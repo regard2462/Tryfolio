@@ -76,12 +76,12 @@ import kotlinx.coroutines.runBlocking
 import java.awt.Dimension
 import java.io.File
 
-// Tryfolio fuer Windows, macOS und Linux: dieselbe Oberflaeche wie auf Android in einem Fenster in Telefonform.
-// Entspricht TryfolioApp (Container) und MainActivity (Einrichtung, Kurzanleitung, Navigation) der Android-App.
-// Zurueck: Escape oder die Zurueck-Taste der Maus.
+// Tryfolio for Windows, macOS and Linux: the same UI as on Android in a phone-shaped window.
+// Corresponds to TryfolioApp (container) and MainActivity (setup, quick guide, navigation) of the Android app.
+// Back: Escape or the mouse's back button.
 private const val ANZEIGENAME = "Tryfolio"
 
-// Zweite Instanz: kurzer Hinweis, dann Ende. Zwei Instanzen wuerden dieselben Dateien schreiben.
+// Second instance: short notice, then exit. Two instances would write the same files.
 private fun laeuftBereits() {
     val text = if (java.util.Locale.getDefault().language == "de") "$ANZEIGENAME läuft bereits." else "$ANZEIGENAME is already running."
     System.err.println(text)
@@ -96,10 +96,10 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(Selbsttest.laufen(args.getOrNull(1)))
     }
     val os = Os.aktuell
-    // Vor dem ersten AWT-Aufruf (Mac: Menueleiste, Dock-Name, Hell/Dunkel nach dem System)
+    // Before the first AWT call (Mac: menu bar, Dock name, light/dark following the system)
     DesktopIntegration.vorAwt(os, ANZEIGENAME)
     Plattform.init(Plattform.standardOrdner())
-    // Fehlerprotokoll und Absturzfang fuer den Fehlerbericht (lokal, nichts wird gesendet)
+    // Error log and crash catcher for the error report (local, nothing is sent)
     runCatching { app.tryfolio.plattform.fehlerprotokollInstallieren(Plattform.daten) }
     val sperre = EinzelInstanzSperre(File(Plattform.daten, "tryfolio.lock"))
     if (!sperre.sperren()) {
@@ -111,7 +111,7 @@ fun main(args: Array<String>) {
     val c = DesktopContainer()
     c.state.start()
     application {
-        // Groesse und Lage vom letzten Mal; ohne sie Telefonform, hoechstens 90 % der Bildschirmhoehe
+        // Size and position from last time; without them phone shape, at most 90 % of the screen height
         val merkDatei = remember { File(Plattform.daten, FensterMerker.DATEI) }
         val gemerkt = remember { FensterMerker.laden(merkDatei, DesktopIntegration.bildschirme()) }
         val anfang = remember { FensterMerker.anfangsgroesse(DesktopIntegration.hauptBildschirm()) }
@@ -146,8 +146,8 @@ fun main(args: Array<String>) {
             title = ANZEIGENAME,
             icon = symbol,
             state = fenster,
-            // Strg+K (Mac: Cmd+K) oeffnet die Desktop-Schnellsuche; Escape schliesst sie zuerst. Mac: Cmd+W schliesst, Cmd+Komma Einstellungen.
-            // Pfeiltasten links und rechts blaettern in Reitern, Widgets und Kategorien, Textfelder nehmen sie vorher.
+            // Strg+K (Mac: Cmd+K) opens the desktop quick search; Escape closes it first. Mac: Cmd+W closes, Cmd+comma settings.
+            // Left and right arrow keys page through tabs, widgets and categories, text fields take them first.
             onPreviewKeyEvent = { e ->
                 if (e.type != KeyEventType.KeyDown) {
                     false
@@ -175,10 +175,10 @@ fun main(args: Array<String>) {
         ) {
             DisposableEffect(Unit) {
                 hauptfenster = window
-                // Dateien aus dem Dateimanager auf das Fenster ziehen: Import eigener Daten
+                // Dragging files from the file manager onto the window: import of own data
                 app.tryfolio.plattform.ImportDesktop.ablageAnmelden(window)
                 window.minimumSize = Dimension(FensterMerker.MIN_BREITE, FensterMerker.MIN_HOEHE)
-                // Dock- und Taskleistensymbol, Programmmenue am Mac (Beenden, Einstellungen, Ueber)
+                // Dock and taskbar icon, application menu on Mac (quit, settings, about)
                 DesktopIntegration.nachAwt(
                     os, ANZEIGENAME,
                     runCatching { javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(Plattform.asset("tryfolio.png"))) }.getOrNull(),
@@ -187,7 +187,7 @@ fun main(args: Array<String>) {
                 )
                 onDispose { hauptfenster = null }
             }
-            // Wie auf Android: Kurse nur abfragen, solange die App zu sehen ist
+            // As on Android: query prices only while the app is visible
             LaunchedEffect(fenster.isMinimized) {
                 if (fenster.isMinimized) c.state.pause() else c.state.resume()
                 c.lebenszyklus.zustand(if (fenster.isMinimized) Lifecycle.State.CREATED else Lifecycle.State.RESUMED)
@@ -202,15 +202,15 @@ fun main(args: Array<String>) {
     }
 }
 
-// Wie AppContainer auf Android, Dateien im Datenordner der Plattform.
+// Like AppContainer on Android, files in the platform's data folder.
 class DesktopContainer(ordner: File = Plattform.daten) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsStore(PreferenceDataStoreFactory.create(
-        // Wie auf Android: Bei beschaedigter Datei gelten die Vorgaben, statt dass jeder Zugriff auf die Einstellungen scheitert.
+        // As on Android: with a damaged file the defaults apply, instead of every access to the settings failing.
         corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { androidx.datastore.preferences.core.emptyPreferences() },
     ) { File(ordner, "settings.preferences_pb") })
 
-    // Sprache und Erscheinungsbild muessen vor dem ersten Bild feststehen, daher einmal blockierend lesen.
+    // Language and appearance must be settled before the first frame, hence read once blocking.
     val initialSettings = runCatching { runBlocking { settings.startEinstellungen() } }.getOrDefault(Settings())
 
     val store = Store(ordner, scope)
@@ -230,9 +230,9 @@ class DesktopContainer(ordner: File = Plattform.daten) {
     }
 
     fun beenden() {
-        // Ausstehende Aenderungen (Kanal auf Daemon-Threads) noch schreiben, sonst fehlt der letzte Trade
+        // Still write pending changes (channel on daemon threads), otherwise the last trade is missing
         kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(3_000L) { state.sichern() } }
-        // Abgleich ueber einen Ordner: den letzten Stand noch ablegen, bevor das Fenster schliesst
+        // Sync through a folder: still store the latest state before the window closes
         kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(5_000L) { runCatching { state.abgleichSchreiben() } } }
         state.pause()
         notifier.schliessen()
@@ -253,13 +253,13 @@ fun DesktopApp(
     val dark = Erscheinung.dunkel(settings.appearance, system)
     val sepia = Erscheinung.sepia(settings.appearance)
 
-    // Bestehende Depots, etwa nach einem Import, ueberspringen die Einrichtung.
+    // Existing portfolios, for example after an import, skip the setup.
     val alreadyUsed = account.positions.isNotEmpty() || account.transactions.size > 1 || account.plans.isNotEmpty()
     LaunchedEffect(alreadyUsed, settings.onboarded) {
         if (alreadyUsed && !settings.onboarded) c.settings.update { it.copy(onboarded = true) }
     }
-    // Android baut beim Sprachwechsel die Activity neu auf, hier die Oberflaeche. Waehrend der Einrichtung nicht,
-    // damit Eingaben erhalten bleiben.
+    // Android rebuilds the Activity on a language change, here the UI. Not during setup,
+    // so that inputs are preserved.
     LaunchedEffect(settings.sprache, settings.onboarded) {
         if (settings.onboarded) I18n.lang = settings.sprache
     }
@@ -290,8 +290,8 @@ fun DesktopApp(
     }
 }
 
-// Lebenszyklus fuer collectAsStateWithLifecycle: aktiv, solange das Fenster offen ist, CREATED, solange es
-// minimiert ist. Entspricht onStart und onStop auf Android.
+// Lifecycle for collectAsStateWithLifecycle: active while the window is open, CREATED while it is
+// minimised. Corresponds to onStart and onStop on Android.
 class Lebenszyklus : LifecycleOwner {
     private val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
     override val lifecycle: Lifecycle get() = registry

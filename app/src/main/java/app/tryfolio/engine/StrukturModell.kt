@@ -3,11 +3,11 @@ package app.tryfolio.engine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Eigentuemer und Rechte (Struktur): Datenmodell. Halter stehen oben im Organigramm, darunter die Gattungen der Firma.
-// Alles, was nicht gelesen wurde, ist null und erscheint als "nicht geprueft", nie als Vermutung.
+// Owners and rights (structure): data model. Holders are at the top of the organisation chart, below them the company's share classes.
+// Everything that was not read is null and appears as "nicht geprueft" (not checked), never as a guess.
 object Struktur {
 
-    // Art eines Halters (Zeichenkette, weil das Modell gespeichert und aus dem gepflegten Buendel gelesen wird)
+    // Kind of a holder (string, because the model is stored and read from the maintained bundle)
     object Art {
         const val PERSON = "PERSON"
         const val FAMILIE = "FAMILIE"
@@ -22,7 +22,7 @@ object Struktur {
         const val TRUST = "TRUST"
     }
 
-    // Art einer Gattung
+    // Kind of a share class
     object GArt {
         const val STAMM = "STAMM"
         const val VORZUG = "VORZUG"
@@ -31,7 +31,7 @@ object Struktur {
         const val ZERTIFIKAT = "ZERTIFIKAT"
     }
 
-    // Hinweise aus dem Text der Unterlagen (Hinweis, keine Zahl)
+    // Indications from the text of the documents (indication, not a number)
     object Flag {
         const val ADR = "ADR"
         const val VIE = "VIE"
@@ -39,7 +39,7 @@ object Struktur {
         const val OHNE_STIMME = "OHNE_STIMME"
         const val GOLDEN = "GOLDEN"
         const val DE_VORZUG = "DE_VORZUG"
-        // Der Normalfall "eine Stimme je Aktie" steht im Dokument (Satz zum Stimmrecht gelesen)
+        // The normal case "one vote per share" is in the document (sentence on voting rights read)
         const val EINE_STIMME = "EINE_STIMME"
     }
 
@@ -48,12 +48,12 @@ object Struktur {
         fun je(deutsch: Boolean): String = if (deutsch) de else en
     }
 
-    // Beleg mit Link; stand JJJJ-MM-TT des Dokuments
+    // Source with link; stand YYYY-MM-DD of the document
     @Serializable
     data class Beleg(val name: String, val url: String? = null, val stand: String = "")
 
-    // kapital: Prozent aller Anteile; stimmen: Prozent aller Stimmen; klasse: Prozent der Gattung (wenn so gemeldet).
-    // Fehlende Prozente rechnet die Anzeige aus klasse, soweit die Aktienzahlen bekannt sind.
+    // kapital: percent of all shares; stimmen: percent of all votes; klasse: percent of the class (if reported that way).
+    // Missing percentages are calculated by the display from klasse, as far as the share counts are known.
     @Serializable
     data class Halter(
         val name: String,
@@ -62,14 +62,14 @@ object Struktur {
         val stimmen: Double? = null,
         val gattung: String? = null,
         val klasse: Double? = null,
-        // Prozent je Gattung (Kennung zu Prozent), wenn die Tabelle mehrere Klassen nennt
+        // Percent per share class (ID to percent), when the table names several classes
         val klassen: Map<String, Double> = emptyMap(),
         val notiz: Text? = null,
         val aktivist: Boolean = false,
         val beleg: Int = -1,
     )
 
-    // Absichten eines Aktivisten (Schluesselwortregeln auf Item 4 des Schedule 13D, siehe StrukturRegeln.absicht)
+    // Intentions of an activist (keyword rules on Item 4 of Schedule 13D, see StrukturRegeln.absicht)
     object Absicht {
         const val BOARD = "BOARD"
         const val VERKAUF = "VERKAUF"
@@ -79,11 +79,11 @@ object Struktur {
         const val BETEILIGUNG = "BETEILIGUNG"
     }
 
-    // Eine Meldung (13D oder 13D/A) eines Aktivisten: Tag des Ereignisses, Anteil an der Klasse, Absichten, Beleg (Index in belege)
+    // One filing (13D or 13D/A) of an activist: date of the event, share of the class, intentions, source (index in belege)
     @Serializable
     data class Verlauf(val tag: String, val prozent: Double? = null, val absicht: List<String> = emptyList(), val beleg: Int = -1)
 
-    // Aktivist: juengste Meldung oben, Aenderungen als Verlauf (neueste zuerst)
+    // Activist: latest filing on top, changes as history (newest first)
     @Serializable
     data class Aktivist(val name: String, val aktuell: Verlauf, val verlauf: List<Verlauf> = emptyList())
 
@@ -95,7 +95,7 @@ object Struktur {
         const val SONST = "SONST"
     }
 
-    // Ein Beschluss der Hauptversammlung (8-K Item 5.07): Stimmen in Stueck. Zustimmung = fuer gegen fuer plus gegen.
+    // A resolution of the annual general meeting (8-K Item 5.07): votes in units. Approval = for divided by for plus against.
     @Serializable
     data class Beschluss(val titel: String, val art: String, val fuer: Double, val gegen: Double, val enthaltung: Double = 0.0, val broker: Double = 0.0) {
         val zustimmung: Double? get() = (fuer + gegen).takeIf { it > 0 }?.let { fuer * 100.0 / it }
@@ -104,10 +104,10 @@ object Struktur {
     @Serializable
     data class Versammlung(val tag: String, val beschluesse: List<Beschluss>, val beleg: Int = -1)
 
-    // stimmen: Stimmen je Aktie (0 = keine, null = nicht geprueft). gewicht: wirtschaftlicher Wert je Aktie gegen die
-    // Hauptgattung (Berkshire B: 1/1500). wirtschaftlich false: kein Anspruch auf Gewinn (Gruenderklassen, Zertifikate, ADS).
-    // stimmenAnteil und kapitalAnteil setzt nur das gepflegte Buendel (feste Quoten); sonst rechnet die Anzeige.
-    // ads: Aktien je ADS bei Hinterlegungsscheinen, basis: Kennung der zugrunde liegenden Gattung.
+    // stimmen: votes per share (0 = none, null = not checked). gewicht: economic value per share relative to the
+    // main class (Berkshire B: 1/1500). wirtschaftlich false: no claim to earnings (founder classes, certificates, ADS).
+    // stimmenAnteil and kapitalAnteil are set only by the maintained bundle (fixed quotas); otherwise the display calculates.
+    // ads: shares per ADS for depositary receipts, basis: ID of the underlying share class.
     @Serializable
     data class Gattung(
         val id: String,
@@ -138,23 +138,23 @@ object Struktur {
         val halter: List<Halter> = emptyList(),
         val belege: List<Beleg> = emptyList(),
         val flags: List<String> = emptyList(),
-        // Name der Konzernmutter laut GLEIF, leer ohne
+        // Name of the group parent according to GLEIF, empty without one
         val mutter: String = "",
         val notizen: List<Text> = emptyList(),
-        // Stand der Angaben (JJJJ-MM-TT), leer unbekannt
+        // Stand of the information (YYYY-MM-DD), empty if unknown
         val stand: String = "",
-        // Gepflegter Eintrag, dessen Ablauf ueberschritten ist
+        // Maintained entry whose expiry has passed
         val veraltet: Boolean = false,
         val gepflegt: Boolean = false,
         val versammlungen: List<Versammlung> = emptyList(),
         val aktivisten: List<Aktivist> = emptyList(),
-        // Quellen, die fuer diese Aktie geprueft wurden (Schluessel, Anzeige als Abdeckungszeile)
+        // Sources that were checked for this share (keys, shown as a coverage line)
         val geprueft: List<String> = emptyList(),
     ) {
         val leer: Boolean get() = gattungen.isEmpty() && halter.isEmpty() && mutter.isBlank() && notizen.isEmpty() && versammlungen.isEmpty() && aktivisten.isEmpty()
     }
 
-    // Gepflegter Eintrag fuer Faelle ohne freie Maschinenquelle (assets/struktur/sonderfaelle.json)
+    // Maintained entry for cases without a free machine-readable source (assets/struktur/sonderfaelle.json)
     @Serializable
     data class Sonderfall(
         val id: String,
@@ -169,7 +169,7 @@ object Struktur {
     @Serializable
     data class Buendel(val version: Int = 1, val eintraege: List<Sonderfall> = emptyList())
 
-    // Gespeicherter Stand je Wert auf dem Geraet
+    // Stored state per security on the device
     @Serializable
     data class Eintrag(val abgerufen: Long = 0L, val cik: String = "", val ergebnis: Ergebnis? = null)
 

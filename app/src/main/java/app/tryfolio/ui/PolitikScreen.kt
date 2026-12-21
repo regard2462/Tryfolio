@@ -42,19 +42,19 @@ import app.tryfolio.market.Kongress
 import app.tryfolio.market.Politik
 import app.tryfolio.market.Portfolioverlauf
 
-// Copytrading: Senat und Regierung und die gemeinsame Seite einer handelnden Person (Repraesentantenhaus,
-// Senat, Praesident). Die Daten kommen aus Politik (mitgelieferte Schnappschuesse) und Kongress (Laufzeitabruf).
+// Copytrading: Senate and government and the shared page of a trading person (House of Representatives,
+// Senate, president). The data comes from Politik (bundled snapshots) and Kongress (runtime fetch).
 
-// Geschaefte mit Kuerzel aus den juengsten Meldungen, neueste zuerst.
+// Trades with ticker from the latest filings, newest first.
 private fun neuesteGeschaefte(daten: List<Pair<Kongress.Meldung, List<Kongress.Geschaeft>?>>, anzahl: Int) =
     daten.flatMap { (m, g) -> g.orEmpty().filter { it.kuerzel != null && it.art != Kongress.Art.TAUSCH }.map { m to it } }
         .sortedWith(compareByDescending<Pair<Kongress.Meldung, Kongress.Geschaeft>> { it.second.datum }.thenByDescending { it.first.datum })
         .take(anzahl)
 
-// Senat
+// Senate
 
-// Ergebnisse je Datenstand merken, damit die Politik-Reiter Personen und Geschaefte nicht bei jedem Wechsel neu
-// rechnen. Verglichen wird der Datenstand nach Identitaet.
+// Cache results per data version so that the politics tabs do not recompute people and trades on every
+// switch. The data version is compared by identity.
 internal object ListenMerker {
     private val merk = java.util.concurrent.ConcurrentHashMap<String, Pair<Any, Any?>>()
 
@@ -77,7 +77,7 @@ internal fun SenatListe(state: AppState, gefolgt: Set<String>, liste: LazyListSt
     val d = state.senat
     var suche by rememberSaveable { mutableStateOf("") }
     val personen = remember(d) { d?.let { s -> ListenMerker.von("senat-personen", s) { Politik.personen(s, System.currentTimeMillis()) } }.orEmpty() }
-    // Mitglieder und Ehemalige (5.96); die Suche findet auch ausgeblendete Ehemalige
+    // Members and former members (5.96); the search also finds hidden former members
     val bestand = remember(d) { state.kongressMitglieder() }
     val verzeichnis = remember(d) { state.kongressVerzeichnis() }
     val (gezeigt, ehemalige) = remember(personen, suche, verzeichnis) {
@@ -112,10 +112,10 @@ internal fun SenatListe(state: AppState, gefolgt: Set<String>, liste: LazyListSt
             }
             item { SectionHeader(S.copySenators) }
         }
-        // Suche ohne Treffer: Hinweis, dass nur Senatoren mit Meldungen geführt werden (Runde 9a, 2504)
+        // Search without hits: note that only senators with filings are listed (round 9a, 2504)
         if (suche.isNotBlank() && gezeigt.isEmpty() && ehemalige.isEmpty()) item(key = "keine-treffer") { EmptyHint(app.tryfolio.i18n.Runde9aTexte.t("sn.keine")) }
         itemsIndexed(gezeigt, key = { _, it -> "sp-" + it.schluessel }, contentType = { _, _ -> "senator" }) { zi, p -> MitTrenner(zi > 0) { SenatorZeile(state, bestand, p, gefolgt, oeffnen) } }
-        // Ausgeschiedene mit ihren bisherigen Meldungen (5.96)
+        // Former members with their previous filings (5.96)
         if (ehemalige.isNotEmpty()) {
             item { SectionHeader(S.copyFormer) }
             itemsIndexed(ehemalige, key = { _, it -> "se-" + it.schluessel }, contentType = { _, _ -> "senator" }) { zi, p -> MitTrenner(zi > 0) { SenatorZeile(state, bestand, p, gefolgt, oeffnen) } }
@@ -125,7 +125,7 @@ internal fun SenatListe(state: AppState, gefolgt: Set<String>, liste: LazyListSt
     }
 }
 
-// Zeile eines Senators, bei Ehemaligen mit Zeitraum (5.96).
+// Row of a senator, for former members with period (5.96).
 @Composable
 private fun SenatorZeile(state: AppState, bestand: Any?, p: Politik.Person, gefolgt: Set<String>, oeffnen: (String) -> Unit) {
     val info = remember(bestand, p.schluessel) { Infos.von(state, "n:${p.schluessel}") }
@@ -155,12 +155,12 @@ fun SenatorScreen(state: AppState, schluessel: String, onBack: () -> Unit, onOpe
     )
 }
 
-// Regierung
+// Government
 
 @Composable
 internal fun RegierungListe(state: AppState, gefolgt: Set<String>, liste: LazyListState, oeffnen: (String) -> Unit) {
     val d = state.regierung
-    // Weitere Mitglieder ueber OGE und Weisses Haus (seit 5.91), hoechstens einmal am Tag neu
+    // Further members via OGE and White House (since 5.91), refreshed at most once a day
     val oge by state.ogeRegierung.collectAsStateWithLifecycle()
     var ogeLaedt by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { runCatching { state.ogeLaden() }; ogeLaedt = false }
@@ -177,8 +177,8 @@ internal fun RegierungListe(state: AppState, gefolgt: Set<String>, liste: LazyLi
             return@LazyColumn
         }
         item { NavRow(S.cuTitel, S.cuNavUnter) { oeffnen(CopyRouten.uebersicht("REGIERUNG")) } }
-        // Scheitert der Abruf der Praesidialdokumente, steht ein Hinweis mit neuem Versuch da statt nichts
-        // Beim neuen Versuch steht „Lädt“ da (der Knopf bewirkt sichtbar etwas), danach wieder der Hinweis mit dem Knopf
+        // If fetching the presidential documents fails, a hint with a retry is shown instead of nothing
+        // On retry „Lädt“ (loading) is shown (the button visibly does something), then again the hint with the button
         if (praesidial == null) item(key = "praesidial-fehler") {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                 if (praesidialLaedt) {
@@ -191,14 +191,14 @@ internal fun RegierungListe(state: AppState, gefolgt: Set<String>, liste: LazyLi
             }
         }
         praesidialAbschnitt(state, praesidial, praesidialOffen, { praesidialOffen = !praesidialOffen }, praesidialAlle, { praesidialAlle = !praesidialAlle })
-        // Auch der Vizepraesident (Bestand aus dem Jahresbericht) steht in der Liste: Der Filter auf Personen ohne Bestand liess
-        // nur den Praesidenten uebrig (2510); sein Tipp oeffnet die Bestandsseite.
+        // The vice president (holdings from the annual report) is also in the list: the filter on people without holdings left
+        // only the president (2510); a tap on him opens the holdings page.
         itemsIndexed(ListenMerker.von("regierung-personen", d) { d.personen }, key = { _, it -> "r-" + it.id }, contentType = { _, _ -> "regierung-person" }) { zi, p ->
             val foto = remember(p.id) { Fotos.von(state, "r:${p.id}") }
             val anzahl = remember(p) { p.meldungen.sumOf { it.geschaefte.size } }
             val letzte = remember(p) { p.meldungen.maxOfOrNull { Politik.tag(it.eingang.ifBlank { it.unterschrieben }) } ?: 0L }
-            // Vermoegen laut Jahresmeldung, soweit ausgewertet (seit 5.92, beim Praesidenten); Amt in eigener Zeile wie bei
-            // den weiteren Mitgliedern
+            // Wealth per annual filing, as far as evaluated (since 5.92, for the president); office on its own line as for
+            // the further members
             val punkte = listOfNotNull(
                 p.vermoegen?.let { vermoegenKurz(it) },
                 if (anzahl > 0) S.copyTradesCount(anzahl) else null,
@@ -211,7 +211,7 @@ internal fun RegierungListe(state: AppState, gefolgt: Set<String>, liste: LazyLi
     }
 }
 
-// Amt der Person; nach dem Ende der Amtszeit (copytrading/amt.json) mit Datum statt als Gegenwart.
+// Office of the person; after the end of the term (copytrading/amt.json) with date instead of present tense.
 private fun amt(id: String): String? {
     val a = app.tryfolio.market.RegierungOge.amt
     val titel = when (id) {
@@ -226,16 +226,16 @@ private fun amt(id: String): String? {
 @Composable
 fun RegierungScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
     val p = state.regierung?.personen?.firstOrNull { it.id == id }
-    // Mit Bestand aus dem Jahresbericht (Vizepraesident): Bestandsseite, seine wenigen Geschaefte darunter
+    // With holdings from the annual report (vice president): holdings page, his few trades below
     if (p?.bestand != null) {
         BestandSeite(state, p, onBack, onOpen)
         return
     }
     val daten = remember(p) { p?.let { Politik.daten(it) }.orEmpty() }
-    // Neue Meldungen bei der OGE, die noch nicht ausgelesen in der App stehen (hoechstens einmal am Tag geprueft)
+    // New filings at the OGE that are not yet extracted in the app (checked at most once a day)
     val neu by state.regierungNeu.collectAsStateWithLifecycle()
     LaunchedEffect(id) { runCatching { state.regierungPruefen(id) } }
-    // Nur Meldungen, die neuer sind als die letzte bekannte (eine Jahresmeldung von vor 17 Monaten ist nicht „neu“; Runde 9a, 2512)
+    // Only filings newer than the last known one (an annual filing from 17 months ago is not „neu“ (new); round 9a, 2512)
     val bekanntBis = p?.meldungen?.maxOfOrNull { Politik.tag(it.eingang.ifBlank { it.unterschrieben }) } ?: 0L
     val offen = neu[id].orEmpty().filter { Politik.tag(it.tag) > bekanntBis }
     val laden = rememberPdfLaden(state)
@@ -245,7 +245,7 @@ fun RegierungScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (St
         verlaufBereit = p != null, verlauf = { alle -> VerlaufLader.kongress(state, "r:$id", alle) },
         hinweis = null,
         notiz = S.copyGovNote(Fmt.date(Politik.tag(state.regierung?.stand ?: ""))), onBack = onBack, onOpen = onOpen, foto = Fotos.von(state, "r:$id"),
-        // Beim Praesidenten: Vermoegen laut Jahresmeldung und seine Truth-Social-Beitraege aus einem unabhaengigen Archiv
+        // For the president: wealth per annual filing and his Truth Social posts from an independent archive
         zusatz = if (id == app.tryfolio.market.RegierungOge.amt.praesidentId || offen.isNotEmpty() || p?.vermoegen != null) {
             {
                 p?.vermoegen?.let { VermoegenZeile(it, S.vmHinweisOge) }
@@ -256,12 +256,12 @@ fun RegierungScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (St
             }
         } else null,
         info = Infos.von(state, "r:$id"),
-        // Meldungs-Kopf r-<id>-<Nummer>: Nummer in der Liste der Meldungen
+        // Filing header r-<id>-<number>: number in the list of filings
         pdf = { m -> m.docId.substringAfterLast('-').toIntOrNull()?.let { p?.meldungen?.getOrNull(it)?.datei }?.takeIf { it.startsWith("http") } },
     )
 }
 
-// Bestand laut Jahresbericht (Vizepraesident): Werte mit Spanne, Anteil nach der Mitte der Spanne, Nachbilden.
+// Holdings per annual report (vice president): securities with range, share by the midpoint of the range, replicate.
 @Composable
 private fun BestandSeite(state: AppState, p: Politik.RPerson, onBack: () -> Unit, onOpen: (String) -> Unit) {
     katalogBereit()
@@ -343,12 +343,12 @@ private fun BestandSeite(state: AppState, p: Politik.RPerson, onBack: () -> Unit
     }
 }
 
-// Gemeinsame Personenseite
+// Shared person page
 
-// Vorsatz fuer onOpen: oeffnet die Derivateseite statt einer Wertpapierseite.
+// Prefix for onOpen: opens the derivatives page instead of a security page.
 internal const val DERIVAT_ROUTE = "derivat:"
 
-// Kurzbeschreibung eines Derivats: Art, Basispreis, Verfall und Zahl der Kontrakte, soweit gemeldet.
+// Short description of a derivative: type, strike, expiry and number of contracts, as far as reported.
 internal fun derivatText(d: app.tryfolio.market.Derivate.Derivat): String = when (d.art) {
     app.tryfolio.market.Derivate.Art.STRUKTUR -> S.derivStructured
     app.tryfolio.market.Derivate.Art.SONST -> S.derivOther
@@ -360,8 +360,8 @@ internal fun derivatText(d: app.tryfolio.market.Derivate.Derivat): String = when
     ).joinToString("  ")
 }
 
-// Seite einer handelnden Person (Repraesentantenhaus, Senat, Praesident): Kennzahlen, Verlauf aus den Geschaeften,
-// meistgehandelte Werte, alle Geschaefte je Meldung, Nachbilden. daten null heisst: wird noch geladen.
+// Page of a trading person (House of Representatives, Senate, president): metrics, history from the trades,
+// most traded securities, all trades per filing, replicate. daten null means: still loading.
 @Composable
 internal fun PolitikerSeite(
     state: AppState,
@@ -377,16 +377,16 @@ internal fun PolitikerSeite(
     notiz: String?,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
-    // Quellen mit Nennungspflicht, am Seitenende zugeklappt.
+    // Sources with mandatory attribution, collapsed at the end of the page.
     anhang: List<QuelleLink> = emptyList(),
     meldungenAnzahl: Int = daten?.size ?: 0,
     leer: Boolean = false,
     foto: app.tryfolio.market.Personenbilder.Foto? = null,
-    // Eigene Zeile unter den Kennzahlen.
+    // Own row below the metrics.
     zusatz: (@Composable () -> Unit)? = null,
-    // Partei, Staat und Ausschuesse (seit 5.92).
+    // Party, state and committees (since 5.92).
     info: app.tryfolio.market.Personeninfo.Info? = null,
-    // Adresse des Originals einer Meldung als PDF, null ohne (seit 5.92).
+    // Address of the original of a filing as PDF, null if none (since 5.92).
     pdf: ((Kongress.Meldung) -> String?)? = null,
 ) {
     katalogBereit()
@@ -395,12 +395,12 @@ internal fun PolitikerSeite(
         daten.orEmpty().flatMap { (m, g) -> g.orEmpty().map { if (it.eingereicht > 0 || m.datum <= 0) it else it.copy(eingereicht = m.datum) } }
     }
     val posten = remember(alle) { Kongress.posten(alle) }
-    // Geschaefte je Meldung, neueste zuerst; einmal sortiert (beim Praesidenten fast 10.000)
+    // Trades per filing, newest first; sorted once (almost 10,000 for the president)
     val nachMeldung = remember(daten) { daten.orEmpty().filter { (_, g) -> !g.isNullOrEmpty() }.map { (m, g) -> m to g.orEmpty().sortedByDescending { it.datum } } }
     val kaufSumme = remember(alle) { alle.filter { it.kauf }.sumOf { it.mitte } }
-    // Meldeverzug (0.76): Tage vom Geschaeft bis zur Veroeffentlichung der Meldung
+    // Reporting delay (0.76): days from the trade to publication of the filing
     val verzug = remember(alle) { app.tryfolio.engine.KongressKennzahlen.verzug(alle.map { app.tryfolio.engine.KongressKennzahlen.Eintrag(it.datum, it.oeffentlich, it.mitte) }, System.currentTimeMillis()) }
-    // Optionen stehen als Unterzweige bei den Aktuellen Positionen; in der Liste der Geschaefte oeffnen sie den Schein
+    // Options are sub-branches under the current positions; in the list of trades they open the warrant
     val derivatScope = androidx.compose.runtime.rememberCoroutineScope()
     val verkaufSumme = remember(alle) { alle.filter { it.verkauf }.sumOf { it.mitte } }
     var nachbilden by rememberBlattOffen("PolitikScreen:nachbilden#2")
@@ -416,8 +416,8 @@ internal fun PolitikerSeite(
     var werkzeuge by remember { mutableStateOf(false) }
     var personWerkzeug by remember { mutableStateOf<PortfolioTool?>(null) }
     val werkzeugRueck = rememberWiederkehr()
-    // Nettowert der Aktien/ETFs/Optionen (ohne Anleihen): dient fuer vorberechnete Bestaende (Praesident),
-    // damit Apple & Co. denselben realen USD/EUR-Wert wie im Handel zeigen statt durch Anleihen aufgeblaeht zu werden.
+    // Net value of the stocks/ETFs/options (without bonds): used for precomputed holdings (president),
+    // so that Apple and others show the same real USD/EUR value as in trading instead of being inflated by bonds.
     val aktienSumme = remember(alle, kaufSumme, verkaufSumme) {
         Portfolioverlauf.aktienNettoUsd(alle).takeIf { it > 0 } ?: (kaufSumme - verkaufSumme).takeIf { it > 0 } ?: kaufSumme
     }
@@ -433,7 +433,7 @@ internal fun PolitikerSeite(
     var posAlle by remember { mutableStateOf(false) }
     var posEingeklappt by remember { mutableStateOf(emptySet<String>()) }
     val fremdesDepot = rememberFremdesDepot(state, titel, pv, aktienSumme)
-    // [0.82] Geschaetzter Bestand (Wert in Dollar, ohne Bestandswerte der Anteil) als Watchlist mit diesen Gewichten
+    // [0.82] Estimated holdings (value in dollars, without holding values the share) as a watchlist with these weights
     val importListe = remember(pv) {
         val v = pv
         val paare: List<Pair<String?, Double>> = if (v == null) emptyList()
@@ -498,9 +498,9 @@ internal fun PolitikerSeite(
                 )
             }
         }
-        // Handelstag gegen Meldetag: wie viel von der Entwicklung bleibt, wenn man erst nach der Meldung nachbildet
+        // Trading day against filing day: how much of the move is left if you only replicate after the filing
         pv?.takeIf { it.abMeldung.size >= 2 }?.let { v -> item(key = "meldetag") { MeldetagKarte(v) } }
-        // Aktuelle Positionen (virtualisiert in der LazyColumn) und Werkzeuge mit dem geschaetzten Bestand
+        // Current positions (virtualized in the LazyColumn) and tools with the estimated holdings
         pv?.let { v ->
             if (aktuelleWerte.isNotEmpty() || v.bestand.isNotEmpty()) {
                 aktuellePositionen(
@@ -516,11 +516,11 @@ internal fun PolitikerSeite(
                 item(key = "werkzeuge", contentType = "nav") { NavRow(S.toolsTitle, S.copyToolsRow) { werkzeuge = true } }
             }
         }
-        // Auswertung der Geschaefte, sobald sie geladen sind
+        // Evaluation of the trades once they are loaded
         if (daten != null && alle.isNotEmpty()) item(key = "auswertung") { AuswertungKarte(state, alle) }
-        // Im Preis? (5.92): Lauf der juengsten Kaeufe seit der Meldung
+        // Priced in? (5.92): run of the latest purchases since the filing
         if (daten != null && alle.any { it.kauf }) item(key = "impreis") { KaeufeImPreis(state, alle, onOpen) }
-        // Gekaufte Werte, die heute unter dem Einstiegskurs stehen
+        // Bought securities that today are below the entry price
         if (daten != null && alle.any { it.kauf || it.verkauf }) item(key = "einstieg") { Column { UnterEinstiegskurs(state, alle, onOpen) } }
         if (posten.isNotEmpty()) {
             item { SectionHeader(S.copyMostTraded) }
@@ -557,7 +557,7 @@ internal fun PolitikerSeite(
         if (nachMeldung.isNotEmpty()) item { SectionHeader(S.copyAllTrades) }
         nachMeldung.forEach { (m, g) ->
             item(key = "h-${m.docId}", contentType = "meldung-kopf") {
-                // Mit bekanntem Original: Tipp laedt das PDF herunter
+                // With a known original: a tap downloads the PDF
                 val url = pdf?.invoke(m)
                 Row(
                     Modifier.fillMaxWidth().then(if (url != null) Modifier.clickable { laden(url) } else Modifier)
@@ -581,7 +581,7 @@ internal fun PolitikerSeite(
                 val d = remember(t) { app.tryfolio.market.Derivate.aus(t) }
                 MitTrenner(zi > 0) { GeschaeftZeile(state, t, untertitel = Fmt.date(t.datum)) {
                     val basis = (d?.basis ?: t.kuerzel)?.let { CopyRouten.symbol(it) }
-                    // Option mit Basispreis und Verfall: der passende Optionsschein der App, sonst der Basiswert
+                    // Option with strike and expiry: the matching warrant of the app, otherwise the underlying
                     if (basis != null && d != null && d.bewertbar) derivatScope.launch {
                         val id = state.derivatFuerOption(basis, d.art == app.tryfolio.market.Derivate.Art.CALL, d.strike!!, d.verfall!!)
                         onOpen(if (id != null) DERIVAT_ROUTE + id else basis)
@@ -595,8 +595,8 @@ internal fun PolitikerSeite(
         if (anhang.isNotEmpty()) item { QuellenAnhang(anhang) }
     }
 
-    // Werkzeuge der Person: nach einem geoeffneten Wert wieder dasselbe Werkzeug. [0.75] Das Blatt oeffnet sofort, auch
-    // solange die Kurse des Bestands fehlen (dann zeigt es, dass es laedt); geschlossen springt es nicht spaeter auf.
+    // Tools of the person: after an opened security the same tool again. [0.75] The sheet opens immediately, even
+    // while the prices of the holdings are missing (it then shows that it is loading); closed, it does not pop up later.
     if (werkzeuge) {
         val d = fremdesDepot
         WiederkehrBlatt("personwerkzeuge", werkzeugRueck) { PersonWerkzeuge(
@@ -620,18 +620,18 @@ internal fun PolitikerSeite(
     }
 }
 
-// PDF einer Meldung in den Download-Ordner laden (seit 5.92), mit kurzer Rueckmeldung.
+// Download the PDF of a filing to the download folder (since 5.92), with a short feedback.
 @Composable
 internal fun rememberPdfLaden(state: AppState): (String) -> Unit {
     val laden = app.tryfolio.plattform.rememberHerunterladen { ok -> state.showToast(if (ok) S.pdfGestartet else S.pdfFehler) }
     return { url -> laden(url, Politik.dateiname(url)) }
 }
 
-// Neuere Senatsmeldungen stammen aus dem Congress Trading Monitor (MIT-Lizenz, verlangt den Lizenzvermerk).
+// Newer Senate filings come from the Congress Trading Monitor (MIT license, requires the license notice).
 private val CONGRESS_TRADING_MONITOR = QuelleLink("Congress Trading Monitor (MIT)", "https://github.com/kadoa-org/congress-trading-monitor")
 
-// Rendite des nachgebildeten Depots am Handelstag und am Meldetag, im gemeinsamen Zeitraum; der Abstand misst, wie gut sich
-// das Depot nach der Meldung nachbilden laesst (klein = gut).
+// Return of the replicated portfolio on the trading day and on the filing day, over the common period; the gap measures how well
+// the portfolio can be replicated after the filing (small = good).
 @Composable
 private fun MeldetagKarte(v: Portfolioverlauf.KongressVerlauf) {
     val a = remember(v) { Portfolioverlauf.meldeAbstand(v.reihe, v.abMeldung) } ?: return
@@ -641,7 +641,7 @@ private fun MeldetagKarte(v: Portfolioverlauf.KongressVerlauf) {
         listOf(
             app.tryfolio.i18n.Runde6Texte.t("mt.handel") to Fmt.signedPct(a.handelstag * 100, 1),
             app.tryfolio.i18n.Runde6Texte.t("mt.melde") to Fmt.signedPct(a.meldetag * 100, 1),
-            // Der Abstand ist die Differenz der gezeigten, auf eine Stelle gerundeten Renditen (64,7 minus 61,1 sind 3,6)
+            // The gap is the difference of the shown returns rounded to one decimal (64,7 minus 61,1 is 3,6)
             app.tryfolio.i18n.Runde6Texte.t("mt.abstand") to app.tryfolio.i18n.Runde6Texte.t("mt.punkte", Fmt.num(kotlin.math.abs(Portfolioverlauf.abstandGezeigt(a)), 1)),
         ),
     )

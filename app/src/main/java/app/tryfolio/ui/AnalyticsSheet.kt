@@ -65,21 +65,21 @@ import androidx.compose.runtime.setValue
 
 private enum class SortBy { VALUE, NAME, PROFIT }
 
-// Analytics: Reiter Assets und Positionen mit Donut und sortierbarer Aufschluesselung, dazu Gesamtrendite, groesster
-// Rueckgang und groesste Position. Der dritte Reiter enthaelt Werkzeuge fuer das ganze Depot, siehe PortfolioToolSheet.
+// Analytics: tabs Assets and Positions with donut and sortable breakdown, plus total return, largest
+// drawdown and largest position. The third tab contains tools for the whole portfolio, see PortfolioToolSheet.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnalyticsSheet(
     state: AppState,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
-    // 0 Assets, 1 Positionen, 2 Werkzeuge. onSeite meldet jeden Wechsel, damit das Blatt dort wiederkommt.
+    // 0 assets, 1 positions, 2 tools. onSeite reports every change, so that the sheet comes back there.
     seite: Int = 0,
     onSeite: (Int) -> Unit = {},
-    // PortfolioTool-Name oder WERKZEUG_VERLAUF, bleibt gemerkt, solange eine Seite darueber liegt.
+    // PortfolioTool name or WERKZEUG_VERLAUF, stays remembered as long as a page lies above it.
     werkzeug: String? = null,
     onWerkzeug: (String?) -> Unit = {},
-    // Ganz offen statt hereinzugleiten, bei der Rueckkehr aus einer Seite (siehe Wiederkehr).
+    // Fully open instead of sliding in, on return from a page (see Wiederkehr).
     sofort: Boolean = false,
 ) {
     ModalBottomSheet(
@@ -92,11 +92,11 @@ fun AnalyticsSheet(
     }
 }
 
-// Depotverlauf als eigenes Blatt ueber Analytics.
+// Portfolio history as its own sheet above Analytics.
 const val WERKZEUG_VERLAUF = "VERLAUF"
 
-// Bild des Analytics-Blatts unter einer daraus geoeffneten Seite. Beim Wegwischen der Seite erscheint darunter das Blatt,
-// zu dem es zurueckgeht, nicht das Depot (siehe BlattBild).
+// Image of the Analytics sheet below a page opened from it. When swiping the page away, the sheet it goes back to
+// appears below it, not the portfolio (see BlattBild).
 @Composable
 fun ColumnScope.AnalyticsBild(state: AppState, seite: Int, werkzeug: String?) {
     val tool = werkzeug?.let { w -> PortfolioTool.entries.firstOrNull { it.name == w } }
@@ -130,29 +130,29 @@ private fun AnalyticsInhalt(
     onWerkzeug: (String?) -> Unit,
     sofort: Boolean,
 ) {
-    // Innerhalb von LocalFremdesDepot (Watchlist als Portfolio) rechnet Analytics mit diesem Depot
+    // Within LocalFremdesDepot (watchlist as portfolio), Analytics computes with this portfolio
     val valuation = depotBewertung(state)
     val account = depotKonto(state)
     val fremdDepot = LocalFremdesDepot.current != null
     val pager = rememberPagerState(initialPage = seite.coerceIn(0, 2)) { 3 }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { onSeite(it) } }
-    // Welches Werkzeug offen ist, merkt sich der Aufrufer fuer die Wiederkehr nach einer Seite
-    // Der Aktienfinder ist eine eigene Seite, kein Blatt mehr
+    // Which tool is open is remembered by the caller for the return after a page
+    // The stock finder is its own page, no longer a sheet
     val tool = werkzeug?.let { w -> PortfolioTool.entries.firstOrNull { it.name == w && it != PortfolioTool.FINDER } }
-    // Beim Wegwischen des Depotverlaufs bleibt Analytics stehen wie bei den anderen Werkzeugen
+    // When swiping away the portfolio history, Analytics stays as with the other tools
     val verlauf = werkzeug == WERKZEUG_VERLAUF
     val scope = rememberCoroutineScope()
-    // Sortierung und Scrollstand bleiben, wenn das Blatt nach einer geoeffneten Seite wiederkommt
+    // Sorting and scroll position stay when the sheet comes back after an opened page
     var sort by rememberMerk("analytics", "sort", SortBy.VALUE)
     val total = valuation.securities
-    // Anteile beziehen sich auf das eingesetzte Volumen (Summe der Betraege). Verkaufte Optionen haben ein eigenes Stueck im
-    // Ring, ihr Anteil traegt wie ihr Wert ein Minus.
+    // Shares refer to the invested volume (sum of the amounts). Sold options have their own piece in the
+    // ring, their share carries a minus like their value.
     val brutto = remember(valuation) { valuation.positions.sumOf { kotlin.math.abs(it.value) } }
 
     val classes = remember(valuation) {
         valuation.positions.groupBy { classOf(it) }.map { (k, v) -> k to v.sumOf { it.value } }.sortedByDescending { it.second }
     }
-    // Volumen je Klasse (Summe der Betraege) fuer Anteil und Ring
+    // Volume per class (sum of the amounts) for share and ring
     val klassenVolumen = remember(valuation) {
         valuation.positions.groupBy { classOf(it) }.mapValues { (_, v) -> v.sumOf { kotlin.math.abs(it.value) } }
     }
@@ -163,20 +163,20 @@ private fun AnalyticsInhalt(
             SortBy.PROFIT -> valuation.positions.sortedByDescending { it.profitPct }
         }
     }
-    // Frohere Toene als in den Datenkarten (seit 5.92)
+    // More cheerful tones than in the data cards (since 5.92)
     val palette = Kategorie.froh
-    // Farbe nach Groesse der Position, damit sie beim Umsortieren gleich bleibt
+    // Colour by size of the position, so that it stays the same when re-sorting
     val farbeVon = remember(valuation) {
         valuation.positions.sortedByDescending { it.value }.mapIndexed { i, vp -> vp.key to palette[i % palette.size] }.toMap()
     }
 
-    // Der Wert aus Portfolio Performance im Zeitraum Max, wie im Widget (AppState.maxRueckgang).
-    // Bis die Rechnung aus der Kurve steht, kein Platzhalter aus dem aufgezeichneten Verlauf (der zeigte kurz einen
-    // ganz anderen Wert, etwa -10,70 % statt -0,12 %), sondern ein Strich
+    // The value from Portfolio Performance in the period Max, as in the widget (AppState.maxRueckgang).
+    // Until the calculation from the curve is there, no placeholder from the recorded history (which briefly showed a
+    // completely different value, e.g. -10,70 % instead of -0,12 %), but a dash
     var drawdown by remember { mutableStateOf<Double?>(state.rueckgangStand(account)) }
     LaunchedEffect(account.transactions.size, account.positions.size, account.history.size.coerceAtMost(1)) {
         drawdown = state.maxRueckgang()
-        // Fehlen die Kurse noch, nach einer Pause erneut rechnen (bis zu dreimal), statt einen anderen Wert zu zeigen
+        // If the prices are still missing, compute again after a pause (up to three times) instead of showing a different value
         var versuche = 0
         while (drawdown == null && versuche < 3) {
             kotlinx.coroutines.delay(6_000L)
@@ -188,7 +188,7 @@ private fun AnalyticsInhalt(
 
     run {
         Column(Modifier.fillMaxWidth()) {
-            // Langes Druecken auf die Ueberschrift bietet das Widget mit Rendite, Rueckgang und groesster Position an (nur Android)
+            // A long press on the heading offers the widget with return, drawdown and largest position (Android only)
             var widgetMenue by remember { mutableStateOf(false) }
             val haptik = androidx.compose.ui.platform.LocalHapticFeedback.current
             Box(
@@ -205,7 +205,7 @@ private fun AnalyticsInhalt(
                 if (state.widgetAnheftbar) KategorieMenue(state, app.tryfolio.data.WidgetKarten.ANALYTICS, widgetMenue) { widgetMenue = false }
             }
             val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 2f)
-            // Die Pille (clip) liegt mit eigenem Innenabstand um das Wort; ohne ihn schnitten die runden Ecken die Buchstabenenden ab
+            // The pill (clip) lies around the word with its own inner padding; without it the round corners cut off the ends of the letters
             Row(Modifier.padding(start = 10.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(S.assets, S.positions, S.toolsTitle).forEachIndexed { i, label ->
                     val active = MaterialTheme.colorScheme.onSurface
@@ -224,13 +224,13 @@ private fun AnalyticsInhalt(
                 val assetsPage = page == 0
                 if (page == 2) {
                     LazyColumn(Modifier.fillMaxSize(), state = rememberMerkListe("analytics", "seite2")) {
-                        // Bei einem gedachten Depot (Watchlist) nur die Werkzeuge, die fuer fremde Depots rechnen
+                        // With an imagined portfolio (watchlist) only the tools that compute for other people's portfolios
                         if (fremdDepot) item {
                             Column { personenZeilen().forEach { (titel, unter, start) -> NavRow(titel, unter) { buendelNeuOeffnen(start.name); onWerkzeug(start.name) } } }
                         } else item {
                             PortfolioToolsList(
                                 state, onDepotVerlauf = { onWerkzeug(WERKZEUG_VERLAUF) },
-                                // Aktienfinder und Optionen sind Seiten: dieselbe wie hinter der Kachel bzw. in der Suche
+                                // Stock finder and options are pages: the same as behind the tile or in the search
                                 onSeite = { onOpen(SEITEN_PRAEFIX + it) },
                             ) { onWerkzeug(it.name) }
                         }
@@ -251,15 +251,15 @@ private fun AnalyticsInhalt(
                             }
                         }
                     }
-                    // Depot-Profil direkt unter dem Ring, nur auf der Seite der Assets
+                    // Portfolio profile directly below the ring, only on the assets page
                     if (assetsPage) item(key = "depotprofil", contentType = "depotprofil") {
                         DepotProfilKarte(state, valuation, account, onOpen) { w -> buendelNeuOeffnen(w); onWerkzeug(w) }
                     }
                     item {
-                        // Die Sortierung gilt nur den Positionen, die Anlageklassen stehen immer nach Groesse
+                        // The sorting applies only to the positions, the asset classes are always ordered by size
                         if (assetsPage) SectionHeader(S.breakdown)
                         else SectionHeader(S.breakdown, trailing = app.tryfolio.i18n.Runde6Texte.t("sort.nach", sortLabel), trailingPfeil = false, onTrailingClick = { sort = SortBy.entries[(sort.ordinal + 1) % SortBy.entries.size] })
-                        // Mit verkaufter Option summieren sich die Anteile nicht auf 100 %: ein Satz sagt warum
+                        // With a sold option the shares do not add up to 100 %: a sentence says why
                         if (positions.any { it.value < 0 }) Text(
                             app.tryfolio.i18n.Runde9bTexte.t("anteil.netto"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp),
@@ -283,7 +283,7 @@ private fun AnalyticsInhalt(
                     item {
                         SectionHeader(S.keyFigures)
                         KeyValueRow(S.positions, valuation.positions.size.toString())
-                        // Einsatz: Einstand der gekauften und Praemie der verkauften Positionen
+                        // Invested: cost basis of the bought and premium of the sold positions
                         val einsatz = valuation.positions.sumOf { abs(it.invested) }
                         val signal = LocalSignal.current
                         val gewinn = valuation.positions.sumOf { it.profit }
@@ -293,7 +293,7 @@ private fun AnalyticsInhalt(
                         )
                         val rueck = drawdown
                         if (!fremdDepot) KeyValueRow(S.maxDrawdown, if (rueck == null) "–" else Fmt.signedPct(-abs(rueck)), valueColor = if (rueck != null && rueck != 0.0) signal.down else null, onClick = { buendelNeuOeffnen(PortfolioTool.PERFORMANCE.name); onWerkzeug(PortfolioTool.PERFORMANCE.name) })
-                        // Gerechnet ab: fehlen die aeltesten Buchungen oder ist das Depot jung (unter 30 Tagen), steht der Beginn der Rechnung da
+                        // Computed from: if the oldest bookings are missing or the portfolio is young (under 30 days), the start of the calculation is shown
                         app.tryfolio.engine.Runde9bLogik.rechenBeginn(
                             app.tryfolio.engine.Rueckgang.unvollstaendigAb(account), app.tryfolio.engine.Trading.firstPurchase(account), System.currentTimeMillis(),
                         )?.let {
@@ -308,7 +308,7 @@ private fun AnalyticsInhalt(
             }
         }
     }
-    // Das Werkzeug bleibt gemerkt und kommt nach dem Zurueck mit Analytics wieder
+    // The tool stays remembered and comes back with Analytics after going back
     tool?.let { t -> PortfolioToolSheet(state, t, onDismiss = { BlattMerker.vergessen("analytics-werkzeug-" + t.name); onWerkzeug(null) }, onOpen = onOpen, sofort = sofort, merk = "analytics-werkzeug-" + t.name) }
     if (verlauf) DepotVerlaufBlatt(state, onDismiss = { BlattMerker.vergessen("analytics-verlauf"); onWerkzeug(null) }, onOpen = onOpen, sofort = sofort)
 }
@@ -325,7 +325,7 @@ internal fun classOf(vp: ValuedPosition): String = when {
     }
 }
 
-// colors je Anteil in derselben Reihenfolge wie values.
+// colors per share in the same order as values.
 @Composable
 private fun Donut(values: List<Double>, colors: List<Color>, modifier: Modifier) {
     val total = values.sum()
@@ -358,13 +358,13 @@ private fun BreakdownRow(color: Color, title: String, subtitle: String, share: D
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (logo != null) { Box(Modifier.size(8.dp).clip(CircleShape).background(color)); Spacer(Modifier.width(6.dp)) }
-                // Immer einzeilig, lange Namen gekuerzt
+                // Always one line, long names shortened
                 NamenText(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall)
             }
             PunktText(subtitle)
         }
         if (change != null) MetricValue(change, Fmt.pct(abs(change)))
-        // Verkaufte Optionen sind eine Verpflichtung: Anteil mit Minus wie ihr Wert
+        // Sold options are an obligation: share with a minus like their value
         else Text((if (share < -0.05) "−" else "") + Fmt.pct(abs(share), 1), style = MaterialTheme.typography.titleSmall)
     }
 }

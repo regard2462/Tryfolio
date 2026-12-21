@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Punkte fuer wichtige Schlagzeilen; alle Titel sind erfunden.
+// Points for important headlines; all titles are invented.
 class WichtigTest {
 
     private val t = 1_790_000_000_000L
@@ -46,10 +46,10 @@ class WichtigTest {
         val vermutung = punkte("Germany's economy could shrink in the second quarter, survey says")
         assertTrue(vermutung < fakt)
         assertTrue(punkte("Retail inflation jumps to 5.5% in India") < punkte("Retail inflation jumps to 5.5% in Germany"))
-        // Behoerden zaehlen nur mit eigenen Entscheidungen und Daten
+        // Authorities count only with own decisions and data
         assertTrue(punkte("Federal Reserve Board announces enforcement action against a bank", "Federal Reserve", quellen = setOf("fed")) <= 3)
         assertTrue(punkte("Inflationsrate im Mai bei +2,1 %", "Destatis", quellen = setOf("destatis")) >= 6)
-        // Aussage mit angehaengter Frage zaehlt, mit Abzug
+        // Statement with appended question counts, with deduction
         assertTrue(punkte("Apple hits a $5 trillion milestone as rest of tech falters. Can it hold?") >= Wichtig.SCHWELLE)
     }
 
@@ -93,12 +93,12 @@ class WichtigTest {
 
     @Test
     fun sammelmeldungenZuEinemWert() {
-        // Terminkalender, die Yahoo jedem genannten Unternehmen zuordnet (so bei Umicore)
+        // Event calendars that Yahoo assigns to every company mentioned (as with Umicore)
         assertTrue(MarketApi.istSammelmeldung("TAGESVORSCHAU: Termine am 31. Juli 2026"))
         assertTrue(MarketApi.istSammelmeldung("WOCHENVORSCHAU: Termine bis 13. August 2026"))
         assertTrue(MarketApi.istSammelmeldung("dpa-AFX-Überblick: KONJUNKTUR vom 30.07.2026"))
         assertTrue(MarketApi.istSammelmeldung("Earnings calendar: what to watch this week"))
-        // Meldungen ueber das Unternehmen bleiben
+        // Reports about the company stay
         assertFalse(MarketApi.istSammelmeldung("Umicore senkt Prognose für Batteriematerialien"))
         assertFalse(MarketApi.istSammelmeldung("Umicore: Zahlen am 31. Juli, Aktie legt zu"))
         assertFalse(MarketApi.istSammelmeldung("Nvidia unveils new chips ahead of earnings"))
@@ -114,10 +114,10 @@ class WichtigTest {
         val neu2 = e("Neu zwei", zeit = now - 10 * 60_000L, link = "n2")
         val zukunft = e("Falsche Zeit", zeit = now + h, link = "z")
         val liste = listOf(neu2, alt, frueher, zukunft, neu1)
-        // Alles nach der letzten Meldung, aelteste zuerst; nichts aelter als zwoelf Stunden, nichts aus der Zukunft
+        // Everything after the last report, oldest first; nothing older than twelve hours, nothing from the future
         assertEquals(listOf("n1", "n2"), Rss.zuMelden(liste, now - h, now).map { it.link })
         assertEquals(listOf("a", "n1", "n2"), Rss.zuMelden(liste, 0L, now).map { it.link })
-        // Nur wichtige: nur die markierten
+        // Important only: only the marked ones
         assertEquals(listOf("n2"), Rss.zuMelden(liste, now - h, now, setOf("n2", "a")).map { it.link })
         assertTrue(Rss.zuMelden(liste, now, now).isEmpty())
     }

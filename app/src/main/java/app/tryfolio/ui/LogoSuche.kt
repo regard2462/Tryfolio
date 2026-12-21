@@ -9,20 +9,20 @@ import app.tryfolio.market.Symbols
 import app.tryfolio.plattform.Plattform
 import kotlinx.coroutines.sync.withLock
 
-// Zusaetzliche freie Logoquellen (0.86 Nachbesserung), wenn Wikidata kein Logo zur Firma kennt oder der Wert ein Fonds ist:
-// 1. Aktie: die Symbole im Kopf der eigenen Webseite der Firma (Adresse aus Wikidata)
-// 2. Fonds: das Wikidata-Logo des Fondsanbieters, sonst die Symbole seiner Webseite
-// Das Ergebnis wird je Wert gemerkt (gefunden 90 Tage, nichts gefunden 7 Tage), damit nicht jeder Start neu sucht.
+// Additional free logo sources (0.86 rework), when Wikidata knows no logo for the company or the security is a fund:
+// 1. Stock: the icons in the header of the company's own website (address from Wikidata)
+// 2. Fund: the Wikidata logo of the fund provider, otherwise the icons of its website
+// The result is remembered per security (found 90 days, nothing found 7 days), so not every launch searches anew.
 object LogoSuche {
     private const val TAG_MS = 86_400_000L
     private const val GEFUNDEN_TAGE = 90L
     private const val LEER_TAGE = 7L
     private fun schluessel(symbol: String) = "~!w:$symbol"
 
-    // Gemerkte Eintraege im Speicher (beim Start einmal gelesen), damit kein Abruf die Datei neu liest
+    // Remembered entries in memory (read once at launch), so no fetch re-reads the file
     private val speicher = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    // Gemerkte Quellen aller Werte in den Speicher von Logos laden (beim Start)
+    // Load the remembered sources of all securities into the memory of Logos (at launch)
     fun laden() {
         val jetzt = System.currentTimeMillis() / TAG_MS
         runCatching {
@@ -44,9 +44,9 @@ object LogoSuche {
         return (jetzt - tag) < grenze
     }
 
-    // Sucht die Quellen eines Werts und legt sie bei Logos ab. firmaLaden holt bei Aktien ohne Stammdaten erst diese.
-    // Hoechstens eine Suche zugleich, mit Pause dazwischen. Ist Wikimedia gesperrt (429), gibt es in dieser Sitzung keine
-    // weitere Suche und nichts wird als "nichts gefunden" gemerkt.
+    // Searches the sources of a security and stores them with Logos. firmaLaden first fetches the master data for stocks without it.
+    // At most one search at a time, with a pause in between. If Wikimedia is blocked (429), there is no further search
+    // in this session and nothing is remembered as "nothing found".
     private val reihe = kotlinx.coroutines.sync.Mutex()
     @Volatile private var letzte = 0L
 
@@ -93,7 +93,7 @@ object LogoSuche {
                 }
             }
         }
-        // Eine Seite ohne Antwort (Netz, Sperre) wird nicht als "nichts gefunden" gemerkt
+        // A page without a response (network, block) is not remembered as "nothing found"
         if (urls.isEmpty() && (!vollstaendig || app.tryfolio.market.AbrufAblage.gesperrt(app.tryfolio.market.MarketApi.WIKI_SPERRE))) return
         val eintrag = (listOf(jetzt.toString()) + urls).joinToString(" ")
         speicher[symbol] = eintrag

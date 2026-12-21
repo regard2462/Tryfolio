@@ -5,26 +5,26 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// r29e: Restfehler des Berichts als reine Funktionen (Geschaeftsjahresende, Anker von Ueberschrift und Einleitung, Spekulationstitel)
+// r29e: remaining errors of the report as pure functions (fiscal year end, anchor of heading and introduction, speculative stocks)
 class Fassung082BerichtRestTest {
 
     @Test fun jahresendeEinDatumFuerBeideOrte() {
-        // Apple: Anbieter nennt Samstag 26.09., Tabelle endet am Monatsende. Beide Stellen rechnen mit derselben Funktion
+        // Apple: provider names Saturday 26.09., table ends at month end. Both places compute with the same function
         val bilanz = ExportBericht.jahrEndeAnzeige("2026-09-26", "2026-09-30")
         val bewertung = ExportBericht.jahrEndeAnzeige("2026-09-26", "2026-09-30")
         assertEquals("2026-09-26", bilanz)
         assertEquals(bilanz, bewertung)
-        // NVIDIA: 25.01. statt 31.01. (sechs Tage)
+        // NVIDIA: 25.01. instead of 31.01. (six days)
         assertEquals("2026-01-25", ExportBericht.jahrEndeAnzeige("2026-01-25", "2026-01-31"))
-        // Ohne Angabe oder bei weitem Abstand bleibt das Datum der Tabelle
+        // without data or with a large distance the table's date stays
         assertEquals("2026-01-31", ExportBericht.jahrEndeAnzeige("", "2026-01-31"))
         assertEquals("2026-01-31", ExportBericht.jahrEndeAnzeige("2025-01-26", "2026-01-31"))
     }
 
     @Test fun ankerZiehtMitWennUeberschriftNichtOben() {
-        // Ueberschrift mitten auf der Seite, kurze Einleitung: zieht mit
+        // heading in the middle of the page, short introduction: moves along
         assertTrue(SeitenRegeln.ankerZiehtMit(true, 600f, 700f, 40f))
-        // Ohne Anker, schon oben oder mit sehr langer Einleitung: nicht
+        // without anchor, already at the top or with a very long introduction: no
         assertFalse(SeitenRegeln.ankerZiehtMit(false, 600f, 700f, 40f))
         assertFalse(SeitenRegeln.ankerZiehtMit(true, 40f, 700f, 40f))
         assertFalse(SeitenRegeln.ankerZiehtMit(true, 300f, 300f + SeitenRegeln.ANKER_MAX + 1f, 40f))

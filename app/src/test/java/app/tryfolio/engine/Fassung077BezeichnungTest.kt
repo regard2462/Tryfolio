@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Zahlenkuerzel (Korea, Japan, Hongkong, Taiwan, China) werden nie als Beschriftung gezeigt, dort steht der Name.
+// Numeric tickers (Korea, Japan, Hong Kong, Taiwan, China) are never shown as a label, the name is used there.
 class Fassung077BezeichnungTest {
     @Before fun deutsch() { I18n.lang = Lang.DE }
 
@@ -52,7 +52,7 @@ class Fassung077BezeichnungTest {
     @Test fun widgetBezeichnungNimmtBeiZahlDenGanzenNamen() {
         assertEquals("SK Hynix", widgetBezeichnung("SK Hynix", "000660"))
         assertEquals("Samsung Electronics Co", widgetBezeichnung("Samsung Electronics Co", "005930"))
-        // wie bisher: kurzer Name in einem Wort, sonst das Kuerzel
+        // as before: short name in one word, otherwise the ticker
         assertEquals("Apple", widgetBezeichnung("Apple", "AAPL"))
         assertEquals("ABBV", widgetBezeichnung("AbbVie Inc Holdings Corporation", "ABBV"))
     }
@@ -70,7 +70,7 @@ class Fassung077BezeichnungTest {
     @Test fun kandidatenBeiZahlenkuerzel() {
         assertEquals(listOf("NVDA"), app.tryfolio.engine.HeatmapBeschriftung.kandidaten("NVDA", "NVIDIA"))
         assertEquals(listOf("Samsung Electronics", "Samsung"), app.tryfolio.engine.HeatmapBeschriftung.kandidaten("005930.KS", "Samsung Electronics"))
-        // Ein erstes Wort mit zwei Zeichen sagt nichts, der Name bleibt ganz
+        // A first word of two characters says nothing, the name stays whole
         assertEquals(listOf("SK Hynix"), app.tryfolio.engine.HeatmapBeschriftung.kandidaten("000660.KS", "SK Hynix"))
         assertEquals(listOf("Toyota"), app.tryfolio.engine.HeatmapBeschriftung.kandidaten("7203.T", "Toyota"))
         assertEquals(emptyList<String>(), app.tryfolio.engine.HeatmapBeschriftung.kandidaten("7203.T", ""))

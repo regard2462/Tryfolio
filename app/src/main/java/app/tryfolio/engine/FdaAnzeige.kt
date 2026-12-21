@@ -3,19 +3,19 @@ package app.tryfolio.engine
 import app.tryfolio.market.Fda
 import java.time.LocalDate
 
-// Aufbereitung der FDA-Daten fuer die Anzeige (0.80): lesbare Markennamen, Kurznamen und Kurzgruende der Rueckrufe,
-// Zusammenfassen gleicher Zulassungen und Rueckrufe, Monatsachse der Zeitleiste. Ohne Oberflaeche, damit testbar.
+// preparation of the FDA data for display (0.80): readable brand names, short names and short reasons of recalls,
+// merging identical approvals and recalls, month axis of the timeline. Without UI, so that it is testable.
 object FdaAnzeige {
 
-    // ------------------------------------------------------------ Namen
+    // ------------------------------------------------------------ Names
 
     private val MARKEN_SCHREIBUNG = mapOf(
         "FLEXTOUCH" to "FlexTouch", "FLEXPEN" to "FlexPen", "KWIKPEN" to "KwikPen", "SOLOSTAR" to "SoloStar", "FLEXPRO" to "FlexPro",
         "PREFILLED" to "Prefilled", "AUTOINJECTOR" to "AutoInjector", "SENSOREADY" to "SensoReady", "TAIHO" to "Taiho",
     )
 
-    // Grossgeschriebene Marken der FDA in normale Schreibweise: „AWIQLI FLEXTOUCH“ wird „Awiqli FlexTouch“. Kurze Woerter
-    // (XR, ER) bleiben gross; Namen mit Kleinbuchstaben bleiben unveraendert.
+    // capitalized FDA brands into normal spelling: „AWIQLI FLEXTOUCH“ becomes „Awiqli FlexTouch“. Short words
+    // (XR, ER) stay capitalized; names with lowercase letters stay unchanged.
     fun markenName(marke: String): String {
         val roh = marke.replace(Regex("\\s+"), " ").trim()
         if (roh.isEmpty() || roh.any { it.isLowerCase() }) return roh
@@ -26,12 +26,12 @@ object FdaAnzeige {
         }
     }
 
-    // Wirkstoff klein geschrieben, nur der Anfang gross: „SEMAGLUTIDE“ wird „Semaglutide“.
+    // active ingredient in lowercase, only the first letter capital: „SEMAGLUTIDE“ becomes „Semaglutide“.
     fun wirkstoffName(wirkstoff: String): String =
         wirkstoff.replace(Regex("\\s+"), " ").trim().lowercase().replaceFirstChar { it.uppercase() }
 
-    // Kuerzt an einer Wortgrenze auf hoechstens max Zeichen, ohne Auslassungszeichen. Endet der Rest auf ein Fuellwort oder
-    // Satzzeichen, faellt auch das weg.
+    // shortens at a word boundary to at most max characters, without ellipsis. If the remainder ends on a filler word or
+    // punctuation mark, that is dropped too.
     fun kuerzen(text: String, max: Int): String {
         val t = text.replace(Regex("\\s+"), " ").trim()
         if (t.length <= max) return t.trimEnd('.', ',', ';', ':', '-')
@@ -45,7 +45,7 @@ object FdaAnzeige {
         return s
     }
 
-    // ------------------------------------------------------------ Rueckrufe
+    // ------------------------------------------------------------ Recalls
 
     private val STAERKE = Regex(
         "\\d[\\d.,]*\\s?(?:mg|mcg|µg|ug|g|ml|l|iu|units?|u|%|mmol|meq)(?![A-Za-z])" +
@@ -60,12 +60,12 @@ object FdaAnzeige {
 
     private fun glatt(s: String) = s.replace(Regex("\\s+"), " ").trim()
 
-    // Stärke aus der Produktbeschreibung („1 mg/0.5 mL“), sonst null.
+    // strength from the product description („1 mg/0.5 mL“), otherwise null.
     fun staerke(beschreibung: String): String? = STAERKE.find(glatt(beschreibung))?.value?.trim()
 
-    // Kurzer Produktname: Text bis zum ersten Komma, ohne Klammerzusatz (Wirkstoff), ohne Darreichungsform am Ende und ohne
-    // Staerke; hoechstens 40 Zeichen, an einer Wortgrenze.
-    // Bei Medizinprodukten (geraet) entfaellt die Staerke: Typenbezeichnungen wie „780G“ sind keine Dosierung.
+    // short product name: text up to the first comma, without parenthesized addition (active ingredient), without dosage form at the end and without
+    // strength; at most 40 characters, at a word boundary.
+    // For medical devices (geraet) the strength is not removed: model names such as „780G“ are not a dosage.
     fun produktName(beschreibung: String, geraet: Boolean = false): String {
         val roh = glatt(beschreibung)
         var name = roh.substringBefore(',').replace(Regex("\\s*\\([^)]*\\)"), "").trim()
@@ -81,7 +81,7 @@ object FdaAnzeige {
         return kuerzen(name, 40)
     }
 
-    // Kurzgrund: der Original-Grund bis zum ersten Doppelpunkt, sonst der erste Satz; an einer Wortgrenze auf 70 Zeichen.
+    // short reason: the original reason up to the first colon, otherwise the first sentence; to 70 characters at a word boundary.
     fun grundKurz(grund: String): String {
         val roh = glatt(grund)
         val vorDoppelpunkt = roh.substringBefore(':').trim()
@@ -90,7 +90,7 @@ object FdaAnzeige {
         return kuerzen(erste, 70)
     }
 
-    // Eine Zeile der Rueckrufliste: ein oder mehrere Rueckrufe mit gleichem Produkt, Grund, Datum und gleicher Klasse.
+    // one row of the recall list: one or more recalls with the same product, reason, date and same class.
     class RueckrufZeile(
         val name: String,
         val staerke: String?,
@@ -105,8 +105,8 @@ object FdaAnzeige {
         val schluessel: String,
     )
 
-    // Gleiche Produkte mit gleichem Grund am selben Tag (Wegovy 1 mg und 0,5 mg) werden eine Zeile. Sortiert nach Klasse
-    // (I zuerst, unbekannt zuletzt), dann neueste zuerst.
+    // identical products with identical reason on the same day (Wegovy 1 mg and 0.5 mg) become one row. Sorted by class
+    // (I first, unknown last), then newest first.
     fun rueckrufZeilen(liste: List<Fda.Rueckruf>): List<RueckrufZeile> {
         class Schluessel(val name: String, val grund: String, val tag: String, val klasse: Int, val geraet: Boolean)
         val gruppen = LinkedHashMap<String, MutableList<Pair<Fda.Rueckruf, Schluessel>>>()
@@ -134,9 +134,9 @@ object FdaAnzeige {
         }.sortedWith(compareBy<RueckrufZeile> { if (it.klasse == 0) 9 else it.klasse }.thenByDescending { it.tag })
     }
 
-    // ------------------------------------------------------------ Zulassungen
+    // ------------------------------------------------------------ Approvals
 
-    // Eine Zeile je Marke: neuestes Datum, alle Arten, Zahl der Zulassungen.
+    // one row per brand: newest date, all types, number of approvals.
     class ZulassungsZeile(
         val marke: String,
         val wirkstoff: String,
@@ -169,9 +169,9 @@ object FdaAnzeige {
         }.sortedByDescending { it.tag }
     }
 
-    // ------------------------------------------------------------ Monatsachse
+    // ------------------------------------------------------------ Month axis
 
-    // Zwoelf Kalendermonate, der letzte ist der Monat von bis.
+    // twelve calendar months, the last is the month of bis.
     class Achse(val von: LocalDate, val tage: Int) {
         fun monat(i: Int): LocalDate = von.plusMonths(i.toLong())
     }
@@ -182,7 +182,7 @@ object FdaAnzeige {
         return Achse(von, (ende.toEpochDay() - von.toEpochDay()).toInt())
     }
 
-    // Lage eines Datums (JJJJ-MM-TT) auf der Achse von 0 bis 1 (Mitte des Tages); null, wenn unlesbar oder ausserhalb.
+    // position of a date (YYYY-MM-DD) on the axis from 0 to 1 (middle of the day); null if unreadable or outside.
     fun position(tagIso: String, a: Achse): Float? {
         val t = runCatching { LocalDate.parse(tagIso.trim().take(10)) }.getOrNull() ?: return null
         val d = t.toEpochDay() - a.von.toEpochDay()

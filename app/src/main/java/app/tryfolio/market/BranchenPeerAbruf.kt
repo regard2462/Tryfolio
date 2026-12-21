@@ -8,15 +8,15 @@ import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// Abruf des Branchenvergleichs (0.87): SIC-Branche der Firma (data.sec.gov/submissions), Firmen der Branche (Liste der SEC nach SIC),
-// Kennzahlen aller US-Firmen fuers Jahr (data.sec.gov/api/xbrl/frames) und Kurse der Vergleichsfirmen (Yahoo, ein Abruf je 100
-// Kuerzel). Rechnen steht in engine/BranchenPeer.kt. Nur Firmen mit Kuerzel und Berichten in US-Dollar bei der SEC.
-// Zwischenspeicher: Kennung zum Kuerzel 90 Tage, Branche der Firma 60 Tage, Liste je vierstelligem SIC-Code 14 Tage, Tabelle der
-// Vergleichsfirmen 7 Tage (auf dem Geraet, ueber MarketRepository.datenMerken), dazu das Ergebnis im Speicher. Ohne Antwort oder bei 403 und 429
-// bricht der Abruf ab (null) und versucht es erst nach einer Pause wieder.
+// Fetch of the sector comparison (0.87): the company's SIC industry (data.sec.gov/submissions), companies of the industry (SEC list by SIC),
+// metrics of all US companies for the year (data.sec.gov/api/xbrl/frames) and prices of the peer companies (Yahoo, one fetch per 100
+// tickers). The computation is in engine/BranchenPeer.kt. Only companies with a ticker and reports in US dollars at the SEC.
+// Cache: identifier for the ticker 90 days, the company's industry 60 days, list per four-digit SIC code 14 days, table of the
+// peer companies 7 days (on the device, via MarketRepository.datenMerken), plus the result in memory. Without an answer or with 403 and 429
+// the fetch aborts (null) and tries again only after a pause.
 object BranchenPeerAbruf {
 
-    // Zugriff auf den Speicher des Geraets: lesen liefert Text und Abrufzeit, schreiben legt ihn ab.
+    // Access to the device's storage: lesen delivers text and fetch time, schreiben stores it.
     class Ablage(val lesen: (String) -> Pair<Long, String>?, val schreiben: (String, String) -> Unit) {
         companion object {
             val KEINE = Ablage({ null }, { _, _ -> })
@@ -35,7 +35,7 @@ object BranchenPeerAbruf {
 
     private fun jetzt() = System.currentTimeMillis()
 
-    // Zuordnung Kennung zu SIC aus dem Datenpaket; null, wenn die Datei fehlt oder nicht vollstaendig ist. Einmal gelesen.
+    // Mapping of identifier to SIC from the data package; null if the file is missing or incomplete. Read once.
     @Volatile private var zuordnungGelesen = false
     @Volatile private var zuordnung: BranchenPeer.SicZuordnung? = null
     internal fun sicZuordnung(): BranchenPeer.SicZuordnung? {
@@ -51,22 +51,22 @@ object BranchenPeerAbruf {
     private fun Ablage.frisch(schluessel: String, haltbarMs: Long): String? =
         lesen(schluessel)?.takeIf { jetzt() - it.first < haltbarMs }?.second
 
-    // Ergebnis fuer die Firma; null fuer Firmen ohne SEC-Daten, ohne Branche oder bei Fehlern (dann bleibt die Ansicht wie bisher).
+    // Result for the company; null for companies without SEC data, without an industry or on errors (then the view stays as before).
     suspend fun laden(symbol: String, kennung: String, heute: LocalDate, ablage: Ablage = Ablage.KEINE): BranchenPeer.Ergebnis? {
         val schluessel = symbol.trim().uppercase() + "|" + heute.year
         speicher[schluessel]?.takeIf { jetzt() - it.first < (if (it.second == null) 2 * STUNDE else 6 * STUNDE) }?.let { return it.second }
         if (jetzt() < pauseBis) return null
         return sperre.withLock {
             speicher[schluessel]?.takeIf { jetzt() - it.first < (if (it.second == null) 2 * STUNDE else 6 * STUNDE) }?.let { return@withLock it.second }
-            // Ein Abbruch (Seite verlassen) gilt nicht als "keine Daten"
+            // A cancellation (leaving the page) does not count as "no data"
             val e = ohneAbbruch { aufbauen(symbol.trim().uppercase(), kennung, heute, ablage) }.getOrNull()
-            // Ein Fehler (null) merkt sich der Speicher kurz, damit nicht jedes Oeffnen alles erneut abruft
+            // The memory remembers an error (null) briefly, so that not every opening fetches everything again
             speicher[schluessel] = jetzt() to e
             e
         }
     }
 
-    // leerBei404: eine Adresse ohne Daten liefert einen leeren Text statt null
+    // leerBei404: an address without data returns an empty text instead of null
     private suspend fun text(url: String, kennung: String, leerBei404: Boolean = false): String? {
         delay(PAUSE_MS)
         val a = runCatching { api.anfrage(url, mapOf("User-Agent" to kennung, "Accept" to "*/*"), max = 8_000_000) }.getOrNull() ?: return null
@@ -79,14 +79,14 @@ object BranchenPeerAbruf {
         kuerzelText ?: text(SecFormen.KUERZEL, kennung)?.also { kuerzelText = it }
 
     private suspend fun aufbauen(symbol: String, kennung: String, heute: LocalDate, ablage: Ablage): BranchenPeer.Ergebnis? {
-        // Kennung der Firma
+        // Identifier of the company
         var cik = ablage.frisch("peercik|$symbol", 90 * TAG)?.toLongOrNull()
         if (cik == null) {
             val liste = BranchenPeer.kuerzelListe(kuerzelListeText(kennung) ?: return null, nurStamm = false)
             cik = BranchenPeer.cikZuKuerzel(liste, symbol) ?: return null
             ablage.schreiben("peercik|$symbol", cik.toString())
         }
-        // Branche der Firma
+        // Industry of the company
         val bKey = "peerfirma|$cik"
         val gespeichert = ablage.frisch(bKey, 60 * TAG)?.split('|', limit = 2)?.takeIf { it.size == 2 && it[0].isNotEmpty() }
         val branche = if (gespeichert != null) BranchenPeer.Branche(gespeichert[0], gespeichert[1]) else {
@@ -95,7 +95,7 @@ object BranchenPeerAbruf {
             b
         }
         val jahr = BranchenPeer.frameJahr(heute)
-        // Stufe der Branche: der ganze SIC-Code, bei zu wenigen Firmen mit Kuerzel die Gruppe, dann die Hauptgruppe
+        // Level of the industry: the whole SIC code, with too few companies with tickers the group, then the major group
         val kuerzel = BranchenPeer.kuerzelListe(kuerzelListeText(kennung) ?: return null)
         var anfang = branche.sic
         var ciksDerBranche = emptyList<Long>()
@@ -104,7 +104,7 @@ object BranchenPeerAbruf {
             anfang = a
             if (ciksDerBranche.count { it != cik } >= BranchenPeer.PEER_ZIEL) break
         }
-        // Tabelle der Vergleichsfirmen (der Schluessel nennt das Wunschjahr, die Tabelle das tatsaechlich genommene)
+        // Table of the peer companies (the key names the desired year, the table the one actually taken)
         val tKey = "peertab|$anfang|$jahr"
         val tabelle = ablage.frisch(tKey, 7 * TAG)?.let { BranchenPeer.tabelleLesen(it) }
             ?: tabelleBauen(BranchenPeer.Branche(anfang, branche.beschreibung), heute, cik, kennung, kuerzel, ciksDerBranche)
@@ -113,12 +113,12 @@ object BranchenPeerAbruf {
         return BranchenPeer.auswerten(tabelle, cik)
     }
 
-    // Firmen mit heutigem Kuerzel in den SIC-Codes mit diesem Anfang. Je vierstelligem Code liegt die Liste einzeln im Speicher des Geraets
-    // (der Code 3571 zaehlt so auch fuer die Gruppe 357 und die Hauptgruppe 35), sonst Seite fuer Seite aus der Liste der SEC. null bei
-    // Abbruch, bereits geholte Codes bleiben gespeichert.
+    // Companies with a current ticker in the SIC codes with this prefix. The list is stored separately per four-digit code in the device's storage
+    // (so the code 3571 also counts for the group 357 and the major group 35), otherwise page by page from the SEC's list. null on
+    // cancellation, codes already fetched stay stored.
     private suspend fun branchenCiks(anfang: String, kuerzel: List<Pair<Long, String>>, kennung: String, ablage: Ablage): List<Long>? {
         val mitKuerzel = kuerzel.map { it.first }.toHashSet()
-        // Mitgelieferte Zuordnung zuerst: kein Abruf der Branchenliste, erste Anzeige nach wenigen Abrufen; die Liste der SEC bleibt der Rueckfall
+        // Bundled mapping first: no fetch of the industry list, first display after few fetches; the SEC's list remains the fallback
         sicZuordnung()?.let { z -> return BranchenPeer.ciksAusZuordnung(z, anfang).filter { it in mitKuerzel } }
         val alle = LinkedHashSet<Long>()
         for (code in BranchenPeer.sicCodes(anfang)) {
@@ -144,11 +144,11 @@ object BranchenPeerAbruf {
         val peers = BranchenPeer.peerListe(branchenCiks, kuerzel, cik)
         if (peers.size < BranchenPeer.MINDEST_PEERS + 1) return null
         val ciks = peers.map { it.first }.toHashSet()
-        // Faellt eine Abfrage aus (Sperre, Netz), entsteht keine Tabelle: sie bliebe sonst sieben Tage ohne diese Spalte gespeichert
+        // If a query fails (block, network), no table is created: otherwise it would stay stored for seven days without this column
         suspend fun frame(taxonomie: String, begriff: String, einheit: String, periode: String): Map<Long, Double>? =
             text(BranchenPeer.framesAdresse(taxonomie, begriff, einheit, periode), kennung, leerBei404 = true)
                 ?.let { t -> if (t.isEmpty()) emptyMap() else BranchenPeer.karte(BranchenPeer.framesLesen(t)).filterKeys { it in ciks } }
-        // Jahr nach Deckung: das letzte abgeschlossene Kalenderjahr, bei zu wenigen Firmen mit Reingewinn das davor
+        // Year by coverage: the last completed calendar year, with too few companies with net income the one before
         var jahr = BranchenPeer.frameJahr(heute)
         var gewinn = frame("us-gaap", "NetIncomeLoss", "USD", BranchenPeer.periodeJahr(jahr)) ?: return null
         if (!BranchenPeer.deckungGenuegt(gewinn.size, ciks.size)) {
@@ -160,7 +160,7 @@ object BranchenPeerAbruf {
         val vp = BranchenPeer.periodeJahr(jahr - 1)
         val cashflow = frame("us-gaap", "NetCashProvidedByUsedInOperatingActivities", "USD", jp) ?: return null
         val ek = frame("us-gaap", "StockholdersEquity", "USD", BranchenPeer.periodeBestand(jahr)) ?: return null
-        // Umsatz: der Begriff mit Vorrang, je Firma der erste mit Wert in beiden Jahren (sonst nur im Berichtsjahr)
+        // Revenue: the concept with priority, per company the first one with a value in both years (otherwise only in the reporting year)
         val umsatz = HashMap<Long, Double>()
         val vorjahr = HashMap<Long, Double>()
         for (begriff in listOf("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues")) {
@@ -171,7 +171,7 @@ object BranchenPeerAbruf {
                 if (c !in umsatz || c in v) { umsatz[c] = w; v[c]?.let { vorjahr[c] = it } }
             }
         }
-        // Marktwerte der ersten PREIS_PEERS Firmen (Dollar, ein Abruf je 100 Kuerzel)
+        // Market values of the first PREIS_PEERS companies (dollars, one fetch per 100 tickers)
         val marktwert = HashMap<Long, Double>()
         val nachKuerzel = peers.take(BranchenPeer.PREIS_PEERS).associate { it.second to it.first }
         for (teil in nachKuerzel.keys.toList().chunked(100)) {

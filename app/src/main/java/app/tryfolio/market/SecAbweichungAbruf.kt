@@ -7,9 +7,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.88] Die SEC-Zahlen aus den companyfacts einer US-Firma fuer die Abweichungsmarke (engine/QuellenAbweichung.kt). Laeuft wie die anderen
-// Firmenbausteine ueber FirmaSec (Kennung der App mit der eingetragenen Kontaktadresse, hoechstens fuenf Abrufe je Sekunde, keine
-// Abrufe waehrend einer Sperre nach 403 oder 429). Das Ergebnis bleibt zwoelf Stunden im Speicher; Netzfehler und Sperren werden nicht gemerkt.
+// [0.88] The SEC figures from the companyfacts of a US company for the deviation marker (engine/QuellenAbweichung.kt). Runs like the other
+// company building blocks via FirmaSec (app identifier with the entered contact address, at most five fetches per second, no
+// fetches during a block after 403 or 429). The result stays in memory for twelve hours; network errors and blocks are not remembered.
 internal object SecAbweichungAbruf {
     private val sperre = Mutex()
     private val speicher = ConcurrentHashMap<String, Pair<Long, List<QuellenAbweichung.SecWert>>>()
@@ -18,7 +18,7 @@ internal object SecAbweichungAbruf {
 
     suspend fun laden(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): List<QuellenAbweichung.SecWert>? = sperre.withLock {
         speicher[cik]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { return@withLock it.second }
-        // [0.90] Eine Datei je Firma fuer alle Leser (FirmaFakten): Auszug statt der ganzen companyfacts
+        // [0.90] One file per company for all readers (FirmaFakten): extract instead of the whole companyfacts
         val f = FirmaFakten.holen(cik, jetzt) { FirmaSec.anfrage(KapitalAbruf.adresse(cik), kennung, max = MAX_BYTES) }
         if (f.fehler) return@withLock null
         val liste = f.text?.let { t -> withContext(Dispatchers.Default) { QuellenAbweichung.secLesen(t) } } ?: emptyList()

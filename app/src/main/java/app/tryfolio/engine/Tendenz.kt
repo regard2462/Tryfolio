@@ -3,13 +3,13 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Fruehindikatoren.Lage as Bestand
 import app.tryfolio.engine.Fruehwarnung.Ampel
 
-// Tendenz je Eintrag im Ausblick (5.93): ob ein Signal eher fuer steigende (bullish) oder fallende Kurse (bearish)
-// spricht und fuer welchen Markt. Grobe Faustregeln aus den Erklaerungen der Eintraege, keine Empfehlung.
+// Tendency per entry in the outlook (5.93): whether a signal points more to rising (bullish) or falling prices (bearish)
+// and for which market. Rough rules of thumb from the explanations of the entries, not a recommendation.
 object Tendenz {
     enum class Richtung { BULLISH, NEUTRAL, BEARISH }
     data class Lage(val richtung: Richtung, val ziel: String)
 
-    // Maerkte, fuer die eine Richtung gilt (Texte in S.tdText)
+    // Markets for which a direction applies (texts in S.tdText)
     const val AKTIEN = "aktien"
     const val AKTIEN_EU = "aktien_eu"
     const val ANLEIHEN = "anleihen"
@@ -25,15 +25,15 @@ object Tendenz {
     const val TRANSPORT = "transport"
     const val REEDEREIEN = "reedereien"
 
-    // Blasenzeichen: Rot spricht gegen Aktien, Gruen heisst nur „keine Uebertreibung“ und bleibt neutral.
+    // Bubble signs: red speaks against stocks, green only means „keine Uebertreibung“ (no excess) and stays neutral.
     fun blase(a: Ampel) = Lage(if (a == Ampel.ROT) Richtung.BEARISH else Richtung.NEUTRAL, AKTIEN)
 
-    // Gruen spricht fuer den Markt, Rot dagegen.
+    // Green speaks for the market, red against it.
     fun ausAmpel(a: Ampel, ziel: String) = Lage(
         when (a) { Ampel.GRUEN -> Richtung.BULLISH; Ampel.GELB -> Richtung.NEUTRAL; Ampel.ROT -> Richtung.BEARISH }, ziel,
     )
 
-    // Lager: knapp stuetzt den Preis, reichlich drueckt ihn.
+    // Inventories: scarce supports the price, plentiful pushes it down.
     private fun ausLager(l: Bestand?, ziel: String) = Lage(
         when (l) {
             Bestand.DARUNTER, Bestand.KNAPP -> Richtung.BULLISH
@@ -43,7 +43,7 @@ object Tendenz {
         ziel,
     )
 
-    // Lager und Wirtschaftsdaten (Fruehe Signale).
+    // Inventories and economic data (early signals).
     fun fruehsignal(s: Fruehindikatoren.Signal): Lage = when (s.schluessel) {
         Fruehindikatoren.ROHOEL, Fruehindikatoren.CUSHING, Fruehindikatoren.SPR -> ausLager(s.lage, OEL)
         Fruehindikatoren.BENZIN -> ausLager(s.lage, BENZIN)
@@ -51,7 +51,7 @@ object Tendenz {
         Fruehindikatoren.GAS_US -> ausLager(s.lage, GAS_US)
         Fruehindikatoren.GAS_EU -> ausLager(s.lage, GAS_EU)
         Fruehindikatoren.FLUGGAESTE -> ausAmpel(s.ampel, FLUGLINIEN)
-        // Viel Land in Duerre: Ernten leiden, Getreide wird eher teurer
+        // Much land in drought: harvests suffer, grain is likely to get more expensive
         Fruehindikatoren.DUERRE -> Lage(
             when (s.lage) {
                 Bestand.DARUEBER, Bestand.REICHLICH -> Richtung.BULLISH
@@ -63,15 +63,15 @@ object Tendenz {
         else -> ausAmpel(s.ampel, AKTIEN)
     }
 
-    // Fracht, Lieferketten und Halbleiter (Ersatzquellen und weitere Quellen).
+    // Freight, supply chains and semiconductors (fallback sources and further sources).
     fun ersatz(schluessel: String, ampel: Ampel): Lage = when (schluessel) {
         Ersatzquellen.FRACHT, Ersatzquellen.BAHN, "aar" -> ausAmpel(ampel, TRANSPORT)
         Ersatzquellen.HALBLEITER, "wsts" -> ausAmpel(ampel, CHIPS)
         else -> ausAmpel(ampel, AKTIEN)
     }
 
-    // Containerfracht: steigende Raten bringen Reedereien mehr ein. Unter 5 % in der Woche neutral, wie die Ampel
-    // ("Frachtraten kaum veraendert" bis 5 %).
+    // Container freight: rising rates earn shipping companies more. Below 5 % in the week neutral, like the traffic light
+    // ("Frachtraten kaum veraendert" (freight rates barely changed) up to 5 %).
     fun containerfracht(woche: Double): Lage = Lage(
         when {
             woche >= 5 -> Richtung.BULLISH
@@ -81,17 +81,17 @@ object Tendenz {
         REEDEREIEN,
     )
 
-    // Richtung der Zinsen (-1 Senkung, 0 gleich, 1 Erhoehung): Senkungen stuetzen Aktien.
+    // Direction of interest rates (-1 cut, 0 same, 1 hike): cuts support stocks.
     fun ausZins(richtung: Int?, ziel: String = AKTIEN) = Lage(
         when (richtung) { -1 -> Richtung.BULLISH; 1 -> Richtung.BEARISH; else -> Richtung.NEUTRAL }, ziel,
     )
 
-    // Verneinung im Namen eines Ausgangs, etwa „No change“ oder „No cuts“.
+    // Negation in the name of an outcome, e.g. „No change“ or „No cuts“.
     private val NEIN = Regex("""\b(no|not|without|none)\b""")
     private fun wort(n: String, vararg w: String) = w.any { Regex("""\b""" + Regex.escape(it)).containsMatchIn(n) }
 
-    // Zinsschritt aus dem Namen eines Ausgangs bei Polymarket, etwa „25 bps decrease“ oder „No change“. Verneinungen
-    // zuerst: „No cut“ heisst gleichbleibend. Gesucht wird am Wortanfang, damit „threshold“ nicht als „hold“ zaehlt.
+    // Rate step from the name of an outcome at Polymarket, e.g. „25 bps decrease“ or „No change“. Negations
+    // first: „No cut“ means unchanged. The search is at the start of words, so that „threshold“ does not count as „hold“.
     fun zinsSchritt(name: String): Int? {
         val n = name.lowercase()
         return when {
@@ -105,15 +105,15 @@ object Tendenz {
     private val ZAHL = Regex("""(\d+(?:[.,]\d+)?)""")
     private fun zahl(s: String): Double? = ZAHL.find(s)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
 
-    // Wahrscheinlichkeiten von Polymarket je Thema (Schluessel aus Markterwartung.THEMEN). ausgaenge: alle offenen
-    // Ausgaenge mit Wahrscheinlichkeit; zinsSchritte: erwartete Schritte der Fed in zwoelf Monaten aus den Futures.
+    // Probabilities from Polymarket per topic (keys from Markterwartung.THEMEN). ausgaenge: all open
+    // outcomes with probability; zinsSchritte: expected Fed steps in twelve months from the futures.
     fun erwartung(thema: String, ausgaenge: List<Pair<String, Double>>, zinsSchritte: Double?): Lage {
         val top = ausgaenge.maxByOrNull { it.second }
         val ja = ausgaenge.singleOrNull()?.second ?: top?.second
         return when (thema) {
             "fed" -> ausZins(top?.let { zinsSchritt(it.first) } ?: Ausblickdeutung.zinsRichtung(zinsSchritte))
             "ezb" -> ausZins(top?.let { zinsSchritt(it.first) }, AKTIEN_EU)
-            // Anzahl der Senkungen im Jahr: zwei und mehr stuetzen, keine belastet
+            // Number of cuts in the year: two or more support, none weighs
             "fed_jahr" -> when (val n = top?.let { t -> if (NEIN.containsMatchIn(t.first.lowercase())) 0.0 else zahl(t.first) }) {
                 null -> ausZins(Ausblickdeutung.zinsRichtung(zinsSchritte))
                 else -> Lage(if (n >= 2) Richtung.BULLISH else if (n < 1) Richtung.BEARISH else Richtung.NEUTRAL, AKTIEN)
@@ -121,15 +121,15 @@ object Tendenz {
             "rezession" -> Lage(
                 when (Ausblickdeutung.rezessionStufe(ja)) { 0 -> Richtung.BULLISH; 2 -> Richtung.BEARISH; else -> Richtung.NEUTRAL }, AKTIEN,
             )
-            // Hohe Inflation haelt die Zinsen hoch und belastet Anleihen. Schwellen wie „4 %“ sind meist kumuliert
-            // (Summe weit ueber 1): dann zaehlt die hoechste Schwelle mit mindestens 50 % (schon eingetretene Schwellen
-            // stehen mit 100 % in der Liste), sonst der wahrscheinlichste Ausgang.
+            // High inflation keeps rates high and weighs on bonds. Thresholds like „4 %“ are usually cumulative
+            // (sum far above 1): then the highest threshold with at least 50 % counts (thresholds already reached
+            // are listed with 100 %), otherwise the most probable outcome.
             "inflation" -> {
                 val summe = ausgaenge.sumOf { it.second }
                 val stufe = if (summe in 0.8..1.25) top?.let { zahl(it.first) }
                 else ausgaenge.filter { it.second >= 0.5 }.mapNotNull { zahl(it.first) }.maxOrNull()
-                // Keine Stufe mit mindestens 50 %: nur wenn schon die niedrigste Schwelle bei 3 % oder darunter liegt, heisst das
-                // niedrige Inflation, sonst bleibt es offen
+                // No level with at least 50 %: only if already the lowest threshold is at 3 % or below does this mean
+                // low inflation, otherwise it remains open
                 val niedrigste = ausgaenge.mapNotNull { zahl(it.first) }.minOrNull()
                 Lage(
                     when {
@@ -141,16 +141,16 @@ object Tendenz {
                     ANLEIHEN,
                 )
             }
-            // Oelpreis: staerkste Wahrscheinlichkeit nach oben gegen die nach unten
+            // Oil price: strongest probability upwards against the one downwards
             "oel" -> {
                 fun max(vararg w: String) = ausgaenge.filter { (n, _) -> w.any { it in n.lowercase() } }.maxOfOrNull { it.second } ?: 0.0
                 val hoch = max("↑", "high", "above")
                 val tief = max("↓", "low", "below")
                 Lage(if (hoch > tief + 0.1) Richtung.BULLISH else if (tief > hoch + 0.1) Richtung.BEARISH else Richtung.NEUTRAL, OEL)
             }
-            // Eine Sperre der Meerenge treibt den Oelpreis
+            // A closure of the strait drives the oil price
             "hormus" -> Lage(if ((ja ?: 0.0) >= 0.25) Richtung.BULLISH else Richtung.NEUTRAL, OEL)
-            // Spannungen um Iran treiben Gold
+            // Tensions around Iran drive gold
             "iran" -> Lage(if ((ja ?: 0.0) >= 0.3) Richtung.BULLISH else Richtung.NEUTRAL, GOLD)
             else -> Lage(Richtung.NEUTRAL, AKTIEN)
         }

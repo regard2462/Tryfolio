@@ -14,23 +14,23 @@ import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-// Monatsmittel aus dem Pink Sheet der Weltbank: Adresse aus der Seite, Excel-Datei lesen, Einheiten umrechnen, Monatskerzen,
-// Zwischenspeicher und Platz in der Rangfolge. Die Datei ist erfunden und im Test aufgebaut, kein Netz.
+// Monthly averages from the World Bank's Pink Sheet: address from the page, read Excel file, convert units, monthly candles,
+// cache and place in the ranking. The file is invented and built in the test, no network.
 class Fassung0112PinkSheetTest {
 
     private val TAG = 86_400_000L
 
-    // Gemeinsame Texte der Datei: 0 und 1 Kopf, ab 2 die Monate, danach Zeichen fuer fehlende Werte
+    // Shared strings of the file: 0 and 1 header, from 2 the months, then the signs for missing values
     private val TEXTE = listOf("Gold", "Copper", "Coffee, Arabica", "Crude oil, Brent", "Silver **", "Maize", "Sugar, world", "Cocoa", "Wheat, US SRW", "Platinum",
         "2026M08", "2026M09", "2026M10", "…", "World Bank Commodity Price Data (The Pink Sheet)")
 
     private fun zelle(ref: String, s: Int) = "<c r=\"$ref\" t=\"s\"><v>$s</v></c>"
     private fun zahl(ref: String, v: Double) = "<c r=\"$ref\"><v>$v</v></c>"
 
-    // Spalten B bis K: Gold, Kupfer, Kaffee, Brent, Silber, Mais, Zucker, Kakao, Weizen, Platin
+    // Columns B to K: gold, copper, coffee, Brent, silver, maize, sugar, cocoa, wheat, platinum
     private fun blatt(): String {
         val sp = listOf("B", "C", "D", "E", "F", "G", "H", "I", "J", "K")
-        // Reihenfolge der Texte oben: 0 Gold, 1 Copper, 2 Coffee, 3 Brent, 4 Silver **, 5 Maize, 6 Sugar, 7 Cocoa, 8 Wheat, 9 Platinum
+        // Order of the strings above: 0 Gold, 1 Copper, 2 Coffee, 3 Brent, 4 Silver **, 5 Maize, 6 Sugar, 7 Cocoa, 8 Wheat, 9 Platinum
         val kopf = "<row r=\"5\">" + sp.mapIndexed { i, c -> zelle("${c}5", i) }.joinToString("") + "</row>"
         fun monat(r: Int, t: Int, werte: List<Double?>) = "<row r=\"$r\">" + zelle("A$r", t) +
             sp.indices.joinToString("") { i -> werte[i]?.let { zahl("${sp[i]}$r", it) } ?: zelle("${sp[i]}$r", 13) } + "</row>"
@@ -56,7 +56,7 @@ class Fassung0112PinkSheetTest {
 
     private fun tag(t: String) = LocalDate.parse(t).toEpochDay()
 
-    // ------------------------------------------------------------ Adresse und Zuordnung
+    // ------------------------------------------------------------ Address and mapping
 
     @Test fun adresseAusDerSeite() {
         val seite = "<a href=\"https://thedocs.worldbank.org/en/doc/abc123-0050012026/related/CMO-Historical-Data-Monthly.xlsx\">Monthly</a>" +
@@ -68,18 +68,18 @@ class Fassung0112PinkSheetTest {
 
     @Test fun nurDieZugeordnetenKuerzel() {
         for (s in listOf("GC=F", "SI=F", "PL=F", "HG=F", "KC=F", "SB=F", "CC=F", "ZC=F", "ZW=F")) assertNotNull(s, PinkSheetKurse.spalte(s))
-        // Erdoel und Erdgas hat die EIA, Palladium fuehrt das Blatt nicht
+        // Crude oil and natural gas come from the EIA, palladium is not carried by the sheet
         for (s in listOf("CL=F", "BZ=F", "NG=F", "PA=F", "AAPL", "")) assertNull(s, PinkSheetKurse.spalte(s))
     }
 
-    // ------------------------------------------------------------ Datei lesen
+    // ------------------------------------------------------------ Reading the file
 
     @Test fun monatsreiheAusDerDatei() {
         val r = PinkSheetKurse.lesen(xlsx())!!
-        // Brent gehoert nicht zur Zuordnung
+        // Brent is not part of the mapping
         assertNull(r["Crude oil, Brent"])
         assertEquals(listOf(tag("2026-08-01") to 4000.0, tag("2026-09-01") to 4100.0, tag("2026-10-01") to 4105.0), r["Gold"])
-        // Sternchen am Namen fallen weg, das Zeichen fuer fehlende Werte ist keine Zahl
+        // Asterisks on the name are dropped, the sign for missing values is not a number
         assertEquals(3, r["Silver"]!!.size)
         assertEquals(2, r["Copper"]!!.size)
     }
@@ -93,16 +93,16 @@ class Fassung0112PinkSheetTest {
     @Test fun einheitenUmrechnen() {
         val r = PinkSheetKurse.lesen(xlsx())!!
         fun letzter(s: String) = PinkSheetKurse.kerzen(s, r).last().close
-        // Feinunze bleibt, Kupfer von Dollar je Tonne auf Dollar je Pfund
+        // Troy ounce stays, copper from dollars per tonne to dollars per pound
         assertEquals(4105.0, letzter("GC=F"), 1e-9)
         assertEquals(58.0, letzter("SI=F"), 1e-9)
         assertEquals(14500.0 / 2204.62262, PinkSheetKurse.kerzen("HG=F", r).last().close, 1e-6)
-        // Kaffee 7,2 Dollar je Kilogramm sind 326,6 US-Cent je Pfund, Zucker 0,44 sind 19,96
+        // Coffee 7.2 dollars per kilogram are 326.6 US cents per pound, sugar 0.44 are 19.96
         assertEquals(326.59, letzter("KC=F"), 0.01)
         assertEquals(19.96, letzter("SB=F"), 0.01)
-        // Kakao 5,5 Dollar je Kilogramm sind 5.500 Dollar je Tonne
+        // Cocoa 5.5 dollars per kilogram are 5,500 dollars per tonne
         assertEquals(5500.0, letzter("CC=F"), 1e-9)
-        // Mais 230 Dollar je Tonne sind 584,2 US-Cent je Bushel, Weizen 262 sind 713,0
+        // Maize 230 dollars per tonne are 584.2 US cents per bushel, wheat 262 are 713.0
         assertEquals(584.23, letzter("ZC=F"), 0.01)
         assertEquals(713.04, letzter("ZW=F"), 0.01)
         assertTrue(PinkSheetKurse.kerzen("CL=F", r).isEmpty())
@@ -114,7 +114,7 @@ class Fassung0112PinkSheetTest {
         assertTrue(k.all { it.open == it.close && it.high == it.close && it.low == it.close })
     }
 
-    // ------------------------------------------------------------ Quelle
+    // ------------------------------------------------------------ Source
 
     private class Netz(var seite: String?, var bytes: ByteArray?) {
         var seitenAbrufe = 0
@@ -130,14 +130,14 @@ class Fassung0112PinkSheetTest {
         val q = PinkSheetQuelle(n::seite, n::datei) { tag("2026-11-05") * TAG }
         assertEquals(3, q.kerzen("GC=F", "max", "1mo").candles.size)
         assertEquals(2, q.kerzen("GC=F", "1mo", "1mo").candles.size)
-        // Kein laufender Kurs, keine Tages- und Wochenkerzen, nichts fuer fremde Kuerzel
+        // No current price, no daily and weekly candles, nothing for foreign tickers
         assertTrue(q.kurse(listOf("GC=F")).isEmpty())
         assertTrue(q.kerzen("GC=F", "1y", "1d").candles.isEmpty())
         assertTrue(q.kerzen("GC=F", "1y", "1wk").candles.isEmpty())
         assertTrue(q.kerzen("CL=F", "max", "1mo").candles.isEmpty())
         val z = q.kerzenZwischen("GC=F", tag("2026-09-01") * TAG, tag("2026-10-31") * TAG, "1mo").candles
         assertEquals(listOf(4100.0, 4105.0), z.map { it.close })
-        // Eine Seite und eine Datei fuer alles
+        // One page and one file for everything
         assertEquals(1, n.seitenAbrufe)
         assertEquals(1, n.dateiAbrufe)
     }
@@ -167,15 +167,15 @@ class Fassung0112PinkSheetTest {
         n.seite = SEITE
         assertEquals(3, q.kerzen("GC=F", "max", "1mo").candles.size)
         assertEquals(2, n.seitenAbrufe)
-        // Datei nicht ladbar
+        // File not loadable
         val n2 = Netz(SEITE, null)
         assertTrue(PinkSheetQuelle(n2::seite, n2::datei) { jetzt }.kerzen("GC=F", "max", "1mo").candles.isEmpty())
-        // Keine Excel-Datei
+        // Not an Excel file
         val n3 = Netz(SEITE, "<html>Fehler</html>".toByteArray())
         assertTrue(PinkSheetQuelle(n3::seite, n3::datei) { jetzt }.kerzen("GC=F", "max", "1mo").candles.isEmpty())
     }
 
-    // ------------------------------------------------------------ Rangfolge
+    // ------------------------------------------------------------ Ranking
 
     @Test fun nurImTagesbandDerRohstoffeHinterDerEia() {
         assertEquals(listOf("yahoo", "eia", "pinksheet", "eigene"), Quellenrang.rangfolge(Datenart.HISTORIE_TAGE, Klasse.ROHSTOFF).map { it.quelle })

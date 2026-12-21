@@ -13,24 +13,24 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
-// Schluesselfreie Kalender der Nasdaq (5.95) fuer Boersengaenge, Quartalszahlen, Dividenden, Splits und
-// Wirtschaftstermine. Geholt wird erst beim Oeffnen der Ansicht, Zwischenspeicher und Pause nach Fehlern liegen in
-// NasdaqAbruf. Hier nur reine Funktionen, alles ohne Netz pruefbar.
+// Key-free calendars of Nasdaq (5.95) for IPOs, quarterly results, dividends, splits and
+// economic events. Fetched only when the view is opened, cache and pause after errors are in
+// NasdaqAbruf. Only pure functions here, everything testable without network.
 object NasdaqKalender {
 
-    // Abrufe mit MarketApi.BROWSER_UA.
+    // Fetches with MarketApi.BROWSER_UA.
     val KOPF: Map<String, String> = mapOf("User-Agent" to MarketApi.BROWSER_UA, "Accept" to "application/json, text/plain, */*")
 
-    // Seiten der Quelle fuer Menschen
+    // Pages of the source for humans
     const val SEITE_IPO = "https://www.nasdaq.com/market-activity/ipos"
     const val SEITE_ZAHLEN = "https://www.nasdaq.com/market-activity/earnings"
     const val SEITE_DIVIDENDEN = "https://www.nasdaq.com/market-activity/dividends"
     const val SEITE_SPLITS = "https://www.nasdaq.com/market-activity/stock-splits"
     const val SEITE_WIRTSCHAFT = "https://www.nasdaq.com/market-activity/economic-calendar"
 
-    // ------------------------------------------------------------ Adressen und Hilfen
+    // ------------------------------------------------------------ Addresses and helpers
 
-    // Datum zweistellig selbst zusammensetzen (kein String.format, auch fuer iOS)
+    // Assemble the two-digit date ourselves (no String.format, also for iOS)
     private fun z2(n: Int) = n.toString().padStart(2, '0')
     private fun tagText(t: LocalDate) = "${t.year}-${z2(t.monthValue)}-${z2(t.dayOfMonth)}"
 
@@ -39,14 +39,14 @@ object NasdaqKalender {
     fun dividendenAdresse(tag: LocalDate) = "https://api.nasdaq.com/api/calendar/dividends?date=" + tagText(tag)
     fun splitsAdresse(tag: LocalDate) = "https://api.nasdaq.com/api/calendar/splits?date=" + tagText(tag)
 
-    // Der Endpunkt liefert die Termine des Vortags, darum fuer Tag T mit T+1 abfragen
+    // The endpoint returns the previous day's events, so query with T+1 for day T
     fun wirtschaftAdresse(tag: LocalDate) = "https://api.nasdaq.com/api/calendar/economicevents?date=" + tagText(tag.plusDays(1))
 
-    // Haltbarkeit der IPO-Monate und der Splits
+    // Shelf life of the IPO months and the splits
     const val MONAT_HALTBAR_MS = 6 * 3_600_000L
 
-    // Haltbarkeit einer Tagesantwort: 24 Stunden nur, wenn nach dem Ende des Tages in New York geholt (Beginn des
-    // Folgetags), sonst sechs Stunden
+    // Shelf life of a daily response: 24 hours only if fetched after the end of the day in New York (start of the
+    // following day), otherwise six hours
     fun haltbarMs(tag: LocalDate, abgerufenMs: Long): Long =
         if (abgerufenMs >= tag.plusDays(1).atStartOfDay(ZoneId.of("America/New_York")).toInstant().toEpochMilli()) 24 * 3_600_000L else 6 * 3_600_000L
 
@@ -54,9 +54,9 @@ object NasdaqKalender {
 
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
 
-    // data-Objekt einer Antwort; data null zaehlt nur als leer, wenn status.rCode fehlt oder in 200..299
-    // liegt (gueltiges JSON ohne Daten, etwa Feiertage), mit Fehler-rCode als null (Fehlschlag);
-    // auch null bei unlesbarem Text, Nicht-Objekt oder fehlendem Schluessel data
+    // data object of a response; data null counts as empty only if status.rCode is missing or is in 200..299
+    // (valid JSON without data, such as holidays), with an error rCode as null (failure);
+    // also null for unreadable text, non-object or a missing key data
     private fun daten(text: String): JsonObject? {
         val wurzel = runCatching { json.parseToJsonElement(text) }.getOrNull().obj() ?: return null
         return when (val d = wurzel["data"]) {
@@ -70,17 +70,17 @@ object NasdaqKalender {
         }
     }
 
-    // Text wie in IpoKalender, zusaetzlich leer bei „N/A“ und „&nbsp;“
+    // Text as in IpoKalender, additionally empty for „N/A“ and „&nbsp;“
     private fun JsonElement?.text(): String? =
         (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()
             ?.takeIf { it.isNotEmpty() && it != "--" && it != "N/A" && it != "&nbsp;" }
 
-    // Zahl aus einem Feld, das JSON-Zahl oder Text sein kann
+    // Number from a field that can be a JSON number or text
     private fun JsonElement?.zahlText(): String? =
         (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()
             ?.takeIf { it.isNotEmpty() && it != "N/A" && it != "--" }
 
-    // Datum „11/02/2026“ oder „1/16/2026“ (Monat/Tag/Jahr)
+    // Date „11/02/2026“ or „1/16/2026“ (month/day/year)
     fun datum(s: String?): LocalDate? {
         val teile = s?.trim()?.split('/') ?: return null
         if (teile.size != 3) return null
@@ -90,15 +90,15 @@ object NasdaqKalender {
         return runCatching { LocalDate.of(jahr, monat, tag) }.getOrNull()
     }
 
-    // HTML-Entitaeten aufloesen, &nbsp; als Leerzeichen; leer ergibt null
+    // Resolve HTML entities, &nbsp; as a space; empty yields null
     fun entitaeten(s: String?): String? = s
         ?.replace("&nbsp;", " ")?.replace("&#039;", "'")?.replace("&quot;", "\"")
         ?.replace("&lt;", "<")?.replace("&gt;", ">")?.replace("&amp;", "&")
         ?.trim()?.takeIf { it.isNotEmpty() }
 
-    // ------------------------------------------------------------ Boersengaenge
+    // ------------------------------------------------------------ IPOs
 
-    // Ein Abschnitt des IPO-Kalenders; pfad fuehrt zum Objekt mit rows, tagFeld ist sein Datumsfeld
+    // A section of the IPO calendar; pfad leads to the object with rows, tagFeld is its date field
     private fun ipoZeilen(data: JsonObject, pfad: List<String>, status: IpoKalender.Status, tagFeld: String): List<IpoKalender.Angebot> {
         var knoten: JsonElement? = data
         for (p in pfad) knoten = (knoten as? JsonObject)?.get(p)
@@ -120,7 +120,7 @@ object NasdaqKalender {
         }
     }
 
-    // Monat des IPO-Kalenders: priced, upcoming, filed, withdrawn; data null ergibt eine leere Liste
+    // Month of the IPO calendar: priced, upcoming, filed, withdrawn; data null yields an empty list
     fun ipoLesen(text: String): List<IpoKalender.Angebot>? = runCatching {
         val d = daten(text) ?: return null
         IpoKalender.zusammen(
@@ -131,9 +131,9 @@ object NasdaqKalender {
         )
     }.getOrNull()
 
-    // Nasdaq und Finnhub zusammen: je deal der beste Stand nach der Regel von IpoKalender.zusammen, fehlende Felder
-    // aus Eintraegen desselben deal mit gleichem Status (Nasdaq zuerst). Finnhub-Eintraege mit Kuerzel der Nasdaq
-    // uebernehmen deren deal, damit Rechtsform-Varianten des Namens zusammenfallen.
+    // Nasdaq and Finnhub together: per deal the best state by the rule of IpoKalender.zusammen, missing fields
+    // from entries of the same deal with the same status (Nasdaq first). Finnhub entries with a Nasdaq symbol
+    // take over its deal, so that legal-form variants of the name merge.
     fun ipoZusammen(nasdaq: List<IpoKalender.Angebot>?, finnhub: List<IpoKalender.Angebot>?): List<IpoKalender.Angebot>? {
         if (nasdaq == null && finnhub == null) return null
         val dealJeSymbol = nasdaq.orEmpty().filter { it.symbol != null }.associate { it.symbol to it.deal }
@@ -153,9 +153,9 @@ object NasdaqKalender {
         }
     }
 
-    // ------------------------------------------------------------ Quartalszahlen
+    // ------------------------------------------------------------ Quarterly results
 
-    // Ein Tag des Ergebniskalenders; data null oder rows null (Wochenende) ergibt eine leere Liste
+    // One day of the earnings calendar; data null or rows null (weekend) yields an empty list
     fun zahlenLesen(text: String, tag: LocalDate): List<Quartalszahlen.Termin>? = runCatching {
         val d = daten(text) ?: return null
         val zeilen = (d["rows"] as? JsonArray).orEmpty()
@@ -182,18 +182,18 @@ object NasdaqKalender {
         }.distinctBy { it.symbol }
     }.getOrNull()
 
-    // Letzte Zahlentermine eines Werts mit Tag der Meldung, Gewinn je Aktie, Erwartung und Ueberraschung (0.76)
+    // Latest reporting dates of a security with day of the filing, EPS, estimate and surprise (0.76)
     data class Ueberraschung(val tag: Long, val quartal: String?, val eps: Double?, val erwartet: Double?, val prozent: Double?)
 
     fun ueberraschungAdresse(symbol: String) = "https://api.nasdaq.com/api/company/" + symbol.lowercase() + "/earnings-surprise"
 
-    // Zwoelf Stunden gespeichert
+    // Stored for twelve hours
     const val UEBERRASCHUNG_HALTBAR_MS = 12 * 3_600_000L
 
-    // Neueste zuerst; ohne Tabelle (kein US-Wert) null
+    // Newest first; without table (no US security) null
     fun ueberraschungLesen(text: String): List<Ueberraschung>? = runCatching {
         val d = daten(text) ?: return null
-        // gueltige Antwort ohne Tabelle = leer (keine Pause fuer alle Nasdaq-Abrufe)
+        // valid response without table = empty (no pause for all Nasdaq fetches)
         val zeilen = (d["earningsSurpriseTable"].obj()?.get("rows") as? JsonArray).orEmpty()
         zeilen.mapNotNull { e ->
             val z = e.obj() ?: return@mapNotNull null
@@ -207,8 +207,8 @@ object NasdaqKalender {
         }.sortedByDescending { it.tag }
     }.getOrNull()
 
-    // Nasdaq als Grundlage, fehlende Felder aus dem anderen (Zeitpunkt nur, wenn Nasdaq OFFEN hat), dazu die
-    // Termine, die nur der andere kennt
+    // Nasdaq as the basis, missing fields from the other one (time only if Nasdaq has OFFEN), plus the
+    // dates only the other one knows
     fun zahlenMischen(nasdaq: List<Quartalszahlen.Termin>?, andere: List<Quartalszahlen.Termin>?): List<Quartalszahlen.Termin>? {
         if (nasdaq == null) return andere
         if (andere == null) return nasdaq
@@ -230,9 +230,9 @@ object NasdaqKalender {
         } + andere.filter { it.symbol !in eigene }
     }
 
-    // ------------------------------------------------------------ Dividenden
+    // ------------------------------------------------------------ Dividends
 
-    // Eine Dividende; Tage seit 1970, betrag und jeJahr in Dollar je Aktie
+    // A dividend; days since 1970, betrag and jeJahr in dollars per share
     data class Dividende(
         val symbol: String,
         val name: String,
@@ -245,7 +245,7 @@ object NasdaqKalender {
         val eigen: Boolean = false,
     )
 
-    // Firmenname ohne „Common Stock“ u. ae. am Ende (doppelt schadet nicht)
+    // Company name without „Common Stock“ and the like at the end (doing it twice does no harm)
     private fun dividendenName(n: String): String {
         val ende = Regex("(?i)[,\\s]+(common stock|ordinary shares|american depositary shares|depositary shares)$")
         var s = Quartalszahlen.name(n)
@@ -256,8 +256,8 @@ object NasdaqKalender {
         }
     }
 
-    // Ex-Tag-Kalender eines Tages; ohne symbol oder Ex-Tag weg, gleiche Dividende nur einmal; data null ergibt
-    // eine leere Liste
+    // Ex-date calendar of one day; dropped without symbol or ex-date, the same dividend only once; data null yields
+    // an empty list
     fun dividendenLesen(text: String): List<Dividende>? = runCatching {
         val d = daten(text) ?: return null
         val zeilen = (d["calendar"].obj()?.get("rows") as? JsonArray).orEmpty()
@@ -277,22 +277,22 @@ object NasdaqKalender {
         }.distinctBy { it.symbol to it.exTag }
     }.getOrNull()
 
-    // Eigene Dividenden und Werte aus dem Verzeichnis der App, geordnet
+    // Own dividends and securities from the app's directory, ordered
     fun dividendenBekannte(liste: List<Dividende>): List<Dividende> =
         dividendenOrdnen(liste.filter { it.eigen || Symbols.find(it.symbol) != null })
 
-    // eigene zuerst, dann Werte im Verzeichnis, dann Name
+    // own first, then securities in the directory, then name
     fun dividendenOrdnen(liste: List<Dividende>): List<Dividende> = liste.sortedWith(
         compareBy<Dividende> { !it.eigen }.thenBy { Symbols.find(it.symbol) == null }.thenBy { it.name.lowercase() },
     )
 
-    // Vorschau eines Tages (0.68): die ersten anzahl Eintraege der gewaehlten Liste, eigene zuerst
+    // Preview of a day (0.68): the first anzahl entries of the selected list, own first
     fun dividendenVorschau(liste: List<Dividende>, alle: Boolean, anzahl: Int = 5): List<Dividende> =
         (if (alle) dividendenOrdnen(liste) else dividendenBekannte(liste)).take(anzahl)
 
     // ------------------------------------------------------------ Splits
 
-    // Ein Split; neu und alt als kleinste ganze Zahlen (neue : alte Aktien)
+    // A split; neu and alt as smallest integers (new : old shares)
     data class Split(val symbol: String, val name: String, val tag: Long, val neu: Int, val alt: Int) {
         val zusammenlegung: Boolean get() = neu < alt
         val verhaeltnis: String get() = "$neu:$alt"
@@ -305,7 +305,7 @@ object NasdaqKalender {
         return x
     }
 
-    // „8:1“, „4 : 1“ oder „1.5 : 1“ (wird 3:2); ohne gueltiges Verhaeltnis null
+    // „8:1“, „4 : 1“ or „1.5 : 1“ (becomes 3:2); null without a valid ratio
     private fun verhaeltnis(r: String?): Pair<Int, Int>? {
         val m = Regex("^(\\d+(?:\\.\\d{1,3})?)\\s*:\\s*(\\d+(?:\\.\\d{1,3})?)$").find(r?.trim() ?: return null) ?: return null
         val a = m.groupValues[1]
@@ -322,7 +322,7 @@ object NasdaqKalender {
         return if (t > 1) n / t to g / t else n to g
     }
 
-    // Kuenftige Splits, unabhaengig vom Abfragetag; gleiches Kuerzel und Tag nur einmal
+    // Upcoming splits, independent of the query day; same symbol and day only once
     fun splitsLesen(text: String): List<Split>? = runCatching {
         val d = daten(text) ?: return null
         val zeilen = (d["rows"] as? JsonArray).orEmpty()
@@ -335,9 +335,9 @@ object NasdaqKalender {
         }.distinctBy { it.symbol to it.tag }
     }.getOrNull()
 
-    // ------------------------------------------------------------ Wirtschaftstermine
+    // ------------------------------------------------------------ Economic events
 
-    // Ein Termin; minute = Minuten seit Mitternacht in New York, null = ganztaegig oder ohne Uhrzeit
+    // An event; minute = minutes since midnight in New York, null = all day or without time
     data class Wirtschaftstermin(
         val tag: Long,
         val minute: Int?,
@@ -348,8 +348,8 @@ object NasdaqKalender {
         val vorher: String?,
     )
 
-    // Termine eines Tages; das Feld heisst gmt, enthaelt aber New Yorker Zeit, Uhrzeit nur bei Muster HH:MM;
-    // gleicher Name und gleiche Zeit mit verschiedenen Werten kommen vor, darum distinct ueber alle Felder
+    // Events of one day; the field is called gmt but contains New York time, time only for pattern HH:MM;
+    // same name and same time with different values occur, hence distinct over all fields
     fun wirtschaftLesen(text: String, tag: LocalDate): List<Wirtschaftstermin>? = runCatching {
         val d = daten(text) ?: return null
         val zeilen = (d["rows"] as? JsonArray).orEmpty()
@@ -375,31 +375,31 @@ object NasdaqKalender {
         }.distinct().sortedWith(compareBy<Wirtschaftstermin>({ it.minute != null }, { it.minute ?: 0 }, { it.land }, { it.name }))
     }.getOrNull()
 
-    // Laender, deren Termine die App hervorhebt (den Euroraum gibt es in Regionen nicht)
+    // Countries whose events the app highlights (the euro area does not exist in Regionen)
     val WICHTIGE_LAENDER = setOf("United States", "Euro Zone", "Germany", "United Kingdom", "Japan", "China", "Switzerland", "France")
 
-    // nur wichtige Laender, ohne Feiertage (ganztaegig und ohne jeden Wert)
+    // only important countries, without holidays (all day and without any value)
     fun wirtschaftWichtige(liste: List<Wirtschaftstermin>): List<Wirtschaftstermin> =
         liste.filter { it.land in WICHTIGE_LAENDER && !(it.minute == null && it.ist == null && it.erwartet == null && it.vorher == null) }
 
-    // Millisekunden des Termins nach New Yorker Uhr; null ohne Uhrzeit
+    // Milliseconds of the event by the New York clock; null without time
     fun zeitpunkt(t: Wirtschaftstermin): Long? = t.minute?.let { m ->
         LocalDateTime.of(LocalDate.ofEpochDay(t.tag), LocalTime.of(m / 60, m % 60))
             .atZone(ZoneId.of("America/New_York")).toInstant().toEpochMilli()
     }
 
-    // Zahlen der Quelle in deutscher Schreibweise: Punkt und Komma tauschen
+    // Numbers of the source in German notation: swap period and comma
     fun wertText(roh0: String, deutsch: Boolean): String {
-        // Minuszeichen statt Bindestrich vor einer Zahl ("-0,4%" wird "−0,4 %")
+        // Minus sign instead of hyphen before a number ("-0,4%" becomes "−0,4 %")
         val roh = if (roh0.length > 1 && roh0[0] == '-' && roh0[1].isDigit()) "−" + roh0.substring(1) else roh0
         if (!deutsch) return roh
         val sb = StringBuilder(roh.length)
         for (c in roh) sb.append(if (c == '.') ',' else if (c == ',') '.' else c)
-        // Prozentzeichen mit Leerzeichen wie ueberall in der App ("0,5 %")
+        // Percent sign with a space as everywhere in the app ("0,5 %")
         return sb.toString().let { s -> if (s.endsWith("%") && !s.endsWith(" %") && s.length > 1) s.dropLast(1) + " %" else s }
     }
 
-    // ISO-Code des Landes aus dem Verzeichnis der App; Euroraum gibt es dort nicht
+    // ISO code of the country from the app's directory; the euro area does not exist there
     fun landCode(land: String): String? =
         if (land == "Euro Zone") "EU" else Regionen.LAENDER.firstOrNull { it.en == land }?.code
 }

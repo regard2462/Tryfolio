@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Fassung 5.96: Vermoegen laut Jahresmeldung mit getrennten Vermoegenswerten und Schulden, Leser mit Seitenumbruechen.
+// Version 5.96: wealth according to the annual report with separate assets and debts, reader with page breaks.
 class Fassung596VermoegenTest {
 
     private val kopf = Vermoegen.Kopf("10000001", "Muster", "Max", "CA11", 2025, "05/15/2026")
@@ -14,13 +14,13 @@ class Fassung596VermoegenTest {
     private fun e(av: Long, ab: Long, ao: Boolean = false, sv: Long = 0, sb: Long = 0, so: Boolean = false, z: Int = 0) =
         Vermoegen.E("10075701", "Pelosi", "Nancy", "CA11", 2025, av, ab, ao, sv, sb, so, z)
 
-    // Tabellenkopf der Tabelle in Abschnitt A, in den Stuecken eines Seitenumbruchs.
+    // Table header of the table in section A, in the pieces of a page break.
     private val kopfA = listOf(
         "A", "sse", "t", "O", "w", "n", "e", "r", "V", "alu", "e", "o", "f A", "sse", "t", "I", "n", "c", "o", "me",
         "T", "y", "p", "e", "(s)", "I", "n", "c", "o", "me", "T", "x", ".", ">", "$", "1", ",", "0", "0", "0", "?",
     )
 
-    // Tabellenkopf der Tabelle in Abschnitt D, in den Stuecken eines Seitenumbruchs.
+    // Table header of the table in section D, in the pieces of a page break.
     private val kopfD = listOf(
         "O", "w", "n", "e", "r", "Cre", "d", "i", "t", "o", "r", "D", "at", "e", "I", "n", "c", "u", "rre", "d",
         "T", "y", "p", "e", "A", "mo", "u", "n", "t", "o", "f", "L", "i", "ab", "i", "li", "t", "y",
@@ -63,9 +63,9 @@ class Fassung596VermoegenTest {
     @Test
     fun mitte() {
         assertEquals((85_944_060.0 + 412_412_000) / 2.0 - (61_250_011.0 + 152_500_000) / 2.0, VermoegenAnzeige.mitte(e(av = 85_944_060, ab = 412_412_000, sv = 61_250_011, sb = 152_500_000)), 0.0)
-        // offene Werte zaehlen mit der Untergrenze
+        // open values count with the lower bound
         assertEquals(1_000_000.0, VermoegenAnzeige.mitte(e(av = 1_000_000, ab = 50_000_001, ao = true)), 0.0)
-        // offene Schulden ebenso
+        // open debts likewise
         assertEquals(1_500_000.0, VermoegenAnzeige.mitte(e(av = 2_000_000, ab = 3_000_000, sv = 1_000_000, sb = 2_000_000, so = true)), 0.0)
     }
 

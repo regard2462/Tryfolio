@@ -10,9 +10,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// Bilder der Desktop-Oberflaeche im Breitbild (1280 x 800 dp und 1920 x 1080 dp, doppelte Dichte) ohne Fenster:
-// Seitenleiste, Startseite und einige Bereiche. Zum Ansehen der Layouts, die Pruefung ist nur, dass die Seitenleiste da ist.
-// Bilder und Ablauf (breitbild.txt) unter build/testbilder.
+// Images of the desktop UI in widescreen (1280 x 800 dp and 1920 x 1080 dp, double density) without a window:
+// sidebar, start page and a few areas. For looking at the layouts, the only check is that the sidebar is there.
+// Images and sequence (breitbild.txt) under build/testbilder.
 @OptIn(ExperimentalTestApi::class)
 class BreitbildBilderOberflaecheTest : RundgangBasis("breitbild.txt") {
 

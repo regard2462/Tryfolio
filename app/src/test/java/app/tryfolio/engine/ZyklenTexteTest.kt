@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Texte der Zyklen: beide Sprachen, alles vorhanden, was die Oberflaeche nachschlaegt
+// Texts of the cycles: both languages, everything the UI looks up is there
 class ZyklenTexteTest {
 
     private fun de(k: String) = ZyklenTexte.text(true, k)
@@ -33,7 +33,7 @@ class ZyklenTexteTest {
         for (k in listOf("abstand", "monat", "quartal")) {
             assertTrue(de("a.$k").isNotBlank() && de("a.$k.regel").isNotBlank() && en("a.$k.regel").isNotBlank())
         }
-        // Die Schwellen im Text stimmen mit dem Katalog ueberein
+        // The thresholds in the text match the catalogue
         assertTrue(de("z.zins.regel").contains("1,5 Prozentpunkte"))
         assertTrue(de("z.bau.regel").contains("35 %"))
         assertTrue(de("z.ruestung.regel").contains("0,3 Prozentpunkten"))

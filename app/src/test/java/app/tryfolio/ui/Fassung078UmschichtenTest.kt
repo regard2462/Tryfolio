@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Umschichten (Ziele verteilen), Kurznamen in Kennzahlzeilen, Regionen der Anteilsbalken.
+// Rebalancing (distribute targets), short names in metric rows, regions of the share bars.
 class Fassung078UmschichtenTest {
 
     @Test fun zielVerteiltDenRestImVerhaeltnis() {

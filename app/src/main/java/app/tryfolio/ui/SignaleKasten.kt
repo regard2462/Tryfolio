@@ -45,14 +45,14 @@ import app.tryfolio.market.Bafin
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.SecInsider
 
-// Signale-Zeile unter dem Chart (0.77, vorher ein Kasten ueber dem Chart seit 0.76): Insider 90 Tage, Kongress 90 Tage,
-// Hoch- und Abstufungen 30 Tage, auffaellige Optionen. Zeilen ohne Daten entfallen, ohne Zeile entfaellt die ganze
-// Zeile. Keine Wertung: Das Dreieck zeigt nur, auf welcher Seite die Zahl groesser ist (ohne Seite ein grauer Punkt).
-// Der Knopf steht zwischen „Indikatoren“ und „Erweiterter Chart“, aufgeklappt folgen die Zeilen darunter.
+// Signals row below the chart (0.77, before that a box above the chart since 0.76): insiders 90 days, Congress 90 days,
+// upgrades and downgrades 30 days, unusual options. Rows without data are omitted, without any row the whole
+// row is omitted. No rating: the triangle only shows which side has the larger number (without a side a gray dot).
+// The button sits between „Indikatoren“ and „Erweiterter Chart“, expanded the rows follow below.
 private enum class Feld { INSIDER, KONGRESS, STUFEN, OPTIONEN }
 
-// Trends knapp (0.77): Rang in der Reddit-Liste und Erwaehnungen dieser Woche gegen die Vorwoche. Nur in der
-// aufgeklappten Zeile, geladen erst beim Aufklappen; nicht in der Waage (kurzfristig).
+// Trends briefly (0.77): rank in the Reddit list and mentions this week versus the previous week. Only in the
+// expanded row, loaded only on expanding; not in the balance (short-term).
 private class TrendKurz(val rang: Int, val aenderung: Double?)
 
 private suspend fun trendKurz(state: AppState, symbol: String, name: String, krypto: Boolean): TrendKurz? {
@@ -67,17 +67,17 @@ private suspend fun trendKurz(state: AppState, symbol: String, name: String, kry
     val seit = Trendverlauf.seit(archiv, quelle)
     val woche = reihe.takeLast(7).sum()
     val vorwoche = reihe.takeLast(14).take(7).sum()
-    // Die Vorwoche zaehlt nur, wenn die App sie schon mitgeschrieben hat
+    // The previous week only counts if the app has already recorded it
     val aenderung = if (seit != null && heute - seit >= 13 && vorwoche > 0) (woche.toDouble() / vorwoche - 1) * 100 else null
     return TrendKurz(live.rang, aenderung)
 }
 
-// Fenster der Zeilen Insider und Kongress: die 90 Tage bis heute. Wie weit die Daten darin reichen, nennt die Zeile über ihren Stand.
+// Window of the Insider and Congress rows: the 90 days up to today. How far the data reaches within it is stated by the row about its data date.
 internal fun signalFenster(): app.tryfolio.engine.Konvergenz.Fenster =
     Signale.fenster(null, app.tryfolio.engine.Uhr.heute())
 
-// Insider-Trend der Zeile aus den Staenden auf dem Geraet. Kasten, Waage und Widget rechnen mit dieser Funktion; die
-// Karten im Blatt dahinter nehmen dieselben Geschaefte und dasselbe Fenster.
+// Insider trend of the row from the states on the device. Box, balance and widget compute with this function; the
+// cards in the sheet behind it take the same transactions and the same window.
 internal fun signalInsider(
     sec: SecInsider.Datei?, bafin: Bafin.Datei?, eu: Map<String, app.tryfolio.market.EuInsider.Datei>,
     welt: Map<String, Pair<String, List<app.tryfolio.market.EuInsider.Geschaeft>>>, symbol: String, isin: String,
@@ -88,7 +88,7 @@ internal fun signalInsider(
     null, app.tryfolio.engine.Uhr.heute(),
 )
 
-// Gibt es zum Wert gespeicherte Insider-Meldungen, gleich aus welchem Zeitraum (dieselbe Quellenfolge wie signalInsider)?
+// Are there stored insider filings for the security, from any period (same source order as signalInsider)?
 internal fun signalInsiderVorhanden(
     sec: SecInsider.Datei?, bafin: Bafin.Datei?, eu: Map<String, app.tryfolio.market.EuInsider.Datei>,
     welt: Map<String, Pair<String, List<app.tryfolio.market.EuInsider.Geschaeft>>>, symbol: String, isin: String,
@@ -98,7 +98,7 @@ internal fun signalInsiderVorhanden(
         welt[symbol]?.second?.isNotEmpty() == true ||
         eu.values.any { d -> d.geschaefte.any { isin.isNotBlank() && it.isin == isin } }
 
-// Tag, bis zu dem die Insider-Daten des Werts reichen, wenn er deutlich vor heute liegt; sonst null (Quellenfolge wie signalInsider).
+// Day up to which the security's insider data reaches, if it is clearly before today; otherwise null (source order as signalInsider).
 internal fun signalDatenBis(
     sec: SecInsider.Datei?, bafin: Bafin.Datei?, eu: Map<String, app.tryfolio.market.EuInsider.Datei>, symbol: String, isin: String,
 ): String? {
@@ -110,19 +110,19 @@ internal fun signalDatenBis(
     return Signale.veralteterStand(stand, app.tryfolio.engine.Uhr.heute())
 }
 
-// Kongress-Zeile: Geschaefte von Haus und Senat, die im Fenster gemeldet wurden.
+// Congress row: transactions of House and Senate reported within the window.
 internal suspend fun signalKongress(state: AppState, symbol: String): Signale.Kongress? =
     Signale.kongress(HandelndeLader.laden(state, symbol).eintraege, signalFenster())
 
-// Stand der vier Signale; die Waage unter „Chancen und Risiken“ nimmt Insider, Kongress und Stufen aus derselben Rechnung.
+// State of the four signals; the balance under „Chancen und Risiken“ takes insiders, Congress and rating changes from the same computation.
 internal class SignaleStand(
     val insider: InsiderTrend.Ergebnis?, val kongress: Signale.Kongress?, val stufen: Signale.Stufen?, val optionen: Signale.Optionen?,
-    // Insider-Meldungen liegen vor, aber keine in den letzten 90 Tagen: die Zeile nennt das und öffnet die zwölf Monate
+    // Insider filings exist, but none in the last 90 days: the row states that and opens the twelve months
     val insiderAelter: Boolean = false,
-    // Tag, bis zu dem die Insider-Daten reichen, wenn er deutlich vor heute liegt
+    // Day up to which the insider data reaches, if it is clearly before today
     val datenBis: String? = null,
 ) {
-    // Richtung je Signal in der Reihenfolge der Zeilen: > 0 links (gruen), < 0 rechts (rot), 0 ohne Seite
+    // Direction per signal in row order: > 0 left (green), < 0 right (red), 0 no side
     val richtungen: List<Double>
         get() = listOfNotNull(
             insider?.let { it.kaufBetrag - it.verkaufBetrag },
@@ -135,10 +135,10 @@ internal class SignaleStand(
 @Composable
 internal fun rememberSignale(
     state: AppState, symbol: String, isin: String, profile: MarketApi.Profile?, usWert: Boolean, aktiv: Boolean,
-    // [0.90] false, solange der Netzstand der Insider noch aussteht: die Insiderzeile bleibt dann leer (Platzhalter) statt mit dem Zwischenstand zu springen
+    // [0.90] false as long as the insiders' network data is still pending: the insider row then stays empty (placeholder) instead of jumping with the interim state
     insiderBereit: Boolean = true,
 ): SignaleStand? {
-    // Nur die Staende auf dem Geraet, ohne Abruf, wie bei Chancen und Risiken
+    // Only the states on the device, without a fetch, as in opportunities and risks
     LaunchedEffect(symbol, isin, aktiv) {
         if (!aktiv) return@LaunchedEffect
         runCatching { state.secOhneNetz() }
@@ -153,14 +153,14 @@ internal fun rememberSignale(
     val welt by state.weltInsider.collectAsStateWithLifecycle()
     val jetzt = remember { System.currentTimeMillis() }
     val insider: InsiderTrend.Ergebnis? = remember(sec, bafin, eu, welt, symbol, isin, insiderBereit) { if (insiderBereit) signalInsider(sec, bafin, eu, welt, symbol, isin) else null }
-    // Das Fenster reicht immer bis heute; der Stand der Daten steht in der Zeile, wenn er hinter heute zurueckliegt
+    // The window always reaches up to today; the data date is stated in the row if it lags behind today
     val datenBis = remember(sec, bafin, eu, symbol, isin, insiderBereit) { if (insiderBereit) signalDatenBis(sec, bafin, eu, symbol, isin) else null }
     val insiderAelter = remember(sec, bafin, eu, welt, symbol, isin, insiderBereit) { insiderBereit && signalInsiderVorhanden(sec, bafin, eu, welt, symbol, isin) }
-    // Frisch gelesene Meldungen des Repraesentantenhauses (auch im Blatt „Wer handelt den Wert“) zaehlen sofort in der Zeile mit, damit Zeile,
-    // Waage und Liste dieselbe Menge zeigen. Beim Lesen vieler Meldungen wartet die Rechnung, bis eine Sekunde nichts Neues kam.
+    // Freshly read House of Representatives filings (also in the sheet „Wer handelt den Wert“) count in the row immediately, so that row,
+    // balance and list show the same set. While reading many filings, the computation waits until nothing new has arrived for one second.
     val gelesenFluss = remember(state) { state.copy?.gelesen ?: kotlinx.coroutines.flow.MutableStateFlow(0) }
     val frischGelesen by gelesenFluss.collectAsStateWithLifecycle()
-    // Die Zahl steht erst, wenn das Verzeichnis der Meldungen geladen ist und die gleichen Notierungen des Werts bekannt sind
+    // The number only appears once the filing index is loaded and the security's equivalent listings are known
     val verzeichnisFluss = remember(state) { state.copy?.stand ?: kotlinx.coroutines.flow.MutableStateFlow(app.tryfolio.market.CopyRepository.Stand()) }
     val verzeichnis by verzeichnisFluss.collectAsStateWithLifecycle()
     val familien by app.tryfolio.market.Gleichwerte.familien.collectAsStateWithLifecycle()
@@ -177,7 +177,7 @@ internal fun rememberSignale(
             ?.let { Signale.optionen(Optionsanalyse.auswerten(it.first, it.second)) }
     }
     val ins = insider?.takeIf { it.kaeufer + it.verkaeufer > 0 }
-    // Ein Signale-Widget zu diesem Wert zeigt denselben Stand wie die Seite
+    // A signals widget for this security shows the same state as the page
     LaunchedEffect(symbol, aktiv, ins, kongress, stufen, optionen) {
         if (aktiv) runCatching { state.widgetSignaleAblegen(symbol, app.tryfolio.widgetSignaleZeilen(ins, kongress, stufen, optionen)) }
     }
@@ -187,7 +187,7 @@ internal fun rememberSignale(
     }
 }
 
-// Knopf in der Zeile unter dem Chart: nur das Wort „Signale“, ein Tipp klappt die Liste auf.
+// Button in the row below the chart: only the word „Signale“, a tap expands the list.
 @Composable
 internal fun SignaleKnopf(state: AppState, symbol: String, stand: SignaleStand, offen: Boolean, aufZu: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -196,7 +196,7 @@ internal fun SignaleKnopf(state: AppState, symbol: String, stand: SignaleStand, 
             Modifier.textKlick(4.dp, onClick = aufZu).heightIn(min = 48.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Schlichter Textknopf wie „Indikatoren“ und „Erweiterter Chart“: ohne Richtungszeichen und ohne Pfeil
+            // Plain text button like „Indikatoren“ and „Erweiterter Chart“: without direction marks and without an arrow
             Text(
                 S.sigTitel, style = MaterialTheme.typography.labelSmall, color = if (offen) MaterialTheme.colorScheme.onSurface else grau,
                 fontWeight = if (offen) androidx.compose.ui.text.font.FontWeight.SemiBold else null, maxLines = 1, softWrap = false,
@@ -205,7 +205,7 @@ internal fun SignaleKnopf(state: AppState, symbol: String, stand: SignaleStand, 
     }
 }
 
-// Aufgeklappte Zeilen mit Einzelheiten per Tipp
+// Expanded rows with details on tap
 @Composable
 internal fun SignaleListe(
     state: AppState, symbol: String, isin: String, name: String, quote: Quote?, profile: MarketApi.Profile?, stand: SignaleStand,
@@ -213,7 +213,7 @@ internal fun SignaleListe(
 ) {
     var offen by remember(symbol) { mutableStateOf<Feld?>(null) }
     val trend by produceState<TrendKurz?>(null, symbol) { value = runCatching { trendKurz(state, symbol, name, krypto) }.getOrNull() }
-    // Seltener Insiderkauf (nur US-Meldungen): eine kleine Zeile an der Insider-Zeile, die Einzelheiten stehen im Blatt
+    // Rare insider purchase (US filings only): a small line on the insider row, the details are in the sheet
     val sec by state.sec.collectAsStateWithLifecycle()
     val selten by produceState<String?>(null, symbol, sec, usWert) {
         val d = sec
@@ -221,11 +221,11 @@ internal fun SignaleListe(
             runCatching { seltenFuerWert(d, d.geschaefte.filter { it.k.equals(symbol, true) }).firstOrNull()?.let { seltenText(it) } }.getOrNull()
         }
     }
-    // Dollarbetraege in der Anzeigewaehrung wie die Praemie der Optionen, damit nicht Dollar neben Euro steht
+    // Dollar amounts in the display currency like the options premium, so that dollars do not stand next to euros
     val geld: (Double) -> String = { Fmt.dollarKompakt(it) }
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
         if (usWert) KonvergenzKern(state, symbol) { onOpenRoute(CopyRouten.KONVERGENZ) }
-        // Stand der Daten, wenn er deutlich vor heute liegt: sagt, wie weit die 90 Tage tatsaechlich gefuellt sind
+        // Data date if it is clearly before today: says how far the 90 days are actually filled
         val datenStand = stand.datenBis?.let { S.insStand(Fmt.date(app.tryfolio.market.Politik.tag(it))) }
         stand.insider?.let { i ->
             val netto = i.kaufBetrag - i.verkaufBetrag
@@ -234,7 +234,7 @@ internal fun SignaleListe(
                 netto, i.kaufBetrag.toFloat(), i.verkaufBetrag.toFloat(), unter2 = listOfNotNull(selten, datenStand).joinToString("  ").ifBlank { null }, faerben = true,
             ) { offen = Feld.INSIDER }
         }
-        // Meldungen liegen vor, aber keine in den letzten 90 Tagen: die Zeile sagt das, das Blatt zeigt die zwoelf Monate
+        // Filings exist, but none in the last 90 days: the row says so, the sheet shows the twelve months
         if (stand.insider == null && stand.insiderAelter) {
             SignalZeile(S.sgInsider, app.tryfolio.i18n.Marker0212Texte.t("insider.keine"), datenStand, 0.0, 0f, 0f) { offen = Feld.INSIDER }
         }
@@ -262,12 +262,12 @@ internal fun SignaleListe(
                 t.aenderung ?: 0.0, 0f, 0f,
             ) { onTrends?.invoke() ?: onOpenRoute("maerkte/trends") }
         }
-        // [0.88 Welle 3] Rueckblick der Signale: wie oft der Kurs nach frueheren Signalen in ihre Richtung lief, eingeklappt
+        // [0.88 wave 3] Review of the signals: how often the price moved in their direction after earlier signals, collapsed
         SignalRueckblick(state, symbol, usWert)
     }
 
     val schliessen = { offen = null }
-    // Oeffnet ein Blatt eine Unterseite, wartet es und steht nach dem Zurueck wieder an derselben Stelle da
+    // If a sheet opens a subpage, it waits and after going back is at the same position again
     if (offen != null) WiederkehrBlatt("signale-detail") { w -> when (offen) {
         Feld.INSIDER -> InsiderBlatt(state, symbol, isin, name, usWert, euInsider, oeffnen = { w.verlassen(); onOpenRoute(it) }, onDismiss = schliessen)
         Feld.KONGRESS -> KongressBlatt(state, symbol, name, usWert, stand.kongress, oeffnen = { w.verlassen(); onOpenRoute(it) }, onDismiss = schliessen)
@@ -280,8 +280,8 @@ internal fun SignaleListe(
     } }
 }
 
-// Eine kompakte Zeile: Dreieck fuer die groessere Seite, Bezeichnung links, Zahl rechts, optional eine kleine Zeile
-// darunter, dazu ein duenner Balken aus der linken (gruen) und rechten Seite (rot). richtung 0: kein Dreieck.
+// A compact row: triangle for the larger side, label left, number right, optionally a small line
+// below, plus a thin bar made of the left (green) and right side (red). richtung 0: no triangle.
 @Composable
 internal fun SignalZeile(titel: String, wert: String, unter: String?, richtung: Double, links: Float, rechts: Float, unter2: String? = null, faerben: Boolean = false, onClick: (() -> Unit)? = null) {
     val signal = LocalSignal.current
@@ -291,7 +291,7 @@ internal fun SignalZeile(titel: String, wert: String, unter: String?, richtung: 
             Box(Modifier.width(14.dp).align(Alignment.CenterVertically)) { DirectionTriangle(richtung) }
             Text(titel, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.width(8.dp))
-            // Links grün, rechts rot wie der Balken darunter (Käufer und Verkäufer, Calls und Puts)
+            // Green on the left, red on the right like the bar below (buyers and sellers, calls and puts)
             if (faerben) Text(seitenFarben(wert, signal.up, signal.down, grau), Modifier.alignByBaseline(), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
             else Text(wert, Modifier.alignByBaseline(), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
         }
@@ -308,8 +308,8 @@ internal fun SignalZeile(titel: String, wert: String, unter: String?, richtung: 
     }
 }
 
-// Wert mit zwei Seiten, durch " · " getrennt ("3 Käufer · 1 Verkäufer", "5 · 3 Calls · 2 Puts"): die vorletzte Angabe grün,
-// die letzte rot, ein davorstehender Gesamtwert und die Trennzeichen in der Textfarbe.
+// Value with two sides, separated by " · " ("3 Käufer · 1 Verkäufer", "5 · 3 Calls · 2 Puts"): the second-to-last item green,
+// the last red, a preceding total and the separators in the text color.
 internal fun seitenFarben(wert: String, hoch: androidx.compose.ui.graphics.Color, runter: androidx.compose.ui.graphics.Color, trenner: androidx.compose.ui.graphics.Color): androidx.compose.ui.text.AnnotatedString {
     val teile = wert.split("  ")
     if (teile.size < 2) return androidx.compose.ui.text.AnnotatedString(wert)

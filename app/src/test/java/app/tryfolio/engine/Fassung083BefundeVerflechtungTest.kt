@@ -19,7 +19,7 @@ import java.time.ZonedDateTime
 
 class Fassung083BefundeVerflechtungTest {
 
-    // ------------------------------------------------------------ Befund 9: 13G-Richtung (issuerCik)
+    // ------------------------------------------------------------ finding 9: 13G direction (issuerCik)
 
     @Test
     fun meldung13LiestIssuerCikUndPrueftZielEmittent() {
@@ -47,10 +47,10 @@ class Fassung083BefundeVerflechtungTest {
         assertEquals("NVIDIA CORP", mel.name)
         assertEquals(11.5, mel.prozent, 1e-9)
 
-        // Fremder Emittent (CoreWeave) darf bei Ziel Nvidia (1045810) nicht passen
+        // a foreign issuer (CoreWeave) must not match for target Nvidia (1045810)
         assertFalse(StrukturRegeln.meldung13Passt(mel, "0001045810"))
         assertFalse(StrukturRegeln.meldung13Passt(mel, "1045810"))
-        // Beim echten Emittenten CoreWeave passt es (mit oder ohne fuehrende Nullen)
+        // for the real issuer CoreWeave it matches (with or without leading zeros)
         assertTrue(StrukturRegeln.meldung13Passt(mel, "1769628"))
         assertTrue(StrukturRegeln.meldung13Passt(mel, "0001769628"))
     }
@@ -96,7 +96,7 @@ class Fassung083BefundeVerflechtungTest {
         assertEquals(Struktur.Art.FONDS, erg.halter.first().art)
     }
 
-    // ------------------------------------------------------------ Befund 10: kanten.json Kundenname
+    // ------------------------------------------------------------ finding 10: kanten.json customer name
 
     @Test
     fun nvidiaKundenKnotenInKantenJsonOhneKommaNachNvidia() {
@@ -113,7 +113,7 @@ class Fassung083BefundeVerflechtungTest {
         assertTrue(inhalt.contains("\"Direct customer B (Nvidia)\""))
     }
 
-    // ------------------------------------------------------------ Befund 11: Apple EPS & Nvidia Quartalsmix
+    // ------------------------------------------------------------ finding 11: Apple EPS & Nvidia quarter mix
 
     private fun yahooDaten(
         quartalsende: String,
@@ -164,7 +164,7 @@ class Fassung083BefundeVerflechtungTest {
             quartal = "Sep/2026",
         )
         val ue = Quartalsueberblick.erstellen(termin, yahooDaten("2026-12-31"))
-        // Letzter Yahoo-Verlaufseintrag bleibt 2.10 (+5.79 %), nicht mit Kalender-EPS 2.05 ueberschrieben
+        // last Yahoo history entry stays 2.10 (+5.79 %), not overwritten with calendar EPS 2.05
         val letztes = ue.verlauf.last()
         assertEquals("2026-09-30", letztes.ende)
         assertEquals(2.10, letztes.ist!!, 1e-9)
@@ -186,21 +186,21 @@ class Fassung083BefundeVerflechtungTest {
         )
         val folgeYahoo = yahooDaten("2027-01-31", terminMs = terminNahe, gewinnMittel = 2.88, umsatzMittel = 130_810_000_000.0)
 
-        // Bereits gemeldet (t.eps != null): Yahoo-Folgequartal darf nicht passen
+        // already reported (t.eps != null): Yahoo following quarter must not match
         assertFalse(Quartalsueberblick.passt(gemeldetTermin, folgeYahoo))
         val ue = Quartalsueberblick.erstellen(gemeldetTermin, folgeYahoo)
         assertTrue(ue.gewinn.none { it.quelle == Quartalsueberblick.Quelle.YAHOO })
         assertTrue(ue.umsatz.isEmpty())
         assertNull(ue.revision)
 
-        // Auch ohne t.eps darf ein anderes Quartalsende (Jan/2027 statt Oct/2026) nicht passen
+        // even without t.eps a different quarter end (Jan/2027 instead of Oct/2026) must not match
         val ungemeldet = gemeldetTermin.copy(eps = null)
         assertFalse(Quartalsueberblick.passt(ungemeldet, folgeYahoo))
-        // Passendes Quartalsende (Oct/2026) passt hingegen vor der Meldung
+        // a fitting quarter end (Oct/2026), however, matches before the report
         assertTrue(Quartalsueberblick.passt(ungemeldet, folgeYahoo.copy(quartalsende = "2026-10-31")))
     }
 
-    // ------------------------------------------------------------ Befund 13: Halter-Einstufung
+    // ------------------------------------------------------------ finding 13: holder classification
 
     @Test
     fun halterArtStuftPersonenUndPensionsfondsKorrektEin() {

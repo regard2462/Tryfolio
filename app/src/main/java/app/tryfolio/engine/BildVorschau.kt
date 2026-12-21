@@ -1,46 +1,46 @@
 package app.tryfolio.engine
 
-// Logik der Bildvorschau (ui/BildVorschau.kt), die alle Bildexporte der App nutzen: erst Vorschau, dann Herunterladen, erst danach
-// Teilen. Nichts hier greift auf Android, Desktop oder iOS zu.
+// Logic of the image preview (ui/BildVorschau.kt) used by all image exports of the app: first preview, then download, only then
+// share. Nothing here accesses Android, desktop or iOS.
 
-// Was die Vorschau gerade zeigt
+// What the preview is currently showing
 sealed interface BildVorschauZustand {
-    // Das fertige Bild, noch nicht gespeichert
+    // The finished image, not yet saved
     data object Vorschau : BildVorschauZustand
 
-    // Gespeichert; ort ist, wo die Datei liegt (leer, wenn das System keinen Ort nennt)
+    // Saved; ort is where the file is (empty if the system names no location)
     data class Gespeichert(val dateiname: String, val ort: String) : BildVorschauZustand
 
-    // Speichern misslungen; das Herunterladen bleibt wiederholbar
+    // Saving failed; the download can be repeated
     data object Fehler : BildVorschauZustand
 }
 
-// Was nach dem Speichern an derselben Stelle steht: auf Android und iOS Teilen, am Desktop der Ordner
+// What appears in the same place after saving: on Android and iOS share, on desktop the folder
 enum class BildWeiter { TEILEN, IM_ORDNER }
 
-// Was die Plattform liefert (plattform/BildAblage.kt): speichern fragt mit dem Dateinamen nach dem Ziel, weiter teilt die zuletzt
-// gespeicherte Datei oder zeigt sie im Ordner
-// teilen: das Bild ohne vorheriges Speichern teilen (seit 0.84, nur wo die Plattform es kann, sonst null)
+// What the platform provides (plattform/BildAblage.kt): speichern asks for the destination with the file name, weiter shares the last
+// saved file or shows it in the folder
+// teilen: share the image without saving first (since 0.84, only where the platform can do it, otherwise null)
 class BildAblage(val speichern: (dateiname: String) -> Unit, val weiter: () -> Unit, val art: BildWeiter, val teilen: ((dateiname: String) -> Unit)? = null)
 
 object BildVorschauLogik {
     val anfang: BildVorschauZustand = BildVorschauZustand.Vorschau
 
-    // ort null heißt Speichern misslungen
+    // ort null means saving failed
     fun nachSpeichern(dateiname: String, ort: String?): BildVorschauZustand =
         if (ort == null) BildVorschauZustand.Fehler else BildVorschauZustand.Gespeichert(dateiname, ort.trim())
 
-    // Teilen gibt es erst, wenn die Datei gespeichert ist
+    // Sharing only exists once the file is saved
     fun weiterSichtbar(z: BildVorschauZustand): Boolean = z is BildVorschauZustand.Gespeichert
 
     fun herunterladenSichtbar(z: BildVorschauZustand): Boolean = z !is BildVorschauZustand.Gespeichert
 
     fun fehlerSichtbar(z: BildVorschauZustand): Boolean = z is BildVorschauZustand.Fehler
 
-    // Die Zeile unter dem Bild nach dem Speichern: der Ort, sonst der Dateiname
+    // The line below the image after saving: the location, otherwise the file name
     fun ablageZeile(z: BildVorschauZustand.Gespeichert): String = z.ort.ifBlank { z.dateiname }
 
-    // Dateiname aus Basis und Endung: nur Zeichen, die jedes Dateisystem annimmt; die Endung steht genau einmal am Ende
+    // File name from base and extension: only characters every file system accepts; the extension appears exactly once at the end
     fun dateiname(basis: String, endung: String): String {
         val e = endung.trim().trimStart('.').lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "png" }
         var b = basis.trim()
@@ -50,8 +50,8 @@ object BildVorschauLogik {
         return (b.ifEmpty { "bild" }) + "." + e
     }
 
-    // Ort aus der Dokumentkennung des Android-Dateidialogs: "primary:Download/x.png" wird "Download/x.png". Andere Anbieter
-    // ("msf:123", Cloud-Speicher) liefern keinen lesbaren Ort, dann bleibt der Dateiname unter dem Bild
+    // Location from the document id of the Android file dialog: "primary:Download/x.png" becomes "Download/x.png". Other providers
+    // ("msf:123", cloud storage) give no readable location, then the file name stays below the image
     fun ortAusDokumentId(id: String?): String {
         if (id.isNullOrBlank() || !id.startsWith("primary:")) return ""
         return id.removePrefix("primary:").trim('/')

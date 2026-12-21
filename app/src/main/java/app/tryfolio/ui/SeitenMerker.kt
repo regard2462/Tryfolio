@@ -9,9 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-// Zustand der Karten einer Wertpapierseite, der das Herausscrollen ueberdauert (0.68). Die Seite ist eine LazyColumn:
-// Verlaesst eine Karte das Bild, verwirft Compose ihren remember-Zustand. Ohne Merker beginnt sie beim Zurueckscrollen
-// leer, laedt neu und springt dann auf ihre volle Hoehe. Die Seite haelt einen Merker je Wert.
+// State of the cards of a security page that survives scrolling out (0.68). The page is a LazyColumn:
+// if a card leaves the screen, Compose discards its remember state. Without the cache it starts empty when scrolling
+// back, reloads and then jumps to its full height. The page keeps one cache per security.
 @Stable
 internal class SeitenMerker {
     private val zustaende = HashMap<String, MutableState<*>>()
@@ -20,16 +20,16 @@ internal class SeitenMerker {
     fun <T> zustand(schluessel: String, start: () -> T): MutableState<T> =
         zustaende.getOrPut(schluessel) { mutableStateOf(start()) } as MutableState<T>
 
-    // Ladezustand einer Karte (Boolean, "geladen" wenn true). Gibt es den Zustand nicht, weil die Karte nicht aufgebaut ist,
-    // gilt sie als fertig. Liest den Zustand mit (in snapshotFlow und im Aufbau beobachtbar).
+    // Loading state of a card (Boolean, "geladen" (loaded) if true). If the state does not exist because the card is not composed,
+    // it counts as done. Reads the state along (observable in snapshotFlow and in composition).
     fun geladenOderFehlt(schluessel: String): Boolean = (zustaende[schluessel]?.value as? Boolean) ?: true
 
-    // Bereich der ganzen Seite: Abrufe darin laufen weiter, wenn die ladende Karte aus dem Bild scrollt
+    // Scope of the whole page: fetches in it continue when the loading card scrolls off screen
     var bereich: CoroutineScope? = null
     private val laeufe = HashMap<String, Job>()
 
-    // Startet einen Abruf einmal je Schluessel im Bereich der Seite. Ein laufender oder fertiger Abruf startet nicht neu,
-    // ein abgebrochener schon.
+    // Starts a fetch once per key in the scope of the page. A running or finished fetch does not start again,
+    // a cancelled one does.
     fun starte(schluessel: String, block: suspend () -> Unit) {
         val b = bereich ?: return
         val alt = laeufe[schluessel]
@@ -39,8 +39,8 @@ internal class SeitenMerker {
 
     private val ergebnisse = HashMap<String, Pair<List<Any?>, Any?>>()
 
-    // Gerechnetes Ergebnis, das das Herausscrollen ueberdauert: Es wird nur neu gerechnet, wenn sich die Eingaben aendern
-    // (wie remember(eingaben), aber ohne den Verlust beim Verwerfen eines Eintrags der LazyColumn).
+    // Computed result that survives scrolling out: it is only recomputed when the inputs change
+    // (like remember(eingaben), but without the loss when an entry of the LazyColumn is discarded).
     @Suppress("UNCHECKED_CAST")
     fun <T> gerechnet(schluessel: String, eingaben: List<Any?>, rechne: () -> T): T {
         val alt = ergebnisse[schluessel]
@@ -51,15 +51,15 @@ internal class SeitenMerker {
     }
 }
 
-// Zustand aus dem Merker der Seite; ohne Merker gilt er wie remember(schluessel) nur, solange die Karte im Bild ist.
+// State from the page's cache; without a cache it behaves like remember(schluessel), only while the card is on screen.
 @Composable
 internal fun <T> gemerkt(merker: SeitenMerker?, schluessel: String, start: () -> T): MutableState<T> =
     remember(merker, schluessel) { merker?.zustand(schluessel, start) ?: mutableStateOf(start()) }
 
-// Schluessel, der nur dieselbe Instanz gelten laesst: fuer grosse Listen als Eingabe von SeitenMerker.gerechnet, damit nicht
-// jede Pruefung alle Elemente vergleicht.
+// Key that only accepts the same instance: for large lists as input of SeitenMerker.gerechnet, so that not
+// every check compares all elements.
 internal class Ident(private val objekt: Any?) {
     override fun equals(other: Any?): Boolean = other is Ident && other.objekt === objekt
-    // Verglichen wird nur mit equals (Liste der Eingaben); ein fester Wert haelt den Vertrag und laeuft auf jeder Plattform.
+    // Comparison is only with equals (list of inputs); a fixed value keeps the contract and runs on every platform.
     override fun hashCode(): Int = 0
 }

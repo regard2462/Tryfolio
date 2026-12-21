@@ -3,9 +3,9 @@ package app.tryfolio.engine
 import java.time.LocalTime
 import java.time.ZoneId
 
-// Land des Nutzers mit Zeitzone, Waehrung und Handelszeit der wichtigsten Boerse, vorgeschlagen nach der Zeitzone.
-// Deutschland: LS Exchange 7:30 bis 23:00, Hebelprodukte 8:00 bis 22:00. Sonst die Hauptsitzung der Heimatboerse
-// in Ortszeit, ohne Mittagspausen und Feiertage.
+// User's country with time zone, currency and trading hours of the most important exchange, suggested from the time zone.
+// Germany: LS Exchange 7:30 to 23:00, leveraged products 8:00 to 22:00. Otherwise the main session of the home exchange
+// in local time, without lunch breaks and holidays.
 object Regionen {
 
     data class Land(
@@ -24,9 +24,9 @@ object Regionen {
 
     private fun t(h: Int, m: Int = 0) = LocalTime.of(h, m)
 
-    // Hauptsitzung in Ortszeit am Tag jetzt. B3 und die Bolsa Mexicana handeln parallel zu New York: Waehrend der
-    // US-Winterzeit schliesst B3 um 18:00 und Mexiko handelt 8:30 bis 15:00, waehrend der US-Sommerzeit B3 bis 17:00
-    // und Mexiko 7:30 bis 14:00 (Mexiko hat seit 2022 keine Sommerzeit).
+    // Main session in local time on day jetzt. B3 and the Bolsa Mexicana trade in parallel with New York: during
+    // US winter time B3 closes at 18:00 and Mexico trades 8:30 to 15:00, during US summer time B3 until 17:00
+    // and Mexico 7:30 to 14:00 (Mexico has had no daylight saving time since 2022).
     fun sitzung(l: Land, jetzt: java.time.Instant = java.time.Instant.now()): Pair<LocalTime, LocalTime> {
         val usSommer = ZoneId.of("America/New_York").rules.isDaylightSavings(jetzt)
         return when (l.code) {
@@ -75,7 +75,7 @@ object Regionen {
         Land("NZ", "Neuseeland", "New Zealand", "Pacific/Auckland", "NZD", t(10), t(16, 45), "NZX"),
     )
 
-    // Waehrungen zur Wahl: Euro und alle, fuer die die App Wechselkurse laedt.
+    // Currencies to choose from: euro and all those for which the app loads exchange rates.
     val WAEHRUNGEN: List<String> = listOf(
         "EUR", "USD", "CHF", "GBP", "SEK", "DKK", "NOK", "PLN", "CZK", "HUF", "CAD", "MXN", "BRL",
         "JPY", "CNY", "HKD", "TWD", "KRW", "INR", "SGD", "ILS", "ZAR", "AUD", "NZD",
@@ -83,11 +83,11 @@ object Regionen {
 
     fun land(code: String): Land = LAENDER.firstOrNull { it.code == code } ?: DE
 
-    // Land aus den Einstellungen fuer Stellen ohne Zugriff darauf, etwa das Finanzwissen.
+    // Country from the settings for places without access to them, such as the finance knowledge section.
     @Volatile var aktuell: String = DE.code
 
-    // Adressteil fuer das Finanzwissen: Land, Anzeigewaehrung (Rechner folgen ihrem Zeichen) und Heimatwaehrung des
-    // Landes (Waehrungseffekt). Codes nur aus Buchstaben, sonst bleibt der Teil leer und die Web-App rechnet in Euro.
+    // Address part for the finance knowledge section: country, display currency (calculators follow its symbol) and home currency of the
+    // country (currency effect). Codes of letters only, otherwise the part stays empty and the web app calculates in euros.
     fun wissenParameter(anzeigeWaehrung: String, land: String = aktuell): String {
         fun code(x: String) = x.takeIf { it.length == 3 && it.all { c -> c in 'A'..'Z' } }
         val heim = Regionen.land(land).waehrung
@@ -96,12 +96,12 @@ object Regionen {
             (code(heim)?.let { "&heim=$it" } ?: "")
     }
 
-    // Heimatwaehrung des gewaehlten Landes (USA: USD); die Fremdwaehrung des Depot-Checks und der Waehrungsschock
-    // messen gegen sie.
+    // Home currency of the chosen country (USA: USD); the foreign currency of the portfolio check and the currency shock
+    // are measured against it.
     fun heimWaehrung(): String = land(aktuell).waehrung
 
-    // Dieselbe Zone, sonst ein Land, dessen Zonen so beginnen (US-Zonen ausser Toronto, Mexiko und Sao Paulo),
-    // sonst das Land der Systemsprache, sonst Deutschland.
+    // The same zone, otherwise a country whose zones start like this (US zones except Toronto, Mexico and Sao Paulo),
+    // otherwise the country of the system language, otherwise Germany.
     fun vorschlag(zone: String = ZoneId.systemDefault().id, landDerSprache: String = java.util.Locale.getDefault().country): String {
         LAENDER.firstOrNull { it.zone == zone }?.let { return it.code }
         ZONEN[zone]?.let { return it }

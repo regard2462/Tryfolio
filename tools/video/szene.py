@@ -1,7 +1,7 @@
-# Vorstellungsvideo der App fuer Blender: ein 3D-Telefon mit echten Bildschirmen, daneben ruhige Texte.
-# Kapitel und Texte stehen in kapitel.json. Gerendert wird mit EEVEE direkt als H.264-MP4; am Ende schreibt das Skript
-# <datei>.fertig mit der Zahl der Bilder (der Blender-Starter aus dem Microsoft Store wartet nicht auf das Ende).
-# Aufruf (bauen.py erledigt das):
+# Introduction video of the app for Blender: a 3D phone with real screens, calm texts next to it.
+# Chapters and texts are in kapitel.json. Rendering uses EEVEE directly to H.264 MP4; at the end the script writes
+# <datei>.fertig with the number of frames (the Blender launcher from the Microsoft Store does not wait for the end).
+# Invocation (bauen.py takes care of this):
 #   blender --background --factory-startup --python szene.py -- --fotos <ordner> --sprache de --ziel <ordner>
 #           --version 5.5 [--von 1 --bis 0] [--vorschau 100,560,2800]
 import argparse
@@ -43,7 +43,7 @@ def foto(name):
     return os.path.join(FOTOS, "gh_%s_%s.png" % (SPR, name))
 
 
-# Zeitplan in Bildern
+# Schedule in frames
 INTRO = 360
 KAPITEL = 390
 ENDE = 360
@@ -106,13 +106,13 @@ def material_koerper():
 
 
 def material_bildschirm(namen):
-    # Bilder nacheinander ueber Mischknoten; der Mischwert jedes Bildes wird spaeter mit Tasten gesetzt
+    # Images one after another via mix nodes; the mix value of each image is set later with keyframes
     m = bpy.data.materials.new("Bildschirm")
     m.use_nodes = True
     nt = m.node_tree
     p = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     p.inputs["Base Color"].default_value = (0, 0, 0, 1)
-    # Matter Bildschirm: kaum Spiegelung, das Bild selbst leuchtet
+    # Matte screen: hardly any reflection, the image itself glows
     p.inputs["Roughness"].default_value = 0.7
     p.inputs["Specular IOR Level" if "Specular IOR Level" in p.inputs else "Specular"].default_value = 0.0
     farbe = None
@@ -188,7 +188,7 @@ def text(inhalt, groesse, x, z, duenn=False, farbe=(1, 1, 1), breite=2.35):
         kurve.font = SCHRIFT_DUENN if duenn else SCHRIFT
     kurve.size = groesse
     kurve.align_x = "LEFT"
-    # Zeilenumbruch innerhalb der Breite rechts neben dem Telefon
+    # Line break within the width to the right of the phone
     kurve.text_boxes[0].width = breite
     kurve.space_line = 1.05
     obj = bpy.data.objects.new("Text", kurve)
@@ -219,7 +219,7 @@ def text(inhalt, groesse, x, z, duenn=False, farbe=(1, 1, 1), breite=2.35):
 
 
 def einblenden(sock, obj, von, bis, z):
-    # Weich ein, kurz nach oben gleitend, und wieder aus
+    # Fade in softly, gliding briefly upward, and out again
     taste(sock, 0.0, von)
     taste(sock, 1.0, von + 20)
     taste(sock, 1.0, bis - 20)
@@ -230,14 +230,14 @@ def einblenden(sock, obj, von, bis, z):
     obj.keyframe_insert("location", frame=von + 24)
 
 
-# Telefone: mittleres mit allen Bildschirmen der Kapitel, dazu zwei fuer Anfang und Ende
+# Phones: middle one with all screens of the chapters, plus two for the beginning and end
 alle = ["depot"] + [n for k in BILDER for n in k]
 mitte, mischer = telefon("Mitte", alle, 0.0, 0.05, 0)
 links, _ = telefon("Links", ["copytrading"], -1.5, 0.0, -22)
 rechts, _ = telefon("Rechts", ["heatmap"], 1.5, 0.0, 22)
 links.location.y = rechts.location.y = 1.0
 
-# Kamera und Licht wie beim Titelbild
+# Camera and light as for the title image
 bpy.ops.object.camera_add(location=(0, -6.6, 0.25), rotation=(math.radians(89), 0, 0))
 kam = bpy.context.object
 kam.data.lens = 52
@@ -249,7 +249,7 @@ for ort, energie, groesse, rot in [((-3.2, -4.0, 3.2), 900, 5, (55, 0, -38)), ((
     l.data.size = groesse
     l.rotation_euler = tuple(math.radians(v) for v in rot)
 
-# Anfang: drei Telefone, Kamera faehrt heran, dann gleiten die aeusseren hinaus und das mittlere nach links
+# Beginning: three phones, the camera approaches, then the outer ones glide out and the middle one to the left
 LX = -0.95
 NAH = -5.8
 lage(kam, 1, y=-6.6)
@@ -268,8 +268,8 @@ t2, s2 = text(TEXTE["titel"][1], 0.12, -0.25, -0.12, duenn=True, farbe=(0.72, 0.
 einblenden(s1, t1, 230, INTRO + 10, 0.12)
 einblenden(s2, t2, 240, INTRO + 10, -0.12)
 
-# Kapitel: Bildschirme blenden ineinander, das Telefon schwenkt langsam, daneben Titel und Satz
-index = 1  # Bild 0 ist das Depot vom Anfang
+# Chapters: screens cross-fade, the phone pans slowly, title and sentence next to it
+index = 1  # Frame 0 is the portfolio from the beginning
 for k, namen in enumerate(BILDER):
     beginn = START_KAPITEL + k * KAPITEL
     schritt = KAPITEL // len(namen)
@@ -281,7 +281,7 @@ for k, namen in enumerate(BILDER):
         index += 1
     lage(mitte, beginn + 10, x=LX, z=0.0, dreh=8 if k % 2 == 0 else -6)
     lage(mitte, beginn + KAPITEL - 10, x=LX, z=0.0, dreh=-6 if k % 2 == 0 else 8)
-    # Zeilen des Titels grob aus der Laenge geschaetzt, der Satz steht mit festem Abstand darunter
+    # Lines of the title roughly estimated from the length, the sentence sits at a fixed distance below
     zeilen = math.ceil(len(TEXTE["kapitel"][k][0]) * 0.3 * 0.18 / 1.95)
     oben = 0.12 + (zeilen - 1) * 0.11
     unten = oben - zeilen * 0.205 - 0.04
@@ -290,7 +290,7 @@ for k, namen in enumerate(BILDER):
     einblenden(si, ti, beginn + 8, beginn + KAPITEL - 4, oben)
     einblenden(ss, st, beginn + 16, beginn + KAPITEL - 4, unten)
 
-# Ende: Text, dann kommen die drei Telefone wieder zusammen
+# End: text, then the three phones come together again
 e1, es1 = text(TEXTE["ende"][0], 0.22, -0.25, 0.12, breite=1.95)
 e2, es2 = text(TEXTE["ende"][1], 0.1, -0.25, -0.13, duenn=True, farbe=(0.72, 0.72, 0.75), breite=1.95)
 einblenden(es1, e1, START_ENDE + 6, START_ENDE + 120, 0.12)
@@ -315,7 +315,7 @@ if VORSCHAU:
     with open(os.path.join(ZIEL, "vorschau.fertig"), "w", encoding="utf-8") as f:
         json.dump({"bilder": len(EINZELN)}, f)
 else:
-    # Direkt als H.264 in MP4 (Blenders eingebautes FFmpeg), hohe Qualitaet; Name nach Sprache
+    # Directly as H.264 in MP4 (Blender's built-in FFmpeg), high quality; name by language
     bild = szene.render.image_settings
     if hasattr(bild, "media_type"):
         bild.media_type = "VIDEO"

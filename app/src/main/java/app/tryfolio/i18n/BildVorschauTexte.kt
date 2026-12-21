@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Bildvorschau (ui/BildVorschau.kt). Ein Schluessel je Text, Platzhalter {0}; der Test vergleicht beide Sprachen.
+// Texts of the image preview (ui/BildVorschau.kt). One key per text, placeholders {0}; the test compares both languages.
 internal object BildVorschauTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -26,7 +26,7 @@ internal object BildVorschauTexte {
         "gespeichert" to "Gespeichert: {0}",
         "fehler" to "Die Datei konnte nicht geschrieben werden.",
         "bild" to "Vorschau des Bildes",
-        // Bildexporte von Chart, Depot und Heatmap
+        // Image exports of chart, portfolio and heatmap
         "chart.knopf" to "Chart als Bild",
         "depot.knopf" to "Depot als Bild",
         "heat.knopf" to "Heatmap als Bild",

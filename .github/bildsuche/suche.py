@@ -1,6 +1,6 @@
-"""Sucht freie Fotos zu Personen ohne Bild (Copytrading). Laeuft nur im Ablauf „Bildsuche“.
-Quellen: das Bild des Wikipedia-Artikels (englisch und deutsch) und die Eigenschaft P18 (Bild) bei Wikidata.
-Ergebnis: bericht.json (Datei, Urheber, Lizenz, Quelle je Person) und Vorschaubilder; aufgenommen wird nichts von selbst."""
+"""Searches for free photos of people without a picture (copytrading). Runs only in the workflow „Bildsuche“.
+Sources: the image of the Wikipedia article (English and German) and the property P18 (image) on Wikidata.
+Result: bericht.json (file, author, licence, source per person) and thumbnails; nothing is adopted automatically."""
 import json, sys, time, urllib.parse, urllib.request, urllib.error, os, re
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -40,7 +40,7 @@ for pid, titel in personen.items():
                     eintrag["wikidata"] = qid
         except Exception as e:
             eintrag.setdefault("fehler", []).append(f"{wiki}: {e}")
-    # Commons: Kategorie der Person und Dateien mit dem vollen Namen im Dateinamen
+    # Commons: category of the person and files with the full name in the file name
     name = re.sub(r" \(.*\)$", "", titel)
     try:
         k = api("https://commons.wikimedia.org/w/api.php", action="query", list="categorymembers", cmtitle="Category:" + name, cmtype="file", cmlimit=10)

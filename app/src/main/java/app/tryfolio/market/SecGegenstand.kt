@@ -2,20 +2,20 @@ package app.tryfolio.market
 
 import app.tryfolio.engine.findAllSparsam
 
-// Gegenstand eines SEC-Verfahrens in Kurzform. Gelesen wird der Text vorn in der Anordnung (PDF, PdfText) oder die
-// Kopfzeile der Seite eines Litigation Release (HTML). Die Anordnungen sind englisch; der Text bleibt ein Zitat des
-// Originals, nichts wird uebersetzt. Reine Textlogik ohne Netz.
-//   Anordnung: Ueberschrift in Grossbuchstaben („ORDER INSTITUTING CEASE-AND-DESIST PROCEEDINGS PURSUANT TO SECTION 21C ...“),
-//   danach oft ein Abschnitt „Summary“ mit dem Kern in den ersten Saetzen.
+// Subject of an SEC proceeding in short form. Read is the text at the front of the order (PDF, PdfText) or the
+// header line of the page of a Litigation Release (HTML). The orders are in English; the text remains a quotation of the
+// original, nothing is translated. Pure text logic without network.
+//   Order: heading in capital letters („ORDER INSTITUTING CEASE-AND-DESIST PROCEEDINGS PURSUANT TO SECTION 21C ...“),
+//   often followed by a section „Summary“ with the core in the first sentences.
 object SecGegenstand {
 
     private const val MAX_SATZ = 240
     private const val MIN_SATZ = 25
 
-    // Anfang der Ueberschrift: erstes Vorkommen eines dieser Titelanfaenge in Grossbuchstaben
+    // Start of the heading: first occurrence of one of these title beginnings in capital letters
     private val TITELSTART = Regex("\\b(ORDER|NOTICE OF|INITIAL DECISION|OPINION OF THE COMMISSION|DECISION)\\b")
 
-    // Wort der Ueberschrift: ohne Kleinbuchstaben, ausser Paragrafenangaben wie „12(j)“ oder „15(b)(1),“
+    // Word of the heading: without lowercase letters, except section references like „12(j)“ or „15(b)(1),“
     private val PARAGRAF = Regex("^\\(?\\d+[A-Z]?\\([a-z0-9]+\\)(\\([a-z0-9]+\\))?[,;]?\\)?$")
     private val ROEMISCH = Regex("^[IVX]+\\.$")
 
@@ -26,11 +26,11 @@ object SecGegenstand {
         return w.none { it.isLowerCase() }
     }
 
-    // Text einer Seite: Zeilen mit einem Leerzeichen verbinden, Leerraum vereinheitlichen
+    // Text of a page: join lines with a space, unify whitespace
     fun text(zeilen: List<String>, max: Int = 12_000): String =
         zeilen.joinToString(" ").replace(' ', ' ').replace(Regex("\\s+"), " ").trim().take(max)
 
-    // Ueberschrift der Anordnung im Original (Grossbuchstaben); leer, wenn keine zu finden ist
+    // Heading of the order in the original (capital letters); empty if none can be found
     fun titel(text: String): String {
         val m = TITELSTART.find(text) ?: return ""
         val w = text.substring(m.range.first).split(' ').filter { it.isNotEmpty() }
@@ -39,21 +39,21 @@ object SecGegenstand {
             if (aus.size >= 60 || !grossWort(x)) break
             aus += x
         }
-        // Eine Ueberschrift besteht aus mehr als einem Wort („DECISION“ allein ist ein Treffer im Fliesstext)
+        // A heading consists of more than one word („DECISION“ alone is a hit in running text)
         return if (aus.size >= 3) aus.joinToString(" ").trimEnd(',', ';') else ""
     }
 
     private val BEZUG = Regex("\\b(SECTIONS?|RULE)\\s+(\\d[\\w()]*(?:(?:,\\s*|\\s+AND\\s+)\\d[\\w()]*)*)")
     private val KLAUSELENDE = Regex(",\\s*(?:MAKING|AND IMPOSING|IMPOSING|AND NOTICE)\\b|\\s(?:MAKING|AND IMPOSING|IMPOSING)\\s")
 
-    // Rechtsgrundlagen einer Klausel in Kurzform: „Section 21C“, „Section 8A, Section 21C“, „Rule 102(e)“
+    // Legal bases of a clause in short form: „Section 21C“, „Section 8A, Section 21C“, „Rule 102(e)“
     private fun bezuege(klausel: String): String = BEZUG.findAll(klausel).joinToString(", ") { m ->
         (if (m.groupValues[1] == "RULE") "Rule " else if (m.groupValues[1] == "SECTIONS") "Sections " else "Section ") +
             m.groupValues[2].replace(Regex("\\s+AND\\s+"), " and ")
     }
 
-    // Kurzform der Ueberschrift: Satzschreibung, die Rechtsgrundlage („PURSUANT TO SECTION 21C OF THE ... ACT OF 1934“) als
-    // Klammer hinten. Beispiel: „Order instituting cease-and-desist proceedings, making findings, and imposing a
+    // Short form of the heading: sentence case, the legal basis („PURSUANT TO SECTION 21C OF THE ... ACT OF 1934“) in
+    // parentheses at the end. Example: „Order instituting cease-and-desist proceedings, making findings, and imposing a
     // cease-and-desist order (Section 21C)“.
     fun titelKurz(titel: String): String {
         var t = titel.trim()
@@ -79,8 +79,8 @@ object SecGegenstand {
         "aug", "sep", "sept", "oct", "nov", "dec", "fed", "supp", "para", "paras", "ex", "exh", "rel", "dep", "dept", "assn", "bros",
     )
 
-    // Ende des ersten Satzes ab start: Punkt, Ausrufe- oder Fragezeichen vor einem Grossbuchstaben oder Anfuehrungszeichen;
-    // Abkuerzungen („Inc.“, „U.S.“, „No.“) und einzelne Grossbuchstaben („John Q. Smith“) beenden keinen Satz.
+    // End of the first sentence from start: period, exclamation or question mark before a capital letter or quotation mark;
+    // abbreviations („Inc.“, „U.S.“, „No.“) and single capital letters („John Q. Smith“) do not end a sentence.
     fun ersterSatz(text: String): String {
         val re = Regex("([.!?])[\"”’)]?\\s+(?=[A-Z“\"(])")
         for (m in re.findAllSparsam(text)) {
@@ -94,14 +94,14 @@ object SecGegenstand {
 
     private val SUMMARY = Regex("(?:^|\\s)(?:[A-Z]\\.\\s+)?(?:Summary|SUMMARY)\\s+(?:\\d+\\.\\s+)?(?=[A-Z])")
 
-    // Erster Satz des Abschnitts „Summary“; leer ohne Abschnitt oder wenn der Satz zu kurz oder zu lang ist
+    // First sentence of the section „Summary“; empty without a section or if the sentence is too short or too long
     fun zusammenfassung(text: String): String {
         val m = SUMMARY.find(text) ?: return ""
         val s = ersterSatz(text.substring(m.range.last + 1)).replace(Regex("\\s+"), " ")
         return s.takeIf { it.length in MIN_SATZ..MAX_SATZ } ?: ""
     }
 
-    // Kurzer Gegenstand aus den Textzeilen einer Anordnung: Satz aus der Zusammenfassung, sonst die Ueberschrift in Kurzform
+    // Short subject from the text lines of an order: sentence from the summary, otherwise the heading in short form
     fun ausAnordnung(zeilen: List<String>): String {
         val t = text(zeilen)
         if (t.isEmpty()) return ""
@@ -117,10 +117,10 @@ object SecGegenstand {
         Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
     )
 
-    // Allgemeine Seitentitel, die nichts ueber den Fall sagen
+    // General page titles that say nothing about the case
     private val ALLGEMEIN = Regex("^(Litigation Release|Administrative Proceeding|SEC\\.gov|Release No)", RegexOption.IGNORE_CASE)
 
-    // Gegenstand aus der Seite eines Litigation Release: Ueberschrift der Seite, wenn sie mehr sagt als die Nummer
+    // Subject from the page of a Litigation Release: heading of the page, if it says more than the number
     fun ausSeite(html: String): String {
         for (r in TITEL_HTML) for (m in r.findAllSparsam(html)) {
             val t = entitaeten(m.groupValues[1].replace(Regex("<[^>]*>"), " ")).replace(Regex("\\s+"), " ").substringBefore(" | ").trim()

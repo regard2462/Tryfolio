@@ -11,12 +11,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
 import app.tryfolio.engine.findAllSparsam
 
-// Rueckfaelle hinter Yahoo, nur mit Quellen, die den automatischen Abruf erlauben (SEC, CoinGecko, Wikimedia). Hier stehen nur
-// Adressen und Leser als reine Funktionen, ohne Netz; der Abruf steht in SecRueckfallAbruf.kt.
-//  1. Kennzahlen aus den SEC-Abschluessen (companyfacts) mit Eigenrechnung: KGV, KBV, Margen und Boersenwert aus Kurs mal Aktienzahl
-//  2. Suche: company_tickers_exchange.json (US) und die Suche von CoinGecko (Krypto)
-//  3. Nachrichten: Einreichungen 8-K als Atom-Feed der SEC
-//  4. Trends: Coins im Trend bei CoinGecko, meistgelesene Artikel der Wikipedia
+// Fallbacks behind Yahoo, only with sources that permit automated fetching (SEC, CoinGecko, Wikimedia). Only addresses
+// and readers as pure functions live here, without network; the fetching is in SecRueckfallAbruf.kt.
+//  1. Metrics from the SEC financial statements (companyfacts) with own calculation: P/E, P/B, margins and market cap from price times share count
+//  2. Search: company_tickers_exchange.json (US) and the CoinGecko search (crypto)
+//  3. News: 8-K filings as an Atom feed from the SEC
+//  4. Trends: trending coins at CoinGecko, most-read articles of Wikipedia
 object SecRueckfall {
     const val TICKER_ADRESSE = "https://www.sec.gov/files/company_tickers_exchange.json"
     const val COINGECKO_SUCHE = "https://api.coingecko.com/api/v3/search?query="
@@ -24,16 +24,16 @@ object SecRueckfall {
     const val COINGECKO_SEITE = "https://www.coingecko.com"
     const val COINGECKO_NAME = "CoinGecko"
 
-    // Die Bedingungen der Schnittstelle verlangen die Nennung an den Daten
+    // The terms of the API require the attribution next to the data
     const val COINGECKO_NENNUNG = "Powered by CoinGecko"
 
-    // Die Nennung steht nur dort, wo ein Treffer wirklich von CoinGecko kommt.
+    // The attribution appears only where a hit really comes from CoinGecko.
     fun ausCoinGecko(treffer: List<MarketApi.SearchHit>): Boolean = treffer.any { it.exchange == COINGECKO_NAME }
 
-    // Kuerzel der Treffer, die von CoinGecko stammen
+    // Tickers of the hits that come from CoinGecko
     fun coinSymbole(treffer: List<MarketApi.SearchHit>): Set<String> = treffer.filter { it.exchange == COINGECKO_NAME }.map { it.symbol }.toSet()
 
-    // Nennung nur, wenn eines der gezeigten Kuerzel von CoinGecko stammt (Treffer oder Trendliste).
+    // Attribution only if one of the shown tickers comes from CoinGecko (hits or trending list).
     fun zeigtCoinGecko(gezeigt: List<String>, coin: Set<String>): Boolean = gezeigt.any { it in coin }
     const val QUELLE_NAME = "SEC EDGAR"
 
@@ -50,7 +50,7 @@ object SecRueckfall {
             "${d.year.toString().padStart(4, '0')}/${d.monthValue.toString().padStart(2, '0')}/${d.dayOfMonth.toString().padStart(2, '0')}"
     }
 
-    // ------------------------------------------------------------ Kuerzelliste
+    // ------------------------------------------------------------ Ticker list
 
     class Firma(val cik: Long, val name: String, val ticker: String, val boerse: String)
 
@@ -67,7 +67,7 @@ object SecRueckfall {
         }
     }.getOrDefault(emptyList())
 
-    // Kuerzel einer US-Aktie wie bei Yahoo (AAPL, BRK-B); Kuerzel mit Boersenzusatz (SAP.DE) und Indizes sind keine
+    // Ticker of a US stock as on Yahoo (AAPL, BRK-B); tickers with an exchange suffix (SAP.DE) and indices are not
     val US_KUERZEL = Regex("^[A-Z]{1,5}(-[A-Z])?$")
 
     fun firmaZu(liste: List<Firma>, symbol: String): Firma? {
@@ -81,14 +81,14 @@ object SecRueckfall {
         "group", "the", "trust", "etf", "fund",
     )
 
-    // Einmal uebersetzt: nameKern lief je Firma der Liste (rund zehntausend) und uebersetzte den Ausdruck jedes Mal neu, auf dem Hauptthread ein ANR
+    // Compiled once: nameKern ran for every company of the list (around ten thousand) and recompiled the expression each time, an ANR on the main thread
     private val NICHT_NAME = Regex("[^a-z0-9 ]")
 
-    // Name ohne Rechtsform und Satzzeichen, Kleinbuchstaben
+    // Name without legal form and punctuation, lower case
     fun nameKern(s: String): String = s.lowercase().replace('&', ' ').replace(NICHT_NAME, " ").split(' ')
         .filter { it.isNotEmpty() && it !in RECHTSFORM }.joinToString(" ")
 
-    // Treffer der Kuerzelliste: das Kuerzel selbst zuerst, dann Namen, die mit dem Suchwort beginnen, dann Namen, die es enthalten
+    // Hits from the ticker list: the ticker itself first, then names starting with the search term, then names containing it
     fun suche(liste: List<Firma>, text: String, hoechstens: Int = 8): List<MarketApi.SearchHit> {
         val q = text.trim().lowercase()
         if (q.length < 2) return emptyList()
@@ -110,12 +110,12 @@ object SecRueckfall {
             .map { (f, _) -> MarketApi.SearchHit(f.ticker, Edgar13f.lesbar(f.name), if (istFondsName(f.name)) "ETF" else "EQUITY", f.boerse) }
     }
 
-    // Fonds der Kuerzelliste erkennt man am Namen (Zusatz ETF, ETN oder ETP, grosse Anbieter): ohne Yahoo gibt es keine Art aus der Kursabfrage,
-    // und die Seite zeigte den Fonds als Aktie ohne Heatmap
+    // Funds in the ticker list are recognised by their name (suffix ETF, ETN or ETP, large providers): without Yahoo there is no type from the price
+    // fetch, and the page showed the fund as a stock without a heatmap
     private val FONDS_NAME = Regex("""\b(ETF|ETN|ETP)\b|^(ishares|spdr|proshares|direxion|wisdomtree|invesco qqq)""", RegexOption.IGNORE_CASE)
     fun istFondsName(name: String): Boolean = FONDS_NAME.containsMatchIn(name.trim())
 
-    // ------------------------------------------------------------ Krypto: CoinGecko
+    // ------------------------------------------------------------ Crypto: CoinGecko
 
     // {"coins":[{"id":"bitcoin","name":"Bitcoin","symbol":"BTC","market_cap_rank":1, ...}]}
     class Coin(val id: String, val name: String, val kuerzel: String, val rang: Int?)
@@ -132,8 +132,8 @@ object SecRueckfall {
 
     fun coinTrend(text: String): List<Coin> = runCatching { coins(json.parseToJsonElement(text).jsonObject["coins"] as? JsonArray, true) }.getOrDefault(emptyList())
 
-    // Kuerzel in der Form der App (BTC-USD). Nur Coins mit einem Rang bis maxRang und einem Kuerzel, das die Preisquellen kennen
-    // (Buchstaben und Ziffern, hoechstens zehn Zeichen); der Kurs kommt aus Kraken oder Binance.
+    // Ticker in the app's form (BTC-USD). Only coins with a rank up to maxRang and a ticker that the price sources know
+    // (letters and digits, at most ten characters); the price comes from Kraken or Binance.
     const val COIN_MAX_RANG = 250
 
     fun coinSymbol(c: Coin): String? {
@@ -146,16 +146,16 @@ object SecRueckfall {
         coins.mapNotNull { c -> coinSymbol(c)?.let { MarketApi.SearchHit(it, c.name, "CRYPTOCURRENCY", COINGECKO_NAME) } }
             .distinctBy { it.symbol }.take(hoechstens)
 
-    // ------------------------------------------------------------ Kennzahlen aus companyfacts
+    // ------------------------------------------------------------ Metrics from companyfacts
 
-    // Ein Wert der companyfacts: start fehlt bei Bestandsgroessen (Bilanz), Tage seit 1970
+    // One value of companyfacts: start is missing for stock quantities (balance sheet), days since 1970
     class Eintrag(val start: Long?, val ende: Long, val wert: Double, val form: String, val eingereicht: Long, val konto: String) {
         val dauer: Long get() = if (start == null) 0L else ende - start
     }
 
-    // Was die Rechnung braucht, in der Berichtswaehrung (US-Dollar); null = nicht gemeldet. gewinnJeAktie, umsatz, nettoergebnis,
-    // bruttogewinn und betriebsergebnis sind die letzten zwoelf Monate (Geschaeftsjahr plus laufendes Jahr minus Vorjahreszeitraum,
-    // sonst das letzte Geschaeftsjahr), eigenkapital und aktien der juengste Stand. stand: juengster Stichtag (Tag seit 1970).
+    // What the calculation needs, in the reporting currency (US dollars); null = not reported. gewinnJeAktie, umsatz, nettoergebnis,
+    // bruttogewinn and betriebsergebnis are the last twelve months (fiscal year plus current year minus the prior-year period,
+    // otherwise the last fiscal year), eigenkapital and aktien the latest figure. stand: latest reporting date (day since 1970).
     class Fakten(
         val umsatz: Double?, val nettoergebnis: Double?, val bruttogewinn: Double?, val betriebsergebnis: Double?,
         val gewinnJeAktie: Double?, val eigenkapital: Double?, val aktien: Double?, val stand: Long,
@@ -168,7 +168,7 @@ object SecRueckfall {
     private val ERGEBNIS = listOf("NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic")
     private val EIGENKAPITAL = listOf("StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest")
 
-    // [0.90] Alle Begriffe, die dieser Leser aus den companyfacts braucht (FaktenFilter)
+    // [0.90] All concepts this reader needs from the companyfacts (FaktenFilter)
     val BEGRIFFE: Set<String> = (UMSATZ + ERGEBNIS + EIGENKAPITAL + listOf(
         "EarningsPerShareDiluted", "EarningsPerShareBasic", "GrossProfit", "OperatingIncomeLoss", "EntityCommonStockSharesOutstanding",
     )).toSet()
@@ -187,12 +187,12 @@ object SecRueckfall {
         }
     }
 
-    // Von mehreren moeglichen Konzepten das mit dem juengsten Stichtag (alte Bezeichnungen enden irgendwann)
+    // Of several possible concepts, the one with the latest reporting date (old names end at some point)
     private fun beste(gaap: JsonObject?, namen: List<String>, einheit: String): List<Eintrag> =
         namen.map { reihe(gaap?.get(it) as? JsonObject, einheit) }.filter { it.isNotEmpty() }.maxByOrNull { l -> l.maxOf { it.ende } }.orEmpty()
 
-    // Letzte zwoelf Monate einer Stromgroesse: letztes Geschaeftsjahr (10-K, rund 365 Tage) plus laufender Zeitraum seit dessen
-    // Ende minus derselbe Zeitraum des Vorjahres; fehlt ein Teil, gilt das Geschaeftsjahr allein. null ohne Geschaeftsjahr.
+    // Last twelve months of a flow quantity: last fiscal year (10-K, around 365 days) plus the current period since its
+    // end minus the same period of the previous year; if a part is missing, the fiscal year alone applies. null without a fiscal year.
     fun zwoelfMonate(e: List<Eintrag>): Double? {
         val jahr = e.filter { it.start != null && it.form.startsWith("10-K") && it.dauer in 340L..380L }.maxByOrNull { it.ende } ?: return null
         val neu = e.filter { it.start != null && it.form.startsWith("10-Q") && it.ende > jahr.ende && it.dauer in 60L..290L }
@@ -204,11 +204,11 @@ object SecRueckfall {
         return jahr.wert
     }
 
-    // Juengster Stand einer Bestandsgroesse
+    // Latest figure of a stock quantity
     fun juengster(e: List<Eintrag>): Eintrag? = e.filter { it.start == null }.maxWithOrNull(compareBy<Eintrag>({ it.ende }, { it.eingereicht }))
 
-    // Aktien im Umlauf laut Deckblatt (dei). Nennt das Deckblatt je Gattung eine Zahl (gleicher Stichtag und gleiche Meldung,
-    // verschiedene Werte), zaehlen alle Gattungen zusammen.
+    // Shares outstanding according to the cover page (dei). If the cover page gives one number per share class (same reporting date and
+    // same filing, different values), all classes are added together.
     fun aktienZahl(dei: List<Eintrag>): Double? {
         val neu = juengster(dei) ?: return null
         val gleiche = dei.filter { it.start == null && it.ende == neu.ende && it.konto == neu.konto }.map { it.wert }.distinct()
@@ -234,14 +234,14 @@ object SecRueckfall {
         if (f.umsatz == null && f.nettoergebnis == null && f.eigenkapital == null) null else f
     }.getOrNull()
 
-    // Ergebnis der Eigenrechnung; alles null, was nicht rechenbar ist
+    // Result of the own calculation; null for everything that cannot be calculated
     class Rechnung(
         val kgv: Double?, val kbv: Double?, val nettomarge: Double?, val bruttomarge: Double?, val betriebsmarge: Double?,
         val boersenwert: Double?, val gewinnJeAktie: Double?, val umsatz: Double?, val nettoergebnis: Double?,
         val eigenkapital: Double?, val aktien: Double?, val buchwertJeAktie: Double?, val stand: Long,
     )
 
-    // kurs in US-Dollar. Das KGV gibt es nur bei positivem Gewinn je Aktie, das KBV nur bei positivem Eigenkapital.
+    // kurs in US dollars. P/E exists only with positive EPS, P/B only with positive equity.
     fun rechnen(f: Fakten, kurs: Double): Rechnung {
         val k = kurs.takeIf { it > 0 && it.isFinite() }
         val aktien = f.aktien?.takeIf { it > 0 }
@@ -258,7 +258,7 @@ object SecRueckfall {
         )
     }
 
-    // Kennzeichen der Felder, die aus der SEC kommen (MarketApi.Profile.secFelder)
+    // Markers of the fields that come from the SEC (MarketApi.Profile.secFelder)
     object Feld {
         const val KGV = "kgv"
         const val KBV = "kbv"
@@ -269,7 +269,7 @@ object SecRueckfall {
         const val BILANZ = "bilanz"
     }
 
-    // Wie viele der sechs Kernfelder Yahoo leer laesst; ab drei lohnt der Abruf bei der SEC (die Datei ist mehrere MB gross)
+    // How many of the six core fields Yahoo leaves empty; from three on, the SEC fetch is worthwhile (the file is several MB in size)
     fun leereFelder(p: MarketApi.Profile?): Int {
         if (p == null) return 6
         return listOf(p.trailingPe, p.priceToBook, p.profitMargin, p.marketCap, p.eps, p.revenue).count { it == 0.0 }
@@ -277,7 +277,7 @@ object SecRueckfall {
 
     const val MIN_LEER = 3
 
-    // Nur leere Felder werden gefuellt; was Yahoo liefert, bleibt. Jedes gefuellte Feld steht in secFelder.
+    // Only empty fields are filled; what Yahoo delivers stays. Every filled field is listed in secFelder.
     fun ergaenzen(p: MarketApi.Profile, r: Rechnung): MarketApi.Profile {
         val felder = LinkedHashSet<String>(p.secFelder)
         var q = p
@@ -298,14 +298,14 @@ object SecRueckfall {
         return q.copy(financialCurrency = q.financialCurrency.ifBlank { "USD" }, secFelder = felder.toList())
     }
 
-    // ------------------------------------------------------------ Nachrichten: 8-K als Atom-Feed
+    // ------------------------------------------------------------ News: 8-K as an Atom feed
 
     class AchtK(val tag: Long, val link: String, val punkte: String)
 
     private fun feld(x: String, tag: String): String =
         Regex("<$tag[^>]*>\\s*([^<]*?)\\s*</$tag>").find(x)?.groupValues?.get(1)?.trim().orEmpty()
 
-    // Einreichungen vom Typ 8-K: Tag der Einreichung, Link zur Uebersicht, Punkte ("items 8.01 and 9.01")
+    // Filings of type 8-K: day of filing, link to the overview, items ("items 8.01 and 9.01")
     fun achtK(atom: String, hoechstens: Int = 8): List<AchtK> =
         Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(atom).mapNotNull { m ->
             val z = m.groupValues[1]
@@ -323,8 +323,8 @@ object SecRueckfall {
         arr.mapNotNull { (it as? JsonObject)?.get("article")?.jsonPrimitive?.contentOrNull?.replace('_', ' ') }
     }.getOrDefault(emptyList())
 
-    // Artikel der Wikipedia, die genau eine Firma der Kuerzelliste nennen (Name ohne Rechtsform gleich dem Artikeltitel ohne
-    // Klammerzusatz). Reihenfolge der Wikipedia (meistgelesen zuerst), je Firma einmal, nur Kuerzel einer US-Aktie.
+    // Wikipedia articles that name exactly one company of the ticker list (name without legal form equal to the article title without
+    // the parenthetical suffix). Wikipedia's order (most read first), each company once, only tickers of a US stock.
     fun trendKuerzel(artikel: List<String>, liste: List<Firma>, hoechstens: Int = 10): List<String> {
         val nachName = HashMap<String, MutableList<Firma>>()
         for (f in liste) if (US_KUERZEL.matches(f.ticker)) nachName.getOrPut(nameKern(f.name)) { ArrayList() } += f
@@ -333,7 +333,7 @@ object SecRueckfall {
             if (a.contains(':') || a.startsWith("List of")) continue
             val k = nameKern(a.substringBefore(" (")).takeIf { it.length >= 3 } ?: continue
             val treffer = nachName[k] ?: continue
-            // Mehrere Firmen mit demselben Namen (verschiedene Gattungen oder Verwandte): die mit dem kuerzesten Kuerzel, das ist meist die Stammaktie
+            // Several companies with the same name (different share classes or relatives): the one with the shortest ticker, usually the common stock
             treffer.minByOrNull { it.ticker.length }?.let { aus += it.ticker }
             if (aus.size >= hoechstens) break
         }

@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Fassung 5.92: neueste Form-4-Meldungen aus den Tagesverzeichnissen der SEC (nur synthetische Datei).
+// Version 5.92: newest Form 4 filings from the SEC's daily indices (synthetic file only).
 class Fassung592SecTagesIndexTest {
 
     @Test
@@ -19,12 +19,12 @@ class Fassung592SecTagesIndexTest {
 
     @Test
     fun handelstageOhneWochenendeUndFeiertag() {
-        // Montag, 30.11.2026: davor Wochenende und Thanksgiving (26.11.)
+        // Monday, 30.11.2026: before it weekend and Thanksgiving (26.11.)
         assertEquals(
             listOf(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 25)),
             SecInsider.letzteHandelstage(LocalDate.of(2026, 11, 30)),
         )
-        // Sonntag: die drei Tage davor ab Freitag
+        // Sunday: the three days before from Friday
         assertEquals(
             listOf(LocalDate.of(2026, 10, 23), LocalDate.of(2026, 10, 22), LocalDate.of(2026, 10, 21)),
             SecInsider.letzteHandelstage(LocalDate.of(2026, 10, 25)),

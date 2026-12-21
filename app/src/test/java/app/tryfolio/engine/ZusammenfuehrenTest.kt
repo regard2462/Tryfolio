@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Zwei Depots zusammenfuehren: Guthaben, gleiche Positionen, Verlauf und Steuertoepfe.
+// Merging two portfolios: cash balance, identical positions, history and tax pots.
 class ZusammenfuehrenTest {
 
     private fun pos(key: String, qty: Double, preis: Double, seit: Long) = Position(key, key, key, qty, preis, seit)

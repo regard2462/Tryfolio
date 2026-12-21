@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Indikatoren.Deutung
 import app.tryfolio.engine.Indikatoren.Tendenz
 
-// Gesamtrichtung (0.76): Wohin zeigen die Indikatoren zusammen? Gezaehlt werden Signale nach der ueblichen Lesart
-// jedes Indikators (Indikatoren.tendenz), also eine Zaehlung und keine Vorhersage.
+// Overall direction (0.76): where do the indicators point together? Signals are counted according to the usual reading
+// of each indicator (Indikatoren.tendenz), so it is a count and not a prediction.
 //
-// Verwandte Indikatoren messen dasselbe auf leicht anderem Weg (etwa Kurs ueber dem 50- und dem 200-Tage-Durchschnitt
-// oder RSI und Stochastik). Sie bilden eine Familie und zaehlen zusammen als ein Signal: Die Familie steigt oder
-// faellt, wenn mehr als die Haelfte ihrer Mitglieder so zeigt; sonst gilt sie als neutral bzw. gemischt. So bekommt
-// eine Gruppe aus fuenf Durchschnitten nicht das fuenffache Gewicht eines einzelnen Indikators.
+// Related indicators measure the same thing in a slightly different way (e.g. price above the 50 and the 200-day average
+// or RSI and stochastic). They form a family and count together as one signal: the family rises or
+// falls if more than half of its members point that way; otherwise it counts as neutral or mixed. This way
+// a group of five averages does not get five times the weight of a single indicator.
 object Gesamtrichtung {
 
-    // Familie je Indikator; was hier fehlt, steht fuer sich (ichimoku, sar, atr, kerzen, squeeze).
+    // family per indicator; what is missing here stands on its own (ichimoku, sar, atr, kerzen, squeeze).
     private val FAMILIEN = mapOf(
         "sma20" to "durchschnitt", "sma50" to "durchschnitt", "sma200" to "durchschnitt",
         "ema20" to "durchschnitt", "ema50" to "durchschnitt", "kreuz" to "durchschnitt",
@@ -23,17 +23,17 @@ object Gesamtrichtung {
         "adx" to "trendstaerke", "aroon" to "trendstaerke",
     )
 
-    // Indikatoren, die nur der erweiterte Chart kennt und die hier aus den Tageskerzen gedeutet werden. VWAP (beginnt
-    // jeden Handelstag neu) und Volumen (ohne Richtung) fehlen, weil sie aus Tageskerzen nichts Sinnvolles sagen.
+    // indicators that only the advanced chart knows and that are interpreted here from the daily candles. VWAP (restarts
+    // every trading day) and volume (no direction) are missing because they say nothing meaningful from daily candles.
     val ZUSATZ = listOf("sma20", "ema20", "ema50", "keltner", "donchian", "cci", "williams", "mfi", "adx", "roc", "aroon", "cmf", "squeeze")
 
     fun familie(art: String): String = FAMILIEN[art] ?: art
 
-    // Trend aus Hoch- und Tiefpunkten (Markttechnik) als eigenes Signal der Zaehlung.
+    // trend from highs and lows (market technique) as its own signal of the count.
     const val TREND = "markttechnik"
 
-    // Aufwaertstrend zaehlt steigend, Abwaertstrend fallend, ein gebrochener Trend hat keine Richtung.
-    // null bei zu wenigen Tageskerzen und wenn sich kein Trend bestimmen laesst.
+    // an uptrend counts as rising, a downtrend as falling, a broken trend has no direction.
+    // null with too few daily candles and when no trend can be determined.
     fun trend(hoch: List<Double>, tief: List<Double>, werte: List<Double>): Deutung? {
         val n = werte.size
         if (n < 30 || hoch.size != n || tief.size != n) return null
@@ -49,7 +49,7 @@ object Gesamtrichtung {
 
     enum class Wort { STEIGEND, EHER_STEIGEND, OFFEN, EHER_FALLEND, FALLEND }
 
-    // Ein Signal der Zaehlung: eine Familie oder ein einzelner Indikator.
+    // a signal of the count: a family or a single indicator.
     class Einheit(val schluessel: String, val mitglieder: List<Deutung>, val tendenz: Tendenz)
 
     class Ergebnis(val einheiten: List<Einheit>, val steigend: Int, val fallend: Int, val neutral: Int, val wort: Wort)
@@ -66,14 +66,14 @@ object Gesamtrichtung {
         return Einheit(schluessel, m, tendenz)
     }
 
-    // Anteil des Saldos (steigend minus fallend) an allen Signalen, ab dem das Wort kippt.
+    // share of the balance (rising minus falling) of all signals from which the word flips.
     private const val STARK = 0.5
     private const val LEICHT = 0.2
 
     fun berechnen(deutungen: List<Deutung>): Ergebnis? {
         val d = deutungen.distinctBy { it.art }
         if (d.isEmpty()) return null
-        // Reihenfolge der ersten Nennung bleibt, damit die Aufschluesselung stabil steht
+        // the order of first mention is kept so that the breakdown stays stable
         val gruppen = LinkedHashMap<String, MutableList<Deutung>>()
         d.forEach { gruppen.getOrPut(familie(it.art)) { ArrayList() } += it }
         val einheiten = gruppen.map { (k, m) -> einheit(k, m) }
@@ -92,8 +92,8 @@ object Gesamtrichtung {
         return Ergebnis(einheiten, s, f, n, wort)
     }
 
-    // Deutungen der Indikatoren, die nur der erweiterte Chart kennt, aus den bereinigten Tageskerzen (aufsteigend).
-    // Umsatzindikatoren (MFI, CMF) nur, wenn an den meisten der letzten 60 Tage Umsaetze vorliegen.
+    // interpretations of the indicators that only the advanced chart knows, from the adjusted daily candles (ascending).
+    // Volume indicators (MFI, CMF) only if volume is available on most of the last 60 days.
     fun zusatz(werte: List<Double>, hoch: List<Double>, tief: List<Double>, umsatz: List<Double>): List<Deutung> {
         val n = werte.size
         if (n < 30 || hoch.size != n || tief.size != n) return emptyList()
@@ -107,7 +107,7 @@ object Gesamtrichtung {
         durchschnitt("sma20", Indikatoren.sma(werte, 20).last())
         durchschnitt("ema20", Indikatoren.ema(werte, 20).last())
         durchschnitt("ema50", Indikatoren.ema(werte, 50).last())
-        // Lage im Kanal wie bei den Bollinger-Baendern: oben und unten Richtung, ausserhalb weit gelaufen
+        // position in the channel as with Bollinger Bands: top and bottom direction, outside far run
         fun kanal(art: String, b: Indikatoren.Baender) {
             val o = b.oben.last(); val u = b.unten.last()
             if (o == null || u == null || o <= u) return
@@ -117,7 +117,7 @@ object Gesamtrichtung {
         }
         kanal("keltner", Indikatoren.keltner(hoch, tief, werte))
         kanal("donchian", Indikatoren.donchian(hoch, tief))
-        // Zonen: weit gelaufen heisst gemischt, sonst keine Richtung
+        // zones: far run means mixed, otherwise no direction
         fun zone(art: String, v: Double?, oben: Double, unten: Double) {
             if (v == null) return
             aus += if (v >= oben || v <= unten) Deutung(art, 2, if (v >= oben) "ueberkauft" else "ueberverkauft", v) else Deutung(art, 0, "neutral", v)
@@ -126,7 +126,7 @@ object Gesamtrichtung {
         zone("williams", Indikatoren.williamsR(hoch, tief, werte).last(), -20.0, -80.0)
         val mitUmsatz = umsatz.size == n && umsatz.takeLast(60).count { it > 0 } >= 40
         if (mitUmsatz) zone("mfi", Indikatoren.mfi(hoch, tief, werte, umsatz).last(), 80.0, 20.0)
-        // Trendstaerke: nur ab ADX 25 mit der Richtung der staerkeren Linie
+        // trend strength: only from ADX 25 with the direction of the stronger line
         val a = Indikatoren.adx(hoch, tief, werte)
         val ax = a.adx.last(); val p = a.plus.last(); val q = a.minus.last()
         if (ax != null && p != null && q != null) {
@@ -147,7 +147,7 @@ object Gesamtrichtung {
         if (mitUmsatz) Indikatoren.cmf(hoch, tief, werte, umsatz).last()?.let { c ->
             aus += Deutung("cmf", if (c > 0.05) 1 else if (c < -0.05) -1 else 0, if (c > 0.05) "kauf" else if (c < -0.05) "verkauf" else "ausgeglichen", c)
         }
-        // Squeeze: nur der Austritt aus der engen Phase gibt eine Richtung; ohne Austritt zaehlt er nicht mit
+        // squeeze: only the exit from the tight phase gives a direction; without an exit it does not count
         Squeeze.deutung(Squeeze.rechnen(hoch, tief, werte))?.takeIf { it.stufe != 0 }?.let { aus += it }
         return aus
     }

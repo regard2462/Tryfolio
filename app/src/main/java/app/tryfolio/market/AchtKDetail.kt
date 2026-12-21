@@ -7,9 +7,9 @@ import app.tryfolio.market.AchtK.Grund
 import app.tryfolio.market.AchtK.Unterart
 import app.tryfolio.engine.findAllSparsam
 
-// Angaben aus dem Text einer 8-K [0.77]: Der Abschnitt des Items wird herausgeschnitten und an festen Merkmalen
-// erkannt (Art der Notierungsmeldung und ihr Grund, Frist, Abgang mit Name, Pruefer, Zeitraeume einer Korrektur,
-// Insolvenzkapitel, Abschreibungsbetrag). Was sich nicht sicher erkennen laesst, bleibt leer. Reine Funktionen.
+// Details from the text of an 8-K [0.77]: the item's section is cut out and recognized by fixed features
+// (type of listing notice and its reason, deadline, departure with name, auditor, periods of a restatement,
+// bankruptcy chapter, impairment amount). What cannot be recognized with certainty stays empty. Pure functions.
 object AchtKDetail {
     private const val MONATSNAMEN = "January|February|March|April|May|June|July|August|September|October|November|December"
     private val MONATE = MONATSNAMEN.lowercase().split('|')
@@ -26,7 +26,7 @@ object AchtKDetail {
 
     private fun abschnitt(html: String, item: String, titel: Regex): String = AchtK.abschnitt(AchtK.klartext(html), item).replace(titel, " ")
 
-    // Angaben zur Art der Meldung; null bei Arten ohne Angaben (2.04).
+    // Details for the type of filing; null for types without details (2.04).
     fun lesen(art: Art, html: String, emittent: String): Detail? = when (art) {
         Art.DELISTING -> notierung(abschnitt(html, "3.01", TITEL_301))
         Art.PRUEFER -> pruefer(abschnitt(html, "4.01", TITEL_401))
@@ -39,12 +39,12 @@ object AchtKDetail {
         Art.SHELF, Art.AKTIENANGEBOT, Art.MITARBEITERAKTIEN, Art.KUENDIGUNG, Art.NEUE_SCHULD, Art.BERICHT_KORREKTUR -> null
     }
 
-    // ------------------------------------------------------------ [0.88] 5.03 Satzung und Aktienzusammenlegung
+    // ------------------------------------------------------------ [0.88] 5.03 Bylaws and reverse stock split
 
     private val TITEL_503 = Regex("(?i)item\\s+5\\.03\\.?\\s+amendments to articles of incorporation or bylaws;\\s*change in fiscal year\\.?")
     private val TITEL_303 = Regex("(?i)item\\s+3\\.03\\.?\\s+material modification to rights of security holders\\.?")
 
-    // Zusammenlegung: "reverse stock split", "reverse split", "share consolidation" (auch fuer Firmen ausserhalb der USA)
+    // Reverse split: "reverse stock split", "reverse split", "share consolidation" (also for companies outside the USA)
     private val ZUSAMMENLEGUNG = Regex("(?i)\\breverse\\s+(?:stock\\s+|share\\s+|equity\\s+)?split|\\b(?:share|stock)\\s+consolidation")
     private val UMKEHR_ZAHL = Regex("(?i)\\b(?:1|one)\\s*(?:-|\\s)?for(?:-|\\s)?\\s*(\\d{1,3}(?:,\\d{3})?|two|three|four|five|six|seven|eight|nine|ten|twenty-five|twenty|thirty|fifty|one hundred|one-hundred)\\b|\\b1\\s*:\\s*(\\d{1,4})\\b")
     private val UMKEHR_WORT = mapOf(
@@ -52,7 +52,7 @@ object AchtKDetail {
         "twenty" to 20, "twenty-five" to 25, "thirty" to 30, "fifty" to 50, "one hundred" to 100, "one-hundred" to 100,
     )
 
-    // Satzungsmeldung: nennt Item 5.03 (oder 3.03) eine Aktienzusammenlegung? Dann mit dem Verhaeltnis (1 zu n), wenn genannt.
+    // Bylaw filing: does item 5.03 (or 3.03) name a reverse stock split? Then with the ratio (1 for n), if stated.
     fun satzung(html: String): Detail {
         val t = AchtK.klartext(html)
         val s = AchtK.abschnitt(t, "5.03").replace(TITEL_503, " ") + " " + AchtK.abschnitt(t, "3.03").replace(TITEL_303, " ")
@@ -63,7 +63,7 @@ object AchtKDetail {
         return Detail(reverse = true, umkehr = n)
     }
 
-    // ------------------------------------------------------------ 3.01 Notierung
+    // ------------------------------------------------------------ 3.01 Listing
 
     private val ENTWARNUNG = Regex(
         "(?i)\\bnow (?:complies|in compliance)\\b|regained compliance|compliance (?:with [^.]{0,80}? )?(?:has been|was) (?:regained|restored)|" +
@@ -78,7 +78,7 @@ object AchtKDetail {
             "delisting (?:determination|decision)|has been delisted|(?:has|have) (?:decided|determined|resolved) to (?:delist|voluntarily delist|remove)|voluntar\\w+ delist",
     )
     private val BEDINGT = Regex("(?i)\\b(?:in the event|if|could|would|should|unless|eligible|whether)\\b")
-    // "may" nur klein geschrieben: der Monat Mai steht gross
+    // "may" only in lower case: the month May is capitalized
     private val BEDINGT_KANN = Regex("\\bmay\\b")
     private val FRIST_DATUM = Regex("(?i)\\b(?:until|through|by|on or before|no later than|before)\\s+($MONATSNAMEN)\\s+(\\d{1,2}),\\s+(\\d{4})")
     private val FRIST_TAGE = Regex("(?i)\\b(\\d{2,3})[- ](?:calendar|business)[- ]days?\\b|\\b(\\d{2,3})\\s+days\\b")
@@ -101,12 +101,12 @@ object AchtKDetail {
     private val BERICHT_ZEITRAUM = Regex("(?i)Form (10-K|10-Q|20-F)(?:(?!Form 10-)[^.]){0,120}?(?:ended|ending)\\s+($MONATSNAMEN)\\s+(\\d{1,2}),\\s+(\\d{4})")
     private val BERICHT_FORM = Regex("(?i)Form (10-K|10-Q|20-F)")
 
-    // Erstes Vorkommen, das nicht verneint ist ("had not regained compliance" zaehlt nicht als Entwarnung).
+    // First occurrence that is not negated ("had not regained compliance" does not count as all-clear).
     private fun positiv(r: Regex, s: String): Int? =
         r.findAllSparsam(s).firstOrNull { !VERNEINUNG_DAVOR.containsMatchIn(s.substring(maxOf(0, it.range.first - 20), it.range.first)) }?.range?.first
 
-    // Notierungsmeldung: Entwarnung, Boersenwechsel, Delisting beschlossen, Delisting angedroht (Frist oder Streichung
-    // genannt) oder Regel nicht erfuellt (Hinweis ohne Beschluss und Frist); dazu Grund und Frist.
+    // Listing notice: all-clear, change of exchange, delisting decided, delisting threatened (deadline or removal
+    // mentioned) or rule not met (notice without decision and deadline); plus reason and deadline.
     fun notierung(s: String): Detail {
         val entwarnung = positiv(ENTWARNUNG, s)
         val mangel = MANGEL.find(s)?.range?.first
@@ -128,7 +128,7 @@ object AchtKDetail {
         return Detail(unterart = art, grund = grund, berichte = berichte, frist = if (art == Unterart.ANGEDROHT) frist else "")
     }
 
-    // Nicht rechtzeitig eingereichte Berichte: "10-K;2024" (Geschaeftsjahr) und "10-Q;09/2024" (Quartalsende).
+    // Reports not filed on time: "10-K;2024" (fiscal year) and "10-Q;09/2024" (quarter end).
     private fun berichte(s: String): List<String> {
         val mitDatum = LinkedHashMap<String, String>()
         BERICHT_ZEITRAUM.findAllSparsam(s).forEach { m ->
@@ -140,7 +140,7 @@ object AchtKDetail {
         return mitDatum.entries.take(3).map { it.key + ";" + it.value }
     }
 
-    // ------------------------------------------------------------ 4.01 Pruefer
+    // ------------------------------------------------------------ 4.01 Auditor
 
     private val PRUEFER_FIRMEN = Regex(
         "(?i)\\b(Ernst & Young|Deloitte|KPMG|PricewaterhouseCoopers|PwC|BDO|Grant Thornton|RSM|Marcum|MaloneBailey|Crowe|Baker Tilly|EisnerAmper|" +
@@ -155,8 +155,8 @@ object AchtKDetail {
     private val STREIT = Regex("(?i)disagreement")
     private val MAENGEL = Regex("(?i)material weakness|significant deficienc|reportable event|internal control|unwilling to be associated|(?:no longer|can no longer|cannot) (?:be able to )?rely|concerns?")
 
-    // Pruefer: wer geht (Rücktritt oder Entlassung) oder wer neu bestellt wird; ob Meinungsverschiedenheiten oder
-    // Maengel der Kontrollen genannt sind (verneinte Saetze zaehlen nicht).
+    // Auditor: who leaves (resignation or dismissal) or who is newly appointed; whether disagreements or
+    // weaknesses in the controls are mentioned (negated sentences do not count).
     fun pruefer(s: String): Detail {
         val saetze = AchtK.saetze(s, beiSemikolon = false)
         fun firma(satz: String) = PRUEFER_FIRMEN.find(satz)?.groupValues?.get(1).orEmpty()
@@ -174,22 +174,22 @@ object AchtKDetail {
         }
     }
 
-    // ------------------------------------------------------------ 4.02 Korrektur
+    // ------------------------------------------------------------ 4.02 Restatement
 
     private val ZEITRAUM = Regex("(?i)(?:ended|ending)\\s+(" + DATUM_TEIL + "(?:(?:,\\s*(?:and\\s+)?|\\s+and\\s+)(?:" + DATUM_TEIL + "|\\d{4}))*)")
 
-    // Betroffene Zeitraeume als erstes und letztes Jahr, aus dem Anfang des Items.
+    // Affected periods as first and last year, from the beginning of the item.
     fun korrektur(s: String): Detail {
         val jahre = ZEITRAUM.findAll(s.take(1500)).flatMap { Regex("\\d{4}").findAll(it.groupValues[1]).map { j -> j.value.toInt() } }.toList()
         if (jahre.isEmpty()) return Detail()
         return Detail(jahrVon = jahre.min(), jahrBis = jahre.max())
     }
 
-    // ------------------------------------------------------------ 2.06 Abschreibung
+    // ------------------------------------------------------------ 2.06 Impairment
 
     private val BETRAG = Regex("(?i)\\$\\s?(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)\\s*(million|billion)?")
 
-    // Erster Dollarbetrag nach "impairment", "charge" oder "write-down"; sonst der erste Betrag des Items; 0 ohne Betrag.
+    // First dollar amount after "impairment", "charge" or "write-down"; otherwise the first amount of the item; 0 without an amount.
     fun betrag(s: String): Double {
         val ab = Regex("(?i)impairment|write-?down|charge").find(s)?.range?.first ?: 0
         val m = BETRAG.find(s, ab) ?: BETRAG.find(s) ?: return 0.0
@@ -197,7 +197,7 @@ object AchtKDetail {
         return zahl * when (m.groupValues[2].lowercase()) { "million" -> 1e6; "billion" -> 1e9; else -> 1.0 }
     }
 
-    // ------------------------------------------------------------ 5.02 Abgang von CEO oder CFO
+    // ------------------------------------------------------------ 5.02 Departure of CEO or CFO
 
     private val STOP = setOf(
         "on", "the", "company", "board", "directors", "chief", "executive", "officer", "financial", "president", "committee", "corporation",
@@ -209,8 +209,8 @@ object AchtKDetail {
     private val SOFORT = Regex("(?i)effective immediately|with immediate effect|immediate effect")
     private val WIRKSAM = Regex("(?i)effective(?: as of)?\\s+($MONATSNAMEN)\\s+(\\d{1,2}),\\s+(\\d{4})")
 
-    // Name, Art (Rücktritt, Entlassung, Abgang), Wirkung und Nachfolge aus dem Satz, der den Abgang von CEO oder CFO
-    // der Firma nennt.
+    // Name, type (resignation, dismissal, departure), effect and succession from the sentence that names the departure of the company's
+    // CEO or CFO.
     fun fuehrung(html: String, emittent: String): Detail {
         val t = AchtK.klartext(html)
         val s = AchtK.text502(t)

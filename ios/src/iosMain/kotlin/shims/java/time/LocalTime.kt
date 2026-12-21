@@ -8,7 +8,7 @@ import java.time.temporal.TemporalAdjuster
 import java.time.temporal.TemporalField
 import java.time.temporal.nichtUnterstuetzt
 
-/** Ersatz fuer java.time.LocalTime. */
+/** Substitute for java.time.LocalTime. */
 class LocalTime private constructor(
     private val h: Int,
     private val mi: Int,
@@ -93,7 +93,7 @@ class LocalTime private constructor(
         return (nod xor (nod ushr 32)).toInt()
     }
 
-    /** Wie Java: HH:mm, Sekunden und Bruchteile nur, wenn vorhanden (Bruch in Dreiergruppen). */
+    /** Like Java: HH:mm, seconds and fractions only if present (fraction in groups of three). */
     override fun toString(): String {
         val sb = StringBuilder(18)
         sb.append(stellen(h, 2)).append(':').append(stellen(mi, 2))
@@ -167,7 +167,7 @@ class LocalTime private constructor(
     }
 }
 
-/** Zeitfelder fuer LocalTime und die zusammengesetzten Typen. */
+/** Time fields for LocalTime and the composite types. */
 internal fun zeitFeld(t: LocalTime, field: TemporalField): Long? = when (field) {
     ChronoField.NANO_OF_SECOND -> t.nano.toLong()
     ChronoField.NANO_OF_DAY -> t.toNanoOfDay()

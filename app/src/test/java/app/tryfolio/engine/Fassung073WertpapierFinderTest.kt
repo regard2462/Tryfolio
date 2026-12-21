@@ -10,25 +10,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.sqrt
 
-// Korrekturen an Wertpapierseite, Waage und Aktienfinder (0.73): Börsenwert bei Pence-Notierungen, Wachstum bei
-// negativem Vorjahr, Stichwortregeln der Waage, Vergleichbarkeit der Finder-Punkte, Vorlagen, Kursspanne bei Krypto.
+// Corrections to the security page, scale and stock finder (0.73): market value for pence quotations, growth with
+// a negative previous year, keyword rules of the scale, comparability of the finder points, templates, price range for crypto.
 class Fassung073WertpapierFinderTest {
 
-    // ---- Börsenwert: Yahoo meldet ihn in der Hauptwährung, der Kurs steht in Pence, Agorot oder Cent
+    // ---- Market value: Yahoo reports it in the main currency, the price is in pence, agorot or cents
 
     @Test(timeout = 5000)
     fun boersenwertLondonInPfund() {
-        // SHEL.L (Abruf 09.11.2026): Kurs 3701 GBp, 5 663 324 316 Aktien, Börsenwert 209 599 627 264 (Pfund)
+        // SHEL.L (fetch 09.11.2026): price 3701 GBp, 5 663 324 316 shares, market value 209 599 627 264 (pounds)
         val q = Quote("SHEL.L", price = 3701.0, nativeCurrency = "GBp", marketCap = 209_599_627_264.0)
         val eur = ExchangeRates.toEur(q, mapOf("GBP" to 0.87))!!
         assertEquals(209_599_627_264.0 / 0.87, eur.marketCap, 1.0)
-        // Kurs mal Aktienzahl in Euro ergibt denselben Börsenwert
+        // Price times share count in euros gives the same market value
         assertEquals(eur.price * 5_663_324_316.0, eur.marketCap, eur.marketCap * 1e-6)
     }
 
     @Test(timeout = 5000)
     fun boersenwertJeWaehrungseinheit() {
-        // (Währung, Kurs in Kurseinheit, Aktien in Mio, Wechselkurs der Hauptwährung je Euro)
+        // (currency, price in price unit, shares in millions, exchange rate of the main currency per euro)
         val faelle = listOf(
             Triple("GBp", "GBP", 0.87), Triple("GBX", "GBP", 0.87), Triple("ILA", "ILS", 3.9), Triple("ZAc", "ZAR", 20.1), Triple("USd", "USD", 1.16),
             Triple("USD", "USD", 1.16), Triple("EUR", "EUR", 1.0), Triple("SEK", "SEK", 11.0),
@@ -37,7 +37,7 @@ class Fassung073WertpapierFinderTest {
             val rates = if (haupt == "EUR") emptyMap() else mapOf(haupt to kurs)
             val aktien = 1_000_000_000.0
             val faktor = if (code in listOf("GBp", "GBX", "ILA", "ZAc", "USd")) 100.0 else 1.0
-            // Kurs 50 Hauptwährungseinheiten; Börsenwert = Kurs * Aktien in Hauptwährung
+            // Price 50 main currency units; market value = price * shares in main currency
             val q = Quote("X", price = 50.0 * faktor, nativeCurrency = code, marketCap = 50.0 * aktien)
             val eur = ExchangeRates.toEur(q, rates)!!
             assertEquals("$code Börsenwert", 50.0 * aktien / kurs, eur.marketCap, 1.0)
@@ -54,17 +54,17 @@ class Fassung073WertpapierFinderTest {
         val fx = mapOf("GBP" to 0.87)
         assertEquals(0.87, ExchangeRates.rateHaupt("GBp", fx)!!, 1e-12)
         assertEquals(87.0, ExchangeRates.rate("GBp", fx)!!, 1e-9)
-        // Börsenwert aus dem Profil (Pfund) in Euro: Pfund durch Pfundkurs, nicht durch den Pence-Kurs
+        // Market value from the profile (pounds) in euros: pounds divided by the pound rate, not by the pence price
         assertEquals(100.0 / 0.87, 100.0 / ExchangeRates.rateHaupt("GBp", fx)!!, 1e-9)
     }
 
-    // ---- Wachstum bei negativem Vorjahr
+    // ---- Growth with a negative previous year
 
     @Test(timeout = 5000)
     fun wachstumBeiNegativemVorjahr() {
-        // von −10 auf +5: rechnerisch +150 %, die alte Formel zeigte −50 %
+        // from −10 to +5: arithmetically +150 %, the old formula showed −50 %
         assertEquals(150.0, Bewertungsblick.veraenderung(5.0, -10.0)!!, 1e-9)
-        // Verlust halbiert: +50 %, die alte Formel zeigte −150 %
+        // Loss halved: +50 %, the old formula showed −150 %
         assertEquals(50.0, Bewertungsblick.veraenderung(-5.0, -10.0)!!, 1e-9)
         assertEquals(20.0, Bewertungsblick.veraenderung(12.0, 10.0)!!, 1e-9)
         assertNull(Bewertungsblick.veraenderung(5.0, 0.0))
@@ -80,7 +80,7 @@ class Fassung073WertpapierFinderTest {
         assertNull(Bewertungsblick.wechsel(0.0, 10.0))
     }
 
-    // ---- Stichwortregeln der Waage
+    // ---- Keyword rules of the scale
 
     private fun themen(t: String) = BullBear.themen(t).toSet()
 
@@ -98,7 +98,7 @@ class Fassung073WertpapierFinderTest {
 
     @Test(timeout = 5000)
     fun betrugsVerbVerschiebtDieWaageNicht() {
-        // Umsatz +10 % (1,5) und Marge 25 % (1,0) sprechen dafür; eine Zahlenmeldung mit „betrug“ ändert daran nichts
+        // Revenue +10 % (1.5) and margin 25 % (1.0) speak for; an earnings filing with „betrug“ changes nothing about that
         val punkte = BullBear.auswerten(
             BullBear.Fakten(umsatzWachstum = 0.10, gewinnMarge = 0.25),
             listOf(BullBear.Schlagzeile("Der Umsatz betrug 18 Mrd. Euro", 0L, "a")), jetzt = 1_000_000L,
@@ -230,7 +230,7 @@ class Fassung073WertpapierFinderTest {
         "Brenner-Basistunnel: Cyberangriff auf Baufirma" to setOf(Thema.RUECKRUF),
         "Mindfactory informiert Kunden über Cyberangriff" to setOf(Thema.RUECKRUF),
         "TU München schaltet nach Cyberangriff Campussystem ab" to setOf(Thema.RUECKRUF),
-        // [0.84 Praezision] Skepsis und Absturz sind keine Nachfrage durch KI
+        // [0.84 Praezision] Skepticism and crash are not demand through AI
         "Nach US-Zwischenwahl: Skepsis gegenüber KI-Boom löst heftigen Börsenabsturz aus" to emptySet<Thema>(),
         "Jugendschutz in Netz: Google, Meta und TikTok klagen gegen kalifornisches Gesetz" to setOf(Thema.KLAGE),
         "Fall Nvidia: Wie eine Affäre den KI-Boom gefährden kann" to emptySet<Thema>(),
@@ -281,7 +281,7 @@ class Fassung073WertpapierFinderTest {
 
     @Test(timeout = 5000)
     fun analystenVerhaltenNichtSkeptisch() {
-        // Kursziel 20 % über dem Kurs, Note 3,2: kein „Kursziel unter dem Kurs“
+        // Price target 20 % above the price, grade 3.2: no „Kursziel unter dem Kurs“ (price target below the price)
         val f = BullBear.Fakten(kurs = 100.0, kursziel = 120.0, analysten = 12, empfehlung = 3.2)
         val k = BullBear.auswerten(f, emptyList(), 0L).mapNotNull { it.kennzahl }
         assertTrue(BullBear.Kennzahl.ANALYSTEN_VERHALTEN in k)
@@ -293,11 +293,11 @@ class Fassung073WertpapierFinderTest {
         assertTrue(BullBear.Kennzahl.ANALYSTEN_POSITIV in gut)
     }
 
-    // ---- Kursspanne bei Krypto
+    // ---- Price range for crypto
 
     @Test(timeout = 5000)
     fun kursspanneKryptoMit365Tagen() {
-        // Tagesrenditen abwechselnd ±3 %: Standardabweichung gleich in beiden Rechnungen, nur der Jahresfaktor unterscheidet sich
+        // Daily returns alternating ±3 %: standard deviation equal in both calculations, only the annual factor differs
         val kurse = ArrayList<Double>()
         var k = 100.0
         for (i in 0..60) { kurse += k; k *= if (i % 2 == 0) 1.03 else 1 / 1.03 }
@@ -308,7 +308,7 @@ class Fassung073WertpapierFinderTest {
         assertEquals(252.0, Kursspanne.tageProJahr(false), 0.0)
     }
 
-    // ---- Vorlagen
+    // ---- Templates
 
     @Test(timeout = 5000)
     fun vorlageHaltenMitObergrenzen() {
@@ -323,23 +323,23 @@ class Fassung073WertpapierFinderTest {
 
     @Test(timeout = 5000)
     fun vorlagenSortierungPasstZumNamen() {
-        // Bewertungsvorlagen: niedrigstes KGV zuerst
+        // Valuation templates: lowest P/E first
         for (id in listOf("HALTEN", "DIVIDENDENWACHSTUM", "NIEDRIGES_KGV")) {
             val v = FinderVorlagen.vorlage(id)!!
             assertTrue("$id aufsteigend", v.aufsteigend)
             assertTrue(v.sortierung == FinderVorlagen.Feld.KGV || v.sortierung == FinderVorlagen.Feld.KGV_ERWARTET)
         }
-        // Lücken: größte Lücke zuerst, bei Lücke nach unten die negativste
+        // Gaps: largest gap first, for a gap downwards the most negative
         assertFalse(FinderVorlagen.vorlage("LUECKE_AUF")!!.aufsteigend)
         assertTrue(FinderVorlagen.vorlage("LUECKE_AB")!!.aufsteigend)
         assertEquals(FinderVorlagen.Feld.REL_VOLUMEN, FinderVorlagen.vorlage("REL_VOLUMEN")!!.sortierung)
         assertFalse(FinderVorlagen.vorlage("REL_VOLUMEN")!!.aufsteigend)
-        // Überverkauft: der niedrigste RSI zuerst
+        // Oversold: the lowest RSI first
         assertEquals(FinderVorlagen.Feld.RSI, FinderVorlagen.vorlage("UMKEHR")!!.sortierung)
         assertTrue(FinderVorlagen.vorlage("UMKEHR")!!.aufsteigend)
     }
 
-    // ---- Aktienfinder: Nachladen der Einzelabrufe darf die Punkte nicht verschieben
+    // ---- Stock finder: loading the individual fetches later must not shift the points
 
     private fun aktie(i: Int, mitDetails: Boolean) = Aktienfinder.Daten(
         symbol = "S$i", name = "S$i", branche = if (i % 2 == 0) "TECH" else "AUTO",
@@ -354,19 +354,19 @@ class Fassung073WertpapierFinderTest {
     fun nachladenVerschiebtDiePunkteNicht() {
         val n = 40
         val vorher = (0 until n).map { aktie(it, false) }
-        // Details für die ersten sechs (15 %): zählen noch nicht
+        // Details for the first six (15 %): do not count yet
         val nachher = (0 until n).map { aktie(it, it < 6) }
         assertTrue(Aktienfinder.zaehlende(nachher).isEmpty())
         val a = Aktienfinder.bewerten(vorher).associateBy { it.symbol }
         val b = Aktienfinder.bewerten(nachher).associateBy { it.symbol }
         for (i in 0 until 6) {
             val x = a.getValue("S$i"); val y = b.getValue("S$i")
-            // gleiche Zahlen, gleiche Punkte
+            // same figures, same points
             assertEquals("Gesamt S$i", x.gesamt, y.gesamt, 1e-9)
             assertEquals("Bewertung S$i", x.bereiche[Aktienfinder.Bereich.BEWERTUNG]!!, y.bereiche[Aktienfinder.Bereich.BEWERTUNG]!!, 1e-9)
             assertEquals("Abdeckung S$i", x.abdeckung, y.abdeckung, 1e-9)
             assertEquals(x.einordnung, y.einordnung)
-            // die neuen Kennzahlen stehen trotzdem in der Aufklappzeile
+            // the new metrics are still in the expandable row
             assertTrue(Aktienfinder.Kennzahl.KUV in y.kennzahlen)
         }
         for (i in 6 until n) assertEquals(a.getValue("S$i").gesamt, b.getValue("S$i").gesamt, 1e-9)
@@ -379,7 +379,7 @@ class Fassung073WertpapierFinderTest {
         assertTrue(Aktienfinder.zaehlende(ganz).containsAll(Aktienfinder.NUR_EINZELABRUF - Aktienfinder.Kennzahl.SCHULDEN))
         val knapp = (0 until n).map { aktie(it, it < 19) }
         assertTrue(Aktienfinder.zaehlende(knapp).isEmpty())
-        // bei Abdeckung zählt die Kennzahl und der Wert hat sie im Bereich
+        // with coverage the metric counts and the security has it in the range
         val e = Aktienfinder.bewerten(ganz).first { it.symbol == "S3" }
         assertNotNull(e.kennzahlen[Aktienfinder.Kennzahl.KUV])
     }

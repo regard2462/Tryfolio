@@ -12,8 +12,8 @@ import org.junit.Before
 import org.junit.Test
 import java.nio.file.Files
 
-// Fehlerbericht: Schwaerzung an erfundenen Beispieldaten, Ringpuffer, Dateiformat, Aufbau des Berichts und Vollstaendigkeit der
-// geheimen Felder. Alle Werte sind erfunden.
+// Error report: redaction on made-up sample data, ring buffer, file format, structure of the report and completeness of the
+// secret fields. All values are made up.
 class FehlerberichtTest {
 
     @Before @After
@@ -23,7 +23,7 @@ class FehlerberichtTest {
         for (v in verboten) assertFalse("'$v' steht noch im Text: $text", text.contains(v, ignoreCase = true))
     }
 
-    // ------------------------------------------------------------------ Schwaerzung
+    // ------------------------------------------------------------------ redaction
 
     @Test
     fun adresseMitSchluesselUndAbfrageverliertDieAbfrage() {
@@ -65,7 +65,7 @@ class FehlerberichtTest {
     fun langeTokenUndSchluessel() {
         val hex = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
         val b64 = "dGhpcyBpcyBhIHNlY3JldCB0b2tlbiB2YWx1ZTEyMw"
-        val jwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTYifQ", "SflKxwRJSMeKKF2QT4fwpM").joinToString(".") // erfundenes Beispiel
+        val jwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTYifQ", "SflKxwRJSMeKKF2QT4fwpM").joinToString(".") // made-up example
         val t = Schwaerzung.anwenden("hash $hex token-ish $b64 jwt $jwt")
         nichtDrin(t, hex, b64, "eyJhbGci", "SflKxwRJ")
     }
@@ -112,7 +112,7 @@ class FehlerberichtTest {
         assertTrue(b, b.contains("OS: Windows 11 10.0.26200 (amd64)"))
     }
 
-    // ------------------------------------------------------------------ Ringpuffer und Datei
+    // ------------------------------------------------------------------ ring buffer and file
 
     @Test
     fun ringpufferBehaeltDieLetztenDreihundert() {
@@ -185,7 +185,7 @@ class FehlerberichtTest {
         nichtDrin(m, "GEHEIM123", "ich@")
     }
 
-    // ------------------------------------------------------------------ Bericht
+    // ------------------------------------------------------------------ report
 
     @Test
     fun berichtEnthaeltKopfQuellenUndProtokollOhnePersoenliches() {
@@ -228,7 +228,7 @@ class FehlerberichtTest {
         assertEquals("tryfolio-error-report-2023-11-14.txt", Fehlerbericht.dateiname(1_700_000_000_000L))
     }
 
-    // ------------------------------------------------------------------ Felder der Einstellungen
+    // ------------------------------------------------------------------ fields of the settings
 
     @Test
     fun jedesGeheimeFeldDerEinstellungenStehtInDerListe() {
@@ -254,7 +254,7 @@ class FehlerberichtTest {
         assertTrue(FehlerberichtFassung.geheimeWerte(s).none { it.isBlank() })
     }
 
-    // ------------------------------------------------------------------ Texte, Suche, Hilfen
+    // ------------------------------------------------------------------ texts, search, helpers
 
     @Test
     fun texteHabenBeideSprachenMitGleichenSchluesseln() {

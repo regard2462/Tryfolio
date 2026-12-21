@@ -2,20 +2,20 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.PriceAlert
 
-// Aktionen an der Mitteilung eines Alarms: zwei Stunden zurueckstellen, stumm stellen, wieder scharf stellen (Kursalarm),
-// pausieren. Zurueckstellen und stumm gelten fuer den Wert (AlarmEinstellung.ruhend), Pausieren fuer eine Art dieses Werts.
+// Actions on the notification of an alert: snooze for two hours, mute, rearm (price alert),
+// pause. Snooze and mute apply to the security (AlarmEinstellung.ruhend), pause to one kind of this security.
 object AlarmAktionen {
     enum class Aktion { ZURUECK, STUMM, SCHARF, PAUSE }
 
-    // Abstand der neuen Marke beim Wiederscharfstellen eines Kursalarms: 5 Prozent weiter in die gemeldete Richtung
+    // Distance of the new mark when rearming a price alert: 5 percent further in the reported direction
     const val SCHRITT = 0.05
 
-    // Kennung des Radars (kein Alarm des Nutzers, nur Meldung)
+    // Identifier of the radar (not an alert of the user, only a notification)
     const val RADAR = "RADAR"
 
     fun neueMarke(marke: Double, ueber: Boolean): Double = if (ueber) marke * (1 + SCHRITT) else marke * (1 - SCHRITT)
 
-    // Art im Sinne der Glocke zu der Buchung einer Meldung; null = keine Aktionen
+    // Kind in the sense of the bell for the booking of a notification; null = no actions
     fun artZuTag(tag: String): String? = when (tag) {
         "ALERT_ABOVE", "ALERT_BELOW" -> Wertglocke.MARKE
         "ALERT_MOVE" -> Wertglocke.BEWEGUNG
@@ -27,8 +27,8 @@ object AlarmAktionen {
         else -> null
     }
 
-    // Welche Aktionen die Mitteilung bietet (Android zeigt hoechstens drei): ein gemeldeter Kursalarm ist verbraucht und wird
-    // wieder scharf gestellt; Radar-Meldungen haben keinen Alarm zum Pausieren.
+    // Which actions the notification offers (Android shows at most three): a reported price alert is used up and is
+    // rearmed; radar notifications have no alert to pause.
     fun aktionen(art: String?): List<Aktion> = when (art) {
         null -> emptyList()
         Wertglocke.MARKE -> listOf(Aktion.SCHARF, Aktion.STUMM)
@@ -36,14 +36,14 @@ object AlarmAktionen {
         else -> listOf(Aktion.ZURUECK, Aktion.STUMM, Aktion.PAUSE)
     }
 
-    // Alarme der Art eines Werts pausieren oder wieder scharf stellen
+    // Pause or rearm the alerts of a kind of a security
     fun pausieren(alarme: List<PriceAlert>, symbol: String, art: String, pause: Boolean): List<PriceAlert> =
         alarme.map { if (it.symbol == symbol && Wertglocke.artVon(it) == art && it.pausiert != pause) it.copy(pausiert = pause) else it }
 
-    // Ob der Alarm jetzt schweigt: pausiert, oder der Wert ist zurueckgestellt oder stumm
+    // Whether the alert is silent now: paused, or the security is snoozed or muted
     fun schweigt(a: PriceAlert, e: AlarmEinstellung, jetzt: Long): Boolean = a.pausiert || e.ruht(a.symbol, jetzt)
 
-    // „Zeitkritisch“ gilt fuer alle Alarme eines Werts
+    // „Zeitkritisch“ applies to all alerts of a security
     fun zeitkritisch(alarme: List<PriceAlert>, symbol: String): Boolean = alarme.any { it.symbol == symbol && it.zeitkritisch }
 
     fun zeitkritischSetzen(alarme: List<PriceAlert>, symbol: String, an: Boolean): List<PriceAlert> =

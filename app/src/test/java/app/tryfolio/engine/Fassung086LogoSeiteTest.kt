@@ -9,10 +9,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Freie Zusatzquellen fuer Logos (0.86 Nachbesserung): Symbole im Kopf der Firmenseite, Fondsanbieter, gemerkte Funde.
-// Die Seitenkoepfe sind gekuerzte Abbilder echter Startseiten, die Adressen erfunden.
+// free additional sources for logos (0.86 rework): symbols in the head of the company page, fund providers, remembered finds.
+// The page heads are shortened copies of real home pages, the addresses invented.
 class Fassung086LogoSeiteTest {
-    // Seite mit apple-touch-icon und mehreren Groessen (WordPress-Muster)
+    // page with apple-touch-icon and several sizes (WordPress pattern)
     private val seiteMitIkone = """
         <head><link rel="stylesheet" href="https://www.beispiel-bergbau.test/css/style.css" />
         <link rel="icon" href="https://www.beispiel-bergbau.test/up/favicon-32x32.png" sizes="32x32" />
@@ -20,7 +20,7 @@ class Fassung086LogoSeiteTest {
         <link rel="apple-touch-icon" href="https://www.beispiel-bergbau.test/up/favicon-180x180.png" /></head>
     """.trimIndent()
 
-    // Nur eine kleine ICO-Datei (Novo-Nordisk-Muster): kein brauchbares Logo
+    // only a small ICO file (Novo Nordisk pattern): no usable logo
     private val seiteNurIco = """<head><link rel="icon" type="image/x-icon" href="/etc.clientlibs/favicon-v2.ico"/></head>"""
 
     @Test fun ikonenGroessteZuerstUndNurDieEigeneDomain() {
@@ -47,7 +47,7 @@ class Fassung086LogoSeiteTest {
     }
 
     @Test fun anbieterAusKatalogOderNamen() {
-        // "Gold Miners USD (Acc)" nennt den Anbieter nicht, der Katalog schon
+        // "Gold Miners USD (Acc)" does not name the provider, the catalog does
         assertNull(LogoSeite.anbieter("Gold Miners USD (Acc)"))
         assertEquals("VanEck", LogoSeite.anbieter("Gold Miners USD (Acc)", "VanEck")?.name)
         assertEquals("Vanguard", LogoSeite.anbieter("Vanguard FTSE All-World UCITS ETF")?.name)
@@ -68,13 +68,13 @@ class Fassung086LogoSeiteTest {
         val jetzt = 20_000L
         assertTrue(LogoSuche.frisch("19990 https://a.test/i.png", jetzt))
         assertFalse(LogoSuche.frisch("19000 https://a.test/i.png", jetzt))
-        // Ohne Fund gilt eine Woche
+        // without a find, one week applies
         assertTrue(LogoSuche.frisch("19995", jetzt))
         assertFalse(LogoSuche.frisch("19990", jetzt))
         assertFalse(LogoSuche.frisch(null, jetzt))
     }
 
-    // Ohne Zustimmung zu FMP kommt ein Fonds mit gefundener Anbieterquelle trotzdem zu einem Logo
+    // without consent to FMP a fund with a found provider source still gets a logo
     @Test fun gefundeneQuellenGehenInDieListe() {
         val vorher = Logos.urlsFor("ZZZ1.DE", null, emptySet())
         assertTrue(vorher.none { it.contains("anbieter-test") })
@@ -83,10 +83,10 @@ class Fassung086LogoSeiteTest {
         assertNotNull(nachher.firstOrNull { it.contains("anbieter-test") })
     }
 
-    // FMP-Logos bleiben eine Quelle mit Zustimmung (nichts vorab erteilt); die Frage hat zwei Knoepfe in beiden Sprachen
+    // FMP logos remain a source with consent (nothing granted in advance); the question has two buttons in both languages
     @Test fun logoFrageOhneVorauswahl() {
-        // [0.90] Der Zustand der Zustimmungen gehoert dem Prozess: andere Klassen (Fassung081QuellenrangTest) lassen alle Zustimmungen erteilt zurueck, und der Test
-        // scheiterte je nach Reihenfolge der Klassen. Hier gilt der Ausgangszustand ohne Zustimmung, danach der Zustand, den die anderen Klassen erwarten.
+        // [0.90] the state of the consents belongs to the process: other classes (Fassung081QuellenrangTest) leave all consents granted, and the test
+        // failed depending on the order of the classes. Here the initial state without consent applies, afterwards the state the other classes expect.
         Quellenwahl.zustimmungSetzen(emptySet())
         try {
             assertTrue(Quellenwahl.zustimmungNoetig(Quellenrang.Q.FMPLOGOS))
@@ -98,7 +98,7 @@ class Fassung086LogoSeiteTest {
         }
     }
 
-    // Seite nur mit kleiner ICO, aber einem Logo-Bild im Kopf (Sprott-Muster): das Bild der eigenen Domain wird genommen
+    // page with only a small ICO but a logo image in the header (Sprott pattern): the image of the own domain is taken
     @Test fun kopfLogoStattKleinerIco() {
         val html = """<link rel="shortcut icon" href="/Themes/Main/Assets/favicon.ico">
             <img src="/Themes/Main/Assets/images/icons/search-icon.svg" alt="Search">
@@ -107,7 +107,7 @@ class Fassung086LogoSeiteTest {
         val seite = "https://beispiel-fonds.test/"
         assertTrue(LogoSeite.ikonen(html, seite).isEmpty())
         assertEquals("https://beispiel-fonds.test/Themes/Main/Assets/images/logo.svg", LogoSeite.kopfLogo(html, seite, listOf("beispiel"))?.url)
-        // Bild eines Partners oder einer fremden Domain zaehlt nicht
+        // image of a partner or a foreign domain does not count
         assertNull(LogoSeite.kopfLogo("""<img src="https://cdn.fremd.test/logo.png" alt="logo">""", seite))
         assertNull(LogoSeite.kopfLogo("""<img src="/img/partner-logo.png" alt="logo">""", seite))
         assertNull(LogoSeite.kopfLogo("""<img src="/img/logo.png" alt="Anderer Name">""", seite, listOf("beispiel")))
@@ -119,7 +119,7 @@ class Fassung086LogoSeiteTest {
             assertNotNull(n, LogoSeite.anbieter(n))
     }
 
-    // Suchtreffer werden nicht gesucht (Ablehnung zaehlt nicht als gefragt); nach dem Oeffnen der Seite wird der Wert gesucht
+    // search hits are not looked up (a refusal does not count as asked); after opening the page the stock is looked up
     @Test fun geoeffneteSeiteWirdGesucht() {
         val gesucht = mutableListOf<String>()
         Logos.sucher = { s, _ -> val ok = Logos.istGeoeffnet(s); if (ok) gesucht += s; ok }
@@ -129,7 +129,7 @@ class Fassung086LogoSeiteTest {
             Logos.geoeffnet("ZZETF1.DE")
             Logos.seitenSuchen("ZZETF1.DE", "Beispiel ETF")
             assertEquals(listOf("ZZETF1.DE"), gesucht)
-            // einmal je Sitzung
+            // once per session
             Logos.seitenSuchen("ZZETF1.DE", "Beispiel ETF")
             assertEquals(1, gesucht.size)
         }

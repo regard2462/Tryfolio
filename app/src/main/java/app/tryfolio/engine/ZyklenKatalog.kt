@@ -3,14 +3,14 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Zyklen.Anzeichen
 import app.tryfolio.engine.Zyklen.Einheit
 
-// Die Zyklen der App (0.88): je Zyklus die Reihe, die Regel, die Anzeichen und die betroffenen Branchen. Alle Reihen sind
-// frei nutzbar (FRED mit Quellenangabe und ohne Speichern, Weltbank CC BY 4.0, NBER-Datierung als Tatsache mit Quelle). Die
-// Schwellen sind Festlegungen der App und stehen im Erklaerblatt des Zyklus.
+// The app's cycles (0.88): per cycle the series, the rule, the indications and the affected industries. All series are
+// freely usable (FRED with attribution and without storing, World Bank CC BY 4.0, NBER dating as a fact with source). The
+// thresholds are the app's own definitions and are in the explainer sheet of the cycle.
 object ZyklenKatalog {
 
     enum class Quelle { NBER, FRED, WELTBANK, CLI }
 
-    // Bedingung an einen Wert: ueber (groesser als grenze) oder unter (kleiner als grenze)
+    // Condition on a value: ueber (greater than grenze) or unter (less than grenze)
     class Bed(val ueber: Boolean, val grenze: Double) {
         fun gilt(w: Double) = if (ueber) w > grenze else w < grenze
     }
@@ -18,25 +18,25 @@ object ZyklenKatalog {
     private fun ueber(g: Double) = Bed(true, g)
     private fun unter(g: Double) = Bed(false, g)
 
-    // Was von der Reihe gemessen wird: letzter Wert, Aenderung in Punkten oder Prozent ueber monate, oder die Jahresrate
-    // eines Index (Anzeige) mit der Aenderung dieser Rate ueber monate (Pruefung)
+    // What is measured of the series: last value, change in points or percent over monate, or the annual rate
+    // of an index (display) with the change of this rate over monate (check)
     enum class Messung { LETZTER, AENDERUNG, PROZENT, RATE }
 
-    // quelle: FRED-Kennung der Reihe oder ein Zeichen der Fruehwarnung (ZINSKURVE, SAHM, HOCHZINS, STRESS) oder NYFED.
-    // beiSteigend und beiFallend: Bedingung, unter der die Regel auf einen Wechsel deutet, je nachdem ob die laufende Phase
-    // eine steigende oder fallende Phase der Reihe ist; null: fuer diese Phase gibt es keine Regel.
+    // quelle: FRED ID of the series or a sign of the early warning (ZINSKURVE, SAHM, HOCHZINS, STRESS) or NYFED.
+    // beiSteigend and beiFallend: condition under which the rule points to a change, depending on whether the current phase is
+    // a rising or falling phase of the series; null: there is no rule for this phase.
     class AnzeichenDef(
         val id: String, val quelle: String, val messung: Messung = Messung.LETZTER, val monate: Int = 0,
         val beiSteigend: Bed? = null, val beiFallend: Bed? = null, val einheit: String = "pkt",
     )
 
-    // Regel des Zyklus: schwelle (absolut oder als Anteil), relativ
+    // Rule of the cycle: schwelle (absolute or as a fraction), relativ
     class Def(
         val id: String, val quelle: Quelle, val reihe: String, val schwelle: Double, val relativ: Boolean,
         val steigend: String, val fallend: String, val einheit: Einheit, val unit: String,
         val branchen: Set<String>, val beispiele: List<String>, val anzeichen: List<AnzeichenDef>,
         val ereignisse: List<String>, val treiber: String? = null, val land: String? = null,
-        // Die Phasen schneidet die Regel aus der Jahresrate der Reihe (Prozent gegen den Monat des Vorjahres), nicht aus ihrem Stand
+        // The rule cuts the phases from the annual rate of the series (percent against the month of the previous year), not from its level
         val jahresrate: Boolean = false,
         val lizenz: String = "",
     )
@@ -44,13 +44,13 @@ object ZyklenKatalog {
     const val NBER_ID = "konjunktur"
     const val LAENDER_ID = "laender"
 
-    // Schluessel der Fruehwarnung und der NY Fed fuer Anzeichen aus vorhandenen Zeichen der App
+    // Keys of the early warning and the NY Fed for indications from existing signs of the app
     const val NYFED = "NYFED"
 
-    // Phasen des Fruehindikators, in der Reihenfolge eines Zyklus
+    // Phases of the leading indicator, in the order of a cycle
     val CLI_PHASEN = listOf("AUFSCHWUNG", "ABSCHWAECHUNG", "ABSCHWUNG", "ERHOLUNG")
 
-    // Laender mit OECD-Fruehindikator bei FRED (alpha-3) und ihr Katalogland (alpha-2)
+    // Countries with an OECD leading indicator at FRED (alpha-3) and their catalog country (alpha-2)
     val LAENDER = listOf(
         "USA" to "US", "DEU" to "DE", "CHN" to "CN", "JPN" to "JP", "GBR" to "GB", "FRA" to "FR", "ITA" to "IT", "ESP" to "ES",
         "CAN" to "CA", "KOR" to "KR", "IND" to "IN", "BRA" to "BR", "MEX" to "MX", "AUS" to "AU", "TUR" to "TR", "IDN" to "ID", "ZAF" to "ZA",
@@ -183,9 +183,9 @@ object ZyklenKatalog {
 
     fun def(id: String): Def? = ALLE.firstOrNull { it.id == id }
 
-    // Zyklus fuer eine Aktie: Raenge der Zuordnung (1) Beispielliste eines Zyklus (Ruestung), (2) Branche des Katalogs,
-    // (3) Branche oder Industrie von Yahoo als Text, (4) sonst die US-Konjunktur. branche: Schluessel des Katalogs (HALBLEITER)
-    // oder null; industrie: Text der Industrie von Yahoo.
+    // Cycle for a stock: ranks of the assignment (1) example list of a cycle (defense), (2) industry of the catalog,
+    // (3) Yahoo sector or industry as text, (4) otherwise the US business cycle. branche: catalog key (HALBLEITER)
+    // or null; industrie: text of the Yahoo industry.
     fun zyklusFuer(symbol: String, branche: String?, industrie: String): Def {
         ALLE.firstOrNull { it.branchen.isEmpty() && symbol in it.beispiele }?.let { return it }
         val nachBranche = when (branche) {
@@ -211,7 +211,7 @@ object ZyklenKatalog {
         return def(nachText ?: NBER_ID)!!
     }
 
-    // Reihen, die ein Zyklus bei FRED braucht (Kennungen), ohne Zeichen der Fruehwarnung und Weltbank
+    // Series that a cycle needs at FRED (IDs), without signs of the early warning and World Bank
     val ZEICHEN = setOf("ZINSKURVE", "SAHM", "HOCHZINS", "STRESS", NYFED)
 
     fun fredReihen(d: Def): Set<String> =
@@ -226,15 +226,15 @@ object ZyklenKatalog {
             d.anzeichen.forEach { a -> if (a.quelle.startsWith("WB:")) add(a.quelle.removePrefix("WB:")) }
         }
 
-    // Alle Reihen der Anzeichen sind frei nutzbar: FRED-Kennungen mit Eigentuemer fuer die Quellenangabe
+    // All series of the indications are freely usable: FRED IDs with owner for the attribution
     class Daten(
-        // Monatsreihen je Kennung (Monatszahl, Wert); Weltbank-Reihen unter "WB:<Land>" mit Januar als Monat des Jahres
+        // Monthly series per ID (month number, value); World Bank series under "WB:<Land>" with January as month of the year
         val reihen: Map<String, List<Pair<Int, Double>>>,
-        // Werte der Fruehwarnung und der NY Fed: Schluessel zu Wert
+        // Values of the early warning and the NY Fed: key to value
         val zeichen: Map<String, Double>,
     )
 
-    // Wert und Urteil eines Anzeichens fuer die laufende Phase. steigend: ob die laufende Phase die steigende des Zyklus ist.
+    // Value and verdict of an indication for the current phase. steigend: whether the current phase is the rising one of the cycle.
     fun anzeichen(a: AnzeichenDef, d: Daten, steigend: Boolean): Anzeichen {
         val bed = if (steigend) a.beiSteigend else a.beiFallend
         val einzel = d.zeichen[a.quelle]
@@ -255,21 +255,21 @@ object ZyklenKatalog {
         return Anzeichen(a.id, wert, if (bed != null && pruef != null) bed.gilt(pruef) else null, monat)
     }
 
-    // ------------------------------------------------------------ Ergebnis
+    // ------------------------------------------------------------ Result
 
-    // laeufe: alle Phasen, a: laufende Phase mit Schnitt, jetzt: Monat des letzten Werts, reihe: die Reihe fuer die Grafik
-    // (Monatszahl, Wert; beim NBER leer), land: gewaehltes Land beim Zyklus der Laender
+    // laeufe: all phases, a: current phase with average, jetzt: month of the last value, reihe: the series for the chart
+    // (month number, value; empty for NBER), land: chosen country for the countries cycle
     class Ergebnis(
         val def: Def, val laeufe: List<Zyklen.Lauf>, val a: Zyklen.Auswertung?, val jetzt: Int,
         val reihe: List<Pair<Int, Double>>, val anzeichen: List<Anzeichen>, val land: String? = null,
     ) {
-        // true, wenn die laufende Phase die steigende des Zyklus ist
+        // true if the current phase is the rising one of the cycle
         val steigend: Boolean get() = a?.aktuell?.art == def.steigend
     }
 
-    // Rezessionen des NBER: die mitgelieferte Liste (Weisheiten.NBER, Hoch und Tief) und, was die Datei der NY Fed danach kennt.
-    // Die Datei nennt die Rezessionsmonate: vom Monat nach dem Hoch bis zum Tief. Eine Rezession, die in der Datei bis zu ihrem
-    // letzten Monat reicht, laeuft noch (nur das Hoch zaehlt).
+    // NBER recessions: the shipped list (Weisheiten.NBER, peak and trough) and whatever the NY Fed file knows after that.
+    // The file names the recession months: from the month after the peak to the trough. A recession that reaches in the file up to its
+    // last month is still ongoing (only the peak counts).
     fun nberListe(eingebaut: List<IntArray>, datei: RezessionNyFed.Reihe?): List<IntArray> {
         val letztes = eingebaut.maxOfOrNull { Zyklen.monat(it[0], it[1]) } ?: return eingebaut
         val neu = datei?.nber.orEmpty().filter { it.first - 1 > letztes }.map { (a, b) ->
@@ -280,8 +280,8 @@ object ZyklenKatalog {
         return eingebaut + neu
     }
 
-    // Rechnet einen Zyklus. hauptreihe: Monatsreihe des Zyklus (leer beim NBER), rezessionen: Liste fuer den NBER, jetzt: Monat
-    // der Gegenwart (nur beim NBER, sonst zaehlt der letzte Monat der Reihe).
+    // Computes a cycle. hauptreihe: monthly series of the cycle (empty for NBER), rezessionen: list for NBER, jetzt: month
+    // of the present (only for NBER, otherwise the last month of the series counts).
     fun rechne(d: Def, hauptreihe: List<Pair<Int, Double>>, daten: Daten, rezessionen: List<IntArray>, jetzt: Int, land: String? = null): Ergebnis? {
         val laeufe: List<Zyklen.Lauf>
         val bis: Int
@@ -291,7 +291,7 @@ object ZyklenKatalog {
             Quelle.CLI -> { if (hauptreihe.size < 4) return null; laeufe = Zyklen.laeufeCli(hauptreihe); bis = hauptreihe.last().first }
             else -> {
                 if (hauptreihe.size < 12) return null
-                // Bei der Jahresrate schneidet die Regel die Rate, die Grafik zeigt sie
+                // With the annual rate the rule cuts the rate, the chart shows it
                 val reihe = if (d.jahresrate) Zyklen.jahresreihe(hauptreihe) else hauptreihe
                 if (reihe.size < 12) return null
                 laeufe = Zyklen.laeufeZickzack(reihe, d.schwelle, d.relativ, d.steigend, d.fallend)
@@ -308,8 +308,8 @@ object ZyklenKatalog {
         return Ergebnis(d, laeufe, a, bis, gezeigt, an, land)
     }
 
-    // Anzeichen fuer die Konjunkturphase eines Landes (Fruehindikator): alle drei Regeln pruefen die Naehe eines Wechsels der
-    // vier Phasen. Wert gegen 100, Aenderung gegen den Vormonat, Aenderung ueber drei Monate. art: laufende Phase.
+    // Indications for the economic phase of a country (leading indicator): all three rules check how close a change of the
+    // four phases is. Value against 100, change against the previous month, change over three months. art: current phase.
     fun anzeichenCli(reihe: List<Pair<Int, Double>>): List<Anzeichen> {
         if (reihe.size < 4) return emptyList()
         val w = reihe.last().second
@@ -323,7 +323,7 @@ object ZyklenKatalog {
         )
     }
 
-    // Abstand zu 100 in Punkten, unter dem ein Wechsel ueber 100 naheliegt; Monatsaenderung, unter der die Richtung flau ist
+    // Distance to 100 in points below which a change across 100 is likely; monthly change below which the direction is weak
     const val CLI_NAEHE = 0.5
     const val CLI_FLAU = 0.05
 }

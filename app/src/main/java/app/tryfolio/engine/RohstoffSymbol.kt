@@ -1,19 +1,19 @@
 package app.tryfolio.engine
 
-// Gezeichnetes Symbol statt der Buchstaben fuer Rohstoffe (0.89): Kuerzel eines Terminkontrakts (Yahoo, Endung =F) zu einer Art.
-// Die Zeichnungen liegen in ui/RohstoffBilder.kt. Rohstoff-ETCs und -ETFs (engine/Rohstoffe.kt) bekommen das Symbol ihres
-// Schluessels nur dort, wo kein Logo geladen wird. Aktien, Krypto und alles Uebrige haben keins.
+// Drawn symbol instead of the letters for commodities (0.89): ticker of a futures contract (Yahoo, suffix =F) to a kind.
+// The drawings are in ui/RohstoffBilder.kt. Commodity ETCs and ETFs (engine/Rohstoffe.kt) get the symbol of their
+// key only where no logo is loaded. Stocks, crypto and everything else have none.
 object RohstoffSymbol {
     enum class Art {
         GOLD, SILBER, PLATIN, PALLADIUM, KUPFER, ALUMINIUM, URAN,
         OEL, HEIZOEL, BENZIN, ERDGAS,
         WEIZEN, HAFER, MAIS, SOJA, SOJAOEL, REIS, KAFFEE, KAKAO, ZUCKER, BAUMWOLLE, ORANGE, RIND, SCHWEIN,
         KORB, MINEN,
-        // Terminkontrakte auf Aktienindizes (ES, NQ, YM, RTY): kein Rohstoff, ein neutrales Kurvenzeichen
+        // Futures contracts on stock indices (ES, NQ, YM, RTY): not a commodity, a neutral curve sign
         INDEXTERMIN,
     }
 
-    // Kuerzel ohne =F zur Art
+    // Ticker without =F to kind
     private val TERMIN: Map<String, Art> = mapOf(
         "GC" to Art.GOLD, "MGC" to Art.GOLD, "SI" to Art.SILBER, "SIL" to Art.SILBER, "PL" to Art.PLATIN, "PA" to Art.PALLADIUM,
         "HG" to Art.KUPFER, "MHG" to Art.KUPFER, "ALI" to Art.ALUMINIUM, "UX" to Art.URAN,
@@ -26,7 +26,7 @@ object RohstoffSymbol {
         "MES" to Art.INDEXTERMIN, "MNQ" to Art.INDEXTERMIN,
     )
 
-    // Schluessel aus Rohstoffe.schluessel (ETCs, ETFs) zur Art
+    // Key from Rohstoffe.schluessel (ETCs, ETFs) to kind
     private val SCHLUESSEL: Map<String, Art> = mapOf(
         "GOLD" to Art.GOLD, "SILBER" to Art.SILBER, "PLATIN" to Art.PLATIN, "PALLADIUM" to Art.PALLADIUM,
         "OEL" to Art.OEL, "GAS" to Art.ERDGAS, "KUPFER" to Art.KUPFER,
@@ -34,8 +34,8 @@ object RohstoffSymbol {
         "KORB" to Art.KORB, "MINEN" to Art.MINEN,
     )
 
-    // Physisch besicherte Edelmetall-ETFs und -ETCs: nur das Symbol, ohne die Rohstoff-Seiten von Rohstoffe.ZUORDNUNG.
-    // Minenaktien-ETFs (GDX, GDXJ, SIL, SILJ) und gehebelte Produkte stehen bewusst nicht hier.
+    // Physically backed precious metal ETFs and ETCs: only the symbol, without the commodity pages of Rohstoffe.ZUORDNUNG.
+    // Mining stock ETFs (GDX, GDXJ, SIL, SILJ) and leveraged products are deliberately not listed here.
     private val PHYSISCH: Map<String, Art> = buildMap {
         for (s in listOf(
             "GLD", "IAU", "GLDM", "SGOL", "BAR", "AAAU", "OUNZ", "PHYS", "GLDW", "EWG2.DE", "4GLD.DE", "GLDA.DE",
@@ -47,14 +47,14 @@ object RohstoffSymbol {
         for (s in listOf("PALL", "PHPD.L", "SPPD.L")) put(s, Art.PALLADIUM)
     }
 
-    // Art des Symbols, null bei allem ohne Rohstoffzeichen (Aktie, Krypto, Fonds ohne Rohstoffschluessel)
+    // Kind of the symbol, null for everything without a commodity sign (stock, crypto, funds without commodity key)
     fun art(symbol: String): Art? {
         val s = symbol.uppercase()
         if (s.endsWith("=F")) return TERMIN[s.removeSuffix("=F")]
         return Rohstoffe.schluessel(s)?.let { SCHLUESSEL[it] } ?: PHYSISCH[s]
     }
 
-    // Elementkuerzel auf dem Barren, null bei Arten ohne Barren (Kupfer hat eine eigene Kachel mit Cu im Bild)
+    // Element symbol on the bar, null for kinds without a bar (copper has its own tile with Cu in the picture)
     fun element(art: Art): String? = when (art) {
         Art.GOLD -> "Au"
         Art.SILBER -> "Ag"
@@ -64,9 +64,9 @@ object RohstoffSymbol {
         else -> null
     }
 
-    // Hintergrundfarbe (ARGB) im farbigen Modus, passend zur Sache und dezent. Schrift und Symbol folgen per aufFarbe().
-    // Kein reines Ampelgruen oder -rot: die stehen fuer die Kursrichtung.
-    // dunkel: im dunklen Erscheinungsbild werden die fast schwarzen Energiefarben zu mittlerem Schiefergrau, sonst verschwindet der Kreis auf der Karte.
+    // Background color (ARGB) in color mode, fitting the subject and subtle. Text and symbol follow via aufFarbe().
+    // No pure traffic-light green or red: those stand for price direction.
+    // dunkel: in the dark theme the almost black energy colors become medium slate gray, otherwise the circle disappears on the card.
     fun farbe(art: Art, dunkel: Boolean = false): Long = if (dunkel) when (art) {
         Art.OEL -> 0xFF5A6474
         Art.HEIZOEL -> 0xFF667080

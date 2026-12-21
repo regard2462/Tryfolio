@@ -6,20 +6,20 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.abs
 
-// Pressemitteilung zu den Zahlen (0.78): das letzte 8-K mit Item 2.02 und dessen Anhang Exhibit 99.1. Gelesen werden
-// die Kennzahlen aus den Tabellen der Mitteilung (Umsatz, Gewinn je Aktie und weitere) und der Fliesstext; ohne
-// Zusammenfassung. Der Vergleich zum Vorquartal gilt nur fuer Tabellenzeilen, die in beiden Mitteilungen erkannt wurden.
+// Press release on the results (0.78): the last 8-K with item 2.02 and its attachment Exhibit 99.1. The metrics from
+// the tables of the release (revenue, EPS and others) and the running text are read; without a
+// summary. The comparison with the previous quarter applies only to table rows that were recognized in both releases.
 object Zahlenmitteilung {
 
-    // Ein 8-K mit Item 2.02
+    // An 8-K with item 2.02
     data class Einreichung(val acc: String, val tag: String, val datei: String)
 
     enum class Art { UMSATZ, BRUTTO, BETRIEB, GEWINN, EPS, CASH }
 
-    // wert: Zelle wie in der Mitteilung (negativ in Klammern), zahl: dazu der Wert fuer den Vergleich
+    // wert: cell as in the release (negative in parentheses), zahl: in addition the value for the comparison
     data class Kennzahl(val art: Art, val label: String, val wert: String, val zahl: Double)
 
-    // Zeile der Tabelle ohne Zahl, zum Beispiel aus einem Ausblick
+    // Row of the table without a number, for example from an outlook
     data class Ausblick(val label: String, val werte: String)
 
     data class Mitteilung(val kennzahlen: List<Kennzahl>, val ausblick: List<Ausblick>, val absaetze: List<String>)
@@ -28,7 +28,7 @@ object Zahlenmitteilung {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Letzte Einreichungen mit Item 2.02 (neueste zuerst) aus der Liste submissions der SEC
+    // Latest filings with item 2.02 (newest first) from the SEC's submissions list
     fun einreichungen(text: String, max: Int = 2): List<Einreichung> {
         val r = runCatching { ((json.parseToJsonElement(text) as? JsonObject)?.get("filings") as? JsonObject)?.get("recent") as? JsonObject }.getOrNull()
             ?: return emptyList()
@@ -49,13 +49,13 @@ object Zahlenmitteilung {
     private val EXHIBIT = Regex("(?i)^.*(ex|exhibit)[-_ ]?0?99[-_.]?0?1.*\\.html?$")
     private val EXHIBIT_LOSE = Regex("(?i)^.*(ex|exhibit)[-_ ]?0?99.*\\.html?$")
 
-    // Datei des Exhibits 99.1 im Verzeichnis der Einreichung (index.json); sonst ein anderer Anhang 99
+    // File of Exhibit 99.1 in the filing directory (index.json); otherwise another attachment 99
     fun exhibitDatei(indexJson: String): String? {
         val namen = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").findAllSparsam(indexJson).map { it.groupValues[1] }.toList()
         return namen.firstOrNull { EXHIBIT.matches(it) } ?: namen.firstOrNull { EXHIBIT_LOSE.matches(it) }
     }
 
-    // ------------------------------------------------------------ HTML lesen
+    // ------------------------------------------------------------ Reading HTML
 
     private val ENTITAET = Regex("&(#x?[0-9a-fA-F]+|[a-zA-Z]+);")
 
@@ -90,14 +90,14 @@ object Zahlenmitteilung {
     private val ZEILE = Regex("(?is)<tr\\b.*?</tr>")
     private val ZELLE = Regex("(?is)<t[dh]\\b[^>]*>(.*?)</t[dh]>")
 
-    // Alle Tabellen als Zeilen mit bereinigten, nichtleeren Zellen
+    // All tables as rows with cleaned, non-empty cells
     internal fun tabellen(html: String): List<List<List<String>>> =
         TABELLE.findAllSparsam(html).map { t ->
             ZEILE.findAll(t.value).map { z -> ZELLE.findAll(z.value).map { zelle(it.groupValues[1]) }.filter { it.isNotEmpty() }.toList() }
                 .filter { it.isNotEmpty() }.toList()
         }.toList()
 
-    // Fliesstext ohne Tabellen, Skripte und Formatvorlagen; Absaetze mit mindestens 40 Zeichen
+    // Running text without tables, scripts and style sheets; paragraphs with at least 40 characters
     internal fun absaetze(html: String): List<String> {
         val ohne = html
             .replace(Regex("(?is)<(script|style|head)\\b.*?</\\1>"), " ")
@@ -108,11 +108,11 @@ object Zahlenmitteilung {
             .filter { it.length >= 40 }
     }
 
-    // ------------------------------------------------------------ Kennzahlen
+    // ------------------------------------------------------------ Metrics
 
     private val ZAHL = Regex("^\\(?-?[0-9][0-9,]*(\\.[0-9]+)?\\)?%?$")
 
-    // Zelle als Zahl: Dollarzeichen und Leerraum weg, Klammern oder Minus ergeben negativ; null, wenn keine Zahl
+    // Cell as a number: dollar signs and whitespace removed, parentheses or minus give negative; null if not a number
     internal fun zahl(zelle: String): Pair<String, Double>? {
         val s = zelle.replace("$", "").replace(" ", "")
         if (!ZAHL.matches(s)) return null
@@ -137,13 +137,13 @@ object Zahlenmitteilung {
         BETRIEB.matches(l) -> Art.BETRIEB
         BRUTTO.matches(l) -> Art.BRUTTO
         CASH.matches(l) -> Art.CASH
-        // Gewinn je Aktie: Zeile mit Zusatz diluted und Dezimalstelle, nicht die Aktienzahl
+        // EPS: row with the addition diluted and a decimal place, not the share count
         "." in token && "diluted" in l && "shares" !in l && ("per" in l || "eps" in l || "earnings" in l || "income" in l) -> Art.EPS
         "." in token && l == "diluted" && "per share" in kontext && "shares used" !in kontext && "weighted" !in kontext && "computing" !in kontext -> Art.EPS
         else -> null
     }
 
-    // Erste erkannte Zeile je Art in der Reihenfolge der Mitteilung; Ausblickzeilen mit Text in den Zellen
+    // First recognized row per type in the order of the release; outlook rows with text in the cells
     internal fun kennzahlen(tabellen: List<List<List<String>>>): Pair<List<Kennzahl>, List<Ausblick>> {
         val gefunden = LinkedHashMap<Art, Kennzahl>()
         val ausblick = ArrayList<Ausblick>()
@@ -181,8 +181,8 @@ object Zahlenmitteilung {
         return Mitteilung(kz, aus, text)
     }
 
-    // Aenderung zum Vorquartal in Prozent je erkannter Zeile; ohne Gegenstueck oder bei Vorwert 0 und unplausiblen
-    // Spruengen (andere Einheit) null
+    // Change from the previous quarter in percent per recognized row; null without a counterpart or with a previous value of 0 and implausible
+    // jumps (different unit)
     fun vergleichen(jetzt: List<Kennzahl>, vorher: List<Kennzahl>?): List<Vergleich> = jetzt.map { k ->
         val v = vorher?.firstOrNull { it.art == k.art }
         val aenderung = v?.takeIf { it.zahl != 0.0 }?.let { (k.zahl - it.zahl) / abs(it.zahl) * 100 }?.takeIf { abs(it) <= 1000.0 }

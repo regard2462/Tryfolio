@@ -29,26 +29,26 @@ import app.tryfolio.i18n.S
 import java.time.LocalDate
 import kotlin.math.abs
 
-// Ersatzquellen in der Oberflaeche (seit 5.92): ein eigener Abschnitt im Reiter „Ausblick“ mit Lieferketten, Fracht,
-// Bahn und Halbleitern und die Texte der Messgroessen im Blasen-Detektor. Der Aufbau folgt den fruehen Signalen in
+// Fallback sources in the UI (since 5.92): a separate section in the „Ausblick“ (Outlook) tab with supply chains, freight,
+// rail and semiconductors and the texts of the measures in the bubble detector. The layout follows the early signals in
 // ui/FruehSignale.kt.
 
 @Composable
-// onEngpass: Tipp auf einen Engpass der Uebersicht (Kennung); vorerst ohne Wirkung, der Aufrufer verbindet das Engpass-Blatt.
+// onEngpass: tap on a bottleneck of the overview (id); without effect for now, the caller connects the bottleneck sheet.
 internal fun ErsatzSignaleAbschnitt(state: AppState, oeffnen: (String) -> Unit = {}, onEngpass: (String) -> Unit = {}) {
     var signale by remember { mutableStateOf<Map<String, Ersatzquellen.Signal>?>(null) }
     LaunchedEffect(Unit) { signale = state.ersatzSignale() }
-    // Containerfracht, US-Bahnen und Halbleiterumsaetze aus den weiteren Quellen (5.92, ui/WeitereQuellen.kt)
+    // Container freight, US railroads and semiconductor revenues from the further sources (5.92, ui/WeitereQuellen.kt)
     var weitere by remember { mutableStateOf<AppState.WeitereSignale?>(null) }
     LaunchedEffect(Unit) { weitere = runCatching { state.weitereSignale() }.getOrNull() }
-    // Im Preis? (5.94) erst nach den Signalen, die Schaetzung laedt lange Reihen
+    // Priced in? (5.94) only after the signals, the estimate loads long series
     var preis by remember { mutableStateOf<Map<String, app.tryfolio.engine.Fruehindikatoren.ImPreis>>(emptyMap()) }
     LaunchedEffect(signale != null) {
         if (signale != null) preis = runCatching { state.fruehImPreis(app.tryfolio.engine.Fruehindikatoren.ERSATZ_MARKT.keys) }.getOrNull().orEmpty()
     }
     val s = signale.orEmpty()
     val w = weitere?.takeIf { it.wci != null || it.bahn != null || it.halbleiter != null }
-    // Ohne Daten bleibt der Abschnitt weg, die fruehen Signale darueber zeigen schon „wird geladen“
+    // Without data the section is omitted, the early signals above already show „wird geladen“ (loading)
     if (s.isEmpty() && w == null) return
     Column(Modifier.fillMaxWidth()) {
         MarktInfoKopf(S.ersTitel, S.ersInfo)
@@ -64,8 +64,8 @@ internal fun ErsatzSignaleAbschnitt(state: AppState, oeffnen: (String) -> Unit =
     }
 }
 
-// Eine Zeile: Ampel, Name mit Wert in der Titelzeile (GSCPI bzw. Veraenderung zum Vorjahresmonat), Satz. Aufgeklappt:
-// Stand, Vormonat und Erklaerung.
+// One line: traffic light, name with value in the title line (GSCPI or change versus the same month last year), sentence. Expanded:
+// as-of date, previous month and explanation.
 @Composable
 private fun ErsatzZeile(x: Ersatzquellen.Signal, auf: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -91,23 +91,23 @@ private fun ErsatzZeile(x: Ersatzquellen.Signal, auf: Boolean, onClick: () -> Un
     }
 }
 
-// Zahl mit Vorzeichen (echtes Minuszeichen).
+// Signed number (true minus sign).
 internal fun ersVorzeichen(v: Double, stellen: Int): String =
     (if (v > 0) "+" else if (v < 0) "−" else "±") + Fmt.num(abs(v), stellen)
 
-// Monat und Jahr eines Tages seit 1970, etwa „September 2026“.
+// Month and year of a day since 1970, such as „September 2026“.
 internal fun ersMonat(tag: Long): String =
     LocalDate.ofEpochDay(tag).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", I18n.locale))
 
-// Texte der Messgroessen im Blasen-Detektor: CAPE und Margin-Kredite aus ersBl*, die uebrigen aus bl*.
+// Texts of the measures in the bubble detector: CAPE and margin debt from ersBl*, the others from bl*.
 internal fun blNameAlle(k: String): String = S.ersBlName(k) ?: S.blName(k)
 
 internal fun blLageAlle(k: String, ampel: Int): String = S.ersBlLage(k, ampel) ?: S.blLage(k, ampel)
 
-// [Engpaesse] Kleine Uebersicht im Ausblick: die gestoerten Engpaesse des Seehandels (gleiche Regel wie in der Lage) mit der
-// Veraenderung der Durchfahrten gegen das Vorjahr, je als Balken von der Mitte aus in den Farben der Globusskala. Ist
-// keiner gestoert, steht das in einer Zeile. Ein Tipp auf eine Zeile meldet die Kennung an onEngpass. Ohne Stand (noch
-// nie geladen und ohne Netz) fehlt der Abschnitt.
+// [Engpaesse] Small overview in the outlook: the disrupted bottlenecks of maritime trade (same rule as in the situation view) with the
+// change in transits versus the previous year, each as a bar from the center outwards in the colors of the globe scale. If
+// none is disrupted, that is stated in one line. A tap on a line reports the id to onEngpass. Without data (never
+// loaded yet and no network) the section is missing.
 @Composable
 private fun EngpassUebersicht(state: AppState, oeffnen: (String) -> Unit, onEngpass: (String) -> Unit) {
     var stand by remember { mutableStateOf<app.tryfolio.engine.Engpaesse.Uebersicht?>(null) }
@@ -142,8 +142,8 @@ private fun EngpassUebersicht(state: AppState, oeffnen: (String) -> Unit, onEngp
     }
 }
 
-// Veraenderung als Balken von der Mitte aus, voll bei -100 % bzw. +100 %, damit -54 % und -100 % verschieden lang sind.
-// Rund nur am aeusseren Ende, an der Mitte gerade.
+// Change as a bar from the center outwards, full at -100 % or +100 %, so that -54 % and -100 % have different lengths.
+// Rounded only at the outer end, straight at the center.
 @Composable
 internal fun EngpassBalken(abw: Double, farbe: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest

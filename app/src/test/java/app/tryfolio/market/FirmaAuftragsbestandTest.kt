@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Auftragsbestand aus selbst formulierten Ausschnitten der companyconcept-Antwort (frei erfundene Zahlen).
+// Order backlog from self-worded excerpts of the companyconcept response (freely invented numbers).
 class FirmaAuftragsbestandTest {
     private fun punkt(ende: String, wert: Long, form: String = "10-Q", filed: String = "2026-01-01", start: String? = null) =
         """{${if (start != null) "\"start\":\"$start\"," else ""}"end":"$ende","val":$wert,"accn":"0000000000-26-000001","form":"$form","filed":"$filed"}"""
@@ -44,10 +44,10 @@ class FirmaAuftragsbestandTest {
         assertNotNull(e)
         e!!
         assertEquals("2026-06-30", e.aktuell.ende)
-        // Vorjahr: 30.06.2025
+        // Previous year: 30.06.2025
         assertEquals(110_000_000_000.0, e.vorjahr!!.wert, 0.0)
         assertEquals(161.0 / 110.0 * 100 - 100, e.aenderung!!, 1e-9)
-        // Jahresumsatz: nur das volle Geschaeftsjahr bis 30.09.2025, nicht das Quartal
+        // Annual revenue: only the full fiscal year up to 30.09.2025, not the quarter
         assertEquals(90_000_000_000.0, e.umsatz!!, 0.0)
         assertEquals(2025, e.umsatzJahr)
         assertEquals(161.0 / 90.0, e.faktor!!, 1e-9)

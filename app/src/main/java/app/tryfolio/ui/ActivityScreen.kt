@@ -57,9 +57,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.setValue
 
-// Titel in der gewaehlten Sprache, aeltere Buchungen behalten ihren Text.
+// Title in the chosen language, older bookings keep their text.
 fun txTitleOf(tx: Transaction): String {
-    // Der Titel einer Wette steht wie auf der Wettenseite in der Sprache der App (2539e)
+    // The title of a bet is, as on the bets page, in the app's language (2539e)
     val titel = if (tx.type == app.tryfolio.data.TxType.BET) pmText(tx.title) else tx.title
     return when (tx.tag) {
         "FEE" -> S.txTitle("FEE", titel)
@@ -86,14 +86,14 @@ fun txSubtitleOf(tx: Transaction): String {
     return S.txSubtitle(tx.tag, tx.via, Fmt.qty(tx.qty), Fmt.kursJe(tx.symbol, tx.price, tx.derivative != null, tx.ts), Fmt.signedEuro(app.tryfolio.engine.VerkaufTagKurs.realisiert(tx)), extra, wettenUntertitel(tx))
 }
 
-// Art und Untertitel einer Zeile; beginnt der Untertitel schon mit der Art ("Kauf 1 zu 6,35 €"), steht sie nicht doppelt davor
+// Type and subtitle of a row; if the subtitle already starts with the type ("Kauf 1 zu 6,35 €"), it is not put in front twice
 internal fun txZeilenUnter(art: String, unter: String): String {
     if (unter.isBlank()) return art
     if (art.isBlank() || app.tryfolio.engine.Wetten.untertitelTeile(unter).any { it.startsWith(art) }) return unter
     return "$art  $unter"
 }
 
-// Alle Ereignisse des Depots nach Tag gruppiert. Jeder Eintrag oeffnet ein Blatt mit Einzelheiten und Abrechnung.
+// All events of the portfolio grouped by day. Each entry opens a sheet with details and statement.
 @Composable
 fun ActivityScreen(
     state: AppState,
@@ -101,7 +101,7 @@ fun ActivityScreen(
     onBack: () -> Unit = {},
     onOpenDerivative: (String) -> Unit,
     onDeposit: () -> Unit = {},
-    // Reiter beim Oeffnen: 0 Alle, 1 Handel, 2 Cash, 3 Ertraege
+    // Tab on opening: 0 All, 1 Trade, 2 Cash, 3 Income
     startFilter: Int = 0,
 ) = ProvideBetraegeVerdeckt(state) { AktivitaetInhalt(state, onOpen, onBack, onOpenDerivative, onDeposit, startFilter) }
 
@@ -117,12 +117,12 @@ private fun AktivitaetInhalt(
     val account by state.account.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<Transaction?>(null) }
     val scope = rememberCoroutineScope()
-    // Die Reiter sind Seiten, zwischen denen man waagerecht wischt
+    // The tabs are pages between which one swipes horizontally
     val filters = listOf(null, TxType.BUY, TxType.DEPOSIT, TxType.DIVIDEND)
     val labels = listOf(S.all, S.filterTrade, S.cash, S.filterIncome)
     val pager = rememberPagerState(initialPage = startFilter.coerceIn(0, filters.size - 1)) { filters.size }
     val sorted = remember(account.transactions) { account.transactions.sortedByDescending { it.ts } }
-    // Eigene Liste je Reiter, nach unten weggewischt wird nur, wenn sie oben steht
+    // Own list per tab, swiping away downwards only if it is at the top
     val listen = remember { List(filters.size) { LazyListState() } }
     val dismiss = rememberSwipeDownDismiss(onBack)
 
@@ -154,11 +154,11 @@ private fun AktivitaetInhalt(
         }
     }
 
-    // Nach dem Wertpapier wieder die Buchung
+    // The booking again after the security
     val rueck = rememberWiederkehr()
     selected?.let { tx ->
         if (!rueck.wartet) TransactionSheet(state, tx, onDismiss = { selected = null; rueck.vergessen() }, sofort = rueck.sofort, onOpen = {
-            // Importierte Werte ohne Kurs (echte Derivate von Trade Republic) haben keine eigene Seite
+            // Imported securities without a price (real derivatives from Trade Republic) have no page of their own
             if (tx.symbol.startsWith(app.tryfolio.engine.TradeRepublicImport.OHNE_KURS)) Unit
             else if (tx.key.isNotBlank() && tx.key != tx.symbol && tx.type != TxType.CFD) { rueck.verlassen(); onOpenDerivative(tx.key) }
             else if (tx.symbol.isNotBlank()) { rueck.verlassen(); onOpen(tx.symbol) }
@@ -167,7 +167,7 @@ private fun AktivitaetInhalt(
     }
 }
 
-// Filter "Handel" umfasst Kauf und Verkauf, "Cash" Ein- und Auszahlungen, "Ertraege" Dividenden und Zinsen.
+// Filter "Handel" covers buy and sell, "Cash" deposits and withdrawals, "Ertraege" dividends and interest.
 private fun matches(tx: Transaction, filter: TxType?): Boolean = when (filter) {
     null -> true
     TxType.BUY -> tx.type == TxType.BUY || tx.type == TxType.SELL || tx.type == TxType.KNOCKOUT || tx.type == TxType.EXPIRY
@@ -176,11 +176,11 @@ private fun matches(tx: Transaction, filter: TxType?): Boolean = when (filter) {
     else -> tx.type == filter
 }
 
-// Bild der Wette mit dieser Kennung aus dem Konto, leer ohne Bild
+// Picture of the bet with this identifier from the account, empty without a picture
 @Composable
 private fun wettBildVon(id: String): String {
     val konto = Logos.konto ?: return ""
-    // Startwert einmal je Kennung, danach folgt der Fluss
+    // Initial value once per identifier, after that the flow follows
     val start = remember(konto, id) { konto.value.wetten.firstOrNull { it.id == id }?.bild.orEmpty() }
     val bild by remember(konto, id) {
         konto.map { a -> a.wetten.firstOrNull { it.id == id }?.bild.orEmpty() }.distinctUntilChanged()
@@ -199,7 +199,7 @@ fun TimelineRow(tx: Transaction, onClick: (() -> Unit)? = null) {
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Wetten zeigen das Bild des Ereignisses, auch wenn die Wette schon geschlossen ist
+        // Bets show the picture of the event, even if the bet is already closed
         val wettBild = if (tx.type == TxType.BET && tx.key.startsWith("pm:")) wettBildVon(tx.key.removePrefix("pm:")) else ""
         var wettBildFehler by remember(wettBild) { mutableStateOf(wettBild.isBlank() || Vorfuehrung.aktiv) }
         if (!wettBildFehler) {
@@ -212,7 +212,7 @@ fun TimelineRow(tx: Transaction, onClick: (() -> Unit)? = null) {
                 Modifier.size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
-                // Ein- und Auszahlung zeigen die Richtung als gezeichnetes Dreieck, sonst nur Zeichen mit eigener Aussage
+                // Deposit and withdrawal show the direction as a drawn triangle, otherwise only characters with a meaning of their own
                 when (tx.type) {
                     TxType.DEPOSIT -> DirectionTriangle(1.0, width = 14.dp)
                     TxType.WITHDRAWAL -> DirectionTriangle(-1.0, width = 14.dp, color = MaterialTheme.colorScheme.onSurface)
@@ -265,7 +265,7 @@ fun TransactionSheet(state: AppState, tx: Transaction, onDismiss: () -> Unit, on
     }
 }
 
-// Auch als Bild unter dem geoeffneten Wertpapier, siehe Wiederkehr.
+// Also as a picture below the opened security, see Wiederkehr.
 @Composable
 fun TransactionInhalt(state: AppState, tx: Transaction, onOpen: () -> Unit) =
     ProvideBetraegeVerdeckt(state) { TransaktionInhaltKern(state, tx, onOpen) }

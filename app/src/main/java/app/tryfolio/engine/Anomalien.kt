@@ -3,17 +3,17 @@ package app.tryfolio.engine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Renditemuster aus der Forschung vor und nach ihrer Veroeffentlichung (0.78, Werkzeug „Markt schlagen“): je Signal die
-// mittlere Monatsrendite des Long-Short-Portfolios in der Stichprobe der Studie, danach bis zum Jahr der
-// Veroeffentlichung und ab dem Folgejahr. Die mitgelieferte Datei assets/indikatoren/anomalien.json traegt nur diese
-// Mittelwerte (gebaut mit tools/daten/anomalien.py aus dem Datensatz von Chen und Zimmermann, CC BY 4.0); gerechnet
-// wird hier. US-Aktien, Renditen vor Kosten.
+// Return patterns from research before and after their publication (0.78, tool „Markt schlagen“): per signal the
+// average monthly return of the long-short portfolio in the sample of the study, then up to the year of
+// publication and from the following year. The bundled file assets/indikatoren/anomalien.json carries only these
+// averages (built with tools/daten/anomalien.py from the data set of Chen and Zimmermann, CC BY 4.0); the calculation
+// happens here. US stocks, returns before costs.
 object Anomalien {
 
     const val DATEI = "indikatoren/anomalien.json"
 
-    // k: Kurzzeichen des Datensatzes, name: Bezeichnung dort (englisch), jahr: Jahr der Veroeffentlichung, von/bis:
-    // Stichprobe der Studie. studie, zwischen, danach: mittlere Monatsrendite in Prozent; n…: Monate dahinter.
+    // k: short code of the data set, name: designation there (English), jahr: year of publication, von/bis:
+    // sample of the study. studie, zwischen, danach: average monthly return in percent; n…: months behind it.
     @Serializable
     data class Signal(
         val k: String, val name: String, val autoren: String = "", val jahr: Int, val von: Int, val bis: Int,
@@ -21,14 +21,14 @@ object Anomalien {
         val zwischen: Double? = null, val nZwischen: Int = 0,
     )
 
-    // stand: Fassung des Datensatzes (JJJJ-MM), bis: letzter Monat der Renditen, minMonate: Mindestzahl Monate je Abschnitt
+    // stand: version of the data set (JJJJ-MM), bis: last month of the returns, minMonate: minimum number of months per section
     @Serializable
     data class Datei(val stand: String, val bis: String = "", val minMonate: Int = 0, val signale: List<Signal>)
 
-    // Mittel ueber alle Signale in Prozent je Monat. rueckgang: um wie viel Prozent das Mittel nach der Veroeffentlichung
-    // unter dem der Studien liegt (Verhaeltnis der Mittelwerte), rueckgangZwischen dasselbe fuer die Zeit bis zur
-    // Veroeffentlichung, nur ueber die Signale mit solchen Monaten. schwaecher: Signale, deren Rendite danach unter der
-    // der Studie lag. negativ: Signale mit Rendite unter null nach der Veroeffentlichung.
+    // Average over all signals in percent per month. rueckgang: by how many percent the average after publication
+    // lies below that of the studies (ratio of the averages), rueckgangZwischen the same for the time until
+    // publication, only over the signals with such months. schwaecher: signals whose return afterwards was below that of
+    // the study. negativ: signals with a return below zero after publication.
     data class Auswertung(
         val anzahl: Int, val studie: Double, val zwischen: Double?, val danach: Double,
         val rueckgang: Double, val rueckgangZwischen: Double?, val schwaecher: Int, val negativ: Int,
@@ -41,7 +41,7 @@ object Anomalien {
     fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
         ?.takeIf { d -> d.signale.isNotEmpty() && d.signale.all { it.studie.isFinite() && it.danach.isFinite() && (it.zwischen?.isFinite() ?: true) } }
 
-    // null ohne Signale oder wenn das Mittel der Studien nicht ueber null liegt (ein Rueckgang laesst sich dann nicht nennen)
+    // null without signals or if the average of the studies is not above zero (a decline cannot then be stated)
     fun auswerten(signale: List<Signal>): Auswertung? {
         if (signale.isEmpty()) return null
         val studie = signale.map { it.studie }.average()
@@ -58,15 +58,15 @@ object Anomalien {
         )
     }
 
-    // Kleinster und groesster Wert beider Achsen des Streubilds (Studie und danach), null eingeschlossen
+    // Smallest and largest value of both axes of the scatter plot (study and afterwards), zero included
     fun spanne(signale: List<Signal>): Pair<Double, Double> {
         val lo = minOf(0.0, signale.minOfOrNull { minOf(it.studie, it.danach) } ?: 0.0)
         val hi = maxOf(0.0, signale.maxOfOrNull { maxOf(it.studie, it.danach) } ?: 0.0)
         return lo to if (hi - lo < 1e-9) lo + 1 else hi
     }
 
-    // Das Signal, dessen Punkt (studie, danach) dem Ort (x, y) in Achseneinheiten am naechsten liegt. breiteZuHoehe:
-    // Seitenverhaeltnis der Zeichenflaeche, damit der Abstand so zaehlt, wie er auf dem Bildschirm aussieht.
+    // The signal whose point (studie, danach) is closest to the location (x, y) in axis units. breiteZuHoehe:
+    // aspect ratio of the drawing area, so that the distance counts as it looks on the screen.
     fun naechstes(signale: List<Signal>, x: Double, y: Double, breiteZuHoehe: Double = 1.0): Signal? =
         signale.minByOrNull { ((it.studie - x) * breiteZuHoehe).let { dx -> dx * dx } + (it.danach - y) * (it.danach - y) }
 

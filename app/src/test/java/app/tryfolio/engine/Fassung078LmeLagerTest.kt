@@ -28,7 +28,7 @@ class Fassung078LmeLagerTest {
         return out.toByteArray()
     }
 
-    // Kopf in den Spalten C bis L (nicht am Rand), Leerzeilen davor und danach, Titelzeile, ein Tag ohne Zinn, ein Tag ohne Datum
+    // Header in columns C to L (not at the edge), blank rows before and after, title row, a day without tin, a day without a date
     private fun beispiel(): ByteArray {
         val kopf = listOf("BusinessDate", "AA", "AH", "CA", "CO", "NA", "NI", "PB", "SN", "ZS", "Total")
         val spalten = ('C'..'M').toList()
@@ -46,7 +46,7 @@ class Fassung078LmeLagerTest {
         }
         val zeilen = listOf(
             leer("A1"), text("C2", "LME Monthly Stock Report"), "", kopfZeile, "",
-            // Excel-Tageszahl 46295 ist der 30.09.2026, 46296 der 01.10.2026
+            // Excel day number 46295 is 30.09.2026, 46296 is 01.10.2026
             tag(1, 46295, mapOf("CA" to 100_000, "AH" to 500_000, "SN" to 2_000, "ZS" to 0, "Total" to 602_000), 6),
             tag(2, 46296, mapOf("CA" to 110_000, "AH" to 495_000, "ZS" to 40_000, "Total" to 645_000), 7),
             text("C8", "Notiz ohne Zahl"),
@@ -62,7 +62,7 @@ class Fassung078LmeLagerTest {
         assertEquals(LocalDate.of(2026, 9, 30).toEpochDay(), tage[0].tag)
         assertEquals(100_000.0, tage[0].bestand.getValue("CA"), 0.0)
         assertEquals(2_000.0, tage[0].bestand.getValue("SN"), 0.0)
-        // Total ist kein Metall; fehlende Spalten fehlen
+        // Total is not a metal; missing columns are missing
         assertTrue("Total" !in tage[0].bestand)
         assertNull(tage[1].bestand["SN"])
         assertEquals(40_000.0, tage[1].bestand.getValue("ZS"), 0.0)
@@ -116,7 +116,7 @@ class Fassung078LmeLagerTest {
         assertEquals(-1.0, s.metalle[1].aenderung!!, 1e-9)
         assertEquals(-20.0, s.metalle[2].aenderung!!, 1e-9)
         assertEquals(0.0, s.metalle[3].aenderung!!, 1e-9)
-        // Vormonatsbestand null: keine Veraenderung
+        // Previous month's stock zero: no change
         assertNull(s.metalle[4].aenderung)
     }
 

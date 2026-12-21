@@ -2,18 +2,18 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.MarketApi
 
-// Wie alt ein Quartal beim Datenanbieter ist. Quartalsdaten, die mehr als MAX_TAGE Tage zurueckliegen (ASR Nederland: "4. Quartal 2017"),
-// zaehlen nicht als "im Quartal": weder im Block "Was zuletzt passiert ist" noch in Waage, Kennzahlen und Vergleich. Zentral im Profil
-// (MarketApi) werden dann die Veraenderungen zum Vorjahresquartal auf 0 (= unbekannt) gesetzt.
+// How old a quarter at the data provider is. Quarterly data more than MAX_TAGE days back (ASR Nederland: "4. Quartal 2017")
+// does not count as "in the quarter": neither in the block "Was zuletzt passiert ist" nor in scale, metrics and comparison. Centrally in the profile
+// (MarketApi) the changes against the prior-year quarter are then set to 0 (= unknown).
 object QuartalFrische {
-    // Quartal plus Meldefrist plus Puffer
+    // Quarter plus reporting deadline plus buffer
     const val MAX_TAGE = 200L
 
     private const val TAG_MS = 86_400_000L
     private val NR = Regex("^(\\d)Q(\\d{4})$")
 
-    // Letzter Tag des Quartals als Tag seit 1970. endeMs: Ende laut Anbieter (0 = unbekannt), sonst die Bezeichnung
-    // ("3Q2025" als Kalenderquartal, "2025-09-30" oder "2025-09" als Datum); null, wenn sie unlesbar ist
+    // Last day of the quarter as day since 1970. endeMs: end according to the provider (0 = unknown), otherwise the label
+    // ("3Q2025" as calendar quarter, "2025-09-30" or "2025-09" as date); null if it is unreadable
     internal fun endeTag(label: String, endeMs: Long = 0L): Long? {
         if (endeMs > 0L) return endeMs.floorDiv(TAG_MS)
         val s = label.trim()
@@ -36,17 +36,17 @@ object QuartalFrische {
         return null
     }
 
-    // Alter in Tagen; null, wenn das Quartal sein Ende nicht nennt
+    // Age in days; null if the quarter does not name its end
     fun alterTage(label: String, endeMs: Long, jetztMs: Long): Long? =
         endeTag(label, endeMs)?.let { jetztMs.floorDiv(TAG_MS) - it }
 
     fun veraltet(q: MarketApi.FinPeriod?, jetztMs: Long): Boolean =
         q != null && (alterTage(q.label, q.endDate, jetztMs) ?: return false) > MAX_TAGE
 
-    // Ende des juengsten Quartals laut Anbieter (ms, 0 = unbekannt) liegt mehr als MAX_TAGE zurueck
+    // The end of the latest quarter according to the provider (ms, 0 = unknown) is more than MAX_TAGE back
     fun veraltetMs(endeMs: Long, jetztMs: Long): Boolean = endeMs > 0L && jetztMs.floorDiv(TAG_MS) - endeMs.floorDiv(TAG_MS) > MAX_TAGE
 
-    // Das juengste Quartal der Reihe ist zu alt; eine leere oder unlesbare Reihe gilt nicht als veraltet (kein Beleg)
+    // The latest quarter of the series is too old; an empty or unreadable series does not count as outdated (no evidence)
     fun veraltetReihe(quartale: List<MarketApi.FinPeriod>, jetztMs: Long): Boolean =
         veraltet(ExportAktuell.juengstesQuartal(quartale), jetztMs)
 }

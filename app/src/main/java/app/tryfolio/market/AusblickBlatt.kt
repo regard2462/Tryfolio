@@ -1,6 +1,6 @@
 package app.tryfolio.market
 
-// Auswahl der Prognosesaetze fuer das Quartalszahlen-Blatt: hoechstens vier stehen im Abschnitt, der Rest bleibt dem Blatt.
+// Selection of forecast sentences for the quarterly figures sheet: at most four are in the section, the rest is left to the sheet.
 object AusblickBlatt {
     const val MAX_SAETZE = 4
 

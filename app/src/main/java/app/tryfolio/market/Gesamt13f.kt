@@ -7,15 +7,15 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
-// Gesamtbild aller 13F-Melder (0.77): je Wertpapier Zahl der Halter, Zu- und Abgaenge gegenueber dem Vorquartal, Bestand
-// und die fuenf groessten Halter, gerechnet aus den Form 13F Data Sets der SEC (tools/sec/form13f_gesamt.py) und als
-// Datei copytrading/gesamt13f.json mitgeliefert. Zu- und Abgaenge zaehlen nur Melder, die in beiden Quartalen
-// gemeldet haben. Reines Lesen und Ordnen, ohne Netz.
+// Overall picture of all 13F filers (0.77): per security number of holders, additions and reductions compared with the previous quarter, holdings
+// and the five largest holders, computed from the SEC's Form 13F Data Sets (tools/sec/form13f_gesamt.py) and shipped as
+// the file copytrading/gesamt13f.json. Additions and reductions count only filers that filed in
+// both quarters. Pure reading and ordering, without network.
 object Gesamt13f {
 
     const val DATEI = "copytrading/gesamt13f.json"
 
-    // Einer der groessten Halter: Stueckzahl, Wert in Dollar und Aenderung der Stueckzahl in Prozent (null: im Vorquartal nicht dabei).
+    // One of the largest holders: share count, value in dollars and change of the share count in percent (null: not included in the previous quarter).
     class Halter(val name: String, val stueck: Double, val wert: Double, val aenderung: Double?)
 
     class Wert(
@@ -29,19 +29,19 @@ object Gesamt13f {
         val ab: Int,
         val wert: Double,
         val stueck: Double,
-        // Stueckzahl der Vergleichsgruppe jetzt und im Vorquartal (auf die heutige Stueckelung umgerechnet)
+        // Share count of the comparison group now and in the previous quarter (converted to today's denomination)
         val stueckGruppe: Double,
         val stueckVorher: Double,
-        // Wert der Aenderungen der Stueckzahl in Dollar (Kauf positiv)
+        // Value of the changes in share count in dollars (buy positive)
         val fluss: Double,
         val top: List<Halter>,
-        // Neunotierung oder Umbau der Stueckzahl (Abspaltung): gehoert nicht in die Ranglisten
+        // New listing or restructuring of the share count (spin-off): does not belong in the rankings
         val sonder: Boolean,
     ) {
-        // Aufstocker und neue Halter minus Abbauer und Ausgestiegene
+        // Adders and new holders minus reducers and exits
         val netto: Int get() = auf + neu - ab - weg
 
-        // Aenderung der Stueckzahl in der Vergleichsgruppe in Prozent; null ohne Vorquartal
+        // Change of the share count in the comparison group in percent; null without a previous quarter
         val aenderung: Double? get() = if (stueckVorher > 0) (stueckGruppe / stueckVorher - 1) * 100 else null
     }
 
@@ -53,18 +53,18 @@ object Gesamt13f {
         val melderVorher: Int,
         val gruppe: Int,
         val werte: Map<String, Wert>,
-        // CUSIP zu Kuerzel der Wertpapiere dieser Datei (fuer Bestaende gesuchter Melder)
+        // CUSIP to ticker of the securities of this file (for holdings of searched filers)
         val cusip: Map<String, String> = emptyMap(),
     )
 
-    // Kleinste Haelterzahl fuer die Ranglisten (kleine Werte schwanken zu stark)
+    // Smallest number of holders for the rankings (small values fluctuate too much)
     private const val MIN_HALTER = 50
 
     private fun JsonObject.zahl(k: String): Double = (this[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0
     private fun JsonObject.ganz(k: String): Int = (this[k] as? JsonPrimitive)?.intOrNull ?: 0
     private fun JsonObject.text(k: String): String = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
 
-    // Liest die Datei; null bei kaputtem JSON oder ohne Wertpapiere.
+    // Reads the file; null for broken JSON or without securities.
     fun lesen(text: String): Datei? = runCatching {
         val o = Json.parseToJsonElement(text) as? JsonObject ?: return null
         val aktien = o["aktien"] as? JsonObject ?: return null
@@ -89,10 +89,10 @@ object Gesamt13f {
         Datei(o.text("stichtag"), o.text("vorher"), o.text("bis"), o.ganz("melder"), o.ganz("melderVorher"), o.ganz("gruppe"), werte, cusip)
     }.getOrNull()
 
-    // Eingebaute oder geprueft nachgeladene Datei, einmal je Prozess gelesen.
+    // Built-in or verified later-loaded file, read once per process.
     val aktuell: Datei? by lazy { runCatching { lesen(Daten.text(DATEI)) }.getOrNull() }
 
-    // Wert zu einem Kuerzel der App (Aktienklassen wie BRK.B heissen hier BRK-B).
+    // Value for a ticker of the app (share classes such as BRK.B are called BRK-B here).
     fun fuer(d: Datei?, symbol: String): Wert? {
         d ?: return null
         val s = symbol.trim()
@@ -101,12 +101,12 @@ object Gesamt13f {
 
     private fun ranglistenfaehig(d: Datei) = d.werte.values.filter { !it.sonder && it.halter >= MIN_HALTER }
 
-    // Meistgekaufte Werte: die meisten Netto-Kaeufer, bei Gleichstand der groessere Wertfluss. Nur Werte, denen auch netto
-    // Geld zugeflossen ist: Viele kleine Kaeufer bei einem groesseren Abfluss weniger grosser Fonds waeren sonst "meistgekauft".
+    // Most bought securities: the most net buyers, on a tie the larger value flow. Only securities into which money also flowed
+    // net: many small buyers with a larger outflow from fewer large funds would otherwise be "most bought".
     fun meistgekauft(d: Datei, anzahl: Int = 15): List<Wert> =
         ranglistenfaehig(d).filter { it.netto > 0 && it.fluss > 0 }.sortedWith(compareByDescending<Wert> { it.netto }.thenByDescending { it.fluss }).take(anzahl)
 
-    // Meistverkaufte Werte: die meisten Netto-Verkaeufer, bei Gleichstand der groessere Wertabfluss; nur mit Abfluss.
+    // Most sold securities: the most net sellers, on a tie the larger value outflow; only with an outflow.
     fun meistverkauft(d: Datei, anzahl: Int = 15): List<Wert> =
         ranglistenfaehig(d).filter { it.netto < 0 && it.fluss < 0 }.sortedWith(compareBy<Wert> { it.netto }.thenBy { it.fluss }).take(anzahl)
 }

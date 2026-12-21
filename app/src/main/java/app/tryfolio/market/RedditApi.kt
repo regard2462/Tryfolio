@@ -8,12 +8,12 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Offizielle Reddit-API mit eigenem Schluessel. Jede Person legt unter reddit.com/prefs/apps eine eigene App an und
-// traegt deren Client-ID ein (bei „script“ oder „web app“ auch das Secret). Reddit gibt neue Zugaenge nur auf Antrag.
-// Die App meldet sich ohne Reddit-Konto nur fuer die App an („application only“) und liest nur: Suche in einigen
-// Boersen-Subreddits und deren neueste Beitraege. Bedingungen, die sie einhaelt: nicht kommerziell, hoechstens
-// 100 Abrufe je Minute (die App weniger, siehe Abrufkontingent), eine eigene Kennung im User-Agent ohne Angaben zur
-// Person, Inhalte nur zwischengespeichert und mit Link zum Beitrag; Beitraege ab 18 zeigt sie nicht.
+// Official Reddit API with own key. Each person creates their own app at reddit.com/prefs/apps and
+// enters its client ID (for „script“ or „web app“ also the secret). Reddit grants new access only on application.
+// Without a Reddit account the app authenticates only for itself („application only“) and only reads: search in a few
+// stock market subreddits and their newest posts. Conditions it complies with: non-commercial, at most
+// 100 fetches per minute (the app fewer, see Abrufkontingent), its own identifier in the User-Agent without information about the
+// person, contents only cached and with a link to the post; it does not show 18+ posts.
 class RedditApi(
     private val anfrage: suspend (url: String, kopf: Map<String, String>, formular: List<Pair<String, String>>?) -> MarketApi.Antwort,
     private val kontingent: Abrufkontingent,
@@ -25,7 +25,7 @@ class RedditApi(
     companion object {
         const val TOKEN = "https://www.reddit.com/api/v1/access_token"
         const val OAUTH = "https://oauth.reddit.com"
-        // Seite zum Anlegen einer App bei Reddit.
+        // Page for creating an app at Reddit.
         const val APPS = "https://www.reddit.com/prefs/apps"
 
         private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -33,15 +33,15 @@ class RedditApi(
         private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
         private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
-        // Adresse der Suche nach frage in subs, neueste zuerst, im Zeitraum zeit (day, week, month, year).
+        // Address of the search for frage in subs, newest first, in the period zeit (day, week, month, year).
         fun suchAdresse(subs: List<String>, frage: String, zeit: String = "month", anzahl: Int = 50): String =
             "$OAUTH/r/${subs.joinToString("+")}/search?q=${enc(frage)}&restrict_sr=1&sort=new&t=$zeit&limit=$anzahl&raw_json=1"
 
         fun neuAdresse(subs: List<String>, anzahl: Int = 100, nach: String? = null): String =
             "$OAUTH/r/${subs.joinToString("+")}/new?limit=$anzahl&raw_json=1" + (nach?.let { "&after=${enc(it)}" } ?: "")
 
-        // Eine Seite der neuesten Beitraege: aeltester Zeitpunkt (ohne angeheftete Beitraege, auch von den
-        // ausgelassenen Beitraegen ab 18) und die Marke der naechsten Seite, null am Ende der Liste.
+        // One page of the newest posts: oldest time (without pinned posts, also of the
+        // omitted 18+ posts) and the marker of the next page, null at the end of the list.
         class Seite(val beitraege: List<Beitrag>, val aeltesteMs: Long?, val nach: String?)
 
         fun seiteLesen(text: String): Seite? = runCatching {
@@ -54,14 +54,14 @@ class RedditApi(
             Seite(beitraegeLesen(text), zeiten.minOrNull(), daten["after"].text()?.takeIf { it.isNotBlank() })
         }.getOrNull()
 
-        // Suchanfrage fuer einen Wert: Kuerzel (ohne Boersenzusatz) oder Name, jeweils in Anfuehrungszeichen.
+        // Search query for a security: symbol (without exchange suffix) or name, each in quotation marks.
         fun frage(symbol: String, name: String): String {
             val basis = symbol.substringBefore('.').substringBefore('-')
             val kurz = app.tryfolio.engine.RedditAuswertung.kurzname(name)
             return listOf(basis, kurz).filter { it.length >= 2 }.distinctBy { it.lowercase() }.joinToString(" OR ") { "\"$it\"" }
         }
 
-        // Anmeldung als Formular: mit Secret als vertrauliche App, sonst als installierte App ohne Geraetekennung.
+        // Login as a form: with secret as a confidential app, otherwise as an installed app without device ID.
         fun anmeldeFormular(secret: String): List<Pair<String, String>> =
             if (secret.isNotBlank()) listOf("grant_type" to "client_credentials")
             else listOf("grant_type" to "https://oauth.reddit.com/grants/installed_client", "device_id" to "DO_NOT_TRACK_THIS_DEVICE")
@@ -70,14 +70,14 @@ class RedditApi(
         fun anmeldeKopf(id: String, secret: String): Map<String, String> =
             mapOf("Authorization" to "Basic " + kotlin.io.encoding.Base64.encode("${id.trim()}:${secret.trim()}".encodeToByteArray()))
 
-        // Zugangsschluessel und Gueltigkeit in Sekunden aus der Antwort der Anmeldung.
+        // Access token and validity in seconds from the login response.
         fun tokenLesen(text: String): Pair<String, Long>? = runCatching {
             val o = json.parseToJsonElement(text).obj() ?: return null
             val t = o["access_token"].text()?.takeIf { it.isNotBlank() } ?: return null
             t to (o["expires_in"].text()?.toLongOrNull() ?: 3600L)
         }.getOrNull()
 
-        // Beitraege einer Liste (Suche oder neueste); ohne angeheftete Beitraege und ohne Beitraege ab 18.
+        // Posts of a list (search or newest); without pinned posts and without 18+ posts.
         fun beitraegeLesen(text: String): List<Beitrag> = runCatching {
             val kinder = json.parseToJsonElement(text).obj()?.get("data").obj()?.get("children") as? JsonArray ?: return emptyList()
             kinder.mapNotNull { k ->
@@ -98,7 +98,7 @@ class RedditApi(
         }.getOrDefault(emptyList())
     }
 
-    // Letzte Meldung (falscher Schluessel, Limit, Text von Reddit); null, wenn der letzte Abruf geklappt hat.
+    // Last message (wrong key, limit, Reddit's text); null if the last fetch worked.
     @Volatile var meldung: String? = null
         private set
 
@@ -121,7 +121,7 @@ class RedditApi(
         return t.first
     }
 
-    // Den Mindestabstand abwarten, dann einen Abruf verbuchen; false, wenn ein Limit erreicht ist.
+    // Wait out the minimum interval, then book a fetch; false if a limit is reached.
     private suspend fun platz(): Boolean {
         val w = kontingent.warten(Abrufkontingent.REDDIT)
         if (w > 0) kotlinx.coroutines.delay(w)
@@ -134,12 +134,12 @@ class RedditApi(
         json.parseToJsonElement(text).obj()?.let { o -> o["message"].text() ?: o["error"].text() }
     }.getOrNull()
 
-    // Eine Liste abrufen; leer ohne Schluessel, ohne Kontingent oder bei Fehlern (dann steht der Grund in meldung).
+    // Fetch a list; empty without key, without quota or on errors (then the reason is in meldung).
     suspend fun liste(url: String, id: String, secret: String): List<Beitrag>? = abrufen(url, id, secret)?.let(::beitraegeLesen)
 
-    // Die neuesten Beitraege eines Subreddits, seitenweise (je 100) zurueck bis bis (Millisekunden) oder bis zu
-    // maxSeiten Seiten. vollstaendig: die Liste reicht bis bis oder ist zu Ende, sonst fehlt Aelteres.
-    // null, wenn schon die erste Seite fehlt.
+    // The newest posts of a subreddit, page by page (100 each) back to bis (milliseconds) or up to
+    // maxSeiten pages. vollstaendig: the list reaches back to bis or has ended, otherwise older items are missing.
+    // null if already the first page is missing.
     class Verlauf(val beitraege: List<Beitrag>, val vollstaendig: Boolean, val aeltesteMs: Long?)
 
     suspend fun neueBis(sub: String, bis: Long, id: String, secret: String, maxSeiten: Int = 8): Verlauf? {
@@ -159,7 +159,7 @@ class RedditApi(
         return Verlauf(alle, false, aelteste)
     }
 
-    // Antworttext eines Abrufs mit Zugangsschluessel; null ohne Schluessel, ohne Kontingent oder bei Fehlern.
+    // Response text of a fetch with access token; null without key, without quota or on errors.
     private suspend fun abrufen(url: String, id: String, secret: String): String? {
         if (id.isBlank()) return null
         sperre.lock()

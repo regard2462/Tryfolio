@@ -69,15 +69,15 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-// Uebersicht je Gruppe im Copytrading (seit 0.69): groesste Positionen, Meistgehandeltes und Werte unter dem
-// Einstiegskurs; dazu der Abschnitt „Unter Einstiegskurs“ auf der Seite einer Person. Gerechnet wird in
-// engine/CopyUebersicht.kt, hier stehen das Laden der Geschaefte und Kurse und die Darstellung.
+// Overview per group in copytrading (since 0.69): largest positions, most traded and securities below the
+// entry price; plus the „Unter Einstiegskurs“ (below entry price) section on a person's page. The calculation is in
+// engine/CopyUebersicht.kt, here are the loading of trades and prices and the rendering.
 
 internal enum class UebersichtGruppe { HAUS, SENAT, REGIERUNG, INVESTOREN, INSIDER }
 
 private enum class UebersichtSeite { POSITIONEN, GEHANDELT, EINSTIEG }
 
-// Seite einer Person zum Schluessel wie beim Folgen (k:, n:, r:, o:, i:); null, wo es keine Personenseite gibt.
+// A person's page for the key as used for following (k:, n:, r:, o:, i:); null where there is no person page.
 internal fun uebersichtRoute(key: String): String? {
     val r = key.substringAfter(':')
     return when (key.substringBefore(':')) {
@@ -90,8 +90,8 @@ internal fun uebersichtRoute(key: String): String? {
     }
 }
 
-// Stand der Splitlisten fuer Anzeigen, die Investorenquartale vergleichen; holt die Listen der verdaechtigen Werte einmal am Tag.
-// Aendert sich der Stand, rechnen die Anzeigen neu.
+// State of the split lists for displays that compare investor quarters; fetches the lists of the suspicious securities once a day.
+// If the state changes, the displays recalculate.
 @Composable
 internal fun splitStand(state: AppState): Int {
     LaunchedEffect(Unit) { runCatching { state.splitsHolen(SplitFaktoren.kandidaten(state.investoren, CopyRouten::symbol)) } }
@@ -106,11 +106,11 @@ internal object CopyUebersichtDaten {
         val optionen: Map<String, List<CopyUebersicht.OptionsBestand>> = emptyMap(),
     )
 
-    // Aktien, Fonds und Sonstiges mit Kuerzel; Optionen und Anleihen nicht.
+    // Stocks, funds and other with a ticker; options and bonds not.
     private val ARTEN = setOf("ST", "EF", "OT")
     private const val FRISCH_MS = 6 * 3_600_000L
 
-    // Hoechstens so viele Aktien je Gruppe bekommen Kurse (die mit den groessten Kaeufen), sonst werden es tausende Abrufe.
+    // At most this many stocks per group get prices (the ones with the largest purchases), otherwise it becomes thousands of fetches.
     private const val MAX_AKTIEN = 1200
 
     fun geschaeft(person: String, name: String, g: Kongress.Geschaeft): CopyUebersicht.Geschaeft? {
@@ -128,8 +128,8 @@ internal object CopyUebersichtDaten {
         else -> kongress?.takeIf { System.currentTimeMillis() - it.first < FRISCH_MS }?.second?.get(g)
     }
 
-    // Geschaefte und Bestaende einer Gruppe. Haus, Senat und Regierung werden zusammen aufbereitet und sechs Stunden
-    // gemerkt.
+    // Trades and holdings of a group. House, Senate and government are prepared together and memoized
+    // for six hours.
     suspend fun laden(state: AppState, g: UebersichtGruppe): Satz = withContext(Dispatchers.Default) {
         when (g) {
             UebersichtGruppe.INVESTOREN -> {
@@ -157,7 +157,7 @@ internal object CopyUebersichtDaten {
         val regierung = ArrayList<CopyUebersicht.Geschaeft>()
         val bestand = ArrayList<CopyUebersicht.Bestand>()
         fun dazu(l: MutableList<CopyUebersicht.Geschaeft>, person: String, name: String, g: Kongress.Geschaeft) { geschaeft(person, name, g)?.let { l += it } }
-        // Repraesentantenhaus: mitgelieferte und schon gelesene Meldungen, dazu bis zu 150 neuere aus dem Verzeichnis
+        // House of Representatives: bundled and already read filings, plus up to 150 newer ones from the index
         val h = state.haus
         val bekannt = HashSet<String>()
         h?.meldungen?.forEach { m ->
@@ -177,13 +177,13 @@ internal object CopyUebersichtDaten {
         }
         state.regierung?.personen?.forEach { p ->
             Politik.daten(p).forEach { (_, g) -> g?.forEach { dazu(regierung, "r:" + p.id, p.name, it) } }
-            // Bestand aus der Vermoegensmeldung (etwa der Vizepraesident)
+            // Holdings from the financial disclosure (such as the vice president)
             p.bestand?.positionen?.forEach { b ->
                 val k = Politik.kuerzel(b.k)
                 if (k != null && b.t in ARTEN && b.mitte > 0) bestand += CopyUebersicht.Bestand("r:" + p.id, p.name, CopyRouten.symbol(k), b.mitte)
             }
         }
-        // Weitere Regierungsmitglieder: nur Meldungen, die schon auf dem Geraet liegen
+        // Other government members: only filings already on the device
         (state.ogeRegierung.value ?: runCatching { state.ogeLaden(netz = false) }.getOrNull())?.personen?.forEach { p ->
             RegierungOge.geschaefte(p).forEach { dazu(regierung, "o:" + p.id, p.name, it) }
         }
@@ -198,24 +198,24 @@ internal object CopyUebersichtDaten {
 
     class EinstiegErgebnis(
         val einstaende: List<CopyUebersicht.Einstand>,
-        // Alter des aeltesten benutzten Kurses.
+        // Age of the oldest price used.
         val stand: Long,
-        // Kurse konnten nicht neu geholt werden, gezeigt wird der letzte Stand.
+        // Prices could not be refetched, the last state is shown.
         val veraltet: Boolean,
         val keineKurse: Boolean,
-        // Ganz verkaufte Positionen (je Person und Aktie die juengste abgeschlossene Runde).
+        // Completely sold positions (per person and stock the most recent closed round).
         val verkauft: List<CopyUebersicht.Einstand> = emptyList(),
-        // Verkaeufe ohne Kauf davor (ohne Einstiegskurs).
+        // Sales without a prior purchase (without an entry price).
         val ohneKauf: List<CopyUebersicht.Verkauf> = emptyList(),
     )
 
-    // Fuer so viele Aktien, die nur verkauft wurden, wird der heutige Kurs geholt (die mit den groessten Verkaeufen).
+    // For this many stocks that were only sold the current price is fetched (the ones with the largest sales).
     private const val MAX_NUR_VERKAUFT = 60
     const val JAHR_MS = 365L * 24 * 3_600_000L
 
-    // Einstiegskurse zu den Geschaeften: Kurse gebuendelt holen (siehe CopyKurse), dann rechnen.
-    // verkaufAb: ab diesem Tag zaehlen Verkaeufe ohne Kauf davor; ohneKauf = false laesst sie weg (Investoren: dort sind
-    // „Verkaeufe“ Aenderungen gegenueber dem Vorquartal und stehen auf der Seite des Investors).
+    // Entry prices for the trades: fetch prices bundled (see CopyKurse), then calculate.
+    // verkaufAb: from this day on sales without a prior purchase count; ohneKauf = false omits them (investors: there
+    // „sales“ are changes against the previous quarter and are on the investor's page).
     suspend fun einstieg(
         state: AppState, geschaefte: List<CopyUebersicht.Geschaeft>, verkaufAb: Long = 0L, ohneKauf: Boolean = true, fortschritt: (Float) -> Unit = {},
     ): EinstiegErgebnis =
@@ -224,18 +224,18 @@ internal object CopyUebersichtDaten {
             val kaeufe = geschaefte.filter { it.kauf }
             val gekauft = kaeufe.map { it.symbol }.toSet()
             val symbole = kaeufe.groupBy { it.symbol }.entries.sortedByDescending { e -> e.value.sumOf { it.betrag } }.take(MAX_AKTIEN).map { it.key }.toSet()
-            // Aktien, die nur verkauft wurden: Geschaefte zaehlen alle, der heutige Kurs kommt fuer die groessten mit Preis
+            // Stocks that were only sold: all trades count, the current price comes for the largest ones with a price
             val nurVerkauft = if (ohneKauf) geschaefte.filter { !it.kauf && it.symbol !in gekauft && it.datum >= verkaufAb } else emptyList()
             val nurSymbole = nurVerkauft.filter { (it.preis ?: 0.0) > 0 }.groupBy { it.symbol }.entries
                 .sortedByDescending { e -> e.value.sumOf { it.betrag } }.take(MAX_NUR_VERKAUFT).map { it.key }.toSet()
-            // Wie weit zurueck Kurse noetig sind: bis zum aeltesten Kauf (auch mit eigenem Preis: der Preis der Meldung
-            // steht in der Stueckelung seines Tages und wird gegen den bereinigten Kurs geprueft)
+            // How far back prices are needed: to the oldest purchase (also with its own price: the filing's price
+            // is in the denomination of its day and is checked against the adjusted price)
             val bedarf = HashMap<String, Long>()
             for (g in kaeufe) if (g.symbol in symbole) bedarf.merge(g.symbol, g.datum) { a, b -> minOf(a, b) }
             for (g in nurVerkauft) if (g.symbol in nurSymbole) bedarf.merge(g.symbol, g.datum) { a, b -> minOf(a, b) }
             val k = CopyKurse.laden(state, bedarf, fortschritt)
-            // Weicht der Preis einer Meldung deutlich vom bereinigten Schlusskurs des Tages ab, liegt ein Split dazwischen:
-            // nur dann werden die Splits des Werts geholt
+            // If a filing's price deviates clearly from the day's adjusted closing price, a split lies in between:
+            // only then are the security's splits fetched
             val benutzt = geschaefte.filter { it.symbol in symbole } + nurVerkauft
             val verdaechtig = benutzt.filter { g ->
                 val p = g.preis?.takeIf { it > 0 } ?: return@filter false
@@ -244,24 +244,24 @@ internal object CopyUebersichtDaten {
                 p / c < CopyUebersicht.PREIS_MIN || p / c > CopyUebersicht.PREIS_MAX
             }.map { it.symbol }.distinct()
             if (verdaechtig.isNotEmpty()) runCatching { state.splitsHolen(verdaechtig) }
-            // Bleibt ein Preis nach den Splits unerklaert, nimmt die Rechnung den Schlusskurs des Tages. Ohne Schlusskurs
-            // und ohne Splitdaten (Abruf fehlgeschlagen) zaehlt der Preis nicht; Aktien ganz ohne Kurse behalten ihn,
-            // dort wird nichts verglichen.
+            // If a price remains unexplained after the splits, the calculation takes the day's closing price. Without a closing price
+            // and without split data (fetch failed) the price does not count; stocks entirely without prices keep it,
+            // nothing is compared there.
             fun rechnen() = CopyUebersicht.einstiege(
                 benutzt, { s, t -> k.kurse[s]?.am(t) }, { s -> k.kurse[s]?.letzter }, verkaufAb = verkaufAb,
                 splitBekannt = { s -> s !in k.kurse || SplitFaktoren.bekannt(s) },
             )
             var e = rechnen()
-            // Verluste von 90 Prozent und mehr kommen oft von einem Split, den die Kurse noch nicht abbilden: die Splitlisten
-            // dieser Werte (aus der Kursquelle, nicht aus einer festen Liste) werden geholt, dann wird einmal neu gerechnet
+            // Losses of 90 percent and more often come from a split that the prices do not yet reflect: the split lists
+            // of these securities (from the price source, not from a fixed list) are fetched, then it recalculates once
             val extrem = e.gehalten.filter { it.abstand <= -0.9 }.map { it.symbol }.distinct().filter { !SplitFaktoren.bekannt(it) }
             if (extrem.isNotEmpty() && runCatching { state.splitsHolen(extrem) }.isSuccess) e = rechnen()
             EinstiegErgebnis(e.gehalten, k.stand, k.veraltet, symbole.isNotEmpty() && k.kurse.isEmpty(), e.verkauft, if (ohneKauf) e.ohneKauf else emptyList())
         }
 }
 
-// Tagesschlusskurse fuer die Einstiegsrechnung: gebuendelt (20 Aktien je Abruf), auf dem Geraet zwischengespeichert
-// (engine/KurseSpeicher.kt) und sechs Stunden frisch. Klappt der Abruf nicht, gilt der letzte Stand.
+// Daily closing prices for the entry calculation: bundled (20 stocks per fetch), cached on the device
+// (engine/KurseSpeicher.kt) and fresh for six hours. If the fetch fails, the last state applies.
 internal object CopyKurse {
 
     class Ergebnis(val kurse: Map<String, KongressAuswertung.Kurse>, val stand: Long, val veraltet: Boolean)
@@ -270,7 +270,7 @@ internal object CopyKurse {
     private var speicher: HashMap<String, KurseSpeicher.Eintrag>? = null
     private const val TAG = KongressAuswertung.TAG
 
-    // bedarf: je Aktie der fruehste Tag, fuer den ein Kurs gebraucht wird.
+    // bedarf: per stock the earliest day for which a price is needed.
     suspend fun laden(state: AppState, bedarf: Map<String, Long>, fortschritt: (Float) -> Unit = {}): Ergebnis = withContext(Dispatchers.Default) {
         lock.withLock {
             val datei = SichereDatei(File(state.store.ordner, "einstiegskurse.bin"))
@@ -292,7 +292,7 @@ internal object CopyKurse {
                         async {
                             gleichzeitig.withPermit {
                                 val antwort = state.schlusskurse(symbole, b.first, "1d")
-                                // Ohne Antwort bleibt der alte Stand; Aktien, die Yahoo nicht kennt, merken sich als leer
+                                // Without a response the old state remains; stocks Yahoo does not know are memoized as empty
                                 if (antwort.isNotEmpty()) {
                                     val t = System.currentTimeMillis()
                                     for (s in symbole) {
@@ -310,7 +310,7 @@ internal object CopyKurse {
                 sp.putAll(neu)
                 geholt = neu.size
                 if (neu.isNotEmpty()) {
-                    // Eintraege, die eine Woche nicht gebraucht wurden, fallen weg
+                    // Entries not needed for a week are dropped
                     sp.entries.removeAll { jetzt - it.value.am > 7 * 24 * 3_600_000L }
                     val kopie = sp.values.toList()
                     withContext(Dispatchers.IO) { runCatching { datei.schreiben(KurseSpeicher.schreiben(kopie)) } }
@@ -343,7 +343,7 @@ private fun gruppenName(g: UebersichtGruppe): String = when (g) {
     UebersichtGruppe.INSIDER -> S.copyExecutives
 }
 
-// Kernaussage in einer Zeile, die Erklaerung dahinter liegt im Blatt hinter dem Info-Symbol.
+// Core statement in one line, the explanation behind it is in the sheet behind the info icon.
 @Composable
 private fun KurzMitInfo(kurz: String, titel: String, text: String) {
     var offen by rememberBlattOffen("CopyUebersicht:offen#1")
@@ -356,7 +356,7 @@ private fun KurzMitInfo(kurz: String, titel: String, text: String) {
     if (offen) MarktInfoBlatt(titel, text) { offen = false }
 }
 
-// Abschnittskopf; Antippen erklaert.
+// Section header; tapping explains.
 @Composable
 private fun KopfMitInfo(titel: String, text: String) {
     var offen by rememberBlattOffen("CopyUebersicht:offen#2")
@@ -366,14 +366,14 @@ private fun KopfMitInfo(titel: String, text: String) {
     if (offen) MarktInfoBlatt(titel, text) { offen = false }
 }
 
-// Namen der Aktien aus den Meldungen selbst (Emittent laut Form 4, Bezeichnung in der Meldung, Position im 13F), fuer
-// Werte, die der Katalog der App nicht kennt.
+// Names of the stocks from the filings themselves (issuer per Form 4, designation in the filing, position in the 13F), for
+// securities the app's catalogue does not know.
 internal object CopyNamen {
     private val namen = ConcurrentHashMap<String, String>()
 
     fun merken(symbol: String, name: String) { if (symbol.isNotBlank() && name.isNotBlank()) namen.putIfAbsent(symbol, name) }
 
-    // Name aus dem Katalog, sonst aus den Meldungen (ohne Zusatz zur Papierart und ohne Grossschrift), sonst das Kuerzel.
+    // Name from the catalogue, otherwise from the filings (without the security type addition and without all capitals), otherwise the ticker.
     fun titel(symbol: String, sonst: String? = null): String =
         CopyRouten.katalogName(symbol) ?: sonst ?: namen[symbol]?.let { CopyRouten.name(null, it) } ?: symbol
 }
@@ -384,8 +384,8 @@ private fun Erklaerung(text: String) {
         modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp))
 }
 
-// Seite „Uebersicht“ einer Gruppe: drei Seiten zum Wischen. Positionen und Meistgehandeltes brauchen nur die
-// Meldungen, die Kurse fuer „Unter Einstiegskurs“ werden erst beim ersten Oeffnen dieser Seite geholt.
+// A group's „Uebersicht“ (overview) page: three pages to swipe. Positions and most traded need only the
+// filings, the prices for „Unter Einstiegskurs“ are only fetched on first opening that page.
 @Composable
 fun CopyUebersichtScreen(state: AppState, gruppe: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
     katalogBereit()
@@ -407,14 +407,14 @@ fun CopyUebersichtScreen(state: AppState, gruppe: String, onBack: () -> Unit, on
     var einstiegBesucht by remember { mutableStateOf(gewaehlt == UebersichtSeite.EINSTIEG.name) }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { i -> if (seiten.getOrNull(i) == UebersichtSeite.EINSTIEG) einstiegBesucht = true } }
 
-    // Kurse und Einstiegskurse, sobald die Seite einmal offen war
+    // Prices and entry prices once the page has been open
     var einstieg by remember(g) { mutableStateOf<CopyUebersichtDaten.EinstiegErgebnis?>(null) }
     var fortschritt by remember(g) { mutableStateOf<Float?>(null) }
     LaunchedEffect(satz, einstiegBesucht) {
         val s = satz ?: return@LaunchedEffect
         if (!einstiegBesucht || einstieg != null) return@LaunchedEffect
         fortschritt = 0f
-        // Verkaeufe ohne Kauf davor aus zwoelf Monaten (groesster Zeitraum von „Meistgehandelt“)
+        // Sales without a prior purchase from twelve months (largest period of „Meistgehandelt“)
         einstieg = runCatching {
             CopyUebersichtDaten.einstieg(state, s.geschaefte, System.currentTimeMillis() - CopyUebersichtDaten.JAHR_MS, g != UebersichtGruppe.INVESTOREN) { fortschritt = it }
         }.getOrNull()
@@ -478,14 +478,14 @@ private fun PositionZeile(state: AppState, p: CopyUebersicht.Position, onOpen: (
             Spacer(Modifier.width(12.dp))
             Text(ungeteilt(Fmt.dollarKompakt(p.wert)), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
         }
-        // Groesste Halter je eine Zeile ueber die ganze Breite
+        // Largest holders, one row each across the full width
         PersonenZeilen(p.halter.map { it.name to Fmt.dollarKompakt(it.wert) })
-        // Calls und Puts als eingerueckte, kleinere Unterkategorie mit Organigramm-Verbindungslinie
+        // Calls and puts as an indented, smaller subcategory with an organization chart connector line
         if (p.optionen.isNotEmpty()) OptionsUnterkategorie(p.optionen)
     }
 }
 
-// Eingerueckte, kleinere Unterkategorie fuer Calls und Puts in der Depotuebersicht (Organigramm-Stil).
+// Indented, smaller subcategory for calls and puts in the portfolio overview (organization chart style).
 @Composable
 private fun OptionsUnterkategorie(optionen: List<CopyUebersicht.OptionsBestand>) {
     val linie = MaterialTheme.colorScheme.outlineVariant
@@ -519,8 +519,8 @@ private fun OptionsUnterkategorie(optionen: List<CopyUebersicht.OptionsBestand>)
     }
 }
 
-// Personen unter dem Kopf einer Aktie, je eine Zeile ueber die ganze Breite: Name links (bricht zwischen Woertern um),
-// Wert rechts in einem Stueck. Gemeinsam fuer „Groesste Positionen“ und „Unter Einstiegskurs“ aller Gruppen.
+// People under a stock's header, one row each across the full width: name left (wraps between words),
+// value right in one piece. Shared by „Groesste Positionen“ and „Unter Einstiegskurs“ of all groups.
 @Composable
 private fun PersonenZeilen(zeilen: List<Pair<String, String>>) {
     if (zeilen.isEmpty()) return
@@ -589,7 +589,7 @@ private fun UmsatzZeile(state: AppState, u: CopyUebersicht.Umsatz, onOpen: (Stri
             )
         }
         Spacer(Modifier.width(12.dp))
-        // Kaeufe und Verkaeufe getrennt, in den Farben fuer Gewinn und Verlust
+        // Purchases and sales separated, in the colors for gain and loss
         Column(horizontalAlignment = Alignment.End) {
             if (u.kaeufe > 0) RichtungsBetrag(true, false, Fmt.dollarKompakt(u.kaufVolumen))
             if (u.verkaeufe > 0) RichtungsBetrag(false, true, Fmt.dollarKompakt(u.verkaufVolumen))
@@ -610,7 +610,7 @@ private fun EinstiegSeite(
     val abschlaege by produceState<List<CopyUebersicht.Abschlag>?>(null, einstieg) {
         value = einstieg?.let { e -> withContext(Dispatchers.Default) { CopyUebersicht.abschlaege(e.einstaende) } }
     }
-    // Ganz verkaufte Positionen je Aktie, eigener Abschnitt unter den gehaltenen
+    // Completely sold positions per stock, own section below the held ones
     val ausstiege by produceState<List<CopyUebersicht.Ausstieg>>(emptyList(), einstieg) {
         value = einstieg?.let { e -> withContext(Dispatchers.Default) { CopyUebersicht.ausstiege(e.verkauft).take(50) } }.orEmpty()
     }
@@ -619,12 +619,12 @@ private fun EinstiegSeite(
     }
     var wegOffen by rememberSaveable { mutableStateOf(false) }
     var alleUnter by rememberSaveable { mutableStateOf(false) }
-    // Abstaende von mehr als 95 Prozent unter dem Einstieg sind fast immer ein Split, den die Kurse nicht abbilden:
-    // Diese Werte stehen nicht in der Rangliste, sondern gekennzeichnet darunter
+    // Distances of more than 95 percent below the entry are almost always a split the prices do not reflect:
+    // these securities are not in the ranking but marked below it
     val aufteilung = remember(abschlaege) { abschlaege?.let { app.tryfolio.engine.Runde11.aufteilen(it) } }
     val a = aufteilung?.rangliste
     val nv = aufteilung?.nichtVergleichbar.orEmpty()
-    // Splitlisten kommen nach; die Zeilen rechnen neu, sobald neue da sind (2518)
+    // Split lists arrive later; the rows recalculate as soon as new ones are there (2518)
     val splitStand = app.tryfolio.engine.SplitFaktoren.stand.collectAsState().value
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         item { KurzMitInfo(S.cuKurz("EINSTIEG"), S.cuSeite("EINSTIEG"), S.cuErklaerung("EINSTIEG") + "\n\n" + S.cuErklaerung("EINSTIEG_VERKAUFT") + "\n\n" + GeschaeftTexte.t("farben")) }
@@ -641,7 +641,7 @@ private fun EinstiegSeite(
                     item(key = "nv-kopf") { Zwischenkopf(app.tryfolio.i18n.Runde11Texte.t(if (nv.all { splitBelegt(it.symbol, splitStand) }) "nv.kopf" else "nv.kopfOhne") + PUNKT + (if (nv.size == 1) app.tryfolio.i18n.Runde11Texte.t("nv.anzahlEins") else app.tryfolio.i18n.Runde11Texte.t("nv.anzahl", nv.size.toString()))) }
                     itemsIndexed(nv, key = { _, it -> "nv-" + it.symbol }, contentType = { _, _ -> "nv" }) { zi, it -> MitTrenner(zi > 0) { NichtVergleichbarZeile(state, it, splitStand, onOpen) } }
                 }
-                // Verkauft: zuerst ganz verkaufte Positionen mit Einstiegskurs, dann Verkaeufe ohne Kauf davor
+                // Sold: first completely sold positions with an entry price, then sales without a prior purchase
                 val w = ausstiege
                 val v = abgaben
                 if (w.isNotEmpty() || v.isNotEmpty()) {
@@ -661,11 +661,11 @@ private fun EinstiegSeite(
     }
 }
 
-// Split belegt? stand haengt die Zeile an den Zaehler der Splitlisten, damit sie neu gezeichnet wird.
+// Split confirmed? stand ties the row to the split list counter so that it is redrawn.
 @Suppress("UNUSED_PARAMETER")
 private fun splitBelegt(symbol: String, stand: Int): Boolean = app.tryfolio.engine.Runde11.splitBelegt(symbol)
 
-// Wert mit einem Abstand, der nach einem Split aussieht: Name, Kaeufer, Betrag und der Grund, warum keine Prozentzahl steht
+// Security with a distance that looks like a split: name, buyers, amount and the reason why no percentage is shown
 @Composable
 private fun NichtVergleichbarZeile(state: AppState, a: CopyUebersicht.Abschlag, splitStand: Int, onOpen: (String) -> Unit) {
     val name = CopyNamen.titel(a.symbol)
@@ -694,15 +694,15 @@ private fun AbschlagZeile(state: AppState, a: CopyUebersicht.Abschlag, onOpen: (
             Spacer(Modifier.width(12.dp))
             SeitGeschaeft(a.abstand, verkauf = false)
         }
-        // Groesste Kaeufer je eine Zeile mit ihrem eigenen Abstand zum Einstieg
+        // Largest buyers, one row each with their own distance to the entry
         PersonenZeilen(a.namen.map { (n, ab, r) -> (n + (reduziertText(r)?.let { PUNKT + it } ?: "")) to Fmt.signedPct(ab * 100, 1) })
     }
 }
 
-// „Bestand um 40 % reduziert“ fuer eine gehaltene Position mit Verkaeufen; null ohne nennenswerten Verkauf.
+// „Bestand um 40 % reduziert“ (holding reduced by 40 %) for a held position with sales; null without a notable sale.
 private fun reduziertText(r: Double): String? = if (r < 0.005) null else ungeteilt(S.ieReduziert(Fmt.pct(r * 100, 0)))
 
-// Eine Aktie, die Personen der Gruppe nach einem Kauf ganz verkauft haben.
+// A stock that persons of the group sold completely after a purchase.
 @Composable
 private fun AusstiegZeile(state: AppState, a: CopyUebersicht.Ausstieg, onOpen: (String) -> Unit) {
     val name = CopyNamen.titel(a.symbol)
@@ -724,8 +724,8 @@ private fun AusstiegZeile(state: AppState, a: CopyUebersicht.Ausstieg, onOpen: (
     }
 }
 
-// Eine Aktie, die Personen der Gruppe ohne Kauf davor verkauft haben: ohne Einstiegskurs, dafuer Summe der Verkaeufe
-// und, wenn die Meldungen den Preis nennen, der heutige Kurs gegen den Verkaufskurs.
+// A stock that persons of the group sold without a prior purchase: without an entry price, instead the sum of sales
+// and, if the filings state the price, the current price against the sale price.
 @Composable
 private fun AbgabeZeile(state: AppState, a: CopyUebersicht.Abgabe, onOpen: (String) -> Unit) {
     val name = CopyNamen.titel(a.symbol)
@@ -754,15 +754,15 @@ private fun AbgabeZeile(state: AppState, a: CopyUebersicht.Abgabe, onOpen: (Stri
     }
 }
 
-// Abschnitt „Unter Einstiegskurs“ auf der Seite einer Person aus dem Kongress oder der Regierung.
+// „Unter Einstiegskurs“ section on the page of a person from Congress or the government.
 @Composable
 internal fun UnterEinstiegskurs(state: AppState, geschaefte: List<Kongress.Geschaeft>, onOpen: (String) -> Unit) {
     val kaeufe = remember(geschaefte) { geschaefte.mapNotNull { CopyUebersichtDaten.geschaeft("p", "", it) } }
     UnterEinstiegsAbschnitt(state, kaeufe, onOpen)
 }
 
-// Dasselbe fuer fertig umgerechnete Geschaefte (Investoren). Je gekaufter Aktie, die noch gehalten wird und heute unter
-// dem Einstiegskurs steht: Abstand, Kaufdatum und Betrag.
+// The same for already converted trades (investors). Per bought stock that is still held and currently below
+// the entry price: distance, purchase date and amount.
 @Composable
 internal fun UnterEinstiegsAbschnitt(
     state: AppState, kaeufe: List<CopyUebersicht.Geschaeft>, onOpen: (String) -> Unit, quartal: Boolean = false, namen: (String) -> String? = { null },
@@ -802,8 +802,8 @@ internal fun UnterEinstiegsAbschnitt(
                 MitTrenner(zi > 0) { KaeuferZeile(name, " (${z.symbol})".takeIf { name != z.symbol }.orEmpty(), hint, z, "$") { onOpen(z.symbol) } }
             }
             if (unter.size > 15) ListenPfeil(alleUnter, label = if (alleUnter) null else S.bbAlle(unter.size)) { alleUnter = !alleUnter }
-            // Nach einem Kauf ganz Verkauftes bleibt sichtbar, eingeklappt ab vier Werten
-            // darunter Verkaeufe ohne Kauf davor, groesste Summe zuerst
+            // Things completely sold after a purchase stay visible, collapsed from four securities
+            // below them sales without a prior purchase, largest sum first
             if (weg.isNotEmpty() || ohne.isNotEmpty()) KernAbschnitt(
                 S.ieVerkauft, KernZeile(listOf(KernTeil(S.ieWerte(weg.size + ohne.size)))), null, "einstieg-verkauft", gross = false,
                 lohnt = ListenKern.lohnt(weg.size + ohne.size),
@@ -821,25 +821,25 @@ internal fun UnterEinstiegsAbschnitt(
     }
 }
 
-// „Unter Einstiegskurs“ auf der Seite einer Aktie (0.78): je Insider, der am Markt gekauft hat und laut Meldungen noch
-// haelt, der Einstiegskurs und der Abstand zum heutigen Kurs. Gemeinsam fuer SEC, BaFin und die Register weiterer
-// Laender; gezeigt werden die Personen unter ihrem Einstieg. waehrung: Waehrung der Kurse und der Meldungen.
-// Mit Merker gehen die Zeilen an die Liste der Seite (listenAbschnitt mit "$id-einstieg"), sonst zeichnet die Karte selbst.
+// „Unter Einstiegskurs“ on a stock's page (0.78): per insider who bought on the market and according to filings still
+// holds, the entry price and the distance to the current price. Shared by SEC, BaFin and the registers of other
+// countries; shown are the persons below their entry. waehrung: currency of the prices and the filings.
+// With a memo the rows go to the page's list (listenAbschnitt with "$id-einstieg"), otherwise the card draws itself.
 @Composable
 internal fun InsiderEinstiegKarte(
     state: AppState, symbol: String, id: String, geschaefte: List<CopyUebersicht.Geschaeft>, waehrung: String, merker: SeitenMerker?,
 ) {
-    // Ergebnis zu genau diesen Geschaeften: beim Zurueckscrollen wird nicht neu gerechnet
+    // Result for exactly these trades: no recalculation when scrolling back
     var stand by gemerkt<Pair<List<CopyUebersicht.Geschaeft>, CopyUebersichtDaten.EinstiegErgebnis?>?>(merker, "einstieg/$id/$symbol") { null }
     LaunchedEffect(geschaefte) {
         if (stand?.first == geschaefte) return@LaunchedEffect
-        // Verkaeufe ohne Kauf davor aus zwoelf Monaten, dem Zeitraum der Meldungen auf der Seite
+        // Sales without a prior purchase from twelve months, the period of the filings on the page
         stand = geschaefte to if (geschaefte.isEmpty()) null
             else runCatching { CopyUebersichtDaten.einstieg(state, geschaefte, System.currentTimeMillis() - CopyUebersichtDaten.JAHR_MS) }.getOrNull()
     }
     val erg = stand?.takeIf { it.first == geschaefte }?.second
     val zeichen = Derivatives.currencySymbol(waehrung)
-    // Wer nach einem Kauf alles verkauft hat, steht darunter in einem eigenen Abschnitt und zaehlt oben nicht mit
+    // Whoever sold everything after a purchase is below in a separate section and does not count above
     val verkauft = remember(erg, zeichen) {
         val weg = erg?.verkauft.orEmpty().sortedByDescending { it.verkauftAm }.take(30)
         val ohne = erg?.ohneKauf.orEmpty().sortedByDescending { it.betrag }.take(30)
@@ -873,7 +873,7 @@ internal fun InsiderEinstiegKarte(
     ModellAusgabe(merker, "$id-verkauft", verkauft)
 }
 
-// Eine Person: Name links (bricht um), Kurs seit dem Kauf rechts; darunter Einstieg und Tag, Kaufbetrag mit Wert heute.
+// A person: name left (wraps), price since purchase right; below entry and day, purchase amount with today's value.
 @Composable
 private fun InsiderEinstiegZeile(z: CopyUebersicht.Einstand, zeichen: String) {
     val tag = if (z.kaeufe == 1) GeschaeftTexte.t("kauf.datum", Fmt.date(z.erstes)) else GeschaeftTexte.t("kaeufe.bis", z.kaeufe.toString(), Fmt.date(z.letztes))

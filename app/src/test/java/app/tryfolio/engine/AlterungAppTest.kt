@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Alterung der App: Baudatum, Stufen nach 12 und 24 Monaten, zentrale Uhr.
+// Aging of the app: build date, stages after 12 and 24 months, central clock.
 class AlterungAppTest {
 
     private fun tag(s: String): Long = LocalDate.parse(s).toEpochDay() * 86_400_000L + 3_600_000L
@@ -16,7 +16,7 @@ class AlterungAppTest {
 
     @Test fun baudatumHatDieForm() {
         assertTrue(Regex("\\d{4}-\\d{2}-\\d{2}").matches(Aktualisierung.BAUDATUM))
-        // Nie in der Zukunft: das Baudatum liegt nicht nach dem Tag, an dem die Fassung geprueft wird
+        // Never in the future: the build date is not after the day the version is checked
         assertTrue(LocalDate.parse(Aktualisierung.BAUDATUM).toEpochDay() <= Uhr.heute().toEpochDay() + 1)
     }
 
@@ -27,7 +27,7 @@ class AlterungAppTest {
         assertEquals(12, Aktualisierung.alterMonate(tag("2027-11-09"), "2026-11-09"))
         assertEquals(11, Aktualisierung.alterMonate(tag("2027-11-08"), "2026-11-09"))
         assertEquals(36, Aktualisierung.alterMonate(tag("2029-11-30"), "2026-11-09"))
-        // Verstellte Uhr oder kaputtes Datum: kein Alter
+        // Misadjusted clock or broken date: no age
         assertEquals(0, Aktualisierung.alterMonate(tag("2020-01-01"), "2026-11-09"))
         assertEquals(0, Aktualisierung.alterMonate(tag("2030-01-01"), "kaputt"))
     }

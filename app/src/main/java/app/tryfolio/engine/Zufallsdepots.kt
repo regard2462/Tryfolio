@@ -4,22 +4,22 @@ import kotlinx.serialization.Serializable
 import kotlin.math.pow
 import kotlin.random.Random
 
-// Zufallsdepots als Vergleich im Rueckblick des Aktienfinders (0.78): Zu jedem Stichtag werden aus denselben Werten
-// (Universum) gleich grosse Depots zufaellig gezogen, gleichgewichtet und wie die Auswahl des Finders jeden Monat neu
-// besetzt. Aus den verketteten Monaten entsteht je Zufallsdepot eine Rendite pro Jahr; die Verteilung zeigt, wie viel
-// der Auswahl ueber das Universum hinaus zuzuschreiben ist. Fester Startwert: gleiche Eingaben, gleiches Ergebnis.
-// Ohne Kosten, verglichen wird mit der Auswahl vor Kosten.
+// Random portfolios as a comparison in the stock finder's backtest (0.78): for each reference date, portfolios of equal size are drawn
+// at random from the same securities (universe), equal-weighted and, like the finder's selection, refilled every
+// month. From the chained months a return per year results for each random portfolio; the distribution shows how much
+// is attributable to the selection beyond the universe. Fixed seed: same inputs, same result.
+// Without costs, compared with the selection before costs.
 object Zufallsdepots {
 
     const val ANZAHL = 1_000
     const val STARTWERT = 78L
-    // Stufen der gespeicherten Verteilung: 0 %, 5 %, ... 100 %
+    // Levels of the stored distribution: 0 %, 5 %, ... 100 %
     const val STUFEN = 20
 
-    // auswahl: Rendite pro Jahr der Auswahl im selben Zeitraum; besserAls: Anteil der Zufallsdepots mit weniger Rendite
-    // (0 bis 1); quantile: Rendite pro Jahr an den Stufen, aufsteigend.
-    // auswahlNetto und besserAlsNetto (0.81): dasselbe fuer die Auswahl nach Kosten. Aeltere Dateien haben die Felder
-    // nicht (null); dann rechnet nettoAnteil() den Anteil aus den Stufen.
+    // auswahl: return per year of the selection in the same period; besserAls: share of the random portfolios with a lower return
+    // (0 to 1); quantile: return per year at the levels, ascending.
+    // auswahlNetto and besserAlsNetto (0.81): the same for the selection after costs. Older files do not have the
+    // fields (null); then nettoAnteil() computes the share from the levels.
     @Serializable
     data class Verteilung(
         val anzahl: Int, val groesse: Int, val startwert: Long, val monate: Int, val auswahl: Double, val besserAls: Double,
@@ -29,14 +29,14 @@ object Zufallsdepots {
         val median: Double get() = quantile[quantile.size / 2]
         fun quantil(anteil: Double): Double = quantile[Math.round(anteil * (quantile.size - 1)).toInt().coerceIn(0, quantile.size - 1)]
 
-        // Anteil der Zufallsdepots mit weniger Rendite als die Auswahl nach Kosten (0 bis 1). Steht er in der Datei, gilt
-        // er. Sonst Naeherung: lineare Einfuegung zwischen den gespeicherten Stufen (die 1.000 Einzelwerte liegen nicht
-        // bei). netto ist die Rendite pro Jahr nach Kosten (aus der Datei oder auswahlNetto).
+        // Share of the random portfolios with a lower return than the selection after costs (0 to 1). If it is in the file, it
+        // applies. Otherwise an approximation: linear interpolation between the stored levels (the 1,000 individual values are not
+        // included). netto is the return per year after costs (from the file or auswahlNetto).
         fun nettoAnteil(netto: Double? = auswahlNetto): Double? = besserAlsNetto ?: netto?.let { anteilUnter(quantile, it) }
     }
 
-    // Anteil der Werte unter wert (0 bis 1), geschaetzt aus gleich abgestuften Quantilen (aufsteigend, erste Stufe 0 %,
-    // letzte 100 %) durch lineare Einfuegung zwischen den Stufen. Ausserhalb der Spanne 0 oder 1.
+    // Share of values below wert (0 to 1), estimated from evenly graded quantiles (ascending, first level 0 %,
+    // last 100 %) by linear interpolation between the levels. Outside the range 0 or 1.
     fun anteilUnter(quantile: List<Double>, wert: Double): Double {
         if (quantile.size < 2) return 0.0
         val schritte = quantile.size - 1
@@ -50,8 +50,8 @@ object Zufallsdepots {
         return ((i + bruch) / schritte).coerceIn(0.0, 1.0)
     }
 
-    // Rendite pro Jahr je Zufallsdepot. renditen: je Monat die Monatsrenditen aller Werte des Universums. Monate mit
-    // weniger Werten als groesse nehmen alle Werte.
+    // Return per year per random portfolio. renditen: per month the monthly returns of all securities of the universe. Months with
+    // fewer securities than groesse take all securities.
     fun jahresrenditen(renditen: List<List<Double>>, groesse: Int, anzahl: Int = ANZAHL, startwert: Long = STARTWERT): DoubleArray {
         if (renditen.isEmpty() || groesse <= 0 || anzahl <= 0 || renditen.any { it.isEmpty() }) return DoubleArray(0)
         val zufall = Random(startwert)
@@ -61,7 +61,7 @@ object Zufallsdepots {
             var wert = 1.0
             for (feld in felder) {
                 val n = minOf(groesse, feld.size)
-                // Ziehen ohne Zuruecklegen: die ersten n Plaetze mit zufaelligen Werten aus dem Rest tauschen
+                // Drawing without replacement: swap the first n positions with random values from the rest
                 var summe = 0.0
                 for (i in 0 until n) {
                     val j = i + zufall.nextInt(feld.size - i)
@@ -75,8 +75,8 @@ object Zufallsdepots {
         return aus
     }
 
-    // Verteilung der Zufallsdepots gegen die Auswahl. auswahlMonate: Monatsrenditen der Auswahl in denselben Monaten,
-    // nettoMonate dieselben nach Kosten (optional). null bei weniger als zwoelf Monaten oder ungleicher Laenge.
+    // Distribution of the random portfolios against the selection. auswahlMonate: monthly returns of the selection in the same months,
+    // nettoMonate the same after costs (optional). null with fewer than twelve months or unequal length.
     fun verteilung(
         renditen: List<List<Double>>, auswahlMonate: List<Double>, groesse: Int, anzahl: Int = ANZAHL, startwert: Long = STARTWERT,
         nettoMonate: List<Double>? = null,

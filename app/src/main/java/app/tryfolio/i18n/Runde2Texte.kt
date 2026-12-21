@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen nach der zweiten Testrunde (0.81). Ein Schlüssel je Text, Platzhalter {0}, {1}; der Test
-// vergleicht beide Sprachen.
+// Texts of the corrections after the second test round (0.81). One key per text, placeholders {0}, {1}; the test
+// compares both languages.
 internal object Runde2Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -12,15 +12,15 @@ internal object Runde2Texte {
         return t
     }
 
-    // In der gewählten Sprache
+    // In the chosen language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Suche
+        // Search
         "su.meintest" to "Meintest du",
-        // Orderfenster
+        // Order window
         "tk.zu" to "Börse zu: Markt-Order erst nach Öffnung. Limit, Stopp und Trailing warten und laufen ab Öffnung um {0} (Ortszeit der Börse).",
         "tk.zuOhne" to "Börse zu: Markt-Order erst nach Öffnung. Limit, Stopp und Trailing warten und laufen ab Öffnung.",
         "tk.zuDerivat" to "Für Hebelprodukte gelten die Handelszeiten der Derivate.",
@@ -28,23 +28,23 @@ internal object Runde2Texte {
         "tk.limitTief" to "Dein Limit liegt {0} unter dem Geldkurs. Prüfe den Preis vor dem Absenden.",
         "tk.limitWartetKauf" to "Dein Limit liegt {0} unter dem Briefkurs. Die Order wird erst ausgeführt, wenn der Kurs auf {1} fällt.",
         "tk.limitWartetVerkauf" to "Dein Limit liegt {0} über dem Geldkurs. Die Order wird erst ausgeführt, wenn der Kurs auf {1} steigt.",
-        // Devisen
+        // Foreign exchange
         "fx.zu" to "Devisenmarkt geschlossen. Handel ab Sonntag 22 Uhr UTC.",
         "fx.entspricht" to "entspricht {0} {1}",
         "fx.haelst" to "Du hältst",
         "fx.gezahlt" to "Dafür gezahlt",
         "fx.tauschKauf" to "Euro gegen {0} tauschen, Kurs in {0} je 1 €",
         "fx.tauschVerkauf" to "{0} gegen Euro tauschen, Kurs in {0} je 1 €",
-        // Depotverlauf
+        // Portfolio history
         "kz.abTagen" to "ab {0} Tagen",
         "dv.wertpapiere" to "Wertpapiere im Depot",
-        // Effizienzgrenze
+        // Efficient frontier
         "g.kurz" to "Nur {0} von {1} Positionen haben Kurse über den ganzen Zeitraum ({2}). Nötig sind mindestens {3}.",
         "g.nichts" to "Mit diesen Kursen lässt sich keine Effizienzgrenze berechnen.",
-        // Portfolio-Backtest
+        // Portfolio backtest
         "bt.depot" to "Deine heutige Mischung, zurückgerechnet",
         "bt.hinweis" to "Rückrechnung deiner heutigen Mischung über die Kursgeschichte, kein Ergebnis deines Depots.",
-        // Analysten
+        // Analysts
         "an.zielQuelle" to "Aktienseite: Kursziel {0} aus {1} Einschätzungen. Diese Tabelle: Mittel der letzten Urteile von {2} Häusern mit Kursziel.",
         "an.zielHaeuser" to "Kursziel im Schnitt aus den letzten Urteilen von {0} Häusern mit Kursziel.",
         "an.kursziel" to "Mittleres Kursziel der Analysten {0}",
@@ -58,16 +58,16 @@ internal object Runde2Texte {
         "an.q.haus1" to "1 Haus",
         "an.q.stand" to "Stand {0}",
         "an.q.aus" to "aus {0} Häusern",
-        // Notiz
+        // Note
         "nz.ort" to "Bleibt bei diesem Wert. Eine Notiz zu einer einzelnen Order steht im Orderfenster.",
-        // Glocke
+        // Bell
         "al.weitere" to "Mitteilungen",
-        // Optionen
+        // Options
         "op.liste" to "Optionsscheine kaufen und verkaufen",
         "op.maxpain" to "Kurs, bei dem die Optionen dieses Verfalls insgesamt am wenigsten wert wären.",
         "op.seite" to "Gekauft oder verkauft: Der letzte Preis lag nahe am Brief- oder am Geldkurs. Dazwischen bleibt die Seite unklar.",
         "op.tief" to "tief im Geld, eher kein Richtungssignal",
-        // Zugänge
+        // Access credentials
         "zg.frei" to "Alles hier ist freiwillig. Die App läuft ohne.",
         // Copytrading
         "cp.invZeile" to "{0}  {2} Positionen  {3}",

@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Wer einen Wert handelt: Richtung je Person, Investoren nach dem Quartalsvergleich, Tendenz.
+// Who trades a security: direction per person, investors by the quarterly comparison, tendency.
 class HandelndeTest {
 
     private val tag = 86_400_000L
@@ -26,7 +26,7 @@ class HandelndeTest {
             )),
             Handelnde.Person(Handelnde.Gruppe.SENAT, "b", "Person B", listOf(
                 g("XYZ", Kongress.Art.TEILVERKAUF, 40, 15_001, 50_000),
-                // Optionen und alte Geschaefte zaehlen nicht
+                // Options and old transactions do not count
                 g("XYZ", Kongress.Art.KAUF, 41, 1_000_001, 5_000_000, typ = "OP"),
                 g("XYZ", Kongress.Art.KAUF, 400, 1_000_001, 5_000_000),
             )),

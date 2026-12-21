@@ -11,8 +11,8 @@ import app.tryfolio.market.MempoolSpaceApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Bitcoin-On-Chain-Kennzahlen ueber die offene mempool.space API (Gebuehren, Mempool-Auslastung, Hashrate und
-// Schwierigkeit). Erscheint auf der Bitcoin-Seite im Krypto-Hintergrund sowie im Bereich Krypto entdecken.
+// Bitcoin on-chain metrics via the open mempool.space API (fees, mempool load, hashrate and
+// difficulty). Appears on the Bitcoin page in the crypto background and in the discover crypto area.
 internal val MEMPOOL_QUELLE = QuelleLink(MempoolSpaceApi.QUELLE_NAME, MempoolSpaceApi.QUELLE_URL)
 
 private fun btcText(de: String, en: String): String = if (I18n.lang == Lang.DE) de else en
@@ -126,7 +126,7 @@ private fun bitcoinOnChainModell(d: MempoolSpaceApi.BitcoinOnChain, gross: Boole
     )
 }
 
-// Auf der Bitcoin-Wertpapierseite im Abschnitt Hintergrund.
+// On the Bitcoin security page in the background section.
 @Composable
 internal fun BitcoinOnChainKarte(symbol: String, merker: SeitenMerker?) {
     if (!MempoolSpaceApi.istBitcoin(symbol)) return
@@ -143,7 +143,7 @@ internal fun BitcoinOnChainKarte(symbol: String, merker: SeitenMerker?) {
     ModellAusgabe(merker, "kybtc", modell)
 }
 
-// Im Bereich Krypto entdecken neben Stablecoins und TVL.
+// In the discover crypto area next to stablecoins and TVL.
 @Composable
 internal fun BitcoinOnChainMarktKarte(daten: MempoolSpaceApi.BitcoinOnChain) {
     val modell = remember(daten, I18n.lang) { bitcoinOnChainModell(daten, gross = false) }

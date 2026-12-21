@@ -12,7 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 
-// Import von ETF-Bestandslisten (iShares, Xtrackers, Vanguard) und ihre Wirkung auf die Rueckwaertssuche.
+// Import of ETF holdings lists (iShares, Xtrackers, Vanguard) and its effect on the reverse search.
 class Import084EtfTest {
     private fun datei(vararg pfade: String): File = pfade.map { File(it) }.first { it.exists() }
     private fun probe(name: String) =
@@ -48,7 +48,7 @@ class Import084EtfTest {
         val b = e.daten
         assertEquals(listOf("AAPL", "MSFT", "SAP", "NOVOB", "NVDA", "ASML"), b.positionen.map { it.ticker })
         assertEquals(5.2, b.positionen[0].gewicht, 1e-9)
-        // Kaputte Zeile mit Zeilennummer der Datei (Vorspann zaehlt mit), Kasse und Fusszeile sind keine Fehler
+        // Broken row with the file's line number (preamble counts), cash and footer are not errors
         assertEquals(1, e.fehler.size)
         assertEquals(13, e.fehler[0].zeile)
         assertEquals("gewicht", e.fehler[0].grund)
@@ -75,7 +75,7 @@ class Import084EtfTest {
         assertEquals(';', v.tabelle.trenner)
         val e = ImportEtf.lesen(v, "XDWD", "Xtrackers MSCI World")
         assertEquals(5, e.daten.positionen.size)
-        // Anteil 0,0512 wird 5,12 Prozent
+        // Share 0.0512 becomes 5.12 percent
         assertEquals(5.12, e.daten.positionen[0].gewicht, 1e-9)
         assertEquals("US0378331005", e.daten.positionen[0].isin)
         assertEquals(1, e.fehler.size)
@@ -113,13 +113,13 @@ class Import084EtfTest {
         val b = lesen("ishares_world_en.csv", "EUNL").daten
         val d = EtfRueckwaerts.zusammen(basis, listOf(b))!!
         val t = EtfRueckwaerts.finden(d, "AAPL", "Apple")
-        // EUNL kommt aus dem Import (5,2) statt aus der Datei (9,0), VWCE bleibt
+        // EUNL comes from the import (5.2) instead of the file (9.0), VWCE stays
         assertEquals(listOf("EUNL" to 5.2, "VWCE" to 4.0), t.map { it.etf to it.gewicht })
         assertTrue(t.first().name.startsWith("iShares Core"))
-        // SAP.DE: Datei kennt VWCE, der Import fuehrt SAP ohne Endung
+        // SAP.DE: the file knows VWCE, the import lists SAP without a suffix
         val s = EtfRueckwaerts.finden(d, "SAP.DE", "SAP SE")
         assertEquals(setOf("EUNL", "VWCE"), s.map { it.etf }.toSet())
-        // Ohne Import bleibt alles beim Alten
+        // Without an import everything stays as before
         assertEquals(basis, EtfRueckwaerts.zusammen(basis, emptyList()))
     }
 
@@ -127,7 +127,7 @@ class Import084EtfTest {
         val ordner = kotlin.io.path.createTempDirectory("b36etf").toFile()
         try {
             EigeneImporte.einrichten(ordner)
-            // Ohne selbst geholte Positionen (die App holt sie nur mit Yahoo) gibt es zuerst keine Daten
+            // Without self-fetched holdings (the app only fetches them with Yahoo) there is no data at first
             val vorher = EtfRueckwaerts.aktuell()
             assertTrue(vorher == null || EtfRueckwaerts.finden(vorher, "ASML").none { it.etf == "ZZETF" })
             val s = ImportFormate.oeffnen(ImportFormate.ETF, "ZZETF_holdings.csv", probe("ishares_world_en.csv"))!!
@@ -138,7 +138,7 @@ class Import084EtfTest {
             assertEquals(6, s.speichern())
             val nachher = EtfRueckwaerts.aktuell()!!
             assertTrue(EtfRueckwaerts.finden(nachher, "ASML", "ASML Holding").any { it.etf == "ZZETF" && Math.abs(it.gewicht - 1.7) < 1e-9 })
-            // Neu eingerichtet (App-Neustart): der Import ist noch da
+            // Set up again (app restart): the import is still there
             EigeneImporte.einrichten(ordner)
             assertEquals(1, EigeneImporte.eintraegeDer(EigeneImporte.Art.ETF).size)
             assertTrue(EtfRueckwaerts.finden(EtfRueckwaerts.aktuell()!!, "ASML", "ASML Holding").any { it.etf == "ZZETF" })
@@ -155,12 +155,12 @@ class Import084EtfTest {
         val m0 = s.modell()
         val gewicht = m0.felder.first { it.id == "gewicht" }
         assertTrue(gewicht.spalte >= 0)
-        // Gewicht auf die Spalte Shares umbiegen
+        // Repoint weight to the column Shares
         val shares = m0.spalten.indexOf("Shares")
         s.spalte("gewicht", shares)
         val m1 = s.modell()
         assertEquals(shares, m1.felder.first { it.id == "gewicht" }.spalte)
-        // Ohne Pflichtfeld kein Import
+        // No import without a required field
         s.spalte("gewicht", null)
         assertFalse(s.modell().bereit)
     }

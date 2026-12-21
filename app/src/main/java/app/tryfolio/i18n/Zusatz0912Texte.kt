@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 09.12.2026 (G5): freier Betrag und Restabweichung beim Zukaufen (Umschichten), Dividenden in 5, 10 und 20 Jahren
-// (Dividendenkalender), Rendite nach Aktienverguetung und Netto-Aktionaersrendite (Kapitalverwendung).
-// Ein Schluessel je Text, Platzhalter {0}, {1}, {2}; der Test vergleicht beide Sprachen.
+// Texts of 09.12.2026 (G5): free amount and remaining deviation when buying more (rebalancing), dividends in 5, 10 and 20 years
+// (dividend calendar), return after stock-based compensation and net shareholder yield (capital allocation).
+// One key per text, placeholders {0}, {1}, {2}; the test compares both languages.
 internal object Zusatz0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {

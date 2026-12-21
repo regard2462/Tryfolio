@@ -8,8 +8,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Gemessene Staerken und Aussagen „in N von M“: Rezessionswahrscheinlichkeit der New York Fed gegen die Einbrueche des
-// S&P 500 und gegen die Rezessionen, als Eingang des Gesamtausblicks; Kreditanstieg gegen Finanzkrisen.
+// Measured strengths and statements „in N von M“ (in N of M): recession probability of the New York Fed against the slumps of the
+// S&P 500 and against the recessions, as an input of the overall outlook; credit growth against financial crises.
 class Fassung078MessungTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -17,7 +17,7 @@ class Fassung078MessungTest {
     private fun m(j: Int, mo: Int) = RezessionNyFed.monat(j, mo)
     private fun tag(j: Int, mo: Int, t: Int) = LocalDate.of(j, mo, t).toEpochDay().toInt()
 
-    // Reihe ab 2000-01 mit 10 %, erste zwoelf Monate ohne Wert; ueber 30 % gesehen in 2002-03..2002-05 (Zeilen 2003-03..2003-05)
+    // Series from 2000-01 at 10 %, first twelve months without a value; above 30 % seen in 2002-03..2002-05 (rows 2003-03..2003-05)
     private fun reihe(): RezessionNyFed.Reihe {
         val von = m(2000, 1)
         val p = MutableList<Double?>(m(2009, 12) - von + 1) { 10.0 }
@@ -28,23 +28,23 @@ class Fassung078MessungTest {
 
     @Test fun zeigteImFenster() {
         val r = reihe()
-        // Fenster vor 2003-01: gesehen 2002-01..2002-12, darin 2002-03..2002-05 ueber 30
+        // Window before 2003-01: seen 2002-01..2002-12, within it 2002-03..2002-05 above 30
         assertEquals(true, NyFedMessung.zeigte(r, m(2003, 1), 30.0))
-        // Fenster vor 2002-03: gesehen 2001-03..2002-02, noch nicht
+        // Window before 2002-03: seen 2001-03..2002-02, not yet
         assertEquals(false, NyFedMessung.zeigte(r, m(2002, 3), 30.0))
-        // Erster Monat mit Warnung im Fenster ist 2002-04, letzter 2003-05
+        // First month with a warning in the window is 2002-04, last 2003-05
         assertEquals(true, NyFedMessung.zeigte(r, m(2002, 4), 30.0))
         assertEquals(true, NyFedMessung.zeigte(r, m(2003, 5), 30.0))
         assertEquals(false, NyFedMessung.zeigte(r, m(2003, 6), 30.0))
-        // Genau auf der Schwelle zaehlt nicht
+        // Exactly on the threshold does not count
         assertEquals(false, NyFedMessung.zeigte(r, m(2003, 1), 45.0))
-        // Vor 1999-06 fehlen Werte
+        // Values missing before 1999-06
         assertNull(NyFedMessung.zeigte(r, m(1999, 6), 30.0))
     }
 
     @Test fun grundquoteUndTreffer() {
         val r = reihe()
-        // Gesehen wird von 2000-01 bis 2008-12; volle Fenster haben die Monate 2001-01 bis 2009-01 (97), 14 davon mit Warnung
+        // Seen from 2000-01 to 2008-12; full windows have the months 2001-01 to 2009-01 (97), 14 of them with a warning
         assertEquals(14.0 / 97, NyFedMessung.grundquote(r, 30.0)!!, 1e-12)
         val e = NyFedMessung.einbrueche(r, listOf(tag(2002, 12, 15), tag(2006, 7, 3), tag(1999, 3, 1)), 30.0)!!
         assertEquals(1, e.treffer)
@@ -65,7 +65,7 @@ class Fassung078MessungTest {
     }
 
     @Test fun stufeAusMessung() {
-        // unter fuenf Faellen keine Messung, unter zehn hoechstens Stufe 2
+        // below five cases no measurement, below ten at most level 2
         assertNull(AusblickStaerke.ausMessung(4, 4, 0.1))
         assertEquals(AusblickStaerke.Staerke(2, true), AusblickStaerke.ausMessung(9, 9, 0.1))
         assertEquals(AusblickStaerke.Staerke(4, true), AusblickStaerke.ausMessung(10, 10, 0.1))
@@ -76,14 +76,14 @@ class Fassung078MessungTest {
         assertEquals(AusblickStaerke.Staerke(3, true), AusblickStaerke.ausMessung(5, 10, 0.3))
     }
 
-    // ------------------------------------------------------------ mitgelieferte Dateien
+    // ------------------------------------------------------------ bundled files
 
     private val nyFed: RezessionNyFed.Reihe by lazy { RezessionNyFed.lesen(text(RezessionNyFed.DATEI))!! }
     private val warn: WarnRueckblick.Datei by lazy { WarnRueckblick.lesen(text("indikatoren/warnzeichen_rueckblick.json"))!! }
 
     @Test fun nyFedGegenEinbruecheDesSp500() {
         val hochs = NyFedMessung.hochs(warn)
-        // Zwoelf Einbrueche ab 20 % seit 1928, zehn davon mit Werten der Reihe davor
+        // Twelve slumps of 20 % or more since 1928, ten of them with values of the series before
         assertEquals(12, hochs.size)
         val e = NyFedMessung.einbrueche(nyFed, hochs)!!
         assertEquals(30.0, e.schwelle, 0.0)
@@ -91,7 +91,7 @@ class Fassung078MessungTest {
         assertEquals(4, e.treffer)
         assertEquals(1961, e.abJahr)
         assertEquals(0.30, e.grund, 0.01)
-        // Nachgezaehlt: Hochs, vor denen der gesehene Wert in den zwoelf Monaten davor ueber 30 % lag
+        // Recounted: highs before which the value seen was above 30 % in the twelve months before
         val treffer = hochs.count { h ->
             val d = LocalDate.ofEpochDay(h.toLong())
             val k = m(d.year, d.monthValue)
@@ -105,22 +105,22 @@ class Fassung078MessungTest {
         val n = NyFedMessung.rezessionen(nyFed)!!
         assertEquals(9, n.von)
         assertEquals(8, n.treffer)
-        // dieselbe Zaehlung wie die Trefferbilanz der Anzeige
+        // the same count as the display's track record
         val b = RezessionNyFed.bilanz(nyFed)!!
         assertEquals(b.treffer, n.treffer)
         assertEquals(b.von, n.von)
     }
 
     @Test fun staerkeImAusblickGemessen() {
-        // 4 von 10 gegen eine Grundquote von 30 %: Vorsprung 10 Punkte, Stufe 2
+        // 4 of 10 against a base rate of 30 %: lead 10 points, level 2
         assertEquals(AusblickStaerke.Staerke(2, true), AusblickStaerke.fuerSignal(NyFedMessung.SCHLUESSEL, null, warn, nyFed))
-        // Ohne Reihe oder ohne Rueckblick bleibt die Stufe gesetzt
+        // Without a series or without a review the level stays set
         val gesetzt = AusblickStaerke.fuerSignal(NyFedMessung.SCHLUESSEL, null, warn, null)
         assertEquals(false, gesetzt.gemessen)
         assertEquals(false, AusblickStaerke.fuerSignal(NyFedMessung.SCHLUESSEL, null, null, nyFed).gemessen)
-        // Das Gewicht im Gesamtausblick entspricht der gemessenen Stufe
+        // The weight in the overall outlook corresponds to the measured level
         assertEquals(2, gesetzt.stufe)
-        // Andere Signale bleiben, wie sie waren
+        // Other signals stay as they were
         assertEquals(false, AusblickStaerke.fuerSignal("rezession", null, warn, nyFed).gemessen)
     }
 
@@ -131,7 +131,7 @@ class Fassung078MessungTest {
         assertEquals(Ausblickgesamt.quelle("rezession").gruppe, q.gruppe)
         assertNotNull(q.gruppe)
         fun b(k: String, r: Tendenz.Richtung) = Ausblickgesamt.Beitrag(k, k, Tendenz.AKTIEN, r)
-        // Wetten und Zinskurve zaehlen als eine Einheit; allein traegt die Zinskurve ihr eigenes Gewicht
+        // Bets and yield curve count as one unit; alone the yield curve carries its own weight
         val beide = Ausblickgesamt.einheiten(listOf(b("rezession", Tendenz.Richtung.BULLISH), b(NyFedMessung.SCHLUESSEL, Tendenz.Richtung.BEARISH)))
         assertEquals(1, beide.size)
         assertEquals(2, beide[0].mitglieder)
@@ -140,18 +140,18 @@ class Fassung078MessungTest {
         val allein = Ausblickgesamt.einheiten(listOf(b(NyFedMessung.SCHLUESSEL, Tendenz.Richtung.BEARISH)))
         assertEquals(0.6, allein[0].gewicht, 1e-9)
         assertEquals(Tendenz.Richtung.BEARISH, allein[0].richtung)
-        // Heutiger Wert der Datei
+        // Today's value of the file
         val (_, p) = RezessionNyFed.aktuell(nyFed)!!
         assertEquals(if (p > 30.0) Tendenz.Richtung.BEARISH else Tendenz.Richtung.NEUTRAL, NyFedMessung.lage(p).richtung)
     }
 
-    // ------------------------------------------------------------ Kreditanstieg
+    // ------------------------------------------------------------ Credit growth
 
     private fun land(a3: String, von: Int, kredit: List<Double?>, krisen: List<Int>) =
         HistorieJst.Land(a3, von, emptyMap(), kredit, krisen)
 
     @Test fun kreditBeispiel() {
-        // Land A: Kredit steigt von 2000 bis 2005 um 25 Punkte, danach flach; Krise 2008
+        // Country A: credit rises by 25 points from 2000 to 2005, then flat; crisis 2008
         val a = land("AAA", 2000, listOf(50.0, 55.0, 60.0, 65.0, 70.0, 75.0, 75.0, 75.0, 75.0, 75.0, 75.0, null, 80.0, 80.0, 80.0, 80.0), listOf(2008))
         assertEquals(25.0, KreditMessung.anstieg(a, 2005)!!, 1e-9)
         assertEquals(20.0, KreditMessung.anstieg(a, 2006)!!, 1e-9)
@@ -161,14 +161,14 @@ class Fassung078MessungTest {
         assertNull(KreditMessung.anstieg(a, 2016))
         val d = HistorieJst.Datei("2026-11-12", 2015, mapOf("AAA" to a), emptyList(), "")
         val b = KreditMessung.bilanz(d)!!
-        // Gezaehlt werden 2005 bis 2010 (2011 und 2016 ohne Wert, ab 2011 fehlen Folgejahre bis 2015)
+        // 2005 to 2010 are counted (2011 and 2016 without a value, from 2011 follow-up years up to 2015 are missing)
         assertEquals(6, b.alle)
         assertEquals(2005, b.von)
         assertEquals(2010, b.bis)
-        // Anstieg ab 20 Punkten: 2005 und 2006, beide mit der Krise 2008 in den fuenf Jahren danach
+        // Rise of 20 points or more: 2005 and 2006, both with the 2008 crisis in the five years after
         assertEquals(2, b.faelle)
         assertEquals(2, b.mitKrise)
-        // Ueber alle Jahre: 2005, 2006, 2007 sehen 2008 in den Folgejahren, 2008 bis 2010 nicht (das Krisenjahr selbst zaehlt nicht)
+        // Across all years: 2005, 2006, 2007 see 2008 in the following years, 2008 to 2010 do not (the crisis year itself does not count)
         assertEquals(3, b.alleMitKrise)
         assertEquals(1.0, b.quote, 1e-9)
         assertEquals(0.5, b.grund, 1e-9)
@@ -181,7 +181,7 @@ class Fassung078MessungTest {
         assertEquals(18, b.laender)
         assertTrue(b.faelle > 100 && b.mitKrise in 1..b.faelle)
         assertTrue(b.bis <= d.ende - KreditMessung.JAHRE)
-        // Nachgezaehlt
+        // Recounted
         var faelle = 0
         var mit = 0
         for (l in d.laender.values) for (i in 5 until l.kredit.size) {

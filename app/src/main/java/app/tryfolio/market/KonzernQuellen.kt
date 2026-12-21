@@ -9,15 +9,15 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Konzern und Leitung: reine Leser der Quellen. GLEIF (direkte Toechter, CC0), Wikidata (Leitung P169, P488, P3320, P1037 und
-// Toechter P355, CC0) und die Meldungen der SEC (Form 4) fuer die Fuehrung von US-Werten. Die Abrufe stehen in KonzernLader.kt.
+// Group and management: pure readers of the sources. GLEIF (direct subsidiaries, CC0), Wikidata (management P169, P488, P3320, P1037 and
+// subsidiaries P355, CC0) and the SEC filings (Form 4) for the management of US stocks. The fetches are in KonzernLader.kt.
 object KonzernQuellen {
 
-    // ------------------------------------------------------------ GLEIF: direkte Toechter
+    // ------------------------------------------------------------ GLEIF: direct subsidiaries
 
     const val GLEIF_SEITE = 200
 
-    // Hoechstens so viele Seiten je Abruf (200 Datensaetze je Seite)
+    // At most this many pages per fetch (200 records per page)
     const val GLEIF_SEITEN = 8
 
     fun kinderAdresse(lei: String, seite: Int) = "${Gleif.BASIS}/lei-records/$lei/direct-children?page%5Bsize%5D=$GLEIF_SEITE&page%5Bnumber%5D=$seite"
@@ -28,8 +28,8 @@ object KonzernQuellen {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Eine Seite der Liste direct-children: Kennung, lesbarer Name, Land der Rechtsordnung. Nur aktive Rechtstraeger. firma: Name
-    // der Firma, dessen Schreibweise der Name uebernimmt ("RWE Investco" statt "Rwe Investco").
+    // A page of the list direct-children: identifier, readable name, country of jurisdiction. Only active legal entities. firma: name
+    // of the company whose spelling the name adopts ("RWE Investco" instead of "Rwe Investco").
     fun kinderLesen(text: String, firma: String): Kinder? = runCatching {
         val o = json.parseToJsonElement(text).jsonObject
         val daten = o["data"] as? JsonArray ?: return null
@@ -58,8 +58,8 @@ object KonzernQuellen {
     private const val MAX_MITGLIEDER = 15
     private const val MAX_TOECHTER_WD = 80
 
-    // Aktuelle Amtstraeger aus den Aussagen einer Firma: CEO (P169), Vorsitz (P488), Board-Mitglieder (P3320), Direktor (P1037).
-    // Aussagen mit Endzeitpunkt gelten nicht mehr. seit ist das Jahr des Beginns, leer ohne Angabe.
+    // Current office holders from the statements of a company: CEO (P169), chair (P488), board members (P3320), director (P1037).
+    // Statements with an end time no longer apply. seit is the start year, empty if not stated.
     fun leitungLesen(claims: JsonObject?): List<WdPerson> {
         fun lies(prop: String, rolle: String): List<WdPerson> =
             app.tryfolio.market.FirmaGeschichte.aussagen(claims, prop).filter { it.ende == null && it.id != null }
@@ -68,18 +68,18 @@ object KonzernQuellen {
             lies("P3320", Konzern.Rolle.MITGLIED).take(MAX_MITGLIEDER) + lies("P1037", Konzern.Rolle.LEITUNG)
     }
 
-    // Personen mit Namen: gleiche Kennung mit mehreren Rollen wird eine Person. namen: Beschriftungen (Kennung zu Name).
+    // Persons with names: same identifier with several roles becomes one person. namen: labels (identifier to name).
     fun personen(liste: List<WdPerson>, namen: Map<String, String>): List<Konzern.Person> =
         liste.groupBy { it.id }.mapNotNull { (id, l) ->
             val name = namen[id]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            // Das Jahr gehoert zur Rolle, die im Kasten steht: Vorsitz vor CEO vor Leitung vor Mitglied. Sonst stuende beim
-            // Vorsitz das Jahr eines CEO-Amts, das die Pruefung gegen die SEC spaeter entfernt.
+            // The year belongs to the role shown in the box: chair before CEO before management before member. Otherwise the
+            // chair would carry the year of a CEO office that the check against the SEC later removes.
             val reihe = listOf(Konzern.Rolle.VORSITZ, Konzern.Rolle.CEO, Konzern.Rolle.LEITUNG, Konzern.Rolle.MITGLIED)
             val seit = l.minByOrNull { reihe.indexOf(it.rolle).let { i -> if (i < 0) reihe.size else i } }?.seit.orEmpty()
             Konzern.Person(name, id, l.map { it.rolle }.distinct(), seit = seit)
         }
 
-    // Aktuelle Toechter (P355) mit Anteil (P1107, Bruchteil, hier in Prozent) und Kuerzel (P249 an der Aussage)
+    // Current subsidiaries (P355) with share (P1107, fraction, here in percent) and ticker (P249 on the statement)
     fun toechterLesen(claims: JsonObject?): List<WdTochter> =
         app.tryfolio.market.FirmaGeschichte.aussagen(claims, "P355").filter { it.ende == null && it.id != null }.distinctBy { it.id }
             .take(MAX_TOECHTER_WD).map { a -> WdTochter(a.id!!, a.anteil?.takeIf { it > 0.0 && it <= 1.0 }?.let { it * 100.0 }, a.ticker?.takeIf { it.isNotBlank() }) }
@@ -90,15 +90,15 @@ object KonzernQuellen {
             Konzern.Tochter(name, land[t.id].orEmpty(), t.anteil, t.ticker.orEmpty(), qid = t.id)
         }
 
-    // ------------------------------------------------------------ SEC: Fuehrung aus den Meldungen (Form 4)
+    // ------------------------------------------------------------ SEC: management from the filings (Form 4)
 
-    // Fuehrung und Board eines US-Werts aus seinen Meldungen von Insidern: Name und Amtsbezeichnung der juengsten Meldung je Person.
-    // Zeilen der Nasdaq tragen keine Amtsbezeichnung und zaehlen nicht. Rolle S (Spitze) und F (Fuehrung) sind Officers, A Directors.
+    // Management and board of a US stock from its insider filings: name and title of the latest filing per person.
+    // Nasdaq rows carry no title and do not count. Role S (top) and F (management) are officers, A directors.
     private val EINZELAMT = Regex("chief [a-z]+ officer")
 
-    // Fuehrung deutscher Emittenten aus den Eigengeschaeften bei der BaFin: Personen der letzten 18 Monate vor der juengsten Meldung
-    // des Werts (gleiche ISIN), Vorstand als Leitung, Aufsichtsrat als Mitglied, sonstige Fuehrungspersonen als Officer; nahestehende
-    // Personen zaehlen nicht. Namen der BaFin (Nachname, Vorname) kommen mit Vorname zuerst.
+    // Management of German issuers from the managers' transactions at BaFin: persons of the last 18 months before the latest filing
+    // of the security (same ISIN), executive board as management, supervisory board as member, other managers as officer; closely
+    // associated persons do not count. BaFin names (last name, first name) are put first name first.
     fun fuehrungAusBafin(geschaefte: List<Bafin.Geschaeft>, isin: String): List<Konzern.Person> {
         if (isin.isBlank()) return emptyList()
         fun tag(x: String) = runCatching { java.time.LocalDate.parse(x.take(10)) }.getOrNull()
@@ -126,8 +126,8 @@ object KonzernQuellen {
         val je = LinkedHashMap<String, Konzern.Person>()
         val aemter = HashSet<String>()
         val sortiert = geschaefte.sortedByDescending { it.d }
-        // Wer seit mehr als 18 Monaten vor der juengsten Meldung des Werts nichts mehr gemeldet hat, ist meist ausgeschieden (Runde 13, 2019:
-        // der fruehere CEO stand weiter im Board). Directors melden mindestens einmal im Jahr, wenn sie Aktien erhalten.
+        // Whoever has reported nothing for more than 18 months before the latest filing of the security has usually left (round 13, 2019:
+        // the former CEO was still on the board). Directors report at least once a year when they receive shares.
         val neuest = sortiert.firstOrNull { it.k.equals(symbol, true) && !it.a.startsWith(NasdaqInsider.KENNUNG) }?.d?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
         for (g in sortiert) {
             if (!g.k.equals(symbol, true) || g.a.startsWith(NasdaqInsider.KENNUNG) || g.p.isBlank()) continue
@@ -136,9 +136,9 @@ object KonzernQuellen {
             val name = app.tryfolio.engine.InsiderAnzeige.person(g.p)
             val rollen = Konzern.rollenAusTitel(g.t, g.r == "A")
             if (rollen.isEmpty()) continue
-            // Die juengste Meldung einer Person gilt, aeltere Aemter bleiben aussen vor
+            // A person's latest filing applies, older offices are left out
             if (je.keys.any { Konzern.gleichePerson(it, name) }) continue
-            // Ein Amt mit einem Platz ("Chief Accounting Officer") hat einen Inhaber: die juengste Meldung gilt, der Vorgaenger entfaellt
+            // An office with one seat ("Chief Accounting Officer") has one holder: the latest filing applies, the predecessor is dropped
             val einzelamt = EINZELAMT.find(g.t.lowercase())?.value?.takeIf { !g.t.lowercase().contains("co-") }
             if (einzelamt != null && !aemter.add(einzelamt)) continue
             je[name] = Konzern.Person(name, rollen = rollen, titel = g.t.take(80))
@@ -146,16 +146,16 @@ object KonzernQuellen {
         return je.values.toList()
     }
 
-    // Wer nicht mehr zur Leitung gehoert: Personen mit Meldungen, deren juengste mehr als 18 Monate vor der juengsten Meldung des
-    // Werts liegt (und die keine juengere Rolle haben), sowie Personen, deren Abgang eine Meldung 8-K Item 5.02 nennt und nach deren Tag
-    // sie nichts mehr gemeldet haben. abgaenge: Name (Vorname zuerst) und Tag (JJJJ-MM-TT) aus den Abgangsmeldungen. Namen wie in fuehrungAusMeldungen
-    // (Vorname zuerst); Wikidata fuehrt solche Personen oft ohne Enddatum weiter (Intel: Gelsinger stand weiter im Board).
+    // Who no longer belongs to management: persons with filings whose latest is more than 18 months before the latest filing of the
+    // security (and who have no newer role), as well as persons whose departure a filing 8-K Item 5.02 names and after whose day
+    // they have reported nothing more. abgaenge: name (first name first) and day (YYYY-MM-DD) from the departure filings. Names as in
+    // fuehrungAusMeldungen (first name first); Wikidata often carries such persons on without an end date (Intel: Gelsinger was still on the board).
     fun ausgeschiedene(geschaefte: List<SecInsider.Geschaeft>, symbol: String, abgaenge: List<Pair<String, String>> = emptyList()): List<String> {
         fun tag(x: String) = runCatching { java.time.LocalDate.parse(x.take(10)) }.getOrNull()
         val eigene = geschaefte.filter { it.k.equals(symbol, true) && !it.a.startsWith(NasdaqInsider.KENNUNG) && it.p.isNotBlank() }
         val neuest = eigene.maxOfOrNull { it.d }?.let { tag(it) }
         val aktiv = fuehrungAusMeldungen(geschaefte, symbol).map { it.name }
-        // Letzte Meldung je Person (Vorname zuerst)
+        // Last filing per person (first name first)
         val letzte = LinkedHashMap<String, java.time.LocalDate>()
         for (g in eigene) {
             if (g.r != "S" && g.r != "F" && g.r != "A") continue

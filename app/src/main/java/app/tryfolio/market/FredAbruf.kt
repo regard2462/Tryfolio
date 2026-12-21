@@ -5,9 +5,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
-// Abrufe von FRED und ALFRED: Die Bedingungen verbieten Speichern und Zwischenspeichern. Gleichzeitige Anfragen mit
-// demselben Schluessel (mehrere Teile einer Ansicht bauen sich zugleich auf) teilen sich einen Abruf; nach seinem Ende
-// bleibt nichts zurueck, die naechste Anfrage ruft neu ab.
+// Fetches from FRED and ALFRED: the terms forbid storing and caching. Simultaneous requests with
+// the same key (several parts of a view build up at the same time) share one fetch; after it ends
+// nothing remains, the next request fetches again.
 object FredAbruf {
     private val laufend = HashMap<String, CompletableDeferred<Any?>>()
 
@@ -32,12 +32,12 @@ object FredAbruf {
             val r = runCatching { d.await() }
             if (r.isSuccess) return r.getOrThrow() as T
             val f = r.exceptionOrNull()
-            // Brach der erste Abruf ab, versucht dieser selbst; jeder andere Fehler gilt auch hier
+            // If the first fetch was aborted, this one tries itself; every other error applies here too
             if (f is CancellationException && currentCoroutineContext().isActive) continue
             throw f!!
         }
     }
 
-    // Zahl der gerade laufenden geteilten Abrufe (fuer Tests: nach dem Ende ist es null)
+    // Number of shared fetches currently running (for tests: after the end it is zero)
     internal fun laufende(): Int = synchronized(laufend) { laufend.size }
 }

@@ -10,7 +10,7 @@ import org.junit.Test
 import java.time.YearMonth
 import java.time.ZoneOffset
 
-// Rendite wie in Portfolio Performance: Wertpapiere und Cash, Geld von aussen, Kapitalbilanz.
+// Return as in Portfolio Performance: securities and cash, money from outside, capital balance.
 class PerformanceanalyseTest {
 
     private val h = 3_600_000L
@@ -19,8 +19,8 @@ class PerformanceanalyseTest {
     private fun tx(id: String, ts: Long, type: TxType, amount: Double, qty: Double = 0.0, price: Double = 0.0, tax: Double = 0.0, tag: String = "") =
         Transaction(id, ts, type, id, amount = amount, qty = qty, price = price, tax = tax, symbol = "AAA", key = "AAA", tag = tag)
 
-    // 1000 eingezahlt, 10 Stueck zu 50 gekauft (1 Gebuehr), Kurs steigt auf 55 und 60,50. Zwischendurch 100 eingezahlt
-    // und 10 Dividende (2,50 Steuer)
+    // 1000 paid in, 10 shares bought at 50 (1 fee), price rises to 55 and 60.50. In between 100 paid in
+    // and 10 dividend (2.50 tax)
     private val buchungen = listOf(
         tx("e", d(0) + h, TxType.DEPOSIT, 1000.0),
         tx("k", d(1) + 10 * h, TxType.BUY, -500.0, qty = 10.0, price = 50.0),
@@ -34,13 +34,13 @@ class PerformanceanalyseTest {
     @Test
     fun zeitgewichtetMitEinlageUndDividende() {
         val e = Performanceanalyse.berechnen(wertpapiere, buchungen, cash, 0L, d(3) + 12 * h, ZoneOffset.UTC)!!
-        // Der Kauf am Tag des ersten Kurses zaehlt mit (0.77). Abschnitt 0: 1000 zu 999 (Gebuehr). Abschnitt 1: 999 zu 1049.
-        // Abschnitt 2: 1049 + 100 eingezahlt zu 605 + 606,50
+        // The buy on the day of the first price counts (0.77). Section 0: 1000 to 999 (fee). Section 1: 999 to 1049.
+        // Section 2: 1049 + 100 paid in to 605 + 606.50
         val erwartet = (999.0 / 1000.0) * (1049.0 / 999.0) * (1211.5 / 1149.0) - 1
         assertEquals(erwartet, e.ttwror, 1e-9)
         assertNull(e.ttwrorJahr)
         assertEquals(605.0 / 500.0 - 1, e.nurWertpapiere!!, 1e-9)
-        // Die Gebuehr des Kaufs ist der einzige Rueckgang
+        // The fee of the buy is the only decline
         assertEquals(0.001, e.maxRueckgang, 1e-12)
         assertEquals(setOf(YearMonth.of(1970, 1)), e.monate.keys)
         assertEquals(e.ttwror, e.monate.getValue(YearMonth.of(1970, 1)), 1e-9)
@@ -49,14 +49,14 @@ class PerformanceanalyseTest {
 
     @Test
     fun zinsfussUndJahresrendite() {
-        // Ein Jahr hat seit 0.78 365,25 Tage
+        // Since 0.78 a year has 365.25 days
         val jahr = (365.25 * 24 * h).toLong()
-        // Ein Jahr von 1000 auf 1100 ohne Geldfluesse: beide Renditen 10 %
+        // One year from 1000 to 1100 without cash flows: both returns 10 %
         val e = Performanceanalyse.berechnen(listOf(0L to 1000.0, jahr to 1100.0), emptyList(), 0.0, 0L, jahr, ZoneOffset.UTC)!!
         assertEquals(0.1, e.ttwror, 1e-9)
         assertEquals(0.1, e.ttwrorJahr!!, 1e-6)
         assertEquals(0.1, e.izf!!, 1e-6)
-        // 500 nach einem halben Jahr uebernommen: zeitgewichtet bleibt es bei 10 %, wenn der Kurs gleichmaessig steigt
+        // 500 taken over after half a year: time-weighted it stays at 10 % if the price rises evenly
         val halb = jahr / 2
         val mitte = 1000.0 * Math.sqrt(1.1)
         val f = Performanceanalyse.berechnen(
@@ -77,7 +77,7 @@ class PerformanceanalyseTest {
         assertEquals(0.0, b.entnahmen, 1e-9)
         assertEquals(10.0, b.dividenden, 1e-9)
         assertEquals(2.5, b.steuern, 1e-9)
-        // Kauf und Gebuehr am Tag des ersten Kurses liegen im Zeitraum (0.77)
+        // Buy and fee on the day of the first price lie within the period (0.77)
         assertEquals(1.0, b.gebuehren, 1e-9)
         assertEquals(105.0, b.kursgewinne, 1e-9)
         assertEquals(b.ende, b.anfang + b.einlagen - b.entnahmen + b.kursgewinne + b.dividenden + b.zinsen - b.gebuehren - b.steuern, 1e-9)
@@ -89,7 +89,7 @@ class PerformanceanalyseTest {
         assertEquals(100.0, Performanceanalyse.vonAussen(tx("e", 0, TxType.DEPOSIT, 100.0)), 0.0)
         assertEquals(-40.0, Performanceanalyse.vonAussen(tx("a", 0, TxType.WITHDRAWAL, -40.0)), 0.0)
         assertEquals(-5.0, Performanceanalyse.vonAussen(tx("w", 0, TxType.BET, -5.0)), 0.0)
-        // Ohne Geld uebernommen: zum Einstand
+        // Taken over without money: at cost basis
         assertEquals(300.0, Performanceanalyse.vonAussen(tx("i", 0, TxType.BUY, 0.0, qty = 3.0, price = 100.0, tag = "TRANSFER_IN")), 0.0)
         assertEquals(0.0, Performanceanalyse.vonAussen(tx("k", 0, TxType.BUY, -300.0, qty = 3.0, price = 100.0)), 0.0)
         assertEquals(0.0, Performanceanalyse.vonAussen(tx("d", 0, TxType.DIVIDEND, 4.0)), 0.0)

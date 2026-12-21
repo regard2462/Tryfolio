@@ -41,15 +41,15 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.ohneAbbruch
 import kotlin.math.roundToInt
 
-// [Globus Gesamtbild 0.73] Farbe eines Punktwerts (0 bis 100) auf der Skala des Globus: Rot unter 50, Grau bei 50, Gruen darueber.
+// [Globe overall picture 0.73] Colour of a score (0 to 100) on the globe's scale: red below 50, grey at 50, green above.
 @Composable
 internal fun gesamtFarbe(punkte: Double): Color {
     val signal = LocalSignal.current
     return Color(GlobusFarbe.farbe(GlobusModus.GESAMT, punkte, signal.up.toArgb(), signal.down.toArgb(), Kategorie.ocker.toArgb()))
 }
 
-// Gesamtbild eines Landes im Laenderblatt: Ueberschrift (Tipp zeigt die Erklaerung), Punkte und Platz, darunter die fuenf
-// Bereiche mit Punkten und Balken; ein Tipp auf einen Bereich klappt seine Zutaten auf. Ohne Ergebnis entfaellt der Block.
+// Overall picture of a country in the country sheet: heading (tap shows the explanation), points and rank, below it the five
+// areas with points and bars; a tap on an area expands its ingredients. Without a result the block is dropped.
 @Composable
 internal fun LaenderGesamt(state: AppState, land: GlobusLand, imf: Imf.Datensatz?, jahr: Int) {
     var zusatz by remember { mutableStateOf(state.globusGesamtGespeichert()) }
@@ -57,8 +57,8 @@ internal fun LaenderGesamt(state: AppState, land: GlobusLand, imf: Imf.Datensatz
     var info by rememberBlattOffen("LaenderGesamt:info#1")
     val aufgeklappt = remember(land) { androidx.compose.runtime.mutableStateListOf<Bereich>() }
     val ergebnis = remember(land, imf, jahr, zusatz) { imf?.let { GlobusGesamt.rechnen(it, land.a3, jahr, zusatz?.get(land.a3)) } } ?: return
-    // [Ruckeln] Die Rangliste ueber alle Laender steht zwischengespeichert (GesamtRangCache): Ein Eintrag, der beim Rollen neu
-    // entsteht, rechnet sie nicht noch einmal im Aufbau.
+    // [Jank] The ranking over all countries is cached (GesamtRangCache): an entry newly created while scrolling
+    // does not compute it again during composition.
     val staatenRang = remember(imf, zusatz, jahr) { imf?.let { GesamtRangCache.staaten(it, zusatz.orEmpty(), jahr) }.orEmpty() }
     val platz = remember(staatenRang, land.a3) { GlobusGesamt.platz(staatenRang, land.a3) }
     val staaten = staatenRang.size
@@ -107,8 +107,8 @@ internal fun LaenderGesamt(state: AppState, land: GlobusLand, imf: Imf.Datensatz
     if (info) MarktInfoBlatt(S.ggTitel, S.ggInfo) { info = false }
 }
 
-// [Ruckeln] Rangliste des Gesamtbilds ueber alle Laender, einmal je (Datensatz, Zusatzzahlen, Jahr). Der Globus und jedes
-// Laenderblatt teilen sie; Vergleich ueber die Objekte selbst, weil beide Quellen dieselben Instanzen halten.
+// [Jank] Ranking of the overall picture over all countries, once per (dataset, extra figures, year). The globe and every
+// country sheet share it; comparison via the objects themselves, because both sources keep the same instances.
 internal object GesamtRangCache {
     private var d: Imf.Datensatz? = null
     private var z: Map<String, GlobusGesamt.Zusatz>? = null
@@ -138,7 +138,7 @@ internal object GesamtRangCache {
 
 private val IWF_ARTEN = setOf(Art.BIP_KOPF, Art.WACHSTUM, Art.INFLATION, Art.SCHULDEN, Art.HAUSHALT, Art.ARBEITSLOS, Art.LEISTUNG)
 
-// Die Zahl einer Zutat mit Einheit
+// The number of an ingredient with unit
 private fun zutatWert(z: GlobusGesamt.Zutat): String = when (z.art) {
     Art.BIP_KOPF -> Fmt.moneyIn(z.wert, S.kkpDollar, 0)
     Art.LEBENSERWARTUNG -> S.lbJahreKurz(Fmt.num(z.wert, 1))
@@ -152,7 +152,7 @@ private fun zutatWert(z: GlobusGesamt.Zutat): String = when (z.art) {
     Art.DECKEL_KRIEG, Art.DECKEL_KONFLIKT, Art.DECKEL_PV -> S.ggHoechstens(z.wert.roundToInt().toString())
 }
 
-// Ein Bereich: Name links, Punkte rechts, darunter ein schmaler Balken von 0 bis 100 in der Farbe der Globus-Skala.
+// An area: name on the left, points on the right, below it a narrow bar from 0 to 100 in the colour of the globe scale.
 @Composable
 private fun BereichZeile(b: Bereich, e: GlobusGesamt.BereichErgebnis?, offen: Boolean, onClick: () -> Unit) {
     val spur = MaterialTheme.colorScheme.surfaceVariant
@@ -183,8 +183,8 @@ private fun BereichZeile(b: Bereich, e: GlobusGesamt.BereichErgebnis?, offen: Bo
     }
 }
 
-// Kopf des Blocks "Stärkste Länder insgesamt" unter jeder Ebene: die ersten zehn, darunter ein Schalter fuer die vollstaendige
-// Rangliste (die weiteren Zeilen setzt der Aufrufer als eigene Listenelemente, damit sie traege entstehen).
+// Header of the "Stärkste Länder insgesamt" (strongest countries overall) block under each layer: the first ten, below it a switch for the full
+// ranking (the further rows are placed by the caller as separate list elements, so they are created lazily).
 @Composable
 internal fun GesamtRangOben(
     rang: List<GlobusEbenen.Rang>, karte: GlobusKarte, offen: Boolean, onOffen: (Boolean) -> Unit,
@@ -212,7 +212,7 @@ internal fun GesamtRangOben(
 
 internal const val GESAMT_OBEN = 10
 
-// Eine Zeile der Gesamtrangliste: Platz, Name, Punkte; ein Tipp oeffnet das Laenderblatt.
+// One row of the overall ranking: rank, name, points; a tap opens the country sheet.
 @Composable
 internal fun GesamtZeile(platz: Int, r: GlobusEbenen.Rang, karte: GlobusKarte, trenner: Boolean = false, onLand: (GlobusLand) -> Unit) {
     val land = karte.nachA3(r.code) ?: return

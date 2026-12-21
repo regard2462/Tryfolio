@@ -17,7 +17,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-// Beschaedigte oder kurz nicht lesbare Dateien im Datenordner duerfen kein Depot kosten.
+// Damaged or briefly unreadable files in the data folder must not cost a portfolio.
 class StoreLesefehlerTest {
     private val ordner = Files.createTempDirectory("lesefehler").toFile()
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -27,7 +27,7 @@ class StoreLesefehlerTest {
     private fun store() = Store(ordner, bereich)
     private val konto get() = File(ordner, "account.json")
 
-    // Ein Ordner an der Stelle der Datei: sie existiert, das Lesen wirft
+    // A folder in place of the file: it exists, reading throws
     private fun unlesbarMachen(): () -> Unit {
         val weg = File(ordner, "weg.json")
         assertTrue(konto.renameTo(weg) && konto.mkdir())
@@ -44,7 +44,7 @@ class StoreLesefehlerTest {
         s.update { it.copy(cash = 1.0) }
         s.sichern()
         freigeben()
-        // Sobald die Datei wieder lesbar ist, ist das alte Konto da
+        // As soon as the file is readable again, the old account is there
         withTimeout(10_000L) { s.gesperrt.first { !it } }
         assertEquals(12345.0, s.account.value.cash, 0.0)
         assertNull(s.error.value)
@@ -67,7 +67,7 @@ class StoreLesefehlerTest {
         konto.writeText("{kaputt")
         val s = store()
         s.sichern()
-        // Die Meldung ueberdauert das naechste Speichern
+        // The notification survives the next save
         assertEquals("LOAD_FAILED", s.error.value)
         assertEquals("{kaputt", ordner.listFiles()!!.first { it.name.startsWith("account.unlesbar-") }.readText())
     }

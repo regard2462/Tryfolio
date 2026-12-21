@@ -7,26 +7,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-// 0.86 Durchsicht Bewertung und Kennzahlen: Modellurteil an die Spanne gekoppelt, Rechner beim exakten Wachstum,
-// Lynch-Typ bei niedrigem Startjahr, Branchen-KGV ohne Urteil, Tilgungsdauer mit dem Cashflow der Kennzahlenseite.
+// 0.86 review of valuation and metrics: model verdict tied to the range, calculator at the exact growth,
+// Lynch type with a low starting year, sector P/E without verdict, repayment period with the cash flow of the metrics page.
 class Fassung0112BewertungDurchsichtTest {
 
     @Test
     fun kursUeberAllenModellenIstNichtFairBewertet() {
-        // Marge -18 % liegt zwischen den Grundschwellen, aber kein Modellwert liegt ueber dem Kurs
+        // Margin -18 % lies between the basic thresholds, but no model value is above the price
         val h = Bewertungsmodelle.herleitung(-18.0, null, seite = 1)
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, h.basis)
         assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, h.ergebnis)
         assertEquals(1, h.spanne)
-        // Ohne Angabe zur Seite bleibt es bei der Grundschwelle
+        // Without information on the page it stays with the basic threshold
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.herleitung(-18.0, null).ergebnis)
-        // Knapp ueber dem Kurs der Modelle (Marge -5 %) bleibt es Fair bewertet
+        // Just above the price of the models (margin -5 %) it stays fairly valued
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.herleitung(-5.0, null, seite = 1).ergebnis)
     }
 
     @Test
     fun kursUnterAllenModellenBleibtAnWaageUndSchwelleGebunden() {
-        // Ein Kaufurteil entsteht nur ueber Grundschwelle und Waage, nicht aus der Lage zur Spanne
+        // A buy verdict only arises via basic threshold and scale, not from the position relative to the range
         val h = Bewertungsmodelle.herleitung(14.0, null, seite = -1)
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, h.ergebnis)
         assertEquals(0, h.spanne)
@@ -57,11 +57,11 @@ class Fassung0112BewertungDurchsichtTest {
         val w = ReverseDcf.startWachstumExakt(kgv, ziel)!!
         val fair = Bewertungsblick.fairerWert(100.0, kgv, w, ziel)!!
         assertTrue("fair=$fair", abs(fair - 100.0) < 0.01)
-        // Mit Dividende: Der Rechner (Analysis.fairValue) liegt beim Start ebenfalls genau beim Kurs
+        // With dividend: the calculator (Analysis.fairValue) is also exactly at the price at the start
         val wd = ReverseDcf.startWachstumExakt(kgv, ziel, dividendenrendite = 2.0)!!
         val fd = Analysis.fairValue(4.0, 100.0, wd, 10, ziel, 8.0, 2.0)!!
         assertTrue("fair=${fd.fair}", abs(fd.fair - 100.0) < 0.01)
-        // Gerundet wich er ab
+        // Rounded, it deviated
         val rund = ReverseDcf.startWachstum(kgv, ziel)!!.toDouble()
         val fairRund = Bewertungsblick.fairerWert(100.0, kgv, rund, ziel)!!
         assertTrue(abs(fairRund - 100.0) > abs(fair - 100.0))
@@ -75,15 +75,15 @@ class Fassung0112BewertungDurchsichtTest {
         assertEquals(LynchTyp.Grund.UMSATZWACHSTUM, basis.grund)
         assertEquals(LynchTyp.Typ.LANGSAM, basis.typ)
         assertTrue((basis.wachstum ?: 0.0) > 50.0)
-        // Ohne niedriges Startjahr zaehlt das Gewinnwachstum wie bisher
+        // Without a low starting year the earnings growth counts as before
         val normal = LynchTyp.berechne(LynchTyp.Eingabe(listOf(4.0, 4.2, 4.5, 5.0, 6.0), umsaetze, 0.0, 3.0, false))!!
         assertFalse(normal.basiseffekt)
         assertEquals(LynchTyp.Grund.GEWINNWACHSTUM, normal.grund)
-        // Gleichmaessig hohes Wachstum (2, 3, 5, 8,2) ist kein Basiseffekt
+        // Steadily high growth (2, 3, 5, 8.2) is not a base effect
         val stetig = LynchTyp.berechne(LynchTyp.Eingabe(listOf(2.0, 3.0, 5.0, 8.2), listOf(30.0, 31.0, 33.0, 34.0), 1.0, 5.0, false))!!
         assertFalse(stetig.basiseffekt)
         assertEquals(LynchTyp.Typ.STETIG, stetig.typ)
-        // Schneller Wachser mit starkem Umsatz bleibt schnell
+        // A fast grower with strong revenue stays fast
         val stark = LynchTyp.berechne(LynchTyp.Eingabe(listOf(1.0, 4.0, 5.0, 6.0, 8.0), listOf(100.0, 130.0, 170.0, 220.0, 290.0), 0.0, 3.0, false))!!
         assertEquals(LynchTyp.Typ.SCHNELL, stark.typ)
     }
@@ -98,11 +98,11 @@ class Fassung0112BewertungDurchsichtTest {
 
     @Test
     fun tilgungsdauerMitCashflowDerKennzahlenseite() {
-        // Schulden 130, Kasse 60, freier Cashflow 58 aus den Abschluessen: gut 1,2 Jahre
+        // Debt 130, cash 60, free cash flow 58 from the statements: a good 1.2 years
         val gut = Stabilitaet.berechne(130.0, 60.0, 200.0, 58.0, 100.0).first { it.kennzahl == Stabilitaet.Kennzahl.TILGUNG }
         assertTrue(abs(gut.wert - 70.0 / 58.0) < 1e-9)
         assertEquals(Bewertungsblick.Ampel.GRUEN, gut.ampel)
-        // Mit einem abweichenden Cashflow von 3 stuende dort Kritisch
+        // With a deviating cash flow of 3 it would say Kritisch (critical) there
         val schlecht = Stabilitaet.berechne(130.0, 60.0, 200.0, 3.0, 100.0).first { it.kennzahl == Stabilitaet.Kennzahl.TILGUNG }
         assertEquals(Bewertungsblick.Ampel.ROT, schlecht.ampel)
     }

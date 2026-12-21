@@ -1,10 +1,10 @@
 package app.tryfolio.i18n
 
-// Uebersetzungstabellen fuer Sektoren, Branchen und Laender, wie Yahoo Finance sie liefert.
-// Unbekannte Schluessel bleiben englisch.
+// Translation tables for sectors, industries and countries as Yahoo Finance delivers them.
+// Unknown keys stay English.
 object Sectors {
 
-    // Branchen mit Bindestrich im Yahoo-Namen: Schluessel mit | statt Strich geschrieben, unten zu " - " zusammengesetzt
+    // Industries with a hyphen in the Yahoo name: key written with | instead of the dash, assembled to " - " below
     private val MIT_STRICH: Map<String, String> = mapOf(
         "Insurance|Specialty" to "Spezialversicherung",
         "Real Estate|Diversified" to "Gemischte Immobilien",
@@ -17,12 +17,12 @@ object Sectors {
     ).mapKeys { it.key.replace("|", " - ") }
 
     val de: Map<String, String> = mapOf(
-        // Sektoren
+        // Sectors
         "Technology" to "Technologie", "Healthcare" to "Gesundheit", "Financial Services" to "Finanzdienstleistungen",
         "Consumer Cyclical" to "Zyklischer Konsum", "Consumer Defensive" to "Basiskonsum", "Industrials" to "Industrie",
         "Communication Services" to "Kommunikation", "Energy" to "Energie", "Basic Materials" to "Grundstoffe",
         "Real Estate" to "Immobilien", "Utilities" to "Versorger",
-        // Branchen (Auswahl der haeufigsten)
+        // Industries (selection of the most frequent)
         "Software - Application" to "Anwendungssoftware", "Software - Infrastructure" to "Infrastruktursoftware",
         "Semiconductors" to "Halbleiter", "Semiconductor Equipment & Materials" to "Halbleiterausrüstung",
         "Consumer Electronics" to "Unterhaltungselektronik", "Computer Hardware" to "Computerhardware",
@@ -60,7 +60,7 @@ object Sectors {
         "Utilities - Regulated Gas" to "Gasversorger", "Utilities - Independent Power Producers" to "Unabhängige Stromerzeuger",
         "REIT - Residential" to "Wohnimmobilien-REIT", "REIT - Office" to "Büroimmobilien-REIT", "REIT - Retail" to "Handelsimmobilien-REIT",
         "REIT - Industrial" to "Logistikimmobilien-REIT", "Real Estate Services" to "Immobiliendienstleistungen", "Real Estate - Development" to "Projektentwicklung",
-        // [0.86] Rest der Yahoo-Branchen, damit nichts englisch bleibt
+        // [0.86] Rest of the Yahoo industries, so that nothing stays English
         "Aluminum" to "Aluminium", "Coking Coal" to "Kokskohle", "Lumber & Wood Production" to "Holz & Forstwirtschaft", "Silver" to "Silber",
         "Department Stores" to "Kaufhäuser", "Gambling" to "Glücksspiel", "Personal Services" to "Persönliche Dienstleistungen",
         "Recreational Vehicles" to "Freizeitfahrzeuge", "Resorts & Casinos" to "Resorts & Casinos", "Textile Manufacturing" to "Textilherstellung",
@@ -75,7 +75,7 @@ object Sectors {
         
         "Electronics & Computer Distribution" to "Elektronikgroßhandel",
         
-        // Eigene Schluessel fuer ETFs und Sonstiges
+        // Own keys for ETFs and others
         "World" to "Welt", "Emerging Markets" to "Schwellenländer", "USA" to "USA", "Germany" to "Deutschland", "Clean Energy" to "Saubere Energie",
         "Crypto" to "Krypto", "Index" to "Index",
     ) + MIT_STRICH

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Nachbesserung zu Alarmen und Watchlist vom 08.12.2026: gemeinsame Mitteilung nach der Ruhezeit, ausgeloeste Kursmarken.
-// Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht die Schluessel beider Sprachen.
+// Texts of the rework on alerts and watchlist of 08.12.2026: combined notification after quiet hours, triggered price marks.
+// One key per text, placeholders {0}, {1}; the test compares the keys of both languages.
 internal object AlarmNachbesserung0812Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

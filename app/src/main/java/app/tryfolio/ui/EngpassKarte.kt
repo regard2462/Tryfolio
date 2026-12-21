@@ -42,8 +42,8 @@ import app.tryfolio.engine.GlobusZeichner
 import app.tryfolio.i18n.I18n
 import app.tryfolio.market.ohneAbbruch
 
-// [Engpaesse 0.76] Ausschnitt der Weltkarte um einen Engpass im Stil des Globus: dunkles Meer, dunkle Landflaechen,
-// Laendergrenzen in derselben Staerke, der Engpass als Punkt in seiner Farbe, Namen der Laender im Bild.
+// [chokepoints 0.76] Section of the world map around a chokepoint in the style of the globe: dark sea, dark land areas,
+// country borders of the same thickness, the chokepoint as a dot in its color, names of the countries in the picture.
 
 private class KartenPfad(val pfad: Path) : GlobusPfad {
     override fun nach(x: Float, y: Float) = pfad.moveTo(x, y)
@@ -51,8 +51,8 @@ private class KartenPfad(val pfad: Path) : GlobusPfad {
     override fun schliessen() = pfad.close()
 }
 
-// engpass: Lage des Engpasses; abw: Veraenderung der Durchfahrten gegen das Vorjahr in Prozent (faerbt den Punkt, null grau).
-// karte: Umrisse des Globus (AppState.globusKarte()); solange sie fehlt, steht das leere Meer.
+// engpass: position of the chokepoint; abw: change in transits against the previous year in percent (colors the dot, null grey).
+// karte: outlines of the globe (AppState.globusKarte()); as long as they are missing, there is the empty sea.
 @Composable
 fun EngpassKarte(engpass: Engpaesse.Stelle, karte: GlobusKarte?, modifier: Modifier = Modifier, abw: Double? = null) {
     val signal = LocalSignal.current
@@ -81,7 +81,7 @@ fun EngpassKarte(engpass: Engpaesse.Stelle, karte: GlobusKarte?, modifier: Modif
                     }
                     grenzen = Path().also { GlobusZeichner.linien(karte.linien, a, KartenPfad(it), 0.5f) }
 
-                    // Namen: Anrainer fett und weiss, uebrige Laender zurueckhaltend; Umriss und Fuellung getrennt
+                    // Names: bordering states bold and white, other countries restrained; outline and fill separated
                     val groesse = 11.sp
                     val kandidaten = EngpassAusschnitt.namen(karte, engpass, a, w, h, rahmen)
                     val layouts = kandidaten.map { n ->
@@ -108,11 +108,11 @@ fun EngpassKarte(engpass: Engpaesse.Stelle, karte: GlobusKarte?, modifier: Modif
                             style = Stroke(width = 0.6f * dichte, cap = StrokeCap.Round, join = StrokeJoin.Round),
                         )
                     }
-                    // Punkt des Engpasses wie im Globus: Ring, gefuellter Punkt, weisser Rand
+                    // Dot of the chokepoint as in the globe: ring, filled dot, white border
                     drawCircle(punkt.copy(alpha = 0.3f), 11f * dichte, marke)
                     drawCircle(punkt, 6f * dichte, marke)
                     drawCircle(Color.White.copy(alpha = 0.85f), 6f * dichte, marke, style = Stroke(width = 1.2f * dichte))
-                    // Zeichenart bei beiden Aufrufen ausdruecklich setzen, sonst teilen sich die Texte auf Android einen Pinsel
+                    // Set the draw style explicitly in both calls, otherwise the texts share one paint on Android
                     for ((fuell, rand, pos) in namen) {
                         val o = Offset(pos[0], pos[1])
                         drawText(rand, topLeft = o, drawStyle = Stroke(width = randBreite, join = StrokeJoin.Round))
@@ -123,8 +123,8 @@ fun EngpassKarte(engpass: Engpaesse.Stelle, karte: GlobusKarte?, modifier: Modif
     )
 }
 
-// Blatt zu einem Engpass fuer andere Seiten (Ausblick, Lage): laedt Umrisse und Lage selbst und oeffnet das Blatt.
-// onOpen wie beim Blatt: oeffnet ein Papier oder eine Seite der App (die Seite schliesst das Blatt vorher selbst).
+// Sheet for a chokepoint for other pages (outlook, situation): loads outlines and position itself and opens the sheet.
+// onOpen as with the sheet: opens a security or a page of the app (the page closes the sheet itself beforehand).
 @Composable
 fun EngpassBlattOeffnen(state: AppState, id: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
     var karte by remember { mutableStateOf<GlobusKarte?>(null) }
@@ -134,6 +134,6 @@ fun EngpassBlattOeffnen(state: AppState, id: String, onOpen: (String) -> Unit, o
         uebersicht = ohneAbbruch { state.engpassGespeichert() }.getOrNull()
         ohneAbbruch { state.engpassUebersicht() }.getOrNull()?.let { uebersicht = it }
     }
-    // Nach dem geoeffneten Papier steht das Blatt wieder da
+    // After the opened security the sheet is there again
     WiederkehrBlatt("engpass-$id") { w -> EngpassBlatt(state, id, uebersicht, karte, { s -> w.verlassen(); onOpen(s) }, onDismiss) }
 }

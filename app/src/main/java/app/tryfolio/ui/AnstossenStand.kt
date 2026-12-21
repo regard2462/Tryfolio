@@ -3,14 +3,14 @@ package app.tryfolio.ui
 import app.tryfolio.i18n.S
 import java.time.LocalDate
 
-// Sammelstelle „Selbst anstoßen“: alles, was erst da ist, nachdem die Person es selbst geladen, eingelesen oder im
-// Browser geholt hat. Hier steht nur die Logik der Zustände; die Seite ist AnstossenScreen.
+// Collection point „Selbst anstoßen“: everything that is only there after the person has loaded or read it in themselves or
+// fetched it in the browser. Here is only the logic of the states; the page is AnstossenScreen.
 object Anstossen {
 
-    // Route der Seite
+    // Route of the page
     const val ROUTE = "anstossen"
 
-    // Adressen der Quellen, die es nur im Browser gibt (Liste „Nur zum Ansehen“ im Selbstabruf, Karten der Wertseite)
+    // Addresses of the sources that exist only in the browser (list „Nur zum Ansehen“ in the self-fetch, cards of the security page)
     const val LME_BERICHT = "https://www.lme.com/en/market-data/reports-and-data/warehouse-and-stocks-reports/stocks-summary"
     const val FBX = "https://www.freightos.com/enterprise/terminal/freightos-baltic-index-global-container-pricing-index/"
     const val BALTIC = "https://www.balticexchange.com/en/index.html"
@@ -21,13 +21,13 @@ object Anstossen {
     enum class Eintrag(val gruppe: Gruppe) {
         MELDUNGEN(Gruppe.LADEN), KONGRESS(Gruppe.LADEN), FINDER(Gruppe.LADEN), RADAR(Gruppe.LADEN), RUECKBLICK(Gruppe.LADEN),
         REGISTER(Gruppe.DATEIEN), LME_DATEI(Gruppe.DATEIEN), COMEX_DATEI(Gruppe.DATEIEN), DEPOT(Gruppe.DATEIEN), POSITION(Gruppe.DATEIEN),
-        // Die einzelnen Browser-Seiten stehen im Selbstabruf unter „Nur zum Ansehen“
+        // The individual browser pages are in the self-fetch under „Nur zum Ansehen“
         SELBSTABRUF(Gruppe.BROWSER),
     }
 
     fun eintraege(g: Gruppe): List<Eintrag> = Eintrag.entries.filter { it.gruppe == g }
 
-    // Zustand eines Eintrags; Keiner heißt: es gibt nichts zu melden, die Zeile zeigt nur den Namen.
+    // State of an entry; Keiner means: there is nothing to report, the row shows only the name.
     sealed interface Stand {
         data object Keiner : Stand
         data object Nie : Stand
@@ -42,7 +42,7 @@ object Anstossen {
         data class Offen(val n: Int) : Stand
     }
 
-    // Text je Zustand; datum formatiert einen Zeitpunkt in Millisekunden.
+    // Text per state; datum formats a time in milliseconds.
     fun text(s: Stand, datum: (Long) -> String): String = when (s) {
         Stand.Keiner -> ""
         Stand.Nie -> S.anNie
@@ -57,11 +57,11 @@ object Anstossen {
         is Stand.Offen -> S.anOffen(s.n)
     }
 
-    // Prozent eines Fortschritts von 0 bis 1; ohne Angabe oder außerhalb null.
+    // Percent of a progress from 0 to 1; without a value or outside, null.
     fun prozent(anteil: Float?): Int? = anteil?.takeIf { it in 0f..1f }?.let { (it * 100).toInt() }
 
-    // Meldungen der Abgeordneten: läuft das Lesen, zählt gelesen von gesamt; sonst die Zahl der noch ungelesenen
-    // (null, solange das Verzeichnis nie geladen wurde).
+    // Reports of the members of Congress: while reading is running, gelesen of gesamt counts; otherwise the number of still unread ones
+    // (null as long as the index has never been loaded).
     fun meldungen(laeuft: Boolean, gelesen: Int, gesamt: Int, offen: Int?): Stand = when {
         laeuft -> Stand.Laeuft(if (gesamt > 0) (gelesen.coerceIn(0, gesamt) * 100L / gesamt).toInt() else null)
         offen == null -> Stand.Nie
@@ -69,19 +69,19 @@ object Anstossen {
         else -> Stand.Offen(offen)
     }
 
-    // Alles, was als Ganzes geladen wird: läuft (Anteil), geladen am Zeitpunkt oder noch nicht geladen.
+    // Everything loaded as a whole: running (share), loaded at the time, or not yet loaded.
     fun geladen(anteil: Float?, am: Long?): Stand = when {
         anteil != null -> Stand.Laeuft(prozent(anteil))
         am != null && am > 0 -> Stand.Am(am)
         else -> Stand.Nie
     }
 
-    // Zahl der Kalendermonate, in denen eingelesene Handelstage (Tage seit 1970) liegen.
+    // Number of calendar months in which the read-in trading days (days since 1970) lie.
     fun monate(tage: Collection<Long>): Int = tage.mapTo(HashSet()) { LocalDate.ofEpochDay(it).let { d -> d.year * 12 + d.monthValue } }.size
 
     fun lme(tage: Collection<Long>): Stand = monate(tage).let { if (it == 0) Stand.KeineDatei else Stand.Monate(it) }
 
-    // COMEX: letzter eingelesener Tag (Tage seit 1970), null ohne Datei.
+    // COMEX: last read-in day (days since 1970), null without a file.
     fun comex(letzterTag: Long?): Stand = if (letzterTag == null) Stand.KeineDatei else Stand.Bis(letzterTag * 86_400_000L)
 
     fun rueckblick(laeuft: Boolean, heuteErstellt: Boolean): Stand = when {

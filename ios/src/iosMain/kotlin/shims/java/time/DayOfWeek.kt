@@ -11,7 +11,7 @@ import java.util.Locale
 enum class DayOfWeek : TemporalAccessor {
     MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY;
 
-    /** 1 (Montag) bis 7 (Sonntag). */
+    /** 1 (Monday) to 7 (Sunday). */
     val value: Int get() = ordinal + 1
 
     fun getDisplayName(style: TextStyle, locale: Locale): String = Namen.wochentag(value, style, locale)
@@ -36,7 +36,7 @@ enum class DayOfWeek : TemporalAccessor {
 enum class Month : TemporalAccessor {
     JANUARY, FEBRUARY, MARCH, APRIL, MAY, JUNE, JULY, AUGUST, SEPTEMBER, OCTOBER, NOVEMBER, DECEMBER;
 
-    /** 1 (Januar) bis 12 (Dezember). */
+    /** 1 (January) to 12 (December). */
     val value: Int get() = ordinal + 1
 
     fun getDisplayName(style: TextStyle, locale: Locale): String = Namen.monat(value, style, locale)
@@ -48,7 +48,7 @@ enum class Month : TemporalAccessor {
     fun minLength(): Int = monatsLaenge(value, false)
     fun maxLength(): Int = monatsLaenge(value, true)
 
-    /** Tag im Jahr, an dem der Monat beginnt. */
+    /** Day of the year on which the month begins. */
     fun firstDayOfYear(leapYear: Boolean): Int {
         val schalt = if (leapYear) 1 else 0
         return when (this) {

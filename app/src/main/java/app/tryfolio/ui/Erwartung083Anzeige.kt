@@ -30,9 +30,9 @@ import app.tryfolio.engine.Revisionen
 import app.tryfolio.i18n.Erwartung083Texte as T
 import app.tryfolio.market.MarketApi
 
-// [0.83] Schaetzungsrevisionen im Analysten-Blatt: je Jahr eine Zeile mit Richtung und Prozent ueber 90 Tage, darunter die
-// Revisionen der letzten 30 Tage. Ein Tipp klappt den Verlauf (90, 60, 30, 7 Tage, heute) mit den Zahlen beider Fenster auf.
-// Ohne Daten erscheint nichts.
+// [0.83] Estimate revisions in the analyst sheet: one line per year with direction and percent over 90 days, below it the
+// revisions of the last 30 days. A tap expands the history (90, 60, 30, 7 days, today) with the numbers of both windows.
+// Without data nothing appears.
 @Composable
 internal fun RevisionenAbschnitt(profile: MarketApi.Profile?) {
     val zeilen = remember(profile?.revisionen) { Revisionen.alle(profile?.revisionen.orEmpty()) }
@@ -123,7 +123,7 @@ private fun ZaehlZeile(titel: String, text: String, hoch: Int, runter: Int) {
     }
 }
 
-// Linie durch die Punkte der Schaetzung, aelteste links
+// Line through the points of the estimate, oldest on the left
 @Composable
 private fun Verlaufslinie(werte: List<Double>, farbe: Color) {
     Canvas(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp).height(40.dp)) {
@@ -136,12 +136,13 @@ private fun Verlaufslinie(werte: List<Double>, farbe: Color) {
     }
 }
 
-// [0.83] Kursfaktoren in "Rendite und Risiko": Beta zum Leitindex, Zinsempfindlichkeit, Beta zu Dollar und Ölpreis aus Tagesrenditen.
-// Je Zeile Bezeichnung links, Wert rechts, R² in der Nebenzeile. Ein Tipp erklaert die Zeile. Gibt es kein Ergebnis, steht nichts da.
+// [0.83] Price factors in "Rendite und Risiko" (Return and risk): beta to the benchmark index, interest rate sensitivity,
+// beta to the dollar and oil price from daily returns.
+// Per line, label on the left, value on the right, R² in the secondary line. A tap explains the line. If there is no result, nothing is shown.
 internal fun kursfaktorZeilen(e: Kursfaktoren.Ergebnis?): List<ZeilenDaten> {
     if (e == null) return emptyList()
-    // Das Beta zum Index steht nur hier (mit R² und Erklaerung); darueber bleibt die Korrelation, das Beta der Kennzahlen
-    // erscheint dort nur, wenn die Kursfaktoren kein Ergebnis haben (so steht nie ein zweites, anders gerechnetes Beta daneben)
+    // The beta to the index is shown only here (with R² and explanation); above it the correlation remains, the metrics' beta
+    // appears there only if the price factors have no result (so a second, differently computed beta is never shown next to it)
     val rest = e.betas
     if (rest.isEmpty()) return emptyList()
     return listOf(ZeilenDaten("kf/kopf") { Zwischenkopf(T.t("kf.titel")) }) + rest.map { b ->

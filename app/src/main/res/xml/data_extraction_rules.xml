@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Keine Sicherung in die Cloud und keine Uebertragung auf ein neues Geraet: Eine neue
-  Installation beginnt immer leer. Das Depot laesst sich ueber Profil, "Portfolio exportieren"
-  und "Portfolio importieren" bewusst mitnehmen.
+  No backup to the cloud and no transfer to a new device: a new
+  installation always starts empty. The portfolio can be taken along deliberately via Profile, "Portfolio exportieren"
+  and "Portfolio importieren" (export/import portfolio).
 -->
 <data-extraction-rules>
     <cloud-backup>

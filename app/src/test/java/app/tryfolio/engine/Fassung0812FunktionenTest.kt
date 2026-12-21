@@ -11,14 +11,14 @@ import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
 
-// 08.12.2026: Futures-Leiste (Vorboerse), Themenfilter der Nachrichten, Kurse in der Leiste und Abendbericht.
+// 08.12.2026: futures bar (pre-market), topic filter of the news, prices in the bar and evening report.
 class Fassung0812FunktionenTest {
 
     private fun utc(s: String) = Instant.parse(s)
 
-    // ---- Vorboerse
+    // ---- pre-market
     @Test fun vorboerseAmDienstagMorgen() {
-        // Winter: 12:00 UTC sind 7:00 in New York
+        // winter: 12:00 UTC is 7:00 in New York
         assertTrue(FuturesLeiste.vorboerse(utc("2026-12-08T12:00:00Z")))
     }
 
@@ -33,7 +33,7 @@ class Fassung0812FunktionenTest {
     }
 
     @Test fun vorboerseFolgtDerSommerzeit() {
-        // Juli: 8:00 UTC sind 4:00 in New York, im Winter waeren es 3:00
+        // July: 8:00 UTC is 4:00 in New York, in winter it would be 3:00
         assertTrue(FuturesLeiste.vorboerse(utc("2026-07-08T08:00:00Z")))
         assertTrue(FuturesLeiste.vorboerse(utc("2026-07-08T13:29:59Z")))
         assertFalse(FuturesLeiste.vorboerse(utc("2026-07-08T13:30:00Z")))
@@ -41,9 +41,9 @@ class Fassung0812FunktionenTest {
     }
 
     @Test fun keineVorboerseAmWochenendeUndAnFeiertagen() {
-        assertFalse(FuturesLeiste.vorboerse(utc("2026-12-05T12:00:00Z"))) // Samstag
-        assertFalse(FuturesLeiste.vorboerse(utc("2026-12-06T12:00:00Z"))) // Sonntag
-        assertFalse(FuturesLeiste.vorboerse(utc("2026-12-25T12:00:00Z"))) // Weihnachten (Freitag)
+        assertFalse(FuturesLeiste.vorboerse(utc("2026-12-05T12:00:00Z"))) // Saturday
+        assertFalse(FuturesLeiste.vorboerse(utc("2026-12-06T12:00:00Z"))) // Sunday
+        assertFalse(FuturesLeiste.vorboerse(utc("2026-12-25T12:00:00Z"))) // Christmas (Friday)
         assertFalse(FuturesLeiste.vorboerse(utc("2026-11-26T12:00:00Z"))) // Thanksgiving
     }
 
@@ -53,11 +53,11 @@ class Fassung0812FunktionenTest {
     }
 
     @Test fun sechsFuturesMitYahooSymbolen() {
-        // Vier Indizes, dazu Rohoel und Gold (08.12.2026)
+        // four indices, plus crude oil and gold (08.12.2026)
         assertEquals(listOf("ES=F", "NQ=F", "RTY=F", "YM=F", "CL=F", "GC=F"), FuturesLeiste.SYMBOLE)
     }
 
-    // ---- Themenfilter
+    // ---- topic filter
     @Test fun themenPillenNachAnzahlUndGewaehltesBleibtSichtbar() {
         val z = mapOf(Thema.KRYPTO to 2, Thema.ZINSEN to 5, Thema.ROHSTOFFE to 5, Thema.UEBERNAHMEN to 0)
         assertEquals(listOf(Thema.ZINSEN, Thema.ROHSTOFFE, Thema.KRYPTO), NewsFilterPillen.themen(z, null))
@@ -79,7 +79,7 @@ class Fassung0812FunktionenTest {
         assertEquals(1, z[Thema.ZINSEN])
         assertEquals(1, z[Thema.KRYPTO])
         assertEquals(1, z[Thema.UEBERNAHMEN])
-        // Filter: nur Meldungen mit dem Thema
+        // filter: only items with the topic
         val krypto = titel.filter { Thema.KRYPTO in NewsThemen.themen(it) }
         assertEquals(listOf("Bitcoin jumps as crypto market rallies"), krypto)
     }
@@ -92,7 +92,7 @@ class Fassung0812FunktionenTest {
         assertNull(NewsFilterPillen.katVon(null))
     }
 
-    // ---- Kurse in der Leiste
+    // ---- prices in the bar
     @Test fun auswahlHoechstensDreiWerte() {
         assertEquals(listOf("A", "B", "C"), KursLeiste.lesen("A, B,C,D,A"))
         assertEquals("A,B,C", KursLeiste.schreiben(listOf("A", "B", "C", "D")))
@@ -108,7 +108,7 @@ class Fassung0812FunktionenTest {
         assertEquals("SAP 180,50 € +1,20 % | DAX 24.100,00 -0,40 %", KursLeiste.kurz(z))
     }
 
-    // ---- Abendbericht
+    // ---- evening report
     private fun bew(s: String, p: Double) = Tagesrueckblick.Bewegung(s, s, p, p * 10)
 
     @Test fun groessterGewinnerUndVerlierer() {
@@ -135,7 +135,7 @@ class Fassung0812FunktionenTest {
     private fun zahl(sym: String, tag: LocalDate) = Quartalszahlen.Termin(sym, sym + " Inc", tag.toEpochDay(), Quartalszahlen.Zeit.OFFEN)
 
     @Test fun termineMakroZuerstDannDepotDannMerkliste() {
-        val tag = LocalDate.parse("2026-12-09") // Fed-Zinsentscheid
+        val tag = LocalDate.parse("2026-12-09") // Fed rate decision
         val zahlen = listOf(zahl("MSFT", tag), zahl("AAPL", tag), zahl("NVDA", tag), zahl("TSLA", tag), zahl("XYZ", tag.plusDays(1)))
         val t = AbendBericht.termine(tag, KalenderTermine.MAKRO, zahlen, depot = setOf("AAPL", "NVDA"), merkliste = setOf("MSFT", "XYZ"))
         assertEquals(3, t.size)

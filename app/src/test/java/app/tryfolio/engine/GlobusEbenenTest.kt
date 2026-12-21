@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Globus Ebenen: Rangliste, Depotanteile je Land, Rezessionszeichen aus FRED-CSV, Farben der neuen Ebenen.
+// Globe layers: ranking, portfolio shares per country, recession signs from FRED CSV, colors of the new layers.
 class GlobusEbenenTest {
     @Test
     fun ranglisteTeiltBeiWenigWerten() {
@@ -35,7 +35,7 @@ class GlobusEbenenTest {
         val w = WeltRezession.letzter(csv)!!
         assertEquals(0.67, w.wert, 1e-9)
         assertEquals(java.time.LocalDate.of(2026, 11, 5).toEpochDay(), w.tag)
-        // Punkt als fehlender Wert faellt weg
+        // Point as missing value is dropped
         assertEquals(0.4, WeltRezession.letzter("observation_date,RECPROUSM156N\n2026-08-01,0.20\n2026-09-01,0.40\n2026-10-01,.\n")!!.wert, 1e-9)
         assertNull(WeltRezession.letzter("observation_date,X\n"))
     }
@@ -56,7 +56,7 @@ class GlobusEbenenTest {
         val up = 0xFF00FF00.toInt()
         val down = 0xFFFF0000.toInt()
         val n = 0xFFFFAA00.toInt()
-        // Arbeitslosigkeit und Schulden: niedrig gut
+        // Unemployment and debt: low is good
         assertEquals(up, GlobusFarbe.farbe(GlobusModus.ARBEITSLOS, 0.0, up, down, n))
         assertEquals(down, GlobusFarbe.farbe(GlobusModus.ARBEITSLOS, 20.0, up, down, n))
         assertEquals(up, GlobusFarbe.farbe(GlobusModus.SCHULDEN, 0.0, up, down, n))
@@ -72,20 +72,20 @@ class GlobusEbenenTest {
         assertEquals(GlobusFarbe.OHNE_DATEN, GlobusFarbe.handel(null, up))
         assertEquals(GlobusFarbe.OHNE_DATEN, GlobusFarbe.anteil(0.0, n))
         assertEquals(n, GlobusFarbe.anteil(0.5, n))
-        // Gesamtbild: Punkte von 0 bis 100, Grau bei 50, Rot unten, Gruen oben
+        // Overall picture: points from 0 to 100, gray at 50, red at the bottom, green at the top
         assertEquals(up, GlobusFarbe.farbe(GlobusModus.GESAMT, 100.0, up, down, n))
         assertEquals(down, GlobusFarbe.farbe(GlobusModus.GESAMT, 0.0, up, down, n))
         assertEquals(0f, GlobusFarbe.staerke(GlobusModus.GESAMT, 50.0), 1e-6f)
         assertEquals(0.5f, GlobusFarbe.staerke(GlobusModus.GESAMT, 75.0), 1e-6f)
         assertEquals(-0.5f, GlobusFarbe.staerke(GlobusModus.GESAMT, 25.0), 1e-6f)
         assertEquals(GlobusFarbe.OHNE_DATEN, GlobusFarbe.farbe(GlobusModus.GESAMT, null, up, down, n))
-        // Seit 0.70 steht das Gesamtbild voran; die folgenden Ebenen behalten ihre Reihenfolge (gespeicherte Auswahl, Widget)
+        // Since 0.70 the overall picture comes first; the following layers keep their order (stored selection, widget)
         assertEquals(0, GlobusModus.GESAMT.ordinal)
         assertEquals(1, GlobusModus.BOERSE.ordinal)
         assertEquals(4, GlobusModus.INFLATION.ordinal)
     }
 
-    // Teilen sich mehrere Gebiete ein Kuerzel, steht das Hauptgebiet dafuer; Nebengebiete tippen das Hauptland an
+    // If several areas share a code, the main area stands for it; secondary areas tap the main country
     @Test
     fun doppelteKuerzelLiefernDasHauptgebiet() {
         val f = listOf("src/main/assets/globus/laender.json", "../app/src/main/assets/globus/laender.json").map { File(it) }.first { it.exists() }
@@ -96,16 +96,16 @@ class GlobusEbenenTest {
         assertEquals("Australien", k.nachA2("AU")!!.de)
         assertEquals("Frankreich", k.nachA3("FRA")!!.de)
         assertEquals("Frankreich", k.nachA2("FR")!!.de)
-        // Jedes Gebiet mit geteiltem Kuerzel steht fuer das Hauptgebiet, die anderen Gebiete bleiben eigene Eintraege
+        // Every area with a shared code stands for the main area, the other areas remain separate entries
         for (a3 in listOf("BRA", "AUS", "FRA")) {
             val haupt = k.nachA3(a3)!!
             val gebiete = k.laender.filter { it.a3 == a3 }
             assertTrue(gebiete.size > 1)
             for (g in gebiete) assertTrue(g.de, k.haupt(g) === haupt)
         }
-        // Eindeutige Kuerzel bleiben unberuehrt, auch Gebiete ohne a2
+        // Unique codes stay untouched, also areas without a2
         for (l in k.laender.filter { g -> k.laender.count { it.a3 == g.a3 } == 1 }) assertTrue(l.de, k.nachA3(l.a3) === l && k.haupt(l) === l)
-        // Antippen von Brasilien
+        // Tapping Brazil
         assertEquals("BRA", k.landBei(-52.0, -10.0)?.a3)
     }
 }

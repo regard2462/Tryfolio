@@ -3,9 +3,9 @@ package app.tryfolio.market
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Papiermeldungen des Repraesentantenhauses: eingescannte Meldungen ohne Textebene. tools/kongress-papier liest sie
-// beim Bau per Texterkennung aus, das Ergebnis liegt unter copytrading/papier.json. Je Meldung (DocID) die Geschaefte
-// wie bei elektronischen Meldungen und die Zahl der Zeilen, die sich nicht sicher lesen liessen.
+// Paper filings of the House of Representatives: scanned filings without a text layer. tools/kongress-papier reads them
+// by OCR at build time, the result is under copytrading/papier.json. Per filing (DocID) the transactions
+// as for electronic filings and the number of rows that could not be read reliably.
 object Papiermeldungen {
 
     @Serializable
@@ -25,7 +25,7 @@ object Papiermeldungen {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // null bei unbekanntem Format. Geschaefte ohne gueltigen Tag oder Art fallen weg.
+    // null for an unknown format. Transactions without a valid day or type are dropped.
     fun lesen(text: String): Stand? {
         val d = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull() ?: return null
         if (d.format != 1) return null

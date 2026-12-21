@@ -1,19 +1,19 @@
 package app.tryfolio.engine
 
-// Verbindung zwischen der Oberflaeche (alle Plattformen) und den Mitteilungen mit Aktionen (nur Android). Auf Desktop und iOS
-// bleibt verfuegbar auf false; dann zeigt die Oberflaeche den Verweis auf den Systemkanal nicht. AppState haelt einst aktuell.
+// Link between the UI (all platforms) and the notifications with actions (Android only). On desktop and iOS
+// verfuegbar stays false; then the UI does not show the reference to the system channel. AppState keeps einst up to date.
 object AlarmHaken {
     @Volatile var verfuegbar: Boolean = false
 
-    // Letzte Einstellung der Alarme (Ruhezeit fuer den Notifier)
+    // Last setting of the alerts (quiet hours for the notifier)
     @Volatile var einst: AlarmEinstellung = AlarmEinstellung()
 
-    // Oeffnet die Systemeinstellung des Kanals „zeitkritisch“
+    // Opens the system setting of the channel „zeitkritisch“
     @Volatile var kanalOeffnen: () -> Unit = {}
 }
 
-// Wozu eine Alarm-Mitteilung gehoert und was ihre Aktionen tun sollen. art: Art im Sinne der Glocke (AlarmAktionen.artZuTag),
-// marke und ueber: der gemeldete Kursalarm fuer „wieder scharf“.
+// What an alert notification belongs to and what its actions should do. art: kind in the sense of the bell (AlarmAktionen.artZuTag),
+// marke and ueber: the reported price alert for „wieder scharf“.
 data class AlarmBezug(
     val symbol: String,
     val name: String,

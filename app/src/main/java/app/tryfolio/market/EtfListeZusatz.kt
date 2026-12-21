@@ -3,12 +3,12 @@ package app.tryfolio.market
 import app.tryfolio.AppState
 import app.tryfolio.engine.EtfProdukte
 
-// Zusaetzliche Quelle fuer die Liste der ETF-Produkte. Diese Fassung hat keine; die Fassung mit weiteren Quellen ersetzt diese Datei.
+// Additional source for the list of ETF products. This version has none; the version with further sources replaces this file.
 internal object EtfListeZusatz {
 
-    // Name und Adresse der Quelle fuer den Quellenanhang; null ohne Zusatzquelle
+    // Name and address of the source for the source appendix; null without an additional source
     val quelle: Pair<String, String>? = null
 
-    // Produkte der Zusatzquelle; leer ohne Zusatzquelle oder ohne Antwort
+    // Products of the additional source; empty without an additional source or without an answer
     suspend fun laden(state: AppState): List<EtfProdukte.Produkt> = emptyList()
 }

@@ -24,14 +24,14 @@ import org.junit.Test
 import java.time.YearMonth
 
 /*
- * Ganze Seiten der App mit einem echten AppState (AppSzenen): erfundenes Konto mit drei Positionen, ohne Netz und ohne Kurse.
- * Die Seiten zeigen damit ihre Zustaende ohne Kurse und ohne geladene Daten. Je Seite:
- *  - Referenzbild in Deutsch hell und dunkel bei Schrift 1,0 (app/src/test/screenshots/seite_*)
- *  - Barrierefreiheit und Darstellung in Deutsch hell und dunkel, Englisch hell, Schrift 1,3 und 2,0 (BarrierefreiPruefer)
- * Die Wertpapierseite laedt Derivate und Verlauf asynchron (Platzhalter oder Inhalt, je nach Takt): ohne Referenzbild und ohne Abgleich der
- * Befunde (sie stehen unter app/build/a11y). Seiten, die vom Datum von heute abhaengen (Kalender, Steuer, Depotverlauf), bekommen kein Referenzbild, nur die Pruefung;
- * ihre Bilder liegen unter app/build/a11y/<Szene>/. Die Hoehe der Szene ist so gewaehlt, dass die Seite ganz zu sehen ist.
- * Die Bildschirmfotos der Seiten mit Blattrahmen (Dialogfenster) und Navigationsleiste macht der Emulator-Durchlauf.
+ * Whole pages of the app with a real AppState (AppSzenen): made-up account with three positions, without network and without prices.
+ * The pages thus show their states without prices and without loaded data. Per page:
+ *  - Reference image in German light and dark at font scale 1.0 (app/src/test/screenshots/seite_*)
+ *  - Accessibility and rendering in German light and dark, English light, font scale 1.3 and 2.0 (BarrierefreiPruefer)
+ * The security page loads derivatives and history asynchronously (placeholder or content, depending on timing): without reference image and without comparing
+ * the findings (they are under app/build/a11y). Pages that depend on today's date (calendar, tax, portfolio history) get no reference image, only the check;
+ * their images are under app/build/a11y/<Szene>/. The height of the scene is chosen so that the whole page is visible.
+ * The screenshots of the pages with sheet frames (dialog windows) and navigation bar are taken by the emulator run.
  */
 class SeitenBildTest : BildTestBasis() {
 

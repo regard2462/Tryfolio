@@ -7,26 +7,26 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.InputStream
 
-// Abruf und Speicher der Firmenangaben aus den Jahresberichten der SEC (Segmente, Regionen, Grosskunden) und der
-// Konzernmutter aus GLEIF. Abgerufen wird nur, wenn die Karte geoeffnet wird; das Ergebnis liegt je Wert auf dem Geraet.
-// Die SEC wird hoechstens einmal je Woche gefragt und der Bericht nur gelesen, wenn ein neuer vorliegt; die Mutter wird
-// hoechstens monatlich erneuert. Netz, Speicher, Uhr und Pause sind einspeisbar.
+// Fetch and storage of the company details from the SEC's annual reports (segments, regions, major customers) and of the
+// corporate parent from GLEIF. Fetched only when the card is opened; the result is stored per security on the device.
+// The SEC is asked at most once a week and the report read only if there is a new one; the parent is
+// renewed at most monthly. Network, storage, clock and pause are injectable.
 interface FirmenAbruf {
-    // Antworttext der SEC (Kennung mit Kontakt gehoert in die Umsetzung); null bei Fehler
+    // Response text of the SEC (the identifier with contact belongs in the implementation); null on error
     suspend fun sec(url: String): String?
 
-    // Antwort der SEC als Strom; null bei Fehler
+    // Answer of the SEC as a stream; null on error
     suspend fun secStrom(url: String, lesen: (InputStream) -> Xbrl.Gelesen): Xbrl.Gelesen?
 
-    // Jahresbericht (HTML) als Text, nur bis zum Abschnitt Risk Factors und hoechstens SecBericht.MAX_TEXT_BYTES entpackt;
-    // null bei Fehler. Ohne eigene Umsetzung gilt der ganze Text der Antwort.
+    // Annual report (HTML) as text, only up to the Risk Factors section and at most SecBericht.MAX_TEXT_BYTES unpacked;
+    // null on error. Without an implementation of its own the whole text of the answer applies.
     suspend fun secAbschnitt(url: String): String? = sec(url)
 
-    // Jahresbericht (HTML) bis kurz hinter den Beginn der Risikofaktoren (BerichtText.lesenBericht); null bei Fehler.
-    // Ohne eigene Umsetzung gilt der ganze Text der Antwort.
+    // Annual report (HTML) up to shortly after the start of the risk factors (BerichtText.lesenBericht); null on error.
+    // Without an implementation of its own the whole text of the answer applies.
     suspend fun secBericht(url: String): String? = sec(url)
 
-    // Antworttext von GLEIF ohne Kennung; null bei Fehler
+    // Response text of GLEIF without an identifier; null on error
     suspend fun gleif(url: String): String?
 }
 
@@ -46,12 +46,12 @@ class Firmenberichte(
         const val MONAT_MS = 30 * 86_400_000L
         const val SEC_DATEI = "sec_bericht.json"
         const val GLEIF_DATEI = "gleif.json"
-        // Hoechstens zwei Abrufe je Sekunde bei der SEC
+        // At most two fetches per second from the SEC
         const val PAUSE_MS = 500L
         private const val MAX_WERTE = 300
     }
 
-    // sd und roh: Angaben zu Rohstoffen aus den Einreichungen (siehe SecBericht.Eintrag)
+    // sd and roh: details on commodities from the filings (see SecBericht.Eintrag)
     class Ergebnis(val status: Status, val bericht: SecBericht.Auswertung? = null, val sd: String = "", val roh: List<String> = emptyList())
 
     private val sperre = Mutex()
@@ -73,20 +73,20 @@ class Firmenberichte(
         runCatching { speicher.schreiben(SEC_DATEI, SecBericht.schreiben(SecBericht.Datei(m))) }
     }
 
-    // [0.83] Ein gespeicherter Bericht in altem Format wird neu gelesen (Segmentgewinne kamen erst mit FORMAT 1)
+    // [0.83] A stored report in the old format is read again (segment earnings came only with FORMAT 1)
     internal fun formatAktuell(e: SecBericht.Eintrag): Boolean = e.bericht == null || e.bericht.format >= SecBericht.FORMAT
 
     private fun ergebnis(e: SecBericht.Eintrag) = Ergebnis(Status.entries.getOrElse(e.status) { Status.FEHLER }, e.bericht, e.sd, e.roh)
 
-    // Was ohne Abruf bekannt ist; null ohne gespeicherten Stand
+    // What is known without a fetch; null without a stored state
     suspend fun gespeichert(symbol: String): Ergebnis? = sperre.withLock { secStand()[symbol]?.let { ergebnis(it) } }
 
-    // Gespeicherte Einreichung (CIK, Archivnummer) des juengsten Jahresberichts; null ohne gespeicherten Stand (Verflechtungen)
+    // Stored filing (CIK, archive number) of the latest annual report; null without a stored state (entanglements)
     suspend fun einreichung(symbol: String): Pair<String, String>? =
         sperre.withLock { secStand()[symbol]?.takeIf { it.cik.isNotBlank() && it.acc.isNotBlank() }?.let { it.cik to it.acc } }
 
-    // Ausblick des Managements aus der juengsten Pressemitteilung zu den Quartalszahlen (8-K, Punkt 2.02). Nur mit gespeichertem
-    // Stand der Firma (CIK) und Kontaktadresse (mitSec); je Wert hoechstens einmal pro Woche abgefragt, bis zum Neustart gemerkt.
+    // Management outlook from the latest press release on the quarterly figures (8-K, item 2.02). Only with a stored
+    // state of the company (CIK) and contact address (mitSec); queried at most once a week per security, remembered until restart.
     private val ausblickStand = HashMap<String, Pair<Long, Ausblick.Fund?>>()
 
     suspend fun ausblick(symbol: String, mitSec: Boolean): Ausblick.Fund? = sperre.withLock {
@@ -103,14 +103,14 @@ class Firmenberichte(
             val html = secText(SecBericht.archivAdresse(cik, acc, datei)) ?: run { netzFehler = true; return@runCatching null }
             Ausblick.lesen(html, datum)
         }.onFailure { netzFehler = true }.getOrNull()
-        // Ein Netzfehler wird nicht gemerkt (sonst bliebe der Ausblick bis zum Neustart weg), ein Wert ohne Ausblick schon
+        // A network error is not remembered (otherwise the outlook would be gone until restart), a security without an outlook is
         if (!netzFehler) ausblickStand[symbol] = t to fund
         fund
     }
 
-    // [0.82] Protokoll der Telefonkonferenz aus der Anlage mit vorbereiteten Aussagen zur juengsten Quartalsmeldung (8-K, Punkt 2.02).
-    // Wie der Ausblick: nur mit gespeichertem Stand der Firma (CIK) und Kontaktadresse, hoechstens drei Abrufe (Liste, Verzeichnis,
-    // Anlage), je Wert einmal pro Woche, bis zum Neustart gemerkt. Ein Netzfehler wird nicht gemerkt.
+    // [0.82] Transcript of the conference call from the exhibit with prepared remarks on the latest quarterly filing (8-K, item 2.02).
+    // Like the outlook: only with a stored state of the company (CIK) and contact address, at most three fetches (list, directory,
+    // exhibit), once a week per security, remembered until restart. A network error is not remembered.
     private val transkriptStand = HashMap<String, Pair<Long, Transkripte.Protokoll?>>()
 
     suspend fun transkript(symbol: String, mitSec: Boolean): Transkripte.Protokoll? = sperre.withLock {
@@ -131,9 +131,9 @@ class Firmenberichte(
         fund
     }
 
-    // Texte aus dem juengsten 10-K (Geschaeftsmodell, Segmente, Wettbewerber, Risikoueberschriften), nur oeffentliche SEC-Seiten.
-    // Wie der Ausblick: nur mit gespeichertem Stand der Firma (CIK) und Kontaktadresse, je Wert hoechstens einmal pro Woche, bis zum Neustart
-    // gemerkt; ein Netzfehler oder eine Absage der SEC (403, 429) wird nicht gemerkt und der Teil entfaellt.
+    // Texts from the latest 10-K (business model, segments, competitors, risk headings), only public SEC pages.
+    // Like the outlook: only with a stored state of the company (CIK) and contact address, at most once a week per security, remembered until
+    // restart; a network error or a refusal by the SEC (403, 429) is not remembered and the part is omitted.
     private val firmentextStand = HashMap<String, Pair<Long, BerichtText.Firmentext?>>()
 
     suspend fun firmentext(symbol: String, mitSec: Boolean): BerichtText.Firmentext? = sperre.withLock {
@@ -157,7 +157,7 @@ class Firmenberichte(
         fund
     }
 
-    // Auswertung des juengsten Jahresberichts. mitSec false: keine Kontaktadresse, dann nur der gespeicherte Stand.
+    // Analysis of the latest annual report. mitSec false: no contact address, then only the stored state.
     suspend fun laden(symbol: String, name: String, mitSec: Boolean, isin: String = ""): Ergebnis = sperre.withLock {
         val stand = secStand()
         val alt = stand[symbol]
@@ -170,7 +170,7 @@ class Firmenberichte(
         if (cik.isEmpty()) {
             val liste = kuerzel ?: secText(SecFormen.KUERZEL)?.also { kuerzel = it } ?: return@withLock alt?.let { ergebnis(it) } ?: Ergebnis(Status.FEHLER)
             cik = SecBericht.cikAusListe(liste, symbol, name).orEmpty()
-            // Ist die Boersennotiz eine Tochter, zaehlt der Bericht der Konzernmutter (GLEIF) mit gleichem Namenstest
+            // If the exchange listing is a subsidiary, the report of the corporate parent (GLEIF) with the same name test counts
             if (cik.isEmpty() && isin.length == 12) {
                 mutterOhneSperre(symbol, isin)?.let { cik = SecBericht.cikAusListe(liste, "", it.name).orEmpty() }
             }
@@ -188,8 +188,8 @@ class Firmenberichte(
             stand[symbol] = e; secSpeichern(stand)
             return@withLock ergebnis(e)
         }
-        // Derselbe Bericht wie beim letzten Mal: nur die Nachfrage vermerken
-        // (Rohstoffabschnitt nur lesen, wenn er fuer diese Einreichung noch nicht gelesen ist)
+        // The same report as last time: only note the check
+        // (read the commodities section only if it has not been read yet for this filing)
         val roh = if (alt != null && alt.rohAcc == neu.acc) alt.roh else rohstoffeAusBericht(cik, subs, neu.acc)
         if (alt != null && alt.acc == neu.acc && alt.status != Status.FEHLER.ordinal && formatAktuell(alt)) {
             val e = SecBericht.Eintrag(t, cik, alt.acc, alt.status, alt.bericht, alt.eingang, sd, roh, neu.acc)
@@ -216,9 +216,9 @@ class Firmenberichte(
         }
     }
 
-    // [0.76] Rohstoffe, die der Rohstoffabschnitt des Jahresberichts nennt (Text des Hauptdokuments, nur bis Risk Factors und MAX_TEXT_BYTES; die Groesse in der Einreichungsliste ist die der ganzen
-    // Einreichung und sagt nichts ueber das Hauptdokument);
-    // leer bei Fehler
+    // [0.76] Commodities that the commodities section of the annual report names (text of the main document, only up to Risk Factors and MAX_TEXT_BYTES; the size in the filing list is that of the whole
+    // filing and says nothing about the main document);
+    // empty on error
     private suspend fun rohstoffeAusBericht(cik: String, subs: String, acc: String): List<String> {
         val d = SecBericht.hauptdokument(subs, acc) ?: return emptyList()
         if (abrufe++ > 0) warte(PAUSE_MS)
@@ -232,7 +232,7 @@ class Firmenberichte(
             m.values.forEach { Gleif.landMerken(it.isin, it.land) }
         }
 
-    // Konzernmutter laut GLEIF; null ohne gemeldete Mutter, ohne ISIN oder bei Fehler ohne gespeicherten Stand
+    // Corporate parent according to GLEIF; null without a reported parent, without ISIN or on error without a stored state
     suspend fun mutter(symbol: String, isin: String): Gleif.Mutter? = sperre.withLock { mutterOhneSperre(symbol, isin) }
 
     private suspend fun mutterOhneSperre(symbol: String, isin: String): Gleif.Mutter? {

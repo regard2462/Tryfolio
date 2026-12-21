@@ -3,21 +3,21 @@ package app.tryfolio.engine
 import java.io.ByteArrayOutputStream
 import java.util.zip.Inflater
 
-// Schlanker Parquet-Leser in reinem Kotlin fuer Optionsketten (Databento, ORATS). Er liest flache Tabellen (keine
-// verschachtelten Spalten) und kennt: die Typen BOOLEAN, INT32, INT64, INT96, FLOAT, DOUBLE, BYTE_ARRAY, FIXED_LEN_BYTE_ARRAY,
-// die Kodierungen PLAIN, Woerterbuch (PLAIN_DICTIONARY, RLE_DICTIONARY), RLE, DELTA_BINARY_PACKED und BYTE_STREAM_SPLIT,
-// Datenseiten in Fassung 1 und 2, optionale Spalten mit Nullwerten und die Kompression UNCOMPRESSED, SNAPPY (eigener Entpacker),
-// GZIP (Inflater) und ZSTD ueber den Haken ParquetKompression.zstd, den Android und Desktop mit einer Bibliothek fuellen.
-// Alles andere meldet ein ParquetFehler mit der Art, damit die Oberflaeche sagen kann, was fehlt (und die Person als CSV exportiert).
+// Lean Parquet reader in pure Kotlin for option chains (Databento, ORATS). It reads flat tables (no
+// nested columns) and knows: the types BOOLEAN, INT32, INT64, INT96, FLOAT, DOUBLE, BYTE_ARRAY, FIXED_LEN_BYTE_ARRAY,
+// the encodings PLAIN, dictionary (PLAIN_DICTIONARY, RLE_DICTIONARY), RLE, DELTA_BINARY_PACKED and BYTE_STREAM_SPLIT,
+// data pages in version 1 and 2, optional columns with null values and the compression UNCOMPRESSED, SNAPPY (own decompressor),
+// GZIP (Inflater) and ZSTD via the hook ParquetKompression.zstd, which Android and desktop fill with a library.
+// Everything else is reported by a ParquetFehler with the type, so that the UI can say what is missing (and the person exports as CSV).
 class ParquetFehler(val art: String, val detail: String = "") : Exception("$art $detail")
 
 object ParquetKompression {
-    // Entpackt einen ZSTD-Block auf die genannte Laenge; null, wo keine Bibliothek da ist (iOS)
+    // Decompresses a ZSTD block to the stated length; null where there is no library (iOS)
     @Volatile var zstd: ((ByteArray, Int) -> ByteArray)? = null
 }
 
 object ImportParquet {
-    // Hoechste Zahl Zeilen, die gelesen werden (Speicher des Geraets)
+    // Maximum number of rows that are read (memory of the device)
     const val MAX_ZEILEN = 600_000
 
     class Spalte(val name: String, val typ: Int, val optional: Boolean, val laenge: Int, val logik: String, val skala: Int)
@@ -26,7 +26,7 @@ object ImportParquet {
 
     fun istParquet(b: ByteArray) = b.size > 12 && b[0] == 'P'.code.toByte() && b[1] == 'A'.code.toByte() && b[2] == 'R'.code.toByte() && b[3] == '1'.code.toByte()
 
-    // ------------------------------------------------------------ Thrift (kompaktes Protokoll)
+    // ------------------------------------------------------------ Thrift (compact protocol)
 
     internal class Thrift(val b: ByteArray, var p: Int) {
         fun byte(): Int = b[p++].toInt() and 0xFF
@@ -92,7 +92,7 @@ object ImportParquet {
 
     internal fun Map<Int, Any?>.s(k: Int): String = (this[k] as? ByteArray)?.decodeToString().orEmpty()
 
-    // ------------------------------------------------------------ Kompression
+    // ------------------------------------------------------------ Compression
 
     internal fun snappy(src: ByteArray, from: Int = 0, to: Int = src.size): ByteArray {
         var p = from
@@ -162,16 +162,16 @@ object ImportParquet {
         0 -> d
         1 -> snappy(d)
         2 -> gzip(d, laenge)
-        // Fehler der Bibliothek (etwa beim Laden auf dem Geraet) heissen: diese Kompression fehlt hier
+        // Errors of the library (e.g. when loading on the device) mean: this compression is missing here
         6 -> (ParquetKompression.zstd ?: throw ParquetFehler("kompression", "ZSTD")).let { z -> try { z(d, laenge) } catch (e: ParquetFehler) { throw e } catch (t: Throwable) { throw ParquetFehler("kompression", "ZSTD") } }
         else -> throw ParquetFehler("kompression", mapOf(3 to "LZO", 4 to "BROTLI", 5 to "LZ4", 7 to "LZ4_RAW")[codec] ?: codec.toString())
     }
 
-    // ------------------------------------------------------------ Rle und Bits
+    // ------------------------------------------------------------ Rle and bits
 
     internal class Bytes(val b: ByteArray, var p: Int, val ende: Int)
 
-    // Hybrid aus RLE und gepackten Gruppen; breite Bits je Wert
+    // Hybrid of RLE and packed groups; breite bits per value
     internal fun rleHybrid(r: Bytes, breite: Int, anzahl: Int): IntArray {
         val aus = IntArray(anzahl)
         var n = 0
@@ -212,7 +212,7 @@ object ImportParquet {
 
     internal fun bitsFuer(max: Int): Int { var b = 0; var x = max; while (x > 0) { b++; x = x shr 1 }; return b }
 
-    // ------------------------------------------------------------ Werte
+    // ------------------------------------------------------------ Values
 
     private class Lieferant(val n: Int, val holen: (Int) -> Any?)
 
@@ -286,7 +286,7 @@ object ImportParquet {
         return aus
     }
 
-    // Werte einer Seite (ohne Nullwerte) nach Kodierung
+    // Values of a page (without nulls) by encoding
     internal fun werte(kod: Int, c: Spalte, b: ByteArray, start: Int, ende: Int, n: Int, woerterbuch: List<Any?>?): List<Any?> = when (kod) {
         0 -> plain(c.typ, c.laenge, b, start, ende, n)
         2, 8 -> {
@@ -305,7 +305,7 @@ object ImportParquet {
         else -> throw ParquetFehler("kodierung", mapOf(6 to "DELTA_LENGTH_BYTE_ARRAY", 7 to "DELTA_BYTE_ARRAY", 4 to "BIT_PACKED")[kod] ?: kod.toString())
     }
 
-    // ------------------------------------------------------------ Lesen
+    // ------------------------------------------------------------ Reading
 
     fun lesen(b: ByteArray, maxZeilen: Int = MAX_ZEILEN): Ergebnis {
         if (!istParquet(b) || String(b, b.size - 4, 4, Charsets.ISO_8859_1) != "PAR1") throw ParquetFehler("kein-parquet")
@@ -395,7 +395,7 @@ object ImportParquet {
                     val w = werte(d.i(4).toInt(), c, inhalt, 0, inhalt.size, vorhanden, woerterbuch)
                     zusammenfuegen(aus, def, maxDef, w, nv)
                 }
-                else -> { /* Indexseite: ueberspringen */ }
+                else -> { /* Index page: skip */ }
             }
         }
         return aus

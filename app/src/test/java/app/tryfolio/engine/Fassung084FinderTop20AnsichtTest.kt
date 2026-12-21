@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Fassung 0.84: Rechnung und Texte hinter dem Reiter Rueckblick Top 20 (FinderTop20Ansicht und FinderTop20Texte).
+// Version 0.84: calculation and texts behind the tab Rueckblick Top 20 (FinderTop20Ansicht and FinderTop20Texte).
 class Fassung084FinderTop20AnsichtTest {
 
     private fun tag(d: String) = LocalDate.parse(d).toEpochDay()
@@ -39,11 +39,11 @@ class Fassung084FinderTop20AnsichtTest {
     fun heuteNurLiveWennSpxKursVorliegt() {
         val s = stichtag("2020-01-31", "2020-02-03")
         val d = datei(listOf(s))
-        // Ohne SPX-Kurs bleibt alles beim Stand der Datei, selbst wenn Einzelkurse da sind
+        // without SPX price everything stays at the status of the file, even if individual prices are there
         val ohneSpx = FinderTop20Ansicht.heute(d, mapOf("AAA" to 240.0))
         assertEquals(1.25 * 0.999, ohneSpx[s.t]!!.depot!!, 1e-9)
         assertEquals(1.2, ohneSpx[s.t]!!.spx!!, 1e-9)
-        // Mit SPX-Kurs laufen Depot und Indizes weiter
+        // with SPX price the portfolio and indices keep running
         val mitSpx = FinderTop20Ansicht.heute(d, mapOf("AAA" to 132.0, "BBB" to 40.0, "^SP500TR" to 660.0))
         assertEquals(((1.5 * 1.1) + 1.0) / 2.0 * 0.999, mitSpx[s.t]!!.depot!!, 1e-9)
         assertEquals(1.2 * 1.1, mitSpx[s.t]!!.spx!!, 1e-9)
@@ -63,7 +63,7 @@ class Fassung084FinderTop20AnsichtTest {
         val kern = FinderTop20Ansicht.kern(d.stichtage, heute, d.kopf.bis)
         assertEquals(2, kern.anzahl)
         assertEquals(2, kern.schlagen)
-        // jung liegt unter einem Jahr Haltedauer und zaehlt nicht fuer pro Jahr
+        // jung is below one year of holding period and does not count for per year
         assertEquals(1, kern.anzahlProJahr)
         assertNotNull(kern.mittelProJahr)
         assertNull(FinderTop20Ansicht.differenzProJahr(jung, heute[jung.t]!!, d.kopf.bis))
@@ -87,7 +87,7 @@ class Fassung084FinderTop20AnsichtTest {
         val werte = mapOf("AAA" to Ende(150.0, 120.0, bis), "BBB" to Ende(50.0, 40.0, "2024-01-01"))
         val zeilen = FinderTop20Ansicht.wertZeilen(s, werte, bis, mapOf("AAA" to 120.0, "BBB" to 999.0), 1.2)
         assertEquals(2, zeilen.size)
-        // AAA 1,5 und BBB ausgeschieden 1,0 -> Gewichte 0,6 und 0,4
+        // AAA 1.5 and BBB delisted 1.0 -> weights 0.6 and 0.4
         assertEquals(0.6, zeilen[0].gewicht!!, 1e-9)
         assertEquals(0.4, zeilen[1].gewicht!!, 1e-9)
         assertEquals(0.5, zeilen[0].rendite!!, 1e-9)
@@ -111,7 +111,7 @@ class Fassung084FinderTop20AnsichtTest {
         assertNotNull(norm)
         assertEquals(100.0, norm!!.first().second, 1e-9)
         assertEquals(24.0 / 11.0 - 1.0, FinderTop20Ansicht.endRendite(norm)!!, 1e-9)
-        // Reihe beginnt zu spaet
+        // series starts too late
         assertNull(FinderTop20Ansicht.normieren(usd, tag("2019-01-01")))
     }
 

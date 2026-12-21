@@ -13,26 +13,26 @@ import java.util.TreeMap
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Wertreihe: Zeit in ms und Wert.
+// Value series: time in ms and value.
 typealias Reihe = List<Pair<Long, Double>>
 
-// Portfolioverlaeufe fuer Copytrading: Entwicklung des Portfolios eines Abgeordneten, Investors oder einer Strategie,
-// mit Kaeufen und Verkaeufen und im Vergleich zu anderen Portfolios. Alle Reihen sind Wertindizes (Zeit in ms, Wert),
-// erst fuer die Anzeige auf 100 am Beginn des Zeitraums gesetzt. Zum Vergleich wird mit dem Wechselkurs des jeweiligen
-// Tages umgerechnet (EURUSD, US-Dollar je Euro).
-// Investoren: mitgelieferte Wochenreihe aus allen 13F-Meldungen der letzten fuenf Jahre (assets/copytrading/verlauf.json).
-// Bestand zum Stichtag, bis zum naechsten Stichtag gehalten; Kaeufe und Verkaeufe je Quartal aus der Veraenderung der
-// Stueckzahl. Nach dem letzten Stand der Datei fuehrt fortschreiben die Reihe mit den groessten Positionen weiter.
-// Abgeordnete: Portfolio aus den gemeldeten Geschaeften (kongress), Betraege als Mitte der Spanne, Optionen als
-// Basiswert. Bestaende von vor dem Zeitraum sind unbekannt; Verkaeufe solcher Werte bleiben aussen vor.
-// Strategien: aus Strategien.kennzahlen (Euro-ETFs, jaehrliche Umschichtung).
+// Portfolio histories for copytrading: development of the portfolio of a representative, investor or strategy,
+// with purchases and sales and compared with other portfolios. All series are value indices (time in ms, value),
+// set to 100 at the start of the period only for display. For comparison they are converted with the exchange rate of each
+// day (EURUSD, US dollars per euro).
+// Investors: shipped weekly series from all 13F filings of the last five years (assets/copytrading/verlauf.json).
+// Holdings at the reference date, held until the next reference date; purchases and sales per quarter from the change in
+// share count. After the last state of the file, fortschreiben continues the series with the largest positions.
+// Representatives: portfolio from the reported transactions (kongress), amounts as the middle of the range, options as
+// the underlying. Holdings from before the period are unknown; sales of such securities are left out.
+// Strategies: from Strategien.kennzahlen (euro ETFs, annual rebalancing).
 object Portfolioverlauf {
 
     enum class Waehrung { EUR, USD }
 
-    // Vergleichsportfolios aus dem Katalog (Euro-ETFs bzw. Index an der Xetra, thesaurierend oder Performanceindex).
-    // schluessel: Name des Index in den Texten (ptBenchName). Dieselbe Liste gilt fuer die Kurve und fuer „Statt deiner
-    // Kaeufe der Index“ im Depotverlauf (0.78), mit denselben Kuerzeln.
+    // Comparison portfolios from the catalog (euro ETFs or index on Xetra, accumulating or performance index).
+    // schluessel: name of the index in the texts (ptBenchName). The same list applies to the curve and to „Statt deiner
+    // Kaeufe der Index“ (the index instead of your purchases) in the portfolio history (0.78), with the same symbols.
     data class Massstab(val id: String, val symbol: String, val name: String, val schluessel: String)
 
     val MASSSTAEBE = listOf(
@@ -48,15 +48,15 @@ object Portfolioverlauf {
 
     const val EURUSD = "EURUSD=X"
 
-    // Zeit
+    // Time
 
     fun tag(t: Long): Long = Math.floorDiv(t, 86_400_000L)
     fun ms(tag: Long): Long = tag * 86_400_000L
     fun iso(s: String): Long = runCatching { LocalDate.parse(s).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L)
 
-    // Investoren aus verlauf.json
+    // Investors from verlauf.json
 
-    // Eine Kauf- oder Verkaufsbewegung eines Quartals: art neu, mehr, weniger, raus; prozent Stueckzahl; usd Gegenwert.
+    // One buy or sell movement of a quarter: art neu, mehr, weniger, raus; prozent share count; usd equivalent value.
     data class Bewegung(val kuerzel: String, val name: String, val art: String, val prozent: Double, val usd: Double) {
         val kauf: Boolean get() = art == "neu" || art == "mehr"
     }
@@ -78,7 +78,7 @@ object Portfolioverlauf {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // verlauf.json lesen; Fehler ergeben eine leere Datei.
+    // Read verlauf.json; errors yield an empty file.
     fun lesen(text: String): Datei = runCatching {
         val o = json.parseToJsonElement(text) as JsonObject
         val stand = iso((o["stand"] as? JsonPrimitive)?.content.orEmpty())
@@ -109,7 +109,7 @@ object Portfolioverlauf {
         Datei(stand, inv)
     }.getOrDefault(Datei(0L, emptyMap()))
 
-    // Marken der Kaeufe und Verkaeufe je Quartal (am Stichtag), mit den groessten Bewegungen im Text.
+    // Markers of purchases and sales per quarter (at the reference date), with the largest movements in the text.
     fun quartalsMarken(inv: Investor, text: (Quartal, List<Bewegung>, Boolean) -> String): List<Triple<Long, String, Boolean>> =
         inv.quartale.drop(1).flatMap { q ->
             listOf(true, false).mapNotNull { kauf ->
@@ -118,9 +118,9 @@ object Portfolioverlauf {
             }
         }
 
-    // Reihe nach ihrem letzten Punkt fortschreiben: gewichte (Kuerzel, Anteil am Stichtag stichtag) treiben mit
-    // den Tagesschlusskursen; ab dem letzten Punkt der Reihe wird deren Wert mit der Veraenderung dieses Bestands
-    // weitergefuehrt. Kurse in Handelswaehrung (US-Dollar), Ergebnis in derselben Waehrung wie reihe in USD.
+    // Continue the series after its last point: gewichte (symbol, share at the reference date stichtag) drift with
+    // the daily closing prices; from the last point of the series its value is carried on with the change of these
+    // holdings. Prices in trading currency (US dollars), result in the same currency as reihe in USD.
     fun fortschreiben(reihe: Reihe, stichtag: Long, gewichte: List<Pair<String, Double>>, kurse: Map<String, List<Candle>>): Reihe {
         if (reihe.isEmpty()) return reihe
         val ende = tag(reihe.last().first)
@@ -135,7 +135,7 @@ object Portfolioverlauf {
         val tage = nutzbar.flatMap { it.first.keys.filter { d -> d > ende } }.toSortedSet()
         if (tage.isEmpty()) return reihe
         val letzter = reihe.last().second
-        // Woechentlich wie die Datei, dazu der letzte Tag
+        // Weekly like the file, plus the last day
         val aus = ArrayList(reihe)
         var zuletzt = ende
         for (d in tage) {
@@ -147,59 +147,59 @@ object Portfolioverlauf {
         return aus
     }
 
-    // Abgeordnete aus Einzelgeschaeften
+    // Representatives from single transactions
 
-    // Ein Geschaeft fuer den Verlauf: Betrag in US-Dollar, ganz = vollstaendiger Verkauf.
+    // A transaction for the history: amount in US dollars, ganz = complete sale.
     data class Handel(
         val t: Long, val kuerzel: String, val name: String, val kauf: Boolean, val betrag: Double, val ganz: Boolean, val option: Boolean,
-        // Option mit Basispreis und Verfall; sie hat im Verlauf einen eigenen Wert.
+        // Option with strike and expiry; it has its own value in the history.
         val derivat: Derivate.Derivat? = null,
-        // Tag der Meldung (ms); 0 = unbekannt. Fuer die Rechnung „ab Meldetag“.
+        // Day of the filing (ms); 0 = unknown. For the calculation „from the filing day“.
         val gemeldet: Long = 0L,
-        // Zusaetzlicher Eintrag fuer die Option, die eine Ausuebung schliesst; er zaehlt nicht als eigenes gemeldetes Geschaeft.
+        // Additional entry for the option that an exercise closes; it does not count as a separately reported transaction.
         val ausuebung: Boolean = false,
-        // Gemeldet als Teilverkauf (Partial Sale); nur fuer die Beschriftung der Marke, die Rechnung nutzt ganz.
+        // Reported as partial sale (Partial Sale); only for the label of the marker, the calculation uses ganz.
         val teil: Boolean = false,
     ) {
-        // Position im Verlauf: bewertbare Optionen fuer sich, alles andere (auch Optionen ohne Angaben) beim Kuerzel.
+        // Position in the history: valuable options on their own, everything else (including options without details) under the symbol.
         val position: String get() = derivat?.takeIf { it.bewertbar }?.schluessel ?: kuerzel
     }
 
     data class KongressVerlauf(
-        // Wertindex in US-Dollar von 100 an, je Handelstag ein Punkt.
+        // Value index in US dollars starting at 100, one point per trading day.
         val reihe: Reihe,
-        // Geschaefte, die eingerechnet sind (mit Kurs).
+        // Transactions that are included (with price).
         val handel: List<Handel>,
-        // Geschaefte ohne Kurse (unbekanntes Kuerzel).
+        // Transactions without prices (unknown symbol).
         val ohneKurs: Int,
-        // Verkaeufe von Werten, die im Zeitraum nicht gekauft wurden.
+        // Sales of securities that were not purchased in the period.
         val ohneBestand: Int,
-        // Bestand am Ende: Kuerzel und Anteil.
+        // Holdings at the end: symbol and share.
         val bestand: List<Pair<String, Double>>,
-        // Eigener Hinweis unter dem Graphen.
+        // Own note below the graph.
         val hinweis: String? = null,
-        // Bestand am Ende mit Wert und Einstand in US-Dollar, je Basiswert.
+        // Holdings at the end with value and cost basis in US dollars, per underlying.
         val werte: List<Wert> = emptyList(),
-        // Wertindex derselben Geschaefte, wenn man erst am Meldetag nachkauft (spaeter als der Handelstag); leer ohne Meldetage.
+        // Value index of the same transactions if one buys only on the filing day (later than the trading day); empty without filing days.
         val abMeldung: Reihe = emptyList(),
-        // Zahl der gemeldeten Geschaefte, aus denen der Verlauf gerechnet ist (ohne doppelt eingereichte); -1 = nicht gesetzt.
+        // Number of reported transactions from which the history is computed (without ones filed twice); -1 = not set.
         val gemeldet: Int = -1,
-        // Verkaeufe, die als Vollverkauf gemeldet sind, aber weit unter dem geschaetzten Bestand liegen und deshalb als Teilverkauf gerechnet sind.
+        // Sales reported as full sale but far below the estimated holdings and therefore computed as partial sale.
         val unstimmig: Int = 0,
     ) {
-        // Gemeldete Geschaefte mit Kurs im Verlauf; die Option zu einer Ausuebung zaehlt nicht mit (nie mehr als gemeldet).
+        // Reported transactions with a price in the history; the option for an exercise is not counted (never more than reported).
         val imVerlauf: Int get() = handel.count { !it.ausuebung }
     }
 
-    // Abstand zwischen Nachbilden am Handelstag und am Meldetag (seit dem gemeinsamen Start beider Reihen).
+    // Gap between replicating on the trading day and on the filing day (since the common start of both series).
     data class MeldeAbstand(val ab: Long, val handelstag: Double, val meldetag: Double, val abstandPunkte: Double)
 
-    // Abstand in Prozentpunkten aus den auf eine Stelle gerundeten Renditen, wie sie die Karte zeigt: so stimmt die
-    // Differenz der beiden genannten Zahlen immer.
+    // Gap in percentage points from the returns rounded to one decimal, as the card shows them: that way the
+    // difference of the two numbers stated is always correct.
     fun abstandGezeigt(a: MeldeAbstand): Double = Math.round(a.handelstag * 1000) / 10.0 - Math.round(a.meldetag * 1000) / 10.0
 
-    // Gesamtrenditen beider Reihen im gemeinsamen Zeitraum (ab dem spaeteren Beginn); null ohne zwei Punkte je Reihe.
-    // Abstand in Prozentpunkten: Handelstag minus Meldetag. Klein heisst, das Depot laesst sich nach der Meldung gut nachbilden.
+    // Total returns of both series in the common period (from the later start); null without two points per series.
+    // Gap in percentage points: trading day minus filing day. Small means the portfolio can be replicated well after the filing.
     fun meldeAbstand(handelstag: Reihe, meldetag: Reihe): MeldeAbstand? {
         if (handelstag.size < 2 || meldetag.size < 2) return null
         val ab = maxOf(handelstag.first().first, meldetag.first().first)
@@ -209,21 +209,21 @@ object Portfolioverlauf {
         return MeldeAbstand(ab, a, b, (a - b) * 100.0)
     }
 
-    // Geschaetzte Position am Ende: Wert und Einstand (Kaufbetraege, bei Teilverkaeufen anteilig gemindert) in US-Dollar.
+    // Estimated position at the end: value and cost basis (purchase amounts, reduced proportionally for partial sales) in US dollars.
     data class Wert(
         val kuerzel: String, val name: String, val usd: Double, val einstand: Double, val optionUsd: Double = 0.0,
-        // Aufteilung nach Aktien und einzelnen Optionen, groesste zuerst (fuer die Unterzweige der Aktuellen Positionen).
+        // Breakdown by stock and individual options, largest first (for the sub-branches of the current positions).
         val teile: List<Teil> = emptyList(),
     )
 
-    // Teil einer Position: derivat null fuer die Aktie selbst (auch Optionen ohne Basispreis und Verfall).
+    // Part of a position: derivat null for the stock itself (also options without strike and expiry).
     data class Teil(val derivat: Derivate.Derivat?, val usd: Double, val einstand: Double)
 
-    // Geschaetzter Nettowert der Aktien, ETFs und Optionen mit Kuerzel aus den gemeldeten Geschaeften (ohne Anleihen):
-    // je Kuerzel Kaeufe minus Verkaeufe nach der Mitte der Spanne. Chronologisch, am selben Tag zuerst die Kaeufe, und nach
-    // jedem Verkauf nie unter null: wer Aktien verkauft, die schon vor den Daten im Depot lagen, drueckt spaetere Kaeufe nicht
-    // ins Minus (wie CopyUebersicht.bestaende). Dient als Gesamtbetrag fuer vorberechnete Bestaende (Praesident), deren Datei
-    // nur Prozentanteile der Aktien und ETFs fuehrt.
+    // Estimated net value of the stocks, ETFs and options with symbol from the reported transactions (without bonds):
+    // per symbol purchases minus sales by the middle of the range. Chronological, purchases first on the same day, and never below zero
+    // after each sale: whoever sells shares that were already in the portfolio before the data does not push later purchases
+    // into the negative (like CopyUebersicht.bestaende). Serves as the total amount for precomputed holdings (President), whose file
+    // carries only percentage shares of the stocks and ETFs.
     fun aktienNettoUsd(geschaefte: List<Kongress.Geschaeft>): Double {
         val arten = setOf("ST", "EF", "OP", "OT")
         val netto = HashMap<String, Double>()
@@ -237,8 +237,8 @@ object Portfolioverlauf {
         return netto.values.sum()
     }
 
-    // Geschaetzte Positionen in US-Dollar aus Prozentanteilen und einem Gesamtbetrag (etwa vorberechneter Bestand
-    // des Praesidenten). einstand bleibt 0, damit ohne Einstandskurs keine Scheingewinne gezeigt werden.
+    // Estimated positions in US dollars from percentage shares and a total amount (e.g. the President's precomputed
+    // holdings). einstand stays 0, so that no illusory gains are shown without a cost price.
     fun werteAusBestand(bestand: List<Pair<String, Double>>, gesamtUsd: Double, namen: Map<String, String> = emptyMap()): List<Wert> {
         if (gesamtUsd <= 0.0 || bestand.isEmpty()) return emptyList()
         return bestand.filter { it.second > 0.0 }
@@ -248,7 +248,7 @@ object Portfolioverlauf {
 
     fun handelAus(g: Kongress.Geschaeft): Handel? {
         val d = Derivate.aus(g)
-        // Strukturierte Produkte haben keinen Kurs; Optionen aus Papiermeldungen nennen den Basiswert nur im Namen
+        // Structured products have no price; options from paper filings name the underlying only in the name
         if (d?.art == Derivate.Art.STRUKTUR) return null
         val k = g.kuerzel ?: d?.takeIf { it.bewertbar }?.basis ?: return null
         if (g.art == Kongress.Art.TAUSCH || g.typ !in setOf("ST", "OP", "EF", "OT")) return null
@@ -256,8 +256,8 @@ object Portfolioverlauf {
         return Handel(g.datum, k, g.wert, g.kauf, g.mitte, g.art == Kongress.Art.VERKAUF, g.typ == "OP" || d != null, d?.takeIf { it.bewertbar }, g.oeffentlich, teil = g.art == Kongress.Art.TEILVERKAUF)
     }
 
-    // Geschaefte mehrerer Meldungen ohne Doppelte: dieselbe Zeile aus einer zweiten Meldung (Neueinreichung) zaehlt einmal,
-    // gleiche Zeilen innerhalb einer Meldung sind getrennte Geschaefte (mehrere Lose am selben Tag) und bleiben alle.
+    // Transactions of several filings without duplicates: the same row from a second filing (re-submission) counts once,
+    // identical rows within one filing are separate transactions (several lots on the same day) and all remain.
     fun ohneDoppelte(meldungen: List<List<Handel>>): List<Handel> {
         val gesehen = HashSet<String>()
         val aus = ArrayList<Handel>()
@@ -273,21 +273,21 @@ object Portfolioverlauf {
         return aus
     }
 
-    // Geschaefte fuer den Verlauf; ein Aktienkauf durch Ausuebung schliesst zusaetzlich die Option.
+    // Transactions for the history; a stock purchase by exercise additionally closes the option.
     fun handelAlle(g: Kongress.Geschaeft): List<Handel> {
         val h = handelAus(g) ?: return emptyList()
         val o = Derivate.ausuebung(g) ?: return listOf(h)
         return listOf(Handel(g.datum, h.kuerzel, g.wert, kauf = false, betrag = g.mitte, ganz = true, option = true, derivat = o, gemeldet = g.oeffentlich, ausuebung = true), h)
     }
 
-    // Anteil des Bestandswerts, ab dem ein als Vollverkauf gemeldeter Verkauf auch als Vollverkauf gerechnet wird.
+    // Share of the holding's value from which a sale reported as full sale is also computed as a full sale.
     const val VOLLVERKAUF_AB = 0.5
 
-    // Zeitgewichteter Verlauf wie bei Fonds: Kaeufe und Verkaeufe veraendern den Index nicht, nur die Kursentwicklung
-    // der gehaltenen Werte. Ein Kauf erwirbt Betrag / Schlusskurs des Tages (oder des letzten Handelstags davor) Stueck,
-    // ein Teilverkauf gibt Betrag / Kurs Stueck ab (hoechstens den Bestand), ein Verkauf alles. Ohne Bestand bleibt der
-    // Index stehen. kurse je Kuerzel in Handelswaehrung. Optionen mit Basispreis und Verfall bekommen eine eigene
-    // Kursreihe aus dem Basiswert (Derivate.reihe).
+    // Time-weighted history as for funds: purchases and sales do not change the index, only the price development
+    // of the securities held does. A purchase acquires amount / closing price of the day (or of the last trading day before) units,
+    // a partial sale gives up amount / price units (at most the holding), a sale everything. Without holdings the
+    // index stands still. kurse per symbol in trading currency. Options with strike and expiry get their own
+    // price series from the underlying (Derivate.reihe).
     fun kongress(handel: List<Handel>, kurse: Map<String, List<Candle>>, bis: Long): KongressVerlauf? {
         val karten = HashMap<String, TreeMap<Long, Double>>()
         for (h in handel.map { it.kuerzel }.distinct()) kurse[h]?.takeIf { it.isNotEmpty() }?.let { karten[h] = karte(it) }
@@ -327,8 +327,8 @@ object Portfolioverlauf {
                 if (h.kauf) { stueck[p] = hat + h.betrag / kurs; kosten[p] = (kosten[p] ?: 0.0) + h.betrag }
                 else if (hat <= 1e-9) ohneBestand++
                 else {
-                    // Ein Vollverkauf, dessen Betrag unter der Haelfte des Bestandswerts liegt, passt nicht zu den Meldungen
-                    // (Betraege sind Spannen, Bestaende Schaetzungen): er wird als Teilverkauf gerechnet und gezaehlt.
+                    // A full sale whose amount is below half of the holding's value does not fit the filings
+                    // (amounts are ranges, holdings estimates): it is computed as a partial sale and counted.
                     val teilweise = h.ganz && !h.ausuebung && h.betrag < VOLLVERKAUF_AB * hat * kurs
                     if (teilweise) unstimmig++
                     val rest = if (h.ganz && !teilweise) 0.0 else (hat - h.betrag / kurs).coerceAtLeast(0.0)
@@ -340,7 +340,7 @@ object Portfolioverlauf {
             reihe += ms(d) to index
         }
         val summe = wert()
-        // Optionen zaehlen im Bestand bei ihrem Basiswert
+        // Options count in the holdings under their underlying
         val basisVon = mitKurs.associate { it.position to it.kuerzel }
         val bestand = if (summe <= 0) emptyList() else stueck.filterValues { it > 1e-9 }
             .map { (k, n) -> (basisVon[k] ?: k) to n * (letzter[k] ?: 0.0) / summe }
@@ -360,29 +360,29 @@ object Portfolioverlauf {
         return KongressVerlauf(reihe, mitKurs, ohneKurs, ohneBestand, bestand, werte = werte, unstimmig = unstimmig)
     }
 
-    // Reihen umrechnen und vergleichen
+    // Convert and compare series
 
-    // Kurse als Karte Tag -> Schlusskurs.
+    // Prices as a map day -> closing price.
     fun karte(kerzen: List<Candle>): TreeMap<Long, Double> = TreeMap<Long, Double>().apply {
         kerzen.forEach { if (it.close.isFinite() && it.close > 0) put(tag(it.t), it.close) }
     }
 
-    // Schlusskurs am Tag d oder am letzten Handelstag davor.
+    // Closing price on day d or on the last trading day before it.
     fun kursAm(m: TreeMap<Long, Double>, d: Long): Double? = m.floorEntry(d)?.value
 
-    // Reihe aus Tagesschlusskursen, ein Punkt je Handelstag, etwa fuer Vergleichsindizes.
+    // Series of daily closing prices, one point per trading day, e.g. for comparison indices.
     fun ausKursen(kerzen: List<Candle>): Reihe = karte(kerzen).map { (d, v) -> ms(d) to v }
 
-    // Reihe mit allen Kerzen in ihrer Aufloesung (Minuten, Stunden), ohne sie je Tag zusammenzufassen. Bei einem
-    // Depot, das erst ein, zwei Tage alt ist, bleibt sonst nur ein Punkt je Vergleichswert und keine Linie.
+    // Series with all candles at their resolution (minutes, hours) without combining them per day. For a
+    // portfolio that is only one or two days old, otherwise only one point per comparison value and no line would remain.
     fun ausKerzen(kerzen: List<Candle>): Reihe =
         kerzen.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }.map { it.t to it.close }
 
-    // Reihe von von nach nach umrechnen, mit dem Kurs fx (US-Dollar je Euro) des jeweiligen Tages; vor dem
-    // ersten bekannten Kurs gilt der erste. Ohne Kurse bleibt die Reihe, wie sie ist.
+    // Convert a series from von to nach with the rate fx (US dollars per euro) of each day; before the
+    // first known rate the first one applies. Without rates the series stays as it is.
     fun umrechnen(reihe: Reihe, von: Waehrung, nach: Waehrung, fx: List<Candle>): Reihe {
         if (von == nach || reihe.isEmpty()) return reihe
-        // [0.90] Devisenkerzen nach Handelstag (Sommer 23:00 UTC des Vortags), wie beim Kaufwert in KaufTagKurs
+        // [0.90] Currency candles by trading day (summer 23:00 UTC of the previous day), as for the purchase value in KaufTagKurs
         val m = app.tryfolio.engine.KaufTagKurs.handelstagKarte(fx)
         if (m.isEmpty()) return reihe
         return reihe.map { (t, v) ->
@@ -391,10 +391,10 @@ object Portfolioverlauf {
         }
     }
 
-    // Ausschnitt ab von (ms), auf 100 am ersten Punkt gesetzt; liegt von vor der Reihe, ab ihrem Anfang.
+    // Section from von (ms), set to 100 at the first point; if von is before the series, from its start.
     fun fenster(reihe: Reihe, von: Long): Reihe {
         val ab = reihe.dropWhile { it.first < von }
-        // Wert am Anfang des Zeitraums: letzter Punkt davor, damit alle Linien am selben Tag bei 100 beginnen
+        // Value at the start of the period: last point before it, so that all lines start at 100 on the same day
         val vorher = reihe.lastOrNull { it.first <= von }
         val basis = (vorher?.second ?: ab.firstOrNull()?.second)?.takeIf { it > 0 } ?: return emptyList()
         val start = if (vorher != null && (ab.isEmpty() || ab.first().first > von)) listOf(von to vorher.second) else emptyList()
@@ -403,7 +403,7 @@ object Portfolioverlauf {
 
     data class Kennzahlen(val gesamt: Double, val proJahr: Double?, val maxVerlust: Double, val schwankung: Double?)
 
-    // Gesamtrendite, Rendite pro Jahr (ab etwa einem Jahr), groesster Rueckgang vom Hoch und Schwankung pro Jahr.
+    // Total return, return per year (from about one year), largest drawdown from the high and volatility per year.
     fun kennzahlen(reihe: Reihe): Kennzahlen? {
         if (reihe.size < 2) return null
         val a = reihe.first().second

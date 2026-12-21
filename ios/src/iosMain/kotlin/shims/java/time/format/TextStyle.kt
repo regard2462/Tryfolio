@@ -11,8 +11,8 @@ enum class TextStyle {
 }
 
 /**
- * Monats-, Wochentags-, AM/PM- und Aera-Namen wie in Java (CLDR-Daten von Java 17 und Android): Deutsch und
- * Englisch aus Tabellen, andere Sprachen ueber NSDateFormatter.
+ * Month, weekday, AM/PM and era names as in Java (CLDR data of Java 17 and Android): German and
+ * English from tables, other languages via NSDateFormatter.
  */
 internal object Namen {
     private val DE_MONATE = listOf("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
@@ -31,12 +31,12 @@ internal object Namen {
 
     private val SCHMAL_MONATE = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
 
-    /** en_GB kuerzt September seit CLDR 38 zu "Sept" (Java 17, Android 12). */
+    /** en_GB has abbreviated September to "Sept" since CLDR 38 (Java 17, Android 12). */
     private fun britisch(locale: Locale): Boolean = locale.language == "en" && locale.country == "GB"
 
     private fun grundform(stil: TextStyle) = stil.asNormal()
 
-    /** [monat] 1 bis 12. */
+    /** [monat] 1 to 12. */
     fun monat(monat: Int, stil: TextStyle, locale: Locale): String {
         val i = monat - 1
         return when (locale.language) {
@@ -54,7 +54,7 @@ internal object Namen {
         }
     }
 
-    /** [tag] 1 (Montag) bis 7 (Sonntag). */
+    /** [tag] 1 (Monday) to 7 (Sunday). */
     fun wochentag(tag: Int, stil: TextStyle, locale: Locale): String {
         val i = tag - 1
         return when (locale.language) {
@@ -72,13 +72,13 @@ internal object Namen {
         }
     }
 
-    /** [wert] 0 = vormittags, 1 = nachmittags. */
+    /** [wert] 0 = before noon, 1 = after noon. */
     fun ampm(wert: Int, stil: TextStyle, locale: Locale): String = when {
         grundform(stil) == TextStyle.NARROW -> if (wert == 0) "a" else "p"
         else -> if (wert == 0) "AM" else "PM"
     }
 
-    /** [wert] 0 = vor Christus, 1 = nach Christus. */
+    /** [wert] 0 = before Christ, 1 = anno Domini. */
     fun aera(wert: Int, stil: TextStyle, locale: Locale): String = when (locale.language) {
         "de" -> when (grundform(stil)) {
             TextStyle.FULL -> if (wert == 0) "v. Chr." else "n. Chr."
@@ -109,7 +109,7 @@ private fun jsMonat(sprache: String, monat: Int, stil: String, allein: Boolean):
     return namen.getOrNull(monat - 1) as? String ?: monat.toString()
 }
 
-// tag 1 = Montag wie in java.time; NSDateFormatter beginnt mit Sonntag
+// tag 1 = Monday as in java.time; NSDateFormatter starts with Sunday
 private fun jsWochentag(sprache: String, tag: Int, stil: String, allein: Boolean): String {
     val f = platform.Foundation.NSDateFormatter().apply { locale = platform.Foundation.NSLocale(localeIdentifier = sprache) }
     val namen = when (stil) {

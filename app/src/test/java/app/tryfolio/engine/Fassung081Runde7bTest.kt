@@ -14,15 +14,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 7b: Nachbesserungen aus der Nachpruefung (ETF-Heatmap, Bezugskurs, Optionen, Bewertung, Copytrading, Termine, Depot).
+// round 7b: rework from the re-check (ETF heatmap, reference price, options, valuation, copy trading, dates, portfolio).
 class Fassung081Runde7bTest {
 
-    // A: Bewertung, Einschaetzungen im Ueberblick, Bewertung nach Modellen, Finanzen und Bilanz
+    // A: valuation, assessments in the overview, valuation by models, finances and balance sheet
 
     private fun aReihe(vararg g: Double) = g.mapIndexed { i, v -> Qualitaet.Jahr("${2020 + i}-12-31", nettogewinn = v) }
 
     @Test fun a_fehlenderGewinnIstKeinHundertProzentMinus() {
-        // Ein Wert, der in den Daten fehlt, kommt als 0 an: keine Veraenderung, keine Aussage
+        // a value missing in the data arrives as 0: no change, no statement
         assertNull(Widerspruch.jahreswert(0.0))
         assertNull(Widerspruch.jahreswert(null))
         assertNull(Widerspruch.jahreswert(Double.NaN))
@@ -30,7 +30,7 @@ class Fassung081Runde7bTest {
         assertEquals(-3.0, Widerspruch.jahreswert(-3.0)!!, 0.0)
         assertNull(Bewertungsblick.veraenderung(Widerspruch.jahreswert(0.0), Widerspruch.jahreswert(920.0)))
         assertEquals(-100.0, Bewertungsblick.veraenderung(0.0, 920.0)!!, 1e-9)
-        // Ohne Gewinnwert bleibt vom Urteil nur der Umsatz, kein Grund zum Gewinn
+        // without an earnings value only revenue remains of the verdict, no reason regarding earnings
         val u = Widerspruch.urteil(-5.0, null, null, null, sonder = false)!!
         assertEquals(listOf(Widerspruch.Grund.UMSATZ_FAELLT), u.gruende)
     }
@@ -42,48 +42,48 @@ class Fassung081Runde7bTest {
         assertEquals(Widerspruch.VerlustLage.KEINE, Widerspruch.verlustLage(-50.0, 100.0))
         assertEquals(Widerspruch.VerlustLage.KEINE, Widerspruch.verlustLage(-50.0, -50.0))
         assertEquals(Widerspruch.VerlustLage.KEINE, Widerspruch.verlustLage(null, -50.0))
-        // Die Prozentzahl bezieht sich auf den Betrag des Vorjahres: von -4,75 auf -3,65 Mrd. sind +23 %
+        // the percentage refers to the amount of the previous year: from -4.75 to -3.65 billion are +23 %
         assertEquals(23.16, Bewertungsblick.veraenderung(-3650.0, -4750.0)!!, 0.01)
     }
 
     @Test fun a_ausreisserZwischenAnfangUndEndeHatEineZahl() {
-        // Verlustjahr in der Mitte: beide Reihen beginnen und enden gleich, das Wachstum pro Jahr ist gleich
+        // loss year in the middle: both series begin and end the same, the growth per year is the same
         val mitte = Widerspruch.lesarten(aReihe(500.0, 520.0, -1500.0, 540.0, 560.0, 580.0))!!
         assertEquals(2022, mitte.jahr)
         assertTrue(mitte.gleich)
-        // Verlustjahr am Anfang: mit ihm nicht berechenbar, dann nicht gleich
+        // loss year at the start: with it not computable, then not the same
         val anfang = Widerspruch.lesarten(aReihe(-300.0, 500.0, 520.0, 540.0, 560.0, 580.0))!!
         assertFalse(anfang.gleich)
     }
 
     @Test fun a_hinweiseNurWoSieEtwasSagen() {
-        // Normalfall (Apple): nichts, und der Standardsatz zu Modellen und Analysten entfaellt
+        // normal case (Apple): nothing, and the standard sentence on models and analysts is omitted
         val normal = aReihe(100.0, 110.0, 121.0, 133.0, 146.0, 161.0)
         val leer = Widerspruch.hinweise(Widerspruch.sondersituation(normal), Widerspruch.lesarten(normal), normal, 7, 39, verlust = false)
         assertTrue(leer.leer)
         assertFalse(Widerspruch.modAnSatz(null, leer))
-        // Erholung nach Verlustjahr (Turnaround): Satz mit dem Verlustjahr
+        // recovery after a loss year (turnaround): sentence with the loss year
         val erholung = aReihe(500.0, 520.0, 540.0, 560.0, -1500.0, 420.0)
         assertNull(Widerspruch.sondersituation(erholung))
         val h = Widerspruch.hinweise(null, Widerspruch.lesarten(erholung), erholung, 6, 15, verlust = false)
         assertEquals(Widerspruch.Zusatz.ERHOLUNG, h.zusatz)
         assertEquals(2024, h.jahr)
         assertTrue(Widerspruch.modAnSatz(null, h))
-        // Ausreisserjahr ohne Erholung (mitten in der Reihe, danach weiter Gewinn)
+        // outlier year without recovery (in the middle of the series, profit afterwards)
         val ausreisser = aReihe(500.0, 520.0, 1900.0, 540.0, 560.0, 580.0)
         val a = Widerspruch.hinweise(null, Widerspruch.lesarten(ausreisser), ausreisser, 6, 15, verlust = false)
         assertEquals(Widerspruch.Zusatz.AUSREISSER, a.zusatz)
         assertEquals(2022, a.jahr)
-        // Sondersituation des letzten Jahres hat ihren eigenen Satz: kein zweiter Zusatz
+        // special situation of the last year has its own sentence: no second addition
         val einbruch = aReihe(500.0, 520.0, 480.0, 450.0, 150.0)
         val s = Widerspruch.sondersituation(einbruch)!!
         assertNull(Widerspruch.hinweise(s, Widerspruch.lesarten(einbruch), einbruch, 2, 15, verlust = false).zusatz)
         assertTrue(Widerspruch.modAnSatz(s, leer))
-        // Verlustfirma ohne Modellzeile, Verlust ohne Modellzeile ist nur dort ein Satz
+        // loss company without model row, a loss without model row is a sentence only there
         assertTrue(Widerspruch.hinweise(null, null, null, null, 25, verlust = true).keineModelleVerlust)
         assertFalse(Widerspruch.hinweise(null, null, null, null, 25, verlust = false).keineModelleVerlust)
         assertFalse(Widerspruch.hinweise(null, null, null, 6, 25, verlust = true).keineModelleVerlust)
-        // Duenne Basis: ein Analyst, zwei Modelle
+        // thin basis: one analyst, two models
         val duenn = Widerspruch.hinweise(null, null, null, 2, 1, verlust = false)
         assertEquals(2, duenn.duennModelle)
         assertEquals(1, duenn.duennAnalysten)
@@ -98,18 +98,18 @@ class Fassung081Runde7bTest {
         assertEquals(4, s.vorjahre)
         assertTrue(Widerspruch081Texte.sondersatz(true, s, "70 %").contains("Median der 4 Vorjahre"))
         assertTrue(Widerspruch081Texte.sondersatz(false, s, "70 %").contains("median of the 4 prior years"))
-        // Der Satz sagt nicht mehr, Kennzahlen und Modelle mit dem letzten Gewinn zeigten den Einbruch nicht
+        // the sentence no longer says that metrics and models with the latest earnings did not show the slump
         assertTrue(Widerspruch081Texte.sondersatz(true, s, "70 %").contains("Modelle mit dem letzten Jahr sehen den Einbruch"))
     }
 
     @Test fun a_schwellenSindSymmetrisch() {
         assertEquals(Bewertungsmodelle.KAUFEN_AB, -Bewertungsmodelle.VERKAUFEN_UNTER, 0.0)
-        // Kurs 25 % unter dem Wert (Marge +25) und Kurs 25 % darueber (Marge -25) gehoeren je noch zur mittleren Stufe oder zur aeusseren
+        // price 25 % below the value (margin +25) and price 25 % above it (margin -25) each still belong to the middle level or the outer one
         assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, Bewertungsmodelle.stufeFuer(25.0))
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.stufeFuer(24.9))
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.stufeFuer(-25.0))
         assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.stufeFuer(-25.1))
-        // Apple: Kurs 350,66 gegen Wert 318,63 (Marge -10 %) ist nicht mehr ueberbewertet
+        // Apple: price 350.66 against value 318.63 (margin -10 %) is no longer overvalued
         val m = Bewertungsmodelle.margeJeModell(318.63, 350.66)!!
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 318.63, 350.66))
         assertTrue(m < 0 && m > Bewertungsmodelle.VERKAUFEN_UNTER)
@@ -117,7 +117,7 @@ class Fassung081Runde7bTest {
 
     @Test fun a_einordnungFolgtDerEinstufung() {
         fun erg(m: Bewertungsmodelle.Modell, w: Double) = Bewertungsmodelle.Ergebnis(m, w, emptyList(), true, null)
-        // Median 24,6, Kurs 24 % darunter: Grundschwelle 25 gibt Halten (fair), die Waage +100 senkt auf 15 und gibt Kaufen
+        // median 24.6, price 24 % below: base threshold 25 gives Hold (fair), scale +100 lowers to 15 and gives Buy
         val l = listOf(
             erg(Bewertungsmodelle.Modell.DCF, 24.0), erg(Bewertungsmodelle.Modell.GRAHAM_ZAHL, 24.4), erg(Bewertungsmodelle.Modell.EPV, 24.8),
             erg(Bewertungsmodelle.Modell.KGV_HISTORIE, 25.0),
@@ -146,12 +146,12 @@ class Fassung081Runde7bTest {
     @Test fun a_schnittNachVerlustjahrIstKeineGewinnspitze() {
         fun schnitt(verlustjahr: Boolean, stetig: Boolean = false) =
             GewinnSchnitt.Ergebnis(40.0, 5.0, 5, 2025, 20.0, 300.0, GewinnSchnitt.Lage.UEBER, stetig, verlustjahr)
-        // Gewinn weit ueber dem Schnitt, weil ein Verlustjahr den Schnitt drueckt: die Bewertung bleibt beim KGV der letzten zwoelf Monate
+        // earnings far above the average because a loss year depresses the average: the valuation stays with the P/E of the last twelve months
         assertNull(GewinnSchnitt.spitzenKgv(schnitt(verlustjahr = true), zyklisch = false))
         assertEquals(40.0, GewinnSchnitt.spitzenKgv(schnitt(verlustjahr = false), zyklisch = false)!!, 0.0)
-        // Zykliker behalten den Schnitt ueber den Zyklus
+        // cyclicals keep the average over the cycle
         assertEquals(40.0, GewinnSchnitt.spitzenKgv(schnitt(verlustjahr = true), zyklisch = true)!!, 0.0)
-        // berechne erkennt das Verlustjahr in der Reihe
+        // berechne detects the loss year in the series
         val j = aReihe(500.0, 520.0, -1500.0, 540.0, 800.0).map { it.copy(aktien = 100.0) }
         val e = GewinnSchnitt.berechne(j, emptyList(), 100.0, 30.0)
         assertTrue(e!!.verlustjahr)
@@ -180,7 +180,7 @@ class Fassung081Runde7bTest {
     }
 
     // @@A-TESTS
-    // B: News-Marken, Termine und Links, Kopfkurs des Erweiterten Charts
+    // B: news tags, dates and links, header price of the advanced chart
 
     @Test fun b_newsNameJeThemaUeberall() {
         for (th in NewsThemen.Thema.entries) for (de in listOf(true, false)) {
@@ -202,7 +202,7 @@ class Fassung081Runde7bTest {
             listOf(NewsThemen.Thema.FINANZIERUNG, NewsThemen.Thema.KRYPTO),
             NewsThemen.themen("Binance Wallet Sets Eight-Hour Anthropic IPO Token Window"),
         )
-        // Auch mit KI-Wort im Anriss tritt Chips und KI hinter das Thema des Titels zurueck
+        // even with an AI word in the teaser, chips and AI yields to the topic of the title
         assertEquals(
             listOf(NewsThemen.Thema.FINANZIERUNG),
             NewsThemen.themen("Anthropic files for IPO", "The AI startup plans to list next year."),
@@ -222,22 +222,22 @@ class Fassung081Runde7bTest {
         val d = 86_400_000L
         val jetzt = tag * d + 6 * 3_600_000L
         val gestern = (tag - 1) * d + 22 * 3_600_000L
-        // Quartal endete 17 Tage vor dem Termin: Zahlen liegen vor
+        // quarter ended 17 days before the date: figures are available
         assertFalse(Zahlentermine.anstehend(gestern, jetzt, tag - 1, emptyList(), listOf(tag - 1 - 17)))
-        // Vorquartal endete 109 Tage vorher: Zahlen des Termins fehlen noch
+        // previous quarter ended 109 days before: figures of the date are still missing
         assertTrue(Zahlentermine.anstehend(gestern, jetzt, tag - 1, emptyList(), listOf(tag - 1 - 109)))
-        // Gemeldeter Tag der Veroeffentlichung
+        // reported day of publication
         assertFalse(Zahlentermine.anstehend(gestern, jetzt, tag - 1, listOf(tag - 1), emptyList()))
-        // Ein Termin in der Zukunft bleibt anstehend
+        // a date in the future stays upcoming
         assertTrue(Zahlentermine.anstehend(jetzt + 3_600_000L, jetzt, tag, listOf(tag), listOf(tag - 17)))
-        // Mehr als einen Tag vorbei: wie bisher nicht mehr anstehend
+        // more than one day past: as before no longer upcoming
         assertFalse(Zahlentermine.anstehend(jetzt - 2 * d, jetzt, tag - 2, emptyList(), emptyList()))
     }
 
     @Test fun b_zweiQuartaleAmSelbenTagSindEinTermin() {
-        // Juni- und Septemberquartal, nur der Oktobertermin bekannt: der Termin gehoert zum Septemberquartal
+        // June and September quarter, only the October date known: the date belongs to the September quarter
         assertEquals(setOf(20_000L), Zahlentermine.verdraengt(listOf(20_000L, 20_092L), listOf(20_113L)))
-        // Verschiedene Tage: nichts faellt weg
+        // different days: nothing is dropped
         assertTrue(Zahlentermine.verdraengt(listOf(20_000L, 20_092L), listOf(20_030L, 20_113L)).isEmpty())
     }
 
@@ -246,7 +246,7 @@ class Fassung081Runde7bTest {
         val w = KopfKurs.waehle(q, 1_000L, 155.39)
         assertEquals(162.87, w!!.preis, 1e-9)
         assertEquals(2_000L, w.zeit)
-        // Aelter als die letzte Kerze, ohne Kurs, Fehlkurs: die Kerze gilt
+        // older than the last candle, without price, wrong price: the candle applies
         assertNull(KopfKurs.waehle(q.copy(marketTime = 500L), 1_000L, 155.39))
         assertNull(KopfKurs.waehle(q.copy(price = 0.0), 1_000L, 155.39))
         assertNull(KopfKurs.waehle(q.copy(price = 300.0), 1_000L, 155.39))
@@ -261,7 +261,7 @@ class Fassung081Runde7bTest {
     }
 
     // @@B-TESTS
-    // C: Copytrading (Investoren, Politik, Nachbilden, Strategien)
+    // C: copy trading (investors, politics, replicating, strategies)
 
     private fun cPos(name: String, kuerzel: String?, wert: Double, art: String = "aktie") =
         Investoren.Position(name, kuerzel, name, wert, wert / 10, art)
@@ -279,7 +279,7 @@ class Fassung081Runde7bTest {
     }
 
     @Test fun c_optionenAusserhalbDesGesamtwertsHabenKeinenAnteil() {
-        // Gesamtwert 100 = nur die Aktien; Put mit Nennwert 900 stuende sonst bei 900 %
+        // total value 100 = only the stocks; put with nominal value 900 would otherwise be at 900 %
         val inv = cInv(100.0, listOf(cPos("PUT", "PLTR", 900.0, "put"), cPos("A", "AAA", 60.0), cPos("B", "BBB", 40.0)))
         val z = Investoren.zeilen(inv) { _, _, _ -> 1.0 }
         assertEquals(1.0, z.sumOf { it.anteil }, 1e-9)
@@ -287,7 +287,7 @@ class Fassung081Runde7bTest {
         assertTrue(put.nennwert)
         assertEquals(0.0, put.anteil, 0.0)
         assertFalse(z.first { it.position.name == "A" }.nennwert)
-        // Steht die Option im Gesamtwert (Summe aller Positionen), behaelt sie ihren Anteil
+        // if the option is in the total value (sum of all positions), it keeps its share
         val drin = Investoren.zeilen(cInv(1000.0, listOf(cPos("PUT", "PLTR", 100.0, "put"), cPos("A", "AAA", 900.0)))) { _, _, _ -> 1.0 }
         assertFalse(drin.any { it.nennwert })
         assertEquals(0.1, drin.first { it.position.art == "put" }.anteil, 1e-9)
@@ -295,13 +295,13 @@ class Fassung081Runde7bTest {
 
     @Test fun c_nichtHandelbarePositionenWerdenGenannt() {
         val inv = cInv(100.0, listOf(cPos("FONDS", null, 25.0), cPos("A", "AAA", 40.0), cPos("B", "BBB", 30.0), cPos("C", "CCC", 5.0)))
-        // Mit zwei Werten steht der Fonds (25) hinter den beiden groessten (40, 30): nichts fehlt
+        // with two stocks the fund (25) stands behind the two largest (40, 30): nothing is missing
         assertTrue(Investoren.nichtHandelbar(inv, 2).isEmpty())
-        // Mit drei oder mehr Werten waere er dabei, ist aber nicht handelbar
+        // with three or more stocks it would be included, but is not tradable
         val f = Investoren.nichtHandelbar(inv, 3)
         assertEquals(listOf("FONDS"), f.map { it.first.name })
         assertEquals(0.25, f.first().second, 1e-9)
-        // Gewichte bleiben auf die handelbaren Aktien verteilt
+        // weights stay distributed over the tradable stocks
         assertEquals(listOf("AAA", "BBB", "CCC"), Investoren.gewichte(inv, 3).map { it.first })
         assertEquals(1.0, Investoren.gewichte(inv, 3).sumOf { it.second }, 1e-9)
     }
@@ -317,7 +317,7 @@ class Fassung081Runde7bTest {
 
     @Test fun c_meldeAbstandIstDifferenzDerGezeigtenZahlen() {
         val a = Portfolioverlauf.MeldeAbstand(0L, 0.6474, 0.6106, 3.68)
-        // 64,7 minus 61,1
+        // 64.7 minus 61.1
         assertEquals(3.6, Portfolioverlauf.abstandGezeigt(a), 1e-9)
     }
 
@@ -338,12 +338,12 @@ class Fassung081Runde7bTest {
     }
 
     // @@C-TESTS
-    // D: Depot, Handel, Aktienfinder, Depot-Check
+    // D: portfolio, trading, stock finder, portfolio check
 
     @Test fun d_finderTeilausfallIstKeinGesamtausfall() {
-        // Marktwechsel: die meisten Werte haben frische Kennzahlen, einzelne antworten nie
+        // market switch: most stocks have fresh metrics, some never answer
         assertFalse(FinderStand.ausfall(3, 0, 517))
-        // Nichts frisch und nichts erhalten: Ausfall
+        // nothing fresh and nothing received: outage
         assertTrue(FinderStand.ausfall(520, 0, 0))
         assertFalse(FinderStand.ausfall(520, 1, 0))
         assertFalse(FinderStand.ausfall(0, 0, 0))
@@ -368,7 +368,7 @@ class Fassung081Runde7bTest {
     }
 
     @Test fun d_waehrungspaarZaehltAlsFremdwaehrung() {
-        // Heimat USD: das Paar EUR/USD zaehlt als Euro, also fremd; Heimat EUR: als Dollar, also fremd
+        // home USD: the pair EUR/USD counts as euro, so foreign; home EUR: as dollar, so foreign
         assertEquals("EUR", DepotStreuung.postenWaehrung("EURUSD=X", "USD", "USD"))
         assertEquals("USD", DepotStreuung.postenWaehrung("EURUSD=X", "USD", "EUR"))
         assertEquals("USD", DepotStreuung.postenWaehrung("EURUSD=X", "EUR", "CHF"))
@@ -383,7 +383,7 @@ class Fassung081Runde7bTest {
 
     // @@D-TESTS
 
-    // E: ETF-Heatmap, Bezugskurs vor der Eroeffnung, Optionen, Seitenwisch
+    // E: ETF heatmap, reference price before the open, options, page swipe
 
     private val katalog = listOf(
         app.tryfolio.market.Catalog.Stock("AMZN", "Amazon", "US"), app.tryfolio.market.Catalog.Stock("GOOGL", "Alphabet (A)", "US"),
@@ -408,7 +408,7 @@ class Fassung081Runde7bTest {
         assertEquals("XOM", m["EXXON MOBIL CORP"])
         assertEquals("BRK-B", m["BERKSHIRE HATHAWAY INC-CL B"])
         assertEquals("AAPL", m["APPLE INC"])
-        // Zwei gleiche Katalognamen ohne Gattung bleiben mehrdeutig, Unbekanntes bleibt ohne Kuerzel
+        // two identical catalog names without share class stay ambiguous, unknown stays without ticker
         assertNull(m["Alpha Corp"])
         assertNull(m["Unbekannt Firma"])
     }
@@ -422,7 +422,7 @@ class Fassung081Runde7bTest {
     }
 
     @Test fun e_zuordnungBleibtBeiGrossemKatalogSchnell() {
-        // 500 Namen gegen 1.400 Katalogwerte: zuvor rund 700.000 Namenspaare mit je mehreren Bereinigungen
+        // 500 names against 1,400 catalog stocks: previously about 700,000 name pairs with several cleanups each
         val gross = (1..1400).map { app.tryfolio.market.Catalog.Stock("S$it", "Firma$it Holding", "US") } + katalog
         val namen = (1..500).map { "FIRMA$it HOLDING INC" } + "AMAZON.COM INC"
         val start = System.nanoTime()
@@ -437,14 +437,14 @@ class Fassung081Runde7bTest {
         val versatz = 3_600_000L
         val letzter = 1_000_000_000_000L
         val nachts = letzter + 30 * 3_600_000L
-        // Xetra nachts: Zustand PREPRE, kein vorboerslicher Kurs: Bezug ist der Schluss davor, nicht der letzte Kurs (sonst 0,00 %)
+        // Xetra at night: state PREPRE, no pre-market price: the reference is the close before, not the last price (otherwise 0.00 %)
         assertEquals(129.975, Runde7Logik.bezugskurs(true, 127.08, 129.975, letzter, versatz, nachts, vorKurs = false), 1e-9)
         assertTrue(Runde7Logik.letzteSitzungAlsBezug(true, false, 129.975, letzter, versatz, nachts))
-        // Mit vorboerslichem Kurs bleibt der letzte Schluss der Bezug, ohne Vorhandel ebenso der Schluss davor
+        // with pre-market price the last close stays the reference, without pre-trading likewise the close before
         assertEquals(127.08, Runde7Logik.bezugskurs(true, 127.08, 129.975, letzter, versatz, nachts, vorKurs = true), 1e-9)
         assertFalse(Runde7Logik.letzteSitzungAlsBezug(true, true, 129.975, letzter, versatz, nachts))
         assertFalse(Runde7Logik.letzteSitzungAlsBezug(false, false, 129.975, letzter, versatz, nachts))
-        // Die Aenderung der letzten Sitzung ist keine Bewegung von heute (Zahl neben einer Meldung)
+        // the change of the last session is not a movement of today (number next to a news item)
         val q = app.tryfolio.data.Quote("EUNL.DE", price = 139.69, prevClose = 138.2, regularPrice = 139.69, marketState = "PREPRE", marketTime = nachts - 3_600_000L, letzteSitzung = true)
         assertNull(q.heutePct(nachts))
         assertEquals(139.69 / 138.2 * 100 - 100, q.changePct, 1e-9)

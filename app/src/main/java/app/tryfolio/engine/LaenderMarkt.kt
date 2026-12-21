@@ -4,17 +4,17 @@ import app.tryfolio.data.Candle
 import java.time.LocalDate
 import java.time.YearMonth
 
-// [Globus Wirtschaft] Markt im Laenderblatt: Leitzins (BIS), Rendite der zehnjaehrigen Staatsanleihe (EZB, FRED),
-// Waehrung und Laender-ETF (Yahoo). Hier steht alles, was ohne Netz gelesen und gerechnet wird.
+// [Globe economy] Market in the country sheet: key interest rate (BIS), yield of the ten-year government bond (ECB, FRED),
+// currency and country ETF (Yahoo). Everything read and calculated without network is here.
 object LaenderMarkt {
-    // Euroraum (Stand 2026). Die BIS fuehrt den Leitzins unter XM, die EZB-Zinsreihen der Einzelstaaten enden vor dem Euro.
+    // Euro area (as of 2026). The BIS carries the key rate under XM, the ECB interest series of the individual states end before the euro.
     val EURO = setOf("AT", "BE", "BG", "HR", "CY", "EE", "FI", "FR", "DE", "GR", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PT", "SK", "SI", "ES")
     const val EURORAUM = "XM"
 
-    // Leitzins aelter als so viele Tage: Datum dazuschreiben
+    // Key rate older than this many days: add the date
     const val ZINS_ALT_TAGE = 60L
 
-    // ---- Leitzins (BIS WS_CBPOL, CSV: FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE)
+    // ---- Key interest rate (BIS WS_CBPOL, CSV: FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE)
     const val BIS_ADRESSE = "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D?lastNObservations=1&detail=dataonly&format=csv"
 
     data class Zins(val datum: LocalDate, val wert: Double)
@@ -32,13 +32,13 @@ object LaenderMarkt {
         return aus
     }
 
-    // Leitzins eines Landes (Kuerzel alpha-2); Euroländer nehmen den Wert des Euroraums.
+    // Key rate of a country (alpha-2 code); euro countries take the value of the euro area.
     fun zinsFuer(a2: String, alle: Map<String, Zins>): Zins? = alle[if (a2 in EURO) EURORAUM else a2]
 
-    // ---- Rendite zehnjaehriger Staatsanleihen
+    // ---- Yield of ten-year government bonds
     data class Rendite(val monat: YearMonth?, val wert: Double)
 
-    // EZB, Datensatz IRS, ein Wert je Euroland und Monat; REF_AREA ist alpha-2.
+    // ECB, data set IRS, one value per euro country and month; REF_AREA is alpha-2.
     const val EZB_ADRESSE = "https://data-api.ecb.europa.eu/service/data/IRS/M..L.L40.CI.0000.EUR.N.Z?lastNObservations=1&detail=dataonly&format=csvdata"
 
     fun ezbLesen(csv: String): Map<String, Rendite> {
@@ -54,22 +54,22 @@ object LaenderMarkt {
         return aus
     }
 
-    // Verkleinert die EZB-Antwort auf die drei gebrauchten Spalten fuer die Speicherung.
+    // Reduces the ECB response to the three columns needed for storage.
     fun ezbKuerzen(csv: String): String? {
         val l = ezbLesen(csv)
         if (l.isEmpty()) return null
         return "REF_AREA,TIME_PERIOD,OBS_VALUE\n" + l.entries.joinToString("\n") { "${it.key},${it.value.monat},${it.value.wert}" }
     }
 
-    // Laender ausser dem Euroraum, fuer die FRED die OECD-Reihe IRLTLT01<A2>M156N fuehrt (Stand 06.11.2026 geprueft).
-    // Reihen mit altem Ende (Island, Russland) oder ohne Reihe (Tuerkei, Brasilien, Indien, China ...) fehlen.
+    // Countries outside the euro area for which FRED carries the OECD series IRLTLT01<A2>M156N (checked as of 06.11.2026).
+    // Series with an old end (Iceland, Russia) or without a series (Turkey, Brazil, India, China ...) are missing.
     val FRED_LAENDER = setOf("AU", "CA", "CH", "CL", "CZ", "DK", "GB", "HU", "IL", "JP", "KR", "MX", "NO", "NZ", "PL", "SE", "ZA")
 
     fun fredAdresse(a2: String, ab: LocalDate): String =
         "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01${a2}M156N&cosd=$ab"
 
-    // CSV: Kopf "observation_date,<Reihe>" (aeltere Dateien "DATE"), danach "2026-09-01,5.2421"; fehlende Werte stehen als ".".
-    // Der juengste Wert mit Monat; null ohne Wert.
+    // CSV: header "observation_date,<Reihe>" (older files "DATE"), then "2026-09-01,5.2421"; missing values appear as ".".
+    // The most recent value with month; null without a value.
     fun fredLesen(csv: String): Rendite? {
         var best: Rendite? = null
         for (zeile in csv.lineSequence().drop(1)) {
@@ -84,12 +84,12 @@ object LaenderMarkt {
 
     fun fredKuerzen(csv: String): String? = fredLesen(csv)?.let { "observation_date,wert\n${it.monat}-01,${it.wert}" }
 
-    // [0.90] Japan: das Finanzministerium veroeffentlicht die Renditen der Staatsanleihen je Handelstag (aktueller Monat, kleine Datei). Zweite Quelle fuer den Yen,
-    // genauer und aktueller als die OECD-Monatsreihe bei FRED.
+    // [0.90] Japan: the Ministry of Finance publishes government bond yields per trading day (current month, small file). Second source for the yen,
+    // more precise and more current than the monthly OECD series at FRED.
     const val MOF_ADRESSE = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
 
-    // Letzte Rendite der Zehnjaehrigen in Prozent aus der CSV des Finanzministeriums: Kopfzeile "Date,1Y,...,10Y,...", danach "2026/12/1,1.678,...". null ohne Zeile mit Wert.
-    // Handrechnung: Kopf mit 10Y an Stelle 10, letzte Zeile "2026/12/1,1.678,1.81,1.871,2.012,2.117,2.2,2.311,2.446,2.581,2.724,...": 2,724.
+    // Latest ten-year yield in percent from the Ministry of Finance CSV: header "Date,1Y,...,10Y,...", then "2026/12/1,1.678,...". null without a row with a value.
+    // Manual calculation: header with 10Y at position 10, last row "2026/12/1,1.678,1.81,1.871,2.012,2.117,2.2,2.311,2.446,2.581,2.724,...": 2.724.
     fun mofLesen(csv: String): Rendite? {
         var spalte = -1
         var best: Rendite? = null
@@ -109,23 +109,23 @@ object LaenderMarkt {
 
     fun mofKuerzen(csv: String): String? = mofLesen(csv)?.let { "Date,10Y\n${it.monat!!.year}/${it.monat!!.monthValue}/1,${it.wert}" }
 
-    // Alter, ab dem eine FRED-Reihe als nicht mehr gepflegt gilt: Monate
+    // Age from which a FRED series is considered no longer maintained: months
     const val FRED_MAX_MONATE = 8L
 
-    // ---- Waehrung (Yahoo EUR<Code>=X: Einheiten der Waehrung je Euro)
+    // ---- Currency (Yahoo EUR<Code>=X: units of the currency per euro)
     fun kursSymbol(code: String) = "EUR$code=X"
 
-    // Vergleichswaehrung der Waehrungsangaben im Laenderblatt (Kachel und Abschnitt Markt): die Heimatwaehrung des
-    // Nutzers, wie im Abschnitt "Wert der Waehrung". null, wenn das Land die Heimatwaehrung selbst nutzt oder keine
-    // Waehrung bekannt ist: Dann steht nur der Name der Waehrung da.
+    // Comparison currency of the currency figures in the country sheet (tile and market section): the user's home
+    // currency, as in the section "Wert der Waehrung". null if the country uses the home currency itself or no
+    // currency is known: then only the name of the currency is shown.
     fun vergleichsCode(landCode: String?, heimatCode: String?): String? {
         val heimat = heimatCode ?: "EUR"
         return if (landCode == null || landCode == heimat) null else heimat
     }
 
-    // [0.90] Eine Kursreihe mit Ausreissern ist keine Grundlage fuer Kurs und Jahresveraenderung (Sudan: Yahoo fuehrt EUR/SDG mit einem
-    // Tiefstwert von 63 bei einem Mittel um 650, der Kopf zeigte -0,3 % statt eines Verlusts von ueber 30 %). Alle Schluesse muessen
-    // innerhalb des Fuenffachen und des Fuenftels des Medians liegen; echte Abwertungen eines Jahres bleiben darunter.
+    // [0.90] A price series with outliers is no basis for rate and annual change (Sudan: Yahoo carries EUR/SDG with a
+    // low of 63 with a mean around 650, the header showed -0.3 % instead of a loss of over 30 %). All closes must
+    // lie within five times and a fifth of the median; real devaluations of a year stay below that.
     fun plausibel(kerzen: List<Candle>?): Boolean {
         val c = kerzen?.map { it.close }?.filter { it > 0 }.orEmpty()
         if (c.size < 20) return true
@@ -133,8 +133,8 @@ object LaenderMarkt {
         return c.all { it <= m * 5.0 && it >= m / 5.0 }
     }
 
-    // Kurs der Landeswaehrung in Einheiten je Einheit der Vergleichswaehrung, je gemeinsamem Tag aus den Euro-Kursen
-    // beider Waehrungen (Einheiten je Euro). null fuer eine Reihe heisst: Diese Waehrung ist der Euro.
+    // Rate of the local currency in units per unit of the comparison currency, per common day from the euro rates
+    // of both currencies (units per euro). null for a series means: this currency is the euro.
     fun kreuzkurs(landJeEuro: List<Candle>?, gegenJeEuro: List<Candle>?): List<Pair<Long, Double>> {
         val tag = 86_400_000L
         if (gegenJeEuro == null) return landJeEuro.orEmpty().filter { it.close > 0 }.map { it.t to it.close }
@@ -143,8 +143,8 @@ object LaenderMarkt {
         return landJeEuro.filter { it.close > 0 }.mapNotNull { k -> gegen[Math.floorDiv(k.t, tag)]?.let { k.t to k.close / it } }
     }
 
-    // Veraenderung der Landeswaehrung ueber eine Reihe aus kreuzkurs in Prozent: positiv, wenn sie zugelegt hat (der Kurs
-    // in Einheiten je Vergleichswaehrung also gefallen ist). null bei zu kurzer Reihe.
+    // Change of the local currency over a series from kreuzkurs in percent: positive if it has gained (the rate
+    // in units per comparison currency has thus fallen). null if the series is too short.
     fun kreuzVeraenderung(reihe: List<Pair<Long, Double>>, mindestTage: Int = 300): Double? {
         val erste = reihe.firstOrNull() ?: return null
         val letzte = reihe.last()
@@ -152,8 +152,8 @@ object LaenderMarkt {
         return (erste.second / letzte.second - 1) * 100
     }
 
-    // Veraenderung der Landeswaehrung gegenueber dem Euro ueber die Reihe in Prozent: positiv, wenn die Waehrung zum Euro
-    // zugelegt hat (der Kurs in Einheiten je Euro also gefallen ist). null bei zu kurzer Reihe.
+    // Change of the local currency against the euro over the series in percent: positive if the currency has gained
+    // against the euro (the rate in units per euro has thus fallen). null if the series is too short.
     fun waehrungVeraenderung(kerzen: List<Candle>, mindestTage: Int = 300): Double? {
         val erste = kerzen.firstOrNull() ?: return null
         val letzte = kerzen.last()
@@ -161,7 +161,7 @@ object LaenderMarkt {
         return (erste.close / letzte.close - 1) * 100
     }
 
-    // Kursveraenderung eines Papiers ueber die Reihe in Prozent
+    // Price change of a security over the series in percent
     fun kursVeraenderung(kerzen: List<Candle>, mindestTage: Int = 300): Double? {
         val erste = kerzen.firstOrNull() ?: return null
         val letzte = kerzen.last()
@@ -169,7 +169,7 @@ object LaenderMarkt {
         return (letzte.close / erste.close - 1) * 100
     }
 
-    // Landeswaehrung je Land (alpha-2): ISO-4217-Code. EUR heisst: Euro, kein Kurs.
+    // Local currency per country (alpha-2): ISO 4217 code. EUR means: euro, no rate.
     val WAEHRUNG: Map<String, String> = mapOf(
         "AF" to "AFN", "AL" to "ALL", "DZ" to "DZD", "AO" to "AOA", "AR" to "ARS", "AM" to "AMD", "AU" to "AUD", "AZ" to "AZN",
         "BS" to "BSD", "BH" to "BHD", "BD" to "BDT", "BB" to "BBD", "BY" to "BYN", "BZ" to "BZD", "BM" to "BMD", "BT" to "BTN",
@@ -202,7 +202,7 @@ object LaenderMarkt {
 
     fun waehrungsCode(a2: String): String? = WAEHRUNG[a2]
 
-    // ---- Laender-ETF (Yahoo, Notierung in US-Dollar)
+    // ---- Country ETF (Yahoo, listed in US dollars)
     data class Etf(val symbol: String, val name: String)
 
     val ETF: Map<String, List<Etf>> = mapOf(
@@ -231,8 +231,8 @@ object LaenderMarkt {
         "US" to listOf(Etf("SPY", "SPDR S&P 500")),
     )
 
-    // ---- Weltbank: welches Jahr ist das uebliche?
-    // Das juengste Jahr, fuer das mindestens ein Siebtel der Laender der Reihe einen Wert hat.
+    // ---- World Bank: which year is the usual one?
+    // The most recent year for which at least a seventh of the countries of the series have a value.
     fun ueblichesJahr(r: Weltbank.Reihe): Int? {
         if (r.werte.isEmpty()) return null
         val je = r.werte.values.groupingBy { it.jahr }.eachCount()
@@ -240,14 +240,14 @@ object LaenderMarkt {
         return je.filterValues { it >= schwelle }.keys.maxOrNull() ?: je.keys.maxOrNull()
     }
 
-    // Jahr zum Wert dazuschreiben: ausser es ist das uebliche Jahr der Reihe und hoechstens zwei Jahre alt.
+    // Add the year to the value: unless it is the usual year of the series and at most two years old.
     fun jahrZeigen(w: Weltbank.Wert, ueblich: Int?, aktuell: Int): Boolean = !(w.jahr == ueblich && w.jahr >= aktuell - 2)
 
-    // ---- Ergebnis fuer ein Land
+    // ---- Result for a country
     data class EtfStand(val etf: Etf, val tag: Double?, val jahr: Double?)
 
-    // gegen: Code der Vergleichswaehrung (Heimatwaehrung des Nutzers); kurs: Einheiten der Landeswaehrung je Einheit
-    // davon; kursJahr: Veraenderung der Landeswaehrung zu ihr in Prozent
+    // gegen: code of the comparison currency (the user's home currency); kurs: units of the local currency per unit
+    // of it; kursJahr: change of the local currency against it in percent
     data class Markt(
         val zins: Zins? = null,
         val rendite: Pair<Kennzahl, Rendite>? = null,
@@ -259,7 +259,7 @@ object LaenderMarkt {
 
     data class Struktur(val werte: Map<Kennzahl, Weltbank.Wert>, val ueblich: Map<Kennzahl, Int?>)
 
-    // ---- Kennzahlen mit Infotext (Texte in Strings: globusWirtLabel, globusWirtInfo)
+    // ---- Metrics with info text (texts in Strings: globusWirtLabel, globusWirtInfo)
     enum class Kennzahl(val weltbank: String? = null) {
         WACHSTUM, INFLATION, ARBEITSLOS, SCHULDEN, LEISTUNG, HAUSHALT, BIP_KOPF, BIP_KOPF_KKP, WELT_ANTEIL, BEVOELKERUNG,
         AGRAR("NV.AGR.TOTL.ZS"), INDUSTRIE("NV.IND.TOTL.ZS"), VERARBEITUNG("NV.IND.MANF.ZS"), DIENSTE("NV.SRV.TOTL.ZS"),
@@ -268,11 +268,11 @@ object LaenderMarkt {
         LEITZINS, KREDITZINS("FR.INR.LEND"), REALZINS("FR.INR.RINR"), RENDITE_EZB, RENDITE_USA, RENDITE_FRED, WAEHRUNG, WAEHRUNG_JAHR, WAEHRUNG_EURO,
     }
 
-    // Weltbank-Reihen zu den Zinsen: weltweiter Ersatz, wo die BIS keinen Leitzins fuehrt
+    // World Bank series on interest rates: worldwide substitute where the BIS carries no key rate
     val ZINS_WELTBANK = listOf(Kennzahl.KREDITZINS, Kennzahl.REALZINS)
     val STRUKTUR = Kennzahl.entries.filter { it.weltbank != null && it !in ZINS_WELTBANK }
 
-    // Zeilen einer CSV-Datei mit Kopfzeile als Spalte -> Wert
+    // Rows of a CSV file with header as column -> value
     private fun csvZeilen(csv: String): Sequence<Map<String, String>> {
         val zeilen = csv.lineSequence().map { it.trimEnd('\r') }.filter { it.isNotBlank() }.iterator()
         if (!zeilen.hasNext()) return emptySequence()

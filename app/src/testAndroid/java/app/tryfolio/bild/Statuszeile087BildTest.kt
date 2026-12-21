@@ -19,8 +19,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /*
- * 0.87: Statuszeile unter dem Kurs bei Handybreite 412 dp und normaler Schrift in einer Zeile, auch im laengsten Fall
- * ("Xetra Frankfurt öffnet Donnerstag 9:00"). Gleiche Schrift und Farbe wie in InstrumentScreen (bodySmall, onSurfaceVariant).
+ * 0.87: status line below the price at a phone width of 412 dp and normal font on one line, even in the longest case
+ * ("Xetra Frankfurt öffnet Donnerstag 9:00"). Same font and colour as in InstrumentScreen (bodySmall, onSurfaceVariant).
  */
 class Statuszeile087BildTest : BildTestBasis() {
 

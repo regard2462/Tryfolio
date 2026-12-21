@@ -6,8 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Lesemodus 0.84: automatisch nur bei der Positivliste (amtliche Stellen, Notenbanken), Presse und unbekannte Rechner erst auf
-// Tipp, SPIEGEL, manager magazin, 11Freunde und FAZ nur als Schlagzeile mit Link.
+// reading mode 0.84: automatic only for the positive list (official bodies, central banks), press and unknown hosts only on
+// tap, SPIEGEL, manager magazin, 11Freunde and FAZ only as headline with link.
 class Fassung084LesemodusTest {
 
     private fun knopf(link: String, quelle: String = "", geladen: Boolean) = Lesemodus.knopf(
@@ -25,7 +25,7 @@ class Fassung084LesemodusTest {
         )) {
             assertTrue(link, Rss.ohneLesemodus(link))
             assertFalse(link, Lesemodus.automatisch(link))
-            // Seite laedt, kein Knopf; nach dem Laden „Nur Text anzeigen“, gelesen wird erst auf Tipp
+            // page loads, no button; after loading „Nur Text anzeigen“ (show text only), reading happens only on tap
             assertEquals(link, Lesemodus.Knopf.KEINER, knopf(link, geladen = false))
             assertEquals(link, Lesemodus.Knopf.NUR_TEXT, knopf(link, geladen = true))
         }
@@ -52,7 +52,7 @@ class Fassung084LesemodusTest {
             assertFalse(link, Rss.ohneLesemodus(link))
             assertTrue(link, Lesemodus.automatisch(link))
         }
-        // Rechner, die nur so aussehen, zaehlen nicht
+        // hosts that only look like it do not count
         assertFalse(Lesemodus.automatisch("https://notecb.europa.eu.example.com/x"))
         assertFalse(Lesemodus.automatisch("https://ecb.europa.eu.example.com/x"))
     }
@@ -74,18 +74,18 @@ class Fassung084LesemodusTest {
         )) {
             assertTrue(link, Rss.nurSchlagzeile(link))
             assertFalse(link, Lesemodus.automatisch(link))
-            // Kein Knopf, auch nicht „Originalseite anzeigen“ oder „Nur Text anzeigen“
+            // no button, not even „Originalseite anzeigen“ or „Nur Text anzeigen“
             assertEquals(link, Lesemodus.Knopf.KEINER, knopf(link, geladen = true))
             assertEquals(link, Lesemodus.Knopf.KEINER, knopf(link, geladen = false))
         }
-        // Dieselben Namen bei Google News, auch als „Herausgeber · Feed“
+        // the same names in Google News, also as „Herausgeber · Feed“
         val g = "https://news.google.com/rss/articles/CBMiabc"
         for (n in listOf("DER SPIEGEL", "SPIEGEL", "manager magazin", "FAZ", "F.A.Z.", "Frankfurter Allgemeine", "FAZ.NET", "DER SPIEGEL  Google News", "faz.net  Yahoo Finance")) {
             assertTrue(n, Rss.nurSchlagzeile(g, n))
             assertFalse(n, Lesemodus.automatisch(g, n))
             assertEquals(n, Lesemodus.Knopf.KEINER, knopf(g, n, geladen = true))
         }
-        // Andere Titel mit aehnlichem Namen bleiben bei „nur auf Tipp“
+        // other titles with a similar name stay at „nur auf Tipp“ (only on tap)
         for (n in listOf("Tagesspiegel", "Fazit Verlag", "Westfalenpost", "WELT", "Handelsblatt")) assertFalse(n, Rss.nurSchlagzeile(g, n))
         assertFalse(Rss.nurSchlagzeile("https://www.tagesspiegel.de/wirtschaft/x"))
         assertFalse(Rss.nurSchlagzeile("https://www.example.com/spiegel.de/x"))
@@ -100,18 +100,18 @@ class Fassung084LesemodusTest {
         val spiegel = Rss.lesen(xml, "DER SPIEGEL", Rss.Kategorie.KONJUNKTUR)
         assertEquals(2, spiegel.size)
         assertEquals("", spiegel[0].zusammenfassung)
-        // Der Anriss der zweiten Meldung entfaellt hier nur, weil der Feed als SPIEGEL gelesen wurde; mit eigener Quelle bleibt er
+        // the teaser of the second news item is dropped here only because the feed was read as SPIEGEL; with its own source it stays
         val ts = Rss.lesen(xml, "tagesschau.de", Rss.Kategorie.KONJUNKTUR)
         assertEquals("", ts[0].zusammenfassung)
         assertEquals("Ein Anriss der Tagesschau.", ts[1].zusammenfassung)
-        // Zusammenfuehren und alter gespeicherter Stand
+        // merging and old stored state
         val alt = Rss.Eintrag("a", "https://www.faz.net/x-1.html", 1L, zusammenfassung = "alt", zusammenfassungGekuerzt = true, quelle = "FAZ", absaetze = listOf("Text"))
         assertEquals("", Rss.zusammen(listOf(listOf(alt)), 2L).single().zusammenfassung)
         assertEquals("", Rss.anrissKurzGespeichert(listOf(alt)).single().zusammenfassung)
         assertTrue(Rss.anrissKurzGespeichert(listOf(alt)).single().absaetze.isEmpty())
         val google = Rss.Eintrag("g", "https://news.google.com/rss/articles/x", 1L, zusammenfassung = "alt", herausgeber = "DER SPIEGEL", quelle = "Google News")
         assertEquals("", Rss.ohneAnriss(google).zusammenfassung)
-        // Andere Quellen behalten ihren Anriss
+        // other sources keep their teaser
         val tagesschau = Rss.Eintrag("t", "https://www.tagesschau.de/x", 1L, zusammenfassung = "Anriss", quelle = "tagesschau.de")
         assertEquals("Anriss", Rss.ohneAnriss(tagesschau).zusammenfassung)
     }
@@ -126,7 +126,7 @@ class Fassung084LesemodusTest {
         assertFalse(Rss.nurSchlagzeile(link, q.name))
         assertFalse(Rss.keinLesemodus(link, q.name))
         assertEquals(Lesemodus.Knopf.NUR_TEXT, knopf(link, q.name, geladen = true))
-        // Unbekannter Host ohne Quelle
+        // unknown host without source
         assertTrue(Rss.ohneLesemodus("https://irgendeine-zeitung.example/x"))
     }
 }

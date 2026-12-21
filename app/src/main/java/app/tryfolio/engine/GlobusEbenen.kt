@@ -2,14 +2,14 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Rechnen fuer die Ebenen des Globus ohne Oberflaeche: Rangliste und Laenderanteile des Depots.
+// Calculations for the globe layers without UI: ranking and country shares of the portfolio.
 object GlobusEbenen {
     class Rang(val code: String, val wert: Double)
 
-    // Punkt auf dem Globus (Ebene Engpaesse): Kennung, Ort in Grad, Farbe als ARGB
+    // Point on the globe (chokepoints layer): identifier, location in degrees, colour as ARGB
     class Punkt(val id: String, val lon: Double, val lat: Double, val farbe: Int)
 
-    // Die n hoechsten und die n niedrigsten Werte; bei weniger als 2n Werten teilen sich beide Listen die Werte ohne Doppelte.
+    // The n highest and the n lowest values; with fewer than 2n values both lists split the values without duplicates.
     fun rangliste(werte: List<Rang>, n: Int = 5): Pair<List<Rang>, List<Rang>> {
         val sortiert = werte.filter { it.wert.isFinite() }.sortedByDescending { it.wert }
         val oben = sortiert.take(n)
@@ -17,14 +17,14 @@ object GlobusEbenen {
         return oben to unten
     }
 
-    // Anteile des Depotwerts je Land (alpha-2, Summe aller Positionen = 1). unzuordenbar: Anteil ohne Land (ETFs, Krypto).
+    // Shares of the portfolio value per country (alpha-2, sum of all positions = 1). unzuordenbar: share without a country (ETFs, crypto).
     class Anteile(val nachLand: Map<String, Double>, val unzuordenbar: Double, val summe: Double) {
         val leer: Boolean get() = summe <= 0.0
-        // Land mit dem groessten Anteil
+        // Country with the largest share
         val groesstes: Map.Entry<String, Double>? get() = nachLand.entries.maxByOrNull { it.value }
     }
 
-    // Ein Land ab diesem Anteil gilt als Klumpen.
+    // A country from this share on counts as a cluster risk.
     const val KLUMPEN = 0.5
 
     fun anteile(posten: List<Pair<String, Double>>, land: (String) -> String?): Anteile {

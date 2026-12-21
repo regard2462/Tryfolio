@@ -7,8 +7,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
 
-// Ersatz fuer die deutsche Kurve: fehlt die Tageskurve der Bundesbank, gilt der Monatswert der zehnjaehrigen Bundesanleihe
-// aus dem EZB-Datensatz als flache Kurve. Erfundene Werte, kein Netz.
+// Fallback for the German curve: if the Bundesbank's daily curve is missing, the monthly value of the ten-year German government bond
+// from the ECB dataset applies as a flat curve. Invented values, no network.
 class Fassung0112BundErsatzTest {
     private val heute = LocalDate.of(2026, 12, 1).toEpochDay()
     private val monat = Marktkurven.monatsKurve(LaenderMarkt.Rendite(YearMonth.of(2026, 11), 2.65))!!

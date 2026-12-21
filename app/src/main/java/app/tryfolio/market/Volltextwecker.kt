@@ -11,22 +11,22 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 
-// Volltext-Wecker [0.88]: Zu einem Wert legt der Nutzer Stichwoerter fest (etwa "going concern" oder "restatement"). Die App fragt die
-// Volltextsuche der SEC (efts.sec.gov, dieselbe wie bei den Primaerquellen) nach neuen Einreichungen dieses Emittenten mit dem
-// Stichwort und meldet sie ueber die Glocke des Werts. Jedes Stichwort ist ein Alarm der Art "FT:Stichwort" (wie bei den Regeln des
-// Strategietests); merk haelt die juengste gemeldete Einreichung (Tag und Kennung), gemeldetAm den Handelstag der letzten Pruefung:
-// je Stichwort hoechstens eine Anfrage am Tag, auch wenn sie scheiterte. Die Meldung erscheint mit dem Kennzeichen der Schlagzeilen
-// (ALERT_NEWS), ihr Text steht in der Buchung.
+// Full-text alarm [0.88]: for a security the user sets keywords (e.g. "going concern" or "restatement"). The app asks the
+// SEC full-text search (efts.sec.gov, the same as for the primary sources) for new filings of this issuer with the
+// keyword and reports them via the bell of the security. Each keyword is an alert of type "FT:Stichwort" (as with the rules of the
+// strategy test); merk holds the latest reported filing (day and identifier), gemeldetAm the trading day of the last check:
+// per keyword at most one request per day, even if it failed. The notification appears with the marker of the headlines
+// (ALERT_NEWS), its text is in the booking.
 object Volltextwecker {
     const val VORSATZ = "FT:"
     const val TAG = "ALERT_NEWS"
 
-    // Obergrenzen: Stichwoerter je Wert, Laenge eines Stichworts
+    // Upper limits: keywords per security, length of a keyword
     const val MAX_JE_WERT = 5
     const val MIN_LAENGE = 3
     const val MAX_LAENGE = 40
 
-    // Formulare, die der Wecker nicht meldet: Meldungen von Insidern und Anteilseignern nennen Stichwoerter nur nebenbei.
+    // Forms that the alarm does not report: filings by insiders and shareholders mention keywords only in passing.
     private val AUSGENOMMEN = setOf(
         "3", "3/A", "4", "4/A", "5", "5/A", "144", "SC 13G", "SC 13G/A", "SC 13D", "SC 13D/A",
         "SCHEDULE 13G", "SCHEDULE 13G/A", "SCHEDULE 13D", "SCHEDULE 13D/A",
@@ -34,7 +34,7 @@ object Volltextwecker {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Stichwort ohne Steuer- und Anfuehrungszeichen, einzeln mit Leerzeichen; null, wenn zu kurz oder zu lang.
+    // Keyword without control and quotation characters, single with spaces; null if too short or too long.
     fun bereinigt(roh: String): String? {
         val t = roh.replace(Regex("[\\p{Cntrl}\"“”„«»]"), " ").replace(Regex("\\s+"), " ").trim()
         return t.takeIf { it.length in MIN_LAENGE..MAX_LAENGE }
@@ -46,25 +46,25 @@ object Volltextwecker {
 
     fun wort(art: String): String? = if (istArt(art)) art.removePrefix(VORSATZ) else null
 
-    // Stichwoerter eines Werts aus seinen Alarmen
+    // Keywords of a security from its alerts
     fun worte(alarme: List<PriceAlert>, symbol: String): List<String> =
         alarme.filter { it.symbol == symbol }.mapNotNull { wort(it.art) }.distinct().sorted()
 
-    // ------------------------------------------------------------ Anfrage und Antwort
+    // ------------------------------------------------------------ Request and response
 
     private fun kodiert(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
 
-    // Suche nach der ganzen Wortfolge in den Einreichungen des Emittenten (cik) zwischen ab und bis (JJJJ-MM-TT).
+    // Search for the whole phrase in the filings of the issuer (cik) between ab and bis (JJJJ-MM-TT).
     fun adresse(cik: String, wort: String, ab: String, bis: String): String =
         "https://efts.sec.gov/LATEST/search-index?q=" + kodiert("\"" + wort.replace("\"", "") + "\"") +
             "&ciks=" + cik.trimStart('0').padStart(10, '0') + "&dateRange=custom&startdt=$ab&enddt=$bis"
 
-    // adsh: Kennung der Einreichung; die Suche liefert je Dokument einen Treffer (Hauptdokument und Anlagen), hier je Einreichung einer.
+    // adsh: identifier of the filing; the search returns one hit per document (main document and exhibits), here one per filing.
     data class Treffer(val adsh: String, val tag: String, val form: String, val datei: String) {
         val schluessel: String get() = "$tag|$adsh"
     }
 
-    // Treffer der Antwort, je Einreichung der erste, neueste zuerst; ohne die Formulare von Insidern und Anteilseignern.
+    // Hits of the response, the first per filing, newest first; without the forms of insiders and shareholders.
     fun treffer(text: String): List<Treffer> = runCatching {
         val hits = json.parseToJsonElement(text).jsonObject["hits"]?.jsonObject?.get("hits")?.jsonArray ?: return emptyList()
         hits.mapNotNull { h ->
@@ -79,20 +79,20 @@ object Volltextwecker {
         }.distinctBy { it.adsh }.sortedByDescending { it.schluessel }
     }.getOrDefault(emptyList())
 
-    // Beginn der Suche: der Tag der juengsten gemeldeten Einreichung, sonst der Tag, an dem der Alarm gesetzt wurde.
+    // Start of the search: the day of the latest reported filing, otherwise the day on which the alert was set.
     fun abTag(a: PriceAlert): String =
         a.merk.substringBefore('|').takeIf { it.length == 10 } ?: LocalDate.ofEpochDay(a.createdAt / 86_400_000L).toString()
 
-    // ------------------------------------------------------------ Pruefen
+    // ------------------------------------------------------------ Check
 
-    // Treffer des Alarms, die neu sind: nicht vor dem Tag, an dem der Alarm gesetzt wurde, und nach dem zuletzt gemeldeten.
+    // Hits of the alert that are new: not before the day on which the alert was set, and after the last reported one.
     fun neue(a: PriceAlert, treffer: List<Treffer>): List<Treffer> {
         val seit = LocalDate.ofEpochDay(a.createdAt / 86_400_000L).toString()
         return treffer.filter { it.tag >= seit && it.schluessel > a.merk }
     }
 
-    // treffer: null = heute nicht abgefragt (nichts tun); leer = abgefragt ohne neuen Treffer. Jede Abfrage setzt den Handelstag der
-    // Pruefung, damit sie am selben Tag nicht noch einmal laeuft.
+    // treffer: null = not queried today (do nothing); empty = queried without a new hit. Every query sets the trading day of the
+    // check, so that it does not run again the same day.
     fun pruefen(a: PriceAlert, treffer: List<Treffer>?, heute: Long): Alarmarten.Ergebnis {
         if (treffer == null) return Alarmarten.Ergebnis(a, false)
         val geprueft = a.copy(gemeldetAm = heute)

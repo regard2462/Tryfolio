@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// arXiv-Feeds und Barron's ueber Google News: eingebaut, ab Werk aus, mit den Regeln aus FeedAnzeige.
+// arXiv feeds and Barron's via Google News: built in, off by default, with the rules from FeedAnzeige.
 class Fassung0112FeedQuellenTest {
 
     private val arxiv = listOf("arxiv-optics", "arxiv-mesoscale", "arxiv-signal")
@@ -51,7 +51,7 @@ class Fassung0112FeedQuellenTest {
         assertTrue(b.google)
         assertTrue(b.adresse.startsWith("https://news.google.com/rss/search?q=site:barrons.com"))
         assertTrue("barrons" in Rss.ausgeschaltet(""))
-        // Dasselbe Muster wie bei den vorhandenen Quellen ohne eigenen Feed
+        // The same pattern as with the existing sources without own feed
         for (k in listOf("zacks", "kitco", "ap-wirtschaft")) {
             val q = alle(true).single { it.schluessel == k }
             assertTrue(k, q.google)

@@ -13,19 +13,19 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.coroutines.coroutineContext
 
-// Import der Datei stock_earning_call_transcripts.parquet aus dem Datensatz defeatbeta/yahoo-finance-data (Hugging Face, ODC-By, Texte
-// von Yahoo Finance, laut Yahoo nur zum persoenlichen Gebrauch). Die Datei ist mehrere Gigabyte gross und wird nie ganz gelesen: Der
-// Fuss mit dem Schema kommt zuerst, dann je Zeilengruppe die kleinen Spalten (Symbol, Geschaeftsjahr, Quartal, Tag), daraus die Auswahl
-// (die juengsten Quartale der Werte, die die App kennt), und zuletzt je Zeilengruppe mit Treffern nur die Spalten des Protokolls, und
-// auch von diesen nur die Seiten, in denen gewaehlte Zeilen liegen. Die Ausgabe haelt das Format von market/TranskripteHf.kt: je Wert
-// eine Datei <KUERZEL>.json.gz und stand.txt als Marke. Auswahl und Bereinigung folgen tools/transkripte/hf_bauen.py (Bezugsstueck zum
-// Vergleich, Ausgabe ohne Zusammenfuegen der Werte aus Wertpapierlisten, die es nicht gibt).
+// Import of the file stock_earning_call_transcripts.parquet from the dataset defeatbeta/yahoo-finance-data (Hugging Face, ODC-By, texts
+// from Yahoo Finance, according to Yahoo for personal use only). The file is several gigabytes in size and is never read completely: the
+// footer with the schema comes first, then per row group the small columns (symbol, fiscal year, quarter, day), from these the selection
+// (the most recent quarters of the securities the app knows), and finally per row group with hits only the columns of the transcript, and
+// of these too only the pages that contain selected rows. The output keeps the format of market/TranskripteHf.kt: per security
+// one file <KUERZEL>.json.gz and stand.txt as a marker. Selection and cleaning follow tools/transkripte/hf_bauen.py (reference piece for
+// comparison, output without merging the securities from security lists, which do not exist).
 object ImportTranskriptHf {
     const val QUARTALE = 2
     private const val MAX_FUSS = 64L * 1024 * 1024
     private const val MAX_CHUNK = 512L * 1024 * 1024
 
-    // Eine Spalte der Datei mit ihrer Stellung im Schema: maxDef und maxRep sind die hoechsten Definitions- und Wiederholungsstufen
+    // A column of the file with its position in the schema: maxDef and maxRep are the maximum definition and repetition levels
     class Blatt(val index: Int, val pfad: List<String>, val spalte: ImportParquet.Spalte, val maxDef: Int, val maxRep: Int)
 
     class Datei(val quelle: ParquetQuelle, val gruppen: List<Map<Int, Any?>>, val symbol: Blatt, val jahr: Blatt?, val quartal: Blatt?, val tag: Blatt,
@@ -44,10 +44,10 @@ object ImportTranskriptHf {
     private fun Map<Int, Any?>.ii(k: Int, v: Long = 0L): Long = (this[k] as? Long) ?: v
     private fun Map<Int, Any?>.ss(k: Int): String = (this[k] as? ByteArray)?.decodeToString().orEmpty()
 
-    // ------------------------------------------------------------ Erkennung
+    // ------------------------------------------------------------ Detection
 
-    // Liest den Fuss und prueft, ob die Datei die Spalten des Datensatzes hat. null: keine Parquet-Datei oder eine andere Datei.
-    // ParquetFehler bei einer Parquet-Datei mit dem Schema des Datensatzes, die sich nicht lesen laesst.
+    // Reads the footer and checks whether the file has the columns of the dataset. null: not a Parquet file or a different file.
+    // ParquetFehler for a Parquet file with the schema of the dataset that cannot be read.
     fun erkennen(q: ParquetQuelle): Datei? {
         if (q.laenge < 16) return null
         val kopf = q.lesen(0, 4)
@@ -72,7 +72,7 @@ object ImportTranskriptHf {
         return Datei(q, gruppen, symbol, flach("fiscal_year"), flach("fiscal_quarter"), tag, nummer, sprecher, text)
     }
 
-    // Blaetter des Schemas mit Definitions- und Wiederholungsstufen (optional und wiederholt zaehlen als Stufe, wiederholt auch als Wiederholung)
+    // Leaves of the schema with definition and repetition levels (optional and repeated count as a level, repeated also as repetition)
     private fun blaetter(schema: List<Map<Int, Any?>>): List<Blatt> {
         val aus = ArrayList<Blatt>()
         var idx = 1
@@ -94,16 +94,16 @@ object ImportTranskriptHf {
         return aus
     }
 
-    // ------------------------------------------------------------ Auswahl
+    // ------------------------------------------------------------ Selection
 
     private class Zeile(val gruppe: Int, val nr: Int, val symbol: String, val jahr: Int?, val quartal: Int?, val tag: String)
 
-    // Dateiname zum Kuerzel: Grossbuchstaben und Ziffern
+    // File name for the symbol: capital letters and digits
     internal fun schluessel(s: String): String = s.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
 
     private fun kandidaten(s: String): List<String> = listOf(s, s.replace('.', '-'), s.replace('-', '.'), schluessel(s))
 
-    // Werte, die die App kennt: S&P 500 und Nasdaq 100 heute (Eintraege mit nur einem Beitrittstag), dazu die US-Aktien des Katalogs
+    // Securities the app knows: S&P 500 and Nasdaq 100 today (entries with only one joining day), plus the US stocks of the catalogue
     fun universum(asset: (String) -> ByteArray = { app.tryfolio.plattform.Plattform.asset(it) }): Set<String> {
         val u = HashSet<String>()
         for (name in listOf("indizes/sp500_mitglieder.json", "indizes/ndx100_mitglieder.json")) runCatching {
@@ -123,7 +123,7 @@ object ImportTranskriptHf {
         return u
     }
 
-    // Spaltenblock einer Zeilengruppe (Woerterbuch und Seiten) lesen, der Versatz ist ein Long
+    // Read a column chunk of a row group (dictionary and pages), the offset is a Long
     private fun block(d: Datei, g: Int, b: Blatt): Pair<ByteArray, Map<Int, Any?>> {
         val cm = meta(d, g, b)
         val start = blockStart(cm)
@@ -139,7 +139,7 @@ object ImportTranskriptHf {
         return (d.gruppen[g].ll(1)[b.index] as Map<Int, Any?>).mm(3) ?: throw ParquetFehler("format", "spaltenmeta")
     }
 
-    // Kleine Spalten aller Zeilengruppen: nur Zeilen, die zu einem Kandidaten gehoeren (erlaubt null: alle); ein fehlender Tag bleibt leer
+    // Small columns of all row groups: only rows that belong to a candidate (erlaubt null: all); a missing day stays empty
     private fun zeilenLesen(d: Datei, erlaubt: Set<String>?, fortschritt: (Long, Long) -> Unit): List<Zeile> {
         val klein = listOfNotNull(d.symbol, d.jahr, d.quartal, d.tag)
         val aus = ArrayList<Zeile>()
@@ -170,12 +170,12 @@ object ImportTranskriptHf {
         return aus
     }
 
-    // ------------------------------------------------------------ Verschachtelte Spalte
+    // ------------------------------------------------------------ Nested column
 
     private class Stufen(val rep: IntArray, val def: IntArray, val wert: Array<Any?>)
 
-    // Eine Spalte der Liste in einer Zeilengruppe. Der Eintrag je Stelle (Slot) ist ein Stufenpaar, ein Wert gehoert zu den Stellen mit voller
-    // Definitionsstufe. gebraucht null: alle Seiten lesen. Sonst werden Seiten ohne gebrauchte Stelle nicht entpackt (Stufen und Werte dort leer).
+    // A column of the list in a row group. The entry per position (slot) is a level pair, a value belongs to the positions with the full
+    // definition level. gebraucht null: read all pages. Otherwise pages without a needed position are not decompressed (levels and values empty there).
     private fun blattLesen(chunk: ByteArray, bl: Blatt, cm: Map<Int, Any?>, gebraucht: BooleanArray?): Stufen {
         val codec = cm.ii(4).toInt()
         val stellen = cm.ii(5).toInt()
@@ -262,9 +262,9 @@ object ImportTranskriptHf {
         return Stufen(rep, def, wert)
     }
 
-    // ------------------------------------------------------------ Bereinigung wie hf_bauen.py
+    // ------------------------------------------------------------ Cleaning as in hf_bauen.py
 
-    // Ersatzzeichen U+FFFD zwischen zwei lateinischen Buchstaben wird zum Apostroph, sonst entfaellt es; zaehlt die Zeichen
+    // Replacement character U+FFFD between two Latin letters becomes an apostrophe, otherwise it is dropped; counts the characters
     internal fun bereinigen(t: String): Pair<String, Int> {
         var n = 0
         val b = StringBuilder(t.length)
@@ -305,7 +305,7 @@ object ImportTranskriptHf {
         return aus
     }
 
-    // ------------------------------------------------------------ Ausgabe
+    // ------------------------------------------------------------ Output
 
     private fun jsonText(s: String, b: StringBuilder) {
         b.append('"')
@@ -331,7 +331,7 @@ object ImportTranskriptHf {
 
     private fun gunzip(b: ByteArray): ByteArray = GZIPInputStream(ByteArrayInputStream(b)).use { it.readBytes() }
 
-    // Eintrag eines Quartals als JSON, gleich hf_bauen.py: {"d":Tag,"j":Jahr,"q":Quartal,"p":[[Sprecher,Text,Rolle],...]}
+    // Entry of a quarter as JSON, same as hf_bauen.py: {"d":Tag,"j":Jahr,"q":Quartal,"p":[[Sprecher,Text,Rolle],...]}
     private fun eintrag(z: Zeile, ap: List<Absatz>): ByteArray {
         val b = StringBuilder(ap.sumOf { it.text.length + it.sprecher.length + it.rolle.length + 16 } + 64)
         b.append("{\"d\":"); jsonText(z.tag, b)
@@ -350,11 +350,11 @@ object ImportTranskriptHf {
 
     private class Teil(val tag: String, val daten: ByteArray)
 
-    // ------------------------------------------------------------ Lauf
+    // ------------------------------------------------------------ Run
 
-    // Liest die Datei Gruppe fuer Gruppe und schreibt die Dateien nach ziel (leerer oder neuer Ordner). heute: letzter erlaubter Konferenztag.
-    // erlaubt: die Werte der App (universum()); null waehlt hoechstens maxWerte Werte mit den neuesten Konferenzen. fortschritt(gelesen, gesamt)
-    // in Bytes der Datei. Bricht ab, wenn die Coroutine abgebrochen wird; dann liegen halbfertige Dateien in ziel (der Aufrufer raeumt auf).
+    // Reads the file group by group and writes the files to ziel (empty or new folder). heute: last permitted conference day.
+    // erlaubt: the app's securities (universum()); null picks at most maxWerte securities with the newest conferences. fortschritt(gelesen, gesamt)
+    // in bytes of the file. Aborts when the coroutine is cancelled; then half-finished files lie in ziel (the caller cleans up).
     suspend fun importieren(
         d: Datei, ziel: File, heute: String, erlaubt: Set<String>?, quartale: Int = QUARTALE, maxWerte: Int = 600,
         fortschritt: (gelesen: Long, gesamt: Long) -> Unit = { _, _ -> },
@@ -366,7 +366,7 @@ object ImportTranskriptHf {
         coroutineContext.ensureActive()
         val nach = HashMap<String, MutableList<Zeile>>()
         for (z in zeilen) nach.getOrPut(z.symbol) { ArrayList() }.add(z)
-        // Je Wert die juengsten Konferenztage (ein Eintrag je Tag, bei gleichem Tag der erste der Datei)
+        // Per security the most recent conference days (one entry per day, for the same day the first one of the file)
         fun juengste(l: List<Zeile>): List<Zeile> {
             val tage = HashSet<String>()
             val aus = ArrayList<Zeile>()
@@ -390,7 +390,7 @@ object ImportTranskriptHf {
             val sortiert = nach.entries.map { it.key to juengste(it.value) }.filter { it.second.isNotEmpty() }.sortedWith(compareByDescending<Pair<String, List<Zeile>>> { it.second[0].tag }.thenBy { it.first })
             for ((s, j) in sortiert.take(maxWerte)) ziele[s] = j
         }
-        // Zeile (Gruppe, Nummer) -> Wert; bei zwei Werten mit denselben Zeilen (BRK.B und BRK-B) gilt der letzte, wie in hf_bauen.py
+        // Row (group, number) -> security; for two securities with the same rows (BRK.B and BRK-B) the last one applies, as in hf_bauen.py
         val gesucht = LinkedHashMap<Long, Pair<String, Zeile>>()
         for ((s, rs) in ziele) for (r in rs) gesucht[r.gruppe.toLong() * 10_000_000L + r.nr] = s to r
         val nachGruppe = HashMap<Int, MutableList<Pair<String, Zeile>>>()
@@ -406,7 +406,7 @@ object ImportTranskriptHf {
             val (bn, cmn) = block(d, g, d.nummer)
             val num = blattLesen(bn, d.nummer, cmn, null)
             if (num.rep.size != num.def.size) throw ParquetFehler("format", "stufen")
-            // Zeilenanfaenge: Stellen mit Wiederholungsstufe 0
+            // Row starts: positions with repetition level 0
             val anfang = IntArray(n + 1)
             var zeile = 0
             for (i in num.rep.indices) if (num.rep[i] == 0) { if (zeile >= n) throw ParquetFehler("format", "zeilenzahl"); anfang[zeile++] = i }
@@ -432,7 +432,7 @@ object ImportTranskriptHf {
             fortschritt(maxOf(ende, gesamt / 20).coerceAtMost(gesamt), gesamt)
         }
 
-        // Schreiben: je Wert die juengsten Quartale, neueste zuerst; der zweite Wert mit gleichem Dateinamen entfaellt
+        // Writing: per security the most recent quarters, newest first; the second security with the same file name is dropped
         ziel.mkdirs()
         var bytes = 0L
         var anzahlT = 0
@@ -460,6 +460,6 @@ object ImportTranskriptHf {
         return Ergebnis(benutzt.size, anzahlT, stand, bytes, defekt[0], fehlt)
     }
 
-    // Hoechstzahl der Konferenztage je Wert, die die Auswahl behaelt (hf_bauen.py: MAX)
+    // Maximum number of conference days per security that the selection keeps (hf_bauen.py: MAX)
     private const val MAX_TAGE = 4
 }

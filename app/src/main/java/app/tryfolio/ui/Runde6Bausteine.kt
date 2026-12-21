@@ -5,8 +5,8 @@ import app.tryfolio.data.ValuedPosition
 import app.tryfolio.i18n.S
 import kotlin.math.abs
 
-// Hinweis, dass Hebelprodukte und Optionen in einer Rechnung fehlen (Umschichten, Risikobeitrag): so viel vom Depot ist es.
-// Ohne Derivate steht nichts da.
+// Note that leveraged products and options are missing from a calculation (rebalancing, risk contribution): this much of the portfolio it is.
+// Without derivatives nothing is shown.
 @Composable
 internal fun DerivateAusgelassen(positionen: List<ValuedPosition>) {
     val alle = positionen.sumOf { abs(it.value) }

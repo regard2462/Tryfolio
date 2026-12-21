@@ -35,14 +35,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.S
 
-// Eingeklappter Abschnitt mit Kernaussage (0.77): Zugeklappt steht eine Zeile mit Zusammenfassung (Anzahl, Summe,
-// Richtung) und Pfeil, der Zustand wird je Seite gemerkt. Lange Listen kommen als einzelne Eintraege der LazyColumn
-// (listenAbschnitt), kurze als eine Spalte (KernAbschnitt).
+// Collapsed section with core statement (0.77): when closed there is one line with a summary (count, sum,
+// direction) and an arrow, the state is remembered per page. Long lists come as individual entries of the LazyColumn
+// (listenAbschnitt), short ones as one column (KernAbschnitt).
 
-// Ein Teil der Kernaussage; richtung != 0 zeichnet das Dreieck davor. umgekehrt: steigend ist schlecht (Leerverkaeufe).
+// One part of the core statement; richtung != 0 draws the triangle before it. umgekehrt: rising is bad (short sales).
 internal class KernTeil(val text: String, val richtung: Double = 0.0, val umgekehrt: Boolean = false)
 
-// Kernaussage: Teile nebeneinander in einer Zeile, darunter klein eine weitere Angabe.
+// Core statement: parts side by side on one line, below it a further detail in small type.
 internal class KernZeile(val teile: List<KernTeil>, val unten: KernTeil? = null)
 
 @Composable
@@ -55,13 +55,13 @@ private fun KernTeilAnzeige(t: KernTeil, style: TextStyle) {
             DirectionTriangle(t.richtung, width = 9.dp, color = farbe)
             Spacer(Modifier.width(5.dp))
         }
-        // Umbruch nur, wenn der Teil allein breiter ist als die Zeile (lange Namen in der Kernaussage), sonst bleibt er einzeilig
+        // Wrap only if the part alone is wider than the line (long names in the core statement), otherwise it stays on one line
         Text(t.text, style = style, color = farbe)
     }
 }
 
-// Teile mit „ · “ dazwischen nebeneinander; passt ein Teil nicht mehr in die Zeile, beginnt er ganz in der naechsten, ohne
-// Trennpunkt am Zeilenrand. Ein einzelner Wert bricht nie um.
+// Parts side by side with „ · “ between them; if a part no longer fits on the line, it starts entirely on the next one, without a
+// separator dot at the line edge. A single value never wraps.
 @Composable
 private fun PunktFluss(teile: List<KernTeil>, style: TextStyle, modifier: Modifier = Modifier) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -74,11 +74,11 @@ private fun PunktFluss(teile: List<KernTeil>, style: TextStyle, modifier: Modifi
         },
         modifier = modifier,
     ) { messbar, c ->
-        // Hoechstens so breit wie die Zeile: ein Teil, der allein nicht passt, bricht in sich um statt ueber den Rand zu laufen
+        // At most as wide as the line: a part that does not fit on its own wraps within itself instead of running over the edge
         val lose = Constraints(maxWidth = if (c.hasBoundedWidth) c.maxWidth else Constraints.Infinity)
         val p = messbar.map { it.measure(lose) }
         val breite = if (c.hasBoundedWidth) c.maxWidth else p.sumOf { it.width }
-        // Je Zeile: Liste der Indizes in p (Teile und die Punkte davor)
+        // Per line: list of the indices in p (parts and the dots before them)
         val zeilen = ArrayList<MutableList<Int>>()
         var x = 0
         teile.indices.forEach { i ->
@@ -102,7 +102,7 @@ private fun PunktFluss(teile: List<KernTeil>, style: TextStyle, modifier: Modifi
     }
 }
 
-// Kopfzeile: Titel, darunter die Kernaussage, rechts der Pfeil. Werte brechen nie um, ganze Teile rutschen in die naechste Zeile.
+// Header: title, below it the core statement, on the right the arrow. Values never wrap, whole parts move to the next line.
 @Composable
 internal fun KernKopf(titel: String, kern: KernZeile?, offen: Boolean, gross: Boolean = true, onInfo: (() -> Unit)? = null, onGrafik: (() -> Unit)? = null, titelStil: androidx.compose.ui.text.TextStyle? = null, onClick: () -> Unit) {
     Row(
@@ -116,7 +116,7 @@ internal fun KernKopf(titel: String, kern: KernZeile?, offen: Boolean, gross: Bo
                     if (onInfo != null) m.clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = S.infoErklaerung, onClick = onInfo) else m
                 }
                 Text(titel, style = titelStil ?: if (gross) grosseUeberschrift() else kleineUeberschrift(), modifier = titelMod)
-                // Organigramm als Grafik: Symbol neben dem Titel
+                // Org chart as a graphic: icon next to the title
                 if (onGrafik != null) Icon(
                     Icons.Outlined.AccountTree, app.tryfolio.i18n.OrgGrafikTexte.t("icon"), tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp).clickable(interactionSource = null, indication = Tippflaeche(TippForm.KREIS), role = Role.Button, onClick = onGrafik).padding(6.dp).size(18.dp),
@@ -124,7 +124,7 @@ internal fun KernKopf(titel: String, kern: KernZeile?, offen: Boolean, gross: Bo
             }
             if (kern != null) {
                 PunktFluss(kern.teile, MaterialTheme.typography.bodyMedium, Modifier.padding(top = 2.dp))
-                // Untere Angabe: mehrere mit „ · “ verbundene Werte rutschen als Ganzes in die naechste Zeile
+                // Lower detail: several values joined with „ · “ move to the next line as a whole
                 kern.unten?.let { u ->
                     val stuecke = u.text.split(PUNKT).filter { it.isNotBlank() }
                     val teile = if (stuecke.size <= 1) listOf(u) else stuecke.mapIndexed { i, s -> KernTeil(s, if (i == 0) u.richtung else 0.0, u.umgekehrt) }
@@ -137,8 +137,8 @@ internal fun KernKopf(titel: String, kern: KernZeile?, offen: Boolean, gross: Bo
     }
 }
 
-// Kurze Liste in einer Spalte: zugeklappt nur die Kopfzeile. Lohnt sich das Aufklappen nicht (lohnt = false), steht
-// der Inhalt gleich da, mit einfacher Ueberschrift und ohne Pfeil.
+// Short list in one column: when closed only the header. If expanding is not worthwhile (lohnt = false), the
+// content is shown right away, with a simple heading and without an arrow.
 @Composable
 internal fun KernAbschnitt(
     titel: String,
@@ -149,7 +149,7 @@ internal fun KernAbschnitt(
     lohnt: Boolean = true,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
-    // Ohne Merker der Seite bleibt der Zustand ueber das Herausscrollen erhalten (rememberSaveable)
+    // Without the page's memo the state survives scrolling out of view (rememberSaveable)
     val lokal = rememberSaveable(schluessel) { mutableStateOf(false) }
     val zustand = merker?.zustand<Boolean>("kern/$schluessel") { false } ?: lokal
     var offen by zustand
@@ -162,9 +162,9 @@ internal fun KernAbschnitt(
     if (offen) Column { inhalt() }
 }
 
-// Kernaussage einer Meldungsliste: Anzahl der Kaeufe und Verkaeufe mit Dreieck, darunter das Netto. Summen nur, wenn
-// alle Betraege in der Anzeigewaehrung vorliegen (null sonst).
-// jahr: Die Summen gelten fuer zwoelf Monate; der Zeitraum steht beim Netto, damit er neben einer 90-Tage-Zeile nicht fehlt.
+// Core statement of a list of filings: number of buys and sells with triangle, below it the net. Sums only if
+// all amounts are available in the display currency (null otherwise).
+// jahr: the sums cover twelve months; the period is shown with the net so it is not missing next to a 90-day row.
 internal fun meldungsKern(kaeufe: Int, verkaeufe: Int, kauf: Double?, verkauf: Double?, ziel: String, jahr: Boolean = false): KernZeile {
     val teile = listOf(
         KernTeil(S.kernKaeufe(kaeufe), if (kaeufe > 0) 1.0 else 0.0),
@@ -179,16 +179,16 @@ internal fun meldungsKern(kaeufe: Int, verkaeufe: Int, kauf: Double?, verkauf: D
     return KernZeile(teile, unten)
 }
 
-// Summe der umgerechneten Betraege, nur wenn keiner ohne Kurs in Fremdwaehrung blieb.
+// Sum of the converted amounts, only if none remained in a foreign currency without a rate.
 internal fun summeOderNull(betraege: List<Pair<Double, String>>, ziel: String): Double? =
     if (app.tryfolio.engine.InsiderBetraege.ohneKurs(betraege, ziel) > 0) null
     else app.tryfolio.engine.InsiderBetraege.summe(betraege, ziel)
 
-// Eine Zeile einer langen Liste: Schluessel fuer die LazyColumn und der fertig vorbereitete Inhalt.
+// One row of a long list: key for the LazyColumn and the prepared content.
 internal class ZeilenDaten(val key: String, val inhalt: @Composable () -> Unit)
 
-// Abschnitt aus vorbereiteten Zeilen. kopf steht immer da (Ueberschrift, Trend), vorspann und nachspann nur
-// aufgeklappt. immerZu: auch kurze Listen bleiben zu.
+// Section made of prepared rows. kopf is always there (heading, trend), vorspann and nachspann only
+// when expanded. immerZu: short lists also stay closed.
 internal class ListenModell(
     val titel: String,
     val gross: Boolean,
@@ -198,29 +198,29 @@ internal class ListenModell(
     val vorspann: (@Composable () -> Unit)? = null,
     val nachspann: (@Composable () -> Unit)? = null,
     val immerZu: Boolean = false,
-    // Ohne Kernzeile: Die Zeilen stehen immer da (Abschnitte, die jede Zeile selbst aufklappen)
+    // Without core line: the rows are always there (sections that expand each row themselves)
     val immerOffen: Boolean = false,
-    // Erklaerung hinter dem Info-Symbol am Titel statt als offener Text ueber den Zeilen
+    // Explanation behind the info icon on the title instead of as open text above the rows
     val info: String? = null,
-    // Langes Druecken auf die Ueberschrift legt das Widget zu diesem Abschnitt an (nur mit beiden Angaben)
+    // Long press on the heading creates the widget for this section (only with both details)
     val widgetState: app.tryfolio.AppState? = null,
     val widget: app.tryfolio.data.WidgetVorgabe.Vorgabe? = null,
-    // So viele Zeilen stehen zuerst da; sind es mehr, folgt am Ende „Alle n“ zum Aufklappen
+    // This many rows are shown first; if there are more, „Alle n“ follows at the end to expand
     val kappe: Int = LISTEN_SICHTBAR,
-    // Beim Aufklappen ueber die Kernzeile: startet Abrufe, die erst offen laufen sollen (unabhaengig davon, ob die ladende
-    // Karte gerade im Bild ist)
+    // When expanding via the core line: starts fetches that should only run when open (regardless of whether the loading
+    // card is currently in view)
     val beimOeffnen: (() -> Unit)? = null,
-    // Organigramm: Symbol "Als Grafik" im Kopf, ein Tipp oeffnet die Grafik
+    // Org chart: icon "Als Grafik" (as graphic) in the header, a tap opens the graphic
     val grafik: (() -> Unit)? = null,
-    // Zeitleisten: Aufgeklappt laufen die Zeilen ohne Unterbrechung weiter, „Weniger“ steht am Ende der Liste
+    // Timelines: expanded, the rows continue without interruption, „Weniger“ (less) is at the end of the list
     val schlussPfeil: Boolean = false,
 ) {
     val erste: List<ZeilenDaten> get() = zeilen.take(kappe)
     val rest: List<ZeilenDaten> get() = zeilen.drop(kappe)
 }
 
-// Alles, was dieser Bereich als Eintraege der Liste hinzufuegt, steht in der Ebene der Unterkategorien (LocalUnterkategorie):
-// Fuer die Karten unter einer aufgeklappten Ueberkategorie, ohne dass jede Karte davon wissen muss.
+// Everything this area adds as entries of the list is in the level of the subcategories (LocalUnterkategorie):
+// for the cards under an expanded top category, without each card having to know about it.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal class UnterkategorieScope(private val d: LazyListScope) : LazyListScope by d {
     override fun item(key: Any?, contentType: Any?, content: @Composable androidx.compose.foundation.lazy.LazyItemScope.() -> Unit) {
@@ -238,16 +238,16 @@ internal class UnterkategorieScope(private val d: LazyListScope) : LazyListScope
     }
 }
 
-// Standard: wie viele Zeilen einer langen Liste zuerst sichtbar sind
+// Default: how many rows of a long list are visible at first
 internal const val LISTEN_SICHTBAR = 30
 
-// „Alle n“-Pfeil unter einer gekappten Liste
+// „Alle n“ arrow below a truncated list
 @Composable
 private fun AlleZeile(offen: Boolean, gesamt: Int, onClick: () -> Unit) {
     ListenPfeil(offen, label = if (offen) S.less else S.bbAlle(gesamt), onClick = onClick)
 }
 
-// Ueberschrift des Modells, mit dem Langdruck fuer das Widget, wenn das Modell eins hat.
+// Heading of the model, with the long press for the widget, if the model has one.
 @Composable
 private fun ModellWidget(m: ListenModell, inhalt: @Composable () -> Unit) {
     val s = m.widgetState
@@ -255,7 +255,7 @@ private fun ModellWidget(m: ListenModell, inhalt: @Composable () -> Unit) {
     if (s != null && w != null) WidgetLangDruck(s, w, Modifier.fillMaxWidth(), inhalt) else inhalt()
 }
 
-// Einfache Titelzeile eines Modells (ohne Kernzeile); Antippen erklaert, wenn es eine Erklaerung hat
+// Simple title row of a model (without core line); tapping explains if it has an explanation
 @Composable
 private fun ModellTitel(m: ListenModell) {
     val info = m.info
@@ -268,7 +268,7 @@ private fun ModellTitel(m: ListenModell) {
     if (offen) MarktInfoBlatt(m.titel, info) { offen = false }
 }
 
-// Kernzeile eines Modells; die Erklaerung liegt hinter dem Info-Symbol am Titel
+// Core line of a model; the explanation is behind the info icon on the title
 @Composable
 private fun ModellKern(m: ListenModell, offen: Boolean, onClick: () -> Unit) {
     val info = m.info
@@ -277,10 +277,10 @@ private fun ModellKern(m: ListenModell, offen: Boolean, onClick: () -> Unit) {
     if (infoOffen && info != null) MarktInfoBlatt(m.titel, info) { infoOffen = false }
 }
 
-// Gibt das fertige Modell einer Karte an die Seite weiter (Merker); die LazyColumn liest es und baut daraus je Zeile
-// einen Eintrag. Die Karte selbst zeichnet nichts.
-// Der Eintrag der Karte bleibt angeheftet: Er liegt oben im Abschnitt und waere beim Antippen weiter unten (Alle anzeigen,
-// Aufklappen) sonst schon verworfen, das Modell entstuende dann erst neu, wenn der Kopf wieder ins Bild kommt.
+// Passes a card's finished model to the page (memo); the LazyColumn reads it and builds one entry per row from it.
+// The card itself draws nothing.
+// The card's entry stays pinned: it is at the top of the section and would otherwise already be discarded when tapping
+// further down (show all, expand), and the model would then only be rebuilt when the header comes back into view.
 @Composable
 internal fun ModellMelden(merker: SeitenMerker?, schluessel: String, modell: ListenModell?) {
     if (merker == null) return
@@ -293,8 +293,8 @@ internal fun ModellMelden(merker: SeitenMerker?, schluessel: String, modell: Lis
     SideEffect { if (ziel.value !== modell) ziel.value = modell }
 }
 
-// Eintraege eines Modells in der LazyColumn: Kopf, Kernzeile mit Pfeil, aufgeklappt Vorspann, je Zeile ein Eintrag
-// (key, contentType) und Nachspann. Ohne Modell nichts.
+// Entries of a model in the LazyColumn: header, core line with arrow, when expanded the preamble, one entry per row
+// (key, contentType) and the trailer. Nothing without a model.
 internal fun LazyListScope.listenAbschnitt(merker: SeitenMerker, id: String, schluessel: String = id) {
     val m = merker.zustand<ListenModell?>("modell/$schluessel") { null }.value ?: return
     m.kopf?.let { k -> item(key = "$id-kopf", contentType = "kern-kopf") { k() } }
@@ -324,7 +324,7 @@ internal fun LazyListScope.listenAbschnitt(merker: SeitenMerker, id: String, sch
     m.nachspann?.let { n -> item(key = "$id-nach", contentType = "kern-text") { n() } }
 }
 
-// Dasselbe Modell in einer Spalte, fuer Stellen ohne LazyColumn (Blaetter, Kaesten).
+// The same model in one column, for places without a LazyColumn (sheets, boxes).
 @Composable
 internal fun ModellSpalte(m: ListenModell?, id: String) {
     if (m == null) return
@@ -350,7 +350,7 @@ internal fun ModellSpalte(m: ListenModell?, id: String) {
     }
 }
 
-// Auf der Wertpapierseite (mit Merker) gibt die Karte das Modell an die LazyColumn, sonst zeichnet sie es selbst.
+// On the security page (with memo) the card gives the model to the LazyColumn, otherwise it draws it itself.
 @Composable
 internal fun ModellAusgabe(merker: SeitenMerker?, id: String, modell: ListenModell?) {
     if (merker == null) ModellSpalte(modell, id) else ModellMelden(merker, id, modell)

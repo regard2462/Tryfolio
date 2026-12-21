@@ -17,26 +17,26 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.pow
 
-// Erzeugt die handelbaren Hebelprodukte zu einem Basiswert.
-// Basispreise und Schwellen stehen in der Handelswaehrung des Basiswerts.
+// Creates the tradable leveraged products for an underlying.
+// Strikes and barriers are in the trading currency of the underlying.
 object Derivatives {
 
     const val MIN_LEVERAGE = 1
-    // Bei Hebel 1000 liegt die Schwelle noch 0,08 % vom Kurs entfernt.
+    // At leverage 1000 the barrier is still 0.08 % away from the price.
     const val MAX_CUSTOM_LEVERAGE = 1000
     const val MAX_LEVERAGE = 200
 
     const val MIN_FACTOR = 2
     const val MAX_FACTOR = 20
 
-    // Standardprodukte ab Hebel 2, bei Hebel 1 laege der Basispreis bei null. Eigene Hebel duerfen ab 1 liegen.
+    // Standard products from leverage 2, at leverage 1 the strike would be at zero. Custom leverage may be from 1.
     val LEVERAGES: List<Double> = (2..MAX_LEVERAGE).map { it.toDouble() }
     val FACTORS: List<Double> = (MIN_FACTOR..MAX_FACTOR).map { it.toDouble() }
 
-    // Alle Hebelprodukte begibt die App selbst als einziger Emittent, nach dem Vorbild echter Emittenten.
+    // The app issues all leveraged products itself as the only issuer, modelled on real issuers.
     const val HOUSE = "Tryfolio"
 
-    // Zweiter Emittentenname gespeicherter Produkte
+    // Second issuer name of stored products
     private const val HOUSE_ALT = "Trötenrepublik"
 
     private val zone: ZoneId = ZoneId.of("Europe/Berlin")
@@ -53,7 +53,7 @@ object Derivatives {
         AssetType.BOND -> 0.05
     }
 
-    // Bezugsverhaeltnis so, dass der Produktpreis etwa zwischen 0,50 EUR und 20 EUR liegt.
+    // Ratio such that the product price is roughly between 0,50 EUR and 20 EUR.
     fun ratioFor(innerValue: Double): Double {
         if (innerValue <= 0) return 1.0
         val target = 5.0
@@ -61,8 +61,8 @@ object Derivatives {
         if (raw <= 0) return 1.0
         val exp = floor(log10(raw))
         val mantissa = raw / 10.0.pow(exp)
-        // Nur Verhaeltnisse 1, 2 und 5. Zehnerschritte allein liessen den Preis zwischen
-        // benachbarten Hebeln um das Zehnfache springen.
+        // Only ratios 1, 2 and 5. Steps of ten alone would make the price jump tenfold between
+        // neighboring leverages.
         val nice = when {
             mantissa < 1.5 -> 1.0
             mantissa < 3.5 -> 2.0
@@ -85,8 +85,8 @@ object Derivatives {
         else -> 4
     }
 
-    // Zwischen Hebel n und n+1 liegen nur spot / (n * (n+1)) Kurseinheiten.
-    // Zu grobes Runden liesse benachbarte Hebel auf denselben Basispreis fallen.
+    // Between leverage n and n+1 there are only spot / (n * (n+1)) price units.
+    // Too coarse rounding would let neighboring leverages fall on the same strike.
     private fun strikeDigits(spot: Double, lev: Double): Int {
         val gap = spot / (lev * (lev + 1.0))
         val needed = if (gap > 0) ceil(-log10(gap)).toInt() + 1 else 4
@@ -108,7 +108,7 @@ object Derivatives {
         return levels.map { knockout(symbol, name, spot, ccy, long, it, now) }.distinctBy { it.id }
     }
 
-    // Knock-out zu einem frei gewaehlten Hebel. spot ist der Kurs in der Handelswaehrung ccy.
+    // Knock-out for a freely chosen leverage. spot is the price in the trading currency ccy.
     fun knockout(
         symbol: String,
         name: String,
@@ -120,13 +120,13 @@ object Derivatives {
     ): Derivative {
         val lev = round(clampLeverage(leverage), 2)
         val dig = strikeDigits(spot, lev)
-        // Hebel = Spot / (Spot - Strike), also Strike = Spot * (1 -+ 1/Hebel).
-        // Mindestens 1,05, sonst laege der Basispreis bei Hebeln nahe 1 bei null.
+        // Leverage = spot / (spot - strike), so strike = spot * (1 -+ 1/leverage).
+        // At least 1.05, otherwise the strike would be at zero for leverages near 1.
         val eff = max(lev, 1.05)
         val strike = if (long) spot * (1.0 - 1.0 / eff) else spot * (1.0 + 1.0 / eff)
         val s = round(strike, dig)
-        // Die Schwelle liegt knapp vor dem Basispreis. Der Puffer schrumpft mit dem Hebel,
-        // sonst laege er bei hohem Hebel weiter vom Kurs entfernt als der Basispreis.
+        // The barrier is just short of the strike. The buffer shrinks with the leverage,
+        // otherwise at high leverage it would be further from the price than the strike.
         val buffer = (0.005 / lev * 5.0).coerceIn(0.0002, 0.005)
         val barrier = round(if (long) s * (1.0 + buffer) else s * (1.0 - buffer), dig)
         val inner = if (long) spot - s else s - spot
@@ -147,7 +147,7 @@ object Derivatives {
         )
     }
 
-    // Faktoren
+    // Factor products
 
     fun factors(
         symbol: String,
@@ -155,8 +155,8 @@ object Derivatives {
         spot: Double,
         levels: List<Double> = FACTORS,
         now: Long = System.currentTimeMillis(),
-        // Schluss des Vortags in Euro: Faktor-Zertifikate gelten als am Vortag zu 100 aufgelegt und stehen heute um den
-        // Hebel mal der Tagesbewegung daneben. 0 = frisch zu 100 aufgelegt.
+        // Previous day's close in euros: factor certificates count as issued at 100 on the previous day and today stand off by
+        // the leverage times the daily movement. 0 = freshly issued at 100.
         vortag: Double = 0.0,
     ): List<Derivative> {
         if (spot <= 0) return emptyList()
@@ -165,7 +165,7 @@ object Derivatives {
             .distinctBy { it.id }
     }
 
-    // Positiver Faktor ist Long, negativer Short. Notiert in EUR.
+    // A positive factor is long, a negative one short. Quoted in EUR.
     fun factor(
         symbol: String,
         name: String,
@@ -175,7 +175,7 @@ object Derivatives {
         vortag: Double = 0.0,
     ): Derivative {
         val kind = if (factor > 0) DerivativeKind.FACTOR_LONG else DerivativeKind.FACTOR_SHORT
-        // Stand heute: 100 mal Hebel auf die Rendite seit dem Vortagesschluss (mit Reset wie im laufenden Preis)
+        // State today: 100 times leverage on the return since the previous day's close (with reset as in the running price)
         val stand = if (vortag > 0.0 && spot > 0.0) 100.0 * Pricing.hebel(factor, spot / vortag - 1.0) else 100.0
         return Derivative(
             id = idOf(kind, symbol, abs(factor), 0L, 1.0),
@@ -184,7 +184,7 @@ object Derivatives {
             kind = kind,
             factor = factor,
             ratio = 1.0,
-            factorPrice = stand,   // Emissionspreis 100 in EUR, fortgeschrieben mit der Bewegung seit dem Vortag
+            factorPrice = stand,   // Issue price 100 in EUR, carried forward with the movement since the previous day
             factorRef = spot,
             createdAt = now,
             ccy = "EUR",
@@ -193,16 +193,16 @@ object Derivatives {
         )
     }
 
-    // Optionsscheine
+    // Warrants
 
-    // Faelligkeiten: in den ersten Wochen kurze Laufzeiten, danach der dritte Freitag jedes Monats fuer zwei Jahre.
-    // [0.75] Nur Boersentage in Frankfurt (Boersenzeiten.feiertagDe): Faellt ein Freitag auf einen Feiertag (Karfreitag,
-    // Weihnachten, Silvester), verfaellt das Produkt am Boersentag davor, wie an der Eurex.
+    // Expiries: short terms in the first weeks, then the third Friday of each month for two years.
+    // [0.75] Only trading days in Frankfurt (Boersenzeiten.feiertagDe): if a Friday falls on a holiday (Good Friday,
+    // Christmas, New Year's Eve), the product expires on the trading day before, as on Eurex.
     fun expiries(now: Long = System.currentTimeMillis()): List<Long> {
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val out = linkedSetOf<LocalDate>()
         var d = today.plusDays(2)
-        // Jeder Boersentag der naechsten drei Wochen, danach jeder Freitag bis Woche acht.
+        // Every trading day of the next three weeks, then every Friday up to week eight.
         while (d <= today.plusWeeks(3)) { if (boersentag(d)) out += d; d = d.plusDays(1) }
         var f = today.with(TemporalAdjusters.next(DayOfWeek.FRIDAY))
         while (f <= today.plusWeeks(8)) { boersentagBis(f).takeIf { it > today }?.let { out += it }; f = f.plusWeeks(1) }
@@ -218,14 +218,14 @@ object Derivatives {
     private fun boersentag(d: LocalDate): Boolean =
         d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && !Boersenzeiten.feiertagDe(d)
 
-    // Der Tag selbst, wenn an ihm gehandelt wird, sonst der Boersentag davor.
+    // The day itself if there is trading on it, otherwise the trading day before.
     private fun boersentagBis(d: LocalDate): LocalDate {
         var x = d
         while (!boersentag(x)) x = x.minusDays(1)
         return x
     }
 
-    // spot in Handelswaehrung.
+    // spot in trading currency.
     fun strikeStep(spot: Double): Double = when {
         spot >= 5000 -> 100.0
         spot >= 2000 -> 50.0
@@ -238,7 +238,7 @@ object Derivatives {
         else -> 0.01
     }
 
-    // Basispreise von etwa der Haelfte bis zum Zweieinhalbfachen des Kurses.
+    // Strikes from about half to two and a half times the price.
     fun strikes(spot: Double): List<Double> {
         if (spot <= 0) return emptyList()
         val step = strikeStep(spot)
@@ -250,8 +250,8 @@ object Derivatives {
         return out
     }
 
-    // Je Basispreis und Faelligkeit ein Schein. Die implizite Volatilitaet folgt einem Laecheln um die historische.
-    // spot in Handelswaehrung ccy.
+    // One warrant per strike and expiry. The implied volatility follows a smile around the historical one.
+    // spot in trading currency ccy.
     fun warrants(
         symbol: String,
         name: String,
@@ -268,13 +268,13 @@ object Derivatives {
         val exps = expiries(now)
         val dig = digitsFor(spot)
         for ((ei, expiry) in exps.withIndex()) {
-            // Kurze Laufzeiten haben ein engeres Basispreisraster.
+            // Short terms have a tighter strike grid.
             val short = ei < 15
             for ((ki, strike) in ks.withIndex()) {
                 if (short && abs(strike / spot - 1.0) > 0.35) continue
                 if (!short && ki % 2 == 1 && abs(strike / spot - 1.0) > 0.6) continue
                 val v = Pricing.smileVol(vol, spot, strike, call)
-                // Bezugsverhaeltnis nach Kurshoehe, damit der Scheinpreis handlich bleibt.
+                // Ratio by price level so that the warrant price stays manageable.
                 val ratio = if (spot >= 1000) 100.0 else if (spot >= 30) 10.0 else 1.0
                 result += Derivative(
                     id = idOf(kind, symbol, round(strike, dig), expiry, ratio),
@@ -294,8 +294,8 @@ object Derivatives {
         return result
     }
 
-    // Schein mit genau diesem Basispreis und Verfall, als Gegenstueck zu einer im Copytrading gemeldeten Option.
-    // verfallTag ist Mitternacht UTC, gehandelt wird bis 17:30 Uhr.
+    // Warrant with exactly this strike and expiry, as a counterpart to an option reported in copy trading.
+    // verfallTag is midnight UTC, trading goes until 17:30.
     fun warrantFuer(
         symbol: String,
         name: String,
@@ -327,16 +327,16 @@ object Derivatives {
         )
     }
 
-    // Kennungen und Namen
+    // Identifiers and names
 
-    // Kennzeichen der Kennungen der App: "ZZ" ist kein Laenderpraefix, "TRY" steht fuer Tryfolio. So sind sie ISIN-foermig
-    // (12 Zeichen, Pruefziffer nach ISO 6166), aber klar kuenstlich und nie mit einem echten Wertpapier zu verwechseln.
+    // Marker of the app's identifiers: "ZZ" is not a country prefix, "TRY" stands for Tryfolio. So they are ISIN-shaped
+    // (12 characters, check digit per ISO 6166), but clearly artificial and never to be confused with a real security.
     const val ISIN_PRAEFIX = "ZZTRY"
 
-    // ISIN aus der Produktkennung, stabil fuer dasselbe Produkt. Aufbau: ZZTRY, 6 Zeichen aus der Produktkennung, Pruefziffer.
+    // ISIN from the product identifier, stable for the same product. Structure: ZZTRY, 6 characters from the product identifier, check digit.
     fun isin(id: String): String {
         val alphabet = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-        // FNV-1a ueber die Zeichen, danach durchmischt, damit auch aehnliche Kennungen weit auseinanderliegen
+        // FNV-1a over the characters, then mixed, so that similar identifiers also lie far apart
         var h = -0x340d631b7bdddcdbL
         for (c in id) { h = h xor c.code.toLong(); h *= 0x100000001b3L }
         h = h xor (h ushr 32); h *= -0x61c8864680b583ebL; h = h xor (h ushr 29)
@@ -347,13 +347,13 @@ object Derivatives {
         return core + checkDigit(core)
     }
 
-    // Ist s die Kennung eines Hebelprodukts (Art|Basiswert|...), wie idOf sie baut, und kein Wertpapier-Symbol?
+    // Is s the identifier of a leveraged product (Art|Basiswert|...), as idOf builds it, and not a security symbol?
     fun istHebelId(s: String): Boolean = DerivativeKind.entries.any { s.startsWith(it.name + "|") }
 
-    // Gehoert die Zeichenfolge zu den Kennungen der App (ZZTRY, 12 Zeichen)?
+    // Does the string belong to the app's identifiers (ZZTRY, 12 characters)?
     fun istAppIsin(s: String): Boolean = s.length == 12 && s.startsWith(ISIN_PRAEFIX)
 
-    // Pruefziffer nach ISO 6166: Buchstaben zu Zahlen, dann Luhn.
+    // Check digit per ISO 6166: letters to numbers, then Luhn.
     private fun checkDigit(core: String): Int {
         val digits = StringBuilder()
         for (c in core) {
@@ -373,12 +373,12 @@ object Derivatives {
         return (10 - sum % 10) % 10
     }
 
-    // Volatilitaet eines Optionsscheins aus dem Modell (Schwankung des Basiswerts mit Laecheln) statt aus dem Preis
-    // eines gehandelten Kontrakts. Scheine aus dem Optionsrechner tragen die Volatilitaet ihres Kontrakts.
+    // Volatility of a warrant from the model (volatility of the underlying with smile) instead of from the price
+    // of a traded contract. Warrants from the options calculator carry the volatility of their contract.
     fun modellVol(d: Derivative): Boolean = !(d.ivKontrakt || d.verkauft || d.gruppe.isNotEmpty())
 
-    // Kurs des Basiswerts am Verfall, ab dem der Schein im Gewinn liegt: Basispreis plus (Call) oder minus (Put) den
-    // bezahlten Preis je Aktie. preis in Euro je Stueck: der Einstand, wenn eine Position besteht, sonst der Preis jetzt.
+    // Price of the underlying at expiry from which the warrant is in profit: strike plus (call) or minus (put) the
+    // price paid per share. preis in euros per unit: the cost basis if a position exists, otherwise the current price.
     fun gewinnschwelle(d: Derivative, preis: Double, fx: Double): Double {
         val jeAktie = preis * d.ratio / (if (fx > 0) fx else 1.0)
         return if (d.kind == DerivativeKind.CALL) d.strike + jeAktie else d.strike - jeAktie
@@ -388,7 +388,7 @@ object Derivatives {
 
     fun isinFor(d: Derivative): String = d.eigeneIsin.ifBlank { isin(d.id) }
 
-    // Bezeichnungen sind in beiden Sprachen gleich.
+    // Names are the same in both languages.
     fun strategy(d: Derivative): String = when (d.kind) {
         DerivativeKind.KO_LONG, DerivativeKind.FACTOR_LONG -> "Long"
         DerivativeKind.KO_SHORT, DerivativeKind.FACTOR_SHORT -> "Short"
@@ -411,7 +411,7 @@ object Derivatives {
         return if (tag.isBlank()) base else "$base|$tag"
     }
 
-    // Anzeigename nach Richtung und Schwelle in der Handelswaehrung, etwa "Long 17,07 $" oder "Long Faktor 5x".
+    // Display name by direction and barrier in the trading currency, e.g. "Long 17,07 $" or "Long Faktor 5x".
     fun label(d: Derivative, locale: java.util.Locale = java.util.Locale.GERMANY): String = when (d.kind) {
         DerivativeKind.KO_LONG -> "Long ${money(d.barrier, d.ccy, locale)}"
         DerivativeKind.KO_SHORT -> "Short ${money(d.barrier, d.ccy, locale)}"
@@ -424,7 +424,7 @@ object Derivatives {
     fun fmtFactor(f: Double): String =
         if (f == ceil(f)) f.toInt().toString() else String.format(java.util.Locale.ROOT, "%.2f", f).trimEnd('0').trimEnd('.')
 
-    // Unterwaehrungen zuerst am Rohwert erkennen: Yahoo meldet Pence als „GBp“, das in Grossbuchstaben „GBP“ waere.
+    // Detect subunits from the raw value first: Yahoo reports pence as „GBp“, which in uppercase would be „GBP“.
     fun currencySymbol(ccy: String): String = when (ccy) {
         "GBp", "GBX", "GBP." -> "p"; "USd", "USX" -> "¢"; "ILA" -> "ag."; "ZAc", "ZAC" -> "c"
         else -> currencySymbolGross(ccy)

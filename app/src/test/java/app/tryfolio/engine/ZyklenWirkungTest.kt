@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gut für und schlecht für: jede Phase jedes Zyklus hat beide Zeilen in beiden Sprachen
+// Good for and bad for: every phase of every cycle has both lines in both languages
 class ZyklenWirkungTest {
 
     @Test

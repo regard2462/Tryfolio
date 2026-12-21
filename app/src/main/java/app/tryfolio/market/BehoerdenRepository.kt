@@ -7,8 +7,8 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 
-// Laedt die Behoerdendaten einer Firma und merkt sie sich: Live-Abrufe sechs Stunden im Speicher, mitgelieferte
-// Dateien einmal je Sitzung. Jeder Abruf liefert null ohne Antwort; die Seite laesst die Zeile dann weg.
+// Loads a company's government data and remembers it: live fetches for six hours in memory, bundled
+// files once per session. Each fetch returns null without an answer; the page then omits the line.
 class BehoerdenRepository(private val api: MarketApi, private val kontingent: Abrufkontingent) {
 
     private val gemerkt = ConcurrentHashMap<String, Pair<Long, Any?>>()
@@ -35,8 +35,8 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
 
     private fun heute() = LocalDate.now(ZoneOffset.UTC)
 
-    // Verpflichtungen je Fiskaljahr (1. Oktober bis 30. September) und die groessten Auftraege der letzten zwoelf
-    // Monate, nur von Empfaengern, deren Name zur Firma passt.
+    // Obligations per fiscal year (1 October to 30 September) and the largest contracts of the last twelve
+    // months, only from recipients whose name matches the company.
     data class Auftraege(val jahre: List<Pair<Int, Double>>, val groesste: List<Behoerden.Auftrag>)
 
     suspend fun auftraege(name: String): Auftraege? = merken("usa|$name") {
@@ -58,22 +58,22 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
         if (j.all { it.second == 0.0 } && liste.isEmpty()) null else Auftraege(j, liste)
     }
 
-    // Staatsgeld (Block „Unternehmen“): Auftraege, Zuschuesse und Kredite aus USAspending, TED und Contracts Finder samt
-    // EU-Haushalt, sechs Stunden gemerkt; null ohne Antwort der Online-Quellen.
+    // Public money (block „Unternehmen“): contracts, grants and loans from USAspending, TED and Contracts Finder including
+    // the EU budget, remembered for six hours; null without an answer from the online sources.
     suspend fun staatsgeld(symbol: String, namen: List<String>): StaatsgeldAbruf.Ergebnis? {
         val r = merken("sg|$symbol") { StaatsgeldAbruf.laden(api, symbol, namen, heute()) }
-        // Ein Ergebnis, dem eine Quelle fehlte, bleibt nicht gemerkt
+        // A result that was missing a source is not remembered
         if (r != null && r.unvollstaendig) gemerkt.remove("sg|$symbol")
         return r
     }
 
     data class Leerverkauf(val tage: List<Behoerden.LeerTag>, val bestand: List<Behoerden.LeerBestand>)
 
-    // FINRA nur mit eigenem Zugang (5.94): Token je Client-ID, hoechstens 30 Minuten gemerkt, wie FINRA es empfiehlt.
+    // FINRA only with one's own access (5.94): token per client ID, remembered for at most 30 minutes, as FINRA recommends.
     private var finraToken: Triple<String, String, Long>? = null
     private val finraSperre = kotlinx.coroutines.sync.Mutex()
 
-    // Letzte Meldung zum FINRA-Zugang fuer die Seite „Zugänge“ (abgelehnt oder Limit), sonst null.
+    // Latest message on the FINRA access for the page „Zugänge“ (rejected or limit), otherwise null.
     @Volatile var finraMeldung: String? = null
         private set
 
@@ -114,8 +114,8 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
         if (tage.isEmpty() && bestand.isEmpty()) null else Leerverkauf(tage, bestand)
     }
 
-    // Handel ueber alternative Handelssysteme (ATS, „Dark Pools“) je Woche, etwa ein halbes Jahr, dazu die
-    // Plattformen der juengsten Woche. FINRA veroeffentlicht mit zwei (Tier 1) bzw. vier Wochen (Tier 2) Verzug.
+    // Trading via alternative trading systems (ATS, „Dark Pools“) per week, about half a year, plus the
+    // platforms of the latest week. FINRA publishes with a delay of two (Tier 1) or four weeks (Tier 2).
     data class DarkPool(val wochen: List<Finra.AtsWoche>, val plaetze: List<Finra.AtsPlatz>, val stufe: String?)
 
     suspend fun darkPool(symbol: String, id: String, secret: String): DarkPool? = merken("ats|$symbol", 12 * 3_600_000L) {
@@ -132,14 +132,14 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
 
     data class Spenden(val pac: Behoerden.Pac, val summen: Behoerden.PacSummen?, val empfaenger: List<Pair<String, Double>>, val zyklus: Int)
 
-    // FEC-Zyklus: zwei Jahre bis zum geraden Wahljahr.
+    // FEC cycle: two years up to the even election year.
     private fun zyklus(): Int = heute().year.let { if (it % 2 == 0) it else it + 1 }
 
-    // Ohne Ergebnis auch beim DEMO_KEY ein Ergebnis merken (null wird nicht gemerkt), damit die Grenze von 30
-    // Abfragen je Stunde nicht an einer Firma ohne PAC haengt.
+    // Without a result also with the DEMO_KEY, remember a result (null is not remembered), so that the limit of 30
+    // queries per hour does not get stuck on a company without a PAC.
     private val ohnePac = ConcurrentHashMap<String, Long>()
 
-    // Ein Abruf im Rahmen des Kontingents; null, wenn es erschoepft ist.
+    // A fetch within the quota; null if it is exhausted.
     private suspend fun gezaehlt(gruppe: String, url: String, kopf: Map<String, String> = emptyMap()): String? {
         if (!kontingent.erlaubt(gruppe)) return null
         kontingent.buchen(gruppe)
@@ -151,7 +151,7 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
         return a.takeIf { it.ok }?.text
     }
 
-    // Die FEC hat zuletzt mit „zu viele Abrufe“ geantwortet (beim gemeinsamen Testschluessel haeufig).
+    // The FEC's last answer was „too many requests“ (common with the shared test key).
     @Volatile var fecGesperrt: Boolean = false
         private set
 
@@ -161,10 +161,10 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
         val stamm = Behoerden.stamm(name)
         ohnePac[stamm]?.takeIf { System.currentTimeMillis() - it < 24 * 3_600_000L }?.let { return null }
         if (!kontingent.erlaubt(gruppe)) { fecGesperrt = true; return null }
-        // Fiel nach der Suche eine Abfrage aus, gilt das Ergebnis nur fuer diese Anzeige
+        // If a query failed after the search, the result applies only to this display
         var teil: Spenden? = null
         return merken("fec|$stamm", 24 * 3_600_000L) {
-            // "Ohne PAC" steht nur nach einer Antwort fest, nicht nach einem Netzfehler
+            // "No PAC" is only certain after an answer, not after a network error
             val suche = gezaehlt(gruppe, Behoerden.pacSuche(stamm, k)) ?: return@merken null
             val pac = Behoerden.pacLesen(suche) { Behoerden.stamm(it).startsWith(stamm) }
             if (pac == null) { ohnePac[stamm] = System.currentTimeMillis(); return@merken null }
@@ -172,7 +172,7 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
             suspend fun <T> lesen(url: String, f: (String) -> T?): T? = gezaehlt(gruppe, url).let { t -> if (t == null) { luecke = true; null } else f(t) }
             var z = zyklus()
             var summen = lesen(Behoerden.pacSummen(pac.id, z, k)) { Behoerden.pacSummenLesen(it) }
-            // Am Anfang eines Zyklus ist der vorige aussagekraeftiger
+            // At the start of a cycle the previous one is more informative
             if (!luecke && (summen == null || summen.einnahmen <= 0)) {
                 z -= 2
                 summen = lesen(Behoerden.pacSummen(pac.id, z, k)) { Behoerden.pacSummenLesen(it) }
@@ -182,7 +182,7 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
         } ?: teil
     }
 
-    // Abruf beim USPTO im Rahmen des Kontingents (ein Abruf zur Zeit); null, wenn es erschoepft ist
+    // Fetch from the USPTO within the quota (one fetch at a time); null if it is exhausted
     private suspend fun uspto(url: String, schluessel: String): MarketApi.Antwort? {
         if (!kontingent.erlaubt(Abrufkontingent.USPTO)) return null
         kontingent.buchen(Abrufkontingent.USPTO)
@@ -191,7 +191,7 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
         return a
     }
 
-    // Patente, Stufe 1: Anmeldernamen der Firma (nur eindeutige), sieben Tage gemerkt. Leer ohne Treffer, null ohne Antwort.
+    // Patents, stage 1: applicant names of the company (only unambiguous ones), remembered for seven days. Empty without a hit, null without an answer.
     suspend fun patentNamen(firma: List<String>, schluessel: String): List<String>? {
         if (schluessel.isBlank() || firma.isEmpty()) return null
         val w = FirmaPatente.suchwoerter(firma.first())
@@ -205,8 +205,8 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
         }
     }
 
-    // Patente, Stufe 2: erteilte Patente der Namen in einem Kalenderjahr; 404 heisst keine Treffer. Vergangene Jahre ein Tag
-    // gemerkt, das Vorjahr sechs Stunden.
+    // Patents, stage 2: granted patents of the names in a calendar year; 404 means no hits. Past years remembered
+    // for a day, the previous year for six hours.
     suspend fun patentJahr(namen: List<String>, jahr: Int, schluessel: String): Int? {
         if (schluessel.isBlank() || namen.isEmpty()) return null
         return merken("pj|${namen.joinToString("|")}|$jahr", if (jahr < heute().year - 1) 24 * 3_600_000L else 6 * 3_600_000L) {
@@ -215,7 +215,7 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
         }
     }
 
-    // Patente, Stufe 3: CPC-Klassen der letzten Patente (Stichprobe), sieben Tage gemerkt
+    // Patents, stage 3: CPC classes of the latest patents (sample), remembered for seven days
     suspend fun patentFelder(namen: List<String>, schluessel: String): FirmaPatente.Felder? {
         if (schluessel.isBlank() || namen.isEmpty()) return null
         val h = heute()

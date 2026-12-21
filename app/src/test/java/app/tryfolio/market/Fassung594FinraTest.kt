@@ -8,7 +8,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Fassung 5.94: FINRA nur mit eigenem Zugang, Dark-Pool-Wochen (ATS).
+// Version 5.94: FINRA only with own access, dark pool weeks (ATS).
 class Fassung594FinraTest {
 
     @Test fun tokenUndKopf() {
@@ -18,7 +18,7 @@ class Fassung594FinraTest {
         assertEquals("BRK.B", Finra.kuerzel("brk.b\"}"))
     }
 
-    // Feldnamen klein wie in den Beispielen der Spezifikation und in camelCase wie in der Feldliste
+    // Field names in lower case as in the examples of the specification and in camelCase as in the field list
     private val wochen = """[
         {"issuesymbolidentifier":"EXM","summaryTypeCode":"ATS_W_SMBL","totalWeeklyShareQuantity":300000,"totalweeklytradecount":1200,"tierIdentifier":"T1","weekStartDate":"2026-09-07"},
         {"issueSymbolIdentifier":"EXM","summaryTypeCode":"ATS_W_SMBL","totalWeeklyShareQuantity":500000,"totalWeeklyTradeCount":2000,"tierIdentifier":"T1","weekStartDate":"2026-09-14"}
@@ -43,7 +43,7 @@ class Fassung594FinraTest {
         val k = listOf("2026-09-14", "2026-09-15", "2026-09-16", "2026-09-17", "2026-09-18").map { kerze(it, 1_000_000.0) } +
             listOf(kerze("2026-09-08", 1_000_000.0), kerze("2026-09-09", 1_000_000.0))
         val a = Finra.anteile(Finra.atsWochenLesen(wochen), k)
-        // Woche ab 07.09. hat nur zwei Tage mit Umsatz und faellt weg
+        // Week from 07.09. has only two days with volume and is dropped
         assertEquals(1, a.size)
         assertEquals("2026-09-14", a.single().first)
         assertEquals(0.1, a.single().second, 1e-12)

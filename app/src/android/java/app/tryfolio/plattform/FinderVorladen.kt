@@ -12,8 +12,8 @@ import app.tryfolio.TryfolioApp
 import app.tryfolio.finderImHintergrund
 import java.util.concurrent.TimeUnit
 
-// Laedt bei geschlossener App etwa alle zwoelf Stunden den zuletzt gewaehlten Markt des Aktienfinders nach, vor
-// allem die Jahresabschluesse. Ohne gewaehlten Markt endet er sofort.
+// With the app closed, reloads the last chosen market of the stock finder about every twelve hours, above
+// all the annual financial statements. Without a chosen market it ends immediately.
 class FinderVorladen(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {

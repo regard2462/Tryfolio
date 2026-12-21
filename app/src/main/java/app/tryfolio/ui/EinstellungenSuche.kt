@@ -22,13 +22,13 @@ import app.tryfolio.plattform.Plattform
 import app.tryfolio.i18n.QuellenGruppenTexte as T
 import app.tryfolio.ui.umbruch.Text
 
-// Suche in den Einstellungen: ein fester Index aus Bezeichnung, Stichworten und Seite. Quellen- und Dienstnamen zaehlen als
-// Stichworte der Seiten Datenquellen und Zugaenge. Treffer fuehren auf die Seite.
+// Search in the settings: a fixed index of label, keywords and page. Source and service names count as
+// keywords of the pages Datenquellen and Zugaenge. Hits lead to the page.
 internal object EinstellungenSucheIndex {
 
     data class Eintrag(val id: String, val route: String)
 
-    // Alle Eintraege; welche gerade gelten (Plattform), entscheidet der Aufrufer ueber verfuegbar
+    // All entries; which currently apply (platform) is decided by the caller via verfuegbar
     fun eintraege(kursabruf: Boolean, mitteilungen: Boolean, bildschutz: Boolean, widgets: Boolean): List<Eintrag> = buildList {
         add(Eintrag("quellen", DATENQUELLEN))
         if (kursabruf) add(Eintrag("zugaenge", "zugaenge"))
@@ -59,7 +59,7 @@ internal object EinstellungenSucheIndex {
         return (T.text(deutsch, "s.$id") + " " + T.text(deutsch, "s.$id.k") + " " + namen).lowercase()
     }
 
-    // Treffer: jedes Wort der Eingabe kommt in Bezeichnung, Stichworten oder Namen vor
+    // Hit: every word of the input occurs in label, keywords or name
     fun treffer(eingabe: String, liste: List<Eintrag>, deutsch: Boolean): List<Eintrag> {
         val worte = eingabe.trim().lowercase().split(' ', '-').filter { it.isNotEmpty() }
         if (worte.isEmpty()) return emptyList()

@@ -10,8 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Aktie mit Notierung und Abschluessen in einer Fremdwaehrung (erfundene Waehrung XYZ, 7,5 je Euro): Der Boersenwert der Notierung
-// steht schon in Euro. Die Plausibilitaetspruefung braucht ihn in der Waehrung des Kurses, sonst sperrt sie Gewinn je Aktie und Modelle.
+// Stock with listing and statements in a foreign currency (invented currency XYZ, 7.5 per euro): the market value of the listing
+// is already in euros. The plausibility check needs it in the currency of the price, otherwise it blocks EPS and models.
 class Fassung086ModelleAuslandTest {
     private val kurse = mapOf("XYZ" to 7.5)
     private val quote = Quote(
@@ -55,7 +55,7 @@ class Fassung086ModelleAuslandTest {
         assertTrue(falsch.jeAktieGesperrt)
     }
 
-    // Levermann: ohne Kerzen (beim Start noch kein Wechselkurs) sind die vier Kursgroessen leer; das gilt nicht als fertiger Abruf
+    // Levermann: without candles (no exchange rate yet at start) the four price factors are empty; that does not count as a finished fetch
     @Test
     fun kursgroessenOhneKerzenWerdenWiederholt() {
         assertTrue(app.tryfolio.ui.LevermannKurse(null, null, null, null).ohneKursdaten())

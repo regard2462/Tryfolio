@@ -9,9 +9,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kachel „KI-Foren“: Erkennung der Werte mit Gegenbeispielen, Aktivitaet, Ton, Abrufadresse und Antwortauszug. Der Auszug in
-// kiforen/arctic_ki_forum.json hat Schluessel und Typen einer echten Antwort der Archiv-Schnittstelle (Probeabruf 17.11.2026,
-// gekuerzt auf die gelesenen Felder); Titel und Texte sind erfunden. Kein Netz.
+// tile „KI-Foren“ (AI forums): detection of the stocks with counterexamples, activity, tone, fetch address and response excerpt. The excerpt in
+// kiforen/arctic_ki_forum.json has keys and types of a real response of the archive interface (test fetch 17.11.2026,
+// shortened to the fields read); titles and texts are invented. No network.
 class Fassung081KiForenTest {
     private val tag = KiForen.TAG
 
@@ -84,7 +84,7 @@ class Fassung081KiForenTest {
         assertEquals(1794589200_000L, ArcticShiftApi.aeltesteMs(text))
         assertNull(ArcticShiftApi.aeltesteMs("kein json"))
         val l = ArcticShiftApi.beitraegeLesen(text)!!
-        // angeheftet und ab 18 fallen weg
+        // pinned and over-18 are dropped
         assertEquals(listOf("1k0aaa", "1k0bbb", "1k0eee"), l.map { it.id })
         assertEquals(setOf("NVDA", "TSM"), KiForen.erkennen(l[0].titel + "\n" + l[0].text))
         assertEquals(emptySet<String>(), KiForen.erkennen(l[1].titel + "\n" + l[1].text))
@@ -92,7 +92,7 @@ class Fassung081KiForenTest {
         assertEquals(listOf(0, 0, -1), l.map(KiForen::ton))
     }
 
-    // Forum A ist ganz abgedeckt: 20 Beitraege in 24 Stunden gegen 10 je Tag davor. Forum B ist bei 1,5 Tagen gekappt.
+    // forum A is fully covered: 20 posts in 24 hours against 10 per day before. Forum B is cut off at 1.5 days.
     private fun beitrag(id: String, titel: String, sub: String, zeit: Long, komm: Int = 2) = Beitrag(id, titel, "", sub, 0, komm, zeit, "")
 
     private fun forumA(jetzt: Long): KiForen.SubAbruf {
@@ -130,12 +130,12 @@ class Fassung081KiForenTest {
         assertEquals(4, b.beitraege24)
         assertTrue(b.tag24Voll)
         assertTrue(!b.tage7Voll)
-        // weniger als zwei ganz abgedeckte Vortage: kein Vergleich
+        // fewer than two fully covered previous days: no comparison
         assertNull(b.schnitt)
         assertNull(b.aktivitaet)
         assertEquals(24, e.beitraege24)
         assertTrue(!e.tage7Voll)
-        // Gesamtvergleich nur mit Foren, die einen Schnitt haben
+        // overall comparison only with forums that have an average
         assertEquals(1.0, e.aktivitaet!!, 1e-9)
         val nv = e.nennungen.first { it.symbol == "NVDA" }
         assertEquals(14, nv.h24)
@@ -148,11 +148,11 @@ class Fassung081KiForenTest {
         val jetzt = 100 * tag
         val e = KiForen.auswerten(listOf(forumA(jetzt), forumB(jetzt)), jetzt)!!
         val bar = e.barometer!!
-        // 70 % zuversichtliche Beitraege, Beitraege ohne Boersenbezug zaehlen nicht
+        // 70 % confident posts, posts without stock reference do not count
         assertEquals(70.0, bar.wert, 0.5)
         assertEquals(Stimmungsbarometer.Stufe.GIER, bar.stufe)
         assertEquals(e.mitTon, 14 + 6 + 6 * 10)
-        // Ein Punkt je Tag mit mindestens acht Beitraegen mit Ton, die aelteren Tage haben keinen
+        // one point per day with at least eight posts with tone, the older days have none
         assertEquals(7, bar.verlauf.size)
         assertEquals(jetzt, bar.verlauf.last().first)
         assertTrue(bar.verlauf.all { it.second in 69.0..71.0 })

@@ -1,13 +1,13 @@
 /* ============================================================
-   viz.js - Zeichenwerk: alle Diagramme der App, reines SVG,
-   ohne Fremdbibliothek, an das Farbschema gekoppelt.
-   Aufruf:  Viz.zeichne({art:'linie', ...})  ->  DOM-Knoten
+   viz.js - drawing engine: all charts of the app, pure SVG,
+   without third-party library, tied to the colour scheme.
+   Invocation:  Viz.zeichne({art:'linie', ...})  ->  DOM node
 
-   Fuer schmale Bildschirme gebaut: Beschriftungen werden gemessen,
-   umbrochen oder gekuerzt und so gesetzt, dass sie sich nicht
-   ueberdecken und nicht aus der Zeichenflaeche ragen. Lange
-   Kategorienamen machen aus Saeulen liegende Balken, Legenden
-   stehen als Liste unter dem Diagramm.
+   Built for narrow screens: labels are measured,
+   wrapped or shortened and placed so that they do not
+   overlap and do not stick out of the drawing area. Long
+   category names turn columns into horizontal bars, legends
+   are shown as a list below the chart.
    ============================================================ */
 (function () {
   'use strict';
@@ -43,7 +43,7 @@
     return n;
   }
 
-  /* ---------- Textmass ---------- */
+  /* ---------- Text measurement ---------- */
   var mctx = null, familie = null;
   function breite(text, groesse, fett) {
     if (!mctx) {
@@ -54,7 +54,7 @@
     return mctx.measureText(String(text)).width;
   }
 
-  /** Text auf hoechstens [max] Breite kuerzen (abgeschnitten, ohne Auslassungszeichen). */
+  /** Shorten text to at most [max] width (cut off, without ellipsis). */
   function kuerzen(text, max, groesse, fett) {
     text = String(text);
     if (breite(text, groesse, fett) <= max) return text;
@@ -63,14 +63,14 @@
     return t.replace(/\s+$/, '');
   }
 
-  /** Ein zu langes Wort mit Trennstrich auf mehrere Zeilen verteilen. */
+  /** Distribute a word that is too long over several lines with a hyphen. */
   function zerteilen(w, max, groesse, fett) {
-    // Zu schmal zum sinnvollen Trennen: Wort bleibt ganz (der Aufrufer kuerzt bei Bedarf)
+    // Too narrow to split sensibly: the word stays whole (the caller shortens if needed)
     if (!(max >= breite('Mmm-', groesse, fett))) return [w];
     var teile = [], rest = w, runden = 0;
     var vokal = /[aeiouyäöüAEIOUYÄÖÜ]/, kons = /[b-df-hj-np-tv-zßB-DF-HJ-NP-TV-Z]/;
     function gut(t, i) {
-      // Trennung vor Konsonant mit folgendem Vokal (Ver-rech-nungs-kon-to), nicht in ch, ck, sch
+      // Split before a consonant followed by a vowel (Ver-rech-nungs-kon-to), not inside ch, ck, sch
       if (!kons.test(t.charAt(i)) || !vokal.test(t.charAt(i + 1))) return false;
       var davor = t.charAt(i - 1).toLowerCase(), hier = t.charAt(i).toLowerCase();
       if (davor === 'c' && (hier === 'h' || hier === 'k')) return false;
@@ -80,11 +80,11 @@
     while (rest && breite(rest, groesse, fett) > max && runden++ < 40) {
       var n = rest.length - 1;
       while (n > 3 && breite(rest.slice(0, n) + '-', groesse, fett) > max) n--;
-      // Ein vorhandener Bindestrich ist die beste Trennstelle (US-Kern-|CPI statt US-Kern-C-|PI)
+      // An existing hyphen is the best break point (US-Kern-|CPI instead of US-Kern-C-|PI)
       var bind = rest.lastIndexOf('-', n - 1);
       if (bind >= 2) n = bind + 1;
       else for (var j = n; j >= 3; j--) { if (gut(rest, j)) { n = j; break; } }
-      // nicht direkt hinter einem Bindestrich einen weiteren setzen
+      // do not put another one directly after a hyphen
       var teil = rest.slice(0, n);
       teile.push(teil.charAt(teil.length - 1) === '-' ? teil : teil + '-');
       rest = rest.slice(n);
@@ -93,7 +93,7 @@
     return teile;
   }
 
-  /** Text in Zeilen von hoechstens [max] Breite umbrechen; zu viele Zeilen werden gekuerzt. */
+  /** Wrap text into lines of at most [max] width; too many lines are shortened. */
   function umbrechen(text, max, groesse, fett, maxZeilen) {
     var absaetze = String(text).split('\n');
     var zeilen = [];
@@ -122,7 +122,7 @@
     return zeilen.length ? zeilen : [''];
   }
 
-  /** Mehrzeiliger Text; [y] ist die Grundlinie der ersten Zeile. */
+  /** Multi-line text; [y] is the baseline of the first line. */
   function mehrzeilig(x, y, zeilen, attr, zh) {
     var t = e('text', attr || {});
     t.setAttribute('x', x); t.setAttribute('y', y);
@@ -134,7 +134,7 @@
     return t;
   }
 
-  /** Belegte Flaechen fuer Beschriftungen, damit sich nichts ueberdeckt. */
+  /** Occupied areas for labels, so that nothing overlaps. */
   function Platz(breiteMax, hoeheMax) { this.b = []; this.w = breiteMax; this.h = hoeheMax; }
   Platz.prototype.kasten = function (x, y, w, groesse, anker) {
     var l = anker === 'end' ? x - w : anker === 'middle' ? x - w / 2 : x;
@@ -149,7 +149,7 @@
     return true;
   };
   Platz.prototype.belegen = function (k) { this.b.push(k); };
-  /** Beschriftung an der ersten freien Stelle setzen; liefert den Knoten oder null. */
+  /** Place a label at the first free spot; returns the node or null. */
   Platz.prototype.setze = function (svg, text, kandidaten, groesse, stil) {
     var w = breite(text, groesse);
     for (var i = 0; i < kandidaten.length; i++) {
@@ -166,7 +166,7 @@
     return null;
   };
 
-  /* ---------- Achsenteilung ---------- */
+  /* ---------- Axis ticks ---------- */
   function huebsch(spanne, ziel) {
     var roh = spanne / Math.max(1, ziel);
     var mag = Math.pow(10, Math.floor(Math.log(roh) / Math.LN10));
@@ -183,18 +183,18 @@
     for (var v = a; v <= b + s * 1e-6; v += s) m.push(Math.abs(v) < s * 1e-9 ? 0 : v);
     return { min: a, max: b, schritt: s, marken: m };
   }
-  /** Englische Einheit, die schon eine Groessenordnung traegt (" €m", " $bn", " €k")? */
+  /** English unit that already carries an order of magnitude (" €m", " $bn", " €k")? */
   function stufeInEinheit(einheit) {
     if (!K.en || !einheit) return false;
     var tab = window.TEXTE_EN || {};
     var en = Object.prototype.hasOwnProperty.call(tab, einheit) ? tab[einheit] : einheit;
     var t = String(en).trim();
-    // Rechner in der Anzeigewaehrung: ihr Zeichen (auch ein Code wie CHF) steht an der Stelle des Euro-Zeichens
+    // Calculators in the display currency: its symbol (also a code such as CHF) is in place of the euro sign
     if (K.wz && K.wz !== '€') t = t.split('€').join(K.wz);
     return /^[€$£¥₹₩]?(k|m|bn|tn)$/.test(t) || (!!K.wz && t.indexOf(K.wz) === 0 && /^(k|m|bn|tn)$/.test(t.slice(K.wz.length)));
   }
-  /** Kurze Achsenzahl mit Einheit: Deutsch "1,2 Mrd €", "12k", "5,5 %"; Englisch "€1.2bn", "12k", "5.5%".
-      Englisch wird bei Einheiten wie " €bn" ausgeschrieben ("€10,000bn" statt "€10kbn"). */
+  /** Short axis number with unit: German "1,2 Mrd €", "12k", "5,5 %"; English "€1.2bn", "12k", "5.5%".
+      In English, units such as " €bn" are written out ("€10,000bn" instead of "€10kbn"). */
   function kurz(v, einheit) {
     var a = Math.abs(v);
     var s;
@@ -208,11 +208,11 @@
     return K.mitEinheit(s, einheit);
   }
 
-  /* ---------- Rahmen ---------- */
-  /** Sicherheitsnetz: ragt trotz allem etwas ueber den Rand, wird die Zeichenflaeche erweitert. */
+  /* ---------- Frame ---------- */
+  /** Safety net: if something sticks out over the edge despite everything, the drawing area is enlarged. */
   function einpassen(svg) {
     try {
-      // Nur Beschriftungen zaehlen (auch gedrehte); Linien und Hilfselemente bleiben aussen vor
+      // Only labels count (rotated ones too); lines and helper elements are left out
       var r = svg.getBoundingClientRect();
       var vb = svg.viewBox.baseVal;
       if (!vb || !r.width || !r.height) return;
@@ -265,7 +265,7 @@
     return l;
   }
 
-  /** Legende als Liste mit Wert rechts (Anteile, Punkte). */
+  /** Legend as a list with the value on the right (shares, points). */
   function listenLegende(eintraege) {
     var l = K.el('div', { class: 'legende-liste' });
     eintraege.forEach(function (x) {
@@ -280,7 +280,7 @@
     return l;
   }
 
-  /* ---------- Werkzeug: Kartesische Flaeche ---------- */
+  /* ---------- Tool: Cartesian area ---------- */
   function flaeche(opt) {
     var H = opt.hoehe || 200;
     var l = opt.links === undefined ? 38 : opt.links;
@@ -295,7 +295,7 @@
     };
   }
 
-  /** Linker Rand nach der breitesten Achsenbeschriftung. */
+  /** Left margin according to the widest axis label. */
   function randFuer(beschriftungen) {
     var m = 0;
     beschriftungen.forEach(function (s) { m = Math.max(m, breite(s)); });
@@ -314,7 +314,7 @@
     });
   }
 
-  /** x-Beschriftungen ohne Ueberlappung: jede zweite, dritte ... wenn es eng wird. */
+  /** x labels without overlap: every second, third ... when it gets tight. */
   function xBeschriftung(svg, f, werte, text, platz) {
     var y = f.o + f.h + 15;
     var n = werte.length;
@@ -339,7 +339,7 @@
         return;
       }
     }
-    // Passt keine Teilung: mindestens Anfang und Ende beschriften
+    // If no spacing fits: label at least start and end
     [0, n - 1].forEach(function (idx, pos) {
       if (n < 1 || (pos === 1 && n === 1)) return;
       var s = text(werte[idx]), w = breite(s), x = f.x(werte[idx]);
@@ -351,7 +351,7 @@
   }
 
   /* ============================================================
-     LINIE / FLAECHE
+     LINE / AREA
      ============================================================ */
   function linie(spez) {
     var serien = (spez.serien || []).filter(function (s) { return s.werte && s.werte.length; });
@@ -380,11 +380,11 @@
     }
     function yText(v) { return log ? kurz(Math.pow(10, v), spez.yEinheit) : kurz(v, spez.yEinheit); }
 
-    // Markierungen: Platz oben fuer ihre Beschriftungen (bis zu drei Reihen)
+    // Markers: room at the top for their labels (up to three rows)
     var marken = (spez.marken || []).filter(function (m) { return isFinite(m.x); });
     var oben = marken.some(function (m) { return m.text; }) ? 12 + Math.min(3, marken.length) * 13 : 12;
 
-    // Achsentitel (xLabel unten rechts, yLabel oben links): sagen, was die Achsen zeigen, wenn der Titel es nicht tut
+    // Axis titles (xLabel bottom right, yLabel top left): say what the axes show when the title does not
     if (spez.yLabel) oben += 12;
     var f = flaeche({
       xMin: xMin, xMax: xMax, yMin: tY.min, yMax: tY.max, hoehe: (spez.hoehe || 200) + (oben - 12),
@@ -403,7 +403,7 @@
 
     function yPos(v) { return f.y(log ? Math.log10(Math.max(v, 1e-9)) : v); }
 
-    // Markierungen (senkrechte Hinweislinien) mit Beschriftung in freien Reihen ueber der Flaeche
+    // Markers (vertical guide lines) with labels in free rows above the area
     marken.forEach(function (m) {
       var x = f.x(m.x);
       var li = e('line', { x1: x, x2: x, y1: f.o, y2: f.o + f.h });
@@ -441,7 +441,7 @@
       }
     });
 
-    // Antippen: Werte anzeigen
+    // Tap: show values
     var lupe = K.el('div', { class: 'lupe' });
     var kreuz = e('line', { y1: f.o, y2: f.o + f.h, x1: f.l, x2: f.l });
     kreuz.setAttribute('style', 'stroke:' + farbe('text-still') + ';stroke-width:1;opacity:.6;display:none');
@@ -464,8 +464,8 @@
       serien[0].werte.forEach(function (p) { var d = Math.abs(p[0] - xw); if (d < bd2) { bd2 = d; bx = p[0]; } });
       lupe.textContent = (spez.xTyp === 'jahr' ? Math.round(bx) : K.z(bx, 1)) + '  ·  ' + teile.join('  ·  ');
     }
-    // Nur waagerechtes Ziehen zeigt Werte; senkrecht bleibt die Seite scrollbar.
-    // Die Klasse sagt der Zurueck-Geste, dass dieses Diagramm waagerechte Bewegungen selbst braucht.
+    // Only horizontal dragging shows values; vertically the page stays scrollable.
+    // The class tells the back gesture that this chart needs horizontal movements itself.
     var start = null;
     svg.classList.add('zieht');
     svg.addEventListener('touchstart', function (ev) { start = ev.touches[0] ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY } : null; }, { passive: true });
@@ -484,7 +484,7 @@
   }
 
   /* ============================================================
-     BALKEN  (senkrecht oder waagerecht, gruppiert oder gestapelt)
+     BARS  (vertical or horizontal, grouped or stacked)
      ============================================================ */
   function balken(spez) {
     var kat = spez.kategorien || [];
@@ -492,13 +492,13 @@
     var n = kat.length, m = serien.length;
     if (!n || !m) return rahmen(spez, e('svg', { viewBox: '0 0 ' + B + ' 40' }));
 
-    // Passen die Kategorienamen unter die Saeulen (hoechstens zwei Zeilen)? Sonst liegende Balken.
+    // Do the category names fit under the columns (at most two lines)? Otherwise horizontal bars.
     var gruppeSchaetz = (B - 50) / n;
     var passt = kat.every(function (k) {
       var z = umbrechen(k, gruppeSchaetz - 4, S, false);
       return z.length <= 2 && z.every(function (l) { return breite(l) <= gruppeSchaetz - 3; });
     });
-    // Jahre und Jahrzehnte ("1990er", englisch "1990s") gelten als Zeitreihe
+    // Years and decades ("1990er", English "1990s") count as a time series
     var zeitreihe = kat.every(function (k) { return /^[\s\d'.,\/–-]+(er|s)?\*?$/.test(String(k)); });
     if (spez.waagerecht || (!passt && !zeitreihe && !spez.gestapelt && n <= 14)) return balkenLiegend(spez);
     return balkenStehend(spez, zeitreihe);
@@ -527,13 +527,13 @@
     var t = werteSpanne(spez);
     var zeigeWerte = spez.wertAnzeigen !== false;
     var gestapelt = !!spez.gestapelt && m > 1;
-    // Summen je Kategorie fuer gestapelte Balken
+    // Sums per category for stacked bars
     var summen = kat.map(function (_, i) {
       var sm = 0;
       serien.forEach(function (s) { var v = s.werte[i]; if (isFinite(v)) sm += v; });
       return sm;
     });
-    // Wertbeschriftungen messen: rechts fuer positive, links fuer negative
+    // Measure value labels: on the right for positive ones, on the left for negative ones
     var wPos = 0, wNeg = 0;
     if (zeigeWerte) (gestapelt ? [{ werte: summen }] : serien).forEach(function (s) {
       s.werte.forEach(function (v) {
@@ -542,7 +542,7 @@
         if (v < 0) wNeg = Math.max(wNeg, w); else wPos = Math.max(wPos, w);
       });
     });
-    // Namensspalte: bis 42 % der Breite, lange Namen in bis zu drei Zeilen
+    // Name column: up to 42 % of the width, long names in up to three lines
     var maxName = 0;
     kat.forEach(function (k) { maxName = Math.max(maxName, breite(k)); });
     var lb = Math.min(Math.ceil(maxName) + 8, Math.round(B * 0.42));
@@ -555,7 +555,7 @@
     var H = o + h + 22;
     var svg = e('svg', { viewBox: '0 0 ' + B + ' ' + H });
     function xv(v) { return plotL + (v - t.min) / (t.max - t.min || 1) * (plotR - plotL); }
-    // Gitter und Achsenwerte, ohne Ueberlappung
+    // Grid and axis values, without overlap
     var platz = new Platz(B, H);
     t.marken.forEach(function (v) {
       var x = xv(v);
@@ -631,7 +631,7 @@
     var yText = function (v) { return kurz(v, spez.yEinheit); };
     var links = randFuer(t.marken.map(yText));
     var gruppe = (B - links - 10) / n;
-    // Beschriftung: waagerecht, zweizeilig oder nur jede k-te (Zeitreihen)
+    // Labelling: horizontal, two lines or only every k-th (time series)
     var zeilenJe = kat.map(function (k) { return umbrechen(k, gruppe - 3, S, false, 2); });
     var zweizeilig = zeilenJe.some(function (z) { return z.length > 1; });
     var maxW = 0;
@@ -639,10 +639,10 @@
     var jede = 1;
     if (zeitreihe) { while (maxW + 6 > gruppe * jede && jede < n) jede++; }
     else {
-      // Namen, die auch zweizeilig nicht unter die Saeule passen: nur jede k-te Beschriftung
+      // Names that do not fit under the column even in two lines: only every k-th label
       var breitesteZeile = 0;
       zeilenJe.forEach(function (z) { z.forEach(function (l) { breitesteZeile = Math.max(breitesteZeile, breite(l)); }); });
-      // gleiche Grenze wie beim Umbrechen (gruppe - 3), sonst verschwindet bei Zeilen im letzten Pixel jede zweite Beschriftung
+      // same limit as when wrapping (gruppe - 3), otherwise with lines at the last pixel every second label disappears
       while (breitesteZeile + 3 > gruppe * jede && jede < n) jede++;
     }
     var unten = zweizeilig && !zeitreihe ? 38 : 26;
@@ -653,7 +653,7 @@
 
     var lueck = Math.min(6, gruppe * 0.22);
     var bw = spez.gestapelt ? (gruppe - lueck) : (gruppe - lueck) / m;
-    // Werte am Balken: bei wenigen Balken, wenn jede Zahl in ihre Spalte passt (nicht bei Zeitreihen und gestapelten Balken)
+    // Values at the bar: with few bars, if every number fits into its column (not for time series and stacked bars)
     var wertAmBalken = spez.wertAnzeigen !== false && !spez.gestapelt && !zeitreihe && n * m <= 12;
     if (wertAmBalken) {
       serien.forEach(function (s) {
@@ -710,7 +710,7 @@
   }
 
   /* ============================================================
-     DONUT / RING  -  Legende als Liste darunter
+     DONUT / RING  -  legend as a list below
      ============================================================ */
   function donut(spez) {
     var teile = (spez.teile || []).filter(function (t) { return t.wert > 0; });
@@ -737,7 +737,7 @@
     });
     if (spez.mitte && ri) {
       var zeilenM = umbrechen(spez.mitte, ri * 1.7, 13, true, 2);
-      // Unterzeile: passt sie nicht in eine Zeile, bricht sie in bis zu drei schmalere Zeilen um (Rundung des Lochs)
+      // Subline: if it does not fit on one line, it wraps into up to three narrower lines (curve of the hole)
       var zeilenU = [];
       if (spez.mitteUnter) {
         var einzeilig = kuerzen(spez.mitteUnter, ri * 1.7);
@@ -757,7 +757,7 @@
   }
 
   /* ============================================================
-     ZINSESZINS - Kurve mit Einzahlungen
+     COMPOUND INTEREST - curve with deposits
      ============================================================ */
   function zinseszins(spez) {
     var jahre = spez.jahre || 30;
@@ -785,11 +785,11 @@
   }
 
   /* ============================================================
-     DRAWDOWN (Unterwasserkurve)
+     DRAWDOWN (underwater curve)
      ============================================================ */
   function drawdown(spez) {
     var s = spez.serie || [];
-    // Enthaelt die Serie schon Rueckgaenge in Prozent (alle Werte <= 0), wird sie unveraendert gezeichnet.
+    // If the series already contains drawdowns in percent (all values <= 0), it is drawn unchanged.
     var schonProzent = s.length > 0 && s.every(function (p) { return p[1] <= 0; });
     var hoch = -1e18, dd = [];
     s.forEach(function (p) {
@@ -805,7 +805,7 @@
   }
 
   /* ============================================================
-     PAYOFF - Gewinn-Verlust-Profil von Optionen
+     PAYOFF - profit and loss profile of options
      ============================================================ */
   function payoff(spez) {
     var beine = spez.beine || [];
@@ -886,8 +886,8 @@
     }
     var unten = K.el('div', { class: 'lupe' });
     var schwellen = be.map(function (x) { return K.z(x, 2); });
-    // Grenzwerte ueber den ganzen Kursbereich ab 0, nicht nur ueber den gezeichneten Ausschnitt:
-    // Knicke gibt es nur bei den Basispreisen, rechts davon entscheidet die Steigung.
+    // Limit values over the whole price range from 0, not only over the drawn section:
+    // there are kinks only at the strike prices, to the right of them the slope decides.
     var stellen = yv.concat([0].concat(strikes).map(gv));
     var rechts = Math.max.apply(null, strikes.concat([xMax])) + 1;
     var steigung = gv(rechts + 1) - gv(rechts);
@@ -900,7 +900,7 @@
   }
 
   /* ============================================================
-     WASSERFALL  -  liegend: je Schritt eine Zeile
+     WATERFALL  -  horizontal: one row per step
      ============================================================ */
   function wasserfall(spez) {
     var s = spez.schritte || [];
@@ -908,7 +908,7 @@
     s.forEach(function (x, k) {
       var von = lauf;
       if (x.summe) {
-        // Summe am Anfang ohne Startwert: ihr Wert ist der Ausgangsbetrag. Sonst zeigt sie den laufenden Stand.
+        // Total at the start without a starting value: its value is the initial amount. Otherwise it shows the running balance.
         if (k === 0 && spez.start === undefined) lauf = x.wert || 0;
         pkt.push({ name: x.name, von: 0, bis: lauf, wert: lauf, summe: true });
         min = Math.min(min, 0, lauf); max = Math.max(max, lauf);
@@ -920,7 +920,7 @@
     });
     var t = teilung(Math.min(0, min), max, 4);
     var einheit = spez.yEinheit || ' €';
-    // Ein Schritt, der auf null rundet, steht als „0“ ohne Vorzeichen da (nicht „−0,0“) und bekommt keine Farbe
+    // A step that rounds to zero is shown as „0“ without a sign (not „−0,0“) and gets no color
     function nullSchritt(p) { return !p.summe && Math.abs(p.wert) < (Math.abs(p.wert) >= 100 ? 0.5 : 0.05); }
     function wt(p) { return p.summe ? K.z(p.bis, Math.abs(p.bis) >= 100 ? 0 : 1) : nullSchritt(p) ? '0' : K.vorz(p.wert, Math.abs(p.wert) >= 100 ? 0 : 1); }
     var wMax = 0, nMax = 0;
@@ -957,7 +957,7 @@
   }
 
   /* ============================================================
-     HEATMAP / Korrelationsmatrix
+     HEATMAP / correlation matrix
      ============================================================ */
   function heatmap(spez) {
     var zeilen = spez.zeilen || [], spalten = spez.spalten || [], w = spez.werte || [];
@@ -965,18 +965,18 @@
     zeilen.forEach(function (z) { maxZ = Math.max(maxZ, breite(z)); });
     var lb = spez.links || Math.min(Math.ceil(maxZ) + 8, Math.round(B * 0.34));
     var zellB = (B - lb - 4) / Math.max(1, spalten.length);
-    // Spaltenkoepfe: waagerecht in bis zu zwei Zeilen, sonst schraeg mit berechnetem Rand
+    // Column headers: horizontal in up to two lines, otherwise slanted with a computed margin
     var kopfZeilen = spalten.map(function (s) { return umbrechen(s, zellB - 2, 9.5, false, 2); });
     var passt = kopfZeilen.every(function (z) { return z.every(function (l) { return breite(l, 9.5) <= zellB - 2; }); }) &&
       spalten.every(function (s, j) { return kopfZeilen[j].join(' ') === String(s); });
     var maxS = 0;
     spalten.forEach(function (s) { maxS = Math.max(maxS, breite(s, 9.5)); });
     var schraeg = !passt;
-    // Schraege Koepfe laufen von links oben zur Spaltenmitte; sie duerfen den linken Rand nicht verlassen
+    // Slanted headers run from the top left to the column center; they must not leave the left edge
     var schraegMax = Math.min(90, maxS, (lb + zellB / 2 - 2) / Math.cos(40 * Math.PI / 180));
     var kopfH = schraeg ? Math.ceil(schraegMax * Math.sin(40 * Math.PI / 180)) + 14 : (kopfZeilen.some(function (z) { return z.length > 1; }) ? 28 : 18);
     var zellH = spez.zellHoehe || 20;
-    // Zeilennamen, die nicht passen, stehen mit etwas kleinerer Schrift in einer oder zwei Zeilen
+    // Row names that do not fit are set in a slightly smaller font in one or two lines
     var zeilenTxt = zeilen.map(function (z) {
       if (breite(z) <= lb - 6 || zellH < 20) return { z: [kuerzen(z, lb - 6)], klein: false };
       return { z: umbrechen(z, lb - 6, 9, false, 2), klein: true };
@@ -1032,7 +1032,7 @@
   }
 
   /* ============================================================
-     STREUUNG  -  Namen an freien Stellen, sonst nummeriert
+     SCATTER  -  names in free spots, otherwise numbered
      ============================================================ */
   function streu(spez) {
     var p = spez.punkte || [];
@@ -1048,9 +1048,9 @@
     xBeschriftung(svg, f, tX.marken, function (v) { return kurz(v, spez.xEinheit); }, platz);
     if (spez.xLabel) platz.setze(svg, kuerzen(spez.xLabel, B - f.l), [{ x: f.l + f.w, y: f.o + f.h + 30, anker: 'end' }], S, 'fill:' + farbe('text-still'));
     if (spez.yLabel) platz.setze(svg, kuerzen(spez.yLabel, B - 4), [{ x: 2, y: 11, anker: 'start' }], S, 'fill:' + farbe('text-still'));
-    // Punkte zuerst belegen, damit Namen sie nicht verdecken
+    // Occupy points first so that names do not cover them
     p.forEach(function (q) { var cx = f.x(q.x), cy = f.y(q.y), r = q.r || 4; platz.belegen({ l: cx - r, r: cx + r, t: cy - r, u: cy + r }); });
-    // Namen bleiben im Zeichenfeld: die Spalte der y-Werte und der Streifen der x-Werte sind tabu (sonst liegt ein Name auf einem Achsenwert)
+    // Names stay inside the plot area: the column of y values and the strip of x values are off limits (otherwise a name lies on an axis value)
     platz.belegen({ l: 0, r: f.l - 1, t: f.o - 4, u: f.o + f.h + 4 });
     platz.belegen({ l: 0, r: B, t: f.o + f.h + 3, u: f.H });
     var ohneNamen = [];
@@ -1082,7 +1082,7 @@
   }
 
   /* ============================================================
-     HISTOGRAMM
+     HISTOGRAM
      ============================================================ */
   function histogramm(spez) {
     var w = (spez.werte || []).filter(function (x) { return isFinite(x); });
@@ -1102,7 +1102,7 @@
   }
 
   /* ============================================================
-     ZEITSTRAHL
+     TIMELINE
      ============================================================ */
   function zeitstrahl(spez) {
     var ev = spez.ereignisse || [];
@@ -1133,13 +1133,13 @@
   }
 
   /* ============================================================
-     PYRAMIDE (Schichten, unten breit)  -  Texte umbrochen
+     PYRAMID (layers, wide at the bottom)  -  texts wrapped
      ============================================================ */
   function pyramide(spez) {
     var st = spez.stufen || [];
     var n = st.length;
     var cx = B / 2;
-    // Breite je Stufe: oben mindestens 150, unten die volle Breite
+    // Width per step: at least 150 at the top, full width at the bottom
     function breiteBei(anteil) { return 150 + anteil * (B - 8 - 150); }
     var stufen = st.map(function (s, i) {
       var wMitte = breiteBei((i + 0.5) / n);
@@ -1174,7 +1174,7 @@
   }
 
   /* ============================================================
-     QUADRANTEN (2x2-Matrix)  -  Titel und Texte umbrochen
+     QUADRANTS (2x2 matrix)  -  titles and texts wrapped
      ============================================================ */
   function quadranten(spez) {
     var felder = spez.felder || [];
@@ -1239,12 +1239,12 @@
   }
 
   /* ============================================================
-     FLUSS / Ablaufdiagramm  -  Kaestchen wachsen mit dem Text,
-     Pfeile werden um die Kaestchen herum gefuehrt (Wegsuche auf
-     einem feinen Raster), Beschriftungen suchen freie Stellen
+     FLOW / flowchart  -  boxes grow with the text,
+     arrows are routed around the boxes (path finding on
+     a fine grid), labels look for free spots
      ============================================================ */
 
-  /** Kleiner Binaerheap fuer die Wegsuche. */
+  /** Small binary heap for path finding. */
   function Haufen() { this.a = []; }
   Haufen.prototype.rein = function (p, v) {
     var a = this.a; a.push([p, v]);
@@ -1271,13 +1271,13 @@
     var kn = (spez.knoten || []).map(function (k) { return Object.assign({}, k); });
     var ka = spez.kanten || [];
     if (!kn.length) return rahmen(spez, e('svg', { viewBox: '0 0 ' + B + ' 40' }));
-    // Raster normalisieren: manche Daten zaehlen Spalten und Zeilen ab 1
+    // Normalize the grid: some data counts columns and rows from 1
     var minS = Math.min.apply(null, kn.map(function (k) { return k.spalte || 0; }));
     var minZ = Math.min.apply(null, kn.map(function (k) { return k.zeile || 0; }));
     kn.forEach(function (k) { k.spalte = (k.spalte || 0) - minS; k.zeile = (k.zeile || 0) - minZ; });
     var spalten = Math.max.apply(null, kn.map(function (k) { return k.spalte; })) + 1;
     var zeilen = Math.max.apply(null, kn.map(function (k) { return k.zeile; })) + 1;
-    // Viele Spalten nebeneinander passen nicht auf ein Telefon: dann Zeilen und Spalten tauschen
+    // Many columns side by side do not fit on a phone: then swap rows and columns
     if (spalten >= 4 && zeilen < spalten) {
       kn.forEach(function (k) { var s = k.spalte; k.spalte = k.zeile; k.zeile = s; });
       var tmp = spalten; spalten = zeilen; zeilen = tmp;
@@ -1294,12 +1294,12 @@
       var notiz = k.notiz ? umbrechen(k.notiz, innenB, nGr, false, 6) : [];
       return { titel: titel, notiz: notiz, h: titel.length * tZh + (notiz.length ? 3 + notiz.length * nZh : 0) };
     });
-    // Zeilenhoehe nach dem hoechsten Kaestchen der Zeile
+    // Row height based on the tallest box of the row
     var zeilenH = [];
     for (var r0 = 0; r0 < zeilen; r0++) zeilenH.push(Math.max(34, spez.knotenHoehe || 0));
     kn.forEach(function (k, i) { zeilenH[k.zeile] = Math.max(zeilenH[k.zeile], texte[i].h + 14); });
     var beschriftet = ka.filter(function (k) { return k.text; }).length;
-    // Platz zwischen den Zeilen fuer Pfeile und ihre Beschriftungen
+    // Space between the rows for arrows and their labels
     var zAbstand = !beschriftet ? 24 : (zeilen > 1 && beschriftet / (zeilen - 1) > 2.5 ? 44 : 34);
     var oben = beschriftet ? 16 : 8;
     var yZeile = [], yy = oben;
@@ -1312,7 +1312,7 @@
       pos[k.id] = { x: x, y: y, w: bw, h: h, cx: x + bw / 2, cy: y + h / 2 };
     });
 
-    /* ---- Raster fuer die Wegsuche ---- */
+    /* ---- Grid for path finding ---- */
     var Z = 4, GX = Math.ceil(B / Z), GY = Math.ceil(H / Z);
     var frei = new Uint8Array(GX * GY), benutzt = new Uint8Array(GX * GY);
     for (var gi = 0; gi < frei.length; gi++) frei[gi] = 1;
@@ -1326,9 +1326,9 @@
     function mitteZ(g) { return g * Z + Z / 2; }
     var RICHT = [[1, 0], [0, 1], [-1, 0], [0, -1]];   // rechts, unten, links, oben
 
-    /** Anschlusspunkte eines Kaestchens: je Seite drei, auf das Raster gelegt. */
+    /** Connection points of a box: three per side, placed on the grid. */
     function aussen(gx, gy, d) {
-      // vom Rand des Kaestchens nach aussen bis zur ersten freien Zelle
+      // from the edge of the box outwards up to the first free cell
       for (var i = 0; i < 4; i++) {
         if (gx < 0 || gy < 0 || gx >= GX || gy >= GY) return null;
         if (frei[gy * GX + gx]) return { gx: gx, gy: gy };
@@ -1353,7 +1353,7 @@
       return r;
     }
 
-    /** Kuerzester Weg mit wenigen Knicken von einem der Start- zu einem der Zielanschluesse. */
+    /** Shortest path with few bends from one of the start connectors to one of the target connectors. */
     function weg(starts, ziele) {
       var N = GX * GY;
       var kosten = new Float64Array(N * 4); for (var i = 0; i < kosten.length; i++) kosten[i] = Infinity;
@@ -1378,7 +1378,7 @@
         var zi = st2 >> 2, d0 = st2 & 3, gx0 = zi % GX, gy0 = (zi - gx0) / GX;
         var z = zielVon[zi];
         if (z) {
-          // Ankunft: zuletzt in Richtung auf das Kaestchen (gegen die Aussenrichtung des Anschlusses)
+          // Arrival: last moving toward the box (against the outward direction of the connector)
           var ein = (z.d + 2) % 4;
           var cz = c0 + (d0 === ein ? 0 : 5) + z.abw * 2;
           if (cz < besteKosten) { besteKosten = cz; bestes = st2; }
@@ -1416,7 +1416,7 @@
       return r;
     }
 
-    /** Linienzug mit abgerundeten Ecken. */
+    /** Polyline with rounded corners. */
     function rundPfad(pkte) {
       var d = 'M' + pkte[0].x.toFixed(1) + ' ' + pkte[0].y.toFixed(1);
       for (var i = 1; i < pkte.length - 1; i++) {
@@ -1445,10 +1445,10 @@
       return { x: pkte[0].x, y: pkte[0].y, senkrecht: false };
     }
 
-    /* ---- Pfeile ---- */
+    /* ---- Arrows ---- */
     var farbeLinie = farbe('rand');
     var linien = [];
-    // kurze Verbindungen zuerst, damit sie die direkten Wege bekommen
+    // short connections first so that they get the direct routes
     var reihenfolge = ka.map(function (k, i) { return i; }).filter(function (i) { return pos[ka[i].von] && pos[ka[i].bis] && ka[i].von !== ka[i].bis; });
     reihenfolge.sort(function (i, j) {
       function abst(k) { var a = pos[k.von], b = pos[k.bis]; return Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy); }
@@ -1462,14 +1462,14 @@
         pkte = [{ x: w.start.px, y: w.start.py }];
         w.zellen.forEach(function (zi) { var gx = zi % GX; pkte.push({ x: mitteZ(gx), y: mitteZ((zi - gx) / GX) }); });
         pkte.push({ x: w.ziel.px, y: w.ziel.py });
-        // Anschlussstuecke exakt waagerecht bzw. senkrecht halten
+        // Keep connector segments exactly horizontal or vertical
         if (w.start.d === 0 || w.start.d === 2) pkte[1].y = pkte[0].y; else pkte[1].x = pkte[0].x;
         var n = pkte.length;
         if (w.ziel.d === 0 || w.ziel.d === 2) pkte[n - 2].y = pkte[n - 1].y; else pkte[n - 2].x = pkte[n - 1].x;
         pkte = vereinfachen(pkte);
         w.zellen.forEach(function (zi) { benutzt[zi] = 1; });
       } else {
-        // Notfall: gerade Linie zwischen den Mittelpunkten der Kanten
+        // Last resort: straight line between the midpoints of the edges
         pkte = [{ x: a.cx, y: a.cy < b.cy ? a.y + a.h : a.y }, { x: b.cx, y: a.cy < b.cy ? b.y : b.y + b.h }];
       }
       linien.push({ k: k, pkte: pkte, a: a });
@@ -1490,7 +1490,7 @@
       svg.appendChild(pfeil);
     });
 
-    /* ---- Kaestchen ---- */
+    /* ---- Boxes ---- */
     kn.forEach(function (k, i) {
       var p = pos[k.id], t = texte[i];
       var r = e('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 8 });
@@ -1508,7 +1508,7 @@
       }
     });
 
-    /* ---- Beschriftungen: an freier Stelle entlang des Pfeils, sonst Nummer mit Liste darunter ---- */
+    /* ---- Labels: in a free spot along the arrow, otherwise a number with a list below ---- */
     var platz = new Platz(B, H);
     kn.forEach(function (k) { var p = pos[k.id]; platz.belegen({ l: p.x - 1, r: p.x + p.w + 1, t: p.y - 1, u: p.y + p.h + 1 }); });
     var gr = 8.5, nummern = [];
@@ -1528,7 +1528,7 @@
           kand.push({ x: q.x - w / 2 - 3, y: q.y + mitte });
         }
       });
-      // Kurze waagerechte Pfeile zwischen Nachbarn: Beschriftung in den Zwischenraum darueber oder darunter
+      // Short horizontal arrows between neighbors: label in the gap above or below
       var y0 = l.pkte[0].y;
       if (l.pkte.every(function (p) { return Math.abs(p.y - y0) < 1; })) {
         var xm = punktAuf(l.pkte, 0.5).x, a = l.a;
@@ -1550,7 +1550,7 @@
           return;
         }
       }
-      // kein Platz: kleine Nummer am Pfeil, Text in der Liste unter der Grafik
+      // no room: small number on the arrow, text in the list below the graphic
       var nr = nummern.length + 1;
       nummern.push({ name: nr + '  ' + l.k.text, farbe: farbeLinie });
       var m = null;
@@ -1576,7 +1576,7 @@
   }
 
   /* ============================================================
-     ZINSKURVE
+     YIELD CURVE
      ============================================================ */
   function zinskurve(spez) {
     var serien = (spez.kurven || []).map(function (k, i) {
@@ -1589,7 +1589,7 @@
   }
 
   /* ============================================================
-     KERZEN
+     CANDLES
      ============================================================ */
   function kerzen(spez) {
     var k = spez.kerzen || [];
@@ -1689,7 +1689,7 @@
       var nameKurz = kuerzen(t.name, bw - 10, 10, true);
       if (bw > 34 && bh > 18 && (nameKurz === t.name || bh > 30)) {
         if (nameKurz !== t.name || bh <= 30) ohne.push({ name: t.name, farbe: serienFarbe(i, t.farbe), wert: K.mitEinheit(K.z(t.wert / gesamt * 100, 1), ' %') });
-        // Ein Stummel wie „Gro“ hilft niemandem; der Name steht dann nur in der Liste darunter
+        // A stub like „Gro“ helps nobody; the name then appears only in the list below
         if (nameKurz === t.name || nameKurz.length >= 6) {
           var tt = txt(x + 5, y + 14, nameKurz, {});
           tt.setAttribute('style', 'fill:var(--grund);font-size:10px;font-weight:700');
@@ -1711,7 +1711,7 @@
   }
 
   /* ============================================================
-     TACHO / Bandanzeige
+     GAUGE / band display
      ============================================================ */
   function tacho(spez) {
     var textZeilen = spez.text ? umbrechen(spez.text, B - 24, S, false, 3) : [];
@@ -1750,7 +1750,7 @@
       svg.appendChild(mehrzeilig(cx, cy + 22, textZeilen, { 'text-anchor': 'middle' }, 12.5));
       textZeilen.forEach(function (z, i) { platz.belegen(platz.kasten(cx, cy + 22 + i * 12.5, breite(z), S, 'middle')); });
     }
-    // Zonenbeschriftungen aussen am Bogen; wo kein Platz ist, stehen sie in der Legende
+    // Zone labels outside along the arc; where there is no room, they are in the legend
     var ohne = [];
     beschr.forEach(function (b) {
       var x = cx + (R + 8) * Math.cos(b.am), y = cy + (R + 8) * Math.sin(b.am) + 3;
@@ -1796,7 +1796,7 @@
   }
 
   /* ============================================================
-     FAECHER / Bandbreite (z.B. Monte-Carlo)
+     FAN / range (e.g. Monte Carlo)
      ============================================================ */
   function faecher(spez) {
     var x = spez.x || [];
@@ -1805,7 +1805,7 @@
     (spez.linien || []).forEach(function (l) { alle = alle.concat(l.werte); });
     alle = alle.filter(isFinite);
     var t = teilung(spez.yMin !== undefined ? spez.yMin : Math.min(0, Math.min.apply(null, alle)), Math.max.apply(null, alle), 5);
-    // Reicht die Achse bis in die Millionen, stehen alle Werte in Mio (0,5 Mio statt 500k), sonst mischen sich k und Mio
+    // If the axis reaches into the millions, all values are shown in Mio (0.5 Mio instead of 500k), otherwise k and Mio get mixed
     var inMio = t.max >= 1e6;
     var yText = function (v) {
       if (inMio && v !== 0) return K.mitEinheit(K.z(v / 1e6, 1) + K.t(' Mio'), spez.yEinheit || ' €');
@@ -1836,7 +1836,7 @@
   }
 
   /* ============================================================
-     FORTSCHRITTSRING (klein, fuer Listen)
+     PROGRESS RING (small, for lists)
      ============================================================ */
   function ring(quote, text) {
     var d = K.el('div', { class: 'ring' });
@@ -1854,7 +1854,7 @@
   }
 
   /* ============================================================
-     Verteiler
+     Dispatcher
      ============================================================ */
   var arten = {
     linie: linie, flaeche: linie, balken: balken, saeulen: balken, donut: donut, ring: donut,

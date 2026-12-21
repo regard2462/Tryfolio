@@ -27,7 +27,7 @@ import org.junit.Test
 import java.time.YearMonth
 import java.time.ZoneOffset
 
-// Was nach einem Import stimmen muss (Export fuer Portfolio Performance, Leistungs-Werkzeug) und die Rundreise der Depotdatei.
+// What must be right after an import (export for Portfolio Performance, performance tool) and the round trip of the portfolio file.
 class ImportFolgenTest {
 
     private val jetzt = 1_900_000_000_000L
@@ -38,12 +38,12 @@ class ImportFolgenTest {
 
     private fun trKonto() = TradeRepublicImport.konto(TradeRepublicImport.lesen(res("tr_export.csv")), kuerzel, Account(), jetzt).konto
 
-    // ------------------------------------------------------------ Export fuer Portfolio Performance
+    // ------------------------------------------------------------ Export for Portfolio Performance
 
     private val typenEn = setOf("Deposit", "Withdrawal", "Buy", "Sell", "Dividend", "Interest", "Interest Charge", "Fees", "Fees Refund", "Taxes", "Tax Refund")
     private val typenDe = setOf("Einlage", "Entnahme", "Kauf", "Verkauf", "Dividende", "Zinsen", "Zinsbelastung", "Gebühren", "Gebührenerstattung", "Steuern", "Steuerrückerstattung")
 
-    // Liest die Datei, wie Portfolio Performance Kontoumsaetze liest: Guthaben und Stuecke je Wertpapier.
+    // Reads the file the way Portfolio Performance reads account transactions: cash balance and shares per security.
     private class Hauptbuch(val cash: Double, val stueck: Map<String, Double>, val typen: Set<String>, val zeilen: Int)
 
     private fun lesen(csv: String, deutsch: Boolean): Hauptbuch {
@@ -81,9 +81,9 @@ class ImportFolgenTest {
             val csv = PortfolioPerformance.csv(k, { isinJe[it].orEmpty() }, deutsch, ZoneOffset.UTC)
             val b = lesen(csv, deutsch)
             assertEquals(PortfolioPerformance.anzahl(k), b.zeilen)
-            // Die Summe der Vorgaenge ergibt das Guthaben der App ...
+            // The sum of the transactions yields the app's cash balance ...
             assertEquals(k.cash, b.cash, 0.011)
-            // ... und den Bestand je Wertpapier
+            // ... and the holding per security
             for (p in k.positions) {
                 val schluessel = isinJe[p.symbol] ?: p.symbol
                 assertEquals("Bestand ${p.symbol}", p.qty, b.stueck[schluessel] ?: 0.0, 1e-8)
@@ -98,12 +98,12 @@ class ImportFolgenTest {
         val k = trKonto()
         val csv = PortfolioPerformance.csv(k, { isinJe[it].orEmpty() }, false, ZoneOffset.UTC)
         val zeilen = csv.trim().split("\r\n").drop(1)
-        // 0,00012345 Bitcoin bleiben vollstaendig stehen (nicht auf sechs Stellen gerundet)
+        // 0.00012345 Bitcoin are kept in full (not rounded to six places)
         assertTrue(zeilen.any { it.contains(",Buy,") && it.contains(",0.00012345,") })
-        // Die Gebuehr der Order mit ISIN steht beim Kauf und nicht als eigene Zeile
+        // The fee of the order with ISIN is on the buy and not a separate row
         val kauf = zeilen.single { it.contains(",Buy,") && it.contains(",501,EUR,10,") && it.contains("DE0000000001") }
         assertTrue(kauf.contains(",1,"))
-        // Auch die Gebuehr des Kryptokaufs steht bei der Order (Wert 9,88 + 1), nicht als eigene Zeile
+        // The fee of the crypto buy is also on the order (value 9.88 + 1), not a separate row
         assertTrue(zeilen.any { it.contains(",Buy,10.88,EUR,0.00012345,") })
         assertEquals(0, zeilen.count { it.contains(",Fees,") })
     }
@@ -117,12 +117,12 @@ class ImportFolgenTest {
         ))
         val csv = PortfolioPerformance.csv(konto, { "" }, false, ZoneOffset.UTC)
         val b = lesen(csv, false)
-        // Negative Betraege behalten ihr Vorzeichen
+        // Negative amounts keep their sign
         assertEquals(100.0 - 1.5 - 2.0, b.cash, 1e-9)
         assertTrue("Interest Charge" in b.typen)
     }
 
-    // ------------------------------------------------------------ Leistungs-Werkzeug nach einem Import
+    // ------------------------------------------------------------ Performance tool after an import
 
     @Test(timeout = 20_000)
     fun leistungNachImportGegenHandrechnung() {
@@ -138,14 +138,14 @@ class ImportFolgenTest {
         val konto = TradeRepublicImport.konto(TradeRepublicImport.lesen(csv), mapOf("DE0000000001" to "BSP.DE"), Account(), jetzt).konto
         assertEquals(734.5, konto.cash, 1e-9)
         val t = { s: String -> java.time.Instant.parse(s).toEpochMilli() }
-        // Wert der Wertpapiere zu festen Kursen 50, 55, 60 und 65 (nach dem Verkauf sechs Stueck)
+        // Value of the securities at fixed prices 50, 55, 60 and 65 (six shares after the sale)
         val reihe = listOf(
             t("2025-01-03T12:00:00Z") to 500.0, t("2025-01-06T12:00:00Z") to 550.0,
             t("2025-01-10T12:00:00Z") to 360.0, t("2025-01-15T12:00:00Z") to 390.0,
         )
         val e = Performanceanalyse.berechnen(reihe, konto.transactions, konto.cash, 0L, t("2025-01-15T12:00:00Z"), ZoneOffset.UTC)!!
-        // Gesamtwert 999, 1049, 1094,50, 1124,50; kein Geld von aussen im Zeitraum. Seit 0.77 beginnt der Zeitraum vor
-        // dem Kauf am Tag des ersten Kurspunkts (1000 Guthaben), die Kaufgebuehr zaehlt mit
+        // Total value 999, 1049, 1094.50, 1124.50; no money from outside in the period. Since 0.77 the period starts before
+        // the buy on the day of the first price point (1000 cash), the buy fee counts
         val erwartet = 1124.5 / 1000.0 - 1
         assertEquals(erwartet, e.ttwror, 1e-9)
         assertEquals(erwartet, e.monate.getValue(YearMonth.of(2025, 1)), 1e-9)
@@ -160,12 +160,12 @@ class ImportFolgenTest {
         assertEquals(2.0, bz.gebuehren, 1e-9)
         assertEquals(3.5, bz.steuern, 1e-9)
         assertEquals(0.0, bz.einlagen, 1e-9)
-        // Gewinn vor Kosten: 4 x 10 realisiert + 6 x 15 nicht realisiert
+        // Gain before costs: 4 x 10 realized + 6 x 15 unrealized
         assertEquals(130.0, bz.kursgewinne, 1e-9)
         assertEquals(1124.5 - 1000.0, bz.absolut, 1e-9)
     }
 
-    // ------------------------------------------------------------ Depotdatei
+    // ------------------------------------------------------------ Portfolio file
 
     private fun vollesDepot(): Account {
         val ko = Derivative("ko-1", "BSP.DE", "Beispiel AG", DerivativeKind.KO_LONG, strike = 40.0, barrier = 42.0, ratio = 0.1, createdAt = 5L)
@@ -202,13 +202,13 @@ class ImportFolgenTest {
         val konto = vollesDepot()
         val text = Backup.export(konto, Settings(ownerName = "Alex", interestBps = 250, allowance = 801.0, land = "DE"), 123L)
         val p = (Backup.parse(text) as Backup.Outcome.Ok).payload
-        // Alle Felder, auch Derivate, Sparplaene, Orders, Thesen, Notizen, Alarme, Wahl je Wert und die Land-Zuordnung
+        // All fields, including derivatives, savings plans, orders, theses, notes, alerts, choice per security and the country mapping
         assertEquals(konto, p.account)
         assertEquals("Alex", p.settings.ownerName)
         assertEquals(250, p.settings.interestBps)
         assertEquals(801.0, p.settings.allowance, 0.0)
         assertEquals("DE", p.settings.land)
-        // Zweite Runde aendert nichts mehr
+        // Second round changes nothing more
         assertEquals(text, Backup.export(p.account, Settings(ownerName = "Alex", interestBps = 250, allowance = 801.0, land = "DE"), 123L))
     }
 
@@ -218,14 +218,14 @@ class ImportFolgenTest {
         assertEquals(8123.45, p.account.cash, 1e-9)
         assertEquals(2, p.account.positions.size)
         assertEquals(DerivativeKind.KO_LONG, p.account.positions[1].derivative!!.kind)
-        // Felder, die es damals nicht gab, haben Vorgaben
+        // Fields that did not exist back then have defaults
         assertTrue(p.account.notizen.isEmpty() && p.account.thesen.isEmpty() && p.account.herkunftWahl.isEmpty() && p.account.wiederanlage.isEmpty())
         assertEquals("", p.account.positions[0].art)
         assertTrue(p.account.positions[0].lots.isEmpty())
         assertEquals(0L, p.account.transactions[1].importedAt)
         assertEquals("SINCE_BUY_PCT", p.settings.metric)
         assertEquals("Alex", p.settings.ownerName)
-        // Ein spaeterer Export derselben Daten bleibt lesbar
+        // A later export of the same data stays readable
         val neu = (Backup.parse(Backup.export(p.account, Settings(), 1L)) as Backup.Outcome.Ok).payload
         assertEquals(p.account, neu.account)
     }
@@ -233,18 +233,18 @@ class ImportFolgenTest {
     @Test(timeout = 20_000)
     fun beschaedigteDateienGebenKlareMeldung() {
         val text = Backup.export(vollesDepot(), Settings(), 123L)
-        // Abgeschnitten an mehreren Stellen
+        // Truncated in several places
         for (teil in listOf(0.1, 0.5, 0.9, 0.999)) {
             val r = Backup.parse(text.substring(0, (text.length * teil).toInt()))
             assertTrue("Abgeschnitten bei $teil", r is Backup.Outcome.Error && r.code == "NOT_READABLE")
         }
         assertTrue(Backup.parse("") is Backup.Outcome.Error)
         assertTrue(Backup.parse("{}") is Backup.Outcome.Error)
-        // Neuere Fassung der Datei
+        // Newer version of the file
         val neuer = text.replace("\"format\": 2", "\"format\": 99")
         val n = Backup.parse(neuer)
         assertTrue(n is Backup.Outcome.Error && n.code == "NEWER" && n.extra == 99)
-        // Fremde Datei und unbrauchbare Werte
+        // Foreign file and unusable values
         assertTrue((Backup.parse("{\"app\":\"anderes\",\"account\":{}}") as Backup.Outcome.Error).code == "FOREIGN")
         assertTrue((Backup.parse(text.replace("\"cash\": 1234.56", "\"cash\": -5.0")) as Backup.Outcome.Error).code == "INVALID_CASH")
         assertTrue((Backup.parse(text.replace("\"qty\": 12.5", "\"qty\": 0.0")) as Backup.Outcome.Error).code == "INVALID_POSITION")
@@ -260,7 +260,7 @@ class ImportFolgenTest {
 
     @Test(timeout = 20_000)
     fun zusammenfuehrenMitDerselbenDatei() {
-        // Die eigene Sicherung noch einmal zum selben Depot zusammenzufuehren, verdoppelt keine Buchung
+        // Merging one's own backup into the same portfolio once more duplicates no booking
         val a = vollesDepot()
         val z = Zusammenfuehren.konten(a, a)
         assertEquals(a.transactions.size, z.transactions.size)

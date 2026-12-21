@@ -11,8 +11,8 @@ import androidx.work.WorkerParameters
 import app.tryfolio.TryfolioApp
 import java.util.concurrent.TimeUnit
 
-// Neue Fassung der App auch bei geschlossener App: Android fuehrt die Pruefung etwa einmal am Tag aus,
-// sobald das Geraet online ist. Ob sie faellig ist, entscheidet app.tryfolio.AppState.updatePruefen.
+// New version of the app also with the app closed: Android runs the check about once a day,
+// as soon as the device is online. Whether it is due is decided by app.tryfolio.AppState.updatePruefen.
 class UpdatePruefung(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {

@@ -42,11 +42,11 @@ class Fassung084EtfVolaTest {
     @Test
     fun etfOverlapOrdnetUeberCusipSymbolUndNamenZu() {
         val etfA = listOf(
-            // Nur CUSIP von Apple (037833100 -> US0378331005)
+            // only CUSIP of Apple (037833100 -> US0378331005)
             EtfOverlap084.Position("Apple Inc.", 0.08, cusip = "037833100"),
-            // Symbol mit Boersenendung
+            // symbol with exchange suffix
             EtfOverlap084.Position("SAP SE", 0.04, symbol = "SAP.DE"),
-            // Nur Name mit Rechtsform
+            // only name with legal form
             EtfOverlap084.Position("Eli Lilly and Co", 0.03),
         )
         val etfB = listOf(
@@ -104,7 +104,7 @@ class Fassung084EtfVolaTest {
 
     @Test
     fun volaKegelBerechnetAlleSechsFensterUndBaender() {
-        // 260 Handelstage mit wechselnder taeglicher Schwankung (erste Haelfte ruhig, zweite Haelfte bewegter)
+        // 260 trading days with changing daily volatility (first half calm, second half more agitated)
         val closes = ArrayList<Double>(260)
         var kurs = 100.0
         closes.add(kurs)
@@ -134,8 +134,8 @@ class Fassung084EtfVolaTest {
             assertNotNull("IV interpoliert fuer ${b.fenster}", b.iv)
         }
 
-        // In der zweiten Haelfte alternieren +0.018 und -0.018:
-        // fuer w=10 ist die Stichproben-Stdabw sqrt(10/9) * 0.018 * sqrt(252)
+        // in the second half +0.018 and -0.018 alternate:
+        // for w=10 the sample standard deviation is sqrt(10/9) * 0.018 * sqrt(252)
         val erwartet10 = sqrt(10.0 / 9.0) * 0.018 * sqrt(252.0)
         assertEquals(erwartet10, k.baender.first { it.fenster == 10 }.aktuell, 1e-6)
     }
@@ -144,7 +144,7 @@ class Fassung084EtfVolaTest {
     fun volaKegelZuWenigeDatenGibtNullUndEinstufungStimmt() {
         assertNull(VolaKegel084.berechnen(List(15) { 100.0 + it }))
 
-        // 45 Schlusskurse reichen fuer 10, 20 und 30 Handelstage
+        // 45 closing prices are enough for 10, 20 and 30 trading days
         val kurz = ArrayList<Double>(45)
         var p = 100.0
         kurz.add(p)

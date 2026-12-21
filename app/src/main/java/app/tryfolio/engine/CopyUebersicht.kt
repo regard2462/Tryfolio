@@ -5,23 +5,23 @@ import app.tryfolio.market.SecInsider
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Uebersicht je Gruppe im Copytrading (Repraesentantenhaus, Senat, Regierung, Investoren, Insider): groesste Positionen,
-// Meistgehandeltes und Werte unter dem Einstiegskurs. Alle Zahlen sind Schaetzungen aus den gemeldeten Geschaeften:
-// Betragsspannen zaehlen mit ihrer Mitte, Investoren mit den gemeldeten Bestaenden.
+// Overview per group in copy trading (House of Representatives, Senate, government, investors, insiders): largest positions,
+// most traded and securities below the entry price. All figures are estimates from the reported transactions:
+// amount ranges count with their midpoint, investors with the reported holdings.
 //
-// Einstiegskurs: Schlusskurs am Tag des Geschaefts, bei mehreren Kaeufen derselben Person der Mittelwert der Kurse,
-// gewichtet nach dem Betrag. Hat die Quelle den Preis selbst (Insider, Investoren), gilt der. Verkaeufe mindern den
-// Bestand; nach einem vollstaendigen Verkauf beginnt der Einstieg mit dem naechsten Kauf neu (siehe einstaende).
+// Entry price: closing price on the day of the transaction, for several purchases by the same person the average of the prices,
+// weighted by amount. If the source has the price itself (insiders, investors), that applies. Sales reduce the
+// holding; after a complete sale the entry starts anew with the next purchase (see einstaende).
 object CopyUebersicht {
 
     const val TAG = 86_400_000L
 
-    // Waehlbare Zeitraeume fuer Meistgehandeltes, in Tagen.
+    // Selectable periods for most traded, in days.
     val ZEITRAEUME = listOf(30, 90, 365)
 
-    // Ein Kauf oder Verkauf. person ist der Schluessel der Person (k:, n:, r:, o:, i: wie beim Folgen), symbol das
-    // Kuerzel fuer Yahoo, betrag die Mitte der Spanne in Dollar. preis: Preis je Stueck, wenn die Quelle ihn nennt.
-    // gemeldet: Tag der Meldung, falls die Zeitraeume danach statt nach dem Geschaeft laufen sollen (Investoren).
+    // A purchase or sale. person is the key of the person (k:, n:, r:, o:, i: as for following), symbol the
+    // ticker for Yahoo, betrag the midpoint of the range in dollars. preis: price per unit, if the source gives it.
+    // gemeldet: day of the filing, in case the periods should run by it instead of by the transaction (investors).
     data class Geschaeft(
         val person: String,
         val name: String,
@@ -31,21 +31,21 @@ object CopyUebersicht {
         val betrag: Double,
         val preis: Double? = null,
         val gemeldet: Long = 0L,
-        // Bestand vor und nach dem Geschaeft in Stueck, wenn die Quelle ihn meldet (Form 4).
+        // Holding before and after the transaction in units, if the source reports it (Form 4).
         val vor: Double? = null,
         val nach: Double? = null,
-        // Belegter Einstandspreis je Stueck eines Verkaufs (Ausuebungspreis einer Option am selben Tag), wenn die Quelle ihn nennt.
+        // Documented cost basis per unit of a sale (exercise price of an option on the same day), if the source gives it.
         val einstand: Double? = null,
     ) {
         val stichtag: Long get() = if (gemeldet > 0) gemeldet else datum
     }
 
-    // Gemeldeter Bestand einer Person (Wert in Dollar).
+    // Reported holding of a person (value in dollars).
     data class Bestand(val person: String, val name: String, val symbol: String, val wert: Double)
 
     data class Halter(val person: String, val name: String, val wert: Double)
 
-    // Gemeldete Call- oder Put-Optionen zu einem Basiswert (aus 13F-Bestaenden): Art ("call" oder "put"), Gesamtwert in Dollar, Zahl der Halter.
+    // Reported call or put options on an underlying (from 13F holdings): type ("call" or "put"), total value in dollars, number of holders.
     data class OptionsBestand(val symbol: String, val art: String, val wert: Double, val personen: Int, val halter: List<Halter>)
 
     data class Position(
@@ -56,8 +56,8 @@ object CopyUebersicht {
         val optionen: List<OptionsBestand> = emptyList(),
     )
 
-    // Je Person und Aktie die laufende Summe: Kaeufe zaehlen dazu, Verkaeufe ziehen ab, nie unter null (wer Aktien
-    // verkauft, die schon vor den Daten im Depot lagen, drueckt spaetere Kaeufe nicht ins Minus).
+    // Running total per person and stock: purchases add, sales subtract, never below zero (whoever sells shares
+    // that were already in the portfolio before the data does not push later purchases into the negative).
     private fun bestaende(geschaefte: List<Geschaeft>): Map<Pair<String, String>, Pair<String, Double>> {
         val aus = HashMap<Pair<String, String>, Pair<String, Double>>()
         val sortiert = geschaefte.sortedWith(compareBy<Geschaeft> { it.datum }.thenByDescending { it.kauf })
@@ -70,8 +70,8 @@ object CopyUebersicht {
         return aus
     }
 
-    // Groesste Positionen der Gruppe: je Person der gemeldete Bestand, sonst die Summe aus Kaeufen minus Verkaeufen.
-    // Sortiert nach Gesamtwert; je Aktie die groessten Halter (hoechstens haelter) sowie Calls und Puts als Unterkategorie.
+    // Largest positions of the group: per person the reported holding, otherwise the sum of purchases minus sales.
+    // Sorted by total value; per stock the largest holders (at most haelter) and calls and puts as a subcategory.
     fun positionen(
         geschaefte: List<Geschaeft>,
         gemeldet: List<Bestand> = emptyList(),
@@ -80,8 +80,8 @@ object CopyUebersicht {
     ): List<Position> {
         val wert = HashMap<Pair<String, String>, Pair<String, Double>>()
         for ((paar, eintrag) in bestaende(geschaefte)) if (eintrag.second > 0) wert[paar] = eintrag
-        // Mehrere gemeldete Eintraege derselben Person und Aktie (etwa mehrere Konten) werden gebuendelt, der Wert aus den
-        // Geschaeften wird davon ersetzt, nicht dazuaddiert.
+        // Several reported entries of the same person and stock (e.g. several accounts) are bundled, the value from the
+        // transactions is replaced by it, not added to it.
         val gebuendelt = LinkedHashMap<Pair<String, String>, Pair<String, Double>>()
         for (b in gemeldet) if (b.wert > 0) {
             val k = b.person to b.symbol
@@ -94,13 +94,13 @@ object CopyUebersicht {
             val sortiert = l.sortedByDescending { it.wert }
             aus += Position(s, l.sumOf { it.wert }, l.size, sortiert.take(haelter), optionen[s].orEmpty())
         }
-        // Basiswerte, die nur ueber Calls oder Puts gehalten werden (ohne Aktienbestand)
+        // Underlyings held only through calls or puts (without a share holding)
         for ((s, opts) in optionen) {
             if (s in nachSymbol || opts.isEmpty()) continue
             val personenZahl = opts.flatMap { it.halter }.map { it.person }.toSet().size.coerceAtLeast(opts.maxOf { it.personen })
             aus += Position(s, opts.sumOf { it.wert }, personenZahl, emptyList(), opts)
         }
-        // Rangfolge nach Aktienwert; Basiswerte nur mit Optionen (wert ist dort der Optionswert, eine andere Groesse) stehen danach
+        // Ranking by stock value; underlyings with options only (wert is the option value there, a different quantity) come after
         return aus.sortedWith(compareBy<Position> { it.halter.isEmpty() }.thenByDescending { it.wert })
     }
 
@@ -118,7 +118,7 @@ object CopyUebersicht {
 
     enum class Ordnung { ANZAHL, VOLUMEN }
 
-    // Geschaefte der letzten tage Tage je Aktie, Kaeufe und Verkaeufe getrennt.
+    // Transactions of the last tage days per stock, purchases and sales separate.
     fun meistgehandelt(geschaefte: List<Geschaeft>, jetzt: Long, tage: Int, ordnung: Ordnung = Ordnung.ANZAHL): List<Umsatz> {
         val ab = jetzt - tage * TAG
         val l = geschaefte.filter { it.stichtag in ab..(jetzt + TAG) }.groupBy { it.symbol }.map { (s, g) ->
@@ -132,7 +132,7 @@ object CopyUebersicht {
         }
     }
 
-    // Eine Person und eine Aktie: gewichteter Einstiegskurs, heutiger Kurs und Abstand (-0,1 = 10 % darunter).
+    // One person and one stock: weighted entry price, today's price and distance (-0,1 = 10 % below).
     data class Einstand(
         val person: String,
         val name: String,
@@ -144,37 +144,37 @@ object CopyUebersicht {
         val letztes: Long,
         val kaeufe: Int,
         val betrag: Double,
-        // Verkaufter Anteil des seit dem letzten Komplettverkauf Gekauften (0 bis 1) und Tag des letzten Verkaufs.
+        // Sold share of what was bought since the last complete sale (0 to 1) and day of the last sale.
         val reduziert: Double = 0.0,
         val verkauftAm: Long = 0L,
-        // Ganz verkauft: einstieg ist dann der letzte Einstiegskurs vor dem Verkauf, betrag der Kaufbetrag des zuletzt
-        // verkauften Rests, abstand der heutige Kurs gegen diesen Einstieg.
+        // Completely sold: einstieg is then the last entry price before the sale, betrag the purchase amount of the last
+        // sold remainder, abstand today's price against this entry.
         val verkauft: Boolean = false,
-        // Mittlerer Verkaufskurs in heutiger Stueckelung, wenn jede Verkaufsmeldung einen Preis nennt.
+        // Average sale price in today's share basis, if every sale filing states a price.
         val verkaufskurs: Double? = null,
-        // Mindestens ein Preis liess sich weder mit einem Schlusskurs noch mit Splitdaten pruefen (er gilt wie gemeldet).
+        // At least one price could be checked neither against a closing price nor against split data (it applies as reported).
         val ungeprueft: Boolean = false,
     )
 
-    // Gehaltene Positionen und die zuletzt ganz verkauften (je Person und Aktie die juengste abgeschlossene Runde).
-    // ohneKauf: Verkaeufe von Personen ohne Kauf davor in den Daten (etwa Aktien aus Zuteilungen), ohne Einstiegskurs.
+    // Held positions and the most recently completely sold ones (per person and stock the latest completed round).
+    // ohneKauf: sales by persons without a prior purchase in the data (e.g. shares from grants), without entry price.
     data class Einstiege(val gehalten: List<Einstand>, val verkauft: List<Einstand>, val ohneKauf: List<Verkauf> = emptyList())
 
-    // Verkaeufe einer Person in einer Aktie ohne Kauf davor: Summe der Betraege, Tag des letzten Verkaufs, mittlerer
-    // Verkaufskurs in heutiger Stueckelung (nur wenn jede Meldung einen Preis nennt), heutiger Kurs dagegen (abstand),
-    // und wie weit der gemeldete Bestand vom ersten bis zum letzten Verkauf gesunken ist (reduziert, 0 bis 1; null,
-    // wenn die Quelle den Bestand nicht bei jedem Verkauf meldet).
+    // Sales by a person in a stock without a prior purchase: sum of the amounts, day of the last sale, average
+    // sale price in today's share basis (only if every filing states a price), today's price against it (abstand),
+    // and how far the reported holding fell from the first to the last sale (reduziert, 0 to 1; null
+    // if the source does not report the holding at every sale).
     data class Verkauf(
         val person: String, val name: String, val symbol: String, val betrag: Double, val verkauftAm: Long, val verkaeufe: Int,
         val verkaufskurs: Double? = null, val aktuell: Double? = null, val abstand: Double? = null, val reduziert: Double? = null,
-        // Gemeldeter Bestand nach dem letzten Verkauf in heutiger Stueckelung und der Gewinn, wenn jeder Verkauf einen belegten
-        // Einstandspreis hat (Ausuebungspreis); sonst null.
+        // Reported holding after the last sale in today's share basis and the profit, if every sale has a documented
+        // cost basis (exercise price); otherwise null.
         val restStueck: Double? = null, val gewinn: GeschaeftsBilanz.Gewinn? = null,
     )
 
-    // Laufender Bestand einer Person in einer Aktie seit dem letzten vollstaendigen Verkauf.
-    // betrag: Kaufbetrag des noch gehaltenen Teils; mitKurs: Summe aus Betrag mal Kurs; stueck: Betrag durch Kurs;
-    // blind: Kaeufe ohne Kurs (zaehlen zum Bestand, nicht zum Einstieg).
+    // Running holding of a person in a stock since the last complete sale.
+    // betrag: purchase amount of the part still held; mitKurs: sum of amount times price; stueck: amount divided by price;
+    // blind: purchases without price (count toward the holding, not toward the entry).
     private class Lauf(val name: String) {
         var betrag = 0.0
         var mitKurs = 0.0
@@ -183,25 +183,25 @@ object CopyUebersicht {
         var kaeufe = 0
         var erstes = 0L
         var letztes = 0L
-        // Alle Kaufbetraege der Runde, Tag des letzten Verkaufs, Verkaeufe mit Preis (Betrag und Stueck), Verkauf ohne Preis
+        // All purchase amounts of the round, day of the last sale, sales with price (amount and units), sale without price
         var gekauft = 0.0
         var verkauftAm = 0L
         var vkBetrag = 0.0
         var vkStueck = 0.0
         var vkOhnePreis = false
-        // Nur fuer Verkaeufe ohne Kauf davor: Summe und Zahl der Verkaeufe, gemeldeter Bestand vor dem ersten und nach dem
-        // letzten Verkauf (heutige Stueckelung), Verkauf ohne Bestandsangabe
+        // Only for sales without a prior purchase: sum and number of sales, reported holding before the first and after the
+        // last sale (today's share basis), sale without holding information
         var vkSumme = 0.0
         var vkAnzahl = 0
         var bestandVor: Double? = null
         var bestandNach: Double? = null
         var bestandFehlt = false
-        // Verkaeufe mit belegtem Einstandspreis: Stueck, Summe Stueck mal Einstand, Verkauf ohne Beleg
+        // Sales with documented cost basis: units, sum of units times cost basis, sale without documentation
         var apStueck = 0.0
         var apSumme = 0.0
         var apFehlt = false
-        // Kaeufe, deren Preis sich nicht pruefen liess (kein Schlusskurs, keine Splitdaten): Betrag und Betrag mal gemeldeter Preis.
-        // Sie zaehlen nicht zum Einstieg, tragen aber eine Zeile unter "Kurs nicht vergleichbar", wenn die Runde sonst keinen Einstieg hat.
+        // Purchases whose price could not be checked (no closing price, no split data): amount and amount times reported price.
+        // They do not count toward the entry, but carry a line under "Kurs nicht vergleichbar" if the round otherwise has no entry.
         var rohBetrag = 0.0
         var rohMitKurs = 0.0
 
@@ -211,28 +211,28 @@ object CopyUebersicht {
         fun mal(f: Double) { betrag *= f; mitKurs *= f; stueck *= f; blind *= f }
     }
 
-    // Ausserhalb dieser Spanne (Preis der Meldung durch bereinigten Schlusskurs des Tages) gilt ein Preis als unerklaert.
+    // Outside this range (price of the filing divided by the adjusted closing price of the day) a price counts as unexplained.
     const val PREIS_MIN = 0.8
     const val PREIS_MAX = 1.25
 
-    // Unter diesem Rest gilt ein Bestand als ganz verkauft (Rundung der gemeldeten Stueckzahlen).
+    // Below this remainder a holding counts as completely sold (rounding of the reported unit counts).
     private const val REST = 1e-6
 
-    // Je Person und Aktie, die sie noch haelt, der Einstiegskurs. Geschaefte laufen in der Reihenfolge der Tage (am
-    // selben Tag Kaeufe zuerst): Ein Kauf erhoeht den Bestand, ein Verkauf mindert ihn anteilig, der Einstieg des Rests
-    // bleibt dabei gleich. Ist alles verkauft, endet die Runde: Die Aktie steht dann unter verkauft (mit dem letzten
-    // Einstiegskurs), ein spaeterer Kauf beginnt neu, fruehere Kaeufe zaehlen dann nicht mehr. Verkaeufe ohne Kauf davor (Bestand aus der Zeit vor den Daten) bleiben ohne Wirkung.
-    // Wie viel ein Verkauf wegnimmt: mit Preis in der Meldung die Stueckzahl (Betrag durch Preis) gegen die gekauften
-    // Stueck, ohne Preis (Betragsspannen) der Betrag gegen den Kaufbetrag des Rests.
-    // kurs liefert den Schlusskurs am Tag (von Yahoo, auf die heutige Stueckelung umgerechnet); aktuell den heutigen.
-    // Kaeufe ohne Kurs bleiben beim Einstieg aussen vor. Der Preis einer Meldung steht in der Einheit seines Tages und
-    // wird mit den Splits danach (faktor: Symbol, nach, bis) auf die heutige Stueckelung umgerechnet.
+    // Per person and stock they still hold, the entry price. Transactions run in the order of the days (on the
+    // same day purchases first): a purchase increases the holding, a sale reduces it proportionally, the entry of the rest
+    // stays the same. Once everything is sold, the round ends: the stock then appears under sold (with the last
+    // entry price), a later purchase starts anew, earlier purchases then no longer count. Sales without a prior purchase (holding from before the data) have no effect.
+    // How much a sale takes away: with a price in the filing the unit count (amount divided by price) against the units
+    // bought, without a price (amount ranges) the amount against the purchase amount of the rest.
+    // kurs returns the closing price on the day (from Yahoo, converted to today's share basis); aktuell today's.
+    // Purchases without price stay out of the entry. The price of a filing is in the unit of its day and
+    // is converted to today's share basis with the splits afterwards (faktor: symbol, nach, bis).
     fun einstaende(
         geschaefte: List<Geschaeft>, kurs: (String, Long) -> Double?, aktuell: (String) -> Double?,
         faktor: (String, Long, Long) -> Double = SplitFaktoren::zwischen,
     ): List<Einstand> = einstiege(geschaefte, kurs, aktuell, faktor).gehalten
 
-    // Wie einstaende, dazu die ganz verkauften Positionen. Teilverkaeufe stehen an der gehaltenen Position (reduziert).
+    // Like einstaende, plus the completely sold positions. Partial sales are on the held position (reduziert).
     fun einstiege(
         geschaefte: List<Geschaeft>, kurs: (String, Long) -> Double?, aktuell: (String) -> Double?,
         faktor: (String, Long, Long) -> Double = SplitFaktoren::zwischen,
@@ -241,18 +241,18 @@ object CopyUebersicht {
     ): Einstiege {
         val lauf = LinkedHashMap<Pair<String, String>, Lauf>()
         val zu = LinkedHashMap<Pair<String, String>, Lauf>()
-        // Verkaeufe ohne Kauf davor (ab verkaufAb). Je Person und Aktie gibt es am Ende hoechstens einen Eintrag:
-        // Ein spaeterer Kauf loest diesen hier ab, Verkaeufe nach einer abgeschlossenen Runde zaehlen zu ihr.
+        // Sales without a prior purchase (from verkaufAb). Per person and stock there is at most one entry in the end:
+        // a later purchase supersedes this one, sales after a completed round count toward that round.
         val nur = LinkedHashMap<Pair<String, String>, Lauf>()
         for (g in geschaefte.sortedWith(compareBy<Geschaeft> { it.datum }.thenByDescending { it.kauf })) {
             if (g.betrag <= 0) continue
             val k = g.person to g.symbol
             val f = faktor(g.symbol, g.datum, Long.MAX_VALUE).takeIf { it > 0 && it.isFinite() } ?: 1.0
-            // Gemeldeter Preis in heutiger Stueckelung gegen den bereinigten Schlusskurs des Tages. Weicht er trotz der
-            // bekannten Splits deutlich ab (Splitdaten fehlen oder sind unvollstaendig, etwa nach mehreren Zusammenlegungen
-            // oder einem Kuerzelwechsel), gilt der Schlusskurs. Der Betrag bleibt: Er ist echtes Geld, nur der Preis steht in
-            // der alten Stueckelung; Betrag durch Schlusskurs ergibt die Stueckzahl von heute. Laesst sich der Preis gar
-            // nicht pruefen (kein Schlusskurs und keine Splitdaten), zaehlt das Geschaeft wie eines ohne Preis.
+            // Reported price in today's share basis against the adjusted closing price of the day. If it deviates considerably despite
+            // the known splits (split data missing or incomplete, e.g. after several reverse splits
+            // or a ticker change), the closing price applies. The amount stays: it is real money, only the price is in
+            // the old share basis; amount divided by closing price gives today's unit count. If the price cannot be checked
+            // at all (no closing price and no split data), the transaction counts like one without a price.
             val roh = g.preis?.takeIf { it > 0 }?.let { it / f }
             val schluss = if (roh != null || g.kauf) kurs(g.symbol, g.datum)?.takeIf { it > 0 } else null
             val unerklaert = roh != null && schluss != null && (roh / schluss < PREIS_MIN || roh / schluss > PREIS_MAX)
@@ -303,7 +303,7 @@ object CopyUebersicht {
                 l.verkauftAm = g.datum
                 if (preis != null) { l.vkBetrag += betrag; l.vkStueck += betrag / preis } else l.vkOhnePreis = true
                 if (anteil >= 1 - REST) {
-                    // Runde beendet: Der Stand vor dem letzten Verkauf bleibt als verkaufte Position stehen
+                    // Round ended: the state before the last sale stays as a sold position
                     lauf.remove(k)
                     zu[k] = l
                 } else l.mal(1 - anteil)
@@ -311,7 +311,7 @@ object CopyUebersicht {
         }
         val heute = HashMap<String, Double?>()
         fun aus(k: Pair<String, String>, l: Lauf, verkauft: Boolean): Einstand? {
-            // Ohne pruefbaren Kauf, aber mit gemeldeten Preisen: ein Einstand mit dem gemeldeten Preis, als ungeprueft gekennzeichnet
+            // Without a checkable purchase but with reported prices: a cost basis with the reported price, marked as unchecked
             if ((l.kaeufe == 0 || l.betrag <= 0) && !verkauft && l.rohBetrag > 0) {
                 val jetzt = heute.getOrPut(k.second) { aktuell(k.second) }?.takeIf { it > 0 } ?: return null
                 val einstieg = l.rohMitKurs / l.rohBetrag
@@ -343,22 +343,22 @@ object CopyUebersicht {
         return Einstiege(lauf.mapNotNull { (k, l) -> aus(k, l, false) }, zu.mapNotNull { (k, l) -> aus(k, l, true) }, ohneKauf)
     }
 
-    // Eine Aktie, die Personen der Gruppe ganz verkauft haben: mittlerer Einstiegskurs der Verkaeufer (nach Betrag
-    // gewichtet), heutiger Kurs dagegen, Tag des letzten Verkaufs. namen: die juengsten Verkaeufer mit ihrem Tag.
+    // A stock that persons of the group have completely sold: average entry price of the sellers (weighted by
+    // amount), today's price against it, day of the last sale. namen: the most recent sellers with their day.
     data class Ausstieg(
         val symbol: String, val einstieg: Double, val aktuell: Double, val abstand: Double, val personen: Int, val letzter: Long,
         val namen: List<Pair<String, Long>> = emptyList(),
     )
 
-    // Eine Aktie, die Personen der Gruppe ohne Kauf davor verkauft haben: Summe, Personen, letzter Verkauf, mittlerer
-    // Verkaufskurs (nur wenn ihn alle Verkaeufer haben) und der heutige Kurs dagegen. namen: die groessten Verkaeufer
-    // mit Betrag und gemeldeter Minderung ihres Bestands.
+    // A stock that persons of the group have sold without a prior purchase: sum, persons, last sale, average
+    // sale price (only if all sellers have it) and today's price against it. namen: the largest sellers
+    // with amount and reported reduction of their holding.
     data class Abgabe(
         val symbol: String, val betrag: Double, val personen: Int, val letzter: Long, val verkaufskurs: Double?, val abstand: Double?,
         val namen: List<Triple<String, Double, Double?>> = emptyList(),
     )
 
-    // Verkaeufe ohne Kauf davor je Aktie, groesste Summe zuerst.
+    // Sales without a prior purchase per stock, largest sum first.
     fun abgaben(l: List<Verkauf>): List<Abgabe> = l.groupBy { it.symbol }.map { (s, v) ->
         val betrag = v.sumOf { it.betrag }
         val stueck = if (v.all { (it.verkaufskurs ?: 0.0) > 0 }) v.sumOf { it.betrag / it.verkaufskurs!! } else 0.0
@@ -370,7 +370,7 @@ object CopyUebersicht {
         )
     }.sortedByDescending { it.betrag }
 
-    // Ganz verkaufte Positionen je Aktie, juengster Verkauf zuerst.
+    // Completely sold positions per stock, most recent sale first.
     fun ausstiege(verkauft: List<Einstand>): List<Ausstieg> = verkauft.filter { it.verkauft }.groupBy { it.symbol }.mapNotNull { (s, l) ->
         val summe = l.sumOf { it.betrag }
         if (summe <= 0) return@mapNotNull null
@@ -380,9 +380,9 @@ object CopyUebersicht {
         Ausstieg(s, ein, jetzt, jetzt / ein - 1, nachTag.size, nachTag.first().verkauftAm, nachTag.take(3).map { it.name to it.verkauftAm })
     }.sortedByDescending { it.letzter }
 
-    // Ein Insidergeschaeft aus einem Register mit eigener Waehrung (BaFin, weitere Laender) fuer die Einstiegsrechnung
-    // einer Aktie. Nur Kaeufe und Verkaeufe am Markt mit Person, Tag und Betrag; die Waehrung der Meldung muss die der
-    // Kurse sein (kursWaehrung), sonst liesse sich der Preis nicht mit dem Kurs vergleichen.
+    // An insider transaction from a register with its own currency (BaFin, further countries) for the entry calculation
+    // of a stock. Only on-market purchases and sales with person, day and amount; the currency of the filing must be that of the
+    // prices (kursWaehrung), otherwise the price could not be compared with the market price.
     fun insiderGeschaeft(
         person: String, symbol: String, kauf: Boolean, verkauf: Boolean, tagIso: String, betrag: Double?, preis: Double?,
         waehrung: String, kursWaehrung: String, anzeigeName: String = person,
@@ -393,28 +393,28 @@ object CopyUebersicht {
         return Geschaeft(person.trim().lowercase(), anzeigeName.trim(), symbol, kauf, t, betrag, preis?.takeIf { it > 0 })
     }
 
-    // Nur die Aktien unter dem Einstiegskurs, groesster Abschlag zuerst. Kaeufe unter einem Tausendstel aller Kaeufe der
-    // Person bleiben weg: Bei Fonds mit Tausenden Positionen stuenden sonst Kleinstposten mit Ausreisserkursen vorn.
+    // Only the stocks below the entry price, largest discount first. Purchases under one thousandth of all purchases of the
+    // person are left out: for funds with thousands of positions, tiny items with outlier prices would otherwise be at the front.
     const val MIN_ANTEIL_EINSTIEG = 0.001
     fun unterEinstieg(e: List<Einstand>): List<Einstand> {
         val summe = e.groupBy { it.person }.mapValues { (_, l) -> l.sumOf { it.betrag } }
         return e.filter { !it.verkauft && it.abstand < 0 && it.betrag >= (summe[it.person] ?: 0.0) * MIN_ANTEIL_EINSTIEG }.sortedBy { it.abstand }
     }
 
-    // Eine Aktie, die unter dem durchschnittlichen Einstiegskurs der Gruppe steht.
-    // namen: die groessten Kaeufer (nach Betrag) mit ihrem eigenen Abstand zum Einstiegskurs und dem verkauften Anteil
+    // A stock that trades below the group's average entry price.
+    // namen: the largest buyers (by amount) with their own distance to the entry price and the sold share
     data class Abschlag(
         val symbol: String, val einstieg: Double, val aktuell: Double, val abstand: Double, val kaeufer: Int, val betrag: Double,
         val namen: List<Triple<String, Double, Double>> = emptyList(),
-        // Ein Preis liess sich nicht pruefen: die Zeile gehoert unter "Kurs nicht vergleichbar"
+        // A price could not be checked: the line belongs under "Kurs nicht vergleichbar"
         val ungeprueft: Boolean = false,
     )
 
-    // Durchschnittlicher Einstiegskurs der Gruppe je Aktie: die Einstiegskurse der Personen, gewichtet nach ihrem
-    // Betrag. Gezeigt werden die Aktien unter diesem Durchschnitt, groesster Abschlag zuerst.
-    // Ganz verkaufte Positionen zaehlen nicht mit.
-    // Gibt es zu einer Aktie Einstaende mit geprueftem Preis, zaehlen nur sie; sonst steht sie mit den gemeldeten Preisen und der
-    // Kennzeichnung ungeprueft da (Runde11.aufteilen setzt sie unter "Kurs nicht vergleichbar").
+    // Average entry price of the group per stock: the entry prices of the persons, weighted by their
+    // amount. The stocks below this average are shown, largest discount first.
+    // Completely sold positions are not counted.
+    // If a stock has cost bases with a checked price, only those count; otherwise it is listed with the reported prices and the
+    // marking unchecked (Runde11.aufteilen puts it under "Kurs nicht vergleichbar").
     fun abschlaege(e: List<Einstand>): List<Abschlag> = e.filter { !it.verkauft }.groupBy { it.symbol }.mapNotNull { (s, alle) ->
         val l = alle.filter { !it.ungeprueft }.ifEmpty { alle }
         val summe = l.sumOf { it.betrag }
@@ -429,11 +429,11 @@ object CopyUebersicht {
         )
     }.sortedBy { it.abstand }
 
-    // Investoren (13F): gemeldete Bestaende des letzten Quartals und die Veraenderung gegenueber dem Vorquartal als
-    // Kaeufe und Verkaeufe. Preis ist der Kurs zum Quartalsende (Wert durch Stueck), Zeitraeume laufen nach dem Tag der
-    // Meldung. Nur Aktien mit Kuerzel.
-    // Splits zwischen den beiden Stichtagen (faktor) rechnen die Stueckzahl des Vorquartals auf die neue Stueckelung um,
-    // sonst waere der Sprung ein Kauf.
+    // Investors (13F): reported holdings of the last quarter and the change compared with the previous quarter as
+    // purchases and sales. Price is the price at quarter end (value divided by units), periods run by the day of the
+    // filing. Only stocks with a ticker.
+    // Splits between the two reporting dates (faktor) convert the unit count of the previous quarter to the new share basis,
+    // otherwise the jump would be a purchase.
     fun ausInvestoren(
         liste: List<Investoren.Investor>, symbol: (String) -> String = { it },
         faktor: (String, Long, Long) -> Double = SplitFaktoren::zwischen,
@@ -453,9 +453,9 @@ object CopyUebersicht {
             val gemeldet = tag(q.eingereicht)
             for (s in jetzt.keys + vorher.keys) {
                 val n = jetzt[s]?.first ?: 0.0
-                // Wer das Papier noch haelt, dessen Vorbestand zaehlt in der Stueckelung des neuen Stichtags
+                // Those who still hold the security have their prior holding counted in the share basis of the new reporting date
                 val a = (vorher[s]?.first ?: 0.0) * (if (n > 0) faktor(s, vorStichtag, stichtag).takeIf { it > 0 && it.isFinite() } ?: 1.0 else 1.0)
-                // Preis zum Stichtag, bei verkauften Werten der des Vorquartals
+                // Price at the reporting date, for sold securities that of the previous quarter
                 val preis = jetzt[s]?.let { it.second / it.first } ?: vorher[s]?.let { it.second / it.first } ?: continue
                 val delta = n - a
                 if (Math.abs(delta) <= a * 0.005 || delta == 0.0) continue
@@ -465,8 +465,8 @@ object CopyUebersicht {
         return trades to bestand
     }
 
-    // Calls und Puts der Investoren (13F) je Basiswert, jeweils mit Gesamtwert in Dollar und groessten Haltern.
-    // Calls stehen vor Puts, innerhalb gleicher Art nach Wert absteigend.
+    // Calls and puts of the investors (13F) per underlying, each with total value in dollars and largest holders.
+    // Calls come before puts, within the same type by value descending.
     fun optionenAusInvestoren(
         liste: List<Investoren.Investor>,
         symbol: (String) -> String = { it },
@@ -492,8 +492,8 @@ object CopyUebersicht {
         }
     }
 
-    // Insider an US-Boersen (Form 4): Kaeufe und Verkaeufe mit Preis; als Bestand der Stand nach dem letzten Geschaeft
-    // je Person und Aktie, bewertet mit dessen Preis.
+    // Insiders on US exchanges (Form 4): purchases and sales with price; as holding the state after the last transaction
+    // per person and stock, valued at its price.
     fun ausInsidern(liste: List<SecInsider.Geschaeft>, symbol: (String) -> String = { it }): Pair<List<Geschaeft>, List<Bestand>> {
         val trades = ArrayList<Geschaeft>()
         val bestand = HashMap<Pair<String, String>, Pair<String, Triple<String, Double, Double>>>()
@@ -505,14 +505,14 @@ object CopyUebersicht {
             val nach = g.nach
             if (nach != null && nach > 0 && g.preis > 0) {
                 val k = key to s
-                // neuestes Geschaeft zaehlt; bei gleichem Tag das spaetere in der Liste
+                // the latest transaction counts; on the same day the later one in the list
                 val alt = bestand[k]
                 if (alt == null || g.d >= alt.second.first) bestand[k] = g.p to Triple(g.d, nach, g.preis)
             }
         }
         val alle = bestand.map { (k, v) -> Bestand(k.first, v.first, k.second, v.second.second * v.second.third) }
-        // Beteiligungsketten (Konzern, Zwischenholding, Tochter) melden dieselben Aktien mehrfach: je Aktie zaehlt von den
-        // Gesellschaften nur die groesste Meldung (Runde 9a, 2519)
+        // Ownership chains (group, intermediate holding, subsidiary) report the same shares several times: per stock, of the
+        // companies only the largest filing counts (round 9a, 2519)
         return trades to Runde9a.ketteBereinigt(alle, { it.symbol }, { it.name }, { it.wert })
     }
 

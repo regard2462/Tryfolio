@@ -8,14 +8,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.78: Sprache je Nachrichtenquelle und der Schalter „Nur englische Quellen“.
+// 0.78: language per news source and the switch „Nur englische Quellen“ (only English sources).
 class Fassung078SpracheTest {
 
     private fun alle(deutsch: Boolean) = Rss.eingebaut(deutsch) + Rss.mitSchluessel("g", "f", "a")
 
     private fun host(q: Rss.Quelle) = java.net.URI(q.adresse).host.orEmpty().lowercase()
 
-    // Deutschsprachige Herausgeber, deren Adresse nicht auf .de oder .at endet (cash.ch ist ein Schweizer Portal).
+    // German-language publishers whose address does not end in .de or .at (cash.ch is a Swiss portal).
     private val deutschOhneLandesendung = setOf("handelsblatt.com", "cash.ch", "faz.net", "nzz.ch", "srf.ch", "finma.ch")
 
     private val deutscheSchluessel = setOf(
@@ -39,7 +39,7 @@ class Fassung078SpracheTest {
         }
     }
 
-    // Ohne feste Sprache sind genau die Quellen, deren Adresse der Sprache der App folgt.
+    // Without a fixed language are exactly the sources whose address follows the app's language.
     @Test
     fun neutralSindGenauDieQuellenMitAdresseJeSprache() {
         val en = alle(false).associateBy { it.schluessel }
@@ -73,9 +73,9 @@ class Fassung078SpracheTest {
         assertEquals(deutscheSchluessel, (quellen - bleibt.toSet()).map { it.schluessel }.toSet())
         assertTrue(bleibt.all { it.sprache.isEmpty() || it.sprache == "en" })
         assertEquals(deutscheSchluessel, Rss.NICHT_ENGLISCH)
-        // Aus: nichts faellt weg
+        // Off: nothing is dropped
         assertEquals(quellen, Rss.nurEnglisch(quellen, false))
-        // Andere Sprachen zaehlen als nicht englisch
+        // Other languages count as not English
         val fr = Rss.Quelle("x", "X", "https://example.org/rss", Rss.Kategorie.MAERKTE, Rss.Anbieter.PRESSE, sprache = "fr")
         assertTrue(Rss.nurEnglisch(listOf(fr), true).isEmpty())
     }
@@ -95,12 +95,12 @@ class Fassung078SpracheTest {
         val eigen = Rss.eigene("Mein Feed", "https://beispiel.de/feed.xml")
         assertEquals("", eigen.sprache)
         val basis = Rss.nurEnglisch(alle(false), true) + eigen
-        // Die Adresse einer ausgeblendeten festen Quelle ist als eigener Zugang eine eigene Quelle
+        // The address of a hidden fixed source is its own source as own access method
         val zugaenge = EigenerFeed.quellen(listOf(EigenerFeed.Feed("k", "F", zugaenge = listOf(EigenerFeed.Zugang("n-tv", ntv)))), basis)
         assertEquals(1, zugaenge.size)
         assertEquals("", zugaenge[0].sprache)
         assertEquals(listOf(eigen) + zugaenge, Rss.nurEnglisch(listOf(eigen) + zugaenge, true))
-        // Ihre Schlagzeilen bleiben auch im gespeicherten Stand
+        // Their headlines stay in the stored state too
         val e = Rss.Eintrag("Titel", "https://www.n-tv.de/a", 1L, quellen = setOf(zugaenge[0].schluessel))
         assertEquals(listOf(e), Rss.ohneNichtEnglische(listOf(e)))
     }
@@ -120,7 +120,7 @@ class Fassung078SpracheTest {
         assertTrue(en.nurEnglischeQuellen)
         assertFalse(en.copy(newsNurEnglisch = false).nurEnglischeQuellen)
         assertFalse(de.nurEnglischeQuellen)
-        // Auf Deutsch bleibt die Liste, wie sie ist
+        // In German the list stays as it is
         val quellen = alle(true)
         assertEquals(quellen, Rss.nurEnglisch(quellen, de.nurEnglischeQuellen))
         assertTrue(Rss.nurEnglisch(alle(false), en.nurEnglischeQuellen).none { it.sprache == "de" })

@@ -17,9 +17,9 @@ import platform.CoreCrypto.kCCSuccess
 import java.security.GeneralSecurityException
 
 /*
- * Ersatz fuer javax.crypto.Cipher mit AES in den Arten, die der gemeinsame Code nutzt (verschluesselte PDFs):
- * AES/CBC/NoPadding, AES/CBC/PKCS5Padding und AES/ECB/... ueber CCCrypt aus CommonCrypto. Daten werden gesammelt
- * und in doFinal in einem Schritt verarbeitet.
+ * Substitute for javax.crypto.Cipher with AES in the modes that the shared code uses (encrypted PDFs):
+ * AES/CBC/NoPadding, AES/CBC/PKCS5Padding and AES/ECB/... via CCCrypt from CommonCrypto. Data is collected
+ * and processed in one step in doFinal.
  */
 
 open class BadPaddingException(message: String? = null) : GeneralSecurityException(message)

@@ -10,17 +10,17 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /*
- * Beschriftung der Schwelle im Verlauf (Trends, "Aus 1.000 € wären …"): Das Rechteck der Zahl beruehrt die Linie nie.
- * Die Pruefung ist unabhaengig von der Huelle: Sie tastet jede Strecke der Linie dicht ab und prueft jeden Abtastpunkt gegen das Rechteck.
- * Alle Verlaeufe erfunden.
+ * Labelling of the threshold in the history (trends, "Aus 1.000 € wären …"): the rectangle of the number never touches the line.
+ * The check is independent of the envelope: it samples every segment of the line densely and checks each sample point against the rectangle.
+ * All histories invented.
  */
 class Fassung086VerlaufPlatzTest {
     private val breite = 640f
-    private val oben = 38f          // Band oben: Zeile 32 plus 3 dp Luft fuer den Punkt am Linienende
+    private val oben = 38f          // Band at the top: row 32 plus 3 dp of air for the dot at the end of the line
     private val hoeheGesamt = 156f
-    private val textB = 78f         // Zahl "1.000 €" samt Flaeche
+    private val textB = 78f         // Number "1.000 €" including area
     private val textH = 32f
-    private val halb = 2f           // halbe Liniendicke (2 dp = 4 px bei Dichte 2)
+    private val halb = 2f           // half line width (2 dp = 4 px at density 2)
 
     private class Fall(val name: String, val werte: List<Double>)
 
@@ -43,14 +43,14 @@ class Fassung086VerlaufPlatzTest {
         val ys = FloatArray(werte.size) { y(werte[it]) }
         val h = VerlaufHuelle(breite.toInt())
         h.linie(xs, ys)
-        // letzter Wert oben rechts und der Punkt am Linienende
+        // last value top right and the dot at the end of the line
         h.rechteck(breite - 80f, 0f, breite, textH)
         h.rechteck(xs.last() - 6f - 0f, ys.last() - 6f, xs.last(), ys.last() + 6f)
         val st = VerlaufPlatz.stelle(h, breite, textB, textH, y(1000.0), 2f, unten, hoeheGesamt + 4f, 4f, 8f)
         return Triple(xs, ys, st)
     }
 
-    // Tastet die Linie ab: beruehrt sie das Rechteck (mit halber Liniendicke Luft)?
+    // Samples the line: does it touch the rectangle (with half a line width of air)?
     private fun linieBeruehrt(xs: FloatArray, ys: FloatArray, l: Float, t: Float, r: Float, b: Float): Boolean {
         for (i in 1 until xs.size) {
             val n = ceil(max(abs(xs[i] - xs[i - 1]), abs(ys[i] - ys[i - 1])) * 4).toInt().coerceAtLeast(1)
@@ -68,7 +68,7 @@ class Fassung086VerlaufPlatzTest {
         for (f in faelle) for (unten in listOf(false, true)) {
             val (xs, ys, st) = huelleUndStelle(f.werte, unten)
             if (st.ausserhalb) {
-                // Fallback: links im freien Band, die Linie verlaeuft dort nie
+                // Fallback: left in the free band, the line never runs there
                 assertTrue(f.name, textH + halb <= oben)
                 assertFalse(f.name + " Band", linieBeruehrt(xs, ys, 0f, 0f, textB, textH))
             } else {
@@ -79,7 +79,7 @@ class Fassung086VerlaufPlatzTest {
 
     @Test
     fun endbeschriftungImBandBeruehrtDieLinieNie() {
-        // Die Linie beginnt unterhalb des Bands: nie in Zeilen der Endzahl (0 bis textH) samt Punkt am Ende
+        // The line starts below the band: never in rows of the final number (0 to textH) including the dot at the end
         for (f in faelle) {
             val lo = min(f.werte.min(), 1000.0); val hi = max(f.werte.max(), 1000.0)
             val yMin = oben + (hoeheGesamt - oben) * (1f - ((f.werte.max() - lo) / (hi - lo)).toFloat())
@@ -89,7 +89,7 @@ class Fassung086VerlaufPlatzTest {
 
     @Test
     fun freiheitAmLinkenRandWennMoeglich() {
-        // Verlauf weit weg von der Schwelle: Zahl steht ganz links direkt an der Schwelle
+        // History far from the threshold: the number is at the far left directly at the threshold
         val werte = glatt(60) { 1000.0 + 40 + it }
         val (_, _, st) = huelleUndStelle(werte, false)
         assertTrue(!st.ausserhalb && st.x == 0f)

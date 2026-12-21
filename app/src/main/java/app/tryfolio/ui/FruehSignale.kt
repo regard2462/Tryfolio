@@ -41,14 +41,14 @@ import app.tryfolio.engine.Tendenz
 import app.tryfolio.i18n.S
 import kotlin.math.abs
 
-// Lager und Wirtschaftsdaten aus oeffentlichen Quellen: als Abschnitt im Reiter "Ausblick" der Maerkte
-// und als kleine Karte auf der Wertpapierseite betroffener Werte (Oel, Gas, Getreide, Fluglinien, Oel- und
-// Gasfirmen). Jeder Eintrag nutzt die volle Breite: Name mit Wert, Satz, Tendenz, bei Bedarf Balken mit Legende.
-// Die Grenzen solcher Daten stehen im Info-Blatt, nicht als Textwand auf der Seite. Unter jedem Signal steht
-// "Im Preis?" (ui/ImPreis.kt): die Schaetzung aus der Geschichte oder die Bewegung seit der Meldung.
+// Inventories and economic data from public sources: as a section in the "Ausblick" (Outlook) tab of the markets
+// and as a small card on the security page of affected securities (oil, gas, grain, airlines, oil and
+// gas companies). Each entry uses the full width: name with value, sentence, tendency, if needed bar with legend.
+// The limits of such data are in the info sheet, not as a wall of text on the page. Below each signal is
+// "Im Preis?" (Priced in?) (ui/ImPreis.kt): the estimate from history or the move since the filing.
 
-// Name links, Wert rechtsbuendig in derselben Zeile; passt beides nicht nebeneinander, bricht der Name um und der
-// Wert bleibt rechts (ZeilenLayout). Der Wert bricht nie um und bleibt in voller Schriftgroesse.
+// Name on the left, value right-aligned on the same line; if both do not fit side by side, the name wraps and the
+// value stays on the right (ZeilenLayout). The value never wraps and stays at full font size.
 @Composable
 internal fun NameUndWert(name: String, wert: String, modifier: Modifier = Modifier, wertFarbe: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified) {
     val stil = MaterialTheme.typography.titleSmall
@@ -80,8 +80,8 @@ internal fun NameUndWert(name: String, wert: String, modifier: Modifier = Modifi
     }
 }
 
-// Abschnitt im Reiter "Ausblick": je Signal ein Eintrag mit Name, Wert, Satz und Tendenz; ein Tipp zeigt Balken,
-// Erklaerung und Quelle. Die EU-Gasspeicher erscheinen nur mit eigenem kostenlosem Zugang, sonst als Hinweis darauf.
+// Section in the "Ausblick" tab: per signal an entry with name, value, sentence and tendency; a tap shows bar,
+// explanation and source. The EU gas storage appears only with the user's own free access, otherwise as a note about it.
 @Composable
 internal fun FruehSignaleAbschnitt(state: AppState, oeffnen: (String) -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -89,7 +89,7 @@ internal fun FruehSignaleAbschnitt(state: AppState, oeffnen: (String) -> Unit) {
     LaunchedEffect(settings.keyAgsi) {
         signale = runCatching { state.fruehSignale(Fruehindikatoren.AUSBLICK) }.getOrNull().orEmpty()
     }
-    // Im Preis? erst nach den Signalen, damit die Lager schon geladen sind
+    // Priced in? only after the signals, so that the inventories are already loaded
     var preis by remember { mutableStateOf<Map<String, Fruehindikatoren.ImPreis>>(emptyMap()) }
     var preisGeladen by remember { mutableStateOf(false) }
     LaunchedEffect(settings.keyAgsi, signale != null) {
@@ -101,11 +101,11 @@ internal fun FruehSignaleAbschnitt(state: AppState, oeffnen: (String) -> Unit) {
     val s = signale
     Column(Modifier.fillMaxWidth()) {
         MarktInfoKopf(S.fiTitel, S.fiInfo)
-        // Rezessionswahrscheinlichkeit aus der Zinskurve (New York Fed), sofort aus dem Datenbuendel, ui/RezessionsSignal.kt
+        // Recession probability from the yield curve (New York Fed), immediately from the data bundle, ui/RezessionsSignal.kt
         NyFedZeile(state)
-        // Laufende Schaetzung des US-Wachstums (GDPNow der Atlanta Fed), ui/GdpNowZeile.kt
+        // Running estimate of US growth (Atlanta Fed GDPNow), ui/GdpNowZeile.kt
         GdpNowZeile(state)
-        // El Nino und La Nina mit typischer Wirkung auf Rohstoffpreise, ui/EnsoAusblick.kt
+        // El Niño and La Niña with typical effect on commodity prices, ui/EnsoAusblick.kt
         EnsoZeile(state, oeffnen)
         when {
             s == null -> EmptyHint(S.trLaedt)
@@ -124,15 +124,15 @@ internal fun FruehSignaleAbschnitt(state: AppState, oeffnen: (String) -> Unit) {
                         k == Fruehindikatoren.GAS_EU && settings.keyAgsi.isBlank() -> FruehOhneZugang { oeffnen("zugaenge") }
                     }
                 }
-                // Lager der Metallboersen: LME mit Bestaenden, COMEX im Browser
+                // Inventories of the metal exchanges: LME with stocks, COMEX in the browser
                 MetallLagerLinks(state)
             }
         }
     }
 }
 
-// Karte auf der Wertpapierseite: nur, wenn es zum Wert ein Signal gibt. Bei Oel stehen alle Lager mit Balken offen,
-// darunter die staatliche Reserve als Satz.
+// Card on the security page: only if there is a signal for the security. For oil all inventories are open with bar,
+// below them the government reserve as a sentence.
 @Composable
 internal fun FruehSignalKarte(state: AppState, symbol: String, branche: String, onOpenRoute: (String) -> Unit) {
     val schluessel = remember(symbol, branche) { Fruehindikatoren.zuWert(app.tryfolio.engine.Rohstoffe.schluessel(symbol), branche, symbol) }
@@ -157,7 +157,7 @@ internal fun FruehSignalKarte(state: AppState, symbol: String, branche: String, 
     if (Fruehindikatoren.GAS_EU in s) QuellenMelden(NennQuellen.GIE)
     if (Fruehindikatoren.DUERRE in s) QuellenMelden(NennQuellen.DROUGHT)
     Column(Modifier.fillMaxWidth()) {
-        // Bei Rohstoffen die Lager selbst, bei Aktien ein Signal fuer ihre Branche
+        // For commodities the inventories themselves, for stocks a signal for their sector
         MarktInfoKopf(if (app.tryfolio.engine.Rohstoffe.schluessel(symbol) != null) S.fiTitel else S.fiBrancheTitel, S.fiInfo)
         var offen by remember { mutableStateOf<String?>(null) }
         for (k in schluessel) {
@@ -182,8 +182,8 @@ internal fun FruehSignalKarte(state: AppState, symbol: String, branche: String, 
     }
 }
 
-// Ein Eintrag ueber die volle Breite: Name mit Wert, Satz und Tendenz. mitBalken: der Balken mit Enden und Legende
-// steht immer offen (Wertpapierseite), sonst erst nach dem Tipp. Aufgeklappt: Stichtag (ohne Balken) und Erklaerung.
+// An entry across the full width: name with value, sentence and tendency. mitBalken: the bar with ends and legend
+// is always open (security page), otherwise only after the tap. Expanded: reference date (without bar) and explanation.
 @Composable
 private fun FruehZeile(state: AppState, x: Signal, auf: Boolean, mitBalken: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -198,10 +198,10 @@ private fun FruehZeile(state: AppState, x: Signal, auf: Boolean, mitBalken: Bool
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).animateContentSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         NameUndWert(S.fiName(k), fiWert(x))
         Text(fiSatz(x), style = MaterialTheme.typography.bodySmall, color = grau)
-        // [0912] Revision desselben Zeitraums und Stand von vor etwa einem Monat aus der lokalen Ablage
+        // [0912] Revision of the same period and snapshot from about a month ago from the local store
         val revision = versionsRevision(state, app.tryfolio.engine.Versionsstaende.makro("fi", k, x.stand.toString()), x.wert) { fiWert(x.copy(wert = it)) }
         val rueck = versionsRueck(state, "fi:$k", x.wert) { fiWert(x.copy(wert = it)) }
-        // Eine Zeile: die Revision des Zeitraums geht dem Rueckblick auf den Vormonat vor
+        // One line: the revision of the period takes precedence over the look back to the previous month
         if (revision != null) VersionsText(app.tryfolio.i18n.Versionen0912Texte.t("revidiert", revision.von, revision.auf), Modifier)
         else if (rueck != null) VersionsText(app.tryfolio.i18n.Versionen0912Texte.vor(rueck.tage, rueck.text), Modifier)
         TendenzZeile(tendenz, Modifier.padding(top = 2.dp), ausblickStaerke(k))
@@ -261,7 +261,7 @@ private fun FruehZeile(state: AppState, x: Signal, auf: Boolean, mitBalken: Bool
     }
 }
 
-// Eine Legendenzeile: kleines gezeichnetes Zeichen links, Text rechts daneben.
+// A legend line: small drawn symbol on the left, text to the right of it.
 @Composable
 private fun LegendeZeile(zeichen: DrawScope.() -> Unit, inhalt: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -271,7 +271,7 @@ private fun LegendeZeile(zeichen: DrawScope.() -> Unit, inhalt: @Composable RowS
     }
 }
 
-// Hinweis bei fehlendem kostenlosem Zugang; ein Tipp oeffnet die Zugaenge.
+// Note when free access is missing; a tap opens the accesses.
 @Composable
 private fun FruehOhneZugang(onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -283,7 +283,7 @@ private fun FruehOhneZugang(onClick: () -> Unit) {
     }
 }
 
-// Farben von Balken und Legende, damit beide gleich aussehen.
+// Colors of bar and legend, so that both look the same.
 private class BalkenFarben(val bahn: Color, val bereich: Color, val strich: Color, val rand: Color)
 
 @Composable
@@ -294,8 +294,8 @@ private fun balkenFarben() = BalkenFarben(
     rand = MaterialTheme.colorScheme.surface,
 )
 
-// Fuenfjahresbereich als Bahn: heller Bereich von Tief bis Hoch der Vorjahre, Strich beim Schnitt, Punkt beim Stand
-// in der Farbe der Tendenz.
+// Five-year range as a track: light area from low to high of the previous years, stroke at the average, dot at the current level
+// in the color of the tendency.
 @Composable
 private fun BandBalken(wert: Double, b: Fruehindikatoren.Band, farbe: Color, modifier: Modifier) {
     val f = balkenFarben()
@@ -315,7 +315,7 @@ private fun BandBalken(wert: Double, b: Fruehindikatoren.Band, farbe: Color, mod
     }
 }
 
-// Satz zum Signal in der Sprache der Oberflaeche.
+// Sentence on the signal in the UI language.
 private fun fiSatz(x: Signal): String {
     val a = x.abweichung ?: 0.0
     return when (x.schluessel) {
@@ -330,7 +330,7 @@ private fun fiSatz(x: Signal): String {
     }
 }
 
-// Zahl in der Einheit des Signals (ohne Einheit fuer den Bereich unter dem Balken).
+// Number in the unit of the signal (without unit for the range below the bar).
 private fun fiZahl(k: String, v: Double): String = when (k) {
     Fruehindikatoren.GAS_US, Fruehindikatoren.ERSTANTRAEGE -> Fmt.num(v, 0)
     Fruehindikatoren.GAS_EU, Fruehindikatoren.DUERRE -> Fmt.num(v, 0) + " %"
@@ -338,7 +338,7 @@ private fun fiZahl(k: String, v: Double): String = when (k) {
     else -> Fmt.num(v / 1_000, 1)
 }
 
-// Stand mit Einheit.
+// Level with unit.
 internal fun fiWert(x: Signal): String = when (x.schluessel) {
     Fruehindikatoren.GAS_US -> S.fiMrdKubikfuss(Fmt.num(x.wert, 0))
     Fruehindikatoren.GAS_EU -> Fmt.num(x.wert, 1) + " %"
@@ -348,7 +348,7 @@ internal fun fiWert(x: Signal): String = when (x.schluessel) {
     else -> S.fiMioBarrel(Fmt.num(x.wert / 1_000, 1))
 }
 
-// Aenderung zur Vorwoche mit Vorzeichen und Einheit.
+// Change versus the previous week with sign and unit.
 private fun fiAenderung(k: String, d: Double): String {
     val z = if (d > 0) "+" else if (d < 0) "−" else "±"
     return z + when (k) {

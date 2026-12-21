@@ -1,16 +1,16 @@
 package app.tryfolio.engine
 
-// Links zu einem Ereignis einer Aktie (Quartalszahlen, Hauptversammlung, Kapitalmarkttag): die Investor-Relations-Seite der
-// Firma, sonst ihre Webseite, bei US-Werten dazu die Meldungen bei der SEC. Es werden nur Adressen genutzt, die die Datenquelle
-// der Firma nennt: keine geratenen Webcast-Adressen, keine Suchmaschinen.
+// Links to an event of a stock (quarterly figures, annual general meeting, capital markets day): the company's investor relations page,
+// otherwise its website, for US securities additionally the filings at the SEC. Only addresses the company's data source
+// names are used: no guessed webcast addresses, no search engines.
 object EreignisLink {
 
     enum class Art { IR, FIRMA, SEC }
 
     class Link(val art: Art, val adresse: String, val host: String)
 
-    // Adresse aus einer Quelle: nur http und https, ohne Leerzeichen, mit einem Rechnernamen mit Punkt. Ohne Schema gilt https,
-    // aus http wird https (Browser warnen sonst vor einer unsicheren Seite; die Quellen nennen oft noch alte http-Adressen).
+    // Address from a source: only http and https, without spaces, with a host name containing a dot. Without scheme https applies,
+    // http becomes https (browsers otherwise warn of an insecure page; the sources often still name old http addresses).
     fun adresse(roh: String?): String? {
         val t = roh?.trim().orEmpty()
         if (t.isEmpty() || t.any { it.isWhitespace() }) return null
@@ -24,21 +24,21 @@ object EreignisLink {
         return if (h.contains('.') && h.all { it.isLetterOrDigit() || it == '.' || it == '-' }) a else null
     }
 
-    // Rechnername einer Adresse ohne „www.“, klein geschrieben.
+    // Host name of an address without „www.“, lowercase.
     fun host(adresse: String): String? =
         adresse.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
             .removePrefix("www.").lowercase().takeIf { it.isNotBlank() }
 
-    // Firmenseite der SEC (alle Meldungen) zu einer CIK.
+    // SEC company page (all filings) for a CIK.
     fun secAdresse(cik: String): String =
         "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + cik.trimStart('0').padStart(10, '0') + "&type=&dateb=&owner=include&count=40"
 
-    // Alte Investor-Relations-Rechner, die es nur noch ohne gueltiges Zertifikat gibt (zum Beispiel phx.corporate-ir.net bei
-    // NVIDIA): sie laden nicht mehr, dann gilt die Firmenwebseite.
+    // Old investor relations hosts that now only exist without a valid certificate (for example phx.corporate-ir.net at
+    // NVIDIA): they no longer load, then the company website applies.
     fun veralteterIrHost(host: String): Boolean = host == "corporate-ir.net" || host.endsWith(".corporate-ir.net")
 
-    // Adresse einer Investor-Relations-Seite: Rechnername mit investor, investors oder ir vorn, oder ein erster Pfadteil wie
-    // /investors oder /investor-relations. Eine Startseite zaehlt nicht.
+    // Address of an investor relations page: host name with investor, investors or ir in front, or a first path part like
+    // /investors or /investor-relations. A home page does not count.
     fun istIrAdresse(adresse: String): Boolean {
         val h = host(adresse) ?: return false
         if (h.substringBefore('.') in setOf("investor", "investors", "ir")) return true
@@ -46,9 +46,9 @@ object EreignisLink {
         return pfad == "ir" || Regex("^investors?([-_]relations)?$").matches(pfad)
     }
 
-    // Reihenfolge: Investor-Relations-Seite, sonst Firmenwebseite, sonst nichts; bei bekannter CIK zusaetzlich die SEC.
-    // wikidata: Webseite aus dem Eintrag der Firma bei Wikidata (P856), nur wenn die Quelle der Firma keine nennt. Eine Webseite,
-    // die eindeutig eine Investor-Relations-Seite ist, steht als solche da, jede andere als Firmenwebseite.
+    // Order: investor relations page, otherwise company website, otherwise nothing; with a known CIK additionally the SEC.
+    // wikidata: website from the company's entry at Wikidata (P856), only if the company's source names none. A website
+    // that is clearly an investor relations page is listed as such, every other one as company website.
     fun links(irWebsite: String?, website: String?, cik: String?, wikidata: String? = null): List<Link> {
         val aus = ArrayList<Link>()
         fun brauchbar(a: String?) = adresse(a)?.takeIf { host(it)?.let(::veralteterIrHost) != true }

@@ -11,13 +11,13 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.time.LocalDate
 
-// Staatsgeld einer Firma: was sie vom Staat als Auftraggeber (oeffentliche Auftraege) und als Foerderer (Zuschuesse, Zahlungen,
-// Kredite) bekommt. Reines Lesen und Rechnen, ohne Netz; die Abrufe stehen in StaatsgeldAbruf.
-//   USA:  USAspending.gov (gemeinfrei), Verpflichtungen je Monat ueber den Empfaenger der Muttergesellschaft samt Toechtern.
-//   EU:   TED (Zuschlagsbekanntmachungen mit Gewinner), nur Zuschlaege, deren Gewinner alle zur Firma gehoeren.
-//   UK:   Contracts Finder (Open Government Licence), nur Zuschlaege an genau einen Lieferanten, der zur Firma gehoert.
-//   EU-Haushalt: Financial Transparency System der EU-Kommission, mitgeliefert (firmen/staatsgeld-eu.json).
-// Zuordnung wie bei den Emissionen (FirmaName): lieber kein Treffer als ein falscher.
+// A company's government money: what it gets from the state as a client (public contracts) and as a funder (grants, payments,
+// loans). Pure reading and calculation, without network; the fetches are in StaatsgeldAbruf.
+//   USA: USAspending.gov (public domain), obligations per month via the recipient of the parent company including subsidiaries.
+//   EU: TED (contract award notices with winner), only awards whose winners all belong to the company.
+//   UK: Contracts Finder (Open Government Licence), only awards to exactly one supplier that belongs to the company.
+//   EU budget: the EU Commission's Financial Transparency System, bundled (firmen/staatsgeld-eu.json).
+// Matching as for emissions (FirmaName): better no hit than a wrong one.
 object Staatsgeld {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -27,31 +27,31 @@ object Staatsgeld {
     private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
     private fun JsonElement?.zahl(): Double? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.doubleOrNull ?: it.content.replace(",", "").toDoubleOrNull() }
 
-    // USA, TED, UK; EU ist der Haushalt der EU-Kommission
+    // USA, TED, UK; EU is the budget of the EU Commission
     enum class Quelle { USA, TED, UK, EU }
 
-    // ZUSCHUSS umfasst Zuschuesse, Direktzahlungen und sonstige Hilfen; KREDIT zaehlt nicht in die Summe
+    // ZUSCHUSS covers grants, direct payments and other aid; KREDIT does not count towards the total
     enum class Art { AUFTRAG, ZUSCHUSS, KREDIT }
 
-    // Betrag in der Waehrung der Quelle; monat 1 bis 12, 0 bei Jahressummen; kaeufer: Auftraggeber, wo die Quelle ihn nennt
+    // Amount in the source's currency; monat 1 to 12, 0 for annual totals; kaeufer: contracting authority where the source names it
     class Posten(val quelle: Quelle, val art: Art, val jahr: Int, val monat: Int, val betrag: Double, val waehrung: String, val kaeufer: String = "")
 
-    // Namen der Gewinner und Empfaenger kommen mit HTML-Zeichen aus den Quellen
+    // Names of winners and recipients arrive from the sources with HTML entities
     fun entschluesseln(s: String): String = s.replace("&quot;", "\"").replace("&amp;", "&").replace("&#39;", "'").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").trim()
 
     private fun anfuehrung(s: String): String = Json.encodeToString(kotlinx.serialization.serializer<String>(), s)
 
-    // Rechtsformen aus Europa am Ende eines Namens, die FirmaName nicht kennt (GmbH, SRL, SAS, BV, Sp. z o.o. und aehnliche)
+    // European legal forms at the end of a name that FirmaName does not know (GmbH, SRL, SAS, BV, Sp. z o.o. and similar)
     private val EU_FORMEN = setOf("gmbh", "mbh", "kg", "kgaa", "co", "srl", "sas", "sarl", "bv", "sl", "slu", "oy", "aps", "llp", "ug", "ohg", "sp", "z", "o", "oo", "zoo")
 
-    // Gehoert ein Name aus einer Bekanntmachung zur Firma? Wie FirmaName.passt, nach Abtragen europaeischer Rechtsformen.
+    // Does a name from a notice belong to the company? Like FirmaName.passt, after stripping European legal forms.
     fun passt(name: String, schluessel: List<String>): Boolean {
         val w = name.lowercase().replace(".", "").split(Regex("[\\s,]+")).filter { it.isNotEmpty() }.toMutableList()
         while (w.size > 1 && (w.last() in EU_FORMEN || w.last() == "&")) w.removeAt(w.size - 1)
         return FirmaName.passt(w.joinToString(" "), schluessel)
     }
 
-    // Suchwort einer Firma fuer die Quellen: Woerter des Namens ohne Rechtsform, nur Buchstaben und Ziffern
+    // A company's search term for the sources: words of the name without legal form, only letters and digits
     fun suchwort(name: String): String =
         FirmaName.woerter(name).joinToString(" ") { it.filter { c -> c.isLetterOrDigit() } }.trim()
 
@@ -59,7 +59,7 @@ object Staatsgeld {
 
     const val USA = "https://api.usaspending.gov/api/v2"
 
-    // Auftraege (A bis D), Zuschuesse (02 bis 05), Direktzahlungen (06, 10), Kredite (07, 08), sonstige Hilfen (09, 11)
+    // Contracts (A to D), grants (02 to 05), direct payments (06, 10), loans (07, 08), other aid (09, 11)
     private val USA_ALLE = listOf("A", "B", "C", "D", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11")
     private val USA_HILFEN = listOf("02", "03", "04", "05", "06", "09", "10", "11")
     private fun codes(l: List<String>) = l.joinToString(",") { "\"$it\"" }
@@ -67,7 +67,7 @@ object Staatsgeld {
     fun usaEmpfaengerKoerper(suchwort: String) =
         """{"keyword":${anfuehrung(suchwort)},"limit":50,"page":1,"order":"desc","sort":"amount"}"""
 
-    // ebene: P Muttergesellschaft, C Tochter, R Empfaenger ohne Mutter
+    // ebene: P parent company, C subsidiary, R recipient without a parent
     class Empfaenger(val id: String, val name: String, val ebene: String, val betrag: Double)
 
     fun usaEmpfaengerLesen(text: String): List<Empfaenger> = runCatching {
@@ -80,23 +80,23 @@ object Staatsgeld {
         }
     }.getOrDefault(emptyList())
 
-    // Der Empfaenger, dessen Name zur Firma passt (Muttergesellschaft oder Empfaenger ohne Mutter, nie eine Tochter unter
-    // eigenem Namen). Mehrere Treffer: der mit dem hoechsten Betrag. Die Kennung erfasst bei der Mutter alle Toechter.
+    // The recipient whose name matches the company (parent company or recipient without a parent, never a subsidiary under
+    // its own name). Several hits: the one with the highest amount. For the parent, the identifier covers all subsidiaries.
     fun usaEmpfaengerWaehlen(liste: List<Empfaenger>, schluessel: List<String>): Empfaenger? =
         liste.filter { it.ebene == "P" || it.ebene == "R" }
             .filter { FirmaName.passt(it.name, schluessel) }
             .maxByOrNull { it.betrag }
 
-    // Hoechstzahl der Empfaenger, die zusammengezaehlt werden (je Empfaenger vier Abrufe)
+    // Maximum number of recipients that are added up (four fetches per recipient)
     const val USA_MAX_EMPFAENGER = 3
 
-    // Der Teil vor der Endung -P, -C oder -R: derselbe Empfaenger in verschiedenen Ebenen teilt ihn
+    // The part before the suffix -P, -C or -R: the same recipient at different levels shares it
     fun usaStamm(id: String): String = id.substringBeforeLast('-')
 
-    // Kandidaten fuer die Summe: alle Empfaenger mit Betrag, deren Name zur Firma passt, auch Toechter (C) unter eigenem
-    // Namen. Derselbe Empfaenger in mehreren Ebenen zaehlt einmal: die Mutter-Ebene (P) mit Betrag, weil sie die Toechter
-    // einschliesst, sonst die Tochter-Ebene. Groesster Betrag zuerst, hoechstens USA_MAX_EMPFAENGER + 1 (Reserve fuer die
-    // Pruefung auf Doppelzaehlung).
+    // Candidates for the total: all recipients with an amount whose name matches the company, including subsidiaries (C) under their own
+    // name. The same recipient at several levels counts once: the parent level (P) with amount, because it includes the
+    // subsidiaries, otherwise the subsidiary level. Largest amount first, at most USA_MAX_EMPFAENGER + 1 (reserve for the
+    // check for double counting).
     fun usaKandidaten(liste: List<Empfaenger>, schluessel: List<String>): List<Empfaenger> =
         liste.filter { it.betrag > 0 && FirmaName.passt(it.name, schluessel) }
             .groupBy { usaStamm(it.id) }
@@ -104,14 +104,14 @@ object Staatsgeld {
             .sortedByDescending { it.betrag }
             .take(USA_MAX_EMPFAENGER + 1)
 
-    // Kennungen der Muttergesellschaften aus der Einzelabfrage eines Empfaengers (GET /recipient/{id}/, Feld parents)
+    // Identifiers of the parent companies from the individual query of a recipient (GET /recipient/{id}/, field parents)
     fun usaElternLesen(text: String): List<String> = runCatching {
         json.parseToJsonElement(text).jsonObject["parents"].arr().orEmpty().mapNotNull { it.obj()?.get("parent_id").text() }
     }.getOrDefault(emptyList())
 
-    // Ohne Doppelzaehlung: Ein Kandidat entfaellt, wenn eine seiner Muttergesellschaften (ausser ihm selbst) ein anderer
-    // Kandidat auf Mutter-Ebene ist; dessen Kennung erfasst ihn schon. eltern: Kandidat-Kennung zu den Kennungen seiner
-    // Muttergesellschaften (leer, wenn unbekannt). Der Betrag der Mutter-Ebene steht vor, bei Gleichstand der erste.
+    // Without double counting: a candidate is dropped if one of its parent companies (other than itself) is another
+    // candidate at parent level; that identifier already covers it. eltern: candidate identifier to the identifiers of its
+    // parent companies (empty if unknown). The amount of the parent level takes precedence, on a tie the first.
     fun usaEmpfaengerZusammen(kandidaten: List<Empfaenger>, eltern: Map<String, List<String>>): List<Empfaenger> {
         val muetter = kandidaten.filter { it.ebene == "P" }.associateBy { usaStamm(it.id) }
         return kandidaten.filter { k ->
@@ -120,11 +120,11 @@ object Staatsgeld {
         }.take(USA_MAX_EMPFAENGER)
     }
 
-    // Summen je Name aus mehreren Empfaengern zusammenfuehren (Behoerden, Programme), groesste zuerst
+    // Merge totals per name from several recipients (agencies, programmes), largest first
     fun usaKategorienZusammen(listen: List<List<Pair<String, Double>>>, max: Int = 6): List<Pair<String, Double>> =
         listen.flatten().groupBy { it.first }.map { (n, l) -> n to l.sumOf { it.second } }.sortedByDescending { it.second }.take(max)
 
-    // Auftraege mehrerer Empfaenger zusammenfuehren: ohne Doppelte (gleiche Kennung), groesste zuerst
+    // Merge contracts of several recipients: without duplicates (same identifier), largest first
     fun usaAuftraegeZusammen(listen: List<List<Behoerden.Auftrag>>, max: Int = 5): List<Behoerden.Auftrag> =
         listen.flatten().distinctBy { it.intern.ifEmpty { it.id + "|" + it.betrag } }.sortedByDescending { it.betrag }.take(max)
 
@@ -134,14 +134,14 @@ object Staatsgeld {
     fun usaVerlaufKoerper(id: String, von: String, bis: String) =
         """{"group":"month","filters":${usaFilter(id, USA_ALLE, von, bis)}}"""
 
-    // Kalendermonat zu Haushaltsjahr und Haushaltsmonat der US-Regierung (Haushaltsjahr beginnt im Oktober): 1 = Oktober
+    // Calendar month to the US government's fiscal year and fiscal month (the fiscal year starts in October): 1 = October
     internal fun kalender(haushaltsjahr: Int, haushaltsmonat: Int): Pair<Int, Int> {
         val monat = (haushaltsmonat + 8) % 12 + 1
         val jahr = if (haushaltsmonat <= 3) haushaltsjahr - 1 else haushaltsjahr
         return jahr to monat
     }
 
-    // Je Monat Auftraege, Zuschuesse (mit Direktzahlungen und sonstigen Hilfen) und Kredite in Dollar
+    // Per month: contracts, grants (with direct payments and other aid) and loans in dollars
     fun usaVerlaufLesen(text: String): List<Posten> = runCatching {
         val aus = ArrayList<Posten>()
         for (e in json.parseToJsonElement(text).jsonObject["results"].arr().orEmpty()) {
@@ -165,7 +165,7 @@ object Staatsgeld {
     fun usaProgrammeKoerper(id: String, von: String, bis: String) =
         """{"filters":${usaFilter(id, USA_HILFEN, von, bis)},"limit":6,"page":1}"""
 
-    // Name und Betrag je Zeile einer Kategorie (Behoerde, Programm); Beitraege ohne Betrag entfallen
+    // Name and amount per row of a category (agency, programme); entries without an amount are dropped
     fun usaKategorieLesen(text: String): List<Pair<String, Double>> = runCatching {
         json.parseToJsonElement(text).jsonObject["results"].arr().orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
@@ -181,7 +181,7 @@ object Staatsgeld {
     const val TED_SEITE = 250
     private val TED_FELDER = listOf("publication-date", "winner-name", "total-value", "tender-value-cur", "buyer-name")
 
-    // Zuschlagsbekanntmachungen ab einem Datum, in denen ein Gewinnername mit dem Suchwort beginnt, neueste zuerst
+    // Contract award notices from a date on in which a winner's name starts with the search term, newest first
     fun tedKoerper(suchwort: String, ab: LocalDate, seite: Int): String {
         val tag = ab.toString().replace("-", "")
         val q = "winner-name=\"${suchwort.replace("\"", "")}*\" AND notice-type=can-standard AND publication-date>=$tag"
@@ -190,7 +190,7 @@ object Staatsgeld {
 
     class Zuschlag(val nummer: String, val datum: String, val gewinner: List<String>, val wert: Double?, val waehrung: String?, val kaeufer: String)
 
-    // Alle Namen eines Felds, das je Sprache eine Liste fuehrt; ohne Doppelte
+    // All names of a field that holds one list per language; without duplicates
     private fun sprachNamen(e: JsonElement?): List<String> = e.obj()?.values.orEmpty().flatMap { v -> v.arr().orEmpty().mapNotNull { it.text() } }.map { entschluesseln(it) }.filter { it.isNotEmpty() }.distinct()
 
     class TedSeite(val zuschlaege: List<Zuschlag>, val gesamt: Int)
@@ -219,8 +219,8 @@ object Staatsgeld {
         return if (m in 1..12) j to m else null
     }
 
-    // Zuschlaege, deren Gewinner alle zur Firma gehoeren (sonst ist der Betrag nicht der Firma zuzuordnen), mit Betrag und
-    // Waehrung. Nur ab dem Jahr abJahr (bei abgeschnittener Liste zaehlen nur ganze Jahre).
+    // Awards whose winners all belong to the company (otherwise the amount cannot be attributed to the company), with amount and
+    // currency. Only from the year abJahr (with a truncated list only whole years count).
     fun tedPosten(zuschlaege: List<Zuschlag>, schluessel: List<String>, abJahr: Int = 0): List<Posten> =
         zuschlaege.mapNotNull { z ->
             val w = z.wert?.takeIf { it > 0 } ?: return@mapNotNull null
@@ -254,8 +254,8 @@ object Staatsgeld {
         }
     }.getOrDefault(emptyList())
 
-    // Zuschlaege an genau einen Lieferanten, der zur Firma gehoert (mehrere Lieferanten stehen kommagetrennt, der Betrag
-    // gilt dann fuer alle). Betraege unter 1.000 sind Platzhalter. Eine Bekanntmachung zaehlt einmal.
+    // Awards to exactly one supplier that belongs to the company (several suppliers are listed comma-separated, the amount
+    // then applies to all of them). Amounts under 1,000 are placeholders. A notice counts once.
     fun ukPosten(liste: List<UkZuschlag>, schluessel: List<String>): List<Posten> =
         liste.distinctBy { it.kennung }.mapNotNull { z ->
             if (z.wert < 1000 || z.lieferant.contains(",")) return@mapNotNull null
@@ -266,14 +266,14 @@ object Staatsgeld {
 
     fun ukAdresse(id: String) = "https://www.contractsfinder.service.gov.uk/notice/$id"
 
-    // ------------------------------------------------------------ EU-Haushalt (mitgeliefert)
+    // ------------------------------------------------------------ EU budget (bundled)
 
     const val DATEI_EU = "firmen/staatsgeld-eu.json"
 
-    // f: Euro je Jahr ab jahr0; p: Programme mit den Euro des letzten Jahres (je Programm eine Zeile der Datei)
+    // f: euros per year from jahr0; p: programmes with the euros of the last year (one line of the file per programme)
     class EuFirma(val name: String, val betraege: List<Double>, val programme: List<Pair<String, Double>>)
 
-    // Schluessel "y:KUERZEL" oder zusammengeschriebener Firmenname
+    // Key "y:KUERZEL" or company name written together
     class EuDatei(val stand: String, val jahr0: Int, val firmen: Map<String, EuFirma>)
 
     fun euLesen(text: String): EuDatei? = runCatching {
@@ -301,7 +301,7 @@ object Staatsgeld {
         if (aus.isEmpty()) null else EuDatei(o["stand"].text().orEmpty(), jahr0, aus)
     }.getOrNull()
 
-    // Treffer ueber das Kuerzel im Katalog, sonst ueber den Firmennamen, nur wenn eindeutig
+    // Hit via the ticker in the catalogue, otherwise via the company name, only if unambiguous
     fun euFuer(d: EuDatei?, namen: List<String>, symbol: String?): EuFirma? {
         d ?: return null
         if (symbol != null) d.firmen["y:$symbol"]?.let { return it }
@@ -310,26 +310,26 @@ object Staatsgeld {
 
     val europa: EuDatei? by lazy { runCatching { euLesen(Daten.text(DATEI_EU)) }.getOrNull() }
 
-    // Jahressummen des EU-Haushalts als Posten in Euro (Jahre ohne Betrag entfallen)
+    // Annual totals of the EU budget as items in euros (years without an amount are dropped)
     fun euPosten(d: EuDatei, f: EuFirma): List<Posten> =
         f.betraege.mapIndexedNotNull { i, v -> if (v > 0) Posten(Quelle.EU, Art.ZUSCHUSS, d.jahr0 + i, 0, v, "EUR") else null }
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
-    // Eine Zeile je Quelle: Summe der letzten zwoelf Monate (EU-Haushalt: das letzte Jahr der Datei, jahr > 0)
+    // One row per source: total of the last twelve months (EU budget: the last year of the file, jahr > 0)
     class Zeile(val quelle: Quelle, val auftraege: Double, val zuschuesse: Double, val kredite: Double, val jahr: Int = 0) {
         val summe: Double get() = auftraege + zuschuesse
     }
 
     class Stand(
-        // Auftraege plus Zuschuesse der letzten zwoelf Monate (ohne EU-Haushalt, der nur Jahreswerte hat), in Dollar
+        // Contracts plus grants of the last twelve months (without the EU budget, which only has annual values), in dollars
         val zwoelf: Double,
         val auftraege: Double,
         val zuschuesse: Double,
         val kredite: Double,
-        // zwoelf Monate davor; null, wenn davor nichts zu sehen war
+        // The twelve months before; null if nothing was to be seen before that
         val vorher: Double?,
-        // Kalenderjahre (ohne das laufende) mit Auftraegen und Zuschuessen aller Quellen, in Dollar
+        // Calendar years (without the current one) with contracts and grants from all sources, in dollars
         val jahre: List<Pair<Int, Double>>,
         val zeilen: List<Zeile>,
         val auftraggeber: List<Pair<String, Double>>,
@@ -338,11 +338,11 @@ object Staatsgeld {
         val aenderung: Double? get() = vorher?.takeIf { it > 0 && zwoelf > 0 }?.let { (zwoelf / it - 1) * 100 }
     }
 
-    // Monatsnummer, mit der Fenster verglichen werden
+    // Month number used to compare windows
     private fun nr(jahr: Int, monat: Int) = jahr * 12 + monat - 1
 
-    // usd: Dollar je Einheit der Waehrung, null wenn kein Kurs bekannt (die Quelle bleibt dann aus der Rechnung).
-    // extraAuftraggeber und extraProgramme: Summen der letzten zwoelf Monate in Dollar aus zusaetzlichen Abrufen (USA).
+    // usd: dollars per unit of the currency, null if no rate is known (the source is then left out of the calculation).
+    // extraAuftraggeber and extraProgramme: totals of the last twelve months in dollars from additional fetches (USA).
     fun auswerten(
         posten: List<Posten>, heute: LocalDate, usd: (String) -> Double?,
         extraAuftraggeber: List<Pair<String, Double>> = emptyList(), extraProgramme: List<Pair<String, Double>> = emptyList(),
@@ -351,7 +351,7 @@ object Staatsgeld {
         class P(val q: Quelle, val a: Art, val j: Int, val m: Int, val d: Double, val k: String)
         val p = posten.mapNotNull { x -> usd(x.waehrung)?.let { k -> P(x.quelle, x.art, x.jahr, x.monat, x.betrag * k, x.kaeufer) } }
         if (p.isEmpty()) return null
-        // Die letzten zwoelf vollstaendigen Monate und die zwoelf davor
+        // The last twelve complete months and the twelve before them
         val jetzt = nr(heute.year, heute.monthValue)
         val ende = jetzt - 1
         fun fenster(von: Int, bis: Int) = p.filter { it.m > 0 && nr(it.j, it.m) in von..bis }
@@ -361,7 +361,7 @@ object Staatsgeld {
         fun ohneKredit(l: List<P>) = summe(l, Art.AUFTRAG) + summe(l, Art.ZUSCHUSS)
         val zwoelf = ohneKredit(aktuell)
         val vorher = ohneKredit(davor).takeIf { it > 0 }
-        // Kalenderjahre: nur vollstaendige, hoechstens die letzten sechs, ab dem ersten mit Betrag
+        // Calendar years: only complete ones, at most the last six, from the first one with an amount
         val jahreRoh = p.filter { it.a != Art.KREDIT && it.j < heute.year && it.d > 0 }.groupBy { it.j }.mapValues { (_, l) -> l.sumOf { it.d } }
         val letztes = heute.year - 1
         val jahre = (letztes - 5..letztes).mapNotNull { j -> jahreRoh[j]?.let { j to it } }
@@ -374,7 +374,7 @@ object Staatsgeld {
         }
         val eu = p.filter { it.q == Quelle.EU }
         eu.maxOfOrNull { it.j }?.let { j -> zeilen += Zeile(Quelle.EU, 0.0, eu.filter { it.j == j }.sumOf { it.d }, 0.0, j) }
-        // Auftraggeber: Behoerden der USA, Besteller aus TED und Contracts Finder (zwoelf Monate)
+        // Contracting bodies: US agencies, buyers from TED and Contracts Finder (twelve months)
         val besteller = aktuell.filter { it.a == Art.AUFTRAG && it.k.isNotEmpty() }.groupBy { it.k }.map { (k, l) -> k to l.sumOf { it.d } }
         val auftraggeber = (extraAuftraggeber + besteller).filter { it.second > 0 }.sortedByDescending { it.second }.take(5)
         val programme = (extraProgramme + programmeEu).filter { it.second > 0 }.sortedByDescending { it.second }.take(5)
@@ -383,8 +383,8 @@ object Staatsgeld {
         return Stand(zwoelf, summe(aktuell, Art.AUFTRAG), summe(aktuell, Art.ZUSCHUSS), kredite, vorher, jahre, zeilen, auftraggeber, programme)
     }
 
-    // Anteil der Summe am Jahresumsatz in Prozent; null ohne Umsatz oder wenn die Summe den Umsatz uebersteigt (zugesagte
-    // Mehrjahresbetraege koennen ihn uebersteigen, dann sagt der Anteil nichts)
+    // Share of the total in annual revenue in percent; null without revenue or if the total exceeds revenue (committed
+    // multi-year amounts can exceed it, in which case the share says nothing)
     fun anteil(zwoelf: Double, umsatzUsd: Double?): Double? {
         val u = umsatzUsd?.takeIf { it > 0 } ?: return null
         if (zwoelf <= 0) return null

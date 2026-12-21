@@ -2,12 +2,12 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Zielgewichte fuers Umschichten nach einem Streuungsziel. Jede Funktion liefert den Anteil je Positionsschluessel
-// (Summe 1) und nimmt nur Positionen mit Wert > 0 auf.
+// Target weights for reallocation toward a diversification goal. Each function returns the share per position key
+// (sum 1) and only includes positions with value > 0.
 object Diversifizieren {
 
-    // Eine Position: Schluessel, heutiger Wert, Laenderverteilung (alpha-2 zu Anteil, Summe hoechstens 1; leer, wenn
-    // unbekannt) und Branche (null, wenn unbekannt).
+    // A position: key, current value, country allocation (alpha-2 to share, sum at most 1; empty if
+    // unknown) and industry (null if unknown).
     class Wert(val key: String, val wert: Double, val land: Map<String, Double> = emptyMap(), val branche: String? = null)
 
     private fun gueltig(werte: List<Wert>) = werte.filter { it.wert > 0 && it.wert.isFinite() }
@@ -17,15 +17,15 @@ object Diversifizieren {
         return werte.associate { it.key to it.wert / summe }
     }
 
-    // Jede Position gleich viel.
+    // Every position the same amount.
     fun gleich(werte: List<Wert>): Map<String, Double> {
         val w = gueltig(werte)
         if (w.isEmpty()) return emptyMap()
         return w.associate { it.key to 1.0 / w.size }
     }
 
-    // Jede vorhandene Branche gleich viel, innerhalb der Branche im heutigen Verhaeltnis. Positionen ohne Branche
-    // bilden zusammen eine eigene Gruppe.
+    // Every existing industry the same amount, within the industry in the current proportion. Positions without industry
+    // together form their own group.
     fun branchen(werte: List<Wert>): Map<String, Double> {
         val w = gueltig(werte)
         if (w.isEmpty()) return emptyMap()
@@ -38,9 +38,9 @@ object Diversifizieren {
         return aus
     }
 
-    // Hoechstens grenze (Anteil, 0,10 = 10 %) je Position: was darueber liegt, wird gekappt und der Rest im heutigen
-    // Verhaeltnis auf die uebrigen verteilt, bis keiner mehr darueber liegt. Reicht die Grenze fuer 100 % nicht aus
-    // (Positionen mal Grenze unter 1), bleibt nur die Gleichverteilung.
+    // At most grenze (share, 0,10 = 10 %) per position: what lies above is capped and the rest distributed in the current
+    // proportion to the others until none is above it any more. If the limit is not enough for 100 %
+    // (positions times limit below 1), only equal distribution remains.
     fun hoechstens(werte: List<Wert>, grenze: Double): Map<String, Double> {
         val w = gueltig(werte)
         if (w.isEmpty()) return emptyMap()
@@ -60,15 +60,15 @@ object Diversifizieren {
         return w.indices.associate { w[it].key to a[it] }
     }
 
-    // Laender nach Anteil am Welt-BIP. bip: Anteil je Land (alpha-2). Nur Laender, in denen das Depot eine Position hat,
-    // zaehlen; ihre BIP-Anteile werden auf 100 % gebracht. Positionen mit mehreren Laendern (Fonds) werden iterativ
-    // so gewichtet, dass die Laenderanteile des Depots den Zielanteilen nahekommen. Positionen ohne Land oder nur in
-    // Laendern ohne BIP-Wert behalten ihren heutigen Anteil. Null, wenn keine Position zuzuordnen ist.
+    // Countries by share of world GDP. bip: share per country (alpha-2). Only countries in which the portfolio has a position
+    // count; their GDP shares are scaled to 100 %. Positions with several countries (funds) are weighted iteratively
+    // so that the country shares of the portfolio approach the target shares. Positions without a country or only in
+    // countries without a GDP value keep their current share. Null if no position can be assigned.
     fun laenderBip(werte: List<Wert>, bip: Map<String, Double>): Map<String, Double>? {
         val w = gueltig(werte)
         if (w.isEmpty()) return null
         val heute = heute(w)
-        // Laenderanteile je Position, auf Laender mit BIP-Wert beschraenkt und auf 1 normiert
+        // Country shares per position, restricted to countries with a GDP value and normalized to 1
         val verteilung = w.map { p ->
             val m = p.land.filter { (l, a) -> a > 0 && (bip[l] ?: 0.0) > 0 }
             val s = m.values.sum()
@@ -99,8 +99,8 @@ object Diversifizieren {
         return aus
     }
 
-    // Wie weit die Laenderanteile der Gewichte von den Zielanteilen entfernt sind (halbe Summe der Betraege, 0 bis 1);
-    // fuer Tests und Kontrolle.
+    // How far the country shares of the weights are from the target shares (half the sum of the absolute values, 0 to 1);
+    // for tests and checking.
     fun laenderAbstand(werte: List<Wert>, gewichte: Map<String, Double>, bip: Map<String, Double>): Double {
         val land = HashMap<String, Double>()
         for (p in werte) {

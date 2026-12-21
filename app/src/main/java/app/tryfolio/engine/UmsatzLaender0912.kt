@@ -2,13 +2,13 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.SecBericht
 
-// [0.88, Nr. 18] Umsatz je Land aus dem Jahresbericht (SecBericht.Auswertung.regionen), damit Politik und Makro eine Firma nach ihrem
-// Umsatz treffen und nicht nur nach dem Sitzland. Gezaehlt werden nur Angaben, die ein einzelnes Land eindeutig nennen: ein
-// Laendercode der XBRL-Angabe, das Sitzland ("Domestic") oder ein Name, der genau ein Land bezeichnet. Sammelgebiete (Europa,
-// Asien-Pazifik, Amerika, Rest der Welt) werden nie auf Laender verteilt. Reine Rechnung ohne Netz.
+// [0.88, no. 18] Revenue per country from the annual report (SecBericht.Auswertung.regionen), so that politics and macro hit a company by its
+// revenue and not only by its headquarters country. Only figures that clearly name a single country are counted: a
+// country code of the XBRL figure, the headquarters country ("Domestic") or a name that denotes exactly one country. Aggregate regions (Europe,
+// Asia-Pacific, Americas, rest of the world) are never distributed to countries. Pure calculation without network.
 object UmsatzLaender0912 {
 
-    // Namen, die in Berichten fuer ein Land stehen, aber nicht so im Laenderverzeichnis der App
+    // Names that stand for a country in reports but are not listed that way in the app's country directory
     private val ALIAS = mapOf(
         "united states" to "US", "united states of america" to "US", "u.s." to "US", "usa" to "US", "u.s.a." to "US", "us" to "US",
         "greater china" to "CN", "mainland china" to "CN", "people's republic of china" to "CN", "prc" to "CN", "china" to "CN",
@@ -17,7 +17,7 @@ object UmsatzLaender0912 {
         "taiwan" to "TW", "hong kong" to "HK", "vietnam" to "VN", "turkey" to "TR", "turkiye" to "TR", "czech republic" to "CZ", "czechia" to "CZ",
     )
 
-    // Name (klein geschrieben, deutsch und englisch) zu Alpha-2, aus dem Laenderverzeichnis der App plus ALIAS
+    // Name (lower case, German and English) to alpha-2, from the app's country directory plus ALIAS
     fun namenZuA2(laender: Map<String, Pair<String, String>>): Map<String, String> {
         val m = HashMap<String, String>()
         for ((a2, n) in laender) { m[n.first.lowercase()] = a2; m[n.second.lowercase()] = a2 }
@@ -25,8 +25,8 @@ object UmsatzLaender0912 {
         return m
     }
 
-    // Anteil des Umsatzes je Land (Alpha-2, 0 bis 1). Gleiche Laender in mehreren Zeilen addieren sich. status: 0 = vorhanden.
-    // sitz: Sitzland der Firma fuer die Angabe "Domestic" (null: die Angabe zaehlt nicht).
+    // Share of revenue per country (alpha-2, 0 to 1). Same countries in several rows add up. status: 0 = present.
+    // sitz: headquarters country of the company for the figure "Domestic" (null: the figure does not count).
     fun anteile(regionen: List<SecBericht.Posten>, status: Int, sitz: String?, namen: Map<String, String>): Map<String, Double> {
         if (status != 0) return emptyMap()
         val aus = LinkedHashMap<String, Double>()
@@ -43,6 +43,6 @@ object UmsatzLaender0912 {
         return aus
     }
 
-    // Anteil des Umsatzes in den genannten Laendern
+    // Share of revenue in the named countries
     fun anteilIn(anteile: Map<String, Double>, laender: Set<String>): Double = laender.sumOf { anteile[it] ?: 0.0 }.coerceIn(0.0, 1.0)
 }

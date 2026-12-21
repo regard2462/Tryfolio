@@ -11,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.78: LuSE Sambia als direkte Quelle (selbst geschriebene Ausschnitte der Seitenstruktur), Aserbaidschan-Link,
-// Fama/French in "Markt schlagen". Katar ist keine direkte Quelle.
+// 0.78: LuSE Zambia as direct source (self-written excerpts of the page structure), Azerbaijan link,
+// Fama/French in "Markt schlagen" (beat the market). Qatar is not a direct source.
 class Fassung078LuseFamaTest {
     private fun kopf(zahl: String, punkte: String, datum: String = "10/11/2026") =
         "<div>Market Data as of $datum</div><table><tr><th>LASI Current Value</th><th>Change</th><th>% Change</th></tr>" +

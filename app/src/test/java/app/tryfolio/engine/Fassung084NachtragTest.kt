@@ -11,8 +11,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Nachtrag 0.84: deutsche Auktions- und Laendernamen der US-Liquiditaetskarte, echtes Minuszeichen in Prozentwerten,
-// englische Namen der Katalogwerte (Rohstoffe, Indizes) bei englischer Oberflaeche.
+// addendum 0.84: German auction and country names of the US liquidity card, real minus sign in percent values,
+// English names of the catalog values (commodities, indices) with English UI.
 class Fassung084NachtragTest {
 
     @After
@@ -26,7 +26,7 @@ class Fassung084NachtragTest {
         assertEquals("T-Bill 1 Woche", UsLiquiditaetTexte.auktionName("1-Week", "Bill", true))
         assertEquals("T-Bill 13 Wochen", UsLiquiditaetTexte.auktionName("13-Week", "Bill", true))
         assertEquals("Cash Management Bill 42 Tage", UsLiquiditaetTexte.auktionName("42-Day", "CMB", true))
-        // Englisch bleibt die Schreibweise des Treasury, Unbekanntes bleibt unveraendert
+        // English keeps the Treasury's spelling, unknown stays unchanged
         assertEquals("9-Year 10-Month TIPS Note", UsLiquiditaetTexte.auktionName("9-Year 10-Month TIPS", "Note", false))
         assertEquals("Sonderform Note", UsLiquiditaetTexte.auktionName("Sonderform", "Note", true))
     }
@@ -43,7 +43,7 @@ class Fassung084NachtragTest {
         assertEquals("Südkorea", UsLiquiditaetTexte.glaeubigerLand("Korea, South", true))
         assertEquals("China (mainland)", UsLiquiditaetTexte.glaeubigerLand("China, Mainland", false))
         assertEquals("Belgium", UsLiquiditaetTexte.glaeubigerLand("Belgium", false))
-        // Sammelzeilen der Quelle bleiben stehen
+        // summary rows of the source remain
         assertEquals("All Other", UsLiquiditaetTexte.glaeubigerLand("All Other", true))
     }
 
@@ -72,7 +72,7 @@ class Fassung084NachtragTest {
             ]
         """.trimIndent()
         val a = app.tryfolio.market.UsLiquiditaetApi.auktionenLesen(json)
-        // Nur abgeschlossene Notes und Bonds mit Rendite, neueste zuerst; Floater ohne Rendite und Bills fallen weg
+        // only completed notes and bonds with yield, newest first; floaters without yield and bills are dropped
         assertEquals(listOf("7-Year", "9-Year 8-Month TIPS", "30-Year"), a.map { it.laufzeit })
         assertEquals("2026-11-30", a[0].ausgabeDatum)
         assertEquals(4.708, a[0].renditeProzent, 1e-9)
@@ -106,7 +106,7 @@ class Fassung084NachtragTest {
         assertEquals(AssetType.COMMODITY, Symbols.find("ZZTEST=F")!!.type)
     }
 
-    // Doppelt kodierte Entitaeten im Feed (Nasdaq) erscheinen als Zeichen, einfache wie bisher
+    // double-encoded entities in the feed (Nasdaq) appear as characters, simple ones as before
     @Test
     fun doppeltKodierteEntitaeten() {
         assertEquals("Apple Is Beating the \"Magnificent Seven\"", app.tryfolio.market.Rss.klartext("Apple Is Beating the &amp;quot;Magnificent Seven&amp;quot;"))
@@ -114,7 +114,7 @@ class Fassung084NachtragTest {
         assertEquals("fett", app.tryfolio.market.Rss.klartext("&lt;b&gt;fett&lt;/b&gt;"))
     }
 
-    // Form 4 und die SEC-Suche nennen Personen "Nachname Vorname": angezeigt wird "Vorname Nachname", Firmen bleiben
+    // Form 4 and the SEC search name persons "Nachname Vorname": displayed is "Vorname Nachname", companies stay
     @Test
     fun secNamenInAnzeigeform() {
         val n = app.tryfolio.market.SecInsider::anzeigeName
@@ -124,7 +124,7 @@ class Fassung084NachtragTest {
         assertEquals("Intelligent Fanatics Capital Management LLC", n("Intelligent Fanatics Capital Management LLC"))
         assertEquals("Vanguard Group Inc", n("Vanguard Group Inc"))
         assertEquals("Musk", n("Musk"))
-        // Gespeicherte Staende ohne Kennzeichen werden beim Lesen einmal umgestellt, geschriebene nicht noch einmal
+        // stored states without marker are converted once on reading, written ones not again
         val alt = app.tryfolio.market.SecInsider.Datei(geschaefte = listOf(
             app.tryfolio.market.SecInsider.Geschaeft(a = "1", k = "TSLA", e = "Tesla", p = "Musk Elon", kauf = true, d = "2025-09-12"),
         ))

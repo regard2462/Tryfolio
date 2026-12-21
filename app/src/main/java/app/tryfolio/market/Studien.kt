@@ -7,14 +7,14 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Klinische Studien aus ClinicalTrials.gov (API v2, U.S. National Library of Medicine, ohne Schluessel) bei Pharma-,
-// Biotech- und Medizintechnik-Aktien: laufende Studien nach Phase, die naechsten Abschlussdaten der spaeten Phasen und
-// die zuletzt beendeten. Zugeordnet wird ueber den Sponsor der Studie (Hauptsponsor).
+// Clinical trials from ClinicalTrials.gov (API v2, U.S. National Library of Medicine, without a key) for pharma,
+// biotech and medical technology stocks: ongoing trials by phase, the next completion dates of the late phases and
+// the recently ended ones. Matched via the sponsor of the trial (lead sponsor).
 object Studien {
     const val BASIS = "https://clinicaltrials.gov/api/v2/studies"
     const val SEITE = "https://clinicaltrials.gov/study/"
 
-    // phase: hoechste Phase der Studie (0 ohne Phase, 1 bis 4); status: Rohwert der Quelle.
+    // phase: highest phase of the trial (0 without a phase, 1 to 4); status: raw value of the source.
     data class Studie(
         val nct: String, val titel: String, val phase: Int, val status: String, val abschluss: String,
         val mittel: String, val gebiet: String, val grund: String,
@@ -24,7 +24,7 @@ object Studien {
         val leer get() = laufend.isEmpty() && fertig.isEmpty()
     }
 
-    // Studiennamen bekannter Toechter und Namen, unter denen die Firma als Sponsor fuehrt.
+    // Trial names of known subsidiaries and names under which the company is listed as sponsor.
     private val ALIAS = mapOf(
         "PFIZER" to listOf("SEAGEN"),
         "JOHNSON AND JOHNSON" to listOf("JANSSEN"),
@@ -48,11 +48,11 @@ object Studien {
 
     private fun begriff(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
-    // Laufende, noch nicht begonnene und nicht mehr aufnehmende Studien des Sponsors (eine Seite mit bis zu 1000).
+    // Ongoing, not yet started and no longer recruiting trials of the sponsor (one page with up to 1000).
     fun laufendAdresse(suche: String) =
         "$BASIS?query.lead=${begriff(suche)}&filter.overallStatus=$LAUFEND&pageSize=1000&fields=$FELDER&format=json"
 
-    // Abgeschlossene und abgebrochene Studien der Phasen 2 und 3 mit Enddatum im Zeitraum, die juengsten zuerst.
+    // Completed and terminated trials of phases 2 and 3 with an end date in the period, the latest first.
     fun fertigAdresse(suche: String, von: String, bis: String) =
         "$BASIS?query.lead=${begriff(suche)}&filter.overallStatus=COMPLETED%7CTERMINATED" +
             "&filter.advanced=AREA%5BCompletionDate%5DRANGE%5B$von,$bis%5D%20AND%20(AREA%5BPhase%5DPHASE2%20OR%20AREA%5BPhase%5DPHASE3)" +
@@ -61,7 +61,7 @@ object Studien {
     private fun JsonObject.obj(k: String): JsonObject? = this[k]?.let { runCatching { it.jsonObject }.getOrNull() }
     private fun JsonObject.text(k: String) = this[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
 
-    // Hoechste Phase aus den Phasen der Quelle ("PHASE1", "PHASE2" ...); EARLY_PHASE1 zaehlt als 1, NA als 0.
+    // Highest phase from the source's phases ("PHASE1", "PHASE2" ...); EARLY_PHASE1 counts as 1, NA as 0.
     fun hoechstePhase(phasen: List<String>): Int =
         phasen.maxOfOrNull { p ->
             when (p) {
@@ -71,15 +71,15 @@ object Studien {
 
     private val OHNE_WIRKSTOFF = Regex("(?i)^(placebo|standard of care|saline|sham|vehicle|best supportive|control|usual care)")
 
-    // Das geprueft Mittel: erste Intervention, die kein Placebo oder Vergleich ist (Arzneimittel, Biologikum und
-    // Gentherapie vor Geraet und Eingriff).
+    // The tested agent: first intervention that is not a placebo or comparator (drug, biologic and
+    // gene therapy before device and procedure).
     fun mittel(interventionen: List<Pair<String, String>>): String {
         val echt = interventionen.filter { !OHNE_WIRKSTOFF.containsMatchIn(it.second.trim()) }
         val bevorzugt = echt.firstOrNull { it.first in setOf("DRUG", "BIOLOGICAL", "GENETIC", "COMBINATION_PRODUCT") }
         return (bevorzugt ?: echt.firstOrNull())?.second?.trim().orEmpty()
     }
 
-    // Studien eines Sponsors aus der Antwort; nur Studien, deren Hauptsponsor zu den Namen passt.
+    // A sponsor's trials from the response; only trials whose lead sponsor matches the names.
     fun lesen(text: String, namen: List<String>): List<Studie> {
         val liste = runCatching { Json.parseToJsonElement(text).jsonObject["studies"]?.jsonArray }.getOrNull() ?: return emptyList()
         return liste.mapNotNull { e ->
@@ -103,25 +103,25 @@ object Studien {
         }
     }
 
-    // Anzahl laufender Studien je Phase 1, 2, 3 (hoechste Phase), dazu alle anderen (Phase 4 und ohne Phase).
+    // Number of ongoing trials per phase 1, 2, 3 (highest phase), plus all others (phase 4 and without a phase).
     fun jePhase(laufend: List<Studie>): Triple<Int, Int, Int> =
         Triple(laufend.count { it.phase == 1 }, laufend.count { it.phase == 2 }, laufend.count { it.phase == 3 })
 
-    // Datum der Quelle ("2027-12" oder "2027-12-31") als vergleichbarer Tag; Monate zaehlen als Monatsende.
+    // The source's date ("2027-12" or "2027-12-31") as a comparable day; months count as end of month.
     fun tag(datum: String): String = when (datum.length) {
         7 -> "$datum-31"
         else -> datum
     }
 
-    // Die naechsten Abschlussdaten der spaeten Phasen (3, auch 2/3) ab heute, mit Mittel; ohne Spaetphase die naechsten
-    // Abschlussdaten ueberhaupt (Medizintechnik hat meist keine Phase).
+    // The next completion dates of the late phases (3, also 2/3) from today, with agent; without a late phase the next
+    // completion dates at all (medical technology mostly has no phase).
     fun naechste(laufend: List<Studie>, heute: String, max: Int = 6): List<Studie> {
         val kommend = laufend.filter { it.abschluss.isNotBlank() && tag(it.abschluss) >= heute }
         val spaet = kommend.filter { it.phase == 3 }
         return (if (spaet.isNotEmpty()) spaet else kommend).sortedBy { tag(it.abschluss) }.take(max)
     }
 
-    // Zuletzt beendete Studien (abgeschlossen oder abgebrochen), die juengsten zuerst; nur schon vergangene Enddaten.
+    // Recently ended trials (completed or terminated), the latest first; only end dates already past.
     fun beendet(fertig: List<Studie>, heute: String, max: Int = 6): List<Studie> =
         fertig.filter { it.abschluss.isNotBlank() && tag(it.abschluss) <= heute }
             .distinctBy { it.nct }.sortedByDescending { tag(it.abschluss) }.take(max)

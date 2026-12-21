@@ -12,8 +12,8 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.floor
 
-// Jahrestabelle steuerwerte.json fuer App und Finanzwissen: Tarif als Liste von Zonen, Soli-Freigrenzen, Grundfreibetrag,
-// fehlende Felder aus dem Jahr davor (geschaetzt), nie Basiszins 0, aeltere Fassungen lesen die Datei weiter.
+// Annual table steuerwerte.json for app and financial knowledge: tariff as list of zones, solidarity surcharge exemption limits, basic allowance,
+// missing fields from the year before (estimated), never base rate 0, older versions can still read the file.
 class SteuerwerteJahrestabelleTest {
 
     @After fun zurueck() { Steuerwerte.setzen(null) }
@@ -22,7 +22,7 @@ class SteuerwerteJahrestabelleTest {
 
     private val voll2026 = """"2026":{"abgeltung":25.0,"soli":5.5,"pauschbetrag":1000,"pauschbetragPaar":2000,"basiszins":3.20,"grundfreibetrag":12348,"soliFreigrenze":20350,"soliFreigrenzePaar":40700,"tarif":[{"bis":12348},{"bis":17799,"ab":12348,"a":914.51,"b":1400},{"bis":69878,"ab":17799,"a":173.10,"b":2397,"c":1034.87},{"bis":277825,"satz":0.42,"abzug":11135.63},{"satz":0.45,"abzug":19470.38}]}"""
 
-    // Der bisherige Aufbau mit festen Zonen 2 bis 5 (Fassung 0.74), als Vergleich
+    // The previous layout with fixed zones 2 to 5 (version 0.74), for comparison
     private fun alt2026(zve: Double): Double {
         val x = floor(zve)
         if (x <= 12348) return 0.0
@@ -37,7 +37,7 @@ class SteuerwerteJahrestabelleTest {
         assertNotNull(d)
         assertEquals(Steuerwerte.EINGEBAUT.jahre, d!!.jahre)
         assertEquals(5, d.jahre.getValue("2026").tarif!!.size)
-        // Kein Jahr nach 2026: Tarif und Basiszins 2027 sind nicht beschlossen
+        // No year after 2026: tariff and base rate 2027 are not decided
         assertEquals(2026, Steuerwerte.letztesJahr(d))
     }
 
@@ -62,7 +62,7 @@ class SteuerwerteJahrestabelleTest {
         assertTrue(Steuerwerte.geschaetzt(2027) { it.basiszins })
         assertFalse(Steuerwerte.geschaetzt(2027) { it.pauschbetragFeld })
         assertFalse(Steuerwerte.geschaetzt(2026) { it.basiszins })
-        // Das Jahr hat einen Eintrag, ist als Ganzes also nicht geschaetzt
+        // The year has an entry, so as a whole it is not estimated
         assertFalse(Steuerwerte.geschaetzt(2027))
         assertEquals(2026, Steuerwerte.feldJahr(2027) { it.tarif })
         assertEquals(20_350.0, Steuerwerte.fuer(2027).soliFreigrenze!!, 0.0)
@@ -76,7 +76,7 @@ class SteuerwerteJahrestabelleTest {
     }
 
     @Test fun tarifMitSechsZonenBisSiebenundvierzigProzent() {
-        // Erfundene Werte, nur fuer den Aufbau: eine weitere Zone ueber 280.000 Euro mit 47 Prozent
+        // Invented values, only for the structure: a further zone above 280,000 euros with 47 percent
         val d = Steuerwerte.lesen("""{"v":1,"jahre":{$voll2026,"2028":{"tarif":[{"bis":13000},{"bis":18000,"ab":13000,"a":900,"b":1400},{"bis":70000,"ab":18000,"a":170,"b":2400,"c":1000},{"bis":200000,"satz":0.42,"abzug":11000},{"bis":280000,"satz":0.45,"abzug":17000},{"satz":0.47,"abzug":22600}]}}}""")
         assertNotNull(d)
         Steuerwerte.setzen(d)
@@ -84,11 +84,11 @@ class SteuerwerteJahrestabelleTest {
         assertEquals(6, t.size)
         assertEquals(floor(0.47 * 300_000 - 22_600), Steuerwerte.einkommensteuer(300_000.0, t), 0.0)
         assertEquals(floor(0.45 * 250_000 - 17_000), Steuerwerte.einkommensteuer(250_000.0, t), 0.0)
-        // Uebrige Felder 2028 aus 2026, geschaetzt
+        // Remaining fields 2028 from 2026, estimated
         assertEquals(1_000.0, Steuerwerte.fuer(2028).pauschbetrag, 0.0)
         assertTrue(Steuerwerte.geschaetzt(2028) { it.pauschbetragFeld })
         assertEquals(3.20, Steuerwerte.fuer(2028).basiszins!!, 0.0)
-        // 2027 hat keinen Eintrag: Tarif 2026
+        // 2027 has no entry: tariff 2026
         assertEquals(5, Steuerwerte.fuer(2027).tarif!!.size)
     }
 
@@ -101,7 +101,7 @@ class SteuerwerteJahrestabelleTest {
         assertNull(Steuerwerte.lesen("""{"v":1,"jahre":{"2026":{"soliFreigrenze":-1}}}"""))
     }
 
-    // So las Fassung 0.73/0.74 die Datei
+    // This is how version 0.73/0.74 read the file
     @Serializable private data class AltJahr(val abgeltung: Double = 25.0, val soli: Double = 5.5, val pauschbetrag: Double = 1_000.0, val pauschbetragPaar: Double = 2_000.0, val basiszins: Double = 0.0)
     @Serializable private data class AltDatei(val v: Int = 1, val stand: String = "", val jahre: Map<String, AltJahr> = emptyMap())
 
@@ -113,7 +113,7 @@ class SteuerwerteJahrestabelleTest {
             assertEquals(1_000.0, j.pauschbetrag, 0.0); assertEquals(2_000.0, j.pauschbetragPaar, 0.0)
             assertTrue(j.basiszins > 0)
         }
-        // Und die neue Fassung liest eine alte Datei ohne die neuen Felder
+        // And the new version reads an old file without the new fields
         val d = Steuerwerte.lesen("""{"v":1,"stand":"2026-11-09","jahre":{"2026":{"abgeltung":25.0,"soli":5.5,"pauschbetrag":1000,"pauschbetragPaar":2000,"basiszins":3.20}}}""")!!
         assertNull(Steuerwerte.fuer(2026, d).tarif)
         assertEquals(0.26375, Steuerwerte.fuer(2026, d).satz, 1e-12)

@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Sammelmitteilung: der Tipp zeigt immer alle Schlagzeilen, bei 4, 19 und 60 gleich.
+// bundled notification: tapping always shows all headlines, the same with 4, 19 and 60.
 class Fassung084W25SammelTest {
     private fun liste(n: Int) = (1..n).map { Rss.Eintrag(titel = "Schlagzeile $it", link = "https://beispiel.test/a/$it?x=${it * 7919}", zeit = 1_000L * it, quelle = "Quelle ${it % 5}") }
 
@@ -23,7 +23,7 @@ class Fassung084W25SammelTest {
             assertEquals("Anzahl bei $n", n, zurueck.size)
             assertEquals(l.map { it.titel }, zurueck.map { it.titel })
             assertEquals(l.map { it.link }, zurueck.map { it.link })
-            // Das Ziel der Mitteilung bleibt kurz und gueltig, egal wie viele Schlagzeilen es sind
+            // the target of the notification stays short and valid, however many headlines there are
             val ziel = WidgetZiel.sammel(marke)
             assertTrue(ziel.length < 40)
             assertEquals(ziel, WidgetZiel.pruefen(ziel))
@@ -40,11 +40,11 @@ class Fassung084W25SammelTest {
             text = SammelMitteilung.hinzufuegen(text, m, liste(19 + i), t0 + i * 60_000L)
             marken += m
         }
-        // Die letzten sechs bleiben vollstaendig abrufbar, die beiden aeltesten fallen weg
+        // the last six stay fully retrievable, the two oldest are dropped
         for (i in 2 until 8) assertEquals(19 + i, SammelMitteilung.lesen(text, marken[i]).size)
         assertTrue(SammelMitteilung.lesen(text, marken[0]).isEmpty())
         assertTrue(SammelMitteilung.lesen(text, marken[1]).isEmpty())
-        // Nach vierzehn Tagen faellt eine Mitteilung beim naechsten Anlegen weg
+        // after fourteen days a notification is dropped at the next creation
         val spaeter = t0 + SammelMitteilung.GUELTIG_MS + 1_000_000L
         val m = SammelMitteilung.marke(spaeter, text)
         val neu = SammelMitteilung.hinzufuegen(text, m, liste(4), spaeter)

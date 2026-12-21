@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 08.12.2026 (0.88): Zeile "Warum bewegt sich die Aktie" unter dem Kurs der Wertpapierseite (engine/BewegungsGrund.kt).
-// Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of 08.12.2026 (0.88): line "Warum bewegt sich die Aktie" below the price on the security page (engine/BewegungsGrund.kt).
+// One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Bewegung0812Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

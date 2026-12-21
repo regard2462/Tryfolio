@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Promi, Kultur, Sport und Vermischtes gehoeren nicht zu den wichtigsten Meldungen, Markt und Geopolitik schon.
+// Celebrities, culture, sport and miscellany do not belong to the most important reports, markets and geopolitics do.
 class WichtigUnterhaltungTest {
 
     private val t = 1_790_000_000_000L
@@ -70,7 +70,7 @@ class WichtigUnterhaltungTest {
 
     @Test
     fun breiteBerichterstattungMachtPromiNichtWichtig() {
-        // Vier Herausgeber melden denselben Tod eines Musikers: trotzdem nicht in den Wichtigsten, aber in der Liste
+        // Four publishers report the same death of a musician: still not in the most important ones, but in the list
         val geschichte = listOf("reuters.com", "bloomberg.com", "cnn.com", "bbc.com").mapIndexed { i, h ->
             e("Beach Boys co-founder Mike Love dies at 85", h, zeit = t + i * 600_000L, link = "g$i")
         }
@@ -82,7 +82,7 @@ class WichtigUnterhaltungTest {
         val w = Wichtig.wichtige(liste)
         assertTrue(geschichte.none { it.id in w })
         assertTrue(sport.none { it.id in w })
-        // die Meldungen bleiben in der Liste, nichts wird entfernt
+        // the reports stay in the list, nothing is removed
         assertEquals(28, liste.size)
     }
 

@@ -42,10 +42,10 @@ import app.tryfolio.ui.WissenQuelleBlatt
 import app.tryfolio.ui.rememberSwipeDownDismiss
 import kotlin.math.abs
 
-// Finanzwissen als Offline-Web-App aus assets/finanzwissen, Sprache und Erscheinungsbild gibt die App vor.
-// Ein Wisch nach unten auf der Themenuebersicht schliesst den Bereich, solange sie oben steht.
-// Den Rueckweg in tiefere Ebenen erledigt die Seite selbst, ihren Zustand meldet sie ueber Tryfolio.zustand().
-// Angetippte Quellen zeigt die App im NewsSheet (WissenQuelleBlatt).
+// Financial knowledge as an offline web app from assets/finanzwissen, the app sets language and appearance.
+// A swipe down on the topic overview closes the area as long as it is at the top.
+// The page itself handles the way back in deeper levels, it reports its state via Tryfolio.zustand().
+// The app shows tapped sources in the NewsSheet (WissenQuelleBlatt).
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun KnowledgeScreen(onBack: () -> Unit) {
@@ -56,7 +56,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
     val theme = if (dark) "dunkel" else if (sepia) "sepia" else "hell"
     val down = rememberSwipeDownDismiss(onBack)
 
-    // Angetippte Quelle einer Lektion: Link und Titel.
+    // Tapped source of a lesson: link and title.
     val quelle = remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val rahmen = remember {
@@ -83,13 +83,13 @@ fun KnowledgeScreen(onBack: () -> Unit) {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     val u = request.url
-                    // Steuerwerte aus dem Datenbuendel (geprueft vom Geraet, sonst eingebaut) statt aus dem App-Paket
+                    // Tax values from the data bundle (verified by the device, otherwise built in) instead of from the app package
                     if (u.host == "appassets.androidplatform.net" && u.path == "/assets/" + Steuerwerte.WEB_PFAD) {
                         Steuerwerte.fuerWebansicht()?.let {
                             return WebResourceResponse("application/json", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(it))
                         }
                     }
-                    // Heutige Werte einer Aktie fuer die Beispielzeilen der Lektionen
+                    // Today's values of a stock for the example lines of the lessons
                     if (u.host == "appassets.androidplatform.net" && u.path == "/assets/" + app.tryfolio.engine.Lernbeispiele.WEB_PFAD) {
                         return WebResourceResponse("application/json", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(app.tryfolio.engine.Lernbeispiele.fuerWebansicht()))
                     }
@@ -99,7 +99,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val u = request.url
                     if (u.host == "appassets.androidplatform.net") return false
-                    // Andere Links nur als http oder https im Browser oeffnen, der Bereich selbst braucht kein Netz; Quellen der Lektionen kommen ueber Tryfolio.quelle.
+                    // Open other links only as http or https in the browser, the area itself needs no network; sources of the lessons come via Tryfolio.quelle.
                     val schema = u.scheme?.lowercase()
                     if (schema == "https" || schema == "http") runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE))
@@ -107,7 +107,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
                     return true
                 }
             }
-            // Fuer die USA zeigt das Finanzwissen angepasste Lektionen.
+            // For the USA the financial knowledge shows adapted lessons.
             loadUrl("https://appassets.androidplatform.net/assets/finanzwissen/index.html?theme=$theme&lang=${I18n.lang.code}&${app.tryfolio.engine.Regionen.wissenParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)}")
         }
         GestenRahmen(context, web, zustand)
@@ -119,8 +119,8 @@ fun KnowledgeScreen(onBack: () -> Unit) {
         rahmen.web.evaluateJavascript("window.setzeTheme && window.setzeTheme('$theme')", null)
     }
 
-    // Zurueck geht zuerst eine Ebene in der Seite zurueck. Waehrend einer Schliessgeste ist das aus,
-    // damit die Geste die Zurueck-Animation steuert.
+    // Back first goes one level back in the page. During a closing gesture this is off,
+    // so that the gesture controls the back animation.
     val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val webBack = remember {
         object : OnBackPressedCallback(true) {
@@ -153,7 +153,7 @@ private class WebZustand {
     @Volatile var blatt = false
 }
 
-// Von der Web-Seite aufgerufen: Schliessen, Zustand fuer die Gesten und angetippte Quellen.
+// Called by the web page: close, state for the gestures and tapped sources.
 private class KnowledgeBridge(
     private val zustand: WebZustand,
     private val onClose: () -> Unit,
@@ -163,11 +163,11 @@ private class KnowledgeBridge(
     @JavascriptInterface
     fun close() { onClose() }
 
-    // Fortschritt fuer das Widget „Finanzwissen“: zuletzt abgeschlossene Lektion und alle abgeschlossenen, durch Komma getrennt.
+    // Progress for the widget „Finanzwissen“: last completed lesson and all completed ones, separated by commas.
     @JavascriptInterface
     fun fortschritt(zuletzt: String?, fertig: String?) { onFortschritt(zuletzt.orEmpty(), fertig.orEmpty()) }
 
-    // Quelle einer Lektion: nur gueltige Web-Adressen weitergeben.
+    // Source of a lesson: pass on only valid web addresses.
     @JavascriptInterface
     fun quelle(link: String?, titel: String?) {
         val a = WissenQuellen.adresse(link) ?: return
@@ -182,8 +182,8 @@ private class KnowledgeBridge(
     }
 }
 
-// Erkennt die Schliessgeste, bevor die Seite sie bekommt. Alles andere geht unveraendert an die Seite.
-// Bildschirmkoordinaten, weil sich die Ansicht beim Wischen mitbewegt.
+// Detects the closing gesture before the page receives it. Everything else goes to the page unchanged.
+// Screen coordinates, because the view moves along while swiping.
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 private class GestenRahmen(context: Context, val web: WebView, private val zustand: WebZustand) : FrameLayout(context) {
     var down: SwipeDownDismiss? = null
@@ -196,15 +196,15 @@ private class GestenRahmen(context: Context, val web: WebView, private val zusta
     private var lastY = 0f
     private var tracker: VelocityTracker? = null
 
-    // 0 = offen, 1 = schliessen, -1 = gehoert der Web-Seite.
+    // 0 = open, 1 = close, -1 = belongs to the web page.
     private var modus = 0
 
     init {
         addView(web, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
-    // Entschieden wird schon beim Verteilen: die Web-Ansicht verbietet ihren Eltern das Abfangen,
-    // sobald die Seite eigene Beruehrungs-Handler hat.
+    // The decision is already made at dispatch: the web view forbids its parents to intercept
+    // as soon as the page has its own touch handlers.
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -226,7 +226,7 @@ private class GestenRahmen(context: Context, val web: WebView, private val zusta
                     val dx = ev.rawX - x0
                     val dy = ev.rawY - y0
                     if (abs(dx) >= slop || abs(dy) >= slop) {
-                        // Nur auf der Startseite und nur ganz oben
+                        // Only on the start page and only at the very top
                         modus = when {
                             zustand.blatt || ev.pointerCount > 1 -> -1
                             zustand.tiefe <= 1 && dy > 0 && dy > abs(dx) * 1.2f && zustand.oben && !web.canScrollVertically(-1) -> 1
@@ -234,7 +234,7 @@ private class GestenRahmen(context: Context, val web: WebView, private val zusta
                         }
                         if (modus > 0) {
                             webBack?.isEnabled = false
-                            // Die Seite bekommt ein Abbrechen, ab jetzt gehoert die Geste dem Rahmen.
+                            // The page receives a cancel, from now on the gesture belongs to the frame.
                             val abbruch = MotionEvent.obtain(ev)
                             abbruch.action = MotionEvent.ACTION_CANCEL
                             super.dispatchTouchEvent(abbruch)
@@ -251,7 +251,7 @@ private class GestenRahmen(context: Context, val web: WebView, private val zusta
                     val t = tracker
                     val oben = ev.actionMasked == MotionEvent.ACTION_UP
                     t?.computeCurrentVelocity(1000)
-                    // Der eigene Zurueck-Weg ruht, bis die Seite ausgelaufen ist, sonst bekaeme er das Zurueck.
+                    // The own back path rests until the page has finished moving out, otherwise it would receive the back.
                     val d = down
                     if (d != null) d.release(if (oben) t?.yVelocity ?: 0f else 0f) { webBack?.isEnabled = true }
                     else webBack?.isEnabled = true
@@ -264,7 +264,7 @@ private class GestenRahmen(context: Context, val web: WebView, private val zusta
         return super.dispatchTouchEvent(ev)
     }
 
-    // Bildschirmkoordinaten, damit die mitgleitende Ansicht die Geschwindigkeit nicht verfaelscht.
+    // Screen coordinates, so that the co-moving view does not distort the velocity.
     private fun spur(ev: MotionEvent) {
         val kopie = MotionEvent.obtain(ev)
         kopie.setLocation(ev.rawX, ev.rawY)

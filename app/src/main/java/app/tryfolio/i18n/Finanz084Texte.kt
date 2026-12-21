@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// [0.84] Texte fuer DuPont-Zerlegung, Common-Size/YoY-Umschalter und historische Bewertungsbaender.
-// Ein Schluessel je Text, Platzhalter {0}, {1}. Keine Gedankenstriche, keine Semikolons, kein (i)-Symbol.
+// [0.84] Texts for DuPont decomposition, common-size/YoY switcher and historical valuation bands.
+// One key per text, placeholders {0}, {1}. No dashes, no semicolons, no (i) symbol.
 object Finanz084Texte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -17,7 +17,7 @@ object Finanz084Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Modus-Umschaltung (Absolut, Common-Size, YoY)
+        // Mode switching (Absolute, Common-Size, YoY)
         "modus.absolut" to "Absolut",
         "modus.common" to "%",
         "modus.yoy" to "YoY",
@@ -26,7 +26,7 @@ object Finanz084Texte {
         "adr.verhaeltnis" to "1 ADR entspricht {0} Aktien.",
         "ev.letztesQuartal" to "Letztes Quartal",
 
-        // DuPont-Zerlegung
+        // DuPont decomposition
         "dupont.titel" to "DuPont-Zerlegung (ROE)",
         "dupont.jahr" to "Geschäftsjahr {0}, oben: 12 Monate",
         "dupont.roe" to "DuPont-ROE (Jahresabschluss)",
@@ -43,7 +43,7 @@ object Finanz084Texte {
         "dupont.erkl.umschlag" to "Umsatz geteilt durch Bilanzsumme. Zeigt, wie viel Umsatz jeder Euro Vermögen erzeugt.",
         "dupont.erkl.hebel" to "Bilanzsumme geteilt durch Eigenkapital. Ein höherer Wert bedeutet mehr Fremdkapital und verstärkt Gewinne wie Verluste.",
 
-        // Historische Bewertungsbaender (Aufrufstelle im Finanzen-Blatt, Karte in Historie078Karten)
+        // Historical valuation bands (call site in the financials sheet, card in Historie078Karten)
         "band.titel" to "Historische Bewertungsbänder",
         "band.untertitel" to "KGV, KUV, KCV, EV/EBITDA und KBV im Zeitverlauf",
         "band.aktuellKeine" to "Derzeit nicht bewertbar",

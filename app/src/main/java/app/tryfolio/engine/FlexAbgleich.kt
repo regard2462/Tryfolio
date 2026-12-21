@@ -4,11 +4,11 @@ import app.tryfolio.data.Account
 import app.tryfolio.engine.TradeRepublicImport.Zeile
 import kotlin.math.abs
 
-// Abgleich des Depots mit einem Flex-Bericht (FlexBericht). Zuerst kommen die Geschaefte und Geldbewegungen des Berichts
-// als Buchungen dazu (schon bekannte nur einmal), danach gleicht der Bestand an die offenen Positionen des Berichts an:
-// fehlende Stuecke als Uebertrag zum Einstand des Berichts, ueberzaehlige als Uebertrag aus dem Depot. Ueberzaehlig ist
-// nur, was aus einem Flex-Bericht stammt oder im Bericht mit weniger Stueck steht; alles andere im Depot bleibt.
-// Das Ergebnis ist ein Vorschlag, gebucht wird erst nach der Bestaetigung.
+// Reconciliation of the portfolio with a Flex report (FlexBericht). First the trades and cash movements of the report are
+// added as bookings (already known ones only once), then the holdings are adjusted to the report's open positions:
+// missing units as a transfer in at the report's cost basis, surplus ones as a transfer out of the portfolio. Surplus is
+// only what comes from a Flex report or is listed in the report with fewer units; everything else in the portfolio stays.
+// The result is a proposal, booking happens only after confirmation.
 object FlexAbgleich {
     const val QUELLE = "Interactive Brokers"
     const val PRAEFIX = "ibf"
@@ -20,31 +20,31 @@ object FlexAbgleich {
     data class Unterschied(val art: Art, val key: String, val name: String, val vorher: Double, val nachher: Double)
 
     data class Plan(
-        // Depot, auf dem der Vorschlag rechnet, und Depot nach der Uebernahme.
+        // portfolio on which the proposal computes, and portfolio after applying it.
         val basis: Account,
         val konto: Account,
         val unterschiede: List<Unterschied>,
-        // Neue Buchungen und Zeilen des Berichts, die schon im Depot stehen.
+        // new bookings and rows of the report that are already in the portfolio.
         val buchungen: Int,
         val bekannt: Int,
-        // Errechnete Einzahlung, damit das Guthaben nicht unter null faellt; 0 = keine.
+        // computed deposit so that the balance does not fall below zero; 0 = none.
         val einzahlung: Double,
-        // Im Bericht, aber nicht im Depot abbildbar oder ohne Kuerzel: Name und Stueck.
+        // in the report but not representable in the portfolio or without ticker: name and units.
         val offen: List<FlexBericht.Offen>,
         val ohneKauf: Set<String>,
         val ungelesen: Int,
         val ohneWechselkurs: Int,
-        // Bargeld laut Bericht in Euro, nur zur Anzeige.
+        // cash per report in euros, for display only.
         val bargeld: Double?,
         val von: Long,
         val bis: Long,
-        // Der Bericht nennt keine offenen Positionen: nur Buchungen, kein Abgleich des Bestands.
+        // the report names no open positions: bookings only, no reconciliation of holdings.
         val ohnePositionen: Boolean,
     ) {
         val leer: Boolean get() = unterschiede.isEmpty() && buchungen == 0
     }
 
-    // Schluessel, unter denen die App Kuerzel sucht: ISIN oder Boersenkuerzel mit Waehrung, bei Krypto das Kuerzel.
+    // keys under which the app searches tickers: ISIN or exchange ticker with currency, for crypto the ticker.
     data class Gesucht(val schluessel: String, val klasse: String, val waehrung: String)
 
     fun gesucht(b: FlexBericht.Bericht): List<Gesucht> {
@@ -52,7 +52,7 @@ object FlexAbgleich {
         return papiere.filter { it.abbildbar && it.zeilenSymbol.isNotBlank() }.map { Gesucht(it.zeilenSymbol, it.zeilenKlasse, it.waehrung) }.distinctBy { it.schluessel to it.klasse }
     }
 
-    // kuerzel: Schluessel des Papiers (Papier.zeilenSymbol) zum Kuerzel der App; was fehlt, gilt als nicht zugeordnet.
+    // kuerzel: key of the security (Papier.zeilenSymbol) to the app's ticker; what is missing counts as not assigned.
     fun plan(b: FlexBericht.Bericht, kuerzel: Map<String, String>, depot: Account, jetzt: Long): Plan {
         val lese = BrokerExport.Bericht()
         val offen = ArrayList<FlexBericht.Offen>()
@@ -64,13 +64,13 @@ object FlexAbgleich {
 
         var karte = kuerzel
         var zeilen = neu
-        // Ohne neue Zeilen bleibt das Depot unberuehrt
+        // without new rows the portfolio stays untouched
         fun lauf() = if (zeilen.isEmpty()) TradeRepublicImport.Ergebnis(depot, QUELLE, emptyList(), emptySet(), 0, 0L, 0L)
             else TradeRepublicImport.konto(zeilen, karte, depot, jetzt, QUELLE, PRAEFIX, vorhanden = depot)
         fun kuerzelVon(symbol: String, klasse: String) = kuerzel[if (klasse == "CRYPTO") TradeRepublicImport.kryptoKuerzel(symbol) else symbol]
         var erg = lauf()
 
-        // Soll je Kuerzel der App aus den offenen Positionen
+        // target per app ticker from the open positions
         class Soll(var stueck: Double = 0.0, var kosten: Double? = 0.0, var name: String = "", var seit: Long = 0L, var kurs: Double? = null)
         val soll = LinkedHashMap<String, Soll>()
         for (p in b.positionen.orEmpty()) {
@@ -89,7 +89,7 @@ object FlexAbgleich {
         fun bestand(a: Account, key: String) = a.positions.firstOrNull { it.key == key && it.derivative == null }?.qty ?: 0.0
         val zu = ArrayList<Pair<String, Double>>()
         if (b.positionen != null) {
-            // Zeile.symbol, unter dem ein Kuerzel in den Zeilen schon vorkommt, damit der Bestand nicht doppelt gefuehrt wird
+            // Zeile.symbol under which a ticker already occurs in the rows, so that the holding is not kept twice
             val schluesselJe = HashMap<String, Zeile>()
             for (z in neu) if (z.symbol.isNotBlank() && (z.klasse == "STOCK" || z.klasse == "FUND" || z.klasse == "CRYPTO")) kuerzelVon(z.symbol, z.klasse)?.let { schluesselJe.getOrPut(it) { z } }
             val ab = ArrayList<Zeile>()
@@ -110,7 +110,7 @@ object FlexAbgleich {
             for ((key, s) in soll) { val d = s.stueck - bestand(erg.konto, key); if (d > EPS) zu += key to d }
         }
 
-        // Kein negatives Guthaben: fehlen dem Bericht fruehere Einzahlungen, kommt eine errechnete dazu
+        // no negative balance: if earlier deposits are missing from the report, a computed one is added
         var einzahlung = 0.0
         if (erg.konto.cash < -0.005) {
             einzahlung = kotlin.math.ceil(-erg.konto.cash * 100.0 - 1e-6) / 100.0
@@ -119,7 +119,7 @@ object FlexAbgleich {
             erg = lauf()
         }
 
-        // Fehlende Stuecke als Uebertrag ohne Geldfluss, so dass der Einstand des Berichts herauskommt
+        // missing units as a transfer without cash flow, so that the report's cost basis results
         var konto = erg.konto
         for ((key, menge) in zu) {
             val s = soll.getValue(key)
@@ -143,7 +143,7 @@ object FlexAbgleich {
         )
     }
 
-    // Aktien, Fonds und Krypto vorher und nachher: neu, mit anderer Stueckzahl, entfallen.
+    // stocks, funds and crypto before and after: new, with a different share count, gone.
     fun unterschiede(vorher: Account, nachher: Account): List<Unterschied> {
         val alt = vorher.positions.filter { it.derivative == null }.associateBy { it.key }
         val neu = nachher.positions.filter { it.derivative == null }.associateBy { it.key }

@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.9: Insidergeschaefte aus Frankreich, den Niederlanden, Grossbritannien, der Schweiz, Indien, Hongkong
-// und Australien (Leser mit gekuerzten echten Vorlagen).
+// Version 5.9: insider transactions from France, the Netherlands, Great Britain, Switzerland, India, Hong Kong
+// and Australia (reader with shortened real templates).
 class Fassung59InsiderTest {
     @Test fun hilfen() {
         assertEquals("2026-10-21", InsiderQuellen.tag("21 octobre 2026"))
@@ -74,7 +74,7 @@ class Fassung59InsiderTest {
         assertEquals("2026-10-20", g.v)
         val nahe = InsiderQuellen.afmDetailLesen(html.replace("<span class=\"cc-em--detail-list__label\">Position/Status</span>",
             "<span class=\"cc-em--detail-list__label\">Closely affiliated</span><span class=\"cc-em--detail-list__value\"><span>Sawiris N.</span></span><span class=\"cc-em--detail-list__label\">Position/Status</span>"), "20261020ABCD").single()
-        // Die Fuehrungsperson steht nicht im Klartext, nur als gesalzene Kennung
+        // The executive is not in plain text, only as a salted identifier
         assertEquals("", nahe.fuer)
         assertEquals("N", nahe.r)
         val liste = """<a href="/en/x/details?id=20261021221A5371-2BE7" class="cc-table-link-cta" style="color: #000; "> 21 oct 2026</a>"""
@@ -102,7 +102,7 @@ class Fassung59InsiderTest {
         assertEquals(17.0, g.preis, 1e-9)
         assertEquals(60000.0, g.n, 1e-9)
         assertEquals("2026-10-22", g.d)
-        // Nummerierte Zeilen und Plaene: Nummern sind keine Preise, Kauf im Mitarbeiterplan ist Sonstiges
+        // Numbered rows and plans: numbers are not prices, purchase in an employee plan is Other
         val plan = """<table><tr><td>1</td><td>Details of the person discharging managerial responsibilities</td></tr>
             <tr><td>a)</td><td>Name</td><td>Giles Wilson</td></tr><tr><td>a)</td><td>Position/status</td><td>PDMR (Chief Financial Officer)</td></tr>
             <tr><td>a)</td><td>Description of the financial instrument</td><td>Ordinary shares of GBP 0.01</td><td>ISIN: GB00BL6NGV24</td></tr>
@@ -113,10 +113,10 @@ class Fassung59InsiderTest {
         val sip = InsiderQuellen.nsmLesen(plan, InsiderQuellen.NsmMeldung("id2", "DR. MARTENS PLC", "2026-05-14", "x")).single()
         assertEquals("S", sip.art)
         assertEquals(233.0, sip.n, 1e-9)
-        // Bei Sonstigem zeigt die App keinen Betrag
+        // For Other the app shows no amount
         assertEquals(0.0, sip.preis, 1e-9)
         assertEquals("S", sip.r)
-        // Datumsspalte ohne Jahr und zerteilte Zahlen („2 50“, „1 5 September“)
+        // Date column without year and split numbers („2 50“, „1 5 September“)
         val tabelle = """<table><tr><td>1</td><td>Details of the person discharging managerial responsibilities</td></tr>
             <tr><td>a)</td><td>Name</td><td>Jane Beispiel</td></tr><tr><td>b)</td><td>Position/status</td><td>Chief Executive Officer</td></tr>
             <tr><td>a)</td><td>Description of the financial instrument</td><td>Ordinary shares of 2.5p each</td><td>ISIN: GB00BYW0RN01</td></tr>
@@ -130,25 +130,25 @@ class Fassung59InsiderTest {
         assertEquals(500.0, t.n, 1e-9)
         assertEquals((4.42 * 250 + 4.17 * 250) / 500, t.preis, 1e-9)
         assertEquals("USD", t.w)
-        // Waehrungscode im Preisabschnitt (Zweitnotiz in Johannesburg)
+        // Currency code in the price section (secondary listing in Johannesburg)
         val zar = tabelle.replace("$4.42", "60.91").replace("$ 4.17", "60.91").replace("Aggregated volume", "Price ZAR 60.91")
         assertEquals("ZAR", InsiderQuellen.nsmLesen(zar, InsiderQuellen.NsmMeldung("id4", "BEISPIEL PLC", "2026-09-16", "x")).single().w)
-        // Kanadische Dollar und Pence nur im Summenabschnitt
+        // Canadian dollars and pence only in the totals section
         val cad = tabelle.replace("$4.42", "C$2.59").replace("$ 4.17", "C$2.60")
         assertEquals("CAD", InsiderQuellen.nsmLesen(cad, InsiderQuellen.NsmMeldung("id5", "BEISPIEL PLC", "2026-09-16", "x")).single().w)
         val pence = tabelle.replace("$4.42", "97.90").replace("$ 4.17", "97.50").replace("Aggregated volume", "Price (GBP)</td><td>97.70p")
         assertEquals(0.977, InsiderQuellen.nsmLesen(pence, InsiderQuellen.NsmMeldung("id6", "BEISPIEL PLC", "2026-09-16", "x")).single().preis, 1e-9)
-        // Pence nur aus der Summe erkennbar; Verkauf und Kauf derselben Person am selben Tag ist Sonstiges
+        // Pence only recognizable from the total; sale and purchase of the same person on the same day is Other
         val summe = tabelle.replace("$4.42", "61.45").replace("$ 4.17", "61.45").replace("Aggregated volume", "Total</td><td>£307.25")
         assertEquals(0.6145, InsiderQuellen.nsmLesen(summe, InsiderQuellen.NsmMeldung("id7", "BEISPIEL PLC", "2026-09-16", "x")).single().preis, 1e-9)
         val zwei = InsiderQuellen.nsmLesen(tabelle + tabelle.replace("Purchase of shares", "Sale of shares"), InsiderQuellen.NsmMeldung("id8", "BEISPIEL PLC", "2026-09-16", "x"))
         assertEquals(listOf("S", "S"), zwei.map { it.art })
-        // Fliesstext statt Tabelle
+        // Running text instead of table
         val satz = tabelle.replace(Regex("<tr><td>\\$4.42.*?1 5 September</td></tr>"), "<tr><td>Shares bought: 50,000 shares at 209.5 pence each</td></tr>")
         val s = InsiderQuellen.nsmLesen(satz, InsiderQuellen.NsmMeldung("id9", "BEISPIEL PLC", "2026-09-16", "x")).single()
         assertEquals(50000.0, s.n, 1e-9)
         assertEquals(2.095, s.preis, 1e-9)
-        // Vor- und Nachname getrennt, Punkt als Tausendertrennzeichen, zerteilte Nachkommastelle
+        // First and last name separated, period as thousands separator, split decimal place
         val felder = tabelle.replace("<td>Name</td><td>Jane Beispiel</td>", "<td>First Name</td><td>Ian</td></tr><tr><td>b)</td><td>Last Name</td><td>Wilcock</td>")
             .replace("$ 4.17", "$4 .17")
         val f = InsiderQuellen.nsmLesen(felder, InsiderQuellen.NsmMeldung("id10", "BEISPIEL PLC", "2026-09-16", "x")).single()
@@ -156,12 +156,12 @@ class Fassung59InsiderTest {
         assertEquals((4.42 * 250 + 4.17 * 250) / 500, f.preis, 1e-9)
         val punkt = tabelle.replace(Regex("<tr><td>\\$4.42.*?1 5 September</td></tr>"), "<tr><td>£7.7824</td><td>4.900</td></tr>").replace("5 00", "4,900</td><td>£38,133.76")
         assertEquals(4900.0, InsiderQuellen.nsmLesen(punkt, InsiderQuellen.NsmMeldung("id11", "BEISPIEL PLC", "2026-09-16", "x")).single().n, 1e-9)
-        // Summenspalte mit Leerzeichen als Tausendertrennzeichen
+        // Total column with spaces as thousands separator
         val gdr = tabelle.replace(Regex("<tr><td>\\$4.42.*?1 5 September</td></tr>"), "<tr><td>8.20 USD</td><td>6097</td><td>49 995.40</td></tr>")
         val g2 = InsiderQuellen.nsmLesen(gdr, InsiderQuellen.NsmMeldung("id12", "BEISPIEL PLC", "2026-09-16", "x")).single()
         assertEquals(6097.0, g2.n, 1e-9)
         assertEquals(8.2, g2.preis, 1e-9)
-        // Abgetrennte Namensendung, kurze Woerter bleiben getrennt
+        // Detached name ending, short words stay separate
         assertEquals("Geoffrey Wilding", InsiderQuellen.ganz("Geoffr ey Wilding"))
         assertEquals("Chair of the Board", InsiderQuellen.ganz("Chair of the Board"))
         assertEquals("Maria de Souza", InsiderQuellen.ganz("Maria de Souza"))
@@ -183,7 +183,7 @@ class Fassung59InsiderTest {
         assertEquals("N", a2.r)
         assertEquals("V", liste[1].art)
         assertEquals("A", liste[1].r)
-        // Ohne Namen zaehlt jede Meldung als eigene Person
+        // Without names every report counts as a separate person
         val t = EuInsider.trend(listOf(liste[1], liste[1].copy(id = "A4"), liste[1].copy(id = "A5", art = "K")).map { it.copy(wert = 10_000.0) }, "2026-01-01")!!
         assertEquals(2, t.verkaeufer)
         assertEquals(1, t.kaeufer)
@@ -250,7 +250,7 @@ class Fassung59InsiderTest {
     }
 
     @Test fun registerImport() {
-        // BSE-Gesamtliste: nur Kaeufe und Verkaeufe an der Boerse, Pfaendungen fallen weg
+        // BSE full list: only purchases and sales on the exchange, pledges drop out
         val csv = "Security Code,Security Name,Name of Person,Category of person,Type of Securities held Prior to acquisition/Disposed),Number of Securities held Prior to acquisition/Disposed,%   of  Securities held Prior to acquisition/Disposed,Type of Securities Acquired/Disposed/Pledge etc.,Number of Securities Acquired/Disposed/Pledge etc.,Value  of Securities Acquired/Disposed/Pledge etc,Transaction Type ( Buy/Sale/Pledge/Revoke/Invoke),Type of Securities held Post  acquisition/Disposed/Pledge  etc,Number of Securities held Post  acquisition/Disposed/Pledge etc,Post-Transaction % of Shareholding,Date of acquisition of shares/sale of shares/Date of Allotment(From date),Date of acquisition of shares/sale of shares/Date of Allotment( To date  ),Date of Intimation to Company,Mode of Acquisition,Trading in Derivative - Type of Contract,Derivative Contract  Specification,Derivatives - Buy Value (Notional),Derivatives - Buy-Number of Units(Contracts*lot size),Derivatives - Sales Value (Notional),Derivatives - Sales-Number of Units(Contracts * lot size),Exchange on which the Trade was executed,Reported to Exchange\n" +
             "590003,Karur Vysya Bank Ltd,G Rajasekaran,Promoter,Equity,1982319,0.21,Equity,2000,769230.00,Disposal,-,1980319,0.20,21 Oct 2026,21 Oct 2026,22 Oct 2026,Market Sale,,,,,,,NSE,22 Oct 2026\n" +
             "590003,Karur Vysya Bank Ltd,G Rajasekaran,Promoter,Equity,0,0,Equity,5000,0,Pledge,-,0,0,21 Oct 2026,21 Oct 2026,22 Oct 2026,Creation Of Pledge,,,,,,,NA,22 Oct 2026\n"
@@ -262,12 +262,12 @@ class Fassung59InsiderTest {
         assertEquals("2026-10-21", g.d)
         assertEquals("590003", g.c)
         assertEquals("IN", e.land)
-        // PDF wird nicht gelesen, Unbekanntes gemeldet
+        // PDF is not read, unknown reported
         assertTrue((app.tryfolio.market.RegisterImport.erkennen("%PDF-1.4".toByteArray(), java.time.LocalDate.now()) as app.tryfolio.market.RegisterImport.Ergebnis.Unbekannt).pdf)
     }
 
     @Test fun landesstaende() {
-        // Zuordnung: Kennung, ISIN, in Indien der Name (BSE-Liste ohne ISIN)
+        // Assignment: ID, ISIN, in India the name (BSE list without ISIN)
         val bse = EuInsider.Geschaeft(e = "Karur Vysya Bank Ltd", isin = "", p = "G Rajasekaran", d = "2026-10-21", c = "590003")
         assertTrue(InsiderWelt.passt(bse, "IN", "KARURVYSYA", "INE036D01028", "Karur Vysya Bank Limited"))
         assertTrue(InsiderWelt.passt(bse, "IN", "590003", "", ""))

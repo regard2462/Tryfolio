@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Die Texte der Firmenbausteine gibt es in beiden Sprachen mit denselben Platzhaltern.
+// The texts of the company modules exist in both languages with the same placeholders.
 class FirmaTexteTest {
     @Test fun gleicheSchluesselUndPlatzhalter() {
         assertEquals(FirmaTexte.schluessel(true), FirmaTexte.schluessel(false))

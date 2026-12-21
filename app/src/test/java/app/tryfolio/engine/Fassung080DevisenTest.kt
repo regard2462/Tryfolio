@@ -15,14 +15,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
-// Devisen als Kassabestand (0.80): Kauf und Verkauf mit Spanne, Bewertung zum Kurs, Handelszeit, Steuer, Sicherung.
+// Foreign currencies as a cash holding (0.80): buying and selling with spread, valuation at the rate, trading hours, tax, backup.
 class Fassung080DevisenTest {
 
     private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
     private val jetzt = ms("2026-06-15T10:00:00Z")
     private val paar = "EURUSD=X"
 
-    // EURUSD=X meldet Dollar je Euro; die App rechnet price durch den heutigen Kurs, also 1,0
+    // EURUSD=X reports dollars per euro; the app computes price divided by today's rate, so 1.0
     private fun kurs(usdJeEuro: Double, vortag: Double = usdJeEuro, now: Long = jetzt) = mapOf(
         paar to Quote(
             symbol = paar, price = 1.0, prevClose = vortag / usdJeEuro, nativeCurrency = "USD", nativePrice = usdJeEuro, updatedAt = now,
@@ -58,7 +58,7 @@ class Fassung080DevisenTest {
         val q = kurs(1.25)
         val brief = Trading.tradePrice(paar, null, q, jetzt, Trading.Spread(), true)
         val geld = Trading.tradePrice(paar, null, q, jetzt, Trading.Spread(), false)
-        // Mittelkurs 0,80 Euro je Dollar, Spanne 3 Basispunkte
+        // Mid rate 0.80 euros per dollar, spread 3 basis points
         assertEquals(0.8 * (1 + 3.0 / 20_000.0), brief, 1e-12)
         assertEquals(0.8 * (1 - 3.0 / 20_000.0), geld, 1e-12)
         val acc = Account(cash = 10_000.0, deposited = 10_000.0)
@@ -68,7 +68,7 @@ class Fassung080DevisenTest {
         assertEquals(1000.0, pos.qty, 1e-9)
         assertEquals(AssetType.CURRENCY.name, pos.art)
         assertEquals(10_000.0 - 1000.0 * brief - Trading.FEE, gekauft.account.cash, 1e-9)
-        // Sofort zurueck: die Spanne und die Pauschale kosten Geld
+        // Straight back: the spread and the flat fee cost money
         val verkauft = Trading.sell(gekauft.account, paar, 1000.0, geld, now = jetzt)
         assertTrue(verkauft.ok)
         assertTrue(verkauft.account.positions.isEmpty())
@@ -77,14 +77,14 @@ class Fassung080DevisenTest {
 
     @Test fun fassung080DevisenBewertungZumKurs() {
         val acc = Trading.buy(Account(cash = 10_000.0, deposited = 10_000.0), paar, "EUR/USD", paar, 1000.0, 0.8, now = jetzt).account
-        // Dollar wird teurer: 1,0 Dollar je Euro, also ein Euro je Dollar
+        // The dollar gets more expensive: 1.0 dollars per euro, so one euro per dollar
         val w = Trading.value(acc, kurs(1.0, vortag = 1.25), jetzt)
         val vp = w.positions.single()
         assertEquals(1.0, vp.price, 1e-12)
         assertEquals(1000.0, vp.value, 1e-9)
         assertEquals(800.0, vp.invested, 1e-9)
         assertEquals(200.0, vp.profit, 1e-9)
-        // Vortag: 1,25 Dollar je Euro
+        // Previous day: 1.25 dollars per euro
         assertEquals(0.8, vp.prevPrice, 1e-9)
         assertEquals(acc.cash + 1000.0, w.total, 1e-9)
     }
@@ -107,7 +107,7 @@ class Fassung080DevisenTest {
         val acc = Trading.buy(Account(cash = 10_000.0, deposited = 10_000.0), paar, "EUR/USD", paar, 1000.0, 0.8, now = kauf).account
         val r = Trading.sell(acc, paar, 1000.0, 1.0, now = jetzt, fee = 1.0)
         assertTrue(r.ok)
-        // Privates Veraeusserungsgeschaeft: Gewinn vermerkt, kein Steuerabzug
+        // Private sale transaction: gain noted, no tax deduction
         assertEquals(0.0, r.account.tax.taxPaid, 0.0)
         assertEquals(200.0 - 1.0 - 1.0, r.account.tax.devisenGains, 1e-9)
         assertEquals(0.0, r.account.tax.privateGains, 0.0)
@@ -127,10 +127,10 @@ class Fassung080DevisenTest {
         val neu = ms("2026-03-10T10:00:00Z")
         var acc = Trading.buy(Account(cash = 10_000.0, deposited = 10_000.0), paar, "EUR/USD", paar, 500.0, 0.8, now = alt, fee = 0.0).account
         acc = Trading.buy(acc, paar, "EUR/USD", paar, 500.0, 0.8, now = neu, fee = 0.0).account
-        // 500 verkaufen: die alten gehen zuerst, steuerfrei
+        // sell 500: the old ones go first, tax-free
         val r = Trading.sell(acc, paar, 500.0, 1.0, now = jetzt, fee = 0.0)
         assertEquals(0.0, r.account.tax.devisenGains, 1e-9)
-        // Die restlichen 500 sind unter einem Jahr alt
+        // The remaining 500 are less than a year old
         val r2 = Trading.sell(r.account, paar, 500.0, 1.0, now = jetzt, fee = 0.0)
         assertEquals(100.0, r2.account.tax.devisenGains, 1e-9)
     }
@@ -148,14 +148,14 @@ class Fassung080DevisenTest {
         val frei = Steuerland.Regel("XX", Steuerland.Eintrag(kurs = 20.0, devArt = "FREI"), false, null)
         val teile = listOf(Lot(100.0, 0.8, ms("2026-01-10T10:00:00Z")))
         assertEquals(0.0, DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 20.0, 0.0, jetzt, frei).tax, 0.0)
-        // Freigrenze 100 Euro: darunter nichts, ab der Grenze die ganze Summe
+        // Exemption limit 100 euros: below it nothing, from the limit on the whole sum
         val grenze = Steuerland.Regel("XX", Steuerland.Eintrag(kurs = 20.0, devFreigrenze = 100.0, devArt = "KURS"), false, null)
         val drunter = DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 20.0, 0.0, jetzt, grenze)
         assertEquals(0.0, drunter.tax, 0.0)
         assertEquals(20.0, drunter.state.devisenGains, 1e-9)
         val drueber = DevisenSteuer.verkauf(drunter.state, teile, 1.0, 0.0, 90.0, 0.0, jetzt, grenze)
         assertEquals(22.0, drueber.tax, 1e-9)
-        // Ausnahme je Geschaeft
+        // Exception per trade
         val ausnahme = Steuerland.Regel("XX", Steuerland.Eintrag(kurs = 20.0, devAusnahme = 50.0, fbW = "EUR"), false, null)
         assertEquals(0.0, DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 20.0, 0.0, jetzt, ausnahme).tax, 0.0)
         assertTrue(DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 80.0, 0.0, jetzt, ausnahme).tax > 0.0)
@@ -169,7 +169,7 @@ class Fassung080DevisenTest {
         assertEquals(acc.positions, zurueck.positions)
         assertEquals(42.5, zurueck.tax.devisenGains, 0.0)
         assertEquals(acc.cash, zurueck.cash, 0.0)
-        // Alte Sicherung ohne die neuen Felder
+        // Old backup without the new fields
         val alt = Backup.parse("""{"app":"tryfolio","format":2,"account":{"cash":500.0,"tax":{"year":2025}}}""")
         assertNotNull(alt as? Backup.Outcome.Ok)
         val konto = (alt as Backup.Outcome.Ok).payload.account

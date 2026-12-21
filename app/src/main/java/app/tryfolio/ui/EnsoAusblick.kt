@@ -23,9 +23,9 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.Enso
 import app.tryfolio.i18n.S
 
-// El Nino und La Nina als Zeile der Fruehsignale im Ausblick: Zustand nach NOAA, darunter die Kernaussage (welche
-// Rohstoffpreise die laufende Phase typisch stuetzt oder drueckt). Aufgeklappt: Erklaerung und je Rohstoff die Richtung
-// mit Grund; ohne laufende Phase beide Listen.
+// El Nino and La Nina as a row of the early signals in the outlook: state according to NOAA, below it the core statement (which
+// commodity prices the current phase typically supports or pressures). Expanded: explanation and per commodity the direction
+// with reason; without a current phase both lists.
 @Composable
 internal fun EnsoZeile(state: AppState, oeffnen: ((String) -> Unit)? = null) {
     var status by remember { mutableStateOf<Enso.Status?>(null) }
@@ -49,7 +49,7 @@ internal fun EnsoZeile(state: AppState, oeffnen: ((String) -> Unit)? = null) {
             if (phase >= 0) EnsoListe(S.ensoBeiNino.takeIf { phase == 0 }, 1, Enso.WIRKUNG_NINO)
             if (phase <= 0) EnsoListe(S.ensoBeiNina.takeIf { phase == 0 }, -1, Enso.WIRKUNG_NINA)
             Text(S.ensoMuster, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 8.dp))
-            // Index, Staerke, Folgen und betroffene Werte stehen in der Weltlage des Globus
+            // Index, strength, consequences and affected securities are in the world situation of the globe
             if (oeffnen != null) VerweisText(S.weltlageTitel, Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) { oeffnen("globus/engpaesse/weltlage") }
         }
     }
@@ -59,7 +59,7 @@ internal fun EnsoZeile(state: AppState, oeffnen: ((String) -> Unit)? = null) {
 private fun EnsoListe(kopf: String?, phase: Int, liste: List<Enso.Wirkung>) {
     if (kopf != null) Zwischenkopf(kopf)
     for (w in liste) {
-        // Richtung als gezeichnetes Dreieck mit Wort, Grund als kurze Zeile unter dem Rohstoff
+        // Direction as a drawn triangle with a word, reason as a short line below the commodity
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
             Column(Modifier.weight(1f)) {
                 ZeilenTitel(S.ensoWirkName(w.schluessel))

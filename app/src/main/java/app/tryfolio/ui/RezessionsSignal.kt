@@ -33,9 +33,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.nyFedRezession
 import app.tryfolio.nyFedRezessionBekannt
 
-// Rezessionswahrscheinlichkeit der New York Fed aus der Zinskurve, als Zeile der Fruehsignale im Ausblick: Name und Wert
-// (Wahrscheinlichkeit einer US-Rezession in zwoelf Monaten), ein Satz mit dem Monat, fuer den sie gilt. Aufgeklappt der
-// Verlauf, wie man ihn jeweils sah (mit Rezessionsbaendern), die Trefferbilanz aus den Daten und der Stand.
+// Recession probability of the New York Fed from the yield curve, as a row of the early signals in the outlook: name and value
+// (probability of a US recession in twelve months), one sentence with the month it applies to. Expanded the
+// history as it was seen at the time (with recession bands), the hit record from the data and the date.
 @Composable
 internal fun NyFedZeile(state: AppState) {
     var reihe by remember { mutableStateOf(nyFedRezessionBekannt()) }
@@ -53,7 +53,7 @@ internal fun NyFedZeile(state: AppState) {
     Column(Modifier.fillMaxWidth().clickable { auf = !auf }.animateContentSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         NameUndWert(S.nyName, Fmt.num(wert, 0) + " %")
         Text(S.nySatz(RezessionNyFed.stufe(wert), Fmt.monthYear(java.time.YearMonth.of(RezessionNyFed.jahr(monat), RezessionNyFed.monatImJahr(monat)))), style = MaterialTheme.typography.bodySmall, color = farbe)
-        // Richtung fuer Aktien mit der gemessenen Staerke, wie bei den anderen Fruehsignalen
+        // Direction for stocks with the measured strength, as for the other early signals
         TendenzZeile(remember(wert) { NyFedMessung.lage(wert) }, Modifier.padding(top = 2.dp), ausblickStaerke(NyFedMessung.SCHLUESSEL))
         val verlauf = remember(r) { RezessionNyFed.gesehen(r) }
         StandSeitZeile(verlauf, vollstaendig = true)
@@ -81,8 +81,8 @@ internal fun NyFedZeile(state: AppState) {
     }
 }
 
-// Monat als „10/2027“ (Monatszahl der Reihe)
+// Month as „10/2027“ (month number of the series)
 private fun nyMonat(m: Int): String = "%02d/%d".format(RezessionNyFed.monatImJahr(m), RezessionNyFed.jahr(m))
 
-// Zeit in ms als „10/2027“
+// Time in ms as „10/2027“
 private fun nyMonatMs(ms: Long): String = java.time.LocalDate.ofEpochDay(ms / 86_400_000L).let { "%02d/%d".format(it.monthValue, it.year) }

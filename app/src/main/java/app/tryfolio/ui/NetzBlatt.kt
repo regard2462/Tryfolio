@@ -35,36 +35,36 @@ import app.tryfolio.market.ohneAbbruch
 import app.tryfolio.netzProfil
 import app.tryfolio.plattform.LogoBild
 
-// [0.80] Blatt zu einer Firma oder Person des Netzes mit Wikipedia-Kurzfassung und Angaben aus Wikidata. Der Eintrag steht nur,
-// wenn er ueber eine Kennung oder eine Verbindung im Netz eindeutig ist (market/NetzWiki.kt); sonst bleibt das Blatt bei dem,
-// was das Netz selbst weiss.
+// [0.80] Sheet on a company or person of the network with a Wikipedia summary and data from Wikidata. The entry is only there
+// if it is unambiguous via an id or a link in the network (market/NetzWiki.kt); otherwise the sheet stays with what
+// the network itself knows.
 
-// Name zur Anzeige: steht der Knotenname in fremder Schrift, die lateinische Beschriftung des Wikidata-Eintrags
+// Name for display: if the node name is in a foreign script, the Latin label of the Wikidata entry
 internal fun netzBlattName(k: Netz.Knoten, p: NetzWiki.Profil?): String {
     val name = k.anzeige(NetzAnzeige.deutsch())
     if (!Schrift.hatFremdschrift(name)) return name
     return p?.label?.takeIf { it.isNotBlank() && !Schrift.hatFremdschrift(it) } ?: name
 }
 
-// Zusammengesetzte Eigenschaftswoerter ("suedafrikanisch-kanadisch-US-amerikanisch") brechen an den Bindestrichen um, nie mitten im Wort:
-// nach jedem Bindestrich zwischen zwei Buchstaben steht eine Umbruchstelle ohne Breite (U+200B)
+// Compound adjectives ("suedafrikanisch-kanadisch-US-amerikanisch") break at the hyphens, never in the middle of a word:
+// after every hyphen between two letters there is a zero-width break point (U+200B)
 private val BINDESTRICH_ZWISCHEN_BUCHSTABEN = Regex("(?<=\\p{L})-(?=\\p{L})")
 
 internal fun umbruchNachBindestrich(text: String): String = text.replace(BINDESTRICH_ZWISCHEN_BUCHSTABEN, "-​")
 
-// Beschreibung mit Bild, darunter die Kurzfassung des Artikels. In den Blaettern zu Haltern, Personen und Firmen steht der Text
-// von Anfang an ganz da; ein Tipp klappt ihn zu.
+// Description with image, below it the article's summary. In the sheets on holders, persons and companies the text is
+// shown in full from the start; a tap collapses it.
 @Composable
 internal fun NetzWikiText(p: NetzWiki.Profil, name: String) {
     var offen by rememberSaveable(p.qid) { mutableStateOf(true) }
     var bildFehler by remember(p.bild) { mutableStateOf(false) }
-    // Das Bild erscheint nur mit bekannter freier Lizenz (Urheber und Lizenz stehen im Quellenanhang)
+    // The image only appears with a known free licence (author and licence are in the source appendix)
     val mitBild = p.bildFrei() && !bildFehler
     if (mitBild || p.beschreibung.isNotBlank()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (mitBild) {
                 LogoBild(
-                    url = p.bild, contentDescription = name, // Heller Grund: dunkle Siegel und Logos mit durchsichtigem Hintergrund sind sonst auf dem dunklen Blatt unsichtbar (leere Flaeche)
+                    url = p.bild, contentDescription = name, // Light background: dark seals and logos with a transparent background would otherwise be invisible on the dark sheet (empty area)
                     modifier = Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(androidx.compose.ui.graphics.Color(0xFFF2F2F2)),
                     contentScale = ContentScale.Crop, onSuccess = {}, onError = { bildFehler = true },
                 )
@@ -79,7 +79,7 @@ internal fun NetzWikiText(p: NetzWiki.Profil, name: String) {
     if (p.auszug.isNotBlank()) WikiSprachHinweis(p.sprache, Modifier.padding(horizontal = 20.dp))
 }
 
-// Verweise: Artikel, SEC (CIK), GLEIF (LEI), Wikidata. Nur was die Kennungen des Knotens hergeben.
+// Links: article, SEC (CIK), GLEIF (LEI), Wikidata. Only what the node's ids yield.
 @Composable
 internal fun NetzLinkZeilen(k: Netz.Knoten, p: NetzWiki.Profil?) {
     val links = appLinks()
@@ -101,7 +101,7 @@ internal fun NetzLinkZeilen(k: Netz.Knoten, p: NetzWiki.Profil?) {
 
 internal fun secAdresse(cik: String): String = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + cik.trimStart('0').padStart(10, '0')
 
-// Quellen des Blatts fuer den Anhang: nur was zur Anzeige beitrug
+// Sources of the sheet for the appendix: only what contributed to the display
 internal fun netzBlattQuellen(k: Netz.Knoten, p: NetzWiki.Profil?): List<QuelleLink> {
     val l = ArrayList<QuelleLink>()
     if (p != null && p.auszug.isNotBlank()) l += WikiQuellen.artikel(p.artikel, p.titel)
@@ -114,7 +114,7 @@ internal fun netzBlattQuellen(k: Netz.Knoten, p: NetzWiki.Profil?): List<QuelleL
 
 private const val PERSON_MAX_ZEILEN = 6
 
-// Blatt zu einer Person: Name, Beschreibung und Kurzfassung (wenn eindeutig zugeordnet), die Verbindungen im Netz, Lebensdaten
+// Sheet on a person: name, description and summary (if unambiguously matched), the links in the network, life dates
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NetzPersonBlatt(state: AppState, k: Netz.Knoten, graph: Netz.Graph, onDismiss: () -> Unit) {

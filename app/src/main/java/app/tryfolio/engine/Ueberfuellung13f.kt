@@ -2,16 +2,16 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.Gesamt13f
 
-// [0.88 Welle 2] 13F-Ueberfuellung: Wie dicht ein Wert mit den Meldern der 13F besetzt ist. Reine Rechnung auf der mitgelieferten Datei
-// copytrading/gesamt13f.json (Gesamt13f), ohne Netz.
+// [0.88 wave 2] 13F crowding: how densely a security is held by the 13F filers. Pure calculation on the shipped file
+// copytrading/gesamt13f.json (Gesamt13f), without network.
 //
-// Drei Zahlen, jede mit ihrem Bezug:
-// - Belegung: Zahl der Melder, die den Wert halten, geteilt durch alle Melder des Quartals.
-// - Veraenderung: Belegung im Quartal minus Belegung im Vorquartal, in Prozentpunkten.
-// - Konzentration: Anteil der fuenf groessten Halter am gemeldeten Bestandswert.
-// Die Stufe ist der Rang in der Datei: obere 10 Prozent der Werte "dicht", obere 1 Prozent "sehr dicht" besetzt. Verglichen werden nur
-// Werte mit mindestens 50 Haltern, ohne Neunotierungen und Abspaltungen (wie die Ranglisten der Copytrading-Seite).
-// Grenzen: Die 13F kennt nur US-Wertpapiere und Melder ab 100 Mio. Dollar. Indexhaeuser bilden die groessten fuenf Halter fast immer.
+// Three numbers, each with its reference:
+// - Occupancy: number of filers holding the security divided by all filers of the quarter.
+// - Change: occupancy in the quarter minus occupancy in the previous quarter, in percentage points.
+// - Concentration: share of the five largest holders in the reported holding value.
+// The level is the rank in the file: the top 10 percent of securities are "dicht" (densely), the top 1 percent "sehr dicht" (very densely) held. Only
+// securities with at least 50 holders are compared, without new listings and spin-offs (as in the rankings of the copytrading page).
+// Limits: 13F only knows US securities and filers from 100 million dollars. Index houses almost always make up the largest five holders.
 object Ueberfuellung13f {
     const val MIN_HALTER = 50
     const val DICHT_ANTEIL = 0.10
@@ -19,13 +19,13 @@ object Ueberfuellung13f {
 
     enum class Stufe { NORMAL, DICHT, SEHR_DICHT }
 
-    // belegung: 0 bis 1; vorher: Belegung im Vorquartal; rang: 1 = am dichtesten besetzt; von: Zahl der verglichenen Werte (rang und
-    // von null, wenn der Wert selbst nicht vergleichbar ist); konzentration: 0 bis 1 oder null ohne Halterliste
+    // belegung: 0 to 1; vorher: occupancy in the previous quarter; rang: 1 = most densely held; von: number of securities compared (rang and
+    // von null if the security itself is not comparable); konzentration: 0 to 1 or null without a holder list
     class Ergebnis(
         val halter: Int, val melder: Int, val belegung: Double, val vorher: Double?, val rang: Int?, val von: Int,
         val konzentration: Double?, val stufe: Stufe,
     ) {
-        // Aenderung der Belegung in Prozentpunkten; null ohne Vorquartal
+        // Change of occupancy in percentage points; null without a previous quarter
         val aenderungPunkte: Double? get() = vorher?.let { (belegung - it) * 100.0 }
     }
 

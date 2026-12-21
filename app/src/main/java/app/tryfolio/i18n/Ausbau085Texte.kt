@@ -2,12 +2,12 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte fuer die neuen 0.85-Ausbaufunktionen (Depot-Durchschau, Freibetrag-Simulator, Mehrere Depots,
-// Wochenuebersicht Depot, Prozent-Modus, Speicher-/Cache-Verwaltung, WLAN-Option, Desktop-Breitbild).
+// Texts for the new 0.85 expansion features (portfolio look-through, allowance simulator, multiple portfolios,
+// weekly portfolio overview, percent mode, storage/cache management, Wi-Fi option, desktop widescreen).
 object Ausbau085Texte {
 
     private val DE: Map<String, String> = mapOf(
-        // 1. Gesamt-Depot-Durchschau (X-Ray)
+        // 1. Total portfolio look-through (X-Ray)
         "xray.titel" to "Depot-Durchschau",
         "xray.untertitel" to "Echte Gesamtgewichtung aus ETFs und Einzelaktien",
         "xray.lade" to "ETF-Vollbestände werden geladen",
@@ -27,7 +27,7 @@ object Ausbau085Texte {
         "xray.hinweis" to "ETFs mit Vollbestand sind bis zur einzelnen Aktie aufgelöst.",
         "xray.nichtAufgeloest" to "Ohne Vollbestand (nur als ETF gezählt): %s",
 
-        // 2. Freibetrag- und Steuer-Verkaufs-Simulator
+        // 2. Allowance and tax sale simulator
         "steuer.titel" to "Freibetrag und Verlusttöpfe nutzen",
         "steuer.untertitel" to "Wie viele Anteile du ohne Steuer verkaufen kannst",
         "steuer.freibetragOffen" to "Offener Sparer-Pauschbetrag",
@@ -45,7 +45,7 @@ object Ausbau085Texte {
         "steuer.topfArtAllg" to "Allgemeiner Topf",
         "steuer.haftung" to "Unverbindliche Modellrechnung. Vorabpauschale, Kirchensteuer und Ordergebühren sind nicht berücksichtigt. Keine Steuerberatung.",
 
-        // 3. Mehrere getrennte Depots
+        // 3. Multiple separate portfolios
         "depot.titel" to "Depots verwalten",
         "depot.wechseln" to "Depot wechseln",
         "depot.aktuell" to "Aktives Depot",
@@ -63,13 +63,13 @@ object Ausbau085Texte {
         "depot.hinweis" to "Jedes Depot hat eigene Bestände, Käufe und Sparpläne. Sparpläne, Orders und Alarme laufen nur im aktiven Depot.",
 
 
-        // 5. Prozent-Modus
+        // 5. Percent mode
         "prozent.titel" to "Prozent-Modus",
         "prozent.untertitel" to "Startseite, Durchschau und Steuern zeigen Prozent statt Beträge, der Kopf die Gesamtrendite",
         "prozent.aufteilung" to "%s Wertpapiere  %s Cash",
         "prozent.anteil" to "%s vom Depot",
 
-        // 6. Speicher- und Cache-Verwaltung + Nur WLAN
+        // 6. Storage and cache management + Wi-Fi only
         "speicher.titel" to "Speicher und Abrufe",
         "speicher.gesamt" to "Belegter Cache gesamt",
         "speicher.leerenAlle" to "Alle Caches leeren",
@@ -87,7 +87,7 @@ object Ausbau085Texte {
         "speicher.wlanUnter" to "ETF-Bestände der Durchschau und Länderdaten (JODI, ND-GAIN, Handel) nicht über Mobilfunk laden",
         "speicher.wlanAktiv" to "Nur-WLAN aktiv: Im Mobilfunk werden nur gespeicherte Daten genutzt.",
 
-        // 7. Desktop Breitbild
+        // 7. Desktop widescreen
         "desktop.suchePlatzhalter" to "Wertpapier oder Bereich suchen",
         "desktop.sucheKurz" to "Suchen (Strg+K)",
         "desktop.navDepot" to "Depot",

@@ -15,7 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Waage, Texte, Lesen der Bestandstabelle und Abruf mit Ablage fuer den Abgleich Haus gegen eigenen Bestand.
+// Scale, texts, reading the holdings table and fetch with storage for the reconciliation of house against own holdings.
 class Fassung0712HausGegenlaufPunktTest {
 
     private fun ms(s: String) = LocalDate.parse(s).toEpochDay() * 86_400_000L
@@ -24,7 +24,7 @@ class Fassung0712HausGegenlaufPunktTest {
     private fun fall(kauft: Boolean, haus: String = "Goldman Sachs", prozent: Double? = -38.0, stichtag: String = "2026-09-30") =
         HausGegenlauf.Fall(haus, kauft, if (kauft) "Buy" else "Sell", ms("2026-08-12"), stichtag, prozent, if (kauft) -2e9 else 2e9, Quelle.EDGAR)
 
-    // ---- Waage
+    // ---- Scale
 
     @Test
     fun waageBekommtJeSeiteEinenPunktMitModeratemGewicht() {
@@ -54,7 +54,7 @@ class Fassung0712HausGegenlaufPunktTest {
         assertTrue(ohne.wert - mit.wert < 25)
     }
 
-    // ---- Texte
+    // ---- Texts
 
     @Test
     fun texteInBeidenSprachenGleich() {
@@ -91,7 +91,7 @@ class Fassung0712HausGegenlaufPunktTest {
         assertTrue(t, t.contains("empfiehlt Verkaufen") && t.contains("aufgebaut"))
     }
 
-    // ---- Quartale zu Aenderungen
+    // ---- Quarters to changes
 
     @Test
     fun aenderungenNurAusAufeinanderfolgendenQuartalen() {
@@ -100,7 +100,7 @@ class Fassung0712HausGegenlaufPunktTest {
             HausGegenlauf.QuartalSumme("2026-12-31", 13_500, 10.0),
         )
         val a = HausGegenlauf.aenderungen(q) { 50.0 }
-        // Q2 gegen Q1 ja, Dezember hat kein Vorquartal (September fehlt)
+        // Q2 against Q1 yes, December has no previous quarter (September is missing)
         assertEquals(listOf("2026-06-30"), a.map { it.stichtag })
         assertEquals(-40.0, a[0].prozent!!, 1e-9)
         assertEquals(Quelle.EDGAR, a[0].quelle)
@@ -108,7 +108,7 @@ class Fassung0712HausGegenlaufPunktTest {
 
     @Test
     fun unvollstaendigeMeldungDesNachbarquartalsTaugtNicht() {
-        // JPMorgan: 378 Zeilen im einen, 34 064 im anderen Quartal
+        // JPMorgan: 378 rows in one, 34 064 in the other quarter
         val q = listOf(HausGegenlauf.QuartalSumme("2026-03-31", 378, 0.0), HausGegenlauf.QuartalSumme("2026-06-30", 34_064, 228e6))
         assertTrue(HausGegenlauf.aenderungen(q) { 280.0 }.isEmpty())
     }
@@ -133,7 +133,7 @@ class Fassung0712HausGegenlaufPunktTest {
 
     @Test
     fun halterlistenAenderungWirdZurQuartalsaenderung() {
-        // Yahoo: 12,5 Mio. Stueck, minus 20 % gegenueber dem Vorquartal: vorher 15,625 Mio.
+        // Yahoo: 12.5 million shares, minus 20 % compared with the previous quarter: previously 15.625 million
         val b = HausGegenlauf.ausHalter("Goldman Sachs Group, Inc.", ms("2026-09-30"), 12.5e6, 12.5e6 * 200.0, -20.0, Quelle.YAHOO)!!
         val a = b.aenderungen.single()
         assertEquals("2026-09-30", a.stichtag)
@@ -142,22 +142,22 @@ class Fassung0712HausGegenlaufPunktTest {
         assertNull(HausGegenlauf.ausHalter("X", ms("2026-09-30"), 1e6, 1e8, null, Quelle.YAHOO))
         assertNull(HausGegenlauf.ausHalter("X", ms("2026-09-30"), 1e6, 1e8, -100.0, Quelle.YAHOO))
         assertNull(HausGegenlauf.ausHalter("X", ms("2026-09-30"), 0.0, 1e8, -30.0, Quelle.YAHOO))
-        // Yahoo-Stichtag am Tag der Meldung statt am Quartalsende: gilt fuer das Quartal, in dem er liegt
+        // Yahoo reporting date on the day of the filing instead of the quarter end: applies to the quarter it lies in
         assertEquals("2026-09-30", HausGegenlauf.ausHalter("X", ms("2026-09-29"), 1e6, 1e8, -30.0, Quelle.YAHOO)!!.aenderungen.single().stichtag)
     }
 
     @Test
     fun yahooAenderungNurFuerDasLetzteQuartal() {
-        // Die Einstufung vom Juli gehoert zu Q3 und Q4. Die Yahoo-Aenderung bei Q3 zaehlt, bei Q4 (noch nicht gemeldet) gibt es keine.
+        // The rating from July belongs to Q3 and Q4. The Yahoo change for Q3 counts, for Q4 (not yet reported) there is none.
         val u = listOf(urteilKaufen("Morgan Stanley", "2026-07-12"))
         val q3 = HausGegenlauf.ausHalter("Morgan Stanley", ms("2026-09-30"), 8e6, 8e6 * 150.0, -30.0, Quelle.YAHOO)!!
         assertEquals(1, HausGegenlauf.faelle(u, listOf(q3), jetzt).size)
-        // Einstufung vom November: Q4 ist noch nicht gemeldet, Q3 ist das Vorquartal der Einstufung und zaehlt nicht
+        // Rating from November: Q4 is not yet reported, Q3 is the previous quarter of the rating and does not count
         val spaet = listOf(urteilKaufen("Morgan Stanley", "2026-11-12"))
         assertTrue(HausGegenlauf.faelle(spaet, listOf(q3), jetzt).isEmpty())
     }
 
-    // ---- Lesen der Bestandstabelle
+    // ---- Reading the holdings table
 
     private fun xml(vararg zeilen: String, ende: Boolean = true, praefix: String = "") =
         ("<?xml version=\"1.0\"?><${praefix}informationTable xmlns=\"http://www.sec.gov/edgar/document/thirteenf/informationtable\">" +
@@ -190,7 +190,7 @@ class Fassung0712HausGegenlaufPunktTest {
         assertTrue(mit.vollstaendig)
         val ab = Haus13f.lesen(ByteArrayInputStream(xml(pos("037833100", "10"), pos("037833100", "20"), ende = false).toByteArray()), setOf("037833100"))
         assertFalse(ab.vollstaendig)
-        // leere Antwort ist nicht vollstaendig
+        // an empty response is not complete
         assertFalse(Haus13f.lesen(ByteArrayInputStream(ByteArray(0)), setOf("x")).vollstaendig)
     }
 
@@ -215,7 +215,7 @@ class Fassung0712HausGegenlaufPunktTest {
         assertTrue(Haus13f.cusips(z, "").isEmpty())
     }
 
-    // ---- Abruf mit Ablage
+    // ---- Fetch with storage
 
     private class Speicher : Haus13f.Ablage {
         val m = HashMap<String, String>()
@@ -257,7 +257,7 @@ class Fassung0712HausGegenlaufPunktTest {
         assertEquals(2, h.neuGeholt)
         assertTrue(adr.any { it.contains("data.sec.gov/submissions/CIK0000886982.json") })
         assertTrue(adr.any { it.contains("/Archives/edgar/data/886982/000088698226000300/infotable.xml") })
-        // zweiter Aufruf mit neuem Abrufer: alles aus der Ablage, kein Abruf
+        // second call with a new fetcher: everything from storage, no fetch
         val adr2 = ArrayList<String>()
         val h2 = abrufer(sp, adr2)
         val q2 = runBlocking { h2.quartale(haus, setOf("2026-06-30", "2026-09-30"), setOf("037833100")) }!!
@@ -309,7 +309,7 @@ class Fassung0712HausGegenlaufPunktTest {
         val q = runBlocking { h.quartale(HausListe.finde("Goldman Sachs")!!, setOf("2026-09-30"), setOf("037833100")) }
         assertNull(q)
         assertEquals(Haus13f.Lage.GESPERRT, h.lage)
-        // nur der eine Abruf der Meldungsliste, danach nichts mehr
+        // only the one fetch of the filing list, then nothing more
         assertEquals(1, adr.size)
     }
 

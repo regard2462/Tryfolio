@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Seite Datenquellen (Gruppen, Zweck je Quelle und Dienst) und der Suche in den Einstellungen. Ein Schluessel je Text,
-// Platzhalter {0}; der Test vergleicht beide Sprachen und prueft, dass jede Quelle einen Zweck hat.
+// Texts of the data sources page (groups, purpose per source and service) and of the search in the settings. One key per text,
+// placeholders {0}; the test compares both languages and checks that every source has a purpose.
 object QuellenGruppenTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -106,7 +106,7 @@ object QuellenGruppenTexte {
         "d.flex.zweck" to "Depot mit Interactive Brokers abgleichen",
         "d.osh.name" to "Open Supply Hub",
         "d.osh.zweck" to "Fabriken und Lieferketten",
-        // Suche in den Einstellungen
+        // Search in the settings
         "suche.hint" to "Einstellungen durchsuchen",
         "suche.leer" to "Nichts gefunden",
         "s.quellen" to "Datenquellen",

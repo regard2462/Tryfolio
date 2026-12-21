@@ -10,13 +10,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.92: Maerkte (Blasen-Detektor, Zinserwartung, Sektorrotation, Branchendepot, Sorgen-Barometer,
-// Was der Markt erwartet).
+// Version 5.92: markets (bubble detector, rate expectation, sector rotation, sector portfolio, worry barometer,
+// what the market expects).
 class Fassung592MaerkteTest {
 
     private val tag = 86_400_000L
 
-    // Tageskurse ab einem festen Tag, jeder Kalendertag ein Kurs.
+    // Daily prices from a fixed day, one price every calendar day.
     private fun kurse(werte: List<Double>, start: Long = 1_700_000_000_000L): List<Candle> =
         werte.mapIndexed { i, v -> Candle(start + i * tag, v, v, v, v) }
 
@@ -26,17 +26,17 @@ class Fassung592MaerkteTest {
         assertEquals(Ampel.ROT, Blasen.kgv(25.0)!!.ampel)
         assertNull(Blasen.kgv(-3.0))
         assertNull(Blasen.kgv(null))
-        // Wilshire 60.000 Punkte (etwa 60 Billionen Dollar) bei 30 Billionen BIP: 200 %
+        // Wilshire 60,000 points (about 60 trillion dollars) with 30 trillion GDP: 200 %
         val b = Blasen.buffett(60_000.0, 30e12)!!
         assertEquals(200.0, b.wert, 1e-9)
         assertEquals(Ampel.ROT, b.ampel)
         assertEquals(Ampel.GRUEN, Blasen.buffett(25_000.0, 30e12)!!.ampel)
-        // KGV 25 heisst 4 % Gewinnrendite; bei 5 % Anleihezins minus einen Punkt
+        // P/E 25 means 4 % earnings yield; at 5 % bond interest minus one point
         val p = Blasen.praemie(25.0, 5.0)!!
         assertEquals(-1.0, p.wert, 1e-9)
         assertEquals(Ampel.ROT, p.ampel)
         assertEquals(Ampel.GRUEN, Blasen.praemie(12.5, 4.0)!!.ampel)
-        // Gewinnwachstum: viel Wachstum ist gruen (spricht gegen eine Blase)
+        // Earnings growth: much growth is green (speaks against a bubble)
         assertEquals(Ampel.GRUEN, Blasen.gewinn(12.0)!!.ampel)
         assertEquals(Ampel.ROT, Blasen.gewinn(1.0)!!.ampel)
         assertEquals(Ampel.ROT, Blasen.breite(20.0, 5.0)!!.ampel)
@@ -44,25 +44,25 @@ class Fassung592MaerkteTest {
     }
 
     @Test fun blasenKonzentrationUndGewinne() {
-        // Zehn Riesen mit je 100, 90 kleine mit je 10: 1000 von 1900
+        // Ten giants with 100 each, 90 small ones with 10 each: 1000 of 1900
         val w = List(10) { 100.0 } + List(90) { 10.0 }
         val k = Blasen.konzentration(w)!!
         assertEquals(1000.0 / 1900.0 * 100, k.wert, 1e-9)
         assertEquals(Ampel.ROT, k.ampel)
         assertNull(Blasen.konzentration(List(20) { 1.0 }))
-        // Alle mit 10 % mehr Gewinn erwartet; Verlustbringer zaehlen nicht
+        // All expected with 10 % more earnings; loss makers do not count
         val g = List(60) { Blasen.Gewinne(1000.0 + it, 50.0, 2.0, 2.2) } + Blasen.Gewinne(5000.0, 10.0, -1.0, 3.0)
         assertEquals(10.0, Blasen.gewinnwachstum(g)!!, 1e-9)
         assertNull(Blasen.gewinnwachstum(g.take(10)))
-        // Eine absurde Erwartung zaehlt hoechstens doppelt
+        // An absurd expectation counts at most double
         val ausreisser = List(60) { Blasen.Gewinne(1000.0, 50.0, 2.0, 2.0) } + Blasen.Gewinne(1000.0, 50.0, 2.0, 200.0)
         assertEquals(1.0 / 61 * 100, Blasen.gewinnwachstum(ausreisser)!!, 1e-9)
     }
 
     @Test fun blasenRangUndGesamt() {
-        // Steigende Reihe: die letzte Woche so hoch wie nie
+        // Rising series: the last week as high as never
         assertEquals(100.0, Blasen.rang(List(100) { it })!!, 1e-9)
-        // Fallende Reihe: so wenig wie nie
+        // Falling series: as little as never
         assertEquals(0.0, Blasen.rang(List(100) { 1000 - it })!!, 1e-9)
         assertNull(Blasen.rang(List(30) { it }))
         val rot = Blasen.Indikator("a", 1.0, Ampel.ROT)
@@ -75,7 +75,7 @@ class Fassung592MaerkteTest {
     }
 
     @Test fun blasenSektorUndBip() {
-        // Ein Jahr lang stetig auf das 2,5-Fache: 150 % im Jahr und weit ueber der 200-Tage-Linie
+        // Steadily to 2.5 times over a year: 150 % a year and far above the 200-day line
         val heiss = kurse((0..400).map { 100.0 * Math.pow(2.5, it / 365.0) })
         val s = Blasen.sektor("SMH", heiss)!!
         assertTrue(s.jahr > 140)
@@ -96,19 +96,19 @@ class Fassung592MaerkteTest {
         val alle = Zinserwartung.kontrakte(2026, 10)
         val kurse = alle.mapIndexed { i, c -> c.symbol to (96.10 - i * 0.05) }.toMap()
         val pfad = Zinserwartung.pfad(alle, kurse + ("ZQV26.CBT" to 150.0))
-        // Kurs 150 ist ein Fehler und faellt weg
+        // Price 150 is an error and drops out
         assertEquals(alle.size - 1, pfad.size)
         val e = Zinserwartung.erwartung(pfad)!!
         assertEquals(100 - 96.05, e.heute.zins, 1e-9)
         assertEquals(e.heute.zins + 0.15, e.in3!!.zins, 1e-9)
-        // Nach zwoelf Monaten 0,6 Punkte hoeher: 2,4 Schritte zu je 0,25
+        // 0.6 points higher after twelve months: 2.4 steps of 0.25 each
         assertEquals(2.4, e.schritte!!, 1e-9)
         assertNull(Zinserwartung.erwartung(pfad.take(1)))
     }
 
     @Test fun sektorRotationUndGrund() {
         val start = 1_700_000_000_000L
-        // Drei Monate: Halbleiter und Software erst stark, im letzten Monat schwach; Versorger und Basiskonsum umgekehrt
+        // Three months: semiconductors and software strong at first, weak in the last month; utilities and consumer staples the other way round
         fun reihe(vorher: Double, zuletzt: Double) = kurse((0..120).map { i -> if (i <= 90) 100 * (1 + vorher * i / 90) else 100 * (1 + vorher) * (1 + zuletzt * (i - 90) / 30) }, start)
         val k = Branchentrends.BRANCHEN.associate { b ->
             b.symbol to when (b.symbol) {
@@ -121,14 +121,14 @@ class Fassung592MaerkteTest {
         assertEquals(setOf("XLU", "XLP"), r.nach.map { it.symbol }.toSet())
         assertEquals(setOf("SMH", "IGV"), r.aus.map { it.symbol }.toSet())
         assertEquals(Branchentrends.Grund.SICHERHEIT, r.grund)
-        // Umgekehrt: Risikofreude
+        // The other way round: risk appetite
         val b = Branchentrends.BRANCHEN.associateBy { it.symbol }
         assertEquals(Branchentrends.Grund.RISIKOFREUDE, Branchentrends.grund(listOf(b["SMH"]!!, b["XLY"]!!), listOf(b["XLU"]!!, b["XLP"]!!), null, null))
-        // Aus Rohstoffen und Halbleitern in Defensive: Sicherheit, auch ohne steigenden VIX
+        // Out of commodities and semiconductors into defensives: safety, even without a rising VIX
         assertEquals(Branchentrends.Grund.SICHERHEIT, Branchentrends.grund(listOf(b["XLU"]!!, b["KIE"]!!, b["XLP"]!!), listOf(b["GDX"]!!, b["SMH"]!!, b["XME"]!!), 0.0, -0.3))
         assertEquals(Branchentrends.Grund.ABSICHERUNG, Branchentrends.grund(listOf(b["GDX"]!!), emptyList(), 4.0, null))
         assertEquals(Branchentrends.Grund.ZINSANSTIEG, Branchentrends.grund(listOf(b["KBE"]!!, b["XLI"]!!, b["SMH"]!!), emptyList(), 0.0, 0.4))
-        // Alle gleich: keine Umschichtung
+        // All equal: no rotation
         val gleich = Branchentrends.BRANCHEN.associate { it.symbol to reihe(0.02, 0.01) }
         val keine = Branchentrends.rotation(gleich)!!
         assertTrue(keine.nach.isEmpty() && keine.aus.isEmpty())
@@ -145,7 +145,7 @@ class Fassung592MaerkteTest {
     }
 
     @Test fun sorgenBarometer() {
-        // Ein Jahr wenig gelesen, die letzte Woche sehr viel: extreme Angst
+        // Little read for a year, very much in the last week: extreme fear
         val a = List(358) { 300 } + List(7) { 3000 }
         val b = List(358) { 200 } + List(7) { 900 }
         val s = Stimmungsbarometer.sorgen(listOf(a, b), 1_800_000_000_000L)!!
@@ -153,7 +153,7 @@ class Fassung592MaerkteTest {
         assertEquals(Stimmungsbarometer.Stufe.EXTREME_ANGST, s.stufe)
         assertTrue(s.verlauf.isNotEmpty())
         assertEquals(1_800_000_000_000L, s.verlauf.last().first)
-        // Ruhige letzte Woche nach viel Sorge: Gier-Seite
+        // Calm last week after much worry: greed side
         val ruhig = Stimmungsbarometer.sorgen(listOf(List(200) { 1000 } + List(7) { 10 }), 0L)!!
         assertTrue(ruhig.wert > 95)
         assertNull(Stimmungsbarometer.sorgen(listOf(List(30) { 1 }), 0L))
@@ -173,7 +173,7 @@ class Fassung592MaerkteTest {
             ereignis("Fed Decision in September?", 50, 99.0, listOf(markt("No change", 1.0))),
             ereignis("How many dissent at the Fed meeting?", 100, 1000.0, listOf(markt("2", 0.5))),
         )
-        // Abgelaufene fallen weg, dann das naechste
+        // Expired ones drop out, then the next
         assertEquals("Fed Decision in October?", Markterwartung.waehlen(fed, liste, 150)!!.titel)
         val iran = Markterwartung.THEMEN.first { it.schluessel == "iran" }
         val l2 = listOf(ereignis("US-Iran deal?", 500, 10.0, listOf(markt("Yes", 0.2))), ereignis("Will the U.S. invade Iran?", 600, 80.0, listOf(markt("Yes", 0.1))))
@@ -182,10 +182,10 @@ class Fassung592MaerkteTest {
     }
 
     @Test fun markterwartungAusgaenge() {
-        // Ausgaenge schliessen sich aus: die wahrscheinlichsten, ohne die unter 3 %
+        // Outcomes are mutually exclusive: the most likely ones, without those under 3 %
         val e = ereignis("Fed", 1, 1.0, listOf(markt("25 bps cut", 0.72), markt("No change", 0.25), markt("50 bps cut", 0.02), markt("Hike", 0.01)))
         assertEquals(listOf("25 bps cut", "No change"), Markterwartung.ausgaenge(e).map { it.first })
-        // Schwellen (Summe weit ueber 1): die nahe 50 %, nach Titel
+        // Thresholds (sum far above 1): those near 50 %, by title
         val oel = ereignis("WTI", 1, 1.0, listOf(markt("↑ 80", 0.95), markt("↑ 90", 0.55), markt("↑ 100", 0.2), markt("↓ 70", 0.4), markt("↓ 60", 0.97)))
         assertEquals(listOf("↑ 100", "↑ 90", "↓ 70"), Markterwartung.ausgaenge(oel).map { it.first })
         val ja = ereignis("US recession by end of 2026?", 1, 1.0, listOf(markt("", 0.12)))
@@ -193,7 +193,7 @@ class Fassung592MaerkteTest {
     }
 
     @Test fun zeitraeumeDerHeatmapPassenZuDenBranchen() {
-        // Die Heatmap nutzt die Zeitraeume der Branchen in derselben Reihenfolge wie die Zeitleiste
+        // The heatmap uses the periods of the sectors in the same order as the timeline
         assertEquals(listOf(1, 7, 30, 91, 182, 365), Branchentrends.ZEITRAEUME)
         assertNotNull(Branchentrends.veraenderung(kurse(List(400) { 1.0 + it }), 365))
     }

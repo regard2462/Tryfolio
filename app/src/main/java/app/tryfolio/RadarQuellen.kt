@@ -14,9 +14,9 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 
-// Was eine Signalquelle des Radars bekommt: die Katalogaktien, die staerksten Kandidaten nach den uebrigen Quellen
-// (nur fuer Quellen mit Einzelabruf je Wert) und den heutigen Tag (Tage seit 1970). Namen von Werten ausserhalb des
-// Katalogs tragen die Quellen in namen ein.
+// What a signal source of the radar gets: the catalog stocks, the strongest candidates according to the other sources
+// (only for sources with a single fetch per security) and today's day (days since 1970). The sources enter names of securities outside the
+// catalog into namen.
 class RadarKontext(
     val aktien: List<Catalog.Stock>,
     val kandidaten: List<String>,
@@ -24,33 +24,33 @@ class RadarKontext(
     val namen: MutableMap<String, String> = ConcurrentHashMap(),
 )
 
-// Eine Signalquelle des Radars. Quellen mit jeWert = true rufen je Kandidat ab und laufen deshalb nach den uebrigen,
-// nur fuer die staerksten Kandidaten. schluessel benennt die Quelle.
+// A signal source of the radar. Sources with jeWert = true fetch per candidate and therefore run after the others,
+// only for the strongest candidates. schluessel names the source.
 interface RadarQuelle {
     val schluessel: String
     val jeWert: Boolean get() = false
     suspend fun signale(state: AppState, k: RadarKontext): List<Radar.Signal>
 }
 
-// Ergebnis eines Durchlaufs: Treffer, Namen, Quellen mit Daten und Zeitpunkt.
+// Result of a pass: hits, names, sources with data and time.
 data class RadarStand(val treffer: List<Radar.Treffer>, val namen: Map<String, String>, val quellen: List<String>, val am: Long)
 
-// Alle Quellen des Radars in der Reihenfolge der Abrufe. Anschluss fuer weitere Daten:
-// • Wikipedia-Aufrufe fuer viele Werte auf einmal: eigene RadarQuelle mit Art WIKIPEDIA anhaengen
-//   oder WikipediaQuelle.aufrufe ersetzen; heute je Kandidat ueber AppState.wikiInteresseFuer.
-// • Verdaechtige Wetten erfolgreicher Polymarket-Haendler: PrognoseQuelle.wetten ersetzen;
-//   heute die grossen Wetten der Woche aus PrognoseRepository.grosseWetten.
+// All sources of the radar in the order of the fetches. Connection point for further data:
+// • Wikipedia views for many securities at once: append an own RadarQuelle with kind WIKIPEDIA
+//   or replace WikipediaQuelle.aufrufe; today per candidate via AppState.wikiInteresseFuer.
+// • Suspicious bets of successful Polymarket traders: replace PrognoseQuelle.wetten;
+//   today the big bets of the week from PrognoseRepository.grosseWetten.
 object RadarQuellen {
     val alle: MutableList<RadarQuelle> = mutableListOf(
         ErwaehnungenQuelle, InsiderQuelle, PolitikQuelle, VolumenQuelle, PrognoseQuelle,
         WikipediaQuelle, GrossaktionaerQuelle, OptionenQuelle,
     )
 
-    // Kandidaten fuer die Quellen mit Einzelabruf.
+    // Candidates for the sources with a single fetch.
     const val KANDIDATEN = 10
 }
 
-// Letzter Durchlauf, damit das Radar beim Wiederoeffnen sofort steht; 30 Minuten frisch.
+// Last pass, so that the radar is there immediately when reopened; fresh for 30 minutes.
 object RadarSpeicher {
     @Volatile var stand: RadarStand? = null
     const val FRISCH_MS = 30 * 60_000L
@@ -58,7 +58,7 @@ object RadarSpeicher {
 
 private fun tagAus(iso: String): Long? = runCatching { LocalDate.parse(iso.trim().take(10)).toEpochDay() }.getOrNull()
 
-// Radar durchlaufen: erst die Quellen ohne Einzelabruf, dann fuer die staerksten Kandidaten die uebrigen.
+// Run the radar: first the sources without a single fetch, then the others for the strongest candidates.
 suspend fun AppState.radarLaden(fortschritt: (Float) -> Unit): RadarStand {
     val katalog = Catalog.loaded() ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Catalog.get() }
     val heute = LocalDate.now(ZoneOffset.UTC).toEpochDay()
@@ -89,8 +89,8 @@ suspend fun AppState.radarLaden(fortschritt: (Float) -> Unit): RadarStand {
     return stand
 }
 
-// Reddit-Erwaehnungen (ApeWisdom), mit dem mitgeschriebenen Verlauf der App. Die zehn meisterwaehnten Werte gelten
-// als schon bekannt.
+// Reddit mentions (ApeWisdom), with the history recorded by the app. The ten most mentioned securities count
+// as already known.
 object ErwaehnungenQuelle : RadarQuelle {
     override val schluessel = "REDDIT"
     @Volatile var bekannt: Set<String> = emptySet()
@@ -111,8 +111,8 @@ object ErwaehnungenQuelle : RadarQuelle {
     }
 }
 
-// Insiderkaeufe der letzten 45 Tage aus den Meldungen auf dem Geraet (zuletzt auf den Insiderseiten
-// geholt): SEC (alle US-Werte), BaFin und Europa (zugeordnet ueber den Namen). Ohne Abruf, damit das Radar schnell steht.
+// Insider purchases of the last 45 days from the filings on the device (last fetched on the insider
+// pages): SEC (all US securities), BaFin and Europe (assigned via the name). Without a fetch, so that the radar is there quickly.
 object InsiderQuelle : RadarQuelle {
     override val schluessel = "INSIDER"
 
@@ -149,8 +149,8 @@ object InsiderQuelle : RadarQuelle {
     }
 }
 
-// Aktienkaeufe von Abgeordneten, Senatoren und Regierungsmitgliedern, gemeldet in den letzten 45 Tagen. Nutzt die
-// geladene Auswertung „Kongress kauft“, sonst die schon gelesenen Meldungen (ohne Abruf).
+// Stock purchases by representatives, senators and government members, reported in the last 45 days. Uses the
+// loaded evaluation „Kongress kauft“, otherwise the already read filings (without a fetch).
 object PolitikQuelle : RadarQuelle {
     override val schluessel = "POLITIK"
 
@@ -165,7 +165,7 @@ object PolitikQuelle : RadarQuelle {
         } else {
             fun dazu(person: String, gemeldet: Long, g: app.tryfolio.market.Kongress.Geschaeft) {
                 val kz = g.kuerzel ?: return
-                // Ab der Einreichung der Meldung, nicht ab dem Notification Date des Hauses
+                // From the submission of the filing, not from the Notification Date of the House
                 val t = gemeldet.takeIf { it > 0 } ?: g.gemeldet
                 if (g.typ != "ST" || !g.kauf || g.mitte <= 0 || t < ab) return
                 kongress.getOrPut(CopyRouten.symbol(kz)) { ArrayList() } += Triple(person, g.mitte, Math.floorDiv(t, 86_400_000L))
@@ -196,8 +196,8 @@ object PolitikQuelle : RadarQuelle {
     }
 }
 
-// Ungewoehnliches Handelsvolumen unter den Katalogaktien (Sammelabfrage der Kurse, fuenf Minuten gespeichert): nur
-// Werte mit nennenswertem Umsatz und einem Kurs der letzten drei Tage.
+// Unusual trading volume among the catalog stocks (batch price query, stored for five minutes): only
+// securities with notable trading volume and a price from the last three days.
 object VolumenQuelle : RadarQuelle {
     override val schluessel = "VOLUMEN"
 
@@ -213,12 +213,12 @@ object VolumenQuelle : RadarQuelle {
     }
 }
 
-// Grosse Wetten auf Prognosemaerkten, deren Titel ein Unternehmen des Katalogs nennt (Themen Finanzen, Wirtschaft,
-// Technik). wetten liefert die Wetten der letzten Woche; hier stehen die verdaechtigen Wetten
-// erfolgreicher Haendler ein.
+// Big bets on prediction markets whose titles name a company of the catalog (topics finance, economy,
+// technology). wetten delivers the bets of the last week; this is where the suspicious bets
+// of successful traders plug in.
 object PrognoseQuelle : RadarQuelle {
     override val schluessel = "PROGNOSE"
-    // Auffaellige Wetten erfolgreicher Haendler (Wettprofis) zuerst, dazu die grossen Wetten der Woche
+    // Conspicuous bets of successful traders (betting pros) first, plus the big bets of the week
     @Volatile var wetten: suspend (AppState) -> List<Prognose.GrosseWette> = { s ->
         (s.prognose.auffaelligeWetten(Prognose.WettZeit.WOCHE)?.map { it.wette }.orEmpty() + s.prognose.grosseWetten(Prognose.WettZeit.WOCHE).orEmpty())
             .distinctBy { Triple(it.titel, it.zeit, it.betrag) }
@@ -229,7 +229,7 @@ object PrognoseQuelle : RadarQuelle {
     override suspend fun signale(state: AppState, k: RadarKontext): List<Radar.Signal> {
         val l = wetten(state).filter { it.kauf && it.thema in THEMEN }
         if (l.isEmpty()) return emptyList()
-        // Nur Namen, die nicht zugleich ein haeufiges Wort sind: mindestens vier Zeichen, groessere Werte zuerst
+        // Only names that are not also a common word: at least four characters, larger securities first
         val namen = k.aktien.filter { it.c == "US" || it.c == "DE" }.map { it.s to it.n }
         return l.flatMap { w ->
             val titel = w.titel + " " + w.ausgang
@@ -239,8 +239,8 @@ object PrognoseQuelle : RadarQuelle {
     }
 }
 
-// Wikipedia-Aufrufe der Kandidaten (Artikel aus den Firmendaten, sonst einmal gesucht). aufrufe laesst sich durch eine
-// Quelle fuer viele Werte ersetzen.
+// Wikipedia views of the candidates (article from the company data, otherwise searched once). aufrufe can be replaced by a
+// source for many securities.
 object WikipediaQuelle : RadarQuelle {
     override val schluessel = "WIKIPEDIA"
     override val jeWert = true
@@ -255,8 +255,8 @@ object WikipediaQuelle : RadarQuelle {
     }
 }
 
-// Neue Beteiligungen nach Schedule 13D (60 Tage) aus den auf dem Geraet gespeicherten SEC-Formularen; fuer
-// US-Kandidaten mit Kontaktadresse unter Zugaenge holt die App sie nach.
+// New holdings according to Schedule 13D (60 days) from the SEC forms stored on the device; for
+// US candidates with a contact address under Zugaenge the app fetches them afterwards.
 object GrossaktionaerQuelle : RadarQuelle {
     override val schluessel = "SEC13D"
     override val jeWert = true
@@ -272,7 +272,7 @@ object GrossaktionaerQuelle : RadarQuelle {
     }
 }
 
-// Auffaellige Call-Kaeufe in der Optionskette der US-Kandidaten (Yahoo, Stand letzter Handelstag).
+// Conspicuous call purchases in the option chain of the US candidates (Yahoo, as of the last trading day).
 object OptionenQuelle : RadarQuelle {
     override val schluessel = "OPTIONEN"
     override val jeWert = true

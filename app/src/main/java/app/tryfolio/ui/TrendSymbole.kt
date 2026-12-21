@@ -35,11 +35,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-// Symbole der Zeilen in „Branchen und Themen“ (Reiter Trends), je Kennung aus TrendListe.EINTRAEGE. Sie stehen weiss auf
-// dem schwarzen Kreis (im hellen Modus umgekehrt), wie die Buchstaben davor. Flaechensymbole aus Material Icons
-// (Apache-2.0, schon als Bibliothek eingebunden) im Linienstil der Lage-Ansicht (KI, Quanten, Raumfahrt dieselben Symbole wie dort) im 24-dp-Raster; was es dort nicht gibt (Biotechnologie,
-// Wasserstoff, Kernenergie, Metalle, Goldminen), ist hier im selben Raster gezeichnet. Ohne Eintrag bleibt der
-// Buchstabenkreis.
+// Icons of the rows in „Branchen und Themen“ (Trends tab), per identifier from TrendListe.EINTRAEGE. They are white on
+// the black circle (reversed in light mode), like the letters before. Filled icons from Material Icons
+// (Apache-2.0, already included as a library) in the line style of the situation view (AI, quantum, space the same icons as there) on the 24 dp grid; what does not exist there (biotechnology,
+// hydrogen, nuclear energy, metals, gold mines) is drawn here on the same grid. Without an entry the
+// letter circle stays.
 internal fun trendSymbol(id: String): ImageVector? = when (id) {
     "technologie" -> Icons.Outlined.Devices
     "finanzen" -> Icons.Outlined.Paid
@@ -84,12 +84,12 @@ private val Schwarz = SolidColor(Color.Black)
 private fun symbol(name: String, bau: ImageVector.Builder.() -> Unit): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply(bau).build()
 
-// Gefuellte Form
+// Filled shape
 private fun ImageVector.Builder.flaeche(d: String, evenOdd: Boolean = false) {
     addPath(addPathNodes(d), pathFillType = if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero, fill = Schwarz)
 }
 
-// Linie mit runden Enden
+// Line with round ends
 private fun ImageVector.Builder.linie(d: String, breite: Float = 2f) {
     addPath(
         addPathNodes(d), stroke = Schwarz, strokeLineWidth = breite,
@@ -97,10 +97,10 @@ private fun ImageVector.Builder.linie(d: String, breite: Float = 2f) {
     )
 }
 
-// Kreis als Pfad
+// Circle as a path
 private fun kreis(x: Float, y: Float, r: Float): String = "M${x - r},${y}a$r,$r 0 1 0 ${2 * r},0a$r,$r 0 1 0 ${-2 * r},0Z"
 
-// Biotechnologie: Doppelhelix der DNA mit drei Sprossen
+// Biotechnology: DNA double helix with three rungs
 internal val DnaSymbol: ImageVector by lazy {
     symbol("Dna") {
         linie("M8,3C8,8 16,7 16,12C16,17 8,16 8,21")
@@ -109,7 +109,7 @@ internal val DnaSymbol: ImageVector by lazy {
     }
 }
 
-// Kernenergie und Fusion: Atom mit Kern und drei Bahnen
+// Nuclear energy and fusion: atom with nucleus and three orbits
 internal val AtomSymbol: ImageVector by lazy {
     symbol("Atom") {
         val bahn = "M2,12a10,4 0 1 0 20,0a10,4 0 1 0 -20,0Z"
@@ -122,7 +122,7 @@ internal val AtomSymbol: ImageVector by lazy {
     }
 }
 
-// Wasserstoff: chemische Formel H2
+// Hydrogen: chemical formula H2
 internal val WasserstoffH2: ImageVector by lazy {
     symbol("WasserstoffH2") {
         linie("M3,5V19M11,5V19M3,12H11", 2.2f)
@@ -130,7 +130,7 @@ internal val WasserstoffH2: ImageVector by lazy {
     }
 }
 
-// Metalle und Bergbau: Spitzhacke
+// Metals and mining: pickaxe
 internal val Spitzhacke: ImageVector by lazy {
     symbol("Spitzhacke") {
         addGroup(rotate = 45f, pivotX = 12f, pivotY = 12f, scaleX = 0.92f, scaleY = 0.92f)
@@ -140,7 +140,7 @@ internal val Spitzhacke: ImageVector by lazy {
     }
 }
 
-// Goldminen: drei gestapelte Goldbarren
+// Gold mines: three stacked gold bars
 internal val Goldbarren: ImageVector by lazy {
     symbol("Goldbarren") {
         flaeche("M1.5,19.5L3.7,13.8H8.8L11,19.5Z")
@@ -149,7 +149,7 @@ internal val Goldbarren: ImageVector by lazy {
     }
 }
 
-// Solar: Sonne mit acht Strahlen
+// Solar: sun with eight rays
 internal val Sonne: ImageVector by lazy {
     symbol("Sonne") {
         flaeche(kreis(12f, 12f, 4.6f))
@@ -157,7 +157,7 @@ internal val Sonne: ImageVector by lazy {
     }
 }
 
-// Pharma: Kapsel, eine Haelfte gefuellt
+// Pharma: capsule, one half filled
 internal val Kapsel: ImageVector by lazy {
     symbol("Kapsel") {
         addGroup(rotate = -45f, pivotX = 12f, pivotY = 12f)
@@ -167,7 +167,7 @@ internal val Kapsel: ImageVector by lazy {
     }
 }
 
-// Abnehmen: Personenwaage mit Anzeige
+// Weight loss: bathroom scales with display
 internal val Personenwaage: ImageVector by lazy {
     symbol("Personenwaage") {
         linie("M5,3H19a2,2 0 0 1 2,2V19a2,2 0 0 1 -2,2H5a2,2 0 0 1 -2,-2V5a2,2 0 0 1 2,-2Z")
@@ -176,7 +176,7 @@ internal val Personenwaage: ImageVector by lazy {
     }
 }
 
-// Versicherungen: Regenschirm
+// Insurance: umbrella
 internal val Regenschirm: ImageVector by lazy {
     symbol("Regenschirm") {
         flaeche("M2,12C2,6.5 6.5,2.5 12,2.5C17.5,2.5 22,6.5 22,12Q18.67,9.5 15.33,12Q12,9.5 8.67,12Q5.33,9.5 2,12Z")
@@ -184,5 +184,5 @@ internal val Regenschirm: ImageVector by lazy {
     }
 }
 
-// Oel und Gas: dasselbe Fass wie bei den Rohstoffen
+// Oil and gas: the same barrel as for commodities
 internal val Oelfass: ImageVector get() = RohstoffBilder.Fass

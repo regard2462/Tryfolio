@@ -9,9 +9,9 @@ import app.tryfolio.ui.SeitenWaehrung
 import org.junit.Test
 
 /*
- * Karte „Analysten“ unter „Chancen und Risiken“ (AnalystenKarte): Empfehlung fett, darunter normal und grau
- * „Einschaetzungen · Kursziel“ (bricht an der Trennstelle um), darunter der Abstand zum Kursziel. Kein Pfeil rechts oben.
- * Erfundene Zahlen einer Aktie in Dollar; die Seite zeigt Euro (Kursziel umgerechnet) oder Dollar.
+ * Card „Analysten“ under „Chancen und Risiken“ (AnalystenKarte): recommendation in bold, below it in normal and grey
+ * „Einschaetzungen · Kursziel“ (wraps at the separator), below that the distance to the price target. No arrow at the top right.
+ * Made-up numbers of a stock in dollars; the page shows euros (price target converted) or dollars.
  */
 class AnalystenKarteBildTest : BildTestBasis() {
 
@@ -27,8 +27,8 @@ class AnalystenKarteBildTest : BildTestBasis() {
         }
     }
 
-    // Schmale Breite (250 dp, auch bei Schrift 1,3): nichts wird abgeschnitten, Zahl und Einheit bleiben zusammen, Zeile 2 bricht an der
-    // Trennstelle um. Die Pruefung der Textdarstellung (Abschneiden, Wortbruch, Waise) darf keinen Befund liefern.
+    // Narrow width (250 dp, also at font scale 1.3): nothing is cut off, number and unit stay together, line 2 wraps at the
+    // separator. The text rendering check (clipping, broken words, orphans) must not report any finding.
     @Test
     fun karteSchmalInDollar() {
         val befunde = ArrayList<String>()

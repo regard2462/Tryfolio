@@ -7,11 +7,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-// Bewaffnete Konflikte je Land und Jahr seit 1946 nach dem UCDP/PRIO Armed Conflict Dataset (CC BY 4.0), gebuendelt in
-// globus/konflikte-reihe.json (tools/daten/ucdp_reihe.py). Ergaenzt konflikte.json, das nur das letzte Jahr kennt.
-// Stufe: 0 kein Konflikt im Jahr, 1 = 25 bis 999 Gefechtstote, 2 = ab 1000 (Krieg).
+// Armed conflicts per country and year since 1946 according to the UCDP/PRIO Armed Conflict Dataset (CC BY 4.0), bundled in
+// globus/konflikte-reihe.json (tools/daten/ucdp_reihe.py). Supplements konflikte.json, which only knows the last year.
+// Level: 0 no conflict in the year, 1 = 25 to 999 battle deaths, 2 = from 1000 (war).
 //
-// Schnittstelle fuer andere Auswertungen: lesen(text).laender[ISO3] liefert Stufe und Zahl der Konflikte je Jahr ab von.
+// Interface for other evaluations: lesen(text).laender[ISO3] delivers level and number of conflicts per year from von.
 object KonfliktReihe {
 
     const val DATEI = "globus/konflikte-reihe.json"
@@ -41,10 +41,10 @@ object KonfliktReihe {
         if (aus.isEmpty()) null else Datei(stand, version, von, bis, aus)
     }.getOrNull()
 
-    // Kennzahlen eines Landes
-    // jahreMitKonflikt: Jahre mit Stufe 1 oder 2; kriegsjahre: Jahre mit Stufe 2; aktivSeit: Beginn der Serie ohne Pause bis
-    // zum letzten Jahr der Daten (null, wenn im letzten Jahr kein Konflikt war); laengste: Dauer, erstes und letztes Jahr der
-    // laengsten Serie ohne Pause; letztesJahr: letztes Jahr mit Konflikt, wenn keiner mehr laeuft
+    // Metrics of one country
+    // jahreMitKonflikt: years with level 1 or 2; kriegsjahre: years with level 2; aktivSeit: start of the unbroken run up
+    // to the last year of the data (null if there was no conflict in the last year); laengste: duration, first and last year of the
+    // longest unbroken run; letztesJahr: last year with a conflict, if none is ongoing any more
     class Kennzahlen(
         val jahre: Int, val jahreMitKonflikt: Int, val kriegsjahre: Int, val aktivSeit: Int?,
         val laengste: Triple<Int, Int, Int>?, val letztesJahr: Int?,
@@ -60,7 +60,7 @@ object KonfliktReihe {
             while (i > 0 && l.stufen[i - 1] > 0) i--
             aktivSeit = d.von + i
         }
-        // Laengste Serie; bei Gleichstand die juengere
+        // Longest run; on a tie the more recent one
         var best: Triple<Int, Int, Int>? = null
         var start = -1
         for (i in 0..n) {

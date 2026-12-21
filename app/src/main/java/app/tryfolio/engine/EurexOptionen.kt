@@ -1,38 +1,38 @@
 package app.tryfolio.engine
 
-// Ersatz fuer Aktien ohne US-Optionen [0.76]: Aktienoptionen an der Eurex (Deutschland, Schweiz und weitere). Die
-// Produktseite zur ISIN nennt das Produktkuerzel, der Snapshot-Bericht der Eurex (Textdatei, einmal am Tag mit
-// neuem Link) fuehrt je Produkt Umsatz und offene Kontrakte nach Calls und Puts. Hier wird nur gelesen und gerechnet.
+// Fallback for stocks without US options [0.76]: stock options on Eurex (Germany, Switzerland and others). The
+// product page for the ISIN names the product code, the Eurex snapshot report (text file, once a day with a
+// new link) lists volume and open contracts by calls and puts per product. Here it is only read and computed.
 object EurexOptionen {
 
-    // Seite mit den Links der Berichte (der juengste steht am Ende)
+    // Page with the links of the reports (the most recent is at the end)
     const val BERICHTE_SEITE = "https://www.eurex.com/ex-en/data/statistics/snapshot-summary-report"
 
-    // Die Seite ist knapp 150 KB gross, die Links stehen im hinteren Drittel
+    // The page is just under 150 KB, the links are in the last third
     const val SEITE_MAX = 300_000
 
-    // Der Optionsteil des Berichts ist etwa 90 KB gross und steht am Anfang
+    // The options part of the report is about 90 KB and is at the start
     const val BERICHT_MAX = 220_000
 
-    // Produktseite zur ISIN der Aktie; nur der Anfang mit der Beschreibung wird gelesen.
+    // Product page for the stock's ISIN; only the start with the description is read.
     fun produktUrl(isin: String): String = "https://www.eurex.com/ex-en/markets/productSearch/product!" + isin.filter { it.isLetterOrDigit() }
     const val PRODUKT_MAX = 8_000
 
-    // Kuerzel der Standard-Aktienoption aus der Beschreibung der Produktseite ("Trade Nestle (NESN) on Eurex. ... ISIN CH0038863350.").
-    // null, wenn die Seite zu einer anderen ISIN gehoert oder kein Kuerzel nennt.
+    // Code of the standard stock option from the description of the product page ("Trade Nestle (NESN) on Eurex. ... ISIN CH0038863350.").
+    // null if the page belongs to another ISIN or names no code.
     fun produktCode(seite: String, isin: String): String? {
         val m = Regex("\\(([A-Z0-9]{2,6})\\) on Eurex[^\"]*?ISIN\\s+([A-Z0-9]{12})").find(seite) ?: return null
         return m.groupValues[1].takeIf { m.groupValues[2] == isin.uppercase() }
     }
 
-    // Adresse des juengsten Berichts aus der Seite der Berichte; null, wenn keiner verlinkt ist.
+    // Address of the most recent report from the reports page; null if none is linked.
     fun berichtUrl(seite: String): String? =
         Regex("https://www\\.eurex\\.com/resource/blob/\\d+/[0-9a-f]+/data/sr(\\d{8})\\.txt").findAllSparsam(seite)
             .maxByOrNull { it.groupValues[1] }?.value
 
     private val ZEILE = Regex("^(\\S+)\\s+\\d+\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+\\d+\\s+\\d+\\s*$", RegexOption.MULTILINE)
 
-    // Alle Produkte des Optionsteils: Kuerzel zu Zahlen. Leer, wenn der Text kein Bericht ist.
+    // All products of the options part: code to figures. Empty if the text is not a report.
     fun lesen(bericht: String): Map<String, OptionsZahlen> {
         val start = bericht.indexOf("per Product (Options)")
         if (start < 0) return emptyMap()

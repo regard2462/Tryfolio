@@ -1,10 +1,10 @@
 package app.tryfolio.engine
 
-// Eigentuemer und Rechte, Teil Aktionaere im Handeln: Absicht eines Aktivisten aus Item 4 des Schedule 13D (Schluesselwortregeln)
-// und Abstimmungsergebnisse der Hauptversammlung aus Item 5.07 eines 8-K. Reine Funktionen auf Text und HTML.
+// Owners and rights, shareholders-in-action part: intention of an activist from Item 4 of Schedule 13D (keyword rules)
+// and voting results of the annual general meeting from Item 5.07 of an 8-K. Pure functions on text and HTML.
 object StrukturAktion {
 
-    // ------------------------------------------------------------ Aktivisten (Schedule 13D, Item 4)
+    // ------------------------------------------------------------ Activists (Schedule 13D, Item 4)
 
     private val KEIN_PLAN = Regex("(?i)no\\s+(?:present\\s+)?plans?\\s+or\\s+proposals?|does\\s+not\\s+(?:currently\\s+)?have\\s+any\\s+plans?|not\\s+have\\s+any\\s+present\\s+plans?")
     private val R_BOARD = Regex("(?i)\\bboard\\b[^.]{0,160}(?:nominat|appoint|representation|designat|seats?\\b|elect)|(?:nominat|appoint|designat)[^.]{0,120}(?:director|board)")
@@ -13,19 +13,19 @@ object StrukturAktion {
     private val R_RUECKKAUF = Regex("(?i)repurchase|buy-?\\s?back|return\\s+(?:of\\s+)?capital|special\\s+dividend")
     private val R_STRATEGIE = Regex("(?i)strateg|operational|capital\\s+allocation|cost\\s+(?:reduction|structure|saving)|\\bmargins?\\b|change\\s+in\\s+(?:the\\s+)?management|replace[^.]{0,60}(?:chief|ceo|management)|leadership|governance")
 
-    // Vorratssaetze: "may", "from time to time", "reserve the right", Aufzaehlungen aller Moeglichkeiten. Sie stehen in fast jeder
-    // Meldung und zaehlen nicht.
+    // Boilerplate sentences: "may", "from time to time", "reserve the right", lists of all possibilities. They appear in almost every
+    // filing and do not count.
     private val VORRAT = Regex("(?i)\\b(?:may|might|could|would\\s+consider|from\\s+time\\s+to\\s+time|reserves?\\s+the\\s+right|reserved\\s+the\\s+right|at\\s+any\\s+time|including,?\\s+without\\s+limitation|any\\s+or\\s+all|potential(?:ly)?|possible|possibility)\\b")
 
-    // Konkrete Handlung oder Absicht: nominiert, Brief, Vorschlag, Vereinbarung
+    // Concrete action or intention: nominated, letter, proposal, agreement
     private val KONKRET = Regex(
         "(?i)has\\s+nominated|have\\s+nominated|intends?\\s+to\\s+(?:nominate|propose|seek|engage|vote\\s+against|call|replace|urge|demand|request)|plans?\\s+to\\s+nominate|" +
             "delivered\\s+a\\s+(?:letter|notice)|sent\\s+a\\s+(?:letter|notice)|submitted\\s+a\\s+(?:letter|notice|nomination)|nomination\\s+notice|\\bproposes?\\b|has\\s+proposed|have\\s+proposed|" +
             "settlement\\s+agreement|cooperation\\s+agreement|has\\s+requested|have\\s+requested|\\bdemands?\\b|\\burges?\\b|has\\s+urged|\\bcalls?\\s+on\\s+the\\s+(?:board|company|issuer)",
     )
 
-    // Einordnung der Absicht aus Item 4: Nur Saetze mit einer konkreten Handlung zaehlen, Vorratssaetze und Saetze, die "keine
-    // Plaene" sagen, nicht. Ohne Treffer: nur Beteiligung. Die Reihenfolge ist die der Schluessel in Struktur.Absicht.
+    // Classification of the intention from Item 4: only sentences with a concrete action count, boilerplate sentences and sentences
+    // that say "no plans" do not. Without a hit: participation only. The order is that of the keys in Struktur.Absicht.
     fun absicht(zweck: String): List<String> {
         val saetze = zweck.split(Regex("(?<=[.;])\\s+")).filter {
             it.isNotBlank() && !KEIN_PLAN.containsMatchIn(it) && !VORRAT.containsMatchIn(it) && KONKRET.containsMatchIn(it)
@@ -40,18 +40,18 @@ object StrukturAktion {
         return aus.ifEmpty { listOf(Struktur.Absicht.BETEILIGUNG) }
     }
 
-    // Aktiv heisst: mindestens eine Absicht ausser der blossen Beteiligung
+    // Active means: at least one intention other than mere participation
     fun aktiv(a: List<String>): Boolean = a.any { it != Struktur.Absicht.BETEILIGUNG }
 
-    // Aktivisten aus den Meldungen eines Melders (neueste zuerst): die juengste oben, die uebrigen als Verlauf. Nur Melder, deren
-    // juengste Meldung eine aktive Absicht hat, zaehlen als Aktivist; die Beleg-Zuordnung kommt vom Aufrufer.
+    // Activists from the filings of one filer (newest first): the latest on top, the rest as history. Only filers whose
+    // latest filing has an active intention count as activists; the assignment of sources comes from the caller.
     fun aktivist(name: String, liste: List<Struktur.Verlauf>): Struktur.Aktivist? {
         val neu = liste.firstOrNull() ?: return null
         if (!aktiv(neu.absicht) && liste.none { aktiv(it.absicht) }) return null
         return Struktur.Aktivist(name, neu, liste.drop(1).take(4))
     }
 
-    // ------------------------------------------------------------ Hauptversammlung (8-K Item 5.07)
+    // ------------------------------------------------------------ Annual general meeting (8-K Item 5.07)
 
     private val TAG = Regex("(?s)<[^>]*>")
     private val ZEILE = Regex("(?is)<tr\\b.*?</tr>")
@@ -80,8 +80,8 @@ object StrukturAktion {
         }
     }
 
-    // Beschluesse aus dem Text eines 8-K ab "Item 5.07": Tabellen mit Kopf "For" und "Against" oder "Withheld". Der Text vor der
-    // Tabelle benennt den Beschluss; bei Wahlen steht je Kandidat eine Zeile mit dem Namen.
+    // Resolutions from the text of an 8-K from "Item 5.07" on: tables with header "For" and "Against" or "Withheld". The text before the
+    // table names the resolution; for elections there is one row per candidate with the name.
     fun beschluesse(html: String): List<Struktur.Beschluss> {
         val start = Regex("(?i)item\\s*5\\.07").findAllSparsam(html).map { it.range.first }.lastOrNull() ?: return emptyList()
         val ende = Regex("(?i)item\\s*(?:5\\.08|7\\.01|8\\.01|9\\.01)|\\bSIGNATURES?\\b").find(html, start + 10)?.range?.first ?: html.length
@@ -106,7 +106,7 @@ object StrukturAktion {
                 val titel = letzterText.substringAfterLast("Proposal", letzterText).trimStart(' ', ':', '.', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9').ifBlank { letzterText }.take(160)
                 val art = art(letzterText + " " + zeilen.take(kopfIdx).joinToString(" ") { it.joinToString(" ") })
                 for (z in zeilen.drop(kopfIdx + 1)) {
-                    // Ist die erste Zelle ein Name, stehen die Zahlen eine Zelle weiter als in der Kopfzeile
+                    // If the first cell is a name, the numbers are one cell further than in the header row
                     val mitName = stimmZahl(z[0]) == null
                     val versatz = if (mitName && z.size == kopf.size + 1) 1 else 0
                     fun wert(k: Int): Double? = if (k < 0) 0.0 else z.getOrNull(k + versatz)?.let { stimmZahl(it) }
@@ -123,8 +123,8 @@ object StrukturAktion {
         return aus
     }
 
-    // Kernzahlen einer Versammlung: Zustimmung zur Verguetung, Antraege (angenommen, abgelehnt), schwache Beschluesse
-    // (Verguetung oder Wahl mit weniger als 70 Prozent Zustimmung)
+    // Key figures of a meeting: approval of the compensation, proposals (accepted, rejected), weak resolutions
+    // (compensation or election with less than 70 percent approval)
     class Kern(val verguetung: Double?, val angenommen: Int, val abgelehnt: Int, val schwach: Int)
 
     fun kern(v: Struktur.Versammlung): Kern {
@@ -135,7 +135,7 @@ object StrukturAktion {
         return Kern(verg, angenommen, antraege.size - angenommen, schwach)
     }
 
-    // Ein Beschluss ist auffaellig: schwache Zustimmung bei Verguetung oder Wahl, angenommener Aktionaersantrag
+    // A resolution is conspicuous: weak approval for compensation or election, accepted shareholder proposal
     fun auffaellig(b: Struktur.Beschluss): Boolean {
         val z = b.zustimmung ?: return false
         return ((b.art == Struktur.BArt.VERGUETUNG || b.art == Struktur.BArt.WAHL) && z < 70.0) || (b.art == Struktur.BArt.ANTRAG && z > 50.0)

@@ -8,26 +8,26 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.77] KGV auf den Durchschnittsgewinn. Jahreswerte aus Abrufen der Yahoo-Zeitreihen (annualDilutedEPS,
-// annualOrdinarySharesNumber) mit Kursen und KGV vom selben Tag, gekuerzt.
+// [0.77] P/E on average earnings. Annual values from fetches of the Yahoo time series (annualDilutedEPS,
+// annualOrdinarySharesNumber) with prices and P/E from the same day, shortened.
 class Fassung077GewinnSchnittTest {
 
     private fun jahr(ende: String, eps: Double?, aktien: Double?, netto: Double? = null) =
         Qualitaet.Jahr(ende = ende, waehrung = "USD", nettogewinn = netto, aktien = aktien, gewinnJeAktie = eps)
 
-    // SMCI: Gewinnspitze im letzten Jahr, KGV 6,5 bei Kurs 30,95
+    // SMCI: earnings peak in the last year, P/E 6.5 at price 30.95
     private val smci = listOf(
         jahr("2023-06-30", 1.143, 529_013_580.0), jahr("2024-06-30", 2.009, 588_087_410.0),
         jahr("2025-06-30", 1.68, 594_136_852.0), jahr("2026-06-30", 3.26, 656_882_499.0),
     )
 
-    // KO: stabiles Geschaeft, KGV 28,6 bei Kurs 96,79
+    // KO: stable business, P/E 28.6 at price 96.79
     private val ko = listOf(
         jahr("2022-12-31", 2.19, 4_328_000_000.0), jahr("2023-12-31", 2.47, 4_308_000_000.0),
         jahr("2024-12-31", 2.46, 4_302_000_000.0), jahr("2025-12-31", 3.04, 4_301_608_845.0),
     )
 
-    // UBER: Verlustjahr 2022, KGV 41,5 bei Kurs 70,61
+    // UBER: loss year 2022, P/E 41.5 at price 70.61
     private val uber = listOf(
         jahr("2022-12-31", -4.65, 2_005_486_000.0), jahr("2023-12-31", 0.87, 2_071_144_000.0),
         jahr("2024-12-31", 4.56, 2_107_953_000.0), jahr("2025-12-31", 4.73, 2_067_905_000.0),
@@ -76,10 +76,10 @@ class Fassung077GewinnSchnittTest {
             listOf(jahr("2022-12-31", 2.0, 1e9), jahr("2023-12-31", 2.0, 1e9), jahr("2024-12-31", 2.0, 1e9), jahr("2025-12-31", letzter, 1e9)),
             emptyList(), 1e9, 20.0,
         )!!.lage
-        // Mit letztem Jahr 3,0 liegt der Schnitt bei 2,25 (33 % ueber), mit 5,0 bei 2,75 (82 % ueber)
+        // With a last year of 3.0 the average is 2.25 (33 % above), with 5.0 it is 2.75 (82 % above)
         assertEquals(Lage.GLEICH, lage(3.0))
         assertEquals(Lage.UEBER, lage(5.0))
-        // Mit 1,0 liegt der Schnitt bei 1,75 (43 % unter), mit 0,2 bei 1,55 (87 % unter)
+        // With 1.0 the average is 1.75 (43 % below), with 0.2 it is 1.55 (87 % below)
         assertEquals(Lage.GLEICH, lage(1.0))
         assertEquals(Lage.UNTER, lage(0.2))
     }
@@ -96,7 +96,7 @@ class Fassung077GewinnSchnittTest {
         val e = GewinnSchnitt.berechne(sieben, emptyList(), 1e9, 10.0)!!
         assertEquals(5, e.jahre)
         assertEquals(5.0, e.schnitt, 1e-9)
-        // Fehlt 2022, zaehlen nur 2023 bis 2025 (drei Jahre)
+        // If 2022 is missing, only 2023 to 2025 count (three years)
         val luecke = listOf(
             jahr("2020-12-31", 9.0, 1e9), jahr("2021-12-31", 9.0, 1e9), jahr("2023-12-31", 1.0, 1e9),
             jahr("2024-12-31", 2.0, 1e9), jahr("2025-12-31", 3.0, 1e9),
@@ -114,8 +114,8 @@ class Fassung077GewinnSchnittTest {
         assertEquals((1.0 + 2.0 + 1.5) / 3, e.schnitt, 1e-9)
     }
 
-    // SMCI teilte am 01.10.2024 zehn zu eins. Meldet die Quelle die Jahre davor noch in alten Aktien (Gewinn 11,43 bei 52,9 Mio.
-    // Aktien statt 1,143 bei 529 Mio.), rechnet der Splitfaktor sie um.
+    // SMCI split ten for one on 01.10.2024. If the source still reports the years before in old shares (earnings 11.43 with 52.9 million
+    // shares instead of 1.143 with 529 million), the split factor converts them.
     @Test fun splitWirdBeiAlterZaehlungBereinigt() {
         val alt = listOf(
             jahr("2023-06-30", 11.43, 52_901_358.0), jahr("2024-06-30", 20.09, 58_808_741.0),
@@ -135,7 +135,7 @@ class Fassung077GewinnSchnittTest {
     }
 
     @Test fun splitNachDemLetztenBerichtWirdMitDerHeutigenAktienzahlErkannt() {
-        // Letzter Bericht noch in alten Aktien, Split zwei zu eins danach: heute doppelt so viele Aktien
+        // Last report still in old shares, split two for one afterwards: twice as many shares today
         val j = listOf(jahr("2023-12-31", 4.0, 5e8), jahr("2024-12-31", 5.0, 5e8), jahr("2025-12-31", 6.0, 5e8))
         val split = Splits.Split(1_770_000_000_000L, 2.0, 1.0)
         assertTrue(GewinnSchnitt.splitVerdacht(j, 1e9))
@@ -152,7 +152,7 @@ class Fassung077GewinnSchnittTest {
         assertNotNull(GewinnSchnitt.gewinnJeAktie(j[1]))
     }
 
-    // Stetig heisst: jedes Jahr ueber dem Vorjahr. SMCI fiel 2025 zurueck, eine steigende Reihe gilt als stetig.
+    // Steady means: every year above the previous one. SMCI fell back in 2025, a rising series counts as steady.
     @Test fun stetigesWachstumIstKeineSpitze() {
         assertFalse(GewinnSchnitt.berechne(smci, emptyList(), 659_227_367.0, 30.9539)!!.stetig)
         val steigend = listOf(

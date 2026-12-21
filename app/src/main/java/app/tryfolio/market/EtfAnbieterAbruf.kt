@@ -10,10 +10,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// Abruf der vollstaendigen Bestandsliste eines europaeischen ETFs beim Anbieter (Rechenteil in engine/EtfAnbieterBestand.kt). Nur der
-// angezeigte Fonds wird geladen, mit der Browser-Kennung der App. Die Zuordnung ISIN zur Kennung beim Anbieter (iShares, SPDR) wird einmal
-// geladen, auf dem Geraet abgelegt und nach 30 Tagen erneuert. Bestaende bleiben einen Tag im Arbeitsspeicher, ein Fehlschlag 30 Minuten.
-// Abgelehnte Abrufe (403, 429) pausieren den Host ueber AbrufAblage und werden nie wiederholt.
+// Fetch of the complete holdings list of a European ETF from the provider (computation part in engine/EtfAnbieterBestand.kt). Only the
+// displayed fund is loaded, with the app's browser identifier. The mapping of ISIN to the identifier at the provider (iShares, SPDR) is loaded
+// once, stored on the device and renewed after 30 days. Holdings stay in working memory for a day, a failure for 30 minutes.
+// Rejected fetches (403, 429) pause the host via AbrufAblage and are never repeated.
 class EtfAnbieterAbruf(private val api: MarketApi, private val uhr: () -> Long = System::currentTimeMillis) {
     companion object {
         const val TAG_MS = 86_400_000L
@@ -22,7 +22,7 @@ class EtfAnbieterAbruf(private val api: MarketApi, private val uhr: () -> Long =
         private const val MAX_KARTE = 8_000_000
         private const val MAX_LISTE = 14_000_000
 
-        // Ordner der Zuordnungen auf dem Geraet; ohne Ordner (Tests, vor dem Start) bleiben sie im Arbeitsspeicher
+        // Folder of the mappings on the device; without a folder (tests, before start) they stay in working memory
         @Volatile var ordner: File? = null
 
         private const val AMUNDI_SPERRE = "h:www.amundietf.de"
@@ -35,8 +35,8 @@ class EtfAnbieterAbruf(private val api: MarketApi, private val uhr: () -> Long =
 
     private fun datei(name: String): SichereDatei? = ordner?.let { SichereDatei(File(it, "$name.txt")) }
 
-    // Zuordnung aus Speicher, Ablage oder Abruf: erste Zeile der Ablage ist der Zeitpunkt des Abrufs. Schlaegt die Erneuerung fehl, gilt
-    // der alte Stand weiter; ein neuer Versuch kommt fruehestens nach 30 Minuten.
+    // Mapping from memory, storage or fetch: the first line of the storage file is the time of the fetch. If the renewal fails, the
+    // old state remains valid; a new attempt comes after 30 minutes at the earliest.
     private suspend fun karte(name: String, laden: suspend () -> Map<String, String>): Map<String, String> {
         val jetzt = uhr()
         karten[name]?.takeIf { jetzt - it.first < KARTE_MS }?.let { return it.second }
@@ -86,13 +86,13 @@ class EtfAnbieterAbruf(private val api: MarketApi, private val uhr: () -> Long =
 
     // ---------------------------------------------------------------- Invesco
 
-    // Swap-Fonds zeigen kein Traegerportfolio als Bestand: null, damit der Aufrufer zum US-Zwilling oder zu den zehn groessten Positionen wechselt
+    // Swap funds show no carrier portfolio as holdings: null, so that the caller switches to the US twin or to the ten largest positions
     private suspend fun invesco(isin: String, fondsName: String): EtfAnbieterBestand.Bestand? =
         if (EtfAnbieterBestand.invescoSynthetisch(isin, fondsName)) null else text(EtfAnbieterBestand.invescoAdresse(isin), MAX_LISTE)?.let(EtfAnbieterBestand::invescoLesen)
 
     // ---------------------------------------------------------------- Amundi
 
-    // Anfrage als POST: die Pause nach 403 und 429 merkt der Host-Schluessel, den die Leitung nur fuer GET fuehrt
+    // Request as POST: the pause after 403 and 429 is remembered by the host key, which the line only keeps for GET
     private suspend fun amundi(isin: String): EtfAnbieterBestand.Bestand? {
         if (AbrufAblage.gesperrt(AMUNDI_SPERRE)) return null
         val a = runCatching {
@@ -105,10 +105,10 @@ class EtfAnbieterAbruf(private val api: MarketApi, private val uhr: () -> Long =
         return a.takeIf { it.ok }?.text?.let(EtfAnbieterBestand::amundiLesen)
     }
 
-    // ---------------------------------------------------------------- Eingang
+    // ---------------------------------------------------------------- Entry point
 
-    // Bestand des Fonds mit der ISIN beim Anbieter, den Name oder Katalogeintrag nennen; null bei anderen Anbietern, ohne gueltige ISIN,
-    // ohne Liste oder bei Swap-ETFs (Amundi, Invesco).
+    // Holdings of the fund with the ISIN at the provider named by name or catalog entry; null for other providers, without a valid ISIN,
+    // without a list or for swap ETFs (Amundi, Invesco).
     suspend fun bestand(isin: String, fondsName: String, katalogAnbieter: String = ""): EtfAnbieterBestand.Bestand? = withContext(Dispatchers.Default) {
         val anbieter = EtfAnbieterBestand.erkennen(fondsName, katalogAnbieter) ?: return@withContext null
         if (!EtfAnbieterBestand.istIsin(isin)) return@withContext null

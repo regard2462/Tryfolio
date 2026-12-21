@@ -2,9 +2,9 @@ package app.tryfolio.engine
 
 import kotlinx.serialization.Serializable
 
-// [Laender Strukturen 0.70]
-// Strukturelle Probleme je Land und die Gegenprogramme, gebuendelt in assets/globus/strukturen.json (de und en im selben Eintrag):
-// {"v":1,"l":{"CHN":[{"t":{"de":..,"en":..},"d":{..},"p":[{"n":{..},"j":2021,"t":{..}}],"q":[{"n":{..},"u":"https://.."}]}]}}. Schluessel ISO alpha-3.
+// [Country structures 0.70]
+// Structural problems per country and the counter-programmes, bundled in assets/globus/strukturen.json (de and en in the same entry):
+// {"v":1,"l":{"CHN":[{"t":{"de":..,"en":..},"d":{..},"p":[{"n":{..},"j":2021,"t":{..}}],"q":[{"n":{..},"u":"https://.."}]}]}}. Key ISO alpha-3.
 object LaenderStrukturen {
     const val DATEI = "globus/strukturen.json"
 
@@ -13,7 +13,7 @@ object LaenderStrukturen {
         fun je(deutsch: Boolean) = if (deutsch) de else en
     }
 
-    // j = Startjahr (0 = unbekannt)
+    // j = start year (0 = unknown)
     @Serializable
     class Programm(val n: Text, val j: Int = 0, val t: Text)
 
@@ -30,8 +30,8 @@ object LaenderStrukturen {
 
     fun fuer(s: Stand, land: GlobusLand): List<Problem> = s.l[land.a3].orEmpty()
 
-    // Alterung der Texte nach dem Stand der Datei (Datenbuendel): ab zwoelf Monaten mit Stand am Ende, ab 36 Monaten klar als
-    // veraltet gekennzeichnet; die Aussagen bleiben als Hintergrund stehen. Ohne lesbaren Stand unveraendert.
+    // Ageing of the texts by the state of the file (data bundle): from twelve months with the state at the end, from 36 months clearly marked as
+    // outdated; the statements remain as background. Without a readable state unchanged.
     fun gealtert(s: Stand, stand: String, jetzt: Long): Stand {
         val marke = Alter.marke(stand)
         if (marke.isEmpty()) return s

@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Reine Rechnung der Korrekturen aus Runde 10, Teil a (Wertpapierseite, erweiterter Chart, Rohstoffe, Copytrading, News).
-// Ohne Oberflaeche, damit sie ohne Netz und Geraet testbar ist.
+// Pure calculation of the corrections from round 10, part a (security page, extended chart, commodities, copy trading, news).
+// Without UI, so that it can be tested without network and device.
 object Runde10a {
 
-    // Datum JJJJ-MM-TT als Mittag UTC (so bleibt der Kalendertag in jeder Zeitzone gleich); auch vor 1970. Null bei unlesbarem Datum.
+    // Date JJJJ-MM-TT as noon UTC (so the calendar day stays the same in every time zone); also before 1970. Null for an unreadable date.
     fun isoTagMittag(iso: String): Long? =
         runCatching { LocalDate.parse(iso.trim()).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull()
 
-    // Suchbegriffe fuer Meldungen zu einer Kryptowaehrung: Name ohne Waehrungszusatz (Bitcoin USD, Bitcoin) und das
-    // Kuerzel mit Dollarzeichen (BTC aus BTC-USD). Yahoo liefert unter dem Kuerzel auch Devisenmeldungen.
+    // Search terms for news on a cryptocurrency: name without currency suffix (Bitcoin USD, Bitcoin) and the
+    // ticker with dollar sign (BTC from BTC-USD). Under the ticker Yahoo also delivers currency news.
     fun kryptoBegriffe(name: String, symbol: String): List<String> {
         val basis = name.replace(Regex("(?i)\\s*[-/]?\\s*(usd|eur|usdt|chf|gbp)\\s*$"), "").trim()
         val kuerzel = symbol.substringBefore('-').substringBefore('/').uppercase()
@@ -22,7 +22,7 @@ object Runde10a {
         ).distinct()
     }
 
-    // Linien eines Indikators unter dem Chart, die einen Namen bekommen: Nummer der Linie im Ergebnis und Textschluessel
+    // Lines of an indicator below the chart that get a name: number of the line in the result and text key
     private val UNTEN: Map<String, List<Pair<Int, String>>> = mapOf(
         "adx" to listOf(0 to "ind.adx", 1 to "ind.plusDi", 2 to "ind.minusDi"),
         "aroon" to listOf(0 to "ind.aroonAuf", 1 to "ind.aroonAb"),
@@ -30,40 +30,40 @@ object Runde10a {
         "stoch" to listOf(0 to "ind.stochK", 1 to "ind.stochD"),
     )
 
-    // Linien eines Indikators auf dem Kurschart, die einzeln benannt werden (die uebrigen tragen den Namen des Indikators)
+    // Lines of an indicator on the price chart that are named individually (the others carry the name of the indicator)
     private val KURS: Map<String, List<Pair<Int, String>>> = mapOf(
         "ichimoku" to listOf(0 to "ind.tenkan", 1 to "ind.kijun", 2 to "ind.spanA", 3 to "ind.spanB"),
     )
 
-    // Ein Handelsplatz, dessen letzter Kurs mehr als drei Tage hinter dem frischesten Platz liegt (Platz ohne Handel oder ohne Abruf)
+    // A trading venue whose last price is more than three days behind the freshest venue (venue without trading or without fetch)
     fun veraltet(zeit: Long, neuste: Long): Boolean = zeit > 0 && neuste > 0 && neuste - zeit > 3L * 86_400_000L
 
-    // Aenderung einer Kachel der Heatmap: ohne Kurs null. Ein Kurs genau auf dem Schluss von gestern, dessen Boersenzeit unbekannt
-    // oder aelter als anderthalb Tage ist, ist kein Handel von heute (Platzhalter), sondern "kein Kurs" und kein "0,0 %".
+    // Change of a heatmap tile: null without a price. A price exactly at yesterday's close whose exchange time is unknown
+    // or older than one and a half days is not trading of today (placeholder) but "kein Kurs" (no price) and not "0,0 %".
     fun heatAenderung(q: app.tryfolio.data.Quote?, jetzt: Long = System.currentTimeMillis()): Double? {
         if (q == null || q.prevClose <= 0) return null
         val p = q.sitzungPct
         if (p == 0.0 && (q.marketTime <= 0L || jetzt - q.marketTime > 36L * 3_600_000L)) return null
-        // Vor der Eroeffnung ohne Schluss davor (die Aenderung ist dann nur der Platzhalter 0): kein Kurs von heute, kein "0,0 %"
+        // Before the open without a previous close (the change is then only the placeholder 0): no price of today, no "0,0 %"
         if (p == 0.0 && (q.marketState.equals("PRE", true) || q.marketState.equals("PREPRE", true))) return null
-        // Ohne Handel heute (kein Umsatz, oder Hoch und Tief gleich, weil nur ein Preis da ist) ist 0,0 % der Platzhalter, nicht eine Bewegung:
-        // dieselbe Aktie stand so mit 0,0 % in einer Karte und +2,3 % in der anderen (Samsung)
+        // Without trading today (no volume, or high and low equal because there is only one price) 0,0 % is the placeholder, not a movement:
+        // the same stock thus showed 0,0 % in one card and +2,3 % in the other (Samsung)
         if (p == 0.0 && (q.volume <= 0.0 || (q.dayHigh > 0.0 && q.dayHigh == q.dayLow))) return null
         return p
     }
 
     private val THESAURIEREND = Regex("(?i)\\b(acc|accumulating|accumulation|thesaurierend|thes)\\b")
 
-    // Ob der Name eines Fonds einen thesaurierenden ETF ausweist (Acc, Accumulating, thesaurierend)
+    // Whether the name of a fund indicates an accumulating ETF (Acc, Accumulating, thesaurierend)
     fun thesauriert(name: String): Boolean = THESAURIEREND.containsMatchIn(name)
 
-    // Abstand des Modellwerts zum Kurs, bezogen auf den Kurs, aus der Sicherheitsmarge (Wert minus Kurs, geteilt durch den Wert):
-    // Marge -1,66 heisst Kurs = 2,66 mal Wert, der Wert liegt 62 % unter dem Kurs. Null bei Marge ab 1.
+    // Distance of the model value to the price, relative to the price, from the margin of safety (value minus price, divided by the value):
+    // margin -1,66 means price = 2,66 times value, the value is 62 % below the price. Null for a margin from 1.
     fun wertGegenKurs(marge: Double): Double? = if (marge.isFinite() && marge < 1.0) marge / (1.0 - marge) else null
 
-    // Obere Kante zweier Beschriftungen am rechten Rand eines Diagramms: jede mittig zu ihrem Linienende (mitteA, mitteB), die
-    // Hoehen hA und hB. Beruehren sie sich, ruecken sie um ihre gemeinsame Mitte auseinander (mit Abstand luecke); danach bleibt
-    // das Paar im Bild (hoehe), ohne dass sich beide beim Anstossen am Rand wieder ueberlagern.
+    // Top edge of two labels at the right edge of a chart: each centered on its line end (mitteA, mitteB), with
+    // heights hA and hB. If they touch, they move apart around their common center (with gap luecke); after that the
+    // pair stays within the picture (hoehe) without the two overlapping again when bumping against the edge.
     fun beschriftungOrte(mitteA: Float, hA: Float, mitteB: Float, hB: Float, hoehe: Float, luecke: Float): Pair<Float, Float> {
         val aOben = mitteA <= mitteB
         val h1 = if (aOben) hA else hB
@@ -82,13 +82,13 @@ object Runde10a {
         return if (aOben) y1 to y2 else y2 to y1
     }
 
-    // Abkuerzungen in den Namen von Optionsstrategie-Fonds der Meldungen (Opt Incm Strtgy), die ausgeschrieben werden
+    // Abbreviations in the names of option strategy funds in the filings (Opt Incm Strtgy) that are written out
     private val FONDS = mapOf("OPT" to "Option", "OPTN" to "Option", "INCM" to "Income", "STRTGY" to "Strategy", "STRG" to "Strategy")
 
     fun fondsAbkuerzungen(name: String): String = name.split(' ').joinToString(" ") { w -> FONDS[w.uppercase().trimEnd('.')] ?: w }
 
-    // Name einer Quelle ohne den Anbieter vorn, wenn die Gruppe ihn schon als Ueberschrift traegt:
-    // "tagesschau.de / Maerkte" unter "tagesschau" wird "Maerkte".
+    // Name of a source without the provider in front if the group already carries it as a heading:
+    // "tagesschau.de / Maerkte" under "tagesschau" becomes "Maerkte".
     fun ohneAnbieter(name: String, gruppe: String): String {
         val i = name.indexOf(" / ")
         if (i <= 0) return name
@@ -97,7 +97,7 @@ object Runde10a {
         return if (g.isNotBlank() && (vor == g || vor.startsWith(g) || g.startsWith(vor))) name.substring(i + 3) else name
     }
 
-    // Bewegte sich ein Wert deutlich staerker als sein Markt (mehr als anderthalbmal plus ein halber Prozentpunkt)?
+    // Did a security move clearly more strongly than its market (more than one and a half times plus half a percentage point)?
     fun staerkerAlsMarkt(prozent: Double, markt: Double): Boolean = kotlin.math.abs(prozent) > kotlin.math.abs(markt) * 1.5 + 0.5
 
     fun untenNamen(key: String): List<Pair<Int, String>>? = UNTEN[key]

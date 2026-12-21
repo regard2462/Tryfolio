@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte des Werkzeugs „Faktoren“, 0.78. Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the tool „Faktoren“, 0.78. One key per text, placeholders {0}, {1} for values.
 internal object FaktorTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

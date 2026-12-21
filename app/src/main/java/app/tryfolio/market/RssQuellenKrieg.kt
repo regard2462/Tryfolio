@@ -4,14 +4,14 @@ import app.tryfolio.market.Rss.Anbieter
 import app.tryfolio.market.Rss.Kategorie
 import app.tryfolio.market.Rss.Quelle
 
-// Reiter „Krieg“ der Nachrichten (0.88): Feeds zu Krieg und bewaffneten Konflikten, je Feed am 10.12.2026 mit Browser-Kennung
-// einmal abgerufen und gelesen. Anders als die Feeds seit 0.77 beginnen sie eingeschaltet, damit die Kategorie nicht leer
-// ist (Rss.STANDARD_AUS enthaelt sie nicht; einzeln im Quellenblatt abschaltbar). Nur Titel, kurzer Anriss und Link zur Quelle;
-// der Artikel oeffnet auf der Originalseite.
-// Feeds mit gemischtem Inhalt (Weltnachrichten, Ausland) behalten nur Meldungen, die von Krieg oder bewaffnetem Konflikt handeln
-// (nurKonflikt, engine/KriegStichwoerter). Bedingungen: die Rubriken von BBC, The Guardian, DW, France 24, Sky News, ZDFheute, Deutschlandfunk und
-// tagesschau.de gehoeren zu Haeusern, deren andere Rubriken die App schon liest (gleiche Lage wie dort, persoenlicher, nicht
-// kommerzieller Gebrauch im Feed-Leser, Quellenangabe). Al Jazeera steht schon als Feed „aljazeera“ (Sender) und wird nicht doppelt angelegt.
+// Tab „Krieg“ of the news (0.88): feeds on war and armed conflicts, each feed fetched and read once on 10.12.2026
+// with a browser identifier. Unlike the feeds since 0.77 they start switched on, so that the category is not
+// empty (Rss.STANDARD_AUS does not contain them; can be switched off individually in the source sheet). Only title, short teaser and link to the source;
+// the article opens on the original page.
+// Feeds with mixed content (world news, foreign affairs) keep only reports that deal with war or armed conflict
+// (nurKonflikt, engine/KriegStichwoerter). Terms: the sections of BBC, The Guardian, DW, France 24, Sky News, ZDFheute, Deutschlandfunk and
+// tagesschau.de belong to outlets whose other sections the app already reads (same situation as there, personal, non-commercial
+// use in the feed reader, attribution). Al Jazeera already exists as feed „aljazeera“ (broadcaster) and is not created twice.
 object RssQuellenKrieg {
     private const val MIN = 60_000L
 
@@ -22,12 +22,12 @@ object RssQuellenKrieg {
         sprache = sprache, nurKonflikt = nurKonflikt,
     )
 
-    // Schluessel aller Feeds dieser Liste
+    // Keys of all feeds of this list
     val SCHLUESSEL: Set<String> by lazy { quellen().mapTo(LinkedHashSet()) { it.schluessel } }
 
     fun quellen(): List<Quelle> = gemeinsam() + zusatz()
 
-    // Feeds beider Fassungen
+    // Feeds of both versions
     private fun gemeinsam(): List<Quelle> = listOf(
         q("tagesschau-ausland", "tagesschau.de", "https://www.tagesschau.de/ausland/index~rss2.xml", "tagesschau", "tagesschau", minuten = 10, sprache = "de"),
         q("bbc-welt", "BBC News", "https://feeds.bbci.co.uk/news/world/rss.xml", "bbc", "BBC"),
@@ -45,6 +45,6 @@ object RssQuellenKrieg {
         q("sky-welt", "Sky News", "https://feeds.skynews.com/feeds/rss/world.xml", "sky", "Sky"),
     )
 
-    // Weitere Feeds dieser Rubrik
+    // Further feeds of this section
     private fun zusatz(): List<Quelle> = emptyList()
 }

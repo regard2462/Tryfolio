@@ -2,14 +2,14 @@ package app.tryfolio.engine
 
 import app.tryfolio.engine.TradeRepublicImport.Zeile
 
-// Flex-Bericht von Interactive Brokers als XML (Activity Flex Query, Flex Web Service Version 3): offene Positionen,
-// Geschaefte, Geldbewegungen, Bargeld und Wechselkurse. Reine Funktionen ohne Netz. Kontonummern werden nicht gelesen.
-// Der Aufbau folgt der Beschreibung des Dienstes; an einem echten Bericht ist er nicht belegt.
+// Flex report from Interactive Brokers as XML (Activity Flex Query, Flex Web Service version 3): open positions,
+// trades, cash movements, cash and exchange rates. Pure functions without network. Account numbers are not read.
+// The structure follows the service's description; it is not verified against a real report.
 object FlexBericht {
 
     // ------------------------------------------------------------ XML
 
-    // Ein Element mit seinen Attributen (Namen in Kleinbuchstaben). Der Bericht traegt alle Werte in Attributen.
+    // an element with its attributes (names in lowercase). The report carries all values in attributes.
     class Element(val name: String, private val attribute: Map<String, String>) {
         operator fun get(vararg namen: String): String = namen.firstNotNullOfOrNull { attribute[it.lowercase()]?.takeIf { v -> v.isNotBlank() } }?.trim().orEmpty()
         fun zahl(vararg namen: String): Double? = get(*namen).replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
@@ -19,7 +19,7 @@ object FlexBericht {
     private val ATTRIBUT = Regex("""([A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
     private val ZEICHEN = Regex("""&(#x[0-9A-Fa-f]{1,6}|#[0-9]{1,7}|[a-z]{2,4});""")
 
-    // Zeichenverweise aufloesen: die fuenf benannten und Nummern.
+    // resolve character references: the five named ones and numbers.
     internal fun klartext(s: String): String = if ('&' !in s) s else ZEICHEN.replace(s) { m ->
         when (val v = m.groupValues[1]) {
             "amp" -> "&"
@@ -34,23 +34,23 @@ object FlexBericht {
         }
     }
 
-    // Alle oeffnenden Elemente in der Reihenfolge des Textes.
+    // all opening elements in the order of the text.
     internal fun elemente(xml: String): Sequence<Element> = TAG.findAllSparsam(xml).map { m ->
         val attribute = HashMap<String, String>()
         for (a in ATTRIBUT.findAll(m.groupValues[2])) attribute[a.groupValues[1].lowercase()] = klartext(a.groupValues[2].ifEmpty { a.groupValues[3] })
         Element(m.groupValues[1], attribute)
     }
 
-    // Text eines einfachen Elements wie <Status>Success</Status>.
+    // text of a simple element such as <Status>Success</Status>.
     internal fun inhalt(xml: String, name: String): String =
         Regex("<$name(?:\\s[^>]*)?>([^<]*)</$name>").find(xml)?.groupValues?.get(1)?.let(::klartext)?.trim().orEmpty()
 
-    // ------------------------------------------------------------ Antwort des Dienstes
+    // ------------------------------------------------------------ Response of the service
 
-    // Antwort auf die Anforderung eines Berichts oder Fehlermeldung beim Abholen.
+    // response to the request for a report, or error message on pickup.
     data class Antwort(val ok: Boolean, val referenz: String, val adresse: String, val fehler: Int)
 
-    // null, wenn der Text keine solche Antwort ist (dann ist er der Bericht selbst oder unbrauchbar).
+    // null if the text is not such a response (then it is the report itself or unusable).
     fun antwort(xml: String): Antwort? {
         if ("<FlexStatementResponse" !in xml) return null
         val status = inhalt(xml, "Status")
@@ -61,7 +61,7 @@ object FlexBericht {
 
     enum class Fehlerart { WARTEN, TOKEN_ABGELAUFEN, TOKEN_UNGUELTIG, ABFRAGE, ADRESSE_GESPERRT, ZU_VIELE, DIENST_AUS, SONST }
 
-    // Fehlernummern des Dienstes (Version 3). WARTEN: derselbe Abruf gelingt kurz darauf.
+    // error numbers of the service (version 3). WARTEN: the same fetch succeeds shortly after.
     fun fehlerart(code: Int): Fehlerart = when (code) {
         1001, 1004, 1005, 1006, 1007, 1008, 1009, 1019, 1021 -> Fehlerart.WARTEN
         1012 -> Fehlerart.TOKEN_ABGELAUFEN
@@ -73,9 +73,9 @@ object FlexBericht {
         else -> Fehlerart.SONST
     }
 
-    // ------------------------------------------------------------ Inhalt
+    // ------------------------------------------------------------ Content
 
-    // klasse wie im Bericht: STK, FUND, OPT, FOP, FUT, WAR, IOPT, BOND, CASH, CRYPTO, CFD.
+    // klasse as in the report: STK, FUND, OPT, FOP, FUT, WAR, IOPT, BOND, CASH, CRYPTO, CFD.
     data class Papier(
         val klasse: String,
         val symbol: String,
@@ -84,27 +84,27 @@ object FlexBericht {
         val waehrung: String,
         val kennung: String = "",
         val multiplikator: Double = 1.0,
-        // Nur Optionen: Basispreis, Verfall (ms), "P" oder "C", Kuerzel des Basiswerts.
+        // options only: strike, expiry (ms), "P" or "C", ticker of the underlying.
         val basispreis: Double? = null,
         val verfall: Long = 0L,
         val putCall: String = "",
         val basiswert: String = "",
     ) {
         val option: Boolean get() = klasse == "OPT" || klasse == "FOP"
-        // Unter diesem Schluessel sucht die App das Kuerzel: ISIN, sonst das Boersenkuerzel.
+        // the app searches for the ticker under this key: ISIN, otherwise the exchange ticker.
         val schluessel: String get() = if (BrokerExport.istIsin(isin)) isin.uppercase() else symbol
-        // Aktien, Fonds und Krypto bildet das Depot ab.
+        // the portfolio represents stocks, funds and crypto.
         val abbildbar: Boolean get() = klasse == "STK" || klasse == "FUND" || klasse == "CRYPTO"
         val zeilenKlasse: String get() = when (klasse) { "FUND" -> "FUND"; "CRYPTO" -> "CRYPTO"; "WAR", "IOPT" -> "DERIVATIVE"; else -> "STOCK" }
         val anzeige: String get() = name.ifBlank { symbol }
-        // Kennung des Papiers in den Zeilen des Imports.
+        // ID of the security in the rows of the import.
         val zeilenSymbol: String get() = if (klasse == "CRYPTO") symbol.substringBefore('.') else schluessel
     }
 
-    // stueck negativ: verkaufte Position. einstand und kurs in der Waehrung des Papiers, fx rechnet in die Basiswaehrung.
+    // stueck negative: sold position. einstand and kurs in the security's currency, fx converts into the base currency.
     data class Position(val papier: Papier, val stueck: Double, val einstandJeStueck: Double?, val einstand: Double?, val kurs: Double?, val fx: Double?, val eroeffnet: Long)
 
-    // stueck positiv bei Kauf; erloes mit Vorzeichen (Kauf negativ), gebuehr und steuer wie im Bericht.
+    // stueck positive for a purchase; erloes with sign (purchase negative), gebuehr and steuer as in the report.
     data class Geschaeft(
         val papier: Papier, val zeit: Long, val stueck: Double, val preis: Double?, val erloes: Double?, val gebuehr: Double, val gebuehrWaehrung: String,
         val steuer: Double, val fx: Double?, val kennung: String,
@@ -112,13 +112,13 @@ object FlexBericht {
 
     data class Geld(val art: String, val zeit: Long, val betrag: Double, val waehrung: String, val fx: Double?, val papier: Papier?, val text: String, val kennung: String)
 
-    // Bargeld je Waehrung zum Ende des Zeitraums; summe = true ist die Zeile in Basiswaehrung ueber alle Waehrungen.
+    // cash per currency at the end of the period; summe = true is the row in base currency across all currencies.
     data class Bargeld(val waehrung: String, val anfang: Double?, val ende: Double, val summe: Boolean)
 
-    // Einheiten von nach je Einheit von am Tag.
+    // units of nach per unit of von on the day.
     data class Kurs(val von: String, val nach: String, val kurs: Double, val tag: Long)
 
-    // Abschnitte, die in der Abfrage fehlen, sind null; ein leerer Abschnitt ist eine leere Liste.
+    // sections missing from the query are null; an empty section is an empty list.
     data class Bericht(
         val basis: String,
         val von: Long,
@@ -130,16 +130,16 @@ object FlexBericht {
         val bargeld: List<Bargeld>?,
         val kurse: List<Kurs>,
     ) {
-        // Euro je Einheit der Basiswaehrung; null, wenn der Bericht den Kurs nicht nennt.
+        // euros per unit of the base currency; null if the report does not give the rate.
         val basisInEuro: Double? get() = when {
             basis == "EUR" -> 1.0
-            // Ohne den Abschnitt mit der Basiswaehrung bleibt der Kurs offen
+            // without the section with the base currency the rate stays open
             basis.isBlank() -> null
             else -> kurse.filter { it.von == "EUR" && it.nach == basis && it.kurs > 0 }.maxByOrNull { it.tag }?.let { 1.0 / it.kurs }
                 ?: kurse.filter { it.von == basis && it.nach == "EUR" && it.kurs > 0 }.maxByOrNull { it.tag }?.kurs
         }
 
-        // Euro je Einheit der Waehrung einer Zeile mit ihrem Kurs zur Basiswaehrung.
+        // euros per unit of the currency of a row with its rate to the base currency.
         fun inEuro(waehrung: String, fx: Double?): Double? = when {
             waehrung == "EUR" -> 1.0
             waehrung == basis -> basisInEuro
@@ -147,7 +147,7 @@ object FlexBericht {
             else -> null
         }
 
-        // Bargeld ueber alle Waehrungen in Euro; null ohne den Abschnitt oder ohne Kurs.
+        // cash across all currencies in euros; null without the section or without rate.
         val bargeldEuro: Double? get() {
             val b = bargeld ?: return null
             b.firstOrNull { it.summe }?.let { s -> return basisInEuro?.let { s.ende * it } }
@@ -156,7 +156,7 @@ object FlexBericht {
         }
     }
 
-    // Datum und Zeit des Berichts: 20240201, 20240201;041431, 2024-02-01 04:14:31. 0, wenn nichts passt.
+    // date and time of the report: 20240201, 20240201;041431, 2024-02-01 04:14:31. 0 if nothing matches.
     internal fun zeit(s: String): Long {
         val m = Regex("""^(\d{4})-?(\d{2})-?(\d{2})(?:[;, T]+(\d{2}):?(\d{2}):?(\d{2}))?""").find(s.trim()) ?: return 0L
         val g = m.groupValues
@@ -173,7 +173,7 @@ object FlexBericht {
         )
     }
 
-    // null, wenn der Text kein Flex-Bericht ist.
+    // null if the text is not a Flex report.
     fun lesen(xml: String): Bericht? {
         if ("<FlexQueryResponse" !in xml && "<FlexStatement " !in xml) return null
         var basis = ""
@@ -244,14 +244,14 @@ object FlexBericht {
                 }
             }
         }
-        // Positionen: die zusammengefasste Zeile je Papier; gibt es nur einzelne Kaufposten, deren Summe.
+        // positions: the summarized row per security; if there are only individual purchase lots, their sum.
         val pos = positionen?.also { ziel ->
             val gesehen = HashSet<String>()
             fun k(p: Papier) = p.kennung.ifBlank { p.klasse + "|" + p.schluessel + "|" + p.name }
             zusammen.groupBy { k(it.papier) }.forEach { (key, gruppe) -> gesehen += key; ziel += summe(gruppe) }
             posten.groupBy { k(it.papier) }.forEach { (key, gruppe) -> if (key !in gesehen) ziel += summe(gruppe) }
         }
-        // Geschaefte: einzelne Ausfuehrungen; nennt die Abfrage nur Auftraege, diese.
+        // trades: individual executions; if the query names only orders, these.
         val trades = geschaefte?.let { g -> if (g.isEmpty() && auftraege.isNotEmpty()) auftraege else g }
         if (pos == null && trades == null && geld == null && bargeld == null && bis == 0L) return null
         return Bericht(basis, von, bis, erzeugt, pos, trades?.sortedBy { it.zeit }, geld?.sortedBy { it.zeit }, bargeld, kurse)
@@ -266,17 +266,17 @@ object FlexBericht {
         return g[0].copy(stueck = stueck, einstand = einstand, einstandJeStueck = je, eroeffnet = g.map { it.eroeffnet }.filter { it > 0 }.minOrNull() ?: 0L)
     }
 
-    // ------------------------------------------------------------ Buchungen
+    // ------------------------------------------------------------ Bookings
 
-    // Was der Bericht nennt, das Depot aber nicht fuehrt (Optionen, Futures, Anleihen): Name und Stueck.
+    // what the report names but the portfolio does not keep (options, futures, bonds): name and units.
     data class Offen(val name: String, val stueck: Double)
 
-    // Geschaefte und Geldbewegungen als Zeilen des Imports, Betraege in Euro. Vorzeichen wie in BrokerExport.
-    // nicht: Geschaefte in Papieren, die das Depot nicht fuehrt. Devisengeschaefte entfallen ohne Meldung.
+    // trades and cash movements as rows of the import, amounts in euros. Signs as in BrokerExport.
+    // nicht: trades in securities the portfolio does not keep. Currency trades are dropped without notice.
     fun zeilen(b: Bericht, bericht: BrokerExport.Bericht, nicht: MutableList<Offen> = ArrayList()): List<Zeile> {
         val aus = ArrayList<Zeile>()
         val gesehen = HashMap<String, Int>()
-        // Ohne Kennung im Bericht: Kennung aus dem Inhalt, gleiche Zeilen durchgezaehlt.
+        // without an ID in the report: ID from the content, identical rows numbered consecutively.
         fun kennung(eigene: String, vararg inhalt: Any?): String {
             val k = eigene.ifBlank { "h" + inhalt.joinToString("|").let { s -> ((s.hashCode().toLong() shl 32) xor (s.reversed().hashCode().toLong() and 0xffffffffL)).toULong().toString(16) } }
             val n = gesehen.getOrPut(k) { 0 }

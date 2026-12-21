@@ -26,10 +26,10 @@ import app.tryfolio.market.WikiArtikel
 import app.tryfolio.market.ohneAbbruch
 import app.tryfolio.ui.umbruch.Text
 
-// Ganzer Wikipedia-Artikel in der App: eigenes Blatt ueber die Wertpapierseite (Wischen nach unten schliesst es), Text mit
-// Zwischenueberschriften, am Ende der Quellenanhang (Titel, Lizenz, Artikel, Autoren, Hinweis auf die Bearbeitung) und
-// "Im Browser lesen". Die Wertpapierseite zeigt nur den Auszug und die Zeile "Ganzen Artikel lesen".
-// Der Text kommt aus der Schnittstelle der Wikipedia in der Sprache des gezeigten Auszugs (market/WikiArtikel.kt).
+// Whole Wikipedia article in the app: own sheet over the security page (swiping down closes it), text with
+// subheadings, at the end the source appendix (title, license, article, authors, note on the editing) and
+// "Im Browser lesen" (read in browser). The security page only shows the excerpt and the line "Ganzen Artikel lesen" (read the whole article).
+// The text comes from Wikipedia's API in the language of the shown excerpt (market/WikiArtikel.kt).
 
 internal sealed class ArtikelBlock {
     class Kopf(val ebene: Int, val titel: String) : ArtikelBlock()
@@ -43,7 +43,7 @@ internal fun artikelBloecke(a: WikiArtikel.Artikel): List<ArtikelBlock> = buildL
     }
 }
 
-// Quellen des Blatts: nur der gelesene Artikel mit Lizenz und Autoren
+// Sources of the sheet: only the read article with license and authors
 internal fun wikiArtikelQuellen(url: String, sprache: String, titel: String, deutsch: Boolean): List<QuelleLink> = listOf(
     QuelleLink(WikiArtikelTexte.text(deutsch, "quelle", titel), url),
     WikiQuellen.lizenz(deutsch),
@@ -67,7 +67,7 @@ internal fun WikiArtikelBlatt(state: AppState, url: String, onDismiss: () -> Uni
     }
 }
 
-// Inhalt des Blatts ohne Fenster (Bildtests): Titel, Text oder Ladehinweis und Fehler, Quellenanhang, "Im Browser lesen"
+// Content of the sheet without window (screenshot tests): title, text or loading note and error, source appendix, "Im Browser lesen"
 @Composable
 internal fun WikiArtikelInhalt(url: String, laden: suspend (String, String) -> WikiArtikel.Ergebnis, onBrowser: () -> Unit, onBrowserUrl: ((String) -> Unit)? = null) {
     val sprache = remember(url) { WikiArtikel.sprache(url) }
@@ -82,7 +82,7 @@ internal fun WikiArtikelInhalt(url: String, laden: suspend (String, String) -> W
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val e = ergebnis
     val artikel = e?.artikel
-    // [0.88] Wurde auf den englischen Artikel zurueckgefallen, gelten dessen Sprache und Adresse (Quellenanhang, Browser)
+    // [0.88] If there was a fallback to the English article, its language and address apply (source appendix, browser)
     val lesesprache = artikel?.sprache ?: sprache
     val leseUrl = if (artikel != null && sprache != null && artikel.sprache != sprache) app.tryfolio.market.WikiRueckfall.artikelAdresse(artikel.sprache, artikel.titel) else url
     val bloecke = remember(artikel) { artikel?.let { artikelBloecke(it) }.orEmpty() }

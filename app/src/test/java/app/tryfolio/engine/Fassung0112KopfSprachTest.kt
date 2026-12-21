@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-// Kopf der Kurzuebersicht: die rechte Kursspalte laeuft nie in den linken Hinweis. Englische Ausgabe: keine deutschen Woerter in den Texten.
+// Header of the short overview: the right price column never runs into the left note. English output: no German words in the texts.
 class Fassung0112KopfSprachTest {
 
     private val deutsch = Regex(

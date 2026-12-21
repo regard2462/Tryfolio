@@ -5,16 +5,16 @@ import app.tryfolio.data.Range
 import kotlin.math.ln
 import kotlin.math.max
 
-// Preisachse des Kurscharts. Linear, nur beim Zeitraum Max mit mindestens etwa 10 Jahren Spanne logarithmisch:
-// Gleiche Abstaende bedeuten dann gleiche prozentuale Veraenderung.
+// Price axis of the price chart. Linear, only for the period Max with at least about 10 years span logarithmic:
+// equal distances then mean equal percentage change.
 object PreisSkala {
 
-    // Etwa 10 Jahre mit Spielraum fuer Handelstage am Rand (9,5 Jahre)
+    // About 10 years with slack for trading days at the edge (9.5 years)
     const val LOG_AB_TAGE = 3470L
 
     private const val TAG_MS = 86_400_000L
 
-    // Log nur bei Max, bei mindestens LOG_AB_TAGE Spanne und nur mit lauter positiven Kursen
+    // Log only for Max, with at least LOG_AB_TAGE span and only with all positive prices
     fun logAktiv(range: Range, candles: List<Candle>): Boolean {
         if (range != Range.MAX || candles.size < 2) return false
         if ((candles.last().t - candles.first().t) / TAG_MS < LOG_AB_TAGE) return false
@@ -22,7 +22,7 @@ object PreisSkala {
     }
 
     class Skala internal constructor(val log: Boolean, private val boden: Double) {
-        // Wert auf der Achse; Preise unter dem Boden (<= 0) werden auf den Boden gesetzt
+        // Value on the axis; prices below the floor (<= 0) are set to the floor
         fun wert(v: Double): Double = if (log) ln(max(v, boden)) else v
     }
 
@@ -34,7 +34,7 @@ object PreisSkala {
         return Skala(true, kleinster * 1e-3)
     }
 
-    // Lage von v zwischen lo und hi auf der Achse, 0 = unten, 1 = oben
+    // Position of v between lo and hi on the axis, 0 = bottom, 1 = top
     fun anteil(s: Skala, v: Double, lo: Double, hi: Double): Double {
         val a = s.wert(lo)
         val b = s.wert(hi)

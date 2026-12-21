@@ -7,16 +7,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 
-// Verflechtungen (0.79): Netz aus Firmen, Personen, Staaten, Fonds und Sammelknoten, verbunden durch Kanten mit Art, Umfang,
-// Status, Guete und Primaerlink. Das gepflegte Buendel liegt in assets/netz/kanten.json, automatisch gemeldete Kanten
-// (SEC, GLEIF, Wikidata) kommen je Firma dazu. Dieses Modell rechnet nur, ohne Netz und ohne Oberflaeche.
+// Interconnections (0.79): network of companies, persons, states, funds and aggregate nodes, connected by edges with type, scope,
+// status, quality and primary link. The curated bundle is in assets/netz/kanten.json, automatically reported edges
+// (SEC, GLEIF, Wikidata) are added per company. This model only calculates, without network and without UI.
 object Netz {
     const val DATEI = "netz/kanten.json"
 
     enum class Typ(val schluessel: String) { FIRMA("firma"), PERSON("person"), STAAT("staat"), FONDS("fonds"), SAMMEL("sammel") }
 
-    // Richtung einer Kante: von nach nach. liefert: von liefert an nach. kauft und rechenzentrum: von kauft bei nach.
-    // lizenz: von gibt die Lizenz an nach. haelt_anteil, finanziert, optionsschein, garantie, tochter: von gibt oder haelt, nach erhaelt.
+    // Direction of an edge: von to nach. liefert: von supplies to nach. kauft and rechenzentrum: von buys from nach.
+    // lizenz: von grants the license to nach. haelt_anteil, finanziert, optionsschein, garantie, tochter: von gives or holds, nach receives.
     enum class Art(val schluessel: String, val gruppe: Gruppe, val kapital: Boolean) {
         LIEFERT("liefert", Gruppe.LIEFERUNG, false),
         KAUFT("kauft", Gruppe.LIEFERUNG, false),
@@ -27,24 +27,24 @@ object Netz {
         FINANZIERT("finanziert", Gruppe.FINANZIERUNG, true),
         OPTIONSSCHEIN("optionsschein", Gruppe.FINANZIERUNG, true),
         GARANTIE("garantie", Gruppe.FINANZIERUNG, true),
-        // Ungerichtet: gleiche Maerkte (von und nach sind austauschbar)
+        // Undirected: same markets (von and nach are interchangeable)
         KONKURRIERT("konkurriert", Gruppe.WETTBEWERB, false),
-        // Person (von) sitzt im Verwaltungsrat oder Aufsichtsrat der Firma (nach), mit Rolle
+        // Person (von) sits on the board of directors or supervisory board of the company (nach), with role
         MANDAT("mandat", Gruppe.MANDAT, false),
-        // Staat oder Behoerde (von) gibt der Firma (nach) Zuschuss, Kredit oder Beteiligung, mit Programm
+        // State or authority (von) gives the company (nach) a grant, loan or stake, with program
         STAAT_FINANZIERT("staat_finanziert", Gruppe.STAATSGELD, false);
 
-        // Geschaeftsbeziehung (Umsatz fliesst vom Abnehmer zum Lieferanten)
+        // Business relationship (revenue flows from the buyer to the supplier)
         val handel: Boolean get() = gruppe == Gruppe.LIEFERUNG
 
-        // Hat eine Richtung (alle ausser Wettbewerb)
+        // Has a direction (all except competition)
         val gerichtet: Boolean get() = this != KONKURRIERT
     }
 
-    // Filter der Ansicht
+    // Filter of the view
     enum class Gruppe { LIEFERUNG, BETEILIGUNG, FINANZIERUNG, WETTBEWERB, MANDAT, STAATSGELD }
 
-    // ZUGESAGT, AUSGEZAHLT, ZURUECKGEZOGEN: Staatsgeld
+    // ZUGESAGT, AUSGEZAHLT, ZURUECKGEZOGEN: state money
     enum class Status(val schluessel: String) {
         DEFINITIV("definitiv"), ABSICHT("absichtserklaerung"), BEENDET("beendet"),
         ZUGESAGT("zugesagt"), AUSGEZAHLT("ausgezahlt"), ZURUECKGEZOGEN("zurueckgezogen"),
@@ -52,7 +52,7 @@ object Netz {
 
     enum class Guete { A, B, C }
 
-    // GEPFLEGT: aus dem Buendel mit Beleg je Kante. GEMELDET: von der Firma selbst oder einem Register gemeldet (SEC, GLEIF, Wikidata).
+    // GEPFLEGT: from the bundle with evidence per edge. GEMELDET: reported by the company itself or a register (SEC, GLEIF, Wikidata).
     enum class Herkunft { GEPFLEGT, GEMELDET }
 
     enum class Einheit { USD, EUR, GW, PCT, AKTIEN }
@@ -66,14 +66,14 @@ object Netz {
     ) {
         fun anzeige(deutsch: Boolean): String = if (deutsch) name else nameEn ?: name
 
-        // Symbol fuer die Wertpapierseite (das erste)
+        // Symbol for the security page (the first)
         val symbol: String? get() = symbole.firstOrNull()
     }
 
-    // wert in USD, GW, Prozent oder Stueck. hoechstens: "bis zu".
+    // wert in USD, GW, percent or shares. hoechstens: "bis zu" (up to).
     class Umfang(val wert: Double, val einheit: Einheit, val bezug: Bezug? = null, val hoechstens: Boolean = false)
 
-    // name: deutsche Beschriftung, nameEn: englische (gepflegte Quellen); ohne nameEn uebersetzt NetzTexte die erzeugten Namen
+    // name: German label, nameEn: English (curated sources); without nameEn NetzTexte translates the generated names
     class Quelle(val name: String, val url: String, val primaer: Boolean, val nameEn: String? = null) {
         fun anzeige(deutsch: Boolean): String = if (deutsch) name else (nameEn ?: app.tryfolio.i18n.NetzTexte.quelleEnglisch(name))
         fun anzeige(): String = anzeige(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)
@@ -84,46 +84,46 @@ object Netz {
         val status: Status, val guete: Guete, val quelle: Quelle, val weitere: List<Quelle>, val stand: String, val ablauf: String?,
         val hinweis: String?, val hinweisEn: String?, val bedingt: Boolean, val teil: String?, val schluessel: Boolean,
         val herkunft: Herkunft = Herkunft.GEPFLEGT,
-        // Mandat: Rolle (Director, Chair ...); Staatsgeld: Programm
+        // Mandate: role (Director, Chair ...); state money: program
         val rolle: String? = null,
         val programm: String? = null,
         val programmEn: String? = null,
     ) {
-        // Status; ein ueberfaelliger Pflegetermin (ablauf) macht aus einer Kante kein Vertragsende, sie bleibt sichtbar (ungeprueft)
+        // Status; an overdue maintenance date (ablauf) does not turn an edge into a contract end, it stays visible (unchecked)
         @Suppress("UNUSED_PARAMETER")
         fun statusAm(heute: String): Status = status
 
-        // Der Pflegetermin der Angabe ist ueberschritten
+        // The maintenance date of the entry has passed
         fun ungeprueft(heute: String): Boolean = ablauf != null && ablauf < heute
 
-        // Gilt noch: weder beendet noch abgelaufen noch zurueckgezogen
+        // Still valid: neither ended nor expired nor withdrawn
         fun aktiv(heute: String): Boolean = statusAm(heute).let { it != Status.BEENDET && it != Status.ZURUECKGEZOGEN }
 
-        // Schluessel fuer die Doppelpruefung; Wettbewerb ist ungerichtet
+        // Key for the duplicate check; competition is undirected
         fun paar(): Triple<String, String, Art> = if (art == Art.KONKURRIERT && von > nach) Triple(nach, von, art) else Triple(von, nach, art)
 
-        // Wer an wen zahlt (Geld, Kapital, Lizenzgebuehr): bei Lieferung und Lizenz der Abnehmer an den Lieferanten
+        // Who pays whom (money, capital, license fee): for supply and license the buyer pays the supplier
         fun zahler(): String = if (art == Art.LIEFERT || art == Art.LIZENZ) nach else von
         fun empfaenger(): String = if (art == Art.LIEFERT || art == Art.LIZENZ) von else nach
 
-        // Lieferant und Abnehmer bei Geschaeftsbeziehungen, sonst null
+        // Supplier and buyer for business relationships, otherwise null
         val lieferant: String? get() = when (art) { Art.LIEFERT -> von; Art.KAUFT, Art.RECHENZENTRUM -> nach; else -> null }
         val abnehmer: String? get() = when (art) { Art.LIEFERT -> nach; Art.KAUFT, Art.RECHENZENTRUM -> von; else -> null }
 
         fun andere(id: String): String = if (von == id) nach else von
 
-        // Dieselbe Kante zwischen anderen Knoten (zusammengefuehrte Doppelgaenger)
+        // The same edge between other nodes (merged duplicates)
         fun umgehaengt(neuVon: String, neuNach: String): Kante = Kante(
             id, neuVon, neuNach, art, umfang, seit, bis, status, guete, quelle, weitere, stand, ablauf, hinweis, hinweisEn, bedingt, teil, schluessel,
             herkunft, rolle, programm, programmEn,
         )
     }
 
-    // Normalisierter Name fuer den Abgleich (grob: Rechtsform und Einzelzeichen fallen weg). Nur fuer Suchbegriffe und Anzeige,
-    // nicht zum Zusammenfuehren von Knoten (dafuer nameVoll).
+    // Normalized name for matching (roughly: legal form and single characters are dropped). Only for search terms and display,
+    // not for merging nodes (use nameVoll for that).
     fun nameKern(s: String): String = app.tryfolio.market.SecBericht.nameKern(s)
 
-    // Woerter, die allein keine Firma bezeichnen
+    // Words that alone do not denote a company
     private val ALLGEMEIN = setOf(
         "global", "holdings", "holding", "group", "international", "systems", "energy", "capital", "financial", "technologies", "technology",
         "partners", "resources", "industries", "services", "solutions", "america", "american", "united", "first", "national", "general", "meta",
@@ -131,10 +131,10 @@ object Netz {
 
     private val RECHTSFORM = setOf("inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "plc", "nv", "se", "ag", "sa", "llc", "lp", "the")
 
-    // Voller normierter Name: Kleinbuchstaben, "&" als "and", Satzzeichen weg, Rechtsform am Ende weg, alle Woerter bleiben
-    // (auch einzelne Buchstaben). Leer, wenn nur ein allgemeines Wort uebrig bleibt ("Global", "Holdings").
-    // [0.80] Muster einmal anlegen: nameVoll laeuft beim Zulieferer-Abgleich tausendfach, das Anlegen je Aufruf kostete
-    // spuerbar Rechenzeit und Speicher
+    // Full normalized name: lowercase, "&" as "and", punctuation removed, legal form at the end removed, all words stay
+    // (single letters too). Empty if only a general word remains ("Global", "Holdings").
+    // [0.80] Create patterns once: nameVoll runs thousands of times in the supplier matching, creating them per call cost
+    // noticeable CPU time and memory
     private val R_NICHT_WORT = Regex("[^\\p{L}\\p{N} ]")
     private val R_SPRACHPFAD = Regex("(?i)[a-z]{2}([-_][a-z]{2})?")
 
@@ -146,8 +146,8 @@ object Netz {
         return w.joinToString(" ")
     }
 
-    // Link auf ein einzelnes Dokument (Filing, Mitteilung, Berichtsseite, Eintrag). Sammelseiten gelten nicht: Startseiten ohne
-    // Pfad, die Firmenuebersicht bei EDGAR und Suchseiten.
+    // Link to a single document (filing, notification, report page, entry). Collection pages do not count: home pages without
+    // a path, the company overview at EDGAR and search pages.
     fun einzeldokument(url: String): Boolean {
         if (!url.startsWith("https://")) return false
         val rest = url.removePrefix("https://")
@@ -158,14 +158,14 @@ object Netz {
         val fragment = nachHost.substringAfter('#', "")
         val klein = nachHost.lowercase()
         if (pfad.isEmpty() && !fragment.contains('/')) return false
-        // Startseite in einer Sprache ("/en", "/de-de")
+        // Home page in one language ("/en", "/de-de")
         if (R_SPRACHPFAD.matches(pfad) && !fragment.contains('/')) return false
         if ("edgar/browse" in klein || "browse-edgar" in klein || klein.startsWith("edgar/search") || "cgi-bin" in klein) return false
         if (pfad.lowercase() in setOf("search", "investors", "ir", "about", "company", "news")) return false
         return true
     }
 
-    // Kuerzel ohne Klassenzusatz und Schreibweise ("BRK.B" gleich "BRK-B")
+    // Ticker without class suffix and spelling ("BRK.B" equals "BRK-B")
     fun symbolSchluessel(s: String): String = s.trim().uppercase().replace('/', '-').replace(Regex("^([A-Z0-9]+)\\.([A-KM-Z])$"), "$1-$2")
 
     class Graph(val knoten: Map<String, Knoten>, val kanten: List<Kante>) {
@@ -184,7 +184,7 @@ object Netz {
             for (k in knoten.values) if (k.typ == Typ.FIRMA) nameVoll(k.name).takeIf { it.isNotEmpty() }?.let { m.putIfAbsent(it, k) }
             m
         }
-        // Wie nachName, aber auch Fonds (Stiftungen, Trusts): fuer Halter, die aus einer anderen Quelle schon als Fonds im Netz stehen
+        // Like nachName, but also funds (foundations, trusts): for holders that are already in the network as funds from another source
         private val nachNameHalter: Map<String, Knoten> by lazy {
             val m = HashMap<String, Knoten>()
             for (k in knoten.values) if (k.typ == Typ.FIRMA || k.typ == Typ.FONDS) nameVoll(k.name).takeIf { it.isNotEmpty() }?.let { m.putIfAbsent(it, k) }
@@ -198,17 +198,17 @@ object Netz {
 
         fun knotenFuerSymbol(symbol: String): Knoten? = nachSymbol[symbolSchluessel(symbol)]
 
-        // Abgleich zuerst ueber Kennungen (CIK, LEI, Wikidata, Kuerzel), der Name ist die letzte Stufe: voller normierter Name,
-        // nie ein allgemeines Wort allein. Personen gleichen nie ueber den Namen ab.
+        // Match first by identifiers (CIK, LEI, Wikidata, ticker), the name is the last step: full normalized name,
+        // never a general word alone. Persons are never matched by name.
         fun knotenFuerKennung(cik: String? = null, lei: String? = null, wikidata: String? = null, symbol: String? = null): Knoten? =
             cik?.let { nachCik[it.trimStart('0')] } ?: lei?.let { nachLei[it] } ?: wikidata?.let { nachWikidata[it] } ?: symbol?.let { knotenFuerSymbol(it) }
 
         fun knotenFuerName(name: String): Knoten? = nameVoll(name).takeIf { it.isNotEmpty() }?.let { nachName[it] }
 
-        // Firma oder Fonds mit diesem Namen (Halter), Personen nie
+        // Company or fund with this name (holder), never persons
         fun knotenFuerHalter(name: String): Knoten? = nameVoll(name).takeIf { it.isNotEmpty() }?.let { nachNameHalter[it] }
 
-        // Zulieferer, Abnehmer und Beteiligungen, Finanzierung und Lizenzen einer Firma
+        // Suppliers, buyers and stakes, financing and licenses of a company
         fun zulieferer(id: String): List<Kante> = kanten(id).filter { it.abnehmer == id }
         fun abnehmer(id: String): List<Kante> = kanten(id).filter { it.lieferant == id }
         fun kapital(id: String): List<Kante> =
@@ -217,12 +217,12 @@ object Netz {
         fun mandate(id: String): List<Kante> = kanten(id).filter { it.art == Art.MANDAT }
         fun staatsgeld(id: String): List<Kante> = kanten(id).filter { it.art == Art.STAAT_FINANZIERT }
 
-        // Fuegt Knoten und Kanten hinzu; vorhandene Knoten und Kanten (nach id) bleiben. Eine gemeldete Kante fehlt, wenn das gepflegte
-        // Buendel dieselbe Art zwischen denselben Knoten schon hat (das Buendel nennt die Quelle).
+        // Adds nodes and edges; existing nodes and edges (by id) stay. A reported edge is missing if the curated
+        // bundle already has the same type between the same nodes (the bundle names the source).
         fun mit(neueKnoten: Collection<Knoten>, neueKanten: Collection<Kante>): Graph {
             val k = LinkedHashMap(knoten)
-            // Dieselbe nicht boersennotierte Firma aus zwei Quellen (Anlage 21, GLEIF, Wikidata) steht nur einmal im Netz, wenn
-            // beide an demselben Nachbarn haengen. Gleichnamige Firmen anderer Konzerne bleiben getrennt.
+            // The same unlisted company from two sources (Exhibit 21, GLEIF, Wikidata) appears only once in the network if
+            // both hang on the same neighbor. Companies of the same name in other groups stay separate.
             val alias = HashMap<String, String>()
             val nameZuId = HashMap<String, String>()
             for (n in k.values) if (n.typ == Typ.FIRMA && n.symbole.isEmpty()) nameVoll(n.name).takeIf { it.isNotEmpty() }?.let { nameZuId.putIfAbsent(it, n.id) }
@@ -239,7 +239,7 @@ object Netz {
                     if (nv.isNotEmpty()) nameZuId.putIfAbsent(nv, n.id)
                 }
                 val alt = k[n.id]
-                // Name in fremder Schrift (Register): die lateinische Fassung desselben Knotens ersetzt ihn
+                // Name in a foreign script (register): the Latin version of the same node replaces it
                 if (alt != null && Schrift.hatFremdschrift(alt.name) && !Schrift.hatFremdschrift(n.name)) {
                     k[n.id] = Knoten(alt.id, alt.typ, n.name, alt.nameEn ?: n.nameEn, alt.symbole, alt.cik, alt.lei, alt.wikidata, alt.domain)
                 } else if (alt == null) k[n.id] = n
@@ -247,7 +247,7 @@ object Netz {
             val ids = kanten.mapTo(HashSet()) { it.id }
             val paare = kanten.filter { it.herkunft != Herkunft.GEMELDET }.mapTo(HashSet()) { it.paar() }
             val neu = ArrayList(kanten)
-            // Kunden und Lieferanten laut 10-K (Lieferketten) fehlen, wenn dieselbe Verbindung schon steht (etwa als Grosskunde mit Anteil)
+            // Customers and suppliers per 10-K (supply chains) are missing if the same link already exists (such as a major customer with share)
             val gesehen = kanten.mapTo(HashSet()) { it.paar() }
             for (e0 in neueKanten) {
                 val e = if (e0.von in alias || e0.nach in alias) e0.umgehaengt(alias[e0.von] ?: e0.von, alias[e0.nach] ?: e0.nach) else e0
@@ -262,7 +262,7 @@ object Netz {
             return Graph(k, neu)
         }
 
-        // Gewicht einer Kante fuer die Reihenfolge beim Erweitern: Betrag in USD, dann Guete
+        // Weight of an edge for the order when expanding: amount in USD, then quality
         fun gewicht(e: Kante): Double = (e.umfang?.takeIf { it.einheit == Einheit.USD }?.wert ?: 0.0) + (3 - e.guete.ordinal) * 1.0
     }
 
@@ -286,7 +286,7 @@ object Netz {
         return Quelle(name, url, o.wahr("primaer"), o.text("nameEn"))
     }
 
-    // Liest das Buendel; null bei kaputtem JSON. Fehlerhafte Knoten und Kanten fallen weg und stehen in probleme.
+    // Reads the bundle; null for broken JSON. Faulty nodes and edges are dropped and listed in probleme.
     fun lesen(text: String, herkunft: Herkunft = Herkunft.GEPFLEGT): Ergebnis? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         val probleme = ArrayList<String>()
@@ -349,9 +349,9 @@ object Netz {
         Ergebnis(Graph(knoten, kanten), o.text("stand").orEmpty(), probleme)
     }.getOrNull()
 
-    // Eingebautes oder geprueft nachgeladenes Buendel, einmal je Prozess gelesen
+    // Built-in or verified downloaded bundle, read once per process
     val buendel: Ergebnis? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
-    // Das gepflegte Netz (leer, falls das Buendel fehlt)
+    // The curated network (empty if the bundle is missing)
     fun basis(): Graph = buendel?.graph ?: Graph(emptyMap(), emptyList())
 }

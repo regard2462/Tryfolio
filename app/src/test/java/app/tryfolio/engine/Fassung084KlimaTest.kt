@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [0.84] Klima: Leser der Quellen (gekuerzte echte Ausschnitte vom 24.11.2026), Kennzahlen, Signale, Wirkungsketten, Messung.
+// [0.84] climate: readers of the sources (shortened real excerpts of 24.11.2026), metrics, signals, effect chains, measurement.
 class Fassung084KlimaTest {
     private val nao = """      Jan    Feb    Mar    Apr    May    Jun    Jul    Aug    Sep    Oct    Nov    Dec
 1950   0.92   0.40  -0.36   0.73  -0.59  -0.06  -1.26  -0.05   0.25   0.85  -1.26  -1.02
@@ -46,7 +46,7 @@ Year  Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
     @Test
     fun tabelleMitKurzerLetzterZeileUndFehlwerten() {
         val r = Klima084.tabelleLesen(nao, 1L)!!
-        // 1950 liegt vor 1970 und fehlt, 2025 hat zwoelf Werte, 2026 zehn
+        // 1950 is before 1970 and is missing, 2025 has twelve values, 2026 ten
         assertEquals(22, r.punkte.size)
         assertEquals(tag(2026, 10), r.punkte.last().t)
         assertEquals(1.19, r.punkte.last().wert, 1e-9)
@@ -103,16 +103,16 @@ Year  Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
     fun kennzahlenMitSchwellenUndVergleich() {
         val k = Klima084.kennzahlen(reihen()).associateBy { it.schluessel }
         assertEquals(setOf("K_NAO", "K_NATL", "K_NINO12", "K_DUERRE", "K_KAUB", "K_STURM"), k.keys)
-        // NAO 1,19 ist ab Betrag 1 auffaellig, Vergleich ist der Monat davor
+        // NAO 1.19 is notable from an absolute value of 1, comparison is the month before
         assertTrue(k.getValue("K_NAO").auffaellig)
         assertEquals(0.53, k.getValue("K_NAO").vorher!!, 1e-9)
         assertEquals(12, k.getValue("K_NAO").posten.size)
         assertEquals("2026-10", k.getValue("K_NAO").zusatz)
-        // Nordatlantik 0,84 liegt ueber der Schwelle von 0,5
+        // North Atlantic 0.84 is above the threshold of 0.5
         assertTrue(k.getValue("K_NATL").auffaellig)
-        // Niño 1+2 hat keine Schwelle
+        // Niño 1+2 has no threshold
         assertFalse(k.getValue("K_NINO12").auffaellig)
-        // Duerre 42 % liegt ueber 40 %, Pegel 40 cm unter 135 und unter 75 (Stufe 2)
+        // drought 42 % is above 40 %, gauge 40 cm below 135 and below 75 (level 2)
         assertTrue(k.getValue("K_DUERRE").auffaellig)
         assertEquals(2, Lagebild.stufe(k.getValue("K_KAUB")))
         assertEquals(0, Lagebild.stufe(k.getValue("K_STURM")))
@@ -125,30 +125,30 @@ Year  Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
         val klima = a.single { it.thema == Lagebild.Thema.KLIMA }
         assertTrue(klima.kennzahlen.any { it.schluessel == "K_KAUB" })
         assertEquals(6, klima.tabellen.single { it.schluessel == "KLIMA_WERTE" }.zeilen.size)
-        // Aenderungen gegen den gemerkten Stand melden Klimaindikatoren nie (Monatswerte schwanken staendig)
+        // climate indicators never report changes against the remembered state (monthly values fluctuate constantly)
         val alt = Lagebild.Gemerkt(1L, Lagebild.merken(a).mapValues { it.value + 5.0 })
         assertTrue(Lagebild.aenderungen(alt, a).none { it.schluessel.startsWith("K_") })
-        // Ohne Klimareihen bleibt die Karte ohne Klima aus
+        // without climate series the card stays without climate off
         assertTrue(Lagebild.aussagen(Lagebild.Eingabe(jetzt = 6L)).none { it.thema == Lagebild.Thema.KLIMA })
     }
 
     @Test
     fun signaleNurInIhrerSaison() {
         val k = Klima084.kennzahlen(reihen())
-        // November: NAO 1,19 positiv im Winter, Pegel niedrig, Nordatlantik warm in der Hurrikansaison, Duerre USA ausserhalb der Saison
+        // November: NAO 1.19 positive in winter, gauge low, North Atlantic warm in hurricane season, US drought outside the season
         val nov = Klima084.aktive(k, 0, 11)
         assertEquals(listOf("NAO_POS", "ATL_WARM", "KAUB_NIEDRIG"), nov)
-        // Juli: kein Winter, Hurrikansaison laeuft, US-Duerre in der Anbauzeit, ENSO La Nina moeglich
+        // July: not winter, hurricane season running, US drought in the growing season, ENSO La Nina possible
         val jul = Klima084.aktive(k, -1, 7)
         assertEquals(listOf("ENSO_NINA", "ATL_WARM", "DUERRE_US", "KAUB_NIEDRIG"), jul)
-        // Januar: ENSO El Nino, aber weder Hurrikansaison noch Anbauzeit
+        // January: ENSO El Nino, but neither hurricane season nor growing season
         assertEquals(listOf("ENSO_NINO", "NAO_POS", "KAUB_NIEDRIG"), Klima084.aktive(k, 1, 1))
         assertTrue(Klima084.aktive(emptyList(), 0, 7).isEmpty())
     }
 
     @Test
     fun ereignisseNachMindestdauer() {
-        // Monate 100 bis 105 ueber 0,5, dann Unterbrechung, dann zwei Monate ueber 0,5 (zu kurz)
+        // months 100 to 105 above 0.5, then interruption, then two months above 0.5 (too short)
         val index = (100..105).map { it to 1.0 } + listOf(106 to 0.0) + listOf(107 to 0.8, 108 to 0.9) + listOf(110 to 1.0, 111 to 1.0, 112 to 1.0, 113 to 1.0, 114 to 1.0)
         assertEquals(listOf(100, 110), Klima084.ereignisse(index, 1, 0.5, 5))
         assertTrue(Klima084.ereignisse(index, -1, 0.5, 5).isEmpty())
@@ -158,10 +158,10 @@ Year  Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
 
     @Test
     fun messungGegenBasisUndUrteil() {
-        // Kurs steigt jeden Monat um 1 %, nach Ereignissen aber um 30 % in zwoelf Monaten
+        // price rises 1 % every month, but after events by 30 % in twelve months
         val enden = (0..60).map { m -> m to 100.0 * Math.pow(1.01, m.toDouble()) }.toMutableList()
         for (s in listOf(10, 20, 30, 40, 50)) {
-            // Der Kurs springt im Folgemonat des Starts
+            // the price jumps in the month following the start
             val i = enden.indexOfFirst { it.first == s + 1 }
             for (j in i until enden.size) enden[j] = enden[j].first to enden[j].second * 1.3
         }
@@ -169,12 +169,12 @@ Year  Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
         assertEquals(2, m.n)
         assertTrue(m.mittel > m.basis)
         assertEquals(Klima084.Urteil.ZU_WENIG, Klima084.urteil(m, 1))
-        // Genug Ereignisse, alle im Plus, ueber der Basis: bestaetigt fuer steigend, widerspricht fuer fallend
+        // enough events, all positive, above the base: confirmed for rising, contradicts for falling
         val gross = Klima084.Messung(6, 12.0, 11.0, 2.0, 25.0, 6, 3.0, 12, 2000)
         assertEquals(Klima084.Urteil.BESTAETIGT, Klima084.urteil(gross, 1))
         assertEquals(Klima084.Urteil.WIDERSPRICHT, Klima084.urteil(gross, -1))
         assertEquals(Klima084.Urteil.UNKLAR, Klima084.urteil(gross, 0))
-        // Ueber der Basis, aber nur die Haelfte im Plus: uneindeutig
+        // above the base but only half positive: ambiguous
         assertEquals(Klima084.Urteil.UNKLAR, Klima084.urteil(Klima084.Messung(6, 5.0, 1.0, -20.0, 25.0, 3, 1.0, 12, 2000), 1))
         assertNull(Klima084.messen(listOf(1), emptyList(), 12))
         assertEquals(Klima084.Urteil.ZU_WENIG, Klima084.urteil(null, 1))
@@ -194,17 +194,17 @@ Year  Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
             assertTrue("Verzug ${k.verzug}", "v.${k.verzug}" in markt)
             assertTrue("Signal ${k.signal}", "s.${k.signal}" in markt && k.signal in Klima084.SIGNALE)
             assertNotNull("Beleg ${k.quelle}", Klima084.BELEGE[k.quelle])
-            // Ohne eigenen Beleg ist die Kette hoechstens schwach
+            // without own evidence the chain is at most weak
             if (k.quelle == "ohne") assertEquals(Klima084.Evidenz.SCHWACH, k.evidenz)
-            // Eine Kette mit Kursreihe steht nur bei ENSO, DUERRE_US oder mit eigenem Symbol der Recherche
+            // a chain with a price series exists only for ENSO, DUERRE_US or with an own symbol from the research
             assertTrue(k.richtung in -1..1)
         }
-        // Jedes Signal hat Ketten, ENSO uebernimmt die Rohstoffe der bisherigen Wirkungsliste ohne Doppelung
+        // every signal has chains, ENSO takes over the commodities of the previous effect list without duplication
         for (s in Klima084.SIGNALE) assertTrue(s, Klima084.ketten(s).isNotEmpty())
         val nino = Klima084.ketten("ENSO_NINO").map { it.markt }
         assertTrue(Enso.WIRKUNG_NINO.all { it.schluessel in nino })
         assertEquals(nino.size, nino.distinct().size)
-        // Soja im El Nino: die Studien widersprechen sich, die Richtung ist gemischt
+        // soy in El Nino: the studies contradict each other, the direction is mixed
         assertEquals(0, Klima084.ketten("ENSO_NINO").single { it.markt == "soja" }.richtung)
         assertEquals(Klima084.Evidenz.UMSTRITTEN, Klima084.ketten("ENSO_NINO").single { it.markt == "kakao" }.evidenz)
     }
@@ -214,7 +214,7 @@ Year  Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
         assertEquals(Klima084Texte.schluessel(true), Klima084Texte.schluessel(false))
         for (de in listOf(true, false)) {
             val alle = Klima084Texte.schluessel(de)
-            // jede Kennzahl hat Name und Erklaerung, jeder Wirkungsweg ein Signal
+            // every metric has a name and explanation, every effect path a signal
             for (a in Klima084.ARTEN) {
                 assertTrue(a.kennzahl, "n." + a.kennzahl in alle && "e." + a.kennzahl in alle)
             }
@@ -224,7 +224,7 @@ Year  Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
                 assertFalse("Gedankenstrich in $key", t.contains('—') || t.contains('–'))
                 assertFalse("Semikolon in $key", t.contains(';'))
             }
-            // Platzhalter sind in beiden Sprachen dieselben
+            // placeholders are the same in both languages
         }
         for (key in Klima084Texte.schluessel(true)) {
             val p = { s: String -> Regex("\\{\\d\\}").findAll(s).map { it.value }.toSet() }

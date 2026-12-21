@@ -12,9 +12,9 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
-// Artikel im Fenster mit einem Menschen: das Fenster zeigt einen MarketWatch-Artikel, die Person bedient die Seite selbst.
-// Ist sie geladen, liest die App den Text aus dem Fenster. Laeuft nur allein, mit Testfilter auf WebBausteinFensterProbe
-// und TROETE_WEBFENSTER=<Ordner, in dem Chromium liegt>.
+// Article in the window with a human: the window shows a MarketWatch article, the person operates the page themselves.
+// Once it is loaded, the app reads the text from the window. Runs only on its own, with a test filter on WebBausteinFensterProbe
+// and TROETE_WEBFENSTER=<folder containing Chromium>.
 class WebBausteinFensterProbe {
 
     @Test
@@ -32,7 +32,7 @@ class WebBausteinFensterProbe {
         assertTrue("Links im Feed", links.isNotEmpty())
         println("Fenster offen: ${links.first()}")
         runBlocking { WebBaustein.artikelOeffnen(links.first(), "MarketWatch") }
-        // Bis 120 Sekunden alle 500 ms warten, bis die Seite im Fenster geladen ist
+        // Wait up to 120 seconds, every 500 ms, until the page in the window is loaded
         val ende = System.currentTimeMillis() + 120_000
         while (!WebBaustein.artikelGeladen && System.currentTimeMillis() < ende) Thread.sleep(500)
         val absaetze = runBlocking { WebBaustein.artikelText() }.orEmpty()

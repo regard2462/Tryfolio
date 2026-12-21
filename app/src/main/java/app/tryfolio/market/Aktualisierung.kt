@@ -6,21 +6,21 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-// Neue Fassungen der App: einmal am Tag fragt die App bei GitHub nach der neuesten veroeffentlichten
-// Fassung und meldet jede neuere genau einmal. Das ist der einzige Abruf der installierten App bei GitHub (OhneGithub sperrt
-// jeden anderen). Die Anfrage traegt nur die offene Kennung der App, nichts ueber die
-// Person; der Link fuehrt auf die Seite der Fassung mit allen Paketen.
+// New versions of the app: once a day the app asks GitHub for the latest published
+// version and reports every newer one exactly once. This is the only fetch of the installed app from GitHub (OhneGithub blocks
+// every other one). The request carries only the app's public identifier, nothing about the
+// person; the link leads to the page of the version with all packages.
 object Aktualisierung {
-    // Fassung dieser App. Muss zu versionName in app/build.gradle.kts passen (Fassung39Test prueft das).
+    // Version of this app. Must match versionName in app/build.gradle.kts (Fassung39Test checks this).
     const val FASSUNG = "0.90"
 
-    // Tag, an dem diese Fassung gebaut wurde (JJJJ-MM-TT); mit FASSUNG zusammen zu aendern (Fassung39Test prueft die Form).
+    // Day on which this version was built (YYYY-MM-DD); to be changed together with FASSUNG (Fassung39Test checks the format).
     const val BAUDATUM = "2026-12-03"
 
-    // Ab so vielen Monaten ohne neuere Fassung meldet die App das Alter einmal.
+    // After this many months without a newer version the app reports its age once.
     val ALTER_STUFEN = listOf(12, 24)
 
-    // Volle Monate zwischen dem Baudatum und jetzt; 0 bei unlesbarem Datum oder verstellter Uhr.
+    // Full months between the build date and now; 0 with an unreadable date or a changed clock.
     fun alterMonate(jetzt: Long, baudatum: String = BAUDATUM): Int {
         val b = baudatum.split('-').map { it.toIntOrNull() ?: return 0 }
         if (b.size != 3) return 0
@@ -29,20 +29,20 @@ object Aktualisierung {
         return m.coerceAtLeast(0)
     }
 
-    // Erreichte Stufe (12 oder 24), 0 darunter.
+    // Stage reached (12 or 24), 0 below that.
     fun alterStufe(monate: Int): Int = ALTER_STUFEN.lastOrNull { monate >= it } ?: 0
 
-    // Neueste Fassung des Repos ueber seine feste Nummer bei GitHub (bleibt auch bei Umbenennung gleich).
+    // Latest version of the repo via its fixed number on GitHub (stays the same even if renamed).
     const val QUELLE = "https://api.github.com/repositories/1481010267/releases/latest"
 
     const val ABSTAND_MS = 24 * 60 * 60_000L
 
-    // Nach einem Fehler (kein Netz) spaetestens so bald noch einmal.
+    // After an error (no network) try again at the latest this soon.
     const val WIEDERHOLUNG_MS = 60 * 60_000L
 
     data class Neu(val fassung: String, val link: String)
 
-    // Antwort von GitHub (releases/latest): Fassung ohne „v“ und Seite der Fassung; Entwuerfe und Vorabfassungen nicht.
+    // GitHub's answer (releases/latest): version without „v“ and page of the version; drafts and pre-releases excluded.
     fun lesen(text: String): Neu? = runCatching {
         val o = Json.parseToJsonElement(text) as? JsonObject ?: return null
         if (o["draft"]?.jsonPrimitive?.booleanOrNull == true || o["prerelease"]?.jsonPrimitive?.booleanOrNull == true) return null
@@ -52,11 +52,11 @@ object Aktualisierung {
         Neu(tag, link)
     }.getOrNull()
 
-    // Zahlen einer Fassung: „3.10.1“ zu 3, 10, 1; Anhaenge wie „-beta“ zaehlen nicht.
+    // Numbers of a version: „3.10.1“ to 3, 10, 1; suffixes such as „-beta“ do not count.
     private fun zahlen(f: String): List<Int> =
         f.substringBefore('-').split('.').map { it.toIntOrNull() ?: return emptyList() }
 
-    // Fehlende Stellen zaehlen als 0, „3.9“ und „3.9.0“ sind gleich.
+    // Missing parts count as 0, „3.9“ and „3.9.0“ are equal.
     fun neuer(a: String, b: String): Boolean {
         val x = zahlen(a)
         val y = zahlen(b)
@@ -68,13 +68,13 @@ object Aktualisierung {
         return false
     }
 
-    // geprueft ist der letzte Versuch, ok ob er eine Antwort bekam.
+    // geprueft is the last attempt, ok whether it got an answer.
     fun faellig(jetzt: Long, geprueft: Long, ok: Boolean): Boolean {
         if (geprueft <= 0L || jetzt < geprueft) return true
         return jetzt - geprueft >= if (ok) ABSTAND_MS else WIEDERHOLUNG_MS
     }
 
-    // Ergebnis einer Abfrage: neuere Fassung (leer, wenn keine) und ob sie noch gemeldet werden muss.
+    // Result of a query: newer version (empty if none) and whether it still has to be reported.
     data class Ergebnis(val fassung: String, val link: String, val melden: Boolean)
 
     fun auswerten(neu: Neu?, aktuell: String, gemeldet: String, hinweis: Boolean): Ergebnis {
@@ -82,12 +82,12 @@ object Aktualisierung {
         return Ergebnis(neu.fassung, neu.link, hinweis && neu.fassung != gemeldet)
     }
 
-    // Antwort von GitHub; neu ist null, wenn sie keine Fassung enthielt (etwa 404).
+    // GitHub's answer; neu is null if it contained no version (e.g. 404).
     data class Abfrage(val neu: Neu?)
 
-    // Neueste Fassung abfragen; null ohne Antwort (kein Netz).
+    // Query the latest version; null without an answer (no network).
     suspend fun abfragen(api: MarketApi): Abfrage? {
-        // Ein signiertes Quellen-Buendel kann die Adresse ersetzen, wenn das Repo umzieht
+        // A signed source bundle can replace the address if the repo moves
         val a = api.anfrage(Quellen.link("releasesApi", QUELLE), mapOf("Accept" to "application/vnd.github+json"), max = 200_000)
         if (a.code == 0) return null
         return Abfrage(if (a.ok) lesen(a.text.orEmpty()) else null)

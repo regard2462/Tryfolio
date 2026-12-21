@@ -4,11 +4,11 @@ import okhttp3.Interceptor
 import java.io.IOException
 import java.security.MessageDigest
 
-// Zwischenzertifikate, denen die App nicht traut, auch wenn das System oder die mitgelieferte Java-Laufzeit sie noch
-// kennt. Verglichen wird der SHA-256 des oeffentlichen Schluessels (SPKI); so fallen auch Quersignaturen mit
-// demselben Schluessel darunter.
-// Oktober 2026: acht Zwischenzertifikate von eMudhra mit geknackten Schluesseln (CVE-2026-91403), je einmal von
-// eMudhra und einmal von Sectigo signiert.
+// Intermediate certificates that the app does not trust, even if the system or the bundled Java runtime still
+// knows them. The SHA-256 of the public key (SPKI) is compared; so cross-signatures with
+// the same key fall under it too.
+// October 2026: eight intermediate certificates of eMudhra with cracked keys (CVE-2026-91403), each signed once by
+// eMudhra and once by Sectigo.
 object Zertifikatssperre {
     private val GESPERRT = setOf(
         "ebed6475c2c2d80fcb199f3fe8dd6e6b3ce60b77eb15d4e42c3dec0c6f5b5105", // EM DV TLS CA - G3B
@@ -24,8 +24,8 @@ object Zertifikatssperre {
     fun gesperrt(spkiDer: ByteArray): Boolean =
         MessageDigest.getInstance("SHA-256").digest(spkiDer).joinToString("") { "%02x".format(it) } in GESPERRT
 
-    // Netzwerk-Interceptor: laeuft nach dem TLS-Handshake und vor dem Senden. Steckt ein gesperrtes Zertifikat in der
-    // Kette, endet die Anfrage, bevor Kopfzeilen (etwa API-Schluessel) oder Inhalt den Rechner verlassen.
+    // Network interceptor: runs after the TLS handshake and before sending. If a blocked certificate is in the
+    // chain, the request ends before headers (such as API keys) or content leave the machine.
     val pruefung = Interceptor { chain ->
         val kette = chain.connection()?.handshake()?.peerCertificates.orEmpty()
         if (kette.any { gesperrt(it.publicKey.encoded) }) throw IOException("blocked certificate in chain")

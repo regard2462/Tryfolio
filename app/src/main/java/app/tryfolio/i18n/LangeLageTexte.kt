@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der langen Reihen zur Lage: Unsicherheitsindizes (Geopolitical Risk, Economic Policy Uncertainty), Konflikte seit 1946,
-// KGV der Branche und Risikopraemie der Aktien. Ein Schluessel je Text, Platzhalter {0}, {1}, {2} fuer Werte.
+// Texts of the long series on the situation: uncertainty indices (Geopolitical Risk, Economic Policy Uncertainty), conflicts since 1946,
+// industry P/E and equity risk premium. One key per text, placeholders {0}, {1}, {2} for values.
 internal object LangeLageTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -12,14 +12,14 @@ internal object LangeLageTexte {
         return t
     }
 
-    // In der Sprache der App
+    // In the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Politische Unsicherheit (Weltlage)
+        // Political uncertainty (world situation)
         "u.titel" to "Politische Unsicherheit",
         "u.info" to "Beide Indizes zählen, wie oft Zeitungen ein Thema nennen. Sie zeigen die Aufmerksamkeit der Medien und sagen nichts über den Ausgang.\n\n" +
             "Geopolitisches Risiko (GPR): Anteil der Artikel, die Kriegsgefahr, Drohungen und Handlungen nennen. 100 ist der Durchschnitt der Jahre 1985 bis 2019.\n\n" +
@@ -50,7 +50,7 @@ internal object LangeLageTexte {
         "u.n.epu" to "EPU USA",
         "u.n.gl" to "EPU Welt",
         "u.n.emv" to "EMV",
-        // Geopolitisches Risiko je Land
+        // Geopolitical risk per country
         "g.titel" to "Geopolitisches Risiko seit 1900",
         "g.letztes" to "Letztes Jahr",
         "g.hoechst" to "Höchstes Jahr",
@@ -60,7 +60,7 @@ internal object LangeLageTexte {
         "g.sp.zeile" to "{0}: {1}, höher als in {2} % der Monate seit 1985",
         "g.info" to "Anteil der Zeitungsartikel, die das Land zusammen mit Kriegsgefahr, Drohungen und Handlungen nennen (Geopolitical Risk Index je Land). Der Wert zeigt die Aufmerksamkeit der Medien und sagt nichts über den Ausgang. Bis 1984 beruht er auf drei Zeitungen, danach auf zehn. Die Jahreswerte sind Mittel der Monate.",
         "g.sp.info" to "Monatswerte des Index je Land ab 1985: Anteil der Zeitungsartikel, die das Land zusammen mit Kriegsgefahr, Drohungen und Handlungen nennen. Der Wert zeigt die Aufmerksamkeit der Medien und sagt nichts über den Ausgang.",
-        // Konflikte seit 1946
+        // Conflicts since 1946
         "k.titel" to "Konflikte seit {0}",
         "k.jahre" to "Jahre mit Konflikt",
         "k.jahreWert" to "{0} von {1}",
@@ -78,7 +78,7 @@ internal object LangeLageTexte {
         "k.band" to "Konflikte je Jahr",
         "k.bandMax" to "höchstens {0}",
         "k.info" to "Bewaffnete Konflikte, an denen mindestens eine Regierung beteiligt ist und die im Jahr mindestens 25 Gefechtstote fordern (UCDP/PRIO Armed Conflict Dataset). Die Höhe der Säule ist die Zahl der Konflikte im Jahr. Die Farbe zeigt die schwerste Stufe: 25 bis 999 Gefechtstote oder ab 1.000 (Krieg). Ein Konflikt zählt für jedes Land, in dem gekämpft wird oder das angegriffen wird. Aufgelöste Staaten laufen unter ihrem heutigen Nachfolger (Sowjetunion unter Russland, Jugoslawien unter Serbien, Südvietnam unter Vietnam, Südjemen unter Jemen). Kämpfe mit weniger Toten und die Monate nach dem letzten Jahr der Daten sind nicht enthalten.",
-        // KGV der Branche
+        // Industry P/E
         "b.titel" to "KGV gegen die Branche",
         "b.kern" to "Branche {0}",
         "b.unten" to "US-Branche, Stand Ende {0}",
@@ -94,7 +94,7 @@ internal object LangeLageTexte {
         "b.firmen.zahl" to "{0} Firmen, Stand Ende {1}",
         "b.firmen.abw" to "Die Karte zählt {0} Firmen (Stand Ende {1}), die Liste {2} (Stand Ende {3}).",
         "b.info" to "Vergleich des KGV der Aktie mit dem Durchschnitt der US-Firmen derselben Branche. Branchen-KGV: Marktwert aller Firmen der Branche geteilt durch ihren Gewinn der letzten zwölf Monate, nur Firmen mit Gewinn. Stand jeweils Ende des Jahres. Bis 10 % Abstand gilt das KGV als vergleichbar. Die Branche folgt der Zuordnung der Wertpapierseite zu den Branchen von Damodaran und umfasst nur US-Firmen. Bei Aktien aus anderen Ländern ist der Abstand ein Anhaltspunkt.\n\nQuelle: Aswath Damodaran, NYU Stern (https://pages.stern.nyu.edu/~adamodar/), Stand {0}.",
-        // Risikopraemie
+        // Risk premium
         "p.titel" to "Risikoprämie der Aktien",
         "p.wert" to "{0} %",
         "p.unter" to "Ende {0}, niedriger als in {1} % der Jahre seit {2}",

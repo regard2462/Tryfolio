@@ -39,26 +39,26 @@ import app.tryfolio.i18n.Runde2Texte
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Portfolioverlauf
 
-// Hoehe der Kopfzeile mit den Namen der Linien.
+// Height of the header row with the names of the lines.
 private val KOPF = 40.dp
 
-// Streifen rechts neben den scrollenden Spalten, in dem der Wischpfeil steht
+// Strip to the right of the scrolling columns where the swipe arrow is
 private val WISCH_RAND = 16.dp
 
-// Kennzahlen, die beim eigenen Depot den Zusatz „(nur Wertpapiere)“ tragen.
+// Metrics that carry the suffix „(nur Wertpapiere)“ (securities only) for your own portfolio.
 private val NUR_WERTPAPIERE = setOf("schwankung", "rueckgang")
 
-// Zeilen sind die Kennzahlen, Spalten die Linien. Erst Rendite, Schwankung und Rueckgang, zuschaltbar die
-// Risikokennzahlen und Beta, Alpha und Korrelation gegen die erste Linie. nurWertpapiere: eigenes Depot, dessen Linie
-// kein Cash enthaelt; Schwankung und Rueckgang tragen dann den Zusatz im Namen.
-// onJahr: Die Zeile „Pro Jahr“ heisst „zeitgewichtet“ und fuehrt per Tipp weiter (Depotverlauf: zur Portfolio Performance).
+// Rows are the metrics, columns the lines. First return, volatility and drawdown, optionally the
+// risk metrics and beta, alpha and correlation against the first line. nurWertpapiere: own portfolio whose line
+// contains no cash; volatility and drawdown then carry the suffix in the name.
+// onJahr: the „Pro Jahr“ (per year) row is called „zeitgewichtet“ (time-weighted) and leads further on tap (portfolio history: to Portfolio Performance).
 @Composable
 internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: Modifier = Modifier, zins: Double = 0.0, nurWertpapiere: Boolean = false, onJahr: (() -> Unit)? = null) {
     if (linien.isEmpty()) return
     var mehr by remember { mutableStateOf(false) }
     var erklaert by remember { mutableStateOf<String?>(null) }
     val einfach = remember(linien) { linien.associateWith { Portfolioverlauf.kennzahlen(it.punkte) } }
-    // Schwankung und Risikokennzahlen erst ab genug Tagen; vorher steht „ab 20 Tagen“
+    // Volatility and risk metrics only from enough days; before that „ab 20 Tagen“ (from 20 days) is shown
     val abTagen = Runde2Texte.t("kz.abTagen", Runde2Logik.MIN_TAGE_KENNZAHL.toString())
     fun genug(l: Linie) = Runde2Logik.kennzahlGenug(l.punkte)
     val risiko = remember(linien, mehr) { if (mehr) linien.associateWith { Risiko.kennzahlen(it.punkte, zins) } else emptyMap() }
@@ -85,7 +85,7 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
             }
         }
     }
-    // VaR und ES gelten je Abschnitt der Reihe: ein Tag oder bei langen Zeitraeumen eine Woche
+    // VaR and ES apply per segment of the series: one day or, for long periods, one week
     val wochen = risiko.values.firstOrNull()?.let { it.proJahr < 100.0 } ?: false
     fun name(k: String) = S.pvMetric(
         when {
@@ -95,29 +95,29 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
         },
     )
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Spaltenbreite: mindestens 84 dp, sonst so breit, dass das längste Wort eines Linienamens ganz in die Zeile passt
-    // (ein Name bricht an Wortgrenzen um, nie mitten im Wort)
+    // Column width: at least 84 dp, otherwise wide enough that the longest word of a line name fits entirely on the line
+    // (a name wraps at word boundaries, never in the middle of a word)
     val messer = androidx.compose.ui.text.rememberTextMeasurer()
     val kopfStil = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
     val dichteSpalte = LocalDensity.current
     val spalte = remember(linien, kopfStil, dichteSpalte) {
         val wort = linien.flatMap { it.name.split(' ') }.filter { it.isNotBlank() }
             .maxOfOrNull { messer.measure(it, kopfStil, maxLines = 1, softWrap = false).size.width } ?: 0
-        // Punkt 8 dp, Abstand 4 dp, Rand links 6 dp, dazu etwas Luft rechts
-        // Kleinste Breite, in der Name und Werte ganz stehen; reichen alle Spalten damit in die Zeile, fuellen sie sie gleichmaessig
-        // und nichts muss seitlich geschoben werden (2522: die vierte Linie lag ausserhalb des Bildes)
+        // Dot 8 dp, spacing 4 dp, left margin 6 dp, plus some air on the right
+        // Smallest width at which name and values fit entirely; if all columns fit in the row with it, they fill it evenly
+        // and nothing has to be scrolled sideways (2522: the fourth line was off screen)
         maxOf(56.dp, with(dichteSpalte) { wort.toDp() } + 22.dp)
     }
-    // Ein Name mit Zusatz kann umbrechen: die Werte der Zeile bekommen die gemessene Hoehe des Namens und stehen auf
-    // Hoehe seiner ersten Zeile
+    // A name with a suffix can wrap: the row's values get the measured height of the name and are at
+    // the height of its first line
     val hoehen = remember { mutableStateMapOf<String, Int>() }
     val dichte = LocalDensity.current
     fun hoehe(k: String) = hoehen[k]?.let { Modifier.height(with(dichte) { it.toDp() }) } ?: Modifier
-    // Kopfhoehe: mindestens KOPF, waechst mit dem laengsten Linienamen (Namen brechen um, nie abgeschnitten)
+    // Header height: at least KOPF, grows with the longest line name (names wrap, never cut off)
     var kopfHoehe by remember(linien.size) { mutableStateOf(KOPF) }
     Column(modifier) {
         Row(Modifier.fillMaxWidth()) {
-            // Spalte mit den Namen der Kennzahlen bleibt stehen, die Werte lassen sich bei vielen Linien seitlich schieben
+            // Column with the metric names stays fixed, the values can be scrolled sideways when there are many lines
             Column(Modifier.width(if (onJahr != null) 140.dp else 112.dp)) {
                 Spacer(Modifier.height(kopfHoehe))
                 zeilen.forEach { (k, _) ->
@@ -129,12 +129,12 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
                     )
                 }
             }
-            // Der Rand rechts blendet aus, solange weitere Spalten folgen: die dritte und vierte Linie sind sichtbar erreichbar (Runde 9a, 2522)
+            // The right edge fades out as long as further columns follow: the third and fourth lines are visibly reachable (round 9a, 2522)
             val rollSpalten = rememberScrollState()
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
-                // Passen alle Spalten, fuellen sie die Breite gleichmaessig. Sonst bekommt jede Spalte so viel Breite, dass
-                // eine ganze Zahl von ihnen ohne angeschnittene Werte in den Platz neben dem Pfeilrand passt; der Pfeil
-                // rechts zeigt, dass weitere folgen (Runde 13, 2522)
+                // If all columns fit, they fill the width evenly. Otherwise each column gets enough width that
+                // a whole number of them fits in the space next to the arrow edge without clipped values; the arrow
+                // on the right shows that more follow (round 13, 2522)
                 val alle = spalte * linien.size <= maxWidth
                 val rand = if (alle) 0.dp else WISCH_RAND
                 val platz = maxWidth - rand
@@ -143,7 +143,7 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
                 Row(Modifier.width(platz).horizontalScrollMaus(rollSpalten)) {
                 linien.forEach { l ->
                     Column(Modifier.width(breite), horizontalAlignment = Alignment.End) {
-                        // Kopf gleich hoch wie links, Namen brechen an Wortgrenzen um
+                        // Header as high as on the left, names wrap at word boundaries
                         Row(
                             verticalAlignment = Alignment.Top,
                             modifier = Modifier.heightIn(min = kopfHoehe).onSizeChanged { h -> val d = with(dichte) { h.height.toDp() }; if (d > kopfHoehe) kopfHoehe = d }
@@ -156,7 +156,7 @@ internal fun KennzahlTabelle(linien: List<Linie>, hauptLinie: Linie?, modifier: 
                             }
                         }
                         zeilen.forEach { (k, wert) ->
-                            // Werte sind Zahlen, sie bleiben in einer Zeile
+                            // Values are numbers, they stay on one line
                             Text(wert(l) ?: "–", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.then(hoehe(k)).padding(vertical = 6.dp))
                         }
                     }

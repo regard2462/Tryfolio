@@ -16,22 +16,22 @@ import app.tryfolio.data.WatchMetric
 import java.time.DayOfWeek
 import java.util.Locale
 
-// Sprachschicht: jede sichtbare Zeichenkette hat hier einen Schluessel, De und En liefern die Texte.
-// I18n.lang ist ein Compose-Zustand, damit sich die Oberflaeche beim Sprachwechsel neu zeichnet.
-// Code ausserhalb von Compose wie Mitteilungen und Buchungstexte liest dieselbe Quelle.
+// Language layer: every visible string has a key here, De and En deliver the texts.
+// I18n.lang is a Compose state so that the UI redraws on a language change.
+// Code outside Compose such as notifications and booking texts reads the same source.
 object I18n {
     var lang: Lang by mutableStateOf(Lang.DE)
     val strings: Strings get() = if (lang == Lang.DE) De else En
     val locale: Locale get() = if (lang == Lang.DE) Locale.GERMANY else Locale.UK
 }
 
-// Kurzform fuer die Oberflaeche, etwa S.deposit.
+// Short form for the UI, for example S.deposit.
 val S: Strings get() = I18n.strings
 
 interface Strings {
     val locale: Locale
 
-    // Allgemein
+    // General
     val appName: String
     val back: String
     val cancel: String
@@ -64,7 +64,7 @@ interface Strings {
     val copied: String
     val error: String
 
-    // Zeitraeume und Kennzahlen
+    // Periods and metrics
     fun rangeLabel(r: Range): String
     fun rangeCaption(r: Range): String
     // Widgets
@@ -90,13 +90,13 @@ interface Strings {
     val widgetDivKeine: String
     fun widgetDivErhalten(jahr: Int): String
     val widgetDivErwartet: String
-    // Kategorie-Widgets (0.73)
+    // Category widgets (0.73)
     val widgetGrundDafuer: String
     val widgetGrundDagegen: String
     val widgetFinderLeer: String
     val widgetCopyLeer: String
     val widgetOrdersLeer: String
-    // Seit 0.77: Widgets zu Unterseiten und Werkzeugen
+    // Since 0.77: widgets for subpages and tools
     val widgetBlasenTitel: String
     fun widgetBlasenStufe(stufe: Int): String
     fun widgetBlasenRot(rot: Int, gesamt: Int): String
@@ -110,7 +110,7 @@ interface Strings {
     val widgetStufeKritisch: String
     val widgetStufeAchtung: String
     val widgetCheckGruen: String
-    // Seit 0.78: Widgets zu Themenkoerben, Sektoren, Kongress-Flow, Stillhalter, Signalen und Volatilitaet
+    // Since 0.78: widgets for thematic baskets, sectors, Congress flow, cash-secured puts, signals and volatility
     val widgetKoerbePlus: String
     val widgetSektorenPlus: String
     fun widgetFlussZaehlung(kaeufe: Int, verkaeufe: Int): String
@@ -144,7 +144,7 @@ interface Strings {
     val widgetEinzelWahl: String
     val widgetEinstellungGesperrt: String
     val widgetEinstellungLeer: String
-    // Widget-Einstellungen und neue Widgets (seit 5.4)
+    // Widget settings and new widgets (since 5.4)
     val widgetZeitraum: String
     val widgetZeitJahr: String
     val widgetZeitKauf: String
@@ -203,7 +203,7 @@ interface Strings {
     val sperreDatenFehlen: String
     val sperreNurApp: String
     val sperreSpeichern: String
-    val ppExport: String                             // Export fuer Portfolio Performance
+    val ppExport: String                             // Export for Portfolio Performance
     fun ppExportSub(n: Int): String
     val ppHinweis: String
     val ppSeite: String
@@ -257,7 +257,7 @@ interface Strings {
     val globusLeistung: String
     fun globusHinweis(art: app.tryfolio.engine.Imf.Art, a: String, b: String): String
     val globusWelt: String
-    // [Globus Gesten 0.70] Weltwirtschaft: Balken, Treiber, Anteile, Aufsteiger
+    // [Globus Gesten 0.70] World economy: bars, drivers, shares, climbers
     val wwBalkenTitel: String
     val wwPrognose: String
     fun wwSchnittLabel(bis: Int): String
@@ -267,7 +267,7 @@ interface Strings {
     val wwTreiberTitel: String
     val wwTreiber: List<String>
     val wwQuelle: String
-    // [0.73] Stand des festen IWF-Texts, gezeigt unter dessen Ueberschrift
+    // [0.73] As-of date of the fixed IMF text, shown below its heading
     val wwStand: String
     val wwTragenTitel: String
     fun wwTragenInfo(von: Int, bis: Int, welt: String): String
@@ -279,7 +279,7 @@ interface Strings {
     val wwAnteileTitel: String
     val wwAnteileInfo: String
     val wwEuroraum: String
-    // [0.71] Kurzer Name eines Wirtschaftsraums der Anteilsgrafik; sonst der volle Name aus der Karte
+    // [0.71] Short name of an economic area of the share chart; otherwise the full name from the map
     fun wwRaum(code: String, sonst: String): String
     fun wwVerschiebung(gewinner: String, gewinn: String, verlierer: String?, verlust: String?, bis: Int): String
     fun wwSchnellsteTitel(bis: Int): String
@@ -304,7 +304,7 @@ interface Strings {
     fun globusWaehrungJahrLabel(code: String): String
     fun globusWirtLabel(k: app.tryfolio.engine.LaenderMarkt.Kennzahl): String
     fun globusWirtInfo(k: app.tryfolio.engine.LaenderMarkt.Kennzahl): String
-    // [Globus Trend und Ebenen]
+    // [Globe trend and layers]
     val globusPhase: String
     fun globusIndexEtf(name: String): String
     val globusLegBoerseHeute: String
@@ -582,7 +582,7 @@ interface Strings {
     fun abhEtfBetrifft(n: Int): String
     val abhWirkungUnter: String
     val abhInfo: String
-    // [0.84] Erklaerung beim Antippen einer Zeile der Kursempfindlichkeit
+    // [0.84] Explanation on tapping a price sensitivity row
     fun abhErkWirkung(faktor: String, eingabe: String, ausgabe: String, gleich: Boolean): String
     val abhErkNebenMarkt: String
     val abhErkMarktWeitere: String
@@ -593,7 +593,7 @@ interface Strings {
     fun abhErkZeitraum(jahre: Int, stand: String): String
     val abhErkGrenze: String
     val abhErkProzentpunkt: String
-    // [0.76] Kernaussagen und ruhigere Darstellung der Karte
+    // [0.76] Key statements and a calmer presentation of the card
     val abhKernTitel: String
     fun abhKernSegment(name: String, anteil: String): String
     fun abhKernRegion(name: String, anteil: String): String
@@ -603,11 +603,11 @@ interface Strings {
     fun abhKernGegen(name: String, wert: String): String
     fun abhKernRohstoffe(land: String, liste: String): String
     fun abhKernKritisch(n: Int): String
-    // [0.76] Rohstoffe je Unternehmen
+    // [0.76] Raw materials per company
     fun abhVerwendung(key: String): String
     fun abhWeg(key: String): String
     fun abhRohQuelle(key: String): String
-    // Verwendung, die in der Branche ueblich ist (kein Wissen ueber das einzelne Unternehmen)
+    // Use that is customary in the industry (no knowledge about the individual company)
     fun abhBrancheUeblich(verwendung: String): String
     val abhRohSd: String
     val abhRohBericht: String
@@ -640,7 +640,7 @@ interface Strings {
     fun abhMessung(text: String): String
     fun abhBaustein(key: String): String
     fun wsLuecke(grund: String): String
-    // [Grosses Ganzes 0.74] Wovon sie lebt: Umsatz nach Segment, Region und Grosskunde aus dem Jahresbericht
+    // [Grosses Ganzes 0.74] What it lives on: revenue by segment, region and major customer from the annual report
     val wsTitel: String
     fun wsGruppe(key: String): String
     fun wsStand(jahr: Int): String
@@ -831,12 +831,12 @@ interface Strings {
     val justNow: String
     fun weekday(d: DayOfWeek): String
 
-    // Handelszeiten
+    // Trading hours
     fun closedOpensToday(time: String): String
     fun closedOpensOn(weekday: String, time: String): String
     fun kurzerHandelstag(time: String): String
 
-    // Depotuebersicht
+    // Portfolio overview
     val portfolio: String
     val cash: String
     val openProfile: String
@@ -864,11 +864,11 @@ interface Strings {
     val noTransactions: String
     val since: String
 
-    // Statistik
+    // Statistics
     val year: String
     val allTime: String
     val categories: String
-    fun statNode(id: String): String                 // id wie INCOME oder EXPENSES
+    fun statNode(id: String): String                 // id like INCOME or EXPENSES
     val netCashflow: String
     val investRate: String
     val noStatistics: String
@@ -892,7 +892,7 @@ interface Strings {
     fun wllLoeschenText(name: String): String
     val wllWaehlen: String
 
-    // Suche
+    // Search
     val searchPlaceholder: String
     val topMovers: String
     val popular: String
@@ -909,7 +909,7 @@ interface Strings {
     val isinUnvollstaendig: String
     val clear: String
 
-    // Wertpapierseite
+    // Security page
     val security: String
     val yourPosition: String
     val quantity: String
@@ -952,7 +952,7 @@ interface Strings {
     val beta: String
     val isin: String
     val isinCopied: String
-    // Erklaerung einer Kennzahl in einfachen Worten (Tipp auf die Zeile), null fuer Zeilen ohne Erklaerung (seit 5.9)
+    // Explanation of a metric in simple words (tap on the line), null for lines without explanation (since 5.9)
     fun kennzahlErklaerung(label: String): String?
     val isinKopieren: String
     val kind: String
@@ -993,7 +993,7 @@ interface Strings {
     val knockedOutBanner: String
     fun knockedOutSince(date: String, residual: String): String
 
-    // Finanzen (Detail)
+    // Financials (detail)
     val income: String
     val balance: String
     val cashflow: String
@@ -1020,7 +1020,7 @@ interface Strings {
     val estimate: String
     val actual: String
 
-    // Nachrichten
+    // News
     fun newsSource(source: String): String
     val openInBrowser: String
     val showOriginal: String
@@ -1028,7 +1028,7 @@ interface Strings {
     val articleLoading: String
     val articleNoText: String
 
-    // Handelskalender
+    // Trading calendar
     val calToggle: String
     fun calRealizedIn(month: String): String
     val calPrevMonth: String
@@ -1054,7 +1054,7 @@ interface Strings {
     val calDivExpected: String
     fun calDivReceived(qty: String, perShare: String): String
 
-    // Ordermaske
+    // Order form
     val overview: String
     val amount: String
     val shares: String
@@ -1105,7 +1105,7 @@ interface Strings {
     fun trailingInfo(pct: String, stop: String): String
     fun reason(code: String): String
 
-    // Sparplaene
+    // Savings plans
     val plan: String
     val plans: String
     fun planCount(n: Int): String
@@ -1148,7 +1148,7 @@ interface Strings {
     fun nextOn(date: String): String
     fun investedAmount(amount: String): String
 
-    // Preisalarme
+    // Price alerts
     val enterTargetPrice: String
     fun alertRises(price: String, pct: String): String
     fun alertFalls(price: String, pct: String): String
@@ -1157,7 +1157,7 @@ interface Strings {
     val whenRises: String
     val whenFalls: String
     fun setAt(price: String): String
-    // Bullen- oder Baerenmarkt (seit 5.9)
+    // Bull or bear market (since 5.9)
     val mpTitel: String
     fun mpGesamt(bullen: Int, alle: Int): String
     fun mpUeberTief(wert: String): String
@@ -1172,10 +1172,10 @@ interface Strings {
     val mpBranchenJapan: String
     val mpBranchenKanada: String
     fun mpBranchenUnter(baer: Int, korrektur: Int, alle: Int): String
-    // Positionierung an den Terminmaerkten (CFTC, seit 5.8)
+    // Positioning on the futures markets (CFTC, since 5.8)
     val cotTitel: String
     fun cotMarkt(schluessel: String): String
-    // Leerverkaufspositionen der AMF (seit 5.8)
+    // AMF short positions (since 5.8)
     val lpTitel: String
     fun lpSumme(anteil: String, anzahl: Int): String
     fun lpVeraenderung(aenderung: String): String
@@ -1184,7 +1184,7 @@ interface Strings {
     fun lpNotiz(land: String, stand: String): String
     fun lpHinweis(land: String): String
     fun lpGesamt(anteil: String): String
-    // FDA (seit 5.9)
+    // FDA (since 5.9)
     val fdaTitel: String
     val fdaZulassungen: String
     val fdaRueckrufe: String
@@ -1200,13 +1200,13 @@ interface Strings {
     val fdaBeschreibung: String
     val fdaGrund: String
     val fdaHinweis: String
-    // Insider Schweden (seit 5.8)
+    // Insiders Sweden (since 5.8)
     fun insiderNotiz(land: String, stand: String): String
     val euSedi: String
     val euSediLink: String
     fun euArt(art: String): String
     fun euRolle(r: String): String
-    // Bull- und Bear-Case (seit 5.7)
+    // Bull and bear case (since 5.7)
     val bbDafuer: String
     val bbDagegen: String
     val bbHinweis: String
@@ -1221,7 +1221,7 @@ interface Strings {
     val bbAlleAnzeigen: String
     fun bbThema(thema: String): String
     fun bbKennzahl(kennzahl: String, w: List<String>): String
-    // US-Insider (SEC Form 4, seit 5.6)
+    // US insiders (SEC Form 4, since 5.6)
     val vdKaeufe1: String
     val usHinweis: String
     val usOhneKontakt: String
@@ -1234,7 +1234,7 @@ interface Strings {
     val zgSecTitel: String
     val zgSecFeld: String
     val zgSecUngueltig: String
-    // [0.77] Erklaer-Assistent
+    // [0.77] Explainer assistant
     val erkTitel: String
     val erkZweck: String
     val erkPunkte: List<String>
@@ -1253,10 +1253,10 @@ interface Strings {
     val erkNetz: String
     val erkLeer: String
     fun erkAnbieterSagt(m: String): String
-    // Insider-Trend (seit 5.6)
+    // Insider trend (since 5.6)
     val itTitel: String
     fun itStufe(stufe: Int): String
-    // Ein Satz zur Stufe fuer Einsteiger (seit 5.9)
+    // One sentence on the level for beginners (since 5.9)
     fun itSatz(stufe: Int): String
     fun itAnzahl(kaeufer: Int, verkaeufer: Int): String
     fun itRolle(rolle: Int): String
@@ -1264,7 +1264,7 @@ interface Strings {
     val itCluster: String
     val itClusterKurz: String
     val itHinweis: String
-    // Eigengeschaefte der Fuehrung und Grossaktionaere aus den Datenbanken der BaFin (seit 5.5)
+    // Own-account transactions of management and major shareholders from the BaFin databases (since 5.5)
     val copyExecutives: String
     val vdMeistgekauft: String
     val vdMeistverkauft: String
@@ -1300,7 +1300,7 @@ interface Strings {
     fun vdZusammenfassung(kaeufe: Int, kaufBetrag: String, verkaeufe: Int, verkaufBetrag: String): String
     fun vdArt(art: String): String
     fun vdRolle(rolle: String): String
-    // Kursalarme auf die Tagesbewegung und Notizen je Wert (seit 5.4)
+    // Price alerts on the daily movement and notes per security (since 5.4)
     val alertMoveUngueltig: String
     fun notifAlertMoveText(pct: String, price: String): String
     val notiz: String
@@ -1308,7 +1308,7 @@ interface Strings {
     val exportNotizen: String
     val notizLoeschen: String
 
-    // Ueberweisung
+    // Transfer
     fun availableAmount(amount: String): String
     val withdrawToReference: String
     val enterAmount: String
@@ -1331,7 +1331,7 @@ interface Strings {
     fun depositAvailableNow(amount: String): String
     fun withdrawalArrives(amount: String): String
 
-    // Profil
+    // Profile
     val yourProfile: String
     fun practiceSince(date: String): String
     val totalWealth: String
@@ -1410,7 +1410,7 @@ interface Strings {
     val importTitle: String
     fun exportedAt(ts: String): String
     val knowledge: String
-    // Windows und Linux: Finanzwissen oeffnet im Browser.
+    // Windows and Linux: finance knowledge opens in the browser.
     val knowledgeInBrowser: String
     val knowledgeOpenAgain: String
     fun knowledgeBrowserFailed(url: String): String
@@ -1421,7 +1421,7 @@ interface Strings {
     val knowledgeInAppNochmal: String
     fun knowledgeBausteinAngebot(mb: Int): String
 
-    // Steuern
+    // Taxes
     val allowanceTitle: String
     val allowanceSingle: String
     val allowanceJoint: String
@@ -1447,7 +1447,7 @@ interface Strings {
     val notModelled: String
     fun taxCertificate(year: Int): String
 
-    // Aktivitaet und Buchungen
+    // Activity and bookings
     val filterTrade: String
     val filterIncome: String
     val noActivity: String
@@ -1457,7 +1457,7 @@ interface Strings {
     fun txTitle(tag: String, storedTitle: String): String
     fun txSubtitle(tag: String, via: String, qty: String, price: String, realized: String, extra: String, stored: String): String
 
-    // Dokumente
+    // Documents
     val taxSection: String
     val statements: String
     val settlements: String
@@ -1496,7 +1496,7 @@ interface Strings {
     val docPracticeLine: String
     val docNoTaxEffect: String
 
-    // Einrichtung und PIN
+    // Setup and PIN
     fun stepOf(n: Int, total: Int): String
     val welcome: String
     val welcomeText: String
@@ -1504,14 +1504,14 @@ interface Strings {
     val startCapitalText: String
     val letsGo: String
 
-    // Werkzeuge auf der Wertpapierseite
+    // Tools on the security page
     val toolsTitle: String
     fun toolTitle(key: String): String
     fun toolSubtitle(key: String): String
     fun toolYears(n: Int): String
-    // Nach Praepositionen mit Dativ (nach 10 Jahren); im Englischen gleich toolYears
+    // After prepositions with the dative (nach 10 Jahren); in English the same as toolYears
     fun toolYearsDativ(n: Int): String
-    // Kurzform fuer Zeitraum-Leisten („10J“), damit jede Wahl in eine Zeile passt
+    // Short form for period bars („10J“), so that every choice fits in one line
     fun toolYearsKurz(n: Int): String
     val toolMax: String
     val toolMonthly: String
@@ -1565,7 +1565,7 @@ interface Strings {
     val toolRealized: String
     val toolSellNote: String
 
-    // Position importieren
+    // Import position
     val importPosition: String
     val importIntro: String
     val importSearchHint: String
@@ -1599,7 +1599,7 @@ interface Strings {
     val assetClasses: String
     fun assetClass(key: String): String
 
-    // Werkzeuge in Analytics
+    // Tools in Analytics
     fun ptTitle(key: String): String
     fun ptSubtitle(key: String): String
     val wzGruppeDepot: String
@@ -1668,7 +1668,7 @@ interface Strings {
     val ptTestEntfernen: String
     val ptTestSumme: String
 
-    // [0.75] Werkzeuge: Verbindung, Beta-Richtwert, fremde Depots, Positionsgroesse, Finder, Abhaengigkeiten
+    // [0.75] Tools: connection, beta guide value, other people's portfolios, position size, finder, dependencies
     val ohneVerbindung: String
     val erneutVersuchen: String
     fun ptBetaRichtwert(n: Int, total: Int): String
@@ -1725,7 +1725,7 @@ interface Strings {
     val ptTop3: String
     val ptEffective: String
     fun ptEffectiveValue(n: String): String
-    // [0.72] Klumpenrisiko, Laender gegen Welt-BIP, Schwankungsrisiko, Sparplan-Rueckblick
+    // [0.72] Cluster risk, countries against world GDP, volatility risk, savings plan review
     val ptTop10: String
     val ptHhi: String
     val ptHhiHint: String
@@ -1797,7 +1797,7 @@ interface Strings {
     val ptOthers: String
     fun ptFromTo(a: String, b: String): String
 
-    // Derivate
+    // Derivatives
     val knockOuts: String
     val warrants: String
     val factors: String
@@ -1821,7 +1821,7 @@ interface Strings {
     val leverageOwn: String
     val noProductForFilter: String
     val noPriceForProduct: String
-    fun productKind(kind: String): String        // TURBO, WARRANT oder FACTOR
+    fun productKind(kind: String): String        // TURBO, WARRANT or FACTOR
     fun distance(pct: String): String
     fun resultsCount(n: Int): String
     val minStrike: String
@@ -1856,7 +1856,7 @@ interface Strings {
     val derivative: String
     val deltaFilter: String
 
-    // Fehler und Meldungen
+    // Errors and messages
     fun error(code: String, extra: String): String
     fun buyDone(qty: String, price: String): String
     fun sellDone(qty: String, price: String): String
@@ -1882,7 +1882,7 @@ interface Strings {
     val watchAdded: String
     val watchRemoved: String
 
-    // Mitteilungen
+    // Notifications
     fun notifDividendText(name: String, amount: String): String
     val notifInterest: String
     fun notifInterestText(amount: String): String
@@ -1905,7 +1905,7 @@ interface Strings {
     val profilSicherheit: String
     val profilDaten: String
     val profilErweitert: String
-    // Tagesrueckblick
+    // Daily review
     val rbTitel: String
     fun rbProfil(anzahl: Int, an: Boolean): String
     val rbSchalter: String
@@ -1972,7 +1972,7 @@ interface Strings {
     val derivInvestorIntro: String
     val derivStructured: String
     val derivOther: String
-    // Basispreis in US-Dollar; preis nur die Zahl.
+    // Strike price in US dollars; preis only the number.
     fun derivStrike(preis: String): String
     fun derivExpiry(datum: String): String
     fun derivContracts(anzahl: String): String
@@ -1989,9 +1989,9 @@ interface Strings {
     val altText: String
     fun altZeile(monate: Int): String
 
-    // Kurzanleitung
+    // Quick guide
     val guideTitle: String
-    // Portfolio Performance als Werkzeug
+    // Portfolio Performance as a tool
     fun ppfZeitraum(key: String): String
     val ppfTtwror: String
     fun ppfVonBis(von: String, bis: String): String
@@ -2046,7 +2046,7 @@ interface Strings {
     val ppfHinweis: String
     val guideAllesTitel: String
     val guideAllesText: String
-    // Was die App kann, nach Bereichen (Titel zu Text); widgets, bildschutz: gibt es auf dieser Plattform.
+    // What the app can do, by area (title to text); widgets, bildschutz: they exist on this platform.
     fun guideFunktionen(widgets: Boolean, bildschutz: Boolean): List<Pair<String, String>>
     val guideSkip: String
     val guideMeldungenTitel: String
@@ -2054,7 +2054,7 @@ interface Strings {
     val guideMeldungenLaden: String
     fun guideMeldungenLaedt(gelesen: Int, gesamt: Int): String
     fun guideMeldungenFertig(gesamt: Int): String
-    // Transkripte per Dateiimport (Anleitung und Blatt eines Quartals): Groessen kommen fertig formatiert
+    // Transcripts via file import (instructions and sheet of a quarter): sizes come preformatted
     val transkriptKopf: String
     val transkriptText: String
     val transkriptLink: String
@@ -2070,12 +2070,12 @@ interface Strings {
     fun transkriptFertig(werte: Int, transkripte: Int): String
     val transkriptFehlerPaket: String
     val transkriptFehlerSpeicher: String
-    // Je Seite Titel und Text, in der Reihenfolge der Bilder.
+    // Per page title and text, in the order of the images.
     val guidePages: List<Pair<String, String>>
-    // Windows und Linux: Bedienung mit Maus und Tastatur statt Wischen.
+    // Windows and Linux: operation with mouse and keyboard instead of swiping.
     val guidePagesDesktop: List<Pair<String, String>>
 
-    // Entdecken (Suche)
+    // Discover (search)
     val bestPerformers: String
     val worstPerformers: String
     val ipos: String
@@ -2095,19 +2095,19 @@ interface Strings {
     val filterSearchPlaceholder: String
     val noFilterResults: String
     fun industryName(key: String): String
-    fun industryShort(key: String): String           // kurze Form fuer die Heatmap
+    fun industryShort(key: String): String           // short form for the heatmap
     fun regionShort(key: String): String
     fun regionName(key: String): String
-    fun assetClassName(key: String): String          // INDEX, AKTIE, ROHSTOFF, WAEHRUNG, KRYPTO oder ANDERE
+    fun assetClassName(key: String): String          // INDEX, AKTIE, ROHSTOFF, WAEHRUNG, KRYPTO or ANDERE
     fun countryLabel(iso: String): String
 
-    fun koRefundOn(date: String): String              // Depotliste, unter dem Verlust
-    fun koAutoSettle(date: String): String            // Automatische Ausbuchung nach zwei Tagen
+    fun koRefundOn(date: String): String              // Portfolio list, below the loss
+    fun koAutoSettle(date: String): String            // Automatic removal from the books after two days
     val settleNow: String
     fun settledNow(amount: String): String
     fun firstAddedOn(date: String): String
 
-    // Nachrichten
+    // News
     fun newsCategory(k: app.tryfolio.market.Rss.Kategorie): String
     fun newsAnbieter(a: app.tryfolio.market.Rss.Anbieter): String
     val newsLoading: String
@@ -2128,7 +2128,7 @@ interface Strings {
     val newsUnsave: String
     val newsEmptySaved: String
 
-    // Uebersetzungstabellen
+    // Translation tables
     fun sectorName(key: String): String
     fun countryName(key: String): String
 
@@ -2186,14 +2186,14 @@ interface Strings {
     val copyBellSenate: String
     val copyBellGovernment: String
     val copyBellInvestor: String
-    // Import von Registerdaten (seit 5.9)
+    // Import of register data (since 5.9)
     val imTitel: String
     val imUntertitel: String
     fun imInsider(n: Int, land: String): String
     fun imLeer(n: Int, land: String): String
     val imPdf: String
     val imUnbekannt: String
-    // Lobbyarbeit in Europa (seit 5.9)
+    // Lobbying in Europe (since 5.9)
     val lwTitel: String
     val lwHinweis: String
     fun lwRegister(l: String): String
@@ -2204,7 +2204,7 @@ interface Strings {
     fun lwTaetigkeiten(n: Int): String
     fun lwThemen(t: String): String
     val lwEintrag: String
-    // Neue Meldungen bei der OGE (seit 5.9): Mitteilung, Hinweis auf der Seite der Person und Link
+    // New filings at the OGE (since 5.9): notification, note on the person's page and link
     fun copyNotifOge(n: Int): String
     val importPortfolioJson: String
     val exportPortfolioJson: String
@@ -2300,7 +2300,7 @@ interface Strings {
     val copyNotifPaper: String
     fun copyNotif13f(asOf: String, filed: String): String
 
-    // Anzeige in US-Dollar
+    // Display in US dollars
     val switchCurrency: String
     val usdUnavailable: String
     val regLandTitel: String
@@ -2422,7 +2422,7 @@ interface Strings {
     val trErwaehnungenKurz: String
     val trWertHeuteNicht: String
     val trWertYahooText: String
-    // Orders und Import
+    // Orders and import
     val orderGeaendert: String
     val orderAendern: String
     val orderAendernSpeichern: String
@@ -2501,7 +2501,7 @@ interface Strings {
     fun pmNotifTitle(tag: String): String
     fun pmNotifText(titel: String, betrag: String): String
 
-    // Portfolioverlauf im Copytrading
+    // Portfolio history in copytrading
     val pvTitle: String
     fun pvRange(jahre: Int): String
     val pvCompare: String
@@ -2517,10 +2517,10 @@ interface Strings {
     val pvLessStats: String
     val ptClosedSales: String
     fun ptClosedSalesLine(anzahl: Int, gewinne: Int, quote: String, faktor: String?, mittelGewinn: String?, mittelVerlust: String?, erwartung: String): String
-    // Praesident: vorberechneter Verlauf, Zahlen schon formatiert, die letzten drei Teile null bei 0.
+    // President: precomputed history, numbers already formatted, the last three parts null at 0.
     fun pvNotePresident(geschaefte: String, jahr: String, einzel: String, eingerechnet: String, werte: String, anleihen: String, anteil: String,
         ohneKuerzel: String?, ohneKurs: String?, ohneBestand: String?, stichtag: String): String
-    // Truth Social ueber das Archiv Trump's Truth
+    // Truth Social via the Trump's Truth archive
     val truthTitle: String
     val truthHinweis: String
     val truthRemoved: String
@@ -2551,7 +2551,7 @@ interface Strings {
     val pvCompareInvestors: String
     val pvCompareScreen: String
 
-    // Depotverlauf
+    // Portfolio history
     val dvSubtitle: String
     val dvNone: String
     val dvMoves: String
@@ -2568,13 +2568,13 @@ interface Strings {
     fun dvQtyAt(qty: String, price: String): String
     fun dvAll(n: Int): String
     val dvFewer: String
-    // Beim Ziehen durch den Depotverlauf, Geschaefte des Tages nur mit Namen
+    // When dragging through the portfolio history, the day's trades with names only
     fun dvTagKauf(werte: String): String
     fun dvTagVerkauf(werte: String): String
     fun dvUndWeitere(n: Int): String
     val dvNote: String
     val languageSystem: String
-    // Zugaenge und Dienste mit eigenem Schluessel
+    // Access credentials and services with your own key
     val zgTitle: String
     val importFileSection: String
     val pvDepotSub: String
@@ -2602,7 +2602,7 @@ interface Strings {
     val newsGuardianNote: String
     val newsGuardianNoText: String
     val pmTranslateHint: String
-    // Verlauf unter Meine Wetten
+    // History under Meine Wetten
     val pmHistory: String
     val pmHistoryLoading: String
     val pmHistoryNone: String
@@ -2611,7 +2611,7 @@ interface Strings {
     fun pmHistoryMark(tag: String, datum: String, betrag: String, seite: String, titel: String): String
     val indButton: String
     fun indName(art: String): String
-    // 0.76 Gesamtrichtung und Kerzenmuster im erweiterten Chart
+    // 0.76 Overall direction and candlestick patterns in the extended chart
     val gsrTitel: String
     fun gsrWort(wort: String): String
     fun gsrZaehlung(steigend: Int, fallend: Int, neutral: Int): String
@@ -2667,7 +2667,7 @@ interface Strings {
     fun opMaxPain(tag: String): String
     val opAuffaellig: String
     val opStand: String
-    // Optionsrechner (0.78)
+    // Option calculator (0.78)
     val orKarte: String
     val orSymbol: String
     val orLaden: String
@@ -2703,7 +2703,7 @@ interface Strings {
     val opBasis: String
     val opPraemie: String
     val opRenditeJahr: String
-    // call: Basis, Praemie, Rendite, Rendite bei Ausuebung, Schwelle; put: Basis, Praemie, Rendite, Einstand
+    // call: strike, premium, return, return on exercise, threshold; put: strike, premium, return, cost basis
     fun opStillBeispiel(call: List<String>?, put: List<String>?): String
     val opEbenen: String
     val opLegendeCalls: String
@@ -2811,7 +2811,7 @@ interface Strings {
     val zgFinraSecret: String
     val zgFinraHolen: String
     fun bhLeerVerlauf(seit: String, tief: String, hoch: String): String
-    // Bewertung gegen die eigene Geschichte, Leerverkaufsverlauf, Fail-to-Deliver, Verlaeufe, CSV
+    // Valuation against one's own history, short sale history, fail-to-deliver, histories, CSV
     val hqTitel: String
     fun hqArt(art: Int): String
     fun hqSatz(art: String, heute: String, median: String, abstand: String, ueber: Boolean): String
@@ -2852,7 +2852,7 @@ interface Strings {
     fun pmGrossZeile(ausgang: String, preis: String, wann: String): String
     val bhSpendenLimit: String
 
-    // 5.91 Kurschart und Marktkurven
+    // 5.91 Price chart and market curves
     fun kcLinie(art: String): String
     fun kcMarke(art: String, stueck: String, betrag: String, kurs: String): String
     fun kcSpanneQuelle(implizit: Boolean, sigma: String): String
@@ -2873,7 +2873,7 @@ interface Strings {
     val mkVixMehr: String
     val mkKeineDaten: String
 
-    // 5.91 Strategie-Labor, Backtest-Lotterie, Anlage-These, eigene Regeln, monatliche Einzahlung
+    // 5.91 Strategy lab, backtest lottery, investment thesis, own rules, monthly deposit
     val slTitel: String
     val slUntertitel: String
     val slErklaerung: String
@@ -2976,7 +2976,7 @@ interface Strings {
     val ezMitteilung: String
     fun ezMitteilungText(betrag: String): String
 
-    // 5.91 Risikobeitrag, Bilanzqualitaet, Kaufkraft, Kennzahlenvergleich, Reverse DCF
+    // 5.91 Risk contribution, balance sheet quality, purchasing power, metric comparison, reverse DCF
     val rskTitel: String
     fun rskDepotSchwankung(pct: String): String
     val rskGewicht: String
@@ -3035,12 +3035,12 @@ interface Strings {
     fun rdAnalysten(x: String): String
     val rdHinweis: String
 
-    // 5.91 Aufraeumen
+    // 5.91 Cleanup
     val auStornierenTitel: String
     val auBehalten: String
     val auIndikatorenAbMonat: String
 
-    // 5.91 Insider weltweit und US-Regierung
+    // 5.91 Insiders worldwide and US government
     val ogeTitel: String
     val ogeLeer: String
     fun ogeMeldungen(n: Int): String
@@ -3069,7 +3069,7 @@ interface Strings {
     fun saRegion(code: String): String
     fun saTyp(typ: String): String
 
-    // 5.91 Profil
+    // 5.91 Profile
     val erwUntertitel: String
     val erwHandel: String
     val erwKurse: String
@@ -3077,7 +3077,7 @@ interface Strings {
     val erwRegister: String
     val erwPp: String
 
-    // 5.91 Wertpapierseite
+    // 5.91 Security page
     val bwAlleKennzahlen: String
     val bwTer: String
     val bwPreisalarm: String
@@ -3089,12 +3089,12 @@ interface Strings {
     fun bwThema(key: String): String
     val bwGesetze: String
 
-    // 5.91 Startseite
+    // 5.91 Start page
     val maerkteTitel: String
     val maerkteBewegungen: String
     val handeln: String
 
-    // 5.92 Datenquellen
+    // 5.92 Data sources
     val dqTitel: String
     fun bkFairerWertKurz(preis: String, abstand: String, darueber: Boolean): String
     fun awHaeufTeile(monat: String?, anzahl: String, ueberMillion: String): List<String>
@@ -3102,13 +3102,13 @@ interface Strings {
     val dqEinleitung: String
     fun dqName(id: String): String
     val dqQuellen: String
-    // Verzeichnis je Quelle: Lizenz in Kurzform, Links zu den Bedingungen, Rueckfall bei Ausfall
+    // Directory per source: license in short form, links to the terms, fallback on outage
     val dqLizenzLabel: String
     val dqBedingungenLabel: String
     val dqAusfallLabel: String
     fun dqLizenz(l: app.tryfolio.engine.Quellenbuendel.Lizenz): String
     fun dqAusfall(ersatz: List<String>, schluessel: Boolean): String
-    // Aufklappbarer Quellenbereich am Seitenende (0.70)
+    // Collapsible source area at the end of the page (0.70)
     val quellenAnhang: String
     val quelleCboe: String
     val quelleVixYahoo: String
@@ -3129,7 +3129,7 @@ interface Strings {
     fun dqHinweisTitel(h: app.tryfolio.engine.Quellenbuendel.Hinweis): String
     fun dqHinweisText(h: app.tryfolio.engine.Quellenbuendel.Hinweis): String
 
-    // 5.92 P3 Startseite, Profil, Einstellungen
+    // 5.92 P3 start page, profile, settings
     val wfTitel: String
     val wfReihenfolge: String
     fun wfVoll(n: Int): String
@@ -3155,7 +3155,7 @@ interface Strings {
     fun saAnsehenName(id: String): String
     fun saAnsehenInhalt(id: String): String
 
-    // 5.92 P1 Wertpapierseite oben
+    // 5.92 P1 security page top
     val p1BilanzLaedt: String
     val p1BilanzWenig: String
     fun p1BilanzZeile(stufe: String, treffer: String, vergleich: String, unruhe: Boolean): String
@@ -3175,7 +3175,7 @@ interface Strings {
     val pcEinstieg: String
     fun pcWerkzeug(key: String): String
 
-    // 5.92 P2 Wertpapierseite Analyse
+    // 5.92 P2 security page analysis
     val bkTitel: String
     val bkBewertung: String
     val bkWachstum: String
@@ -3246,7 +3246,7 @@ interface Strings {
     val wzRueckblickUnter: String
     val wzEinmal: String
 
-    // 5.92 Maerkte
+    // 5.92 Markets
     val maerkteAusblick: String
     val infoErklaerung: String
     val mpVomHochKurz: String
@@ -3288,11 +3288,11 @@ interface Strings {
     fun blSektor(jahr: String, zu200: String): String
     fun blName(schluessel: String): String
     fun blLage(schluessel: String, ampel: Int): String
-    // Karte je Blasenzeichen (ui/BlasenKarte.kt): was es misst, warum es warnt, seine Schwaeche; leer bei unbekanntem Schluessel
+    // Card per bubble sign (ui/BlasenKarte.kt): what it measures, why it warns, its weakness; empty for an unknown key
     fun blkKern(schluessel: String): String
     fun blkWarum(schluessel: String): String
     fun blkSchwaeche(schluessel: String): String
-    // Schwellen mit Einheit; faellt: niedrige Werte warnen, rotUeber: Rot erst ueber der Schwelle
+    // Thresholds with unit; faellt: low values warn, rotUeber: red only above the threshold
     fun blkSchwellen(gelb: String, rot: String, faellt: Boolean, rotUeber: Boolean): String
     val blkSchnitt: String
     val blkVerlauf: String
@@ -3302,10 +3302,10 @@ interface Strings {
     fun blkRang(anteil: String): String
     val blkKredite: String
     val blkBip: String
-    // Begriff im Glossar des Finanzwissens, null ohne passenden Eintrag
+    // Term in the glossary of the finance knowledge section, null without a matching entry
     fun blkBegriff(schluessel: String): String?
 
-    // 5.92 Copytrading und Politik
+    // 5.92 Copytrading and politics
     fun copyOgeNeu2(n: Int, datum: String): String
     val pdfLaden: String
     val pdfKurz: String
@@ -3359,7 +3359,7 @@ interface Strings {
     fun pmProfiPlatz(rang: Int, kategorie: String, monat: Boolean): String
     fun pmProfiGrund(g: String): String
 
-    // 5.92 Aktienfinder und Radar
+    // 5.92 Stock finder and radar
     val afTitel: String
     val afStart: String
     val afLaedt: String
@@ -3464,7 +3464,7 @@ interface Strings {
     fun radStand(zeit: String): String
     val radHeute: String
 
-    // 5.92 Fruehindikatoren
+    // 5.92 Leading indicators
     val fiTitel: String
     val fiInfo: String
     fun fiName(schluessel: String): String
@@ -3489,18 +3489,18 @@ interface Strings {
     val fiAntraegeTief: String
     val fiBrancheTitel: String
 
-    // 5.92 Vermoegen Regierung
+    // 5.92 Government wealth
     fun ogeVmTitel(art: String, jahr: Int): String
     val ogeVmHinweis: String
     fun ogeVmPdf(datum: String): String
-    // 5.92 Aktienfinder Bilanz
+    // 5.92 Stock finder balance sheet
     val afNurSolide: String
     fun afBilanzStand(n: Int, gesamt: Int): String
     val afNeuOrdnen: String
     val afBilanzWeiter: String
     val afBilanzFolgt: String
     fun afBilanzZahlen(f: String?, zone: String?): String
-    // 5.92 Ersatzquellen
+    // 5.92 Fallback sources
     fun ersSenatIntro(stand: String): String
     val ersSenatGlocke: String
     fun ersBlName(schluessel: String): String?
@@ -3518,9 +3518,9 @@ interface Strings {
     val ersNetzHinweis: String
     fun ersMrdDollar(wert: String): String
     fun ersQuartal(q: Int, jahr: Int): String
-    // 5.92 Eingepreist
+    // 5.92 Priced in
     val epTitel: String
-    // richtung +1 eher long, -1 eher short, 0 keine klare Richtung; was: worauf, falls nicht aus der Seite klar
+    // richtung +1 rather long, -1 rather short, 0 no clear direction; was: on what, if not clear from the page
     fun epTendenz(richtung: Int, was: String?): String
     val epWasAnleihen: String
     val epWasZyklisch: String
@@ -3528,7 +3528,7 @@ interface Strings {
     fun epWasKorn(symbol: String): String
     val epInfo: String
     fun epRisiken(mass: String): String
-    // urteil: 0 passt, 1 Markt hoeher, 2 Markt tiefer; lage: -1 knapp, 0 ueblich, 1 reichlich
+    // urteil: 0 fits, 1 market higher, 2 market lower; lage: -1 scarce, 0 usual, 1 plentiful
     fun epLagerSatz(urteil: Int, lage: Int, gas: Boolean, kurve: Boolean): String
     fun epDuerreSatz(urteil: Int, viel: Boolean): String
     fun epFlugSatz(urteil: Int): String
@@ -3549,7 +3549,7 @@ interface Strings {
     val epKurveTitel: String
     val epZusatzTitel: String
     fun epKorn(symbol: String): String
-    // Datierte Signale
+    // Dated signals
     fun epSeit(art: String, mehr: String, index: String?): String
     fun epLauf(lauf: Int): String
     fun epFrueher(schnitt: String, n: Int): String
@@ -3561,12 +3561,12 @@ interface Strings {
     fun epKaufZeile(datum: String, mehr: String, index: String): String
     val epAnalystenTitel: String
     val epInsiderTitel: String
-    // 5.92 Finder-Test
+    // 5.92 Finder test
     val afRueckblickTitel: String
     val afRueckblickAlt: String
     fun afRueckblickText(von: String, bis: String, werte: Int, top20: String, msci: String, spx: String, treffer: String): String
     fun afRueckblickGrenzen(bilanzAb: String?, ganz: Boolean, ic: Double, icSe: Double, bewertung: Pair<Double, Double>?, abdeckung: String?): String
-    // 5.92 Weitere Quellen
+    // 5.92 More sources
     fun wqName(k: String): String
     fun wqSatz(k: String, ampel: Int, steigt: Boolean): String
     fun wqErklaerung(k: String): String
@@ -3627,7 +3627,7 @@ interface Strings {
     val wqBskyHandleUngueltig: String
     val wqBskyHolen: String
     fun wqMeldung(m: String): String
-    // 5.92 Tendenz-Rueckblick
+    // 5.92 Trend review
     fun trFrueher(rot: Boolean, treffer: String, grund: String, wochen: Int, mittel: String, faelle: Int): String
     val trOhneVorteil: String
     fun trNichtGeprueft(zuKurz: Boolean): String
@@ -3643,7 +3643,7 @@ interface Strings {
     fun trBasisName(symbol: String): String
     val trInfo: String
 
-    // 5.92 Investorenbriefe
+    // 5.92 Investor letters
     val ibTitel: String
     fun ibRichtung(r: Int): String
     fun ibRichtungKurz(r: Int): String
@@ -3657,7 +3657,7 @@ interface Strings {
     val ibSuchen: String
     val ibSecHinweis: String
 
-    // 5.92 Textrunde
+    // 5.92 Text round
     val indFussTitel: String
 
     // 5.93 depotverlauf
@@ -3665,7 +3665,7 @@ interface Strings {
     fun ptGapBeats(v: String): String
     fun ptGapTrails(v: String): String
     // 5.93 briefe
-    // 5.93 Investorenbriefe: kurzer Infotext, Mehr aus dem Brief
+    // 5.93 Investor letters: short info text, more from the letter
     val ibInfoKurz: String
     val ibMehrBrief: String
 
@@ -3687,7 +3687,7 @@ interface Strings {
     val afRadarWikipedia: String
     fun afRadarStaerke(n: String): String
     val afRadarHinweis: String
-    // 5.93 stimmung
+    // 5.93 sentiment
     fun sbWsbAnlass(ticker: String, aenderung: String): String
     val sbWsbOffen: String
     val sbVix: String
@@ -3702,7 +3702,7 @@ interface Strings {
     val secIpoPreis: String
 
     // 5.93 finder-punkte
-    // 5.93 Aktienfinder: kaufen und halten im Rueckblick
+    // 5.93 Stock finder: buy and hold in the review
     val afHaltenTitel: String
     fun afHaltenSeit(von: String, jahre: String, top20: String, msci: String, spx: String): String
     fun afHaltenZeile(jahre: String, top20: String, msci: String, spx: String): String
@@ -3725,7 +3725,7 @@ interface Strings {
     val hlHinweis: String
     fun zuNaechster(datum: String): String
     // 5.93 maerkte
-    // Maerkte (0.76)
+    // Markets (0.76)
     val korbTitel: String
     fun korbName(i: Int): String
     fun korbSteigen(n: Int, m: Int): String
@@ -3742,7 +3742,7 @@ interface Strings {
     val stRendite: String
     val stMarktwert: String
     fun ipoErsterTag(p: String): String
-    // [Ausblick 0.70] Gesamtaussage
+    // [Ausblick 0.70] Overall outlook
     val agTitel: String
     val agInfo: String
     fun agQuelleZeile(name: String, gewicht: String, woechentlich: Boolean): String
@@ -3837,7 +3837,7 @@ interface Strings {
     fun afVorlageIdee(id: String): String
     fun afVorlageFehlt(id: String): String?
     fun afFeld(id: String): String
-    // [0.72] Waage und Indikatoren in der Zeile eines Werts
+    // [0.72] Scale and indicators in the row of a security
     fun afWaage(wert: Int): String
     fun afRsi(wert: String): String
     fun afLinieKurz(tage: Int, abstand: String): String
@@ -3921,9 +3921,9 @@ interface Strings {
     fun qzErwartet(wert: String): String
     fun qzVorjahr(wert: String): String
     fun qzUmsatz(wert: String): String
-    // 5.95 Lesemodus
+    // 5.95 Reading mode
     val lesemodusLeer: String
-    // 5.95 Gesamtstimmung
+    // 5.95 Overall sentiment
     val sgTitel: String
     val sgKachel: String
     val sgAnbieter: String
@@ -3940,7 +3940,7 @@ interface Strings {
     fun sgStand(datum: String): String
     fun sgFehlen(namen: String): String
 
-    // 5.95 Lizenzen
+    // 5.95 Licenses
     val lizenzenTitel: String
     val lizenzenHinweis: String
     val lizenzenFehlt: String
@@ -3966,7 +3966,7 @@ interface Strings {
     val nkWiKeine: String
     val nkWiHinweis: String
 
-    // 5.95 Quellen
+    // 5.95 Sources
     val q5Nicht: String
     val q5VxTitel: String
     fun q5VxVerhaeltnis(q: String): String
@@ -3993,7 +3993,7 @@ interface Strings {
     // 5.95 Long/Short
     fun opUsNotierung(kuerzel: String): String
 
-    // 5.95 Stimmrechte GB
+    // 5.95 Voting rights GB
     val srTitel: String
     val srKeine: String
     val srOhne: String
@@ -4008,12 +4008,12 @@ interface Strings {
     fun srPunkte(z: String): String
     val srHinweis: String
 
-    // 5.96 Labor
+    // 5.96 Lab
     val slRegelWaehlen: String
     val slKeineLinie: String
     fun slLinieSchalter(regel: String): String
 
-    // 5.96 Daten
+    // 5.96 Data
     fun hlUnter(p: String): String
     val hlUnveraendert: String
     fun hlMitNamen(n: Int, gesamt: Int): String
@@ -4021,7 +4021,7 @@ interface Strings {
     val hlKeineNamen: String
     val hlFonds: String
     val hlFondsHinweis: String
-    // 0.77 13F-Gesamtbild
+    // 0.77 13F overview
     fun g13Kopf(quartal: String): String
     val g13Halter: String
     fun g13Netto(kaeufer: Boolean): String
@@ -4048,7 +4048,7 @@ interface Strings {
     fun vmNettoOffen(schlecht: String?, gut: String?): String
     val vmRangErklaerung: String
 
-    // 5.96 Vergleich
+    // 5.96 Comparison
     fun vgMax(n: Int): String
     val vgSuche: String
     val vgAktienEtfs: String
@@ -4104,16 +4104,16 @@ interface Strings {
     val feedOhneFeeds: String
     val feedBuendel: String
 
-    // 5.96 Kongress
+    // 5.96 Congress
     val copyFormer: String
     val copyMitgliederNote: String
     fun kammerZeitraum(senat: Boolean, von: Int, bis: Int): String
     fun amtZeitraum(von: Int, bis: Int): String
 
-    // 5.97 Aufklappen
+    // 5.97 Expanding
     val aufZahlenHerkunft: String
 
-    // 5.97 Finanzen
+    // 5.97 Finances
     val finDivTitel: String
     val finDivJeAktie: String
     val finDivExTag: String
@@ -4131,7 +4131,7 @@ interface Strings {
     fun trErkMastodon(tag: String): String
     val trErkBluesky: String
 
-    // 5.97 Quartalszahlen
+    // 5.97 Quarterly results
     fun qzUhrKurz(art: Int, von: String?, bis: String?): String?
     fun qzUhrLang(art: Int, von: String?, bis: String?): String
     fun qzZeitTag(zeit: String, versatz: Int): String
@@ -4184,13 +4184,13 @@ interface Strings {
     fun qzbHaeuser(namen: String): String
     val qzbVonWemText: String
     val qzbYahooFehlt: String
-    // 0.68 Finanzen
+    // 0.68 Finances
     fun finErklaerung(label: String): String?
     val finUmsatzSchaetzungErklaerung: String
     val finQuartal: String
     val finJahr: String
     val finAbweichung: String
-    // 0.68 Stimmung und Lager
+    // 0.68 Sentiment and stocks
     val sgKurz: String
     val sgRechnungTitel: String
     val sgRechnung: String
@@ -4206,10 +4206,10 @@ interface Strings {
     val smKeineKurse: String
     fun smNochNicht(datum: String): String
 
-    // 0.68 Strategietest
+    // 0.68 Strategy test
     fun slRegelKurz(art: String, a: Int, b: Int, n: Int): String
 
-    // 0.68 Suchverlauf
+    // 0.68 Search history
     val svLoeschen: String
     val svVerlauf: String
     val svAus: String
@@ -4217,7 +4217,7 @@ interface Strings {
     val kgvVerlust: String
     fun svEntfernen(name: String): String
 
-    // 0.68 Tagesrueckblick und Mitteilungen
+    // 0.68 Daily review and notifications
     val rbUhrzeit: String
     fun rbEinleitungDepot(ton: String, hoch: Boolean, prozent: String): String
     val rbVeraenderung: String
@@ -4246,7 +4246,7 @@ interface Strings {
     val ipoVolumenProspekt: String
     fun ipoWeitere(n: Int): String
     fun ipoDavonSpac(n: Int): String
-    // 0.76: weitere Alarmarten, Bewegung zu den Zahlen, Dividendenserie
+    // 0.76: further alert types, movement on the results, dividend streak
     fun alertArtText(tag: String, extra: String, price: String): String
     val zrTitel: String
     fun zrErwartet(straddle: Boolean): String
@@ -4265,7 +4265,7 @@ interface Strings {
     val finDiv5J: String
     fun nkErhoeht(pct: String): String
 
-    // 0.76: Signale, Meldeverzug, Kongress-Flow, Insiderliste, POTUS
+    // 0.76: signals, reporting delay, Congress flow, insider list, POTUS
     val sigTitel: String
     val sigKeine: String
     val sgInsider: String
@@ -4312,7 +4312,7 @@ interface Strings {
     val vbKurs: String
     fun vbStufen(tage: Int, hoch: Int, ab: Int): String
     fun vbAbweichung(wert: String): String
-    // richtung: -1 Kurs unter dem Median, 0 am Median, 1 darueber
+    // richtung: -1 price below the median, 0 at the median, 1 above it
     fun vbKursMedian(prozent: String, richtung: Int): String
     fun vbImPlus(n: Int): String
     fun vbImMinus(n: Int): String
@@ -4340,7 +4340,7 @@ interface Strings {
     val kgvSchnitt: String
     fun kgvSchnittHinweis(jahr: Int, prozent: String, jahre: Int, ueber: Boolean): String
     fun kgvSchnittGerechnet(jahr: Int, prozent: String, jahre: Int): String
-    // Marktmacht, Branchen, Vorschlagsdepot (0.77)
+    // Market power, industries, suggested portfolio (0.77)
     val mmTitel: String
     fun mmStufe(s: String): String
     val mmErklaerung: String
@@ -4382,7 +4382,7 @@ interface Strings {
     fun pdNeu(anzahl: Int): String
     fun pdZuletzt(datum: String): String
     fun pdAnzahl(n: Int): String
-    // Offene US-Register: Studien, Fahrzeug- und Produktrueckrufe (0.77)
+    // Open US registers: studies, vehicle and product recalls (0.77)
     val rgStudienTitel: String
     fun rgStudienLaufend(n: Int): String
     fun rgPhase(n: Int): String
@@ -4405,7 +4405,7 @@ interface Strings {
     fun rgProdukteKern(n: Int): String
     val rgProdukteInfo: String
     val rgBeschwerdenTitel: String
-    // 0.77: Begriffe, seltene Kaeufe, Konvergenz, Insider-Simulator
+    // 0.77: terms, rare purchases, convergence, insider simulator
     val wdClusterMedianInfo: String
     val wdPutErklaerung: String
     val skTitel: String
@@ -4431,7 +4431,7 @@ interface Strings {
     val wsKeine: String
     fun wsHinweis(seit: String, kosten: Boolean): String
 
-    // 0.77 Warnzeichen und Übernahmen aus den 8-K-Meldungen
+    // 0.77 Warning signs and takeovers from the 8-K filings
     val achtInfoWarn: String
     val achtInfoDeal: String
     fun achtWarnTitel(n: Int): String
@@ -4453,12 +4453,12 @@ interface Strings {
     fun achtKorrekturDetail(von: Int, bis: Int): String
     fun achtInsolvenzDetail(kapitel: Int): String
     fun achtAbschreibungDetail(betrag: String): String
-    // Seit 0.77: Widgets Meistgekauft (13F) und Haus-Rangliste
+    // Since 0.77: widgets most bought (13F) and House ranking
     fun widgetZufluss(betrag: String): String
     fun widgetGekauftStand(quartal: String): String
     val widgetGekauftLeer: String
     val widgetTrefferanteil: String
-    // Seit 0.77: Widgets zu Konvergenz, seltenen Kaeufen, Insider-Simulator, Vorschlagsdepot, Branchen, Warnzeichen, Praesidialdokumenten
+    // Since 0.77: widgets for convergence, rare purchases, insider simulator, suggested portfolio, industries, warning signs, presidential documents
     fun widgetKonvergenzStand(bis: String): String
     fun widgetSeltenStand(bis: String): String
     val widgetSeltenLeer: String
@@ -4482,7 +4482,7 @@ interface Strings {
     fun widgetSimSeit(jahr: String): String
     val widgetSimSchlechtester: String
 
-    // Optionsrechner: Erwartung, Kernaussage, Kauf
+    // Option calculator: expectation, key statement, purchase
     val orErwartung: String
     fun orErw(key: String): String
     val orAnpassen: String
@@ -4504,7 +4504,7 @@ interface Strings {
     val orKernVerlustUnbegrenzt: String
     fun orErkl(key: String): String
 
-    // Glocke je Wertpapier (0.77)
+    // Bell per security (0.77)
     fun glockeGruppe(gruppe: String): String
     fun glockeArt(art: String): String
     fun glockeArtKurz(art: String): String
@@ -4520,7 +4520,7 @@ interface Strings {
     val glockeAus: String
     fun alertNeuText(tag: String, extra: String, price: String): String
     fun glockeWeitere(n: Int): String
-    // Feste, kurze Bezeichnungen der Widgets (Zeilen brechen dort nie um)
+    // Fixed, short labels of the widgets (lines never wrap there)
     fun widgetGrundName(schluessel: String, name: String): String
     fun widgetLageName(key: String, zusatz: String): String
     fun widgetCheckName(regel: String): String
@@ -4528,7 +4528,7 @@ interface Strings {
     val widgetStufeGut: String
     val widgetKeineDaten: String
     val widgetZuWenigPositionen: String
-    // Verkaufte Optionen (0.77)
+    // Sold options (0.77)
     val shVerkauft: String
     fun shGeschaeft(eroeffnung: Boolean): String
     val shAusgleichJeStueck: String
@@ -4549,7 +4549,7 @@ interface Strings {
     val shZurueckkaufen: String
     fun shNurGebunden(n: String): String
     val orAusfuehren: String
-    // Selbst anstossen (Profil, Zugaenge)
+    // Trigger it yourself (profile, access credentials)
     val anTitel: String
     val anUntertitel: String
     val anGruppeLaden: String
@@ -4569,7 +4569,7 @@ interface Strings {
     fun anBis(datum: String): String
     fun anMonate(n: Int): String
     fun anOffen(n: Int): String
-    // Finder-Rueckblick: Abdeckung der damaligen Mitglieder (jahre: Jahr zu Anteil, erstes und letztes Jahr)
+    // Finder review: coverage of the members at that time (jahre: year to share, first and last year)
     fun afRueckblickAbdeckung(schnitt: String, jahre: List<Pair<String, String>>, voll: Boolean): String
     // [Laender Historie 0.78]
     val histTitel: String
@@ -4615,7 +4615,7 @@ interface Strings {
     val globusLegHaus: String
     val globusLegAktien1870: String
     val globusLegAktien1950: String
-    // Rezessionswahrscheinlichkeit der New York Fed (Fruehsignale im Ausblick)
+    // Recession probability of the New York Fed (early signals in the outlook)
     val nyName: String
     fun nySatz(stufe: Int, monat: String): String
     fun nyBilanz(schwelle: String, treffer: Int, von: Int, fehlalarme: Int, abJahr: Int): String
@@ -4636,14 +4636,14 @@ interface Strings {
     val tlBeispiele: String
     fun tlAktien(n: Int): String
     fun tlNeu(n: Int): String
-    // Terminmaerkte gegen das ganze Archiv der CFTC
+    // Futures markets against the whole CFTC archive
     fun cotSeit(hoch: Boolean, long: Boolean, seit: String, rekord: Boolean): String
     fun cotRang(rang: Int, abJahr: Int): String
     fun cotWeitere(n: Int): String
     fun cotWeitereUnter(auffaellig: Int): String
-    // Hoechster oder tiefster Stand seit (alle langen Reihen)
+    // Highest or lowest level since (all long series)
     fun standSeit(hoch: Boolean, seit: String, rekord: Boolean): String
-    // Muster der Vergangenheit im Ausblick
+    // Patterns of the past in the outlook
     val vmTitel: String
     fun vmIndex(id: String): String
     fun vmZyklusName(jahr: Int): String
@@ -4663,7 +4663,7 @@ interface Strings {
     val vmBaerOffen: String
     val vmBaerEinheit: String
 
-    // [0.78] Historische Annahmen der Rechner, Messung des Rezessionssignals und des Kreditanstiegs
+    // [0.78] Historical assumptions of the calculators, measurement of the recession signal and the credit growth
     val hrAnnahmen: String
     val hrEigene: String
     val hrWelt: String
@@ -4697,7 +4697,7 @@ interface Strings {
     val kursOhneLauf: String
     fun kursLetzterStand(datum: String): String
     fun kursKennzahlenStand(datum: String): String
-    // [Waehrung und Kaufkraft 0.78]
+    // [Currency and purchasing power 0.78]
     val kkTitel: String
     val kkKaufkraft: String
     val kkPreisniveau: String
@@ -4767,17 +4767,17 @@ interface Strings {
     val globusLegKkp: String
     val globusLegHdi: String
     val globusLegGini: String
-    // Optionen verkaufen und Optionszeilen
+    // Selling options and option rows
     val ozErklaerung: String
     fun ozFaellig(tag: String): String
     val ozErtragJahr: String
     val ozAbstandKurs: String
     val ozGehandelt: String
     fun ozSeite(seite: String): String
-    // Suche: Gruppen der Rohstoffe, Waehrungspaare und Kryptowerte (Schluessel aus Suchgruppen)
+    // Search: groups of commodities, currency pairs and crypto assets (keys from Suchgruppen)
     fun suGruppe(key: String): String
     val suGruppeTitel: String
-    // Krypto entdecken: Listen (Schluessel aus Suchgruppen.KryptoListe)
+    // Discover crypto: lists (keys from Suchgruppen.KryptoListe)
     fun kyListe(key: String): String
     fun kyListeTitel(key: String, woche: Boolean): String
     val kyTag: String
@@ -4785,9 +4785,9 @@ interface Strings {
     val kyUnterHoch: String
     val kyBitcoinAnteil: String
     fun kyBitcoinAnteilHinweis(anzahl: Int): String
-    // 0.78 Rohstoffe: Fuer und Wider, Signale, Optionshandel, Terminkurve, Oel weltweit (i18n/RohstoffLageTexte.kt)
+    // 0.78 Commodities: pros and cons, signals, options trading, futures curve, oil worldwide (i18n/RohstoffLageTexte.kt)
     fun roh(key: String, w: List<String> = emptyList()): String
-    // 0.78 Umschichten mit Schwelle, Rueckgaenge der Performance, Stabilitaet der Bilanz
+    // 0.78 Rebalancing with a threshold, drawdowns of the performance, stability of the balance sheet
     val umJede: String
     val umAbSchwelle: String
     val umNoetig: String
@@ -4805,15 +4805,15 @@ interface Strings {
     fun stabSatz(key: String, wert: String): String
     fun stabNegativ(key: String): String
     fun stabSchwelle(key: String): String
-    // 0.78 Aktienfinder: Auswahlraster (Anteil des Markts, die n hoechsten oder niedrigsten, mindestens n von m, Rangsumme)
+    // 0.78 Stock finder: selection grid (share of the market, the n highest or lowest, at least n of m, rank sum)
     val afRangsumme: String
     fun afMindestens(n: Int, m: Int): String
     fun afFeldAnteil(feld: String, anteil: String, oben: Boolean): String
     fun afFeldSpitze(feld: String, n: Int, oben: Boolean): String
     fun afUnterHoch52(abstand: String): String
-    // 0.78 Marktzeichen: Vierer-Indikator, Bodenzeichen, VIX-Abstand, Squeeze (i18n/MarktzeichenTexte.kt)
+    // 0.78 Market signs: four-part indicator, bottom signs, VIX spread, squeeze (i18n/MarktzeichenTexte.kt)
     fun mz(key: String, w: List<String> = emptyList()): String
-    // [0.78] Levermann-Punkte, Typ nach Lynch, faires KGV und Ertragswert ohne Wachstum
+    // [0.78] Levermann points, type after Lynch, fair P/E and earnings value without growth
     val levTitel: String
     fun levSatz(punkte: String, dafuer: Int, dagegen: Int): String
     fun levKaufAb(ab: Int, gross: Boolean): String
@@ -4874,31 +4874,31 @@ interface Strings {
     val rhGerollt: String
     val rhNachAndienung: String
     fun rhFrage(alt: String, neu: String, datum: String): String
-    // 0.78 Phasenzaehler, Kurs und Umsatz, 16-Wochen-Rhythmus, Schuldentragfaehigkeit (i18n/MarktLaenderTexte.kt)
+    // 0.78 Phase counter, price and volume, 16-week rhythm, debt sustainability (i18n/MarktLaenderTexte.kt)
     fun ml(key: String, w: List<String> = emptyList()): String
-    // 0.78 Zusatz der Mitteilung zu einer nachgeholten Order oder Sparplan-Ausfuehrung
+    // 0.78 Addition to the notification on a caught-up order or savings plan execution
     fun nhAm(zeit: String): String
-    // 0.78 Signale und Blaetter mit gleichem Fenster: Insider-Trend der Zeile, aeltere Meldungen, Fenster der Konvergenz
+    // 0.78 Signals and sheets with the same window: insider trend of the line, older filings, window of the convergence
     fun itTitelTage(tage: Int): String
     fun vdZusammenfassungAelter(kaeufe: Int, kaufBetrag: String, verkaeufe: Int, verkaufBetrag: String): String
     fun kvFensterBis(tage: Int, bis: String): String
     val whZwoelfMonate: String
-    // 0.78 Verweise: News-Reiter „Trump“, „Was wäre, wenn“ vom Wert, Glocke an Terminzeilen
+    // 0.78 References: news tab „Trump“, „Was wäre, wenn“ from the security, bell on event lines
     val trumpMarktreaktion: String
     val abhWasWaereDepot: String
     val glockeTermin: String
-    // 0.78 Angleichungen der Wertseite: Optionshandel aus offenen Kontrakten, Volatilitaet eines Hausscheins
+    // 0.78 Alignments of the security page: options trading from open interest, volatility of a bank-issued certificate
     fun crOptionenOffen(long: String): String
     val modellVol: String
     val gsrTrend: String
     fun stabGrund(key: String): String
-    // 0.78: Bollinger und RSI nennen in der Trefferbilanz, welches Ereignis gezaehlt wird
+    // 0.78: Bollinger and RSI name in the hit record which event is counted
     fun p1BilanzGemessen(art: String): String
-    // 0.78 Depot, Analytics und Depot-Werkzeuge (i18n/DepotTexte.kt)
+    // 0.78 Portfolio, Analytics and portfolio tools (i18n/DepotTexte.kt)
     fun dp(key: String, w: List<String> = emptyList()): String
-    // 0.78: Schalter in der Quellenliste der Nachrichten, nur auf Englisch sichtbar
+    // 0.78: switch in the source list of the news, visible only in English
     val newsNurEnglisch: String
-    // 0.78 Strategietest: Ausstieg, Kennzahlen je Geschaeft, weitere Regeln, andere Werte
+    // 0.78 Strategy test: exit, metrics per trade, further rules, other securities
     fun slRegelInfo(art: String): String
     val slAusstieg: String
     fun slAusstiegName(art: String, wert: Int, stopp: Int): String
@@ -4918,16 +4918,16 @@ interface Strings {
     fun slAndereKern(besser: Int, alle: Int): String
     val slAndereSpalte: String
     val slAndereKeine: String
-    // 0.78 Regel-Glocke, ATR-Abstand, Stopp mit Ziel, Auswertung der Geschaefte (i18n/StrategieTexte.kt)
+    // 0.78 Rule bell, ATR distance, stop with target, evaluation of the trades (i18n/StrategieTexte.kt)
     fun st(key: String, w: List<String> = emptyList()): String
-    // 0.78 Prognosemaerkte: Auswahl „Wichtigste“
+    // 0.78 Prediction markets: selection „Wichtigste“
     val pmWichtigste: String
     val pmWichtigsteAus: String
-    // 0.78 Werkzeug Neue Analystenstufen (i18n/StufenTexte.kt)
+    // 0.78 Tool new analyst ratings (i18n/StufenTexte.kt)
     fun su(key: String, w: List<String> = emptyList()): String
-    // 0.78 Kursmuster im Aktienfinder (i18n/KursmusterTexte.kt) und Risikoregeln (i18n/RisikoTexte.kt)
+    // 0.78 Price patterns in the stock finder (i18n/KursmusterTexte.kt) and risk rules (i18n/RisikoTexte.kt)
     fun km(key: String, w: List<String> = emptyList()): String
     fun ri(key: String, w: List<String> = emptyList()): String
-    // 0.78 Abgleich mit dem Flex-Bericht (i18n/FlexTexte.kt)
+    // 0.78 Sync with the Flex report (i18n/FlexTexte.kt)
     fun flex(key: String, w: List<String> = emptyList()): String
 }

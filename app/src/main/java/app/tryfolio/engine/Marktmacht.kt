@@ -3,38 +3,38 @@ package app.tryfolio.engine
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-// Marktmacht (0.77): wie gut eine Firma ihre Stellung gegen Wettbewerber haelt, genaehert aus Kennzahlen. Drei Bausteine,
-// jeder 0 bis 100 Punkte, aus den Jahresabschluessen im Speicher des Aktienfinders (FinderBilanz) und dem Katalog:
-//  - Marktstellung: Umsatzanteil an der Branche des Katalogs (Rang und Konzentration der drei Groessten);
-//  - Preismacht: Bruttomarge, sonst operative Marge, gegen den Median der Branche;
-//  - Bestaendigkeit: niedrigste Kapitalrendite der Jahre und Schwankung der operativen Marge.
-// Die Hoehe von Eigenkapitalrendite und Gewinnmarge im letzten Jahr misst die Qualitaet; der Marktmacht misst Stellung in
-// der Branche und Dauer. Fehlt die Grundlage eines Bausteins, zaehlt er nicht (nichts wird geraten). Reine Rechnung.
+// Market power (0.77): how well a company holds its position against competitors, approximated from metrics. Three building blocks,
+// each 0 to 100 points, from the annual statements in the stock finder's storage (FinderBilanz) and the catalog:
+//  - Market position: revenue share of the catalog's industry (rank and concentration of the three largest);
+//  - Pricing power: gross margin, otherwise operating margin, against the industry median;
+//  - Durability: lowest return on capital across the years and fluctuation of the operating margin.
+// The level of return on equity and profit margin in the last year measures quality; market power measures position in
+// the industry and duration. If the basis of a building block is missing, it does not count (nothing is guessed). Pure calculation.
 object Marktmacht {
 
     enum class Teil { STELLUNG, PREISMACHT, BESTAENDIGKEIT }
 
     enum class Stufe { HOCH, MITTEL, GERING }
 
-    // Stufen nach dem Schnitt der vorhandenen Bausteine; ab zwei Bausteinen.
+    // Levels by the average of the available building blocks; from two building blocks.
     const val HOCH_AB = 62.0
     const val MITTEL_AB = 42.0
 
-    // Mindestens so viele Werte einer Branche braucht ein Vergleich (Median, Umsatzanteil).
+    // A comparison (median, revenue share) needs at least this many securities of an industry.
     const val MIN_VERGLEICH = 5
 
-    // Der Umsatzanteil gilt, wenn der Umsatz fuer mindestens diesen Anteil der Katalogwerte der Branche vorliegt:
-    // sonst waere der Anteil am Rest groesser als an der ganzen Branche.
+    // The revenue share applies if revenue is available for at least this fraction of the industry's catalog securities:
+    // otherwise the share of the rest would be larger than that of the whole industry.
     const val ABDECKUNG = 0.6
 
-    // Die Bestaendigkeit braucht mindestens drei Jahre.
+    // Durability needs at least three years.
     const val MIN_JAHRE = 3
 
-    // Steuersatz der Kapitalrendite, wenn der Abschluss keinen plausiblen nennt.
+    // Tax rate of the return on capital if the statement names no plausible one.
     private const val STEUER = 0.21
 
-    // Ein Wert mit den Reihen aus seinen Jahresabschluessen: Umsatz des juengsten Jahres in Euro, je Jahr Bruttomarge,
-    // operative Marge und Kapitalrendite nach Steuern (alle in Prozent, aelteste zuerst).
+    // A security with the series from its annual statements: revenue of the latest year in euros, per year gross margin,
+    // operating margin and return on capital after tax (all in percent, oldest first).
     class Eingabe(
         val symbol: String,
         val branche: String,
@@ -46,16 +46,16 @@ object Marktmacht {
 
     data class Stellung(val anteil: Double, val rang: Int, val von: Int)
 
-    // Zahlen hinter den Punkten, fuer die Begruendung.
+    // Numbers behind the points, for the justification.
     data class Angaben(
         val stellung: Stellung? = null,
-        // Preismacht: Marge (Mittel der Jahre) und Median der Branche; brutto sagt, welche Marge
+        // Pricing power: margin (average of the years) and industry median; brutto says which margin
         val brutto: Boolean = true,
         val marge: Double? = null,
         val branchenMarge: Double? = null,
         val jahreUeber: Int = 0,
         val jahre: Int = 0,
-        // Bestaendigkeit: niedrigste Kapitalrendite, Zahl der Jahre, ob die Marge ruhig blieb
+        // Durability: lowest return on capital, number of years, whether the margin stayed calm
         val renditeMin: Double? = null,
         val renditeJahre: Int = 0,
         val margeRuhig: Boolean? = null,
@@ -65,21 +65,21 @@ object Marktmacht {
 
     private fun begrenzen(v: Double) = v.coerceIn(0.0, 100.0)
 
-    // Marktstellung: 10 % Umsatzanteil geben 50 Punkte, jede Verdopplung 22 mehr; als Oligopol (unter den drei Groessten,
-    // die drei zusammen mit mindestens 60 %) acht Punkte dazu.
+    // Market position: 10 % revenue share gives 50 points, each doubling 22 more; as oligopoly (among the three largest,
+    // the three together with at least 60 %) eight points extra.
     fun stellungPunkte(anteil: Double, rang: Int, spitze3: Double): Double {
         if (!(anteil > 0)) return 0.0
         val oligopol = if (rang <= 3 && spitze3 >= 60.0) 8.0 else 0.0
         return begrenzen(50.0 + 22.0 * ln(anteil / 10.0) / ln(2.0) + oligopol)
     }
 
-    // Preismacht: gleich dem Median 50 Punkte, je Prozentpunkt darueber zwei mehr.
+    // Pricing power: equal to the median 50 points, two more per percentage point above.
     fun preisPunkte(marge: Double, median: Double): Double = begrenzen(50.0 + (marge - median) * 2.0)
 
-    // Kapitalrendite: niedrigste Jahresrendite 20 % und mehr geben 100 Punkte, 0 oder weniger null.
+    // Return on capital: lowest annual return of 20 % and more gives 100 points, 0 or less gives zero.
     fun renditePunkte(niedrigste: Double): Double = begrenzen(niedrigste * 5.0)
 
-    // Schwankung der operativen Marge: Variationskoeffizient 0 gibt 100 Punkte, 0,5 und mehr null; ohne Gewinn null.
+    // Fluctuation of the operating margin: coefficient of variation 0 gives 100 points, 0.5 and more zero; without profit zero.
     fun ruhePunkte(marge: List<Double>): Double {
         val m = marge.average()
         if (!(m > 0)) return 0.0
@@ -87,7 +87,7 @@ object Marktmacht {
         return begrenzen(100.0 - streu / m * 200.0)
     }
 
-    // Reihen aus den Jahresabschluessen. euroJe: Einheiten der Berichtswaehrung je Euro (null: Umsatz unbekannt).
+    // Series from the annual statements. euroJe: units of the reporting currency per euro (null: revenue unknown).
     fun eingabe(symbol: String, branche: String, jahre: List<Qualitaet.Jahr>, euroJe: Double?): Eingabe {
         val mitUmsatz = jahre.filter { (it.umsatz ?: 0.0) > 0 }
         val brutto = mitUmsatz.mapNotNull { j -> j.bruttogewinn?.let { it / j.umsatz!! * 100.0 } }.filter { it.isFinite() && it <= 100.0 }
@@ -110,9 +110,9 @@ object Marktmacht {
 
     private class Branche(val stellung: Map<String, Stellung>, val spitze3: Double, val medianBrutto: Double?, val medianBetrieb: Double?)
 
-    // Bewertet alle Werte. mitglieder: Zahl der Katalogwerte je Branche (fuer die Abdeckung des Umsatzanteils); fehlt eine
-    // Branche, zaehlen die Werte mit Umsatz selbst. Der Vergleich gilt je Branche ueber alle uebergebenen Werte, deshalb
-    // das ganze bekannte Universum uebergeben, nicht nur den gewaehlten Markt.
+    // Rates all securities. mitglieder: number of catalog securities per industry (for the coverage of the revenue share); if an
+    // industry is missing, the securities with revenue count themselves. The comparison is per industry across all passed securities,
+    // so pass the whole known universe, not just the selected market.
     fun auswerten(eingaben: Collection<Eingabe>, mitglieder: Map<String, Int> = emptyMap()): Map<String, Ergebnis> {
         val branchen = eingaben.filter { it.branche.isNotBlank() }.groupBy { it.branche }.mapValues { (b, l) ->
             val umsaetze = l.filter { (it.umsatz ?: 0.0) > 0 }.sortedByDescending { it.umsatz }
@@ -135,7 +135,7 @@ object Marktmacht {
                 teile[Teil.STELLUNG] = stellungPunkte(s.anteil, s.rang, b.spitze3)
                 angaben = angaben.copy(stellung = s)
             }
-            // Bruttomarge, wo Wert und Branche sie fuehren, sonst die operative Marge
+            // Gross margin where security and industry report it, otherwise the operating margin
             val vergleich: Triple<List<Double>, Double?, Boolean> = when {
                 e.brutto.size >= 2 && b.medianBrutto != null -> Triple(e.brutto, b.medianBrutto, true)
                 e.betrieb.size >= 2 && b.medianBetrieb != null -> Triple(e.betrieb, b.medianBetrieb, false)
@@ -147,8 +147,8 @@ object Marktmacht {
                 teile[Teil.PREISMACHT] = preisPunkte(mittel, median)
                 angaben = angaben.copy(brutto = brutto, marge = mittel, branchenMarge = median, jahreUeber = reihe.count { it > median }, jahre = reihe.size)
             }
-            // [RM-21] Bei Banken und Versicherern sagt die Kapitalrendite aus EBIT und Bilanzsumme nichts (Einlagen sind keine Schulden im
-            // Sinn der Formel): dort zaehlt nur die Ruhe der Marge
+            // [RM-21] For banks and insurers the return on capital from EBIT and total assets says nothing (deposits are not debt in the
+            // sense of the formula): there only the calmness of the margin counts
             val ohneKapitalrendite = !Aktienfinder.mitBilanz(e.branche)
             if (e.betrieb.size >= MIN_JAHRE && (ohneKapitalrendite || e.rendite.size >= MIN_JAHRE)) {
                 val ruhe = ruhePunkte(e.betrieb)
@@ -167,7 +167,7 @@ object Marktmacht {
         }.toMap()
     }
 
-    // Stufe aus dem Schnitt; mit nur einem Baustein keine.
+    // Level from the average; none with only one building block.
     fun stufe(punkte: Double, bausteine: Int): Stufe? = when {
         bausteine < 2 -> null
         punkte >= HOCH_AB -> Stufe.HOCH

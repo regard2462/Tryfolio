@@ -6,10 +6,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.86] Rechnungslegung einer Firma bei der SEC: zwei kleine Abrufe (companyconcept der Bilanzsumme, erst us-gaap, dann ifrs-full)
-// statt der ganzen companyfacts-Datei. Eine Antwort heisst, der Namensraum kommt bei der Firma vor; 404 heisst, er fehlt. Laeuft ueber
-// FirmaSec (Kennung mit Kontakt, hoechstens fuenf Abrufe je Sekunde, keine Abrufe waehrend einer Sperre nach 403 oder 429). Ergebnisse
-// bleiben einen Tag im Speicher, auch "unbekannt" (beide 404); Netzfehler und Sperren werden nicht gemerkt.
+// [0.86] A company's accounting standards at the SEC: two small fetches (companyconcept of total assets, first us-gaap, then ifrs-full)
+// instead of the whole companyfacts file. A response means the namespace occurs for the company; 404 means it is missing. Runs via
+// FirmaSec (identifier with contact, at most five fetches per second, no fetches during a block after 403 or 429). Results
+// stay in memory for one day, including "unknown" (both 404); network errors and blocks are not remembered.
 object RechnungslegungAbruf {
     private val sperre = Mutex()
     private val speicher = ConcurrentHashMap<String, Pair<Long, Rechnungslegung.Standard>>()
@@ -18,7 +18,7 @@ object RechnungslegungAbruf {
 
     suspend fun standard(cik: String, kennung: String, jetzt: Long = System.currentTimeMillis()): Rechnungslegung.Standard? = sperre.withLock {
         speicher[cik]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { return@withLock it.second }
-        // null: keine Antwort (Fehler, Sperre); false: 404; true: vorhanden
+        // null: no response (error, block); false: 404; true: present
         suspend fun da(namensraum: String): Boolean? {
             val a = try {
                 FirmaSec.anfrage(Historie078.conceptAdresse(cik, namensraum, "Assets"), kennung, max = MAX_BYTES)

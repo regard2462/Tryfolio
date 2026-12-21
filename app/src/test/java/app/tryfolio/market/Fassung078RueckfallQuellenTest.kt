@@ -23,17 +23,17 @@ import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-// 0.78: Tiingo und Twelve Data als Rueckfaelle mit Schluessel der Person (Attrappen-Antworten nach dem Aufbau der
-// Dokumentation, gegen die echten Dienste lief nichts), Reihenfolge der Kette, FRED ohne Zwischenspeicher mit Zitierung
-// und GDPNow aus der Tabelle der Atlanta Fed.
+// 0.78: Tiingo and Twelve Data as fallbacks with the person's key (mock responses following the layout of the
+// documentation, nothing ran against the real services), order of the chain, FRED without cache with citation
+// and GDPNow from the Atlanta Fed table.
 class Fassung078RueckfallQuellenTest {
     private val tag = 86_400_000L
     private fun epoch(j: Int, m: Int, t: Int) = LocalDate.of(j, m, t).toEpochDay()
 
-    // 12.11.2026, 12 Uhr UTC
+    // 12.11.2026, 12:00 UTC
     private val mittag = epoch(2026, 11, 12) * tag + 12 * 3_600_000L
 
-    // Anbieter im Test: antwortet je Adresse, merkt sich Adressen und Kopfzeilen
+    // Provider in the test: answers per address, remembers addresses and headers
     private class Netz(var antwort: (String) -> MarketApi.Antwort) {
         val adressen = ArrayList<String>()
         val koepfe = ArrayList<Map<String, String>>()
@@ -44,7 +44,7 @@ class Fassung078RueckfallQuellenTest {
 
     // ---------------------------------------------------------------- Tiingo
 
-    // Unbereinigte Kurse; am 09.11. ein Split 4:1 und am 05.11. sowie 10.11. Dividenden
+    // Unadjusted prices; on 09.11. a split 4:1 and on 05.11. and 10.11. dividends
     private val tiingoKerzen = """[
         {"date":"2026-11-05T00:00:00.000Z","close":400.0,"high":405.0,"low":395.0,"open":398.0,"volume":1000,"adjClose":99.0,"divCash":0.8,"splitFactor":1.0},
         {"date":"2026-11-06T00:00:00.000Z","close":404.0,"high":406.0,"low":399.0,"open":400.0,"volume":1200,"adjClose":100.0,"divCash":0.0,"splitFactor":1.0},
@@ -60,10 +60,10 @@ class Fassung078RueckfallQuellenTest {
             "https://api.tiingo.com/tiingo/daily/AAPL/prices?startDate=2006-11-17&endDate=2026-11-12",
             TiingoKurse.kerzenAdresse("AAPL", heute - TiingoKurse.VERLAUF_TAGE, heute),
         )
-        // Schluessel nur in der Kopfzeile, nie in der Adresse
+        // Key only in the header, never in the address
         assertEquals(mapOf("Authorization" to "Token geheim"), TiingoKurse.kopf("geheim"))
         assertFalse(TiingoKurse.kerzenAdresse("AAPL", 0, 1).contains("geheim"))
-        // Gattungen mit Bindestrich wie bei der App, nichts ausser US-Werten
+        // Share classes with hyphen as in the app, nothing but US securities
         assertEquals("BRK-B", TiingoKurse.ticker("BRK-B"))
         for (s in listOf("SAP.DE", "^GSPC", "EURUSD=X", "BTC-USD", "MOEX:GAZP", "aapl", "", "ABCDEF")) assertNull(s, TiingoKurse.ticker(s))
     }
@@ -72,21 +72,21 @@ class Fassung078RueckfallQuellenTest {
     fun tiingoKerzenMitSplitUndDividende() {
         val r = TiingoKurse.lesen(tiingoKerzen)!!
         assertEquals(5, r.kerzen.size)
-        // Kurse vor dem Split durch vier, Stueckzahl mal vier
+        // Prices before the split divided by four, share count times four
         assertEquals(Candle(epoch(2026, 11, 5) * tag + 5 * 3_600_000L, 99.5, 101.25, 98.75, 100.0, 4000.0), r.kerzen[0])
         assertEquals(101.0, r.kerzen[1].close, 1e-9)
         assertEquals(101.0, r.kerzen[2].close, 1e-9)
         assertEquals(4400.0, r.kerzen[2].volume, 1e-9)
         assertEquals(105.0, r.kerzen[4].close, 1e-9)
         assertTrue(r.kerzen.zipWithNext().all { (a, b) -> a.t < b.t })
-        // Dividenden auf heutige Stueckzahl gerechnet
+        // Dividends calculated to today's share count
         assertEquals(listOf(MarketApi.DividendEvent(epoch(2026, 11, 5) * tag, 0.2), MarketApi.DividendEvent(epoch(2026, 11, 10) * tag, 0.25)), r.dividenden)
         assertEquals(listOf(Splits.Split(epoch(2026, 11, 9) * tag, 4.0, 1.0)), r.splits)
-        // Umgekehrter Split 1:10
+        // Reverse split 1:10
         val rueck = TiingoKurse.lesen("""[{"date":"2026-11-09","close":50.0,"splitFactor":0.1},{"date":"2026-11-10","close":51.0}]""")!!
         assertEquals(Splits.Split(epoch(2026, 11, 9) * tag, 1.0, 10.0), rueck.splits.single())
         assertEquals(1.0, rueck.splits.single().verhaeltnis * 10.0, 1e-9)
-        // Kein Fehlerobjekt als Reihe, keine Seite; bekannter Wert ohne Kerzen: leer
+        // No error object as series, no page; known security without candles: empty
         assertNull(TiingoKurse.lesen("""{"detail":"Invalid token."}"""))
         assertNull(TiingoKurse.lesen("<html>"))
         assertTrue(TiingoKurse.lesen("[]")!!.kerzen.isEmpty())
@@ -104,7 +104,7 @@ class Fassung078RueckfallQuellenTest {
         assertEquals("USD", q.nativeCurrency)
         assertEquals("Token geheim", netz.koepfe[0]["Authorization"])
         assertTrue(netz.adressen[0].startsWith("https://api.tiingo.com/tiingo/daily/AAPL/prices?startDate="))
-        // Alles aus derselben gemerkten Antwort: ein einziger Abruf
+        // All from the same remembered response: a single fetch
         assertEquals(2, quelle.dividenden("AAPL").size)
         assertEquals(1, quelle.splits("AAPL").size)
         assertEquals(5, quelle.kerzen("AAPL", "1y", "1d").candles.size)
@@ -112,7 +112,7 @@ class Fassung078RueckfallQuellenTest {
         assertEquals(5, quelle.kerzenZwischen("AAPL", mittag - 30 * tag, mittag, "1d").candles.size)
         assertEquals(1, quelle.splitsOderNull("AAPL")!!.size)
         assertEquals(1, netz.adressen.size)
-        // Kein Intraday, nichts ausserhalb des Verlaufs, keine Werte anderer Boersen
+        // No intraday, nothing outside the history, no securities of other exchanges
         assertTrue(quelle.kerzen("AAPL", "1d", "2m").candles.isEmpty())
         assertTrue(quelle.kerzen("AAPL", "max", "1wk").candles.isEmpty())
         assertTrue(quelle.kurse(listOf("SAP.DE")).isEmpty())
@@ -128,14 +128,14 @@ class Fassung078RueckfallQuellenTest {
         assertTrue(quelle.kurse(listOf("AAPL")).isEmpty())
         assertNull(quelle.splitsOderNull("AAPL"))
         assertEquals(0, netz.adressen.size)
-        // 401: Schluessel abgelehnt, kein zweiter Versuch
+        // 401: key rejected, no second attempt
         schluessel = "falsch"
         netz.antwort = { MarketApi.Antwort(401, """{"detail":"Invalid token."}""") }
         assertTrue(quelle.kurse(listOf("AAPL")).isEmpty())
         assertEquals(NewsRepository.SCHLUESSEL, quelle.meldung)
         quelle.kurse(listOf("MSFT"))
         assertEquals(1, netz.adressen.size)
-        // 429: eine Minute Pause
+        // 429: one minute pause
         schluessel = "richtig"
         netz.antwort = { MarketApi.Antwort(429, null) }
         assertTrue(quelle.kurse(listOf("AAPL")).isEmpty())
@@ -143,14 +143,14 @@ class Fassung078RueckfallQuellenTest {
         quelle.kurse(listOf("MSFT"))
         assertEquals(2, netz.adressen.size)
         jetzt += 61_000L
-        // 404: Wert unbekannt, gemerkt, kein weiterer Abruf fuer diesen Wert
+        // 404: security unknown, remembered, no further fetch for this security
         netz.antwort = { MarketApi.Antwort(404, """{"detail":"Not found."}""") }
         assertTrue(quelle.kurse(listOf("ZZZZ")).isEmpty())
         assertTrue(quelle.kurse(listOf("ZZZZ")).isEmpty())
         assertEquals(3, netz.adressen.size)
         assertNull(quelle.meldung)
         assertEquals(emptyList<Splits.Split>(), quelle.splitsOderNull("ZZZZ"))
-        // Ohne Verbindung: fuenf Minuten Ruhe
+        // Without connection: five minutes of rest
         netz.antwort = { MarketApi.Antwort(0, null) }
         assertTrue(quelle.kurse(listOf("NVDA")).isEmpty())
         quelle.kurse(listOf("AMZN"))
@@ -171,7 +171,7 @@ class Fassung078RueckfallQuellenTest {
         assertEquals(50, quelle.kurse(werte).size)
         assertEquals(50, netz.adressen.size)
         assertEquals(50L to 1_000L, kontingent.stand(Abrufkontingent.TIINGO))
-        // Nach einer Stunde wieder frei fuer den Rest
+        // After one hour free again for the rest
         jetzt += 3_700_000L
         assertEquals(60, quelle.kurse(werte).size)
         assertEquals(60, netz.adressen.size)
@@ -202,7 +202,7 @@ class Fassung078RueckfallQuellenTest {
         assertEquals(mapOf("Authorization" to "apikey geheim"), TwelveDataKurse.kopf("geheim"))
         assertNull(TwelveDataKurse.ticker("SAP.DE"))
         assertNull(TwelveDataKurse.ticker("^GSPC"))
-        // Fehler als Antwort mit Status 200
+        // Error as response with status 200
         assertEquals(401, TwelveDataKurse.fehlerCode(zwoelfFehler(401)))
         assertEquals(500, TwelveDataKurse.fehlerCode("""{"status":"error"}"""))
         assertNull(TwelveDataKurse.fehlerCode(zwoelfReihe))
@@ -216,7 +216,7 @@ class Fassung078RueckfallQuellenTest {
     fun twelveKerzenUndKurs() {
         val k = TwelveDataKurse.kerzenLesen(zwoelfReihe)!!
         assertEquals(3, k.size)
-        // Neueste zuerst in der Antwort, aelteste zuerst im Ergebnis
+        // Newest first in the response, oldest first in the result
         assertEquals(Candle(epoch(2026, 11, 9) * tag + 5 * 3_600_000L, 98.0, 100.5, 97.5, 100.0, 900.0), k.first())
         assertEquals(103.2, k.last().close, 1e-9)
         val q = TwelveDataKurse.quoteLesen("AAPL", zwoelfQuote, mittag)!!
@@ -237,13 +237,13 @@ class Fassung078RueckfallQuellenTest {
         var jetzt = mittag
         var schluessel = "falsch"
         val quelle = TwelveDataQuelle(netz.abruf, { schluessel }, uhr = { jetzt })
-        // 401 im Text einer Antwort mit Status 200: Schluessel abgelehnt, kein zweiter Versuch
+        // 401 in the text of a response with status 200: key rejected, no second attempt
         netz.antwort = { ok(zwoelfFehler(401)) }
         assertTrue(quelle.kerzen("AAPL", "1y", "1d").candles.isEmpty())
         assertEquals(NewsRepository.SCHLUESSEL, quelle.meldung)
         quelle.kerzen("MSFT", "1y", "1d")
         assertEquals(1, netz.adressen.size)
-        // 429 im Text: Pause
+        // 429 in the text: pause
         schluessel = "richtig"
         netz.antwort = { ok(zwoelfFehler(429)) }
         assertTrue(quelle.kerzen("AAPL", "1y", "1d").candles.isEmpty())
@@ -251,13 +251,13 @@ class Fassung078RueckfallQuellenTest {
         quelle.kerzen("MSFT", "1y", "1d")
         assertEquals(2, netz.adressen.size)
         jetzt += 61_000L
-        // 404 im Text: Wert unbekannt, gemerkt
+        // 404 in the text: security unknown, remembered
         netz.antwort = { ok(zwoelfFehler(404)) }
         assertTrue(quelle.kerzen("ZZZZ", "1y", "1d").candles.isEmpty())
         assertTrue(quelle.kerzen("ZZZZ", "1y", "1d").candles.isEmpty())
         assertEquals(3, netz.adressen.size)
         assertNull(quelle.meldung)
-        // Kontingent acht je Minute und 800 am Tag
+        // Quota eight per minute and 800 per day
         assertEquals(
             listOf(Abrufkontingent.Grenze(8, 60_000L), Abrufkontingent.Grenze(800, 86_400_000L)),
             Abrufkontingent.REGELN.getValue(Abrufkontingent.TWELVEDATA).grenzen,
@@ -269,7 +269,7 @@ class Fassung078RueckfallQuellenTest {
         for (w in listOf("AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH", "AI", "AJ")) q2.kerzen(w, "1y", "1d")
         assertEquals(8, netz.adressen.size - vorher)
         assertEquals(8L to 800L, kontingent.stand(Abrufkontingent.TWELVEDATA))
-        // Keine Dividenden und Splits
+        // No dividends and splits
         assertTrue(q2.dividenden("AA").isEmpty())
         assertTrue(q2.splits("AA").isEmpty())
     }
@@ -280,10 +280,10 @@ class Fassung078RueckfallQuellenTest {
         val quelle = TwelveDataQuelle(netz.abruf, { "geheim" }, uhr = { mittag })
         assertEquals(105.2, quelle.kurse(listOf("AAPL")).getValue("AAPL").price, 1e-9)
         assertEquals(1, netz.adressen.size)
-        // Fuenf Minuten aus dem Speicher
+        // Five minutes from storage
         quelle.kurse(listOf("AAPL"))
         assertEquals(1, netz.adressen.size)
-        // Quote kaputt: Schluss aus den Tageskerzen
+        // Quote broken: close from the daily candles
         val netz2 = Netz { a -> if ("/quote?" in a) ok(zwoelfFehler(400)) else ok(zwoelfReihe) }
         val q2 = TwelveDataQuelle(netz2.abruf, { "geheim" }, uhr = { mittag })
         assertEquals(103.2, q2.kurse(listOf("AAPL")).getValue("AAPL").price, 1e-9)
@@ -292,7 +292,7 @@ class Fassung078RueckfallQuellenTest {
         assertFalse(netz2.adressen.any { it.contains("geheim") })
     }
 
-    // ---------------------------------------------------------------- Kette
+    // ---------------------------------------------------------------- Chain
 
     private class Stumm(val name: String, val ereignisse: MutableList<String>, val liefert: Boolean = false) : KursQuelle {
         override val praefix = ""
@@ -312,7 +312,7 @@ class Fassung078RueckfallQuellenTest {
     @Test
     fun ketteMassiveTiingoTwelveDataEigeneDatei() = runBlocking {
         val ereignisse = ArrayList<String>()
-        // Jeder Anbieter kennt den Wert nicht (404): die Anfrage geht der Reihe nach durch bis zur eigenen Datei
+        // No provider knows the security (404): the request goes through them in order down to the own file
         fun netz(host: String, antwort: MarketApi.Antwort): suspend (String, Map<String, String>) -> MarketApi.Antwort = { a, _ ->
             ereignisse += host; assertTrue(a.startsWith("https://$host/")); antwort
         }
@@ -323,7 +323,7 @@ class Fassung078RueckfallQuellenTest {
             TwelveDataQuelle(netz("api.twelvedata.com", ok(zwoelfFehler(404))), { "z" }, uhr = { mittag }),
             Stumm("eigene", ereignisse, liefert = true),
         ))
-        // Twelve Data fragt zuerst den Kurs (quote), fuer ein unbekanntes Papier danach die Tageskerzen
+        // Twelve Data first asks for the price (quote), for an unknown security then for the daily candles
         val q = kette.kurse(listOf("ZZZZ")).getValue("ZZZZ")
         assertEquals("eigene", q.name)
         assertEquals(4, kette.zuletztAntwortete)
@@ -331,7 +331,7 @@ class Fassung078RueckfallQuellenTest {
             listOf("haupt", "api.massive.com", "api.tiingo.com", "api.twelvedata.com", "api.twelvedata.com", "eigene"),
             ereignisse,
         )
-        // Liefert Tiingo, kommen Twelve Data und die eigene Datei nicht mehr an die Reihe
+        // If Tiingo delivers, Twelve Data and the own file do not get their turn any more
         ereignisse.clear()
         val kette2 = KursQuellenKette(listOf(
             Stumm("haupt", ereignisse),
@@ -358,7 +358,7 @@ class Fassung078RueckfallQuellenTest {
         assertEquals("kursrueckfall", host.single { "twelvedata.com" in it.hosts }.id)
     }
 
-    // ---------------------------------------------------------------- FRED ohne Zwischenspeicher
+    // ---------------------------------------------------------------- FRED without cache
 
     @Test
     fun fredAdressenUndZitierung() {
@@ -377,7 +377,7 @@ class Fassung078RueckfallQuellenTest {
             "ICE Data Indices, LLC, BAMLH0A0HYM2, abgerufen über FRED, Federal Reserve Bank of St. Louis",
             FredRegeln.zitat("BAMLH0A0HYM2", deutsch = true),
         )
-        // Laender-Renditen gehoeren der OECD; unbekannte Reihen nennen nur die Kennung
+        // Country yields belong to the OECD; unknown series only name the ID
         assertTrue(FredRegeln.zitat("IRLTLT01CHM156N", false).startsWith("Organisation for Economic Co-operation and Development, IRLTLT01CHM156N, retrieved from FRED"))
         assertEquals("EONIARATE, retrieved from FRED, Federal Reserve Bank of St. Louis", FredRegeln.zitat("EONIARATE", false))
         assertEquals("https://fred.stlouisfed.org/series/STLFSI4", FredRegeln.serienSeite("STLFSI4"))
@@ -387,7 +387,7 @@ class Fassung078RueckfallQuellenTest {
     fun fredAbrufBleibtNichtHaengen() = runBlocking {
         val tor = CompletableDeferred<Unit>()
         var aufrufe = 0
-        // Gleichzeitige Anfragen teilen sich einen Abruf
+        // Simultaneous requests share one fetch
         val a = async { FredAbruf.geteilt("reihe") { aufrufe++; tor.await(); "A" } }
         val b = async { FredAbruf.geteilt("reihe") { aufrufe++; "B" } }
         yield()
@@ -396,19 +396,19 @@ class Fassung078RueckfallQuellenTest {
         assertEquals("A", a.await())
         assertEquals("A", b.await())
         assertEquals(1, aufrufe)
-        // Danach bleibt nichts: der naechste Aufruf ruft neu ab
+        // Afterwards nothing remains: the next call fetches anew
         assertEquals(0, FredAbruf.laufende())
         assertEquals("C", FredAbruf.geteilt("reihe") { aufrufe++; "C" })
         assertEquals(2, aufrufe)
-        // Ein Fehler bleibt ebenso nicht haengen
+        // An error does not get stuck either
         runCatching { FredAbruf.geteilt<String>("reihe") { throw IllegalStateException("x") } }
         assertEquals(0, FredAbruf.laufende())
         assertEquals("D", FredAbruf.geteilt("reihe") { "D" })
-        // Verschiedene Reihen laufen getrennt
+        // Different series run separately
         assertEquals("E" to "F", FredAbruf.geteilt("x") { "E" } to FredAbruf.geteilt("y") { "F" })
     }
 
-    // ---------------------------------------------------------------- GDPNow von der Atlanta Fed
+    // ---------------------------------------------------------------- GDPNow from the Atlanta Fed
 
     private fun excel(t: LocalDate) = (t.toEpochDay() + 25_569L).toString()
 
@@ -448,18 +448,18 @@ class Fassung078RueckfallQuellenTest {
     fun gdpNowAusDerTabelleDerAtlantaFed() {
         val s = GdpNowAtlanta.lesen(xlsx())!!
         assertEquals(GdpNow.Quelle.ATLANTA, s.quelle)
-        // Das Quartal steht im Anlass der ersten Zeile
+        // The quarter is in the reason of the first row
         assertEquals(epoch(2030, 10, 1), s.quartal)
         assertEquals(4, s.nummer)
         assertEquals(2030, s.jahr)
         assertEquals(0.8, s.wert, 1e-9)
-        // Der Wert gilt seit dem ersten Tag der letzten gleichen Staende
+        // The value applies since the first day of the last equal states
         assertEquals(epoch(2030, 11, 5), s.stand)
         assertEquals(listOf(epoch(2030, 10, 29), epoch(2030, 11, 1), epoch(2030, 11, 5), epoch(2030, 11, 8)), s.verlauf.map { it.first })
         assertEquals(1.5, s.verlauf.first().second, 1e-9)
-        // Vorquartal: juengste Schaetzung vor dem Beginn des Quartals, nicht die danach
+        // Previous quarter: latest estimate before the start of the quarter, not the one after
         assertEquals(2.2, s.vorquartal!!, 1e-9)
-        // FRED-Staende tragen die Herkunft FRED
+        // FRED states carry the origin FRED
         assertEquals(GdpNow.Quelle.FRED, GdpNow.Stand(1L, 1.0, 1L, emptyList(), null).quelle)
     }
 

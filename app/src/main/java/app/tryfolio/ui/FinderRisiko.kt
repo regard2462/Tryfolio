@@ -31,13 +31,13 @@ import app.tryfolio.i18n.S
 import java.time.LocalDate
 import java.time.YearMonth
 
-// Krisen, Schwankung und Streuung im Rueckblick des Aktienfinders (0.80): je Abschnitt die Kernaussage, darunter eine
-// kleine Tabelle Top 20 gegen MSCI World und S&P 500, die Erklaerung hinter dem Info-Symbol. Die Zahlen stehen im Block
-// "risiko" der mitgelieferten Zusammenfassung; ohne ihn (aeltere Datei) entfaellt der Abschnitt.
+// Crises, volatility and diversification in the stock finder's look back (0.80): per section the key message, below it a
+// small table Top 20 versus MSCI World and S&P 500, the explanation behind the info icon. The numbers are in the block
+// "risiko" of the bundled summary; without it (older file) the section is omitted.
 
 private fun rkText(key: String, vararg w: String): String = FinderRisikoTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Breite einer Wertspalte: Zahl mit Vorzeichen und Prozentzeichen bleibt einzeilig.
+// Width of a value column: number with sign and percent sign stays on one line.
 private val SPALTE = 72.dp
 
 private class RkZelle(val text: String, val unter: String? = null, val farbe: Color? = null)
@@ -48,14 +48,14 @@ private class RkZeile(val name: String, val hint: String?, val zellen: List<RkZe
 internal fun FinderRisikoAbschnitt(r: FinderRisiko.Block?) {
     if (r == null || r.leer) return
     val farben = Kategorie.farben
-    // Reihenfolge der Spalten ist ueberall gleich: Top 20, MSCI World, S&P 500
+    // Order of the columns is the same everywhere: Top 20, MSCI World, S&P 500
     val spalten = listOf(rkText("top20") to farben[0], rkText("msci") to farben[1], rkText("spx") to farben[3])
     if (r.krisen.isNotEmpty() || r.richtung != null) RisikoKrisen(r.krisen, r.richtung, spalten)
     r.schwankung?.let { RisikoSchwankung(it, spalten) }
     r.streuung?.let { RisikoStreuung(it, listOf(spalten[0], spalten[2])) }
 }
 
-// Kernaussage links, Info-Symbol rechts.
+// Key message on the left, info icon on the right.
 @Composable
 private fun RisikoKopf(titel: String, kern: String, info: String) {
     var offen by rememberBlattOffen("FinderRisiko:offen#1")
@@ -70,8 +70,8 @@ private fun RisikoKopf(titel: String, kern: String, info: String) {
     if (offen) MarktInfoBlatt(titel, info) { offen = false }
 }
 
-// Tabelle: Bezeichnung links (bricht um, mit kurzer Zeile darunter), Wertspalten rechts mit Farbpunkt und Namen im Kopf.
-// Werte bleiben einzeilig. Unter einem Wert steht optional eine kleine Zeile.
+// Table: label on the left (wraps, with a short line below), value columns on the right with color dot and name in the header.
+// Values stay on one line. Below a value there is optionally a small line.
 @Composable
 private fun RisikoTabelle(spalten: List<Pair<String, Color>>, zeilen: List<RkZeile>) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -106,17 +106,17 @@ private fun RisikoTabelle(spalten: List<Pair<String, Color>>, zeilen: List<RkZei
     }
 }
 
-// Hinweis, solange die Kursreihen von S&P 500 und MSCI World nicht geladen sind
+// Note while the price series of S&P 500 and MSCI World are not loaded
 internal fun finderIndexOffenText(): String = rkText("index.offen")
 
 private fun pct0(x: Double) = Fmt.pct(x * 100, 0)
 
 private fun pct1(x: Double) = Fmt.pct(x * 100, 1)
 
-// Monat und Jahr eines Tags (ISO) kurz, etwa "Sep 18".
+// Month and year of a day (ISO) short, e.g. "Sep 18".
 private fun monatKurz(tag: String): String = YearMonth.from(LocalDate.parse(tag)).let { Fmt.monthShortYear(it) }
 
-// Bezeichnung eines Einbruchs nach den Jahren: "2020" oder "2007/08".
+// Label of a drawdown by years: "2020" or "2007/08".
 private fun krisenJahr(k: FinderRisiko.Krise): String {
     val a = k.hoch.take(4)
     val b = k.tief.take(4)
@@ -127,7 +127,7 @@ private fun krisenJahr(k: FinderRisiko.Krise): String {
 private fun RisikoKrisen(krisen: List<FinderRisiko.Krise>, richtung: FinderRisiko.Richtung?, spalten: List<Pair<String, Color>>) {
     val signal = LocalSignal.current
     val kern = remember(krisen, I18n.lang) {
-        // Werte der Indizes kommen aus deren Kursreihen; solange sie fehlen, steht ein Strich
+        // Values of the indices come from their price series; while they are missing, a dash is shown
         fun mittel(f: (FinderRisiko.Krise) -> Double?): String = krisen.mapNotNull(f).takeIf { it.size == krisen.size }?.let { pct0(it.average()) } ?: "–"
         when {
             krisen.isEmpty() -> rkText("krise.keine")

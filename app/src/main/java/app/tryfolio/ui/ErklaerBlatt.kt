@@ -38,8 +38,8 @@ import app.tryfolio.erklaererStellen
 import app.tryfolio.i18n.S
 import kotlinx.coroutines.launch
 
-// [0.77] Knopf "Erklaeren": steht nur, wenn unter Zugaenge ein Schluessel mit vollstaendiger Wahl hinterlegt ist. Er oeffnet
-// das Blatt, das die Zahlen der Seite (kontext, erst beim Oeffnen gebaut) an den gewaehlten Anbieter schickt.
+// [0.77] "Erklaeren" (Explain) button: only shown if a key with a complete selection is stored under Zugaenge (Access). It opens
+// the sheet that sends the page's numbers (kontext, built only when opened) to the chosen provider.
 @Composable
 internal fun ErklaerKnopf(state: AppState, kontext: () -> String, modifier: Modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), symbol: String? = null) {
     val settings by state.settingsFlow.collectAsState()
@@ -54,7 +54,7 @@ internal fun ErklaerKnopf(state: AppState, kontext: () -> String, modifier: Modi
     if (offen) ErklaerBlatt(state, kontext(), symbol) { offen = false }
 }
 
-// Kurze Zeile fuer einen Fehler des Anbieters; der Schluessel steht nie darin.
+// Short line for a provider error; the key is never in it.
 internal fun erklaerMeldung(f: Erklaerer.Ergebnis.Fehler): String = when (f.art) {
     Erklaerer.Fehlerart.SCHLUESSEL -> S.erkSchluessel
     Erklaerer.Fehlerart.LIMIT -> S.erkLimit
@@ -64,7 +64,7 @@ internal fun erklaerMeldung(f: Erklaerer.Ergebnis.Fehler): String = when (f.art)
     Erklaerer.Fehlerart.ANBIETER -> S.erkAnbieterSagt(f.meldung)
 }
 
-// Blatt mit der Antwort und einem Feld fuer Nachfragen. Die erste Nachricht (Kontext) bleibt unsichtbar.
+// Sheet with the answer and a field for follow-up questions. The first message (context) stays invisible.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ErklaerBlatt(state: AppState, kontext: String, symbol: String? = null, onDismiss: () -> Unit) {
@@ -90,7 +90,7 @@ internal fun ErklaerBlatt(state: AppState, kontext: String, symbol: String? = nu
             laeuft = false
         }
     }
-    // Liegen Bericht oder Protokoll der Firma schon geladen vor, gehen passende Stellen mit (je Frage neu gewaehlt)
+    // If the company's report or transcript is already loaded, matching passages are sent along (chosen anew for each question)
     var stellen by remember { mutableStateOf<List<ErklaererAusschnitte.Stelle>>(emptyList()) }
     LaunchedEffect(Unit) {
         stellen = if (symbol != null) state.erklaererStellen(symbol) else emptyList()

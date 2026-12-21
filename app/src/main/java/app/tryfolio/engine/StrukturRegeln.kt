@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.pow
 
-// Eigentuemer und Rechte, Rechenteil: Deckblatt eines Jahres- oder Quartalsberichts (Inline-XBRL) zu Gattungen, Hinweise aus
-// dem Text der Unterlagen, Schedule 13D/13G (XML), Zusammenfuehren mit dem gepflegten Buendel und die Rechte je Gattung.
-// Reine Funktionen; was nicht sicher gelesen ist, bleibt null.
+// Owners and rights, calculation part: cover page of an annual or quarterly report (Inline XBRL) on share classes, indications from
+// the text of the documents, Schedule 13D/13G (XML), merging with the maintained bundle and the rights per share class.
+// Pure functions; what has not been read reliably remains null.
 object StrukturRegeln {
 
-    // ------------------------------------------------------------ Deckblatt
+    // ------------------------------------------------------------ Cover page
 
     class Titel(val ctx: String, val titel: String, val kuerzel: String, val boerse: String)
 
-    // klasse: Buchstabe der Gattung (A, B ...), leer ohne Klassenachse; stueck bereits mit scale umgerechnet
+    // klasse: letter of the share class (A, B ...), empty without a class axis; stueck already converted with scale
     class Anzahl(val klasse: String, val stueck: Double)
 
     class Deckblatt(val titel: List<Titel>, val anzahl: List<Anzahl>)
@@ -38,9 +38,9 @@ object StrukturRegeln {
         return norm.toDoubleOrNull()?.times(10.0.pow(scale))
     }
 
-    // Titel der Wertpapiere und Aktienzahlen je Klasse aus dem Anfang des Hauptdokuments (Deckblatt, Inline-XBRL).
+    // Titles of the securities and share counts per class from the beginning of the main document (cover page, Inline XBRL).
     fun deckblatt(html: String): Deckblatt {
-        // Kontext: Kennung zu Klasse (Buchstabe aus dem Gliednamen der Klassenachse, sonst leer)
+        // Context: ID to class (letter from the member name of the class axis, otherwise empty)
         val klasseJeKontext = HashMap<String, String>()
         for (m in KONTEXT.findAllSparsam(html)) {
             val glieder = GLIED.findAll(m.groupValues[2]).map { it.groupValues[1] to it.groupValues[2] }.toList()
@@ -76,14 +76,14 @@ object StrukturRegeln {
     private val ADS_VERHAELTNIS = Regex("(?i)each\\s+(?:ADS\\s+)?representing\\s+(\\d+(?:\\.\\d+)?|one|two|three|four|five|six|eight|ten|twelve|a)\\b")
     private val ZAHLWORT = mapOf("one" to 1.0, "a" to 1.0, "two" to 2.0, "three" to 3.0, "four" to 4.0, "five" to 5.0, "six" to 6.0, "eight" to 8.0, "ten" to 10.0, "twelve" to 12.0)
 
-    // Nennwertzusatz im Titel der Gattung („, $0.00001 par value per share“, „, par value $0.01“, „, no par value“), nur fuer die Anzeige
+    // Par value suffix in the title of the share class („, $0.00001 par value per share“, „, par value $0.01“, „, no par value“), only for the display
     private val ZUSATZ_OHNE_NENNWERT = Regex("(?i)\\s*,?\\s*\\(?\\s*(?:no|without)\\s+(?:stated\\s+)?par\\s+value(?:\\s+per\\s+share)?\\s*\\)?")
     private val ZUSATZ_NENNWERT = Regex(
         "(?i)\\s*,?\\s*\\(?\\s*(?:(?:par|nominal|stated)\\s+value\\s*(?:of\\s*)?(?:US\\\$|[A-Z]{3}\\s*|[\$€£]\\s*)?\\d(?:[\\d.,]*\\d)?(?:\\s*(?:per\\s+share|each))?" +
             "|(?:US\\\$|[A-Z]{3}\\s*|[\$€£]\\s*)?\\d(?:[\\d.,]*\\d)?\\s*(?:par|nominal|stated)\\s+value(?:\\s+(?:per\\s+share|each))?)\\s*\\)?",
     )
 
-    // Name der Gattung fuer die Anzeige: ohne Nennwertzusatz („Common Stock, $0.00001 par value per share“ wird „Common Stock“)
+    // Name of the share class for the display: without par value suffix („Common Stock, $0.00001 par value per share“ becomes „Common Stock“)
     fun anzeigeTitel(titel: String): String {
         val kurz = titel.replace(ZUSATZ_OHNE_NENNWERT, "").replace(ZUSATZ_NENNWERT, "").trim().trimEnd(',', ' ')
         return kurz.ifBlank { titel }
@@ -91,8 +91,8 @@ object StrukturRegeln {
 
     fun istAktie(titel: String): Boolean = !KEINE_AKTIE.containsMatchIn(titel) || ADS_TITEL.containsMatchIn(titel) && !Regex("(?i)preferred").containsMatchIn(titel)
 
-    // Gattungen aus dem Deckblatt. Eine einzige Gattung ohne Hinweise auf Sonderstimmrechte hat eine Stimme je Aktie
-    // (Normalfall); bei mehreren Klassen bleibt die Zahl der Stimmen offen (nicht geprueft).
+    // Share classes from the cover page. A single share class without indications of special voting rights has one vote per share
+    // (normal case); with several classes the number of votes remains open (not checked).
     fun gattungen(d: Deckblatt, hinweise: Set<String>): List<Struktur.Gattung> {
         val aktien = d.titel.filter { istAktie(it.titel) }
         val aus = ArrayList<Struktur.Gattung>()
@@ -107,7 +107,7 @@ object StrukturRegeln {
             )
         }
         val ohneAds = aus.filter { it.art != Struktur.GArt.ADS }
-        // Aktienzahlen: je Klasse, ohne Klasse bei genau einer Gattung
+        // Share counts: per class, without class for exactly one share class
         val mitZahl = ArrayList(aus)
         for (a in d.anzahl) {
             val i = mitZahl.indexOfFirst { it.id == a.klasse }
@@ -127,7 +127,7 @@ object StrukturRegeln {
                 }
             }
         }
-        // Eine Stimme je Aktie gilt nur, wenn der Standardsatz zum Stimmrecht im Dokument gelesen ist
+        // One vote per share only applies if the standard sentence on voting rights has been read in the document
         val einzeln = mitZahl.count { it.art != Struktur.GArt.ADS } == 1 && Struktur.Flag.EINE_STIMME in hinweise &&
             Struktur.Flag.MEHRSTIMMEN !in hinweise && Struktur.Flag.OHNE_STIMME !in hinweise && Struktur.Flag.GOLDEN !in hinweise
         val basis = mitZahl.firstOrNull { it.art != Struktur.GArt.ADS }?.id
@@ -140,7 +140,7 @@ object StrukturRegeln {
         }
     }
 
-    // ------------------------------------------------------------ Hinweise aus dem Text
+    // ------------------------------------------------------------ Indications from the text
 
     private val H_MEHR = Regex("(?i)\\b(?:two|three|four|five|ten|twenty|fifty|\\d{2,3})\\s+votes?\\s+per\\s+share|super-?voting|multiple[- ]votes?|\\bten\\s+votes\\b")
     private val H_OHNE = Regex("(?i)non-?voting|no\\s+voting\\s+rights|without\\s+voting\\s+rights")
@@ -149,9 +149,9 @@ object StrukturRegeln {
     private val H_EINE = Regex("(?i)entitled\\s+to\\s+(?:one|1)\\s+vote|(?:one|1)\\s+vote\\s+per\\s+(?:share|ordinary\\s+share|common\\s+share)|each\\s+(?:share|ordinary\\s+share|common\\s+share)[^.]{0,80}?\\bone\\s+vote\\b")
     private val H_ADR = Regex("(?i)american\\s+depositary")
 
-    // Kein Hinweis auf eine Gattung ohne Stimme: „voting and non-voting stock held by non-affiliates“ (Marktwert auf dem Deckblatt),
-    // Bedingungen von Mitarbeiterplaenen („no voting rights with respect to the Restricted Stock Units“) und Vorzugsaktien,
-    // die zugelassen, aber nicht ausgegeben sind.
+    // No indication of a class without votes: „voting and non-voting stock held by non-affiliates“ (market value on the cover page),
+    // terms of employee plans („no voting rights with respect to the Restricted Stock Units“) and preferred stock
+    // that is authorised but not issued.
     private val O_VORAN = Regex("(?i)\\bvoting\\s+(?:and|or|and/or)\\s*$")
     private val O_PLAN = Regex("(?i)restricted\\s+stock\\s+units?|\\bRSUs?\\b|\\bawards?\\b|stock\\s+options?|equity\\s+(?:incentive\\s+)?plan|dividend\\s+equivalent|\\bparticipants?\\b|non-employee\\s+director")
     private val O_VORZUG = Regex("(?i)preferred")
@@ -165,7 +165,7 @@ object StrukturRegeln {
         !(O_PLAN.containsMatchIn(satz) || O_VORZUG.containsMatchIn(satz) && O_LEER.containsMatchIn(satz))
     }
 
-    // Schluesselwoerter als Hinweis (nie als Zahl)
+    // Keywords as an indication (never as a number)
     fun hinweise(text: String): Set<String> {
         val s = LinkedHashSet<String>()
         if (H_MEHR.containsMatchIn(text)) s += Struktur.Flag.MEHRSTIMMEN
@@ -177,7 +177,7 @@ object StrukturRegeln {
         return s
     }
 
-    // ------------------------------------------------------------ Halter
+    // ------------------------------------------------------------ Holders
 
     private val FONDS = Regex("(?i)vanguard|blackrock|state street|fidelity|\\bFMR\\b|t\\.? rowe|capital (group|world|research)|geode|invesco|wellington|norges|amundi|\\bubs\\b|morgan stanley|jpmorgan|j\\.p\\. morgan|dimensional|northern trust|\\bfunds?\\b|pensionsfonds|\\bfonds\\b|asset management|investment")
     private val STIFTUNG = Regex("(?i)\\btrust\\b|foundation|stiftung|\\bfonds\\b.*stiftung")
@@ -192,7 +192,7 @@ object StrukturRegeln {
         else -> Struktur.Art.PERSON
     }
 
-    // Halter aus der Tabelle "Security Ownership" (DEF 14A, 20-F): Prozent der Stimmen, wenn die Tabelle nur diese nennt
+    // Holders from the "Security Ownership" table (DEF 14A, 20-F): percent of votes, if the table names only these
     fun halterAusTabelle(e: IpoProspekt.Eigner, beleg: Int): List<Struktur.Halter> {
         val aus = ArrayList<Struktur.Halter>()
         e.halter.forEach { h ->
@@ -211,9 +211,9 @@ object StrukturRegeln {
 
     private val KLASSE_SPALTE = Regex("(?i)\\bclass\\s*([A-Z])\\b")
 
-    // Halter aus einer Tabelle mit Spalten je Klasse und Spalte der Stimmen: Prozent je Klasse (klassen), Prozent der Gesamtstimmen
-    // (stimmen) und, wo eine Spalte "gesamt" vorkommt, Prozent aller Aktien (kapital). null, wenn keine Spalte erkennbar ist
-    // (dann gilt der Leser mit einer Prozentspalte, halterAusTabelle).
+    // Holders from a table with columns per class and a voting column: percent per class (klassen), percent of total votes
+    // (stimmen) and, where a "gesamt" (total) column occurs, percent of all shares (kapital). null if no column is recognisable
+    // (then the reader with one percent column, halterAusTabelle, applies).
     fun halterAusSpalten(zeilen: List<IpoProspekt.SpaltenZeile>, gattungen: List<Struktur.Gattung>, beleg: Int): List<Struktur.Halter>? {
         val ids = gattungen.map { it.id }.toSet()
         class Art(val stimmen: Boolean, val klasse: String?, val kapital: Boolean)
@@ -264,7 +264,7 @@ object StrukturRegeln {
 
     private fun text(s: String) = s.replace("&amp;", "&").replace("&apos;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").trim()
 
-    // Schedule 13G/13D (XML): Name des ersten Meldenden und sein Anteil an der Gattung; null, wenn nichts lesbar oder Anteil null
+    // Schedule 13G/13D (XML): name of the first reporting person and its share of the class; null if nothing is readable or share is zero
     fun meldung13(xml: String): Meldung13? {
         val name = feld(xml, "reportingPersonName")?.let { text(it) } ?: return null
         val p = feld(xml, "classPercent", "percentOfClass")?.replace(",", ".")?.toDoubleOrNull() ?: return null
@@ -277,14 +277,14 @@ object StrukturRegeln {
         return Meldung13(name, p, feld(xml, "securitiesClassTitle")?.let { text(it) }.orEmpty(), datum, feld(xml, "transactionPurpose")?.let { text(it) }.orEmpty(), issuerCik, issuerName)
     }
 
-    // Prueft, ob die 13G/13D-Meldung die Zielgesellschaft als Emittent betrifft (und keine fremde Firma aus einer eigenen Beteiligungsmeldung)
+    // Checks whether the 13G/13D filing concerns the target company as issuer (and not another firm from the company's own ownership filing)
     fun meldung13Passt(mel: Meldung13, zielCik: String): Boolean {
         val z = zielCik.trimStart('0')
         val ic = mel.issuerCik.trimStart('0')
         return ic.isBlank() || z.isBlank() || ic == z
     }
 
-    // Treffer der Suche nach 13D/13G: Archivnummer (mit Strichen), Name des Melders, Einreichungstag; je Melder die neueste
+    // Hits of the search for 13D/13G: accession number (with dashes), name of the filer, filing date; per filer the newest
     class Treffer13(val adsh: String, val melder: String, val cik: String, val tag: String)
 
     fun treffer13(suchJson: String, ziel: String, alle: Boolean = false): List<Treffer13> = runCatching {
@@ -308,12 +308,12 @@ object StrukturRegeln {
         aus.values.sortedByDescending { it.tag }
     }.getOrDefault(emptyList())
 
-    // ------------------------------------------------------------ Zusammenfuehren
+    // ------------------------------------------------------------ Merging
 
     private fun norm(s: String) = s.uppercase().replace(Regex("[^A-Z0-9]"), "")
 
-    // Passt das Kuerzel oder die ISIN eines Gepflegten zu Symbol und ISIN der Seite? Boersenzusatz (.DE) zaehlt nicht,
-    // Klassenzusatz (BRK-B, BRK.B) bleibt gleich.
+    // Does the ticker or ISIN of a maintained entry match the symbol and ISIN of the page? Exchange suffix (.DE) does not count,
+    // class suffix (BRK-B, BRK.B) stays equal.
     fun passt(s: Struktur.Sonderfall, symbol: String, isin: String, cik: String): Boolean {
         val n = norm(symbol)
         if (isin.isNotBlank() && s.isins.any { it.equals(isin, true) }) return true
@@ -324,10 +324,10 @@ object StrukturRegeln {
     fun gepflegt(b: Struktur.Buendel?, symbol: String, isin: String, cik: String): Struktur.Sonderfall? =
         b?.eintraege?.firstOrNull { passt(it, symbol, isin, cik) }
 
-    // Heute (JJJJ-MM-TT) nach dem Ablauf?
+    // Today (YYYY-MM-DD) after expiry?
     fun abgelaufen(ablauf: String, heute: String): Boolean = ablauf.isNotBlank() && heute > ablauf
 
-    // Gepflegter Eintrag als Grundlage; Aktienzahlen und Hinweise aus den Abrufen fuellen Luecken. Halter des Buendels gehen vor.
+    // Maintained entry as the basis; share counts and indications from the fetches fill gaps. Holders from the bundle take precedence.
     fun zusammen(g: Struktur.Sonderfall?, auto: Struktur.Ergebnis?, heute: String): Struktur.Ergebnis? {
         if (g == null) return auto
         val e = g.eintrag
@@ -336,12 +336,12 @@ object StrukturRegeln {
             val a = autoG.firstOrNull { it.id == x.id }
             x.copy(aktien = x.aktien ?: a?.aktien, kuerzel = x.kuerzel.ifBlank { a?.kuerzel.orEmpty() })
         }.ifEmpty { autoG }
-        // Belege des Abrufs hinter die des Buendels, ihre Verweise rutschen um deren Zahl
+        // Sources of the fetch after those of the bundle, their references shift by that count
         val versatz = e.belege.size
         val belege = e.belege + auto?.belege.orEmpty()
         fun v(i: Int) = if (i < 0) i else i + versatz
         val autoHalter = auto?.halter.orEmpty().map { it.copy(beleg = v(it.beleg)) }
-        // Aktivisten aus 13D stehen auch bei gepflegten Haltern dabei
+        // Activists from 13D are included even with maintained holders
         val dazu = autoHalter.filter { h -> h.aktivist && e.halter.none { it.name.equals(h.name, true) } }
         val halter = if (e.halter.isEmpty()) autoHalter else e.halter + dazu
         return e.copy(
@@ -356,10 +356,10 @@ object StrukturRegeln {
         )
     }
 
-    // ------------------------------------------------------------ Anteile berechnen
+    // ------------------------------------------------------------ Calculating shares
 
-    // Anteile je Gattung: Kapital (nur Gattungen mit Anspruch, nach wirtschaftlichem Gewicht) und Stimmen. Null, wenn Aktienzahl
-    // oder Stimmen irgendeiner beteiligten Gattung fehlen und kein fester Wert gepflegt ist.
+    // Shares per class: capital (only classes with a claim, by economic weight) and votes. Null if the share count
+    // or votes of any participating class are missing and no fixed value is maintained.
     class Verteilung(val kapital: Map<String, Double?>, val stimmen: Map<String, Double?>)
 
     fun verteilung(gs: List<Struktur.Gattung>): Verteilung {
@@ -376,13 +376,13 @@ object StrukturRegeln {
         }
         val festSumme = echte.mapNotNull { it.stimmenAnteil }.sum()
         val offen = echte.filter { it.stimmenAnteil == null }
-        // Gattungen ohne Stimme brauchen keine Aktienzahl
+        // Classes without votes need no share count
         val stimmenOk = offen.all { it.stimmen == 0.0 || (it.aktien != null && it.stimmen != null) }
         val summe = offen.sumOf { (it.aktien ?: 0.0) * (it.stimmen ?: 0.0) }
         val stimmen = echte.associate { g ->
             g.id to (g.stimmenAnteil ?: when {
                 !stimmenOk -> null
-                // Feste Quoten anderer Klassen nehmen den Rest der Stimmen nicht weg: der Rest verteilt sich auf die offenen
+                // Fixed quotas of other classes do not take away the rest of the votes: the rest is spread over the open ones
                 summe > 0 -> (g.aktien ?: 0.0) * (g.stimmen ?: 0.0) * (100.0 - festSumme).coerceAtLeast(0.0) / summe
                 g.stimmen == 0.0 -> 0.0
                 else -> null
@@ -391,9 +391,9 @@ object StrukturRegeln {
         return Verteilung(kapital, stimmen)
     }
 
-    // Prozente eines Halters, soweit aus klasse und der Verteilung ableitbar
+    // Percentages of a holder, as far as derivable from klasse and the distribution
     fun halterAnteile(h: Struktur.Halter, v: Verteilung): Pair<Double?, Double?> {
-        // Mehrere Klassen (Tabelle mit Spalten je Klasse): Summe der Anteile an den Klassen, gewichtet mit der Klasse
+        // Several classes (table with columns per class): sum of the shares of the classes, weighted by the class
         fun ueberKlassen(anteil: Map<String, Double?>): Double? {
             if (h.klassen.isEmpty()) return null
             val teile = h.klassen.mapNotNull { (id, p) -> anteil[id]?.let { p * it / 100.0 } }
@@ -404,13 +404,13 @@ object StrukturRegeln {
         return k to s
     }
 
-    // ------------------------------------------------------------ Rechte des Nutzers
+    // ------------------------------------------------------------ The user's rights
 
     enum class Board { JA, NEIN_KONTROLLE, NEIN_OHNE_STIMME, UNBEKANNT }
 
     class Eigen(val stueck: Double, val kapital: Double?, val stimmen: Double?)
 
-    // Rechte der Gattung, die die Seite zeigt. null in einem Feld heisst: nicht geprueft.
+    // Rights of the share class shown on the page. null in a field means: not checked.
     class Rechte(
         val gattung: Struktur.Gattung,
         val stimmenJeAktie: Double?,
@@ -426,7 +426,7 @@ object StrukturRegeln {
         val eigen: Eigen?,
     )
 
-    // Gattung der Seite: Kuerzel oder ISIN passen, sonst die einzige Gattung, sonst die einzige mit Boersenzulassung
+    // Share class of the page: ticker or ISIN match, otherwise the only class, otherwise the only one with an exchange listing
     fun gattungDerSeite(e: Struktur.Ergebnis, symbol: String, isin: String): Struktur.Gattung? {
         val n = norm(symbol)
         e.gattungen.firstOrNull { g -> g.symbole.any { norm(it) == n } || (g.kuerzel.isNotBlank() && norm(g.kuerzel) == n) || (isin.isNotBlank() && g.isin.equals(isin, true)) }?.let { return it }
@@ -434,7 +434,7 @@ object StrukturRegeln {
         return e.gattungen.filter { it.boerse && it.art != Struktur.GArt.ADS }.singleOrNull()
     }
 
-    // Wer allein oder als gemeldete Gruppe mehr als die Haelfte aller Stimmen hat (null: niemand oder unbekannt)
+    // Who holds more than half of all votes alone or as a reported group (null: nobody or unknown)
     fun kontrolleVon(halter: List<Struktur.Halter>, v: Verteilung): String? =
         halter.filter { it.art != Struktur.Art.STREUBESITZ && it.art != Struktur.Art.INSTITUTIONEN }
             .mapNotNull { h -> halterAnteile(h, v).second?.takeIf { it > 50.0 }?.let { h } }
@@ -469,9 +469,9 @@ object StrukturRegeln {
         )
     }
 
-    // Streubesitz: der Rest, wenn alle genannten Halter eine Zahl haben (Kapital bzw. Stimmen getrennt)
+    // Free float: the rest, if all named holders have a number (capital and votes separately)
     fun streubesitz(halter: List<Struktur.Halter>, v: Verteilung): Pair<Double?, Double?> {
-        // Mit der Sammelzeile der Institutionen (Yahoo) stecken die Fonds darin; sie zaehlen dann nicht doppelt
+        // With the aggregate line of institutions (Yahoo) the funds are contained in it; they are then not counted twice
         val mitInst = halter.any { it.art == Struktur.Art.INSTITUTIONEN }
         val echte = halter.filter {
             it.art != Struktur.Art.STREUBESITZ && it.art != Struktur.Art.GRUPPE && (it.art == Struktur.Art.INSTITUTIONEN || !(mitInst && it.art == Struktur.Art.FONDS))
@@ -483,26 +483,26 @@ object StrukturRegeln {
         return k to s
     }
 
-    // Verschiedene Prozent (Kapital gegen Stimmen), nur dann stehen beide Werte nebeneinander
+    // Different percentages (capital versus votes), only then do both values stand side by side
     fun weichtAb(kapital: Double?, stimmen: Double?): Boolean = kapital != null && stimmen != null && abs(kapital - stimmen) >= 0.05
 
     // ------------------------------------------------------------ Wikidata
 
-    // ------------------------------------------------------------ Doppelte und schwache Angaben
+    // ------------------------------------------------------------ Duplicate and weak entries
 
     private val NAMENSZUSATZ = setOf(
         "the", "inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "llc", "lp", "llp", "plc", "group",
         "holdings", "holding", "sa", "ag", "nv", "se", "de",
     )
 
-    // Name ohne Rechtsform, "The" und Satzzeichen in Kleinbuchstaben: "The Vanguard Group" und "VANGUARD GROUP INC" ergeben "vanguard",
-    // "BlackRock Fund Advisors" bleibt "blackrock fund advisors" (eine andere Einheit)
+    // Name without legal form, "The" and punctuation in lower case: "The Vanguard Group" and "VANGUARD GROUP INC" yield "vanguard",
+    // "BlackRock Fund Advisors" stays "blackrock fund advisors" (a different entity)
     fun halterSchluessel(name: String): String = name.lowercase().replace('&', ' ').replace(Regex("[^a-z0-9äöüß ]"), " ")
         .split(' ').filter { it.isNotEmpty() && it !in NAMENSZUSATZ }.joinToString(" ")
 
-    // Meldungen desselben Halters unter verschiedenen Schreibweisen zusammenfuehren: es bleibt die Meldung mit dem juengsten Stand des
-    // Belegs, bei gleichem Stand die mit dem groesseren Anteil; die Stelle der ersten Fundstelle bleibt, Aktivist gilt, wenn eine
-    // Meldung es sagt. Sammelzeilen ohne Namen (Institutionen, Streubesitz, Gruppe) bleiben unveraendert.
+    // Merge filings of the same holder under different spellings: the filing with the latest source date
+    // remains, at equal date the one with the larger share; the position of the first occurrence stays, activist applies if one
+    // filing says so. Aggregate lines without names (institutions, free float, group) remain unchanged.
     fun ohneDoppelte(halter: List<Struktur.Halter>, belege: List<Struktur.Beleg>): List<Struktur.Halter> {
         fun stand(h: Struktur.Halter) = belege.getOrNull(h.beleg)?.stand.orEmpty()
         fun anteil(h: Struktur.Halter) = maxOf(h.kapital ?: 0.0, h.klasse ?: 0.0, h.stimmen ?: 0.0)
@@ -521,10 +521,10 @@ object StrukturRegeln {
         return aus
     }
 
-    // Anteile ueber 100 Prozent oder unter null sind kein Wert (fehlerhafte Angaben, etwa aus Wikidata): sie entfallen, der Halter bleibt
+    // Shares over 100 percent or below zero are not a value (faulty data, e.g. from Wikidata): they are dropped, the holder remains
     private fun plausibel(v: Double?): Double? = v?.takeIf { it > 0.0 && it <= 100.0 }
 
-    // Ergebnis ohne doppelte Halter und ohne unmoegliche Anteile; die Anzeige und die Weitergabe an andere Teile der App laufen darueber
+    // Result without duplicate holders and without impossible shares; the display and the hand-over to other parts of the app go through it
     fun bereinigt(e: Struktur.Ergebnis): Struktur.Ergebnis {
         val sauber = e.halter.map { h -> h.copy(kapital = plausibel(h.kapital), stimmen = plausibel(h.stimmen), klasse = plausibel(h.klasse)) }
         return e.copy(halter = ohneDoppelte(sauber, e.belege))
@@ -532,7 +532,7 @@ object StrukturRegeln {
 
     class Eigner(val id: String, val prozent: Double?)
 
-    // Eigentuemer (P127) eines Eintrags aus Special:EntityData mit Anteil (P1107, Bruchteil), soweit genannt
+    // Owners (P127) of an entry from Special:EntityData with share (P1107, fraction), where given
     fun wikidataEigner(entityJson: String, id: String): List<Eigner> = runCatching {
         val root = kotlinx.serialization.json.Json.parseToJsonElement(entityJson) as kotlinx.serialization.json.JsonObject
         val e = (root["entities"] as kotlinx.serialization.json.JsonObject)[id] as kotlinx.serialization.json.JsonObject
@@ -541,7 +541,7 @@ object StrukturRegeln {
             val o = c as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
             val wert = (((o["mainsnak"] as? kotlinx.serialization.json.JsonObject)?.get("datavalue") as? kotlinx.serialization.json.JsonObject)?.get("value") as? kotlinx.serialization.json.JsonObject)
             val oid = (wert?.get("id") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapNotNull null
-            // Als veraltet markierte Aussagen (Rang deprecated) zaehlen nicht, ebenso beendete Beteiligungen (Enddatum P582)
+            // Statements marked as outdated (rank deprecated) do not count, nor do ended holdings (end date P582)
             if ((o["rank"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "deprecated") return@mapNotNull null
             val q = o["qualifiers"] as? kotlinx.serialization.json.JsonObject
             if (q?.containsKey("P582") == true) return@mapNotNull null

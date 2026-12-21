@@ -5,14 +5,14 @@ import app.tryfolio.engine.Indikatoren.Tendenz
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Einordnung der Indikatoren: positiv, negativ, neutral oder gemischt.
+// Classification of the indicators: positive, negative, neutral or mixed.
 class IndikatorTendenzTest {
 
     private fun t(art: String, stufe: Int, lage: String) = Indikatoren.tendenz(Deutung(art, stufe, lage, 0.0))
 
     @Test
     fun bollinger() {
-        // im oberen Teil gestiegen, im unteren gefallen, ausserhalb weit gelaufen
+        // rose in the upper part, fell in the lower, ran far outside
         assertEquals(Tendenz.POSITIV, t("bb", 1, "nahe_oben"))
         assertEquals(Tendenz.NEGATIV, t("bb", -1, "nahe_unten"))
         assertEquals(Tendenz.NEUTRAL, t("bb", 0, "mitte"))
@@ -34,7 +34,7 @@ class IndikatorTendenzTest {
         assertEquals(Tendenz.POSITIV, t("obv", 1, "bestaetigt_auf"))
         assertEquals(Tendenz.GEMISCHT, t("obv", 2, "schwach_ab"))
         assertEquals(Tendenz.NEUTRAL, t("obv", 0, "seitwaerts_ab"))
-        // ATR sagt nie etwas ueber die Richtung, auch wenn es unruhig ist
+        // ATR never says anything about direction, even when it is volatile
         assertEquals(Tendenz.NEUTRAL, t("atr", 2, "unruhig"))
         assertEquals(Tendenz.NEUTRAL, t("atr", 0, "normal"))
     }

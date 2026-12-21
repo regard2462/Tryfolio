@@ -9,7 +9,7 @@ import platform.Foundation.precomposedStringWithCanonicalMapping
 import platform.Foundation.precomposedStringWithCompatibilityMapping
 import java.util.Locale
 
-/* Ersatz fuer java.text: Normalizer und Collator ueber NSString, SimpleDateFormat fuer RSS-Zeiten. */
+/* Substitute for java.text: Normalizer and Collator via NSString, SimpleDateFormat for RSS times. */
 
 open class ParseException(message: String?, val errorOffset: Int) : Exception(message)
 
@@ -32,8 +32,8 @@ private fun jsNormalisieren(s: String, form: String): String {
 }
 
 /**
- * Ersatz fuer java.text.Collator ueber den Textvergleich von iOS (NSString.compare mit Sprache). Staerken wie in Java: PRIMARY (nur Grundbuchstaben),
- * SECONDARY (mit Akzenten), TERTIARY (mit Gross/Klein, Vorgabe), IDENTICAL.
+ * Substitute for java.text.Collator via the iOS text comparison (NSString.compare with language). Strengths as in Java: PRIMARY (base letters only),
+ * SECONDARY (with accents), TERTIARY (with upper/lower case, default), IDENTICAL.
  */
 abstract class Collator protected constructor() : Comparator<Any?> {
 
@@ -96,9 +96,9 @@ private fun jsVergleichen(sprache: String, empfindlich: String, a: String, b: St
 }
 
 /**
- * Ersatz fuer java.text.SimpleDateFormat: Lesen nachsichtig wie in Java (Namen ohne Ruecksicht auf Gross/Klein,
- * kurz oder lang; Zahlen beliebig lang; Zonen als +hhmm, GMT+hh:mm, UTC oder US-Kuerzel). Ohne Zone im Text gilt
- * die Standardzone. Musterbuchstaben: G y M d E a H k K h m s S z Z X und Literale.
+ * Substitute for java.text.SimpleDateFormat: lenient parsing as in Java (names regardless of upper/lower case,
+ * short or long; numbers of any length; zones as +hhmm, GMT+hh:mm, UTC or US abbreviations). Without a zone in the text
+ * the default zone applies. Pattern letters: G y M d E a H k K h m s S z Z X and literals.
  */
 open class SimpleDateFormat(private val muster: String, private val locale: Locale) {
 
@@ -179,7 +179,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
         for ((index, s) in stuecke.withIndex()) {
             if (s.text != null) {
                 if (s.text.isBlank()) {
-                    // Leerraum im Muster: beliebig viel Leerraum im Text
+                    // Whitespace in the pattern: any amount of whitespace in the text
                     if (p < source.length && !source[p].isWhitespace()) fehler()
                     while (p < source.length && source[p].isWhitespace()) p++
                 } else {
@@ -211,7 +211,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
                     val start = p
                     val w = zahl()
                     jahr = if (s.anzahl <= 2 && p - start == 2 && w >= 0) {
-                        // zweistellig: innerhalb von 80 Jahren vor und 20 nach heute
+                        // two-digit: within 80 years before and 20 after today
                         val heute = java.time.Year.now().value
                         val basis = heute - 80
                         var j = (basis / 100) * 100 + w
@@ -238,7 +238,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
         if (halbtag && ampm == 1) stunde += 12
         val j = jahr ?: 1970L
         val jahrIso = if (bc) 1 - j else j
-        // nachsichtig wie Calendar: Ueberlaeufe wandern in die naechste Einheit
+        // lenient like Calendar: overflows roll into the next unit
         val datum = java.time.LocalDate.of(jahrIso.toInt(), 1, 1).plusMonths(monat - 1).plusDays(tag - 1)
         val ortszeit = datum.atStartOfDay().plusSeconds(stunde * 3600 + minute * 60 + sekunde).plusNanos(milli * 1_000_000)
         val ms = if (versatz != null) ortszeit.toInstant(java.time.ZoneOffset.ofTotalSeconds(versatz!!)).toEpochMilli()
@@ -246,7 +246,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
         return Date(ms)
     }
 
-    /** Zone ab [start]: Versatz in Sekunden (oder null) und neue Position. */
+    /** Zone from [start]: offset in seconds (or null) and new position. */
     private fun zone(s: String, start: Int): Pair<Int?, Int> {
         var p = start
         fun versatzZahl(): Int? {
@@ -290,7 +290,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
         return null to start
     }
 
-    /** Formatieren in der Standardzone; Muster wie bei DateTimeFormatter (gaengige Buchstaben). */
+    /** Formatting in the default zone; patterns as with DateTimeFormatter (common letters). */
     fun format(date: Date): String {
         val z = java.time.Instant.ofEpochMilli(date.time).atZone(java.time.ZoneId.systemDefault())
         val sb = StringBuilder()

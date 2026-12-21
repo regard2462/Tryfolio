@@ -44,8 +44,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-// Strategietest 0.78: Zufallspfade, viele Startzeitpunkte und die Sparplan-Variante einer Regel. Alle Rechnungen
-// laufen abseits der Oberflaeche und erst, wenn ihr Abschnitt offen ist.
+// Strategy test 0.78: random paths, many starting points in time and the savings plan variant of a rule. All computations
+// run off the UI thread and only when their section is open.
 
 private fun jahr(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
 
@@ -53,10 +53,10 @@ private fun rueck(v: Double): String = "−" + Fmt.pct(v * 100, 1)
 
 private val HALTEN = StrategieLabor.Regel(StrategieLabor.Art.HALTEN)
 
-// Erklaerung des Abschnitts "Gegen den Zufall": Zufallspfade, darunter die verschobenen Signale.
+// Explanation of the section "Gegen den Zufall" (against chance): random paths, below them the shifted signals.
 internal fun zufallInfo(): String = S.st("zp.text") + "\n\n" + S.st("zp.verschoben") + "\n" + S.slZufallText
 
-// Satz zu einer Groesse; p ist "r" (Rendite) oder "d" (Rueckgang).
+// Sentence on a quantity; p is "r" (return) or "d" (drawdown).
 internal fun zufallKernsatz(k: Zufallspfade.Kern, p: String): String = when {
     k.echtVorn && k.faellt.isEmpty() -> S.st("zp.$p.alle")
     k.echtVorn && k.haelt.isEmpty() -> S.st("zp.$p.keines")
@@ -65,8 +65,8 @@ internal fun zufallKernsatz(k: Zufallspfade.Kern, p: String): String = when {
     else -> S.st("zp.$p.nurPfade", listOf(k.haelt.size.toString()))
 }
 
-// Zufallspfade der gewaehlten Regel: je Groesse ein Satz, darunter je Verfahren ein Streifen mit der Lage der echten
-// Geschichte, die Anteile eingeklappt.
+// Random paths of the selected rule: per quantity one sentence, below it per method a strip with the position of the real
+// history, the shares collapsed.
 @Composable
 internal fun ZufallspfadeBlock(
     k: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel, ausstieg: StrategieLabor.Ausstieg,
@@ -75,7 +75,7 @@ internal fun ZufallspfadeBlock(
     val signal = LocalSignal.current
     val ergebnis by produceState<List<Zufallspfade.Ergebnis>?>(null, k, ab, kosten, regel, ausstieg, taktik) {
         value = null
-        // Kurz warten: schnelles Umschalten zwischen Regeln startet keine Berechnung
+        // Wait briefly: quick switching between rules does not start a computation
         delay(300)
         value = withContext(Dispatchers.Default) { listOfNotNull(Zufallspfade.rechnen(k, ab, kosten, regel, ausstieg, abbruch = { ensureActive() }, taktik = taktik)) }
     }
@@ -143,8 +143,8 @@ internal fun ZufallspfadeBlock(
     Text(S.st("zp.verschoben"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp))
 }
 
-// Verteilung der Pfade auf einer Achse von lo bis hi: duenne Linie vom kleinsten zum groessten Wert, Band von 5 bis
-// 95 %, kraeftiger die mittlere Haelfte, Strich am Median; der Punkt ist die echte Geschichte.
+// Distribution of the paths on an axis from lo to hi: thin line from the smallest to the largest value, band from 5 to
+// 95 %, the middle half bolder, tick at the median; the dot is the real history.
 @Composable
 private fun Streifen(sortiert: DoubleArray, echt: Double, lo: Double, hi: Double, farbe: Color, beschreibung: String) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -170,8 +170,8 @@ private fun Streifen(sortiert: DoubleArray, echt: Double, lo: Double, hi: Double
     }
 }
 
-// Viele Startzeitpunkte: Haltedauer zur Wahl, wie oft die Regel vorn lag, darunter Rendite pro Jahr und groesster
-// Rueckgang als Kastengrafik fuer Regel und Kaufen und Halten.
+// Many starting points in time: holding period to choose, how often the rule was ahead, below it annual return and largest
+// drawdown as a box plot for the rule and buy and hold.
 @Composable
 internal fun StartfensterBlock(k: List<Candle>, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel, ausstieg: StrategieLabor.Ausstieg, sparplan: Boolean, taktik: Taktik.Reihen? = null) {
     val istHalten = regel.art == StrategieLabor.Art.HALTEN
@@ -221,8 +221,8 @@ internal fun StartfensterBlock(k: List<Candle>, kosten: StrategieLabor.Kosten, r
 
 private class Kasten(val name: String, val spanne: Startfenster.Spanne, val farbe: Color)
 
-// Liegende Kastengrafik auf gemeinsamer Achse: je Zeile der Name ueber dem Kasten, rechts daneben der Median; unter
-// der Achse kleinster und groesster Wert, bei Null eine zarte Linie.
+// Horizontal box plot on a shared axis: per row the name above the box, the median to its right; below
+// the axis smallest and largest value, at zero a faint line.
 @Composable
 private fun Kastengrafik(zeilen: List<Kasten>, format: (Double) -> String, beschreibung: String) {
     val messer = rememberTextMeasurer()
@@ -261,8 +261,8 @@ private fun Kastengrafik(zeilen: List<Kasten>, format: (Double) -> String, besch
     }
 }
 
-// Sparplan-Variante der gewaehlten Regel gegen stures Sparen: Verlauf mit der Summe der Einzahlungen, darunter die
-// Kennzahlen, die Rendite geldgewichtet.
+// Savings plan variant of the selected rule against plain saving: history with the total of the deposits, below it the
+// metrics, the return money-weighted.
 @Composable
 internal fun SparplanBlock(k: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel, taktik: Taktik.Reihen? = null) {
     val istHalten = regel.art == StrategieLabor.Art.HALTEN

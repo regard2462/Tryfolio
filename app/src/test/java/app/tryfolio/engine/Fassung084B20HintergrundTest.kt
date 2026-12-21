@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// [0.84 B20 & B21] Feste, deterministische Reihenfolge der Hintergrund-Abschnitte unabhaengig von der Ladereihenfolge
-// sowie kleinere Schrift fuer Unterkategorien ueberall.
+// [0.84 B20 & B21] fixed, deterministic order of the background sections independent of the loading order
+// and smaller font for subcategories everywhere.
 class Fassung084B20HintergrundTest {
 
     private fun uiDatei(name: String): String {
@@ -25,7 +25,7 @@ class Fassung084B20HintergrundTest {
     @Test
     fun reihenfolgeIstUnabhaengigVonLadereihenfolge() {
         val erwartet = listOf("trends", "handelnde", "sec-eigen", "halter", "struktur")
-        // Punkt 5, dann 3, dann 1, dann 4, dann 2 geladen
+        // item 5, then 3, then 1, then 4, then 2 loaded
         val ladeReihenfolgeA = linkedMapOf(
             "struktur" to "M5",
             "sec-eigen" to "M3",
@@ -33,7 +33,7 @@ class Fassung084B20HintergrundTest {
             "halter" to "M4",
             "handelnde" to "M2",
         )
-        // Rueckwaerts geladen
+        // loaded backwards
         val ladeReihenfolgeB = linkedMapOf(
             "struktur" to "M5",
             "halter" to "M4",
@@ -41,7 +41,7 @@ class Fassung084B20HintergrundTest {
             "handelnde" to "M2",
             "trends" to "M1",
         )
-        // Vorwaerts geladen
+        // loaded forwards
         val ladeReihenfolgeC = linkedMapOf(
             "trends" to "M1",
             "handelnde" to "M2",
@@ -60,7 +60,7 @@ class Fassung084B20HintergrundTest {
     fun schrittweisesLadenMitSpaetemErstenAbschnittBehaeltFesteSlots() {
         val aktiv = listOf("struktur", "halter", "sec-eigen", "handelnde", "trends")
 
-        // Schritt 1: Punkt 5 (struktur) wird zuerst fertig, Punkt 1 bis 4 laden noch
+        // step 1: item 5 (struktur) finishes first, items 1 to 4 are still loading
         val s1 = HintergrundReihenfolge.sichtbareSlots(
             aktiveIds = aktiv,
             geladen = setOf("struktur"),
@@ -77,7 +77,7 @@ class Fassung084B20HintergrundTest {
             s1,
         )
 
-        // Schritt 2: Punkt 3 (sec-eigen) fertig mit Daten, Punkt 2 (handelnde) fertig ohne Daten
+        // step 2: item 3 (sec-eigen) done with data, item 2 (handelnde) done without data
         val s2 = HintergrundReihenfolge.sichtbareSlots(
             aktiveIds = aktiv,
             geladen = setOf("struktur", "sec-eigen"),
@@ -93,7 +93,7 @@ class Fassung084B20HintergrundTest {
             s2,
         )
 
-        // Schritt 3: Punkt 1 (trends) wird spaet fertig und fuellt seinen festen ersten Platz
+        // step 3: item 1 (trends) finishes late and fills its fixed first slot
         val s3 = HintergrundReihenfolge.sichtbareSlots(
             aktiveIds = aktiv,
             geladen = setOf("struktur", "sec-eigen", "trends"),
@@ -109,7 +109,7 @@ class Fassung084B20HintergrundTest {
             s3,
         )
 
-        // Schritt 4: Punkt 4 (halter) wird zuletzt fertig
+        // step 4: item 4 (halter) finishes last
         val s4 = HintergrundReihenfolge.sichtbareSlots(
             aktiveIds = aktiv,
             geladen = setOf("struktur", "sec-eigen", "trends", "halter"),

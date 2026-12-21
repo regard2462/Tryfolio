@@ -18,13 +18,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-// Scan nach Kursmustern im Aktienfinder (0.78). Geprueft werden die groessten liquiden Werte des geladenen Markts
-// (hoechstens KursScan.HOECHSTENS), dazu Depot und Watchlist. Kurse und Volumen fuer den Filter stammen aus dem
-// Sammelabruf, den der Aktienfinder schon gemacht hat. Die Tagesschlusskurse eines Jahres kommen ueber den
-// vorhandenen Stapelabruf: 20 Werte je Abruf, nacheinander mit kurzer Pause, sechs Stunden gemerkt. Ein Scan ueber
-// 400 Werte braucht damit hoechstens 20 Abrufe und fuer bis zu 100 eigene Werte 5 weitere; ein zweiter Scan innerhalb
-// von sechs Stunden keinen. Nach drei leeren Antworten in Folge endet der Lauf. Das Ergebnis je Markt liegt auf dem
-// Geraet in kursmuster-scan.json.
+// Scan for price patterns in the stock finder (0.78). Checked are the largest liquid securities of the loaded market
+// (at most KursScan.HOECHSTENS), plus portfolio and watchlist. Prices and volumes for the filter come from the
+// batch fetch the stock finder has already done. The daily closing prices of one year come via the
+// existing batch fetch: 20 securities per fetch, in succession with a short pause, remembered for six hours. A scan over
+// 400 securities thus needs at most 20 fetches and for up to 100 own securities 5 more; a second scan within
+// six hours none. After three empty responses in a row the run ends. The result per market is on the
+// device in kursmuster-scan.json.
 object KursScanLauf {
 
     data class Zustand(
@@ -59,7 +59,7 @@ object KursScanLauf {
         }
     }
 
-    // Gespeichertes Ergebnis des Markts zeigen; ein laufender Scan bleibt stehen.
+    // Show the stored result of the market; a running scan keeps going.
     suspend fun lesen(state: AppState, universum: String) {
         val alle = gespeichert(state)
         zustand.update { if (it.laeuft || (it.universum == universum && it.stand != null)) it else Zustand(universum, alle[universum]) }
@@ -79,7 +79,7 @@ object KursScanLauf {
     }
 
     private suspend fun kern(state: AppState, universum: String, daten: List<Aktienfinder.Daten>, minKurs: Double, minVolumen: Double) {
-        // Eigene Werte mit Namen: Positionen ohne Hebelprodukte, dann die Watchlist
+        // Own securities with names: positions without leveraged products, then the watchlist
         val konto = state.account.value
         val katalog = Catalog.loaded()?.aktien?.associateBy { it.s }.orEmpty()
         val eigene = LinkedHashMap<String, String>()
@@ -110,7 +110,7 @@ object KursScanLauf {
             zustand.update { it.copy(fertig = f) }
             delay(PAUSE_MS)
         }
-        // Kam fuer keinen offenen Wert etwas, ist das ein Ausfall; das letzte Ergebnis bleibt stehen
+        // If nothing came for any open security, that is an outage; the last result stays
         if (offen.isNotEmpty() && erhalten == 0) {
             zustand.update { it.copy(laeuft = false, ohneAntwort = true) }
             return

@@ -1,10 +1,10 @@
 package app.tryfolio.engine
 
-// Auswertung von Reddit-Beitraegen: genannte Werte, Haeufigkeit in den deutschen Boersen-Subreddits und
-// Richtung eines Beitrags. Wortregeln, gerechnet auf dem Geraet, keine Empfehlung.
+// Analysis of Reddit posts: securities mentioned, frequency in the German stock market subreddits and
+// direction of a post. Word rules, computed on the device, not a recommendation.
 object RedditAuswertung {
 
-    // Text gekuerzt, Zeit in Millisekunden.
+    // Text truncated, time in milliseconds.
     data class Beitrag(
         val id: String,
         val titel: String,
@@ -16,41 +16,41 @@ object RedditAuswertung {
         val link: String,
     )
 
-    // symbol ist das Kuerzel in der App.
+    // symbol is the ticker in the app.
     data class Kandidat(val symbol: String, val name: String)
 
-    // vorher: die 24 Stunden davor, null wenn die Beitraege nicht so weit reichen.
+    // vorher: the 24 hours before, null if the posts do not reach back that far.
     data class Zaehlung(val symbol: String, val name: String, val erwaehnungen: Int, val vorher: Int?, val punkte: Int)
 
     data class Stimmung(val steigend: Int, val fallend: Int, val offen: Int) {
         val mitRichtung: Int get() = steigend + fallend
     }
 
-    // Kennung der Quelle im Verlauf der Trends, wie die Filter von ApeWisdom.
+    // ID of the source in the trend history, like the filters of ApeWisdom.
     const val QUELLE = "reddit-de"
 
-    // Fuer die Rangliste und die Suche auf der Seite eines Werts.
+    // For the ranking and the search on a security's page.
     val DEUTSCHE_SUBS = listOf("wallstreetbetsGER", "mauerstrassenwetten", "Aktien", "Finanzen")
 
-    // Kommen bei der Suche nach einem Wert dazu.
+    // Added when searching for a security.
     val ENGLISCHE_SUBS = listOf("wallstreetbets", "stocks", "investing")
 
     private const val TAG = 86_400_000L
 
-    // Zusaetze, die im Text fast nie mitgeschrieben werden.
+    // Suffixes that are almost never written in the text.
     private val ZUSATZ = Regex(
         """\b(a/s|asa|oyj|abp|ag|se|kgaa|gmbh|co|inc|corp|corporation|company|plc|n\.?v|s\.?a|ltd|limited|holding|holdings|group|vz|st|class [a-c]|adr|& co\.?)\b\.?""",
         RegexOption.IGNORE_CASE,
     )
 
-    // Gattung in Klammern: „Alphabet (A)“ wird „Alphabet“.
+    // Share class in parentheses: „Alphabet (A)“ becomes „Alphabet“.
     private val KLASSE = Regex("""\s*\([A-Za-z]\)""")
 
-    // „Mercedes-Benz Group“ wird „Mercedes-Benz“, „Volkswagen Vz.“ wird „Volkswagen“.
+    // „Mercedes-Benz Group“ becomes „Mercedes-Benz“, „Volkswagen Vz.“ becomes „Volkswagen“.
     fun kurzname(name: String): String =
         name.replace(KLASSE, " ").replace(ZUSATZ, " ").replace(Regex("""\s+"""), " ").trim().trim(',', '.', '-', '&').trim()
 
-    // Kuerzel, die auch gewoehnliche Woerter sind, zaehlen nur mit Dollarzeichen davor, etwa $ALL.
+    // Tickers that are also ordinary words only count with a dollar sign in front, e.g. $ALL.
     private val WOERTER = setOf(
         "A", "AI", "ALL", "AN", "ARE", "BE", "BIG", "CAN", "CAR", "CAT", "DD", "DIE", "DAS", "DER", "EUR", "USD", "ETF", "CEO", "CFO",
         "EPS", "FOR", "FUN", "GO", "HAS", "IPO", "IT", "KEY", "LOW", "MAIN", "NEW", "NOW", "ON", "ONE", "OPEN", "OUT", "REAL", "SEE",
@@ -59,37 +59,37 @@ object RedditAuswertung {
         "MSCI", "DOW", "DTE", "SPX", "NDX", "VIX", "RUT", "DJIA", "DJI",
     )
 
-    // Kuerzel von Indizes, die bei einem Wert zufaellig gleich lauten (SPX bei Spirax); zaehlen nie, auch nicht mit $.
+    // Index abbreviations that happen to be identical to a security's ticker (SPX for Spirax); never count, not even with $.
     private val KUERZEL_INDEX = setOf("SPX", "NDX", "VIX", "RUT", "DJIA", "DJI")
 
-    // Namen, die auch gewoehnliche Woerter sind. Solche Werte zaehlen nur ueber ihr Kuerzel.
+    // Names that are also ordinary words. Such securities only count via their ticker.
     private val NAMEN_NUR_KUERZEL = setOf(
         "block", "target", "gap", "snap", "unity", "match", "carrier", "progressive", "booking", "ball", "crown", "best", "pool",
         "global", "united", "general", "american", "first", "deutsche", "continental", "real", "energy",
         "news", "investor",
     )
 
-    // Namen von Indizes, Boersen und Plattformen. Ein Treffer zaehlt nur, wenn Aktie, Kursziel oder Aehnliches
-    // direkt folgt (etwa „Dow Aktie“), sonst ueber $-Kuerzel oder Kuerzel in Grossbuchstaben.
+    // Names of indices, exchanges and platforms. A hit only counts if Aktie, Kursziel or similar
+    // follows directly (such as „Dow Aktie“), otherwise via $ tickers or tickers in capitals.
     private val NAMEN_INDEX = setOf(
         "dow", "nasdaq", "msci", "dax", "mdax", "sdax", "tecdax", "nikkei", "ftse", "russell", "euronext", "reddit", "stoxx", "imi",
     )
 
-    // Namen, die auch gewoehnliche Woerter oder Ortsnamen sind. Ein Treffer zaehlt nur gross geschrieben mitten im
-    // Satz (nicht in Titeln, in denen jedes Wort gross beginnt) oder mit Aktie, Kursziel, Dividende, Earnings dahinter.
+    // Names that are also ordinary words or place names. A hit only counts if capitalized in the middle of a
+    // sentence (not in titles where every word starts with a capital) or followed by Aktie, Kursziel, Dividende, Earnings.
     private val NAMEN_ALLTAG = setOf(
         "aberdeen", "affirm", "chime", "coherent", "compass", "diploma", "douglas", "dover", "everest", "flex", "ford", "fox", "frontline",
         "gemini", "hera", "indus", "init", "lucid", "mara", "mosaic", "nel", "next", "norma", "orion", "pandora", "partners",
         "rational", "recruit", "screen", "sea", "shell", "shift", "southern", "tapestry", "vale", "waters", "weir",
     )
 
-    // Wie NAMEN_ALLTAG, aber auch im Deutschen Hauptwoerter oder sonst gross geschrieben: Grossschreibung allein
-    // reicht nicht, es braucht Aktie, Kursziel, Dividende oder Earnings dahinter.
+    // Like NAMEN_ALLTAG, but also nouns in German or otherwise capitalized: capitalization alone
+    // is not enough, it needs Aktie, Kursziel, Dividende or Earnings after it.
     private val NAMEN_ALLTAG_GROSS = setOf(
         "admiral", "arm", "disco", "erste", "evolution", "orange", "safran", "sage", "verbund", "visa",
     )
 
-    // Woerter hinter einem Namen, die ihn eindeutig als Wertpapier ausweisen.
+    // Words after a name that clearly identify it as a security.
     private val WERTPAPIER_NACH = setOf("aktie", "aktien", "aktienkurs", "kursziel", "dividende", "quartalszahlen", "earnings", "ticker")
     private val WERTPAPIER_NACH_ENGLISCH = setOf("stock", "shares")
     private val WERTPAPIER_ENGLISCH_FOLGE = setOf("price", "in", "is", "was", "has", "dropped", "jumped", "soars")
@@ -109,14 +109,14 @@ object RedditAuswertung {
         }
     }
 
-    // Beginnt fast jedes laengere Wort gross (Schlagzeile in Title Case oder Grossbuchstaben)? Dann sagt die
-    // Grossschreibung nichts.
+    // Does almost every longer word start with a capital (headline in title case or all capitals)? Then
+    // capitalization says nothing.
     private fun alleGross(text: String): Boolean {
         val w = WORT.findAll(text).map { it.value }.filter { it.length >= 3 && it.any(Char::isLetter) }.toList()
         return w.size >= 4 && w.count { it[0].isUpperCase() } * 5 >= w.size * 3
     }
 
-    // Steht das Wort am Satz- oder Zeilenanfang?
+    // Is the word at the start of a sentence or line?
     private fun amAnfang(text: String, start: Int): Boolean {
         var i = start - 1
         while (i >= 0 && (text[i] == ' ' || text[i] == '\t')) i--
@@ -136,34 +136,34 @@ object RedditAuswertung {
         return stufe == Stufe.ALLTAG && !amAnfang(text, m.range.first) && !alleGross(text)
     }
 
-    // Vorbereitete Suchmuster fuer einen Wert, damit viele Beitraege schnell durchsucht werden koennen.
+    // Prepared search patterns for a security so that many posts can be searched quickly.
     class Sucher(val k: Kandidat) {
         private val basis = k.symbol.substringBefore('.').substringBefore('-').uppercase()
         private val dollar = basis.takeIf { it.isNotEmpty() && it !in KUERZEL_INDEX }?.let { Regex("""\$${Regex.escape(it)}\b""", RegexOption.IGNORE_CASE) }
-        // Kuerzel in Grossbuchstaben nur ab drei Buchstaben und wenn es kein gewoehnliches Wort ist.
+        // Ticker in capitals only from three letters on and if it is not an ordinary word.
         private val kuerzel = basis.takeIf { it.length >= 3 && it !in WOERTER && it.all { c -> c.isLetter() } }
             ?.let { Regex("""(?<![A-Za-z0-9$])${Regex.escape(it)}(?![A-Za-z0-9])""") }
         private val kurz = kurzname(k.name)
-        // Nur einwortige Namen sind mehrdeutig; „Dow Jones“ oder „Orange Belgium“ nennen mehr als das Wort.
+        // Only one-word names are ambiguous; „Dow Jones“ or „Orange Belgium“ name more than the word.
         private val stufe = if (kurz.any { it.isWhitespace() }) Stufe.FREI else stufeVon(kurz)
         private val name = kurz.takeIf { it.length >= 3 && it.lowercase() !in NAMEN_NUR_KUERZEL }
             ?.let { Regex("""(?<![\p{L}\p{N}])${Regex.escape(it)}(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE) }
-        // Voller Name („Lucid Group Inc“), wenn das Kurzwort mehrdeutig ist: er ist eindeutig.
+        // Full name („Lucid Group Inc“) if the short word is ambiguous: it is unambiguous.
         private val voll = k.name.trim().trimEnd('.').takeIf { stufe != Stufe.FREI && it.any(Char::isWhitespace) }
             ?.let { Regex("""(?<![\p{L}\p{N}])${Regex.escape(it)}(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE) }
 
-        // Laenge des Kurznamens, um zu erkennen, dass ein Name in einem laengeren steckt.
+        // Length of the short name, to recognize that a name is contained in a longer one.
         val laenge: Int get() = kurz.length
 
-        // Mit $-Zeichen oder in Grossbuchstaben genanntes Kuerzel.
+        // Ticker mentioned with a $ sign or in capitals.
         fun kennung(text: String): Boolean = dollar?.containsMatchIn(text) == true || kuerzel?.containsMatchIn(text) == true
 
-        // Stellen, an denen der Name den Wert eindeutig nennt.
+        // Places where the name clearly names the security.
         fun nameSpannen(text: String): List<IntRange> {
             val re = name ?: return emptyList()
             if (stufe == Stufe.FREI) return re.findAll(text).map { it.range }.toList()
             val eindeutige = re.findAll(text).filter { m ->
-                // „Dow Jones“ ist der Index, nicht Dow Inc.
+                // „Dow Jones“ is the index, not Dow Inc.
                 !(stufe == Stufe.INDEX && text.substring(m.range.last + 1).trimStart().startsWith("Jones", true)) && eindeutig(text, m, stufe)
             }.map { it.range }.toList()
             return eindeutige + (voll?.findAll(text)?.map { it.range }?.toList() ?: emptyList())
@@ -172,10 +172,10 @@ object RedditAuswertung {
         fun findet(text: String): Boolean = kennung(text) || nameSpannen(text).isNotEmpty()
     }
 
-    // Mit $-Zeichen immer, als Kuerzel in Grossbuchstaben, sonst ueber den Namen.
+    // With a $ sign always, as a ticker in capitals, otherwise via the name.
     fun nennt(text: String, k: Kandidat): Boolean = Sucher(k).findet(text)
 
-    // Genannte Werte; steckt ein Name in einem laengeren genannten („Siemens“ in „Siemens Energy“), zaehlt nur der laengere.
+    // Securities mentioned; if a name is contained in a longer mentioned one („Siemens“ in „Siemens Energy“), only the longer counts.
     fun werte(b: Beitrag, sucher: List<Sucher>): List<Kandidat> {
         val t = b.titel + "\n" + b.text
         val treffer = sucher.filter { it.findet(t) }
@@ -204,7 +204,7 @@ object RedditAuswertung {
         else Regex("""(?<![\p{L}])${Regex.escape(w)}(?![\p{L}])""", RegexOption.IGNORE_CASE).containsMatchIn(text)
     }
 
-    // 1 eher steigend, -1 eher fallend, 0 ohne klare Richtung.
+    // 1 rather rising, -1 rather falling, 0 no clear direction.
     fun richtung(b: Beitrag): Int {
         val t = (b.titel + "\n" + b.text).lowercase()
         val auf = treffer(t, STEIGEND)
@@ -216,7 +216,7 @@ object RedditAuswertung {
         }
     }
 
-    // Beitraege je 24 Stunden der letzten tage Tage, aeltester Tag zuerst (letzter Eintrag: die 24 Stunden vor jetzt).
+    // Posts per 24 hours of the last tage days, oldest day first (last entry: the 24 hours before now).
     fun tageReihe(beitraege: List<Beitrag>, jetzt: Long, tage: Int = 30): List<Int> {
         val reihe = IntArray(tage)
         for (b in beitraege.distinctBy { it.id }) {
@@ -226,7 +226,7 @@ object RedditAuswertung {
         return reihe.toList()
     }
 
-    // Veraenderung der letzten sieben Tage gegen die sieben davor in Prozent; null ohne Beitraege davor.
+    // Change of the last seven days versus the seven before in percent; null without posts before.
     fun wochenVeraenderung(reihe: List<Int>): Double? {
         val woche = reihe.takeLast(7).sum()
         val davor = reihe.takeLast(14).take(7).sum()
@@ -238,8 +238,8 @@ object RedditAuswertung {
         return Stimmung(r.count { it > 0 }, r.count { it < 0 }, r.count { it == 0 })
     }
 
-    // Zweitgattungen derselben Firma (Alphabet A und C, Berkshire A und B) zaehlen zusammen unter dem ersten Kandidaten
-    // der Gruppe; Kuerzel ohne Boersenzusatz gelten als US-Notierungen.
+    // Secondary share classes of the same company (Alphabet A and C, Berkshire A and B) count together under the first candidate
+    // of the group; tickers without an exchange suffix are treated as US listings.
     fun vertreter(kandidaten: List<Kandidat>): Map<String, Kandidat> {
         val gruppen = GleicheFirma.gruppen(kandidaten.map { GleicheFirma.Eintrag(it.symbol, it.name, it.symbol.substringAfter('.', "US"), null) })
         val aus = HashMap<String, Kandidat>()
@@ -247,9 +247,9 @@ object RedditAuswertung {
         return aus
     }
 
-    // Ein Beitrag zaehlt je Wert einmal. Gezaehlt werden die 24 Stunden vor jetzt. Vorher: die 24 Stunden davor,
-    // aus den Beitraegen selbst, wenn diese zwei Tage zurueckreichen (direkt), sonst aus dem gespeicherten Stand von
-    // vor etwa 24 Stunden (vorstand: Zahl je Kuerzel), sonst null. Meistgenannte zuerst.
+    // A post counts once per security. Counted are the 24 hours before now. Before that: the 24 hours before,
+    // from the posts themselves if they reach back two days (direct), otherwise from the stored state of
+    // about 24 hours ago (vorstand: count per ticker), otherwise null. Most mentioned first.
     fun zaehlen(
         beitraege: List<Beitrag>, kandidaten: List<Kandidat>, jetzt: Long, vorstand: Map<String, Int>? = null,
         direkt: Boolean = beitraege.minOfOrNull { it.zeit }?.let { it <= jetzt - 2 * TAG } == true,

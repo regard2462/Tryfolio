@@ -1,7 +1,7 @@
-// Eigenes Gradle-Build fuer iPhone und iPad, getrennt vom Build der Android- und Desktop-App im Hauptordner.
-// Es hat eigene Fassungen von Kotlin und Compose Multiplatform (iOS ist erst ab Compose 1.8 stabil) und uebersetzt
-// denselben gemeinsamen Code aus app/src/main/java. Android und Desktop bleiben dadurch unberuehrt.
-// Aufruf aus dem Hauptordner: ./gradlew -p ios <Aufgabe>
+// Separate Gradle build for iPhone and iPad, apart from the build of the Android and desktop app in the main folder.
+// It has its own versions of Kotlin and Compose Multiplatform (iOS is stable only from Compose 1.8) and compiles
+// the same shared code from app/src/main/java. Android and desktop thus remain untouched.
+// Invocation from the main folder: ./gradlew -p ios <task>
 pluginManagement {
     repositories {
         mavenCentral()

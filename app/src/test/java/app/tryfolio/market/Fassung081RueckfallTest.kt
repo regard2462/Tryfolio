@@ -10,15 +10,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Rueckfaelle hinter Yahoo (SEC-Abschluesse mit Eigenrechnung, Suche, 8-K, Halter aus 13D und 13G, Trends) und das geschaetzte
-// erwartete KGV. Die Dateien unter resources/sec sind gekuerzte Ausschnitte echter Antworten (SEC, CoinGecko, Wikimedia),
-// ohne Netzabruf im Test.
+// Fallbacks behind Yahoo (SEC financial statements with own calculation, search, 8-K, holders from 13D and 13G, trends) and the estimated
+// forward P/E. The files under resources/sec are shortened excerpts of real responses (SEC, CoinGecko, Wikimedia),
+// without network fetch in the test.
 class Fassung081RueckfallTest {
     private fun datei(name: String): String = javaClass.classLoader!!.getResourceAsStream("sec/$name")!!.readBytes().decodeToString()
 
     private val liste get() = SecRueckfall.firmen(datei("company_tickers_exchange_auszug.json"))
 
-    // ---------------------------------------------------------------- Kuerzelliste und Suche
+    // ---------------------------------------------------------------- Ticker list and search
 
     @Test
     fun kuerzellisteLesenUndZuordnen() {
@@ -27,7 +27,7 @@ class Fassung081RueckfallTest {
         assertEquals(320193L, SecRueckfall.firmaZu(l, "AAPL")!!.cik)
         assertEquals(1067983L, SecRueckfall.firmaZu(l, "BRK-B")!!.cik)
         assertEquals("AAPL", SecRueckfall.firmaZu(l, "aapl")!!.ticker)
-        // Kuerzel mit Boersenzusatz, Indizes und unbekannte gehoeren nicht zur SEC-Liste
+        // Tickers with exchange suffix, indices and unknown ones do not belong to the SEC list
         for (s in listOf("SAP.DE", "^GSPC", "BTC-USD", "ZZZZ", "")) assertNull(s, SecRueckfall.firmaZu(l, s))
         assertTrue(SecRueckfall.firmen("kein json").isEmpty())
     }
@@ -40,19 +40,19 @@ class Fassung081RueckfallTest {
         assertEquals("AAPL", SecRueckfall.suche(l, "AAPL").first().symbol)
         assertEquals("AAPL", SecRueckfall.suche(l, "apple").first().symbol)
         assertEquals("EQUITY", SecRueckfall.suche(l, "apple").first().type)
-        // Beide Gattungen von Alphabet, die Stammaktie der Liste zuerst
+        // Both share classes of Alphabet, the common stock of the list first
         assertEquals(listOf("GOOGL", "GOOG"), SecRueckfall.suche(l, "alphabet").map { it.symbol })
         assertTrue(SecRueckfall.suche(l, "a").isEmpty())
         assertTrue(SecRueckfall.suche(l, "zzzz").isEmpty())
         assertEquals(2, SecRueckfall.suche(l, "alphabet", hoechstens = 2).size)
     }
 
-    // ---------------------------------------------------------------- Kennzahlen aus companyfacts
+    // ---------------------------------------------------------------- Metrics from companyfacts
 
     @Test
     fun faktenAusDenAbschluessenLesen() {
         val f = SecRueckfall.fakten(datei("companyfacts_auszug.json"))!!
-        // "Revenues" endet 2018, das neuere Konzept gilt
+        // "Revenues" ends in 2018, the newer concept applies
         assertEquals(478_834_000_000.0, f.umsatz!!, 1.0)
         assertEquals(132_175_000_000.0, f.nettoergebnis!!, 1.0)
         assertEquals(233_602_000_000.0, f.bruttogewinn!!, 1.0)
@@ -75,11 +75,11 @@ class Fassung081RueckfallTest {
         assertEquals(132_175.0 / 478_834.0 * 100.0, r.nettomarge!!, 1e-9)
         assertEquals(233_602.0 / 478_834.0 * 100.0, r.bruttomarge!!, 1e-9)
         assertEquals(112_093_000_000.0 / 14_532_182_000.0, r.buchwertJeAktie!!, 1e-9)
-        // Ohne Kurs gibt es weder KGV noch Boersenwert, die Margen bleiben
+        // Without price there is neither P/E nor market capitalization, the margins stay
         val ohneKurs = SecRueckfall.rechnen(f, 0.0)
         assertNull(ohneKurs.kgv); assertNull(ohneKurs.boersenwert); assertNull(ohneKurs.kbv)
         assertNotNull(ohneKurs.nettomarge)
-        // Verlust: kein KGV
+        // Loss: no P/E
         val verlust = SecRueckfall.fakten(
             """{"facts":{"us-gaap":{"EarningsPerShareDiluted":{"units":{"USD/shares":[{"start":"2025-01-01","end":"2025-12-31","val":-1.5,"accn":"a","fy":2025,"fp":"FY","form":"10-K","filed":"2026-02-01"}]}},""" +
                 """"NetIncomeLoss":{"units":{"USD":[{"start":"2025-01-01","end":"2025-12-31","val":-1000,"accn":"a","fy":2025,"fp":"FY","form":"10-K","filed":"2026-02-01"}]}}}}}""",
@@ -98,9 +98,9 @@ class Fassung081RueckfallTest {
             e("2024-10-01", "2025-03-31", 60.0, "10-Q", "2025-05-01"),
             e("2025-01-01", "2025-03-31", 30.0, "10-Q", "2025-05-01"),
         ).joinToString(",") + """]}}}}}"""
-        // Geschaeftsjahr 100 plus sechs Monate 60 minus dieselben sechs Monate des Vorjahres 40
+        // Fiscal year 100 plus six months 60 minus the same six months of the previous year 40
         assertEquals(120.0, SecRueckfall.fakten(text)!!.nettoergebnis!!, 1e-9)
-        // Ohne den Vorjahreszeitraum gilt das Geschaeftsjahr allein
+        // Without the previous-year period the fiscal year alone applies
         val ohneVorjahr = text.replace(e("2023-10-01", "2024-03-31", 40.0, "10-Q", "2024-05-01") + ",", "")
         assertEquals(100.0, SecRueckfall.fakten(ohneVorjahr)!!.nettoergebnis!!, 1e-9)
     }
@@ -108,9 +108,9 @@ class Fassung081RueckfallTest {
     @Test
     fun aktienZahlBeiMehrerenGattungen() {
         fun e(wert: Double, ende: String, konto: String) = SecRueckfall.Eintrag(null, MassiveKurse.tagAus(ende)!!, wert, "10-K", 0L, konto)
-        // Gleiche Meldung, drei Zahlen: Gattungen A, B und C zaehlen zusammen
+        // Same filing, three numbers: classes A, B and C count together
         assertEquals(60.0, SecRueckfall.aktienZahl(listOf(e(10.0, "2026-01-20", "a"), e(20.0, "2026-01-20", "a"), e(30.0, "2026-01-20", "a")))!!, 1e-9)
-        // Aeltere Meldung zaehlt nicht mit
+        // Older filing does not count
         assertEquals(10.0, SecRueckfall.aktienZahl(listOf(e(99.0, "2025-01-20", "b"), e(10.0, "2026-01-20", "a")))!!, 1e-9)
         assertNull(SecRueckfall.aktienZahl(emptyList()))
     }
@@ -121,16 +121,16 @@ class Fassung081RueckfallTest {
         val r = SecRueckfall.rechnen(f, 200.0)
         val yahoo = MarketApi.Profile(profitMargin = 15.0, revenue = 1.0e11, description = "Beschreibung")
         val p = SecRueckfall.ergaenzen(yahoo, r)
-        // Was Yahoo liefert, bleibt
+        // What Yahoo delivers stays
         assertEquals(15.0, p.profitMargin, 0.0)
         assertEquals(1.0e11, p.revenue, 0.0)
         assertEquals("Beschreibung", p.description)
-        // Was fehlt, ist gerechnet und mit Herkunft markiert
+        // What is missing is calculated and marked with origin
         assertEquals(200.0 / 8.98, p.trailingPe, 1e-9)
         assertEquals(200.0 * 14_532_182_000.0, p.marketCap, 1.0)
         assertEquals("USD", p.financialCurrency)
         assertTrue(SecRueckfall.Feld.KGV in p.secFelder && SecRueckfall.Feld.BOERSENWERT in p.secFelder && SecRueckfall.Feld.KBV in p.secFelder)
-        // Ein Profil ohne leere Felder bleibt unveraendert
+        // A profile without empty fields stays unchanged
         val voll = yahoo.copy(
             trailingPe = 20.0, priceToBook = 3.0, marketCap = 1e12, eps = 5.0, netIncome = 1.0, equity = 1.0, grossMargin = 40.0, operatingMargin = 30.0,
             mehr = MarketApi.MehrKennzahlen(aktien = 1e9, buchwertJeAktie = 4.0),
@@ -142,7 +142,7 @@ class Fassung081RueckfallTest {
     fun abrufNurWennYahooKaumEtwasLiefert() {
         assertEquals(6, SecRueckfall.leereFelder(null))
         assertEquals(6, SecRueckfall.leereFelder(MarketApi.Profile()))
-        // Fehlt nur das KGV (Verlust), lohnt der Abruf der mehrere MB grossen Datei nicht
+        // If only the P/E is missing (loss), fetching the file of several MB is not worth it
         val fast = MarketApi.Profile(priceToBook = 2.0, profitMargin = 3.0, marketCap = 1e9, eps = -1.0, revenue = 1e8)
         assertEquals(1, SecRueckfall.leereFelder(fast))
         assertTrue(SecRueckfall.leereFelder(fast) < SecRueckfall.MIN_LEER)
@@ -154,7 +154,7 @@ class Fassung081RueckfallTest {
     @Test
     fun achtKAlsNachrichten() {
         val l = SecRueckfall.achtK(datei("edgar_8k_auszug.atom"))
-        // Vier Eintraege im Auszug, die Berichtigung 8-K/A zaehlt nicht
+        // Four entries in the excerpt, the amendment 8-K/A does not count
         assertEquals(3, l.size)
         assertEquals(MassiveKurse.tagAus("2026-11-09")!!, l.first().tag)
         assertTrue(l.first().link.startsWith("https://www.sec.gov/Archives/edgar/data/320193/"))
@@ -169,7 +169,7 @@ class Fassung081RueckfallTest {
         assertEquals("8-K filing with the SEC, items 5.02", SecRueckfallTexte.achtKTitel(false, "item 5.02"))
     }
 
-    // ---------------------------------------------------------------- Krypto und Trends
+    // ---------------------------------------------------------------- Crypto and trends
 
     @Test
     fun coinSucheUndTrend() {
@@ -183,7 +183,7 @@ class Fassung081RueckfallTest {
         assertEquals(5, trend.size)
         assertEquals("BP-USD", SecRueckfall.coinSymbol(trend.first()))
         assertTrue(trend.mapNotNull { SecRueckfall.coinSymbol(it) }.contains("BTC-USD"))
-        // Ohne Rang oder weit hinten: kein Kuerzel; seltsame Zeichen auch nicht
+        // Without rank or far back: no ticker; strange characters neither
         assertNull(SecRueckfall.coinSymbol(SecRueckfall.Coin("x", "X", "XY", null)))
         assertNull(SecRueckfall.coinSymbol(SecRueckfall.Coin("x", "X", "XY", 900)))
         assertNull(SecRueckfall.coinSymbol(SecRueckfall.Coin("x", "X", "A-B", 10)))
@@ -197,7 +197,7 @@ class Fassung081RueckfallTest {
         assertTrue("Jensen Huang" in artikel)
         val l = liste
         val eigene = listOf("Main Page", "Special:Search", "List of highest-grossing films", "Apple Inc.", "Jensen Huang", "Nvidia", "Tesla, Inc.", "Alphabet Inc.", "Berkshire Hathaway", "Walmart (retailer)")
-        // Reihenfolge der Wikipedia; Alphabet hat zwei Gattungen, die mit dem kuerzesten Kuerzel gilt
+        // Order of the Wikipedia; Alphabet has two share classes, the one with the shortest ticker applies
         assertEquals(listOf("AAPL", "NVDA", "TSLA", "GOOG", "BRK-B", "WMT"), SecRueckfall.trendKuerzel(eigene, l))
         assertEquals(2, SecRueckfall.trendKuerzel(eigene, l, hoechstens = 2).size)
         assertTrue(SecRueckfall.trendKuerzel(artikel, l).isEmpty())
@@ -207,7 +207,7 @@ class Fassung081RueckfallTest {
         )
     }
 
-    // ---------------------------------------------------------------- Halter aus 13D und 13G
+    // ---------------------------------------------------------------- Holders from 13D and 13G
 
     @Test
     fun halterAusMeldungenOhneDoppelteUndOhneWikidata() {
@@ -231,15 +231,15 @@ class Fassung081RueckfallTest {
         val d = Halter.ausMeldungen(e)!!
         assertTrue(d.ausMeldungen)
         assertEquals(listOf("VANGUARD GROUP INC", "Beispiel Aktivist LP").sortedByDescending { if (it.startsWith("V")) 7.31 else 5.4 }, d.halter.map { it.name })
-        // Die juengere Meldung gilt, nicht die mit dem groesseren Anteil
+        // The newer filing applies, not the one with the larger stake
         assertEquals(7.31, d.halter.first().anteil, 1e-9)
         assertEquals(MassiveKurse.tagAus("2026-03-26")!! * 86_400_000L, d.halter.first().stichtag)
         assertNull(d.uebersicht)
-        // Ohne Meldungen der SEC: nichts
+        // Without SEC filings: nothing
         assertNull(Halter.ausMeldungen(e.copy(halter = listOf(e.halter[2]))))
     }
 
-    // ---------------------------------------------------------------- Texte
+    // ---------------------------------------------------------------- Texts
 
     @Test
     fun texteInBeidenSprachenGleichVollstaendig() {
@@ -256,29 +256,29 @@ class Fassung081RueckfallTest {
         for (w in KgvSchaetzung.Weg.entries) assertTrue(w.name, "kgvS." + w.name in RueckfallTexte.schluessel(true))
     }
 
-    // ---------------------------------------------------------------- Geschaetztes erwartetes KGV
+    // ---------------------------------------------------------------- Estimated forward P/E
 
     @Test
     fun kgvSchaetzungWegeInReihenfolge() {
-        // 1. Gewinn je Aktie der Analysten
+        // 1. Analysts' EPS
         val a = KgvSchaetzung.schaetzen(KgvSchaetzung.Eingabe(kurs = 100.0, gewinnJeAktie = 4.0, gewinnErwartet = 5.0, wachstumJahr = 50.0))!!
         assertEquals(KgvSchaetzung.Weg.ANALYSTENGEWINN, a.weg)
         assertEquals(20.0, a.kgv, 1e-9)
-        // 2. Wachstum der Analysten: Mittel aus laufendem und naechstem Jahr
+        // 2. Analysts' growth: mean of current and next year
         val b = KgvSchaetzung.schaetzen(KgvSchaetzung.Eingabe(kurs = 100.0, gewinnJeAktie = 4.0, wachstumJahr = 10.0, wachstumFolgejahr = 20.0))!!
         assertEquals(KgvSchaetzung.Weg.ANALYSTENWACHSTUM, b.weg)
         assertEquals(15.0, b.wachstum!!, 1e-9)
         assertEquals(4.6, b.gewinnErwartet, 1e-9)
         assertEquals(100.0 / 4.6, b.kgv, 1e-9)
         assertFalse(b.gedeckelt)
-        // 3. Trend der Jahresgewinne: Median der Raten, mindestens zwei Raten
+        // 3. Trend of annual earnings: median of the rates, at least two rates
         val c = KgvSchaetzung.schaetzen(KgvSchaetzung.Eingabe(kurs = 100.0, gewinnJeAktie = 4.0, jahresGewinne = listOf(100.0, 110.0, 121.0, 133.1)))!!
         assertEquals(KgvSchaetzung.Weg.EIGENER_TREND, c.weg)
         assertEquals(10.0, c.wachstum!!, 1e-6)
         assertEquals(3, c.jahre)
         assertEquals(100.0 / 4.4, c.kgv, 1e-6)
         assertNull(KgvSchaetzung.schaetzen(KgvSchaetzung.Eingabe(kurs = 100.0, gewinnJeAktie = 4.0, jahresGewinne = listOf(100.0, 120.0))))
-        // 4. Umsatz mal Marge, nur mit erwartetem Umsatzwachstum
+        // 4. Revenue times margin, only with expected revenue growth
         val d = KgvSchaetzung.schaetzen(KgvSchaetzung.Eingabe(kurs = 66.0, umsatz = 1000.0, umsatzWachstum = 10.0, nettomarge = 10.0, aktien = 50.0))!!
         assertEquals(KgvSchaetzung.Weg.UMSATZ_MARGE, d.weg)
         assertEquals(2.2, d.gewinnErwartet, 1e-9)
@@ -294,14 +294,14 @@ class Fassung081RueckfallTest {
         assertEquals(5.6, gedeckelt.gewinnErwartet, 1e-9)
         val unten = KgvSchaetzung.schaetzen(KgvSchaetzung.Eingabe(kurs = 100.0, gewinnJeAktie = 4.0, wachstumJahr = -90.0))!!
         assertEquals(-40.0, unten.wachstum!!, 1e-9)
-        // Verlust: keine Schaetzung
+        // Loss: no estimate
         assertNull(KgvSchaetzung.schaetzen(KgvSchaetzung.Eingabe(kurs = 100.0, gewinnJeAktie = -2.0, wachstumJahr = 10.0)))
-        // Kein Kurs, zu hohes KGV: keine Schaetzung
+        // No price, P/E too high: no estimate
         assertNull(KgvSchaetzung.schaetzen(KgvSchaetzung.Eingabe(kurs = 0.0, gewinnErwartet = 5.0)))
         assertNull(KgvSchaetzung.schaetzen(KgvSchaetzung.Eingabe(kurs = 1000.0, gewinnErwartet = 1.0)))
         assertEquals(10.0, KgvSchaetzung.median(listOf(10.0, 30.0, 5.0)), 1e-9)
         assertEquals(20.0, KgvSchaetzung.median(listOf(10.0, 30.0)), 1e-9)
-        // Jahre mit Verlust als Vorjahr gelten nicht als Basis einer Rate
+        // Years with a loss as previous year do not count as the base of a rate
         assertEquals(listOf(10.0), KgvSchaetzung.wachstumsraten(listOf(-5.0, 100.0, 110.0)).map { Math.round(it).toDouble() })
     }
 }

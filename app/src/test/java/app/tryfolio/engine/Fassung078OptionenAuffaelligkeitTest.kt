@@ -16,21 +16,21 @@ class Fassung078OptionenAuffaelligkeitTest {
     private fun k(call: Boolean, strike: Double, umsatz: Long, offen: Long, mitte: Double = 2.0, tage: Int = 20) =
         Kontrakt(call, strike, jetzt + tage * tag, mitte, mitte - 0.05, mitte + 0.05, umsatz, offen, 0.3)
 
-    // ------------------------------------------------------------ Auffaellige Kontrakte
+    // ------------------------------------------------------------ Unusual contracts
 
     @Test fun auffaelligNachVerhaeltnis() {
         val kette = listOf(
             k(true, 105.0, 3000, 500), k(true, 110.0, 900, 100), k(false, 95.0, 600, 200),
-            k(true, 100.0, 5000, 4000), // Verhaeltnis 1,25, zu niedrig
-            k(false, 90.0, 50, 1),      // unter dem Mindestvolumen
+            k(true, 100.0, 5000, 4000), // Ratio 1.25, too low
+            k(false, 90.0, 50, 1),      // below the minimum volume
         )
         val w = assertNotNull(AuffaelligeKontrakte.auswerten(100.0, kette, 500, AuffaelligeKontrakte.Art.ALLE, jetzt))
         assertEquals(listOf(110.0, 105.0, 95.0), w.zeilen.map { it.kontrakt.strike })
         assertEquals(9.0, w.zeilen[0].verhaeltnis, 1e-9)
         assertEquals(0.10, w.zeilen[0].abstand, 1e-9)
-        // Praemie: Volumen x Mitte x 100
+        // Premium: volume x mid x 100
         assertEquals(900 * 2.0 * 100, w.zeilen[0].praemie, 1e-9)
-        // Call- und Put-Umsatz zaehlen alle Kontrakte der Kette
+        // Call and put volume count all contracts of the chain
         assertEquals(3000L + 900 + 5000, w.callUmsatz)
         assertEquals(600L + 50, w.putUmsatz)
     }
@@ -46,8 +46,8 @@ class Fassung078OptionenAuffaelligkeitTest {
     }
 
     @Test fun auffaelligOhneOffenesInteresseUndAbgelaufen() {
-        // Offen 0 ergibt keinen Faktor (neu), solange die Kette sonst offene Kontrakte nennt; ein seit mehr als
-        // einem Tag abgelaufener Kontrakt faellt weg
+        // Open 0 gives no factor (new) as long as the chain otherwise states open contracts; a contract expired
+        // more than one day ago is dropped
         val kette = listOf(k(true, 105.0, 400, 0), k(true, 100.0, 50, 500), k(false, 95.0, 50, 500), k(true, 110.0, 9000, 10, tage = -3))
         val w = assertNotNull(AuffaelligeKontrakte.auswerten(100.0, kette, 100, AuffaelligeKontrakte.Art.ALLE, jetzt))
         assertEquals(listOf(105.0), w.zeilen.map { it.kontrakt.strike })
@@ -61,9 +61,9 @@ class Fassung078OptionenAuffaelligkeitTest {
         assertEquals(listOf(106.0, 105.0, 104.0), w.zeilen.map { it.kontrakt.strike })
     }
 
-    // ------------------------------------------------------------ Nasdaq-Griechen
+    // ------------------------------------------------------------ Nasdaq Greeks
 
-    // Gekuerzte Antwort vom 11.11.2026 (AAPL, Verfall 18.12.2026)
+    // Shortened response of 11.11.2026 (AAPL, expiry 18.12.2026)
     private val antwort = """{"data":{"pageTitle":"AAPL Options Greeks","table":{"asOf":null,"headers":{},"rows":[
         {"cDelta":-0.11847,"cGamma":0.00615,"cRho":-0.04500,"cTheta":-0.07954,"cVega":0.22285,"cIV":0.00000,"strike":315.00,"pDelta":0.0,"pGamma":0.0,"pRho":0.0,"pTheta":0.0,"pVega":0.0,"pIV":0.0,"url":"/market-activity/stocks/aapl/option-chain/call-put-options/aapl--261218p00315000"},
         {"cDelta":0.85964,"cGamma":0.00626,"cRho":0.27287,"cTheta":-0.13130,"cVega":0.25027,"cIV":0.00000,"strike":315.00,"pDelta":-0.11847,"pGamma":0.00615,"pRho":-0.04500,"pTheta":-0.07954,"pVega":0.22285,"pIV":0.00000,"url":"/market-activity/stocks/aapl/option-chain/call-put-options/aapl--261218c00315000"},
@@ -75,7 +75,7 @@ class Fassung078OptionenAuffaelligkeitTest {
         val m = assertNotNull(NasdaqGriechen.lesen(antwort, verfall))
         assertEquals(0.00615, m[NasdaqGriechen.schluessel(verfall, 315.0, false)]!!, 0.0)
         assertEquals(0.00626, m[NasdaqGriechen.schluessel(verfall, 315.0, true)]!!, 0.0)
-        // Gamma 0 und fehlende Werte zaehlen nicht
+        // Gamma 0 and missing values do not count
         assertEquals(2, m.size)
         assertNull(NasdaqGriechen.lesen("kein json", verfall))
         assertNull(NasdaqGriechen.lesen("""{"data":null,"status":{"rCode":400}}""", verfall))
@@ -93,7 +93,7 @@ class Fassung078OptionenAuffaelligkeitTest {
         assertTrue(NasdaqGriechen.adresse("SPY", true, 1_797_552_000L).contains("assetclass=etf"))
     }
 
-    // Nasdaq-Gamma ersetzt die Rechnung nur bei den Kontrakten, die es fuehrt; das Etikett folgt daraus
+    // Nasdaq gamma replaces the calculation only for the contracts it carries; the label follows from that
     @Test fun ebenenNutzenNasdaqGamma() {
         val verfall = jetzt + 30 * tag
         val kette = listOf(
@@ -110,12 +110,12 @@ class Fassung078OptionenAuffaelligkeitTest {
         assertEquals(0, s105.schaetz)
         assertEquals(1, mit.strikesEcht)
         assertEquals(1, mit.strikesNaeherung)
-        // Der Strike ohne Nasdaq-Wert rechnet wie zuvor
+        // The strike without a Nasdaq value calculates as before
         assertEquals(ohne.strikes.first { it.strike == 110.0 }.gexCalls, mit.strikes.first { it.strike == 110.0 }.gexCalls, 1e-12)
     }
 
-    // Nasdaq-Gamma passt zur eigenen Rechnung: AAPL 348,51 USD, Verfall in 37 Tagen, Call 350 mit Gamma 0,01528 bei
-    // einem Mittelkurs von 10,35 USD (Abruf vom 11.11.2026)
+    // Nasdaq gamma matches the own calculation: AAPL 348.51 USD, expiry in 37 days, call 350 with gamma 0.01528 at
+    // a mid price of 10.35 USD (fetch of 11.11.2026)
     @Test fun nasdaqGammaPasstZuBlackScholes() {
         val t = 37.0 / 365
         var lo = 0.01
@@ -128,7 +128,7 @@ class Fassung078OptionenAuffaelligkeitTest {
         assertEquals(0.01528, g, 0.01528 * 0.03)
     }
 
-    // ------------------------------------------------------------ Analystenstufen
+    // ------------------------------------------------------------ Analyst ratings
 
     private val ms = 1_800_000_000_000L
     private val tagMs = 86_400_000L
@@ -149,7 +149,7 @@ class Fassung078OptionenAuffaelligkeitTest {
         assertFalse(e.any { it.haus == "D" })
     }
 
-    // ------------------------------------------------------------ Pressemitteilung
+    // ------------------------------------------------------------ Press release
 
     @Test fun einreichungenNurItem202() {
         val text = """{"filings":{"recent":{
@@ -202,13 +202,13 @@ class Fassung078OptionenAuffaelligkeitTest {
         assertEquals("Total net sales", nach[Zahlenmitteilung.Art.UMSATZ]!!.label)
         assertEquals(32427.0, nach[Zahlenmitteilung.Art.BETRIEB]!!.zahl, 0.0)
         assertEquals("27,466", nach[Zahlenmitteilung.Art.GEWINN]!!.wert)
-        // Gewinn je Aktie aus der Zeile Diluted unter Earnings per share, nicht die Aktienzahl
+        // EPS from the row Diluted under Earnings per share, not the share count
         assertEquals(1.64, nach[Zahlenmitteilung.Art.EPS]!!.zahl, 0.0)
-        // Negativ in Klammern, die Klammer darf in der Nachbarzelle stehen
+        // Negative in parentheses, the parenthesis may be in the neighbouring cell
         assertEquals(-1234.0, nach[Zahlenmitteilung.Art.CASH]!!.zahl, 0.0)
         assertEquals(1, m.ausblick.size)
         assertEquals("between 85 and 90 billion", m.ausblick[0].werte)
-        // Text ohne Tabelle, Entitaeten aufgeloest, Haftungsabsatz beendet den Text
+        // Text without tables, entities resolved, a disclaimer paragraph ends the text
         assertEquals(2, m.absaetze.size)
         assertTrue(m.absaetze[0].contains("fourth quarter & year"))
         assertTrue(m.absaetze[1].contains("$102.5 billion"))
@@ -220,10 +220,10 @@ class Fassung078OptionenAuffaelligkeitTest {
         val v = Zahlenmitteilung.vergleichen(jetztM.kennzahlen, vorM.kennzahlen).associateBy { it.kennzahl.art }
         assertEquals((102466.0 - 94930) / 94930 * 100, v[Zahlenmitteilung.Art.UMSATZ]!!.aenderung!!, 1e-9)
         assertEquals((1.64 - 1.46) / 1.46 * 100, v[Zahlenmitteilung.Art.EPS]!!.aenderung!!, 1e-9)
-        // Vorwert 0: keine Aenderung, aber der Vorwert wird gezeigt
+        // Previous value 0: no change, but the previous value is shown
         assertNull(v[Zahlenmitteilung.Art.GEWINN]!!.aenderung)
         assertEquals("0", v[Zahlenmitteilung.Art.GEWINN]!!.vorher!!.wert)
-        // Ohne Vorquartal bleibt alles leer
+        // Without a previous quarter everything stays empty
         assertTrue(Zahlenmitteilung.vergleichen(jetztM.kennzahlen, null).all { it.vorher == null && it.aenderung == null })
     }
 

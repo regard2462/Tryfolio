@@ -41,9 +41,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-// Strom im Laenderblatt (Abschnitt "Strom"): Grosshandelspreis (Day-Ahead) der Gebotszone des Landes mit Tageswert,
-// Einordnung und Verlauf der letzten 30 Tage, nur mit dem ENTSO-E-Token unter Zugaenge. Fuer Deutschland dazu Erzeugung
-// nach Quelle und Verbrauch aus SMARD, ohne Schluessel. Beides zeigt zuerst den gespeicherten Stand und laedt dann nach.
+// Electricity in the country sheet ("Strom" section): wholesale price (day-ahead) of the country's bidding zone with daily value,
+// assessment and history of the last 30 days, only with the ENTSO-E token under access credentials. For Germany additionally generation
+// by source and consumption from SMARD, without a key. Both first show the stored state and then reload.
 
 private const val TAG_MS = 86_400_000L
 private const val STUNDE_MS = 3_600_000L
@@ -66,10 +66,10 @@ internal fun LaenderStrom(state: AppState, land: GlobusLand, onOpen: (String) ->
     val deutschland = zone.a2 == "DE"
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val mitToken = StromMarkt.tokenGueltig(settings.keyEntsoe)
-    // Ohne Token liefert Energy-Charts die Preise der Laender, fuer die es sie frei anbietet
+    // Without a token Energy-Charts delivers the prices of the countries for which it offers them freely
     val ec = !mitToken && StromMarkt.ecZone(zone.a2) != null
     val laden = mitToken || ec
-    // [Ruckeln] Zustand im Blatt gehalten: beim Zurueckrollen steht der Abschnitt gleich mit voller Hoehe da
+    // [Jank] State kept in the sheet: when scrolling back the section is immediately there at full height
     var preise by rememberBlatt("strom.preise") { null as StromAbruf.Preise? }
     var preiseFertig by rememberBlatt("strom.preiseFertig.$laden") { !laden }
     var erzeugung by rememberBlatt("strom.erzeugung") { null as StromAbruf.Erzeugung? }
@@ -96,7 +96,7 @@ internal fun LaenderStrom(state: AppState, land: GlobusLand, onOpen: (String) ->
     val signal = LocalSignal.current
 
     LaenderAbschnitt(st("titel"), "strom") {
-        // ---- Grosshandelspreis der Gebotszone
+        // ---- Wholesale price of the bidding zone
         val zusatz = zone.zusatz?.let { " ($it)" }.orEmpty()
         when {
             lage != null -> {
@@ -121,7 +121,7 @@ internal fun LaenderStrom(state: AppState, land: GlobusLand, onOpen: (String) ->
             else -> StromMeldung(preise?.meldung ?: StromAbruf.Meldung.KEINE_DATEN, 0L)
         }
 
-        // ---- Erzeugung und Verbrauch in Deutschland
+        // ---- Generation and consumption in Germany
         if (deutschland) {
             LbUnterkopf(st("erz.titel"))
             when {
@@ -154,7 +154,7 @@ internal fun LaenderStrom(state: AppState, land: GlobusLand, onOpen: (String) ->
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Meldung zum letzten Abruf in der Fehlerfarbe, sonst bei bekanntem Stand dessen Zeitpunkt
+// Message about the last fetch in the error colour, otherwise for a known state its time
 @Composable
 private fun StromMeldung(m: StromAbruf.Meldung?, stand: Long) {
     if (m != null) {
@@ -165,7 +165,7 @@ private fun StromMeldung(m: StromAbruf.Meldung?, stand: Long) {
     } else if (stand > 0L) LbHinweis(st("stand", Fmt.dateTime(stand)))
 }
 
-// Veraenderung in Prozent mit gezeichnetem Dreieck, Bezeichnung links und Wert rechts in einer Zeile
+// Change in percent with a drawn triangle, label on the left and value on the right on one line
 @Composable
 private fun StromAenderung(label: String, prozent: Double) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
@@ -175,7 +175,7 @@ private fun StromAenderung(label: String, prozent: Double) {
     }
 }
 
-// Ohne Token: eine Zeile, die zu den Zugaengen fuehrt
+// Without a token: one row that leads to the access credentials
 @Composable
 private fun StromOhneToken(onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -184,7 +184,7 @@ private fun StromOhneToken(onClick: () -> Unit) {
     }
 }
 
-// Verlaufslinie mit Hoch und Tief am linken Rand (ausserhalb der Daten) und dem ersten und letzten Tag darunter
+// History line with high and low at the left edge (outside the data) and the first and last day below it
 @Composable
 private fun StromKurve(werte: List<Double>, links: String, rechts: String, format: (Double) -> String) {
     if (werte.size < 2) return

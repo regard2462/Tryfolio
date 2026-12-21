@@ -9,8 +9,8 @@ import org.junit.Test
 import java.io.InputStream
 import java.time.LocalDate
 
-// Umsatz nach Segment, Region und Grosskunde aus der XBRL-Instanz eines Jahresberichts. Die Dateien unter
-// src/test/resources/sec sind Auszuege echter Berichte (nur Kontexte und Angaben zu Umsatz und Konzentration).
+// Revenue by segment, region and major customer from the XBRL instance of an annual report. The files under
+// src/test/resources/sec are excerpts of real reports (only contexts and facts on revenue and concentration).
 class Fassung074SecBerichtTest {
     private fun text(name: String): String = javaClass.classLoader!!.getResourceAsStream("sec/$name.xml")!!.readBytes().decodeToString()
 
@@ -36,12 +36,12 @@ class Fassung074SecBerichtTest {
         assertEquals(1.0, b.segmente.sumOf { it.w }, 1e-9)
         assertEquals(0, b.regionenStatus)
         assertEquals(listOf("US", "TW", "China Including Hong Kong", "Other Countries"), namen(b.regionen))
-        // Laender tragen ihr Kuerzel, Sammelglieder ihren Namen
+        // Countries carry their code, collective members their name
         assertEquals(3, b.regionen[0].k)
         assertEquals("US", b.regionen[0].l)
         assertEquals(0, b.regionen[2].k)
         assertEquals(149_617.0 / 215_938.0, b.regionen[0].w, 1e-6)
-        // Kunden mit Anteil an Forderungen oder nur an einem Segment zaehlen nicht
+        // Customers with a share of receivables or only of one segment do not count
         assertTrue(b.kunden.isEmpty())
     }
 
@@ -52,7 +52,7 @@ class Fassung074SecBerichtTest {
         assertEquals(1.0, b.segmente.sumOf { it.w }, 1e-9)
         assertEquals(listOf("Other Countries", "US", "CN"), namen(b.regionen))
         assertEquals("CN", b.regionen[2].l)
-        // Produkte (andere Achse) und der Beitrag der Zentrale ohne Umsatz tauchen nicht auf
+        // Products (other axis) and the contribution of headquarters without revenue do not appear
         assertTrue(b.segmente.none { it.n.contains("Corporate") || it.n.contains("Product") })
     }
 
@@ -67,7 +67,7 @@ class Fassung074SecBerichtTest {
     @Test(timeout = 20_000)
     fun exxonSummiertSegmentUndRegionUeberKreuzangaben() {
         val b = lesen("exxon")
-        // Segmente stehen nur je Region; die Summe laeuft ueber die Regionen, Eliminierungen je Segment sind abgezogen
+        // Segments are only per region; the sum runs over the regions, eliminations per segment are deducted
         assertEquals(listOf("Energy Products", "Upstream", "Chemical Products", "Specialty Products"), namen(b.segmente))
         val seg = 245_750.0 + 44_745.0 + 22_881.0 + 17_828.0
         assertEquals(245_750.0 / seg, b.segmente[0].w, 1e-6)
@@ -82,13 +82,13 @@ class Fassung074SecBerichtTest {
         val b = lesen("sap")
         assertEquals("20-F", b.form)
         assertEquals(36_800_000_000.0, b.gesamt, 1.0)
-        // Europa/Nahost/Afrika, Amerika und Asien/Pazifik sind Summen ihrer Teile und fehlen
+        // Europe/Middle East/Africa, Americas and Asia/Pacific are sums of their parts and are missing
         assertEquals(6, b.regionen.size)
         assertEquals(1.0, b.regionen.sumOf { it.w }, 1e-9)
         assertTrue(b.regionen.any { it.k == 4 })
         assertTrue(b.regionen.none { it.n == "Europe Middle East And Africa" || it.n == "Americas" || it.n == "Asia Pacific" })
         assertEquals("US", b.regionen[0].l)
-        // Segmente tragen dort eine weitere Achse und sind nicht eindeutig lesbar: die Gruppe fehlt
+        // Segments carry a further axis there and are not unambiguously readable: the group is missing
         assertEquals(2, b.segmenteStatus)
         assertTrue(b.segmente.isEmpty())
     }
@@ -119,7 +119,7 @@ class Fassung074SecBerichtTest {
     @Test(timeout = 20_000)
     fun grosskundenNurMitBezugAufDenUmsatzUndImJuengstenJahr() {
         val b = lesen("grosskunden")
-        // A (Umsatz), B (Vertragsumsatz); C bezieht sich auf Forderungen, D nur auf ein Segment, E auf das Vorjahr
+        // A (revenue), B (contract revenue); C refers to receivables, D only to one segment, E to the previous year
         assertEquals(2, b.kunden.size)
         assertEquals(listOf(1, 1), b.kunden.map { it.k })
         assertEquals(listOf("A", "B"), b.kunden.map { it.nr })
@@ -221,7 +221,7 @@ class Fassung074SecBerichtTest {
         assertEquals(-1L, Xbrl.tage("kein Datum"))
     }
 
-    // ------------------------------------------------------------ Kuerzel, Einreichungen, Verzeichnis
+    // ------------------------------------------------------------ Ticker, submissions, index
 
     private val kuerzelListe = """{"0":{"cik_str":1045810,"ticker":"NVDA","title":"NVIDIA CORP"},"1":{"cik_str":1000184,"ticker":"SAP","title":"SAP SE"},
         "2":{"cik_str":937966,"ticker":"ASML","title":"ASML HOLDING NV"},"3":{"cik_str":1067983,"ticker":"BRK-B","title":"BERKSHIRE HATHAWAY INC"},
@@ -231,12 +231,12 @@ class Fassung074SecBerichtTest {
     fun kuerzelZuCik() {
         assertEquals("1045810", SecBericht.cikAusListe(kuerzelListe, "NVDA"))
         assertEquals("1067983", SecBericht.cikAusListe(kuerzelListe, "BRK.B"))
-        // Boersenzusatz: Basiskuerzel nur bei passendem Namen
+        // Exchange suffix: base ticker only with matching name
         assertEquals("1000184", SecBericht.cikAusListe(kuerzelListe, "SAP.DE", "SAP"))
         assertEquals("937966", SecBericht.cikAusListe(kuerzelListe, "ASML.AS", "ASML"))
         assertNull(SecBericht.cikAusListe(kuerzelListe, "ALV.DE", "Allianz"))
         assertNull(SecBericht.cikAusListe(kuerzelListe, "ALV.DE"))
-        // Ohne Kuerzel entscheidet der volle Name
+        // Without ticker the full name decides
         assertEquals("77", SecBericht.cikAusListe(kuerzelListe, "7203.T", "Toyota Motor"))
         assertNull(SecBericht.cikAusListe("kein json", "NVDA"))
     }

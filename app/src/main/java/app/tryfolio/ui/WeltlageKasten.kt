@@ -35,8 +35,8 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.ohneAbbruch
 import kotlin.math.abs
 
-// [Engpaesse] Weltlage unter der Ebene „Engpaesse“: ENSO (NOAA) und die Spannungsgebiete. Aufklappbar; die Daten werden
-// erst geladen, wenn der Kasten offen ist.
+// [Engpaesse] World situation below the layer „Engpaesse“ (bottlenecks): ENSO (NOAA) and the tension areas. Expandable; the data is
+// only loaded when the box is open.
 @Composable
 internal fun WeltlageKasten(state: AppState, onOpen: (String) -> Unit) {
     var offen by rememberSaveable { mutableStateOf(true) }
@@ -102,7 +102,7 @@ private fun EnsoAbschnitt(state: AppState, onOpen: (String) -> Unit) {
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Dreimonatswerte des Index: Nulllinie, gestrichelt die Schwellen von plus und minus 0,5 Grad
+// Three-month values of the index: zero line, dashed the thresholds of plus and minus 0.5 degrees
 @Composable
 private fun IndexLinie(werte: List<Double>, modifier: Modifier) {
     val farbe = MaterialTheme.colorScheme.onSurface
@@ -115,12 +115,12 @@ private fun IndexLinie(werte: List<Double>, modifier: Modifier) {
         val lo = minOf(werte.min(), -1.0)
         fun y(v: Double) = size.height * (1f - ((v - lo) / (hi - lo)).toFloat())
         fun x(i: Int) = size.width * i / (werte.size - 1)
-        // Warme Phase (El Nino) oberhalb der oberen Schwelle, kalte (La Nina) unterhalb der unteren, hell getoent
+        // Warm phase (El Nino) above the upper threshold, cold one (La Nina) below the lower one, lightly tinted
         drawRect(signal.warn.copy(alpha = 0.14f), Offset(0f, 0f), Size(size.width, y(Enso.SCHWELLE)))
         drawRect(signal.link.copy(alpha = 0.14f), Offset(0f, y(-Enso.SCHWELLE)), Size(size.width, size.height - y(-Enso.SCHWELLE)))
         drawLine(grau, Offset(0f, y(0.0)), Offset(size.width, y(0.0)), strokeWidth = 1.2f * density)
         for (s in listOf(Enso.SCHWELLE, -Enso.SCHWELLE)) drawLine(grau, Offset(0f, y(s)), Offset(size.width, y(s)), strokeWidth = 1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
-        // Zahlen am linken Rand ueber ihrer Linie; die Namen der Phasen rechts in den Bereichen
+        // Numbers at the left edge above their line; the names of the phases on the right in the areas
         for (s in listOf(Enso.SCHWELLE, 0.0, -Enso.SCHWELLE)) {
             val t = messer.measure(if (s == 0.0) "0" else vorzeichenZahl(s, 1), zahlStil)
             drawText(t, topLeft = Offset(0f, (y(s) - t.size.height).coerceAtLeast(0f)))
@@ -136,7 +136,7 @@ private fun IndexLinie(werte: List<Double>, modifier: Modifier) {
     }
 }
 
-// [UI-24] Dreimonatskuerzel des ENSO-Index als Monatsspanne: ASO wird zu "Aug bis Okt" (EN "Aug to Oct").
+// [UI-24] Three-month abbreviation of the ENSO index as a month span: ASO becomes "Aug bis Okt" (EN "Aug to Oct").
 internal fun ensoSaison(code: String): String {
     val mitte = listOf("DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ").indexOf(code)
     if (mitte < 0) return code

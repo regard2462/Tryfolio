@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte zu Depot, Analytics und den Depot-Werkzeugen, 0.78. Ein Schluessel je Text, Platzhalter {0}, {1} ... fuer Werte.
+// Texts on portfolio, Analytics and the portfolio tools, 0.78. One key per text, placeholders {0}, {1} ... for values.
 internal object DepotTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String>): String {
@@ -9,11 +9,11 @@ internal object DepotTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Werkzeugliste: Titel der Bündel mit mehreren Werkzeugen
+        // Tool list: titles of the bundles with several tools
         "wb.DEPOTCHECK" to "Depot-Check",
         "wb.RENDITE" to "Rendite",
         "wb.GEWICHTUNG" to "Gewichtung",
@@ -22,24 +22,24 @@ internal object DepotTexte {
         "wb.MAERKTE" to "Langfristig",
         "wb.ANALYSTEN" to "Analysten",
         "wb.OPTIONEN" to "Optionen",
-        // Depotverlauf
+        // Portfolio history
         "dv.zeitgewichtet" to "Pro Jahr (zeitgewichtet)",
         "dv.geldgewichtet" to "Rendite pro Jahr (geldgewichtet)",
         "dv.alle" to "Alle in der Aktivität",
-        // Anlegerprofil
+        // Investor profile
         "ap.zuVerkaeufenUnter" to "Gewinnfaktor und Durchschnitt im Depotverlauf",
-        // Streuung
+        // Diversification
         "st.globus" to "Mein Depot im Globus",
         "st.globusUnter" to "Karte, Vergleich mit dem Weltindex, Land je Aktie",
         "st.etfEuro" to "Kosten deiner ETFs pro Jahr, etwa",
-        // Praesidialdokumente
+        // Presidential documents
         "pd.info" to "Executive Orders, Proklamationen und Memoranden des US-Präsidenten aus den letzten zwölf Monaten, aus dem Federal Register. Ein Bezug zu einem Wertpapier steht nur da, wenn der Titel die Firma oder ein Erzeugnis der Branche nennt.",
-        // Vermoegensaufbau
+        // Wealth building
         "wl.prozentStart" to "Anteil am Startwert",
-        // Dividenden
+        // Dividends
         "div.vorSteuern" to "vor Steuern {0}",
         "div.termineUnter" to "Ex-Tage und Zahltage aller Werte",
-        // Was waere, wenn
+        // What if
         "sz.umrechnung" to "nur Umrechnung",
         "sz.crash" to "Währungsschock im Crash-Test",
         "sz.crashUnter" to "Alle Fremdwährungen, Stärke wählbar",

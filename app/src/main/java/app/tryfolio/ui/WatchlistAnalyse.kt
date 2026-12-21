@@ -20,11 +20,11 @@ import app.tryfolio.data.ValuedPosition
 import app.tryfolio.i18n.Runde24Texte
 import app.tryfolio.i18n.S
 
-// Eine Watchlist als gedachtes Portfolio analysieren, mit allen Werkzeugen von Analytics. Jeder Wert der Liste zählt
-// mit gleichem Betrag (1.000 Euro), ohne Bargeld. Trägt die Liste Gewichte (0.82), verteilt sich die Summe n mal 1.000 Euro danach. Das läuft über denselben Weg wie das geschätzte Depot einer Person
-// (LocalFremdesDepot): Analytics und seine Werkzeuge rechnen dann mit diesem Depot statt mit dem eigenen.
+// Analyze a watchlist as an imagined portfolio, with all tools of Analytics. Every security of the list counts
+// with the same amount (1,000 euros), without cash. If the list carries weights (0.82), the sum of n times 1,000 euros is distributed accordingly. This runs the same way as a person's estimated portfolio
+// (LocalFremdesDepot): Analytics and its tools then compute with this portfolio instead of one's own.
 
-// Wird vom Startbildschirm um das Watchlist-Blatt gesetzt: Antippen der Zeile "Als Portfolio analysieren" meldet den Index der Liste.
+// Set by the start screen around the watchlist sheet: tapping the row "Als Portfolio analysieren" (analyze as portfolio) reports the index of the list.
 val LocalWatchlistAnalyse = compositionLocalOf<((Int) -> Unit)?> { null }
 
 private const val BETRAG_JE_WERT = 1000.0
@@ -35,7 +35,7 @@ internal fun rememberWatchlistDepot(state: AppState, name: String, symbole: List
     val betraege = remember(liste, gewichte) { app.tryfolio.engine.Watchlisten.betraege(liste, gewichte, BETRAG_JE_WERT) }
     LaunchedEffect(liste) { if (liste.isNotEmpty()) runCatching { state.market.track(liste) } }
     val quotes by state.quotes.collectAsStateWithLifecycle()
-    // Wie die Bewertung des eigenen Depots: bis der frische Kurs da ist (oder ohne Netz) zaehlt der gemerkte Kurs des letzten Starts
+    // Like the valuation of one's own portfolio: until the fresh price is there (or without network) the price remembered from the last start counts
     val gemerkt by state.market.altKurse.collectAsStateWithLifecycle()
     val positionen = liste.mapNotNull { sym ->
         val q = quotes[sym]?.takeIf { it.price > 0.0 && it.price.isFinite() } ?: gemerkt[sym]?.quote ?: return@mapNotNull null
@@ -49,7 +49,7 @@ internal fun rememberWatchlistDepot(state: AppState, name: String, symbole: List
     return watchlistDepot(name, positionen)
 }
 
-// Das gedachte Depot: Bewertung und Konto tragen dieselben Positionen, damit jedes Werkzeug dasselbe sieht
+// The imagined portfolio: valuation and account carry the same positions so that every tool sees the same thing
 internal fun watchlistDepot(name: String, positionen: List<ValuedPosition>): FremdesDepot {
     val v = Valuation(positions = positionen, cash = 0.0, deposited = positionen.sumOf { it.invested })
     return FremdesDepot(name, v, Account(positions = positionen.map { it.position }), emptyMap(), "EUR")
@@ -62,7 +62,7 @@ internal fun WatchlistAnalyseBlatt(state: AppState, index: Int, onDismiss: () ->
     val liste = konto.watchlisten.getOrNull(index)
     val name = liste?.name?.ifBlank { null } ?: S.watchlist
     val depot = rememberWatchlistDepot(state, name, liste?.symbole.orEmpty(), liste?.gewichte.orEmpty())
-    // Reiter und offenes Werkzeug merkt sich dieses Blatt, sonst bleibt der Tipp auf ein Werkzeug ohne Wirkung
+    // This sheet remembers tab and open tool, otherwise the tap on a tool has no effect
     var seite by rememberSaveable { mutableIntStateOf(0) }
     var werkzeug by rememberSaveable { mutableStateOf<String?>(null) }
     if (depot == null) {

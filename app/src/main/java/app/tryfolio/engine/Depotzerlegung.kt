@@ -6,24 +6,24 @@ import app.tryfolio.data.TxType
 import java.time.LocalDate
 import kotlin.math.abs
 
-// Woher Gewinne und Verluste des Depots kommen. Je Tag und Position das Ergebnis ohne die Geldfluesse von Kauf
-// und Verkauf: Wert am Tagesende minus Wert am Vortagesende minus Netto-Kauf des Tages (Kauf positiv; Verkauf,
-// Knock-out und Verfall negativ). Gebuehren, Steuern, Zinsen und Dividenden zaehlen nicht, wie in der Depotkurve.
+// Where gains and losses of the portfolio come from. Per day and position the result without the cash flows of purchase
+// and sale: value at end of day minus value at end of previous day minus net purchase of the day (purchase positive; sale,
+// knock-out and expiry negative). Fees, taxes, interest and dividends do not count, as in the portfolio curve.
 object Depotzerlegung {
 
     const val TAG = 86_400_000L
 
-    // Ergebnis eines Tages (Beginn in ms, UTC) je Depotschluessel, dazu der Wert der Wertpapiere am Ende des Vortags und
-    // die Kaeufe des Tages (Zufluesse, ohne Verkaeufe).
-    // wert: Wert je Schluessel am Ende des Tages, nur Bestaende ungleich null.
+    // Result of one day (start in ms, UTC) per portfolio key, plus the value of the securities at the end of the previous day and
+    // the purchases of the day (inflows, without sales).
+    // wert: value per key at the end of the day, only non-zero holdings.
     data class Tag(val beginn: Long, val je: Map<String, Double>, val wertVorher: Double, val zufluss: Double = 0.0, val wert: Map<String, Double> = emptyMap())
 
-    // Ein Abschnitt aus einem oder mehreren Tagen mit dem Ergebnis je Schluessel.
+    // A section of one or several days with the result per key.
     data class Abschnitt(val beginn: Long, val ende: Long, val je: Map<String, Double>, val wertVorher: Double, val zufluss: Double = 0.0) {
         val summe: Double get() = je.values.sum()
 
-        // Ergebnis in Prozent des Werts zu Beginn plus der Kaeufe im Abschnitt (Zufluesse zaehlen am Anfang wie in der
-        // Performanceanalyse); null ohne Bestand und ohne Kaeufe.
+        // Result in percent of the value at the start plus the purchases in the section (inflows count at the start as in the
+        // performance analysis); null without holdings and without purchases.
         val prozent: Double? get() = (wertVorher + zufluss).takeIf { it > 1.0 }?.let { summe / it * 100.0 }
     }
 
@@ -37,14 +37,14 @@ object Depotzerlegung {
         else -> 0.0
     }
 
-    // Buchungen, die Stueck ins Depot bringen oder herausnehmen; ihr Betrag ist ein Geldfluss der Depotkurve.
+    // Bookings that bring units into the portfolio or take them out; their amount is a cash flow of the portfolio curve.
     fun imDepot(type: TxType): Boolean = richtung(type) != 0.0
 
-    // Stueck mal Preis; Kauf positiv, Verkauf, Knock-out und Verfall negativ. Verkaufte Optionen: Verkauf zur Eroeffnung
-    // negativ, Rueckkauf und Ausgleich bei Verfall positiv (Transaction.bestandsDelta).
+    // Units times price; purchase positive, sale, knock-out and expiry negative. Sold options: sale to open
+    // negative, buyback and settlement at expiry positive (Transaction.bestandsDelta).
     fun fluss(t: Transaction): Double = t.bestandsDelta * t.price
 
-    // Netto-Kaeufe je Schluessel und Tagesbeginn: Stueck mal Preis, Kauf positiv, Verkauf negativ.
+    // Net purchases per key and start of day: units times price, purchase positive, sale negative.
     fun zufluesse(account: Account): Map<Pair<String, Long>, Double> {
         val m = HashMap<Pair<String, Long>, Double>()
         for (t in account.transactions) {
@@ -56,9 +56,9 @@ object Depotzerlegung {
         return m
     }
 
-    // Stueckzahl je Schluessel zum Zeitpunkt at aus dem heutigen Bestand und den spaeteren Buchungen (auch ohne Produkt).
-    // Wie Trading.holdingsAt in heutigen Einheiten: Buchungen vor einem Split zaehlen mit dem Splitverhaeltnis.
-    // extern: Splits uebernommener Depots wie in Trading.holdingsAt (Buchungen des Brokers zum Split am Splittag entfallen).
+    // Unit count per key at time at from today's holding and the later bookings (also without product).
+    // Like Trading.holdingsAt in today's units: bookings before a split count with the split ratio.
+    // extern: splits of imported portfolios as in Trading.holdingsAt (the broker's bookings for the split on the split day are dropped).
     fun bestand(account: Account, at: Long, extern: Map<String, List<Splits.Split>> = emptyMap()): Map<String, Double> {
         val q = HashMap<String, Double>()
         for (p in account.positions) q[p.key] = p.qty
@@ -75,20 +75,20 @@ object Depotzerlegung {
             val faktor = if (splits.isEmpty()) 1.0 else splits.filter { it.first == k && it.second > t.ts }.fold(1.0) { f, s -> f * s.third }
             q[k] = (q[k] ?: 0.0) - t.bestandsDelta * faktor
         }
-        // Verkaufte Optionen stehen mit negativem Bestand
+        // Sold options have a negative holding
         return q.filterValues { abs(it) > 1e-9 }
     }
 
-    // Handelspreise je Schluessel, zeitlich sortiert.
+    // Trade prices per key, sorted by time.
     fun handelspreise(account: Account): Map<String, List<Pair<Long, Double>>> =
         account.transactions.filter { it.price > 0 && richtung(it.type) != 0.0 && it.posKey.isNotBlank() }
             .groupBy { it.posKey }.mapValues { (_, l) -> l.sortedBy { it.ts }.map { it.ts to it.price } }
 
-    // Letzter Handelspreis bis at; null ohne Handel.
+    // Last trade price up to at; null without a trade.
     fun preisBis(preise: List<Pair<Long, Double>>?, at: Long): Double? = preise?.lastOrNull { it.first <= at }?.second
 
-    // wert liefert den Wert eines Schluessels am Tagesende (Stueck mal Preis, 0 ohne Bestand) oder null ohne Kurs;
-    // dann gilt der letzte bekannte Wert. wert wird Tag fuer Tag in aufsteigender Folge aufgerufen.
+    // wert returns the value of a key at end of day (units times price, 0 without holding) or null without a price;
+    // then the last known value applies. wert is called day by day in ascending order.
     fun tage(
         von: Long,
         bis: Long,
@@ -120,7 +120,7 @@ object Depotzerlegung {
         return aus
     }
 
-    // Wochen beginnen am Montag.
+    // Weeks begin on Monday.
     fun abschnitte(tage: List<Tag>, raster: Raster): List<Abschnitt> {
         if (tage.isEmpty()) return emptyList()
         val gruppen = LinkedHashMap<Long, MutableList<Tag>>()
@@ -142,20 +142,20 @@ object Depotzerlegung {
         }
     }
 
-    // Die n groessten Anstiege (oder Rueckgaenge) nach Betrag, groesster zuerst.
+    // The n largest rises (or falls) by amount, largest first.
     fun groesste(abschnitte: List<Abschnitt>, n: Int, anstieg: Boolean): List<Abschnitt> =
         abschnitte.filter { if (anstieg) it.summe >= 0.01 else it.summe <= -0.01 }
             .sortedBy { if (anstieg) -it.summe else it.summe }
             .take(n)
 
-    // Ergebnis je Schluessel ueber alle Tage, groesster Betrag zuerst.
+    // Result per key over all days, largest amount first.
     fun summe(tage: List<Tag>): List<Pair<String, Double>> {
         val m = HashMap<String, Double>()
         for (t in tage) for ((k, v) in t.je) m[k] = (m[k] ?: 0.0) + v
         return m.filterValues { abs(it) >= 0.01 }.entries.sortedByDescending { abs(it.value) }.map { it.key to it.value }
     }
 
-    // Positionen, die einen Abschnitt getragen haben: in Richtung seines Ergebnisses, groesste zuerst.
+    // Positions that carried a section: in the direction of its result, largest first.
     fun ursachen(a: Abschnitt): List<Pair<String, Double>> {
         val vorzeichen = if (a.summe >= 0) 1.0 else -1.0
         return a.je.entries.sortedByDescending { it.value * vorzeichen }.map { it.key to it.value }

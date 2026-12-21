@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Takt aller SEC-Abrufe (SecTakt): hoechstens vier Starts je Sekunde, Pause nach Sperre, Reihe begrenzt. Ohne Netz, mit eigener Uhr.
+// Cadence of all SEC fetches (SecTakt): at most four starts per second, pause after a block, queue limited. Without network, with own clock.
 class Fassung0812SecTaktTest {
 
     @Test fun zehnGleichzeitigeAbrufeStartenImAbstandVon250Ms() {
@@ -32,7 +32,7 @@ class Fassung0812SecTaktTest {
         val antworten = (0 until 8).map { t.reservieren(0L) }
         assertEquals(listOf(0L, 250L, 500L, 750L, 1_000L), antworten.take(5))
         assertEquals(SecTakt.VOLL, antworten[5])
-        // Abgelehnte Plaetze verbrauchen nichts: spaeter geht es wieder
+        // Rejected slots consume nothing: later it works again
         assertEquals(0L, t.reservieren(5_000L))
     }
 
@@ -61,8 +61,8 @@ class Fassung0812SecTaktTest {
         assertFalse(SecTakt.istSperre(404, "rate"))
     }
 
-    // Eine Adresse ohne Datei antwortet mit 403 und der Fehlerseite des Dateispeichers (Tagesverzeichnis eines Tages ohne Veroeffentlichung):
-    // keine Drosselung, die Quelle bleibt in Betrieb. Sperrseiten und 403 ohne Text pausieren die ganze Quelle weiter.
+    // An address without a file answers with 403 and the error page of the file storage (daily index of a day without publication):
+    // no throttling, the source stays in operation. Block pages and 403 without text still pause the whole source.
     @Test fun fehlendeDateiPausiertDieQuelleNicht() {
         val s3 = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>AccessDenied</Code><Message>Access Denied</Message><RequestId>X1</RequestId></Error>"
         assertTrue(Quellen.fehlendeSecDatei(s3))
@@ -72,7 +72,7 @@ class Fassung0812SecTaktTest {
         assertFalse(Quellen.fehlendeSecDatei("<Error><Code>AccessDenied</Code><Message>Request Rate too high</Message></Error>"))
     }
 
-    // Der Hinweis erscheint nur fuer Werte mit Berichten bei der SEC (US-Kuerzel ohne Boersenendung)
+    // The note appears only for securities with reports at the SEC (US ticker without exchange suffix)
     @Test fun secHinweisNurFuerUsWerte() {
         assertTrue(SecHinweis.moeglich("AAPL"))
         assertTrue(SecHinweis.moeglich("BRK-B"))

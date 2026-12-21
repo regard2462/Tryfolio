@@ -8,24 +8,24 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import java.io.InputStream
 
-// Speicherschutz fuer Abrufe aus Wikidata und andere grosse Antworten. Der ganze Eintrag einer grossen Firma (Special:EntityData,
-// wbgetentities mit props=claims) ist viele Megabyte gross; als Text und als JSON-Baum belegt er ein Mehrfaches davon. Mehrere
-// solche Abrufe gleichzeitig fuellten den Speicher (OutOfMemoryError beim Oeffnen von "Konzern und Leitung"). Darum holt die App
-// nur die gebrauchten Aussagen einzeln (wbgetclaims, je Eigenschaft einige Kilobyte) und nacheinander.
+// Memory protection for fetches from Wikidata and other large responses. The whole entry of a large company (Special:EntityData,
+// wbgetentities with props=claims) is many megabytes; as text and as a JSON tree it takes up a multiple of that. Several
+// such fetches at once filled the memory (OutOfMemoryError when opening "Konzern und Leitung"). So the app fetches
+// only the needed statements individually (wbgetclaims, a few kilobytes per property) and one after the other.
 object WikidataAnspruch {
-    // Groesste Antwort einer einzelnen Eigenschaft
+    // Largest response of a single property
     const val MAX_BYTES = 1_500_000
 
     fun adresse(id: String, prop: String) = "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=$id&property=$prop&format=json"
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Die "claims" einer wbgetclaims-Antwort; null, wenn der Text kein JSON dieser Form ist
+    // The "claims" of a wbgetclaims response; null if the text is not JSON of this form
     internal fun claimsAus(text: String?): JsonObject? = runCatching {
         text?.let { json.parseToJsonElement(it) as? JsonObject }?.get("claims") as? JsonObject
     }.getOrNull()
 
-    // Antworten mehrerer Eigenschaften zu einem claims-Objekt; null, wenn keine Antwort lesbar war
+    // Responses of several properties into one claims object; null if no response was readable
     fun zusammenlegen(antworten: List<String?>): JsonObject? {
         val aus = LinkedHashMap<String, JsonElement>()
         var lesbar = false
@@ -37,7 +37,7 @@ object WikidataAnspruch {
         return if (lesbar) JsonObject(aus) else null
     }
 
-    // Die genannten Eigenschaften eines Eintrags, nacheinander geholt. hole liefert den Antworttext oder null.
+    // The named properties of an entry, fetched one after the other. hole returns the response text or null.
     suspend fun laden(id: String, props: List<String>, pauseMs: Long = 0L, hole: suspend (String) -> String?): JsonObject? {
         val texte = ArrayList<String?>()
         for (p in props) {
@@ -47,16 +47,16 @@ object WikidataAnspruch {
         return zusammenlegen(texte)
     }
 
-    // Hat der Eintrag eine Aussage zu prop (etwa P570, Sterbedatum)? null, wenn die Antwort nicht lesbar war
+    // Does the entry have a statement on prop (e.g. P570, date of death)? null if the response was not readable
     fun hatAussage(text: String?, prop: String): Boolean? = claimsAus(text)?.let { (it[prop] as? JsonArray)?.isNotEmpty() == true }
 
-    // Nur ein schwerer Abruf zur Zeit (Eintraege mit allen Aussagen von Staaten, Staedten, Firmen)
+    // Only one heavy fetch at a time (entries with all statements of countries, cities, companies)
     val sperre = Mutex()
 }
 
-// Antworten mit hartem Limit: Strom lesen, ohne mehr als max Bytes im Speicher zu halten
+// Responses with a hard limit: read the stream without keeping more than max bytes in memory
 object Antwortgrenze {
-    // Hoechstens max Bytes; mehr wird nicht gelesen. Liefert die gelesenen Bytes.
+    // At most max bytes; no more is read. Returns the bytes read.
     fun lesenBis(s: InputStream, max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream(minOf(max, 32_768).coerceAtLeast(16))
         val buf = ByteArray(16_384)
@@ -68,7 +68,7 @@ object Antwortgrenze {
         return out.toByteArray()
     }
 
-    // Wie lesenBis, aber null, wenn der Strom mehr als max Bytes enthaelt: eine abgeschnittene Antwort ist kein gueltiges JSON und
-    // wird nie weiterverarbeitet. Gelesen werden dabei hoechstens max + 1 Bytes.
+    // Like lesenBis, but null if the stream contains more than max bytes: a truncated response is not valid JSON and
+    // is never processed further. At most max + 1 bytes are read.
     fun lesenOderNull(s: InputStream, max: Int): ByteArray? = lesenBis(s, max + 1).takeIf { it.size <= max }
 }

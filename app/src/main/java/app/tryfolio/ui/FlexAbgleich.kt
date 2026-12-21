@@ -50,12 +50,12 @@ import app.tryfolio.i18n.S
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Kennungen von Token und Abfragenummer des Flex-Berichts in AppState.schluesselSetzen (0.78).
+// Ids of token and query number of the Flex report in AppState.schluesselSetzen (0.78).
 const val FLEX_TOKEN = "flex_token"
 const val FLEX_ABFRAGE = "flex_abfrage"
 
-// Zugang zum Flex-Bericht von Interactive Brokers: Token, Abfragenummer, Abgleich beim Start. Die Anleitung liegt
-// hinter dem Info-Symbol.
+// Access to the Flex report of Interactive Brokers: token, query number, sync at start. The instructions are
+// behind the info icon.
 @Composable
 internal fun FlexZugang(state: AppState, s: Settings) {
     val scope = rememberCoroutineScope()
@@ -79,7 +79,7 @@ internal fun FlexZugang(state: AppState, s: Settings) {
     if (info) MarktInfoBlatt(S.flex("anleitung.titel"), S.flex("anleitung") + "\n\n" + S.flex("punkte")) { info = false }
 }
 
-// Eingabefeld, das kurz nach dem Tippen speichert; nur Werte in gueltiger Form.
+// Input field that saves shortly after typing; only values in valid form.
 @Composable
 private fun FlexFeld(gespeichert: String, titel: String, verdeckt: Boolean, gueltig: (String) -> Boolean, speichern: (String) -> Unit) {
     var eingabe by remember { mutableStateOf(gespeichert) }
@@ -105,7 +105,7 @@ private fun FlexFeld(gespeichert: String, titel: String, verdeckt: Boolean, guel
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
 }
 
-// Ablauf des Abgleichs ueber allen Seiten: Laden, Meldung, Vorschau mit den Unterschieden und Bestaetigung.
+// Flow of the sync across all pages: loading, message, preview with the differences and confirmation.
 @Composable
 internal fun FlexAbgleichDialog(state: AppState, zuZugaengen: () -> Unit) {
     val stand by state.flex.stand.collectAsStateWithLifecycle()
@@ -155,7 +155,7 @@ internal fun FlexAbgleichDialog(state: AppState, zuZugaengen: () -> Unit) {
     }
 }
 
-// Kernaussage in einem Satz: Zahl der neuen, geaenderten und entfallenden Positionen, sonst der neuen Buchungen.
+// Key message in one sentence: number of new, changed and removed positions, otherwise of new bookings.
 internal fun flexKernsatz(p: FlexAbgleich.Plan): String {
     val teile = FlexAbgleich.Art.entries.mapNotNull { a -> p.unterschiede.count { it.art == a }.takeIf { it > 0 }?.let { S.flex("n." + a.name, listOf(it.toString())) } }
     return when {
@@ -170,7 +170,7 @@ private fun FlexVorschau(v: FlexLauf.Stand.Vorschau, onUebernehmen: () -> Unit, 
     val p = v.plan
     val signal = LocalSignal.current
     val kern = remember(p) { flexKernsatz(p) }
-    // Lange Listen: wenige Zeilen, der Rest hinter "Mehr"
+    // Long lists: few lines, the rest behind "Mehr" (More)
     var alle by remember(p) { mutableStateOf(false) }
     val sichtbar = if (alle || p.unterschiede.size <= ZEILEN_ZU + 1) p.unterschiede else p.unterschiede.take(ZEILEN_ZU)
     val linie = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
@@ -187,7 +187,7 @@ private fun FlexVorschau(v: FlexLauf.Stand.Vorschau, onUebernehmen: () -> Unit, 
                         Text(kern, style = MaterialTheme.typography.titleMedium)
                         if (p.von > 0 && p.bis > 0) Text(S.flex("zeitraum", listOf(Fmt.date(p.von), Fmt.date(p.bis))), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                        // Anteile neu, geaendert, entfaellt als Balken in den Signalfarben
+                        // Shares new, changed, removed as bars in the signal colors
                         if (p.unterschiede.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp).clip(RoundedCornerShape(3.dp))) {
                             FlexAbgleich.Art.entries.forEach { a ->
                                 val n = p.unterschiede.count { it.art == a }
@@ -241,7 +241,7 @@ private fun FlexVorschau(v: FlexLauf.Stand.Vorschau, onUebernehmen: () -> Unit, 
 
 private const val ZEILEN_ZU = 6
 
-// Bezeichnung links (bricht um), Zusatz klein darunter, Wert rechts in einer Zeile.
+// Label on the left (wraps), addition small below, value on the right on one line.
 @Composable
 private fun FlexZeile(name: String, zusatz: String?, wert: String, farbe: Color = MaterialTheme.colorScheme.onSurface) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {

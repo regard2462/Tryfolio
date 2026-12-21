@@ -25,23 +25,23 @@ import app.tryfolio.engine.Marktkurven
 import app.tryfolio.engine.VxKurve
 import app.tryfolio.i18n.S
 
-// Marktkurven (seit 5.91): Zinskurve der USA und des Euroraums, darunter die VIX-Kurve. Je Kurve eine Linie fuer
-// heute, vor einem Monat und vor einem Jahr; kurze Laufzeiten ueber dem Zins fuer zehn Jahre tragen eine rote Marke.
+// Market curves (since 5.91): yield curve of the USA and the euro area, below it the VIX curve. Per curve a line for
+// today, a month ago and a year ago; short maturities above the ten-year rate carry a red mark.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MarktkurvenSheet(state: AppState, onDismiss: () -> Unit) {
-    // null: wird noch geladen
+    // null: still loading
     var zins by remember { mutableStateOf<Marktkurven.Zinskurven?>(null) }
     var vix by remember { mutableStateOf<Pair<Marktkurven.Kurve, Marktkurven.Kurve?>?>(null) }
     var vixGeladen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { zins = runCatching { state.zinskurven() }.getOrNull() ?: Marktkurven.Zinskurven() }
-    // 0.88: Schweden (Riksbank) und Brasilien (Tesouro Nacional), je eigener Abruf; ohne Antwort fehlt der Block
+    // 0.88: Sweden (Riksbank) and Brazil (Tesouro Nacional), each with its own fetch; without a response the block is missing
     var schweden by remember { mutableStateOf<Marktkurven.Vergleich?>(null) }
     var brasilien by remember { mutableStateOf<Marktkurven.Vergleich?>(null) }
     LaunchedEffect(Unit) { schweden = runCatching { state.zusatzKurve(app.tryfolio.market.ZusatzKurvenApi.SCHWEDEN) }.getOrNull() }
     LaunchedEffect(Unit) { brasilien = runCatching { state.zusatzKurve(app.tryfolio.market.ZusatzKurvenApi.BRASILIEN) }.getOrNull() }
     LaunchedEffect(Unit) { vix = runCatching { state.vixKurven() }.getOrNull(); vixGeladen = true }
-    // 5.95: Terminkurve des VIX aus den Abrechnungspreisen der Cboe Futures Exchange
+    // 5.95: VIX futures curve from the settlement prices of the Cboe Futures Exchange
     var vxTermin by remember { mutableStateOf<VxKurve.Stand?>(null) }
     var vxTerminGeladen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vxTermin = state.vxKurve(); vxTerminGeladen = true }
@@ -97,7 +97,7 @@ internal fun MarktkurvenSheet(state: AppState, onDismiss: () -> Unit) {
             }
             HinweisInfo(S.mkVixMehr)
 
-            // 5.95: Terminkurve des VIX; das Verhaeltnis der ersten beiden Monatskontrakte nennt Contango oder Angst
+            // 5.95: VIX futures curve; the ratio of the first two monthly contracts says contango or fear
             SectionHeader(S.q5VxTitel)
             val vxT = vxTermin
             when {
@@ -134,7 +134,7 @@ internal fun MarktkurvenSheet(state: AppState, onDismiss: () -> Unit) {
     }
 }
 
-// Eine Zinskurve mit Form, Abstand zehn Jahre zu drei Monaten, invertierten Laufzeiten und Chart.
+// A yield curve with shape, spread of ten years to three months, inverted maturities and chart.
 @Composable
 private fun ZinsBlock(titel: String, v: Marktkurven.Vergleich) {
     val signal = LocalSignal.current
@@ -163,8 +163,8 @@ private fun ZinsBlock(titel: String, v: Marktkurven.Vergleich) {
     }
 }
 
-// Kurven auf einer Achse der Laufzeiten in gleichen Abstaenden (kurze Laufzeiten blieben sonst gedraengt am Rand).
-// Die erste Kurve ist die aktuelle; markiert traegt an diesen Laufzeiten eine rote Marke mit Text fuer das Fadenkreuz.
+// Curves on one axis of maturities at equal spacing (otherwise short maturities would be crowded at the edge).
+// The first curve is the current one; markiert carries at these maturities a red mark with text for the crosshair.
 @Composable
 private fun KurvenChart(kurven: List<Marktkurven.Kurve>, format: (Double) -> String, markiert: List<Int>, markenTexte: List<String> = emptyList()) {
     if (kurven.isEmpty()) return

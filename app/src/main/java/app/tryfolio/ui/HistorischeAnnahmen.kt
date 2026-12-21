@@ -15,13 +15,14 @@ import app.tryfolio.engine.Regionen
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 
-// [0.78] Historische Annahmen in den Rechnern (Vermoegensaufbau, Entnahmeplan): Auswahl „Eigene“, „Historisch Welt“ und
-// „Historisch <Land der Einstellungen>“. Mit einer historischen Wahl stehen statt der Regler fuer Rendite und Schwankung
-// die gerechneten Werte mit Zeitraum und der Bandbreite ueber alle Zeitraeume der gewaehlten Laenge; dazu die Wahl zwischen
-// Zufall und historischen Folgen.
+// [0.78] Historical assumptions in the calculators (wealth accumulation, withdrawal plan): choice „Eigene“ (Own), „Historisch Welt“ (Historical World)
+// and
+// „Historisch <Land der Einstellungen>“ (Historical <country from settings>). With a historical choice, instead of the sliders for return and volatility
+// the computed values are shown with period and the range across all periods of the chosen length; plus the choice between
+// random and historical sequences.
 
-// Welt und das Land der Einstellungen (null, wenn die Quelle fuer das Land keine Aktienrenditen hat); zitat: Zitat und Lizenz
-// der Quelle, wie sie es verlangt
+// World and the country from the settings (null if the source has no stock returns for the country); zitat: citation and license
+// of the source, as it requires them
 internal class HistBasen(val welt: HistorieRechner.Basis?, val land: HistorieRechner.Basis?, val landName: String, val zitat: String) {
     fun basis(wahl: Int): HistorieRechner.Basis? = when (wahl) { 1 -> welt; 2 -> land; else -> null }
     fun name(b: HistorieRechner.Basis): String = if (b.kennung == HistorieRechner.WELT) S.hrWeltName else landName
@@ -42,7 +43,7 @@ internal fun rememberHistBasen(state: AppState): HistBasen? {
     }
 }
 
-// Auswahl der Annahmen: 0 eigene Regler, 1 Welt, 2 Land. Solange die Daten fehlen, steht eine Ladezeile da.
+// Choice of assumptions: 0 own sliders, 1 World, 2 country. While the data is missing, a loading line is shown.
 @Composable
 internal fun HistAnnahmenWahl(b: HistBasen?, wahl: Int, onWahl: (Int) -> Unit) {
     if (b == null) {
@@ -50,12 +51,12 @@ internal fun HistAnnahmenWahl(b: HistBasen?, wahl: Int, onWahl: (Int) -> Unit) {
         return
     }
     val optionen = listOfNotNull(S.hrEigene to 0, b.welt?.let { S.hrWelt to 1 }, b.land?.let { S.hrLand(b.landName) to 2 })
-    // Gleich breite Felder in einer Zeile, Namen brechen an Wortgrenzen um
+    // Boxes of equal width on one line, names wrap at word boundaries
     ToolFelder(S.hrAnnahmen, optionen, wahl, spalten = optionen.size, innen = 4.dp, onSelect = onWahl)
 }
 
-// Gerechnete Werte statt der Regler: Rendite und Schwankung mit Zeitraum, schlechtester und bester Zeitraum von `jahre`
-// Jahren, und die Wahl der Verlaeufe, wenn es genug Startjahre gibt.
+// Computed values instead of the sliders: return and volatility with period, worst and best period of `jahre`
+// years, and the choice of the histories if there are enough start years.
 @Composable
 internal fun HistAnnahmenZeilen(b: HistBasen, basis: HistorieRechner.Basis, jahre: Int, folgen: Boolean, onFolgen: (Boolean) -> Unit) {
     val signal = LocalSignal.current
@@ -76,7 +77,7 @@ internal fun HistAnnahmenZeilen(b: HistBasen, basis: HistorieRechner.Basis, jahr
     }
 }
 
-// Hinweis unter dem Ergebnis: woher die Zahlen stammen und was sie nicht leisten
+// Note below the result: where the numbers come from and what they cannot do
 internal fun histNote(b: HistBasen, basis: HistorieRechner.Basis, folgen: HistFolgen?, zusatz: String = ""): String {
     val welt = if (basis.kennung == HistorieRechner.WELT) " " + S.hrWeltInfo(basis.laender) else ""
     val kopf = if (folgen != null) S.hrNoteFolgen(b.name(basis), folgen.ersterStart, folgen.letzterStart, folgen.jahre)
@@ -84,8 +85,8 @@ internal fun histNote(b: HistBasen, basis: HistorieRechner.Basis, folgen: HistFo
     return kopf + welt + (if (zusatz.isEmpty()) "" else " $zusatz") + " " + S.hrNoteEnde + "\n\n" + b.zitat
 }
 
-// Erstes und letztes Startjahr und die Laenge der Folgen (Jahre)
+// First and last start year and the length of the sequences (years)
 internal class HistFolgen(val ersterStart: Int, val letzterStart: Int, val jahre: Int)
 
-// Quelle der historischen Renditen mit Lizenz, fuer den Anhang am Ende des Rechners
+// Source of the historical returns with license, for the appendix at the end of the calculator
 internal fun histQuelle(): QuelleLink = LaenderQuellen.jst().let { (n, u) -> pflichtQuelle(n, u) ?: QuelleLink(n, u) }

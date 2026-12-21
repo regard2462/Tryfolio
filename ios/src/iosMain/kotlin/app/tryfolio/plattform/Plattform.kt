@@ -12,59 +12,59 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenSettingsURLString
 import java.io.File
 
-// Was iPhone und iPad anders erledigen als Android. Gegenstueck zu Plattform.kt im Android-Quellsatz und im
-// Desktop-Modul; alle haben dieselben oeffentlichen Teile.
+// What iPhone and iPad do differently from Android. Counterpart to Plattform.kt in the Android source set and in the
+// desktop module; all have the same public parts.
 object Plattform {
-    // Ordner fuer Depot, Einstellungen und Zwischenspeicher (Application Support im Sandkasten der App).
+    // Folder for portfolio, settings and cache (Application Support in the app's sandbox).
     lateinit var daten: File
         private set
 
-    // Einmal beim Start (MainViewController.kt).
+    // Once at start (MainViewController.kt).
     fun init(ordner: File) {
         ordner.mkdirs()
         daten = ordner
-        // [Sicherheit 0.71] Depot, Einstellungen und Tresor bleiben aus iCloud- und Rechnersicherungen heraus: Das
-        // Kennzeichen gilt fuer den Ordner und alles darunter. Wer ein Geraet wiederherstellt, beginnt mit leerer App;
-        // Zugangsdaten liegen ohnehin verschluesselt im Schluesselbund.
+        // [Security 0.71] Portfolio, settings and vault stay out of iCloud and computer backups: the
+        // flag applies to the folder and everything below it. Whoever restores a device starts with an empty app;
+        // credentials are encrypted in the keychain anyway.
         runCatching {
             NSURL.fileURLWithPath(ordner.absolutePath, true, null)
                 .setResourceValue(true, forKey = platform.Foundation.NSURLIsExcludedFromBackupKey, error = null)
         }
     }
 
-    // Library/Application Support/Tryfolio; nur die App kommt daran, iCloud- und Rechnersicherungen nehmen ihn mit.
+    // Library/Application Support/Tryfolio; only the app can access it, iCloud and computer backups include it.
     fun standardOrdner(): File {
         val basis = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).firstOrNull() as? String
             ?: (platform.Foundation.NSHomeDirectory() + "/Library/Application Support")
         return File(basis, "Tryfolio")
     }
 
-    // Seiten oeffnen in Safari; eingebettet ist nur das Finanzwissen.
+    // Pages open in Safari; only the financial knowledge section is embedded.
     val webAnsicht: Boolean = false
 
-    // Telefon oder Tablet mit Fingerbedienung.
+    // Phone or tablet with finger operation.
     val desktop: Boolean = false
 
-    // Schuetteln: auf iOS ohne Wirkung.
+    // Shaking: no effect on iOS.
     val schuetteln: Boolean = false
 
-    // Neue Fassungen kommen als neue IPA ueber SideStore, AltStore oder Sideloadly; die App sucht nicht selbst danach.
+    // New versions come as a new IPA via SideStore, AltStore or Sideloadly; the app does not look for them itself.
     val aktualisierbar: Boolean = false
 
-    // Mitteilungen ueber das Mitteilungszentrum, solange die App laeuft.
+    // Notifications via the Notification Center, while the app is running.
     val mitteilungen: Boolean = true
 
-    // Kurse kommen live aus dem Netz.
+    // Prices come live from the network.
     val kursabruf: Boolean = true
 
-    // Datei aus assets/ der App, die als Ordner assets im App-Paket liegt.
+    // File from assets/ of the app, which is the folder assets in the app bundle.
     fun asset(name: String): ByteArray {
         val wurzel = NSBundle.mainBundle.resourcePath ?: error("Ressource fehlt: $name")
         if (name.contains("..")) error("Ressource fehlt: $name")
         return Dateien.lesen("$wurzel/assets/$name") ?: error("Ressource fehlt: $name")
     }
 
-    // Oeffnet die Einstellungen der App in der Einstellungen-App (Mitteilungen erlauben).
+    // Opens the app's settings in the Settings app (allow notifications).
     fun appEinstellungenOeffnen() {
         val url = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
         UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any?>(), completionHandler = null)

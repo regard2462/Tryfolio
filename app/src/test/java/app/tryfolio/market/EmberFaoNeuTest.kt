@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Neue Dateiformate von Ember (release_generation_yearly_global.csv) und FAO (food_price_indices_data.csv), Auszuege
-// echter Antworten vom 26.11.2026. Kein Netz im Test.
+// New file formats from Ember (release_generation_yearly_global.csv) and FAO (food_price_indices_data.csv), excerpts
+// of real responses of 26.11.2026. No network in the test.
 class EmberFaoNeuTest {
     private fun datei(name: String): String {
         val f = listOf(File("src/test/resources/konflikte/$name"), File("app/src/test/resources/konflikte/$name"), File("../app/src/test/resources/konflikte/$name")).first { it.isFile }

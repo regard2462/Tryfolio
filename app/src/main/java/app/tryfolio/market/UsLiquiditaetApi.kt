@@ -13,11 +13,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 
-// Makro-Liquiditaet und US-Staatsanleihen (F9-1):
-// 1. U.S. Treasury Fiscal Data API (Public Domain, ohne Schluessel): TGA-Kontostand. Auktionen von TreasuryDirect
-//    (U.S. Treasury, Public Domain), Fiscal Data nur als Rueckfall: dessen Auktionsdatei endete im Oktober 2026.
-// 2. Federal Reserve Bank of New York Markets Data API (freie Nutzung mit Quellenangabe, ohne Schluessel): SOFR und ON RRP.
-// 3. U.S. Treasury TIC Major Foreign Holders (Public Domain, ohne Schluessel): Top-Auslandsgläubiger von US-Staatsanleihen.
+// Macro liquidity and US government bonds (F9-1):
+// 1. U.S. Treasury Fiscal Data API (public domain, without a key): TGA balance. Auctions from TreasuryDirect
+//    (U.S. Treasury, public domain), Fiscal Data only as a fallback: its auction file ended in October 2026.
+// 2. Federal Reserve Bank of New York Markets Data API (free use with source credit, without a key): SOFR and ON RRP.
+// 3. U.S. Treasury TIC Major Foreign Holders (public domain, without a key): top foreign creditors of US government bonds.
 object UsLiquiditaetApi {
 
     const val TGA_ADRESSE =
@@ -45,28 +45,28 @@ object UsLiquiditaetApi {
     @Volatile private var cache: Pair<Long, Stand>? = null
     @Volatile private var pauseBis = 0L
 
-    // Treasury General Account (TGA): Kontostand des US-Finanzministeriums bei der Fed in Mrd. USD.
+    // Treasury General Account (TGA): balance of the US Treasury at the Fed in billion USD.
     data class TgaStand(
         val datum: String,
         val bestandMrd: Double,
         val aenderungMrd: Double?,
     )
 
-    // Secured Overnight Financing Rate (SOFR) der NY Fed in Prozent, Volumen in Mrd. USD.
+    // Secured Overnight Financing Rate (SOFR) of the NY Fed in percent, volume in billion USD.
     data class SofrStand(
         val datum: String,
         val satzProzent: Double,
         val volumenMrd: Double?,
     )
 
-    // Overnight Reverse Repo (ON RRP) der NY Fed: akzeptiertes Volumen in Mrd. USD.
+    // Overnight Reverse Repo (ON RRP) of the NY Fed: accepted volume in billion USD.
     data class RrpStand(
         val datum: String,
         val volumenMrd: Double,
         val aenderungMrd: Double?,
     )
 
-    // Abgeschlossene US-Staatsanleihe-Auktion (Note, Bond, Bill, TIPS).
+    // Completed US government bond auction (Note, Bond, Bill, TIPS).
     data class Auktion(
         val ausgabeDatum: String,
         val typ: String,
@@ -76,7 +76,7 @@ object UsLiquiditaetApi {
         val volumenMrd: Double?,
     )
 
-    // Ein Auslandsgläubiger aus der TIC-Tabelle (Bestand und Monatsveraenderung in Mrd. USD).
+    // A foreign creditor from the TIC table (holdings and monthly change in billion USD).
     data class AuslandsGlaeubiger(
         val land: String,
         val bestandMrd: Double,
@@ -91,24 +91,24 @@ object UsLiquiditaetApi {
 
     enum class LiquiditaetsLage { ENTSPANNEND, NEUTRAL, ENTZIEHEND }
 
-    // Zusammenfassung aller US-Liquiditaets- und Staatsanleihedaten.
+    // Summary of all US liquidity and government bond data.
     data class Stand(
         val tga: TgaStand? = null,
         val rrp: RrpStand? = null,
         val sofr: SofrStand? = null,
         val auktionen: List<Auktion> = emptyList(),
         val tic: TicStand? = null,
-        // Geldmarktfonds (Form N-MFP ueber die Monatsreihen des OFR), seit 0.88
+        // Money market funds (Form N-MFP via the OFR's monthly series), since 0.88
         val mmf: Geldmarktfonds.Stand? = null,
     ) {
         val hatDaten: Boolean
             get() = tga != null || rrp != null || sofr != null || auktionen.isNotEmpty() || tic != null
 
-        // Kombinierte Dollar-Liquiditaetsbindung ausserhalb der Bankreserven (TGA + ON RRP in Mrd. USD).
+        // Combined dollar liquidity tied up outside bank reserves (TGA + ON RRP in billion USD).
         val gebundeneLiquiditaetMrd: Double?
             get() = if (tga != null && rrp != null) tga.bestandMrd + rrp.volumenMrd else null
 
-        // Kombinierte Veraenderung von TGA + RRP in Mrd. USD (negativ = Liquiditaet fliesst in den Markt).
+        // Combined change of TGA + RRP in billion USD (negative = liquidity flows into the market).
         val gebundeneAenderungMrd: Double?
             get() {
                 val dt = tga?.aenderungMrd
@@ -121,7 +121,7 @@ object UsLiquiditaetApi {
                 }
             }
 
-        // Einordnung der juengsten Liquiditaetsrichtung aus TGA + RRP.
+        // Classification of the latest liquidity direction from TGA + RRP.
         val lage: LiquiditaetsLage?
             get() {
                 val d = gebundeneAenderungMrd ?: return null
@@ -133,7 +133,7 @@ object UsLiquiditaetApi {
             }
     }
 
-    // ------------------------------------------------------------ JSON-Hilfen
+    // ------------------------------------------------------------ JSON helpers
 
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
@@ -147,7 +147,7 @@ object UsLiquiditaetApi {
 
     // ------------------------------------------------------------ 1A. Fiscal Data TGA
 
-    // Liest den juengsten TGA Closing Balance (in Mio. USD -> Mrd. USD) und die Veraenderung zum vorigen Handelstag.
+    // Reads the latest TGA Closing Balance (in million USD -> billion USD) and the change from the previous trading day.
     fun tgaLesen(text: String): TgaStand? = runCatching {
         val daten = json.parseToJsonElement(text).jsonObject["data"].arr() ?: return null
         val schlusse = ArrayList<Pair<String, Double>>()
@@ -158,7 +158,7 @@ object UsLiquiditaetApi {
                 (art.contains("Treasury General Account", ignoreCase = true) || art.contains("TGA", ignoreCase = true))
             if (!istSchluss) continue
             val datum = o["record_date"].text() ?: continue
-            // Fiscal Data liefert den Tageswert teils in close_today_bal, teils in open_today_bal (in Mio. USD).
+            // Fiscal Data delivers the daily value partly in close_today_bal, partly in open_today_bal (in million USD).
             val mio = o["close_today_bal"].zahl() ?: o["open_today_bal"].zahl() ?: continue
             schlusse += datum to (mio / 1000.0)
         }
@@ -172,11 +172,11 @@ object UsLiquiditaetApi {
         )
     }.getOrNull()
 
-    // ------------------------------------------------------------ 1B. Fiscal Data US-Staatsanleihe-Auktionen
+    // ------------------------------------------------------------ 1B. Fiscal Data US government bond auctions
 
-    // Liest abgeschlossene US-Staatsanleihe-Auktionen mit gueltiger Bid-to-Cover-Ratio und Rendite.
-    // Bevorzugt Notes und Bonds (2Y bis 30Y); sind keine in der Antwort, werden auch Bills/TIPS genutzt.
-    // Zwei Formate: TreasuryDirect (Liste mit securityType, bidToCoverRatio, highYield) und Fiscal Data ({"data": [...]}).
+    // Reads completed US government bond auctions with a valid bid-to-cover ratio and yield.
+    // Prefers Notes and Bonds (2Y to 30Y); if there are none in the response, Bills/TIPS are used as well.
+    // Two formats: TreasuryDirect (list with securityType, bidToCoverRatio, highYield) and Fiscal Data ({"data": [...]}).
     fun auktionenLesen(text: String, limit: Int = 5): List<Auktion> = runCatching {
         val wurzel = json.parseToJsonElement(text)
         if (wurzel is JsonArray) return treasuryDirectLesen(wurzel, limit)
@@ -186,7 +186,7 @@ object UsLiquiditaetApi {
             val btc = o["bid_to_cover_ratio"].zahl()?.takeIf { it > 0.0 } ?: return@mapNotNull null
             val rendite = o["high_yield"].zahl() ?: o["high_investment_rate"].zahl() ?: return@mapNotNull null
             val typ = o["security_type"].text() ?: return@mapNotNull null
-            // Inflationsgeschuetzte Anleihen (TIPS) melden eine Realrendite, deshalb sichtbar kennzeichnen
+            // Inflation-protected bonds (TIPS) report a real yield, so mark them visibly
             val tips = o["inflation_index_security"].text().equals("Yes", ignoreCase = true)
             val laufzeit = (o["security_term"].text() ?: return@mapNotNull null) + if (tips) " TIPS" else ""
             val datum = o["issue_date"].text() ?: o["auction_date"].text() ?: return@mapNotNull null
@@ -241,9 +241,9 @@ object UsLiquiditaetApi {
 
     fun rrpLesen(text: String): RrpStand? = runCatching {
         val ops = json.parseToJsonElement(text).jsonObject["repo"].obj()?.get("operations").arr() ?: return null
-        // Nur Reverse-Repo-Operationen ueber Nacht, soweit die Felder dastehen. Bleibt dabei nichts uebrig (andere Schreibweise),
-        // zaehlen alle Operationen. Je Tag gilt die groesste Operation, nicht die erste der Antwort (eine Nulloperation vor der
-        // ON-RRP-Operation haette sonst 0 Mrd gezeigt).
+        // Only overnight reverse repo operations, as far as the fields are there. If nothing remains (different spelling),
+        // all operations count. Per day the largest operation applies, not the first of the response (a zero operation before the
+        // ON RRP operation would otherwise have shown 0 bn).
         class Op(val datum: String, val mrd: Double, val passt: Boolean)
         val alle = ops.mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
@@ -276,8 +276,8 @@ object UsLiquiditaetApi {
     private val TIC_PERIODE = Regex("""^(\d{4})-(\d{2})$""")
     private val MONATE_KURZ = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-    // Parst Table 5 (slt_table5.txt, tabgetrennt, Kopf "Country<TAB>2026-09<TAB>...") oder die alte
-    // spaltenformatierte mfh.txt (Bestand in Mrd. USD, neuester Monat links).
+    // Parses Table 5 (slt_table5.txt, tab-separated, header "Country<TAB>2026-09<TAB>...") or the old
+    // column-formatted mfh.txt (holdings in billion USD, newest month on the left).
     fun ticLesen(text: String, limit: Int = 6): TicStand? {
         val zeilen = text.lineSequence().map { it.trimEnd('\r') }.toList()
         val tabKopf = zeilen.indexOfFirst { it.startsWith("Country\t") }
@@ -285,7 +285,7 @@ object UsLiquiditaetApi {
         val trennerIdx = zeilen.indexOfFirst { TIC_TRENNER.containsMatchIn(it) }
         if (trennerIdx < 0) return null
 
-        // Stand-Label aus den zwei Kopfzeilen ueber dem Trenner (z. B. "Jan 2023")
+        // State label from the two header lines above the separator (e.g. "Jan 2023")
         val monatKopf = zeilen.getOrNull(trennerIdx - 2).orEmpty().trim().split(Regex("""\s+""")).firstOrNull().orEmpty()
         val jahrKopf = zeilen.getOrNull(trennerIdx - 1).orEmpty().trim().removePrefix("Country").trim().split(Regex("""\s+""")).firstOrNull().orEmpty()
         val standLabel = listOf(monatKopf, jahrKopf).filter { it.isNotEmpty() }.joinToString(" ")
@@ -332,7 +332,7 @@ object UsLiquiditaetApi {
             val land = teile.firstOrNull().orEmpty()
             if (land.isEmpty()) continue
             if (TIC_ENDE.any { land.lowercase().startsWith(it) }) break
-            // Leere Zellen behalten ihre Position, damit Vormonat (Index 1) und Vorjahr (Index 12) nicht nach links rutschen
+            // Empty cells keep their position, so that previous month (index 1) and previous year (index 12) do not slip to the left
             val zahlen = teile.drop(1).map { it.toDoubleOrNull() }
             val aktuell = zahlen.firstOrNull() ?: continue
             val vorMonat = zahlen.getOrNull(1)
@@ -348,7 +348,7 @@ object UsLiquiditaetApi {
         return TicStand(standLabel = standLabel, top = eintraege.sortedByDescending { it.bestandMrd }.take(limit))
     }
 
-    // ------------------------------------------------------------ Paralleler, fehlertoleranter Abruf mit Cache
+    // ------------------------------------------------------------ Parallel, error-tolerant fetch with cache
 
     suspend fun laden(
         api: MarketApi,

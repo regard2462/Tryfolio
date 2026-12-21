@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Verstaendlichkeit (0.81): Block Einschätzungen im Überblick, Sortierung der Optionsscheine, Texte.
+// comprehensibility (0.81): block of assessments in the overview, sorting of warrants, texts.
 class Fassung081VerstaendnisTest {
 
     private fun z(q: Quelle, l: Lage) = SignalUeberblick.Zeile(q, l)
@@ -17,11 +17,11 @@ class Fassung081VerstaendnisTest {
     @Test
     fun widerspruchBrauchtGruenUndRot() {
         assertTrue(SignalUeberblick.widerspruch(listOf(z(Quelle.MODELLE, Lage.NEGATIV), z(Quelle.ANALYSTEN, Lage.POSITIV))))
-        // Gelb widerspricht nichts
+        // yellow contradicts nothing
         assertFalse(SignalUeberblick.widerspruch(listOf(z(Quelle.MODELLE, Lage.GEMISCHT), z(Quelle.ANALYSTEN, Lage.POSITIV))))
         assertFalse(SignalUeberblick.widerspruch(listOf(z(Quelle.MODELLE, Lage.NEGATIV), z(Quelle.WAAGE, Lage.NEGATIV))))
         assertFalse(SignalUeberblick.widerspruch(emptyList()))
-        // Auch mit drei Quellen reichen ein gruenes und ein rotes Signal
+        // even with three sources one green and one red signal are enough
         assertTrue(SignalUeberblick.widerspruch(listOf(z(Quelle.LEVERMANN, Lage.POSITIV), z(Quelle.INSIDER, Lage.GEMISCHT), z(Quelle.WAAGE, Lage.NEGATIV))))
     }
 
@@ -38,7 +38,7 @@ class Fassung081VerstaendnisTest {
         assertEquals(Lage.GEMISCHT, SignalUeberblick.modelle(Bewertungsmodelle.Einordnung.FAIR))
         assertEquals(Lage.NEGATIV, SignalUeberblick.modelle(Bewertungsmodelle.Einordnung.UEBERBEWERTET))
         assertNull(SignalUeberblick.modelle(null))
-        // Analysten: ohne Zahl oder ohne Stufe keine Zeile
+        // analysts: without number or without level no row
         assertEquals(Lage.POSITIV, SignalUeberblick.analysten(AnalystenAnzeige.richtung("strong_buy"), 54))
         assertEquals(Lage.GEMISCHT, SignalUeberblick.analysten(AnalystenAnzeige.richtung("hold"), 12))
         assertEquals(Lage.NEGATIV, SignalUeberblick.analysten(AnalystenAnzeige.richtung("sell"), 1))
@@ -58,7 +58,7 @@ class Fassung081VerstaendnisTest {
 
     @Test
     fun optionsscheineNaheAmKurs() {
-        // Calls und Puts: Delta am naechsten an 0,5 (Betrag) zuerst, wertlose Scheine zuletzt
+        // calls and puts: delta closest to 0.5 (absolute value) first, worthless warrants last
         val calls = listOf("a" to 0.01, "b" to 0.9, "c" to 0.5, "d" to 0.45)
         assertEquals(listOf("c", "d", "b", "a"), DerivateListe.amGeld(calls).map { it.first })
         val puts = listOf("a" to -0.02, "b" to -0.55, "c" to -0.95)
@@ -80,7 +80,7 @@ class Fassung081VerstaendnisTest {
                 assertFalse("Gedankenstrich in $k", '—' in t || '–' in t)
                 assertFalse("Strichpunkt in $k", ';' in t)
             }
-            // Dieselben Platzhalter in beiden Sprachen
+            // same placeholders in both languages
             val platz = Regex("\\{(\\d)\\}")
             val rohDe = Verstaendnis081Texte.text(true, k).let { platz.findAll(it).map { m -> m.value }.toSet() }
             val rohEn = Verstaendnis081Texte.text(false, k).let { platz.findAll(it).map { m -> m.value }.toSet() }
@@ -90,13 +90,13 @@ class Fassung081VerstaendnisTest {
 
     @Test
     fun saetzeOhneSlopUndMitHinweis() {
-        // Der Block nennt den Widerspruch und steht mit dem Hinweis daneben
+        // the block names the contradiction and stands with the note next to it
         assertEquals("Die Einschätzungen widersprechen sich.", Verstaendnis081Texte.text(true, "sb.widerspruch"))
         assertEquals("Keine Anlageberatung", Verstaendnis081Texte.text(true, "sb.keine"))
         assertEquals("Not investment advice", Verstaendnis081Texte.text(false, "sb.keine"))
-        // Analysten raten, sie weisen nicht an
+        // analysts advise, they do not instruct
         assertEquals("Raten zum Verkauf", Verstaendnis081Texte.text(true, "sb.an.verkaufen"))
-        // Keine Platzhalter im Kernsatz zum Totalverlust, keine Bedienhinweise
+        // no placeholders in the key sentence on total loss, no operating hints
         assertTrue(Verstaendnis081Texte.text(true, "dv.total").startsWith("Totalverlust"))
         assertFalse(Verstaendnis081Texte.text(true, "dv.total").contains("Ex-ante"))
         assertEquals("Raten zum Kauf", Verstaendnis081Texte.text(true, "sb.an.kaufen"))

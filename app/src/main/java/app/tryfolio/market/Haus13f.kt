@@ -6,11 +6,11 @@ import java.io.InputStream
 import java.time.LocalDate
 import app.tryfolio.engine.findAllSparsam
 
-// [0.88] Bestaende grosser Analysehaeuser (Form 13F) fuer den Abgleich Empfehlung gegen eigenes Handeln (HausGegenlauf). Je Haus und Quartal
-// wird die Bestandstabelle der Meldung einmal gelesen und nur die Stueckzahl der gesuchten Wertpapiere (CUSIP aus Gesamt13f) abgelegt.
-// Jede weitere Aktie kostet dann keinen Abruf mehr. Alle Abrufe gehen an *.sec.gov mit der SEC-Kennung der App (SecInsider.kennung), in
-// Abstaenden von mindestens Datenstand13f.MIN_ABSTAND_MS. Bei 403 oder 429 oder ohne Netz endet der Lauf und nichts wird umgangen.
-// Die Tabellen grosser Banken sind gross (Morgan Stanley rund 46 000 Zeilen): Sie werden als Strom gelesen und nie ganz im Speicher gehalten.
+// [0.88] Holdings of large research houses (Form 13F) for comparing recommendation against own trading (HausGegenlauf). Per house and quarter
+// the holdings table of the filing is read once and only the share count of the wanted securities (CUSIP from Gesamt13f) is stored.
+// Every further stock then costs no fetch anymore. All fetches go to *.sec.gov with the app's SEC identifier (SecInsider.kennung), at
+// intervals of at least Datenstand13f.MIN_ABSTAND_MS. With 403 or 429 or without network the run ends and nothing is circumvented.
+// The tables of large banks are big (Morgan Stanley about 46 000 rows): they are read as a stream and never kept in memory entirely.
 class Haus13f(
     private val holen: suspend (url: String, max: Int) -> Daten.Abruf,
     private val strom: suspend (url: String, lesen: (InputStream) -> Haus13f.Tabelle) -> Haus13f.Tabelle?,
@@ -19,17 +19,17 @@ class Haus13f(
     private val warten: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
     private val jetzt: () -> Long = { System.currentTimeMillis() },
 ) {
-    // Ablage kleiner Textdateien nach Schluessel (auf dem Geraet eine Datei je Schluessel, im Test eine Map).
+    // Storage of small text files by key (on the device one file per key, in the test a map).
     interface Ablage {
         fun lesen(schluessel: String): String?
         fun schreiben(schluessel: String, text: String)
     }
 
-    // Gelesene Tabelle: Zahl aller Zeilen (zur Plausibilitaet), ob das Ende der Datei erreicht wurde und je CUSIP die Summe der Aktien (SH,
-    // ohne Optionen). satz: Zahl der gesuchten CUSIP beim Lesen.
+    // Table read: number of all rows (for plausibility), whether the end of the file was reached and per CUSIP the sum of the shares (SH,
+    // without options). satz: number of wanted CUSIPs at reading.
     class Tabelle(val zeilen: Int, val vollstaendig: Boolean, val positionen: Map<String, Double>, val satz: Int = 0)
 
-    // Ein Quartal eines Hauses
+    // One quarter of a house
     class Quartal(val stichtag: String, val zeilen: Int, val positionen: Map<String, Double>)
 
     enum class Lage { OK, KEIN_NETZ, GESPERRT, FEHLER }
@@ -40,11 +40,11 @@ class Haus13f(
     @Volatile var abrufe = 0
         private set
 
-    // Zahl der neu gelesenen Tabellen seit dem Anlegen (Obergrenze je Aufruf der Wertpapierseite)
+    // Number of newly read tables since creation (upper limit per call of the security page)
     @Volatile var neuGeholt = 0
         private set
 
-    // Die groesste Tabelle, die gelesen wird (Bytes laut Verzeichnis der Meldung). Groesser wird uebersprungen.
+    // The largest table that is read (bytes according to the filing's directory). Larger ones are skipped.
     var maxBytes = 45_000_000L
 
     private suspend fun text(url: String, max: Int): String? {
@@ -59,7 +59,7 @@ class Haus13f(
         return if (a.code in 200..299) a.text else null
     }
 
-    // Meldungen (13F-HR) eines Melders: aus der Ablage, solange das faellige Quartal schon drin steht oder heute schon geprueft wurde.
+    // Filings (13F-HR) of a filer: from storage as long as the due quarter is already in it or it was already checked today.
     suspend fun meldungen(cik: String): List<Edgar13f.Meldung>? {
         val schluessel = "meldungen-" + cik.trimStart('0')
         val heute = LocalDate.ofEpochDay(Math.floorDiv(jetzt(), 86_400_000L))
@@ -83,12 +83,12 @@ class Haus13f(
         return tag to liste.sortedWith(compareByDescending<Edgar13f.Meldung> { it.stichtag }.thenByDescending { it.eingang })
     }
 
-    // Quartale eines Hauses fuer die Stichtage (Quartalsenden). Fehlt eine Meldung zu einem Stichtag, fehlt das Quartal. Abrufe fuer hoechstens
-    // maxNeu noch nicht abgelegte Tabellen. Null, wenn die Meldungen nicht erreichbar waren.
+    // Quarters of a house for the reference dates (quarter ends). If a filing for a reference date is missing, the quarter is missing. Fetches for at most
+    // maxNeu tables not yet stored. Null if the filings could not be reached.
     suspend fun quartale(haus: HausListe.Haus, stichtage: Set<String>, gesuchte: Set<String>, maxNeu: Int = 3): List<Quartal>? {
         lage = Lage.OK
         val liste = meldungen(haus.cik) ?: return null
-        // je Stichtag die juengste Meldung
+        // the latest filing per reference date
         val je = liste.groupBy { it.stichtag }.mapValues { (_, l) -> l.maxByOrNull { it.eingang }!! }
         val aus = ArrayList<Quartal>()
         var neu = 0
@@ -139,7 +139,7 @@ class Haus13f(
     }
 
     companion object {
-        // CUSIP eines Wertpapiers aus der Zuordnung CUSIP zu Kuerzel (Gesamt13f.cusip). Aktienklassen heissen dort BRK-B, in der App BRK.B oder BRK/B.
+        // CUSIP of a security from the mapping CUSIP to ticker (Gesamt13f.cusip). Share classes are called BRK-B there, BRK.B or BRK/B in the app.
         fun cusips(zuordnung: Map<String, String>, symbol: String): Set<String> {
             val s = symbol.trim()
             if (s.isEmpty()) return emptySet()
@@ -153,8 +153,8 @@ class Haus13f(
         private fun feld(x: String, tag: String): String =
             Regex("<(?:\\w+:)?$tag>\\s*(?:<!\\[CDATA\\[)?\\s*([^<]*?)\\s*(?:\\]\\]>)?\\s*</(?:\\w+:)?$tag>").find(x)?.groupValues?.get(1)?.trim().orEmpty()
 
-        // Liest die Bestandstabelle (infotable.xml) als Strom: je Block <infoTable> die CUSIP, bei Aktien (SH, ohne Put und Call) die Stueckzahl.
-        // Nur die gesuchten CUSIP werden gezaehlt, alle Bloecke fuer die Zahl der Zeilen. vollstaendig: das Ende der Datei wurde erreicht.
+        // Reads the holdings table (infotable.xml) as a stream: per block <infoTable> the CUSIP, for shares (SH, without put and call) the share count.
+        // Only the wanted CUSIPs are counted, all blocks for the number of rows. vollstaendig: the end of the file was reached.
         fun lesen(ein: InputStream, gesuchte: Set<String>): Tabelle {
             val r = ein.bufferedReader(Charsets.UTF_8)
             val puffer = StringBuilder()
@@ -180,7 +180,7 @@ class Haus13f(
                     aus[cusip] = (aus[cusip] ?: 0.0) + stueck
                 }
                 if (letzte > 0) puffer.deleteRange(0, letzte)
-                // Kopf und Fuss ohne Bloecke bleiben nicht liegen
+                // Header and footer without blocks are not left lying around
                 if (puffer.length > 2_000_000) puffer.deleteRange(0, puffer.length - 200_000)
                 schwanz = (schwanz + String(chunk, 0, n)).takeLast(400)
             }

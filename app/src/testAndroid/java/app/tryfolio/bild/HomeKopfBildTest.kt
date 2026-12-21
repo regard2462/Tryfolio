@@ -23,9 +23,9 @@ import app.tryfolio.ui.Fmt
 import org.junit.Test
 
 /*
- * Kopf der Startseite: Titelzeile „Portfolio | Cash“ mit Profilkreis (in HomeScreen mit dem Pager verbunden, hier
- * nachgebaut mit denselben Massen, ohne den Profilkreis) und Depotwert mit Veraenderung und Zeile darunter (DepotKopfWert, aus HomeScreen
- * herausgeloest). Erfundene Werte.
+ * Header of the start page: title bar „Portfolio | Cash“ with profile circle (in HomeScreen connected to the pager, here
+ * rebuilt with the same dimensions, without the profile circle) and portfolio value with change and the line below (DepotKopfWert, extracted
+ * from HomeScreen). Made-up values.
  */
 class HomeKopfBildTest : BildTestBasis() {
 
@@ -44,18 +44,18 @@ class HomeKopfBildTest : BildTestBasis() {
     private fun Inhalt() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Titelzeile()
-            // Gewinn des Tages
+            // Profit of the day
             DepotKopfWert(
                 wertText = Fmt.money(12480.55), aenderung = 163.2, aenderungText = Fmt.pct(1.32), aenderungFarbig = false, tippbar = true,
                 untertitel = S.rangeCaption(Range.D1), onWechsel = {},
             )
-            // Verlust, grosse Summe, lange Zeile darunter (Wechselkurs und Stand)
+            // Loss, large sum, long line below (exchange rate and data status)
             DepotKopfWert(
                 wertText = Fmt.money(1234567.89), aenderung = -2481.0, aenderungText = Fmt.pct(0.2), aenderungFarbig = false, tippbar = true,
                 untertitel = S.rangeCaption(Range.D1) + "  " + S.fxRate("EUR", "USD", Fmt.num(1.0845, 4)) + "  " + S.rangeCaption(Range.M1),
                 onWechsel = {},
             )
-            // Betraege verdeckt
+            // Amounts hidden
             DepotKopfWert(
                 wertText = "•••••• " + Fmt.symbol, aenderung = 163.2, aenderungText = "••••", aenderungFarbig = false, tippbar = true,
                 untertitel = S.rangeCaption(Range.D1), onWechsel = {},

@@ -1,24 +1,24 @@
 package app.tryfolio.engine
 
-// Zeitraeume des Werkzeugs „Rueckblick und Vergleich“: feste Laengen in Tagen (0 = Max) oder ein eigener Zeitraum.
+// Periods of the tool „Rueckblick und Vergleich“ (review and comparison): fixed lengths in days (0 = Max) or a custom period.
 object RueckblickZeitraum {
     private const val TAG = Zeitraum.TAG
 
-    // 1, 3, 6 Monate, 1, 3, 5, 10 Jahre
+    // 1, 3, 6 months, 1, 3, 5, 10 years
     private val FEST = listOf(30, 91, 182, 365, 1096, 1826, 3650)
 
-    // Angebot zur vorhandenen Geschichte: nur Laengen, die kuerzer als die Reihe sind, dahinter immer Max.
+    // Offer matching the available history: only lengths shorter than the series, always followed by Max.
     fun angebot(geschichteTage: Long): List<Int> = FEST.filter { it < geschichteTage - 5 } + 0
 
-    // Beginn: eigener Starttag (Tage seit 1970) oder jetzt minus die Laenge, nie vor dem ersten Kurs; 0 Tage = erster Kurs.
-    // Der feste Zeitraum beginnt am Anfang (UTC) des Tages: Boersen, die vor der Uhrzeit von jetzt schliessen (Tokio), kaufen so am
-    // selben Tag wie die uebrigen und nicht einen Handelstag spaeter.
+    // Start: custom start day (days since 1970) or now minus the length, never before the first price; 0 days = first price.
+    // The fixed period starts at the beginning (UTC) of the day: exchanges that close before the current time of day (Tokyo) thus buy on the
+    // same day as the others and not one trading day later.
     fun beginn(erster: Long, jetzt: Long, tage: Int, eigenVonTag: Long?): Long = when {
         eigenVonTag != null -> maxOf(erster, eigenVonTag * TAG)
         tage <= 0 -> erster
         else -> maxOf(erster, Math.floorDiv(jetzt - tage * TAG, TAG) * TAG)
     }
 
-    // Ende: Schluss des gewaehlten letzten Tages, hoechstens jetzt.
+    // End: close of the chosen last day, at most now.
     fun ende(jetzt: Long, eigenBisTag: Long?): Long = eigenBisTag?.let { minOf(jetzt, it * TAG + TAG - 1) } ?: jetzt
 }

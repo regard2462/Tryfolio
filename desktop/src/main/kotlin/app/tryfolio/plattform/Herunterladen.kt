@@ -8,9 +8,9 @@ import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.io.File
 
-// Datei aus dem Netz in den Download-Ordner laden (seit 5.92, etwa PDFs der Meldungen von Politikern). Desktop: in den
-// Ordner Downloads im Benutzerverzeichnis (sonst das Benutzerverzeichnis selbst), danach mit dem Standardprogramm oeffnen.
-// Gleichnamige Dateien bekommen eine Nummer. meldung bekommt true, wenn die Datei gespeichert ist, sonst false.
+// Download a file from the network into the download folder (since 5.92, e.g. PDFs of politicians' filings). Desktop: into the
+// Downloads folder in the user directory (otherwise the user directory itself), then open with the default program.
+// Files of the same name get a number. meldung receives true if the file has been saved, otherwise false.
 @Composable
 fun rememberHerunterladen(meldung: (Boolean) -> Unit): (url: String, dateiname: String) -> Unit {
     val scope = rememberCoroutineScope()

@@ -10,13 +10,13 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.round
 
-// [0.88] Echtes Hebelprodukt eines Emittenten per ISIN, mit den Stammdaten aus dem Basisinformationsblatt von Hand eingegeben.
-// Es gibt keine freie Quelle fuer diese Stammdaten (OpenFIGI liefert nur den Namen, die Emittentenseiten verbieten den
-// automatischen Abruf). Der Kurs wird deshalb wie bei den Produkten der App aus dem Basiswert gerechnet (Pricing), nie vom Emittenten geholt.
+// [0.88] Real leveraged product of an issuer by ISIN, with the master data from the key information document entered by hand.
+// There is no free source for this master data (OpenFIGI only delivers the name, the issuer pages forbid
+// automated retrieval). The price is therefore calculated from the underlying as for the app's products (Pricing), never fetched from the issuer.
 object EigenesHebelprodukt {
 
-    // Die sechs Arten der Eingabe, je eine Art der App. Turbo und Mini Future unterscheiden sich nur durch die Schwelle:
-    // gleich dem Basispreis (Turbo) oder davon verschieden (Mini Future).
+    // The six types of input, each a type of the app. Turbo and Mini Future differ only in the barrier:
+    // equal to the strike (Turbo) or different from it (Mini Future).
     enum class Art(val kind: DerivativeKind) {
         KO_CALL(DerivativeKind.KO_LONG), KO_PUT(DerivativeKind.KO_SHORT),
         SCHEIN_CALL(DerivativeKind.CALL), SCHEIN_PUT(DerivativeKind.PUT),
@@ -25,7 +25,7 @@ object EigenesHebelprodukt {
 
     enum class Fehler { ISIN, BASISWERT, KURS, BASISPREIS, SCHWELLE, BEZUG, FAKTOR, LAUFZEIT, KAUFKURS }
 
-    // Eingabe wie im Blatt. Zahlen sind schon gelesen (0 = leer). verfallTag: Mitternacht UTC, 0 = endlos.
+    // Input as in the document. Numbers are already read (0 = empty). verfallTag: midnight UTC, 0 = open-end.
     class Eingabe(
         val isin: String,
         val art: Art,
@@ -35,7 +35,7 @@ object EigenesHebelprodukt {
         val waehrung: String,
         val basispreis: Double = 0.0,
         val schwelle: Double = 0.0,
-        // Bezugsverhaeltnis wie im Blatt: 0,1 heisst, 10 Zertifikate beziehen sich auf eine Einheit des Basiswerts
+        // Ratio as in the document: 0,1 means 10 certificates refer to one unit of the underlying
         val bezug: Double = 0.0,
         val faktor: Double = 0.0,
         val verfallTag: Long = 0L,
@@ -44,7 +44,7 @@ object EigenesHebelprodukt {
 
     class Ergebnis(val produkt: Derivative?, val fehler: Fehler?, val ausgeknockt: Boolean = false)
 
-    // ISIN: zwei Buchstaben, neun Zeichen, Pruefziffer nach ISO 6166 (Buchstaben zu Zahlen, dann Luhn).
+    // ISIN: two letters, nine characters, check digit per ISO 6166 (letters to numbers, then Luhn).
     fun isinGueltig(s: String): Boolean {
         val t = s.trim().uppercase()
         if (t.length != 12 || !Regex("[A-Z]{2}[A-Z0-9]{9}[0-9]").matches(t)) return false
@@ -61,7 +61,7 @@ object EigenesHebelprodukt {
         return summe % 10 == 0
     }
 
-    // Verfalltag aus der Eingabe: 31.12.2027 oder 2027-12-31; Mitternacht UTC, null bei Unsinn. Leer = endlos (0).
+    // Expiry day from the input: 31.12.2027 or 2027-12-31; midnight UTC, null for nonsense. Empty = open-end (0).
     fun verfallTagLesen(text: String): Long? {
         val t = text.trim()
         if (t.isEmpty()) return 0L
@@ -75,13 +75,13 @@ object EigenesHebelprodukt {
 
     private val berlin: ZoneId = ZoneId.of("Europe/Berlin")
 
-    // Zahl aus der Eingabe in der Schreibweise der Anzeige, mit oder ohne Tausendertrennung (18.500 im Deutschen, 18,500 im
-    // Englischen); null bei Unsinn, 0 bei leer.
+    // Number from the input in the notation of the display, with or without thousands separator (18.500 in German, 18,500 in
+    // English); null for nonsense, 0 if empty.
     fun zahlLesen(text: String, dezimal: Char = app.tryfolio.ui.Fmt.decimalSep): Double? =
         if (text.isBlank()) 0.0 else app.tryfolio.ui.betragLesen(text, dezimal)
 
-    // Produkt aus der Eingabe. spotNative: Kurs des Basiswerts in der Handelswaehrung, spot und fx: Kurs in Euro und Euro je Einheit
-    // der Handelswaehrung (Pricing). vol: Schwankung p. a. fuer Optionsscheine.
+    // Product from the input. spotNative: price of the underlying in the trading currency, spot and fx: price in euros and euros per unit
+    // of the trading currency (Pricing). vol: volatility p. a. for warrants.
     fun bauen(e: Eingabe, spotNative: Double, spot: Double, vol: Double, now: Long = System.currentTimeMillis()): Ergebnis {
         fun nein(f: Fehler) = Ergebnis(null, f)
         val isin = e.isin.trim().uppercase()
@@ -104,7 +104,7 @@ object EigenesHebelprodukt {
                 return Ergebnis(Derivative(
                     id = Derivatives.idOf(kind, e.symbol, abs(f), 0L, 1.0, tag),
                     underlying = e.symbol, underlyingName = e.name, kind = kind, factor = f, ratio = 1.0,
-                    // Bezugskurs ist der Kaufkurs des Zertifikats, sonst 100; ab jetzt wird mit dem Basiswert fortgeschrieben
+                    // Reference price is the purchase price of the certificate, otherwise 100; from now on it is carried forward with the underlying
                     factorPrice = if (e.kaufkurs > 0) e.kaufkurs else 100.0, factorRef = spot,
                     createdAt = now, ccy = "EUR", issuer = e.emittent.trim(), nominalLeverage = abs(f), eigeneIsin = isin,
                 ), null)
@@ -113,7 +113,7 @@ object EigenesHebelprodukt {
                 val long = kind == DerivativeKind.KO_LONG
                 if (e.basispreis <= 0) return nein(Fehler.BASISPREIS)
                 val schwelle = if (e.schwelle > 0) e.schwelle else e.basispreis
-                // Long: Schwelle ueber oder gleich dem Basispreis, Short darunter oder gleich (Turbo: gleich)
+                // Long: barrier above or equal to the strike, short below or equal (Turbo: equal)
                 if (if (long) schwelle < e.basispreis else schwelle > e.basispreis) return nein(Fehler.SCHWELLE)
                 if (ratio <= 0) return nein(Fehler.BEZUG)
                 val d = Derivative(
@@ -140,16 +140,16 @@ object EigenesHebelprodukt {
         }
     }
 
-    // Abweichung des gerechneten Kurses vom eingegebenen Kaufkurs in Prozent des Kaufkurses; null ohne Kaufkurs.
+    // Deviation of the computed price from the entered purchase price in percent of the purchase price; null without purchase price.
     fun abweichungProzent(berechnet: Double, kaufkurs: Double): Double? =
         if (kaufkurs > 0 && berechnet > 0) (berechnet / kaufkurs - 1.0) * 100.0 else null
 
-    // Gehoert die Kennung zu einem selbst eingegebenen Produkt?
+    // Does the identifier belong to a self-entered product?
     fun istEigen(d: Derivative): Boolean = d.eigeneIsin.isNotBlank()
 
     fun art(d: Derivative): Art? = Art.entries.firstOrNull { it.kind == d.kind }
 
-    // Nur fuer Faktor-Zertifikate ohne Verfall nutzt die Eingabe kein Datum.
+    // Only for factor certificates without expiry does the input use no date.
     fun hatLaufzeit(art: Art): Boolean = !art.kind.isFactor
 
     fun istSchein(art: Art): Boolean = art.kind.isOption

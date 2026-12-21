@@ -12,13 +12,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Depot-Profil: Einzelpruefungen an ihren Grenzen, fehlende Werte, Gewichtung nach Depotanteil, Streuung aus dem
-// Depot-Check, Kernaussage, Kacheln und Texte.
+// Portfolio profile: individual checks at their limits, missing values, weighting by portfolio share, diversification from the
+// portfolio check, key message, tiles and texts.
 class Fassung080DepotProfilTest {
 
     private fun p(e: Eingabe) = DepotProfil.pruefungen(e)
 
-    // ------------------------------------------------------------------------------------------ Aufbau der 36
+    // ------------------------------------------------------------------------------------------ Structure of the 36
 
     @Test fun sechsAchsenMitJeSechsPruefungen() {
         assertEquals(36, Pruefung.entries.size)
@@ -26,13 +26,13 @@ class Fassung080DepotProfilTest {
         assertEquals(36, DepotProfil.auswerten(emptyList()).moeglich)
     }
 
-    // ------------------------------------------------------------------------------------------ Grenzen
+    // ------------------------------------------------------------------------------------------ Limits
 
     @Test fun kgvGrenze() {
         assertEquals(true, p(Eingabe(kgv = 16.0))[Pruefung.KGV])
         assertEquals(false, p(Eingabe(kgv = 16.01))[Pruefung.KGV])
         assertEquals(true, p(Eingabe(kgv = 8.0))[Pruefung.KGV])
-        // Verlust (KGV 0 oder negativ) erfuellt nicht
+        // Loss (P/E 0 or negative) does not pass
         assertEquals(false, p(Eingabe(kgv = -1.0))[Pruefung.KGV])
         assertEquals(false, p(Eingabe(kgv = 0.0))[Pruefung.KGV])
         assertFalse(p(Eingabe()).containsKey(Pruefung.KGV))
@@ -50,7 +50,7 @@ class Fassung080DepotProfilTest {
     @Test fun pegUndOwnerRenditeUndKursziel() {
         assertEquals(true, p(Eingabe(peg = 1.0))[Pruefung.PEG])
         assertEquals(false, p(Eingabe(peg = 1.01))[Pruefung.PEG])
-        // Ein PEG ohne Sinn (null oder negativ) wird nicht geprueft
+        // A meaningless PEG (zero or negative) is not checked
         assertFalse(p(Eingabe(peg = -0.5)).containsKey(Pruefung.PEG))
         assertFalse(p(Eingabe(peg = 0.0)).containsKey(Pruefung.PEG))
         assertEquals(true, p(Eingabe(ownerRendite = 5.0))[Pruefung.OWNER_RENDITE])
@@ -94,7 +94,7 @@ class Fassung080DepotProfilTest {
         assertEquals(true, p(Eingabe(piotroski = Qualitaet.Stufe.STARK))[Pruefung.BILANZ])
         assertEquals(false, p(Eingabe(piotroski = Qualitaet.Stufe.MITTEL))[Pruefung.BILANZ])
         assertEquals(false, p(Eingabe(piotroski = Qualitaet.Stufe.SCHWACH))[Pruefung.BILANZ])
-        // Banken: nur das Bankurteil zaehlt, der Piotroski-Wert wird nicht benutzt
+        // Banks: only the bank verdict counts, the Piotroski value is not used
         assertEquals(true, p(Eingabe(bank = true, bankBilanz = Bewertungsblick.Ampel.GRUEN, piotroski = Qualitaet.Stufe.SCHWACH))[Pruefung.BILANZ])
         assertEquals(false, p(Eingabe(bank = true, bankBilanz = Bewertungsblick.Ampel.GELB))[Pruefung.BILANZ])
         assertFalse(p(Eingabe(bank = true, piotroski = Qualitaet.Stufe.STARK)).containsKey(Pruefung.BILANZ))
@@ -115,7 +115,7 @@ class Fassung080DepotProfilTest {
         assertEquals(true, p(Eingabe(ekQuote = 25.1))[Pruefung.EK_QUOTE])
         assertEquals(false, p(Eingabe(bank = true, ekQuote = 10.0))[Pruefung.EK_QUOTE])
         assertEquals(true, p(Eingabe(bank = true, ekQuote = 10.1))[Pruefung.EK_QUOTE])
-        // Eine Quote von 12 Prozent reicht fuer eine Bank, nicht fuer einen Hersteller
+        // A ratio of 12 percent is enough for a bank, not for a manufacturer
         assertEquals(true, p(Eingabe(bank = true, ekQuote = 12.0))[Pruefung.EK_QUOTE])
         assertEquals(false, p(Eingabe(bank = false, ekQuote = 12.0))[Pruefung.EK_QUOTE])
     }
@@ -131,7 +131,7 @@ class Fassung080DepotProfilTest {
         assertEquals(false, knapp[Pruefung.ERHOEHT])
         assertEquals(false, knapp[Pruefung.WACHSTUM5])
         assertEquals(false, knapp[Pruefung.NICHT_GEKUERZT])
-        // Wer nichts zahlt, erfuellt Rendite, Erhoehung und Wachstum nicht; Quote und Kuerzung lassen sich nicht pruefen
+        // A company that pays nothing does not meet yield, increase and growth; payout ratio and cut cannot be checked
         val keiner = p(Eingabe(zahlt = false, dividendeRendite = 5.0, ausschuettung = 50.0, nichtGekuerzt = true))
         assertEquals(false, keiner[Pruefung.ZAHLT])
         assertEquals(false, keiner[Pruefung.DIV_RENDITE])
@@ -139,25 +139,25 @@ class Fassung080DepotProfilTest {
         assertEquals(false, keiner[Pruefung.WACHSTUM5])
         assertFalse(keiner.containsKey(Pruefung.AUSSCHUETTUNG))
         assertFalse(keiner.containsKey(Pruefung.NICHT_GEKUERZT))
-        // Unbekannt, ob er zahlt: nichts wird geprueft
+        // Unknown whether it pays: nothing is checked
         assertFalse(p(Eingabe(zahlt = null)).containsKey(Pruefung.ZAHLT))
         assertFalse(p(Eingabe(zahlt = null)).containsKey(Pruefung.ERHOEHT))
-        // Quote 0 heisst keine Angabe
+        // Ratio 0 means not stated
         assertFalse(p(Eingabe(zahlt = true, ausschuettung = 0.0)).containsKey(Pruefung.AUSSCHUETTUNG))
     }
 
-    // ------------------------------------------------------------------------------------------ fehlende Werte
+    // ------------------------------------------------------------------------------------------ missing values
 
     @Test fun ohneAngabenIstNichtsGeprueft() {
         assertTrue(p(Eingabe()).isEmpty())
-        // Krypto: nur Kursdaten, keine Kennzahlen zu Bewertung, Wachstum, Bilanz oder Dividende
+        // Crypto: only price data, no metrics on valuation, growth, balance sheet or dividend
         val krypto = p(Eingabe(rendite1 = 0.4, maxRueckgang = -0.7, unterHochTage = 900L, ergebnisSeitKauf = 12.0))
         assertEquals(setOf(Pruefung.RENDITE_1J, Pruefung.RUECKGANG, Pruefung.UNTER_HOCH, Pruefung.ERGEBNIS_KAUF), krypto.keys)
-        // Unendliche und nicht erfasste Zahlen gelten als fehlend
+        // Infinite and not recorded numbers count as missing
         assertTrue(p(Eingabe(kgv = Double.NaN, roic = Double.POSITIVE_INFINITY, rendite1 = Double.NaN)).isEmpty())
     }
 
-    // ------------------------------------------------------------------------------------------ Gewichtung
+    // ------------------------------------------------------------------------------------------ Weighting
 
     private fun posten(key: String, gewicht: Double, vararg e: Pair<Pruefung, Boolean>) =
         Posten(key, key, key, gewicht, mapOf(*e))
@@ -171,19 +171,19 @@ class Fassung080DepotProfilTest {
         assertEquals(0.7, r.erfuellt, 1e-9)
         assertEquals(1.0, r.geprueft, 1e-9)
         assertEquals(0.7, r.quote!!, 1e-9)
-        // Dieselben Werte mit vertauschten Anteilen: die Mehrheit erfuellt nicht
+        // The same securities with swapped shares: the majority does not pass
         val klein = DepotProfil.auswerten(listOf(posten("A", 0.3, Pruefung.KGV to true), posten("B", 0.7, Pruefung.KGV to false)))
         assertEquals(false, ergebnis(klein, Pruefung.KGV).bestanden)
-        // Genau die Haelfte reicht
+        // Exactly half is enough
         val halb = DepotProfil.auswerten(listOf(posten("A", 0.5, Pruefung.KGV to true), posten("B", 0.5, Pruefung.KGV to false)))
         assertEquals(true, ergebnis(halb, Pruefung.KGV).bestanden)
-        // Die Anteile muessen nicht 1 ergeben
+        // The shares need not add up to 1
         val sieben = DepotProfil.auswerten(listOf(posten("A", 7.0, Pruefung.KGV to true), posten("B", 3.0, Pruefung.KGV to false)))
         assertEquals(0.7, ergebnis(sieben, Pruefung.KGV).erfuellt, 1e-9)
     }
 
     @Test fun nichtGepruefteTeileZaehlenNichtAlsNichtErfuellt() {
-        // B hat keine Angabe: A allein (50 Prozent des Depots) entscheidet, erfuellt ist die Pruefung trotzdem
+        // B has no value: A alone (50 percent of the portfolio) decides, the check is met nevertheless
         val d = DepotProfil.auswerten(listOf(posten("A", 0.5, Pruefung.KGV to true), posten("B", 0.5)))
         val r = ergebnis(d, Pruefung.KGV)
         assertEquals(0.5, r.geprueft, 1e-9)
@@ -194,15 +194,15 @@ class Fassung080DepotProfilTest {
     }
 
     @Test fun zuWenigGeprueftIstNichtGeprueft() {
-        // Nur ein Fuenftel des Depots hat eine Angabe: unter dem Viertel entfaellt die Pruefung
+        // Only a fifth of the portfolio has a value: below a quarter the check is dropped
         val d = DepotProfil.auswerten(listOf(posten("A", 0.2, Pruefung.KGV to true), posten("B", 0.8)))
         val r = ergebnis(d, Pruefung.KGV)
         assertNull(r.bestanden)
         assertEquals(0.2, r.geprueft, 1e-9)
-        // Genau ein Viertel zaehlt
+        // Exactly a quarter counts
         val v = DepotProfil.auswerten(listOf(posten("A", 0.25, Pruefung.KGV to false), posten("B", 0.75)))
         assertEquals(false, ergebnis(v, Pruefung.KGV).bestanden)
-        // Ganz ohne Angabe
+        // With no value at all
         val leer = ergebnis(DepotProfil.auswerten(listOf(posten("A", 1.0))), Pruefung.KGV)
         assertNull(leer.bestanden)
         assertNull(leer.quote)
@@ -219,13 +219,13 @@ class Fassung080DepotProfilTest {
         val r = ergebnis(d, Pruefung.ROIC)
         assertEquals(listOf("C", "A"), r.schwach.map { it.name })
         assertEquals(0.3, r.schwach[0].gewicht, 1e-9)
-        // Eine Position mit Anteil 0 zaehlt weder als geprueft noch als schwach
+        // A position with share 0 counts neither as checked nor as weak
         val null_ = DepotProfil.auswerten(listOf(posten("A", 0.0, Pruefung.ROIC to false), posten("B", 1.0, Pruefung.ROIC to true)))
         assertTrue(ergebnis(null_, Pruefung.ROIC).schwach.isEmpty())
     }
 
     @Test fun punkteUndNetzJeAchse() {
-        // Wachstum: drei von vier geprueften Pruefungen erfuellt, zwei Pruefungen ohne Angabe
+        // Growth: three of four checked checks met, two checks without a value
         val d = DepotProfil.auswerten(
             listOf(
                 posten(
@@ -236,14 +236,14 @@ class Fassung080DepotProfilTest {
         val a = d.achse(Achse.WACHSTUM)
         assertEquals(3, a.punkte)
         assertEquals(4, a.geprueftZahl)
-        // 3 von 4 auf sechs hochgerechnet
+        // 3 of 4 scaled up to six
         assertEquals(4.5, a.netz, 1e-9)
-        // Mittlerer Anteil geprueft: vier von sechs Pruefungen ganz, zwei gar nicht
+        // Medium share checked: four of six checks fully, two not at all
         assertEquals(4.0 / 6.0, a.anteilGeprueft, 1e-9)
         assertEquals(0.75, a.anteilErfuellt!!, 1e-9)
         assertEquals(3, d.punkte)
         assertEquals(4, d.geprueftZahl)
-        // Eine Achse ohne jede Pruefung hat Netz 0 und keinen Anteil
+        // An axis without any check has net 0 and no share
         val b = d.achse(Achse.BEWERTUNG)
         assertEquals(0, b.geprueftZahl)
         assertEquals(0.0, b.netz, 1e-9)
@@ -258,7 +258,7 @@ class Fassung080DepotProfilTest {
     }
 
     @Test fun streuungKommtNurAusDemDepot() {
-        // Ein Eintrag bei den Positionen zur Streuung wird ignoriert, es zaehlt allein das Ergebnis des ganzen Depots
+        // An entry at the positions for diversification is ignored, only the result of the whole portfolio counts
         val d = DepotProfil.auswerten(listOf(posten("A", 1.0, Pruefung.GROESSTE to true)))
         assertNull(ergebnis(d, Pruefung.GROESSTE).bestanden)
         val dw = mapOf(Pruefung.GROESSTE to DepotProfil.Depotweit(false, 0.4, 0.6, name = "A"))
@@ -268,7 +268,7 @@ class Fassung080DepotProfilTest {
         assertEquals(0.4, e.erfuellt, 1e-9)
     }
 
-    // ------------------------------------------------------------------------------------------ Streuung aus dem Depot-Check
+    // ------------------------------------------------------------------------------------------ Diversification from the portfolio check
 
     private fun aktie(name: String, wert: Double, branche: String = "X", waehrung: String = "EUR") =
         DepotCheck.Wert(name, wert, DepotCheck.Art.AKTIE, waehrung, branche, 0.0, symbol = name)
@@ -286,7 +286,7 @@ class Fassung080DepotProfilTest {
         assertEquals(listOf("A"), s.getValue(Pruefung.BRANCHE).schwach.map { it.name })
         assertEquals(true, s.getValue(Pruefung.WAEHRUNG).bestanden)
         assertEquals(true, s.getValue(Pruefung.RISIKOANTEIL).bestanden)
-        // Ohne Laenderdaten ist die Laenderpruefung nicht da
+        // Without country data the country check is not there
         assertFalse(s.containsKey(Pruefung.LAENDER))
     }
 
@@ -302,7 +302,7 @@ class Fassung080DepotProfilTest {
         val s = streu(werte)
         assertEquals(true, s.getValue(Pruefung.GROESSTE).bestanden)
         assertEquals(true, s.getValue(Pruefung.ANZAHL).bestanden)
-        // Keine Aktie mit Branche: nicht geprueft
+        // No stock with an industry: not checked
         assertFalse(s.containsKey(Pruefung.BRANCHE))
     }
 
@@ -336,7 +336,7 @@ class Fassung080DepotProfilTest {
         assertTrue(DepotProfil.streuung(emptyList(), emptyList(), 3.0).isEmpty())
     }
 
-    // ------------------------------------------------------------------------------------------ Kernaussage
+    // ------------------------------------------------------------------------------------------ Key message
 
     @Test fun kernaussageAusStaerkenUndSchwaechen() {
         fun achse(a: Achse, ja: Int, nein: Int): List<Pair<Pruefung, Boolean>> {
@@ -347,19 +347,19 @@ class Fassung080DepotProfilTest {
             achse(Achse.GESUNDHEIT, 1, 5) + achse(Achse.EINKOMMEN, 0, 6) + achse(Achse.STREUUNG, 0, 0)
         val d = DepotProfil.auswerten(listOf(Posten("A", "A", "A", 1.0, alle.toMap())))
         val k = DepotProfil.kern(d)
-        // Bewertung 5/6 vor Wachstum 4/6; Entwicklung 3/6 ist weder noch; Dividende 0/6 vor Bilanz 1/6
+        // Valuation 5/6 before growth 4/6; performance 3/6 is neither; dividend 0/6 before balance sheet 1/6
         assertEquals(listOf(Achse.BEWERTUNG, Achse.WACHSTUM), k.stark)
         assertEquals(listOf(Achse.EINKOMMEN, Achse.GESUNDHEIT), k.schwach)
-        // Achsen mit weniger als drei gepruften Punkten bleiben aussen vor
+        // Axes with fewer than three checked points are left out
         val duenn = DepotProfil.auswerten(listOf(Posten("A", "A", "A", 1.0, mapOf(Pruefung.KGV to true, Pruefung.PEG to true))))
         assertTrue(DepotProfil.kern(duenn).stark.isEmpty())
-        // Genau zwei Drittel ist stark, genau ein Drittel schwach
+        // Exactly two thirds is strong, exactly one third weak
         val grenze = DepotProfil.auswerten(listOf(Posten("A", "A", "A", 1.0, (achse(Achse.WACHSTUM, 4, 2) + achse(Achse.BEWERTUNG, 2, 4)).toMap())))
         assertEquals(listOf(Achse.WACHSTUM), DepotProfil.kern(grenze).stark)
         assertEquals(listOf(Achse.BEWERTUNG), DepotProfil.kern(grenze).schwach)
     }
 
-    // ------------------------------------------------------------------------------------------ Kacheln
+    // ------------------------------------------------------------------------------------------ Tiles
 
     @Test fun streuKachelAusDenAnteilenDerEinzelpositionen() {
         val eine = DepotProfil.streuKachel(listOf(aktie("A", 100.0)))!!
@@ -373,17 +373,17 @@ class Fassung080DepotProfilTest {
         val zehn = DepotProfil.streuKachel((0 until 10).map { aktie("A$it", 10.0) })!!
         assertEquals(90, zehn.punkte)
         assertEquals(DepotProfil.StreuStufe.BREIT, zehn.stufe)
-        // Genau 10 Prozent ist noch nicht auffaellig
+        // Exactly 10 percent is not yet conspicuous
         assertEquals(0, zehn.auffaellig)
         val vier = DepotProfil.streuKachel((0 until 4).map { aktie("A$it", 25.0) })!!
         assertEquals(75, vier.punkte)
         assertEquals(DepotProfil.StreuStufe.AUSGEWOGEN, vier.stufe)
         assertEquals(4, vier.auffaellig)
-        // Halb ETF, halb eine Aktie: die Aktie allein bildet den Klumpen
+        // Half ETF, half one stock: the stock alone forms the cluster
         val gemischt = DepotProfil.streuKachel(listOf(DepotCheck.Wert("W", 50.0, DepotCheck.Art.ETF, "EUR", null, 0.0), aktie("A", 50.0)))!!
         assertEquals(75, gemischt.punkte)
         assertEquals(1, gemischt.auffaellig)
-        // Hebelprodukte und Krypto zaehlen als Klumpen, verkaufte Optionen und leere Positionen nicht
+        // Leveraged products and crypto count as clusters, sold options and empty positions do not
         assertNull(DepotProfil.streuKachel(emptyList()))
         assertNull(DepotProfil.streuKachel(listOf(aktie("A", 0.0))))
     }
@@ -408,7 +408,7 @@ class Fassung080DepotProfilTest {
 
     private val TAG = 86_400_000L
 
-    // Jeden Tag abwechselnd plus und minus ein Prozent: Tagesschwankung 1 Prozent
+    // Every day alternately plus and minus one percent: daily volatility 1 percent
     private fun wechselReihe(tage: Int): List<Pair<Long, Double>> {
         val aus = ArrayList<Pair<Long, Double>>()
         var v = 100.0
@@ -421,18 +421,18 @@ class Fassung080DepotProfilTest {
 
     @Test fun risikoKachelAusDerDepotkurve() {
         val k = DepotProfil.risikoKachel(wechselReihe(120))!!
-        // Ein Prozent am Tag, aufs Jahr gerechnet etwa 19 Prozent
+        // One percent a day, annualised about 19 percent
         assertTrue(k.schwankung.toString(), k.schwankung in 17.0..21.0)
         assertEquals(DepotProfil.RisikoStufe.MITTEL, k.stufe)
         assertTrue(k.abstandHoch <= 0.0 && k.abstandHoch > -2.0)
-        // Zu wenige Punkte
+        // Too few points
         assertNull(DepotProfil.risikoKachel(wechselReihe(10)))
         assertNull(DepotProfil.risikoKachel(emptyList()))
     }
 
     @Test fun risikoKachelNimmtDenHoechststandAusDerGanzenKurve() {
         val jahr = wechselReihe(120)
-        // Die ganze Kurve startete viel hoeher: der heutige Wert liegt weit unter dem Hoch
+        // The whole curve started much higher: today's value is far below the high
         val gesamt = listOf((jahr.first().first - 400 * TAG) to 1000.0) + jahr
         val k = DepotProfil.risikoKachel(jahr, gesamt)!!
         assertTrue(k.abstandHoch < -80.0)
@@ -447,10 +447,10 @@ class Fassung080DepotProfilTest {
         assertEquals(20.0, k.aenderung!!, 1e-9)
         assertEquals(listOf("A", "B"), k.segmente.map { it.key })
         assertEquals(80.0, k.segmente[0].betrag, 1e-9)
-        // Ohne erhaltene Dividenden kein Vergleich
+        // Without received dividends no comparison
         assertNull(DepotProfil.divKachel(listOf(div("A", 60.0)), null)!!.aenderung)
         assertNull(DepotProfil.divKachel(listOf(div("A", 60.0)), 0.0)!!.letzte)
-        // Nichts erwartet
+        // Nothing expected
         assertNull(DepotProfil.divKachel(emptyList(), 50.0))
         assertNull(DepotProfil.divKachel(listOf(div("A", 0.001)), 50.0))
     }
@@ -460,12 +460,12 @@ class Fassung080DepotProfilTest {
         val k = DepotProfil.divKachel(l, null, maxSegmente = 4)!!
         assertEquals(4, k.segmente.size)
         assertEquals(listOf("P8", "P7", "P6", ""), k.segmente.map { it.key })
-        // Der Rest ist die Summe der fuenf kleinsten: 10 bis 50
+        // The rest is the sum of the five smallest: 10 to 50
         assertEquals(150.0, k.segmente.last().betrag, 1e-9)
         assertEquals(360.0, k.segmente.sumOf { it.betrag }, 1e-9)
     }
 
-    // ------------------------------------------------------------------------------------------ Texte
+    // ------------------------------------------------------------------------------------------ Texts
 
     @Test fun textePassenZusammen() {
         assertEquals(DepotProfilTexte.schluessel(true), DepotProfilTexte.schluessel(false))

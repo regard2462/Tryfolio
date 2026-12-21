@@ -24,7 +24,7 @@ import app.tryfolio.engine.LeseHintergrund
 import app.tryfolio.i18n.AlarmRadar0812Texte
 import app.tryfolio.ui.umbruch.Text
 
-// Hintergrund der Textansicht von Artikeln: Farben von Flaeche und Schrift wechseln fuer den Inhalt, der Rest der App bleibt.
+// Background of the article text view: colours of surface and type change for the content, the rest of the app stays.
 @Composable
 internal fun LeseTheme(art: LeseHintergrund.Art, content: @Composable () -> Unit) {
     if (art == LeseHintergrund.Art.STANDARD) { content(); return }
@@ -37,7 +37,7 @@ internal fun LeseTheme(art: LeseHintergrund.Art, content: @Composable () -> Unit
     }
 }
 
-// Auswahl als Reihe kleiner Kreise: Standard (Rand in der Schriftfarbe der App), Weiss, Papier, Grau, Schwarz
+// Choice as a row of small circles: default (edge in the app's text colour), white, paper, grey, black
 @Composable
 internal fun LeseHintergrundWahl(aktuell: LeseHintergrund.Art, onPick: (LeseHintergrund.Art) -> Unit) {
     Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

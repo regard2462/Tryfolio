@@ -7,8 +7,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Block „Unternehmen“ (Texte), Gattungsname ohne Nennwertzusatz, Stimmen im Organigramm und Grossaktionaere ohne 0-%-Meldung.
-// Auszuege sind kurz und selbst formuliert.
+// Block „Unternehmen“ (company, texts), share class name without par value suffix, votes in the org chart and major shareholders without 0 % report.
+// Excerpts are short and worded ourselves.
 class UnternehmenBlockTest {
 
     @Test
@@ -19,7 +19,7 @@ class UnternehmenBlockTest {
             assertTrue(k, UnternehmenTexte.text(false, k).isNotBlank())
             assertFalse(k, UnternehmenTexte.text(true, k).let { it.contains('—') || it.contains(';') })
         }
-        // Jedes Thema des Blocks hat einen Namen
+        // Every topic of the block has a name
         for (t in listOf("STANDORTE", "GESCHICHTE", "AUFTRAG", "PRUEFER", "RECHT", "ENTLASSUNGEN", "PATENTE", "EMISSIONEN")) {
             assertTrue(t, "t.$t" in UnternehmenTexte.schluessel(true))
         }
@@ -44,7 +44,7 @@ class UnternehmenBlockTest {
         assertEquals("Common Shares", StrukturRegeln.anzeigeTitel("Common Shares, without par value"))
         assertEquals("Ordinary Shares", StrukturRegeln.anzeigeTitel("Ordinary Shares, nominal value €0.01 each"))
         assertEquals("Common Stock", StrukturRegeln.anzeigeTitel("Common Stock (\$1.00 par value)"))
-        // Ohne Zusatz bleibt der Name, wie er ist
+        // Without suffix the name stays as it is
         assertEquals("Class B Common Stock", StrukturRegeln.anzeigeTitel("Class B Common Stock"))
         assertEquals("American Depositary Shares", StrukturRegeln.anzeigeTitel("American Depositary Shares"))
     }
@@ -56,7 +56,7 @@ class UnternehmenBlockTest {
             "<ix:nonNumeric contextRef=\"c-1\" name=\"dei:TradingSymbol\">XYZ</ix:nonNumeric>" +
             "<ix:nonFraction contextRef=\"c-1\" name=\"dei:EntityCommonStockSharesOutstanding\" scale=\"0\">100,000,000</ix:nonFraction>"
         val d = StrukturRegeln.deckblatt(html)
-        // Das Deckblatt behaelt den Titel, die Gattung zeigt ihn gekuerzt
+        // The cover page keeps the title, the share class shows it shortened
         assertEquals("Common Stock, \$0.00001 par value per share", d.titel[0].titel)
         val g = StrukturRegeln.gattungen(d, setOf(Struktur.Flag.EINE_STIMME))
         assertEquals("Common Stock", g[0].titel)
@@ -65,14 +65,14 @@ class UnternehmenBlockTest {
 
     @Test
     fun stimmenSpalteNurBeiAbweichung() {
-        // Eine Gattung mit einer Stimme je Aktie: Stimmenanteil gleich Kapitalanteil, die Spalte sagt nichts zusaetzlich
+        // One class with one vote per share: voting share equals capital share, the column says nothing additional
         val g = Struktur.Gattung(id = "S0", titel = "Common Stock", aktien = 1e9, stimmen = 1.0)
         val v = StrukturRegeln.verteilung(listOf(g))
         val h = Struktur.Halter("Vanguard Group", Struktur.Art.HOLDING, kapital = 9.4)
         val (k, s) = StrukturRegeln.halterAnteile(h, v)
         assertEquals(9.4, k!!, 1e-9)
         assertFalse(StrukturRegeln.weichtAb(k, s))
-        // Mehrere Klassen mit verschiedener Stimmenzahl: die Anteile weichen ab
+        // Several classes with different numbers of votes: the shares differ
         assertTrue(StrukturRegeln.weichtAb(10.0, 40.0))
     }
 
@@ -88,7 +88,7 @@ class UnternehmenBlockTest {
         )
         val gross = SecFormen.grossaktionaere(s)
         assertEquals(listOf("BlackRock, Inc."), gross.map { it.name })
-        // Ein Melder unter 5 % bleibt mit seinem letzten Stand
+        // A reporter below 5 % stays with its last state
         val s2 = SecFormen.Stand(halter = listOf(h("Fonds X", 4.2, "2026-02-01")))
         assertEquals(1, SecFormen.grossaktionaere(s2).size)
     }

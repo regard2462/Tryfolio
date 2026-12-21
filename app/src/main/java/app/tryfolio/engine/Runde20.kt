@@ -2,34 +2,34 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Runde 20: Regeln, die zur Anzeigezeit gelten, auch fuer gemerkte Profile. Reine Rechnung, ohne Netz testbar.
+// Round 20: rules that apply at display time, also for remembered profiles. Pure calculation, testable without network.
 object Runde20 {
 
-    // ------------------------------------------------------------ Urteil (Michelin 1802, 3801)
+    // ------------------------------------------------------------ Verdict (Michelin 1802, 3801)
 
-    // Ein Modellmedian ausserhalb dieser Faktoren gegen den Kurs gilt bei fehlenden Kennzahlen als Zeichen falscher Eingaben
+    // A model median outside these factors against the price counts, with missing metrics, as a sign of wrong inputs
     const val MEDIAN_OBEN = 1.8
     const val MEDIAN_UNTEN = 0.45
 
-    // Fehlt der Gewinn je Aktie, der Boersenwert oder das KGV, fehlen der Seite die Kennzahlen, an denen sich ein Modellwert messen laesst
+    // If EPS, market cap or P/E is missing, the page lacks the metrics against which a model value can be measured
     fun kennzahlenFehlen(eps: Double, boersenwert: Double?, kgv: Double?, gesperrt: Boolean): Boolean =
         gesperrt || eps == 0.0 || !(boersenwert != null && boersenwert > 0.0) || !(kgv != null && kgv > 0.0)
 
-    // Der Median traegt kein Urteil: bei fehlenden Kennzahlen mehr als das 1,8-Fache oder weniger als das 0,45-Fache des Kurses
+    // The median supports no verdict: with missing metrics more than 1.8 times or less than 0.45 times the price
     fun medianUnplausibel(median: Double, kurs: Double?, kennzahlenFehlen: Boolean): Boolean {
         if (!kennzahlenFehlen || kurs == null || !(kurs > 0.0) || !kurs.isFinite()) return false
         val q = median / kurs
         return q > MEDIAN_OBEN || q < MEDIAN_UNTEN
     }
 
-    // ------------------------------------------------------------ Je-Aktie-Zahlen ohne Gewinn je Aktie (Michelin)
+    // ------------------------------------------------------------ Per-share figures without EPS (Michelin)
 
-    // Zeigt die Seite keinen Gewinn je Aktie (Wert 0 = fehlt), gilt fuer Aktien kein KGV, kein Modell mit Gewinn je Aktie und kein Urteil
+    // If the page shows no EPS (value 0 = missing), there is for stocks no P/E, no model with EPS and no verdict
     fun epsFehlt(eps: Double, aktie: Boolean): Boolean = aktie && eps == 0.0
 
     // ------------------------------------------------------------ EBITDA (NVIDIA 3953)
 
-    // EBITDA ueber dem Bruttogewinn ist unplausibel. Der Bruttogewinn kommt aus dem Abschluss, sonst aus Umsatz mal Bruttomarge (Prozent).
+    // EBITDA above gross profit is implausible. Gross profit comes from the statement, otherwise from revenue times gross margin (percent).
     fun ebitdaFalsch(ebitda: Double, umsatz: Double?, bruttomargeProzent: Double?, bruttogewinnAbschluss: Double?): Boolean {
         if (!ebitda.isFinite() || ebitda == 0.0) return false
         val brutto = bruttogewinnAbschluss?.takeIf { it > 0.0 }
@@ -37,7 +37,7 @@ object Runde20 {
         return !Runde18.ebitdaOk(ebitda, umsatz, brutto)
     }
 
-    // ------------------------------------------------------------ Gewinn je Aktie gegen Aktienzahl (NVIDIA 3953)
+    // ------------------------------------------------------------ EPS against share count (NVIDIA 3953)
 
     const val EPS_TOLERANZ = 0.35
 
@@ -50,9 +50,9 @@ object Runde20 {
         return abs(s / netto - 1.0) <= EPS_TOLERANZ
     }
 
-    // Gewinn je Aktie neben einem Nettogewinn: passt eps mal Aktienzahl (Abweichung hoechstens 35 %) zum angezeigten Nettogewinn, steht er
-    // normal da. Sonst bekommt er den Zeitraum (12 Monate), wenn er zum Gewinn der letzten zwoelf Monate passt, und entfaellt anderenfalls.
-    // Ohne Aktienzahl oder ohne Nettogewinn gibt es nichts zu pruefen.
+    // EPS next to a net income: if eps times share count fits the displayed net income (deviation at most 35 %), it is shown
+    // normally. Otherwise it gets the period (12 months) if it fits the earnings of the last twelve months, and is omitted otherwise.
+    // Without share count or net income there is nothing to check.
     fun epsZeile(eps: Double, aktien: Double?, nettoAngezeigt: Double?, nettoZwoelf: Double?, zeitraumSchonGenannt: Boolean): EpsZeile {
         if (eps == 0.0 || aktien == null || !(aktien > 0.0) || nettoAngezeigt == null || nettoAngezeigt == 0.0) return EpsZeile.NORMAL
         if (passt(eps, aktien, nettoAngezeigt)) return EpsZeile.NORMAL
@@ -60,20 +60,20 @@ object Runde20 {
         return EpsZeile.WEG
     }
 
-    // ------------------------------------------------------------ KGV und Nettomarge gegen die Gesamtgroessen (NVIDIA 4002)
+    // ------------------------------------------------------------ P/E and net margin against the totals (NVIDIA 4002)
 
     const val KGV_ABWEICHUNG = 0.35
     const val MARGE_ABWEICHUNG = 3.0
 
-    // kgv, eps, aktien: gerechnete Werte, null = Wert der Quelle bleibt. marge in Prozent.
+    // kgv, eps, aktien: computed values, null = the source's value stays. marge in percent.
     class Abgleich(val kgv: Double?, val eps: Double?, val aktien: Double?, val marge: Double?)
 
     private fun pos(x: Double?): Boolean = x != null && x.isFinite() && x > 0.0
 
-    // Weicht das gelieferte KGV um mehr als 35 % von Boersenwert durch Nettogewinn (letzte zwoelf Monate) ab, zaehlt das gerechnete KGV und der
-    // Gewinn je Aktie ist Nettogewinn durch Aktienzahl. Weicht die gelieferte Nettomarge um mehr als 3 Prozentpunkte von Nettogewinn durch Umsatz
-    // ab, zaehlt die gerechnete. Boersenwert und Kurs in derselben Hauptwaehrung wie der Abschluss (waehrungGleich), der Boersenwert muss zur
-    // Aktienzahl der Quelle passen (sonst gilt er selbst als falsch und es wird nichts geaendert).
+    // If the delivered P/E differs by more than 35 % from market cap divided by net income (last twelve months), the computed P/E counts and
+    // EPS is net income divided by share count. If the delivered net margin differs by more than 3 percentage points from net income divided by
+    // revenue, the computed one counts. Market cap and price in the same main currency as the statement (waehrungGleich), the market cap must
+    // fit the source's share count (otherwise it counts as wrong itself and nothing is changed).
     fun abgleich(
         kgvGeliefert: Double?, boersenwert: Double?, kurs: Double?, aktienQuelle: Double?,
         netto: Double?, umsatz: Double?, margeGeliefert: Double?, waehrungGleich: Boolean,
@@ -96,12 +96,12 @@ object Runde20 {
         }
         return Abgleich(kgv, eps, aktienNeu, marge)
     }
-    // ------------------------------------------------------------ Einheit der Bilanzzahlen (SAP 4050, 4051)
+    // ------------------------------------------------------------ Unit of the balance sheet figures (SAP 4050, 4051)
 
-    // Eine Bilanzsumme, die mehr als 500 mal unter dem Umsatz oder dem Boersenwert liegt, ist eine Einheitenverwechslung (Quelle liefert
-    // Millionen oder Tausend der Berichtswaehrung). Faktor 1.000 oder 1.000.000, der die Bilanzsumme in die Naehe des Umsatzes
-    // (Verhaeltnis 1/100 bis 100, sonst des Boersenwerts 1/50 bis 50) rueckt und mit dem anderen Bezug vereinbar bleibt; 1.0 = in Ordnung.
-    // null = verwechselt, aber kein Faktor stellt den Abgleich her (Zeile weglassen).
+    // Total assets more than 500 times below revenue or market cap are a unit mix-up (source delivers
+    // millions or thousands of the reporting currency). Factor 1,000 or 1,000,000 that moves total assets close to revenue
+    // (ratio 1/100 to 100, otherwise of market cap 1/50 to 50) and stays compatible with the other reference; 1.0 = fine.
+    // null = mixed up, but no factor restores the match (omit the row).
     const val EINHEIT_UNPLAUSIBEL = 500.0
 
     fun bilanzFaktor(bilanzsumme: Double?, umsatz: Double?, boersenwert: Double?): Double? {
@@ -126,7 +126,7 @@ object Runde20 {
         return best
     }
 
-    // ------------------------------------------------------------ Altman-Z ausserhalb des Moeglichen (4051)
+    // ------------------------------------------------------------ Altman Z outside the possible (4051)
 
     const val ALTMAN_MIN = -20.0
     const val ALTMAN_MAX = 50.0

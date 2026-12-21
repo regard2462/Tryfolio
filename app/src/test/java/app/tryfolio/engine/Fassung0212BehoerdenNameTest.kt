@@ -4,8 +4,8 @@ import app.tryfolio.i18n.PolitikTexte
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Kernzeile der Behoerden im Laenderblatt: Beginnt der Name schon mit der Bezeichnung, steht er allein (nicht "Zentralbank
-// Zentralbank von Irland"). Gilt fuer Zentralbank und Aufsicht, Deutsch und Englisch. Erfundene Namen.
+// Core line of the authorities in the country sheet: if the name already begins with the designation, it stands alone (not "Zentralbank
+// Zentralbank von Irland"). Applies to central bank and supervisor, German and English. Invented names.
 class Fassung0212BehoerdenNameTest {
     private val de: (String, List<String>) -> String = { k, w -> PolitikTexte.text(true, k, w) }
     private val en: (String, List<String>) -> String = { k, w -> PolitikTexte.text(false, k, w) }

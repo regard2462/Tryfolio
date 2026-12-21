@@ -11,12 +11,12 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
 
-// Tests der neuen Quellen der Fassung 5.95: VX-Terminkurve der Cboe, Investegate, Nasdaq Nordic, die neuen
-// Feeds mit ihren Grenzen sowie EODHD-Kontingent und EODHD-Leser. Alle Zeiten nachgerechnet: London hat am
-// 3. November 2026 GMT, Berlin CET, am 6. August 2026 Sommerzeit.
+// Tests of the new sources of version 5.95: Cboe's VX futures curve, Investegate, Nasdaq Nordic, the new
+// feeds with their limits as well as EODHD quota and EODHD reader. All times re-calculated: London has GMT
+// on 3 November 2026, Berlin CET, on 6 August 2026 daylight saving time.
 class Fassung595QuellenTest {
 
-    // VX-Terminkurve: nur Produkt VX, Monatskontrakte erkannt, Kurve, Verhaeltnis und Form
+    // VX futures curve: only product VX, monthly contracts recognized, curve, ratio and shape
     @Test
     fun vxKurve() {
         val tag = LocalDate.of(2026, 11, 2)
@@ -38,7 +38,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
 """
         val stand = VxKurve.lesen(csv, tag)!!
         assertEquals(tag, stand.tag)
-        // nur VX, VXM faellt weg; fuenf Monatskontrakte, fuenf Wochenkontrakte
+        // only VX, VXM drops out; five monthly contracts, five weekly contracts
         assertEquals(10, stand.kontrakte.size)
         assertEquals(5, stand.kontrakte.count { it.monat })
         assertEquals("VX/X6", stand.kontrakte.first { it.monat }.symbol)
@@ -48,16 +48,16 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertEquals(Marktkurven.Punkt(16, 20.3752), kurve.punkte[0])
         assertEquals(Marktkurven.Punkt(44, 19.8438), kurve.punkte[1])
         assertEquals(Marktkurven.Punkt(79, 20.3798), kurve.punkte[2])
-        // die ersten zwei Monatskontrakte mit mehr als sieben Tagen Restlaufzeit
+        // the first two monthly contracts with more than seven days remaining
         val q = VxKurve.verhaeltnis(stand)!!
         assertEquals(20.3752 / 19.8438, q, 1e-12)
         assertEquals(Marktkurven.VixForm.BACKWARDATION, VxKurve.form(q))
-        // leere Abrechnungsdatei (Feiertag) und Datei ohne VX-Zeile
+        // empty settlement file (holiday) and file without a VX row
         assertNull(VxKurve.lesen("", tag))
         assertNull(VxKurve.lesen("Product,Symbol,Expiration Date,Price\r\nVXM,VXM/Z6,2026-12-16,19.8438\r\n", tag))
     }
 
-    // Investegate: Kuerzel aus Yahoo-Symbolen
+    // Investegate: tickers from Yahoo symbols
     @Test
     fun investegateTicker() {
         assertEquals("BT.A", Investegate.ticker("BT-A.L"))
@@ -67,7 +67,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertNull(Investegate.ticker("SAP.DE"))
     }
 
-    // Kategorieseite: Zeit in London, Firma mit Kuerzel aus dem Text, Quelle RNS, Titel und Link
+    // Category page: time in London, company with ticker from the text, source RNS, title and link
     @Test
     fun investegateListe() {
         val html = """
@@ -103,7 +103,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         val liste = Investegate.listeLesen(html)
         assertEquals(2, liste.size)
         val m = liste[0]
-        // 15:31 Londoner Zeit am 3. November 2026 ist GMT
+        // 15:31 London time on 3 November 2026 is GMT
         assertEquals(1793719860000L, m.zeit)
         assertEquals("F&C Investment Trust", m.firma)
         assertEquals("FCIT", m.kuerzel)
@@ -112,7 +112,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertEquals("https://www.investegate.co.uk/announcement/rns/f-c-investment-trust--fcit/director-pdmr-shareholding/9856570", m.link)
     }
 
-    // Firmenseite: nur Dealing-Titel, Zeit aus Datum und Uhrzeit, Firma aus dem Kuerzel
+    // Company page: only Dealing titles, time from date and time of day, company from the ticker
     @Test
     fun investegateFirma() {
         val html = """
@@ -160,7 +160,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertEquals("Director/PDMR Shareholding", liste[0].titel)
         assertEquals("LSEG", liste[0].firma)
         assertEquals("LSEG", liste[0].kuerzel)
-        // 15:30 Londoner Zeit am 3. November 2026
+        // 15:30 London time on 3 November 2026
         assertEquals(1793719800000L, liste[0].zeit)
         assertTrue(Investegate.istDealing("Director/PDMR Shareholding"))
         assertTrue(Investegate.istDealing("Dealings in Securities by Director"))
@@ -171,7 +171,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertFalse(Investegate.istDealing("Director appointments"))
     }
 
-    // Einzelmeldung: Titel, Text nur aus dem template, Tabellen als Zellenzeilen, Tracker weg, END bleibt
+    // Single report: title, text only from the template, tables as cell rows, tracker removed, END stays
     @Test
     fun investegateMeldung() {
         val html = """
@@ -217,7 +217,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertTrue(zeilen.contains(listOf("London Stock Exchange Group PLC")))
         assertTrue(zeilen.contains(listOf("03 November 2026")))
         assertTrue(zeilen.contains(listOf("a)", "Name", "David Schwimmer")))
-        // Tabelle in einer Zelle: erst die aeussere Zeile, dann die innere Tabelle
+        // Table in a cell: first the outer row, then the inner table
         assertTrue(zeilen.contains(listOf("c)", "Price(s) and volume(s)")))
         assertTrue(zeilen.contains(listOf("Price(s)", "Volume(s)")))
         assertTrue(zeilen.contains(listOf("£65.91 per share", "276 ordinary shares")))
@@ -231,7 +231,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertFalse(flach.contains("color:red"))
     }
 
-    // Nasdaq Nordic: Gruppen, Suchnamen, Adresse
+    // Nasdaq Nordic: groups, search names, address
     @Test
     fun nasdaqGruppeUndAdresse() {
         assertEquals("NordicMainMarkets", NasdaqNordic.gruppe("DK"))
@@ -254,7 +254,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertNull(NasdaqNordic.adresse("US", "Apple", LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31)))
     }
 
-    // Nasdaq Nordic: beide Antwortformen, Zeiten in Europe/Berlin, Anhaenge, Namensabgleich
+    // Nasdaq Nordic: both response forms, times in Europe/Berlin, attachments, name matching
     @Test
     fun nasdaqLesen() {
         val objekt = """
@@ -284,7 +284,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertEquals("Evli Plc: Managers' Transactions - Pessala", liste[0].titel)
         assertEquals("Main Market, Helsinki", liste[0].markt)
         assertTrue(liste[0].link.startsWith("https://view.news.eu.nasdaq.com/view?id=bc0a2c18"))
-        // 14:30 Berliner Zeit am 3. November 2026 (CET) ist 13:30 UTC
+        // 14:30 Berlin time on 3 November 2026 (CET) is 13:30 UTC
         assertEquals(1793712600000L, liste[0].zeit)
         val frei = """
 [
@@ -307,7 +307,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         val nordisch = NasdaqNordic.lesen(frei)!!
         assertEquals(1, nordisch.size)
         val m = nordisch[0]
-        // 6. August 2026: Berlin hat Sommerzeit, 09:18:15 ist 07:18:15 UTC
+        // 6 August 2026: Berlin has daylight saving time, 09:18:15 is 07:18:15 UTC
         assertEquals(1786000695000L, m.zeit)
         assertEquals("Novo Nordisk A/S", m.firma)
         assertEquals("Main Market, Copenhagen", m.markt)
@@ -318,11 +318,11 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertTrue(NasdaqNordic.passt(m, "Novo Nordisk"))
         assertFalse(NasdaqNordic.passt(m, "F-Secure Oyj"))
         assertNull(NasdaqNordic.lesen("{ kaputt"))
-        // nur ein gueltiges leeres Array ergibt eine leere Liste
+        // only a valid empty array gives an empty list
         assertTrue(NasdaqNordic.lesen("[]")!!.isEmpty())
     }
 
-    // Zeitzone Z wie GMT, Hosts und Namen ohne Lesemodus, ohneLesemodus fuer DER AKTIONAER, nur Ansicht
+    // Time zone Z like GMT, hosts and names without reader mode, ohneLesemodus for DER AKTIONAER, view only
     @Test
     fun rssGrenzen() {
         assertEquals(1793714400000L, Rss.zeit("Tue, 03 Nov 2026 14:00:00 Z"))
@@ -338,7 +338,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertFalse(Rss.nurAnsicht(Rss.Eintrag("f", "https://www.tagesschau.de/x", 0L, quelle = "tagesschau.de")))
     }
 
-    // Drittel-Begrenzung von derStandard.at: Abruf je Quelle und fertige Anzeigeliste
+    // One-third limit of derStandard.at: fetch per source and finished display list
     @Test
     fun rssDrittel() {
         val quellen = Rss.eingebaut(deutsch = true)
@@ -352,7 +352,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertEquals(3, drei.size)
         assertEquals("https://www.derstandard.at/story/1", drei.first().link)
         assertEquals(9, Rss.begrenzt(quellen.first { it.schluessel == "tagesschau-boerse" }, neun).size)
-        // zwei andere Eintraege erlauben hoechstens einen STANDARD-Eintrag, den neuesten
+        // two other entries allow at most one STANDARD entry, the newest
         val std = (1..5).map { Rss.Eintrag("s$it", "https://www.derstandard.at/story/s$it", 0L, quelle = "derStandard.at") }
         val fremd = listOf(
             Rss.Eintrag("f1", "https://www.tagesschau.de/1", 1L, quelle = "tagesschau.de"),
@@ -365,7 +365,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertFalse(Rss.unterkategorien(Rss.Anbieter.PRESSE, quellen).any { it.schluessel == "derstandard" })
     }
 
-    // derStandard-Feed: Titel, Zeit mit Z, Zusammenfassung ohne Bild
+    // derStandard feed: title, time with Z, summary without image
     @Test
     fun standardFeed() {
         val xml = """
@@ -383,7 +383,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertTrue(Rss.keinLesemodus(e.link, e.quelle))
     }
 
-    // Nasdaq-Feed: Anriss gepolstert und mit Dollarbetrag, getrimmt und zusammengefasst
+    // Nasdaq feed: teaser padded and with dollar amount, trimmed and condensed
     @Test
     fun nasdaqFeed() {
         val xml = """
@@ -406,7 +406,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertTrue(Rss.nurAnsicht(e))
     }
 
-    // Lesemodus ohne Erlaubnis: kein Lesen, kein Nur-Text-Knopf, im Textzustand nur zurueck zum Original
+    // Reader mode without permission: no reading, no text-only button, in the text state only back to the original
     @Test
     fun lesemodusOhneErlaubnis() {
         assertEquals(Lesemodus.Knopf.KEINER,
@@ -417,10 +417,10 @@ VXM,VXM/Z6,2026-12-16,19.8438
             Lesemodus.knopf(webAnsicht = true, adresse = true, original = false, geladen = true, text = true, automatisch = false, laedt = false, liest = false, gelesen = false, erlaubt = false))
     }
 
-    // EODHD-Kontingent: fuenf je Abfrage, vier am UTC-Kalendertag, am naechsten Tag wieder frei
+    // EODHD quota: five per query, four per UTC calendar day, free again the next day
     @Test
     fun eodhdKontingent() {
-        // 23:59 UTC, je drei Sekunden Abstand (Mindestabstand zwei Sekunden), vier Buchungen passen vor Mitternacht
+        // 23:59 UTC, three seconds apart each (minimum gap two seconds), four bookings fit before midnight
         var jetzt = 20760L * 86_400_000L + 86_340_000L
         val k = Abrufkontingent(null) { jetzt }
         repeat(4) {
@@ -429,10 +429,10 @@ VXM,VXM/Z6,2026-12-16,19.8438
             jetzt += 3_000L
         }
         assertFalse(k.erlaubt(Abrufkontingent.EODHD, Abrufkontingent.EODHD_KOSTEN))
-        // 00:01 UTC des naechsten Tages
+        // 00:01 UTC of the next day
         jetzt = 20761L * 86_400_000L + 60_000L
         assertTrue(k.erlaubt(Abrufkontingent.EODHD, Abrufkontingent.EODHD_KOSTEN))
-        // Gegenfall: vier Buchungen ab 00:01 UTC, um 23:58 UTC desselben Tages ist nichts mehr frei
+        // Counter-case: four bookings from 00:01 UTC, at 23:58 UTC of the same day nothing is free any more
         val gegen = Abrufkontingent(null) { jetzt }
         repeat(4) {
             gegen.buchen(Abrufkontingent.EODHD, Abrufkontingent.EODHD_KOSTEN)
@@ -443,7 +443,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertFalse(gegen.erlaubt(Abrufkontingent.EODHD, Abrufkontingent.EODHD_KOSTEN))
     }
 
-    // EODHD: Ticker-Abbildung, Adresse und Nachrichtenleser samt Fehlerobjekt
+    // EODHD: ticker mapping, address and news reader including error object
     @Test
     fun eodhd() {
         assertEquals("AAPL.US", NachrichtenApis.eodhdTicker("AAPL"))
@@ -467,14 +467,14 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertEquals("EODHD", x.quelle)
         assertEquals(2, x.absaetze.size)
         assertTrue(x.zusammenfassung.startsWith("Investing.com -- Apple (NASDAQ:AAPL)"))
-        // Fehlerobjekt ohne Eintraege, ohne den Schluessel zu nennen
+        // Error object without entries, without naming the key
         val fehler = NachrichtenApis.eodhdLesen("""{"error":"limit exceeded, try again tomorrow"}""")
         assertTrue(fehler.eintraege.isEmpty())
         assertEquals("limit exceeded, try again tomorrow", fehler.meldung)
         assertEquals("token invalid", NachrichtenApis.eodhdLesen("""{"message":"token invalid"}""").meldung)
     }
 
-    // STANDARD-Erkennung ueber Schluessel, Namen und Rechner; Drittel und Nur Ansicht mit Google-Eintraegen
+    // STANDARD detection via key, names and computer; one third and view only with Google entries
     @Test
     fun standardErkennung() {
         val google = Rss.Eintrag("t", "https://news.google.com/rss/articles/abc", 0L, herausgeber = "DER STANDARD", quelle = "Google News", quellen = setOf("google-wirtschaft"))
@@ -482,7 +482,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertTrue(Rss.istStandard(google.copy(quellen = setOf("derstandard"))))
         assertTrue(Rss.istStandard(Rss.Eintrag("d", "https://www.derstandard.at/story/1", 0L, quelle = "derStandard.at")))
         assertFalse(Rss.istStandard(Rss.Eintrag("f", "https://www.tagesschau.de/x", 0L, quelle = "tagesschau.de")))
-        // zwei Google-STANDARD-Eintraege und zwei fremde ergeben einen STANDARD-Eintrag
+        // two Google STANDARD entries and two foreign ones give one STANDARD entry
         val zweiter = google.copy(titel = "t2", link = "https://news.google.com/rss/articles/def")
         val fremd = listOf(
             Rss.Eintrag("f1", "https://www.tagesschau.de/1", 1L, quelle = "tagesschau.de"),
@@ -495,7 +495,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertFalse(Rss.nurAnsicht(Rss.Eintrag("r", "https://news.google.com/rss/articles/reu", 0L, herausgeber = "Reuters", quelle = "Google News")))
     }
 
-    // Gemerkte: ohne Lesemodus und Guardian aelter als 24 Stunden fallen weg
+    // Saved ones: without reader mode and Guardian older than 24 hours drop out
     @Test
     fun gemerktGueltig() {
         val jetzt = System.currentTimeMillis()
@@ -508,7 +508,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertEquals(listOf(tagesschau, frisch), Rss.gemerktGueltig(listOf(standard, nasdaq, tagesschau, frisch), jetzt))
     }
 
-    // Auftrag: Quellen in ohneAbruf laufen nur ueber den Zwischenspeicher
+    // Job: sources in ohneAbruf only run via the cache
     @Test
     fun ohneAbruf() {
         val auftrag = NewsRepository.Auftrag(Rss.eingebaut(deutsch = true), true, ohneAbruf = Rss.NUR_ANSICHT)
@@ -519,7 +519,7 @@ VXM,VXM/Z6,2026-12-16,19.8438
         assertTrue(alles.quellen.all { q -> alles.abrufen(q) })
     }
 
-    // Nur echte Antworten kosten Kontingent
+    // Only real responses cost quota
     @Test
     fun eodhdGebucht() {
         assertFalse(NachrichtenApis.eodhdGebucht(null))

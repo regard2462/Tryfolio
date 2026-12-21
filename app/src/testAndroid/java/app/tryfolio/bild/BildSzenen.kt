@@ -37,14 +37,14 @@ import app.tryfolio.engine.VermoegenAnzeige
 import app.tryfolio.ui.bmText
 
 /*
- * Szenen der Bildtests mit festen, erfundenen Daten. Sie stehen hier, damit die Bildtests und der Test auf einzeilige
- * Beschriftungen (EinzeiligBildTest) dasselbe zeigen. Keine Netzabrufe, kein Datum von heute, keine echten Personen.
+ * Scenes of the image tests with fixed, made-up data. They live here so that the image tests and the test for single-line
+ * labels (EinzeiligBildTest) show the same thing. No network fetches, no date of today, no real people.
  */
 internal object Szenen {
 
-    // ---------------------------------------------------------------- Leiste der Wertpapierseite
+    // ---------------------------------------------------------------- Bar of the security page
 
-    // Streifen in kraeftigen Farben hinter dem Inhalt: ein durchsichtiger Knopf wuerde sie zeigen
+    // Stripes in strong colours behind the content: a transparent button would show them
     @Composable
     fun MitStreifen(inhalt: @Composable () -> Unit) {
         Box {
@@ -62,7 +62,7 @@ internal object Szenen {
         }
     }
 
-    // Aktionsleiste der Wertpapierseite (InstrumentScreen): gleiche Abstaende und weight(1f) wie dort
+    // Action bar of the security page (InstrumentScreen): same spacing and weight(1f) as there
     @Composable
     fun Leiste(mitPosition: Boolean, aktiv: Boolean, kaufenAktiv: Boolean = aktiv) {
         AktionsZeile(
@@ -90,7 +90,7 @@ internal object Szenen {
 
     val leisteTexte: List<String> get() = listOf(S.sell, S.savingsPlan, S.buy)
 
-    // ---------------------------------------------------------------- Einschaetzungen im Ueberblick
+    // ---------------------------------------------------------------- Assessments in the overview
 
     fun signaleZeilen(): List<SignalDaten> = listOf(
         SignalDaten(
@@ -113,17 +113,17 @@ internal object Szenen {
         ),
     )
 
-    // SignaleAnzeige gibt mehrere Elemente nacheinander aus, in der App stehen sie in der Spalte der Seite
+    // SignaleAnzeige emits several elements one after another, in the app they are in the page's column
     @Composable
     fun Signale(sonder: Widerspruch.Sonder? = null, hinweis: String? = null) {
         Column { SignaleAnzeige(signaleZeilen(), sonder, hinweis) }
     }
 
-    // Titel (Beschriftung) und Einstufung (Wert) je Zeile, in der Sprache der Variante
+    // Title (label) and rating (value) per row, in the language of the variant
     fun signaleTitel(): List<String> = signaleZeilen().map { it.titel }
     fun signalePillen(): List<String> = signaleZeilen().map { it.pille }
 
-    // ---------------------------------------------------------------- Personenseite (Politiker) mit Vermoegensmeldung
+    // ---------------------------------------------------------------- Person page (politician) with asset disclosure
 
     fun kacheln(): List<List<Pair<String, String>>> = listOf(
         listOf(
@@ -140,7 +140,7 @@ internal object Szenen {
         ),
     )
 
-    // Vermoegen 1 bis 5 Mio. und Schulden 250.000 bis 500.000 Dollar (Spannen wie in den Jahresmeldungen)
+    // Assets 1 to 5 million and debts 250,000 to 500,000 dollars (ranges as in the annual disclosures)
     val vermoegen = Vermoegen.E(
         id = "B0", n = "Mustermann", v = "Erika", w = "XX", j = 2024,
         av = 1_000_001, ab = 5_000_000, sv = 250_001, sb = 500_000, z = 14,
@@ -154,11 +154,11 @@ internal object Szenen {
         }
     }
 
-    // Beschriftungen und Werte der Kacheln
+    // Labels and values of the tiles
     fun kachelBeschriftungen(): List<String> = kacheln().flatten().map { it.first }
     fun kachelWerte(): List<String> = kacheln().flatten().map { it.second }
 
-    // Zeilen der Vermoegensmeldung (KeyValueRow): Bezeichnung links, Spanne rechts
+    // Rows of the asset disclosure (KeyValueRow): name on the left, range on the right
     fun vermoegenBeschriftungen(): List<String> = listOf(S.vmWerte, S.vmSchulden, S.vmNetto)
     fun vermoegenWerte(): List<String> {
         val t = VermoegenAnzeige.teile(vermoegen)

@@ -28,16 +28,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Widgets zu den Abschnitten von 0.77: Konvergenz, seltene Insiderkaeufe, Insider-Simulator, Vorschlagsdepot, Branche,
-// Warnzeichen, Praesidialdokumente. Aufbau der Karten aus festen Beispieldaten, Hinweise ohne Daten, Zuschnitt (langer Name
-// faellt auf das Kuerzel oder weg, statt umzubrechen), Ziele und Vorgaben.
+// Widgets for the sections of 0.77: convergence, rare insider purchases, insider simulator, suggested portfolio, industry,
+// warning signs, presidential documents. Card construction from fixed sample data, notes without data, layout (a long name
+// falls back to the symbol or is dropped instead of wrapping), targets and defaults.
 class Fassung077WidgetAbschnitteInsiderTest {
 
     @Before fun deutsch() { I18n.lang = Lang.DE }
 
     private fun tag(iso: String) = app.tryfolio.market.Politik.tag(iso)
 
-    // ------------------------------------------------------------ Konvergenz
+    // ------------------------------------------------------------ Convergence
 
     private fun konvergenz() = listOf(
         Konvergenz.Zeile("NVDA", "Nvidia", insider = 3, kongress = 2, fonds = 900),
@@ -49,7 +49,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         val k = widgetKonvergenz(konvergenz(), "2026-11-10", 5L)
         assertEquals("Gleichzeitige Käufe", k.titel)
         assertEquals(3, k.zeilen.size)
-        // Unter dem Namen die Zahlen je kaufender Gruppe, kein Balken; die Zahl der Gruppen rechts, weil die Liste auch zwei Gruppen kennt
+        // Below the name the numbers per buying group, no bar; the number of groups on the right, because the list also knows two groups
         assertEquals("3/3", k.zeilen[0].wert)
         assertEquals("Insider 3  Kongress 2  Fonds 900", k.zeilen[0].unter)
         assertEquals("2/3", k.zeilen[1].wert)
@@ -57,7 +57,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals("Insider 2  Fonds 300", k.zeilen[2].unter)
         assertTrue(k.zeilen.all { it.balken.isEmpty() })
         assertTrue(k.zeilen.all { it.einzeilig })
-        // Kuerzel als Ersatz, wenn der Name nicht passt
+        // Symbol as a substitute when the name does not fit
         assertEquals(listOf("NVDA", "MSFT", "BRK-B"), k.zeilen.map { it.ersatz })
         assertEquals(Fmt.dayMonthNum(tag("2026-11-10")).let { "90 Tage bis $it" }, k.stand)
         assertEquals("copy-kv", k.ziel)
@@ -95,7 +95,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
     @Test fun langerNameFaelltAufDasKuerzelStattUmzubrechen() {
         val k = widgetKonvergenz(konvergenz(), "2026-11-10", 1L)
         val schmal = WidgetKarten.zuschneiden(k, 140, 240)
-        // "Berkshire Hathaway Class B" passt nicht in eine Zeile: das Kuerzel steht, nie ein Umbruch
+        // "Berkshire Hathaway Class B" does not fit on one line: the symbol is shown, never a wrap
         assertTrue(schmal.zeilen.any { it.text == "BRK-B" })
         assertTrue(schmal.zeilen.none { it.text.startsWith("Berkshire") })
         val breit = WidgetKarten.zuschneiden(k, 360, 300)
@@ -114,7 +114,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals(0, WidgetKarten.zuschneiden(k, 120, 200).zeilen.size)
     }
 
-    // ------------------------------------------------------------ Seltene Insiderkaeufe
+    // ------------------------------------------------------------ Rare insider purchases
 
     private fun funde() = listOf(
         InsiderSeltenheit.Fund("INTC", "Intel", InsiderSeltenheit.Art.ERSTER, "2026-10-20", 1_800_000.0, "2025-03-12", false, 426),
@@ -126,15 +126,15 @@ class Fassung077WidgetAbschnitteInsiderTest {
     @Test fun seltenKarteMitDaten() {
         val k = widgetSelten(funde(), "2026-11-10", 7L)
         assertEquals("Seltene Käufe", k.titel)
-        // die jüngsten zuerst
+        // the newest first
         assertEquals(listOf("Nike", "Walt Disney", "Intel", "Neu in den Daten"), k.zeilen.map { it.text })
         assertEquals(Fmt.dollarKompakt(900_000.0), k.zeilen[0].wert)
-        // dieselben kurzen Aussagen wie in der App
+        // the same short statements as in the app
         assertEquals("Größter Kauf, ${Fmt.num(3.3, 1)}× der bisherige Rekord", k.zeilen[0].unter)
         assertEquals("5 Käufer in einer Woche", k.zeilen[1].unter)
         assertEquals("Erster Kauf seit 14 Monaten", k.zeilen[2].unter)
         assertEquals("Erster Kauf in 13 Monaten", k.zeilen[3].unter)
-        // der Betrag steht immer rechts, ein langer Name wird in der Zeile abgeschnitten statt ersetzt oder umgebrochen
+        // the amount is always on the right, a long name is cut off within the row instead of being replaced or wrapped
         assertTrue(k.zeilen.all { it.klemmen == 1 && it.wert.isNotBlank() && it.ersatz.isEmpty() })
         assertTrue(k.stand.startsWith("30 Tage bis "))
         assertEquals("copytrading/VORSTAENDE", k.ziel)
@@ -169,7 +169,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals(8, gross)
     }
 
-    // ------------------------------------------------------------ Insider-Simulator
+    // ------------------------------------------------------------ Insider simulator
 
     private fun cluster(rendite: Double = 0.079, index: Double = 0.023) = WirktDas.Cluster(
         stand = "2026-11-10", ab = "2020-01-02", halten = 60, fenster = 10, mindest = 3, cluster = 160, ausgewertet = 148,
@@ -183,7 +183,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals("Insider-Cluster-Käufe", k.titel)
         assertEquals(Fmt.signedPct(7.9, 1), k.haupt)
         assertEquals("Ø nach 60 Handelstagen", k.hauptUnter)
-        // die grosse Zahl bleibt neutral, der Vorsprung gegen den Index traegt die Farbe
+        // the big number stays neutral, the lead over the index carries the colour
         assertEquals(app.tryfolio.data.WidgetGrafik.NEUTRAL, k.hauptTon)
         assertEquals(6, k.zeilen.size)
         assertEquals("S&P 500", k.zeilen[0].text)
@@ -233,7 +233,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertTrue(z.zeilen.isNotEmpty())
     }
 
-    // ------------------------------------------------------------ Vorschlagsdepot und Branche
+    // ------------------------------------------------------------ Proposal portfolio and sector
 
     private fun erg(symbol: String, name: String, branche: String, punkte: Double) = Aktienfinder.Ergebnis(
         Aktienfinder.Daten(symbol, name, land = "US", branche = branche), punkte, emptyMap(), Aktienfinder.Einordnung.FAIR, emptyList(), 1.0, emptyMap(),
@@ -255,11 +255,11 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals(6, k.zeilen.size)
         assertEquals(listOf("Microsoft", "Visa", "Costco", "Berkshire Hathaway Class B", "Eli Lilly", "Procter & Gamble"), k.zeilen.map { it.text })
         assertEquals(Fmt.pct(d.eintraege[0].gewicht * 100, 1), k.zeilen[0].wert)
-        // kein Balken, klein darunter der Sektor
+        // no bar, the sector in small print below
         assertTrue(k.zeilen.all { it.balken.isEmpty() })
         assertEquals(S.vsdSektor("TECHNOLOGIE"), k.zeilen[0].unter)
         assertEquals(S.vsdSektor("FINANZEN"), k.zeilen[1].unter)
-        // Standzeile mit den echten Zahlen: sechs Werte aus fuenf Sektoren
+        // Status line with the real numbers: six securities from five sectors
         assertEquals("6 Werte  5 Sektoren", k.stand)
         assertEquals("BRK-B", k.zeilen[3].ersatz)
         assertEquals("aktienfinder", k.ziel)
@@ -320,7 +320,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals("Internet & software", k.titel)
     }
 
-    // ------------------------------------------------------------ Warnzeichen
+    // ------------------------------------------------------------ Warning signs
 
     private fun warnungen() = listOf(
         AchtK.Warnzeichen(AchtK.Art.FUEHRUNG, "2026-09-14", AchtK.Rolle.CEO, "0001-26-000001", "a.htm"),
@@ -333,7 +333,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals("2", k.haupt)
         assertEquals("Warnzeichen, 24 Monate", k.hauptUnter)
         assertEquals(app.tryfolio.data.WidgetGrafik.GELB, k.hauptTon)
-        // das juengste mit Datum
+        // the newest with date
         assertEquals(1, k.zeilen.size)
         assertEquals("Abgang des CEO", k.zeilen[0].text)
         assertEquals(Fmt.date(tag("2026-09-14")), k.zeilen[0].wert)
@@ -346,7 +346,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         val k = widgetWarnzeichen("TSLA", l, "", 1L)
         assertEquals("3", k.haupt)
         assertEquals(app.tryfolio.data.WidgetGrafik.ROT, k.hauptTon)
-        // das juengste bleibt das vom September
+        // the newest remains the one from September
         assertEquals("Abgang des CEO", k.zeilen[0].text)
         val juengstSchwer = widgetWarnzeichen("TSLA", listOf(AchtK.Warnzeichen(AchtK.Art.INSOLVENZ, "2026-10-01", AchtK.Rolle.KEINE, "x", "d.htm")), "", 1L)
         assertEquals(false, juengstSchwer.zeilen[0].hoch)
@@ -377,7 +377,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals("No warning signs", widgetWarnzeichen("TSLA", emptyList(), "", 1L).hinweis)
     }
 
-    // ------------------------------------------------------------ Praesidialdokumente
+    // ------------------------------------------------------------ Presidential documents
 
     private fun dokumente() = listOf(
         Praesidialdokumente.Dokument("2026-1", "2026-10-21", Praesidialdokumente.Art.MEMORANDUM, "Memorandum on Federal Hiring", "https://www.federalregister.gov/d/1"),
@@ -390,7 +390,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         val k = widgetPraesidial(dokumente(), "Stand 10:00", 5L)
         assertEquals("Präsidialdokumente", k.titel)
         assertEquals(listOf("Adjusting Imports of Steel into the United States", "National Day", "Memorandum on Federal Hiring", "Alt"), k.zeilen.map { it.text })
-        // Datum und Art klein darunter, rechts nichts
+        // date and type in small print below, nothing on the right
         assertEquals(Fmt.dayMonthNum(tag("2026-11-04")) + "  Executive Order", k.zeilen[0].unter)
         assertEquals(Fmt.dayMonthNum(tag("2026-10-29")) + "  Proklamation", k.zeilen[1].unter)
         assertTrue(k.zeilen.all { it.wert.isEmpty() && it.klemmen == 2 && it.ersatz.isEmpty() })
@@ -422,7 +422,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals("", k.stand)
     }
 
-    // ------------------------------------------------------------ Arten, Ziele, Vorgaben
+    // ------------------------------------------------------------ Types, targets, defaults
 
     @Test fun artenSindAnlegbarMitTitelUndZiel() {
         for (a in WidgetKarten.ARTEN_ABSCHNITTE) {
@@ -436,7 +436,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals("Seltene Käufe", WidgetKarten.titel(WidgetKarten.INSIDERSELTEN))
         assertEquals("Beispielaufteilung nach festen Regeln", WidgetKarten.titel(WidgetKarten.VORSCHLAG))
         assertEquals("Präsidialdokumente", WidgetKarten.titel(WidgetKarten.PRAESIDIAL))
-        // Ziele, die die App von aussen annimmt
+        // Targets the app accepts from outside
         assertEquals("copytrading/VORSTAENDE", WidgetKarten.ziel(WidgetKarten.INSIDERSELTEN))
         for (a in listOf(WidgetKarten.KONVERGENZ, WidgetKarten.INSIDERSELTEN, WidgetKarten.INSIDERSIM, WidgetKarten.VORSCHLAG, WidgetKarten.BRANCHE, WidgetKarten.PRAESIDIAL)) {
             assertEquals(a, WidgetKarten.ziel(a), WidgetZiel.pruefen(WidgetKarten.ziel(a)))
@@ -450,7 +450,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         assertEquals(WidgetKarten.VORSCHLAG, WidgetVorgabe.vorschlagsdepot().art)
         assertEquals(WidgetKarten.PRAESIDIAL, WidgetVorgabe.praesidial().art)
         assertTrue(WidgetVorgabe.konvergenz().einstellung.isEmpty())
-        // Branche und Warnzeichen tragen ihre Wahl als Variante
+        // Industry and warning signs carry their choice as a variant
         val b = WidgetVorgabe.branche("OEL_GAS")!!
         assertEquals(WidgetKarten.BRANCHE, b.art)
         assertEquals("OEL_GAS", b.einstellung[WidgetVorgabe.VARIANTE])
@@ -472,7 +472,7 @@ class Fassung077WidgetAbschnitteInsiderTest {
         val zurueck = json.decodeFromString(WidgetKarte.serializer(), json.encodeToString(WidgetKarte.serializer(), k))
         assertEquals(k, zurueck)
         assertEquals("NVDA", zurueck.zeilen[0].ersatz)
-        // eine gespeicherte Karte ohne das Feld bleibt lesbar
+        // a stored card without the field remains readable
         val alt = json.decodeFromString(WidgetKarte.serializer(), """{"titel":"T","zeilen":[{"text":"A","wert":"1","einzeilig":true}]}""")
         assertFalse(alt.zeilen[0].ersatz.isNotEmpty())
     }

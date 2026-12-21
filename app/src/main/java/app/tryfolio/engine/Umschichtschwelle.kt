@@ -4,21 +4,21 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Schwelle fuers Umschichten: Erst wenn ein Baustein (Position oder Kategorie) weiter vom Ziel liegt als die Schwelle,
-// wird umgeschichtet, dann das ganze Depot. Anteile am Depot von 0 bis 1.
+// Threshold for rebalancing: only when a building block (position or category) is further from the target than the threshold
+// is rebalancing done, then of the whole portfolio. Shares of the portfolio from 0 to 1.
 object Umschichtschwelle {
 
-    // Abweichung in Prozentpunkten, ab der umgeschichtet wird.
+    // Deviation in percentage points from which rebalancing is done.
     const val PUNKTE = 0.10
 
-    // Kleine Bausteine: Ziel bis zu diesem Anteil.
+    // Small building blocks: target up to this share.
     const val KLEIN_BIS = 0.20
 
-    // Kleine Bausteine: Abweichung im Verhaeltnis zum Ziel.
+    // Small building blocks: deviation relative to the target.
     const val RELATIV = 0.50
 
-    // Erlaubte Abweichung eines Bausteins mit dem Zielanteil ziel: 10 Punkte, bei kleinen Bausteinen 10 Punkte oder
-    // die Haelfte des Ziels, je nachdem, was kleiner ist.
+    // Permitted deviation of a building block with target share ziel: 10 points, for small building blocks 10 points or
+    // half of the target, whichever is smaller.
     fun schwelle(ziel: Double): Double {
         val z = max(0.0, ziel)
         return if (z <= KLEIN_BIS) min(PUNKTE, z * RELATIV) else PUNKTE
@@ -26,8 +26,8 @@ object Umschichtschwelle {
 
     fun imRahmen(ist: Double, ziel: Double): Boolean = abs(ist - ziel) <= schwelle(ziel) + 1e-9
 
-    // Ist- und Zielanteile je Baustein aus Werten und Gewichten (beliebige nichtnegative Zahlen). Leer, wenn die
-    // Listen nicht zusammenpassen oder eine Summe fehlt.
+    // Actual and target shares per building block from values and weights (any non-negative numbers). Empty if the
+    // lists do not match or a sum is missing.
     fun anteile(werte: List<Double>, gewichte: List<Double>): List<Pair<Double, Double>> {
         val summe = werte.sumOf { max(0.0, it) }
         val sumW = gewichte.sumOf { max(0.0, it) }
@@ -35,13 +35,13 @@ object Umschichtschwelle {
         return werte.indices.map { i -> max(0.0, werte[i]) / summe to max(0.0, gewichte[i]) / sumW }
     }
 
-    // Je Baustein (Ist, Ziel): liegt er im Rahmen.
+    // Per building block (actual, target): is it within range.
     fun imRahmen(bausteine: List<Pair<Double, Double>>): List<Boolean> = bausteine.map { (ist, ziel) -> imRahmen(ist, ziel) }
 
-    // Umschichten ist noetig, sobald ein Baustein ausserhalb der Schwelle liegt.
+    // Rebalancing is needed as soon as one building block is outside the threshold.
     fun noetig(bausteine: List<Pair<Double, Double>>): Boolean = bausteine.any { (ist, ziel) -> !imRahmen(ist, ziel) }
 
-    // Auftraege mit Schwelle: unveraendert, wenn umgeschichtet wird, sonst keiner.
+    // Orders with threshold: unchanged if rebalancing is done, otherwise none.
     fun orders(trades: List<PortfolioTools.Trade>, noetig: Boolean): List<PortfolioTools.Trade> =
         if (noetig) trades else trades.map { it.copy(amount = 0.0) }
 }

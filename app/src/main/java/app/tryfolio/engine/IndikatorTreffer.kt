@@ -4,24 +4,24 @@ import app.tryfolio.data.Candle
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Trefferbilanz der Indikatoren (seit 5.92): Wie oft lag ein Signal eines Indikators bei diesem Wert in der
-// Vergangenheit richtig? Ein Signal entsteht am Tagesschluss, wenn der Indikator nach der ueblichen Lesart die Seite
-// wechselt (etwa Kurs kreuzt den Durchschnitt). Richtig heisst: TAGE Handelstage spaeter stand der Kurs in der
-// Signalrichtung. Zum Vergleich zaehlt, wie oft der Kurs in derselben Zeit ohnehin in diese Richtung lief; erst der
-// Abstand dazu sagt etwas ueber die Aussagekraft. Bei der ATR (ohne Richtung) zaehlt eine Unruhe-Warnung als
-// richtig, wenn die Bewegung danach groesser war als die uebliche.
+// Hit record of the indicators (since 5.92): how often was a signal of an indicator right for this security in the
+// past? A signal arises at the daily close when the indicator changes sides according to the usual reading
+// (e.g. price crosses the average). Right means: TAGE trading days later the price stood in the
+// direction of the signal. For comparison it counts how often the price moved in this direction anyway over the same time; only the
+// distance to that says something about the informative value. For the ATR (without direction) a turbulence warning counts as
+// right if the move afterwards was larger than the usual one.
 object IndikatorTreffer {
 
-    // Handelstage bis zur Pruefung eines Signals.
+    // Trading days until a signal is checked.
     const val TAGE = 20
 
-    // Weniger Signale reichen fuer keine Bilanz.
+    // Fewer signals are not enough for a record.
     const val MIN_SIGNALE = 5
 
     enum class Stufe { ERKENNBAR, GERING, UMGEKEHRT, ZU_WENIG }
 
-    // treffer und vergleich als Anteil (0,58 = 58 %); null bei zu wenigen Signalen. ab: Tagesnummer des ersten
-    // pruefbaren Tags.
+    // treffer and vergleich as a fraction (0.58 = 58 %); null with too few signals. ab: day number of the first
+    // checkable day.
     data class Bilanz(
         val art: String,
         val signale: Int,
@@ -32,13 +32,13 @@ object IndikatorTreffer {
         val ab: Long,
     )
 
-    // Signale je Tag: 1 = steigende Kurse erwartet, -1 = fallende, 0 = keines. Bei der ATR steht 1 fuer eine
-    // Unruhe-Warnung. Leer, wenn der Indikator fuer diese Reihe nicht rechenbar ist (OBV ohne Umsaetze).
-    // eroeffnung braucht nur das Kerzenmuster; ohne sie ist es nicht rechenbar.
+    // Signals per day: 1 = rising prices expected, -1 = falling, 0 = none. For the ATR 1 stands for a
+    // turbulence warning. Empty if the indicator cannot be computed for this series (OBV without volumes).
+    // eroeffnung is only needed by the candle pattern; without it the pattern cannot be computed.
     fun signale(art: String, schluss: List<Double>, hoch: List<Double>, tief: List<Double>, umsatz: List<Double>, eroeffnung: List<Double> = emptyList()): IntArray {
         val n = schluss.size
         val s = IntArray(n)
-        // Wechsel von a ueber b (1) bzw. darunter (-1) zwischen Tag i-1 und i.
+        // Crossing of a above b (1) or below it (-1) between day i-1 and i.
         fun kreuz(a: List<Double?>, b: List<Double?>) {
             for (i in 1 until n) {
                 val a0 = a[i - 1] ?: continue; val b0 = b[i - 1] ?: continue
@@ -46,7 +46,7 @@ object IndikatorTreffer {
                 if (a0 <= b0 && a1 > b1) s[i] = 1 else if (a0 >= b0 && a1 < b1) s[i] = -1
             }
         }
-        // Verlassen der Zonen: zurueck ueber unten (1), zurueck unter oben (-1).
+        // Leaving the zones: back above unten (1), back below oben (-1).
         fun zonen(r: List<Double?>, unten: Double, oben: Double) {
             for (i in 1 until n) {
                 val v0 = r[i - 1] ?: continue; val v1 = r[i] ?: continue
@@ -58,7 +58,7 @@ object IndikatorTreffer {
             "sma200" -> kreuz(schluss, Indikatoren.sma(schluss, 200))
             "kreuz" -> kreuz(Indikatoren.sma(schluss, 50), Indikatoren.sma(schluss, 200))
             "bb" -> {
-                // Unter das untere Band gefallen: Erholung erwartet; ueber das obere gestiegen: Ruecksetzer erwartet
+                // Fallen below the lower band: recovery expected; risen above the upper one: pullback expected
                 val b = Indikatoren.bollinger(schluss)
                 for (i in 1 until n) {
                     val u0 = b.unten[i - 1] ?: continue; val u1 = b.unten[i] ?: continue
@@ -71,7 +71,7 @@ object IndikatorTreffer {
             "stoch" -> zonen(Indikatoren.stochastik(hoch, tief, schluss).k, 20.0, 80.0)
             "macd" -> Indikatoren.macd(schluss).let { kreuz(it.linie, it.signal) }
             "ichimoku" -> {
-                // Kurs verlaesst die Wolke nach oben oder nach unten
+                // Price leaves the cloud upwards or downwards
                 val ich = Indikatoren.ichimoku(hoch, tief)
                 fun seite(i: Int): Int? {
                     val a = ich.spanA[i] ?: return null; val b = ich.spanB[i] ?: return null
@@ -87,18 +87,18 @@ object IndikatorTreffer {
                 for (i in 2 until n) if (sr.aufwaerts[i] != sr.aufwaerts[i - 1]) s[i] = if (sr.aufwaerts[i]) 1 else -1
             }
             "obv" -> {
-                // Nur mit Umsaetzen an den meisten Tagen; OBV kreuzt seinen Durchschnitt ueber 20 Tage
+                // Only with volumes on most days; OBV crosses its 20-day average
                 if (n == 0 || umsatz.size != n || umsatz.count { it > 0 } < n * 2 / 3) return IntArray(0)
                 val o = Indikatoren.obv(schluss, umsatz)
                 kreuz(o, Indikatoren.sma(o, 20))
             }
             "kerzen" -> {
-                // Muster mit Richtung (5.94); nur wenn die meisten Tage einen Eroeffnungskurs haben
+                // Pattern with direction (5.94); only if most days have an opening price
                 if (n == 0 || eroeffnung.size != n || eroeffnung.count { it.isFinite() && it > 0 } < n * 2 / 3) return IntArray(0)
                 return Kerzenmuster.signale(eroeffnung, hoch, tief, schluss)
             }
             "atr" -> {
-                // Unruhe-Warnung: ATR in Prozent des Kurses steigt ueber das 1,3-Fache ihres Medians im Jahr davor
+                // Turbulence warning: ATR in percent of the price rises above 1.3 times its median of the year before
                 val a = Indikatoren.atr(hoch, tief, schluss)
                 val p = schluss.indices.map { i -> a[i]?.let { it / schluss[i] } }
                 var vorher = false
@@ -115,7 +115,7 @@ object IndikatorTreffer {
         return s
     }
 
-    // Bilanz eines Indikators. Signale ohne vollen Pruefzeitraum zaehlen nicht.
+    // Record of one indicator. Signals without a full check period do not count.
     fun bilanz(art: String, schluss: List<Double>, hoch: List<Double>, tief: List<Double>, umsatz: List<Double>, tage: List<Long>, h: Int = TAGE, eroeffnung: List<Double> = emptyList()): Bilanz? {
         val n = schluss.size
         if (n <= h + 30 || tage.size != n) return null
@@ -123,15 +123,15 @@ object IndikatorTreffer {
         if (s.isEmpty()) return null
         val ende = n - h
         val bewegung = DoubleArray(ende) { i -> schluss[i + h] / schluss[i] - 1 }
-        // Nur Signale, deren Pruefzeitraeume sich nicht ueberlappen: mindestens h Handelstage nach dem letzten gezaehlten.
-        // Sonst zaehlte dieselbe Kursbewegung mehrfach, und der Standardfehler waere zu klein (Hansen und Hodrick 1980).
+        // Only signals whose check periods do not overlap: at least h trading days after the last counted one.
+        // Otherwise the same price move would count several times, and the standard error would be too small (Hansen and Hodrick 1980).
         val gezaehlt = ArrayList<Int>()
         for (i in 0 until ende) if (s[i] != 0 && (gezaehlt.isEmpty() || i - gezaehlt.last() >= h)) gezaehlt += i
         val anzahl: Int
         val richtig: Int
         val vergleich: Double
         if (art == "atr") {
-            // Groesser als ueblich: ueber dem Median der Betraege aller Bewegungen
+            // Larger than usual: above the median of the absolute values of all moves
             val betrag = bewegung.map { abs(it) }
             val median = betrag.sorted()[betrag.size / 2]
             val idx = gezaehlt
@@ -139,7 +139,7 @@ object IndikatorTreffer {
             richtig = idx.count { betrag[it] > median }
             vergleich = betrag.count { it > median }.toDouble() / betrag.size
         } else {
-            // Ohne Signal: Anteil aller Tage, an denen der Kurs danach stieg bzw. fiel, gewichtet nach den Signalen
+            // Without a signal: share of all days after which the price rose or fell, weighted by the signals
             val auf = bewegung.count { it > 0 }.toDouble() / ende
             val ab = bewegung.count { it < 0 }.toDouble() / ende
             val idx = gezaehlt
@@ -147,15 +147,15 @@ object IndikatorTreffer {
             richtig = idx.count { (s[it] > 0 && bewegung[it] > 0) || (s[it] < 0 && bewegung[it] < 0) }
             vergleich = if (anzahl == 0) 0.0 else idx.sumOf { if (s[it] > 0) auf else ab } / anzahl
         }
-        // Erster Tag mit einem Signal: davor liegt die Anlaufzeit des Indikators (SMA 200, Ichimoku), die nichts prueft
+        // First day with a signal: before it lies the warm-up time of the indicator (SMA 200, Ichimoku), which checks nothing
         val ab = tage[s.indexOfFirst { it != 0 }.takeIf { it >= 0 } ?: 0]
         if (anzahl < MIN_SIGNALE) return Bilanz(art, anzahl, richtig, null, null, Stufe.ZU_WENIG, ab)
         val treffer = richtig.toDouble() / anzahl
         return Bilanz(art, anzahl, richtig, treffer, vergleich, stufe(treffer, vergleich, anzahl), ab)
     }
 
-    // Erkennbar: mindestens 5 Prozentpunkte und zwei Standardfehler ueber dem Vergleich; umgekehrt: ebenso deutlich
-    // darunter; sonst gering. Kleine Stichproben bleiben so meist bei gering.
+    // Detectable: at least 5 percentage points and two standard errors above the comparison; reversed: just as clearly
+    // below it; otherwise low. Small samples thus mostly stay at low.
     fun stufe(treffer: Double, vergleich: Double, anzahl: Int): Stufe {
         if (anzahl < MIN_SIGNALE) return Stufe.ZU_WENIG
         val p = vergleich.coerceIn(0.05, 0.95)
@@ -168,8 +168,8 @@ object IndikatorTreffer {
         }
     }
 
-    // Bilanzen aller Indikatoren aus Tageskerzen (aufsteigend); Hoch und Tief fehlen manchen Reihen, dann zaehlt der
-    // Schlusskurs.
+    // Records of all indicators from daily candles (ascending); some series lack high and low, then the
+    // closing price counts.
     fun alle(kerzen: List<Candle>, arten: List<String>, h: Int = TAGE): Map<String, Bilanz> {
         val l = kerzen.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         val schluss = l.map { it.close }

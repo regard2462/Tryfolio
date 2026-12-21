@@ -9,24 +9,24 @@ import app.tryfolio.engine.Einflussverzeichnis.ZielArt
 import app.tryfolio.i18n.Politik0912Texte
 import app.tryfolio.market.TruthNews
 
-// [0.88, Nr. 18] Politik als Einflussgroesse im Wirkungsnetz: Zoelle und marktbezogene Beitraege des Praesidenten (Truth Social, Archiv)
-// werden zu zwei Groessen mit Verbindungen zu Laendern, Branchen und einzelnen Werten. Nichts ist gepflegt oder geraten: Was ein
-// Beitrag nennt (Land, Firma, Branche per Stichwort), wird verbunden und der Beleg nennt Datum und ersten Satz des Beitrags. Firmen
-// treffen Zoelle und Beitraege ausserdem nach ihrem Umsatz in den genannten Laendern (UmsatzLaender0912), nicht nur nach dem Sitz.
-// Die Groessen laufen 30 Tage nach dem letzten passenden Beitrag ab. Eine Richtung gibt es nicht (richtung 0: nur betroffen).
-// Reine Rechnung auf Tagen seit 1970 ohne Netz.
+// [0.88, No. 18] Politics as an influencing factor in the effect network: tariffs and market-related posts of the President (Truth Social, archive)
+// become two factors with links to countries, industries and single securities. Nothing is curated or guessed: whatever a
+// post names (country, company, industry by keyword) is linked and the evidence names date and first sentence of the post. Companies
+// are also hit by tariffs and posts according to their revenue in the named countries (UmsatzLaender0912), not only by their domicile.
+// The factors expire 30 days after the last matching post. There is no direction (richtung 0: only affected).
+// Pure calculation on days since 1970 without network.
 object PolitikWirkung0912 {
 
     const val ZOLL = "politik:zoelle"
     const val TRUMP = "politik:trump"
 
-    // Beitraege aelter als diese Tage zaehlen nicht (das Archiv liefert ohnehin nur die neuesten)
+    // Posts older than this many days do not count (the archive only delivers the newest anyway)
     const val TAGE = 60L
 
-    // Die Groesse gilt so viele Tage ueber den letzten passenden Beitrag hinaus
+    // The factor applies this many days beyond the last matching post
     const val GUELTIG = 30L
 
-    // Kleinster Umsatzanteil in den genannten Laendern, ab dem eine Firma getroffen wird
+    // Smallest revenue share in the named countries from which a company is hit
     const val MIN_UMSATZ = 0.05
 
     class Post(val tag: Long, val text: String, val link: String)
@@ -34,15 +34,15 @@ object PolitikWirkung0912 {
     class Eingabe(
         val posts: List<Post>,
         val heute: Long,
-        // Laendername (klein geschrieben, deutsch und englisch) zu Alpha-2
+        // Country name (lowercase, German and English) to alpha-2
         val laenderNamen: Map<String, String>,
-        // Anzeigename eines Landes: Alpha-2, deutsch
+        // Display name of a country: alpha-2, German
         val landName: (String, Boolean) -> String,
-        // Firmenname (wie TruthNews.firmen) oder Kuerzel (gross) zu den Symbolen im Bestand
+        // Company name (like TruthNews.firmen) or ticker (uppercase) to the symbols in the holdings
         val firmen: Map<String, List<String>>,
-        // Symbol im Bestand zu (Jahr des Berichts, Umsatzanteile je Land)
+        // Symbol in the holdings to (year of the report, revenue shares per country)
         val umsatz: Map<String, Pair<Int, Map<String, Double>>>,
-        // Datum eines Tages (Tage seit 1970) in der Sprache
+        // Date of a day (days since 1970) in the language
         val datum: (Long, Boolean) -> String,
         val firmenListe: List<String> = emptyList(),
     )
@@ -53,10 +53,10 @@ object PolitikWirkung0912 {
 
     private val ZOLL_RX = Regex("(?i)\\btariffs?\\b|\\bduties\\b|\\bimport (tax|taxes)\\b")
 
-    // Laender, die nie aus einem Namen gelesen werden: mehrdeutig im Englischen (Staat, Vorname, Speise) oder das Land des Praesidenten
+    // Countries that are never read from a name: ambiguous in English (state, first name, food) or the President's country
     private val KEIN_LAND = setOf("georgia", "jordan", "chad", "turkey", "niger", "guinea", "island", "us", "usa", "u.s.", "u.s.a.", "united states", "united states of america")
 
-    // Stichworte eines Beitrags zu Branchen (Schluessel wie im Katalog); wie PotusReaktion.REGELN nur eine Zuordnung nach Wortlaut
+    // Keywords of a post for industries (keys as in the catalog); like PotusReaktion.REGELN only an assignment by wording
     private val BRANCHEN: List<Pair<Regex, List<String>>> = listOf(
         Regex("(?i)\\b(steel|alumin(i)?um|metals?|copper)\\b") to listOf("ROHSTOFFE", "BERGBAU"),
         Regex("(?i)\\b(cars?|autos?|automakers?|vehicles?|trucks?)\\b") to listOf("FAHRZEUGE"),
@@ -71,7 +71,7 @@ object PolitikWirkung0912 {
 
     fun istZoll(text: String) = ZOLL_RX.containsMatchIn(text)
 
-    // Laender, die der Text nennt (Alpha-2). EU und Europaeische Union nennen alle Mitgliedsstaaten.
+    // Countries the text names (alpha-2). EU and European Union name all member states.
     fun laenderIn(text: String, namen: Map<String, String>, regex: Regex = laenderRegex(namen)): Set<String> {
         val aus = LinkedHashSet<String>()
         regex.findAll(text).forEach { m -> namen[m.value.lowercase()]?.let { aus += it } }
@@ -88,7 +88,7 @@ object PolitikWirkung0912 {
 
     fun branchenIn(text: String): List<String> = BRANCHEN.filter { it.first.containsMatchIn(text) }.flatMap { it.second }.distinct()
 
-    // Aufbau der beiden Groessen aus den Beitraegen
+    // Construction of the two factors from the posts
     fun aufbauen(e: Eingabe): Ergebnis {
         val frisch = e.posts.filter { e.heute - it.tag <= TAGE && it.text.isNotBlank() }.sortedByDescending { it.tag }
         val zoll = frisch.filter { istZoll(it.text) }
@@ -109,7 +109,7 @@ object PolitikWirkung0912 {
                 id, Typ.PROGRAMM, Politik0912Texte.text(true, "$schluessel.name"), Politik0912Texte.text(false, "$schluessel.name"),
                 Politik0912Texte.text(true, "$schluessel.kette"), Politik0912Texte.text(false, "$schluessel.kette"), letzter, ablauf,
             )
-            // Je Land, Branche und Firma der neueste Beitrag, der sie nennt
+            // Per country, industry and company the newest post that names it
             val land = LinkedHashMap<String, Post>()
             val branche = LinkedHashMap<String, Post>()
             val firma = LinkedHashMap<String, Post>()
@@ -118,7 +118,7 @@ object PolitikWirkung0912 {
                 branchenIn(p.text).forEach { branche.putIfAbsent(it, p) }
                 TruthNews.themen(p.text, e.firmenListe).filter { it.startsWith("firma:") }.map { it.removePrefix("firma:") }.forEach { firma.putIfAbsent(it, p) }
             }
-            // Firma: Datum und erster Satz des Beitrags. Land und Branche: nur das Datum, der Beitrag nennt sie nur nebenbei.
+            // Company: date and first sentence of the post. Country and industry: only the date, the post mentions them only in passing.
             fun beleg(p: Post, deutsch: Boolean, firma: Boolean) =
                 if (firma) Politik0912Texte.text(deutsch, "beleg.post", e.datum(p.tag, deutsch), TruthNews.ueberschrift(p.text))
                 else Politik0912Texte.text(deutsch, "beleg.branche", e.datum(p.tag, deutsch))
@@ -129,7 +129,7 @@ object PolitikWirkung0912 {
             firma.forEach { (name, p) ->
                 e.firmen[name].orEmpty().forEach { s -> if (genannt.add(s.uppercase())) kanten += kante(Ziel(ZielArt.WERT, s), p, firma = true) }
             }
-            // Firmen mit Umsatz in den genannten Laendern, die nicht schon genannt sind
+            // Companies with revenue in the named countries that are not already named
             if (land.isNotEmpty()) {
                 val laender = land.keys
                 for ((s, jahrUndAnteile) in e.umsatz) {
@@ -152,7 +152,7 @@ object PolitikWirkung0912 {
 
     fun prozent(x: Double): String = Math.round(x * 100.0).toString()
 
-    // Das Verzeichnis mit den neuen Groessen und Verbindungen
+    // The directory with the new factors and links
     fun erweitern(i: Einflussverzeichnis.Index, e: Ergebnis): Einflussverzeichnis.Index =
         if (e.leer) i else Einflussverzeichnis.Index(
             groessen = i.groessen + e.groessen.associateBy { it.id }, kanten = i.kanten + e.kanten, rohstoffe = i.rohstoffe,

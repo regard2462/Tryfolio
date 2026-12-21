@@ -9,9 +9,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.4: Kursalarme auf die Tagesbewegung, Notizen je Wert, Reihenfolge der Widget-Listen.
+// Version 5.4: price alerts on the daily move, notes per security, order of the widget lists.
 class Fassung54Test {
-    // Mittwoch, 21.10.2026, 14 Uhr in Berlin
+    // Wednesday, 21.10.2026, 2 p.m. in Berlin
     private val now = java.time.ZonedDateTime.of(2026, 10, 21, 14, 0, 0, 0, MarketHours.zone).toInstant().toEpochMilli()
     private val tag = 86_400_000L
 
@@ -34,16 +34,16 @@ class Fassung54Test {
         val (nach, _) = Trading.checkAlerts(Account(alerts = listOf(bewegung)), quote(107.0), now)
         assertEquals(1, nach.alerts.size)
         assertEquals(Trading.handelstag(now), nach.alerts.single().gemeldetAm)
-        // Am selben Tag nicht noch einmal
+        // Not again on the same day
         val spaeter = now + 3_600_000L
         assertTrue(Trading.checkAlerts(nach, quote(110.0, handel = spaeter - 60_000L, abruf = spaeter), spaeter).second.isEmpty())
-        // Am naechsten Handelstag wieder
+        // Again on the next trading day
         val morgen = now + tag
         assertEquals(1, Trading.checkAlerts(nach, quote(93.0, handel = morgen - 60_000L, abruf = morgen), morgen).second.size)
     }
 
     @Test fun bewegungDesVortagsZaehltAmMorgenNicht() {
-        // Morgens vor Handelsbeginn traegt der Kurs noch die Bewegung von gestern
+        // In the morning before the market opens the price still carries yesterday's move
         val morgen = now + tag
         val alt = quote(108.0, handel = now, abruf = morgen)
         assertTrue(Trading.checkAlerts(Account(alerts = listOf(bewegung)), alt, morgen).second.isEmpty())
@@ -62,7 +62,7 @@ class Fassung54Test {
         val alt = Account(notizen = mapOf("SAP.DE" to "Langfristig", "AAPL" to "Alt"))
         val neu = Account(notizen = mapOf("AAPL" to "Neu", "MSFT" to "Cloud"))
         val beide = Zusammenfuehren.konten(alt, neu)
-        // Zum selben Wert bleiben beide Notizen erhalten
+        // For the same security both notes are kept
         assertEquals(mapOf("SAP.DE" to "Langfristig", "AAPL" to "Alt\n\nNeu", "MSFT" to "Cloud"), beide.notizen)
     }
 

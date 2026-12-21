@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Sperre nach abgelehnten Abrufen: Staffelung, Retry-After, Ablehnung ueberschreibt nichts, Wiederherstellen nach Neustart
+// Lock after rejected fetches: tiers, Retry-After, a rejection overwrites nothing, restore after restart
 class Fassung078AbrufgedaechtnisTest {
 
     private val stunde = 60 * MINUTE
@@ -52,7 +52,7 @@ class Fassung078AbrufgedaechtnisTest {
         assertNull(Abrufgedaechtnis.retryAfterMs("-5"))
         val s = Speicher()
         assertEquals(10_000L + 90_000L, s.ablehnung("k", 429, "90", 10_000L).bis)
-        // Ein Datum gilt als nicht genannt: dann die Staffel
+        // A date counts as not stated: then the tier schedule
         assertEquals(5 * MINUTE, Speicher().ablehnung("k", 429, "Wed, 21 Oct 2026 07:28:00 GMT", 0L).bis)
     }
 
@@ -109,16 +109,16 @@ class Fassung078AbrufgedaechtnisTest {
         assertEquals(s2, b.sperre("firma:NVDA"))
         assertTrue(b.gesperrt("q:wikipedia", jetzt + 599_000L))
         assertFalse(b.gesperrt("q:wikipedia", jetzt + 600_000L))
-        // Beschaedigte Zeilen fallen allein weg
+        // Damaged lines are dropped individually
         val c = Speicher()
         c.laden("kaputt\nk\tabc\t1\n\t5\t1\nok\t${jetzt + 1000}\t3\nzuwenig\t5", jetzt)
         assertEquals(1, c.anzahl())
         assertEquals(3, c.sperre("ok")!!.stufe)
-        // Lange abgelaufene Eintraege werden nicht geladen
+        // Long expired entries are not loaded
         val d = Speicher()
         d.laden("alt\t0\t2", Abrufgedaechtnis.VERGESSEN_MS + 1)
         assertEquals(0, d.anzahl())
-        // Tabulator und Zeilenumbruch im Schluessel zerstoeren die Ablage nicht
+        // Tab and line break in the key do not destroy the store
         val e = Speicher()
         e.ablehnung("a\tb\nc", 429, null, jetzt)
         val f = Speicher()
@@ -157,27 +157,27 @@ class Fassung078AbrufgedaechtnisTest {
             "NVDA", "US67066G1040", "logo", "https://www.nvidia.com", "Beschreibung de", "Description en", fetchedAt = 1L,
             missing = false, articleDe = "https://de.wikipedia.org/wiki/Nvidia", articleEn = "https://en.wikipedia.org/wiki/Nvidia",
         )
-        // Suche fand mit Antworten nichts: der fruehere Treffer bleibt, nur die Abrufzeit rueckt vor
+        // Search found nothing despite responses: the earlier match stays, only the fetch time advances
         val keinFund = Abrufgedaechtnis.firmaBehalten(CompanyInfo("NVDA", fetchedAt = 99L, missing = true), alt)
         assertEquals(alt.copy(fetchedAt = 99L), keinFund)
         assertFalse(keinFund.missing)
-        // Zusammenfassung kam nicht an: Beschreibungen bleiben, neue Felder kommen dazu
+        // Summary did not arrive: descriptions stay, new fields are added
         val teilweise = Abrufgedaechtnis.firmaBehalten(CompanyInfo("NVDA", "", "", "", "", "", fetchedAt = 50L, articleDe = "https://de.wikipedia.org/wiki/Neu"), alt)
         assertEquals("Beschreibung de", teilweise.descriptionDe)
         assertEquals("Description en", teilweise.descriptionEn)
         assertEquals("logo", teilweise.logoUrl)
         assertEquals("https://de.wikipedia.org/wiki/Neu", teilweise.articleDe)
         assertEquals(50L, teilweise.fetchedAt)
-        // Ohne fruehere Angaben gilt der neue Stand, auch ohne Fund
+        // Without earlier data the new state applies, even without a find
         val leer = CompanyInfo("X", fetchedAt = 5L, missing = true)
         assertEquals(leer, Abrufgedaechtnis.firmaBehalten(leer, null))
         assertEquals(leer, Abrufgedaechtnis.firmaBehalten(leer, CompanyInfo("X", fetchedAt = 1L, missing = true)))
-        // Neuer Treffer ersetzt einen frueheren Nichtfund
+        // A new match replaces an earlier non-find
         val treffer = CompanyInfo("X", descriptionEn = "Hit", fetchedAt = 7L)
         assertEquals(treffer, Abrufgedaechtnis.firmaBehalten(treffer, CompanyInfo("X", fetchedAt = 1L, missing = true)))
     }
 
-    // Ablage mit steuerbarer Uhr, wie sie die App ueber einen Neustart hinweg nutzt
+    // Store with a controllable clock, as the app uses it across a restart
     private class Ablage(val speicher: Speicher, val zeit: () -> Long) : Abrufgedaechtnis.Dienst {
         override fun gesperrtBis(schluessel: String) = speicher.bis(schluessel, zeit())
         override fun ablehnung(schluessel: String, code: Int, retryAfter: String?, mindestMs: Long) =
@@ -196,14 +196,14 @@ class Fassung078AbrufgedaechtnisTest {
         assertNull(a.holen("adr", { 60_000L }, lesen))
         assertEquals(1, abrufe)
         assertTrue(a.pausiert())
-        // Neustart: neue Instanz, Sperren aus dem abgelegten Text
+        // Restart: new instance, locks from the stored text
         val text = ablage1.speicher.text(zeit)
         val geladen = Speicher().also { it.laden(text, zeit) }
         val b = NasdaqAbruf(netz = { _ -> abrufe += 1; antwort }, uhr = { zeit }, abstandMs = 0, sperre = Ablage(geladen) { zeit })
         assertTrue(b.pausiert())
         assertNull(b.holen("adr", { 60_000L }, lesen))
         assertEquals(1, abrufe)
-        // Retry-After (eine Stunde) bestimmt das Ende
+        // Retry-After (one hour) determines the end
         zeit += 3_600_000L - 1
         assertTrue(b.pausiert())
         zeit += 1
@@ -211,7 +211,7 @@ class Fassung078AbrufgedaechtnisTest {
         antwort = MarketApi.Antwort(200, "abc")
         assertEquals(listOf(3), b.holen("adr", { 60_000L }, lesen))
         assertEquals(2, abrufe)
-        // Erfolg hebt die gemerkte Sperre auf
+        // Success lifts the remembered lock
         assertNull(geladen.sperre("nasdaq"))
     }
 

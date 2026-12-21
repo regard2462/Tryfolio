@@ -30,12 +30,12 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.IpoTexte
 import kotlin.math.abs
 
-// Grafiken des Detailblatts eines Boersengangs (0.78): Preisspanne, Groesse gegen die anderen Angebote, der erste
-// Handelstag anderer Boersengaenge, ihr Kurs nach dem Start, Anteilseigner und Banken aus dem Prospekt.
+// Graphics of the detail sheet of an IPO (0.78): price range, size against the other offerings, the first
+// trading day of other IPOs, their price after the start, shareholders and banks from the prospectus.
 
 internal fun ipoText(key: String, vararg w: String): String = IpoTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Abstand eines Tags zu heute in Worten.
+// Distance of a day from today in words.
 internal fun ipoTageText(tage: Long): String = when {
     tage > 1 -> ipoText("tage.in", Fmt.num(tage.toDouble(), 0))
     tage == 1L -> ipoText("tage.morgen")
@@ -44,7 +44,7 @@ internal fun ipoTageText(tage: Long): String = when {
     else -> ipoText("tage.vor", Fmt.num(abs(tage).toDouble(), 0))
 }
 
-// Preisspanne: Balken mit Strich in der Mitte, darunter kleinster Preis, Mitte und hoechster Preis.
+// Price range: bar with a line in the middle, below it lowest price, middle and highest price.
 @Composable
 internal fun IpoSpanne(von: Double, bis: Double, modifier: Modifier = Modifier) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -68,12 +68,12 @@ internal fun IpoSpanne(von: Double, bis: Double, modifier: Modifier = Modifier) 
     }
 }
 
-// Volumen dieses Angebots, Median der anderen und das groesste andere als Balken auf derselben Skala.
+// Volume of this offering, median of the others and the largest other one as bars on the same scale.
 @Composable
 internal fun IpoGroesseBalken(g: IpoBlatt.Groesse) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        // Dieses Angebot in der ersten, Median und groesstes Angebot in den folgenden Farben der gemeinsamen Folge
+        // This offering in the first, median and largest offering in the following colours of the shared sequence
         LageBalkenZeile(ipoText("groesse.dieses"), ipoDollar(g.volumen), g.anteil, AnteilsFarben.folge(0), null)
         LageBalkenZeile(ipoText("groesse.median"), ipoDollar(g.median), g.anteilMedian, AnteilsFarben.folge(1), null)
         if (g.ausserSkala) {
@@ -85,8 +85,8 @@ internal fun IpoGroesseBalken(g: IpoBlatt.Groesse) {
     }
 }
 
-// Erster Handelstag je Boersengang als Balken um die Nulllinie, aufsteigend; dieses Angebot kraeftig, die anderen
-// blass. Unter den Enden stehen der schwaechste und der staerkste Wert.
+// First trading day per IPO as bars around the zero line, ascending; this offering bold, the others
+// pale. Below the ends are the weakest and the strongest value.
 @Composable
 internal fun IpoErsteTageBalken(e: IpoBlatt.ErsteTage) {
     val signal = LocalSignal.current
@@ -119,7 +119,7 @@ internal fun IpoErsteTageBalken(e: IpoBlatt.ErsteTage) {
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
-        // Der kraeftige Balken bekommt seinen Namen
+        // The bold bar gets its name
         if (e.eigen >= 0) {
             val v = e.werte[e.eigen]
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -131,17 +131,17 @@ internal fun IpoErsteTageBalken(e: IpoBlatt.ErsteTage) {
     }
 }
 
-// Zahl ohne Nachkommastellen mit Tausenderpunkt
+// Number without decimals with thousands separator dot
 internal fun ipoAnzahl(n: Int): String = Fmt.num(n.toDouble(), 0)
 
-// „Median −3,2 % · 212 Börsengänge“ unter dem Balken einer Frist; jahre: Zeitraum der Stichprobe.
+// „Median −3,2 % · 212 Börsengänge“ below the bar of a period; jahre: time span of the sample.
 internal fun ipoFristZusatz(f: IpoBlatt.Frist, jahre: String? = null): String = ipoText(
     "verlauf.zusatz", Fmt.signedPct(f.median, 1),
     if (jahre == null) ipoText("verlauf.anzahl", ipoAnzahl(f.anzahl)) else ipoText("verlauf.anzahlJahre", ipoAnzahl(f.anzahl), jahre),
 )
 
-// Eine Frist nach dem Start: Anteil unter dem Ausgabepreis als roter Teil des Balkens, der Rest gruen; darunter
-// Median und Fallzahl.
+// One period after the start: share below the issue price as the red part of the bar, the rest green; below it
+// median and number of cases.
 @Composable
 internal fun IpoFristZeile(f: IpoBlatt.Frist, zusatz: String) {
     val signal = LocalSignal.current
@@ -154,7 +154,7 @@ internal fun IpoFristZeile(f: IpoBlatt.Frist, zusatz: String) {
     }
 }
 
-// Ein Anteilseigner: Name, Anteil vor dem Angebot und Balken gegen den groessten.
+// A shareholder: name, share before the offering and bar against the largest.
 @Composable
 internal fun IpoHalterZeile(h: IpoProspekt.Halter, groesster: Double) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -162,7 +162,7 @@ internal fun IpoHalterZeile(h: IpoProspekt.Halter, groesster: Double) {
     }
 }
 
-// Eine Bank: mit Stueckzahlen ihr Anteil an der Zuteilung als Balken, sonst nur der Name.
+// A bank: with share counts, its share of the allocation as a bar, otherwise only the name.
 @Composable
 internal fun IpoBankZeile(b: IpoProspekt.Bank, summe: Long, groesste: Long) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -173,16 +173,16 @@ internal fun IpoBankZeile(b: IpoProspekt.Bank, summe: Long, groesste: Long) {
     }
 }
 
-// Stueckzahl kompakt, ohne Umbruch im Wert
+// Share count compact, without a line break within the value
 internal fun ipoStueck(n: Long): String = Fmt.compact(n.toDouble()).replace(' ', ' ')
 
-// „7,5 Mio. (60 %)“ rechts neben dem Namen eines Balkens
+// „7,5 Mio. (60 %)“ to the right of a bar's name
 private fun ipoStueckAnteil(n: Long, ganz: Long, stellen: Int = 0): String =
     ipoStueck(n) + " (" + Fmt.pct(n * 100.0 / ganz, stellen) + ")"
 
-// Angebot laut Prospekt: frei handelbarer Anteil, Aufteilung neue Aktien gegen Verkauf der Altaktionaere,
-// Mehrzuteilung, Gattungen mit Stimmen und die Aktien, die mit dem Ende der Sperrfrist dazukommen. Was der
-// Prospekt nicht nennt, hat keine Zeile. ende: Datum, an dem eine Frist nach so vielen Tagen ablaeuft (falls bekannt).
+// Offering according to the prospectus: free float share, split of new shares versus sale by existing shareholders,
+// over-allotment, share classes with votes and the shares added at the end of the lock-up period. Whatever the
+// prospectus does not name has no row. ende: date on which a period of that many days expires (if known).
 internal fun LazyListScope.ipoAngebot(prospekt: IpoProspekt.Auszug, ende: (Int) -> String?) {
     val ang = prospekt.angebot ?: return
     val angeboten = ang.angeboten?.takeIf { it > 0 }
@@ -246,8 +246,8 @@ internal fun LazyListScope.ipoAngebot(prospekt: IpoProspekt.Auszug, ende: (Int) 
     }
 }
 
-// Gestaffelte Freigabe der Altaktien: je Stufe die Tage und der Anteil, der bis dahin frei wird. Nur bei eindeutigen
-// Stufen im Prospekt.
+// Staggered release of the existing shares: per step the days and the share that is free by then. Only with unambiguous
+// steps in the prospectus.
 internal fun LazyListScope.ipoStufen(prospekt: IpoProspekt.Auszug, ende: (Int) -> String?) {
     if (prospekt.stufen.isEmpty()) return
     item(key = "stufen-titel") { SectionHeader(ipoText("stufen.titel")) }

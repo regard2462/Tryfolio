@@ -1,10 +1,10 @@
 package app.tryfolio.engine
 
-// [0.76] Menge und Wert der Weltfoerderung eines Rohstoffs, aufgeschluesselt nach Foerderlaendern.
-// Menge je Land aus der Datei welt/rohstoffe.json; die Weltmenge ist immer die Summe der Laender plus Rest ohne Laenderangabe.
-// Wert = Menge x Preis des Jahres (US-Dollar, die Anzeige rechnet in die Anzeigewaehrung um). Ohne Preis gibt es keinen Wert.
+// [0.76] Quantity and value of the world production of a commodity, broken down by producing countries.
+// Quantity per country from the file welt/rohstoffe.json; the world quantity is always the sum of the countries plus the rest without country.
+// Value = quantity x price of the year (US dollars, the display converts into the display currency). Without a price there is no value.
 object Rohstoffmengen {
-    // land null: Uebrige Laender (Rest ohne Laenderangabe)
+    // land null: other countries (rest without country)
     class Zeile(val land: String?, val menge: Double, val anteil: Double, val wert: Double?)
 
     class Aufschluesselung(
@@ -15,19 +15,19 @@ object Rohstoffmengen {
     const val QUELLE_MCS = "mcs"
     const val QUELLE_MYB = "myb"
 
-    // Quellen der Mengen und Foerderanteile der gezeigten Rohstoffe: myb (Minerals Yearbook), sonst mcs (auch ohne Mengen und in
-    // aelteren Datenstaenden ohne Quellenfeld)
+    // Sources of the quantities and production shares of the shown commodities: myb (Minerals Yearbook), otherwise mcs (also without
+    // quantities and in older data versions without a source field)
     fun mengenQuellen(rohstoffe: List<Einflussverzeichnis.Rohstoff>): Set<String> =
         rohstoffe.map { if (it.mengen?.mengenQuelle == QUELLE_MYB) QUELLE_MYB else QUELLE_MCS }.toSet()
 
-    // Anteile unter 0,01 Prozent stehen als "< 0,01 %", nie als "0,00 %"
+    // Shares below 0.01 percent are shown as "< 0,01 %", never as "0,00 %"
     const val ANTEIL_KLEIN = 0.01
     fun anteilKlein(anteil: Double): Boolean = anteil > 0.0 && anteil < ANTEIL_KLEIN
 
-    // Wert einer Menge; null ohne Preis
+    // Value of a quantity; null without a price
     fun wert(menge: Double, preis: Double?): Double? = preis?.let { menge * it }
 
-    // Alle Laender nach Menge absteigend, der Rest zuletzt; null, wenn der Rohstoff keine Mengen hat (aeltere Datenstaende)
+    // All countries by quantity descending, the rest last; null if the commodity has no quantities (older data versions)
     fun aufschluesseln(r: Einflussverzeichnis.Rohstoff): Aufschluesselung? {
         val m = r.mengen ?: return null
         val laender = m.laender.filter { it.menge > 0.0 }.sortedWith(compareByDescending<Einflussverzeichnis.LandMenge> { it.menge }.thenBy { it.land })
@@ -39,15 +39,15 @@ object Rohstoffmengen {
         return Aufschluesselung(m.einheit, m.jahr, welt, wert(welt, m.preis), m.preisJahr, m.preisQuelle, zeilen)
     }
 
-    // Kapazitaet der Bergwerke eines Unternehmens: land null wird nie gebraucht, die Laender stehen nach Kapazitaet absteigend
+    // Capacity of a company's mines: land null is never needed, the countries are sorted by capacity descending
     class KapazitaetZeile(val land: String, val menge: Double, val anteil: Double)
 
     class Kapazitaet(val einheit: String, val jahr: Int, val gesamt: Double, val verwertbar: Int, val anlagen: Int, val zeilen: List<KapazitaetZeile>) {
-        // Nicht jede Anlage des Unternehmens nennt eine Kapazitaet
+        // Not every facility of the company states a capacity
         val luecken: Boolean get() = verwertbar < anlagen
     }
 
-    // Kapazitaet je Land; null ohne Einheit des Rohstoffs (keine Mengen) oder ohne Kapazitaet
+    // Capacity per country; null without a unit for the commodity (no quantities) or without capacity
     fun kapazitaet(r: Einflussverzeichnis.Rohstoff, a: Einflussverzeichnis.Anlage?): Kapazitaet? {
         val einheit = r.mengen?.einheit ?: return null
         if (a == null) return null

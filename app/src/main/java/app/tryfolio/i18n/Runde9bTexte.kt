@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 9b (Analytics, Werkzeuge, Aktienfinder). Ein Schluessel je Text, Platzhalter {0}, {1};
-// der Test vergleicht beide Sprachen. Unbekannte Schluessel ergeben "".
+// Texts of the corrections from round 9b (Analytics, tools, stock finder). One key per text, placeholders {0}, {1};
+// the test compares both languages. Unknown keys yield "".
 internal object Runde9bTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

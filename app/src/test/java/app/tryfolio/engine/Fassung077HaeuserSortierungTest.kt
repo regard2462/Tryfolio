@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.77] Haus-Rangliste: gesicherter Trefferanteil (Wilson) und die vier Reihenfolgen.
+// [0.77] House ranking: secured hit share (Wilson) and the four orders.
 class Fassung077HaeuserSortierungTest {
 
     private fun haus(name: String, urteile: Int, quote: Double, vorsprung: Double) =

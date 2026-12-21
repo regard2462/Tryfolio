@@ -3,8 +3,8 @@ package app.tryfolio.plattform
 import androidx.compose.runtime.Composable
 import app.tryfolio.engine.AbgleichOrdner
 
-// Abgleich ueber einen Ordner (0.88): auf iOS noch nicht verfuegbar, weil es hier keine Verschluesselung gibt (siehe Krypto) und
-// keinen Zugriff auf einen frei gewaehlten Ordner. Die Oberflaeche blendet die Zeile aus, wenn verfuegbar falsch ist.
+// Sync through a folder (0.88): not yet available on iOS, because there is no encryption here (see Krypto) and
+// no access to a freely chosen folder. The UI hides the row when verfuegbar is false.
 object AbgleichPlattform {
     val verfuegbar: Boolean = false
 

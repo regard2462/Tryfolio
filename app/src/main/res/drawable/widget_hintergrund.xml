@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Grund der Widgets (seit 4.6): dunkel, leicht durchscheinend, abgerundet -->
+<!-- Background of the widgets (since 4.6): dark, slightly translucent, rounded -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="#E61C1C1E" />
     <corners android:radius="20dp" />

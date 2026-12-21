@@ -2,12 +2,12 @@ package app.tryfolio.engine
 
 import java.time.LocalDate
 
-// [0.86] Woher ein Wert aus den companyfacts der SEC stammt: Formular, Periode, Einreichungstag und Einreichungsnummer, daraus der
-// Link auf die Einreichung im EDGAR-Archiv. Reine Rechnung ohne Netz; Texte stehen in Quelle086Texte.
+// [0.86] where a value from the SEC companyfacts comes from: form, period, filing date and accession number, from these the
+// link to the filing in the EDGAR archive. Pure calculation without network; texts are in Quelle086Texte.
 class FaktQuelle(
     val form: String, val beginn: Long?, val ende: Long, val eingereicht: Long, val accn: String,
 ) {
-    // Art der Periode nach ihrer Dauer in Tagen: Bestand (Stichtag), Quartal, Zeitraum seit Jahresbeginn (Halbjahr, neun Monate) oder Jahr
+    // type of period by its length in days: balance (reporting date), quarter, period since the start of the year (half year, nine months) or year
     enum class Periode { STICHTAG, QUARTAL, HALBJAHR, NEUN_MONATE, JAHR, ANDERE }
 
     val periode: Periode get() {
@@ -21,7 +21,7 @@ class FaktQuelle(
         }
     }
 
-    // Adresse der Einreichung im EDGAR-Archiv; null ohne Einreichungsnummer oder Kennung der Firma
+    // address of the filing in the EDGAR archive; null without accession number or company ID
     fun adresse(cik: String): String? {
         val k = cik.trim().trimStart('0')
         if (k.isEmpty() || accn.isBlank()) return null
@@ -32,7 +32,7 @@ class FaktQuelle(
     fun eingereichtDatum(): String = LocalDate.ofEpochDay(eingereicht).toString()
 
     companion object {
-        // Aus den Feldern eines companyfacts-Eintrags (Tage seit 1970); null, wenn Ende oder Einreichung fehlen
+        // from the fields of a companyfacts entry (days since 1970); null if end or filing date is missing
         fun aus(form: String, beginn: Long?, ende: Long?, eingereicht: Long?, accn: String): FaktQuelle? =
             if (ende == null || eingereicht == null) null else FaktQuelle(form, beginn, ende, eingereicht, accn)
     }

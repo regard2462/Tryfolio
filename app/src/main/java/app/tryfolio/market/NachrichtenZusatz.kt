@@ -1,28 +1,28 @@
 package app.tryfolio.market
 
-// [Nachrichten 0.77] Zusaetzliche Nachrichtenquellen. Die Listen lassen sich fuellen,
-// ohne Rss oder den Lader anzufassen. QUELLEN stehen hinter den eingebauten Quellen (gleicher Aufbau wie
-// Rss.eingebaut). STANDARD_AUS: Schluessel, die ausgeschaltet beginnen. NUR_ANSICHT: Schluessel, die nur in der Liste
-// erscheinen (kein Abruf im Hintergrund, nicht in Widgets, Mitteilungen und Rueckblick). KEIN_LESEMODUS: Rechner, deren
-// Artikel nur als Schlagzeile mit Link erscheinen.
+// [Nachrichten 0.77] Additional news sources. The lists can be filled
+// without touching Rss or the loader. QUELLEN come after the built-in sources (same structure as
+// Rss.eingebaut). STANDARD_AUS: keys that start switched off. NUR_ANSICHT: keys that appear only in the list
+// (no background fetch, not in widgets, notifications and review). KEIN_LESEMODUS: hosts whose
+// articles appear only as a headline with link.
 //
-// [0.81] Buendel „Chips und KI“: Feeds zu KI und Technik, ausgeschaltet bis zur Wahl (Quellenblatt, ein Schalter fuer das
-// ganze Buendel). Nur Titel, kurzer Anriss und Link zur Quelle. IEEE Spectrum (spectrum.ieee.org): Seite nur auf Antippen
-// gelesen. BBC News: Feeds zum Einbinden ausdruecklich erwuenscht. CNBC: persoenlicher, nicht kommerzieller Gebrauch.
-// The Guardian: RSS fuer persoenliche, nicht kommerzielle Zwecke nach den Nutzungsbedingungen.
+// [0.81] Bundle „Chips und KI“: feeds on AI and technology, switched off until chosen (source sheet, one switch for the
+// whole bundle). Only title, short teaser and link to the source. IEEE Spectrum (spectrum.ieee.org): page read only
+// on tap. BBC News: feeds expressly welcome to be embedded. CNBC: personal, non-commercial use.
+// The Guardian: RSS for personal, non-commercial purposes according to the terms of use.
 //
-// [0.84] Sieben weitere Feeds (Fracht, Energie und Klima, CNBC Europa und Asien, cash.ch, EMA), ausgeschaltet bis zur Wahl. Nur
-// Titel, kurzer Anriss und Link zur Quelle. Bedingungen je Feed: The Loadstar erlaubt Weitergabe bis zu drei Absaetzen mit
-// Quellenangabe. Carbon Brief erlaubt unveraenderte Uebernahme zu nicht kommerziellen Zwecken mit Namen und Link. CleanTechnica
-// nennt persoenlichen, nicht kommerziellen Gebrauch und bietet eine RSS-Seite an. EMA erlaubt Wiedergabe mit Quellenangabe.
-// cash.ch bietet den Feed auf einer eigenen Seite gratis an. CNBC: persoenlicher, nicht kommerzieller Gebrauch. Artikel mit
-// Bezahlschranke (The Loadstar, cash.ch) oeffnen zuerst die Originalseite, der Text wird nur auf Antippen aus der geladenen
-// Seite gelesen.
+// [0.84] Seven more feeds (freight, energy and climate, CNBC Europe and Asia, cash.ch, EMA), switched off until chosen. Only
+// title, short teaser and link to the source. Terms per feed: The Loadstar permits redistribution of up to three paragraphs with
+// attribution. Carbon Brief permits unaltered reuse for non-commercial purposes with name and link. CleanTechnica
+// states personal, non-commercial use and offers an RSS page. EMA permits reproduction with attribution.
+// cash.ch offers the feed free of charge on its own page. CNBC: personal, non-commercial use. Articles with
+// a paywall (The Loadstar, cash.ch) open the original page first, the text is read from the loaded
+// page only on tap.
 object NachrichtenZusatz {
-    // Schluessel des Buendels „Chips und KI“ (alle ausgeschaltet bis zur Wahl)
+    // Keys of the bundle „Chips und KI“ (all switched off until chosen)
     val KI_CHIPS: List<String> = listOf("ki-ieee", "ki-bbc", "ki-cnbc", "ki-guardian")
 
-    // Fracht, Energie und Klima, CNBC, cash.ch, EMA (alle ausgeschaltet bis zur Wahl)
+    // Freight, energy and climate, CNBC, cash.ch, EMA (all switched off until chosen)
     val PAKET3: List<String> = listOf("loadstar", "carbon-brief", "cleantechnica", "cnbc-europa", "cnbc-asien", "cash-ch", "ema")
 
     val QUELLEN: List<Rss.Quelle> = listOf(

@@ -4,18 +4,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Richtungsdreiecke werden gezeichnet (DirectionTriangle, ChangeValue, richtungsDreieck), nie als Textzeichen.
-// Der Test liest die Quelltexte und schlaegt fehl, sobald in der Oberflaeche wieder ein Dreieck oder Pfeil als Zeichen steht.
+// Direction triangles are drawn (DirectionTriangle, ChangeValue, richtungsDreieck), never as text characters.
+// The test reads the sources and fails as soon as a triangle or arrow appears as a character in the UI again.
 class Fassung077RichtungsDreieckeTest {
     private fun quellen(): File =
         listOf("src/main/java/app/tryfolio", "../app/src/main/java/app/tryfolio").map { File(it) }.first { it.isDirectory }
 
-    // Dreiecke und Zeigerzeichen
+    // Triangles and pointer characters
     private val dreiecke = "\u25B2\u25BC\u25B6\u25C0\u25B3\u25BD\u25B4\u25BE\u25B8\u25C2\u25BA\u25C4\u25E2\u25E3\u25E4\u25E5\u2B06\u2B07\u23F6\u23F7\u23F5\u23F4"
-    // Pfeile, die in der Oberflaeche eine Kursrichtung zeigen wuerden
+    // Arrows that would show a price direction in the UI
     private val pfeile = "\u2191\u2193\u2197\u2198\u2195"
 
-    // Dateien, in denen ein Zeichen aus fremden Quelltexten gelesen wird (kein Anzeigetext)
+    // Files in which a character from external source texts is read (not display text)
     private val ausnahmen = setOf("market/BoersenDirekt.kt")
 
     private fun dateien(unter: String) =

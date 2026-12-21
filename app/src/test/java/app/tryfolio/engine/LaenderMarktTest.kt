@@ -10,10 +10,10 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
 
-// Globus 0.69, Abschnitt Wirtschaft und Markt: Leitzins (BIS), Rendite (EZB, FRED), Waehrung, Laender-ETF, Jahr der Weltbank.
+// Globe 0.69, section economy and market: policy rate (BIS), yield (ECB, FRED), currency, country ETF, World Bank year.
 class LaenderMarktTest {
 
-    // Gekuerzte echte Antwort der BIS (06.11.2026): Euroraum XM, ein Euroland mit altem Ende (AT 1998), NaN bei PH
+    // Shortened real response from the BIS (06.11.2026): euro area XM, a euro country with an old end (AT 1998), NaN for PH
     private val bis = """
         FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE
         D,AU,2026-10-29,4.6
@@ -25,7 +25,7 @@ class LaenderMarktTest {
         D,XM,2026-11-03,2.5
     """.trimIndent()
 
-    // Gekuerzte echte Antwort der EZB (Datensatz IRS, detail=dataonly)
+    // Shortened real response from the ECB (dataset IRS, detail=dataonly)
     private val ezb = """
         KEY,FREQ,REF_AREA,IR_TYPE,TR_TYPE,MATURITY_CAT,BS_COUNT_SECTOR,CURRENCY_TRANS,IR_BUS_COV,IR_FV_TYPE,TIME_PERIOD,OBS_VALUE
         IRS.M.AT.L.L40.CI.0000.EUR.N.Z,M,AT,L,L40,CI,0000,EUR,N,Z,2026-09,3.6867
@@ -33,7 +33,7 @@ class LaenderMarktTest {
         IRS.M.IT.L.L40.CI.0000.EUR.N.Z,M,IT,L,L40,CI,0000,EUR,N,Z,2026-09,4.362
     """.trimIndent()
 
-    // Gekuerzte FRED-Antwort (OECD-Reihe, monatlich), mit fehlendem Wert
+    // Shortened FRED response (OECD series, monthly), with a missing value
     private val fred = "observation_date,IRLTLT01GBM156N\n2026-07-01,4.9318\n2026-08-01,.\n2026-09-01,5.2421\n"
 
     @Test
@@ -43,7 +43,7 @@ class LaenderMarktTest {
         assertEquals(LocalDate.of(2026, 11, 3), z["US"]!!.datum)
         assertEquals(0.0, z["CH"]!!.wert, 1e-9)
         assertNull(z["PH"])
-        // Euroländer nehmen den Wert des Euroraums, auch wenn es eine alte Einzelreihe gibt
+        // Euro countries take the euro area value, even if there is an old individual series
         assertEquals(2.5, LaenderMarkt.zinsFuer("AT", z)!!.wert, 1e-9)
         assertEquals(2.5, LaenderMarkt.zinsFuer("DE", z)!!.wert, 1e-9)
         assertEquals(4.6, LaenderMarkt.zinsFuer("AU", z)!!.wert, 1e-9)
@@ -58,7 +58,7 @@ class LaenderMarktTest {
         assertEquals(3.473, r["DE"]!!.wert, 1e-9)
         assertEquals(YearMonth.of(2026, 9), r["DE"]!!.monat)
         assertEquals(3, r.size)
-        // gekuerzte Form fuer die Speicherung liest sich genauso
+        // shortened form for storage reads the same
         val klein = LaenderMarkt.ezbKuerzen(ezb)!!
         assertEquals(r, LaenderMarkt.ezbLesen(klein))
         assertNull(LaenderMarkt.ezbKuerzen("kaputt"))
@@ -80,11 +80,11 @@ class LaenderMarktTest {
     @Test
     fun veraenderungen() {
         val tag = 86_400_000L
-        // Kurs in Einheiten je Euro: von 150 auf 165, die Waehrung hat zum Euro verloren
+        // Rate in units per euro: from 150 to 165, the currency has lost against the euro
         val yen = reihe(0L to 150.0, 200 * tag to 160.0, 360 * tag to 165.0)
         assertEquals((150.0 / 165.0 - 1) * 100, LaenderMarkt.waehrungVeraenderung(yen)!!, 1e-9)
         assertEquals(10.0, LaenderMarkt.kursVeraenderung(reihe(0L to 100.0, 360 * tag to 110.0))!!, 1e-9)
-        // zu kurze Reihe oder leer
+        // series too short or empty
         assertNull(LaenderMarkt.kursVeraenderung(reihe(0L to 100.0, 30 * tag to 110.0)))
         assertNull(LaenderMarkt.waehrungVeraenderung(emptyList()))
         assertNull(LaenderMarkt.kursVeraenderung(reihe(0L to 0.0, 360 * tag to 110.0)))
@@ -100,7 +100,7 @@ class LaenderMarktTest {
         assertEquals(44, LaenderMarkt.ETF.values.sumOf { it.size })
         assertEquals(listOf("MCHI", "FXI"), LaenderMarkt.ETF["CN"]!!.map { it.symbol })
         assertEquals("EWG", LaenderMarkt.ETF["DE"]!!.single().symbol)
-        // jedes Euroland hat Euro, kein Euroland steht in der FRED-Liste
+        // every euro country has the euro, no euro country is in the FRED list
         assertTrue(LaenderMarkt.EURO.all { LaenderMarkt.waehrungsCode(it) == "EUR" })
         assertTrue(LaenderMarkt.EURO.none { it in LaenderMarkt.FRED_LAENDER })
         assertEquals(12, LaenderMarkt.STRUKTUR.size)
@@ -111,15 +111,15 @@ class LaenderMarktTest {
     @Test
     fun jahrDerWeltbank() {
         fun w(j: Int) = Weltbank.Wert(j, 1.0)
-        // 10 Laender mit 2025, 2 mit 2024, eines mit 2019: ueblich 2025
+        // 10 countries with 2025, 2 with 2024, one with 2019: usual is 2025
         val r = Weltbank.Reihe("X", 0L, (1..10).associate { "A$it" to w(2025) } + mapOf("B1" to w(2024), "B2" to w(2024), "C1" to w(2019)))
         assertEquals(2025, LaenderMarkt.ueblichesJahr(r))
         assertFalse(LaenderMarkt.jahrZeigen(w(2025), 2025, 2026))
         assertTrue(LaenderMarkt.jahrZeigen(w(2024), 2025, 2026))
         assertTrue(LaenderMarkt.jahrZeigen(w(2019), 2025, 2026))
-        // uebliches Jahr, aber alt (Rohstoffrenten 2021): immer zeigen
+        // usual year, but old (commodity rents 2021): always show
         assertTrue(LaenderMarkt.jahrZeigen(w(2021), 2021, 2026))
-        // uebliches Jahr 2024, noch hoechstens zwei Jahre alt: nicht zeigen
+        // usual year 2024, still at most two years old: do not show
         assertFalse(LaenderMarkt.jahrZeigen(w(2024), 2024, 2026))
         assertNull(LaenderMarkt.ueblichesJahr(Weltbank.Reihe("X", 0L, emptyMap())))
         assertNotNull(LaenderMarkt.ueblichesJahr(Weltbank.Reihe("X", 0L, mapOf("A" to w(2020)))))

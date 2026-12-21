@@ -5,19 +5,19 @@ import java.io.InputStream
 import app.tryfolio.engine.findAllSparsam
 import app.tryfolio.engine.replaceSparsam
 
-// Angaben aus dem Hauptdokument eines Jahresberichts (10-K, 20-F, 40-F), gelesen im Strom: Das HTML wird beim Lesen zu Text
-// mit Zeilen je Absatz, die Angaben des Deckblatts zum Pruefer (dei:AuditorName, AuditorFirmId, AuditorLocation, seit 2021)
-// bleiben als Marken im Text. Daraus kommen Pruefer, Amtszeit, Zweifel an der Fortfuehrung, wesentliche Schwaeche der
-// Kontrollen (Item 9A), Critical Audit Matters (Titel) und die Verfahren aus Item 3 und der Anhangangabe zu Rechtsstreit.
-// Reine Funktionen, ohne Netz.
+// Details from the main document of an annual report (10-K, 20-F, 40-F), read as a stream: while reading, the HTML becomes text
+// with lines per paragraph, the cover page details on the auditor (dei:AuditorName, AuditorFirmId, AuditorLocation, since 2021)
+// remain as marks in the text. From this come auditor, tenure, going concern doubt, material weakness of the
+// controls (Item 9A), Critical Audit Matters (titles) and the proceedings from Item 3 and the note on litigation.
+// Pure functions, without network.
 object Jahresbericht {
-    // Der Bericht ist groesser als erlaubt (gezaehlt werden Zeichen)
+    // The report is larger than allowed (characters are counted)
     class ZuGross : RuntimeException("Bericht zu gross")
 
     const val MAX_ZEICHEN = 30_000_000
 
-    // Ein Verfahren aus dem Bericht: Titel (Zwischenueberschrift), Gericht oder Behoerde, wo genannt, und das Jahr der
-    // ersten Datumsangabe im Absatz (Beginn).
+    // A proceeding from the report: title (subheading), court or agency, where named, and the year of the
+    // first date in the paragraph (start).
     @Serializable
     data class Verfahren(val titel: String, val stelle: String = "", val jahr: Int = 0)
 
@@ -26,16 +26,16 @@ object Jahresbericht {
         val pruefer: String = "",
         val pruefernr: String = "",
         val ort: String = "",
-        // Jahr, seit dem die Firma den Pruefer hat (Satz im Pruefvermerk), 0 ohne Angabe
+        // Year since which the company has had the auditor (sentence in the audit report), 0 if not stated
         val seit: Int = 0,
         val zweifel: Boolean = false,
-        // Item 9A nennt eine wesentliche Schwaeche oder nicht wirksame Kontrollen
+        // Item 9A names a material weakness or controls that are not effective
         val schwaeche: Boolean = false,
         val cams: List<String> = emptyList(),
         val verfahren: List<Verfahren> = emptyList(),
     )
 
-    // ------------------------------------------------------------ HTML zu Text im Strom
+    // ------------------------------------------------------------ HTML to text as a stream
 
     private const val M_ANF = '\u0001'
     private const val M_MITTE = '\u0002'
@@ -167,7 +167,7 @@ object Jahresbericht {
         }
     }
 
-    // Klartext des Berichts; wirft ZuGross, wenn mehr als max Zeichen kommen.
+    // Plain text of the report; throws ZuGross if more than max characters arrive.
     fun klartext(ein: InputStream, max: Int = MAX_ZEICHEN): String {
         val s = Streifer(max)
         val u = Utf8Strom(ein)
@@ -187,15 +187,15 @@ object Jahresbericht {
         return s.aus.toString()
     }
 
-    // ------------------------------------------------------------ Auswerten
+    // ------------------------------------------------------------ Evaluating
 
     private val MARKEN = Regex("\u0001(\\w+)\u0002(.*?)\u0003", RegexOption.DOT_MATCHES_ALL)
     private val ZEILE = setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
 
     private fun re(p: String) = Regex(p, ZEILE)
 
-    // Text zwischen dem laengsten Abschnitt, der mit start beginnt und vor ende endet (Inhaltsverzeichnis und Verweise
-    // liefern kurze Treffer, der echte Abschnitt ist der laengste).
+    // Text between the longest section that starts with start and ends before ende (table of contents and references
+    // yield short hits, the real section is the longest).
     private fun laengster(text: String, start: Regex, ende: Regex, max: Int = 200_000): String {
         var beste = ""
         for (m in start.findAllSparsam(text)) {
@@ -236,7 +236,7 @@ object Jahresbericht {
         )
     }
 
-    // Prueftexte: von der Ueberschrift des Vermerks bis zur Unterschrift (/s/), hoechstens 80 000 Zeichen
+    // Audit texts: from the heading of the report to the signature (/s/), at most 80 000 characters
     private fun berichte(text: String): List<String> = BERICHT_KOPF.findAllSparsam(text).map { m ->
         val rest = text.substring(m.range.last + 1, minOf(text.length, m.range.last + 80_001))
         val e = UNTERSCHRIFT.find(rest)?.range?.first ?: rest.length
@@ -255,14 +255,14 @@ object Jahresbericht {
     )
     private val CAM_NACH = re("^(?:description of the matter|critical audit matter description|why the matter is a critical audit matter)")
 
-    // Gemerkte Befunde aelterer Staende koennen Zwischenueberschriften des Vermerks als Titel enthalten ("How We Addressed"): Sie
-    // werden bei der Anzeige herausgefiltert (Runde 13, 2051).
+    // Remembered findings of older states may contain subheadings of the audit report as titles ("How We Addressed"): they
+    // are filtered out on display (round 13, 2051).
     internal fun camTitel(liste: List<String>): List<String> = liste.filter { t ->
         val k = t.trim()
         k.isNotEmpty() && !CAM_MARKE.matches(k) && !k.lowercase().startsWith("how we addressed") && !k.lowercase().startsWith("how the critical audit")
     }
 
-    // Titel der Critical Audit Matters: die Zeile (hoechstens 16 Woerter, ohne Schlusspunkt) vor einem langen Absatz
+    // Titles of the Critical Audit Matters: the line (at most 16 words, without a final period) before a long paragraph
     internal fun cams(text: String): List<String> {
         for (m in CAM_KOPF.findAllSparsam(text)) {
             var reg = text.substring(m.range.last + 1, minOf(text.length, m.range.last + 60_001))
@@ -286,7 +286,7 @@ object Jahresbericht {
         return emptyList()
     }
 
-    // ------------------------------------------------------------ Verfahren
+    // ------------------------------------------------------------ Proceedings
 
     private val KOPF_ANHANG = re(
         "^(?:note\\s*\\d{1,2}\\s*[-.:]?\\s*|\\d{1,2}\\.\\s*)(?:commitments and contingencies|legal proceedings|legal matters|litigation|contingencies|" +
@@ -355,8 +355,8 @@ object Jahresbericht {
         return aus
     }
 
-    // Verfahren aus Item 3 (nur wenn der Abschnitt mehr ist als ein Verweis auf den Anhang) und aus dem Anhang
-    // „Commitments and Contingencies“ bzw. „Legal Proceedings“ (Zwischenueberschriften). heute: laufendes Jahr.
+    // Proceedings from Item 3 (only if the section is more than a reference to the notes) and from the note
+    // „Commitments and Contingencies“ or „Legal Proceedings“ (subheadings). heute: current year.
     internal fun verfahren(text: String, heute: Int): List<Verfahren> {
         val regionen = ArrayList<String>()
         val i3 = laengster(text, ITEM3_KOPF, ITEM4)
@@ -369,7 +369,7 @@ object Jahresbericht {
             NAECHSTER_KOPF.find(reg, m.value.length)?.let { reg = reg.substring(0, it.range.first) }
             if (reg.length < 600) continue
             UNTERKOPF.find(reg)?.let { reg = reg.substring(it.range.first) }
-            // Prosa statt Zahlenspalten: wenige Ziffern
+            // Prose instead of number columns: few digits
             if (reg.count { it.isDigit() } > reg.length / 12) continue
             regionen.add(reg)
             bis = m.range.first + reg.length
@@ -386,12 +386,12 @@ object Jahresbericht {
         return aus.take(12)
     }
 
-    // Alles aus dem Text
+    // Everything from the text
     fun auswerten(text: String, heute: Int): Befund = pruefer(text).copy(verfahren = verfahren(MARKEN.replaceSparsam(text) { it.groupValues[2] }, heute))
 }
 
-// UTF-8 aus einem Byte-Strom, Zeichen fuer Zeichen (ohne java.io.Reader, den es auf iOS nicht gibt). Ungueltige Folgen und
-// Zeichen ausserhalb der Grundebene werden zu U+FFFD.
+// UTF-8 from a byte stream, character by character (without java.io.Reader, which does not exist on iOS). Invalid sequences and
+// characters outside the basic plane become U+FFFD.
 internal class Utf8Strom(private val ein: InputStream) {
     private val buf = ByteArray(32_768)
     private var n = 0
@@ -406,7 +406,7 @@ internal class Utf8Strom(private val ein: InputStream) {
         return buf[p++].toInt() and 0xFF
     }
 
-    // Naechstes Zeichen oder -1 am Ende
+    // Next character or -1 at the end
     fun lies(): Int {
         val b = byte()
         if (b < 0x80) return b

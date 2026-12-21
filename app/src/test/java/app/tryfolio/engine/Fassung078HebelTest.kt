@@ -17,18 +17,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// Hebel-Simulator: Rechnung je Tag, Zerlegung, Totalverlust, Kurve je Hebel, Zinsreihe, Texte und Platz in den Listen.
+// Leverage simulator: calculation per day, decomposition, total loss, curve per leverage, interest series, texts and place in the lists.
 class Fassung078HebelTest {
     private val h = HebelSimulator
     private val tag = 86_400_000L
     private val start = 19_000L * tag
 
-    // Kurse an aufeinanderfolgenden Kalendertagen
+    // Prices on consecutive calendar days
     private fun reihe(kurse: List<Double>) = kurse.mapIndexed { i, k -> (start + i * tag) to k }
 
     private fun ohneAlles(zins: Double = 0.0) = HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsFest = zins)
 
-    // 400 Tage mit festem Wechsel aus Anstieg und Rueckgang, im Ganzen steigend
+    // 400 days with a fixed alternation of rise and fall, rising overall
     private val wechsel = reihe((0 until 400).runningFold(100.0) { k, i -> k * if (i % 2 == 0) 1.03 else 0.975 })
 
     @Test
@@ -47,10 +47,10 @@ class Fassung078HebelTest {
         val r = 0.01
         val e = h.rechnen(reihe((0..30).map { 100.0 * (1 + r).pow(it) }), 3.0, ohneAlles())!!
         assertEquals((1 + 3 * r).pow(30), e.endMit, 1e-9)
-        // Unter einem Jahr: Rendite des Zeitraums, nicht hochgerechnet
+        // Under a year: return of the period, not extrapolated
         assertFalse(e.proJahr)
         assertEquals(e.endMit - 1, e.renditeMit, 1e-12)
-        // Stetiger Trend: mehr als Hebel mal Rendite, der Pfad bringt einen Gewinn
+        // Steady trend: more than leverage times return, the path brings a gain
         assertTrue(e.zerlegung.pfad < 0)
     }
 
@@ -66,30 +66,30 @@ class Fassung078HebelTest {
             assertEquals("Hebel $hebel", z.tatsaechlich, z.naiv - z.pfad - z.finanzierung - z.kosten, 1e-9)
             assertTrue("Hebel $hebel", z.kosten > 0)
         }
-        // Schwankender Kurs: Der Pfad kostet bei Hebel 3, die Finanzierung ebenfalls
+        // Volatile price: the path costs at leverage 3, the financing too
         val drei = h.rechnen(wechsel, 3.0, a)!!.zerlegung
         assertTrue(drei.pfad > 0)
         assertTrue(drei.finanzierung > 0)
-        // Short: Das Bargeld bringt mehr Zins, als der Aufschlag auf die geliehenen Stuecke kostet
+        // Short: the cash earns more interest than the surcharge on the borrowed shares costs
         assertTrue(h.rechnen(wechsel, -1.0, a)!!.zerlegung.finanzierung < 0)
     }
 
     @Test
     fun finanzierungUndKostenJeKalendertag() {
-        // Kurs unveraendert, Hebel 2, Zins 3,6 %: je Tag 3,6 % / 360 auf das Geliehene
+        // Price unchanged, leverage 2, interest 3.6 %: per day 3.6 % / 360 on the borrowed amount
         val flach = reihe(List(31) { 50.0 })
         val e = h.rechnen(flach, 2.0, ohneAlles(3.6))!!
         assertEquals((1 - 0.0001).pow(30), e.endMit, 1e-12)
-        // Aufschlag nur auf das Geliehene: Hebel 3 leiht das Doppelte
+        // Surcharge only on the borrowed amount: leverage 3 borrows twice as much
         val mitAufschlag = h.rechnen(flach, 3.0, HebelSimulator.Annahmen(aufschlag = 1.8, kosten = 0.0, zinsFest = 0.0))!!
         assertEquals((1 - 2 * 0.018 / 360).pow(30), mitAufschlag.endMit, 1e-12)
-        // Kosten auf den ganzen Wert, Tage durch 365
+        // Costs on the whole value, days divided by 365
         val mitKosten = h.rechnen(flach, 2.0, HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.73, zinsFest = 0.0))!!
         assertEquals((1 - 0.0073 / 365).pow(30), mitKosten.endMit, 1e-12)
-        // Wochenende: drei Kalendertage zwischen zwei Kursen zaehlen dreifach
+        // Weekend: three calendar days between two prices count threefold
         val luecke = (0..30).map { (start + it * 3 * tag) to 50.0 }
         assertEquals((1 - 0.0003).pow(30), h.rechnen(luecke, 2.0, ohneAlles(3.6))!!.endMit, 1e-12)
-        // Unter Hebel 1 bringt das Bargeld Zins
+        // Below leverage 1 the cash earns interest
         assertTrue(h.rechnen(flach, 0.0, ohneAlles(3.6))!!.endMit > 1.0)
     }
 
@@ -102,9 +102,9 @@ class Fassung078HebelTest {
         assertEquals(-1.0, e.renditeMit, 0.0)
         assertEquals(1.0, e.rueckgangMit, 0.0)
         assertEquals(0.5, e.schlimmsterTag, 1e-12)
-        // Ohne Hebel bleibt der Wert erhalten
+        // Without leverage the value is preserved
         assertEquals(0.6, e.endOhne, 1e-12)
-        // Short: ein Anstieg um die Haelfte loescht Hebel -2
+        // Short: a rise by half wipes out leverage -2
         val hoch = h.rechnen(reihe(List(15) { 100.0 } + listOf(150.0) + List(15) { 150.0 }), -2.0, ohneAlles())!!
         assertNotNull(hoch.totalverlustAm)
         assertEquals(0.5, hoch.schlimmsterTag, 1e-12)
@@ -128,7 +128,7 @@ class Fassung078HebelTest {
     fun kurveJeHebel() {
         val a = ohneAlles()
         val k = h.kurve(wechsel, a)
-        // -3 bis 5 lueckenlos in Schritten von 0,25, auch zwischen -1 und 1
+        // -3 to 5 without gaps in steps of 0.25, also between -1 and 1
         assertEquals(33, k.size)
         assertEquals(-3.0, k.first().first, 0.0)
         assertEquals(5.0, k.last().first, 0.0)
@@ -136,16 +136,16 @@ class Fassung078HebelTest {
         assertEquals(k.size, k.map { it.first }.toSet().size)
         assertTrue(h.HEBEL.all { x -> k.any { it.first == x } })
         k.zipWithNext().forEach { (p, q) -> assertEquals(0.25, q.first - p.first, 1e-12) }
-        // Hebel 1: der Kurs selbst
+        // Leverage 1: the price itself
         val eins = h.rechnen(wechsel, 1.0, a)!!
         assertEquals(eins.renditeOhne, k.first { it.first == 1.0 }.second, 1e-12)
-        // Negativer Hebel auf einen im Ganzen steigenden Kurs verliert
+        // Negative leverage on a price that rises overall loses
         assertTrue(k.first { it.first == -3.0 }.second < 0 && k.first { it.first == -1.0 }.second < 0)
-        // Jeder Punkt der Kurve ist die Rechnung mit diesem Hebel
+        // Every point of the curve is the calculation with that leverage
         k.forEach { (hebel, r) -> assertEquals(h.rechnen(wechsel, hebel, a)!!.renditeMit, r, 1e-12) }
         val b = h.bester(k)!!
         assertTrue(k.all { it.second <= b.second })
-        // Der Pfadverlust waechst mit dem Quadrat des Hebels: Das Maximum liegt hier im Inneren
+        // The path loss grows with the square of the leverage: the maximum here lies inside
         assertTrue(b.first > 0.0 && b.first < 5.0)
         assertTrue(h.kurve(wechsel.take(5), a).isEmpty())
         assertNull(h.bester(emptyList()))
@@ -157,7 +157,7 @@ class Fassung078HebelTest {
         assertNotNull(h.rechnen(wechsel.take(h.MIN_PUNKTE), 2.0))
         assertNull(h.rechnen(emptyList(), 2.0))
         assertNull(h.rechnen(wechsel, Double.NaN))
-        // Kurse ohne Wert fallen heraus, mehrere Kurse eines Tages zaehlen einmal
+        // Prices without a value are dropped, several prices of one day count once
         val mitLuecken = wechsel + listOf((start + 500 * tag) to 0.0, (start + 501 * tag) to Double.NaN)
         assertEquals(h.rechnen(wechsel, 2.0)!!.endMit, h.rechnen(mitLuecken, 2.0)!!.endMit, 0.0)
         assertEquals(wechsel.size, h.kurse(wechsel + wechsel.map { it.first + 1000 to it.second }).size)
@@ -172,7 +172,7 @@ class Fassung078HebelTest {
         assertEquals(2.5, a.zinsAm(200), 0.0)
         assertEquals(0.5, a.zinsAm(10_000), 0.0)
         assertEquals(9.0, HebelSimulator.Annahmen(zinsFest = 9.0).zinsAm(150), 0.0)
-        // Die Reihe geht in die Rechnung ein: Der mittlere Zins ist der der Kurstage
+        // The series enters the calculation: the mean interest rate is that of the price days
         val reiheZins = listOf(0L to 2.0, 19_010L to 4.0)
         val e = h.rechnen(reihe(List(21) { 10.0 }), 2.0, HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsreihe = reiheZins))!!
         assertEquals(3.0, e.zinsMittel, 1e-12)
@@ -216,18 +216,18 @@ class Fassung078HebelTest {
         assertEquals("bis-verlauf-CH", leit.schluessel)
         assertEquals(h.bisAdresse("CH", 2015), leit.adresse(2015))
         assertNull(h.leitzins("XXX"))
-        // Jede Quelle hat eine Nennung in beiden Sprachen und eine Seite
+        // Every source has an attribution in both languages and a page
         listOf(h.DFF, h.EONIA, h.ESTR, leit).forEach { q ->
             assertTrue(q.schluessel, HebelGrenzeTexte.text(true, q.text).isNotBlank() && HebelGrenzeTexte.text(false, q.text).isNotBlank())
             assertTrue(q.schluessel, q.seite.startsWith("https://"))
         }
-        // FRED: fehlende Werte stehen als Punkt
+        // FRED: missing values appear as a dot
         val fred = h.DFF.kuerzen("observation_date,DFF\n2026-11-05,3.87\n2026-11-06,.\n2026-11-07,3.87\n2026-11-08,3.62\n")!!
         assertEquals(listOf(java.time.LocalDate.of(2026, 11, 5).toEpochDay() to 3.87, java.time.LocalDate.of(2026, 11, 8).toEpochDay() to 3.62), h.zinsLesen(fred))
         assertNull(h.fredKuerzen("<html></html>"))
         val ezb = h.ESTR.kuerzen("KEY,FREQ,BENCHMARK_ITEM,DATA_TYPE_EST,TIME_PERIOD,OBS_VALUE\nEST.B.X.WT,B,X,WT,2019-10-01,-0.549\nEST.B.X.WT,B,X,WT,2019-10-02,-0.551\n")!!
         assertEquals(-0.551, h.zinsLesen(ezb).last().second, 0.0)
-        // Die spaetere Reihe loest die fruehere ab ihrem ersten Tag ab
+        // The later series replaces the earlier one from its first day on
         val kette = h.verketten(listOf(listOf(10L to 1.0, 20L to 2.0, 30L to 3.0), emptyList(), listOf(20L to 9.0, 40L to 8.0)))
         assertEquals(listOf(10L to 1.0, 20L to 9.0, 40L to 8.0), kette)
         assertTrue(h.verketten(emptyList()).isEmpty())
@@ -243,12 +243,12 @@ class Fassung078HebelTest {
             val e = HebelGrenzeTexte.text(false, k)
             assertTrue(k, d.isNotBlank() && e.isNotBlank())
             assertEquals(k, platz.findAll(d).map { it.value }.toSet(), platz.findAll(e).map { it.value }.toSet())
-            // Keine Gedankenstriche, keine Fragen
+            // No dashes, no questions
             listOf(d, e).forEach { t -> assertFalse(k, t.contains('–') || t.contains('—') || t.contains('?') || t.contains(" - ")) }
         }
         assertEquals("Aus 1.000 € mit Hebel 2", HebelGrenzeTexte.text(true, "h.kern.titel", listOf("1.000 €", "2")))
         assertEquals("", HebelGrenzeTexte.text(true, "gibt.es.nicht"))
-        // Kennzeichnung als Modell und Rueckblick
+        // Labelling as a model and a look back
         assertTrue(HebelGrenzeTexte.text(true, "h.hinweis").contains("historisch und hypothetisch"))
         assertTrue(HebelGrenzeTexte.text(false, "h.hinweis").contains("historical and hypothetical"))
         assertTrue(HebelGrenzeTexte.text(true, "h.kurve.satz").contains("Rückblick"))
@@ -265,7 +265,7 @@ class Fassung078HebelTest {
             assertFalse(s.ptSubtitle(name).contains('?'))
             assertTrue(s.toolTitle(StockTool.HEBEL.name) != StockTool.HEBEL.name && s.toolSubtitle(StockTool.HEBEL.name).isNotBlank())
         }
-        // Auf der Wertpapierseite bei jedem Wert, nach den Werkzeugen zur eigenen Position
+        // On the security page for every security, after the tools for one's own position
         AssetType.entries.forEach { assertEquals(StockTool.HEBEL, toolsFor(it, false, null).last()) }
         assertEquals(StockTool.SELL_TAX, toolsFor(AssetType.STOCK, true, null).first())
     }

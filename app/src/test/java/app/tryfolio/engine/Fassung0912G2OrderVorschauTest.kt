@@ -13,14 +13,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Agent G2, 09.12.: Vorher-Nachher-Rechnung im Orderblatt.
+// Agent G2, 09.12.: before/after calculation in the order sheet.
 class Fassung0912G2OrderVorschauTest {
 
     private fun vp(sym: String, qty: Double, preis: Double) =
         ValuedPosition(Position(sym, sym, sym, qty, preis, 0L), preis, preis)
 
     @Test fun gewichtKauf() {
-        // Depot 10.000 (7.000 Wertpapiere, 3.000 Guthaben), Position 1.000, Kauf fuer 1.000 plus 1 Euro Gebuehr
+        // Portfolio 10,000 (7,000 securities, 3,000 balance), position 1,000, purchase for 1,000 plus 1 euro fee
         val g = OrderVorschau0912.gewicht(10_000.0, 1_000.0, 1_000.0, kauf = true)!!
         assertEquals(10.0, g.vorher, 1e-9)
         assertEquals(2_000.0 / 9_999.0 * 100.0, g.nachher, 1e-9)
@@ -31,9 +31,9 @@ class Fassung0912G2OrderVorschauTest {
         val v = OrderVorschau0912.gewicht(10_000.0, 2_000.0, 500.0, kauf = false)!!
         assertEquals(20.0, v.vorher, 1e-9)
         assertEquals(1_500.0 / 9_999.0 * 100.0, v.nachher, 1e-9)
-        // Alles verkauft: nachher 0, nie negativ, auch wenn der Gegenwert die Position leicht uebersteigt
+        // Everything sold: afterwards 0, never negative, even if the proceeds slightly exceed the position
         assertEquals(0.0, OrderVorschau0912.gewicht(10_000.0, 500.0, 600.0, kauf = false)!!.nachher, 1e-9)
-        // Neue Position: vorher 0
+        // New position: before 0
         assertEquals(0.0, OrderVorschau0912.gewicht(10_000.0, 0.0, 1_000.0, kauf = true)!!.vorher, 1e-9)
     }
 
@@ -45,7 +45,7 @@ class Fassung0912G2OrderVorschauTest {
     }
 
     @Test fun renditeKauf() {
-        // A: 6.000 mit 2 %, B: 4.000 mit 0 %; Kauf von B fuer 2.000 (zahlt 3 %)
+        // A: 6,000 with 2 %, B: 4,000 with 0 %; purchase of B for 2,000 (pays 3 %)
         val posten = listOf(Posten("A", 6_000.0, 2.0), Posten("B", 4_000.0, 3.0))
         val r = OrderVorschau0912.depotRendite(posten, "B", 3.0, 2_000.0, kauf = true)!!
         assertEquals((6_000 * 2.0 + 4_000 * 3.0) / 10_000.0, r.vorher, 1e-9)
@@ -57,7 +57,7 @@ class Fassung0912G2OrderVorschauTest {
         val posten = listOf(Posten("A", 6_000.0, 2.0), Posten("B", 4_000.0, 3.0))
         val v = OrderVorschau0912.depotRendite(posten, "B", 3.0, 4_000.0, kauf = false)!!
         assertEquals(2.0, v.nachher, 1e-9)
-        // Neuer Wert im Depot: vorher nur die Rendite der anderen
+        // New security in the portfolio: before only the yield of the others
         val n = OrderVorschau0912.depotRendite(posten.take(1), "C", 4.0, 1_000.0, kauf = true)!!
         assertEquals(2.0, n.vorher, 1e-9)
         assertEquals((6_000 * 2.0 + 1_000 * 4.0) / 7_000.0, n.nachher, 1e-9)
@@ -66,7 +66,7 @@ class Fassung0912G2OrderVorschauTest {
     @Test fun renditeNurMitDividendeUndBekannten() {
         val posten = listOf(Posten("A", 6_000.0, 2.0))
         assertNull(OrderVorschau0912.depotRendite(posten, "B", 0.0, 1_000.0, true))
-        // Unbekannte Rendite zaehlt weder im Zaehler noch im Nenner
+        // Unknown yield counts neither in the numerator nor in the denominator
         val mitLuecke = listOf(Posten("A", 6_000.0, 2.0), Posten("X", 50_000.0, null))
         val r = OrderVorschau0912.depotRendite(mitLuecke, "B", 4.0, 6_000.0, true)!!
         assertEquals(2.0, r.vorher, 1e-9)
@@ -77,7 +77,7 @@ class Fassung0912G2OrderVorschauTest {
         val vor = listOf(GruppeAnteil("Technologie", 22.0), GruppeAnteil("Banken", 30.0), GruppeAnteil("", 48.0, istSonstige = true))
         val nach = listOf(GruppeAnteil("Technologie", 27.0), GruppeAnteil("Banken", 28.5), GruppeAnteil("", 44.5, istSonstige = true))
         val a = OrderVorschau0912.aufteilung(vor, nach)
-        // Eigene Gruppe: die mit der groessten Aenderung; die groesste (Banken) ist eine andere und aendert sich
+        // Own group: the one with the largest change; the largest one (banks) is a different one and changes
         assertEquals("Technologie", a.eigene!!.name)
         assertEquals(22.0, a.eigene!!.vorher, 1e-9)
         assertEquals(27.0, a.eigene!!.nachher, 1e-9)
@@ -85,14 +85,14 @@ class Fassung0912G2OrderVorschauTest {
     }
 
     @Test fun groessteGruppeNurWennAndereUndGeaendert() {
-        // Die eigene Gruppe ist zugleich die groesste: keine zweite Zeile
+        // The own group is also the largest: no second row
         val a = OrderVorschau0912.aufteilung(
             listOf(GruppeAnteil("Technologie", 30.0), GruppeAnteil("Banken", 20.0)),
             listOf(GruppeAnteil("Technologie", 36.0), GruppeAnteil("Banken", 20.0)),
         )
         assertEquals("Technologie", a.eigene!!.name)
         assertNull(a.groesste)
-        // Die groesste Gruppe aendert sich nicht (gleicher Wert auf eine Stelle): keine zweite Zeile
+        // The largest group does not change (same value to one decimal): no second row
         val b = OrderVorschau0912.aufteilung(
             listOf(GruppeAnteil("Technologie", 10.0), GruppeAnteil("Banken", 40.0)),
             listOf(GruppeAnteil("Technologie", 15.0), GruppeAnteil("Banken", 40.02)),
@@ -125,17 +125,17 @@ class Fassung0912G2OrderVorschauTest {
             "AAA" to Stamm("AAA", "Alpha Inc.", land = "USA", branche = "Technologie"),
             "BBB" to Stamm("BBB", "Beta AG", land = "Deutschland", branche = "Banken"),
         )
-        // Depot: 3 Werte zu je 1.000 und 7.000 Guthaben = 10.000; Kauf von 500 in Alpha
+        // Portfolio: 3 securities of 1,000 each and 7,000 balance = 10,000; purchase of 500 in Alpha
         val vorher = listOf(vp("AAA", 10.0, 100.0), vp("BBB", 10.0, 100.0), vp("CCC", 10.0, 100.0))
         val nachher = listOf(vp("AAA", 15.0, 100.0), vp("BBB", 10.0, 100.0), vp("CCC", 10.0, 100.0))
         val v = DepotDurchschau085.berechnen(vorher, emptyMap(), stammNachSymbol = stamm)
         val n = DepotDurchschau085.berechnen(nachher, emptyMap(), stammNachSymbol = stamm)
         val d = OrderVorschau0912.durchschau(v, n, 10_000.0, 9_999.0)
-        // Technologie 1.000 / 10.000 = 10 % auf 1.500 / 9.999 = 15,0 %: wie "Anteil am Depot"
+        // Technology 1,000 / 10,000 = 10 % to 1,500 / 9,999 = 15.0 %: like "Anteil am Depot" (share of portfolio)
         assertEquals("Technologie", d.branche.eigene!!.name)
         assertEquals(10.0, d.branche.eigene!!.vorher, 1e-9)
         assertEquals(1_500.0 / 9_999.0 * 100.0, d.branche.eigene!!.nachher, 1e-9)
-        // Banken (1.000) ist nicht die groesste Gruppe nach der Order und aendert sich auf eine Stelle nicht
+        // Banks (1,000) is not the largest group after the order and does not change to one decimal
         assertNull(d.branche.groesste)
         assertEquals("USA", d.land.eigene!!.name)
         assertFalse(d.ohneEtfBestand)

@@ -31,10 +31,10 @@ import app.tryfolio.i18n.S
 import app.tryfolio.rollen
 import kotlin.math.abs
 
-// Rollen eines verkauften Puts unter Druck (0.78), auf der Seite der Position: Kurs gegen Basispreis, darunter je
-// Vorschlag aus der Optionskette der neue Put mit Nettopraemie und neuer Praemie, im Geld dazu der gedeckte Call fuer
-// den Fall der Andienung. Die Kette wird erst geholt, wenn der Kurs nahe am Basispreis oder darunter steht. Gerollt
-// wird in einem Zug (Rueckkauf und Neuverkauf, beide oder keiner); Beine einer Strategie werden nur angezeigt.
+// Rolling a sold put under pressure (0.78), on the position's page: price against strike, below it per
+// proposal from the option chain the new put with net premium and new premium, when in the money also the covered call for
+// the case of assignment. The chain is fetched only when the price is near the strike or below it. Rolling is done
+// in one go (buyback and new sale, both or neither); legs of a strategy are only displayed.
 @Composable
 internal fun RollHelferAbschnitt(state: AppState, account: Account, vp: ValuedPosition, onGerollt: () -> Unit) {
     val p = vp.position
@@ -51,7 +51,7 @@ internal fun RollHelferAbschnitt(state: AppState, account: Account, vp: ValuedPo
         val basis = StillhalterKetten.karte[d.underlying]?.takeIf { jetzt - it.first < StillhalterKetten.FRIST_MS }?.second
             ?: runCatching { state.market.optionskette(d.underlying) }.getOrNull()?.also { StillhalterKetten.karte[d.underlying] = System.currentTimeMillis() to it }
             ?: return@LaunchedEffect
-        // Die Kette reicht bei Werten mit Wochenoptionen nicht bis zur neuen Laufzeit: die fehlenden Termine nachladen
+        // For securities with weekly options the chain does not reach the new term: reload the missing dates
         val termine = runCatching { state.market.optionsTermine(d.underlying) }.getOrNull().orEmpty()
         val fehlend = RollHelfer.fehlendeTermine(termine, basis.second.mapTo(HashSet()) { it.verfall }, d.expiry / 86_400_000L, jetzt / 1000)
         val dazu = fehlend.flatMap { t -> runCatching { state.market.optionsTermin(d.underlying, t) }.getOrNull().orEmpty() }
@@ -59,7 +59,7 @@ internal fun RollHelferAbschnitt(state: AppState, account: Account, vp: ValuedPo
     }
     val k = kette ?: return
     if (!unterDruck) return
-    // Fehlt der verkaufte Kontrakt in der Kette, gilt der Briefkurs des Depots in der Handelswaehrung
+    // If the sold contract is missing from the chain, the portfolio's ask price in the trading currency applies
     val ersatz = state.bidAsk(d.underlying, d).second.let { if (q.fx > 0 && it > 0) it / q.fx else null }
     val e = remember(k, d.id, ersatz != null) {
         RollHelfer.rechnen(k.first, d.strike, d.expiry / 86_400_000L, k.second, System.currentTimeMillis() / 1000, ersatz)

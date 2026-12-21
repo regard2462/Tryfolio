@@ -1,5 +1,5 @@
-/* texte-en.js - englische Oberflaechentexte des Finanzwissen-Bereichs.
-   Schluessel ist der deutsche Text im Code (K.t), Wert die englische Fassung. */
+/* texte-en.js - English UI texts of the financial knowledge area.
+   The key is the German text in the code (K.t), the value the English version. */
 window.TEXTE_EN = {
 "Verteilung der Endwerte, Anzahl der Läufe": "Distribution of final values, number of runs",
 "USA": "USA",

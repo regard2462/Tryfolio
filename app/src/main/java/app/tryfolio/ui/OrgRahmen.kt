@@ -5,9 +5,9 @@ import app.tryfolio.engine.OrgGrafik.KantenArt
 import app.tryfolio.engine.OrgGrafik.KnotenArt
 import app.tryfolio.i18n.GrafikRahmenTexte
 
-// Rahmen der SVG-Organigramme: Titel (was und fuer wen), Stand, Quelle, Legende nur mit dem, was im Bild vorkommt, Hinweise zu den Zahlen.
+// Frame of the SVG org charts: title (what and for whom), date, source, legend only with what occurs in the image, notes on the numbers.
 
-// stand: Datum der Daten (leer unbekannt), erstellt: Tag des Exports
+// stand: date of the data (empty if unknown), erstellt: day of the export
 internal class OrgRahmenAngaben(
     val titel: String, val untertitel: String?, val stand: String, val erstellt: String, val quelle: String?, val hinweise: List<String> = emptyList(),
 )

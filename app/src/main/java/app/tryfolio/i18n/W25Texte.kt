@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Nachbesserung vom 25.11.2026: Reiter News in der Watchlist. Ein Schlüssel je Text.
+// Texts of the rework of 25.11.2026: News tab in the watchlist. One key per text.
 internal object W25Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

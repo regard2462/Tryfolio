@@ -13,7 +13,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// B40: künstliche ISIN der Hebelprodukte (ZZTRY, Prüfziffer nach ISO 6166) und Hebelprodukte auf der Watchlist.
+// B40: artificial ISIN of the leveraged products (ZZTRY, check digit per ISO 6166) and leveraged products on the watchlist.
 class Fassung084B40HebelWatchlistTest {
 
     private val now = 1_800_000_000_000L
@@ -25,7 +25,7 @@ class Fassung084B40HebelWatchlistTest {
 
     private fun ko(): Derivative = Derivatives.knockout("NVDA", "NVIDIA", 200.0, "USD", true, 5.0, now)
 
-    // Zweite, unabhängige Prüfziffer: Luhn von links gerechnet, Parität nach der Länge der Ziffernfolge
+    // second, independent check digit: Luhn computed from the left, parity by the length of the digit sequence
     private fun luhnOk(isin: String): Boolean {
         val z = isin.map { if (it.isDigit()) it.toString() else (it - 'A' + 10).toString() }.joinToString("")
         var s = 0
@@ -53,13 +53,13 @@ class Fassung084B40HebelWatchlistTest {
             assertEquals(Wertsuche.Art.ISIN, Wertsuche.auswerten(i).art)
             assertTrue(Derivatives.istAppIsin(i))
         }
-        // Dieselbe Kennung gibt dieselbe ISIN, verschiedene Produkte geben verschiedene
+        // the same identifier gives the same ISIN, different products give different ones
         assertEquals(alle.map { it.id }.distinct().size, isins.distinct().size)
         assertEquals(Derivatives.isinFor(alle[0]), Derivatives.isin(alle[0].id))
     }
 
     @Test fun isinFestePruefwerte() {
-        // Erwartung unabhängig in Python gerechnet (FNV-1a, Mischung, Basis 34, Luhn)
+        // expectation computed independently in Python (FNV-1a, mixing, base 34, Luhn)
         assertEquals("ZZTRYTMQKWN4", Derivatives.isin("CALL|AAPL|2000000|20442|10"))
         assertEquals("ZZTRY2N6K934", Derivatives.isin("KO_LONG|SAP.DE|1500000|0|1"))
         assertEquals("ZZTRYP808H62", Derivatives.isin("PUT|NVDA|1800000|20500|1"))
@@ -92,7 +92,7 @@ class Fassung084B40HebelWatchlistTest {
         assertEquals(listOf("AAPL"), a.watchlisten[0].symbole)
         assertEquals(listOf(c), a.watchlisten[0].hebel)
         assertEquals(1.5, a.watchMeta.getValue(c.id).price, 0.0)
-        // Zweimal hinzufügen ändert nichts
+        // adding twice changes nothing
         assertEquals(a, Watchlisten.hebelDazu(a, c, 2.0, now))
         a = Watchlisten.hebelWeg(a, c.id)
         assertFalse(Watchlisten.hebelBeobachtet(a, c.id))
@@ -115,7 +115,7 @@ class Fassung084B40HebelWatchlistTest {
         assertEquals(setOf(c.id, k.id), a.hebelAlle.map { it.id }.toSet())
         a = Watchlisten.hebelWaehlen(a, c, 1.0, now, setOf(1))
         assertEquals(setOf(1), Watchlisten.listenMit(a, c.id))
-        // Erste Liste löschen: die zweite rückt auf und bringt ihre Produkte mit
+        // delete the first list: the second moves up and brings its products with it
         val b = Watchlisten.loeschen(a, 0)
         assertEquals(1, b.watchlisten.size)
         assertEquals(setOf(c.id, k.id), b.watchlisten[0].hebel.map { it.id }.toSet())
@@ -148,12 +148,12 @@ class Fassung084B40HebelWatchlistTest {
     @Test fun knockoutBleibtNachErholung() {
         val k = ko()
         var a = Watchlisten.hebelDazu(Account(), k, 1.0, now)
-        // Basiswert fällt unter die Schwelle
+        // underlying falls below the barrier
         val tief = quote(k.barrier * 0.85 * 0.9)
         a = Watchlisten.hebelPflegen(a, mapOf("NVDA" to tief), now)
         val d = a.watchlisten[0].hebel.single()
         assertTrue(d.isKnockedOut)
-        // Erholung: das Produkt bleibt ausgeknockt, der Preis ist der Restwert
+        // recovery: the product stays knocked out, the price is the residual value
         val hoch = quote(200.0 * 0.85)
         assertSame(a, Watchlisten.hebelPflegen(a, mapOf("NVDA" to hoch), now + 1000))
         val r = Watchlisten.hebelQuote(d, mapOf("NVDA" to hoch), now, 0.03, "x")!!
@@ -174,7 +174,7 @@ class Fassung084B40HebelWatchlistTest {
         val s = Watchlisten.hebelSplit(a, "NVDA", 10.0, now + 86_400_000L).watchlisten[0].hebel.single()
         assertEquals(c.strike / 10.0, s.strike, 1e-9)
         assertEquals(c.ratio / 10.0, s.ratio, 1e-9)
-        // Ein Split vor dem Beobachten gilt nicht, ein anderer Basiswert auch nicht
+        // a split before observing does not apply, nor does another underlying
         assertSame(a, Watchlisten.hebelSplit(a, "NVDA", 10.0, now - 1))
         assertSame(a, Watchlisten.hebelSplit(a, "AAPL", 10.0, now + 86_400_000L))
     }

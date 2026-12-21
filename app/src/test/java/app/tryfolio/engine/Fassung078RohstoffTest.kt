@@ -13,13 +13,13 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Rohstoffe: Fuer und Wider aus Messgroessen, Signale aus dem Kurs, ETF fuer den Optionshandel, Terminkurve und die Datei
-// Oel weltweit.
+// Commodities: pros and cons from measures, signals from the price, ETF for options trading, futures curve and the file
+// on oil worldwide.
 class Fassung078RohstoffTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
-    // Tagesreihe: tage Werte, linear von a nach b, endet am Tag ende
+    // Daily series: tage values, linear from a to b, ends on day ende
     private fun reihe(tage: Int, a: Double, b: Double, ende: Long = 20_000L): List<Pair<Long, Double>> =
         (0 until tage).map { i -> ende - (tage - 1 - i) to a + (b - a) * i / (tage - 1) }
 
@@ -29,28 +29,28 @@ class Fassung078RohstoffTest {
         alleSchluessel.forEach { k ->
             assertNotNull(k, RohstoffWaage.gruppe(k))
             assertTrue(k, RohstoffWaage.treiber(k).size >= 2)
-            // Dollar und Trend gelten ueberall
+            // Dollar and trend apply everywhere
             assertTrue(k, Treiber.DOLLAR in RohstoffWaage.treiber(k) && Treiber.TREND in RohstoffWaage.treiber(k))
         }
-        // Fonds auf Minenaktien sind kein Rohstoff mit eigenem Preis
+        // Funds on mining stocks are not a commodity with its own price
         assertNull(RohstoffWaage.gruppe("MINEN"))
         assertTrue(RohstoffWaage.treiber("MINEN").isEmpty())
-        // Jeder Schluessel aus Rohstoffe ist abgedeckt
+        // Every key from Rohstoffe is covered
         listOf("GC=F", "SI=F", "PL=F", "PA=F", "BZ=F", "CL=F", "NG=F", "HG=F", "ZW=F", "ZC=F", "KC=F", "CC=F", "SB=F", "XDBC.DE").forEach {
             assertTrue(it, Rohstoffe.schluessel(it) in alleSchluessel)
         }
         assertEquals(3, RohstoffWaage.gewicht("GOLD", Treiber.REALZINS))
         assertEquals(2, RohstoffWaage.gewicht("SILBER", Treiber.REALZINS))
         assertEquals(3, RohstoffWaage.gewicht("OEL", Treiber.LAGER))
-        // Jeder Markt der Positionierung, den die Waage nennt, steht im Archiv der CFTC
+        // Every market of the positioning that the balance scale names is in the CFTC archive
         alleSchluessel.mapNotNull { RohstoffWaage.cotMarkt(it) }.forEach { m -> assertTrue(m, Positionierung.MAERKTE.any { it.first == m }) }
     }
 
     @Test fun goldRealzinsDollarSpekulantenTrend() {
         val e = Eingaben(
-            // Realzins von 2,10 auf 1,80: faellt um 0,30 Punkte
+            // Real interest rate from 2.10 to 1.80: falls by 0.30 points
             realzins = reihe(100, 2.10, 1.80).let { r -> r.dropLast(64) + reihe(64, 2.10, 1.80) },
-            // Dollar-Index von 100 auf 103: plus 3 %
+            // Dollar index from 100 to 103: plus 3 %
             dollar = reihe(64, 100.0, 103.0),
             positionRang = 95, positionAnteil = 41.0, positionStand = 1_700_000_000_000L,
             kurse = reihe(300, 1000.0, 1300.0),
@@ -64,10 +64,10 @@ class Fassung078RohstoffTest {
         assertEquals(3.0, p.getValue(Treiber.DOLLAR).vergleich, 1e-9)
         assertEquals(Richtung.BELASTET, p.getValue(Treiber.POSITIONIERUNG).richtung)
         assertEquals(Richtung.STUETZT, p.getValue(Treiber.TREND).richtung)
-        // Ohne Messung kein Punkt: Inflationserwartung fehlt, Saison braucht zehn Jahre
+        // Without a measurement no point: inflation expectation missing, season needs ten years
         assertFalse(Treiber.INFLATION in p)
         assertFalse(Treiber.SAISON in p)
-        // Waage: dafuer Realzins 3 + Trend 2, dagegen Dollar 2 + Spekulanten 2
+        // Balance scale: in favour real rate 3 + trend 2, against dollar 2 + speculators 2
         val w = RohstoffWaage.waage(p.values.toList())!!
         assertEquals(5.0, w.dafuer, 1e-9)
         assertEquals(4.0, w.dagegen, 1e-9)
@@ -81,7 +81,7 @@ class Fassung078RohstoffTest {
         assertEquals(Richtung.NEUTRAL, realzins(-0.14))
         assertEquals(Richtung.NEUTRAL, realzins(0.14))
         assertEquals(Richtung.BELASTET, realzins(0.15))
-        // Zu kurze Reihe: kein Punkt
+        // Series too short: no point
         assertTrue(RohstoffWaage.auswerten("GOLD", Eingaben(realzins = reihe(63, 2.0, 1.0))).isEmpty())
         fun rang(r: Int) = RohstoffWaage.auswerten("KUPFER", Eingaben(positionRang = r)).single().richtung
         assertEquals(Richtung.BELASTET, rang(90))
@@ -103,24 +103,24 @@ class Fassung078RohstoffTest {
         assertEquals(Richtung.BELASTET, opec(2.0))
         assertEquals(Richtung.STUETZT, opec(-2.0))
         assertEquals(Richtung.NEUTRAL, opec(1.0))
-        // Nur neutrale Punkte: keine Waage
+        // Only neutral points: no balance scale
         assertNull(RohstoffWaage.waage(RohstoffWaage.auswerten("OEL", Eingaben(opecPlus = RohstoffWaage.Messung(36.0, 1.0, 0L)))))
     }
 
     @Test fun ensoWirktJeRohstoffVerschieden() {
-        // El Nino: Kaffee eher hoeher, Erdgas eher tiefer, Mais ohne bekannte Wirkung
+        // El Nino: coffee rather higher, natural gas rather lower, corn without a known effect
         assertEquals(Richtung.STUETZT, RohstoffWaage.auswerten("KAFFEE", Eingaben(ensoPhase = 1, ensoIndex = 1.2)).single().richtung)
         assertEquals(Richtung.BELASTET, RohstoffWaage.auswerten("GAS", Eingaben(ensoPhase = 1, ensoIndex = 1.2)).single().richtung)
         assertTrue(RohstoffWaage.auswerten("MAIS", Eingaben(ensoPhase = 1, ensoIndex = 1.2)).isEmpty())
-        // La Nina: Mais eher hoeher; neutral: kein Punkt
+        // La Nina: corn rather higher; neutral: no point
         assertEquals(Richtung.STUETZT, RohstoffWaage.auswerten("MAIS", Eingaben(ensoPhase = -1, ensoIndex = -0.9)).single().richtung)
         assertTrue(RohstoffWaage.auswerten("MAIS", Eingaben(ensoPhase = 0)).isEmpty())
-        // Gold kennt den Treiber nicht
+        // Gold does not know the driver
         assertTrue(RohstoffWaage.auswerten("GOLD", Eingaben(ensoPhase = 1)).isEmpty())
     }
 
     @Test fun saisonAusDerEigenenGeschichte() {
-        // Zwoelf Jahre Monatsenden: jeder November plus 2 %, jeder andere Monat minus 0,1 %
+        // Twelve years of month ends: every November plus 2 %, every other month minus 0.1 %
         val tage = ArrayList<Pair<Long, Double>>()
         var kurs = 100.0
         var d = LocalDate.of(2013, 12, 31)
@@ -128,7 +128,7 @@ class Fassung078RohstoffTest {
         while (d.isBefore(LocalDate.of(2026, 1, 31))) {
             d = d.plusDays(1).withDayOfMonth(1).plusMonths(1).minusDays(1)
             kurs *= if (d.monthValue == 11) 1.02 else 0.999
-            // Zwei Kurse je Monat, damit die Reihe lang genug ist
+            // Two prices per month, so that the series is long enough
             tage += d.minusDays(10).toEpochDay() to kurs
             tage += d.toEpochDay() to kurs
         }
@@ -141,12 +141,12 @@ class Fassung078RohstoffTest {
         assertEquals(Richtung.STUETZT, p.richtung)
         val mai = RohstoffWaage.auswerten("WEIZEN", Eingaben(kurse = tage, heute = LocalDate.of(2026, 5, 12).toEpochDay())).single { it.treiber == Treiber.SAISON }
         assertEquals(Richtung.BELASTET, mai.richtung)
-        // Weniger als zehn Jahre: kein Punkt
+        // Fewer than ten years: no point
         assertNull(RohstoffWaage.saison(tage.takeLast(150), nov))
     }
 
     @Test fun signaleAusDemKurs() {
-        // Stetig steigend: am Jahreshoch, Durchbruch nach oben, ueber der 200-Tage-Linie
+        // Steadily rising: at the yearly high, breakout upwards, above the 200-day line
         val s = RohstoffWaage.kurssignale(reihe(300, 100.0, 160.0))!!
         assertEquals(1, s.durchbruch)
         assertEquals(0.0, s.hoch, 1e-9)
@@ -154,17 +154,17 @@ class Fassung078RohstoffTest {
         assertTrue(RohstoffWaage.amHoch(s) && !RohstoffWaage.amTief(s))
         assertNotNull(s.vola)
         assertNotNull(s.volaJahr)
-        // Fallend: Durchbruch nach unten, am Tief
+        // Falling: breakout downwards, at the low
         val f = RohstoffWaage.kurssignale(reihe(300, 160.0, 100.0))!!
         assertEquals(-1, f.durchbruch)
         assertTrue(RohstoffWaage.amTief(f) && f.trend!! < 0)
-        // Seitwaerts mit Ruecksetzer am Ende: kein Durchbruch
+        // Sideways with a pullback at the end: no breakout
         val seit = reihe(60, 100.0, 100.0).mapIndexed { i, (t, v) -> t to v + (i % 5) }
         assertEquals(0, RohstoffWaage.kurssignale(seit)!!.durchbruch)
-        // Kurze Reihe: Trend fehlt, zu kurz fuer alles: null
+        // Short series: trend missing, too short for everything: null
         assertNull(RohstoffWaage.kurssignale(reihe(50, 1.0, 2.0))!!.trend)
         assertNull(RohstoffWaage.kurssignale(reihe(10, 1.0, 2.0)))
-        // Schwankung zuletzt viel hoeher als im Jahr
+        // Volatility lately much higher than over the year
         val ruhig = reihe(280, 100.0, 100.5)
         val wild = (0 until 21).map { i -> 20_001L + i to if (i % 2 == 0) 100.0 else 110.0 }
         assertEquals(1, RohstoffWaage.volaLage(RohstoffWaage.kurssignale(ruhig + wild)!!))
@@ -180,16 +180,16 @@ class Fassung078RohstoffTest {
         assertEquals("UNG", RohstoffHandel.etf("NG=F")!!.kuerzel)
         assertEquals("CPER", RohstoffHandel.etf("HG=F")!!.kuerzel)
         assertEquals(RohstoffHandel.Art.TERMIN, RohstoffHandel.etf("CL=F")!!.art)
-        // Ohne ETF mit Optionen: kein Abschnitt
+        // Without an ETF with options: no section
         assertNull(RohstoffHandel.etf("KC=F"))
         assertNull(RohstoffHandel.etf("CC=F"))
         assertNull(RohstoffHandel.etf("IS0E.DE"))
         assertNull(RohstoffHandel.etf("AAPL"))
-        // Jedes ETF-Kuerzel ist eines, das die Optionsquelle direkt nimmt (Buchstaben ohne Boersenzusatz)
+        // Every ETF symbol is one the options source takes directly (letters without exchange suffix)
         listOf("GC=F", "SI=F", "PL=F", "PA=F", "CL=F", "BZ=F", "NG=F", "HG=F", "ZW=F", "ZC=F", "SB=F", "XDBC.DE").forEach {
             assertTrue(it, Regex("^[A-Z]{1,5}$").matches(RohstoffHandel.etf(it)!!.kuerzel))
         }
-        // Terminkontrakte nur fuer Kurse, die selbst Terminkontrakte sind
+        // Futures only for prices that are themselves futures
         assertEquals("GCZ26.CMX", RohstoffHandel.termin("GC=F")!!.let { Eingepreist.kontrakte(it.wurzel, it.boerse, 2026, 12, 1).single().symbol })
         assertEquals("KCH27.NYB", RohstoffHandel.termin("KC=F")!!.let { Eingepreist.kontrakte(it.wurzel, it.boerse, 2027, 3, 1).single().symbol })
         assertNull(RohstoffHandel.termin("4GLD.DE"))
@@ -200,7 +200,7 @@ class Fassung078RohstoffTest {
 
     @Test fun terminkurveMitAbstandZumKurs() {
         fun k(j: Int, m: Int) = Eingepreist.Kontrakt(j, m, "X")
-        // Contango: spaetere Lieferung teurer
+        // Contango: later delivery more expensive
         val kurve = listOf(k(2026, 12) to 4000.0, k(2027, 2) to 4040.0, k(2027, 6) to 4120.0)
         val z = RohstoffHandel.zeilen(kurve, 4000.0)
         assertEquals(3, z.size)
@@ -208,9 +208,9 @@ class Fassung078RohstoffTest {
         assertNull(z[0].aufsJahr)
         assertEquals(1.0, z[1].abstand, 1e-9)
         assertEquals(3.0, z[2].abstand, 1e-9)
-        // Sechs Monate, 3 %: rund 5,9 % aufs Jahr (logarithmisch), positiv fuer Contango
+        // Six months, 3 %: about 5.9 % annualised (logarithmic), positive for contango
         assertEquals(Math.log(1.03) * 200, z[2].aufsJahr!!, 1e-9)
-        // Fuer die Waage zaehlt Backwardation positiv
+        // For the balance scale backwardation counts positive
         assertTrue(RohstoffHandel.spanne(kurve)!! < 0)
         assertTrue(RohstoffHandel.spanne(listOf(k(2026, 12) to 70.0, k(2027, 3) to 68.0))!! > 0)
         assertNull(RohstoffHandel.spanne(kurve.take(1)))
@@ -222,32 +222,32 @@ class Fassung078RohstoffTest {
         assertEquals(d.istMonat - d.abMonat + 1, d.monate)
         assertTrue(d.monate >= 36)
         assertEquals(7, d.foerderung.gruppen.size)
-        // Die Regionen ergeben in jedem Monat die Welt
+        // The regions add up to the world in every month
         for (i in 0 until d.monate) {
             val summe = d.foerderung.gruppen.sumOf { it.w[i]!! }
             assertEquals("Monat $i", d.foerderung.welt[i]!!, summe, 0.02)
         }
-        // Jede Region traegt mindestens ihre aufgefuehrten Laender
+        // Every region carries at least its listed countries
         d.foerderung.gruppen.forEach { g -> assertTrue(g.id, OelWelt.rest(g, d.monate - 1)!! >= 0.0) }
         val laender = d.foerderung.gruppen.flatMap { it.laender }
         assertTrue(laender.size >= 35)
         assertEquals(laender.size, laender.map { it.a2 }.distinct().size)
         listOf("US", "SA", "RU", "CN", "BR", "NO", "NG", "IR").forEach { a2 -> assertTrue(a2, laender.any { it.a2 == a2 }) }
         laender.forEach { assertTrue(it.a2, it.de.isNotBlank() && it.en.isNotBlank() && it.a2.length == 2) }
-        // Welt in plausibler Groesse (Millionen Barrel am Tag), USA groesster Foerderer der Datei
+        // World of plausible size (million barrels per day), USA the largest producer in the file
         val welt = OelWelt.wert(d.foerderung.welt)!!
         assertTrue(welt.jetzt in 90.0..120.0)
         assertNotNull(welt.aenderung)
         assertEquals("US", laender.maxByOrNull { OelWelt.wert(it.w)!!.jetzt }!!.a2)
-        // OPEC+: Rohoel je Land, die Summe der Laender ergibt die Summe der Datei
+        // OPEC+: crude oil per country, the sum of the countries gives the sum of the file
         val plus = d.rohoel.laender.filter { it.opecplus }
         assertTrue(plus.size >= 15)
         assertEquals(d.rohoel.opecplus.last()!!, plus.sumOf { it.w.last()!! }, 0.05)
         assertTrue(d.rohoel.laender.any { it.a2 == "IR" && !it.opecplus && it.opec })
-        // Verbrauch und Lager
+        // Consumption and stocks
         assertTrue(OelWelt.wert(d.verbrauch.welt)!!.jetzt in 90.0..120.0)
         assertTrue(OelWelt.wert(d.lager.oecd)!!.jetzt in 2_000.0..3_500.0)
-        // Prognose: ein volles Kalenderjahr
+        // Forecast: one full calendar year
         assertTrue(OelWelt.jahresmittel(d.prognose!!.foerderung, d.istMonat + 1).isNotEmpty())
         assertEquals(1, Datenbuendel.SCHEMA[OelWelt.DATEI])
         assertTrue(OelWelt.DATEI in Alter.dateien())
@@ -266,10 +266,10 @@ class Fassung078RohstoffTest {
         assertEquals(OelWelt.monat("2026-10"), 2026 * 12 + 9)
         assertNull(OelWelt.monat("2026-13"))
         assertEquals(LocalDate.of(2026, 10, 1).toEpochDay() * 86_400_000L, OelWelt.ms(2026 * 12 + 9))
-        // Jahresmittel nur aus vollen Jahren: Reihe ab November 2026, 14 Monate
+        // Annual averages only from full years: series from November 2026, 14 months
         val j = OelWelt.jahresmittel(listOf(1.0, 1.0) + List(12) { 3.0 }, 2026 * 12 + 10)
         assertEquals(listOf(2027 to 3.0), j)
-        // Vorgaben der OPEC+: Abweichung in Tausend Barrel am Tag
+        // OPEC+ targets: deviation in thousand barrels per day
         val text = """{"stand":"2026-11-05","ab":"2025-10","ist":"2026-10",
             "foerderung":{"welt":[1,1,1,1,1,1,1,1,1,1,1,1,1],"gruppen":[{"id":"NAHOST","w":[1,1,1,1,1,1,1,1,1,1,1,1,1]}]},
             "rohoel":{"welt":[1,1,1,1,1,1,1,1,1,1,1,1,1],"opecplus":[1,1,1,1,1,1,1,1,1,1,1,1,1],"laender":[
@@ -282,10 +282,10 @@ class Fassung078RohstoffTest {
         val e = OelWelt.erfuellung(d).single()
         assertEquals("SA", e.land.a2)
         assertEquals(92.0, e.abweichung, 1e-6)
-        // Kaputte oder unpassende Dateien
+        // Broken or unsuitable files
         assertNull(OelWelt.lesen("kaputt"))
         assertNull(OelWelt.lesen(text.replace("\"ist\":\"2026-10\"", "\"ist\":\"2026-09\"")))
-        // Boersenlager gegen den Vormonat: Vergleichstag 25 bis 45 Tage zurueck
+        // Exchange stocks against the previous month: comparison day 25 to 45 days back
         assertEquals(-20.0, OelWelt.gegenVormonat(listOf(100L to 500.0, 130L to 400.0))!!, 1e-9)
         assertNull(OelWelt.gegenVormonat(listOf(100L to 500.0, 110L to 400.0)))
         assertNull(OelWelt.gegenVormonat(emptyList()))
@@ -296,19 +296,19 @@ class Fassung078RohstoffTest {
         val k = RohstoffLageTexte.schluessel(true)
         Treiber.entries.forEach { t ->
             Richtung.entries.forEach { r ->
-                // ENSO hat keine neutrale Aussage: ohne Wirkung gibt es keinen Punkt
+                // ENSO has no neutral statement: without an effect there is no point
                 if (!(t == Treiber.ENSO && r == Richtung.NEUTRAL)) assertTrue("p.${t.name}.${r.ordinal}", "p.${t.name}.${r.ordinal}" in k)
             }
             assertTrue("m.${t.name}", "m.${t.name}" in k)
             assertTrue("w.${t.name}", "w.${t.name}" in k)
         }
         listOf("NORDAMERIKA", "SUEDAMERIKA", "EUROPA", "EURASIEN", "NAHOST", "AFRIKA", "ASIEN").forEach { assertTrue(it, "ow.r.$it" in k) }
-        // Name fuer jeden Rohstoff mit ETF
+        // Name for every commodity with an ETF
         listOf("GC=F", "SI=F", "PL=F", "PA=F", "CL=F", "BZ=F", "NG=F", "HG=F", "ZW=F", "ZC=F", "SB=F", "XDBC.DE").forEach { s ->
             assertTrue(s, "n." + Rohstoffe.schluessel(s) in k)
         }
         listOf("PHYSISCH", "TERMIN").forEach { assertTrue(it, "o.auf.$it" in k) }
-        // Platzhalter werden ersetzt, keine Gedankenstriche in den Texten
+        // Placeholders are replaced, no dashes in the texts
         assertEquals("3 dafür", RohstoffLageTexte.text(true, "k.dafuer", listOf("3")))
         assertEquals("Index 99,1  −2,3 % in 3 Monaten", RohstoffLageTexte.text(true, "m.DOLLAR", listOf("99,1", "−2,3 %")))
         assertEquals("", RohstoffLageTexte.text(true, "gibt.es.nicht", emptyList()))

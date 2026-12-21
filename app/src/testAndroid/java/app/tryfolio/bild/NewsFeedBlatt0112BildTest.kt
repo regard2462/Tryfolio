@@ -11,9 +11,9 @@ import app.tryfolio.ui.NewsFeedBlatt
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: Blatt eines eigenen Feeds in den Nachrichten mit zwei erfundenen Zugaengen. Jeder Zugang hat Umbenennen und
- * Entfernen, darunter steht das Feld fuer eine neue Adresse. Das Blatt ist ein eigenes Fenster und laesst sich hier nicht
- * zeichnen, BlattBildRahmen ist seine Form. Ohne Netz, alle Daten erfunden.
+ * Tryfolio 0.86: sheet of a custom feed in the news with two made-up accesses. Each access has rename and
+ * remove, below them is the field for a new address. The sheet is a window of its own and cannot be
+ * drawn here, BlattBildRahmen is its shape. Without network, all data made up.
  */
 class NewsFeedBlatt0112BildTest : BildTestBasis() {
 

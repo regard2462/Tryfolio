@@ -27,10 +27,10 @@ import app.tryfolio.engine.SeitenFehler
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 
-// Laedt die Artikelseite in einer Web-Ansicht und liest die Absaetze aus (siehe NewsSheet). Ausgelesen wird schon
-// waehrend des Ladens und dann alle halbe Sekunde, bis textDa gilt, nach dem Laden noch kurz fuer nachgeladene Teile.
-// Danach meldet onEnde das Ende. Mit auslesen = false zeigt die Ansicht die Seite nur.
-// onGeladen meldet den Ladezustand, leseAnfrage liest auf Tipp nur den sichtbaren Text aus der geladenen Seite.
+// Loads the article page in a web view and reads out the paragraphs (see NewsSheet). Reading already happens
+// during loading and then every half second until textDa holds, after loading briefly more for lazily loaded parts.
+// Then onEnde reports the end. With auslesen = false the view only shows the page.
+// onGeladen reports the load state, leseAnfrage reads on tap only the visible text from the loaded page.
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun ArtikelLeser(
@@ -41,25 +41,25 @@ fun ArtikelLeser(
     textDa: () -> Boolean,
     onAbsaetze: (List<String>) -> Unit,
     onEnde: () -> Unit,
-    // Ladezustand der Seite: false beim Start einer Navigation, true am Ladeende (nur mit Web-Ansicht).
+    // Load state of the page: false when a navigation starts, true when loading ends (only with a web view).
     onGeladen: (Boolean) -> Unit = {},
-    // Jede Erhoehung liest einmal den sichtbaren Text aus der schon geladenen Seite (kein neuer Abruf).
+    // Each increment reads the visible text from the already loaded page once (no new fetch).
     leseAnfrage: Int = 0,
-    // Ergebnis einer leseAnfrage, leer, wenn nichts Lesbares zu sehen ist.
+    // Result of a leseAnfrage, empty if nothing readable is visible.
     onLesemodus: (List<String>) -> Unit = {},
-    // Hauptdokument abgewiesen oder nicht geladen: HTTP-Status ab 400, 0 bei Ladefehler (kein Netz, Zeitueberschreitung,
-    // Zertifikat). Nur Android meldet; die Ansichten am Rechner und auf iOS haben den Status nicht.
+    // Main document rejected or not loaded: HTTP status from 400, 0 on load error (no network, timeout,
+    // certificate). Only Android reports; the views on the computer and on iOS do not have the status.
     onFehler: (Int) -> Unit = {},
 ) {
     val json = remember { Json { ignoreUnknownKeys = true } }
     var web by remember(adresse) { mutableStateOf<WebView?>(null) }
     var pageDone by remember(adresse) { mutableStateOf(false) }
-    // Zaehler der Navigationen, damit eine laufende Auslese ihr Ergebnis bei neuer Navigation verwirft.
+    // Counter of navigations, so that a running extraction discards its result on a new navigation.
     var navigation by remember(adresse) { mutableStateOf(0) }
-    // Das Hauptdokument wurde abgewiesen: nichts auslesen, der Text einer Fehlerseite ist kein Artikeltext.
+    // The main document was rejected: extract nothing, the text of an error page is not article text.
     var abgewiesen by remember(adresse) { mutableStateOf(false) }
-    // Zuletzt abgearbeitete leseAnfrage: beim Neueintritt in die Komposition laeuft die alte nicht erneut; bei neuer
-    // Adresse beginnt die Zaehlung beim aktuellen Stand.
+    // Last processed leseAnfrage: on re-entering the composition the old one does not run again; on a new
+    // address counting starts at the current value.
     var erledigt by remember(adresse) { mutableStateOf(leseAnfrage) }
     val aufnehmen by rememberUpdatedState(onAbsaetze)
     val ende by rememberUpdatedState(onEnde)
@@ -71,7 +71,7 @@ fun ArtikelLeser(
     fun extract(view: WebView) {
         if (!auslesen || abgewiesen) return
         val ziel = view.url.orEmpty()
-        // Zwischenseite von Google News oder Weiterleitung auf gesperrte Verlagsseiten: kein Artikeltext
+        // Interstitial page of Google News or redirect to blocked publisher pages: no article text
         if (Lesemodus.zwischenseite(view.url) || app.tryfolio.market.Rss.nurSchlagzeile(ziel) || app.tryfolio.market.Rss.keinLesemodus(ziel)) return
         view.evaluateJavascript(if (wikipedia) WIKI_SCRIPT else EXTRACT_SCRIPT) { value ->
             if (abgewiesen) return@evaluateJavascript
@@ -82,7 +82,7 @@ fun ArtikelLeser(
         }
     }
 
-    // Nur der sichtbare Text der geladenen Seite, unabhaengig von auslesen und ohne neuen Abruf.
+    // Only the visible text of the loaded page, independent of auslesen and without a new fetch.
     LaunchedEffect(leseAnfrage) {
         if (leseAnfrage <= erledigt) return@LaunchedEffect
         erledigt = leseAnfrage
@@ -95,7 +95,7 @@ fun ArtikelLeser(
         }
         val stand = navigation
         view.evaluateJavascript(if (wikipedia) WIKI_SCRIPT else SICHTBAR_SCRIPT) { value ->
-            // Neue Navigation inzwischen: Ergebnis verwerfen, nichts melden.
+            // New navigation in the meantime: discard the result, report nothing.
             if (stand != navigation) return@evaluateJavascript
             if (abgewiesen) { lesemodusMelden(emptyList()); return@evaluateJavascript }
             runCatching {
@@ -105,7 +105,7 @@ fun ArtikelLeser(
         }
     }
 
-    // Verlaesst die Ansicht die Komposition, ist keine Seite mehr geladen.
+    // If the view leaves the composition, no page is loaded any more.
     DisposableEffect(Unit) {
         onDispose { geladenMelden(false) }
     }
@@ -135,12 +135,12 @@ fun ArtikelLeser(
                 settings.domStorageEnabled = true
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
-                // Fremde Seiten: kein Zugriff auf Dateien und Inhalte des Geraets, kein Standort
+                // Third-party pages: no access to files and content of the device, no location
                 settings.allowContentAccess = false
                 settings.allowFileAccess = false
                 settings.setGeolocationEnabled(false)
-                // Senkrechtes Scrollen in der Seite soll das Blatt nicht mitziehen: kein verschachteltes Scrollen an
-                // das Blatt (es zoege am Seitenanfang gegen das Scrollen der Seite) und kein Ueberscrollen
+                // Vertical scrolling in the page should not drag the sheet along: no nested scrolling to
+                // the sheet (at the top of the page it would pull against the scrolling of the page) and no overscroll
                 isNestedScrollingEnabled = false
                 overScrollMode = android.view.View.OVER_SCROLL_NEVER
                 setOnTouchListener { v, e ->
@@ -148,8 +148,8 @@ fun ArtikelLeser(
                     false
                 }
                 webViewClient = object : WebViewClient() {
-                    // Nur Webseiten oeffnen, keine Schemata wie intent:, market:, file:, content: oder javascript:
-                    // Werbe- und Messdienste bekommen keine Antwort (engine/LeserWerbeSperre), solange die Sperre an ist
+                    // Open only web pages, no schemes like intent:, market:, file:, content: or javascript:
+                    // Ad and tracking services get no response (engine/LeserWerbeSperre) while the block is on
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                         if (app.tryfolio.engine.LeserWerbeSperre.sperrtAnfrage(request.url?.host))
                             WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
@@ -160,8 +160,8 @@ fun ArtikelLeser(
                         return schema != "https" && schema != "http"
                     }
 
-                    // Stuerzt der Seitenprozess ab, endet nur die Ansicht, nicht die App; laufende Auslese und
-                    // Ladezustand werden verworfen.
+                    // If the page process crashes, only the view ends, not the app; running extraction and
+                    // load state are discarded.
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                         (view.parent as? ViewGroup)?.removeView(view)
                         view.destroy()
@@ -172,15 +172,15 @@ fun ArtikelLeser(
                         return true
                     }
 
-                    // Neue Navigation: laufende Auslese verwerfen, erst am Ladeende ist die Seite wieder lesbar.
+                    // New navigation: discard the running extraction, the page is readable again only when loading ends.
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                         navigation++
                         abgewiesen = false
                         geladenMelden(false)
                     }
 
-                    // Fehler des Hauptdokuments (nicht von Bildern, Skripten oder Frames) melden; die Sperre bleibt
-                    // unberuehrt, es gibt weder neuen Abruf noch andere Kopfzeilen.
+                    // Report errors of the main document (not of images, scripts or frames); the block stays
+                    // untouched, there is neither a new fetch nor different headers.
                     private fun melden(status: Int, adresse: String?) {
                         if (!SeitenFehler.melden(status, adresse)) return
                         abgewiesen = true
@@ -195,7 +195,7 @@ fun ArtikelLeser(
                         if (request.isForMainFrame) melden(0, request.url.toString())
                     }
 
-                    // Ungueltiges Zertifikat: die Seite wird nicht geladen (wie bisher), nur der Hauptframe meldet.
+                    // Invalid certificate: the page is not loaded (as before), only the main frame reports.
                     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                         handler.cancel()
                         val u = view.url
@@ -207,8 +207,8 @@ fun ArtikelLeser(
                     }
 
                     override fun onPageFinished(view: WebView, url: String?) {
-                        // Google-News-Links laden erst eine Zwischenseite (news.google.com, in der EU oft
-                        // consent.google.com); erst die Zielseite gilt als geladen.
+                        // Google News links first load an interstitial page (news.google.com, in the EU often
+                        // consent.google.com); only the target page counts as loaded.
                         if (!Lesemodus.zwischenseite(url)) { pageDone = true; geladenMelden(true) }
                         extract(view)
                     }
@@ -217,14 +217,14 @@ fun ArtikelLeser(
                 web = this
             }
         },
-        // Nach dem Schliessen laufen Skripte, Netz und Ton der Seite nicht weiter. runCatching, weil
-        // onRenderProcessGone die Ansicht schon zerstoert haben kann.
+        // After closing, scripts, network and sound of the page do not keep running. runCatching because
+        // onRenderProcessGone may already have destroyed the view.
         onRelease = { v -> runCatching { v.stopLoading(); v.destroy() } },
     )
 }
 
-// Absaetze eines Wikipedia-Artikels, auch aus eingeklappten Abschnitten der mobilen Seite (deshalb textContent
-// statt innerText). Ohne style-Elemente (die Lautschrift im ersten Absatz traegt eines), Fussnoten und weiche Trennstriche.
+// Paragraphs of a Wikipedia article, also from collapsed sections of the mobile page (hence textContent
+// instead of innerText). Without style elements (the phonetic transcription in the first paragraph carries one), footnotes and soft hyphens.
 private const val WIKI_SCRIPT = """
 (function(){
   var root = document.querySelector('#mw-content-text') || document.body;
@@ -239,7 +239,7 @@ private const val WIKI_SCRIPT = """
 })()
 """
 
-// Absaetze aus der geladenen Seite: zuerst der Artikelbereich, sonst die ganze Seite.
+// Paragraphs from the loaded page: first the article area, otherwise the whole page.
 private const val EXTRACT_SCRIPT = """
 (function(){
   function bot(){
@@ -265,8 +265,8 @@ private const val EXTRACT_SCRIPT = """
 })()
 """
 
-// Nur Absaetze, die auf der Seite wirklich zu sehen sind; liegt ein grosses festes Element ueber der Seite und ist das
-// Scrollen gesperrt (Bezahlschranke, Einwilligung), liefert es nichts. Was die Seite verbirgt, bleibt verborgen.
+// Only paragraphs that are really visible on the page; if a large fixed element lies over the page and
+// scrolling is locked (paywall, consent), it returns nothing. What the page hides stays hidden.
 private const val SICHTBAR_SCRIPT = """
 (function(){
   function bot(){

@@ -3,25 +3,25 @@ package app.tryfolio.engine
 import app.tryfolio.data.AssetType
 import app.tryfolio.data.Candle
 
-// Gesamtrendite (Kurs mit am Ex-Tag wiederangelegten Dividenden), gemeinsame Rechnung fuer Hebel-Simulator, Effizienzgrenze,
-// Faktoren, Crash-Test, Risiko, Korrelation, Musterdepots, Kennzahlen-Vergleich und die Rendite eines Werts.
+// Total return (price with dividends reinvested on the ex-date), shared calculation for leverage simulator, efficient frontier,
+// factors, crash test, risk, correlation, paper portfolios, metric comparison and the return of a security.
 object Gesamtrendite {
     private const val TAG = 86_400_000L
 
-    // Eine Dividende ueber diesem Anteil des Vortageskurses gilt als Fehler der Quelle und zaehlt nicht
+    // a dividend above this share of the previous day's price counts as a source error and does not count
     const val MAX_ANTEIL = 0.5
 
-    // Reihe der Gesamtrendite aus Kerzen und Dividenden: Die Dividende (Ex-Tag in ms, Betrag je Stueck in der Waehrung der Kerzen)
-    // wird am Ex-Tag wiederangelegt, Tagesrendite = (Kurs + Dividende) / Kurs des Vortags. Der Verlauf beginnt beim ersten Kurs, die
-    // Reihe ist also ein Index und kein Kurs (Hoch, Tief und Eroeffnung fallen mit dem Schluss zusammen). Ohne Dividenden bleiben
-    // die Kerzen unveraendert (nur ohne ungueltige Kurse, sortiert).
+    // Total return series from candles and dividends: the dividend (ex-date in ms, amount per share in the currency of the candles)
+    // is reinvested on the ex-date, daily return = (price + dividend) / previous day's price. The history begins at the first price, so the
+    // series is an index and not a price (high, low and open coincide with the close). Without dividends
+    // the candles stay unchanged (only without invalid prices, sorted).
     fun reihe(kerzen: List<Candle>, dividenden: List<Pair<Long, Double>>): List<Candle> {
         val k = kerzen.filter { it.close.isFinite() && it.close > 0.0 }.sortedBy { it.t }
         if (k.size < 2 || dividenden.isEmpty()) return k
         val je = DoubleArray(k.size)
         for ((t, d) in dividenden) {
             if (!d.isFinite() || d <= 0.0) continue
-            // Erste Kerze ab dem Ex-Tag (Kerzen tragen den Zeitpunkt der Eroeffnung, auch der Ex-Tag)
+            // first candle from the ex-date (candles carry the time of the open, also the ex-date)
             val i = k.binarySearchBy(t - TAG / 2) { it.t }.let { if (it >= 0) it else -it - 1 }
             if (i in 1 until k.size) je[i] += d
         }
@@ -37,9 +37,9 @@ object Gesamtrendite {
         return aus
     }
 
-    // Inflationsbereinigte Reihe (real, in Kaufkraft des ersten Tags): jeder Wert geteilt durch die Preissteigerung seit dem ersten
-    // Tag mit Preisindex. Tage vor Beginn des Indexes fallen weg; null, wenn weniger als zwei Punkte bleiben. Wie die Reihe selbst
-    // ein Index, Hoch, Tief und Eroeffnung fallen mit dem Schluss zusammen.
+    // inflation-adjusted series (real, in purchasing power of the first day): every value divided by the price increase since the first
+    // day with a price index. Days before the start of the index are dropped; null if fewer than two points remain. Like the series itself
+    // an index, high, low and open coincide with the close.
     fun real(reihe: List<Candle>, preise: Kaufkraft.Index): List<Candle>? {
         val mit = reihe.mapNotNull { c -> preise.wert(c.t)?.takeIf { it > 0.0 }?.let { c to it } }
         if (mit.size < 2) return null
@@ -47,20 +47,20 @@ object Gesamtrendite {
         return mit.map { (c, p) -> (c.close * basis / p).let { v -> Candle(c.t, v, v, v, v, c.volume) } }
     }
 
-    // Kennwerte einer Reihe: groesster Rueckgang vom Hoch (Prozent, negativ) und die Rendite pro Jahr (Prozent) ueber alle rollierenden
-    // 10-Jahres-Fenster, Median und schwaechstes Fenster. Jeder Wert null, wo die Reihe nicht reicht (Fenster ab MIN_FENSTER Starttagen).
+    // metrics of a series: largest drawdown from the high (percent, negative) and the return per year (percent) over all rolling
+    // 10-year windows, median and weakest window. Each value null where the series is not long enough (windows from MIN_FENSTER start days).
     class Kennwerte(val maxRueckgang: Double?, val rendite10Median: Double?, val rendite10Schlecht: Double?)
 
     const val MIN_FENSTER_10J = 120
 
-    // Preisindex zur Waehrung der Reihe: Dollar mit den US-Verbraucherpreisen, Euro mit denen des Euroraums, sonst keiner
+    // price index for the series' currency: dollars with US consumer prices, euros with those of the euro area, otherwise none
     fun preisindex(waehrung: String?, usa: Kaufkraft.Index?, euro: Kaufkraft.Index?): Kaufkraft.Index? = when (waehrung?.trim()?.uppercase()) {
         "USD" -> usa
         "EUR" -> euro
         else -> null
     }?.takeIf { !it.leer }
 
-    // Kennwerte nominal oder real; real ohne Preisindex zur Waehrung oder ohne Ueberdeckung ist null
+    // metrics nominal or real; real without a price index for the currency or without overlap is null
     fun kennwerte(reihe: List<Candle>, real: Boolean, waehrung: String?, usa: Kaufkraft.Index?, euro: Kaufkraft.Index?): Kennwerte? {
         if (!real) return kennwerte(reihe)
         val index = preisindex(waehrung, usa, euro) ?: return null
@@ -74,7 +74,7 @@ object Gesamtrendite {
         return Kennwerte(r, h?.median?.times(100.0), h?.min?.times(100.0))
     }
 
-    // Wirft nur etwas ab, wo es Dividenden geben kann: Aktien und ETFs. Krypto, Devisen, Indizes, Rohstoffe und Anleihen
-    // bleiben bei ihren Kursen, ohne dass ein Dividendenabruf noetig ist.
+    // yields something only where there can be dividends: stocks and ETFs. Crypto, FX, indices, commodities and bonds
+    // stay with their prices, without a dividend fetch being needed.
     fun traegtDividenden(art: AssetType): Boolean = art == AssetType.STOCK || art == AssetType.ETF
 }

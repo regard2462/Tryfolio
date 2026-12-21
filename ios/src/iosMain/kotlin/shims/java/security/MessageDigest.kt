@@ -7,7 +7,7 @@ import kotlinx.cinterop.usePinned
 import platform.CoreCrypto.CC_SHA384
 import platform.CoreCrypto.CC_SHA512
 
-/* Ersatz fuer java.security.MessageDigest: MD5, SHA-1 und SHA-256 in reinem Kotlin, SHA-384 und SHA-512 aus CommonCrypto. */
+/* Substitute for java.security.MessageDigest: MD5, SHA-1 and SHA-256 in pure Kotlin, SHA-384 and SHA-512 from CommonCrypto. */
 
 open class GeneralSecurityException(message: String? = null, cause: Throwable? = null) : Exception(message, cause)
 
@@ -21,16 +21,16 @@ abstract class MessageDigest protected constructor(val algorithm: String) {
     private var imPuffer = 0
     private var laenge = 0L
 
-    /** Einen vollen 64-Byte-Block einarbeiten. */
+    /** Process one full 64-byte block. */
     protected abstract fun block(b: ByteArray, off: Int)
 
-    /** Zustand auf den Anfang. */
+    /** State back to the beginning. */
     protected abstract fun anfang()
 
-    /** Ergebnis aus dem Zustand. */
+    /** Result from the state. */
     protected abstract fun ergebnis(): ByteArray
 
-    /** MD5 haengt die Laenge little-endian an, SHA big-endian. */
+    /** MD5 appends the length little-endian, SHA big-endian. */
     protected abstract val laengeKleinZuerst: Boolean
 
     open fun update(input: Byte) {
@@ -242,7 +242,7 @@ private fun grossInt(b: ByteArray, o: Int): Int =
 
 private fun grossBytes(h: IntArray): ByteArray = ByteArray(h.size * 4) { i -> (h[i / 4] ushr (24 - 8 * (i % 4))).toByte() }
 
-/** SHA-384 und SHA-512 aus CommonCrypto: Die Eingabe wird gesammelt und am Ende in einem Schritt gerechnet. */
+/** SHA-384 and SHA-512 from CommonCrypto: the input is collected and computed in one step at the end. */
 private class SystemHash(name: String, override val digestLength: Int) : MessageDigest(name) {
     private val gesammelt = java.io.ByteArrayOutputStream()
     override val laengeKleinZuerst: Boolean = false

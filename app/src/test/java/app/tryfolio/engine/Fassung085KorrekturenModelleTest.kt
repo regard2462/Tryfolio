@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Gordon erst ab sinnvoller Ausschuettung, EV/EBITDA und KUV nicht bei Finanzwerten, PV im Globus nur einmal, Zauberformel als Kennzahl.
+// Gordon only from a sensible payout, EV/EBITDA and P/S not for financials, PV in the globe only once, magic formula as a metric.
 class Fassung085KorrekturenModelleTest {
 
     private fun jahr(ende: String, netto: Double) = Qualitaet.Jahr(ende = ende, nettogewinn = netto, bilanzsumme = 1000.0, verbindlichkeiten = 600.0, aktien = 100.0)
@@ -33,13 +33,13 @@ class Fassung085KorrekturenModelleTest {
         val zu = gordon(20.0)
         assertEquals(Grund.AUSSCHUETTUNG_NIEDRIG, zu.grund)
         assertNull(zu.wertJeAktie)
-        // Grenze und unbekannte Quote rechnen mit
+        // limit and unknown ratio still compute
         assertNotNull(gordon(25.0).wertJeAktie)
         assertNotNull(gordon(50.0).wertJeAktie)
         assertNotNull(gordon(0.0).wertJeAktie)
-        // REITs haben keine Gewinnquote
+        // REITs have no payout ratio
         assertNotNull(gordon(10.0, Gattung.REIT).wertJeAktie)
-        // zu hohe Ausschuettung bleibt instabil
+        // too high a payout stays unstable
         assertEquals(Grund.DIVIDENDE_INSTABIL, gordon(95.0).grund)
         assertTrue(BewertungsmodelleTexte.text(true, "g.AUSSCHUETTUNG_NIEDRIG").isNotBlank())
         assertTrue(BewertungsmodelleTexte.text(false, "g.AUSSCHUETTUNG_NIEDRIG").isNotBlank())
@@ -64,7 +64,7 @@ class Fassung085KorrekturenModelleTest {
         }
         assertTrue(Kennzahl.KUV in e.getValue("N1").kennzahlen)
         assertTrue(Kennzahl.EV_EBITDA in e.getValue("N1").kennzahlen)
-        // Die Deckung der Einzelabruf-Kennzahlen misst nur die Nichtfinanzwerte
+        // the coverage of the single-fetch metrics measures only the non-financial stocks
         assertTrue(Kennzahl.KUV in Aktienfinder.zaehlende(liste))
     }
 
@@ -72,11 +72,11 @@ class Fassung085KorrekturenModelleTest {
         val d = Imf.Datensatz(0L, mapOf(Imf.BIP_KOPF_KKP to mapOf("USA" to mapOf(2026 to 85000.0))), 3)
         fun sicherheit(wgi: Map<String, Double>) =
             GlobusGesamt.bereiche(d, "USA", 2026, GlobusGesamt.Zusatz(wgi = wgi, sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0))).first { it.bereich == Bereich.SICHERHEIT }
-        // Mit drei WGI-Werten steckt PV schon in der Regierungsfuehrung: kein zweiter Abzug in der Sicherheit
+        // with three WGI values PV is already in the governance: no second deduction in safety
         val voll = sicherheit(mapOf("PV" to 34.0, "GE" to 80.0, "RL" to 85.0))
         assertEquals(100.0, voll.punkte, 1e-9)
         assertEquals(listOf(GlobusGesamt.Art.KEINE_ABZUEGE), voll.zutaten.map { it.art })
-        // Ohne Regierungsfuehrung (unter drei Werten) bleibt der Abzug der Sicherheit
+        // without governance (fewer than three values) the safety deduction stays
         val duenn = sicherheit(mapOf("PV" to 34.0))
         assertEquals(92.0, duenn.punkte, 1e-9)
         assertEquals(8, GlobusGesamt.abzugVon(duenn.zutaten.first { it.art == GlobusGesamt.Art.WGI }))
@@ -88,7 +88,7 @@ class Fassung085KorrekturenModelleTest {
             "2025-12-31", "USD", nettogewinn = 120.0, umsatz = 2000.0, bilanzsumme = 3000.0, umlaufvermoegen = 1500.0, kurzfristSchulden = 500.0,
             verbindlichkeiten = 900.0, ebit = 200.0, sachanlagen = 600.0, gesamtschulden = 400.0, kasse = 300.0,
         )
-        // EBIT 200 durch Unternehmenswert 1200 + 400 - 300, und durch Nettoumlaufvermoegen 1000 minus ueberschuessige Kasse 300 (0.90) plus Sachanlagen 600
+        // EBIT 200 divided by enterprise value 1200 + 400 - 300, and by net working capital 1000 minus excess cash 300 (0.90) plus property, plant and equipment 600
         val z = FinderRaster.zauberformel(listOf(j), 1200.0, jetzt)!!
         assertEquals(200.0 / 1300.0 * 100.0, z.first, 1e-9)
         assertEquals(200.0 / 1300.0 * 100.0, z.second, 1e-9)

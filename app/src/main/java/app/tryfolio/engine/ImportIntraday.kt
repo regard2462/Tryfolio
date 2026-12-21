@@ -9,24 +9,24 @@ import app.tryfolio.market.EigeneKurse
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-// Intraday-Kerzen und Ticks aus CSV (TradingView, FirstRate). Die Datei wird zu Kerzen eines Abstands (Ticks und
-// Sekundenkerzen zu Minutenkerzen) und je Symbol gespeichert. Im Chart der Wertpapierseite steht sie in den Zeitraeumen 1T, 1W und
-// 1M als eigene Reihe, bis zum letzten Tag der Datei (nicht bis heute). Tageswerte gehen in die eigenen Kursdateien.
+// Intraday candles and ticks from CSV (TradingView, FirstRate). The file is turned into candles of one interval (ticks and
+// second candles into minute candles) and saved per symbol. In the chart of the security page it is in the ranges 1T, 1W and
+// 1M as its own series, up to the last day of the file (not up to today). Daily values go into the own price files.
 object ImportIntraday {
     const val FORMAT = "intraday"
     const val MAX_KERZEN = 1_500_000
     private const val MIN_MS = 60_000L
 
-    // Reihe eines Symbols: Kerzen mit dem Abstand in Sekunden, Zeitzone der Datei und Waehrung der Kurse
+    // Series of a symbol: candles with the interval in seconds, time zone of the file and currency of the prices
     class Reihe(val symbol: String, val zone: String, val abstandS: Int, val waehrung: String, val kerzen: List<Candle>)
 
     class Info(val von: Long, val bis: Long, val anzahl: Int, val abstandS: Int, val zone: String, val waehrung: String)
 
-    // ------------------------------------------------------------ Zeit
+    // ------------------------------------------------------------ Time
 
     private val ZEIT = Regex("""(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?\s*(?:(Z)|([+-]\d{2}):?(\d{2}))?\s*$""")
 
-    // Zeitpunkt in ms seit 1970. Epoche in s oder ms gilt in UTC, ein Zeitstempel mit Versatz auch, sonst die Zeitzone der Datei.
+    // Point in time in ms since 1970. Epoch in s or ms counts as UTC, so does a timestamp with an offset, otherwise the time zone of the file.
     internal fun zeitMs(roh: String, zone: ZoneId, tagZuerst: Boolean): Long? {
         val s = roh.trim().trim('"')
         if (s.isEmpty()) return null
@@ -59,7 +59,7 @@ object ImportIntraday {
         }
     }
 
-    // ------------------------------------------------------------ Lesen
+    // ------------------------------------------------------------ Reading
 
     class Vorschau(val zuordnung: ImportKern.Zuordnung, val tabelle: ImportKern.Tabelle, val kopflos: Boolean)
 
@@ -72,7 +72,7 @@ object ImportIntraday {
             val hatZeit = zu.hat("zeit") || zu.hat("tag")
             if (hatZeit && (zu.hat("close") || zu.hat("preis"))) return Vorschau(zu, t, false)
         }
-        // Ohne Kopfzeile (FirstRate): Zeit, dann Kerze oder Tick nach Spaltenzahl
+        // Without a header line (FirstRate): time, then candle or tick by number of columns
         val e = t.zeilen.firstOrNull() ?: return null
         if (!KOPFLOS.containsMatchIn(e.felder.firstOrNull().orEmpty())) return null
         val m = LinkedHashMap<String, Int>()
@@ -89,7 +89,7 @@ object ImportIntraday {
 
     class Gelesen(val kerzen: List<Candle>, val abstandS: Int, val ticks: Boolean, val taeglich: Boolean)
 
-    // zone: Zeitzone fuer Zeitstempel ohne Versatz
+    // zone: time zone for timestamps without an offset
     fun lesen(v: Vorschau, zone: ZoneId): ImportKern.Ergebnis<Gelesen> {
         val z = v.zuordnung
         val dk = ImportKern.dezimalKomma(v.tabelle, z, listOf("open", "high", "low", "close", "preis"))
@@ -101,7 +101,7 @@ object ImportIntraday {
         for (r in zeilen) {
             if (r.felder.count { it.isNotBlank() } < 2) continue
             val zeitText = z.wert(r, "zeit").let { zt ->
-                // Nur Uhrzeit: das Datum steht in einer eigenen Spalte
+                // Time of day only: the date is in a column of its own
                 if (z.hat("tag") && z.hat("zeit") && !zt.any { it == '-' || it == '/' || it == '.' } && zt.contains(':')) z.wert(r, "tag") + " " + zt
                 else zt.ifEmpty { z.wert(r, "tag") }
             }
@@ -121,7 +121,7 @@ object ImportIntraday {
             }
         }
         val sortiert = roh.sortedBy { it.t }
-        // Kleinster Abstand zweier Zeitpunkte (ohne Gleichstand): bestimmt, ob zu Minuten verdichtet wird
+        // Smallest spacing of two points in time (without ties): determines whether to condense to minutes
         var abstand = Long.MAX_VALUE
         for (i in 1 until sortiert.size) { val d = sortiert[i].t - sortiert[i - 1].t; if (d > 0 && d < abstand) abstand = d }
         val taeglich = sortiert.size >= 2 && abstand >= 20L * 3_600_000L
@@ -135,7 +135,7 @@ object ImportIntraday {
         return ImportKern.Ergebnis(Gelesen(kerzen.take(MAX_KERZEN), aS, ticks, taeglich), fehler, zeilen.size)
     }
 
-    // Kerzen zu Kerzen eines groesseren Abstands in Millisekunden (Eroeffnung der ersten, Hoch, Tief, Schluss der letzten, Summe der Mengen)
+    // Candles into candles of a larger interval in milliseconds (open of the first, high, low, close of the last, sum of the volumes)
     fun verdichten(k: List<Candle>, abstandMs: Long): List<Candle> {
         val aus = ArrayList<Candle>()
         var kb = Long.MIN_VALUE
@@ -151,7 +151,7 @@ object ImportIntraday {
         return aus
     }
 
-    // ------------------------------------------------------------ Speicherform
+    // ------------------------------------------------------------ Storage form
 
     fun kodieren(r: Reihe): String {
         val b = StringBuilder("v1;").append(r.symbol).append(';').append(r.zone).append(';').append(r.abstandS).append(';').append(r.waehrung).append('\n')
@@ -174,7 +174,7 @@ object ImportIntraday {
 
     fun id(symbol: String) = "intra-$symbol"
 
-    // Neue Kerzen ueber vorhandene legen: je Zeitpunkt gilt die neue
+    // Lay new candles over existing ones: per point in time the new one applies
     internal fun zusammen(alt: Reihe?, neu: Reihe): Reihe {
         if (alt == null || alt.abstandS != neu.abstandS) return neu
         val m = LinkedHashMap<Long, Candle>()
@@ -183,7 +183,7 @@ object ImportIntraday {
         return Reihe(neu.symbol, neu.zone, neu.abstandS, neu.waehrung, m.values.sortedBy { it.t })
     }
 
-    // ------------------------------------------------------------ Zugriff fuer den Chart
+    // ------------------------------------------------------------ Access for the chart
 
     @Volatile private var merk: Pair<Pair<Int, String>, Reihe?>? = null
 
@@ -201,7 +201,7 @@ object ImportIntraday {
 
     fun info(symbol: String): Info? = reihe(symbol)?.takeIf { it.kerzen.isNotEmpty() }?.let { Info(it.kerzen.first().t, it.kerzen.last().t, it.kerzen.size, it.abstandS, it.zone, it.waehrung) }
 
-    // Tage (Kalendertag der Zeitzone) der Kerzen, aufsteigend, mit dem Index der ersten Kerze je Tag
+    // Days (calendar day of the time zone) of the candles, ascending, with the index of the first candle per day
     private fun tageDerKerzen(k: List<Candle>, zone: ZoneId): List<Pair<Long, Int>> {
         val aus = ArrayList<Pair<Long, Int>>()
         var letzter = Long.MIN_VALUE
@@ -212,8 +212,8 @@ object ImportIntraday {
         return aus
     }
 
-    // Kerzen des Zeitraums, gerechnet vom letzten Tag der Datei: 1T der letzte Tag, 1W die letzten fuenf, 1M die letzten 21 Handelstage,
-    // verdichtet auf den Abstand des Zeitraums (2, 15, 30 Minuten), soweit die Datei feiner ist. In der Waehrung der Datei.
+    // Candles of the range, counted from the last day of the file: 1T the last day, 1W the last five, 1M the last 21 trading days,
+    // condensed to the interval of the range (2, 15, 30 minutes) as far as the file is finer. In the currency of the file.
     fun serie(symbol: String, range: Range): Pair<Series, String>? {
         if (!range.intraday) return null
         val r = reihe(symbol)?.takeIf { it.kerzen.isNotEmpty() } ?: return null
@@ -227,7 +227,7 @@ object ImportIntraday {
         return Series(k) to r.waehrung
     }
 
-    // ------------------------------------------------------------ Sitzung
+    // ------------------------------------------------------------ Session
 
     private val ZONEN = listOf("America/New_York", "UTC", "Europe/Berlin")
 
@@ -240,7 +240,7 @@ object ImportIntraday {
             override val format = ImportFormate.INTRADAY
             var v = v0
             var symbol = vorgabe
-            // Zeitstempel ohne Versatz: FirstRate und die meisten US-Exporte laufen in New Yorker Zeit
+            // Timestamps without offset: FirstRate and most US exports run in New York time
             var zone = ZONEN[0]
             var waehrung = KursDatei.waehrung(vorgabe).let { if (it == "GBp") "GBP" else it }
             override fun spalte(feld: String, spalte: Int?) { v = vorschau(t, v.zuordnung.mit(feld, spalte)) ?: v }
@@ -275,7 +275,7 @@ object ImportIntraday {
                 val g = lesen(v, zi).daten
                 if (g.kerzen.isEmpty() || symbol.isEmpty()) return 0
                 if (g.taeglich) {
-                    // Tageswerte gehoeren zu den eigenen Kursdateien
+                    // Daily values belong to the own price files
                     return EigeneKurse.speichern(listOf(KursDatei.Reihe(symbol, g.kerzen.map { it.copy(t = Math.floorDiv(it.t, 86_400_000L) * 86_400_000L) }, KursDatei.waehrung(symbol))))
                         .let { if (it > 0) g.kerzen.size else 0 }
                 }

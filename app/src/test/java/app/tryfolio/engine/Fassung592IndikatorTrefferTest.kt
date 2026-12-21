@@ -10,23 +10,23 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
-// Fassung 5.92: Trefferbilanz der Chart-Indikatoren mit kuenstlichen Kursreihen.
+// Version 5.92: track record of the chart indicators with artificial price series.
 class Fassung592IndikatorTrefferTest {
 
     private val tag = 86_400_000L
     private val beginn = 1_500_000_000_000L
 
-    // Kerzen aus Schlusskursen; Eroeffnung = Schluss des Vortags.
+    // Candles from closing prices; open = close of the previous day.
     private fun kerzen(schluss: List<Double>, umsatz: Double = 0.0): List<Candle> = schluss.mapIndexed { i, c ->
         val o = if (i == 0) c else schluss[i - 1]
         Candle(beginn + i * tag, o, maxOf(o, c) * 1.002, minOf(o, c) * 0.998, c, umsatz)
     }
 
-    // Ruhige Welle mit 200 Tagen Laenge: Kreuzt der Kurs den Schnitt, laeuft er noch lange in diese Richtung.
+    // Calm wave with a length of 200 days: when the price crosses the average, it continues in this direction for a long time.
     private val welle = (0 until 2520).map { 100.0 * exp(0.3 * sin(2 * PI * it / 200.0)) }
 
     @Test fun kreuzenDesDurchschnitts() {
-        // 60 Tage flach, dann ein Sprung nach oben und spaeter einer nach unten
+        // 60 days flat, then a jump up and later one down
         val s = List(60) { 100.0 } + List(40) { 110.0 } + List(40) { 90.0 }
         val h = s.map { it * 1.001 }
         val t = s.map { it * 0.999 }
@@ -42,10 +42,10 @@ class Fassung592IndikatorTrefferTest {
         val s50 = b["sma50"]!!
         assertTrue("Signale ${s50.signale}", s50.signale in 20..30)
         assertEquals(1.0, s50.treffer!!, 1e-9)
-        // Auf und ab etwa gleich oft: ohne Signal rund die Haelfte
+        // Up and down about equally often: without signal about half
         assertTrue("Vergleich ${s50.vergleich}", s50.vergleich!! in 0.4..0.6)
         assertEquals(IndikatorTreffer.Stufe.ERKENNBAR, s50.stufe)
-        // ab ist der erste Tag mit einem Signal, nicht der Beginn der Reihe: der Schnitt braucht 50 Tage Anlauf
+        // ab is the first day with a signal, not the start of the series: the average needs 50 days of run-up
         val start = Math.floorDiv(beginn, tag)
         assertTrue("ab ${s50.ab - start}", s50.ab - start in 50..150)
         assertTrue(b["macd"]!!.signale > 0)
@@ -55,13 +55,13 @@ class Fassung592IndikatorTrefferTest {
         assertEquals(IndikatorTreffer.Stufe.GERING, IndikatorTreffer.stufe(0.56, 0.54, 100))
         assertEquals(IndikatorTreffer.Stufe.ERKENNBAR, IndikatorTreffer.stufe(0.70, 0.54, 100))
         assertEquals(IndikatorTreffer.Stufe.UMGEKEHRT, IndikatorTreffer.stufe(0.35, 0.54, 100))
-        // Wenige Signale: 10 Prozentpunkte reichen nicht
+        // Few signals: 10 percentage points are not enough
         assertEquals(IndikatorTreffer.Stufe.GERING, IndikatorTreffer.stufe(0.64, 0.54, 12))
         assertEquals(IndikatorTreffer.Stufe.ZU_WENIG, IndikatorTreffer.stufe(1.0, 0.5, 4))
     }
 
     @Test fun zuWenigeSignale() {
-        // Stetig steigend: der Kurs kreuzt den 200-Tage-Schnitt nie
+        // Steadily rising: the price never crosses the 200-day average
         val s = (0 until 600).map { 100.0 + it * 0.1 }
         val b = IndikatorTreffer.alle(kerzen(s), listOf("sma200"))["sma200"]!!
         assertEquals(0, b.signale)
@@ -70,7 +70,7 @@ class Fassung592IndikatorTrefferTest {
     }
 
     @Test fun rsiVerlaesstDieZone() {
-        // Langer Fall drueckt den RSI unter 30, die Erholung hebt ihn wieder darueber: ein Signal fuer steigende Kurse
+        // A long fall pushes the RSI below 30, the recovery lifts it above again: a signal for rising prices
         val s = (0 until 40).map { 100.0 - it * 1.0 } + (1..40).map { 61.0 + it * 1.0 }
         val sig = IndikatorTreffer.signale("rsi", s, s, s, List(s.size) { 0.0 })
         val i = sig.indexOfFirst { it != 0 }
@@ -86,7 +86,7 @@ class Fassung592IndikatorTrefferTest {
     }
 
     @Test fun atrWarntBeiUnruhe() {
-        // Zwei ruhige Jahre, dann starke Ausschlaege: eine Warnung zu Beginn der Unruhe, danach keine weitere
+        // Two calm years, then strong swings: a warning at the start of the turmoil, none after that
         val r = java.util.Random(7)
         val ruhig = (0 until 500).map { 100.0 * (1 + 0.003 * r.nextGaussian()) }
         val wild = (0 until 60).map { 100.0 * (1 + 0.05 * r.nextGaussian()) }

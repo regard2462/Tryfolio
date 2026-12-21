@@ -38,23 +38,23 @@ import app.tryfolio.plattform.rememberOeffnenRoh
 import app.tryfolio.plattform.rememberSpeichern
 import kotlinx.coroutines.launch
 
-// Route der Unterseite „Erweitert“ im Profil.
+// Route of the „Erweitert“ (advanced) subpage in the profile.
 const val PROFIL_ERWEITERT = "profil-erweitert"
 
-// Dieselbe Seite, aufgeschlagen beim Abschnitt „Zinsen auf Cash“ (Zeile im Profil).
+// The same page, opened at the „Zinsen auf Cash“ (interest on cash) section (row in the profile).
 const val PROFIL_ERWEITERT_ZINS = "profil-erweitert/zins"
 
-// ISO-Datum der EZB-Reihe ("2026-09-16") in der Schreibweise der Sprache; unbekannte Formate bleiben stehen.
+// ISO date of the ECB series ("2026-09-16") in the notation of the language; unknown formats are left as they are.
 private fun isoDateText(iso: String): String = runCatching {
-    // Mittag statt Mitternacht, damit die Zeitzone des Geraets den Kalendertag nicht verschiebt
+    // Noon instead of midnight, so that the device's time zone does not shift the calendar day
     java.time.LocalDate.parse(iso).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 }.getOrNull()?.let { Fmt.date(it) } ?: iso
 
-// Waehlbare eigene Zinssaetze in Basispunkten.
+// Selectable custom interest rates in basis points.
 private val ZINS_BPS = listOf(0, 100, 150, 200, 250, 300, 400)
 
-// Unterseite „Erweitert“ des Profils: Handelskosten, Kursabruf, eigener Zinssatz, Registerdaten und Export fuer
-// Portfolio Performance. Selten gebraucht, darum nicht auf der Profilseite selbst; die Einstellungen sind dieselben.
+// „Erweitert“ (advanced) subpage of the profile: trading costs, price fetching, custom interest rate, registry data and export for
+// Portfolio Performance. Rarely needed, therefore not on the profile page itself; the settings are the same.
 @Composable
 fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean = false, oeffnen: (String) -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -67,17 +67,17 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
     var depotsOffen by remember { mutableStateOf(false) }
     var meldung by remember { mutableStateOf<String?>(null) }
 
-    // Selbst heruntergeladene Registerdaten (BSE, Consob, umgewandelte SEDI-Berichte) uebernehmen
+    // Take over self-downloaded registry data (BSE, Consob, converted SEDI reports)
     val registerImport = rememberOeffnenRoh { _, daten ->
         scope.launch { state.showToast(if (daten == null) S.imUnbekannt else state.registerImport(daten)) }
     }
-    // Buchungen fuer Portfolio Performance, in der Sprache der App
+    // Bookings for Portfolio Performance, in the language of the app
     val ppSichern = rememberSpeichern(
         inhalt = { PortfolioPerformance.csv(state.account.value, state::isinFor, settings.sprache == Lang.DE) },
         mime = "text/csv",
     ) { _, ok -> meldung = if (ok) S.ppFertig(PortfolioPerformance.anzahl(state.account.value)) else S.exportFailed }
 
-    // Alle Buchungen mit Steuer und Quellensteuer als CSV
+    // All bookings with tax and withholding tax as CSV
     val buchungenSichern = rememberSpeichern(
         inhalt = { app.tryfolio.engine.BuchungenCsv.csv(state.account.value, state::isinFor, settings.sprache == Lang.DE) },
         mime = "text/csv",
@@ -90,7 +90,7 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste)) {
         ScreenHeader(S.profilErweitert, null, onBack)
 
-        // Spannen und Fremdkosten beim Handeln
+        // Spreads and third-party costs when trading
         SectionHeader(S.erwHandel)
         KeyValueRow(S.spreadStocks, "${settings.spreadStockBps} bp (${Fmt.pct(settings.spreadStockBps / 100.0)})")
         BpsRow(listOf(0, 10, 20, 50, 100), settings.spreadStockBps) { bp -> scope.launch { state.settings.update { it.copy(spreadStockBps = bp) } } }
@@ -99,7 +99,7 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
         AufklappText(S.spreadHint, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         KeyValueRow(S.fee, Fmt.euro(Trading.FEE))
 
-        // Kursabruf: Takt, Quellen, Zustand
+        // Price fetching: interval, sources, state
         if (Plattform.kursabruf) {
             SectionHeader(S.erwKurse)
             KeyValueRow(S.refreshEvery, S.everySeconds(settings.refreshSeconds))
@@ -109,7 +109,7 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
                 if (error != null) S.statusLimited else if (quotes.isEmpty()) S.toolLoading else S.statusConnected,
                 valueColor = if (error == null && quotes.isNotEmpty()) signal.up else MaterialTheme.colorScheme.error,
             )
-            // Grund für „eingeschränkt“ und eine Antwort auf den Tipp (913)
+            // Reason for „eingeschränkt“ (restricted) and a response to the tap (913)
             error?.let { code ->
                 Text(
                     app.tryfolio.i18n.Runde8aTexte.t(if (code == "UNREACHABLE" || code == "FX_MISSING") "kz.$code" else "kz.sonst"),
@@ -125,8 +125,8 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
             }
         }
 
-        // Zinsen auf Cash: geltender Satz, Kopplung an den Einlagesatz der EZB, eigener Satz. Eine Wahl loest den Zins
-        // vom Leitzins der EZB. Im Profil steht nur eine Zeile mit dem geltenden Satz.
+        // Interest on cash: applicable rate, coupling to the ECB deposit rate, custom rate. A choice decouples the interest
+        // from the ECB policy rate. The profile only has a row with the applicable rate.
         Column(Modifier.bringIntoViewRequester(zinsStelle)) {
             SectionHeader(S.interestOnCash)
             KeyValueRow(S.wlZinssatz, "${Fmt.pct(settings.interestPct)} ${S.perAnnum}")
@@ -139,7 +139,7 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (settings.interestAuto) AufklappText(S.erwZinsAuto, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-            // Bei aktiver EZB-Kopplung gilt der eigene Satz nicht: Strich statt eines Werts, der wie ein zweiter Zins wirkt
+            // With active ECB coupling the custom rate does not apply: a dash instead of a value that looks like a second interest rate
             KeyValueRow(S.customRate, if (settings.interestAuto) "–" else "${Fmt.pct(settings.interestBps / 100.0)} ${S.perAnnum}", onClick = { editRate = true })
             BpsRow(ZINS_BPS, if (settings.interestAuto) -1 else settings.interestBps,
                 labels = ZINS_BPS.map { Fmt.num(it / 100.0, if (it % 100 == 0) 0 else 2) + " %" }) { bps ->
@@ -148,7 +148,7 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
             KeyValueRow(S.accruedThisMonth, if (settings.hideBalances) "•••• " + Fmt.symbol else Fmt.euro(account.interestAccrued))
         }
 
-        // [0.90] Kapitalkosten der Bewertungsmodelle: Aktienrisikopraemie und Persistenz der Ueberrendite im Residualeinkommen
+        // [0.90] Cost of capital of the valuation models: equity risk premium and persistence of the excess return in residual income
         Column {
             SectionHeader(app.tryfolio.i18n.Bewertung086Texte.t("set.titel"))
             ToggleRow(
@@ -159,22 +159,22 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
             BpsRow(listOf(80, 90, 100), settings.residualBleibtProzent, labels = listOf("80 %", "90 %", "100 %")) { v ->
                 scope.launch { state.settings.update { it.copy(residualBleibtProzent = v) } }
             }
-            // [0.90] Zielrendite des Bazin-Preisdachs
+            // [0.90] Target yield of the Bazin price ceiling
             KeyValueRow(app.tryfolio.i18n.Bewertung090Texte.t("set.bazin.titel"), "${settings.bazinZielProzent} %", hint = app.tryfolio.i18n.Bewertung090Texte.t("set.bazin.unter"))
             BpsRow(listOf(5, 6, 7, 8), settings.bazinZielProzent, labels = listOf("5 %", "6 %", "7 %", "8 %")) { v ->
                 scope.launch { state.settings.update { it.copy(bazinZielProzent = v) } }
             }
-            // [0.90] Aktienbasierte Verguetung (SBC) vom freien Cashflow der Modelle abziehen: automatisch, immer oder nie
+            // [0.90] Deduct stock-based compensation (SBC) from the free cash flow of the models: automatic, always or never
             KeyValueRow(app.tryfolio.i18n.Bewertung090Texte.t("set.sbc.titel"), app.tryfolio.i18n.Bewertung090Texte.t("set.sbc.wert" + settings.sbcModus), hint = app.tryfolio.i18n.Bewertung090Texte.t("set.sbc.unter"))
             BpsRow(listOf(0, 1, 2), settings.sbcModus, labels = listOf(app.tryfolio.i18n.Bewertung090Texte.t("set.sbc.wert0"), app.tryfolio.i18n.Bewertung090Texte.t("set.sbc.wert1"), app.tryfolio.i18n.Bewertung090Texte.t("set.sbc.wert2"))) { v ->
                 scope.launch { state.settings.update { it.copy(sbcModus = v) } }
             }
         }
 
-        // [0.85] Mehrere Depots, Prozent-Modus, Speicher- und Cache-Verwaltung sowie Nur-WLAN-Option
+        // [0.85] Multiple portfolios, percent mode, storage and cache management and Wi-Fi-only option
         SpeicherUndOptionenAbschnitt(state) { depotsOffen = true }
 
-        // Selbst geholte Registerdaten und wo es sie gibt
+        // Self-fetched registry data and where it is available
         SectionHeader(S.erwRegister)
         NavRow(S.imTitel, S.imUntertitel) { registerImport() }
         NavRow(S.saTitel, S.saUntertitel) { oeffnen("selbstabruf") }
@@ -201,7 +201,7 @@ fun ProfilErweitertScreen(state: AppState, onBack: () -> Unit, zuZins: Boolean =
     }
 
     if (editRate) {
-        // Start beim geltenden Satz, nicht beim zuletzt gespeicherten eigenen (914)
+        // Start at the applicable rate, not at the last stored custom one (914)
         var text by remember { mutableStateOf(Fmt.num(settings.interestPct, 2)) }
         val parsed = betragLesen(text)
         val valid = parsed != null && parsed >= 0 && parsed <= 20

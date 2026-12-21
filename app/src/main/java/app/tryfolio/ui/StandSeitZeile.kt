@@ -8,8 +8,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.tryfolio.engine.StandSeit
 import app.tryfolio.i18n.S
 
-// „Hoechster Stand seit 12.03.2020“ als gedaempfte Zeile unter einem Wert (engine/StandSeit.kt). Steht in einer eigenen
-// Zeile, der Wert darueber bleibt unberuehrt. Ohne Aussage (Abstand unter einem Jahr) erscheint nichts.
+// „Hoechster Stand seit 12.03.2020“ as a muted line below a value (engine/StandSeit.kt). Sits on its own
+// line, the value above stays untouched. Without a statement (distance under one year) nothing appears.
 @Composable
 internal fun StandSeitZeile(e: StandSeit.Ergebnis?, modifier: Modifier = Modifier) {
     e ?: return
@@ -24,7 +24,7 @@ internal fun standSeitText(e: StandSeit.Ergebnis): String = S.standSeit(
     e.rekord,
 )
 
-// Aus einer Reihe (Zeit in ms, Wert; der letzte Punkt ist der heutige Wert)
+// From a series (time in ms, value; the last point is today's value)
 @Composable
 internal fun StandSeitZeile(punkte: List<Pair<Long, Double>>, modifier: Modifier = Modifier, vollstaendig: Boolean = false) {
     val e = androidx.compose.runtime.remember(punkte, vollstaendig) { StandSeit.pruefen(punkte, vollstaendig) }

@@ -5,8 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Breite Stichprobe wie sie in Feeds vorkommt, je Sprache zur Haelfte wichtige Meldungen und zur Haelfte Schlagzeilen,
-// die Teilwoerter, Alltagswoerter oder Kuerzel falsch treffen koennten. Das Depot enthaelt Werte mit Alltagskuerzeln.
+// Broad sample as it occurs in feeds, per language half important reports and half headlines
+// that partial words, everyday words or tickers could hit wrongly. The portfolio contains securities with everyday tickers.
 class WichtigStichprobeTest {
 
     private val depot = Wichtig.depotBegriffe(
@@ -153,7 +153,7 @@ class WichtigStichprobeTest {
         assertTrue(Wichtig.trifft("Allstate (NYSE: ALL) beats estimates", "\$ALL"))
         assertTrue(Wichtig.trifft("\$NOW jumps after earnings", "\$NOW"))
         assertTrue(Wichtig.trifft("ServiceNow (NOW) raises outlook", "\$NOW"))
-        // Kein Alltagswort: Grossbuchstaben genuegen, Kleinschreibung nicht
+        // Not an everyday word: capital letters are enough, lower case is not
         assertTrue(Wichtig.trifft("NVDA jumps 5%", "\$NVDA"))
         assertFalse(Wichtig.trifft("nvda jumps 5%", "\$NVDA"))
         assertFalse(Wichtig.trifft("Nvidia jumps 5%", "\$NVDA"))

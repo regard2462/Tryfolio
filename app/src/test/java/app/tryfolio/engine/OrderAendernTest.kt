@@ -23,7 +23,7 @@ class OrderAendernTest {
         val o = r.account.orders.single()
         assertEquals(3.0, o.qty, 1e-9)
         assertEquals(140.0, o.limitPrice, 1e-9)
-        // Gleiche Gueltigkeit: der Ablauf bleibt
+        // Same validity: the expiry stays
         assertEquals(ablauf, o.expiresAt)
         assertEquals(3.0 * 140.0 + 1.0, r.account.reserved, 1e-9)
     }

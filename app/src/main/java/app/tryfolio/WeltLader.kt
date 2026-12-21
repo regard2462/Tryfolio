@@ -33,11 +33,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 
-// [Grosses Ganzes 0.73] Laden der Eingaben fuer Karte "Abhaengigkeiten und Risiken", Wirkungsnetz und Lagebild. Alles
-// nutzt Abrufe und Speicher der App; nichts wird eigens dauerhaft nachgeladen. Einzelne Ausfaelle lassen nur die
-// betroffene Zeile weg.
+// [Grosses Ganzes 0.73] Loading the inputs for the card "Abhaengigkeiten und Risiken", effect network and situation picture. Everything
+// uses fetches and storage of the app; nothing is permanently loaded specially. Individual outages only leave out the
+// affected row.
 
-// Branche (Schluessel wie in Industry) aus dem Yahoo-Branchennamen, wenn der Katalog keine hat; erste Uebereinstimmung gilt
+// Sector (keys as in Industry) from the Yahoo industry name if the catalog has none; the first match applies
 private val YAHOO_BRANCHEN: List<Pair<String, String>> = listOf(
     "semiconductor" to "HALBLEITER", "auto manufacturers" to "FAHRZEUGE", "auto parts" to "FAHRZEUGE", "airlines" to "LUFTFAHRT",
     "aerospace" to "LUFTFAHRT", "oil & gas" to "OEL_GAS", "uranium" to "BERGBAU", "gold" to "BERGBAU", "silver" to "BERGBAU",
@@ -58,7 +58,7 @@ internal fun branchenAusYahoo(industry: String?, sector: String? = null): String
     return null
 }
 
-// Sitz, Taetigkeitsland und Boerse eines einzelnen Werts, auf demselben Weg wie die Streuung im Depot
+// Headquarters, country of operation and exchange of a single security, the same way as the diversification in the portfolio
 suspend fun AppState.wertHerkunft(symbol: String, profile: MarketApi.Profile?): Taetigkeit.Herkunft? = runCatching {
     val t = Taetigkeit
     val katalog = withContext(Dispatchers.IO) { Catalog.get() }.aktien.firstOrNull { it.s == symbol }
@@ -71,9 +71,9 @@ suspend fun AppState.wertHerkunft(symbol: String, profile: MarketApi.Profile?): 
     t.veredeln(roh, symbol, t.lesenDatei(text), account.value.herkunftWahl[symbol], t.lesenZentralen(text))
 }.getOrNull()
 
-// Wertbild eines Katalogwerts oder eines Werts mit Herkunft; die Branche kommt aus dem Katalog, sonst aus Yahoo
-// zusatz: weitere Beschreibungen des Werts (Wikipedia, englisch und deutsch), damit die Zuordnung mit dem arbeitet, was die
-// Seite unter "Informationen" zeigt, auch wenn Yahoo kein Profil liefert
+// Value picture of a catalog security or of a security with origin; the sector comes from the catalog, otherwise from Yahoo
+// zusatz: further descriptions of the security (Wikipedia, English and German), so that the assignment works with what the
+// page shows under "Informationen", even if Yahoo delivers no profile
 fun wertbildVon(symbol: String, herkunft: Taetigkeit.Herkunft?, profile: MarketApi.Profile?, zusatz: String = ""): Wertbild {
     val katalog = Catalog.loaded()?.aktien?.firstOrNull { it.s == symbol }
     val branche = katalog?.i?.takeIf { it.isNotBlank() } ?: branchenAusYahoo(profile?.industry, profile?.sector)
@@ -83,8 +83,8 @@ fun wertbildVon(symbol: String, herkunft: Taetigkeit.Herkunft?, profile: MarketA
     )
 }
 
-// Index ueber den Katalog (einmal je geladenem Katalog): Kuerzel, ISIN und erstes Wort des Firmennamens. Ohne ihn lief fuer jedes
-// Depotkuerzel ausserhalb des Katalogs (Devisen, Krypto, ETFs, Anleihen) ein Namensvergleich mit Regex gegen alle Katalogwerte.
+// Index over the catalog (once per loaded catalog): symbol, ISIN and first word of the company name. Without it, for every
+// portfolio symbol outside the catalog (currencies, crypto, ETFs, bonds) a name comparison with regex ran against all catalog securities.
 private class KatalogIndex(
     val nachKuerzel: Map<String, Catalog.Stock>,
     val nachIsin: Map<String, String>,
@@ -108,19 +108,19 @@ private fun katalogIndex(a: List<Catalog.Stock>): KatalogIndex {
     return neu
 }
 
-// Baut den Katalogindex vorab (abseits des Hauptthreads aufrufen)
+// Builds the catalog index in advance (call off the main thread)
 fun katalogIndexVorwaermen() { Catalog.loaded()?.aktien?.let { katalogIndex(it) } }
 
-// Leichtes Wertbild nur aus dem Katalog (ohne Abrufe), etwa fuer Positionen im Depot und ETF-Bestandteile
+// Light value picture only from the catalog (without fetches), e.g. for positions in the portfolio and ETF constituents
 fun katalogWertbild(symbol: String, name: String? = null): Wertbild {
     val aktien = Catalog.loaded()?.aktien
     val index = aktien?.let { katalogIndex(it) }
-    // Haelt das Depot eine andere Notierung (NVD.DE) als der Katalog (NVDA), gilt die Hauptnotierung: erst die Zuordnung
-    // der App, dann dieselbe ISIN
+    // If the portfolio holds a different listing (NVD.DE) than the catalog (NVDA), the main listing applies: first the app's
+    // assignment, then the same ISIN
     val hauptnotierung = aktien?.takeIf { symbol !in index!!.nachKuerzel }?.let { a ->
         val kandidat = app.tryfolio.market.Symbolabbild.kanonisch(symbol).takeIf { it != symbol && it in index!!.nachKuerzel }
         kandidat ?: Symbols.find(symbol)?.isin?.takeIf { it.isNotBlank() }?.let { isin -> index!!.nachIsin[isin] }
-            // Sonst die bekannten Zweitnotizen derselben Aktie, zuletzt der Firmenname ohne Rechtsform (NVIDIA Corporation gegen NVIDIA)
+            // Otherwise the known secondary listings of the same stock, lastly the company name without legal form (NVIDIA Corporation against NVIDIA)
             ?: app.tryfolio.market.Gleichwerte.familien.value[symbol].orEmpty().firstNotNullOfOrNull { f -> index!!.nachKuerzel[f]?.s }
             ?: (name ?: Symbols.find(symbol)?.name)?.takeIf { it.isNotBlank() }?.let { n -> app.tryfolio.market.Gleichwerte.stamm(n).firstOrNull()?.let { w -> index!!.nachNamenswort[w]?.firstOrNull { x -> app.tryfolio.market.Gleichwerte.namenGleich(n, x.n) }?.s } }
     }
@@ -128,18 +128,18 @@ fun katalogWertbild(symbol: String, name: String? = null): Wertbild {
     return Wertbild(symbol, k?.i?.takeIf { it.isNotBlank() }, k?.c?.takeIf { it.isNotBlank() }, k?.c?.takeIf { it.isNotBlank() }, kanon = hauptnotierung)
 }
 
-// Karte der Weltlaender fuer Namen und Seitenlinks; null ohne Daten
+// Map of the world's countries for names and page links; null without data
 suspend fun AppState.landNamen(): Map<String, Pair<String, String>> = runCatching {
-    // Teilen sich Gebiete ein Kuerzel (Australien und seine Aussengebiete, Brasilien und eine Insel), gilt das Hauptgebiet
+    // If territories share a code (Australia and its external territories, Brazil and an island), the main territory applies
     globusKarte()?.let { k -> k.laender.map { it.a2 }.filter { it.isNotEmpty() }.distinct().mapNotNull { a2 -> k.nachA2(a2)?.let { a2 to (it.de to it.en) } }.toMap() }.orEmpty()
 }.getOrDefault(emptyMap())
 
-// Spannungswerte, die schon gespeichert sind (ohne Abruf)
+// Tension values that are already stored (without a fetch)
 suspend fun AppState.spannungenGespeichert(): Map<String, Spannungen.Wert> = withContext(Dispatchers.IO) {
     Spannungen.GEBIETE.mapNotNull { g -> spannungGespeichert(g.id)?.let { g.id to it } }.toMap()
 }
 
-// Kursempfindlichkeit eines Werts gegen Markt und die Stellvertreter-Reihen; Ergebnis null bei zu kurzer Reihe
+// Price sensitivity of a security against market and the proxy series; result null if the series is too short
 suspend fun AppState.kursempfindlichkeit(symbol: String): Empfindlichkeit.Ergebnis? = coroutineScope {
     val wert = async { kurseNativ(symbol) }
     val markt = async { kurseNativ(Empfindlichkeit.Faktor.MARKT.symbol) }
@@ -149,7 +149,7 @@ suspend fun AppState.kursempfindlichkeit(symbol: String): Empfindlichkeit.Ergebn
     if (w.size < 200 || m.size < 200) null else withContext(Dispatchers.Default) { Empfindlichkeit.rechnen(w, m, reihen, 0L) }
 }
 
-// Alles fuer die Zeilen einer Aktie. nurLeicht: ohne die Abrufe der Live-Staende und der Kursempfindlichkeit.
+// Everything for the rows of a stock. nurLeicht: without the fetches of the live states and the price sensitivity.
 suspend fun AppState.abhaengigkeitenEingabe(w: Wertbild, herkunft: Taetigkeit.Herkunft?, usWert: Boolean): Abhaengigkeiten.Eingabe = coroutineScope {
     val land = w.land
     val karteJob = async { runCatching { globusKarte() }.getOrNull() }
@@ -163,7 +163,7 @@ suspend fun AppState.abhaengigkeitenEingabe(w: Wertbild, herkunft: Taetigkeit.He
     val landPunkte = land?.let { finderLandFakten?.get(it)?.let { f -> LandRisiko.punkte(f) } }
     val imf = runCatching { imfGespeichert() ?: imfDaten() }.getOrNull()
     val jahr = LocalDate.now().year
-    // Dieselben Zusatzzahlen wie die Globus-Ebene, damit die Punkte uebereinstimmen
+    // The same additional figures as the globe layer, so that the points agree
     val zusatz = if (l == null) null else (globusGesamtGespeichert() ?: runCatching { kotlinx.coroutines.withTimeoutOrNull(10_000L) { globusGesamtZusatz() } }
         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull())?.get(l.a3)
     val gesamt = if (l != null && imf != null) GlobusGesamt.rechnen(imf, l.a3, jahr, zusatz) else null
@@ -180,23 +180,23 @@ suspend fun AppState.abhaengigkeitenEingabe(w: Wertbild, herkunft: Taetigkeit.He
     )
 }
 
-// ETF: die groessten Positionen mit Wertbild aus dem Katalog und ihrem Anteil
+// ETF: the largest positions with value picture from the catalog and their share
 suspend fun AppState.etfPositionen(symbol: String): Pair<List<Pair<Wertbild, Double>>, Double>? {
     val b = etfBestand(symbol) ?: return null
     if (b.positionen.isEmpty()) return null
     return b.positionen.map { katalogWertbild(it.symbol) to it.anteil } to b.positionen.sumOf { it.anteil }
 }
 
-// Bestand fuer das Wirkungsnetz: Depot (direkt gehaltene Aktien und Firmen in ETFs mit ihrem Anteil am ganzen Depot) und
-// Watchlist (ohne Anteil). Derivate und die ETFs selbst zaehlen nicht.
+// Holdings for the effect network: portfolio (directly held stocks and companies in ETFs with their share of the whole portfolio) and
+// watchlist (without share). Derivatives and the ETFs themselves do not count.
 suspend fun AppState.wirkungsBestand(): Pair<List<Bestand>, List<Bestand>> = wirkungsBestandMitDurchschau(false).let { it.depot to it.watch }
 
-// [0.88 Welle 2] durchgeschaut: Anteil des Depots, den die Durchschau mit vollen Bestandslisten aufgeloest hat (null: nicht gerechnet)
+// [0.88 Welle 2] durchgeschaut: share of the portfolio that the look-through resolved with full holdings lists (null: not computed)
 class WirkungsBestand(val depot: List<Bestand>, val watch: List<Bestand>, val durchgeschaut: Double? = null)
 
-// vollstaendig false: wie bisher die zehn groessten Positionen je ETF (Yahoo, schnell, ohne grosse Abrufe). true: die Gesamt-Durchschau
-// mit vollen Bestandslisten der Anbieter (nur im Wirkungsnetz selbst, nie im Hintergrund); scheitert sie, gilt die schnelle.
-// Eine Firma zaehlt einmal: direkter Anteil plus Anteil ueber ETFs (WirkungsDurchschau).
+// vollstaendig false: as before the ten largest positions per ETF (Yahoo, fast, without large fetches). true: the overall look-through
+// with the providers' full holdings lists (only in the effect network itself, never in the background); if it fails, the fast one applies.
+// A company counts once: direct share plus share via ETFs (WirkungsDurchschau).
 suspend fun AppState.wirkungsBestandMitDurchschau(vollstaendig: Boolean): WirkungsBestand {
     val pos = valuation.value.positions.filter { !it.position.isDerivative && it.value > 0 }
     val summe = pos.sumOf { it.value }
@@ -218,19 +218,19 @@ suspend fun AppState.wirkungsBestandMitDurchschau(vollstaendig: Boolean): Wirkun
     return WirkungsBestand(depot, watch, durchgeschaut)
 }
 
-// Messungen der Kursempfindlichkeit fuer die groessten Positionen (hoechstens zehn), fuer die gemessene Richtung im Netz
+// Measurements of price sensitivity for the largest positions (at most ten), for the measured direction in the network
 suspend fun AppState.wirkungsMessungen(bestand: List<Bestand>): Map<String, Empfindlichkeit.Ergebnis> = coroutineScope {
     bestand.sortedByDescending { it.gewicht }.take(10).map { b -> async { b.wert.symbol to runCatching { kursempfindlichkeit(b.wert.symbol) }.getOrNull() } }
         .awaitAll().mapNotNull { (s, e) -> e?.let { s to it } }.toMap()
 }
 
-// Zeitgrenze je Abruf der Lage: ein Abruf, der haengt, haelt die Seite nicht auf; was fehlt, bleibt vom letzten Stand stehen
+// Time limit per fetch of the situation: a fetch that hangs does not hold up the page; what is missing stays from the last state
 private const val LAGE_FRIST_MS = 15_000L
 
 private suspend fun <T : Any> lageFrist(ms: Long, block: suspend () -> T?): T? =
     try { kotlinx.coroutines.withTimeoutOrNull(ms) { block() } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
 
-// Gespeicherter Stand einer Risiko-Quelle ohne Abruf (Datei risiken/<name>.json: "<Abrufzeit>\n<Inhalt>")
+// Stored state of a risk source without a fetch (file risiken/<name>.json: "<Abrufzeit>\n<Inhalt>")
 private suspend fun <T : Any> AppState.risikoGespeichert(name: String, ser: kotlinx.serialization.KSerializer<T>): T? = withContext(Dispatchers.IO) {
     runCatching {
         val text = SichereDatei(File(File(store.ordner, "risiken"), "$name.json")).lesen().toString(Charsets.UTF_8)
@@ -238,10 +238,10 @@ private suspend fun <T : Any> AppState.risikoGespeichert(name: String, ser: kotl
     }.getOrNull()
 }
 
-// Eingabe des Lagebilds aus den Speichern und Abrufen der App.
-// gespeichert = true: nur was schon auf dem Geraet liegt, ohne Netz (sofortige erste Anzeige).
-// Sonst laufen alle Abrufe gleichzeitig, jeder mit Zeitgrenze und mit dem Zwischenspeicher der App als Rueckfall; die
-// Durchbrueche (viele Abrufe, nur eine Zahl der Seite) werden nie abgewartet, wenn schon ein Stand da ist.
+// Input of the situation picture from the app's storage and fetches.
+// gespeichert = true: only what is already on the device, without network (immediate first display).
+// Otherwise all fetches run at the same time, each with a time limit and with the app's cache as fallback; the
+// breakthroughs (many fetches, only one number of the page) are never awaited if a state already exists.
 suspend fun AppState.lagebildEingabe(gespeichert: Boolean = false): Lagebild.Eingabe = coroutineScope {
     val jetzt = System.currentTimeMillis()
     if (gespeichert) {
@@ -279,10 +279,10 @@ suspend fun AppState.lagebildEingabe(gespeichert: Boolean = false): Lagebild.Ein
     )
 }
 
-// Zuletzt bekannter Stand der Lage: im Speicher, sonst aus lagebild-stand.json
+// Last known state of the situation: in memory, otherwise from lagebild-stand.json
 @Volatile private var lagebildLetzterStand: Lagebild.Stand? = null
 
-// Zuletzt bekannter Stand, nur aus dem Speicher (sofort, ohne Datei): fuer den ersten Aufbau der Seite ohne Sprung
+// Last known state, only from memory (immediately, without file): for the first build of the page without a jump
 fun AppState.lagebildImSpeicher(): Lagebild.Stand? = lagebildLetzterStand
 
 suspend fun AppState.lagebildLetzter(): Lagebild.Stand? {
@@ -302,7 +302,7 @@ suspend fun AppState.lagebildSpeichern(s: Lagebild.Stand) {
     }
 }
 
-// Stand beim letzten Oeffnen der Lagebild-Seite (lagebild.json im Speicherordner)
+// State at the last opening of the situation picture page (lagebild.json in the storage folder)
 private fun AppState.lagebildDatei() = SichereDatei(File(store.ordner, "lagebild.json"))
 
 suspend fun AppState.lagebildGemerkt(): Lagebild.Gemerkt? = withContext(Dispatchers.IO) {

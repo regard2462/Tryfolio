@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Die Suche der SEC (13G und 13D) wird nach einem Fehler einmal nach der Pause wiederholt, andere Abrufe nicht.
+// The SEC search (13G and 13D) is repeated once after the pause on an error, other fetches are not.
 class StrukturAbrufWiederholungTest {
 
     private class Netz(private val ausfaelle: Map<String, Int>) : StrukturNetz {
@@ -43,7 +43,7 @@ class StrukturAbrufWiederholungTest {
         val pausen = ArrayList<Long>()
         val e = lauf(netz, pausen)!!
         val suchen = netz.aufrufe.filter { it.contains("search-index") }
-        // Je Suche zwei Anfragen: der Fehler und die Wiederholung
+        // Two requests per search: the error and the retry
         assertEquals(4, suchen.size)
         assertEquals(suchen[0], suchen[1])
         assertEquals(suchen[2], suchen[3])
@@ -57,7 +57,7 @@ class StrukturAbrufWiederholungTest {
         val netz = Netz(mapOf("search-index" to 5))
         val pausen = ArrayList<Long>()
         val e = lauf(netz, pausen)
-        // Auch die zweite Antwort fehlt: genau zwei Anfragen je Suche, nichts als geprueft gemeldet
+        // The second response is missing too: exactly two requests per search, nothing reported as checked
         assertEquals(4, netz.aufrufe.count { it.contains("search-index") })
         assertFalse(e != null && "13G" in e.geprueft)
         assertFalse(e != null && "13D" in e.geprueft)

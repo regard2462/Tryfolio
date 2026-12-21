@@ -8,9 +8,9 @@ import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Abruf der Zinskurven von Schweden (Riksbank) und Brasilien (Tesouro Nacional), 0.88. Nur im Arbeitsspeicher, sechs Stunden
-// gehalten. Die Riksbank erlaubt ohne Schluessel 5 Abrufe je Minute und IP; ein Ladevorgang braucht vier. Nach einem
-// Fehlschlag folgt der naechste Versuch fruehestens nach fuenf Minuten, der alte Stand bleibt sichtbar.
+// Fetch of the yield curves of Sweden (Riksbank) and Brazil (Tesouro Nacional), 0.88. Only in memory, kept for
+// six hours. Without a key the Riksbank allows 5 fetches per minute and IP; one loading process needs four. After a
+// failure the next attempt follows after five minutes at the earliest, the old state stays visible.
 object ZusatzKurvenApi {
 
     const val SCHWEDEN = "SE"
@@ -36,7 +36,7 @@ object ZusatzKurvenApi {
         }
     }
 
-    // Vier Reihen nacheinander mit kurzer Pause (Grenze der Riksbank), gut ein Jahr Verlauf fuer den Vorjahresvergleich
+    // Four series one after the other with a short pause (Riksbank limit), a good year of history for the year-on-year comparison
     private suspend fun schweden(api: MarketApi, heute: LocalDate): Marktkurven.Vergleich? {
         val reihen = HashMap<String, Map<Long, Double>>()
         for ((id, _) in ZusatzKurven.RIKSBANK_REIHEN) {
@@ -48,7 +48,7 @@ object ZusatzKurvenApi {
         return Marktkurven.vergleich(ZusatzKurven.riksbankKurven(reihen))
     }
 
-    // Die CSV steht nach Datum absteigend; gelesen wird nur bis gut ein Jahr zurueck (rund zwei Megabyte)
+    // The CSV is in descending date order; only read back up to a good year (around two megabytes)
     private suspend fun brasilien(api: MarketApi, heute: LocalDate): Marktkurven.Vergleich? {
         val ab = heute.minusDays(400).toEpochDay()
         val kurven = api.strom(ZusatzKurven.TESOURO_ADRESSE, mapOf("Accept" to "text/csv")) { s ->

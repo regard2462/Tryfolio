@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 0.77: 13F-Gesamtbild. Lesen der Bundledatei, Netto-Kaeufer, Ranglisten ohne Sonderfaelle und kleine Werte,
-// Suche nach Kuerzel mit Aktienklasse, dazu die mitgelieferte Datei selbst.
+// Version 0.77: 13F overall picture. Reading the bundle file, net buyers, rankings without special cases and small values,
+// search by ticker with share class, plus the shipped file itself.
 class Fassung077Gesamt13fTest {
 
     private fun w(h: Int, neu: Int, weg: Int, auf: Int, ab: Int, f: Long, x: Int = 0, sv: Long = 1000, sg: Long = 1100) =
@@ -34,7 +34,7 @@ class Fassung077Gesamt13fTest {
         assertEquals(5, d.werte.size)
         val a = d.werte.getValue("AAA")
         assertEquals(500, a.halter)
-        // 100 Aufstocker + 10 neue - 50 Abbauer - 5 Ausgestiegene
+        // 100 increasers + 10 new - 50 reducers - 5 exited
         assertEquals(55, a.netto)
         assertEquals(10.0, a.aenderung!!, 1e-9)
         assertEquals(2, a.top.size)
@@ -45,7 +45,7 @@ class Fassung077Gesamt13fTest {
 
     @Test fun ranglistenOhneSonderfaelleUndKleineWerte() {
         val d = Gesamt13f.lesen(text)!!
-        // CCC ist Sonderfall, DDD hat zu wenige Halter, BBB verkauft
+        // CCC is a special case, DDD has too few holders, BBB sold
         assertEquals(listOf("AAA", "BRK-B").sortedBy { -d.werte.getValue(it).netto }, Gesamt13f.meistgekauft(d).map { it.kuerzel })
         assertEquals(listOf("BBB"), Gesamt13f.meistverkauft(d).map { it.kuerzel })
         assertEquals(1, Gesamt13f.meistgekauft(d, 1).size)
@@ -76,10 +76,10 @@ class Fassung077Gesamt13fTest {
         assertEquals(5, apple.top.size)
         assertTrue(Gesamt13f.meistgekauft(d).size >= 5)
         assertTrue(Gesamt13f.meistverkauft(d).size >= 5)
-        // Rang nach Zahl der Fonds, aber nur mit Geldfluss in dieselbe Richtung
+        // Rank by number of funds, but only with money flow in the same direction
         assertTrue(Gesamt13f.meistgekauft(d).all { it.netto > 0 && it.fluss > 0 })
         assertTrue(Gesamt13f.meistverkauft(d).all { it.netto < 0 && it.fluss < 0 })
-        // Archivkopie ist dieselbe Datei
+        // Archive copy is the same file
         val im = listOf(File("../daten/copytrading/gesamt13f.json"), File("daten/copytrading/gesamt13f.json")).first { it.exists() }
         assertTrue(f.readBytes().contentEquals(im.readBytes()))
     }

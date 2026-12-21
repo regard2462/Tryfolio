@@ -10,16 +10,16 @@ import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.popoverPresentationController
 
-// Export einer Aktie (engine/ExportBericht.kt). Auf iOS gibt es das PDF; ein Bild der Seite wird hier nicht gezeichnet, das
-// Menue zeigt den Eintrag dann nicht. Gegenstuecke: app/src/android/java und desktop/src/main/kotlin unter demselben Namen.
+// Export of a stock (engine/ExportBericht.kt). On iOS there is the PDF; an image of the page is not drawn here, the
+// menu then does not show the entry. Counterparts: app/src/android/java and desktop/src/main/kotlin under the same name.
 
 val exportBildMoeglich: Boolean = false
 
 @Suppress("UNUSED_PARAMETER")
 fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = null
 
-// Datei mit dateiname im Zwischenordner der App ablegen und das Teilen-Menue zeigen (dort auch „In Dateien sichern“). inhalt
-// wird erst beim Antippen gelesen; fertig bekommt, ob die Datei geschrieben und das Menue gezeigt wurde.
+// Store a file named dateiname in the app's temporary folder and show the share menu (there also „In Dateien sichern“). inhalt
+// is read only on tapping; fertig receives whether the file was written and the menu shown.
 @Composable
 fun rememberSpeichernBytes(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
     val daten by rememberUpdatedState(inhalt)

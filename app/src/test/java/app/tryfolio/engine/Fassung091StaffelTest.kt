@@ -6,8 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Geteilte Tabelle „The Offering“, Gattungen mit einer Aktie, Market Standoff, gestaffelte Freigabe und das Lesen
-// grosser Prospekte als Strom. Textauszuege selbst formuliert, Zahlen erfunden.
+// Split table „The Offering“, classes with one share, market standoff, staggered release and reading
+// large prospectuses as a stream. Text excerpts phrased by ourselves, numbers made up.
 class Fassung091StaffelTest {
 
     private fun zeile(label: String, wert: String) = "<tr><td><p>$label</p></td><td>&#160;</td><td><p>$wert</p></td></tr>"
@@ -24,7 +24,7 @@ class Fassung091StaffelTest {
         zeile("Class E common stock to be outstanding after this offering", "None") +
         zeile("Class A, Class N, Class T, Class E and Class F common stock to be outstanding after this offering", "1,300,000,002 shares")
 
-    // ------------------------------------------------------------ Geteilte Tabelle
+    // ------------------------------------------------------------ split table
 
     @Test
     fun geteilteTabelleWirdZusammengelesen() {
@@ -36,7 +36,7 @@ class Fassung091StaffelTest {
         assertEquals(12_000_000L, a.mehrzuteilung)
         assertEquals(listOf("A", "N", "T", "F", "E"), a.gattungen.map { it.name })
         assertEquals(listOf(700_000_000L, 600_000_000L, 1L, 1L, 0L), a.gattungen.map { it.aktien })
-        // Dasselbe in einer Tabelle ergibt dasselbe
+        // The same in one table gives the same
         val ganz = IpoProspekt.angebot("<html><body>$kopf<table>$erste$zweite</table></body></html>")!!
         assertEquals(a, ganz)
     }
@@ -65,7 +65,7 @@ class Fassung091StaffelTest {
         assertEquals(1_300_000_000L, a.danach)
     }
 
-    // ------------------------------------------------------------ Sperrfrist
+    // ------------------------------------------------------------ Lock-up period
 
     @Test
     fun marketStandoffZaehltAlsSperrfrist() {
@@ -76,12 +76,12 @@ class Fassung091StaffelTest {
 
     @Test
     fun teilfreigabeIstKeineEinfacheSperrfrist() {
-        // Grundfrist plus ein Termin mit „up to 20%“: nicht eindeutig, keine Zahl
+        // Basic period plus one date with „up to 20%“: not unambiguous, no number
         val t = "<p>Holders of substantially all of our stock are subject to lock-up and market standoff agreements for 180 days after the date of this prospectus. " +
             "In addition, subject to the lock-up agreements, on or after the date that is 195 days after the date of this prospectus, up to 20% of the shares held by each holder may be sold.</p>"
         assertNull(IpoProspekt.sperrfrist(t))
         assertTrue(IpoProspekt.sperrstufen(t).isEmpty())
-        // Der Termin allein ist auch keine Sperrfrist
+        // The date alone is not a lock-up period either
         val nur = "<p>Subject to the lock-up agreements, on or after the date that is 195 days after the date of this prospectus, up to 20% of the shares may be sold.</p>"
         assertNull(IpoProspekt.sperrfrist(nur))
     }
@@ -104,7 +104,7 @@ class Fassung091StaffelTest {
         assertTrue(IpoProspekt.sperrstufen(t).isEmpty())
     }
 
-    // ------------------------------------------------------------ Lesen als Strom
+    // ------------------------------------------------------------ reading as a stream
 
     private fun fuell(n: Int): String {
         val b = StringBuilder()
@@ -144,7 +144,7 @@ class Fassung091StaffelTest {
         val b = IpoProspekt.verdichten(ByteArrayInputStream(bytes), block = 400_000, rueck = 64_000)
         assertEquals(IpoProspekt.lesen(b), IpoProspekt.lesen(a))
         assertEquals(180, IpoProspekt.lesen(a).sperrfristTage)
-        // Ein Block, der mitten in einem Zeichen endet, ergibt keine Ersatzzeichen im Behaltenen
+        // A block that ends in the middle of a character produces no replacement characters in what is kept
         assertTrue(!a.contains('�'))
     }
 

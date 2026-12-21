@@ -1,38 +1,38 @@
 package app.tryfolio.engine
 
-// [0.73] Politisches und strukturelles Risiko eines Landes als Punktzahl von 0 bis 100 fuer den Aktienfinder
-// (50 = unauffaellig, mehr = besser). Grundlage ist der Durchschnitt der sechs Weltbank-Indikatoren fuer
-// Regierungsfuehrung (Stimmrechte, Politische Stabilitaet, Wirksamkeit, Regulierungsqualitaet, Rechtsstaat,
-// Korruptionsbekaempfung) als Perzentil aller Laender; Abzuege (politische zusammen hoechstens 30) geben Sanktionen, bewaffnete Konflikte,
-// Reisehinweise des US-Aussenministeriums und strukturelle Probleme aus der Weltkarte. Alles Zahlen, die die
-// App fuer die Laenderblaetter ohnehin laedt; eine Bewertung, keine Anlageberatung.
+// [0.73] Political and structural risk of a country as a score from 0 to 100 for the stock finder
+// (50 = unremarkable, more = better). The basis is the average of the six World Bank indicators for
+// governance (voice and accountability, political stability, effectiveness, regulatory quality, rule of law,
+// control of corruption) as percentile of all countries; deductions (political ones together at most 30) come from sanctions, armed conflicts,
+// travel advisories of the US State Department and structural problems from the world map. All figures the
+// app loads for the country sheets anyway; a rating, not investment advice.
 object LandRisiko {
 
-    // Was ueber das Land bekannt ist; null oder 0 heisst keine Angabe.
+    // What is known about the country; null or 0 means no information.
     data class Fakten(
-        // Durchschnitt der sechs WGI-Perzentile 0 bis 100
+        // Average of the six WGI percentiles 0 to 100
         val wgi: Double? = null,
-        // Perzentil „Politische Stabilitaet“ allein. Es misst Gewalt und Konflikte schon mit; mit Konfliktabzug zaehlt der
-        // Durchschnitt ohne diesen Indikator, damit ein Konflikt nicht doppelt wirkt.
+        // Percentile „Politische Stabilitaet“ alone. It already measures violence and conflicts; with a conflict deduction the
+        // average without this indicator counts so that a conflict does not take effect twice.
         val stabilitaet: Double? = null,
-        // Anzahl der Sanktionsregime der EU und der Programme der USA gegen das Land
+        // Number of EU sanctions regimes and US programmes against the country
         val sanktionenEu: Int = 0,
         val sanktionenUs: Int = 0,
-        // Treffer im OpenSanctions-Register mit Sitz im Land
+        // Hits in the OpenSanctions register with seat in the country
         val openSanctions: Int? = null,
-        // Schwerster bewaffneter Konflikt, der im Land stattfindet oder das Land angreift (UCDP: 1 bewaffnet, 2 und mehr
-        // Krieg); siehe konfliktStufe
+        // Most severe armed conflict that takes place in the country or attacks the country (UCDP: 1 armed, 2 and more
+        // war); see konfliktStufe
         val konflikt: Int? = null,
-        // Reisehinweis des US-Aussenministeriums 1 bis 4 (4 = nicht einreisen)
+        // Travel advisory of the US State Department 1 to 4 (4 = do not travel)
         val reise: Int? = null,
-        // Zahl der strukturellen Probleme aus strukturen.json
+        // Number of structural problems from strukturen.json
         val strukturen: Int = 0,
     )
 
-    // Hoechste Stufe der Konflikte, die das Land selbst betreffen: sie finden im Land statt oder das Land wird angegriffen.
-    // Steht die Regierung des Landes nur als eine von mehreren in einer Koalition auf einer Seite (die USA und das
-    // Vereinigte Koenigreich gegen den Jemen), ist das Beteiligung an einem fremden Konflikt und zaehlt nicht.
-    // namen: die Schreibweisen des Landes in Laenderrisiken.norm (Laenderrisiken.schluessel); null ohne Konflikte.
+    // Highest level of the conflicts that concern the country itself: they take place in the country or the country is attacked.
+    // If the country's government is only one of several in a coalition on one side (the USA and the
+    // United Kingdom against Yemen), that is participation in a foreign conflict and does not count.
+    // namen: the spellings of the country in Laenderrisiken.norm (Laenderrisiken.schluessel); null without conflicts.
     fun konfliktStufe(konflikte: List<Konflikte.Konflikt>, namen: List<String>): Int? {
         fun regierungen(seite: String): List<String> = seite.split("Government of ").map { it.trim(' ', ',') }.filter { it.isNotEmpty() }
         fun gemeint(r: String) = Laenderrisiken.norm(r) in namen || Laenderrisiken.norm(r.substringBefore('(').trim()) in namen
@@ -43,24 +43,24 @@ object LandRisiko {
         }.maxOfOrNull { it.stufe }
     }
 
-    // [RM-25] Abzug fuer Treffer im OpenSanctions-Register mit Sitz im Land: nur fuer Laender, gegen die ein Sanktionsregime der EU
-    // oder ein Programm der USA laeuft. Ohne Regime sitzen dort Mittler und Tochterfirmen (Schweiz, Vereinigtes Koenigreich, Zypern,
-    // USA), das sagt nichts ueber das Risiko des Landes. 5 ab 50 Treffern, 3 ab 5 Treffern.
+    // [RM-25] Deduction for hits in the OpenSanctions register with seat in the country: only for countries against which an EU sanctions
+    // regime or a US programme is running. Without a regime, intermediaries and subsidiaries are located there (Switzerland, United Kingdom, Cyprus,
+    // USA), which says nothing about the country's risk. 5 from 50 hits, 3 from 5 hits.
     fun registerAbzug(f: Fakten): Double {
         if (f.sanktionenEu + f.sanktionenUs == 0) return 0.0
         val os = f.openSanctions ?: 0
         return if (os >= 50) 5.0 else if (os >= 5) 3.0 else 0.0
     }
 
-    // [RM-28] Obergrenze aller politischen Abzuege zusammen (Sanktionen, Register, Konflikt, Reisehinweis). Sie beschreiben
-    // zu grossen Teilen dasselbe Risiko: ein Krieg loest Sanktionen und die hoechste Reisewarnung aus.
+    // [RM-28] Upper limit of all political deductions together (sanctions, register, conflict, travel advisory). To a
+    // large extent they describe the same risk: a war triggers sanctions and the highest travel warning.
     const val POLITIK_DECKEL = 30.0
 
-    // Politische Abzuege als positive Punkte in Anzeigereihenfolge (SANKTIONEN_EU, SANKTIONEN_US, REGISTER, KONFLIKT oder KRIEG,
-    // REISE), schon auf POLITIK_DECKEL gekappt. Je Baustein: 6 je Sanktionsliste (EU, USA), 5 oder 3 fuer das Register,
-    // 8 fuer bewaffnete Konflikte und 15 fuer Krieg, 8 fuer den Reisehinweis der hoechsten Stufe und 4 fuer die darunter.
-    // Wird der Deckel erreicht, entfallen zuerst Reisehinweis, dann Register und Sanktionen, zuletzt der Konflikt;
-    // der Baustein, der den Deckel trifft, zaehlt nur teilweise.
+    // Political deductions as positive points in display order (SANKTIONEN_EU, SANKTIONEN_US, REGISTER, KONFLIKT or KRIEG,
+    // REISE), already capped at POLITIK_DECKEL. Per building block: 6 per sanctions list (EU, USA), 5 or 3 for the register,
+    // 8 for armed conflicts and 15 for war, 8 for the travel advisory of the highest level and 4 for the one below.
+    // When the cap is reached, the travel advisory is dropped first, then register and sanctions, the conflict last;
+    // the building block that hits the cap counts only partially.
     fun politischeAbzuege(f: Fakten): List<Pair<String, Double>> {
         val konfliktKey = if ((f.konflikt ?: 0) >= 2) "KRIEG" else "KONFLIKT"
         val roh = linkedMapOf(
@@ -80,8 +80,8 @@ object LandRisiko {
         return roh.keys.mapNotNull { k -> erlaubt.getValue(k).takeIf { it > 0.0 }?.let { k to it } }
     }
 
-    // Punkte aus den Fakten; null, wenn ueber nichts bekannt ist. Die Abzuege: politische (politischeAbzuege, zusammen hoechstens 30)
-    // und 3 je strukturellem Problem bis zu drei.
+    // Points from the facts; null if nothing is known about anything. The deductions: political ones (politischeAbzuege, together at most 30)
+    // and 3 per structural problem up to three.
     fun punkte(f: Fakten): Double? {
         if (f.wgi == null && f.sanktionenEu == 0 && f.sanktionenUs == 0 && f.openSanctions == null &&
             f.konflikt == null && f.reise == null && f.strukturen == 0
@@ -93,14 +93,14 @@ object LandRisiko {
         return p.coerceIn(0.0, 100.0)
     }
 
-    // [Standorte] Klar riskantes Land: nur harte Befunde, nicht die Punktzahl. Die Punktzahl ist durch Abzuege, die viele
-    // Laender treffen (Register-Treffer, strukturelle Probleme), eng zusammengedrueckt und trennt Schwellenlaender wie
-    // Indien, Brasilien oder Mexiko nicht von Sanktions- und Kriegslaendern. Hoch ist ein Land, wenn
-    // - die Regierungsfuehrung (WGI-Durchschnitt) unter 25 liegt, also im untersten Viertel der Welt,
-    // - Krieg im Land herrscht (Konflikt der Stufe 2) und die Regierungsfuehrung unter dem Weltmedian liegt,
-    // - der Reisehinweis der USA die hoechste Stufe 4 hat oder
-    // - mindestens drei Sanktionsregime der EU und Programme der USA gegen das Land laufen.
-    // Ohne jede Angabe zum Land null.
+    // [Locations] Clearly risky country: only hard findings, not the score. The score is squeezed closely together by deductions
+    // that hit many countries (register hits, structural problems) and does not separate emerging markets like
+    // India, Brazil or Mexico from sanctioned and war countries. A country is high if
+    // - governance (WGI average) is below 25, i.e. in the bottom quarter of the world,
+    // - there is war in the country (conflict of level 2) and governance is below the world median,
+    // - the US travel advisory has the highest level 4 or
+    // - at least three EU sanctions regimes and US programmes are running against the country.
+    // Without any information on the country null.
     const val HOCH_WGI_UNTER = 25.0
     const val HOCH_KRIEG_WGI_UNTER = 50.0
     const val HOCH_SANKTIONEN_AB = 3

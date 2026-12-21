@@ -18,9 +18,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.i18n.WichtigTexte
 import app.tryfolio.market.Rss
 
-// Unterkategorie „Durchbrüche“ im Reiter „Wichtigste“ der News (0.79): eine Zeile mit der Zusammenfassung (Meldungen und
-// Themen) und dem Pfeil. Aufgeklappt folgen die Themen wie in Maerkte, Trends, jedes wieder eingeklappt mit Zahl; darin
-// die Meldungen (ein Tipp oeffnet den Artikel) und der Weg zum Thema. Jede Zeile ist ein eigener Eintrag der Liste.
+// Subcategory „Durchbrüche“ (breakthroughs) in the tab „Wichtigste“ (most important) of the news (0.79): one row with the summary (news items and
+// topics) and the arrow. Expanded, the topics follow as in Maerkte, Trends, each again collapsed with a number; within them
+// the news items (a tap opens the article) and the way to the topic. Every row is its own entry of the list.
 internal fun LazyListScope.wichtigDurchbrueche(
     teil: WichtigThemen.DurchbruchTeil,
     deutsch: Boolean,

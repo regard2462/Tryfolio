@@ -2,8 +2,8 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.Rss
 
-// Stufenansicht im Quellenblatt (0.88): die Quellen nach Rang statt nach Haus. Reine Einteilung nach Anbieter und Gruppe der
-// Quelle, ohne Urteil ueber einzelne Beitraege.
+// Level view in the source sheet (0.88): the sources by rank instead of by house. Pure classification by provider and group of the
+// source, without judgment about individual posts.
 object QuellenStufe {
     enum class Stufe { FLAGGSCHIFF, AMTLICH, PRESSE, ANALYSEN, PORTALE }
 
@@ -20,7 +20,7 @@ object QuellenStufe {
         else -> Stufe.PORTALE
     }
 
-    // Die Quellen je Stufe in der Reihenfolge der Stufen; leere Stufen fehlen, die Reihenfolge in der Stufe bleibt.
+    // The sources per level in the order of the levels; empty levels are missing, the order within the level stays.
     fun gruppiert(quellen: List<Rss.Quelle>): List<Pair<Stufe, List<Rss.Quelle>>> {
         val je = quellen.groupBy { von(it) }
         return Stufe.entries.mapNotNull { s -> je[s]?.let { s to it } }

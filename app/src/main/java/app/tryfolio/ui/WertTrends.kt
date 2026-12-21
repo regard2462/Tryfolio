@@ -41,19 +41,19 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-// Stand eines Werts in einer Quelle auf Reddit: heute laut ApeWisdom, Woche bis Jahr aus dem Verlauf.
+// State of a security in one source on Reddit: today according to ApeWisdom, week to year from the history.
 private class RedditStand(
     val quelle: String,
     val live: MarketApi.Erwaehnung?,
     val woche: Int,
-    // Die sieben Tage davor, fuer die Veraenderung zur Vorwoche
+    // The seven days before, for the change versus the previous week
     val vorwoche: Int,
     val monat: Int,
     val jahr: Int,
     val spitze: Pair<Long, Int>?,
-    // Erwaehnungen der letzten 30 Tage, aeltester zuerst.
+    // Mentions of the last 30 days, oldest first.
     val balken: List<Int>,
-    // Erster Balken mit Daten (davor schrieb die App noch nicht mit).
+    // First bar with data (before that the app was not yet recording).
     val bekanntAb: Int,
 )
 
@@ -61,7 +61,7 @@ private const val TAG_MS = 86_400_000L
 
 private fun redditStand(a: Trendverlauf.Archiv, quelle: String, liste: List<MarketApi.Erwaehnung>, symbol: String, name: String): RedditStand? {
     val namen = a.namen + liste.associate { Trendverlauf.normal(it.ticker) to it.name }
-    // Die deutschen Subreddits zaehlt die App selbst, unter dem Kuerzel der App
+    // The app counts the German subreddits itself, under the app's ticker
     val k = if (quelle == RedditAuswertung.QUELLE) Trendverlauf.normal(symbol) else Trendverlauf.kuerzelFuer(symbol, name, namen) ?: return null
     val live = liste.firstOrNull { Trendverlauf.normal(it.ticker) == k }
     val heute = Trendverlauf.tag(System.currentTimeMillis())
@@ -81,8 +81,8 @@ private fun redditStand(a: Trendverlauf.Archiv, quelle: String, liste: List<Mark
     )
 }
 
-/// Eine Quelle der Trends als Tabellenzeile: Name, Verlauf und Veraenderung zur Vorwoche in der ersten Zeile, die
-// Kennzahl darunter; was nicht hineinpasst, steht im Detail nach dem Aufklappen der Zeile.
+/// One source of the trends as a table row: name, history and change versus the previous week in the first line, the
+// metric below; what does not fit is in the detail after expanding the row.
 private class TrendZeileDaten(
     val id: String,
     val name: String,
@@ -92,10 +92,10 @@ private class TrendZeileDaten(
     val detail: (@Composable () -> Unit)? = null,
 )
 
-// Trends auf der Seite eines Werts, vor den Werkzeugen: wie oft er auf Reddit besprochen wird (je Quelle,
-// nur wenn er dort vorkommt), ob er bei Yahoo Finance gerade gefragt ist und wie oft sein Wikipedia-Artikel gelesen
-// wird. Hacker News nur bei Technikwerten. Ohne Daten erscheint nichts. Zugeklappt steht die Kernaussage; die Karte
-// laedt und rechnet, die Zeilen kommen als Eintraege der Seite (wertTrendsAbschnitt).
+// Trends on the page of a security, before the tools: how often it is discussed on Reddit (per source,
+// only if it occurs there), whether it is currently in demand at Yahoo Finance and how often its Wikipedia article is
+// read. Hacker News only for tech securities. Without data nothing appears. Collapsed the key statement is shown; the card
+// loads and computes, the rows come as entries of the page (wertTrendsAbschnitt).
 @Composable
 internal fun WertTrends(state: AppState, symbol: String, name: String, type: AssetType, sektor: String?, merker: SeitenMerker? = null) {
     if (type != AssetType.STOCK && type != AssetType.ETF && type != AssetType.CRYPTO) return
@@ -103,17 +103,17 @@ internal fun WertTrends(state: AppState, symbol: String, name: String, type: Ass
     var wiki by gemerkt<AppState.WikiInteresse?>(merker, "trends/$symbol/wiki") { null }
     var yahoo by gemerkt<Boolean>(merker, "trends/$symbol/yahoo") { false }
     var seit by gemerkt<Long?>(merker, "trends/$symbol/seit") { null }
-    // Reddit-Beitraege zum Wert: mit eigenem Zugang ueber Reddit, sonst ueber Arctic Shift; gekappt: die Suche hat ihre Obergrenze erreicht
+    // Reddit posts on the security: with own access via Reddit, otherwise via Arctic Shift; gekappt: the search has reached its upper limit
     var beitraege by gemerkt<List<RedditAuswertung.Beitrag>?>(merker, "trends/$symbol/beitraege") { null }
     var gekappt by gemerkt<Boolean>(merker, "trends/$symbol/gekappt") { false }
-    // Hacker News (nur bei Technikwerten) und Mastodon als offene Signale, nur fuer Aktien
+    // Hacker News (only for tech securities) and Mastodon as open signals, only for stocks
     var netz by gemerkt<app.tryfolio.market.Ersatzabrufe.Netz?>(merker, "trends/$symbol/netz") { null }
-    // Bluesky mit eigenem App-Passwort (seit 5.92), nur fuer Aktien
+    // Bluesky with own app password (since 5.92), only for stocks
     var bsky by gemerkt<app.tryfolio.engine.WeitereQuellen.BlueskyWoche?>(merker, "trends/$symbol/bsky") { null }
-    // Geladen erst nach allen Abrufen: Die Karte aendert ihre Hoehe einmal statt mit jedem Teilergebnis (5.93)
+    // Loaded only after all fetches: the card changes its height once instead of with every partial result (5.93)
     var geladen by gemerkt<Boolean>(merker, "trends/$symbol/geladen") { false }
     LaunchedEffect(symbol) {
-        // Schon geladen (Merker der Seite): beim Zurueckscrollen nichts neu holen
+        // Already loaded (page memo): do not fetch again when scrolling back
         if (geladen) return@LaunchedEffect
         val arbeit: suspend () -> Unit = {
             try {
@@ -130,7 +130,7 @@ internal fun WertTrends(state: AppState, symbol: String, name: String, type: Ass
                         val quellen = (if (type == AssetType.CRYPTO) listOf("all-crypto") else listOf("all-stocks", "wallstreetbets")) +
                             listOfNotNull(RedditAuswertung.QUELLE.takeIf { state.redditAktiv() })
                         val listen = quellen.map { q -> async { q to runCatching { state.redditTrends(q) }.getOrDefault(emptyList()) } }.awaitAll()
-                        // Erst nach den Abrufen lesen: sie schreiben den heutigen Tag in den Verlauf
+                        // Read only after the fetches: they write today into the history
                         val archiv = state.trendArchiv()
                         reddit = listen.mapNotNull { (q, l) -> redditStand(archiv, q, l, symbol, name) }
                         seit = quellen.mapNotNull { Trendverlauf.seit(archiv, it) }.minOrNull()
@@ -144,7 +144,7 @@ internal fun WertTrends(state: AppState, symbol: String, name: String, type: Ass
     }
     val uri = appLinks()
     val modell = remember(geladen, reddit, wiki, yahoo, seit, beitraege, gekappt, netz, bsky, symbol, sektor, type) {
-        // Vor dem Laden kein Platzhalter (5.95): Die Karte erscheint einmal, wenn alles da ist.
+        // No placeholder before loading (5.95): the card appears once, when everything is there.
         if (!geladen) null else trendsModell(merker, symbol, type, sektor, reddit, wiki, yahoo, seit, beitraege, gekappt, netz, bsky, uri)
     }
     ModellAusgabe(merker, "trends", modell)
@@ -168,17 +168,17 @@ private fun trendsModell(
     val quellen = ArrayList<ListenKern.TrendQuelle>()
     for (r in reddit) {
         val label = redditFilter(true).firstOrNull { it.first == r.quelle }?.second?.invoke() ?: r.quelle
-        // Rangaenderung als gezeichnetes Dreieck wie im Portfolio (positiv: besser als vor 24 Stunden)
+        // Rank change as a drawn triangle as in the portfolio (positive: better than 24 hours ago)
         val rangAenderung = r.live?.let { e -> e.rangVorher?.takeIf { it > 0 }?.let { it - e.rang } }
-        // Monat und Jahr nur, wenn die Aufzeichnung so weit reicht, sonst „seit“ (der Verlauf reicht nur so weit zurueck,
-        // wie die App mitschreibt)
+        // Month and year only if the recording reaches that far, otherwise „seit“ (since) (the history only reaches back as far
+        // as the app has been recording)
         val seitTag = seit?.takeIf { heute - it < 364 }?.let { Fmt.dayMonthNum(it * TAG_MS) }
         val detail = listOfNotNull(
             r.live?.let { e ->
                 val delta = e.erwaehnungenVorher?.takeIf { it > 0 }?.let { (e.erwaehnungen.toDouble() / it - 1) * 100 }
                 S.trHeuteKurz(e.rang, delta?.let { (if (it >= 0) "+" else "−") + Fmt.pct(abs(it), 0) })
             } ?: S.trWertHeuteNicht,
-            // Reicht die Aufzeichnung nur wenige Tage zurück, wären Woche und Jahr dieselbe Zahl: dann steht sie einmal da
+            // If the recording only reaches back a few days, week and year would be the same number: then it is shown once
             if (seitTag != null && r.jahr == r.woche) app.tryfolio.i18n.Runde9aTexte.t("tr.nurWoche", Fmt.num(r.woche.toDouble(), 0), seitTag)
             else S.trSummenKurz(
                 Fmt.num(r.woche.toDouble(), 0),
@@ -197,12 +197,12 @@ private fun trendsModell(
                 }
             },
         )
-        // Reddit zuerst, die staerkste Quelle nach Erwaehnungen der Woche
+        // Reddit first, the strongest source by mentions of the week
         quellen.add(ListenKern.TrendQuelle(0, prozent, 1_000_000.0 + r.woche, "Reddit"))
     }
     if (!bl.isNullOrEmpty()) {
         val st = RedditAuswertung.stimmung(bl)
-        // Verlauf der letzten 30 Tage und Veraenderung zur Vorwoche aus den Beitraegen; bei gekappter Suche fehlt Aelteres, dann keine Veraenderung
+        // History of the last 30 days and change versus the previous week from the posts; with a truncated search older ones are missing, then no change
         val reihe = RedditAuswertung.tageReihe(bl, System.currentTimeMillis())
         val aenderung = if (bgekappt) null else RedditAuswertung.wochenVeraenderung(reihe)
         zeilen.add(
@@ -243,7 +243,7 @@ private fun trendsModell(
     val kern = k?.let {
         if (it.prozent != null) KernZeile(listOf(KernTeil(S.kernTrend(Fmt.pct(abs(it.prozent), 0), it.einheit).let { t -> if (it.name.isBlank() || it.quellen < 2) t else app.tryfolio.i18n.Runde9aTexte.t("tr.kernQuelle", t, it.name) }, if (abs(it.prozent) < 0.5) 0.0 else if (it.prozent > 0) 1.0 else -1.0)))
         else KernZeile(listOf(KernTeil(
-            // Ohne Veraenderung zaehlt der Stand der staerksten Quelle statt der Zahl der Quellen
+            // Without a change, the state of the strongest source counts instead of the number of sources
             reddit.maxByOrNull { r -> r.woche }?.let { S.trKennErw(it.woche) }
                 ?: hn?.let { S.trKennBeitraege(it.woche) } ?: bs?.let { S.trKennBeitraege(it.woche) }
                 ?: masto?.let { m -> S.ersMastodonKurz(m.sumOf { it.beitraege }) }
@@ -251,7 +251,7 @@ private fun trendsModell(
                 ?: (if (yahoo) S.trYahooKurz else S.kernTrendQuellen(zeilen.size)),
         )))
     }
-    // Woher die Zahlen kommen, nur auf Wunsch; ein Satz je sichtbarer Zeile (5.97)
+    // Where the numbers come from, only on request; one sentence per visible row (5.97)
     val teile = TrendsErklaerung.teile(
         TrendsErklaerung.Sichtbar(
             redditApewisdom = reddit.any { it.quelle != RedditAuswertung.QUELLE },
@@ -282,7 +282,7 @@ private fun trendsModell(
         immerZu = true,
         nachspann = {
             Column {
-                // X und Stocktwits lassen keine freien Abrufe zu, nur der Link in den Browser (5.92)
+                // X and Stocktwits allow no free fetches, only the link into the browser (5.92)
                 if (type == AssetType.STOCK) SozialeLinks(symbol)
                 if (teile.isNotEmpty()) ErklaerungAufklappen(erklaerung, Modifier.padding(bottom = 6.dp), titel = S.aufZahlenHerkunft)
             }
@@ -290,8 +290,8 @@ private fun trendsModell(
     )
 }
 
-// Zeile der Tabelle: Name, kleiner Verlauf und Veraenderung (Dreieck mit Prozent) oben, die Kennzahl darunter. Mit Detail
-// klappt ein Tipp die Einzelheiten auf; der Zustand bleibt je Seite erhalten.
+// Row of the table: name, small history and change (triangle with percent) at the top, the metric below. With detail
+// a tap expands the particulars; the state is kept per page.
 @Composable
 private fun TrendTabellenZeile(merker: SeitenMerker?, symbol: String, z: TrendZeileDaten) {
     var auf by gemerkt<Boolean>(merker, "trends/$symbol/auf/${z.id}") { false }
@@ -319,7 +319,7 @@ private fun TrendTabellenZeile(merker: SeitenMerker?, symbol: String, z: TrendZe
     }
 }
 
-// Kleiner Verlauf als Linie ueber die Werte, ohne Achsen und Beschriftung.
+// Small history as a line over the values, without axes and labels.
 @Composable
 private fun MiniVerlauf(werte: List<Int>, modifier: Modifier) {
     val farbe = MaterialTheme.colorScheme.primary
@@ -336,8 +336,8 @@ private fun MiniVerlauf(werte: List<Int>, modifier: Modifier) {
     }
 }
 
-// Die neuesten Reddit-Beitraege zu einem Wert: Stimmung nach einfachen Wortregeln, darunter die Beitraege mit Subreddit,
-// Punkten, Kommentaren und Alter; ein Tipp oeffnet den Beitrag bei Reddit.
+// The latest Reddit posts on a security: sentiment by simple word rules, below it the posts with subreddit,
+// points, comments and age; a tap opens the post at Reddit.
 @Composable
 private fun RedditBeitraegeDetail(liste: List<RedditAuswertung.Beitrag>, stimmung: String, uri: androidx.compose.ui.platform.UriHandler) {
     var alle by remember(liste) { mutableStateOf(false) }

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der letzten Korrekturen aus dem Nutzertest (0.81, Reste aus Runde 3 und 4). Ein Schluessel je Text, Platzhalter {0}, {1};
-// der Test vergleicht beide Sprachen.
+// Texts of the last corrections from the user test (0.81, leftovers from rounds 3 and 4). One key per text, placeholders {0}, {1};
+// the test compares both languages.
 internal object Rest081Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,31 +17,31 @@ internal object Rest081Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Zeile unter dem Kurs: woher der Kurs bei geschlossener Boerse kommt
+        // Line below the price: where the price comes from when the market is closed
         "kurs.vor" to "vorbörslicher Kurs",
         "kurs.nach" to "nachbörslicher Kurs",
-        // Knock-out-Liste: Bezugsverhaeltnis erklaert die springenden Preise
+        // Knock-out list: the subscription ratio explains the jumping prices
         "ko.bezug" to "Bezug {0}",
         "ko.bezug.erkl" to "Bezug: Teil des Basiswerts je Stück. Er ändert sich mit dem Hebel und erklärt die Sprünge im Preis.",
-        // Knock-out-Seite: Schwelle und Basispreis
+        // Knock-out page: barrier and strike price
         "ko.info.schwelle" to "Berührt der Kurs die Schwelle, endet das Produkt sofort. Der Titel nennt diese Schwelle.",
         "ko.info.basis" to "Der Preis, ab dem das Produkt nichts mehr wert wäre. Er liegt knapp unter der Schwelle (Long) oder knapp darüber (Short).",
-        // Verlauf von Derivaten
+        // History of derivatives
         "d.berechnet" to "Verlauf berechnet aus dem Basiswert, nicht gehandelt",
-        // Orders: Art des Produkts
+        // Orders: type of the product
         "d.ko" to "Knock-out",
         "d.os" to "Optionsschein",
         "d.fz" to "Faktor-Zertifikat",
         "d.basis" to "Basiswert {0}",
         "zeit.boerse" to "Ortszeit der Börse",
-        // Kauf- und Verkaufsuebersicht
+        // Purchase and sale overview
         "fee.hint" to "Feste Pauschale je Order, hier {0} des Gegenwerts",
         "venue.hint" to "Die Order geht an den Handelsplatz mit dem besten Kurs",
-        // Position: Gebuehr steckt nicht im Ergebnis
+        // Position: the fee is not included in the result
         "pos.gebuehr" to "Gebühr beim Kauf, nicht im Ergebnis",
-        // Finanzen-Zeile: Gewinn negativ
+        // Finances line: profit negative
         "fin.verlust" to "Weiter Verlust im Geschäftsjahr",
-        // Effizienzgrenze
+        // Efficient frontier
         "g.ohne" to "Ohne Kurse über den ganzen Zeitraum: {0}",
         // Rotation
         "rot.pp" to "Pkt. heißt Prozentpunkte: der Unterschied der Rendite pro Jahr.",
@@ -49,7 +49,7 @@ internal object Rest081Texte {
         // Export
         "ex.kurz" to "Kurs, Bilanzwaage, Bewertung, Analysten, Insider",
         "ex.bericht" to "Kurzübersicht und alle Kapitel mit Daten",
-        // Stimmung
+        // Sentiment
         "st.vix" to "Die Zahl in der Kachel ist der VIX-Stand. Der Zeiger zeigt den Rang im letzten Jahr.",
         "st.wsb" to "Der Zeiger steht in der Mitte, solange ein Kursausschlag das Thema ist und die Richtung der Kommentare offen bleibt.",
         "st.leer" to "Keine Daten",
@@ -57,10 +57,10 @@ internal object Rest081Texte {
         "st.aus" to "Quelle aus",
         "st.aus.mehr" to "{0} ist unter Datenquellen abgeschaltet. Nach dem Einschalten kommen die Daten beim nächsten Öffnen.",
         "st.index" to "Eigener Index aus Marktbreite, Schwankung, Finanzstress und Aktien gegen Staatsanleihen, solange CNN nicht antwortet.",
-        // Wer handelt den Wert
+        // Who trades the security
         "wh.kauft1" to "1 Person kauft",
         "wh.kauft" to "{0} Personen kaufen",
-        // Aktienfinder
+        // Stock finder
         "af.haelt" to "Reihenfolge bleibt beim Laden stehen",
     )
 

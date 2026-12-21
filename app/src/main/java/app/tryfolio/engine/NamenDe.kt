@@ -4,14 +4,14 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
-// Deutsche Namen fuer Parteien, Gerichte und Behoerden in den Laenderblaettern, Zuordnung der Regierungsparteien zur
-// Sitzverteilung, Wahltermine und fehlende Finanzministerien. Reine Logik ohne Oberflaeche.
+// German names for parties, courts and authorities in the country sheets, assignment of the governing parties to the
+// seat distribution, election dates and missing finance ministries. Pure logic without UI.
 //
-// Namen: nur genaue Treffer (Land und englischer Name) oder klar umrissene Muster ("Supreme Court of <Land>"). Was nicht passt,
-// bleibt unveraendert (Eigennamen, Landessprache). Die Datei gilt fuer alle Laender; Erweiterungen kommen als Zeile in die Tabellen.
+// Names: only exact hits (country and English name) or clearly defined patterns ("Supreme Court of <Land>"). What does not fit
+// stays unchanged (proper names, national language). The file applies to all countries; extensions come as a line in the tables.
 object NamenDe {
 
-    // ------------------------------------------------------------ Parteien (Land|englischer Name)
+    // ------------------------------------------------------------ Parties (country|English name)
 
     private val PARTEIEN: Map<String, String> = mapOf(
         "MMR|Union Solidarity and Development Party (USDP)" to "Partei für Union, Solidarität und Entwicklung (USDP)",
@@ -62,10 +62,10 @@ object NamenDe {
         "POL|Law and Justice (PiS)" to "Recht und Gerechtigkeit (PiS)", "POL|Civic Coalition (KO)" to "Bürgerkoalition (KO)",
     )
 
-    // Ein Name der Regierung oder Sitzverteilung auf Deutsch; null, wenn kein genauer Treffer
+    // A name of the government or seat distribution in German; null if no exact hit
     fun partei(en: String, a3: String): String? {
         PARTEIEN["$a3|$en"]?.let { return it }
-        // Bundes- und Parteibuendnis Indiens: "NDA (BJP, ...)"
+        // Federal and party alliance of India: "NDA (BJP, ...)"
         if (a3 == "IND" && en.startsWith("NDA")) {
             val inhalt = en.substringAfter('(', "").substringBeforeLast(')', "")
             return "Nationale Demokratische Allianz (NDA)" + if (inhalt.isNotBlank()) ": $inhalt" else ""
@@ -73,8 +73,8 @@ object NamenDe {
         return parteiMuster(en)
     }
 
-    // Allgemeine Regel fuer Namen der Form "<Adjektiv> Party" mit optionalem Kuerzel: "Social Democratic Party (SPD)" wird
-    // "Sozialdemokratische Partei (SPD)". Nur wenn das Adjektiv in der Tabelle steht; Eigennamen und alles andere bleiben unveraendert.
+    // General rule for names of the form "<adjective> Party" with optional abbreviation: "Social Democratic Party (SPD)" becomes
+    // "Sozialdemokratische Partei (SPD)". Only if the adjective is in the table; proper names and everything else stay unchanged.
     private val PARTEI_ADJEKTIV: Map<String, String> = mapOf(
         "Social Democratic" to "Sozialdemokratische", "Democratic" to "Demokratische", "Liberal" to "Liberale", "Conservative" to "Konservative",
         "Green" to "Grüne", "Socialist" to "Sozialistische", "Communist" to "Kommunistische", "Christian Democratic" to "Christlich-Demokratische",
@@ -98,7 +98,7 @@ object NamenDe {
         return if (kuerzel.isNotEmpty()) "$kern ($kuerzel)" else kern
     }
 
-    // ------------------------------------------------------------ Gerichte
+    // ------------------------------------------------------------ Courts
 
     private val GERICHTE: Map<String, String> = mapOf(
         "US Supreme Court" to "Oberster Gerichtshof der Vereinigten Staaten", "Federal Court of Justice" to "Bundesgerichtshof",
@@ -124,14 +124,14 @@ object NamenDe {
         return null
     }
 
-    // "<Praefix><Land englisch>" wird zu "<deutscher Praefix><Land deutsch>"; nur fuer das Land des Blattes
+    // "<prefix><country in English>" becomes "<German prefix><country in German>"; only for the country of the sheet
     private fun landMuster(en: String, praefix: String, landEn: String, landDe: String, deutsch: String): String? {
         if (!en.startsWith(praefix) || landEn.isBlank() || landDe.isBlank()) return null
         val rest = en.removePrefix(praefix).removePrefix("the ")
         return if (rest.equals(landEn, ignoreCase = true)) deutsch + landDe else null
     }
 
-    // ------------------------------------------------------------ Behoerden
+    // ------------------------------------------------------------ Authorities
 
     private val BEHOERDEN: Map<String, String> = mapOf(
         "Federal Reserve" to "Federal Reserve (US-Notenbank)", "Securities and Exchange Commission" to "US-Börsenaufsicht",
@@ -179,7 +179,7 @@ object NamenDe {
         "Bank of " to "Bank von ", "Central Bank of " to "Zentralbank von ", "National Bank of " to "Nationalbank von ",
         "Reserve Bank of " to "Reservebank von ", "Statistics " to "Statistik ",
     )
-    // "Ministry of Finance", "Department of Treasury", "Ministry of Economy and Finance": Ministerien nach ihrem Fach
+    // "Ministry of Finance", "Department of Treasury", "Ministry of Economy and Finance": ministries by their field
     private val MINISTERIUM = Regex("^(Ministry|Department|Federal Ministry|Federal Department) of (?:the )?(.+)$")
     private val MINISTERIEN: Map<String, String> = mapOf(
         "Finance" to "Finanzministerium", "Finances" to "Finanzministerium", "Treasury" to "Finanzministerium",
@@ -193,10 +193,10 @@ object NamenDe {
     )
     private val BOERSE = Regex("""^([A-Z][A-Za-zäöüé]+) (Stock|Securities) Exchange( Ltd\.?| Limited)?$""")
 
-    // Name einer Behoerde auf Deutsch. landessprache: Name in der Landessprache aus der Datei (im deutschsprachigen Raum deutsch)
+    // Name of an authority in German. landessprache: name in the national language from the file (German in the German-speaking area)
     fun behoerde(en: String, a3: String, a2: String, landessprache: String?, landEn: String, landDe: String): String? {
         if (a3 in DEUTSCHSPRACHIG && !landessprache.isNullOrBlank()) return landessprache
-        // Die Uebersetzung "US-Boersenaufsicht" gilt nur fuer die amerikanische SEC, nicht fuer gleichnamige Aufsichten anderer Laender
+        // The translation "US-Boersenaufsicht" applies only to the American SEC, not to regulators of the same name in other countries
         if (en == "Securities and Exchange Commission" && a3 != "USA") return "Wertpapier- und Börsenaufsicht"
         BEHOERDEN[en]?.let { return it }
         for ((e, d) in LAND_PRAEFIXE) landMuster(en, e, landEn, landDe, d)?.let { return it }
@@ -212,9 +212,9 @@ object NamenDe {
         return null
     }
 
-    // ------------------------------------------------------------ Land als Ganzes
+    // ------------------------------------------------------------ Country as a whole
 
-    // Fehlende Finanzministerien der grossen Volkswirtschaften (Name, Landessprache, Adresse); gemeinfreie Angaben der Ministerien selbst
+    // Missing finance ministries of the major economies (name, national language, address); public-domain details of the ministries themselves
     private class Min(val en: String, val de: String, val url: String)
     private val FINANZMINISTERIEN: Map<String, Min> = mapOf(
         "USA" to Min("Department of the Treasury", "US-Finanzministerium", "https://home.treasury.gov/"),
@@ -235,7 +235,7 @@ object NamenDe {
         "NLD" to Min("Ministry of Finance", "Finanzministerium", "https://www.rijksoverheid.nl/ministeries/ministerie-van-financien"),
     )
 
-    // Das Land mit deutschen Namen und, wo die Datei keines nennt, mit dem Finanzministerium
+    // The country with German names and, where the file names none, with the finance ministry
     fun land(l: LaenderPolitik.Land, a3: String, a2: String, landEn: String, landDe: String): LaenderPolitik.Land {
         fun t(x: LaenderPolitik.Text, de: String?): LaenderPolitik.Text = if (de == null || x.de != x.en) x else LaenderPolitik.Text(de, x.en)
         val parlament = l.parlament?.let { p ->
@@ -257,11 +257,11 @@ object NamenDe {
         return LaenderPolitik.Land(l.form, l.oberhaupt, l.chef, parlament, gerichtDe, l.wahl, behoerden)
     }
 
-    // ------------------------------------------------------------ Regierungsparteien in der Sitzverteilung
+    // ------------------------------------------------------------ Governing parties in the seat distribution
 
     private fun norm(s: String): String = buildString { for (c in s.lowercase()) if (c in 'a'..'z' || c in '0'..'9') append(c) }
 
-    // Namen, unter denen eine Regierung in der Sitzverteilung stehen kann: der Name ohne Klammer und die Kuerzel in der Klammer
+    // Names under which a government may appear in the seat distribution: the name without parentheses and the abbreviations in the parentheses
     private fun kandidaten(regierung: String): Set<String> {
         val aus = HashSet<String>()
         aus += norm(regierung.replace(Regex("""\(.*?\)"""), ""))
@@ -269,7 +269,7 @@ object NamenDe {
         return aus.filter { it.length >= 3 }.toSet()
     }
 
-    // Gehoert die Partei der Sitzverteilung zu der Regierung (gleicher Name, gleiches Kuerzel oder der Name der Regierung steckt im Namen)?
+    // Does the party of the seat distribution belong to the government (same name, same abbreviation or the government's name is in the name)?
     fun regiert(partei: String, regierung: String): Boolean {
         val n = norm(partei)
         val kuerzel = Regex("""\(([^)]*)\)""").findAll(partei).map { norm(it.groupValues[1]) }.toSet()
@@ -280,9 +280,9 @@ object NamenDe {
         return false
     }
 
-    // ------------------------------------------------------------ Wahltermine
+    // ------------------------------------------------------------ Election dates
 
-    // Letzter moeglicher Tag eines Termins (Tag, Monat oder Jahr); null bei unlesbarem Text
+    // Last possible day of a date (day, month or year); null for unreadable text
     fun spaetestens(tag: String): LocalDate? = runCatching {
         when (tag.length) {
             4 -> LocalDate.of(tag.toInt(), 12, 31)
@@ -291,14 +291,14 @@ object NamenDe {
         }
     }.getOrNull()
 
-    // Zwischen- und Praesidentschaftswahl der USA: Dienstag nach dem ersten Montag im November (2 U.S.C. 7, 3 U.S.C. 1)
+    // US midterm and presidential election: Tuesday after the first Monday in November (2 U.S.C. 7, 3 U.S.C. 1)
     fun usWahltag(jahr: Int): LocalDate {
         var d = LocalDate.of(jahr, 11, 1)
         while (d.dayOfWeek != DayOfWeek.MONDAY) d = d.plusDays(1)
         return d.plusDays(1)
     }
 
-    // Termin zum heutigen Tag: ein vergangener Termin heisst "Letzte Wahl"; bei den USA (feste Regel) folgt der naechste.
+    // Date as of today: a past date is called "Letzte Wahl"; for the US (fixed rule) the next one follows.
     fun wahl(w: LaenderPolitik.Wahl, a3: String, heute: LocalDate): LaenderPolitik.Wahl {
         var tag = w.tag
         if (a3 == "USA" && tag.length == 7 && tag.endsWith("-11")) tag = usWahltag(tag.take(4).toInt()).toString()
@@ -313,7 +313,7 @@ object NamenDe {
         return LaenderPolitik.Wahl(w.name, tag, vorbei = true)
     }
 
-    // Tag einer Wahl nach der Sitzverteilung (ISO-Texte), sonst null: dann stimmt die Sitzverteilung nicht mehr
+    // Day of an election according to the seat distribution (ISO strings), otherwise null: then the seat distribution is no longer correct
     fun neuereWahl(w: LaenderPolitik.Wahl?, parteiStand: String?): String? {
         if (w == null) return null
         val t = w.vorher ?: w.tag.takeIf { w.vorbei } ?: return null

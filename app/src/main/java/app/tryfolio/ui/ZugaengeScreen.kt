@@ -38,7 +38,7 @@ import app.tryfolio.market.Abrufkontingent
 import app.tryfolio.market.NewsRepository
 import kotlinx.coroutines.delay
 
-// Ein Dienst mit eigenem Schluessel: Gruppe des Kontingents, Name, Seite zum Holen des Schluessels.
+// A service with its own key: group of the quota, name, page for getting the key.
 private data class Dienst(val gruppe: String, val name: String, val holen: String)
 
 private val DIENSTE = listOf(
@@ -54,41 +54,41 @@ private val DIENSTE = listOf(
     Dienst(Abrufkontingent.FINRA, "FINRA", app.tryfolio.market.Finra.KONSOLE),
 )
 
-// Meldung eines Dienstes fuer die Anzeige (Limit, abgelehnter Schluessel oder der Text des Anbieters).
+// Message of a service for display (limit, rejected key or the provider's text).
 fun dienstMeldung(m: String): String = when (m) {
     NewsRepository.LIMIT -> S.zgLimit
     NewsRepository.SCHLUESSEL -> S.zgKeyRejected
     else -> S.zgProviderSays(m.take(300))
 }
 
-// Zugaenge: eigene Schluessel fuer The Guardian, Finnhub, Alpha Vantage und DeepL, mit Zweck, Limits,
-// Bedingungen und dem Verbrauch im laufenden Fenster. Die Schluessel bleiben auf dem Geraet.
+// Access: own keys for The Guardian, Finnhub, Alpha Vantage and DeepL, with purpose, limits,
+// terms and the usage in the current window. The keys stay on the device.
 @Composable
 fun ZugaengeScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit = {}) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val stand by state.news.stand.collectAsStateWithLifecycle()
-    // Schluessel holen braucht eine Anmeldung: immer im Browser (externeLinks)
+    // Getting a key requires a sign-in: always in the browser (externeLinks)
     val uri = externeLinks()
     val liste = rememberLazyListState()
     val dismiss = rememberSwipeDownDismiss(onBack)
-    // Eigene Kursdateien (ui/KursDateiImport.kt)
+    // Own price files (ui/KursDateiImport.kt)
     val kursEinlesen = rememberKursdateiEinlesen(state)
     val kursReihen by app.tryfolio.market.EigeneKurse.eintraege.collectAsStateWithLifecycle()
     var kursOffen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    // Keine Bildschirmfotos, solange die Schluessel hier stehen koennen
+    // No screenshots while the keys can be shown here
     app.tryfolio.plattform.Bildschutz(settings.screenshots != app.tryfolio.data.Bildschirmfotos.ERLAUBT)
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { !liste.canScrollBackward }, state = liste) {
         item { ScreenHeader(S.zgTitle, null, onBack) }
-        // Nichts hier ist Pflicht
+        // Nothing here is mandatory
         item(key = "freiwillig") {
             Text(
                 Runde2Texte.t("zg.frei"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
-        // Alles, was die Person selbst laden oder einlesen muss
+        // Everything the person has to load or import themselves
         item(key = "anstossen") { NavRow(S.anTitel, S.anUntertitel) { oeffnen(Anstossen.ROUTE) } }
-        // Ampel je Quelle; die Seite liegt sonst nur unter Erweitert
+        // Traffic light per source; the page is otherwise only under advanced
         item(key = "datenquellen") { NavRow(S.dqTitel) { oeffnen(DATENQUELLEN) } }
         DIENSTE.forEach { d ->
             item(key = d.gruppe) {
@@ -106,7 +106,7 @@ fun ZugaengeScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                 }
                 var eingabe by remember(d.gruppe) { mutableStateOf(gespeichert) }
                 var zeigen by remember(d.gruppe) { mutableStateOf(false) }
-                // Eingaben kurz nach dem Tippen speichern
+                // Save inputs shortly after typing
                 LaunchedEffect(eingabe) {
                     if (eingabe.trim() == gespeichert) return@LaunchedEffect
                     delay(700)
@@ -117,13 +117,13 @@ fun ZugaengeScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                     Abrufkontingent.DEEPL -> state.uebersetzer.meldung
                     Abrufkontingent.REDDIT -> state.reddit.meldung
                     Abrufkontingent.FINRA -> state.behoerden.finraMeldung
-                    // Finnhub: Meldung der Nachrichten, sonst die der Kurse (Rueckfall hinter Yahoo)
+                    // Finnhub: message of the news, otherwise that of the prices (fallback behind Yahoo)
                     Abrufkontingent.FINNHUB -> stand.meldungen[d.gruppe] ?: state.market.finnhubMeldung
                     else -> stand.meldungen[d.gruppe]
                 }
                 val reddit = d.gruppe == Abrufkontingent.REDDIT
                 val finra = d.gruppe == Abrufkontingent.FINRA
-                // Der erste Satz des Zwecks steht schon in der Zeile, der Rest klappt auf
+                // The first sentence of the purpose is already in the row, the rest expands
                 val zweck = S.zgZweck(d.gruppe)
                 val erster = zweck.substringBefore(". ").let { if (it.endsWith(".")) it else "$it." }
                 val rest = if (". " in zweck) zweck.substringAfter(". ") else ""
@@ -133,7 +133,7 @@ fun ZugaengeScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                     anteil = (verbraucht.toDouble() / erlaubt.toDouble().coerceAtLeast(1.0)).toFloat(),
                     kurz = erster,
                 ) {
-                    // Wozu der Dienst gut ist, darunter die Bedingungen des Anbieters als Stichpunkte
+                    // What the service is good for, below it the provider's terms as bullet points
                     if (rest.isNotBlank()) ZugangZweck(rest)
                     ZugangPunkte(S.zgPunkte(d.gruppe))
                     OutlinedTextField(
@@ -149,7 +149,7 @@ fun ZugaengeScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                         shape = RoundedCornerShape(Radius.field),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                     )
-                    // Reddit: zur Client-ID das Secret, das nur Apps vom Typ „script“ und „web app“ haben
+                    // Reddit: with the client ID the secret that only apps of type „script“ and „web app“ have
                     if (reddit) SchluesselFeld(settings.keyRedditSecret, S.zgRedditSecret) { state.schluesselSetzen(REDDIT_SECRET, it) }
                     if (finra) SchluesselFeld(settings.keyFinraSecret, S.zgFinraSecret) { state.schluesselSetzen(FINRA_SECRET, it) }
                     Text(
@@ -183,25 +183,25 @@ fun ZugaengeScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                 state.market.twelveMeldung, app.tryfolio.market.TwelveDataKurse.NAME, app.tryfolio.market.TwelveDataKurse.ANMELDUNG,
             )
         }
-        // Eigene Kursdateien: Rueckfall hinter den Kursanbietern und Ergaenzung alter Kurse
+        // Own price files: fallback behind the price providers and supplement for old prices
         eigeneKursdateien(kursEinlesen, kursReihen, kursOffen) { kursOffen = !kursOffen }
         item(key = "agsi") { AgsiZugang(state, settings.keyAgsi) }
         item(key = "dart") { DartZugang(state, settings.keyDart) }
         item(key = "entsoe") { StromZugang(state, settings.keyEntsoe, stand.geladenAm) }
-        // 5.92 Weitere Quellen: Bundesrichter ueber CourtListener, Erwaehnungen bei Bluesky
+        // 5.92 Further sources: federal judges via CourtListener, mentions on Bluesky
         item(key = "courtlistener") { CourtListenerZugang(state, settings.keyCourtListener, stand.geladenAm) }
         item(key = "bluesky") { BlueskyZugang(state, settings.bskyHandle, settings.bskyAppPasswort) }
         item(key = "polymarket") { PolymarketAdresse(state, settings.polyAdresse) }
         item(key = "metaculus") { MetaculusZugang(state, settings.keyMetaculus) }
         item(key = "sec") { SecKontakt(state, settings.secKontakt) }
         item(key = "erklaerer") { ErklaererZugang(state, settings) }
-        // [0.78] Flex-Bericht von Interactive Brokers, ui/FlexAbgleich.kt
+        // [0.78] Flex report from Interactive Brokers, ui/FlexAbgleich.kt
         item(key = "flex") { FlexZugang(state, settings) }
         item { Spacer(Modifier.height(40.dp)) }
     }
 }
 
-// Massive (frueher Polygon.io): zweite Kursquelle fuer US-Werte hinter der Hauptquelle, nur mit eigenem Schluessel.
+// Massive (formerly Polygon.io): second price source for US securities behind the main source, only with an own key.
 @Composable
 private fun MassiveZugang(state: AppState, gespeichert: String, neu: Long) {
     val uri = externeLinks()
@@ -231,7 +231,7 @@ private fun MassiveZugang(state: AppState, gespeichert: String, neu: Long) {
     }
 }
 
-// Tiingo und Twelve Data: weitere Kursquellen fuer US-Werte hinter Massive, nur mit eigenem Schluessel; eine Zeile, was sie liefern.
+// Tiingo and Twelve Data: further price sources for US securities behind Massive, only with an own key; one line on what they deliver.
 @Composable
 private fun KursAnbieterZugang(
     state: AppState, name: String, zweck: String, gruppe: String, gespeichert: String, neu: Long, meldung: String?, anbieter: String, anmeldung: String,
@@ -245,7 +245,7 @@ private fun KursAnbieterZugang(
         kurz = zweckErster(zweck),
     ) {
         ZugangZweck(zweckRest(zweck))
-        // Bedingungen und Grenzen wie bei den anderen Diensten (907)
+        // Terms and limits as for the other services (907)
         ZugangPunkte(app.tryfolio.i18n.Runde8aTexte.t(if (gruppe == Abrufkontingent.TIINGO) "zg.tiingo" else "zg.twelve").split('\n'))
         SchluesselFeld(gespeichert, S.zgKey) { state.schluesselSetzen(gruppe, it) }
         Text(
@@ -262,11 +262,11 @@ private fun KursAnbieterZugang(
     }
 }
 
-// Kennung des Schluessels fuer OpenDART in AppState.schluesselSetzen.
+// ID of the key for OpenDART in AppState.schluesselSetzen.
 const val DART_SCHLUESSEL = "dart"
 
-// OpenDART (Suedkorea): Insidermeldungen koreanischer Aktien, nur mit dem eigenen kostenlosen Schluessel. Ohne Schluessel
-// steht auf der Seite der Aktie ein Link zur Meldeseite.
+// OpenDART (South Korea): insider filings of Korean stocks, only with the own free key. Without a key
+// there is a link to the filing page on the stock's page.
 @Composable
 private fun DartZugang(state: AppState, gespeichert: String) {
     val uri = externeLinks()
@@ -282,11 +282,11 @@ private fun DartZugang(state: AppState, gespeichert: String) {
     }
 }
 
-// Kennung des Schluessels fuer GIE AGSI+ in AppState.schluesselSetzen.
+// ID of the key for GIE AGSI+ in AppState.schluesselSetzen.
 const val AGSI_SCHLUESSEL = "agsi"
 
-// GIE AGSI+ (5.92): Gasspeicher der EU fuer die fruehen Signale. Die API verlangt eine kostenlose Anmeldung; ohne
-// Schluessel zeigt die App statt der Daten einen Hinweis auf diesen Zugang.
+// GIE AGSI+ (5.92): EU gas storage for the early signals. The API requires a free registration; without a
+// key the app shows a note about this access instead of the data.
 @Composable
 private fun AgsiZugang(state: AppState, gespeichert: String) {
     val uri = externeLinks()
@@ -301,8 +301,8 @@ private fun AgsiZugang(state: AppState, gespeichert: String) {
     }
 }
 
-// ENTSO-E Transparency Platform: Strompreise je Land im Laenderblatt, nur mit dem eigenen Token. Die App liefert keinen
-// eigenen Token aus und legt kein Konto an.
+// ENTSO-E Transparency Platform: electricity prices per country in the country sheet, only with the own token. The app ships no
+// token of its own and creates no account.
 @Composable
 private fun StromZugang(state: AppState, gespeichert: String, neu: Long) {
     val uri = externeLinks()
@@ -333,10 +333,10 @@ private fun StromZugang(state: AppState, gespeichert: String, neu: Long) {
     }
 }
 
-// Kennung des Tokens fuer Metaculus in AppState.schluesselSetzen.
+// ID of the token for Metaculus in AppState.schluesselSetzen.
 const val METACULUS_TOKEN = "metaculus_token"
 
-// Metaculus: Gemeinschaftsprognosen der Prognosemaerkte, nur mit dem Token eines eigenen Kontos.
+// Metaculus: community forecasts of the prediction markets, only with the token of an own account.
 @Composable
 private fun MetaculusZugang(state: AppState, gespeichert: String) {
     val uri = externeLinks()
@@ -352,11 +352,11 @@ private fun MetaculusZugang(state: AppState, gespeichert: String) {
     }
 }
 
-// Kennungen von Handle und App-Passwort fuer Bluesky in AppState.schluesselSetzen (5.92).
+// IDs of handle and app password for Bluesky in AppState.schluesselSetzen (5.92).
 const val BSKY_HANDLE = "bsky_handle"
 const val BSKY_PASSWORT = "bsky_passwort"
 
-// Verbrauch im laengsten Fenster und die letzte Meldung des Dienstes.
+// Usage in the longest window and the last message of the service.
 @Composable
 private fun ZugangStand(verbraucht: Long, erlaubt: Long, meldung: String?, gesetzt: Boolean) {
     Text(
@@ -368,7 +368,7 @@ private fun ZugangStand(verbraucht: Long, erlaubt: Long, meldung: String?, geset
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
 }
 
-// CourtListener (5.92): Finanzerklaerungen der US-Bundesrichter, nur mit eigenem kostenlosem Token.
+// CourtListener (5.92): financial disclosures of US federal judges, only with an own free token.
 @Composable
 private fun CourtListenerZugang(state: AppState, gespeichert: String, neu: Long) {
     val uri = externeLinks()
@@ -390,8 +390,8 @@ private fun CourtListenerZugang(state: AppState, gespeichert: String, neu: Long)
     }
 }
 
-// Bluesky (5.92): Handle und ein App-Passwort, das Bluesky fuer Drittanwendungen ausgibt. Alles andere als die Form
-// xxxx-xxxx-xxxx-xxxx wird nicht gespeichert, damit nie ein Hauptpasswort in der App landet.
+// Bluesky (5.92): handle and an app password that Bluesky issues for third-party applications. Anything other than the form
+// xxxx-xxxx-xxxx-xxxx is not saved, so that a main password never ends up in the app.
 @Composable
 private fun BlueskyZugang(state: AppState, handle: String, passwort: String) {
     val uri = externeLinks()
@@ -426,7 +426,7 @@ private fun BlueskyZugang(state: AppState, handle: String, passwort: String) {
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
         OutlinedTextField(
             value = pw,
-            // Nur die Zeichen eines App-Passworts, hoechstens 19
+            // Only the characters of an app password, at most 19
             onValueChange = { pw = it.trim().lowercase().take(19) },
             label = { Text(S.wqBskyPasswort) },
             singleLine = true,
@@ -447,13 +447,13 @@ private fun BlueskyZugang(state: AppState, handle: String, passwort: String) {
     }
 }
 
-// Kennungen des Erklaer-Assistenten in AppState.schluesselSetzen (0.77).
+// IDs of the explainer assistant in AppState.schluesselSetzen (0.77).
 const val ERK_ANBIETER = "erk_anbieter"
 const val ERK_ADRESSE = "erk_adresse"
 const val ERK_MODELL = "erk_modell"
 const val ERK_SCHLUESSEL = "erk_schluessel"
 
-// Erklaer-Assistent: Anbieter, Modell und eigener Schluessel (liegt im Tresor). Kostenpflichtig nach dem Tarif des Anbieters.
+// Explainer assistant: provider, model and own key (held in the vault). Paid according to the provider's tariff.
 @Composable
 private fun ErklaererZugang(state: AppState, s: app.tryfolio.data.Settings) {
     val uri = externeLinks()
@@ -515,10 +515,10 @@ private fun ErklaererZugang(state: AppState, s: app.tryfolio.data.Settings) {
     }
 }
 
-// Kennung der SEC-Kontaktadresse in AppState.schluesselSetzen.
+// ID of the SEC contact address in AppState.schluesselSetzen.
 const val SEC_KONTAKT = "sec_kontakt"
 
-// Kontaktadresse fuer die SEC: nur damit holt die App neue US-Insidermeldungen; sie steht in der Kennung der Abrufe.
+// Contact address for the SEC: only with it does the app fetch new US insider filings; it is included in the identification of the fetches.
 @Composable
 private fun SecKontakt(state: AppState, gespeichert: String) {
     var eingabe by remember(gespeichert) { mutableStateOf(gespeichert) }
@@ -546,11 +546,11 @@ private fun SecKontakt(state: AppState, gespeichert: String) {
     }
 }
 
-// Kennung der Polymarket-Adresse in AppState.schluesselSetzen.
+// ID of the Polymarket address in AppState.schluesselSetzen.
 const val POLY_ADRESSE = "poly_adresse"
 
-// Polymarket: nur die oeffentliche Adresse, offen sichtbar. Was nach privatem Schluessel oder Seed-Woertern aussieht,
-// wird sofort verworfen und nie gespeichert.
+// Polymarket: only the public address, openly visible. Anything that looks like a private key or seed words
+// is discarded immediately and never saved.
 @Composable
 private fun PolymarketAdresse(state: AppState, gespeichert: String) {
     var eingabe by remember { mutableStateOf(gespeichert) }
@@ -587,13 +587,13 @@ private fun PolymarketAdresse(state: AppState, gespeichert: String) {
     }
 }
 
-// Kennung fuer das Secret der Reddit-App in AppState.schluesselSetzen.
+// ID for the secret of the Reddit app in AppState.schluesselSetzen.
 const val REDDIT_SECRET = "reddit_secret"
 
-// Kennung fuer das Secret des FINRA-Zugangs (5.94).
+// ID for the secret of the FINRA access (5.94).
 const val FINRA_SECRET = "finra_secret"
 
-// Ein weiteres verdecktes Eingabefeld, das kurz nach dem Tippen speichert.
+// Another hidden input field that saves shortly after typing.
 @Composable
 internal fun SchluesselFeld(gespeichert: String, titel: String, speichern: (String) -> Unit) {
     var eingabe by remember { mutableStateOf(gespeichert) }
@@ -616,13 +616,13 @@ internal fun SchluesselFeld(gespeichert: String, titel: String, speichern: (Stri
     )
 }
 
-// Ein Zugang als eine Zeile mit Name und Zustand (nicht gesetzt, aktiv mit Verbrauch, Fehler); Zweck, Bedingungen und
-// Eingabe erst beim Aufklappen. Der Zustand der Zeile wird gemerkt.
+// An access as one row with name and state (not set, active with usage, error); purpose, terms and
+// input only on expanding. The state of the row is remembered.
 @Composable
 private fun Zugang(
     key: String, name: String, kostenlos: Boolean, gesetzt: Boolean, fehler: Boolean = false, verbrauch: String? = null,
     anteil: Float? = null,
-    // Was der Dienst freischaltet, eine Zeile unter dem Namen
+    // What the service unlocks, one line below the name
     kurz: String? = null,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
@@ -647,7 +647,7 @@ private fun Zugang(
                 Text(name, style = MaterialTheme.typography.titleSmall)
                 if (kurz != null) Text(kurz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!kostenlos) Text(S.zgKostenpflichtig, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // Verbrauch im Abruffenster als Balken mit der Zahl dahinter
+                // Usage in the fetch window as a bar with the number after it
                 if (gesetzt && verbrauch != null && anteil != null) {
                     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
                     val balken = if (anteil >= 0.9f) signal.down else AnteilsFarben.folge(0)
@@ -676,7 +676,7 @@ private fun Zugang(
     }
 }
 
-// Der erste Satz eines Zwecks steht als Zeile unter dem Namen (was der Zugang freischaltet), der Rest klappt auf
+// The first sentence of a purpose stands as a line below the name (what the access unlocks), the rest expands
 private fun zweckErster(zweck: String): String = zweck.substringBefore(". ").let { if (it.endsWith(".")) it else "$it." }
 
 private fun zweckRest(zweck: String): String = if (". " in zweck) zweck.substringAfter(". ") else ""
@@ -687,7 +687,7 @@ private fun ZugangZweck(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
 }
 
-// Stichpunkte, je Punkt eine Zeile; umbrechende Punkte bleiben hinter dem Punktzeichen eingerueckt.
+// Bullet points, one line per point; wrapping points stay indented behind the bullet.
 @Composable
 private fun ZugangPunkte(punkte: List<String>, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {

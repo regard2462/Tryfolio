@@ -12,8 +12,8 @@ import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.popoverPresentationController
 
-// Ablage fuer die Bildvorschau (ui/BildVorschau.kt). iOS legt die Datei im Zwischenordner der App ab; Teilen zeigt das
-// Teilen-Menue des Systems (dort auch "In Dateien sichern"). Bilder werden auf iOS derzeit nicht erzeugt (exportBildMoeglich).
+// Storage for the image preview (ui/BildVorschau.kt). iOS puts the file in the app's temporary folder; sharing shows the
+// system's share menu (there also "In Dateien sichern", save to Files). Images are currently not generated on iOS (exportBildMoeglich).
 @Composable
 fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname: String, ort: String?) -> Unit): BildAblage {
     val daten by rememberUpdatedState(bytes)

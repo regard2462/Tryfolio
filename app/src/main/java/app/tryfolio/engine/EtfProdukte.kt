@@ -10,12 +10,12 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-// ETF-Produkte als Grundmenge im Aktienfinder (0.88): Suche nach Kostenquote, Fondsvolumen, Referenzindex, Hebel, Anbieter und
-// Ausschuettung. Reine Rechnung ohne Netz und Oberflaeche. Drei Stufen: (1) Datei etf-produkte.json (SEC Form N-CEN: Ticker, Name,
-// Verwalter, Nettovermoegen, Indexfonds, Vielfaches oder Gegenteil eines Index) und der Katalog (Kostenquote, Anbieter, Index,
-// Ausschuettungsart der UCITS-ETFs), (2) das Profil bei Yahoo (quoteSummary fundProfile und summaryDetail: Kostenquote, Familie,
-// Kategorie, Volumen, Rendite), das die App im Hintergrund sammelt und lokal ablegt (EtfProdukteLauf), (3) eine Zusatzquelle,
-// wenn die Fassung eine hat (market/EtfListeZusatz.kt). Spaetere Stufen ueberschreiben nur, was sie wirklich liefern.
+// ETF products as the base set in the stock finder (0.88): search by expense ratio, fund volume, reference index, leverage, provider and
+// distribution. Pure computation without network and UI. Three stages: (1) file etf-produkte.json (SEC Form N-CEN: ticker, name,
+// administrator, net assets, index fund, multiple or inverse of an index) and the catalog (expense ratio, provider, index,
+// distribution type of the UCITS ETFs), (2) the profile at Yahoo (quoteSummary fundProfile and summaryDetail: expense ratio, family,
+// category, volume, yield), which the app collects in the background and stores locally (EtfProdukteLauf), (3) an additional source
+// if the version has one (market/EtfListeZusatz.kt). Later stages only overwrite what they actually deliver.
 object EtfProdukte {
 
     const val DATEI = "etf-produkte.json"
@@ -27,24 +27,24 @@ object EtfProdukte {
 
     enum class Herkunft { SEC, KATALOG, ZUSATZ }
 
-    // volumenMio: Fondsvolumen in Millionen der Fondswaehrung (US-Dollar bei den SEC-Angaben), kosten und rendite in Prozent pro Jahr.
-    // faktor: Hebel aus dem Namen (3, 2, -1 ...), null wenn der Name keinen nennt. indexfonds: null, wenn unbekannt.
+    // volumenMio: fund volume in millions of the fund currency (US dollars for the SEC data), kosten and rendite in percent per year.
+    // faktor: leverage from the name (3, 2, -1 ...), null if the name names none. indexfonds: null if unknown.
     data class Produkt(
         val symbol: String, val name: String, val anbieter: String = "", val volumenMio: Double? = null, val kosten: Double? = null,
         val index: String? = null, val indexfonds: Boolean? = null, val art: Art = Art.NORMAL, val faktor: Double? = null,
         val rendite: Double? = null, val ausschuettung: Ausschuettung? = null, val kategorie: String? = null, val herkunft: Herkunft = Herkunft.SEC,
-        // Das Volumen umfasst den ganzen Fonds mit allen Anteilsklassen (Yahoo bei Vanguard), nicht nur diese Klasse
+        // The volume covers the whole fund with all share classes (Yahoo for Vanguard), not only this class
         val volumenGanz: Boolean = false,
     )
 
-    // Vanguard meldet das Volumen je Fonds, die ETF-Klasse ist nur ein Teil davon
+    // Vanguard reports the volume per fund, the ETF class is only part of it
     fun volumenIstGanzerFonds(anbieter: String): Boolean = anbieter.contains("vanguard", ignoreCase = true)
 
-    // ---- Datei der SEC-Angaben
+    // ---- File of the SEC data
 
     class Datei(val stand: String, val produkte: List<Produkt>)
 
-    // p: [Ticker, Name, Verwalter, Nettovermoegen in Mio., Indexfonds 0/1, Vielfaches oder Gegenteil 0/1]
+    // p: [Ticker, name, administrator, net assets in millions, index fund 0/1, multiple or inverse 0/1]
     fun lesen(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
         val stand = (w["stand"] as? JsonPrimitive)?.content ?: return null
@@ -67,18 +67,18 @@ object EtfProdukte {
         Datei(stand, p)
     }.getOrNull()
 
-    // Namen der SEC-Meldungen stehen oft in Grossbuchstaben (VANGUARD 500 INDEX FUND); Mischschreibung bleibt.
+    // Names of the SEC filings are often in capitals (VANGUARD 500 INDEX FUND); mixed case stays.
     fun anzeigeName(name: String): String = FinderEtf.anzeigeName(name.replace("(R)", "").replace("  ", " ").trim())
 
-    // ---- Hebel
+    // ---- Leverage
 
     private val FAKTOR = Regex("""(?i)(?<![\w.])(-?\d(?:[.,]\d)?)\s?x(?![a-z])""")
 
-    // Hebel aus dem Namen: "Bull 3X" 3, "Ultra" 2, "UltraPro" 3, "Bear 1X", "Inverse", "Short" -1; null ohne Angabe.
+    // Leverage from the name: "Bull 3X" 3, "Ultra" 2, "UltraPro" 3, "Bear 1X", "Inverse", "Short" -1; null if not stated.
     fun faktorAusName(name: String): Double? {
         val n = name.lowercase()
         val z = FAKTOR.find(name)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
-        // Anleihenfonds mit kurzer Laufzeit sind weder gehebelt noch invers
+        // Bond funds with short maturity are neither leveraged nor inverse
         if (z == null && listOf("short-term", "short term", "ultra-short", "ultra short", "short duration", "short maturity", "shortterm").any { n.contains(it) }) return null
         val invers = n.contains("bear") || n.contains("inverse") || n.contains("short") || n.contains("ultrashort")
         if (z != null && z > 0) return if (invers) -z else z
@@ -93,13 +93,13 @@ object EtfProdukte {
         }
     }
 
-    // Art eines Fonds, der laut Meldung ein Vielfaches oder das Gegenteil eines Index verfolgt
+    // Type of a fund that according to the filing tracks a multiple or the inverse of an index
     fun artAusName(name: String): Art {
         val f = faktorAusName(name)
         return if (f != null && f < 0) Art.INVERS else Art.GEHEBELT
     }
 
-    // Art nach der Kategorie bei Yahoo ("Trading--Leveraged Equity", "Trading--Inverse Equity", "Trading--Leveraged Debt")
+    // Type by the category at Yahoo ("Trading--Leveraged Equity", "Trading--Inverse Equity", "Trading--Leveraged Debt")
     fun artAusKategorie(kategorie: String?, vorher: Art, name: String): Art {
         val k = kategorie?.lowercase() ?: return vorher
         return when {
@@ -117,7 +117,7 @@ object EtfProdukte {
         }
     }
 
-    // ---- Referenzindex aus dem Namen (nur eindeutige Nennungen)
+    // ---- Reference index from the name (only unambiguous mentions)
 
     private val INDEXE = listOf(
         Regex("""(?i)s&p\s?500""") to "S&P 500",
@@ -141,9 +141,9 @@ object EtfProdukte {
 
     fun indexAusName(name: String): String? = INDEXE.firstOrNull { it.first.containsMatchIn(name) }?.second
 
-    // ---- Zusammenfuehren der Stufen
+    // ---- Merging the stages
 
-    // Katalogeintraege (UCITS-ETFs): Kosten, Anbieter, Index und Ausschuettungsart stehen im Katalog; Hebel gibt es dort nicht.
+    // Catalog entries (UCITS ETFs): costs, provider, index and distribution type are in the catalog; there is no leverage there.
     class KatalogEtf(val symbol: String, val name: String, val anbieter: String, val kosten: Double?, val index: String?, val acc: Boolean?)
 
     fun ausKatalog(k: List<KatalogEtf>): List<Produkt> = k.map {
@@ -153,7 +153,7 @@ object EtfProdukte {
         )
     }
 
-    // Profil bei Yahoo; rendite in Prozent, volumen in der Fondswaehrung (nicht in Millionen)
+    // Profile at Yahoo; rendite in percent, volumen in the fund currency (not in millions)
     data class Profil(
         val familie: String?, val kategorie: String?, val rechtsform: String?, val kosten: Double?, val volumen: Double?, val waehrung: String?, val rendite: Double?,
     )
@@ -166,8 +166,8 @@ object EtfProdukte {
 
     private fun text(e: JsonElement?): String? = (e as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()?.takeIf { it.isNotEmpty() }
 
-    // Antwort von quoteSummary (Module fundProfile und summaryDetail); null ohne lesbares Ergebnis. Die Kostenquote kommt als Anteil
-    // (0,000945), die Rendite ebenso; Werte ausserhalb 0 bis 5 Prozent Kosten gelten als Fehler der Quelle.
+    // Response of quoteSummary (modules fundProfile and summaryDetail); null without a readable result. The expense ratio comes as a fraction
+    // (0,000945), so does the yield; values outside 0 to 5 percent costs count as an error of the source.
     fun profilLesen(json: String): Profil? = runCatching {
         val r = Json.parseToJsonElement(json).jsonObject["quoteSummary"]?.jsonObject?.get("result")?.let { it as? JsonArray }?.firstOrNull()?.jsonObject
             ?: return null
@@ -180,7 +180,7 @@ object EtfProdukte {
         if (p.familie == null && p.kategorie == null && p.kosten == null && p.volumen == null && p.rendite == null) null else p
     }.getOrNull()
 
-    // Lokale Ablage der Profile: eine Zeile je Fonds, Felder mit Tabulator, fehlende Werte leer
+    // Local storage of the profiles: one line per fund, fields with tabs, missing values empty
     class Gespeichert(val symbol: String, val zeit: Long, val profil: Profil)
 
     fun speichern(liste: Collection<Gespeichert>): String = liste.joinToString("\n") { g ->
@@ -199,7 +199,7 @@ object EtfProdukte {
         Gespeichert(f[0], zeit, Profil(s(2), s(3), s(4), s(5)?.toDoubleOrNull(), s(6)?.toDoubleOrNull(), s(7), s(8)?.toDoubleOrNull()))
     }.toList()
 
-    // Profil auf ein Produkt legen: Was Yahoo liefert, gilt; Kategorie "Leveraged" oder "Inverse" bestimmt die Art
+    // Put a profile onto a product: what Yahoo delivers applies; category "Leveraged" or "Inverse" determines the type
     fun mitProfil(p: Produkt, pr: Profil?): Produkt {
         if (pr == null) return p
         val rendite = pr.rendite ?: p.rendite
@@ -213,12 +213,12 @@ object EtfProdukte {
             kategorie = pr.kategorie ?: p.kategorie,
             art = art,
             faktor = if (art == p.art) p.faktor else faktorAusName(p.name),
-            // Ohne Angabe der Art im Katalog gilt: Rendite ueber null heisst ausschuettend, null heisst thesaurierend
+            // Without a type statement in the catalog: yield above zero means distributing, zero means accumulating
             ausschuettung = p.ausschuettung ?: rendite?.let { if (it > 0.0) Ausschuettung.AUSSCHUETTEND else Ausschuettung.THESAURIEREND },
         )
     }
 
-    // Alle Stufen zu einer Liste je Symbol: SEC-Datei, dann Katalog (ergaenzt oder ersetzt Angaben), dann Zusatz, dann die Profile.
+    // All stages into one list per symbol: SEC file, then catalog (adds or replaces data), then additional source, then the profiles.
     fun zusammen(sec: List<Produkt>, katalog: List<Produkt>, zusatz: List<Produkt>, profile: Map<String, Profil>): List<Produkt> {
         val aus = LinkedHashMap<String, Produkt>()
         for (p in sec) aus.putIfAbsent(p.symbol, p)
@@ -238,14 +238,14 @@ object EtfProdukte {
         return aus.values.map { mitProfil(it, profile[it.symbol]) }
     }
 
-    // ---- Filter und Sortierung
+    // ---- Filter and sorting
 
     enum class HebelWahl { ALLE, OHNE, GEHEBELT, INVERS }
     enum class AusWahl { ALLE, AUSSCHUETTEND, THESAURIEREND }
     enum class Sortierung { KOSTEN, VOLUMEN, NAME }
 
-    // anbieter: leer = alle. Ein Produkt ohne bekannten Wert fuer ein gesetztes Kriterium faellt heraus; die Oberflaeche nennt, wie viele
-    // Produkte noch ohne Kostenquote sind.
+    // anbieter: empty = all. A product without a known value for a set criterion drops out; the UI states how many
+    // products are still without an expense ratio.
     data class Filter(
         val kostenMax: Double? = null, val volumenMinMio: Double? = null, val hebel: HebelWahl = HebelWahl.ALLE, val anbieter: Set<String> = emptySet(),
         val ausschuettung: AusWahl = AusWahl.ALLE, val suche: String = "",
@@ -272,20 +272,20 @@ object EtfProdukte {
                     p.anbieter.lowercase().contains(q))
         }
         return when (sortierung) {
-            // Aufsteigend, unbekannte Kosten zuletzt, bei Gleichstand das groessere Volumen zuerst
+            // Ascending, unknown costs last, on a tie the larger volume first
             Sortierung.KOSTEN -> treffer.sortedWith(compareBy<Produkt> { it.kosten == null }.thenBy { it.kosten ?: 0.0 }.thenByDescending { it.volumenMio ?: 0.0 })
             Sortierung.VOLUMEN -> treffer.sortedWith(compareBy<Produkt> { it.volumenMio == null }.thenByDescending { it.volumenMio ?: 0.0 })
             Sortierung.NAME -> treffer.sortedBy { it.name.lowercase() }
         }
     }
 
-    // Anbieter zum Vergleich: Rechtsformen und Artikel weg, ohne Gross- und Kleinschreibung ("The Vanguard Group" und "Vanguard" gleich)
+    // Provider for comparison: legal forms and articles removed, ignoring case ("The Vanguard Group" and "Vanguard" the same)
     fun anbieterSchluessel(a: String): String {
         var s = a.trim().lowercase().removePrefix("the ").trim()
         val ende = listOf(" group", " inc.", " inc", " llc", " ltd", " ltd.", " lp", " corp.", " corp", " advisors", " fund advisors", " investment management", " management", " asset management", " global")
         var geaendert = true
         while (geaendert) { geaendert = false; for (e in ende) if (s.endsWith(e)) { s = s.removeSuffix(e).trim().trimEnd(','); geaendert = true } }
-        // Bekannte Marken hinter einem Verwalter: BlackRock Fund Advisors verwaltet iShares
+        // Known brands behind an administrator: BlackRock Fund Advisors administers iShares
         return when {
             s.startsWith("blackrock") -> "ishares"
             s.startsWith("state street") -> "spdr"
@@ -293,7 +293,7 @@ object EtfProdukte {
         }
     }
 
-    // Anbieter mit Schluessel und Anzeigename, die meisten Produkte zuerst
+    // Providers with key and display name, the most products first
     fun anbieterListe(liste: List<Produkt>, max: Int = 12): List<Pair<String, String>> =
         liste.filter { it.anbieter.isNotBlank() }.groupBy { anbieterSchluessel(it.anbieter) }
             .filter { it.key.isNotEmpty() }.entries.sortedByDescending { it.value.size }.take(max)

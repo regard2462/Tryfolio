@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Beitraege des Praesidenten auf Truth Social: wichtig und mit Themen nur bei Marktbezug. Erfundene, aber realistische Beispiele.
+// Posts of the President on Truth Social: important and with topics only if market-related. Invented but realistic examples.
 class TruthKlassifizierungTest {
 
     private fun themen(text: String, firmen: List<String> = emptyList()) = TruthNews.themen(text, firmen)
@@ -86,7 +86,7 @@ class TruthKlassifizierungTest {
         assertTrue(wichtig("Congratulations to ACME on a GREAT decision!", firmen))
         assertTrue("firma:Acme" in themen("Acme will build a new plant in Ohio, no tariffs for them!", firmen))
         assertTrue("firma:ABC" in themen("I am buying \$ABC and you should too!"))
-        // Familienname oder Partei-Kuerzel ist kein Unternehmen
+        // Family name or party abbreviation is not a company
         assertEquals(emptyList<String>(), themen("Harold Acme was a great man and a good friend.", firmen))
         assertEquals(emptyList<String>(), themen("A 1974 poll (Acme R) shows nothing special.", firmen))
     }
@@ -94,14 +94,14 @@ class TruthKlassifizierungTest {
     @Test
     fun schimpfWerbungUndGruesseBrauchenKonkretenMarktgegenstand() {
         listOf(
-            // Medienschimpf mit Steuern, Blockade und Boerse als Eigenlob
+            // Media rant with taxes, blockade and stock market as self-praise
             "The failing Daily Bugle reporter is a lowlife. He never mentioned the Tax and Regulation Cuts, the most successful naval blockade in history, or the best Market ever!",
-            // Sendungswerbung mit Betrag und Steuern
+            // Broadcast promo with amount and taxes
             "I will be doing the Great Morning Hour show tonight at 9 PM ET. 25 Trillion Dollars of Growth and Tax savings are being created!",
-            // Gruss mit Wirtschaftswort
+            // Greeting with economic word
             "HAPPY THANKSGIVING TO ALL! Even to those who issued fake Economic Numbers before the Election.",
         ).forEach { assertEquals(it, emptyList<String>(), themen(it)); assertFalse(it, wichtig(it)) }
-        // Echte Marktposts mit Beleidigung bleiben wichtig
+        // Real market posts with insult stay important
         assertTrue("zoelle" in themen("Mexico must stop them or the Tariffs on Mexico will be DOUBLED! The failing Governor is a disgrace."))
         listOf(
             "Mexico must stop them or the Tariffs on Mexico will be DOUBLED! The failing Governor is a disgrace.",
@@ -134,7 +134,7 @@ class TruthKlassifizierungTest {
     fun einzelneSchwacheStichworteZaehlenNicht() {
         assertEquals(emptyList<String>(), themen("Our Economy is booming and everybody loves it!"))
         assertEquals(emptyList<String>(), themen("The Military parade was great."))
-        // zwei verschiedene schwache Themen ohne Schimpf: wichtig
+        // two different weak topics without rant: important
         assertEquals(listOf("konjunktur", "steuern"), themen("The Economy needs lower Taxes to keep growing."))
     }
 

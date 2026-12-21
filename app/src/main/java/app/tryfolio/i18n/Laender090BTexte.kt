@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des Laenderblatts aus der Logikrunde 0.90 (Teil B). Keine Gedankenstriche, keine Semikolons, zweisprachig DE/EN.
+// Texts of the country sheet from the logic round 0.90 (part B). No dashes, no semicolons, bilingual DE/EN.
 internal object Laender090BTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

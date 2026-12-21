@@ -21,10 +21,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Richtungsdreieck mit weichen Ecken fuer steigende und fallende Werte.
-// Der Umriss ist ein Pfad, dessen drei Ecken mit kubischen Bezierstuecken verrundet sind, die Spitze staerker als
-// die Basisecken. Die Koordinaten stehen in Einheiten eines Zeichenfelds 6 x 6; sichtbar ist x 0,3 bis 5,7 und
-// y 1,8 bis 6,0, also ein Verhaeltnis von 9 : 7.
+// Direction triangle with soft corners for rising and falling values.
+// The outline is a path whose three corners are rounded with cubic Bezier segments, the tip more strongly than
+// the base corners. The coordinates are in units of a 6 x 6 drawing field; visible is x 0.3 to 5.7 and
+// y 1.8 to 6.0, i.e. a ratio of 9 : 7.
 @Composable
 fun DirectionTriangle(
     change: Double,
@@ -41,13 +41,13 @@ fun DirectionTriangle(
     }
 }
 
-// Dasselbe Dreieck im Canvas: linke obere Ecke und Breite in Pixeln, Hoehe ergibt sich aus dem Seitenverhaeltnis.
+// The same triangle on the canvas: top left corner and width in pixels, height follows from the aspect ratio.
 fun DrawScope.richtungsDreieck(links: Float, oben: Float, breite: Float, hoch: Boolean, farbe: Color) {
     val hoehe = breite * TRIANGLE_ASPECT
     translate(links, oben) { drawPath(trianglePath(breite, hoehe, hoch), farbe) }
 }
 
-// Hoehe im Verhaeltnis zur Breite: 4,2 / 5,4.
+// Height in relation to width: 4.2 / 5.4.
 private const val TRIANGLE_ASPECT = 0.7778f
 
 private fun trianglePath(w: Float, h: Float, up: Boolean): Path {
@@ -77,10 +77,10 @@ private fun trianglePath(w: Float, h: Float, up: Boolean): Path {
     }
 }
 
-// Zahl mit vorangestelltem Richtungsdreieck, so erscheinen alle Veraenderungen. Bei Null steht die Zahl ohne
-// Dreieck, damit die Zeile nicht springt. Null zaehlt auch, wenn der gerundete Text Ziffern hat und alle Null sind
-// (0,00 %); Texte ohne Ziffern (verdeckte Betraege, Strich) behalten ihre Richtung. nullAusText = false schaltet die
-// Pruefung ab, wenn die Richtung feststeht (Kauf oder Verkauf).
+// Number preceded by a direction triangle, this is how all changes appear. At zero the number is shown without
+// a triangle, so that the line does not jump. It also counts as zero if the rounded text has digits and all are zero
+// (0,00 %); texts without digits (hidden amounts, dash) keep their direction. nullAusText = false switches the
+// check off when the direction is fixed (purchase or sale).
 @Composable
 fun ChangeValue(
     change: Double,
@@ -104,8 +104,8 @@ fun ChangeValue(
     }
 }
 
-// Chevron nach unten fuer Auswahlzeilen ("Seit Kauf ⌄"). Gezeichnet statt als Zeichen gesetzt,
-// damit Strichstaerke und Groesse zur Schrift passen.
+// Chevron pointing down for selection lines ("Seit Kauf ⌄", Since purchase). Drawn instead of set as a character,
+// so that stroke width and size match the font.
 @Composable
 fun ChevronDown(
     modifier: Modifier = Modifier,
@@ -126,13 +126,13 @@ fun ChevronDown(
     }
 }
 
-// Hoehe der Pfeile je Verwendung: am Ende einer Zeile (auch Aufklapppfeil) und hinter einer Abschnittsueberschrift.
+// Height of the arrows by use: at the end of a line (also expand arrow) and after a section heading.
 object PfeilGroesse {
     val ZEILE = 13.dp
     val KOPF = 14.dp
 }
 
-// Chevron nach rechts fuer Abschnittsueberschriften, die auf mehr verweisen.
+// Chevron pointing right for section headings that refer to more.
 @Composable
 fun ChevronRight(
     modifier: Modifier = Modifier,
@@ -153,7 +153,7 @@ fun ChevronRight(
     }
 }
 
-// Haken fuer die ausgewaehlte Zeile in einem Auswahlblatt.
+// Check mark for the selected line in a selection sheet.
 @Composable
 fun CheckMark(
     modifier: Modifier = Modifier,
@@ -173,7 +173,7 @@ fun CheckMark(
     }
 }
 
-// Minuszeichen fuer den Hebel-Waehler.
+// Minus sign for the leverage selector.
 @Composable
 fun MinusGlyph(modifier: Modifier = Modifier, width: Dp = 18.dp, color: Color, stroke: Dp = 2.4.dp) {
     Canvas(modifier.size(width = width, height = stroke)) {
@@ -187,7 +187,7 @@ fun MinusGlyph(modifier: Modifier = Modifier, width: Dp = 18.dp, color: Color, s
     }
 }
 
-// Pluszeichen fuer Kauf- und Hinzufuegen-Knoepfe.
+// Plus sign for buy and add buttons.
 @Composable
 fun PlusGlyph(modifier: Modifier = Modifier, size: Dp = 18.dp, color: Color, stroke: Dp = 2.4.dp) {
     Canvas(modifier.size(size)) {

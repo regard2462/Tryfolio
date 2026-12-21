@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte fuer die Nachrichten-Dubletten-Faltung (0.84).
-// Ein Schluessel je Text, Platzhalter {0}.
+// Texts for the folding of duplicate news (0.84).
+// One key per text, placeholders {0}.
 internal object News084Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

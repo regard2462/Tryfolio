@@ -8,40 +8,40 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Strategie-Labor (seit 5.91): einfache Signalregeln auf Tageskerzen im Rueckblick, mit Spread je Seite und
-// Ordergebuehr, verglichen mit Kaufen und Halten. Das Signal entsteht am Tagesschluss, gehandelt wird zur
-// Eroeffnung des naechsten Handelstags; so kennt keine Regel den Kurs, zu dem sie handelt. Die Indikatoren
-// laufen ueber die ganze Reihe, damit sie zu Beginn des Zeitraums schon eingeschwungen sind. Ohne Steuern.
+// Strategy lab (since 5.91): simple signal rules on daily candles in review, with spread per side and
+// order fee, compared with buy and hold. The signal arises at the day's close, trading happens at the
+// open of the next trading day; so no rule knows the price at which it trades. The indicators
+// run over the whole series so that they have already settled at the start of the period. No taxes.
 object StrategieLabor {
 
     const val START = 10_000.0
     const val GEBUEHR = 1.0
 
-    // Anteil der Kerzen im Lernzeitraum, der Rest ist der Pruefzeitraum.
+    // Share of candles in the training period, the rest is the test period.
     const val LERNANTEIL = 0.7
 
     private const val JAHR_MS = 365.25 * 86_400_000.0
 
     enum class Art { HALTEN, SMA, KREUZ, RSI, MACD, DONCHIAN, BOLLINGER, RHYTHMUS, MOMENTUM, RSI_KURZ, MONATSWECHSEL, ZIELVOLA }
 
-    // Parameter je Art. SMA: Laenge a. KREUZ: kurzer Durchschnitt a, langer b. RSI: Laenge n, Kauf unter a,
-    // Verkauf ueber b. DONCHIAN: Kauf ueber dem Hoch der letzten a Tage, Verkauf unter dem Tief der letzten b Tage.
-    // BOLLINGER: Baender ueber a Tage mit b Standardabweichungen, Kauf unter dem unteren Band, Verkauf ueber der Mitte.
-    // RHYTHMUS: nur in den Wochen 13 bis 15 des 16-Wochen-Zyklus investiert (Zaehlung in Rhythmus16), ohne Parameter.
-    // MOMENTUM: am letzten Handelstag des Monats investiert, wenn der Schluss ueber dem vor a Handelstagen liegt.
-    // RSI_KURZ: Kauf ueber dem Durchschnitt KURZ_TREND bei RSI(n) unter a, Verkauf bei Schluss ueber dem Durchschnitt b
-    // oder nach KURZ_TAGE Handelstagen. MONATSWECHSEL: investiert vom letzten Handelstag des Monats bis zum a-ten des
-    // Folgemonats. trend (nur RSI und BOLLINGER): Kauf nur bei Schluss ueber dem Durchschnitt dieser Laenge, 0 = ohne.
-    // monatlich (nur SMA): die Lage wechselt nur am letzten Handelstag des Monats.
-    // ZIELVOLA: immer investiert, Anteil = Zielschwankung a (Prozent pro Jahr) durch die Schwankung der letzten n
-    // Handelstage, hoechstens b Prozent; eigene Rechnung in Zielvolatilitaet.kt (rechnen waehlt sie).
+    // Parameters per type. SMA: length a. KREUZ: short average a, long b. RSI: length n, buy below a,
+    // sell above b. DONCHIAN: buy above the high of the last a days, sell below the low of the last b days.
+    // BOLLINGER: bands over a days with b standard deviations, buy below the lower band, sell above the middle.
+    // RHYTHMUS: invested only in weeks 13 to 15 of the 16-week cycle (counting in Rhythmus16), no parameters.
+    // MOMENTUM: invested on the last trading day of the month if the close is above that of a trading days ago.
+    // RSI_KURZ: buy above the KURZ_TREND average with RSI(n) below a, sell on a close above average b
+    // or after KURZ_TAGE trading days. MONATSWECHSEL: invested from the last trading day of the month to the a-th of the
+    // following month. trend (RSI and BOLLINGER only): buy only on a close above the average of this length, 0 = none.
+    // monatlich (SMA only): the position changes only on the last trading day of the month.
+    // ZIELVOLA: always invested, share = target volatility a (percent per year) divided by the volatility of the last n
+    // trading days, at most b percent; own calculation in Zielvolatilitaet.kt (rechnen selects it).
     data class Regel(val art: Art, val a: Int = 0, val b: Int = 0, val n: Int = 0, val trend: Int = 0, val monatlich: Boolean = false)
 
     const val KURZ_TREND = 200
     const val KURZ_TAGE = 10
     const val TRENDFILTER = 200
 
-    // Die Regeln des Labors in fester Reihenfolge, Kaufen und Halten zuerst.
+    // The lab's rules in fixed order, buy and hold first.
     val REGELN = listOf(
         Regel(Art.HALTEN),
         Regel(Art.SMA, 200),
@@ -58,12 +58,12 @@ object StrategieLabor {
         Regel(Art.ZIELVOLA, 15, 100, 20),
     )
 
-    // Regeln, deren Linie und Zeile in der Uebersicht erst nach dem Aufklappen erscheinen.
+    // Rules whose line and row appear in the overview only after expanding.
     val ZUSATZ: Set<Regel> = REGELN.drop(8).toSet()
 
-    // Ausstieg zusaetzlich zum Verkaufssignal der Regel. STOPP: wert Prozent unter dem Einstieg. TRAILING: wert mal
-    // ATR(ATR_TAGE) unter dem hoechsten Schluss seit Einstieg, steigt nur. ZEIT: nach wert Handelstagen. ZIEL: Gewinn
-    // von wert mal dem Abstand zum Stopp, der ZIEL_STOPP Prozent unter dem Einstieg liegt.
+    // Exit in addition to the rule's sell signal. STOPP: wert percent below the entry. TRAILING: wert times
+    // ATR(ATR_TAGE) below the highest close since entry, only rises. ZEIT: after wert trading days. ZIEL: profit
+    // of wert times the distance to the stop, which is ZIEL_STOPP percent below the entry.
     enum class AusstiegArt { REGEL, STOPP, TRAILING, ZEIT, ZIEL }
 
     data class Ausstieg(val art: AusstiegArt = AusstiegArt.REGEL, val wert: Int = 0)
@@ -79,13 +79,13 @@ object StrategieLabor {
         listOf(5, 10, 20).map { Ausstieg(AusstiegArt.ZEIT, it) } +
         listOf(2, 3).map { Ausstieg(AusstiegArt.ZIEL, it) }
 
-    // Ein Kauf mit seinem Verkauf: Zeitpunkte der Kerzen, Ergebnis nach Kosten als Anteil des Einsatzes, Haltedauer
-    // in Handelstagen. offen: am Ende des Zeitraums noch gehalten, zum Schlusskurs bewertet.
+    // A buy with its sell: timestamps of the candles, result after costs as a share of the stake, holding period
+    // in trading days. offen: still held at the end of the period, valued at the closing price.
     data class Geschaeft(val einstieg: Long, val ausstieg: Long, val ergebnis: Double, val tage: Int, val offen: Boolean = false)
 
-    // Kennzahlen je Geschaeft mit denselben Begriffen wie bei den eigenen Verkaeufen (Risiko.bilanz), Ergebnisse als
-    // Anteil des Einsatzes. verhaeltnis: mittlerer Gewinn durch mittleren Verlust. haltedauer: Mittel in Handelstagen.
-    // verlustserie: meiste Verlustgeschaefte in Folge.
+    // Metrics per trade with the same terms as for one's own sales (Risiko.bilanz), results as
+    // share of the stake. verhaeltnis: average gain divided by average loss. haltedauer: average in trading days.
+    // verlustserie: most losing trades in a row.
     data class Kennzahlen(val bilanz: Risiko.Verkaeufe, val verhaeltnis: Double?, val haltedauer: Double, val verlustserie: Int)
 
     fun kennzahlen(g: List<Geschaeft>): Kennzahlen? {
@@ -101,11 +101,11 @@ object StrategieLabor {
         return Kennzahlen(b, if (gewinn != null && verlust != null && verlust < 0) gewinn / -verlust else null, g.map { it.tage }.average(), laengste)
     }
 
-    // spreadBps: ganzer Abstand von Geld- und Briefkurs in Basispunkten, wie in den Einstellungen.
+    // spreadBps: full spread between bid and ask price in basis points, as in the settings.
     data class Kosten(val spreadBps: Double = 0.0, val gebuehr: Double = GEBUEHR)
 
-    // renditeJahr, maxRueckgang, treffer und imMarkt als Anteil (0,1 = 10 %). renditen: Veraenderung des
-    // Depotwerts je Handelstag. sharpe je Handelstag (Mittel durch Standardabweichung, ohne Zins).
+    // renditeJahr, maxRueckgang, treffer and imMarkt as a fraction (0.1 = 10 %). renditen: change of
+    // the portfolio value per trading day. sharpe per trading day (mean divided by standard deviation, without interest).
     data class Ergebnis(
         val endwert: Double,
         val renditeJahr: Double?,
@@ -117,13 +117,13 @@ object StrategieLabor {
         val renditen: List<Double>,
         val sharpe: Double,
         val jahre: Double,
-        // Geschaefte in zeitlicher Folge; leer in der leichten Rechnung
+        // Trades in chronological order; empty in the light calculation
         val geschaefte: List<Geschaeft> = emptyList(),
     )
 
-    // Kurse mit zwischengespeicherten Indikatoren, damit viele Varianten schnell rechnen.
-    // signal: Wert, auf dem die Regeln ihr Signal bilden, wenn es nicht der gehandelte ist. ausweich: Wert, der bei
-    // „Signal aus“ statt Bargeld gehalten wird. Beide liegen auf denselben Handelstagen wie kerzen (engine/Taktik.kt).
+    // Prices with cached indicators so that many variants compute quickly.
+    // signal: security on which the rules form their signal, if it is not the traded one. ausweich: security that is
+    // held instead of cash on „Signal aus“ (signal off). Both lie on the same trading days as kerzen (engine/Taktik.kt).
     class Daten(val kerzen: List<Candle>, val signal: Daten? = null, val ausweich: Daten? = null) {
         init {
             require(signal == null || signal.kerzen.size == kerzen.size)
@@ -140,8 +140,8 @@ object StrategieLabor {
         private val atrSpeicher = HashMap<Int, List<Double?>>()
         val macd: Indikatoren.Macd by lazy { Indikatoren.macd(schluss) }
 
-        // Monat je Handelstag (Jahr mal 12 plus Monat), dazu die zwei naechsten Werktage nach der letzten Kerze. Der
-        // Handelskalender steht vorab fest; die Monatsregeln duerfen ihn kennen, die Kurse dieser Tage nicht.
+        // Month per trading day (year times 12 plus month), plus the next two weekdays after the last candle. The
+        // trading calendar is fixed in advance; the month rules may know it, but not the prices of those days.
         private val monate: IntArray by lazy {
             val n = kerzen.size
             val m = IntArray(n + 2)
@@ -150,24 +150,24 @@ object StrategieLabor {
             var tag = if (n > 0) kerzen[n - 1].t.floorDiv(86_400_000L) else 0L
             for (j in 0 until 2) {
                 tag++
-                // Tag 0 (1.1.1970) war ein Donnerstag: 5 und 6 sind Samstag und Sonntag
+                // Day 0 (1.1.1970) was a Thursday: 5 and 6 are Saturday and Sunday
                 while ((tag + 3).mod(7L) >= 5) tag++
                 m[n + j] = nummer(tag)
             }
             m
         }
 
-        // Stelle jedes Handelstags in seinem Monat (1 = erster); 0 im angebrochenen ersten Monat der Reihe.
+        // Position of each trading day within its month (1 = first); 0 in the partial first month of the series.
         private val stellen: IntArray by lazy {
             val s = IntArray(monate.size)
             for (i in 1 until s.size) s[i] = if (monate[i] != monate[i - 1]) 1 else if (s[i - 1] > 0) s[i - 1] + 1 else 0
             s
         }
 
-        // Tag i (bis eine Stelle nach der letzten Kerze) ist der letzte Handelstag seines Monats.
+        // Day i (up to one position past the last candle) is the last trading day of its month.
         fun monatsende(i: Int): Boolean = monate[i] != monate[i + 1]
 
-        // Tag i gehoert zu den ersten k Handelstagen seines Monats.
+        // Day i is among the first k trading days of its month.
         fun monatsanfang(i: Int, k: Int): Boolean = stellen[i] in 1..k
 
         fun atr(n: Int): List<Double?> = atrSpeicher.getOrPut(n) { Indikatoren.atr(hoch, tief, schluss, n) }
@@ -177,11 +177,11 @@ object StrategieLabor {
         fun donchian(n: Int): Indikatoren.Baender = donchianSpeicher.getOrPut(n) { Indikatoren.donchian(hoch, tief, n) }
         fun bollinger(n: Int, k: Int): Indikatoren.Baender = bollingerSpeicher.getOrPut(n to k) { Indikatoren.bollinger(schluss, n, k.toDouble()) }
 
-        // Ausfuehrungskurs am Tag i: Eroeffnung, ohne sie der Schluss.
+        // Execution price on day i: open, without it the close.
         fun eroeffnung(i: Int): Double = kerzen[i].open.takeIf { it.isFinite() && it > 0 } ?: kerzen[i].close
     }
 
-    // Gewuenschte Lage nach dem Schluss jedes Tags: true = investiert.
+    // Desired position after the close of each day: true = invested.
     fun ziel(d: Daten, r: Regel): BooleanArray {
         d.signal?.let { return ziel(it, r) }
         val n = d.schluss.size
@@ -190,7 +190,7 @@ object StrategieLabor {
         var seit = 0
         for (i in 0 until n) {
             val c = d.schluss[i]
-            // Kauf nur ueber dem langen Durchschnitt, wenn die Regel den Trendfilter traegt
+            // Buy only above the long average if the rule carries the trend filter
             val imTrend = r.trend <= 0 || d.sma(r.trend)[i]?.let { c > it } == true
             drin = when (r.art) {
                 Art.HALTEN -> true
@@ -215,7 +215,7 @@ object StrategieLabor {
                     m != null && s != null && m > s
                 }
                 Art.DONCHIAN -> {
-                    // Hoch und Tief der Tage davor, ohne den heutigen
+                    // High and low of the days before, without today's
                     val o = if (i > 0) d.donchian(r.a).oben[i - 1] else null
                     val u = if (i > 0) d.donchian(r.b).unten[i - 1] else null
                     when {
@@ -235,8 +235,8 @@ object StrategieLabor {
                     }
                 }
                 Art.RHYTHMUS -> {
-                    // Investiert, wenn der naechste Handelstag in den Wochen 13 bis 15 liegt. Der Kalender steht
-                    // vorab fest; nach der letzten Kerze gilt der naechste Werktag.
+                    // Invested if the next trading day falls in weeks 13 to 15. The calendar is
+                    // fixed in advance; after the last candle the next weekday applies.
                     var naechster = Math.floorDiv(d.kerzen[i].t, 86_400_000L) + 1
                     if (i + 1 < n) naechster = Math.floorDiv(d.kerzen[i + 1].t, 86_400_000L)
                     else while (Math.floorMod(naechster - Rhythmus16.ANKER, 7L) >= 5) naechster++
@@ -249,14 +249,14 @@ object StrategieLabor {
                     val kurz = d.sma(r.b)[i]
                     when {
                         !drin && x != null && lang != null && c > lang && x < r.a -> { seit = i; true }
-                        // Gekauft wird am Tag nach dem Signal: KURZ_TAGE Schluesse spaeter sind so viele Handelstage gehalten
+                        // Bought on the day after the signal: KURZ_TAGE closes later, that many trading days have been held
                         drin && ((kurz != null && c > kurz) || i - seit >= KURZ_TAGE) -> false
                         else -> drin
                     }
                 }
-                // Der naechste Handelstag ist der letzte seines Monats oder einer der ersten a des Folgemonats
+                // The next trading day is the last of its month or one of the first a of the following month
                 Art.MONATSWECHSEL -> d.monatsende(i + 1) || d.monatsanfang(i + 1, r.a)
-                // Immer investiert; die Groesse der Position rechnet Zielvolatilitaet.simulieren
+                // Always invested; the position size is calculated by Zielvolatilitaet.simulieren
                 Art.ZIELVOLA -> true
             }
             z[i] = drin
@@ -264,20 +264,20 @@ object StrategieLabor {
         return z
     }
 
-    // Spielt die Regel im Bereich von (einschliesslich) bis bis (ausschliesslich) mit frischem Startkapital durch.
-    // Am Tag i gilt die Lage vom Schluss des Vortags; liegt die beim Start schon auf „investiert“, wird zur ersten
-    // Eroeffnung gekauft. Eine am Ende offene Position zaehlt zum Schlusskurs und als Trade. Mit leicht=true bleiben
-    // verlauf und renditen leer, damit viele Varianten gleichzeitig den Speicher nicht fuellen; Rueckgang und
-    // Sharpe-Quote laufen dann ohne Zwischenlisten mit.
-    // ausstieg kommt zum Verkaufssignal der Regel dazu. Stopp und Ziel gelten ab dem Kauftag: Unterschreitet das
-    // Tagestief den Stopp, wird zum Stopp verkauft, bei Eroeffnung darunter zur Eroeffnung; erreicht das Tageshoch das
-    // Ziel, zum Ziel, bei Eroeffnung darueber zur Eroeffnung. Trifft beides am selben Tag, zaehlt der Stopp. Der
-    // Trailing-Stopp eines Tages stammt aus Schluss und ATR der Tage davor. Der Zeitstopp verkauft zur Eroeffnung.
-    // Nach einem solchen Ausstieg wird erst wieder gekauft, wenn die Regel zwischendurch draussen war und neu auf
-    // investiert wechselt.
-    // Mit d.ausweich liegt freies Geld im Ausweichwert: gekauft zur Eroeffnung des Tags, an dem der gehandelte Wert
-    // verkauft ist (nach einem Stopp im Tagesverlauf am naechsten Tag), verkauft zur Eroeffnung des Kauftags, jeweils
-    // mit Spread und Ordergebuehr. Geschaefte, Trefferquote und Zeit im Markt zaehlen nur den gehandelten Wert.
+    // Plays the rule through in the range from von (inclusive) to bis (exclusive) with fresh starting capital.
+    // On day i the position from the previous day's close applies; if it is already „investiert“ (invested) at the start,
+    // it buys at the first open. A position open at the end counts at the closing price and as a trade. With leicht=true,
+    // verlauf and renditen stay empty so that many variants at once do not fill the memory; drawdown and
+    // Sharpe ratio then run along without intermediate lists.
+    // ausstieg is added to the rule's sell signal. Stop and target apply from the day of purchase: if
+    // the day's low goes below the stop, it sells at the stop, on an open below it at the open; if the day's high reaches the
+    // target, at the target, on an open above it at the open. If both happen on the same day, the stop counts. The
+    // trailing stop of a day comes from the close and ATR of the days before. The time stop sells at the open.
+    // After such an exit, it only buys again once the rule has been out in between and newly switches to
+    // invested.
+    // With d.ausweich, free money sits in the fallback security: bought at the open of the day on which the traded security
+    // is sold (after an intraday stop on the next day), sold at the open of the buy day, each
+    // with spread and order fee. Trades, hit rate and time in market count only the traded security.
     fun simulieren(
         d: Daten, ziel: BooleanArray, von: Int, bis: Int, kosten: Kosten, start: Double = START, leicht: Boolean = false,
         ausstieg: Ausstieg = REGELAUSSTIEG,
@@ -406,15 +406,15 @@ object StrategieLabor {
         )
     }
 
-    // Regeln ohne Verkaufssignal (Kaufen und Halten, Zielvolatilitaet): kein zusaetzlicher Ausstieg, kein Signalwechsel.
+    // Rules without a sell signal (buy and hold, target volatility): no additional exit, no signal change.
     fun ohneSignal(r: Regel): Boolean = r.art == Art.HALTEN || r.art == Art.ZIELVOLA
 
-    // Rechnung der Regel im Bereich: die Zielvolatilitaet mit wechselnder Positionsgroesse, alle anderen ueber ihre Lage z.
+    // Calculation of the rule in the range: target volatility with changing position size, all others via their position z.
     fun rechnen(d: Daten, r: Regel, z: BooleanArray, von: Int, bis: Int, kosten: Kosten, ausstieg: Ausstieg = REGELAUSSTIEG, leicht: Boolean = false): Ergebnis? =
         if (r.art == Art.ZIELVOLA) Zielvolatilitaet.simulieren(d, r, von, bis, kosten, leicht = leicht)
         else simulieren(d, z, von, bis, kosten, leicht = leicht, ausstieg = ausstieg)
 
-    // Mittel durch Standardabweichung je Zeitschritt; 0 ohne Schwankung.
+    // Mean divided by standard deviation per time step; 0 without volatility.
     fun sharpe(r: List<Double>): Double {
         if (r.size < 2) return 0.0
         val m = r.average()
@@ -422,10 +422,10 @@ object StrategieLabor {
         return if (sd < 1e-12) 0.0 else m / sd
     }
 
-    // Grenze zwischen Lern- und Pruefzeitraum im Bereich ab bis Ende.
+    // Boundary between training and test period in the range from ab to the end.
     fun teilung(ab: Int, n: Int): Int = ab + ((n - ab) * LERNANTEIL).toInt()
 
-    // Aussagekraft eines Ergebnisses nach Zahl der Geschaefte und Laenge des Zeitraums. Die Grenzen sind Faustwerte.
+    // Significance of a result by number of trades and length of the period. The limits are rules of thumb.
     enum class Aussage { ZU_WENIG, BEGRENZT, BRAUCHBAR }
 
     const val MIN_GESCHAEFTE = 30
@@ -441,9 +441,9 @@ object StrategieLabor {
 
     fun aussage(e: Ergebnis): Aussage = aussage(e.trades, e.jahre)
 
-    // Kerzen mit wieder angelegten Ausschuettungen (Gesamtrendite). Ausschuettungen, die mehr als die Haelfte des
-    // Kurses ausmachen, gelten als Datenfehler (etwa Pence gegen Pfund) und zaehlen nicht. Eine Regel, die am
-    // Ex-Tag nicht im Markt ist, bekommt die Ausschuettung so nicht: der Faktor steckt im Kurs, nicht im Bestand.
+    // Candles with reinvested distributions (total return). Distributions that make up more than half of the
+    // price count as data errors (e.g. pence versus pounds) and do not count. A rule that is not in the market on the
+    // ex-date does not get the distribution this way: the factor is in the price, not in the holding.
     fun ertragsreihe(kerzen: List<Candle>, ausschuettungen: List<MarketApi.DividendEvent>): List<Candle> {
         if (kerzen.isEmpty() || ausschuettungen.isEmpty()) return kerzen
         val brauchbar = ausschuettungen.filter { e ->
@@ -455,8 +455,8 @@ object StrategieLabor {
 
     data class Bericht(val regel: Regel, val gesamt: Ergebnis, val lern: Ergebnis, val pruef: Ergebnis)
 
-    // Alle Regeln ab Kerze ab: ganzer Zeitraum, Lernzeitraum (erste 70 %) und Pruefzeitraum (letzte 30 %),
-    // jeder Teil mit frischem Startkapital. ausstieg gilt fuer alle Regeln ausser Kaufen und Halten.
+    // All rules from candle ab: whole period, training period (first 70 %) and test period (last 30 %),
+    // each part with fresh starting capital. ausstieg applies to all rules except buy and hold.
     fun pruefen(kerzen: List<Candle>, ab: Int, kosten: Kosten, regeln: List<Regel> = REGELN, ausstieg: Ausstieg = REGELAUSSTIEG): List<Bericht> =
         pruefen(Daten(kerzen), ab, kosten, regeln, ausstieg)
 
@@ -474,13 +474,13 @@ object StrategieLabor {
         }
     }
 
-    // Backtest-Lotterie
+    // Backtest lottery
 
     enum class Familie { DURCHSCHNITT, KREUZ, RSI, ALLE }
 
-    // Varianten einer Familie: Durchschnitte 5 bis 250 Tage in Fuenferschritten, Kreuze aus kurzem (5 bis 100) und
-    // langem Durchschnitt (20 bis 250, mindestens 10 Tage laenger), RSI mit 7, 14, 21 Tagen und Schwellen 10 bis 40
-    // bzw. 60 bis 90.
+    // Variants of a family: averages 5 to 250 days in steps of five, crosses of a short (5 to 100) and
+    // a long average (20 to 250, at least 10 days longer), RSI with 7, 14, 21 days and thresholds 10 to 40
+    // resp. 60 to 90.
     fun varianten(f: Familie): List<Regel> = when (f) {
         Familie.DURCHSCHNITT -> (5..250 step 5).map { Regel(Art.SMA, it) }
         Familie.KREUZ -> (5..100 step 5).flatMap { k -> (20..250 step 10).filter { it >= k + 10 }.map { l -> Regel(Art.KREUZ, k, l) } }
@@ -488,8 +488,8 @@ object StrategieLabor {
         Familie.ALLE -> varianten(Familie.DURCHSCHNITT) + varianten(Familie.KREUZ) + varianten(Familie.RSI)
     }
 
-    // anzahl: getestete Varianten. dsr: Deflated Sharpe Ratio der besten Variante (0 bis 1), sr0: erwartetes Maximum
-    // der Sharpe-Quoten aus reinem Zufall, beide je Handelstag.
+    // anzahl: variants tested. dsr: Deflated Sharpe Ratio of the best variant (0 to 1), sr0: expected maximum
+    // of the Sharpe ratios from pure chance, both per trading day.
     data class Lotterie(
         val anzahl: Int,
         val beste: Regel,
@@ -499,15 +499,15 @@ object StrategieLabor {
         val haltenPruef: Ergebnis,
         val dsr: Double,
         val sr0: Double,
-        // Rendite pro Jahr jeder getesteten Variante im Lern- und im Pruefzeitraum (Parameter-Landschaft)
+        // Return per year of each tested variant in the training and in the test period (parameter landscape)
         val zellen: List<Zelle> = emptyList(),
     )
 
-    // Rendite pro Jahr einer Variante im Lern- und im Pruefzeitraum; null bei unter einem Vierteljahr.
+    // Return per year of a variant in the training and in the test period; null if under a quarter of a year.
     data class Zelle(val regel: Regel, val lernJahr: Double?, val pruefJahr: Double?)
 
-    // Nachbarn einer Variante auf dem Raster ihrer Familie: Durchschnitt a +- 5, Kreuz (a +- 5, b +- 10), RSI mit
-    // gleicher Laenge n und a +- 5, b +- 5. Nur Varianten, die es in zellen gibt.
+    // Neighbours of a variant on the grid of its family: average a +- 5, cross (a +- 5, b +- 10), RSI with
+    // equal length n and a +- 5, b +- 5. Only variants that exist in zellen.
     fun nachbarn(zellen: List<Zelle>, r: Regel): List<Zelle> {
         val kandidaten: List<Regel> = when (r.art) {
             Art.SMA -> listOf(-5, 5).map { r.copy(a = r.a + it) }
@@ -519,8 +519,8 @@ object StrategieLabor {
         return kandidaten.mapNotNull { nach[it] }
     }
 
-    // Mittlerer Vorsprung der Nachbarn der gewaehlten Variante vor Kaufen und Halten (Rendite pro Jahr), im Lern- und
-    // im Pruefzeitraum; null ohne Nachbarn mit Wert.
+    // Mean lead of the neighbours of the chosen variant over buy and hold (return per year), in the training and
+    // in the test period; null without neighbours with a value.
     fun nachbarVorsprung(l: Lotterie): Pair<Double?, Double?> {
         val n = nachbarn(l.zellen, l.beste)
         val lern = n.mapNotNull { z -> z.lernJahr?.let { a -> l.haltenLern.renditeJahr?.let { h -> a - h } } }
@@ -528,9 +528,9 @@ object StrategieLabor {
         return (if (lern.isEmpty()) null else lern.average()) to (if (pruef.isEmpty()) null else pruef.average())
     }
 
-    // Testet alle Varianten im Lernzeitraum, waehlt die mit der hoechsten Sharpe-Quote und rechnet sie im
-    // Pruefzeitraum nach. Die Varianten rechnen leicht (ohne verlauf und renditen), abbruch wird je Variante
-    // aufgerufen und kann den Lauf abbrechen; nur die beste Variante wird voll gerechnet.
+    // Tests all variants in the training period, picks the one with the highest Sharpe ratio and recalculates it in the
+    // test period. The variants are computed light (without verlauf and renditen), abbruch is called per variant
+    // and can abort the run; only the best variant is computed in full.
     fun lotterie(kerzen: List<Candle>, ab: Int, kosten: Kosten, familie: Familie, abbruch: () -> Unit = {}): Lotterie? =
         lotterie(Daten(kerzen), ab, kosten, familie, abbruch)
 
@@ -563,10 +563,10 @@ object StrategieLabor {
 
     private class Kandidat(val regel: Regel, val ziel: BooleanArray, val lern: Ergebnis, val pruefJahr: Double?)
 
-    // Zufallsvergleich: dieselbe Regel, um eine zufaellige Zahl von Tagen zyklisch verschoben. Das Muster der Lagen
-    // behaelt Zeit im Markt und (bis auf den Rand) die Zahl der Geschaefte und verliert den Bezug zu den Kursen.
-    // verteilung: Rendite pro Jahr der verschobenen Varianten, aufsteigend. anteilBesser: Anteil der verschobenen
-    // Varianten mit mindestens der Rendite der Regel.
+    // Random comparison: the same rule, shifted cyclically by a random number of days. The pattern of positions
+    // keeps time in market and (except at the edge) the number of trades, and loses the link to the prices.
+    // verteilung: return per year of the shifted variants, ascending. anteilBesser: share of the shifted
+    // variants with at least the return of the rule.
     class Zufallsvergleich(
         val regelJahr: Double,
         val haltenJahr: Double?,
@@ -577,16 +577,16 @@ object StrategieLabor {
         val laeufe: Int,
     )
 
-    // Schreibt die um v Tage verschobenen Lagen des Bereichs start bis bis (ausschliesslich) in puffer. Am Tag i gilt
-    // die Lage ziel[i - 1]; die Lagen der Tage start bis bis - 1 laufen im Kreis. start muss mindestens 1 sein.
+    // Writes the positions of the range start to bis (exclusive), shifted by v days, into puffer. On day i the
+    // position ziel[i - 1] applies; the positions of days start to bis - 1 rotate in a circle. start must be at least 1.
     internal fun verschieben(ziel: BooleanArray, puffer: BooleanArray, start: Int, bis: Int, v: Int) {
         val m = bis - start
         for (i in start until bis) puffer[i - 1] = ziel[start - 1 + (i - start + v) % m]
     }
 
-    // Verschiebt um mindestens ein Zehntel und hoechstens neun Zehntel des Zeitraums, damit keine Variante der
-    // Regel selbst gleicht. Null bei weniger als 500 Tagen oder ohne Rendite pro Jahr. Mit festem seed
-    // wiederholbar; abbruch wird je Lauf aufgerufen.
+    // Shifts by at least one tenth and at most nine tenths of the period, so that no variant equals the
+    // rule itself. Null with fewer than 500 days or without a return per year. Repeatable with a fixed
+    // seed; abbruch is called per run.
     fun zufallsvergleich(
         d: Daten, ziel: BooleanArray, von: Int, bis: Int, kosten: Kosten,
         laeufe: Int = 1000, seed: Long = 11L, abbruch: () -> Unit = {},
@@ -616,18 +616,18 @@ object StrategieLabor {
         return Zufallsvergleich(regelJahr, halten, sortiert, besser.toDouble() / n, regel.imMarkt, regel.trades, n)
     }
 
-    // Walk-Forward: Aus einem Lernfenster wird die Variante mit der hoechsten Sharpe-Quote gewaehlt, sie handelt
-    // das folgende Pruefjahr, dann rueckt das Fenster vor. Das Signal vom Schluss des letzten Lerntags fuehrt zum
-    // Handel am ersten Pruefjahrstag; so kennt die Wahl nichts aus dem Pruefzeitraum.
-    // lern: gewaehlte Variante im Lernfenster, pruef und halten: im Pruefjahr, jeweils mit frischem Kapital.
+    // Walk-forward: from a training window the variant with the highest Sharpe ratio is chosen, it trades
+    // the following test year, then the window moves forward. The signal from the close of the last training day leads to
+    // the trade on the first day of the test year; so the choice knows nothing from the test period.
+    // lern: chosen variant in the training window, pruef and halten: in the test year, each with fresh capital.
     class Fenster(
         val lernVon: Int, val pruefVon: Int, val pruefBis: Int,
         val regel: Regel, val lern: Ergebnis, val pruef: Ergebnis, val halten: Ergebnis,
     )
 
-    // zusammen: alle Pruefjahre aneinandergehaengt als eine durchgehende Rechnung mit echten Wechseln und Kosten
-    // (das Kapital laeuft von Jahr zu Jahr weiter), halten im selben Zeitraum. besserJahre: Fenster, in denen die
-    // gewaehlte Regel mehr Endwert hatte als Halten.
+    // zusammen: all test years joined into one continuous calculation with real switches and costs
+    // (the capital carries on from year to year), halten in the same period. besserJahre: windows in which the
+    // chosen rule had a higher final value than holding.
     class WalkForward(
         val fenster: List<Fenster>,
         val zusammen: Ergebnis,
@@ -635,7 +635,7 @@ object StrategieLabor {
         val varianten: Int,
         val besserJahre: Int,
     ) {
-        // Mittlere Sharpe-Quote der Pruefjahre im Verhaeltnis zur mittleren im Lernen; null, wenn Lernen nicht positiv.
+        // Mean Sharpe ratio of the test years relative to the mean in training; null if training is not positive.
         val pruefZuLern: Double?
             get() {
                 val l = fenster.map { it.lern.sharpe }.average()
@@ -644,19 +644,19 @@ object StrategieLabor {
             }
     }
 
-    // Handelstage, die die Indikatoren (laengster Durchschnitt 250 Tage) vor dem ersten Lernfenster einschwingen
+    // Trading days in which the indicators (longest average 250 days) settle before the first training window
     const val EINSCHWINGEN = 250
 
-    // Kuerzestes Pruefjahr am Ende der Reihe, das noch zaehlt
+    // Shortest test year at the end of the series that still counts
     private const val MIN_PRUEFTAGE = 126
 
-    // Mindestzahl Kerzen im Lernfenster
+    // Minimum number of candles in the training window
     private const val MIN_LERNTAGE = 120
 
-    // Rollierend (lernJahre Lernen, pruefJahre Pruefen, Schritt pruefJahre) oder verankert (Lernfenster waechst ab
-    // dem ersten). Die Fenster richten sich nach Kalenderzeit, nicht nach Zahl der Kerzen, Luecken in den Kursen
-    // verschieben sie also nicht. Null, wenn nicht einmal ein Fenster hineinpasst. fortschritt meldet 0 bis 1,
-    // abbruch wird je Variante aufgerufen.
+    // Rolling (lernJahre training, pruefJahre testing, step pruefJahre) or anchored (training window grows from
+    // the first one). The windows follow calendar time, not the number of candles, so gaps in the prices
+    // do not shift them. Null if not even one window fits. fortschritt reports 0 to 1,
+    // abbruch is called per variant.
     fun walkForward(
         kerzen: List<Candle>, ab: Int, kosten: Kosten, familie: Familie,
         lernJahre: Int = 5, pruefJahre: Int = 1, verankert: Boolean = false,
@@ -675,7 +675,7 @@ object StrategieLabor {
         val lernMs = (lernJahre * JAHR_MS).toLong()
         val pruefMs = (pruefJahre * JAHR_MS).toLong()
         val t0 = kerzen[start0].t
-        // Grenzen der Pruefjahre als Kerzenindizes: [von, bis)
+        // Boundaries of the test years as candle indices: [von, bis)
         val grenzen = ArrayList<Triple<Int, Int, Int>>()
         var k = 0
         while (true) {
@@ -711,7 +711,7 @@ object StrategieLabor {
             val lern = simulieren(d, z, lernVon, von, kosten, leicht = true) ?: continue
             val pruef = simulieren(d, z, von, bis, kosten, leicht = true) ?: continue
             val halten = simulieren(d, haltenZiel, von, bis, kosten, leicht = true) ?: continue
-            // Am Tag i gilt die Lage vom Schluss des Vortags
+            // On day i the position from the previous day's close applies
             for (i in (von - 1) until (bis - 1)) verbunden[i] = z[i]
             fenster += Fenster(lernVon, von, bis, regeln[besteIndex], lern, pruef, halten)
         }
@@ -719,8 +719,8 @@ object StrategieLabor {
         if (fenster.isEmpty()) return null
         val erster = fenster.first().pruefVon
         val letzter = fenster.last().pruefBis
-        // Fenster, die uebersprungen wurden, machen die Rechnung unterbrochen; sie laeuft dann nur ueber den Block
-        // aneinandergrenzender Fenster ab dem ersten
+        // Windows that were skipped make the calculation interrupted; it then only runs over the block
+        // of adjacent windows from the first one
         var ende = erster
         for (f in fenster) { if (f.pruefVon == ende) ende = f.pruefBis else break }
         val zusammen = simulieren(d, verbunden, erster, minOf(ende, letzter), kosten) ?: return null
@@ -729,7 +729,7 @@ object StrategieLabor {
         return WalkForward(fenster, zusammen, halten, regeln.size, besser)
     }
 
-    // Monat (1 bis 12) und Jahr eines Zeitpunkts in Millisekunden seit 1970, UTC.
+    // Month (1 to 12) and year of a timestamp in milliseconds since 1970, UTC.
     fun monatJahr(ms: Long): Pair<Int, Int> {
         val tage = ms.floorDiv(86_400_000L) + 719_468L
         val era = tage.floorDiv(146_097L)
@@ -746,17 +746,17 @@ object StrategieLabor {
 
     private const val EULER_MASCHERONI = 0.5772156649015329
 
-    // Erwartetes Maximum von n Sharpe-Quoten, wenn keine Variante wirklich etwas kann (Bailey und Lopez de Prado
-    // 2014): Wurzel der Varianz der Quoten mal ((1 - g) x Quantil(1 - 1/n) + g x Quantil(1 - 1/(n e))), g die
-    // Euler-Mascheroni-Konstante.
+    // Expected maximum of n Sharpe ratios if no variant really has any skill (Bailey and Lopez de Prado
+    // 2014): square root of the variance of the ratios times ((1 - g) x quantile(1 - 1/n) + g x quantile(1 - 1/(n e))), g the
+    // Euler-Mascheroni constant.
     fun erwartetesMaximum(n: Int, varianz: Double): Double {
         if (n < 2 || varianz <= 0) return 0.0
         val g = EULER_MASCHERONI
         return sqrt(varianz) * ((1 - g) * normInv(1.0 - 1.0 / n) + g * normInv(1.0 - 1.0 / (n * E)))
     }
 
-    // Wahrscheinlichkeit, dass die echte Sharpe-Quote ueber sr0 liegt, mit t Renditen, ihrer Schiefe und Woelbung
-    // (Normalverteilung: 0 und 3).
+    // Probability that the true Sharpe ratio is above sr0, with t returns, their skewness and kurtosis
+    // (normal distribution: 0 and 3).
     fun deflatedSharpe(sr: Double, sr0: Double, t: Int, schiefe: Double, woelbung: Double): Double {
         if (t < 2) return 0.0
         val nenner = 1.0 - schiefe * sr + (woelbung - 1.0) / 4.0 * sr * sr
@@ -778,7 +778,7 @@ object StrategieLabor {
         return x.sumOf { (it - m).pow(3) } / x.size / s2.pow(1.5)
     }
 
-    // Woelbung (Kurtosis), nicht die Ueberschusswoelbung: Normalverteilung = 3.
+    // Kurtosis, not excess kurtosis: normal distribution = 3.
     fun woelbung(x: List<Double>): Double {
         if (x.size < 4) return 3.0
         val m = x.average()
@@ -787,7 +787,7 @@ object StrategieLabor {
         return x.sumOf { (it - m).pow(4) } / x.size / (s2 * s2)
     }
 
-    // Quantil der Standardnormalverteilung nach Acklam (Fehler unter 1,2e-9).
+    // Quantile of the standard normal distribution after Acklam (error below 1.2e-9).
     fun normInv(p: Double): Double {
         if (p <= 0.0) return Double.NEGATIVE_INFINITY
         if (p >= 1.0) return Double.POSITIVE_INFINITY
@@ -814,13 +814,13 @@ object StrategieLabor {
         }
     }
 
-    // Erste Kerze ab dem Zeitpunkt von; 0, wenn die Reihe spaeter beginnt.
+    // First candle from the timestamp von; 0 if the series starts later.
     fun abIndex(kerzen: List<Candle>, von: Long): Int {
         val i = kerzen.indexOfFirst { it.t >= von }
         return if (i < 0) kerzen.size else i
     }
 
-    // Kerzen bis zum Ende bisMs und Index der ersten Kerze ab vonMs (fuer einen eigenen Zeitraum). Null ohne Kerzen im Zeitraum.
+    // Candles up to the end bisMs and index of the first candle from vonMs (for a custom period). Null without candles in the period.
     fun ausschnitt(kerzen: List<Candle>, vonMs: Long, bisMs: Long): Pair<List<Candle>, Int>? {
         val ende = kerzen.indexOfLast { it.t <= bisMs } + 1
         if (ende <= 0) return null
@@ -829,15 +829,15 @@ object StrategieLabor {
         return if (ab >= teil.size) null else teil to ab
     }
 
-    // Variante der Regel fuer die Einzelansicht: Trendfilter nur bei RSI und Bollinger, Monatsende nur beim Durchschnitt.
+    // Variant of the rule for the single view: trend filter only for RSI and Bollinger, month end only for the average.
     fun variante(r: Regel, trendfilter: Boolean, monatsende: Boolean): Regel = when (r.art) {
         Art.RSI, Art.BOLLINGER -> r.copy(trend = if (trendfilter) TRENDFILTER else 0)
         Art.SMA -> r.copy(monatlich = monatsende)
         else -> r
     }
 
-    // Vorsprung der Regel vor Kaufen und Halten in Rendite pro Jahr auf einer anderen Kursreihe im selben Zeitraum
-    // (vonMs bis bisMs); null bei unter 300 Kerzen oder ohne Rendite pro Jahr.
+    // Lead of the rule over buy and hold in return per year on another price series in the same period
+    // (vonMs to bisMs); null with fewer than 300 candles or without a return per year.
     fun vorsprung(kerzen: List<Candle>, vonMs: Long, bisMs: Long, regel: Regel, ausstieg: Ausstieg, kosten: Kosten): Double? {
         if (kerzen.size < 300) return null
         val (teil, ab) = ausschnitt(kerzen, vonMs, bisMs) ?: return null
@@ -847,20 +847,20 @@ object StrategieLabor {
         return b[1].gesamt.renditeJahr?.let { it - halten }
     }
 
-    // Die anderen Werte fuer denselben Test: erst Depot, dann Watchlist, ohne Doppelte und ohne den gezeigten Wert.
+    // The other securities for the same test: first portfolio, then watchlist, without duplicates and without the shown security.
     fun andereWerte(depot: List<String>, watchlist: List<String>, ohne: String, hoechstens: Int = 20): List<String> =
         (depot + watchlist).distinct().filter { it != ohne }.take(hoechstens)
 
-    // Wie viele der Vorspruenge ueber null liegen.
+    // How many of the leads are above zero.
     fun schlaegtHalten(vorspruenge: List<Double>): Int = vorspruenge.count { it > 0 }
 
-    // Linien im Uebersichtschart (5.96): r wechselt zwischen sichtbar und ausgeblendet.
+    // Lines in the overview chart (5.96): r toggles between visible and hidden.
     fun umschalten(aus: Set<Regel>, r: Regel): Set<Regel> = if (r in aus) aus - r else aus + r
 
-    // Die sichtbaren Berichte in der Reihenfolge der Liste.
+    // The visible reports in the order of the list.
     fun sichtbare(liste: List<Bericht>, aus: Set<Regel>): List<Bericht> = liste.filter { it.regel !in aus }
 
-    // Duennt einen Verlauf fuer den Chart auf hoechstens max Punkte aus; der letzte bleibt.
+    // Thins a history for the chart to at most max points; the last one stays.
     fun ausduennen(werte: List<Double>, max: Int = 240): List<Double> {
         if (werte.size <= max) return werte
         val schritt = (werte.size - 1).toDouble() / (max - 1)

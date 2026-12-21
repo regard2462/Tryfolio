@@ -6,8 +6,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import app.tryfolio.market.NetzRueckkehr
 
-// Meldet dem Kursabruf, wenn das System wieder ein Netz mit Internet hat (nach Flugmodus, Funkloch, WLAN-Wechsel).
-// Die Meldung allein loest nur etwas aus, wenn vorher ein Ausfall bekannt war (NetzRueckkehr): im Normalbetrieb entstehen keine Abrufe.
+// Tells the price fetch when the system has a network with internet again (after airplane mode, dead spot, WLAN change).
+// The notification alone only triggers something if an outage was known before (NetzRueckkehr): in normal operation no fetches arise.
 internal object NetzBeobachter {
     private var laeuft = false
 
@@ -16,7 +16,7 @@ internal object NetzBeobachter {
         val cm = kontext.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         val ruf = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
-                // Ein anderes Netz kann schon da sein: nur wenn keines mehr aktiv ist, gilt der Ausfall
+                // Another network may already be there: only when none is active any more does the outage apply
                 if (cm.activeNetwork == null) NetzRueckkehr.verloren()
             }
 

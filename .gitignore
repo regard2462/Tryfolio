@@ -7,18 +7,18 @@ local.properties
 /app/release/
 .kotlin/
 
-# Exporte von Brokern (Transaktionsexporte) nie einchecken
+# Never check in broker exports (transaction exports)
 *.csv
-# Ausnahme: erfundene Musterdateien fuer die Import-Tests
+# Exception: made-up sample files for the import tests
 !app/src/test/resources/import/*.csv
-# Ausnahme: mitgelieferte Zuordnungen der App (ISIN, SIC); ohne sie fehlen die Daten still in jedem Bau aus einem Klon
+# Exception: bundled mappings of the app (ISIN, SIC); without them the data is silently missing in every build from a clone
 !app/src/main/assets/*.csv
 
-# Xcode-Huelle der iOS-App
+# Xcode wrapper of the iOS app
 build-ios/
 xcuserdata/
 __pycache__/
 
-# Lokale Einstellungen von Entwicklungswerkzeugen
+# Local settings of development tools
 .mcp.json
 .env

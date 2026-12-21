@@ -11,11 +11,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.tryfolio.i18n.FirmaFaktenTexte
 
-// Gemeinsamer Rahmen der Firmenbausteine Entlassungen, Patente und Emissionen: eingeklappt eine Kopfzeile mit Kernaussage
-// und Pfeil, Erklaerung hinter dem Info-Symbol am Titel, aufgeklappt der Inhalt. Der Zustand (auf oder zu) liegt im Merker der
-// Seite, damit er das Herausscrollen ueberdauert.
+// Shared frame of the company blocks layoffs, patents and emissions: collapsed a header line with key message
+// and arrow, explanation behind the info icon on the title, expanded the content. The state (open or closed) is in the page's
+// memo so that it survives scrolling out of view.
 
-// Zustand eines Abschnitts: aufgeklappt oder nicht
+// State of a section: expanded or not
 @Composable
 internal fun firmaOffen(merker: SeitenMerker?, schluessel: String): MutableState<Boolean> {
     val lokal = rememberSaveable(schluessel) { mutableStateOf(false) }
@@ -28,7 +28,7 @@ internal fun FirmaAbschnitt(
     kern: KernZeile,
     info: String,
     offen: MutableState<Boolean>,
-    // true: Titel in der Groesse von „Chancen und Risiken“ (titleLarge), auch innerhalb einer Unterkategorie
+    // true: title in the size of „Chancen und Risiken“ (Opportunities and risks) (titleLarge), also within a subcategory
     titelGross: Boolean = false,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
@@ -39,5 +39,5 @@ internal fun FirmaAbschnitt(
     if (infoOffen) MarktInfoBlatt(titel, info) { infoOffen = false }
 }
 
-// Text eines Firmenbausteins in der Sprache der App
+// Text of a company block in the app's language
 internal fun firmaText(key: String, vararg w: String): String = FirmaFaktenTexte.t(key, *w)

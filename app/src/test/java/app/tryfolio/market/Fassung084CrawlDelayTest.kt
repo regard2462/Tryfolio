@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Crawl-delay aus der robots.txt der Feed-Hosts (am 26.11.2026 gelesen, Sekunden). Der Abstand eines Feeds, auch beim
-// Ziehen zum Aktualisieren, ist nie kuerzer.
+// Crawl-delay from the robots.txt of the feed hosts (read on 26.11.2026, seconds). The interval of a feed, also with
+// pull to refresh, is never shorter.
 class Fassung084CrawlDelayTest {
 
     private val delays = mapOf(

@@ -1,25 +1,25 @@
 package app.tryfolio.engine
 
-// Rueckblick des Put/Call-Verhaeltnisses der Aktienoptionen [0.78]: Archivdatei der Cboe mit einem Wert je Handelstag
-// (November 2006 bis Oktober 2019). Die Bedingungen der Cboe erlauben eine Kopie fuer den persoenlichen, nicht
-// kommerziellen Gebrauch, aber weder Weitergabe noch Ablage in einem Datenbestand: die App laedt die Datei deshalb erst
-// auf dem Geraet, haelt sie nur im Arbeitsspeicher und liefert nichts davon mit. Hier stehen Adresse, Leser und Rechnung.
+// Review of the put/call ratio of equity options [0.78]: Cboe archive file with one value per trading day
+// (November 2006 to October 2019). The Cboe terms permit a copy for personal, non-commercial
+// use, but neither redistribution nor storage in a data set: the app therefore downloads the file only
+// on the device, keeps it only in working memory and ships none of it. Here are address, reader and calculation.
 object PutCallRueckblick {
 
     const val ADRESSE = "https://cdn.cboe.com/resources/options/volume_and_call_put_ratios/equitypc.csv"
     const val SEITE = "https://www.cboe.com/us/options/market_statistics/historical_data/"
 
-    // Breite einer Klasse der Verteilung und ihr Bereich (Werte darunter und darueber zaehlen zur ersten und letzten Klasse)
+    // Width of a class of the distribution and its range (values below and above count into the first and last class)
     const val SCHRITT = 0.05
     const val UNTEN = 0.35
     const val OBEN = 1.10
     const val MINDEST_TAGE = 250
 
-    // werte: aufsteigend sortiert; vonJahr und bisJahr: erstes und letztes Jahr mit Wert
+    // werte: sorted ascending; vonJahr and bisJahr: first and last year with a value
     class Archiv(val werte: List<Double>, val vonJahr: Int, val bisJahr: Int)
 
-    // Zeilen "M/T/JJJJ,CALL,PUT,TOTAL,P/C Ratio"; alles davor (Hinweistext, Kopf) und unlesbare Zeilen werden uebergangen.
-    // null bei weniger als MINDEST_TAGE Tagen.
+    // Lines "M/T/JJJJ,CALL,PUT,TOTAL,P/C Ratio"; everything before (note text, header) and unreadable lines are skipped.
+    // null with fewer than MINDEST_TAGE days.
     fun lesen(csv: String): Archiv? {
         val werte = ArrayList<Double>()
         var von = Int.MAX_VALUE
@@ -43,7 +43,7 @@ object PutCallRueckblick {
         return Archiv(werte, von, bis)
     }
 
-    // Anteil der Tage im Archiv mit einem kleineren Wert, Prozent
+    // Share of the days in the archive with a smaller value, percent
     fun rang(a: Archiv, wert: Double): Double {
         var lo = 0
         var hi = a.werte.size
@@ -59,13 +59,13 @@ object PutCallRueckblick {
         return if (n % 2 == 1) a.werte[n / 2] else (a.werte[n / 2 - 1] + a.werte[n / 2]) / 2.0
     }
 
-    // Zahl der Klassen der Verteilung
+    // Number of classes of the distribution
     val KLASSEN: Int = Math.round((OBEN - UNTEN) / SCHRITT).toInt()
 
-    // Klasse eines Werts (0 bis KLASSEN - 1)
+    // Class of a value (0 to KLASSEN - 1)
     fun klasse(wert: Double): Int = Math.floor((wert - UNTEN) / SCHRITT + 1e-9).toInt().coerceIn(0, KLASSEN - 1)
 
-    // Anteil der Tage je Klasse, Prozent
+    // Share of the days per class, percent
     fun verteilung(a: Archiv): List<Double> {
         val n = IntArray(KLASSEN)
         for (v in a.werte) n[klasse(v)]++

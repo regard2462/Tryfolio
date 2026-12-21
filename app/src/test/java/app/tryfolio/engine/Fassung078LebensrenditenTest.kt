@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Lebensrenditen der US-Aktien: Leser mit Gueltigkeitspruefung, Anteile, mitgelieferte Auszaehlung, Pflege und Nennung.
+// Lifetime returns of US stocks: reader with validity check, shares, bundled count, maintenance and attribution.
 class Fassung078LebensrenditenTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -40,14 +40,14 @@ class Fassung078LebensrenditenTest {
         assertNull(Lebensrenditen.lesen("{}"))
         assertNull(Lebensrenditen.lesen("kein json"))
         assertNull(Lebensrenditen.lesen(datei(stand = "irgendwann")))
-        // Klassen ergeben nicht die Zahl der Aktien
+        // Classes do not add up to the number of stocks
         assertNull(Lebensrenditen.lesen(datei(aktien = 11)))
-        // Luecke zwischen den Klassen
+        // Gap between the classes
         assertNull(Lebensrenditen.lesen(datei(klassen = """[{"von":-100,"bis":0,"n":6},{"von":10,"bis":100,"n":3},{"von":100,"bis":null,"n":1}]""")))
-        // Letzte Klasse nicht offen, offene Klasse in der Mitte
+        // Last class not open, open class in the middle
         assertNull(Lebensrenditen.lesen(datei(klassen = """[{"von":-100,"bis":0,"n":6},{"von":0,"bis":100,"n":4}]""")))
         assertNull(Lebensrenditen.lesen(datei(klassen = """[{"von":-100,"bis":null,"n":6},{"von":0,"bis":null,"n":4}]""")))
-        // Teilmengen groesser als das Ganze
+        // Subsets larger than the whole
         assertNull(Lebensrenditen.lesen(datei(negativ = 11)))
         assertNull(Lebensrenditen.lesen(datei(mehrwert = 9)))
         assertNull(Lebensrenditen.lesen(datei(haelfte = 3, alles = 2)))
@@ -65,7 +65,7 @@ class Fassung078LebensrenditenTest {
         assertEquals(8, d.klassen.size)
         assertEquals(-100, d.klassen.first().von)
         assertEquals(listOf(9417, 2443, 1798, 1719, 5072, 4757, 1386, 3162), d.klassen.map { it.anzahl })
-        // Die Klassen unter null ergeben genau die Aktien mit Verlust
+        // The classes below zero give exactly the stocks with a loss
         assertEquals(d.negativ, d.klassen.filter { (it.bis ?: 1) <= 0 }.sumOf { it.anzahl })
         assertEquals(51.68, Lebensrenditen.anteilNegativ(d), 0.005)
         assertEquals(-6.87, d.median, 0.0)
@@ -73,7 +73,7 @@ class Fassung078LebensrenditenTest {
         assertEquals(3.72, Lebensrenditen.anteilAlles(d), 0.005)
         assertEquals(0.158, Lebensrenditen.anteilHaelfte(d), 0.0005)
         assertEquals(100.0, Lebensrenditen.anteile(d).sum(), 1e-9)
-        // Nur Auszaehlung: kein Firmenname, kleine Datei
+        // Count only: no company name, small file
         val text = asset(Lebensrenditen.DATEI).readText(Charsets.UTF_8)
         assertTrue(text.length < 1_500)
         assertFalse(text.contains("INC") || text.contains("CORP"))

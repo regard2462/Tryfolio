@@ -6,8 +6,8 @@ import app.tryfolio.engine.Quellenrang.Bedingung
 import app.tryfolio.engine.Quellenrang.Datenart
 import app.tryfolio.engine.Quellenrang.Klasse
 
-// Texte der Reihenfolge der Datenquellen (Profil > Datenquellen) und der Quellenangabe an Kursen. Ein Schluessel je Text,
-// Platzhalter {0} fuer Werte.
+// Texts of the order of the data sources (profile > data sources) and of the source attribution on prices. One key per text,
+// placeholders {0} for values.
 object QuellenrangTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -16,17 +16,17 @@ object QuellenrangTexte {
         return t
     }
 
-    // In der Sprache der App.
+    // In the app's language.
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     fun datenart(a: Datenart, deutsch: Boolean = I18n.lang == Lang.DE): String = text(deutsch, "art." + a.name.lowercase())
 
     fun klasse(k: Klasse, deutsch: Boolean = I18n.lang == Lang.DE): String = text(deutsch, "klasse." + k.name.lowercase())
 
-    // Bedingung in Klartext; leer fuer "immer"
+    // Condition in plain language; empty for "immer"
     fun bedingung(b: Bedingung, deutsch: Boolean = I18n.lang == Lang.DE): String = when (b) {
         Bedingung.IMMER -> ""
         else -> text(deutsch, "bed." + b.name.lowercase())
@@ -42,7 +42,7 @@ object QuellenrangTexte {
         Quellenrang.Zustand.NochNicht -> text(deutsch, "zustand.nochnicht")
     }
 
-    // Bei Yahoo: die Quellen, auf die die Kurse zurueckfallen, mit Hinweis auf den eigenen Schluessel
+    // For Yahoo: the sources the prices fall back to, with a note on one's own key
     fun ersatzListe(deutsch: Boolean = I18n.lang == Lang.DE): List<String> = Quellenrang.ersatzFuerKurse().map {
         if (it.zugang == Quellenrang.Zugang.SCHLUESSEL) text(deutsch, "mitschluessel", listOf(it.anzeige(deutsch))) else it.anzeige(deutsch)
     }

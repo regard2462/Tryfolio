@@ -3,38 +3,38 @@ package app.tryfolio.engine
 import app.tryfolio.market.IpoKalender
 import kotlin.math.abs
 
-// Radar der Merkliste: der Sigma-Alarm fuer jeden Wert der Merkliste, der keinen eigenen hat, einmal je Wert und Handelstag.
-// Erst die Prozentschwelle am Kurs (kostet nichts), nur fuer die Treffer holt die App die Kerzen fuer die uebliche Schwankung.
+// Watchlist radar: the sigma alert for every security of the watchlist that does not have its own, once per security and trading day.
+// First the percent threshold on the price (costs nothing), only for the hits does the app fetch the candles for the usual volatility.
 object AlarmRadar {
-    // Hoechstens so viele Werte je Lauf holen Kerzen
+    // At most this many securities per run fetch candles
     const val MAX_ABRUFE = 12
 
     class Kandidat(val symbol: String, val name: String, val aenderungPct: Double, val kurs: Double)
 
     class Treffer(val symbol: String, val name: String, val aenderungPct: Double, val vielfaches: Double, val kurs: Double)
 
-    // Kandidaten, die die Prozentschwelle erreichen, die staerksten zuerst, hoechstens MAX_ABRUFE
+    // Candidates that reach the percent threshold, the strongest first, at most MAX_ABRUFE
     fun vorfilter(kandidaten: List<Kandidat>, stufe: SigmaAlarm.Stufe): List<Kandidat> =
         kandidaten.filter { abs(it.aenderungPct) >= stufe.prozent }.sortedByDescending { abs(it.aenderungPct) }.take(MAX_ABRUFE)
 
-    // Treffer, wenn auch das Vielfache der ueblichen Schwankung erreicht ist
+    // Hit if the multiple of the usual volatility is reached as well
     fun treffer(k: Kandidat, streuung: Double?, stufe: SigmaAlarm.Stufe): Treffer? =
         if (SigmaAlarm.ausgeloest(k.aenderungPct, streuung, stufe.prozent, stufe.sigma))
             Treffer(k.symbol, k.name, k.aenderungPct, SigmaAlarm.vielfaches(k.aenderungPct, streuung!!), k.kurs)
         else null
 
-    // Mehrere Treffer in einem Lauf (zum Beispiel kurz nach der Eroeffnung) gehen als eine Mitteilung hinaus
+    // Several hits in one run (for example shortly after the open) go out as one notification
     fun buendeln(anzahl: Int, buendel: Boolean): Boolean = buendel && anzahl >= 2
 }
 
-// Erinnerungen an Boersengaenge und Makrotermine am Tag, zur gewaehlten Uhrzeit. Reine Auswahl; die Abrufe macht AppState.
+// Reminders for IPOs and macro dates on the day, at the chosen time. Pure selection; the fetches are done by AppState.
 object TerminErinnerungen {
-    // Boersengaenge erst ab dieser Groesse (Dollar), damit kleine Angebote nicht jeden Tag melden
+    // IPOs only from this size (dollars), so that small offerings do not report every day
     const val IPO_MIN_VOLUMEN = 100_000_000.0
 
     class Ipo(val schluessel: String, val angebot: IpoKalender.Angebot)
 
-    // Preisfestsetzungen von heute: kein Mantelunternehmen, mit Kuerzel und Volumen ab IPO_MIN_VOLUMEN, noch nicht gemeldet.
+    // Pricings of today: no shell company, with symbol and volume from IPO_MIN_VOLUMEN, not yet reported.
     fun ipos(angebote: List<IpoKalender.Angebot>, heute: Long, minute: Int, e: AlarmEinstellung): List<Ipo> {
         if (!e.ipoErinnerung || minute < e.erinnerungMin) return emptyList()
         return angebote.filter { a ->
@@ -45,7 +45,7 @@ object TerminErinnerungen {
 
     class Makro(val schluessel: String, val art: TradeCalendar.MakroArt, val zeitpunkt: Long?)
 
-    // Zinsentscheide und Inflationszahl von heute, solange der Termin nicht vorbei ist
+    // Rate decisions and inflation figure of today, as long as the date is not over
     fun makro(termine: List<TradeCalendar.Makro>, heute: java.time.LocalDate, jetzt: Long, minute: Int, e: AlarmEinstellung): List<Makro> {
         if (!e.makroErinnerung || minute < e.erinnerungMin) return emptyList()
         return termine.filter { it.datum == heute }.map { Makro("makro|${it.art}|$heute", it.art, app.tryfolio.market.NasdaqKalender.zeitpunkt(it.termin)) }

@@ -2,7 +2,7 @@ package app.tryfolio.engine
 
 import java.io.File
 
-// Hilfen der Tests zu den Verflechtungen: kleine Netze von Hand bauen, das Buendel aus den Assets lesen.
+// Helpers of the tests for the interconnections: build small networks by hand, read the bundle from the assets.
 internal object NetzTestHilfe {
 
     fun asset(name: String): File = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -27,7 +27,7 @@ internal object NetzTestHilfe {
     fun gw(x: Double) = Netz.Umfang(x, Netz.Einheit.GW)
     fun pct(x: Double, bezug: Netz.Bezug) = Netz.Umfang(x, Netz.Einheit.PCT, bezug)
 
-    // Netz aus Knoten-Kennungen und Kanten; Typ je Kennung ueber typen (sonst Firma)
+    // Network of node IDs and edges; type per ID via typen (otherwise company)
     fun netz(vararg kanten: Netz.Kante, typen: Map<String, Netz.Typ> = emptyMap()): Netz.Graph {
         val ids = kanten.flatMap { listOf(it.von, it.nach) }.distinct()
         return Netz.Graph(ids.associateWith { knoten(it, typen[it] ?: Netz.Typ.FIRMA, it, listOf(it)) }, kanten.toList())

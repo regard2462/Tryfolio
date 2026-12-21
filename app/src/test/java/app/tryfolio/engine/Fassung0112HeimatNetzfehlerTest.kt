@@ -24,8 +24,8 @@ import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
-// Tageschart: Fehlt der Heimatplatz wegen eines Netzfehlers, gilt der duenne Verlauf der Nebenplaetze nur vorlaeufig. Die App fragt den
-// Heimatplatz nach kurzer Zeit noch einmal (hoechstens dreimal), bei HTTP 429 nicht. Erfundenes Netz, kurze Wartezeit im Test.
+// Day chart: if the home venue is missing because of a network error, the thin history of the secondary venues applies only provisionally. The app asks the
+// home venue again after a short time (three times at most), not on HTTP 429. Invented network, short waiting time in the test.
 class Fassung0112HeimatNetzfehlerTest {
     private val aufgeraeumt = mutableListOf<() -> Unit>()
     private var alteWartezeit = 0L
@@ -43,13 +43,13 @@ class Fassung0112HeimatNetzfehlerTest {
         AbrufAblage.zuruecksetzen()
     }
 
-    // Heimatplatz ZQB: die ersten fehler Abrufe scheitern (art "netz" oder "429"), danach antwortet er mit zehn Kursen; die Zweitnotiz ZQB.F
-    // liefert immer drei Kurse.
+    // Home venue ZQB: the first fehler fetches fail (art "netz" or "429"), then it answers with ten prices; the secondary listing ZQB.F
+    // always delivers three prices.
     private class Netz(@Volatile var fehler: Int, val art: String) : Interceptor {
         val heimatAbrufe = AtomicInteger()
-        // Abrufe der Zweitnotiz im Tageschart: einer je Aufbau der Reihe
+        // Fetches of the secondary listing in the day chart: one per build of the series
         val aufbauten = AtomicInteger()
-        // true: Xetra (ZQD.DE) hat keine Daten (404)
+        // true: Xetra (ZQD.DE) has no data (404)
         @Volatile var xetraLeer = false
         val urls = CopyOnWriteArrayList<String>()
         override fun intercept(chain: Interceptor.Chain): Response {
@@ -108,10 +108,10 @@ class Fassung0112HeimatNetzfehlerTest {
         val netz = Netz(fehler = 1000, art = "netz")
         val rep = repo(netz)
         val erst = runBlocking { rep.series("ZQB", Range.D1) }
-        // Vorlaeufig: nur die Kurse der Nebenplaetze
+        // Provisional: only the prices of the secondary venues
         assertEquals(3, erst.candles.size)
         val davor = rep.serieNeu.value.first
-        // Das Netz geht wieder: der naechste Versuch holt den Heimatplatz, die Repository meldet den Wert
+        // The network is back: the next attempt gets the home venue, the repository reports the value
         netz.fehler = 0
         assertTrue("Heimatplatz wurde nicht nachgeholt", warteBis { rep.serieNeu.value.first > davor })
         assertEquals("ZQB", rep.serieNeu.value.second)
@@ -125,7 +125,7 @@ class Fassung0112HeimatNetzfehlerTest {
         runBlocking { withTimeoutOrNull(20_000) { rep.refreshOne("ZQB") } }
         netz.fehler = 1000
         runBlocking { rep.series("ZQB", Range.D1) }
-        // Hoechstens drei Versuche je Wert und Sitzung nach dem ersten Aufbau, danach ruhen die Abrufe
+        // At most three attempts per security and session after the first build, then the fetches rest
         warteBis(6) { netz.aufbauten.get() > 4 }
         Thread.sleep(2500)
         assertEquals("erster Aufbau und drei Versuche", 4, netz.aufbauten.get())
@@ -144,7 +144,7 @@ class Fassung0112HeimatNetzfehlerTest {
         assertEquals(0, rep.serieNeu.value.first)
     }
 
-    // Ein Xetra-Wert mit Frankfurter Alias: der Tageschart nimmt Xetra als Heimatplatz (dicht), Frankfurt (duenn) nur zum Ergaenzen
+    // A Xetra security with a Frankfurt alias: the day chart takes Xetra as home venue (dense), Frankfurt (thin) only to supplement
     @Test fun xetraWertMitFrankfurterAliasNimmtXetraAlsHeimatplatz() {
         val netz = Netz(fehler = 0, art = "netz")
         val rep = repo(netz)
@@ -155,7 +155,7 @@ class Fassung0112HeimatNetzfehlerTest {
         assertTrue("zu wenige Kurse: ${serie.candles.size}", serie.candles.size >= 10)
     }
 
-    // 1W (und jeder Zeitraum ausser 1T): Xetra ist der Hauptplatz, Frankfurt wird nur bei leerem Xetra gefragt, nie zusaetzlich
+    // 1W (and every period except 1T): Xetra is the main venue, Frankfurt is only asked when Xetra is empty, never additionally
     @Test fun woechentlicherVerlaufNimmtXetraOhneFrankfurtAbruf() {
         val netz = Netz(fehler = 0, art = "netz")
         val rep = repo(netz)

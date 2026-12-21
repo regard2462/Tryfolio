@@ -5,10 +5,10 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import app.tryfolio.engine.Quellenwahl
 
-// Ketten der Kurse, Verlaeufe, Krypto, Devisen und Nachrichten (Hauptquelle und Ersatzwege). Ablauf und Schalter: KettenLiveBasis.
+// Chains of prices, histories, crypto, currencies and news (main source and fallback paths). Procedure and switches: KettenLiveBasis.
 class Fassung0112KettenLiveTest : KettenLiveBasis() {
 
-    // ------------------------------------------------------------ Kurs, Verlauf und Beiwerk bei Yahoo
+    // ------------------------------------------------------------ Price, history and extras at Yahoo
 
     @Test fun kurs() {
         assumeTrue(aktiv("kurs"))
@@ -20,7 +20,7 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
             if (m.size < 3) throw Unplausibel("nur ${m.keys}")
             m.values.joinToString("; ") { kurs(it) }
         }
-        // Ersatzhost: query1 liefert 503, query2 muss antworten
+        // Fallback host: query1 delivers 503, query2 must answer
         probe("kurs", "yahoo-Ersatzhost query2 (query1 erzwungen 503) AAPL") {
             mitErzwungen(setOf("query1.finance.yahoo.com")) { runBlocking { kurs(api.chartQuote("AAPL")) } }
         }
@@ -79,15 +79,15 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
         probe("kurs", "yahoo-Branche") { api.brancheRoh("technology", false)?.let { "ok ${it.length} Zeichen" } }
     }
 
-    // ------------------------------------------------------------ Ersatzwege hinter Yahoo (Yahoo abgeschaltet)
+    // ------------------------------------------------------------ Fallback paths behind Yahoo (Yahoo switched off)
 
     @Test fun ersatz() {
         assumeTrue(aktiv("ersatz"))
-        // Ohne eingetragene Kontaktadresse ruft die App die SEC nicht ab: diese Kette prueft die Ersatzwege ohne SEC (sec: eigene Kette)
+        // Without an entered contact address the app does not fetch from the SEC: this chain checks the fallback paths without SEC (sec: own chain)
         Browserkennung.secKontakt = ""
-        // cboe aus: die Kette soll ohne diese Stufe laufen
+        // cboe off: the chain should run without this stage
         mitAus(setOf("yahoo", "cboe")) {
-            // Quellenwahl.setzen schaltet Yahoo ab: kein Abruf an yahoo.com, die Kette fragt die naechste Stufe
+            // Quellenwahl.setzen switches Yahoo off: no fetch to yahoo.com, the chain asks the next stage
             probe("ersatz", "ohne Yahoo: Kurs AAPL (US-Aktie, Rangfolge Finnhub Massive Tiingo Twelve, alle mit Schluessel)") { kurs(api.quotes(listOf("AAPL"))["AAPL"]) }
             probe("ersatz", "ohne Yahoo: Kurs SAP.DE (EU-Aktie, Rangfolge Yahoo, Eigene Datei)") { kurs(api.quotes(listOf("SAP.DE"))["SAP.DE"]) }
             probe("ersatz", "ohne Yahoo: Kurs NOVO-B.CO (EU-Aktie)") { kurs(api.quotes(listOf("NOVO-B.CO"))["NOVO-B.CO"]) }
@@ -122,7 +122,7 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
     }
 
 
-    // ------------------------------------------------------------ Moskauer Boerse und Archivstand
+    // ------------------------------------------------------------ Moscow Exchange and archive state
 
     @Test fun moex() {
         assumeTrue(aktiv("moex"))
@@ -138,13 +138,13 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
         }
     }
 
-    // ------------------------------------------------------------ Krypto ohne Schluessel, je Anbieter einzeln
+    // ------------------------------------------------------------ Crypto without key, each provider separately
 
     @Test fun krypto() {
         assumeTrue(aktiv("krypto"))
         val abruf: suspend (String, Map<String, String>) -> MarketApi.Antwort = { u, k -> api.anfrage(u, k) }
         for (a in KryptoFreiKurse.Anbieter.values()) {
-            // Eigene Quelle mit genau einer Stufe, damit der Anbieter nicht von einer anderen Stufe vertreten wird
+            // Own source with exactly one stage, so that the provider is not covered by another stage
             val q = KryptoFreiQuelle(listOf(KryptoFreiStufe(a, abruf)))
             val paare = if ("USD" in a.waehrungen) listOf("BTC-USD", "ETH-EUR") else listOf("BTC-EUR", "ETH-EUR")
             for (p in paare) {
@@ -153,9 +153,9 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
             }
             probe("krypto", "${a.anzeige} Intraday BTC-EUR 5d 15m") { reihe(q.kerzen("BTC-EUR", "5d", "15m"), 100, 1) }
         }
-        // Die Kette der App (Kraken vor Binance), beide eingeschaltet
+        // The app's chain (Kraken before Binance), both switched on
         probe("krypto", "Kette freiKrypto BTC-EUR") { kurs(api.freiKrypto.kurse(listOf("BTC-EUR"))["BTC-EUR"], 1) }
-        // Ersatzweg: Kraken erzwungen 503, Binance muss uebernehmen
+        // Fallback path: Kraken forced 503, Binance must take over
         probe("krypto", "Kette freiKrypto BTC-EUR, Kraken erzwungen 503 -> Binance") {
             mitErzwungen(setOf("api.kraken.com")) { runBlocking { kurs(KryptoFreiQuelle(KryptoFreiKurse.Anbieter.values().map { KryptoFreiStufe(it, abruf) }).kurse(listOf("BTC-EUR"))["BTC-EUR"], 1) } }
         }
@@ -171,7 +171,7 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
         }
     }
 
-    // ------------------------------------------------------------ Devisen
+    // ------------------------------------------------------------ Currencies
 
     @Test fun devisen() {
         assumeTrue(aktiv("devisen"))
@@ -203,11 +203,11 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
         probe("devisen", "EZB Einlagesatz (data-api.ecb.europa.eu)") { api.ecbDepositRate()?.let { "${it.ratePct}% seit ${it.since}" } }
     }
 
-    // ------------------------------------------------------------ Rohstoffe: EIA Spot und Pink Sheet der Weltbank
+    // ------------------------------------------------------------ Commodities: EIA spot and World Bank Pink Sheet
 
     @Test fun eia() {
         assumeTrue(aktiv("eia"))
-        // Spotpreise mit rund einer Woche Verzug: bis 14 Tage alt gilt als aktuell
+        // Spot prices with about one week delay: up to 14 days old counts as current
         for (s in listOf("CL=F", "BZ=F", "NG=F")) {
             probe("eia", "EIA Spot Kurs $s", 180) {
                 val q = api.eia.kurse(listOf(s))[s]
@@ -221,7 +221,7 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
             if (api.eia.kurse(listOf("GC=F", "AAPL")).isNotEmpty() || prot.eintraege.size != von) throw Unplausibel("Antwort oder Abruf")
             "ok, kein Abruf"
         }
-        // Yahoo erzwungen aus: die Kette muss bei der EIA ankommen
+        // Yahoo forced off: the chain must arrive at the EIA
         probe("eia", "ohne Yahoo: Kurs CL=F (EIA Spot)", 240) {
             mitErzwungen(setOf("query1.finance.yahoo.com", "query2.finance.yahoo.com")) {
                 val q = runBlocking { api.quotes(listOf("CL=F"))["CL=F"] }
@@ -233,7 +233,7 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
 
     @Test fun pinksheet() {
         assumeTrue(aktiv("pinksheet"))
-        // Monatsmittel: der letzte Monat darf bis zu 70 Tage zurueckliegen (Veroeffentlichung am zweiten Werktag des Folgemonats)
+        // Monthly average: the last month may lie back up to 70 days (publication on the second business day of the following month)
         for (s in listOf("GC=F", "HG=F", "KC=F", "ZW=F")) {
             probe("pinksheet", "Pink Sheet Monatsverlauf $s 5y 1mo", 240) { reihe(api.pinkSheet.kerzen(s, "5y", "1mo"), 40, 70) }
         }
@@ -243,11 +243,11 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
         }
     }
 
-    // ------------------------------------------------------------ Bundesbank: Zinsstruktur der Bundeswertpapiere
+    // ------------------------------------------------------------ Bundesbank: term structure of federal securities
 
-    // Kette: Marktkurven.bundesbankAdresse (BBSIS, Svensson-Zinsstruktur, Tageswerte, CSV) ueber den gewoehnlichen Abruf der App,
-    // wie AppState.zinskurven; Auswertung ueber Marktkurven.bundesbankKurven. Eine Pruefseite (Umleitung auf eine Challenge) zaehlt
-    // als gesperrt: der Lauf fragt die Domain danach nicht mehr und der Befund lautet "gesperrt".
+    // Chain: Marktkurven.bundesbankAdresse (BBSIS, Svensson term structure, daily values, CSV) via the app's ordinary fetch,
+    // like AppState.zinskurven; evaluation via Marktkurven.bundesbankKurven. A check page (redirect to a challenge) counts
+    // as blocked: the run no longer asks the domain afterwards and the finding is "gesperrt" (blocked).
     @Test fun bundesbank() {
         assumeTrue(aktiv("bundesbank"))
         probe("bundesbank", "Zinsstruktur Bundeswertpapiere BBSIS (14 Tage, alle Laufzeiten)", 180) {
@@ -268,7 +268,7 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
         }
     }
 
-    // ------------------------------------------------------------ Nachrichten
+    // ------------------------------------------------------------ News
 
     @Test fun news() {
         assumeTrue(aktiv("news"))
@@ -286,7 +286,7 @@ class Fassung0112KettenLiveTest : KettenLiveBasis() {
         }
     }
 
-    // ------------------------------------------------------------ Ersatzwege ueber die SEC (Zufallsadresse @example.org wie in der App)
+    // ------------------------------------------------------------ Fallback paths via the SEC (random address @example.org as in the app)
 
     @Test fun sec() {
         assumeTrue(aktiv("sec"))

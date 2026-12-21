@@ -3,28 +3,28 @@ package app.tryfolio.engine
 import app.tryfolio.market.Handelnde
 import app.tryfolio.market.Investoren
 
-// "Wer kauft gerade" [0.88, Nr. 19], Teil 2: neben Insidern und 13D-Meldern (SecErst.kaeufer) die Superinvestoren der App (13F,
-// Neu- und Zukaeufe im letzten gemeldeten Quartal) und die Politiker mit Kaeufen in den letzten 90 Tagen (Haus, Senat,
-// Regierung). Reine Rechnung auf den Eintraegen von "Wer handelt den Wert" (market/Handelnde.kt), ohne Netz.
+// "Wer kauft gerade" [0.88, Nr. 19], part 2: besides insiders and 13D filers (SecErst.kaeufer) the app's superinvestors (13F,
+// new and additional purchases in the last reported quarter) and the politicians with purchases in the last 90 days (House, Senate,
+// administration). Pure computation on the entries of "Wer handelt den Wert" (market/Handelnde.kt), without network.
 object WerKauft0912 {
 
     const val TAGE = 90
     private const val TAG_MS = 86_400_000L
 
-    // neu: der Investor hat den Wert im letzten Quartal erstmals gemeldet (sonst aufgestockt). anteil: Anteil am gemeldeten Depot.
+    // neu: the investor reported the security for the first time in the last quarter (otherwise increased). anteil: share of the reported portfolio.
     class Fonds(val name: String, val firma: String, val neu: Boolean, val stichtag: String, val anteil: Double, val wert: Double)
 
-    // summe: geschaetzte Summe der Kaeufe in Dollar (Mitte der Spannen), letzte: Tag des juengsten Kaufs (ms)
+    // summe: estimated sum of the purchases in dollars (middle of the ranges), letzte: day of the latest purchase (ms)
     class Politiker(val name: String, val gruppe: Handelnde.Gruppe, val kaeufe: Int, val summe: Double, val letzte: Long)
 
     class Zusatz(val fonds: List<Fonds>, val politiker: List<Politiker>) {
         val leer: Boolean get() = fonds.isEmpty() && politiker.isEmpty()
 
-        // Stichtag der neuesten Meldung unter den Investoren (ISO), leer ohne Investoren
+        // Reference date of the newest filing among the investors (ISO), empty without investors
         val stichtag: String get() = fonds.maxOfOrNull { it.stichtag }.orEmpty()
     }
 
-    // Tag, an dem das Geschaeft zaehlt: Meldetag, sonst Tag des Geschaefts (wie Konvergenz)
+    // Day on which the transaction counts: filing day, otherwise the day of the transaction (like Konvergenz)
     private fun tagDesKaufs(g: app.tryfolio.market.Kongress.Geschaeft): Long = g.gemeldet.takeIf { it > 0 } ?: g.datum
 
     fun zusammenfassen(eintraege: List<Handelnde.Eintrag>, jetzt: Long, tage: Int = TAGE): Zusatz {

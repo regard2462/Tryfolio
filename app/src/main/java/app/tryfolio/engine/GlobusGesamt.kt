@@ -4,36 +4,36 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
-// [Globus Gesamtbild 0.73] Gesamtbild je Land: Punkte von 0 bis 100, gewichtetes Mittel aus fuenf Bereichen (je 0 bis 100).
-// Wohlstand, Wachstum und Stabilitaet kommen aus den IWF-Reihen des gewaehlten Jahres (fuer Laender ohne IWF-Reihe aus der
-// Rueckfallkette ImfErsatz), Regierungsfuehrung aus den Weltbank-Indikatoren, Sicherheit aus Konflikten, Sanktionen und
-// Reisehinweisen (jeweils letzter Stand). Ein fehlender Bereich zaehlt mit dem Mittel der vorhandenen, hoechstens mit 70.
-// Ein Land braucht mindestens drei Bereiche, darunter einen der ersten drei; mit genau drei Bereichen zaehlen hoechstens 70 Punkte.
+// [Globe overall picture 0.73] Overall picture per country: points from 0 to 100, weighted mean of five areas (each 0 to 100).
+// Prosperity, growth and stability come from the IMF series of the selected year (for countries without an IMF series from the
+// fallback chain ImfErsatz), governance from the World Bank indicators, security from conflicts, sanctions and
+// travel advisories (each the latest state). A missing area counts with the mean of the available ones, at most 70.
+// A country needs at least three areas, among them one of the first three; with exactly three areas at most 70 points count.
 object GlobusGesamt {
     enum class Bereich { WOHLSTAND, WACHSTUM, STABILITAET, REGIERUNG, SICHERHEIT }
 
-    // Zutaten eines Bereichs: Wert siehe Zutat.wert
+    // Ingredients of an area: for the value see Zutat.wert
     enum class Art {
         BIP_KOPF, LEBENSERWARTUNG, WACHSTUM, INFLATION, SCHULDEN, HAUSHALT, ARBEITSLOS, LEISTUNG, WGI,
         KRIEG, KONFLIKT, KONFLIKT_AUSLAND, SANKTION_EU, SANKTION_US, REISE, KEINE_ABZUEGE,
-        // [0.90] Obergrenzen der Stabilitaet (wert = hoechste Punktzahl)
+        // [0.90] Upper limits of stability (wert = maximum score)
         DECKEL_KRIEG, DECKEL_KONFLIKT, DECKEL_PV,
     }
 
-    // wert: die Zahl des Landes (Wachstum: Mittel der Jahre von bis; Regierungsfuehrung: Perzentil; Reisehinweis: Stufe;
-    // Abzuege: abgezogene Punkte). kennung: Dimension der Regierungsfuehrung (PV, GE, ...).
-    // jahr und quelle (WB, UN, CIA): gesetzt, wenn die Zahl ein Ersatzwert ist und nicht vom IWF stammt
+    // wert: the country's number (growth: mean of the years from to; governance: percentile; travel advisory: level;
+    // deductions: points deducted). kennung: dimension of governance (PV, GE, ...).
+    // jahr and quelle (WB, UN, CIA): set if the number is a substitute value and does not come from the IMF
     class Zutat(
         val art: Art, val wert: Double, val kennung: String = "", val von: Int = 0, val bis: Int = 0,
         val jahr: Int = 0, val quelle: String = "",
     )
 
-    // Sicherheitslage: schwerste Stufe der Konflikte im Land (0 keine, 1 bewaffnet, 2 Krieg), Zahl der EU-Regime und
-    // US-Programme gegen das Land, Reisehinweis der USA (0 ohne Hinweis)
-    // konfliktAusland: Beteiligung an einem Konflikt ausserhalb des eigenen Gebiets (0 keine, sonst schwerste Stufe)
+    // Security situation: most severe level of the conflicts in the country (0 none, 1 armed, 2 war), number of EU regimes and
+    // US programmes against the country, US travel advisory (0 without an advisory)
+    // konfliktAusland: involvement in a conflict outside its own territory (0 none, otherwise most severe level)
     class Sicherheit(val konflikt: Int, val sanktionenEu: Int, val sanktionenUs: Int, val reise: Int, val konfliktAusland: Int = 0)
 
-    // Zahlen je Land, die nicht aus dem IWF kommen (jeweils letzter Stand); fehlt eine Quelle, bleibt das Feld leer
+    // Numbers per country that do not come from the IMF (each the latest state); if a source is missing, the field stays empty
     class Zusatz(val lebenserwartung: Double? = null, val wgi: Map<String, Double> = emptyMap(), val sicherheit: Sicherheit? = null)
 
     class BereichErgebnis(val bereich: Bereich, val punkte: Double, val zutaten: List<Zutat>)
@@ -42,28 +42,28 @@ object GlobusGesamt {
         fun bereich(b: Bereich): BereichErgebnis? = bereiche.firstOrNull { it.bereich == b }
     }
 
-    // Gewichte in Prozent; fehlt ein Bereich, zaehlt er mit dem Mittel der vorhandenen, hoechstens mit DECKEL_FEHLEND Punkten
+    // Weights in percent; if an area is missing, it counts with the mean of the available ones, at most with DECKEL_FEHLEND points
     val GEWICHT: Map<Bereich, Int> = mapOf(
         Bereich.WOHLSTAND to 25, Bereich.WACHSTUM to 10, Bereich.STABILITAET to 20, Bereich.REGIERUNG to 25, Bereich.SICHERHEIT to 20,
     )
     const val DECKEL_FEHLEND = 70.0
 
-    // Schwellen: BIP je Kopf (Kaufkraft, Int.-$) logarithmisch von 1.500 (0) bis 100.000 (100); Lebenserwartung 55 bis 85 Jahre;
-    // Wachstum -2 % bis +7 % (obere Grenze sinkt mit dem Einkommen bis +4 %, wachstumObergrenze); Inflation: Abstand zu 2 % von 0 (100) bis 13 Punkten (0); Schulden 30 % (100) bis 150 % (0);
-    // Haushaltssaldo 0 (100) bis -8 % (0); Arbeitslosigkeit 3 % (100) bis 18 % (0); Leistungsbilanz 0 (100) bis -10 % (0).
+    // Thresholds: GDP per capita (purchasing power, Int.-$) logarithmic from 1,500 (0) to 100,000 (100); life expectancy 55 to 85 years;
+    // growth -2 % to +7 % (upper limit falls with income to +4 %, wachstumObergrenze); inflation: distance to 2 % from 0 (100) to 13 points (0); debt 30 % (100) to 150 % (0);
+    // budget balance 0 (100) to -8 % (0); unemployment 3 % (100) to 18 % (0); current account 0 (100) to -10 % (0).
     private const val BIP_UNTEN = 1_500.0
     private const val BIP_OBEN = 100_000.0
     const val FENSTER = 2
 
-    // linear von unten (0) bis oben (100), ausserhalb gekappt; unten darf groesser sein als oben (fallende Skala)
+    // linear from unten (0) to oben (100), clipped outside; unten may be larger than oben (falling scale)
     private fun linear(x: Double, unten: Double, oben: Double): Double = ((x - unten) / (oben - unten) * 100.0).coerceIn(0.0, 100.0)
 
     private fun einkommen(e: Double): Double =
         if (e <= 0.0) 0.0 else (ln(e / BIP_UNTEN) / ln(BIP_OBEN / BIP_UNTEN) * 100.0).coerceIn(0.0, 100.0)
 
     private fun lebenserwartung(l: Double) = linear(l, 55.0, 85.0)
-    // [RM-26] Absolutes Wachstum bevorzugt arme Laender (Aufholen). Die obere Grenze (100 Punkte) sinkt mit dem Einkommen
-    // stufenlos von 7 % (BIP je Kopf bis 4.000) auf 4 % (ab 40.000, Kaufkraft), die untere bleibt bei -2 %.
+    // [RM-26] Absolute growth favours poor countries (catching up). The upper limit (100 points) falls with income
+    // continuously from 7 % (GDP per capita up to 4,000) to 4 % (from 40,000, purchasing power), the lower one stays at -2 %.
     const val WACHSTUM_OBEN_ARM = 7.0
     const val WACHSTUM_OBEN_REICH = 4.0
     const val WACHSTUM_EINKOMMEN_ARM = 4_000.0
@@ -77,9 +77,9 @@ object GlobusGesamt {
 
     private fun wachstum(w: Double, bipKopf: Double? = null) = linear(w, -2.0, wachstumObergrenze(bipKopf))
     private fun inflation(i: Double) = (100.0 * (1.0 - abs(i - 2.0) / 13.0)).coerceIn(0.0, 100.0)
-    // [RM-26] Staaten, die in ihrer eigenen Reservewaehrung Schulden machen (USD, JPY, GBP, CHF), tragen hoehere Schulden und
-    // haben durch die weltweite Nachfrage nach ihren Anleihen dauerhaft Leistungsbilanzdefizite: weitere Skalen fuer Schulden (null Punkte
-    // erst bei 250 % statt 150 %) und Leistungsbilanz (null Punkte erst bei -15 % statt -10 %). Euro-Laender haben keine eigene Waehrung.
+    // [RM-26] States that borrow in their own reserve currency (USD, JPY, GBP, CHF) carry higher debt and,
+    // due to worldwide demand for their bonds, have permanent current account deficits: wider scales for debt (zero points
+    // only at 250 % instead of 150 %) and current account (zero points only at -15 % instead of -10 %). Euro countries have no currency of their own.
     val RESERVEWAEHRUNG: Set<String> = setOf("USA", "JPN", "GBR", "CHE")
     const val SCHULDEN_NULL_PUNKTE = 150.0
     const val SCHULDEN_NULL_PUNKTE_RESERVE = 250.0
@@ -95,16 +95,16 @@ object GlobusGesamt {
     const val ABZUG_KONFLIKT = 30
     const val ABZUG_AUSLAND = 10
     const val ABZUG_SANKTION = 15
-    // Politische Stabilitaet (Weltbank WGI PV, Perzentil 0..100): unterhalb des weltweiten Medians (50) Abzug bis 25 Punkte,
-    // nur wenn die Regierungsfuehrung ohne PV gebildet wird (weniger als drei WGI-Werte); sonst zaehlt PV schon dort.
+    // Political stability (World Bank WGI PV, percentile 0..100): below the worldwide median (50) a deduction of up to 25 points,
+    // only if governance is computed without PV (fewer than three WGI values); otherwise PV already counts there.
     const val PV_SCHWELLE = 50.0
 
-    // [0.90, BU-10] Stabilitaet darf Krieg und niedrige politische Stabilitaet nicht ignorieren: Die fuenf IWF-Zahlen (Inflation, Schulden,
-    // Haushalt, Arbeitslosigkeit, Leistungsbilanz) bilden nur die Wirtschaft ab, ein Land im Krieg mit Rang 0 bei der politischen Stabilitaet
-    // (Jemen) bekam trotzdem 61 Punkte. Die Stabilitaet ist deshalb nach oben begrenzt: Krieg im Land (UCDP, mindestens 1.000 Gefechtstote
-    // im Jahr) hoechstens DECKEL_STAB_KRIEG, bewaffneter Konflikt im Land DECKEL_STAB_KONFLIKT, politische Stabilitaet (Weltbank WGI PV, Perzentil)
-    // unter der Schwelle: DECKEL_STAB_PV_NULL Punkte bei Perzentil 0, linear steigend bis 100 Punkte beim Perzentil PV_SCHWELLE.
-    // Es gilt die niedrigste Grenze; liegt der Mittelwert der IWF-Zahlen darunter, bleibt er.
+    // [0.90, BU-10] Stability must not ignore war and low political stability: the five IMF numbers (inflation, debt,
+    // budget, unemployment, current account) only reflect the economy, a country at war with rank 0 in political stability
+    // (Yemen) still got 61 points. Stability is therefore capped: war in the country (UCDP, at least 1,000 battle deaths
+    // per year) at most DECKEL_STAB_KRIEG, armed conflict in the country DECKEL_STAB_KONFLIKT, political stability (World Bank WGI PV, percentile)
+    // below the threshold: DECKEL_STAB_PV_NULL points at percentile 0, rising linearly to 100 points at percentile PV_SCHWELLE.
+    // The lowest limit applies; if the mean of the IMF numbers is below it, the mean stays.
     const val DECKEL_STAB_KRIEG = 25.0
     const val DECKEL_STAB_KONFLIKT = 50.0
     const val DECKEL_STAB_PV_NULL = 30.0
@@ -117,7 +117,7 @@ object GlobusGesamt {
     fun abzugStabilitaet(pv: Double): Int =
         if (pv < PV_SCHWELLE) ((PV_SCHWELLE - pv.coerceAtLeast(0.0)) * 0.5).roundToInt() else 0
 
-    // Punkte der Sicherheit: 100 minus Abzuege, nicht unter 0
+    // Security points: 100 minus deductions, not below 0
     private fun sicherheitBereich(s: Sicherheit, pv: Double? = null): BereichErgebnis {
         val z = ArrayList<Zutat>()
         var abzug = 0
@@ -125,7 +125,7 @@ object GlobusGesamt {
         when {
             s.konflikt >= 2 -> ab(Art.KRIEG, ABZUG_KRIEG)
             s.konflikt == 1 -> ab(Art.KONFLIKT, ABZUG_KONFLIKT)
-            // Kleinerer Abzug, wenn das Land an einem Konflikt ausserhalb seines Gebiets beteiligt ist (etwa USA im Jemen)
+            // Smaller deduction if the country is involved in a conflict outside its territory (e.g. USA in Yemen)
             s.konfliktAusland >= 1 -> ab(Art.KONFLIKT_AUSLAND, ABZUG_AUSLAND)
         }
         if (s.sanktionenEu > 0) ab(Art.SANKTION_EU, ABZUG_SANKTION)
@@ -138,20 +138,20 @@ object GlobusGesamt {
         return BereichErgebnis(Bereich.SICHERHEIT, (100 - abzug).coerceAtLeast(0).toDouble(), z)
     }
 
-    // Abzug eines Reisehinweises oder niedriger politischer Stabilitaet in Punkten
+    // Deduction for a travel advisory or low political stability in points
     fun abzugVon(z: Zutat): Int = when (z.art) {
         Art.REISE -> abzugReise(z.wert.toInt())
         Art.WGI -> if (z.kennung == "PV") abzugStabilitaet(z.wert) else 0
         else -> z.wert.toInt()
     }
 
-    // Wert einer IWF-Reihe mit dem Ersatzwert, falls er statt des IWF gilt
+    // Value of an IMF series with the substitute value, if it applies instead of the IMF
     private fun iwf(d: Imf.Datensatz, kennung: String, code: String, jahr: Int): Pair<Double, Imf.ErsatzWert?>? =
         Imf.wert(d, kennung, code, jahr)?.let { it to Imf.herkunft(d, kennung, code, jahr) }
 
     private fun zutat(art: Art, wert: Double, e: Imf.ErsatzWert?) = Zutat(art, wert, jahr = e?.jahr ?: 0, quelle = e?.quelle.orEmpty())
 
-    // Gesamtbild eines Landes fuer das Jahr; null, wenn zu wenig Bereiche da sind.
+    // Overall picture of a country for the year; null if there are too few areas.
     fun rechnen(d: Imf.Datensatz, code: String, jahr: Int, zusatz: Zusatz? = null): Ergebnis? {
         val liste = bereiche(d, code, jahr, zusatz)
         val ersten = liste.count { it.bereich == Bereich.WOHLSTAND || it.bereich == Bereich.WACHSTUM || it.bereich == Bereich.STABILITAET }
@@ -159,32 +159,32 @@ object GlobusGesamt {
         return Ergebnis(jahr, gesamt(liste), liste)
     }
 
-    // Gewichtetes Mittel; fehlende Bereiche zaehlen mit dem gewichteten Mittel der vorhandenen, hoechstens mit DECKEL_FEHLEND
+    // Weighted mean; missing areas count with the weighted mean of the available ones, at most with DECKEL_FEHLEND
     fun gesamt(liste: List<BereichErgebnis>): Double {
         val gewichte = liste.sumOf { GEWICHT.getValue(it.bereich) }
         val summe = liste.sumOf { GEWICHT.getValue(it.bereich) * it.punkte }
         val fuellung = minOf(summe / gewichte, DECKEL_FEHLEND)
         val fehlend = Bereich.entries.filter { b -> liste.none { it.bereich == b } }.sumOf { GEWICHT.getValue(it) }
         val punkte = (summe + fehlend * fuellung) / 100.0
-        // Mit nur drei Bereichen ist die Einstufung duenn: hoechstens DECKEL_FEHLEND Punkte
+        // With only three areas the rating is thin: at most DECKEL_FEHLEND points
         return if (liste.size <= 3) minOf(punkte, DECKEL_FEHLEND) else punkte
     }
 
-    // Die vorhandenen Bereiche eines Landes, ohne die Mindestregel fuer das Gesamtbild
+    // The available areas of a country, without the minimum rule for the overall picture
     fun bereiche(d: Imf.Datensatz, code: String, jahr: Int, zusatz: Zusatz? = null): List<BereichErgebnis> {
         val liste = ArrayList<BereichErgebnis>(5)
 
-        // Wohlstand
+        // Prosperity
         run {
             val teile = ArrayList<Double>(); val z = ArrayList<Zutat>()
             iwf(d, Imf.BIP_KOPF_KKP, code, jahr)?.let { (v, e) -> teile += einkommen(v); z += zutat(Art.BIP_KOPF, v, e) }
             zusatz?.lebenserwartung?.let { teile += lebenserwartung(it); z += Zutat(Art.LEBENSERWARTUNG, it) }
             if (teile.isNotEmpty()) liste += BereichErgebnis(Bereich.WOHLSTAND, teile.average(), z)
         }
-        // Wachstum: Mittel der Jahre von jahr-2 bis jahr+2, mindestens drei davon vorhanden
+        // Growth: mean of the years from jahr-2 to jahr+2, at least three of them available
         run {
             val von = jahr - FENSTER; val bis = jahr + FENSTER
-            // nur Werte genau dieser Jahre: ein Ersatzwert wird nicht ueber mehrere Jahre fortgeschrieben
+            // only values of exactly these years: a substitute value is not carried forward over several years
             val reihe = (von..bis).mapNotNull { Imf.wertGenau(d, Imf.WACHSTUM, code, it) }
             if (reihe.size >= 3) {
                 val m = reihe.average()
@@ -192,7 +192,7 @@ object GlobusGesamt {
                 liste += BereichErgebnis(Bereich.WACHSTUM, wachstum(m, bip), listOf(Zutat(Art.WACHSTUM, m, von = von, bis = bis)))
             }
         }
-        // Stabilitaet: mindestens zwei Werte
+        // Stability: at least two values
         run {
             val teile = ArrayList<Double>(); val z = ArrayList<Zutat>()
             val reserve = code in RESERVEWAEHRUNG
@@ -204,7 +204,7 @@ object GlobusGesamt {
             if (teile.size >= 2) {
                 val mittel = teile.average()
                 var punkte = mittel
-                // Nur Grenzen, die den Mittelwert wirklich senken, stehen in den Zutaten
+                // Only limits that actually lower the mean are listed in the ingredients
                 fun deckel(art: Art, g: Double, kennung: String = "") {
                     if (g < mittel) z += Zutat(art, g, kennung = kennung)
                     punkte = minOf(punkte, g)
@@ -216,7 +216,7 @@ object GlobusGesamt {
                 liste += BereichErgebnis(Bereich.STABILITAET, punkte, z)
             }
         }
-        // Regierungsfuehrung: Mittel der Weltbank-Perzentile, mindestens drei der sechs
+        // Governance: mean of the World Bank percentiles, at least three of the six
         zusatz?.wgi?.takeIf { it.size >= 3 }?.let { w ->
             liste += BereichErgebnis(Bereich.REGIERUNG, w.values.average(), w.map { (k, v) -> Zutat(Art.WGI, v, kennung = k) })
         }
@@ -227,12 +227,12 @@ object GlobusGesamt {
         return liste
     }
 
-    // Kuerzel aller Laender mit irgendeiner IWF-Zahl (ohne die Welt)
+    // Codes of all countries with any IMF number (without the world)
     fun laender(d: Imf.Datensatz): Set<String> =
         d.werte.values.flatMapTo(HashSet()) { it.keys } + d.ersatz.values.flatMap { it.keys } - Imf.WELT
 
-    // Staaten der Rangliste: 193 Mitglieder der Vereinten Nationen plus Taiwan, Kosovo, Palaestina und Vatikan (alpha-3 wie die
-    // Karte). Alle uebrigen Eintraege (Hongkong, Macau, Bermuda, Puerto Rico, Groenland, ...) gelten als Gebiete.
+    // States of the ranking: 193 members of the United Nations plus Taiwan, Kosovo, Palestine and the Vatican (alpha-3 as in the
+    // map). All other entries (Hong Kong, Macau, Bermuda, Puerto Rico, Greenland, ...) count as territories.
     val STAATEN: Set<String> = (
         "AFG ALB DZA AND AGO ATG ARG ARM AUS AUT AZE BHS BHR BGD BRB BLR BEL BLZ BEN BTN BOL BIH BWA BRA BRN BGR BFA BDI CPV KHM CMR " +
             "CAN CAF TCD CHL CHN COL COM COG COD CRI CIV HRV CUB CYP CZE DNK DJI DMA DOM ECU EGY SLV GNQ ERI EST SWZ ETH FJI FIN FRA " +
@@ -243,24 +243,24 @@ object GlobusGesamt {
             "UKR ARE GBR USA URY UZB VUT VEN VNM YEM ZMB ZWE TWN KOS PSE VAT"
         ).split(" ").toSet()
 
-    // IWF-Kuerzel von Kosovo und Westjordanland/Gaza
+    // IMF codes of Kosovo and West Bank/Gaza
     private val STAAT_IWF = setOf("UVK", "WBG")
 
     fun istStaat(code: String): Boolean = code in STAATEN || code in STAAT_IWF
 
     fun nurStaaten(rangliste: List<GlobusEbenen.Rang>): List<GlobusEbenen.Rang> = rangliste.filter { istStaat(it.code) }
 
-    // Alle Laender mit Ergebnis, bestes zuerst (bei Gleichstand nach Kuerzel, damit die Folge stabil bleibt).
+    // All countries with a result, best first (on a tie by code so that the order stays stable).
     fun rangliste(d: Imf.Datensatz, codes: Collection<String>, jahr: Int, zusatz: Map<String, Zusatz>): List<GlobusEbenen.Rang> =
         codes.distinct().mapNotNull { c -> rechnen(d, c, jahr, zusatz[c])?.let { GlobusEbenen.Rang(c, it.punkte) } }
             .sortedWith(compareByDescending<GlobusEbenen.Rang> { it.wert }.thenBy { it.code })
 
-    // Platz (ab 1) eines Landes in der Rangliste; null, wenn es keine Punkte hat
+    // Place (from 1) of a country in the ranking; null if it has no points
     fun platz(rangliste: List<GlobusEbenen.Rang>, code: String): Int? =
         rangliste.indexOfFirst { it.code == code }.takeIf { it >= 0 }?.plus(1)
 
-    // Zusatzzahlen aus den geladenen Quellen. lebenserwartung und wgi je Land (alpha-3); sicherheit nur mit geladenen
-    // Konflikt- und Sanktionsdaten.
+    // Additional numbers from the loaded sources. lebenserwartung and wgi per country (alpha-3); sicherheit only with loaded
+    // conflict and sanctions data.
     fun zusatz(
         lebenserwartung: Double?, wgi: Map<String, Double>, konflikt: Int?, sanktionenEu: Int?, sanktionenUs: Int?, reise: Int?,
         konfliktAusland: Int = 0,

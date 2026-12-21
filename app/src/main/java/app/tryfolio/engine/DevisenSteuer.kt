@@ -3,19 +3,19 @@ package app.tryfolio.engine
 import app.tryfolio.data.Lot
 import app.tryfolio.data.TaxState
 
-// Steuer auf den Verkauf von Fremdwaehrung (0.80), je Wohnsitzland.
-// Deutschland: privates Veraeusserungsgeschaeft (§ 23 Abs. 1 Satz 1 Nr. 2 EStG). Gewinne aus Waehrungsbestaenden, die laenger
-// als ein Jahr gehalten wurden, sind steuerfrei. Verkauft wird nach FIFO (§ 23 Abs. 1 Satz 1 Nr. 2 Satz 3: die zuerst
-// angeschafften Betraege gelten als zuerst veraeussert). Gewinne und Verluste des Jahres innerhalb der Frist werden
-// summiert (TaxState.devisenGains), ohne Steuerabzug, weil kein Abzug an der Quelle stattfindet; die Freigrenze betraegt seit
-// 2024 1.000 Euro im Jahr (§ 23 Abs. 3 Satz 5): darunter bleibt alles steuerfrei, ab 1.000 Euro ist die ganze Summe
-// steuerpflichtig und gehoert in die Steuererklaerung. Die Freigrenze gilt fuer alle privaten Veraeusserungsgeschaefte
-// zusammen, die App kennt nur Krypto (privateGains) und Devisen daneben und rechnet sie getrennt.
-// Andere Laender: Steuerland.Eintrag mit den optionalen Feldern devArt, devFrist, devFreigrenze und devAusnahme. Ohne sie
-// gilt das Standardmodell, die Gewinne werden wie Kursgewinne des Landes behandelt (wie vor 0.80 jede Nicht-Aktie).
+// Tax on the sale of foreign currency (0.80), per country of residence.
+// Germany: private sale transaction (§ 23 Abs. 1 Satz 1 Nr. 2 EStG). Gains from currency holdings held longer
+// than one year are tax-free. Sales follow FIFO (§ 23 Abs. 1 Satz 1 Nr. 2 Satz 3: the amounts acquired
+// first count as sold first). Gains and losses of the year within the period are
+// summed (TaxState.devisenGains), without tax deduction, since there is no deduction at source; the exemption limit (Freigrenze) has been
+// 1,000 euros per year since 2024 (§ 23 Abs. 3 Satz 5): below it everything stays tax-free, from 1,000 euros the whole sum is
+// taxable and belongs in the tax return. The exemption limit applies to all private sale transactions
+// together, the app only knows crypto (privateGains) and currencies besides and calculates them separately.
+// Other countries: Steuerland.Eintrag with the optional fields devArt, devFrist, devFreigrenze and devAusnahme. Without them
+// the standard model applies, the gains are treated like capital gains of the country (like every non-stock before 0.80).
 object DevisenSteuer {
 
-    // Euro-Grenze der Freigrenze in Deutschland
+    // Euro limit of the exemption limit in Germany
     const val FREIGRENZE_DE = 1_000.0
 
     fun verkauf(
@@ -34,9 +34,9 @@ object DevisenSteuer {
         val s = Tax.forYear(state, now, regel)
         val rs = Steuerland.mitSatz(regel, e.devSatz)
         if (e.devArt == "FREI") return Tax.Result(s, 0.0, gewinn)
-        // Ausnahme je Geschaeft: ein Gewinn bis zur Grenze bleibt steuerfrei
+        // Exemption per transaction: a gain up to the limit stays tax-free
         if (e.devAusnahme > 0.0 && gewinn in 0.0..Steuerland.inEuro(e.devAusnahme, Steuerland.devWaehrung(regel))) return Tax.Result(s, 0.0, gewinn)
-        // Gewinn aus Posten innerhalb der Frist; Posten darueber sind steuerfrei
+        // Gain from items within the period; items beyond it are tax-free
         var steuerbar = gewinn
         var anteil = if (e.devFrist == null && e.devArt == null && e.devSatz == null) Steuerland.verkaufsanteil(teile, preis, gebuehr, gewinn, false, now, rs) else 1.0
         if (e.devFrist != null && menge > 0 && gewinn > 0.0) {
@@ -45,7 +45,7 @@ object DevisenSteuer {
             steuerbar = innerhalb.sumOf { it.qty * (preis - it.price) - it.fee } - gebuehr * innerhalb.sumOf { it.qty } / menge
             anteil = if (steuerbar > 0.0) steuerbar / gewinn else 0.0
         }
-        // Freigrenze: bleibt die Jahressumme darunter, fallen keine Steuern an; ab der Grenze zaehlt die ganze Summe
+        // Exemption limit: if the annual sum stays below it, no taxes are due; from the limit on the whole sum counts
         if (e.devFreigrenze > 0.0) {
             val grenze = Steuerland.inEuro(e.devFreigrenze, Steuerland.devWaehrung(regel))
             val vorher = s.devisenGains

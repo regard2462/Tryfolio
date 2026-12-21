@@ -10,9 +10,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 0.77 F1: Der Rueckblick des Aktienfinders haelt die Gewichtung der Messung (alt oder aktuell) auseinander.
-// Alte Dateien ohne oder mit alten Gewichten bleiben ladbar, gelten aber als fruehere Gewichtung; die Neurechnung aus
-// den Punkten je Bereich mit neuen Gewichten ordnet anders als mit alten.
+// Version 0.77 F1: The stock finder's review keeps the weighting of the measurement (old or current) apart.
+// Old files without weights or with old ones remain loadable, but count as the earlier weighting; recomputing from
+// the points per area with new weights ranks differently than with old ones.
 class Fassung077RueckblickGewichteTest {
 
     private val alt = mapOf(Bereich.BEWERTUNG to 30.0, Bereich.QUALITAET to 20.0, Bereich.ANALYSTEN to 10.0, Bereich.TREND to 20.0)
@@ -43,7 +43,7 @@ class Fassung077RueckblickGewichteTest {
         assertEquals(mapOf("BEWERTUNG" to 25.0, "QUALITAET" to 15.0, "ANALYSTEN" to 10.0, "TREND" to 15.0), aktuell)
         val d = FinderRueckblickMessung.lesen(datei(""","gewichte":{"BEWERTUNG":25.0,"QUALITAET":15.0,"ANALYSTEN":10.0,"TREND":15.0}"""))!!
         assertTrue(d.passtZuGewichten(aktuell))
-        // nur das Verhaeltnis zaehlt
+        // only the ratio counts
         assertTrue(FinderRueckblickMessung.gewichteGleich(mapOf("BEWERTUNG" to 50.0, "QUALITAET" to 30.0, "ANALYSTEN" to 20.0, "TREND" to 30.0), aktuell))
         assertFalse(FinderRueckblickMessung.gewichteGleich(mapOf("BEWERTUNG" to 25.0, "QUALITAET" to 15.0, "ANALYSTEN" to 15.0, "TREND" to 10.0), aktuell))
     }
@@ -54,12 +54,12 @@ class Fassung077RueckblickGewichteTest {
         val d = FinderRueckblickMessung.lesen(f.readText())
         assertNotNull(d)
         assertTrue(d!!.stichtage > 0)
-        // Bis die Messung neu gebaut ist, stammt sie von der Gewichtung vor 0.77
+        // Until the measurement is rebuilt, it stems from the weighting before 0.77
         if (d.gewichte["BEWERTUNG"] == 30.0) assertFalse(d.passtZuGewichten(FinderRueckblick.aktuelleGewichte()))
     }
 
-    // A: stark in Qualitaet und Trend, schwach bei Analysten; B umgekehrt. Die alte Gewichtung stellt A vorn, die
-    // neue (Analysten mit mehr Anteil an der Summe) B.
+    // A: strong in quality and trend, weak with analysts; B the other way round. The old weighting puts A first, the
+    // new one (analysts with a larger share of the total) B.
     private val stichtag = Stichtag(
         tag = 20_000L,
         werte = listOf(
@@ -77,7 +77,7 @@ class Fassung077RueckblickGewichteTest {
         assertEquals(3550.0 / 65.0, Aktienfinder.gesamt(stichtag.werte[1].bereiche, neu), 1e-9)
         assertEquals(listOf("A", "B"), FinderRueckblickMessung.sortiert(stichtag, alt).map { it.symbol })
         assertEquals(listOf("B", "A"), FinderRueckblickMessung.sortiert(stichtag, neu).map { it.symbol })
-        // Beste Aktie: alte Gewichtung bringt 10 %, neue 2 %; je Gewichtung eine eigene Zahl
+        // Best stock: old weighting yields 10 %, new one 2 %; a separate number per weighting
         assertEquals(0.10, FinderRueckblickMessung.topRendite(stichtag, alt, 1, 3)!!, 1e-12)
         assertEquals(0.02, FinderRueckblickMessung.topRendite(stichtag, neu, 1, 3)!!, 1e-12)
     }

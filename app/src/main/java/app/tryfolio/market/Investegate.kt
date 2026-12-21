@@ -4,9 +4,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import app.tryfolio.engine.findAllSparsam
 
-// Investegate (www.investegate.co.uk, seit 5.95): Pflichtmeldungen britischer Firmen, hier die Director
-// Dealings. Nur Adressen und reine Leser, die Abrufe laufen spaeter ueber MarketApi.anfrage. Uhrzeiten gelten
-// in Europe/London, uebernommen werden nur Links auf eigene Meldungsseiten, Entitaeten werden dekodiert.
+// Investegate (www.investegate.co.uk, since 5.95): regulatory announcements of British companies, here the Director
+// Dealings. Only addresses and pure readers, the fetches run later via MarketApi.anfrage. Times are
+// in Europe/London, only links to its own announcement pages are accepted, entities are decoded.
 object Investegate {
 
     const val BASIS = "https://www.investegate.co.uk"
@@ -16,7 +16,7 @@ object Investegate {
 
     fun firmaAdresse(kuerzel: String): String = "$BASIS/company/$kuerzel"
 
-    // Yahoo-Symbol auf Investegate-Kuerzel: nur .L und .IL, Bindestrich wird Punkt, sonst null.
+    // Yahoo symbol to Investegate ticker: only .L and .IL, hyphen becomes dot, otherwise null.
     fun ticker(symbol: String): String? {
         val s = symbol.trim().uppercase()
         val rumpf = when {
@@ -28,7 +28,7 @@ object Investegate {
         return rumpf.replace('-', '.')
     }
 
-    // Eine Meldung mit Zeit in Millisekunden, Firma, Kuerzel, Quellenangabe (etwa RNS) und Link.
+    // An announcement with time in milliseconds, company, ticker, source reference (e.g. RNS) and link.
     data class Meldung(val zeit: Long, val firma: String, val kuerzel: String, val titel: String, val quelle: String, val link: String)
 
     private val ZEILEN = Regex("<tr\\b[^>]*>(.*?)</tr>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -41,7 +41,7 @@ object Investegate {
 
     private class Verweis(val klasse: String, val ziel: String, val text: String)
 
-    // Sichtbarer Text: Tags weg, Entitaeten aufgeloest, geschuetzte Leerzeichen zu Leerzeichen, Leerraum zusammen.
+    // Visible text: tags removed, entities resolved, non-breaking spaces to spaces, whitespace collapsed.
     private fun klartext(html: String): String =
         InsiderQuellen.entitaeten(html.replace(Regex("<[^>]+>"), " "))
             .replace('\u00A0', ' ').replace(Regex("\\s+"), " ").trim()
@@ -51,13 +51,13 @@ object Investegate {
         Verweis(merkmale["class"].orEmpty(), merkmale["href"].orEmpty(), klartext(it.groupValues[2]))
     }.toList()
 
-    // Nur Links auf eigene Meldungsseiten; relative Links werden ergaenzt, alles andere verworfen.
+    // Only links to its own announcement pages; relative links are completed, everything else discarded.
     private fun link(href: String): String {
         val l = if (href.startsWith("/")) BASIS + href else href
         return if (l.startsWith("$BASIS/announcement/")) l else ""
     }
 
-    // "03 Nov 2026 03:31 PM" in Europe/London als Millisekunden; 12:xx AM ist 0 Uhr, 12:xx PM 12 Uhr.
+    // "03 Nov 2026 03:31 PM" in Europe/London as milliseconds; 12:xx AM is 0 o'clock, 12:xx PM 12 o'clock.
     private fun zeit(text: String): Long? {
         val m = Regex("""(\d{1,2}) ([A-Za-z]{3}) (\d{4}) (\d{1,2}):(\d{2}) (AM|PM)""", RegexOption.IGNORE_CASE).matchEntire(text.trim()) ?: return null
         val monat = MONATE[m.groupValues[2].lowercase()] ?: return null
@@ -77,9 +77,9 @@ object Investegate {
         }.getOrNull()
     }
 
-    // Kategorieseite Director Dealings: je Zeile Datum mit Uhrzeit, Quelle, Firma mit Kuerzel
-    // (Firmenlink mit Text; ein Link nur mit Bild wird uebergangen), Titel und Link. Kein Dealing-Filter, die
-    // Seite zeigt nur Director Dealings. Doppelte Links fallen weg.
+    // Category page Director Dealings: per row date with time, source, company with ticker
+    // (company link with text; a link with only an image is skipped), title and link. No dealing filter, the
+    // page only shows Director Dealings. Duplicate links are dropped.
     fun listeLesen(html: String): List<Meldung> {
         val aus = LinkedHashMap<String, Meldung>()
         for (z in ZEILEN.findAllSparsam(html)) {
@@ -98,8 +98,8 @@ object Investegate {
         return aus.values.toList()
     }
 
-    // Firmenseite: Spalten Datum, Uhrzeit, Quelle, Titel-Link. Alle Meldungen ohne Filter nach Art. Firma aus h1
-    // oder Seitentitel, falls einfach greifbar, sonst das Kuerzel. Doppelte Links fallen weg.
+    // Company page: columns date, time, source, title link. All announcements without filtering by type. Company from h1
+    // or page title if easily available, otherwise the ticker. Duplicate links are dropped.
     fun firmaAlleLesen(html: String, kuerzel: String): List<Meldung> {
         val name = Regex("<h1\\b[^>]*>(.*?)</h1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)
             ?.let { klartext(it.groupValues[1]) }?.takeIf { it.isNotBlank() }
@@ -121,12 +121,12 @@ object Investegate {
         return aus.values.toList()
     }
 
-    // Nur die Meldungen mit Dealing-Titel aus der Firmenseite
+    // Only the announcements with a dealing title from the company page
     fun firmaLesen(html: String, kuerzel: String): List<Meldung> = firmaAlleLesen(html, kuerzel).filter { istDealing(it.titel) }
 
-    // Titel einer Meldung ueber Eigengeschaefte von Fuehrungskraeften: PDMR, managerial responsibility oder
-    // Director zusammen mit Shareholding, Dealing, Kauf oder Verkauf. Director Declaration, Directorate change,
-    // Transaction in Own Shares, Total Voting Rights und Director appointments fallen heraus.
+    // Title of an announcement about managers' own transactions: PDMR, managerial responsibility or
+    // Director together with Shareholding, Dealing, purchase or sale. Director Declaration, Directorate change,
+    // Transaction in Own Shares, Total Voting Rights and Director appointments are excluded.
     fun istDealing(titel: String): Boolean {
         val t = titel.lowercase()
         if (t.contains("pdmr") || t.contains("managerial responsib") || t.contains("dealings in securities")) return true
@@ -135,20 +135,20 @@ object Investegate {
             t.contains("share sale") || t.contains("holding")
     }
 
-    // Eine Einzelmeldung als Zeilen.
+    // A single announcement as lines.
     data class Bogen(val titel: String, val zeilen: List<List<String>>)
 
-    // Eine Tabellenebene beim Zerlegen der Einzelmeldung.
+    // One table level while parsing the single announcement.
     private class Rahmen {
         val zellen = ArrayList<String>()
         var zelle: StringBuilder? = null
     }
 
-    // Einzelmeldung: Titel aus dem h1 mit id main-title, Text nur aus dem template mit shadowrootmode (fehlt
-    // es, null). Darin verschwinden style, script, head und Bilder. Ausserhalb von Tabellen beenden p, br,
-    // div, h1 bis h6 und li eine Textzeile; Tabellen werden zu Zeilen aus Zellen, beginnt eine Tabelle in
-    // einer Zelle, kommt zuerst die angefangene aeussere Zeile. Der Text bleibt unveraendert, nur Markup
-    // faellt weg.
+    // Single announcement: title from the h1 with id main-title, text only from the template with shadowrootmode (if
+    // it is missing, null). Inside it style, script, head and images disappear. Outside of tables p, br,
+    // div, h1 to h6 and li end a text line; tables become rows of cells, if a table starts inside
+    // a cell, the outer row already begun comes first. The text stays unchanged, only markup
+    // is dropped.
     fun meldungLesen(html: String): Bogen? {
         val titel = Regex("<h1\\b[^>]*id=\"main-title\"[^>]*>(.*?)</h1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
             .find(html)?.groupValues?.get(1)?.let { klartext(it) }.orEmpty()

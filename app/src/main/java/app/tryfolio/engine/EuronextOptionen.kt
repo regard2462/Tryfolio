@@ -6,30 +6,30 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
-// Ersatz fuer Aktien ohne US-Optionen [0.76]: Umsatz der Aktienoptionen an der Euronext (Amsterdam, Bruessel, Lissabon,
-// Mailand, Oslo, Paris), frei abrufbar auf live.euronext.com. Die Klasse der Aktienoptionen kommt ueber die ISIN,
-// der Tagesumsatz je Call und Put aus den Preistabellen der Faelligkeiten. Hier wird nur gelesen und gerechnet.
-// Der Umsatz steht je Fall nur fuer den laufenden Handelstag; die Spalte der offenen Kontrakte ist bei Puts
-// fehlerhaft (sie zeigt den Abrechnungskurs) und wird nicht verwendet.
+// Fallback for stocks without US options [0.76]: volume of the stock options on Euronext (Amsterdam, Brussels, Lisbon,
+// Milan, Oslo, Paris), freely accessible at live.euronext.com. The class of the stock options comes via the ISIN,
+// the daily volume per call and put from the price tables of the expiries. Here it is only read and computed.
+// The volume is in each case only for the current trading day; the column of open contracts is faulty for puts
+// (it shows the settlement price) and is not used.
 object EuronextOptionen {
 
     data class Klasse(val symbol: String, val boerse: String)
 
-    // Mindestumsatz (Calls plus Puts), ab dem die Verteilung gezeigt wird; darunter ist sie Zufall.
+    // Minimum volume (calls plus puts) from which the distribution is shown; below it it is chance.
     const val MINDESTUMSATZ = 10L
 
-    // Faelligkeiten, die abgefragt werden: der laufende Monat und die fuenf folgenden
+    // Expiries that are queried: the current month and the five following
     const val FAELLIGKEITEN = 6
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val LINK = Regex("/product/stock-options/([A-Z0-9]+)-([A-Z]+)")
     private val SONDER = Regex("weekly|mini|european|cash|daily", RegexOption.IGNORE_CASE)
 
-    // Suchanfrage nach der ISIN
+    // Search query for the ISIN
     fun suchUrl(isin: String): String = "https://live.euronext.com/en/instrumentSearch/searchJSON?q=" + isin.filter { it.isLetterOrDigit() }
 
-    // Klasse der Standard-Aktienoptionen aus der Antwort der Suche; null, wenn die Euronext keine hat oder die
-    // Antwort unlesbar ist. Wochen-, Mini-, europaeische und Cash-Serien zaehlen nicht, solange es eine normale gibt.
+    // Class of the standard stock options from the search response; null if Euronext has none or the
+    // response is unreadable. Weekly, mini, European and cash series do not count as long as there is a normal one.
     fun klasse(antwort: String): Klasse? {
         val liste = runCatching { json.parseToJsonElement(antwort).jsonArray }.getOrNull() ?: return null
         val treffer = liste.mapNotNull { e ->
@@ -43,7 +43,7 @@ object EuronextOptionen {
         return (normal ?: treffer.firstOrNull())?.first
     }
 
-    // Adresse der Preistabellen und Formularfelder: je Faelligkeit ein Feld md[] im Format 01-MM-JJJJ.
+    // Address of the price tables and form fields: per expiry one field md[] in the format 01-MM-JJJJ.
     fun tabellenUrl(k: Klasse): String = "https://live.euronext.com/en/ajax/submitOptionsForm/stock-options/${k.symbol}/${k.boerse}"
 
     fun formular(jahr: Int, monat: Int, anzahl: Int = FAELLIGKEITEN): List<Pair<String, String>> {
@@ -67,8 +67,8 @@ object EuronextOptionen {
 
     private fun text(s: String): String = s.replace(TAG, "").replace("&nbsp;", " ").trim()
 
-    // Umsatz des Tages (Spalte Day Vol) aller Calls und aller Puts ueber alle gelieferten Faelligkeiten als
-    // Paar (Calls, Puts); null, wenn die Antwort keine Tabelle dieser Art enthaelt.
+    // Volume of the day (column Day Vol) of all calls and all puts across all delivered expiries as a
+    // pair (calls, puts); null if the response contains no table of this kind.
     fun summen(html: String): Pair<Long, Long>? {
         var calls = 0L
         var puts = 0L

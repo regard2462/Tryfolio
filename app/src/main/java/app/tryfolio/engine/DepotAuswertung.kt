@@ -3,22 +3,22 @@ package app.tryfolio.engine
 import java.time.YearMonth
 import kotlin.math.abs
 
-// Kleine Auswertungen fuer Analytics (0.81): groesster Rueckgang mit Beginn, Tief und Erholung, bester und schlechtester
-// Monat, bestes und schlechtestes Geschaeft. Reine Rechnung auf vorhandenen Reihen.
+// Small evaluations for analytics (0.81): largest drawdown with start, low and recovery, best and worst
+// month, best and worst trade. Pure computation on existing series.
 
-// Groesster Rueckgang einer Reihe: vom Hoch (beginn) ueber das Tief (tief) bis zur Erholung (erholt, null solange das alte Hoch
-// nicht wieder erreicht ist). tiefe ist der Abstand zum Hoch als Anteil (negativ).
+// Largest drawdown of a series: from the high (beginn) through the low (tief) to the recovery (erholt, null as long as the old high
+// has not been reached again). tiefe is the distance to the high as a fraction (negative).
 object RueckgangPhase {
 
     data class Phase(val beginn: Long, val tief: Long, val erholt: Long?, val tiefe: Double, val ende: Long) {
         val tageBisTief: Long get() = (tief - beginn) / TAG
-        // Vom Hoch bis zur Erholung, ohne Erholung bis zum Ende der Reihe
+        // From the high to the recovery, without recovery to the end of the series
         val tageGesamt: Long get() = ((erholt ?: ende) - beginn) / TAG
     }
 
     private const val TAG = 86_400_000L
 
-    // Rundungsreste (unter 0,01 Prozent) zaehlen nicht als Rueckgang. null bei weniger als zwei Punkten.
+    // Rounding residues (under 0.01 percent) do not count as a drawdown. null with fewer than two points.
     fun groesster(reihe: List<Pair<Long, Double>>): Phase? {
         val p = reihe.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         if (p.size < 2) return null
@@ -44,7 +44,7 @@ object Monatsextreme {
 
     data class Extreme(val bester: Pair<YearMonth, Double>, val schlechtester: Pair<YearMonth, Double>)
 
-    // Monatsrenditen als Anteil; null unter zwei Monaten (dann waeren bester und schlechtester derselbe).
+    // Monthly returns as a fraction; null below two months (otherwise best and worst would be the same).
     fun auswerten(monate: Map<YearMonth, Double>): Extreme? {
         val m = monate.filterValues { it.isFinite() }
         if (m.size < 2) return null
@@ -58,15 +58,15 @@ object Geschaeftsextreme {
 
     data class Extreme(val bestes: Geschaeftsauswertung.Geschaeft, val schlechtestes: Geschaeftsauswertung.Geschaeft)
 
-    // Bestes und schlechtestes abgeschlossenes Geschaeft nach Ergebnis in Euro; null ohne Gewinn oder ohne Verlust.
+    // Best and worst closed trade by result in euros; null without a gain or without a loss.
     fun auswerten(geschaefte: List<Geschaeftsauswertung.Geschaeft>): Extreme? {
         val b = geschaefte.maxByOrNull { it.euro }?.takeIf { it.euro > 0 } ?: return null
         val s = geschaefte.minByOrNull { it.euro }?.takeIf { it.euro < 0 } ?: return null
         return Extreme(b, s)
     }
 
-    // Mittlerer Gewinn geteilt durch den mittleren Verlust (Betrag). Anders als der Gewinnfaktor (Summe der Gewinne durch
-    // Summe der Verluste) hebt es hervor, wie gross ein Gewinn gegen einen Verlust im Schnitt ist. null ohne beides.
+    // Average gain divided by the average loss (absolute). Unlike the profit factor (sum of gains divided by
+    // sum of losses) it highlights how large a gain is against a loss on average. null without both.
     fun gewinnVerlustVerhaeltnis(v: Risiko.Verkaeufe): Double? {
         val g = v.mittelGewinn ?: return null
         val l = v.mittelVerlust?.let { abs(it) }?.takeIf { it > 0 } ?: return null

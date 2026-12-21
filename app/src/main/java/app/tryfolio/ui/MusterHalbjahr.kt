@@ -16,9 +16,9 @@ import app.tryfolio.i18n.S
 
 internal fun halbjahrText(key: String, vararg w: String): String = HalbjahrTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Halbjahresregel eines Index: mittlere Rendite von November bis April gegen Mai bis Oktober und wie oft der Winter vorn
-// lag; aufgeklappt beide Halbjahre als Balken und der Vergleich „nur im Winter investiert“ gegen „durchgehend investiert“
-// als Rendite pro Jahr (Zeile im Abschnitt „Muster der Vergangenheit“, ui/MusterVergangenheit.kt)
+// Halloween indicator of an index: mean return from November to April versus May to October and how often winter was
+// ahead; expanded, both half-years as bars and the comparison „only invested in winter“ versus „invested throughout“
+// as annual return (row in the „Muster der Vergangenheit“ (patterns of the past) section, ui/MusterVergangenheit.kt)
 @Composable
 internal fun HalbjahrZeile(x: Halbjahr.Index, monat: Int, auf: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant

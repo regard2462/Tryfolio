@@ -1,30 +1,30 @@
 package app.tryfolio.engine
 
-// Gesamtstimmung (seit 5.95): uebergeordnetes Stimmungsbarometer von 0 (extreme Angst) bis 100
-// (extreme Gier) aus allen Stimmungsbarometern und Fruehwarnzeichen der App plus weiteren freien
-// Quellen. Jeder Bestandteil wird vorher auf 0..100 normiert (hoch = Gier); eng verwandte Masse
-// liegen in Gruppen, damit Verwandtes nicht doppelt zaehlt. Fehlende Bestandteile fallen heraus,
-// ihr Gewicht geht an die uebrigen derselben Gruppe; fehlt eine ganze Gruppe, werden die
-// Gruppengewichte der uebrigen Gruppen auf 100 % hochgerechnet. Keine Empfehlung.
+// Overall sentiment (since 5.95): higher-level sentiment barometer from 0 (extreme fear) to 100
+// (extreme greed) from all sentiment barometers and early warning signs of the app plus further free
+// sources. Each component is first normalized to 0..100 (high = greed); closely related measures
+// are in groups so that related ones do not count twice. Missing components drop out,
+// their weight goes to the others of the same group; if a whole group is missing, the
+// group weights of the other groups are scaled up to 100 %. No recommendation.
 object Gesamtstimmung {
 
-    // Art der Normierung eines Bestandteils auf 0..100
+    // type of normalization of a component to 0..100
     enum class Art { PERZENTIL, SPANNE, GRENZEN, FERTIG, AMPEL }
 
-    // Ein Bestandteil mit Gewicht relativ zu den anderen Mitgliedern seiner Gruppe
+    // a component with weight relative to the other members of its group
     data class Mitglied(val schluessel: String, val gewicht: Double, val art: Art)
 
-    // Gruppe eng verwandter Masse; Gewicht in Prozent, alle Gruppengewichte zusammen ergeben 100
+    // group of closely related measures; weight in percent, all group weights together add up to 100
     data class Gruppe(val schluessel: String, val gewicht: Double, val mitglieder: List<Mitglied>)
 
-    // Begruendung der Gewichte: Schwankung am hoechsten, Optionspreise reagieren taeglich und gelten
-    // als das verlaesslichste kurzfristige Angstmass; VIX, Terminstruktur, VVIX und MOVE haengen eng
-    // zusammen, darum eine Gruppe. Kurs, Breite und Kredit je hoch: taeglich, lange Geschichte, je
-    // eigene Seite des Marktes. CNN nur 10, weil der Index sich mit Kurs, Breite, Schwankung,
-    // Optionen, Kredit und sicheren Haefen ueberschneidet. Umfrage 10 als einzige direkte Befragung
-    // von Anlegern. Positionierung wochenweise und traege, Netz laut und wenig aussagekraeftig,
-    // Krypto ein eigener Markt, Konjunktur langsam und eher Wirtschaft als Boerse, Hebel nur
-    // vierteljaehrlich und verzoegert.
+    // Reasons for the weights: volatility highest, option prices react daily and are considered
+    // the most reliable short-term measure of fear; VIX, term structure, VVIX and MOVE are closely
+    // connected, hence one group. Price, breadth and credit each high: daily, long history, each
+    // its own side of the market. CNN only 10 because the index overlaps with price, breadth, volatility,
+    // options, credit and safe havens. Survey 10 as the only direct poll
+    // of investors. Positioning weekly and sluggish, web noisy and not very meaningful,
+    // crypto its own market, economy slow and more about the economy than the stock market, leverage only
+    // quarterly and delayed.
     val GRUPPEN = listOf(
         Gruppe("schwankung", 14.0, listOf(
             Mitglied("vix", 3.0, Art.PERZENTIL), Mitglied("vix_struktur", 2.0, Art.PERZENTIL),
@@ -50,30 +50,30 @@ object Gesamtstimmung {
             Mitglied("sahm", 1.0, Art.GRENZEN))),
         Gruppe("hebel", 2.0, listOf(Mitglied("margin", 1.0, Art.GRENZEN))))
 
-    // Alle Schluessel in Anzeigereihenfolge
+    // all keys in display order
     val ALLE: List<String> = GRUPPEN.flatMap { g -> g.mitglieder.map { it.schluessel } }
 
-    // Gruppe eines Schluessels, null wenn unbekannt
+    // group of a key, null if unknown
     fun gruppeVon(schluessel: String): String? {
         for (g in GRUPPEN) if (g.mitglieder.any { it.schluessel == schluessel }) return g.schluessel
         return null
     }
 
-    // Normierungsart eines Schluessels, null wenn unbekannt
+    // normalization type of a key, null if unknown
     fun artVon(schluessel: String): Art? {
         for (g in GRUPPEN) for (m in g.mitglieder) if (m.schluessel == schluessel) return m.art
         return null
     }
 
-    // Eingang eines Bestandteils: normierter Wert 0..100, Rohwert in seiner Einheit, Stand in ms
+    // input of a component: normalized value 0..100, raw value in its unit, data date in ms
     data class Wert(val wert: Double, val roh: Double? = null, val stand: Long = 0L, val roh2: Double? = null)
 
-    // Bestandteil im Ergebnis mit tatsaechlichem Anteil am Gesamtwert (alle zusammen ergeben 1)
+    // component in the result with actual share of the overall value (all together add up to 1)
     data class Bestandteil(
         val schluessel: String, val gruppe: String, val art: Art, val wert: Double,
         val roh: Double?, val roh2: Double?, val stand: Long, val anteil: Double)
 
-    // Gesamtergebnis; gruppen sind Gruppenanteile, fehlen die Schluessel ohne Daten
+    // overall result; gruppen are group shares, the keys without data are missing
     data class Ergebnis(
         val wert: Double, val stufe: Stimmungsbarometer.Stufe, val teile: List<Bestandteil>,
         val fehlen: List<String>, val gruppen: List<Pair<String, Double>>, val stand: Long) {
@@ -81,16 +81,16 @@ object Gesamtstimmung {
         val moeglich: Int get() = teile.size + fehlen.size
     }
 
-    // Weniger Bestandteile oder Gruppen geben kein Ergebnis
+    // fewer components or groups give no result
     const val MINDESTENS = 3
     const val MINDESTENS_GRUPPEN = 2
-    // Mindestsumme der Gruppengewichte mit Daten, sonst koennten wenige langsame Teile allein einen Gesamtwert ergeben
+    // minimum sum of the group weights with data, otherwise a few slow parts alone could yield an overall value
     const val MINDEST_GEWICHT = 30.0
 
-    // Gesamtwert aus allen vorhandenen Bestandteilen. Unbekannte und nicht endliche Werte zaehlen
-    // als fehlend, Werte werden auf 0..100 begrenzt. Das Gewicht fehlender Mitglieder geht an die
-    // uebrigen der Gruppe, das fehlender Gruppen an die uebrigen Gruppen. teile und gruppen sind
-    // nach Anteil absteigend sortiert, bei Gleichstand in Anzeige- bzw. Gruppenreihenfolge.
+    // overall value from all available components. Unknown and non-finite values count
+    // as missing, values are limited to 0..100. The weight of missing members goes to the
+    // others of the group, that of missing groups to the other groups. teile and gruppen are
+    // sorted by share descending, on a tie in display or group order.
     fun rechnen(werte: Map<String, Wert>): Ergebnis? {
         val vorh = LinkedHashMap<String, Wert>()
         for (s in ALLE) {
@@ -128,11 +128,11 @@ object Gesamtstimmung {
             teile.maxOf { it.stand })
     }
 
-    // ---- Normierung
+    // ---- Normalization
 
-    // Rang des letzten Werts unter den letzten fenster Werten (mit ihm selbst), mal 100. Bei gier
-    // zaehlt der Anteil kleiner oder gleich dem letzten, sonst groesser oder gleich. Nicht endliche
-    // Werte fallen vorher weg; weniger als mindestens Werte geben null.
+    // rank of the last value among the last fenster values (including itself), times 100. With gier
+    // the share less than or equal to the last counts, otherwise greater than or equal. Non-finite
+    // values are dropped beforehand; fewer than mindestens values give null.
     fun perzentil(reihe: List<Double>, gier: Boolean, fenster: Int = 260, mindestens: Int = 20): Double? {
         val werte = reihe.filter { it.isFinite() }.takeLast(fenster)
         if (werte.size < mindestens) return null
@@ -141,29 +141,29 @@ object Gesamtstimmung {
         return 100.0 * treffer / werte.size
     }
 
-    // Linear zwischen angst (0) und gier (100), beidseitig begrenzt. angst darf ueber gier liegen,
-    // dann faellt die Skala; angst gleich gier gibt 50.
+    // linear between angst (0) and gier (100), limited on both sides. angst may be above gier,
+    // then the scale falls; angst equal to gier gives 50.
     fun grenzen(x: Double, angst: Double, gier: Double): Double =
         if (angst == gier) 50.0 else ((x - angst) / (gier - angst) * 100.0).coerceIn(0.0, 100.0)
 
-    // Ampel als Wert: Gruen 70, Gelb 40, Rot 20
+    // traffic light as a value: green 70, yellow 40, red 20
     fun ampel(a: Fruehwarnung.Ampel): Double = when (a) {
         Fruehwarnung.Ampel.GRUEN -> 70.0
         Fruehwarnung.Ampel.GELB -> 40.0
         Fruehwarnung.Ampel.ROT -> 20.0
     }
 
-    // Zeitreihe als Bestandteil: Perzentil der Werte, roh = letzter Wert, Stand = letzte Zeit
+    // time series as a component: percentile of the values, roh = last value, stand = last time
     fun ausReihe(reihe: List<Pair<Long, Double>>, gier: Boolean, fenster: Int = 260, mindestens: Int = 20): Wert? {
         val letzte = reihe.lastOrNull() ?: return null
         val p = perzentil(reihe.map { it.second }, gier, fenster, mindestens) ?: return null
         return Wert(p, letzte.second, letzte.first)
     }
 
-    // Fruehwarnzeichen als Bestandteil, Schluessel bleibt; roh = z.wert, Stand = letzte Verlaufszeit.
-    // VIX_STRUKTUR, STRESS (Wochenwerte, zwei Jahre) und HOCHZINS (Tageswerte, zwei Jahre) als
-    // Angst-Perzentil, die Trends als Gier-Perzentil, Zinskurve als Ampel, Sahm mit festen Grenzen.
-    // Alles andere (auch VIX, der kommt aus dem Schwankungsbarometer) gibt null.
+    // early warning sign as a component, the key stays; roh = z.wert, stand = last history time.
+    // VIX_STRUKTUR, STRESS (weekly values, two years) and HOCHZINS (daily values, two years) as
+    // fear percentile, the trends as greed percentile, yield curve as traffic light, Sahm with fixed limits.
+    // Everything else (also VIX, which comes from the volatility barometer) gives null.
     fun ausZeichen(z: Fruehwarnung.Zeichen): Pair<String, Wert>? {
         val stand = z.verlauf.lastOrNull()?.first ?: 0L
         fun p(gier: Boolean, fenster: Int = 260, mindestens: Int = 20): Double? =
@@ -179,15 +179,15 @@ object Gesamtstimmung {
         }
     }
 
-    // ---- Marktbreite
+    // ---- Market breadth
 
-    // Kurslage eines S&P-500-Werts; null oder kleiner gleich 0 heisst unbekannt
+    // price position of an S&P 500 security; null or less than or equal to 0 means unknown
     data class Kurslage(val kurs: Double, val linie200: Double?, val hoch52: Double?, val tief52: Double?)
 
-    // Zaehlung ueber mehrere Kurslagen; nur Werte mit kurs ueber 0 zaehlen
+    // count over several price positions; only securities with kurs above 0 count
     data class Breite(val ueber200: Int, val mitLinie: Int, val hochs: Int, val tiefs: Int, val mitSpanne: Int)
 
-    // Hoch heisst hoechstens 3 % unter dem 52-Wochen-Hoch, tief hoechstens 3 % ueber dem -Tief
+    // high means at most 3 % below the 52-week high, low at most 3 % above the low
     fun breite(lagen: List<Kurslage>): Breite {
         var ueber200 = 0; var mitLinie = 0; var hochs = 0; var tiefs = 0; var mitSpanne = 0
         for (l in lagen) {
@@ -208,31 +208,31 @@ object Gesamtstimmung {
         return Breite(ueber200, mitLinie, hochs, tiefs, mitSpanne)
     }
 
-    // Anteil ueber der 200-Tage-Linie, 20 % gilt als Angst (0) und 80 % als Gier (100); mindestens ist die kleinste Zahl Werte mit Linie
+    // share above the 200-day line, 20 % counts as fear (0) and 80 % as greed (100); mindestens is the smallest number of securities with a line
     fun breite200(b: Breite, stand: Long, mindestens: Int = 100): Wert? {
         if (b.mitLinie < mindestens) return null
         val anteil = 100.0 * b.ueber200 / b.mitLinie
         return Wert(grenzen(anteil, 20.0, 80.0), anteil, stand)
     }
 
-    // Hochs minus Tiefs in Prozent aller Werte mit Spanne, feste Grenzen: -30 % ergeben 0 und +30 % ergeben 100.
-    // Ein Verhaeltnis Hochs zu Hochs plus Tiefs laege im steigenden Markt fast immer bei Gier, weil Tiefs dann selten sind.
+    // highs minus lows in percent of all securities with a range, fixed limits: -30 % gives 0 and +30 % gives 100.
+    // A ratio of highs to highs plus lows would almost always be at greed in a rising market because lows are then rare.
     fun hochTief(b: Breite, stand: Long, mindestens: Int = 100): Wert? {
         if (b.mitSpanne < mindestens) return null
         return Wert(grenzen(100.0 * (b.hochs - b.tiefs) / b.mitSpanne, -30.0, 30.0), b.hochs.toDouble(), stand, b.tiefs.toDouble())
     }
 
-    // ---- Weitere Quellen
+    // ---- Further sources
 
-    // Seite der Verbraucherbefragung der University of Michigan bei FRED, fuer die Quellenzeile mit Link
+    // page of the University of Michigan consumer survey at FRED, for the source line with link
     const val UMICH_SEITE = "https://fred.stlouisfed.org/series/UMCSENT"
 
-    // Margin-Kredite: Wachstum gegen Vorjahr, -20 % gilt als Angst (0) und +30 % als Gier (100);
-    // Stand ist in Tagen seit 1970 und wird zu Millisekunden.
+    // margin debt: growth against the previous year, -20 % counts as fear (0) and +30 % as greed (100);
+    // stand is in days since 1970 and becomes milliseconds.
     fun margin(m: Ersatzquellen.Margin): Wert =
         Wert(grenzen(m.wachstum, -20.0, 30.0), m.wachstum, m.stand * 86_400_000L)
 
-    // Alle Eingaben aus den vorhandenen Barometern, Zeichen und Positionen; zusatz kommt unveraendert dazu
+    // all inputs from the existing barometers, signs and positions; zusatz is added unchanged
     fun eingaben(
         cnn: Stimmungsbarometer.Barometer?, aktien: Stimmungsbarometer.Barometer?, vix: Stimmungsbarometer.Barometer?,
         sicher: Stimmungsbarometer.Barometer?, aaii: Stimmungsbarometer.Barometer?, krypto: Stimmungsbarometer.Barometer?,
@@ -241,7 +241,7 @@ object Gesamtstimmung {
     ): Map<String, Wert> {
         val aus = LinkedHashMap<String, Wert>()
         cnn?.let { aus["cnn"] = Wert(it.wert, it.wert, it.stand) }
-        // Eigener Aktienindex: Schwung und Breite als eigene Bestandteile
+        // own stock index: momentum and breadth as separate components
         aktien?.let { b ->
             b.teile.firstOrNull { it.schluessel == "momentum" }?.let { aus["momentum"] = Wert(it.wert, null, b.stand) }
             b.teile.firstOrNull { it.schluessel == "breite" }?.let { aus["rsp"] = Wert(it.wert, null, b.stand) }
@@ -250,7 +250,7 @@ object Gesamtstimmung {
         sicher?.let { aus["sicher"] = Wert(it.wert, it.teile.firstOrNull()?.wert, it.stand) }
         aaii?.let { aus["aaii"] = Wert(it.wert, it.wert, it.stand) }
         krypto?.let { aus["krypto"] = Wert(it.wert, it.wert, it.stand) }
-        // WSB nur bei klarer Lage, sonst waere der Wert geraten
+        // WSB only in a clear situation, otherwise the value would be guessed
         if (wsb != null && wsb.lage?.unklar != true)
             aus["wsb"] = Wert(wsb.barometer.wert, wsb.barometer.wert, wsb.barometer.stand)
         sorgen?.let { aus["sorgen"] = Wert(it.wert, null, it.stand) }

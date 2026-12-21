@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Verlauf der Reddit-Erwaehnungen: Tage mitschreiben, Woche bis Jahr zusammenzaehlen, Kuerzel zuordnen.
+// History of Reddit mentions: record days, add up week to year, assign tickers.
 class TrendverlaufTest {
 
     private val q = "all-stocks"
@@ -17,7 +17,7 @@ class TrendverlaufTest {
     fun vortagKommtGleichMitUndHeuteZaehltDieGroessteZahl() {
         var a = Trendverlauf.eintragen(Archiv(), q, 100, listOf(Messung("GME", "GameStop", 50, 30)))
         assertEquals(mapOf(99L to mapOf("GME" to 30), 100L to mapOf("GME" to 50)), a.tage[q])
-        // Spaeter am selben Tag: weniger Erwaehnungen aendern nichts, mehr ersetzen; der Vortag bleibt
+        // Later on the same day: fewer mentions change nothing, more replace; the previous day stays
         a = Trendverlauf.eintragen(a, q, 100, listOf(Messung("GME", "GameStop", 40, 99)))
         assertEquals(50, a.tage[q]!![100]!!["GME"])
         assertEquals(30, a.tage[q]!![99]!!["GME"])
@@ -33,7 +33,7 @@ class TrendverlaufTest {
         assertEquals(mapOf("BTC" to 5), a.tage["all-crypto"]!![1])
         a = Trendverlauf.eintragen(a, "all-crypto", 1 + Trendverlauf.AUFBEWAHREN_TAGE.toLong(), listOf(Messung("ETH.X", "Ethereum", 3, null)))
         assertFalse(a.tage["all-crypto"]!!.containsKey(1))
-        // Namen ohne Eintrag fallen mit weg
+        // Names without entry are dropped too
         assertNull(a.namen["BTC"])
         assertEquals("Ethereum", a.namen["ETH"])
     }
@@ -64,10 +64,10 @@ class TrendverlaufTest {
         assertEquals("AAPL", Trendverlauf.kuerzelFuer("AAPL", "Apple", namen))
         assertEquals("BTC", Trendverlauf.kuerzelFuer("BTC-EUR", "Bitcoin", namen))
         assertEquals("SAP", Trendverlauf.kuerzelFuer("SAP.DE", "SAP", namen))
-        // Gleiches Kuerzel, andere Firma
+        // Same ticker, different company
         assertNull(Trendverlauf.kuerzelFuer("RHM.DE", "Siemens Healthineers", namen))
         assertNull(Trendverlauf.kuerzelFuer("ALV.DE", "Allianz", namen))
-        // Indizes, Waehrungen und Aktiengattungen nicht
+        // Indices, currencies and share classes not
         assertNull(Trendverlauf.kuerzelFuer("^GDAXI", "DAX", namen))
         assertNull(Trendverlauf.kuerzelFuer("EURUSD=X", "EUR/USD", namen))
         assertNull(Trendverlauf.kuerzelFuer("BRK-B", "Berkshire Hathaway", namen))

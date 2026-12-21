@@ -44,7 +44,7 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.Korrektur081Texte
 import app.tryfolio.i18n.S
 
-// Ergebnis der Einrichtung; das Startguthaben in Euro, wie die App bucht.
+// Result of the setup; the starting balance in euros, as the app books it.
 data class Einrichtung(
     val name: String,
     val kapitalEuro: Double,
@@ -55,15 +55,15 @@ data class Einrichtung(
     val handelBis: Int,
 )
 
-// Betrag auf eine Ziffer gerundet, damit Startguthaben in jeder Waehrung glatt aussehen (58.000 -> 60.000).
+// Amount rounded to one digit so that starting balances look even in every currency (58.000 -> 60.000).
 internal fun glatt(v: Double): Double {
     if (v <= 0) return v
     val stelle = Math.pow(10.0, Math.floor(Math.log10(v)))
     return Math.round(v / stelle) * stelle
 }
 
-// Erster Start: Sprache, Name, Land (Vorschlag nach der Zeitzone), Waehrung, Handelszeiten und Startguthaben.
-// kurse: Wechselkurse je Euro fuer das Startguthaben in der gewaehlten Waehrung; ohne Kurs in Euro.
+// First start: language, name, country (suggestion by time zone), currency, trading hours and starting balance.
+// kurse: exchange rates per euro for the starting balance in the selected currency; without a rate in euros.
 @Composable
 fun Onboarding(
     kurse: Map<String, Double> = emptyMap(),
@@ -137,7 +137,7 @@ fun Onboarding(
                     Text(S.startCapital, style = MaterialTheme.typography.headlineLarge)
                     Text(S.startCapitalText, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 28.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Betraege in der gewaehlten Waehrung, glatt gerundet; gebucht wird der Gegenwert in Euro
+                        // Amounts in the selected currency, rounded evenly; the euro equivalent is booked
                         val kurs = if (waehrung == "EUR") 1.0 else kurse[waehrung]?.takeIf { it > 0 }
                         listOf(1_000.0, 10_000.0, 50_000.0, 100_000.0).forEach { v ->
                             val active = capital == v
@@ -166,7 +166,7 @@ fun Onboarding(
                 }
             }
         }
-        // Zurueck und Weiter stehen in jedem Schritt an derselben Stelle am unteren Rand. Ist Weiter grau, steht der Grund darueber.
+        // Back and Next are at the same place at the bottom edge in every step. If Next is gray, the reason is shown above it.
         Weiter(
             Modifier.align(Alignment.BottomCenter).imePadding(),
             onBack = if (step > 0) ({ step -= 1 }) else null,
@@ -184,7 +184,7 @@ fun Onboarding(
     }
 }
 
-// Wahl von Logofarbe, Logoform und Trennlinien, je zwei Karten mit kleiner Vorschau; die Auswahl gilt sofort.
+// Choice of logo color, logo shape and dividers, two cards each with a small preview; the selection applies immediately.
 @Composable
 internal fun DarstellungWahl(
     beispielWerte: List<Pair<String, String>>,
@@ -215,7 +215,7 @@ internal fun DarstellungWahl(
                         thickness = 1.5.dp,
                         color = if (i == 0) MaterialTheme.colorScheme.outline.copy(alpha = 0.5f) else androidx.compose.ui.graphics.Color.Transparent,
                     )
-                    // Zwei Zeilen passen ganz in die 44 dp hohe Vorschau
+                    // Two lines fit fully into the 44 dp high preview
                     Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         DarstellungLogo(b, size = 16, farbig = farbig, rund = rund, ohneHintergrund = entfernen)
                         Text(b.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
@@ -226,8 +226,8 @@ internal fun DarstellungWahl(
     }
 }
 
-// Titel und zwei Wahlkarten nebeneinander; die gewaehlte Karte hat einen Rahmen in Textfarbe.
-// Mehr als zwei Optionen stehen in Reihen zu je zwei Karten.
+// Title and two choice cards side by side; the selected card has a frame in the text color.
+// More than two options are placed in rows of two cards each.
 @Composable
 internal fun WahlGruppe(titel: String, optionen: List<String>, gewaehlt: Int, onWahl: (Int) -> Unit, vorschau: @Composable (Int) -> Unit) {
     Column {
@@ -255,7 +255,7 @@ internal fun WahlGruppe(titel: String, optionen: List<String>, gewaehlt: Int, on
     }
 }
 
-// Zurueck und Weiter am unteren Rand der Einrichtung.
+// Back and Next at the bottom edge of the setup.
 @Composable
 private fun Weiter(modifier: Modifier, onBack: (() -> Unit)?, weiter: String, aktiv: Boolean, grund: String?, onNext: () -> Unit) {
     Column(
@@ -270,7 +270,7 @@ private fun Weiter(modifier: Modifier, onBack: (() -> Unit)?, weiter: String, ak
     }
 }
 
-// Einrichtung mit den Wechselkursen der App; am Ende bucht AppState.einrichten Startguthaben und Einstellungen.
+// Setup with the app's exchange rates; at the end AppState.einrichten books starting balance and settings.
 @Composable
 fun EinrichtungSeite(state: AppState, onLanguage: (Lang) -> Unit) {
     val kurse by state.market.fxKurse.collectAsStateWithLifecycle()

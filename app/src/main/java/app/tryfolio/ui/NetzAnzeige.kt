@@ -7,8 +7,8 @@ import app.tryfolio.engine.NetzBasis
 import app.tryfolio.i18n.NetzTexte
 import java.time.LocalDate
 
-// Darstellung der Verflechtungen: Namen, Betraege, Art und Farbe, Texte der Kernaussagen. Gemeinsam fuer die Karte auf der
-// Wertpapierseite und die Vollbildansicht des Netzes.
+// Display of the interconnections: names, amounts, kind and colour, texts of the core statements. Shared by the card on the
+// security page and the full-screen view of the network.
 internal object NetzAnzeige {
 
     fun deutsch(): Boolean = istDeutsch()
@@ -17,22 +17,22 @@ internal object NetzAnzeige {
 
     fun heute(): String = LocalDate.now().toString()
 
-    // Datum JJJJ-MM-TT in der Form der App
+    // Date YYYY-MM-DD in the app's format
     fun datum(s: String): String = runCatching { Fmt.date(LocalDate.parse(s.take(10)).toEpochDay() * 86_400_000L) }.getOrDefault(s)
 
     fun artName(a: Netz.Art): String = NetzTexte.t("art." + a.schluessel)
 
-    // Index und Branche des Basisnetzes heissen Zugehoerigkeit, nicht Beteiligung
+    // Index and industry of the base network are called affiliation, not holding
     fun artName(k: Netz.Kante): String = if (NetzBasis.istZugehoerigkeit(k)) NetzTexte.t("zugehoerig") else artName(k.art)
 
     fun gruppeName(g: Netz.Gruppe): String = NetzTexte.t("gruppe." + g.name)
 
     fun statusName(k: Netz.Kante): String = NetzTexte.t("status." + k.status.schluessel)
 
-    // Rolle der Kante aus Sicht eines Knotens (Beteiligung oder Halter, Tochter oder Mutter ...)
+    // Role of the edge from a node's point of view (holding or holder, subsidiary or parent ...)
     fun rolle(k: Netz.Kante, aus: String): String = if (NetzBasis.istZugehoerigkeit(k)) NetzTexte.t("zugehoerig") else NetzTexte.t("r." + k.art.schluessel + (if (k.von == aus) ".aus" else ".ein"))
 
-    // Farben je Gruppe: unterscheidbar und dezent
+    // Colours per group: distinguishable and subtle
     fun farbe(g: Netz.Gruppe): Color = when (g) {
         Netz.Gruppe.LIEFERUNG -> Color(0xFF5B95FF)
         Netz.Gruppe.BETEILIGUNG -> Color(0xFF3FB68B)
@@ -44,7 +44,7 @@ internal object NetzAnzeige {
 
     fun farbe(a: Netz.Art): Color = farbe(a.gruppe)
 
-    // Betraege ohne unnoetige Nachkommastellen: "30 Mrd. $", "2,5 Mrd. $" statt "30,00" und "2,50"
+    // Amounts without unnecessary decimal places: "30 Mrd. $", "2,5 Mrd. $" instead of "30,00" and "2,50"
     private val NULLEN_ENDE = Regex("(?<=\\d)[.,]00(?!\\d)")
     private val NULL_ENDE = Regex("(?<=\\d[.,]\\d)0(?!\\d)")
     internal fun kurz(s: String): String = s.replace(NULLEN_ENDE, "").replace(NULL_ENDE, "")
@@ -53,7 +53,7 @@ internal object NetzAnzeige {
 
     private fun zahl(w: Double): String = Fmt.num(w, if (w % 1.0 == 0.0) 0 else if (w < 10) 2 else 1)
 
-    // Kurzer Betrag einer Kante ("30 Mrd. USD", "10 GW", "27,4 % der Stimmen"); null ohne Umfang. "bis" bei Hoechstzusagen.
+    // Short amount of an edge ("30 Mrd. USD", "10 GW", "27,4 % der Stimmen" (of votes)); null without a size. "bis" (up to) for maximum commitments.
     fun umfangText(u: Netz.Umfang?): String? {
         u ?: return null
         val roh = when (u.einheit) {
@@ -69,10 +69,10 @@ internal object NetzAnzeige {
         return if (u.hoechstens) NetzTexte.t("bis", roh) else roh
     }
 
-    // Tochter-Linien tragen keine Beschriftung im Netz (Farbe zeigt die Art, Art und Stufe stehen im Blatt der Kante)
+    // Subsidiary lines carry no label in the network (colour shows the kind, kind and level are in the edge's sheet)
     fun beschriftet(k: Netz.Kante): Boolean = k.art != Netz.Art.TOCHTER
 
-    // Text einer Kante im Netz: Art und Betrag
+    // Text of an edge in the network: kind and amount
     fun kantenText(k: Netz.Kante): String = listOfNotNull(artName(k.art), umfangText(k.umfang)).joinToString(" ")
 
     fun hinweis(k: Netz.Kante): String? = (if (deutsch()) k.hinweis else k.hinweisEn ?: k.hinweis)
@@ -81,7 +81,7 @@ internal object NetzAnzeige {
 
     fun teil(key: String): String = NetzTexte.t("teil.$key").ifEmpty { key }
 
-    // Aufzaehlung: bis zu drei Namen, sonst "N Firmen"
+    // Enumeration: up to three names, otherwise "N Firmen" (N companies)
     fun namen(g: Netz.Graph, ids: List<String>): String {
         val n = ids.map { name(g, it) }
         return when {
@@ -97,12 +97,12 @@ internal object NetzAnzeige {
         if (usd > 0) usd(usd) else null, if (eur > 0) eur(eur) else null,
     ).joinToString(" " + undWort() + " ")
 
-    // Kernaussage kurz fuer die eingeklappte Zeile: Kreislaeufe nur mit den Namen, alle anderen Saetze sind schon kurz
+    // Short core statement for the collapsed row: cycles only with the names, all other sentences are already short
     fun aussageKurz(g: Netz.Graph, a: NetzAussagen.Aussage): String =
         if (a.typ == NetzAussagen.Typ.KREISLAUF) NetzTexte.t(if (a.bedingt) "kreis.kurz.bedingt" else "kreis.name", a.knoten.joinToString(", ") { name(g, it) })
         else aussage(g, a)
 
-    // Satz zu einer Kernaussage in der App-Sprache
+    // Sentence for a key statement in the app language
     fun aussage(g: Netz.Graph, a: NetzAussagen.Aussage): String {
         return when (a.typ) {
             NetzAussagen.Typ.KREISLAUF -> {

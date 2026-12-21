@@ -22,9 +22,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 
-// Balken je Zeitraum (Jahr oder Quartal) auf einer Skala ab null, Bezeichnung unter dem Balken, so viele wie ohne Beruehrung
-// passen; die Zahl steht ueber dem Balken (wo sie in die Spalte passt, erster und letzter immer), der juengste in der Akzentfarbe. Ein Tipp oder Ziehen zeigt Name und Wert des
-// Balkens unter dem Finger. Gleiche Gestaltung wie MitarbeiterBalken, mit freien Bezeichnungen statt Jahreszahlen.
+// Bars per period (year or quarter) on a scale from zero, label below the bar, as many as fit without touching;
+// the number is above the bar (where it fits into the column, first and last always), the latest in the accent color. A tap or drag shows name and value of the
+// bar under the finger. Same design as MitarbeiterBalken, with free labels instead of year numbers.
 @Composable
 internal fun FirmaBalken(werte: List<Pair<String, Double>>, format: (Double) -> String) {
     val n = werte.size
@@ -60,7 +60,7 @@ internal fun FirmaBalken(werte: List<Pair<String, Double>>, format: (Double) -> 
             if (v > 0) drawRoundRect(farbe, Offset(mitte(i) - breite / 2, yv), Size(breite, boden - yv), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
         }
         drawLine(grund, Offset(0f, boden), Offset(size.width, boden), strokeWidth = 1.dp.toPx())
-        // Bezeichnungen: jede k-te, vom letzten Balken rueckwaerts, damit die letzte immer steht
+        // Labels: every k-th, backwards from the last bar, so that the last one is always there
         val bezBreite = werte.maxOf { messer.measure(it.first, klein).size.width } + 6.dp.toPx()
         val schritt = ceil(bezBreite / spalte).toInt().coerceAtLeast(1)
         for (i in n - 1 downTo 0 step schritt) {
@@ -68,10 +68,10 @@ internal fun FirmaBalken(werte: List<Pair<String, Double>>, format: (Double) -> 
         }
         val g = gewaehlt
         if (g == null) {
-            // Zahl ueber jedem Balken, dessen Zahl in die Spalte passt (so beruehren sich Nachbarn nie); erster und letzter
-            // Wert stehen immer da, auch wenn die Zahl breiter ist als die Spalte.
-            // Eine Zahl, die breiter ist als ihre Spalte (erster, letzter), darf keinen Nachbarbalken und keine andere Zahl
-            // ueberdecken: sie rutscht ueber den hoeheren Nachbarbalken, und wo dafuer kein Platz ist, entfaellt sie (Tipp zeigt sie).
+            // Number above every bar whose number fits into the column (so neighbors never touch); first and last
+            // values are always there, even if the number is wider than the column.
+            // A number that is wider than its column (first, last) must not cover a neighboring bar or another
+            // number: it slides over the taller neighboring bar, and where there is no room for that, it is dropped (tap shows it).
             val belegt = ArrayList<androidx.compose.ui.geometry.Rect>()
             for (i in 0 until n) {
                 val v = werte[i].second
@@ -102,7 +102,7 @@ internal fun FirmaBalken(werte: List<Pair<String, Double>>, format: (Double) -> 
     }
 }
 
-// Text um die Mitte herum, nie ueber den Rand der Zeichenflaeche hinaus
+// Text around the center, never beyond the edge of the drawing area
 private fun DrawScope.beschriften(messer: TextMeasurer, text: String, stil: TextStyle, mitteX: Float, oben: Float) {
     val m = messer.measure(text, stil)
     drawText(m, topLeft = Offset((mitteX - m.size.width / 2).coerceIn(0f, (size.width - m.size.width).coerceAtLeast(0f)), oben))

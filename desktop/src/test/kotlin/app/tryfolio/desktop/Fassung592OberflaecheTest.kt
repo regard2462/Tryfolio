@@ -10,13 +10,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// Fassung 5.92 ohne Fenster: Regierung mit Bildern und Vermoegen des Praesidenten, Seite einer Abgeordneten mit
-// Partei, Ausschuessen und PDFs, Rangliste mit Reitern, Filter der Insiderliste und auffaellige Wetten erfolgreicher
-// Polymarket-Haendler. Daten echt aus dem Netz; Bilder und Ablauf (fassung592.txt) unter build/testbilder.
+// Version 5.92 without a window: government with pictures and the President's wealth, page of a member of parliament with
+// party, committees and PDFs, ranking with tabs, filter of the insider list and conspicuous bets of successful
+// Polymarket traders. Real data from the network; images and sequence (fassung592.txt) under build/testbilder.
 @OptIn(ExperimentalTestApi::class)
 class Fassung592OberflaecheTest : RundgangBasis("fassung592.txt") {
 
-    // Kachel direkt oder hinter „Mehr“.
+    // Tile directly or behind „Mehr“ (more).
     private fun androidx.compose.ui.test.DesktopComposeUiTest.kachel(titel: String) {
         val direkt = da(titel)
         val kachel = if (direkt) titel else S.more
@@ -33,7 +33,7 @@ class Fassung592OberflaecheTest : RundgangBasis("fassung592.txt") {
         kachel(S.copyTitle)
         assertTrue("Copytrading", warteText(S.copyLatestTrades, ms = 60_000))
 
-        // Regierung: Praesident mit Vermoegen, weitere Mitglieder mit Bild
+        // Government: President with wealth, further members with picture
         tippe(S.copyGovernment)
         warte(90_000) { da("Scott Bessent") }
         zeit(5000)
@@ -43,7 +43,7 @@ class Fassung592OberflaecheTest : RundgangBasis("fassung592.txt") {
         zeit(3000)
         foto("p5-1b-regierung-unten")
 
-        // Abgeordnete: Partei, Staat, Ausschuesse, Meldungen als PDF
+        // Members of parliament: party, state, committees, filings as PDF
         tippe(S.copyCongress)
         zeit(1500)
         onAllNodes(hasSetTextAction())[0].performTextInput("Gottheimer")
@@ -63,7 +63,7 @@ class Fassung592OberflaecheTest : RundgangBasis("fassung592.txt") {
         onAllNodes(hasSetTextAction())[0].performTextClearance()
         zeit(1000)
 
-        // Rangliste: Reiter, gespeicherter Stand
+        // Ranking: tabs, saved state
         rolleZu(S.rgTitel, S.copyLatestTrades)
         tippe(S.rgTitel)
         val fertig = warte(600_000) { da(" Pkt.", teil = true) }
@@ -75,7 +75,7 @@ class Fassung592OberflaecheTest : RundgangBasis("fassung592.txt") {
         foto("p5-3b-rangliste-vermoegen")
         escape()
 
-        // Insider: Filterblatt
+        // Insider: filter sheet
         tippe(S.copyExecutives)
         if (warte(60_000) { da(S.filterTitle) }) {
             tippe(S.filterTitle)
@@ -85,7 +85,7 @@ class Fassung592OberflaecheTest : RundgangBasis("fassung592.txt") {
         }
         escape()
 
-        // Prognosemaerkte: auffaellige Wetten erfolgreicher Haendler
+        // Prediction markets: conspicuous bets of successful traders
         kachel(S.pmTitle)
         tippe(S.pmGross)
         zeit(1500)

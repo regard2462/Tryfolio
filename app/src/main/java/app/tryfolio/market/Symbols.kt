@@ -3,9 +3,9 @@ package app.tryfolio.market
 import app.tryfolio.data.AssetType
 import app.tryfolio.data.Instrument
 
-// Die Symbole folgen der Schreibweise von Yahoo Finance:
-// Xetra-Werte enden auf .DE, Kryptowerte auf -EUR, US-Werte stehen ohne Zusatz.
-// Branchen stehen als englische Schluessel in der Schreibweise von Yahoo und werden uebersetzt.
+// The symbols follow Yahoo Finance's spelling:
+// Xetra securities end in .DE, cryptocurrencies in -EUR, US securities have no suffix.
+// Sectors are stored as English keys in Yahoo's spelling and are translated.
 object Symbols {
 
     val dax = listOf(
@@ -85,17 +85,17 @@ object Symbols {
 
     val all: List<Instrument> = dax + usa + etfs + crypto + indices
 
-    // Kuerzel fuer die Krypto-Symbolgrafiken.
+    // Tickers for the crypto symbol graphics.
     fun cryptoCode(symbol: String): String = symbol.substringBefore('-').lowercase()
 
     private val bySymbol: Map<String, Instrument> = all.associateBy { it.symbol }
 
-    // Werte aus dem Katalog der Entdecken-Seiten (siehe Catalog); die feste Liste oben hat Vorrang.
+    // Securities from the catalogue of the Discover pages (see Catalog); the fixed list above takes precedence.
     private val extra = java.util.concurrent.ConcurrentHashMap<String, Instrument>()
     @Volatile private var extraList: List<Instrument> = emptyList()
 
-    // Englische Namen der Katalogwerte (Rohstoffe, Indizes, Waehrungen, Basiswerte), z. B. "Erdgas" -> "Natural Gas".
-    // Bei englischer Oberflaeche liefern find und alle diese Namen.
+    // English names of the catalogue securities (commodities, indices, currencies, underlyings), e.g. "Erdgas" -> "Natural Gas".
+    // With an English UI, find and alle return these names.
     private val extraEn = java.util.concurrent.ConcurrentHashMap<String, Instrument>()
     @Volatile private var extraListEn: List<Instrument> = emptyList()
 
@@ -117,20 +117,20 @@ object Symbols {
 
     fun name(symbol: String): String = find(symbol)?.name ?: symbol
 
-    // Arten, die Kursantworten und die Suche von Yahoo (quoteType) oder gespeicherte Positionen nennen; die feste Liste und der
-    // Katalog haben Vorrang. Sie erweitern keine Liste, nur die Art.
+    // Types that price responses and Yahoo's search (quoteType) or stored positions name; the fixed list and the
+    // catalogue take precedence. They extend no list, only the type.
     private val artHinweise = java.util.concurrent.ConcurrentHashMap<String, AssetType>()
 
     fun merkeArt(symbol: String, art: AssetType?) {
         if (art != null && symbol.isNotBlank()) artHinweise[symbol] = art
     }
 
-    // Art aus der Katalogliste oder einem gemerkten Hinweis; null, wenn nichts davon sie kennt.
+    // Type from the catalogue list or a remembered hint; null if none of them knows it.
     fun bekannteArt(symbol: String): AssetType? = find(symbol)?.type ?: artHinweise[symbol]
-        // Bekannte US-ETFs der Suche (SPY, QQQ, VOO) sind auch ohne Kursabfrage Fonds: sonst zeigt die Seite sie als Aktie ohne Heatmap
+        // Known US ETFs of the search (SPY, QQQ, VOO) are funds even without a price fetch: otherwise the page shows them as a stock without a heatmap
         ?: (if (app.tryfolio.engine.Runde2Logik.bekannterEtf(symbol) != null) AssetType.ETF else null)
 
-    // Art nach dem quoteType von Yahoo.
+    // Type according to Yahoo's quoteType.
     fun artAusYahoo(quoteType: String?): AssetType? = when (quoteType?.uppercase()) {
         "EQUITY" -> AssetType.STOCK
         "ETF", "MUTUALFUND" -> AssetType.ETF
@@ -141,11 +141,11 @@ object Symbols {
         else -> null
     }
 
-    // Staatsanleihen der App tragen Kennungen BOND:AUSSTELLER:LAUFZEIT:TAG:KUPON (engine/Anleihen.kt), keine Boersenkennung.
+    // The app's government bonds carry identifiers BOND:AUSSTELLER:LAUFZEIT:TAG:KUPON (engine/Anleihen.kt), not an exchange identifier.
     const val ANLEIHE_PRAEFIX = "BOND:"
     fun istAnleihe(symbol: String): Boolean = symbol.startsWith(ANLEIHE_PRAEFIX)
 
-    // Gattung eines Werts, auch fuer Werte aus der Freitextsuche (gemerkte Art, sonst Symbolmuster).
+    // Category of a security, also for securities from the free-text search (remembered type, otherwise symbol pattern).
     fun typeOf(symbol: String): AssetType = bekannteArt(symbol) ?: when {
         istAnleihe(symbol) -> AssetType.BOND
         symbol.startsWith("^") -> AssetType.INDEX
@@ -155,7 +155,7 @@ object Symbols {
         else -> AssetType.STOCK
     }
 
-    // Startwerte fuer die Watchlist eines frischen Kontos.
+    // Initial values for the watchlist of a fresh account.
     val defaultWatchlist = listOf("SAP.DE", "AAPL", "NVDA", "BTC-EUR", "EUNL.DE", "^GDAXI")
 
     val popular = listOf("NVDA", "AAPL", "SAP.DE", "TSLA", "RHM.DE", "MSFT", "AMZN", "BTC-EUR").mapNotNull(::find)

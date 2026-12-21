@@ -54,14 +54,14 @@ import app.tryfolio.i18n.S
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [Politik je Land 0.80] Zwei Abschnitte im Laenderblatt: Politisches System (Staatsform, Staatsspitze, Parlament mit
-// Sitzverteilung, oberstes Gericht, naechste Wahl) und Behoerden, die fuer Anleger zaehlen (Zentralbank, Ministerien, Aufsicht,
-// Boerse, Wettbewerbs-, Steuerbehoerde, Statistikamt, Rechnungshof). Zugeklappt steht eine Kernzeile, aufgeklappt das
-// Organigramm in der Optik der Eigentuemerstruktur (StrukturKarte). Daten: engine/LaenderPolitik.kt, globus/politik.json.
+// [Politics per country 0.80] Two sections in the country sheet: political system (form of government, head of state, parliament with
+// seat distribution, supreme court, next election) and authorities that matter to investors (central bank, ministries, supervision,
+// exchange, competition and tax authority, statistics office, court of audit). Collapsed there is a core line, expanded the
+// org chart in the look of the ownership structure (StrukturKarte). Data: engine/LaenderPolitik.kt, globus/politik.json.
 
 private fun pt(key: String, vararg w: String): String = PolitikTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Die Datei einmal gelesen, gilt fuer alle Laender
+// The file read once, applies to all countries
 internal object PolitikLader {
     @Volatile private var stand: LaenderPolitik.Datei? = null
     @Volatile private var versucht = false
@@ -81,7 +81,7 @@ internal object PolitikLader {
 
 private fun standMarke(stand: String): String = Alter.marke(stand).ifEmpty { stand }
 
-// Tag, Monat oder nur Jahr (Wahltermine des Factbooks nennen oft nur den Monat)
+// Day, month or only year (the Factbook's election dates often give only the month)
 private fun tag(iso: String): String = runCatching {
     when (iso.length) {
         4 -> iso
@@ -90,14 +90,14 @@ private fun tag(iso: String): String = runCatching {
     }
 }.getOrDefault(iso)
 
-// Quelle und Stand gesammelt am Blattende (QuellenAnhang); gleiche Namen erscheinen einmal
+// Source and as-of date collected at the end of the sheet (QuellenAnhang); identical names appear once
 @Composable
 private fun QuelleMelden(d: LaenderPolitik.Datei, behoerden: Boolean = false) {
     val sammler = LocalQuellenSammler.current ?: return
     val marke = standMarke(d.stand)
     val deutsch = I18n.lang == Lang.DE
     val neu = if (behoerden) {
-        // Behoerden: je Liste Name und Bedingung der Quelle
+        // Authorities: per list the source's name and terms
         d.listen.map { q ->
             val bed = PolitikTexte.text(deutsch, "bed." + q.name)
             QuelleLink(if (bed.isEmpty()) q.name else pt("quelle.liste", q.name, bed), q.url)
@@ -109,13 +109,13 @@ private fun QuelleMelden(d: LaenderPolitik.Datei, behoerden: Boolean = false) {
     SideEffect { for (q in neu) if (sammler.none { it.name == q.name }) sammler.add(q) }
 }
 
-// Zustand der Datei fuer ein Land: null, solange sie nicht geladen ist oder das Land nichts hat
+// State of the file for a country: null while it is not loaded or the country has nothing
 @Composable
 private fun politikLand(land: GlobusLand): Pair<LaenderPolitik.Datei, LaenderPolitik.Land>? {
     var datei by remember { mutableStateOf(PolitikLader.gespeichert()) }
     LaunchedEffect(Unit) { if (datei == null) datei = PolitikLader.laden() }
     val d = datei ?: return null
-    // [Regierung und Agenda 0.81] Regierungsparteien aus parteien.json setzen die Sitzverteilung: Regierung voll, Opposition blasser
+    // [Government and agenda 0.81] Governing parties from parteien.json set the seat distribution: government full, opposition paler
     var parteien by remember { mutableStateOf(ParteienLader.gespeichert()) }
     LaunchedEffect(Unit) { if (parteien == null) parteien = ParteienLader.laden() }
     val l = remember(d, land, parteien) {
@@ -124,9 +124,9 @@ private fun politikLand(land: GlobusLand): Pair<LaenderPolitik.Datei, LaenderPol
     return d to l
 }
 
-// ------------------------------------------------------------ Politisches System
+// ------------------------------------------------------------ Political system
 
-// Zeigt der Abschnitt etwas (dann entfallen Staatsform und Amtsinhaber im Abschnitt Land)? ld: Landesdatei der App
+// Does the section show anything (then form of government and office holders are dropped in the country section)? ld: the app's country file
 internal fun systemSichtbar(l: LaenderPolitik.Land, ld: app.tryfolio.engine.LaenderDaten.Eintrag?): Boolean =
     l.form != null || l.oberhaupt != null || l.chef != null || l.parlament != null || l.gericht != null ||
         ld?.form != null || ld?.oberhaupt != null || ld?.regierungschef != null
@@ -144,7 +144,7 @@ internal fun LaenderPolitikSystem(state: AppState, land: GlobusLand) {
     var offen by rememberSaveable("politik-system") { mutableStateOf(false) }
     var info by rememberBlattOffen("LaenderPolitik:info#1")
     var grafik by remember { mutableStateOf(false) }
-    // Infoblatt zu einem Kasten (Wikipedia und Verweise), wie in der Grafik
+    // Info sheet for a box (Wikipedia and references), as in the graphic
     var infoBlatt by remember { mutableStateOf<OrgGrafik.Ziel.Info?>(null) }
     val stelle: (String, OrgGrafik.InfoArt, String?) -> Unit = { n, a, u -> infoBlatt = OrgGrafik.Ziel.Info(n, a, land.de, land.en, unter = u, landA2 = land.a2) }
     QuelleMelden(d)
@@ -221,7 +221,7 @@ private fun ParlamentKasten(p: LaenderPolitik.Parlament, deutsch: Boolean, wahl:
     }
 }
 
-// Halbkreis mit einem Bogen je Partei (Sitzanteil), Regierungsparteien in voller Farbe, die uebrigen gedaempft; darunter die Liste
+// Semicircle with one arc per party (seat share), governing parties in full colour, the others muted; below it the list
 @Composable
 private fun Sitzverteilung(v: LaenderPolitik.Verteilung, deutsch: Boolean, stand: String?, neuere: String?, onPartei: (String) -> Unit) {
     val n = v.parteien.size
@@ -260,14 +260,14 @@ private fun Sitzverteilung(v: LaenderPolitik.Verteilung, deutsch: Boolean, stand
     }
     if (gezeigt == n && v.sonstige > 0) ParteiZeile(pt("sonstige"), v.sonstige, rest, false)
     stand?.let { Text(pt("wahlStand", tag(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
-    // Seitdem hat eine Wahl stattgefunden: die Sitze der Quelle sind dann noch nicht nachgezogen
+    // There has been an election since: the source's seats are then not yet updated
     neuere?.let { Text(app.tryfolio.i18n.Runde7dTexte.t("wahl.seitdem", tag(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
     if (n > GEZEIGT) WeitereZeile(alle, n - GEZEIGT) { alle = !alle }
 }
 
 private const val GEZEIGT = 6
 
-// "n weitere" mit Aufklapp-Pfeil, aufgeklappt "Weniger"
+// "n weitere" (n more) with expand arrow, expanded "Weniger" (less)
 @Composable
 private fun WeitereZeile(alle: Boolean, rest: Int, onClick: () -> Unit) {
     Row(
@@ -295,7 +295,7 @@ private fun ParteiZeile(name: String, sitze: Int, farbe: Color, regierung: Boole
     }
 }
 
-// ------------------------------------------------------------ Behoerden
+// ------------------------------------------------------------ Authorities
 
 @Composable
 internal fun LaenderBehoerden(state: AppState, land: GlobusLand) {
@@ -306,10 +306,10 @@ internal fun LaenderBehoerden(state: AppState, land: GlobusLand) {
     var alleBoersen by rememberSaveable("politik-boersen") { mutableStateOf(false) }
     var info by rememberBlattOffen("LaenderPolitik:info#2")
     var grafik by remember { mutableStateOf(false) }
-    // Infoblatt zu einer Behoerde (Wikipedia, Webseite, Verband), wie in der Grafik
+    // Info sheet for an authority (Wikipedia, website, association), as in the graphic
     var infoBlatt by remember { mutableStateOf<OrgGrafik.Ziel.Info?>(null) }
     QuelleMelden(d, behoerden = true)
-    // Leitzins der Zentralbank aus den Daten der BIS (Abschnitt Leitzins), ohne eigenen Abruf
+    // Central bank policy rate from the BIS data (policy rate section), without a fetch of its own
     var zins by remember { mutableStateOf(LeitzinsLader.gespeichert()) }
     LaunchedEffect(Unit) { if (zins == null) zins = LeitzinsLader.laden() }
     val satz = remember(zins, land) { zins?.let { z -> Leitzins.fuer(z, land.a2)?.let { Leitzins.kern(it) }?.satz } }
@@ -330,7 +330,7 @@ internal fun LaenderBehoerden(state: AppState, land: GlobusLand) {
                 val liste = l.behoerden.filter { it.art in arten }.sortedBy { arten.indexOf(it.art) }
                 if (liste.isEmpty()) continue
                 OrgGruppe(pt(titel))
-                // Mehrere Boersen: die ersten zwei stehen da, der Rest hinter "n weitere"
+                // Several exchanges: the first two are shown, the rest behind "n weitere"
                 var boersen = 0
                 for (b in liste) {
                     if (b.art == Art.BOERSE && ++boersen > BOERSEN_OFFEN && !alleBoersen) continue
@@ -364,9 +364,9 @@ private fun BehoerdeKasten(b: LaenderPolitik.Behoerde, deutsch: Boolean, leitzin
     }
 }
 
-// ------------------------------------------------------------ Bausteine des Organigramms (Optik wie StrukturKarte)
+// ------------------------------------------------------------ Building blocks of the org chart (look as StrukturKarte)
 
-// Kernzeile unter der Kopfzeile eines Abschnitts: ein Tipp oeffnet die Erklaerung
+// Core line below a section's header: a tap opens the explanation
 @Composable
 private fun KernZeileText(teile: List<String>, onClick: () -> Unit) {
     if (teile.isEmpty()) return
@@ -376,7 +376,7 @@ private fun KernZeileText(teile: List<String>, onClick: () -> Unit) {
     )
 }
 
-// Senkrechte Linie links; die Ebenen haengen mit einem kurzen Strich daran
+// Vertical line on the left; the levels hang on it with a short stroke
 @Composable
 private fun OrgBaum(inhalt: @Composable ColumnScope.() -> Unit) {
     val linie = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
@@ -399,7 +399,7 @@ private fun OrgEbene(inhalt: @Composable () -> Unit) {
     ) { inhalt() }
 }
 
-// Gruppenname auf der Linie, ohne eigenen Kasten
+// Group name on the line, without a box of its own
 @Composable
 private fun OrgGruppe(text: String) {
     Text(
@@ -408,7 +408,7 @@ private fun OrgGruppe(text: String) {
     )
 }
 
-// Kasten: Name bricht um, darunter eine Zeile mit Art und Zusaetzen; was darin sonst steht, kommt ueber inhalt
+// Box: name wraps, below it a line with type and additions; whatever else is in it comes via inhalt
 @Composable
 private fun OrgKasten(
     titel: String, unter: String?, hervor: Boolean = false, onClick: (() -> Unit)? = null, inhalt: @Composable ColumnScope.() -> Unit = {},

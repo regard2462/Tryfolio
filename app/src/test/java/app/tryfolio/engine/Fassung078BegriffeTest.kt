@@ -16,8 +16,8 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 
-// Einheitliche Begriffe (0.78): ein Name je Sache in beiden Sprachen, der groesste Rueckgang mit Minuszeichen,
-// zusammengelegte Erklaertexte und die gekuerzte Kurzanleitung.
+// Consistent terms (0.78): one name per thing in both languages, the maximum drawdown with a minus sign,
+// merged explanatory texts and the shortened quick guide.
 class Fassung078BegriffeTest {
     @Before fun deutsch() { I18n.lang = Lang.DE }
 
@@ -37,7 +37,7 @@ class Fassung078BegriffeTest {
         for (alt in listOf("stop-loss", "Max drawdown", "Largest drop", "Valuation CAPE", "VIX term structure", "can only be bought, not written")) {
             assertFalse(alt, en.contains(alt, ignoreCase = true))
         }
-        // „Market value“ bleibt nur beim Wert einer Position in den Dokumenten
+        // „Market value“ remains only for the value of a position in the documents
         assertEquals(1, Regex("[Mm]arket value").findAll(en).count())
         for (t in listOf(quelle("MarktLaenderTexte.kt"), quelle("MarktzeichenTexte.kt"))) {
             assertFalse(t.contains("im Jahr\""))
@@ -47,7 +47,7 @@ class Fassung078BegriffeTest {
 
     @Test fun gleicheNamenFuerGleicheGroessen() {
         for ((s, deutsch) in listOf(De to true, En to false)) {
-            // Blasen-Detektor, Bodenzeichen und Rueckblick nennen KGV und Renditeabstand gleich
+            // Bubble detector, bottom signs and review name P/E and yield gap the same way
             assertEquals(s.blName("kgv"), MarktzeichenTexte.text(deutsch, "b.n.kgv", emptyList()))
             assertEquals(s.blName("praemie"), MarktzeichenTexte.text(deutsch, "b.n.praemie", emptyList()))
             assertEquals(s.blName("kgv"), s.wrZeichen("kgv"))

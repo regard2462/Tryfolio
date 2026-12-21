@@ -13,18 +13,18 @@ import app.tryfolio.engine.AppLinkRegel
 import app.tryfolio.engine.WissenQuellen
 import app.tryfolio.plattform.Plattform
 
-// UriHandler der Plattform, der immer extern oeffnet (Browser).
+// UriHandler of the platform that always opens externally (browser).
 val LocalExterneLinks = staticCompositionLocalOf<UriHandler?> { null }
 
-// Oeffner der App (AppLinks). Eigenes CompositionLocal, weil Android in Blaettern und Dialogen (eigenes Fenster)
-// LocalUriHandler mit dem Browser der Plattform neu setzt; dieses hier kommt dort weiter an (0.69).
+// Opener of the app (AppLinks). Own CompositionLocal, because Android resets LocalUriHandler with the platform's browser in sheets
+// and dialogs (own window); this one still arrives there (0.69).
 val LocalAppLinks = staticCompositionLocalOf<UriHandler?> { null }
 
-// Links oeffnen wie im Rest der App: im Betrachter, Ausnahmen extern.
+// Open links as in the rest of the app: in the viewer, exceptions externally.
 @Composable
 fun appLinks(): UriHandler = LocalAppLinks.current ?: LocalUriHandler.current
 
-// Fuer Knoepfe wie "Im Browser oeffnen" und fuer Anmeldeseiten.
+// For buttons such as "Im Browser oeffnen" and for login pages.
 @Composable
 fun externeLinks(): UriHandler = LocalExterneLinks.current ?: LocalUriHandler.current
 
@@ -35,8 +35,8 @@ private class AppLinkOeffner(private val extern: UriHandler, private val zeigen:
     }
 }
 
-// Wurzel der Oberflaeche: Webseiten aus der ganzen App oeffnen im Betrachter der App, Ausnahmen
-// (AppLinkRegel) und andere Plattformen extern.
+// Root of the UI: web pages from the whole app open in the app's viewer, exceptions
+// (AppLinkRegel) and other platforms externally.
 @Composable
 fun AppLinks(content: @Composable () -> Unit) {
     val extern = LocalUriHandler.current

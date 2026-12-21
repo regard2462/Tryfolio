@@ -90,10 +90,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-// Handelsstatus fuer die Zeile unter dem Kurs. Laeuft der Handel, steht dort nichts (an einem verkuerzten Handelstag der
-// vorzeitige Schluss); bei geschlossener Boerse steht, wann sie wieder oeffnet.
+// Trading status for the line below the price. While trading is running, nothing is shown there (on a shortened trading day the
+// early close); when the exchange is closed it says when it opens again.
 fun hoursLabel(status: MarketHours.Status, symbol: String = "", jetzt: java.time.Instant = java.time.Instant.now()): String {
-    // Depot nach den Zeiten eines Landes und Wert einer anderen Boerse (SAP bei US-Zeiten): die Zeiten der Heimatboerse (Runde 8b, 960)
+    // Portfolio on one country's hours and a security of another exchange (SAP with US hours): the hours of the home exchange (round 8b, 960)
     if (symbol.isNotEmpty()) heimatBoerse(symbol, jetzt)?.let { h ->
         if (h.offen) return ""
         val uhr = "${h.uhr.hour}:${"%02d".format(h.uhr.minute)}"
@@ -103,8 +103,8 @@ fun hoursLabel(status: MarketHours.Status, symbol: String = "", jetzt: java.time
     }
     val w = status.window ?: return ""
     fun t(lt: java.time.LocalTime) = "${lt.hour}:${"%02d".format(lt.minute)}"
-    // [7b] Die Handelszeiten gelten in der Ortszeit der eingestellten Handelsplatz-Region (bei den USA New York, nicht Brüssel oder Berlin):
-    // ohne Ortszeit las sich "9:30 Uhr" bei einem Wert aus Brüssel falsch
+    // [7b] Trading hours are in the local time of the configured venue region (for the USA New York, not Brussels or Berlin):
+    // without the local time, "9:30 Uhr" read wrongly for a security from Brussels
     val ort = MarketHours.zone.id.substringAfterLast('/').replace('_', ' ')
     fun mitOrt(text: String) = text
     if (status.open) return status.kurzSchluss?.let { mitOrt(S.kurzerHandelstag(t(it))) } ?: ""
@@ -113,7 +113,7 @@ fun hoursLabel(status: MarketHours.Status, symbol: String = "", jetzt: java.time
     )
 }
 
-// Text "heute 9:00", "morgen 9:00" oder "Montag 9:00" fuer die Statuszeile (Runde8bTexte, ohne "Uhr")
+// Text "heute 9:00", "morgen 9:00" or "Montag 9:00" for the status line (Runde8bTexte, without "Uhr")
 internal fun oeffnetWann(heute: Boolean, morgen: Boolean, wochentag: java.time.DayOfWeek?, uhr: String): String {
     val r = app.tryfolio.i18n.Runde8bTexte
     return when {
@@ -123,29 +123,29 @@ internal fun oeffnetWann(heute: Boolean, morgen: Boolean, wochentag: java.time.D
     }
 }
 
-// Morgen: der naechste Handelsbeginn liegt am Tag nach heute (Zone der Handelszeiten, MarketHours.zone)
+// Tomorrow: the next trading start is on the day after today (zone of the trading hours, MarketHours.zone)
 internal fun morgenAllgemein(status: MarketHours.Status, jetzt: java.time.Instant): Boolean {
     if (status.opensToday || status.nextOpen <= 0L) return false
     val naechster = java.time.Instant.ofEpochMilli(status.nextOpen).atZone(MarketHours.zone).toLocalDate()
     return naechster == jetzt.atZone(MarketHours.zone).toLocalDate().plusDays(1)
 }
 
-// Heimatboerse eines Werts mit der naechsten Oeffnung in der Zeit des Geraets: bei einem Depot nach Landeszeiten die Boerse eines anderen
-// Landes, bei den Zeiten Deutschlands (LS Exchange) jede Boerse ausser den US-Plaetzen; sonst null.
+// Home exchange of a security with the next opening in device time: for a portfolio on country hours the exchange of another
+// country, with Germany's hours (LS Exchange) every exchange except the US venues; otherwise null.
 internal fun heimatBoerse(symbol: String, jetzt: java.time.Instant = java.time.Instant.now()): app.tryfolio.engine.Runde8bLogik.Heimat? {
     val h = app.tryfolio.engine.Runde8bLogik.heimatStatus(symbol, MarketHours.zeiten.land, jetzt)
         ?: if (MarketHours.zeiten === MarketHours.DEUTSCHLAND) app.tryfolio.engine.Runde8bLogik.heimatStatusLs(symbol, jetzt) else null
     return h?.amGeraet(jetzt, java.time.ZoneId.systemDefault())
 }
 
-// Uhrzeit der naechsten Oeffnung (Ortszeit der Boerse); leer, wenn der Handel laeuft oder rund um die Uhr geht.
+// Time of the next opening (exchange local time); empty when trading is running or goes around the clock.
 fun oeffnungsZeit(status: MarketHours.Status): String {
     val w = status.window ?: return ""
     if (status.open) return ""
     return "${w.open.hour}:${"%02d".format(w.open.minute)}"
 }
 
-// Oeffnung der Boerse des Werts (Heimatboerse wie in der Statuszeile, sonst die eingestellte Region), nicht fest 9:30
+// Opening of the security's exchange (home exchange as in the status line, otherwise the configured region), not fixed at 9:30
 fun oeffnungsZeitFuer(symbol: String, status: MarketHours.Status): String {
     heimatBoerse(symbol)?.let { h ->
         return if (h.offen) "" else "${h.uhr.hour}:${"%02d".format(h.uhr.minute)}"
@@ -153,7 +153,7 @@ fun oeffnungsZeitFuer(symbol: String, status: MarketHours.Status): String {
     return oeffnungsZeit(status)
 }
 
-// Wertpapierseite im Breitbild: ab diesen Eintraegen steht der Inhalt in der rechten Spalte
+// Security page in wide layout: from these entries on, the content is in the right column
 private val SPALTE_RECHTS_AB: Set<Any> = setOf("stand-hinweis", "archiv-stand", "kennzahlen-fehlen", "kennzahlen-luecke", "kennzahlen")
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -166,13 +166,13 @@ fun InstrumentScreen(
     onOpenRoute: (String) -> Unit = {},
 ) {
     val quotes by state.quotes.collectAsStateWithLifecycle()
-    // Kurs des letzten Starts, nur zur Anzeige bis der frische Kurs da ist; Orders und Kaeufe nehmen nur quote
+    // Price from the last launch, only for display until the fresh price is there; orders and purchases use only quote
     val altKurse by state.market.altKurse.collectAsStateWithLifecycle()
     val account by state.account.collectAsStateWithLifecycle()
     val valuation by state.valuation.collectAsStateWithLifecycle()
     val companies by state.companies.collectAsStateWithLifecycle()
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    // Schalter der Quellen: die Seite zeichnet neu, wenn die Hauptquelle ab- oder eingeschaltet wird
+    // Source switches: the page redraws when the main source is turned off or on
     val ausWahlKz by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahlKz.size
     val signal = LocalSignal.current
@@ -183,32 +183,32 @@ fun InstrumentScreen(
     val quote = quotes[symbol]
     val altKurs = if (quote == null) altKurse[symbol] else null
     val kursQuote = quote ?: altKurs?.quote
-    // Kopf bei nur gemerktem Kurs: von heute mit Prozent und Stand, von einem anderen Tag erst nach dem Abruf und ohne Tagesprozent
-    // (Bezugskurs und Prozent gehoeren zu dem alten Tag), solange der frische Kurs noch kommt gar nicht (ChartStart.kopf)
+    // Header with only a remembered price: from today with percent and as-of time, from another day only after the fetch and without day percent
+    // (reference price and percent belong to the old day), not at all while the fresh price is still coming (ChartStart.kopf)
     var kursLaedt by remember(symbol) { mutableStateOf(true) }
     val kopfZeige = if (altKurs == null) app.tryfolio.engine.ChartStart.KopfZeige.ALLES else
         app.tryfolio.engine.ChartStart.kopf(altKurs.quote.marketTime.takeIf { it > 0 } ?: altKurs.abgerufen, System.currentTimeMillis(), MarketHours.zone, kursLaedt)
-    // Kurze Namen aus bekannten Werten und Katalog vor dem langen Yahoo-Namen („Gold Dec 26“)
-    // [0.78] Firmen der Laenderliste tragen ihren Namen von dort, auch ohne Antwort der Kursquelle
+    // Short names from well-known securities and the catalogue before the long Yahoo name („Gold Dec 26“)
+    // [0.78] Companies of the country list carry their name from there, even without a response from the price source
     val name = instrument?.name ?: remember(symbol) { state.firmenListeName(symbol) } ?: kursQuote?.name?.ifBlank { null } ?: symbol
-    // Nur der frische Kurs: Kaufen, Verkaufen, Brief und Geld rechnen damit, nie mit dem gespeicherten
+    // Only the fresh price: buy, sell, ask and bid calculate with it, never with the stored one
     val price = quote?.price ?: 0.0
     val anzeigePreis = if (price > 0) price else if (kopfZeige != app.tryfolio.engine.ChartStart.KopfZeige.NICHTS) altKurs?.quote?.price ?: 0.0 else 0.0
-    // Gehandelt wird nur zu einem aktuellen Kurs (dieselbe Regel wie in AppState.buy); sie gilt auch, wenn ein Kurs dieser Sitzung altert
+    // Trading is only at a current price (the same rule as in AppState.buy); it also applies when a price of this session ages
     val handelJetzt by rememberHandelJetzt()
     val handelKursDa = app.tryfolio.engine.Runde12.handelbar(quote, handelJetzt)
     val info = companies[symbol]
-    // Fremde Betraege per Tippen in Original, Dollar und Euro
+    // Tap foreign amounts to see original, dollars and euros
     val fremd = rememberGeldanzeige(state, symbol)
-    // Kurs, Kennzahlen und Position per Tippen auf den Kurs auch in der Heimatwaehrung
+    // Price, metrics and position, by tapping the price, also in the home currency
     val fxKurse by state.market.fxKurse.collectAsStateWithLifecycle()
     val heimatWaehrung = Heimatwaehrung.waehrung(kursQuote?.nativeCurrency, fxKurse)
     var inHeimat by rememberSaveable(symbol) { mutableStateOf(false) }
     val paarFaktor = kursQuote?.takeIf { app.tryfolio.market.EzbKurse.paar(symbol) != null && it.price > 0 && it.nativePrice > 0 }?.let { it.nativePrice / it.price } ?: 0.0
-    // Ein Index steht in Punkten: ohne Waehrungszeichen und ohne Umrechnung
+    // An index is quoted in points: no currency symbol and no conversion
     val punkteFaktor = if (type == app.tryfolio.data.AssetType.INDEX) kursQuote?.takeIf { it.price > 0 && it.nativePrice > 0 }?.let { it.nativePrice / it.price } ?: 0.0 else 0.0
     val nativFaktor = kursQuote?.takeIf { it.price > 0 && it.nativePrice > 0 }?.let { it.nativePrice / it.price } ?: 0.0
-    // [0.90] Verlauf der Heimatwaehrung fuer den Kaufwert mit dem Kurs vom Kauftag, wenn die Seite gerade in ihr zeigt
+    // [0.90] History of the home currency for the purchase value at the purchase-day rate, when the page is currently showing in it
     LaunchedEffect(heimatWaehrung, inHeimat) {
         val w = heimatWaehrung?.takeIf { inHeimat && it != "EUR" && !app.tryfolio.engine.KaufTagKurs.hat(it) } ?: return@LaunchedEffect
         runCatching { state.market.wechselkursVerlauf(w) }.getOrNull()?.takeIf { it.size >= 2 }?.let {
@@ -217,16 +217,16 @@ fun InstrumentScreen(
         }
     }
     val kf = KursFormat(heimatWaehrung?.takeIf { inHeimat }, heimatWaehrung?.let { ExchangeRates.rate(it, fxKurse) }, paarFaktor, punkteFaktor, nativFaktor, kursQuote?.nativeCurrency.orEmpty())
-    // [0.90] Kaufwert mit dem Kurs vom Kauftag: Faktor auf den Euro-Kaufwert fuer die Waehrung, in der die Seite gerade zeigt
+    // [0.90] Purchase value at the purchase-day rate: factor on the euro purchase value for the currency the page is currently showing
     fun kaufFaktor(p: app.tryfolio.data.Position): Double {
         Fmt.kaufkursStand
-        // Zeigt die Seite die Notierungswaehrung mit dem Kurs der Notierung (KursFormat.nativ), rechnet der Kaufwert mit demselben Kurs
+        // If the page shows the quote currency at the quote's rate (KursFormat.nativ), the purchase value uses the same rate
         kf.nativKurs?.let { return app.tryfolio.engine.KaufTagKurs.faktor(p, Fmt.anzeigeWaehrung, it) }
         val w = heimatWaehrung?.takeIf { kf.inHeimat } ?: return app.tryfolio.engine.KaufTagKurs.faktor(p)
         val heute = ExchangeRates.rate(w, fxKurse) ?: return 1.0
         return app.tryfolio.engine.KaufTagKurs.faktor(p, w, heute)
     }
-    // Kursziel in der Waehrung der Seite (Anzeigewaehrung oder Heimatwaehrung, immer die gerade gezeigte), per Tippen auch in den anderen
+    // Price target in the page's currency (display currency or home currency, always the one currently shown), by tapping also in the others
     val ziel = rememberGeldanzeigeFolgend(state, "$symbol#ziel", if (kf.inHeimat) app.tryfolio.engine.Waehrungsfolge.ORIGINAL else Fmt.anzeigeWaehrung)
     val kursTippen: () -> Unit = {
         val (stufe, heimat) = Heimatwaehrung.naechste(Fmt.stufe, Fmt.stufen.size, heimatWaehrung != null, kf.inHeimat)
@@ -237,29 +237,29 @@ fun InstrumentScreen(
     }
 
     var range by rememberSaveable { mutableStateOf(Range.D1) }
-    // [0.78] Kein laufender Kurs (ausgesetzt, nicht mehr gehandelt, Quelle liefert nur den alten Stand): Die Seite zeigt den
-    // letzten Stand mit Datum, der Chart endet dort, Kaufen und Sparplan sind gesperrt
+    // [0.78] No live price (suspended, no longer traded, source only delivers the old state): the page shows the
+    // last state with date, the chart ends there, buying and savings plan are blocked
     val kursZeit = kursQuote?.marketTime ?: 0L
     val veraltet = app.tryfolio.market.Kursarchiv.veraltet(kursZeit, System.currentTimeMillis())
     var rangeGewaehlt by rememberSaveable { mutableStateOf(false) }
-    // Ohne laufenden Kurs sagt der Tageschart nichts: einmal auf ein Jahr stellen, solange nichts gewaehlt ist
-    // Kurs der zweiten Kursquelle: Schlusskurs des letzten Handelstags, ohne Kerzen innerhalb des Tages
+    // Without a live price the day chart says nothing: switch once to one year as long as nothing has been chosen
+    // Price from the second price source: closing price of the last trading day, without intraday candles
     val eigeneDatei = kursQuote?.exchange == app.tryfolio.market.EigeneKurse.NAME
     val kursAnbieter = kursQuote?.exchange?.takeIf {
         it == app.tryfolio.market.MassiveKurse.NAME || it == app.tryfolio.market.TiingoKurse.NAME || it == app.tryfolio.market.TwelveDataKurse.NAME
     }
     val nurSchluss = kursAnbieter != null || eigeneDatei
     LaunchedEffect(veraltet, nurSchluss) { if ((veraltet || nurSchluss) && !rangeGewaehlt && range == Range.D1) range = Range.Y1 }
-    // Eigener Zeitraum: ganze Tage seit 1970, 0 = es gilt ein fester Zeitraum
+    // Custom period: whole days since 1970, 0 = a fixed period applies
     var eigenVon by rememberSaveable { mutableLongStateOf(0L) }
     var eigenBis by rememberSaveable { mutableLongStateOf(0L) }
     var zeitraumWahl by remember { mutableStateOf(false) }
     val eigen = eigenVon > 0
-    // Eigene Intraday-Reihe aus einem Import: in 1T, 1W und 1M gilt sie statt der Kursquelle, bis zum letzten Tag der Datei
+    // Own intraday series from an import: in 1T, 1W and 1M it applies instead of the price source, up to the last day of the file
     val intraStand by app.tryfolio.market.EigeneImporte.stand.collectAsStateWithLifecycle()
     val fremdReihe = remember(symbol, intraStand, range, eigen) { range.intraday && !eigen && app.tryfolio.engine.ImportIntraday.hat(symbol) }
     var series by remember(symbol) { mutableStateOf(Series(emptyList())) }
-    // Die zuvor gezeigte Reihe, solange sie von der neuen ueberblendet wird (nur wenn die neue wirklich anders ist, ChartStart.wechsel)
+    // The previously shown series while the new one is cross-fading over it (only if the new one really differs, ChartStart.wechsel)
     var ablose by remember(symbol, range) { mutableStateOf<Series?>(null) }
     var blende by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     fun serieUebernehmen(neu: Series) {
@@ -282,37 +282,37 @@ fun InstrumentScreen(
     var profile by remember(symbol) { mutableStateOf<MarketApi.Profile?>(null) }
     var news by remember(symbol) { mutableStateOf<List<MarketApi.NewsItem>>(emptyList()) }
     var openNews by remember { mutableStateOf<MarketApi.NewsItem?>(null) }
-    // Nachrichten ueber EODHD (5.95) mit eigenem Schluessel
+    // News via EODHD (5.95) with your own key
     var eodhdArtikel by remember(symbol) { mutableStateOf<MarketApi.NewsItem?>(null) }
     var eodhdText by remember(symbol) { mutableStateOf<List<String>>(emptyList()) }
     var showAll by remember(symbol) { mutableStateOf(false) }
-    // Stammdaten angefragt: vorher steht bei Aktien keine Ersatzbeschreibung, sonst wechselt der Text nach einer Sekunde
+    // Master data requested: before that stocks show no substitute description, otherwise the text changes after a second
     var stammdatenFertig by remember(symbol) { mutableStateOf(false) }
     var tool by remember(symbol) { mutableStateOf<StockTool?>(null) }
     var planSheet by rememberBlattOffen("InstrumentScreen:planSheet#1")
     var alertSheet by rememberBlattOffen("InstrumentScreen:alertSheet#1")
     var notizSheet by rememberBlattOffen("InstrumentScreen:notizSheet#1")
     var eventsSheet by rememberBlattOffen("InstrumentScreen:eventsSheet#1")
-    // Depot-Werkzeug „Was waere, wenn“ aus der Karte „Abhaengigkeiten und Risiken“
+    // Portfolio tool „Was waere, wenn“ (what if) from the „Abhaengigkeiten und Risiken“ (dependencies and risks) card
     var szenarienBlatt by rememberBlattOffen("InstrumentScreen:szenarienBlatt#1")
     var financialsSheet by remember { mutableStateOf(false) }
-    // [R26] Satz zum Ausreisserjahr aus der Zeile Finanzen, im Blatt statt in der Zeile
+    // [R26] Sentence on the outlier year from the Finanzen row, in the sheet instead of in the row
     var finHinweis by remember { mutableStateOf<String?>(null) }
-    // Strategie-Labor (seit 5.91)
+    // Strategy lab (since 5.91)
     var labor by remember(symbol) { mutableStateOf(false) }
-    // Intraday-Rueckblick (0.78), nur fuer Aktien und ETFs mit bekanntem Hauptplatz
+    // Intraday review (0.78), only for stocks and ETFs with a known primary venue
     var intraday by remember(symbol) { mutableStateOf(false) }
     val intradayMoeglich = remember(symbol, type) { type.directlyTradable && type != app.tryfolio.data.AssetType.CRYPTO && app.tryfolio.engine.Intraday.platz(symbol) != null }
     var absoluteChange by rememberSaveable { mutableStateOf(false) }
-    // Chart-Indikatoren wie in 5.9: alle zehn mit Lesehilfe, je einzeln einschaltbar, Tageskurse ueber zehn Jahre als
-    // Grundlage (5.92)
+    // Chart indicators as in 5.9: all ten with reading help, each can be switched on individually, daily prices over ten years as
+    // the basis (5.92)
     val indikatoren = setOfNotNull(
         "sma50".takeIf { settings.indSma50 }, "sma200".takeIf { settings.indSma200 }, "bb".takeIf { settings.indBollinger },
         "rsi".takeIf { settings.indRsi }, "macd".takeIf { settings.indMacd }, "stoch".takeIf { settings.indStoch },
         "atr".takeIf { settings.indAtr }, "obv".takeIf { settings.indObv }, "ichimoku".takeIf { settings.indIchimoku },
         "sar".takeIf { settings.indSar }, "kerzen".takeIf { settings.indKerzen }, "kreuz".takeIf { settings.indKreuz },
     )
-    // Eingeklappt: erst ein Tipp auf „Indikatoren“ zeigt Namen, Linien und Deutung
+    // Collapsed: only a tap on „Indikatoren“ shows names, lines and interpretation
     var indOffen by rememberSaveable { mutableStateOf(false) }
     val indikatorScope = rememberCoroutineScope()
     fun indikatorUmschalten(k: String) {
@@ -322,10 +322,10 @@ fun InstrumentScreen(
     }
     var tagesreihe by remember(symbol) { mutableStateOf<List<Candle>?>(null) }
     val indGezeigt = indOffen && indikatoren.isNotEmpty()
-    // Die Gesamtrichtung steht auch ohne eingeschaltete Indikatoren da, die Tagesreihe wird dafuer beim Aufklappen geladen
+    // The overall direction is shown even without switched-on indicators; the daily series is loaded for it on expanding
     LaunchedEffect(symbol, indOffen) { if (indOffen && tagesreihe.isNullOrEmpty()) tagesreihe = state.dailyCloses(symbol) }
-    // Trefferbilanz je Indikator ueber die ganze Kursgeschichte (seit Beginn der Notierung), im Hintergrund gerechnet und
-    // je Wert zwischengespeichert; ohne lange Reihe die zehn Jahre der Anzeige
+    // Track record per indicator over the whole price history (since the start of the listing), computed in the background and
+    // cached per security; without a long series, the ten years of the display
     var bilanzen by remember(symbol) { mutableStateOf(TrefferSpeicher.lesen(symbol)) }
     LaunchedEffect(symbol, indGezeigt) {
         if (!indGezeigt || bilanzen != null) return@LaunchedEffect
@@ -333,41 +333,41 @@ fun InstrumentScreen(
         if (r.isNotEmpty()) bilanzen = withContext(Dispatchers.Default) { TrefferSpeicher.rechnen(symbol, r) }
     }
     val marketOpen = state.marketOpen(symbol, null)
-    // Devisen handeln nach eigener Zeit (Sonntagabend bis Freitagabend), nicht nach den Zeiten der Boerse
+    // Currencies trade on their own hours (Sunday evening to Friday evening), not on the exchange's hours
     val hoursBasis = if (type == app.tryfolio.data.AssetType.CURRENCY) (if (marketOpen) "" else app.tryfolio.i18n.Runde2Texte.t("fx.zu"))
         else hoursLabel(MarketHours.status(type, false), symbol)
-    // [0.81] Bei geschlossener Boerse sagt die Zeile, ob der bewegte Kurs vor- oder nachboerslich ist
+    // [0.81] When the exchange is closed, the line says whether the moving price is pre-market or after-hours
     val hoursText = if (hoursBasis.isNotBlank() && type != app.tryfolio.data.AssetType.CURRENCY && kursQuote?.isExtendedHours == true)
         hoursBasis + PUNKT + app.tryfolio.i18n.Rest081Texte.t(if (kursQuote.marketState.equals("PRE", true)) "kurs.vor" else "kurs.nach") else hoursBasis
-    // Nachts (US-Werte, Nachtkurs der Nasdaq vorhanden): dahinter die Marke „Overnight“ mit der Aenderung zum Schluss
+    // At night (US securities, Nasdaq night price available): followed by the „Overnight“ badge with the change versus the close
     val nachtMarke = kursQuote?.takeIf { it.overnightPrice > 0 && !it.marketState.equals("PRE", true) && !it.marketState.equals("POST", true) }
         ?.let { app.tryfolio.sitzungsMarke(it) }.orEmpty()
     val hoursMitNacht = if (nachtMarke.isNotBlank() && hoursText.isNotBlank()) hoursText + PUNKT + nachtMarke else hoursText
-    // Live-Strom (Finnhub, nur mit Schluessel): die offene Seite gehoert zu den sichtbaren Werten; „Live“, solange der Kurs vom Strom kommt
+    // Live stream (Finnhub, only with a key): the open page counts as one of the visible securities; „Live“ while the price comes from the stream
     androidx.compose.runtime.DisposableEffect(symbol) { state.stromSeiteOeffnen(symbol); onDispose { state.stromSeiteSchliessen(symbol) } }
 
-    // [0.81] Kurs mit Vorrang vor den Nebenabrufen der Seite; wenige Sekunden nach dem letzten Abruf kein zweiter. Solange er unterwegs ist,
-    // sagt die Zeile unter dem gespeicherten Kurs „wird aktualisiert“.
+    // [0.81] Price takes priority over the page's secondary fetches; no second one a few seconds after the last fetch. While it is in flight,
+    // the line below the stored price says „wird aktualisiert“ (updating).
     LaunchedEffect(symbol) {
         state.market.track(listOf(symbol))
         try { withContext(app.tryfolio.market.AbrufVorrangMarke) { state.market.refreshOne(symbol, 5_000L) } } finally { kursLaedt = false }
     }
-    // Solange die Seite offen ist, bleibt ihr Kurs frisch, auch wenn die Kursschleife haengt (sonst waere Kaufen nach fuenf Minuten grau)
+    // While the page is open its price stays fresh, even if the price loop hangs (otherwise buying would be greyed out after five minutes)
     LaunchedEffect(symbol) {
         while (true) {
             delay(45_000L)
             if (state.imVordergrund) runCatching { state.market.refreshOne(symbol, 30_000L) }
         }
     }
-    // Chart: zuerst der gespeicherte Stand (mit Zeitangabe, wenn er aelter als die Frist ist), dann der Abruf. Waehrend
-    // des Ladens steht nur ein Platzhalter da; „Kein Verlauf“ erst nach einem Abruf ohne Daten.
+    // Chart: first the stored state (with a timestamp if older than the time limit), then the fetch. While
+    // loading there is only a placeholder; „Kein Verlauf“ (no history) only after a fetch without data.
     var serieLaedt by remember(symbol) { mutableStateOf(true) }
     var serieStand by remember(symbol) { mutableStateOf<Long?>(null) }
-    // Eigene Kursdatei eingelesen: Kurs und Chart neu laden (ui/KursDateiImport.kt)
+    // Own price file imported: reload price and chart (ui/KursDateiImport.kt)
     var kursdateiStand by remember(symbol) { mutableStateOf(0) }
     val kursdateiEinlesen = rememberKursdateiEinlesen(state, symbol) { kursdateiStand++ }
     LaunchedEffect(kursdateiStand) { if (kursdateiStand > 0) state.market.refreshOne(symbol) }
-    // Das Netz ist nach einem Ausfall zurueck: Kurs und Chart dieser Seite kommen ohne Zutun frisch
+    // The network is back after an outage: price and chart of this page come in fresh without any action
     val netzNeu by state.market.netzZaehler.collectAsStateWithLifecycle()
     LaunchedEffect(netzNeu) { if (netzNeu > 0) runCatching { withContext(app.tryfolio.market.AbrufVorrangMarke) { state.market.refreshOne(symbol) } } }
     LaunchedEffect(symbol, range, eigenVon, eigenBis, veraltet, kursdateiStand, netzNeu, fremdReihe, intraStand) {
@@ -377,16 +377,16 @@ fun InstrumentScreen(
             serieLaedt = false
             return@LaunchedEffect
         }
-        // Ohne laufenden Kurs reicht der Zeitraum bis zum letzten Stand zurueck statt bis heute
+        // Without a live price the range goes back to the last state instead of to today
         val fenster = if (veraltet && eigenVon <= 0) app.tryfolio.market.Kursarchiv.fensterTage(range.yahooRange, kursZeit) else null
         val gespeichert = if (eigenVon > 0 || fenster != null) null else state.market.serieGespeichert(symbol, range)
-        // Ein gespeicherter Tageschart steht nur da, wenn er zum selben Platz und Tag gehoert wie die erwartete Antwort (ChartStart.zeigbar):
-        // sonst bleibt der Platzhalter, bis die Antwort kommt (sie ersetzt ihn; ohne Antwort bleibt der alte Stand mit Datum)
+        // A stored day chart is only shown if it belongs to the same venue and day as the expected response (ChartStart.zeigbar):
+        // otherwise the placeholder stays until the response arrives (which replaces it; without a response the old state with date remains)
         val altVerborgen = range == Range.D1 && gespeichert != null &&
             !app.tryfolio.engine.ChartStart.zeigbar(gespeichert.wert, gespeichert.frisch, state.market.erwarteterPlatz(symbol, range), true, System.currentTimeMillis(), MarketHours.zone)
         val aktiv = this
         StandRegel.laden(gespeichert, { System.currentTimeMillis() }, {
-            // [0.81] Chart mit Vorrang vor den Nebenabrufen der Seite
+            // [0.81] Chart takes priority over the page's secondary fetches
             withContext(app.tryfolio.market.AbrufVorrangMarke) {
                 (if (eigenVon > 0) state.zeitraum(symbol, eigenVon, eigenBis) else if (fenster != null) state.zeitraum(symbol, fenster.first, fenster.second)
                 else state.series(symbol, range) { v -> if (aktiv.isActive && app.tryfolio.engine.ChartStart.vorabZeigen(series, true)) { series = v; serieStand = null; serieLaedt = true } }).takeIf { it.candles.isNotEmpty() }
@@ -396,9 +396,9 @@ fun InstrumentScreen(
             else { serieUebernehmen(a.wert ?: Series(emptyList())); serieStand = if (a.alt) a.abgerufen else null; serieLaedt = a.laedt }
         }
     }
-    // Tages- und Wochenchart laufen mit: im Vordergrund alle 60 s (1T) bzw. 5 min neu abrufen, solange der Wert
-    // gehandelt wird; dazwischen fuehrt der Kurs oben die letzte Kerze fort (LivePunkt)
-    // [0.83] auch in Vor- und Nachboerse (Handelsfenster der Reihe laeuft), nicht nur bei offener Boerse
+    // Day and week charts run along: in the foreground refetch every 60 s (1T) or 5 min while the security
+    // is trading; in between, the price at the top continues the last candle (LivePunkt)
+    // [0.83] also in pre-market and after-hours (the series' trading window is running), not only with the exchange open
     val reiheLaeuft by rememberUpdatedState(
         marketOpen || System.currentTimeMillis() - (quote?.marketTime ?: 0L) < 20 * 60_000L || kursQuote?.isExtendedHours == true ||
             app.tryfolio.engine.ChartTag.fensterLaeuft(series, System.currentTimeMillis()),
@@ -411,18 +411,18 @@ fun InstrumentScreen(
             runCatching { state.series(symbol, range) }.getOrNull()?.takeIf { it.candles.isNotEmpty() }?.let { series = it; serieStand = null }
         }
     }
-    // [0.86] Der Heimatplatz fehlte im Tageschart wegen eines Netzfehlers und wurde nachgeholt: nur die Linie wird getauscht, Achse und Hoehe bleiben
+    // [0.86] The home venue was missing from the day chart because of a network error and was fetched later: only the line is swapped, axis and height stay
     val serieNeu by state.market.serieNeu.collectAsStateWithLifecycle()
     LaunchedEffect(serieNeu) {
         if (serieNeu.second != symbol || range != Range.D1 || eigenVon > 0 || fremdReihe) return@LaunchedEffect
         runCatching { state.series(symbol, range) }.getOrNull()?.takeIf { it.candles.isNotEmpty() }?.let { series = it; serieStand = null }
     }
     LaunchedEffect(symbol) { vol = state.volatilityFor(symbol) }
-    // Schwankung bei den Kennzahlen nur aus gemessenen Kursen, ohne genug Kurse ein Strich; vol mit Ersatzwert
-    // bleibt fuer die Preise der Derivate
+    // Volatility in the metrics only from measured prices, a dash without enough prices; vol with a fallback value
+    // remains for the derivative prices
     var schwankungGemessen by remember(symbol) { mutableStateOf<Double?>(null) }
     LaunchedEffect(symbol) { schwankungGemessen = runCatching { state.historischeVol(symbol) }.getOrNull() }
-    // Kennzahlen und Nachrichten: der gespeicherte Stand steht sofort da; kommt keine neue Antwort, bleibt er mit Zeitangabe
+    // Metrics and news: the stored state is there immediately; if no new response arrives, it stays with a timestamp
     var profilStand by remember(symbol) { mutableStateOf<Long?>(null) }
     var newsStand by remember(symbol) { mutableStateOf<Long?>(null) }
     LaunchedEffect(symbol) {
@@ -430,22 +430,22 @@ fun InstrumentScreen(
             a.wert?.let { profile = it }; profilStand = if (a.alt && !a.laedt) a.abgerufen else null
         }
     }
-    // [0.88 Welle 3] Leere Felder europaeischer Firmen aus den ESEF-Abschluessen (nur hier, bei offener Seite)
+    // [0.88 wave 3] Empty fields of European companies from the ESEF filings (only here, with the page open)
     LaunchedEffect(symbol, profile != null) {
         if (profile != null) runCatching { state.esefFuerSeite(symbol) }.getOrNull()?.let { profile = it }
     }
-    // Google sucht nur mit einem echten Namen, nicht mit dem Kuerzel
+    // Google only searches with a real name, not with the ticker
     val googleName = instrument?.name ?: quote?.name?.ifBlank { null }.orEmpty()
     LaunchedEffect(symbol, settings.sprache, googleName) {
         StandRegel.laden(state.newsGespeichert(symbol, googleName), { System.currentTimeMillis() }, { state.newsFor(symbol, googleName).takeIf { it.isNotEmpty() } }) { a ->
             a.wert?.let { news = it }; newsStand = if (a.alt && !a.laedt) a.abgerufen else null
         }
     }
-    // Geoeffnete Wertpapierseite: das Logo des Werts wird im Hintergrund gesucht (siehe LogoSuche)
+    // Opened security page: the security's logo is searched for in the background (see LogoSuche)
     androidx.compose.runtime.remember(symbol) { Logos.geoeffnet(symbol); true }
     LaunchedEffect(symbol) { state.companyInfoFor(symbol, name); stammdatenFertig = true }
 
-    // [0.81] Der laufende Kurs haengt als vorlaeufiger Endpunkt an der Kurve (nur bei offener Boerse, nur in Zeitraeumen mit Intraday-Kerzen)
+    // [0.81] The current price is attached to the curve as a provisional end point (only with the exchange open, only in ranges with intraday candles)
     val candles = remember(series, quote, range, eigen, veraltet, marketOpen, fremdReihe) {
         if (range.intraday && !eigen && !veraltet && !fremdReihe) LivePunkt.anhaengen(series, quote, System.currentTimeMillis(), offen = marketOpen, mehrtaegig = range != Range.D1) else series.candles
     }
@@ -457,18 +457,18 @@ fun InstrumentScreen(
     val position = valuation.positions.firstOrNull { it.position.key == symbol }
     val reference = if (range == Range.D1 && !eigen && !veraltet && !fremdReihe) (if (kopfZeige == app.tryfolio.engine.ChartStart.KopfZeige.ALLES) kursQuote?.prevClose ?: 0.0 else 0.0) else (candles.firstOrNull()?.close ?: 0.0)
     val beschreibung = state.descriptionFor(symbol, profile)
-    // Der englische Profiltext erscheint erst, wenn feststeht, dass Wikipedia nichts liefert
+    // The English profile text appears only once it is certain that Wikipedia delivers nothing
     val description = if (beschreibung.wikipedia || info != null || stammdatenFertig || type != app.tryfolio.data.AssetType.STOCK) beschreibung.text else ""
     val fromWiki = beschreibung.wikipedia
     val isin = state.isinFor(symbol)
 
-    // Eigene Kaeufe, Verkaeufe und Dividenden als Marken, Orders, Alarme und KO-Schwellen als dezente Linien (seit
-    // 5.91); der Einstand steht bei der Position
+    // Own buys, sells and dividends as markers, orders, alerts and KO thresholds as subtle lines (since
+    // 5.91); the cost basis is shown with the position
     val markenAn by state.chartEigeneMarken.collectAsStateWithLifecycle()
     val tagVon = remember { { t: Long -> java.time.Instant.ofEpochMilli(t).atZone(MarketHours.zone).toLocalDate().toEpochDay() } }
     val eigene = remember(account, symbol, fxKurse) { EigeneMarken.fuer(account, symbol, fxKurse, tagVon) }
-    // Ereignismarker im kleinen Chart: derselbe globale Schalter und dieselbe Sammlung wie im erweiterten Chart (standardmaessig aus);
-    // ohne Schalter wird nichts geladen und nichts gerechnet
+    // Event markers in the small chart: the same global switch and the same collection as in the advanced chart (off by default);
+    // without the switch nothing is loaded and nothing is computed
     val ereignisseAn = settings.chartEreignisse
     val ereignisListe = rememberChartEreignisse(state, symbol, quotes[symbol]?.nativeCurrency, ereignisseAn)
     val ereignisIndex = remember(ereignisListe, candles, ereignisseAn) {
@@ -477,9 +477,9 @@ fun InstrumentScreen(
     var ereignisBlatt by remember { mutableStateOf<EreignisAuswahl?>(null) }
     ereignisBlatt?.let { EreignisBlatt(it) { ereignisBlatt = null } }
 
-    // Kennzahlen (5.91): sechs Kernwerte auf der Seite, alle im Blatt. Beta steht nur unter „Rendite und Risiko“.
+    // Metrics (5.91): six core values on the page, all of them in the sheet. Beta appears only under „Rendite und Risiko“ (return and risk).
     val aktie = type == app.tryfolio.data.AssetType.STOCK
-    // ETFs ohne Rendite im Profil: die Rendite folgt aus den Ausschuettungen der letzten zwoelf Monate (wie im Block Dividende)
+    // ETFs without a yield in the profile: the yield follows from the distributions of the last twelve months (as in the Dividende block)
     val etfAusschuettungen by androidx.compose.runtime.produceState<List<MarketApi.DividendEvent>?>(null, symbol, type) {
         value = if (type == app.tryfolio.data.AssetType.ETF || type == app.tryfolio.data.AssetType.STOCK) state.dividendenVerlauf(symbol) else null
     }
@@ -488,7 +488,7 @@ fun InstrumentScreen(
         val q = quote
         val p = profile
         val currency = p?.financialCurrency?.ifBlank { q?.nativeCurrency.orEmpty() }.orEmpty()
-        // Unternehmenswert und Gewinn je Aktie in der Waehrung der Seite wie Kurs und Marktkapitalisierung
+        // Enterprise value and EPS in the page's currency like price and market capitalisation
         val zielWaehrung = if (kf.inHeimat) heimatWaehrung.orEmpty() else Fmt.anzeigeWaehrung
         fun inSeite(wert: Double): Pair<Double, String> {
             if (currency.isBlank() || currency == zielWaehrung) return wert to currency.ifBlank { zielWaehrung }
@@ -501,13 +501,13 @@ fun InstrumentScreen(
         val kgv = seitenKgv(p, q)?.let { "${Fmt.num(it)}×" }
         val gewinn = p?.takeIf { it.eps != 0.0 }?.let { inSeite(it.eps) }?.let { (v, w) -> Fmt.price(v, Derivatives.currencySymbol(w)) }
         val dividende = p?.let {
-            // Rendite aus Dividende je Aktie und Kurs (wie im Blatt Dividende), solange beide in derselben Waehrung stehen;
-            // die Rendite der Quelle (anderer Bezugskurs) nur sonst
+            // Yield from dividend per share and price (as in the Dividende sheet), as long as both are in the same currency;
+            // the source's yield (different reference price) only otherwise
             val ausRate = it.dividendRate.takeIf { r -> r > 0 }?.let { r ->
                 val kursNativ = q?.nativePrice?.takeIf { k -> k > 0 }
                 if (kursNativ != null && (it.financialCurrency.isBlank() || it.financialCurrency == q.nativeCurrency)) r / kursNativ * 100.0 else null
             }
-            // [0.90] Aktien: dieselbe Rendite wie im Blatt Finanzen, Summe der Ex-Tage der letzten zwoelf Monate durch den Kurs (nicht die Vorwaertsrate der Quelle)
+            // [0.90] Stocks: the same yield as in the Finanzen sheet, sum of the ex-days of the last twelve months divided by the price (not the source's forward rate)
             val ausEx = if (aktie) etfAusschuettungen?.takeIf { ev -> ev.isNotEmpty() }?.let { ev ->
                 app.tryfolio.engine.Analysis.dividends(ev).trailing.takeIf { t -> t > 0 }?.let { t -> q?.price?.takeIf { k -> k > 0 }?.let { k -> t / k * 100.0 } }
             } else null
@@ -521,12 +521,12 @@ fun InstrumentScreen(
             } ?: "–"
         }
         val schwankung = if (q != null) schwankungGemessen?.let { Fmt.pct(it * 100) } ?: "–" else null
-        // Ohne laufenden Kurs (Archivstand) gehoeren die Felder der Quote nicht zu den 52 Wochen des Charts: Strich statt falscher Spanne (Runde 8b, 994)
+        // Without a live price (archive state) the quote's fields do not belong to the chart's 52 weeks: a dash instead of a wrong range (round 8b, 994)
         val hoch = q?.takeIf { !veraltet && it.weekHigh52 > 0 }?.let { kf.preis(it.weekHigh52) }
         val tief = q?.takeIf { !veraltet && it.weekLow52 > 0 }?.let { kf.preis(it.weekLow52) }
         val boersenwert = q?.takeIf { it.marketCap > 0 }?.let { kf.kompakt(it.marketCap) }
-        // Bei Krypto ist das Volumen ein Umsatz in der Notierungswaehrung des Paars (kein Stueckzahl): die Waehrung steht dabei
-        // Das Volumen einer Kryptowaehrung steht in der Anzeigewaehrung wie alle anderen Betraege der Seite; ohne Kurs in der Notierungswaehrung
+        // For crypto, volume is a trading volume in the pair's quote currency (not a unit count): the currency is shown with it
+        // The volume of a cryptocurrency is in the display currency like all other amounts on the page; without a rate, in the quote currency
         val umsatz = q?.takeIf { it.volume > 0 }?.let {
             if (type == app.tryfolio.data.AssetType.CRYPTO && it.nativeCurrency.isNotBlank()) {
                 val von = ExchangeRates.rate(it.nativeCurrency, fxKurse)
@@ -537,23 +537,23 @@ fun InstrumentScreen(
         }
         val vortag = q?.takeIf { it.prevClose > 0 }?.let { kf.preis(it.prevClose) }
         val ter = if (type == app.tryfolio.data.AssetType.ETF) app.tryfolio.market.Catalog.loaded()?.etfs?.firstOrNull { it.s == symbol }?.ter else null
-        // Erwartetes KGV und ISIN stehen vorn bei den Kernwerten (0.77)
-        // [0.81] Nennt Yahoo kein erwartetes KGV, rechnet die App eine Schaetzung aus ihren Analysten- und Gewinnzahlen; der Wert
-        // traegt den Zusatz "geschaetzt", der Rechenweg steht hinter dem Antippen der Zeile
+        // Forward P/E and ISIN are up front with the core values (0.77)
+        // [0.81] If Yahoo gives no forward P/E, the app computes an estimate from its analyst and earnings figures; the value
+        // carries the suffix "geschaetzt" (estimated), the calculation is shown when the row is tapped
         val kgvSchaetzung = if (aktie) KgvSchaetzungAnzeige.fuer(p, q) else null
         val kgvErwartet = p?.let { if (it.forwardPe > 0) "${Fmt.num(it.forwardPe)}×" else if (it.forwardPe < 0) S.kgvVerlust else kgvSchaetzung?.let { e -> KgvSchaetzungAnzeige.wert(e) } }
         if (kgvSchaetzung != null && kgvErwartet != null && p?.forwardPe == 0.0) {
             KennzahlHinweise.setzen(S.forwardPe, kgvErwartet, KgvSchaetzungAnzeige.rechenweg(kgvSchaetzung, q?.nativeCurrency.orEmpty()))
             KennzahlHinweise.unterSetzen(S.forwardPe, kgvErwartet, app.tryfolio.i18n.Bewertung086Texte.t("kz.forwardPe.hint"))
         }
-        // Felder, die Yahoo leer ließ und die aus den SEC-Abschluessen gerechnet sind: Herkunft als eigene Zeile
+        // Fields that Yahoo left empty and that are computed from the SEC filings: origin as its own row
         val herkunftSec = p?.takeIf { it.secFelder.isNotEmpty() }?.let { app.tryfolio.i18n.RueckfallTexte.t("herkunft") to app.tryfolio.i18n.RueckfallTexte.t("herkunft.wert") }
-        // ESEF-Zeile ebenfalls als eigene Zeile (sonst bliebe die Erklaerung ohne Zeile)
+        // ESEF row likewise as its own row (otherwise the explanation would be left without a row)
         val herkunft = herkunftSec ?: p?.takeIf { it.esefFelder.isNotEmpty() }?.let { app.tryfolio.i18n.RueckfallTexte.t("herkunft") to app.tryfolio.i18n.Welle3Texte.t("esef.herkunft.wert") }
         if (herkunftSec != null) KennzahlHinweise.setzen(herkunftSec.first, herkunftSec.second, app.tryfolio.i18n.RueckfallTexte.t("herkunft.erklaerung"))
-        // [0.88 Welle 3] Ergaenzt aus den ESEF-Abschluessen europaeischer Firmen (filings.xbrl.org)
+        // [0.88 wave 3] Supplemented from the ESEF filings of European companies (filings.xbrl.org)
         else if (p != null && p.esefFelder.isNotEmpty()) KennzahlHinweise.setzen(app.tryfolio.i18n.RueckfallTexte.t("herkunft"), app.tryfolio.i18n.Welle3Texte.t("esef.herkunft.wert"), app.tryfolio.i18n.Welle3Texte.t("esef.erklaerung"))
-        // ETF und Krypto bekommen Erklaerungen, die zu ihnen passen (TER, Ausschuettung, Umlauf, Handelsplatz)
+        // ETF and crypto get explanations that suit them (TER, distribution, circulating supply, venue)
         if (type == app.tryfolio.data.AssetType.ETF) {
             ter?.let { KennzahlHinweise.ersetzen(S.bwTer, Fmt.pct(it, 2), app.tryfolio.i18n.Runde18Texte.t("ter")) }
             dividende?.let { KennzahlHinweise.ersetzen(S.dividendYield, it, app.tryfolio.i18n.Runde18Texte.t("etfDividende")) }
@@ -564,7 +564,7 @@ fun InstrumentScreen(
             q?.exchange?.takeIf { it.isNotBlank() }?.let { KennzahlHinweise.ersetzen(S.exchange, it, app.tryfolio.i18n.Runde18Texte.t("kryptoPlatz")) }
         }
         val isinZeile = if (isin.isNotBlank()) listOf(S.isin to isin) else emptyList()
-        // Kernwerte je Art: Aktien immer gleich aufgebaut (fehlende als Strich), sonst nur vorhandene
+        // Core values by type: stocks always laid out the same (missing ones as a dash), otherwise only the existing ones
         val kern = when (type) {
             app.tryfolio.data.AssetType.STOCK -> listOf(
                 S.peRatio to (kgv ?: "–"), S.forwardPe to (kgvErwartet ?: "–"), S.dividendYield to (dividende ?: "–"),
@@ -585,10 +585,10 @@ fun InstrumentScreen(
                 tief?.let { S.low52 to it }, schwankung?.let { S.volatility1y to it },
             )
         }
-        // Alle Kennzahlen: bei Aktien zuerst die des Unternehmens, fehlende als Strich. KGV, erwartetes KGV und Gewinn
-        // je Aktie stehen in der Gruppe „Bewertung“, die Dividendenrendite unter „Dividende“.
+        // All metrics: for stocks the company's first, missing ones as a dash. P/E, forward P/E and EPS
+        // are in the „Bewertung“ (valuation) group, the dividend yield under „Dividende“.
         val vorn = if (aktie) {
-            // [0.90] Banken und Versicherer: Unternehmenswert (Deutsche Bank minus 39 Mrd. EUR) und Schulden sind bei ihnen Bilanzsummen, die Zeile entfaellt
+            // [0.90] Banks and insurers: enterprise value (Deutsche Bank minus 39 billion EUR) and debt are balance sheet totals for them, the row is dropped
             listOfNotNull(
                 S.marketCap to (boersenwert ?: "–"),
                 if (p != null && app.tryfolio.engine.Qualitaet.ausgenommen(p.sector, p.industry)) null else S.enterpriseValue to (ev ?: "–"),
@@ -601,7 +601,7 @@ fun InstrumentScreen(
         } else null
         val alle = vorn + listOf(
             ter?.let { S.bwTer to Fmt.pct(it, 2) },
-            // Beim Paar sind Geld und Brief Euro je Fremdwaehrung; der Wechselkurs ist ihr Kehrwert, Geld und Brief tauschen
+            // For a pair, bid and ask are euros per unit of foreign currency; the exchange rate is their reciprocal, swap bid and ask
             if (price > 0) S.bid to (if (kf.paar && brief > 0) Fmt.paarKurs(1.0 / brief) else kf.preis(geld)) else null,
             if (price > 0) S.ask to (if (kf.paar && geld > 0) Fmt.paarKurs(1.0 / geld) else kf.preis(brief)) else null,
             if (price > 0) S.spread to Fmt.pct(spreadPct(geld, brief)) else null,
@@ -633,8 +633,8 @@ fun InstrumentScreen(
         ).filterNotNull()
         Triple(kern, alle, einsortiert)
     }
-    // Ein Tipp erklaert die Kennzahl; der Kurs in Fremdwaehrung wechselt direkt die Waehrung, die ISIN laesst sich aus
-    // dem Erklaerfenster kopieren
+    // A tap explains the metric; the price in foreign currency switches the currency directly, the ISIN can be copied from
+    // the explanation window
     val kennzahlTipp: (String) -> Unit = { label -> quote?.let { if (label == S.priceIn(it.nativeCurrency)) fremd.weiter(it.nativeCurrency) } }
     val kennzahlAktion: (String) -> Pair<String, () -> Unit>? = { label ->
         if (label == S.isin && isin.isNotBlank()) S.isinKopieren to {
@@ -643,44 +643,44 @@ fun InstrumentScreen(
         } else null
     }
     var alleKennzahlen by remember { mutableStateOf(false) }
-    // Betraege aus der Berichtswaehrung in der Waehrung, in der die Seite gerade Kurse zeigt (5.92)
+    // Amounts from the reporting currency in the currency the page is currently showing prices in (5.92)
     val seite = SeitenWaehrung(if (kf.inHeimat) heimatWaehrung.orEmpty() else Fmt.anzeigeWaehrung, fxKurse)
 
-    // Hintergrund (5.91): Register-, Behoerden- und Marktdaten in einem eingeklappten Abschnitt. Die Karten laden erst
-    // beim Aufklappen; der Kopf nennt die Themen, die fuer diesen Wert in Frage kommen.
+    // Background (5.91): register, authority and market data in a collapsed section. The cards load only
+    // when expanded; the header names the topics that are relevant for this security.
     val usWert = istUsAktie(symbol, quote?.nativeCurrency)
     val euInsider = aktie && (app.tryfolio.market.InsiderWelt.ort(symbol, isin) != null ||
         app.tryfolio.market.InsiderWelt.nurBrowser(symbol, isin) != null ||
         (!usWert && isin.length == 12 && !isin.startsWith("DE")))
-    // Steht vorab fest, dass es für diesen Wert keine Insiderquelle gibt (Börse oder Sitzland ohne Meldungen), fehlt die Zeile im Block von Anfang an
+    // If it is known in advance that there is no insider source for this security (exchange or country of domicile without filings), the row is missing from the block from the start
     val insiderQuelle = usWert || isin.startsWith("DE") || symbol.endsWith(".DE") || app.tryfolio.market.InsiderWelt.ort(symbol, isin)?.first in app.tryfolio.market.InsiderBehoerde.JE_AKTIE ||
         app.tryfolio.market.EuInsider.landFuerIsin(isin) != null ||
         app.tryfolio.market.InsiderBehoerde.sitzland(symbol, isin, app.tryfolio.market.Catalog.landVon(symbol), app.tryfolio.market.Gleif.land(isin)) in app.tryfolio.market.InsiderBehoerde.EIGENE_KARTEN
-    // Optionen und Leerverkaeufe stehen seit 5.92 unter „Chancen und Risiken“
+    // Options and short sales have been under „Chancen und Risiken“ (opportunities and risks) since 5.92
     val etf = type == app.tryfolio.data.AssetType.ETF
-    // Zustand der Hintergrund-Karten fuer diesen Wert, bleibt beim Scrollen erhalten (0.68)
+    // State of the background cards for this security, kept while scrolling (0.68)
     val merker = remember(symbol) { SeitenMerker() }
     merker.bereich = androidx.compose.runtime.rememberCoroutineScope()
-    // [0.73] Werte weiterer Kursquellen (etwa Moskauer Boerse, Kuerzel "MOEX:GAZP") haben Kurs, Chart, Dividenden und Splits
-    // von der Boerse; was Yahoo oder US-Behoerden braucht (Kennzahlen, Analysten, Waage, Hintergrund, Hebel), entfaellt still
+    // [0.73] Securities of further price sources (e.g. Moscow Exchange, ticker "MOEX:GAZP") have price, chart, dividends and splits
+    // from the exchange; whatever needs Yahoo or US authorities (metrics, analysts, scales, background, leverage) is silently dropped
     val extern = remember(symbol) { app.tryfolio.market.KursQuellen.istExtern(symbol) }
-    // Signale (0.77): eine Zeile zwischen „Indikatoren“ und „Erweiterter Chart“, standardmaessig zu
-    // [0.90] Waage und Insiderzeile rechnen erst mit dem Netzstand der Insider-Meldungen (hoechstens INSIDER_FRIST_MS), vorher steht ihr Platzhalter da
+    // Signals (0.77): a row between „Indikatoren“ and „Erweiterter Chart“ (advanced chart), closed by default
+    // [0.90] Scales and insider row only compute with the network state of the insider filings (at most INSIDER_FRIST_MS), until then their placeholder is shown
     val insiderBereit = rememberInsiderBereit(state, symbol, isin, usWert, euInsider, aktie && !extern)
     val signale = rememberSignale(state, symbol, isin, profile, usWert, aktie && !extern, insiderBereit)
     var sigOffen by rememberSaveable { mutableStateOf(false) }
-    // Beim Aufklappen der Marker holt die Seite die Insider-Meldungen des Werts nach (wie das Thema Insider im Hintergrund)
+    // When the markers are expanded, the page fetches the security's insider filings (like the Insider topic in the background)
     val markerLaedt = markerNachladen(state, symbol, isin, usWert, euInsider, sigOffen, aktie && !extern)
-    // Rohstoffe mit eigenem Preis (0.78): Signale aus dem Kurs, Fuer und Wider, Terminkurve und Optionshandel ueber den ETF
+    // Commodities with their own price (0.78): signals from the price, pros and cons, futures curve and options trading via the ETF
     val rohstoff = remember(symbol) { app.tryfolio.engine.Rohstoffe.schluessel(symbol)?.takeIf { app.tryfolio.engine.RohstoffWaage.gruppe(it) != null } }
-    // Rueckblick und Vergleich klappt unter dem Chart auf
+    // Review and comparison expands below the chart
     var vglOffen by rememberSaveable { mutableStateOf(false) }
-    // Warnzeichen und Uebernahmen aus den 8-K (0.77): erst im Thema, wenn der Abruf Daten gebracht hat
+    // Warning signs and takeovers from the 8-Ks (0.77): in the topic only once the fetch has brought data
     val achtkWarn by merker.zustand<Boolean>("achtk/warn") { (app.tryfolio.market.AchtKAbruf.gemerkt(symbol)?.anzahl ?: 0) > 0 }
     val achtkDeal by merker.zustand<Boolean>("achtk/deal") { app.tryfolio.market.AchtKAbruf.gemerkt(symbol)?.let { it.vorgaenge.isNotEmpty() || it.ereignisse.isNotEmpty() } == true }
     val themen = if (extern) emptyList() else buildList {
         if (aktie || etf || type == app.tryfolio.data.AssetType.CRYPTO) add(HintergrundThema.TRENDS)
-        // Kryptowerte (0.78): unbefristete Kontrakte und, bei Werten mit eigener Kette, das dort gebundene Kapital
+        // Cryptocurrencies (0.78): perpetual contracts and, for assets with their own chain, the capital locked there
         if (type == app.tryfolio.data.AssetType.CRYPTO && app.tryfolio.engine.KryptoHintergrund.basis(symbol) != null) add(HintergrundThema.FINANZIERUNG)
         if (type == app.tryfolio.data.AssetType.CRYPTO && app.tryfolio.engine.KryptoHintergrund.kette(app.tryfolio.engine.KryptoHintergrund.basis(symbol)) != null) add(HintergrundThema.KETTE)
         if (aktie || etf) add(HintergrundThema.HANDELNDE)
@@ -698,27 +698,27 @@ fun InstrumentScreen(
         if (aktie && usWert && achtkDeal) add(HintergrundThema.ACHTK_DEAL)
     }
     var hintergrundOffen by rememberSaveable(symbol) { mutableStateOf(false) }
-    // Unternehmen: Standorte, Geschichte, Auftragsbestand, Pruefer, Rechtsstreit, Entlassungen, Patente, Emissionen
+    // Company: locations, history, order backlog, auditor, litigation, layoffs, patents, emissions
     val unternehmen = rememberUnternehmenThemen(state, symbol, name, profile?.longName, aktie, usWert, extern, merker)
     val unternehmenMoeglich = rememberUnternehmenThemen(state, symbol, name, profile?.longName, aktie, usWert, extern, merker, pruefeLeer = false)
     var unternehmenOffen by rememberSaveable(symbol) { mutableStateOf(false) }
-    // Kryptowerte: die Unterzeile des Hintergrunds sagt Finanzierungssatz und gebundenes Kapital, statt Themen zu zaehlen
+    // Cryptocurrencies: the background subtitle states funding rate and locked capital instead of counting topics
     val kryptoKern by androidx.compose.runtime.produceState<String?>(null, symbol, app.tryfolio.i18n.I18n.lang) {
         value = if (type == app.tryfolio.data.AssetType.CRYPTO && (HintergrundThema.FINANZIERUNG in themen || HintergrundThema.KETTE in themen)) kryptoHintergrundKern(state, symbol) else null
     }
     var alleNews by remember(symbol) { mutableStateOf(false) }
-    // Blatt einer Stimmrechtsmeldung von Investegate (5.95)
+    // Sheet of a voting rights filing from Investegate (5.95)
     var igMeldung by remember(symbol) { mutableStateOf<app.tryfolio.market.Investegate.Meldung?>(null) }
 
-    // Nach unten wischen schliesst die Seite, sobald die Liste oben steht (auch an der Kopfzeile)
+    // Swiping down closes the page once the list is at the top (also on the header)
     val liste = rememberLazyListState()
-    // Desktop ab 1200 dp Inhaltsbreite: zwei Spalten, die rechte mit eigenem Rollzustand (ui/BreitSpalten.kt)
+    // Desktop from 1200 dp content width: two columns, the right one with its own scroll state (ui/BreitSpalten.kt)
     val zweiSpalten = zweiSpaltenAktiv()
     val listeR = rememberLazyListState()
     val rechteSchluessel = remember { HashSet<Any>() }
     val spalteFuer: (Any) -> androidx.compose.foundation.lazy.LazyListState = { k -> if (zweiSpalten && k in rechteSchluessel) listeR else liste }
-    // Erster Eintrag mit Inhalt unter dem Chart: sein Abschnittstitel rueckt naeher an die Knopfzeile. Ist der Chart
-    // aus dem Bild gerollt, bleibt der zuletzt gefundene gemerkt, damit beim Rollen nichts springt.
+    // First entry with content below the chart: its section title moves closer to the button row. Once the chart
+    // has scrolled out of view, the last one found is remembered so nothing jumps while scrolling.
     var nachChart by remember(symbol) { mutableStateOf<Any?>(null) }
     LaunchedEffect(liste, symbol) {
         androidx.compose.runtime.snapshotFlow {
@@ -727,7 +727,7 @@ fun InstrumentScreen(
             if (chart == null) null else sichtbar.firstOrNull { it.index > chart.index && it.size > 0 }?.key
         }.collect { if (it != null) nachChart = it }
     }
-    // Tipp auf die Trends-Zeile der Signale: Hintergrund und Trends aufklappen und dorthin rollen
+    // Tap on the trends row of the signals: expand background and trends and scroll there
     val trendsZeigen: () -> Unit = {
         hintergrundOffen = true
         merker.zustand<Boolean>("kern/trends") { false }.value = true
@@ -739,14 +739,14 @@ fun InstrumentScreen(
                 z.scrollBy(z.layoutInfo.viewportSize.height * 0.7f)
             }
             z.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hintergrund" }?.let { z.animateScrollToItem(it.index) }
-            // Die Trends laden erst, wenn der Abschnitt im Bild ist
+            // The trends only load once the section is in view
             repeat(40) {
                 z.layoutInfo.visibleItemsInfo.firstOrNull { it.key in trendKeys }?.let { z.animateScrollToItem(it.index); return@launch }
                 kotlinx.coroutines.delay(100)
             }
         }
     }
-    // Tipp auf eine Zeile im Block „Einschätzungen im Überblick“: zum Eintrag der Seite rollen, die Modelle klappen dabei auf
+    // Tap on a row in the „Einschätzungen im Überblick“ (assessments at a glance) block: scroll to the page's entry, the models expand
     val zuAbschnitt: (String) -> Unit = { schluessel ->
         if (schluessel == "bewertung-modelle") merker.zustand<Boolean>("kern/modelle") { false }.value = true
         indikatorScope.launch {
@@ -759,11 +759,11 @@ fun InstrumentScreen(
         }
     }
     val abhZustand = remember(symbol) { AbhaengigkeitenZustand() }
-    // Nachrichtenliste der Seite einmal je Stand der Nachrichten gefiltert, nicht bei jedem Aufbau der Liste
+    // The page's news list is filtered once per state of the news, not on every build of the list
     val newsListe = remember(news) { news.distinctBy { it.id } }
     val newsGemerkt = rememberGemerkteNachrichten(state)
-    // Aktie exportieren (Kurzuebersicht als Bild oder PDF, Bericht als PDF), ui/ExportAktie.kt
-    // [0.90] Der Export wartet auf Waage und Insider-Stand der Seite (hoechstens INSIDER_FRIST_MS ab Aufruf der Seite, Waage und Insider tragen dieselbe Frist), dann ist er auch kurz nach dem Oeffnen vollstaendig
+    // Export stock (short overview as image or PDF, report as PDF), ui/ExportAktie.kt
+    // [0.90] The export waits for the page's scales and insider state (at most INSIDER_FRIST_MS from opening the page, scales and insiders share the same deadline), then it is complete even shortly after opening
     val waageBereitExport = merker.zustand<Boolean>(WAAGE_BEREIT_SCHLUESSEL) { false }
     val exportWartet = aktie && !extern
     val aktienExport = rememberAktienExport(state, symbol, name, bereit = {
@@ -772,7 +772,7 @@ fun InstrumentScreen(
         ExportEingang(quote, profile, news, merker.zustand<app.tryfolio.engine.BullBear.Waage?>(WAAGE_SCHLUESSEL) { null }.value, type)
     }
     val dismiss = rememberSwipeDownDismiss(onBack)
-    // Am Seitenanfang aktualisiert Ziehen nach unten (Kurs, Profil, Chart); die Seite schliesst sich nur am Kopf mit dem Pfeil
+    // At the top of the page, pulling down refreshes (price, profile, chart); the page closes only via the arrow in the header
     var neuLaedt by remember(symbol) { mutableStateOf(false) }
     val neuLaden: () -> Unit = {
         if (!neuLaedt) {
@@ -787,7 +787,7 @@ fun InstrumentScreen(
         }
     }
     Scaffold(
-        // Wie in 0.80 am ganzen Blatt, nicht nur an der Kopfzeile: die Liste liegt mit ihrem Wisch darunter
+        // As in 0.80, on the whole sheet, not only on the header: the list sits underneath with its swipe
         modifier = Modifier.sheetDismiss(dismiss) { !liste.canScrollBackward },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -795,8 +795,8 @@ fun InstrumentScreen(
                 title = { NamenText(name, style = MaterialTheme.typography.titleMedium) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, S.back) } },
                 actions = {
-                    // Notiz und Preisalarm (5.92) als Symbole links neben dem Plus; gefuellt, wenn es eine Notiz bzw.
-                    // aktive Alarme gibt
+                    // Note and price alert (5.92) as icons to the left of the plus; filled when there is a note or
+                    // active alerts
                     if ((aktie || type == app.tryfolio.data.AssetType.ETF || type == app.tryfolio.data.AssetType.CRYPTO) && !extern) Box {
                         KopfSymbol(Icons.Outlined.FileDownload, app.tryfolio.i18n.ExportTexte.t("symbol")) { aktienExport.menue.value = true }
                         AktienExportMenue(aktienExport)
@@ -831,7 +831,7 @@ fun InstrumentScreen(
             )
         },
     ) { padding ->
-      // [0.84] Die Aktionsleiste liegt ohne eigene Flaeche ueber der Liste; die Liste haelt unten Platz frei (Wunsch 29.11.)
+      // [0.84] The action bar sits over the list without its own surface; the list keeps space free at the bottom (request 29.11.)
       val mitLeiste = position != null || type.directlyTradable || type.devisenHandel
       Box(Modifier.padding(padding).fillMaxSize()) {
        CompositionLocalProvider(LocalSeitenQuellen provides seitenQuellen) {
@@ -839,7 +839,7 @@ fun InstrumentScreen(
         val inhalt: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
 
             item(key = "kopf", contentType = "kopf") {
-                // Der Wert am Fadenkreuz wird erst hier gelesen: Beim Ziehen entsteht nur dieser Kopf neu.
+                // The value at the crosshair is only read here: while dragging only this header is rebuilt.
                 val selected = scrub
                 val shownPrice = selected?.close ?: anzeigePreis
                 val diff = if (reference > 0) shownPrice - reference else 0.0
@@ -857,7 +857,7 @@ fun InstrumentScreen(
                         Text(if (anzeigePreis > 0) kf.preis(shownPrice) else "–", style = MaterialTheme.typography.displayMedium,
                             modifier = Modifier.waehrungWechsel(kursTippen))
                         Spacer(Modifier.width(12.dp))
-                        // Ohne Bezugskurs (nie geoeffnet, kein Netz) steht ein Strich statt einer falschen Null
+                        // Without a reference price (never opened, no network) a dash is shown instead of a false zero
                         if (reference > 0) ChangeValue(
                             change = diff,
                             text = if (absoluteChange) kf.aenderung(abs(diff)) else Fmt.pct(abs(diffPct)),
@@ -869,9 +869,9 @@ fun InstrumentScreen(
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                         ) else Text("–", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
                     }
-                    // Am Fadenkreuz auch die eigenen Geschaefte dieses Tages
+                    // At the crosshair also the own trades of that day
                     val amTag = if (selected != null && markenAn) EigeneMarken.amTag(eigene.marken, selected.t, tagVon) else emptyList()
-                    // [0.88] Statuszeile einzeilig: passt "öffnet ... · vorbörslicher Kurs" nicht in eine Zeile, entfaellt der Zusatz
+                    // [0.88] Status line single-line: if "öffnet ... · vorbörslicher Kurs" does not fit on one line, the suffix is dropped
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val zeilenMesser = androidx.compose.ui.text.rememberTextMeasurer()
                     val zeilenStil = MaterialTheme.typography.bodySmall
@@ -880,25 +880,25 @@ fun InstrumentScreen(
                         if (zeilenMesser.measure(hoursMitNacht, zeilenStil, softWrap = false).size.width <= breite) hoursMitNacht else if (zeilenMesser.measure(hoursText, zeilenStil, softWrap = false).size.width <= breite) hoursText else hoursBasis
                     }
                     Text(
-                        // Kein Hinweis auf vor- oder nachboerslichen Handel, gehandelt wird ueber den ganzen Tag
+                        // No note about pre-market or after-hours trading, trading goes on all day
                         selected?.let { s ->
                             (listOf(Fmt.dateTime(s.t)) + amTag.map { S.kcMarke(it.art.name, Fmt.qty(it.stueck), kf.geld(it.betrag), if (kf.paar && it.kurs > 0) Fmt.paarKurs(1.0 / it.kurs) else kf.preis(it.kurs)) }).joinToString("  ")
                         } ?: if (eigen) zeitraumText(eigenVon, eigenBis) else if (altKurs != null && kopfZeige != app.tryfolio.engine.ChartStart.KopfZeige.NICHTS) standText(altKurs.abgerufen) else hoursEinzeilig,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        // Der Stand eines gemerkten Kurses fuehrt per Tipp zu den Datenquellen
+                        // Tapping the as-of time of a remembered price leads to the data sources
                         modifier = (if (altKurs != null && selected == null && !eigen) Modifier.textKlick(0.dp) { onOpenRoute(app.tryfolio.ui.DATENQUELLEN) } else Modifier).padding(top = 2.dp),
                     )
                     }
-                    // [0.88] Warum bewegt sich die Aktie: bei ungewoehnlicher Tagesbewegung eine Zeile mit dem wahrscheinlichen Anlass
+                    // [0.88] Why is the stock moving: on an unusual daily move, a line with the likely cause
                     if (aktie && !extern && selected == null && quote != null) BewegungsGrundZeile(state, symbol, quote.nativeCurrency, newsListe)
-                    // Weder frischer noch gemerkter Kurs: der Grund steht da, nicht nur ein Strich
-                    // Bei abgeschaltetem Yahoo steht die Ursache (mit Sprung zu den Datenquellen) darunter, nicht "Gerade kein Kurs erreichbar"
+                    // Neither a fresh nor a remembered price: the reason is shown, not just a dash
+                    // With Yahoo switched off the cause is shown below (with a jump to the data sources), not "Gerade kein Kurs erreichbar" (no price reachable right now)
                     if (anzeigePreis <= 0 && !kursLaedt && (state.market.ohneVerbindung() || app.tryfolio.engine.Quellenwahl.erlaubt(app.tryfolio.engine.Quellenrang.Q.YAHOO))) Text(
                         app.tryfolio.i18n.Runde10cTexte.t(if (state.market.ohneVerbindung()) "of.keineVerbindung" else "of.keinKurs"),
                         style = MaterialTheme.typography.bodySmall, color = signal.warn, modifier = Modifier.padding(top = 2.dp),
                     )
-                    // [0.78] Kein laufender Kurs: deutlich, mit dem Datum des letzten Stands
+                    // [0.78] No live price: stated clearly, with the date of the last state
                     if (veraltet) {
                         Text(S.kursOhneLauf, style = MaterialTheme.typography.titleSmall, color = signal.warn, modifier = Modifier.padding(top = 8.dp))
                         Text(S.kursLetzterStand(Fmt.date(kursZeit)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -914,14 +914,14 @@ fun InstrumentScreen(
                             seitenQuellen.melden(QuelleLink(kursAnbieter ?: app.tryfolio.market.MassiveKurse.NAME, seite))
                         }
                     }
-                    // Eine abgeschaltete Quelle, die diese Seite betrifft (Kraken bei Krypto, EZB bei Devisen, Yahoo bei gemerktem Kurs)
+                    // A switched-off source that affects this page (Kraken for crypto, ECB for currencies, Yahoo for a remembered price)
                     val ausQuellen = app.tryfolio.engine.Runde11.betroffeneQuellen(type.name, quote == null) { app.tryfolio.engine.Quellenwahl.erlaubt(it) }
                     if (ausQuellen.isNotEmpty()) QuellenAusHinweis(ausQuellen, onOpenRoute, Modifier.padding(top = 2.dp))
-                    // Kurs von Finnhub (laufend, Rueckfall hinter Yahoo) oder Wechselkurs der EZB: Herkunft im Quellenanhang
+                    // Price from Finnhub (live, fallback behind Yahoo) or ECB exchange rate: origin in the source appendix
                     if (kursQuote?.exchange == app.tryfolio.market.FinnhubKurse.NAME) LaunchedEffect(Unit) {
                         seitenQuellen.melden(QuelleLink(app.tryfolio.market.FinnhubKurse.NAME, app.tryfolio.market.FinnhubKurse.SEITE))
                     }
-                    // Kurs aus den Quellen ohne Schluessel (Kraken, Binance, Frankfurter): Herkunft im Quellenanhang
+                    // Price from the sources without a key (Kraken, Binance, Frankfurter): origin in the source appendix
                     val freiName = kursQuote?.exchange?.takeIf { it == app.tryfolio.market.FrankfurterKurse.NAME || app.tryfolio.market.KryptoFreiKurse.anbieterZu(it) != null }
                     if (freiName != null) LaunchedEffect(freiName) {
                         val anbieter = app.tryfolio.market.KryptoFreiKurse.anbieterZu(freiName)
@@ -933,11 +933,11 @@ fun InstrumentScreen(
                     if (kursQuote?.exchange == app.tryfolio.market.EzbKurse.NAME) LaunchedEffect(Unit) {
                         seitenQuellen.melden(QuelleLink(if (app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE) "EZB" else "ECB", app.tryfolio.market.EzbKurse.SEITE))
                     }
-                    // Kurse oder Luecken aus einer eigenen Kursdatei: Herkunft im Quellenanhang
+                    // Prices or gaps from your own price file: origin in the source appendix
                     if (eigeneDatei || app.tryfolio.market.EigeneKurse.hat(symbol)) {
                         LaunchedEffect(Unit) { seitenQuellen.melden(QuelleLink(app.tryfolio.i18n.KursDateiTexte.t("quelle"))) }
                     }
-                    // Antwortet die Kursquelle eines Moskauer Werts mehrfach nicht, steht einmal ein ruhiger Hinweis da
+                    // If the price source of a Moscow security fails to respond several times, a calm note is shown once
                     if (extern && (price <= 0 || candles.isEmpty()) && state.market.quelleAntwortetNicht(symbol)) Text(
                         S.kursquelleAntwortetNicht, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
@@ -950,7 +950,7 @@ fun InstrumentScreen(
                     ranges = Range.entries,
                     selected = if (eigen) null else range,
                     onSelect = { range = it; rangeGewaehlt = true; eigenVon = 0L; eigenBis = 0L; scrub = null },
-                    // [0.83] Abstand Kursblock zur Leiste und Leiste zur Kurve je etwa 22 dp (Tippflaeche der Tabs 36 dp hoch)
+                    // [0.83] Gap between price block and bar and between bar and curve about 22 dp each (tab touch target 36 dp high)
                     modifier = Modifier.padding(horizontal = 8.dp),
                     mindestHoehe = 36.dp,
                     trailing = { ZeitraumKnopf(aktiv = eigen) { zeitraumWahl = true } },
@@ -971,15 +971,15 @@ fun InstrumentScreen(
                         if ("ichimoku" in ind) Indikatoren.aufChart(candles, reihen.ichimokuKijun, faktor) to indFarbe(ICHIMOKU_FARBE, dk) else null,
                     )
                 }
-                // Parabolic SAR als einzelne Punkte, unter dem Kurs im Aufwaertstrend und darueber im Abwaertstrend; nur an den Tagen
-                // mit Wert (eine Linie ueber die Luecken zeichnete lange waagerechte Stufen, Runde 8b, 969)
+                // Parabolic SAR as individual dots, below the price in an uptrend and above it in a downtrend; only on days
+                // with a value (a line across the gaps drew long horizontal steps, round 8b, 969)
                 val sarPunkte = remember(candles, reihen, ind, faktor, dk) {
                     if (reihen == null || "sar" !in ind) emptyList() else listOf(reihen.sarUnten, reihen.sarOben).map { m ->
                         app.tryfolio.engine.Runde8bLogik.aufChartTage(candles.map { it.t }, m, faktor) to indFarbe(SAR_FARBE, dk)
                     }
                 }
                 val grau = MaterialTheme.colorScheme.onSurfaceVariant
-                // Ohne Einstand (steht bei der Position); Orders, Alarme und KO-Schwellen zeichnet der Chart dezent
+                // Without cost basis (shown with the position); the chart draws orders, alerts and KO thresholds subtly
                 val kursLinien = if (!markenAn) emptyList() else eigene.linien.filter { it.art != EigeneMarken.LinienArt.EINSTAND }.map { l ->
                     val farbe = when (l.art) {
                         EigeneMarken.LinienArt.EINSTAND -> grau
@@ -996,15 +996,15 @@ fun InstrumentScreen(
                         EigeneMarken.Art.DIVIDENDE -> KursMarke(m.t, grau, 0)
                     }
                 }
-                // Kreuzen der 50- und 200-Tage-Linie als Raute auf dem Kurs: Golden Cross gruen, Death Cross rot
+                // Crossing of the 50- and 200-day lines as a diamond on the price: golden cross green, death cross red
                 val kursMarken = if ("kreuz" in ind && reihen != null) {
                     eigeneKursMarken + reihen.kreuzungen.map { (tag, auf) -> KursMarke(tag * 86_400_000L + 43_200_000L, if (auf) signal.up else signal.down, KursMarke.KREUZ) }
                 } else eigeneKursMarken
-                // Auf der Zeichenflaeche bewegt Ziehen nur den Cursor, die Seite schliesst sich dort nie
+                // On the drawing area dragging only moves the cursor, the page never closes there
                 val logAn = remember(range, candles) { app.tryfolio.engine.PreisSkala.logAktiv(range, candles) }
                 var logHinweis by remember { mutableStateOf(false) }
                 Box(Modifier.fillMaxWidth().height(210.dp).wischSperre()) {
-                    // Wechsel auf eine andere Reihe: die alte blendet aus, die neue ein (nur der Kurs, ohne Beigaben)
+                    // Switch to another series: the old one fades out, the new one fades in (only the price, without extras)
                     val abloeseReihe = ablose
                     if (abloeseReihe != null) {
                         val achseAlt = remember(abloeseReihe, range) { dayAxis(range, abloeseReihe.dayStart, abloeseReihe.dayEnd, abloeseReihe.candles, if (System.currentTimeMillis() > abloeseReihe.dayEnd) System.currentTimeMillis() else 0L, symbol) }
@@ -1052,21 +1052,21 @@ fun InstrumentScreen(
                         logSkala = logAn,
                     )
                 }
-                // [0.86] Tipp auf "log." erklaert die Achse kurz, verschwindet nach einigen Sekunden
+                // [0.86] Tap on "log." briefly explains the axis, disappears after a few seconds
                 if (logAn && logHinweis) {
                     LaunchedEffect(logHinweis) { delay(7000); logHinweis = false }
                     Text(app.tryfolio.i18n.LogSkalaTexte.t("erklaer"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp))
                 }
-                // Gespeicherter Chart: die Zeit des Stands steht unter dem Chart, nicht im Bild (dort lag sie auf dem Hoechstkurs, 2545)
-                // Nennt die Zeile unter dem Kurs schon denselben Stand, steht er hier nicht noch einmal (3303, 3310)
-                // [0.84] Keine Zeile "Stand" unter dem Chart (Wunsch 29.11.)
+                // Stored chart: the time of its state is below the chart, not in the picture (there it lay over the all-time high, 2545)
+                // If the line below the price already names the same state, it is not repeated here (3303, 3310)
+                // [0.84] No "Stand" (as of) line below the chart (request 29.11.)
                 serieStand?.takeIf { false }?.let {
                     val kopfStand = if (altKurs != null && scrub == null && !eigen) standText(altKurs.abgerufen) else null
                     if (standText(it) != kopfStand || serieLaedt) Text(standText(it) + (if (serieLaedt) PUNKT + app.tryfolio.i18n.SchnellerStandTexte.t("laedt") else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 20.dp, top = 2.dp))
                 }
-                // Eigene Reihe aus einem Import: sagen, woher sie kommt und bis wann sie reicht
+                // Own series from an import: say where it comes from and how far it reaches
                 if (fremdReihe) app.tryfolio.engine.ImportIntraday.info(symbol)?.let { inf ->
                     Text(
                         app.tryfolio.i18n.ImportTexte.t("intra.reihe", Fmt.date(inf.bis)), style = MaterialTheme.typography.labelSmall,
@@ -1074,10 +1074,10 @@ fun InstrumentScreen(
                     )
                     LaunchedEffect(Unit) { seitenQuellen.melden(QuelleLink(app.tryfolio.i18n.ImportTexte.t("intra.quelle"))) }
                 }
-                // Im 1T-Chart bei frueher Vorboerse / kurzer Tagesabdeckung eine klare Zeitachse zeigen, damit die Kurve nicht abgeschnitten wirkt
+                // In the 1T chart with early pre-market / short day coverage show a clear time axis so the curve does not look cut off
                 val frueherTag = domain != null && domain.second > domain.first && candles.size >= 2 &&
                     domain.anteil(candles.last().t) < 0.65f
-                // [0.84] Keine Zeitachse unter dem Chart (Wunsch 29.11.)
+                // [0.84] No time axis below the chart (request 29.11.)
                 if (false && frueherTag) {
                     PriceChartRand(
                         candles = candles,
@@ -1085,9 +1085,9 @@ fun InstrumentScreen(
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     )
                 }
-                // Keine Kurse geladen: eigene Kursdatei einlesen
+                // No prices loaded: import your own price file
                 if (!serieLaedt && candles.isEmpty()) {
-                    // Auch ohne Kurse im Zeitraum steht ein Satz da, nicht nur eine leere Flaeche (Runde 8b, 995)
+                    // Even without prices in the range there is a sentence, not just an empty area (round 8b, 995)
                     Text(
                         when (app.tryfolio.engine.Runde12.grund(state.market.ohneVerbindung(), app.tryfolio.engine.Quellenwahl.hauptquelleAus())) {
                             app.tryfolio.engine.Runde12.Grund.NETZ -> app.tryfolio.i18n.Runde10cTexte.t("of.verlaufOffline")
@@ -1135,11 +1135,11 @@ fun InstrumentScreen(
                         )
                     }
                 }
-                // Kleiner Knopf „Indikatoren“ links unter dem Chart; aufgeklappt folgen die Namen aller zehn zum Ein- und
-                // Ausschalten, rechts der Weg zum erweiterten Chart. Bei 1T und 1W zeichnet der Chart keine Indikatoren;
-                // die Namen stehen dann gedaempft mit Hinweis da
-                // Unter der Schrift der Knoepfe liegt nur leere Tippflaeche. Solange nichts aufgeklappt ist, zaehlt sie
-                // nicht zur Hoehe der Zeile, damit der naechste Abschnitt dicht anschliesst; 4 dp unter der Schrift bleiben.
+                // Small „Indikatoren“ button at the left below the chart; when expanded, the names of all ten follow to switch on
+                // and off, on the right the way to the advanced chart. For 1T and 1W the chart draws no indicators;
+                // the names are then shown dimmed with a note
+                // Below the label of the buttons there is only empty touch area. As long as nothing is expanded, it does not count
+                // toward the row height, so the next section follows closely; 4 dp below the label remain.
                 val knopfMesser = androidx.compose.ui.text.rememberTextMeasurer()
                 val knopfStil = MaterialTheme.typography.labelSmall
                 val knopfDichte = androidx.compose.ui.platform.LocalDensity.current
@@ -1159,8 +1159,8 @@ fun InstrumentScreen(
                     IndikatorKnopf(indOffen, { indOffen = !indOffen })
                     if (signale != null) { SignaleKnopf(state, symbol, signale, sigOffen) { sigOffen = !sigOffen } }
                     else if ((aktie && !extern) || rohstoff != null) {
-                        // Ohne Signale bleibt der Knopf an seinem Platz, die Zeile sieht bei jeder Aktie gleich aus; bei Rohstoffen
-                        // klappt er die Signale aus dem Kurs auf
+                        // Without signals the button stays in its place, the row looks the same for every stock; for commodities
+                        // it expands the signals from the price
                         Row(
                             Modifier.textKlick(4.dp) { sigOffen = !sigOffen }.heightIn(min = 48.dp).padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1207,12 +1207,12 @@ fun InstrumentScreen(
                         kerzenText = reihen.kerzenMarke?.let { S.kzImChart(S.kzName(it.muster), Fmt.date(it.bisTag * 86_400_000L + 43_200_000L)) }.orEmpty(),
                     )
                 }
-                // Gesamtrichtung unter dem gewaehlten Indikator
+                // Overall direction below the selected indicator
                 if (indOffen) reihen?.regime?.let { TrendregimeZeile(it) }
                 if (indOffen) reihen?.gesamt?.let { GesamtRichtung(it, Modifier.padding(horizontal = 20.dp)) }
             }
 
-            // Indizes und ETFs: Heatmap der Komponenten direkt unter Chart und Knopfzeile (Flaeche = Gewicht, Farbe = Tagesaenderung)
+            // Indices and ETFs: heatmap of the components directly below chart and button row (area = weight, colour = daily change)
             if (type == app.tryfolio.data.AssetType.ETF || type == app.tryfolio.data.AssetType.INDEX) {
                 item(key = "komponenten-heatmap", contentType = "heatmap") {
                     KomponentenHeatmap(
@@ -1223,9 +1223,9 @@ fun InstrumentScreen(
                 }
             }
 
-            // Deine Position (falls gehalten) mit Einstand, Haltedauer und Sparplan, darunter eine vorhandene Notiz und
-            // offene Orders dieses Werts. Preisalarm und Notiz stehen seit 5.92 als Symbole in der Kopfzeile, der
-            // Sparplan ohne Position wieder als schwebender Knopf neben Kaufen.
+            // Your position (if held) with cost basis, holding period and savings plan, below it an existing note and
+            // open orders for this security. Price alert and note have been icons in the header since 5.92, the
+            // savings plan without a position is again a floating button next to Buy.
             item(key = "position-aktionen") { AbschnittNah(nachChart == "position-aktionen") {
                 if (position != null) {
                     SectionHeader(S.yourPosition)
@@ -1233,13 +1233,13 @@ fun InstrumentScreen(
                     StatPages(
                         statPages(
                             listOf(
-                                // Devisenpaar: was man haelt und was es gekostet hat („110 USD“, „100 €“), kein Stueck
+                                // Currency pair: what you hold and what it cost („110 USD“, „100 €“), no share count
                                 *(app.tryfolio.engine.Runde2Logik.devisenWaehrung(symbol)?.let { w ->
                                     arrayOf(
                                         app.tryfolio.i18n.Runde2Texte.t("fx.haelst") to "${Fmt.num(position.qty, 2)} $w",
-                                        // [7b] in Euro, wie getauscht wurde: in der Fremdwaehrung stuende neben der Menge ein zweiter, fast gleicher Betrag
+                                        // [7b] in euros, as it was exchanged: in the foreign currency there would be a second, almost identical amount next to the quantity
                                         app.tryfolio.i18n.Runde2Texte.t("fx.gezahlt") to Fmt.euroFest(position.qty * position.position.avgPrice),
-                                        // [0.81] Kurs, zu dem getauscht wurde
+                                        // [0.81] Rate at which it was exchanged
                                         app.tryfolio.i18n.Runde4Texte.t("fx.einstand") to Fmt.kursJe(symbol, position.position.avgPrice),
                                     )
                                 } ?: arrayOf(
@@ -1256,11 +1256,11 @@ fun InstrumentScreen(
                             perPage = 5,
                         )
                     )
-                    // Wert und Ergebnis stammen aus dem gemerkten Kurs: der Stand steht dabei
+                    // Value and result come from the remembered price: the as-of time is shown with them
                     altKurs?.let { Text(standText(it.abgerufen), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) }
-                    // [0.81] Die Kaufgebuehr steckt nicht im Ergebnis, nur im Guthaben
+                    // [0.81] The purchase fee is not in the result, only in the balance
                     app.tryfolio.engine.Posten.von(position.position).sumOf { it.fee }.takeIf { it > 0.0 }?.let { KeyValueRow(app.tryfolio.i18n.Rest081Texte.t("pos.gebuehr"), kf.geld(it)) }
-                    // Unten steht bei gehaltener Position Verkaufen statt Sparplan: der Sparplan bleibt hier erreichbar
+                    // With a held position, Sell is at the bottom instead of savings plan: the savings plan stays reachable here
                     if (type.directlyTradable && !veraltet) ActionLineWide(S.savingsPlan) { planSheet = true }
                 }
                 NotizZeile(account.notizen[symbol].orEmpty()) { notizSheet = true }
@@ -1269,13 +1269,13 @@ fun InstrumentScreen(
                 ) { onOpenRoute("orders") }
             } }
 
-            // Anlage-These mit Prueftermin (seit 5.91)
+            // Investment thesis with review date (since 5.91)
             account.thesen[symbol]?.let { t ->
                 item(key = "these") { AbschnittNah(nachChart == "these") { TheseKarte(state, symbol, t, gehalten = position != null) { sheet = Side.SELL } } }
             }
 
-            // Lader von Chancen und Risiken ohne Inhalt (Zeilen weiter unten in chancenAbschnitt); steht oben vor dem Block
-            // „Einschätzungen im Überblick“, damit die Waage schon bereitliegt, wenn der Block sie braucht (der Lader zeichnet nichts)
+            // Loader of opportunities and risks without content (rows further down in chancenAbschnitt); sits at the top before the
+            // „Einschätzungen im Überblick“ block so the scales are already available when the block needs them (the loader draws nothing)
             if ((aktie || etf) && (!extern || profile != null)) {
                 item(key = "chancen-lader", contentType = "lader") {
                     ChancenUndRisiken(
@@ -1285,8 +1285,8 @@ fun InstrumentScreen(
                 }
             }
 
-            // [0.81] Signale: je Quelle eine Zeile mit Einstufung (Modelle, Analysten, Levermann, Insider, Waage)
-            // Gerüst steht auch vor dem Profil da (Zeilen mit Platzhalter), die Einstufungen kommen nach
+            // [0.81] Signals: one row per source with a rating (models, analysts, Levermann, insiders, scales)
+            // The scaffold is there even before the profile (rows with placeholders), the ratings follow
             if (aktie && !extern) item(key = "signale-block", contentType = "karte") {
                 AbschnittNah(nachChart == "signale-block") {
                     SignaleBlock(state, symbol, name, quote, profile, seite, merker, signale?.insider, zuAbschnitt, insiderMoeglich = insiderQuelle, insiderBereit = insiderBereit)
@@ -1295,10 +1295,10 @@ fun InstrumentScreen(
 
             if (description.isNotBlank()) {
                 item(key = "beschreibung") { AbschnittNah(nachChart == "beschreibung") {
-                    // Ohne Pfeil an der Ueberschrift; ein kleiner Pfeil am Ende des gekuerzten Texts zeigt, dass er
-                    // aufklappt (5.92)
+                    // No arrow on the heading; a small arrow at the end of the truncated text shows that it
+                    // expands (5.92)
                     SectionHeader(S.information, onClick = { showAll = !showAll })
-                    // Fremdsprachiger Text und DeepL-Schluessel unter Zugaenge: ein Knopf uebersetzt den Text (je Text gemerkt)
+                    // Foreign-language text and a DeepL key under access credentials: a button translates the text (remembered per text)
                     val appSprache = if (settings.sprache == Lang.DE) "de" else "en"
                     val ziel = if (settings.sprache == Lang.DE) "DE" else "EN-US"
                     val uebersetzbar = settings.keyDeepl.isNotBlank() && beschreibung.sprache != appSprache
@@ -1327,10 +1327,10 @@ fun InstrumentScreen(
                             }
                         }
                     }
-                    // Wikipedia verlangt Nennung mit Titel, Lizenz (Link auf den Lizenztext), Link auf den Artikel und den Hinweis
-                    // auf die Kuerzung (CC BY-SA): Sie steht im Quellenanhang am Seitenende
+                    // Wikipedia requires attribution with title, licence (link to the licence text), link to the article and a note
+                    // on the abridgement (CC BY-SA): it is in the source appendix at the end of the page
                     if (fromWiki) QuellenMelden(*WikiQuellen.artikel(beschreibung.artikel).toTypedArray())
-                    // Voller Artikel in der App (eigenes Blatt), in der Sprache des gezeigten Textes; der Browser steht unten im Blatt
+                    // Full article in the app (own sheet), in the language of the text shown; the browser is at the bottom of the sheet
                     if (fromWiki && beschreibung.artikel.isNotBlank()) {
                         var artikelOffen by rememberBlattOffen("InstrumentScreen:artikelBlatt#1")
                         ActionLineWide(app.tryfolio.i18n.WikiArtikelTexte.t("lesen")) { artikelOffen = true }
@@ -1339,20 +1339,20 @@ fun InstrumentScreen(
                 } }
             }
 
-            // ETFs: was drinsteckt und wie viel davon im eigenen Depot landet
+            // ETFs: what is inside and how much of it lands in your own portfolio
             if (type == app.tryfolio.data.AssetType.ETF) {
                 item(key = "etf-durchschau-lader", contentType = "lader") { AbschnittNah(nachChart == "etf-durchschau-lader") { EtfDurchschauKarte(state, symbol, merker, onOpenRoute) } }
                 etfDurchschauAbschnitt(merker)
             }
-            // Indizes: Komponenten mit Gewicht, Tagesaenderung und Beitrag zur Bewegung
+            // Indices: components with weight, daily change and contribution to the move
             if (type == app.tryfolio.data.AssetType.INDEX) {
                 item(key = "index-komponenten-lader", contentType = "lader") { AbschnittNah(nachChart == "index-komponenten-lader") { IndexKomponentenKarte(state, symbol, merker) { onOpenRoute("instrument/$it") } } }
                 indexKomponentenAbschnitt(merker)
             }
-            // Abstand zum Index (0.78): Meldungen von US-Indexfonds an die SEC; ohne Meldung zum Kuerzel bleibt der Abschnitt weg
+            // Gap to the index (0.78): filings of US index funds with the SEC; without a filing for the ticker the section is omitted
             if (type == app.tryfolio.data.AssetType.ETF) item(key = "etf-abstand") { AbschnittNah(nachChart == "etf-abstand") { EtfAbstandKarte(state, symbol) } }
-            // Tracking Difference (5.94): ohne freie Indexrenditen nicht selbst rechenbar, daher die Seite von extraETF in der
-            // App. Zeigt die Abstand-Karte schon den Abstand zum Index aus SEC-Daten, entfaellt die Zeile.
+            // Tracking difference (5.94): cannot be computed in-house without free index returns, hence the extraETF page in the
+            // app. If the gap card already shows the gap to the index from SEC data, the row is dropped.
             if (type == app.tryfolio.data.AssetType.ETF && isin.length == 12 &&
                 AbstandLader.gespeichert()?.let { app.tryfolio.engine.IndexAbstand.fuer(it, symbol) } == null
             ) item(key = "etf-td") {
@@ -1368,27 +1368,27 @@ fun InstrumentScreen(
                 )
             }
 
-            // Rohstoffe und Rohstoff-ETCs: was es ist, was den Preis bewegt, wie man anlegt
+            // Commodities and commodity ETCs: what it is, what moves the price, how to invest
             app.tryfolio.engine.Rohstoffe.schluessel(symbol)?.let { k ->
                 item(key = "rohstoff") { AbschnittNah(nachChart == "rohstoff") { RohstoffKarte(symbol, k) } }
             }
 
-            // Fruehe Signale (5.92): Lager bei Oel und Gas, Duerre bei Getreide, Fluggaeste bei Fluglinien, Oellager bei
-            // Oel- und Gasfirmen; ohne passendes Signal leer
+            // Early signals (5.92): inventories for oil and gas, drought for grain, air passengers for airlines, oil inventories for
+            // oil and gas companies; empty without a matching signal
             if (!extern) item(key = "fruehsignale") { AbschnittNah(nachChart == "fruehsignale") { FruehSignalKarte(state, symbol, profile?.industry.orEmpty(), onOpenRoute) } }
-            // Rohstoffe (0.78): bei Oel die Welt neben den US-Lagern, dann Fuer und Wider aus Messgroessen
+            // Commodities (0.78): for oil the world next to the US inventories, then pros and cons from measured quantities
             if (rohstoff == "OEL") {
                 item(key = "oelwelt-lader", contentType = "lader") { OelWeltLader(merker) }
                 oelWeltAbschnitt(merker)
             }
-            // Oel und Erdgas je Land (Foerderung, Verbrauch, Ausfuhr, Gasfackeln als Schaetzung)
+            // Oil and natural gas per country (production, consumption, exports, gas flaring as an estimate)
             if (rohstoff == "OEL" || rohstoff == "GAS") {
                 item(key = "energiewelt-lader", contentType = "lader") { EnergieWeltLader(merker, rohstoff!!) }
                 energieWeltAbschnitt(merker, rohstoff!!)
                 item(key = "jodiwelt-lader", contentType = "lader") { JodiWeltLader(state, merker, rohstoff!!) }
                 jodiWeltAbschnitt(merker, rohstoff!!)
             }
-            // Goldreserven der Zentralbanken je Land (IWF)
+            // Central bank gold reserves per country (IMF)
             if (rohstoff == "GOLD") {
                 item(key = "goldreserven-lader", contentType = "lader") { GoldReservenLader(merker) }
                 goldReservenAbschnitt(merker)
@@ -1398,23 +1398,23 @@ fun InstrumentScreen(
                 rohstoffWaageAbschnitt(merker)
             }
 
-            // Bewertung und Kennzahlen (5.92): Kernwerte, bei Aktien Ampeln fuer Bewertung, Bilanz und Wachstum, alle
-            // Kennzahlen im Blatt und der Vergleich mit aehnlichen Aktien
+            // Valuation and metrics (5.92): core values, for stocks traffic lights for valuation, balance sheet and growth, all
+            // metrics in the sheet and the comparison with similar stocks
             listOfNotNull(profilStand, newsStand).minOrNull()?.let { stand ->
                 item(key = "stand-hinweis") {
                     Text(standText(stand), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                 }
             }
-            // [0.78] Werte weiterer Kursquellen: Kennzahlen, Bewertung und das Fuer und Wider aus den Firmendaten zum letzten
-            // bekannten Stand, mit Datum
+            // [0.78] Securities of further price sources: metrics, valuation and pros and cons from the company data at the last
+            // known state, with date
             if (veraltet && aktie && profile != null) item(key = "archiv-stand") {
                 Text(S.kursKennzahlenStand(Fmt.date(kursZeit)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             }
-            // Ohne Profil stehen die Kennzahlen als Striche da: nach der Ladefrist sagt ein Satz, warum
+            // Without a profile the metrics are shown as dashes: after the loading deadline a sentence says why
             if (aktie && !extern && profile == null) item(key = "kennzahlen-fehlen") { KennzahlenFehlenHinweis(state, false, symbol, onOpenRoute) }
-            // Yahoo abgeschaltet: die Kennzahlen kommen aus Ersatzquellen und sind lueckenhaft, das sagt ein Satz mit der Quelle (3301)
+            // Yahoo switched off: the metrics come from fallback sources and are patchy, a sentence with the source says so (3301)
             val kennzahlenLuecke = aktie && !extern && profile != null && app.tryfolio.engine.Quellenwahl.hauptquelleAus()
             if (kennzahlenLuecke) item(key = "kennzahlen-luecke") { KennzahlenLueckeHinweis(onOpenRoute) }
             if (!extern || profile != null) item(key = "kennzahlen") { AbschnittNah(nachChart == "kennzahlen") {
@@ -1426,18 +1426,18 @@ fun InstrumentScreen(
                 )
             } }
 
-            // [0.88] Einsichten (unter „Bewertung und Kennzahlen“, wie die Reihenfolge von 0.87): kurze Saetze aus vorhandenen Zahlen, ein Tipp zeigt die Rechnung dahinter
+            // [0.88] Insights (under „Bewertung und Kennzahlen“ (valuation and metrics), like the order of 0.87): short sentences from existing figures, a tap shows the calculation behind them
             if (aktie && !extern && profile != null && quote != null) item(key = "einsichten", contentType = "karte") {
                 AbschnittNah(nachChart == "einsichten") { EinsichtenAbschnitt(state, symbol, quote, profile, settings.secKontakt) { kf.preis(it) } }
             }
 
-            // [0.81] Bewertung nach Modellen: Kernzeile mit Spanne, aufgeklappt je Modell Wert, Abstand und Annahmen
+            // [0.81] Valuation by models: core row with range, expanded per model value, distance and assumptions
             if (aktie && !extern && profile != null) item(key = "bewertung-modelle", contentType = "karte") {
                 LadeGeruest(symbol, bmText("titel"), 120.dp, leer = bmText("keineModelle")) { BewertungModelleAbschnitt(state, symbol, name, quote, profile, seite, merker) }
             }
 
-            // [Lange Lage] KGV gegen das KGV der US-Branche (Damodaran), nur mit Zuordnung der Branche und positivem KGV
-            // [0.90] Nicht bei Banken und Versicherern: das KGV gegen die Branche ist bei ihnen kein Modell (Gewinne schwanken mit Rueckstellungen), die Karte nennt dort nur eine Zahl ohne Bezug
+            // [long situation] P/E against the P/E of the US industry (Damodaran), only with an industry mapping and positive P/E
+            // [0.90] Not for banks and insurers: for them P/E against the industry is not a model (earnings fluctuate with provisions), the card gives only a number without comparison there
             if (aktie && !extern && profile != null && !app.tryfolio.engine.Qualitaet.ausgenommen(profile?.sector.orEmpty(), profile?.industry.orEmpty())) item(key = "branche-kgv", contentType = "karte") {
                 val brancheKgv = app.tryfolio.engine.Bewertungsblick.kgv(profile?.trailingPe, quote?.peRatio)
                 if (!profile?.industry.isNullOrBlank() && (brancheKgv ?: 0.0) > 0.0) LadeGeruest(symbol, langeText("b.titel"), 110.dp) {
@@ -1445,7 +1445,7 @@ fun InstrumentScreen(
                 } else BrancheKgvKarte(profile?.industry.orEmpty(), brancheKgv, merker, symbol, profile?.longName?.ifBlank { null } ?: name, { s -> onOpenRoute("instrument/$s") }, profile?.country.orEmpty())
             }
 
-            // [0.77] Erklaer-Assistent: nur mit hinterlegtem Schluessel, schickt die Kennzahlen der Seite ohne Depotangaben
+            // [0.77] Explanation assistant: only with a stored key, sends the page's metrics without portfolio details
             if (!extern && (aktie || etf)) item(key = "erklaeren", contentType = "knopf") {
                 ErklaerKnopf(state, {
                     val q = quote
@@ -1458,18 +1458,18 @@ fun InstrumentScreen(
                 }, symbol = symbol)
             }
 
-            // ETFs: Ausschuettungen kompakt unter den Kennzahlen (5.97), ohne Ausschuettung leer
+            // ETFs: distributions compact below the metrics (5.97), empty without distributions
             if (etf) item(key = "etf-dividende") { EtfDividende(state, symbol, profile, quote?.price ?: 0.0, inEuro(quote), seite, position?.takeIf { it.position.derivative == null }?.qty, merker) }
 
-            // Chancen und Risiken (5.92): Analysten, Stimmung aus Optionen und Leerverkaeufen, was dafuer und was dagegen
-            // spricht; ein Tipp auf einen Punkt oeffnet die Einzelheiten
-            // Lader ohne Inhalt, danach je Zeile ein Eintrag (Modell im Merker); die Dialoge stehen unten ausserhalb der Liste
-            // [0.81] Der Lader steht vor der Bewertung nach Modellen (die Waage fliesst in deren Einstufung ein)
+            // Opportunities and risks (5.92): analysts, sentiment from options and short sales, what speaks for and
+            // against; a tap on a point opens the details
+            // Loader without content, then one entry per row (model in the memo); the dialogs are at the bottom outside the list
+            // [0.81] The loader comes before the valuation by models (the scales feed into its rating)
             if ((aktie || etf) && (!extern || profile != null)) {
                 chancenAbschnitt(merker)
             }
 
-            // Abhaengigkeiten und Risiken (0.73): Land, Rohstoffe, Einfluesse, Politik und Kursempfindlichkeit; zu beim Oeffnen
+            // Dependencies and risks (0.73): country, commodities, influences, politics and price sensitivity; closed on opening
             if (!extern && (aktie || etf || type == app.tryfolio.data.AssetType.COMMODITY)) {
                 item(key = "abhaengigkeiten-lader", contentType = "lader") {
                     AbhaengigkeitenKarte(state, symbol, type, profile, usWert, merker, abhZustand, onWasWaere = if (position != null) ({ buendelNeuOeffnen(PortfolioTool.SCENARIO.name); szenarienBlatt = true }) else null, oeffnen = onOpenRoute)
@@ -1477,7 +1477,7 @@ fun InstrumentScreen(
                 abhaengigkeitenAbschnitt(merker)
             }
 
-            // Verflechtungen (0.80): Zulieferer, Abnehmer, Beteiligungen, Wettbewerber, Mandate, Staatsgeld; ohne Kante keine Karte
+            // Interconnections (0.80): suppliers, customers, holdings, competitors, mandates, state money; no card without an edge
             if (!extern && aktie) {
                 item(key = "verflechtungen-lader", contentType = "lader") {
                     VerflechtungenKarte(state, symbol, name, type, merker, onOpenRoute)
@@ -1485,8 +1485,8 @@ fun InstrumentScreen(
                 verflechtungenAbschnitt(merker)
             }
 
-            // Was Investoren schreiben (5.92): Auszuege aus Briefen von Fondsmanagern mit Einordnung des Eigeninteresses;
-            // ohne Fundstelle leer (bei US-Aktien nur der Link zur Suche)
+            // What investors write (5.92): excerpts from fund managers' letters with an assessment of self-interest;
+            // empty without a match (for US stocks only the link to the search)
             if (aktie && !extern) {
                 item(key = "investorenbriefe-lader", contentType = "lader") {
                     InvestorenBriefeKarte(state, symbol, profile?.longName?.ifBlank { null } ?: name, usWert, onOpenRoute, merker)
@@ -1494,19 +1494,19 @@ fun InstrumentScreen(
                 investorenBriefeAbschnitt(merker)
             }
 
-            // Ereignisse: naechste Termine mit Erwartung, letzte Zahlen gegen die Erwartung (5.92)
-            // Ereignisse mit Zahlen, Terminen und Firmenverweisen gibt es nur fuer Firmen, nicht fuer Kryptowerte
+            // Events: next dates with expectation, latest figures against the expectation (5.92)
+            // Events with figures, dates and company references exist only for companies, not for cryptocurrencies
             profile?.takeIf { type != app.tryfolio.data.AssetType.CRYPTO }?.let { p -> item(key = "ereignisse", contentType = "karte") { LadeGeruest(symbol, S.events, 150.dp) { EreignisseAbschnitt(state, symbol, p, seite, merker, name = name, onOpenSymbol = { onOpenRoute("instrument/$it") }, onOpenRoute = onOpenRoute) { eventsSheet = true } } } }
 
-            // Prognosemaerkte zu diesem Wert: eine Zeile unter den Ereignissen, Tipp oeffnet das Prognoseblatt
+            // Prediction markets on this security: one row below the events, a tap opens the prediction sheet
             if (aktie && !extern) item(key = "prognose-wert", contentType = "zeile") { PrognoseWertZeile(state, symbol, onOpenRoute) }
 
-            // [Lange Lage] Ton der Berichte ueber die Firma (GDELT): Abruf im Bereich der Seite, ohne Daten keine Karte
+            // [long situation] Tone of reports about the company (GDELT): fetch within the page's scope, no card without data
             if (aktie && !extern) item(key = "ton-lader", contentType = "lader") {
                 TonKarte(state, symbol, name, profile?.longName, merker)
             }
 
-            // News: die drei neuesten, der Pfeil darunter klappt den Rest auf der Seite auf, duenne Linien dazwischen (5.92)
+            // News: the three latest, the arrow below expands the rest on the page, thin lines in between (5.92)
             if (newsListe.isNotEmpty()) {
                 item(key = "news-kopf", contentType = "kopf") { SectionHeader(S.news) }
                 itemsIndexed(if (alleNews) newsListe else newsListe.take(3), key = { _, n -> n.id }, contentType = { _, _ -> "news" }) { i, n ->
@@ -1516,7 +1516,7 @@ fun InstrumentScreen(
                 if (newsListe.size > 3) item(key = "news-mehr", contentType = "pfeil") { ListenPfeil(alleNews, label = if (alleNews) S.less else "${S.more} (${newsListe.size - 3})") { alleNews = !alleNews } }
             }
 
-            // Nachrichten ueber EODHD (5.95): eigener Schluessel, der Abschnitt laedt erst beim Aufklappen
+            // News via EODHD (5.95): own key, the section only loads when expanded
             if (settings.keyEodhd.isNotBlank() && NachrichtenApis.eodhdTicker(symbol) != null) {
                 item(key = "eodhd-lader", contentType = "lader") {
                     EodhdAbschnitt(state, symbol, { n, absaetze -> eodhdArtikel = n; eodhdText = absaetze }, merker)
@@ -1524,58 +1524,58 @@ fun InstrumentScreen(
                 eodhdAbschnitt(merker)
             }
 
-            // Rohstoffe (0.78): Terminkurve und Optionshandel ueber den passenden ETF
+            // Commodities (0.78): futures curve and options trading via the matching ETF
             if (rohstoff != null) item(key = "rohstoff-handel") {
                 RohstoffHandelKarte(state, symbol, name, quote?.nativePrice ?: 0.0, quote?.nativeCurrency?.ifBlank { null } ?: "USD", merker)
             }
 
-            // Derivate: Long/Short-Balken aus dem Optionsumsatz, ohne Daten die Pillen (5.93)
+            // Derivatives: long/short bar from options volume, without data the pills (5.93)
             if (type.directlyTradable && !extern) item(key = "hebel") {
                 HebelKarte(
                     state, symbol, mitOptionen = usWert || aktie,
                     onLong = { onOpenRoute("derivate/L/$symbol") }, onShort = { onOpenRoute("derivate/S/$symbol") },
-                    // Verweis zum Blatt „Optionen“, das die Dialoge von Chancen und Risiken fuehren
+                    // Link to the „Optionen“ sheet that hosts the dialogs of opportunities and risks
                     onOptionen = if ((aktie || etf) && state.market.optionenMoeglich(symbol)) ({ merker.zustand<Detail?>("chancen/detail") { null }.value = Detail.OPTIONEN }) else null,
                 )
             }
 
-            // Hintergrund: eingeklappt, die Karten laden erst beim Aufklappen (5.91)
+            // Background: collapsed, the cards load only when expanded (5.91)
             if (themen.isNotEmpty()) {
                 item(key = "hintergrund") {
-                    // Lobbyarbeit Europa steht als Zeile unter „Politik und Behoerden“, wenn es dieses Thema gibt
+                    // Lobbying in Europe is a row under „Politik und Behoerden“ (politics and authorities), if this topic exists
                     val mitDaten = hintergrundThemenMitDaten(merker, themen)
-                    // Der Kopf wird nur länger, nie kürzer: Themen, die einmal Daten hatten, bleiben genannt (Runde 9a, 2015)
+                    // The header only gets longer, never shorter: topics that once had data remain named (round 9a, 2015)
                     val gesehen = remember(symbol) { mutableStateOf(emptySet<HintergrundThema>()) }
                     LaunchedEffect(mitDaten) { gesehen.value = gesehen.value + mitDaten }
-                    // Zahl und Themen nach Daten nur aufgeklappt und geladen; zugeklappt steht immer dieselbe Liste der möglichen Themen ohne Zahl
+                    // Count and topics by data only when expanded and loaded; collapsed, the same list of possible topics without a count is always shown
                     val geladenHg = hintergrundOffen && merker.torOffen("hintergrund") && mitDaten.isNotEmpty()
                     val genannt = if (geladenHg) sprungZiele().map { it.thema }.filter { it in gesehen.value || it in mitDaten }
                         else themen.filter { it != HintergrundThema.LOBBY || HintergrundThema.BEHOERDEN !in themen }
-                    // Die Zahl der Themen steht erst, wenn die Karten geladen sind (dieselbe Menge wie im aufgeklappten Inhalt); davor nur die Namen
+                    // The number of topics appears only once the cards are loaded (the same set as in the expanded content); before that only the names
                     val namenHg = genannt.map { S.bwThema(it.name) }
                     AufklappKopf(S.bwHintergrund, kryptoKern ?: if (geladenHg) S.bwHintergrundUnter(namenHg) else namenHg.joinToString(", "), hintergrundOffen) { hintergrundOffen = !hintergrundOffen }
                 }
                 if (hintergrundOffen) run {
-                    // Laden und Rechnen der langen Listen (Trends, Handelnde, Insider, Halter): ein Eintrag ohne Inhalt, die Zeilen
-                    // kommen danach als einzelne Eintraege der Seite (Modelle im Merker)
+                    // Loading and computing of the long lists (trends, traders, insiders, holders): one entry without content, the rows
+                    // follow as individual entries of the page (models in the memo)
                     item(key = "hintergrund-lader", contentType = "lader") {
-                        // Trends zum Wert: Reddit, Yahoo Finance, Wikipedia; nur mit Daten
+                        // Trends for the security: Reddit, Yahoo Finance, Wikipedia; only with data
                         if (HintergrundThema.TRENDS in themen) WertTrends(state, symbol, name, type, profile?.sector, merker = merker)
                         if (HintergrundThema.FINANZIERUNG in themen) KryptoFinanzierungKarte(state, symbol, merker)
                         if (HintergrundThema.KETTE in themen) KryptoKetteKarte(state, symbol, name, merker)
                         if (HintergrundThema.FINANZIERUNG in themen || HintergrundThema.KETTE in themen) BitcoinOnChainKarte(symbol, merker)
-                        // Wer den Wert handelt: Personen aus Kongress, Senat und Regierung und Investoren mit ihren Geschaeften
+                        // Who trades the security: people from Congress, Senate and government and investors with their trades
                         if (HintergrundThema.HANDELNDE in themen) HandelndeAbschnitt(state, symbol, onOpenRoute, usWert = usWert, merker = merker)
-                        // Britische Abgeordnete mit gemeldeter Beteiligung an genau dieser Firma (Name samt Rechtsform)
+                        // British MPs with a declared holding in exactly this company (name including legal form)
                         if (HintergrundThema.HANDELNDE in themen && aktie) UkRegisterKarte(state, profile?.longName?.ifBlank { null }, merker)
-                        // Insider: BaFin (Deutschland), Register weiterer Laender, SEC Form 4 und Form 144/13D (USA)
+                        // Insiders: BaFin (Germany), registers of further countries, SEC Form 4 and Form 144/13D (USA)
                         if (HintergrundThema.FUEHRUNG in themen) InsiderInhalt(state, symbol, isin, name, usWert, euInsider, onOpenRoute, merker = merker)
-                        // Groesste institutionelle Halter (5.93)
+                        // Largest institutional holders (5.93)
                         if (HintergrundThema.HALTER in themen) HalterKarte(state, symbol, quote?.nativeCurrency.orEmpty(), seite, merker = merker)
-                        // In welchen ETFs die Aktie steckt
-                        // Eigentuemer und Rechte: Organigramm, Gattungen, Deine Rechte, Hauptversammlung, Aktivisten
+                        // Which ETFs hold the stock
+                        // Owners and rights: org chart, share classes, your rights, general meeting, activists
                         if (HintergrundThema.HALTER in themen) EtfRueckwaertsKarte(state, symbol, merker) { onOpenRoute("instrument/$it") }
-                        // Stimmrechtsmeldungen britischer Firmen (Investegate), FDA, Behoerden und Lobbyarbeit in Europa
+                        // Voting rights filings of British companies (Investegate), FDA, authorities and lobbying in Europe
                         if (HintergrundThema.HALTER in themen) app.tryfolio.market.Investegate.ticker(symbol)?.let { k -> StimmrechteGbKarte(state, k, { igMeldung = it }, merker) }
                         if (HintergrundThema.FDA in themen) FdaKarte(state, symbol, profile?.longName?.ifBlank { null } ?: name, merker = merker)
                         if (HintergrundThema.BEHOERDEN in themen) BehoerdenKarte(state, symbol, name, onOpenRoute, merker, industrie = profile?.industry.orEmpty())
@@ -1586,18 +1586,18 @@ fun InstrumentScreen(
                         if (HintergrundThema.PRODUKTE in themen) ProduktKarte(state, symbol, profile?.longName?.ifBlank { null } ?: name, merker)
                         if (HintergrundThema.BESCHWERDEN in themen) BeschwerdenKarte(profile?.longName?.ifBlank { null } ?: name, merker)
                     }
-                    // Eigene Ladeeintraege (ohne Hoehe) fuer Struktur und Konzern: Die Karten laden erst beim Aufklappen und muessen ihr
-                    // Modell neu melden, wenn der Abruf fertig ist; im gemeinsamen Ladeeintrag oben waere sie dann meist schon aus dem
-                    // Bild verworfen
+                    // Separate loader entries (without height) for structure and group: the cards only load when expanded and must report their
+                    // model anew when the fetch is done; in the shared loader entry above it would by then usually already have been discarded
+                    // from view
                     if (HintergrundThema.STRUKTUR in themen) item(key = "struktur-lader", contentType = "lader") {
                         StrukturKarte(state, symbol, profile?.longName?.ifBlank { null } ?: name, isin, position?.takeIf { it.position.derivative == null }?.qty, merker)
                     }
-                    // Konzern und Leitung: Organigramm der Firma (Organe, Mutter, Segmente, Toechter), eigener Ladeeintrag wie bei Eigentuemer und Rechte
+                    // Group and management: the company's org chart (bodies, parent, segments, subsidiaries), own loader entry as for owners and rights
                     if (HintergrundThema.STRUKTUR in themen) item(key = "konzern-lader", contentType = "lader") {
                         KonzernKarte(state, symbol, profile?.longName?.ifBlank { null } ?: name, onOpenRoute, merker)
                     }
-                    // Tor (0.81): Karten, die spaeter fertig werden, schieben die frueheren nicht mehr nach unten. Zuerst steht eine
-                    // Zeile "wird geladen", nach den Abrufen (spaetestens nach drei Sekunden) alle Abschnitte in fester Reihenfolge.
+                    // Gate (0.81): cards that finish later no longer push the earlier ones down. First there is a
+                    // row "wird geladen" (loading), after the fetches (after three seconds at the latest) all sections in fixed order.
                     item(key = "hintergrund-tor", contentType = "lader") {
                         BlockTorLader(merker, "hintergrund", listOf(
                             "trends/$symbol/geladen", "kyf/$symbol/geladen", "kyk/$symbol/geladen", "kybtc/$symbol/geladen", "handelnde/$symbol/geladen", "ukreg/geladen",
@@ -1606,8 +1606,8 @@ fun InstrumentScreen(
                         ))
                     }
                     if (merker.torOffen("hintergrund")) {
-                        // Feste, kanonische Reihenfolge nach HintergrundReihenfolge.HINTERGRUND_REIHENFOLGE (B20)
-                        // und kleinere Ueberschriften fuer alle Unterkategorien ueber UnterkategorieScope (B21).
+                        // Fixed, canonical order per HintergrundReihenfolge.HINTERGRUND_REIHENFOLGE (B20)
+                        // and smaller headings for all subcategories via UnterkategorieScope (B21).
                         UnterkategorieScope(this).hintergrundAbschnitte(
                             merker = merker,
                             themen = themen,
@@ -1623,15 +1623,15 @@ fun InstrumentScreen(
                 }
             }
 
-            // Unternehmen: eingeklappt, nennt die Themen mit Daten; jeder Baustein hat einen eigenen Ladeeintrag vor seinen Zeilen
+            // Company: collapsed, names the topics with data; each building block has its own loader entry before its rows
             unternehmenAbschnitt(
                 unternehmen, unternehmenMoeglich, unternehmenOffen, { unternehmenOffen = !unternehmenOffen },
                 state, symbol, profile?.longName?.ifBlank { null } ?: name, name, profile?.longName, onOpenRoute, merker,
                 profil = profile,
             )
 
-            // Werkzeuge zur Analyse, darin aufklappbar „Wie tief kann es fallen“ (laedt erst beim Aufklappen), zuletzt
-            // das Strategie-Labor
+            // Tools for analysis, within it the expandable „Wie tief kann es fallen“ (how far can it fall; loads only when expanded), last
+            // the strategy lab
             item(key = "werkzeuge") {
                 StockToolsSection(toolsFor(type, position != null && position.position.derivative == null, profile)) { tool = it }
             }
@@ -1646,7 +1646,7 @@ fun InstrumentScreen(
             }
         }
         if (zweiSpalten) {
-            // Links Chart und Einordnung, rechts ab den Kennzahlen; jede Spalte rollt fuer sich
+            // On the left chart and assessment, on the right from the metrics on; each column scrolls on its own
             Row(Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = liste, contentPadding = spaltenAbstand) {
                     SpaltenScope(this, false, SPALTE_RECHTS_AB, rechteSchluessel).inhalt()
@@ -1661,7 +1661,7 @@ fun InstrumentScreen(
         }
        }
 
-        // Feste Aktionsleiste unter dem scrollbaren Inhalt, damit Grafiken und Kennzahlen beim Scrollen nicht verdeckt werden
+        // Fixed action bar below the scrollable content, so charts and metrics are not covered while scrolling
         if (mitLeiste) {
             Column(Modifier.fillMaxWidth(if (zweiSpalten) 0.5f else 1f).align(if (zweiSpalten) Alignment.BottomStart else Alignment.BottomCenter)) {
                 AktionsZeile(
@@ -1671,13 +1671,13 @@ fun InstrumentScreen(
                     ),
                     Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                 ) { knopf ->
-                    // Ohne Position steht der Sparplan wieder neben Kaufen, mit Position in der Positionszeile (5.92)
+                    // Without a position the savings plan is next to Buy again, with a position in the position row (5.92)
                     if (position != null) {
                         FloatingPill(label = S.sell, filled = false, modifier = knopf) { sheet = Side.SELL }
                     } else if (type.directlyTradable) {
                         SparplanKnopf(enabled = !veraltet && !(extern && price <= 0) && handelKursDa, modifier = knopf) { planSheet = true }
                     }
-                    // Aktien, ETFs, Krypto und seit 0.80 Devisen; Rohstoffe und Indizes nur ueber Derivate
+                    // Stocks, ETFs, crypto and since 0.80 currencies; commodities and indices only via derivatives
                     if (type.devisenHandel) {
                         FloatingPill(label = S.buy, plus = true, filled = true, enabled = price > 0 && !veraltet && handelKursDa, modifier = knopf) { sheet = Side.BUY }
                     }
@@ -1688,7 +1688,7 @@ fun InstrumentScreen(
     }
 
 
-    // Dialoge und Blaetter der Karten, deren Zeilen als Eintraege der Liste stehen
+    // Dialogs and sheets of the cards whose rows are entries of the list
     if ((aktie || etf) && (!extern || profile != null)) ChancenDialoge(state, merker, symbol, isin, name, quote, profile, seite, usWert, euInsider, signale?.kongress, onOpenRoute)
     if (aktie && !extern) InvestorenBriefeDialoge(merker)
     if (aktie && !extern) StandorteBlatt(state, profile?.longName?.ifBlank { null } ?: name, onOpenRoute, merker)
@@ -1698,7 +1698,7 @@ fun InstrumentScreen(
     if (zeitraumWahl) ZeitraumDialog(eigenVon, eigenBis, onDismiss = { zeitraumWahl = false }) { von, bis ->
         eigenVon = minOf(von, bis); eigenBis = maxOf(von, bis); scrub = null; zeitraumWahl = false
     }
-    // Aus der Positionsgroesse: Kaufmaske mit Stueckzahl, Stopp und Ziel (Stueck, Stoppkurs, Zielkurs; Ziel 0 = ohne)
+    // From the position size: buy form with share count, stop and target (shares, stop price, target price; target 0 = none)
     var orderVorgabe by remember(symbol) { mutableStateOf<Triple<Double, Double, Double>?>(null) }
     tool?.let { t ->
         WiederkehrBlatt("werkzeug-" + t.name) { w ->
@@ -1707,7 +1707,7 @@ fun InstrumentScreen(
         }
     }
     if (alleKennzahlen) {
-        // Bei Aktien zuerst die weiteren Kennzahlen in Gruppen, danach Handel und Stammdaten (5.92)
+        // For stocks first the further metrics in groups, then trading and master data (5.92)
         val gruppen = profile?.takeIf { aktie }?.let { p -> mehrKennzahlen(state, symbol, quote, p, seite, kennzahlen.third).map { (k, z) -> S.bkGruppe(k) to z } }.orEmpty()
         AlleKennzahlenBlatt(
             name, gruppen + ((if (gruppen.isEmpty()) null else S.bkGruppe("HANDEL")) to kennzahlen.second), kennzahlTipp, kennzahlAktion,
@@ -1727,16 +1727,16 @@ fun InstrumentScreen(
     ) }
 
     if (financialsSheet) profile?.let {
-        // Gewinnrechnung fuer das Sankey-Diagramm erst beim Oeffnen (5.94)
+        // Income statement for the Sankey diagram only on opening (5.94)
         var guv by remember(symbol) { mutableStateOf<app.tryfolio.engine.Sankey.Guv?>(null) }
-        // Bilanz und Cashflow ueber die Jahre (5.94), aus denselben Jahresabschluessen wie Piotroski und Altman
+        // Balance sheet and cash flow over the years (5.94), from the same annual statements as Piotroski and Altman
         var jahre by remember(symbol) { mutableStateOf<List<app.tryfolio.engine.Qualitaet.Jahr>>(emptyList()) }
-        // Kompakte Dividende (5.97) aus der Dividendenhistorie und den Profilangaben
+        // Compact dividend (5.97) from the dividend history and the profile data
         var dividenden by remember(symbol) { mutableStateOf<List<app.tryfolio.market.MarketApi.DividendEvent>?>(null) }
         LaunchedEffect(symbol) { guv = state.guv(symbol) }
         LaunchedEffect(symbol) { jahre = state.jahresabschluesse(symbol) }
         LaunchedEffect(symbol) { dividenden = state.dividendenVerlauf(symbol) }
-        // [0.83] Kapitalverwendung und Schuldenfaelligkeiten (SEC, US-Firmen)
+        // [0.83] Use of capital and debt maturities (SEC, US companies)
         var kapital by remember(symbol) { mutableStateOf<app.tryfolio.engine.Kapitalverwendung.Ergebnis?>(null) }
         LaunchedEffect(symbol) { kapital = state.kapitalverwendung(symbol) }
         val divWerte = remember(dividenden, it, quote?.price) {
@@ -1747,7 +1747,7 @@ fun InstrumentScreen(
                 )
             }
         }
-        // [0.88] Boersenwert in der Berichtswaehrung der SEC-Betraege (null, wenn keine Umrechnung moeglich ist: dann fehlen die Renditezeilen)
+        // [0.88] Market capitalisation in the reporting currency of the SEC amounts (null if no conversion is possible: then the yield rows are missing)
         val bwBericht = kapital?.let { k -> app.tryfolio.ui.boersenwertBericht(k.waehrung, it, quote, fxKurse) }
         FinancialsSheet(name, it, seite, guv = guv, jahre = jahre, dividende = divWerte, state = state, kapital = kapital, boersenwert = bwBericht,
             stueck = position?.takeIf { p -> p.position.derivative == null }?.qty,
@@ -1758,17 +1758,17 @@ fun InstrumentScreen(
             onDismiss = { financialsSheet = false })
     }
 
-    // Dasselbe Blatt wie im News-Reiter (mit Einordnung). Aus dem Artikel zu einem anderen Wert: das Blatt wartet und
-    // kommt nach dem Zurueck wieder
+    // The same sheet as in the news tab (with assessment). From the article to another security: the sheet waits and
+    // comes back after returning
     openNews?.let { n ->
         NachrichtBlatt(state, remember(n) { app.tryfolio.engine.WertNachrichten.eintrag(n) }, onOpen = { s -> onOpenRoute("instrument/$s") }, symbole = listOf(symbol), ohneSymbol = symbol) { openNews = null }
     }
 
-    // Nachricht aus EODHD mit dem schon geholten Text
+    // News item from EODHD with the already fetched text
     val eodhdRueck = rememberWiederkehr()
     eodhdArtikel?.let { n -> WiederkehrBlatt("eodhd", eodhdRueck) { NewsSheet(n, onDismiss = { eodhdArtikel = null; eodhdRueck.vergessen() }, text = eodhdText.ifEmpty { null }, symbole = listOf(symbol), onOpenSymbol = { s -> eodhdRueck.verlassen(); onOpenRoute("instrument/$s") }, ohneSymbol = symbol) } }
 
-    // Stimmrechtsmeldung von Investegate mit dem schon geholten Bogen
+    // Voting rights filing from Investegate with the already fetched form
     igMeldung?.let { m -> InvestegateMeldungBlatt(state, m, onDismiss = { igMeldung = null }) }
 
     sheet?.let { side ->
@@ -1784,7 +1784,7 @@ fun InstrumentScreen(
             gebunden = account.gebundeneStueck(symbol),
             allowFractional = true,
             derivative = null,
-            // Devisen nur zum Marktpreis
+            // Currencies only at market price
             allowOrders = type != app.tryfolio.data.AssetType.CURRENCY,
             marketOpen = marketOpen,
             hoursHint = hoursBasis,
@@ -1802,7 +1802,7 @@ fun InstrumentScreen(
             startStueck = if (side == Side.BUY) orderVorgabe?.first ?: 0.0 else 0.0,
             stoppDanach = if (side == Side.BUY) orderVorgabe?.second ?: 0.0 else 0.0,
             zielDanach = if (side == Side.BUY) orderVorgabe?.third ?: 0.0 else 0.0,
-            // Mit Ziel ueber dem Kurs als verknuepftes Paar, sonst der Stopp allein
+            // With a target above the price as a linked pair, otherwise the stop alone
             onStoppDanach = { qty ->
                 orderVorgabe?.let {
                     if (it.third > state.bidAsk(symbol).second) state.stoppMitZiel(symbol, name, symbol, qty, it.second, it.third)
@@ -1820,15 +1820,15 @@ fun InstrumentScreen(
     }
 }
 
-// Terminzeile mit Datumsplakette, wie sie unter "Ereignisse" steht.
+// Date row with date badge, as shown under "Ereignisse" (events).
 @Composable
 fun EventRow(
     title: String, ts: Long, subtitle: String? = null, onClick: (() -> Unit)? = null,
-    // Geschaeftszahlen gegen die Erwartung: Ampel und Abweichung rechts (5.92)
+    // Business figures against the expectation: traffic light and deviation on the right (5.92)
     ueberraschung: app.tryfolio.engine.Bewertungsblick.Ueberraschung? = null,
-    // Statt der Prozentzahl, wenn sie nichts sagt (Vorzeichenwechsel, Erwartung nahe null): Unterschied in der Waehrung
+    // Instead of the percentage, when it says nothing (sign change, expectation near zero): difference in the currency
     unterschied: String? = null,
-    // Kleine Glocke am Termin: oeffnet das Glocken-Blatt des Werts; gefuellt, wenn die Glocke dieser Art an ist
+    // Small bell at the date: opens the security's bell sheet; filled when the bell of this kind is on
     onGlocke: (() -> Unit)? = null,
     glockeAn: Boolean = false,
 ) {
@@ -1838,14 +1838,14 @@ fun EventRow(
 private fun spreadPct(bid: Double, ask: Double): Double =
     if (bid > 0) (ask - bid) / ((ask + bid) / 2.0) * 100.0 else 0.0
 
-// Umrechnung von der Handelswaehrung in Euro aus Euro- und Handelskurs, 0 ohne Kurs (5.97).
+// Conversion from the trading currency to euros from euro and trading price, 0 without a price (5.97).
 private fun inEuro(q: app.tryfolio.data.Quote?): Double =
     q?.takeIf { it.nativePrice > 0 && it.price > 0 }?.let { it.price / it.nativePrice } ?: 0.0
 
-// ETFs ohne Finanzen: Ausschuettungen als kompakter Abschnitt unter den Kennzahlen (5.97)
+// ETFs without finances: distributions as a compact section below the metrics (5.97)
 @Composable
 private fun EtfDividende(state: AppState, symbol: String, profile: MarketApi.Profile?, kursEuro: Double, inEuro: Double, seite: SeitenWaehrung, stueck: Double?, merker: SeitenMerker) {
-    // Im Merker der Seite: Beim Zurueckscrollen steht der Abschnitt sofort da, ohne Neuabruf und ohne Hoehensprung
+    // In the page's memo: when scrolling back, the section is there immediately, without refetch and without a height jump
     var events by gemerkt<List<MarketApi.DividendEvent>?>(merker, "etfdiv/events") { null }
     LaunchedEffect(symbol) { if (events == null) events = state.dividendenVerlauf(symbol) }
     val ev = events ?: return
@@ -1859,9 +1859,9 @@ private fun EtfDividende(state: AppState, symbol: String, profile: MarketApi.Pro
     }
 }
 
-// Feste Slot-Ausgabe fuer den Bereich Hintergrund (0.84 B20): durchlaeuft strikt
-// HintergrundReihenfolge.HINTERGRUND_REIHENFOLGE, damit kein spaeterer Abschnitt vor einen frueheren rutscht.
-// Noch ladende Abschnitte halten ihren festen Platz ueber einen kompakten Platzhalter.
+// Fixed slot output for the Background area (0.84 B20): iterates strictly over
+// HintergrundReihenfolge.HINTERGRUND_REIHENFOLGE, so that no later section slides ahead of an earlier one.
+// Sections still loading keep their fixed place through a compact placeholder.
 private fun androidx.compose.foundation.lazy.LazyListScope.hintergrundAbschnitte(
     merker: SeitenMerker,
     themen: List<HintergrundThema>,

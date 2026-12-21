@@ -10,25 +10,25 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.net.URLEncoder
 import java.time.LocalDate
 
-// Spannungsgebiete: wie stark englischsprachige Medien in den letzten sieben Tagen ueber Truppen, Manoever, Mobilmachung
-// und Angriffe in einer Region berichten, gegen den Schnitt der Wochen davor (GDELT 2.0 DOC API, Modus timelinevolraw,
-// 30 Tage, Tageswerte). Verglichen wird der Anteil der Treffer an allen erfassten Artikeln, damit Luecken im Index die
-// Zahl nicht verzerren. Ein Anstieg zeigt, dass die Lage mehr Aufmerksamkeit bekommt; er sagt nichts ueber den Ausgang.
-// GDELT erlaubt eine Anfrage je fuenf Sekunden.
+// Areas of tension: how strongly English-language media reported on troops, maneuvers, mobilization
+// and attacks in a region in the last seven days, against the average of the weeks before (GDELT 2.0 DOC API, mode timelinevolraw,
+// 30 days, daily values). Compared is the share of hits in all recorded articles, so that gaps in the index do not
+// distort the number. A rise shows that the situation gets more attention; it says nothing about the outcome.
+// GDELT allows one request per five seconds.
 object Spannungen {
     const val ADRESSE = "https://api.gdeltproject.org/api/v2/doc/doc"
     const val SEITE = "https://www.gdeltproject.org"
     const val GUELTIG_MS = 6 * 3_600_000L
     const val ABSTAND_MS = 5_500L
     const val TAGE = 7
-    // Mindestzahl Tageswerte in der letzten Woche und davor, damit ein Vergleich gilt
+    // Minimum number of daily values in the last week and before, so that a comparison applies
     const val MIND_NEU = 3
     const val MIND_DAVOR = 8
-    // Mindestzahl Treffer in der letzten Woche: bei weniger schwankt der Anteil zu stark fuer einen Vergleich
+    // Minimum number of hits in the last week: with fewer the share fluctuates too much for a comparison
     const val MIND_ARTIKEL = 30
 
-    // suche: Abfrage in GDELT-Schreibweise (OR nur in Klammern, Woerter ab drei Buchstaben); laender: ISO alpha-3 der
-    // beteiligten Staaten (fuer Konflikt- und Sanktionsdaten); werte: Kuerzel im Katalog der App
+    // suche: query in GDELT syntax (OR only in parentheses, words from three letters); laender: ISO alpha-3 of the
+    // states involved (for conflict and sanctions data); werte: tickers in the app's catalog
     class Gebiet(val id: String, val suche: String, val laender: List<String>, val werte: List<String>)
 
     val GEBIETE: List<Gebiet> = listOf(
@@ -53,11 +53,11 @@ object Spannungen {
 
     fun adresse(g: Gebiet): String = ADRESSE + "?query=" + enc(g.suche + " sourcelang:eng") + "&mode=timelinevolraw&format=json&timespan=30d"
 
-    // Treffer und alle erfassten Artikel eines Tages
+    // Hits and all recorded articles of a day
     class Tagwert(val t: Int, val treffer: Int, val gesamt: Int)
 
-    // Antwort: {"timeline":[{"series":"Article Count","data":[{"date":"20261010T000000Z","value":66,"norm":1836}, ...]}]}.
-    // Leer ({}) oder die Bitte um Abstand (Text) ergeben null.
+    // Response: {"timeline":[{"series":"Article Count","data":[{"date":"20261010T000000Z","value":66,"norm":1836}, ...]}]}.
+    // Empty ({}) or the request to keep distance (text) give null.
     fun lesen(text: String): List<Tagwert>? = runCatching {
         val w = Laenderrisiken.json.parseToJsonElement(text).jsonObject
         val daten = ((w["timeline"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("data") as? JsonArray ?: return null
@@ -73,8 +73,8 @@ object Spannungen {
         if (aus.isEmpty()) null else aus
     }.getOrNull()
 
-    // artikel: Treffer der letzten sieben Tage (bei Luecken im Index entsprechend weniger); faktor: Anteil an allen
-    // Artikeln in dieser Woche geteilt durch den Anteil in den Tagen davor (1 = unveraendert); bis: letzter Tag
+    // artikel: hits of the last seven days (correspondingly fewer with gaps in the index); faktor: share of all
+    // articles in this week divided by the share in the days before (1 = unchanged); bis: last day
     @Serializable
     class Wert(val abgerufen: Long, val id: String, val artikel: Int, val faktor: Double, val bis: Int)
 
@@ -89,6 +89,6 @@ object Spannungen {
         return Wert(jetzt, id, neu.sumOf { it.treffer }, rn / rd, bis)
     }
 
-    // Groesster Anstieg zuerst
+    // Largest rise first
     fun sortiert(werte: List<Wert>): List<Wert> = werte.sortedByDescending { it.faktor }
 }

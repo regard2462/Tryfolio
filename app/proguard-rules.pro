@@ -4,13 +4,13 @@
 -keepclassmembers class app.tryfolio.** { *** Companion; }
 -keepclasseswithmembers class app.tryfolio.** { kotlinx.serialization.KSerializer serializer(...); }
 
-# Bruecke der Finanzwissen-Web-App
+# Bridge of the financial knowledge web app
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
 
-# Eigener Code bleibt vollstaendig und unter seinem Namen (Serialisierung, Widgets, Arbeitsauftraege); R8 optimiert
-# vor allem die Bibliotheken wie Compose
+# Own code stays complete and under its name (serialisation, widgets, work requests); R8 optimises
+# mainly the libraries such as Compose
 -keep class app.tryfolio.** { *; }
 
-# ZSTD fuer Parquet (zstd-jni): Klassen und JNI-Zugriffe bleiben
+# ZSTD for Parquet (zstd-jni): classes and JNI accesses stay
 -keep class com.github.luben.zstd.** { *; }
 -keepclassmembers class * { native <methods>; }

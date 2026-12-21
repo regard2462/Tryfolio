@@ -33,17 +33,17 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.DiagrammTexte
 import app.tryfolio.i18n.S
 
-// Gemeinsame Bausteine fuer die Beschriftung von Diagrammen (Paket F, 0.81): Zeitrand unter der Linie, Legendenleiste
-// mit gezeichneten Zeichen, Auswahl von Randmarken ohne Ueberlagerung.
+// Common components for labeling charts (package F, 0.81): time margin below the line, legend bar
+// with drawn signs, selection of edge marks without overlap.
 
-// ---- Reine Hilfen (mit Test) ----
+// ---- Pure helpers (with test) ----
 
-// Welche Marken (Mitte und Breite in Pixeln) stehen duerfen, ohne sich zu beruehren: von links nach rechts, eine Marke
-// faellt weg, wenn sie eine gesperrte Strecke (zum Beispiel die Randtexte) oder die zuletzt gewaehlte Marke naeher als
-// luecke beruehrt. Die Marke wird in 0..gesamt gehalten, passt sie nicht hinein, faellt sie weg. Gibt Indizes zurueck.
+// Which marks (center and width in pixels) may be placed without touching: from left to right, a mark
+// is dropped if it touches a blocked stretch (for example the edge texts) or the last selected mark closer than
+// luecke. The mark is kept within 0..gesamt; if it does not fit inside, it is dropped. Returns indices.
 internal fun markenAuswahl(
     mitte: List<Float>, breite: List<Float>, gesamt: Float, gesperrt: List<Pair<Float, Float>>, luecke: Float,
-    // Reihenfolge der Pruefung (wichtigste Marke zuerst); ohne Angabe von links nach rechts
+    // Order of checking (most important mark first); if not given, from left to right
     vorrang: List<Int>? = null,
 ): List<Int> {
     val belegt = gesperrt.toMutableList()
@@ -60,18 +60,18 @@ internal fun markenAuswahl(
     return gewaehlt
 }
 
-// Zahl mit eigenem Vorzeichen (plus oder Minuszeichen) ohne Einheit, null ohne Vorzeichen
+// Number with its own sign (plus or minus sign) without unit, zero without sign
 internal fun vorzeichenZahl(v: Double, stellen: Int): String {
     val gerundet = Math.round(Math.abs(v) * Math.pow(10.0, stellen.toDouble())) == 0L
     return (if (gerundet) "" else if (v > 0) "+" else "\u2212") + Fmt.num(Math.abs(v), stellen)
 }
 
-// Linker Rand der Marke mit Mitte mitte und Breite breite, in 0..gesamt gehalten (wie in markenAuswahl).
+// Left edge of the mark with center mitte and width breite, kept within 0..gesamt (as in markenAuswahl).
 internal fun markenLinks(mitte: Float, breite: Float, gesamt: Float): Float =
     (mitte - breite / 2f).coerceIn(0f, (gesamt - breite).coerceAtLeast(0f))
 
-// Texte fuer linken und rechten Rand: bei Tagescharts (intraday) zwei Uhrzeiten, wenn beide am selben Tag (weniger als
-// 36 Stunden) liegen, sonst Daten. Ist der Text beider Raender gleich, steht er nur rechts.
+// Texts for left and right edge: for day charts (intraday) two times if both are on the same day (less than
+// 36 hours), otherwise dates. If the text of both edges is the same, it is shown only on the right.
 internal fun zeitRandTexte(von: Long, bis: Long, intraday: Boolean, datum: (Long) -> String, uhr: (Long) -> String): Pair<String, String> {
     val f = if (intraday && bis - von < 36L * 3_600_000L) uhr else datum
     val a = f(von)
@@ -79,7 +79,7 @@ internal fun zeitRandTexte(von: Long, bis: Long, intraday: Boolean, datum: (Long
     return (if (a == b) "" else a) to b
 }
 
-// Index von Hoch und Tief (erste Stelle bei Gleichstand); null ohne Werte oder wenn beide zusammenfallen.
+// Index of high and low (first position in case of a tie); null without values or if both coincide.
 internal fun hochTiefIndizes(werte: List<Double>): Pair<Int, Int>? {
     if (werte.size < 2) return null
     var hi = 0
@@ -91,9 +91,9 @@ internal fun hochTiefIndizes(werte: List<Double>): Pair<Int, Int>? {
     return if (hi == lo) null else hi to lo
 }
 
-// Hoch und Tief des gezeigten Zeitraums aus den Kerzen: Hochkurs und Tiefkurs, wo die Kerze sie traegt (Hoch nie unter
-// dem Schluss, Tief nie darueber), sonst der Schluss. Erste Kerze bei Gleichstand; null ohne zwei Kerzen oder wenn beide
-// zusammenfallen.
+// High and low of the shown period from the candles: high price and low price where the candle carries them (high never below
+// the close, low never above it), otherwise the close. First candle in case of a tie; null without two candles or if both
+// coincide.
 internal class HochTief(val indexHoch: Int, val hoch: Double, val indexTief: Int, val tief: Double)
 
 internal fun hochTiefAusKerzen(kerzen: List<app.tryfolio.data.Candle>): HochTief? {
@@ -114,16 +114,16 @@ internal fun hochTiefAusKerzen(kerzen: List<app.tryfolio.data.Candle>): HochTief
 
 internal fun jahrVonMs(ms: Long): Int = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).year
 
-// ---- Zeitrand ----
+// ---- Time margin ----
 
-// Eine Zeile unter dem Verlauf: links erstes, rechts letztes Datum; dazwischen eigene Marken, soweit Platz ist (xZeit bildet eine Zeit auf einen Platz der Breite breite ab, dieselbe Abbildung wie im
-// Chart darueber). Nichts ueberlagert sich: was nicht passt, bleibt weg.
+// A line below the history: left the first, right the last date; in between own marks as far as there is room (xZeit maps a time to a position of width breite, the same mapping as in the
+// chart above). Nothing overlaps: what does not fit is left out.
 @Composable
 internal fun ZeitRandZeile(
     von: Long, bis: Long, links: String, rechts: String, modifier: Modifier = Modifier,
     xZeit: ((Long, Float) -> Float)? = null,
     inset: Dp = 0.dp,
-    // Eigene Zwischenmarken (Zeit, Text), etwa volle Stunden im Tageschart; was nicht passt, bleibt weg
+    // Own intermediate marks (time, text), for example full hours in the day chart; what does not fit is left out
     zwischen: List<Pair<Long, String>> = emptyList(),
 ) {
     val messer = rememberTextMeasurer()
@@ -161,14 +161,14 @@ private fun DrawScope.zeitRandZeichnen(
     }
 }
 
-// Zeitrand fuer eine Reihe von Zeitpunkten (ms) ohne Rezessionen.
+// Time margin for a series of points in time (ms) without recessions.
 @Composable
 internal fun ZeitRandKurz(von: Long, bis: Long, zeitText: (Long) -> String, modifier: Modifier = Modifier) {
     val (a, b) = zeitRandTexte(von, bis, false, zeitText, zeitText)
     ZeitRandZeile(von, bis, a, b, modifier)
 }
 
-// Zeitrand aus zwei fertigen Texten (Saison, Monat, Jahr), wenn der Verlauf keine ms-Zeiten hat.
+// Time margin from two finished texts (season, month, year) if the history has no ms times.
 @Composable
 internal fun RandZeile(links: String, rechts: String, modifier: Modifier = Modifier) {
     val stil = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -178,13 +178,13 @@ internal fun RandZeile(links: String, rechts: String, modifier: Modifier = Modif
     }
 }
 
-// ---- Legende ----
+// ---- Legend ----
 
 internal enum class LegendeForm { PUNKT, LINIE, GESTRICHELT, FLAECHE, BAND, KASTEN, DREIECK_HOCH, DREIECK_RUNTER, RAUTE }
 
 internal class LegendeEintrag(val text: String, val farbe: Color, val form: LegendeForm = LegendeForm.PUNKT)
 
-// Zeichen eines Legendeneintrags in einem Feld von 16 mal 10 dp.
+// Sign of a legend entry in a box of 16 by 10 dp.
 internal fun DrawScope.legendeZeichen(form: LegendeForm, farbe: Color, kontur: Color) {
     val w = size.width
     val h = size.height
@@ -220,8 +220,8 @@ internal fun DrawScope.legendeZeichen(form: LegendeForm, farbe: Color, kontur: C
     }
 }
 
-// Legende unter einem Diagramm: je Eintrag ein gezeichnetes Zeichen mit kurzem Wort; Eintraege rutschen als Ganzes in
-// die naechste Zeile.
+// Legend below a chart: per entry a drawn sign with a short word; entries slide as a whole into
+// the next line.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LegendeLeiste(
@@ -240,15 +240,15 @@ internal fun LegendeLeiste(
     }
 }
 
-// Kurzform fuer eine Legende ohne Seitenrand, zum Einsetzen direkt unter einem Chart.
+// Short form for a legend without page margin, to insert directly below a chart.
 @Composable
 internal fun LegendeUnterChart(eintraege: List<LegendeEintrag>, modifier: Modifier = Modifier) =
     LegendeLeiste(eintraege, modifier.padding(top = 2.dp), MaterialTheme.typography.labelSmall)
 
 internal fun legendeText(key: String, vararg w: String): String = DiagrammTexte.t(key, *w)
 
-// Legende fuer Spannen (Strich vom schlechtesten zum besten, Kasten mit Strich am Median); in neutralem Grau, die Farbe
-// der Zeilen darueber bleibt bei den Zeilen
+// Legend for ranges (line from worst to best, box with a mark at the median); in neutral grey, the color
+// of the rows above stays with the rows
 @Composable
 internal fun SpannenLegende(modifier: Modifier = Modifier.padding(top = 4.dp)) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -261,7 +261,7 @@ internal fun SpannenLegende(modifier: Modifier = Modifier.padding(top = 4.dp)) {
     )
 }
 
-// Legende fuer die Streifen der Zufallspfade: Band 5 bis 95 %, Kern 25 bis 75 % mit Strich am Median, Punkt = echter Verlauf
+// Legend for the stripes of the random paths: band 5 to 95 %, core 25 to 75 % with a mark at the median, dot = actual course
 @Composable
 internal fun StreifenLegende(farbe: Color, modifier: Modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp)) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant

@@ -11,14 +11,14 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 
-// Hebel-Simulator mit Gesamtrendite (Dividenden), Handelswaehrung gegen Anzeigewaehrung und Zins je Handelswaehrung.
-// Referenz: die Rechnung des Pruefers (sim.py): je Tag Faktor 1 + Hebel x Rendite - Finanzierung - Kosten, danach mal Wechselkurs.
+// leverage simulator with total return (dividends), trading currency against display currency and interest per trading currency.
+// reference: the reviewer's calculation (sim.py): per day factor 1 + leverage x return - financing - costs, then times exchange rate.
 class Fassung084HebelGesamtrenditeTest {
     private val h = HebelSimulator
     private val tag = 86_400_000L
     private val tagNr = 19_000L
     private val start = tagNr * tag
-    // Kerzen tragen die Eroeffnungszeit des Tages
+    // candles carry the opening time of the day
     private val oeffnung = 14 * 3_600_000L + 30 * 60_000L
 
     private fun kerzen(kurse: List<Double>) = kurse.mapIndexed { i, k -> Candle(start + i * tag + oeffnung, k, k, k, k) }
@@ -26,10 +26,10 @@ class Fassung084HebelGesamtrenditeTest {
     private fun ohneAlles(zins: Double = 0.0, fx: List<Pair<Long, Double>> = emptyList()) =
         HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsFest = zins, umrechnung = fx)
 
-    // Wechselkurs je Kalendertag der Reihe
+    // exchange rate per calendar day of the series
     private fun fxTage(werte: List<Double>) = werte.mapIndexed { i, w -> (tagNr + i) to w }
 
-    // Referenz nach sim.py (lauf): Endwert ab 1 in der Anzeigewaehrung
+    // reference per sim.py (lauf): final value from 1 in the display currency
     private fun referenz(px: List<Double>, fx: List<Double>, hebel: Double, zins: Double, aufschlag: Double, kosten: Double): Double {
         var v = 1.0
         for (i in 1 until px.size) {
@@ -42,12 +42,12 @@ class Fassung084HebelGesamtrenditeTest {
         return v * fx.last() / fx.first()
     }
 
-    // ---- Gesamtrendite
+    // ---- total return
 
     @Test
     fun dividendeWirdAmExTagWiederangelegt() {
         val k = kerzen(List(10) { 100.0 })
-        // Ex-Tag am sechsten Tag, 2 je Stueck bei Kurs 100
+        // ex-date on the sixth day, 2 per share at price 100
         val tr = h.gesamtrendite(k, listOf(k[5].t to 2.0))
         assertEquals(10, tr.size)
         assertEquals(100.0, tr[4].close, 1e-12)
@@ -60,7 +60,7 @@ class Fassung084HebelGesamtrenditeTest {
     fun zweiDividendenWachsenZusammen() {
         val k = kerzen(listOf(100.0, 100.0, 50.0, 50.0, 50.0))
         val tr = h.gesamtrendite(k, listOf(k[1].t to 1.0, k[3].t to 1.0))
-        // Tag 1: (100 + 1) / 100; Tag 2: Kurs halbiert; Tag 3: (50 + 1) / 50
+        // day 1: (100 + 1) / 100; day 2: price halved; day 3: (50 + 1) / 50
         assertEquals(100.0 * 1.01 * 0.5 * 1.02, tr[3].close * 1.0, 1e-9)
         assertEquals(tr[3].close, tr[4].close, 1e-12)
     }
@@ -68,33 +68,33 @@ class Fassung084HebelGesamtrenditeTest {
     @Test
     fun ohneDividendeFehlerhafteOderZuSpaete() {
         val k = kerzen(List(6) { 100.0 })
-        // Ohne Dividenden bleiben die Kerzen
+        // without dividends the candles stay
         assertEquals(k, h.gesamtrendite(k, emptyList()))
-        // Am ersten Tag gibt es keinen Vortag, nach der letzten Kerze zaehlt nichts, ueber der Haelfte des Kurses ist ein Fehler der Quelle
+        // on the first day there is no previous day, after the last candle nothing counts, above half the price is an error of the source
         val tr = h.gesamtrendite(k, listOf(k[0].t to 3.0, k[5].t + 5 * tag to 3.0, k[3].t to 60.0, k[2].t to Double.NaN, k[2].t to -1.0))
         assertTrue(tr.all { it.close == 100.0 })
-        // Der Ex-Tag darf um einige Stunden von der Kerze abweichen
+        // the ex-date may deviate from the candle by a few hours
         val versetzt = h.gesamtrendite(k, listOf(k[2].t - 3_600_000L to 1.0))
         assertEquals(101.0, versetzt[2].close, 1e-12)
-        // Kurse ohne Wert fallen heraus
+        // prices without value are dropped
         assertEquals(6, h.gesamtrendite(k + Candle(start + 20 * tag, 0.0, 0.0, 0.0, 0.0), emptyList()).size)
     }
 
     @Test
     fun hebelAufGesamtrendite() {
-        // Kurs unveraendert, am zehnten Tag 1 % Dividende: ohne Hebel +1 %, mit Hebel 2 +2 %
+        // price unchanged, on the tenth day 1 % dividend: without leverage +1 %, with leverage 2 +2 %
         val k = kerzen(List(31) { 100.0 })
         val tr = paare(h.gesamtrendite(k, listOf(k[10].t to 1.0)))
         val e = h.rechnen(tr, 2.0, ohneAlles())!!
         assertEquals(1.01, e.endOhne, 1e-12)
         assertEquals(1.02, e.endMit, 1e-12)
-        // Ohne Dividende bliebe es bei 1
+        // without dividend it would stay at 1
         val kurs = h.rechnen(paare(k), 2.0, ohneAlles())!!
         assertEquals(1.0, kurs.endOhne, 1e-12)
         assertEquals(1.0, kurs.endMit, 1e-12)
     }
 
-    // ---- Wechselkurs
+    // ---- exchange rate
 
     @Test
     fun ohneUmrechnungAendertSichNichts() {
@@ -102,7 +102,7 @@ class Fassung084HebelGesamtrenditeTest {
         val a = h.rechnen(k, 2.0, ohneAlles(2.0))!!
         val b = h.rechnen(k, 2.0, ohneAlles(2.0, fx = emptyList()))!!
         assertEquals(a.endMit, b.endMit, 0.0)
-        // Ein gleichbleibender Kurs der Umrechnung ebenso
+        // likewise a constant conversion rate
         val konstant = h.rechnen(k, 2.0, ohneAlles(2.0, fx = fxTage(List(200) { 1.08 })))!!
         assertEquals(a.endMit, konstant.endMit, 1e-12)
         assertEquals(a.endOhne, konstant.endOhne, 1e-12)
@@ -111,24 +111,24 @@ class Fassung084HebelGesamtrenditeTest {
 
     @Test
     fun wertverlaufMitTageskurs() {
-        // Kurs 100, am ersten Tag 110, danach unveraendert; die Umrechnung steigt am Ende auf 1,2
+        // price 100, on the first day 110, then unchanged; the conversion rises to 1.2 at the end
         val kurse = listOf(100.0, 110.0) + List(29) { 110.0 }
         val fx = fxTage(List(21) { 1.0 } + List(10) { 1.2 })
         val e = h.rechnen(paare(kerzen(kurse)), 2.0, ohneAlles(fx = fx))!!
-        // Produkt in der Handelswaehrung: 1 + 2 x 10 % = 1,2; dann mal 1,2. Ohne Hebel 1,1 mal 1,2.
+        // product in the trading currency: 1 + 2 x 10 % = 1.2; then times 1.2. Without leverage 1.1 times 1.2.
         assertEquals(1.2 * 1.2, e.endMit, 1e-12)
         assertEquals(1.1 * 1.2, e.endOhne, 1e-12)
-        // Der Verlauf kennt den Tageskurs: am Tag davor galt noch 1,0
+        // the history knows the daily rate: the day before 1.0 still applied
         assertEquals(1.2, e.mit[20], 1e-12)
         assertEquals(1.0, e.mit[0], 0.0)
-        // Gleiche Behandlung: Hebel 1 ohne Kosten ist der Verlauf ohne Hebel
+        // same treatment: leverage 1 without costs is the history without leverage
         val eins = h.rechnen(paare(kerzen(kurse)), 1.0, ohneAlles(fx = fx))!!
         assertEquals(eins.endOhne, eins.endMit, 1e-12)
     }
 
     @Test
     fun fallenderWechselkursZaehltImRueckgang() {
-        // Kurs unveraendert, die Umrechnung faellt vom elften Tag an um 20 %: beide Verlaeufe verlieren 20 % ab dem Hoch
+        // price unchanged, the conversion falls by 20 % from the eleventh day: both histories lose 20 % from the high
         val fx = fxTage(List(11) { 1.0 } + List(20) { 0.8 })
         val e = h.rechnen(paare(kerzen(List(31) { 100.0 })), 2.0, ohneAlles(fx = fx))!!
         assertEquals(0.8, e.endMit, 1e-12)
@@ -136,32 +136,32 @@ class Fassung084HebelGesamtrenditeTest {
         assertEquals(0.2, e.rueckgangMit, 1e-12)
         assertEquals(0.2, e.rueckgangOhne, 1e-12)
         assertTrue(e.renditeMit < 0 && e.endMit < 1.0)
-        // Totalverlust des Produkts bleibt null, egal wie der Wechselkurs steht
+        // total loss of the product stays zero, whatever the exchange rate
         val tot = h.rechnen(paare(kerzen(List(15) { 100.0 } + listOf(50.0) + List(15) { 60.0 })), 2.0, ohneAlles(fx = fxTage(List(31) { 1.0 + it * 0.1 })))!!
         assertEquals(0.0, tot.endMit, 0.0)
         assertEquals(start + 15 * tag + oeffnung, tot.totalverlustAm)
-        // Schlimmster Tag gilt in der Handelswaehrung des Produkts
+        // the worst day applies in the trading currency of the product
         assertEquals(0.5, tot.schlimmsterTag, 1e-12)
     }
 
     @Test
     fun umrechnungsreiheAusEuroKursen() {
-        // Handel Dollar (1,25 je Euro, dann 1,00), Anzeige Euro: Ein Dollar ist 0,8 Euro, dann 1 Euro
+        // trading dollar (1.25 per euro, then 1.00), display euro: a dollar is 0.8 euros, then 1 euro
         val usd = listOf(100L to 1.25, 110L to 1.0)
         val reihe = h.umrechnungsreihe(usd, null)
         assertEquals(listOf(100L to 0.8, 110L to 1.0), reihe)
-        // Handel Euro, Anzeige Dollar: ein Euro ist 1,25 Dollar
+        // trading euro, display dollar: a euro is 1.25 dollars
         assertEquals(listOf(100L to 1.25, 110L to 1.0), h.umrechnungsreihe(null, usd))
-        // Handel Dollar, Anzeige Franken (0,5 je Euro, spaeter 0,4): Kreuzkurs aus beiden Reihen, vorgefuellt
+        // trading dollar, display francs (0.5 per euro, later 0.4): cross rate from both series, pre-filled
         val chf = listOf(105L to 0.5)
         val kreuz = h.umrechnungsreihe(usd, chf).toMap()
         assertEquals(setOf(100L, 105L, 110L), kreuz.keys)
         assertEquals(0.5 / 1.25, kreuz[105L]!!, 1e-12)
         assertEquals(0.5 / 1.0, kreuz[110L]!!, 1e-12)
-        // Vor dem Beginn der Reihe gilt ihr erster Wert
+        // before the start of the series its first value applies
         assertEquals(0.5 / 1.25, kreuz[100L]!!, 1e-12)
         assertTrue(h.umrechnungsreihe(null, null).isEmpty())
-        // Annahmen.fxAm: letzter Wert bis zum Tag, davor der erste
+        // Annahmen.fxAm: last value up to the day, before that the first
         val a = HebelSimulator.Annahmen(umrechnung = reihe)
         assertEquals(0.8, a.fxAm(50), 0.0)
         assertEquals(0.8, a.fxAm(109), 0.0)
@@ -169,18 +169,18 @@ class Fassung084HebelGesamtrenditeTest {
         assertEquals(1.0, HebelSimulator.Annahmen().fxAm(7), 0.0)
     }
 
-    // ---- Zins der Handelswaehrung
+    // ---- interest of the trading currency
 
     @Test
     fun zinsJeHandelswaehrungGehtInDieFinanzierungEin() {
         val flach = paare(kerzen(List(31) { 50.0 }))
-        // Dollar-Produkt mit 3,6 % gegen Franken-Produkt mit 0,36 %: je Tag 3,6 % / 360 auf das Geliehene
+        // dollar product with 3.6 % against franc product with 0.36 %: per day 3.6 % / 360 on the borrowed amount
         val dollar = h.rechnen(flach, 2.0, HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsreihe = listOf(0L to 3.6)))!!
         val franken = h.rechnen(flach, 2.0, HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsreihe = listOf(0L to 0.36)))!!
         assertEquals((1 - 0.0001).pow(30), dollar.endMit, 1e-12)
         assertEquals((1 - 0.00001).pow(30), franken.endMit, 1e-12)
         assertEquals(3.6, dollar.zinsMittel, 1e-12)
-        // Krisen: Wo der Index einspringt, gilt sein Zins (Dollar), sonst der des Werts
+        // crises: where the index steps in, its interest applies (dollar), otherwise that of the stock
         val index = (0 until 40).map { i -> Candle(PortfolioTools.CRASHES.first { it.key == "COVID" }.from - 5 * tag + i * tag, 100.0, 100.0, 100.0, 100.0) }
         val a = HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsreihe = listOf(0L to 0.0))
         val aIndex = HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsreihe = listOf(0L to 3.6))
@@ -188,7 +188,7 @@ class Fassung084HebelGesamtrenditeTest {
         assertTrue(covid.aus)
         assertTrue(covid.ergebnis.endMit < 1.0)
         assertEquals(3.6, covid.ergebnis.zinsMittel, 1e-12)
-        // Ohne eigenen Zins fuer den Index gilt wie bisher der des Werts
+        // without own interest rate for the index that of the stock applies as before
         val gleich = HebelSimulator.krisen(emptyList(), index, 2.0, aIndex).first { it.schluessel == "COVID" }
         assertEquals(covid.ergebnis.endMit, gleich.ergebnis.endMit, 1e-12)
     }
@@ -199,14 +199,14 @@ class Fassung084HebelGesamtrenditeTest {
         val tage = (0 until 60).map { i -> Candle(covid.from - 10 * tag + i * tag, 100.0, 100.0, 100.0, 100.0) }
         val a = HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsreihe = listOf(0L to 0.0))
         val aIndex = HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsreihe = listOf(0L to 3.6))
-        // Der Wert deckt das Fenster ab: eigene Reihe, Zins des Werts, kein Ausweichen auf den Index
+        // the stock covers the window: own series, interest of the stock, no fallback to the index
         val k = HebelSimulator.krisen(tage, tage, 2.0, a, aIndex).first { it.schluessel == "COVID" }
         assertFalse(k.aus)
         assertEquals(0.0, k.ergebnis.zinsMittel, 1e-12)
         assertEquals(1.0, k.ergebnis.endMit, 1e-12)
     }
 
-    // ---- Zusammen gegen die Referenz
+    // ---- together against the reference
 
     @Test
     fun gesamtrechnungGegenReferenz() {
@@ -215,10 +215,10 @@ class Fassung084HebelGesamtrenditeTest {
         var kurs = 50.0
         for (i in 0 until n) { px += kurs; kurs *= 1.0 + 0.012 * sin(i * 0.7) + 0.0015 }
         val k = kerzen(px)
-        // Dividende alle 60 Tage
+        // dividend every 60 days
         val div = (60 until n step 60).map { k[it].t to 0.4 }
         val tr = h.gesamtrendite(k, div)
-        // Unabhaengig nachgerechnet: (Kurs + Dividende) / Vortag
+        // recalculated independently: (price + dividend) / previous day
         val erwartet = ArrayList<Double>()
         erwartet += px[0]
         for (i in 1 until n) erwartet += erwartet.last() * (px[i] + (if (i % 60 == 0) 0.4 else 0.0)) / px[i - 1]
@@ -231,7 +231,7 @@ class Fassung084HebelGesamtrenditeTest {
             assertEquals("Hebel $hebel", soll, e.endMit, 1e-9)
             assertEquals("ohne, Hebel $hebel", erwartet.last() / erwartet.first() * fx.last() / fx.first(), e.endOhne, 1e-9)
         }
-        // Die Kurve ist dieselbe Rechnung, auch mit Umrechnung
+        // the curve is the same calculation, also with conversion
         val a = HebelSimulator.Annahmen(0.5, 0.75, listOf(0L to zins), umrechnung = fxTage(fx))
         h.kurve(paare(tr), a).forEach { (hebel, r) -> assertEquals("Kurve $hebel", h.rechnen(paare(tr), hebel, a)!!.renditeMit, r, 1e-12) }
     }
@@ -248,14 +248,14 @@ class Fassung084HebelGesamtrenditeTest {
             assertEquals(z.tatsaechlich, z.naiv - z.pfad - z.finanzierung - z.kosten, 1e-9)
             assertEquals(e.renditeMit, z.tatsaechlich, 0.0)
         }
-        // Hebel 1 ohne Aufschlag und Kosten: nichts geht ab, auch nicht durch den Wechselkurs
+        // leverage 1 without surcharge and costs: nothing is deducted, not even via the exchange rate
         val eins = h.rechnen(paare(kerzen(px)), 1.0, HebelSimulator.Annahmen(0.0, 0.0, listOf(0L to 3.0), umrechnung = fx))!!.zerlegung
         assertEquals(0.0, eins.pfad, 1e-12)
         assertEquals(0.0, eins.finanzierung, 1e-12)
         assertEquals(0.0, eins.kosten, 1e-12)
     }
 
-    // ---- Texte
+    // ---- Texts
 
     @Test
     fun konstruktionStehtInBeidenSprachen() {
@@ -270,7 +270,7 @@ class Fassung084HebelGesamtrenditeTest {
         assertEquals("Leverage × return (geometric)", HebelGrenzeTexte.text(false, "h.z.naiv"))
         assertTrue(HebelGrenzeTexte.text(true, "h.quelle.ezbkurs").startsWith("EZB") && HebelGrenzeTexte.text(false, "h.quelle.ezbkurs").startsWith("ECB"))
         assertTrue(HebelGrenzeTexte.schluessel(true).none { it == "h.annahmen.unter" })
-        // Fussnote der Krisen: Der Satz zum Index kommt nur, wenn er gebraucht wird
+        // footnote of the crises: the sentence on the index appears only when it is needed
         val ohne = HebelGrenzeTexte.text(true, "h.krisen.note", listOf("1.000 €", ""))
         val mit = HebelGrenzeTexte.text(true, "h.krisen.note", listOf("1.000 €", HebelGrenzeTexte.text(true, "h.krisen.noteIndex")))
         assertFalse(ohne.contains("noch nicht notiert"))
@@ -290,7 +290,7 @@ class Fassung084HebelGesamtrenditeTest {
         assertTrue(q.adresse(1999).startsWith("https://data-api.ecb.europa.eu/") && q.adresse(1999).contains("D.USD.EUR.SP00.A") && q.adresse(1999).contains("startPeriod=1999-01-01"))
         assertTrue(HebelGrenzeTexte.text(true, q.text).isNotBlank() && HebelGrenzeTexte.text(false, q.text).isNotBlank())
         assertTrue(q.seite.startsWith("https://"))
-        // Die EZB-Antwort (Kopf mit TIME_PERIOD und OBS_VALUE) laesst sich wie die Zinsreihen kuerzen und lesen
+        // the ECB response (header with TIME_PERIOD and OBS_VALUE) can be shortened and read like the interest series
         val csv = "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\nEXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,1999-01-04,1.1789\nEXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,1999-01-05,1.179\n"
         val r = h.zinsLesen(q.kuerzen(csv)!!)
         assertEquals(listOf(java.time.LocalDate.of(1999, 1, 4).toEpochDay() to 1.1789, java.time.LocalDate.of(1999, 1, 5).toEpochDay() to 1.179), r)

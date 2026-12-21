@@ -23,13 +23,13 @@ import app.tryfolio.engine.MarginBacktest
 import app.tryfolio.engine.PortfolioBacktest
 import app.tryfolio.i18n.MarginTexte
 
-// Abschnitt "Mit Kredit und Margin-Call" im Portfolio-Backtest: Der gewaehlte Korb wird mit Hebel 1 bis 3 und einer Mindestdeckung
-// von 5 bis 90 Prozent auf Kredit gehalten, Tag fuer Tag (engine/MarginBacktest.kt). Oben steht der Rueckgang bis zum Margin-Call,
-// darunter Tag, Nachschuss, Zwangsverkauf und Totalverlust im Zeitraum, dann Kennzahlen gegen den Korb ohne Hebel.
+// Section "Mit Kredit und Margin-Call" in the portfolio backtest: the chosen basket is held on credit with leverage 1 to 3 and a minimum margin
+// of 5 to 90 percent, day by day (engine/MarginBacktest.kt). At the top is the drawdown until the margin call,
+// below it day, additional payment, forced sale and total loss in the period, then metrics against the basket without leverage.
 
 internal fun mgText(key: String, vararg w: String): String = MarginTexte.t(key, *w)
 
-// Name des Kreditzinses im Hinweis: nach der Waehrung des Korbs und der Reihe, die wirklich geladen wurde (Leitzins als Ersatz)
+// Name of the loan interest rate in the note: by the currency of the basket and the series that was actually loaded (policy rate as substitute)
 internal fun mgZinsName(waehrung: String, zins: HebelSimulator.Zinsdaten?): String {
     val leit = zins?.quellen.orEmpty().any { it.schluessel.startsWith("bis-verlauf") }
     return when {
@@ -39,14 +39,14 @@ internal fun mgZinsName(waehrung: String, zins: HebelSimulator.Zinsdaten?): Stri
     }
 }
 
-// Eingaben bleiben bis zum Programmende, auch wenn das Blatt geschlossen wird.
+// Inputs stay until the program ends, even if the sheet is closed.
 internal object MarginZustand {
     var hebel by mutableDoubleStateOf(MarginBacktest.HEBEL_STANDARD)
     var deckung by mutableIntStateOf(MarginBacktest.DECKUNG_STANDARD)
     var verlaufOffen by mutableStateOf(false)
 }
 
-// Werte einer Reihe an anzahl gleichmaessig gewaehlten Stellen (die letzte ist immer dabei)
+// Values of a series at anzahl evenly chosen places (the last one is always included)
 private fun ausduennen(zeiten: LongArray, werte: DoubleArray, anzahl: Int): List<Pair<Long, Double>> {
     if (zeiten.size <= anzahl) return zeiten.indices.map { zeiten[it] to werte[it] }
     return (0 until anzahl).map { k -> val i = (k.toLong() * (zeiten.size - 1) / (anzahl - 1)).toInt(); zeiten[i] to werte[i] }
@@ -60,9 +60,9 @@ internal fun BtMarginAbschnitt(
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     var info by rememberBlattOffen("BacktestMargin:info#1")
-    // Der Kredit kostet den Zins der Waehrung, in der der Korb notiert: die Waehrung mit dem groessten Gewicht der Mischung
-    // (Dollar: Fed Funds, Euro: Euro-Tagesgeld, sonst der Leitzins). Die Kursreihen stehen zum heutigen Kurs in Euro, das Verhaeltnis
-    // der Kurse ist also das der Handelswaehrung.
+    // The loan costs the interest of the currency in which the basket is quoted: the currency with the largest weight of the mix
+    // (dollar: Fed funds, euro: euro overnight money, otherwise the policy rate). The price series are in euros at today's rate, so the ratio
+    // of the prices is that of the trading currency.
     val waehrung by produceState<String?>(null, mischung) {
         val gewichte = LinkedHashMap<String, Double>()
         for (p in mischung.posten) {
@@ -73,11 +73,11 @@ internal fun BtMarginAbschnitt(
     }
     val zins by produceState<HebelSimulator.Zinsdaten?>(null, waehrung) {
         value = null
-        // Erst wenn die Waehrung des Korbs feststeht, kein Abruf mit einer geratenen Waehrung
+        // Only once the currency of the basket is fixed, no fetch with a guessed currency
         val w = waehrung ?: return@produceState
         value = state.finanzierungszins(w, abJahr = 1999)
     }
-    // Der Korb mit der gewaehlten Umschichtregel, nominal und ohne Kosten (Stand 1 am Start)
+    // The basket with the chosen rebalancing rule, nominal and without costs (value 1 at the start)
     val korb = remember(e, mischung, regel) {
         val p = mischung.posten.filter { it.prozent > 0 }
         if (p.isEmpty() || p.any { reihen[it.symbol] == null }) null
@@ -102,7 +102,7 @@ internal fun BtMarginAbschnitt(
     Trennlinie()
     SectionHeader(mgText("titel"))
 
-    // Kernaussage: ab welchem Rueckgang der Margin-Call kommt; Antippen erklaert die Formel
+    // Key statement: from which drawdown the margin call comes; tapping explains the formula
     val hebelText = hgText("h.mal", hebelZahl(l))
     val schwelle = MarginBacktest.rueckgangBisCall(l, m)
     val unterdeckt = MarginBacktest.startUnterdeckt(l, m)
@@ -144,7 +144,7 @@ internal fun BtMarginAbschnitt(
     if (zins == null) { ToolNote(mgText("laedt")); return }
     if (mit == null || ohne == null) { if (!unterdeckt) ToolNote(mgText("zuKurz")); return }
 
-    // Ergebnis im Zeitraum
+    // Result in the period
     Zwischenkopf(mgText("zeitraum"))
     val c = mit.ersterCall
     if (c == null) {
@@ -167,7 +167,7 @@ internal fun BtMarginAbschnitt(
         valueColor = if (mit.totalverlustAm != null) signal.forChange(-1.0) else null,
     )
 
-    // Kennzahlen gegen den Korb ohne Hebel
+    // Metrics against the basket without leverage
     fun anteil(v: Double?) = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
     BtTabelle(
         listOf(BtKopf(mgText("tab.mit", hebelText), farbe), BtKopf(mgText("tab.ohne"), MaterialTheme.colorScheme.onSurfaceVariant)),
@@ -181,7 +181,7 @@ internal fun BtMarginAbschnitt(
         ),
     )
 
-    // Eigenkapital im Verlauf, eingeklappt
+    // Equity over time, collapsed
     Trennlinie()
     AufklappZeile(mgText("verlauf.titel"), mgText("verlauf.unter", hebelText), z.verlaufOffen) { z.verlaufOffen = !z.verlaufOffen }
     if (z.verlaufOffen) {

@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Der Verbindungswaechter zaehlt Betreiber, nicht einzelne Hostnamen: Faellt nur Yahoo aus, kommen die Rueckfallquellen durch.
+// The connection guard counts operators, not individual host names: if only Yahoo fails, the fallback sources get through.
 class Fassung081WaechterTest {
     private fun betreiber(url: String): String = Runde10c.betreiber(url.toHttpUrl().host)
 
@@ -29,7 +29,7 @@ class Fassung081WaechterTest {
         val w = Runde10c.Waechter()
         for (i in 0 until 12) w.fehlgeschlagen(1_000L + i, betreiber(yahoo[i % yahoo.size]))
         assertFalse(w.ohneNetz(2_000L))
-        // die Rueckfallquellen laufen ohne Sperre und ohne Wartezeit
+        // the fallback sources run without block and without waiting time
         for (u in rueckfall) assertFalse(w.sperren(2_000L))
     }
 

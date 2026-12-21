@@ -37,8 +37,8 @@ import app.tryfolio.market.Kongress
 import app.tryfolio.market.Politik
 import app.tryfolio.market.Rss
 
-// Alle Glocken in einer Liste (Teil der Seite Mitteilungen): Wertpapiere mit einer Zeile der aktiven Arten, danach
-// Personen aus Copytrading. Ein Tipp oeffnet das Blatt des Werts bzw. die Seite der Person, die Glocke schaltet ab.
+// All bells in one list (part of the Notifications page): securities with a line of the active kinds, then
+// persons from copytrading. A tap opens the security's sheet or the person's page, the bell switches off.
 internal fun LazyListScope.glockenListe(
     state: AppState,
     alarme: List<PriceAlert>,
@@ -72,7 +72,7 @@ internal fun LazyListScope.glockenListe(
             GlockenKnopf(state, key, name)
         } }
     }
-    // Alarme des Aktienfinders: Vorlage und Markt; ein Tipp oeffnet den Finder mit beidem
+    // Alarms of the stock finder: preset and market; a tap opens the finder with both
     items(finder.size, key = { "a-" + finder[it].universum + "-" + finder[it].vorlage }, contentType = { "finder" }) { i ->
         val a = finder[i]
         MitTrenner(i > 0 || werte.isNotEmpty() || personen.isNotEmpty()) { Row(
@@ -122,7 +122,7 @@ private fun WertGlockeZeile(state: AppState, symbol: String, name: String, mine:
     }
 }
 
-// Name und Art der Pruefung zu einem Schluessel.
+// Name and kind of the check for a key.
 private fun glockenName(state: AppState, key: String, meldungen: List<Kongress.Meldung>): Pair<String, String> {
     val rest = key.substringAfter(':')
     return when (key.substringBefore(':')) {
@@ -144,7 +144,7 @@ private fun glockenRoute(key: String): String {
     }
 }
 
-// Eigene Feeds und einzelne Quellen, aus denen Schlagzeilen gemeldet werden; je nach Stufe der Nachrichten-Mitteilungen.
+// Own feeds and individual sources from which headlines are reported; depending on the level of the news notifications.
 @Composable
 internal fun NewsMeldeAuswahl(state: AppState, settings: Settings) {
     val feeds = remember(settings.newsFeedKategorien) { state.newsFeeds(settings) }
@@ -156,7 +156,7 @@ internal fun NewsMeldeAuswahl(state: AppState, settings: Settings) {
         app.tryfolio.data.MITTEILUNG_QUELLEN -> {
             Zwischenkopf(S.feedMeldeQuellen)
             val meldeQuellen = remember(settings.newsMeldeQuellen) { EigenerFeed.meldeQuellen(settings.newsMeldeQuellen) }
-            // Ohne gewählte Quelle kommt keine Meldung: der Hinweis steht da, dazu ein Knopf für alle Quellen (899)
+            // Without a selected source no notification comes: the note is shown, plus a button for all sources (899)
             if (meldeQuellen.isEmpty()) Text(app.tryfolio.i18n.Runde8aTexte.t("mq.leer"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
             Text(
                 app.tryfolio.i18n.Runde8aTexte.t("mq.alle"), style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,

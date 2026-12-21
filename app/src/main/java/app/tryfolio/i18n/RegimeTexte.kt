@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Zeile Makro-Regime bei der Branchenphase (0.86). Die Zeile ordnet ein, sie empfiehlt nichts.
+// Texts of the macro regime line at the industry phase (0.86). The line classifies, it recommends nothing.
 object RegimeTexte {
 
     private val DE: Map<String, String> = mapOf(

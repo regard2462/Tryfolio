@@ -15,8 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Neue Laenderzeilen aus Paket 2: Innovationsindex der WIPO (Ranglisten, CC BY 4.0), Laenderrisikopraemie von Damodaran
-// und die graue und schwarze Liste der FATF (CC BY 4.0), beide in den Risiken des Laenderblatts. Parser mit Beispieldaten, die mitgelieferten Dateien gegen bekannte Eigenschaften.
+// new country rows from package 2: WIPO innovation index (rankings, CC BY 4.0), Damodaran country risk premium
+// and the FATF grey and black list (CC BY 4.0), both in the risks of the country sheet. Parsers with sample data, the bundled files against known properties.
 class Fassung084LaenderIndizesTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -25,18 +25,18 @@ class Fassung084LaenderIndizesTest {
 
     private val hauptRang = """{"stand":"2026-11-12","i":{"hdi":{"AAA":[2023,0.9],"BBB":[2023,0.8]}},"hdiAb":2021,"hdi":{}}"""
 
-    // ------------------------------------------------------------ Ranglisten mit Zusatzdatei
+    // ------------------------------------------------------------ rankings with additional file
 
     @Test fun zusatzdateiBringtDenInnovationsindex() {
         val wipo = """{"stand":"2026-02-20","i":{"innov":{"AAA":[2025,60.0],"BBB":[2025,45.5],"CCC":[2025,45.5],"DDD":[2025,30.1]}}}"""
         val d = Ranglisten.lesen(hauptRang, wipo)!!
         assertEquals(1, Ranglisten.platz(d, Ranglisten.Index.INNOVATION, "AAA")!!.rang)
-        // Gleiche Werte teilen den Platz
+        // Equal values share the rank
         assertEquals(2, Ranglisten.platz(d, Ranglisten.Index.INNOVATION, "BBB")!!.rang)
         assertEquals(2, Ranglisten.platz(d, Ranglisten.Index.INNOVATION, "CCC")!!.rang)
         assertEquals(4, Ranglisten.platz(d, Ranglisten.Index.INNOVATION, "DDD")!!.rang)
         assertEquals(4, Ranglisten.platz(d, Ranglisten.Index.INNOVATION, "DDD")!!.von)
-        // Reihenfolge der Plaetze: die alten Indizes zuerst, Innovation zuletzt (die drei Kacheln oben bleiben)
+        // order of the slots: the old indices first, innovation last (the three tiles at the top stay)
         assertEquals(listOf(Ranglisten.Index.HDI, Ranglisten.Index.INNOVATION), Ranglisten.plaetze(d, "AAA").map { it.index })
         assertEquals(Ranglisten.Index.HUMANKAPITAL.ordinal + 1, Ranglisten.Index.INNOVATION.ordinal)
     }
@@ -48,7 +48,7 @@ class Fassung084LaenderIndizesTest {
             assertNull(Ranglisten.platz(d!!, Ranglisten.Index.INNOVATION, "AAA"))
             assertEquals(1, Ranglisten.platz(d, Ranglisten.Index.HDI, "AAA")!!.rang)
         }
-        // Die Hauptdatei bleibt streng: ein unlesbarer Wert dort ergibt keine Datei
+        // the main file stays strict: an unreadable value there yields no file
         assertNull(Ranglisten.lesen("""{"stand":"2026-11-12","i":{"hdi":{"AAA":[2023,"x"]}}}"""))
     }
 
@@ -64,15 +64,15 @@ class Fassung084LaenderIndizesTest {
         val alle = d.indizes.getValue(Ranglisten.Index.INNOVATION)
         assertTrue(alle.size in 130..150)
         assertTrue(alle.values.all { it.jahr == 2025 && it.wert in 0.0..100.0 })
-        // Drei Stellen gespeichert (mit einer Stelle stimmten 20 Raenge nicht mit der Quelle), angezeigt wird eine
+        // three decimals stored (with one decimal 20 ranks did not match the source), one is displayed
         assertEquals(1, Ranglisten.Index.INNOVATION.stellen)
         assertEquals(55.455, alle.getValue("DEU").wert, 1e-9)
-        // Bekannte Eigenschaft der Quelle: die Schweiz fuehrt, Deutschland liegt im oberen Viertel
+        // known property of the source: Switzerland leads, Germany is in the upper quarter
         assertEquals(1, Ranglisten.platz(d, Ranglisten.Index.INNOVATION, "CHE")!!.rang)
         val de = Ranglisten.platz(d, Ranglisten.Index.INNOVATION, "DEU")!!
         assertTrue(de.rang in 5..25)
         assertEquals(alle.size, de.von)
-        // Jeder Code gibt es als Land der App
+        // every code exists as a country of the app
         assertTrue(alle.keys.all { it in laenderCodes() })
     }
 
@@ -82,7 +82,7 @@ class Fassung084LaenderIndizesTest {
         Json.parseToJsonElement(asset("globus/laender.json").readText(Charsets.UTF_8)).jsonObject.getValue("c").jsonArray
             .map { (it as JsonArray)[1].let { c -> (c as JsonPrimitive).content } }.toSet()
 
-    // ------------------------------------------------------------ Laenderpraemie
+    // ------------------------------------------------------------ country premium
 
     private val praemieBeispiel = """{"stand":"2026-02-16","schema":1,"bezug":"2026-01","reife":4.23,"us":4.46,
         "l":{"DEU":[0.0,4.23,0.0,0],"BGR":[2.07,6.3,1.36,0],"RUS":[3.9,8.13,2.56,1]}}"""
@@ -115,16 +115,16 @@ class Fassung084LaenderIndizesTest {
         val d = LaenderPraemie.lesen(asset(LaenderPraemie.DATEI).readText(Charsets.UTF_8))!!
         assertTrue(d.laender.size in 150..200)
         assertEquals(4.23, d.reife, 1e-9)
-        // Aktienrisikopraemie gesamt = reifer Markt + Laenderpraemie (Block mit Rating; Rundung auf zwei Stellen)
+        // total equity risk premium = mature market + country premium (block with rating; rounding to two decimals)
         for ((a3, e) in d.laender) {
             if (!e.geschaetzt) assertEquals(a3, d.reife + e.laenderPraemie, e.aktienPraemie, 0.021)
             assertTrue(a3, e.laenderPraemie in 0.0..40.0)
         }
-        // Deutschland und die Schweiz tragen keinen Aufschlag, ein Staat im Zahlungsverzug einen hohen
+        // Germany and Switzerland carry no surcharge, a state in default a high one
         assertEquals(0.0, LaenderPraemie.fuer(d, "DEU")!!.laenderPraemie, 0.0)
         assertEquals(0.0, LaenderPraemie.fuer(d, "CHE")!!.laenderPraemie, 0.0)
         assertTrue(LaenderPraemie.fuer(d, "VEN")!!.laenderPraemie > 20.0)
-        // Russland hat kein Rating in der Tabelle: Schaetzung
+        // Russia has no rating in the table: estimate
         assertTrue(LaenderPraemie.fuer(d, "RUS")!!.geschaetzt)
         assertFalse(LaenderPraemie.fuer(d, "BGR")!!.geschaetzt)
         assertTrue(d.laender.keys.all { it in laenderCodes() })
@@ -139,10 +139,10 @@ class Fassung084LaenderIndizesTest {
         assertEquals(LaenderFatf.Stufe.GRAU, LaenderFatf.fuer(d, "KEN"))
         assertEquals(LaenderFatf.Stufe.SCHWARZ_SORGFALT, LaenderFatf.fuer(d, "MMR"))
         assertEquals(LaenderFatf.Stufe.SCHWARZ_GEGENMASSNAHMEN, LaenderFatf.fuer(d, "IRN"))
-        // Nur gelistete Laender haben eine Stufe
+        // only listed countries have a level
         assertNull(LaenderFatf.fuer(d, "DEU"))
         assertEquals("2026-10-30", d.stand)
-        // Ohne Adresse in der Datei gilt die Startseite der FATF, fremde Adressen zaehlen nicht
+        // without address in the file the FATF start page applies, foreign addresses do not count
         assertEquals(LaenderFatf.SEITE, d.url)
         assertEquals(LaenderFatf.SEITE, LaenderFatf.lesen(fatfBeispiel.replace("\"schema\":1", "\"url\":\"https://example.org/x\"" ))!!.url)
         assertEquals("https://www.fatf-gafi.org/en/x.html", LaenderFatf.lesen(fatfBeispiel.replace("\"schema\":1", "\"url\":\"https://www.fatf-gafi.org/en/x.html\"" ))!!.url)
@@ -159,15 +159,15 @@ class Fassung084LaenderIndizesTest {
         val d = LaenderFatf.lesen(asset(LaenderFatf.DATEI).readText(Charsets.UTF_8))!!
         assertEquals("2026-10-30", d.stand)
         assertTrue(d.url.startsWith("https://www.fatf-gafi.org/") && d.url.contains("october-2026"))
-        // Schwarze Liste: Nordkorea und Iran mit Gegenmassnahmen, Myanmar mit verstaerkter Sorgfalt
+        // black list: North Korea and Iran with countermeasures, Myanmar with enhanced due diligence
         assertEquals(LaenderFatf.Stufe.SCHWARZ_GEGENMASSNAHMEN, LaenderFatf.fuer(d, "PRK"))
         assertEquals(LaenderFatf.Stufe.SCHWARZ_GEGENMASSNAHMEN, LaenderFatf.fuer(d, "IRN"))
         assertEquals(LaenderFatf.Stufe.SCHWARZ_SORGFALT, LaenderFatf.fuer(d, "MMR"))
-        // Graue Liste (Oktober 2026): 18 Laender, darunter Kenia und Vietnam
+        // grey list (October 2026): 18 countries, among them Kenya and Vietnam
         for (a in listOf("KEN", "VNM", "AGO", "BOL", "BIH", "CMR", "HTI", "IRQ", "KWT", "LAO", "LBN", "NPL", "PNG", "SSD", "SYR", "VEN", "VGB", "YEM"))
             assertEquals(a, LaenderFatf.Stufe.GRAU, LaenderFatf.fuer(d, a))
         assertEquals(18, d.laender.values.count { it == LaenderFatf.Stufe.GRAU })
-        // Im Oktober 2026 entfernt: Bulgarien, Elfenbeinkueste, DR Kongo, Monaco
+        // removed in October 2026: Bulgaria, Ivory Coast, DR Congo, Monaco
         for (a in listOf("BGR", "CIV", "COD", "MCO")) assertNull(a, LaenderFatf.fuer(d, a))
         assertTrue(d.laender.keys.all { it in laenderCodes() })
     }
@@ -178,12 +178,12 @@ class Fassung084LaenderIndizesTest {
         }
         val q = pflichtQuelle(LaenderIndizes084Texte.t("quelle.fatf", "October 2026"), "https://www.fatf-gafi.org/en/publications/x.html")
         assertNotNull(q)
-        // Die FATF verlangt: FATF (Monat, Jahr), Titel, Adresse
+        // the FATF requires: FATF (month, year), title, address
         assertTrue(q!!.name.startsWith("FATF (October 2026), Jurisdictions under Increased Monitoring"))
         assertTrue(q.name.contains("CC BY 4.0"))
     }
 
-    // ------------------------------------------------------------ Texte, Pflege und Nennung
+    // ------------------------------------------------------------ texts, upkeep and attribution
 
     @Test fun textePassenZueinander() {
         val de = LaenderIndizes084Texte.schluessel(true)
@@ -232,7 +232,7 @@ class Fassung084LaenderIndizesTest {
         assertTrue(notice.contains("Creative Commons Attribution 4.0 International license (https://creativecommons.org/licenses/by/4.0/)"))
         assertTrue(notice.contains("globus/laenderpraemie.json: Aswath Damodaran, NYU Stern"))
         assertTrue(notice.contains("globus/fatf.json: FATF (Financial Action Task Force)"))
-        // Hinweis bei Anpassung, den die FATF-Lizenz verlangt
+        // note on adaptation required by the FATF license
         assertTrue(notice.contains("This is an adaptation of an original work by the Financial Action Task Force (FATF)."))
     }
 }

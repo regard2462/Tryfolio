@@ -14,9 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.86: Die Bewertung gegen die eigene Geschichte uebernimmt alles, was die Baender aus 0.84 konnten: Kurs-Buchwert-Verhaeltnis,
-// Zeitraumwahl, Rang, "heute nicht bewertbar", Kurse in der Berichtswaehrung und die Jahresabschluesse als Quelle. Alle Zahlen und
-// Firmen sind erfunden.
+// 0.86: the valuation against its own history takes over everything the bands of 0.84 could do: price-to-book ratio,
+// choice of period, rank, "heute nicht bewertbar" (not assessable today), prices in the reporting currency and the annual statements as source.
+// All numbers and companies are invented.
 class Fassung086VerlaufZusammenlegungTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
@@ -29,13 +29,13 @@ class Fassung086VerlaufZusammenlegungTest {
         return aus
     }
 
-    // ------------------------------------------------------------ KBV
+    // ------------------------------------------------------------ P/B
 
     @Test fun kbvIstBoersenwertDurchEigenkapitalUndStehtAmEnde() {
         assertEquals(4, Art.KBV.ordinal)
         val b = Basis(tag("2024-12-31"), null, null, null, null, 10.0, null, null, null, 50.0)
         assertEquals(4.0, Historie078.vielfach(Art.KBV, b, 20.0)!!, 1e-9)
-        // Negatives oder fehlendes Eigenkapital: kein Wert
+        // negative or missing equity: no value
         assertNull(Historie078.vielfach(Art.KBV, Basis(tag("2024-12-31"), null, null, null, null, 10.0, null, null, null, -5.0), 20.0))
         assertNull(Historie078.vielfach(Art.KBV, Basis(tag("2024-12-31"), null, null, null, null, 10.0, null, null), 20.0))
         assertEquals(100.0, Historie078.obergrenze(Art.KBV), 0.0)
@@ -61,7 +61,7 @@ class Fassung086VerlaufZusammenlegungTest {
         Fakt(null, tag("$j-12-31"), v, tag(filed), form, "FY", "E$j")
 
     @Test fun secLiestEigenkapitalNachUsGaapUndIfrs() {
-        // US-GAAP: StockholdersEquity
+        // US GAAP: StockholdersEquity
         val us: suspend (String, String, String?) -> List<Fakt> = { ns, begriff, _ ->
             if (ns != "us-gaap") emptyList() else when (begriff) {
                 "EarningsPerShareDiluted" -> listOf(fy(2023, 5.0, "2024-02-10", "10-K"))
@@ -72,7 +72,7 @@ class Fassung086VerlaufZusammenlegungTest {
         val e = runBlocking { Historie078.secAufbauen(us, emptyList()) }!!
         assertEquals(300.0, e.basen.last().eigenkapital!!, 0.0)
         assertEquals("10-K", e.quellen.getValue("eigenkapital").form)
-        // IFRS: der Begriff der Eigentuemer des Mutterunternehmens hat Vorrang, "Equity" gilt nur, wenn er fehlt
+        // IFRS: the term of the owners of the parent company has priority, "Equity" applies only if it is missing
         fun ifrs(mitMutter: Boolean): suspend (String, String, String?) -> List<Fakt> = { ns, begriff, _ ->
             if (ns != "ifrs-full") emptyList() else when (begriff) {
                 "DilutedEarningsLossPerShare" -> listOf(fy(2022, 4.0, "2023-02-15"), fy(2023, 5.0, "2024-02-15"))
@@ -92,8 +92,8 @@ class Fassung086VerlaufZusammenlegungTest {
     }
 
     @Test fun ifrsBegriffeNachEchtenSecAntworten() {
-        // Novartis nennt den Umsatz RevenueFromSaleOfGoods, Novo Nordisk den Begriff DepreciationAndAmortisationExpense erst seit 2022
-        // und davor unter dem langen Begriff mit Wertminderungen: es gilt der mit den meisten Eintraegen
+        // Novartis names revenue RevenueFromSaleOfGoods, Novo Nordisk uses the term DepreciationAndAmortisationExpense only since 2022
+        // and before that the long term including impairments: the one with the most entries applies
         val lesen: suspend (String, String, String?) -> List<Fakt> = { ns, begriff, _ ->
             if (ns != "ifrs-full") emptyList() else when (begriff) {
                 "DilutedEarningsLossPerShare" -> (2020..2023).map { fy(it, 5.0, "${it + 1}-02-15") }
@@ -106,13 +106,13 @@ class Fassung086VerlaufZusammenlegungTest {
         }
         val e = runBlocking { Historie078.secAufbauen(lesen, emptyList()) }!!
         assertEquals(1000.0 + 2023, e.basen.last().umsatz!!, 0.0)
-        // EBITDA aus Betriebsergebnis plus Abschreibungen, auch fuer die Jahre vor 2022
+        // EBITDA from operating result plus depreciation, also for the years before 2022
         assertEquals(240.0, e.basen.first().ebitda!!, 0.0)
         assertTrue(Historie078.BEGRIFFE_IFRS.umsatz.contains("RevenueFromSaleOfGoods"))
         assertTrue(Historie078.BEGRIFFE_IFRS.eigenkapital.containsAll(listOf("EquityAttributableToOwnersOfParent", "Equity")))
     }
 
-    // ------------------------------------------------------------ Jahresabschluesse als Quelle
+    // ------------------------------------------------------------ annual statements as source
 
     private fun jahr(j: Int, gewinn: Double, umsatz: Double = 1000.0) = Qualitaet.Jahr(
         ende = "$j-12-31", waehrung = "EUR", nettogewinn = gewinn, bilanzsumme = 800.0, verbindlichkeiten = 500.0, aktien = 10.0, umsatz = umsatz,
@@ -129,14 +129,14 @@ class Fassung086VerlaufZusammenlegungTest {
         assertEquals(150.0, l.ebitda!!, 1e-9)
         assertEquals(300.0, l.eigenkapital!!, 1e-9)
         assertEquals(100.0, l.schulden!!, 1e-9)
-        // Ohne Abschreibungen kein EBITDA, bei Verlust kein Gewinn je Aktie
+        // without depreciation no EBITDA, with a loss no EPS
         val ohne = Historie078.basenAusJahren(listOf(jahr(2023, -5.0).copy(abschreibungen = null))).single()
         assertNull(ohne.ebitda)
         assertNull(ohne.eps)
         assertTrue(Historie078.basenAusJahren(emptyList()).isEmpty())
     }
 
-    // ------------------------------------------------------------ Zeitraum, Rang, heute nicht bewertbar
+    // ------------------------------------------------------------ period, rank, not assessable today
 
     private fun quartale(von: Int, bis: Int, eps: Double = 5.0): List<Basis> =
         (von..bis).flatMap { j -> listOf("03-31", "06-30", "09-30", "12-31").map { md ->
@@ -151,7 +151,7 @@ class Fassung086VerlaufZusammenlegungTest {
     }
 
     @Test fun zeitraumSchneidetDieWochenreiheUndRechnetDieSpanneNeu() {
-        // Acht Jahre Kurs, der im letzten Jahr von 100 auf 200 springt: das letzte Jahr hat ein ganz anderes Vielfaches als alles davor
+        // eight years of price that jumps from 100 to 200 in the last year: the last year has a completely different multiple than everything before
         val k = kurse("2016-01-01", "2023-11-30").map { c -> if (c.t >= tag("2023-01-01") * 86_400_000L) c.copy(close = 200.0) else c }
         val b = quartale(2016, 2023)
         val alle = Historie078.verlauf(Art.KGV, b, k, 1.0, 200.0, 40.0)!!
@@ -160,7 +160,7 @@ class Fassung086VerlaufZusammenlegungTest {
         assertTrue(eins.raster.first().tag >= eins.raster.last().tag - 365L)
         assertTrue(eins.spanne!!.median > alle.spanne!!.median)
         assertEquals(40.0, eins.spanne!!.median, 1.0)
-        // Rang: Anteil der Wochen, in denen das Vielfache nicht ueber dem heutigen lag. Heute 40, davor 20 und 40
+        // rank: share of weeks in which the multiple was not above today's. Today 40, before 20 and 40
         assertEquals(100.0, eins.rang!!, 0.0)
         assertTrue(alle.rang!! in 90.0..100.0)
         assertEquals(50.0, Historie078.rang(listOf(Historie078.RasterPunkt(1, 10.0, 1), Historie078.RasterPunkt(2, 30.0, 1)), 20.0)!!, 0.0)
@@ -171,14 +171,14 @@ class Fassung086VerlaufZusammenlegungTest {
         val k = kurse("2019-01-01", "2023-12-31")
         val gut = quartale(2019, 2023)
         assertFalse(Historie078.verlauf(Art.KGV, gut, k, 1.0, 100.0, 20.0)!!.veraltet)
-        // Die juengsten Berichte weisen Verlust aus: das letzte Vielfache liegt Monate zurueck
+        // the latest reports show a loss: the last multiple is months back
         val verlust = gut.dropLast(3) + gut.takeLast(3).map { Basis(it.tag, -1.0, null, null, null, null, null, null, it.bekannt) }
         val v = Historie078.verlauf(Art.KGV, verlust, k, 1.0, 100.0, 20.0)!!
         assertTrue(v.veraltet)
         assertTrue(v.raster.last().tag < tag("2023-12-31"))
     }
 
-    // ------------------------------------------------------------ Berichtswaehrung
+    // ------------------------------------------------------------ reporting currency
 
     @Test fun waehrungspaarUndUmrechnungJeTag() {
         val p = Historie078.fxPaare("USD", "EUR")
@@ -186,7 +186,7 @@ class Fassung086VerlaufZusammenlegungTest {
         assertFalse(p[0].invers)
         assertTrue(p[1].invers)
         assertTrue(Historie078.fxPaare("EUR", "EUR").isEmpty())
-        // Unterwaehrung: Pence gegen Dollar rechnet ueber Pfund mal 0,01
+        // sub-currency: pence against dollar computes via pound times 0.01
         assertEquals("GBPUSD=X", Historie078.fxPaare("GBp", "USD")[0].symbol)
         assertEquals(0.01, Historie078.fxPaare("GBp", "USD")[0].malKurs, 0.0)
         val k = kurse("2024-01-01", "2024-01-10", 100.0)
@@ -194,7 +194,7 @@ class Fassung086VerlaufZusammenlegungTest {
         val e = Historie078.inBerichtswaehrung(k, fx, p[0])
         assertEquals(k.size, e.size)
         assertEquals(90.0, e.last().close, 1e-9)
-        // Das Paar in Gegenrichtung: Dollar je Euro 1,25 ergibt 0,8 Euro je Dollar
+        // the pair in the opposite direction: dollar per euro 1.25 gives 0.8 euro per dollar
         val inv = Historie078.inBerichtswaehrung(k, kurse("2024-01-01", "2024-01-10", 1.25), p[1])
         assertEquals(80.0, inv.last().close, 1e-9)
         assertEquals(0.8, Historie078.fxJetzt(kurse("2024-01-01", "2024-01-10", 1.25), p[1])!!, 1e-9)
@@ -205,7 +205,7 @@ class Fassung086VerlaufZusammenlegungTest {
         assertTrue(Historie078.adsStimmig(25.0, 24.0))
         assertTrue(Historie078.adsStimmig(null, 24.0))
         assertTrue(Historie078.adsStimmig(25.0, null))
-        // Ein Schein auf fuenf Aktien: der Kurs ist fuenfmal so hoch wie das Ergebnis je Aktie hergibt
+        // one certificate for five shares: the price is five times as high as the earnings per share would give
         assertFalse(Historie078.adsStimmig(120.0, 24.0))
         assertFalse(Historie078.adsStimmig(12.0, 24.0))
     }

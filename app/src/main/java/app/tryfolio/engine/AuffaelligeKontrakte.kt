@@ -2,8 +2,8 @@ package app.tryfolio.engine
 
 import app.tryfolio.engine.Optionsanalyse.Kontrakt
 
-// Auffaellige Optionen je Wert (0.78): die Grundregel aus Optionsanalyse.auffaellig (Umsatz gegen offene Kontrakte,
-// Verfall, Praemie), hier mit waehlbarem Mindestvolumen. Zeigt nur Volumen, nicht die Handelsrichtung.
+// Unusual options per security (0.78): the basic rule from Optionsanalyse.auffaellig (volume against open contracts,
+// expiry, premium), here with a selectable minimum volume. Shows only volume, not the trade direction.
 object AuffaelligeKontrakte {
 
     val MIN_VOLUMEN = listOf(100L, 500L, 1000L, 5000L)
@@ -11,13 +11,13 @@ object AuffaelligeKontrakte {
 
     enum class Art { ALLE, CALLS, PUTS }
 
-    // abstand: Basispreis zum Kurs als Anteil (0,05 = fuenf Prozent ueber dem Kurs); praemie: Volumen x Mitte x 100
-    // verhaeltnis: Volumen durch offene Kontrakte; bei 0 offenen Kontrakten gibt es keinen Faktor (neu, verhaeltnis 0)
+    // abstand: strike relative to the price as a share (0.05 = five percent above the price); praemie: volume x mid x 100
+    // verhaeltnis: volume divided by open contracts; with 0 open contracts there is no factor (new, verhaeltnis 0)
     data class Zeile(val kontrakt: Kontrakt, val verhaeltnis: Double, val abstand: Double, val praemie: Double) {
         val neu: Boolean get() = kontrakt.offen <= 0L
     }
 
-    // callUmsatz und putUmsatz: Tagesvolumen der Kette, unabhaengig vom Filter, gerechnet wie Put/Call (Optionsanalyse.umsatz)
+    // callUmsatz and putUmsatz: daily volume of the chain, independent of the filter, calculated like put/call (Optionsanalyse.umsatz)
     data class Wert(val zeilen: List<Zeile>, val callUmsatz: Long, val putUmsatz: Long)
 
     private const val TAG_S = 86_400L
@@ -26,7 +26,7 @@ object AuffaelligeKontrakte {
 
     fun verhaeltnis(k: Kontrakt): Double = if (k.offen <= 0L) 0.0 else k.umsatz.toDouble() / k.offen
 
-    // Null, wenn der Kurs fehlt oder kein Kontrakt den Filter besteht
+    // Null if the price is missing or no contract passes the filter
     fun auswerten(kurs: Double, kontrakte: List<Kontrakt>, minVolumen: Long, art: Art, jetztS: Long, max: Int = JE_WERT): Wert? {
         if (kurs <= 0) return null
         val gueltig = kontrakte.filter { it.verfall > jetztS - TAG_S }
@@ -35,10 +35,10 @@ object AuffaelligeKontrakte {
             .filter { it.umsatz >= minVolumen && it.umsatz > 0 }
             .filter { art == Art.ALLE || (art == Art.CALLS) == it.call }
             .filter { Optionsanalyse.auffaellig(it, jetztS) }
-            // Tief im oder weit aus dem Geld (Strike mehr als die Haelfte vom Kurs entfernt) ist kein Signal, nur eine Absicherung oder ein Lotterielos
+            // Deep in or far out of the money (strike more than half away from the price) is no signal, only a hedge or a lottery ticket
             .filter { kotlin.math.abs(it.strike / kurs - 1) <= MAX_ABSTAND }
             .map { Zeile(it, verhaeltnis(it), it.strike / kurs - 1, Optionsanalyse.praemie(it)) }
-            // Neue Kontrakte ohne Faktor folgen nach denen mit Faktor, nach Volumen geordnet
+            // New contracts without a factor follow those with a factor, sorted by volume
             .sortedWith(compareByDescending<Zeile> { it.verhaeltnis }.thenByDescending { it.kontrakt.umsatz })
             .take(max)
         if (zeilen.isEmpty()) return null

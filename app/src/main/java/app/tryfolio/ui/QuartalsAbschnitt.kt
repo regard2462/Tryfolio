@@ -30,9 +30,9 @@ import app.tryfolio.ui.umbruch.Text
 import java.time.LocalDate
 import java.time.ZoneId
 
-// [0.88] Zeilen im Abschnitt "Wovon sie lebt": Umsatz je Segment im letzten Quartal mit Veraenderung zum Vorjahresquartal, darunter
-// Betriebskennzahlen (Filialen, Abonnenten ...), soweit die Firma sie im XBRL-Teil des 10-Q meldet. Die Zeilen laden, wenn der Abschnitt
-// geoeffnet wird; ohne Segmente und ohne Kennzahlen steht nichts da.
+// [0.88] Rows in the section "Wovon sie lebt" (what it lives on): revenue per segment in the last quarter with change from the prior-year quarter, below it
+// operating metrics (stores, subscribers ...), as far as the company reports them in the XBRL part of the 10-Q. The rows load when the section
+// is opened; without segments and without metrics nothing is shown.
 
 private fun betragText(v: Double, waehrung: String): String {
     val k = Fmt.compact(v).replace(' ', ' ')
@@ -53,12 +53,12 @@ private fun periodeText(a: QuartalsXbrl.Auswertung): String {
 internal fun QuartalsAbschnitt(state: AppState, symbol: String) {
     var erg by remember(symbol) { mutableStateOf<QuartalsXbrl.Auswertung?>(null) }
     var fertig by remember(symbol) { mutableStateOf(false) }
-    // Nach Ablauf der Pause der SEC noch einmal laden: war der Abschnitt wegen der Pause leer, fuellt er sich jetzt
+    // Load once more after the SEC pause has expired: if the section was empty because of the pause, it fills now
     val pausenTakt = secPauseTakt()
     LaunchedEffect(symbol, pausenTakt) { erg = state.quartalsZahlen(symbol)?.auswertung ?: erg; fertig = true }
     val a = erg
     if (a == null) {
-        // Ruht die SEC und liegt nichts Gespeichertes vor, steht der Grund dort, wo die Zeilen stuenden
+        // If the SEC is paused and nothing is stored, the reason is shown where the rows would be
         if (fertig) secHinweisText(symbol)?.let { SecHinweisZeile(it) }
         return
     }

@@ -6,51 +6,51 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Bilanzqualitaet aus Jahresabschluessen: Piotroski-F-Score (neun Ja-Nein-Pruefungen zu Gewinn, Verschuldung und
-// Effizienz, Joseph Piotroski 2000) und Altman-Z-Score (Insolvenznaehe aus Bilanzkennzahlen, Edward Altman: Fassung
-// von 1968 fuer boersennotierte Hersteller, Z'' fuer andere Firmen). Fuer Banken, Versicherer und andere Finanzwerte
-// passen beide nicht, weil deren Bilanzen anders aufgebaut sind, fuer Immobiliengesellschaften Altman nicht.
-// Betraege in der Berichtswaehrung.
+// Balance sheet quality from annual statements: Piotroski F-score (nine yes-no checks on earnings, debt and
+// efficiency, Joseph Piotroski 2000) and Altman Z-score (closeness to insolvency from balance sheet ratios, Edward Altman: version
+// of 1968 for listed manufacturers, Z'' for other companies). Neither fits banks, insurers and other financials,
+// because their balance sheets are structured differently, and Altman does not fit real estate companies.
+// Amounts in the reporting currency.
 object Qualitaet {
 
-    // Felder des Yahoo-Endpunkts ws/fundamentals-timeseries (Jahreswerte).
+    // Fields of the Yahoo endpoint ws/fundamentals-timeseries (annual values).
     val FELDER = listOf(
         "annualNetIncome", "annualTotalAssets", "annualOperatingCashFlow", "annualLongTermDebt", "annualCurrentAssets",
         "annualCurrentLiabilities", "annualOrdinarySharesNumber", "annualShareIssued", "annualGrossProfit", "annualTotalRevenue",
-        // [08.12.] Bei manchen Werten (Apple, Nvidia) fuehrt Yahoo den Gesamtumsatz leer, den operativen Umsatz aber gefuellt
+        // [08.12.] For some securities (Apple, Nvidia) Yahoo leaves total revenue empty but fills operating revenue
         "annualOperatingRevenue",
         "annualWorkingCapital", "annualRetainedEarnings", "annualEBIT", "annualOperatingIncome", "annualTotalLiabilitiesNetMinorityInterest",
         "annualInterestExpense", "annualTaxRateForCalcs", "annualInvestedCapital", "annualCapitalExpenditure", "annualFreeCashFlow",
-        // Forschung und Entwicklung, Aktienrueckkaeufe
+        // Research and development, share buybacks
         "annualResearchAndDevelopment", "annualRepurchaseOfCapitalStock",
-        // [0.83] Gezahlte Dividenden (negativ gemeldet), erst die Summe, sonst nur Stammaktien
+        // [0.83] Dividends paid (reported negative), first the total, otherwise common stock only
         "annualCashDividendsPaid", "annualCommonStockDividendPaid",
         "trailingOperatingCashFlow", "trailingFreeCashFlow", "annualDilutedEPS",
         "annualNetPPE", "annualTotalDebt", "annualCashCashEquivalentsAndShortTermInvestments", "annualCashAndCashEquivalents",
-        // [0.78] Beneish-M-Score (Beneish.kt)
+        // [0.78] Beneish M-score (Beneish.kt)
         "annualAccountsReceivable", "annualReceivables", "annualDepreciationAndAmortization", "annualSellingGeneralAndAdministration",
         "annualCurrentDebt", "annualIncomeTaxPayable",
-        // [0.90] Montier C-Score, Mohanram G-Score: Vorraete, sonstiges Umlaufvermoegen, Sachanlagen brutto, Vertriebs- und Marketingkosten
+        // [0.90] Montier C-score, Mohanram G-score: inventories, other current assets, gross property and equipment, selling and marketing expenses
         "annualInventory", "annualOtherCurrentAssets", "annualGrossPPE", "annualSellingAndMarketingExpense",
-        // [0.90] Bank- und Net-Cash-Modelle (Bewertungsmodelle090): Eigenkapital der Stammaktionaere, Tangible Book Value, Eigenkapitaleffekt
-        // ohne Gewinnruecklage (Entsprechung zum AOCI), Gewinn der Stammaktionaere, Wertpapiere (Kiyohara), Vorsteuergewinn und Kreditvorsorge
-        // (P/PPNR). Probe 15.12.2026: JPM, DBK.DE, ALV.DE, AAPL, 7203.T, 6758.T, SAP.DE je vier Jahre, die Felder fehlen nur, wo es sie nicht gibt.
+        // [0.90] Bank and net cash models (Bewertungsmodelle090): common shareholders' equity, tangible book value, equity effect
+        // without retained earnings (counterpart of AOCI), earnings to common shareholders, securities (Kiyohara), pretax income and credit loss provision
+        // (P/PPNR). Sample 15.12.2026: JPM, DBK.DE, ALV.DE, AAPL, 7203.T, 6758.T, SAP.DE four years each, the fields are only missing where they do not exist.
         "annualCommonStockEquity", "annualStockholdersEquity", "annualTangibleBookValue", "annualGainsLossesNotAffectingRetainedEarnings",
         "annualNetIncomeCommonStockholders", "annualAvailableForSaleSecurities", "annualInvestmentinFinancialAssets", "annualInvestmentsAndAdvances",
         "annualPretaxIncome", "annualCreditLossesProvision", "annualProvisionForLoanLeaseAndOtherLosses",
-        // [0.90] Exxon fuehrt kein DepreciationAndAmortization, aber ReconciledDepreciation (25,99 Mrd. 2025): Ersatz fuer Owner Earnings, 10-Cap, Beneish
+        // [0.90] Exxon reports no DepreciationAndAmortization, but ReconciledDepreciation (25.99 bn 2025): fallback for owner earnings, 10-cap, Beneish
         "annualReconciledDepreciation",
-        // [0.90] Paket 4: aktienbasierte Verguetung (SBC) und Netto-Ausgabe von Aktien (negativ = Netto-Rueckkauf). Probe 15.12.2026: SBC bei AAPL, MSFT, KO,
-        // CRM, F je vier Jahre, bei JPM und BASF leer; NetCommonStockIssuance bei allen sieben Werten.
+        // [0.90] Package 4: share-based compensation (SBC) and net issuance of stock (negative = net buyback). Sample 15.12.2026: SBC for AAPL, MSFT, KO,
+        // CRM, F four years each, empty for JPM and BASF; NetCommonStockIssuance for all seven securities.
         "annualStockBasedCompensation", "annualNetCommonStockIssuance", "annualIssuanceOfCapitalStock",
-        // [0.90] Tangible Book Value des juengsten Quartals (Allianz: 30.09.2026 mit 41,6 statt 44,1 Mrd. EUR zum Jahresende): P/TBV und ROTCE rechnen mit dem aktuellen Stand
+        // [0.90] Tangible book value of the latest quarter (Allianz: 30.09.2026 with 41.6 instead of 44.1 bn EUR at year end): P/TBV and ROTCE use the current state
         "quarterlyTangibleBookValue",
-        // [0.90] Altman Z mit dem juengsten Quartal statt dem elf Monate alten Jahresabschluss (Bilanzposten des Quartals, EBIT und Umsatz der letzten zwoelf Monate)
+        // [0.90] Altman Z with the latest quarter instead of the eleven-month-old annual statement (balance sheet items of the quarter, EBIT and revenue of the last twelve months)
         "quarterlyTotalAssets", "quarterlyTotalLiabilitiesNetMinorityInterest", "quarterlyCurrentAssets", "quarterlyCurrentLiabilities", "quarterlyRetainedEarnings",
         "trailingEBIT", "trailingTotalRevenue",
     )
 
-    // Ein Geschaeftsjahr; null, wo die Angabe fehlt. Serialisierbar fuer den Zwischenspeicher des Aktienfinders.
+    // One fiscal year; null where the figure is missing. Serializable for the stock finder's cache.
     @Serializable
     data class Jahr(
         val ende: String,
@@ -73,41 +73,41 @@ object Qualitaet {
         val investiertesKapital: Double? = null,
         val capex: Double? = null,
         val freierCashflow: Double? = null,
-        // Operativer Cashflow der letzten zwoelf Monate (Typ mit Praefix trailing), gehoert zum juengsten Jahr
+        // Operating cash flow of the last twelve months (type with prefix trailing), belongs to the latest year
         val cashflowLaufend: Double? = null,
-        // Freier Cashflow der letzten zwoelf Monate (operativer Cashflow minus Investitionen, seit 5.94)
+        // Free cash flow of the last twelve months (operating cash flow minus capital expenditure, since 5.94)
         val freierCashflowLaufend: Double? = null,
-        // Ausgegebene Aktien samt eigenen Aktien im Bestand (0.77); aktien sind die Aktien im Umlauf
+        // Issued shares including treasury shares held (0.77); aktien are the shares outstanding
         val aktienAusgegeben: Double? = null,
-        // Verwaesserter Gewinn je Aktie des Geschaeftsjahrs (Yahoo rechnet ihn meist auf spaetere Splits um)
+        // Diluted earnings per share of the fiscal year (Yahoo usually restates it for later splits)
         val gewinnJeAktie: Double? = null,
-        // [0.78] Fuer die Auswahlraster im Aktienfinder: Sachanlagen netto, verzinsliche Schulden, Kasse samt kurzfristigen Anlagen
+        // [0.78] For the selection screens in the stock finder: net property and equipment, interest-bearing debt, cash including short-term investments
         val sachanlagen: Double? = null,
         val gesamtschulden: Double? = null,
         val kasse: Double? = null,
-        // [0.78] Fuer den Beneish-M-Score: Forderungen aus Lieferungen und Leistungen, Abschreibungen (samt denen auf
-        // immaterielle Werte), Vertriebs- und Verwaltungskosten, kurzfristige Finanzschulden, Steuerschulden
+        // [0.78] For the Beneish M-score: trade receivables, depreciation (including that on
+        // intangible assets), selling and administrative expenses, short-term financial debt, tax liabilities
         val forderungen: Double? = null,
         val abschreibungen: Double? = null,
         val vertriebVerwaltung: Double? = null,
         val kurzfristFinanzschulden: Double? = null,
         val steuerschuld: Double? = null,
-        // Ausgaben fuer Forschung und Entwicklung (positiv), Rueckkauf eigener Aktien (positiv gemeldet)
+        // Research and development expenses (positive), buyback of own shares (reported positive)
         val forschung: Double? = null,
         val rueckkauf: Double? = null,
-        // [0.83] Gezahlte Dividenden (positiv)
+        // [0.83] Dividends paid (positive)
         val dividenden: Double? = null,
-        // [08.12.] Operatives Ergebnis (ohne Zins- und Nebenerträge), wo Yahoo es getrennt vom EBIT führt; für die Einsichten
+        // [08.12.] Operating result (without interest and other income), where Yahoo reports it separately from EBIT; for the insights
         val betriebsergebnis: Double? = null,
-        // [0.90] Fuer Montier C-Score und Mohanram G-Score (Scores090): Vorraete, sonstiges Umlaufvermoegen, Sachanlagen vor
-        // Abschreibung, Vertriebs- und Marketingkosten (Naeherung fuer die Werbeausgaben, Yahoo fuehrt sie nicht getrennt)
+        // [0.90] For Montier C-score and Mohanram G-score (Scores090): inventories, other current assets, property and equipment before
+        // depreciation, selling and marketing expenses (approximation of advertising spend, Yahoo does not report it separately)
         val vorraete: Double? = null,
         val sonstigesUmlauf: Double? = null,
         val sachanlagenBrutto: Double? = null,
         val werbung: Double? = null,
-        // [0.90] Eigenkapital der Stammaktionaere (ohne Vorzugsaktien), Tangible Book Value, Eigenkapitaleffekt ohne Gewinnruecklage (AOCI-Entsprechung),
-        // Gewinn der Stammaktionaere, Anlagewertpapiere (AvailableForSale, sonst InvestmentinFinancialAssets, sonst InvestmentsAndAdvances),
-        // Vorsteuergewinn und Kreditvorsorge als Aufwand (positiv). Null, wo Yahoo das Feld nicht fuehrt.
+        // [0.90] Common shareholders' equity (without preferred stock), tangible book value, equity effect without retained earnings (AOCI counterpart),
+        // earnings to common shareholders, investment securities (AvailableForSale, otherwise InvestmentinFinancialAssets, otherwise InvestmentsAndAdvances),
+        // pretax income and credit loss provision as expense (positive). Null where Yahoo does not report the field.
         val eigenkapitalStamm: Double? = null,
         val sachBuchwert: Double? = null,
         val aoci: Double? = null,
@@ -115,25 +115,25 @@ object Qualitaet {
         val wertpapiere: Double? = null,
         val vorsteuergewinn: Double? = null,
         val kreditvorsorge: Double? = null,
-        // [0.90] Paket 4: aktienbasierte Verguetung (positiv) und Netto-Rueckkauf eigener Aktien (positiv = Rueckkauf nach Abzug neu ausgegebener Aktien,
-        // negativ = netto neue Aktien). Null, wo Yahoo das Feld nicht fuehrt.
+        // [0.90] Package 4: share-based compensation (positive) and net buyback of own shares (positive = buyback after deducting newly issued shares,
+        // negative = net new shares). Null where Yahoo does not report the field.
         val aktienVerguetung: Double? = null,
         val nettoRueckkauf: Double? = null,
-        // [0.90] Tangible Book Value des juengsten Quartals (gehoert zum juengsten Jahr, wie der laufende Cashflow); sachBuchwertQuartalAm: Stichtag "JJJJ-MM-TT"
+        // [0.90] Tangible book value of the latest quarter (belongs to the latest year, like the trailing cash flow); sachBuchwertQuartalAm: reference date "YYYY-MM-DD"
         val sachBuchwertQuartal: Double? = null,
         val sachBuchwertQuartalAm: String? = null,
-        // [0.90] Die Bilanz des juengsten Quartals (nur wenn alle fuenf Posten fuer denselben Stichtag da sind): Altman Z rechnet mit ihr
+        // [0.90] The balance sheet of the latest quarter (only if all five items are there for the same reference date): Altman Z calculates with it
         val quartal: Quartal? = null,
     )
 
-    // Bilanzposten des juengsten Quartals; ebitTtm und umsatzTtm: Werte der letzten zwoelf Monate (null: dann gelten die des Geschaeftsjahrs)
+    // Balance sheet items of the latest quarter; ebitTtm and umsatzTtm: values of the last twelve months (null: then those of the fiscal year apply)
     @Serializable
     data class Quartal(
         val ende: String, val bilanzsumme: Double, val verbindlichkeiten: Double, val umlaufvermoegen: Double, val kurzfristSchulden: Double,
         val gewinnruecklagen: Double, val ebitTtm: Double? = null, val umsatzTtm: Double? = null,
     )
 
-    // Das Jahr mit den Posten des juengsten Quartals, wenn es eines gibt (Altman Z): Bilanz und Gewinnruecklagen vom Quartal, EBIT und Umsatz der letzten zwoelf Monate
+    // The year with the items of the latest quarter, if there is one (Altman Z): balance sheet and retained earnings from the quarter, EBIT and revenue of the last twelve months
     fun mitQuartal(j: Jahr): Jahr {
         val q = j.quartal ?: return j
         return j.copy(
@@ -142,14 +142,14 @@ object Qualitaet {
         )
     }
 
-    // Liest die Antwort von ws/fundamentals-timeseries: je Feld eine Liste von Jahreswerten mit asOfDate und
-    // reportedValue.raw (einzelne Eintraege koennen null sein). Ergebnis nach Jahresende sortiert, aelteste zuerst.
+    // Reads the response of ws/fundamentals-timeseries: per field a list of annual values with asOfDate and
+    // reportedValue.raw (single entries can be null). Result sorted by year end, oldest first.
     fun lesen(text: String): List<Jahr> {
         val wurzel = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return emptyList()
         val ergebnis = ((wurzel["timeseries"] as? JsonObject)?.get("result") as? JsonArray).orEmpty()
         val werte = HashMap<String, HashMap<String, Double>>()
         val waehrung = HashMap<String, String>()
-        // Werte mit Praefix trailing (letzte zwoelf Monate) gehoeren zu keinem Stichtag: je Typ zaehlt der juengste Stand
+        // Values with prefix trailing (last twelve months) belong to no reference date: per type the latest state counts
         val laufend = HashMap<String, Pair<String, Double>>()
         for (e in ergebnis) {
             val o = e as? JsonObject ?: continue
@@ -192,23 +192,23 @@ object Qualitaet {
                 aoci = f["annualGainsLossesNotAffectingRetainedEarnings"], nettogewinnStamm = f["annualNetIncomeCommonStockholders"],
                 wertpapiere = f["annualAvailableForSaleSecurities"] ?: f["annualInvestmentinFinancialAssets"] ?: f["annualInvestmentsAndAdvances"],
                 vorsteuergewinn = f["annualPretaxIncome"],
-                // CreditLossesProvision ist negativ, wenn es Aufwand ist (JPM 2025: minus 14,24 Mrd.), ProvisionForLoanLeaseAndOtherLosses positiv
+                // CreditLossesProvision is negative when it is an expense (JPM 2025: minus 14.24 bn), ProvisionForLoanLeaseAndOtherLosses positive
                 kreditvorsorge = f["annualCreditLossesProvision"]?.let { -it } ?: f["annualProvisionForLoanLeaseAndOtherLosses"],
                 forschung = f["annualResearchAndDevelopment"]?.let { kotlin.math.abs(it) },
                 rueckkauf = f["annualRepurchaseOfCapitalStock"]?.let { kotlin.math.abs(it) },
                 dividenden = (f["annualCashDividendsPaid"] ?: f["annualCommonStockDividendPaid"])?.let { kotlin.math.abs(it) },
                 aktienVerguetung = f["annualStockBasedCompensation"]?.let { kotlin.math.abs(it) },
-                // NetCommonStockIssuance ist negativ, wenn mehr zurueckgekauft als ausgegeben wurde (AAPL 2026: minus 86,4 Mrd.); fehlt es: Rueckkauf minus Ausgabe
+                // NetCommonStockIssuance is negative when more was bought back than issued (AAPL 2026: minus 86.4 bn); if it is missing: buyback minus issuance
                 nettoRueckkauf = f["annualNetCommonStockIssuance"]?.let { -it }
                     ?: f["annualRepurchaseOfCapitalStock"]?.let { kotlin.math.abs(it) - (f["annualIssuanceOfCapitalStock"]?.let { a -> kotlin.math.abs(a) } ?: 0.0) },
             )
         }
-        // Laufender Cashflow gehoert zum juengsten Jahr, nicht zu einem eigenen Stichtag
+        // Trailing cash flow belongs to the latest year, not to a reference date of its own
         val cf = laufend["trailingOperatingCashFlow"]
         val fcf = laufend["trailingFreeCashFlow"]
         val mitCf = if (jahre.isNotEmpty() && (cf != null || fcf != null))
             jahre.dropLast(1) + jahre.last().copy(cashflowLaufend = cf?.second, freierCashflowLaufend = fcf?.second) else jahre
-        // Bilanz des juengsten Quartals: alle fuenf Posten am selben Stichtag, juenger als das Geschaeftsjahr
+        // Balance sheet of the latest quarter: all five items on the same reference date, newer than the fiscal year
         val qTa = laufend["quarterlyTotalAssets"]
         val quartal = qTa?.let { ta ->
             fun am(typ: String) = laufend[typ]?.takeIf { it.first == ta.first }?.second
@@ -223,11 +223,11 @@ object Qualitaet {
         return einheitBereinigt(if (quartal != null && mitTbv.isNotEmpty()) mitTbv.dropLast(1) + mitTbv.last().copy(quartal = quartal) else mitTbv)
     }
 
-    // Bilanzzahlen in Millionen oder Tausend statt in Einheiten (SAP: Bilanzsumme 79,1 Tsd. statt 79,1 Mrd.).
-    // Eine Bilanzsumme mehr als 500 mal unter Umsatz oder Boersenwert (Runde20.bilanzFaktor) wird mit 1.000 oder 1.000.000 auf die
-    // Einheit des Umsatzes gebracht, ebenso jeder Bilanzposten, der in derselben Einheit steht (hoechstens das 1,5-Fache der falschen
-    // Bilanzsumme). Passt kein Faktor, entfallen Bilanzsumme und Verbindlichkeiten. Gilt beim Lesen und bei jeder Rechnung (auch
-    // fuer gemerkte Jahre). Die Ertragszahlen der letzten zwoelf Monate stehen schon in der Einheit des Umsatzes. boersenwert: in der Berichtswaehrung, optional.
+    // Balance sheet figures in millions or thousands instead of units (SAP: total assets 79.1 thousand instead of 79.1 bn).
+    // Total assets more than 500 times below revenue or market value (Runde20.bilanzFaktor) are brought to the unit of revenue with
+    // 1,000 or 1,000,000, as is every balance sheet item that is in the same unit (at most 1.5 times the wrong
+    // total assets). If no factor fits, total assets and liabilities are dropped. Applies on reading and in every calculation (also
+    // for remembered years). The income figures of the last twelve months are already in the unit of revenue. boersenwert: in the reporting currency, optional.
     fun einheitBereinigt(jahre: List<Jahr>, boersenwert: Double? = null): List<Jahr> {
         val umsatzFallback = jahre.lastOrNull { (it.umsatz ?: 0.0) > 0.0 }?.umsatz
         var geaendert = false
@@ -255,7 +255,7 @@ object Qualitaet {
         return if (geaendert) neu else jahre
     }
 
-    // Banken, Versicherer und Finanzdienstleister (Sektor und Branche wie bei Yahoo).
+    // Banks, insurers and financial service providers (sector and industry as at Yahoo).
     fun ausgenommen(sektor: String, branche: String): Boolean {
         val s = sektor.lowercase()
         val b = branche.lowercase()
@@ -267,7 +267,7 @@ object Qualitaet {
 
     enum class Punkt { RENDITE, CASHFLOW, RENDITE_STEIGT, CASHFLOW_UEBER_GEWINN, SCHULDEN_SINKEN, LIQUIDITAET_STEIGT, KEINE_NEUEN_AKTIEN, MARGE_STEIGT, UMSCHLAG_STEIGT }
 
-    // Eine Pruefung: erfuellt (null = nicht pruefbar), dazu der Wert im letzten und im Vorjahr fuer die Begruendung.
+    // One check: passed (null = not checkable), plus the value in the last and previous year for the justification.
     data class Pruefung(val punkt: Punkt, val erfuellt: Boolean?, val jetzt: Double? = null, val vorher: Double? = null)
 
     data class Piotroski(val jahr: String, val vorjahr: String, val pruefungen: List<Pruefung>) {
@@ -275,14 +275,14 @@ object Qualitaet {
         val geprueft: Int get() = pruefungen.count { it.erfuellt != null }
     }
 
-    // Spielraum bei der Aktienzahl (0.77): bis zu einem halben Prozent mehr zaehlt als unveraendert. So viel kommt durch
-    // Mitarbeiterprogramme und gerundete Angaben zusammen, ohne dass die Firma Kapital aufnimmt.
+    // Leeway on the share count (0.77): up to half a percent more counts as unchanged. That much comes together through
+    // employee programs and rounded figures without the company raising capital.
     const val AKTIEN_SPIELRAUM = 0.005
 
     private fun teil(a: Double?, b: Double?): Double? = if (a != null && b != null && b != 0.0) a / b else null
 
-    // Neun Pruefungen fuer das juengste Jahr gegen das Vorjahr. Renditen auf die Bilanzsumme zu Jahresbeginn (also
-    // die des Vorjahres), wenn vorhanden, sonst zum Jahresende. null mit weniger als zwei Jahren.
+    // Nine checks for the latest year against the previous year. Returns on total assets at the start of the year (i.e.
+    // those of the previous year) if available, otherwise at year end. null with fewer than two years.
     fun piotroski(jahreRoh: List<Jahr>): Piotroski? {
         val jahre = einheitBereinigt(jahreRoh)
         if (jahre.size < 2) return null
@@ -294,16 +294,16 @@ object Qualitaet {
         val roa = teil(j.nettogewinn, basis)
         val roaVorher = teil(v.nettogewinn, basisVorher)
         val cfoQuote = teil(j.cashflow, basis)
-        // Langfristige Schulden je durchschnittlicher Bilanzsumme (Piotroski), ohne Vorjahressumme zum Jahresende
+        // Long-term debt per average total assets (Piotroski), without previous year total at year end
         fun mittel(a: Double?, b: Double?) = if (a != null && b != null) (a + b) / 2 else a
-        // [RM-7] Ein Jahr ohne Angabe zu langfristigen Schulden zaehlt nicht als schuldenfrei: Es gilt die Gesamtverschuldung ohne kurzfristige
-        // Finanzschulden, sonst ist der Punkt nicht pruefbar (kein Gratispunkt fuer ein fehlendes Jahr)
+        // [RM-7] A year without a figure for long-term debt does not count as debt-free: total debt without short-term
+        // financial debt applies, otherwise the point is not checkable (no free point for a missing year)
         fun langfrist(x: Jahr): Double? = x.langfristSchulden ?: x.gesamtschulden?.let { g -> (g - (x.kurzfristFinanzschulden ?: 0.0)).coerceAtLeast(0.0) }
         val langJ = langfrist(j)
         val langV = langfrist(v)
         val hebel = langJ?.takeIf { j.bilanzsumme != null }?.let { teil(it, mittel(j.bilanzsumme, v.bilanzsumme)) }
         val hebelVorher = langV?.takeIf { v.bilanzsumme != null }?.let { teil(it, mittel(v.bilanzsumme, vv?.bilanzsumme)) }
-        // Ohne Angabe in einem der beiden Jahre: nicht pruefbar
+        // Without a figure in one of the two years: not checkable
         val hebelPruefbar = langJ != null && langV != null
         val liq = teil(j.umlaufvermoegen, j.kurzfristSchulden)
         val liqVorher = teil(v.umlaufvermoegen, v.kurzfristSchulden)
@@ -312,9 +312,9 @@ object Qualitaet {
         val umschlag = teil(j.umsatz, basis)
         val umschlagVorher = teil(v.umsatz, basisVorher)
         fun groesser(a: Double?, b: Double?): Boolean? = if (a != null && b != null) a > b else null
-        // Neue Aktien: gezaehlt werden die ausgegebenen Aktien. Die Aktien im Umlauf steigen auch, wenn die Firma eigene
-        // Aktien aus dem Bestand abgibt (Mitarbeiterprogramme); das ist keine Ausgabe neuer Aktien. Ohne die Angabe in
-        // beiden Jahren zaehlen die Aktien im Umlauf.
+        // New shares: the issued shares are counted. The shares outstanding also rise when the company hands out
+        // treasury shares (employee programs); that is no issuance of new shares. Without the figure in
+        // both years the shares outstanding count.
         val ausgegeben = j.aktienAusgegeben != null && v.aktienAusgegeben != null
         val stueck = if (ausgegeben) j.aktienAusgegeben else j.aktien
         val stueckVorher = if (ausgegeben) v.aktienAusgegeben else v.aktien
@@ -325,7 +325,7 @@ object Qualitaet {
                 Pruefung(Punkt.CASHFLOW, j.cashflow?.let { it > 0 }, j.cashflow),
                 Pruefung(Punkt.RENDITE_STEIGT, groesser(roa, roaVorher), roa, roaVorher),
                 Pruefung(Punkt.CASHFLOW_UEBER_GEWINN, groesser(cfoQuote, roa), cfoQuote, roa),
-                // Schulden: gesunken (ohne Schulden in beiden Jahren gilt der Punkt als erfuellt)
+                // Debt: decreased (without debt in both years the point counts as passed)
                 Pruefung(Punkt.SCHULDEN_SINKEN, if (hebelPruefbar && hebel != null && hebelVorher != null) hebel < hebelVorher || (hebel == 0.0 && hebelVorher == 0.0) else null, hebel, hebelVorher),
                 Pruefung(Punkt.LIQUIDITAET_STEIGT, groesser(liq, liqVorher), liq, liqVorher),
                 Pruefung(Punkt.KEINE_NEUEN_AKTIEN, if (stueck != null && stueckVorher != null) stueck <= stueckVorher * (1 + AKTIEN_SPIELRAUM) else null, stueck, stueckVorher),
@@ -335,12 +335,12 @@ object Qualitaet {
         )
     }
 
-    // Einordnung: 7 bis 9 stark, 4 bis 6 mittel, 0 bis 3 schwach (gemessen an den pruefbaren Punkten).
+    // Classification: 7 to 9 strong, 4 to 6 medium, 0 to 3 weak (measured on the checkable points).
     enum class Stufe { STARK, MITTEL, SCHWACH }
 
     fun stufe(p: Piotroski): Stufe? {
         if (p.geprueft < 6) return null
-        // Fehlen Pruefungen, gilt die Stufe nur, wenn sie mit jedem Ausgang der fehlenden dieselbe waere
+        // If checks are missing, the level only applies if it would be the same with every outcome of the missing ones
         fun von(punkte: Int) = when { punkte >= 7 -> Stufe.STARK; punkte >= 4 -> Stufe.MITTEL; else -> Stufe.SCHWACH }
         val fehlend = p.pruefungen.size - p.geprueft
         val schlecht = von(p.score)
@@ -351,16 +351,16 @@ object Qualitaet {
 
     enum class Zone { SICHER, GRAU, GEFAEHRDET }
 
-    // HERSTELLER: Fassung von 1968 mit Umsatz und Boersenwert. ANDERE: Z'' fuer Nichtproduzenten (Altman, Hartzell,
-    // Peck 1995; Altman u. a. 2017) mit Buchwert statt Boersenwert und ohne Umsatz, der anlagearme Firmen hebt.
+    // HERSTELLER: version of 1968 with revenue and market value. ANDERE: Z'' for non-manufacturers (Altman, Hartzell,
+    // Peck 1995; Altman et al. 2017) with book value instead of market value and without revenue, which lifts asset-light companies.
     enum class Fassung { HERSTELLER, ANDERE }
 
     private val NICHT_HERSTELLER = Regex("retail|restaurant|software|services|internet|travel|lodging|leisure|gambling|resort|education|staffing|consulting|airline|rental|trucking|railroad|shipping|freight|logistics|biotechnology|health care plans|healthcare plans|medical care|medical distribution|diagnostics|utilit|telecom|entertainment|broadcasting|publishing|advertising|waste|security & protection|personal services|stores|dealerships|distribution|engineering & construction|specialty business")
 
-    // Fassung nach Sektor und Branche wie bei Yahoo; null fuer Immobilien (und Finanzwerte, siehe ausgenommen).
-    // [0.90] Hersteller mit eigener Finanzsparte (Toyota, Ford, VW, GM, BMW, Mercedes): Yahoo meldet nur die Konzernbilanz, deren Schulden zum grossen Teil
-    // Kundenkredite und Leasing der Finanzsparte sind. Erkannt an der Branche Autohersteller und Finanzschulden ab 30 % der Bilanzsumme.
-    // Handrechnung: Toyota Schulden 43 Bio. bei Bilanzsumme 90 Bio. gleich 48 %: Finanzsparte. Tesla 7 Mrd. bei 120 Mrd. gleich 6 %: keine.
+    // Version by sector and industry as at Yahoo; null for real estate (and financials, see ausgenommen).
+    // [0.90] Manufacturers with their own finance arm (Toyota, Ford, VW, GM, BMW, Mercedes): Yahoo only reports the group balance sheet, whose debt is largely
+    // customer loans and leasing of the finance arm. Detected by the industry car manufacturers and financial debt from 30 % of total assets.
+    // Manual calculation: Toyota debt 43 trillion with total assets of 90 trillion equals 48 %: finance arm. Tesla 7 bn with 120 bn equals 6 %: none.
     const val FINANZSPARTE_SCHULDEN_AB = 0.30
 
     fun finanzsparte(branche: String, jahre: List<Jahr>): Boolean {
@@ -385,14 +385,14 @@ object Qualitaet {
         "KONSUM", "MASCHINEN", "NAHRUNG", "PHARMA", "ROHSTOFFE", "TEXTIL", "OEL_GAS",
     )
 
-    // Fassung nach den Branchen des Aktienfinders; null fuer Immobilien, Banken und Versicherer.
+    // Version by the industries of the stock finder; null for real estate, banks and insurers.
     fun fassungFinder(branche: String): Fassung? = when (branche) {
         "IMMOBILIEN", "BANKEN", "VERSICHERUNG" -> null
         in HERSTELLER_BRANCHEN, "" -> Fassung.HERSTELLER
         else -> Fassung.ANDERE
     }
 
-    // Hersteller: ueber 2,99 sicher, unter 1,81 gefaehrdet. Andere (Z''): ueber 2,6 sicher, unter 1,1 gefaehrdet.
+    // Manufacturers: above 2.99 safe, below 1.81 at risk. Others (Z''): above 2.6 safe, below 1.1 at risk.
     fun zone(z: Double, fassung: Fassung = Fassung.HERSTELLER): Zone = when (fassung) {
         Fassung.HERSTELLER -> when {
             z > 2.99 -> Zone.SICHER
@@ -406,12 +406,12 @@ object Qualitaet {
         }
     }
 
-    // Die Bausteine mit ihrem Gewicht: Betriebskapital, Gewinnruecklagen, EBIT und Umsatz je Bilanzsumme, Boersenwert
-    // (bei ANDERE Buchwert des Eigenkapitals) je Verbindlichkeiten; umsatz ist bei ANDERE 0.
+    // The building blocks with their weight: working capital, retained earnings, EBIT and revenue per total assets, market value
+    // (for ANDERE book value of equity) per liabilities; umsatz is 0 for ANDERE.
     data class Altman(val z: Double, val zone: Zone, val betriebskapital: Double, val ruecklagen: Double, val ebit: Double, val boersenwert: Double, val umsatz: Double, val fassung: Fassung = Fassung.HERSTELLER)
 
-    // [0.85] Buyback-Bluechips (z. B. McDonald's, Starbucks, Home Depot): negatives Buch-Eigenkapital durch Aktienrueckkaeufe
-    // bei starkem operativen Geschaeft (positives EBIT, positiver FCF, Zinsdeckung > 5 oder zinsfrei) ist kein Pleite-Alarm.
+    // [0.85] Buyback blue chips (e.g. McDonald's, Starbucks, Home Depot): negative book equity due to share buybacks
+    // with a strong operating business (positive EBIT, positive FCF, interest coverage > 5 or interest-free) is no bankruptcy alarm.
     fun istBuybackBluechip(j: Jahr): Boolean {
         val ta = j.bilanzsumme?.takeIf { it > 0 && it.isFinite() } ?: return false
         val tl = j.verbindlichkeiten?.takeIf { it > 0 && it.isFinite() } ?: return false
@@ -424,10 +424,10 @@ object Qualitaet {
         return zinsOk && ebit > 0.0 && fcf > 0.0
     }
 
-    // boersenwert in der Berichtswaehrung (nur bei HERSTELLER noetig). Fehlt das Betriebskapital, gilt Umlaufvermoegen
-    // minus kurzfristige Schulden. null, wenn ein Baustein fehlt.
+    // boersenwert in the reporting currency (only needed for HERSTELLER). If working capital is missing, current assets
+    // minus short-term debt applies. null if a building block is missing.
     fun altman(jRohJahr: Jahr, boersenwert: Double?, fassung: Fassung = Fassung.HERSTELLER): Altman? {
-        // [0.90] Mit der Bilanz des juengsten Quartals, wenn die Quelle sie fuehrt (der Boersenwert ist von heute, die Bilanz soll es auch nahe sein)
+        // [0.90] With the balance sheet of the latest quarter if the source has it (the market value is from today, the balance sheet should be close to it too)
         val jRoh = mitQuartal(jRohJahr)
         val j = einheitBereinigt(listOf(jRoh), boersenwert).first()
         val ta = j.bilanzsumme?.takeIf { it > 0 } ?: return null

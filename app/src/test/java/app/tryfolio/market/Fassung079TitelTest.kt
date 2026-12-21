@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-// 0.79 Regelpruefung Teil 7: kein Geviertstrich in Nachrichtentiteln, Texte ohne Semikolon und ohne Fehlalarm.
+// 0.79 rule check part 7: no em dash in news titles, texts without semicolon and without false alarm.
 class Fassung079TitelTest {
     @Test fun geviertstrichWirdMittelpunkt() {
         assertEquals("ATYM Aktienkurs und Chart  LSE:ATYM", Rss.titelBereinigen("ATYM Aktienkurs und Chart — LSE:ATYM"))

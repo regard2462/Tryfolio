@@ -12,8 +12,8 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 
-// Zeitreise mit den echten gebuendelten Dateien: Uhr um ein, drei und fuenf Jahre vorgestellt. Nichts stuerzt ab, keine Liste
-// laeuft still leer, jeder gepflegte Inhalt zeigt seinen Stand oder verschwindet, und die App meldet ihr Alter.
+// Time travel with the real bundled files: clock set forward by one, three and five years. Nothing crashes, no list
+// runs silently empty, every maintained content shows its date or disappears, and the app reports its age.
 class AlterungZeitreiseTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -46,7 +46,7 @@ class AlterungZeitreiseTest {
         for (j in jahre) {
             Uhr.vorstellenTage(365L * j)
             val s = Daten.strukturen()!!
-            // Dieselben Laender mit denselben Problemen, nur gekennzeichnet
+            // The same countries with the same problems, only marked
             assertEquals(frisch.l.keys, s.l.keys)
             assertEquals(frisch.l.values.sumOf { it.size }, s.l.values.sumOf { it.size })
             val text = s.l.values.first().first().d.de
@@ -76,12 +76,12 @@ class AlterungZeitreiseTest {
             Uhr.vorstellenTage(365L * j)
             val jetzt = Uhr.jetzt()
             val blocks = Durchbrueche.ansicht(inh, emptyList(), jetzt)
-            // Der Rueckblick haelt die Themen am Leben, nichts ist leer ohne Erklaerung
+            // The look back keeps the topics alive, nothing is empty without explanation
             assertTrue(blocks.isNotEmpty())
             val l = blocks.sumOf { it.inhalt?.w?.size ?: 0 }
             if (j >= 3) assertEquals("Lagebilder nach $j Jahren", 0, l) else assertEquals(lagen, l)
             assertTrue(blocks.sumOf { it.inhalt?.r?.size ?: 0 } == rueck)
-            // Erwartetes endet ueber den Ablaufmonat
+            // Expected items end via the expiry month
             assertTrue(blocks.sumOf { it.erwartet(jetzt).size } <= inh.themen.sumOf { it.e.size })
         }
     }
@@ -104,7 +104,7 @@ class AlterungZeitreiseTest {
         for (j in jahre) {
             Uhr.vorstellenTage(365L * j)
             val heute = Uhr.heute().toString()
-            // Amt: nach dem Ende der Amtszeit (20.01.2029) gilt es als vorbei, nach drei Jahren immer
+            // Office: after the end of the term (20.01.2029) it counts as over, after three years always
             if (j >= 3) assertTrue(app.tryfolio.market.RegierungOge.Amt().vorbei(heute))
             assertTrue(app.tryfolio.market.RegierungOge.ogeVermoegenSuchen(Uhr.heute().year).size >= 3)
             assertTrue(app.tryfolio.market.Behoerden.gesetzAdresse("S. 1", Uhr.heute().year)!!.contains("-congress/"))

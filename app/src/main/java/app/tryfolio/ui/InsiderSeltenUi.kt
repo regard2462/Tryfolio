@@ -26,19 +26,19 @@ import app.tryfolio.market.SecInsider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Seltene Insiderkaeufe (0.77): Liste „Seltene Kaeufe“ im Reiter Insider (letzte 30 Tage, seltenste zuerst, je Wert eine
-// Aussage) und die Kernaussage auf der Wertpapierseite. Die Rechnung steht in InsiderSeltenheit; die Daten reichen so weit
-// wie der gespeicherte Stand der Form-4-Meldungen, das steht in der Aussage.
+// Rare insider purchases (0.77): list „Seltene Kaeufe“ (Rare purchases) in the Insider tab (last 30 days, rarest first, one statement
+// per security) and the key message on the security page. The computation is in InsiderSeltenheit; the data reach as far
+// as the stored state of the Form 4 filings, the statement says so.
 internal class SeltenStand(val funde: List<InsiderSeltenheit.Fund>, val ende: String, val beginn: String, val mitHistorie: Boolean = false)
 
-// Letzter Tag, den die Insider-Daten abdecken: ihr Stand, hoechstens heute.
+// Last day the insider data covers: their as-of date, at most today.
 internal fun standEnde(d: SecInsider.Datei): String {
     val heute = Uhr.heute().toString()
     val letzte = d.stand.ifBlank { d.geschaefte.maxOfOrNull { it.f.ifBlank { it.d } } ?: heute }
     return minOf(heute, letzte)
 }
 
-// Aussagen zu allen Firmen, im Hintergrund gerechnet; null ohne Daten oder ohne seltene Kaeufe.
+// Statements on all companies, computed in the background; null without data or without rare purchases.
 @Composable
 internal fun rememberSelten(daten: SecInsider.Datei?): SeltenStand? {
     val s by produceState<SeltenStand?>(null, daten) {
@@ -54,7 +54,7 @@ internal fun rememberSelten(daten: SecInsider.Datei?): SeltenStand? {
     return s
 }
 
-// Aussagen zu einer Firma (Wertpapierseite), seltenste zuerst; leer, wenn nichts selten ist.
+// Statements on one company (security page), rarest first; empty if nothing is rare.
 internal fun seltenFuerWert(d: SecInsider.Datei, eigen: List<SecInsider.Geschaeft>): List<InsiderSeltenheit.Fund> {
     val beginn = InsiderSeltenheit.beginn(d.geschaefte) ?: return emptyList()
     return InsiderSeltenheit.fuerFirma(eigen, standEnde(d), beginn)
@@ -66,10 +66,10 @@ private fun tag(iso: String): String = Politik.tag(iso).takeIf { it > 0 }?.let {
 
 internal fun seltenText(f: InsiderSeltenheit.Fund): String = S.skAussage(f.art.ordinal, f.monate, f.seitBeginn, f.zahl, Fmt.num(f.faktor, 1), f.seitJahr)
 
-// Zugeklappt eine Zeile mit der Zahl der Werte und dem seltensten, aufgeklappt je Wert eine Zeile. Jede Zeile ist ein
-// Eintrag der LazyColumn.
+// Collapsed one line with the number of securities and the rarest, expanded one line per security. Each line is a
+// LazyColumn item.
 internal fun LazyListScope.seltenAbschnitt(state: AppState, stand: SeltenStand?, offen: Boolean, umschalten: () -> Unit, oeffnen: (String) -> Unit, ladeLaeuft: Boolean = false) {
-    // Solange die erste Ladung laeuft und es noch keine Aussage gibt, steht an der Stelle der Karte die Ladezeile
+    // While the first load is running and there is no statement yet, the loading line stands in place of the card
     if (stand == null) {
         if (ladeLaeuft) item(key = "sk-laedt", contentType = "kern-text") { SectionHeader(S.skTitel); InsiderLadezeile() }
         return
@@ -90,12 +90,12 @@ internal fun LazyListScope.seltenAbschnitt(state: AppState, stand: SeltenStand?,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
     }
-    // Alle Werte, die der Kopf nennt; die Zeilen sind einzelne Eintraege der LazyColumn
+    // All securities the header names; the lines are individual LazyColumn items
     val sichtbar = stand.funde
     items(sichtbar.size, key = { "sk-" + sichtbar[it].symbol }, contentType = { "selten-zeile" }) { i -> MitTrenner(i > 0) { SeltenZeile(state, sichtbar[i], oeffnen) } }
 }
 
-// Name mit Kuerzel, darunter die Aussage; rechts Betrag und Tag des Kaufs.
+// Name with ticker, below it the statement; on the right amount and day of the purchase.
 @Composable
 private fun SeltenZeile(state: AppState, f: InsiderSeltenheit.Fund, oeffnen: (String) -> Unit) {
     val sym = CopyRouten.symbol(f.symbol)
@@ -108,7 +108,7 @@ private fun SeltenZeile(state: AppState, f: InsiderSeltenheit.Fund, oeffnen: (St
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             NamenText(name, zusatz = " (${f.symbol})", style = MaterialTheme.typography.titleSmall)
-            // Die Aussage bricht um, Betrag und Tag rechts bleiben einzeilig
+            // The statement wraps, amount and day on the right stay on one line
             Text(seltenText(f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
@@ -119,7 +119,7 @@ private fun SeltenZeile(state: AppState, f: InsiderSeltenheit.Fund, oeffnen: (St
     }
 }
 
-// Kernaussage auf der Wertpapierseite im Insider-Abschnitt: je seltene Aussage eine Zeile mit Tag und Betrag darunter.
+// Key message on the security page in the insider section: per rare statement one line with day and amount below.
 @Composable
 internal fun SeltenKern(funde: List<InsiderSeltenheit.Fund>) {
     if (funde.isEmpty()) return

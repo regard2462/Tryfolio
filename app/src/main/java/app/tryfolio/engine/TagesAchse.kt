@@ -3,11 +3,11 @@ package app.tryfolio.engine
 import app.tryfolio.data.Candle
 import java.time.Instant
 
-// [0.86] Zeitachse des Tagescharts (1T) vom Beginn bis zum Ende des Handelsfensters. pausen sind Handelspausen mitten im Tag
-// (Mittagspause in Tokio, Hongkong, Shanghai, Singapur und anderswo) als Paare (Beginn, Ende) in Millisekunden. Die Achse zieht sie zusammen:
-// die Pausenzeit nimmt keine Breite ein, die Linie laeuft durch. Uhrzeiten (Fadenkreuz, Zeitrand) bleiben echte Uhrzeiten.
+// [0.86] Time axis of the daily chart (1T) from the start to the end of the trading window. pausen are trading breaks in the middle of the day
+// (lunch break in Tokyo, Hong Kong, Shanghai, Singapore and elsewhere) as pairs (start, end) in milliseconds. The axis compresses them:
+// the break time takes up no width, the line runs through. Times (crosshair, time edge) remain real times.
 data class TagesAchse(val first: Long, val second: Long, val pausen: List<Pair<Long, Long>> = emptyList()) {
-    // Zeit ohne die Pausen davor: eine Zeit in der Pause steht am Pausenbeginn
+    // Time without the breaks before it: a time within the break sits at the break start
     fun komp(t: Long): Long {
         var abzug = 0L
         for ((von, bis) in pausen) {
@@ -16,24 +16,24 @@ data class TagesAchse(val first: Long, val second: Long, val pausen: List<Pair<L
         return t - abzug
     }
 
-    // Gesamtlaenge der Achse ohne Pausen
+    // Total length of the axis without breaks
     val laenge: Long get() = komp(second) - komp(first)
 
-    // Stelle von t auf der Achse als Anteil 0 bis 1; ausserhalb am Rand
+    // Position of t on the axis as a fraction 0 to 1; outside at the edge
     fun anteil(t: Long): Float {
         val l = laenge
         if (l <= 0L) return 0f
         return ((komp(t) - komp(first)).coerceIn(0L, l).toFloat() / l.toFloat())
     }
 
-    // Liegt zwischen den beiden Zeiten eine Pause, deren Zeit die Achse zusammenzieht?
+    // Is there a break between the two times whose time the axis compresses?
     fun pauseZwischen(a: Long, b: Long): Boolean = pausen.any { (von, bis) -> a <= von && b >= bis }
 }
 
 object Handelspausen {
-    // [0.88] Handelsluecken ohne jeden Umsatz (Sydney schliesst um 6:00, die deutschen Plaetze oeffnen um 8:00; vor der Eroeffnung von Xetra
-    // nur einzelne Kurse in Muenchen) zieht die Achse wie eine Pause zusammen: uebrig bleibt LUECKE_REST_MS, die Linie laeuft durch statt
-    // eine Lücke oder eine Gerade ueber Stunden zu zeigen. Uhrzeiten unter dem Finger bleiben echt.
+    // [0.88] Trading gaps without any volume (Sydney closes at 6:00, the German venues open at 8:00; before the Xetra open
+    // only single prices in Munich) are compressed by the axis like a break: LUECKE_REST_MS remains, the line runs through instead of
+    // showing a gap or a straight line across hours. Times under the finger remain real.
     const val LUECKE_REST_MS = 2 * 60_000L
 
     fun luecken(kerzen: List<Candle>, start: Long, ende: Long, pausen: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
@@ -49,14 +49,14 @@ object Handelspausen {
         return aus
     }
 
-    // Kurse in der Naehe von Beginn und Ende einer Pause (letzter Umsatz, erster Umsatz nach der Pause) gehoeren noch nicht zu einer Pause mit Handel
+    // Prices near the start and end of a break (last trade, first trade after the break) do not yet belong to a break with trading
     private const val RAND_MS = 2 * 60_000L
 
-    // Vor dem Ende der Pause laufen Voreroeffnung und Eroeffnungsauktion mit einzelnen Kursen (Singapur 12:58, Thailand ab 13:56): bis fuenf Minuten davor zaehlt noch als Pause
+    // Before the end of the break pre-opening and opening auction run with single prices (Singapore 12:58, Thailand from 13:56): up to five minutes before still counts as a break
     private const val ENDE_RAND_MS = 5 * 60_000L
 
-    // Pausen des Platzes von symbol an dem Tag, an dem die Achse beginnt: die Zeit zwischen zwei Sitzungen laut Boersenzeiten. Nur Pausen,
-    // die ganz im Fenster liegen und in denen kein Kurs liegt (Kurse in der Pause hiessen: die Zeiten stimmen nicht, dann bleibt die Achse linear).
+    // Breaks of the venue of symbol on the day on which the axis starts: the time between two sessions according to exchange hours. Only breaks
+    // that lie entirely within the window and in which there is no price (prices during the break would mean: the times are wrong, then the axis stays linear).
     fun pausen(symbol: String?, start: Long, ende: Long, kerzen: List<Candle>): List<Pair<Long, Long>> {
         if (symbol == null || ende <= start) return emptyList()
         val platz = Intraday.platz(symbol) ?: return emptyList()

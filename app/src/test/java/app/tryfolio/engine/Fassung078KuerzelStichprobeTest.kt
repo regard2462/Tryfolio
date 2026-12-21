@@ -6,8 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
 
-// Stichprobe mit dem Katalog der App (0.78): Texte, die Aktien nennen, muessen sie finden; Texte ohne Aktie duerfen
-// keine melden. Erwartet wird je Text die Menge der Kuerzel.
+// Sample with the app's catalogue (0.78): texts that name stocks must find them; texts without a stock must not
+// report any. The set of symbols is expected per text.
 class Fassung078KuerzelStichprobeTest {
     private val katalog: List<Pair<String, String>> by lazy {
         val datei = listOf(File("src/main/assets/katalog.json"), File("../app/src/main/assets/katalog.json")).first { it.exists() }
@@ -17,7 +17,7 @@ class Fassung078KuerzelStichprobeTest {
     private fun kuerzel(text: String) = NachrichtEinordnung.erwaehnt(listOf(text), katalog, hoechstens = 20).map { it.first }.toSet()
 
     private val proben = listOf(
-        // Genannt: Name im Text
+        // Named: name in the text
         "Nvidia Shares Plummet as Board Considers Jensen Huang's Future as CEO" to setOf("NVDA"),
         "Nebius falls 10% as company expects increased 2026 capex spend, issues weak outlook" to setOf("NBIS"),
         "Lieferkette unter Beschuss: BMW und Skoda müssen wegen Ukraine-Krieg Produktion drosseln" to setOf("BMW.DE"),
@@ -28,12 +28,12 @@ class Fassung078KuerzelStichprobeTest {
         "Siemens und Siemens Energy legen Zahlen vor" to setOf("SIE.DE", "ENR.DE"),
         "Deutsche Bank stuft Deutsche Telekom hoch, Commerzbank bleibt neutral" to setOf("DBK.DE", "DTE.DE", "CBK.DE"),
         "Porsche Automobil Holding senkt Ausblick" to setOf("PAH3.DE"),
-        // Genannt: Kuerzel mit Kennzeichnung
+        // Named: symbol with marking
         "ServiceNow (NYSE: NOW) and Allstate (NYSE: ALL) report after the bell" to setOf("NOW", "ALL"),
         "Traders pile into \$ICE and \$AMD calls ahead of earnings" to setOf("ICE", "AMD"),
         "Analysts lift targets for NVDA and MSFT after the report" to setOf("NVDA", "MSFT"),
         "Chipmaker AMD gains share in data centers" to setOf("AMD"),
-        // Nicht genannt: Kuerzel als gewoehnliches Wort oder in Grossschrift
+        // Not named: symbol as an ordinary word or in capitals
         "MEXICO MUST STOP THEM, NOW, and if they do not do so, the Tariffs on Mexico will be IMMEDIATELY DOUBLED. OUR GREAT BORDER PATROL, & ICE, HAVE BEEN SO INFORMED." to emptySet(),
         "ICE agents detained dozens at the border, officials said" to emptySet(),
         "Buy NOW, pay later: ALL you need to know about the KEY changes" to emptySet(),

@@ -59,7 +59,7 @@ import app.tryfolio.i18n.r2
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-// Detailseite eines Hebelprodukts. Ein ausgeknocktes Produkt zeigt das Ereignis oben als Karte.
+// Detail page of a leveraged product. A knocked-out product shows the event at the top as a card.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DerivativeScreen(
@@ -67,7 +67,7 @@ fun DerivativeScreen(
     id: String,
     onBack: () -> Unit,
     onOpenUnderlying: () -> Unit = {},
-    // Seit 0.77: ein anderes Bein derselben Strategie oeffnen.
+    // Since 0.77: open another leg of the same strategy.
     onOpenDerivative: (String) -> Unit = {},
 ) {
     val quotes by state.quotes.collectAsStateWithLifecycle()
@@ -102,20 +102,20 @@ fun DerivativeScreen(
     val position = valuation.positions.firstOrNull { it.position.key == d.id }
     val title = Derivatives.label(d, locale)
     val underlyingChange = q?.changePct ?: 0.0
-    // Ein Kurs des Basiswerts auf der ganzen Seite: in der Anzeigewaehrung wie oben im Kopf, nur sonst in der Handelswaehrung (9a, 2009)
+    // A price of the underlying across the whole page: in the display currency as at the top in the header, only otherwise in the trading currency (9a, 2009)
     val basiswertKurs = Fmt.price(spot)
     val knockedOut = d.isKnockedOut
     val tradable = Derivatives.tradable(d, now) && !knockedOut
-    // Der Preis eines Produkts wird aus dem Kurs des Basiswerts gerechnet: ohne aktuellen Kurs des Basiswerts kein Kauf zum alten Preis
+    // A product's price is calculated from the underlying's price: without a current underlying price no purchase at the old price
     val handelJetzt by rememberHandelJetzt()
     val handelKursDa = app.tryfolio.engine.Runde12.handelbar(q, handelJetzt)
 
-    // Ausgeknockt: zuerst der Tag des Knock-outs (die Woche, wenn er nicht heute war), sonst der Monat
+    // Knocked out: first the day of the knock-out (the week if it was not today), otherwise the month
     val koHeute = knockedOut && MarketHours.dayStart(d.knockedOutAt) == MarketHours.dayStart(now)
     var range by rememberSaveable { mutableStateOf(if (!knockedOut) Range.M1 else if (koHeute) Range.D1 else Range.W1) }
     var series by remember(d.id) { mutableStateOf(Series(emptyList())) }
     var scrub by remember { mutableStateOf<Candle?>(null) }
-    // Aus dem Optionsrechner geoeffnet: Kaufblatt mit vorbelegter Stueckzahl
+    // Opened from the options calculator: buy sheet with prefilled unit count
     val startMenge = remember(d.id) { state.kaufMengeNehmen(d.id) }
     var sheet by remember { mutableStateOf<Side?>(if (startMenge > 0) Side.BUY else null) }
     var absoluteChange by rememberSaveable { mutableStateOf(false) }
@@ -128,7 +128,7 @@ fun DerivativeScreen(
     }
     LaunchedEffect(d.underlying) {
         state.market.track(listOf(d.underlying))
-        // Der Kurs des Basiswerts bleibt frisch, solange die Seite offen ist (sonst ware Kaufen nach fuenf Minuten grau)
+        // The underlying's price stays fresh as long as the page is open (otherwise buying would be greyed out after five minutes)
         while (true) {
             kotlinx.coroutines.delay(45_000L)
             if (state.imVordergrund) runCatching { state.market.refreshOne(d.underlying, 30_000L) }
@@ -140,14 +140,14 @@ fun DerivativeScreen(
     val reference = candles.firstOrNull()?.close ?: price
     val isin = Derivatives.isinFor(d)
 
-    // Nach unten wischen schliesst die Seite, sobald der Inhalt oben steht (auch an der Kopfzeile)
+    // Swiping down closes the page as soon as the content is at the top (also on the header line)
     val rollen = rememberScrollState()
     val dismiss = rememberSwipeDownDismiss(onBack)
     Scaffold(
         modifier = Modifier.sheetDismiss(dismiss) { rollen.value == 0 },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            // Eigene Kopfzeile statt TopAppBar: der Produktname bricht um und wird nie abgeschnitten
+            // Own header line instead of TopAppBar: the product name wraps and is never cut off
             Row(
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding().padding(end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -157,7 +157,7 @@ fun DerivativeScreen(
                     Text(title, style = MaterialTheme.typography.titleMedium)
                     Text(d.underlyingName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                // [0.84] Auf die Watchlist: Plus oder Haken wie bei Wertpapieren; Faktor-Zertifikate nicht (siehe Watchlisten.beobachtbar)
+                // [0.84] Add to watchlist: plus or check mark as with securities; factor certificates not (see Watchlisten.beobachtbar)
                 if (app.tryfolio.engine.Watchlisten.beobachtbar(d)) {
                     val beobachtet = app.tryfolio.engine.Watchlisten.hebelBeobachtet(account, d.id)
                     val mehrere = account.weitereListen.isNotEmpty()
@@ -184,7 +184,7 @@ fun DerivativeScreen(
       Box(Modifier.padding(padding).fillMaxSize()) {
         Column(Modifier.fillMaxWidth().verticalScroll(rollen)) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                // Eine Boersenoption aus dem Optionsrechner ist kein Optionsschein (Bankprodukt)
+                // An exchange-traded option from the options calculator is not a warrant (bank product)
                 Text(if (d.ivKontrakt) app.tryfolio.i18n.Runde8cTexte.t("derivat.option") else S.productKind(kindKey(d)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
                 FollowsScrub {
@@ -204,8 +204,8 @@ fun DerivativeScreen(
                             modifier = Modifier.textKlick(8.dp) { absoluteChange = !absoluteChange }.padding(horizontal = 8.dp, vertical = 8.dp),
                         )
                     }
-                    // Unter dem Kurs: beim Ziehen durch den Chart Datum und Uhrzeit des Punkts,
-                    // sonst Hebel bzw. Delta oder der Knock-out-Hinweis
+                    // Below the price: while dragging through the chart date and time of the point,
+                    // otherwise leverage or delta or the knock-out notice
                     Text(
                         selected?.let { Fmt.dateTime(it.t) }
                             ?: if (knockedOut) S.knockedOut else S.leverageValue(Fmt.num(lev, 2) + "×"),
@@ -215,8 +215,8 @@ fun DerivativeScreen(
                 }
             }
 
-            // Nach einem Knock-out zeigt der Chart den Tag bis zum Knock-out (siehe DerivatVerlauf);
-            // Faktor-Zertifikate haben einen modellierten Verlauf
+            // After a knock-out the chart shows the day up to the knock-out (see DerivatVerlauf);
+            // factor certificates have a modeled history
             RangeSelector(
                 ranges = Range.entries,
                 selected = range,
@@ -229,7 +229,7 @@ fun DerivativeScreen(
                     ChartCrosshair(candles = candles, selected = scrub, color = signal.line, modifier = Modifier.fillMaxWidth().height(200.dp), domain = domain, mindestAnteil = if (range == Range.D1) TAGES_MINDEST_ANTEIL else 0.0)
                 }
             }
-            // Kein Satz "Verlauf berechnet aus dem Basiswert" mehr (22.11.)
+            // No more sentence "history calculated from the underlying" (22.11.)
             if (knockedOut) {
                 Column(
                     Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.card))
@@ -243,7 +243,7 @@ fun DerivativeScreen(
                 }
             }
 
-            // Verkaufte Option: Praemie, Rueckkaufpreis und Bindung; Beine einer Strategie darunter (0.77)
+            // Sold option: premium, buyback price and margin tie-up; legs of a strategy below (0.77)
             if (position != null && position.position.verkauft) StillhalterAbschnitt(account, position, state.bidAsk(d.underlying, d).second)
             else if (position != null) {
                 SectionHeader(S.yourPosition)
@@ -284,12 +284,12 @@ fun DerivativeScreen(
 
             SectionHeader(S.productInfo)
             KeyValueRow(S.isin, isin, onClick = { clipboard.setText(AnnotatedString(isin)); state.showToast(S.isinCopied) })
-            // [0.88] Selbst eingegebenes Produkt eines Emittenten: Emittent und Kennzeichnung des gerechneten Kurses
+            // [0.88] Self-entered product of an issuer: issuer and marking of the calculated price
             if (d.eigeneIsin.isNotBlank()) {
                 if (d.issuer.isNotBlank()) KeyValueRow(app.tryfolio.i18n.EigenesHebel0912Texte.t("emittent.zeile"), d.issuer)
                 KeyValueRow(app.tryfolio.i18n.EigenesHebel0912Texte.t("kurs.zeile"), app.tryfolio.i18n.EigenesHebel0912Texte.t("berechnet"))
             }
-            // Der Hebel steht unter dem Kurs; hier nur, wenn dort der Knock-out-Hinweis steht
+            // The leverage is below the price; here only if the knock-out notice is there
             if (!d.kind.isFactor && knockedOut) KeyValueRow(S.leverage, "${Fmt.num(lev, 2)}×")
 
             if (d.kind.isKnockout) {
@@ -317,14 +317,14 @@ fun DerivativeScreen(
                 InfoWertZeile(S.intrinsicValue, Fmt.price(inner), S.intrinsicValue, r2("opt.innerer"))
                 InfoWertZeile(S.timeValue, Fmt.price((price - inner).coerceAtLeast(0.0)), S.timeValue, r2("opt.zeitwert"))
                 InfoWertZeile(S.premium, Fmt.pct(Pricing.premiumPct(d, spot, now, fx, rate), 2), S.premium, r2("opt.aufgeld"))
-                // Mit Position zum Einstand, wie der Optionsrechner; sonst zum Preis jetzt
+                // With a position, to the cost basis, like the options calculator; otherwise at the price now
                 val be = Derivatives.gewinnschwelle(d, position?.position?.avgPrice?.takeIf { it > 0 } ?: price, fx)
                 InfoWertZeile(S.breakEven, schwelleAnzeige(be, d.ccy, locale), S.breakEven, if (d.kind == app.tryfolio.data.DerivativeKind.PUT) app.tryfolio.i18n.Runde9aTexte.t("opt.schwelle.put") else r2("opt.schwelle"))
                 greeks?.let {
                     SectionHeader(S.sensitivities)
                     val put = d.kind == app.tryfolio.data.DerivativeKind.PUT
                     InfoWertZeile(S.delta, app.tryfolio.engine.Runde9a.zahlMitMinus(it.delta, 3, locale), S.delta, app.tryfolio.i18n.Runde9aTexte.t(if (put) "opt.delta.put" else "opt.delta"))
-                    // Gamma je Einheit des Basiswerts in dessen Waehrung (die Rechnung laeuft je Euro)
+                    // Gamma per unit of the underlying in its currency (the calculation runs per euro)
                     InfoWertZeile(S.gamma, app.tryfolio.engine.Runde9a.zahlMitMinus(app.tryfolio.engine.Runde9a.gammaJeBasiswert(it.gamma, fx), 4, locale), S.gamma, app.tryfolio.i18n.Runde9aTexte.t("opt.gamma"))
                     InfoWertZeile(S.vega, Fmt.price(it.vega), S.vega, app.tryfolio.i18n.Runde9aTexte.t("opt.vega"))
                     InfoWertZeile(S.theta, Fmt.price(it.theta), S.theta, app.tryfolio.i18n.Runde9aTexte.t("opt.theta"))
@@ -334,12 +334,12 @@ fun DerivativeScreen(
             KeyValueRow(S.currency, Fmt.anzeigeWaehrung)
             KeyValueRow(S.ratio, ratioText(d.ratio))
 
-            // Risiko und Modellverlauf: eine Kernzeile, der Rest hinter dem Info-Symbol
+            // Risk and model history: one core line, the rest behind the info icon
             HinweisInfo(riskText(d) + " " + if (d.kind.isFactor) S.noFactorHistory else S.modelledHistory, modifier = Modifier.padding(vertical = 16.dp))
             Spacer(Modifier.height(if (!handelKursDa && !knockedOut && tradable) 158.dp else 110.dp))
         }
 
-        // Der Sperrsatz braucht eigenen Platz: mit ihm steht die Leiste auf Hintergrund
+        // The lock sentence needs its own space: with it the bar is on a background
         val sperrSatz = !handelKursDa && !knockedOut && tradable
         Box(Modifier.align(Alignment.BottomCenter).then(if (sperrSatz) Modifier.background(MaterialTheme.colorScheme.background) else Modifier)) {
           Column {
@@ -349,10 +349,10 @@ fun DerivativeScreen(
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (position != null && knockedOut) {
-                    // Ausgeknockt: statt Kaufen und Verkaufen die sofortige Ausbuchung (sonst automatisch nach zwei Tagen)
+                    // Knocked out: instead of buy and sell the immediate booking out (otherwise automatically after two days)
                     FloatingPill(label = S.settleNow, filled = true, modifier = Modifier.weight(1f)) { if (state.settleNow(d.id)) onBack() }
                 } else if (position != null && position.position.verkauft) {
-                    // Verkaufte Option: nur der Rueckkauf zum Briefkurs
+                    // Sold option: only the buyback at the ask price
                     var fragen by remember { mutableStateOf(false) }
                     FloatingPill(label = S.shZurueckkaufen, filled = true, enabled = price > 0 && spot > 0 && tradable && handelKursDa, modifier = Modifier.weight(1f)) { fragen = true }
                     if (fragen) StillhalterBestaetigen(S.shZurueckkaufen, { fragen = false }) { fragen = false; if (state.rueckkauf(d.id)) onBack() }
@@ -380,7 +380,7 @@ fun DerivativeScreen(
             ownedQty = position?.qty ?: 0.0,
             allowFractional = false,
             derivative = d,
-            // Der Gegenwert wird mit dem genauen Kurs gerechnet: vier Stellen, damit Stueck mal Kurs aufgeht
+            // The countervalue is calculated with the exact price: four decimals so that units times price adds up
             kursText = { p: Double -> Fmt.priceStellen(Fmt.anzeige(p), Fmt.symbol, 4) },
             startMenge = if (side == Side.BUY) startMenge else 0,
             marketOpen = state.marketOpen(d.underlying, d),
@@ -394,9 +394,9 @@ fun DerivativeScreen(
             onLimit = { qty, limit, type, validity, note, trail ->
                 state.placeOrder(d.id, title, d.underlying, side, type, qty, limit, d, validity, note, trail)
             },
-            // Eigene Depotregeln (seit 5.91): Hebelprodukt, Positionsgroesse, Guthaben
+            // Own portfolio rules (since 5.91): leveraged product, position size, balance
             regelWarnungen = { betrag, _ -> state.kaufWarnungen(d.id, betrag, 0.0, hebel = true).map { theseVerstossText(it) } },
-            // Risikoregeln (0.78): ohne Stopp gelten hier die Tagesregeln
+            // Risk rules (0.78): without a stop the daily rules apply here
             risikoWarnungen = { kurs, stueck, stopp, ziel -> state.risikoWarnungen(kurs, stueck, stopp, ziel).map { risikoVerstossText(it) } },
             onGekauft = { _, bruch -> state.theseNachKauf(d.underlying, null, bruch) },
             vorschauState = state, vorschauKey = d.id, vorschauSymbol = d.underlying,

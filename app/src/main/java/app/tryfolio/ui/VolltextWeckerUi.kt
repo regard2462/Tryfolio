@@ -18,8 +18,8 @@ import app.tryfolio.i18n.Sec0712Texte
 import app.tryfolio.market.Volltextwecker
 import app.tryfolio.ui.umbruch.Text
 
-// Eingabe fuer den Volltext-Wecker in der Glocke eines US-Werts (market/Volltextwecker.kt): Ein Stichwort wird zu einem Alarm,
-// den die Liste der Glocke wie jede andere Art als Schalter zeigt (dort auch das Ausschalten). anzahl: Stichwoerter, die der Wert schon hat.
+// Input for the full-text alert in the bell of a US security (market/Volltextwecker.kt): a keyword becomes an alert
+// that the bell's list shows as a switch like every other kind (switching off happens there too). anzahl: keywords the security already has.
 @Composable
 internal fun VolltextEingabe(state: AppState, symbol: String, name: String, anzahl: Int) {
     var eingabe by remember { mutableStateOf("") }

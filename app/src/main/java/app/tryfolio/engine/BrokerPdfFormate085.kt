@@ -12,8 +12,8 @@ import app.tryfolio.engine.BrokerPdfImport.Broker
 import app.tryfolio.engine.BrokerPdfImport.Richtung
 import java.time.LocalDate
 
-// Zusaetzliche lokale Broker-PDF-Formate (0.85):
-// Finanzen.net Zero, Traders Place, Smartbroker+ (moderne Baader-Bank-Belege) sowie
+// Additional local broker PDF formats (0.85):
+// Finanzen.net Zero, Traders Place, Smartbroker+ (modern Baader Bank documents) as well as
 // Interactive Brokers Activity Statement PDF.
 internal object BrokerPdfFormate085 {
 
@@ -43,14 +43,14 @@ internal object BrokerPdfFormate085 {
         else -> null
     }
 
-    // Modernes Baader-Bank-Layout fuer Finanzen.net Zero, Traders Place und Smartbroker+:
+    // Modern Baader Bank layout for Finanzen.net Zero, Traders Place and Smartbroker+:
     // "Wertpapierabrechnung: Kauf" / "Verkauf", ISIN, "Nominale Stk. <n>", "Kurs <w> <p>",
-    // "Kurswert <w> <brutto>", optionale Provision/Entgelt/Steuern, "Zu Ihren Lasten/Gunsten <w> <betrag>".
+    // "Kurswert <w> <brutto>", optional Provision/Entgelt/Steuern, "Zu Ihren Lasten/Gunsten <w> <betrag>".
     private fun baaderNeo(broker: Broker, d: Doc): Abrechnung? {
         val f = d.flach
         if (storno(d)) return null
-        // Die Richtung steht in der Ueberschrift. "Zu Ihren Lasten" kommt auch bei Verkaeufen vor (Gebuehren), darum gilt es nur, wenn
-        // die Ueberschrift fehlt und genau eine der beiden Formeln im Text steht.
+        // The direction is in the heading. "Zu Ihren Lasten" also occurs on sales (fees), so it only applies if
+        // the heading is missing and exactly one of the two phrases is in the text.
         val kaufKopf = Regex("""(?i)Wertpapierabrechnung[:\s]+(?:Kauf|Sparplan)""").containsMatchIn(f)
         val verkaufKopf = Regex("""(?i)Wertpapierabrechnung[:\s]+Verkauf""").containsMatchIn(f)
         val lasten = Regex("""(?i)\bZu Ihren Lasten\b""").containsMatchIn(f)
@@ -75,7 +75,7 @@ internal object BrokerPdfFormate085 {
         val bruttoMatch = Regex("""(?i)\bKurswert\s+($WAEHR)?\s*($NUM)\s*($WAEHR)?""").find(f)
         val brutto = bruttoMatch?.groupValues?.get(2)?.let { zahl(it) } ?: (stueck * kurs)
 
-        // Nur ein beschriftetes Handelsdatum zaehlt, nie das erste Datum im Text (das ist oft das Druckdatum)
+        // Only a labeled trade date counts, never the first date in the text (that is often the print date)
         val datumText = Regex("""(?i)(?:Handelsdatum|Handelstag|Ausführungstag|Schlusstag|Geschäftstag)[:\s]+(\d{2}\.\d{2}\.\d{4})""").find(f)?.groupValues?.get(1)
             ?: return null
         val tag = datum(datumText) ?: return null
@@ -114,21 +114,21 @@ internal object BrokerPdfFormate085 {
         )
     }
 
-    // Interactive Brokers: Activity Statement und Trade Confirmation als PDF. Gelesen wird nach den Spaltenueberschriften der Tabelle
-    // (Quantity, T. Price oder Price, Proceeds, T. Amount, Notional Value, Comm/Fee, Comm/Tax, Comm, Fee), nicht nach festen
-    // Positionen. Layout (Zahlen im Beispiel erfunden):
+    // Interactive Brokers: Activity Statement and Trade Confirmation as PDF. Read by the column headings of the table
+    // (Quantity, T. Price or Price, Proceeds, T. Amount, Notional Value, Comm/Fee, Comm/Tax, Comm, Fee), not by fixed
+    // positions. Layout (numbers in the example are invented):
     //   Trades
     //   Symbol Date/Time Quantity T. Price C. Price Proceeds Comm/Fee Basis Realized P/L MTM P/L Code
     //   Stocks
     //   USD
     //   AAPL 2026-11-18, 15:32:10 5 225.40 226.10 -1,127.00 -1.05 1,128.05 0.00 3.50 O
     //   Total AAPL 5 -1,127.00 -1.05 1,128.05 0.00 3.50
-    // Die Kopfzeile steht vor oder nach der Zeile der Anlageklasse, die Waehrung als eigene Zeile darunter. Ein PDF kann Zellen auf
-    // eigene Zeilen verteilen (Konto und Symbol, Datum, Uhrzeit, Zahlen); darum werden die Zeilen als Woerter gelesen, die Zeile mit dem
-    // Datum beginnt einen Trade. Die Trade Confirmation fuehrt je Order eine Summenzeile (Boerse "-") und darunter die Teilausfuehrungen;
-    // gezaehlt wird nur die Summenzeile. Eine Zeile mit dem Code Ca (storniert) hebt die gleiche Gegenzeile auf. Ein Kauf hat positive
-    // Menge. Mehrere Trades ergeben mehrere Abrechnungen. Die ISIN steht im Abschnitt "Financial Instrument Information"; fehlt sie,
-    // gilt das Symbol. Devisen, Optionen, Futures und Anleihen werden nicht gelesen.
+    // The header row is before or after the asset class line, the currency on a line of its own below it. A PDF may distribute cells over
+    // separate lines (account and symbol, date, time, numbers); therefore the lines are read as words, the line with the
+    // date starts a trade. The Trade Confirmation carries a summary line per order (exchange "-") and below it the partial executions;
+    // only the summary line is counted. A line with the code Ca (cancelled) cancels the equal counter line. A buy has a positive
+    // quantity. Several trades give several confirmations. The ISIN is in the section "Financial Instrument Information"; if missing,
+    // the symbol applies. Currencies, options, futures and bonds are not read.
     private val IBKR_ABSCHNITT_AKTIEN = setOf("stocks", "etfs", "funds")
     private val IBKR_ABSCHNITT_ANDERE = setOf(
         "forex", "equity and index options", "options", "futures", "futures options", "bonds", "warrants", "cfds", "treasury bills",
@@ -160,14 +160,14 @@ internal object BrokerPdfFormate085 {
 
     internal fun ibkrAlle(d: Doc): BrokerPdfImport.Gelesen {
         if (storno(d)) return BrokerPdfImport.Gelesen(emptyList(), 0)
-        // ISIN je Symbol aus den Zeilen mit einer ISIN (erstes Wort ist das Symbol)
+        // ISIN per symbol from the lines with an ISIN (the first word is the symbol)
         val isinJeSymbol = HashMap<String, String>()
         for (z in d.zeilen) {
             val m = Regex("""\b($ISINRE)\b""").find(z) ?: continue
             val sym = z.substringBefore(' ').takeIf { it.isNotBlank() && it != m.groupValues[1] } ?: continue
             isinJeSymbol.putIfAbsent(sym, m.groupValues[1])
         }
-        // Woerter mit Zeilennummer; ein Datum, das das PDF am Zeilenende trennt ("2008-07-" und "10,"), wird zusammengesetzt
+        // Words with line number; a date that the PDF splits at the end of a line ("2008-07-" and "10,") is joined
         val worte = ArrayList<IbkrWort>()
         for ((i, z) in d.zeilen.withIndex()) for (w in z.split(' ')) {
             if (w.isEmpty()) continue
@@ -194,7 +194,7 @@ internal object BrokerPdfFormate085 {
             if (klein in IBKR_ABSCHNITT_AKTIEN) { imAktienAbschnitt = true; waehrung = null; continue }
             if (klein in IBKR_ABSCHNITT_ANDERE) { imAktienAbschnitt = false; spalten = null; waehrung = null; continue }
             if (z.contains("Quantity") && z.contains("Price")) {
-                // Nur die Handelstabelle zaehlt; andere Tabellen mit Menge und Kurs (Positionen, Wertentwicklung, Lots) enden hier
+                // Only the trade table counts; other tables with quantity and price (positions, performance, lots) end here
                 val handel = z.contains("T. Price") || (z.contains("Comm") && (z.contains("Proceeds") || z.contains("Notional Value") || z.contains("T. Amount")))
                 spalten = if (handel) listOf("Quantity") + IBKR_SPALTE.findAll(z.substringAfter("Quantity")).map { it.value }.toList() else null
                 waehrungErste = z.startsWith("Currency")
@@ -205,7 +205,7 @@ internal object BrokerPdfFormate085 {
             if (IBKR_WAEHRUNG.matches(z)) { waehrung = z; continue }
             if (klein.startsWith("total") || klein.startsWith("gesamt")) { summenSymbol = null; continue }
             val start = ersteJeZeile[i] ?: continue
-            // Zeile mit Datum: ab dort beginnt der Trade; Konto und Symbol stehen davor, bei verteilten Zellen in der Zeile davor
+            // Line with date: the trade starts there; account and symbol are before it, with distributed cells on the line before
             val td = (start until worte.size).firstOrNull { worte[it].z == i && IBKR_DATUM.matches(worte[it].t) } ?: continue
             var vor = worte.subList(start, td).map { it.t }
             if (vor.isEmpty() && start > 0) {
@@ -231,7 +231,7 @@ internal object BrokerPdfFormate085 {
             while (p < worte.size && zahlen.size < sp.size && IBKR_ZAHL.matches(worte[p].t)) {
                 zahlen += worte[p].t.replace(",", "").toDouble(); letzteZeile = worte[p].z; p++
             }
-            // Eine Zeile mit Datum, aber ohne Zahlen (Druckdatum, Beschreibung) ist kein Trade
+            // A line with a date but without numbers (print date, description) is not a trade
             if (zahlen.isEmpty()) continue
             var code = ""
             if (p < worte.size && worte[p].z == letzteZeile && IBKR_CODE.matches(worte[p].t)) code = worte[p].t
@@ -245,15 +245,15 @@ internal object BrokerPdfFormate085 {
             if (tag == null || w == null || qty == null || kurs == null || qty == 0.0 || kurs <= 0.0 || symbol.isEmpty()) { nichtErkannt++; continue }
             val zeilenSchluessel = "$symbol|${worte[td].t}|$zeit"
             val stueck = kotlin.math.abs(qty)
-            // Teilausfuehrungen einer Order stehen unter der Summenzeile (Boerse "-") und zaehlen nicht doppelt: sie werden ueberlesen,
-            // bis ihre Mengen die der Summenzeile erreichen. Eine einzelne Ausfuehrung ohne Summenzeile zaehlt.
+            // Partial executions of an order are below the summary line (exchange "-") and do not count twice: they are skipped
+            // until their quantities reach that of the summary line. A single execution without a summary line counts.
             if (boerse != "" && boerse != "-" && summenSymbol == symbol && stueck <= summenRest + 1e-9) { summenRest -= stueck; continue }
             if (boerse == "-") { summenSymbol = symbol; summenRest = stueck } else summenSymbol = null
             val brutto = stueck * kurs
             if ((art == "BUY" && qty < 0.0) || (art == "SELL" && qty > 0.0)) { nichtErkannt++; continue }
             val erloes = erloesSpalte?.let { wert[it] }
             if (erloes != null) {
-                // Proceeds und Notional Value haben das umgekehrte Vorzeichen der Menge, T. Amount dasselbe; der Betrag passt zum Kurs
+                // Proceeds and Notional Value have the opposite sign of the quantity, T. Amount the same; the amount fits the price
                 val gleich = erloesSpalte == "T. Amount"
                 val vorzeichenOk = erloes == 0.0 || ((erloes < 0.0) == (qty > 0.0)) != gleich
                 val passt = vorzeichenOk && kotlin.math.abs(kotlin.math.abs(erloes) - brutto) <= maxOf(0.02, brutto * 0.005)
@@ -262,7 +262,7 @@ internal object BrokerPdfFormate085 {
             val gebuehr = listOf("Comm/Fee", "Comm/Tax", "Comm", "Fee").sumOf { kotlin.math.abs(wert[it] ?: 0.0) }
             val isin = isinJeSymbol[symbol] ?: symbol
             if (code.split(';').contains("Ca")) {
-                // Storno: hebt die fruehere Zeile mit gleichem Symbol, Zeitpunkt, Kurs und Menge in Gegenrichtung auf
+                // Cancellation: cancels the earlier line with the same symbol, time, price and quantity in the opposite direction
                 val k = schluessel.lastIndexOf("$zeilenSchluessel|$kurs|$stueck|${qty < 0.0}")
                 if (k >= 0) { aus.removeAt(k); schluessel.removeAt(k) } else nichtErkannt++
                 continue

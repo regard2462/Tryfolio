@@ -9,9 +9,9 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 
 /*
- * Ersatz fuer OkHttp auf iOS mit den Teilen, die der gemeinsame Code nutzt (MarketApi, Quellen, OhneAdresse,
- * Zertifikatssperre). Ablauf wie in OkHttp: Anwendungs-Interceptoren, dann Cookies aus dem CookieJar, dann
- * Netzwerk-Interceptoren, dann der Abruf ueber NSURLSession (Netzwerk.kt). Antworten liegen ganz im Speicher.
+ * Substitute for OkHttp on iOS with the parts that the shared code uses (MarketApi, Quellen, OhneAdresse,
+ * Zertifikatssperre). Flow as in OkHttp: application interceptors, then cookies from the CookieJar, then
+ * network interceptors, then the fetch via NSURLSession (Netzwerk.kt). Responses are held completely in memory.
  */
 
 object OkHttp {
@@ -29,7 +29,7 @@ class OkHttpClient private constructor(b: Builder) {
     val interceptors: List<Interceptor> = b.anwendung.toList()
     val networkInterceptors: List<Interceptor> = b.netz.toList()
 
-    /** Verbindungen verwaltet NSURLSession selbst; evictAll hat hier nichts zu erneuern. */
+    /** NSURLSession manages connections itself; evictAll has nothing to renew here. */
     val connectionPool: ConnectionPool = ConnectionPool()
 
     fun newCall(request: Request): Call = EchterAufruf(this, request)
@@ -59,7 +59,7 @@ class OkHttpClient private constructor(b: Builder) {
         fun cookieJar(cookieJar: CookieJar) = apply { jar = cookieJar }
         fun addInterceptor(interceptor: Interceptor) = apply { anwendung += interceptor }
         fun addNetworkInterceptor(interceptor: Interceptor) = apply { netz += interceptor }
-        // TLS 1.2 und 1.3 erzwingt iOS selbst (App Transport Security)
+        // iOS enforces TLS 1.2 and 1.3 itself (App Transport Security)
         fun connectionSpecs(connectionSpecs: List<ConnectionSpec>) = apply {}
         fun cache(cache: Cache?) = apply {}
         fun build(): OkHttpClient = OkHttpClient(this)
@@ -79,7 +79,7 @@ class ConnectionSpec private constructor(val name: String) {
     }
 }
 
-/** Ohne Wirkung auf iOS; die App haelt keinen eigenen Zwischenspeicher fuer Abrufe. */
+/** No effect on iOS; the app keeps no cache of its own for fetches. */
 class Cache(val directory: java.io.File, val maxSize: Long)
 
 interface Callback {
@@ -113,7 +113,7 @@ fun interface Interceptor {
     }
 }
 
-/** Auf iOS gibt NSURLSession die Zertifikatskette nicht an die Interceptoren weiter; connection() ist null. */
+/** On iOS NSURLSession does not pass the certificate chain to the interceptors; connection() is null. */
 interface Connection {
     fun handshake(): Handshake?
 }
@@ -212,7 +212,7 @@ class FormBody private constructor(private val namen: List<String>, private val 
     private companion object {
         val TYP = MediaType.run { "application/x-www-form-urlencoded".toMediaType() }
 
-        // Wie OkHttp: alles ausser Buchstaben, Ziffern und - . _ * prozentkodiert (Leerzeichen als %20)
+        // Like OkHttp: percent-encode everything except letters, digits and - . _ * (space as %20)
         fun kodieren(s: String): String {
             val sb = StringBuilder()
             for (b in s.encodeToByteArray()) {
@@ -289,7 +289,7 @@ class Response internal constructor(
     fun header(name: String, defaultValue: String? = null): String? = headers[name] ?: defaultValue
     fun headers(name: String): List<String> = headers.values(name)
     fun code(): Int = code
-    // Die ersten byteCount Bytes des Rumpfs, ohne ihn zu verbrauchen (der Rumpf liegt hier ohnehin ganz im Speicher)
+    // The first byteCount bytes of the body without consuming it (the body is completely in memory here anyway)
     fun peekBody(byteCount: Long): ResponseBody {
         val b = body ?: throw IllegalStateException("body == null")
         val roh = b.bytes()
@@ -311,7 +311,7 @@ interface CookieJar {
     }
 }
 
-/** Ein Aufruf: Interceptoren, Cookies, Abruf. Abbrechen beendet einen laufenden Abruf. */
+/** One call: interceptors, cookies, fetch. Cancelling ends a running fetch. */
 internal class EchterAufruf(private val client: OkHttpClient, private val anfrage: Request) : Call {
     private var ausgefuehrt = false
     internal var abgebrochen = false
@@ -349,7 +349,7 @@ internal class EchterAufruf(private val client: OkHttpClient, private val anfrag
         }
     }
 
-    // Erst die Anwendungs-Interceptoren, dann die Netzwerk-Interceptoren, dazwischen die Cookies
+    // First the application interceptors, then the network interceptors, with the cookies in between
     private inner class Kette(private val stufe: Int, private val anfrage: Request, private val verbinden: Int, private val lesen: Int) : Interceptor.Chain {
         override fun request(): Request = anfrage
         override fun connection(): Connection? = null
@@ -368,7 +368,7 @@ internal class EchterAufruf(private val client: OkHttpClient, private val anfrag
             return when {
                 stufe < anwendung.size -> anwendung[stufe].intercept(Kette(stufe + 1, request, verbinden, lesen))
                 stufe == anwendung.size -> {
-                    // Cookies wie die BridgeInterceptor-Stufe von OkHttp
+                    // Cookies like the BridgeInterceptor stage of OkHttp
                     val kekse = client.cookieJar.loadForRequest(request.url)
                     val mit = if (kekse.isEmpty() || request.header("Cookie") != null) request
                     else request.newBuilder().header("Cookie", kekse.joinToString("; ") { "${it.name}=${it.value}" }).build()

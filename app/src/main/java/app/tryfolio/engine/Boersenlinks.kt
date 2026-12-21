@@ -1,11 +1,11 @@
 package app.tryfolio.engine
 
-// Boersen, deren Kurse die App nicht selbst abruft (stattdessen ein Link zur Seite der Boerse):
-// Das Laenderblatt zeigt dort eine Zeile "Kurse an der ...", die die Seite der Boerse fuer Menschen im eingebauten Browser oeffnet.
-// Quelle der Adressen: eigene Pruefung vom 06.11.2026 (Startseite oder Kurs- bzw. Marktseite der Boerse).
+// Exchanges whose prices the app does not fetch itself (instead a link to the exchange's page):
+// The country sheet shows a line "Kurse an der ..." (prices at the ...) there, which opens the exchange's page for humans in the built-in browser.
+// Source of the addresses: own check of 06.11.2026 (home page or price or market page of the exchange).
 object Boersenlinks {
-    // selbst: Die Person oeffnet die Seite im Browser der App (die Seite prueft dort selbst), die App liest danach die angezeigten Werte
-    // (SeitenLeser) und speichert sie eine Woche; waehrung = Waehrung der Seite, wenn sie keine nennt
+    // selbst: the person opens the page in the app's browser (the page does its check there themselves), the app then reads the displayed values
+    // (SeitenLeser) and stores them for a week; waehrung = currency of the page if it names none
     data class Link(val name: String, val adresse: String, val waehrung: String = "", val selbst: Boolean = false)
 
     const val SELBST_GUELTIG_MS = 7 * 24 * 3_600_000L
@@ -32,7 +32,7 @@ object Boersenlinks {
         "SK" to Link("Börse Bratislava", "https://www.bsse.sk/bcpb/en/market-data/statistics/monthly/", "EUR", selbst = true),
         "RW" to Link("Rwanda Stock Exchange", "https://rse.rw/equities-market", "RWF", selbst = true),
         "UZ" to Link("Börse Taschkent", "https://uzse.uz/isu_infos/STK?locale=en", "UZS", selbst = true),
-        // Seiten mit Bot-Pruefung oder Sperre (Text nur auf Tipp, siehe Rss.automatischLesen)
+        // Pages with bot check or block (text only on tap, see Rss.automatischLesen)
         "IS" to Link("Nasdaq Island", "https://www.nasdaq.com/european-market-activity/shares"),
         "CL" to Link("Bolsa de Santiago", "https://www.bolsadesantiago.com/"),
         "KW" to Link("Boursa Kuwait", "https://www.boursakuwait.com.kw/"),
@@ -42,24 +42,24 @@ object Boersenlinks {
         "ZW" to Link("Zimbabwe Stock Exchange", "https://www.zse.co.zw/", "ZWG", selbst = true),
         "AM" to Link("Armenische Börse", "https://amx.am/en", "AMD", selbst = true),
         "AZ" to Link("Baku Stock Exchange", "https://www.bfb.az/en/market-watch"),
-        // Laender ohne Index und ohne Kursabruf: die Seite der Boerse fuer Menschen
+        // Countries without index and without price fetch: the exchange's page for humans
         "LA" to Link("Lao Securities Exchange", "https://www.lsx.com.la/"),
         "NA" to Link("Namibian Stock Exchange", "https://www.nsx.com.na/"),
         "KH" to Link("Cambodia Securities Exchange", "https://csx.com.kh/"),
         "MT" to Link("Börse Malta", "https://www.borzamalta.com.mt/"),
         "UG" to Link("Uganda Securities Exchange", "https://www.use.or.ug/"),
         "MW" to Link("Malawi Stock Exchange", "https://mse.co.mw/"),
-        // nicht erreichbar
+        // not reachable
         "EG" to Link("Egyptian Exchange", "https://www.egx.com.eg/en/homepage.aspx", "EGP", selbst = true),
         "LB" to Link("Börse Beirut", "https://www.bse.com.lb/", "USD", selbst = true),
         "RS" to Link("Belgrader Börse", "https://www.belex.rs/", "RSD", selbst = true),
         "UA" to Link("PFTS Ukraine", "https://www.pfts.ua/", "UAH", selbst = true),
     )
 
-    // Boersen mit Selbstabruf: gesperrt, mit Pruefung oder ohne freie Schnittstelle (BYMA und Bahrain nur mit Schluessel: Bahrain ebenfalls Selbstabruf,
-    // Argentinien nur Link). Am Desktop und auf iOS gibt es keinen eingebauten Browser, dort oeffnet der Link extern.
+    // Exchanges with self-fetch: blocked, with a check or without a free interface (BYMA and Bahrain only with a key: Bahrain also self-fetch,
+    // Argentina link only). On desktop and iOS there is no built-in browser, there the link opens externally.
     fun selbstFuer(a2: String): Link? = NACH_LAND[a2]?.takeIf { it.selbst }
 
-    // Abgerufene Boersen brauchen keinen Link (Ausnahme Kasachstan: KASE wird abgerufen, die AIX nicht)
+    // Fetched exchanges need no link (exception Kazakhstan: KASE is fetched, AIX is not)
     fun fuer(a2: String): Link? = NACH_LAND[a2]
 }

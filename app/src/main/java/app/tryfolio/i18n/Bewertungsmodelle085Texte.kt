@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// [0.85] Zweisprachige Texte fuer die neuen Bewertungs- und Qualitaetsmodelle (engine/Bewertungsmodelle085.kt)
-// sowie den FCF-Rendite-Grund im Aktienfinder. Schluessel in DE und EN sind identisch.
+// [0.85] Bilingual texts for the new valuation and quality models (engine/Bewertungsmodelle085.kt)
+// as well as the FCF yield reason in the stock finder. Keys in DE and EN are identical.
 internal object Bewertungsmodelle085Texte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -205,7 +205,7 @@ internal object Bewertungsmodelle085Texte {
         "af.fcf.schwach" to "Low free cash flow yield ({0})",
     )
 
-    // [0.90] Texte der Modelle aus Bewertungsmodelle090 (Name, Erklaerung, Rechnung, Quelle, Annahmen, Gruende, Nebenwert-Hinweise) stehen in Bewertung090Texte
+    // [0.90] Texts of the models from Bewertungsmodelle090 (name, explanation, calculation, source, assumptions, reasons, small-cap notes) are in Bewertung090Texte
     private val DE: Map<String, String> = DE_BASIS + Bewertung090Texte.fuer085(true).filterKeys { it !in DE_BASIS }
     private val EN: Map<String, String> = EN_BASIS + Bewertung090Texte.fuer085(false).filterKeys { it !in EN_BASIS }
 }

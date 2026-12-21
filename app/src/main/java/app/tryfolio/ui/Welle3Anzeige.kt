@@ -20,19 +20,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.tryfolio.ui.umbruch.Text
 
-// [0.88 Welle 3] Rueckblick der Signale unter den Signalen einer Wertpapierseite, eingeklappt mit der Kernzahl in der Kopfzeile.
-// Rechnung in engine/SignalTrefferquote.kt, Texte in i18n/Welle3Texte.kt.
+// [0.88 wave 3] Review of the signals below the signals of a security page, collapsed with the core number in the header row.
+// Calculation in engine/SignalTrefferquote.kt, texts in i18n/Welle3Texte.kt.
 
 private fun w3(k: String, vararg w: String) = Welle3Texte.t(k, *w)
 
 private fun vorzeichen(anteil: Double, stellen: Int = 0): String = Fmt.signedPct(anteil * 100.0, stellen)
 
-// ---------------------------------------------------------------- Rueckblick der Signale
+// ---------------------------------------------------------------- Review of the signals
 
 private const val TAG_MS = 86_400_000L
 
-// Alle Messungen eines Werts aus den Signalen, die lokal vorliegen: Insidermeldungen der SEC und Warnzeichen aus 8-K, jeweils gegen die
-// Gesamtrendite-Reihe des Werts. Analystenurteile misst Analystenbilanz (Blatt der Analysten), sie stehen hier nicht doppelt. Leer ohne Kurse oder ohne genug Faelle.
+// All measurements of a security from the signals available locally: SEC insider filings and warning signs from 8-K, each against the
+// security's total return series. Analyst verdicts are measured by
+// Analystenbilanz (the analysts' sheet), they are not listed here twice. Empty without prices or without enough cases.
 internal suspend fun signalRueckblick(state: AppState, symbol: String, usWert: Boolean, sec: app.tryfolio.market.SecInsider.Datei?): List<SignalTrefferquote.Messung> {
     val reihe = state.positionsGesamt(symbol).map { Math.floorDiv(it.t, TAG_MS) to it.close }.filter { it.second > 0.0 }
     if (reihe.size < 60) return emptyList()

@@ -2,11 +2,11 @@ package app.tryfolio.market
 
 import app.tryfolio.engine.findAllSparsam
 
-// Beitraege des Praesidenten auf Truth Social ueber das Archiv Trump's Truth (trumpstruth.org), ein Projekt von
-// Defending Democracy Together, nicht verbunden mit Truth Social oder Donald Trump. Offener RSS-Feed (bis 500
-// Beitraege, Filter nach Datum, alle paar Minuten aktuell), robots.txt erlaubt alles. Abgerufen wird nur das Archiv:
-// Bilder und Videos liegen in seinem Speicher, Links fuehren zur Archivseite. Vorschaubilder von truthsocial.com
-// bleiben unbenutzt.
+// The President's posts on Truth Social via the archive Trump's Truth (trumpstruth.org), a project of
+// Defending Democracy Together, not affiliated with Truth Social or Donald Trump. Open RSS feed (up to 500
+// posts, filter by date, updated every few minutes), robots.txt allows everything. Only the archive is fetched:
+// images and videos are in its storage, links lead to the archive page. Preview images from truthsocial.com
+// remain unused.
 object TruthArchiv {
 
     const val FEED = "https://www.trumpstruth.org/feed"
@@ -15,7 +15,7 @@ object TruthArchiv {
     enum class Art { EIGEN, ZITAT, WEITERGETEILT }
 
     data class Beitrag(
-        // Archivseite des Beitrags, zugleich Schluessel.
+        // Archive page of the post, at the same time the key.
         val link: String,
         val zeit: Long,
         val text: String,
@@ -25,7 +25,7 @@ object TruthArchiv {
         val geloescht: Boolean,
     )
 
-    // Die neuesten anzahl Beitraege; bis (JJJJ-MM-TT) begrenzt auf diesen Tag.
+    // The newest anzahl posts; bis (JJJJ-MM-TT) limits to that day.
     fun adresse(anzahl: Int = 100, bis: String? = null): String =
         "$FEED?limit=${anzahl.coerceIn(1, 500)}" + (bis?.let { "&end_date=$it" } ?: "")
 
@@ -34,12 +34,12 @@ object TruthArchiv {
     private fun feld(block: String, name: String): String? =
         Regex("<$name(?:\\s[^>]*)?>(.*?)</$name>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).find(block)?.groupValues?.get(1)
 
-    // Text des Beitrags: ohne die Verweise auf Bilder und Videos und ohne Adressen von truthsocial.com.
+    // Text of the post: without the references to images and videos and without truthsocial.com addresses.
     fun text(beschreibung: String): String {
         var t = beschreibung.trim().removePrefix("<![CDATA[").removeSuffix("]]>")
         t = t.replace(Regex("<a [^>]*>\\s*View (image|video)\\s*</a>", RegexOption.IGNORE_CASE), " ")
         t = t.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n").replace(Regex("</p>\\s*<p>", RegexOption.IGNORE_CASE), "\n")
-        // Jede Zeile einzeln, damit die Absaetze erhalten bleiben
+        // Each line separately so that the paragraphs are preserved
         t = t.split("\n").joinToString("\n") { Rss.klartext(it) }
         t = t.replace(Regex("(RT:\\s*)?https?://(www\\.)?truthsocial\\.com/\\S*", RegexOption.IGNORE_CASE), " ")
         return t.lines().map { it.replace(Regex("[ \\t]+"), " ").trim() }.filter { it.isNotEmpty() }.joinToString("\n")
@@ -67,7 +67,7 @@ object TruthArchiv {
         )
     }.toList()
 
-    // Zwei Seiten zusammen, neueste zuerst, ohne doppelte Beitraege.
+    // Two pages together, newest first, without duplicate posts.
     fun zusammen(alt: List<Beitrag>, neu: List<Beitrag>): List<Beitrag> =
         (alt + neu).distinctBy { it.link }.sortedByDescending { it.zeit }
 }

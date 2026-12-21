@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Schlagzeile im News-Widget (seit 5.4) -->
+<!-- Headline in the news widget (since 5.4) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/zeile"
     android:layout_width="match_parent"

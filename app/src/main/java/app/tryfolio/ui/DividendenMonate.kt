@@ -23,13 +23,13 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-// Erwartete Ausschuettungen je Monat (Dividendenkalender): pro Monat eine Zeile mit Monatsname, Balken und Betrag.
-// Der Betrag steht immer daneben, in einer Zeile und in voller Groesse, sodass man Monate ablesen und vergleichen kann.
-// Die Betragsspalte ist so breit wie der laengste Betrag, damit alle Balken an derselben Stelle beginnen und enden.
-// Monate ohne Zahlung zeigen "–" statt eines Balkens.
+// Expected distributions per month (dividend calendar): one row per month with month name, bar and amount.
+// The amount is always next to it, on one line and at full size, so that months can be read off and compared.
+// The amount column is as wide as the longest amount so that all bars start and end at the same place.
+// Months without a payment show "–" instead of a bar.
 @Composable
-// gewaehlt und onWahl: ein Tipp auf einen Monat mit Zahlung waehlt ihn (die Liste darunter zeigt dann nur seine Zahlungen),
-// ein zweiter Tipp hebt die Wahl auf
+// gewaehlt and onWahl: a tap on a month with a payment selects it (the list below then shows only its payments),
+// a second tap removes the selection
 internal fun DividendenMonate(
     summen: List<Double>, monate: List<String>, farbe: Color, modifier: Modifier = Modifier,
     gewaehlt: Int? = null, onWahl: ((Int?) -> Unit)? = null,

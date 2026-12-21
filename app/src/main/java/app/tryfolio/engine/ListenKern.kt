@@ -2,18 +2,18 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Kernaussagen eingeklappter Listen auf der Wertpapierseite (0.77): ab wann sich Aufklappen lohnt, Richtung und
-// Netto einer Meldungsliste, groesster Anteil und die staerkste Veraenderung der Trends.
+// Core statements of collapsed lists on the security page (0.77): from when expanding is worthwhile, direction and
+// net of a list of filings, largest share and the strongest change of the trends.
 object ListenKern {
-    // Mehr als drei Zeilen: ab hier lohnt das Aufklappen, darunter steht die Liste gleich da.
+    // More than three rows: from here expanding is worthwhile, below that the list is shown right away.
     const val LOHNT_AB = 3
 
     fun lohnt(zeilen: Int): Boolean = zeilen > LOHNT_AB
 
-    // Kauf minus Verkauf; ohne eine der beiden Summen gibt es kein Netto.
+    // Purchases minus sales; without one of the two sums there is no net.
     fun netto(kauf: Double?, verkauf: Double?): Double? = if (kauf == null || verkauf == null) null else kauf - verkauf
 
-    // 1 steigend, -1 fallend, 0 gleich oder unbekannt; Rundungsreste zaehlen als gleich.
+    // 1 rising, -1 falling, 0 equal or unknown; rounding residues count as equal.
     fun richtung(wert: Double?): Int = when {
         wert == null || !wert.isFinite() || abs(wert) < 0.005 -> 0
         wert > 0 -> 1
@@ -22,20 +22,20 @@ object ListenKern {
 
     fun groesster(anteile: List<Double>): Double? = anteile.filter { it.isFinite() }.maxOrNull()
 
-    // Summe der Anteile (Top n zusammen); nicht endliche Werte zaehlen nicht mit.
+    // Sum of the shares (top n together); non-finite values do not count.
     fun summe(anteile: List<Double>): Double = anteile.filter { it.isFinite() }.sum()
 
-    // Veraenderung in Prozent; ohne Vergleichswert (null oder nicht positiv) keine Angabe.
+    // Change in percent; without a comparison value (null or not positive) no value.
     fun prozent(aktuell: Double, vorher: Double?): Double? =
         if (vorher == null || vorher <= 0.0) null else (aktuell / vorher - 1) * 100
 
-    // Eine Quelle der Trends: Einheit (0 Erwaehnungen, 1 Aufrufe), Veraenderung zur Vorwoche in Prozent und Gewicht
-    // (Zahl dahinter), damit die Kernaussage von der Quelle mit den meisten Zahlen kommt.
+    // One source of the trends: unit (0 mentions, 1 views), change to the previous week in percent and weight
+    // (number behind it), so that the core statement comes from the source with the most numbers.
     class TrendQuelle(val einheit: Int, val prozent: Double?, val gewicht: Double, val name: String = "")
 
     class Trend(val prozent: Double?, val einheit: Int, val quellen: Int, val name: String = "")
 
-    // Kernaussage der Trends: Veraenderung der gewichtigsten Quelle mit Vergleichswert, sonst nur die Zahl der Quellen.
+    // Core statement of the trends: change of the most important source with a comparison value, otherwise only the number of sources.
     fun trend(quellen: List<TrendQuelle>): Trend? {
         if (quellen.isEmpty()) return null
         val q = quellen.filter { it.prozent != null && it.prozent.isFinite() }.maxByOrNull { it.gewicht }

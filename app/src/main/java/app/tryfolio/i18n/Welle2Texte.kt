@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 08.12.2026 (0.88, Welle 2): Signal-Haeufung in "Fuer und Wider", Warnzeichen bei Partnern in den Verflechtungen,
-// ETF-Anteil im Wirkungsnetz und 13F-Belegung bei den Haltern. Zustand und Zahl, keine Urteile. Ein Schluessel je Text, Platzhalter {0};
-// der Test vergleicht beide Sprachen.
+// Texts of 08.12.2026 (0.88, wave 2): signal cluster in "Fuer und Wider", warning signs at partners in the interconnections,
+// ETF share in the impact network and 13F coverage for the holders. State and number, no judgments. One key per text, placeholders {0};
+// the test compares both languages.
 internal object Welle2Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,7 +17,7 @@ internal object Welle2Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Name einer Quelle der Signal-Haeufung; dafuer: Richtung der Quelle
+    // Name of a source of the signal cluster; dafuer: direction of the source
     fun quelle(deutsch: Boolean, gruppe: String, dafuer: Boolean): String = text(deutsch, "h.g.$gruppe." + if (dafuer) "p" else "m")
 
     fun quelle(gruppe: String, dafuer: Boolean): String = quelle(I18n.lang == Lang.DE, gruppe, dafuer)

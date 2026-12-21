@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Beneish-M-Score: acht Kennzahlen, Gewichte und Schwelle der Studie von 1999, nur mit allen Angaben.
+// Beneish M-score: eight metrics, weights and threshold of the 1999 study, only with all inputs.
 class Fassung078BeneishTest {
 
     private val vorjahr = Qualitaet.Jahr(
@@ -42,7 +42,7 @@ class Fassung078BeneishTest {
         assertEquals((50.0 / 350.0) / (52.0 / 372.0), k.getValue(Kennzahl.DEPI), 1e-9)
         assertEquals((230.0 / 1200.0) / 0.2, k.getValue(Kennzahl.SGAI), 1e-9)
         assertEquals(1.0, k.getValue(Kennzahl.LVGI), 1e-9)
-        // Umlaufvermoegen +100, Kasse +10, Verbindlichkeiten +40 ohne Finanzschulden +10 und Steuern +2, Abschreibungen 52
+        // Current assets +100, cash +10, liabilities +40 without financial debt +10 and taxes +2, depreciation 52
         assertEquals(10.0, Beneish.abgrenzungen(jahr, vorjahr)!!, 1e-9)
         assertEquals(10.0 / 1150.0, k.getValue(Kennzahl.TATA), 1e-9)
         val e = Beneish.berechne(listOf(vorjahr, jahr))!!
@@ -58,7 +58,7 @@ class Fassung078BeneishTest {
 
     @Test
     fun unveraendertesJahr() {
-        // Alle Indizes 1, Abgrenzungen nur die Abschreibungen
+        // All indices 1, accruals only the depreciation
         val e = Beneish.berechne(listOf(vorjahr, vorjahr.copy(ende = "2025-12-31")))!!
         assertEquals(-4.840 + 2.360 + 4.679 * (-50.0 / 1000.0), e.m, 1e-9)
         assertFalse(e.auffaellig)
@@ -66,7 +66,7 @@ class Fassung078BeneishTest {
 
     @Test
     fun auffaellig() {
-        // Forderungen verdreifacht, Umsatz verdoppelt, Umlaufvermoegen ohne Geldzufluss gestiegen
+        // Receivables tripled, revenue doubled, current assets increased without cash inflow
         val j = jahr.copy(umsatz = 2000.0, forderungen = 600.0, bruttogewinn = 700.0, umlaufvermoegen = 900.0, bilanzsumme = 1500.0, vertriebVerwaltung = 380.0)
         val e = Beneish.berechne(listOf(vorjahr, j))!!
         assertTrue(e.m > Beneish.SCHWELLE)
@@ -87,11 +87,11 @@ class Fassung078BeneishTest {
             assertNull("Jahr $i", Beneish.berechne(listOf(vorjahr, l(jahr))))
             assertNull("Vorjahr $i", Beneish.berechne(listOf(l(vorjahr), jahr)))
         }
-        // Nenner null oder negativ
+        // Denominator zero or negative
         assertNull(Beneish.berechne(listOf(vorjahr.copy(forderungen = 0.0), jahr)))
         assertNull(Beneish.berechne(listOf(vorjahr, jahr.copy(bruttogewinn = -10.0))))
         assertNull(Beneish.berechne(listOf(vorjahr.copy(umsatz = 0.0), jahr)))
-        // Ohne langfristige Schulden, kurzfristige Finanzschulden und Steuerschulden zaehlen diese als null
+        // Without long-term debt, short-term financial debt and tax liabilities, these count as zero
         assertNotNull(Beneish.berechne(listOf(vorjahr.copy(langfristSchulden = null, kurzfristFinanzschulden = null, steuerschuld = null), jahr.copy(langfristSchulden = null, kurzfristFinanzschulden = null, steuerschuld = null))))
     }
 
@@ -113,7 +113,7 @@ class Fassung078BeneishTest {
         ]}}"""
         val j = Qualitaet.lesen(text)
         assertEquals(2, j.size)
-        // Forderungen aus Lieferungen und Leistungen, sonst alle Forderungen
+        // Trade receivables, otherwise all receivables
         assertEquals(120.0, j[0].forderungen!!, 0.0)
         assertEquals(150.0, j[1].forderungen!!, 0.0)
         assertEquals(52.0, j[1].abschreibungen!!, 0.0)

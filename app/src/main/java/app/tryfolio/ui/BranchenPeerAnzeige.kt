@@ -30,19 +30,19 @@ import app.tryfolio.market.SecInsider
 import java.time.LocalDate
 import kotlin.math.abs
 
-// Branchenvergleich (0.87) in den vorhandenen Blaettern: Peer-Band je Vielfaches in der Karte "Bewertung gegen die eigene Geschichte" und
-// Rangplatz bei einigen Kernkennzahlen als Zeilen darunter. Daten: SEC frames und SIC-Branche (market/BranchenPeerAbruf.kt). Nur fuer
-// US-Firmen mit SEC-Daten, sonst bleibt alles wie bisher.
+// Industry comparison (0.87) in the existing sheets: peer band per multiple in the card "Bewertung gegen die eigene Geschichte" and
+// rank for some core metrics as rows below it. Data: SEC frames and SIC industry (market/BranchenPeerAbruf.kt). Only for
+// US companies with SEC data, otherwise everything stays as before.
 
 private fun tp(key: String, vararg w: String): String = BranchenPeerTexte.t(key, *w)
 
-// Ladeweg des Branchenvergleichs; die Bildtests setzen einen Ersatz ohne Netz
+// Loading path of the industry comparison; the screenshot tests set a substitute without network
 internal var peerLader: suspend (AppState, String, Quote, MarketApi.Profile, String) -> BranchenPeer.Ergebnis? =
     { s, sym, q, p, k -> peersLaden(s, sym, q, p, k) }
 
 internal suspend fun peersLaden(state: AppState, symbol: String, quote: Quote, p: MarketApi.Profile, kontakt: String): BranchenPeer.Ergebnis? {
     val kennung = SecInsider.kennung(kontakt) ?: return null
-    // Nur US-Firmen: Handel in Dollar, Kuerzel ohne Boersenendung, Berichte in Dollar
+    // Only US companies: trading in dollars, ticker without exchange suffix, reports in dollars
     if (quote.nativeCurrency != "USD" || symbol.contains('.') || p.financialCurrency.let { it.isNotBlank() && it != "USD" }) return null
     val ablage = BranchenPeerAbruf.Ablage(
         lesen = { k -> state.market.datenGespeichert(k)?.let { it.t to it.wert } },
@@ -51,7 +51,7 @@ internal suspend fun peersLaden(state: AppState, symbol: String, quote: Quote, p
     return BranchenPeerAbruf.laden(symbol, kennung, LocalDate.now(), ablage)
 }
 
-// Laedt den Branchenvergleich einer Firma, sobald die Karte steht; null, solange er fehlt oder wenn es ihn nicht gibt.
+// Loads a company's industry comparison as soon as the card is there; null as long as it is missing or if there is none.
 @Composable
 internal fun rememberPeers(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, kontakt: String): BranchenPeer.Ergebnis? {
     var peers by remember(symbol) { mutableStateOf<BranchenPeer.Ergebnis?>(null) }
@@ -63,10 +63,10 @@ internal fun rememberPeers(state: AppState, symbol: String, quote: Quote?, profi
     return peers
 }
 
-// Name der Branche: die Beschreibung der SEC, sonst der Code. Bei erweiterter Branche zeigt das x im Code (357x), dass die Gruppe zaehlt.
+// Name of the industry: the SEC's description, otherwise the code. For an extended industry the x in the code (357x) shows that the group counts.
 private fun brancheName(e: BranchenPeer.Ergebnis): String = e.branche.ifBlank { "SIC " + BranchenPeer.sicAnzeige(e.sic) }
 
-// Band der Branche: Mitte der Branche (25. bis 75. Perzentil) als Balken, der Median als Strich, die Firma als Punkt.
+// Industry band: middle of the industry (25th to 75th percentile) as a bar, the median as a mark, the company as a dot.
 @Composable
 private fun PeerBalken(v: BranchenPeer.Verteilung, heute: Double?) {
     val spur = MaterialTheme.colorScheme.outlineVariant
@@ -87,12 +87,12 @@ private fun PeerBalken(v: BranchenPeer.Verteilung, heute: Double?) {
     }
 }
 
-// Zeile mit Branchenmedian und Band unter dem Vielfachen einer Firma. mal formatiert ein Vielfaches (zwei Stellen beim KGV).
+// Row with industry median and band below a company's multiple. mal formats a multiple (two decimals for P/E).
 @Composable
 internal fun PeerAbschnitt(e: BranchenPeer.Ergebnis, v: BranchenPeer.Verteilung, eigen: Double?, mal: (Double) -> String) {
     var offen by rememberSaveable("peer-erkl-${e.sic}-${v.median}") { mutableStateOf(false) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Die Aktie steht mit dem Vielfachen, das die Karte darüber zeigt (eigen), damit Zahl und Satz zusammenpassen
+    // The stock is shown with the multiple that the card above displays (eigen), so that number and sentence match
     val abstand = BranchenPeer.abstandProzent(eigen, v.median)
     val lage = if (abstand == null) null else when (BranchenPeer.lage(abstand)) {
         BranchenPeer.Lage.GLEICH -> tp("peer.lage.gleich", e.jahr.toString())
@@ -113,8 +113,8 @@ internal fun PeerAbschnitt(e: BranchenPeer.Ergebnis, v: BranchenPeer.Verteilung,
     )
 }
 
-// Rangplatz in der Branche: eine Kopfzeile mit der Branche, darunter je Kernkennzahl der Platz (2 bis 4 Zeilen). Ohne mindestens zwei
-// Plaetze steht nichts da. Ein Tipp auf eine Zeile erklaert sie.
+// Rank in the industry: a header line with the industry, below it the rank per core metric (2 to 4 rows). Without at least two
+// ranks nothing is shown. A tap on a row explains it.
 @Composable
 internal fun BranchenRangZeilen(symbol: String, e: BranchenPeer.Ergebnis, mal: (Kennzahl, Double) -> String) {
     val zeilen = BranchenPeer.RANG_KENNZAHLEN.filter { it in e.raenge }
@@ -137,7 +137,7 @@ internal fun BranchenRangZeilen(symbol: String, e: BranchenPeer.Ergebnis, mal: (
             Kennzahl.WACHSTUM -> tp("rang.wachstum")
             else -> S.hqArt(k.art?.ordinal ?: 0)
         }
-        // Richtung des Rangs je Kennzahl: Platz 1 ist bei Vielfachen der niedrigste Wert (guenstigste Bewertung), bei Rendite und Wachstum der hoechste
+        // Direction of the rank per metric: rank 1 is the lowest value for multiples (cheapest valuation), the highest for return and growth
         val richtung = tp(if (k.hoeherBesser) "rang.richtung.hoch" else "rang.richtung.niedrig")
         KeyValueRow(
             name, tp("rang.platz", r.platz.toString(), r.von.toString()),
@@ -151,7 +151,7 @@ internal fun BranchenRangZeilen(symbol: String, e: BranchenPeer.Ergebnis, mal: (
     }
 }
 
-// Schalter "Ausreisser ausblenden" im aufgeklappten Verlauf: alle auffaelligen Berichte auf einmal. Einzelne bleiben ueber die Pillen darunter waehlbar.
+// Switch "Ausreisser ausblenden" (hide outliers) in the expanded history: all conspicuous reports at once. Individual ones remain selectable via the pills below.
 @Composable
 internal fun AusreisserSchalter(auffaellig: Int, an: Boolean, onChange: (Boolean) -> Unit) {
     ToggleRow(

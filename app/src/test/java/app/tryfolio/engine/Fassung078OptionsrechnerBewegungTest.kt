@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.78: Optionsrechner und erwartete Bewegung je Verfall. Alle Zahlen sind erfunden.
+// Version 0.78: options calculator and expected move per expiry. All numbers are invented.
 class Fassung078OptionsrechnerBewegungTest {
 
     private val jetzt = 1_700_000_000L
@@ -21,7 +21,7 @@ class Fassung078OptionsrechnerBewegungTest {
     private fun kontrakt(call: Boolean, strike: Double, verfall: Long, mitte: Double, iv: Double = 0.3) =
         Kontrakt(call, strike, verfall, mitte, mitte - 0.05, mitte + 0.05, 100, 1000, iv)
 
-    // Kette um den Kurs 100 mit Basispreisen 80 bis 120 in Zweierschritten, Preise nach Black-Scholes.
+    // Chain around price 100 with strikes 80 to 120 in steps of two, prices by Black-Scholes.
     private fun kette(verfall: Long, tage: Int): List<Kontrakt> = (40..60).flatMap { i ->
         val k = i * 2.0
         val t = tage / 365.0
@@ -85,19 +85,19 @@ class Fassung078OptionsrechnerBewegungTest {
         val heute = Optionsrechner.guvDatum(b, 100.0, 30 / 365.0)
         assertEquals(-400.0, verfall, 1e-9)
         assertTrue(heute > verfall)
-        // am Verfall deckt sich die Datumskurve mit der Auszahlung
+        // at expiry the date curve coincides with the payoff
         assertEquals(Optionsrechner.guvVerfall(b, 110.0), Optionsrechner.guvDatum(b, 110.0, 0.0), 1e-9)
     }
 
     @Test fun chanceStimmtMitDerLognormalverteilung() {
-        // Short Put weit aus dem Geld: hohe Gewinnchance, Long Call am Geld: unter der Haelfte
+        // Short put far out of the money: high chance of profit, long call at the money: below half
         val sp = listOf(bein(Art.PUT, -1, 80.0, 0.8))
         val lc = listOf(bein(Art.CALL, 1, 100.0, 4.0))
         val c1 = Optionsrechner.chance(sp, 100.0, 30, 0.3)
         val c2 = Optionsrechner.chance(lc, 100.0, 30, 0.3)
         assertTrue(c1 > 0.9)
         assertTrue(c2 < 0.5 && c2 > 0.2)
-        // Straddle plus Gegenstueck decken alles ab: Chance auf Gewinn mit Verlustzone zwischen den Break-even
+        // Straddle plus counterpart cover everything: chance of profit with a loss zone between the break-evens
         val st = listOf(bein(Art.CALL, 1, 100.0, 3.0), bein(Art.PUT, 1, 100.0, 3.0))
         val c3 = Optionsrechner.chance(st, 100.0, 30, 0.3)
         assertTrue(c3 in 0.2..0.5)
@@ -114,7 +114,7 @@ class Fassung078OptionsrechnerBewegungTest {
     @Test fun bandUmschliesstDenKurs() {
         val (lo, hi) = Optionsrechner.band(100.0, 30, 0.3)
         assertTrue(lo < 100.0 && hi > 100.0)
-        // ungefaehr 100 * (1 -+ 0,3 * wurzel(30/365))
+        // roughly 100 * (1 -+ 0.3 * sqrt(30/365))
         assertEquals(100 * (1 + 0.3 * Math.sqrt(30 / 365.0)), hi, 1.5)
     }
 
@@ -142,7 +142,7 @@ class Fassung078OptionsrechnerBewegungTest {
         val puts = ic.filter { it.art == Art.PUT }
         val calls = ic.filter { it.art == Art.CALL }
         assertTrue(puts.all { it.strike < 100.0 } && calls.all { it.strike > 100.0 })
-        // Butterfly: Fluegel gleich weit vom Koerper, Koerper doppelt verkauft
+        // Butterfly: wings equally far from the body, body sold twice
         val bf = Optionsrechner.vorlage(Vorlage.BUTTERFLY, 100.0, k, v30)!!
         assertEquals(-2, bf[1].menge)
         assertEquals(bf[1].strike - bf[0].strike, bf[2].strike - bf[1].strike, 1e-9)
@@ -165,7 +165,7 @@ class Fassung078OptionsrechnerBewegungTest {
     @Test fun griechenDerGesamtpositionSummieren() {
         val b = listOf(bein(Art.AKTIE, 1, 0.0, 100.0), bein(Art.CALL, -1, 100.0, 4.0))
         val g = Optionsrechner.griechen(b, 100.0, 30 / 365.0)
-        // Aktie 100 Delta, Short Call ATM etwa minus 53: gedeckter Call etwa 47
+        // Stock 100 delta, short call ATM about minus 53: covered call about 47
         assertTrue(g.delta in 40.0..55.0)
         assertTrue(g.gamma < 0 && g.vega < 0 && g.theta > 0)
     }
@@ -178,7 +178,7 @@ class Fassung078OptionsrechnerBewegungTest {
         assertTrue(l[1].betrag > l[0].betrag)
         assertEquals(l[0].betrag / 100.0 * 100, l[0].prozent, 1e-9)
         assertEquals(100.0 - l[0].betrag, l[0].von, 1e-9)
-        // ATM-Straddle bei 30 % Volatilitaet und 30 Tagen etwa 0,8 * 0,3 * wurzel(30/365) * 100
+        // ATM straddle at 30 % volatility and 30 days about 0.8 * 0.3 * sqrt(30/365) * 100
         assertEquals(6.9, l[0].betrag, 1.0)
     }
 

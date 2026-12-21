@@ -16,18 +16,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import app.tryfolio.engine.findAllSparsam
 
-// Eigentuemer und Rechte, Abruf: Deckblatt (Gattungen, Aktienzahl), Tabelle der Grossaktionaere (DEF 14A, 20-F), Schedule 13G
-// und 13D (Halter, Aktivisten), 8-K Item 5.07 (Hauptversammlung) und Wikidata (Eigentuemer ohne SEC). Alles kommt von der SEC
-// ohne Schluessel, nur mit der Kennung der App; grosse Unterlagen werden nur bis zur gesuchten Stelle gelesen. Ergebnis je Wert
-// auf dem Geraet: eine Woche, ohne Ergebnis ein Tag. Netz, Speicher, Uhr und Pause sind einspeisbar.
+// Owners and rights, fetching: cover page (share classes, share count), table of major shareholders (DEF 14A, 20-F), Schedule 13G
+// and 13D (holders, activists), 8-K Item 5.07 (annual meeting) and Wikidata (owners without SEC). Everything comes from the SEC
+// without a key, only with the app's identifier; large documents are read only up to the place sought. Result per security
+// on the device: one week, without a result one day. Network, storage, clock and pause can be injected.
 interface StrukturNetz {
-    // Antworttext der SEC (Kennung mit Kontakt gehoert in die Umsetzung); null bei Fehler
+    // Response text of the SEC (the identifier with contact belongs in the implementation); null on error
     suspend fun sec(url: String): String?
 
-    // Dokument der SEC als Text, gelesen bis genug(Text) gilt oder max Bytes (entpackt) erreicht sind; null bei Fehler
+    // SEC document as text, read until genug(Text) holds or max bytes (decompressed) are reached; null on error
     suspend fun secBis(url: String, max: Long, genug: (String) -> Boolean): String?
 
-    // Antworttext von Wikidata ohne Kennung; null bei Fehler
+    // Response text from Wikidata without identifier; null on error
     suspend fun wiki(url: String): String?
 }
 
@@ -38,7 +38,7 @@ class StrukturAbruf(
     private val warte: suspend (Long) -> Unit = { delay(it) },
 ) {
     companion object {
-        // [0.84] neuer Name: aeltere Staende fuehrten Personen doppelt ("Musk Elon" und "Elon Musk")
+        // [0.84] new name: older stored states listed persons twice ("Musk Elon" and "Elon Musk")
         const val DATEI = "struktur2.json"
         const val WOCHE_MS = 7 * 86_400_000L
         const val STUNDE_MS = 3_600_000L
@@ -53,7 +53,7 @@ class StrukturAbruf(
         private val GRUPPE = Regex("(?i)as(?:\\s|&nbsp;|&#160;|&#xa0;)+a(?:\\s|&nbsp;|&#160;|&#xa0;)+group")
         private val UEBERSCHRIFT = Regex("(?i)security(?:\\s|&nbsp;|&#160;)+ownership(?:\\s|&nbsp;|&#160;)+of(?:\\s|&nbsp;|&#160;)+certain(?:\\s|&nbsp;|&#160;)+beneficial|major(?:\\s|&nbsp;|&#160;)+shareholders")
 
-        // Ist die Tabelle der Grossaktionaere samt ihrem Ende gelesen? Ueberschrift, dann "as a group", dann das Tabellenende.
+        // Has the table of major shareholders been read including its end? Heading, then "as a group", then the end of the table.
         fun tabelleFertig(t: String): Boolean {
             val h = UEBERSCHRIFT.findAllSparsam(t).map { it.range.first }.lastOrNull() ?: return false
             val m = GRUPPE.find(t, h) ?: return false
@@ -76,7 +76,7 @@ class StrukturAbruf(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Einreichungen aus der Liste der letzten Meldungen
+    // Filings from the list of recent filings
     fun einreichungen(subs: String): List<Einreichung> = runCatching {
         val r = json.parseToJsonElement(subs).jsonObject["filings"]?.jsonObject?.get("recent")?.jsonObject ?: return emptyList()
         fun spalte(k: String) = (r[k] as? JsonArray)?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
@@ -101,7 +101,7 @@ class StrukturAbruf(
         runCatching { speicher.schreiben(DATEI, Struktur.dateiSchreiben(Struktur.Datei(m))) }
     }
 
-    // Beim laufenden Abruf blieb eine Antwort aus (nur unter sperre): das Ergebnis gilt dann nur eine Stunde
+    // A response was missing during the current fetch (only under sperre): the result then applies for only one hour
     private var luecke = false
 
     private suspend fun secText(url: String): String? {
@@ -109,7 +109,7 @@ class StrukturAbruf(
         return netz.sec(url).also { if (it == null) luecke = true }
     }
 
-    // Suche der SEC (efts): antwortet sie einmal mit einem Fehler, einmal nach der Pause erneut fragen
+    // SEC search (efts): if it answers once with an error, ask once more after the pause
     private suspend fun secSuche(url: String): String? {
         val vorher = luecke
         secText(url)?.let { return it }
@@ -123,10 +123,10 @@ class StrukturAbruf(
         return netz.secBis(url, max, genug).also { if (it == null) luecke = true }
     }
 
-    // Was ohne Abruf bekannt ist
+    // What is known without a fetch
     suspend fun gespeichert(symbol: String): Struktur.Ergebnis? = sperre.withLock { standMap()[symbol]?.ergebnis }
 
-    // Ergebnis aus SEC und Wikidata; mitSec false: keine Kontaktadresse, dann nur Wikidata und der gespeicherte Stand
+    // Result from SEC and Wikidata; mitSec false: no contact address, then only Wikidata and the stored state
     suspend fun laden(symbol: String, name: String, isin: String, mitSec: Boolean, sprache: String): Struktur.Ergebnis? = sperre.withLock {
         val m = standMap()
         val alt = m[symbol]
@@ -140,7 +140,7 @@ class StrukturAbruf(
         if (mitSec) {
             if (cik.isEmpty() || cik == "-") cik = cikFinden(symbol, name, isin) ?: "-"
             if (cik != "-") sec = ohneAbbruch { vonSec(cik, name) }.getOrElse { luecke = true; null }
-            // Kein Netz oder Fehler: der alte Stand bleibt
+            // No network or error: the old state stays
             if (sec == null && cik != "-" && alt?.ergebnis != null) return@withLock alt.ergebnis
         }
         var e = sec
@@ -154,9 +154,9 @@ class StrukturAbruf(
                 else basis.copy(halter = w.map { it.copy(beleg = basis.belege.size) }, belege = basis.belege + b, geprueft = basis.geprueft + "WIKIDATA")
             }
         }
-        // Auch ohne Fund bleibt stehen, was geprueft wurde: fehlende Teile sollen nicht wie "gibt es nicht" wirken
+        // Even without a find, what was checked remains: missing parts should not look like "does not exist"
         val fertig = e?.takeIf { !it.leer || it.geprueft.isNotEmpty() }
-        // Blieb eine Antwort aus: nach einer Stunde erneut fragen, und ein vollstaendigerer alter Stand geht vor
+        // If a response was missing: ask again after one hour, and a more complete old state takes precedence
         fun bald(ergebnis: Struktur.Ergebnis?) = t - (if (ergebnis != null) WOCHE_MS else TAG_MS) + STUNDE_MS
         val vorher = alt?.ergebnis
         if (luecke && vorher != null && (fertig == null || fertig.halter.size < vorher.halter.size || !fertig.geprueft.containsAll(vorher.geprueft))) {
@@ -168,7 +168,7 @@ class StrukturAbruf(
     }
 
     private suspend fun cikFinden(symbol: String, name: String, isin: String): String? {
-        // Bekannte CIK aus dem Speicher der Jahresberichte, sonst die Kuerzelliste der SEC (einmal je Lauf)
+        // Known CIK from the annual report storage, otherwise the SEC ticker list (once per run)
         speicher.lesen(Firmenberichte.SEC_DATEI)?.let { SecBericht.lesen(it) }?.werte?.get(symbol)?.cik?.takeIf { it.isNotBlank() }?.let { return it }
         val liste = kuerzel ?: secText(SecFormen.KUERZEL)?.also { kuerzel = it } ?: return null
         return SecBericht.cikAusListe(liste, symbol, name)
@@ -181,7 +181,7 @@ class StrukturAbruf(
     private fun namenGleich(a: String, b: String): Boolean {
         val x = SecBericht.nameKern(a); val y = SecBericht.nameKern(b)
         if (x.isNotEmpty() && y.isNotEmpty() && (x == y || x.contains(y) || y.contains(x))) return true
-        // Personen in anderer Reihenfolge: die SEC-Suche nennt "Musk Elon", die Proxy-Tabelle "Elon Musk", 13G "Elon R. Musk"
+        // Persons in a different order: the SEC search says "Musk Elon", the proxy table "Elon Musk", 13G "Elon R. Musk"
         val p = personTeile(a); val q = personTeile(b)
         return p.size >= 2 && p == q
     }
@@ -190,7 +190,7 @@ class StrukturAbruf(
         if (app.tryfolio.engine.Runde9a.istGesellschaft(n)) emptySet()
         else n.lowercase().split(Regex("[^\\p{L}]+")).filter { it.length >= 2 && it !in setOf("jr", "sr", "ii", "iii", "iv") }.toSet()
 
-    // Personen aus der SEC-Suche ("Musk Elon") in der Anzeigeform; Firmen bleiben
+    // Persons from the SEC search ("Musk Elon") in display form; companies stay
     private fun melderName(n: String): String = if (app.tryfolio.engine.Runde9a.istGesellschaft(n)) n else SecInsider.anzeigeName(n)
 
     private suspend fun vonSec(cik: String, name: String): Struktur.Ergebnis? {
@@ -202,7 +202,7 @@ class StrukturAbruf(
         val flags = LinkedHashSet<String>()
         var stand = ""
 
-        // Deckblatt: juengster 10-K, 10-Q, 20-F oder 40-F
+        // Cover page: latest 10-K, 10-Q, 20-F or 40-F
         val deck = einr.filter { it.form in JAHRESFORMEN && it.doc.isNotBlank() }.maxByOrNull { it.tag }
         var d: StrukturRegeln.Deckblatt? = null
         var bDeck = -1
@@ -217,7 +217,7 @@ class StrukturAbruf(
                 geprueft += "DECKBLATT"
             }
         }
-        // Tabelle der Grossaktionaere und Stimmrecht: 20-F und 40-F tragen sie selbst, sonst der juengste DEF 14A
+        // Table of major shareholders and voting rights: 20-F and 40-F carry it themselves, otherwise the latest DEF 14A
         val tabDok = if (deck != null && deck.form in AUSLAND) deck
         else einr.filter { it.form == "DEF 14A" && it.doc.isNotBlank() && it.tag >= vorMonaten(16) }.maxByOrNull { it.tag }
         var tabHtml: String? = null
@@ -235,7 +235,7 @@ class StrukturAbruf(
             }
         }
         hinweise.forEach { flags += it }
-        // Gattungen: eine Stimme je Aktie nur, wenn der Standardsatz im Dokument gelesen ist
+        // Share classes: one vote per share only if the standard sentence has been read in the document
         var gattungen: List<Struktur.Gattung> = d?.let { StrukturRegeln.gattungen(it, hinweise) }.orEmpty()
         gattungen = gattungen.map { g ->
             when {
@@ -248,7 +248,7 @@ class StrukturAbruf(
         val halter = ArrayList<Struktur.Halter>()
         val html0 = tabHtml
         if (html0 != null) {
-            // Mehrere Klassen: Prozent je Klasse und an den Stimmen aus den Spalten, sonst die eine Prozentspalte
+            // Several classes: percent per class and of the votes from the columns, otherwise the single percent column
             val spalten = IpoProspekt.eignerSpalten(html0)?.let { StrukturRegeln.halterAusSpalten(it, gattungen, bTab) }
             if (spalten != null) halter += spalten
             else IpoProspekt.eigner(html0)?.let { e -> halter += StrukturRegeln.halterAusTabelle(e, bTab) }
@@ -258,7 +258,7 @@ class StrukturAbruf(
             Regex("(?i)\\bclass\\s*([A-Z])\\b").find(titel)?.groupValues?.get(1)?.uppercase()?.let { id -> einzelne.firstOrNull { it.id == id }?.let { return it.id } }
             return einzelne.singleOrNull()?.id
         }
-        // 13G und 13D nennen den Anteil an der Gattung, nicht am Kapital: bei mehreren Gattungen als klasse, sonst gleich dem Kapital
+        // 13G and 13D state the share of the class, not of the capital: with several classes as klasse, otherwise equal to the capital
         fun mitProzent(name: String, p: Double, titel: String, b: Int, aktivist: Boolean): Struktur.Halter {
             val g = gattungId(titel)
             val art = StrukturRegeln.halterArt(name, app.tryfolio.engine.Runde9a.istGesellschaft(name))
@@ -269,7 +269,7 @@ class StrukturAbruf(
         val firmaName = firmenname(subs).ifBlank { name }
         val ab = vorMonaten(24)
         val bis = tagText(jetzt())
-        // Schedule 13G: je Melder die neueste Meldung
+        // Schedule 13G: the newest filing per filer
         secSuche(suche13(cik, "SCHEDULE 13G,SCHEDULE 13G/A", ab, bis))?.let { such ->
             geprueft += "13G"
             for (tr in StrukturRegeln.treffer13(such, cik).take(6)) {
@@ -282,7 +282,7 @@ class StrukturAbruf(
                 halter += mitProzent(melderName(tr.melder), mel.prozent, mel.titel, b, false)
             }
         }
-        // Schedule 13D: je Melder bis zu drei Meldungen, die juengste oben, die uebrigen als Verlauf
+        // Schedule 13D: up to three filings per filer, the latest on top, the others as history
         val aktivisten = ArrayList<Struktur.Aktivist>()
         secSuche(suche13(cik, "SCHEDULE 13D,SCHEDULE 13D/A", ab, bis))?.let { such ->
             geprueft += "13D"
@@ -306,13 +306,13 @@ class StrukturAbruf(
                 val a = StrukturAktion.aktivist(melder, verlauf)
                 val vorhanden = halter.indexOfFirst { namenGleich(it.name, melder) }
                 if (a != null) aktivisten += a
-                // Auch ein 13D-Melder ohne gelesene Absicht ist Halter, nur nicht Aktivist
+                // Even a 13D filer without a read intention is a holder, just not an activist
                 if (vorhanden >= 0) {
                     if (a != null) halter[vorhanden] = halter[vorhanden].copy(aktivist = true)
                 } else halter += mitProzent(melderName(melder), p, titel, verlauf.first().beleg, a != null)
             }
         }
-        // Hauptversammlung: die beiden juengsten 8-K mit Item 5.07
+        // Annual meeting: the two latest 8-Ks with Item 5.07
         val versammlungen = ArrayList<Struktur.Versammlung>()
         if (einr.isNotEmpty()) geprueft += "8K"
         for (e in einr.filter { it.form == "8-K" && it.items.split(',').any { i -> i.trim() == "5.07" } && it.doc.isNotBlank() }.sortedByDescending { it.tag }.take(2)) {
@@ -328,15 +328,15 @@ class StrukturAbruf(
         )
     }
 
-    // ------------------------------------------------------------ Ebene eines Halters (Organigramm zum Aufklappen)
+    // ------------------------------------------------------------ Level of a holder (expandable org chart)
 
     private val ebeneSperre = Mutex()
     private val ebenen = HashMap<String, HalterEbene?>()
 
-    // Eine Ebene unter einem Halter aus Wikidata (CC0): wem er gehoert (Eigentuemer P127 und Mutter P749), was er sonst haelt (P1830)
-    // und seine Toechter (P355). Geladen wird erst beim Aufklappen. qid: Kennung des Eintrags, wenn bekannt (bei Eintraegen einer
-    // Ebene immer), sonst Suche ueber den Namen mit Pruefung, dass der Treffer wie eine Firma aussieht. Ein Name erscheint je Liste
-    // einmal, der Halter selbst nie; Anteile nur aus P1107 zwischen 0 und 100 Prozent. null bei Netzfehler (nicht gemerkt).
+    // One level below a holder from Wikidata (CC0): who owns it (owner P127 and parent P749), what else it holds (P1830)
+    // and its subsidiaries (P355). Loaded only on expanding. qid: identifier of the entry, if known (always for entries of a
+    // level), otherwise a search by name with a check that the hit looks like a company. A name appears once
+    // per list, the holder itself never; stakes only from P1107 between 0 and 100 percent. null on network error (not remembered).
     suspend fun ebene(name: String, qid: String, sprache: String): HalterEbene? = ebeneSperre.withLock {
         val schluessel = qid.ifBlank { sprache + "|" + name.lowercase() }
         if (ebenen.containsKey(schluessel)) return@withLock ebenen[schluessel]
@@ -372,7 +372,7 @@ class StrukturAbruf(
         e
     }
 
-    // Eigentuemer aus Wikidata (P127, Anteil P1107), nur mit Beschriftung; Kapital nur, wenn Wikidata einen Anteil nennt
+    // Owners from Wikidata (P127, share P1107), only with a label; capital only if Wikidata states a share
     private suspend fun wikidataHalter(name: String, sprache: String): List<Struktur.Halter>? {
         val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
         val ids = FirmaWikidata.treffer(netz.wiki(FirmaWikidata.suchAdresse(name, sprache, enc)) ?: return null).take(3)
@@ -391,10 +391,10 @@ class StrukturAbruf(
     }
 }
 
-// Eintrag einer Ebene unter einem Halter: Name, Kennung bei Wikidata (fuer die naechste Ebene) und Anteil in Prozent, wenn Wikidata einen nennt
+// Entry of a level below a holder: name, Wikidata identifier (for the next level) and share in percent if Wikidata states one
 class EbeneEintrag(val name: String, val qid: String, val anteil: Double?)
 
-// Ebene unter einem Halter: Eigentuemer und Mutter, weitere Beteiligungen, Toechter
+// Level below a holder: owners and parent, further holdings, subsidiaries
 class HalterEbene(val qid: String, val eigner: List<EbeneEintrag>, val haelt: List<EbeneEintrag>, val toechter: List<EbeneEintrag>) {
     val leer: Boolean get() = eigner.isEmpty() && haelt.isEmpty() && toechter.isEmpty()
 }

@@ -6,14 +6,14 @@ import app.tryfolio.data.OrderStatus
 import app.tryfolio.data.OrderType
 import app.tryfolio.data.Side
 
-// Stopp-Verkauf mit Gewinnziel (0.78): zwei Verkaufsorders ueber dieselben Stuecke, ein Stopp unter und ein Limit ueber
-// dem Kurs, ueber Order.paar verknuepft. Wird eine ausgefuehrt, ist die andere gestrichen. Koennten beide in derselben
-// Kerze ausgeloest haben, zaehlt der Stopp. Orders ohne paar (auch alle aus aelteren Fassungen) bleiben einzeln.
+// Stop sell with profit target (0.78): two sell orders for the same shares, a stop below and a limit above
+// the price, linked via Order.paar. If one is executed, the other is canceled. If both could have triggered in the same
+// candle, the stop counts. Orders without paar (also all from older versions) stay single.
 object OrderPaar {
-    // Grund der gestrichenen Order
+    // Reason of the canceled order
     const val GRUND = "LINKED"
 
-    // null, wenn das Paar so aufgegeben werden kann. kurs: aktueller Kurs in Euro (0 = unbekannt).
+    // null if the pair can be placed like this. kurs: current price in euros (0 = unknown).
     fun fehler(stopp: Order, ziel: Order, kurs: Double = 0.0): String? = when {
         stopp.side != Side.SELL || ziel.side != Side.SELL || stopp.type != OrderType.STOP || ziel.type != OrderType.LIMIT -> Err.INVALID_LIMIT
         stopp.key != ziel.key || stopp.qty != ziel.qty -> Err.INVALID_QTY
@@ -21,18 +21,18 @@ object OrderPaar {
             ?: Err.INVALID_LIMIT.takeIf { ziel.limitPrice <= stopp.limitPrice || (kurs > 0 && ziel.limitPrice <= kurs) }
     }
 
-    // Beide Orders verknuepft anlegen, der Stopp zuerst. Bei einem Fehler bleibt das Konto, wie es ist.
+    // Create both orders linked, the stop first. On an error the account stays as it is.
     fun anlegen(account: Account, stopp: Order, ziel: Order): Account {
         if (fehler(stopp, ziel) != null || stopp.id == ziel.id) return account
         if (account.orders.any { it.id == stopp.id || it.id == ziel.id }) return account
         return Trading.placeOrder(Trading.placeOrder(account, stopp.copy(paar = ziel.id)), ziel.copy(paar = stopp.id))
     }
 
-    // Die noch offene Gegenorder; null ohne Paar.
+    // The still open counter order; null without a pair.
     fun partner(orders: List<Order>, o: Order): Order? =
         if (o.paar.isEmpty()) null else orders.firstOrNull { it.id == o.paar && it.status == OrderStatus.OPEN && it.paar == o.id }
 
-    // Nach der Ausfuehrung der Order id: die offene Gegenorder streichen.
+    // After the execution of order id: cancel the open counter order.
     fun partnerStreichen(account: Account, id: String, now: Long): Account {
         val o = account.orders.firstOrNull { it.id == id } ?: return account
         val p = partner(account.orders, o) ?: return account
@@ -41,14 +41,14 @@ object OrderPaar {
         })
     }
 
-    // Nachholen: das Ziel wartet, wenn der verknuepfte Stopp in derselben Kerze erreicht ist (tief: Tief der Kerze).
+    // Catch-up: the target waits if the linked stop is reached in the same candle (tief: low of the candle).
     fun stoppGehtVor(orders: List<Order>, o: Order, tief: Double): Boolean {
         if (o.type != OrderType.LIMIT) return false
         val p = partner(orders, o) ?: return false
         return p.type == OrderType.STOP && tief <= p.limitPrice
     }
 
-    // Geaenderte Stueckzahl einer Order auf die offene Gegenorder uebertragen.
+    // Transfer a changed quantity of one order to the open counter order.
     fun stueckAngleichen(account: Account, id: String): Account {
         val o = account.orders.firstOrNull { it.id == id } ?: return account
         val p = partner(account.orders, o) ?: return account

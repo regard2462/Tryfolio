@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 09.12.2026: eigenes Hebelprodukt per ISIN (Blatt auf der Derivateseite, Zeilen auf der Produktseite).
-// Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of 09.12.2026: own leveraged product by ISIN (sheet on the derivatives page, lines on the product page).
+// One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object EigenesHebel0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {

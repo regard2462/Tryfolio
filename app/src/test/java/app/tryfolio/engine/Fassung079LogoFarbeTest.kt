@@ -19,7 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.79: Logos farbig oder schwarz-weiss, rund oder eckig, Trennlinien an oder aus (Logik und Einstellungen).
+// Version 0.79: logos in colour or black and white, round or square, divider lines on or off (logic and settings).
 class Fassung079LogoFarbeTest {
 
     private class LeererTresor : TresorSpeicher {
@@ -53,12 +53,12 @@ class Fassung079LogoFarbeTest {
     }
 
     @Test fun artJeKombination() {
-        // Farbig bleibt immer unveraendert
+        // Colour always stays unchanged
         for (fl in listOf(true, false)) for (fr in listOf(true, false)) {
             if (fl && fr) continue
             assertEquals(Art.ORIGINAL, LogoDarstellung.art(true, fl, fr))
         }
-        // Schwarz-weiss: eigene Flaeche in Graustufen, freistehendes Zeichen einfarbig, unbekannt vorerst Graustufen
+        // Black and white: own surface in greyscale, free-standing mark in one colour, unknown greyscale for now
         assertEquals(Art.GRAUSTUFEN, LogoDarstellung.art(false, eigeneFlaeche = true, frei = false))
         assertEquals(Art.EINFARBIG, LogoDarstellung.art(false, eigeneFlaeche = false, frei = true))
         assertEquals(Art.GRAUSTUFEN, LogoDarstellung.art(false, eigeneFlaeche = false, frei = false))
@@ -72,7 +72,7 @@ class Fassung079LogoFarbeTest {
     }
 
     @Test fun einfarbigFolgtDemErscheinungsbild() {
-        // Textfarbe: schwarz im hellen, weiss im dunklen, braun im Sepia-Design (das Theme nimmt onSurface)
+        // Text colour: black in the light, white in the dark, brown in the sepia design (the theme takes onSurface)
         assertEquals(0xFF000000.toInt(), Erscheinung.HELL_TEXT)
         assertTrue(Erscheinung.dunkel(app.tryfolio.data.Appearance.DARK, false))
         assertFalse(Erscheinung.dunkel(app.tryfolio.data.Appearance.SEPIA, true))
@@ -83,7 +83,7 @@ class Fassung079LogoFarbeTest {
     @Test fun formRundOderEckig() {
         assertEquals(0.5f, LogoDarstellung.eckenAnteil(true), 0f)
         assertEquals(0.22f, LogoDarstellung.eckenAnteil(false), 0f)
-        // Im Kreis sitzt das Zeichen kleiner als im Quadrat, auf Flaeche ebenfalls
+        // In the circle the mark sits smaller than in the square, on a surface likewise
         assertTrue(LogoDarstellung.zeichenAnteil(true, false) < LogoDarstellung.zeichenAnteil(false, false))
         assertTrue(LogoDarstellung.zeichenAnteil(true, true) < LogoDarstellung.zeichenAnteil(false, true))
         assertEquals(0.72f, LogoDarstellung.zeichenAnteil(true, false), 0f)

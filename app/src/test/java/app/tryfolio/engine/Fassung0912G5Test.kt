@@ -9,10 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// G5 (09.12.2026): Restabweichung nach dem Zukauf, Dividenden in 5, 10 und 20 Jahren, Renditen nach Aktienverguetung.
+// G5 (09.12.2026): remaining deviation after buying more, dividends in 5, 10 and 20 years, returns after stock compensation.
 class Fassung0912G5Test {
 
-    // ---------------------------------------------------------------- Umschichten, nur zukaufen
+    // ---------------------------------------------------------------- rebalancing, buying only
 
     @Test fun zukaufBringtAufZielOhneRest() {
         val werte = listOf("A" to 600.0, "B" to 400.0)
@@ -27,12 +27,12 @@ class Fassung0912G5Test {
         val gew = listOf(50.0, 50.0)
         val trades = PortfolioTools.rebalance(werte, gew, 100.0, sell = false)
         val rest = PortfolioTools.restAbweichung(werte, gew, trades)!!
-        // A bleibt bei 600, B steigt auf 500: beide liegen 4,55 Punkte neben dem Ziel (A darueber, B darunter)
+        // A stays at 600, B rises to 500: both are 4.55 points off target (A above, B below)
         assertEquals(600.0 / 1100.0 * 100.0 - 50.0, kotlin.math.abs(rest.punkte), 1e-9)
     }
 
     @Test fun restGilltFuerDenWertMitDemGroesstenAbstandUndZeigtNachUnten() {
-        // Ziel 70/10/20, 100 Euro reichen nicht: A bekommt alles und liegt danach am weitesten unter dem Ziel
+        // Target 70/10/20, 100 euros are not enough: A gets everything and is then furthest below target
         val werte = listOf("A" to 100.0, "B" to 600.0, "C" to 300.0)
         val gew = listOf(70.0, 10.0, 20.0)
         val trades = PortfolioTools.rebalance(werte, gew, 100.0, sell = false)
@@ -48,7 +48,7 @@ class Fassung0912G5Test {
         assertNull(PortfolioTools.restAbweichung(werte, listOf(0.0), PortfolioTools.rebalance(werte, listOf(0.0), 0.0, false)))
     }
 
-    // ---------------------------------------------------------------- Dividenden-Schneeball
+    // ---------------------------------------------------------------- dividend snowball
 
     private fun wert(d: Double, w: Double = 10_000.0, g: Double? = 5.0, q: Double? = 50.0, gw: Double? = null) = DividendenSchneeball.Wert(d, w, g, q, gw)
 
@@ -65,13 +65,13 @@ class Fassung0912G5Test {
     }
 
     @Test fun wiederanlageKaufMitWachsendemKursStuecke() {
-        // Rendite 4 %, Wachstum 0: jedes Jahr 4 % mehr Stuecke
+        // Yield 4 %, growth 0: 4 % more units every year
         val e = DividendenSchneeball.rechnen(listOf(wert(400.0, 10_000.0, g = 0.0)), listOf(10))!!
         assertEquals(400.0 * 1.04.pow(10), e.punkte[0].mitWiederanlage, 1e-9)
-        // Nur der halbe Betrag wird angelegt (Steuer): 2 % mehr Stuecke
+        // Only half the amount is invested (tax): 2 % more units
         val halb = DividendenSchneeball.rechnen(listOf(wert(400.0, 10_000.0, g = 0.0)), listOf(10), anlageAnteil = 0.5)!!
         assertEquals(400.0 * 1.02.pow(10), halb.punkte[0].mitWiederanlage, 1e-9)
-        // Ohne Anlage gleich dem Ergebnis ohne Wiederanlage
+        // Without investing equals the result without reinvestment
         val keine = DividendenSchneeball.rechnen(listOf(wert(400.0, g = 5.0)), listOf(10), anlageAnteil = 0.0)!!
         assertEquals(keine.punkte[0].ohneWiederanlage, keine.punkte[0].mitWiederanlage, 1e-9)
     }
@@ -82,19 +82,19 @@ class Fassung0912G5Test {
     }
 
     @Test fun wachstumWirdBegrenzt() {
-        // Obergrenze und Untergrenze
+        // Upper and lower limit
         assertEquals(15.0, DividendenSchneeball.wachstumGedeckelt(40.0, 30.0, null).first, 0.0)
         assertEquals(-10.0, DividendenSchneeball.wachstumGedeckelt(-25.0, 30.0, null).first, 0.0)
-        // Hohe Ausschuettungsquote: nicht schneller als der Gewinn, ohne Angabe gar nicht
+        // High payout ratio: not faster than earnings, without data not at all
         assertEquals(3.0, DividendenSchneeball.wachstumGedeckelt(10.0, 90.0, 3.0).first, 0.0)
         assertEquals(0.0, DividendenSchneeball.wachstumGedeckelt(10.0, 90.0, null).first, 0.0)
         assertEquals(0.0, DividendenSchneeball.wachstumGedeckelt(10.0, 90.0, -8.0).first, 0.0)
-        // Genau 80 % zaehlt noch nicht als hoch, fehlende Quote auch nicht
+        // Exactly 80 % does not yet count as high, a missing ratio neither
         assertEquals(10.0, DividendenSchneeball.wachstumGedeckelt(10.0, 80.0, 3.0).first, 0.0)
         assertEquals(10.0, DividendenSchneeball.wachstumGedeckelt(10.0, null, null).first, 0.0)
-        // Ohne Wachstumsangabe 0 %, nicht als begrenzt gezaehlt
+        // Without growth data 0 %, not counted as capped
         assertEquals(0.0 to false, DividendenSchneeball.wachstumGedeckelt(null, 30.0, null))
-        // Schon unter der Grenze: nicht begrenzt
+        // Already below the limit: not capped
         assertEquals(2.0 to false, DividendenSchneeball.wachstumGedeckelt(2.0, 90.0, 3.0))
     }
 
@@ -112,7 +112,7 @@ class Fassung0912G5Test {
         assertNull(DividendenSchneeball.renditeAufKaufpreis(500.0, 0.0))
     }
 
-    // ---------------------------------------------------------------- Rendite nach Aktienverguetung
+    // ---------------------------------------------------------------- return after stock compensation
 
     private fun jahr(rueck: Double? = 90e9, verg: Double? = 11e9, fcfNach: Double? = 95e9) =
         Kapitalverwendung.Jahr("2024-09-28", rueckkauf = rueck, verguetung = verg, fcfNachVerguetung = fcfNach)
@@ -130,52 +130,52 @@ class Fassung0912G5Test {
     }
 
     @Test fun fehlendeAngabenLassenDieZahlWeg() {
-        // Ohne Verguetung: kein Netto, die Rendite nach Verguetung bleibt
+        // Without compensation: no net, the return after compensation stays
         val ohneVerg = Kapitalverwendung.nachVerguetung(jahr(verg = null), 3e12, 0.5)!!
         assertNull(ohneVerg.netto)
         assertNotNull(ohneVerg.fcfRendite)
-        // Ohne Rueckkauf kein Netto, ohne Dividendenangabe auch nicht
+        // Without buyback no net, without dividend data neither
         assertNull(Kapitalverwendung.nachVerguetung(jahr(rueck = null), 3e12, 0.5)!!.netto)
         assertNull(Kapitalverwendung.nachVerguetung(jahr(), 3e12, null)!!.netto)
-        // Ohne Free Cashflow keine Rendite, Netto bleibt
+        // Without free cash flow no return, net stays
         val ohneFcf = Kapitalverwendung.nachVerguetung(jahr(fcfNach = null), 3e12, 0.5)!!
         assertNull(ohneFcf.fcfRendite)
         assertNotNull(ohneFcf.netto)
-        // Ohne Boersenwert nichts; ohne alles nichts
+        // Without market value nothing; without anything nothing
         assertNull(Kapitalverwendung.nachVerguetung(jahr(), null, 0.5))
         assertNull(Kapitalverwendung.nachVerguetung(jahr(), 0.0, 0.5))
         assertNull(Kapitalverwendung.nachVerguetung(jahr(null, null, null), 3e12, 0.5))
     }
 
-    // ADR-Faelle: Boersenwert (quote.marketCap in Euro) und Betraege der SEC muessen vor dem Verhaeltnis in derselben Waehrung stehen
+    // ADR cases: market value (quote.marketCap in euros) and SEC amounts must be in the same currency before the ratio
     @Test fun adrBoersenwertInBerichtswaehrung() {
         val fx = mapOf("USD" to 1.10, "TWD" to 35.0, "DKK" to 7.46)
         val p = app.tryfolio.market.MarketApi.Profile()
         val q = app.tryfolio.data.Quote("TSM", marketCap = 800e9)
-        // 800 Mrd EUR sind 28.000 Mrd TWD; mit 1.400 Mrd TWD Free Cashflow nach Verguetung sind das 5 %
+        // 800 bn EUR are 28,000 bn TWD; with 1,400 bn TWD free cash flow after compensation that is 5 %
         val twd = app.tryfolio.ui.boersenwertBericht("TWD", p, q, fx)!!
         assertEquals(800e9 * 35.0, twd, 1.0)
         val r = Kapitalverwendung.nachVerguetung(Kapitalverwendung.Jahr("2024-12-31", fcfNachVerguetung = 1_400e9), twd, null)!!
         assertEquals(5.0, r.fcfRendite!!, 1e-9)
-        // Dieselbe Rechnung mit dem Euro-Wert ohne Umrechnung waere um das 35-fache falsch
+        // The same calculation with the euro value without conversion would be off by a factor of 35
         assertEquals(175.0, 1_400e9 / 800e9 * 100.0, 1e-9)
-        // Dänische Krone
+        // Danish krone
         assertEquals(800e9 * 7.46, app.tryfolio.ui.boersenwertBericht("DKK", p, q, fx)!!, 1.0)
-        // Dollar-Bericht eines Dollar-Boersenwerts
+        // Dollar report of a dollar market value
         assertEquals(800e9 * 1.10, app.tryfolio.ui.boersenwertBericht("USD", p, q, fx)!!, 1.0)
     }
 
     @Test fun ohneUmrechnungKeinBoersenwertUndKeineZeile() {
         val p = app.tryfolio.market.MarketApi.Profile()
         val q = app.tryfolio.data.Quote("TSM", marketCap = 800e9)
-        // Kein Kurs fuer die Berichtswaehrung: null, die Zeilen entfallen
+        // No rate for the reporting currency: null, the rows are dropped
         val bw = app.tryfolio.ui.boersenwertBericht("TWD", p, q, mapOf("USD" to 1.10))
         assertNull(bw)
         assertNull(Kapitalverwendung.nachVerguetung(jahr(), bw, 0.5))
         assertNull(app.tryfolio.ui.boersenwertBericht("", p, q, mapOf("USD" to 1.10)))
     }
 
-    // ---------------------------------------------------------------- Texte
+    // ---------------------------------------------------------------- Texts
 
     @Test fun texteInBeidenSprachenMitGleichenSchluesseln() {
         assertEquals(Zusatz0912Texte.schluessel(true), Zusatz0912Texte.schluessel(false))

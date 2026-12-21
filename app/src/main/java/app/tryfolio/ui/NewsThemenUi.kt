@@ -32,21 +32,21 @@ import app.tryfolio.i18n.NewsThemenTexte
 import app.tryfolio.market.Rss
 import java.util.concurrent.ConcurrentHashMap
 
-// Themen-Marken der Nachrichten (0.81): Einordnung je Meldung (engine/NewsThemen), kleine Marken an der Zeile und ein Filter
-// ueber Pillen je Thema in der Pillenzeile der Nachrichten.
+// Topic tags of the news (0.81): assessment per item (engine/NewsThemen), small tags on the row and a filter
+// via one pill per topic in the news pill row.
 
-// Gerechnetes bleibt erhalten: die Einordnung einer Meldung ist rein und aendert sich nicht.
+// Computed results are kept: the assessment of an item is pure and does not change.
 internal object NewsThemenCache {
     private val bekannt = ConcurrentHashMap<String, List<Thema>>()
 
     fun von(e: Rss.Eintrag): List<Thema> {
         val k = e.id + "|" + e.titel
         bekannt[k]?.let { return it }
-        // Beitraege des Praesidenten: Marken nur bei Marktbezug (TruthNews.themen), Regulierung enger gefasst
+        // Posts of the president: tags only with market relevance (TruthNews.themen), regulation defined more narrowly
         val t = if (Rss.Kategorie.TRUMP in e.kategorien) {
             if (e.themen.isEmpty()) emptyList() else NewsThemen.themen(e.titel, e.zusammenfassung, trump = true)
         } else NewsThemen.themen(e.titel, e.zusammenfassung)
-        // Blogs und Briefe tragen zusaetzlich die Marke Analysen (Quelle, nicht Text)
+        // Blogs and letters additionally carry the Analyses tag (source, not text)
         val aus = if (Rss.Kategorie.BLOGS in e.kategorien || Rss.Kategorie.BRIEFE in e.kategorien) t.take(1) + Thema.ANALYSEN else t
         if (bekannt.size > 5000) bekannt.clear()
         bekannt[k] = aus
@@ -54,7 +54,7 @@ internal object NewsThemenCache {
     }
 }
 
-// Nur Meldungen mit dem gewaehlten Thema; null = alle.
+// Only items with the selected topic; null = all.
 internal fun newsThemaFilter(liste: List<Rss.Eintrag>, thema: Thema?): List<Rss.Eintrag> =
     if (thema == null) liste else liste.filter { thema in NewsThemenCache.von(it) }
 
@@ -62,7 +62,7 @@ internal fun themaVon(name: String?): Thema? = name?.let { n -> Thema.entries.fi
 
 private fun deutsch() = I18n.lang == Lang.DE
 
-// Kleine Marken unter der Schlagzeile; ein Tipp waehlt das Thema als Filter (oder hebt es auf).
+// Small tags below the headline; a tap selects the topic as a filter (or removes it).
 @Composable
 internal fun NewsThemenMarken(themen: List<Thema>, gewaehlt: Thema?, onTipp: (Thema) -> Unit, modifier: Modifier = Modifier) {
     if (themen.isEmpty()) return
@@ -80,13 +80,13 @@ internal fun NewsThemenMarken(themen: List<Thema>, gewaehlt: Thema?, onTipp: (Th
     }
 }
 
-// Pillen der Pillenzeile (0.88): je Thema der Liste eine Pille, die haeufigsten vorn; ein Tipp filtert, ein zweiter hebt auf.
+// Pills of the pill row (0.88): one pill per topic of the list, most frequent first; a tap filters, a second removes.
 @Composable
 internal fun NewsThemenPillen(themen: List<Thema>, wahl: Thema?, onWahl: (Thema?) -> Unit) {
     themen.forEach { t -> Chip(NewsThemenTexte.marke(deutsch(), t), active = wahl == t) { onWahl(if (wahl == t) null else t) } }
 }
 
-// Schalterzeile mit Erklaerung im Blatt: Antippen des Texts erklaert, der Schalter schaltet um.
+// Switch row with explanation in the sheet: tapping the text explains, the switch toggles.
 @Composable
 internal fun ToggleRowMitInfo(label: String, checked: Boolean, info: String, hint: String? = null, onChange: (Boolean) -> Unit) {
     var offen by rememberBlattOffen("NewsThemenUi:offen#2")

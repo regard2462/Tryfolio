@@ -13,24 +13,25 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-// Haupthandelszeiten der Leitboerse je Land (Kuerzel alpha-2), lokal gerechnet, ohne Netz. Boersenfeiertage kennt der
-// Code als feste Regeln fuer die USA, Deutschland, Grossbritannien, Japan und die Euronext-Plaetze Paris, Amsterdam,
-// Bruessel und Lissabon (siehe feiertag), verkuerzte Handelstage nur fuer die USA (verkuerztUs). Die Zeiten stammen aus den Handelskalendern der Boersen (Stand Herbst 2026) und sind
-// auf die Hauptsitzung begrenzt (kein Vor- und Nachhandel).
+// Main trading hours of the leading exchange per country (alpha-2 code), computed locally, without network. The code knows market
+// holidays as fixed rules for the USA, Germany, the United Kingdom, Japan and the Euronext venues Paris, Amsterdam,
+// Brussels and Lisbon (see feiertag), shortened trading days only for the USA (verkuerztUs). The times come from the exchanges' trading
+// calendars (as of autumn 2026) and are
+// limited to the main session (no pre- or post-market).
 object Boersenzeiten {
     private val MO_FR = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)
     private val SO_DO = setOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY)
 
-    // Mehrere Sitzungen am Tag (Mittagspause) stehen als mehrere Paare. sitzungenAm liefert sie fuer ein Datum, weil
-    // einzelne Boersen freitags oder mit der US-Sommerzeit andere Zeiten haben.
+    // Several sessions per day (lunch break) are given as several pairs. sitzungenAm returns them for a date, because
+    // some exchanges have different times on Fridays or with US daylight saving time.
     class Handel(val name: String, zone: String, val sitzungenAm: (LocalDate) -> List<Pair<LocalTime, LocalTime>>, val tage: Set<DayOfWeek> = MO_FR) {
         val zone: ZoneId = ZoneId.of(zone)
-        // Zeiten eines gewoehnlichen Mittwochs im Winter
+        // Times of an ordinary Wednesday in winter
         val sitzungen: List<Pair<LocalTime, LocalTime>> get() = sitzungenAm(LocalDate.of(2026, 11, 4))
     }
 
-    // Brasilien und Argentinien richten sich nach der US-Sommerzeit (B3: ab 3.11.2026 bis 17:55, von Maerz bis November bis
-    // 16:55; BYMA entsprechend 18:00 und 17:00).
+    // Brazil and Argentina follow US daylight saving time (B3: from 3.11.2026 until 17:55, from March to November until
+    // 16:55; BYMA accordingly 18:00 and 17:00).
     private val NEW_YORK = ZoneId.of("America/New_York")
     private fun usSommer(d: LocalDate) = NEW_YORK.rules.isDaylightSavings(d.atTime(12, 0).atZone(NEW_YORK).toInstant())
 
@@ -67,7 +68,7 @@ object Boersenzeiten {
         "HU" to h("Budapester Börse", "Europe/Budapest", t(9), t(17)),
         "GR" to h("Athens Exchange", "Europe/Athens", t(10), t(17, 20)),
         "TR" to h("Borsa Istanbul", "Europe/Istanbul", t(10), t(18)),
-        // seit 5.1.2026 Montag bis Freitag, freitags kurz
+        // since 5.1.2026 Monday to Friday, short on Fridays
         "IL" to frei("Tel Aviv Stock Exchange", "Asia/Jerusalem", { listOf(t(9, 59) to (if (it.dayOfWeek == DayOfWeek.FRIDAY) t(13, 50) else t(17, 25))) }),
         "SA" to h("Tadawul", "Asia/Riyadh", t(10), t(15), SO_DO),
         "AE" to h("Dubai Financial Market", "Asia/Dubai", t(10), t(15)),
@@ -87,9 +88,10 @@ object Boersenzeiten {
         "VN" to h2("Ho Chi Minh Stock Exchange", "Asia/Ho_Chi_Minh", t(9), t(11, 30), t(13), t(14, 45)),
         "AU" to h("ASX Sydney", "Australia/Sydney", t(10), t(16)),
         "NZ" to h("NZX Wellington", "Pacific/Auckland", t(10), t(16, 45)),
-        // [0.86] Singapur: Mittagspause 12:00 bis 13:00 (SGX-Regelwerk, Handelszeiten seit 13.11.2017); Thailand: Nachmittag ab 14:00 (SET, seit 25.03.2024).
-        // Weitere Laender. Quellen: Webseiten der Boersen und Handelszeiten-Verzeichnisse (Stand 06.11.2026); bei
-        // widersprechenden Angaben gilt die der Boerse selbst. Nicht von der Boerse bestaetigt: RO, RS, SK, BG, BD, MA, CY, KE, PE, LK, LU.
+        // [0.86] Singapore: lunch break 12:00 to 13:00 (SGX rulebook, trading hours since 13.11.2017); Thailand: afternoon from 14:00 (SET, since
+        // 25.03.2024).
+        // Further countries. Sources: exchange websites and trading hours directories (as of 06.11.2026); where
+        // statements conflict, the exchange's own applies. Not confirmed by the exchange: RO, RS, SK, BG, BD, MA, CY, KE, PE, LK, LU.
         "RU" to h("Moskauer Börse", "Europe/Moscow", t(10), t(18, 45)),
         "RO" to h("Bukarester Börse", "Europe/Bucharest", t(9, 30), t(17, 45)),
         "HR" to h("Zagreber Börse", "Europe/Zagreb", t(9, 30), t(16)),
@@ -117,13 +119,13 @@ object Boersenzeiten {
         "KE" to h("Nairobi Securities Exchange", "Africa/Nairobi", t(9, 30), t(15)),
     )
 
-    // ---- Boersenfeiertage als feste Regeln. Gesetzliche Feiertage und Boersenfeiertage weichen voneinander ab (die NYSE
-    // handelt am Columbus Day, schliesst am Karfreitag; Xetra schliesst am 24. und 31.12.). Darum stehen hier die
-    // Kalender der Boersen selbst, nicht die Feiertagslisten der Laender. Feiertage nach dem Mondkalender oder per
-    // Jahresbeschluss (Hongkong, China, Indien) lassen sich nicht aus Regeln herleiten und stehen in keiner Quelle der
-    // App; fuer diese Laender und alle ohne Regeln zaehlen Feiertage nicht.
+    // ---- Market holidays as fixed rules. Public holidays and market holidays differ (the NYSE
+    // trades on Columbus Day, closes on Good Friday; Xetra closes on 24. and 31.12.). Hence the calendars of the exchanges
+    // themselves are here, not the holiday lists of the countries. Holidays by the lunar calendar or set
+    // by annual decision (Hong Kong, China, India) cannot be derived from rules and are in no source of the
+    // app; for these countries and all without rules, holidays do not count.
 
-    // Ostersonntag (gregorianisch, Meeus)
+    // Easter Sunday (Gregorian, Meeus)
     fun ostern(jahr: Int): LocalDate {
         val a = jahr % 19; val b = jahr / 100; val c = jahr % 100
         val d = b / 4; val e = b % 4; val f = (b + 8) / 25; val g = (b - f + 1) / 3
@@ -146,10 +148,10 @@ object Boersenzeiten {
         return ende.minusDays(((ende.dayOfWeek.value - tag.value + 7) % 7).toLong())
     }
 
-    // NYSE und Nasdaq: Neujahr, Martin Luther King (3. Montag im Januar), Presidents Day (3. Montag im Februar),
-    // Karfreitag, Memorial Day, Juneteenth (seit 2022), Unabhaengigkeitstag, Labor Day, Thanksgiving und Weihnachten.
-    // Ein fester Tag am Samstag wird am Freitag davor, einer am Sonntag am Montag danach begangen; nur Neujahr am
-    // Samstag faellt nicht auf den Freitag davor.
+    // NYSE and Nasdaq: New Year, Martin Luther King (3rd Monday in January), Presidents Day (3rd Monday in February),
+    // Good Friday, Memorial Day, Juneteenth (since 2022), Independence Day, Labor Day, Thanksgiving and Christmas.
+    // A fixed day on a Saturday is observed on the Friday before, one on a Sunday on the Monday after; only New Year on a
+    // Saturday does not fall on the Friday before.
     fun feiertagUs(d: LocalDate): Boolean {
         val j = d.year
         fun beobachtet(x: LocalDate) = when (x.dayOfWeek) { DayOfWeek.SATURDAY -> x.minusDays(1); DayOfWeek.SUNDAY -> x.plusDays(1); else -> x }
@@ -162,9 +164,9 @@ object Boersenzeiten {
             d == beobachtet(LocalDate.of(j, 12, 25))
     }
 
-    // Verkuerzte Handelstage von NYSE und Nasdaq (Schluss 13:00 Uhr New Yorker Zeit, Kalender der NYSE): der Freitag nach
-    // Thanksgiving, der 3. Juli und der 24. Dezember, jeweils nur als Handelstag (nicht am Wochenende und nicht, wenn der
-    // Feiertag selbst auf diesen Tag vorgezogen ist).
+    // Shortened trading days of NYSE and Nasdaq (close 13:00 New York time, NYSE calendar): the Friday after
+    // Thanksgiving, July 3 and December 24, each only as a trading day (not on the weekend and not if the
+    // holiday itself has been moved to this day).
     val US_KURZ_SCHLUSS: LocalTime = LocalTime.of(13, 0)
 
     fun verkuerztUs(d: LocalDate): Boolean {
@@ -173,27 +175,27 @@ object Boersenzeiten {
             (d.monthValue == 7 && d.dayOfMonth == 3) || (d.monthValue == 12 && d.dayOfMonth == 24)
     }
 
-    // Verkuerzter Handelstag nach Land; false, wo keine Regeln im Code stehen.
+    // Shortened trading day by country; false where the code has no rules.
     fun verkuerzt(land: String, d: LocalDate): Boolean = land == "US" && verkuerztUs(d)
 
-    // Xetra: Neujahr, Karfreitag, Ostermontag, 1. Mai, 24., 25., 26. und 31. Dezember. Den vorzeitigen Schluss am letzten
-    // Handelstag des Jahres legt die Boerse jedes Jahr per Bekanntmachung fest; er ist nicht nachgebildet.
+    // Xetra: New Year, Good Friday, Easter Monday, 1 May, 24, 25, 26 and 31 December. The early close on the last
+    // trading day of the year is set by the exchange each year by announcement; it is not modeled.
     fun feiertagDe(d: LocalDate): Boolean {
         val o = ostern(d.year)
         return (d.monthValue == 1 && d.dayOfMonth == 1) || d == o.minusDays(2) || d == o.plusDays(1) ||
             (d.monthValue == 5 && d.dayOfMonth == 1) || (d.monthValue == 12 && d.dayOfMonth in setOf(24, 25, 26, 31))
     }
 
-    // Euronext (Paris, Amsterdam, Bruessel, Lissabon): Neujahr, Karfreitag, Ostermontag, 1. Mai, 25. und 26. Dezember.
+    // Euronext (Paris, Amsterdam, Brussels, Lisbon): New Year, Good Friday, Easter Monday, 1 May, 25 and 26 December.
     fun feiertagEuronext(d: LocalDate): Boolean {
         val o = ostern(d.year)
         return (d.monthValue == 1 && d.dayOfMonth == 1) || d == o.minusDays(2) || d == o.plusDays(1) ||
             (d.monthValue == 5 && d.dayOfMonth == 1) || (d.monthValue == 12 && d.dayOfMonth in setOf(25, 26))
     }
 
-    // London: Neujahr, Karfreitag, Ostermontag, Early May Bank Holiday (1. Montag im Mai), Spring Bank Holiday (letzter
-    // Montag im Mai), Summer Bank Holiday (letzter Montag im August), Weihnachten und Boxing Day; fallen Neujahr, Weihnachten
-    // oder Boxing Day auf ein Wochenende, gilt der naechste freie Werktag.
+    // London: New Year, Good Friday, Easter Monday, Early May Bank Holiday (1st Monday in May), Spring Bank Holiday (last
+    // Monday in May), Summer Bank Holiday (last Monday in August), Christmas and Boxing Day; if New Year, Christmas
+    // or Boxing Day fall on a weekend, the next free working day applies.
     fun feiertagGb(d: LocalDate): Boolean {
         val j = d.year
         val o = ostern(j)
@@ -206,8 +208,8 @@ object Boersenzeiten {
         return d == werktag(LocalDate.of(j, 1, 1)) || d == weihnacht || d == boxing
     }
 
-    // Tokio: 1. bis 3. Januar und 31. Dezember (Boersenschluss), dazu die Nationalfeiertage mit Ersatztag nach einem Sonntag
-    // und dem Werktag zwischen zwei Feiertagen.
+    // Tokyo: 1 to 3 January and 31 December (exchange closed), plus the national holidays with a substitute day after a Sunday
+    // and the working day between two holidays.
     fun feiertagJp(d: LocalDate): Boolean {
         if ((d.monthValue == 1 && d.dayOfMonth <= 3) || (d.monthValue == 12 && d.dayOfMonth == 31)) return true
         return d in nationalJp(d.year)
@@ -241,7 +243,7 @@ object Boersenzeiten {
         return alle
     }
 
-    // Boersenfeiertag nach Land; false, wo keine Regeln im Code stehen.
+    // Market holiday by country; false where the code has no rules.
     fun feiertag(land: String, d: LocalDate): Boolean = when (land) {
         "US" -> feiertagUs(d)
         "DE" -> feiertagDe(d)
@@ -251,7 +253,7 @@ object Boersenzeiten {
         else -> false
     }
 
-    // wechsel: bei offener Boerse das Ende der Sitzung, sonst der naechste Beginn
+    // wechsel: with the exchange open, the end of the session, otherwise the next start
     class Status(val offen: Boolean, val wechsel: ZonedDateTime)
 
     fun status(land: String, jetzt: Instant): Status? {
@@ -272,7 +274,7 @@ object Boersenzeiten {
 
     fun offen(land: String, jetzt: Instant): Boolean? = status(land, jetzt)?.offen
 
-    // Zeitpunkt in der Zeitzone des Nutzers: "17:30" am selben Tag, sonst mit Wochentag "Mo 09:00".
+    // Point in time in the user's time zone: "17:30" on the same day, otherwise with weekday "Mo 09:00".
     fun kurz(wechsel: ZonedDateTime, nutzer: ZoneId, jetzt: Instant, sprache: Locale): String {
         val z = wechsel.withZoneSameInstant(nutzer)
         val heute = jetzt.atZone(nutzer).toLocalDate()
@@ -282,15 +284,15 @@ object Boersenzeiten {
         return "$tag $uhr"
     }
 
-    // Sitzungen als Text in Ortszeit der Boerse, etwa "9:00 bis 11:30 und 12:30 bis 15:30"
+    // Sessions as text in exchange local time, such as "9:00 bis 11:30 und 12:30 bis 15:30"
     fun zeiten(b: Handel, und: String, bis: String, datum: LocalDate = LocalDate.now(b.zone)): String {
         fun f(x: LocalTime) = "${x.hour}:${"%02d".format(x.minute)}"
         return b.sitzungenAm(datum).joinToString(" $und ") { "${f(it.first)} $bis ${f(it.second)}" }
     }
 
-    // ---- Sonnenstand (einfache Naeherung nach NOAA), fuer die Nachtseite des Globus
+    // ---- Position of the sun (simple approximation after NOAA), for the night side of the globe
 
-    // Punkt, an dem die Sonne im Zenit steht, in Grad
+    // Point where the sun is at the zenith, in degrees
     class Sonne(val breite: Double, val laenge: Double)
 
     fun sonne(jetzt: Instant): Sonne {
@@ -306,12 +308,12 @@ object Boersenzeiten {
         return Sonne(Math.toDegrees(deklination), lon)
     }
 
-    // Nachtseite als Flaeche auf dem Bild: die sichtbare Haelfte der Tag-Nacht-Grenze (Ellipse) und der Rand der Kugel auf
-    // der Nachtseite. Gleiche Bildpunkte wie GlobusAnsicht. false, wenn auf der sichtbaren Seite keine Nacht ist.
+    // Night side as an area on the image: the visible half of the day-night boundary (ellipse) and the edge of the sphere on
+    // the night side. Same pixel coordinates as GlobusAnsicht. false if there is no night on the visible side.
     fun nacht(s: Sonne, a: GlobusAnsicht, pfad: GlobusPfad): Boolean {
         val la = Math.toRadians(-s.breite); val lo = Math.toRadians(s.laenge + 180.0)
         val wx = cos(la) * cos(lo); val wy = cos(la) * sin(lo); val wz = sin(la)
-        // Achse der Nacht in Bildkoordinaten (x rechts, y oben, z zum Betrachter)
+        // Axis of the night in image coordinates (x right, y up, z toward the viewer)
         val ax = (a.rx * wx + a.ry * wy).toDouble()
         val ay = (a.ux * wx + a.uy * wy + a.uz * wz).toDouble()
         val az = (a.fx * wx + a.fy * wy + a.fz * wz).toDouble()

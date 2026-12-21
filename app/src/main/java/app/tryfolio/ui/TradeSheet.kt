@@ -53,9 +53,9 @@ import kotlin.math.floor
 private enum class TradeStep { INPUT, REVIEW }
 private enum class Editing { AMOUNT, LIMIT, TRAIL, ZIEL }
 
-// Ordermaske in zwei Schritten: erst Betrag oder Stueckzahl, Ordertyp und bei Limit und Stop die Gueltigkeit,
-// dann die Uebersicht mit Gegenwert, Fremdkostenpauschale, Handelsplatz und bei Hebelprodukten Produktkosten und
-// Risikohinweis. Ausserhalb der Handelszeiten sind Market-Orders gesperrt.
+// Order form in two steps: first amount or share count, order type and, for limit and stop, the validity,
+// then the overview with equivalent value, external cost flat fee, trading venue and, for leveraged products, product costs and
+// risk warning. Outside trading hours market orders are blocked.
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TradeSheet(
@@ -70,47 +70,47 @@ fun TradeSheet(
     startMenge: Int = 0,
     marketOpen: Boolean = true,
     hoursHint: String = "",
-    // [0.81] Kurs ohne laufende Notierung (nur Schluss, aus einer Ersatzquelle): ausdruecklicher Hinweis im Ticket, leer = laufender Kurs
+    // [0.81] Price without a running quote (close only, from a fallback source): explicit note in the ticket, empty = running price
     kursHinweis: String = "",
-    // Uhrzeit der naechsten Oeffnung in Ortszeit der Boerse (leer = unbekannt), fuer den Satz zur Limit-Order
+    // Time of the next opening in the exchange's local time (empty = unknown), for the sentence on the limit order
     oeffnetUm: String = "",
-    // Einheit der Menge statt „Stk.“, etwa die Waehrung bei einem Devisenpaar („USD“); null = Stueck
+    // Unit of the quantity instead of „Stk.“, such as the currency of a currency pair („USD“); null = units
     einheit: String? = null,
-    // Kurs der Zeile oben und Brief-/Geldkurs; bei einem Devisenpaar der Wechselkurs statt Euro je Einheit
+    // Price of the row above and ask/bid price; for a currency pair the exchange rate instead of euros per unit
     kursText: (Double) -> String = { Fmt.priceEuro(it) },
-    // Letzter gemerkter Kurs mit Stand (ganzer Satz), wenn kein frischer Kurs da ist; leer = nichts gemerkt
+    // Last remembered price with its date (full sentence) if there is no fresh price; empty = nothing remembered
     kursAlt: String = "",
-    // Gilt der Kurs jetzt (echte Uhr, dieselbe Regel wie auf der Seite: Trading.isQuoteFresh)? Das Blatt fragt beim Zeichnen, alle paar
-    // Sekunden und beim Absenden neu; ein Kurs, der beim Oeffnen frisch war, altert auch bei offenem Blatt
+    // Is the price valid now (real clock, the same rule as on the page: Trading.isQuoteFresh)? The sheet asks again when drawing, every few
+    // seconds and on submit; a price that was fresh on opening also ages while the sheet is open
     kursDa: () -> Boolean = { true },
     allowOrders: Boolean = true,
     onDismiss: () -> Unit,
     onMarket: (qty: Double, note: String) -> Boolean,
     onLimit: (qty: Double, limit: Double, type: OrderType, validity: Validity, note: String, trailPct: Double) -> Boolean,
-    // Seit 5.91: Anlage-These beim Kauf (theseErlaubt) und Warnungen der eigenen Depotregeln. regelWarnungen bekommt
-    // Gegenwert und Obergrenze aus der These; onGekauft meldet nach einem Kauf die These und ob eine Regel verletzt war.
+    // Since 5.91: investment thesis on purchase (theseErlaubt) and warnings of one's own portfolio rules. regelWarnungen gets
+    // equivalent value and cap from the thesis; onGekauft reports the thesis after a purchase and whether a rule was violated.
     theseErlaubt: Boolean = false,
     regelWarnungen: (gegenwert: Double, obergrenze: Double) -> List<String> = { _, _ -> emptyList() },
     onGekauft: (these: Anlagethese.Eingabe?, regelbruch: Boolean) -> Unit = { _, _ -> },
-    // Seit 0.77: Aktien, die verkaufte Calls decken; sie lassen sich nicht verkaufen.
+    // Since 0.77: shares covering sold calls; they cannot be sold.
     gebunden: Double = 0.0,
-    // [0.81] Guthaben, das offene Kauforders reservieren und verkaufte Optionen binden: erklaert den Abstand zwischen Guthaben und Verfuegbar
+    // [0.81] Balance that open buy orders reserve and sold options tie up: explains the gap between balance and Verfuegbar (available)
     reserviert: Double = 0.0,
     gebundenGeld: Double = 0.0,
-    // Seit 0.78: Stueckzahl vorbelegt (auch Bruchteile) und Stoppkurs, der nach einem Kauf zum Marktpreis als
-    // Stopp-Verkauf ueber dieselben Stuecke aufgegeben wird (aus der Positionsgroesse); ATR ueber 20 Tage in Prozent des
-    // Kurses fuer den Abstand eines Trailing-Stopps (0 = unbekannt); Stopp-Verkauf mit verknuepftem Ziel (null = ohne).
+    // Since 0.78: share count prefilled (also fractions) and stop price which, after a market purchase, is placed as a
+    // stop sell over the same units (from the position size); ATR over 20 days in percent of the
+    // price for the distance of a trailing stop (0 = unknown); stop sell with linked target (null = without).
     startStueck: Double = 0.0,
     stoppDanach: Double = 0.0,
     onStoppDanach: (qty: Double) -> Unit = {},
     atrPct: Double = 0.0,
     onStoppMitZiel: ((qty: Double, stopp: Double, ziel: Double, validity: Validity, note: String) -> Boolean)? = null,
-    // Seit 0.78: Ziel zum Stopp nach dem Kauf (0 = ohne) und Warnungen der eigenen Risikoregeln zu Kurs, Stueckzahl,
-    // Stopp und Ziel des Kaufs (0 = nicht gesetzt).
+    // Since 0.78: target for the stop after the purchase (0 = without) and warnings of one's own risk rules on price, share count,
+    // stop and target of the purchase (0 = not set).
     zielDanach: Double = 0.0,
     risikoWarnungen: (kurs: Double, stueck: Double, stopp: Double, ziel: Double) -> List<String> = { _, _, _, _ -> emptyList() },
-    // Vorher-Nachher-Zeilen in der Uebersicht (Anteil am Depot, Rendite, Branche, Land, beim Verkauf Gewinn und Steuer): Zustand des Depots
-    // und Schluessel und Symbol der Position (bei einem Hebelprodukt Produktkennung und Basiswert); null = ohne diese Zeilen
+    // Before/after rows in the overview (share of portfolio, return, industry, country, on a sale gain and tax): state of the portfolio
+    // and key and symbol of the position (for a leveraged product the product identifier and underlying); null = without these rows
     vorschauState: app.tryfolio.AppState? = null,
     vorschauKey: String = "",
     vorschauSymbol: String = "",
@@ -122,7 +122,7 @@ fun TradeSheet(
     val accent = MaterialTheme.colorScheme.onSurface
 
     var step by rememberSaveable { mutableStateOf(TradeStep.INPUT) }
-    // Ist die Boerse zu und gehen Orders, ist Limit vorgewaehlt (zum Marktpreis geht dann nichts); die Menge kommt zuerst
+    // If the exchange is closed and orders are possible, limit is preselected (at market price nothing works then); the quantity comes first
     val limitStart = !marketOpen && allowOrders
     var byAmount by rememberSaveable { mutableStateOf(side == Side.BUY && allowFractional && startStueck <= 0 && !limitStart) }
     var input by rememberSaveable {
@@ -137,24 +137,24 @@ fun TradeSheet(
     var limitInput by rememberSaveable { mutableStateOf("") }
     var trailInput by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(Editing.AMOUNT) }
-    // „Alles“ verkauft den genauen Bestand; im Feld steht die gerundete Menge
+    // „Alles“ sells the exact holding; the field shows the rounded quantity
     var alles by rememberSaveable { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
     var submitError by remember { mutableStateOf<String?>(null) }
-    // Anlage-These (seit 5.91): Kaufgrund, Ausstieg, Obergrenze in Prozent, Prueftermin in Monaten (0 = keiner)
+    // Investment thesis (since 5.91): reason to buy, exit, cap in percent, review date in months (0 = none)
     var theseOffen by rememberSaveable { mutableStateOf(false) }
     var grund by rememberSaveable { mutableStateOf("") }
     var ausstieg by rememberSaveable { mutableStateOf("") }
     var obergrenze by rememberSaveable { mutableStateOf(0.0) }
     var pruefMonate by rememberSaveable { mutableStateOf(3) }
 
-    // Betraege tippt man in der Anzeigewaehrung; Limit, Stopp, Ziel und Betrag gehen in Euro in die Rechnung
+    // Amounts are typed in the display currency; limit, stop, target and amount go into the calculation in euros
     val jeEuro = Fmt.anzeigeJeEuro
     val limitValue = Fmt.ausEingabe(parseAmount(limitInput))
     val trailValue = parseAmount(trailInput)
     val zielValue = Fmt.ausEingabe(parseAmount(zielInput))
-    // [7b] Devisenpaar in der Anzeigewaehrung der Fremdwaehrung: der getippte Betrag ist genau diese Menge (1.000 $ = 1.000 USD);
-    // der Euro-Gegenwert folgt dem Kurs des Paars, nicht dem Anzeigekurs (sonst weicht die Menge um den Spread ab)
+    // [7b] Currency pair in the display currency of the foreign currency: the typed amount is exactly this quantity (1.000 $ = 1.000 USD);
+    // the euro equivalent follows the pair's rate, not the display rate (otherwise the quantity deviates by the spread)
     val paarInEinheit = einheit != null && Fmt.anzeigeWaehrung == einheit
     val qty = remember(input, byAmount, price, allowFractional, jeEuro, alles, verkaeuflich, paarInEinheit) {
         val v = parseAmount(input)
@@ -166,7 +166,7 @@ fun TradeSheet(
             else -> v
         }
     }
-    // Menge in Stueck, bei einem Devisenpaar als Betrag der Fremdwaehrung mit zwei Nachkommastellen
+    // Quantity in units, for a currency pair as an amount of the foreign currency with two decimal places
     fun menge(q: Double): String = if (einheit != null) Fmt.num(q, 2) else Fmt.qty(q)
     val isTrailing = orderType == OrderType.TRAILING_STOP
     val initialStop = if (isTrailing && trailValue > 0) (if (side == Side.SELL) price * (1 - trailValue / 100) else price * (1 + trailValue / 100)) else 0.0
@@ -174,26 +174,26 @@ fun TradeSheet(
     val total = qty * estimate
     val enough = if (side == Side.BUY) total + 1.0 <= cash + 1e-9
         else qty <= verkaeuflich + 1e-9 && cash + total >= 1.0
-    // Ein Stopp auf der falschen Seite des Kurses loeste sofort aus: Verkauf nur darunter, Kauf nur darueber.
+    // A stop on the wrong side of the price would trigger immediately: sell only below, buy only above.
     val stopOk = orderType != OrderType.STOP || !(limitValue > 0) || (if (side == Side.SELL) limitValue < price else limitValue > price)
     val limitOk = when (orderType) {
         OrderType.MARKET -> true
         OrderType.TRAILING_STOP -> trailValue.isFinite() && trailValue > 0 && trailValue <= 50
         else -> limitValue.isFinite() && limitValue > 0 && stopOk
     }
-    // Limit weit auf der ungünstigen Seite: Kauf deutlich über dem Briefkurs, Verkauf deutlich unter dem Geldkurs
+    // Limit far on the unfavorable side: buy clearly above the ask price, sell clearly below the bid price
     val limitAbw = if (orderType == OrderType.LIMIT && kursOk) Runde2Logik.limitAbweichung(side == Side.BUY, limitValue, price) else null
     val limitWartet = if (orderType == OrderType.LIMIT && kursOk) Runde2Logik.limitWartet(side == Side.BUY, limitValue, price) else null
     val quantityOk = qty.isFinite() && qty > 0 && (allowFractional || qty == floor(qty))
     val hoursOk = marketOpen || orderType != OrderType.MARKET
-    // Ziel: Limit-Verkauf ueber dem Kurs, verknuepft mit dem Stopp-Verkauf; leer = ohne Ziel
+    // Target: limit sell above the price, linked to the stop sell; empty = without target
     val zielMoeglich = side == Side.SELL && orderType == OrderType.STOP && onStoppMitZiel != null
     val mitZiel = zielMoeglich && zielValue.isFinite() && zielValue > 0
     val zielOk = !mitZiel || zielValue > price
-    // Stopp nach dem Kauf gibt es nur zum Marktpreis: erst dann liegen die Stuecke im Depot
+    // A stop after the purchase exists only at market price: only then are the units in the portfolio
     val mitStoppDanach = side == Side.BUY && orderType == OrderType.MARKET && stoppDanach > 0 && stoppDanach < price
     val mitZielDanach = mitStoppDanach && zielDanach > price
-    // Chance zu Risiko: beim Kauf mit Stopp und Ziel danach, beim Stopp-Verkauf mit Ziel gegen den aktuellen Kurs
+    // Reward to risk: on a purchase with stop and target afterwards, on a stop sell with target against the current price
     val chanceRisiko = when {
         mitZielDanach -> Risikoregeln.chanceRisiko(price, stoppDanach, zielDanach)
         mitZiel && zielOk -> Risikoregeln.chanceRisiko(price, limitValue, zielValue)
@@ -207,7 +207,7 @@ fun TradeSheet(
     fun selectType(type: OrderType) {
         if (type != OrderType.MARKET && byAmount) { byAmount = false; input = "" }
         orderType = type
-        // Ohne Menge zuerst die Menge tippen: die grosse Zahl ist sonst der Preis, obwohl die Menge fehlt
+        // Without a quantity, type the quantity first: otherwise the large number is the price although the quantity is missing
         editing = when {
             type == OrderType.MARKET || !(qty > 0 && qty.isFinite()) -> Editing.AMOUNT
             type == OrderType.TRAILING_STOP -> Editing.TRAIL
@@ -224,8 +224,8 @@ fun TradeSheet(
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
         dragHandle = null,
     ) {
-        // Der Knopf „Weiter“ mit Hinweisen steht fest unter dem scrollenden Teil: er bleibt im Bild, und das Ziffernfeld rutscht
-        // nicht, wenn ein Hinweis zum Limit erscheint (878)
+        // The button „Weiter“ with notes is fixed below the scrolling part: it stays in view, and the number pad does not
+        // shift when a note on the limit appears (878)
         var fuss: (@Composable () -> Unit)? = null
         Column(Modifier.imePadding()) {
         Column(Modifier.weight(1f, fill = false).then(Modifier.grundScroll(rememberScrollState())).padding(horizontal = 20.dp).padding(top = 18.dp, bottom = if (step == TradeStep.INPUT) 8.dp else 24.dp)) {
@@ -263,7 +263,7 @@ fun TradeSheet(
                         textAlign = TextAlign.Center,
                     )
                 }
-                // Beim Eingeben von Limit, Stopp oder Abstand bleibt die Menge sichtbar; ein Tipp wechselt zu ihr zurueck
+                // While entering limit, stop or distance the quantity stays visible; a tap switches back to it
                 if (editing != Editing.AMOUNT) {
                     Text(
                         Verstaendnis081Texte.t("tk.menge", if (qty > 0 && qty.isFinite()) menge(qty) else "0"),
@@ -286,7 +286,7 @@ fun TradeSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                // Devisenpaar: was getauscht wird
+                // Currency pair: what is exchanged
                 if (einheit != null) Text(
                     Runde2Texte.t(if (side == Side.BUY) "fx.tauschKauf" else "fx.tauschVerkauf", einheit),
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -295,7 +295,7 @@ fun TradeSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                // Stueck bei Derivaten: worauf sich ein Stueck bezieht (nicht bei Faktoren, deren Verhaeltnis anders gelesen wird)
+                // Units for derivatives: what one unit refers to (not for factor products, whose ratio is read differently)
                 if (derivative != null && !derivative.kind.isFactor && derivative.ratio > 0) {
                     Text(
                         ratioText(derivative.ratio).let { r -> if (r == "1") app.tryfolio.i18n.Runde9aTexte.t("dv.stueck1") else app.tryfolio.i18n.Runde9aTexte.t("dv.stueck", r) },
@@ -358,7 +358,7 @@ fun TradeSheet(
                     }
                     if (isTrailing && trailValue > 0) KeyValueRow(S.initialStop, Fmt.priceEuro(initialStop))
                     if (isTrailing) {
-                        // Abstand aus der ATR vorbelegen; die Order bleibt in Prozent
+                        // Prefill the distance from the ATR; the order stays in percent
                         val stufen = AtrAbstand.FAKTOREN.mapNotNull { f -> AtrAbstand.abstand(atrPct, f, AtrAbstand.MAX_PROZENT)?.let { f to it } }
                         if (stufen.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
@@ -414,7 +414,7 @@ fun TradeSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (orderType == OrderType.MARKET) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    // Warum nur Limit geht und wann die Order laeuft
+                    // Why only limit works and when the order runs
                     if (allowOrders) Text(
                         if (oeffnetUm.isBlank()) Runde2Texte.t("tk.zuOhne") else Runde2Texte.t("tk.zu", oeffnetUm),
                         modifier = Modifier.padding(top = 4.dp),
@@ -451,7 +451,7 @@ fun TradeSheet(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                // Ist der Knopf grau, weil etwas fehlt, steht hier was (Guthaben, Bestand, Zeiten und Stopps melden sich selbst)
+                // If the button is gray because something is missing, it says here what (balance, holdings, times and stops report themselves)
                 val fehlt: String? = when {
                     canContinue -> null
                     price <= 0 || (!kursOk && orderType != OrderType.LIMIT) -> app.tryfolio.i18n.Runde10cTexte.t("tk.ohneKurs")
@@ -463,7 +463,7 @@ fun TradeSheet(
                 }
                 fuss = {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 24.dp)) {
-                        // Ziffernblock im festen Fuss: bleibt mit Hinweiszeilen darunter immer ganz sichtbar
+                        // Number pad in the fixed footer: always stays fully visible with note lines below
                         Column(Modifier.padding(bottom = 10.dp)) {
                             Keypad(
                                 allowDecimal = editing != Editing.AMOUNT || allowFractional,
@@ -488,7 +488,7 @@ fun TradeSheet(
                                 },
                             )
                         }
-                        // Limit ohne aktuellen Kurs: erlaubt, aber ohne Warnung zum Kurs und mit dem Hinweis, wann sie geprueft wird
+                        // Limit without a current price: allowed, but without a warning about the price and with the note on when it will be checked
                         if (!kursOk && orderType == OrderType.LIMIT) Text(
                             Runde15Texte.t("lim.ohneKurs"), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -505,7 +505,7 @@ fun TradeSheet(
                     }
                 }
             } else {
-                // Uebersicht
+                // Overview
                 Text(
                     if (einheit != null) "${menge(qty)} $einheit" else if (orderType == OrderType.MARKET) Fmt.euro(total) else "${Fmt.qty(qty)} ${S.pieces}",
                     style = MaterialTheme.typography.displayMedium,
@@ -514,7 +514,7 @@ fun TradeSheet(
                 )
                 Spacer(Modifier.height(14.dp))
                 KeyValueRow(S.tradeType, if (einheit != null) sideLabel else S.tradeTypeValue(sideLabel, orderType))
-                // [0.81] Devisenpaar: sagen, was getauscht wird (was man bekommt, was man dafuer gibt, zu welchem Kurs) statt "Anzahl 999,85 USD"
+                // [0.81] Currency pair: say what is exchanged (what you get, what you give for it, at what rate) instead of "Anzahl 999,85 USD"
                 KeyValueRow(
                     when {
                         einheit == null -> S.piecesLabel
@@ -536,18 +536,18 @@ fun TradeSheet(
                 }
                 if (einheit != null) KeyValueRow(
                     Runde4Texte.t(if (side == Side.BUY) "fx.zahlst" else "fx.bekommst"), Fmt.euroFest(total),
-                    // In einer anderen Anzeigewaehrung steht daneben, was der Betrag dort ist
-                    // (nicht in der Fremdwaehrung des Paars: dort stuende ein zweiter, um den Spread abweichender Betrag)
+                    // In a different display currency, what the amount is there is shown next to it
+                    // (not in the pair's foreign currency: a second amount deviating by the spread would be shown there)
                     hint = if (Fmt.anzeigeWaehrung != "EUR" && !paarInEinheit) Fmt.euro(total) else null,
                 )
                 else KeyValueRow(
                     if (orderType == OrderType.MARKET) S.counterValue else S.estCounterValue, Fmt.euro(total),
-                    // Bestens laeuft zum Kurs im Moment der Ausfuehrung, der vom Kurs der Vorschau abweichen kann
+                    // At best price executes at the price at the moment of execution, which can differ from the preview price
                     hint = if (orderType == OrderType.MARKET) (if (derivative != null && (derivative.kind.isKnockout || derivative.kind.isFactor)) app.tryfolio.i18n.Runde9aTexte.t("bestens.hebel") else app.tryfolio.i18n.Runde6Texte.t("bestens.abw")) else null,
                 )
-                // [0.81] Die feste Pauschale als Anteil am Gegenwert; der Handelsplatz sagt, was Bestpreis heisst
+                // [0.81] The fixed flat fee as a share of the equivalent value; the trading venue says what best price means
                 KeyValueRow(S.fee, Fmt.euro(1.0), hint = app.tryfolio.engine.Rest081Logik.gebuehrAnteil(1.0, total)?.let {
-                    // Unter 0,01 % stuende sonst "0,00 %": dann "unter 0,01 %"
+                    // Under 0.01 % it would otherwise show "0,00 %": then "unter 0,01 %"
                     if (app.tryfolio.engine.Rest081Logik.anteilKlein(it)) app.tryfolio.i18n.Leistung0912Texte.t("fee.klein", Fmt.pct(app.tryfolio.engine.Rest081Logik.ANTEIL_KLEIN, 2))
                     else app.tryfolio.i18n.Rest081Texte.t("fee.hint", Fmt.pct(it, if (it < 1.0) 2 else 1))
                 })
@@ -568,9 +568,9 @@ fun TradeSheet(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
                 }
-                // Beim Verkauf steht kein Guthaben danach: die Steuer auf den Gewinn faellt erst bei der Ausfuehrung an
+                // On a sale no balance afterwards is shown: the tax on the gain is only incurred at execution
                 if (side == Side.BUY) KeyValueRow(S.cashAfter, Fmt.euro(cash - total - 1.0))
-                // Vorher-Nachher: Anteil am Depot, Rendite, Branche und Land, beim Verkauf Gewinn und Steuer (ohne Schritt, nur Zeilen)
+                // Before/after: share of portfolio, return, industry and country, on a sale gain and tax (without a step, just rows)
                 if (vorschauState != null && vorschauKey.isNotBlank()) OrderVorschauZeilen(
                     vorschauState, vorschauKey, title, vorschauSymbol.ifBlank { vorschauKey }, derivative != null, side == Side.BUY,
                     qty, estimate, total, orderType == OrderType.MARKET, price,
@@ -581,7 +581,7 @@ fun TradeSheet(
                 )
                 limitAbw?.let { LimitWarnZeile(side == Side.BUY, it, Modifier.padding(top = 8.dp)) }
                 limitWartet?.let { LimitWartetZeile(side == Side.BUY, it, Fmt.priceEuro(limitValue), Modifier.padding(top = 8.dp)) }
-                // Eigene Regeln: nur Warnung, die Order bleibt moeglich
+                // Own rules: only a warning, the order stays possible
                 val warnungen = alleWarnungen()
                 if (warnungen.isNotEmpty()) {
                     Column(
@@ -644,7 +644,7 @@ fun TradeSheet(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                // Die Knoepfe stehen fest unter dem scrollenden Teil: bei offener Anlage-These blieben sie sonst unten angeschnitten (Runde 8b, 964)
+                // The buttons are fixed below the scrolling part: with an open investment thesis they would otherwise stay cut off at the bottom (round 8b, 964)
                 fuss = {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp)) {
                 submitError?.let { message ->
@@ -661,10 +661,10 @@ fun TradeSheet(
                         val these = if (side == Side.BUY && theseErlaubt && theseOffen && (grund.isNotBlank() || ausstieg.isNotBlank() || obergrenze > 0)) {
                             Anlagethese.Eingabe(grund, ausstieg, obergrenze, if (pruefMonate > 0) Anlagethese.vorschlag(System.currentTimeMillis(), pruefMonate) else 0L)
                         } else null
-                        // Ohne eigene Notiz steht der Kaufgrund im Handelstagebuch
+                        // Without an own note the reason to buy is in the trading journal
                         val notiz = note.trim().ifEmpty { these?.grund?.trim()?.take(120).orEmpty() }
                         val bruch = alleWarnungen().isNotEmpty()
-                        // Beim Absenden gilt die Uhr von jetzt: ein Kurs, der seit dem Oeffnen gealtert ist, traegt keine Order ausser einem Limit
+                        // On submit the clock of now applies: a price that has aged since opening carries no order except a limit
                         if (orderType != OrderType.LIMIT && !kursDa()) { submitError = Runde15Texte.t("ticket.keinKurs"); return@FloatingPill }
                         val success = if (orderType == OrderType.MARKET) onMarket(qty, notiz)
                         else if (mitZiel && onStoppMitZiel != null) onStoppMitZiel(qty, limitValue, zielValue, validity, notiz)
@@ -684,14 +684,14 @@ fun TradeSheet(
     }
 }
 
-// Chance zu Risiko mit der Trefferquote, ab der sich Gewinne und Verluste ausgleichen (0.78).
+// Reward to risk with the hit rate from which gains and losses break even (0.78).
 @Composable
 internal fun ChanceRisikoZeile(verhaeltnis: Double, modifier: Modifier = Modifier) {
     val quote = Risikoregeln.trefferquote(verhaeltnis) ?: return
     PunktText(S.ri("crvZeile", listOf(Fmt.num(verhaeltnis, 1), Fmt.pct(quote * 100.0, 0))), modifier = modifier)
 }
 
-// Warnzeile zu einem Limit weit neben dem Kurs (0.81): Kauf ueber dem Briefkurs, Verkauf unter dem Geldkurs.
+// Warning line for a limit far from the price (0.81): buy above the ask price, sell below the bid price.
 @Composable
 internal fun LimitWarnZeile(kauf: Boolean, prozent: Double, modifier: Modifier = Modifier) {
     Text(
@@ -703,7 +703,7 @@ internal fun LimitWarnZeile(kauf: Boolean, prozent: Double, modifier: Modifier =
     )
 }
 
-// Limit weit auf der passiven Seite: kein Fehler, aber die Order laeuft erst, wenn der Kurs das Limit erreicht
+// Limit far on the passive side: not an error, but the order only runs once the price reaches the limit
 @Composable
 internal fun LimitWartetZeile(kauf: Boolean, prozent: Double, limit: String, modifier: Modifier = Modifier) {
     Text(

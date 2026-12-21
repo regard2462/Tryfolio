@@ -23,11 +23,11 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-// Nachrichten und Berichte (0.88): Auto-Discovery eigener Feeds, Promo-Muster, Frische-Regel, Deutung der Bewegungen im
-// Rueckblick, Prognosemaerkte je Wert, Morgenbericht und Wochenvorschau, Bot-Pruefung, Werbesperre, Stufenansicht.
+// News and reports (0.88): auto-discovery of own feeds, promo patterns, freshness rule, interpretation of the moves in the
+// review, prediction markets per security, morning report and week preview, bot check, ad block, stage view.
 class NachrichtenNeuTest {
 
-    // ---------------------------------------------------------------- Auto-Discovery
+    // ---------------------------------------------------------------- Auto-discovery
 
     private val SEITE = """<html><head>
         <link rel="stylesheet" href="/a.css">
@@ -44,9 +44,9 @@ class NachrichtenNeuTest {
         assertEquals("https://www.example.com/blog/feed.xml", k[0])
         assertEquals("https://feeds.example.org/zweiter", k[1])
         assertEquals("https://cdn.example.net/extern.xml", k[2])
-        // Anderer Rechner nur mit https, das Verweis-Ziel mit http fehlt
+        // Other host only with https, the link target with http is missing
         assertFalse(k.any { it.startsWith("http://fremd") })
-        // Danach feste Pfade auf dem Rechner der Seite, hoechstens sechs
+        // Then fixed paths on the page's host, at most six
         assertEquals(EigenerFeed.MAX_KANDIDATEN, k.size)
         assertEquals("https://www.example.com/feed/", k[3])
         assertEquals(k.size, k.map { it.lowercase() }.toSet().size)
@@ -55,7 +55,7 @@ class NachrichtenNeuTest {
     @Test
     fun discoveryOhneVerweiseNutztNurFestePfade() {
         val k = EigenerFeed.kandidaten("https://blog.example.com", "<html><body>nichts</body></html>")
-        // /feed/ und /feed sind dieselbe Adresse (ohne Schraegstrich am Ende), sie zaehlen einmal
+        // /feed/ and /feed are the same address (without trailing slash), they count once
         assertEquals(5, k.size)
         assertTrue(k.all { it.startsWith("https://blog.example.com/") })
         assertEquals("https://blog.example.com/feed/", k.first())
@@ -64,10 +64,10 @@ class NachrichtenNeuTest {
     @Test
     fun discoveryLaesstUngueltigesWeg() {
         assertTrue(EigenerFeed.kandidaten("javascript:alert(1)", SEITE).isEmpty())
-        // Zugangsdaten im Verweis: Adresse wird verworfen
+        // Credentials in the link: address is discarded
         val html = """<link rel="alternate" type="application/rss+xml" href="https://u:p@example.com/feed">"""
         assertTrue(EigenerFeed.kandidaten("https://example.com", html).none { it.contains("@") })
-        // Verweis auf die Seite selbst zaehlt nicht doppelt
+        // A link to the page itself does not count twice
         val selbst = """<link rel="alternate" type="application/rss+xml" href="https://example.com/">"""
         assertTrue(EigenerFeed.kandidaten("https://www.example.com/", selbst).none { it == "https://example.com/" })
     }
@@ -116,7 +116,7 @@ class NachrichtenNeuTest {
         assertEquals("https://blog.example.com/feed/", p.adresse)
         assertEquals(2, p.anzahl)
         assertEquals("Mein Blog", p.titel)
-        // Erst die Eingabe, dann der Verweis (404 stoppt nicht), dann der erste feste Pfad
+        // First the input, then the link (404 does not stop), then the first fixed path
         assertEquals(listOf("https://blog.example.com/", "https://blog.example.com/abo.xml", "https://blog.example.com/feed/"), besucht)
     }
 
@@ -132,7 +132,7 @@ class NachrichtenNeuTest {
         val p = NewsRepository(api).pruefenFeed("https://gesperrt.example.com/")
         assertFalse(p.feed)
         assertEquals(403, p.status)
-        // Nur die Eingabe wird abgerufen, kein Kandidat (die Leitung darf dieselbe Adresse selbst wiederholen)
+        // Only the input is fetched, no candidate (the connection may repeat the same address itself)
         assertEquals(setOf("https://gesperrt.example.com/"), besucht.toSet())
     }
 
@@ -144,7 +144,7 @@ class NachrichtenNeuTest {
         assertNull(p.adresse)
     }
 
-    // ---------------------------------------------------------------- Promo-Muster
+    // ---------------------------------------------------------------- Promo patterns
 
     private fun e(titel: String, herausgeber: String = "") = Rss.Eintrag(titel, "https://x.example/$titel", 0L, herausgeber = herausgeber, quelle = herausgeber)
 
@@ -162,7 +162,7 @@ class NachrichtenNeuTest {
 
     @Test
     fun promoMusterLassenEchteMeldungenStehen() {
-        // Diese echten Meldungen gelten nie als Promo
+        // These real items never count as promo
         for (t in listOf("Rentenmarkt: Anleihen geben nach", "Rentenfonds ziehen Milliarden an", "CEO retires after 20 years at Siemens",
             "UnitedHealth cuts Medicare Advantage outlook", "Visa and Mastercard reach settlement over credit card fees", "Nvidia invested $5 billion in Intel")) {
             assertNull(t, PromoMuster.treffer(t))
@@ -176,12 +176,12 @@ class NachrichtenNeuTest {
         assertEquals(PromoMuster.Gruppe.VERBRAUCHER, PromoMuster.treffer("Best savings accounts this week", "Reuters"))
         assertTrue(PromoMuster.leitmedium("www.ft.com"))
         assertFalse(PromoMuster.leitmedium("fool.com"))
-        // Die bestehenden Regeln bleiben auch fuer Leitmedien: Kursziel, Sport
+        // The existing rules remain for leading media too: price target, sport
         assertEquals("Ratgeber", Wichtig.ausgeschlossen(e("Analyst hebt Kursziel auf 200 Dollar", "Reuters")))
         assertEquals("Unterhaltung", Wichtig.ausgeschlossen(e("Bayern München gewinnt gegen Borussia Dortmund", "Reuters")))
     }
 
-    // ---------------------------------------------------------------- Frische-Regel
+    // ---------------------------------------------------------------- Freshness rule
 
     private val NY = ZoneId.of("America/New_York")
     private fun ms(z: ZonedDateTime) = z.toInstant().toEpochMilli()
@@ -189,13 +189,13 @@ class NachrichtenNeuTest {
 
     @Test
     fun frischeRegelSechzehnStunden() {
-        val kurs = ny(2026, 12, 9, 16, 0) // Mittwoch, Schluss
+        val kurs = ny(2026, 12, 9, 16, 0) // Wednesday, close
         assertTrue(BewegungenStand.aktuell(kurs, kurs + 15 * 3_600_000L))
         assertTrue(BewegungenStand.aktuell(kurs, kurs + BewegungenStand.AKTUELL_MS))
         assertFalse(BewegungenStand.aktuell(kurs, kurs + BewegungenStand.AKTUELL_MS + 60_000L))
-        // Mittwochskurs am Freitag: nicht mehr, auch kein Uebertrag
+        // Wednesday price on Friday: not any more, no carry-over either
         assertFalse(BewegungenStand.aktuell(kurs, ny(2026, 12, 11, 8, 30)))
-        // Kein Kurs oder Kurs aus der Zukunft
+        // No price or price from the future
         assertFalse(BewegungenStand.aktuell(0L, kurs))
         assertFalse(BewegungenStand.aktuell(kurs + 10 * 60_000L, kurs))
         assertTrue(BewegungenStand.aktuell(kurs + 2 * 60_000L, kurs))
@@ -206,27 +206,27 @@ class NachrichtenNeuTest {
         val freitag = ny(2026, 12, 11, 16, 0)
         assertTrue(BewegungenStand.aktuell(freitag, ny(2026, 12, 12, 12, 0)))
         assertTrue(BewegungenStand.aktuell(freitag, ny(2026, 12, 13, 18, 0)))
-        // Montag bis 4 Uhr New Yorker Zeit, danach nicht mehr
+        // Monday until 4 a.m. New York time, not after that
         assertTrue(BewegungenStand.aktuell(freitag, ny(2026, 12, 14, 3, 59)))
         assertFalse(BewegungenStand.aktuell(freitag, ny(2026, 12, 14, 4, 0)))
-        // Donnerstagskurs am Sonntag gilt nicht
+        // Thursday price on Sunday does not apply
         assertFalse(BewegungenStand.aktuell(ny(2026, 12, 10, 16, 0), ny(2026, 12, 13, 12, 0)))
     }
 
     @Test
     fun frischeRegelAmFeiertagsMontagBleibtDerAeussereRahmen() {
-        // aktuell sagt nur, ob die Bewegung die von jetzt ist; die Listen nutzen weiter frisch (fuenf Tage), damit sie am Feiertag nicht leer sind
+        // aktuell only says whether the move is the one of now; the lists keep using frisch (five days) so they are not empty on holidays
         val freitag = ny(2026, 1, 16, 16, 0)
         val montagFeiertag = ny(2026, 1, 19, 10, 0)
         assertFalse(BewegungenStand.aktuell(freitag, montagFeiertag))
         assertTrue(montagFeiertag - freitag <= BewegungenStand.MAX_ALTER_MS)
     }
 
-    // ---------------------------------------------------------------- Deutung der Bewegungen
+    // ---------------------------------------------------------------- Interpretation of the moves
 
     @Test
     fun sigmaBrauchtGenugDatenUndSchwankung() {
-        // 40 Tage mit abwechselnd +1 % und -1 %: Streuung 1 %
+        // 40 days with alternating +1 % and -1 %: standard deviation 1 %
         val davor = List(40) { if (it % 2 == 0) 0.01 else -0.01 }
         assertEquals(3.0, BewegungsDeutung.sigma(3.0, davor)!!, 1e-9)
         assertEquals(3.0, BewegungsDeutung.sigma(-3.0, davor)!!, 1e-9)
@@ -281,17 +281,17 @@ class NachrichtenNeuTest {
         )
         assertEquals(3.4, r.bewegungen.first { it.symbol == "AAPL" }.sigma!!, 1e-9)
         assertNull(r.bewegungen.first { it.symbol == "X" }.sigma)
-        // Vorlaeufig zaehlt nur ein aktueller Kurs: kursZeit 1 ist uralt, beide fallen heraus
+        // Provisionally only a current price counts: kursZeit 1 is ancient, both drop out
         val v = Tagesrueckblick.erstellen(
             tag = 20_000L, jetzt = jetzt, markt = emptyList(), positionen = pos, nachrichten = emptyList(), vorlaeufig = true,
         )
         assertTrue(v.bewegungen.isEmpty())
-        // Mit frischem Kurs bleibt die Bewegung
+        // With a fresh price the move stays
         val frisch = pos.map { it.copy(kursZeit = jetzt - 3_600_000L) }
         assertEquals(2, Tagesrueckblick.erstellen(20_000L, jetzt, emptyList(), frisch, emptyList(), vorlaeufig = true).bewegungen.size)
     }
 
-    // ---------------------------------------------------------------- Prognosemaerkte je Wert
+    // ---------------------------------------------------------------- Prediction markets per security
 
     @Test
     fun prognoseWertOrdnetNachNameUndKuerzelZu() {
@@ -299,10 +299,10 @@ class NachrichtenNeuTest {
         assertTrue(PrognoseWert.passt("NVDA above \$200 on Friday?", "NVDA", "NVIDIA Corporation"))
         assertTrue(PrognoseWert.passt("Will \$NVDA beat earnings?", "NVDA", "NVIDIA Corporation"))
         assertFalse(PrognoseWert.passt("Will Intel close above 30?", "NVDA", "NVIDIA Corporation"))
-        // Ganzes Wort: Apple, nicht Pineapple
+        // Whole word: Apple, not Pineapple
         assertTrue(PrognoseWert.passt("Apple announces new iPhone?", "AAPL", "Apple Inc."))
         assertFalse(PrognoseWert.passt("Pineapple prices rise?", "AAPL", "Apple Inc."))
-        // Kurzes Kuerzel allein genuegt nicht, ein Alltagsname allein auch nicht
+        // A short ticker alone is not enough, neither is an everyday name alone
         assertFalse(PrognoseWert.passt("Will it rain on Monday ON?", "ON", "ON Semiconductor"))
         assertFalse(PrognoseWert.passt("Target date for the deal?", "TGT", "Target Corporation"))
         assertTrue(PrognoseWert.passt("Will \$TGT report higher sales?", "TGT", "Target Corporation"))
@@ -329,7 +329,7 @@ class NachrichtenNeuTest {
         assertEquals(listOf("1", "2"), w.map { it.id })
     }
 
-    // ---------------------------------------------------------------- Morgenbericht und Wochenvorschau
+    // ---------------------------------------------------------------- Morning report and week preview
 
     private fun zeit(t: LocalDate, h: Int, m: Int = 0) = ZonedDateTime.of(t, java.time.LocalTime.of(h, m), ZoneId.of("Europe/Berlin"))
 
@@ -376,7 +376,7 @@ class NachrichtenNeuTest {
         assertEquals(listOf("TU: US-Inflation"), w)
     }
 
-    // ---------------------------------------------------------------- Bot-Pruefung, Werbesperre, Stufen
+    // ---------------------------------------------------------------- Bot check, ad block, stages
 
     @Test
     fun botPruefungWirdNurErkannt() {
@@ -385,7 +385,7 @@ class NachrichtenNeuTest {
         assertFalse(Lesemodus.botPruefung(emptyList()))
         assertTrue(Lesemodus.botSeite("Just a moment...", "Checking your browser before accessing"))
         assertTrue(Lesemodus.botSeite("Access Denied", "x"))
-        // Ein langer Artikel mit einem dieser Woerter im Titel gilt nicht
+        // A long article with one of these words in the title does not count
         assertFalse(Lesemodus.botSeite("Security check at airports", "a".repeat(5000)))
         assertFalse(Lesemodus.botSeite("Fed hebt Zinsen", "kurz"))
     }
@@ -414,7 +414,7 @@ class NachrichtenNeuTest {
         assertEquals(QuellenStufe.Stufe.ANALYSEN, QuellenStufe.von(q.first { it.schluessel == "blog-damodaran" }))
     }
 
-    // ---------------------------------------------------------------- Themen und Texte
+    // ---------------------------------------------------------------- Topics and texts
 
     @Test
     fun themaBanken() {
@@ -432,7 +432,7 @@ class NachrichtenNeuTest {
             val en = Nachrichten0812Texte.text(false, k, "@1@", "@2@")
             assertTrue(k, de.isNotBlank() && en.isNotBlank())
             assertFalse(k, de.contains("{0}") || en.contains("{0}") || de.contains("{1}") || en.contains("{1}"))
-            // Gleiche Platzhalter in beiden Sprachen
+            // Same placeholders in both languages
             assertEquals(k, de.contains("@1@"), en.contains("@1@"))
             assertEquals(k, de.contains("@2@"), en.contains("@2@"))
         }

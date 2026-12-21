@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Gewinn je Segment, Ertragsqualitaet und Deckung der Ausschuettung (0.83). Ein Schluessel je Text,
-// Platzhalter {0}, {1}. Die Seite nimmt t(), der Bericht text() mit der Sprache des Berichts.
+// Texts on profit per segment, earnings quality and payout coverage (0.83). One key per text,
+// placeholders {0}, {1}. The page takes t(), the report text() with the report's language.
 internal object Qualitaet083Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,7 +17,7 @@ internal object Qualitaet083Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Gewinn je Segment
+        // Profit per segment
         "seg.titel" to "Gewinn je Segment",
         "seg.marge" to "Marge {0}",
         "seg.anteil" to "Gewinnanteil {0}",
@@ -27,7 +27,7 @@ internal object Qualitaet083Texte {
         "seg.kopfMarge" to "Marge",
         "seg.kopfAnteil" to "Anteil",
         "seg.info" to "Operativer Gewinn je Segment aus dem Jahresbericht der Firma (SEC, XBRL). Marge: Segmentgewinn durch Segmentumsatz. Gewinnanteil: Segmentgewinn durch operativen Gewinn des Konzerns, bei Konzernverlust ohne Anteil. Konzernkosten und Eliminierungen liegen außerhalb der Segmente. Die Zeile Nicht zugeordnet zeigt den Unterschied zum Konzerngewinn. Meldet die Firma keinen Gewinn je Segment, steht nichts da.",
-        // Ertragsqualität
+        // Earnings quality
         "eq.titel" to "Ertragsqualität",
         "eq.conv" to "Cash-Conversion",
         "eq.convHint" to "{0} Jahre bis {1}",
@@ -36,7 +36,7 @@ internal object Qualitaet083Texte {
         "eq.kopfConv" to "Conversion",
         "eq.kopfAccr" to "Accruals",
         "eq.info" to "Cash-Conversion: operativer Cashflow geteilt durch Nettogewinn, Summe über die letzten bis zu fünf Geschäftsjahre. Über 100 % heißt, der Gewinn kam als Geld an. Accruals-Verhältnis: Gewinn ohne Geldeingang im Verhältnis zur durchschnittlichen Bilanzsumme (Nettogewinn minus operativer Cashflow). Hohe positive Werte sind ein Warnsignal. Bei Verlust oder fehlenden Jahren entfallen einzelne Werte. Für Banken und Versicherer nicht berechnet.",
-        // Deckung der Ausschüttung
+        // Payout coverage
         "dk.label" to "Ausschüttung zu FCF",
         "dk.wert" to "{0}  {1}",
         "dk.fcfNegativ" to "FCF negativ  nicht gedeckt",

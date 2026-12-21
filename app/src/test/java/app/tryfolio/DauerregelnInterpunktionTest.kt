@@ -6,10 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Dauerregeln fuer Satzzeichen in App-Texten: keine Gedankenstriche (lang, halblang oder als Bindestrich mit Leerzeichen),
-// keine Semikolons, Spannen mit "bis" statt Strich. Erlaubt bleibt ein einzelnes Halbgeviert als Platzhalter fuer einen
-// fehlenden Wert. Geprueft werden nur String-Literale der i18n-Dateien und der Texte-Objekte. Bekannte Stellen stehen in
-// der Basisliste, neue Stellen sind rot. In Dateien der Anleitung, des Finanzwissens und der README gilt Null.
+// Standing rules for punctuation in app texts: no dashes (em, en or hyphen with spaces),
+// no semicolons, ranges with "bis" (to) instead of a dash. A single en dash stays allowed as a placeholder for a
+// missing value. Only string literals of the i18n files and the Texte objects are checked. Known places are in
+// the baseline list, new places are red. In files of the guide, the financial knowledge and the README the limit is zero.
 class DauerregelnInterpunktionTest {
 
     @Test
@@ -61,7 +61,7 @@ class DauerregelnInterpunktionTest {
         assertFalse(DauerregelnHilfe.hatStrichAlsGedankenstrich("Pfeil -> Ziel und 5 -3"))
         assertTrue(DauerregelnHilfe.hatSemikolon("Erst das eine; dann das andere"))
         assertFalse(DauerregelnHilfe.hatSemikolon("Fish &amp; Chips und &nbsp;Rest"))
-        // maskiertes Anfuehrungszeichen, Vorlage mit Literal, Rohtext, Kommentar mit Strich
+        // masked quote, template with literal, raw string, comment with dash
         val q = "// Kommentar — lang\nval a = \"er sagt \\\"x\\\" \\u2014 y\"\nval b = \"v \${\"—\"} w\"\nval c = \"\"\"roh — text\"\"\"\nval d = 'x'\n"
         val l = DauerregelnHilfe.lex(q, "probe.kt").literale
         assertEquals(3, l.size)

@@ -1,10 +1,10 @@
 package app.tryfolio.engine
 
-// Wie die Analystenkarte eine Empfehlung nennt: Bei wenigen Einschaetzungen steht die Zahl vorn und keine „klare“
-// Empfehlung, die auf einer einzigen Stimme beruht.
+// How the analyst card names a recommendation: with few assessments the number comes first and no „klare“
+// recommendation that rests on a single vote.
 object AnalystenAnzeige {
 
-    // Ab so vielen Einschaetzungen gilt die Empfehlung mit ihrer Stufe (klare Kaufempfehlung).
+    // From this many assessments the recommendation applies with its level (clear buy recommendation).
     const val MIN_KLARE = 3
 
     enum class Form { OHNE_ZAHL, WENIGE, KLAR }
@@ -15,7 +15,7 @@ object AnalystenAnzeige {
         else -> Form.KLAR
     }
 
-    // Richtung des Yahoo-Schluessels: 1 kaufen, 0 halten, -1 verkaufen; null bei unbekanntem Schluessel.
+    // Direction of the Yahoo key: 1 buy, 0 hold, -1 sell; null for an unknown key.
     fun richtung(schluessel: String): Int? = when (schluessel.lowercase()) {
         "strong_buy", "buy" -> 1
         "hold" -> 0

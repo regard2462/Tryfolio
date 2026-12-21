@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Welle 1 SEC (0.88): Ereigniszeilen zu Form 10 und S-4/F-4, Warnzeichen zu Item 1.02 und 2.03, nachgemeldete Positionen
-// einer 13F-HR/A, Absicht aus Item 4 einer Schedule 13D, verliehene Wertpapiere eines Fonds (N-PORT). Ein Schluessel je Text,
-// Platzhalter {0}, {1}. Der Test vergleicht beide Sprachen.
+// Texts on wave 1 SEC (0.88): event lines on Form 10 and S-4/F-4, warning signs on Item 1.02 and 2.03, subsequently reported positions
+// of a 13F-HR/A, intention from Item 4 of a Schedule 13D, lent securities of a fund (N-PORT). One key per text,
+// placeholders {0}, {1}. The test compares both languages.
 internal object Welle1SecTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -17,14 +17,14 @@ internal object Welle1SecTexte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Zweite Zeile eines Warnzeichens zu Item 1.02 und 2.03; null ohne Angabe
+    // Second line of a warning sign on Item 1.02 and 2.03; null without a value
     fun detail(deutsch: Boolean, art: String, anzahl: Int, routine: Boolean): String? = when (art) {
         "KUENDIGUNG" -> if (routine) text(deutsch, "det.kuend.ersatz") else null
         "NEUE_SCHULD" -> text(deutsch, if (routine) "det.schuld.gross" else "det.schuld", anzahl.toString())
         else -> null
     }
 
-    // [0912] Zweite Zeile des Warnzeichens aus dem Deckblatt eines Berichts: Formular und ob die Rueckforderungsanalyse gesetzt ist
+    // [0912] Second line of the warning sign from the cover page of a report: form and whether the recovery analysis box is checked
     fun berichtDetail(deutsch: Boolean, form: String, rueckforderung: Boolean): String? =
         text(deutsch, if (rueckforderung) "det.korr.rueck" else "det.korr", form.uppercase())
 

@@ -6,25 +6,25 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-// Ersatz fuer Aktien aus Taiwan ohne US-Optionen [0.76]: offene Daten der TAIFEX (ohne Anmeldung). Die Liste der
-// Aktienoptionen ordnet Aktiencode und Vertragskuerzel zu, der Tagesbericht der Optionen fuehrt je Kontrakt Umsatz
-// und offene Kontrakte. Der Bericht ist gross (alle Optionen, 4 MB); die Aktienoptionen stehen am Anfang.
+// Fallback for stocks from Taiwan without US options [0.76]: open data of TAIFEX (without registration). The list of
+// stock options maps stock code and contract symbol, the daily options report gives volume and open
+// interest per contract. The report is large (all options, 4 MB); the stock options are at the beginning.
 object TaifexOptionen {
 
     const val LISTE_URL = "https://openapi.taifex.com.tw/v1/SSOLists"
     const val BERICHT_URL = "https://openapi.taifex.com.tw/v1/DailyMarketReportOpt"
 
-    // Die Aktienoptionen belegen die ersten 1,5 MB des Berichts, danach folgen die Indexoptionen
+    // The stock options occupy the first 1.5 MB of the report, the index options follow after that
     const val BERICHT_MAX = 1_700_000
 
     private val SYMBOL = Regex("^([0-9]{4,6}[A-Z]?)\\.TWO?$")
 
-    // Aktiencode der TAIFEX zum Yahoo-Kuerzel (2317.TW wird 2317); null fuer andere Kuerzel.
+    // TAIFEX stock code for the Yahoo ticker (2317.TW becomes 2317); null for other tickers.
     fun code(yahooSymbol: String): String? = SYMBOL.matchEntire(yahooSymbol.uppercase())?.groupValues?.get(1)
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    // Vertragskuerzel je Aktiencode aus der Liste der Aktienoptionen; leer bei unlesbarer Antwort.
+    // Contract symbol per stock code from the list of stock options; empty for an unreadable response.
     fun vertraege(liste: String): Map<String, String> {
         val a = runCatching { json.parseToJsonElement(liste) as JsonArray }.getOrNull() ?: return emptyMap()
         val aus = HashMap<String, String>()
@@ -37,13 +37,13 @@ object TaifexOptionen {
         return aus
     }
 
-    // Spalte CallPut: Kaufoption (Call) heisst auf Chinesisch 買權; die Nachtsitzung heisst 盤後
+    // Column CallPut: a call option is called 買權 in Chinese; the night session is called 盤後
     private const val CALL = "買權"
     private const val NACHT = "盤後"
     private val ZEILE = Regex("\"Contract\":\"([A-Z0-9]+)\"[^}]*?\"CallPut\":\"([^\"]*)\"[^}]*?\"Volume\":\"([^\"]*)\"[^}]*?\"OpenInterest\":\"([^\"]*)\"[^}]*?\"TradingSession\":\"([^\"]*)\"")
 
-    // Summen je Vertrag aus dem Bericht (auch abgeschnitten); nur die gewuenschten Vertraege. Offene Kontrakte
-    // zaehlen nur im regulaeren Handel, damit die Nachtsitzung sie nicht doppelt bringt.
+    // Totals per contract from the report (also truncated); only the requested contracts. Open interest
+    // counts only in regular trading, so that the night session does not bring it twice.
     fun lesen(bericht: String, vertraege: Set<String>): Map<String, OptionsZahlen> {
         val summen = HashMap<String, LongArray>()
         for (m in ZEILE.findAllSparsam(bericht)) {

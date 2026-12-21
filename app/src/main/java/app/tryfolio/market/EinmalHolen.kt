@@ -3,15 +3,15 @@ package app.tryfolio.market
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// [0.81] Ein Abruf fuer alle Wartenden (zum Beispiel Cookie und crumb von Yahoo). Wer wartet, bekommt das Ergebnis des Versuchs, der
-// gerade lief; schlug er fehl, versucht nicht jeder Wartende der Reihe nach dasselbe noch einmal (bei haengendem Server hiesse das
-// Anzahl Wartende mal Zeitlimit). Wird der holende Aufruf abgebrochen, ist die Sperre frei und der naechste holt selbst. Ein Aufruf, der
-// nach einem fehlgeschlagenen Versuch kommt, versucht es neu.
+// [0.81] One fetch for all waiting callers (for instance cookie and crumb from Yahoo). Whoever waits gets the result of the attempt that
+// was just running; if it failed, not every waiting caller tries the same again in turn (with a hanging server that would be
+// number of waiting callers times the timeout). If the fetching call is cancelled, the lock is free and the next one fetches itself. A call that
+// comes after a failed attempt tries anew.
 internal class EinmalHolen<T : Any>(private val holen: suspend () -> T?) {
     private val sperre = Mutex()
     @Volatile var wert: T? = null
         private set
-    // Zaehlt abgeschlossene Versuche (mit oder ohne Ergebnis), abgebrochene nicht
+    // Counts completed attempts (with or without a result), not cancelled ones
     @Volatile private var versuche = 0
 
     suspend fun hole(): T? {
@@ -19,7 +19,7 @@ internal class EinmalHolen<T : Any>(private val holen: suspend () -> T?) {
         val vorher = versuche
         return sperre.withLock {
             wert?.let { return@withLock it }
-            // Ein Versuch ist abgeschlossen, waehrend dieser Aufruf wartete, und hat nichts gebracht: Ergebnis teilen
+            // An attempt completed while this call was waiting and brought nothing: share the result
             if (versuche != vorher) return@withLock null
             val neu = holen()
             wert = neu
@@ -28,7 +28,7 @@ internal class EinmalHolen<T : Any>(private val holen: suspend () -> T?) {
         }
     }
 
-    // Wert vergessen, aber nur, wenn er noch der ist, mit dem es nicht ging; ein inzwischen neu geholter bleibt.
+    // Forget the value, but only if it is still the one that did not work; one fetched anew in the meantime stays.
     fun verwerfen(gesehen: T?) {
         if (wert == gesehen) wert = null
     }

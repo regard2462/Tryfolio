@@ -4,7 +4,7 @@ import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Prueft den Bestand an Asset-Dateien gegen eine freigegebene Liste. Der Inhalt von finanzwissen/data zaehlt als Ordner.
+// Checks the set of asset files against an approved list. The content of finanzwissen/data counts as a folder.
 class AssetBestandTest {
     private val erlaubt: Set<String> = """
 analysten

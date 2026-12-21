@@ -16,11 +16,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Symbole der Werkzeugliste: je Werkzeug eine kleine Grafik aus dem Werkzeug selbst, als Grundformen in einem Raster von
-// 30 x 30 abgelegt. Hauptformen in der Schriftfarbe, Achsen und Nebenteile gedaempft; ohne Feld und ohne Signalfarben.
+// Icons of the tool list: per tool a small graphic from the tool itself, stored as basic shapes on a grid of
+// 30 x 30. Main shapes in the text color, axes and minor parts muted; without a field and without signal colors.
 
 internal const val SYMBOL_RASTER = 30f
-// Strichstaerke und Strichmuster in Rastereinheiten
+// Stroke width and dash pattern in grid units
 internal const val SYMBOL_STRICH = 2f
 private const val STRICH_AN = 2.5f
 private const val STRICH_AUS = 3f
@@ -30,16 +30,16 @@ internal enum class SymbolTon { HAUPT, NEBEN }
 internal sealed class SymbolForm {
     abstract val ton: SymbolTon
 
-    // Linienzug durch die Punkte (x, y abwechselnd), runde Enden
+    // Polyline through the points (x, y alternating), round ends
     data class Linie(val punkte: List<Float>, override val ton: SymbolTon, val gestrichelt: Boolean = false) : SymbolForm()
-    // Kubische Kurve vom ersten zum letzten Punkt, dazwischen die beiden Stuetzpunkte
+    // Cubic curve from the first to the last point, the two control points in between
     data class Kurve(val punkte: List<Float>, override val ton: SymbolTon) : SymbolForm()
     data class Rechteck(val x: Float, val y: Float, val breite: Float, val hoehe: Float, val radius: Float, override val ton: SymbolTon) : SymbolForm()
     data class Kreis(val x: Float, val y: Float, val radius: Float, override val ton: SymbolTon) : SymbolForm()
-    // Gefuelltes Vieleck (Dreieck, Flaeche unter einer Linie)
+    // Filled polygon (triangle, area below a line)
     data class Flaeche(val punkte: List<Float>, override val ton: SymbolTon, val deckkraft: Float = 1f) : SymbolForm()
 
-    // Aeusserste Ausdehnung als links, oben, rechts, unten; Striche samt halber Strichstaerke
+    // Outermost extent as left, top, right, bottom; strokes including half the stroke width
     fun rahmen(): List<Float> = when (this) {
         is Linie -> punktRahmen(punkte, SYMBOL_STRICH / 2f)
         is Kurve -> punktRahmen(punkte, SYMBOL_STRICH / 2f)
@@ -66,30 +66,30 @@ private fun kreis(x: Float, y: Float, r: Float, ton: SymbolTon = H) = SymbolForm
 private fun rechteck(x: Float, y: Float, b: Float, h: Float, r: Float, ton: SymbolTon = H) = SymbolForm.Rechteck(x, y, b, h, r, ton)
 private fun flaeche(vararg p: Float) = SymbolForm.Flaeche(p.toList(), H)
 
-// Grundlinie der Diagramm-Symbole
+// Baseline of the chart icons
 private val ACHSE = neben(2f, 26f, 28f, 26f)
 
 internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
-    // Kurs mit Endpunkt ueber der Achse
+    // Price with end point above the axis
     WZ_VERLAUF to listOf(
         ACHSE,
         linie(2f, 22f, 8f, 17f, 13f, 19f, 19f, 10f, 24f, 12f, 28f, 5f),
         kreis(28f, 5f, 2.4f),
     ),
-    // Drei Regeln mit Ampelpunkt
+    // Three rules with a traffic light dot
     "CHECK" to listOf(
         kreis(6f, 8f, 3f), linie(13f, 8f, 28f, 8f),
         kreis(6f, 15f, 3f), linie(13f, 15f, 24f, 15f),
         kreis(6f, 22f, 3f), linie(13f, 22f, 27f, 22f),
     ),
-    // Kacheln nach Gewicht
+    // Tiles by weight
     "DIVERSIFICATION" to listOf(
         rechteck(2f, 3f, 14f, 24f, 2f),
         rechteck(18f, 3f, 10f, 12f, 2f, N),
         rechteck(18f, 17f, 5f, 10f, 1.5f),
         rechteck(25f, 17f, 3f, 10f, 1.2f, N),
     ),
-    // Zwei Saeulen an der Ziellinie, Pfeil nach unten und nach oben
+    // Two columns at the target line, arrow down and up
     "REBALANCE" to listOf(
         rechteck(4f, 6f, 7f, 20f, 1.5f, N),
         rechteck(19f, 16f, 7f, 10f, 1.5f, N),
@@ -97,7 +97,7 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
         linie(7.5f, 2f, 7.5f, 9f), linie(5f, 6.5f, 7.5f, 9f, 10f, 6.5f),
         linie(22.5f, 21f, 22.5f, 14f), linie(20f, 16.5f, 22.5f, 14f, 25f, 16.5f),
     ),
-    // Einbruch mit Tiefpunkt und Erholung
+    // Crash with low point and recovery
     "CRASH" to listOf(
         ACHSE,
         linie(2f, 6f, 9f, 8f),
@@ -105,14 +105,14 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
         linie(15f, 23f, 20f, 17f, 24f, 18f, 28f, 11f),
         kreis(15f, 23f, 2.4f),
     ),
-    // Verlauf bis heute, danach zwei moegliche Wege
+    // History up to today, then two possible paths
     "SCENARIO" to listOf(
         linie(2f, 17f, 12f, 17f),
         strichel(H, 12f, 17f, 28f, 6f),
         strichel(H, 12f, 17f, 28f, 26f),
         kreis(12f, 17f, 2.6f),
     ),
-    // Monatssaeulen mit zwei grossen Ausschuettungen
+    // Monthly columns with two large distributions
     "DIVIDENDS" to listOf(
         ACHSE,
         rechteck(3f, 19f, 3f, 5f, 1f, N),
@@ -121,32 +121,32 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
         rechteck(18f, 13f, 3f, 11f, 1f),
         rechteck(23f, 18f, 3f, 6f, 1f, N),
     ),
-    // Depot gegen Vergleichslinie
+    // Portfolio against comparison line
     "PERFORMANCE" to listOf(
         ACHSE,
         strichel(N, 2f, 21f, 10f, 18f, 18f, 15f, 28f, 12f),
         linie(2f, 22f, 9f, 15f, 15f, 17f, 21f, 8f, 28f, 4f),
     ),
-    // Einzahlungen als Flaeche, Vermoegen als Kurve darueber
+    // Deposits as an area, wealth as a curve above
     "WEALTH" to listOf(
         SymbolForm.Flaeche(listOf(2f, 26f, 2f, 22f, 28f, 16f, 28f, 26f), N, deckkraft = 0.55f),
         linie(2f, 22f, 28f, 16f),
         kurve(2f, 22f, 12f, 21f, 22f, 16f, 28f, 3f),
     ),
-    // Kurve mit den Kaufpunkten der Rate
+    // Curve with the purchase points of the instalment
     "SPARPLAN" to listOf(
         ACHSE,
         kurve(3f, 21f, 11f, 20f, 20f, 15f, 27f, 6f),
         kreis(3f, 21f, 2.2f), kreis(11f, 19f, 2.2f), kreis(19f, 14f, 2.2f), kreis(27f, 6f, 2.2f),
     ),
-    // Anstieg bis zur Ziellinie, danach der Faecher der Entnahme: mittlerer Verlauf und die beiden Raender
+    // Rise up to the target line, then the fan of the withdrawal: middle course and the two edges
     "WITHDRAWAL" to listOf(
         ACHSE,
         neben(2f, 8f, 13f, 8f),
         neben(13f, 8f, 27f, 4f), neben(13f, 8f, 27f, 23f),
         linie(2f, 24f, 7f, 19f, 13f, 8f, 20f, 11f, 27f, 14f),
     ),
-    // Saeulen an der Linie des Markts, eine darueber
+    // Columns at the line of the market, one above it
     "MARKT" to listOf(
         ACHSE,
         linie(2f, 9f, 28f, 9f),
@@ -156,21 +156,21 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
         rechteck(19.5f, 3f, 3.5f, 21f, 1f),
         rechteck(25f, 14f, 3.5f, 10f, 1f, N),
     ),
-    // Rendite je Hebel: Hoecker der Kurve mit Gipfelpunkt, dazu die senkrechte Linie des gewaehlten Hebels
+    // Return per leverage: hump of the curve with peak point, plus the vertical line of the chosen leverage
     "HEBEL" to listOf(
         ACHSE,
         neben(20f, 4f, 20f, 26f),
         kurve(3f, 24f, 9f, 3f, 17f, 2f, 27f, 19f),
         kreis(13.5f, 7.3f, 2.4f),
     ),
-    // Effizienzgrenze ueber Schwankung und Rendite, das Depot als Punkt darunter
+    // Efficient frontier over volatility and return, the portfolio as a point below it
     "GRENZE" to listOf(
         neben(3f, 2f, 3f, 27f, 28f, 27f),
         kurve(8f, 18f, 8f, 9f, 16f, 5f, 28f, 4f),
         kreis(19f, 16f, 2.6f),
         kreis(13f, 22f, 1.8f, N), kreis(24f, 21f, 1.8f, N),
     ),
-    // Drei Mischungen vom selben Startpunkt, die beste mit Endpunkt
+    // Three mixes from the same starting point, the best with an end point
     "BACKTEST" to listOf(
         ACHSE,
         neben(3f, 21f, 10f, 20f, 17f, 21f, 27f, 17f),
@@ -179,13 +179,13 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
         kreis(3f, 21f, 2.2f, N),
         kreis(27f, 4f, 2.4f),
     ),
-    // Langer Verlauf mit tiefem Einbruch ueber einer Zeitachse mit Marken
+    // Long history with a deep crash above a time axis with markers
     "LANGSICHT" to listOf(
         ACHSE,
         neben(2f, 26f, 2f, 29f), neben(15f, 26f, 15f, 29f), neben(28f, 26f, 28f, 29f),
         linie(2f, 22f, 7f, 18f, 10f, 13f, 14f, 21f, 19f, 14f, 23f, 9f, 28f, 3f),
     ),
-    // Drei Kurse, der staerkste hervorgehoben, darunter die Monatsmarken
+    // Three prices, the strongest highlighted, the month markers below
     "ROTATION" to listOf(
         ACHSE,
         neben(8f, 24f, 8f, 28f), neben(15f, 24f, 15f, 28f), neben(22f, 24f, 22f, 28f),
@@ -194,7 +194,7 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
         linie(2f, 19f, 8f, 12f, 15f, 9f, 22f, 6f, 28f, 3f),
         kreis(28f, 3f, 2.4f),
     ),
-    // Balken der Faktorladungen an der Nulllinie, je mit Spanne
+    // Bars of the factor loadings on the zero line, each with a range
     "FAKTOREN" to listOf(
         neben(12f, 3f, 12f, 27f),
         rechteck(12f, 5f, 12f, 4f, 1f),
@@ -202,14 +202,14 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
         rechteck(12f, 21f, 7f, 4f, 1f),
         neben(21f, 7f, 28f, 7f), neben(2f, 15f, 8f, 15f), neben(16f, 23f, 23f, 23f),
     ),
-    // Drei Aussagen als Balken, daneben Haken oder Kreuz
+    // Three statements as bars, next to them check marks or crosses
     "WEISHEITEN" to listOf(
         rechteck(2f, 4f, 15f, 4f, 1f), rechteck(2f, 13f, 11f, 4f, 1f), rechteck(2f, 22f, 13f, 4f, 1f),
         neben(21f, 6f, 23f, 8f, 27f, 3f),
         neben(21f, 12f, 27f, 18f), neben(27f, 12f, 21f, 18f),
         neben(21f, 24f, 23f, 26f, 27f, 21f),
     ),
-    // Punktraster mit drei Treffern
+    // Dot grid with three hits
     "FINDER" to listOf(
         kreis(4f, 5f, 2f, N), kreis(11f, 5f, 2f, N), kreis(18f, 5f, 2f, N), kreis(25f, 5f, 2f, N),
         kreis(4f, 12f, 2f, N), kreis(18f, 12f, 2f, N), kreis(25f, 12f, 2f, N),
@@ -217,26 +217,26 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
         kreis(11f, 26f, 2f, N), kreis(18f, 26f, 2f, N), kreis(25f, 26f, 2f, N),
         kreis(11f, 12f, 2.8f), kreis(18f, 19f, 2.8f), kreis(4f, 26f, 2.8f),
     ),
-    // Hochstufung und Abstufung mit je zwei Textzeilen
+    // Upgrade and downgrade with two text lines each
     "STUFEN" to listOf(
         flaeche(8f, 4f, 14f, 13f, 2f, 13f),
         linie(18f, 6f, 28f, 6f), linie(18f, 11f, 25f, 11f),
         flaeche(8f, 26f, 14f, 17f, 2f, 17f),
         linie(18f, 19f, 28f, 19f), linie(18f, 24f, 24f, 24f),
     ),
-    // Rangbalken, der kuerzeste gedaempft
+    // Rank bars, the shortest muted
     "HAEUSER" to listOf(
         rechteck(2f, 4f, 26f, 5f, 2f),
         rechteck(2f, 12.5f, 19f, 5f, 2f),
         rechteck(2f, 21f, 11f, 5f, 2f, N),
     ),
-    // Auszahlung einer verkauften Option: Verlust bis zum Knick, darueber gedeckelt
+    // Payoff of a sold option: loss up to the kink, capped above
     "STILLHALTER" to listOf(
         strichel(N, 2f, 17f, 28f, 17f),
         linie(3f, 27f, 14f, 11f),
         linie(14f, 11f, 28f, 11f),
     ),
-    // Volumensaeulen mit einem Ausreisser
+    // Volume columns with one outlier
     "AUFFAELLIG" to listOf(
         ACHSE,
         rechteck(3f, 19f, 3.5f, 5f, 1f, N),
@@ -245,7 +245,7 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
         rechteck(19.5f, 18f, 3.5f, 6f, 1f, N),
         rechteck(25f, 20f, 3.5f, 4f, 1f, N),
     ),
-    // Auszahlung einer gekauften Option mit Knick am Basispreis
+    // Payoff of a bought option with a kink at the strike
     "OPTIONS" to listOf(
         strichel(N, 2f, 17f, 28f, 17f),
         linie(2f, 22f, 13f, 22f),
@@ -256,7 +256,7 @@ internal val WERKZEUG_SYMBOLE: Map<String, List<SymbolForm>> = mapOf(
 
 internal fun werkzeugFormen(schluessel: String): List<SymbolForm> = WERKZEUG_SYMBOLE[schluessel].orEmpty()
 
-// Zeichnet das Symbol eines Werkzeugs; das Raster wird auf die Groesse gestreckt.
+// Draws the icon of a tool; the grid is stretched to the size.
 @Composable
 internal fun WerkzeugSymbol(schluessel: String, modifier: Modifier = Modifier, groesse: Dp = 30.dp) {
     val formen = werkzeugFormen(schluessel)
@@ -276,7 +276,7 @@ internal fun WerkzeugSymbol(schluessel: String, modifier: Modifier = Modifier, g
                 while (i + 1 < p.size) { lineTo(p[i] * m, p[i + 1] * m); i += 2 }
                 if (zu) close()
             }
-            // Pfade einmal je Groesse bauen, nicht je Bild
+            // Build paths once per size, not per frame
             val pfade = formen.map { f ->
                 when (f) {
                     is SymbolForm.Linie -> zug(f.punkte, false)

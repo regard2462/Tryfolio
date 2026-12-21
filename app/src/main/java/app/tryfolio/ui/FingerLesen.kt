@@ -10,10 +10,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.abs
 
-// Gemeinsame Geste fuer Diagramme, bei denen der Finger Zeitpunkt und Wert abliest. Ein Finger zeigt sofort die Stelle,
-// waagerechtes Ziehen liest mit und verbraucht die Bewegung, damit weder der Pager der Reiter noch die Liste mitgeht.
-// Senkrechtes Wischen gibt die Auswahl frei, die Liste scrollt dann wie ueberall. Beim Loslassen kommt null.
-// onLesen: Stelle in Pixeln der Flaeche und deren Groesse.
+// Shared gesture for charts where the finger reads off time and value. One finger shows the spot immediately,
+// dragging horizontally reads along and consumes the movement, so that neither the tab pager nor the list moves with it.
+// Vertical swiping releases the selection, the list then scrolls as everywhere. On release null is passed.
+// onLesen: position in pixels of the area and its size.
 @Composable
 internal fun Modifier.fingerLesen(vararg schluessel: Any?, onLesen: (Offset?, IntSize) -> Unit): Modifier {
     val aktuell = rememberUpdatedState(onLesen)

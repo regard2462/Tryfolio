@@ -17,9 +17,9 @@ import org.junit.Test
 import java.io.File
 import java.util.zip.GZIPInputStream
 
-// Import der Transkripte des Datensatzes defeatbeta aus einer kleinen Parquet-Datei (erfundener Text, gleiches Schema, mehrere Zeilengruppen
-// und Seiten, Woerterbuch mit Rueckfall, Seitenform 1 und 2). Die erwartete Ausgabe erzeugt tools/transkripte/hf_bauen.py auf derselben
-// Datei (siehe tools/transkripte/fixture_bauen.py); der Vergleich liest beide Seiten als JSON.
+// Import of the transcripts of the defeatbeta dataset from a small Parquet file (invented text, same schema, several row groups
+// and pages, dictionary with fallback, page format 1 and 2). The expected output is produced by tools/transkripte/hf_bauen.py from the
+// same file (see tools/transkripte/fixture_bauen.py); the comparison reads both sides as JSON.
 class ImportTranskriptHfTest {
     private lateinit var ziel: File
 
@@ -58,7 +58,7 @@ class ImportTranskriptHfTest {
     }
 
     @Test fun universumAusDenMitgliederlisten() {
-        // Eintraege mit Austrittstag (OLD) und fremde Laender (BBBX) gehoeren nicht dazu
+        // Entries with an exit date (OLD) and foreign countries (BBBX) do not belong
         assertEquals(setOf("AAA", "BRK.B", "DDD", "CCC", "NOPE"), universum)
     }
 
@@ -91,7 +91,7 @@ class ImportTranskriptHfTest {
         assertNull(ImportTranskriptHf.erkennen(ByteQuelle("a.csv", "a,b\n1,2\n".toByteArray())))
         assertNull(ImportTranskriptHf.erkennen(ByteQuelle("leer", ByteArray(0))))
         assertNull(ImportTranskriptHf.erkennen(ByteQuelle("x.parquet", "PAR1".toByteArray() + ByteArray(40) + "PAR1".toByteArray())))
-        // Parquet mit anderem Schema (Optionskette)
+        // Parquet with a different schema (option chain)
         val b = datei("src/test/resources/import/optionen/databento_AAPL_zstd.parquet", "../app/src/test/resources/import/optionen/databento_AAPL_zstd.parquet").readBytes()
         assertNull(ImportTranskriptHf.erkennen(ByteQuelle("o.parquet", b)))
         assertNotNull(ImportTranskriptHf.erkennen(quelle("mini_snappy_v1.parquet")))
@@ -126,11 +126,11 @@ class ImportTranskriptHfTest {
         assertEquals("1 2" to 1, ImportTranskriptHf.bereinigen("1� 2"))
         assertEquals("a'b'c" to 2, ImportTranskriptHf.bereinigen("a�b�c"))
         assertEquals("x" to 0, ImportTranskriptHf.bereinigen("  x\n"))
-        // Nur lateinische Buchstaben ohne Akzent zaehlen als Buchstaben
+        // Only Latin letters without accents count as letters
         assertEquals("üa" to 1, ImportTranskriptHf.bereinigen("ü�a"))
     }
 
-    // ------------------------------------------------------------ Speicher der App
+    // ------------------------------------------------------------ App storage
 
     @Test fun paketImportLegtDieDateienAbUndTranskripteHfLiestSie() {
         TranskriptPaket.fuerTest(ziel)
@@ -171,7 +171,7 @@ class ImportTranskriptHfTest {
         TranskriptPaket.fuerTest(ziel)
         assertNotNull(runBlocking { TranskriptPaket.importieren(quelle("mini_gzip_v2.parquet"), "2026-11-27", universum) })
         assertNotNull(TranskriptPaket.datei("AAA.json.gz"))
-        // Anderer Zeitpunkt: weniger Werte, kein Rest des alten Standes
+        // Different point in time: fewer values, no leftover from the old state
         assertNotNull(runBlocking { TranskriptPaket.importieren(quelle("mini_gzip_v2.parquet"), "2026-03-15", setOf("DDD")) })
         assertNull(TranskriptPaket.datei("AAA.json.gz"))
         assertNotNull(TranskriptPaket.datei("DDD.json.gz"))
@@ -199,7 +199,7 @@ class ImportTranskriptHfTest {
         assertNull(TranskriptPaket.datei("AAA.json.gz"))
     }
 
-    // Nichts startet den Import von selbst: nur die Karte und der Importbereich (Aufrufe von transkriptDateiImport)
+    // Nothing starts the import on its own: only the card and the import section (calls of transkriptDateiImport)
     @Test fun nurDieOberflaecheStartetDenImport() {
         val java = listOf("src/main/java", "app/src/main/java", "../app/src/main/java").map { File(it) }.first { File(it, "app/tryfolio/AppState.kt").isFile }
         val treffer = java.walkTopDown().filter { it.isFile && it.extension == "kt" }.filter { f ->
@@ -208,7 +208,7 @@ class ImportTranskriptHfTest {
         assertEquals(setOf("AppState.kt", "TranskriptPaketKarte.kt", "ImportBereich.kt"), treffer)
     }
 
-    // Die App holt die Datei nie selbst: im Quelltext der App steht keine Anfrage an Hugging Face ausser dem Link, den der Browser oeffnet
+    // The app never fetches the file itself: the app's source code contains no request to Hugging Face except the link the browser opens
     @Test fun dieAppRuftHuggingFaceNichtAb() {
         val java = listOf("src/main/java", "app/src/main/java", "../app/src/main/java").map { File(it) }.first { File(it, "app/tryfolio/AppState.kt").isFile }
         val treffer = java.walkTopDown().filter { it.isFile && it.extension == "kt" }.filter { f ->

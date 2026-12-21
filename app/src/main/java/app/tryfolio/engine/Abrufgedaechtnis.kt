@@ -2,38 +2,38 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.CompanyInfo
 
-// Regeln fuer abgelehnte Abrufe (429, 403, 5xx, Fehlerseite statt Daten). Eine Ablehnung ist nie ein leeres Ergebnis:
-// Vorhandenes bleibt sichtbar, die Quelle wird bis zu einem Zeitpunkt nicht erneut gefragt, danach wieder. Die Sperre je
-// Schluessel (Quelle, Host, Adresse, Wert) steht als Text zur Ablage auf dem Geraet und ueberlebt den Neustart der App.
+// Rules for rejected fetches (429, 403, 5xx, error page instead of data). A rejection is never an empty result:
+// what exists stays visible, the source is not asked again until a point in time, after that again. The block per
+// key (source, host, address, security) is stored as text on the device and survives a restart of the app.
 object Abrufgedaechtnis {
     const val MINUTE = 60_000L
 
-    // Wartezeit je aufeinanderfolgender Ablehnung ohne Retry-After: 5 Minuten, 30 Minuten, 2 Stunden, 12 Stunden
+    // Waiting time per consecutive rejection without Retry-After: 5 minutes, 30 minutes, 2 hours, 12 hours
     val STAFFEL = longArrayOf(5 * MINUTE, 30 * MINUTE, 120 * MINUTE, 720 * MINUTE)
     const val HOECHSTENS_MS = 720 * MINUTE
 
-    // Eine abgelaufene Sperre merkt sich ihre Stufe noch einen Tag, danach beginnt die Staffel von vorn
+    // An expired block remembers its level for one more day, after that the sequence starts from the beginning
     const val VERGESSEN_MS = 24 * 60 * MINUTE
     const val MAX_EINTRAEGE = 300
 
-    // 403 steigt nur bis zur zweiten Stufe: bei Quellen mit Schluessel kann ein falscher Schluessel dahinterstehen
+    // 403 rises only up to the second level: for sources with a key, a wrong key may be behind it
     private const val STUFEN_403 = 2
 
     data class Sperre(val bis: Long, val stufe: Int)
 
-    // Zugriff fuer Leser, die ihre Pause ablegen wollen (das Geraet liefert die Ablage, Tests eine Attrappe)
+    // Access for readers that want to store their pause (the device provides the store, tests a dummy)
     interface Dienst {
-        // Zeitpunkt, bis zu dem nicht gefragt wird; 0 ohne Sperre
+        // Point in time until which nothing is asked; 0 without a block
         fun gesperrtBis(schluessel: String): Long
-        // Merkt eine Ablehnung und liefert das Ende der Sperre
+        // Records a rejection and returns the end of the block
         fun ablehnung(schluessel: String, code: Int, retryAfter: String? = null, mindestMs: Long = 0L): Long
         fun erfolg(schluessel: String)
     }
 
-    // Lehnt der Server ab? 0 (keine Verbindung) zaehlt hier nicht: ohne Netz ist nicht die Quelle schuld.
+    // Does the server reject? 0 (no connection) does not count here: without a network the source is not to blame.
     fun abgelehnt(code: Int): Boolean = code == 429 || code == 403 || code == 408 || code in 500..599
 
-    // Retry-After in Sekunden; ein Datum oder Unlesbares gilt als nicht genannt. Zwischen einer Sekunde und zwoelf Stunden.
+    // Retry-After in seconds; a date or something unreadable counts as not stated. Between one second and twelve hours.
     fun retryAfterMs(kopf: String?): Long? {
         val s = kopf?.trim()?.toLongOrNull()?.takeIf { it >= 0 } ?: return null
         return (s * 1000L).coerceIn(1_000L, HOECHSTENS_MS)
@@ -41,15 +41,15 @@ object Abrufgedaechtnis {
 
     fun staffelMs(stufe: Int): Long = STAFFEL[(stufe - 1).coerceIn(0, STAFFEL.size - 1)]
 
-    // Eine Antwort mit Status 200, die eine Fehlerseite statt Daten ist (Sperrseite, Wartungsseite, Anmeldung)
+    // A response with status 200 that is an error page instead of data (block page, maintenance page, login)
     fun htmlStattDaten(text: String?): Boolean {
         if (text == null) return false
         val kopf = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').take(400).lowercase()
         return kopf.startsWith("<!doctype html") || kopf.startsWith("<html") || (kopf.startsWith("<") && "<html" in kopf)
     }
 
-    // Beschreibung und Stammdaten: ein neuer Abruf ersetzt Vorhandenes nur durch Besseres. Ohne Fund (missing) bleibt ein
-    // frueherer Treffer stehen; fehlende Felder eines neuen Treffers kommen aus dem frueheren.
+    // Description and master data: a new fetch replaces existing data only with something better. Without a find (missing), an
+    // earlier hit stays; missing fields of a new hit come from the earlier one.
     fun firmaBehalten(neu: CompanyInfo, alt: CompanyInfo?): CompanyInfo {
         if (alt == null || alt.missing) return neu
         if (neu.missing) return alt.copy(fetchedAt = neu.fetchedAt)
@@ -66,7 +66,7 @@ object Abrufgedaechtnis {
         )
     }
 
-    // Sperren je Schluessel. Alle Zeitpunkte kommen vom Aufrufer (steuerbar in Tests).
+    // Blocks per key. All points in time come from the caller (controllable in tests).
     class Speicher(private val maxEintraege: Int = MAX_EINTRAEGE) {
         private val karte = LinkedHashMap<String, Sperre>()
 
@@ -75,15 +75,15 @@ object Abrufgedaechtnis {
         @Synchronized
         fun sperre(schluessel: String): Sperre? = karte[schluessel(schluessel)]
 
-        // Ende der Sperre, 0 wenn keine gilt
+        // End of the block, 0 if none applies
         @Synchronized
         fun bis(schluessel: String, jetzt: Long): Long = karte[schluessel(schluessel)]?.bis?.takeIf { it > jetzt } ?: 0L
 
         @Synchronized
         fun gesperrt(schluessel: String, jetzt: Long): Boolean = bis(schluessel, jetzt) > jetzt
 
-        // Eine Ablehnung: naechste Stufe, Wartezeit aus Retry-After oder der Staffel (mindestens mindestMs). Waehrend einer
-        // laufenden Sperre aendert sich nichts (ein zweiter Abruf auf anderem Weg steigert die Stufe nicht).
+        // A rejection: next level, waiting time from Retry-After or the sequence (at least mindestMs). During a
+        // running block nothing changes (a second fetch by another path does not raise the level).
         @Synchronized
         fun ablehnung(schluessel: String, code: Int, retryAfter: String?, jetzt: Long, mindestMs: Long = 0L): Sperre {
             val k = schluessel(schluessel)
@@ -99,7 +99,7 @@ object Abrufgedaechtnis {
             return neu
         }
 
-        // Ein Abruf kam an: Sperre und Stufe fallen weg. true, wenn es einen Eintrag gab.
+        // A fetch arrived: block and level are dropped. true if there was an entry.
         @Synchronized
         fun erfolg(schluessel: String): Boolean = karte.remove(schluessel(schluessel)) != null
 
@@ -109,7 +109,7 @@ object Abrufgedaechtnis {
         @Synchronized
         fun anzahl(): Int = karte.size
 
-        // Entfernt alle Sperren, deren Schluessel passt; Anzahl der entfernten
+        // Removes all blocks whose key matches; number of removed ones
         @Synchronized
         fun entfernen(passt: (String) -> Boolean): Int {
             val weg = karte.keys.filter(passt)
@@ -117,7 +117,7 @@ object Abrufgedaechtnis {
             return weg.size
         }
 
-        // Abgelaufene und vergessene Eintraege weg, danach die aeltesten, bis die Grenze eingehalten ist
+        // Remove expired and forgotten entries, then the oldest ones until the limit is met
         private fun kuerzen(jetzt: Long) {
             karte.entries.removeAll { jetzt - it.value.bis >= VERGESSEN_MS }
             if (karte.size <= maxEintraege) return
@@ -126,15 +126,15 @@ object Abrufgedaechtnis {
             while (karte.size > maxEintraege && i < nachAlter.size) karte.remove(nachAlter[i++])
         }
 
-        // Eine Zeile je Eintrag: Schluessel, Ende der Sperre, Stufe, durch Tabulatoren getrennt
+        // One line per entry: key, end of the block, level, separated by tabs
         @Synchronized
         fun text(jetzt: Long): String {
             kuerzen(jetzt)
             return karte.entries.joinToString("\n") { "${it.key}\t${it.value.bis}\t${it.value.stufe}" }
         }
 
-        // Liest einen abgelegten Text und fuegt ihn zum Bestand; beschaedigte Zeilen und vergessene Eintraege fallen weg.
-        // Vorhandenes (juengere Sperre) hat Vorrang.
+        // Reads a stored text and adds it to the stock; damaged lines and forgotten entries are dropped.
+        // What exists (more recent block) takes precedence.
         @Synchronized
         fun laden(text: String?, jetzt: Long) {
             if (text.isNullOrEmpty()) return

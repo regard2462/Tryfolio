@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Lautschrift faellt aus Beschreibungen heraus (0.78), andere Klammern bleiben.
+// Phonetic transcription is removed from descriptions (0.78), other parentheses stay.
 class Fassung078LautschriftTest {
     @Test fun eckigeKlammernMitLautschrift() {
         assertEquals(

@@ -10,7 +10,7 @@ import java.security.spec.EdECPrivateKeySpec
 import java.security.spec.NamedParameterSpec
 import kotlin.random.Random
 
-// Ed25519 gegen RFC 8032 und gegen die Java-Kryptografie (Desktop, Java 15+).
+// Ed25519 against RFC 8032 and against Java cryptography (desktop, Java 15+).
 class Ed25519Test {
 
     private val sha512: (ByteArray) -> ByteArray = { MessageDigest.getInstance("SHA-512").digest(it) }

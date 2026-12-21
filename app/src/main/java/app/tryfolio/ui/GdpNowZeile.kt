@@ -32,14 +32,14 @@ private fun gnText(key: String, vararg w: String): String = GdpNowTexte.text(I18
 
 private const val GN_TAG_MS = 86_400_000L
 
-// Quelle der Zeile fuer den Anhang der Seite (die Reihe verlangt die Nennung)
+// Source of the line for the page's appendix (the series requires attribution)
 internal fun gdpNowQuelle(s: GdpNow.Stand): QuelleLink =
     if (s.quelle == GdpNow.Quelle.ATLANTA) QuelleLink("© Federal Reserve Bank of Atlanta, GDPNow", app.tryfolio.engine.GdpNowAtlanta.SEITE)
     else fredQuelle(GdpNow.REIHE)
 
-// GDPNow als Zeile der Fruehsignale im Ausblick: Quartal und Schaetzung, ein Satz zum Zustand, der Verlauf der
-// Schaetzung fuer das laufende Quartal als Linie, darunter Stand und die letzte Schaetzung des Vorquartals. Die
-// Erklaerung steht hinter dem Info-Symbol. Ohne Antwort der Quelle fehlt die Zeile.
+// GDPNow as a line of the early signals in the outlook: quarter and estimate, one sentence on the state, the history of the
+// estimate for the current quarter as a line, below it as-of date and the last estimate of the previous quarter. The
+// explanation is behind the info icon. Without a response from the source the line is missing.
 @Composable
 internal fun GdpNowZeile(state: AppState) {
     var stand by remember { mutableStateOf<GdpNow.Stand?>(null) }
@@ -56,7 +56,7 @@ internal fun GdpNowZeile(state: AppState) {
         NameUndWert(gnText("name", gnText("quartal", s.nummer.toString(), s.jahr.toString())), Fmt.signedPct(s.wert, 1))
         Text(gnText("satz." + GdpNow.stufe(s.wert)), style = MaterialTheme.typography.bodySmall, color = farbe)
         val punkte = remember(s) { s.verlauf.map { (tag, w) -> tag * GN_TAG_MS + GN_TAG_MS / 2 to w } }
-        // Grundlinie bei null, sobald die Schaetzung im Quartal negativ war, sonst beim tiefsten Wert
+        // Baseline at zero as soon as the estimate was negative in the quarter, otherwise at the lowest value
         val tief = remember(punkte) { punkte.minOfOrNull { it.second } ?: 0.0 }
         if (punkte.size >= 2) VerlaufFrei(punkte, schwelle = if (tief < 0) 0.0 else tief, wertText = { Fmt.signedPct(it, 1) }, schwelleGrund = MaterialTheme.colorScheme.background)
         Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { info = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

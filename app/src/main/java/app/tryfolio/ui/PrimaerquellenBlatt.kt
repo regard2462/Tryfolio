@@ -44,7 +44,7 @@ import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-// [0.86] CIK der Firma fuer die Stichwortsuche in den SEC-Meldungen; null bei Werten ohne CIK (dann entfallen die Zeilen)
+// [0.86] CIK of the company for the keyword search in the SEC filings; null for securities without a CIK (then the rows are dropped)
 @Composable
 internal fun rememberPrimaerCik(state: AppState, symbol: String): String? {
     var cik by remember(symbol) { mutableStateOf<String?>(null) }
@@ -52,7 +52,7 @@ internal fun rememberPrimaerCik(state: AppState, symbol: String): String? {
     return cik
 }
 
-// Zeile unter dem Protokoll der Telefonkonferenz: oeffnet das Blatt mit der Suche
+// Row below the transcript of the conference call: opens the sheet with the search
 @Composable
 internal fun PrimaerquellenZeile(onClick: () -> Unit) {
     NavRow(PrimaerTexte.t("pq.zeile"), PrimaerTexte.t("pq.unter"), onClick)
@@ -60,8 +60,8 @@ internal fun PrimaerquellenZeile(onClick: () -> Unit) {
 
 private fun trefferDatum(datum: String): String = Politik.tag(datum).takeIf { it > 0 }?.let { Fmt.date(it) } ?: datum
 
-// Blatt mit der Stichwortsuche: Liste mit Formular, Datum, Titel und Link auf die Einreichung bei der SEC, darunter die Weboberflaeche
-// der SEC-Volltextsuche. Bleibt die Antwort leer oder hat der Abruf eine andere Form, steht dort der Weg im Browser.
+// Sheet with the keyword search: list with form, date, title and link to the filing at the SEC, below it the web interface
+// of the SEC full-text search. If the answer is empty or the fetch has a different form, the way via the browser is shown.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PrimaerquellenBlatt(state: AppState, name: String, symbol: String, cik: String, onDismiss: () -> Unit) {
@@ -73,10 +73,10 @@ internal fun PrimaerquellenBlatt(state: AppState, name: String, symbol: String, 
     ) { PrimaerquellenInhalt(state, name, symbol, cik) }
 }
 
-// Der Abruf der Suche; die Bildtests ersetzen ihn durch erfundene Antworten
+// The fetch of the search; the image tests replace it with invented answers
 internal var primaerSucher: suspend (AppState, String, String) -> Primaerquellen.Ergebnis = { s, c, w -> s.secVolltext(c, w) }
 
-// [0.88] Vergleich der Risikofaktoren mit dem Vorjahr: gespeicherter Stand und Abruf; die Bildtests ersetzen beide
+// [0.88] Comparison of the risk factors with the previous year: stored state and fetch; the image tests replace both
 internal var risikoGespeichert: suspend (AppState, String) -> RisikoVergleich.Ergebnis? = { s, sym -> s.risikoVergleichGespeichert(sym) }
 internal var risikoLader: suspend (AppState, String, String) -> RisikoVergleich.Ergebnis = { s, sym, c -> s.risikoVergleich(sym, c) }
 
@@ -92,8 +92,8 @@ internal fun PrimaerquellenInhalt(state: AppState, name: String, symbol: String,
     var neuBis by remember(symbol) { mutableIntStateOf(RISIKO_ZEILEN) }
     var gestrichenBis by remember(symbol) { mutableIntStateOf(RISIKO_ZEILEN) }
     LaunchedEffect(symbol) { risiko = ohneAbbruch { risikoGespeichert(state, symbol) }.getOrNull() }
-    // Beim Aufklappen (auch nach Drehen des Geraets) holt der Lader den gespeicherten Stand; die SEC wird hoechstens einmal pro Woche
-    // gefragt und die Berichte nur gelesen, wenn ein neuer 10-K vorliegt. Ein Fehler wird beim naechsten Aufklappen erneut versucht.
+    // On expanding (also after rotating the device) the loader gets the stored state; the SEC is asked at most once a week
+    // and the reports are only read if a new 10-K is available. An error is retried on the next expansion.
     LaunchedEffect(symbol, risikoOffen) {
         if (risikoOffen) risiko = ohneAbbruch { risikoLader(state, symbol, cik) }.getOrNull() ?: RisikoVergleich.Ergebnis(RisikoVergleich.Status.FEHLER.ordinal)
     }
@@ -196,7 +196,7 @@ private fun Hinweiszeile(text: String) {
 
 private const val RISIKO_ZEILEN = 5
 
-// Aufgeklappter Vergleich: neue Risiken (rot), gestrichene (gruen), darunter Anzahl der gleichen und die Quelle
+// Expanded comparison: new risks (red), removed ones (green), below it the number of identical ones and the source
 private fun androidx.compose.foundation.lazy.LazyListScope.risikoAbschnitt(
     r: RisikoVergleich.Ergebnis?, neuBis: Int, gestrichenBis: Int, mehrNeu: () -> Unit, mehrGestrichen: () -> Unit,
 ) {

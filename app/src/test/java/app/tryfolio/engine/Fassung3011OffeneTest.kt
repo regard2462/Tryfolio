@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [30.11. Offene Punkte] ROE-Rechnung, Rueckfallhinweis der Bewertungsmodelle, Nachbildung der ETFs, gerundete Dividendenschwelle, Texte.
+// [30.11. open items] ROE calculation, fallback note of the valuation models, replication of the ETFs, rounded dividend threshold, texts.
 class Fassung3011OffeneTest {
 
     @Test fun textschluesselInBeidenSprachenGleich() {
@@ -22,35 +22,35 @@ class Fassung3011OffeneTest {
     }
 
     @Test fun roeAusAbschlussUndRueckfall() {
-        // 50 Gewinn auf 200 Eigenkapital: 25 Prozent
+        // 50 earnings on 200 equity: 25 percent
         assertEquals(25.0, RoeEinheitlich.ausAbschluss(50.0, 200.0)!!, 1e-9)
-        // Negatives oder fehlendes Eigenkapital, kein Gewinn: kein Abschlusswert
+        // Negative or missing equity, no earnings: no statement value
         assertNull(RoeEinheitlich.ausAbschluss(50.0, -10.0))
         assertNull(RoeEinheitlich.ausAbschluss(50.0, 0.0))
         assertNull(RoeEinheitlich.ausAbschluss(0.0, 200.0))
         assertNull(RoeEinheitlich.ausAbschluss(Double.NaN, 200.0))
-        // Verlust gibt einen negativen Wert
+        // Loss gives a negative value
         assertEquals(-10.0, RoeEinheitlich.ausAbschluss(-20.0, 200.0)!!, 1e-9)
-        // Prozent: Abschlusswert, wenn er zur Rendite der Quelle passt
+        // Percent: statement value if it fits the return of the source
         assertEquals(25.0, RoeEinheitlich.prozent(50.0, 200.0, 22.0), 1e-9)
-        // Ohne Abschluss die Rendite der Quelle
+        // Without statement the return of the source
         assertEquals(22.0, RoeEinheitlich.prozent(50.0, -5.0, 22.0), 1e-9)
-        // Mehr als das Zehnfache oder anderes Vorzeichen (Waehrung von Gewinn und Eigenkapital verschieden): Rendite der Quelle
+        // More than ten times or different sign (currency of earnings and equity differ): return of the source
         assertEquals(12.0, RoeEinheitlich.prozent(5000.0, 200.0, 12.0), 1e-9)
         assertEquals(12.0, RoeEinheitlich.prozent(-50.0, 200.0, 12.0), 1e-9)
-        // Ohne Rendite der Quelle gilt der Abschlusswert
+        // Without a return of the source the statement value applies
         assertEquals(25.0, RoeEinheitlich.prozent(50.0, 200.0, 0.0), 1e-9)
-        // Die DuPont-Zerlegung ergibt dieselbe Zahl
+        // The DuPont decomposition gives the same number
         val d = FinanzAnalyse084.dupont(listOf(Qualitaet.Jahr(ende = "2023-12-31", umsatz = 1000.0, nettogewinn = 50.0, bilanzsumme = 500.0, verbindlichkeiten = 300.0)))
         assertEquals(25.0, d.single().roePct, 1e-9)
     }
 
     @Test fun replikationAusAnbieterdaten() {
-        // Swap im Namen oder in der Invesco-Liste
+        // Swap in the name or in the Invesco list
         assertEquals(false, EtfAnbieterBestand.replikationPhysisch("Invesco S&P 500 UCITS ETF", "IE00B3YCGJ38", Anbieter.INVESCO, false))
         assertEquals(false, EtfAnbieterBestand.replikationPhysisch("iShares S&P 500 Swap UCITS ETF", "IE00B3YCGJ38x", Anbieter.ISHARES, true))
         assertEquals(false, EtfAnbieterBestand.replikationPhysisch("Xtrackers Synthetic ETF", "LU0000000000", null, false))
-        // Physisch nur mit echter Bestandsliste des Anbieters, sonst keine Angabe
+        // Physical only with a real holdings list of the provider, otherwise no data
         assertEquals(true, EtfAnbieterBestand.replikationPhysisch("iShares Core MSCI World", "IE00B4L5Y983", Anbieter.ISHARES, true))
         assertNull(EtfAnbieterBestand.replikationPhysisch("iShares Core MSCI World", "IE00B4L5Y983", Anbieter.ISHARES, false))
         assertNull(EtfAnbieterBestand.replikationPhysisch("SPDR MSCI World", "IE00BFY0GT14", Anbieter.SPDR, false))
@@ -60,7 +60,7 @@ class Fassung3011OffeneTest {
         assertNull(EtfAnbieterBestand.replikationPhysisch("Vanguard FTSE All-World", "IE00BK5BQT80", null, false))
     }
 
-    // ------------------------------------------------------------ Rueckfallhinweis RM-12
+    // ------------------------------------------------------------ fallback note RM-12
     private fun jahr(ende: String, umsatz: Double? = null, ebit: Double? = null, schulden: Double? = null, kasse: Double? = null) = Qualitaet.Jahr(
         ende = ende, aktien = 100.0, umsatz = umsatz, ebit = ebit, gesamtschulden = schulden, kasse = kasse,
     )
@@ -91,12 +91,12 @@ class Fassung3011OffeneTest {
     @Test fun bafinNameInNormalerReihenfolge() {
         fun g(p: String) = app.tryfolio.market.Bafin.Geschaeft(id = "1", e = "Muster AG", p = p, d = "2026-01-01")
         assertEquals("Hans Müller", g("Müller, Hans").anzeigeName)
-        // Firmen und Namen ohne genau ein Komma bleiben
+        // Companies and names without exactly one comma stay
         assertEquals("Beteiligungs GmbH", g("Beteiligungs GmbH").anzeigeName)
         assertEquals("Müller, Hans, Dr.", g("Müller, Hans, Dr.").anzeigeName)
     }
 
-    // ------------------------------------------------------------ Aktienfinder: Dividendenschwelle wie angezeigt
+    // ------------------------------------------------------------ stock finder: dividend threshold as displayed
     @Test fun dividendenfilterRundetWieAngezeigt() {
         val l = Aktienfinder.bewerten(
             listOf(
@@ -106,7 +106,7 @@ class Fassung3011OffeneTest {
             ),
         )
         val treffer = Aktienfinder.auswahl(l, Aktienfinder.Filter(dividende = 3.0), Aktienfinder.Sortierung.Gesamt).map { it.symbol }.toSet()
-        // 2,96 wird als 3,0 angezeigt und erfuellt die Schwelle 3,0, 2,94 wird als 2,9 angezeigt
+        // 2.96 is displayed as 3.0 and meets the threshold 3.0, 2.94 is displayed as 2.9
         assertEquals(setOf("A", "C"), treffer)
     }
 }

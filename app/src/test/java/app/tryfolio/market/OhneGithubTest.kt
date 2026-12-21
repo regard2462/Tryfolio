@@ -14,8 +14,8 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
 
-// Die installierte App ruft von GitHub und verwandten Hosts nur die Pruefung auf eine neue Fassung ab (OhneGithub).
-// Ohne Netz: ein Zwischenstueck antwortet selbst, so ist sichtbar, welche Anfragen die Sperre passieren.
+// The installed app fetches from GitHub and related hosts only the check for a new version (OhneGithub).
+// Without network: an interceptor answers itself, so it is visible which requests pass the block.
 class OhneGithubTest {
 
     private val klient = OkHttpClient.Builder()
@@ -36,7 +36,7 @@ class OhneGithubTest {
 
     @Test fun dieFassungspruefungGehtDurch() {
         assertTrue(durch(Aktualisierung.QUELLE))
-        // Schreibweise des Hosts egal
+        // Spelling of the host does not matter
         assertTrue(durch(Aktualisierung.QUELLE.replace("api.github.com", "API.GitHub.com")))
         assertTrue(durch("https://api.github.com:443/repositories/1481010267/releases/latest"))
     }
@@ -82,7 +82,7 @@ class OhneGithubTest {
     }
 
     @Test fun eineWeiterleitungAufGithubWirdVomNetzTeilGefangen() {
-        // Die Sperre sitzt auch als Netzwerk-Zwischenstueck und sieht so jede Anfrage nach einer Weiterleitung
+        // The block also sits as a network interceptor and so sees every request after a redirect
         val url = "https://raw.githubusercontent.com/x/y".toHttpUrl()
         assertTrue(OhneGithub.verworfen(url, "GET"))
         assertFalse(OhneGithub.verworfen("https://example.org/".toHttpUrl(), "GET"))

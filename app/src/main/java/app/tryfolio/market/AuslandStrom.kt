@@ -9,23 +9,23 @@ import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// Ereignisstrom ausländischer Emittenten [0.88]: Firmen, die bei der SEC mit 6-K (laufende Meldungen) und 20-F oder 40-F (Jahresbericht)
-// statt mit 8-K und 10-K melden. Ein 6-K hat keine Items, die Liste data.sec.gov/submissions nennt nur "6-K" (Apple-Gegenstueck TSMC:
-// 605 Meldungen in der Liste). Deshalb fragt die App die Volltextsuche der SEC (efts.sec.gov) mit den Wendungen der Warnzeichen
-// (Zweifel an der Fortfuehrung, Notierungsrisiko, Aktienzusammenlegung, Kapitalmassnahme, Korrektur), je Wert eine Anfrage. Nur die
-// Treffer werden gelesen (hoechstens fuenf Dokumente je Aufruf) und nach den Wendungen eingeordnet; was gelesen ist, bleibt in einer
-// Datei. Gewoehnliche Meldungen (Ergebnisse, Dividenden) erscheinen nicht.
+// Event stream of foreign issuers [0.88]: companies that report to the SEC with 6-K (current reports) and 20-F or 40-F (annual report)
+// instead of 8-K and 10-K. A 6-K has no items, the list data.sec.gov/submissions only says "6-K" (Apple's counterpart TSMC:
+// 605 filings in the list). So the app asks the SEC's full-text search (efts.sec.gov) with the phrases of the warning signs
+// (going concern doubt, listing risk, reverse stock split, capital measure, restatement), one request per security. Only the
+// hits are read (at most five documents per call) and classified by the phrases; what has been read stays in a
+// file. Ordinary filings (results, dividends) do not appear.
 object AuslandStrom {
     const val TAGE = 180
     const val DOKUMENTE_JE_ABRUF = 5
 
-    // Formulare der Suche
-    // Ohne "/A": die Suche kennt Berichtigungen unter dem Hauptformular, mit "6-K/A" in der Liste kommt nichts zurueck (07.12.2026 geprueft)
+    // Forms of the search
+    // Without "/A": the search lists amendments under the main form, with "6-K/A" in the list nothing comes back (checked 07.12.2026)
     const val FORMEN = "6-K,20-F,40-F"
 
     enum class Art(val warnung: Boolean) { ZWEIFEL(true), NOTIERUNG(true), KORREKTUR(true), ZUSAMMENLEGUNG(false), KAPITAL(false) }
 
-    // Wendungen der Suche (ODER-verknuepft) und der Einordnung je Art. Die Einordnung liest den Klartext des Dokuments.
+    // Phrases of the search (OR-combined) and of the classification per type. The classification reads the plain text of the document.
     private val MUSTER: Map<Art, Regex> = mapOf(
         Art.ZWEIFEL to Regex("(?i)substantial doubt|going concern"),
         Art.NOTIERUNG to Regex("(?i)minimum bid price|delisting|listing rule \\d|continued listing|deficiency notice|notice of non-?compliance"),
@@ -46,31 +46,31 @@ object AuslandStrom {
         "https://efts.sec.gov/LATEST/search-index?q=" + kodiert(SUCHWENDUNGEN.joinToString(" OR ") { "\"$it\"" }) +
             "&forms=" + kodiert(FORMEN) + "&ciks=" + cik.trimStart('0').padStart(10, '0') + "&dateRange=custom&startdt=$ab&enddt=$bis"
 
-    // Arten, die der Klartext nennt (Reihenfolge der Art).
+    // Types that the plain text names (order of Art).
     fun arten(klartext: String): Set<Art> = Art.entries.filter { MUSTER.getValue(it).containsMatchIn(klartext) }.toSet()
 
-    // Eine gelesene Einreichung: Formular, Tag, Hauptdatei des Treffers, Arten (Namen); leer = gelesen ohne Wendung.
+    // A filing that was read: form, date, main file of the hit, types (names); empty = read without a phrase
     @Serializable
     data class Eintrag(val accession: String, val form: String, val tag: String, val datei: String, val arten: List<String> = emptyList())
 
     fun artenVon(e: Eintrag): List<Art> = e.arten.mapNotNull { n -> Art.entries.firstOrNull { it.name == n } }.sortedBy { it.ordinal }
 
-    // Zeilen fuer die Anzeige: gelesene Einreichungen der letzten 180 Tage mit mindestens einer Art, neueste zuerst.
+    // Rows for display: read filings of the last 180 days with at least one type, newest first.
     fun zeilen(liste: Collection<Eintrag>, heute: LocalDate): List<Eintrag> {
         val ab = heute.minusDays(TAGE.toLong()).toString()
         return liste.filter { it.tag >= ab && it.arten.isNotEmpty() }.sortedByDescending { it.tag + it.accession }
     }
 
-    // Eine schwere Zeile: Zweifel an der Fortfuehrung, Notierungsrisiko oder Korrektur.
+    // A severe row: going concern doubt, listing risk or restatement.
     fun schwer(e: Eintrag): Boolean = artenVon(e).any { it.warnung }
 
-    // Welche Treffer zu lesen sind: noch nicht gelesen, aus dem Zeitraum, neueste zuerst.
+    // Which hits are to be read: not read yet, from the period, newest first.
     fun zuLesen(treffer: List<Volltextwecker.Treffer>, schon: Set<String>, heute: LocalDate, hoechstens: Int): List<Volltextwecker.Treffer> {
         val ab = heute.minusDays(TAGE.toLong()).toString()
         return treffer.filter { it.tag >= ab && it.adsh !in schon }.sortedByDescending { it.schluessel }.take(hoechstens)
     }
 
-    // ------------------------------------------------------------ Abruf
+    // ------------------------------------------------------------ Fetch
 
     class Ergebnis(val cik: String, val zeilen: List<Eintrag>)
 
@@ -81,7 +81,7 @@ object AuslandStrom {
     private const val STUNDE = 3_600_000L
     private const val TAG_MS = 24 * STUNDE
 
-    // Eine Firma ohne Treffer in diesem Zeitraum wird erst nach so langer Zeit wieder gefragt (Firmen mit 8-K haben nie welche).
+    // A company without hits in this period is only asked again after this long (companies with 8-K never have any).
     private const val LEER_PAUSE_MS = 3 * TAG_MS
 
     private val api by lazy { MarketApi() }
@@ -105,14 +105,14 @@ object AuslandStrom {
 
     private fun schreibenInDatei(datei: SichereDatei?, heute: LocalDate) {
         if (datei == null) return
-        // Alte Eintraege fallen weg
+        // Old entries are dropped
         val ab = heute.minusDays(TAGE.toLong() + 30).toString()
         val d = Datei(gelesen.filterValues { it.tag >= ab }, leerBis.toMap(), LESE_STAND)
         runCatching { datei.schreiben(json.encodeToString(Datei.serializer(), d).encodeToByteArray()) }
     }
 
-    // Ergebnis fuer eine Firma (CIK); null, wenn die Suche nicht moeglich war (gesperrt oder ohne Antwort). Hoechstens ein Lauf zugleich,
-    // Antwort zwoelf Stunden im Speicher, eine Firma ohne Treffer drei Tage lang nicht erneut.
+    // Result for a company (CIK); null if the search was not possible (blocked or no answer). At most one run at a time,
+    // answer in memory for twelve hours, a company without hits not again for three days.
     suspend fun laden(symbol: String, cik: String, kennung: String, heute: LocalDate, datei: SichereDatei? = null): Ergebnis? {
         frisch(symbol)?.let { return it }
         return sperre.withLock {

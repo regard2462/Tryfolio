@@ -8,20 +8,20 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-// ISIN und WKN ueber die freie Kennungsabbildung von OpenFIGI (ohne Anmeldung) auf Yahoo-Kuerzel abbilden [0.73].
-// Yahoo findet die meisten ISIN selbst, aber keine WKN und manche ISIN nicht; hier wird nur gelesen und gerechnet.
+// Map ISIN and WKN to Yahoo tickers via the free identifier mapping of OpenFIGI (without registration) [0.73].
+// Yahoo finds most ISINs itself, but no WKNs and some ISINs not at all; here there is only reading and computing.
 object WertsucheFigi {
 
-    // Eine Notierung aus der Antwort: Kuerzel der Boerse, deren Kennung (Bloomberg) und Art.
+    // A listing from the response: ticker of the exchange, its ID (Bloomberg) and type.
     data class Eintrag(val ticker: String, val boerse: String, val name: String, val art: String)
 
-    // Koerper der Anfrage fuer eine Kennung; idTyp ist ID_ISIN oder ID_WERTPAPIER (WKN).
+    // Body of the request for an identifier; idTyp is ID_ISIN or ID_WERTPAPIER (WKN).
     fun anfrage(wkn: Boolean, kennung: String): String =
         "[{\"idType\":\"" + (if (wkn) "ID_WERTPAPIER" else "ID_ISIN") + "\",\"idValue\":\"" + kennung.filter { it.isLetterOrDigit() } + "\"}]"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    // Notierungen der ersten Abfrage; leer bei Fehlern, Warnungen („No identifier found“) und unlesbarer Antwort.
+    // Listings of the first query; empty on errors, warnings („No identifier found“) and an unreadable response.
     fun lesen(antwort: String): List<Eintrag> {
         val wurzel = runCatching { json.parseToJsonElement(antwort).jsonArray }.getOrNull() ?: return emptyList()
         val daten = (wurzel.firstOrNull() as? JsonObject)?.get("data") as? JsonArray ?: return emptyList()
@@ -34,7 +34,7 @@ object WertsucheFigi {
         }
     }
 
-    // Boersen (Bloomberg-Kennung) und der Zusatz des Yahoo-Kuerzels; US-Plaetze haben keinen.
+    // Exchanges (Bloomberg ID) and the suffix of the Yahoo ticker; US venues have none.
     private val ZUSATZ = mapOf(
         "US" to "", "UN" to "", "UW" to "", "UQ" to "", "UA" to "", "UR" to "", "UP" to "", "UV" to "", "UF" to "",
         "GY" to ".DE", "GR" to ".DE", "GF" to ".F", "GS" to ".SG", "GM" to ".MU", "GH" to ".HM", "GD" to ".DU", "GB" to ".BE", "GI" to ".HA",
@@ -44,7 +44,7 @@ object WertsucheFigi {
         "TT" to ".TW", "SP" to ".SI", "IN" to ".NS", "IB" to ".BO", "BZ" to ".SA", "MM" to ".MX", "SJ" to ".JO", "TI" to ".IS",
     )
 
-    // Yahoo-Kuerzel zu einem Eintrag, null fuer Boersen ohne Zuordnung (Quotierungen in Fremdwaehrung, Handelsplattformen).
+    // Yahoo ticker for an entry, null for exchanges without a mapping (quotes in a foreign currency, trading platforms).
     fun yahooKuerzel(e: Eintrag): String? {
         val z = ZUSATZ[e.boerse] ?: return null
         var t = e.ticker.trim().uppercase().replace('/', '-').replace(' ', '-')
@@ -53,8 +53,8 @@ object WertsucheFigi {
         return t + z
     }
 
-    // Kandidaten fuer die Bestaetigung bei Yahoo: Heimatboerse des Nutzers zuerst, dann die Hauptboerse des ISIN-Landes,
-    // dann US, dann die uebrigen in der Reihenfolge der Antwort. Ohne Doppelte, hoechstens max.
+    // Candidates for confirmation at Yahoo: the user's home exchange first, then the main exchange of the ISIN country,
+    // then US, then the others in the order of the response. Without duplicates, at most max.
     fun kandidaten(eintraege: List<Eintrag>, kennung: String, land: String, max: Int = 5): List<String> {
         val heimat = Wertsuche.heimatZusatz(land)
         val haupt = if (kennung.length >= 2 && kennung[0].isLetter()) Wertsuche.heimatZusatz(kennung.substring(0, 2)) else null

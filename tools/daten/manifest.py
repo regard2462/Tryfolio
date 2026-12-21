@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-# Baut das Datenmanifest daten/manifest.json aus den gepflegten Dateien der App.
+# Builds the data manifest daten/manifest.json from the maintained files of the app.
 #
-# Die Dateien stehen in tools/daten/dateien.json (Name wie in assets/, Schema-Nummer, Mindest-App-Fassung). Je Datei
-# traegt das Manifest: fassung (zaehlt hoch, sobald sich der Inhalt aendert), sha256, bytes, stand (Datum der Daten),
-# schema und minApp. Die Dateien werden nach daten/<name> kopiert (Byte fuer Byte), das Manifest wird zusaetzlich als
-# eingebauter Stand nach app/src/main/assets/daten/manifest.json gelegt: daran erkennt die App, ob eine Datei aus der
-# Ferne neuer ist als die eingebaute.
+# The files are listed in tools/daten/dateien.json (name as in assets/, schema number, minimum app version). Per file
+# the manifest carries: fassung (counts up as soon as the content changes), sha256, bytes, stand (date of the data),
+# schema and minApp. The files are copied to daten/<name> (byte for byte), the manifest is additionally placed as
+# the built-in state at app/src/main/assets/daten/manifest.json: by it the app recognizes whether a file from
+# remote is newer than the built-in one.
 #
 #   python tools/daten/manifest.py bauen [--stand=name=JJJJ-MM-TT ...]
-#                                             Manifest neu bauen (version zaehlt nur hoch, wenn sich etwas aendert); --stand setzt
-#                                             den Stand einer geaenderten Datei, wenn die Datei selbst keinen nennt
+#                                             rebuild the manifest (version only counts up if something changes); --stand sets
+#                                             the data date of a changed file if the file itself names none
 #   python tools/daten/manifest.py bauen --signieren
-#                                             dazu gleich signieren (Datenschluessel unter ~/.tryfolio-signatur) und die Kette pruefen
-#   python tools/daten/manifest.py zeigen     Stand der Dateien anzeigen, nichts schreiben
+#                                             also sign right away (data key under ~/.tryfolio-signatur) and check the chain
+#   python tools/daten/manifest.py zeigen     show the data dates of the files, write nothing
 #
-# Danach mit tools/quellen/signieren.py daten-signieren signieren und daten-pruefen laufen lassen.
+# Then sign with tools/quellen/signieren.py daten-signieren and run daten-pruefen.
 
 import datetime
 import hashlib
@@ -39,7 +39,7 @@ def lesen(pfad):
 
 
 def stand_aus_datei(b):
-    # Datum der Daten aus dem obersten Feld stand (JJJJ-MM-TT oder JJJJ-MM), sonst leer
+    # Date of the data from the top-level field stand (JJJJ-MM-TT or JJJJ-MM), otherwise empty
     try:
         o = json.loads(b.decode("utf-8"))
     except ValueError:

@@ -23,17 +23,17 @@ import app.tryfolio.plattform.Plattform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Route der Lizenzseite
+// Route of the licences page
 const val LIZENZEN = "lizenzen"
 
-// Zeigt die Sammeldatei mit den Lizenzen der mitgelieferten Bibliotheken
-// (seit 5.95), Text im englischen Original; Datei neben dem Hauptthread lesen.
+// Shows the collected file with the licences of the bundled libraries
+// (since 5.95), text in the English original; read the file off the main thread.
 @Composable
 fun LizenzenScreen(onBack: () -> Unit) {
     val absaetze = produceState<List<Lizenztext.Absatz>?>(null) {
         value = withContext(Dispatchers.Default) {
             runCatching {
-                // Nur die Bibliotheksliste des eigenen Pakets, Titel und Einleitung in der Sprache der App (Runde 8b)
+                // Only the library list of the own package, title and introduction in the app's language (round 8b)
                 val paket = if (Plattform.desktop) Lizenztext.Paket.DESKTOP else if (Plattform.webAnsicht) Lizenztext.Paket.ANDROID else Lizenztext.Paket.IOS
                 val deutsch = I18n.lang == Lang.DE
                 Lizenztext.fuerPaket(Lizenztext.absaetze(Plattform.asset(Lizenztext.DATEI).decodeToString()), paket) { Runde8bTexte.lizenzUebersetzung(deutsch, it) }
@@ -52,7 +52,7 @@ fun LizenzenScreen(onBack: () -> Unit) {
         item { ScreenHeader(S.lizenzenTitel, null, onBack) }
         item { HinweisInfo(S.lizenzenHinweis) }
         if (absaetze == null) {
-            // Laden laeuft: nur Kopf und Hinweis, kein Platzhalter
+            // Loading in progress: only header and note, no placeholder
         } else if (absaetze.isEmpty()) {
             item { EmptyHint(S.lizenzenFehlt) }
         } else {

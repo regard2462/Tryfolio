@@ -3,31 +3,31 @@ package app.tryfolio.engine
 import app.tryfolio.data.Candle
 import java.time.ZoneId
 
-// Vergleich mit anderen Wertreihen (5.96) in „Was waere, wenn“ und „Depots vergleichen“: Reihen bereinigen
-// und untersuchen, den gemeinsamen Zeitraum finden und fremde Reihen mit den Rechnungen von Analysis durchrechnen.
+// Comparison with other value series (5.96) in „Was waere, wenn“ (What if) and „Depots vergleichen“ (Compare portfolios): clean
+// and examine series, find the common period and run external series through the calculations of Analysis.
 object Vergleichsrechnung {
 
     const val TAG = 86_400_000L
 
-    // Weniger Tage Verlauf gelten als zu kurz fuer einen Vergleich.
+    // Fewer days of history count as too short for a comparison.
     const val MIN_TAGE = 30
 
-    // Bei Politikern: weniger eingerechnete Geschaefte ergeben keinen sinnvollen Depotverlauf.
+    // For politicians: fewer included transactions yield no meaningful portfolio history.
     const val MIN_GESCHAEFTE = 3
 
-    // Endet eine Reihe hoechstens so viele Tage vor jetzt, gilt sie als aktuell (Wochenende, Feiertage, Wochenreihen der Investoren).
+    // If a series ends at most this many days before now, it counts as current (weekend, holidays, weekly series of the investors).
     const val AKTUELL_TAGE = 8
 
-    // Obergrenze in „Was waere, wenn“: Aktie, vier Vergleiche und beim Sparplan die graue Einzahlungslinie
-    // sind sechs Linien im 170 dp hohen Chart, darueber wird es unlesbar, und jeder Politiker-Verlauf braucht
-    // bis zu 80 Kursabrufe.
+    // Upper limit in „Was waere, wenn“: stock, four comparisons and, for the savings plan, the grey deposit line
+    // are six lines in the 170 dp high chart, above that it becomes unreadable, and each politician history needs
+    // up to 80 price fetches.
     const val MAX_ZIELE = 4
 
     enum class Status { OK, KEINE_DATEN, ZU_KURZ, ZU_WENIG_GESCHAEFTE }
 
     data class Spanne(val von: Long, val bis: Long)
 
-    // Nach Zeit sortiert, nur endliche Werte > 0, je Zeitpunkt der letzte Wert.
+    // Sorted by time, only finite values > 0, per point in time the last value.
     fun bereinigt(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         val sauber = reihe.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         val out = ArrayList<Pair<Long, Double>>(sauber.size)
@@ -37,8 +37,8 @@ object Vergleichsrechnung {
         return out
     }
 
-    // In dieser Reihenfolge geprueft: weniger als zwei gueltige Punkte, weniger als MIN_GESCHAEFTE
-    // Geschaefte, kuerzer als minTage Tage.
+    // Checked in this order: fewer than two valid points, fewer than MIN_GESCHAEFTE
+    // transactions, shorter than minTage days.
     fun status(reihe: List<Pair<Long, Double>>?, geschaefte: Int? = null, minTage: Int = MIN_TAGE): Status {
         val sauber = bereinigt(reihe ?: emptyList())
         if (sauber.size < 2) return Status.KEINE_DATEN
@@ -47,9 +47,9 @@ object Vergleichsrechnung {
         return Status.OK
     }
 
-    // Gemeinsamer Zeitraum: von = max(gewuenscht, Anfang jeder Reihe); bis = min(Ende jeder Reihe), wobei
-    // ein Ende ab jetzt - AKTUELL_TAGE als jetzt zaehlt. Null bei leerer Liste, leerer Reihe oder wenn
-    // bis - von kuerzer als MIN_TAGE Tage ist.
+    // Common period: von = max(desired, start of each series); bis = min(end of each series), where
+    // an end from now - AKTUELL_TAGE counts as now. Null for an empty list, empty series or if
+    // bis - von is shorter than MIN_TAGE days.
     fun gemeinsam(reihen: List<List<Pair<Long, Double>>>, gewuenscht: Long, jetzt: Long): Spanne? {
         val sauber = reihen.map { bereinigt(it) }
         if (sauber.isEmpty() || sauber.any { it.isEmpty() }) return null
@@ -59,8 +59,8 @@ object Vergleichsrechnung {
         return Spanne(von, bis)
     }
 
-    // Index der Reihe, die den Beginn nach hinten schiebt (spaetester Anfang), wenn dieser mehr als
-    // 3 Tage nach gewuenscht liegt; sonst null.
+    // Index of the series that pushes the start back (latest start), if this is more than
+    // 3 days after gewuenscht; otherwise null.
     fun begrenzer(reihen: List<List<Pair<Long, Double>>>, gewuenscht: Long): Int? {
         val anfaenge = reihen.map { bereinigt(it).firstOrNull()?.first }
         val spaetester = anfaenge.filterNotNull().maxOrNull() ?: return null
@@ -68,9 +68,9 @@ object Vergleichsrechnung {
         return anfaenge.indexOf(spaetester)
     }
 
-    // Ausschnitt von „von“ bis „bis“ (beide einschliesslich). Liegt ein Punkt vor von, beginnt der
-    // Ausschnitt mit (von, Wert dieses letzten Punkts davor), sofern es nicht schon genau einen Punkt
-    // bei von gibt. Bereinigt vorher.
+    // Section from „von“ to „bis“ (both inclusive). If a point lies before von, the section starts
+    // with (von, value of that last point before), unless there is already exactly a point
+    // at von. Cleans beforehand.
     fun schneiden(reihe: List<Pair<Long, Double>>, von: Long, bis: Long): List<Pair<Long, Double>> {
         val sauber = bereinigt(reihe)
         val drin = sauber.filter { it.first in von..bis }
@@ -79,19 +79,19 @@ object Vergleichsrechnung {
         return listOf(von to vorher.second) + drin
     }
 
-    // Reihe als Tageskerzen (open = high = low = close = Wert), damit die Rechnungen von Analysis sie wie Kurse nehmen.
+    // Series as daily candles (open = high = low = close = value), so that the calculations of Analysis take them like prices.
     fun alsKerzen(reihe: List<Pair<Long, Double>>): List<Candle> =
         reihe.map { Candle(it.first, it.second, it.second, it.second, it.second) }
 
-    // Einmalanlage auf eine fremde Reihe; schneiden setzt einen Punkt auf spanne.von, den Analysis als Kauftag nimmt.
+    // Lump-sum investment on an external series; schneiden sets a point on spanne.von, which Analysis takes as the purchase day.
     fun einmal(reihe: List<Pair<Long, Double>>, betrag: Double, spanne: Spanne): Analysis.LumpSum? =
         Analysis.lumpSum(alsKerzen(schneiden(reihe, spanne.von, spanne.bis)), betrag, spanne.von, null, spanne.bis)
 
-    // Sparplan auf eine fremde Reihe im selben Zeitraum.
+    // Savings plan on an external series in the same period.
     fun sparplan(reihe: List<Pair<Long, Double>>, monatlich: Double, spanne: Spanne, zone: ZoneId = ZoneId.systemDefault()): Analysis.Plan? =
         Analysis.savingsPlan(alsKerzen(schneiden(reihe, spanne.von, spanne.bis)), monatlich, spanne.von, null, spanne.bis, zone)
 
-    // Schluessel einer Laborregel „ART-a-b-n“ und zurueck (null bei unbekannter Art oder falschem Aufbau).
+    // Key of a lab rule „ART-a-b-n“ and back (null for an unknown kind or wrong structure).
     fun laborSchluessel(r: StrategieLabor.Regel): String = "${r.art.name}-${r.a}-${r.b}-${r.n}"
 
     fun laborRegel(s: String): StrategieLabor.Regel? {
@@ -102,8 +102,8 @@ object Vergleichsrechnung {
         return StrategieLabor.Regel(art, zahlen[0], zahlen[1], zahlen[2])
     }
 
-    // Wertreihe einer Laborregel ueber alle Kerzen, nur Punkte mit Wert > 0; null bei weniger als 2 Kerzen
-    // oder Punkten. Die Indikatoren laufen so ueber die ganze Reihe.
+    // Value series of a lab rule over all candles, only points with value > 0; null with fewer than 2 candles
+    // or points. This way the indicators run over the whole series.
     fun laborReihe(kerzen: List<Candle>, regel: StrategieLabor.Regel, kosten: StrategieLabor.Kosten): List<Pair<Long, Double>>? {
         if (kerzen.size < 2) return null
         val d = StrategieLabor.Daten(kerzen)

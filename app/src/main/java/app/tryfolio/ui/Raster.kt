@@ -9,11 +9,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Raster aus gleich breiten Spalten. Passt das laengste unteilbare Wort eines Eintrags nicht in die Spaltenbreite (grosse
-// Systemschrift), rutschen die Eintraege in weniger Spalten, zuletzt untereinander. So bricht nie ein Wort oder Wert mitten
-// im Wort, und die Schrift bleibt gleich gross. Bei normaler Schrift sieht es aus wie eine Reihe mit weight(1f).
-// ganzeBreite: Der Eintrag bricht nie um (einzeilige Beschriftung), dann zaehlt seine ganze Breite statt des laengsten Worts.
-// gleicheHoehe: Eintraege einer Zeile sind gleich hoch (fuer Spalten, die ihren Wert unten ausrichten).
+// Grid of columns of equal width. If the longest indivisible word of an entry does not fit into the column width (large
+// system font), the entries move into fewer columns, finally one below the other. So no word or value ever breaks within
+// the word, and the font stays the same size. With normal font it looks like a row with weight(1f).
+// ganzeBreite: the entry never wraps (single-line label), then its full width counts instead of the longest word.
+// gleicheHoehe: entries of a row are equally high (for columns that align their value at the bottom).
 @Composable
 internal fun AdaptivRaster(
     spalten: Int,
@@ -56,15 +56,15 @@ internal fun AdaptivRaster(
     }
 }
 
-// Name fuer Vorleseprogramme an einem Bedienelement, das selbst keinen Text hat (Schalter, Haekchen). Aendert nichts am Bild.
+// Name for screen readers on a control that has no text itself (switch, checkbox). Changes nothing on screen.
 internal fun Modifier.beschreibung(text: String): Modifier = this.semantics { contentDescription = text }
 
-// Zahl mit Einheit als ein Wort: Betrag und Waehrungszeichen trennt kein Umbruch.
+// Number with unit as one word: no line break separates amount and currency symbol.
 internal fun String.ohneUmbruch(): String = replace(' ', ' ')
 
-// Reihe aus Einzelteilen, links und rechts bündig, gleiche Zwischenräume (wie eine Row mit gleich gewichteten Abstandhaltern).
-// Passen die Teile bei grosser Systemschrift nicht mehr nebeneinander, rutschen sie als Ganzes in eine zweite Zeile, ohne dass ein
-// Text umbricht oder schrumpft. Bei normaler Schrift sieht es aus wie die einfache Row.
+// Row of individual parts, flush left and right, equal gaps (like a Row with equally weighted spacers).
+// If the parts no longer fit side by side with a large system font, they move as a whole into a second line without any
+// text wrapping or shrinking. With normal font it looks like the plain Row.
 @Composable
 internal fun ZeileMitUmbruch(modifier: Modifier = Modifier, minAbstand: Dp = 0.dp, content: @Composable () -> Unit) {
     Layout(content = content, modifier = modifier) { teile, c ->

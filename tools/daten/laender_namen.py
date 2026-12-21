@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Ordnet englische Laendernamen aus Quelldateien den alpha-3-Codes der App zu (globus/laender.json).
+"""Maps English country names from source files to the app's alpha-3 codes (globus/laender.json).
 
-a3(name) liefert den Code oder bricht ab, wenn der Name weder in der Liste der App noch in ALIAS steht und auch nicht
-ausdruecklich in UEBERSPRINGEN. So landet kein Land still unter einem falschen oder gar keinem Code.
+a3(name) returns the code or aborts if the name is neither in the app's list nor in ALIAS and also not
+explicitly in UEBERSPRINGEN. That way no country silently ends up under a wrong code or none at all.
 """
 import json
 import os
 import re
 import unicodedata
 
-# Schreibweisen der Quellen, die von den englischen Namen der App abweichen
+# Spellings of the sources that differ from the app's English names
 ALIAS = {
     "cape verde": "CPV", "congo (democratic republic of)": "COD", "congo (republic of)": "COG", "cote d'ivoire": "CIV",
     "czech republic": "CZE", "korea": "KOR", "korea, d.p.r.": "PRK", "laos": "LAO", "lao pdr": "LAO", "macedonia": "MKD",
@@ -23,7 +23,7 @@ ALIAS = {
     "north macedonia": "MKD", "eswatini": "SWZ", "south korea": "KOR", "north korea": "PRK", "ivory coast": "CIV",
 }
 
-# Teilstaaten und Zeilen ohne eigenen Staatscode: werden ausdruecklich ausgelassen
+# Constituent states and rows without their own state code: are explicitly left out
 UEBERSPRINGEN = {"abu dhabi", "ras al khaimah (emirate of)", "sharjah"}
 
 

@@ -14,19 +14,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// 0.86: Gewinn je Aktie gegen die Erwartung ohne Riesenprozente. Erfundene Werte.
+// 0.86: EPS against expectation without giant percentages. Invented values.
 class Fassung0112UeberraschungSonderfaelleTest {
 
     private val euro = SeitenWaehrung("EUR", emptyMap())
 
-    // Zwischen Zahl und Waehrungszeichen steht ein geschuetztes Leerzeichen
+    // Between number and currency symbol is a non-breaking space
     private fun n(t: String?): String? = t?.replace(' ', ' ')
 
     @Before fun sprache() { I18n.lang = Lang.DE }
     @After fun zurueck() { I18n.lang = Lang.DE }
 
     @Test fun erwartungNahNullOhneVergleich() {
-        // Faktor 98 zwischen Ist und Erwartung: verschiedene Einheiten, keine Ampel und keine Prozentzahl
+        // Factor 98 between actual and expectation: different units, no traffic light and no percentage
         assertFalse(Gewinnueberraschung.vergleichbar(-36.29, -0.37))
         assertNull(Bewertungsblick.ueberraschung(-36.29, -0.37))
         assertFalse(Gewinnueberraschung.prozentSinnvoll(-36.29, -0.37))
@@ -37,7 +37,7 @@ class Fassung0112UeberraschungSonderfaelleTest {
     }
 
     @Test fun kleineErwartungZeigtDenUnterschiedStattProzent() {
-        // Ergebnis 0,80 gegen Erwartung 0,01: vergleichbar (unter einer Einheit Unterschied), aber +7.900 % sagen nichts
+        // Result 0.80 against expectation 0.01: comparable (less than one unit difference), but +7,900 % says nothing
         val u = Bewertungsblick.ueberraschung(0.80, 0.01)!!
         assertEquals(Ampel.GRUEN, u.ampel)
         assertFalse(u.prozentSinnvoll)
@@ -59,9 +59,9 @@ class Fassung0112UeberraschungSonderfaelleTest {
         assertTrue(Bewertungsblick.ueberraschung(1.85, 1.77)!!.prozentSinnvoll)
         assertTrue(Bewertungsblick.ueberraschung(-0.0846, -0.1210)!!.prozentSinnvoll)
         assertNull(EreignisAnzeige.unterschiedText(1.85, 1.77, "EUR", euro))
-        // Ergebnis null gegen positive Erwartung: minus 100 Prozent, sagt etwas
+        // Result zero against positive expectation: minus 100 percent, says something
         assertTrue(Gewinnueberraschung.prozentSinnvoll(0.0, 0.2))
-        // Obergrenze 500 Prozent: +450 noch, +600 nicht mehr
+        // Upper limit 500 percent: +450 still, +600 no longer
         assertTrue(Gewinnueberraschung.prozentSinnvoll(0.55, 0.10))
         assertFalse(Gewinnueberraschung.prozentSinnvoll(0.70, 0.10))
     }

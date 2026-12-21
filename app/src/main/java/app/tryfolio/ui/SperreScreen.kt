@@ -48,8 +48,8 @@ import app.tryfolio.plattform.Krypto
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Sperrbildschirm der App-Sperre: liegt ueber allem und faengt jede Beruehrung ab. PIN ueber das Ziffernfeld,
-// Passwort ueber die Tastatur. Wer PIN oder Passwort vergessen hat, kann nur neu beginnen.
+// Lock screen of the app lock: lies on top of everything and intercepts every touch. PIN via the number pad,
+// password via the keyboard. Whoever has forgotten the PIN or password can only start over.
 @Composable
 fun SperrBildschirm(state: AppState) {
     val art by state.sperrArt.collectAsStateWithLifecycle()
@@ -59,7 +59,7 @@ fun SperrBildschirm(state: AppState) {
     var meldung by remember { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
     var zuruecksetzen by remember { mutableStateOf(false) }
-    // Wartezeit nach Fehlversuchen sichtbar herunterzaehlen
+    // Visibly count down the waiting time after failed attempts
     var warten by remember { mutableStateOf(state.sperrWartezeit()) }
     LaunchedEffect(meldung) { while (true) { warten = state.sperrWartezeit(); if (warten <= 0) break; delay(500) } }
 
@@ -76,7 +76,7 @@ fun SperrBildschirm(state: AppState) {
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            // Beruehrungen gehen nicht an die App darunter
+            // Touches do not reach the app underneath
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center,
     ) {
@@ -89,7 +89,7 @@ fun SperrBildschirm(state: AppState) {
             Text(S.sperreGesperrt, style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(20.dp))
             if (state.store.schluesselVerloren) {
-                // Keine Eingabe kann passen: der verpackte Schluessel selbst fehlt
+                // No input can match: the wrapped key itself is missing
                 Text(S.sperreDatenFehlen, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             } else if (pin) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(18.dp)) {
@@ -147,14 +147,14 @@ fun SperrBildschirm(state: AppState) {
     )
 }
 
-// Einstellungen der App-Sperre: einschalten mit PIN oder Passwort, aendern, ausschalten.
+// Settings of the app lock: switch on with PIN or password, change, switch off.
 @Composable
 fun SperreScreen(state: AppState, onBack: () -> Unit) {
     val art by state.sperrArt.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberScrollState()
-    // "pin" / "passwort": einschalten bzw. auf diese Art aendern; "aus": ausschalten
+    // "pin" / "passwort": switch on or change to this type; "aus": switch off
     var modus by remember { mutableStateOf<String?>(null) }
     var alt by remember { mutableStateOf("") }
     var neu by remember { mutableStateOf("") }
@@ -168,7 +168,7 @@ fun SperreScreen(state: AppState, onBack: () -> Unit) {
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste),
     ) {
         ScreenHeader(S.sperreTitel, S.sperreStatus(art), onBack)
-        // Ein Satz, der Rest (Verschluesselung, PIN gegen Passwort) hinter Mehr; die Warnung vor dem Vergessen bleibt sichtbar
+        // One sentence, the rest (encryption, PIN versus password) behind Mehr; the warning about forgetting stays visible
         AufklappText(S.sperreText + " " + S.sperreHinweisPin, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         if (!Krypto.verfuegbar) {
             Text(S.sperreNurApp, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(20.dp))
@@ -239,7 +239,7 @@ private fun Feld(titel: String, wert: String, pin: Boolean, onChange: (String) -
     )
 }
 
-// Screenshots erlauben oder sperren: ueberall, nur nicht auf der Seite mit Schluesseln, oder nirgends.
+// Allow or block screenshots: everywhere, everywhere except on the page with keys, or nowhere.
 @Composable
 fun ScreenshotsScreen(state: AppState, onBack: () -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()

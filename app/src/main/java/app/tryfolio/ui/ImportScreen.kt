@@ -61,8 +61,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-// Uebernimmt ein anderswo gekauftes Wertpapier mit Kaufdatum, Stueckzahl und Kaufkurs ins Depot.
-// Es fliesst kein Geld. Verlauf und Ergebnis rechnen ab dem Kaufdatum.
+// Adds a security bought elsewhere with purchase date, share count and purchase price to the portfolio.
+// No money flows. History and result compute from the purchase date.
 @Composable
 fun ImportScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     var symbol by rememberSaveable { mutableStateOf<String?>(null) }
@@ -80,7 +80,7 @@ fun ImportScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) 
     }
 }
 
-// Schritt 1: Wertpapier waehlen
+// Step 1: choose security
 
 @Composable
 private fun ImportSearch(state: AppState, onBack: () -> Unit, onDaten: () -> Unit, onPick: (String, String) -> Unit) {
@@ -88,7 +88,7 @@ private fun ImportSearch(state: AppState, onBack: () -> Unit, onDaten: () -> Uni
     var remote by remember { mutableStateOf<List<MarketApi.SearchHit>>(emptyList()) }
     val local = remember(query) { Symbols.search(query).filter { it.type.directlyTradable } }
 
-    // Wofür die Netzsuche fertig ist: bis dahin steht "lädt", danach Treffer, "Meintest du" oder "Keine Treffer" (886)
+    // For what the network search is finished: until then "lädt" (loading) is shown, after that hits, "Meintest du" (Did you mean) or "Keine Treffer" (No hits) (886)
     var fertigFuer by remember { mutableStateOf("") }
     LaunchedEffect(query) {
         remote = emptyList()
@@ -106,14 +106,14 @@ private fun ImportSearch(state: AppState, onBack: () -> Unit, onDaten: () -> Uni
         if (local.isEmpty() && query.trim().length >= 2) app.tryfolio.engine.Runde2Logik.unscharf(query.trim(), Symbols.alle().map { it.symbol to it.name }).filter { Symbols.typeOf(it.first).directlyTradable } else emptyList()
     }
 
-    // Ganzes Depot aus einer Portfolio-Datei oder der Sicherung.
+    // Whole portfolio from a portfolio file or the backup.
     val portfolioImport = rememberPortfolioImport(state)
-    // Gleicher Weg wie im Profil: mit Nutzerdaten und der Wahl, ob verschluesselt wird
+    // Same path as in the profile: with user data and the choice whether to encrypt
     val portfolioExport = rememberExportMitWahl(state) { text, ok ->
         state.showToast(if (ok) state.exportMeldung(text.length / 1024 + 1) else S.exportFailed)
     }
 
-    // Nach unten wegwischen, sobald die Liste oben steht.
+    // Swipe away downwards as soon as the list is at the top.
     val liste = rememberLazyListState()
     val dismiss = rememberSwipeDownDismiss(onBack)
     LazyColumn(
@@ -167,7 +167,7 @@ private fun ImportSearch(state: AppState, onBack: () -> Unit, onDaten: () -> Uni
                 AssetRow(symbol = inst.symbol, name = inst.name, subtitle = inst.symbol, trenner = zi > 0) { onPick(inst.symbol, inst.name) }
             }
         } else {
-            // [0.90] Ein genauer Kuerzeltreffer der Netzsuche steht ueber dem Katalog (etwa GLD)
+            // [0.90] An exact ticker hit of the network search is placed above the catalog (e.g. GLD)
             val genauNetz = remote.filter { app.tryfolio.engine.Wertsuche.istGenau(query, it.symbol) }
             val netzRest = remote - genauNetz.toSet()
             itemsIndexed(genauNetz, key = { _, it -> "gen-" + it.symbol }, contentType = { _, _ -> "asset" }) { zi, hit ->
@@ -198,7 +198,7 @@ private fun ImportSearch(state: AppState, onBack: () -> Unit, onDaten: () -> Uni
     }
 }
 
-// Schritt 2: Kaufdatum, Stueckzahl, Kaufkurs
+// Step 2: purchase date, share count, purchase price
 
 private enum class ImportField { QTY, PRICE }
 
@@ -219,23 +219,23 @@ private fun ImportForm(state: AppState, symbol: String, name: String, onChange: 
     var closeLoaded by remember { mutableStateOf(false) }
 
     val day = LocalDate.ofEpochDay(dayEpoch)
-    // Zeitpunkt der Buchung: Mittag des Kaufdatums, heute hoechstens jetzt.
+    // Time of the booking: noon of the purchase date, today at most now.
     val purchasedAt = minOf(day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), System.currentTimeMillis())
     val dayStart = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    // [0.90] Kurs, mit dem die Anzeige des Werts rechnet: notiert er in der Anzeigewaehrung, der Kurs der Notierung selbst
-    // (wie das Positionsdetail), sonst der der Anzeigewaehrung. Buchung und Vorschlag nehmen genau ihn.
+    // [0.90] Rate with which the security's display computes: if it is quoted in the display currency, the listing's own rate
+    // (like the position detail), otherwise that of the display currency. Booking and suggestion take exactly that one.
     val quote = quotes[symbol]
     val nativKurs = app.tryfolio.engine.KaufTagKurs.nativKurs(
         Fmt.anzeigeWaehrung, quote?.nativeCurrency.orEmpty(), if (quote != null && quote.price > 0) quote.nativePrice / quote.price else 0.0,
     )
     val heuteKurs = nativKurs ?: Fmt.anzeigeJeEuro
-    // Schlusskurs (Euro) des Kauftags in der Anzeigewaehrung als Zahl, wie ihn die Zeile darunter nennt
+    // Closing price (euros) of the purchase day in the display currency as a number, as the line below names it
     fun vorschlagZahl(euro: Double): Double = Fmt.kaufpreisZurEingabe(euro, purchasedAt, heuteKurs, nativKurs != null)
     fun vorschlag(euro: Double): String { val z = vorschlagZahl(euro); return toInput(z, if (z < 1) 4 else 2) }
 
     LaunchedEffect(symbol, dayEpoch) {
         closeLoaded = false
-        // Der Vorschlag des vorigen Tags gilt nicht mehr; ohne Schlusskurs bleibt das Feld leer
+        // The suggestion of the previous day no longer applies; without a closing price the field stays empty
         close = null
         if (!priceTouched) priceInput = ""
         close = state.closeOn(symbol, dayStart)
@@ -243,17 +243,17 @@ private fun ImportForm(state: AppState, symbol: String, name: String, onChange: 
         val c = close
         if (c != null && !priceTouched) priceInput = vorschlag(c.close)
     }
-    // [0.90] Kommt der Wechselkurs-Verlauf erst jetzt, passt sich ein noch nicht getippter Vorschlag an den Kurs vom Kauftag an
+    // [0.90] If the exchange rate history arrives only now, a not yet typed suggestion adjusts to the rate of the purchase day
     LaunchedEffect(Fmt.kaufkursStand, Fmt.anzeigeWaehrung, nativKurs) {
         val c = close
         if (c != null && !priceTouched) priceInput = vorschlag(c.close)
     }
 
     val qty = parseAmount(qtyInput)
-    // Der Kaufkurs wird in der Anzeigewaehrung getippt, importiert wird in Euro mit dem Kurs vom Kauftag [0.90]
+    // The purchase price is typed in the display currency, imported in euros at the rate of the purchase day [0.90]
     val price = Fmt.kaufpreisAusEingabe(parseAmount(priceInput), purchasedAt, heuteKurs)
     val current = quotes[symbol]?.price?.takeIf { it.isFinite() && it > 0 }
-    // Kaufwert wie ihn die Anzeige danach zeigt: getippter Preis mal Stueck in der Anzeigewaehrung, als Euro-Betrag von heute
+    // Purchase value as the display shows it afterwards: typed price times shares in the display currency, as a euro amount of today
     val cost = Fmt.ausEingabe(qty * parseAmount(priceInput))
     val valueNow = current?.let { qty * it }
     val ready = qty > 0 && price > 0
@@ -284,7 +284,7 @@ private fun ImportForm(state: AppState, symbol: String, name: String, onChange: 
                 ChevronRight()
             }
 
-            // Antippen waehlt das Feld, darunter erscheint das Ziffernfeld.
+            // Tapping selects the field, the numeric keypad appears below.
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
                 InputBox(S.toolShares, displayAmount(qtyInput), active = field == ImportField.QTY, modifier = Modifier.weight(1f)) { field = ImportField.QTY }
                 Spacer(Modifier.width(12.dp))
@@ -301,7 +301,7 @@ private fun ImportForm(state: AppState, symbol: String, name: String, onChange: 
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                // Der Knopf erscheint nur, wenn der getippte Kurs vom Schlusskurs abweicht, verglichen wie angezeigt (887)
+                // The button only appears if the typed price deviates from the closing price, compared as displayed (887)
                 if (c != null && vorschlag(c.close) != priceInput) {
                     Text(
                         S.importUseClose, style = MaterialTheme.typography.labelMedium,

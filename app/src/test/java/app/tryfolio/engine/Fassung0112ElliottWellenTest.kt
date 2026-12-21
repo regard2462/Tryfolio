@@ -6,11 +6,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Wellenzaehlung im erweiterten Chart (0.86): Hilfslinien nach Fibonacci-Verhaeltnissen, Regelpruefung, Einrasten, Speichern.
-// Alle Zahlen erfunden.
+// Wave counting in the extended chart (0.86): guide lines by Fibonacci ratios, rule check, snapping, saving.
+// All figures invented.
 class Fassung0112ElliottWellenTest {
 
-    // Aufwaertsimpuls: Welle 1 von 100 auf 120, Ruecksetzer auf 108, Welle 3 auf 150, Ruecksetzer auf 135, Welle 5 auf 160
+    // Upward impulse: wave 1 from 100 to 120, pullback to 108, wave 3 to 150, pullback to 135, wave 5 to 160
     private val impuls = listOf(100.0, 120.0, 108.0, 150.0, 135.0, 160.0)
 
     private fun kurs(l: List<ElliottWellen.Hilfslinie>, anteil: Double) = l.first { it.anteil == anteil }.kurs
@@ -33,7 +33,7 @@ class Fassung0112ElliottWellenTest {
     @Test fun ruecksetzerVonWelle4ZeigtDreiundzwanzigKommaSechsUndAchtunddreissigKommaZweiVonWelle3() {
         val l = ElliottWellen.hilfslinien(impuls.take(4))
         assertTrue(l.all { it.welle == 4 })
-        // Welle 3 ist 42 lang
+        // Wave 3 is 42 long
         assertEquals(150.0 - 42.0 * 0.236, kurs(l, 0.236), 1e-9)
         assertEquals(150.0 - 42.0 * 0.382, kurs(l, 0.382), 1e-9)
     }
@@ -56,7 +56,7 @@ class Fassung0112ElliottWellenTest {
     @Test fun abwaertsimpulsRechnetSpiegelbildlich() {
         val ab = impuls.map { 300.0 - it }
         val l = ElliottWellen.hilfslinien(ab.take(2))
-        // Welle 1 von 200 auf 180, Ruecksetzer nach oben
+        // Wave 1 from 200 to 180, pullback upwards
         assertEquals(190.0, kurs(l, 0.5), 1e-9)
         assertEquals(180.0 + 20.0 * 0.618, kurs(l, 0.618), 1e-9)
         assertEquals(300.0 - 108.0 - 20.0 * 1.618, kurs(ElliottWellen.hilfslinien(ab.take(3)), 1.618), 1e-9)
@@ -65,13 +65,13 @@ class Fassung0112ElliottWellenTest {
     @Test fun einGueltigerImpulVerstoesstGegenKeineRegel() {
         assertTrue(ElliottWellen.pruefen(impuls).isEmpty())
         assertTrue(ElliottWellen.pruefen(impuls.map { 300.0 - it }).isEmpty())
-        // Gleichstand ist kein Verstoss: Welle 2 endet genau am Anfang von Welle 1, Welle 4 genau am Ende von Welle 1
+        // A tie is no violation: wave 2 ends exactly at the start of wave 1, wave 4 exactly at the end of wave 1
         assertTrue(ElliottWellen.pruefen(listOf(100.0, 120.0, 100.0, 150.0, 120.0, 160.0)).isEmpty())
     }
 
     @Test fun welle2UeberDenAnfangHinausIstEinVerstoss() {
         assertEquals(listOf(ElliottWellen.Regel.WELLE2), ElliottWellen.pruefen(listOf(100.0, 120.0, 95.0)))
-        // Abwaerts: Welle 2 ueber 200
+        // Downward: wave 2 above 200
         assertEquals(listOf(ElliottWellen.Regel.WELLE2), ElliottWellen.pruefen(listOf(200.0, 180.0, 205.0)))
     }
 
@@ -81,11 +81,11 @@ class Fassung0112ElliottWellenTest {
     }
 
     @Test fun welle3AlsKuerzesteGiltErstMitPunkt5() {
-        // Welle 1 30 lang, Welle 3 20, Welle 5 35
+        // Wave 1 30 long, wave 3 20, wave 5 35
         val punkte = listOf(100.0, 130.0, 120.0, 140.0, 135.0, 170.0)
         assertTrue(ElliottWellen.pruefen(punkte.take(5)).isEmpty())
         assertEquals(listOf(ElliottWellen.Regel.WELLE3), ElliottWellen.pruefen(punkte))
-        // Gleich lang wie Welle 1 ist nicht die kuerzeste
+        // As long as wave 1 is not the shortest
         assertTrue(ElliottWellen.pruefen(listOf(100.0, 130.0, 120.0, 150.0, 140.0, 170.0)).isEmpty())
     }
 
@@ -105,9 +105,9 @@ class Fassung0112ElliottWellenTest {
     @Test fun punktRastetAufHochOderTiefDerKerzeEin() {
         assertEquals(110.0, ElliottWellen.einrasten(110.0, 100.0, 104.0, 108.0, false), 0.0)
         assertEquals(100.0, ElliottWellen.einrasten(110.0, 100.0, 104.0, 103.0, false), 0.0)
-        // Genau in der Mitte gewinnt das Hoch
+        // Exactly in the middle the high wins
         assertEquals(110.0, ElliottWellen.einrasten(110.0, 100.0, 104.0, 105.0, false), 0.0)
-        // Linie und Vergleich zeigen nur Schlusskurse
+        // Line and comparison show only closing prices
         assertEquals(104.0, ElliottWellen.einrasten(110.0, 100.0, 104.0, 109.0, true), 0.0)
     }
 
@@ -136,7 +136,7 @@ class Fassung0112ElliottWellenTest {
     }
 
     @Test fun ungueltigeZaehlungenFallenBeimSpeichernWeg() {
-        // Ein einzelner Punkt ist noch keine Zeichnung, zehn Punkte gibt es nicht
+        // A single point is not yet a drawing, there are no ten points
         val einer = Zeichnung(ChartZeichnungen.ELLIOTT, 1_000L, 100.0)
         val zehn = Zeichnung(ChartZeichnungen.ELLIOTT, 1_000L, 100.0, punkte = (1..9).map { ZeichenPunkt(1_000L + it, 100.0 + it) })
         val schlecht = zaehlung(3).copy(punkte = listOf(ZeichenPunkt(2_000L, Double.NaN)))
@@ -163,10 +163,10 @@ class Fassung0112ElliottWellenTest {
         val z = ElliottWellen.bauen(listOf(ZeichenPunkt(0L, 0.0), ZeichenPunkt(100L, 100.0), ZeichenPunkt(200L, 0.0)))
         val x = { t: Long -> t.toFloat() }
         val y = { p: Double -> p.toFloat() }
-        // Auf dem Gipfel und 10 darueber
+        // On the peak and 10 above
         assertEquals(0f, ZeichenGeometrie.abstand(z, x, y, 100f, 100f), 1e-4f)
         assertEquals(10f, ZeichenGeometrie.abstand(z, x, y, 100f, 110f), 1e-4f)
-        // Neben der ersten Strecke: Abstand zur Geraden y = x
+        // Beside the first segment: distance to the straight line y = x
         assertEquals(10f / Math.sqrt(2.0).toFloat(), ZeichenGeometrie.abstand(z, x, y, 50f, 60f), 1e-3f)
         assertEquals(0, ZeichenGeometrie.treffer(listOf(z), x, y, 150f, 52f, 5f))
         assertEquals(-1, ZeichenGeometrie.treffer(listOf(z), x, y, 150f, 80f, 5f))

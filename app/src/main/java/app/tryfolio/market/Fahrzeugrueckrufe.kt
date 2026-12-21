@@ -8,11 +8,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-// Fahrzeugrueckrufe und Maengeluntersuchungen der US-Verkehrssicherheitsbehoerde NHTSA (api.nhtsa.gov, ohne
-// Schluessel) bei Autoherstellern und Zulieferern. Die Listen der Behoerde lassen sich nicht nach Hersteller filtern:
-// Die App holt die Rueckrufe der letzten 24 Monate und die juengsten Untersuchungen einmal fuer alle Hersteller und
-// sucht darin. Rueckrufe tragen den Herstellernamen; Untersuchungen nur einen Text, in dem der Hersteller oder seine
-// Marken genannt sind.
+// Vehicle recalls and defect investigations of the US traffic safety authority NHTSA (api.nhtsa.gov, without
+// a key) for carmakers and suppliers. The authority's lists cannot be filtered by manufacturer:
+// the app fetches the recalls of the last 24 months and the latest investigations once for all manufacturers and
+// searches in them. Recalls carry the manufacturer name; investigations only a text in which the manufacturer or its
+// brands are named.
 object Fahrzeugrueckrufe {
     const val BASIS = "https://api.nhtsa.gov"
     const val MAX_SEITEN_RUECKRUFE = 28
@@ -20,12 +20,12 @@ object Fahrzeugrueckrufe {
 
     private val branche = Regex("auto manufacturers|auto parts|recreational vehicles|farm & heavy", RegexOption.IGNORE_CASE)
 
-    // Ob die Branche einer Aktie zur NHTSA passt (Yahoo-Branche); Haendler, Vermieter und Spediteure nicht.
+    // Whether a stock's industry fits NHTSA (Yahoo industry); not dealers, rental firms and freight carriers.
     fun betroffen(industrie: String): Boolean = branche.containsMatchIn(industrie)
 
     data class Rueckruf(val nummer: String, val hersteller: String, val tag: String, val fahrzeuge: Long, val thema: String)
 
-    // art: PE Vorpruefung, EA Detailanalyse, RQ Nachpruefung eines Rueckrufs, DP Antrag, AQ Pruefung der Meldepflicht.
+    // art: PE preliminary evaluation, EA engineering analysis, RQ recall query, DP petition, AQ audit of the reporting obligation.
     data class Untersuchung(val nummer: String, val art: String, val offen: Boolean, val tag: String, val thema: String, val text: String)
 
     data class Ergebnis(val rueckrufe: List<Rueckruf>, val untersuchungen: List<Untersuchung>) {
@@ -33,8 +33,8 @@ object Fahrzeugrueckrufe {
         val fahrzeuge get() = rueckrufe.sumOf { it.fahrzeuge }
     }
 
-    // Namen, unter denen die Behoerde den Hersteller fuehrt, und Marken fuer die Untersuchungstexte. Der Firmenname
-    // selbst steht immer dabei.
+    // Names under which the authority lists the manufacturer, and brands for the investigation texts. The company name
+    // itself is always included.
     private val ALIAS = mapOf(
         "FORD MOTOR" to listOf("FORD", "LINCOLN"),
         "GENERAL MOTORS" to listOf("CHEVROLET", "GMC", "CADILLAC", "BUICK"),
@@ -82,7 +82,7 @@ object Fahrzeugrueckrufe {
 
     private fun ergebnisse(text: String) = runCatching { Json.parseToJsonElement(text).jsonObject["results"]?.jsonArray }.getOrNull()
 
-    // Alle Rueckrufe einer Seite der Liste, die juengsten zuerst; null, wenn die Antwort keine Liste ist.
+    // All recalls of one page of the list, latest first; null if the answer is not a list.
     fun rueckrufeLesen(text: String): List<Rueckruf>? = ergebnisse(text)?.map { e ->
         val o = e.jsonObject
         Rueckruf(
@@ -93,7 +93,7 @@ object Fahrzeugrueckrufe {
 
     private fun ohneTags(s: String) = s.replace(Regex("<[^>]*>"), " ").replace("&nbsp;", " ").replace("&amp;", "&").replace(Regex("\\s+"), " ").trim()
 
-    // Untersuchungen einer Seite; text enthaelt Titel und Beschreibung in der Schreibweise von RegisterName.text.
+    // Investigations of one page; text contains title and description in the spelling of RegisterName.text.
     fun untersuchungenLesen(text: String): List<Untersuchung>? = ergebnisse(text)?.map { e ->
         val o = e.jsonObject
         val nummer = o.text("nhtsaId")
@@ -104,14 +104,14 @@ object Fahrzeugrueckrufe {
         )
     }
 
-    // Rueckrufe des Herstellers seit dem Stichtag: Name gleich, als Wortanfang oder als Wort im Herstellernamen.
+    // The manufacturer's recalls since the reference date: name equal, as the start of a word or as a word in the manufacturer name.
     fun rueckrufeFuer(alle: List<Rueckruf>, namen: List<String>, seit: String): List<Rueckruf> =
         alle.filter { it.tag >= seit && RegisterName.passt(it.hersteller, namen, enthaelt = true) }.distinctBy { it.nummer }
 
-    // Offene Untersuchungen, deren Text den Hersteller oder eine Marke als ganzes Wort nennt.
+    // Open investigations whose text names the manufacturer or a brand as a whole word.
     fun untersuchungenFuer(alle: List<Untersuchung>, namen: List<String>): List<Untersuchung> =
         alle.filter { u -> u.offen && namen.any { n -> n.isNotBlank() && u.text.contains(" $n ") } }.distinctBy { it.nummer }
 
-    // Die groessten Rueckrufe nach betroffenen Fahrzeugen.
+    // The largest recalls by affected vehicles.
     fun groesste(r: List<Rueckruf>, max: Int = 6): List<Rueckruf> = r.sortedWith(compareByDescending<Rueckruf> { it.fahrzeuge }.thenByDescending { it.tag }).take(max)
 }

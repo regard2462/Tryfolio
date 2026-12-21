@@ -3,8 +3,8 @@ package app.tryfolio.engine
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Fassung 0.68: Stichpunkte in Systemmitteilungen. Der Punkt steht am Rand, die Folgezeilen bekommen auf Android
-// einen haengenden Einzug ueber die Bereiche der Stichpunkt-Absaetze.
+// Version 0.68: bullet points in system notifications. The bullet is at the edge, the following lines get a hanging
+// indent on Android via the ranges of the bullet paragraphs.
 class Fassung068StichpunkteTest {
 
     @Test fun punktOhneLeerraumDavor() {

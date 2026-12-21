@@ -6,8 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.92: grosse Wetten mit genaueren Themen und 60 Tagen, auffaellige Wetten erfolgreicher Polymarket-Haendler.
-// Wallets und Betraege sind erfunden.
+// Version 5.92: large bets with more precise topics and 60 days, conspicuous bets of successful Polymarket traders.
+// Wallets and amounts are made up.
 class Fassung592WettprofisTest {
     private val a = "0x" + "a".repeat(40)
     private val b = "0x" + "b".repeat(40)
@@ -19,7 +19,7 @@ class Fassung592WettprofisTest {
         Prognose.GrosseWette(titel, ausgang, kauf, betrag, preis, jetzt - vorStunden * stunde, "ereignis", "", thema, wallet)
 
     @Test fun ranglisteLesen() {
-        // Aufbau der Data API v2 (seit 5.94)
+        // Structure of the Data API v2 (since 5.94)
         val t = """{"data":[{"rank":1,"user_id":"${a.uppercase().replace("0X", "0x")}","volume":1000000,"pnl":250000.5},""" +
             """{"rank":2,"user_id":"kaputt","pnl":5},{"rank":3,"user_id":"$b","pnl":30000,"volume":10}],"pagination":{"next_cursor":null}}"""
         val l = Prognose.ranglisteLesen(t, "POLITICS", "ALL")
@@ -38,7 +38,7 @@ class Fassung592WettprofisTest {
             listOf(
                 Wettprofis.Platz(a, "POLITICS", "ALL", 12, 900_000.0, 0.0),
                 Wettprofis.Platz(a, "FINANCE", "MONTH", 3, 60_000.0, 0.0),
-                // Zu wenig Gewinn und Sport zaehlen nicht
+                // Too little profit and sports do not count
                 Wettprofis.Platz(b, "POLITICS", "MONTH", 1, 10_000.0, 0.0),
                 Wettprofis.Platz(c, "SPORTS", "ALL", 1, 5_000_000.0, 0.0),
             ),
@@ -56,18 +56,18 @@ class Fassung592WettprofisTest {
         val ab = jetzt - 24 * stunde
         val l = Wettprofis.auffaellig(
             listOf(
-                // Aussenseiter in zwei Teilen: zusammen 12.000 $ zu gewichtet 20 %
+                // Outsider in two parts: together $12,000 at a weighted 20 %
                 wette(a, 8_000.0, 0.2, 2), wette(a, 4_000.0, 0.2, 1),
-                // Sport zaehlt nicht, auch nicht bei einem Profi
+                // Sports does not count, not even for a pro
                 wette(a, 90_000.0, 0.1, 3, thema = "sports", titel = "Spiel?"),
-                // Kein Profi
+                // Not a pro
                 wette(c, 200_000.0, 0.1, 3, titel = "Andere?"),
-                // Verkauf und zu alt zaehlen nicht
+                // Sale and too old do not count
                 wette(b, 60_000.0, 0.5, 2, titel = "Zinsen?", kauf = false),
                 wette(b, 60_000.0, 0.5, 30, titel = "Alt?"),
-                // Gross, aber Favorit: Grund GROSS
+                // Large, but favorite: reason GROSS
                 wette(b, 70_000.0, 0.8, 5, titel = "Zoll?"),
-                // Klein und Favorit: kein Grund
+                // Small and favorite: no reason
                 wette(b, 6_000.0, 0.9, 5, titel = "Klein?"),
             ),
             profis, ab,
@@ -79,7 +79,7 @@ class Fassung592WettprofisTest {
         assertEquals(listOf(Wettprofis.Grund.AUSSENSEITER), aussen.gruende)
         val gross = l.single { it.wette.wallet == b }
         assertEquals(listOf(Wettprofis.Grund.GROSS), gross.gruende)
-        // Aussenseiter eines besseren Profis steht vorn
+        // Outsider of a better pro comes first
         assertEquals(a, l.first().wette.wallet)
     }
 
@@ -96,7 +96,7 @@ class Fassung592WettprofisTest {
         assertEquals(listOf(Wettprofis.Grund.UNGEWOEHNLICH), l.single().gruende)
     }
 
-    // Beide Seiten desselben Markts (Absicherung) und fast sichere Ausgaenge zaehlen nicht.
+    // Both sides of the same market (hedge) and nearly certain outcomes do not count.
     @Test fun absicherungUndFavoriten() {
         val profis = mapOf(a to Wettprofis.Profi(a, "POLITICS", "MONTH", 1, 1e6), b to Wettprofis.Profi(b, "POLITICS", "MONTH", 2, 1e6))
         val l = Wettprofis.auffaellig(
@@ -130,7 +130,7 @@ class Fassung592WettprofisTest {
         assertTrue(Prognose.THEMEN.map { it.schluessel }.containsAll(listOf("fed", "tariffs", "earnings", "ukraine", "ai", "weather", "mentions")))
         assertEquals(4, Prognose.WettZeit.entries.size)
         assertEquals(60 * 24, Prognose.WettZeit.ZWEI_MONATE.stunden)
-        // Wallet nur bei gueltiger Adresse
+        // Wallet only with a valid address
         val w = Prognose.grosseWettenLesen("""{"data":[{"proxy_wallet":"$a","side":"BUY","size":100,"price":0.5,"timestamp":1,"title":"T","outcome":"Yes","event_slug":"e"}]}""")
         assertEquals(a, w.single().wallet)
     }

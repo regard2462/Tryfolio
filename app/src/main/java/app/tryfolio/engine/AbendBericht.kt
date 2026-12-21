@@ -4,21 +4,21 @@ import app.tryfolio.market.Quartalszahlen
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-// Abendbericht (0.88): Ergaenzung der Mitteilung zum Tagesrueckblick (Einstellung "Rueckblick melden", ab Werk aus) um den
-// groessten Gewinner und Verlierer im Depot und die wichtigsten Termine des naechsten Handelstags. Reine Rechnung aus den
-// Werten des Rueckblicks, den festen Terminen (KalenderTermine) und dem Kalender der Quartalszahlen.
+// Evening report (0.88): addition to the notification of the daily review (setting "Rueckblick melden", off by default) with the
+// biggest winner and loser in the portfolio and the most important dates of the next trading day. Pure calculation from the
+// values of the review, the fixed dates (KalenderTermine) and the quarterly results calendar.
 object AbendBericht {
     const val MAX_TERMINE = 3
 
     class Paar(val gewinner: Tagesrueckblick.Bewegung?, val verlierer: Tagesrueckblick.Bewegung?)
 
-    // Groesster Gewinner (Prozent des Tages ueber null) und groesster Verlierer (unter null) unter den Bewegungen im Depot
+    // Biggest winner (percent of the day above zero) and biggest loser (below zero) among the movements in the portfolio
     fun gewinnerVerlierer(bewegungen: List<Tagesrueckblick.Bewegung>): Paar = Paar(
         bewegungen.filter { it.prozent > 0.0 }.maxByOrNull { it.prozent },
         bewegungen.filter { it.prozent < 0.0 }.minByOrNull { it.prozent },
     )
 
-    // Naechster Handelstag nach dem Tag: Montag bis Donnerstag der folgende Tag, Freitag bis Sonntag der Montag
+    // Next trading day after the day: Monday to Thursday the following day, Friday to Sunday the Monday
     fun naechsterTag(tag: LocalDate): LocalDate = when (tag.dayOfWeek) {
         DayOfWeek.FRIDAY -> tag.plusDays(3)
         DayOfWeek.SATURDAY -> tag.plusDays(2)
@@ -30,8 +30,8 @@ object AbendBericht {
         class Zahlen(val symbol: String, val name: String) : Termin()
     }
 
-    // Wichtigste Termine des Tages: zuerst Zinsentscheide und Inflation, dann Quartalszahlen von Werten im Depot, dann der
-    // Merkliste (Reihenfolge der Eingabe), hoechstens MAX_TERMINE
+    // Most important dates of the day: first rate decisions and inflation, then quarterly results of securities in the portfolio, then of the
+    // watchlist (order of input), at most MAX_TERMINE
     fun termine(tag: LocalDate, makro: List<TradeCalendar.Makro>, zahlen: List<Quartalszahlen.Termin>, depot: Set<String>, merkliste: Set<String>): List<Termin> {
         val fest = makro.filter { it.datum == tag }.map { it.art }.distinct().sortedBy { it.ordinal }.map { Termin.Makro(it) }
         val tagNr = tag.toEpochDay()
@@ -42,8 +42,8 @@ object AbendBericht {
         return (fest + z).take(MAX_TERMINE)
     }
 
-    // Zeilen der Mitteilung unter dem Fazit: Gewinner, Verlierer und die Termine des naechsten Handelstags. tr uebersetzt
-    // einen Schluessel (Funktionen0812Texte) mit Werten; naechsterIstMorgen: der Tag ist der folgende Kalendertag.
+    // Lines of the notification below the summary: winners, losers and the dates of the next trading day. tr translates
+    // a key (Funktionen0812Texte) with values; naechsterIstMorgen: the day is the following calendar day.
     fun zeilen(
         paar: Paar, termine: List<Termin>, naechsterIstMorgen: Boolean,
         name: (Tagesrueckblick.Bewegung) -> String, pct: (Double) -> String, tr: (String, List<String>) -> String,

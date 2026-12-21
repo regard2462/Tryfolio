@@ -7,8 +7,8 @@ import app.tryfolio.market.SecRueckfall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [0.86] Rechnungslegung (US-GAAP, IFRS) eines an der US-Boerse gehandelten Werts nach den SEC-Daten. Null fuer andere Werte, ohne
-// Kontaktadresse bei der SEC oder bei Fehlern; "unbekannt" heisst, die SEC kennt die Firma, aber ohne Zahlen in beiden Namensraeumen.
+// [0.86] Accounting standards (US-GAAP, IFRS) of a security traded on the US exchange according to the SEC data. Null for other securities, without
+// a contact address at the SEC or on errors; "unbekannt" means the SEC knows the company, but without figures in either namespace.
 suspend fun AppState.rechnungslegung(symbol: String): Rechnungslegung.Standard? = withContext(Dispatchers.IO) {
     if (!SecRueckfall.US_KUERZEL.matches(symbol)) return@withContext null
     val kennung = SecInsider.kennung(settingsFlow.value.secKontakt) ?: return@withContext null

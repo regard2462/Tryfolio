@@ -4,9 +4,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dauerregel: Keine Emojis und keine Piktogramm-Zeichen (auch kein Warnzeichen) in Oberflaeche und Texten.
-// Richtung zeigt nur das gezeichnete Dreieck der App, dafuer gibt es Fassung077RichtungsDreieckeTest.
-// Bekannte Stellen stehen in der Basisliste (Regel emoji), neue Stellen sind rot.
+// Standing rule: no emojis and no pictogram characters (no warning sign either) in the UI and texts.
+// Direction is shown only by the app's drawn triangle, for that there is Fassung077RichtungsDreieckeTest.
+// Known places are in the baseline list (rule emoji), new places are red.
 class DauerregelnEmojiTest {
 
     @Test
@@ -21,7 +21,7 @@ class DauerregelnEmojiTest {
         assertTrue(DauerregelnHilfe.hatEmoji("Hoch 🚀"))
         assertTrue(DauerregelnHilfe.hatEmoji("⭐"))
         assertFalse(DauerregelnHilfe.hatEmoji("Preis 10 €  Kürzel • →"))
-        // Literal mit Escape in einem Quelltext wird entschluesselt gefunden, Kommentare nicht
+        // A literal with an escape in a source file is found decoded, comments are not
         val l = DauerregelnHilfe.lex("// ⚠ Kommentar\nval a = \"\\u26A0 Warnung\"\n", "probe.kt")
         assertTrue(l.literale.size == 1 && DauerregelnHilfe.hatEmoji(l.literale[0].text))
     }

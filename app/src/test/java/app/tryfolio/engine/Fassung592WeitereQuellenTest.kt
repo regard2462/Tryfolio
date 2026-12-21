@@ -13,31 +13,31 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-// Fassung 5.92: weitere Quellen (Cboe Put/Call, Drewry, AAR, WSTS, Boursa Kuwait, CourtListener, Bluesky), ohne Netz
-// mit kurzen, frei erfundenen Beispielen im Aufbau der Quellen.
+// Version 5.92: further sources (Cboe put/call, Drewry, AAR, WSTS, Boursa Kuwait, CourtListener, Bluesky), without network
+// with short, freely invented examples in the structure of the sources.
 class Fassung592WeitereQuellenTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
 
-    // ------------------------------------------------------------ Handelstage der US-Boersen
+    // ------------------------------------------------------------ trading days of the US exchanges
 
     @Test
     fun ostern_und_feiertage() {
         assertEquals(LocalDate.of(2026, 4, 5), WeitereQuellen.ostern(2026))
         assertEquals(LocalDate.of(2025, 4, 20), WeitereQuellen.ostern(2025))
-        assertTrue(WeitereQuellen.usFeiertag(LocalDate.of(2026, 4, 3)))   // Karfreitag
+        assertTrue(WeitereQuellen.usFeiertag(LocalDate.of(2026, 4, 3)))   // Good Friday
         assertTrue(WeitereQuellen.usFeiertag(LocalDate.of(2026, 11, 26))) // Thanksgiving
-        assertTrue(WeitereQuellen.usFeiertag(LocalDate.of(2026, 7, 3)))   // 4. Juli am Samstag, frei am Freitag
+        assertTrue(WeitereQuellen.usFeiertag(LocalDate.of(2026, 7, 3)))   // July 4 on a Saturday, off on Friday
         assertTrue(WeitereQuellen.usFeiertag(LocalDate.of(2026, 5, 25)))  // Memorial Day
         assertFalse(WeitereQuellen.usFeiertag(LocalDate.of(2026, 11, 27)))
-        assertFalse(WeitereQuellen.usHandelstag(LocalDate.of(2026, 10, 31))) // Samstag
+        assertFalse(WeitereQuellen.usHandelstag(LocalDate.of(2026, 10, 31))) // Saturday
     }
 
     @Test
     fun cboe_nimmt_letzten_sicheren_handelstag() {
         assertEquals(LocalDate.of(2026, 10, 27), WeitereQuellen.cboeTag(LocalDateTime.of(2026, 10, 28, 10, 0)))
         assertEquals(LocalDate.of(2026, 10, 28), WeitereQuellen.cboeTag(LocalDateTime.of(2026, 10, 28, 22, 30)))
-        // Montag: Freitag davor; Freitag nach Thanksgiving: Mittwoch davor
+        // Monday: Friday before; Friday after Thanksgiving: Wednesday before
         assertEquals(LocalDate.of(2026, 11, 27), WeitereQuellen.cboeTag(LocalDateTime.of(2026, 11, 30, 9, 0)))
         assertEquals(LocalDate.of(2026, 11, 25), WeitereQuellen.cboeTag(LocalDateTime.of(2026, 11, 27, 12, 0)))
         assertEquals("https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-27_daily_options",
@@ -176,7 +176,7 @@ class Fassung592WeitereQuellenTest {
         assertEquals("ID", InsiderWelt.nurBrowser("BBCA.JK", ""))
         assertEquals("BH", InsiderWelt.nurBrowser("XYZ", "BH0000000001"))
         assertNull(InsiderWelt.nurBrowser("AAPL", "US0378331005"))
-        // Namibia ohne Link
+        // Namibia without link
         assertNull(InsiderWelt.nurBrowser("ABC", "NA0000000001"))
         assertEquals("KW", InsiderWelt.ort("ABCB.KW", "")?.first)
     }
@@ -217,7 +217,7 @@ class Fassung592WeitereQuellenTest {
         assertFalse(WeitereQuellen.appPasswortGueltig("abcd-efgh-2345"))
         assertEquals("name.bsky.social", WeitereQuellen.handleBereinigt("@Name.bsky.social"))
         assertEquals("did:plc:abcdefghijklmnopqrstuvwx", WeitereQuellen.handleBereinigt("did:plc:abcdefghijklmnopqrstuvwx"))
-        // E-Mail-Adressen werden nie als Handle angenommen
+        // E-mail addresses are never accepted as handle
         assertNull(WeitereQuellen.handleBereinigt("jemand@example.org"))
         assertNull(WeitereQuellen.handleBereinigt("ohnepunkt"))
     }
@@ -241,7 +241,7 @@ class Fassung592WeitereQuellenTest {
         assertNull(WeitereQuellen.BlueskyWoche(300, 20, true).veraenderung)
     }
 
-    // ------------------------------------------------------------ Hosts und Kontingente
+    // ------------------------------------------------------------ hosts and quotas
 
     @Test
     fun hosts_und_kontingente() {

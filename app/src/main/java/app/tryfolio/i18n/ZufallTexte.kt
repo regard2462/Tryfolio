@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zu Zufallspfaden, vielen Startzeitpunkten und dem Sparplan im Strategietest, 0.78. Abruf ueber S.st wie die
-// Schluessel aus StrategieTexte; Platzhalter {0}, {1} ... fuer Werte.
+// Texts on random paths, many start times and the savings plan in the strategy test, 0.78. Accessed via S.st like the
+// keys from StrategieTexte; placeholders {0}, {1} ... for values.
 internal object ZufallTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String>): String {
@@ -13,7 +13,7 @@ internal object ZufallTexte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Zufallspfade
+        // Random paths
         "zp.titel" to "Zufallspfade",
         "zp.verschoben" to "Echte Kurse, verschobene Signale",
         "zp.EINFACH" to "Einfache Ziehung",
@@ -47,7 +47,7 @@ internal object ZufallTexte {
             "• Block-Bootstrap (nach Politis und Romano): Abschnitte von im Mittel 10 bis 120 Handelstagen werden neu gereiht. Trends und Schwankungsphasen bleiben in den Abschnitten, der lange Verlauf geht verloren\n" +
             "• Zufällige Trendumkehr: Die Reihenfolge bleibt, abschnittsweise tauschen Steigen und Fallen. Die Größe der Bewegungen bleibt, die Trendrichtung geht verloren\n" +
             "• Ein Vorsprung hält, wenn die Regel auf mindestens der Hälfte der Pfade vor Kaufen und Halten liegt",
-        // Viele Startzeitpunkte
+        // Many start times
         "sf.titel" to "Viele Startzeitpunkte",
         "sf.kern" to "Regel lag in {0} von {1} Startzeitpunkten vorn",
         "sf.kern.halten" to "{0} Startzeitpunkte",
@@ -63,7 +63,7 @@ internal object ZufallTexte {
             "• Die Fenster überlappen sich. Benachbarte Starts fallen ähnlich aus\n" +
             "• Die ersten 250 Handelstage dienen den Indikatoren zum Einschwingen\n" +
             "• {hist}",
-        // Sparplan
+        // Savings plan
         "sp.schalter" to "Sparplan",
         "sp.sparen" to "Stures Sparen",
         "sp.eingezahlt" to "Eingezahlt",
@@ -77,7 +77,7 @@ internal object ZufallTexte {
             "• Stures Sparen kauft jede Rate\n" +
             "• Rendite pro Jahr ist geldgewichtet (interner Zinsfuß)\n" +
             "• Stopp, Zeit und Ziel aus „Ausstieg“ gelten im Sparplan nicht",
-        // Ueberanpassung, Mindestlaufzeit, beste von vielen Varianten
+        // Overfitting, minimum term, best of many variants
         "pbo.zeile" to "Overfitting-Risiko",
         "pbo.GERING" to "gering: Die Auswahl hält meist auch in unbekannten Abschnitten",
         "pbo.ERHEBLICH" to "erheblich: Die Auswahl hält oft nicht",

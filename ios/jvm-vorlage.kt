@@ -1,5 +1,5 @@
-// Erzeugt beim Bauen der iOS-App aus ios/jvm-vorlage.kt, je Paket des gemeinsamen Codes eine Datei:
-// Teile der Kotlin- und Java-Standardbibliothek, die es nur auf der JVM gibt und die der Code ohne Import benutzt.
+// Generated when building the iOS app from ios/jvm-vorlage.kt, one file per package of the shared code:
+// parts of the Kotlin and Java standard library that exist only on the JVM and that the code uses without an import.
 @file:Suppress("unused", "NOTHING_TO_INLINE", "FunctionName", "UNUSED_PARAMETER")
 
 package PAKET
@@ -17,7 +17,7 @@ internal object System {
     fun lineSeparator(): String = "\n"
     fun identityHashCode(x: Any?): Int = if (x == null) 0 else x.identityHashCode()
 
-    // Wie java.lang.System.arraycopy: die Bereiche duerfen sich ueberlappen; Fehler wie in Java
+    // Like java.lang.System.arraycopy: the ranges may overlap; errors as in Java
     fun arraycopy(src: Any, srcPos: Int, dest: Any, destPos: Int, length: Int) {
         val von = srcPos + length
         when {
@@ -82,28 +82,28 @@ internal object Math {
 
 internal object Thread {
     fun sleep(millis: Long) { platform.posix.usleep((millis.coerceAtLeast(0L) * 1000L).toUInt()) }
-    // Es gibt keine Unterbrechung: der aufrufende Thread ist hier immer derselbe Platzhalter, interrupt() bleibt ohne Wirkung
+    // There is no interruption: the calling thread is always the same placeholder here, interrupt() has no effect
     fun currentThread(): Thread = this
     fun interrupt() {}
 }
 
-// Auf der JVM wirft Thread.sleep sie; hier nie, der Name muss fuer catch-Zweige im gemeinsamen Code trotzdem bekannt sein
+// On the JVM Thread.sleep throws it; here never, the name must still be known for catch branches in the shared code
 internal open class InterruptedException(message: String? = null) : Exception(message)
 
-// Fuer synchronized(Klasse::class.java): die Sperre ignoriert das Objekt ohnehin (siehe synchronized unten)
+// For synchronized(Klasse::class.java): the lock ignores the object anyway (see synchronized below)
 internal val <T : Any> kotlin.reflect.KClass<T>.java: Any get() = this
 
-// Eine gemeinsame Sperre fuer alle synchronized-Bloecke: grob, aber ohne neue Verklemmungen durch die Reihenfolge
+// One common lock for all synchronized blocks: coarse, but without new deadlocks due to ordering
 @OptIn(kotlin.contracts.ExperimentalContracts::class)
 internal inline fun <R> synchronized(lock: Any, block: () -> R): R {
-    // Wie auf der JVM: Der Block laeuft genau einmal, damit ein dort gesetztes val als gesetzt gilt
+    // As on the JVM: the block runs exactly once, so that a val set there counts as set
     kotlin.contracts.contract { callsInPlace(block, kotlin.contracts.InvocationKind.EXACTLY_ONCE) }
     return app.tryfolio.ios.Sperre.mit(block)
 }
 
 internal typealias Volatile = kotlin.concurrent.Volatile
 
-// Ohne Wirkung: Die zwei Stellen im gemeinsamen Code (Kursabfrage starten und anhalten) laufen auf dem Hauptthread
+// No effect: the two places in the shared code (starting and stopping the price polling) run on the main thread
 internal annotation class Synchronized
 
 internal object Charsets {
@@ -117,7 +117,7 @@ internal object Charsets {
 
 internal fun String.format(vararg args: Any?): String = app.tryfolio.ios.jvm.formatieren(null, this, args)
 internal fun String.format(locale: java.util.Locale?, vararg args: Any?): String = app.tryfolio.ios.jvm.formatieren(locale, this, args)
-// Wie die JVM-Erweiterungen kotlin.text.lowercase(Locale) und uppercase(Locale); Kotlin/Native rechnet immer ohne Sprache (Locale.ROOT)
+// Like the JVM extensions kotlin.text.lowercase(Locale) and uppercase(Locale); Kotlin/Native always computes without a language (Locale.ROOT)
 internal fun String.lowercase(locale: java.util.Locale): String = lowercase()
 internal fun String.uppercase(locale: java.util.Locale): String = uppercase()
 
@@ -149,7 +149,7 @@ internal object Character {
     fun toUpperCase(c: Char): Char = c.uppercaseChar()
     fun toLowerCase(c: Char): Char = c.lowercaseChar()
     const val NON_SPACING_MARK: Byte = 6
-    // Gleiche Reihenfolge wie die Java-Konstanten, dort ist 17 unbelegt
+    // Same order as the Java constants, where 17 is unused
     fun getType(c: Char): Int = c.category.ordinal.let { if (it >= 17) it + 1 else it }
 }
 

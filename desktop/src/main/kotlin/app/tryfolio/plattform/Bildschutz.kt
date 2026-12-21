@@ -2,12 +2,12 @@ package app.tryfolio.plattform
 
 import androidx.compose.runtime.Composable
 
-// Die Einstellung „Screenshots“ gibt es nur unter Android.
+// The setting „Screenshots“ exists only on Android.
 val bildschutzMoeglich: Boolean = false
 
 @Composable
 fun Bildschutz(aktiv: Boolean) {}
 
-// Unter Android: kein Bild in der App-Uebersicht, solange aktiv. Hier ohne Wirkung.
+// On Android: no image in the app overview while active. No effect here.
 @Composable
 fun VorschauSchutz(aktiv: Boolean) {}

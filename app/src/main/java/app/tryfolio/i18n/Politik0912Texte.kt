@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Politik und Makro im Wirkungsnetz (09.12.2026): Zoelle und Beitraege des Praesidenten als Einflussgroesse, Umsatz je Land.
-// Ein Schluessel je Text, Platzhalter {0}, {1}, {2}; der Test vergleicht beide Sprachen.
+// Texts on politics and macro in the impact network (09.12.2026): tariffs and posts of the president as influencing factors, revenue per country.
+// One key per text, placeholders {0}, {1}, {2}; the test compares both languages.
 internal object Politik0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

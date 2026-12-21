@@ -34,11 +34,11 @@ import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-// Kurse in der Mitteilungsleiste (0.88): eine laufende, stille Mitteilung mit bis zu drei Werten. Kein Vordergrunddienst:
-// Bei offener App zieht TryfolioApp den Stand alle 30 Sekunden aus den beobachteten Kursen nach, sonst holt ein Auftrag von
-// WorkManager ihn etwa alle 15 Minuten (kleinster Takt von WorkManager, nur mit Netz). Android 14 erlaubt dem Nutzer, eine laufende
-// Mitteilung ohne Vordergrunddienst wegzuwischen; der naechste Stand zeigt sie wieder. Live-Updates (Android 16) sind
-// Fortschrittsmitteilungen und gelten fuer eine Kursanzeige nicht.
+// Prices in the notification bar (0.88): one ongoing, silent notification with up to three securities. No foreground service:
+// with the app open, TryfolioApp updates the state every 30 seconds from the observed prices, otherwise a WorkManager
+// job fetches it about every 15 minutes (smallest interval of WorkManager, only with network). Android 14 lets the user swipe away an ongoing
+// notification without a foreground service; the next state shows it again. Live updates (Android 16) are
+// progress notifications and do not apply to a price display.
 object KursLeisteMitteilung {
     private const val KANAL = "kursleiste"
     private const val NUMMER = 88_001
@@ -54,14 +54,14 @@ object KursLeisteMitteilung {
         nm.createNotificationChannel(NotificationChannel(KANAL, Funktionen0812Texte.t("kurs.kanal"), NotificationManager.IMPORTANCE_LOW))
     }
 
-    @SuppressLint("MissingPermission") // darf() prueft die Berechtigung
+    @SuppressLint("MissingPermission") // darf() checks the permission
     fun zeigen(context: Context, werte: List<KursLeiste.Zeile>, einst: AlarmEinstellung = AlarmHaken.einst) {
         if (werte.isEmpty() || !darf(context)) return
-        // Auto-Start und Auto-Stopp: ausserhalb des gewaehlten Handelsfensters verschwindet die Mitteilung
+        // Auto start and auto stop: outside the chosen trading window the notification disappears
         val jetzt = Instant.now()
         if (!UsSitzung.sichtbar(jetzt, einst.kursStart, einst.kursStopp, einst.kursErweitert)) { entfernen(context); return }
         val zeilen = KursLeiste.zeilen(werte)
-        // Titel: Sitzung der US-Boerse und Countdown bis Eroeffnung oder Schluss
+        // Title: session of the US exchange and countdown to open or close
         val lage = UsSitzung.lage(jetzt)
         val sitzung = AlarmRadar0812Texte.t(
             when (lage.art) {
@@ -77,7 +77,7 @@ object KursLeisteMitteilung {
             lage.eroeffnung != null -> AlarmRadar0812Texte.t("sitz.oeffnet", UsSitzung.dauerText(UsSitzung.minuten(jetzt, lage.eroeffnung)))
             else -> ""
         }
-        // Titel: der Countdown; die Sitzung steht daneben in der Kopfzeile der Mitteilung
+        // Title: the countdown; the session is next to it in the header of the notification
         val titel = rest.ifEmpty { sitzung }
         val text = zeilen.joinToString("\n")
         if (text + titel + sitzung == zuletzt) return
@@ -100,7 +100,7 @@ object KursLeisteMitteilung {
             .setCategory(Notification.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(offnen)
-            // Auf dem Sperrbildschirm nur der Titel, wie bei den anderen Mitteilungen
+            // On the lock screen only the title, as with the other notifications
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(context, KANAL).setSmallIcon(R.drawable.ic_stat_tryfolio).setContentTitle(titel).build())
             .build()
@@ -112,7 +112,7 @@ object KursLeisteMitteilung {
         runCatching { NotificationManagerCompat.from(context).cancel(NUMMER) }
     }
 
-    // Takt einrichten oder aufheben; aus entfernt auch die Mitteilung
+    // Set up or cancel the schedule; aus also removes the notification
     fun planen(context: Context, an: Boolean) {
         val wm = WorkManager.getInstance(context)
         if (an) {

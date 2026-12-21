@@ -2,9 +2,9 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.Rss
 
-// Für welche Schlagzeilen die Liste Art und genannte Aktie (mit Kurszeile) rechnet: die jüngsten GRENZE und alle aus extra
-// (Köpfe des Reiters Wichtigste, Reiter Depot, ältere Schlagzeilen einer Art). Früher waren es nur die jüngsten 200: bei etwa
-// 3000 Meldungen am Tag deckten sie gut eine Stunde ab, ältere Köpfe im Reiter Wichtigste hatten weder Symbol noch Kurszeile.
+// For which headlines the list computes type and named stock (with price line): the latest GRENZE and all from extra
+// (leads of the Wichtigste tab, Depot tab, older headlines of one type). It used to be only the latest 200: with about
+// 3000 reports a day they covered a good hour, older leads in the Wichtigste tab had neither symbol nor price line.
 object NewsInfoAuswahl {
     const val GRENZE = 1000
 

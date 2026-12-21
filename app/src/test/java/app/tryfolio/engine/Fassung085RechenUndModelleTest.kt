@@ -18,21 +18,21 @@ import java.nio.file.Files
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// [0.85] Umfassende Offline-Tests fuer alle 9 Rechen-/Parser-Bugfixes, die Einordnungskriterien-Korrekturen
-// (FairesKgv, Altman Buyback-Bluechips, BullBear, Aktienfinder) sowie die Top-5 neuen Bewertungsmodelle
-// (EV/FCF + FCF-Reverse-DCF, ROIC-WACC/EVA, REIT P/FFO & AFFO, Dividend H-Model + TSY, Rule of 40 + Ohlson O-Score
-// + Bank-Buchwert-Thesaurierung im Residualeinkommen).
+// [0.85] comprehensive offline tests for all 9 calculation/parser bug fixes, the classification criteria corrections
+// (FairesKgv, Altman buyback blue chips, BullBear, stock finder) and the top 5 new valuation models
+// (EV/FCF + FCF reverse DCF, ROIC-WACC/EVA, REIT P/FFO & AFFO, dividend H-model + TSY, Rule of 40 + Ohlson O-score
+// + bank book value retention in residual income).
 class Fassung085RechenUndModelleTest {
 
     private fun ms(iso: String): Long = LocalDate.parse(iso).toEpochDay() * 86_400_000L
     private fun kerze(iso: String, close: Double) = Candle(ms(iso), close, close, close, close)
 
-    // ---------------------------------------------------------------- B1: Split-Doppelbereinigung
+    // ---------------------------------------------------------------- B1: split double adjustment
 
     @Test
     fun b1_splitBereinigtesYahooEpsWirdNichtDoppeltGeteilt() {
-        // 10:1 Split am 2024-10-01. Yahoo meldet 2023 aktien unbereinigt (50 Mio., heute 500 Mio.),
-        // nettogewinn = 1 Mrd., gewinnJeAktie = 2.0 (bereits auf 500 Mio. Aktien splitbereinigt!).
+        // 10:1 split on 2024-10-01. Yahoo reports 2023 aktien unadjusted (50 million, today 500 million),
+        // nettogewinn = 1 billion, gewinnJeAktie = 2.0 (already split-adjusted to 500 million shares!).
         val split = Splits.Split(ms("2024-10-01"), 10.0, 1.0)
         val j2023 = Qualitaet.Jahr(
             ende = "2023-12-31", waehrung = "USD",
@@ -46,12 +46,12 @@ class Fassung085RechenUndModelleTest {
         assertEquals(2.0, reihe[0].wert, 1e-9)
         assertEquals(2.5, reihe[1].wert, 1e-9)
 
-        // Ist gewinnJeAktie dagegen unbereinigt (20.0 = 1 Mrd. / 50 Mio.), wird es korrekt auf 2.0 geteilt.
+        // If instead gewinnJeAktie is unadjusted (20.0 = 1 billion / 50 million), it is correctly divided to 2.0.
         val unbereinigt = j2023.copy(gewinnJeAktie = 20.0)
         val reihe2 = GewinnSchnitt.reihe(listOf(unbereinigt, j2024), listOf(split), 500_000_000.0)
         assertEquals(2.0, reihe2[0].wert, 1e-9)
 
-        // Bewertungsbaender: weder Doppelbereinigung beim EPS noch fehlendes * f beim Fallback aktienAusgegeben
+        // valuation bands: neither double adjustment of EPS nor missing * f in the fallback aktienAusgegeben
         val jOhneAktien = Qualitaet.Jahr(
             ende = "2022-12-31", waehrung = "USD",
             nettogewinn = 1_000_000_000.0, aktien = null, aktienAusgegeben = 50_000_000.0,
@@ -62,17 +62,17 @@ class Fassung085RechenUndModelleTest {
             Candle(d.toEpochDay() * 86_400_000L, 40.0, 40.0, 40.0, 40.0)
         }
         val basen = Historie078.basenAusJahren(listOf(jOhneAktien, j2024), listOf(split), 500_000_000.0)
-        // KGV = 40 / 2.0 = 20 (nicht 40 / 0.2 = 200!)
+        // P/E = 40 / 2.0 = 20 (not 40 / 0.2 = 200!)
         val kgv = Historie078.raster(Historie078.Art.KGV, basen, kurse, 1.0).map { it.wert }
         assertTrue(kgv.isNotEmpty())
         kgv.forEach { assertEquals(20.0, it, 1e-6) }
-        // KUV = (40 * 500 Mio.) / 10 Mrd. = 2.0 (mit * f auf aktienAusgegeben, nicht 0.2!)
+        // P/S = (40 * 500 million) / 10 billion = 2.0 (with * f on aktienAusgegeben, not 0.2!)
         val kuv = Historie078.raster(Historie078.Art.KUV, basen, kurse, 1.0).map { it.wert }
         assertTrue(kuv.isNotEmpty())
         kuv.forEach { assertEquals(2.0, it, 1e-6) }
     }
 
-    // ---------------------------------------------------------------- B2: Performanceanalyse Dietz & Negativ-Sprung
+    // ---------------------------------------------------------------- B2: performance analysis Dietz & negative jump
 
     @Test
     fun b2_mehrfachFluesseAmIntervallendeUndNegativerExtremsprung() {
@@ -81,8 +81,8 @@ class Fassung085RechenUndModelleTest {
         val d1 = 24 * h
         val d2 = 48 * h
         val zone = ZoneOffset.UTC
-        // Zwei zeitgleiche Mitternachts-Uebernahmen am selben Tag t1 = d0:
-        // Nenner darf nicht 0 werden und Starttag darf nicht aus der Kette fallen.
+        // two simultaneous midnight takeovers on the same day t1 = d0:
+        // the denominator must not become 0 and the start day must not drop out of the chain.
         val b = listOf(
             Transaction("t1", d0, TxType.BUY, "A", amount = 0.0, qty = 5.0, price = 100.0, symbol = "A", key = "A", tag = "TRANSFER_IN"),
             Transaction("t2", d0, TxType.BUY, "B", amount = 0.0, qty = 5.0, price = 100.0, symbol = "B", key = "B", tag = "TRANSFER_IN"),
@@ -93,7 +93,7 @@ class Fassung085RechenUndModelleTest {
         assertFalse(erg.unsicher)
         assertNull(erg.kettenStart)
 
-        // Zwei zeitgleiche Einzahlungen am selben Kurstag t1 im laufenden Depot: kein kuenstlicher TWR-Sprung
+        // two simultaneous deposits on the same price day t1 in the running portfolio: no artificial TWR jump
         val b2 = listOf(
             Transaction("e0", d0, TxType.DEPOSIT, "E0", amount = 1000.0),
             Transaction("k0", d0, TxType.BUY, "A", amount = -1000.0, qty = 10.0, price = 100.0, symbol = "A", key = "A"),
@@ -106,14 +106,14 @@ class Fassung085RechenUndModelleTest {
         assertEquals(0.10, erg2.ttwror, 1e-9)
         assertFalse(erg2.unsicher)
 
-        // Negativer Extremsprung (r <= -1.0): als unsicher markiert und Index bleibt > 0
+        // negative extreme jump (r <= -1.0): marked as unreliable and index stays > 0
         val bNeg = listOf(
             Transaction("e0", d0, TxType.DEPOSIT, "E0", amount = 1000.0),
             Transaction("k0", d0, TxType.BUY, "A", amount = -1000.0, qty = 10.0, price = 100.0, symbol = "A", key = "A"),
             Transaction("e1", d1 + h, TxType.DEPOSIT, "E1", amount = 1500.0),
             Transaction("k1", d1 + 2 * h, TxType.BUY, "A", amount = -1500.0, qty = 15.0, price = 100.0, symbol = "A", key = "A"),
         )
-        // Wert faellt trotz Einlage auf 0 (gewinn = 0 - 1000 - 1500 = -2500 -> r = -1.0)
+        // value falls to 0 despite a deposit (gain = 0 - 1000 - 1500 = -2500 -> r = -1.0)
         val reiheNeg = listOf(d0 to 1000.0, d1 + 12 * h to 0.0, d2 to 0.0)
         val ergNeg = Performanceanalyse.berechnen(reiheNeg, bNeg, 0.0, d0 - h, d2, zone)!!
         assertTrue(ergNeg.unsicher)
@@ -121,11 +121,11 @@ class Fassung085RechenUndModelleTest {
         assertTrue(ergNeg.kurve.all { it.second > -100.0 })
     }
 
-    // ---------------------------------------------------------------- B3 & B4: Broker-PDF-Fixes
+    // ---------------------------------------------------------------- B3 & B4: broker PDF fixes
 
     @Test
     fun b3_b4_brokerPdfRobustheitUndVolksbankMitBonusUndGebuehr() {
-        // B3: Volksbank-Kaufbeleg mit Kurswert 1000, Provision 15, Kundenbonifikation 5 -> Ausmachender Betrag 1010
+        // B3: Volksbank purchase receipt with market value 1000, commission 15, customer bonus 5 -> Ausmachender Betrag (net amount) 1010
         val vrText = """
             Volksbank eG
             Wertpapier Abrechnung Kauf
@@ -145,24 +145,24 @@ class Fassung085RechenUndModelleTest {
         assertEquals(15.0, vr.gebuehr, 1e-6)
         assertEquals(99.5, vr.kurs, 1e-6)
 
-        // B4.1: Flate-Check prueft nur eigenerKopf, nicht vorherigen Stream
+        // B4.1: Flate check checks only eigenerKopf, not the previous stream
         val pdfFake = ("1 0 obj << /Filter /FlateDecode >> stream\n\nendstream endobj\n" +
             "2 0 obj << /Length 40 >> stream\nBT (Hallo Welt) Tj ET\nendstream endobj").toByteArray(Charsets.ISO_8859_1)
         assertTrue(BrokerPdfImport.extrahiereText(pdfFake).contains("Hallo Welt"))
 
-        // B4.2: Ungueltiges Datum bei Degiro & Peaks wirft keine DateTimeParseException
+        // B4.2: invalid date at Degiro & Peaks throws no DateTimeParseException
         val degiroBadDate = "DEGIRO 31-02-2026 10:00 APPLE US0378331005 XET 1 EUR 100,00 EUR -100,00 EUR -100,00 EUR -1,00 EUR -101,00"
         assertNull(BrokerPdfImport.parseText(degiroBadDate))
         val peaksBadDate = "Peaks Deine Transaktionen in dieser Periode Datum Zeit Typ Fonds ISIN Nummer 31-02-2026 10:00 Kauf Welt IE00B4L5Y983 XET 100 10 100 1.000"
         assertNull(BrokerPdfImport.parseText(peaksBadDate))
 
-        // B4.3: Verdrehte Blockreihenfolge bei Tradegate / Targobank wirft keine StringIndexOutOfBoundsException
+        // B4.3: swapped block order at Tradegate / Targobank throws no StringIndexOutOfBoundsException
         val tgVerdreht = "Tradegate AG Wertpapierhandelsbank Wertpapierabrechnung Orderart Kauf ISIN DE0008404005 Wertpapier Allianz Verwahrart GS Stück ausgeführt 10 Ausführungskurs 100,00 EUR Handelstag/-zeit 15.03.2026 Ausmachender Betrag 1.000,00 EUR Kurswert 1.000,00 EUR"
         assertNull(BrokerPdfImport.parseText(tgVerdreht))
         val targoVerdreht = "Targobank Effektenabrechnung Transaktionstyp Kauf Stück 10 Wertpapier Allianz WKN / ISIN 840400 / DE0008404005 Schlusstag 15.03.2026 Kurs 100,00 EUR Belastung Ihres Kontos mit Wertstellung zum 17. März 2026 Konto-Nr. 12345 1.000,00 EUR Kurswert 1.000,00 EUR"
         assertNull(BrokerPdfImport.parseText(targoVerdreht))
 
-        // B4.4: Peaks deutsche Tausender-Ganzzahl 1.000 -> 1000.0 (und 0.125 bleibt 0.125)
+        // B4.4: Peaks German thousands integer 1.000 -> 1000.0 (and 0.125 stays 0.125)
         val peaks1000 = "Peaks Deine Transaktionen in dieser Periode Datum Zeit Typ Fonds ISIN Nummer 15-03-2026 10:00 Kauf Welt IE00B4L5Y983 XET 100 10 100 1.000"
         val pk = BrokerPdfImport.parseText(peaks1000)
         assertNotNull(pk)
@@ -193,12 +193,12 @@ class Fassung085RechenUndModelleTest {
             ),
             listOf(st),
         )
-        // Bei ohneKurse-Datei darf istLive trotz vorhandenem Live-Kurs fuer ^SP500TR nicht true liefern
+        // for an ohneKurse file istLive must not return true despite an existing live price for ^SP500TR
         val kurse = mapOf("^SP500TR" to 12000.0)
         assertFalse(FinderTop20Ansicht.istLive(ohneKurse, kurse))
         assertEquals("2026-11-23", FinderTop20Ansicht.wirksamesEnde(ohneKurse, kurse, LocalDate.of(2026, 11, 29).toEpochDay()))
 
-        // laufzeit(): fehlt ^SP500TR, faellt spx auf gespeichertes s.r[1] + 1.0 zurueck
+        // laufzeit(): if ^SP500TR is missing, spx falls back to stored s.r[1] + 1.0
         val tKauf = FinderTop20Ansicht.ms(st.kaufTag)
         val tBis = FinderTop20Ansicht.ms(LocalDate.parse("2026-11-23").toEpochDay())
         val tHeute = FinderTop20Ansicht.ms(LocalDate.parse("2026-11-28").toEpochDay())
@@ -222,7 +222,7 @@ class Fassung085RechenUndModelleTest {
             EtfRueckwaertsAbruf.zuruecksetzen()
             EtfRueckwaertsAbruf.starten(ordner)
             var uhr = 1_700_000_000_000L
-            // Zwei ETFs des geladenen Katalogs, damit der Fortschritt nach dem Neustart unabhaengig von der Testreihenfolge stimmt
+            // two ETFs of the loaded catalog, so that the progress after the restart is right independent of the test order
             val etfs = app.tryfolio.market.Catalog.get().etfs.take(2).map { it.s to (it.a + " " + it.n).trim() }
                 .takeIf { it.size == 2 } ?: listOf("SPY" to "SPDR S&P 500", "QQQ" to "Invesco QQQ")
             runBlocking {
@@ -239,13 +239,13 @@ class Fassung085RechenUndModelleTest {
             }
             assertTrue(EtfRueckwaertsAbruf.zustand.value.gesperrt)
 
-            // App-Neustart waehrend aktiver 24h-Sperre: _zustand muss sofort gesperrt = true spiegeln
+            // app restart during an active 24h lock: _zustand must immediately mirror gesperrt = true
             EtfRueckwaertsAbruf.zuruecksetzen()
             EtfRueckwaertsAbruf.starten(ordner, jetzt = { uhr + 60_000L })
             assertTrue(EtfRueckwaertsAbruf.zustand.value.gesperrt)
             assertTrue(EtfRueckwaertsAbruf.zustand.value.fertig >= 1)
 
-            // Auch wenn laden() waehrend Sperre aufgerufen wird, bleibt gesperrt = true mit korrektem Fortschritt
+            // even if laden() is called during the lock, gesperrt = true stays with correct progress
             val neu = runBlocking {
                 EtfRueckwaertsAbruf.laden(
                     abruf = { MarketApi.EtfTop(200, emptyList()) },
@@ -260,7 +260,7 @@ class Fassung085RechenUndModelleTest {
             assertEquals(1, EtfRueckwaertsAbruf.zustand.value.fertig)
             assertEquals(2, EtfRueckwaertsAbruf.zustand.value.gesamt)
 
-            // Symmetrischer Abgleich: BRK.B gespeichert, gesucht mit BRK-B (und umgekehrt)
+            // symmetric matching: BRK.B stored, searched with BRK-B (and vice versa)
             val d = EtfRueckwaertsAbruf.daten()!!
             assertEquals(1, EtfRueckwaerts.finden(d, "BRK-B").size)
             assertEquals(1, EtfRueckwaerts.finden(d, "BRK.B").size)
@@ -274,7 +274,7 @@ class Fassung085RechenUndModelleTest {
 
     @Test
     fun b7_ticOhneSpaltenverschiebungUndTipsUndWochenendRrp() {
-        // TIC Table 5 mit leerer Zelle in Monat 2 (Index 2): Index 12 (Vorjahr) darf nicht verrutschen!
+        // TIC Table 5 with empty cell in month 2 (index 2): index 12 (previous year) must not shift!
         val monate = (0..12).map { i -> "2025-%02d".format(12 - (i % 12)) }
         val kopf = "Country\t" + monate.joinToString("\t")
         val werte = listOf("1000.0", "980.0", "", "950.0", "940.0", "930.0", "920.0", "910.0", "900.0", "890.0", "880.0", "870.0", "800.0")
@@ -285,7 +285,7 @@ class Fassung085RechenUndModelleTest {
         assertEquals(20.0, jp.aenderungMonatMrd!!, 1e-9)
         assertEquals(200.0, jp.aenderungJahrMrd!!, 1e-9)
 
-        // TreasuryDirect: securityType = "TIPS" wird nicht weggefiltert und klar als TIPS gekennzeichnet
+        // TreasuryDirect: securityType = "TIPS" is not filtered out and clearly marked as TIPS
         val tdJson = """[
             {"securityType":"Note","securityTerm":"10-Year","issueDate":"2026-10-15","bidToCoverRatio":"2.5","highYield":"4.2","offeringAmount":"40000000000"},
             {"securityType":"TIPS","securityTerm":"5-Year","issueDate":"2026-10-20","bidToCoverRatio":"2.4","highYield":"1.8","offeringAmount":"20000000000"}
@@ -294,7 +294,7 @@ class Fassung085RechenUndModelleTest {
         assertEquals(2, auktionen.size)
         assertTrue(auktionen.any { it.typ == "TIPS" && it.laufzeit.contains("TIPS") })
 
-        // NY Fed RRP: 3-Tage-Wochenend-Overnight (ohne term-Feld) wird anerkannt
+        // NY Fed RRP: 3-day weekend overnight (without term field) is accepted
         val rrpJson = """{"repo":{"operations":[
             {"operationDate":"2026-10-23","operationType":"Reverse Repo","termCalenderDays":"3","totalAmtAccepted":"150000000000"},
             {"operationDate":"2026-10-22","operationType":"Reverse Repo","termCalenderDays":"1","totalAmtAccepted":"120000000000"}
@@ -313,7 +313,7 @@ class Fassung085RechenUndModelleTest {
         val n = 200
         val serieTage = LongArray(n) { start + it }
         val serieKurs = DoubleArray(n) { 100.0 + it * 0.5 }
-        // Einzelner fehlerhafter 0.0-Tageswert zwischen zwei Stuetzstellen
+        // single faulty 0.0 daily value between two support points
         serieKurs[75] = 0.0
         val zinsTage = LongArray(n) { start + it }
         val zins = DoubleArray(n) { 3.0 }
@@ -324,7 +324,7 @@ class Fassung085RechenUndModelleTest {
         assertTrue(kurve.all { it.isFinite() && it > 0.0 })
     }
 
-    // ---------------------------------------------------------------- B9: Entnahmeplan
+    // ---------------------------------------------------------------- B9: withdrawal plan
 
     @Test
     fun b9_entnahmeplanBuchtRentenNachAufbrauchUndBeiNullStartvermoegen() {
@@ -336,35 +336,35 @@ class Fassung085RechenUndModelleTest {
         )
         val lauf = Entnahmeplan.lauf(plan, folge)
         assertNotNull("Depot laeuft im 2. Jahr leer", lauf.leerIm)
-        // Auch in allen Folgejahren nach Depot-Aufbrauch fliessen die 12.000 EUR Rente weiter in ent[k]
+        // in all following years after the portfolio is used up, the 12,000 EUR pension also keeps flowing into ent[k]
         for (k in (lauf.leerIm!! + 1) until 10) {
             assertEquals(12_000.0, lauf.entnahmen[k], 1e-6)
         }
         val erg = Entnahmeplan.auswerten(listOf(folge), plan)!!
         assertTrue("entMin darf nicht auf 0 fallen, sondern mindestens 12.000 sein", erg.entMin >= 12_000.0 - 1e-6)
 
-        // hoechsteEntnahme bei vermoegen == 0.0 mit laufender Rente -> 12.000 statt 0
+        // hoechsteEntnahme with vermoegen == 0.0 with running pension -> 12,000 instead of 0
         val planNull = plan.copy(vermoegen = 0.0)
         val maxEnt = Entnahmeplan.hoechsteEntnahme(listOf(folge), planNull, 1.0)!!
         assertEquals(12_000.0, maxEnt, 1.0)
     }
 
-    // ---------------------------------------------------------------- Kriterien: FairesKgv, Altman, BullBear, Aktienfinder
+    // ---------------------------------------------------------------- criteria: FairesKgv, Altman, BullBear, stock finder
 
     @Test
     fun kriterien_fairesKgvWachstumsbereinigtUndDynamischeObergrenze() {
-        // Perfekt stetiges +25 %-Wachstum darf nicht als instabil bestraft werden
+        // perfectly steady +25 % growth must not be penalized as unstable
         val wachser = listOf(100.0, 125.0, 156.25, 195.3125, 244.140625)
         val (stabil, vk) = FairesKgv.stabilitaet(wachser)!!
         assertEquals(2.0, stabil, 1e-9)
         assertTrue("Residuen-Schwankung nahe 0: $vk", vk!! < 0.01)
 
-        // Qualitaetswachser erhaelt ein faires KGV deutlich ueber der alten starren 18,2-Grenze
+        // quality grower gets a fair P/E clearly above the old rigid 18.2 limit
         val erg = FairesKgv.berechne(wachser, marktmacht = 90.0, umsatzrendite = 25.0, ekRendite = 25.0)!!
         assertTrue("Wachser faires KGV ${erg.fair} > 25", erg.fair > 25.0)
         assertTrue("Wachser faires KGV ${erg.fair} <= 35", erg.fair <= FairesKgv.OBERGRENZE_MAX + 1e-9)
 
-        // Schrumpfende Gewinne werden NICHT als stabil belohnt
+        // shrinking earnings are NOT rewarded as stable
         val schrumpfer = listOf(200.0, 140.0, 80.0, 40.0)
         val (stabilSchrumpf, _) = FairesKgv.stabilitaet(schrumpfer)!!
         assertTrue("Schrumpfer darf nicht Stabilitaet 2.0 erhalten", stabilSchrumpf < 2.0)
@@ -372,7 +372,7 @@ class Fassung085RechenUndModelleTest {
 
     @Test
     fun kriterien_altmanBuybackBluechipKeinPleiteAlarm() {
-        // McDonald's-/Starbucks-Profil: negatives Buch-EK (ta < tl), starkes EBIT, hoher FCF, Zinsdeckung > 5
+        // McDonald's/Starbucks profile: negative book equity (ta < tl), strong EBIT, high FCF, interest coverage > 5
         val bluechip = Qualitaet.Jahr(
             ende = "2025-12-31", waehrung = "USD",
             bilanzsumme = 55_000.0, verbindlichkeiten = 60_000.0,
@@ -380,13 +380,13 @@ class Fassung085RechenUndModelleTest {
             ebit = 11_000.0, zinsaufwand = 1_200.0, freierCashflow = 7_500.0,
             nettogewinn = 8_500.0, cashflow = 9_500.0,
         )
-        // Z'' waere unter 1,1 wenn WC stark negativ waere -> hier extra WC = -15_000 fuer Z'' < 1,1
+        // Z'' would be below 1.1 if WC were strongly negative -> here additionally WC = -15_000 for Z'' < 1.1
         val bluechipTief = bluechip.copy(betriebskapital = -15_000.0, gewinnruecklagen = -10_000.0)
         val a = Qualitaet.altman(bluechipTief, 200_000.0, Qualitaet.Fassung.ANDERE)!!
         assertTrue("Roher Z'' liegt unter 1,1: ${a.z}", a.z < 1.1)
         assertEquals("Buyback-Bluechip darf nicht GEFAEHRDET (ROT) sein", Qualitaet.Zone.GRAU, a.zone)
 
-        // Wirklich angeschlagene Firma (negativer FCF, Zinsdeckung < 2): bleibt GEFAEHRDET!
+        // really battered company (negative FCF, interest coverage < 2): stays GEFAEHRDET!
         val krisenFirma = bluechipTief.copy(ebit = 1_000.0, zinsaufwand = 1_500.0, freierCashflow = -2_000.0)
         val aKrise = Qualitaet.altman(krisenFirma, 5_000.0, Qualitaet.Fassung.ANDERE)!!
         assertEquals(Qualitaet.Zone.GEFAEHRDET, aKrise.zone)
@@ -395,7 +395,7 @@ class Fassung085RechenUndModelleTest {
     @Test
     fun kriterien_bullBearVerfehltUndFdaRueckrufDifferenziert() {
         val jetzt = ms("2026-10-01")
-        // VERFEHLT unterdrueckt Thema.WARNUNG
+        // VERFEHLT suppresses Thema.WARNUNG
         val fVerfehlt = BullBear.Fakten(
             ergebnisse = listOf(1.0 to 1.2, 1.0 to 1.3, 1.1 to 1.2),
         )
@@ -404,7 +404,7 @@ class Fassung085RechenUndModelleTest {
         assertTrue(pVerfehlt.any { it.kennzahl == BullBear.Kennzahl.VERFEHLT })
         assertFalse("Thema.WARNUNG muss bei VERFEHLT entfallen", pVerfehlt.any { it.thema == BullBear.Thema.WARNUNG })
 
-        // FDA_RUECKRUF entfernt FDA-Medikamentenrueckruf, laesst aber Cyberangriff unter Thema.RUECKRUF stehen
+        // FDA_RUECKRUF removes FDA drug recall, but leaves cyber attack under Thema.RUECKRUF
         val fFda = BullBear.Fakten(fdaRueckrufe = 1)
         val schlagFdaUndCyber = listOf(
             BullBear.Schlagzeile("FDA Class I recall for contaminated drug batch", jetzt, "1"),
@@ -431,7 +431,7 @@ class Fassung085RechenUndModelleTest {
             Aktienfinder.Daten(
                 "TC$i", "Tech $i", branche = "SOFTWARE",
                 kgv = 25.0 + i, kbv = 5.0, kuv = 6.0, evEbitda = 18.0,
-                freierCashflow = 800.0, boersenwert = 10_000.0, // 8 % FCF-Rendite -> 80 Punkte
+                freierCashflow = 800.0, boersenwert = 10_000.0, // 8 % FCF yield -> 80 points
                 marge = 30.0, eigenkapitalRendite = 25.0,
             )
         }
@@ -445,7 +445,7 @@ class Fassung085RechenUndModelleTest {
         assertNotNull("Tech erhaelt FCF-Rendite im Bewertungsbereich", software.kennzahlen[Aktienfinder.Kennzahl.FCF_RENDITE])
         assertEquals(80.0, software.kennzahlen[Aktienfinder.Kennzahl.FCF_RENDITE]!!, 1e-9)
 
-        // Doppelzaehlung QUALITAET vs. MARKTMACHT: mit Marktmacht-Preismacht zaehlt MARGE in QUALITAET nur halb
+        // double counting QUALITAET vs. MARKTMACHT: with market-power pricing power, MARGE counts only half in QUALITAET
         val basisQ = Aktienfinder.Daten("Q1", "Q1", branche = "SOFTWARE", kgv = 20.0, marge = 40.0, gewinn = 10.0, gewinnErwartet = 10.0)
         val mitMm = basisQ.copy(
             symbol = "Q2",
@@ -456,12 +456,12 @@ class Fassung085RechenUndModelleTest {
             ),
         )
         val qErg = Aktienfinder.bewerten(listOf(basisQ, mitMm)).associateBy { it.symbol }
-        // Q1: MARGE (100, gew 1.0) + WACHSTUM (50, gew 1.0) + neutral BILANZ (50, gew 3.0) -> (100+50+150)/5 = 60.0
-        // Q2: MARGE (100, gew 0.5) + WACHSTUM (50, gew 1.0) + neutral BILANZ (50, gew 3.0) -> (50+50+150)/4.5 = 55.56
+        // Q1: MARGE (100, weight 1.0) + WACHSTUM (50, weight 1.0) + neutral BILANZ (50, weight 3.0) -> (100+50+150)/5 = 60.0
+        // Q2: MARGE (100, weight 0.5) + WACHSTUM (50, weight 1.0) + neutral BILANZ (50, weight 3.0) -> (50+50+150)/4.5 = 55.56
         assertTrue(qErg.getValue("Q2").bereiche[Aktienfinder.Bereich.QUALITAET]!! < qErg.getValue("Q1").bereiche[Aktienfinder.Bereich.QUALITAET]!!)
     }
 
-    // ---------------------------------------------------------------- Top-5 Neue Bewertungsmodelle (0.85)
+    // ---------------------------------------------------------------- top 5 new valuation models (0.85)
 
     @Test
     fun modell1_evFcfHistorieEntityFcfUndReverseDcf() {
@@ -481,7 +481,7 @@ class Fassung085RechenUndModelleTest {
         assertTrue(evFcf.anwendbar)
         assertTrue(evFcf.wertJeAktie!! > 100.0)
 
-        // Entity-FCF mit 20 EUR Nettokasse je Aktie > mit 20 EUR Nettoschulden je Aktie (bei gleichem WACC exakt +40)
+        // entity FCF with 20 EUR net cash per share > with 20 EUR net debt per share (at the same WACC exactly +40)
         val waccFest = Bewertungsmodelle085.wacc(e)
         val mitKasse = Bewertungsmodelle085.fcfYieldBewertung(e, waccFest)
         val mitSchuld = Bewertungsmodelle085.fcfYieldBewertung(
@@ -496,7 +496,7 @@ class Fassung085RechenUndModelleTest {
         assertTrue(mitKasse.anwendbar && mitSchuld.anwendbar)
         assertTrue("Nettokasse hebt Entity-FCF-Wert", mitKasse.wertJeAktie!! > mitSchuld.wertJeAktie!! + 30.0)
 
-        // Entity-FCF-Reverse-DCF
+        // entity FCF reverse DCF
         val rev = Bewertungsmodelle085.fcfReverseDcf(e)!!
         assertFalse(rev.ausserhalb)
         assertTrue(rev.fcfYieldEv > 0.0)
@@ -538,7 +538,7 @@ class Fassung085RechenUndModelleTest {
 
     @Test
     fun modell3_reitPFfoUndAffoErsetzenStandardDcf() {
-        // [0.90] Sechs Jahre: ein Historienmodell mit weniger Jahren zaehlt nicht in die Spanne (Bewertungsrouter.HISTORIE_JAHRE_MIN)
+        // [0.90] six years: a history model with fewer years does not count toward the range (Bewertungsrouter.HISTORIE_JAHRE_MIN)
         val kurse = listOf(kerze("2019-12-31", 36.0), kerze("2020-12-31", 40.0), kerze("2021-12-31", 42.0), kerze("2022-12-31", 45.0), kerze("2023-12-31", 50.0), kerze("2024-12-31", 55.0))
         val reitJahre = listOf(
             Qualitaet.Jahr("2019-12-31", nettogewinn = 90.0, abschreibungen = 180.0, capex = -450.0, dividenden = 195.0, freierCashflow = -120.0, aktien = 100.0, bilanzsumme = 4600.0, verbindlichkeiten = 2300.0),
@@ -548,7 +548,7 @@ class Fassung085RechenUndModelleTest {
             Qualitaet.Jahr("2023-12-31", nettogewinn = 110.0, abschreibungen = 210.0, capex = -600.0, dividenden = 225.0, freierCashflow = -200.0, aktien = 100.0, bilanzsumme = 5200.0, verbindlichkeiten = 2600.0),
             Qualitaet.Jahr("2024-12-31", nettogewinn = 120.0, abschreibungen = 220.0, capex = -550.0, dividenden = 240.0, freierCashflow = -180.0, aktien = 100.0, bilanzsumme = 5400.0, verbindlichkeiten = 2700.0),
         )
-        // FFO 2024 = 120 + 220 = 340 -> 3.40/Aktie; AFFO = 340 - min(550, 0.25*340) = 255 -> 2.55/Aktie
+        // FFO 2024 = 120 + 220 = 340 -> 3.40/share; AFFO = 340 - min(550, 0.25*340) = 255 -> 2.55/share
         assertEquals(340.0, Bewertungsmodelle085.ffo(reitJahre.last())!!, 1e-9)
         assertEquals(255.0, Bewertungsmodelle085.affo(reitJahre.last())!!, 1e-9)
         assertEquals(240.0 / 340.0 * 100.0, Bewertungsmodelle085.reitFfoQuote(reitJahre.last())!!, 1e-9)
@@ -565,7 +565,7 @@ class Fassung085RechenUndModelleTest {
         assertTrue("P/FFO Fair Value plausibel: ${pFfo.wertJeAktie}", pFfo.wertJeAktie!! in 40.0..70.0)
         assertTrue("AFFO Fair Value plausibel: ${affo.wertJeAktie}", affo.wertJeAktie!! in 25.0..90.0)
 
-        // Gesamtspanne fuer REIT funktioniert sauber trotz negativem Standard-FCF!
+        // total range for REIT works cleanly despite negative standard FCF!
         val basis = Bewertungsmodelle.alle(e)
         val erw = Bewertungsmodelle085.alle(e)
         val gesamt = Bewertungsmodelle085.gesamtMitErweiterung(basis, erw, Bewertungsmodelle.Gattung.REIT, 52.0)
@@ -575,7 +575,7 @@ class Fassung085RechenUndModelleTest {
 
     @Test
     fun modell4_dividendHModelUndTotalShareholderYield() {
-        // Dividendenwachser: Dividende steigt um 10 % p.a. (200 -> 220 -> 242 -> 266.2 bei 100 Aktien) + 300 Rueckkauf
+        // dividend grower: dividend rises by 10 % p.a. (200 -> 220 -> 242 -> 266.2 with 100 shares) + 300 buyback
         val jahre = listOf(
             Qualitaet.Jahr("2021-12-31", nettogewinn = 600.0, dividenden = 200.0, rueckkauf = 200.0, aktien = 100.0),
             Qualitaet.Jahr("2022-12-31", nettogewinn = 660.0, dividenden = 220.0, rueckkauf = 250.0, aktien = 100.0),
@@ -606,7 +606,7 @@ class Fassung085RechenUndModelleTest {
 
     @Test
     fun modell5_ruleOf40OhlsonUndBankResidualThesaurierung() {
-        // 5A: Rule of 40 fuer Software/SaaS (+28 % Umsatzwachstum + 22 % FCF-Marge = 50 -> STARK)
+        // 5A: Rule of 40 for software/SaaS (+28 % revenue growth + 22 % FCF margin = 50 -> STARK)
         val saasJahre = listOf(
             Qualitaet.Jahr("2023-12-31", umsatz = 1000.0, freierCashflow = 180.0, aktien = 100.0, gesamtschulden = 100.0, kasse = 500.0),
             Qualitaet.Jahr("2024-12-31", umsatz = 1280.0, freierCashflow = 281.6, aktien = 100.0, gesamtschulden = 100.0, kasse = 600.0),
@@ -625,7 +625,7 @@ class Fassung085RechenUndModelleTest {
         assertTrue(r40Bew.anwendbar)
         assertEquals((8.0 * 1280.0 - 100.0 + 600.0) / 100.0, r40Bew.wertJeAktie!!, 1e-6)
 
-        // Nicht-SaaS erhaelt kein Rule of 40
+        // non-SaaS gets no Rule of 40
         val keinSaas = Bewertungsmodelle.Eingabe(
             gattung = Bewertungsmodelle.Gattung.NORMAL, kurs = 100.0, kgv = 15.0, verlust = false,
             jahre = saasJahre, aktien = 100.0, kasse = 600.0, schulden = 100.0, ekRendite = 20.0, buchwertJeAktie = null,
@@ -635,7 +635,7 @@ class Fassung085RechenUndModelleTest {
         assertNull(Bewertungsmodelle085.ruleOf40(keinSaas))
         assertEquals(Bewertungsmodelle085.Grund.KEIN_SAAS, Bewertungsmodelle085.ruleOf40Bewertung(keinSaas).grund)
 
-        // 5B: Ohlson O-Score: Buyback-Bluechip mit negativem EK ist SICHER; Verlust-Krisenkonzern ist GEFAEHRDET
+        // 5B: Ohlson O-score: buyback blue chip with negative equity is SICHER; loss-making crisis company is GEFAEHRDET
         val mcdPrev = Qualitaet.Jahr("2024-12-31", nettogewinn = 8.0e9, bilanzsumme = 54.0e9, verbindlichkeiten = 59.0e9, umlaufvermoegen = 5.0e9, kurzfristSchulden = 4.0e9, cashflow = 9.0e9)
         val mcdNow = Qualitaet.Jahr("2025-12-31", nettogewinn = 8.5e9, bilanzsumme = 55.0e9, verbindlichkeiten = 60.0e9, umlaufvermoegen = 5.0e9, kurzfristSchulden = 4.0e9, cashflow = 9.5e9)
         val oMcd = Bewertungsmodelle085.ohlsonOScore(listOf(mcdPrev, mcdNow))!!
@@ -649,7 +649,7 @@ class Fassung085RechenUndModelleTest {
         assertEquals(Bewertungsmodelle085.OhlsonZone.GEFAEHRDET, oKrise.zone)
         assertTrue(oKrise.wahrscheinlichkeit > 0.59)
 
-        // 5C: Bank-RESIDUAL mit Buchwert-Thesaurierung (2-Phasen Excess Return)
+        // 5C: bank RESIDUAL with book value retention (2-phase excess return)
         val bankJahre = listOf(
             Qualitaet.Jahr("2023-12-31", nettogewinn = 150.0, bilanzsumme = 10_000.0, verbindlichkeiten = 9_000.0, aktien = 100.0),
             Qualitaet.Jahr("2024-12-31", nettogewinn = 160.0, bilanzsumme = 10_000.0, verbindlichkeiten = 9_000.0, aktien = 100.0),
@@ -669,10 +669,10 @@ class Fassung085RechenUndModelleTest {
         val wThes = Bewertungsmodelle.residualeinkommen(bankThesauriert).wertJeAktie!!
         val wVoll = Bewertungsmodelle.residualeinkommen(bankVollAus).wertJeAktie!!
         assertTrue("Thesaurierende profitable Bank (${wThes}) muss hoeher bewertet werden als bei 100 % Ausschuettung (${wVoll})", wThes > wVoll)
-        assertTrue(wThes > 10.0) // ueber Buchwert 10
+        assertTrue(wThes > 10.0) // above book value 10
     }
 
-    // ---------------------------------------------------------------- Texte & Zweisprachigkeit (0.85)
+    // ---------------------------------------------------------------- texts & bilingualism (0.85)
 
     @Test
     fun texte085VollstaendigZweisprachigUndDauerregelnKonform() {

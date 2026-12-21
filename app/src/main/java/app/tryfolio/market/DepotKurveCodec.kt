@@ -6,8 +6,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-// Depotkurve der Startseite als Text (0.80): nur Zeit und Wert, auf hoechstens MAX_PUNKTE Punkte ausgeduennt (der letzte
-// bleibt). Vorn steht der Schluessel des Bestands, damit eine Kurve nach einem Kauf oder Verkauf nicht mehr gilt.
+// Portfolio curve of the start page as text (0.80): only time and value, thinned to at most MAX_PUNKTE points (the last one
+// stays). At the front is the key of the holdings, so that a curve no longer applies after a buy or sale.
 object DepotKurveCodec {
     const val MAX_PUNKTE = 600
 
@@ -23,7 +23,7 @@ object DepotKurveCodec {
         return schluessel + "~" + json.encodeToString(dto)
     }
 
-    // null bei anderem Schluessel, unlesbarem Text, ungleich langen Listen oder weniger als zwei Punkten
+    // null with a different key, unreadable text, lists of unequal length or fewer than two points
     fun lesen(text: String, schluessel: String): Series? {
         val i = text.indexOf('~')
         if (i < 0 || text.substring(0, i) != schluessel) return null

@@ -2,24 +2,24 @@ package app.tryfolio.engine
 
 import kotlin.math.pow
 
-// [0.78] Pruefung des 16-Wochen-Rhythmus fuer "Wirkt das?": nur in den Wochen 13 bis 15 eines fortlaufenden Zyklus aus
-// 16 Wochen im Index investiert, gegen Kaufen und Halten.
-// Anker: Die Woche ab Montag, 19.10.1987 (Kurssturz) gilt in der Zaehlung des Verfahrens als Woche 16; Woche 1 beginnt
-// damit am Montag, 26.10.1987. Eine Woche laeuft von Montag bis Sonntag, ihre Aenderung ist der letzte Schluss der Woche
-// gegen den letzten Schluss der Vorwoche. Kosten und Zinsen in der Wartezeit bleiben unberuecksichtigt.
+// [0.78] Test of the 16-week rhythm for "Wirkt das?": invested in the index only in weeks 13 to 15 of a continuous cycle of
+// 16 weeks, against buy and hold.
+// Anchor: the week from Monday, 19.10.1987 (crash) counts as week 16 in the method's numbering; week 1 thus
+// begins on Monday, 26.10.1987. A week runs from Monday to Sunday, its change is the last close of the week
+// against the last close of the previous week. Costs and interest during the waiting time are not considered.
 object Rhythmus16 {
     const val LAENGE = 16
     val ANKER: Long = java.time.LocalDate.of(1987, 10, 26).toEpochDay()
     val INVESTIERT = 13..15
-    // Mindestens so viele volle Wochen fuer eine Aussage (rund zehn Jahre)
+    // At least this many full weeks for a statement (about ten years)
     const val MINDEST_WOCHEN = 520
 
-    // Fortlaufende Nummer der Woche seit dem Anker (auch negativ) und ihre Stelle im Zyklus (1 bis 16).
+    // Consecutive number of the week since the anchor (also negative) and its position in the cycle (1 to 16).
     fun wochenNummer(tag: Long): Long = Math.floorDiv(tag - ANKER, 7L)
     fun woche(tag: Long): Int = Math.floorMod(wochenNummer(tag), LAENGE.toLong()).toInt() + 1
 
-    // strategie, halten: Faktor ueber den ganzen Zeitraum; jahr: Rendite im Jahr als Anteil. anteilZeit: Anteil der
-    // Wochen im Markt. imPlus: Anteil der investierten Wochen mit Gewinn. jeWoche: Faktor je Stelle des Zyklus (16 Werte).
+    // strategie, halten: factor over the whole period; jahr: return per year as a fraction. anteilZeit: share of
+    // weeks in the market. imPlus: share of invested weeks with a gain. jeWoche: factor per position of the cycle (16 values).
     data class Ergebnis(
         val von: Long, val bis: Long, val wochen: Int, val strategie: Double, val halten: Double,
         val strategieJahr: Double, val haltenJahr: Double, val anteilZeit: Double, val imPlus: Double, val jeWoche: List<Double>,
@@ -28,7 +28,7 @@ object Rhythmus16 {
         val schwaechste: Int get() = jeWoche.indices.minBy { jeWoche[it] } + 1
     }
 
-    // Montag, an dem die Wochen 13 bis 15 beginnen: der laufende Abschnitt, wenn heute darin liegt, sonst der naechste.
+    // Monday on which weeks 13 to 15 begin: the current interval if today falls in it, otherwise the next.
     fun beginnGuteWochen(heute: Long): Long {
         val n = wochenNummer(heute)
         val stelle = woche(heute)
@@ -36,8 +36,8 @@ object Rhythmus16 {
         return ANKER + (n + versatz) * 7
     }
 
-    // Rang der Wochen 13 bis 15 unter allen 16 Fenstern aus drei aufeinanderfolgenden Wochen des Zyklus (1 = staerkstes
-    // Fenster). Waere der Rhythmus Zufall, laege der Rang irgendwo zwischen 1 und 16.
+    // Rank of weeks 13 to 15 among all 16 windows of three consecutive weeks of the cycle (1 = strongest
+    // window). If the rhythm were chance, the rank would be anywhere between 1 and 16.
     fun rang(jeWoche: List<Double>): Int {
         if (jeWoche.size != LAENGE) return LAENGE
         fun fenster(start: Int) = (0 until INVESTIERT.count()).fold(1.0) { a, k -> a * jeWoche[(start - 1 + k) % LAENGE] }
@@ -45,14 +45,14 @@ object Rhythmus16 {
         return 1 + (1..LAENGE).count { fenster(it) > eigen }
     }
 
-    // Bis zu diesem Rang gilt ein Fenster als eines der staerksten (oberes Viertel)
+    // Up to this rank a window counts as one of the strongest (top quarter)
     const val VORN = 4
 
     enum class Urteil { BELEGT, NICHT_BELEGT }
 
-    // rangFrueh, rangSpaet: Rang in der ersten und zweiten Haelfte der Kursreihe, null bei zu kurzer Haelfte. BELEGT nur,
-    // wenn die Wochen 13 bis 15 im ganzen Zeitraum und in beiden Haelften unter den staerksten Fenstern lagen: Ein
-    // Muster, das nur in einer Haelfte auftritt, ist kein Rhythmus.
+    // rangFrueh, rangSpaet: rank in the first and second half of the price series, null if the half is too short. BELEGT only
+    // if weeks 13 to 15 were among the strongest windows in the whole period and in both halves: a
+    // pattern that only appears in one half is not a rhythm.
     class Pruefung(val gesamt: Ergebnis, val rang: Int, val rangFrueh: Int?, val rangSpaet: Int?, val urteil: Urteil)
 
     fun pruefen(kurse: List<Pair<Long, Double>>, heute: Long): Pruefung? {
@@ -66,10 +66,10 @@ object Rhythmus16 {
         return Pruefung(g, r, frueh, spaet, if (belegt) Urteil.BELEGT else Urteil.NICHT_BELEGT)
     }
 
-    // kurse: (Tag seit 1970, Schlusskurs), aufsteigend. heute: die laufende Woche zaehlt nicht mit.
+    // kurse: (day since 1970, closing price), ascending. heute: the current week does not count.
     fun auswerten(kurse: List<Pair<Long, Double>>, heute: Long): Ergebnis? {
         val laufend = wochenNummer(heute)
-        // Letzter Schluss je Woche
+        // Last close per week
         val schluss = LinkedHashMap<Long, Pair<Long, Double>>()
         for (k in kurse) if (k.second > 0 && k.second.isFinite() && wochenNummer(k.first) < laufend) schluss[wochenNummer(k.first)] = k
         val w = schluss.entries.sortedBy { it.key }
@@ -79,7 +79,7 @@ object Rhythmus16 {
         var investiert = 0
         var plus = 0
         for (i in 1 until w.size) {
-            // Fehlt eine Woche (kein Handel), gehoert die Aenderung zur Woche, in der wieder gehandelt wurde
+            // If a week is missing (no trading), the change belongs to the week in which trading resumed
             val f = w[i].value.second / w[i - 1].value.second
             val stelle = Math.floorMod(w[i].key, LAENGE.toLong()).toInt() + 1
             jeWoche[stelle - 1] *= f

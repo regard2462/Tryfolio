@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.78: Signale-Zeilen, Blaetter, Waage und Widget rechnen mit einem Fenster und einer Zaehlung; die Waage zaehlt
-// einen Anlass einmal und nimmt fuer Leerverkaeufe die Stufe der Leerverkaufszeile.
+// 0.78: signal rows, sheets, balance scale and widget compute with one window and one count; the balance scale counts
+// an occasion once and takes the level of the short sale row for short sales.
 class Fassung078SignaleTest {
 
     private val tag = 86_400_000L
@@ -22,11 +22,11 @@ class Fassung078SignaleTest {
         assertEquals("2026-08-08", f.ab)
         assertEquals(LocalDate.of(2026, 8, 8).toEpochDay() * tag, f.abMs)
         assertEquals((LocalDate.of(2026, 11, 6).toEpochDay() + 1) * tag - 1, f.bisMs)
-        // Ohne Daten, mit unlesbarem Stand oder mit einem Stand in der Zukunft endet das Fenster heute
+        // Without data, with an unreadable state or with a state in the future the window ends today
         assertEquals("2026-11-12", Signale.fenster(null, heute).bis)
         assertEquals("2026-11-12", Signale.fenster("unbekannt", heute).bis)
         assertEquals("2026-11-12", Signale.fenster("2026-12-01", heute).bis)
-        // Dasselbe Fenster wie bei der Konvergenz
+        // The same window as for convergence
         val k = Konvergenz.fenster(LocalDate.of(2026, 11, 6))
         assertEquals(k.ab, f.ab)
         assertEquals(k.bisMs, f.bisMs)
@@ -59,13 +59,13 @@ class Fassung078SignaleTest {
         val haus = Handelnde.Eintrag(
             Handelnde.Gruppe.HAUS, "h", "n",
             geschaefte = listOf(
-                // Handel vor dem Fenster, Meldung im Fenster: zaehlt
+                // Trade before the window, filing in the window: counts
                 geschaeft(true, t(ende.minusDays(120)), t(ende.minusDays(80))),
-                // Handel und Meldung im Fenster: zaehlt
+                // Trade and filing in the window: counts
                 geschaeft(false, t(ende.minusDays(30)), t(ende.minusDays(10))),
-                // Meldung nach dem Ende der Insider-Daten: zaehlt nicht
+                // Filing after the end of the insider data: does not count
                 geschaeft(true, t(ende.minusDays(20)), t(ende.plusDays(3))),
-                // Meldung vor dem Fenster: zaehlt nicht
+                // Filing before the window: does not count
                 geschaeft(true, t(ende.minusDays(130)), t(ende.minusDays(100))),
             ),
         )
@@ -82,16 +82,16 @@ class Fassung078SignaleTest {
 
     @Test fun leerverkaufNachStufeDerZeile() {
         val hoch = BullBear.Kennzahl.LEERVERKAUF_HOCH
-        // US-Werte: Anteil am Streubesitz, „viele“ ab 10 %
+        // US securities: share of the free float, „viele“ (many) from 10 %
         assertFalse(hoch in kennzahlen(BullBear.Fakten(leerverkauf = 9.9, leerUs = true)))
         assertTrue(hoch in kennzahlen(BullBear.Fakten(leerverkauf = 10.0, leerUs = true)))
-        // Uebrige Werte: gemeldete Positionen am Grundkapital, „viele“ ab 3 %
+        // Other securities: reported positions relative to the share capital, „viele“ (many) from 3 %
         assertFalse(hoch in kennzahlen(BullBear.Fakten(leerverkauf = 2.9)))
         assertTrue(hoch in kennzahlen(BullBear.Fakten(leerverkauf = 3.0)))
         val p = BullBear.auswerten(BullBear.Fakten(leerverkauf = 12.0, leerUs = true), emptyList(), 0L).first { it.kennzahl == hoch }
         assertEquals(listOf(12.0, 1.0), p.werte)
         assertEquals(listOf(4.0, 0.0), BullBear.auswerten(BullBear.Fakten(leerverkauf = 4.0), emptyList(), 0L).first { it.kennzahl == hoch }.werte)
-        // Der Text nennt die Bezugsgroesse
+        // The text names the reference figure
         listOf(app.tryfolio.i18n.De, app.tryfolio.i18n.En).forEach { s ->
             assertTrue(s.bbKennzahl("LEERVERKAUF_HOCH", listOf("12 %", "US")) != s.bbKennzahl("LEERVERKAUF_HOCH", listOf("12 %", "")))
         }
@@ -99,7 +99,7 @@ class Fassung078SignaleTest {
         assertTrue(app.tryfolio.i18n.De.bbKennzahl("LEERVERKAUF_HOCH", listOf("4 %", "")).contains("Grundkapital"))
     }
 
-    // Erste Schlagzeile der Auswahl, die das Thema trifft.
+    // First headline of the selection that matches the theme.
     private fun titel(t: BullBear.Thema, vararg auswahl: String) = auswahl.first { t in BullBear.themen(it) }
 
     @Test fun anlassZaehltEinmal() {
@@ -110,25 +110,25 @@ class Fassung078SignaleTest {
         val news = listOf(auf, zul)
         fun themen(f: BullBear.Fakten) = BullBear.auswerten(f, news, jetzt).mapNotNull { it.thema }.toSet()
 
-        // Ohne Kennzahl bleiben die Schlagzeilen-Themen
+        // Without a metric the headline themes remain
         assertTrue(BullBear.Thema.AUFSTUFUNG in themen(BullBear.Fakten()))
         assertTrue(BullBear.Thema.ZULASSUNG in themen(BullBear.Fakten()))
-        // Gezaehlte Stufungen ersetzen die Schlagzeilen dazu, auch bei Gleichstand
+        // Counted rating changes replace the headlines about them, even on a tie
         assertFalse(BullBear.Thema.AUFSTUFUNG in themen(BullBear.Fakten(stufen = 2 to 0)))
         assertFalse(BullBear.Thema.AUFSTUFUNG in themen(BullBear.Fakten(stufen = 1 to 1)))
         assertTrue(BullBear.Thema.ZULASSUNG in themen(BullBear.Fakten(stufen = 2 to 0)))
-        // Zulassungen aus dem Register ersetzen die Schlagzeile; null Zulassungen nicht
+        // Approvals from the register replace the headline; zero approvals do not
         assertFalse(BullBear.Thema.ZULASSUNG in themen(BullBear.Fakten(fdaZulassungen = 1)))
         assertTrue(BullBear.Thema.ZULASSUNG in themen(BullBear.Fakten(fdaZulassungen = 0)))
     }
 
     @Test fun doppelteThemen() {
         assertEquals(emptySet<BullBear.Thema>(), BullBear.doppelteThemen(emptySet(), BullBear.Fakten()))
-        // FDA_RUECKRUF unterdrueckt nicht mehr pauschal das gesamte Thema RUECKRUF (z. B. Cyberangriffe bleiben erhalten)
+        // FDA_RUECKRUF no longer suppresses the whole theme RUECKRUF across the board (e.g. cyberattacks remain)
         assertEquals(emptySet<BullBear.Thema>(), BullBear.doppelteThemen(setOf(BullBear.Kennzahl.FDA_RUECKRUF), BullBear.Fakten()))
         assertEquals(setOf(BullBear.Thema.ZAHLEN), BullBear.doppelteThemen(setOf(BullBear.Kennzahl.UEBERTROFFEN), BullBear.Fakten()))
         assertEquals(setOf(BullBear.Thema.WARNUNG), BullBear.doppelteThemen(setOf(BullBear.Kennzahl.VERFEHLT), BullBear.Fakten()))
-        // Warnzeichen decken nur die Themen ihrer Art
+        // Warning signs cover only the themes of their type
         assertEquals(setOf(BullBear.Thema.BILANZ), BullBear.warnThemen(listOf("KORREKTUR")))
         assertEquals(setOf(BullBear.Thema.PLEITE), BullBear.warnThemen(listOf("DELISTING")))
         assertEquals(setOf(BullBear.Thema.BILANZ, BullBear.Thema.PLEITE), BullBear.warnThemen(listOf("KORREKTUR", "INSOLVENZ", "ANDERES")))

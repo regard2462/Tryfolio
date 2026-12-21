@@ -6,9 +6,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-// Register der finanziellen Interessen des britischen Unterhauses (0.78): gemeldete Beteiligungen an Unternehmen
-// (Kategorie „Shareholdings“) aus der Schnittstelle des Parlaments, Open Parliament Licence v3.0. Das Register nennt
-// Bestaende ueber einer Meldeschwelle, keine einzelnen Geschaefte. Hier stehen Adressen und Leser, der Abruf in
+// Register of financial interests of the British House of Commons (0.78): declared shareholdings in companies
+// (category „Shareholdings“) from the Parliament's interface, Open Parliament Licence v3.0. The register gives
+// holdings above a reporting threshold, no individual transactions. Addresses and readers are here, the fetch is in
 // market/UkRegisterAbruf.kt.
 object UkRegister {
 
@@ -16,16 +16,16 @@ object UkRegister {
     const val KATEGORIE = 8
     const val SEITEN_GROESSE = 20
     const val LIZENZ = "https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/"
-    // Wortlaut, den die Lizenz fuer die Nennung vorgibt
+    // Wording that the licence prescribes for the attribution
     const val NENNUNG = "Contains Parliamentary information licensed under the Open Parliament Licence v3.0"
 
     fun adresse(skip: Int) = "$API?CategoryId=$KATEGORIE&Take=$SEITEN_GROESSE&Skip=$skip"
 
-    // Seite des Parlaments mit allen gemeldeten Interessen eines Mitglieds.
+    // Parliament's page with all registered interests of a member.
     fun personSeite(personId: Long) = "https://members.parliament.uk/member/$personId/registeredinterests"
 
-    // Eine gemeldete Beteiligung. Schwelle: Anteil am Kapital in % oder Wert in Pfund, wie der Eintrag sie nennt.
-    // Daten als JJJJ-MM-TT oder leer; ende gesetzt: die Beteiligung besteht nicht mehr.
+    // A declared shareholding. Schwelle: share of capital in % or value in pounds, as the entry states it.
+    // Dates as YYYY-MM-DD or empty; ende set: the holding no longer exists.
     data class Beteiligung(
         val id: Long, val personId: Long, val person: String, val partei: String, val firma: String,
         val schwelleProzent: Int?, val schwellePfund: Long?, val gemeldet: String, val seit: String, val ende: String,
@@ -33,13 +33,13 @@ object UkRegister {
         val aktuell: Boolean get() = ende.isEmpty()
     }
 
-    // Eine Seite der Schnittstelle: Zahl aller Eintraege, Zahl der Eintraege dieser Seite und die lesbaren davon.
+    // One page of the interface: number of all entries, number of entries of this page and the readable ones among them.
     data class Seite(val gesamt: Int, val gelesen: Int, val eintraege: List<Beteiligung>)
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull
     private fun datum(s: String?): String = s?.trim()?.take(10)?.takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) }.orEmpty()
 
-    // Schwelle aus dem Wortlaut des Eintrags: „over 15% of issued share capital“ oder „valued at more than £70,000“.
+    // Threshold from the wording of the entry: „over 15% of issued share capital“ or „valued at more than £70,000“.
     fun schwelle(text: String): Pair<Int?, Long?> {
         val prozent = Regex("(\\d{1,3})\\s*%").find(text)?.groupValues?.get(1)?.toIntOrNull()
         val pfund = Regex("£\\s*([\\d,]+)").find(text)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
@@ -56,7 +56,7 @@ object UkRegister {
             val felder = (x["fields"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
                 .mapNotNull { f -> f.text("name")?.let { n -> n to f.text("value").orEmpty().trim() } }.toMap()
             val person = m.text("nameDisplayAs")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            // Firma aus dem Feld; fehlt es, aus der Zusammenfassung („Shares in …“)
+            // Company from the field; if it is missing, from the summary („Shares in …“)
             val firma = (felder["OrganisationName"]?.takeIf { it.isNotEmpty() }
                 ?: x.text("summary")?.trim()?.removePrefix("Shares in ")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return@mapNotNull null).replace(Regex("\\s+"), " ")
@@ -72,29 +72,29 @@ object UkRegister {
         Seite(gesamt, items.size, liste)
     }.getOrNull()
 
-    // Neueste Meldung zuerst.
+    // Newest declaration first.
     fun sortiert(liste: List<Beteiligung>): List<Beteiligung> = liste.sortedWith(compareByDescending<Beteiligung> { it.gemeldet }.thenBy { it.person })
 
-    // Suche nach Person oder Firma: jedes Wort der Eingabe muss in Name oder Firma vorkommen. Leere Eingabe: alles.
+    // Search by person or company: every word of the input must occur in name or company. Empty input: everything.
     fun suche(liste: List<Beteiligung>, eingabe: String): List<Beteiligung> {
         val worte = eingabe.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (worte.isEmpty()) return liste
         return liste.filter { b -> val t = (b.person + " " + b.firma).lowercase(); worte.all { it in t } }
     }
 
-    // Zahl der Personen mit mindestens einer bestehenden Beteiligung.
+    // Number of persons with at least one existing shareholding.
     fun personen(liste: List<Beteiligung>): Int = liste.filter { it.aktuell }.map { if (it.personId > 0) it.personId.toString() else it.person }.distinct().size
 
-    // ------------------------------------------------------------ Zuordnung zu einer Aktie
+    // ------------------------------------------------------------ Assignment to a stock
 
-    // Rechtsformen nach Familie: Nur Namen mit Rechtsform derselben Familie gelten als dieselbe Firma („Muster Ltd“ ist
-    // eine andere Gesellschaft als „Muster plc“).
+    // Legal forms by family: only names with a legal form of the same family count as the same company („Muster Ltd“ is
+    // a different company from „Muster plc“).
     private val FORMEN = mapOf(
         "ltd" to "ltd", "limited" to "ltd", "plc" to "plc", "inc" to "inc", "incorporated" to "inc", "corp" to "inc", "corporation" to "inc",
         "se" to "se", "sa" to "sa", "ag" to "ag", "nv" to "nv", "llc" to "llc", "lp" to "lp", "asa" to "asa", "ab" to "ab", "oyj" to "oyj", "spa" to "spa",
     )
 
-    // Kern des Namens und Familie der Rechtsform; null ohne Rechtsform am Ende oder mit zu kurzem Kern.
+    // Core of the name and family of the legal form; null without a legal form at the end or with too short a core.
     fun firmenSchluessel(name: String): Pair<String, String>? {
         val worte = name.lowercase().replace(".", "").replace("&", " and ").replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .replace(Regex("\\bpublic limited company\\b"), "plc").trim()
@@ -102,14 +102,14 @@ object UkRegister {
         if (worte.firstOrNull() == "the") worte.removeAt(0)
         val form = worte.lastOrNull()?.let { FORMEN[it] } ?: return null
         worte.removeAt(worte.size - 1)
-        // „Muster Holdings Co Ltd“: ein weiteres Formwort vor der Rechtsform gehoert nicht zum Kern
+        // „Muster Holdings Co Ltd“: a further form word before the legal form does not belong to the core
         while (worte.isNotEmpty() && worte.last() in setOf("co", "company")) worte.removeAt(worte.size - 1)
         val kern = worte.joinToString(" ")
         return if (kern.length >= 3) kern to form else null
     }
 
-    // Bestehende Beteiligungen an genau dieser Firma: gleicher Namenskern und gleiche Familie der Rechtsform. Ohne
-    // Rechtsform auf einer der beiden Seiten gibt es keine Zuordnung (dann bleibt die Suche nach dem Namen).
+    // Existing holdings in exactly this company: same name core and same family of the legal form. Without a
+    // legal form on one of the two sides there is no assignment (then the search by name remains).
     fun zuFirma(liste: List<Beteiligung>, firmenname: String): List<Beteiligung> {
         val ziel = firmenSchluessel(firmenname) ?: return emptyList()
         return sortiert(liste.filter { it.aktuell && firmenSchluessel(it.firma) == ziel })

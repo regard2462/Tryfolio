@@ -16,8 +16,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Eigentuemer und Rechte (0.81): doppelte Halter unter anderer Schreibweise zusammenfuehren, schwache Angaben aus Wikidata weglassen,
-// Ebene unter einem Halter (Eigentuemer, Beteiligungen, Toechter) beim Aufklappen laden. Alle Namen sind erfunden oder Konzerne.
+// owners and rights (0.81): merge duplicate holders under a different spelling, omit weak entries from Wikidata,
+// load the level below a holder (owners, shareholdings, subsidiaries) on expanding. All names are invented or corporate groups.
 class Fassung081EigentuemerTest {
 
     private fun h(name: String, kapital: Double?, beleg: Int, art: String = Struktur.Art.FONDS, aktivist: Boolean = false) =
@@ -25,7 +25,7 @@ class Fassung081EigentuemerTest {
 
     private fun beleg(stand: String) = Struktur.Beleg("SEC Schedule 13G", "https://www.sec.gov/x", stand)
 
-    // ---------------------------------------------------------------- Namen
+    // ---------------------------------------------------------------- names
 
     @Test
     fun schreibweisenDesselbenHaltersGebenDenselbenSchluessel() {
@@ -33,13 +33,13 @@ class Fassung081EigentuemerTest {
         assertEquals(1, vanguard.map { StrukturRegeln.halterSchluessel(it) }.distinct().size)
         assertEquals("vanguard", StrukturRegeln.halterSchluessel("The Vanguard Group"))
         assertEquals(StrukturRegeln.halterSchluessel("BlackRock, Inc."), StrukturRegeln.halterSchluessel("BLACKROCK INC"))
-        // Eine andere Einheit des Konzerns bleibt eine andere Zeile
+        // another unit of the group stays another row
         assertTrue(StrukturRegeln.halterSchluessel("BlackRock Fund Advisors") != StrukturRegeln.halterSchluessel("BlackRock, Inc."))
-        // Nur Rechtsform: kein Schluessel, nie zusammengefuehrt
+        // legal form only: no key, never merged
         assertEquals("", StrukturRegeln.halterSchluessel("The Group Inc"))
     }
 
-    // ---------------------------------------------------------------- Doppelte
+    // ---------------------------------------------------------------- duplicates
 
     @Test
     fun juengsteMeldungGewinntNichtDerGroessereAnteil() {
@@ -48,7 +48,7 @@ class Fassung081EigentuemerTest {
         assertEquals(1, l.size)
         assertEquals("VANGUARD GROUP INC", l[0].name)
         assertEquals(7.31, l[0].kapital!!, 1e-9)
-        // Umgekehrte Reihenfolge, gleiches Ergebnis
+        // reversed order, same result
         val u = StrukturRegeln.ohneDoppelte(listOf(h("VANGUARD GROUP INC", 7.31, 1), h("The Vanguard Group", 8.74, 0)), belege)
         assertEquals(7.31, u[0].kapital!!, 1e-9)
     }
@@ -63,7 +63,7 @@ class Fassung081EigentuemerTest {
         assertEquals(listOf("BLACKROCK INC", "Andere AG"), l.map { it.name })
         assertEquals(7.43, l[0].kapital!!, 1e-9)
         assertTrue(l[0].aktivist)
-        // Der Aktivist bleibt es auch, wenn die Meldung ohne Absicht die juengere ist
+        // the activist stays one, even if the filing without intent is the newer one
         val b = listOf(beleg("2026-01-01"), beleg("2026-06-01"))
         val k = StrukturRegeln.ohneDoppelte(listOf(h("Beispiel Fonds LP", 5.0, 0, aktivist = true), h("Beispiel Fonds, LP", 4.0, 1)), b)
         assertEquals(1, k.size)
@@ -97,7 +97,7 @@ class Fassung081EigentuemerTest {
         assertNull(b.halter[0].kapital)
         assertEquals(5.0, b.halter[1].kapital!!, 1e-9)
         assertNull(b.halter[2].kapital)
-        // Die Weitergabe an andere Teile der App laeuft ueber dieselbe Bereinigung
+        // passing on to other parts of the app goes through the same cleanup
         val liste = app.tryfolio.halterAusErgebnis(e.copy(halter = listOf(h("The Vanguard Group", 8.0, 0), h("VANGUARD GROUP INC", 7.0, 0))))
         assertEquals(1, liste.size)
     }
@@ -127,45 +127,45 @@ class Fassung081EigentuemerTest {
 
     @Test
     fun offizielleWebseiteStattLandesadresse() {
-        // Die Adresse mit Landesendung und Sprachangabe verliert gegen die allgemeine
+        // the address with country suffix and language tag loses against the general one
         val uk = w("https://www.vanguardinvestor.co.uk/", quali = sprachQuali)
         val com = w("https://investor.vanguard.com/")
         assertEquals("https://investor.vanguard.com/", FirmaWikidata.besteWebseite(webseiten("[$uk,$com]")))
-        // Ohne Qualifikator zaehlt die Landesendung hinter der allgemeinen
+        // without a qualifier the country suffix counts behind the general one
         val ukOhne = w("https://www.vanguardinvestor.co.uk/")
         assertEquals("https://investor.vanguard.com/", FirmaWikidata.besteWebseite(webseiten("[$ukOhne,$com]")))
-        // Der bevorzugte Rang der Datenbank geht vor
+        // the preferred rank of the database takes precedence
         val bevorzugt = w("https://www.vanguard.co.uk/", rang = "preferred")
         assertEquals("https://www.vanguard.co.uk/", FirmaWikidata.besteWebseite(webseiten("[$com,$bevorzugt]")))
-        // Veraltet und beendet zaehlen nie
+        // deprecated and ended never count
         val veraltet = w("https://alt.example.com/", rang = "deprecated")
         val beendet = w("https://ende.example.com/", quali = beendetQuali)
         assertEquals("", FirmaWikidata.besteWebseite(webseiten("[$veraltet,$beendet]")))
         assertEquals("https://investor.vanguard.com/", FirmaWikidata.besteWebseite(webseiten("[$veraltet,$beendet,$com]")))
-        // Keine Adresse mit Schema: leer
+        // no address with scheme: empty
         assertEquals("", FirmaWikidata.besteWebseite(webseiten("[" + w("ftp://x.example.com") + "]")))
     }
 
     @Test
     fun alteOderUnmoeglicheAngabenBleibenWeg() {
         fun a(ma: Long?, jahr: Int?, g: Int? = 1975) = FirmaWikidata.Angaben(mitarbeiter = ma, mitarbeiterJahr = jahr, gegruendet = g, sitz = "Malvern")
-        // Mitarbeiterzahl von 2017 ist zu alt, die von 2024 bleibt, ohne Jahr bleibt sie
+        // employee count from 2017 is too old, the one from 2024 stays, without a year it stays
         assertNull(FirmaWikidata.brauchbar(a(17_600, 2017), 2026).mitarbeiter)
         assertNull(FirmaWikidata.brauchbar(a(17_600, 2017), 2026).mitarbeiterJahr)
         assertEquals(17_600L, FirmaWikidata.brauchbar(a(17_600, 2024), 2026).mitarbeiter)
         assertEquals(2024, FirmaWikidata.brauchbar(a(17_600, 2024), 2026).mitarbeiterJahr)
         assertEquals(17_600L, FirmaWikidata.brauchbar(a(17_600, null), 2026).mitarbeiter)
-        // Unmoegliche Werte
+        // impossible values
         assertNull(FirmaWikidata.brauchbar(a(0, 2025), 2026).mitarbeiter)
         assertNull(FirmaWikidata.brauchbar(a(9_000_000, 2025), 2026).mitarbeiter)
         assertNull(FirmaWikidata.brauchbar(a(100, 2025, g = 3000), 2026).gegruendet)
         assertNull(FirmaWikidata.brauchbar(a(100, 2025, g = 1200), 2026).gegruendet)
         assertEquals(1975, FirmaWikidata.brauchbar(a(100, 2025), 2026).gegruendet)
-        // Was nicht betroffen ist, bleibt
+        // what is not affected stays
         assertEquals("Malvern", FirmaWikidata.brauchbar(a(17_600, 2017), 2026).sitz)
     }
 
-    // ---------------------------------------------------------------- Ebene unter einem Halter
+    // ---------------------------------------------------------------- level below a holder
 
     private class Netz(val antworten: (String) -> String?) : StrukturNetz {
         var wiki = 0
@@ -218,16 +218,16 @@ class Fassung081EigentuemerTest {
         val a = StrukturAbruf(netz, Speicher(), { 0L }, { })
         val e = a.ebene("Beispiel Fonds", "", "en")!!
         assertEquals("Q100", e.qid)
-        // Eigentuemer und Mutter, der Halter selbst (Q205 unter fast gleichem Namen) nicht
+        // owner and parent, not the holder itself (Q205 under an almost identical name)
         assertEquals(listOf("Alpha Holding", "Parent Organisation"), e.eigner.map { it.name })
         assertEquals(10.0, e.eigner[0].anteil!!, 1e-9)
         assertNull(e.eigner[1].anteil)
-        // Beendete Toechter (Enddatum) zaehlen nicht
+        // ended subsidiaries (end date) do not count
         assertEquals(listOf("Tochter Eins", "Tochter Zwei"), e.toechter.map { it.name })
         assertEquals(listOf("Beteiligung X"), e.haelt.map { it.name })
         assertEquals("Q300", e.toechter[0].qid)
         assertFalse(e.leer)
-        // Zweiter Aufruf: aus dem Speicher, kein Abruf
+        // second call: from memory, no fetch
         val abrufe = netz.wiki
         assertNotNull(a.ebene("Beispiel Fonds", "", "en"))
         assertEquals(abrufe, netz.wiki)
@@ -239,9 +239,9 @@ class Fassung081EigentuemerTest {
         val a = StrukturAbruf(netz, Speicher(), { 0L }, { })
         val e = a.ebene("Beispiel Fonds", "Q100", "en")!!
         assertEquals(2, e.toechter.size)
-        // Nur Eintrag und Beschriftungen, keine Suche
+        // only entry and labels, no search
         assertEquals(2, netz.wiki)
-        // Ohne Netz: null, nicht als leer gemerkt
+        // without network: null, not remembered as empty
         val ohne = StrukturAbruf(Netz { null }, Speicher(), { 0L }, { })
         assertNull(ohne.ebene("Beispiel Fonds", "", "en"))
         assertNull(ohne.ebene("Beispiel Fonds", "Q999", "en"))

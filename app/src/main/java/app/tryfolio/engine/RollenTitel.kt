@@ -1,11 +1,11 @@
 package app.tryfolio.engine
 
-// Amtsbezeichnungen aus Meldungen der SEC auf Deutsch, wo es eine feste Entsprechung gibt (Organigramme der deutschen Fassung):
-// CEO Vorstandsvorsitzender, CFO Finanzvorstand, Chairman Vorsitzender, Director Mitglied des Board. Eingebürgerte Titel ohne feste
-// deutsche Entsprechung (Vice President, Managing Director, Executive Chairman) bleiben stehen. Die übrigen Wörter entsprechen
-// ExportHilfen.titel, damit PDF und Grafik dieselben Titel gleich übersetzen.
+// Official titles from SEC filings in German where there is a fixed equivalent (org charts of the German version):
+// CEO Vorstandsvorsitzender, CFO Finanzvorstand, Chairman Vorsitzender, Director Mitglied des Board. Naturalized titles without a fixed
+// German equivalent (Vice President, Managing Director, Executive Chairman) are left as they are. The remaining words match
+// ExportHilfen.titel, so that PDF and chart translate the same titles alike.
 object RollenTitel {
-    // Ein Durchlauf: jede Wendung wird einmal ersetzt, die längste zuerst; was schon ersetzt ist, wird nicht noch einmal ersetzt
+    // One pass: each phrase is replaced once, the longest first; what has already been replaced is not replaced again
     private val ERSATZ: Map<String, String> = mapOf(
         "chief executive officer" to "Vorstandsvorsitzender", "ceo" to "Vorstandsvorsitzender",
         "chief financial officer" to "Finanzvorstand", "cfo" to "Finanzvorstand",
@@ -15,7 +15,7 @@ object RollenTitel {
         "chairman of the board" to "Vorsitzender des Verwaltungsrats", "chair of the board" to "Vorsitzender des Verwaltungsrats", "chairman" to "Vorsitzender",
         "chairwoman" to "Vorsitzende", "director" to "Mitglied des Verwaltungsrats", "and" to "und",
         "corporate secretary" to "Corporate Secretary", "secretary" to "Corporate Secretary", "sec" to "Corporate Secretary",
-        // Bleiben stehen
+        // Left as they are
         "executive chairman" to "Vorsitzender mit operativer Rolle", "executive chair" to "Vorsitz mit operativer Rolle", "independent director" to "Unabhängiges Mitglied des Verwaltungsrats",
         "lead independent director" to "Leitendes unabhängiges Mitglied des Verwaltungsrats", "managing director" to "Managing Director",
         "senior vice president" to "Senior Vice President", "executive vice president" to "Executive Vice President", "vice president" to "Vice President",

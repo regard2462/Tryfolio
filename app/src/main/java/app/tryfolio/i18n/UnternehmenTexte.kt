@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des eingeklappten Blocks „Unternehmen“ auf der Wertpapierseite: Titel, Zusammenfassungszeile und die Namen der
-// Themen darin. Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the collapsed block „Unternehmen“ on the security page: title, summary line and the names of the
+// topics in it. One key per text, placeholders {0}, {1} for values.
 internal object UnternehmenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -12,16 +12,16 @@ internal object UnternehmenTexte {
         return t
     }
 
-    // In der Sprache der App
+    // In the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Zusammenfassungszeile: Anzahl und Namen der Themen mit Daten
+    // Summary line: number and names of the topics with data
     fun unter(deutsch: Boolean, themen: List<String>): String =
         text(deutsch, if (themen.size == 1) "unter.eins" else "unter.mehr", listOf(themen.size.toString(), themen.joinToString(", ")))
 
     fun unter(themen: List<String>): String = unter(I18n.lang == Lang.DE, themen)
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

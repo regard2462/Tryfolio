@@ -3,21 +3,21 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Fruehindikator.Phase
 import java.time.YearMonth
 
-// Konjunkturphase fuer jedes Land mit IWF-Daten. Zwei Wege mit denselben vier Phasen:
-// 1. OECD-Fruehindikator (CLI), wo er vorliegt: monatlich und aktueller (siehe Fruehindikator.phase).
-// 2. IWF-Wachstum, sonst: Das reale Wachstum des laufenden Jahres liegt ueber oder unter dem eigenen Trend des Landes, die
-//    Richtung kommt aus der IWF-Prognose fuer das Folgejahr.
-//    Trend: Median des realen Wachstums der letzten zehn Jahre vor dem laufenden Jahr. Das Jahr 2020 (Pandemie) bleibt
-//    draussen. Der Median ist unempfindlich gegen einzelne Ausreisser wie den Aufholsprung 2021, ein Mittelwert waere es
-//    nicht. Mindestens vier Jahreswerte, sonst keine Phase.
-//    Richtung: Wachstum im Folgejahr gleich oder hoeher als im laufenden Jahr = steigend. Fehlt die Prognose, zaehlt das
-//    laufende Jahr gegen das Vorjahr.
+// Economic cycle phase for every country with IMF data. Two ways with the same four phases:
+// 1. OECD composite leading indicator (CLI) where available: monthly and more current (see Fruehindikator.phase).
+// 2. Otherwise IMF growth: real growth of the current year is above or below the country's own trend, the
+//    direction comes from the IMF forecast for the following year.
+//    Trend: median of real growth of the last ten years before the current year. The year 2020 (pandemic) is left
+//    out. The median is insensitive to single outliers like the catch-up jump of 2021, a mean would
+//    not be. At least four annual values, otherwise no phase.
+//    Direction: growth in the following year equal to or higher than in the current year = rising. Without the forecast, the
+//    current year counts against the previous year.
 object Konjunkturphase {
     const val FENSTER = 10
     const val MIN_JAHRE = 4
     const val AUSGELASSEN = 2020
 
-    // Woher die Phase stammt: Fruehindikator (monat "JJJJ-MM") oder IWF-Wachstum (jahr und Folgejahr)
+    // Where the phase comes from: leading indicator (month "JJJJ-MM") or IMF growth (year and following year)
     class Ergebnis(val phase: Phase, val ausCli: Boolean, val monat: String? = null, val jahr: Int = 0)
 
     private fun median(w: List<Double>): Double {
@@ -25,7 +25,7 @@ object Konjunkturphase {
         return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
     }
 
-    // Trend des Landes (Median) oder null bei zu wenigen Jahren
+    // Trend of the country (median) or null with too few years
     fun trend(d: Imf.Datensatz, code: String, jahr: Int): Double? {
         val w = (jahr - FENSTER until jahr).filter { it != AUSGELASSEN }.mapNotNull { Imf.wertGenau(d, Imf.WACHSTUM, code, it) }
         return if (w.size >= MIN_JAHRE) median(w) else null
@@ -46,14 +46,14 @@ object Konjunkturphase {
         return phase(jetzt > trend, steigend)
     }
 
-    // Phase eines Landes (alpha-3): OECD-Fruehindikator, sonst IWF-Wachstum, sonst null.
+    // Phase of a country (alpha-3): OECD leading indicator, else IMF growth, else null.
     fun von(cli: Fruehindikator.Datensatz?, imf: Imf.Datensatz?, code: String, monat: YearMonth, jahr: Int): Ergebnis? {
         val reihe = Fruehindikator.aktuell(cli?.laender?.get(code), monat)
         Fruehindikator.phase(reihe)?.let { return Ergebnis(it, true, reihe!!.last().monat) }
         return ausImf(imf, code, jahr)?.let { Ergebnis(it, false, null, jahr) }
     }
 
-    // Laender im Abschwung unter allen Laendern mit Phase, dazu ihr Anteil an der Wirtschaftsleistung (BIP in Dollar).
+    // Countries in downturn among all countries with a phase, plus their share of economic output (GDP in dollars).
     class Welt(val abschwung: Int, val mitPhase: Int, val bipAbschwung: Double, val bipGesamt: Double) {
         val bipAnteil: Double? get() = if (bipGesamt > 0) bipAbschwung / bipGesamt else null
     }

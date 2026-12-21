@@ -15,56 +15,56 @@ import app.tryfolio.market.Symbols
 import kotlin.math.max
 import kotlin.math.min
 
-// Holt nach einer Pause der App nach, was in der Zwischenzeit faellig war: Limit-, Stopp- und Trailing-Orders, Sparplaene
-// und die monatliche Einzahlung. Gerechnet wird Kerze fuer Kerze in zeitlicher Folge ueber alle Werte, damit Guthaben
-// und Bestand zu jedem Zeitpunkt stimmen; die Buchungen tragen den Zeitpunkt der Kerze. Wo eine Kerze die Reihenfolge
-// der Kurse nicht verraet, gilt die fuer den Nutzer unguenstigere. Fuer einen Wert ohne Kerzen aendert sich nichts;
-// was danach noch offen ist, erledigen runOrders und runPlans mit dem aktuellen Kurs.
+// After a pause of the app, catches up on what was due in the meantime: limit, stop and trailing orders, savings plans
+// and the monthly deposit. Calculated candle by candle in time order across all securities, so that cash balance
+// and holdings are correct at every point in time; the bookings carry the time of the candle. Where a candle does not reveal
+// the order of the prices, the one less favorable for the user applies. For a security without candles nothing changes;
+// what is still open afterwards is handled by runOrders and runPlans with the current price.
 object Nachholen {
 
-    // Kuerzere Pausen deckt der laufende Takt ab.
+    // The running tick covers shorter pauses.
     const val MIN_LUECKE_MS = 15 * 60_000L
 
     private const val TAG_MS = 86_400_000L
     private const val STUNDE_MS = 3_600_000L
     private const val NIE = Long.MAX_VALUE
 
-    // Kerzen eines Werts in EUR, aufsteigend. tage: Tageskerzen; sie zaehlen mit Tageshoch und -tief zum Handelsschluss.
+    // Candles of a security in EUR, ascending. tage: daily candles; they count with day high and low at market close.
     data class Reihe(val kerzen: List<Candle>, val tage: Boolean = false)
 
-    // Werte mit offener Limit-, Stopp- oder Trailing-Order oder laufendem Sparplan.
+    // Securities with an open limit, stop or trailing order or a running savings plan.
     fun symbole(account: Account): List<String> =
         (account.orders.filter { it.status == OrderStatus.OPEN && it.type != OrderType.MARKET }.map { it.symbol } +
             account.plans.filter { !it.paused }.map { it.symbol }).filter { it.isNotBlank() }.distinct()
 
-    // Ohne gemerkten letzten Lauf (erster Start mit dieser Fassung) wird nichts nachgeholt.
+    // Without a remembered last run (first start with this version) nothing is caught up.
     fun noetig(account: Account, now: Long): Boolean =
         account.letzterLauf > 0L && now - account.letzterLauf >= MIN_LUECKE_MS && symbole(account).isNotEmpty()
 
-    // Feinster Kerzenabstand, den die Kursquelle fuer die ganze Pause liefert: 5 Minuten fuer knapp 60 Tage, Stunden
-    // fuer knapp zwei Jahre, sonst Tage.
+    // Finest candle interval the price source delivers for the whole pause: 5 minutes for almost 60 days, hours
+    // for almost two years, otherwise days.
     fun intervall(seit: Long, now: Long): String = when {
         now - seit <= 55 * TAG_MS -> "5m"
         now - seit <= 700 * TAG_MS -> "1h"
         else -> "1d"
     }
 
-    // Ob die gelieferten Kerzen Tageskerzen sind (manche Quellen kennen nur diese), am mittleren Abstand gemessen.
+    // Whether the delivered candles are daily candles (some sources only know these), measured by the average interval.
     fun tageskerzen(kerzen: List<Candle>, intervall: String): Boolean {
         if (kerzen.size < 3) return intervall == "1d"
         val abstaende = kerzen.zipWithNext { a, b -> b.t - a.t }.sorted()
         return abstaende[abstaende.size / 2] >= 20 * STUNDE_MS
     }
 
-    // kerze null: monatliche Einzahlung des Monats monat.
+    // kerze null: monthly deposit of month monat.
     private class Ereignis(val ts: Long, val symbol: String, val kerze: Candle?, val tage: Boolean, val monat: Int)
 
-    // Offener Termin eines Sparplans. vermerkt: der Fehlschlag steht schon in den Buchungen; folge: der Termin danach
-    // (0 = noch nicht bestimmt).
+    // Open due date of a savings plan. vermerkt: the failure is already in the bookings; folge: the due date after it
+    // (0 = not yet determined).
     private class PlanStand(val termin: Long, var folge: Long = 0L, var vermerkt: Boolean = false)
 
-    // seit: letzter Lauf des Takts. reihen: Kerzen je Wert, nur fuer Werte, die nachgeholt werden sollen. fx: Euro je
-    // Einheit der Handelswaehrung je Basiswert, fuer Basispreis und Schwelle der Hebelprodukte.
+    // seit: last run of the tick. reihen: candles per security, only for securities to be caught up. fx: euros per
+    // unit of the trading currency per underlying, for strike and barrier of the leveraged products.
     fun ausfuehren(
         account: Account,
         seit: Long,
@@ -91,10 +91,10 @@ object Nachholen {
             for (k in reihe.kerzen) {
                 if (!(k.open > 0.0 && k.high > 0.0 && k.low > 0.0 && k.close > 0.0) || !(k.open + k.high + k.low + k.close).isFinite()) continue
                 if (!reihe.tage) {
-                    // Eine Kerze, die vor dem letzten Lauf begann, enthaelt Kurse, die der Takt schon gesehen hat
+                    // A candle that began before the last run contains prices the tick has already seen
                     if (k.t in seit..now) ereignisse += Ereignis(k.t, symbol, k, false, 0)
                 } else {
-                    // Nur volle Tage der Pause; der heutige bleibt dem aktuellen Kurs ueberlassen
+                    // Only full days of the pause; today is left to the current price
                     val tag = tagVon(k.t)
                     if (!tag.isAfter(ersterTag) || !tag.isBefore(heute)) continue
                     val schluss = if (fenster != null) tag.atTime(MarketHours.schlussAm(fenster, tag)).atZone(zone).toInstant().toEpochMilli()
@@ -105,7 +105,7 @@ object Nachholen {
         }
         if (ereignisse.isEmpty()) return account
 
-        // Einzahlungen, deren Tag in der Pause lag, zum Beginn dieses Tages: so stehen sie vor dem Sparplan desselben Tages
+        // Deposits whose day lay in the pause, at the start of that day: so they come before the savings plan of the same day
         account.einzahlplan?.let { plan ->
             val termine = Einzahlplaene.faelligeMonate(plan, now).map { it to Einzahlplaene.termin(plan.tag, it) }
             if (termine.all { it.second in (seit + 1)..now }) termine.forEach { (m, t) -> ereignisse += Ereignis(t, "", null, false, m) }
@@ -124,7 +124,7 @@ object Nachholen {
             i = j
             acc = verfallen(acc, ts)
             for (e in gruppe) if (e.kerze == null) acc = Einzahlplaene.buchen(acc, e.monat, ts)
-            // Im selben Augenblick zuerst alles, was Guthaben braucht: ein Verkauf bezahlt keinen Kauf derselben Kerze
+            // At the same instant first everything that needs cash: a sale does not pay for a purchase of the same candle
             for (e in gruppe) {
                 val k = e.kerze ?: continue
                 acc = plaene(acc, e, k, now, spread, planStaende)
@@ -138,7 +138,7 @@ object Nachholen {
         return verfallen(acc, now)
     }
 
-    // Abgelaufene Orders verfallen zu ihrem Ablauf, nicht zum Zeitpunkt des Nachholens.
+    // Expired orders lapse at their expiry, not at the time of catching up.
     private fun verfallen(account: Account, bis: Long): Account {
         if (account.orders.none { it.status == OrderStatus.OPEN && it.expiresAt in 1..bis }) return account
         return account.copy(orders = account.orders.map {
@@ -149,9 +149,9 @@ object Nachholen {
 
     private fun terminOderNie(plan: SavingsPlan, now: Long): Long = Trading.planTermin(plan, now).takeIf { it > 0L } ?: NIE
 
-    // Jeder Termin eines Sparplans einzeln, zum Briefkurs der ersten Kerze ab dem Termin (Tageskerze: Schlusskurs).
-    // Reicht das Guthaben nicht, steht ein Vermerk je Termin in den Buchungen; der Kauf wird bis zum naechsten Termin mit
-    // jeder Kerze erneut versucht, wie es der laufende Takt tut.
+    // Each due date of a savings plan separately, at the ask price of the first candle from the due date (daily candle: closing price).
+    // If the cash is not enough, a note per due date goes into the bookings; the purchase is retried with
+    // every candle until the next due date, as the running tick does.
     private fun plaene(konto: Account, e: Ereignis, k: Candle, now: Long, spread: Trading.Spread, staende: HashMap<String, PlanStand>): Account {
         var acc = konto
         for (p in konto.plans) {
@@ -162,7 +162,7 @@ object Nachholen {
             if (stand.vermerkt) {
                 if (stand.folge == 0L) stand.folge = terminOderNie(plan.copy(lastRun = stand.termin), now)
                 if (stand.folge <= e.ts) {
-                    // Der naechste Termin ist da: der gescheiterte gilt als vorbei
+                    // The next due date is here: the failed one counts as past
                     plan = plan.copy(lastRun = stand.termin)
                     val neu = plan
                     acc = acc.copy(plans = acc.plans.map { if (it.id == neu.id) neu else it })
@@ -194,9 +194,9 @@ object Nachholen {
         return acc
     }
 
-    // Kurs des Produkts zu Eroeffnung, Tief und Hoch der Kerze. null, wenn er sich aus der Kerze nicht sicher ergibt:
-    // verkaufte Optionen, Knock-out in der Kerze, Verfall, Faktor-Zertifikate ab dem naechsten Tageswechsel oder bei
-    // einem Reset. Die Order bleibt dann fuer den Rest der Pause unberuehrt.
+    // Price of the product at open, low and high of the candle. null if it cannot be derived safely from the candle:
+    // sold options, knock-out within the candle, expiry, factor certificates from the next day change or on
+    // a reset. The order then stays untouched for the rest of the pause.
     private fun produktKerze(d: Derivative?, k: Candle, ts: Long, fx: Double, rate: Double): Triple<Double, Double, Double>? {
         val hoch = maxOf(k.high, k.open, k.close)
         val tief = minOf(k.low, k.open, k.close)
@@ -212,13 +212,13 @@ object Nachholen {
         val a = Pricing.price(d, tief, ts, fx, rate)
         val b = Pricing.price(d, hoch, ts, fx, rate)
         if (!(auf > 0.0 && a > 0.0 && b > 0.0) || !(auf + a + b).isFinite()) return null
-        // Short-Produkte und Puts stehen hoch, wenn der Basiswert tief steht
+        // Short products and puts are high when the underlying is low
         return Triple(auf, min(a, b), max(a, b))
     }
 
-    // Offene Orders einer Seite auf den Wert der Kerze. Limit: zum Limit, bei einer Eroeffnung jenseits davon zur
-    // Eroeffnung. Stopp: zum Stopp, bei einer Kurslucke zur Eroeffnung. Trailing-Stopp: erst der bisherige Stopp gegen das
-    // unguenstige Extrem, dann nachziehen mit dem guenstigen; die Eroeffnung zaehlt vorab, weil sie sicher zuerst kam.
+    // Open orders of one side at the value of the candle. Limit: at the limit, on an open beyond it at
+    // the open. Stop: at the stop, on a price gap at the open. Trailing stop: first the previous stop against the
+    // unfavorable extreme, then trail with the favorable one; the open counts in advance, because it certainly came first.
     private fun orders(
         konto: Account, e: Ereignis, k: Candle, seite: Side, spread: Trading.Spread, allowance: Double, rate: Double,
         fx: Double, respectHours: Boolean, gesperrt: HashSet<String>, kostenbasis: KostenbasisMethode,
@@ -228,9 +228,9 @@ object Nachholen {
         for (o0 in konto.orders) {
             if (o0.status != OrderStatus.OPEN || o0.symbol != e.symbol || o0.side != seite || o0.type == OrderType.MARKET || o0.id in gesperrt) continue
             val o = acc.orders.firstOrNull { it.id == o0.id && it.status == OrderStatus.OPEN } ?: continue
-            // Nur Kurse nach der Aufgabe der Order
+            // Only prices after the order was placed
             if (if (e.tage) MarketHours.dayStart(e.ts) <= o.createdAt else k.t < o.createdAt) continue
-            // Bei gehaltenen Hebelprodukten gilt der Stand der Position, nicht der bei Orderaufgabe
+            // For held leveraged products the state of the position applies, not the one when the order was placed
             val deriv = acc.positions.firstOrNull { it.key == o.key }?.derivative ?: o.derivative
             val produkt = produktKerze(deriv, k, e.ts, fx, rate)
             if (produkt == null) { gesperrt += o.id; continue }
@@ -238,7 +238,7 @@ object Nachholen {
             val bps = spread.forProduct(deriv)
             fun mitSpanne(mitte: Double) = Pricing.withSpread(mitte, bps, kauf)
             val handel = !respectHours || MarketHours.isOpen(Symbols.typeOf(o.symbol), deriv != null, e.ts)
-            // Ausfuehrungskurs; 0 = nicht ausgeloest
+            // Execution price; 0 = not triggered
             var kurs = 0.0
             when (o.type) {
                 OrderType.LIMIT -> if (handel && !OrderPaar.stoppGehtVor(acc.orders, o, tief)) {

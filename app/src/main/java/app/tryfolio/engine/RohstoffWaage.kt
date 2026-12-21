@@ -2,30 +2,30 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Fuer und Wider bei Rohstoffen (0.78): je Rohstoffgruppe eine feste Liste von Treibern, jeder aus einer messbaren Groesse,
-// die die App schon laedt. Ein Treiber stuetzt den Preis, belastet ihn oder ist neutral; die Schwellen stehen unten als
-// Konstanten. Ein Treiber ohne Wert fehlt im Ergebnis, nichts wird geschaetzt oder ersetzt.
+// Pros and cons for commodities (0.78): per commodity group a fixed list of drivers, each from a measurable quantity
+// that the app already loads. A driver supports the price, weighs on it or is neutral; the thresholds are below as
+// constants. A driver without a value is missing from the result, nothing is estimated or substituted.
 //
-// Treiber, Messgroesse, Regel:
-//   REALZINS       Rendite inflationsgeschuetzter US-Anleihen, 10 Jahre (FRED DFII10). Aenderung in 63 Handelstagen (rund
-//                  drei Monate): ab -0,15 Punkte stuetzt, ab +0,15 Punkte belastet. Edelmetalle zahlen keine Zinsen.
-//   INFLATION      Inflationserwartung aus Anleihen, 10 Jahre (FRED T10YIE). Aenderung in 63 Handelstagen: ab +0,10 Punkte
-//                  stuetzt, ab -0,10 Punkte belastet.
-//   DOLLAR         Dollar-Index (DX-Y.NYB). Aenderung in 63 Handelstagen: ab -2 % stuetzt, ab +2 % belastet. Rohstoffe
-//                  werden in Dollar gehandelt.
-//   POSITIONIERUNG Nettoposition der Spekulanten (CFTC) als Rang in drei Jahren (0 bis 100): ab 90 belastet (alle schon
-//                  dabei), bis 10 stuetzt.
-//   TREND          Kurs gegen den Schnitt der letzten 200 Handelstage: ab +2 % stuetzt, ab -2 % belastet.
-//   SAISON         Laufender Kalendermonat in der eigenen Kursgeschichte (mindestens 10 Jahre): in mindestens 65 % der Jahre
-//                  im Plus und im Mittel positiv stuetzt, in hoechstens 35 % und im Mittel negativ belastet.
-//   LAGER          US-Lager der EIA gegen den Fuenfjahresschnitt derselben Woche: ab -5 % stuetzt, ab +5 % belastet.
-//   BOERSENLAGER   Lager der Metallboerse gegen den Vormonat: ab -10 % stuetzt, ab +10 % belastet.
-//   TERMINKURVE    Spanne vom naechsten zum spaeteren Kontrakt auf ein Jahr gerechnet: ab +2 % (nahe Lieferung teurer,
-//                  Backwardation) stuetzt, ab -10 % (steiles Contango) belastet.
-//   ENSO           El Nino oder La Nina nach NOAA mit der typischen Preiswirkung je Rohstoff (Enso.WIRKUNG_*).
-//   KONJUNKTUR     Rezessionswahrscheinlichkeit der New York Fed fuer die USA: ab 30 % belastet, bis 10 % stuetzt.
-//   OPEC           Rohoelfoerderung der OPEC+ gegen den Vorjahresmonat (EIA): ab +2 % belastet, ab -2 % stuetzt.
-//   WELTLAGER      Kommerzielle Oellager der OECD gegen den Vorjahresmonat (EIA): ab +2 % belastet, ab -2 % stuetzt.
+// Driver, measured quantity, rule:
+//   REALZINS       Yield of inflation-protected US bonds, 10 years (FRED DFII10). Change over 63 trading days (about
+//                  three months): from -0,15 points supports, from +0,15 points weighs. Precious metals pay no interest.
+//   INFLATION      Inflation expectation from bonds, 10 years (FRED T10YIE). Change over 63 trading days: from +0,10 points
+//                  supports, from -0,10 points weighs.
+//   DOLLAR         Dollar index (DX-Y.NYB). Change over 63 trading days: from -2 % supports, from +2 % weighs. Commodities
+//                  are traded in dollars.
+//   POSITIONIERUNG Net position of speculators (CFTC) as rank over three years (0 to 100): from 90 weighs (everyone is
+//                  already in), up to 10 supports.
+//   TREND          Price against the average of the last 200 trading days: from +2 % supports, from -2 % weighs.
+//   SAISON         Current calendar month in the own price history (at least 10 years): positive in at least 65 % of years
+//                  and positive on average supports, in at most 35 % and negative on average weighs.
+//   LAGER          US stocks of the EIA against the five-year average of the same week: from -5 % supports, from +5 % weighs.
+//   BOERSENLAGER   Stocks of the metal exchange against the previous month: from -10 % supports, from +10 % weighs.
+//   TERMINKURVE    Spread from the nearest to the later contract, annualized: from +2 % (near delivery more expensive,
+//                  backwardation) supports, from -10 % (steep contango) weighs.
+//   ENSO           El Nino or La Nina according to NOAA with the typical price effect per commodity (Enso.WIRKUNG_*).
+//   KONJUNKTUR     Recession probability of the New York Fed for the USA: from 30 % weighs, up to 10 % supports.
+//   OPEC           Crude oil production of OPEC+ against the same month a year earlier (EIA): from +2 % weighs, from -2 % supports.
+//   WELTLAGER      Commercial oil stocks of the OECD against the same month a year earlier (EIA): from +2 % weighs, from -2 % supports.
 object RohstoffWaage {
 
     enum class Gruppe { EDELMETALL, ENERGIE, INDUSTRIEMETALL, AGRAR, KORB }
@@ -53,8 +53,8 @@ object RohstoffWaage {
     const val REZESSION_TIEF = 10.0
     const val FOERDERUNG_PROZENT = 2.0
 
-    // Gruppe je Rohstoffschluessel aus Rohstoffe.schluessel; null, wenn der Wert kein Rohstoff mit eigenem Preis ist
-    // (Fonds auf Minenaktien).
+    // Group per commodity key from Rohstoffe.schluessel; null if the security is not a commodity with its own price
+    // (funds of mining stocks).
     fun gruppe(schluessel: String): Gruppe? = when (schluessel) {
         "GOLD", "SILBER", "PLATIN", "PALLADIUM" -> Gruppe.EDELMETALL
         "OEL", "GAS" -> Gruppe.ENERGIE
@@ -64,8 +64,8 @@ object RohstoffWaage {
         else -> null
     }
 
-    // Treiber je Gruppe in der Reihenfolge der Anzeige. Silber, Platin und Palladium sind auch Industriemetalle: dort
-    // zaehlt zusaetzlich die Konjunktur.
+    // Drivers per group in display order. Silver, platinum and palladium are also industrial metals: for them
+    // the economy counts additionally.
     fun treiber(schluessel: String): List<Treiber> = when (gruppe(schluessel)) {
         Gruppe.EDELMETALL -> listOf(Treiber.REALZINS, Treiber.DOLLAR, Treiber.INFLATION, Treiber.POSITIONIERUNG, Treiber.TREND, Treiber.SAISON) +
             if (schluessel == "GOLD") emptyList() else listOf(Treiber.KONJUNKTUR)
@@ -78,7 +78,7 @@ object RohstoffWaage {
         null -> emptyList()
     }
 
-    // Gewicht in der Waage: 3 fuer den Haupttreiber der Gruppe, 2 fuer starke, 1 fuer schwache Treiber
+    // Weight on the scale: 3 for the group's main driver, 2 for strong, 1 for weak drivers
     fun gewicht(schluessel: String, t: Treiber): Int = when (t) {
         Treiber.REALZINS -> if (schluessel == "GOLD") 3 else 2
         Treiber.LAGER, Treiber.BOERSENLAGER -> 3
@@ -87,61 +87,61 @@ object RohstoffWaage {
         Treiber.INFLATION, Treiber.SAISON, Treiber.KONJUNKTUR, Treiber.WELTLAGER -> 1
     }
 
-    // Schluessel des Markts in Positionierung.MAERKTE
+    // Key of the market in Positionierung.MAERKTE
     fun cotMarkt(schluessel: String): String? = when (schluessel) {
         "GOLD" -> "gold"; "SILBER" -> "silber"; "PLATIN" -> "platin"; "PALLADIUM" -> "palladium"; "KUPFER" -> "kupfer"
         "OEL" -> "oel"; "GAS" -> "gas"; "WEIZEN" -> "weizen"; "MAIS" -> "mais"; "KAFFEE" -> "kaffee"; "KAKAO" -> "kakao"; "ZUCKER" -> "zucker"
         else -> null
     }
 
-    // Schluessel des Rohstoffs in Enso.WIRKUNG_NINO und WIRKUNG_NINA
+    // Key of the commodity in Enso.WIRKUNG_NINO and WIRKUNG_NINA
     fun ensoSchluessel(schluessel: String): String? = when (schluessel) {
         "GAS" -> "erdgas"; "WEIZEN" -> "weizen"; "MAIS" -> "mais"; "KAFFEE" -> "kaffee"; "KAKAO" -> "kakao"; "ZUCKER" -> "zucker"
         else -> null
     }
 
-    // Preiswirkung der laufenden ENSO-Phase auf den Rohstoff: +1 eher hoeher, -1 eher tiefer, null ohne bekannte Wirkung
+    // Price effect of the current ENSO phase on the commodity: +1 rather higher, -1 rather lower, null without a known effect
     fun ensoWirkung(schluessel: String, phase: Int): Int? {
         val k = ensoSchluessel(schluessel) ?: return null
         val liste = if (phase > 0) Enso.WIRKUNG_NINO else if (phase < 0) Enso.WIRKUNG_NINA else return null
         return liste.firstOrNull { it.schluessel == k }?.richtung
     }
 
-    // Eine Messung: Wert, Vergleichsgroesse (Aenderung, Rang, Anteil; je Treiber anders) und Stand in Millisekunden.
+    // A measurement: value, comparison quantity (change, rank, share; different per driver) and state in milliseconds.
     class Messung(val wert: Double, val vergleich: Double, val stand: Long, val zusatz: Double? = null)
 
-    // Alles, was die Seite geladen hat; null oder leer, wenn die Quelle nichts lieferte.
+    // Everything the page has loaded; null or empty if the source returned nothing.
     class Eingaben(
-        // Tagesreihen als (Tag seit 1970, Wert), aelteste zuerst
+        // Daily series as (day since 1970, value), oldest first
         val realzins: List<Pair<Long, Double>> = emptyList(),
         val inflation: List<Pair<Long, Double>> = emptyList(),
         val dollar: List<Pair<Long, Double>> = emptyList(),
-        // Schlusskurse des Rohstoffs selbst, so lang wie vorhanden
+        // Closing prices of the commodity itself, as long as available
         val kurse: List<Pair<Long, Double>> = emptyList(),
-        // Rang der Nettoposition in drei Jahren (0 bis 100), Anteil an den offenen Kontrakten in Prozent, Stand
+        // Rank of the net position over three years (0 to 100), share of open contracts in percent, state
         val positionRang: Int? = null, val positionAnteil: Double? = null, val positionStand: Long = 0L,
-        // Abweichung des US-Lagers vom Fuenfjahresschnitt in Prozent, Stand (Tag seit 1970)
+        // Deviation of US stocks from the five-year average in percent, state (day since 1970)
         val lagerAbweichung: Double? = null, val lagerTag: Long = 0L,
-        // Aenderung des Boersenlagers gegen den Vormonat in Prozent, Bestand, Stand (Tag seit 1970)
+        // Change of the exchange stocks against the previous month in percent, stock level, state (day since 1970)
         val boersenlagerAenderung: Double? = null, val boersenlager: Double = 0.0, val boersenlagerTag: Long = 0L,
-        // Spanne der Terminkurve auf ein Jahr in Prozent (Eingepreist.spanne), Stand in Millisekunden
+        // Annualized spread of the futures curve in percent (Eingepreist.spanne), state in milliseconds
         val kurvenSpanne: Double? = null, val kurveStand: Long = 0L,
-        // ENSO: +1 El Nino, -1 La Nina, 0 neutral; juengster Index; Stand in Millisekunden
+        // ENSO: +1 El Nino, -1 La Nina, 0 neutral; latest index; state in milliseconds
         val ensoPhase: Int? = null, val ensoIndex: Double? = null, val ensoStand: Long = 0L,
-        // Rezessionswahrscheinlichkeit in Prozent und erster Tag ihres Monats in Millisekunden
+        // Recession probability in percent and first day of its month in milliseconds
         val rezession: Double? = null, val rezessionStand: Long = 0L,
-        // Rohoel der OPEC+ und Lager der OECD: Wert, Aenderung zum Vorjahresmonat in Prozent, erster Tag des Monats in ms
+        // Crude oil of OPEC+ and stocks of the OECD: value, change against the same month a year earlier in percent, first day of the month in ms
         val opecPlus: Messung? = null, val oecdLager: Messung? = null,
-        // Heutiger Tag seit 1970 (fuer den Kalendermonat der Saison)
+        // Today's day since 1970 (for the calendar month of seasonality)
         val heute: Long = 0L,
     )
 
-    // Ein Punkt der Waage. wert und vergleich in der Einheit des Treibers (siehe Kopf), stand in Millisekunden.
+    // A point of the scale. wert and vergleich in the unit of the driver (see header), stand in milliseconds.
     data class Punkt(val treiber: Treiber, val richtung: Richtung, val wert: Double, val vergleich: Double, val stand: Long, val gewicht: Int, val zusatz: Double? = null)
 
     private const val TAG_MS = 86_400_000L
 
-    // Der Wert wird auf sechs Stellen gerundet, damit Rechenreste an der Schwelle nichts entscheiden.
+    // The value is rounded to six decimals so that calculation residue at the threshold decides nothing.
     private fun richtung(wert: Double, stuetztAb: Double, belastetAb: Double, steigendStuetzt: Boolean): Richtung = richtungGerundet(Math.round(wert * 1e6) / 1e6, stuetztAb, belastetAb, steigendStuetzt)
 
     private fun richtungGerundet(v: Double, stuetztAb: Double, belastetAb: Double, steigendStuetzt: Boolean): Richtung = when {
@@ -152,14 +152,14 @@ object RohstoffWaage {
         else -> Richtung.NEUTRAL
     }
 
-    // Letzter Wert und der Wert tage Eintraege davor; null bei zu kurzer Reihe.
+    // Last value and the value tage entries before; null if the series is too short.
     internal fun gegenFrueher(reihe: List<Pair<Long, Double>>, tage: Int = FENSTER_TAGE): Triple<Double, Double, Long>? {
         val r = reihe.filter { it.second.isFinite() }
         if (r.size <= tage) return null
         return Triple(r.last().second, r[r.size - 1 - tage].second, r.last().first)
     }
 
-    // Abstand des letzten Kurses zum Schnitt der letzten 200 Schlusskurse in Prozent; null bei weniger Kursen.
+    // Distance of the last price to the average of the last 200 closing prices in percent; null with fewer prices.
     fun trendAbstand(kurse: List<Pair<Long, Double>>): Triple<Double, Double, Long>? {
         val r = kurse.filter { it.second.isFinite() && it.second > 0 }
         if (r.size < TREND_TAGE) return null
@@ -167,8 +167,8 @@ object RohstoffWaage {
         return Triple(r.last().second, (r.last().second / schnitt - 1) * 100, r.last().first)
     }
 
-    // Kalendermonat des Tages heute in der Kursgeschichte: mittlere Monatsrendite in Prozent, Anteil positiver Jahre,
-    // Zahl der Jahre; null bei weniger als SAISON_JAHRE.
+    // Calendar month of day heute in the price history: mean monthly return in percent, share of positive years,
+    // number of years; null with fewer than SAISON_JAHRE.
     fun saison(kurse: List<Pair<Long, Double>>, heute: Long): Kursmuster.Wert? {
         val r = kurse.filter { it.second.isFinite() && it.second > 0 }
         if (r.size < 250) return null
@@ -177,7 +177,7 @@ object RohstoffWaage {
         return w.takeIf { it.anzahl >= SAISON_JAHRE }
     }
 
-    // Die Punkte des Rohstoffs in der Reihenfolge von treiber(); Treiber ohne Messung fehlen.
+    // The commodity's points in the order of treiber(); drivers without a measurement are missing.
     fun auswerten(schluessel: String, e: Eingaben): List<Punkt> = treiber(schluessel).mapNotNull { t ->
         val g = gewicht(schluessel, t)
         when (t) {
@@ -232,8 +232,8 @@ object RohstoffWaage {
         }
     }
 
-    // Waage aus den Gewichten: +100 nur stuetzend, -100 nur belastend; null ohne stuetzenden oder belastenden Punkt.
-    // Die Stufen sind die von BullBear.
+    // Scale from the weights: +100 only supporting, -100 only weighing; null without a supporting or weighing point.
+    // The levels are those of BullBear.
     fun waage(punkte: List<Punkt>): BullBear.Waage? {
         val plus = punkte.filter { it.richtung == Richtung.STUETZT }.sumOf { it.gewicht }.toDouble()
         val minus = punkte.filter { it.richtung == Richtung.BELASTET }.sumOf { it.gewicht }.toDouble()
@@ -249,13 +249,13 @@ object RohstoffWaage {
         return BullBear.Waage(wert, stufe, plus, minus)
     }
 
-    // ------------------------------------------------------------ Signale aus dem Kurs
+    // ------------------------------------------------------------ Signals from the price
 
-    // Kurssignale, die fuer jeden Wert mit Tageskursen gelten: Trend, Durchbruch, Abstand zu Hoch und Tief, Schwankung.
-    // trend: Abstand zur 200-Tage-Linie in Prozent (null bei zu wenig Kursen). hoch und tief: Abstand zum hoechsten und
-    // tiefsten Schluss der letzten 252 Handelstage in Prozent (hoch <= 0, tief >= 0). durchbruch: +1, wenn der letzte
-    // Schluss ueber allen der 20 Handelstage davor liegt, -1 darunter, 0 sonst. vola: Schwankung der letzten 20 Handelstage
-    // aufs Jahr gerechnet in Prozent, volaJahr dieselbe ueber 252 Tage.
+    // Price signals that apply to every security with daily prices: trend, breakout, distance to high and low, volatility.
+    // trend: distance to the 200-day line in percent (null with too few prices). hoch and tief: distance to the highest and
+    // lowest close of the last 252 trading days in percent (hoch <= 0, tief >= 0). durchbruch: +1 if the last
+    // close is above all of the 20 trading days before, -1 below, 0 otherwise. vola: volatility of the last 20 trading days
+    // annualized in percent, volaJahr the same over 252 days.
     data class Kurssignale(val trend: Double?, val hoch: Double, val tief: Double, val durchbruch: Int, val vola: Double?, val volaJahr: Double?, val stand: Long)
 
     const val JAHR_TAGE = 252
@@ -284,7 +284,7 @@ object RohstoffWaage {
         )
     }
 
-    // Schwankung zuletzt deutlich ueber (+1) oder unter (-1) der des Jahres, sonst 0
+    // Volatility recently clearly above (+1) or below (-1) that of the year, otherwise 0
     fun volaLage(s: Kurssignale): Int {
         val kurz = s.vola ?: return 0
         val lang = s.volaJahr ?: return 0
@@ -292,7 +292,7 @@ object RohstoffWaage {
         return if (kurz >= lang * 1.5) 1 else if (kurz <= lang * 0.67) -1 else 0
     }
 
-    // Ist der Abstand zum Jahreshoch (oder -tief) klein genug, um als "am Hoch" zu gelten (hoechstens 2 %)?
+    // Is the distance to the yearly high (or low) small enough to count as "at the high" (at most 2 %)?
     fun amHoch(s: Kurssignale): Boolean = abs(s.hoch) <= 2.0
     fun amTief(s: Kurssignale): Boolean = abs(s.tief) <= 2.0
 }

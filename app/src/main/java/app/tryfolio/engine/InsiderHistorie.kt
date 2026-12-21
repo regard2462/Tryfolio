@@ -10,25 +10,25 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 
-// Verdichtete Kaufhistorie je Firma (aus aelteren Form-345-Datensaetzen der SEC, ohne Personen). Je Ticker nur, was
-// InsiderSeltenheit braucht: Zahl der Kaeufe, die Kette der Rekordkaeufe und die Kette der Wochen mit mindestens drei
-// Kaeufern, jeweils neueste zuerst mit steigendem Mass. Ohne Eintrag eines Tickers gilt das Verhalten ohne Historie.
+// Condensed buying history per company (from older Form 345 data sets of the SEC, without persons). Per ticker only what
+// InsiderSeltenheit needs: number of buys, the chain of record buys and the chain of weeks with at least three
+// buyers, each newest first with increasing magnitude. Without an entry for a ticker, the behaviour without history applies.
 class InsiderHistorie(val von: String, val bis: String, val firmen: Map<String, Firma>) {
 
-    // tag: Tage seit 1970; wert: Dollar (Kaeufe) oder Zahl der Kaeufer (Wochen)
+    // tag: days since 1970; wert: dollars (buys) or number of buyers (weeks)
     class Eintrag(val tag: Long, val wert: Double)
 
     class Firma(val n: Int, val kaeufe: List<Eintrag>, val wochen: List<Eintrag>) {
-        // Letzter Kauf der Historie, null ohne Kauf
+        // Last buy of the history, null without a buy
         val letzter: Eintrag? get() = kaeufe.firstOrNull()
 
-        // Groesster Kauf der Historie, 0 ohne Kauf
+        // Largest buy of the history, 0 without a buy
         val groesster: Double get() = kaeufe.lastOrNull()?.wert ?: 0.0
 
-        // Letzter Kauf mit mindestens dem Betrag
+        // Last buy with at least the amount
         fun letzterMit(betrag: Double): Eintrag? = kaeufe.firstOrNull { it.wert >= betrag }
 
-        // Letzte Woche mit mindestens so vielen Kaeufern
+        // Last week with at least that many buyers
         fun letzteWoche(kaeufer: Int): Eintrag? = wochen.firstOrNull { it.wert >= kaeufer }
     }
 
@@ -42,7 +42,7 @@ class InsiderHistorie(val von: String, val bis: String, val firmen: Map<String, 
             Eintrag(tag(p[0].jsonPrimitive.intOrNull ?: error("Tag")), p[1].jsonPrimitive.doubleOrNull ?: error("Wert"))
         }
 
-        // null bei unlesbarem Text oder ohne Zeitraum
+        // null for unreadable text or without a period
         fun lesen(text: String): InsiderHistorie? = runCatching {
             val o = Json.parseToJsonElement(text).jsonObject
             val von = o["von"]?.jsonPrimitive?.content.orEmpty()

@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: Boersenprospekte und Preisfestsetzungen aus dem Tagesindex der SEC (form.idx).
+// Version 5.93: IPO prospectuses and pricings from the SEC's daily index (form.idx).
 class Fassung593IpoTest {
 
     private val idx = """
@@ -30,7 +30,7 @@ class Fassung593IpoTest {
     @Test
     fun nurDieFuenfFormtypen() {
         val e = SecIpo.lesen(idx)
-        // Die doppelte S-1-Zeile fehlt, ebenso 424B3, 4, 8-K, S-1MEF und S-11
+        // The duplicate S-1 row is missing, as are 424B3, 4, 8-K, S-1MEF and S-11
         assertEquals(6, e.size)
         assertEquals(setOf("S-1", "S-1/A", "F-1", "F-1/A", "424B4"), e.map { it.formular }.toSet())
         assertTrue(e.none { it.datei.endsWith("000035.txt") || it.datei.endsWith("000036.txt") || it.datei.endsWith("000037.txt") || it.datei.endsWith("000038.txt") || it.datei.endsWith("000039.txt") })

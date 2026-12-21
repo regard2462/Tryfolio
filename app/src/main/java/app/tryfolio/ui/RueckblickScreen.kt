@@ -53,13 +53,13 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
-// Feste Abstaende der Karten: zwischen Zeilen, vor Abschnitts- und vor Gruppenueberschriften.
+// Fixed spacing of the cards: between rows, before section and before group headings.
 private val ZEILE = 6.dp
 private val ABSCHNITT = 16.dp
 private val GRUPPE = 10.dp
 
-// Tages- und Wochenrueckblicke nach Wochen, neueste zuerst. Je Woche oben der Ueberblick, darunter jeder Tag mit
-// einer kurzen Einleitung; aufgeklappt (der neueste von selbst) folgen Maerkte, Branchen, Depot, Watchlist und Nachrichten.
+// Daily and weekly reviews by week, newest first. Per week the overview on top, below it each day with
+// a short introduction; expanded (the newest by itself) follow markets, sectors, portfolio, watchlist and news.
 @Composable
 fun RueckblickScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val archiv by state.rueckblicke.collectAsStateWithLifecycle()
@@ -86,7 +86,7 @@ fun RueckblickScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Un
                 HinweisInfo(S.rbMitteilungHinweis)
             }
             if (settings.tagesrueckblick && settings.rueckblickMitteilung && !settings.notifications && app.tryfolio.plattform.Plattform.mitteilungen) Hinweiszeile(S.copyBellNotificationsOff)
-            // Morgenbericht und Wochenvorschau (0.88), ab Werk aus
+            // Morning report and week preview (0.88), off by default
             if (app.tryfolio.plattform.Plattform.mitteilungen) {
                 ToggleRow(app.tryfolio.i18n.Nachrichten0812Texte.t("bericht.morgen"), settings.morgenBericht) { v -> scope.launch { state.settings.update { it.copy(morgenBericht = v) } } }
                 ToggleRow(app.tryfolio.i18n.Nachrichten0812Texte.t("bericht.woche"), settings.wochenVorschau) { v -> scope.launch { state.settings.update { it.copy(wochenVorschau = v) } } }
@@ -121,12 +121,12 @@ fun RueckblickScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Un
     nachricht?.let { n -> NachrichtBlatt(state, rueckblickEintrag(state, n), onOpen = onOpen, onDismiss = { nachricht = null }) }
 }
 
-// Schlagzeile zu einer Nachricht des Rueckblicks: der Feed-Eintrag mit gleichem Link, sonst ein Eintrag aus den Rueckblick-Daten.
+// Headline for a news item of the review: the feed entry with the same link, otherwise an entry from the review data.
 internal fun rueckblickEintrag(state: AppState, n: Nachricht): Rss.Eintrag =
     state.news.stand.value.eintraege.firstOrNull { it.link == n.link && n.link.isNotBlank() }
         ?: Rss.Eintrag(n.titel, n.link, n.zeit, herausgeber = n.quelle, quelle = n.quelle)
 
-// Uhrzeit des Rueckblicks: Zeile mit der gewaehlten Zeit, aufgeklappt die Auswahl und der Hinweis.
+// Time of the review: row with the selected time, expanded the selection and the note.
 @Composable
 internal fun RueckblickUhrzeit(state: AppState) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -135,7 +135,7 @@ internal fun RueckblickUhrzeit(state: AppState) {
     Column {
         KeyValueRow(S.rbUhrzeit, Tagesrueckblick.uhrzeit(settings.rueckblickMinute), onClick = { offen = !offen })
         if (offen) {
-            // Die gewaehlte Zeit steht immer in der Auswahl, auch wenn sie keine volle Stunde ist (Vorgabe 22:10)
+            // The selected time is always in the selection, even if it is not a full hour (default 22:10)
             val zeiten = (Tagesrueckblick.UHRZEITEN + settings.rueckblickMinute).distinct().sorted()
             BpsRow(zeiten, settings.rueckblickMinute, labels = zeiten.map { Tagesrueckblick.uhrzeit(it) }) { m ->
                 scope.launch { state.settings.update { it.copy(rueckblickMinute = m) } }
@@ -194,11 +194,11 @@ private fun TagKarte(state: AppState, r: Rueckblick, offen: Boolean, onOpen: (St
     }
 }
 
-// Vorlaeufiger Rueckblick: am selben Tag mit Hinweis auf den Abend, fuer vergangene Tage ohne diesen Hinweis
+// Preliminary review: on the same day with a note pointing to the evening, for past days without this note
 private fun vorlaeufigText(r: Rueckblick): String =
     if (r.tag < Tagesrueckblick.tag(System.currentTimeMillis())) S.rbVorlaeufigAlt else S.rbVorlaeufig
 
-// Rueckblick eines Tags als Karte, etwa im Handelskalender: Einleitung und alle Abschnitte aufgeklappt.
+// Review of a day as a card, e.g. in the trade calendar: introduction and all sections expanded.
 @Composable
 internal fun RueckblickTagKarte(r: Rueckblick, onOpen: (String) -> Unit, onNachricht: (Nachricht) -> Unit) {
     val einleitung = remember(r, I18n.lang) { rueckblickEinleitung(r) }
@@ -210,7 +210,7 @@ internal fun RueckblickTagKarte(r: Rueckblick, onOpen: (String) -> Unit, onNachr
     }
 }
 
-// Die Abschnitte eines Tagesrueckblicks: Maerkte, Branchen, Gewinner, Verlierer, Depot, Watchlist, Nachrichten.
+// The sections of a daily review: markets, sectors, winners, losers, portfolio, watchlist, news.
 @Composable
 private fun RueckblickDetails(r: Rueckblick, onOpen: (String) -> Unit, onNachricht: (Nachricht) -> Unit) {
     run {
@@ -244,38 +244,38 @@ private fun RueckblickDetails(r: Rueckblick, onOpen: (String) -> Unit, onNachric
     }
 }
 
-// Fazit eines Tags: wie das Depot lief, verglichen mit dem MSCI World, und welcher Wert es am staerksten
-// bewegt hat; ohne Depot, wie der Markt schloss. branchen: dazu die staerkste und die schwaechste Branche.
+// Conclusion of a day: how the portfolio did, compared with the MSCI World, and which security moved it the
+// most; without a portfolio, how the market closed. branchen: plus the strongest and the weakest sector.
 internal fun rueckblickFazit(r: Rueckblick, branchen: Boolean = true): String =
     fazit(r.markt, r.depotWert, r.depotProzent, r.depotAenderung, r.bewegungen.firstOrNull(), if (branchen) r.branchen else emptyList(), woche = false)
 
-// Fazit einer Woche, wie rueckblickFazit.
+// Conclusion of a week, like rueckblickFazit.
 internal fun wochenFazit(w: Woche, branchen: Boolean = true): String =
     fazit(w.markt, if (w.tage.any { it.depotWert > 0 }) 1.0 else 0.0, w.depotProzent, w.depotAenderung, w.bewegungen.firstOrNull(),
         if (branchen) w.branchen else emptyList(), woche = true)
 
-// Kurze Einleitung eines Tags: Depot gegen Leitmarkt, ohne Depot der Markt. Details stehen in den Listen darunter.
+// Short introduction of a day: portfolio against the benchmark market, without a portfolio the market. Details are in the lists below.
 internal fun rueckblickEinleitung(r: Rueckblick): String = einleitung(r.markt, r.depotWert, r.depotProzent, woche = false)
 
-// Kurze Einleitung einer Woche, wie rueckblickEinleitung.
+// Short introduction of a week, like rueckblickEinleitung.
 internal fun wochenEinleitung(w: Woche): String =
     einleitung(w.markt, if (w.tage.any { it.depotWert > 0 }) 1.0 else 0.0, w.depotProzent, woche = true)
 
-// Stufe der Entwicklung: 1 deutlich im Plus, -1 deutlich im Minus, sonst 0 (Woche 2 Prozent, Tag 1 Prozent).
+// Level of the development: 1 clearly positive, -1 clearly negative, otherwise 0 (week 2 percent, day 1 percent).
 private fun stufe(prozent: Double, woche: Boolean): Int {
     val grenze = if (woche) 2.0 else 1.0
     return when { prozent >= grenze -> 1; prozent <= -grenze -> -1; else -> 0 }
 }
 
-// Der Ton folgt der staerkeren Bewegung von Depot und Leitmarkt: Faellt der Markt um 2 Prozent, ist es kein ruhiger Tag,
-// auch wenn das Depot nur 0,9 Prozent verliert.
+// The tone follows the stronger move of portfolio and benchmark market: if the market falls by 2 percent, it is not a calm day,
+// even if the portfolio loses only 0.9 percent.
 private fun tonStufe(prozent: Double, leit: Markt?, woche: Boolean): Int {
     val m = leit?.aenderung
     return stufe(if (m != null && abs(m) > abs(prozent) && m * prozent >= 0.0) m else prozent, woche)
 }
 
-// Ton des Tages; kommt er vom Markt und nicht vom Depot, steht "am Markt" dabei: "Ein schwacher Tag am Markt: Dein Depot fiel um
-// 0,1 %" widerspricht sich nicht (902).
+// Tone of the day; if it comes from the market and not from the portfolio, "am Markt" (in the market) is added: "Ein schwacher Tag am Markt: Dein Depot fiel um
+// 0,1 %" does not contradict itself (902).
 private fun tonText(prozent: Double, leit: Markt?, woche: Boolean): String {
     val s = tonStufe(prozent, leit, woche)
     val ton = S.rbFazitTon(s, woche)
@@ -313,14 +313,14 @@ private fun fazit(markt: List<Markt>, depotWert: Double, prozent: Double?, betra
     return saetze.joinToString(" ")
 }
 
-// Vorn, gleichauf oder hinten: unter 0,2 Prozentpunkten zaehlt es als gleich.
+// Ahead, level or behind: below 0.2 percentage points it counts as equal.
 private fun lage(d: Double): Int = when { d >= 0.2 -> 1; d <= -0.2 -> -1; else -> 0 }
 
 private fun branchenName(symbol: String): String =
     Branchentrends.BRANCHEN.firstOrNull { it.symbol == symbol }?.let { if (I18n.lang == Lang.DE) it.de else it.en } ?: symbol
 
-// Eine Zeile im Raster: Name links (darf umbrechen), Wert rechts (bleibt in einer Zeile).
-// Farbe passend zur Anzeige mit einer Nachkommastelle: was als 0,0 % erscheint, bleibt neutral
+// A row in the grid: name on the left (may wrap), value on the right (stays on one line).
+// Color matching the display with one decimal: what appears as 0,0 % stays neutral
 private fun gerundet(v: Double): Double = if (abs(v) < 0.05) 0.0 else v
 
 @Composable
@@ -332,7 +332,7 @@ private fun RasterZeile(name: String, wert: String, farbe: Color, onClick: (() -
         NamenText(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         Text(wert, style = MaterialTheme.typography.bodyMedium, color = farbe, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = if (wert2 != null) 64.dp else 0.dp))
-        // Zweiter Wert in eigener Spalte statt hinter einem Punkt
+        // Second value in its own column instead of after a dot
         if (wert2 != null) {
             Spacer(Modifier.width(10.dp))
             Text(wert2, style = MaterialTheme.typography.bodyMedium, color = farbe, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 76.dp))
@@ -340,20 +340,20 @@ private fun RasterZeile(name: String, wert: String, farbe: Color, onClick: (() -
     }
 }
 
-// Kleine Ueberschrift ueber einer Gruppe von Zeilen.
+// Small heading above a group of rows.
 @Composable
 private fun Gruppe(titel: String) {
     Text(titel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = GRUPPE))
 }
 
-// Maerkte als Zeilen mit der farbigen Aenderung rechts.
+// Markets as rows with the colored change on the right.
 @Composable
 private fun MarktListe(liste: List<Markt>) {
     val signal = LocalSignal.current
     liste.forEach { m -> RasterZeile(Tagesrueckblick.marktName(m.schluessel), Fmt.signedPct(m.aenderung, 1), signal.forChange(gerundet(m.aenderung))) }
 }
 
-// Die drei staerksten und die drei schwaechsten Branchen.
+// The three strongest and the three weakest sectors.
 @Composable
 private fun BranchenListe(liste: List<Markt>) {
     val signal = LocalSignal.current
@@ -364,23 +364,23 @@ private fun BranchenListe(liste: List<Markt>) {
     liste.takeLast(n).reversed().forEach { m -> RasterZeile(branchenName(m.schluessel), Fmt.signedPct(m.aenderung, 1), signal.forChange(gerundet(m.aenderung))) }
 }
 
-// Depot im Raster: Veraenderung in Prozent und Euro, bei einem Tag dazu der Wert.
+// Portfolio in the grid: change in percent and euros, for a day also the value.
 @Composable
 private fun DepotZeilen(prozent: Double?, aenderung: Double, wert: Double?) {
     val signal = LocalSignal.current
-    // Der Bezug steht in der Zeile: Schluss des Vortags je Position (2538h)
+    // The reference is in the row: previous day's close per position (2538h)
     if (prozent != null) RasterZeile(S.rbVeraenderung + " " + app.tryfolio.i18n.Runde10cTexte.t("rb.bezug"), Fmt.signedPct(prozent, 1), signal.forChange(aenderung), wert2 = Fmt.signedEuro(aenderung))
     else RasterZeile(S.rbVeraenderung, Fmt.signedEuro(aenderung), signal.forChange(aenderung))
     if (wert != null) RasterZeile(S.rbWert, Fmt.euro(wert), MaterialTheme.colorScheme.onSurface)
 }
 
-// Eine Bewegung: Wert, Prozent und Euro, darunter der wahrscheinliche Grund oder der Markt.
+// A move: security, percent and euros, below it the likely reason or the market.
 @Composable
 private fun BewegungZeile(b: Bewegung, onOpen: (String) -> Unit, onNachricht: (Nachricht) -> Unit) {
     val signal = LocalSignal.current
     Column(Modifier.fillMaxWidth()) {
         RasterZeile(b.name, Fmt.signedPct(b.prozent, 1), signal.forChange(b.betrag), { onOpen(b.symbol) }, wert2 = Fmt.signedEuro(b.betrag))
-        // Wie ungewoehnlich die Bewegung ist und welcher Art die erklaerende Nachricht ist (BewegungsDeutung)
+        // How unusual the move is and what kind the explaining news is (BewegungsDeutung)
         val deutung = listOfNotNull(
             b.sigma?.takeIf { it >= app.tryfolio.engine.BewegungsDeutung.ANZEIGE_AB }?.let { app.tryfolio.i18n.Nachrichten0812Texte.t("bew.sigma", Fmt.num(it, 1)) },
             app.tryfolio.engine.BewegungsDeutung.artAus(b.art)?.takeIf { b.grund != null }?.let { app.tryfolio.i18n.Nachrichten0812Texte.t("bew.art." + it.name.lowercase()) },
@@ -390,7 +390,7 @@ private fun BewegungZeile(b: Bewegung, onOpen: (String) -> Unit, onNachricht: (N
         when {
             g != null -> GrundZeile(g, onNachricht)
             b.markt != null && b.marktAenderung != null ->
-                // Fiel oder stieg der Wert mehr als anderthalbmal so stark wie der Markt, "lief mit dem Markt" waere falsch
+                // If the security fell or rose more than one and a half times as much as the market, "lief mit dem Markt" (moved with the market) would be wrong
                 if (app.tryfolio.engine.Runde10a.staerkerAlsMarkt(b.prozent, b.marktAenderung))
                     Unterzeile(app.tryfolio.i18n.Runde10aTexte.t("rb.staerker", Tagesrueckblick.marktName(b.markt), Fmt.signedPct(b.marktAenderung, 1)))
                 else Unterzeile(S.rbMitMarkt(Tagesrueckblick.marktName(b.markt), Fmt.signedPct(b.marktAenderung, 1)))
@@ -399,7 +399,7 @@ private fun BewegungZeile(b: Bewegung, onOpen: (String) -> Unit, onNachricht: (N
     }
 }
 
-// Ein Wert am Markt oder auf der Watchlist: Name und Prozent, darunter der Grund, falls einer gefunden wurde.
+// A security on the market or on the watchlist: name and percent, below it the reason, if one was found.
 @Composable
 private fun SpitzeZeile(sp: Spitze, onOpen: (String) -> Unit, onNachricht: (Nachricht) -> Unit) {
     val signal = LocalSignal.current
@@ -459,8 +459,8 @@ private fun Hinweiszeile(text: String) {
     AufklappText(text, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 }
 
-// Zeile zum Tagesrueckblick in Profil und Mitteilungen: Zahl der Rueckblicke und Takt, dazu ob die Mitteilung an ist, damit
-// die Zeile dem Schalter nicht widerspricht.
+// Row for the daily review in profile and notifications: number of reviews and frequency, plus whether the notification is on, so that
+// the row does not contradict the switch.
 internal fun rueckblickZeile(anzahl: Int, s: app.tryfolio.data.Settings): String =
     S.rbProfil(anzahl, s.tagesrueckblick) +
         if (s.tagesrueckblick && app.tryfolio.plattform.Plattform.mitteilungen) PUNKT + app.tryfolio.i18n.Korrektur081Texte.t(if (s.rueckblickMitteilung) "rb.mit.an" else "rb.mit.aus") else ""

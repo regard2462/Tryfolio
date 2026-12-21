@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Agent J, 09.12.: eigenes Hebelprodukt per ISIN mit Stammdaten aus dem Basisinformationsblatt.
+// Agent J, 09.12.: own leveraged product by ISIN with master data from the key information document.
 class Fassung0912JEigenesHebelTest {
     private val jetzt = 1_800_000_000_000L
     private val isin = "DE000BAY0017"
@@ -27,7 +27,7 @@ class Fassung0912JEigenesHebelTest {
         assertFalse(EigenesHebelprodukt.isinGueltig("DE000BAY0018"))
         assertFalse(EigenesHebelprodukt.isinGueltig("DE000BAY001"))
         assertFalse(EigenesHebelprodukt.isinGueltig("1E000BAY0017"))
-        // Die ISINs der App gelten ebenfalls als wohlgeformt
+        // The app's ISINs also count as well-formed
         assertTrue(EigenesHebelprodukt.isinGueltig(Derivatives.isin("x")))
     }
 
@@ -37,7 +37,7 @@ class Fassung0912JEigenesHebelTest {
         assertEquals(12.5, EigenesHebelprodukt.zahlLesen("12.5", ',')!!, 1e-9)
         assertEquals(0.0, EigenesHebelprodukt.zahlLesen("")!!, 0.0)
         assertNull(EigenesHebelprodukt.zahlLesen("abc"))
-        // Tausendertrennung ohne Nachkommastellen: ein Basispreis von 18.500 ist nicht 18,5
+        // Thousands separator without decimals: a strike of 18.500 is not 18,5
         assertEquals(18_500.0, EigenesHebelprodukt.zahlLesen("18.500", ',')!!, 1e-9)
         assertEquals(18_500.0, EigenesHebelprodukt.zahlLesen("18,500", '.')!!, 1e-9)
         assertEquals(1234.5, EigenesHebelprodukt.zahlLesen("1,234.50", '.')!!, 1e-9)
@@ -48,7 +48,7 @@ class Fassung0912JEigenesHebelTest {
     }
 
     @Test fun knockoutCallRechnetMitWaehrungUndBezugsverhaeltnis() {
-        // Basiswert 100 USD = 90 EUR (fx 0,9), Basispreis 80 USD, Bezugsverhaeltnis 0,1 -> ratio 10
+        // Underlying 100 USD = 90 EUR (fx 0.9), strike 80 USD, ratio factor 0.1 -> ratio 10
         val r = EigenesHebelprodukt.bauen(e(Art.KO_CALL, basispreis = 80.0, schwelle = 82.0), spotNative = 100.0, spot = 90.0, vol = 0.3, now = jetzt)
         val d = r.produkt!!
         assertEquals(DerivativeKind.KO_LONG, d.kind)
@@ -56,7 +56,7 @@ class Fassung0912JEigenesHebelTest {
         assertEquals(isin, d.eigeneIsin)
         assertEquals(isin, Derivatives.isinFor(d))
         assertFalse(r.ausgeknockt)
-        // (90 - 80 * 0,9) / 10 = 1,8 EUR
+        // (90 - 80 * 0.9) / 10 = 1.8 EUR
         assertEquals(1.8, Pricing.price(d, 90.0, jetzt, 0.9), 1e-9)
     }
 
@@ -96,7 +96,7 @@ class Fassung0912JEigenesHebelTest {
         assertEquals(-5.0, d.factor, 1e-9)
         assertEquals(12.0, d.factorPrice, 1e-9)
         assertEquals(12.0, Pricing.price(d, 90.0, jetzt, 1.0), 1e-9)
-        // Basiswert faellt um 2 %: Short 5x gewinnt 10 %
+        // Underlying falls by 2 %: short 5x gains 10 %
         assertEquals(12.0 * 1.10, Pricing.price(d, 90.0 * 0.98, jetzt, 1.0), 1e-9)
         assertEquals(Fehler.FAKTOR, EigenesHebelprodukt.bauen(e(Art.FAKTOR_LONG, faktor = 0.0), 100.0, 90.0, 0.3, jetzt).fehler)
     }
@@ -125,7 +125,7 @@ class Fassung0912JEigenesHebelTest {
         val d = json.decodeFromString(Derivative.serializer(), alt)
         assertEquals("", d.eigeneIsin)
         assertEquals(Derivatives.isin(d.id), Derivatives.isinFor(d))
-        // Rundreise mit gesetzter ISIN
+        // Round trip with set ISIN
         val neu = d.copy(eigeneIsin = isin)
         assertEquals(isin, json.decodeFromString(Derivative.serializer(), json.encodeToString(Derivative.serializer(), neu)).eigeneIsin)
     }

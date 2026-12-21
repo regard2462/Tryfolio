@@ -39,8 +39,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlin.math.abs
 
-// Waehrungsstaerke der 8 Hauptwaehrungen (1W, 1M, 3M, 1J) aus taeglichen FX-Kursen sowie 2J-Zinsdifferenz
-// aus bestehenden Staatsanleihe-Zinskurven gegen die 3M-FX-Spot-Bewegung (0.84).
+// Currency strength of the 8 major currencies (1W, 1M, 3M, 1J) from daily FX rates as well as 2Y rate differential
+// from existing government bond yield curves against the 3M FX spot movement (0.84).
 @Composable
 internal fun WaehrungsStaerkeKarte(state: AppState) {
     var reihen by remember { mutableStateOf<Map<String, List<Candle>>?>(null) }
@@ -152,7 +152,7 @@ internal fun WaehrungsStaerkeKarte(state: AppState) {
                             size = Size(balkenBreite, h),
                             cornerRadius = r,
                         )
-                        // [0.84] Ohne graue Nulllinie: die Mitte zeigt der Balkenanfang
+                        // [0.84] Without a gray zero line: the start of the bar shows the middle
                     }
                 }
             }

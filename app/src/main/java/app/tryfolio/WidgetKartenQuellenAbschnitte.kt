@@ -27,21 +27,21 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Daten der Widgets zu den Abschnitten von 0.77: Konvergenz, seltene Insiderkaeufe, Insider-Simulator, Vorschlagsdepot, Branche,
-// Warnzeichen, Praesidialdokumente. Jede Quelle geht den Weg, den der Abschnitt in der App schon geht (Insider-Stand mit
-// Kontaktadresse unter Zugaenge, Kongress-Geschaefte, Buendel der 13F, Speicher des Aktienfinders, 8-K-Abruf, Federal Register);
-// gerechnet wird nur, wenn die Frist der Karte um ist (WidgetKartenQuellen.kt). Scheitert ein Abruf, bleibt die letzte Karte;
-// ohne letzte Karte steht ein Hinweis, damit das Widget nicht dauernd "Laedt" zeigt.
+// Data of the widgets for the sections of 0.77: convergence, rare insider purchases, insider simulator, proposal portfolio, sector,
+// warning signs, presidential documents. Each source takes the way the section in the app already takes (insider state with
+// contact address under Zugaenge, Congress trades, 13F bundle, stock finder storage, 8-K fetch, Federal Register);
+// computed only when the card's time limit has passed (WidgetKartenQuellen.kt). If a fetch fails, the last card stays;
+// without a last card a hint is shown, so that the widget does not show "Laedt" permanently.
 
-// Beim Scheitern eines Abrufs: die letzte Karte behalten, ohne sie den Hinweis.
+// When a fetch fails: keep the last card, without it the hint.
 private fun beiFehler(vorher: WidgetKarte?, hinweis: WidgetKarte): WidgetKarte? = if (vorher == null) hinweis else null
 
-// Name wie in den Listen der App; der Katalog muss dafuer geladen sein.
+// Name as in the app's lists; the catalog must be loaded for this.
 private suspend fun katalogLaden() { withContext(Dispatchers.Default) { runCatching { Catalog.get() } } }
 
 private fun tagMs(iso: String): Long = Politik.tag(iso)
 
-// ------------------------------------------------------------ Konvergenz
+// ------------------------------------------------------------ Convergence
 
 internal fun widgetKonvergenz(l: List<Konvergenz.Zeile>, bis: String, am: Long): WidgetKarte =
     WidgetKartenBauAbschnitte.konvergenz(
@@ -55,12 +55,12 @@ internal suspend fun AppState.quelleKonvergenz(vorher: WidgetKarte?, jetzt: Long
     return widgetKonvergenz(e.zeilen, e.fenster.bis, jetzt)
 }
 
-// ------------------------------------------------------------ Seltene Insiderkaeufe
+// ------------------------------------------------------------ Rare insider purchases
 
-// Rechtsform am Ende eines gemeldeten Firmennamens ("Kodiak Sciences Inc.", "ADARx Pharmaceuticals, Inc.")
+// Legal form at the end of a reported company name ("Kodiak Sciences Inc.", "ADARx Pharmaceuticals, Inc.")
 private val WIDGET_RECHTSFORM = Regex(",?\\s+(Inc|Incorporated|Corp|Corporation|Ltd|Limited|LLC|PLC|Co|LP)\\.?$", RegexOption.IGNORE_CASE)
 
-// Firmenname fuer eine Widget-Zeile: ohne Rechtsform am Ende, damit die Zeile nicht mitten im Zusatz endet.
+// Company name for a widget row: without legal form at the end, so that the row does not end in the middle of the suffix.
 internal fun widgetFirmenname(name: String): String {
     var s = name.trim()
     repeat(2) { s = s.replace(WIDGET_RECHTSFORM, "").trim().trimEnd(',').trim() }
@@ -91,9 +91,9 @@ internal suspend fun AppState.quelleInsiderSelten(vorher: WidgetKarte?, jetzt: L
     }
 }
 
-// ------------------------------------------------------------ Insider-Simulator
+// ------------------------------------------------------------ Insider simulator
 
-// Standardregel: die mitgelieferte Rueckschau (kein Netz, kein Rechnen mit Kursen).
+// Default rule: the shipped retrospective (no network, no computing with prices).
 internal fun widgetInsiderSim(c: WirktDas.Cluster?, am: Long): WidgetKarte =
     WidgetKartenBauAbschnitte.insiderSim(
         c?.let {
@@ -107,10 +107,10 @@ internal fun widgetInsiderSim(c: WirktDas.Cluster?, am: Long): WidgetKarte =
 internal suspend fun quelleInsiderSim(jetzt: Long): WidgetKarte =
     withContext(Dispatchers.Default) { widgetInsiderSim(runCatching { WirktDas.clusterLesen(Daten.text("copytrading/cluster.json")) }.getOrNull(), jetzt) }
 
-// ------------------------------------------------------------ Vorschlagsdepot und Branche
+// ------------------------------------------------------------ Proposal portfolio and sector
 
-// Ergebnis des Aktienfinders mit den Standardgewichten aus dem Speicher der App (das zuletzt geladene Universum); null, solange
-// der Aktienfinder noch nichts geladen hat. Das Widget laedt nichts.
+// Result of the stock finder with the default weights from the app's storage (the last loaded universe); null as long as
+// the stock finder has loaded nothing yet. The widget loads nothing.
 private fun finderErgebnisse(): List<Aktienfinder.Ergebnis>? {
     val daten = FinderLauf.zustand.value.daten.ifEmpty { AktienfinderSpeicher.daten }.takeIf { it.isNotEmpty() } ?: return null
     return Aktienfinder.bewerten(daten)
@@ -124,12 +124,12 @@ internal fun widgetVorschlag(depot: Vorschlagsdepot.Depot?, am: Long): WidgetKar
 
 internal suspend fun quelleVorschlag(vorher: WidgetKarte?, jetzt: Long): WidgetKarte? = withContext(Dispatchers.Default) {
     val erg = finderErgebnisse()
-    // Ohne Daten bleibt die letzte Karte; ohne letzte Karte steht der Hinweis (am = 0: gleich neu, sobald der Finder geladen hat)
+    // Without data the last card stays; without a last card the hint is shown (am = 0: new right away once the finder has loaded)
     if (erg == null) return@withContext if (vorher == null || vorher.zeilen.isEmpty()) widgetVorschlag(null, 0L) else null
     widgetVorschlag(Vorschlagsdepot.zusammenstellen(erg), jetzt)
 }
 
-// Die Gruppe der Branche (schluessel; null: die staerkste) mit ihren Werten.
+// The group of the sector (schluessel; null: the strongest) with its securities.
 internal fun widgetBranche(ergebnisse: List<Aktienfinder.Ergebnis>?, schluessel: String?, am: Long): WidgetKarte {
     val gruppen = ergebnisse?.let { FinderBranchen.gruppen(it) }.orEmpty()
     val g = if (schluessel == null) gruppen.firstOrNull() else gruppen.firstOrNull { it.branche == schluessel }
@@ -150,12 +150,12 @@ internal suspend fun quelleBranche(schluessel: String?, vorher: WidgetKarte?, je
     widgetBranche(erg, schluessel, jetzt)
 }
 
-// ------------------------------------------------------------ Warnzeichen
+// ------------------------------------------------------------ Warning signs
 
 internal fun widgetWarnzeichen(symbol: String, liste: List<AchtK.Warnzeichen>, stand: String, am: Long): WidgetKarte =
     WidgetKartenBauAbschnitte.warnzeichen(
         symbol,
-        // Boersenwechsel und Entwarnung zaehlen nicht (AchtK.zaehlt); eine gelesene Notierungsmeldung traegt ihre genaue Einordnung
+        // Exchange change and all-clear do not count (AchtK.zaehlt); a read listing filing carries its exact classification
         liste.filter { AchtK.zaehlt(it) }.map { w ->
             val titel = w.detail?.unterart?.let { S.achtArt(it.name) } ?: if (w.art == AchtK.Art.FUEHRUNG) S.achtRolle(w.rolle.name) else S.achtArt(w.art.name)
             WidgetKartenBauAbschnitte.Warn(titel, tagMs(w.tag), AchtK.schwer(w))
@@ -163,8 +163,8 @@ internal fun widgetWarnzeichen(symbol: String, liste: List<AchtK.Warnzeichen>, s
         stand, am,
     )
 
-// 8-K-Meldungen der letzten 24 Monate wie in der Karte der Wertpapierseite (AchtKAbruf: Liste der SEC, hoechstens zehn Dokumente,
-// zwoelf Stunden gemerkt). Nur mit Kontaktadresse unter Zugaenge, nur fuer US-Aktien.
+// 8-K filings of the last 24 months as in the card of the security page (AchtKAbruf: the SEC's list, at most ten documents,
+// remembered for twelve hours). Only with a contact address under Zugaenge, only for US stocks.
 internal suspend fun AppState.quelleWarnzeichen(symbol: String, vorher: WidgetKarte?, stand: String, jetzt: Long): WidgetKarte? {
     val kennung = SecInsider.kennung(settingsFlow.value.secKontakt)
         ?: return WidgetKartenBauAbschnitte.warnzeichenHinweis(symbol, S.widgetWarnOhneKennung, 0L)
@@ -177,12 +177,12 @@ internal suspend fun AppState.quelleWarnzeichen(symbol: String, vorher: WidgetKa
     return widgetWarnzeichen(symbol, erg.warnzeichen, stand, jetzt)
 }
 
-// ------------------------------------------------------------ Praesidialdokumente
+// ------------------------------------------------------------ Presidential documents
 
 internal fun widgetPraesidial(liste: List<Praesidialdokumente.Dokument>, stand: String, am: Long): WidgetKarte =
     WidgetKartenBauAbschnitte.praesidial(liste.map { WidgetKartenBauAbschnitte.Dok(it.titel, S.pdArt(it.art.name), tagMs(it.tag)) }, stand, am)
 
-// Federal Register, ein Abruf mit den Dokumenten der letzten zwoelf Monate (sechs Stunden im Speicher), wie die Liste im Copytrading.
+// Federal Register, one fetch with the documents of the last twelve months (six hours in memory), like the list in Copytrading.
 internal suspend fun quellePraesidial(vorher: WidgetKarte?, stand: String, jetzt: Long): WidgetKarte? {
     val ab = Uhr.heute().minusYears(1).toString()
     val liste = runCatching { Praesidialdokumente.laden(ab, jetzt) }.getOrNull() ?: return beiFehler(vorher, widgetPraesidial(emptyList(), stand, jetzt))

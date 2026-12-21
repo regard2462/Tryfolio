@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Liveblogs zu Kriegen (0.89): Zuordnung der Konflikte, ZDF-Schnittstelle, Zeit und Text. Beispieldaten selbst geschrieben, im Format der Antworten.
+// Live blogs on wars (0.89): assignment of conflicts, ZDF interface, time and text. Sample data written ourselves, in the format of the responses.
 class LiveblogTest {
 
     @Test
@@ -16,7 +16,7 @@ class LiveblogTest {
         assertEquals(Liveblog.Thema.NAHOST, Liveblog.thema("konflikt-Government of Iran|Government of Israel"))
         assertEquals(Liveblog.Thema.NAHOST, Liveblog.thema("wiki-Krieg in Israel und Gaza seit 2023"))
         assertEquals(Liveblog.Thema.NAHOST, Liveblog.thema("konflikt-Government of Israel|Hezbollah"))
-        // Aufstand in Belutschistan, andere Kriege und Themen der Lage haben keinen Blog
+        // Uprising in Balochistan, other wars and topics of the situation have no blog
         assertNull(Liveblog.thema("konflikt-Government of Iran|Jaish al-Adl"))
         assertNull(Liveblog.thema("konflikt-Government of Mali|JNIM"))
         assertNull(Liveblog.thema("lage-GEOPOLITIK"))
@@ -72,7 +72,7 @@ class LiveblogTest {
     fun zeitenAlsIso() {
         assertEquals(1796943301000L, Liveblog.iso("2026-12-10T22:55:01Z"))
         assertEquals(1796935608000L, Liveblog.iso("2026-12-10T20:46:48.000Z"))
-        // Versatz wird abgezogen
+        // Offset is subtracted
         assertEquals(1796943301000L, Liveblog.iso("2026-12-10T23:55:01+01:00"))
         assertEquals(0L, Liveblog.iso("1970-01-01T00:00:00Z"))
         assertEquals(1709208000000L, Liveblog.iso("2024-02-29T12:00:00Z"))
@@ -89,15 +89,15 @@ class LiveblogTest {
     @Test
     fun anrissBisHundertvierzigZeichen() {
         val satz = "Das ist ein Satz mit etwas Inhalt zur Lage."
-        // Mehrere Saetze: so viele ganze wie passen
+        // Several sentences: as many whole ones as fit
         val lang = (1..10).joinToString(" ") { satz }
         val a = Liveblog.anriss(lang)
         assertTrue(a.length <= Liveblog.ANRISS_ZEICHEN)
         assertTrue(a.endsWith("."))
         assertEquals(3, a.split(". ").size)
-        // Kurzer Text bleibt ganz, die Ueberschrift am Anfang wird nicht wiederholt
+        // Short text stays whole, the headline at the start is not repeated
         assertEquals("Kurz.", Liveblog.anriss("Titel Kurz.", "Titel"))
-        // Ein einziger langer Satz wird am letzten Wort geschnitten
+        // A single long sentence is cut at the last word
         val ein = (1..60).joinToString(" ") { "wort$it" }
         val b = Liveblog.anriss(ein)
         assertTrue(b.length <= Liveblog.ANRISS_ZEICHEN)
@@ -111,8 +111,8 @@ class LiveblogTest {
         assertEquals("Brjansk Drohne", Liveblog.bereinigen("Brjansk‌  ⁠Drohne"))
     }
 
-    // Alle Konflikte der gebuendelten UCDP-Daten: nur die Paare der beiden Dauerblogs haben eine Zuordnung, alle anderen Kriege keine.
-    // So faellt ein Zufallstreffer der Stichworte sofort auf.
+    // All conflicts of the bundled UCDP data: only the pairs of the two permanent blogs have an assignment, all other wars none.
+    // This way a chance keyword hit is noticed immediately.
     @Test
     fun alleKonfliktPaareDerDatenZugeordnet() {
         val datei = listOf("src/main/assets/globus/konflikte.json", "../app/src/main/assets/globus/konflikte.json").map { java.io.File(it) }.first { it.exists() }
@@ -159,7 +159,7 @@ class LiveblogTest {
         val l = Liveblog.guardianLesen(guardianFeed, jetzt)
         assertEquals(listOf("Ukraine live blog", "Aelterer Blog"), l.map { it.titel })
         assertEquals("https://www.theguardian.com/world/live/2026/dec/10/ukraine-blog", l[0].link)
-        // Zwei Tage spaeter ist keiner mehr aktuell
+        // Two days later none is current any more
         assertTrue(Liveblog.guardianLesen(guardianFeed, Liveblog.iso("2026-12-14T10:00:00Z")!!).isEmpty())
         assertTrue(Liveblog.guardianLesen("<html>kaputt</html>", jetzt).isEmpty())
     }
@@ -194,7 +194,7 @@ class LiveblogTest {
         assertTrue(Liveblog.istVerweis(Liveblog.cnbcLink()))
         assertTrue(Liveblog.istVerweis(Liveblog.guardian(Liveblog.Thema.NAHOST)))
         assertTrue(Liveblog.istVerweis(Liveblog.aljazeeraLink(Liveblog.Thema.NAHOST)))
-        // Quellen mit Verlauf (Uhrzeit, Ueberschrift) bekommen einen Quellenkopf mit Zeitleiste
+        // Sources with a timeline (time, headline) get a source header with a timeline
         assertTrue(!Liveblog.istVerweis(Liveblog.zdf(Liveblog.Thema.NAHOST)))
         assertTrue(!Liveblog.istVerweis(Liveblog.ntvBoerse()))
     }
@@ -205,7 +205,7 @@ class LiveblogTest {
         assertEquals(Liveblog.Thema.BOERSE, Liveblog.thema("lage-KONJUNKTUR"))
         assertEquals(Liveblog.Thema.BOERSE, Liveblog.thema("boerse-bewegungen"))
         assertEquals(Liveblog.Thema.ZINSTAG, Liveblog.thema("boerse-kalender"))
-        // Die uebrigen Themen der Lage haben keinen Blog
+        // The remaining topics of the situation have no blog
         for (k in listOf("lage-GEOPOLITIK", "lage-ROHSTOFFE", "lage-KLIMA", "lage-TECHNIK")) assertNull(k, Liveblog.thema(k))
     }
 
@@ -222,7 +222,7 @@ class LiveblogTest {
         val tag = Liveblog.guardianBoerse(Liveblog.Thema.BOERSE)
         val l = Liveblog.guardianLesen(businessFeed, jetzt, Regex(tag.muster))
         assertEquals(listOf("Business live: FTSE 100 and pound", "Fed live: rate decision"), l.map { it.titel })
-        // Am Zinstag steht der Blog zur Sitzung vor dem Tagesblog
+        // On interest rate day the blog on the meeting comes before the daily blog
         val zins = Liveblog.guardianBoerse(Liveblog.Thema.ZINSTAG)
         val z = Liveblog.guardianZusammen(listOf(Liveblog.guardianLesen(businessFeed, jetzt, Regex(zins.muster))), Regex(zins.bevorzugt))
         assertEquals(listOf("Fed live: rate decision", "Business live: FTSE 100 and pound"), z.map { it.titel })
@@ -265,7 +265,7 @@ class LiveblogTest {
         for ((teil, deutsch) in listOf(s.de to true, s.en to false)) {
             val url = app.tryfolio.market.Rss.googleSuche(ThemaNachrichten.anfrage(teil, ThemaNachrichten.TAGE_THEMA), deutsch)
             assertTrue(url.length < 600)
-            // Leerzeichen und Anfuehrungszeichen sind kodiert, nichts Rohes in der Adresse
+            // Spaces and quotes are encoded, nothing raw in the address
             assertTrue(url.none { it == ' ' || it == '"' })
         }
         assertTrue(app.tryfolio.market.Rss.googleSuche(ThemaNachrichten.anfrage(s.en, 7), false).contains("%22trade+war%22"))

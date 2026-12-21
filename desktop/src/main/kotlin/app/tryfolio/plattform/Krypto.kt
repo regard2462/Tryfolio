@@ -7,9 +7,9 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-// Verschluesselung der App-Sperre: AES-256-GCM (verschluesselt und erkennt jede Veraenderung) und PBKDF2 mit
-// HMAC-SHA256, um aus PIN oder Passwort einen Schluessel zu machen. Nur Java-Kryptografie, ohne weitere Bibliothek.
-// Gegenstueck auf Android unter demselben Namen; im Browser gibt es keins.
+// Encryption of the app lock: AES-256-GCM (encrypts and detects every change) and PBKDF2 with
+// HMAC-SHA256 to turn a PIN or password into a key. Java cryptography only, without any further library.
+// Counterpart on Android under the same name; there is none in the browser.
 object Krypto {
     val verfuegbar: Boolean = true
 
@@ -17,7 +17,7 @@ object Krypto {
 
     fun zufall(n: Int): ByteArray = ByteArray(n).also { zufallsquelle.nextBytes(it) }
 
-    // 32 Byte Schluessel aus geheimnis und salz mit runden Runden PBKDF2-HMAC-SHA256.
+    // 32-byte key from geheimnis and salz with runden rounds of PBKDF2-HMAC-SHA256.
     fun ableiten(geheimnis: String, salz: ByteArray, runden: Int): ByteArray {
         val spec = PBEKeySpec(geheimnis.toCharArray(), salz, runden, 256)
         try {
@@ -27,7 +27,7 @@ object Krypto {
         }
     }
 
-    // AES-256-GCM: 12 Byte zufaelliger Startwert, dahinter Chiffrat und Pruefsumme.
+    // AES-256-GCM: 12 bytes of random initialisation value, followed by ciphertext and checksum.
     fun verschluesseln(schluessel: ByteArray, klar: ByteArray): ByteArray {
         val iv = zufall(12)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -35,7 +35,7 @@ object Krypto {
         return iv + c.doFinal(klar)
     }
 
-    // Gegenstueck zu verschluesseln; null bei falschem Schluessel oder veraenderten Daten.
+    // Counterpart of verschluesseln; null with a wrong key or altered data.
     fun entschluesseln(schluessel: ByteArray, daten: ByteArray): ByteArray? = runCatching {
         if (daten.size < 12 + 16) return null
         val c = Cipher.getInstance("AES/GCM/NoPadding")

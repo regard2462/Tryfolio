@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 21: KGV und Nettomarge gegen die Gesamtgroessen (NVIDIA 4002), Logo nur zum passenden Namen (4004).
+// round 21: P/E and net margin against the totals (NVIDIA 4002), logo only for the matching name (4004).
 class Fassung081R21Test {
 
     private fun quartale(umsatz: Double, gewinn: Double) =
@@ -47,7 +47,7 @@ class Fassung081R21Test {
         val b = Runde20.abgleich(16.2, 3646e9, 151.0, 24e9, 120e9, 216e9, 55.6, false)
         assertNull(b.kgv)
         assertNull(b.marge)
-        // Boersenwert passt nicht zur Aktienzahl: er gilt selbst als falsch
+        // market cap does not fit the share count: it itself counts as wrong
         val c = Runde20.abgleich(16.2, 3646e9, 151.0, 5e9, 120e9, 216e9, 55.6, true)
         assertNull(c.kgv)
     }

@@ -2,20 +2,20 @@ package app.tryfolio.ui
 
 import kotlin.math.hypot
 
-// Startansicht der Vollbildansicht des Netzes: Die Ansicht zentriert die Box aus der Ausgangsfirma und den gewaehlten Nachbarn
-// (Kaesten und Kantenbeschriftungen, mit Rand). Die Skala passt die Box in die Flaeche, hoechstens 1, mindestens MINDEST. Passt die
-// Box bei MINDEST nicht, entfallen die am weitesten entfernten Nachbarn, bis sie passt (der Rest steht im ganzen Netz). Gewaehlt wird
-// die groesste Gruppe, bei der kein Kasten und keine Beschriftung des Netzes angeschnitten ist.
+// Start view of the full-screen view of the network: the view centres the box made of the starting company and the chosen neighbours
+// (boxes and edge labels, with margin). The scale fits the box into the area, at most 1, at least MINDEST. If the
+// box does not fit at MINDEST, the farthest neighbours are dropped until it fits (the rest is in the whole network). The
+// largest group is chosen for which no box and no label of the network is cut off.
 internal object NetzStart {
     class Kasten(val id: String, val x: Float, val y: Float, val b: Float, val h: Float, val start: Boolean)
 
-    // Beschriftung einer Kante zwischen zwei Knoten, Mitte x/y
+    // Label of an edge between two nodes, centre x/y
     class Beschriftung(val von: String, val nach: String, val x: Float, val y: Float, val b: Float, val h: Float)
 
-    // skala, dazu der Versatz der Zeichnung (links oben) in Pixeln
+    // skala, plus the offset of the drawing (top left) in pixels
     class Ansicht(val skala: Float, val versatzX: Float, val versatzY: Float)
 
-    // Kleinste Skala der Startansicht (darunter wuerde die Schrift zu klein)
+    // Smallest scale of the start view (below it the type would become too small)
     const val MINDEST = 0.45f
 
     private class Rahmen(val l: Float, val o: Float, val r: Float, val u: Float)
@@ -44,7 +44,7 @@ internal object NetzStart {
             return kaesten.count { teil(it.x, it.y, it.b, it.h) } + beschriftungen.count { teil(it.x, it.y, it.b, it.h) }
         }
         val nachbarn = kaesten.filter { it !== start }.sortedBy { hypot(it.x - start.x, it.y - start.y) }
-        // Ohne Anschnitt gewinnt die groesste Gruppe; geht das nirgends, die Gruppe mit den wenigsten angeschnittenen Teilen
+        // Without cropping the largest group wins; if that works nowhere, the group with the fewest cut-off parts
         var beste: Ansicht? = null
         var wenigste = Int.MAX_VALUE
         for (n in nachbarn.size downTo 0) {
@@ -56,7 +56,7 @@ internal object NetzStart {
             if (z == 0) return a
             if (z < wenigste) { wenigste = z; beste = a }
         }
-        // Auch ohne Nachbarn kein Bild ohne Anschnitt: die groesste Gruppe in lesbarer Groesse, sonst die Ausgangsfirma allein
+        // Even without neighbours no picture without cropping: the largest group at readable size, otherwise the starting company alone
         return beste ?: ansichtVon(box(listOf(start)), MINDEST)
     }
 }

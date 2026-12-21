@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Analysehaus gegen den eigenen 13F-Bestand: Richtung, Quartalszuordnung, Schwellen, Splits und der Abgleich Haus gegen Melder.
+// Analyst house against its own 13F holdings: direction, quarter assignment, thresholds, splits and the reconciliation of house against filer.
 class Fassung0712HausGegenlaufTest {
 
     private fun ms(s: String) = LocalDate.parse(s).toEpochDay() * 86_400_000L
@@ -19,7 +19,7 @@ class Fassung0712HausGegenlaufTest {
     private fun urteil(haus: String, tag: String, nach: String, von: String = "", aktion: String = "main") =
         Analystenbilanz.Urteil(haus, ms(tag), nach, von, aktion)
 
-    // 10 Mio. Stueck zu 100 Dollar: eine Position von einer Milliarde
+    // 10 million shares at 100 dollars: a position of one billion
     private fun aend(stichtag: String, vorher: Double, nachher: Double, kurs: Double = 100.0, kursVorher: Double = 100.0) =
         Aenderung(stichtag, vorher, nachher, kurs, kursVorher)
 
@@ -67,17 +67,17 @@ class Fassung0712HausGegenlaufTest {
     @Test
     fun folgendesQuartalZaehltAberNichtDasUebernaechste() {
         val u = listOf(urteil("Goldman Sachs", "2026-06-20", "Buy"))
-        // Q2 ist das selbe, Q3 das folgende Quartal, Q4 zaehlt nicht mehr
+        // Q2 is the same, Q3 the following quarter, Q4 no longer counts
         assertEquals(1, HausGegenlauf.faelle(u, best("Goldman Sachs", aend("2026-06-30", 10e6, 6e6)), jetzt).size)
         assertEquals(1, HausGegenlauf.faelle(u, best("Goldman Sachs", aend("2026-09-30", 10e6, 6e6)), jetzt).size)
         assertTrue(HausGegenlauf.faelle(u, best("Goldman Sachs", aend("2026-12-31", 10e6, 6e6)), jetzt).isEmpty())
-        // Vorquartal (Q1) zaehlt nicht
+        // Previous quarter (Q1) does not count
         assertTrue(HausGegenlauf.faelle(u, best("Goldman Sachs", aend("2026-03-31", 10e6, 6e6)), jetzt).isEmpty())
     }
 
     @Test
     fun einstufungNachDemLetztenGemeldetenQuartalSagtNichts() {
-        // Heute 07.12.2026: das Quartal Q4 ist nicht gemeldet. Die Einstufung vom November kann nicht beurteilt werden.
+        // Today 07.12.2026: quarter Q4 is not reported. The rating from November cannot be assessed.
         val u = listOf(urteil("Goldman Sachs", "2026-11-10", "Buy"))
         assertTrue(HausGegenlauf.faelle(u, best("Goldman Sachs", aend("2026-09-30", 10e6, 6e6)), jetzt).isEmpty())
     }
@@ -86,19 +86,19 @@ class Fassung0712HausGegenlaufTest {
     fun schwellenProzentBetragUndAusstieg() {
         val u = listOf(urteil("Morgan Stanley", "2026-08-12", "Overweight"))
         fun n(a: Aenderung) = HausGegenlauf.faelle(u, best("Morgan Stanley", a), jetzt)
-        // 19 % zu wenig, 20 % genug
+        // 19 % too little, 20 % enough
         assertTrue(n(aend("2026-09-30", 10e6, 8.1e6)).isEmpty())
         assertEquals(1, n(aend("2026-09-30", 10e6, 8e6)).size)
-        // Betrag unter 10 Mio. Dollar: 100 000 Stueck zu 50 Dollar = 5 Mio.
+        // Amount below 10 million dollars: 100 000 shares at 50 dollars = 5 million
         assertTrue(n(aend("2026-09-30", 100_000.0, 20_000.0, kurs = 50.0, kursVorher = 50.0)).isEmpty())
-        // ohne Kurs keine Aussage
+        // without a price no statement
         assertTrue(n(Aenderung("2026-09-30", 10e6, 5e6)).isEmpty())
-        // Ausstieg: minus 100 %
+        // Exit: minus 100 %
         val aus = n(aend("2026-09-30", 10e6, 0.0))
         assertEquals(1, aus.size)
         assertTrue(aus[0].ausgestiegen)
         assertEquals(-100.0, aus[0].prozent!!, 1e-9)
-        // in beiden Quartalen kein Bestand: keine Aussage
+        // no holdings in either quarter: no statement
         assertTrue(n(aend("2026-09-30", 0.0, 0.0)).isEmpty())
     }
 
@@ -110,13 +110,13 @@ class Fassung0712HausGegenlaufTest {
         assertEquals(1, zu.size)
         assertFalse(zu[0].kauft)
         assertEquals(40.0, zu[0].prozent!!, 1e-9)
-        // neuer Bestand ohne Prozentzahl
+        // new holding without a percentage
         val neu = n(aend("2026-09-30", 0.0, 5e6))
         assertEquals(1, neu.size)
         assertNull(neu[0].prozent)
-        // Verkaufen und ebenfalls verkleinert: kein Widerspruch
+        // Sell and also reduced: no contradiction
         assertTrue(n(aend("2026-09-30", 10e6, 5e6)).isEmpty())
-        // Zukauf unter 20 %: zu wenig
+        // Additional purchase below 20 %: too little
         assertTrue(n(aend("2026-09-30", 10e6, 11.5e6)).isEmpty())
     }
 
@@ -135,17 +135,17 @@ class Fassung0712HausGegenlaufTest {
 
     @Test
     fun bestaetigungZaehltAlsEmpfehlung() {
-        // main und reit tragen die Haltung, auch wenn Analystenbilanz.richtung fuer sie null liefert
+        // main and reit carry the stance, even if Analystenbilanz.richtung returns null for them
         val u = listOf(urteil("Wells Fargo", "2026-08-12", "Overweight", "Overweight", "main"), urteil("Wells Fargo", "2026-08-20", "Overweight", "Overweight", "reit"))
         val f = HausGegenlauf.faelle(u, best("Wells Fargo & Company/MN", aend("2026-09-30", 10e6, 5e6)), jetzt)
         assertEquals(1, f.size)
-        // die spaetere Bestaetigung ist die letzte im Lauf, beide gehoeren zum Lauf
+        // the later confirmation is the last in the run, both belong to the run
         assertEquals(2, HausGegenlauf.haltungen(u, jetzt).single().einstufungen.size)
     }
 
     @Test
     fun unterbrochenerLaufZaehltNurDenJuengsten() {
-        // Kaufen im Mai, Halten im Juli, wieder Kaufen im November: der Lauf besteht nur aus der Einstufung vom November
+        // Buy in May, hold in July, buy again in November: the run consists only of the rating from November
         val u = listOf(
             urteil("Jefferies", "2026-05-12", "Buy"), urteil("Jefferies", "2026-07-05", "Hold", "Buy", "down"),
             urteil("Jefferies", "2026-11-03", "Buy", "Hold", "up"),
@@ -158,7 +158,7 @@ class Fassung0712HausGegenlaufTest {
     @Test
     fun einstufungenAelterAlsEinHalbesJahrZaehlenNicht() {
         val u = listOf(urteil("Jefferies", "2026-05-01", "Buy"))
-        // 07.12. minus 183 Tage = 07.06.
+        // 07.12. minus 183 days = 07.06.
         assertTrue(HausGegenlauf.haltungen(u, jetzt).isEmpty())
     }
 
@@ -171,21 +171,21 @@ class Fassung0712HausGegenlaufTest {
     @Test
     fun splitImVergleichszeitraumBleibtDraussen() {
         val u = listOf(urteil("Goldman Sachs", "2026-08-12", "Buy"))
-        // Aktie geteilt 2:1 am 15.08.: aus 10 Mio. Stueck werden 20 Mio. (Zukauf), umgekehrt waere aus 10 Mio. 5 Mio. (Ruckwaerts 1:2)
+        // Stock split 2:1 on 15.08.: 10 million shares become 20 million (additional purchase), reversed 10 million would become 5 million (reverse 1:2)
         val split = ms("2026-08-15")
         assertTrue(HausGegenlauf.faelle(u, best("Goldman Sachs", aend("2026-09-30", 10e6, 4e6)), jetzt, listOf(split)).isEmpty())
-        // ohne Split im Zeitraum: Fall
+        // without a split in the period: case
         assertEquals(1, HausGegenlauf.faelle(u, best("Goldman Sachs", aend("2026-09-30", 10e6, 4e6)), jetzt, listOf(ms("2026-02-01"))).size)
     }
 
     @Test
     fun umgekehrterSplitOhneBekanntenSplitErkanntAmKurs() {
         val u = listOf(urteil("Goldman Sachs", "2026-08-12", "Buy"))
-        // Zusammenlegung 1:4: Stueckzahl viertel, Kurs vervierfacht, Wert der Position gleich
+        // Reverse split 1:4: share count a quarter, price quadrupled, value of the position the same
         val a = aend("2026-09-30", 40e6, 10e6, kurs = 400.0, kursVorher = 100.0)
         assertTrue(HausGegenlauf.splitVerdacht(a, emptyList()))
         assertTrue(HausGegenlauf.faelle(u, best("Goldman Sachs", a), jetzt).isEmpty())
-        // echter Abbau: Stueckzahl viertel, Kurs gleich
+        // genuine reduction: share count a quarter, price the same
         val echt = aend("2026-09-30", 40e6, 10e6, kurs = 100.0, kursVorher = 100.0)
         assertFalse(HausGegenlauf.splitVerdacht(echt, emptyList()))
         assertEquals(1, HausGegenlauf.faelle(u, best("Goldman Sachs", echt), jetzt).size)
@@ -227,7 +227,7 @@ class Fassung0712HausGegenlaufTest {
         assertEquals(1.25, HausGegenlauf.faktor(9), 0.0)
     }
 
-    // --- Abgleich Haus und Melder
+    // --- Reconciliation of house and filer
 
     @Test
     fun hausUndMelderGehoerenZusammen() {
@@ -269,7 +269,7 @@ class Fassung0712HausGegenlaufTest {
         assertEquals(HausListe.LISTE.size, HausListe.LISTE.map { it.cik }.toSet().size)
         val namen = HausListe.LISTE.flatMap { it.namen }
         assertEquals(namen.size, namen.toSet().size)
-        // jeder Name ist schon ein Namenskern
+        // every name is already a name core
         for (h in HausListe.LISTE) for (n in h.namen) assertEquals("$n in ${h.name}", n, AnalystenHalter.kern(n))
         assertNotNull(HausListe.nachCik("0000886982"))
     }

@@ -1,15 +1,15 @@
 package app.tryfolio.engine
 
-// [0.78] Regeln fuer den Aufbau von Blaettern: Massstab der Anteilsbalken, Verteilung von Feldern auf zwei Spalten,
-// Beschriftung von Kacheln und die gemeinsame Jahreszahl einer Legende.
+// [0.78] Rules for the layout of sheets: scale of share bars, distribution of fields over two columns,
+// labeling of tiles and the shared year of a legend.
 object Blattaufbau {
-    // Laenge eines Balkens, dessen Zahl ein Anteil in Prozent ist: Massstab 0 bis 100 %, unabhaengig vom groessten
-    // Eintrag der Liste (63,9 % fuellt knapp zwei Drittel).
+    // Length of a bar whose number is a share in percent: scale 0 to 100 %, independent of the largest
+    // entry in the list (63.9 % fills just under two thirds).
     fun balkenAnteil(prozent: Double): Float = if (prozent.isFinite()) (prozent / 100.0).coerceIn(0.0, 1.0).toFloat() else 0f
 
-    // Felder zeilenweise auf zwei Spalten: schmale Felder paarweise, ein breites Feld (langer Wert) allein in seiner Zeile.
-    // Ein breites Feld wartet, bis das offene schmale Feld seinen Nachbarn hat, damit keine halbe Zeile leer bleibt. Nur
-    // bei ungerader Zahl schmaler Felder steht das letzte allein. Liefert je Zeile die Nummern der Felder.
+    // Fields row by row over two columns: narrow fields in pairs, a wide field (long value) alone in its row.
+    // A wide field waits until the open narrow field has its neighbor, so that no half row stays empty. Only
+    // with an odd number of narrow fields does the last one stand alone. Returns the field numbers per row.
     fun feldZeilen(breit: List<Boolean>): List<List<Int>> {
         val aus = ArrayList<List<Int>>()
         var offen: Int? = null
@@ -31,12 +31,12 @@ object Blattaufbau {
         return aus
     }
 
-    // Beschriftung einer Kachel: die erste der Bezeichnungen (ganzer Name, dann Kuerzel), die ganz in die Kachel passt;
-    // -1, wenn keine passt. Nichts wird angeschnitten.
+    // Label of a tile: the first of the names (full name, then symbol) that fits entirely into the tile;
+    // -1 if none fits. Nothing is clipped.
     fun kachelName(breiten: List<Int>, platz: Int): Int = breiten.indexOfFirst { it in 1..platz }
 
-    // Jahr, das fuer alle Zeilen gleich ist und deshalb einmal statt in jeder Zeile steht; null, wenn keine Zeile ein Jahr
-    // zeigt oder die Jahre sich unterscheiden (dann bleibt das Jahr an der Zeile).
+    // Year that is the same for all rows and therefore appears once instead of in every row; null if no row shows a year
+    // or the years differ (then the year stays on the row).
     fun gemeinsamesJahr(jahre: List<Int?>): Int? {
         val mit = jahre.filterNotNull()
         if (mit.isEmpty() || mit.size != jahre.size) return null

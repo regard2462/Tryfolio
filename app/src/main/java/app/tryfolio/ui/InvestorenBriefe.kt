@@ -49,11 +49,11 @@ import app.tryfolio.market.SecInsider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Was Investoren schreiben (5.92): Auszuege aus Briefen von Fondsmanagern zu einer Aktie mit Richtung und Einordnung
-// des Eigeninteresses (Position laut 13F, Grossaktionaersmeldung oder eigener Angabe, passt die Aussage dazu, Art des
-// Absenders, Werbung). Oben eine Zusammenfassung. Ohne Fundstelle erscheint bei US-Aktien nur der Link zur Suche auf
-// hfbestideas.com und der Hinweis auf das SEC-Feld, sonst nichts. Antippen von ‚Mehr aus dem Brief‘ zeigt die
-// Textstelle aus dem gespeicherten Brief.
+// What investors write (5.92): excerpts from fund managers' letters on a stock with direction and assessment of
+// self-interest (position per 13F, major shareholder filing or own statement, whether the statement fits it, type of
+// sender, promotion). A summary at the top. Without a match, US stocks only get the link to the search on
+// hfbestideas.com and the note about the SEC field, otherwise nothing. Tapping ‚Mehr aus dem Brief‘ (more from the letter) shows the
+// passage from the stored letter.
 
 private fun quartalAus(stichtag: String): String =
     runCatching { java.time.LocalDate.parse(stichtag.take(10)) }.getOrNull()?.let { "Q${(it.monthValue - 1) / 3 + 1} ${it.year}" } ?: stichtag
@@ -66,20 +66,20 @@ private fun f13(w: Investoren.Wandel?): Investorenbriefe.F13 = when (w) {
     else -> Investorenbriefe.F13.HAELT
 }
 
-// Domain fuer die Quellenzeile: „givernycapital.com“.
+// Domain for the source line: „givernycapital.com“.
 private val DOMAIN_MUSTER = Regex("^https?://(?:www\\.|info\\.)?([^/:?#]+)")
 
 private fun domain(link: String): String =
     DOMAIN_MUSTER.find(link)?.groupValues?.get(1) ?: link
 
-// So viele Berichte zeigt die Tabelle, der Rest steht hinter dem Listen-Pfeil.
+// This many reports the table shows, the rest is behind the list arrow.
 private const val ANZAHL_ZEILEN = 8
 
 private class Zeile(val f: Investorenbriefe.Fundstelle, val e: Investorenbriefe.Einordnung, val stand13f: String)
 
-// Lader der Karte: holt die Briefe, sucht die Fundstellen und rechnet die Zeilen einmal (alles im Merker der Seite) und gibt
-// sie als Modell an die LazyColumn der Seite (investorenBriefeAbschnitt): je Brief ein Eintrag. Zeichnet selbst nichts;
-// Info und Textstelle stehen in InvestorenBriefeDialoge.
+// Loader of the card: fetches the letters, searches for the matches and computes the rows once (all in the page's memo) and passes
+// them as a model to the page's LazyColumn (investorenBriefeAbschnitt): one entry per letter. Draws nothing itself;
+// info and passage are in InvestorenBriefeDialoge.
 @Composable
 internal fun InvestorenBriefeKarte(state: AppState, symbol: String, name: String, usWert: Boolean, onOpenRoute: (String) -> Unit, merker: SeitenMerker) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -89,7 +89,7 @@ internal fun InvestorenBriefeKarte(state: AppState, symbol: String, name: String
     var eigene by gemerkt<List<Investorenbriefe.Fundstelle>?>(merker, "briefe/eigene") { null }
     var briefe by gemerkt<List<Investorenbriefe.Brief>>(merker, "briefe/briefe") { emptyList() }
     var sec by gemerkt<List<Investorenbriefe.Fundstelle>>(merker, "briefe/sec") { emptyList() }
-    // Fuer welchen Namen die Fundstellen gesucht sind: Beim Zurueckscrollen wird nichts neu gesucht
+    // For which name the matches were searched: nothing is searched again when scrolling back
     var eigeneFuer by gemerkt<String?>(merker, "briefe/eigeneFuer") { null }
     var secFuer by gemerkt<String?>(merker, "briefe/secFuer") { null }
     val alleZustand = merker.zustand("briefe/alle") { false }
@@ -104,13 +104,13 @@ internal fun InvestorenBriefeKarte(state: AppState, symbol: String, name: String
         suspend fun suchen(briefe: List<Investorenbriefe.Brief>) = withContext(Investorenbriefe.rechnen) {
             briefe.mapNotNull { b -> runCatching { Investorenbriefe.fundstelleGemerkt(b, suche, Investorenbriefe.anzeigeName(b)) }.getOrNull() }
         }
-        // Erst der Stand auf dem Geraet, dann faellige Briefe nachholen
+        // First the state on the device, then fetch due letters
         val vorhanden = state.investorenbriefe(netz = false)
         if (vorhanden.isNotEmpty()) {
             briefe = vorhanden
             eigene = suchen(vorhanden)
         }
-        // Auch bei einem Fehler des Abrufs gilt die Karte danach als geladen, damit die Übersicht nicht dauerhaft ein Gerüst bleibt
+        // Even on a fetch error the card counts as loaded afterwards, so the overview does not remain a scaffold permanently
         val geladen = runCatching { state.investorenbriefe() }.getOrNull()
         if (geladen != null) {
             briefe = geladen
@@ -142,7 +142,7 @@ internal fun InvestorenBriefeKarte(state: AppState, symbol: String, name: String
                 eintrag == null -> Investorenbriefe.F13.KEINE
                 else -> f13(eintrag.wandel)
             }
-            // Grossaktionaer: der erste Teil des Absendernamens steht in einer Meldung nach 13D/13G
+            // Major shareholder: the first part of the sender's name appears in a filing under 13D/13G
             val kern = (a?.name ?: f.name).substringBefore(" (").substringBefore(",").split(' ').first().lowercase()
             val schedule13 = kern.length >= 4 && halter.any { it.name.lowercase().contains(kern) }
             val firma = a != null && (basis in a.kuerzel || basis.substringBefore('.') in a.kuerzel)
@@ -157,7 +157,7 @@ internal fun InvestorenBriefeKarte(state: AppState, symbol: String, name: String
     val alle = alleZustand.value
     val wahl = wahlZustand.value
     val secOhneKennung = SecInsider.kennung(settings.secKontakt) == null
-    // Die Zahlen der Übersicht zählen erst, wenn Geräte-Stand, Abruf und SEC-Berichte da sind: dieselbe Datenmenge wie die Liste
+    // The overview's numbers only count once device state, fetch and SEC reports are there: the same data set as the list
     val laedt = eigeneFuer != name || (mitSec && secFuer != "$name|$mitSec")
     val modell = remember(zeilen, alle, wahl, usWert, secOhneKennung, symbol, laedt) {
         briefeModell(merker, zeilen, alle, wahl, usWert, secOhneKennung, symbol, uri, onOpenRoute, alleZustand, wahlZustand, geoeffnet, info, offen, laedt)
@@ -165,7 +165,7 @@ internal fun InvestorenBriefeKarte(state: AppState, symbol: String, name: String
     ModellMelden(merker, "briefe", modell)
 }
 
-// Die Briefe als Eintraege der LazyColumn: Kopf, Uebersicht, je Brief ein Eintrag, Pfeil und Fuss.
+// The letters as entries of the LazyColumn: header, overview, one entry per letter, arrow and footer.
 internal fun LazyListScope.investorenBriefeAbschnitt(merker: SeitenMerker) {
     listenAbschnitt(merker, "briefe")
 }
@@ -191,12 +191,12 @@ private fun briefeModell(
         val sicht = Investorenbriefe.auswahl(zeilen, wahl) { it.f.richtung }
         val deutsch = app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE
         val benutzt = HashSet<String>()
-        // Bis zwei Briefe mehr als die Grenze stehen alle da; sonst nennt „Mehr“, welche Richtungen dahinter liegen
+        // Up to two letters more than the limit are all shown; otherwise „Mehr“ names which directions lie behind it
         val sichtbar = if (sicht.size <= ANZAHL_ZEILEN + 2) sicht.size else ANZAHL_ZEILEN
         (if (alle) sicht else sicht.take(sichtbar)).forEachIndexed { i, zl ->
             val f = zl.f
             val schluessel = f.absender + "|" + f.name + "|" + f.link
-            // Gleiche Briefe (selten) bekommen eine eigene Kennung, damit die Eintraege der Liste eindeutig bleiben
+            // Identical letters (rare) get their own id so the list entries stay unique
             val kennung = if (benutzt.add(schluessel)) "b-$schluessel" else "b-$schluessel#$i"
             rows.add(ZeilenDaten(kennung) { BriefZeile(zl, i > 0, schluessel in geoeffnet.value, deutsch, uri, { geoeffnet.value = if (schluessel in geoeffnet.value) geoeffnet.value - schluessel else geoeffnet.value + schluessel }) { offen.value = zl } })
         }
@@ -207,7 +207,7 @@ private fun briefeModell(
             rows.add(ZeilenDaten("mehr") { ListenPfeil(alleZustand.value, label = if (alleZustand.value) null else beschriftung) { alleZustand.value = !alleZustand.value } })
         }
     }
-    // Suche auf einer Sammelseite nur als Link, dazu der Hinweis auf das SEC-Feld
+    // Search on an aggregator page only as a link, plus the note about the SEC field
     rows.add(ZeilenDaten("fuss") {
         Column {
             if (usWert) {
@@ -224,7 +224,7 @@ private fun briefeModell(
     })
     return ListenModell(
         titel = "", gross = true, kern = null, zeilen = rows, immerOffen = true,
-        // Kopf wie SectionHeader, Antippen der Ueberschrift erklaert
+        // Header like SectionHeader, tapping the heading explains
         kopf = {
             Row(
                 Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { info.value = true }
@@ -237,7 +237,7 @@ private fun briefeModell(
     )
 }
 
-// Ein Brief: Name, Quartal, Richtung, Pfeil; alles Weitere erst nach dem Aufklappen. Der Zustand liegt im Merker der Seite.
+// One letter: name, quarter, direction, arrow; everything else only after expanding. The state lives in the page's memo.
 @Composable
 private fun BriefZeile(zl: Zeile, mitLinie: Boolean, auf: Boolean, deutsch: Boolean, uri: androidx.compose.ui.platform.UriHandler, umschalten: () -> Unit, mehrAusBrief: () -> Unit) {
     val signal = LocalSignal.current
@@ -268,7 +268,7 @@ private fun BriefZeile(zl: Zeile, mitLinie: Boolean, auf: Boolean, deutsch: Bool
                 MitBlende(f.gekuerzt, Modifier.padding(top = 4.dp, bottom = 4.dp)) {
                     Text(if (deutsch) "„${f.auszug}“" else "“${f.auszug}”", style = MaterialTheme.typography.bodyMedium)
                 }
-                // Einordnung: Position, Passung, Werbung
+                // Assessment: position, fit, promotion
                 e.belege.forEach { b ->
                     Text(S.ibBeleg(b.name, zl.stand13f), style = MaterialTheme.typography.bodySmall, color = grau)
                 }
@@ -277,7 +277,7 @@ private fun BriefZeile(zl: Zeile, mitLinie: Boolean, auf: Boolean, deutsch: Bool
                 }
                 if (e.werbung) Text(S.ibWerbung, style = MaterialTheme.typography.bodySmall, color = signal.warn)
             }
-            // Die ganze Textstelle aus dem gespeicherten Brief, im Blatt
+            // The whole passage from the stored letter, in the sheet
             if (!f.sec) {
                 Text(
                     S.ibMehrBrief, style = MaterialTheme.typography.bodySmall, color = signal.link,
@@ -289,7 +289,7 @@ private fun BriefZeile(zl: Zeile, mitLinie: Boolean, auf: Boolean, deutsch: Bool
     }
 }
 
-// Info und Textstelle der Karte, ausserhalb der Liste: Sie bleiben, auch wenn die Eintraege aus dem Bild rollen.
+// Info and passage of the card, outside the list: they stay even when the entries scroll out of view.
 @Composable
 internal fun InvestorenBriefeDialoge(merker: SeitenMerker) {
     var info by merker.zustand("briefe/info") { false }
@@ -309,7 +309,7 @@ internal fun InvestorenBriefeDialoge(merker: SeitenMerker) {
         )
     }
 
-    // Blatt mit der ganzen Textstelle zur Aktie aus dem gespeicherten Brief; ohne gespeicherten Text bleibt der Auszug
+    // Sheet with the whole passage on the stock from the stored letter; without stored text the excerpt remains
     offen?.let { zl ->
         val text = briefe.firstOrNull { it.absender == zl.f.absender && it.link == zl.f.link }?.text
         val stelle = text?.let { Investorenbriefe.umfeldStueck(it, zl.f.auszug) } ?: Investorenbriefe.Stueck(zl.f.auszug, zl.f.gekuerzt)
@@ -328,7 +328,7 @@ internal fun InvestorenBriefeDialoge(merker: SeitenMerker) {
     }
 }
 
-// Platz der Übersicht, solange die Briefe noch laden: gleiche Höhe wie Balken und Zahlenzeile, damit nichts springt
+// Place of the overview while the letters are still loading: same height as bar and number row, so nothing jumps
 @Composable
 private fun UebersichtGeruest() {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp)) {
@@ -337,8 +337,8 @@ private fun UebersichtGeruest() {
     }
 }
 
-// Geteilter Balken mit den Anzahlen positiv, neutral, negativ; ein Tipp auf einen Abschnitt waehlt diese Berichte,
-// ein zweiter hebt die Auswahl auf. Die Zahl steht direkt am Abschnitt.
+// Split bar with the counts positive, neutral, negative; a tap on a segment selects these reports,
+// a second one clears the selection. The number is directly on the segment.
 @Composable
 private fun RichtungsUebersicht(z: Investorenbriefe.Richtungen, wahl: Int?, onWahl: (Int) -> Unit) {
     val signal = LocalSignal.current

@@ -1,13 +1,13 @@
 package app.tryfolio.engine
 
-// Vierer-Indikator nach Gebert (0.78): einmal im Monat vier Fragen, je Ja ein Punkt.
-// 1. Zins: Die letzte Aenderung des EZB-Einlagesatzes war eine Senkung.
-// 2. Inflation: Die Jahresrate im Euroraum (HVPI) liegt unter der des Vorjahresmonats.
-// 3. Dollar: Der Dollar steht zum Euro hoeher als vor einem Jahr (ein Euro kostet weniger Dollar).
-// 4. Saison: Der Monat liegt zwischen November und April.
-// Ab drei Ja gilt „investiert“, ab drei Nein „nicht investiert“, bei zwei zu zwei bleibt das letzte Signal.
-// Stichtag ist der erste Tag des Monats; fuer die Inflation zaehlt der juengste Monat davor, der in der Reihe steht.
-// Alle Tage als Tagesnummer seit 1970.
+// Four-factor indicator after Gebert (0.78): four questions once a month, one point per yes.
+// 1. Rate: the last change of the ECB deposit rate was a cut.
+// 2. Inflation: the annual rate in the euro area (HICP) is below that of the same month of the previous year.
+// 3. Dollar: the dollar is stronger against the euro than a year ago (one euro costs fewer dollars).
+// 4. Season: the month is between November and April.
+// From three yes „investiert“ (invested) applies, from three no „nicht investiert“ (not invested), at two to two the last signal stays.
+// The reference date is the first day of the month; for inflation the latest month before it that is in the series counts.
+// All days as day numbers since 1970.
 object Vierer {
 
     const val ZINS = "zins"
@@ -15,15 +15,15 @@ object Vierer {
     const val DOLLAR = "dollar"
     const val SAISON = "saison"
 
-    // Einlagesatz der EZB je Tag (dieselbe Reihe wie der Zins des Verrechnungskontos), ab 2015 fuer die Richtung
-    // der letzten Aenderung auch in frueheren Monaten.
+    // ECB deposit rate per day (the same series as the interest of the settlement account), from 2015 for the direction
+    // of the last change also in earlier months.
     const val ZINS_ADRESSE = "https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?startPeriod=2015-01-01&format=csvdata&detail=dataonly"
     const val EURUSD = "EURUSD=X"
     const val EZB_SEITE = "https://data.ecb.europa.eu"
 
     private const val TAG = 86_400_000L
 
-    // Tagesnummer des ersten Tags eines Monats (monat 1 bis 12).
+    // Day number of the first day of a month (monat 1 to 12).
     fun monatsTag(jahr: Int, monat: Int): Long {
         val y = if (monat <= 2) jahr - 1 else jahr
         val era = Math.floorDiv(y, 400)
@@ -33,7 +33,7 @@ object Vierer {
         return era * 146_097L + doe - 719_468L
     }
 
-    // Tagesnummer aus „2019-09-18“; null bei anderem Format.
+    // Day number from „2019-09-18“; null for a different format.
     fun tagLesen(text: String): Long? {
         val t = text.trim().split('-')
         if (t.size != 3) return null
@@ -43,8 +43,8 @@ object Vierer {
         return monatsTag(j, m) + d - 1
     }
 
-    // Stufen des Einlagesatzes aus der CSV der EZB (Spalten TIME_PERIOD und OBS_VALUE): der erste Wert und jeder Tag,
-    // an dem sich der Satz aendert, aelteste zuerst.
+    // Steps of the deposit rate from the ECB's CSV (columns TIME_PERIOD and OBS_VALUE): the first value and every day
+    // on which the rate changes, oldest first.
     fun zinsLesen(csv: String): List<Pair<Long, Double>> {
         val zeilen = csv.lines().filter { it.isNotBlank() }
         if (zeilen.size < 2) return emptyList()
@@ -63,7 +63,7 @@ object Vierer {
         return aus
     }
 
-    // Kurzform zum Speichern: je Zeile „Schluessel,Wert“.
+    // Short form for storing: per line „Schluessel,Wert“.
     fun stufenText(stufen: List<Pair<Long, Double>>): String = stufen.joinToString("\n") { "${it.first},${it.second}" }
 
     fun stufenLesen(text: String): List<Pair<Long, Double>> = text.lines().mapNotNull { z ->
@@ -75,7 +75,7 @@ object Vierer {
 
     fun indexText(monate: List<Kaufkraft.Monat>): String = monate.joinToString("\n") { "${it.m},${it.w}" }
 
-    // Preisindex je Monat, Schluessel Jahr mal zwoelf plus Monat minus eins.
+    // Price index per month, key year times twelve plus month minus one.
     fun indexLesen(text: String): Map<Int, Double> = text.lines().mapNotNull { z ->
         val f = z.split(',')
         val m = f.getOrNull(0)?.trim()?.split('-')?.takeIf { it.size == 2 } ?: return@mapNotNull null
@@ -87,15 +87,15 @@ object Vierer {
 
     fun index(monate: List<Kaufkraft.Monat>): Map<Int, Double> = indexLesen(indexText(monate))
 
-    // Eine Frage mit Antwort. wert und vergleich: Zins nach und vor der Aenderung in Prozent, Jahresrate der Inflation
-    // jetzt und im Vorjahresmonat in Prozent, Dollar je Euro jetzt und vor einem Jahr, bei der Saison der Monat.
-    // stand: Tag der Zinsaenderung, erster Tag des Inflationsmonats, Tag des Wechselkurses, Stichtag.
+    // A question with answer. wert and vergleich: rate after and before the change in percent, annual rate of inflation
+    // now and in the same month of the previous year in percent, dollars per euro now and a year ago, for the season the month.
+    // stand: day of the rate change, first day of the inflation month, day of the exchange rate, reference date.
     data class Frage(val schluessel: String, val ja: Boolean, val wert: Double, val vergleich: Double, val stand: Long)
 
     enum class Signal { INVESTIERT, NICHT_INVESTIERT }
 
-    // Ergebnis fuer einen Monat. signal: null, solange es bei zwei zu zwei kein frueheres Signal gibt. seitJahr und
-    // seitMonat: Monat, in dem das Signal zuletzt gewechselt hat (0 ohne Signal).
+    // Result for a month. signal: null as long as there is no earlier signal at two to two. seitJahr and
+    // seitMonat: month in which the signal last changed (0 without signal).
     data class Ergebnis(
         val jahr: Int, val monat: Int, val fragen: List<Frage>, val signal: Signal?, val seitJahr: Int, val seitMonat: Int,
     ) {
@@ -103,14 +103,14 @@ object Vierer {
         val uebernommen: Boolean get() = ja == 2
     }
 
-    // Signal aus der Zahl der Ja: ab drei investiert, hoechstens eins nicht investiert, bei zwei das bisherige.
+    // Signal from the number of yes: from three invested, at most one not invested, at two the previous one.
     fun signal(ja: Int, bisher: Signal?): Signal? = when {
         ja >= 3 -> Signal.INVESTIERT
         ja <= 1 -> Signal.NICHT_INVESTIERT
         else -> bisher
     }
 
-    // Letzter Kurs bis zum Tag, hoechstens zehn Tage alt.
+    // Last price up to the day, at most ten days old.
     private fun kursBis(kurse: List<Pair<Long, Double>>, tag: Long): Pair<Long, Double>? {
         var lo = 0
         var hi = kurse.size - 1
@@ -122,7 +122,7 @@ object Vierer {
         return kurse.getOrNull(treffer)?.takeIf { tag - it.first <= 10 && it.second > 0 }
     }
 
-    // Die vier Fragen fuer einen Monat; null, wenn eine Groesse fehlt.
+    // The four questions for a month; null if a quantity is missing.
     fun fragen(jahr: Int, monat: Int, stufen: List<Pair<Long, Double>>, index: Map<Int, Double>, kurse: List<Pair<Long, Double>>): List<Frage>? {
         val tag = monatsTag(jahr, monat)
         val i = stufen.indexOfLast { it.first <= tag }
@@ -140,12 +140,12 @@ object Vierer {
         return listOf(zins, inflation, dollar, saison)
     }
 
-    // Wie viele Monate zurueck das letzte klare Signal gesucht wird.
+    // How many months back the last clear signal is searched.
     const val RUECKBLICK = 180
 
-    // Ergebnis fuer den Monat des Tags heute. stufen: Stufen des Einlagesatzes, index: Preisindex je Monat,
-    // kurse: Dollar je Euro als (Tag, Schluss), aelteste zuerst. Die Monate davor liefern das Signal, das bei zwei zu
-    // zwei weiter gilt; Monate ohne vollstaendige Daten aendern nichts. Null, wenn fuer den laufenden Monat etwas fehlt.
+    // Result for the month of the day heute. stufen: steps of the deposit rate, index: price index per month,
+    // kurse: dollars per euro as (day, close), oldest first. The months before supply the signal that continues to apply at two to
+    // two; months without complete data change nothing. Null if something is missing for the current month.
     fun rechnen(stufen: List<Pair<Long, Double>>, index: Map<Int, Double>, kurse: List<Pair<Long, Double>>, heute: Long): Ergebnis? {
         val (j, m) = Fruehwarnung.jahrMonat(heute * TAG)
         val ende = j * 12 + m - 1

@@ -5,25 +5,25 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.pow
 
-// Kompakte Dividendenangaben fuer Finanzen (Aktien) und Kennzahlen (ETFs) (5.97)
+// Compact dividend data for financials (stocks) and metrics (ETFs) (5.97)
 object DividendenUeberblick {
     data class Werte(
-        val rendite: Double?,            // Dividendenrendite in %
-        val jeAktieEuro: Double?,        // Summe der Ex-Tage der letzten 12 Monate je Aktie in EUR
-        val wachstum: Double?,           // Wachstum pro Jahr in % (aus Analysis.dividends(...).growth)
-        val quote: Double?,              // Ausschuettungsquote in %
+        val rendite: Double?,            // Dividend yield in %
+        val jeAktieEuro: Double?,        // Sum of the ex-dates of the last 12 months per share in EUR
+        val wachstum: Double?,           // Growth per year in % (from Analysis.dividends(...).growth)
+        val quote: Double?,              // Payout ratio in %
         val naechsterExTag: Long?,       // ms
         val naechsteZahlung: Long?,      // ms
-        val jahre: List<Pair<Int, Double>>, // volle Kalenderjahre (ohne das laufende), hoechstens die letzten 8, aufsteigend, EUR je Aktie
-        val jahreErhoeht: Int = 0,       // volle Jahre in Folge, in denen die Jahressumme gestiegen ist (0.76)
-        val wachstum5: Double? = null,   // Wachstum pro Jahr ueber genau fuenf volle Jahre in % (0.76)
-        val kauftag: Long? = null,       // letzter Handelstag vor dem naechsten Ex-Tag in ms (0.76)
-        val letzterExTag: Long? = null,  // juengster Ex-Tag der Historie in ms, wenn kein kuenftiger bekannt ist (Runde 8b)
-        val laufend: Pair<Int, Double>? = null, // Summe des laufenden Jahres bis heute (Jahr, EUR je Aktie), null ohne Zahlung in diesem Jahr (Runde 26)
+        val jahre: List<Pair<Int, Double>>, // full calendar years (without the current one), at most the last 8, ascending, EUR per share
+        val jahreErhoeht: Int = 0,       // full years in a row in which the annual sum has risen (0.76)
+        val wachstum5: Double? = null,   // Growth per year over exactly five full years in % (0.76)
+        val kauftag: Long? = null,       // last trading day before the next ex-date in ms (0.76)
+        val letzterExTag: Long? = null,  // most recent ex-date of the history in ms if no future one is known (round 8b)
+        val laufend: Pair<Int, Double>? = null, // Sum of the current year to date (year, EUR per share), null without a payment this year (round 26)
     )
 
-    // Volle Jahre in Folge mit hoeherer Jahressumme als im Jahr davor, vom juengsten volle Jahr rueckwaerts. Luecken
-    // im Kalender oder gleiche Summen beenden die Folge. full: volle Jahre aufsteigend.
+    // Full years in a row with a higher annual sum than the year before, backwards from the most recent full year. Gaps
+    // in the calendar or equal sums end the streak. full: full years ascending.
     fun jahreInFolge(full: List<Pair<Int, Double>>): Int {
         var n = 0
         for (i in full.indices.reversed()) {
@@ -35,9 +35,9 @@ object DividendenUeberblick {
         return n
     }
 
-    // [0.90] Sonderdividenden: eine Zahlung, die mehr als doppelt so hoch ist wie der Mittelwert (Median) der uebrigen Zahlungen der zwei Jahre davor
-    // und danach, bei mindestens drei solchen Nachbarn. Sie zaehlt nicht als Erhoehung oder Senkung der laufenden Dividende (Costco: 15 $ neben 1 $).
-    // Bei einer einzigen Zahlung im Jahr (Jahresdividende) faellt nur eine Zahlung auf, die ueber das Doppelte des Medians der Nachbarjahre springt.
+    // [0.90] Special dividends: a payment more than twice as high as the middle value (median) of the other payments of the two years before
+    // and after, with at least three such neighbors. It does not count as an increase or cut of the regular dividend (Costco: 15 $ next to 1 $).
+    // With a single payment per year (annual dividend) only a payment that jumps above twice the median of the neighboring years stands out.
     fun ohneSonder(events: List<MarketApi.DividendEvent>): List<MarketApi.DividendEvent> {
         if (events.size < 4) return events
         val zwei = 2 * 365L * 86_400_000L
@@ -49,16 +49,16 @@ object DividendenUeberblick {
         }
     }
 
-    // Jahre ohne Zahlung zwischen dem ersten und dem letzten Jahr der Reihe stehen mit 0 da (Aussetzer wie 2020 und 2021 bleiben
-    // auf der Zeitachse sichtbar). Aufsteigende volle Jahre rein, aufsteigende volle Jahre raus.
+    // Years without a payment between the first and last year of the series are listed with 0 (suspensions like 2020 and 2021 stay
+    // visible on the time axis). Ascending full years in, ascending full years out.
     fun mitNulljahren(jahre: List<Pair<Int, Double>>): List<Pair<Int, Double>> {
         if (jahre.size < 2) return jahre
         val je = jahre.associate { it.first to it.second }
         return (jahre.first().first..jahre.last().first).map { it to (je[it] ?: 0.0) }
     }
 
-    // Jahr einer einmaligen Spitze (Sonderdividende): ein Jahr weit ueber dem Mittel der anderen (Median mal 2,5), aber nicht, wenn die
-    // Reihe stetig und stark steigt (die letzten drei Schritte je um mindestens 25 %, etwa 0,10, 0,20, 0,40, 0,80, 1,60). Mindestens vier Jahre.
+    // Year of a one-off spike (special dividend): a year far above the middle of the others (median times 2.5), but not if the
+    // series rises steadily and strongly (the last three steps each by at least 25 %, e.g. 0,10, 0,20, 0,40, 0,80, 1,60). At least four years.
     fun spitzenJahr(jahre: List<Pair<Int, Double>>): Int? {
         if (jahre.size < 4) return null
         val spitze = jahre.maxByOrNull { it.second } ?: return null
@@ -70,15 +70,15 @@ object DividendenUeberblick {
         return if (stetig) null else spitze.first
     }
 
-    // Erhoehung einer angekuendigten Dividende gegen die letzte davor in Prozent; null bei gleicher oder kleinerer
-    // Zahlung (Schwelle 0,5 %) oder ohne frueheren Ex-Tag in der Historie.
+    // Increase of an announced dividend against the last one before it in percent; null for an equal or smaller
+    // payment (threshold 0.5 %) or without an earlier ex-date in the history.
     fun erhoehung(betrag: Double, exMs: Long, historie: List<MarketApi.DividendEvent>): Double? {
         val davor = historie.filter { it.exDate < exMs - 5 * 86_400_000L && it.amount > 0 }.maxByOrNull { it.exDate } ?: return null
         if (betrag <= davor.amount * 1.005) return null
         return (betrag / davor.amount - 1.0) * 100.0
     }
 
-    // Wachstum pro Jahr der letzten fuenf Intervalle (sechs volle Jahre in Folge); sonst null
+    // Growth per year of the last five intervals (six full years in a row); otherwise null
     fun wachstumFuenf(full: List<Pair<Int, Double>>): Double? {
         val w = full.takeLast(6)
         if (w.size < 6 || w.last().first - w.first().first != 5 || w.first().second <= 0 || w.last().second <= 0) return null
@@ -91,20 +91,20 @@ object DividendenUeberblick {
         jeAktieProfilEuro: Double = 0.0, land: String = "US",
     ): Werte? {
         val d = Analysis.dividends(events, now, zone)
-        // Ohne Zahlungen in der Historie die jaehrliche Dividende laut Profil (in EUR umgerechnet)
+        // Without payments in the history, the annual dividend per the profile (converted to EUR)
         val jeAktieEuro = d.trailing.takeIf { it > 0 } ?: jeAktieProfilEuro.takeIf { it > 0 }
-        // Stammt der Betrag aus der Historie, gehoert die Rendite zu diesem Betrag (nicht zur trailing-Rendite der Quelle, die einen
-        // anderen Zeitraum meint, Runde 8b, 977)
+        // If the amount comes from the history, the yield belongs to this amount (not to the source's trailing yield, which means a
+        // different period, round 8b, 977)
         val rendite = when {
             d.trailing > 0 && kursEuro > 0 -> d.trailing / kursEuro * 100.0
             renditeProfil > 0 -> renditeProfil
             jeAktieEuro != null && kursEuro > 0 -> jeAktieEuro / kursEuro * 100.0
             else -> null
         }
-        // Ohne Zahlung und ohne Rendite im Profil gibt es keinen Abschnitt
+        // Without a payment and without a yield in the profile there is no section
         if (jeAktieEuro == null && rendite == null) return null
         val laufendesJahr = Instant.ofEpochMilli(now).atZone(zone).year
-        // [0.90] Erhoehungen und das Wachstum zaehlen ohne Sonderdividenden; die Balken und die Summe der zwoelf Monate zeigen alle Zahlungen
+        // [0.90] Increases and growth count without special dividends; the bars and the sum of the twelve months show all payments
         val volle = Analysis.dividends(ohneSonder(events), now, zone).byYear.filter { it.first < laufendesJahr }
         val naechster = exTag.takeIf { it > now - 86_400_000L }
         return Werte(
@@ -123,6 +123,6 @@ object DividendenUeberblick {
         )
     }
 
-    // Jaehrlicher Bruttoertrag eines Bestands in EUR, vor Steuer
+    // Annual gross income of a holding in EUR, before tax
     fun jahresErtrag(jeAktieEuro: Double, stueck: Double): Double = jeAktieEuro * stueck
 }

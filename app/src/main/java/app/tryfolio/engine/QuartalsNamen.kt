@@ -2,12 +2,12 @@ package app.tryfolio.engine
 
 import java.util.Locale
 
-// Deutsche Namen für Segmente, Regionen und Betriebskennzahlen aus dem 10-Q (08.12.2026). Die Namen stammen aus den englischen XBRL-Gliedern
-// ("UnitedStatesMember", "OtherInternationalMember"). Länder und Regionen laufen über die Länderbezeichnungen der App, häufige Geschäftsbereiche
-// über eine kleine Tabelle; Unbekanntes bleibt im Original. Englisch bleibt unverändert.
+// German names for segments, regions and operating metrics from the 10-Q (08.12.2026). The names come from the English XBRL members
+// ("UnitedStatesMember", "OtherInternationalMember"). Countries and regions go through the country labels of the app, frequent business segments
+// through a small table; unknown ones stay in the original. English stays unchanged.
 object QuartalsNamen {
 
-    // Kurze Namen wie in der übrigen App („USA“, „Großbritannien“)
+    // Short names as in the rest of the app („USA“, „Großbritannien“)
     private val LAND_KURZ = mapOf(
         "united states" to "USA", "united states of america" to "USA", "u.s." to "USA", "us" to "USA", "united kingdom" to "Großbritannien",
         "uk" to "Großbritannien", "south korea" to "Südkorea", "korea" to "Südkorea", "hong kong" to "Hongkong", "russia" to "Russland",
@@ -44,14 +44,14 @@ object QuartalsNamen {
 
     private val LAENDER_CODES: Set<String> by lazy { Locale.getISOCountries().toSet() }
 
-    // Name eines Segments oder einer Region; englisch und Unbekanntes unverändert.
+    // Name of a segment or region; English and unknown ones unchanged.
     fun segment(n: String, deutsch: Boolean): String {
         if (!deutsch) return n
         val k = n.trim().lowercase()
         LAND_KURZ[k]?.let { return it }
         REGION[k]?.let { return it }
         BEREICH[k]?.let { return it }
-        // Zweibuchstabiger Ländercode eines Glieds („country:CN“)
+        // Two-letter country code of a member („country:CN“)
         val code = n.trim().takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }?.takeIf { it in LAENDER_CODES }
         val iso = code ?: LAENDER_EN[k] ?: return n
         return Locale("", iso).getDisplayCountry(Locale.GERMAN).ifBlank { n }

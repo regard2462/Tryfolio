@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Fruehwarnung.Ampel
 import app.tryfolio.market.IpoKalender
 
-// Einschaetzung eines Boersengangs (5.94): erklaerende Ampeln zu Risikomerkmalen aus den Daten des Kalenders, keine
-// Kaufempfehlung. Dazu die Branche aus dem Namen, damit die Seite sagen kann, worauf es dort ankommt.
+// Assessment of an IPO (5.94): explanatory traffic lights on risk features from the calendar data, not a
+// buy recommendation. Plus the sector from the name, so that the page can say what matters there.
 object IpoBewertung {
 
     enum class Merkmal { SPAC, GROESSE }
 
-    // wert: Zahl zum Merkmal (Dollar), sonst null.
+    // wert: number for the feature (dollars), otherwise null.
     data class Punkt(val merkmal: Merkmal, val ampel: Ampel, val wert: Double? = null)
 
-    // Kleine Angebote unter 25 Mio. Dollar: wenig Beachtung, starke Schwankungen.
+    // Small offerings under 25 million dollars: little attention, strong swings.
     const val KLEIN_DOLLAR = 25_000_000.0
 
     fun punkte(a: IpoKalender.Angebot): List<Punkt> {
@@ -26,7 +26,7 @@ object IpoBewertung {
 
     private fun r(s: String) = Regex(s, RegexOption.IGNORE_CASE)
 
-    // Reihenfolge zaehlt: Mantel vor allem anderen, Biotech vor KI (KI in der Wirkstoffsuche bleibt Biotech).
+    // Order counts: shell before everything else, biotech before AI (AI in drug discovery stays biotech).
     private val REGELN: List<Pair<Branche, Regex>> = listOf(
         Branche.SPAC to r("\\bacquisition\\s+(corp|co\\b|company|ltd|inc)|blank\\s+check|special\\s+purpose\\s+acquisition"),
         Branche.BIOTECH to r("therapeutic|biotech|bioscience|pharma|clinical[- ]stage|oncology|biopharm|drug\\s+candidate|neuroscience"),
@@ -42,14 +42,14 @@ object IpoBewertung {
         return REGELN.firstOrNull { it.second.containsMatchIn(text) }?.first
     }
 
-    // Preisspanne der Quelle ("14.00-16.00", "$14.00 - $16.00", "16.00") als (kleinster, hoechster); Einzelpreis doppelt.
+    // Price range of the source ("14.00-16.00", "$14.00 - $16.00", "16.00") as (lowest, highest); a single price twice.
     fun spanne(preis: String?): Pair<Double, Double>? {
         val zahlen = preis?.split('-', '–')?.mapNotNull { IpoKalender.zahl(it) }.orEmpty()
         if (zahlen.isEmpty()) return null
         return zahlen.min() to zahlen.max()
     }
 
-    // Lage eines Werts in der Spanne als Anteil von 0 bis 1.
+    // Position of a value within the range as a fraction from 0 to 1.
     fun lage(wert: Double?, von: Double, bis: Double): Double? {
         if (wert == null || bis <= von) return null
         return ((wert - von) / (bis - von)).coerceIn(0.0, 1.0)
@@ -57,11 +57,11 @@ object IpoBewertung {
 
     enum class Schritt { EINGEREICHT, PREIS, HANDEL }
 
-    // erreicht: Index des letzten erreichten Schritts (-1 keiner), datumBei: Schritt, unter dem das Datum steht (-1 ohne).
+    // erreicht: index of the last reached step (-1 none), datumBei: step under which the date stands (-1 without).
     data class Zeitleiste(val erreicht: Int, val datumBei: Int, val zurueck: Boolean)
 
-    // Schritte der Zeitleiste. Die Nasdaq meldet den Tag der Preisfestsetzung, der Handel beginnt meist am selben oder
-    // naechsten Tag; das Datum steht deshalb beim Handel, wenn er schon laeuft.
+    // Steps of the timeline. Nasdaq reports the day of the pricing, trading usually starts on the same or
+    // the next day; the date therefore stands at trading if it is already running.
     fun zeitleiste(status: IpoKalender.Status, tag: Long?, heute: Long): Zeitleiste {
         val z = when (status) {
             IpoKalender.Status.EINGEREICHT -> Zeitleiste(0, 0, false)
@@ -73,14 +73,14 @@ object IpoBewertung {
         return if (tag == null) z.copy(datumBei = -1) else z
     }
 
-    // Entwicklung seit Ausgabe in Prozent; null, wenn eine Angabe fehlt oder nicht brauchbar ist.
+    // Performance since issue in percent; null if a value is missing or unusable.
     fun seitAusgabe(ausgabe: Double?, kurs: Double?): Double? {
         if (ausgabe == null || kurs == null || ausgabe <= 0 || kurs <= 0) return null
         val v = (kurs / ausgabe - 1.0) * 100.0
         return v.takeIf { it.isFinite() }
     }
 
-    // Schlusskurse ab dem Tag abTag (Tage seit 1970) nach Zeit sortiert, hoechstens die letzten 250.
+    // Closing prices from the day abTag (days since 1970) sorted by time, at most the last 250.
     fun verlaufAb(punkte: List<Pair<Long, Double>>, abTag: Long?): List<Double> {
         if (abTag == null) return emptyList()
         return punkte.filter { it.second.isFinite() && it.second > 0 && it.first / 86_400_000L >= abTag }

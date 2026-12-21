@@ -3,10 +3,10 @@ package app.tryfolio.engine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Oel und Erdgas je Land (Foerderung, Verbrauch) aus den Jahreswerten der U.S. Energy Information Administration
-// (International Energy Data, gemeinfrei) und Gasfackeln je Land als Schaetzung der Earth Observation Group (Colorado
-// School of Mines, VIIRS Nightfire, CC BY-NC 4.0). Mitgeliefert als assets/welt/energie.json (tools/daten/energie_welt.py).
-// Oel in Tausend Barrel am Tag, Erdgas und Fackeln in Milliarden Kubikmetern im Jahr. Jahre ab "ab", eine Reihe je Land.
+// Oil and natural gas per country (production, consumption) from the annual values of the U.S. Energy Information Administration
+// (International Energy Data, public domain) and gas flaring per country as an estimate of the Earth Observation Group (Colorado
+// School of Mines, VIIRS Nightfire, CC BY-NC 4.0). Shipped as assets/welt/energie.json (tools/daten/energie_welt.py).
+// Oil in thousand barrels per day, natural gas and flaring in billion cubic meters per year. Years from "ab", one series per country.
 object EnergieWelt {
 
     const val DATEI = "welt/energie.json"
@@ -15,7 +15,7 @@ object EnergieWelt {
     const val EIA_BEDINGUNGEN = "https://www.eia.gov/about/copyrights_reuse.php"
     const val EOG_BEDINGUNGEN = "https://creativecommons.org/licenses/by-nc/4.0/"
 
-    // c: Landescode (ISO-3), f: Foerderung (Fackelvolumen im Block fackel), v: Verbrauch; Luecken als null
+    // c: country code (ISO-3), f: production (flare volume in the block fackel), v: consumption; gaps as null
     @Serializable
     class Land(val c: String, val en: String, val de: String = "", val f: List<Double?> = emptyList(), val v: List<Double?> = emptyList()) {
         fun name(deutsch: Boolean) = if (deutsch && de.isNotEmpty()) de else en
@@ -32,8 +32,8 @@ object EnergieWelt {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Datei lesen; null, wenn sie nicht passt (kein JSON, unsinniges Jahr, Reihen eines Blocks verschieden lang, Verbrauch
-    // und Foerderung verschieden lang). Eine Datei ohne Laender ist gueltig, ihr Abschnitt bleibt unsichtbar.
+    // Read the file; null if it does not fit (no JSON, nonsensical year, series of a block of different length, consumption
+    // and production of different length). A file without countries is valid, its section stays invisible.
     fun lesen(text: String): Datei? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
         if (Alter.tag(d.stand) == null) return null
@@ -47,23 +47,23 @@ object EnergieWelt {
 
     val datei: Datei? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
-    // Ein Land in einer Rangfolge: Wert im Jahr, Wert im Jahr davor und Anteil an der Summe aller Laender in Prozent
+    // A country in a ranking: value in the year, value in the year before and share of the sum of all countries in percent
     class Eintrag(val land: Land, val wert: Double, val vorjahr: Double?, val anteil: Double) {
         val aenderung: Double? get() = vorjahr?.takeIf { it > 0 }?.let { (wert / it - 1) * 100 }
     }
 
-    // Rangfolge: absteigend nach Wert im letzten Jahr, in dem mindestens "mindestens" Laender einen Wert haben (so verschiebt ein
-    // Jahr mit wenigen Meldungen die Rangfolge nicht). summe: Summe aller Laender in diesem Jahr; jahr: das Jahr.
+    // Ranking: descending by value in the last year in which at least "mindestens" countries have a value (so a
+    // year with few reports does not shift the ranking). summe: sum of all countries in this year; jahr: the year.
     class Rang(val jahr: Int, val summe: Double, val eintraege: List<Eintrag>) {
-        // Anteil der ersten n Laender an der Summe in Prozent
+        // Share of the first n countries in the sum in percent
         fun spitze(n: Int): Double = eintraege.take(n).sumOf { it.anteil }
     }
 
     fun rang(b: Block, verbrauch: Boolean = false, mindestens: Int = 10): Rang? {
         fun reihe(l: Land) = if (verbrauch) l.v else l.f
         val n = b.jahre
-        // Ein Jahr zaehlt erst, wenn fast alle Laender gemeldet haben (die EIA liefert den Verbrauch des Vorjahrs zuerst nur fuer
-        // die OECD; ohne China und Indien laege der Anteil der USA bei 45 % statt 20 %)
+        // A year only counts when almost all countries have reported (the EIA first delivers the previous year's consumption only for
+        // the OECD; without China and India the share of the USA would be 45 % instead of 20 %)
         val zahl = (0 until n).map { k -> b.laender.count { reihe(it).getOrNull(k) != null } }
         val schwelle = maxOf(minOf(mindestens, b.laender.size).coerceAtLeast(1), ((zahl.maxOrNull() ?: 0) * 0.8).toInt())
         val i = (n - 1 downTo 0).firstOrNull { k -> zahl[k] >= schwelle } ?: return null
@@ -76,8 +76,8 @@ object EnergieWelt {
         return Rang(b.ab + i, summe, liste)
     }
 
-    // Netto je Land im Jahr der Rangfolge: Foerderung minus Verbrauch; positiv: Ausfuhrland, negativ: Einfuhrland. Laender ohne
-    // beide Werte fehlen.
+    // Net per country in the year of the ranking: production minus consumption; positive: exporting country, negative: importing country. Countries without
+    // both values are missing.
     class Netto(val land: Land, val saldo: Double)
 
     fun netto(b: Block, jahr: Int): List<Netto> {
@@ -89,10 +89,10 @@ object EnergieWelt {
         }.sortedByDescending { it.saldo }
     }
 
-    // Groesste Ausfuhr- und Einfuhrlaender, je n
+    // Largest exporting and importing countries, n each
     fun ausfuhr(netto: List<Netto>, n: Int): List<Netto> = netto.filter { it.saldo > 0 }.take(n)
     fun einfuhr(netto: List<Netto>, n: Int): List<Netto> = netto.filter { it.saldo < 0 }.sortedBy { it.saldo }.take(n)
 
-    // Gibt es im Block Daten zum Anzeigen?
+    // Is there data to show in the block?
     fun hat(b: Block?, verbrauch: Boolean = false): Boolean = b != null && b.laender.any { l -> (if (verbrauch) l.v else l.f).any { it != null } }
 }

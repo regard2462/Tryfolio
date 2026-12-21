@@ -21,10 +21,10 @@ import app.tryfolio.market.Historie078Abruf
 import app.tryfolio.market.SecInsider
 import app.tryfolio.ui.umbruch.Text
 
-// Gewinnlinie im Kurschart (Rechnung in engine/Gewinnlinie.kt): Daten aus den Fundamentaldaten der App, dieselben
-// Stichtage wie bei der Bewertung gegen die eigene Geschichte.
+// Earnings line in the price chart (computation in engine/Gewinnlinie.kt): data from the app's fundamentals, the same
+// reference dates as for the valuation against own history.
 
-// Gewinn je Aktie je Stichtag in der Waehrung der Kerzen und Median des eigenen KGV. Ohne Daten steht der Grund im Ergebnis.
+// EPS per reference date in the currency of the candles and median of the own P/E. Without data the reason is in the result.
 internal suspend fun gewinnDatenLaden(state: AppState, symbol: String, kontakt: String): Gewinnlinie.Daten {
     val quote = state.quotes.value[symbol] ?: return Gewinnlinie.leer(Gewinnlinie.Grund.KEINE_DATEN)
     val profil = runCatching { state.profileFor(symbol) }.getOrNull()
@@ -34,7 +34,7 @@ internal suspend fun gewinnDatenLaden(state: AppState, symbol: String, kontakt: 
     val euroJeEinheit = ExchangeRates.rate(handel, state.market.fxKurse.value)?.let { 1.0 / it }
     val quellen = ArrayList<List<Historie078.Basis>>()
     Historie078Abruf.yahooBasen(symbol)?.let { quellen += it }
-    // US-Firmen in Dollar: die Reihen der SEC reichen weiter zurueck
+    // US companies in dollars: the SEC series reach further back
     val kennung = SecInsider.kennung(kontakt)
     if (kennung != null && handel == "USD" && (bericht.isBlank() || bericht == "USD") && !symbol.contains('.')) {
         val splits = runCatching { state.market.splits(symbol) }.getOrNull().orEmpty()
@@ -45,7 +45,7 @@ internal suspend fun gewinnDatenLaden(state: AppState, symbol: String, kontakt: 
     return Gewinnlinie.daten(basen, kurse, faktor, euroJeEinheit)
 }
 
-// Zeile unter den Indikatoren im Kurschart: Schalter, bei eingeschalteter Linie die Wahl des KGV. Ohne Daten ausgegraut mit Grund.
+// Line below the indicators in the price chart: switch, with the line on the choice of P/E. Without data greyed out with reason.
 @Composable
 internal fun GewinnlinieZeile(modus: Gewinnlinie.Modus?, daten: Gewinnlinie.Daten?, onWahl: (Gewinnlinie.Modus?) -> Unit) {
     val ok = daten != null && daten.verfuegbar

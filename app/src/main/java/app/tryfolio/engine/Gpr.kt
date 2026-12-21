@@ -6,18 +6,18 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
-// Geopolitical Risk Index (Caldara und Iacoviello, CC BY): Anteil der Zeitungsartikel eines Monats, die geopolitische
-// Spannungen, Drohungen und Handlungen nennen. Die Datei indikatoren/gpr.json (tools/daten/gpr.py) traegt die Werte der
-// Quelle; Einordnung und Rang rechnet dieser Baustein. 100 entspricht dem Mittel der Jahre 1985 bis 2019.
+// Geopolitical Risk Index (Caldara and Iacoviello, CC BY): share of a month's newspaper articles that mention geopolitical
+// tensions, threats and acts. The file indikatoren/gpr.json (tools/daten/gpr.py) carries the values of the
+// source; classification and rank are computed by this component. 100 corresponds to the mean of the years 1985 to 2019.
 //
-// Schnittstelle fuer andere Auswertungen: lesen(text) liefert die Reihen h (historisch ab 1900, drei Zeitungen), g (ab 1985,
-// zehn Zeitungen), t (Drohungen), d (Handlungen) und je Land lm (Monate ab 1985) und lj (Jahresmittel ab 1900).
+// Interface for other analyses: lesen(text) returns the series h (historical from 1900, three newspapers), g (from 1985,
+// ten newspapers), t (threats), d (acts) and per country lm (months from 1985) and lj (annual means from 1900).
 object Gpr {
 
     const val DATEI = "indikatoren/gpr.json"
     const val SEITE = "https://www.matteoiacoviello.com/gpr.htm"
 
-    // Laenderindex: Jahresmittel historisch
+    // Country index: annual means, historical
     class Jahre(val von: Int, val werte: List<Double?>) {
         val bis: Int get() = von + werte.size - 1
     }
@@ -46,17 +46,17 @@ object Gpr {
         if (h.werte.size < 120 || g.werte.size < 120) null else Datei(stand, zitat, h, g, t, d, lm, lj)
     }.getOrNull()
 
-    // Lage des letzten Monats: Wert, Rang gegen die eigene Reihe, hoechster Stand seit
+    // Situation of the last month: value, rank against its own series, highest level since
     class Lage(val monat: Int, val wert: Double, val perzentil: Double, val stufe: MonatsreiheRechnung.Stufe, val hoechsterSeit: Int?)
 
-    // Einordnung einer Reihe nach dem Rang ihres letzten Werts gegen alle Monate der Reihe
+    // Classification of a series by the rank of its last value against all months of the series
     fun lage(r: Monatsreihe): Lage? {
         val (m, v) = r.letzter() ?: return null
         val p = MonatsreiheRechnung.perzentil(r, v) ?: return null
         return Lage(m, v, p, MonatsreiheRechnung.stufe(p), MonatsreiheRechnung.hoechsterSeit(r, m))
     }
 
-    // Die Laender der Quelle, die zu einem Gebiet gehoeren, zuerst die mit der staerksten Lage (hoechster Rang)
+    // The countries of the source that belong to an area, those with the most intense situation (highest rank) first
     fun laenderLage(d: Datei, iso: List<String>, maximal: Int = 2): List<Pair<String, Lage>> =
         iso.mapNotNull { k -> d.lm[k]?.let { r -> lage(r)?.let { k to it } } }.sortedByDescending { it.second.perzentil }.take(maximal)
 }

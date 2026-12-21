@@ -11,20 +11,20 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 
-// Gesamtrendite (Kurs mit wiederangelegten Dividenden) fuer alle Werkzeuge mit einer Rendite ueber die Zeit: die gemeinsame Funktion
-// Gesamtrendite.reihe und je Werkzeug die Rechnung, die auf ihr aufsetzt, gegen dieselbe Rechnung auf dem reinen Kurs.
-// Die Reihe hat alle 90 Tage einen Ex-Tag mit 1 % des Vortageskurses (rund 4 % im Jahr); der Kurs faellt dort um 1 %.
+// total return (price with reinvested dividends) for all tools with a return over time: the shared function
+// Gesamtrendite.reihe and per tool the calculation building on it, against the same calculation on the pure price.
+// The series has an ex-date every 90 days with 1 % of the previous day's price (about 4 % a year); the price drops 1 % there.
 class Fassung085GesamtrenditeToolsTest {
     private val tag = 86_400_000L
     private val start = 18_000L * tag + 12 * 3_600_000L
 
-    // Reihe ohne Dividenden: gleichmaessiger Anstieg mit Schwankung
+    // series without dividends: steady rise with fluctuation
     private fun basis(n: Int, versatz: Double = 0.0): List<Candle> = List(n) { i ->
         val k = 100.0 * exp(0.0003 * i + 0.02 * sin(i / 9.0 + versatz) + 0.01 * sin(i / 3.1))
         Candle(start + i * tag, k, k, k, k)
     }
 
-    // Kurs des Zahlers: wie basis, aber um 1 % tiefer nach jedem Ex-Tag; dazu die Dividenden (Ex-Tag in ms, Betrag je Stueck)
+    // price of the payer: like basis, but 1 % lower after every ex-date; plus the dividends (ex-date in ms, amount per share)
     private class Zahler(val kurs: List<Candle>, val dividenden: List<Pair<Long, Double>>)
 
     private fun zahler(n: Int): Zahler {
@@ -50,7 +50,7 @@ class Fassung085GesamtrenditeToolsTest {
         return (k.last().close / k.first().close).pow(1.0 / jahre) - 1.0
     }
 
-    // ---- gemeinsame Funktion
+    // ---- shared function
 
     @Test
     fun hebelSimulatorUndGemeinsameFunktionRechnenGleich() {
@@ -63,7 +63,7 @@ class Fassung085GesamtrenditeToolsTest {
     fun ohneDividendenBleibenDieKurseUnveraendert() {
         val k = basis(300)
         assertEquals(k, Gesamtrendite.reihe(k, emptyList()))
-        // Unsortierte Kurse und Kurse ohne Wert fallen heraus, die Reihe bleibt sonst, wie sie ist
+        // unsorted prices and prices without value are dropped, otherwise the series stays as it is
         val mit = Gesamtrendite.reihe(k.reversed() + Candle(start + 900 * tag, 0.0, 0.0, 0.0, 0.0), emptyList())
         assertEquals(k, mit)
     }
@@ -73,12 +73,12 @@ class Fassung085GesamtrenditeToolsTest {
         val z = zahler(2300)
         val g = gesamt(z)
         assertEquals(z.kurs.size, g.size)
-        // Der Index folgt dem Kurs bis zum ersten Ex-Tag und liegt danach darueber
+        // the index follows the price until the first ex-date and lies above it afterwards
         assertEquals(z.kurs[10].close, g[10].close, 1e-9)
         assertTrue(g.last().close > z.kurs.last().close * 1.2)
         val mehr = jahresrendite(g) - jahresrendite(z.kurs)
         assertTrue("Unterschied pro Jahr $mehr", mehr in 0.03..0.05)
-        // Wieder angelegt: die Reihe der Gesamtrendite ist die ohne Abschlaege (basis) bis auf Rundung
+        // reinvested: the total return series is that without markdowns (basis) except for rounding
         val b = basis(2300)
         assertEquals(b.last().close / b.first().close, g.last().close / g.first().close, 0.02 * (b.last().close / b.first().close))
     }
@@ -99,7 +99,7 @@ class Fassung085GesamtrenditeToolsTest {
         }
     }
 
-    // ---- je Werkzeug
+    // ---- per tool
 
     @Test
     fun effizienzgrenzeRechnetMitDividenden() {
@@ -110,7 +110,7 @@ class Fassung085GesamtrenditeToolsTest {
         val mit = Effizienzgrenze.berechnen(werte, listOf(gesamt(z)) + anderes, start)!!
         assertTrue(mit.einzeln[0].rendite > ohne.einzeln[0].rendite + 0.03)
         assertTrue(mit.depot.rendite > ohne.depot.rendite)
-        // Die Werte ohne Dividenden bleiben gleich
+        // the values without dividends stay the same
         assertEquals(ohne.einzeln[1].rendite, mit.einzeln[1].rendite, 1e-12)
     }
 
@@ -119,11 +119,11 @@ class Fassung085GesamtrenditeToolsTest {
         val z = zahler(1500)
         val ohne = Risikobeitrag.renditen(listOf(z.kurs, basis(1500, 1.0)), start)!!
         val mit = Risikobeitrag.renditen(listOf(gesamt(z), basis(1500, 1.0)), start)!!
-        // Wochenrenditen des Zahlers im Mittel hoeher (rund 4 % im Jahr), die des anderen Werts gleich
+        // weekly returns of the payer higher on average (about 4 % a year), those of the other stock the same
         assertTrue((mit[0].average() - ohne[0].average()) * 52 in 0.03..0.05)
         assertEquals(ohne[1].average(), mit[1].average(), 1e-15)
         assertNotNull(Risikobeitrag.berechnen(listOf(1.0, 1.0), listOf(gesamt(z), basis(1500, 1.0)), start))
-        // Rendite-Risiko-Streudiagramm
+        // return-risk scatter plot
         val rrOhne = RisikoDiagramme.renditeRisiko(paare(z.kurs), start)!!
         val rrMit = RisikoDiagramme.renditeRisiko(paare(gesamt(z)), start)!!
         assertTrue(rrMit.rendite - rrOhne.rendite in 0.03..0.05)
@@ -133,7 +133,7 @@ class Fassung085GesamtrenditeToolsTest {
     fun gleichlaufUndBetaFolgenDerGesamtrendite() {
         val z = zahler(1500)
         val markt = basis(1500)
-        // Ohne die Abschlaege am Ex-Tag laeuft der Zahler dem Markt gleich: der Gleichlauf steigt
+        // without the markdowns on the ex-date the payer moves like the market: the co-movement rises
         val ohne = PortfolioTools.correlation(z.kurs, markt, start)!!
         val mit = PortfolioTools.correlation(gesamt(z), markt, start)!!
         assertTrue("$mit gegen $ohne", mit > ohne)
@@ -159,19 +159,19 @@ class Fassung085GesamtrenditeToolsTest {
         val bis = z.kurs[300].t
         val kurs = PortfolioTools.windowReturn(z.kurs, von, bis)!!
         val gesamt = PortfolioTools.windowReturn(gesamt(z), von, bis)!!
-        // Zwei Ex-Tage im Fenster (Tag 135 und 225 und 315 liegen bei 45, 135, 225, 315): 135 und 225
+        // two ex-dates in the window (day 135 and 225 and 315 lie at 45, 135, 225, 315): 135 and 225
         assertTrue("$gesamt gegen $kurs", gesamt - kurs in 0.015..0.03)
     }
 
     @Test
     fun risikoUndRueckgaengeRechnenMitDividenden() {
         val z = zahler(1500)
-        // Rendite und Risiko eines Werts (Aktienkennzahlen), fuenf Jahre
+        // return and risk of a stock (stock metrics), five years
         val ohne = Aktienkennzahlen.berechnen(z.kurs)!!
         val mit = Aktienkennzahlen.berechnen(gesamt(z))!!
         assertTrue(mit.rendite1!! > ohne.rendite1!! + 0.03)
         assertTrue(mit.maxRueckgang >= ohne.maxRueckgang)
-        // Karte Rendite und Risiko (Analysis.risk) und Kennzahlen-Vergleich (Risikokennzahlen)
+        // card return and risk (Analysis.risk) and metrics comparison (Risikokennzahlen)
         val r0 = Analysis.risk(z.kurs, start)!!
         val r1 = Analysis.risk(gesamt(z), start)!!
         assertTrue(r1.maxDrawdown >= r0.maxDrawdown)
@@ -188,7 +188,7 @@ class Fassung085GesamtrenditeToolsTest {
         val ohne = Strategien.kennzahlen(mapOf("A" to z.kurs), anteile, jetzt)!!
         val mit = Strategien.kennzahlen(mapOf("A" to gesamt(z)), anteile, jetzt)!!
         assertTrue(mit.renditePa - ohne.renditePa in 0.03..0.05)
-        // Ein ETF ohne Ausschuettung bleibt gleich
+        // an ETF without distribution stays the same
         val b = basis(2300)
         assertEquals(
             Strategien.kennzahlen(mapOf("A" to b), anteile, jetzt)!!.renditePa,

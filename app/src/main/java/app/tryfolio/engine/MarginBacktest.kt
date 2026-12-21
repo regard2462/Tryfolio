@@ -2,29 +2,29 @@ package app.tryfolio.engine
 
 import kotlin.math.pow
 
-// Margin-Backtest (0.88): Ein Korb auf Kredit, Tag fuer Tag gerechnet. Modellrechnung, historisch und hypothetisch.
-// Herleitung. Eigenkapital E, Vermoegen A (Wert der Wertpapiere), Kredit D, also A = E + D. Mit Hebel L und Startkapital 1 ist
-// A = L und D = L - 1. Die Deckung ist q = E / A. Sinkt sie unter die Mindestdeckung m, kommt der Margin-Call.
-//   Je Tag zwischen zwei Kurstagen mit g Kalendertagen: A waechst mit der Rendite des Korbs, D waechst um den Kreditzins:
-//   D = D x (1 + (Zins + Aufschlag) x g / 360). Das Eigenkapital ist der Rest E = A - D.
-//   Schwelle ohne Zinsen: q < m  <=>  (A - D) / A < m  <=>  A < D / (1 - m). Mit A = L x B (B = Korb seit Einstieg, 1 am Start)
-//   und D = L - 1 folgt B < (L - 1) / (L x (1 - m)). Der Rueckgang vom Einstieg bis zum Call ist deshalb
-//   1 - (L - 1) / (L x (1 - m)). Mit Zinsen steigt D und die Schwelle rueckt hoch: B* = D / (L x (1 - m)).
-//   Ausgleich: Zahlt man x ein und tilgt damit den Kredit, gilt (E + x) / A = m, also x = m x A - E.
-//   Zwangsverkauf: Verkauft der Broker s und tilgt damit den Kredit, bleibt E gleich, A und D sinken um s, und E / (A - s) = m
-//   gilt bei s = A - E / m. Daraus folgt s = x / m: Der Verkauf ist das 1 / m-Fache des Nachschusses.
-//   Totalverlust: Ist A <= D (E <= 0), reicht das Vermoegen nicht mehr fuer den Kredit. Das Eigenkapital ist verloren und die
-//   Rechnung endet; ein Fehlbetrag ueber das Eigenkapital hinaus wird ausgewiesen, aber nicht weitergerechnet.
-// Annahmen: Der Korb behaelt seine Stuecke (Index des Portfolio-Backtests mit der gewaehlten Umschichtregel, ohne Sparrate), der
-// Zwangsverkauf trifft den Korb anteilig zum Schlusskurs ohne Kosten und Steuern und stellt die Deckung genau auf m. Der Zins
-// kommt aus der Zinsreihe der Waehrung; Tagzaehlung wie im Hebel-Simulator: Kalendertage durch 360.
+// Margin backtest (0.88): a basket on credit, computed day by day. Model calculation, historical and hypothetical.
+// Derivation. Equity E, assets A (value of the securities), loan D, so A = E + D. With leverage L and starting capital 1,
+// A = L and D = L - 1. The coverage is q = E / A. If it falls below the minimum coverage m, the margin call comes.
+//   Per day between two price days with g calendar days: A grows with the basket's return, D grows by the loan interest:
+//   D = D x (1 + (rate + surcharge) x g / 360). Equity is the rest E = A - D.
+//   Threshold without interest: q < m  <=>  (A - D) / A < m  <=>  A < D / (1 - m). With A = L x B (B = basket since entry, 1 at the start)
+//   and D = L - 1 it follows B < (L - 1) / (L x (1 - m)). The drawdown from entry to the call is therefore
+//   1 - (L - 1) / (L x (1 - m)). With interest D rises and the threshold moves up: B* = D / (L x (1 - m)).
+//   Top-up: if one pays in x and repays the loan with it, (E + x) / A = m applies, so x = m x A - E.
+//   Forced sale: if the broker sells s and repays the loan with it, E stays the same, A and D fall by s, and E / (A - s) = m
+//   holds for s = A - E / m. It follows s = x / m: the sale is 1 / m times the top-up.
+//   Total loss: if A <= D (E <= 0), the assets no longer suffice for the loan. The equity is lost and the
+//   calculation ends; a shortfall beyond the equity is reported but not calculated further.
+// Assumptions: the basket keeps its units (index of the portfolio backtest with the chosen rebalancing rule, without savings rate), the
+// forced sale hits the basket proportionally at the closing price without costs and taxes and sets the coverage exactly to m. The rate
+// comes from the interest series of the currency; day count as in the leverage simulator: calendar days divided by 360.
 object MarginBacktest {
 
     private const val TAG = 86_400_000L
     private const val JAHR_TAGE = 365.25
     private const val EPS = 1e-12
 
-    // Mindestdeckung in Prozent (Regler)
+    // Minimum coverage in percent (slider)
     const val DECKUNG_MIN = 5
     const val DECKUNG_MAX = 90
     const val DECKUNG_SCHRITT = 5
@@ -33,44 +33,44 @@ object MarginBacktest {
     val HEBEL = listOf(1.0, 1.5, 2.0, 2.5, 3.0)
     const val HEBEL_STANDARD = 2.0
 
-    // Weniger Kurstage ergeben keine Aussage
+    // Fewer price days give no result
     const val MIN_PUNKTE = 21
 
-    // Deckung am Start ohne Zinsen: 1 / L. Liegt die Mindestdeckung darueber, ist das Konto schon am ersten Tag unterdeckt.
+    // Coverage at the start without interest: 1 / L. If the minimum coverage is above it, the account is undercovered from the first day.
     fun startDeckung(hebel: Double): Double = 1.0 / hebel
 
     fun startUnterdeckt(hebel: Double, deckung: Double): Boolean = hebel > 1.0 && deckung * hebel > 1.0 + EPS
 
-    // Rueckgang des Korbs vom Einstieg bis zum Margin-Call, vor Zinsen, als Anteil (0,3333 = 33,3 Prozent). Null ohne Kredit (Hebel 1
-    // und darunter) und bei einem Konto, das schon am Start unter der Mindestdeckung liegt.
+    // Drawdown of the basket from entry to the margin call, before interest, as a fraction (0.3333 = 33.3 percent). Null without a loan (leverage 1
+    // and below) and for an account that is below the minimum coverage already at the start.
     fun rueckgangBisCall(hebel: Double, deckung: Double): Double? {
         if (!(hebel > 1.0) || !(deckung > 0.0) || deckung >= 1.0) return null
         if (startUnterdeckt(hebel, deckung)) return null
         return 1.0 - (hebel - 1.0) / (hebel * (1.0 - deckung))
     }
 
-    // Korbstand (1 am Start), unter dem bei Kredit d (in Einheiten des Startkapitals) der Call kommt: D / (L x (1 - m))
+    // Basket level (1 at the start) below which the call comes with loan d (in units of the starting capital): D / (L x (1 - m))
     fun callSchwelle(hebel: Double, deckung: Double, kredit: Double): Double = kredit / (hebel * (1.0 - deckung))
 
-    // Nachschuss, mit dem die Deckung wieder m erreicht (Einzahlung tilgt Kredit)
+    // Top-up with which the coverage reaches m again (deposit repays the loan)
     fun ausgleich(vermoegen: Double, eigen: Double, deckung: Double): Double = maxOf(0.0, deckung * vermoegen - eigen)
 
-    // Verkauf, nach dem die Deckung wieder m erreicht (Erloes tilgt Kredit)
+    // Sale after which the coverage reaches m again (proceeds repay the loan)
     fun zwangsverkauf(vermoegen: Double, eigen: Double, deckung: Double): Double = maxOf(0.0, vermoegen - eigen / deckung)
 
-    // reihe: Zeitpunkt (ms) und Stand des Korbs (nur das Verhaeltnis zaehlt, etwa der zeitgewichtete Index), aufsteigend.
-    // zinsreihe: Tag seit 1970 und Zins in Prozent pro Jahr, aufsteigend; leer = zinsFest gilt durchgehend.
-    // aufschlag: Zuschlag des Brokers in Prozent pro Jahr. start: Startkapital (Eigenkapital) in Geld, die Betraege der Ausgabe
-    // stehen in derselben Einheit.
+    // reihe: time (ms) and level of the basket (only the ratio counts, such as the time-weighted index), ascending.
+    // zinsreihe: day since 1970 and rate in percent per year, ascending; empty = zinsFest applies throughout.
+    // aufschlag: broker's surcharge in percent per year. start: starting capital (equity) in money, the amounts of the output
+    // are in the same unit.
     class Eingabe(
         val reihe: List<Pair<Long, Double>>, val hebel: Double, val deckung: Double, val start: Double = 1.0,
         val zinsreihe: List<Pair<Long, Double>> = emptyList(), val zinsFest: Double = HebelSimulator.ZINS_ANNAHME,
         val aufschlag: Double = HebelSimulator.AUFSCHLAG_STANDARD,
     )
 
-    // Ein Margin-Call. verhaeltnis: Deckung vor der Abhilfe. korbSeitStart: Veraenderung des Korbs seit dem Einstieg (-0,4 = minus 40 %).
-    // ausgleich und verkauf: beide Abhilfen derselben Lage. totalverlust: Das Vermoegen deckt den Kredit nicht mehr, dann gibt es
-    // nur noch den Fehlbetrag (Kredit minus Vermoegen).
+    // One margin call. verhaeltnis: coverage before the remedy. korbSeitStart: change of the basket since entry (-0.4 = minus 40 %).
+    // ausgleich and verkauf: both remedies of the same situation. totalverlust: the assets no longer cover the loan, then there is
+    // only the shortfall (loan minus assets).
     class Call(
         val zeit: Long, val verhaeltnis: Double, val korbSeitStart: Double, val vermoegen: Double, val kredit: Double, val eigen: Double,
         val ausgleich: Double, val verkauf: Double, val totalverlust: Boolean, val fehlbetrag: Double,
@@ -78,23 +78,23 @@ object MarginBacktest {
 
     class Ergebnis(
         val hebel: Double, val deckung: Double,
-        // Zeitpunkte und Eigenkapital je Tag (Start = Startkapital); nach einem Totalverlust 0
+        // Times and equity per day (start = starting capital); 0 after a total loss
         val zeiten: LongArray, val eigenkapital: DoubleArray,
         val calls: List<Call>,
         val totalverlustAm: Long?,
-        // Summe der verkauften Betraege und der gezahlten Zinsen
+        // Sum of the amounts sold and of the interest paid
         val verkauftGesamt: Double, val zinsenGesamt: Double,
-        // Tiefste Deckung vor einer Abhilfe (1 ohne Kredit)
+        // Lowest coverage before a remedy (1 without a loan)
         val tiefsteDeckung: Double,
         val rendite: Double, val jahre: Double,
-        // Rendite pro Jahr, null unter einem Jahr
+        // Return per year, null below one year
         val cagr: Double?,
         val sharpe: Double?,
-        // Groesster Rueckgang des Eigenkapitals vom Hoch, negativ (-0,35 = minus 35 Prozent)
+        // Largest drawdown of equity from the peak, negative (-0.35 = minus 35 percent)
         val rueckgang: Double,
-        // Rueckgang des Korbs vom Einstieg bis zum Call und Mindestdeckung, vor Zinsen
+        // Drawdown of the basket from entry to the call and minimum coverage, before interest
         val schwelle: Double?,
-        // Mittlerer Kreditzins (ohne Aufschlag) im Zeitraum, Prozent pro Jahr
+        // Mean loan rate (without surcharge) over the period, percent per year
         val zinsMittel: Double,
     ) {
         val ersterCall: Call? get() = calls.firstOrNull()
@@ -109,12 +109,12 @@ object MarginBacktest {
         return reihe[i.coerceAtLeast(0)].second
     }
 
-    // Ein Kurs je Kalendertag, nur positive Kurse
+    // One price per calendar day, positive prices only
     private fun bereinigt(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> =
         Risiko.taeglich(reihe.filter { it.second.isFinite() && it.second > 0.0 })
 
-    // Null bei zu kurzer Reihe, ungueltigem Hebel (unter 1) oder ungueltiger Deckung (nicht zwischen 0 und 1) oder einem Konto,
-    // das schon am Start unter der Mindestdeckung liegt.
+    // Null for too short a series, invalid leverage (below 1) or invalid coverage (not between 0 and 1) or an account
+    // that is below the minimum coverage already at the start.
     fun rechnen(e: Eingabe): Ergebnis? {
         val p = bereinigt(e.reihe)
         if (p.size < MIN_PUNKTE || !e.hebel.isFinite() || e.hebel < 1.0) return null
@@ -148,7 +148,7 @@ object MarginBacktest {
             }
             val eigen = vermoegen - kredit
             if (kredit > 0.0 && eigen <= 0.0) {
-                // Das Vermoegen deckt den Kredit nicht mehr: Totalverlust, das Eigenkapital ist weg
+                // The assets no longer cover the loan: total loss, the equity is gone
                 calls += Call(p[i].first, 0.0, korb - 1.0, vermoegen, kredit, eigen, ausgleich(vermoegen, eigen, e.deckung), vermoegen, true, kredit - vermoegen)
                 verkauft += vermoegen
                 verloren = p[i].first
@@ -164,7 +164,7 @@ object MarginBacktest {
                 val x = ausgleich(vermoegen, eigen, e.deckung)
                 val s = zwangsverkauf(vermoegen, eigen, e.deckung)
                 calls += Call(p[i].first, q, korb - 1.0, vermoegen, kredit, eigen, x, s, false, 0.0)
-                // Der Erloes tilgt den Kredit, das Eigenkapital bleibt
+                // The proceeds repay the loan, the equity stays
                 vermoegen -= s
                 kredit -= s
                 verkauft += s
@@ -176,7 +176,7 @@ object MarginBacktest {
         val gesamt = endwert / e.start - 1.0
         val cagr = if (jahre >= 0.95) (if (endwert <= 0.0) -1.0 else (endwert / e.start).pow(1.0 / jahre) - 1.0) else null
         val zinsMittel = zinsSumme / (n - 1)
-        // Sharpe: Rendite des Eigenkapitals ueber dem Zins auf Bargeld (Zinsreihe ohne Aufschlag)
+        // Sharpe: return of equity above the interest on cash (interest series without surcharge)
         val reiheEigen = List(n) { zeiten[it] to eigenReihe[it] }
         val sharpe = Risiko.kennzahlen(reiheEigen, zinsMittel / 100.0)?.sharpe
         return Ergebnis(

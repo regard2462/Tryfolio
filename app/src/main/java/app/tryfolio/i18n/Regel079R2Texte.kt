@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Regelpruefung 0.79, Teil 2 (Derivate, Karten und Blaetter von Discover bis Halter). Ein Schluessel je Text,
-// Platzhalter {0}, {1} fuer Werte.
+// Texts of the rule check 0.79, part 2 (derivatives, cards and sheets from Discover to holders). One key per text,
+// placeholders {0}, {1} for values.
 internal object Regel079R2Texte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -12,11 +12,11 @@ internal object Regel079R2Texte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Optionskennzahlen der Derivateseite
+        // Option metrics of the derivatives page
         "opt.innerer" to "Was die Option beim sofortigen Ausüben wert wäre: Abstand zwischen Kurs und Basispreis, im Geld positiv, sonst null.",
         "opt.zeitwert" to "Der Teil des Preises über dem inneren Wert. Er schmilzt bis zur Fälligkeit auf null.",
         "opt.aufgeld" to "Aufpreis der Option gegenüber dem direkten Kauf des Basiswerts, in Prozent.",
@@ -25,16 +25,16 @@ internal object Regel079R2Texte {
         "opt.gamma" to "So stark ändert sich das Delta, wenn der Basiswert um 1 steigt.",
         "opt.vega" to "So viel ändert sich der Preis, wenn die erwartete Schwankung um 1 Prozentpunkt steigt.",
         "opt.theta" to "Wertverlust pro Tag allein durch die Zeit.",
-        // Wachstum im Jahr und im Folgejahr
+        // Growth in the year and in the following year
         "rang.danach" to "danach",
-        // 13F-Gesamtbild eines Wertpapiers
+        // 13F overview of a security
         "g13.neu" to "Neu",
         "g13.weg" to "Ausgestiegen",
         "g13.auf" to "Aufgestockt",
         "g13.ab" to "Abgebaut",
-        // Vorzeichenwechsel des Gewinns, kurz in der Spalte der Veraenderung
+        // Change of sign of the profit, short in the change column
         "wechsel.aus" to "Aus Verlust",
-        // Spanne von bis
+        // Range from to
         "bis" to "bis",
         "wechsel.in" to "In Verlust",
     )
@@ -59,5 +59,5 @@ internal object Regel079R2Texte {
     )
 }
 
-// Kurzzugriff in der aktuellen Sprache
+// Quick access in the current language
 internal fun r2(key: String, vararg w: String): String = Regel079R2Texte.text(I18n.lang == Lang.DE, key, w.toList())

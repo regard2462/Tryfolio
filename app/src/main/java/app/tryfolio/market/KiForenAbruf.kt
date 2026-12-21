@@ -2,12 +2,12 @@ package app.tryfolio.market
 
 import app.tryfolio.engine.KiForen
 
-// Beitraege der KI-Foren fuer die Kachel „KI-Foren“. Mit eigenem Reddit-Zugang ueber die Schnittstelle von Reddit (OAuth),
-// sonst und als Rueckfall ueber das Archiv Arctic Shift. Je Forum hoechstens fuenf (Reddit) oder drei Seiten (Archiv, je Seite
-// rund 470 KB) zu 100 Beitraegen. Antwortet eine Quelle nicht, gibt sie fuer den Rest des Laufs auf, ohne zweiten Versuch.
+// Posts from the AI forums for the tile „KI-Foren“. With own Reddit access via Reddit's interface (OAuth),
+// otherwise and as fallback via the archive Arctic Shift. Per forum at most five (Reddit) or three pages (archive, per page
+// about 470 KB) of 100 posts. If a source does not answer, it gives up for the rest of the run, without a second attempt.
 class KiForenAbruf(private val reddit: RedditApi, private val arctic: ArcticShiftApi) {
 
-    // fehlend: Foren ohne Antwort.
+    // fehlend: forums without response.
     class Stand(val abrufe: List<KiForen.SubAbruf>, val fehlend: List<String>)
 
     suspend fun laden(id: String, secret: String, jetzt: Long): Stand {

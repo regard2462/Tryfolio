@@ -32,22 +32,22 @@ import org.junit.Test
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 
-// Bilder fuer die README ohne Fenster: dieselben Motive in Deutsch und Englisch, Hoehe im Seitenverhaeltnis eines
-// Telefons (9 : 20). Beispieldepot mit neutralem Namen, Kurse echt aus dem Netz. Fremde Inhalte erscheinen nicht:
-// Die Vorfuehrung ersetzt Firmenlogos, Personenfotos und Marktbilder durch Buchstaben, und die Nachrichtenseite
-// zeigt erfundene Beispielzeilen statt echter Schlagzeilen. Bilder und Ablauf (readmebilder.txt) unter
-// build/testbilder, Namen readme-<sprache>-<motiv>.png. Nur mit -Ptryfolio.readme=alle.
+// Images for the README without a window: the same subjects in German and English, height in the aspect ratio of a
+// phone (9 : 20). Sample portfolio with a neutral name, real prices from the network. No third-party content appears:
+// the demo replaces company logos, photos of people and market pictures with letters, and the news page
+// shows made-up sample rows instead of real headlines. Images and sequence (readmebilder.txt) under
+// build/testbilder, names readme-<sprache>-<motiv>.png. Only with -Ptryfolio.readme=alle.
 @OptIn(ExperimentalTestApi::class)
 class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
 
     private lateinit var sprache: String
 
-    // Nur diese Motive aufnehmen, null fuer alle.
+    // Capture only these subjects, null for all.
     private var nur: Set<String>? = null
 
     private fun DesktopComposeUiTest.bild(motiv: String) = foto("readme-$sprache-$motiv")
 
-    // Frische App mit Beispieldepot: sieben bekannte Aktien seit einem Jahr, ein Sparplan, zwei Werte auf der Watchlist.
+    // Fresh app with sample portfolio: seven well-known stocks held for a year, one savings plan, two stocks on the watchlist.
     private fun DesktopComposeUiTest.starteBeispieldepot(lang: Lang): DesktopContainer {
         mainClock.autoAdvance = false
         val ordner = File(System.getProperty("tryfolio.daten") ?: "build/testdaten", "readme-$lang-" + System.currentTimeMillis())
@@ -78,7 +78,7 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
         return c
     }
 
-    // Rollt die Liste mit dem Anker, bis text hoechstens oben Pixel unter dem oberen Rand steht.
+    // Scrolls the list with the anchor until text is at most oben pixels below the top edge.
     private fun DesktopComposeUiTest.rolleBis(text: String, anker: String, oben: Float = 160f) {
         val liste = runCatching {
             onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyDescendant(hasText(anker)))
@@ -87,7 +87,7 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
         repeat(40) {
             val top = onAllNodesWithText(text).fetchSemanticsNodes().map { it.boundsInRoot.top }.filter { it >= -1000f }.minOrNull()
             if (top != null && top <= oben) {
-                // Zuruecknehmen, wenn die Zeile unter den Kopf gerutscht ist
+                // Take back if the row has slid under the header
                 if (top < oben - 100f) runCatching { onAllNodes(SemanticsMatcher("Liste") { it.id == liste })[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, top - oben) } }
                 zeit(600)
                 return
@@ -99,7 +99,7 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
         zeit(600)
     }
 
-    // Kachel der Startseite oeffnen.
+    // Open a tile of the start page.
     private fun DesktopComposeUiTest.kachel(titel: String) {
         rolleZu(titel, S.investments)
         kachelZeigen(titel)
@@ -107,12 +107,12 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
         zeit(2000)
     }
 
-    // Zurueck zur Startseite: so oft Escape, bis niemand es mehr nimmt.
+    // Back to the start page: Escape as often as until nobody takes it any more.
     private fun DesktopComposeUiTest.heim() {
         repeat(8) { if (escape() == "niemand") return }
     }
 
-    // Taste des Ziffernblocks: der unterste Knoten mit diesem Text.
+    // Key of the number pad: the lowest node with this text.
     private fun DesktopComposeUiTest.taste(z: String) {
         val knoten = onAllNodesWithText(z)
         val i = knoten.fetchSemanticsNodes().withIndex().maxByOrNull { it.value.boundsInRoot.top }?.index ?: return
@@ -120,8 +120,8 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
         zeit(400)
     }
 
-    // Erfundene Beispielzeilen fuer die Nachrichtenseite: keine echten Firmen, Quellen oder Meldungen. Das Laden der Feeds
-    // wartet auf die Sperre des Speichers, die der Test haelt, damit die echten Schlagzeilen sie nicht ersetzen.
+    // Made-up sample rows for the news page: no real companies, sources or reports. Loading the feeds
+    // waits for the storage lock, which the test holds so that the real headlines do not replace them.
     private fun beispielNachrichten(c: DesktopContainer, lang: Lang): () -> Unit {
         val de = lang == Lang.DE
         val zeilen = if (de) listOf(
@@ -165,7 +165,7 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
         return { runCatching { sperre.unlock() } }
     }
 
-    // Ein Motiv ohne Abbruch des ganzen Laufs: Fehler landen im Protokoll.
+    // One subject without aborting the whole run: errors end up in the log.
     private fun DesktopComposeUiTest.motiv(name: String, schritte: DesktopComposeUiTest.() -> Unit) {
         if (nur != null && name !in nur!!) return
         notiere("Motiv $name")
@@ -222,14 +222,14 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
                 assertTrue("Seite", warteText(S.sell, ms = 30_000))
                 zeit(10_000)
             }
-            // Der Abschnitt Hintergrund ist eingeklappt; die Karte steht als letztes Thema darin
+            // The background section is collapsed; the card is the last topic in it
             rolleZu(S.bwHintergrund, S.indButton)
             tippe(S.bwHintergrund)
             zeit(1500)
             rolleBis(S.bhTitel, S.bwHintergrund)
             warte(90_000) { da(S.bhTitel) && !da(S.loading) }
             zeit(5000)
-            // Die Karte steht am Ende der Seite; weiter als bis zum Ende rollt die Liste nicht
+            // The card is at the end of the page; the list does not scroll further than the end
             rolleBis(S.bhTitel, S.bhTitel, oben = 110f)
             bild("behoerden")
         }
@@ -264,7 +264,7 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
                 bild(n)
             }
             tippe(S.heatmap)
-            // Kacheln laden (der fruehere Zaehler steigt/faellt ist entfallen)
+            // Tiles load (the earlier rising/falling counter has been removed)
             zeit(60_000)
             zeit(8000)
             bild("heatmap")
@@ -321,12 +321,12 @@ class ReadmeBilderOberflaecheTest : RundgangBasis("readmebilder.txt") {
         c.beenden()
     }
 
-    // Laeuft nur auf Wunsch (-Ptryfolio.readme=alle oder Motive mit Komma), sonst uebersprungen: der Lauf dauert lange.
+    // Runs only on request (-Ptryfolio.readme=alle or subjects with commas), otherwise skipped: the run takes a long time.
     private fun DesktopComposeUiTest.aufWunsch(lang: Lang) {
         val wahl = System.getProperty("tryfolio.readme")
         Assume.assumeTrue("ohne -Ptryfolio.readme", wahl != null)
         nur = wahl!!.takeIf { it != "alle" }?.split(',')?.map { it.trim() }?.toSet()
-        // Wie im Fotolauf der Kurzanleitung: keine fremden Logos, Personenfotos und Marktbilder
+        // As in the photo run of the quick guide: no third-party logos, photos of people or market pictures
         Vorfuehrung.aktiv = true
         try { motive(lang) } finally { Vorfuehrung.aktiv = false }
     }

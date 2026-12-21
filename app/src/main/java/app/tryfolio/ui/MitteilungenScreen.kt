@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 
 const val MITTEILUNGEN = "mitteilungen"
 
-// Mitteilungen nach Arten, je Art ein Schalter; ein Tipp auf den Namen zeigt Erklaerung und Unterpunkte.
+// Notifications by kind, one switch per kind; a tap on the name shows explanation and sub-items.
 @Composable
 fun MitteilungenScreen(state: AppState, onBack: () -> Unit, zuGlocken: Boolean = false, oeffnen: (String) -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -58,11 +58,11 @@ fun MitteilungenScreen(state: AppState, onBack: () -> Unit, zuGlocken: Boolean =
     val stand by (state.copy?.stand ?: keinStand).collectAsStateWithLifecycle()
     val personen = remember(settings.copyGlocke) { state.glocken(settings).sorted() }
     var wertBlatt by remember { mutableStateOf<Pair<String, String>?>(null) }
-    // Alarme des Aktienfinders (Vorlage und Markt), in der Liste „Glocken“ mit abschaltbar
+    // Alerts of the stock finder (template and market), can be switched off along in the „Glocken“ (bells) list
     var finder by remember { mutableStateOf<List<app.tryfolio.FinderAlarm>>(emptyList()) }
     LaunchedEffect(Unit) { finder = state.finderAlarmeLesen().filter { finderAlarmAnzeigen(it) } }
     val arten = remember { Mitteilungsarten.arten(Plattform.aktualisierbar) }
-    // Stelle der Ueberschrift „Glocken“: Kopf, Hauptschalter, die Arten, die Zeile der Kurse in der Leiste
+    // Position of the „Glocken“ heading: header, main switch, the kinds, the row of prices in the bar
     val glockenStelle = Mitteilungsarten.glockenStelle(arten.size) + 1
     LaunchedEffect(zuGlocken) { if (zuGlocken) liste.scrollToItem(glockenStelle) }
 
@@ -80,7 +80,7 @@ fun MitteilungenScreen(state: AppState, onBack: () -> Unit, zuGlocken: Boolean =
         arten.forEach { art ->
             item(key = "art-${art.name}") { ArtZeile(state, art, oeffnen, scope, personen.size) { scope.launch { liste.animateScrollToItem(glockenStelle) } } }
         }
-        // Kurse in der Mitteilungsleiste (0.88, nur Android)
+        // Prices in the notification bar (0.88, Android only)
         item(key = "kursleiste", contentType = "kursleiste") { KursLeisteAbschnitt(state, settings, scope) }
         glockenListe(
             state, account.alerts, personen, stand, oeffnen, finder,
@@ -91,7 +91,7 @@ fun MitteilungenScreen(state: AppState, onBack: () -> Unit, zuGlocken: Boolean =
     wertBlatt?.let { (symbol, name) -> AlertsSheet(state, symbol, name, onDismiss = { wertBlatt = null }) }
 }
 
-// Eine Art: Name mit Pfeil (Tipp klappt auf) und Schalter; darunter Erklaerung und Unterpunkte.
+// One kind: name with arrow (tap expands) and switch; below it explanation and sub-items.
 @Composable
 private fun ArtZeile(state: AppState, art: Mitteilungsarten.Art, oeffnen: (String) -> Unit, scope: CoroutineScope, personen: Int, zuGlocken: () -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -124,7 +124,7 @@ private fun ArtZeile(state: AppState, art: Mitteilungsarten.Art, oeffnen: (Strin
             checked = an,
             modifier = Modifier.beschreibung(titel),
             onCheckedChange = { v -> scope.launch { state.settings.update { Mitteilungsarten.setzen(it, art, v) } } },
-            // Farben wie ToggleRow
+            // Colours like ToggleRow
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedTrackColor = MaterialTheme.colorScheme.primary,
@@ -145,7 +145,7 @@ private fun ArtZeile(state: AppState, art: Mitteilungsarten.Art, oeffnen: (Strin
                 val rueckblicke by state.rueckblicke.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) { state.rueckblickeLaden() }
                 AufklappText(S.rbMitteilungHinweis, abstand)
-                // Schalter und Uhrzeit stehen auf der Seite des Rueckblicks
+                // Switch and time are on the review page
                 NavRow(S.rbTitel, rueckblickZeile(rueckblicke?.tage?.size ?: 0, settings)) { oeffnen("rueckblick") }
             }
             Mitteilungsarten.Art.NEWS -> {
@@ -161,14 +161,14 @@ private fun ArtZeile(state: AppState, art: Mitteilungsarten.Art, oeffnen: (Strin
                 }
                 NewsMeldeAuswahl(state, settings)
             }
-            // Die Glocken zu Personen und Insidern stehen in der Liste „Glocken“ weiter unten
+            // The bells for persons and insiders are in the „Glocken“ list further down
             Mitteilungsarten.Art.COPY -> {
                 AufklappText(app.tryfolio.i18n.Runde8aTexte.t("mt.copy"), abstand)
                 NavRow(S.glockeListe, S.copyBellsSubtitle(personen)) { zuGlocken() }
             }
             Mitteilungsarten.Art.WELT -> {
                 AufklappText(S.mtWeltHinweis, abstand)
-                // [0.75] Werte im Depot, fuer die nur abgelaufene Einordnungen bestehen: keine Mitteilung mehr, das steht hier
+                // [0.75] Securities in the portfolio for which only expired classifications exist: no more notification, this is stated here
                 var alt by remember { mutableStateOf<Pair<Int, Long>?>(null) }
                 LaunchedEffect(Unit) {
                     alt = try {

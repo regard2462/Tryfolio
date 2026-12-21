@@ -15,12 +15,12 @@ import org.junit.Test
 import java.util.Random
 import kotlin.math.exp
 
-// Kursempfindlichkeit: kuenstliche Reihen bekannter Abhaengigkeit und die Reihen dreier echter Werte (Yahoo, Wochen bis
-// 11/2026; Referenzwerte mit numpy nach derselben Vorschrift gerechnet).
+// Price sensitivity: artificial series of known dependence and the series of three real securities (Yahoo, weeks up to
+// 11/2026; reference values computed with numpy by the same rule).
 class EmpfindlichkeitTest {
     private val tagMs = 86_400_000L
 
-    // Freitag 8.1.2016 = Tag 16808; je Woche ein Freitag als Wochenschluss
+    // Friday 8.1.2016 = day 16808; per week one Friday as weekly close
     private val ersterFreitag = 16_808L
 
     private fun reihe(renditen: DoubleArray, freitagStunde: Int = 12, start: Double = 100.0): List<Candle> {
@@ -29,7 +29,7 @@ class EmpfindlichkeitTest {
         for (i in 0..renditen.size) {
             if (i > 0) kurs *= exp(renditen[i - 1])
             val freitag = (ersterFreitag + 7L * i) * tagMs + freitagStunde * 3_600_000L
-            // Mittwoch mit anderem Kurs: zaehlt nicht als Wochenschluss
+            // Wednesday with a different price: does not count as weekly close
             aus += Candle(freitag - 2 * tagMs, kurs * 1.3, kurs * 1.3, kurs * 1.3, kurs * 1.3)
             aus += Candle(freitag, kurs, kurs, kurs, kurs)
         }
@@ -68,7 +68,7 @@ class EmpfindlichkeitTest {
         assertEquals(-0.6, k.wert, 0.1)
         assertEquals(Urteil.BELEGT, k.urteil)
         assertEquals(Empfindlichkeit.Aussage.LAEUFT_GEGEN, Empfindlichkeit.aussage(k))
-        // Gold hat keinen Anteil: bleibt ausserhalb des Modells
+        // Gold has no share: stays outside the model
         assertTrue(Faktor.GOLD in e.ohneBeleg)
         assertTrue(e.r2 > e.r2Markt)
     }
@@ -105,7 +105,7 @@ class EmpfindlichkeitTest {
         val z = zufall(n, 31, 0.1)
         val r = zufall(n, 32, 0.004)
         val y = DoubleArray(n) { 0.3 * m[it] + 0.05 * z[it] + r[it] }
-        // Zinsreihe als Stand in Prozent: die Aenderung in Punkten zaehlt, nicht die Log-Rendite
+        // Interest rate series as a level in percent: the change in points counts, not the log return
         var stand = 4.0
         val zk = ArrayList<Candle>()
         for (i in 0..n) {
@@ -121,7 +121,7 @@ class EmpfindlichkeitTest {
 
     @Test(timeout = 20_000)
     fun verschiedeneSchlusszeitenGehoerenZurSelbenWoche() {
-        // Xetra schliesst Freitag 15:30 UTC, New York 21:00 UTC (mit dem Versatz der App schon nach Mitternacht)
+        // Xetra closes Friday 15:30 UTC, New York 21:00 UTC (with the app's offset already after midnight)
         val n = 300
         val m = zufall(n, 40)
         val e = Empfindlichkeit.rechnen(reihe(m.copyOf(), freitagStunde = 15), reihe(m, freitagStunde = 21), emptyMap(), seit)!!
@@ -145,7 +145,7 @@ class EmpfindlichkeitTest {
         assertTrue(e.wochen in 195..200)
     }
 
-    // ---- echte Werte ----
+    // ---- real values ----
 
     private fun fixture(): Map<String, List<Candle>> {
         val text = javaClass.getResourceAsStream("/empfindlichkeit_fixture.json")!!.readBytes().decodeToString()
@@ -182,7 +182,7 @@ class EmpfindlichkeitTest {
         assertEquals(0.995516, sox.wert, 1e-4)
         assertEquals(15.3666, sox.t, 1e-2)
         assertEquals(Urteil.BELEGT, sox.urteil)
-        // Der Markt wechselt zwischen den Haelften das Vorzeichen
+        // The market changes sign between the halves
         val markt = k(e, Faktor.MARKT)
         assertEquals(0.288084, markt.wert, 1e-4)
         assertEquals(-0.065780, markt.haelften.first, 1e-4)
@@ -201,13 +201,13 @@ class EmpfindlichkeitTest {
         assertEquals(Urteil.BELEGT, markt.urteil)
         assertEquals(0.932320, markt.haelften.first, 1e-4)
         assertEquals(0.539255, markt.haelften.second, 1e-4)
-        // Dollar: gesamt auffaellig, in der ersten Haelfte aber nicht (t -1,5): kein belegter Zusammenhang
+        // Dollar: conspicuous overall, but not in the first half (t -1.5): no proven relationship
         val dollar = k(e, Faktor.DOLLAR)
         assertEquals(-0.688763, dollar.wert, 1e-4)
         assertEquals(Urteil.NICHT_BELEGT, dollar.urteil)
-        // China: in der ersten Haelfte nicht belegt
+        // China: not proven in the first half
         assertEquals(Urteil.NICHT_BELEGT, k(e, Faktor.CHINA).urteil)
-        // Oel kommt gar nicht ins Modell
+        // Oil does not enter the model at all
         assertTrue(Faktor.OEL in e.ohneBeleg)
     }
 
@@ -220,9 +220,9 @@ class EmpfindlichkeitTest {
         assertEquals(0.799509, gold.wert, 1e-4)
         assertEquals(Urteil.BELEGT, gold.urteil)
         assertNotNull(Empfindlichkeit.belegt(e).firstOrNull { it.faktor == Faktor.GOLD })
-        // Markt: nur in der zweiten Haelfte klar
+        // Market: clear only in the second half
         assertEquals(Urteil.NICHT_BELEGT, k(e, Faktor.MARKT).urteil)
-        // Bestimmtheitsmass klein: die Anzeige darf es nicht verschweigen
+        // Coefficient of determination small: the display must not hide it
         assertTrue(e.r2 < 0.1)
     }
 }

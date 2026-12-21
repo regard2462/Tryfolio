@@ -24,9 +24,9 @@ import app.tryfolio.engine.Monatsreihe
 import app.tryfolio.engine.MonatsreiheRechnung
 import app.tryfolio.i18n.S
 
-// [Lange Lage] Politische Unsicherheit in der Weltlage: Geopolitisches Risiko (Caldara und Iacoviello), Unsicherheit der
-// Wirtschaftspolitik und Aktienmarkt in den Nachrichten (Baker, Bloom und Davis) als Monatsreihen. Zugeklappt ein Balken je
-// Index mit dem Rang des letzten Werts gegen alle Monate der Reihe, aufgeklappt die Verlaeufe seit 1900 bzw. 1985.
+// [Lange Lage] Political uncertainty in the world situation: geopolitical risk (Caldara and Iacoviello), economic
+// policy uncertainty and stock market in the news (Baker, Bloom and Davis) as monthly series. Collapsed one bar per
+// index with the rank of the latest value against all months of the series, expanded the histories since 1900 and 1985 respectively.
 
 private class UnsicherheitZeile(val schluessel: String, val reihe: Monatsreihe, val ab: Int, val lage: Gpr.Lage)
 
@@ -82,7 +82,7 @@ internal fun UnsicherheitAbschnitt() {
     if (offen) {
         val primaer = MaterialTheme.colorScheme.primary
         if (gpr != null) {
-            // Seit 1900 (drei Zeitungen) als Gesamtbild, dann Drohungen und Handlungen getrennt seit 1985
+            // Since 1900 (three newspapers) as the overall picture, then threats and acts separately since 1985
             val lang = remember(gpr) { MonatsreiheRechnung.punkte(gpr.h) }
             UnsicherheitVerlauf(langeText("u.c.gpr"), listOf(HistLinie(langeText("u.n.gpr"), lang, primaer)))
             val droh = remember(gpr) { MonatsreiheRechnung.punkte(gpr.t) }
@@ -112,7 +112,7 @@ internal fun UnsicherheitAbschnitt() {
     }
 }
 
-// Verlauf einer oder zweier Reihen ueber die ganze Breite, Namen und letzte Werte am Ende der Linien
+// History of one or two series across the full width, names and last values at the end of the lines
 @Composable
 private fun UnsicherheitVerlauf(titel: String, linien: List<HistLinie>) {
     val von = linien.minOf { it.punkte.first().first }
@@ -124,7 +124,7 @@ private fun UnsicherheitVerlauf(titel: String, linien: List<HistLinie>) {
     )
 }
 
-// Zeile unter dem Verlauf: wann der Index zuletzt so hoch stand, mit dem Monat des letzten Werts darunter
+// Line below the history: when the index last stood this high, with the month of the latest value below it
 @Composable
 private fun UnsicherheitHoechster(z: UnsicherheitZeile) {
     val seit = z.lage.hoechsterSeit
@@ -135,8 +135,8 @@ private fun UnsicherheitHoechster(z: UnsicherheitZeile) {
     )
 }
 
-// [Lange Lage] Spannungsblatt: Geopolitisches Risiko der beteiligten Laender (Monatswerte seit 1985). Zeigt die beiden
-// Laender der Region mit dem hoechsten Rang. Gibt zurueck, ob etwas gezeigt wurde (fuer die Quellenangabe).
+// [Lange Lage] Tension sheet: geopolitical risk of the countries involved (monthly values since 1985). Shows the two
+// countries of the region with the highest rank. Returns whether something was shown (for the source attribution).
 @Composable
 internal fun GprLaender(laender: List<String>, karte: GlobusKarte?, deutsch: Boolean): Boolean {
     val d = LangeLageDaten.gpr.rememberDatei() ?: return false

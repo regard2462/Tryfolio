@@ -25,12 +25,12 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.Baerenmaerkte
 import app.tryfolio.i18n.S
 
-// Baerenmaerkte des S&P 500 (Zeile im Abschnitt „Muster der Vergangenheit“, ui/MusterVergangenheit.kt): Kernzeile mit dem
-// heutigen Abstand zum Hoch und dem Mittel aller Rueckgaenge ab 20 %. Aufgeklappt jede Zeile ein Rueckgang mit Beginn,
-// Tiefe (als Balken und Zahl), Monaten bis zum Tief und bis zur Erholung; oben der heutige Abstand im selben Massstab.
+// Bear markets of the S&P 500 (row in the „Muster der Vergangenheit“ (patterns of the past) section, ui/MusterVergangenheit.kt): core line with
+// today's distance to the high and the mean of all declines from 20 %. Expanded, each row is a decline with start,
+// depth (as bar and number), months to the low and to recovery; at the top today's distance on the same scale.
 @Composable
 internal fun BaerZeile(state: AppState, b: Baerenmaerkte.Bild, auf: Boolean, onClick: () -> Unit) {
-    // Heutiger Abstand zum Hoch aus der Marktphase (Prozent, hoechstens 0); ohne Kurs bleibt der Wert weg
+    // Today's distance to the high from the market phase (percent, at most 0); without a price the value is left out
     var vomHoch by remember { mutableStateOf<Double?>(null) }
     LaunchedEffect(Unit) { vomHoch = runCatching { state.marktphase() }.getOrNull()?.firstOrNull { it.schluessel == "sp500" }?.vomHoch }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -52,8 +52,8 @@ internal fun BaerZeile(state: AppState, b: Baerenmaerkte.Bild, auf: Boolean, onC
     }
 }
 
-// Eine Tabellenzeile: Beginn, Balken der Tiefe im gemeinsamen Massstab, Tiefe, Monate bis zum Tief, Monate bis zur Erholung.
-// Die Spalten der Zahlen haben feste Breiten, damit nichts umbricht; der Balken nimmt den Rest.
+// One table row: start, bar of the depth on the common scale, depth, months to the low, months to recovery.
+// The number columns have fixed widths so nothing wraps; the bar takes the rest.
 @Composable
 private fun BaerTabelle(
     beginn: String, tiefe: Double?, max: Double, tiefeText: String, bisTief: String, bisErholt: String, kopf: Boolean = false, jetzt: Boolean = false,

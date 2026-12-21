@@ -56,7 +56,7 @@ def datum(n):
     return (dt.date(1970, 1, 1) + dt.timedelta(days=n)).isoformat()
 
 
-# ------------------------------------------------------------------ Kurse
+# ------------------------------------------------------------------ Prices
 
 class Kurse:
     def __init__(self, ordner):
@@ -72,7 +72,7 @@ class Kurse:
         return os.path.join(self.ordner, re.sub(r"[^A-Za-z0-9._=-]", "_", sym) + ".json")
 
     def reihe(self, sym):
-        """(Tage sortiert, Karte Tag -> Schlusskurs); leer, wenn Yahoo die Reihe nicht kennt."""
+        """(days sorted, map day -> closing price); empty if Yahoo does not know the series."""
         if sym in self.karten:
             return self.karten[sym]
         if self.trocken and not os.path.exists(self._pfad(sym)):
@@ -112,7 +112,7 @@ class Kurse:
         karte = {}
         try:
             r = json.loads(roh)["chart"]["result"][0]
-            # bereinigter Schlusskurs (Splits und Ausschuettungen), sonst der Schlusskurs
+            # adjusted closing price (splits and distributions), otherwise the closing price
             adj = (r["indicators"].get("adjclose") or [{}])[0].get("adjclose")
             for t, c in zip(r["timestamp"], adj or r["indicators"]["quote"][0]["close"]):
                 if c and c > 0:
@@ -124,7 +124,7 @@ class Kurse:
         return self.karten[sym]
 
     def am(self, sym, d):
-        """Schlusskurs am Tag d oder am letzten Handelstag davor; None vor dem ersten Kurs."""
+        """Closing price on day d or on the last trading day before it; None before the first price."""
         tage, karte = self.reihe(sym)
         i = bisect.bisect_right(tage, d)
         return karte[tage[i - 1]] if i else None
@@ -137,13 +137,13 @@ def yahoo_symbol(k):
     return k.replace(".", "-").upper()
 
 
-# ------------------------------------------------------------------ Meldungen
+# ------------------------------------------------------------------ Reports
 
 def alle_meldungen(abruf, cik):
     sub = ih.sub_laden(abruf, cik)
     hr, _ = ih.meldungen(sub)
     for datei in sub["filings"].get("files", []):
-        # aeltere Listen nur, wenn sie Stichtage ab 2021 enthalten koennten
+        # older lists only if they could contain reference dates from 2021 on
         if datei.get("filingTo", "9999") < "2021-10-01":
             continue
         d = abruf.holen("https://data.sec.gov/submissions/" + datei["name"])
@@ -183,7 +183,7 @@ def quartale_laden(abruf, cik, je, stichtage, kz):
 
 
 def vierteljahre(von, bis):
-    """Quartalsenden von von bis bis (einschliesslich), ISO-Text."""
+    """Quarter ends from von to bis (inclusive), ISO text."""
     j, m = int(von[:4]), int(von[5:7])
     aus = []
     while True:
@@ -200,11 +200,11 @@ def vierteljahre(von, bis):
     return aus
 
 
-# ------------------------------------------------------------------ Rechnung
+# ------------------------------------------------------------------ Calculation
 
 def auswahl(q, kz, kurse, maximal):
-    """Bewertete Positionen: Aktien mit Kuerzel und Kursreihe, groesste zuerst; Anteil am Gesamtwert."""
-    # summe der ganzen Meldung (bei gekappten Listen aus investoren.json ist pos nur ein Teil)
+    """Valued positions: stocks with ticker and price series, largest first; share of the total value."""
+    # summe of the whole report (in truncated lists from investoren.json, pos is only a part)
     gesamt = q.get("summe") or ih.summe(q["pos"]) or 1.0
     gewaehlt, wert = [], 0.0
     for p in q["pos"]:
@@ -224,8 +224,8 @@ def auswahl(q, kz, kurse, maximal):
 
 
 def namenskarte(vorhanden):
-    """Name laut Meldung -> Kuerzel aus den Bewegungen der vorhandenen Eintraege, nur eindeutige Namen. Ergaenzt Kuerzel fuer
-    Wertpapiere, die nicht mehr notiert sind (Zuordnung nach CUSIP kennt sie nicht)."""
+    """Name as reported -> ticker from the moves of the existing entries, only unambiguous names. Supplements tickers for
+    securities that are no longer listed (the assignment by CUSIP does not know them)."""
     je = {}
     for e in vorhanden.values():
         for q in e["quartale"]:
@@ -236,7 +236,7 @@ def namenskarte(vorhanden):
 
 
 def bewegungen(neu, alt, kz, namen=None):
-    """Quartalsbewegungen wie in verlauf.json: je CUSIP (nur Aktien), die 15 groessten mit Kuerzel."""
+    """Quarterly moves as in verlauf.json: per CUSIP (stocks only), the 15 largest with ticker."""
     namen = namen or {}
 
     def kuerzel(p):
@@ -264,7 +264,7 @@ def bewegungen(neu, alt, kz, namen=None):
 
 
 def reihe_bauen(quartale, waehlen, kurse, fx, ende):
-    """Wochenreihe: quartale sind geordnet, waehlen[i] = (Positionen, abgedeckt)."""
+    """Weekly series: quartale are ordered, waehlen[i] = (positions, covered)."""
     stichtage = [tag(q["stichtag"]) for q in quartale]
     freitage = []
     d = stichtage[0]
@@ -303,9 +303,9 @@ def reihe_bauen(quartale, waehlen, kurse, fx, ende):
 
 
 def fortsetzen(alt, inv_quartale, kz, kurse, maximal, namen=None, voll=None):
-    """Verlaengert einen vorhandenen Eintrag um die juengeren Quartale aus investoren.json (neueste zuerst, Positionen
-    mit Kuerzel, Stueck und Wert). Die Punkte nach dem neuen Stichtag (Bestand des alten Quartals) werden ersetzt:
-    Index zum Stichtag mit dem alten Bestand, danach mit dem neuen. Gibt None zurueck, wenn nichts anzuhaengen ist."""
+    """Extends an existing entry by the more recent quarters from investoren.json (newest first, positions
+    with ticker, shares and value). The points after the new reference date (holdings of the old quarter) are replaced:
+    index up to the reference date with the old holdings, after it with the new ones. Returns None if there is nothing to append."""
     letzte = alt["quartale"][-1]["stichtag"]
     neue = [q for q in reversed(inv_quartale) if q["stichtag"] > letzte]
     if not neue:
@@ -314,8 +314,8 @@ def fortsetzen(alt, inv_quartale, kz, kurse, maximal, namen=None, voll=None):
     if vor is None:
         return None
     kette = [{"stichtag": q["stichtag"], "eingang": q["eingereicht"], "pos": q["positionen"], "summe": q["summe"]} for q in [vor] + neue]
-    # gekappte Listen (Bridgewater) durch die ganze Tabelle der Meldung ersetzen, sonst gelten Werte ausserhalb der groessten
-    # Positionen als verkauft und die Abdeckung wirkt zu hoch
+    # replace truncated lists (Bridgewater) with the whole table of the report, otherwise securities outside the largest
+    # positions count as sold and the coverage appears too high
     for q in kette:
         if voll and q["stichtag"] in voll:
             q["pos"] = voll[q["stichtag"]]["pos"]
@@ -338,7 +338,7 @@ def fortsetzen(alt, inv_quartale, kz, kurse, maximal, namen=None, voll=None):
     def wert(b, t):
         return sum(n * (kurse.am(sym, t) or 0.0) for sym, n in b)
     b0 = bestand(0)
-    basis = uc * wert(b0, s1) / wert(b0, tc)  # Index am neuen Stichtag mit dem alten Bestand
+    basis = uc * wert(b0, s1) / wert(b0, tc)  # Index on the new reference date with the old holdings
     neu_t, neu_u = [], []
     if s1 > tc:
         neu_t.append(s1)
@@ -414,7 +414,7 @@ def main():
             bericht.append((iid, "keine 13F-HR"))
             continue
         neuester = max(je)
-        # ein Vorquartal vor --von fuer die Bewegungen des ersten Quartals
+        # one previous quarter before --von for the moves of the first quarter
         vor = vierteljahre(str(int(opt["--von"][:4]) - 1) + opt["--von"][4:], opt["--von"])[-2]
         stichtage = [s for s in vierteljahre(vor, neuester)]
         geladen = quartale_laden(abruf, i["cik"], je, stichtage, kz)
@@ -423,7 +423,7 @@ def main():
             bericht.append((iid, "zu wenige Meldungen (%d)" % len(fertig)))
             continue
         ersttag = fertig[0]["stichtag"]
-        # Luecken (Quartal ohne Meldung) werden uebersprungen: der Bestand bleibt bis zur naechsten Meldung gehalten
+        # Gaps (quarter without a report) are skipped: the holdings remain held until the next report
         fx = kurse
         if not kurse.trocken and not kurse.hat("EURUSD=X"):
             raise RuntimeError("EURUSD=X fehlt")

@@ -11,8 +11,8 @@ import java.awt.Desktop
 import java.awt.FileDialog
 import java.io.File
 
-// Ablage fuer die Bildvorschau (ui/BildVorschau.kt): speichern ueber den Datei-Dialog des Systems, weiter zeigt die Datei im
-// Ordner (statt Teilen). fertig bekommt Dateiname und vollen Pfad, bei Misserfolg ort null; ein Abbruch meldet nichts.
+// Storage for the image preview (ui/BildVorschau.kt): speichern saves via the system's file dialog, weiter shows the file in its
+// folder (instead of sharing). fertig receives file name and full path, on failure ort null; a cancel reports nothing.
 @Composable
 fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname: String, ort: String?) -> Unit): BildAblage {
     val daten by rememberUpdatedState(bytes)
@@ -40,7 +40,7 @@ fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname
     }
 }
 
-// Datei im Dateimanager markiert zeigen, sonst den Ordner oeffnen
+// Show the file highlighted in the file manager, otherwise open the folder
 private fun imOrdnerZeigen(datei: File) {
     val os = System.getProperty("os.name").orEmpty().lowercase()
     when {

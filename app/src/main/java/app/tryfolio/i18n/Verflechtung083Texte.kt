@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Kunden und Lieferanten aus den 10-K-Berichten (0.83), Zeilen der Karte Verflechtungen und Blatt zur Verbindung.
-// Ein Schlüssel je Text, Platzhalter {0}, {1}.
+// Texts of the customers and suppliers from the 10-K reports (0.83), lines of the Verflechtungen card and sheet on the connection.
+// One key per text, placeholders {0}, {1}.
 internal object Verflechtung083Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

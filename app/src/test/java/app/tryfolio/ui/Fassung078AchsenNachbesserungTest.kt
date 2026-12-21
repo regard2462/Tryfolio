@@ -8,8 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Nachbesserung: Achsen auf dem Datenbereich, Beschriftungen ohne Ueberlappung, Startwert des Hebel-Simulators,
-// Tausendertrenner im Eingabefeld, Ganz-Euro-Betraege mit Vorzeichen.
+// Rework: axes on the data range, labels without overlap, start value of the leverage simulator,
+// thousands separator in the input field, whole-euro amounts with sign.
 class Fassung078AchsenNachbesserungTest {
 
     @Test
@@ -24,13 +24,13 @@ class Fassung078AchsenNachbesserungTest {
 
     @Test
     fun nullKommtNurBeiWertenNaheNullOderNegativ() {
-        // Kleinster Wert nahe null: die Achse beginnt bei 0
+        // Smallest value near zero: the axis starts at 0
         assertEquals(0.0, Achsen.bereich(0.03, 0.40, 4, 0.01).von, 1e-9)
-        // Negative Werte: Null liegt im Bereich
+        // Negative values: zero lies within the range
         val neg = Achsen.bereich(-0.10, 0.30, 4, 0.01)
         assertTrue(neg.von < 0.0 && neg.bis > 0.0)
         assertTrue(neg.ticks.any { kotlin.math.abs(it) < 1e-12 })
-        // Alles negativ und weit von null: keine Null
+        // All negative and far from zero: no zero
         assertTrue(Achsen.bereich(-0.40, -0.20, 4, 0.01).bis < 0.0)
     }
 
@@ -43,18 +43,18 @@ class Fassung078AchsenNachbesserungTest {
 
     @Test
     fun beschriftungenOhneUeberlappungMitNullVorrang() {
-        // Drei Striche: oben, Null, unten nur 6 px unter der Null; Hoehe 12 px
+        // Three ticks: top, zero, bottom only 6 px below the zero; height 12 px
         val pos = listOf(10f, 100f, 106f)
         val gewaehlt = Achsen.ohneUeberlappung(pos, listOf(1, 0, 2), 12f)
         assertTrue(1 in gewaehlt && 0 in gewaehlt)
         assertFalse(2 in gewaehlt)
-        // Genug Abstand: alle bleiben
+        // Enough spacing: all stay
         assertEquals(setOf(0, 1, 2), Achsen.ohneUeberlappung(listOf(0f, 50f, 100f), listOf(0, 1, 2), 12f))
     }
 
     @Test
     fun entfernteBeschriftungFindetPlatzWoDirektKeinerIst() {
-        // Ein Punkt in einer Ecke, rundherum belegt bis auf weit entfernt rechts
+        // A point in one corner, occupied all around except far away on the right
         val marken = listOf(RisikoDiagramme.Marke(50f, 50f, 5f, 40f to 10f))
         val flaeche = RisikoDiagramme.Rechteck(0f, 0f, 200f, 100f)
         val sperre = listOf(RisikoDiagramme.Rechteck(55f, 40f, 100f, 60f), RisikoDiagramme.Rechteck(0f, 0f, 50f, 100f))

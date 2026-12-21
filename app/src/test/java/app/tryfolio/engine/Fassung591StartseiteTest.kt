@@ -9,14 +9,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Startseite und Navigation: der Schnellzugriff fuehrt zur Seite Maerkte, aeltere Widgets mit der Heatmap gelten weiter.
+// Home page and navigation: the quick access leads to the Maerkte (markets) page, older widgets with the heatmap still apply.
 class Fassung591StartseiteTest {
     @Test fun schnellzugriff() {
         assertTrue(MAERKTE_ROUTE in WidgetDaten.SCHNELL_ZIELE)
         assertFalse("heatmap" in WidgetDaten.SCHNELL_ZIELE)
         assertEquals(4, WidgetDaten.SCHNELL_ZIELE.size)
         assertEquals(MAERKTE_ROUTE, WidgetZiel.pruefen(MAERKTE_ROUTE))
-        // Ziel aelterer Widgets bis zum naechsten Auffrischen
+        // Target of older widgets until the next refresh
         assertEquals("heatmap", WidgetZiel.pruefen("heatmap"))
         assertNull(WidgetZiel.pruefen("maerkte/x"))
         assertNull(WidgetZiel.pruefen("statistics"))

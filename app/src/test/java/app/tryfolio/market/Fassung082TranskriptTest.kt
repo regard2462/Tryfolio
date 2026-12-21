@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.InputStream
 
-// Fassung 0.82: Protokoll der Telefonkonferenz aus der 8-K-Anlage. Textproben sind frei erfunden, aber im Aufbau der
-// ueblichen Anlagen (Kopfzeile je Sprecher mit Rolle, Abschnitt Fragen und Antworten, Operator).
+// Version 0.82: transcript of the earnings call from the 8-K exhibit. Text samples are freely invented but in the layout of the
+// usual exhibits (header line per speaker with role, section questions and answers, operator).
 class Fassung082TranskriptTest {
     private val kopfZeilen = """
         Prepared Remarks
@@ -37,15 +37,15 @@ class Fassung082TranskriptTest {
         val a = Transkripte.absaetze(kopfZeilen)
         val sprecher = a.map { it.sprecher }
         assertEquals(listOf("Operator", "Jane Roe", "John Doe", "Mary Major", "Operator", "Alex Analyst", "John Doe"), sprecher)
-        // Rolle aus der Kopfzeile, auch aus Klammern, und aus frueherer Nennung
+        // Role from the header line, also from parentheses, and from an earlier mention
         assertEquals("Vice President, Investor Relations", a[1].rolle)
         assertEquals("Chief Executive Officer", a[2].rolle)
         assertEquals("Chief Financial Officer", a[3].rolle)
         assertEquals("Big Bank", a[5].rolle)
-        // Mehrere Zeilen eines Sprechers bleiben ein Absatz im Wortlaut
+        // Several lines of one speaker remain one paragraph verbatim
         assertEquals(2, a[2].text.lines().size)
         assertTrue(a[2].text.startsWith("Thanks, Jane."))
-        // Abschnitte: vorbereitete Aussagen bis zur Ueberschrift, danach Fragen
+        // Sections: prepared remarks up to the heading, then questions
         assertTrue(a.take(5).all { it.teil == Transkripte.Teil.VORBEREITET })
         assertTrue(a.drop(5).all { it.teil == Transkripte.Teil.FRAGEN })
     }
@@ -108,7 +108,7 @@ class Fassung082TranskriptTest {
         fun verz(vararg n: String) = """{"directory":{"item":[${n.joinToString(",") { "{\"name\":\"$it\"}" }}]}}"""
         assertEquals("ex992prepared-remarks.htm", Transkripte.anlage(verz("ex991pressrelease.htm", "ex992prepared-remarks.htm", "abc-20261105.htm")))
         assertEquals("ex99-2.htm", Transkripte.anlage(verz("index.html", "ex99-1.htm", "ex99-2.htm", "R1.htm")))
-        // Pressemitteilung allein und Praesentationen zaehlen nicht
+        // Press release alone and presentations do not count
         assertNull(Transkripte.anlage(verz("ex99-1.htm", "abc-20261105.htm", "ex99-2-presentation.htm")))
         assertNull(Transkripte.anlage("kein json"))
     }

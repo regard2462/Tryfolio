@@ -6,7 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Rohstoffe tragen ein gezeichnetes Symbol statt der Buchstaben (0.89), Aktien und Krypto nicht.
+// Commodities carry a drawn symbol instead of the letters (0.89), stocks and crypto do not.
 class Fassung089RohstoffSymbolTest {
 
     private val ROHSTOFFE = listOf(
@@ -57,7 +57,7 @@ class Fassung089RohstoffSymbolTest {
             val c = RohstoffSymbol.farbe(a)
             val r = (c shr 16 and 0xFF).toInt(); val g = (c shr 8 and 0xFF).toInt(); val b = (c and 0xFF).toInt()
             assertEquals("Deckend", 0xFF, (c shr 24 and 0xFF).toInt())
-            // reines Ampelgruen oder -rot steht fuer die Kursrichtung
+            // pure traffic-light green or red stands for the price direction
             assertEquals("$a gruen", false, g > 180 && r < 100 && b < 120)
             assertEquals("$a rot", false, r > 200 && g < 80 && b < 80)
         }

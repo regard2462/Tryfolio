@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 26: Sektor- und Branchenseiten von Yahoo.
+// Round 26: sector and industry pages of Yahoo.
 class Fassung081R26BrancheTest {
     @Test
     fun schluesselFolgenYahoosSchreibweise() {

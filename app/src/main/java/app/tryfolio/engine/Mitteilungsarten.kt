@@ -5,11 +5,11 @@ import app.tryfolio.data.MITTEILUNG_WICHTIGE
 import app.tryfolio.data.Settings
 import app.tryfolio.plattform.Notifier
 
-// Gliederung der Mitteilungen in den Einstellungen: welche Arten es gibt, ob sie an sind und was ein Schalter aendert.
+// Structure of the notifications in the settings: which types exist, whether they are on and what a switch changes.
 object Mitteilungsarten {
     enum class Art { DEPOT, ALARME, RUECKBLICK, NEWS, COPY, WELT, UPDATES }
 
-    // Alle Arten in fester Reihenfolge; Updates nur, wenn die App sich aktualisieren kann.
+    // All types in fixed order; updates only if the app can update itself.
     fun arten(aktualisierbar: Boolean): List<Art> =
         Art.values().filter { it != Art.UPDATES || aktualisierbar }
 
@@ -23,7 +23,7 @@ object Mitteilungsarten {
         Art.UPDATES -> s.updateHinweis
     }
 
-    // Schalter umlegen. Rueckblick aus laesst die Rueckblicke selbst an, News merken sich die Stufe.
+    // Toggle the switch. Turning off the review leaves the reviews themselves on, News remember the level.
     fun setzen(s: Settings, art: Art, an: Boolean): Settings = when (art) {
         Art.DEPOT -> s.copy(mitteilungDepot = an)
         Art.ALARME -> s.copy(mitteilungAlarme = an)
@@ -42,14 +42,14 @@ object Mitteilungsarten {
             } else s
     }
 
-    // Stelle der Ueberschrift „Glocken“ in der Liste der Seite Mitteilungen: davor stehen Kopf, Hauptschalter und
-    // je Art eine Zeile.
+    // Position of the heading „Glocken“ in the list of the Mitteilungen page: before it are header, main switch and
+    // one row per type.
     fun glockenStelle(arten: Int): Int = 2 + arten
 
-    // Wie viele der Arten sind an.
+    // How many of the types are on.
     fun aktiv(s: Settings, aktualisierbar: Boolean): Int = arten(aktualisierbar).count { an(s, it) }
 
-    // Kanaele, die der Notifier unterdrueckt (Rueckblick, News und Updates prueft AppState selbst).
+    // Channels that the notifier suppresses (AppState checks review, News and updates itself).
     fun gesperrteKanaele(s: Settings): Set<String> = buildSet {
         if (!s.mitteilungDepot) {
             add(Notifier.CHANNEL_TRADES)

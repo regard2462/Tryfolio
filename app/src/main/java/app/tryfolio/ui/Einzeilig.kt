@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.tryfolio.market.Symbols
 
-// Text in voller Schriftgroesse, bricht um, wenn er nicht in eine Zeile passt. Lesbare Schrift wird nie kleiner.
+// Text at full font size, wraps if it does not fit on one line. Readable text never gets smaller.
 @Composable
 fun VollText(
     text: String,
@@ -34,8 +34,8 @@ fun VollText(
     textAlign: TextAlign? = null,
 ) = Text(text, modifier = modifier, style = style, color = color, textAlign = textAlign)
 
-// Schrift schrumpft hoechstens bis zur Haelfte, bis die Zeile passt. Nur fuer Zahlen in Grafiken und die grosse
-// Summe auf der Startseite, nie fuer Lesetext. Gezeichnet wird erst die passende Groesse, damit nichts springt.
+// Font shrinks at most to half until the line fits. Only for numbers in graphics and the large
+// total on the home page, never for body text. Only the fitting size is drawn so that nothing jumps.
 @Composable
 fun SchrumpfText(
     text: String,
@@ -69,7 +69,7 @@ private val FONDS_ZUSATZ = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-// „Sprott Junior Copper Miners UCITS ETF“ wird „Sprott Junior Copper Miners“. Firmennamen bleiben, wie sie sind.
+// „Sprott Junior Copper Miners UCITS ETF“ becomes „Sprott Junior Copper Miners“. Company names stay as they are.
 fun kurzerFondsname(name: String): String {
     if (!FONDS.containsMatchIn(name)) return name
     val kurz = name.replace(FONDS_ZUSATZ, " ").replace(Regex("\\s*[-–]\\s*$"), "").replace(Regex("\\s+"), " ").trim().trimEnd('-', '–', ',').trim()
@@ -81,22 +81,22 @@ private val RECHTSFORM = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-// Fassungen eines Namens, laengste zuerst: der ganze Name, ohne Fonds-Beiwerk, ohne Rechtsform am Ende, ohne "The".
-// Jede Fassung ist ein vollstaendiger Name; es faellt kein Wort des Namens weg und kein Wort wird angeschnitten.
+// Versions of a name, longest first: the whole name, without fund trimmings, without the legal form at the end, without "The".
+// Every version is a complete name; no word of the name is dropped and no word is cut off.
 fun namensKuerzungen(name: String): List<String> {
-    // [Rollen] Reine Funktion des Namens, aber mit mehreren Regex je Aufruf: gemerkt, damit eine Zeile, die beim Rollen
-    // neu entsteht, nicht jedes Mal von vorn rechnet
+    // [scrolling] Pure function of the name, but with several regexes per call: memoized so that a row that is
+    // recreated while scrolling does not calculate from scratch every time
     synchronized(KUERZUNGS_SPEICHER) { KUERZUNGS_SPEICHER[name] }?.let { return it }
     val neu = namensKuerzungenRechnen(name)
-    // Voll: von vorn anfangen (einfacher Speicher ohne Rangfolge, laeuft auch in der iOS-Fassung)
+    // Full: start over (simple storage without ranking, also runs in the iOS version)
     synchronized(KUERZUNGS_SPEICHER) { if (KUERZUNGS_SPEICHER.size >= 3000) KUERZUNGS_SPEICHER.clear(); KUERZUNGS_SPEICHER[name] = neu }
     return neu
 }
 
 private val KUERZUNGS_SPEICHER = HashMap<String, List<String>>()
 
-// [Rollen] Breite eines einzeiligen Texts in Pixeln, je Text, Schrift und Dichte gemerkt. Eine Zeile, die beim schnellen
-// Rollen wieder ins Bild kommt, misst ihren Text nicht noch einmal (Messen laeuft sonst bei jedem Neuaufbau der Zeile).
+// [scrolling] Width of a single-line text in pixels, memoized per text, font and density. A row that comes back into view during fast
+// scrolling does not measure its text again (measuring otherwise runs on every recomposition of the row).
 internal object TextBreiten {
     private data class Schluessel(val text: String, val stil: TextStyle, val dichte: Density)
     private val speicher = HashMap<Schluessel, Int>()
@@ -124,9 +124,9 @@ private fun namensKuerzungenRechnen(name: String): List<String> {
     return aus.filter { it.isNotBlank() }
 }
 
-// Ohne Auslassungszeichen, ohne kleinere Schrift und ohne angeschnittene Namen: Es steht die laengste Fassung des Namens,
-// die in eine Zeile passt (ganzer Name, ohne Fonds-Beiwerk, ohne Rechtsform). Passt keine, bricht die kuerzeste Fassung
-// um und steht ganz da. zusatz bleibt immer stehen.
+// Without ellipsis, without smaller font and without cut-off names: the longest version of the name that fits
+// on one line is shown (whole name, without fund trimmings, without legal form). If none fits, the shortest version
+// wraps and is shown in full. zusatz always remains.
 @Composable
 fun NamenText(
     name: String,
@@ -140,7 +140,7 @@ fun NamenText(
     BoxWithConstraints(modifier) {
         val breite = constraints.maxWidth
         val text = remember(name, zusatz, breite, style) {
-            // Ein Datum im Namen ("04. Dez.") bricht nie zwischen Tag und Monat um
+            // A date in the name ("04. Dez.") never wraps between day and month
             val ganz = app.tryfolio.engine.RoemischeZiffern.korrigieren(app.tryfolio.engine.Runde14z.datumZusammen(name))
             val k = namensKuerzungen(ganz)
             if (breite == Constraints.Infinity) ganz + zusatz
@@ -150,7 +150,7 @@ fun NamenText(
     }
 }
 
-// Die erste Fassung, die in voller Schriftgroesse in eine Zeile passt. Passt keine, bricht die letzte um.
+// The first version that fits on one line at full font size. If none fits, the last one wraps.
 @Composable
 fun PassenderText(
     kandidaten: List<String>,
@@ -170,8 +170,8 @@ fun PassenderText(
     }
 }
 
-// Grosser Betrag beim Eintippen (Sparplan, Order, Ueberweisung, Wecker): einzeilig in voller Groesse, Zahl und
-// Einheit haengen ueber das geschuetzte Leerzeichen zusammen (5.94).
+// Large amount while typing (savings plan, order, transfer, alarm): single line at full size, number and
+// unit are held together by the non-breaking space (5.94).
 @Composable
 fun BetragText(
     text: String,
@@ -182,5 +182,5 @@ fun BetragText(
     Text(text, modifier = modifier, style = style, color = color, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
 }
 
-// Katalogname wie auf der Seite des Werts, sonst der gekuerzte Name von der Boerse.
+// Catalogue name as on the security's page, otherwise the shortened name from the exchange.
 fun kurzName(symbol: String, name: String): String = Symbols.find(symbol)?.name ?: kurzerFondsname(name.ifBlank { symbol })

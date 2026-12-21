@@ -13,7 +13,7 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 
-// Rechenwerk der Werkzeuge in Analytics.
+// Calculation engine of the tools in Analytics.
 class PortfolioToolsTest {
 
     private val day = 86_400_000L
@@ -21,10 +21,10 @@ class PortfolioToolsTest {
 
     private fun c(t: Long, close: Double) = Candle(t, close, close, close, close)
 
-    // Tagesreihe ab start mit den Schlusskursen closes, ein Punkt je Tag.
+    // Daily series from start with the closing prices closes, one point per day.
     private fun daily(start: Long, vararg closes: Double) = closes.mapIndexed { i, v -> c(start + i * day, v) }
 
-    // Marktvergleich
+    // Market comparison
 
     @Test
     fun flowsComeFromTradesAtMarketValue() {
@@ -38,10 +38,10 @@ class PortfolioToolsTest {
         ))
         val f = PortfolioTools.flows(acc)
         assertEquals(4, f.size)
-        assertEquals(1000.0, f[0].amount, 1e-9)          // Kurswert ohne Gebuehr
-        assertEquals(100.0, f[1].amount, 1e-9)           // Import zum Einstand
-        assertEquals(-550.0, f[2].amount, 1e-9)          // Verkauf zum Kurswert vor Steuer
-        assertEquals(-0.05, f[3].amount, 1e-9)           // Knock-out-Rueckzahlung
+        assertEquals(1000.0, f[0].amount, 1e-9)          // Market value without fee
+        assertEquals(100.0, f[1].amount, 1e-9)           // Import at cost basis
+        assertEquals(-550.0, f[2].amount, 1e-9)          // Sale at market value before tax
+        assertEquals(-0.05, f[3].amount, 1e-9)           // Knock-out repayment
         assertEquals("ko-1", f[3].key)
         assertEquals(10.0, PortfolioTools.dividendsGross(acc), 1e-9)
     }
@@ -51,7 +51,7 @@ class PortfolioToolsTest {
         val prices = daily(t0, 100.0, 120.0, 150.0, 200.0)
         val flows = listOf(PortfolioTools.Flow(t0 + 1000, 1000.0, "A"), PortfolioTools.Flow(t0 + 2 * day + 1000, -600.0, "A"))
         val r = PortfolioTools.replay(flows, prices, priceNow = 200.0)!!
-        // 10 Anteile zu 100, davon 4 zu 150 verkauft, 6 bleiben und sind 200 wert
+        // 10 shares at 100, 4 of them sold at 150, 6 remain and are worth 200
         assertEquals(1200.0, r.value, 1e-9)
         assertEquals(600.0, r.proceeds, 1e-9)
         assertEquals(1000.0, r.invested, 1e-9)
@@ -76,7 +76,7 @@ class PortfolioToolsTest {
 
     @Test
     fun cashGrowsWithTheRate() {
-        // Ein Jahr hat seit 0.78 365,25 Tage
+        // Since 0.78 a year has 365.25 days
         val year = (365.25 * day).toLong()
         val r = PortfolioTools.replayCash(listOf(PortfolioTools.Flow(t0, 1000.0, "A")), ratePct = 5.0, now = t0 + year)!!
         assertEquals(1050.0, r.value, 0.01)
@@ -87,7 +87,7 @@ class PortfolioToolsTest {
         val year = (365.25 * day).toLong()
         val one = PortfolioTools.moneyWeighted(listOf(PortfolioTools.Flow(t0, 1000.0, "A")), 1100.0, t0 + year)!!
         assertEquals(0.10, one, 1e-6)
-        // Zweite Einzahlung nach einem Jahr: 1000 x 1,1^2 + 1000 x 1,1 = 2310
+        // Second deposit after one year: 1000 x 1.1^2 + 1000 x 1.1 = 2310
         val two = PortfolioTools.moneyWeighted(
             listOf(PortfolioTools.Flow(t0, 1000.0, "A"), PortfolioTools.Flow(t0 + year, 1000.0, "A")), 2310.0, t0 + 2 * year)!!
         assertEquals(0.10, two, 1e-6)
@@ -95,14 +95,14 @@ class PortfolioToolsTest {
 
     @Test
     fun timeWeightedIgnoresPurchases() {
-        // +10 %, dann Kauf ueber 100, dann wieder +10 %: zusammen +21 %
+        // +10 %, then a buy of 100, then +10 % again: together +21 %
         val values = listOf(t0 to 100.0, t0 + day to 110.0, t0 + 2 * day to 231.0)
         val flows = listOf(t0 - day to 100.0, t0 + day + 1000 to 100.0)
         val twr = PortfolioTools.timeWeighted(values, flows)
         assertEquals(0.0, twr[0].second, 1e-9)
         assertEquals(10.0, twr[1].second, 1e-9)
         assertEquals(21.0, twr[2].second, 1e-9)
-        // Verkauf: Wert faellt um den Erloes, die Kurve nicht
+        // Sale: value falls by the proceeds, the curve does not
         val sold = PortfolioTools.timeWeighted(listOf(t0 to 200.0, t0 + day to 100.0), listOf(t0 + 1000 to -100.0))
         assertEquals(0.0, sold[1].second, 1e-9)
     }
@@ -115,14 +115,14 @@ class PortfolioToolsTest {
         assertNull(PortfolioTools.indexed(listOf(t0 - day), s))
     }
 
-    // Simulationen
+    // Simulations
 
     @Test
     fun projectionWithoutVolatilityIsCompoundInterest() {
         val p = PortfolioTools.project(start = 1000.0, monthly = 0.0, years = 10, returnPct = 7.0, volPct = 0.0, paths = 50)
         assertEquals(1000.0 * 1.07.pow(10), p.p50[10], 1e-6)
         assertEquals(p.p10[10], p.p90[10], 1e-6)
-        // Sparplan ohne Rendite: alles Eingezahlte, nicht mehr
+        // Savings plan without return: everything paid in, no more
         val s = PortfolioTools.project(start = 0.0, monthly = 100.0, years = 5, returnPct = 0.0, volPct = 0.0, paths = 20)
         assertEquals(6000.0, s.p50[5], 1e-6)
         assertEquals(6000.0, s.invested[5], 1e-6)
@@ -134,7 +134,7 @@ class PortfolioToolsTest {
         val expected = 10_000.0 * 1.06.pow(20)
         assertTrue("median ${p.p50[20]} vs $expected", kotlin.math.abs(p.p50[20] / expected - 1.0) < 0.05)
         assertTrue(p.p10[20] < p.p25[20] && p.p25[20] < p.p50[20] && p.p50[20] < p.p75[20] && p.p75[20] < p.p90[20])
-        // Gleicher Zufall: dasselbe Ergebnis
+        // Same randomness: same result
         val again = PortfolioTools.project(start = 10_000.0, monthly = 0.0, years = 20, returnPct = 6.0, volPct = 15.0, paths = 4000)
         assertEquals(p.p50[20], again.p50[20], 1e-9)
     }
@@ -159,7 +159,7 @@ class PortfolioToolsTest {
 
     @Test
     fun withdrawalLastsExactlyAsLongAsTheMoney() {
-        // Ohne Rendite und Schwankung reichen 12.000 EUR fuer 10 Jahre knapp unter 100 EUR im Monat
+        // Without return and volatility 12,000 EUR last for 10 years at just under 100 EUR per month
         val ok = PortfolioTools.withdrawal(12_000.0, 99.0, 10, 0.0, 0.0, 0.0, indexed = false, paths = 20)
         assertEquals(1.0, ok.success, 1e-9)
         assertNull(ok.depletionYears)
@@ -178,14 +178,14 @@ class PortfolioToolsTest {
         assertTrue("$a $b $c", a >= b && b >= c && a > c)
     }
 
-    // Crash-Test
+    // Crash test
 
     @Test
     fun windowReturnAndRecovery() {
         val s = daily(t0, 100.0, 80.0, 60.0, 70.0, 90.0, 101.0, 105.0)
         assertEquals(-0.4, PortfolioTools.windowReturn(s, t0, t0 + 2 * day)!!, 1e-9)
         assertEquals(3L, PortfolioTools.recoveryDays(s, t0, t0 + 2 * day))
-        // Reihe beginnt zu spaet
+        // series starts too late
         assertNull(PortfolioTools.windowReturn(s, t0 - 30 * day, t0 + day))
         assertNull(PortfolioTools.recoveryDays(daily(t0, 100.0, 50.0, 60.0), t0, t0 + day))
     }
@@ -196,7 +196,7 @@ class PortfolioToolsTest {
         assertEquals(6, list.size)
         assertTrue(list.all { it.from < it.to })
         assertTrue(list.zipWithNext().all { (a, b) -> a.to < b.from })
-        // Stichzeit am Tagesende: Die Tageskerze der New Yorker Boerse (Eroeffnung 14:30 UTC) zaehlt mit
+        // Cut-off time at end of day: the daily candle of the New York exchange (open 14:30 UTC) counts
         val covid = list.first { it.key == "COVID" }
         val open19 = java.time.Instant.parse("2020-02-19T14:30:00Z").toEpochMilli()
         val open20 = java.time.Instant.parse("2020-02-20T14:30:00Z").toEpochMilli()
@@ -207,7 +207,7 @@ class PortfolioToolsTest {
 
     @Test
     fun betaFromWeeklyReturns() {
-        // Wochenschluesse ueber zwei Jahre; der Wert bewegt sich doppelt so stark wie der Markt (in Log-Renditen)
+        // Weekly closes over two years; the security moves twice as strongly as the market (in log returns)
         val week = 7 * day
         val start = 1_600_000_000_000L
         val market = (0 until 104).map { k -> c(start + k * week, 100.0 * exp(0.02 * sin(k * 0.7) + 0.001 * k)) }
@@ -216,13 +216,13 @@ class PortfolioToolsTest {
         assertNull(PortfolioTools.beta(asset.take(10), market.take(10), start))
     }
 
-    // Dividenden, Streuung, Umschichten
+    // Dividends, diversification, rebalancing
 
     @Test
     fun dividendsRepeatOneYearLater() {
         val now = t0
         val src = listOf(PortfolioTools.DividendSource("A", "Alpha", 10.0, listOf(
-            now - 400 * day to 1.0,     // aelter als ein Jahr: faellt weg
+            now - 400 * day to 1.0,     // older than a year: dropped
             now - 300 * day to 0.5,
             now - 30 * day to 0.6,
         )))
@@ -244,7 +244,7 @@ class PortfolioToolsTest {
 
     @Test
     fun correlationOfWeeklyReturns() {
-        // Ein Jahr Tageskurse; gerechnet wird mit dem letzten Kurs je Woche
+        // One year of daily prices; the calculation uses the last price of each week
         val a = (0 until 365).map { i -> c(t0 + i * day, 100.0 * exp(0.01 * sin(i * 1.3))) }
         val same = a.map { c(it.t, it.close * 3.0) }
         val inverse = a.map { c(it.t, 1_000.0 / it.close) }
@@ -267,11 +267,11 @@ class PortfolioToolsTest {
     @Test
     fun rebalanceBuyOnlyFillsTheGaps() {
         val values = listOf("A" to 700.0, "B" to 300.0)
-        // 200 EUR reichen nicht ganz bis 50/50 (dafuer braeuchte es 400): alles geht zu B
+        // 200 EUR do not quite reach 50/50 (that would take 400): everything goes to B
         val small = PortfolioTools.rebalance(values, listOf(1.0, 1.0), 200.0, sell = false)
         assertEquals(0.0, small[0].amount, 1e-9)
         assertEquals(200.0, small[1].amount, 1e-9)
-        // 1.000 EUR: Ziel 1.000 je Wert, A braucht 300, B braucht 700
+        // 1,000 EUR: target 1,000 per security, A needs 300, B needs 700
         val big = PortfolioTools.rebalance(values, listOf(1.0, 1.0), 1000.0, sell = false)
         assertEquals(300.0, big[0].amount, 1e-9)
         assertEquals(700.0, big[1].amount, 1e-9)

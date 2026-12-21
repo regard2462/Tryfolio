@@ -2,25 +2,25 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.Quote
 
-// Stand der Prozente in den Listen „Größte Bewegungen“ (0.86). Die Prozente sind dieselben wie in Merkliste und auf der
-// Wertpapierseite (Quote.changePct). Diese Rechnung sagt nur, welchen Zeitraum sie meinen, damit die Liste ihn benennen kann,
-// wenn er nicht der heutige Handelstag ist.
+// Status of the percentages in the lists „Größte Bewegungen“ (0.86). The percentages are the same as in the watchlist and on the
+// security page (Quote.changePct). This calculation only says which period they refer to, so that the list can name it
+// when it is not today's trading day.
 object BewegungenStand {
     enum class Art { HEUTE, VORBOERSLICH, LETZTE_SITZUNG }
 
-    // zeit: Börsenzeit des jüngsten Kurses der letzten Sitzung, sonst 0
+    // zeit: exchange time of the latest price of the last session, otherwise 0
     class Stand(val art: Art, val zeit: Long)
 
     private const val TAG_MS = 86_400_000L
     private const val NEW_YORK_MS = 5 * 3_600_000L
 
-    // Ein Kurs, der älter ist als diese Spanne, zählt in keiner Liste (Wochenende und Feiertage eingerechnet).
+    // A price older than this span counts in no list (weekends and holidays included).
     const val MAX_ALTER_MS = 5 * TAG_MS
 
-    // Frische-Regel (0.88): Eine Bewegung ist aktuell, wenn ihr Kurs hoechstens 16 Stunden alt ist. Ein Kurs vom Freitag gilt am Wochenende
-    // und am Montag bis 4 Uhr New Yorker Zeit weiter (hoechstens 68 Stunden), bis die naechste Sitzung beginnt. Ein Kurs aus der
-    // Zukunft (mehr als fuenf Minuten) ist nie aktuell. frisch (fuenf Tage) bleibt der aeussere Rahmen der Listen, damit sie an
-    // Feiertagen nicht leer sind; aktuell sagt, ob die Bewegung noch die von jetzt ist.
+    // Freshness rule (0.88): a movement is current if its price is at most 16 hours old. A Friday price remains valid over the weekend
+    // and on Monday until 4 a.m. New York time (at most 68 hours), until the next session begins. A price from the
+    // future (more than five minutes) is never current. frisch (five days) remains the outer frame of the lists, so that they are not
+    // empty on holidays; aktuell says whether the movement is still that of now.
     const val AKTUELL_MS = 16 * 3_600_000L
     const val UEBERTRAG_MS = 68 * 3_600_000L
     private const val ZUKUNFT_MS = 5 * 60_000L
@@ -55,7 +55,7 @@ object BewegungenStand {
         return if (z <= 0L || tag(z) == tag(jetzt)) Art.HEUTE else Art.LETZTE_SITZUNG
     }
 
-    // Stand der angezeigten Liste: Er gilt, wenn mehr als die Hälfte der Einträge ihn teilt, sonst gilt „heute“.
+    // Status of the displayed list: it applies if more than half of the entries share it, otherwise „heute“ applies.
     fun stand(kurse: List<Quote>, jetzt: Long): Stand {
         if (kurse.isEmpty()) return Stand(Art.HEUTE, 0L)
         val arten = kurse.map { art(it, jetzt) }

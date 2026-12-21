@@ -6,8 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Hintergrund der Kryptowerte (0.78): Leser fuer Finanzierungssatz, offene Kontrakte, Stablecoins und gebundenes
-// Kapital. Die Ausschnitte unter resources/krypto haben den Aufbau der Antworten, die Werte sind erfunden.
+// Background of the crypto assets (0.78): readers for funding rate, open interest, stablecoins and locked
+// capital. The excerpts under resources/krypto have the structure of the responses, the values are invented.
 class Fassung078KryptoTest {
 
     private fun datei(name: String): String =
@@ -42,7 +42,7 @@ class Fassung078KryptoTest {
         assertEquals(2000.0 * 50000.5, s.offenDollar!!, 1e-3)
         assertEquals(0.01, KryptoHintergrund.satz8h(s.jeStunde), 1e-9)
         assertEquals(10.95, KryptoHintergrund.jahr(s.jeStunde), 1e-9)
-        // Kontrakte mit Verfall haben keinen Finanzierungssatz
+        // Contracts with an expiry have no funding rate
         assertNull(KryptoHintergrund.krakenStand(datei("kraken_termin.json")))
         assertNull(KryptoHintergrund.krakenStand("{\"result\":\"error\",\"error\":\"contractNotFound\"}"))
         assertNull(KryptoHintergrund.krakenStand("kein json"))
@@ -53,7 +53,7 @@ class Fassung078KryptoTest {
         val stunden = KryptoHintergrund.krakenVerlauf(datei("kraken_verlauf.json"))
         assertEquals(37, stunden.size)
         val t = KryptoHintergrund.tagesmittel(stunden)
-        // Der Wert vom Dezember liegt ausserhalb der sechs Wochen
+        // The December value lies outside the six weeks
         assertEquals(2, t.size)
         assertEquals(8.76, t[0].second, 1e-9)
         assertEquals(17.52, t[1].second, 1e-9)
@@ -86,7 +86,7 @@ class Fassung078KryptoTest {
         val t = KryptoHintergrund.tvlLesen(datei("tvl.json"))
         assertEquals(listOf(200.0, 250.0), t.map { it.second })
         assertEquals(25.0, KryptoHintergrund.veraenderung(t)!!, 1e-9)
-        // Ohne Wert vor 30 Tagen keine Veraenderung
+        // Without a value 30 days ago no change
         assertNull(KryptoHintergrund.veraenderung(t.takeLast(1)))
         assertNull(KryptoHintergrund.veraenderung(t, 60))
         assertTrue(KryptoHintergrund.stableLesen("{}").isEmpty())

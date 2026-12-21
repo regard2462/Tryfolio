@@ -14,13 +14,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Welle 3 (0.88): ESEF-Kennzahlen, Rueckblick der Signale, Dossier und die Texte beider Sprachen.
+// Wave 3 (0.88): ESEF metrics, look back of the signals, dossier and the texts of both languages.
 class Welle3Test {
 
     private fun fakt(id: String, begriff: String, wert: String, periode: String, einheit: String = "iso4217:EUR", extra: String = "") =
         """"$id":{"value":"$wert","decimals":-3,"dimensions":{"concept":"$begriff","entity":"scheme:LEI","period":"$periode","unit":"$einheit"$extra}}"""
 
-    // Eine xBRL-JSON-Datei wie bei filings.xbrl.org: erst documentInfo, dann facts (Vorjahr, Segmentwert und Text kommen mit)
+    // An xBRL JSON file as at filings.xbrl.org: first documentInfo, then facts (previous year, segment value and text come along)
     private val datei = """{"documentInfo":{"documentType":"https://xbrl.org/2021/xbrl-json","namespaces":{"ifrs-full":"x"},"taxonomy":["a","b"]},"facts":{""" +
         listOf(
             fakt("f1", "ifrs-full:Revenue", "1000000", "2023-01-01T00:00:00/2024-01-01T00:00:00"),
@@ -41,17 +41,17 @@ class Welle3Test {
         val s = EsefRueckfall.kennzahlen(datei, 5L)!!
         assertEquals("EUR", s.waehrung)
         assertEquals(1_000_000.0, s.umsatz!!, 0.0)
-        // Gewinn der Aktionaere der Mutter vor dem Gesamtergebnis
+        // Profit of the parent's shareholders before total comprehensive income
         assertEquals(110_000.0, s.gewinn!!, 0.0)
         assertEquals(480_000.0, s.eigenkapital!!, 0.0)
-        // Kurz- und langfristige Kredite zusammen
+        // Short and long-term loans together
         assertEquals(200_000.0, s.schulden!!, 0.0)
         assertEquals("2023-12-31", s.ende)
     }
 
     @Test
     fun esefInstantAlsEndeDesTagesT24() {
-        // Stichtag als 24:00 des Bilanztags statt 00:00 des Folgetags
+        // Reference date as 24:00 of the balance sheet day instead of 00:00 of the following day
         val d = """{"facts":{""" + listOf(
             fakt("f1", "ifrs-full:Revenue", "50", "2023-01-01T00:00:00/2023-12-31T24:00:00"),
             fakt("f2", "ifrs-full:Equity", "70", "2023-12-31T24:00:00"),
@@ -80,7 +80,7 @@ class Welle3Test {
         assertEquals(200_000.0, p.totalDebt, 0.0)
         assertEquals(listOf("umsatz", "eigenkapital", "schulden"), p.esefFelder)
         assertEquals("EUR", p.financialCurrency)
-        // Andere Berichtswaehrung bei Yahoo: nichts uebernehmen
+        // Different reporting currency at Yahoo: take over nothing
         val chf = MarketApi.Profile(financialCurrency = "CHF")
         assertTrue(EsefRueckfall.ergaenzen(chf, s).esefFelder.isEmpty())
         assertTrue(EsefRueckfall.luecke(leer))
@@ -119,7 +119,7 @@ class Welle3Test {
         assertTrue(!EsefRueckfall.europaIsin(""))
     }
 
-    // Reihe mit steigendem Kurs: Tag i hat Kurs 100 + i
+    // Series with rising price: day i has price 100 + i
     private fun steigend(tage: Int) = (0 until tage).map { it.toLong() to 100.0 + it }
 
     @Test
@@ -131,7 +131,7 @@ class Welle3Test {
         assertEquals(3, m.treffer)
         assertEquals(1.0, m.vergleich!!, 0.0)
         val ab = SignalTrefferquote.messen(Art.INSIDER_VERKAUF, -1, ereignisse, reihe, 3, 91)!!
-        // Abstufung (-1) bei steigendem Kurs: kein Treffer, Vergleich null Prozent
+        // Downgrade (-1) with a rising price: no hit, comparison zero percent
         assertEquals(1, ab.faelle)
         assertEquals(0, ab.treffer)
         assertEquals(0.0, ab.vergleich!!, 0.0)
@@ -141,10 +141,10 @@ class Welle3Test {
     @Test
     fun trefferquoteLaesstUnreifeSignaleUndNaheMeldungenAus() {
         val reihe = steigend(200)
-        // Letzte Meldung liegt weniger als 91 Tage vor dem Ende der Reihe: nicht messbar
+        // Last filing is less than 91 days before the end of the series: not measurable
         val spaet = SignalTrefferquote.messen(Art.INSIDER_KAUF, 1, listOf(Ereignis(150, 1), Ereignis(10, 1)), reihe, 3, 91)!!
         assertEquals(1, spaet.faelle)
-        // Meldungen im Abstand unter 30 Tagen zaehlen einmal
+        // Filings less than 30 days apart count once
         assertEquals(2, SignalTrefferquote.entzerren(listOf(Ereignis(1, 1), Ereignis(10, 1), Ereignis(40, 1))).size)
         assertNull(SignalTrefferquote.messen(Art.INSIDER_KAUF, 1, emptyList(), listOf(0L to 1.0), 3, 91))
     }

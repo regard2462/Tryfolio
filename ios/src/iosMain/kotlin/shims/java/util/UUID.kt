@@ -2,7 +2,7 @@ package java.util
 
 import platform.Foundation.NSUUID
 
-/** Ersatz fuer java.util.UUID: zufaellige Kennungen ueber NSUUID, Schreibweise klein wie im JDK. */
+/** Substitute for java.util.UUID: random ids via NSUUID, written in lower case as in the JDK. */
 class UUID private constructor(private val text: String) : Comparable<UUID> {
     override fun toString(): String = text
     override fun equals(other: Any?): Boolean = other is UUID && other.text == text

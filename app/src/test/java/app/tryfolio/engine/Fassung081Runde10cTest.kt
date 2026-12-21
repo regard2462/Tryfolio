@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 10, Teil c: Verbindungswaechter, Stand gemerkter Kurse, Rendite aus Zahlungen, Namen und Zeichen, Stufen ohne Doppelte,
-// Kurs-Buchwert, Dividende der Liste, faellige Quartale, Beteiligungskette.
+// round 10, part c: connection watchdog, status of remembered prices, yield from payments, names and characters, steps without duplicates,
+// price-to-book, dividend of the list, due quarters, shareholding chain.
 class Fassung081Runde10cTest {
 
     @Test fun texteHabenBeideSprachenUndKeineGedankenstriche() {
@@ -39,13 +39,13 @@ class Fassung081Runde10cTest {
         assertFalse(w.ohneNetz(1_200L))
         w.fehlgeschlagen(1_200L, "c.example")
         assertTrue(w.ohneNetz(1_300L))
-        // gleich danach scheitern Abrufe sofort
+        // right afterwards fetches fail immediately
         assertTrue(w.sperren(1_300L))
         assertTrue(w.sperren(3_000L))
-        // nach fuenf Sekunden darf einer als Probe durch, die anderen scheitern weiter
+        // after five seconds one may pass as a probe, the others keep failing
         assertFalse(w.sperren(6_300L))
         assertTrue(w.sperren(6_400L))
-        // kommt die Probe an, ist das Netz wieder da
+        // if the probe gets through, the network is back
         w.antwort(6_500L)
         assertFalse(w.ohneNetz(6_600L))
         assertFalse(w.sperren(6_600L))
@@ -84,11 +84,11 @@ class Fassung081Runde10cTest {
     }
 
     @Test fun dividendeDerListeSpringtNichtAufEineFalscheQuellenzahl() {
-        // gleiche Zahlen: Rendite der Quelle
+        // same numbers: yield of the source
         assertEquals(4.0, Runde10c.dividendeStimmig(0.041, 4.0)!!, 1e-9)
-        // falsche Quellenzahl weit ueber den Zahlungen: der kleinere Wert
+        // wrong source number far above the payments: the smaller value
         assertEquals(4.1, Runde10c.dividendeStimmig(0.041, 11.7)!!, 1e-9)
-        // Dividende in Landeswaehrung gegen Dollarkurs: die fertige Rendite bleibt
+        // dividend in local currency against dollar price: the ready-made yield stays
         assertEquals(8.09, Runde10c.dividendeStimmig(0.5366, 8.09)!!, 1e-9)
         assertEquals(3.2, Runde10c.dividendeStimmig(0.032, null)!!, 1e-9)
         assertNull(Runde10c.dividendeStimmig(null, null))
@@ -96,11 +96,11 @@ class Fassung081Runde10cTest {
     }
 
     @Test fun kursBuchwertAusserhalbDerUsaPasstZuKgvUndRendite() {
-        // HDFC Bank: KBV 10,42 bei KGV 16,88 und 11,0 % Eigenkapitalrendite, gerechnet 1,86
+        // HDFC Bank: P/B 10.42 with P/E 16.88 and 11.0 % return on equity, computed 1.86
         assertEquals(1.8568, Runde10c.kbvStimmig(10.42, 16.88, 11.0, "IN"), 1e-3)
-        // stimmige Zahl bleibt
+        // consistent number stays
         assertEquals(1.9, Runde10c.kbvStimmig(1.9, 16.88, 11.0, "IN"), 1e-9)
-        // US-Werte und fehlende Zahlen bleiben unberuehrt
+        // US stocks and missing numbers remain untouched
         assertEquals(10.42, Runde10c.kbvStimmig(10.42, 16.88, 11.0, "US"), 1e-9)
         assertEquals(10.42, Runde10c.kbvStimmig(10.42, 0.0, 11.0, "IN"), 1e-9)
         assertEquals(10.42, Runde10c.kbvStimmig(10.42, 16.88, 0.0, "IN"), 1e-9)
@@ -129,7 +129,7 @@ class Fassung081Runde10cTest {
         val g = AnalystenStufen.buendeln(karte, jetzt, 30, gleich = { _, _ -> false }, bekannt = { it != "NVD.DE" })
         assertEquals(listOf("NVDA", "KO"), g.map { it.symbol })
         assertEquals(1 to 1, AnalystenStufen.zaehler(g))
-        // mit bekannter Familie genauso
+        // the same with a known family
         val g2 = AnalystenStufen.buendeln(karte, jetzt, 30, gleich = { a, b -> setOf(a, b) == setOf("NVD.DE", "NVDA") }, bekannt = { it != "NVD.DE" })
         assertEquals(listOf("NVDA", "KO"), g2.map { it.symbol })
     }
@@ -148,7 +148,7 @@ class Fassung081Runde10cTest {
         assertNotNull(r)
         assertEquals("Q3 2026", r!!.first)
         assertEquals(2, r.second)
-        // vor Ablauf der Frist ist Q2 das juengste faellige Quartal
+        // before the deadline expires Q2 is the latest due quarter
         val vorFrist = java.time.LocalDate.of(2026, 11, 10).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
         assertNull(Runde10c.faelligeQuartale(listOf("2026-06-30"), vorFrist))
         assertNull(Runde10c.faelligeQuartale(listOf("2026-09-30"), jetzt))
@@ -160,11 +160,11 @@ class Fassung081Runde10cTest {
         assertEquals("en", Durchbrueche.sprache(en))
         assertEquals("de", Durchbrueche.sprache(de))
         assertTrue(Durchbrueche.gleicheGeschichte(en, de))
-        // andere Geschichte: nur ein gemeinsames Wort
+        // different story: only one common word
         assertFalse(Durchbrueche.gleicheGeschichte(en, "Starship wird von den Greifarmen des Turms gefangen, Voyager erwähnt"))
-        // gleiche Sprache gilt allein aehnlich(), nicht die Namen
+        // same language applies to aehnlich() alone, not the names
         assertFalse(Durchbrueche.gleicheGeschichte(en, "Voyager 1 Gets New Software From The Team"))
-        // Jahreszahlen sind keine Namen
+        // year numbers are not names
         assertFalse(Durchbrueche.namen("Tesla 2026 plan").contains("2026"))
     }
 

@@ -31,8 +31,9 @@ import app.tryfolio.i18n.StrukturTexte
 import app.tryfolio.market.EbeneEintrag
 import app.tryfolio.market.HalterEbene
 
-// Ebene unter einem Halter im Organigramm von "Eigentuemer und Rechte": wem er gehoert, was er sonst haelt, seine Toechter (Wikidata, CC0).
-// Geladen wird erst, wenn der Halter aufgeklappt wird; jeder Eintrag laesst sich selbst aufklappen, bis zu drei Ebenen tief.
+// Layer below a holder in the organization chart of "Eigentuemer und Rechte" (Owners and rights): who owns it, what else it holds,
+// its subsidiaries (Wikidata, CC0).
+// Loaded only when the holder is expanded; each entry can itself be expanded, up to three layers deep.
 private const val MAX_TIEFE = 3
 
 private fun t(key: String): String = StrukturTexte.t(key)
@@ -42,7 +43,7 @@ internal fun HalterEbeneAnzeige(state: AppState, name: String, qid: String, tief
     val schluessel = "struktur/ebene/" + qid.ifBlank { name }
     var ebene by gemerkt<HalterEbene?>(merker, schluessel) { null }
     var geladen by gemerkt<Boolean>(merker, "$schluessel/geladen") { false }
-    // Ohne Ergebnis (kein Netz, Wikidata gedrosselt) wird beim naechsten Aufklappen neu gefragt
+    // Without a result (no network, Wikidata throttled) it asks again on the next expansion
     LaunchedEffect(schluessel) {
         if (ebene != null) return@LaunchedEffect
         geladen = false
@@ -78,7 +79,7 @@ internal fun HalterEbeneAnzeige(state: AppState, name: String, qid: String, tief
     }
 }
 
-// Eine Zeile: Name (bricht um, wird nie gekuerzt), Anteil rechts in einer Zeile, danach der Pfeil zum Aufklappen
+// One line: name (wraps, is never truncated), share on the right on one line, then the arrow to expand
 @Composable
 private fun EbeneZeile(e: EbeneEintrag, pfeil: Boolean?, onName: () -> Unit, onPfeil: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {

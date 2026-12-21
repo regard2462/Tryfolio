@@ -9,8 +9,8 @@ import org.junit.Test
 import java.time.YearMonth
 
 /*
- * Tryfolio 0.86: Zeile Makro-Regime bei der Branchenphase, zugeklappt, aufgeklappt mit Zuordnung und ohne genug Monate.
- * Erfundene Werte, ohne Netz. Bilder in Deutsch und Englisch, Schrift 1,0 und 1,3.
+ * Tryfolio 0.86: macro regime row for the sector phase, collapsed, expanded with mapping and without enough months.
+ * Made-up values, without network. Images in German and English, font scale 1.0 and 1.3.
  */
 class Regime0112BildTest : BildTestBasis() {
 

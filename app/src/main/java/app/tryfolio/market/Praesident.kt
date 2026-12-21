@@ -5,25 +5,25 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.TreeMap
 
-// Vorberechneter Verlauf des Praesidenten, beim Bau aus allen gemeldeten Geschaeften gerechnet (tools/praesident):
-// Jahresmeldung 2025 (Teil 7, ueber Namen zugeordnet) und alle Einzelmeldungen (278-T) mit Kursen aller Aktien und ETFs.
-// Rechnung wie Portfolioverlauf.kongress, die App haengt ab dem Stichtag nur die Kurse des Bestands an.
+// Precomputed history of the President, computed at build time from all reported transactions (tools/praesident):
+// annual filing 2025 (part 7, matched via names) and all single filings (278-T) with prices of all stocks and ETFs.
+// Computation like Portfolioverlauf.kongress, from the reference date on the app only appends the prices of the holdings.
 object Praesident {
 
     @Serializable
     data class Datei(
         val format: Int = 0,
         val stand: String = "",
-        // Letzter Tag mit gemeldeten Geschaeften (JJJJ-MM-TT).
+        // Last day with reported transactions (YYYY-MM-DD).
         val stichtag: String = "",
-        // Handelstage als Tage seit 1970 (UTC) und der Index (Beginn 100) dazu.
+        // Trading days as days since 1970 (UTC) and the index (start 100) for them.
         val tage: List<Long> = emptyList(),
         val werte: List<Double> = emptyList(),
-        // Kaeufe und Verkaeufe je Tag mit den groessten Werten (Kuerzel und geschaetzter Betrag in Dollar).
+        // Purchases and sales per day with the largest values (symbol and estimated amount in dollars).
         val marken: List<Marke> = emptyList(),
-        // Bestand am Stichtag: Kuerzel und Anteil am Wert der Aktien und ETFs (Summe 1).
+        // Holdings at the reference date: symbol and share of the value of the stocks and ETFs (sum 1).
         val bestand: List<Anteil> = emptyList(),
-        // Anteil der Anleihen ohne Kurs am ganzen Depot am Stichtag (0 bis 1), nach den gemeldeten Spannen.
+        // Share of bonds without price in the whole portfolio at the reference date (0 to 1), by the reported ranges.
         val anleihen: Double = 0.0,
         val zahlen: Zahlen = Zahlen(),
     )
@@ -39,15 +39,15 @@ object Praesident {
         val geschaefte: Int = 0,
         val jahresmeldung: Int = 0,
         val einzelmeldungen: Int = 0,
-        // Davon im Verlauf: Aktien, ETFs und Optionen (als Basiswert) mit Kurs.
+        // Of these in the history: stocks, ETFs and options (as underlying) with price.
         val eingerechnet: Int = 0,
-        // Anleihen, Vorzugsaktien, Einlagen: ohne Tageskurs, als eigener Block neben dem Verlauf.
+        // Bonds, preferred shares, deposits: without daily price, as a separate block next to the history.
         val anleihen: Int = 0,
-        // Aktien und Fonds, deren Name sich keinem Kuerzel zuordnen liess.
+        // Stocks and funds whose name could not be matched to a symbol.
         val ohneKuerzel: Int = 0,
-        // Mit Kuerzel, aber ohne Kurse bei Yahoo (etwa nicht mehr gehandelt).
+        // With symbol but without prices at Yahoo (e.g. no longer traded).
         val ohneKurs: Int = 0,
-        // Verkaeufe ohne vorherigen Kauf im Zeitraum.
+        // Sales without a prior purchase in the period.
         val ohneBestand: Int = 0,
         val werte: Int = 0,
     )
@@ -59,7 +59,7 @@ object Praesident {
 
     fun reihe(d: Datei): Reihe = d.tage.indices.map { Portfolioverlauf.ms(d.tage[it]) to d.werte[it] }
 
-    // Die Werte des Bestands, die zusammen mindestens deckung des Werts ausmachen (groesste zuerst), hoechstens max.
+    // The securities of the holdings that together make up at least deckung of the value (largest first), at most max.
     fun fortschreibWerte(d: Datei, deckung: Double = 0.95, max: Int = 300): List<String> {
         var summe = 0.0
         val aus = ArrayList<String>()
@@ -71,9 +71,9 @@ object Praesident {
         return aus
     }
 
-    // Vom Stichtag bis heute fortschreiben: Der Bestand am Stichtag bleibt gehalten, der Index aendert sich mit dem
-    // gewichteten Kursverhaeltnis (Tag zu Stichtag). Werte ohne Kurse fallen heraus, die uebrigen zaehlen anteilig.
-    // Liefert nur die Punkte nach dem Stichtag.
+    // Continue from the reference date until today: the holdings at the reference date are kept, the index changes with the
+    // weighted price ratio (day to reference date). Securities without prices drop out, the rest count proportionally.
+    // Delivers only the points after the reference date.
     fun fortschreiben(d: Datei, kurse: Map<String, List<Candle>>): Reihe {
         val stich = d.tage.last()
         val basis = d.werte.last()
@@ -95,9 +95,9 @@ object Praesident {
         }
     }
 
-    // Zeitraum fuer den Kursabruf, der den Stichtag sicher enthaelt (Tage seit 1970). [0.75] Ohne neue Datei reicht
-    // er bis heute, auch Jahre nach dem Stichtag: bis 5 Jahre in Tageskursen, bis 10 Jahre in Wochen-, danach in
-    // Monatskursen (intervall), damit die Antworten klein bleiben.
+    // Period for the price fetch that is sure to include the reference date (days since 1970). [0.75] Without a new file it
+    // extends to today, even years after the reference date: up to 5 years in daily prices, up to 10 years in weekly, after that in
+    // monthly prices (intervall), so that the responses stay small.
     fun zeitraum(stichtag: Long, heute: Long): String {
         val tage = heute - stichtag
         return when {
@@ -111,7 +111,7 @@ object Praesident {
         }
     }
 
-    // Kursintervall zum Zeitraum aus zeitraum.
+    // Price interval for the period from zeitraum.
     fun intervall(stichtag: Long, heute: Long): String {
         val tage = heute - stichtag
         return when {
@@ -121,7 +121,7 @@ object Praesident {
         }
     }
 
-    // Je Marke die groessten Werte mit ihrem Betrag.
+    // Per marker the largest securities with their amount.
     fun handel(d: Datei): List<Portfolioverlauf.Handel> = d.marken.flatMap { m ->
         m.w.map { a -> Portfolioverlauf.Handel(Portfolioverlauf.ms(m.t), a.k, a.k, m.kauf, a.g, ganz = false, option = false) }
     }

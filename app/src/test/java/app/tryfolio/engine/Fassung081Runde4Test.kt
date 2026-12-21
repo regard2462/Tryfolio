@@ -26,11 +26,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
-// Korrekturen nach der vierten Testrunde (0.81): Abruf von Cookie und crumb (kein Warten ohne Ende), unplausible Modellwerte,
-// unplausible Insidermeldungen, kleine Rechnungen und Texte.
+// corrections after the fourth test round (0.81): fetch of cookie and crumb (no endless waiting), implausible model values,
+// implausible insider filings, small calculations and texts.
 class Fassung081Runde4Test {
 
-    // ------------------------------------------------------------ Befund 235: ein Abruf fuer alle, ohne Deadlock
+    // ------------------------------------------------------------ finding 235: one fetch for all, without deadlock
 
     @Test fun einerHoltDieUebrigenWartenAufSeinErgebnis() = runBlocking {
         val aufrufe = AtomicInteger()
@@ -38,7 +38,7 @@ class Fassung081Runde4Test {
         val r = (1..20).map { async(Dispatchers.Default) { h.hole() } }.awaitAll()
         assertEquals(1, aufrufe.get())
         assertTrue(r.all { it == "crumb" })
-        // Danach kein weiterer Abruf
+        // no further fetch afterwards
         assertEquals("crumb", h.hole())
         assertEquals(1, aufrufe.get())
     }
@@ -46,14 +46,14 @@ class Fassung081Runde4Test {
     @Test fun fehlschlagGiltFuerAlleWartendenUndDerNaechsteVersuchtNeu() = runBlocking {
         val aufrufe = AtomicInteger()
         val h = EinmalHolen<String> { aufrufe.incrementAndGet(); delay(300); null }
-        // Zehn Aufrufe waehrend eines haengenden Abrufs: ein Versuch, nicht zehn nacheinander mit je 300 ms
+        // ten calls during a hanging fetch: one attempt, not ten in a row of 300 ms each
         val t0 = System.currentTimeMillis()
         val r = (1..10).map { async(Dispatchers.Default) { h.hole() } }.awaitAll()
         val dauer = System.currentTimeMillis() - t0
         assertTrue(r.all { it == null })
         assertEquals(1, aufrufe.get())
         assertTrue("dauerte $dauer ms", dauer < 1500)
-        // Ein Aufruf nach dem Fehlschlag versucht es neu
+        // a call after the failure tries again
         assertNull(h.hole())
         assertEquals(2, aufrufe.get())
     }
@@ -69,7 +69,7 @@ class Fassung081Runde4Test {
         val zweiter = async(Dispatchers.Default) { h.hole() }
         delay(80)
         erster.cancelAndJoin()
-        // Der Wartende holt selbst; er bleibt nicht fuer immer in der Schlange
+        // the waiting one fetches itself; it does not stay in the queue forever
         assertEquals("ok", withTimeout(3_000) { zweiter.await() })
         assertEquals(2, n.get())
     }
@@ -90,7 +90,7 @@ class Fassung081Runde4Test {
         assertFalse(FinderStand.ausfall(0, 0))
     }
 
-    // ------------------------------------------------------------ Befund 205: Modelle mit unsinnigem Ergebnis
+    // ------------------------------------------------------------ finding 205: models with nonsensical result
 
     private fun eingabe(kurs: Double, kgv: Double, buchwert: Double, branche: Double?) = Bewertungsmodelle.Eingabe(
         gattung = Bewertungsmodelle.Gattung.NORMAL, kurs = kurs, kgv = kgv, verlust = false, jahre = emptyList(), aktien = null,
@@ -99,7 +99,7 @@ class Fassung081Runde4Test {
     )
 
     @Test fun teslaMitKgv225GibtKeinKurszielVon27Dollar() {
-        // Kurs 382 $, Gewinn je Aktie etwa 1,70 $: Graham-Zahl und Branchen-KGV liegen weit unter einem Zwanzigstel bis Zehntel des Kurses
+        // price 382 $, EPS about 1.70 $: Graham number and industry P/E lie far below a twentieth to a tenth of the price
         val erg = Bewertungsmodelle.alle(eingabe(382.0, 225.0, 21.0, 25.0))
         val graham = erg.first { it.modell == Bewertungsmodelle.Modell.GRAHAM_ZAHL }
         val branche = erg.first { it.modell == Bewertungsmodelle.Modell.KGV_BRANCHE }
@@ -108,16 +108,16 @@ class Fassung081Runde4Test {
             assertNull(e.modell.name, e.wertJeAktie)
             assertEquals(Bewertungsmodelle.Grund.UNPLAUSIBEL, e.grund)
         }
-        // Nichts davon zaehlt in Median und Einstufung
+        // none of it counts in median and rating
         assertTrue(Bewertungsmodelle.werte(erg).isEmpty())
         assertNull(Bewertungsmodelle.gesamt(erg, 382.0))
     }
 
     @Test fun gameStopBleibtMitSeinenWertenInDerSpanne() {
-        // Kurs 25,63 $, Gewinn je Aktie 1 $: Werte um 15 $ liegen beim 0,6-Fachen des Kurses
+        // price 25.63 $, EPS 1 $: values around 15 $ lie at 0.6 times the price
         val erg = Bewertungsmodelle.alle(eingabe(25.63, 25.63, 10.0, 15.0))
         val g = Bewertungsmodelle.gesamt(erg, 25.63)
-        // Zwei Modelle tragen kein Urteil mehr (mindestens drei)
+        // two models no longer carry a verdict (at least three)
         assertNull(g)
         assertEquals(2, Bewertungsmodelle.werte(erg).size)
         assertEquals(15.0, Bewertungsmodelle.werte(erg).average(), 0.5)
@@ -128,29 +128,29 @@ class Fassung081Runde4Test {
         assertFalse(Bewertungsmodelle.plausibel(27.57, 382.0))
         assertTrue(Bewertungsmodelle.plausibel(18.26, 25.63))
         assertTrue(Bewertungsmodelle.plausibel(9.13, 25.63))
-        // Genau das Fuenffache zaehlt noch, darueber nicht
+        // exactly five times still counts, above it does not
         assertTrue(Bewertungsmodelle.plausibel(500.0, 100.0))
         assertTrue(Bewertungsmodelle.plausibel(20.0, 100.0))
         assertFalse(Bewertungsmodelle.plausibel(500.1, 100.0))
         assertFalse(Bewertungsmodelle.plausibel(19.9, 100.0))
-        // Ohne Kurs gibt es nichts zu pruefen; ein Wert bis null ist nie plausibel
+        // without price there is nothing to check; a value up to zero is never plausible
         assertTrue(Bewertungsmodelle.plausibel(5.0, null))
         assertFalse(Bewertungsmodelle.plausibel(0.0, 100.0))
     }
 
     @Test fun fairerWertDerWachstumsrechnungBeiKgv225IstUnplausibel() {
-        // Kein Gewinnwachstum, KGV 225, Ziel-KGV 15 oder 10: der Wert liegt weit unter einem Fuenftel des Kurses
+        // no earnings growth, P/E 225, target P/E 15 or 10: the value lies far below a fifth of the price
         for (ziel in listOf(15.0, 10.0)) {
             val fair = Bewertungsblick.fairerWert(382.0, 225.0, 0.0, ziel)
             assertNotNull(fair)
             assertFalse(Bewertungsmodelle.plausibel(fair!!, 382.0))
         }
-        // Ein ordentlicher Fall bleibt stehen
+        // a proper case stays
         val fair = Bewertungsblick.fairerWert(100.0, 20.0, 8.0, 15.0)
         assertTrue(Bewertungsmodelle.plausibel(fair!!, 100.0))
     }
 
-    // ------------------------------------------------------------ Befund 250: absurde Insidersummen
+    // ------------------------------------------------------------ finding 250: absurd insider sums
 
     private fun meldung(wert: Double, kauf: Boolean = true, k: String = "LONA") = SecInsider.Geschaeft(
         a = "a-$k-$wert-$kauf", k = k, e = "Firma $k", p = "Person", kauf = kauf, d = "2026-11-01", n = 1000.0, preis = wert / 1000.0, wert = wert,
@@ -165,10 +165,10 @@ class Fassung081Runde4Test {
     }
 
     @Test fun summeUeberDemMarktwertIstUnplausibel() {
-        // 3 Mrd. Dollar bei 200 Mio. Marktwert; ein Kauf von 1 Mio. bei 500 Mio. bleibt
+        // 3 billion dollars with 200 million market value; a purchase of 1 million with 500 million stays
         assertTrue(SecInsider.unplausibel(3e9, 2e8))
         assertFalse(SecInsider.unplausibel(1e6, 5e8))
-        // Ohne Marktwert gilt nur die Obergrenze
+        // without market value only the upper limit applies
         assertFalse(SecInsider.unplausibel(3e9, null))
         assertTrue(SecInsider.unplausibel(5.1e9, null))
         assertFalse(SecInsider.unplausibel(4.9e9, 0.0))
@@ -176,11 +176,11 @@ class Fassung081Runde4Test {
 
     @Test fun geplanteVerkaeufeOhneUnplausibleBetraege() {
         val l = listOf(meldung(1e6, kauf = false).copy(plan = true), meldung(9e9, kauf = false).copy(plan = true))
-        // Der absurde Verkauf verfaelscht den Anteil der Plaene nicht
+        // the absurd sale does not distort the share of the plans
         assertEquals(1.0, Signale.planAnteil(l)!!, 1e-9)
     }
 
-    // ------------------------------------------------------------ Kleine Rechnungen
+    // ------------------------------------------------------------ small calculations
 
     @Test fun trennpunktNurMitHandelszeiten() {
         assertEquals("Live", Runde4Logik.mitLive("", "Live"))
@@ -196,19 +196,19 @@ class Fassung081Runde4Test {
     }
 
     @Test fun anteileErgebenGenauHundert() {
-        // Sektoren des Vorschlagsdepots aus dem Test: 20 + 20 + 16 + 15 + 15 + 10 + 5 = 101
+        // sectors of the suggested portfolio from the test: 20 + 20 + 16 + 15 + 15 + 10 + 5 = 101
         val roh = listOf(0.20, 0.20, 0.16, 0.15, 0.15, 0.10, 0.05)
         val p = Runde4Logik.auf100(roh)
         assertEquals(100, p.sum())
         assertEquals(roh.size, p.size)
-        // Die Reihenfolge bleibt, der groesste Anteil bleibt der groesste
+        // the order stays, the largest share stays the largest
         assertEquals(p.max(), p[0])
         assertEquals(listOf(0, 0), Runde4Logik.auf100(listOf(0.0, 0.0)))
         assertEquals(emptyList<Int>(), Runde4Logik.auf100(emptyList()))
         assertEquals(100, Runde4Logik.auf100(listOf(1.0, 1.0, 1.0)).sum())
     }
 
-    // ------------------------------------------------------------ Befund Zusatz 3: laufender Kurs als vorlaeufiger Endpunkt
+    // ------------------------------------------------------------ finding addendum 3: current price as provisional end point
 
     @Test fun laufenderKursNurBeiOffenerBoerseUndInMehrtagesZeitraeumen() {
         val min = 60_000L
@@ -218,22 +218,22 @@ class Fassung081Runde4Test {
         val t = start + 10 * min
         val q = Quote(symbol = "X", name = "X", price = 103.5, marketTime = t, updatedAt = t)
         assertEquals(4, LivePunkt.anhaengen(serie, q, t + 1000).size)
-        // Boerse zu: die Reihe bleibt, wie sie ist
+        // market closed: the series stays as it is
         assertEquals(3, LivePunkt.anhaengen(serie, q, t + 1000, offen = false).size)
-        // Handelsfenster des Tags vorbei: im Tageschart kein Punkt, in mehrtaegigen Zeitraeumen schon (dort gilt kein Fenster des Tags)
+        // the day's trading window is over: no point in the day chart, in multi-day periods there is (no daily window applies there)
         val spaet = Series(serie.candles, start - 60 * min, start + 3 * min)
         assertEquals(3, LivePunkt.anhaengen(spaet, q, t + 1000).size)
         val punkt = LivePunkt.anhaengen(spaet, q, t + 1000, mehrtaegig = true)
         assertEquals(4, punkt.size)
         assertEquals(103.5, punkt.last().close, 1e-9)
-        // Hoch und Tief der Anzeige sehen den Punkt: das Hoch der Kurve ist jetzt der laufende Kurs
+        // high and low of the display see the point: the high of the curve is now the current price
         assertEquals(103.5, punkt.maxOf { it.high }, 1e-9)
-        // Ein Kurs, der nicht neuer ist als der letzte Punkt, aendert nichts
+        // a price that is not newer than the last point changes nothing
         val alt = Quote(symbol = "X", name = "X", price = 99.0, marketTime = start, updatedAt = start)
         assertEquals(3, LivePunkt.anhaengen(serie, alt, t, mehrtaegig = true).size)
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texteInBeidenSprachen() {
         assertEquals(Runde4Texte.schluessel(true), Runde4Texte.schluessel(false))

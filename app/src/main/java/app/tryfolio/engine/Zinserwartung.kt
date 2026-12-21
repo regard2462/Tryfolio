@@ -1,16 +1,16 @@
 package app.tryfolio.engine
 
-// Zinserwartung fuer die USA (seit 5.92) aus den 30-Tage-Fed-Funds-Futures der CME, wie Yahoo sie zeigt. Ein Kontrakt
-// rechnet mit dem durchschnittlichen Tagesgeldsatz (Fed Funds) seines Monats ab; 100 minus Kurs ist also der Satz,
-// den der Markt fuer diesen Monat erwartet. Ohne Laufzeitpraemie gerechnet, damit nur eine Naeherung.
+// Rate expectation for the USA (since 5.92) from the 30-day Fed funds futures of the CME, as Yahoo shows them. A contract
+// settles on the average overnight rate (Fed funds) of its month; 100 minus price is thus the rate
+// the market expects for that month. Computed without term premium, therefore only an approximation.
 object Zinserwartung {
 
-    // Monatskennbuchstaben der Terminboersen, Januar bis Dezember.
+    // Month code letters of the futures exchanges, January to December.
     private const val MONATE = "FGHJKMNQUVXZ"
 
     data class Kontrakt(val jahr: Int, val monat: Int, val symbol: String)
 
-    // Kuerzel bei Yahoo fuer den laufenden und die folgenden Monate, etwa ZQZ26.CBT fuer Dezember 2026.
+    // Tickers at Yahoo for the current and following months, for example ZQZ26.CBT for December 2026.
     fun kontrakte(jahr: Int, monat: Int, anzahl: Int = 14): List<Kontrakt> = (0 until anzahl).map { i ->
         val m0 = monat - 1 + i
         val j = jahr + m0 / 12
@@ -20,13 +20,13 @@ object Zinserwartung {
 
     data class Monat(val jahr: Int, val monat: Int, val zins: Double)
 
-    // Erwarteter Satz je Monat aus den Kursen; Kurse ausserhalb 80 bis 100 gelten als Fehler.
+    // Expected rate per month from the prices; prices outside 80 to 100 count as errors.
     fun pfad(kontrakte: List<Kontrakt>, kurse: Map<String, Double>): List<Monat> = kontrakte.mapNotNull { k ->
         kurse[k.symbol]?.takeIf { it.isFinite() && it in 80.0..100.0 }?.let { Monat(k.jahr, k.monat, 100 - it) }
     }
 
-    // heute: Satz des ersten bekannten Monats; dazu der erwartete Satz nach drei, sechs und zwoelf Monaten (null, wenn
-    // der Kontrakt fehlt) und die Zahl der Schritte um einen Viertelpunkt bis in zwoelf Monaten (negativ: Senkungen).
+    // heute: rate of the first known month; plus the expected rate after three, six and twelve months (null if
+    // the contract is missing) and the number of quarter-point steps until twelve months from now (negative: cuts).
     data class Erwartung(val heute: Monat, val in3: Monat?, val in6: Monat?, val in12: Monat?, val schritte: Double?, val pfad: List<Monat>)
 
     fun erwartung(pfad: List<Monat>): Erwartung? {

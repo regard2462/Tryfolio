@@ -2,17 +2,17 @@ package app.tryfolio.engine
 
 import java.time.LocalDate
 
-// Zeitraum und Summen der Insidergeschaefte (seit 5.93): Die Karten zeigen ein Jahr, die Betraege stehen in der
-// Anzeigewaehrung des Nutzers.
+// Period and sums of the insider transactions (since 5.93): the cards show one year, the amounts are in the
+// user's display currency.
 object InsiderBetraege {
 
-    // Erster Tag des Zeitraums (Vorgabe ein Jahr) als ISO-Datum, vergleichbar mit dem Feld d der Geschaefte.
+    // First day of the period (default one year) as ISO date, comparable with the field d of the transactions.
     fun abTag(heute: LocalDate, tage: Int = 365): String = heute.minusDays(tage.toLong()).toString()
 
-    // Summe der bereits umgerechneten Betraege in genau einer Waehrung; was ohne Kurs in seiner eigenen Waehrung
-    // bleibt, faellt aus der Summe heraus.
+    // Sum of the already converted amounts in exactly one currency; what stays in its own currency
+    // without a rate drops out of the sum.
     fun summe(betraege: List<Pair<Double, String>>, ziel: String): Double = betraege.filter { it.second == ziel }.sumOf { it.first }
 
-    // Zahl der Betraege, die ohne Kurs in ihrer eigenen Waehrung blieben und deshalb in summe fehlen.
+    // Number of amounts that stayed in their own currency without a rate and are therefore missing in summe.
     fun ohneKurs(betraege: List<Pair<Double, String>>, ziel: String): Int = betraege.count { it.second != ziel }
 }

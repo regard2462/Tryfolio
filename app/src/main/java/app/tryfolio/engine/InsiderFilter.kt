@@ -2,17 +2,17 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.SecInsider
 
-// Filter fuer die Liste der Insidergeschaefte (seit 5.92): Richtung, Rolle, Groesse, Zeitraum, Branche, Land und
-// Cluster-Kaeufe. Branche und Land kommen aus dem Katalog der App und werden als Funktionen uebergeben, damit die
-// Rechnung ohne Katalog testbar bleibt.
+// Filters for the list of insider transactions (since 5.92): direction, role, size, period, sector, country and
+// cluster buys. Sector and country come from the app's catalogue and are passed as functions, so that the
+// calculation stays testable without the catalogue.
 object InsiderFilter {
 
     enum class Richtung { ALLE, KAEUFE, VERKAEUFE }
 
-    // Groessenstufen in US-Dollar.
+    // Size tiers in US dollars.
     val GROESSEN = listOf(0.0, 100_000.0, 1_000_000.0, 10_000_000.0)
 
-    // Zeitraeume in Tagen, 0 = alles (die Daten reichen 18 Monate zurueck).
+    // Periods in days, 0 = all (the data go back 18 months).
     val ZEITRAEUME = listOf(7, 30, 90, 0)
 
     data class Auswahl(
@@ -23,15 +23,15 @@ object InsiderFilter {
         val branche: String? = null,
         val land: String? = null,
         val nurCluster: Boolean = false,
-        // Verkaeufe aus vorab festgelegten Plaenen (Rule 10b5-1) ausblenden.
+        // Hide sales from pre-arranged plans (Rule 10b5-1).
         val ohnePlan: Boolean = false,
     ) {
-        // Zahl der gesetzten Filter ausser der Richtung, fuer die Anzeige am Filterknopf.
+        // Number of set filters other than the direction, for the badge on the filter button.
         val aktiv: Int
             get() = listOf(rollen.isNotEmpty(), mindestens > 0, tage > 0, branche != null, land != null, nurCluster, ohnePlan).count { it }
     }
 
-    // Geschaefte, die zur Auswahl passen. heute als JJJJ-MM-TT; cluster sind die Kuerzel mit Cluster-Kauf.
+    // Transactions matching the selection. heute as JJJJ-MM-TT; cluster are the symbols with a cluster buy.
     fun filtern(
         liste: List<SecInsider.Geschaeft>,
         a: Auswahl,
@@ -53,7 +53,7 @@ object InsiderFilter {
         }
     }
 
-    // Branchen und Laender, die in der Liste vorkommen, haeufigste zuerst: nur sie stehen zur Wahl.
+    // Sectors and countries that occur in the list, most frequent first: only they are offered for selection.
     fun haeufigste(liste: List<SecInsider.Geschaeft>, schluessel: (String) -> String?): List<String> =
         liste.mapNotNull { schluessel(it.k) }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
 }

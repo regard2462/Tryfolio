@@ -84,47 +84,47 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Schlagzeilen aus freien Feeds. Die Reiter sind die Anbieter, man wischt zwischen ihnen. Anbieter mit mehreren
-// Feeds haben Unterkategorien. Die Reiter nennen die Zahl neuer Schlagzeilen seit dem letzten Besuch. Wichtige
-// Meldungen (Rss.wichtige) tragen links eine Markierung und ihre Uhrzeit. Die Seite laedt beim Oeffnen neu und danach
-// jede Minute. Nachrichten zu einzelnen Werten stehen auf deren Wertpapierseite.
+// Headlines from free feeds. The tabs are the providers, you swipe between them. Providers with several
+// feeds have subcategories. The tabs show the number of new headlines since the last visit. Important
+// filings (Rss.wichtige) carry a marker on the left and their time. The page reloads when opened and then
+// every minute. News on individual securities is on their security page.
 @Composable
 fun NewsScreen(
     state: AppState, onBack: () -> Unit, onZugaenge: () -> Unit = {}, onRueckblick: () -> Unit = {},
-    // Seite einer Aktie aus der Einordnung (5.94)
+    // Page of a stock from the assessment (5.94)
     onOpen: (String) -> Unit = {},
-    // Aus einer Mitteilung: diese Schlagzeile gleich oeffnen (WidgetZiel.nachrichtKennung)
+    // From a notification: open this headline right away (WidgetZiel.nachrichtKennung)
     startKennung: String? = null,
-    // Aus einer Sammelmitteilung: Marke der gespeicherten Schlagzeilen (WidgetZiel.sammel), das Blatt zeigt alle
+    // From a summary notification: mark of the stored headlines (WidgetZiel.sammel), the sheet shows all of them
     startSammel: String? = null,
     onMitteilungen: () -> Unit = {},
-    // Verweise auf andere Seiten (Reiter „Trump“: Truth-Seite, Praesidialdokumente)
+    // Links to other pages („Trump“ tab: Truth page, presidential documents)
     oeffnen: (String) -> Unit = {},
-    // Aus der Zeile "Nachrichten" in den Trends: Kennung der Branche oder des Themas (NewsBranchen.THEMEN), die Liste startet unter "Alle"
+    // From the "Nachrichten" (news) row in the trends: ID of the sector or topic (NewsBranchen.THEMEN), the list starts under "Alle" (all)
     startBranche: String? = null,
 ) {
     val standRoh by state.news.stand.collectAsStateWithLifecycle()
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    // Schalter „Promo ausblenden“ (ab Werk aus): Werbung und Kauflisten fehlen in allen Listen, der Zaehler steht im Quellenblatt
+    // Switch „Promo ausblenden“ (hide promo, off by default): ads and buy lists are missing from all lists, the counter is in the sources sheet
     val stand = remember(standRoh, settings.newsPromoAus) {
         if (settings.newsPromoAus) standRoh.copy(eintraege = standRoh.eintraege.filterNot { app.tryfolio.market.Wichtig.promo(it) }) else standRoh
     }
     val scope = rememberCoroutineScope()
     val signal = LocalSignal.current
 
-    // Was vor diesem Besuch ungelesen war, behaelt seinen Punkt, bis die Seite geschlossen wird.
+    // What was unread before this visit keeps its dot until the page is closed.
     val gelesenBis = remember { settings.newsGelesenBis }
     var suche by rememberSaveable { mutableStateOf<String?>(null) }
     var quellenBlatt by rememberBlattOffen("NewsScreen:quellenBlatt#1")
-    // Blatt eines eigenen Feeds: null zu, "" neu anlegen, sonst Kennung (5.96)
+    // Sheet of a custom feed: null closed, "" create new, otherwise ID (5.96)
     var feedEditor by remember { mutableStateOf<String?>(null) }
     var offen by remember { mutableStateOf<Rss.Eintrag?>(null) }
-    // Schlagzeile aus der Mitteilung oeffnen, sobald sie geladen ist (einmal)
+    // Open the headline from the notification as soon as it is loaded (once)
     var startErledigt by rememberSaveable(startKennung) { mutableStateOf(startKennung == null) }
-    // Sammelmitteilung: mehrere Kennungen, die Schlagzeilen stehen dann in einem Blatt zur Auswahl
+    // Summary notification: several IDs, the headlines are then offered in a sheet to choose from
     val startKennungen = remember(startKennung) { startKennung?.split(',')?.filter { it.isNotBlank() }.orEmpty() }
     var sammlung by remember { mutableStateOf<List<Rss.Eintrag>?>(null) }
-    // Neue Sammelmitteilungen: die Schlagzeilen liegen unter der Marke gespeichert, das Blatt steht sofort da, ohne auf die Feeds zu warten
+    // New summary notifications: the headlines are stored under the mark, the sheet appears at once without waiting for the feeds
     var sammelErledigt by rememberSaveable(startSammel) { mutableStateOf(startSammel == null) }
     LaunchedEffect(startSammel) {
         if (sammelErledigt || startSammel == null) return@LaunchedEffect
@@ -135,7 +135,7 @@ fun NewsScreen(
         if (startErledigt) return@LaunchedEffect
         if (startKennungen.size > 1) {
             val treffer = startKennungen.mapNotNull { k -> stand.eintraege.firstOrNull { app.tryfolio.data.WidgetZiel.nachrichtKennung(it.id) == k } }
-            // Alle da: sofort zeigen. Sonst eine Weile auf den Abruf warten und dann zeigen, was vorliegt.
+            // All there: show immediately. Otherwise wait a while for the fetch and then show what is available.
             if (treffer.size == startKennungen.size) { sammlung = treffer; startErledigt = true; return@LaunchedEffect }
             if (treffer.isNotEmpty()) {
                 delay(6_000L)
@@ -152,7 +152,7 @@ fun NewsScreen(
     val gemerktIds = remember(gemerkt) { gemerkt.mapTo(HashSet()) { it.id } }
     val quellen = remember(settings.newsAus, settings.newsEigene, settings.sprache, settings.newsFeedKategorien, settings.newsNurEnglisch) { state.newsQuellen(settings) }
     val feeds = remember(settings.newsFeedKategorien) { state.newsFeeds(settings) }
-    // Zugaenge der eigenen Feeds bilden keinen Anbieter-Reiter
+    // Accesses of the custom feeds do not form a provider tab
     val tabQuellen = remember(quellen) { quellen.filterNot { EigenerFeed.istZugang(it) } }
 
     LaunchedEffect(Unit) {
@@ -164,8 +164,8 @@ fun NewsScreen(
         }
     }
 
-    // Anbieter mit mindestens einem eingeschalteten Feed, „Gemerkt“ nur mit Gemerktem. Nach den eigenen Feeds
-    // „Wichtigste“, „Depot“, „Alle“ und „Gemerkt“, danach die Anbieter (5.95).
+    // Providers with at least one enabled feed, „Gemerkt“ (saved) only with saved items. After the custom feeds
+    // „Wichtigste“, „Depot“, „Alle“ and „Gemerkt“, then the providers (5.95).
     val hatGemerkt = gemerkt.isNotEmpty()
     val reiter = remember(hatGemerkt, tabQuellen) {
         val vorne = listOf(Rss.Anbieter.WICHTIG, Rss.Anbieter.DEPOT, Rss.Anbieter.ALLE, Rss.Anbieter.GEMERKT)
@@ -173,25 +173,25 @@ fun NewsScreen(
             when (a) {
                 Rss.Anbieter.ALLE, Rss.Anbieter.WICHTIG, Rss.Anbieter.DEPOT -> true
                 Rss.Anbieter.GEMERKT -> hatGemerkt
-                // Dienste mit eigenem Schluessel stehen immer da. Ohne Schluessel zeigt der Reiter, wie man ihn eintraegt.
+                // Services with their own key are always there. Without a key the tab shows how to enter it.
                 Rss.Anbieter.GUARDIAN, Rss.Anbieter.FINNHUB, Rss.Anbieter.ALPHAVANTAGE -> true
                 else -> tabQuellen.any { it.anbieter == a }
             }
         }
     }
-    // Start aus den Trends (startBranche): Reiter "Alle" und eine neue Seitenverwaltung ohne gemerkte Seite des letzten Besuchs;
-    // sonst bleibt der gemerkte Reiter
+    // Start from the trends (startBranche): tab "Alle" and a new page state without the remembered page of the last visit;
+    // otherwise the remembered tab stays
     val gewaehltZustand = if (startBranche != null) remember { mutableStateOf(Rss.Anbieter.ALLE.name) } else rememberSaveable { mutableStateOf(Rss.Anbieter.WICHTIG.name) }
     var gewaehlt by gewaehltZustand
-    // Eigene Feeds stehen als eigene Reiter ganz vorne, in der Reihenfolge des Anlegens (5.97); geoeffnet wird der gewaehlte Reiter, anfangs „Wichtigste“
+    // Custom feeds are their own tabs at the very front, in order of creation (5.97); the selected tab is opened, initially „Wichtigste“
     val gesamt = reiter.size + feeds.size
     val name: (Int) -> String = { i -> feeds.getOrNull(i)?.let { "feed:" + it.kennung } ?: reiter.getOrNull(i - feeds.size)?.name ?: i.toString() }
     val startSeite = (0 until gesamt).firstOrNull { name(it) == gewaehlt } ?: 0
     val gesamtAktuell = androidx.compose.runtime.rememberUpdatedState(gesamt)
     val pager = if (startBranche != null) remember { androidx.compose.foundation.pager.PagerState(startSeite, 0f) { gesamtAktuell.value } }
         else rememberPagerState(initialPage = startSeite) { gesamt }
-    // Der gewaehlte Reiter bleibt, auch wenn Reiter dazukommen oder wegfallen.
-    // Der Sammler liest immer die aktuelle Reiterliste, auch nach Anlegen oder Loeschen eines eigenen Feeds.
+    // The selected tab stays, even when tabs are added or removed.
+    // The collector always reads the current tab list, even after creating or deleting a custom feed.
     val namen = remember(reiter, feeds) { List(gesamt) { name(it) } }
     val namenAktuell = androidx.compose.runtime.rememberUpdatedState(namen)
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { i -> namenAktuell.value.getOrNull(i)?.let { gewaehlt = it } } }
@@ -199,14 +199,14 @@ fun NewsScreen(
         val i = namen.indexOf(gewaehlt).coerceAtLeast(0)
         if (i != pager.currentPage) pager.scrollToPage(i)
     }
-    // null = alle Feeds des Anbieters
+    // null = all feeds of the provider
     val unterWahl = remember { mutableStateMapOf<Rss.Anbieter, String>() }
-    // Aufgeklappte Dubletten-Gruppen je Hauptmeldung (0.84)
+    // Expanded duplicate groups per main item (0.84)
     val faltungOffen = remember { mutableStateMapOf<String, Boolean>() }
 
     val zone = remember { ZoneId.systemDefault() }
     val heute = remember(zone, stand.geladenAm) { LocalDate.now(zone) }
-    // Wichtige Schlagzeilen: Punkte je Ereignis, Zuschlag fuer Werte aus Depot und Merkliste.
+    // Important headlines: points per event, bonus for securities from the portfolio and watchlist.
     val konto by state.account.collectAsStateWithLifecycle()
     val depot = remember(konto.positions, konto.watchlist) {
         app.tryfolio.market.Wichtig.depotBegriffe(
@@ -215,17 +215,17 @@ fun NewsScreen(
         )
     }
     var wichtige by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // Themen des Reiters „Wichtigste“: je Geschichte eine Zeile, die Kategorien im Wechsel (engine/WichtigThemen)
+    // Topics of the „Wichtigste“ (most important) tab: one row per story, categories alternating (engine/WichtigThemen)
     var themen by remember { mutableStateOf<List<app.tryfolio.engine.WichtigThemen.Thema>>(emptyList()) }
-    // Erst nach der ersten Auswahl zeigt der Reiter „Wichtigste“ einen leeren Hinweis, vorher „Lädt …“
+    // The „Wichtigste“ tab shows an empty hint only after the first selection, before that „Lädt …“ (loading)
     var wichtigeFertig by remember { mutableStateOf(false) }
     val nurEnglisch = settings.wichtigNurEnglisch
-    // Unterkategorie „Durchbrüche“ im Reiter „Wichtigste“: Meldungen der Themen aus Maerkte, Trends, eingeklappt
+    // Subcategory „Durchbrüche“ (breakthroughs) in the „Wichtigste“ tab: news of the topics from Märkte, Trends, collapsed
     var durchbruchMeldungen by remember { mutableStateOf(state.durchbruecheStand()) }
     var durchbruchOffen by rememberSaveable { mutableStateOf(false) }
     var durchbruchGruppe by rememberSaveable { mutableStateOf<String?>(null) }
     val deutschAbruf = settings.sprache == app.tryfolio.data.Lang.DE
-    // Solange der erste Abruf laeuft, steht eine Ladezeile statt nichts
+    // While the first fetch is running, a loading row is shown instead of nothing
     var durchbruchFertig by remember { mutableStateOf(state.durchbruecheStand() != null) }
     LaunchedEffect(deutschAbruf) {
         app.tryfolio.market.ohneAbbruch { state.durchbrueche() }.getOrNull()?.let { durchbruchMeldungen = it }
@@ -240,27 +240,27 @@ fun NewsScreen(
         wichtige = neu.mapTo(HashSet()) { it.kopf.id }
         if (stand.eintraege.isNotEmpty()) wichtigeFertig = true
     }
-    // Eintraege je eigenem Feed aus allen Schlagzeilen (5.96)
+    // Entries per custom feed from all headlines (5.96)
     val feedEintraege = remember(stand.eintraege, feeds, quellen) { feeds.associate { it.kennung to EigenerFeed.eintraege(stand.eintraege, it, quellen) } }
-    // Jeder Reiter hat seine eigene Liste. Nach unten wegwischen, wenn die Liste oben steht.
+    // Each tab has its own list. Swipe down to dismiss when the list is at the top.
     val listen = remember(gesamt) { List(gesamt) { LazyListState() } }
     val dismiss = rememberSwipeDownDismiss(onBack)
-    // Art der Schlagzeile und Mindestbewegung der genannten Aktie
+    // Type of the headline and minimum move of the named stock
     var artWahl by rememberSaveable { mutableStateOf<String?>(null) }
     var kursAb by rememberSaveable { mutableStateOf(0) }
-    // Themen-Marke als Filter (0.81)
+    // Topic tag as a filter (0.81)
     var themaWahl by rememberSaveable { mutableStateOf<String?>(null) }
     val thema = themaVon(themaWahl)
-    // Kategorie der Themen im Reiter Wichtigste (0.88)
+    // Category of the topics in the Wichtigste tab (0.88)
     var katWahl by rememberSaveable { mutableStateOf<String?>(null) }
     val kat = app.tryfolio.engine.NewsFilterPillen.katVon(katWahl)
-    // Branche oder Thema (0.86), zum Start aus den Trends
+    // Sector or topic (0.86), for starting from the trends
     val brancheZustand = if (startBranche != null) remember { mutableStateOf(startBranche.takeIf { app.tryfolio.engine.NewsBranchen.thema(it) != null }) }
         else rememberSaveable { mutableStateOf<String?>(null) }
     var brancheWahl by brancheZustand
-    // Nach einer neuen Filterwahl beginnt die Liste oben (sonst steht sie mitten im Verlauf, die oberste Zeile angeschnitten)
+    // After a new filter choice the list starts at the top (otherwise it sits in the middle of the history, top row cut off)
     LaunchedEffect(artWahl, themaWahl, kursAb, brancheWahl, katWahl) { listen.forEach { runCatching { it.scrollToItem(0) } } }
-    // Reiter „Depot“ (0.77): Nachrichten je Wert aus dem Depot, erst geladen, wenn der Reiter offen ist
+    // „Depot“ tab (0.77): news per security from the portfolio, loaded only when the tab is open
     val depotPositionen = remember(konto.positions) { konto.positions.filter { !it.isDerivative && !it.isKnockedOut } }
     val depotNur = remember(depotPositionen) {
         app.tryfolio.market.Wichtig.depotBegriffe(depotPositionen.map { it.name }, depotPositionen.map { it.symbol })
@@ -271,7 +271,7 @@ fun NewsScreen(
     LaunchedEffect(depotOffen, depotPositionen) {
         if (!depotOffen) return@LaunchedEffect
         depotJeWert = if (depotPositionen.isEmpty()) emptyList() else runCatching { state.depotNachrichten() }.getOrDefault(emptyList())
-        // Ohne eine einzige Schlagzeile (Abruf gerade gescheitert) ein zweiter Versuch nach kurzer Pause, bevor "keine Schlagzeilen" steht
+        // Without a single headline (fetch just failed) a second attempt after a short pause, before "keine Schlagzeilen" (no headlines) is shown
         if (depotJeWert.isEmpty() && depotPositionen.isNotEmpty()) {
             kotlinx.coroutines.delay(5_000)
             depotJeWert = runCatching { state.depotNachrichten() }.getOrDefault(emptyList())
@@ -281,13 +281,13 @@ fun NewsScreen(
     val depotStufenSymbole = remember(depotPositionen) {
         depotPositionen.map { it.symbol }.distinct().filter { Symbols.typeOf(it) == app.tryfolio.data.AssetType.STOCK }.take(30)
     }
-    // Aeltere Schlagzeilen der Arten Zahlen, Analyst, Uebernahme und Kapitalmassnahme (0.77), je Art einmal geholt
+    // Older headlines of the types earnings, analyst, takeover and corporate action (0.77), fetched once per type
     val archivArt = remember(artWahl) {
         artWahl?.let { runCatching { app.tryfolio.engine.NachrichtArt.Art.valueOf(it) }.getOrNull() }
             ?.takeIf { it in app.tryfolio.engine.NachrichtenListe.ARCHIV_ARTEN }
     }
     var archiv by remember { mutableStateOf<Map<app.tryfolio.engine.NachrichtArt.Art, List<Rss.Eintrag>>>(emptyMap()) }
-    // Gibt der Nutzer die Zustimmung zu Google News, laden Archiv und Branche gleich neu (0.89)
+    // If the user consents to Google News, archive and sector reload right away (0.89)
     val googleAusWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     val googleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { googleAusWahl.size }
     LaunchedEffect(archivArt, settings.sprache, googleAus) {
@@ -296,9 +296,9 @@ fun NewsScreen(
     }
     val archivLaedt = archivArt != null && archivArt !in archiv
     val archivListe = archivArt?.let { archiv[it] }.orEmpty()
-    // Aeltere Schlagzeilen zur gewaehlten Branche (Google News, eine Stunde gemerkt); nur unter "Alle"
+    // Older headlines on the selected sector (Google News, cached for one hour); only under "Alle"
     var brancheExtra by remember { mutableStateOf<List<Rss.Eintrag>>(emptyList()) }
-    // Kennung der Branche, deren Abruf gerade laeuft (ein abgebrochener Abruf setzt den Zustand der neuen Wahl nicht zurueck)
+    // ID of the sector whose fetch is currently running (a cancelled fetch does not reset the state of the new choice)
     var brancheLaedtFuer by remember { mutableStateOf<String?>(null) }
     val brancheLaedt = brancheWahl != null && brancheLaedtFuer == brancheWahl
     LaunchedEffect(brancheWahl, settings.sprache, googleAus) {
@@ -312,12 +312,12 @@ fun NewsScreen(
             if (brancheLaedtFuer == id) brancheLaedtFuer = null
         }
     }
-    // Zuordnung der Schlagzeilen zu Branchen, im Hintergrund, nur mit gewaehlter Branche
+    // Assignment of headlines to sectors, in the background, only with a selected sector
     val brancheListe = remember(stand.eintraege, gemerkt, depotJeWert, archivListe, brancheExtra, brancheWahl) {
         if (brancheWahl == null) emptyList() else (stand.eintraege + gemerkt + depotJeWert + archivListe + brancheExtra).distinctBy { it.id }
     }
     val brancheZuordnung = rememberBrancheZuordnung(brancheWahl != null, brancheListe)
-    // Die Koepfe des Reiters Wichtigste kommen immer dazu, auch wenn sie nicht zu den juengsten gehoeren (Kurszeile, Symbol)
+    // The headers of the Wichtigste tab are always added, even if they are not among the most recent (price row, symbol)
     val wichtigeEintraege = remember(stand.eintraege, wichtige) { stand.eintraege.filter { it.id in wichtige } }
     val infos = rememberNewsInfos(stand.eintraege, remember(archivListe, depotJeWert, wichtigeEintraege) { archivListe + depotJeWert + wichtigeEintraege })
     val infoKurse = rememberSnapshot(state, remember(infos) { infos.values.mapNotNull { it.symbol }.distinct() })
@@ -327,9 +327,9 @@ fun NewsScreen(
             .sheetDismiss(dismiss) { listen.getOrNull(pager.currentPage)?.canScrollBackward != true },
     ) {
         ScreenHeader(S.news, null, onBack, trailing = {
-            // Eigenen Feed anlegen (5.96)
+            // Create a custom feed (5.96)
             NewsSymbol(S.feedErstellen, state, { feedEditor = "" }) { Icon(Icons.Filled.Add, S.feedErstellen) }
-            // Gesammelte Tages- und Wochenrueckblicke.
+            // Collected daily and weekly reviews.
             NewsSymbol(S.rbTitel, state, onRueckblick) { Icon(ZeitungIcon, S.rbTitel) }
             NewsSymbol(S.newsSearch, state, { suche = if (suche == null) "" else null }) {
                 Icon(if (suche == null) Icons.Filled.Search else Icons.Filled.Close, S.newsSearch)
@@ -340,8 +340,8 @@ fun NewsScreen(
             }
             NewsSymbol(S.newsSources, state, { quellenBlatt = true }) { Icon(Icons.Filled.Tune, S.newsSources) }
         })
-        // Gespeicherter Stand vom letzten Start: seine Zeit steht dort, bis der Abruf neue Schlagzeilen bringt oder
-        // ausbleibt. Die Zeile hat immer dieselbe Hoehe, damit nichts springt.
+        // Saved state from the last start: its time is shown there until the fetch brings new headlines or
+        // fails to. The row always has the same height so nothing jumps.
         Text(
             if (stand.gespeichert) standText(stand.geladenAm) else "",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -357,7 +357,7 @@ fun NewsScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
             )
         }
-        // Langes Druecken auf einen Reiter legt das News-Widget mit diesem Inhalt an (nur Android)
+        // Long press on a tab places the news widget with this content (Android only)
         val wm = rememberReiterWidgetMenue(state) { i ->
             val feed = feeds.getOrNull(i)
             if (feed != null) app.tryfolio.data.WidgetVorgabe.news(null, feed.kennung)
@@ -387,7 +387,7 @@ fun NewsScreen(
             titel = { i -> feeds.getOrNull(i)?.name ?: reiter.getOrNull(i - feeds.size)?.let { S.newsAnbieter(it) } ?: "" },
             modifier = Modifier.padding(vertical = 12.dp),
             zusatz = { i ->
-                // Der Zaehler nennt ungelesene Meldungen, nicht Treffer: waehrend einer Suche steht er nicht da, damit er nie von der Liste abweicht
+                // The counter gives unread items, not hits: it is not shown during a search, so it never differs from the list
                 if (!suche.isNullOrBlank()) null else ungelesen.getOrNull(i)
             },
         ) { i -> scope.launch { pager.animateScrollToPage(i) } }
@@ -402,15 +402,15 @@ fun NewsScreen(
                 when {
                     feed != null -> feedEintraege[feed.kennung].orEmpty()
                     anbieter == Rss.Anbieter.GEMERKT -> gemerkt
-                    // Nur die wichtigsten (5.94): die markierten Schlagzeilen aus „Alle“
+                    // Only the most important (5.94): the marked headlines from „Alle“
                     anbieter == Rss.Anbieter.WICHTIG -> Rss.filter(stand.eintraege, Rss.Anbieter.ALLE, tabQuellen).filter { it.id in wichtige }
-                    // Depot: Schlagzeilen, die einen Depotwert nennen, dazu die Nachrichten je Wert und die passenden aelteren
+                    // Depot (portfolio): headlines naming a portfolio security, plus the news per security and the matching older ones
                     anbieter == Rss.Anbieter.DEPOT -> app.tryfolio.engine.NachrichtenListe.depotListe(
                         stand.eintraege,
                         depotJeWert + archivListe.filter { app.tryfolio.engine.NachrichtenListe.imDepot(it.titel, depotNur) },
                         depotNur, System.currentTimeMillis(),
                     )
-                    // Alle mit den aelteren Schlagzeilen der gewaehlten Art
+                    // All with the older headlines of the selected type
                     anbieter == Rss.Anbieter.ALLE && (archivListe.isNotEmpty() || brancheExtra.isNotEmpty()) -> Rss.zusammen(
                         listOf(Rss.filter(stand.eintraege, Rss.Anbieter.ALLE, tabQuellen), archivListe, brancheExtra),
                         System.currentTimeMillis(), app.tryfolio.engine.NachrichtenListe.ARCHIV_TAGE,
@@ -418,7 +418,7 @@ fun NewsScreen(
                     else -> Rss.filter(stand.eintraege, anbieter ?: Rss.Anbieter.ALLE, tabQuellen, unter)
                 }
             }
-            // 5.95: derStandard nimmt hoechstens ein Drittel jeder Ansicht ein, die Grenze greift nach der Suche (Rss.drittel)
+            // 5.95: derStandard takes at most one third of each view, the limit applies after the search (Rss.drittel)
             val gezeigtRoh = remember(basis, suche) { Rss.drittel(Rss.suche(basis, suche.orEmpty())) }
             val gezeigt = remember(gezeigtRoh, artWahl, kursAb, infos, infoKurse, thema, brancheWahl, brancheZuordnung) {
                 newsBrancheFilter(
@@ -431,13 +431,13 @@ fun NewsScreen(
                 else app.tryfolio.engine.NewsFaltung084.falten(gezeigt)
             }
             val nachTag = remember(gefaltet) { gefaltet.groupBy { g -> if (g.haupt.zeit > 0) Instant.ofEpochMilli(g.haupt.zeit).atZone(zone).toLocalDate() else null } }
-            // „Wichtigste“: die gezeigten Schlagzeilen als Themen, neueste zuerst (die Uhrzeit steht an der Zeile)
+            // „Wichtigste“: the shown headlines as topics, newest first (the time is on the row)
             val themenZeilenAlle = remember(themen, gezeigt, anbieter) {
                 if (anbieter != Rss.Anbieter.WICHTIG) emptyList()
                 else gezeigt.mapTo(HashSet()) { it.id }.let { ids -> themen.filter { it.kopf.id in ids }.sortedByDescending { it.kopf.zeit } }
             }
             val themenZeilen = remember(themenZeilenAlle, kat) { app.tryfolio.engine.NewsFilterPillen.nachKategorie(themenZeilenAlle, kat) }
-            // Pillen der Themen (0.88): nur Themen, die in der Liste dieses Reiters vorkommen, haeufigste zuerst; gezaehlt im Hintergrund
+            // Topic pills (0.88): only topics that occur in this tab's list, most frequent first; counted in the background
             val themenZaehlung by androidx.compose.runtime.produceState(emptyMap<app.tryfolio.engine.NewsThemen.Thema, Int>(), gezeigtRoh) {
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     app.tryfolio.engine.NewsFilterPillen.zaehlen(gezeigtRoh.map { NewsThemenCache.von(it) })
@@ -446,8 +446,8 @@ fun NewsScreen(
             val themenPillen = remember(themenZaehlung, thema) { app.tryfolio.engine.NewsFilterPillen.themen(themenZaehlung, thema) }
             val katPillen = remember(themenZeilenAlle, kat) { app.tryfolio.engine.NewsFilterPillen.kategorien(themenZeilenAlle.map { it.kat }.toSet(), kat) }
             val deutschSeite = settings.sprache == app.tryfolio.data.Lang.DE
-            // Filterleiste je Seite (0.84): sie wischt mit ihrer Seite mit, statt mitten im Wischen zu erscheinen oder zu
-            // verschwinden. Bei Diensten mit eigenem Schluessel, den es noch nicht gibt, hat sie nichts zu filtern.
+            // Filter bar per page (0.84): it swipes along with its page instead of appearing or disappearing in the middle
+            // of the swipe. For services with their own key that does not exist yet, it has nothing to filter.
             val ohneSchluessel = anbieter in setOf(Rss.Anbieter.GUARDIAN, Rss.Anbieter.FINNHUB, Rss.Anbieter.ALPHAVANTAGE) && tabQuellen.none { it.anbieter == anbieter }
             Column(Modifier.fillMaxSize()) {
             if (!ohneSchluessel) NewsArtenLeiste(
@@ -459,13 +459,13 @@ fun NewsScreen(
                 branche = brancheWahl, brancheEintraege = stand.eintraege, onBranche = { brancheWahl = it },
             )
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listen.getOrElse(seite) { rememberLazyListState() }) {
-                // Kopf des eigenen Feeds: Quellennamen und Stift zum Bearbeiten (5.96)
+                // Header of the custom feed: source names and pencil for editing (5.96)
                 if (feed != null) {
                     item(key = "feed-kopf") {
                         FeedKopf(feed, quellen, settings.sprache == app.tryfolio.data.Lang.DE) { feedEditor = feed.kennung }
                     }
                 }
-                // Nur wenn der Anbieter mehr als einen Feed hat. Eigene Feeds haben keine Unterkategorien.
+                // Only if the provider has more than one feed. Custom feeds have no subcategories.
                 if (unterkategorien.size > 1 && anbieter != null) {
                     item(key = "unter") {
                         val chipRoll = rememberScrollState()
@@ -480,7 +480,7 @@ fun NewsScreen(
                         }
                     }
                 }
-                // Dienste mit eigenem Schluessel: Hinweis ohne Schluessel, Meldung des Anbieters, Verbrauch.
+                // Services with their own key: hint without a key, message from the provider, usage.
                 val dienst = when (anbieter) {
                     Rss.Anbieter.GUARDIAN -> Rss.Art.GUARDIAN
                     Rss.Anbieter.FINNHUB -> Rss.Art.FINNHUB
@@ -494,20 +494,20 @@ fun NewsScreen(
                     }
                     if (!mitSchluessel) return@LazyColumn
                 }
-                // Google News abgeschaltet: die Meldungen darunter sind gemerkt, der Hinweis fuehrt zu den Datenquellen
-                // Yahoo abgeschaltet: "Alle", "Wichtig" und der Reiter Yahoo bekommen weniger Meldungen, der Hinweis steht dabei
+                // Google News turned off: the items below are cached, the hint leads to the data sources
+                // Yahoo turned off: "Alle", "Wichtig" and the Yahoo tab get fewer items, the hint is shown with them
                 if (anbieter == null || anbieter == Rss.Anbieter.ALLE || anbieter == Rss.Anbieter.WICHTIG || anbieter == Rss.Anbieter.YAHOO || anbieter == Rss.Anbieter.DEPOT)
                     item(key = "yahoo-aus") { QuellenAusHinweis(listOf(app.tryfolio.engine.Quellenrang.Q.YAHOO), oeffnen) }
-                // Aeltere Schlagzeilen zu Art oder Branche kommen aus der Suche bei Google News: ohne Zustimmung steht derselbe Hinweis
+                // Older headlines on type or sector come from the Google News search: without consent the same hint is shown
                 if ((anbieter == null || anbieter == Rss.Anbieter.ALLE || anbieter == Rss.Anbieter.DEPOT) && (archivArt != null || brancheWahl != null) && googleAus)
                     item(key = "quelle-aus-suche") { QuellenAusHinweis(listOf(app.tryfolio.engine.Quellenrang.Q.GOOGLENEWS), oeffnen) }
-                // Feeds ueber Google News (Barron's, Zacks, Kitco, AP) in anderen Reitern: derselbe Hinweis
+                // Feeds via Google News (Barron's, Zacks, Kitco, AP) in other tabs: the same hint
                 if (anbieter == Rss.Anbieter.GOOGLE || (anbieter != null && anbieter != Rss.Anbieter.REUTERS && quellen.any { it.anbieter == anbieter && it.google })) item(key = "quelle-aus") { QuellenAusHinweis(listOf(app.tryfolio.engine.Quellenrang.Q.GOOGLENEWS), oeffnen) }
                 if (anbieter == Rss.Anbieter.DEPOT && depotStufenSymbole.isNotEmpty()) {
                     item(key = "depot-stufen") { DepotStufen(state, depotStufenSymbole, onOpen) }
                 }
                 if (anbieter == Rss.Anbieter.TRUMP) {
-                    // [0.83] Keine Hinweiszeile mehr unter den Verweisen: die Luft zwischen Truth Social und den Beitraegen entfaellt
+                    // [0.83] No more hint row below the links: the gap between Truth Social and the posts is gone
                     item(key = "trump-verweise") { TrumpVerweise(oeffnen) }
                 }
                 if (anbieter == Rss.Anbieter.WICHTIG && durchbruchTeil == null && !durchbruchFertig && suche.isNullOrBlank() && artWahl == null && kursAb == 0 && thema == null && brancheWahl == null && kat == null) {
@@ -518,7 +518,7 @@ fun NewsScreen(
                         )
                     }
                 }
-                // Durchbrüche als Unterkategorie von „Wichtigste“, nur ohne Suche und ohne Filter der Schlagzeilen
+                // Durchbrüche (breakthroughs) as a subcategory of „Wichtigste“, only without search and without headline filters
                 if (anbieter == Rss.Anbieter.WICHTIG && durchbruchTeil != null && suche.isNullOrBlank() && artWahl == null && kursAb == 0 && thema == null && brancheWahl == null && kat == null) {
                     wichtigDurchbrueche(
                         durchbruchTeil, deutschSeite, System.currentTimeMillis(), durchbruchOffen, durchbruchGruppe,
@@ -544,7 +544,7 @@ fun NewsScreen(
                                 !suche.isNullOrBlank() -> S.newsEmptySearch
                                 brancheWahl != null && (brancheLaedt || !brancheZuordnung.fertig(brancheListe)) -> S.newsLoading
                                 brancheWahl != null -> app.tryfolio.i18n.NewsBranchenTexte.t("bn.leer", brancheName(brancheWahl.orEmpty(), deutschSeite))
-                                // Ein gewaehlter Filter (Art, Thema, Mindestbewegung) bleibt beim Reiterwechsel stehen: er wird genannt
+                                // A selected filter (type, topic, minimum move) persists across tab changes: it is named
                                 artWahl != null || themaWahl != null || kursAb > 0 || (kat != null && anbieter == Rss.Anbieter.WICHTIG) -> app.tryfolio.i18n.Runde10aTexte.t("news.leerFilter")
                                 else -> S.newsEmpty
                             },
@@ -564,7 +564,7 @@ fun NewsScreen(
                             gemerkt = th.kopf.id in gemerktIds,
                             linkFarbe = signal.link,
                             onMerken = { state.newsMerken(th.kopf) },
-                            // Farbige Kategorie nur auf Wunsch (Einstellung, 0.79); Standard schlicht wie vorher
+                            // Colored category only on request (setting, 0.79); default plain as before
                             etikett = if (settings.newsWichtigFarbig) WichtigTexte.kat(deutschSeite, th.kat) to app.tryfolio.ui.Kategorie.farbe(th.kat.ordinal) else null,
                             mitDatum = true,
                             trumpHinweis = true,
@@ -584,7 +584,7 @@ fun NewsScreen(
                             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 4.dp),
                         )
                     }
-                    // Duenne Linie zwischen den Nachrichten eines Tages (5.92)
+                    // Thin line between the news of a day (5.92)
                     itemsIndexed(eintraege, key = { _, g -> "n-${g.haupt.id}" }, contentType = { _, g -> if (g.weitere.isEmpty()) "news" else "news-gefaltet" }) { i, g ->
                         val e = g.haupt
                         if (i > 0) Trennlinie()
@@ -622,7 +622,7 @@ fun NewsScreen(
                         )
                     }
                 }
-                // Logo des Guardian (Bedingung der Open Platform: auf derselben Seite wie dessen Inhalte), klein ganz am Ende
+                // Guardian logo (Open Platform condition: on the same page as its content), small at the very end
                 if (gezeigt.any { NachrichtenApis.istGuardian(it.link) }) {
                     item(key = "guardian-logo") { GuardianLogo(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
                 }
@@ -634,16 +634,16 @@ fun NewsScreen(
 
     offen?.let { e -> NachrichtBlatt(state, e, onOpen, symbole = listOfNotNull(infos[e.id]?.symbol)) { offen = null } }
     sammlung?.let { l -> SammelBlatt(l, onWahl = { offen = it }, onDismiss = { sammlung = null }) }
-    // Mitteilungen aus dem Blatt: das Blatt wartet unter der Seite und steht nach dem Zurueck wieder da
+    // Notifications from the sheet: the sheet waits below the page and is there again after going back
     if (quellenBlatt) WiederkehrBlatt("quellen") { w -> QuellenBlatt(state, onMitteilungen = { w.verlassen(); onMitteilungen() }, onFeedNeu = { feedEditor = "" }, onDismiss = { quellenBlatt = false }) }
-    // Nach dem Speichern springt die Seite ueber LaunchedEffect(namen) zum neuen Reiter (5.96)
+    // After saving, the page jumps to the new tab via LaunchedEffect(namen) (5.96)
     feedEditor?.let { k ->
         NewsFeedBlatt(state, feeds.firstOrNull { it.kennung == k }, onGespeichert = { kennung -> gewaehlt = "feed:$kennung" }, onDismiss = { feedEditor = null })
     }
 }
 
-// Unter einer Nachricht (5.94): fuer welche Aktie oder welchen Markt sie eher bullish oder bearish ist, eine genannte
-// Aktie zum Antippen. Ohne klares Signal nichts.
+// Below a news item (5.94): for which stock or market it is rather bullish or bearish, a named
+// stock can be tapped. Without a clear signal nothing.
 @Composable
 private fun einordnungFuss(titel: String, onOpen: (String) -> Unit): (@Composable () -> Unit)? {
     val katalog = remember { app.tryfolio.market.Catalog.get().aktien.map { it.s to it.n } }
@@ -669,7 +669,7 @@ private fun einordnungFuss(titel: String, onOpen: (String) -> Unit): (@Composabl
     }
 }
 
-// Ohne Schluessel Erklaerung und Weg zu den Zugaengen, sonst Meldungen des Anbieters und beim Guardian der Pflichthinweis.
+// Without a key, explanation and path to the accesses, otherwise the provider's message and for the Guardian the mandatory notice.
 @Composable
 private fun DienstHinweis(state: AppState, dienst: Rss.Art, name: String, mitSchluessel: Boolean, meldung: String?, onZugaenge: () -> Unit) {
     Column(
@@ -684,7 +684,7 @@ private fun DienstHinweis(state: AppState, dienst: Rss.Art, name: String, mitSch
                 modifier = Modifier.padding(top = 8.dp).textKnopf(onClick = onZugaenge),
             )
         } else {
-            // Ohne Abrufzaehler. Der Hinweis zum Guardian ist Pflicht.
+            // Without a fetch counter. The Guardian notice is mandatory.
             if (dienst == Rss.Art.GUARDIAN) Text(S.newsGuardianNote, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (meldung != null) Text(dienstMeldung(meldung), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
@@ -693,7 +693,7 @@ private fun DienstHinweis(state: AppState, dienst: Rss.Art, name: String, mitSch
     }
 }
 
-// „Powered by The Guardian“ ist neben Inhalten der Content API vorgeschrieben.
+// „Powered by The Guardian“ is required next to content from the Content API.
 @Composable
 fun GuardianLogo(modifier: Modifier = Modifier) {
     val dunkel = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -707,10 +707,10 @@ fun GuardianLogo(modifier: Modifier = Modifier) {
     )
 }
 
-// Blatt zu einer Schlagzeile wie auf der Nachrichtenseite (Guardian, Truth Social, Volltext aus dem Feed, sonst die Seite); auch fuer den Tagesrueckblick.
+// Sheet for a headline as on the news page (Guardian, Truth Social, full text from the feed, otherwise the page); also for the daily review.
 @Composable
 internal fun NachrichtBlatt(state: AppState, e: Rss.Eintrag, onOpen: (String) -> Unit, symbole: List<String> = emptyList(), ohneSymbol: String? = null, onDismiss: () -> Unit) {
-    // Wertpapierseite aus dem Blatt: das Blatt wartet unter der Seite und steht nach dem Zurueck wieder mit demselben Artikel da
+    // Security page from the sheet: the sheet waits below the page and is there again after going back, with the same article
     WiederkehrBlatt("nachricht-" + e.id) { rueck -> NachrichtBlattInnen(state, e, onOpen, symbole, ohneSymbol, rueck, onDismiss) }
 }
 
@@ -732,10 +732,10 @@ private fun NachrichtBlattInnen(state: AppState, e: Rss.Eintrag, onOpen: (String
         MarketApi.NewsItem(title = e.titel, link = e.link, published = e.zeit, summary = e.zusammenfassung, source = e.quellenText, summaryGekuerzt = e.zusammenfassungGekuerzt),
         onDismiss = { onDismiss() },
         symbole = symbole, onOpenSymbol = zurAktie, ohneSymbol = ohneSymbol,
-        // Ganzer Beitrag aus dem Feed: ohne Seitenabruf
+        // Whole article from the feed: without fetching the page
         text = e.absaetze.takeIf { it.isNotEmpty() },
         ohneText = if (Rss.nurImBrowser(e.link)) S.newsBrowserOnly else null,
-        // Artikel der STANDARD-Quelle: Zeile unter dem Text, daneben die Einordnung
+        // Article from the STANDARD source: line below the text, next to it the assessment
         fuss = einordnungFuss(e.titel) { s -> zurAktie(s) }.let { einordnung ->
             if (Rss.istStandard(e)) {
                 {
@@ -747,8 +747,8 @@ private fun NachrichtBlattInnen(state: AppState, e: Rss.Eintrag, onOpen: (String
     )
 }
 
-// Text ueber die Content API mit Autorenzeile, Copyright und Logo. Ohne Schluessel oder Kontingent nur Ueberschrift,
-// Anriss und der Weg in den Browser, die Website liest die App nicht aus.
+// Text via the Content API with byline, copyright and logo. Without a key or quota only headline,
+// teaser and the way to the browser, the app does not scrape the website.
 @Composable
 private fun GuardianBlatt(state: AppState, e: Rss.Eintrag, symbole: List<String>, onOpenSymbol: (String) -> Unit, onDismiss: () -> Unit) {
     var artikel by remember(e.link) { mutableStateOf<NachrichtenApis.Artikel?>(null) }
@@ -779,25 +779,25 @@ private fun GuardianBlatt(state: AppState, e: Rss.Eintrag, symbole: List<String>
     )
 }
 
-// Rubrik eines Feeds aus seiner Adresse („Dealbook“, „Markets“), fuer Feeds desselben Hauses mit gleicher Kategorie.
+// Section of a feed from its address („Dealbook“, „Markets“), for feeds of the same house with the same category.
 internal fun feedRubrik(adresse: String): String =
     adresse.substringBefore('?').trimEnd('/').substringAfterLast('/').substringBeforeLast('.').replaceFirstChar { it.uppercase() }
 
-// Das Thema oder bei Haeusern und eigenen Feeds deren Kurzname.
+// The topic, or for houses and custom feeds their short name.
 @Composable
 private fun unterName(q: Rss.Quelle): String =
     if (q.unter == q.schluessel || q.gruppe.isNotEmpty()) q.kurz else S.newsCategory(q.kategorie)
 
 
-// Besonders wichtige Meldungen tragen links einen schmalen Balken und ueber dem Titel ihre Uhrzeit,
-// in der ersten Stunde relativ.
+// Particularly important items carry a narrow bar on the left and their time above the title,
+// relative during the first hour.
 @Composable
 internal fun NewsZeile(
     e: Rss.Eintrag,
     art: app.tryfolio.engine.NachrichtArt.Art?,
     artSymbol: String?,
     artAenderung: Double?,
-    // Themen-Marken der Meldung (0.81) und das gewaehlte Filterthema
+    // Topic tags of the item (0.81) and the selected filter topic
     themen: List<app.tryfolio.engine.NewsThemen.Thema>,
     themaGewaehlt: app.tryfolio.engine.NewsThemen.Thema?,
     onThema: (app.tryfolio.engine.NewsThemen.Thema) -> Unit,
@@ -805,17 +805,17 @@ internal fun NewsZeile(
     gemerkt: Boolean,
     linkFarbe: androidx.compose.ui.graphics.Color,
     onMerken: () -> Unit,
-    // Kategorie als kleines farbiges Etikett vor der Uhrzeit (Reiter „Wichtigste“)
+    // Category as a small colored label before the time („Wichtigste“ tab)
     etikett: Pair<String, androidx.compose.ui.graphics.Color>? = null,
-    // Uhrzeit auch bei einer unwichtigen Zeile, mit Datum, wenn sie nicht von heute ist
+    // Time also on an unimportant row, with date if it is not from today
     zeitZeigen: Boolean = wichtig,
     mitDatum: Boolean = false,
-    // Beitrag des Praesidenten auf Truth Social kennzeichnen (nicht im Reiter Trump, dort sind alle von ihm)
+    // Mark the president's post on Truth Social (not in the Trump tab, there all are by him)
     trumpHinweis: Boolean = false,
     onClick: () -> Unit,
 ) {
     val jetzt = System.currentTimeMillis()
-    // Wichtige Meldungen in der Warnfarbe, getrennt von Gewinn und Verlust
+    // Important items in the warning color, separate from gain and loss
     val WICHTIG_FARBE = LocalSignal.current.warn
     Row(
         Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clickable(onClick = onClick)
@@ -853,19 +853,19 @@ internal fun NewsZeile(
                 }
             }
             Text(e.titel, style = MaterialTheme.typography.titleSmall.schlagzeile(), lineHeight = 22.sp)
-            // Artikel der STANDARD-Quelle: Hinweis unter dem Titel
+            // Article from the STANDARD source: note below the title
             if (trumpHinweis && Rss.Kategorie.TRUMP in e.kategorien) Text(app.tryfolio.i18n.Runde10aTexte.t("truth.beitrag"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             if (Rss.istStandard(e)) Text(S.q5StandardArtikel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
             NewsArtZeile(art, artSymbol, artAenderung, Modifier.padding(top = 3.dp))
             NewsThemenMarken(themen, themaGewaehlt, onThema, Modifier.padding(top = 4.dp))
-            // Finanziell relevante Beitraege von Trump: Themen und genannte Unternehmen.
+            // Financially relevant posts by Trump: topics and named companies.
             if (e.themen.isNotEmpty()) {
                 Text(
                     S.truthRelevant(e.themen.map { S.truthThema(it) }), style = MaterialTheme.typography.labelSmall,
                     color = WICHTIG_FARBE, modifier = Modifier.padding(top = 3.dp),
                 )
             }
-            // Autorenzeile, beim Guardian vorgeschrieben.
+            // Byline, required for the Guardian.
             if (e.autor.isNotBlank()) Text(e.autor, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
         Spacer(Modifier.width(10.dp))
@@ -877,11 +877,11 @@ internal fun NewsZeile(
                 tint = if (gemerkt) linkFarbe else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
-        } else Spacer(Modifier.size(48.dp)) // Platz des Lesezeichens, damit die Logos untereinander stehen
+        } else Spacer(Modifier.size(48.dp)) // Space of the bookmark, so that the logos line up below each other
     }
 }
 
-// Kompakter Hinweis auf gefaltete weitere Quellen einer Schlagzeile (0.84) und aufklappbare Liste darunter.
+// Compact note on folded further sources of a headline (0.84) and an expandable list below.
 @Composable
 private fun NewsFaltungWeitere(
     weitere: List<Rss.Eintrag>,
@@ -948,8 +948,8 @@ private fun NewsFaltungWeitere(
     }
 }
 
-// Symbol der eigenen Domain der Quelle: erst das grosse Apple-Symbol, dann das Favicon; auch fuer die uebergeordnete
-// Domain (feeds.example.com zu example.com). Ohne Logo bleibt der Kreis mit dem Anfangsbuchstaben.
+// Icon of the source's own domain: first the large Apple icon, then the favicon; also for the parent
+// domain (feeds.example.com to example.com). Without a logo the circle with the initial remains.
 internal fun quellenLogoUrls(domain: String): List<String> {
     val d = domain.trim().lowercase().removePrefix("www.")
     if (d.isEmpty() || !d.contains('.') || d.contains(' ') || d.contains('/') || Rss.ohneQuellenLogo(d)) return emptyList()
@@ -965,11 +965,11 @@ internal fun quellenLogoUrls(domain: String): List<String> {
 internal fun QuellenLogo(domain: String, name: String, groesse: androidx.compose.ui.unit.Dp = 18.dp, onBild: ((LogoPixel?) -> Unit)? = null, onKeinBild: (() -> Unit)? = null) {
     val urls = remember(domain) { if (Vorfuehrung.aktiv) emptyList() else quellenLogoUrls(domain) }
     var index by remember(urls) { mutableStateOf(0) }
-    // Keine Quelle liefert ein Bild: der Aufrufer kann auf ein anderes Logo ausweichen
+    // No source delivers an image: the caller can fall back to another logo
     if (onKeinBild != null && urls.isNotEmpty() && index > urls.lastIndex) androidx.compose.runtime.LaunchedEffect(index) { onKeinBild() }
     var geladen by remember(urls) { mutableStateOf(false) }
-    // Darstellung wie bei den Wertpapier-Logos: Schwarz-weiss mit eigener Flaeche ueber LogoSw, ohne Hintergrund nur das
-    // Zeichen (LogoTinte), farbig im Sepia-Modus warm getoent
+    // Display as for security logos: black and white with its own background via LogoSw, without background only the
+    // mark (LogoTinte), in color tinted warm in sepia mode
     val farbig = LogoAnzeige.farbig
     val url = urls.getOrNull(index)
     val nurZeichen = !farbig && LogoAnzeige.hintergrundEntfernen && url != null
@@ -981,7 +981,7 @@ internal fun QuellenLogo(domain: String, name: String, groesse: androidx.compose
     val sepia = farbig && LocalSignal.current.sepia
     val ohneKreis = nurZeichen && !maskeFehlt
     Box(
-        // Im Sepia-Design steht das Zeichen auf hellem Grund und nur leicht getönt, damit es nicht verblasst (918)
+        // In the sepia design the mark sits on a light background and is only lightly tinted so it does not fade (918)
         Modifier.size(groesse).then(if (ohneKreis) Modifier else Modifier.clip(CircleShape).background(if (sepia) androidx.compose.ui.graphics.Color(0xFFFFFBF2) else MaterialTheme.colorScheme.surfaceContainerHigh)),
         contentAlignment = Alignment.Center,
     ) {
@@ -1001,7 +1001,7 @@ internal fun QuellenLogo(domain: String, name: String, groesse: androidx.compose
                 url = url, contentDescription = null,
                 modifier = Modifier.fillMaxSize().then(
                     when {
-                        // unsichtbar laden, bis die Maske gerechnet ist
+                        // load invisibly until the mask is computed
                         ohneKreis -> Modifier.graphicsLayer { alpha = 0f }
                         !farbig -> Modifier.graphicsLayer {
                             colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(tintenMatrix(dunkel))
@@ -1032,7 +1032,7 @@ internal fun QuellenLogo(domain: String, name: String, groesse: androidx.compose
     }
 }
 
-// Die Schlagzeilen einer Sammelmitteilung („6 neue Schlagzeilen“), jede zum Antippen
+// The headlines of a summary notification („6 neue Schlagzeilen“, 6 new headlines), each tappable
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SammelBlatt(eintraege: List<Rss.Eintrag>, onWahl: (Rss.Eintrag) -> Unit, onDismiss: () -> Unit) {
@@ -1060,7 +1060,7 @@ private fun SammelBlatt(eintraege: List<Rss.Eintrag>, onWahl: (Rss.Eintrag) -> U
 private fun QuellenBlatt(state: AppState, onMitteilungen: () -> Unit, onFeedNeu: () -> Unit, onDismiss: () -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val deutsch = settings.sprache == app.tryfolio.data.Lang.DE
-    // Ist Yahoo abgeschaltet, sagt das Blatt es bei den Yahoo-Feeds, statt sie auf "An" ohne Wirkung stehen zu lassen (3309)
+    // If Yahoo is turned off, the sheet says so at the Yahoo feeds instead of leaving them at "An" (on) with no effect (3309)
     val ausWahlQuellen by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahlQuellen.size
     val yahooAus = app.tryfolio.engine.Quellenwahl.hauptquelleAus()
@@ -1071,7 +1071,7 @@ private fun QuellenBlatt(state: AppState, onMitteilungen: () -> Unit, onFeedNeu:
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
-            // Erklaerung hinter dem Info-Symbol am Titel
+            // Explanation behind the info icon on the title
             var info by rememberBlattOffen("NewsScreen:info#1")
             Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { info = true }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(S.newsSources, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
@@ -1082,7 +1082,7 @@ private fun QuellenBlatt(state: AppState, onMitteilungen: () -> Unit, onFeedNeu:
             ToggleRowMitInfo(S.newsWichtigFarbig, settings.newsWichtigFarbig, info = app.tryfolio.i18n.Runde7bTexte.t("b.news.farbigInfo")) { state.newsWichtigFarbigSetzen(it) }
             if (!deutsch) ToggleRow(S.newsWichtigEnglisch, settings.newsWichtigEnglisch, hint = S.newsWichtigEnglischHinweis) { state.newsWichtigEnglischSetzen(it) }
             if (!deutsch) ToggleRow(S.newsNurEnglisch, settings.newsNurEnglisch) { state.newsNurEnglischSetzen(it) }
-            // Promo ausblenden mit Zaehler, Werbesperre der Seitenansicht (0.88)
+            // Hide promo with counter, ad blocker of the page view (0.88)
             val roh by state.news.stand.collectAsStateWithLifecycle()
             val promoZahl = remember(roh.eintraege) { roh.eintraege.count { app.tryfolio.market.Wichtig.promo(it) } }
             val sc = rememberCoroutineScope()
@@ -1092,20 +1092,20 @@ private fun QuellenBlatt(state: AppState, onMitteilungen: () -> Unit, onFeedNeu:
                 hint = nt.t(if (promoZahl == 1) "promo.zahl.eins" else "promo.zahl", promoZahl.toString()),
             ) { v -> sc.launch { state.settings.update { it.copy(newsPromoAus = v) } } }
             ToggleRowMitInfo(nt.t("sperre.schalter"), settings.leserWerbeSperre, info = nt.t("sperre.info")) { v -> sc.launch { state.settings.update { it.copy(leserWerbeSperre = v) } } }
-            // Stufenansicht: nach Haus oder nach Rang (Flaggschiffe, Amtliches, Presse, Analysen, Portale)
+            // Tier view: by house or by rank (flagships, official, press, analyses, portals)
             var nachRang by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
             Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(nt.t("stufe.haus"), active = !nachRang) { nachRang = false }
                 Chip(nt.t("stufe.rang"), active = nachRang) { nachRang = true }
             }
-            // Themenbündel „Chips und KI“ (0.81): ein Schalter für alle Feeds des Bündels, sie stehen auch einzeln unter Presse
+            // Topic bundle „Chips und KI“ (chips and AI, 0.81): one switch for all feeds of the bundle, they are also listed individually under press
             val kiChips = app.tryfolio.market.NachrichtenZusatz.KI_CHIPS
             ToggleRowMitInfo(
                 app.tryfolio.i18n.NewsThemenTexte.buendel(deutsch), kiChips.all { it !in settings.quellenAus },
                 info = app.tryfolio.i18n.Runde7bTexte.t("b.news.buendelInfo"),
                 hint = app.tryfolio.i18n.NewsThemenTexte.buendelQuellen,
             ) { an -> kiChips.forEach { k -> if ((k !in settings.quellenAus) != an) state.newsQuelleSchalten(k, an) } }
-            // Nach Anbietern geordnet wie die Reiter der Seite.
+            // Ordered by provider like the tabs of the page.
             val sichtbareQuellen = Rss.nurEnglisch(Rss.eingebaut(deutsch), settings.nurEnglischeQuellen).filter { Rss.hierLesbar(it) }
             val quellenGruppen: List<Triple<Rss.Anbieter?, String, List<Rss.Quelle>>> =
                 if (nachRang) app.tryfolio.engine.QuellenStufe.gruppiert(sichtbareQuellen).map { (s, l) -> Triple(null, nt.t("stufe." + s.name.lowercase()), l) }
@@ -1116,17 +1116,17 @@ private fun QuellenBlatt(state: AppState, onMitteilungen: () -> Unit, onFeedNeu:
                     app.tryfolio.i18n.Runde15Texte.t("news.feedsAus", app.tryfolio.i18n.Runde12Texte.quelleName(app.tryfolio.engine.Quellenrang.Q.YAHOO)),
                     style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                 )
-                // Mehrere Feeds desselben Hauses tragen denselben Titel: darunter steht dann die Kategorie
+                // Several feeds of the same house have the same title: the category is then shown below
                 val namen = ArrayList<String>()
                 for (q in feeds) namen += unterName(q)
                 feeds.forEachIndexed { i, q ->
-                    // Tragen mehrere Feeds denselben Titel, steht ihr eigener Name vorn und die Kategorie darunter (nicht Teile der Adresse)
+                    // If several feeds have the same title, their own name comes first and the category below (not parts of the address)
                     val eindeutig = namen.count { it == namen[i] } <= 1
                     QuellenSchalter(if (eindeutig) namen[i] else q.name, if (eindeutig) q.name else S.newsCategory(q.kategorie), q.schluessel !in settings.quellenAus) { state.newsQuelleSchalten(q.schluessel, it) }
                 }
             }
-            // Eigene Feeds legt man im Feed-Blatt an und verwaltet sie dort (Stift im Reiter des Feeds). Adressen, die
-            // frueher hier eingetragen wurden, bleiben Quellen der App und lassen sich hier entfernen.
+            // Custom feeds are created in the feed sheet and managed there (pencil in the feed's tab). Addresses that
+            // were entered here earlier remain sources of the app and can be removed here.
             SectionHeader(S.newsOwnFeeds)
             settings.eigeneFeeds.forEach { (name, url) ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1144,11 +1144,11 @@ private fun QuellenBlatt(state: AppState, onMitteilungen: () -> Unit, onFeedNeu:
 
 @Composable
 private fun QuellenSchalter(titel: String, unter: String, an: Boolean, onChange: (Boolean) -> Unit) =
-    // Derselbe Name steht nicht zweimal untereinander
+    // The same name does not appear twice in a row below each other
     ToggleRow(titel, an, hint = unter.takeIf { !it.equals(titel, ignoreCase = true) }, onChange = onChange)
 
-// Dezente Trennlinie zwischen Listenzeilen (News, Insider, Laender u. a.); 1,5 dp stark (0.78, vorher 1 dp).
-// Mit Trennlinien Aus bleibt der Platz, die Linie ist unsichtbar. Parameter wie HorizontalDivider, Vorgabe ist die Listenlinie.
+// Subtle divider between list rows (news, insiders, countries etc.); 1.5 dp thick (0.78, previously 1 dp).
+// With dividers off the space remains, the line is invisible. Parameters as for HorizontalDivider, the default is the list line.
 @Composable
 internal fun Trennlinie(
     modifier: Modifier = Modifier.padding(horizontal = 20.dp),
@@ -1160,10 +1160,10 @@ internal fun Trennlinie(
     androidx.compose.material3.HorizontalDivider(modifier, thickness = thickness, color = farbe)
 }
 
-// Zeile einer Liste mit Trennlinie darueber (ab der zweiten Zeile eines Abschnitts), folgt der Einstellung Trennlinien (0.80).
+// Row of a list with a divider above (from the second row of a section on), follows the dividers setting (0.80).
 @Composable
 internal fun MitTrenner(trenner: Boolean, inhalt: @Composable () -> Unit) {
-    // Immer eine Spalte: ohne Trenner lagen mehrere Teile des Inhalts in einer umgebenden Box sonst uebereinander
+    // Always a column: without dividers, several parts of the content in a surrounding Box would otherwise lie on top of each other
     androidx.compose.foundation.layout.Column { if (trenner) Trennlinie(); inhalt() }
 }
 

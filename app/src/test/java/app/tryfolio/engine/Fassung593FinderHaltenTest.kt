@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Fassung 5.93: kaufen und halten im Rueckblick-Test. Rendite vom Stichtag bis heute, der erste Stichtag als eigene
-// Rechnung, die langen Horizonte und das Lesen alter und neuer Dateien.
+// Version 5.93: buy and hold in the backtest. Return from the cut-off date to today, the first cut-off date as its own
+// calculation, the long horizons and reading old and new files.
 class Fassung593FinderHaltenTest {
 
     private val tagMs = FinderRueckblick.TAG_MS
@@ -26,11 +26,11 @@ class Fassung593FinderHaltenTest {
     @Test fun renditeBisZumLetztenKurs() {
         val k = listOf(kerze(0, 100.0), kerze(1000, 150.0))
         assertEquals(0.5, FinderRueckblick.renditeBis(k, 0, 1000)!!, 1e-9)
-        // Letzter Kurs liegt auf dem Stichtag: nichts danach gekauft
+        // Last price is on the cut-off date: nothing bought after it
         assertNull(FinderRueckblick.renditeBis(k, 1000, 2000))
-        // Kurs am Stichtag aelter als sieben Tage
+        // Price on the cut-off date older than seven days
         assertNull(FinderRueckblick.renditeBis(k, 8, 1000))
-        // Reihe endet vor heute: Rendite zum letzten Kurs
+        // Series ends before today: return to the last price
         val kurz = listOf(kerze(t("2020-01-01"), 100.0), kerze(t("2020-02-15"), 80.0))
         assertEquals(-0.2, FinderRueckblick.renditeBis(kurz, t("2020-01-01"), t("2021-12-31"))!!, 1e-9)
     }
@@ -38,7 +38,7 @@ class Fassung593FinderHaltenTest {
     @Test fun haltenVomErstenStichtag() {
         val g = mapOf(Bereich.BEWERTUNG to 1.0)
         val heute = t("2025-01-31")
-        // Drei Werte, alle unter den Top 20: Mittelwert
+        // Three securities, all among the top 20: mean
         val drei = listOf(stichtag(t("2012-01-31"), listOf(wert("A", 90.0, 0.10), wert("B", 50.0, 0.20), wert("C", 10.0, 0.30)), 0.05, 0.07))
         val h = FinderRueckblickMessung.haltenHeute(drei, g, heute)!!
         assertEquals(0.20, h.top20, 1e-9)
@@ -47,12 +47,12 @@ class Fassung593FinderHaltenTest {
         assertEquals((heute - t("2012-01-31")) / 365.25, h.jahre, 1e-9)
         assertEquals("2012-01-31", h.von)
         assertEquals("2025-01-31", h.bis)
-        // 25 Werte: nur die 20 mit den meisten Punkten zaehlen (S5 bis S24, Schnitt 0,145)
+        // 25 securities: only the 20 with the most points count (S5 to S24, average 0.145)
         val viele = listOf(stichtag(t("2012-01-31"), (0 until 25).map { wert("S$it", it.toDouble(), it / 100.0) }, 0.05, 0.07))
         val h2 = FinderRueckblickMessung.haltenHeute(viele, g, heute)!!
         assertEquals(0.145, h2.top20, 1e-9)
         assertEquals(20, h2.anzahl)
-        // Ohne MSCI-Rendite bis heute oder ohne Stichtage: null
+        // Without MSCI return up to today or without cut-off dates: null
         val ohneMsci = listOf(Stichtag(t("2012-01-31"), listOf(wert("A", 90.0, 0.10)), emptyMap(), mapOf(FinderRueckblick.BIS_HEUTE to 0.07), 1))
         assertNull(FinderRueckblickMessung.haltenHeute(ohneMsci, g, heute))
         assertNull(FinderRueckblickMessung.haltenHeute(emptyList(), g, heute))
@@ -65,19 +65,19 @@ class Fassung593FinderHaltenTest {
         val h = FinderRueckblickMessung.horizont(st, g, 36)!!
         assertEquals(36, h.monate)
         assertEquals(2, h.stichtage)
-        // Top 20 je Stichtag sind S5 bis S24: Schnitt 0,145 und 0,29, zusammen 0,2175
+        // Top 20 per cut-off date are S5 to S24: average 0.145 and 0.29, together 0.2175
         assertEquals(0.2175, h.top20, 1e-9)
         assertNull(FinderRueckblickMessung.horizont(st.take(1), g, 36))
     }
 
     @Test fun dateiAltUndNeuLesen() {
-        // Altes Format ohne halten und haltenHeute
+        // Old format without halten and haltenHeute
         val alt = FinderRueckblickMessung.lesen("""{"stand":"2025-01-01","von":"2012-01-31","bis":"2024-12-31","stichtage":165,"werte":400}""")!!
         assertEquals(165, alt.stichtage)
         assertTrue(alt.halten.isEmpty())
         assertNull(alt.haltenHeute)
-        // Neue Felder ueberstehen Schreiben und Lesen
-        // Die Werte von MSCI World und S&P 500 stehen nicht in der Datei (die App rechnet sie aus den Kursreihen)
+        // New fields survive writing and reading
+        // The values of MSCI World and S&P 500 are not in the file (the app computes them from the price series)
         val hh = FinderRueckblickMessung.HaltenHeute("2012-01-31", "2025-06-30", 13.4, 2.0, null, null, 1.2, 18)
         val hz = FinderRueckblickMessung.Horizont(36, 100, 1.0, 1.1, 1.2, 1.3, 1.4, 0.1, 0.2, 0.5, 0.01, 0.02, 0.3, 0.04)
         val d = FinderRueckblickMessung.Datei(stand = "2025-07-01", halten = listOf(hz), haltenHeute = hh)

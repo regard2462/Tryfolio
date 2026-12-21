@@ -44,28 +44,28 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 
-// Ereignisse im Kurschart (zuschaltbar): Sammeln der Ereignisse aus dem, was die App schon laedt, und das Blatt am Marker.
-// Die Rechnung steht in engine/ChartEreignisse.kt, das Zeichnen der Marker in ProfiChart.kt (KursFlaeche).
+// Events in the price chart (can be switched on): collecting the events from what the app already loads, and the sheet at the marker.
+// The calculation is in engine/ChartEreignisse.kt, the drawing of the markers in ProfiChart.kt (KursFlaeche).
 
-// Was beim Antippen eines Markers oder eines Sprungtags im Blatt steht.
+// What is in the sheet when tapping a marker or a jump day.
 internal class EreignisAuswahl(
     val titel: String,
-    // Spruenge der gewaehlten Tage mit ihren passenden Ereignissen
+    // Jumps of the selected days with their matching events
     val spruenge: List<Triple<Long, ChartEreignisse.Sprung, List<Ereignis>>>,
     val ereignisse: List<Ereignis>,
-    // Tag der letzten gewaehlten Kerze; Termine dahinter stehen unter "Kommende Termine"
+    // Day of the last selected candle; events after it are under "Kommende Termine" (upcoming events)
     val kerzenTag: Long = Long.MAX_VALUE,
 )
 
-// Text der Zeile „Wahrscheinlicher Anlass“: die ersten n Arten, der Rest als „und n weitere“.
+// Text of the row „Wahrscheinlicher Anlass“ (likely trigger): the first n kinds, the rest as „und n weitere“.
 internal fun anlassText(anlass: List<Ereignis>, n: Int = 2): String {
     val titel = anlass.map { it.titel }.distinct()
     val kopf = titel.take(n).joinToString(", ") + if (titel.size > n) " " + ChartEreignisTexte.t("mehr", (titel.size - n).toString()) else ""
     return ChartEreignisTexte.t("anlass", kopf)
 }
 
-// Auswahl zu den Kerzen indizes: Ereignisse dieser Tage, dazu Spruenge dieser Tage mit ihrem Anlass. Ein Sprungtag ohne
-// Marker zeigt die Ereignisse, die zu ihm passen (Tag davor oder danach).
+// Selection for the candles indizes: events of these days, plus jumps of these days with their trigger. A jump day without
+// a marker shows the events that match it (day before or after).
 internal fun ereignisAuswahl(
     indizes: List<Int>, kerzenZeiten: List<Long>, proIndex: Map<Int, List<Ereignis>>,
     anlaesse: Map<Int, Pair<ChartEreignisse.Sprung, List<Ereignis>>>,
@@ -83,8 +83,8 @@ internal fun ereignisAuswahl(
     return EreignisAuswahl(titel, sp, ereignisse, kerzenTag)
 }
 
-// Ereignisse eines Werts, wenn der Schalter an ist. Nutzt die vorhandenen Ladewege der Seite (Insider-Nachladen der
-// Marker, 8-K, 13D/13G, Analysten, Dividenden, Splits), die ihre Antworten zwischenspeichern; ohne Schalter geschieht nichts.
+// Events of a security when the switch is on. Uses the page's existing loading paths (insider backfill of the
+// markers, 8-K, 13D/13G, analysts, dividends, splits), which cache their responses; without the switch nothing happens.
 @Composable
 internal fun rememberChartEreignisse(state: AppState, symbol: String, waehrung: String?, an: Boolean): List<Ereignis> {
     val isin = remember(symbol) { state.isinFor(symbol) }
@@ -93,7 +93,7 @@ internal fun rememberChartEreignisse(state: AppState, symbol: String, waehrung: 
     val euInsider = aktie && (app.tryfolio.market.InsiderWelt.ort(symbol, isin) != null ||
         app.tryfolio.market.InsiderWelt.nurBrowser(symbol, isin) != null ||
         (!usWert && isin.length == 12 && !isin.startsWith("DE")))
-    // Wie auf der Wertpapierseite: Insider-Meldungen des Werts nachholen, je Wert einmal
+    // As on the security page: fetch the security's insider filings, once per security
     val laedt = markerNachladen(state, symbol, isin, usWert, euInsider, an, an && aktie)
     var liste by remember(symbol) { mutableStateOf<List<Ereignis>>(emptyList()) }
     LaunchedEffect(symbol, an, laedt) {
@@ -111,7 +111,7 @@ private fun tagMs(ms: Long): Long = Instant.ofEpochMilli(ms).atZone(MarketHours.
 private fun sekIndex(cik: String, accession: String): String =
     "https://www.sec.gov/Archives/edgar/data/${cik.trimStart('0')}/${accession.replace("-", "")}/$accession-index.htm"
 
-// erweitert: auch Schlagzeilen, Beitraege des Praesidenten und Termine (nur der Chart, nicht der Sprung-Erklaerer der Seite)
+// erweitert: also headlines, the president's posts and events (only the chart, not the page's jump explainer)
 internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: String, usWert: Boolean, aktie: Boolean, erweitert: Boolean = false): List<Ereignis> {
     val aus = ArrayList<Ereignis>()
     val profile = runCatching { state.profileFor(symbol) }.getOrNull()
@@ -119,7 +119,7 @@ internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: St
     val usK = runCatching { state.usKuerzel(symbol, isin) }.getOrNull()
 
     if (aktie) {
-        // Quartalszahlen: Tage der Veroeffentlichung aus dem Ergebniskalender (US), den gemerkten Terminen und dem bestaetigten Termin des Profils
+        // Quarterly results: publication days from the earnings calendar (US), the memoized events and the profile's confirmed date
         val ueberraschung = runCatching { state.nasdaqUeberraschung(symbol) }.getOrNull().orEmpty()
         val gesehen = HashSet<Long>()
         ueberraschung.forEach { u ->
@@ -131,7 +131,7 @@ internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: St
             if (gesehen.add(t)) aus += Ereignis(t, Art.ZAHLEN, S.eventEarnings, "", "Yahoo Finance")
         }
 
-        // 8-K: Warnzeichen und Uebernahmen
+        // 8-K: warning signs and acquisitions
         val cikHinweis = state.sec.value?.geschaefte?.firstOrNull { it.k.equals(symbol, true) || (usK != null && it.k.equals(usK, true)) }?.c?.ifBlank { null }
         val achtk = AchtKAbruf.gemerkt(symbol) ?: if (usWert && kennung != null) {
             val datei = runCatching { SichereDatei(java.io.File(state.store.ordner, "achtk_gelesen.json")) }.getOrNull()
@@ -156,7 +156,7 @@ internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: St
             }
         }
 
-        // Insider: dieselbe Quellenfolge wie die Signale (SEC, dann BaFin, dann die Register weiterer Laender)
+        // Insiders: the same source order as the signals (SEC, then BaFin, then the registers of other countries)
         val sec = state.sec.value?.geschaefte?.filter { it.k.equals(symbol, true) || (usK != null && it.k.equals(usK, true)) }.orEmpty()
         val bafin = state.bafin.value?.eigengeschaefte?.filter { (isin.isNotBlank() && it.isin == isin) || it.k == symbol }.orEmpty()
         val welt = state.weltInsider.value[symbol]?.second ?: state.euInsider.value.values.map { d -> d.geschaefte.filter { isin.isNotBlank() && it.isin == isin } }.maxByOrNull { it.size }.orEmpty()
@@ -184,7 +184,7 @@ internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: St
             }
         }
 
-        // 13D und 13G: Meldungen von Grossaktionaeren zum Wert (nur Meldungen, die den Wert selbst betreffen)
+        // 13D and 13G: filings of major shareholders on the security (only filings that concern the security itself)
         if (usWert && kennung != null) runCatching { state.secFormenLaden(symbol) }
         val eigeneCik = (AchtKAbruf.gemerkt(symbol)?.cik ?: cikHinweis)?.trimStart('0')
         state.secFormen.value[symbol]?.halter.orEmpty().filter { eigeneCik == null || it.emittentCik.isBlank() || it.emittentCik.trimStart('0') == eigeneCik }.forEach { h ->
@@ -194,7 +194,7 @@ internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: St
                 (eigeneCik ?: h.emittentCik).takeIf { it.isNotBlank() && h.a.isNotBlank() }?.let { sekIndex(it, h.a) }, bekannt = maxOf(t, tagIso(h.gemeldet) ?: t))
         }
 
-        // Analysten: Hoch- und Abstufungen (Bestaetigungen und neutrale Erstbewertungen zaehlen nicht)
+        // Analysts: upgrades and downgrades (confirmations and neutral initiations do not count)
         val analysten = analystenGemerkt(symbol) ?: runCatching { state.analystenDaten(symbol, profile?.country) }.getOrNull()
         val ny = java.time.ZoneId.of("America/New_York")
         analysten?.verlauf?.urteile.orEmpty().forEach { u ->
@@ -205,11 +205,11 @@ internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: St
                 listOf(u.haus, stufe).filter { it.isNotBlank() }.joinToString("  "), "Yahoo Finance")
         }
 
-        // Schlagzeilen, Beitraege des Praesidenten und Termine (Zahlen, Dividende, Hauptversammlung)
+        // Headlines, the president's posts and events (results, dividend, annual general meeting)
         if (erweitert) aus += zusatzEreignisse(state, symbol, usWert, profile, AchtKAbruf.gemerkt(symbol)?.cik ?: cikHinweis, kennung)
     }
 
-    // Dividenden und Splits
+    // Dividends and splits
     if (Symbols.typeOf(symbol).let { it == AssetType.STOCK || it == AssetType.ETF }) {
         runCatching { state.dividendenVerlauf(symbol) }.getOrNull().orEmpty().forEach { d ->
             aus += Ereignis(tagMs(d.exDate), Art.DIVIDENDE, S.eventExDividend, "", "Yahoo Finance")
@@ -223,11 +223,11 @@ internal suspend fun ereignisseSammeln(state: AppState, symbol: String, isin: St
 }
 
 internal object ChartEreignisseQuellen {
-    // Insidergeschaefte der SEC unter diesem Wert in Dollar gelten nicht als Ereignis (Kleinstbetraege, Steuerverkaeufe)
+    // SEC insider transactions below this value in dollars do not count as an event (tiny amounts, tax sales)
     const val MIN_WERT_SEC = 25_000.0
 }
 
-// Blatt mit den Ereignissen eines Markers oder Sprungtags: Titel, je Sprung eine Zeile mit Anlass, dann die Ereignisse mit Quelle und Link.
+// Sheet with the events of a marker or jump day: title, per jump a row with trigger, then the events with source and link.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EreignisBlatt(auswahl: EreignisAuswahl, onDismiss: () -> Unit) {
@@ -238,7 +238,7 @@ internal fun EreignisBlatt(auswahl: EreignisAuswahl, onDismiss: () -> Unit) {
     val sortiert = remember(auswahl) { teile.first.sortedWith(compareByDescending<Ereignis> { it.tag }.thenBy { it.art.ordinal }) }
     val gezeigt = sortiert.take(12)
     val kommende = remember(auswahl) { teile.second.sortedWith(compareBy<Ereignis> { it.tag }.thenBy { it.art.ordinal }) }
-    // Steht am Kerzendatum selbst nichts, sondern nur ein kuenftiger Termin, ist "Kommende Termine" die Ueberschrift (kein leeres "Ereignisse am ...")
+    // If there is nothing on the candle date itself but only a future event, "Kommende Termine" is the heading (no empty "Ereignisse am ...")
     val nurKommende = sortiert.isEmpty() && auswahl.spruenge.isEmpty() && kommende.isNotEmpty()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -289,7 +289,7 @@ internal fun EreignisBlatt(auswahl: EreignisAuswahl, onDismiss: () -> Unit) {
     }
 }
 
-// Eine Zeile im Blatt: Titel, Zusatz, Datum mit Quelle; mit Link tippbar.
+// A row in the sheet: title, addition, date with source; tappable with a link.
 @Composable
 private fun EreignisZeile(e: Ereignis, uri: androidx.compose.ui.platform.UriHandler, grau: androidx.compose.ui.graphics.Color, link: androidx.compose.ui.graphics.Color) {
     Column(

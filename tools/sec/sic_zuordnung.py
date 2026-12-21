@@ -48,7 +48,7 @@ _letzter = [0.0]
 
 
 def abruf(url):
-    """Text der Antwort; wartet vor jedem Abruf, bis seit dem letzten mindestens PAUSE Sekunden vergangen sind. None bei 404."""
+    """Text of the response; before each fetch waits until at least PAUSE seconds have passed since the last one. None on 404."""
     for versuch in range(4):
         warte = _letzter[0] + PAUSE - time.time()
         if warte > 0:
@@ -75,10 +75,10 @@ def abruf(url):
     return None
 
 
-# ------------------------------------------------------------ Lesen (ohne Netz pruefbar)
+# ------------------------------------------------------------ Reading (testable without network)
 
 def kennungen_aus_frames(text):
-    """Kennungen (int) aus einer frames-Antwort; unlesbar oder leer: leere Menge."""
+    """Identifiers (int) from a frames response; unreadable or empty: empty set."""
     try:
         daten = json.loads(text).get("data", [])
     except (ValueError, AttributeError):
@@ -93,7 +93,7 @@ def kennungen_aus_frames(text):
 
 
 def firma_aus_meldungen(text):
-    """Kompakter Eintrag {cik, sic, t (Kuerzel), e (Boersen)} aus einer submissions-Antwort; None, wenn unlesbar."""
+    """Compact entry {cik, sic, t (ticker), e (exchanges)} from a submissions response; None if unreadable."""
     try:
         o = json.loads(text)
         cik = int(o["cik"])
@@ -108,7 +108,7 @@ def firma_aus_meldungen(text):
 
 
 def zuordnung_text(firmen, stand, vollstaendig=True, jahr=None):
-    """Text der Datei: Kopf mit # und je Firma 'cik,sic' (nur mit Kuerzel und vierstelligem SIC-Code), nach Kennung sortiert."""
+    """Text of the file: header with # and per company 'cik,sic' (only with ticker and four-digit SIC code), sorted by identifier."""
     zeilen = sorted({(f["cik"], f["sic"]) for f in firmen if f.get("t") and len(f.get("sic", "")) == 4})
     kopf = [
         "# Zuordnung CIK,SIC der boersennotierten US-Firmen mit Berichten in frames (tools/sec/sic_zuordnung.py)",
@@ -121,7 +121,7 @@ def zuordnung_text(firmen, stand, vollstaendig=True, jahr=None):
     return "\n".join(kopf + ["%d,%s" % z for z in zeilen]) + "\n"
 
 
-# ------------------------------------------------------------ Schritte
+# ------------------------------------------------------------ Steps
 
 def schritt_frames(ordner, jahr):
     os.makedirs(ordner, exist_ok=True)
@@ -166,7 +166,7 @@ def schritt_holen(ordner):
     with open(os.path.join(ordner, "firmen.jsonl"), "a", encoding="utf-8") as f:
         for i, c in enumerate(offen, 1):
             text = abruf(SUBMISSIONS.format(cik=c))
-            # 404: Firma ohne Meldungsliste, als leer vermerken, damit sie nicht erneut gefragt wird
+            # 404: company without a list of filings, record as empty so that it is not requested again
             e = firma_aus_meldungen(text) if text else None
             f.write(json.dumps(e or {"cik": c, "sic": "", "t": [], "e": []}, ensure_ascii=False) + "\n")
             f.flush()

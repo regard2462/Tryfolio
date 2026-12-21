@@ -6,10 +6,10 @@ import app.tryfolio.ui.zugeklappt
 import org.junit.Assert.*
 import org.junit.Test
 
-// Tests fuer die Blende an aufklappbaren Texten (0.68).
+// Tests for the fade on expandable texts (0.68).
 class Fassung068AufklappTest {
 
-    // Der sichtbare Anfang ist ein echter, kuerzerer Anfang des Textes ohne Auslassungszeichen.
+    // The visible beginning is a real, shorter beginning of the text without ellipsis.
     @Test
     fun anfangIstEchterAnfang() {
         val text = "Dieser erste Satz ist deutlich laenger als vierzig Zeichen und steht allein am Anfang. " +
@@ -20,14 +20,14 @@ class Fassung068AufklappTest {
         assertTrue(anfang.length < text.length)
     }
 
-    // Bei einer Liste bleibt der Kopf ohne Zeilenumbruch.
+    // For a list the header stays without a line break.
     @Test
     fun listenkopfOhneUmbruch() {
         val kopf = zugeklappt(ersteZeile("Kopf\n" + "• Punkt mit etwas Text\n".repeat(10)).first)
         assertFalse(kopf.contains("\n"))
     }
 
-    // Leerraum am Ende entfaellt.
+    // Whitespace at the end is dropped.
     @Test
     fun leerraumAmEndeEntfaellt() {
         assertEquals("Text", zugeklappt("Text \n "))

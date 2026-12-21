@@ -15,21 +15,21 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 
-// [0.73] Kursquelle Moskauer Boerse ueber die oeffentliche ISS-Schnittstelle (iss.moex.com, frei, ohne Anmeldung, Kurse 15
-// Minuten verzoegert): Aktien am Handelsplatz TQBR in Rubel. Kerzen: candles.json (Intervalle 1, 10, 60 Minuten, Tag,
-// Woche, Monat), Dividenden und Splits aus den Statistikbloecken, Rubelkurs aus dem Fixing der Zentralbank (MOEX, sonst cbr.ru).
+// [0.73] Price source Moscow exchange via the public ISS interface (iss.moex.com, free, without login, prices delayed by 15
+// minutes): stocks on the board TQBR in rubles. Candles: candles.json (intervals 1, 10, 60 minutes, day,
+// week, month), dividends and splits from the statistics blocks, ruble rate from the central bank fixing (MOEX, otherwise cbr.ru).
 class MoexQuelle(private val abruf: suspend (String) -> String?) : KursQuelle {
     override val praefix = KursQuellen.MOEX
     override val waehrung = "RUB"
 
     private var stand: Pair<Long, Map<String, Quote>>? = null
 
-    // Letzte erfolgreiche Kerzen je Zeitraum: Bricht ein Abruf ab, gilt dieser Stand statt einer leeren Seite
+    // Last successful candles per range: if a fetch breaks off, this state applies instead of an empty page
     private val letzteKerzen = HashMap<String, Series>()
 
-    // Die Verbindung bricht oft nach dem Zeitlimit ab, der naechste Versuch antwortet sofort: bis zu drei Versuche mit kurzer
-    // Pause, erst dann Fehlschlag (null). Ein Fehlschlag wird nirgends zwischengespeichert.
-    // Die Suche ergaenzt nur die Trefferliste und fragt einmal (versuche = 1), sonst waere sie bis zu 30 Sekunden unterwegs.
+    // The connection often breaks off after the time limit, the next attempt answers immediately: up to three attempts with a short
+    // pause, only then failure (null). A failure is not cached anywhere.
+    // The search only supplements the hit list and asks once (versuche = 1), otherwise it would take up to 30 seconds.
     private suspend fun holen(url: String, versuche: Int = VERSUCHE): String? {
         repeat(versuche) { i ->
             abruf(url)?.let { misserfolge = 0; return it }
@@ -39,7 +39,7 @@ class MoexQuelle(private val abruf: suspend (String) -> String?) : KursQuelle {
         return null
     }
 
-    // Abrufe in Folge, die auch nach den Wiederholversuchen scheiterten
+    // Fetches in a row that failed even after the retries
     @Volatile private var misserfolge = 0
 
     override val antwortetNicht: Boolean get() = misserfolge >= AUSFALL_AB
@@ -59,7 +59,7 @@ class MoexQuelle(private val abruf: suspend (String) -> String?) : KursQuelle {
         val schluessel = "$kennung|$range|$interval"
         val serie = seiten(kennung, jetzt - tage * TAG_MS, jetzt, interval)
         if (serie.isEmpty()) return letzteKerzen[schluessel] ?: Series(emptyList())
-        // Tages- und Wochenchart: nur die letzten Handelstage, nicht alles seit dem Fenster
+        // Day and week chart: only the last trading days, not everything since the window
         val letzteTage = when (range) { "1d" -> 1; "5d" -> 5; else -> 0 }
         val kerzen = if (letzteTage == 0) serie else {
             val tageListe = serie.map { Iss.tagMsk(it.t) }.distinct().takeLast(letzteTage).toSet()
@@ -69,14 +69,14 @@ class MoexQuelle(private val abruf: suspend (String) -> String?) : KursQuelle {
     }
 
     override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
-        // Seit 1970 abgefragt (gesamte Historie): nur die juengsten 25 Jahre, die Boerse beginnt 1997
+        // Queried since 1970 (entire history): only the latest 25 years, the exchange starts in 1997
         val von = maxOf(vonMs, bisMs - 25 * 366 * TAG_MS)
         val kerzen = seiten(kennung, von, bisMs, interval).filter { it.t in vonMs..bisMs }
         return mitFenster(kerzen, Iss.intraday(interval))
     }
 
-    // Eine Abfrage liefert hoechstens 500 Kerzen; weitere Seiten ueber start. Faellt eine Seite aus, ist das Ergebnis leer: die Seiten sind
-    // aufsteigend sortiert, der gelesene Anfang endete sonst vor Jahren und galte als ganze Reihe
+    // One query delivers at most 500 candles; further pages via start. If a page fails, the result is empty: the pages are
+    // sorted ascending, the beginning that was read would otherwise end years ago and count as the whole series
     private suspend fun seiten(kennung: String, vonMs: Long, bisMs: Long, interval: String): List<Candle> {
         val iss = Iss.intervall(interval)
         val aus = ArrayList<Candle>()
@@ -91,8 +91,8 @@ class MoexQuelle(private val abruf: suspend (String) -> String?) : KursQuelle {
         return aus
     }
 
-    // Handelsfenster des letzten Tages in Moskauer Zeit: Morgensitzung ab 6:50, Hauptsitzung 9:50 bis 18:50, Abendsitzung bis 23:50.
-    // Das Fenster reicht so weit, wie an dem Tag Kerzen liegen.
+    // Trading window of the last day in Moscow time: morning session from 6:50, main session 9:50 to 18:50, evening session until 23:50.
+    // The window reaches as far as there are candles on that day.
     private fun mitFenster(kerzen: List<Candle>, intraday: Boolean): Series {
         if (kerzen.isEmpty() || !intraday) return Series(kerzen)
         val tag = Iss.tagMsk(kerzen.last().t)
@@ -104,7 +104,7 @@ class MoexQuelle(private val abruf: suspend (String) -> String?) : KursQuelle {
         return Series(kerzen, if (morgen) ab(6, 50) else ab(9, 50), if (abend) ab(23, 50) else ab(18, 50))
     }
 
-    // Die Schnittstelle fuehrt keine Dividenden: ohne Angaben (sauber leer)
+    // The interface carries no dividends: without data (cleanly empty)
     override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> = emptyList()
 
     override suspend fun splits(kennung: String): List<Splits.Split> =
@@ -133,7 +133,7 @@ class MoexQuelle(private val abruf: suspend (String) -> String?) : KursQuelle {
     }
 }
 
-// Adressen und Leser der ISS-Antworten; reine Funktionen ohne Netz.
+// Addresses and readers of the ISS responses; pure functions without network.
 object Iss {
     private const val BASIS = "https://iss.moex.com/iss"
     const val SEITE = 500
@@ -152,7 +152,7 @@ object Iss {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Zeilen eines Blocks als Spalte-zu-Wert; leer bei fehlendem Block
+    // Rows of a block as column-to-value; empty if the block is missing
     fun tabelle(text: String, block: String): List<Map<String, JsonElement>> = runCatching {
         val b = json.parseToJsonElement(text).jsonObject[block] as? JsonObject ?: return@runCatching emptyList()
         val spalten = (b["columns"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() } ?: return@runCatching emptyList()
@@ -165,7 +165,7 @@ object Iss {
     private fun JsonElement?.zahl(): Double? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull?.takeIf { it.isFinite() }
     private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 
-    // "2026-11-09 18:39:55" in Moskauer Zeit (UTC+3, ohne Sommerzeit) in Millisekunden seit 1970
+    // "2026-11-09 18:39:55" in Moscow time (UTC+3, without daylight saving time) in milliseconds since 1970
     fun moskauMs(text: String?): Long? {
         if (text == null || text.length < 10) return null
         val tag = runCatching { java.time.LocalDate.parse(text.substring(0, 10)).toEpochDay() }.getOrNull() ?: return null
@@ -174,18 +174,18 @@ object Iss {
         return tag * 86_400_000L + s * 1000L - 3 * 3_600_000L
     }
 
-    // Tag seit 1970 in Moskauer Zeit
+    // Day since 1970 in Moscow time
     fun tagMsk(ms: Long): Long = (ms + 3 * 3_600_000L).floorDiv(86_400_000L)
 
     fun datum(ms: Long): String = java.time.LocalDate.ofEpochDay(tagMsk(ms)).toString()
 
-    // Yahoo-Zeitraum in Tagen, mit Reserve fuer Wochenenden und Feiertage
+    // Yahoo range in days, with reserve for weekends and holidays
     fun tage(range: String): Long = when (range) {
         "1d" -> 6; "5d" -> 9; "1mo" -> 32; "3mo" -> 95; "6mo" -> 185; "1y" -> 370; "2y" -> 735; "5y" -> 1830; "6y" -> 2200
         else -> 3660
     }
 
-    // Yahoo-Intervall in ISS-Minuten bzw. Kennung: 1 Minute, 10 Minuten, 60 Minuten, 24 Tag, 7 Woche, 31 Monat
+    // Yahoo interval in ISS minutes or identifier: 1 minute, 10 minutes, 60 minutes, 24 day, 7 week, 31 month
     fun intervall(interval: String): Int = when (interval) {
         "1m", "2m", "5m", "15m" -> 10
         "30m", "60m", "1h", "90m" -> 60
@@ -225,7 +225,7 @@ object Iss {
         Candle(t, z["open"].zahl() ?: c, z["high"].zahl() ?: c, z["low"].zahl() ?: c, c, z["volume"].zahl() ?: 0.0)
     }.sortedBy { it.t }
 
-    // Splits: before Aktien werden zu after (1:10 heisst aus einer werden zehn)
+    // Splits: before shares become after (1:10 means one becomes ten)
     fun splits(text: String, kennung: String): List<Splits.Split> = tabelle(text, "splits").mapNotNull { z ->
         if (z["secid"].text() != kennung) return@mapNotNull null
         val vorher = z["before"].zahl()?.takeIf { it > 0 } ?: return@mapNotNull null
@@ -234,7 +234,7 @@ object Iss {
         Splits.Split(tag * 86_400_000L, nachher, vorher)
     }.sortedBy { it.t }
 
-    // Suche: nur gehandelte Aktien am Hauptplatz TQBR
+    // Search: only traded stocks on the main board TQBR
     fun suche(text: String): List<MarketApi.SearchHit> = tabelle(text, "securities").mapNotNull { z ->
         val id = z["secid"].text() ?: return@mapNotNull null
         if (z["group"].text() != "stock_shares" || z["primary_boardid"].text() != "TQBR") return@mapNotNull null
@@ -244,10 +244,10 @@ object Iss {
         MarketApi.SearchHit(symbol, z["name"].text() ?: z["shortname"].text() ?: id, "EQUITY", app.tryfolio.i18n.S.boerseMoskau)
     }
 
-    // Fixing der Zentralbank im Block cbrf: Rubel je Euro
+    // Central bank fixing in the block cbrf: rubles per euro
     fun eurFixing(text: String): Double? = tabelle(text, "cbrf").firstNotNullOfOrNull { it["CBRF_EUR_LAST"].zahl()?.takeIf { v -> v > 0 } }
 
-    // Tageskurse der Zentralbank (XML, Dezimalkomma): Rubel je Euro
+    // Central bank daily rates (XML, decimal comma): rubles per euro
     fun eurZentralbank(text: String): Double? {
         val i = text.indexOf("<CharCode>EUR</CharCode>")
         if (i < 0) return null

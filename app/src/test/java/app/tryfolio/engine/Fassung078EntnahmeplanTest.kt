@@ -18,28 +18,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Werkzeug „Entnahmeplan“: jede Entnahmeregel und die Steuer an kleinen Reihen, die sich von Hand nachrechnen lassen,
-// Eckfaelle, Ansparen und Zielvermoegen, die gebuendelten Renditen, Texte in beiden Sprachen.
+// „Entnahmeplan“ tool (withdrawal plan): every withdrawal rule and the tax on small series that can be checked by hand,
+// edge cases, saving up and target assets, the bundled returns, texts in both languages.
 class Fassung078EntnahmeplanTest {
     private val e = Entnahmeplan
 
     private fun folge(vararg aktien: Double, inflation: Double = 0.0) =
         Entnahmeplan.Folge(aktien, DoubleArray(aktien.size), DoubleArray(aktien.size) { inflation })
 
-    // Jahresreihe ab 1900 mit gleicher Rendite fuer Aktien und sichere Anlage
+    // Annual series from 1900 with equal return for stocks and the safe investment
     private fun reihe(n: Int, rendite: (Int) -> Double = { 0.0 }, inflation: Double = 0.0) =
         Entnahmeplan.Reihe("TEST", IntArray(n) { 1900 + it }, DoubleArray(n) { rendite(it) }, DoubleArray(n) { rendite(it) }, DoubleArray(n) { inflation })
 
     private fun plan(v: Double, w: Double, jahre: Int, regel: Regel = Regel.FEST) = Plan(v, w, jahre, 1.0, 0.0, regel)
 
-    // ------------------------------------------------------------ Regeln
+    // ------------------------------------------------------------ Rules
 
     @Test fun festerBetragOhneRendite() {
         val l = e.lauf(plan(100.0, 10.0, 10), folge(*DoubleArray(10)))
         assertArrayEquals(DoubleArray(11) { 100.0 - 10.0 * it }, l.vermoegen, 1e-9)
         assertArrayEquals(DoubleArray(10) { 10.0 }, l.entnahmen, 1e-9)
         assertNull(l.leerIm)
-        // Ein Euro mehr im Jahr: im zehnten Jahr reicht es nicht mehr
+        // One euro more per year: in the tenth year it is no longer enough
         val knapp = e.lauf(plan(100.0, 11.0, 10), folge(*DoubleArray(10)))
         assertEquals(9, knapp.leerIm)
         assertEquals(1.0, knapp.entnahmen[9], 1e-9)
@@ -47,10 +47,10 @@ class Fassung078EntnahmeplanTest {
     }
 
     @Test fun festerBetragMitRenditeKostenUndMischung() {
-        // Entnahme zu Jahresbeginn, dann 10 % Rendite: (100 - 10) * 1,1 = 99; (99 - 10) * 1,1 = 97,9
+        // Withdrawal at the start of the year, then 10 % return: (100 - 10) * 1.1 = 99; (99 - 10) * 1.1 = 97.9
         val l = e.lauf(plan(100.0, 10.0, 2), folge(0.10, 0.10))
         assertArrayEquals(doubleArrayOf(100.0, 99.0, 97.9), l.vermoegen, 1e-9)
-        // Halb Aktien (+20 %), halb sicher (0 %), 1 % Kosten: 90 * 1,10 * 0,99 = 98,01
+        // Half stocks (+20 %), half safe (0 %), 1 % costs: 90 * 1.10 * 0.99 = 98.01
         val gemischt = e.lauf(Plan(100.0, 10.0, 1, 0.5, 0.01), folge(0.20))
         assertEquals(98.01, gemischt.vermoegen[1], 1e-9)
     }
@@ -58,22 +58,22 @@ class Fassung078EntnahmeplanTest {
     @Test fun festerProzentsatzMitGrenzen() {
         val f = folge(0.0, 0.0, 0.0)
         assertArrayEquals(doubleArrayOf(10.0, 9.0, 8.1), e.lauf(plan(100.0, 10.0, 3, Regel.PROZENT), f).entnahmen, 1e-9)
-        // Untergrenze 95 % des Bedarfs: 10; 9,5 statt 9; 9,5 statt 8,05
+        // Floor 95 % of the need: 10; 9.5 instead of 9; 9.5 instead of 8.05
         val unten = e.lauf(plan(100.0, 10.0, 3, Regel.PROZENT).copy(untergrenze = 0.95), f)
         assertArrayEquals(doubleArrayOf(10.0, 9.5, 9.5), unten.entnahmen, 1e-9)
-        // Obergrenze 110 % des Bedarfs nach einer Verdopplung: 10 % von 180 waeren 18
+        // Ceiling 110 % of the need after a doubling: 10 % of 180 would be 18
         val oben = e.lauf(plan(100.0, 10.0, 2, Regel.PROZENT).copy(obergrenze = 1.1), folge(1.0, 0.0))
         assertArrayEquals(doubleArrayOf(10.0, 11.0), oben.entnahmen, 1e-9)
-        // Ohne Grenze geht das Geld nie aus
+        // Without a limit the money never runs out
         assertNull(e.lauf(plan(100.0, 10.0, 3, Regel.PROZENT), folge(-0.5, -0.5, -0.5)).leerIm)
     }
 
     @Test fun restlaufzeitVerteiltAlsRente() {
-        // Zins 0: ein Viertel, ein Drittel, die Haelfte, alles
+        // Interest 0: a quarter, a third, half, everything
         val gleich = e.lauf(plan(100.0, 0.0, 4, Regel.RESTLAUFZEIT), folge(0.0, 0.0, 0.0, 0.0))
         assertArrayEquals(doubleArrayOf(25.0, 25.0, 25.0, 25.0), gleich.entnahmen, 1e-9)
         assertEquals(0.0, gleich.vermoegen[4], 1e-9)
-        // Zins 10 % und 10 % Rendite: zwei gleiche Raten von 100 * 1,1 / 2,1
+        // Interest 10 % and 10 % return: two equal instalments of 100 * 1.1 / 2.1
         val mitZins = e.lauf(plan(100.0, 0.0, 2, Regel.RESTLAUFZEIT).copy(zins = 0.10), folge(0.10, 0.10))
         assertArrayEquals(doubleArrayOf(110.0 / 2.1, 110.0 / 2.1), mitZins.entnahmen, 1e-9)
         assertEquals(1.0, e.rentenAnteil(0.05, 1), 0.0)
@@ -81,51 +81,51 @@ class Fassung078EntnahmeplanTest {
     }
 
     @Test fun leitplankenKuerzenUndErhoehen() {
-        // Halbierung im ersten Jahr: 5 / 47,5 liegt mehr als 20 % ueber 5 %, also 10 % weniger
+        // Halving in the first year: 5 / 47.5 is more than 20 % above 5 %, so 10 % less
         val runter = e.lauf(plan(100.0, 5.0, 20, Regel.LEITPLANKEN), folge(-0.5, *DoubleArray(19)))
         assertEquals(5.0, runter.entnahmen[0], 1e-9)
         assertEquals(4.5, runter.entnahmen[1], 1e-9)
-        // Verdopplung: 5 / 190 liegt mehr als 20 % unter 5 %, also 10 % mehr
+        // Doubling: 5 / 190 is more than 20 % below 5 %, so 10 % more
         val hoch = e.lauf(plan(100.0, 5.0, 20, Regel.LEITPLANKEN), folge(1.0, *DoubleArray(19)))
         assertEquals(5.5, hoch.entnahmen[1], 1e-9)
-        // Innerhalb des Bands bleibt die Entnahme
+        // Within the band the withdrawal stays
         val ruhig = e.lauf(plan(100.0, 5.0, 20, Regel.LEITPLANKEN), folge(0.05, *DoubleArray(19)))
         assertEquals(5.0, ruhig.entnahmen[1], 1e-9)
-        // In den letzten 15 Jahren wird nicht mehr gekuerzt
+        // In the last 15 years there are no more cuts
         val spaet = e.lauf(plan(100.0, 5.0, 15, Regel.LEITPLANKEN), folge(-0.5, *DoubleArray(14)))
         assertEquals(5.0, spaet.entnahmen[1], 1e-9)
     }
 
     @Test fun leitplankenOhneInflationsausgleichNachVerlustjahr() {
-        // Real -50 % bei 10 % Inflation: nominal Verlust, Quote ueber der anfaenglichen. Die Entnahme verliert die Inflation
-        // (5 / 1,1) und wird danach um 10 % gekuerzt.
+        // Real -50 % at 10 % inflation: nominal loss, rate above the initial one. The withdrawal loses the inflation
+        // (5 / 1.1) and is then cut by 10 %.
         val l = e.lauf(plan(100.0, 5.0, 20, Regel.LEITPLANKEN), folge(-0.5, *DoubleArray(19), inflation = 0.10))
         assertEquals(5.0 / 1.1 * 0.9, l.entnahmen[1], 1e-9)
-        // Real -5 % bei 10 % Inflation ist nominal ein Gewinn: voller Ausgleich, Quote 5 / 90,25 im Band
+        // Real -5 % at 10 % inflation is a nominal gain: full adjustment, rate 5 / 90.25 within the band
         val gewinn = e.lauf(plan(100.0, 5.0, 20, Regel.LEITPLANKEN), folge(-0.05, *DoubleArray(19), inflation = 0.10))
         assertEquals(5.0, gewinn.entnahmen[1], 1e-9)
     }
 
-    // ------------------------------------------------------------ Steuer
+    // ------------------------------------------------------------ Tax
 
     @Test fun verkaufMitSteuer() {
-        // Haelfte des Erloeses ist Gewinn, Satz 25 %: brutto = 1000 / (1 - 0,125)
+        // Half of the proceeds is gain, rate 25 %: gross = 1000 / (1 - 0.125)
         val v = e.verkauf(1_000.0, 10_000.0, 5_000.0, 0.25, 0.0, 0.0)
         assertEquals(1_000.0 / 0.875, v.brutto, 1e-9)
         assertEquals(v.brutto * 0.5 * 0.25, v.steuer, 1e-9)
         assertEquals(1_000.0, v.netto, 1e-9)
-        // Pauschbetrag 100: brutto = (1000 - 25) / 0,875, Steuer auf den Gewinn ueber 100
+        // Allowance 100: gross = (1000 - 25) / 0.875, tax on the gain above 100
         val frei = e.verkauf(1_000.0, 10_000.0, 5_000.0, 0.25, 0.0, 100.0)
         assertEquals(975.0 / 0.875, frei.brutto, 1e-9)
         assertEquals((frei.brutto * 0.5 - 100.0) * 0.25, frei.steuer, 1e-9)
-        // Gewinn unter dem Pauschbetrag: keine Steuer
+        // Gain below the allowance: no tax
         assertEquals(0.0, e.verkauf(100.0, 10_000.0, 5_000.0, 0.25, 0.0, 100.0).steuer, 0.0)
-        // Teilfreistellung 30 %: nur 70 % des Gewinns zaehlen
+        // Partial exemption 30 %: only 70 % of the gain counts
         val tf = e.verkauf(1_000.0, 10_000.0, 5_000.0, 0.25, 0.30, 0.0)
         assertEquals(1_000.0 / (1.0 - 0.25 * 0.5 * 0.7), tf.brutto, 1e-9)
-        // Bestand im Verlust: keine Steuer
+        // Holding at a loss: no tax
         assertEquals(0.0, e.verkauf(1_000.0, 10_000.0, 12_000.0, 0.25, 0.0, 0.0).steuer, 0.0)
-        // Bestand reicht nicht: alles wird verkauft, netto bleibt darunter
+        // Holding not enough: everything is sold, net stays below
         val alles = e.verkauf(1_000.0, 800.0, 400.0, 0.25, 0.0, 0.0)
         assertEquals(800.0, alles.brutto, 0.0)
         assertEquals(700.0, alles.netto, 1e-9)
@@ -134,57 +134,57 @@ class Fassung078EntnahmeplanTest {
     @Test fun laufMitSteuer() {
         val steuer = Entnahmeplan.Steuer(0.25, 0.0, 0.0, 0.5)
         val l = e.lauf(Plan(10_000.0, 1_000.0, 2, 1.0, 0.0, steuer = steuer), folge(0.0, 0.0))
-        // Jahr 1: brutto 1142,857; der Einstand sinkt im selben Verhaeltnis, der Gewinnanteil bleibt 50 %
+        // Year 1: gross 1142.857; the cost basis falls in the same ratio, the gain share stays 50 %
         val brutto = 1_000.0 / 0.875
         assertEquals(10_000.0 - brutto, l.vermoegen[1], 1e-9)
         assertEquals(10_000.0 - 2 * brutto, l.vermoegen[2], 1e-9)
         assertEquals(2 * (brutto - 1_000.0), l.steuern, 1e-9)
         assertArrayEquals(doubleArrayOf(1_000.0, 1_000.0), l.entnahmen, 1e-9)
-        // Teilfreistellung gilt nur fuer den Aktienanteil: halbe Aktien, halbe Wirkung
+        // Partial exemption applies only to the stock share: half stocks, half effect
         val halb = e.lauf(Plan(10_000.0, 1_000.0, 1, 0.5, 0.0, steuer = steuer.copy(teilfreistellung = 0.30)), folge(0.0))
         assertEquals(10_000.0 - 1_000.0 / (1.0 - 0.25 * 0.5 * 0.85), halb.vermoegen[1], 1e-9)
-        // Inflation laesst den Einstand in Kaufkraft schrumpfen: ohne Gewinn am Anfang entsteht im zweiten Jahr einer
+        // Inflation shrinks the cost basis in purchasing power: with no gain at the start one arises in the second year
         val ohne = e.lauf(Plan(10_000.0, 1_000.0, 2, 1.0, 0.0, steuer = steuer.copy(gewinnanteil = 0.0)), folge(0.0, 0.0, inflation = 0.10))
         assertEquals(9_000.0, ohne.vermoegen[1], 1e-9)
         assertTrue(ohne.steuern > 0.0)
         assertEquals(1_000.0 / (1.0 - 0.25 * (1.0 - 1.0 / 1.1)), 9_000.0 - ohne.vermoegen[2], 1e-9)
     }
 
-    // ------------------------------------------------------------ Eckfaelle
+    // ------------------------------------------------------------ Edge cases
 
     @Test fun eckfaelle() {
         val r = reihe(80)
-        // Entnahme 0: das Geld reicht immer, das Vermoegen bleibt
+        // Withdrawal 0: the money always lasts, the assets remain
         val null0 = e.historisch(r, plan(100.0, 0.0, 30))!!
         assertEquals(null0.faelle, null0.reicht)
         assertEquals(100.0, null0.p50[30], 1e-9)
-        // Vermoegen 0: reicht nie, nichts wird ausgezahlt
+        // Assets 0: never lasts, nothing is paid out
         val leer = e.historisch(r, plan(0.0, 10.0, 30))!!
         assertEquals(0, leer.reicht)
         assertEquals(0, leer.schlechtLeerIm)
         assertEquals(0.0, leer.entMin, 0.0)
-        // Vermoegen 0 und Entnahme 0: nichts fehlt
+        // Assets 0 and withdrawal 0: nothing is missing
         assertEquals(51, e.historisch(r, plan(0.0, 0.0, 30))!!.reicht)
-        // Dauer laenger als die Daten oder als die Obergrenze: kein Ergebnis
+        // Duration longer than the data or than the upper limit: no result
         assertNull(e.historisch(reihe(40), plan(100.0, 1.0, 50)))
         assertNull(e.historisch(r, plan(100.0, 1.0, 61)))
         assertNull(e.hoechsteEntnahme(reihe(40), plan(100.0, 1.0, 50), 1.0))
         assertNull(e.zielvermoegen(reihe(40), plan(0.0, 1.0, 50)))
         assertNull(e.ziehung(r, plan(100.0, 1.0, 61)))
-        // Zu wenige Startjahre: 30 Jahre in 40 Jahren Daten ergeben nur 11
+        // Too few start years: 30 years in 40 years of data give only 11
         assertNull(e.historisch(reihe(40), plan(100.0, 1.0, 30)))
         assertEquals(0.0, e.hoechsteEntnahme(r, plan(0.0, 1.0, 30), 1.0)!!, 0.0)
         assertEquals(0.0, e.zielvermoegen(r, plan(0.0, 0.0, 30))!!, 0.0)
     }
 
     @Test fun startsUndFolgen() {
-        // Luecke nach dem dritten Jahr
+        // Gap after the third year
         val r = Entnahmeplan.Reihe("X", intArrayOf(1900, 1901, 1902, 1904, 1905), DoubleArray(5), DoubleArray(5), DoubleArray(5))
         assertArrayEquals(intArrayOf(0, 1, 3), e.starts(r, 2))
         assertArrayEquals(intArrayOf(0), e.starts(r, 3))
         assertEquals(0, e.starts(r, 4).size)
         assertEquals(0, e.starts(r, 0).size)
-        // Monatsreihe: zwoelf Perioden werden zu einem Jahr verkettet, jeder Monat ist ein Start
+        // Monthly series: twelve periods are chained into a year, every month is a start
         val m = Entnahmeplan.Reihe("M", IntArray(36) { 1900 * 12 + it }, DoubleArray(36) { 0.01 }, DoubleArray(36), DoubleArray(36), perJahr = 12)
         assertEquals(13, e.starts(m, 2).size)
         val f = e.folge(m, 5, 2)
@@ -195,20 +195,20 @@ class Fassung078EntnahmeplanTest {
         assertEquals(Math.pow(1.01, 12.0) - 1.0, e.mittlereRendite(m, 1.0, 0.0), 1e-12)
     }
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
     @Test fun historischZaehltUndFindetDenSchlechtestenStart() {
-        // Nur das Jahr 1910 verliert 50 %, sonst 0 %: wer 1910 beginnt, verliert am meisten
+        // Only the year 1910 loses 50 %, otherwise 0 %: whoever starts in 1910 loses the most
         val r = reihe(60, { if (it == 10) -0.5 else 0.0 })
         val x = e.historisch(r, plan(100.0, 5.0, 20))!!
         assertEquals(41, x.faelle)
         assertEquals(1900, x.ersterStart)
         assertEquals(1940, x.letzterStart)
-        // Start 1910: (100 - 5) / 2 = 47,5 reichen fuer neun weitere Jahre, im elften Jahr (Zaehlung ab 0: 10) fehlt Geld.
-        // Start 1909 haelt ein Jahr laenger: (95 - 5) / 2 = 45 reichen fuer neun Jahre nach dem zweiten.
+        // Start 1910: (100 - 5) / 2 = 47.5 last for nine more years, in the eleventh year (counting from 0: 10) money is missing.
+        // Start 1909 lasts one year longer: (95 - 5) / 2 = 45 last for nine years after the second.
         assertEquals(1910, x.schlechtStart)
         assertEquals(10, x.schlechtLeerIm)
-        // Ohne den Einbruch im Zeitraum reicht es genau (20 * 5 = 100): die 30 Starts ab 1911
+        // Without the slump in the period it is exactly enough (20 * 5 = 100): the 30 starts from 1911
         assertEquals(30, x.reicht)
         assertEquals(100.0, x.p50[0], 0.0)
         assertEquals(5.0, x.entMedian, 1e-9)
@@ -217,12 +217,12 @@ class Fassung078EntnahmeplanTest {
 
     @Test fun hoechsteEntnahmeUndZielvermoegen() {
         val r = reihe(80)
-        // Ohne Rendite haelt genau Vermoegen / Jahre
+        // Without return exactly assets / years holds
         assertEquals(100.0 / 30, e.hoechsteEntnahme(r, plan(100.0, 1.0, 30), 1.0)!!, 1e-6)
         assertEquals(300.0, e.zielvermoegen(r, plan(0.0, 10.0, 30))!!, 1e-6)
-        // Fester Prozentsatz ohne Grenze haelt jede Quote
+        // Fixed percentage without a limit sustains every rate
         assertEquals(100.0, e.hoechsteEntnahme(r, plan(100.0, 1.0, 30, Regel.PROZENT), 1.0)!!, 1e-6)
-        // Mit einem schlechten Jahr: alle Verlaeufe verlangen weniger als 95 % der Verlaeufe
+        // With one bad year: all paths demand less than 95 % of the paths
         val s = reihe(80, { if (it == 40) -0.5 else 0.0 })
         val alle = e.hoechsteEntnahme(s, plan(100.0, 1.0, 20), 1.0)!!
         val teil = e.hoechsteEntnahme(s, plan(100.0, 1.0, 20), 0.5)!!
@@ -240,23 +240,23 @@ class Fassung078EntnahmeplanTest {
         assertTrue(a.reicht in 1 until a.verlaeufe)
         assertEquals(Entnahmeplan.MAX_ZIEHUNGEN, e.ziehung(r, p, verlaeufe = 1_000_000)!!.verlaeufe)
         assertEquals(Entnahmeplan.BLOCK_JAHRE, a.block)
-        // Ohne Rendite und ohne Entnahme reicht jeder Verlauf
+        // Without return and without withdrawal every path suffices
         assertEquals(1.0, e.ziehung(reihe(80), plan(100.0, 0.0, 30))!!.anteil, 0.0)
     }
 
     @Test fun reihenfolgeAendertDasErgebnis() {
         val f = folge(-0.5, 0.0, 1.0)
         val p = plan(100.0, 10.0, 3)
-        // (100-10)*0,5 = 45; 35; (35-10)*2 = 50   gegen   (100-10)*2 = 180; 170; (170-10)*0,5 = 80
+        // (100-10)*0.5 = 45; 35; (35-10)*2 = 50   versus   (100-10)*2 = 180; 170; (170-10)*0.5 = 80
         assertEquals(50.0, e.lauf(p, f).vermoegen[3], 1e-9)
         assertEquals(80.0, e.lauf(p, f.umgekehrt()).vermoegen[3], 1e-9)
     }
 
-    // ------------------------------------------------------------ Ansparen
+    // ------------------------------------------------------------ Saving up
 
     @Test fun ansparenOhneRendite() {
         val r = reihe(80)
-        // 100 im Monat bis 12.000: genau zehn Jahre in jedem Verlauf
+        // 100 a month up to 12,000: exactly ten years in every path
         val a = e.ansparen(r, 0.0, 0.0, 100.0, 12_000.0, 1.0, 0.0)!!
         assertEquals(60, a.horizont)
         assertEquals(21, a.faelle)
@@ -266,14 +266,14 @@ class Fassung078EntnahmeplanTest {
         assertEquals(10.0, a.median!!, 1e-9)
         assertEquals(0.0, a.gewinnanteil!!, 1e-9)
         assertEquals(6_000.0, a.p50[5], 1e-9)
-        // Startwert schon am Ziel
+        // Starting value already at the target
         assertEquals(0.0, e.ansparen(r, 500.0, 500.0, 0.0, 400.0, 1.0, 0.0)!!.max!!, 0.0)
-        // Ohne Sparrate und ohne Rendite wird das Ziel nie erreicht
+        // Without savings rate and without return the target is never reached
         val nie = e.ansparen(r, 100.0, 100.0, 0.0, 400.0, 1.0, 0.0)!!
         assertEquals(0, nie.erreicht)
         assertNull(nie.median)
         assertNull(nie.min)
-        // Kuerzere Reihe: das Fenster schrumpft, bis genug Startjahre da sind
+        // Shorter series: the window shrinks until there are enough start years
         assertEquals(40, e.ansparen(reihe(65), 0.0, 0.0, 100.0, 12_000.0, 1.0, 0.0)!!.horizont)
         assertNull(e.ansparen(reihe(45), 0.0, 0.0, 100.0, 12_000.0, 1.0, 0.0))
         assertEquals(10, e.volleJahre(10.0))
@@ -281,7 +281,7 @@ class Fassung078EntnahmeplanTest {
     }
 
     @Test fun ansparenMitRenditeUndGewinnanteil() {
-        // 1 % im Monat ist eine Jahresrendite von 1,01^12 - 1; nach zwoelf Monaten mit 100 im Monat: Rentenendwert
+        // 1 % a month is an annual return of 1.01^12 - 1; after twelve months at 100 a month: future value of an annuity
         val r = reihe(80, { Math.pow(1.01, 12.0) - 1.0 })
         val endwert = 100.0 * (Math.pow(1.01, 12.0) - 1.0) / 0.01
         val a = e.ansparen(r, 0.0, 0.0, 100.0, endwert - 1e-6, 1.0, 0.0)!!
@@ -294,14 +294,14 @@ class Fassung078EntnahmeplanTest {
         val ohne = e.freiheit(r, 0.0, 0.0, 1_000.0, plan(0.0, 12_000.0, 30))!!
         assertEquals(360_000.0, ohne.ziel, 1e-3)
         assertEquals(30.0, ohne.ansparen.median!!, 1.0 / 12 + 1e-9)
-        // Mit Steuer und Inflation braucht dieselbe Entnahme mehr Vermoegen
+        // With tax and inflation the same withdrawal needs more assets
         val teuer = reihe(80, inflation = 0.03)
         val mit = e.freiheit(teuer, 0.0, 0.0, 1_000.0, plan(0.0, 12_000.0, 30).copy(steuer = Entnahmeplan.Steuer(0.26375, 0.3, 1_000.0, 0.0)))!!
         assertTrue(mit.ziel > 360_000.0)
         assertTrue(mit.ansparen.gewinnanteil!! > 0.0)
     }
 
-    // ------------------------------------------------------------ Renditen der Laender (erfundene Tabelle)
+    // ------------------------------------------------------------ Country returns (invented table)
 
     private val jst get() = JstTestdaten.datei
 
@@ -312,7 +312,7 @@ class Fassung078EntnahmeplanTest {
         assertTrue(k.size >= 10)
         assertFalse("CAN" in k)
         val usa = e.reihe(jst, "USA")!!
-        // Jedes Jahr der Reihe hat alle drei Werte der Tabelle
+        // Every year of the series has all three values of the table
         val land = jst.laender.getValue("USA")
         for (i in usa.zeit.indices) {
             val j = usa.zeit[i]
@@ -332,21 +332,21 @@ class Fassung078EntnahmeplanTest {
         val x = e.historisch(usa, p)!!
         assertTrue(x.faelle >= 100)
         assertTrue(x.anteil > 0.5 && x.anteil <= 1.0)
-        // Mehr Entnahme reicht seltener, weniger oefter
+        // More withdrawal suffices less often, less more often
         assertTrue(e.historisch(usa, p.copy(entnahme = 70_000.0))!!.reicht < x.reicht)
         assertTrue(e.historisch(usa, p.copy(entnahme = 20_000.0))!!.reicht >= x.reicht)
         val alle = e.hoechsteEntnahme(usa, p, 1.0)!!
         val teil = e.hoechsteEntnahme(usa, p, Entnahmeplan.ZIEL_ANTEIL)!!
         assertTrue(alle > 10_000.0 && alle <= teil && teil < 100_000.0)
         assertEquals(x.faelle, e.historisch(usa, p.copy(entnahme = alle))!!.reicht)
-        // Zielvermoegen und hoechste Entnahme sind dieselbe Grenze von zwei Seiten
+        // Target assets and maximum withdrawal are the same boundary seen from two sides
         val ziel = e.zielvermoegen(usa, p)!!
         assertEquals(40_000.0, e.hoechsteEntnahme(usa, p.copy(vermoegen = ziel), Entnahmeplan.ZIEL_ANTEIL)!!, 40.0)
-        // Steuer und Kosten kosten Vermoegen
+        // Tax and costs cost assets
         val steuer = Entnahmeplan.Steuer(Steuerwerte.EINGEBAUT.jahre.getValue("2026").satz, 0.3, 1_000.0, 0.5)
         assertTrue(e.zielvermoegen(usa, p.copy(steuer = steuer))!! > ziel)
         assertTrue(e.zielvermoegen(usa, p.copy(kosten = 0.01))!! > ziel)
-        // Leitplanken kuerzen in schwachen Starts: die niedrigste Entnahme liegt unter der ersten
+        // Guardrails cut in weak starts: the lowest withdrawal is below the first
         val gk = e.historisch(usa, p.copy(entnahme = 55_000.0, regel = Regel.LEITPLANKEN))!!
         assertTrue(gk.entMin < 55_000.0 && gk.entTief.size == 30)
         val rest = e.historisch(usa, p.copy(regel = Regel.RESTLAUFZEIT, zins = e.mittlereRendite(usa, 0.6, 0.002)))!!
@@ -357,7 +357,7 @@ class Fassung078EntnahmeplanTest {
         assertNotNull(e.ziehung(usa, p))
     }
 
-    // ------------------------------------------------------------ Texte und Platz in der Liste
+    // ------------------------------------------------------------ Texts and place in the list
 
     @Test fun texteInBeidenSprachen() {
         assertEquals(EntnahmeTexte.schluessel(true), EntnahmeTexte.schluessel(false))
@@ -366,11 +366,11 @@ class Fassung078EntnahmeplanTest {
             EntnahmeTexte.schluessel(deutsch).forEach { k ->
                 val t = EntnahmeTexte.text(deutsch, k)
                 assertTrue(k, t.isNotBlank())
-                // Keine Gedankenstriche, keine Auslassungspunkte
+                // No dashes, no ellipses
                 assertFalse(k, t.contains('–') || t.contains('—') || t.contains('…'))
             }
         }
-        // Platzhalter gleich in beiden Sprachen
+        // Placeholders the same in both languages
         EntnahmeTexte.schluessel(true).forEach { k ->
             fun platz(deutsch: Boolean) = Regex("\\{\\d}").findAll(EntnahmeTexte.text(deutsch, k)).map { it.value }.toSet()
             assertEquals(k, platz(true), platz(false))

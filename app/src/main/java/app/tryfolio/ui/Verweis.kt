@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-// Knappe Verweiszeile innerhalb eines Abschnitts oder einer aufgeklappten Zeile: Name der ausfuehrlichen Stelle in der
-// Farbe der Verweise mit Pfeil. Der Aufrufer setzt den seitlichen Abstand ueber modifier.
+// Concise reference row within a section or an expanded row: name of the detailed place in the
+// reference color with an arrow. The caller sets the horizontal spacing via modifier.
 @Composable
 internal fun VerweisText(titel: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val farbe = LocalSignal.current.link

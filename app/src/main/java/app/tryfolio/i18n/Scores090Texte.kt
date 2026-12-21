@@ -4,8 +4,8 @@ import app.tryfolio.data.Lang
 import app.tryfolio.engine.Qualitaet
 import app.tryfolio.engine.Scores090
 
-// Texte der Scores von 0.90: Gross Profitability, Altman EM, Montier C, Mohanram G, QMJ-light und die Vorlagen des Aktienfinders
-// (Acquirer's Multiple, Value Composite, Lakonishok, Bazin). Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the scores of 0.90: Gross Profitability, Altman EM, Montier C, Mohanram G, QMJ-light and the stock finder's presets
+// (Acquirer's Multiple, Value Composite, Lakonishok, Bazin). One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Scores090Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -18,13 +18,13 @@ internal object Scores090Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Vorlagen und Felder fuer S.afVorlage, afVorlageIdee, afVorlageFehlt und afFeld; leer, wo es keinen Text gibt.
+    // Presets and fields for S.afVorlage, afVorlageIdee, afVorlageFehlt and afFeld; empty where there is no text.
     fun vorlage(deutsch: Boolean, id: String): String = text(deutsch, "v.$id")
     fun idee(deutsch: Boolean, id: String): String = text(deutsch, "i.$id")
     fun fehlt(deutsch: Boolean, id: String): String? = text(deutsch, "f.$id").ifEmpty { null }
     fun feld(deutsch: Boolean, id: String): String = text(deutsch, "fe.$id")
 
-    // Kurzer Befund fuer die Zeile der Qualitaetspruefung neben den Modellen; null ohne Wert oder bei Finanzwerten.
+    // Short finding for the line of the quality check next to the models; null without a value or for financials.
     fun cFlag(jahre: List<Qualitaet.Jahr>, sektor: String, branche: String): String? {
         if (Qualitaet.ausgenommen(sektor, branche)) return null
         val c = Scores090.MontierC.berechne(jahre) ?: return null
@@ -32,7 +32,7 @@ internal object Scores090Texte {
     }
 
     private val DE = mapOf(
-        // Vorlagen des Aktienfinders
+        // Stock finder presets
         "v.EBIT_EV" to "Hohe Gewinnrendite (Acquirer's Multiple)",
         "v.VALUE_COMPOSITE" to "Value Composite (O'Shaughnessy)",
         "v.LAKONISHOK" to "Niedriger Kurs je Cashflow, schwaches Wachstum (LSV)",
@@ -50,7 +50,7 @@ internal object Scores090Texte {
         "fe.SHAREHOLDER_YIELD" to "Aktionärsrendite",
         "fe.BAZIN_RENDITE" to "Mittlere Dividendenrendite",
         "fe.UMSATZ_WACHSTUM" to "Umsatzwachstum pro Jahr",
-        // Sortierungen und Werte im Finder (FinderScoreTexte)
+        // Sort orders and values in the finder (FinderScoreTexte)
         "sort.C_SCORE" to "Bilanzkosmetik (Montier C-Score, wenige Punkte zuerst)",
         "sort.G_SCORE" to "Wachstumswerte (Mohanram G-Score)",
         "sort.QMJ" to "Qualität (QMJ-light)",
@@ -61,7 +61,7 @@ internal object Scores090Texte {
         "wert.QMJ" to "QMJ-light {0}",
         "wert.GROSS_PROFIT" to "Bruttogewinn {0} der Bilanzsumme",
         "wert.ALTMAN_EM" to "Altman EM {0} ({1})",
-        // Wertpapierseite
+        // Security page
         "q.c.auffaellig" to "Montier C auffällig",
         "q.c.unauffaellig" to "Montier C unauffällig",
         "k.gp.titel" to "Gross Profitability",

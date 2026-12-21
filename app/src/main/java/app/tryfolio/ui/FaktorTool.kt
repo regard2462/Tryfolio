@@ -52,9 +52,9 @@ import java.time.YearMonth
 import kotlin.math.abs
 import kotlin.math.max
 
-// Werkzeug „Faktoren“ (0.78): Regression der Monatsrenditen des Depots in heutiger Zusammensetzung auf Markt, Groesse,
-// Wert, Qualitaet und Momentum (engine/Faktorzerlegung.kt). Kernzahl ist die nicht erklaerte Rendite im Jahr mit ihrer
-// Spanne, darunter die Ladungen als Balken mit Unsicherheit, eingeklappt Beitraege und der rollende Verlauf.
+// „Faktoren“ (Factors) tool (0.78): regression of the monthly returns of the portfolio in its current composition on market, size,
+// value, quality and momentum (engine/Faktorzerlegung.kt). The core figure is the unexplained annual return with its
+// range, below it the loadings as bars with uncertainty, collapsed the contributions and the rolling history.
 
 private fun fkText(key: String, vararg w: String): String = FaktorTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
@@ -62,13 +62,13 @@ private const val USA = "usa"
 private const val TAG_MS = 86_400_000L
 private val FAKTOR_JAHRE = listOf(3, 5, 10)
 
-// Monatsrenditen des Depots in Dollar; usAnteil: Anteil der Werte mit Handelswaehrung Dollar; ohneKurse: Werte ohne Reihe.
+// Monthly returns of the portfolio in dollars; usAnteil: share of securities with trading currency dollar; ohneKurse: securities without a series.
 private class DepotReihe(val monate: Map<Int, Pair<Double, Double>>, val usAnteil: Double, val ohneKurse: Int)
 
 private suspend fun depotReihe(state: AppState, items: List<ValuedPosition>): DepotReihe = coroutineScope {
     val jetzt = System.currentTimeMillis()
     val summe = items.sumOf { it.value }
-    // Tageskurse je Wert, vier gleichzeitig
+    // Daily prices per security, four at a time
     val kurse = HashMap<String, List<Pair<Long, Double>>>()
     for (teil in items.map { it.position.symbol }.distinct().chunked(4)) {
         teil.map { s -> async { s to state.dailyGesamt(s).map { it.t to it.close } } }.awaitAll().forEach { kurse[it.first] = it.second }
@@ -81,7 +81,7 @@ private suspend fun depotReihe(state: AppState, items: List<ValuedPosition>): De
         val reihe = kurse[s].orEmpty()
         val waehrung = state.quotes.value[s]?.nativeCurrency?.let { ExchangeRates.hauptwaehrung(it) }
         if (waehrung == "USD") us += vp.value
-        // Andere Handelswaehrungen ueber ihren Dollarkurs umrechnen; ohne ihn zaehlt der Wert nicht mit
+        // Convert other trading currencies via their dollar rate; without it the security does not count
         val fx: List<Pair<Long, Double>>? = when {
             waehrung == null -> null
             waehrung == "USD" -> emptyList()
@@ -104,10 +104,10 @@ internal fun FaktorTool(state: AppState) {
     val valuation = depotBewertung(state)
     val items = valuation.positions.filter { !it.position.isDerivative && it.value > 0 }
     if (items.isEmpty()) { ToolNote(S.ptNoPurchases); return }
-    // Leer: nach dem Depot gewaehlt (ueberwiegend Dollarwerte: USA, sonst Welt)
+    // Empty: chosen by the portfolio (mostly dollar securities: USA, otherwise World)
     var wahl by rememberSaveable { mutableStateOf("") }
     var jahre by rememberSaveable { mutableIntStateOf(5) }
-    // [0.81] Neuer Versuch nach einem Ausfall der Quelle
+    // [0.81] New attempt after an outage of the source
     var versuch by remember { mutableIntStateOf(0) }
     val schluessel = items.joinToString("|") { it.key + ":" + it.qty }
     val depot by produceState<DepotReihe?>(null, schluessel) {
@@ -148,7 +148,7 @@ internal fun FaktorTool(state: AppState) {
     }
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Eine Schaetzung mit unglaubwuerdigen Ladungen (Welt: Groesse +9) zeigt keine Zahlen, nur wie wenig sie erklaert
+    // An estimate with implausible loadings (World: size +9) shows no numbers, only how little it explains
     if (app.tryfolio.engine.Runde13b.faktorUnbrauchbar(e.r2, e.ladungen.map { it.wert }, e.ladungen.map { it.bis - it.von })) {
         Text(
             app.tryfolio.i18n.Runde13bTexte.t("faktor.unbrauchbar", Fmt.pct(e.r2 * 100, 0)), style = MaterialTheme.typography.bodyMedium,
@@ -167,7 +167,7 @@ internal fun FaktorTool(state: AppState) {
         return
     }
 
-    // Kernaussage in Alltagssprache: Rendite im Jahr gegen das, was die Ausrichtung erwarten laesst, mit Spanne
+    // Key message in everyday language: annual return versus what the orientation would suggest, with range
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 6.dp)) {
         InfoKopf(fkText("alpha.titel"), fkText("alpha.info"))
         Text(
@@ -185,7 +185,7 @@ internal fun FaktorTool(state: AppState) {
         fkText("erklaert"), Fmt.pct(e.r2 * 100, 0),
         hint = fkText("zeitraum", e.monate.toString(), monatText(e.von), monatText(e.bis)),
     )
-    // Erklaert das Modell wenig oder sind Ladungen und Spannen ausser Verhaeltnis (Welt: Groesse +9, erklaert 21 %), steht es da
+    // If the model explains little or loadings and ranges are out of proportion (World: size +9, explains 21 %), that is stated
     if (app.tryfolio.engine.Runde9bLogik.faktorUnsicher(e.r2, e.ladungen.map { it.wert }, e.ladungen.map { it.bis - it.von })) {
         Text(
             app.tryfolio.i18n.Runde9bTexte.t("faktor.unsicher"), style = MaterialTheme.typography.bodySmall, color = grau,
@@ -197,7 +197,7 @@ internal fun FaktorTool(state: AppState) {
         hint = if (d.ohneKurse > 0) fkText("ohneKurse", d.ohneKurse.toString()) else null,
     )
 
-    // Ladungen als Wort und Skala mit Marker und Spanne
+    // Loadings as word and scale with marker and range
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 14.dp)) {
         InfoKopf(fkText("ladungen.titel"), fkText("ladungen.info"))
     }
@@ -240,7 +240,7 @@ private fun monatText(m: Int): String = Fmt.monthShortYear(YearMonth.of(Faktorze
 private fun monatsEnde(m: Int): Long =
     LocalDate.of(Faktorzerlegung.jahrVon(m), Faktorzerlegung.monatVon(m), 1).plusMonths(1).toEpochDay() * TAG_MS - TAG_MS
 
-// Ueberschrift mit Info-Symbol; die Erklaerung oeffnet sich im Blatt.
+// Heading with info icon; the explanation opens in the sheet.
 @Composable
 private fun InfoKopf(titel: String, info: String) {
     var offen by rememberBlattOffen("FaktorTool:offen#1")
@@ -253,8 +253,8 @@ private fun InfoKopf(titel: String, info: String) {
     if (offen) MarktInfoBlatt(titel, info) { offen = false }
 }
 
-// Eine Ladung: Name und Bedeutung als Wort links, Zahl und Spanne klein rechts, darunter eine Skala mit beschrifteten Enden:
-// Marker fuer die Ladung, helles Band fuer die 95-%-Spanne, feine Linie bei neutral.
+// One loading: name and meaning as a word on the left, number and range small on the right, below it a scale with labeled ends:
+// marker for the loading, light band for the 95-% range, fine line at neutral.
 @Composable
 private fun LadungZeile(l: Faktorzerlegung.Ladung) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -263,7 +263,7 @@ private fun LadungZeile(l: Faktorzerlegung.Ladung) {
     val neutral = if (l.faktor == Faktor.MARKT) 1.0 else 0.0
     val lo = if (l.faktor == Faktor.MARKT) 0.0 else -1.0
     val hi = if (l.faktor == Faktor.MARKT) 2.0 else 1.0
-    // Nicht belegte Ladungen blasser
+    // Unsupported loadings paler
     val farbe = if (l.belegt) Kategorie.blau else Kategorie.blau.copy(alpha = 0.6f)
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.Top) {
@@ -286,7 +286,7 @@ private fun LadungZeile(l: Faktorzerlegung.Ladung) {
             val mitte = size.height / 2
             val dick = 6.dp.toPx()
             drawRoundRect(bahn, Offset(0f, mitte - dick / 2), Size(size.width, dick), CornerRadius(dick / 2, dick / 2))
-            // Spanne als dezentes Band
+            // Range as a subtle band
             val a = x(l.von)
             val b = x(l.bis)
             drawRoundRect(farbe.copy(alpha = 0.30f), Offset(a, mitte - dick / 2), Size(max(b - a, 2.dp.toPx()), dick), CornerRadius(dick / 2, dick / 2))
@@ -303,7 +303,7 @@ private fun LadungZeile(l: Faktorzerlegung.Ladung) {
     }
 }
 
-// Ladung in Alltagssprache; nahe null (bei Markt nahe eins) neutral.
+// Loading in everyday language; near zero (for market near one) neutral.
 internal fun fkWort(f: Faktor, v: Double): String = fkText(
     "w." + f.name + "." + when {
         f == Faktor.MARKT -> if (v < 0.85) "lo" else if (v > 1.15) "hi" else "mid"
@@ -313,6 +313,6 @@ internal fun fkWort(f: Faktor, v: Double): String = fkText(
     },
 )
 
-// Markt ohne Vorzeichen (um 1), die uebrigen Ladungen mit Vorzeichen (um 0).
+// Market without sign (around 1), the other loadings with sign (around 0).
 private fun ladungText(f: Faktor, v: Double): String =
     if (f == Faktor.MARKT) Fmt.num(v, 2) else (if (v > 0.004_9) "+" else if (v < -0.004_9) "−" else "") + Fmt.num(abs(v), 2)

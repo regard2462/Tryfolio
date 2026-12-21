@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Wikidata-Antworten (Auszuege im Format von wbsearchentities und wbgetentities) fuer das Firmenblatt.
+// Wikidata responses (excerpts in the format of wbsearchentities and wbgetentities) for the company sheet.
 class FirmaWikidataTest {
     private val suche = """{"searchinfo":{"search":"Lukoil"},"search":[{"id":"Q99","label":"Lukoil Person"},{"id":"Q329002","label":"Lukoil","description":"Russian oil company"}],"success":1}"""
 
@@ -61,7 +61,7 @@ class FirmaWikidataTest {
     @Test
     fun ganzerWegMitAntwortenUndAusfall() = runBlocking {
         val beschriftung = """{"entities":{"Q649":{"id":"Q649","labels":{"de":{"language":"de","value":"Moskau"}}}}}"""
-        // Die Aussagen kommen einzeln (wbgetclaims), nie als voller Eintrag
+        // The statements come individually (wbgetclaims), never as a full entry
         fun einzeln(url: String): String {
             val id = url.substringAfter("entity=").substringBefore('&')
             val prop = url.substringAfter("property=").substringBefore('&')
@@ -79,10 +79,10 @@ class FirmaWikidataTest {
         }
         assertEquals("Moskau", a!!.sitz)
         assertEquals(104000L, a.mitarbeiter)
-        // Ohne Netz ist es ein Fehlschlag, kein leeres Ergebnis
+        // Without network it is a failure, not an empty result
         val fehl = runCatching { FirmaWikidata.laden("Lukoil", "de", { it }) { null } }
         assertTrue(fehl.isFailure)
-        // Treffer ohne Firmenangaben: nichts
+        // Hit without company details: nothing
         assertNull(FirmaWikidata.laden("X", "de", { it }) { url -> if ("wbsearchentities" in url) """{"search":[]}""" else null })
     }
 }

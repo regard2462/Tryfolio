@@ -8,10 +8,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.77: Marktmacht, Entdecken je Branche, Vorschlagsdepot.
+// Version 0.77: market power, discover by industry, suggested portfolio.
 class Fassung077MarktmachtTest {
 
-    // Gekuerzter Ausschnitt der Antwort von ws/fundamentals-timeseries (Altria, vier Geschaeftsjahre)
+    // Shortened excerpt of the response of ws/fundamentals-timeseries (Altria, four fiscal years)
     private val altria = """{"timeseries":{"result":[
 {"meta":{"symbol":["MO"],"type":["annualTotalRevenue"]},"annualTotalRevenue":[
 {"asOfDate":"2022-12-31","currencyCode":"USD","reportedValue":{"raw":2.0688E10}},{"asOfDate":"2023-12-31","currencyCode":"USD","reportedValue":{"raw":2.0502E10}},
@@ -39,20 +39,20 @@ class Fassung077MarktmachtTest {
     @Test fun reihenAusDemAbschluss() {
         val j = Qualitaet.lesen(altria)
         assertEquals(4, j.size)
-        // Dollar je Euro 1,16: 20,139 Mrd. USD
+        // Dollars per euro 1.16: USD 20.139 billion
         val x = Marktmacht.eingabe("MO", "ALKOHOL_TABAK", j, 1.16)
         assertEquals(20.139e9 / 1.16, x.umsatz!!, 1.0)
         assertEquals(4, x.brutto.size)
         assertEquals(14246.0 / 20688.0 * 100, x.brutto.first(), 1e-6)
         assertEquals(10566.0 / 20139.0 * 100, x.betrieb.last(), 1e-6)
-        // Kapitalrendite 2025: EBIT mal (1 minus Steuersatz) durch (Bilanzsumme minus kurzfristige Schulden)
+        // Return on capital 2025: EBIT times (1 minus tax rate) divided by (total assets minus current liabilities)
         assertEquals(10566.0 * (1 - 0.260092) / (35017.0 - 9154.0) * 100, x.rendite.last(), 1e-6)
-        // Ohne Wechselkurs bleibt der Umsatz unbekannt, die Margen nicht
+        // Without an exchange rate revenue stays unknown, the margins do not
         assertNull(Marktmacht.eingabe("MO", "X", j, null).umsatz)
     }
 
     @Test fun marktstellungNachUmsatzanteil() {
-        // Groesster mit 40 % und unter den drei Groessten mit zusammen 85 %: Oligopol
+        // Largest with 40 % and among the three largest with 85 % combined: oligopoly
         assertEquals(100.0, Marktmacht.stellungPunkte(40.0, 1, 85.0), 1e-9)
         assertEquals(50.0, Marktmacht.stellungPunkte(10.0, 5, 85.0), 1e-9)
         assertEquals(58.0, Marktmacht.stellungPunkte(10.0, 2, 85.0), 1e-9)
@@ -63,19 +63,19 @@ class Fassung077MarktmachtTest {
     @Test fun anteilUndRangNurMitAbdeckung() {
         val umsaetze = listOf(400.0, 300.0, 150.0, 100.0, 50.0)
         val ein = umsaetze.mapIndexed { i, u -> e("S$i", u * 1e9, emptyList(), emptyList(), emptyList()) }
-        // Fuenf Werte im Katalog, alle mit Umsatz: Anteil gilt
+        // Five securities in the catalogue, all with revenue: the share applies
         val r = Marktmacht.auswerten(ein, mapOf("B" to 5))
         assertEquals(40.0, r.getValue("S0").angaben.stellung!!.anteil, 1e-9)
         assertEquals(1, r.getValue("S0").angaben.stellung!!.rang)
         assertEquals(3, r.getValue("S2").angaben.stellung!!.rang)
-        // Zehn Werte im Katalog, nur fuenf mit Umsatz (50 %): zu wenig, der Anteil wird nicht geraten
+        // Ten securities in the catalogue, only five with revenue (50 %): too few, the share is not guessed
         assertTrue(Marktmacht.auswerten(ein, mapOf("B" to 10)).isEmpty())
-        // Unter fuenf Werten kein Vergleich
+        // No comparison below five securities
         assertTrue(Marktmacht.auswerten(ein.take(4), mapOf("B" to 4)).isEmpty())
     }
 
     @Test fun preismachtGegenDenMedianDerBranche() {
-        // Bruttomargen der Branche: 30, 32, 34, 36, 60 (Median 34)
+        // Gross margins of the industry: 30, 32, 34, 36, 60 (median 34)
         val margen = listOf(30.0, 32.0, 34.0, 36.0, 60.0)
         val ein = margen.mapIndexed { i, m -> e("S$i", null, listOf(m, m, m), listOf(10.0, 10.0, 10.0), emptyList()) }
         val r = Marktmacht.auswerten(ein)
@@ -85,7 +85,7 @@ class Fassung077MarktmachtTest {
         assertEquals(3, hoch.angaben.jahreUeber)
         assertTrue(hoch.angaben.brutto)
         assertEquals(42.0, r.getValue("S0").teile.getValue(Marktmacht.Teil.PREISMACHT), 1e-9)
-        // Nur ein Baustein: keine Stufe
+        // Only one building block: no level
         assertNull(hoch.stufe)
     }
 
@@ -139,13 +139,13 @@ class Fassung077MarktmachtTest {
         val e = Aktienfinder.bewerten(listOf(hoch, niedrig)).associateBy { it.symbol }
         assertEquals(100.0, e.getValue("A").bereiche.getValue(Bereich.MARKTMACHT)!!, 1e-9)
         assertEquals(0.0, e.getValue("B").bereiche.getValue(Bereich.MARKTMACHT)!!, 1e-9)
-        // Der Abstand der Gesamtpunkte kommt allein aus der Marktmacht: 15 % von 100 Punkten. Seit RM-24 zaehlen nur die Bereiche mit Daten
-        // (hier Bewertung 25 und Marktmacht 15, zusammen 40 von 100), der Abstand wird mit dem Abdeckungsfaktor skaliert
+        // The gap in total points comes from market power alone: 15 % of 100 points. Since RM-24 only the areas with data count
+        // (here valuation 25 and market power 15, together 40 of 100), and the gap is scaled by the coverage factor
         val abdeckung = 40.0 / 100.0
         val faktor = Aktienfinder.ABDECKUNG_MIN + (1.0 - Aktienfinder.ABDECKUNG_MIN) * abdeckung
         assertEquals(100.0 * 15.0 / 40.0 * faktor, e.getValue("A").gesamt - e.getValue("B").gesamt, 1e-9)
         assertTrue(e.getValue("A").gruende.any { it.kennzahl == Kennzahl.PREIS_BRUTTO && it.gut })
-        // Ohne Marktmacht-Daten zaehlt der Bereich neutral und ist leer
+        // Without market power data the area counts as neutral and is empty
         val ohne = Aktienfinder.bewerten(listOf(Aktienfinder.Daten("C", "C", kgv = 10.0))).single()
         assertNull(ohne.bereiche[Bereich.MARKTMACHT])
     }
@@ -158,11 +158,11 @@ class Fassung077MarktmachtTest {
         val g = FinderBranchen.gruppen(Aktienfinder.bewerten(gross + kleinA + kleinB + einzeln))
         assertEquals(listOf("SOFTWARE", FinderBranchen.SAMMEL), g.map { it.branche }.sortedBy { if (it.isEmpty()) 1 else 0 })
         val sammel = g.first { it.branche == FinderBranchen.SAMMEL }
-        // Sechs Werte: FORST, UMWELT und BAU zusammen
+        // Six securities: FORST, UMWELT and BAU combined
         assertEquals(6, sammel.werte.size)
         assertEquals("Z", sammel.werte.first().symbol)
         assertTrue(g.first { it.branche == "SOFTWARE" }.werte.zipWithNext().all { (a, b) -> a.gesamt >= b.gesamt })
-        // Weniger als fuenf Werte in allen kleinen Branchen zusammen: weg
+        // Fewer than five securities across all small industries combined: dropped
         assertEquals(1, FinderBranchen.gruppen(Aktienfinder.bewerten(gross + kleinB)).size)
     }
 
@@ -171,7 +171,7 @@ class Fassung077MarktmachtTest {
         assertEquals(1.0, w.sum(), 1e-9)
         assertTrue(w.all { it <= Vorschlagsdepot.DECKEL + 1e-9 })
         assertEquals(Vorschlagsdepot.DECKEL, w[0], 1e-9)
-        // Wenige Werte: gleicher Anteil statt Deckel
+        // Few securities: equal share instead of a cap
         val wenige = Vorschlagsdepot.gewichte(listOf(90.0, 60.0, 60.0, 60.0))
         assertEquals(1.0, wenige.sum(), 1e-9)
         assertTrue(wenige.all { it <= 0.25 + 1e-9 })
@@ -180,13 +180,13 @@ class Fassung077MarktmachtTest {
     @Test fun vorschlagsdepotStreutUndFiltert() {
         val branchen = listOf("SOFTWARE", "HALBLEITER", "COMPUTER", "ELEKTRO", "PHARMA", "BANKEN", "OEL_GAS", "BAU", "NAHRUNG", "TELEKOM")
         val laender = listOf("US", "DE", "JP", "GB")
-        // 40 Werte, viele in Technologie und in den USA, hohe Punkte
+        // 40 securities, many in technology and in the USA, high points
         val daten = (0 until 40).map { i ->
             mitMarktmacht("T$i", 80.0, branchen[i % branchen.size], laender[i % laender.size])
         } + listOf(
             mitMarktmacht("KEIN", 80.0, "SOFTWARE", "DE", Marktmacht.Stufe.GERING),
             Aktienfinder.Daten("OHNE", "OHNE", land = "DE", branche = "BAU", kgv = 10.0, note = 1.5, jahr = 20.0, linie200 = 10.0),
-            // Ein Bereich klar im Minus (Trend), obwohl die Marktmacht hoch ist
+            // One area clearly negative (trend), although market power is high
             mitMarktmacht("TREND", 80.0, "PHARMA", "GB").copy(jahr = -60.0, linie200 = -40.0),
         )
         val erg = Aktienfinder.bewerten(daten)

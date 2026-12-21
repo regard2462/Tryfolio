@@ -2,23 +2,23 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Wellenzaehlung im erweiterten Chart: Der Nutzer setzt die Punkte selbst, die App zaehlt nichts. Hier steht nur die
-// Rechnung: Einrasten auf Hoch oder Tief, Hilfslinien nach Fibonacci-Verhaeltnissen und die drei Grundregeln des Impulses.
-// Punkte: 0 bis 5 (Impuls), dann A, B, C. Ein Punkt ist Zeit und Kurs, die Rechnung nutzt nur die Kurse.
+// Wave count in the advanced chart: the user sets the points themselves, the app counts nothing. Here is only the
+// computation: snapping to high or low, guide lines by Fibonacci ratios and the three basic rules of the impulse.
+// Points: 0 to 5 (impulse), then A, B, C. A point is time and price, the computation only uses the prices.
 object ElliottWellen {
     const val PUNKTE_MAX = 9
 
-    // Ein Impuls hat die Punkte 0 bis 5, danach folgen A, B und C.
+    // An impulse has the points 0 to 5, then follow A, B and C.
     const val IMPULS_PUNKTE = 6
 
     private val MARKEN = listOf("0", "1", "2", "3", "4", "5", "A", "B", "C")
 
     fun marke(index: Int): String = MARKEN.getOrElse(index) { "" }
 
-    // Alle Punkte der Zeichnung in der Reihenfolge des Setzens.
+    // All points of the drawing in the order they were set.
     fun punkte(z: Zeichnung): List<ZeichenPunkt> = listOf(ZeichenPunkt(z.t1, z.p1)) + z.punkte
 
-    // Mindestens zwei Punkte, hoechstens neun, alle mit Zeit und endlichem Kurs.
+    // At least two points, at most nine, all with time and finite price.
     fun gueltig(z: Zeichnung): Boolean {
         val alle = punkte(z)
         return alle.size in 2..PUNKTE_MAX && alle.all { it.t > 0 && it.p.isFinite() }
@@ -27,23 +27,23 @@ object ElliottWellen {
     fun bauen(punkte: List<ZeichenPunkt>): Zeichnung =
         Zeichnung(ChartZeichnungen.ELLIOTT, punkte.first().t, punkte.first().p, punkte = punkte.drop(1))
 
-    // Die Zeichnung ohne ihren letzten Punkt, null wenn weniger als zwei Punkte blieben.
+    // The drawing without its last point, null if fewer than two points would remain.
     fun ohneLetzten(z: Zeichnung): Zeichnung? = punkte(z).dropLast(1).takeIf { it.size >= 2 }?.let { bauen(it) }
 
-    // Kurs, auf den ein Tipp einrastet: das Hoch oder das Tief der Kerze, je nachdem, was dem angetippten Kurs naeher liegt.
-    // Bei einer Linie (nur Schlusskurse) ist es der Schluss.
+    // Price a tap snaps to: the high or the low of the candle, whichever is closer to the tapped price.
+    // For a line (closing prices only) it is the close.
     fun einrasten(hoch: Double, tief: Double, schluss: Double, tipp: Double, nurSchluss: Boolean): Double =
         if (nurSchluss) schluss else if (abs(tipp - hoch) <= abs(tipp - tief)) hoch else tief
 
-    // Eine Hilfslinie: Welle, fuer die sie gilt, Anteil (0,5 = 50 Prozent) und Kurs.
+    // A guide line: wave it applies to, fraction (0,5 = 50 percent) and price.
     data class Hilfslinie(val welle: Int, val anteil: Double, val kurs: Double)
 
-    // Linien der naechsten Welle, passend zum Stand der Zaehlung (kurse: bisher gesetzte Punkte):
-    //  nach Punkt 1: Ruecksetzer von Welle 2 mit 50 und 61,8 Prozent von Welle 1
-    //  nach Punkt 2: Welle 3 mit 161,8 Prozent von Welle 1, ab Punkt 2
-    //  nach Punkt 3: Ruecksetzer von Welle 4 mit 23,6 und 38,2 Prozent von Welle 3
-    //  nach Punkt 4: Welle 5 mit 61,8 und 100 Prozent von Welle 1, ab Punkt 4
-    // Danach und bei weniger als zwei Punkten keine.
+    // Lines of the next wave, matching the state of the count (kurse: points set so far):
+    //  after point 1: retracement of wave 2 with 50 and 61.8 percent of wave 1
+    //  after point 2: wave 3 with 161.8 percent of wave 1, from point 2
+    //  after point 3: retracement of wave 4 with 23.6 and 38.2 percent of wave 3
+    //  after point 4: wave 5 with 61.8 and 100 percent of wave 1, from point 4
+    // After that and with fewer than two points, none.
     fun hilfslinien(kurse: List<Double>): List<Hilfslinie> {
         if (kurse.size < 2 || kurse.any { !it.isFinite() }) return emptyList()
         val w1 = kurse[1] - kurse[0]
@@ -61,11 +61,11 @@ object ElliottWellen {
 
     enum class Regel { WELLE2, WELLE3, WELLE4 }
 
-    // Verstoesse gegen die drei Grundregeln, soweit die Punkte dafuer schon da sind. Die Richtung gibt Welle 1.
-    //  Welle 2 geht nicht ueber den Anfang von Welle 1 hinaus (braucht Punkt 2)
-    //  Welle 4 reicht nicht in den Bereich von Welle 1 (braucht Punkt 4)
-    //  Welle 3 ist nicht die kuerzeste der Wellen 1, 3 und 5 (braucht Punkt 5)
-    // Gleichstand zaehlt nicht als Verstoss.
+    // Violations of the three basic rules, as far as the points for them are already there. Wave 1 gives the direction.
+    //  Wave 2 does not go beyond the start of wave 1 (needs point 2)
+    //  Wave 4 does not reach into the range of wave 1 (needs point 4)
+    //  Wave 3 is not the shortest of waves 1, 3 and 5 (needs point 5)
+    // A tie does not count as a violation.
     fun pruefen(kurse: List<Double>): List<Regel> {
         if (kurse.size < 3 || kurse.any { !it.isFinite() }) return emptyList()
         val richtung = when { kurse[1] > kurse[0] -> 1.0; kurse[1] < kurse[0] -> -1.0; else -> return emptyList() }
@@ -82,7 +82,7 @@ object ElliottWellen {
         return aus.sortedBy { it.ordinal }
     }
 
-    // Abstand eines Tipps von der Zeichnung (Linienzug), in Bildpunkten.
+    // Distance of a tap from the drawing (polyline), in pixels.
     fun abstand(z: Zeichnung, xVon: (Long) -> Float, yVon: (Double) -> Float, px: Float, py: Float): Float {
         val p = punkte(z).map { xVon(it.t) to yVon(it.p) }
         if (p.size == 1) return ZeichenGeometrie.abstandStrecke(px, py, p[0].first, p[0].second, p[0].first, p[0].second)

@@ -2,10 +2,10 @@ package app.tryfolio.engine
 
 import app.tryfolio.i18n.ExportTexte
 
-// "Auf einen Blick" oben in der Kurzuebersicht des Exports: was dafuer und was dagegen spricht, aus den Zahlen, die der Export ohnehin
-// zeigt (Bilanzqualitaet, Bewertung, Analysten, Insider, Dividende, Modelle, Bilanz, Land, Krisen). Je Seite hoechstens vier Punkte,
-// jeder mit seiner Zahl; fehlt die Grundlage, entfaellt der Punkt. Es ist keine Empfehlung: die Einstufung kommt aus den
-// Bewertungsmodellen (ExportDaten.urteil), die Fusszeile "Keine Anlageberatung" steht daneben.
+// "Auf einen Blick" at the top of the short overview of the export: what speaks for and against, from the numbers the export shows anyway
+// (balance sheet quality, valuation, analysts, insiders, dividend, models, balance sheet, country, crises). At most four points per side,
+// each with its number; if the basis is missing, the point is omitted. It is not a recommendation: the rating comes from the
+// valuation models (ExportDaten.urteil), the footer "Keine Anlageberatung" stands next to it.
 object ExportSchnellblick {
     const val MAX_PUNKTE = 4
 
@@ -13,17 +13,17 @@ object ExportSchnellblick {
         val leer: Boolean get() = pro.isEmpty() && kontra.isEmpty()
     }
 
-    // Ein Punkt mit Gewicht (staerker zuerst) und fertigem Text
+    // a point with weight (stronger first) and finished text
     private class Punkt(val gewicht: Double, val text: String)
 
-    // Punkte der Waage nach Gewicht, je Seite hoechstens MAX_PUNKTE. Der Kursrueckgang (ueber 25 % gegen das Hoch der letzten 12 Monate) kommt
-    // als Gegenpunkt dazu, wenn die Waage ihn nicht schon nennt; Analystenziele tragen den Hinweis, wenn sie veraltet sein koennen.
+    // points of the scale by weight, at most MAX_PUNKTE per side. The price decline (over 25 % against the high of the last 12 months) is added
+    // as a counterpoint if the scale does not already name it; analyst targets carry the note if they may be outdated.
     internal fun ausWaage(d: ExportDaten, de: Boolean, w: ExportDaten.WaageDaten): Ergebnis {
         fun t(key: String, vararg x: String) = ExportTexte.text(de, key, x.toList())
         val veraltet = ExportBericht.zieleVeraltet(d)
         fun text(p: ExportDaten.WaagePunkt) =
             if (veraltet && p.schluessel.startsWith("ANALYSTEN_POSITIV")) p.text + " (" + t("pk.veraltetZusatz") + ")" else p.text
-        // Der Hauptgrund des Urteils (Kurs gegen den Median der Modelle) steht zuerst in Dafuer oder Dagegen
+        // the main reason of the verdict (price against the median of the models) comes first in Dafuer or Dagegen
         val median = medianPunkt(d, de)
         val pro = (listOfNotNull(median?.takeIf { it.first }?.second) + w.punkte.filter { it.dafuer }.sortedByDescending { it.gewicht }.map { text(it) }).take(MAX_PUNKTE)
         val kontra = ArrayList<String>((listOfNotNull(median?.takeIf { !it.first }?.second) + w.punkte.filter { !it.dafuer }.sortedByDescending { it.gewicht }.map { text(it) }).take(MAX_PUNKTE))
@@ -36,7 +36,7 @@ object ExportSchnellblick {
         return Ergebnis(pro, kontra)
     }
 
-    // Abstand des Kurses zum Median der Modelle ab 10 %: (Dafuer ja/nein, Text); null ohne tragfaehiges Urteil oder bei kleinem Abstand
+    // distance of the price from the median of the models from 10 %: (for yes/no, text); null without a sound verdict or for a small distance
     internal fun medianPunkt(d: ExportDaten, de: Boolean): Pair<Boolean, String>? {
         val u = d.urteil?.takeIf { it.einstufung.isNotBlank() } ?: return null
         val s = u.sicherheitsmarge?.takeIf { it.isFinite() } ?: return null
@@ -49,13 +49,13 @@ object ExportSchnellblick {
         fun t(key: String, vararg w: String) = ExportTexte.text(de, key, w.toList())
         fun zahl(v: Double, nk: Int = 1) = ExportFormat.zahl(v, nk, de)
         fun prozent(v: Double, nk: Int = 0) = ExportFormat.prozent(v, nk, de)
-        // Die Liste folgt der Waage: die hoechstgewichteten Punkte je Seite; ein laufender starker Kursrueckgang steht dabei
+        // the list follows the scale: the highest-weighted points per side; a current sharp price decline is included
         val waage = d.waage?.takeIf { it.punkte.isNotEmpty() }
         if (waage != null) return ausWaage(d, de, waage)
         val pro = ArrayList<Punkt>()
         val kontra = ArrayList<Punkt>()
 
-        // Bilanzqualitaet: Piotroski (0 bis 9) und Altman Z
+        // balance sheet quality: Piotroski (0 to 9) and Altman Z
         d.piotroski?.takeIf { it.geprueft >= 6 }?.let { p ->
             val von = p.geprueft.toString()
             if (p.score >= 7) pro += Punkt(p.score / 9.0, t("pk.piotroskiPro", p.score.toString(), von))
@@ -68,25 +68,25 @@ object ExportSchnellblick {
                 Qualitaet.Zone.GRAU -> {}
             }
         }
-        // Bewertung gegen die Branche
+        // valuation against the industry
         val m = d.multiplikatoren
         val kgv = m?.kgv?.takeIf { it > 0.0 && it.isFinite() }
         val branche = m?.brancheKgv?.takeIf { it > 0.0 && it.isFinite() && !Qualitaet.ausgenommen(d.sektor, d.branche) && Damodaran.ohneUrteil(it, d.land) == null }
         if (kgv != null && branche != null) {
-            // Dieselbe Schwelle wie die Karte der Seite (Damodaran.vergleich): ab 10 Prozent Abstand guenstiger oder teurer
+            // the same threshold as the page's card (Damodaran.vergleich): cheaper or more expensive from a 10 percent difference
             when (Damodaran.vergleich(kgv, branche)?.lage) {
                 Damodaran.Lage.GUENSTIGER -> pro += Punkt(1.0 - kgv / branche, t("pk.kgvPro", zahl(kgv), zahl(branche)))
                 Damodaran.Lage.TEURER -> kontra += Punkt(kgv / branche - 1.0, t("pk.kgvKontra", zahl(kgv), zahl(branche)))
                 else -> {}
             }
         }
-        // Modelle: Sicherheitsmarge
+        // models: margin of safety
         d.urteil?.sicherheitsmarge?.let { s ->
-            // Dieselbe Zahl wie die Sicherheitsmarge im Urteilskasten: Abstand des Kurses zum Median der Modelle, in Prozent des Medians
+            // the same number as the margin of safety in the verdict box: distance of the price from the median of the models, in percent of the median
             if (s >= 0.10) pro += Punkt(s, t("pk.modellePro", ExportFormat.anteilKlug(s, de)))
             else if (s <= -0.10) kontra += Punkt(-s, t("pk.modelleKontra", ExportFormat.anteilKlug(-s, de)))
         }
-        // Analysten: Note und mittleres Ziel gegen den Kurs
+        // analysts: grade and mean target against the price
         d.analysten?.takeIf { it.anzahl >= 5 }?.let { a ->
             val note = a.note?.takeIf { it in 1.0..5.0 }
             val abstand = if (a.zielMittel != null && d.kurs != null && d.kurs > 0.0) a.zielMittel / d.kurs - 1.0 else null
@@ -95,7 +95,7 @@ object ExportSchnellblick {
             if (abstand != null && abstand >= 0.15) pro += Punkt(abstand, t(if (ExportBericht.zieleVeraltet(d)) "pk.zielProAlt" else "pk.zielPro", ExportFormat.anteil(abstand, 0, de)))
             else if (abstand != null && abstand <= -0.05) kontra += Punkt(-abstand, t("pk.zielKontra", ExportFormat.anteil(-abstand, 0, de)))
         }
-        // Insider: Kaeufe gegen Verkaeufe
+        // insiders: purchases against sales
         if (d.insider.isNotEmpty()) {
             val k = d.insider.count { it.kauf }
             val v = d.insider.size - k
@@ -107,16 +107,16 @@ object ExportSchnellblick {
                 kontra += Punkt(0.5, if (z.groessterVerkauf.isBlank()) t("pk.insiderKontraOhne", k.toString(), meld, pers) else t("pk.insiderKontra", k.toString(), meld, pers, z.groessterVerkauf))
             }
         }
-        // Dividende
-        // Eine Dividende ist nur dann ein Pluspunkt, wenn Gewinn und freier Cashflow sie tragen: bei einer Ausschuettung ueber
-        // 100 % des Gewinns steht sie als Gegenpunkt, bei negativem freiem Cashflow entfaellt der Pluspunkt
+        // Dividend
+        // A dividend is a plus point only if earnings and free cash flow support it: with a payout above
+        // 100 % of earnings it is a counterpoint, with negative free cash flow the plus point is dropped
         ExportBericht.divAnzeige(d)?.let { dv ->
             val quote = dv.quote
             val fcf = d.jahre.lastOrNull { it.freierCashflow != null }?.freierCashflow
             if (quote != null && quote > 100.0) kontra += Punkt(0.8, t("pk.dividendeKontra", prozent(quote, 0)))
             else if (fcf == null || fcf >= 0.0) dv.rendite?.takeIf { it >= 3.0 }?.let { pro += Punkt(it / 10.0, t("pk.dividendePro", prozent(it, 1))) }
         }
-        // Bilanz: Eigenkapitalquote aus Bilanzsumme und Verbindlichkeiten
+        // balance sheet: equity ratio from total assets and liabilities
         ExportBericht.waage(d)?.takeIf { !Qualitaet.ausgenommen(d.sektor, d.branche) }?.let { w ->
             if (w.summe > 0.0) {
                 val quote = 1.0 - w.verbindlichkeiten / w.summe
@@ -124,14 +124,14 @@ object ExportSchnellblick {
                 else if (quote in 0.0..0.15) kontra += Punkt(1.0 - quote, t("pk.eigenkapitalKontra", prozent(quote * 100.0)))
             }
         }
-        // Umsatz im letzten Jahr
+        // revenue in the last year
         val ums = d.jahre.mapNotNull { it.umsatz }.takeIf { it.size >= 2 }
         if (ums != null && ums[ums.size - 2] > 0.0) {
             val g = ums.last() / ums[ums.size - 2] - 1.0
             if (g >= 0.08) pro += Punkt(g, t("pk.umsatzPro", prozent(g * 100.0)))
             else if (g <= -0.05) kontra += Punkt(-g, t("pk.umsatzKontra", prozent(-g * 100.0)))
         }
-        // Land und fruehere Krisen
+        // country and earlier crises
         d.landRisiko?.punkte?.let { p ->
             if (p >= 60.0) pro += Punkt(0.3, t("pk.landPro", zahl(p, 0)))
             else if (p < 40.0) kontra += Punkt(0.6, t("pk.landKontra", zahl(p, 0)))
@@ -139,7 +139,7 @@ object ExportSchnellblick {
         d.szenarien?.krisen?.mapNotNull { it.aktie }?.minOrNull()?.takeIf { it <= -0.40 }?.let {
             kontra += Punkt(-it, t("pk.krisenKontra", ExportFormat.anteil(-it, 0, de)))
         }
-        // Bewertung ohne Branchenvergleich: sehr hohes KGV
+        // valuation without industry comparison: very high P/E
         if (kgv != null && branche == null && kgv >= 40.0) kontra += Punkt(0.4, t("pk.kgvHoch", zahl(kgv)))
 
         fun auswahl(l: List<Punkt>) = l.sortedByDescending { it.gewicht }.take(MAX_PUNKTE).map { it.text }

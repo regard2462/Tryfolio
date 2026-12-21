@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Kachel „KI-Foren“ in der Stimmung. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the tile „KI-Foren“ in the sentiment. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object KiForenTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -11,7 +11,7 @@ internal object KiForenTexte {
         return t
     }
 
-    // In der gewaehlten Sprache
+    // In the chosen language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys

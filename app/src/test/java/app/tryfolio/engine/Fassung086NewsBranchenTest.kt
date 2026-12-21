@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.86: Nachrichten nach Branche oder Thema. Alle Namen und Schlagzeilen sind erfunden.
+// Version 0.86: news by industry or topic. All names and headlines are invented.
 class Fassung086NewsBranchenTest {
 
     private val werte = NewsBranchen.Werte(
@@ -35,16 +35,16 @@ class Fassung086NewsBranchenTest {
     private fun eintrag(titel: String, link: String, zeit: Long = 1_000_000L, text: String = "") =
         Rss.Eintrag(titel = titel, link = link, zeit = zeit, zusammenfassung = text, quelle = "Test", kategorien = setOf(Rss.Kategorie.UNTERNEHMEN))
 
-    // ---- Aufbau der Liste
+    // ---- structure of the list
 
     @Test fun kennungenSindEindeutigUndPassenZuDenTrends() {
         val ids = NewsBranchen.THEMEN.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
-        // Jede Zeile der Trends hat ein Thema, jedes Thema mit Zeile zeigt auf sie
+        // every row of the trends has a topic, every topic with a row points to it
         for (e in TrendListe.EINTRAEGE) assertNotNull("Thema fuer Zeile ${e.id}", NewsBranchen.thema(e.id))
         for (t in NewsBranchen.THEMEN) if (t.trend != null) assertNotNull(t.id, TrendListe.eintrag(t.trend))
         for (t in NewsBranchen.THEMEN) if (t.trend == null) assertTrue("Name ${t.id}", t.de.isNotBlank() && t.en.isNotBlank())
-        // Koerbe und Suchbegriffe sind da
+        // baskets and search terms are there
         val koerbe = Themenkoerbe.KOERBE.map { it.schluessel }.toSet()
         for (t in NewsBranchen.THEMEN) {
             if (t.korb != null) assertTrue("Korb ${t.korb}", t.korb in koerbe)
@@ -56,7 +56,7 @@ class Fassung086NewsBranchenTest {
         for (k in Themenkoerbe.KOERBE) assertTrue("Korb ${k.schluessel}", NewsBranchen.THEMEN.any { it.korb == k.schluessel })
     }
 
-    // ---- Zuordnung ueber Werte
+    // ---- assignment via stocks
 
     @Test fun zuordnungUeberWerteDerBranche() {
         assertTrue("oel" in themen("Nordlichtwerke hebt die Prognose an"))
@@ -79,7 +79,7 @@ class Fassung086NewsBranchenTest {
         assertTrue(NewsBranchen.themenVon(Wert("XXXX", "Unbekannt", "")).isEmpty())
     }
 
-    // ---- Zuordnung ueber Stichwoerter
+    // ---- assignment via keywords
 
     private fun hat(titel: String, id: String) = assertTrue("$id in: $titel", id in themen(titel))
 
@@ -136,7 +136,7 @@ class Fassung086NewsBranchenTest {
         hat("Nuclear power plants get new reactors", "kernenergie")
     }
 
-    // ---- Falschtreffer
+    // ---- false hits
 
     private fun hatNicht(titel: String, vararg ids: String) {
         val t = themen(titel)
@@ -165,14 +165,14 @@ class Fassung086NewsBranchenTest {
     }
 
     @Test fun wortgrenzen() {
-        // "oil" in "boil", "AI" in "RAIN", "bank" in "embankment" zaehlen nicht
+        // "oil" in "boil", "AI" in "RAIN", "bank" in "embankment" do not count
         hatNicht("Boil water notice for the whole town", "oel")
         hatNicht("Heavy RAIN expected on Friday", "ki")
         hatNicht("Embankment repairs finish early", "banken")
         hatNicht("Said Ali traveled to Paris", "ki")
     }
 
-    // ---- Gross- und Kleinschreibung, gewoehnliche Woerter als Firmennamen
+    // ---- upper and lower case, ordinary words as company names
 
     @Test fun kuerzelBleibenGrossgeschrieben() {
         hatNicht("Ban Ki-moon besucht die Hauptstadt", "ki")
@@ -188,7 +188,7 @@ class Fassung086NewsBranchenTest {
         hatNicht("The price target was raised for the whole sector", "einzelhandel")
         hat("Target opens new stores, shares rise", "einzelhandel")
         hat("Target Corp raises guidance for the year", "einzelhandel")
-        // Ohne Firmenbezug und ohne Themenwort zaehlt der Name nicht
+        // without company reference and without topic word the name does not count
         hatNicht("Target als Ziel der Gespräche genannt", "einzelhandel")
     }
 
@@ -199,7 +199,7 @@ class Fassung086NewsBranchenTest {
         hat("Seehafen com steigert den Umsatz", "verkehr")
         hat("Brand'sche Kreditbank zahlt Dividende", "banken")
         hat("Brand’sche Kreditbank zahlt Dividende", "banken")
-        // Wortgrenzen: ein Teil des Namens in einem anderen Wort zaehlt nicht
+        // word boundaries: a part of the name inside another word does not count
         hatNicht("Die Nordwindreederei-Fans feiern", "verkehr")
         hatNicht("Seehafenmeister com", "verkehr")
     }
@@ -209,7 +209,7 @@ class Fassung086NewsBranchenTest {
             val id = NewsBranchen.themaFuerBranche(e.symbol)
             if (id != null) assertNotNull(e.symbol, NewsBranchen.thema(id))
         }
-        // Alle US-Branchen haben ein Thema, die Oel-ETFs aller Regionen zeigen auf Oel
+        // all US industries have a topic, the oil ETFs of all regions point to oil
         for (e in Branchenphase.USA) assertNotNull(e.symbol, NewsBranchen.themaFuerBranche(e.symbol))
         for (s in listOf("XLE", "EXH1.DE", "IXC", "XEG.TO", "1618.T")) assertEquals(s, "oel", NewsBranchen.themaFuerBranche(s))
         assertNull(NewsBranchen.themaFuerBranche("GIBTESNICHT"))
@@ -229,26 +229,26 @@ class Fassung086NewsBranchenTest {
     }
 
     @Test fun gemeinsamerAnfangDerNamenMachtKeinThema() {
-        // Nordlichtwerke gehoert zum Oel, ein Titel mit "Nordlicht" allein (anderer Wortstamm) nicht
+        // Nordlichtwerke belongs to oil, a title with "Nordlicht" alone (different word stem) does not
         hatNicht("Das Nordlicht ist in dieser Nacht gut zu sehen", "oel")
     }
 
-    // ---- Anriss
+    // ---- teaser
 
     @Test fun anrissZaehltErstAbZweiVerschiedenenWoertern() {
         assertFalse("oel" in themen("Markt aktuell", "Ein Händler sprach über den Ölpreis."))
         assertTrue("oel" in themen("Markt aktuell", "Der Ölpreis und das Erdgas bestimmen die Stimmung."))
-        // Dasselbe Wort zweimal ist ein Wort
+        // the same word twice is one word
         assertFalse("oel" in themen("Markt aktuell", "Ölpreis hier, Ölpreis dort."))
     }
 
-    // ---- Liste, Zaehlung, Duplikate
+    // ---- list, counting, duplicates
 
     @Test fun zaehlungMitDuplikaten() {
         val jetzt = 10_000_000_000L
         val liste = listOf(
             eintrag("Ölpreis steigt kräftig nach Opec-Beschluss", "https://a.example/1", jetzt),
-            // gleiche Meldung aus einem zweiten Feed
+            // same news from a second feed
             eintrag("Ölpreis steigt kräftig nach Opec-Beschluss", "https://b.example/9", jetzt - 1000).copy(quelle = "Zweiter Feed"),
             eintrag("Banken streichen die Dividende nicht", "https://a.example/2", jetzt),
             eintrag("Wetter am Wochenende wechselhaft", "https://a.example/3", jetzt),
@@ -279,7 +279,7 @@ class Fassung086NewsBranchenTest {
         }
     }
 
-    // ---- Abruf
+    // ---- fetch
 
     @Test fun abrufRegeln() {
         val jetzt = 100_000_000L

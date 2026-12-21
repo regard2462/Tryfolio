@@ -10,13 +10,13 @@ import java.time.jsVersatzSekunden
 open class ZoneRulesException(message: String?, cause: Throwable? = null) : DateTimeException(message, cause)
 
 /**
- * Ersatz fuer java.time.zone.ZoneRules. Feste Versaetze oder eine IANA-Zone, deren Versatz NSTimeZone
- * liefert. Je Kalendertag (UTC) wird der Versatz einmal bestimmt und gemerkt; aendert er sich an einem Tag,
- * wird die Sekunde des Wechsels gesucht. Annahme: hoechstens ein Wechsel je Tag.
+ * Substitute for java.time.zone.ZoneRules. Fixed offsets or an IANA zone whose offset is delivered by
+ * NSTimeZone. Per calendar day (UTC) the offset is determined once and remembered; if it changes on a day,
+ * the second of the change is searched for. Assumption: at most one change per day.
  */
 class ZoneRules private constructor(private val fest: ZoneOffset?, private val zone: String?) {
 
-    /** Versatz vor und nach einem Wechsel an einem Tag; [wechsel] = erste Sekunde mit [nachher], sonst Long.MIN_VALUE. */
+    /** Offset before and after a change on a day; [wechsel] = first second with [nachher], otherwise Long.MIN_VALUE. */
     private class Tag(val vorher: Int, val wechsel: Long, val nachher: Int)
 
     private val tage = java.util.concurrent.ConcurrentHashMap<Long, Tag>()
@@ -36,7 +36,7 @@ class ZoneRules private constructor(private val fest: ZoneOffset?, private val z
         else Tag(a, wechselZwischen(tag * 86_400L, (tag + 1) * 86_400L, a), b)
     }
 
-    /** Versatz in Sekunden zur Epochensekunde [sekunde]. */
+    /** Offset in seconds at the epoch second [sekunde]. */
     internal fun versatz(sekunde: Long): Int {
         fest?.let { return it.totalSeconds }
         val t = tag(floorDiv(sekunde, 86_400L))
@@ -44,7 +44,7 @@ class ZoneRules private constructor(private val fest: ZoneOffset?, private val z
     }
 
     /**
-     * Erste Sekunde in (lo, hi], deren Versatz nicht mehr [vorher] ist (Halbierung); lo hat noch [vorher].
+     * First second in (lo, hi] whose offset is no longer [vorher] (bisection); lo still has [vorher].
      */
     internal fun wechselZwischen(lo: Long, hi: Long, vorher: Int): Long {
         if (fest != null) return hi
@@ -57,7 +57,7 @@ class ZoneRules private constructor(private val fest: ZoneOffset?, private val z
         return b
     }
 
-    /** Gueltige Versaetze fuer eine Ortszeit (Sekunden seit 1970 als waere sie UTC). */
+    /** Valid offsets for a local time (seconds since 1970 as if it were UTC). */
     internal class Lage(val gueltig: List<Int>, val vorher: Int, val nachher: Int)
 
     internal fun lage(lokal: Long): Lage {
@@ -76,7 +76,7 @@ class ZoneRules private constructor(private val fest: ZoneOffset?, private val z
 
     fun getOffset(instant: Instant): ZoneOffset = fest ?: ZoneOffset.ofTotalSeconds(versatz(instant.epochSecond))
 
-    /** Versatz fuer eine Ortszeit; in einer Luecke der Versatz davor, bei Doppelung der fruehere (wie Java). */
+    /** Offset for a local time; in a gap the offset before it, in an overlap the earlier one (like Java). */
     fun getOffset(localDateTime: LocalDateTime): ZoneOffset {
         if (fest != null) return fest
         val l = lage(localDateTime.toEpochSecond(ZoneOffset.UTC))
@@ -90,7 +90,7 @@ class ZoneRules private constructor(private val fest: ZoneOffset?, private val z
 
     fun isValidOffset(localDateTime: LocalDateTime, offset: ZoneOffset): Boolean = offset in getValidOffsets(localDateTime)
 
-    /** Hat [instant] einen anderen Versatz als die Normalzeit (Winter) dieses Jahres? Grob: Vergleich mit Januar und Juli. */
+    /** Does [instant] have a different offset from standard time (winter) of that year? Roughly: comparison with January and July. */
     fun isDaylightSavings(instant: Instant): Boolean {
         if (fest != null) return false
         val jahr = instant.atZone(ZoneOffset.UTC).year

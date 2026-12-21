@@ -4,23 +4,23 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
-// Rezessionszeichen der Welt (0.69): drei US-Reihen von FRED (CSV ohne Schluessel, nur Anzeige beim Nutzer). Zinskurve
-// und Sahm-Regel zeigt die Weltuebersicht mit dem Wert der Fruehwarnung (zinskurveAnzeige, sahmAnzeige); die FRED-Reihen
-// dazu bleiben der gemerkte Rueckfall ohne Netz.
-// T10Y3M: Rendite 10 Jahre minus 3 Monate in Prozentpunkten (taeglich).
-// SAHMREALTIME: Sahm-Regel in Prozentpunkten (monatlich), Schwelle 0,5.
-// RECPROUSM156N: geschaetzte Rezessionswahrscheinlichkeit in Prozent (monatlich), Modell von Chauvet und Piger.
+// Recession signs of the world (0.69): three US series from FRED (CSV without key, only displayed to the user). Yield curve
+// and Sahm rule are shown by the world overview with the value of the early warning (zinskurveAnzeige, sahmAnzeige); the FRED series
+// for them remain the remembered fallback without network.
+// T10Y3M: 10-year minus 3-month yield in percentage points (daily).
+// SAHMREALTIME: Sahm rule in percentage points (monthly), threshold 0.5.
+// RECPROUSM156N: estimated recession probability in percent (monthly), model by Chauvet and Piger.
 object WeltRezession {
     const val ZINSKURVE = "T10Y3M"
     const val SAHM = "SAHMREALTIME"
     const val WAHRSCHEINLICHKEIT = "RECPROUSM156N"
 
-    // Schwelle der Sahm-Regel in Prozentpunkten
+    // Threshold of the Sahm rule in percentage points
     const val SCHWELLE_SAHM = 0.5
 
     const val GUELTIG_MS = 24 * 3_600_000L
 
-    // tag: Tage seit 1970 (Zeitstempel des Werts bei FRED)
+    // tag: days since 1970 (timestamp of the value at FRED)
     @Serializable
     data class Wert(val tag: Long, val wert: Double)
 
@@ -31,21 +31,21 @@ object WeltRezession {
 
     fun adresse(reihe: String, von: LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$reihe&cosd=$von"
 
-    // Letzter Wert einer FRED-CSV
+    // Last value of a FRED CSV
     fun letzter(csv: String): Wert? = Fruehindikatoren.fredLesen(csv).lastOrNull()?.let { Wert(it.first, it.second) }
 
     fun veraltet(d: Daten?, jetzt: Long) = d == null || jetzt - d.abgerufen >= GUELTIG_MS || jetzt < d.abgerufen
 
-    // Fehlendes bleibt vom letzten Stand.
+    // Missing values remain from the last state.
     fun zusammen(neu: Daten, alt: Daten?) = Daten(
         neu.abgerufen, neu.zinskurve ?: alt?.zinskurve, neu.sahm ?: alt?.sahm, neu.wahrscheinlichkeit ?: alt?.wahrscheinlichkeit,
     )
 
-    // Zinskurve und Sahm-Regel in der Weltuebersicht: Wert und Ampel des Fruehwarnzeichens der Stimmung, damit beide
-    // Stellen dieselbe Zahl in derselben Farbe zeigen. Ohne Fruehwarnzeichen (ohne Netz nach dem Start) der gemerkte
-    // FRED-Wert: Sahm mit den Schwellen der Fruehwarnung, die Zinskurve unter null Gelb und sonst ohne Farbe, weil die
-    // Regel der Fruehwarnung den Verlauf der letzten 18 Monate braucht.
-    // tag: Tage seit 1970 des gezeigten Werts
+    // Yield curve and Sahm rule in the world overview: value and traffic light of the early warning sign of the sentiment, so that both
+    // places show the same number in the same color. Without the early warning sign (no network since start) the remembered
+    // FRED value: Sahm with the thresholds of the early warning, the yield curve yellow below zero and otherwise without color, because the
+    // early warning rule needs the history of the last 18 months.
+    // tag: days since 1970 of the value shown
     data class Anzeige(val wert: Double, val tag: Long, val ampel: Fruehwarnung.Ampel?, val ausFruehwarnung: Boolean)
 
     private fun ausZeichen(fw: List<Fruehwarnung.Zeichen>, schluessel: String): Anzeige? {

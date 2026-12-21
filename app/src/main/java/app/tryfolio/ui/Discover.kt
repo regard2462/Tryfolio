@@ -141,7 +141,7 @@ import androidx.compose.runtime.setValue
 
 // Navigation
 
-// Entdecken-Seiten der Suche: Top Movers, IPOs und die Filterseiten fuer Aktien, ETFs und Derivate.
+// Discover pages of the search: top movers, IPOs and the filter pages for stocks, ETFs and derivatives.
 @Composable
 fun DiscoverSeite(route: String, state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
     when {
@@ -158,12 +158,12 @@ fun DiscoverSeite(route: String, state: AppState, onBack: () -> Unit, onOpen: (S
     }
 }
 
-// DERIVATIVES: alle Basiswerte fuer Hebelprodukte; INDICES, COMMODITIES und CURRENCIES: eigene Einstiege der Suche.
+// DERIVATIVES: all underlyings for leveraged products; INDICES, COMMODITIES and CURRENCIES: own entry points of the search.
 enum class DiscoverKind { STOCKS, ETFS, DERIVATIVES, INDICES, COMMODITIES, CURRENCIES, BONDS }
 
-// Daten
+// Data
 
-// Katalog im Hintergrund laden; bis dahin null.
+// Load the catalogue in the background; null until then.
 @Composable
 fun rememberCatalog(): Catalog.Data? {
     var data by remember { mutableStateOf(Catalog.loaded()) }
@@ -173,18 +173,18 @@ fun rememberCatalog(): Catalog.Data? {
     return data
 }
 
-// Kurse fuer eine lange Liste: einmal gesammelt abgefragt; laufend beobachtete Werte sind frischer.
+// Prices for a long list: queried once, collectively; continuously watched securities are fresher.
 @Composable
 fun rememberSnapshot(state: AppState, symbols: List<String>): Map<String, Quote> {
     val live by state.quotes.collectAsStateWithLifecycle()
     var snap by remember { mutableStateOf(emptyMap<String, Quote>()) }
-    // [0.81] Nach dem Nachtrag fehlender Werte (Kette der Detailseite, im Hintergrund) die Kurse aus dem Zwischenspeicher neu lesen
+    // [0.81] After adding missing values (chain of the detail page, in the background) reread the prices from the cache
     val nachtrag by state.market.nachtrag.collectAsStateWithLifecycle()
     LaunchedEffect(symbols, nachtrag) {
         snap = if (symbols.isEmpty()) emptyMap() else state.market.snapshot(symbols)
     }
-    // [Rollen] Lange Listen (Katalog, Filterseite): Das Mischen mit den Live-Kursen laeuft bei jeder Kursmeldung und kostete
-    // im Aufbau tausende Abfragen; es laeuft im Hintergrund, bis dahin bleibt die letzte Karte stehen. Kurze Listen wie zuvor.
+    // [scrolling] Long lists (catalogue, filter page): merging with the live prices runs on every price update and cost
+    // thousands of queries during composition; it runs in the background, until then the last card stays. Short lists as before.
     if (symbols.size <= 300) {
         return remember(snap, live, symbols) {
             if (live.isEmpty()) snap else snap + symbols.mapNotNull { s -> live[s]?.let { s to it } }
@@ -196,27 +196,27 @@ fun rememberSnapshot(state: AppState, symbols: List<String>): Map<String, Quote>
     return gemischt
 }
 
-// Handelsumsatz des Tages in Euro (Kurs mal Stueckzahl).
+// The day's trading volume in euros (price times unit count).
 private fun Quote.turnover(): Double = if (price.isFinite() && volume.isFinite()) price * volume else 0.0
 
-// Beliebtheit: durchschnittlicher Handelsumsatz der letzten zehn Tage in Euro. Mit dem Tagesumsatz staenden
-// vormittags nur asiatische Werte vorn, deren Handelstag schon vorbei ist.
+// Popularity: average trading volume of the last ten days in euros. With the daily volume only Asian securities whose trading day
+// is already over would be in front in the morning.
 fun Quote.popularity(): Double {
     val v = if (avgVolume10 > 0) avgVolume10 else volume
     return if (price.isFinite() && v.isFinite()) price * v else 0.0
 }
 
-// Kandidaten fuer „Beliebt“ und die Vorschau „Aktien“.
+// Candidates for „Beliebt“ and the „Aktien“ (stocks) preview.
 private fun Catalog.Stock.popularCandidate(): Boolean = c == "US" || c == "DE"
 
-// Groesste Bewegungen des Tages unter den Katalogaktien. Nur Werte mit nennenswertem Umsatz, damit
-// kein Kurs von gestern oder ein Einzelgeschaeft in einem Nebenwert die Liste bestimmt.
-// Ein veralteter Kurs aus dem Zwischenspeicher zaehlt nicht (0.86).
+// The day's largest moves among the catalogue stocks. Only securities with notable volume so that
+// no price from yesterday or a single trade in a small cap determines the list.
+// An outdated price from the cache does not count (0.86).
 fun movers(quotes: Map<String, Quote>, stocks: List<Catalog.Stock>, jetzt: Long = System.currentTimeMillis()): List<Pair<Catalog.Stock, Quote>> =
     stocks.mapNotNull { s -> quotes[s.s]?.takeIf { it.prevClose > 0 && it.price > 0 && it.turnover() >= 2_000_000.0 && app.tryfolio.engine.BewegungenStand.frisch(it, jetzt) }?.let { s to it } }
 
-// „Beliebt“: die US- und deutschen Werte mit dem hoechsten durchschnittlichen Handelsumsatz der
-// letzten zehn Tage, dazu mindestens zwei deutsche. Ohne Kurse bleibt die feste Auswahl.
+// „Beliebt“: the US and German securities with the highest average trading volume of the
+// last ten days, plus at least two German ones. Without prices the fixed selection remains.
 fun popularStocks(quotes: Map<String, Quote>, stocks: List<Catalog.Stock>, heimat: String = app.tryfolio.engine.Regionen.aktuell): List<Pair<String, String>> {
     val ranked = stocks.filter { it.popularCandidate() }
         .mapNotNull { s -> quotes[s.s]?.popularity()?.takeIf { it > 0 }?.let { s to it } }.sortedByDescending { it.second }
@@ -224,13 +224,13 @@ fun popularStocks(quotes: Map<String, Quote>, stocks: List<Catalog.Stock>, heima
     val out = mutableListOf<Catalog.Stock>()
     val seen = mutableSetOf<String>()
     for ((s, _) in ranked) {
-        // Gattungen desselben Unternehmens (Alphabet A und C) nur einmal
+        // Share classes of the same company (Alphabet A and C) only once
         if (seen.add(s.n.substringBefore(" (").lowercase())) out += s
         if (out.size >= 6) break
     }
-    // Für Land USA stehen keine deutschen Werte unter den Beliebten (886)
+    // For country USA no German securities are among the popular ones (886)
     if (heimat != "US") ranked.map { it.first }.filter { it.c == "DE" && it !in out && seen.add(it.n.substringBefore(" (").lowercase()) }.take(2).forEach { out += it }
-    // Stehen die deutschen Werte schon oben, fuellen die naechsten nach Umsatz auf acht auf
+    // If the German securities are already at the top, the next by volume fill up to eight
     for ((s, _) in ranked) {
         if (out.size >= 8) break
         if (s !in out && seen.add(s.n.substringBefore(" (").lowercase())) out += s
@@ -238,7 +238,7 @@ fun popularStocks(quotes: Map<String, Quote>, stocks: List<Catalog.Stock>, heima
     return out.map { it.s to it.n }
 }
 
-// Ein Eintrag der Filterseite, gleich ob Aktie, ETF oder Basiswert.
+// An entry of the filter page, whether stock, ETF or underlying.
 data class DiscoverItem(
     val symbol: String,
     val name: String,
@@ -249,7 +249,7 @@ data class DiscoverItem(
     val indices: List<String> = emptyList(),
     val assetClass: String = "",
     val isin: String = "",
-    // Rohstoffgruppe oder Gruppe des Waehrungspaars (Suchgruppen)
+    // Commodity group or group of the currency pair (search groups)
     val group: String = "",
 )
 
@@ -273,24 +273,24 @@ fun discoverItems(kind: DiscoverKind, d: Catalog.Data, lang: Lang, anzeigeWaehru
         val g = Suchgruppen.rohstoffGruppe(s)
         DiscoverItem(s, n, subtitle = if (g.isEmpty()) "" else S.suGruppe(g), assetClass = "ROHSTOFF", group = g)
     }
-    // Paare zum Euro zuerst, in der Reihenfolge der Gruppen
+    // Pairs against the euro first, in the order of the groups
     DiscoverKind.CURRENCIES -> (d.basiswerte.filter { it.k == "WAEHRUNG" }.map { it.s to (if (lang == Lang.DE) it.nameDe else it.nameEn) } +
         Suchgruppen.WAEHRUNGEN.map { it.symbol to it.de }).distinctBy { it.first }.map { (s, n) ->
         val g = Suchgruppen.listenGruppe(s)
         DiscoverItem(s, n, subtitle = if (g.isEmpty()) "" else S.suGruppe(g), assetClass = "WAEHRUNG", group = g)
     }.sortedWith(compareBy<DiscoverItem> { if (Suchgruppen.paarMitWaehrung(it.symbol, anzeigeWaehrung)) 0 else 1 }
         .thenBy { Suchgruppen.WAEHRUNGS_GRUPPEN.indexOf(it.group).let { i -> if (i < 0) Int.MAX_VALUE else i } })
-    // Anleihen kommen aus den Zinskurven, nicht aus dem Katalog (anleihenItems)
+    // Bonds come from the yield curves, not from the catalogue (anleihenItems)
     DiscoverKind.BONDS -> emptyList()
 }
 
-// Unterzeile eines Index: sein Land, bei Indizes ueber mehrere Laender die Region.
+// Subline of an index: its country, for indices spanning several countries the region.
 private fun indexUnterzeile(land: String, region: String): String =
     if (land.length == 2 && land != "EU") S.countryLabel(land) else S.regionName(region)
 
 private fun Catalog.Stock.toItem() = DiscoverItem(s, n, industry = i, country = c, region = Region.ofCountry(c), indices = x, assetClass = "AKTIE")
 
-// Gewaehlte Filter; innerhalb einer Art gilt „oder“, zwischen den Arten „und“.
+// Selected filters; within a kind „oder“ (or) applies, between the kinds „und“ (and).
 data class DiscoverFilters(
     val industries: Set<String> = emptySet(),
     val countries: Set<String> = emptySet(),
@@ -313,15 +313,15 @@ data class DiscoverFilters(
 enum class FilterDim { CLASS, INDUSTRY, COUNTRY, REGION, INDEX, GROUP }
 
 fun dimsFor(kind: DiscoverKind): List<FilterDim> = when (kind) {
-    // Ein Index zeigt alle seine Werte aus dem Katalog
+    // An index shows all its securities from the catalogue
     DiscoverKind.STOCKS -> listOf(FilterDim.INDEX, FilterDim.INDUSTRY, FilterDim.COUNTRY)
     DiscoverKind.ETFS -> listOf(FilterDim.INDUSTRY, FilterDim.REGION, FilterDim.INDEX)
     DiscoverKind.DERIVATIVES -> listOf(FilterDim.CLASS, FilterDim.INDUSTRY, FilterDim.COUNTRY, FilterDim.REGION)
-    // Wenige feste Gruppen: stehen als Pillen direkt in der Zeile (pillenFilter)
+    // Few fixed groups: are directly in the row as pills (pillenFilter)
     DiscoverKind.INDICES, DiscoverKind.COMMODITIES, DiscoverKind.CURRENCIES, DiscoverKind.BONDS -> emptyList()
 }
 
-// Unterfilter, dessen Optionen ohne Auswahlblatt als Pillen in der Zeile stehen, mit den Optionen in fester Reihenfolge.
+// Sub-filter whose options are in the row as pills without a selection sheet, with the options in a fixed order.
 fun pillenFilter(kind: DiscoverKind): Pair<FilterDim, List<String>>? = when (kind) {
     DiscoverKind.INDICES -> FilterDim.REGION to Suchgruppen.REGIONEN
     DiscoverKind.COMMODITIES -> FilterDim.GROUP to Suchgruppen.ROHSTOFF_GRUPPEN
@@ -361,14 +361,14 @@ private fun optionLabel(dim: FilterDim, key: String): String = when (dim) {
     FilterDim.REGION -> S.regionName(key); FilterDim.INDEX -> Catalog.indexName(key); FilterDim.GROUP -> if (key.startsWith("BOND_")) app.tryfolio.i18n.AnleihenTexte.gruppe(I18n.lang == Lang.DE, key) else S.suGruppe(key)
 }
 
-// Top Movers
+// Top movers
 
 @Composable
 fun MoversPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
-    // Alle Katalogaktien und die groessten Bewegungen des US-Markts laut Yahoo (seit 5.92), je 20 Gewinner und Verlierer
+    // All catalogue stocks and the largest moves of the US market according to Yahoo (since 5.92), 20 winners and losers each
     val list = rememberBewegungen(state)
-    // Zeitraum von einem Tag bis fuenf Jahre und der Filter RVOL ab 2. Laengere Zeitraeume gelten fuer die 200
-    // groessten Werte der Liste, damit die Abfrage der Kurse klein bleibt.
+    // Period from one day to five years and the filter RVOL from 2. Longer periods apply to the 200
+    // largest securities of the list so that the price query stays small.
     var zeit by rememberSaveable { mutableIntStateOf(0) }
     var nurRvol by rememberSaveable { mutableStateOf(false) }
     val tage = MOVER_TAGE.getOrElse(zeit) { 1 }
@@ -384,7 +384,7 @@ fun MoversPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oe
     val worst = remember(eintraege) { eintraege.filter { it.aenderung < 0 }.sortedBy { it.aenderung }.take(20) }
     val hinweise = rememberMoverHinweise(state, remember(best, worst) { (best + worst).map { it.symbol to it.name } })
     val laedt = list.isEmpty() || (tage > 1 && lang == null)
-    // Stand der Tagesprozente, wenn er nicht der heutige Handelstag ist (vorboerslich, letzte Sitzung)
+    // Date of the daily percentages if it is not today's trading day (pre-market, last session)
     val standText = remember(best, worst) { app.tryfolio.i18n.BewegungenTexte.beschriftung(app.tryfolio.engine.BewegungenStand.stand((best + worst).map { it.q }, System.currentTimeMillis())) }
     val liste = rememberLazyListState()
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -394,7 +394,7 @@ fun MoversPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oe
         item {
             ZeitLeiste(MOVER_TAGE.indices.map { S.moverZeit(it) }, selected = zeit, onSelect = { zeit = it }, modifier = Modifier.padding(horizontal = 12.dp))
             Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { Chip(S.moverRvolFilter, active = nurRvol) { nurRvol = !nurRvol } }
-            // Laengere Zeitraeume rechnen nur die 200 groessten Werte; ohne Hinweis fehlen die Kleinwerte des Tages (861)
+            // Longer periods only calculate the 200 largest securities; without a note the day's small caps are missing (861)
             if (tage > 1) Text(app.tryfolio.i18n.Runde8aTexte.t("mv.gross"), Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else standText?.let { BewegungenStandZeile(it) }
         }
@@ -409,19 +409,19 @@ fun MoversPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oe
     }
 }
 
-// IPOs (5.94 neu, 0.68 Reiter zum Wischen): Pillenleiste mit Anzahl ueber wischbaren Seiten, Termine aus dem
-// IPO-Kalender der Nasdaq, mit Finnhub-Schluessel ergaenzt, und je Angebot ein Detailblatt mit Zeitleiste, Eckdaten,
-// Einschaetzung, Branche, Diskussion und Prospekten. Der Katalog liefert die handgeschriebenen Texte und die
-// bekannten Boersengaenge der letzten Jahre.
+// IPOs (5.94 new, 0.68 tabs to swipe): pill bar with count above swipeable pages, dates from the
+// IPO calendar of Nasdaq, supplemented with a Finnhub key, and per offering a detail sheet with timeline, key data,
+// assessment, industry, discussion and prospectuses. The catalogue provides the hand-written texts and the
+// well-known IPOs of recent years.
 
-// SPERRFRISTEN (0.78): Sperrfristen, die bald enden, ui/IpoSperrfristen.kt
+// LOCK-UPS (0.78): lock-ups that end soon, ui/IpoSperrfristen.kt
 private enum class IpoReiter { UEBERSICHT, DEMNAECHST, EINGEREICHT, NEU, ZURUECK, BEKANNT, SPERRFRISTEN }
 
-// Eingereichte, neu gelistete und zurueckgezogene Angebote der letzten 75 Tage; angekuendigte immer.
+// Filed, newly listed and withdrawn offerings of the last 75 days; announced ones always.
 private const val IPO_TAGE = 75
 internal const val IPO_TAG_MS = 86_400_000L
 
-// Gleiche Firma im Kalender und im Katalog: gleicher Namensstamm oder der Katalogname als Anfang („Acme, Inc.“).
+// Same company in the calendar and in the catalogue: same name stem or the catalogue name as the beginning („Acme, Inc.“).
 private fun ipoGleich(kalender: String, katalog: String): Boolean {
     val a = GleicheFirma.stamm(kalender)
     val b = GleicheFirma.stamm(katalog)
@@ -431,12 +431,12 @@ private fun ipoGleich(kalender: String, katalog: String): Boolean {
 internal fun ipoDollar(v: Double): String =
     if (I18n.lang == Lang.DE) Fmt.compact(v).replace(' ', '\u00A0') + " $" else "$" + Fmt.compact(v).replace(' ', '\u00A0')
 
-// Preis oder Spanne der Quelle („14.00-16.00“) in der Schreibweise der Sprache.
+// Price or range of the source („14.00-16.00“) in the language's notation.
 internal fun ipoPreisText(preis: String): String? =
     preis.split('-', '–').mapNotNull { IpoKalender.zahl(it) }.takeIf { it.isNotEmpty() }
         ?.joinToString(" " + r2("bis") + " ") { Fmt.num(it, 2) }?.let { if (I18n.lang == Lang.DE) "$it $" else "$$it" }
 
-// Ein einzelner Preis in der Schreibweise der Sprache.
+// A single price in the language's notation.
 internal fun ipoPreisEinzeln(v: Double): String =
     Fmt.num(v, 2).let { if (I18n.lang == Lang.DE) "$it $" else "$$it" }
 
@@ -464,25 +464,25 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val gruppen = remember(aktuell) {
         mapOf(
             IpoReiter.DEMNAECHST to aktuell.filter { it.status == IpoKalender.Status.ANGEKUENDIGT }.sortedBy { it.tag ?: Long.MAX_VALUE },
-            // Grosse Angebote zuerst, Mantelgesellschaften zuletzt, damit bekannte Namen nicht zwischen ihnen verschwinden
+            // Large offerings first, shell companies last so that well-known names do not get lost among them
             IpoReiter.EINGEREICHT to IpoUebersicht.grossZuerst(aktuell.filter { it.status == IpoKalender.Status.EINGEREICHT }),
             IpoReiter.NEU to aktuell.filter { it.status == IpoKalender.Status.PREIS }.sortedByDescending { it.tag ?: 0L },
             IpoReiter.ZURUECK to aktuell.filter { it.status == IpoKalender.Status.ZURUECK }.sortedByDescending { it.tag ?: 0L },
         )
     }
-    // Katalogtexte zu Angeboten im Kalender; geplante ohne Eintrag dort stehen unter „Bekannte“, ohne alten Termin
+    // Catalogue texts on offerings in the calendar; planned ones without an entry there are under „Bekannte“ (well-known), without an old date
     val katalogText = remember(angebote, ipos) {
         buildMap { for (k in ipos.bevorstehend) angebote.orEmpty().firstOrNull { ipoGleich(it.name, k.name) }?.let { put(it.deal, k) } }
     }
     val geplant = remember(angebote, ipos) { ipos.bevorstehend.filter { k -> angebote.orEmpty().none { ipoGleich(it.name, k.name) } } }
-    // Kopfzahlen und grosse Angebote der Uebersicht
+    // Headline numbers and large offerings of the overview
     val kopf = remember(aktuell, heute) { IpoUebersicht.kopf(aktuell, heute) }
     val grosse = remember(aktuell) { IpoUebersicht.grosse(aktuell) }
     val symbols = remember(gruppen, ipos) {
         (gruppen[IpoReiter.NEU].orEmpty().mapNotNull { it.symbol } + ipos.abgeschlossen.map { it.s }).distinct()
     }
     val quotes = rememberSnapshot(state, symbols)
-    // Ergebnis des ersten Handelstags der neu gelisteten Angebote: Schluss gegen Ausgabepreis
+    // Result of the first trading day of the newly listed offerings: close against issue price
     var ersterTag by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     LaunchedEffect(gruppen) {
         val neu = gruppen[IpoReiter.NEU].orEmpty().filter { it.symbol != null && it.tag != null && it.tag < heute && it.preisZahl != null }
@@ -494,18 +494,18 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     var auswahl by remember { mutableStateOf<IpoKalender.Angebot?>(null) }
     var katalogAuswahl by remember { mutableStateOf<Catalog.IpoUpcoming?>(null) }
     var reiterWahl by rememberSaveable { mutableStateOf<Int?>(null) }
-    // Startreiter, solange der Nutzer nichts gewaehlt hat
+    // Start tab as long as the user has not chosen anything
     val start = if (geladen && angebote == null) IpoReiter.BEKANNT else IpoReiter.UEBERSICHT
     val de = I18n.lang == Lang.DE
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val mitKontakt = SecInsider.kennung(settings.secKontakt) != null
     val ohneKalender = geladen && angebote == null
-    // Ohne Kalender (keine Antwort der Nasdaq, kein Finnhub-Schluessel): die Prospekte aus dem Tagesindex der SEC
+    // Without a calendar (no response from Nasdaq, no Finnhub key): the prospectuses from the SEC's daily index
     var secListe by remember { mutableStateOf<List<SecIpo.Eintrag>?>(null) }
     LaunchedEffect(mitKontakt, ohneKalender) { secListe = null; if (mitKontakt && ohneKalender) secListe = runCatching { state.secIpos() }.getOrDefault(emptyList()) }
 
     val pager = rememberPagerState(initialPage = reiterWahl ?: IpoReiter.UEBERSICHT.ordinal) { IpoReiter.entries.size }
-    // Sperrfristen: die Prospekte werden erst gelesen, wenn der Reiter offen ist; null: noch nicht geladen
+    // Lock-ups: the prospectuses are only read once the tab is open; null: not yet loaded
     var sperrfristen by remember { mutableStateOf<List<app.tryfolio.engine.IpoSperrfristen.Eintrag>?>(null) }
     var sperrGeladen by remember { mutableStateOf(false) }
     val sperrOffen = pager.settledPage == IpoReiter.SPERRFRISTEN.ordinal
@@ -517,7 +517,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     }
     val listen = remember { IpoReiter.entries.map { LazyListState() } }
     val scope = rememberCoroutineScope()
-    // Hat der Nutzer vor dem Laden getippt oder gewischt, bleibt seine Seite stehen
+    // If the user tapped or swiped before loading, their page stays
     var nutzerVorLaden by remember { mutableStateOf(false) }
     val geladenJetzt by rememberUpdatedState(geladen)
     LaunchedEffect(pager) {
@@ -533,7 +533,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
             }
         }
     }
-    // Steht der Startreiter fest, gilt jede ruhende Seite als Wahl des Nutzers
+    // Once the start tab is fixed, every resting page counts as the user's choice
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { if (geladenJetzt && reiterWahl != null) reiterWahl = it }
     }
@@ -552,7 +552,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
             titel = { i ->
                 val r = IpoReiter.entries[i]
                 val n = if (r == IpoReiter.BEKANNT) geplant.size + ipos.abgeschlossen.size else gruppen[r].orEmpty().size
-                // Ohne Kalender keine Zahl: „0“ hiesse, es gaebe keine Boersengaenge
+                // Without a calendar no number: „0“ would mean there are no IPOs
                 val zahl = if (r == IpoReiter.SPERRFRISTEN) (if (sperrGeladen) "  " + sperrfristen.orEmpty().size else "")
                 else if (r == IpoReiter.UEBERSICHT || (r != IpoReiter.BEKANNT && (!geladen || ohneKalender))) "" else "  $n"
                 S.ipoReiter(i) + zahl
@@ -577,7 +577,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
 
     auswahl?.let { a ->
         val kurs = a.symbol?.let { quotes[it] }?.takeIf { it.nativeCurrency.equals("USD", true) }
-        // Nach dem geoeffneten Papier steht das Blatt wieder da
+        // After the opened security the sheet is there again
         WiederkehrBlatt("ipo-" + a.deal) { w -> IpoDetail(state, a, katalogText[a.deal], mitKontakt, kurs, aktuell, ersterTag, onOpen = { w.verlassen(); onOpen(it) }) { auswahl = null } }
     }
 
@@ -597,7 +597,7 @@ fun IposPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     }
 }
 
-// Eine Seite der Boersengaenge: Einleitung, dann der Inhalt des Reiters mit eigener Liste.
+// A page of the IPOs: introduction, then the tab's content with its own list.
 @Composable
 private fun IpoReiterSeite(
     r: IpoReiter, liste: LazyListState, geladen: Boolean, ohneKalender: Boolean,
@@ -607,9 +607,9 @@ private fun IpoReiterSeite(
     onAngebot: (IpoKalender.Angebot) -> Unit, onKatalog: (Catalog.IpoUpcoming) -> Unit, onOpen: (String) -> Unit,
 ) {
     val uri = appLinks()
-    // Mehr als acht Zeilen: die ersten stehen da, der Rest ist eingeklappt mit Zusammenfassung (Zustand je Reiter gemerkt)
+    // More than eight rows: the first are shown, the rest is collapsed with a summary (state memoized per tab)
     var restOffen by rememberSaveable(r.name) { mutableStateOf(false) }
-    // [0812] Filter nach Dealgroesse und Typ; der Rest nach acht Zeilen gilt fuer die gefilterte Liste
+    // [0812] Filter by deal size and type; the rest after eight rows applies to the filtered list
     var ipoGroesse by rememberSaveable { mutableStateOf(app.tryfolio.engine.ListenAuswahl.Groesse.ALLE) }
     var ipoTyp by rememberSaveable { mutableStateOf(app.tryfolio.engine.ListenAuswahl.Typ.ALLE) }
     val gefiltert = remember(gruppe, ipoGroesse, ipoTyp) { app.tryfolio.engine.ListenAuswahl.ipos(gruppe, ipoGroesse, ipoTyp) }
@@ -712,9 +712,9 @@ private fun IpoReiterSeite(
     }
 }
 
-// Drei Schritte nebeneinander: Eingereicht, Preis fest, Handel. Erreichte Schritte gefuellt, das Datum steht beim
-// Schritt, zu dem es gehoert, darunter der Abstand zu heute. Zurueckgezogen: der zweite Schritt in Rot, der dritte
-// bleibt offen.
+// Three steps side by side: filed, price set, trading. Reached steps filled, the date is at the
+// step it belongs to, below it the distance to today. Withdrawn: the second step in red, the third
+// stays open.
 @Composable
 private fun IpoZeitleiste(zl: IpoBewertung.Zeitleiste, tag: Long?, heute: Long, modifier: Modifier = Modifier) {
     val voll = MaterialTheme.colorScheme.onSurface
@@ -756,12 +756,12 @@ private fun IpoZeitleiste(zl: IpoBewertung.Zeitleiste, tag: Long?, heute: Long, 
     }
 }
 
-// Detailblatt eines Angebots, aufgebaut wie die Seite eines Wertpapiers: Kopf mit Logo, Name und grossem Wert, nach der
-// Erstnotiz der Kursverlauf mit der Linie des Ausgabepreises, dann Zeitleiste, Eckdaten, Groesse gegen die anderen
-// Angebote (alle) und der erste Handelstag der juengsten Boersengaenge (ersterTag je Angebot, von der Liste berechnet);
-// danach die Texte. Prospekte nur mit Kontaktadresse: CIK aus der Kuerzelliste der SEC oder ueber den Namen aus dem
-// Tagesindex der letzten Tage; sonst ein Link auf die Volltextsuche der SEC. kurs: Kurs in Dollar nach der Erstnotiz,
-// sonst null.
+// Detail sheet of an offering, built like a security page: header with logo, name and large value, after the
+// first listing the price history with the issue price line, then timeline, key data, size against the other
+// offerings (all) and the first trading day of the most recent IPOs (ersterTag per offering, calculated by the list);
+// after that the texts. Prospectuses only with a contact address: CIK from the SEC's ticker list or via the name from the
+// daily index of the last days; otherwise a link to the SEC's full-text search. kurs: price in dollars after the first listing,
+// otherwise null.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IpoDetail(
@@ -781,9 +781,9 @@ private fun IpoDetail(
     }
     var doks by remember(a.deal) { mutableStateOf<List<IpoKalender.Dokument>?>(null) }
     LaunchedEffect(cik, mitKontakt) { val c = cik; if (c != null && mitKontakt) doks = runCatching { state.ipoDokumente(c) }.getOrNull() }
-    // Juengster Bericht der Presse zu einem anstehenden oder eingereichten Angebot
+    // Latest press report on an upcoming or filed offering
     var bericht by remember(a.deal) { mutableStateOf<LaenderZusatz.Meldung?>(null) }
-    // Der Bericht kommt von Google News: ohne Zustimmung steht der Hinweis mit Schalter, mit ihr laedt der Bericht gleich nach (0.89)
+    // The report comes from Google News: without consent there is the notice with a switch, with it the report loads right after (0.89)
     val berichtArt = a.status == IpoKalender.Status.ANGEKUENDIGT || a.status == IpoKalender.Status.EINGEREICHT
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     val googleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { ausWahl.size }
@@ -792,7 +792,7 @@ private fun IpoDetail(
     }
     var netz by remember(a.deal) { mutableStateOf<app.tryfolio.market.Ersatzabrufe.Netz?>(null) }
     LaunchedEffect(a.deal) { netz = state.netzErwaehnungen(a.name) }
-    // Tageskurse seit der Erstnotiz
+    // Daily prices since the first listing
     var verlauf by remember(a.deal) { mutableStateOf<List<Candle>>(emptyList()) }
     LaunchedEffect(a.symbol) {
         val s = a.symbol
@@ -801,7 +801,7 @@ private fun IpoDetail(
     val kerzen = remember(verlauf, a.tag) { IpoBlatt.kerzenAb(verlauf, a.tag) }
     var scrub by remember(a.deal) { mutableStateOf<Candle?>(null) }
     val newsStand by state.news.stand.collectAsStateWithLifecycle()
-    // Schlagzeilen der App mit dem ersten Wort des Namens (mindestens vier Buchstaben, sonst zu viele Zufallstreffer)
+    // The app's headlines with the first word of the name (at least four letters, otherwise too many chance hits)
     val wort = remember(a.name) { GleicheFirma.stamm(a.name).split(' ').firstOrNull()?.takeIf { it.length >= 4 } }
     val schlagzeilen = remember(newsStand.eintraege, wort) {
         if (wort == null) emptyList() else {
@@ -809,7 +809,7 @@ private fun IpoDetail(
             Rss.drittel(newsStand.eintraege.filter { m.containsMatchIn(it.titel) }.distinctBy { it.titel }.take(5))
         }
     }
-    // Der Bericht steht als erste Schlagzeile, nicht unter dem Kopf
+    // The report is the first headline, not below the header
     val nachrichten = remember(bericht, schlagzeilen) {
         val b = bericht?.let { m -> Rss.Eintrag(titel = m.titel, link = m.link, zeit = m.zeit, herausgeber = m.quelle, quelle = "Google News") }
         listOfNotNull(b) + schlagzeilen.filter { it.titel != b?.titel }
@@ -828,11 +828,11 @@ private fun IpoDetail(
     val mitVergleich = a.status != IpoKalender.Status.ZURUECK
     val groesse = remember(a, alle) { if (mitVergleich) IpoBlatt.groesse(a, alle) else null }
     val ersteTage = remember(a, alle, ersterTag) { if (mitVergleich) IpoBlatt.ersteTage(a, alle, ersterTag) else null }
-    // Kurs anderer Boersengaenge derselben Art nach dem Start
+    // Price of other IPOs of the same type after the start
     var fristen by remember(a.deal) { mutableStateOf<List<IpoBlatt.Frist>>(emptyList()) }
     LaunchedEffect(a.deal, mitVergleich) { if (mitVergleich) fristen = ohneAbbruch { state.ipoVerlauf(a.spac) }.getOrDefault(emptyList()) }
     val forschung = mitVergleich && !a.spac
-    // Anteilseigner, Banken und Sperrfrist aus dem Prospekt
+    // Shareholders, banks and lock-up from the prospectus
     var prospekt by remember(a.deal) { mutableStateOf<IpoProspekt.Auszug?>(null) }
     LaunchedEffect(doks, mitKontakt) { val d = doks; if (d != null && mitKontakt) prospekt = ohneAbbruch { state.ipoProspekt(d) }.getOrNull() }
     var halterOffen by rememberSaveable(a.deal) { mutableStateOf(false) }
@@ -846,7 +846,7 @@ private fun IpoDetail(
     ) {
         LazyColumn(Modifier.fillMaxWidth()) {
             item(key = "kopf", contentType = "kopf") {
-                // Der Wert am Fadenkreuz wird erst hier gelesen: Beim Ziehen entsteht nur dieser Kopf neu.
+                // The value at the crosshair is only read here: while dragging only this header is rebuilt.
                 val gewaehlt = scrub
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -886,10 +886,10 @@ private fun IpoDetail(
                     }
                 }
             }
-            // Kursverlauf seit der Erstnotiz mit der Linie des Ausgabepreises
+            // Price history since the first listing with the issue price line
             if (gestartet && kurs != null && kerzen.size >= 2) item(key = "chart", contentType = "chart") {
-                // Der Ausgabepreis steht als gepunktete Linie (Bezug) und im Satz "seit Ausgabe zu ..." darueber; ein zweites Etikett
-                // im Diagramm lag auf dem Tiefstwert
+                // The issue price is shown as a dotted line (reference) and in the sentence "seit Ausgabe zu ..." (since issue at ...) above; a second label
+                // in the chart lay on the lowest value
                 val linien = remember { emptyList<KursLinie>() }
                 Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(210.dp)) {
                     PriceChart(
@@ -911,7 +911,7 @@ private fun IpoDetail(
                 a.aktien?.let { item { KeyValueRow(S.ipoAktien, Fmt.compact(it.toDouble()).replace(' ', ' ')) } }
                 a.volumen?.let { item { KeyValueRow(if (IpoUebersicht.platzhalter(a)) S.ipoVolumenProspekt else S.ipoVolumen, ipoDollar(it)) } }
                 sperrfrist?.let { tage ->
-                    // Die Frist laeuft ab dem Prospekt, also ab der Preisfestsetzung
+                    // The period runs from the prospectus, i.e. from the pricing
                     val bis = a.tag?.takeIf { gestartet }?.let { ipoText("sperrfrist.bis", ipoDatum(it + tage)) }
                     item { KeyValueRow(ipoText("sperrfrist"), ipoText("sperrfrist.tage", Fmt.num(tage.toDouble(), 0)), hint = bis) }
                 }
@@ -926,7 +926,7 @@ private fun IpoDetail(
             }
             prospekt?.eigner?.let { e ->
                 val groesster = e.halter.first().anteil
-                // Fehlen nur ein oder zwei Zeilen, stehen alle da
+                // If only one or two rows would be missing, all are shown
                 val sichtbar = if (e.halter.size <= IpoProspekt.HALTER_OFFEN + 2) e.halter else e.halter.take(IpoProspekt.HALTER_OFFEN)
                 val rest = e.halter.drop(sichtbar.size)
                 item { SectionHeader(ipoText("eigner.titel")) }
@@ -986,7 +986,7 @@ private fun IpoDetail(
                         style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 8.dp),
                     )
                 }
-                // Langfristig aus der Forschung (ohne Mantelgesellschaften)
+                // Long term from research (without shell companies)
                 if (forschung) {
                     item(key = "frist-forschung", contentType = "frist") {
                         val f = IpoForschung.dreiJahre
@@ -1009,7 +1009,7 @@ private fun IpoDetail(
                     IpoBewertung.Merkmal.GROESSE -> p.wert?.let(::ipoDollar)
                     IpoBewertung.Merkmal.SPAC -> null
                 }
-                // Ampel mit kurzer Beschriftung, die Erklaerung steht hinter dem Info-Symbol
+                // Traffic light with a short label, the explanation is behind the info icon
                 var erklaerung by rememberBlattOffen("Discover:erklaerung#1")
                 Row(
                     Modifier.fillMaxWidth().clickable { erklaerung = true }.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -1028,7 +1028,7 @@ private fun IpoDetail(
                 item { Text(S.ipoBranche(b.ordinal), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp)) }
                 item { Box(Modifier.padding(top = 4.dp)) { Text(S.ipoBrancheText(b.ordinal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp)) } }
             }
-            // Kennt der Kalender schon einen Termin, entfällt der Satzteil des Katalogs zum geplanten Zeitraum (874)
+            // If the calendar already knows a date, the catalogue's phrase on the planned period is dropped (874)
             val eigen = katalog?.let { if (de) it.textDe else it.textEn }?.takeIf { it.isNotBlank() }
                 ?.let { t -> if (a.tag != null && a.status == IpoKalender.Status.ANGEKUENDIGT) app.tryfolio.engine.Runde8aLogik.ohneTerminsatz(t) else t }
             if (eigen != null) {
@@ -1036,7 +1036,7 @@ private fun IpoDetail(
                 item { Text(eigen, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp)) }
             }
             item { SectionHeader(S.ipoDiskussion) }
-            // Hacker News nur bei KI- und Software-Firmen (5.97)
+            // Hacker News only for AI and software companies (5.97)
             netz?.hn?.takeIf { TrendsErklaerung.hackerNewsBeiIpo(branche) }?.let { hn ->
                 item { KeyValueRow("Hacker News", S.ersMastodonKurz(hn.woche)) }
             }
@@ -1101,22 +1101,22 @@ private fun IpoDetail(
     offeneNachricht?.let { NachrichtBlatt(state, it, onDismiss = { offeneNachricht = null }, onOpen = onOpen) }
 }
 
-// "2026-06-12" in der Schreibweise der Sprache.
+// "2026-06-12" in the language's notation.
 internal fun isoDate(iso: String): String? = runCatching {
     java.time.LocalDate.parse(iso).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 }.getOrNull()?.let { Fmt.date(it) }
 
-// Filterseite
+// Filter page
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val catalog = rememberCatalog()
     val lang = I18n.lang
-    // Anleihen: Angebot von heute aus den Zinskurven, ohne Katalog und ohne Boersenkurse
+    // Bonds: today's offer from the yield curves, without catalogue and without exchange prices
     val zins by state.anleihenZinsen.collectAsStateWithLifecycle()
     if (kind == DiscoverKind.BONDS) LaunchedEffect(Unit) { runCatching { state.zinskurven() } }
-    // Paare mit der Basiswaehrung der Anzeige stehen vorn (866)
+    // Pairs with the display's base currency are in front (866)
     val basisWaehrung = Fmt.basis
     val importStand by app.tryfolio.market.EigeneImporte.stand.collectAsStateWithLifecycle()
     val all = remember(catalog, kind, lang, zins, basisWaehrung, importStand) {
@@ -1129,12 +1129,12 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
     val dismiss = rememberSwipeDownDismiss(onBack)
     val listState = rememberLazyListState()
 
-    // Indizes, Rohstoffe, Waehrungen: Gruppen als Pillen, nur die mit Werten
+    // Indices, commodities, currencies: groups as pills, only those with securities
     val pillen = remember(kind, all) {
         pillenFilter(kind)?.let { (dim, optionen) -> dim to optionen.filter { o -> all.any { o in it.values(dim) } } }
     }
-    // Reihenfolge: meistgehandelt zuerst; ohne Kurse die Reihenfolge des Katalogs (bekannte Werte vorn). Die Listen der
-    // Indizes, Rohstoffe und Waehrungen sind schon nach Bekanntheit und Gruppe geordnet.
+    // Order: most traded first; without prices the order of the catalogue (well-known securities in front). The lists of
+    // indices, commodities and currencies are already ordered by prominence and group.
     val ordered = remember(all, quotes) {
         if (quotes.size < 10 || pillen != null) all
         else all.withIndex().sortedWith(compareByDescending<IndexedValue<DiscoverItem>> {
@@ -1146,7 +1146,7 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
         ordered.filter { filters.matches(it) && (q.isEmpty() || it.name.lowercase().contains(q) || it.symbol.lowercase().contains(q) || it.isin.lowercase().startsWith(q) || it.subtitle.lowercase().contains(q)) }
     }
 
-    // Indizes, Rohstoffe, Waehrungen: wischbare Pillen je Gruppe (0.80)
+    // Indices, commodities, currencies: swipeable pills per group (0.80)
     if (pillen != null) {
         GruppenFilterSeite(state, kind, all, quotes, catalog != null || kind == DiscoverKind.BONDS, pillen.first, pillen.second, query, { query = it }, onBack, onOpen)
         return
@@ -1155,7 +1155,7 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         LazyColumn(Modifier.fillMaxSize().sheetDismiss(dismiss) { !listState.canScrollBackward }, state = listState) {
             item { DiscoverTitle(if (kind == DiscoverKind.DERIVATIVES) S.derivatives else S.filterTitle, null, onBack) }
-            // Derivate hängen an einem Basiswert: die Zeilen sind Basiswerte (869)
+            // Derivatives depend on an underlying: the rows are underlyings (869)
             if (kind == DiscoverKind.DERIVATIVES) item(key = "derivate-hinweis") {
                 Text(app.tryfolio.i18n.Runde8aTexte.t("fl.derivate"), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1199,7 +1199,7 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
             item { Spacer(Modifier.height(120.dp)) }
         }
 
-        // Suchfeld unten, in Daumenreichweite: sucht innerhalb der gewaehlten Filter
+        // Search field at the bottom, within thumb reach: searches within the selected filters
         FilterSuchfeld(query, { query = it }, Modifier.align(Alignment.BottomCenter))
     }
 
@@ -1214,7 +1214,7 @@ fun FilterPage(state: AppState, kind: DiscoverKind, onBack: () -> Unit, onOpen: 
     }
 }
 
-// Suchfeld der Filterseiten, unten in Daumenreichweite.
+// Search field of the filter pages, at the bottom within thumb reach.
 @Composable
 private fun FilterSuchfeld(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(
@@ -1244,14 +1244,14 @@ private fun FilterSuchfeld(query: String, onQuery: (String) -> Unit, modifier: M
     }
 }
 
-// Indizes, Rohstoffe und Waehrungen (0.80): oben wischbare Pillen mit mitlaufender Pille wie im Copytrading, erst „Alle“,
-// dann je Gruppe (Region, Rohstoffgruppe, Paarart) eine Seite mit eigener Liste. Die Suche unten gilt fuer jede Seite.
+// Indices, commodities and currencies (0.80): swipeable pills at the top with a pill moving along as in copytrading, first „Alle“ (all),
+// then per group (region, commodity group, pair type) a page with its own list. The search at the bottom applies to every page.
 @Composable
 private fun GruppenFilterSeite(
     state: AppState, kind: DiscoverKind, alle: List<DiscoverItem>, quotes: Map<String, Quote>, geladen: Boolean,
     dim: FilterDim, gruppen: List<String>, query: String, onQuery: (String) -> Unit, onBack: () -> Unit, onOpen: (String) -> Unit,
 ) {
-    // Seite 0 ist „Alle“, danach die Gruppen in fester Reihenfolge
+    // Page 0 is „Alle“, after that the groups in a fixed order
     val seiten = remember(gruppen) { listOf("") + gruppen }
     var gemerkt by rememberSaveable { mutableIntStateOf(0) }
     val pager = rememberPagerState(initialPage = gemerkt.coerceIn(0, seiten.size - 1)) { seiten.size }
@@ -1291,10 +1291,10 @@ private fun GruppenFilterSeite(
                         val quote = quotes[it.symbol]
                         AssetRow(
                             state = state, trenner = zi > 0,
-                            // Auf einer Gruppenseite wiederholt die Unterzeile die Gruppe nicht in jeder Zeile
+                            // On a group page the subline does not repeat the group in every row
                             symbol = it.symbol, name = it.name, subtitle = it.subtitle.ifBlank { null }.takeUnless { dim == FilterDim.GROUP && g.isNotEmpty() },
                             change = quote?.changePct, changeText = quote?.let { qq -> Fmt.pct(abs(qq.changePct)) },
-                            // Ein Paar ohne Kurs der Quelle zeigt den Strich statt einer leeren Stelle (865)
+                            // A pair without a price from the source shows the dash instead of an empty spot (865)
                             rightPlain = if (quote == null && geladen && kind == DiscoverKind.CURRENCIES) "–" else null,
                             onClick = { onOpen(it.symbol) },
                         )
@@ -1307,7 +1307,7 @@ private fun GruppenFilterSeite(
     }
 }
 
-// Filterpille: ausgewaehlt hell mit dunkler Schrift, sonst dunkel; mit Pfeil, wenn sie ein Auswahlblatt oeffnet.
+// Filter pill: selected light with dark text, otherwise dark; with an arrow if it opens a selection sheet.
 @Composable
 internal fun FilterChipPill(label: String, selected: Boolean, dropdown: Boolean, onClick: () -> Unit) {
     val fg = auswahlChipSchrift(selected)
@@ -1323,7 +1323,7 @@ internal fun FilterChipPill(label: String, selected: Boolean, dropdown: Boolean,
     }
 }
 
-// Auswahlblatt einer Filterart: Liste mit Kaestchen, darueber die Trefferzahl, unten „Anwenden“.
+// Selection sheet of a filter kind: list with checkboxes, above it the hit count, at the bottom „Anwenden“ (apply).
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilterSheet(
@@ -1334,7 +1334,7 @@ private fun FilterSheet(
     onApply: (Set<String>) -> Unit,
 ) {
     var chosen by remember(dim) { mutableStateOf(filters.get(dim)) }
-    // Angeboten wird, was es unter den uebrigen Filtern gibt, alphabetisch nach der angezeigten Bezeichnung
+    // Offered is what exists under the other filters, alphabetically by the displayed label
     val others = filters.with(dim, emptySet())
     val base = remember(items, others) { items.filter { others.matches(it) } }
     val collator = remember(I18n.lang) { Collator.getInstance(I18n.locale) }
@@ -1349,7 +1349,7 @@ private fun FilterSheet(
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        // Der Knopf „Anwenden“ steht unter der Liste und deckt keine Zeile ab (863)
+        // The „Anwenden“ button is below the list and covers no row (863)
         Column(Modifier.fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 item {
@@ -1391,7 +1391,7 @@ private fun FilterSheet(
     }
 }
 
-// Zeichen vor einer Filteroption: Symbol der Branche oder Anlageklasse, Flagge des Landes, der Region oder des Index.
+// Sign in front of a filter option: icon of the industry or asset class, flag of the country, the region or the index.
 @Composable
 private fun OptionIcon(dim: FilterDim, key: String) {
     when (dim) {
@@ -1402,7 +1402,7 @@ private fun OptionIcon(dim: FilterDim, key: String) {
             Icon(if (dim == FilterDim.CLASS) classIcon(key) else industryIcon(key), null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(22.dp))
         }
         else -> {
-            // Flagge nur bei einem Land; Regionen und Indizes ohne Land bekommen das gezeichnete Globussymbol
+            // Flag only for a country; regions and indices without a country get the drawn globe symbol
             val flag: String? = when (dim) {
                 FilterDim.COUNTRY -> key.takeIf { flaggenCode(it) != null }
                 FilterDim.INDEX -> Catalog.indexCountry(key).let { if (it.isEmpty() || flaggenCode(it) == null) null else it }
@@ -1417,13 +1417,13 @@ private fun OptionIcon(dim: FilterDim, key: String) {
             ) {
                 Icon(Icons.Filled.Public, null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(22.dp))
             } else
-            // Das Flaggenzeichen ist groesser als der Kreis, der eine runde Flagge aus der Mitte schneidet
+            // The flag character is larger than the circle that cuts a round flag from the middle
             LandFlaggeRund(flag, 40.dp)
         }
     }
 }
 
-// Flaggenzeichen aus dem Laendercode (zwei Regionalbuchstaben); ohne gueltigen Code null, dann steht das gezeichnete Globussymbol.
+// Flag character from the country code (two regional indicator letters); null without a valid code, then the drawn globe symbol is shown.
 fun flagOf(iso: String): String? {
     if (iso.length != 2 || !iso.all { it in 'A'..'Z' || it in 'a'..'z' }) return null
     val a = Character.toChars(0x1F1E6 + (iso[0].uppercaseChar() - 'A'))
@@ -1455,9 +1455,9 @@ private fun classIcon(key: String): ImageVector = when (key) {
     else -> Icons.Filled.MoreHoriz
 }
 
-// Gemeinsam
+// Common
 
-// Kopf einer Entdecken-Seite: Pfeil, grosser Titel, optional Einleitung.
+// Header of a discover page: arrow, large title, optionally an introduction.
 @Composable
 internal fun DiscoverTitle(title: String, intro: String?, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1474,7 +1474,7 @@ internal fun DiscoverTitle(title: String, intro: String?, onBack: () -> Unit) {
 
 private val FINNHUB_QUELLE = QuelleLink("Finnhub", "https://finnhub.io")
 
-// Leere Liste der Bewegungen: Ladeanzeige nur bis zur Frist, danach der Grund (kein Netz, Yahoo abgeschaltet)
+// Empty list of movers: loading indicator only until the deadline, after that the reason (no network, Yahoo switched off)
 @Composable
 private fun MoverLeer(state: AppState, laedt: Boolean, oeffnen: (String) -> Unit) {
     val frist = rememberLadeFrist(laedt)

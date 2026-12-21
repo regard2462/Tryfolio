@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Erfundene Beitraege.
+// Invented posts.
 class RedditTest {
 
     private val sap = Kandidat("SAP.DE", "SAP")
@@ -42,7 +42,7 @@ class RedditTest {
         assertTrue(RedditAuswertung.nennt("Mercedes-Benz nach den Zahlen", mercedes))
         assertTrue(RedditAuswertung.nennt("NVDA earnings morgen", nvidia))
         assertTrue(RedditAuswertung.nennt("Nvidia ist zu teuer", nvidia))
-        // Teilwoerter und gewoehnliche Woerter zaehlen nicht.
+        // Partial words and ordinary words do not count.
         assertFalse(RedditAuswertung.nennt("Rheinmetallaktie", rheinmetall))
         assertFalse(RedditAuswertung.nennt("Ich habe ALL in gesetzt", allstate))
         assertTrue(RedditAuswertung.nennt("\$ALL nach Zahlen", allstate))
@@ -78,7 +78,7 @@ class RedditTest {
         assertEquals(0, z[0].vorher)
         assertEquals(1, z[1].erwaehnungen)
         assertEquals(2, z[1].vorher)
-        // Reichen die Beitraege nicht zwei Tage zurueck, gibt es keinen Vorwert.
+        // If the posts do not reach back two days, there is no previous value.
         val kurz = RedditAuswertung.zaehlen(beitraege.take(3), listOf(sap, rheinmetall), JETZT)
         assertNull(kurz.first().vorher)
     }
@@ -103,12 +103,12 @@ class RedditTest {
         assertEquals(42, l[0].punkte)
         assertEquals(1_900_000_000_000L, l[0].zeit)
         assertEquals("https://www.reddit.com/r/wallstreetbetsGER/comments/a1/x/", l[0].link)
-        // Ohne Secret als installierte App, ohne Geraetekennung.
+        // Without secret as installed app, without device ID.
         assertEquals("https://oauth.reddit.com/grants/installed_client", anfragen[0].third!!.toMap()["grant_type"])
         assertEquals("DO_NOT_TRACK_THIS_DEVICE", anfragen[0].third!!.toMap()["device_id"])
         assertTrue(anfragen[0].second["Authorization"]!!.startsWith("Basic "))
         assertEquals("bearer t0k", anfragen[1].second["Authorization"])
-        // Der Zugangsschluessel wird wiederverwendet.
+        // The access key is reused.
         api.liste(url, "meine-id", "")
         assertEquals(1, anfragen.count { it.first == RedditApi.TOKEN })
         assertNull(api.meldung)
@@ -132,7 +132,7 @@ class RedditTest {
         assertEquals(listOf("grant_type" to "client_credentials"), RedditApi.anmeldeFormular("geheim"))
     }
 
-    // Laeuft bei jedem Blick eine Sekunde weiter, wegen des Mindestabstands zwischen Abrufen.
+    // Runs one second further at each look, because of the minimum interval between fetches.
     private fun uhr(): () -> Long { var t = JETZT; return { t += 1_000; t } }
 
     private companion object {

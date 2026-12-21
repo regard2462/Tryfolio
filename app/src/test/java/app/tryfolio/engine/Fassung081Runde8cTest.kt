@@ -11,11 +11,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 8c (Analytics, Werkzeuge, Aktienfinder): Texte beider Sprachen, Dividende und Eigenkapitalrendite bei Hinterlegungsscheinen,
-// eine Firma nur einmal im Aktienfinder, Raster mit tiefstem Wert, Cent-Rundung im Optionsrechner, Stillhalter ohne Geldkurs.
+// round 8c (Analytics, tools, stock finder): texts of both languages, dividend and return on equity for depositary receipts,
+// one company only once in the stock finder, grid with lowest value, cent rounding in the options calculator, writer without bid.
 class Fassung081Runde8cTest {
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texteHabenBeideSprachenUndKeineGedankenstriche() {
         assertEquals(Runde8cTexte.schluessel(true), Runde8cTexte.schluessel(false))
@@ -29,35 +29,35 @@ class Fassung081Runde8cTest {
         assertEquals("Aus 1.000 $ wurden real", Runde8cTexte.text(true, "lang.ende.kurz", "1.000 $"))
     }
 
-    // ------------------------------------------------------------ Aktienfinder: Dividende (1103)
+    // ------------------------------------------------------------ stock finder: dividend (1103)
 
     @Test fun dividendeNimmtFertigeRenditeUndVerwirftUnmoeglicheWerte() {
-        // SK hynix: Yahoo-Anteil 194,39 ergab 19.439 %, die fertige Rendite der Quelle ist 0,09 %
+        // SK hynix: Yahoo share 194.39 gave 19,439 %, the ready-made yield of the source is 0.09 %
         assertEquals(0.09, Runde8cLogik.dividendeProzent(194.39, 0.09)!!, 1e-9)
         assertNull(Runde8cLogik.dividendeProzent(194.39, null))
-        // Vale 0,5366 als Anteil waere 53,66 %: unplausibel, ohne fertige Rendite unbekannt, mit ihr 8,09 %
+        // Vale 0.5366 as share would be 53.66 %: implausible, unknown without ready-made yield, with it 8.09 %
         assertNull(Runde8cLogik.dividendeProzent(0.5366, null))
         assertEquals(8.09, Runde8cLogik.dividendeProzent(0.5366, 8.09)!!, 1e-9)
-        // gewoehnlicher Wert bleibt
+        // ordinary value stays
         assertEquals(3.2, Runde8cLogik.dividendeProzent(0.032, null)!!, 1e-9)
         assertEquals(0.0, Runde8cLogik.dividendeProzent(null, 0.0)!!, 1e-9)
         assertNull(Runde8cLogik.dividendeProzent(null, null))
         assertNull(Runde8cLogik.dividendeProzent(Double.NaN, Double.NaN))
     }
 
-    // ------------------------------------------------------------ Aktienfinder: Eigenkapitalrendite (1211)
+    // ------------------------------------------------------------ stock finder: return on equity (1211)
 
     @Test fun ekRenditeAusKennzahlenBeiAuslaendernBegrenzt() {
-        // HDFC Bank: Gewinn und Buchwert in anderer Waehrung als der Kurs ergaben 61,7 %
+        // HDFC Bank: earnings and book value in a different currency than the price gave 61.7 %
         assertNull(Runde8cLogik.ekRenditeAusKennzahlen(61.7, 100.0, "IN"))
         assertEquals(11.0, Runde8cLogik.ekRenditeAusKennzahlen(11.0, 100.0, "IN")!!, 1e-9)
-        // US-Werte mit hoher Rendite (Rueckkaeufe) bleiben
+        // US stocks with high return (buybacks) stay
         assertEquals(150.0, Runde8cLogik.ekRenditeAusKennzahlen(15.0, 10.0, "US")!!, 1e-9)
         assertNull(Runde8cLogik.ekRenditeAusKennzahlen(5.0, 0.0, "DE"))
         assertNull(Runde8cLogik.ekRenditeAusKennzahlen(null, 10.0, "DE"))
     }
 
-    // ------------------------------------------------------------ Aktienfinder: eine Firma (1110)
+    // ------------------------------------------------------------ stock finder: one company (1110)
 
     @Test fun einFirmaMitHeimatUndUsKuerzelStehtEinmalDa() {
         val liste = listOf(
@@ -65,34 +65,34 @@ class Fassung081Runde8cTest {
             Catalog.Stock(s = "000660.KS", n = "SK Hynix", c = "KR"),
             Catalog.Stock(s = "SKHY", n = "SK hynix", c = "KR"),
         )
-        // beide haben Daten: die Heimatnotierung bleibt
+        // both have data: the home listing stays
         assertEquals(listOf("AAPL", "000660.KS"), Runde8cLogik.einzelneFirmen(liste) { true }.map { it.s })
-        // nur die US-Notierung hat Daten: sie bleibt
+        // only the US listing has data: it stays
         assertEquals(listOf("AAPL", "SKHY"), Runde8cLogik.einzelneFirmen(liste) { it != "000660.KS" }.map { it.s })
-        // zwei US-Werte mit gleichem Namen und ohne Heimatkuerzel bleiben beide
+        // two US stocks with the same name and without home ticker both stay
         val zwei = listOf(Catalog.Stock(s = "GOOGL", n = "Alphabet Class A", c = "US"), Catalog.Stock(s = "GOOG", n = "Alphabet Class C", c = "US"))
         assertEquals(2, Runde8cLogik.einzelneFirmen(zwei) { true }.size)
     }
 
-    // ------------------------------------------------------------ Raster (1307)
+    // ------------------------------------------------------------ grid (1307)
 
     @Test fun rasterMinBehaeltDenTiefstenWert() {
         val reihe = listOf(0L to 0.0, 10L to -0.1, 11L to -0.336, 12L to -0.2, 40L to -0.05, 100L to 0.0)
         val min = Runde8cLogik.rasterMin(reihe, 0L, 100L, 5)
         assertEquals(5, min.size)
         assertEquals(-0.336, min.min(), 1e-9)
-        // die einfache Rasterung verliert den tiefsten Stand zwischen zwei Rasterpunkten
+        // simple gridding loses the lowest level between two grid points
         val punkt = (0 until 5).map { i -> val t = 100L * i / 4; reihe.last { it.first <= t }.second }
         assertTrue(punkt.min() > -0.336)
     }
 
-    // ------------------------------------------------------------ Anzeige: Stellen, Punkte, Euro-Text
+    // ------------------------------------------------------------ display: places, dots, euro text
 
     @Test fun betraegeUndPunkteWerdenAngezeigtWieSieZaehlen() {
         assertEquals(2, Runde8cLogik.stellenFuerBetrag(3.29))
         assertEquals(0, Runde8cLogik.stellenFuerBetrag(3.0))
         assertEquals(0, Runde8cLogik.stellenFuerBetrag(16.0004))
-        // Mindestpunktzahl 70 laesst die angezeigte 70 (69,6) durch
+        // minimum score 70 lets the displayed 70 (69.6) through
         assertTrue(Runde8cLogik.punkteAngezeigt(69.6) >= 70.0)
         assertTrue(Runde8cLogik.punkteAngezeigt(69.4) < 70.0)
         val t = "Start mit 10.000 €, 0,10 % Spread, 1 € je Order. Tageskurse in Euro, Ausschüttungen"
@@ -103,7 +103,7 @@ class Fassung081Runde8cTest {
         assertTrue(Runde8cLogik.euroBetraege("Start with €10,000, €1 per order", "$10,965", "$1.10").contains("$1.10 per order"))
     }
 
-    // ------------------------------------------------------------ Optionsrechner: Cent und Stillhalter
+    // ------------------------------------------------------------ options calculator: cents and writers
 
     @Test fun centRundetPositivUndNegativGleich() {
         assertEquals(1277.5, Optionsrechner.cent(1277.495), 1e-9)
@@ -135,7 +135,7 @@ class Fassung081Runde8cTest {
         assertEquals(1.4, e.put!!.praemie, 1e-9)
     }
 
-    // ------------------------------------------------------------ Namen und Farben
+    // ------------------------------------------------------------ names and colors
 
     @Test fun vorlageHeisstNichtMehrWelt7030() {
         val s = Strategien.finde("siebzigdreissig")!!

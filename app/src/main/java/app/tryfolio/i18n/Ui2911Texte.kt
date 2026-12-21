@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Oberflächen-Nacharbeit vom 29.11.2026 (UI-16 bis UI-36). Ein Schlüssel je Text, Platzhalter {0}, {1}.
+// Texts of the UI rework of 29.11.2026 (UI-16 to UI-36). One key per text, placeholders {0}, {1}.
 internal object Ui2911Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

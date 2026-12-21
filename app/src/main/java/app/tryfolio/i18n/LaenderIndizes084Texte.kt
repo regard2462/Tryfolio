@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// [0.84] Zweisprachige Texte fuer die Laenderzeilen aus WIPO (Global Innovation Index) und Damodaran (Laenderrisikopraemie).
+// [0.84] Bilingual texts for the country lines from WIPO (Global Innovation Index) and Damodaran (country risk premium).
 internal object LaenderIndizes084Texte {
 
     fun text(deutsch: Boolean, schluessel: String, vararg werte: String): String {

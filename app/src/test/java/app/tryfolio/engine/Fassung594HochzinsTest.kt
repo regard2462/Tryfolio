@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Hochzins-Spread als Fruehwarnzeichen (5.94): ICE-BofA-Reihe von FRED, Ampel nach Hoehe und Anstieg ueber das Jahrestief.
+// High-yield spread as an early warning sign (5.94): ICE BofA series from FRED, traffic light by level and rise above the year's low.
 class Fassung594HochzinsTest {
 
     private val tag = 86_400_000L

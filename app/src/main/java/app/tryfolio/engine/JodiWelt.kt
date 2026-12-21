@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Rohoel und Erdgas je Land und Monat: Foerderung und Lager am Monatsende aus der JODI World Database (Joint Organisations
-// Data Initiative). Das Geraet laedt sie bei der Quelle und speichert sie als Datei dieser Schnittstelle (market/JodiAbruf.kt).
-// Oel: Foerderung in Tausend Barrel am Tag, Lager in Tausend Barrel; Erdgas: Foerderung und Lager in Milliarden Kubikmetern je
-// Monat bzw. am Monatsende.
+// Crude oil and natural gas per country and month: production and stocks at month end from the JODI World Database (Joint Organisations
+// Data Initiative). The device loads them from the source and saves them as a file of this interface (market/JodiAbruf.kt).
+// Oil: production in thousand barrels per day, stocks in thousand barrels; natural gas: production and stocks in billion cubic metres per
+// month or at month end.
 object JodiWelt {
 
     const val OEL_SEITE = "https://www.jodidata.org/oil/"
     const val GAS_SEITE = "https://www.jodidata.org/gas/"
 
-    // f: Foerderung, l: Lager am Monatsende; Luecken als null; eine Zahl je Monat von ab bis ist
+    // f: production, l: stocks at month end; gaps as null; one number per month from ab to bis ist
     @Serializable
     class Land(val c: String, val en: String, val de: String = "", val f: List<Double?> = emptyList(), val l: List<Double?> = emptyList()) {
         fun name(deutsch: Boolean) = if (deutsch && de.isNotEmpty()) de else en
@@ -30,7 +30,7 @@ object JodiWelt {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Datei lesen; null, wenn sie nicht passt (Monate fehlen, Reihen anders lang als die Monate)
+    // Read the file; null if it does not fit (months missing, series of a different length than the months)
     fun lesen(text: String): Datei? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
         if (Alter.tag(d.stand) == null) return null
@@ -52,12 +52,12 @@ object JodiWelt {
         val aenderung: Double? get() = vorjahr?.takeIf { it > 0 }?.let { (wert / it - 1) * 100 }
     }
 
-    // Rangfolge im juengsten Monat, in dem mindestens "mindestens" Laender einen Wert haben (oder alle, wenn es weniger gibt).
-    // monat: Monat als Zahl (Jahr * 12 + Monat - 1); summe: Summe aller Laender in diesem Monat.
+    // Ranking in the most recent month in which at least "mindestens" countries have a value (or all, if there are fewer).
+    // monat: month as a number (year * 12 + month - 1); summe: sum of all countries in this month.
     class Rang(val monat: Int, val summe: Double, val eintraege: List<Eintrag>) {
         fun spitze(n: Int): Double = eintraege.take(n).sumOf { it.anteil }
 
-        // Laender nach den ersten n: Kopfzahl (alle Eintraege) = n + weitere(n).size, die Zeile "Weitere" nennt nur diese
+        // Countries after the first n: header count (all entries) = n + weitere(n).size, the row "Weitere" (more) names only these
         fun weitere(n: Int): List<Eintrag> = eintraege.drop(n)
     }
 
@@ -73,8 +73,8 @@ object JodiWelt {
         return Rang(d.abMonat + i, summe, liste)
     }
 
-    // Summe der Laender gegen den Wert zwoelf Monate davor: nur Laender, die in beiden Monaten melden, damit ein neu
-    // meldendes Land die Aenderung nicht verzerrt. Ergebnis: (Summe jetzt, Summe vor einem Jahr, Aenderung in Prozent).
+    // Sum of the countries against the value twelve months before: only countries that report in both months, so that a newly
+    // reporting country does not distort the change. Result: (sum now, sum a year ago, change in percent).
     class Summe(val jetzt: Double, val vorjahr: Double, val laender: Int) {
         val aenderung: Double get() = (jetzt / vorjahr - 1) * 100
     }

@@ -8,25 +8,25 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-// [0.78] Schuldentragfaehigkeit im Laenderblatt: vier Blicke auf die Last der Staatsschulden.
-//   SCHULDEN_EINNAHMEN   Staatsschulden in Prozent der Staatseinnahmen eines Jahres
-//   ZINS_EINNAHMEN       Zinsausgaben in Prozent der Einnahmen
-//   ZINS_WACHSTUM        Zins auf die Schulden (Zinsausgaben durch Schulden) minus nominales Wachstum, in Prozentpunkten
-//   RESERVEN             Waehrungsreserven in Prozent der Staatsschulden
-//   KURZFRISTIG          kurzfristige Auslandsschulden in Prozent der Reserven (nur wo die Weltbank sie fuehrt)
-// Einnahmen, Zinsausgaben, Wachstum und Reserven kommen aus der gebuendelten Datei (Weltbank, Zentralstaat), die
-// Schuldenquote aus den Wirtschaftsdaten des Blatts (IWF, Gesamtstaat). In Bundesstaaten faellt das Verhaeltnis von Schulden
-// zu Einnahmen dadurch hoeher aus, als es fuer den Gesamtstaat waere.
-// Ampel: Zins gegen Wachstum nach dem Vorzeichen (liegt der Zins ueber dem Wachstum, steigt die Schuldenquote ohne
-// Ueberschuss im Haushalt). Kurzfristige Auslandsschulden ueber den Reserven sind rot (Regel von Guidotti und Greenspan).
-// Die uebrigen Kennzahlen haben keine belegte Schwelle; ihre Ampel zeigt das Drittel im Vergleich aller Laender.
+// [0.78] Debt sustainability in the country sheet: four views on the burden of government debt.
+//   SCHULDEN_EINNAHMEN   government debt in percent of one year's government revenue
+//   ZINS_EINNAHMEN       interest expenditure in percent of revenue
+//   ZINS_WACHSTUM        interest on the debt (interest expenditure divided by debt) minus nominal growth, in percentage points
+//   RESERVEN             foreign exchange reserves in percent of government debt
+//   KURZFRISTIG          short-term external debt in percent of reserves (only where the World Bank carries it)
+// Revenue, interest expenditure, growth and reserves come from the bundled file (World Bank, central government), the
+// debt ratio from the sheet's economic data (IMF, general government). In federal states the ratio of debt
+// to revenue therefore turns out higher than it would be for general government.
+// Traffic light: interest against growth by the sign (if interest is above growth, the debt ratio rises without
+// a budget surplus). Short-term external debt above reserves is red (Guidotti-Greenspan rule).
+// The other metrics have no established threshold; their traffic light shows the third in comparison with all countries.
 object Schuldenlast {
     const val DATEI = "globus/schulden.json"
 
     class Wert(val jahr: Int, val wert: Double)
 
-    // Alle Groessen in Prozent: einnahmen und reserven des BIP, zinsen der Einnahmen, wachstum zum Vorjahr,
-    // kurzfristig der Reserven.
+    // All quantities in percent: einnahmen and reserven of GDP, zinsen of revenue, wachstum against the previous year,
+    // kurzfristig of reserves.
     class Land(val einnahmen: Wert?, val zinsen: Wert?, val wachstum: Wert?, val reserven: Wert?, val kurzfristig: Wert?)
 
     class Datei(val stand: String, val laender: Map<String, Land>)
@@ -51,16 +51,16 @@ object Schuldenlast {
 
     enum class Art { SCHULDEN_EINNAHMEN, ZINS_EINNAHMEN, ZINS_WACHSTUM, RESERVEN, KURZFRISTIG }
 
-    // a, b: die beiden Groessen hinter dem Wert (Schulden und Einnahmen in % des BIP; Zins und Wachstum in %; Reserven und
-    // Schulden in % des BIP), fuer die Erklaerung. jahr: Jahr der Weltbank-Werte.
+    // a, b: the two quantities behind the value (debt and revenue in % of GDP; interest and growth in %; reserves and
+    // debt in % of GDP), for the explanation. jahr: year of the World Bank values.
     class Kennzahl(val art: Art, val wert: Double, val jahr: Int, val a: Double? = null, val b: Double? = null, val ampel: Fruehwarnung.Ampel? = null)
 
-    // Guidotti-Greenspan: Reserven sollen die kurzfristigen Auslandsschulden decken
+    // Guidotti-Greenspan: reserves should cover short-term external debt
     const val SCHWELLE_KURZFRISTIG = 100.0
-    // Ab so vielen Laendern mit Wert wird nach Dritteln eingeteilt
+    // From this many countries with a value on they are divided into thirds
     const val MINDEST_VERGLEICH = 30
 
-    // Kennzahlen eines Landes ohne Vergleich. schulden: Schuldenquote in % des BIP fuer ein Jahr, null ohne Wert.
+    // Metrics of a country without comparison. schulden: debt ratio in % of GDP for a year, null without a value.
     fun rechnen(l: Land, schulden: (Int) -> Double?): List<Kennzahl> {
         val aus = ArrayList<Kennzahl>()
         val e = l.einnahmen
@@ -70,7 +70,7 @@ object Schuldenlast {
         val z = l.zinsen
         val w = l.wachstum
         if (e != null && z != null && w != null) {
-            // Zinsausgaben in % des BIP durch Schulden in % des BIP, beides im Jahr der Zinsausgaben
+            // Interest expenditure in % of GDP divided by debt in % of GDP, both in the year of the interest expenditure
             val sz = schulden(z.jahr)?.takeIf { it > 0 }
             if (sz != null) {
                 val zins = z.wert * e.wert / 100 / sz * 100
@@ -88,10 +88,10 @@ object Schuldenlast {
         return aus
     }
 
-    // Bei diesen Kennzahlen ist ein hoher Wert die groessere Last; bei den Reserven die kleinere.
+    // For these metrics a high value is the greater burden; for reserves the smaller one.
     private fun hochIstLast(a: Art) = a != Art.RESERVEN
 
-    // Ampel nach Dritteln: das Drittel der Laender mit der kleinsten Last gruen, das mittlere gelb, das mit der groessten rot.
+    // Traffic light by thirds: the third of countries with the smallest burden green, the middle one yellow, the one with the largest red.
     fun drittel(wert: Double, alle: List<Double>, hochIstLast: Boolean): Fruehwarnung.Ampel? {
         if (alle.size < MINDEST_VERGLEICH) return null
         val leichter = alle.count { if (hochIstLast) it < wert else it > wert }
@@ -103,8 +103,8 @@ object Schuldenlast {
         }
     }
 
-    // Kennzahlen aller Laender, die Kennzahlen ohne feste Schwelle mit der Ampel aus dem Vergleich.
-    // schulden: Schuldenquote eines Landes (alpha-3) in einem Jahr.
+    // Metrics of all countries, the metrics without a fixed threshold with the traffic light from the comparison.
+    // schulden: debt ratio of a country (alpha-3) in a year.
     fun tabelle(d: Datei, schulden: (String, Int) -> Double?): Map<String, List<Kennzahl>> {
         val roh = d.laender.mapValues { (a3, l) -> rechnen(l) { j -> schulden(a3, j) } }.filterValues { it.isNotEmpty() }
         val je = Art.entries.associateWith { a -> roh.values.mapNotNull { k -> k.firstOrNull { it.art == a }?.wert } }

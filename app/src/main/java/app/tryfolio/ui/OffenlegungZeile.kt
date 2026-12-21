@@ -12,12 +12,12 @@ import app.tryfolio.engine.ExportZeit
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.OffenlegungTexte
 
-// Kleine Zeile am Ende eines Abschnitts mit Modellwerten oder Beispielaufteilung: Ersteller, Fakt und Modellannahme,
-// Kursstand und Berechnung, Interessenkonflikte. kursMs: Zeitpunkt des Kursstands in ms (0 ohne Angabe), zone: Zeitzone der Anzeige.
+// Small line at the end of a section with model values or sample allocation: creator, fact and model assumption,
+// price date and calculation, conflicts of interest. kursMs: time of the price in ms (0 if not given), zone: time zone of the display.
 @Composable
 internal fun OffenlegungZeile(kursMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), jetzt: Long = 0L) {
     val de = I18n.lang == Lang.DE
-    // jetzt: Zeitpunkt der Berechnung in ms; 0 = LokaleJetzt, sonst die aktuelle Zeit
+    // jetzt: time of the calculation in ms; 0 = LokaleJetzt, otherwise the current time
     val lokal = LokaleJetzt.current
     val text = remember(kursMs, de, zone, jetzt, lokal) {
         val kurs = if (kursMs > 0L) OffenlegungTexte.text(de, "kursstand", ExportZeit.uhr(kursMs, zone, de)) else ""

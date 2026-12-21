@@ -9,58 +9,58 @@ import java.time.LocalDate
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Messung des Rueckblick-Tests (5.92): Rendite der bestbewerteten Aktien gegen MSCI World, S&P 500 und den Schnitt
-// des Universums, Rang-Korrelation (Spearman-IC) zwischen Punktzahl und spaeterer Rendite, Spannweite der Fuenftel,
-// monatliches Umschichten mit Kosten, Jahr fuer Jahr, und das fortlaufende Lernen der Gewichte (Walk-forward).
-// Die Zusammenfassung (nur Kennzahlen) liegt als assets/indikatoren/finder_rueckblick.json bei.
+// Measurement of the review test (5.92): return of the best-rated stocks against MSCI World, S&P 500 and the average
+// of the universe, rank correlation (Spearman IC) between score and later return, spread of the quintiles,
+// monthly rebalancing with costs, year by year, and the continuous learning of the weights (walk-forward).
+// The summary (metrics only) ships as assets/indikatoren/finder_rueckblick.json.
 object FinderRueckblickMessung {
 
-    // Horizonte in Monaten; 1 Monat fuer das monatliche Umschichten.
+    // horizons in months; 1 month for monthly rebalancing.
     val HORIZONTE = listOf(3, 6, 12)
 
-    // Kaufen und halten ohne Umschichten, Monate.
+    // buy and hold without rebalancing, months.
     val HALTEN = listOf(36, 60)
     const val MONAT = 1
     const val TOP = 20
     const val TOP_KLEIN = 10
 
-    // Mindestzahl an Werten fuer eine Rang-Korrelation; ein Bereich braucht mehr, weil oft Daten fehlen.
+    // minimum number of securities for a rank correlation; an area needs more because data are often missing.
     const val MIN_IC = 10
     const val MIN_BEREICH = 30
 
-    // Gelernt wird mit sechs Monaten, geprueft ab 2019 (Jahre davor nur zum Lernen).
+    // learning uses six months, checked from 2019 (earlier years only for learning).
     const val LERN_MONATE = 6
     const val PRUEF_AB = 2019
 
-    // Ein Bereich braucht so viele Stichtage mit Rang-Korrelation, sonst behaelt er sein Standardgewicht.
+    // an area needs this many reference dates with a rank correlation, otherwise it keeps its standard weight.
     const val MIN_LERN = 12
 
-    // Wie stark die Rang-Korrelation das Gewicht verschiebt: IC 0,05 hebt es um die Haelfte, -0,1 setzt es auf null.
+    // how strongly the rank correlation shifts the weight: IC 0.05 raises it by half, -0.1 sets it to zero.
     const val LERN_STAERKE = 10.0
 
-    // Kosten beim Umschichten: Spread fuer Aktien wie in der App (Trading.Spread), je ausgetauschtem Anteil einmal ganz.
+    // cost of rebalancing: spread for stocks as in the app (Trading.Spread), once in full per replaced share.
     val SPREAD_BPS = Trading.Spread().stockBps
 
-    // Ein Wert am Stichtag: Punkte je Bereich aus der Engine und die spaetere Rendite je Horizont (null = offen).
+    // a security on the reference date: points per area from the engine and the later return per horizon (null = open).
     data class Wert(
         val symbol: String, val bereiche: Map<Bereich, Double?>, val rendite: Map<Int, Double?>,
-        // Punkte je Kennzahl (Engine), fuer die Einzelmessung
+        // points per metric (engine), for the individual measurement
         val kennzahlen: Map<Aktienfinder.Kennzahl, Double> = emptyMap(),
-        // Branche laut Katalog (leer oder mit Fragezeichen: unbekannt), fuer die Streuung
+        // industry per catalog (empty or with question mark: unknown), for diversification
         val branche: String = "",
     )
 
-    // Ein Stichtag: bewertete Werte, Renditen der Vergleiche je Horizont und die Zahl der Mitglieder laut Liste
-    // (soll), von denen werte.size Kurse hatten.
+    // a reference date: assessed securities, returns of the comparisons per horizon and the number of members per list
+    // (soll), of which werte.size had prices.
     data class Stichtag(val tag: Long, val werte: List<Wert>, val msci: Map<Int, Double?>, val spx: Map<Int, Double?>, val soll: Int) {
         val jahr: Int get() = LocalDate.ofEpochDay(tag).year
     }
 
-    // ------------------------------------------------------------ Statistik
+    // ------------------------------------------------------------ Statistics
 
     fun mittel(x: List<Double>): Double? = if (x.isEmpty()) null else x.sum() / x.size
 
-    // Durchschnittliche Raenge (gleiche Werte teilen sich den Rang), ab 1.
+    // average ranks (equal values share the rank), from 1.
     fun raenge(x: List<Double>): DoubleArray {
         val idx = x.indices.sortedBy { x[it] }
         val r = DoubleArray(x.size)
@@ -75,7 +75,7 @@ object FinderRueckblickMessung {
         return r
     }
 
-    // Rang-Korrelation nach Spearman (Pearson der Raenge); null unter MIN_IC Paaren oder ohne Streuung.
+    // rank correlation per Spearman (Pearson of the ranks); null below MIN_IC pairs or without spread.
     fun spearman(a: List<Double>, b: List<Double>, min: Int = MIN_IC): Double? {
         if (a.size != b.size || a.size < min) return null
         val ra = raenge(a)
@@ -94,8 +94,8 @@ object FinderRueckblickMessung {
         return sab / sqrt(saa * sbb)
     }
 
-    // Mittel und Standardfehler nach Newey-West: ueberlappende Zeitraeume (zwoelf Monate Rendite, jeden Monat neu
-    // gemessen) haengen voneinander ab, lag Monate werden mit fallendem Gewicht beruecksichtigt.
+    // mean and standard error per Newey-West: overlapping periods (twelve months of return, measured anew every
+    // month) depend on each other, lag months are taken into account with decreasing weight.
     fun mittelUndFehler(x: List<Double>, lag: Int): Pair<Double, Double>? {
         val n = x.size
         if (n < 2) return null
@@ -106,39 +106,39 @@ object FinderRueckblickMessung {
         return m to sqrt(maxOf(v, 0.0) / n)
     }
 
-    // ------------------------------------------------------------ Kennzahlen je Stichtag
+    // ------------------------------------------------------------ Metrics per reference date
 
-    // Werte nach Gesamtpunktzahl (Engine, Aktienfinder.gesamt) absteigend, bei Gleichstand nach Symbol.
+    // securities by total score (engine, Aktienfinder.gesamt) descending, on a tie by symbol.
     fun sortiert(s: Stichtag, gewichte: Map<Bereich, Double>): List<Wert> =
         s.werte.map { it to Aktienfinder.gesamt(it.bereiche, gewichte) }
             .sortedWith(compareByDescending<Pair<Wert, Double>> { it.second }.thenBy { it.first.symbol }).map { it.first }
 
-    // Gleichgewichtete Rendite der besten n; null, solange der Horizont offen ist.
+    // equally weighted return of the best n; null as long as the horizon is open.
     fun topRendite(s: Stichtag, gewichte: Map<Bereich, Double>, n: Int, h: Int): Double? =
         mittel(sortiert(s, gewichte).take(n).mapNotNull { it.rendite[h] })
 
-    // Gleichgewichteter Schnitt aller bewerteten Werte.
+    // equally weighted average of all assessed securities.
     fun universum(s: Stichtag, h: Int): Double? = mittel(s.werte.mapNotNull { it.rendite[h] })
 
-    // Rang-Korrelation zwischen Gesamtpunktzahl und Rendite.
+    // rank correlation between total score and return.
     fun ic(s: Stichtag, gewichte: Map<Bereich, Double>, h: Int): Double? {
         val l = s.werte.mapNotNull { w -> w.rendite[h]?.let { Aktienfinder.gesamt(w.bereiche, gewichte) to it } }
         return spearman(l.map { it.first }, l.map { it.second })
     }
 
-    // Rang-Korrelation eines Bereichs, nur Werte mit Daten in diesem Bereich (mindestens MIN_BEREICH).
+    // rank correlation of an area, only securities with data in this area (at least MIN_BEREICH).
     fun bereichIc(s: Stichtag, b: Bereich, h: Int): Double? {
         val l = s.werte.mapNotNull { w -> val p = w.bereiche[b] ?: return@mapNotNull null; w.rendite[h]?.let { p to it } }
         return spearman(l.map { it.first }, l.map { it.second }, MIN_BEREICH)
     }
 
-    // Rang-Korrelation einer einzelnen Kennzahl, nur Werte mit Daten (mindestens MIN_BEREICH).
+    // rank correlation of a single metric, only securities with data (at least MIN_BEREICH).
     fun kennzahlIc(s: Stichtag, k: Aktienfinder.Kennzahl, h: Int): Double? {
         val l = s.werte.mapNotNull { w -> val p = w.kennzahlen[k] ?: return@mapNotNull null; w.rendite[h]?.let { p to it } }
         return spearman(l.map { it.first }, l.map { it.second }, MIN_BEREICH)
     }
 
-    // Bestes Fuenftel minus schlechtestes Fuenftel.
+    // best quintile minus worst quintile.
     fun spanne(s: Stichtag, gewichte: Map<Bereich, Double>, h: Int): Double? {
         val l = sortiert(s, gewichte).filter { it.rendite[h] != null }
         val f = l.size / 5
@@ -148,24 +148,24 @@ object FinderRueckblickMessung {
         return oben - unten
     }
 
-    // ------------------------------------------------------------ Zusammenfassung
+    // ------------------------------------------------------------ Summary
 
     @Serializable
     data class Horizont(
         val monate: Int, val stichtage: Int,
-        // Mittlere Rendite je Zeitraum (Anteil, 0,05 = 5 %)
+        // mean return per period (fraction, 0.05 = 5 %)
         val top10: Double, val top20: Double, val msci: Double, val spx: Double, val universum: Double,
-        // Mehrrendite der Top 20 gegen den MSCI World mit Standardfehler
+        // excess return of the top 20 against the MSCI World with standard error
         val mehr: Double, val mehrSe: Double,
-        // Anteil der Stichtage, an denen die Top 20 den MSCI World schlugen
+        // share of the reference dates on which the top 20 beat the MSCI World
         val treffer: Double,
         val ic: Double, val icSe: Double,
         val spanne: Double, val spanneSe: Double,
     )
 
-    // Kaufen und halten vom ersten Stichtag bis heute (5.93): Renditen sind Gesamtrenditen als Anteil, anzahl ist die
-    // Zahl der gekauften Werte mit Rendite. msci und spx stehen nicht in der Datei: die App rechnet sie aus den Kursreihen der
-    // Indizes (mitIndexReihen); null, solange die Reihen fehlen.
+    // buy and hold from the first reference date until today (5.93): returns are total returns as a fraction, anzahl is the
+    // number of securities bought that have a return. msci and spx are not in the file: the app computes them from the price series of the
+    // indices (mitIndexReihen); null as long as the series are missing.
     @Serializable
     data class HaltenHeute(
         val von: String, val bis: String, val jahre: Double,
@@ -176,7 +176,7 @@ object FinderRueckblickMessung {
     @Serializable
     data class BereichWert(val bereich: String, val monate: Int, val ic: Double, val se: Double, val stichtage: Int, val ab: String)
 
-    // msci und spx (verkettete Monatsrenditen der Indizes) stehen nicht in der Datei, nur im Speicher des Bauwerkzeugs.
+    // msci and spx (chained monthly returns of the indices) are not in the file, only in the memory of the build tool.
     @Serializable
     data class JahrWert(
         val jahr: Int, val monate: Int, val top20: Double, val top20Netto: Double,
@@ -186,13 +186,13 @@ object FinderRueckblickMessung {
     @Serializable
     data class Strategie(
         val monate: Int,
-        // Rendite pro Jahr (Anteil) bei monatlichem Umschichten
+        // return per year (fraction) with monthly rebalancing
         val top20: Double, val top20Netto: Double, val msci: Double, val spx: Double, val universum: Double,
-        // Mittlerer ausgetauschter Anteil je Monat und Kosten pro Jahr
+        // mean replaced share per month and costs per year
         val umschlag: Double, val kostenJahr: Double,
-        // Groesster Rueckstand gegen den MSCI World (Anteil) mit Beginn und Tiefpunkt
+        // largest shortfall against the MSCI World (fraction) with start and low point
         val rueckstand: Double, val rueckstandVon: String, val rueckstandBis: String,
-        // Groesster Verlust der Top 20 selbst
+        // largest loss of the top 20 itself
         val tiefstand: Double,
     )
 
@@ -201,15 +201,15 @@ object FinderRueckblickMessung {
         val monate: Int, val ab: Int, val stichtage: Int, val jahre: Int,
         val icStandard: Double, val icGelernt: Double, val icDiff: Double, val icDiffSe: Double,
         val mehrStandard: Double, val mehrGelernt: Double, val mehrDiff: Double, val mehrDiffSe: Double,
-        // Jahre, in denen die gelernten Gewichte bei IC und Mehrrendite vorne lagen
+        // years in which the learned weights were ahead in IC and excess return
         val jahreBesser: Int,
-        // Gelernte Gewichte aus allen Stichtagen bis zum Schluss und je Pruefjahr
+        // learned weights from all reference dates up to the end and per test year
         val gewichte: Map<String, Double>,
         val jeJahr: Map<Int, Map<String, Double>>,
         val klarBesser: Boolean,
     )
 
-    // Abdeckung eines Stichtags: Mitglieder laut Liste und davon bewertete Werte (mit Kurs am Stichtag).
+    // coverage of a reference date: members per list and of these the assessed securities (with price on the reference date).
     @Serializable
     data class Abdeckung(val tag: String, val mitglieder: Int, val gemessen: Int) {
         val anteil: Double get() = if (mitglieder > 0) (gemessen.toDouble() / mitglieder).coerceAtMost(1.0) else 0.0
@@ -221,48 +221,48 @@ object FinderRueckblickMessung {
         val von: String = "",
         val bis: String = "",
         val stichtage: Int = 0,
-        // Mittlere Zahl bewerteter Werte je Stichtag und mittlerer Anteil der Mitglieder ohne Kurse bei Yahoo
+        // mean number of assessed securities per reference date and mean share of members without prices at Yahoo
         val werte: Int = 0,
         val fehlend: Double = 0.0,
-        // Gepruefte Bereiche und ihre Gewichte im Test
+        // checked areas and their weights in the test
         val bereiche: List<String> = emptyList(),
         val gewichte: Map<String, Double> = emptyMap(),
-        // Anteil der Stichtage, an denen ein Bereich bei mindestens der Haelfte der Werte Daten hatte
+        // share of the reference dates on which an area had data for at least half of the securities
         val datenlage: Map<String, Double> = emptyMap(),
-        // Mit SEC-Abschluessen aus companyfacts.zip
+        // with SEC statements from companyfacts.zip
         val mitFakten: Boolean = false,
         val horizonte: List<Horizont> = emptyList(),
         val pruefzeit: List<Horizont> = emptyList(),
         val ics: List<BereichWert> = emptyList(),
-        // Einzelmessung der Kennzahlen des Kurstrends (JAHR, LINIE200, LINIE50, RSI)
+        // individual measurement of the price trend metrics (JAHR, LINIE200, LINIE50, RSI)
         val kennzahlen: List<BereichWert> = emptyList(),
         val jahre: List<JahrWert> = emptyList(),
         val strategie: Strategie? = null,
         val lernen: Lernen? = null,
-        // Kaufen und halten (5.93): gleiche Kennzahlen wie die Horizonte
+        // buy and hold (5.93): same metrics as the horizons
         val halten: List<Horizont> = emptyList(),
         val haltenHeute: HaltenHeute? = null,
-        // Abdeckung je Stichtag und Stand der Mitgliederliste (leer bei Dateien von vor der Liste)
+        // coverage per reference date and date of the member list (empty for files from before the list)
         val abdeckung: List<Abdeckung> = emptyList(),
         val mitgliederStand: String = "",
-        // Zufallsdepots aus denselben Werten und Monaten wie das monatliche Umschichten (0.78), null bei aelteren Dateien
+        // random portfolios from the same securities and months as the monthly rebalancing (0.78), null for older files
         val zufall: Zufallsdepots.Verteilung? = null,
-        // Universum der Messung: leer fuer den S&P 500, sonst etwa ndx100
+        // universe of the measurement: empty for the S&P 500, otherwise e.g. ndx100
         val universum: String = "",
-        // Krisen, Schwankung und Streuung (0.80), null bei aelteren Dateien
+        // crises, volatility and diversification (0.80), null for older files
         val risiko: FinderRisiko.Block? = null,
     ) {
         fun horizont(monate: Int): Horizont? = horizonte.firstOrNull { it.monate == monate }
 
-        // Mittlerer Anteil der damaligen Mitglieder, die gemessen wurden; null ohne Abdeckung je Stichtag.
+        // mean share of the then members that were measured; null without coverage per reference date.
         fun abdeckungSchnitt(): Double? = abdeckung.filter { it.mitglieder > 0 }.takeIf { it.isNotEmpty() }?.map { it.anteil }?.average()
 
-        // Dasselbe je Jahr, nach Jahr aufsteigend.
+        // the same per year, ascending by year.
         fun abdeckungJeJahr(): List<Pair<Int, Double>> =
             abdeckung.filter { it.mitglieder > 0 }.groupBy { it.tag.take(4).toInt() }.toSortedMap().map { (j, l) -> j to l.map { it.anteil }.average() }
 
-        // Entstand die Messung mit diesen Gewichten? Die Engine rechnet Gewichte anteilig, deshalb zaehlt das Verhaeltnis.
-        // Eine Datei ohne Gewichte (aelterer Stand) gilt als mit frueherer Gewichtung gemessen.
+        // was the measurement made with these weights? The engine computes weights proportionally, so the ratio counts.
+        // A file without weights (older version) counts as measured with an earlier weighting.
         fun passtZuGewichten(aktuell: Map<String, Double>): Boolean = gewichteGleich(gewichte, aktuell)
     }
 
@@ -281,7 +281,7 @@ object FinderRueckblickMessung {
 
     fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    // Kennzahlen je Horizont ueber die gegebenen Stichtage.
+    // metrics per horizon over the given reference dates.
     fun horizont(st: List<Stichtag>, gewichte: Map<Bereich, Double>, h: Int): Horizont? {
         data class Z(val t10: Double, val t20: Double, val msci: Double, val spx: Double, val uni: Double, val ic: Double?, val sp: Double?)
         val z = st.mapNotNull { s ->
@@ -302,22 +302,22 @@ object FinderRueckblickMessung {
         )
     }
 
-    // Rang-Korrelation eines Bereichs ueber die Stichtage; ab: erster Stichtag mit Werten.
+    // rank correlation of an area over the reference dates; ab: first reference date with values.
     fun bereichWert(st: List<Stichtag>, b: Bereich, h: Int): BereichWert? {
         val l = st.mapNotNull { s -> bereichIc(s, b, h)?.let { s.tag to it } }
         val (m, se) = mittelUndFehler(l.map { it.second }, h) ?: return null
         return BereichWert(b.name, h, m, se, l.size, FinderRueckblick.datum(l.first().first))
     }
 
-    // Wie bereichWert, fuer eine einzelne Kennzahl (bereich traegt ihren Namen).
+    // like bereichWert, for a single metric (bereich carries its name).
     fun kennzahlWert(st: List<Stichtag>, k: Aktienfinder.Kennzahl, h: Int): BereichWert? {
         val l = st.mapNotNull { s -> kennzahlIc(s, k, h)?.let { s.tag to it } }
         val (m, se) = mittelUndFehler(l.map { it.second }, h) ?: return null
         return BereichWert(k.name, h, m, se, l.size, FinderRueckblick.datum(l.first().first))
     }
 
-    // Monatliches Umschichten in die Top 20: Renditen je Monat brutto, netto (Spread auf den ausgetauschten Anteil) und
-    // die Vergleiche. Ergebnis je Stichtag mit der Rendite des Folgemonats.
+    // monthly rebalancing into the top 20: returns per month gross, net (spread on the replaced share) and
+    // the comparisons. Result per reference date with the return of the following month.
     data class Monat(val tag: Long, val top: Double, val netto: Double, val msci: Double, val spx: Double, val uni: Double, val umschlag: Double)
 
     fun monate(st: List<Stichtag>, gewichte: Map<Bereich, Double>): List<Monat> {
@@ -330,7 +330,7 @@ object FinderRueckblickMessung {
             val r = mittel(top.mapNotNull { it.rendite[MONAT] }) ?: continue
             val uni = universum(s, MONAT) ?: continue
             val neu = top.map { it.symbol }.toSet()
-            // Erster Monat: alles kaufen (halber Spread), danach nur Ausgetauschtes (ganzer Spread: verkaufen und kaufen)
+            // first month: buy everything (half spread), after that only what is replaced (full spread: sell and buy)
             val umschlag = vorher?.let { v -> neu.count { it !in v }.toDouble() / neu.size } ?: 1.0
             val kosten = if (vorher == null) SPREAD_BPS / 20_000.0 else umschlag * SPREAD_BPS / 10_000.0
             aus += Monat(s.tag, r, (1 + r) * (1 - kosten) - 1, msci, spx, uni, umschlag)
@@ -339,7 +339,7 @@ object FinderRueckblickMessung {
         return aus
     }
 
-    // Zufallsdepots: an denselben Stichtagen wie monate() je TOP zufaellige Werte des Stichtags, vor Kosten.
+    // random portfolios: on the same reference dates as monate(), TOP random securities of the date each, before costs.
     fun zufall(st: List<Stichtag>, gewichte: Map<Bereich, Double>, anzahl: Int = Zufallsdepots.ANZAHL): Zufallsdepots.Verteilung? {
         val m = monate(st, gewichte)
         val jeTag = st.associateBy { it.tag }
@@ -352,7 +352,7 @@ object FinderRueckblickMessung {
 
     fun strategie(m: List<Monat>): Strategie? {
         if (m.size < 12) return null
-        // Rueckstand: tiefster Stand des Verhaeltnisses Top 20 (netto) zu MSCI World unter seinem bisherigen Hoch
+        // shortfall: lowest level of the ratio top 20 (net) to MSCI World below its previous high
         var rel = 1.0
         var hoch = 1.0
         var hochTag = m.first().tag
@@ -380,7 +380,7 @@ object FinderRueckblickMessung {
         )
     }
 
-    // Jahr fuer Jahr: Monatsrenditen verkettet, ein Monat zaehlt zum Jahr, in dem er endet.
+    // year by year: monthly returns chained, a month counts toward the year in which it ends.
     fun jahre(m: List<Monat>): List<JahrWert> =
         m.groupBy { LocalDate.ofEpochDay(it.tag).plusMonths(1).year }.toSortedMap().map { (j, l) ->
             fun kette(f: (Monat) -> Double) = l.fold(1.0) { a, x -> a * (1 + f(x)) } - 1
@@ -389,9 +389,9 @@ object FinderRueckblickMessung {
 
     // ------------------------------------------------------------ Walk-forward
 
-    // Gewichte aus der Vergangenheit lernen: je geprueftem Bereich das Standardgewicht mal (1 + LERN_STAERKE * mittlere
-    // Rang-Korrelation), begrenzt auf 0 bis doppelt. Bereiche mit zu wenigen Stichtagen behalten ihr Gewicht. Die
-    // Summe der geprueften Gewichte bleibt gleich, die uebrigen Bereiche bleiben aussen vor.
+    // learn weights from the past: per checked area the standard weight times (1 + LERN_STAERKE * mean
+    // rank correlation), limited to 0 to double. Areas with too few reference dates keep their weight. The
+    // sum of the checked weights stays the same, the other areas are left out.
     fun gelernt(training: List<Stichtag>, standard: Map<Bereich, Double>, h: Int = LERN_MONATE): Map<Bereich, Double> {
         val roh = FinderRueckblick.IM_TEST.associateWith { b ->
             val ics = training.mapNotNull { bereichIc(it, b, h) }
@@ -404,9 +404,9 @@ object FinderRueckblickMessung {
         return Bereich.entries.associateWith { b -> roh[b]?.let { it * soll / ist } ?: 0.0 }
     }
 
-    // Lernen bis vor Jahr t (nur Stichtage, deren Horizont vor Jahresbeginn endete), pruefen in Jahr t, fuer alle
-    // Jahre ab PRUEF_AB. Klar besser heisst: bei IC und Mehrrendite der Top 20 mehr als zwei Standardfehler vorne und
-    // in mindestens zwei Dritteln der Jahre vorne.
+    // learn up to before year t (only reference dates whose horizon ended before the start of the year), test in year t, for all
+    // years from PRUEF_AB. Clearly better means: more than two standard errors ahead in IC and excess return of the top 20 and
+    // ahead in at least two thirds of the years.
     fun walkForward(st: List<Stichtag>, standard: Map<Bereich, Double>, h: Int = LERN_MONATE, ab: Int = PRUEF_AB): Lernen? {
         val sortiert = st.sortedBy { it.tag }
         val jahre = sortiert.map { it.jahr }.filter { it >= ab }.distinct()
@@ -442,12 +442,12 @@ object FinderRueckblickMessung {
         )
     }
 
-    // Anteil der Stichtage, an denen ein Bereich bei mindestens der Haelfte der Werte Daten hatte.
+    // share of the reference dates on which an area had data for at least half of the securities.
     fun datenlage(st: List<Stichtag>, b: Bereich): Double =
         if (st.isEmpty()) 0.0 else st.count { s -> s.werte.isNotEmpty() && s.werte.count { it.bereiche[b] != null } * 2 >= s.werte.size }.toDouble() / st.size
 
-    // Kaufen und halten (5.93): Top 20 am ersten Stichtag gleich gewichtet gekauft und bis heute gehalten, daneben
-    // MSCI World, S&P 500 und der Schnitt des Universums im selben Zeitraum. Null, wenn einer der Werte fehlt.
+    // buy and hold (5.93): top 20 bought equally weighted on the first reference date and held until today, next to it
+    // MSCI World, S&P 500 and the average of the universe in the same period. null if one of the values is missing.
     fun haltenHeute(st: List<Stichtag>, gewichte: Map<Bereich, Double>, heute: Long): HaltenHeute? {
         val s = st.minByOrNull { it.tag } ?: return null
         val msci = s.msci[FinderRueckblick.BIS_HEUTE] ?: return null
@@ -461,12 +461,12 @@ object FinderRueckblickMessung {
         )
     }
 
-    // Abdeckung je Stichtag: soll ist die Zahl der Mitglieder laut Liste, gemessen die der bewerteten Werte.
+    // coverage per reference date: soll is the number of members per list, gemessen that of the assessed securities.
     fun abdeckung(st: List<Stichtag>): List<Abdeckung> =
         st.sortedBy { it.tag }.map { Abdeckung(FinderRueckblick.datum(it.tag), it.soll, minOf(it.werte.size, it.soll)) }
 
-    // Alles zusammen. stand: Datum des Laufs. heute: letzter Tag mit Kursen, fuer kaufen und halten bis heute.
-    // mitgliederStand: Stand der Mitgliederliste, aus der soll je Stichtag stammt.
+    // all together. stand: date of the run. heute: last day with prices, for buy and hold until today.
+    // mitgliederStand: date of the member list from which soll per reference date comes.
     fun zusammenfassen(
         st: List<Stichtag>, gewichte: Map<Bereich, Double>, stand: String, mitFakten: Boolean, heute: Long? = null, mitgliederStand: String = "",
         universum: String = "", spxTaeglich: List<Pair<Long, Double>> = emptyList(),
@@ -504,14 +504,14 @@ object FinderRueckblickMessung {
         )
     }
 
-    // ------------------------------------------------------------ Vergleichswerte der Indizes zur Laufzeit
+    // ------------------------------------------------------------ Comparison values of the indices at runtime
 
-    // Kursreihen der Vergleichsindizes (S&P 500, MSCI World); die Datei traegt keine Werte dieser Indizes.
+    // price series of the comparison indices (S&P 500, MSCI World); the file carries no values of these indices.
     const val SPX_SYMBOL = "^GSPC"
     const val MSCI_SYMBOL = "^990100-USD-STRD"
 
-    // Die Datei mit den Vergleichswerten der Indizes, gerechnet aus deren Kursreihen: Kaufen und halten vom ersten Stichtag bis
-    // zum Stand der Datei und der Verlust der Indizes in den Einbruechen. Fehlt eine Reihe, bleiben die Werte leer (null).
+    // The file with the comparison values of the indices, computed from their price series: buy and hold from the first reference date
+    // to the date of the file and the loss of the indices in the slumps. If a series is missing, the values stay empty (null).
     fun mitIndexReihen(d: Datei, spx: List<Candle>, msci: List<Candle>): Datei {
         val halten = d.haltenHeute?.let { h ->
             val von = FinderRueckblick.tag(h.von)

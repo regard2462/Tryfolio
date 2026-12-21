@@ -5,29 +5,29 @@ import java.security.MessageDigest
 import java.util.zip.Inflater
 import app.tryfolio.engine.findAllSparsam
 
-// Kleiner PDF-Textleser fuer die Transaktionsmeldungen des US-Repraesentantenhauses. Die Meldungen
-// entstehen alle mit demselben Werkzeug: Objekte ohne Objektstroeme, Inhalte mit Flate gepackt, Schriften mit
-// ToUnicode-Tabelle, verschluesselt nach dem Standardverfahren mit leerem Benutzerpasswort (RC4, nur die Rechte
-// sind eingeschraenkt). Gelesen wird der Text in der Reihenfolge der Inhaltsstroeme; jede Textzeile oder
-// Textposition beginnt eine neue Zeile. Tabellenzellen kommen so als ganze Zeilen, Blocksatz (Beschreibungen)
-// als kurze Schnipsel. Reine JVM-Logik ohne Bibliotheken, auf Android und dem Desktop gleich.
-// Gescannte Papiermeldungen enthalten keinen Text; dann ist die Liste leer. Seit 5.91 auch Objektstroeme (Word,
-// Docusign) und eine Ausgabe nach Lage auf der Seite fuer Formulare (MarFormular).
+// Small PDF text reader for the transaction reports of the US House of Representatives. The reports
+// are all produced with the same tool: objects without object streams, contents packed with Flate, fonts with
+// ToUnicode table, encrypted by the standard method with an empty user password (RC4, only the permissions
+// are restricted). The text is read in the order of the content streams; each text line or
+// text position starts a new line. Table cells thus come as whole lines, justified text (descriptions)
+// as short snippets. Pure JVM logic without libraries, the same on Android and desktop.
+// Scanned paper filings contain no text; then the list is empty. Since 5.91 also object streams (Word,
+// Docusign) and an output by position on the page for forms (MarFormular).
 object PdfText {
 
     private val PAD = "28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
     private class Obj(val dict: String, val roh: ByteArray?)
 
-    // Textzeilen aller Seiten; leer, wenn die Datei nicht lesbar ist oder keinen Text enthaelt.
+    // Text lines of all pages; empty if the file is not readable or contains no text.
     fun zeilen(pdf: ByteArray): List<String> = runCatching { lesen(pdf, false) }.getOrDefault(emptyList())
 
-    // Wie zeilen, aber nur die ersten seitenMax Seiten (SEC-Anordnungen: Titel und Zusammenfassung stehen vorn).
+    // Like zeilen, but only the first seitenMax pages (SEC orders: title and summary are at the front).
     fun zeilenErsteSeiten(pdf: ByteArray, seitenMax: Int): List<String> = runCatching { lesen(pdf, false, seitenMax) }.getOrDefault(emptyList())
 
-    // Textzeilen nach der Lage auf der Seite (seit 5.91, fuer Formulare, deren Inhaltsstrom die Felder in beliebiger
-    // Reihenfolge zeichnet): Stuecke auf derselben Hoehe bilden eine Zeile, von links nach rechts; eine breite Luecke
-    // (etwa zwischen Bezeichnung und Wert einer Tabelle) wird ein Tabulator.
+    // Text lines by position on the page (since 5.91, for forms whose content stream draws the fields in arbitrary
+    // order): pieces at the same height form a line, from left to right; a wide gap
+    // (e.g. between label and value of a table) becomes a tab.
     fun zeilenNachLage(pdf: ByteArray): List<String> = runCatching { lesen(pdf, true) }.getOrDefault(emptyList())
 
     private fun lesen(pdf: ByteArray, lage: Boolean, seitenMax: Int = Int.MAX_VALUE): List<String> {
@@ -38,7 +38,7 @@ object PdfText {
         val aus = StringBuilder()
         val stuecke = if (lage) Lage() else null
         for (seite in seiten(objekte).take(seitenMax)) {
-            // Ein Inhaltsstrom oder (seit 5.9, ASX-Formulare) eine Liste, deren Teile nacheinander gelesen werden
+            // A content stream or (since 5.9, ASX forms) a list whose parts are read one after another
             val inhalte = Regex("/Contents\\s+(\\d+)\\s+\\d+\\s+R").find(seite.dict)?.groupValues?.get(1)?.toInt()?.let { listOf(it) }
                 ?: Regex("/Contents\\s*\\[([^\\]]*)]").find(seite.dict)?.groupValues?.get(1)
                     ?.let { l -> Regex("(\\d+)\\s+\\d+\\s+R").findAll(l).map { it.groupValues[1].toInt() }.toList() }
@@ -51,13 +51,13 @@ object PdfText {
             lauf(strom, ressourcen, objekte, schluessel, aus, 0, stuecke)
             if (stuecke != null) stuecke.zeilen(aus) else aus.append('\n')
         }
-        // Nach Lage bleibt ein fuehrender Tabulator (Zeile beginnt in der rechten Spalte)
+        // By position a leading tab remains (line starts in the right column)
         if (lage) return aus.split('\n').map { it.replace('\u0000', ' ').trim(' ').trimEnd() }.filter { it.isNotBlank() }
         return aus.split('\n').map { it.replace('\u0000', ' ').trim() }.filter { it.isNotEmpty() }
     }
 
-    // Lage der Textstuecke einer Seite: Text-, Zeilen- und Grafikmatrix wie im Inhaltsstrom (a b c d e f).
-    // Breiten sind geschaetzt (ein halbes Geviert je Zeichen), sie dienen nur der Reihenfolge und den Luecken.
+    // Position of the text pieces of a page: text, line and graphics matrix as in the content stream (a b c d e f).
+    // Widths are estimated (half an em per character), they serve only for order and gaps.
     private class Stueck(val x: Double, val bis: Double, val y: Double, val h: Double, val text: String)
 
     private class Lage {
@@ -75,7 +75,7 @@ object PdfText {
 
         fun versatz(tx: Double, ty: Double) { tlm = mal(doubleArrayOf(1.0, 0.0, 0.0, 1.0, tx, ty), tlm); tm = tlm }
 
-        // Text zeigen und die Textmatrix um die geschaetzte Breite vorruecken; abzug in Tausendstel Geviert (TJ).
+        // Show text and advance the text matrix by the estimated width; abzug in thousandths of an em (TJ).
         fun zeigen(text: String, abzug: Double = 0.0) {
             val trm = mal(tm, ctm)
             val breite = text.length * (groesse * 0.5 + zeichenAbstand) + text.count { it == ' ' } * wortAbstand - abzug / 1000 * groesse
@@ -84,10 +84,10 @@ object PdfText {
             if (text.isNotBlank()) liste += Stueck(trm[4], nach[4], trm[5], groesse * Math.hypot(trm[2], trm[3]).coerceAtLeast(0.01), text)
         }
 
-        // Zeilen der Seite: gleiche Hoehe (Abstand unter drei Vierteln der Schrifthoehe, so kommen auch senkrecht
-        // mittig gesetzte Tabellenwerte zu ihrer Bezeichnung) von oben nach unten, je Zeile von links nach rechts.
-        // Luecken ueber zwei Schrifthoehen werden ein Tabulator, kleinere ein Leerzeichen; eine Zeile, die erst in der
-        // rechten Seitenhaelfte beginnt, faengt mit einem Tabulator an.
+        // Lines of the page: same height (distance under three quarters of the font height, so that vertically
+        // centered table values also end up with their label) from top to bottom, each line from left to right.
+        // Gaps over two font heights become a tab, smaller ones a space; a line that only starts in the
+        // right half of the page begins with a tab.
         fun zeilen(aus: StringBuilder) {
             if (liste.isEmpty()) return
             val sortiert = liste.sortedByDescending { it.y }
@@ -123,8 +123,8 @@ object PdfText {
         }
     }
 
-    // Seiten in der Reihenfolge des Seitenbaums (/Pages, /Kids). Die Objektnummern folgen ihr nicht immer; teilt
-    // ein Seitenumbruch eine Tabellenzeile, muss die erste Haelfte vor der zweiten kommen.
+    // Pages in the order of the page tree (/Pages, /Kids). The object numbers do not always follow it; if a
+    // page break splits a table row, the first half must come before the second.
     private fun seiten(o: Map<Int, Obj>): List<Obj> {
         val aus = ArrayList<Obj>()
         val gesehen = HashSet<Int>()
@@ -144,15 +144,15 @@ object PdfText {
         return o.entries.filter { Regex("/Type\\s*/Page\\b").containsMatchIn(it.value.dict) }.sortedBy { it.key }.map { it.value }
     }
 
-    // Objekte
+    // Objects
 
     private fun objekte(pdf: ByteArray, s: String): Map<Int, Obj> {
         val rx = Regex("(\\d+)\\s+(\\d+)\\s+obj\\b")
-        val roh = LinkedHashMap<Int, Triple<String, Int, String?>>()   // Nummer -> (Woerterbuch, Datenbeginn, Laenge als Text)
+        val roh = LinkedHashMap<Int, Triple<String, Int, String?>>()   // Number -> (dictionary, data start, length as text)
         var pos = 0
         val objTreffer = rx.findAllSparsam(s).iterator()
         while (true) {
-            // Ein Matcher fuer den ganzen Text; Treffer innerhalb eines schon gelesenen Objekts (Strominhalt) zaehlen nicht
+            // One matcher for the whole text; hits within an already read object (stream content) do not count
             var m: MatchResult? = null
             while (objTreffer.hasNext()) {
                 val k = objTreffer.next()
@@ -172,7 +172,7 @@ object PdfText {
             val daten = start + stream.range.last + 1
             val laenge = Regex("/Length\\s+(\\d+)(\\s+\\d+\\s+R)?").find(dict)
             roh[n] = Triple(dict, daten, laenge?.value)
-            // Ende hinter den Daten suchen, damit ein „endobj“ im Strom nicht zaehlt
+            // Search for the end behind the data so that an „endobj“ in the stream does not count
             val l = laenge?.takeIf { it.groupValues[2].isEmpty() }?.groupValues?.get(1)?.toIntOrNull()
             pos = if (l != null) (s.indexOf("endobj", daten + l).takeIf { it >= 0 } ?: s.length) + 6 else ende + 6
         }
@@ -192,8 +192,8 @@ object PdfText {
         return aus
     }
 
-    // Objekte in Objektstroemen (/Type /ObjStm, seit 5.91 fuer Meldungen aus Word und Docusign): Kopf aus Paaren
-    // „Nummer Abstand“, danach die Objekte ab /First. Objekte darin sind nie selbst Stroeme.
+    // Objects in object streams (/Type /ObjStm, since 5.91 for filings from Word and Docusign): header of pairs
+    // „Nummer Abstand“ (number offset), then the objects from /First. Objects in them are never streams themselves.
     private fun objektStroeme(o: Map<Int, Obj>, k: ByteArray?): Map<Int, Obj> {
         val aus = HashMap<Int, Obj>()
         for ((n, obj) in o) {
@@ -211,11 +211,11 @@ object PdfText {
         return aus
     }
 
-    // Verschluesselung (Standard, RC4, Revision 2 und 3)
+    // Encryption (standard, RC4, revision 2 and 3)
 
     private fun hex(h: String): ByteArray = h.chunked(2).filter { it.length == 2 }.map { it.toInt(16).toByte() }.toByteArray()
 
-    // Wert eines Zeichenketten-Eintrags (hex in spitzen oder woertlich in runden Klammern).
+    // Value of a string entry (hex in angle brackets or literal in round parentheses).
     private fun zeichenkette(dict: String, name: String): ByteArray? {
         Regex("/$name\\s*<([0-9A-Fa-f\\s]+)>").find(dict)?.let { return hex(it.groupValues[1].filter { c -> !c.isWhitespace() }) }
         val i = Regex("/$name\\s*\\(").find(dict)?.range?.last ?: return null
@@ -228,7 +228,7 @@ object PdfText {
         if (!d.contains("/Standard")) return null
         val v = Regex("/V\\s+(\\d+)").find(d)?.groupValues?.get(1)?.toInt() ?: 0
         val r = Regex("/R\\s+(\\d+)").find(d)?.groupValues?.get(1)?.toInt() ?: 2
-        // AES-256 (V 5, R 5 und 6; seit 5.9 fuer die Formulare der ASX): 32 Byte Schluessel fuer alle Objekte
+        // AES-256 (V 5, R 5 and 6; since 5.9 for the forms of the ASX): 32-byte key for all objects
         if (v == 5) return aes256Schluessel(d, r)
         if (v == 4) return null
         val p = Regex("/P\\s+(-?\\d+)").find(d)?.groupValues?.get(1)?.toLong() ?: return null
@@ -271,8 +271,8 @@ object PdfText {
         return out
     }
 
-    // Dateischluessel fuer AES-256 bei leerem Benutzerpasswort: aus dem Schluesselsalz in /U entsteht der
-    // Zwischenschluessel, mit dem /UE entschluesselt wird (R 5 ein SHA-256, R 6 das iterierte Verfahren 2.B).
+    // File key for AES-256 with empty user password: from the key salt in /U comes the
+    // intermediate key with which /UE is decrypted (R 5 a SHA-256, R 6 the iterated algorithm 2.B).
     private fun aes256Schluessel(d: String, r: Int): ByteArray? = runCatching {
         val u = zeichenkette(d, "U") ?: return null
         val ue = zeichenkette(d, "UE") ?: return null
@@ -284,7 +284,7 @@ object PdfText {
         c.doFinal(ue.copyOf(32))
     }.getOrNull()
 
-    // Verfahren 2.B (ISO 32000-2) fuer ein leeres Passwort ohne Benutzerdaten.
+    // Algorithm 2.B (ISO 32000-2) for an empty password without user data.
     private fun hash2b(salz: ByteArray): ByteArray {
         var k = MessageDigest.getInstance("SHA-256").digest(salz)
         var i = 0
@@ -311,9 +311,9 @@ object PdfText {
     private fun strom(o: Map<Int, Obj>, k: ByteArray?, n: Int): ByteArray? {
         val obj = o[n] ?: return null
         var daten = obj.roh ?: return null
-        // 32 Byte: AES-256 ohne Schluessel je Objekt; sonst RC4 mit Schluessel je Objekt
+        // 32 bytes: AES-256 without a per-object key; otherwise RC4 with a per-object key
         if (k != null) daten = if (k.size == 32) aes(k, daten) ?: return null else rc4(objSchluessel(k, n), daten)
-        // Filter in der angegebenen Reihenfolge (seit 0.84 auch ASCII85 und ASCIIHex, etwa aus ReportLab)
+        // Filters in the given order (since 0.84 also ASCII85 and ASCIIHex, e.g. from ReportLab)
         val filter = Regex("/Filter\\s*(\\[[^\\]]*]|/\\w+)").find(obj.dict)?.groupValues?.get(1)
             ?.let { f -> Regex("/(\\w+)").findAllSparsam(f).map { it.groupValues[1] }.toList() }
             ?: if (obj.dict.contains("/FlateDecode")) listOf("FlateDecode") else emptyList()
@@ -328,7 +328,7 @@ object PdfText {
         return daten
     }
 
-    // ASCII85 bis zum Endezeichen „~>“; „z“ steht fuer vier Nullbytes.
+    // ASCII85 up to the end marker „~>“; „z“ stands for four zero bytes.
     internal fun ascii85(d: ByteArray): ByteArray? = runCatching {
         val t = String(d, Charsets.ISO_8859_1).let { s -> s.indexOf("~>").let { if (it >= 0) s.substring(0, it) else s } }
             .removePrefix("<~").filter { !it.isWhitespace() }
@@ -364,27 +364,27 @@ object PdfText {
             val n = inf.inflate(buf)
             if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break
             out.write(buf, 0, n)
-            // Hoechstens 32 MB je Strom, gegen gepackte Bomben in PDFs aus News-Links
+            // At most 32 MB per stream, against compression bombs in PDFs from news links
             if (out.size() > 32_000_000) { inf.end(); return@runCatching null }
         }
         inf.end()
         out.toByteArray()
     }.getOrNull()
 
-    // Schriften und Ressourcen
+    // Fonts and resources
 
     private class Schrift(val zweiByte: Boolean, val tabelle: Map<Int, String>?)
 
     private class Ressourcen(val schriften: Map<String, Schrift>, val formen: Map<String, Int>)
 
-    // Woerterbuch hinter /Name: direkt in << >> oder als Verweis „n 0 R“.
+    // Dictionary behind /Name: directly in << >> or as a reference „n 0 R“.
     private fun unterWoerterbuch(dict: String, name: String, o: Map<Int, Obj>): String? {
         val m = Regex("/$name\\s*(<<|\\d+\\s+\\d+\\s+R)").find(dict) ?: return null
         if (m.groupValues[1] != "<<") {
             val n = m.groupValues[1].substringBefore(' ').trim().toIntOrNull() ?: return null
             return o[n]?.dict
         }
-        // Passende schliessende Klammern zaehlen
+        // Count matching closing brackets
         var tiefe = 0
         var i = m.range.last - 1
         while (i < dict.length - 1) {
@@ -435,7 +435,7 @@ object PdfText {
         return runCatching { String(b, Charsets.UTF_16BE) }.getOrDefault("")
     }
 
-    // Inhaltsstroeme
+    // Content streams
 
     private fun lauf(inhalt: ByteArray, res: Ressourcen, o: Map<Int, Obj>, k: ByteArray?, aus: StringBuilder, tiefe: Int, lage: Lage? = null) {
         if (tiefe > 4) return
@@ -505,7 +505,7 @@ object PdfText {
         }
     }
 
-    // Ein Operator im Lagemodus: Grafik- und Textmatrix fuehren, gezeigten Text mit seiner Lage sammeln.
+    // One operator in position mode: track graphics and text matrix, collect the shown text with its position.
     private fun laufLage(op: String, ops: List<Any>, schrift: Schrift?, res: Ressourcen, o: Map<Int, Obj>, k: ByteArray?, aus: StringBuilder, tiefe: Int, l: Lage) {
         fun zahl(i: Int) = ops.getOrNull(i) as? Double ?: 0.0
         fun zahlen(n: Int) = if (ops.size >= n) DoubleArray(n) { zahl(ops.size - n + it) } else null
@@ -525,7 +525,7 @@ object PdfText {
             "Tj" -> (ops.lastOrNull() as? ByteArray)?.let { l.zeigen(text(it, schrift)) }
             "'", "\"" -> { l.versatz(0.0, -l.fuehrung); (ops.lastOrNull() as? ByteArray)?.let { l.zeigen(text(it, schrift)) } }
             "TJ" -> (ops.lastOrNull() as? Liste)?.let { liste ->
-                // Ein Feld wird ein Stueck; grosse Abstaende darin („-3000“) trennen Woerter wie im Stromlesen
+                // An array becomes one piece; large gaps within it („-3000“) separate words as in stream reading
                 val sb = StringBuilder()
                 var abzug = 0.0
                 for (x in liste.teile) when (x) {
@@ -553,7 +553,7 @@ object PdfText {
     private class Liste(val teile: List<Any>)
     private class Name(val n: String)
 
-    // Woertliche Zeichenkette ab start (hinter der oeffnenden Klammer): Bytes und Position hinter dem Ende.
+    // Literal string from start (after the opening parenthesis): bytes and position after the end.
     private fun woertlich(t: String, start: Int): Pair<ByteArray, Int> {
         val out = ByteArrayOutputStream()
         var tiefe = 1

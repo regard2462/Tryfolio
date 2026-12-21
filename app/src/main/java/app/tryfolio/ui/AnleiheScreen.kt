@@ -42,9 +42,9 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 import java.time.Period
 
-// Staatsanleihe der Position (engine/Anleihen.kt): oben der Kurs und die Rendite, darunter die Kennzahlen, die eigene
-// Position und hinter dem Info-Symbol der Rechenweg. Die Kurse folgen den Zinskurven der Marktkurven, einen Verlauf
-// speichert die App nicht, es steht der Stand von heute da.
+// Government bond of the position (engine/Anleihen.kt): at the top the price and yield, below them the metrics, the own
+// position and behind the info icon the method of calculation. The prices follow the yield curves of the market curves, the app
+// does not store a history, today's state is shown.
 @Composable
 fun AnleiheScreen(state: AppState, symbol: String, onBack: () -> Unit) {
     val deutsch = I18n.lang == Lang.DE
@@ -55,7 +55,7 @@ fun AnleiheScreen(state: AppState, symbol: String, onBack: () -> Unit) {
     val signal = LocalSignal.current
     val a = remember(symbol) { Anleihen.parse(symbol) }
     LaunchedEffect(symbol) { runCatching { state.zinskurven() } }
-    // [0.88] Rating des Ausstellerlandes aus den Kreditratings (Wikipedia, schon im Laenderblatt); der Euroraum hat kein einzelnes Land
+    // [0.88] Rating of the issuing country from the credit ratings (Wikipedia, already in the country sheet); the euro area has no single country
     val ratings by androidx.compose.runtime.produceState(emptyList<app.tryfolio.engine.Kreditratings.Note>(), symbol) {
         val land = a?.aussteller?.land?.takeIf { it != "EU" } ?: return@produceState
         value = app.tryfolio.market.ohneAbbruch {
@@ -73,10 +73,10 @@ fun AnleiheScreen(state: AppState, symbol: String, onBack: () -> Unit) {
     val position = valuation.positions.firstOrNull { it.position.key == symbol }
     val name = a?.let { Anleihen.anzeigeName(it, deutsch) } ?: symbol
     var sheet by remember { mutableStateOf<Side?>(null) }
-    // [3011] Antippen einer Kennzahl erklaert sie (kein Info-Symbol)
+    // [3011] Tapping a metric explains it (no info icon)
     var kennzahlInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     kennzahlInfo?.let { (titel, text) -> MarktInfoBlatt(titel, text) { kennzahlInfo = null } }
-    // Neu gekauft wird nur die Anleihe von heute; ältere gibt es nur im Depot
+    // Only today's bond can be newly bought; older ones exist only in the portfolio
     val kaufbar = a != null && a.ausgabe == heute && stand != null
 
     Scaffold(
@@ -101,7 +101,7 @@ fun AnleiheScreen(state: AppState, symbol: String, onBack: () -> Unit) {
                     Text(S.productUnavailable, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     return@Column
                 }
-                // Kernaussage: Rendite und Kurs
+                // Key statement: yield and price
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                     if (stand != null) {
                         Text(Fmt.pct(stand.rendite), style = MaterialTheme.typography.displayMedium)
@@ -134,11 +134,11 @@ fun AnleiheScreen(state: AppState, symbol: String, onBack: () -> Unit) {
                     KeyValueRow(app.tryfolio.i18n.Ideen0712Texte.t("an.konvex"), app.tryfolio.i18n.Ideen0712Texte.t("an.konvexEinheit", Fmt.num(stand.konvexitaet, 1)), onClick = { kennzahlInfo = app.tryfolio.i18n.Ideen0712Texte.t("an.konvex") to app.tryfolio.i18n.Ideen0712Texte.t("an.konvexInfo") })
                     KeyValueRow(t("anstieg"), Fmt.signedPct(stand.anstieg), valueColor = signal.forChange(stand.anstieg), onClick = { kennzahlInfo = t("anstieg") to Offene3011Texte.t("an.anstiegInfo") })
                     stand.naechsterKupon?.let { KeyValueRow(t("naechster"), Fmt.date(it.toEpochDay() * 86_400_000L + 43_200_000L)) }
-                    // Geld und Brief um den Kurs der Seite, in der Währung des Ausstellers gerechnet wie der Kurs (868)
+                    // Bid and ask around the price of the page, computed in the issuer's currency like the price (868)
                     val mitte = stand.preis.voll / 100.0 * a.aussteller.nennwert
                     val halb = a.aussteller.spanne / 100.0 * a.aussteller.nennwert / 2.0
                     KeyValueRow(t("geldBrief"), Fmt.moneyIn(mitte - halb, a.aussteller.waehrung, 2) + " / " + Fmt.moneyIn(mitte + halb, a.aussteller.waehrung, 2))
-                    // Die drei grossen Agenturen, die Herkunft nur an der ersten Zeile
+                    // The three big agencies, the origin only on the first row
                     for ((i, n) in ratings.filter { it.agentur in setOf("S&P", "Moody's", "Fitch") }.withIndex()) {
                         val wert = listOf(n.note, S.rkAusblick(n.ausblick)).filter { it.isNotEmpty() }.joinToString(", ")
                         KeyValueRow(
@@ -195,11 +195,11 @@ fun AnleiheScreen(state: AppState, symbol: String, onBack: () -> Unit) {
     }
 }
 
-// Die Anleihen von heute als Liste der Suche: je Aussteller (Gruppe) die Laufzeiten, Unterzeile mit Rendite und Kupon.
+// Today's bonds as a list in the search: per issuer (group) the maturities, subline with yield and coupon.
 internal fun anleihenItems(z: Marktkurven.Zinskurven?, jetzt: Long, deutsch: Boolean): List<DiscoverItem> =
     staatsanleihenItems(z, jetzt, deutsch) + eigeneAnleihenItems(jetzt, deutsch)
 
-// Eigene Unternehmensanleihen aus Importen (engine/ImportAnleihen.kt), Gruppe BOND_EIGEN; abgelaufene stehen nicht in der Liste
+// Own corporate bonds from imports (engine/ImportAnleihen.kt), group BOND_EIGEN; expired ones are not in the list
 internal fun eigeneAnleihenItems(jetzt: Long, deutsch: Boolean): List<DiscoverItem> {
     if (app.tryfolio.market.EigeneImporte.eintraegeDer(app.tryfolio.market.EigeneImporte.Art.ANLEIHEN).isEmpty()) return emptyList()
     val heute = Math.floorDiv(jetzt, 86_400_000L)
@@ -224,8 +224,8 @@ private fun staatsanleihenItems(z: Marktkurven.Zinskurven?, jetzt: Long, deutsch
         )
     }
 
-// Pillen der Anleihenliste: je Vollkurve ein Land, alle Monatswerte unter "Weitere Länder"
+// Pills of the bond list: one country per full curve, all monthly values under "Weitere Länder"
 internal val ANLEIHEN_GRUPPEN = listOf("BOND_DE", "BOND_US", "BOND_EU", "BOND_GB", "BOND_CA", "BOND_JP", "BOND_NO", "BOND_CH", Anleihen.GRUPPE_MONAT)
 
-// Die Vorschauen unter Maerkte und Suche zeigen weiterhin nur die drei ersten Aussteller, die ganze Liste steht hinter dem Pfeil
+// The previews under Maerkte and Search still show only the first three issuers, the whole list is behind the arrow
 internal val ANLEIHEN_VORSCHAU = setOf("BOND_DE", "BOND_US", "BOND_EU")

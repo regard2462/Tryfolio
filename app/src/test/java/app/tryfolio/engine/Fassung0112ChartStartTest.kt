@@ -10,8 +10,8 @@ import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-// Start des Tagescharts: gespeicherte Reihe nur bei gleichem Platz und Tag, Vorab nur in den leeren Chart bei regulärem Handel des
-// Heimatplatzes, Wechsel der Reihe nur bei echter Änderung, Kopf ohne Tagesprozent eines anderen Tages. Alle Werte erfunden.
+// Start of the day chart: stored series only for the same venue and day, preview only into the empty chart during regular trading of the
+// home venue, series switch only on a real change, header without the day percent of another day. All values invented.
 class Fassung0112ChartStartTest {
     private val berlin = ZoneId.of("Europe/Berlin")
     private fun ms(monat: Int, tag: Int, std: Int, min: Int = 0): Long = ZonedDateTime.of(2026, monat, tag, std, min, 0, 0, berlin).toInstant().toEpochMilli()
@@ -21,11 +21,11 @@ class Fassung0112ChartStartTest {
     private val platzMitZweit = ChartStart.platz("ABC", "ABC.F")
     private val platzNurHeimat = ChartStart.platz("ABC", null)
 
-    // Dienstag 01.12.: Fenster 10:00 bis 02:00, Kerzen bis 12:00
+    // Tuesday 01.12.: window 10:00 to 02:00, candles up to 12:00
     private fun heute(platz: String, niveau: Double = 100.0, bis: Long = ms(12, 1, 12)) =
         Series(kerzen(ms(12, 1, 10), bis, niveau), ms(12, 1, 10), ms(12, 2, 2), platz)
 
-    // Montag 30.11.: Fenster 10:00 bis 02:00 des Folgetags
+    // Monday 30.11.: window 10:00 to 02:00 of the following day
     private val gestern = Series(kerzen(ms(11, 30, 10), ms(12, 1, 1, 58), 98.0), ms(11, 30, 10), ms(12, 1, 2), platzMitZweit)
 
     @Test fun platzKennungUnterscheidetHeimatUndZweitnotiz() {
@@ -42,7 +42,7 @@ class Fassung0112ChartStartTest {
 
     @Test fun gespeichertAndererPlatzBleibtPlatzhalter() {
         val jetzt = ms(12, 1, 14)
-        // gemerkt ohne Zweitnotiz, erwartet mit Zweitnotiz (und umgekehrt)
+        // remembered without secondary listing, expected with secondary listing (and vice versa)
         assertFalse(ChartStart.zeigbar(heute(platzNurHeimat), true, platzMitZweit, true, jetzt, berlin))
         assertFalse(ChartStart.zeigbar(heute(platzMitZweit), true, platzNurHeimat, true, jetzt, berlin))
         assertFalse(ChartStart.zeigbar(heute(ChartStart.platz("ABC", "ABC.SG")), true, platzMitZweit, true, jetzt, berlin))
@@ -53,11 +53,11 @@ class Fassung0112ChartStartTest {
     }
 
     @Test fun gespeichertVomVortagBleibtPlatzhalterAuchBeiGleichemPlatz() {
-        // Dienstag 14:00: nach dem Montag kann ein neuer Tag begonnen haben, die gespeicherte Reihe ist nicht frisch
+        // Tuesday 14:00: after Monday a new day may have started, the stored series is not fresh
         assertFalse(ChartStart.zeigbar(gestern, false, platzMitZweit, true, ms(12, 1, 14), berlin))
-        // Montag Abend: der Tag läuft noch
+        // Monday evening: the day is still running
         assertTrue(ChartStart.zeigbar(gestern, false, platzMitZweit, true, ms(11, 30, 20), berlin))
-        // Wochenende: nach dem Freitag beginnt kein neuer Tag
+        // Weekend: no new day begins after Friday
         val freitag = Series(kerzen(ms(11, 27, 10), ms(11, 28, 1, 58), 98.0), ms(11, 27, 10), ms(11, 28, 2), platzMitZweit)
         assertTrue(ChartStart.zeigbar(freitag, false, platzMitZweit, true, ms(11, 28, 20), berlin))
         assertTrue(ChartStart.zeigbar(freitag, false, platzMitZweit, true, ms(11, 29, 12), berlin))
@@ -71,7 +71,7 @@ class Fassung0112ChartStartTest {
         val leer = Series(emptyList())
         assertTrue(ChartStart.vorabZeigen(leer, true))
         assertFalse(ChartStart.vorabZeigen(leer, false))
-        // eine schon gezeigte Reihe (gespeichert) wird nie von der Vorab-Reihe überschrieben
+        // an already shown series (stored) is never overwritten by the preview series
         assertFalse(ChartStart.vorabZeigen(heute(platzMitZweit), true))
     }
 
@@ -86,14 +86,14 @@ class Fassung0112ChartStartTest {
     @Test fun gleicheReiheLoestKeinenWechselAus() {
         val a = heute(platzMitZweit)
         assertEquals(ChartStart.Wechsel.KEINER, ChartStart.wechsel(a, heute(platzMitZweit)))
-        // nur die Kennung unterscheidet sich: für das Auge dieselbe Reihe
+        // only the ID differs: the same series to the eye
         assertEquals(ChartStart.Wechsel.KEINER, ChartStart.wechsel(a, heute(platzNurHeimat)))
         assertEquals(ChartStart.Wechsel.KEINER, ChartStart.wechsel(Series(emptyList()), Series(emptyList())))
     }
 
     @Test fun ersteReiheInLeeremChartKommtSofort() {
         assertEquals(ChartStart.Wechsel.SOFORT, ChartStart.wechsel(Series(emptyList()), heute(platzMitZweit)))
-        // ohne Antwort verschwindet die gezeigte Reihe wie bisher
+        // without a response the shown series disappears as before
         assertEquals(ChartStart.Wechsel.SOFORT, ChartStart.wechsel(heute(platzMitZweit), Series(emptyList())))
     }
 
@@ -101,19 +101,19 @@ class Fassung0112ChartStartTest {
         val alt = heute(platzMitZweit, bis = ms(12, 1, 12))
         val neu = heute(platzMitZweit, bis = ms(12, 1, 12, 30))
         assertEquals(ChartStart.Wechsel.SOFORT, ChartStart.wechsel(alt, neu))
-        // die letzte Kerze wächst noch (anderer Schlusskurs), der Rest bleibt
+        // the last candle is still growing (different closing price), the rest stays
         val wachsend = alt.copy(candles = alt.candles.dropLast(1) + alt.candles.last().copy(close = 100.4))
         assertEquals(ChartStart.Wechsel.SOFORT, ChartStart.wechsel(alt, wachsend))
     }
 
     @Test fun andererVerlaufOderAndereAchseWirdUeberblendet() {
-        // Vorab des Heimatplatzes gegen die endgültige Reihe mit anderem Niveau und breiterem Fenster (Vorbörse gegen deutsche Notierung)
+        // Preview of the home venue against the final series with a different level and wider window (pre-market against German listing)
         val vorab = Series(kerzen(ms(12, 1, 10), ms(12, 1, 13), 100.0, 60_000L), ms(12, 1, 10), ms(12, 2, 2))
         val endgueltig = Series(kerzen(ms(12, 1, 8), ms(12, 1, 13), 99.2, 30_000L), ms(12, 1, 8), ms(12, 2, 2), platzMitZweit)
         assertEquals(ChartStart.Wechsel.SANFT, ChartStart.wechsel(vorab, endgueltig))
-        // gleiche Kerzenzeiten, anderes Niveau
+        // same candle times, different level
         assertEquals(ChartStart.Wechsel.SANFT, ChartStart.wechsel(heute(platzMitZweit, 100.0), heute(platzMitZweit, 97.0)))
-        // gleiche Kerzen, aber andere Zeitachse
+        // same candles, but a different time axis
         val breiter = heute(platzMitZweit).copy(dayStart = ms(12, 1, 8))
         assertEquals(ChartStart.Wechsel.SANFT, ChartStart.wechsel(heute(platzMitZweit), breiter))
     }
@@ -121,18 +121,18 @@ class Fassung0112ChartStartTest {
     @Test fun ablaufOeffnenMitUnpassendemSpeicherUndAbruf() {
         val jetzt = ms(12, 1, 14)
         var gezeigt = Series(emptyList())
-        // Speicher: heute gemerkt, aber ohne Zweitnotiz, erwartet ist der Platz mit Zweitnotiz: Platzhalter
+        // Cache: remembered today, but without secondary listing, expected is the venue with secondary listing: placeholder
         val speicher = heute(platzNurHeimat, 100.0)
         if (ChartStart.zeigbar(speicher, false, platzMitZweit, true, jetzt, berlin)) gezeigt = speicher
         assertTrue(gezeigt.candles.isEmpty())
-        // Vorab: Heimatplatz nicht in der regulären Sitzung (Vorbörse), nichts
+        // Preview: home venue not in the regular session (pre-market), nothing
         if (ChartStart.vorabZeigen(gezeigt, ChartStart.heimatHandelt("PRE", ""))) gezeigt = speicher
         assertTrue(gezeigt.candles.isEmpty())
-        // Antwort: kommt sofort in den leeren Chart
+        // Response: goes into the empty chart immediately
         val antwort = heute(platzMitZweit, 99.2)
         assertEquals(ChartStart.Wechsel.SOFORT, ChartStart.wechsel(gezeigt, antwort))
         gezeigt = antwort
-        // Auffrischung nach 60 Sekunden mit denselben Kerzen: kein Wechsel, nichts blinkt
+        // Refresh after 60 seconds with the same candles: no switch, nothing flickers
         assertEquals(ChartStart.Wechsel.KEINER, ChartStart.wechsel(gezeigt, heute(platzMitZweit, 99.2)))
     }
 
@@ -141,9 +141,9 @@ class Fassung0112ChartStartTest {
         val speicher = heute(platzMitZweit, 99.2, bis = ms(12, 1, 12))
         assertTrue(ChartStart.zeigbar(speicher, false, platzMitZweit, true, jetzt, berlin))
         var gezeigt = speicher
-        // Vorab überschreibt die gezeigte Reihe nie
+        // Preview never overwrites the shown series
         assertFalse(ChartStart.vorabZeigen(gezeigt, true))
-        // Antwort setzt die Reihe fort: sofort, ohne Überblenden
+        // Response continues the series: immediately, without crossfade
         val antwort = heute(platzMitZweit, 99.2, bis = ms(12, 1, 13, 50))
         assertEquals(ChartStart.Wechsel.SOFORT, ChartStart.wechsel(gezeigt, antwort))
         gezeigt = antwort
@@ -159,11 +159,11 @@ class Fassung0112ChartStartTest {
     @Test fun kopfMitGemerktemKursVonAnderemTagWartetAufDenFrischenKurs() {
         val jetzt = ms(12, 1, 14)
         val gestern = ms(11, 30, 2, 31)
-        // der frische Kurs kommt in Kürze: nichts zeigen, kein Prozent von gestern neben dem Kurs von heute
+        // the fresh price is coming shortly: show nothing, no percent of yesterday next to today's price
         assertEquals(ChartStart.KopfZeige.NICHTS, ChartStart.kopf(gestern, jetzt, berlin, true))
-        // Abruf beendet ohne Kurs: der alte Kurs mit Stand, aber ohne Tagesprozent
+        // Fetch finished without a price: the old price with its date, but without day percent
         assertEquals(ChartStart.KopfZeige.OHNE_PROZENT, ChartStart.kopf(gestern, jetzt, berlin, false))
-        // unbekannte Zeit zählt als anderer Tag
+        // unknown time counts as a different day
         assertEquals(ChartStart.KopfZeige.NICHTS, ChartStart.kopf(0L, jetzt, berlin, true))
     }
 

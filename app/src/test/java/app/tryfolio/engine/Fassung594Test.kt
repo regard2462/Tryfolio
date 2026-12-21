@@ -11,23 +11,23 @@ import org.junit.Test
 class Fassung594GleicheFirmaTest {
     @Test
     fun zweiNotierungenEinerFirma() {
-        // Heimat und US-Notierung mit bekanntem Land
+        // Home and US listing with known country
         assertTrue(GleicheFirma.gleich(Eintrag("000660.KS", "SK Hynix", "KR", 610.0), Eintrag("SKHY", "SK hynix Inc. - American Depositary Shares", "KR", 150.0)))
-        // ADR ohne Katalogland: gleicher Name und fast gleicher Euro-Kurs
+        // ADR without catalog country: same name and almost the same euro price
         assertTrue(GleicheFirma.gleich(Eintrag("NOVO-B.CO", "Novo Nordisk (B)", "DK", 41.2), Eintrag("NVO", "Novo Nordisk A/S", null, 41.9)))
-        // Gattungen
+        // Share classes
         assertTrue(GleicheFirma.gleich(Eintrag("GOOGL", "Alphabet (A)", "US", 250.0), Eintrag("GOOG", "Alphabet Inc. Class C", "US", 251.0)))
     }
 
     @Test
     fun gleichnamigeAndereBleiben() {
-        // Anderer Name
+        // Other name
         assertFalse(GleicheFirma.gleich(Eintrag("NOVO-B.CO", "Novo Nordisk (B)", "DK", 41.0), Eintrag("NSIS-B.CO", "Novonesis (B)", "DK", 41.0)))
-        // Gleicher Name, verschiedene Laender
+        // Same name, different countries
         assertFalse(GleicheFirma.gleich(Eintrag("CON.DE", "Continental", "DE", 70.0), Eintrag("CTL", "Continental", "US", 70.0)))
-        // Gleicher Name, Land unbekannt, Kurs weit auseinander
+        // Same name, country unknown, price far apart
         assertFalse(GleicheFirma.gleich(Eintrag("ABC.L", "Atlas", null, 12.0), Eintrag("ATL", "Atlas", null, 30.0)))
-        // Ohne Kurs und ohne Land keine Vermutung
+        // Without price and without country no guess
         assertFalse(GleicheFirma.gleich(Eintrag("X1", "Atlas", null, null), Eintrag("X2", "Atlas", null, null)))
     }
 
@@ -62,7 +62,7 @@ class Fassung594LeerUndUsTest {
             Zweitnotiz.Kandidat("SAP", "NYQ", 270.0, "SAP SE"),
         )
         assertEquals("SAP", Zweitnotiz.usNotierung("SAP", k))
-        // Fremde Firma mit aehnlichem Anfang zaehlt nicht
+        // Foreign company with a similar beginning does not count
         assertNull(Zweitnotiz.usNotierung("Siemens", listOf(Zweitnotiz.Kandidat("SIEB", "NMS", 3.0, "Siebert Financial Corp."))))
     }
 }
@@ -78,7 +78,7 @@ class Fassung594ErsatzPreisTest {
 
     @Test
     fun spaeteMonatsdatenMitAbstand() {
-        // Signal zwei Monate alt, Markt aktuell: mit dem Abstand der Ersatzquellen gibt es eine Schaetzung
+        // Signal two months old, market current: with the gap of the fallback sources there is an estimate
         val x = (0 until 200).map { it * 30L to (it % 7).toDouble() }
         val y = (0 until 1206).map { it * 5L to ((it * 5L / 30) % 7).toDouble() * 2 + (it % 3) * 0.1 }
         assertNull(Fruehindikatoren.einordnungAusReihen(x, y, 1, saison = false))
@@ -95,13 +95,13 @@ class Fassung594WsbTest {
         val r = Stimmungsbarometer.wsbBereinigt(
             listOf(w("AI", -0.03, 126), w("NVDA", 0.27, 13), w("GOOG", 0.148, 7), w("GOOGL", -0.001, 10), w("FOXA", 0.2, 30)),
         ) { namen[it] }
-        // Wort heraus, Alphabet einmal mit gewichtetem Score, FOXA ohne Katalognamen bleibt allein
+        // Word out, Alphabet once with weighted score, FOXA without catalog name stays alone
         assertEquals(listOf("FOXA", "GOOGL", "NVDA"), r.map { it.ticker })
         val g = r.first { it.ticker == "GOOGL" }
         assertEquals(17, g.kommentare)
         assertEquals((7 * 0.148 - 10 * 0.001) / 17, g.punkte, 1e-9)
         assertFalse(Stimmungsbarometer.wsbKlar(g))
-        // Unter 10 Kommentaren nie klar
+        // Under 10 comments never clear
         assertFalse(Stimmungsbarometer.wsbSteigendKlar(w("X", 0.5, 9)))
     }
 
@@ -120,7 +120,7 @@ class Fassung594FeedTest {
             "<pubDate>Mon, 02 Nov 2026 10:00:00 +0200</pubDate></item></channel></rss>"
         val e = app.tryfolio.market.Rss.lesen(xml, "DIW", app.tryfolio.market.Rss.Kategorie.entries.first(), basis = "https://www.diw.de/de/rss_publications.xml")
         assertEquals("https://www.diw.de/de/diw_01.c.1023905.de/publikationen/a.html", e.single().link)
-        // Absolute Links bleiben
+        // Absolute links stay
         assertEquals("https://x.org/a", app.tryfolio.market.Rss.absolut("https://x.org/a", "https://www.diw.de/feed.xml"))
     }
 }
@@ -128,17 +128,17 @@ class Fassung594FeedTest {
 class Fassung594BankTest {
     @Test
     fun kbvGegenEigenkapitalrendite() {
-        // ROE 14 % bei Kapitalkosten von 10 %: angemessen (14 − 2) / (10 − 2) = 1,5
+        // ROE 14 % with cost of capital of 10 %: reasonable (14 − 2) / (10 − 2) = 1.5
         val b = Bewertungsblick.bankBewertung(1.2, 14.0, kapitalkosten = 10.0)!!
         assertEquals(1.5, b.angemessen!!, 1e-9)
         assertEquals(Bewertungsblick.Ampel.GRUEN, b.ampel)
         assertEquals(Bewertungsblick.Ampel.GELB, Bewertungsblick.bankBewertung(1.8, 14.0, kapitalkosten = 10.0)!!.ampel)
         assertEquals(Bewertungsblick.Ampel.ROT, Bewertungsblick.bankBewertung(2.5, 14.0, kapitalkosten = 10.0)!!.ampel)
-        // [0.90] Ohne uebergebenen Satz gilt der zentrale Satz (Rueckfall-Zins 2 % plus 5 % mal Beta 1, also die Untergrenze 7 %): (14 − 2) / (7 − 2) = 2,4
+        // [0.90] Without a passed rate the central rate applies (fallback interest 2 % plus 5 % times beta 1, i.e. the floor 7 %): (14 − 2) / (7 − 2) = 2.4
         val ohneSatz = Bewertungsblick.bankBewertung(1.2, 14.0)!!
         assertEquals(2.4, ohneSatz.angemessen!!, 1e-9)
         assertEquals(7.0, ohneSatz.kapitalkosten, 1e-9)
-        // Rendite unter dem Wachstum: kein angemessenes KBV
+        // Return below growth: no reasonable P/B
         assertNull(Bewertungsblick.bankBewertung(0.5, 1.0)!!.angemessen)
         assertTrue(Bewertungsblick.bilanzgeschaeft("Banks - Regional"))
         assertTrue(Bewertungsblick.bilanzgeschaeft("Insurance - Life"))

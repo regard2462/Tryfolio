@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Zuordnung der Profilbilder: Wahlkreis vor Bundesstaat, Rufname, eindeutiger Nachname.
+// Assignment of profile pictures: constituency before state, first name in use, unique last name.
 class PersonenbilderTest {
 
     private val b = Personenbilder(

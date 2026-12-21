@@ -21,17 +21,17 @@ import platform.UIKit.popoverPresentationController
 import platform.UniformTypeIdentifiers.UTTypeItem
 import platform.darwin.NSObject
 
-// Dateien auf iOS: Sichern ueber das Teilen-Menue (dort auch „In Dateien sichern“), Einlesen ueber die Dateiauswahl
-// des Systems. Die Auswahl liefert eine Kopie der Datei; die App braucht keinen Zugriff auf andere Ordner.
+// Files on iOS: saving via the share menu (there also „In Dateien sichern“), reading via the system's file
+// picker. The picker delivers a copy of the file; the app needs no access to other folders.
 
-// Oberster sichtbarer Bildschirm, von dem aus sich Teilen-Menue und Dateiauswahl oeffnen.
+// Topmost visible screen from which share menu and file picker open.
 internal fun obersterBildschirm(): UIViewController? {
     var vc = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return null
     while (true) vc = vc.presentedViewController ?: return vc
 }
 
-// Datei mit dateiname im Zwischenordner der App ablegen und das Teilen-Menue zeigen. fertig bekommt den Text und ob
-// die Person das Sichern abgeschlossen hat; ein Abbruch meldet nichts.
+// Store a file named dateiname in the app's temporary folder and show the share menu. fertig receives the text and whether
+// the person completed saving; a cancel reports nothing.
 @Composable
 fun rememberSpeichern(inhalt: () -> String, mime: String = "application/json", fertig: (text: String, ok: Boolean) -> Unit): (dateiname: String) -> Unit {
     val text by rememberUpdatedState(inhalt)
@@ -44,7 +44,7 @@ fun rememberSpeichern(inhalt: () -> String, mime: String = "application/json", f
     }
 }
 
-// Datei einlesen: fertig bekommt den Text oder null, wenn die Datei nicht lesbar war; ein Abbruch meldet nichts.
+// Read a file: fertig receives the text or null if the file was not readable; a cancel reports nothing.
 @Composable
 fun rememberOeffnen(fertig: (String?) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
@@ -55,31 +55,31 @@ fun rememberOeffnen(fertig: (String?) -> Unit): () -> Unit {
     }
 }
 
-// Datei als Bytes einlesen (PDF, Tabellen, CSV): fertig bekommt den Dateinamen und die Bytes oder null, wenn die Datei
-// nicht lesbar war; ein Abbruch meldet nichts.
+// Read a file as bytes (PDF, spreadsheets, CSV): fertig receives the file name and the bytes or null if the file
+// was not readable; a cancel reports nothing.
 @Composable
 fun rememberOeffnenRoh(fertig: (name: String, daten: ByteArray?) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
     return { auswaehlen { name, daten -> ende(name, daten) } }
 }
 
-// Auf iOS bleibt es bei einer Datei, als Liste mit einem Eintrag.
+// On iOS it stays at one file, as a list with one entry.
 @Composable
 fun rememberOeffnenMehrere(fertig: (dateien: List<Pair<String, ByteArray?>>) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
     return { auswaehlen { name, daten -> ende(listOf(name to daten)) } }
 }
 
-// Grosse Datei waehlen (Import der Transkripte): auf iOS wird sie in den Speicher gelesen und als ByteQuelle gereicht. Dateien ueber
-// 2 GB gehen hier nicht, die Meldung der App sagt dann, dass die Datei nicht lesbar ist.
+// Choose a large file (import of the transcripts): on iOS it is read into memory and passed on as ByteQuelle. Files over
+// 2 GB do not work here, the app's message then says that the file is not readable.
 @Composable
 fun rememberOeffnenQuelle(fertig: (name: String, quelle: app.tryfolio.engine.ParquetQuelle?) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
     return { auswaehlen { name, daten -> ende(name, daten?.let { app.tryfolio.engine.ByteQuelle(name, it) }) } }
 }
 
-// Datei aus dem Netz laden und ueber das Teilen-Menue anbieten (Sichern in Dateien, Oeffnen in einer anderen App).
-// meldung bekommt true, wenn die Datei geladen ist, sonst false.
+// Load a file from the network and offer it via the share menu (save to Files, open in another app).
+// meldung receives true if the file has been loaded, otherwise false.
 @Composable
 fun rememberHerunterladen(meldung: (Boolean) -> Unit): (url: String, dateiname: String) -> Unit {
     val scope = rememberCoroutineScope()
@@ -102,12 +102,12 @@ private fun teilen(pfad: String, fertig: (Boolean) -> Unit) {
     val vc = obersterBildschirm() ?: return fertig(false)
     val menue = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(pfad)), applicationActivities = null)
     menue.completionWithItemsHandler = { _, ok, _, _ -> fertig(ok) }
-    // iPad: Das Menue braucht einen Ankerpunkt
+    // iPad: the menu needs an anchor point
     menue.popoverPresentationController?.sourceView = vc.view
     vc.presentViewController(menue, animated = true, completion = null)
 }
 
-// Die Dateiauswahl haelt ihren Empfaenger nur schwach; er bleibt hier, bis eine Datei gewaehlt oder abgebrochen ist.
+// The file picker holds its receiver only weakly; it stays here until a file is chosen or cancelled.
 private var offeneAuswahl: Auswahl? = null
 
 private class Auswahl(private val fertig: (String, ByteArray?) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {

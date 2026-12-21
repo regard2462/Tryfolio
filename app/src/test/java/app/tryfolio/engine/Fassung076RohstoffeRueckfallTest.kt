@@ -19,7 +19,7 @@ import java.io.File
 import java.io.InputStream
 import java.time.LocalDate
 
-// [0.76] Rueckfall Branche, Uran, Datenmenge SEC
+// [0.76] Sector fallback, uranium, SEC data volume
 class Fassung076RohstoffeRueckfallTest {
     private fun datei(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
@@ -30,7 +30,7 @@ class Fassung076RohstoffeRueckfallTest {
     private fun ergebnis(w: Wertbild) = Rohstoffprofil.fuer(index, w)
     private fun ids(w: Wertbild) = ergebnis(w).ids
 
-    // ---------------------------------------------------------------- 1. Rueckfall Branche
+    // ---------------------------------------------------------------- 1. Sector fallback
     @Test(timeout = 20_000)
     fun japanischeAutosHabenFirmenzuordnungStattBranche() {
         for (s in listOf("7203.T", "7267.T", "7201.T", "005380.KS", "000270.KS", "TMPV.NS", "MARUTI.NS", "MBG.DE", "F", "GM")) {
@@ -43,11 +43,11 @@ class Fassung076RohstoffeRueckfallTest {
 
     @Test(timeout = 20_000)
     fun beschreibungVonWikipediaGenuegtOhneFirmenzuordnung() {
-        // Unbekannter Wert, nur die Wikipedia-Beschreibung (englisch)
+        // Unknown security, only the Wikipedia description (English)
         val en = Wertbild("ZZZ", null, null, beschreibung = "Zeta Motor Corporation is a Japanese multinational automotive manufacturer headquartered in Nagoya.")
         assertTrue(ids(en).containsAll(listOf("LITHIUM", "PLATIN", "SELTENE_ERDEN")))
         assertTrue(ergebnis(en).treffer.all { it.quelle == Quelle.BESCHREIBUNG })
-        // Dieselbe Beschreibung auf Deutsch
+        // The same description in German
         val de = Wertbild("ZZZ", null, null, beschreibung = "Zeta Motor ist ein japanischer Automobilhersteller mit Sitz in Nagoya.")
         assertTrue(ids(de).containsAll(listOf("LITHIUM", "PLATIN", "SELTENE_ERDEN")))
         val akku = Wertbild("ZZB", null, null, beschreibung = "Der Konzern fertigt Batteriezellen und Lithium-Ionen-Module.")
@@ -64,7 +64,7 @@ class Fassung076RohstoffeRueckfallTest {
                 assertNotNull("$b ${t.id}", t.verwendung)
             }
         }
-        // FAHRZEUGE: Batteriezellen ueblich, nicht eine Liste ohne Aussage
+        // FAHRZEUGE (vehicles): battery cells usual, not a list without a statement
         val fz = ergebnis(Wertbild("UNBEKANNT", "FAHRZEUGE", "US")).treffer.associateBy { it.id }
         assertEquals("AKKU", fz.getValue("LITHIUM").verwendung)
         assertEquals("KATALYSATOR", fz.getValue("PLATIN").verwendung)
@@ -87,11 +87,11 @@ class Fassung076RohstoffeRueckfallTest {
             assertTrue(f("s"), e.treffer.all { it.verwendung != null || it.quelle != Quelle.BRANCHE })
         }
         assertTrue("Katalogwerte in den Branchen: $gesamt", gesamt > 500)
-        // Nach der Ausweitung bleibt hoechstens ein kleiner Rest bei der Branche
+        // After the extension at most a small rest stays with the sector
         assertTrue("nur Branche: $nurBranche", nurBranche.size <= 5)
     }
 
-    // ---------------------------------------------------------------- 2. Uran
+    // ---------------------------------------------------------------- 2. Uranium
     @Test(timeout = 20_000)
     fun uranIstEinRohstoffMitFoerderlaendernUndQuelle() {
         val u = index.rohstoffe.getValue("URAN")
@@ -104,9 +104,9 @@ class Fassung076RohstoffeRueckfallTest {
         assertTrue(u.quelle.orEmpty().contains("World Nuclear Association"))
         assertTrue(u.quelleUrl.orEmpty().startsWith("https://world-nuclear.org/"))
         assertEquals("UX=F", u.kurs)
-        // Die Anteile der aufgefuehrten Laender uebersteigen 100 Prozent nicht
+        // The shares of the listed countries do not exceed 100 percent
         assertTrue(u.laender.sumOf { it.prozent } <= 100)
-        // Kein anderer Rohstoff verliert seine USGS-Quelle
+        // No other commodity loses its USGS source
         assertNull(index.rohstoffe.getValue("KUPFER").quelle)
     }
 
@@ -124,12 +124,12 @@ class Fassung076RohstoffeRueckfallTest {
             assertEquals(s, "BRENNSTOFF", t(s).verwendung)
             assertTrue(s, ergebnis(Wertbild(s, "VERSORGER", null)).ids.containsAll(listOf("URAN", "KUPFER")))
         }
-        // Cameco und Oklo haben nur Uran, nichts aus der Branche
+        // Cameco and Oklo have only uranium, nothing from the sector
         assertEquals(listOf("URAN"), ids(Wertbild("CCJ", "BERGBAU", "CA")))
         assertEquals(listOf("URAN"), ids(Wertbild("OKLO", "VERSORGER", "US")))
-        // BHP: Eisenerz, Kupfer, Nickel und Uran als Nebenprodukt
+        // BHP: iron ore, copper, nickel and uranium as by-product
         assertTrue(ids(Wertbild("BHP", "BERGBAU", "AU")).containsAll(listOf("EISENERZ", "KUPFER", "NICKEL", "URAN")))
-        // Versorger ohne Kernkraft zeigen kein Uran
+        // Utilities without nuclear power show no uranium
         assertFalse("URAN" in ids(Wertbild("NG.L", "VERSORGER", "GB")))
     }
 
@@ -154,15 +154,15 @@ class Fassung076RohstoffeRueckfallTest {
         val z = Szenarien.ereignis(Szenarien.Ereignis.EMBARGO, index, listOf(cameco, atom, ohne), heute)
         val treffer = z.betroffen.associateBy { it.symbol }
         assertTrue(treffer.getValue("CEG").rohstoffe.any { it.id == "URAN" })
-        // [0.77] Der Foerderer braucht kein Uran aus anderen Laendern: Er ist kein Abnehmer
+        // [0.77] The producer needs no uranium from other countries: it is not a buyer
         assertFalse("CCJ" in treffer)
-        // Die Quelle nennt auch die World Nuclear Association
+        // The source also names the World Nuclear Association
         assertTrue(treffer.getValue("CEG").beleg.contains("World Nuclear Association"))
         assertTrue(treffer.getValue("CEG").beleg.contains("Geological Survey"))
         assertFalse("NG.L" in treffer && treffer.getValue("NG.L").rohstoffe.any { it.id == "URAN" })
     }
 
-    // ---------------------------------------------------------------- 3. Datenmenge SEC
+    // ---------------------------------------------------------------- 3. SEC data volume
     private class Zaehler(private val daten: ByteArray) : InputStream() {
         var gelesen = 0
         private var pos = 0
@@ -185,7 +185,7 @@ class Fassung076RohstoffeRueckfallTest {
         val k = Rohstoffprofil.klartext(bericht("<p>Raw materials: we buy lithium. See Item 1A. Risk Factors for more.</p>", "<p>Raw materials: cobalt.</p>"))
         val p = Rohstoffprofil.risikoBeginn(k)
         assertTrue(p > 0)
-        // Der Beginn liegt hinter dem Verweis im Fliesstext und nicht beim Inhaltsverzeichnis
+        // The beginning lies after the reference in the body text and not at the table of contents
         assertTrue(k.substring(0, p).contains("see item 1a"))
         assertTrue(k.substring(p).contains("cobalt"))
         assertEquals(-1, Rohstoffprofil.risikoBeginn("item 1. business item 1a. risk factors 12 item 1b. unresolved staff comments"))
@@ -198,7 +198,7 @@ class Fassung076RohstoffeRueckfallTest {
         assertTrue(ids.containsAll(listOf("LITHIUM", "KOBALT")))
         assertFalse("NICKEL" in ids)
         assertFalse("WOLFRAM" in ids)
-        // Ohne Risk-Factors-Abschnitt gilt der ganze Text wie bisher
+        // Without a Risk Factors section the whole text applies as before
         assertTrue("NICKEL" in Rohstoffprofil.ausJahresbericht("<p>Raw materials: nickel.</p>"))
     }
 
@@ -220,7 +220,7 @@ class Fassung076RohstoffeRueckfallTest {
         assertEquals(SecBericht.MAX_TEXT_BYTES.toInt(), text.length)
         assertEquals(SecBericht.MAX_TEXT_BYTES.toInt(), z.gelesen)
         assertTrue(SecBericht.MAX_TEXT_BYTES <= 1_500_000L)
-        // Kurzer Bericht wird ganz gelesen
+        // A short report is read in full
         assertEquals("<p>kurz</p>", SecBericht.lesenAbschnitt(ByteArrayInputStream("<p>kurz</p>".toByteArray())))
     }
 }

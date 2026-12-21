@@ -23,8 +23,8 @@ import app.tryfolio.engine.ImportAnleihen
 import app.tryfolio.i18n.ImportTexte
 import app.tryfolio.market.EigeneImporte
 
-// Unternehmensanleihe aus einer eigenen Datei: Rendite bis Faelligkeit aus dem Kurs der Datei, darunter Kennzahlen.
-// Erreichbar ueber die Anleihenliste (Gruppe Eigene Anleihen) und die Suche.
+// Corporate bond from an own file: yield to maturity from the file's price, below it metrics.
+// Reachable via the bond list (group Eigene Anleihen (own bonds)) and the search.
 @Composable
 fun EigeneAnleiheScreen(symbol: String, onBack: () -> Unit, state: app.tryfolio.AppState? = null) {
     val importStand by EigeneImporte.stand.collectAsStateWithLifecycle()
@@ -32,7 +32,7 @@ fun EigeneAnleiheScreen(symbol: String, onBack: () -> Unit, state: app.tryfolio.
     val a = remember(isin, importStand) { ImportAnleihen.finden(isin) }
     val heute = remember { Math.floorDiv(System.currentTimeMillis(), 86_400_000L) }
     val stand = remember(a, heute) { a?.let { ImportAnleihen.stand(it, heute) } }
-    // [0.88] Staatskurve der Waehrung fuer den G-Spread; ohne frische Kurve fehlt die Zeile
+    // [0.88] Government curve of the currency for the G-spread; without a fresh curve the row is missing
     var zins by remember { mutableStateOf<app.tryfolio.engine.Marktkurven.Zinskurven?>(null) }
     LaunchedEffect(state) { if (state != null) zins = runCatching { state.zinskurven() }.getOrNull() }
     val gSpread = remember(a, stand, zins) {
@@ -83,7 +83,7 @@ fun EigeneAnleiheScreen(symbol: String, onBack: () -> Unit, state: app.tryfolio.
         }
         KeyValueRow(ImportTexte.t("anl.waehrung"), a.waehrung)
         if (a.rating.isNotBlank()) KeyValueRow(ImportTexte.t("anl.rating"), a.rating)
-        // [0.88] Bei deutscher ISIN die darin enthaltene WKN (die ISIN steht schon im Kopf des Blatts)
+        // [0.88] For a German ISIN the WKN contained in it (the ISIN is already in the sheet header)
         app.tryfolio.engine.IsinKatalog.wkn(a.isin)?.let { w ->
             KeyValueRow(app.tryfolio.i18n.Isin0712Texte.t("wkn"), w, onClick = { kennzahlInfo = app.tryfolio.i18n.Isin0712Texte.t("wkn") to app.tryfolio.i18n.Isin0712Texte.t("wknInfo") })
         }

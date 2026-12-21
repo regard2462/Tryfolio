@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Physisch besicherte Gold- und Silber-ETFs/-ETCs tragen das Barrensymbol, Minen-ETFs und Aktien nicht (0.90).
+// Physically backed gold and silver ETFs/ETCs carry the bar symbol, miner ETFs and stocks do not (0.90).
 class Fassung090GoldEtfSymbolTest {
     @Test
     fun goldEtfsBekommenAu() {

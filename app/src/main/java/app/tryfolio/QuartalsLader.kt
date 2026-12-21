@@ -11,8 +11,8 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-// [0.88] Anbindung der Quartalszahlen je Segment (market/QuartalsAbruf.kt) an Netz, Einstellungen und Speicher der App. Die SEC
-// bekommt die Kennung mit der Kontaktadresse unter Zugaenge, nichts sonst. Die CIK kommt vom gespeicherten Jahresbericht des Werts.
+// [0.88] Connection of the quarterly figures per segment (market/QuartalsAbruf.kt) to network, settings and storage of the app. The SEC
+// gets the identifier with the contact address under Zugaenge, nothing else. The CIK comes from the stored annual report of the security.
 
 private class QuartalsNetz(private val api: MarketApi, private val kennung: () -> String?) : QuartalsAbruf.Netz {
     override suspend fun text(url: String): String? {
@@ -55,7 +55,7 @@ private fun AppState.quartalsAbruf(): QuartalsAbruf = synchronized(AppState::cla
     ).also { quartalsAbruf = it }
 }
 
-// Quartalszahlen des Werts; ohne gespeicherten Jahresbericht (keine CIK) oder ohne Kontaktadresse null
+// Quarterly figures of the security; null without a stored annual report (no CIK) or without a contact address
 suspend fun AppState.quartalsZahlen(symbol: String): QuartalsAbruf.Ergebnis? = withContext(Dispatchers.IO) {
     if (SecInsider.kennung(settingsFlow.value.secKontakt) == null) return@withContext quartalsAbruf().gespeichert(symbol)
     val cik = runCatching { firmenberichte.einreichung(symbol)?.first }.getOrNull() ?: return@withContext quartalsAbruf().gespeichert(symbol)

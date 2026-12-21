@@ -8,26 +8,26 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import app.tryfolio.engine.findAllSparsam
 
-// Netto-Leerverkaufspositionen (seit 5.8). Frankreich: die Liste der Autorite des marches financiers (AMF) auf
-// data.gouv.fr (Licence Ouverte 2.0); nach der EU-Leerverkaufsverordnung wird jede Position ab 0,5 % des Grundkapitals
-// mit Halter veroeffentlicht. Der App liegt ein Stand bei (tools/amf/holen.py, assets/copytrading/leerpositionen_fr.json);
-// neuere Daten rechnet sie mit derselben Auswertung aus der Datei.
-// Seit 5.9 auch Schweden (Blankningsregister der Finansinspektionen, offene Daten; Stand mit Jahresverlauf aus
-// tools/fi_blankning/holen.py, die App holt die aktuellen Positionen nach) und Grossbritannien (FCA, seit Juli 2026 nur
-// noch die Summe je Aktie ohne Halter; nur zur Laufzeit von fca.org.uk, nichts mitgeliefert).
+// Net short positions (since 5.8). France: the list of the Autorite des marches financiers (AMF) on
+// data.gouv.fr (Licence Ouverte 2.0); under the EU Short Selling Regulation every position from 0.5 % of the share capital
+// is published with its holder. A snapshot ships with the app (tools/amf/holen.py, assets/copytrading/leerpositionen_fr.json);
+// it computes newer data from the file with the same evaluation.
+// Since 5.9 also Sweden (Blankningsregister of Finansinspektionen, open data; snapshot with yearly history from
+// tools/fi_blankning/holen.py, the app fetches the current positions afterwards) and the United Kingdom (FCA, since July 2026 only
+// the total per stock without holders; only at runtime from fca.org.uk, nothing shipped).
 object Leerpositionen {
     const val ADRESSE = "https://www.data.gouv.fr/api/1/datasets/r/c2539d1c-8531-4937-9cba-3bd8e9786cc5"
     const val FI_AKTUELL = "https://www.fi.se/BlankningsRegister/GetAktuellFile"
-    // FCA (selbst geladen): Seite mit beiden Listen
+    // FCA (loaded by the user): page with both lists
     const val FCA_SEITE = "https://www.fca.org.uk/markets/short-selling/notification-disclosure-net-short-positions"
     const val WOCHEN = 52
 
-    // Laender mit eigener Liste: FR (AMF), SE (FI), GB (FCA, selbst importiert), IT (Consob, nur selbst
-    // importiert: PncPubbl.xlsx), DE (Bundesanzeiger, selbst importiert),
-    // NO (Finanstilsynet, Short Sale Register, die App holt die Liste hoechstens einmal am Tag).
+    // Countries with their own list: FR (AMF), SE (FI), GB (FCA, imported by the user), IT (Consob, only imported
+    // by the user: PncPubbl.xlsx), DE (Bundesanzeiger, imported by the user),
+    // NO (Finanstilsynet, Short Sale Register, the app fetches the list at most once a day).
     val LAENDER = listOf("FR", "SE", "GB", "IT", "DE", "NO")
 
-    // Laender, deren Liste eine Aktie mit dieser ISIN fuehren koennte (zum Nachladen, bevor sie bekannt ist).
+    // Countries whose list could carry a stock with this ISIN (for loading before it is known).
     fun landFuerIsin(isin: String): String? = when (isin.take(2)) {
         "FR" -> "FR"
         "SE" -> "SE"
@@ -38,15 +38,15 @@ object Leerpositionen {
         else -> null
     }
 
-    // Halter, Anteil am Grundkapital in Prozent, Beginn der Position (JJJJ-MM-TT).
+    // Holder, share of the share capital in percent, start of the position (YYYY-MM-DD).
     @Serializable
     data class Position(val h: String, val r: Double, val d: String)
 
-    // Summe der veroeffentlichten Positionen am Tag t.
+    // Total of the published positions on day t.
     @Serializable
     data class Punkt(val t: String, val s: Double)
 
-    // gesamt: veroeffentlichte Summe, wenn die Liste keine Halter nennt (FCA).
+    // gesamt: published total if the list names no holders (FCA).
     @Serializable
     data class Titel(val e: String, val positionen: List<Position> = emptyList(), val verlauf: List<Punkt> = emptyList(), val gesamt: Double? = null) {
         val summe: Double get() = gesamt ?: positionen.sumOf { it.r }
@@ -61,7 +61,7 @@ object Leerpositionen {
 
     fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    // Offene Positionen je Aktie und die Wochensummen des letzten Jahres bis heute (JJJJ-MM-TT).
+    // Open positions per stock and the weekly totals of the last year up to heute (YYYY-MM-DD).
     fun auswerten(text: String, heute: java.time.LocalDate): Map<String, Titel> {
         val zeilen = app.tryfolio.engine.TradeRepublicImport.csv(text.trimStart('\uFEFF'), ';')
         val kopf = zeilen.firstOrNull()?.map { it.trim() } ?: return emptyMap()
@@ -111,15 +111,15 @@ object Leerpositionen {
 
     private fun runde(v: Double) = Math.round(v * 100) / 100.0
 
-    // ------------------------------------------------------------ Norwegen (Finanstilsynet, Short Sale Register)
+    // ------------------------------------------------------------ Norway (Finanstilsynet, Short Sale Register)
 
-    // Gesamte Liste als JSON (rund 2,5 MB): je Aktie die Ereignisse mit Tag, Summe und offenen Positionen, das juengste zuerst
+    // Whole list as JSON (about 2.5 MB): per stock the events with day, total and open positions, the latest first
     const val NO_AKTUELL = "https://ssr.finanstilsynet.no/api/v2/instruments/export-json"
 
     private class NoEreignis(val tag: String, val summe: Double, val positionen: List<Position>)
 
-    // Positionen sind die des juengsten Ereignisses. Die Summe je Woche des letzten Jahres ist die des letzten Ereignisses bis
-    // zu diesem Tag (davor und nach Schliessung der letzten Position 0). Aktien ohne Position im ganzen Jahr fehlen.
+    // Positions are those of the latest event. The total per week of the last year is that of the last event up to
+    // that day (before it and after the last position is closed 0). Stocks without a position in the whole year are missing.
     fun norwegen(text: String, heute: java.time.LocalDate): Map<String, Titel> {
         val liste = runCatching { json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return emptyMap()
         val tage = wochentage(heute)
@@ -149,11 +149,11 @@ object Leerpositionen {
         return ergebnis
     }
 
-    // ------------------------------------------------------------ Grossbritannien (FCA)
+    // ------------------------------------------------------------ United Kingdom (FCA)
 
     private fun fcaTag(s: String): String = s.trim().split('/').takeIf { it.size == 3 }?.let { (t, m, j) -> "$j-${m.padStart(2, '0')}-${t.padStart(2, '0')}" }.orEmpty()
 
-    // Summe je Aktie aus der aktuellen und der frueheren Liste der FCA: aktueller Wert und Wochenwerte des letzten Jahres.
+    // Total per stock from the current and the former list of the FCA: current value and weekly values of the last year.
     fun fcaAuswerten(aktuell: String, historisch: String?, heute: java.time.LocalDate): Map<String, Titel> {
         data class Stand(val von: String, val bis: String, val r: Double)
         val reihen = HashMap<String, MutableList<Stand>>()
@@ -191,9 +191,9 @@ object Leerpositionen {
         }.toMap()
     }
 
-    // ------------------------------------------------------------ Schweden (FI)
+    // ------------------------------------------------------------ Sweden (FI)
 
-    // Zeilen der ersten Tabelle eines OpenDocument-Tabellendokuments als Texte; Zahlenzellen mit ihrem Zahlenwert.
+    // Rows of the first table of an OpenDocument spreadsheet as texts; number cells with their numeric value.
     fun odsZeilen(ods: ByteArray): List<List<String>> {
         val xml = java.util.zip.ZipInputStream(ods.inputStream()).use { zip ->
             generateSequence { zip.nextEntry }.firstOrNull { it.name == "content.xml" } ?: return emptyList()
@@ -225,7 +225,7 @@ object Leerpositionen {
         return t.replace(',', '.').toDoubleOrNull()
     }
 
-    // Offene Positionen ab 0,5 % aus der aktuellen Datei der FI, je ISIN.
+    // Open positions from 0.5 % from the FI's current file, per ISIN.
     fun fiAktuell(ods: ByteArray): Map<String, Pair<String, List<Position>>> {
         val zeilen = odsZeilen(ods)
         val k = zeilen.indexOfFirst { z -> z.any { it.trim() == "ISIN" } }
@@ -242,11 +242,11 @@ object Leerpositionen {
         return aus.mapValues { (_, v) -> v.first to v.second.sortedByDescending { it.r } }
     }
 
-    // CSV des Bundesanzeigers (Knopf „Als CSV herunterladen“): Positionsinhaber, Emittent, ISIN, Position mit
-    // Dezimalkomma, Datum der Veroeffentlichung. Die Standardliste enthaelt nur aktuelle Positionen ab 0,5 %; mit
-    // „historische Daten“ kommen fruehere Meldungen dazu, eine Meldung unter 0,5 % schliesst die Position. Je Paar aus
-    // Aktie und Halter gilt die juengste Meldung. Liefert den Stand mit Wochensummen und, wenn die Datei nur aktuelle
-    // Positionen enthaelt, diese getrennt zum Fortschreiben eines schon vorhandenen Verlaufs; null ohne Zeilen.
+    // CSV of the Bundesanzeiger (button „Als CSV herunterladen“): position holder, issuer, ISIN, position with
+    // decimal comma, date of publication. The standard list only contains current positions from 0.5 %; with
+    // „historische Daten“ earlier reports are added, a report below 0.5 % closes the position. Per pair of
+    // stock and holder the latest report applies. Returns the snapshot with weekly totals and, if the file only contains current
+    // positions, these separately for updating an already existing history; null without rows.
     fun bundesanzeiger(text: String, heute: java.time.LocalDate): Pair<Datei, Map<String, Pair<String, List<Position>>>?>? {
         val zeilen = app.tryfolio.engine.TradeRepublicImport.csv(text.trimStart('\uFEFF'), ',')
         val kopf = zeilen.firstOrNull()?.map { it.trim() } ?: return null
@@ -262,7 +262,7 @@ object Leerpositionen {
         val alle = zeilen.drop(1).mapNotNull { z ->
             if (z.size <= indizes.max()) return@mapNotNull null
             val isin = z[iIsin].trim().uppercase()
-            // Dezimalkomma (0,52) wie auf der Seite; steht kein Komma da, ist der Punkt das Dezimalzeichen (0.52)
+            // Decimal comma (0,52) as on the page; if there is no comma, the dot is the decimal mark (0.52)
             val roh = z[iR].trim().removeSuffix("%").trim()
             val r = (if (',' in roh) roh.replace(".", "").replace(',', '.') else roh).toDoubleOrNull() ?: return@mapNotNull null
             val d = z[iD].trim().take(10)
@@ -278,7 +278,7 @@ object Leerpositionen {
         val offen = HashMap<String, MutableList<Position>>()
         for ((paar, liste) in reihen) {
             val s = summen.getOrPut(paar.first) { DoubleArray(tage.size) }
-            // Meldungen unter 0,5 % sind nicht veroeffentlichte Positionen, sie zaehlen als 0
+            // Reports below 0.5 % are unpublished positions, they count as 0
             tage.forEachIndexed { j, t -> liste.lastOrNull { it.d <= t }?.let { if (it.r >= 0.5) s[j] += it.r } }
             val letzte = liste.last()
             if (letzte.r >= 0.5) offen.getOrPut(paar.first) { mutableListOf() }.add(Position(letzte.h, letzte.r, letzte.d))
@@ -294,7 +294,7 @@ object Leerpositionen {
         return Datei(stand = stand, titel = titel, land = "DE") to aktuell
     }
 
-    // Neue offene Positionen in einen Stand einarbeiten: Positionen ersetzen, Summe des Tages an den Verlauf haengen.
+    // Merge new open positions into a snapshot: replace positions, append the day's total to the history.
     fun fortschreiben(alt: Map<String, Titel>, neu: Map<String, Pair<String, List<Position>>>, heute: java.time.LocalDate): Map<String, Titel> {
         val tag = heute.toString()
         val ab = heute.minusDays(7L * WOCHEN).toString()

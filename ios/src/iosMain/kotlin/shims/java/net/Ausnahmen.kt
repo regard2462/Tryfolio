@@ -1,13 +1,13 @@
 package java.net
 
-/** Zeitueberschreitung beim Verbinden oder Lesen. */
+/** Timeout when connecting or reading. */
 open class SocketTimeoutException(message: String? = null) : java.io.InterruptedIOException(message)
 
-/** Fehler der Verbindung (abgebrochen, zurueckgesetzt). */
+/** Connection error (aborted, reset). */
 open class SocketException(message: String? = null) : java.io.IOException(message)
 
-/** Verbindung zum Server abgelehnt oder nicht moeglich. */
+/** Connection to the server refused or not possible. */
 open class ConnectException(message: String? = null) : SocketException(message)
 
-/** Name des Servers nicht aufloesbar, oder kein Netz. */
+/** Server name cannot be resolved, or no network. */
 open class UnknownHostException(message: String? = null) : java.io.IOException(message)

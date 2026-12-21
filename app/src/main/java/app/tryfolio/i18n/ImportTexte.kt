@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Importe eigener Dateien (engine/Import*.kt, ui/ImportBereich.kt). Ein Schluessel je Text, Platzhalter {0} fuer Werte.
+// Texts of the imports of own files (engine/Import*.kt, ui/ImportBereich.kt). One key per text, placeholders {0} for values.
 object ImportTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -11,10 +11,10 @@ object ImportTexte {
         return t
     }
 
-    // In der Sprache der App.
+    // In the app's language.
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Zahl mit Dezimalzeichen der App-Sprache
+    // Number with the decimal separator of the app language
     fun zahl(d: Double, stellen: Int): String {
         var f = 1L
         repeat(stellen) { f *= 10 }
@@ -25,7 +25,7 @@ object ImportTexte {
         return if (I18n.lang == Lang.DE) s.replace('.', ',') else s
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

@@ -12,14 +12,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// "Was das Netz zeigt": je Regel ein kleiner Graph, der sie ausloest, und einer, der sie nicht ausloest.
+// "What the network shows": per rule a small graph that triggers it and one that does not.
 class Fassung079NetzAussagenTest {
 
     private fun ableiten(g: Netz.Graph, fokus: String? = null) = NetzAussagen.ableiten(g, g.knoten.keys, HEUTE, fokus)
 
     private fun typen(g: Netz.Graph, fokus: String? = null) = ableiten(g, fokus).map { it.typ }
 
-    // 1. Kreislauf
+    // 1. Cycle
     @Test fun kreislaufNenntBetraegeBeiderRichtungen() {
         val g = netz(
             kante("N", Netz.Art.HAELT_ANTEIL, "O", usd(30.0)),
@@ -56,9 +56,9 @@ class Fassung079NetzAussagenTest {
         val kreis = a.single { it.typ == Typ.KREISLAUF }
         assertTrue(kreis.bedingt)
         assertEquals(10.0, kreis.zahl3, 1e-9)
-        // Bedingte Betraege stecken im Netz: die Aussage dazu steht immer da
+        // Conditional amounts are part of the network: the statement about them is always shown
         assertTrue(a.any { it.typ == Typ.BEDINGT })
-        // Fester Kreislauf mit zusaetzlich bedingten Betraegen nennt den bedingten Teil
+        // A firm cycle with additionally conditional amounts names the conditional part
         val fest = netz(
             kante("N", Netz.Art.HAELT_ANTEIL, "O", usd(30.0)), kante("N", Netz.Art.FINANZIERT, "O", usd(100.0, true), Netz.Status.ABSICHT),
             kante("O", Netz.Art.KAUFT, "N", usd(5.0)),
@@ -68,7 +68,7 @@ class Fassung079NetzAussagenTest {
         assertEquals(100e9, f.zahl4, 1.0)
     }
 
-    // 2. Kundenkonzentration
+    // 2. Customer concentration
     @Test fun konzentrationEinKundeUeberZehnProzent() {
         val g = netz(kante("L", Netz.Art.LIEFERT, "K1", pct(12.0, Netz.Bezug.UMSATZ)), kante("L", Netz.Art.LIEFERT, "K2", pct(3.0, Netz.Bezug.UMSATZ)))
         val a = ableiten(g).single { it.typ == Typ.KONZENTRATION }
@@ -83,29 +83,29 @@ class Fassung079NetzAussagenTest {
         assertEquals(12.0, a.zahl, 1e-9)
         assertEquals(29.0, a.zahl2, 1e-9)
         assertEquals(4, a.n)
-        // Vier Kunden mit je 7 %: weder einer ueber 10 % noch drei ueber 30 %
+        // Four customers with 7 % each: neither one above 10 % nor three above 30 %
         val klein = (1..4).map { kante("L", Netz.Art.LIEFERT, "K$it", pct(7.0, Netz.Bezug.UMSATZ)) }
         assertFalse(Typ.KONZENTRATION in typen(netz(*klein.toTypedArray())))
-        // Genau 10 % und genau 30 % reichen nicht
+        // Exactly 10 % and exactly 30 % are not enough
         val grenze = (1..4).map { kante("L", Netz.Art.LIEFERT, "K$it", pct(10.0, Netz.Bezug.UMSATZ)) }
         assertFalse(Typ.KONZENTRATION in typen(netz(*grenze.toTypedArray())))
-        // Eine Gruppe von Kunden ("3 Kunden") ist kein einzelner Abnehmer
+        // A group of customers ("3 Kunden") is not a single buyer
         val gruppe = listOf(kante("L", Netz.Art.LIEFERT, "kunden:L:3", pct(45.0, Netz.Bezug.UMSATZ)))
         assertFalse(Typ.KONZENTRATION in typen(netz(*gruppe.toTypedArray())))
-        // Anteile am Kapital zaehlen nicht
+        // Shares in the capital do not count
         val kapital = listOf(kante("L", Netz.Art.LIEFERT, "K1", pct(50.0, Netz.Bezug.KAPITAL)))
         assertFalse(Typ.KONZENTRATION in typen(netz(*kapital.toTypedArray())))
     }
 
     @Test fun konzentrationBeiCloudKundeAlsAbnehmer() {
-        // Microsoft kauft Cloud bei CoreWeave mit 67 % von deren Umsatz: Lieferant ist CoreWeave
+        // Microsoft buys cloud from CoreWeave with 67 % of its revenue: the supplier is CoreWeave
         val g = netz(kante("M", Netz.Art.RECHENZENTRUM, "C", pct(67.0, Netz.Bezug.UMSATZ)))
         val a = ableiten(g).single { it.typ == Typ.KONZENTRATION }
         assertEquals("C", a.knoten[0])
         assertEquals("M", a.knoten[1])
     }
 
-    // 3. Lieferantenabhaengigkeit
+    // 3. Supplier dependence
     @Test fun einzigerLieferantFuerSchluesselteil() {
         val g = netz(
             kante("T", Netz.Art.LIEFERT, "N", teil = "spitzenchips", schluessel = true),
@@ -126,7 +126,7 @@ class Fassung079NetzAussagenTest {
         assertFalse(Typ.LIEFERANT in typen(zwei))
         val kein = netz(kante("T", Netz.Art.LIEFERT, "N", teil = "montage", schluessel = false))
         assertFalse(Typ.LIEFERANT in typen(kein))
-        // Anderes Teil beim selben Abnehmer ist kein Zweitlieferant
+        // A different part at the same buyer is not a second supplier
         val anders = netz(
             kante("T", Netz.Art.LIEFERT, "N", teil = "spitzenchips", schluessel = true),
             kante("S", Netz.Art.LIEFERT, "N", teil = "hbm", schluessel = false),
@@ -134,9 +134,9 @@ class Fassung079NetzAussagenTest {
         assertTrue(Typ.LIEFERANT in typen(anders))
     }
 
-    // 4. Gegenseitige Abhaengigkeit
+    // 4. Mutual dependence
     @Test fun gegenseitigKundeUndLieferant() {
-        // N liefert an C (C zahlt N) und N kauft Cloud bei C (N zahlt C)
+        // N supplies C (C pays N) and N buys cloud from C (N pays C)
         val g = netz(kante("N", Netz.Art.LIEFERT, "C"), kante("N", Netz.Art.RECHENZENTRUM, "C"))
         val a = ableiten(g).single { it.typ == Typ.GEGENSEITIG }
         assertEquals(0.0, a.zahl, 0.0)
@@ -147,13 +147,13 @@ class Fassung079NetzAussagenTest {
         val g = netz(kante("A", Netz.Art.HAELT_ANTEIL, "B"), kante("B", Netz.Art.HAELT_ANTEIL, "A"))
         val a = ableiten(g).single { it.typ == Typ.GEGENSEITIG }
         assertEquals(1.0, a.zahl, 0.0)
-        // Einseitig: keine Aussage
+        // One-sided: no statement
         assertFalse(Typ.GEGENSEITIG in typen(netz(kante("A", Netz.Art.HAELT_ANTEIL, "B"), kante("A", Netz.Art.KAUFT, "B"))))
-        // Beteiligung und Kauf in Gegenrichtung zaehlen nicht als gegenseitig
+        // A stake and a purchase in the opposite direction do not count as mutual
         assertFalse(Typ.GEGENSEITIG in typen(netz(kante("A", Netz.Art.HAELT_ANTEIL, "B"), kante("B", Netz.Art.KAUFT, "A"))))
     }
 
-    // 5. Bedingte Zusagen
+    // 5. Conditional commitments
     @Test fun bedingteBetraegeGegenFesteVertraege() {
         val g = netz(
             kante("A", Netz.Art.FINANZIERT, "B", usd(100.0, true), Netz.Status.ABSICHT),
@@ -162,7 +162,7 @@ class Fassung079NetzAussagenTest {
             kante("E", Netz.Art.OPTIONSSCHEIN, "B", Netz.Umfang(160e6, Netz.Einheit.AKTIEN)),
         )
         val a = ableiten(g).single { it.typ == Typ.BEDINGT }
-        // Gezaehlt, nicht summiert: zwei von drei Zusagen sind Absicht oder bedingt
+        // Counted, not summed: two of three commitments are intended or conditional
         assertEquals(2.0, a.zahl, 0.0)
         assertEquals(3.0, a.zahl2, 0.0)
         assertEquals(1, a.n)
@@ -178,22 +178,22 @@ class Fassung079NetzAussagenTest {
         assertFalse(Typ.BEDINGT in typen(staat))
     }
 
-    // 6. Klumpen
+    // 6. Cluster
     @Test fun klumpenAbFuenfVerbundenenFirmen() {
         val k = (1..5).map { kante("H", Netz.Art.RECHENZENTRUM, "F$it") }
         val a = ableiten(netz(*k.toTypedArray())).single { it.typ == Typ.KLUMPEN }
         assertEquals("H", a.knoten[0])
         assertEquals(5, a.n)
-        // Die Aktie im Fokus selbst ist nie der Klumpen
+        // The stock in focus itself is never the cluster
         assertFalse(Typ.KLUMPEN in typen(netz(*k.toTypedArray()), "H"))
         val vier = (1..4).map { kante("H", Netz.Art.RECHENZENTRUM, "F$it") }
         assertFalse(Typ.KLUMPEN in typen(netz(*vier.toTypedArray())))
-        // Toechter und Wettbewerb zaehlen nicht
+        // Subsidiaries and competition do not count
         val tochter = (1..6).map { kante("H", Netz.Art.TOCHTER, "F$it") }
         assertFalse(Typ.KLUMPEN in typen(netz(*tochter.toTypedArray())))
     }
 
-    // 7. Kontrolle
+    // 7. Control
     @Test fun kontrolleNurBeiMehrheitDerStimmen() {
         val g = netz(
             kante("Z", Netz.Art.HAELT_ANTEIL, "M", pct(60.8, Netz.Bezug.STIMMEN)),
@@ -201,14 +201,14 @@ class Fassung079NetzAussagenTest {
             kante("Q", Netz.Art.HAELT_ANTEIL, "H", pct(50.0, Netz.Bezug.STIMMEN)),
             kante("K", Netz.Art.HAELT_ANTEIL, "Y", pct(80.0, Netz.Bezug.KAPITAL)),
         )
-        // Mehr als die Haelfte der Stimmen; die Sperrminoritaet ist deutsches Aktienrecht und keine allgemeine Aussage
+        // More than half of the votes; the blocking minority is German stock corporation law and not a general statement
         val a = ableiten(g).filter { it.typ == Typ.KONTROLLE }
         assertEquals(1, a.size)
         assertEquals(listOf("Z", "M"), a[0].knoten)
         assertEquals(60.8, a[0].zahl, 1e-9)
     }
 
-    // 8. Wettbewerb
+    // 8. Competition
     @Test fun wettbewerberDavonKundeOderLieferant() {
         val g = netz(
             kante("A", Netz.Art.KONKURRIERT, "B"), kante("A", Netz.Art.KONKURRIERT, "C"), kante("A", Netz.Art.KONKURRIERT, "D"),
@@ -221,7 +221,7 @@ class Fassung079NetzAussagenTest {
         assertFalse(Typ.WETTBEWERB in typen(netz(kante("A", Netz.Art.KAUFT, "B"))))
     }
 
-    // 9. Ueberkreuzmandate
+    // 9. Interlocking directorates
     @Test fun ueberkreuzmandate() {
         val g = netz(
             kante("P", Netz.Art.MANDAT, "F1", rolle = "Director"), kante("P", Netz.Art.MANDAT, "F2", rolle = "CEO"), kante("Q", Netz.Art.MANDAT, "F3"),
@@ -231,7 +231,7 @@ class Fassung079NetzAussagenTest {
         assertEquals(setOf("F1", "F2"), a.knoten.toSet())
         assertEquals(1.0, a.zahl, 0.0)
         assertEquals(2, a.n)
-        // Beendetes Mandat zaehlt nicht
+        // An ended mandate does not count
         val b = netz(
             kante("P", Netz.Art.MANDAT, "F1"), kante("P", Netz.Art.MANDAT, "F2", status = Netz.Status.BEENDET),
             typen = mapOf("P" to Netz.Typ.PERSON),
@@ -239,7 +239,7 @@ class Fassung079NetzAussagenTest {
         assertFalse(Typ.MANDATE in typen(b))
     }
 
-    // 10. Staatsgeld
+    // 10. State money
     @Test fun staatsgeldUndDavonAusgezahlt() {
         val g = netz(
             kante("S", Netz.Art.STAAT_FINANZIERT, "A", usd(8.0), Netz.Status.ZUGESAGT),
@@ -256,7 +256,7 @@ class Fassung079NetzAussagenTest {
         assertFalse(Typ.STAATSGELD in typen(netz(kante("A", Netz.Art.KAUFT, "B", usd(1.0)))))
     }
 
-    // Auswahl und Ausschnitt
+    // Selection and excerpt
     @Test fun hoechstensFuenfInFesterReihenfolge() {
         val g = NetzTestHilfe.buendel.graph
         val a = NetzAussagen.ableiten(g, g.knoten.keys, HEUTE, "NVDA")

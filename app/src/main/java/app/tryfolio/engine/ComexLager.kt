@@ -2,33 +2,33 @@ package app.tryfolio.engine
 
 import java.time.LocalDate
 
-// Lagerbestaende der COMEX (CME Group). Die Boerse stellt je Metall eine Excel-Datei im alten Format (.xls) bereit, die die
-// Person selbst im Browser laedt und mit der App oeffnet. Hier wird nur gelesen und gerechnet (Tabelle kommt aus
-// XlsTabelle), Speicherung steht in market/ComexLagerAbruf.kt.
+// Inventories of COMEX (CME Group). The exchange provides an Excel file per metal in the old format (.xls), which the
+// person downloads in the browser and opens with the app. Here it is only read and computed (table comes from
+// XlsTabelle), storage is in market/ComexLagerAbruf.kt.
 object ComexLager {
 
-    // Seite der Berichte; Dateiadressen stehen nirgends im Code
+    // Page of the reports; file addresses are nowhere in the code
     const val BERICHT = "https://www.cmegroup.com/clearing/operations-and-deliveries/registrar-reports.html"
 
-    // So viele Berichtstage je Metall bleiben gespeichert
+    // This many report days per metal stay stored
     const val TAGE_MAX = 400
 
-    // Feste Schluessel und Reihenfolge der Anzeige
+    // Fixed keys and display order
     val REIHENFOLGE = listOf("GOLD", "SILBER", "KUPFER", "PLATIN", "PALLADIUM", "ALUMINIUM", "ZINK", "BLEI")
 
-    // Einheiten als feste Schluessel: OZ (Feinunzen), SHT (Short Tons), MT (Tonnen)
+    // Units as fixed keys: OZ (troy ounces), SHT (short tons), MT (metric tons)
     const val OZ = "OZ"
     const val SHT = "SHT"
     const val MT = "MT"
 
-    // Ein Berichtstag eines Metalls: Bestand lieferbar gemeldet (Registered), eingelagert (Eligible), verpfaendet (Pledged,
-    // nur Gold), Gesamt (TOTAL TODAY) und Veraenderung der Gesamtsumme am Tag (NET CHANGE).
+    // One report day of one metal: stock reported deliverable (Registered), stored (Eligible), pledged (Pledged,
+    // gold only), total (TOTAL TODAY) and change of the total on the day (NET CHANGE).
     data class Eintrag(
         val metall: String, val einheit: String, val tag: Long,
         val registered: Double?, val eligible: Double?, val pledged: Double?, val gesamt: Double, val aenderung: Double?,
     )
 
-    // ------------------------------------------------------------ Lesen der Tabelle
+    // ------------------------------------------------------------ Reading the table
 
     private fun metallSchluessel(name: String): String? {
         val n = name.trim().uppercase()
@@ -63,7 +63,7 @@ object ComexLager {
 
     private const val BERICHTSTAG = "report date:"
 
-    // Datum nach "Report Date:" im Format MM/DD/YYYY als Tag seit 1970-01-01
+    // Date after "Report Date:" in MM/DD/YYYY format as day since 1970-01-01
     private fun berichtstag(zelle: String): Long? {
         val i = zelle.lowercase().indexOf(BERICHTSTAG)
         if (i < 0) return null
@@ -80,9 +80,9 @@ object ComexLager {
 
     private fun klein(s: String): String = s.trim().lowercase().split(" ").filter { it.isNotEmpty() }.joinToString(" ")
 
-    // Metallabschnitte der Tabelle. Ein Abschnitt beginnt in der Zeile mit "Report Date:" (links der Metallname), danach
-    // Einheit, Kopfzeile (DEPOSITORY oder DELIVERY POINT) und Summenzeilen. Die Spalten werden ueber die Kopfzeile
-    // gefunden. Unbekannte Metalle und unvollstaendige Abschnitte werden uebersprungen.
+    // Metal sections of the table. A section begins in the row with "Report Date:" (metal name on the left), then
+    // unit, header row (DEPOSITORY or DELIVERY POINT) and total rows. The columns are found via the
+    // header row. Unknown metals and incomplete sections are skipped.
     fun abschnitte(z: List<List<Any?>>): List<Eintrag> {
         val starts = ArrayList<Pair<Int, Long>>()
         for (r in z.indices) {
@@ -123,12 +123,12 @@ object ComexLager {
         return liste.distinctBy { it.metall }
     }
 
-    // Eintraege einer .xls-Datei; leer, wenn sie keine COMEX-Datei ist.
+    // Entries of an .xls file; empty if it is not a COMEX file.
     fun lesen(xls: ByteArray): List<Eintrag> = abschnitte(XlsTabelle.lesen(xls))
 
-    // ------------------------------------------------------------ Gespeicherte Form
+    // ------------------------------------------------------------ Stored form
 
-    // Eine Zeile je Berichtstag: Tag;Registered;Eligible;Pledged;Gesamt;Aenderung;Einheit, fehlende Werte leer.
+    // One line per report day: Tag;Registered;Eligible;Pledged;Gesamt;Aenderung;Einheit, missing values empty.
     private fun feld(v: Double?) = v?.toString().orEmpty()
 
     fun zeile(e: Eintrag): String = listOf(e.tag.toString(), feld(e.registered), feld(e.eligible), feld(e.pledged), e.gesamt.toString(), feld(e.aenderung), e.einheit).joinToString(";")
@@ -143,14 +143,14 @@ object ComexLager {
         Eintrag(metall, f[6].trim(), tag, f[1].toDoubleOrNull(), f[2].toDoubleOrNull(), f[3].toDoubleOrNull(), gesamt, f[5].toDoubleOrNull())
     }.toList()
 
-    // Bestehende Tage mit einem neuen Eintrag: derselbe Tag wird ueberschrieben, die letzten TAGE_MAX bleiben.
+    // Existing days with a new entry: the same day is overwritten, the last TAGE_MAX remain.
     fun zusammenfuehren(bestehend: List<Eintrag>, neu: Eintrag): List<Eintrag> =
         (bestehend.filter { it.tag != neu.tag } + neu).sortedBy { it.tag }.takeLast(TAGE_MAX)
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
-    // Ein Metall: letzter Berichtstag, Veraenderung der Gesamtsumme gegen den vorigen eingelesenen Tag in Prozent (null ohne
-    // Vergleich) und der Verlauf der Gesamtsumme ueber alle eingelesenen Tage.
+    // One metal: last report day, change of the total against the previous imported day in percent (null without
+    // comparison) and the history of the total over all imported days.
     class Metall(val schluessel: String, val letzter: Eintrag, val aenderung: Double?, val verlauf: List<Pair<Long, Double>>)
 
     class Stand(val tag: Long, val metalle: List<Metall>)

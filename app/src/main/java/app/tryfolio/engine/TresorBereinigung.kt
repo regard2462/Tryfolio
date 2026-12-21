@@ -1,9 +1,9 @@
 package app.tryfolio.engine
 
-// Tresornamen, die beim Start einmalig geloescht werden (AppState.tresorBereinigen): welche Eintraege je Art im
-// Tresor der Plattform stehen koennen.
+// Vault names that are deleted once at start (AppState.tresorBereinigen): which entries per kind can be in the
+// platform's vault.
 object TresorBereinigung {
-    // Art zu den Feldern, die je Art im Tresor stehen koennen (bei IBKR inklusive zertifikat).
+    // Kind to the fields that can be in the vault per kind (for IBKR including zertifikat).
     val ARTEN: Map<String, List<String>> = mapOf(
         "ALPACA" to listOf("schluessel", "geheim"),
         "TRADIER" to listOf("token"),
@@ -14,10 +14,10 @@ object TresorBereinigung {
         "IBKR" to listOf("adresse", "zertifikat"),
     )
 
-    // Tresornamen einer Art im Schema broker_<art>_<feld>; unbekannte Art: leere Liste.
+    // Vault names of a kind in the scheme broker_<art>_<feld>; unknown kind: empty list.
     fun tresorNamen(art: String): List<String> =
         ARTEN[art]?.map { feld -> "broker_${art.lowercase()}_$feld" } ?: emptyList()
 
-    // Alle Tresornamen aller Arten; so loescht die App sie auch ohne Eintrag in den Einstellungen.
+    // All vault names of all kinds; this way the app deletes them even without an entry in the settings.
     fun alleTresorNamen(): List<String> = ARTEN.keys.flatMap { tresorNamen(it) }
 }

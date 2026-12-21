@@ -22,21 +22,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 
-// [0.83] Fehler der exportierten Berichte (Pruefung der Kurzuebersichten): Schlusskurse ohne den aktuellen Kurs, einheitliche Zeitangaben,
-// Waehrungsschreibweise, Singular, Abstand zum Jahreshoch, Fusszeile ohne Einstufung.
+// [0.83] Errors of the exported reports (check of the short overviews): closing prices without the current price, uniform time details,
+// currency notation, singular, distance to the year high, footer without rating.
 class Fassung083ExportFixTest {
     private val tag = 86_400_000L
 
-    // 2026-11-20 (Freitag) 14:30 UTC; Kerzen in Tagesabstand
+    // 2026-11-20 (Friday) 14:30 UTC; candles one day apart
     private val freitag = 20_777L * tag + 14 * 3_600_000L + 30 * 60_000L
 
     private fun kerzen(vararg c: Double): List<Candle> = c.mapIndexed { i, v -> Candle(freitag - (c.size - 1 - i) * tag, v, v, v, v) }
 
-    // ---- Schlusskurs gegen aktuell
+    // ---- Closing price versus current
 
     @Test fun laufenderHandelMachtDenLetztenPunktZumAktuellen() {
         val k = kerzen(100.0, 110.0, 120.0)
-        // Handelstag laeuft: heutiger Kurs ersetzt die laufende Tageskerze, ist aber kein Schlusskurs
+        // Trading day running: today's price replaces the running daily candle, but is not a closing price
         val r = ExportSchluss.reihe(k, 90.0, freitag + 3_600_000L, "REGULAR", freitag + 3_600_000L)
         assertTrue(r.letzterAktuell)
         assertEquals(listOf(100.0, 110.0, 90.0), r.kerzen.map { it.close })
@@ -48,7 +48,7 @@ class Fassung083ExportFixTest {
         val r = ExportSchluss.reihe(k, 121.0, freitag + 3_600_000L, "CLOSED", freitag + 3_600_000L)
         assertFalse(r.letzterAktuell)
         assertEquals(121.0, r.schluss.last().close, 0.0)
-        // Gleicher Kurs wie die Kerze, aber der Handel laeuft noch: noch kein Schlusskurs
+        // Same price as the candle, but trading is still running: not yet a closing price
         assertTrue(ExportSchluss.reihe(k, 120.0, freitag + 3_600_000L, "REGULAR", freitag + 3_600_000L).letzterAktuell)
         assertFalse(ExportSchluss.reihe(k, 120.0, freitag + 3_600_000L, "POSTPOST", freitag + 3_600_000L).letzterAktuell)
     }
@@ -60,7 +60,7 @@ class Fassung083ExportFixTest {
         assertTrue(r.letzterAktuell)
         assertEquals(4, r.kerzen.size)
         assertEquals(135.03, r.kerzen.last().close, 0.0)
-        // Der Schlusskurs bis zum letzten abgeschlossenen Handelstag bleibt der Freitag
+        // The closing price up to the last completed trading day remains Friday
         assertEquals(125.53, r.schluss.last().close, 0.0)
         assertEquals(3, r.schluss.size)
     }
@@ -75,22 +75,22 @@ class Fassung083ExportFixTest {
 
     @Test fun alterKursIstKeinLaufenderKurs() {
         val k = kerzen(100.0, 110.0, 120.0)
-        // 20 Stunden alt: kann nicht der Stand eines noch laufenden Handelstags sein, auch wenn die Quelle REGULAR meldete
+        // 20 hours old: cannot be the state of a still running trading day, even if the source reported REGULAR
         val r = ExportSchluss.reihe(k, 121.0, freitag, "REGULAR", freitag + 20 * 3_600_000L)
         assertFalse(r.letzterAktuell)
-        // Ohne Kurs gilt die Reihe, wie sie ist
+        // Without a price the series applies as it is
         assertFalse(ExportSchluss.reihe(k, null, 0L, "", freitag).letzterAktuell)
     }
 
     @Test fun hochUndTiefZaehlenNurSchlusskurse() {
-        // BBAI: der Kurs der Vorboerse (1,56) ist nicht der tiefste Schlusskurs
+        // BBAI: the pre-market price (1.56) is not the lowest closing price
         val k = kerzen(2.0, 3.0, 1.9, 2.1)
         val r = ExportSchluss.reihe(k, 1.56, freitag + 3 * tag - 7 * 3_600_000L, "PRE", freitag + 3 * tag)
         val sp = ExportSchluss.spanne(r.schluss.map { it.close })!!
         assertEquals(1.9, sp.tief, 0.0)
         assertEquals(3.0, sp.hoch, 0.0)
         assertEquals(2, sp.iTief)
-        // Mit dem aktuellen Kurs in der Liste waere das Tief 1,56
+        // With the current price in the list the low would be 1.56
         assertEquals(1.56, ExportSchluss.spanne(r.kerzen.map { it.close })!!.tief, 0.0)
     }
 
@@ -103,54 +103,54 @@ class Fassung083ExportFixTest {
         assertTrue(t.any { it.startsWith("23.11.2026, aktuell: 1,56") })
         val ht = t.first { it.startsWith("Höchster Schlusskurs") }
         assertTrue(ht, ht.contains("tiefster 1,90 USD"))
-        // Ohne das Kennzeichen steht der letzte Punkt als Schlusskurs
+        // Without the flag the last point counts as a closing price
         val ohne = texte(ExportBericht.kurzuebersicht(d.copyAktuell(false), true).first())
         assertFalse(ohne.any { it.contains("aktuell:") })
         assertTrue(ohne.first { it.startsWith("Höchster Schlusskurs") }.contains("tiefster 1,56 USD"))
     }
 
-    // ---- Abstand zum Jahreshoch
+    // ---- Distance to the year high
 
     @Test fun abstandZumHochNutztDenHoechstenSchlusskurs() {
-        // NVDA: 239,24 Hoch, 135,03 Kurs: 43,6 %, nicht die 45 % des Tageshochs der Quelle
+        // NVDA: 239.24 high, 135.03 price: 43.6 %, not the 45 % of the source's daily high
         val a = ExportSchluss.abstandZumHoch(listOf(186.52, 239.24, 125.53), 135.03)!!
         assertEquals(-0.4356, a, 0.0001)
         assertEquals("44 %", app.tryfolio.engine.ExportFormat.anteil(-a, 0, true))
-        // UMI: 39,1 % statt 40 %
+        // UMI: 39.1 % instead of 40 %
         assertEquals(-0.391, ExportSchluss.abstandZumHoch(listOf(100.0), 60.9)!!, 0.0001)
         assertEquals(null, ExportSchluss.abstandZumHoch(emptyList(), 60.9))
     }
 
     @Test fun rueckgangVomHochZaehltDenAktuellenKursNichtAlsHoch() {
         val d = ExportDaten(symbol = "T", name = "T", kurs = 150.0, kurve = listOf(100.0, 200.0, 150.0, 210.0), kurveAktuell = true)
-        // Hoch ist 200 (der Kurs 210 ist aktuell, kein Schlusskurs): der Kurs liegt ueber dem Hoch, kein Rueckgang
+        // High is 200 (the price 210 is current, not a closing price): the price is above the high, no decline
         assertTrue(ExportBericht.rueckgangVomHoch(d)!! > 0.0)
         val d2 = ExportDaten(symbol = "T", name = "T", kurs = 150.0, kurve = listOf(100.0, 200.0, 150.0), kurveAktuell = true)
         assertEquals(-0.25, ExportBericht.rueckgangVomHoch(d2)!!, 1e-9)
     }
 
-    // ---- Zeitzonen
+    // ---- Time zones
 
     @Test fun standNenntOrtszeitUndUtc() {
         val ms = 1_795_420_560_000L // 2026-11-23 07:56 UTC
         assertEquals("23.11.2026 02:56 (UTC-5), 07:56 UTC", ExportZeit.stand(ms, ZoneId.of("America/New_York"), true))
         assertEquals("23.11.2026 08:56 (UTC+1), 07:56 UTC", ExportZeit.stand(ms, ZoneId.of("Europe/Berlin"), true))
         assertEquals("23 Nov 2026 07:56 (UTC)", ExportZeit.stand(ms, ZoneId.of("UTC"), false))
-        // UTC-Tag weicht ab: das Datum steht bei der UTC-Zeit
+        // UTC day differs: the date goes with the UTC time
         assertEquals("22.11.2026 20:56 (UTC-5), 23.11.2026 01:56 UTC", ExportZeit.stand(ms - 6 * 3_600_000L, ZoneId.of("America/New_York"), true))
         assertEquals("23.11.2026 02:40 (UTC-5)", ExportZeit.uhr(ms - 16 * 60_000L, ZoneId.of("America/New_York"), true))
-        // Das Datum des Standes bleibt lesbar (Abruf-Datum des Berichts)
+        // The date of the data stays readable (fetch date of the report)
         assertEquals("23.11.2026", ExportBericht.datumTeil(ExportZeit.stand(ms, ZoneId.of("America/New_York"), true)))
     }
 
-    // ---- Waehrung und Schreibweise
+    // ---- Currency and notation
 
     @Test fun kursZielNenntDasKuerzelStattDesZeichens() {
         assertEquals("Analysten sehen Luft nach oben: Kursziel 3,50 USD (+124 %), 3 Einschätzungen",
             ExportBauer.waehrungKuerzel("Analysten sehen Luft nach oben: Kursziel 3,50 $ (+124 %), 3 Einschätzungen", "USD"))
         assertEquals("Kursziel 243,54 EUR (+33 %)", ExportBauer.waehrungKuerzel("Kursziel 243,54 € (+33 %)", "EUR"))
         assertEquals("Kursziel 243,54 EUR (+33 %)", ExportBauer.waehrungKuerzel("Kursziel 243,54 € (+33 %)", "EUR"))
-        // Unbekanntes bleibt
+        // Unknown stays
         assertEquals("Kursziel 12 p", ExportBauer.waehrungKuerzel("Kursziel 12 p", "GBp"))
     }
 
@@ -180,7 +180,7 @@ class Fassung083ExportFixTest {
         assertEquals("only 1 model has a value, a rating needs at least 3", ExportBericht.einzahl(false, "urteil.zuWenigKurz", 1, "3"))
     }
 
-    // ---- Fusszeile
+    // ---- Footer
 
     @Test fun fusszeileNenntEinstufungenNurMitEinstufung() {
         val ohne = ExportDaten(symbol = "BTC-EUR", name = "Bitcoin", waehrung = "EUR", kurs = 55_649.0, kurve = listOf(73_483.0, 55_649.0), kennzahlen = listOf("A" to "1"))
@@ -197,7 +197,7 @@ class Fassung083ExportFixTest {
         assertTrue(ExportTexte.text(false, "fuss.keineNur").contains("Not investment advice"))
     }
 
-    // ---- B2-Export-Fixes (Befunde 1 bis 8)
+    // ---- B2 export fixes (findings 1 to 8)
 
     @Test fun bilanzWaageLegendeBleibtInDerKartenbreite() {
         val jahr = Qualitaet.Jahr(
@@ -246,7 +246,7 @@ class Fassung083ExportFixTest {
         val quotePos = seiten.withIndex().firstNotNullOf { (pi, s) ->
             s.befehle.filterIsInstance<SeitenText>().firstOrNull { it.text == quoteLabel }?.let { pi to it.y }
         }
-        // Anfang der Zinssatz-Zeile aus den Texten, damit eine Umformulierung den Test nicht bricht
+        // Start of the interest rate line from the texts, so that a rewording does not break the test
         val zinsAnfang = ExportTexte.text(true, "bilanz.zinssatz").substringBefore("{0}").trim()
         val zinsPos = seiten.withIndex().firstNotNullOf { (pi, s) ->
             s.befehle.filterIsInstance<SeitenText>().firstOrNull { it.text.contains(zinsAnfang) }?.let { pi to it.y }
@@ -298,23 +298,23 @@ class Fassung083ExportFixTest {
 
     @Test fun kgvPasstZuKursUndLtmEpsBeiGleicherWaehrung() {
         assertEquals(45.01, ExportBauer.konsistentesKgv(135.03, 3.0, "USD", "USD", 41.8)!!, 0.001)
-        // Abweichende Waehrung (auch GBp gegen GBP) bleibt beim Anbieter-KGV
+        // Differing currency (also GBp against GBP) stays with the provider's P/E
         assertEquals(41.8, ExportBauer.konsistentesKgv(135.03, 3.0, "EUR", "USD", 41.8)!!, 0.001)
         assertEquals(15.2, ExportBauer.konsistentesKgv(1500.0, 1.0, "GBp", "GBP", 15.2)!!, 0.001)
-        // Negatives EPS bleibt beim Anbieter-KGV
+        // Negative EPS stays with the provider's P/E
         assertEquals(null, ExportBauer.konsistentesKgv(100.0, -2.0, "USD", "USD", null))
     }
 
     @Test fun bafinAbrufFaelltAufLokalenBestandZurueck() = runBlocking {
         val lokalDatei = Bafin.Datei(stand = "2026-11-20", eigengeschaefte = emptyList(), stimmrechte = emptyList())
-        // Fehler im Netzabruf: faellt auf lokal() zurueck
+        // Error in the network fetch: falls back to lokal()
         val beiFehler = ExportBauer.bafinFuerExport(
             mitNetz = true,
             laden = { netz -> if (netz) error("netz") else lokalDatei },
             lokal = { lokalDatei },
         )
         assertEquals(lokalDatei, beiFehler)
-        // Zeitueberschreitung im Netzabruf: faellt auf laden(false) zurueck, wenn lokal() leer ist
+        // Timeout in the network fetch: falls back to laden(false) if lokal() is empty
         val beiTimeout = ExportBauer.bafinFuerExport(
             mitNetz = true,
             laden = { netz ->

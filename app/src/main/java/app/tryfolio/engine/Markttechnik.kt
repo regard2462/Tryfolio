@@ -1,11 +1,11 @@
 package app.tryfolio.engine
 
-// Trend aus Bewegung und Korrektur (0.78). Die Kerzen werden in Hoch- und Tiefpunkte zerlegt: Ein Hoch gilt, sobald der
-// Kurs danach um mindestens MINDEST_ATR mittlere Tagesspannen (ATR ueber ATR_TAGE Kerzen) faellt, ein Tief, sobald er
-// danach um so viel steigt. Kleinere Schwankungen gehoeren zur laufenden Bewegung.
-// Aufwaertstrend: das letzte Hoch und das letzte Tief liegen je ueber ihrem Vorgaenger. Abwaertstrend: beide darunter.
-// Der Aufwaertstrend bricht, wenn der Kurs unter das letzte Korrekturtief faellt, der Abwaertstrend, wenn er ueber das
-// letzte Korrekturhoch steigt.
+// Trend from impulse and correction (0.78). The candles are split into high and low points: a high counts once the
+// price then falls by at least MINDEST_ATR average daily ranges (ATR over ATR_TAGE candles), a low once it
+// then rises by that much. Smaller fluctuations belong to the current move.
+// Uptrend: the last high and the last low are each above their predecessor. Downtrend: both below.
+// The uptrend breaks when the price falls below the last correction low, the downtrend when it rises above the
+// last correction high.
 object Markttechnik {
 
     const val ATR_TAGE = 14
@@ -13,8 +13,8 @@ object Markttechnik {
 
     data class Punkt(val index: Int, val wert: Double, val hoch: Boolean)
 
-    // punkte: bestaetigte Hoch- und Tiefpunkte im Wechsel. kandidat: Extrem der laufenden Bewegung (noch nicht
-    // bestaetigt); hoch = true heisst, der Kurs steigt gerade.
+    // punkte: confirmed high and low points alternating. kandidat: extreme of the current move (not yet
+    // confirmed); hoch = true means the price is currently rising.
     class Zerlegung(val punkte: List<Punkt>, val kandidat: Punkt?)
 
     fun zerlegen(h: List<Double>, l: List<Double>, c: List<Double>, faktor: Double = MINDEST_ATR): Zerlegung {
@@ -55,11 +55,11 @@ object Markttechnik {
 
     enum class Zustand { AUF, AB, AUF_GEBROCHEN, AB_GEBROCHEN, KEINER }
 
-    // marke: Kurs, an dem der Trend bricht (AUF: letztes Korrekturtief, AB: letztes Korrekturhoch) bzw. gebrochen ist;
-    // markeIndex: Kerze dieses Punkts.
+    // marke: price at which the trend breaks (AUF: last correction low, AB: last correction high) or has broken;
+    // markeIndex: candle of this point.
     class Lage(val zustand: Zustand, val marke: Double?, val markeIndex: Int?, val zerlegung: Zerlegung)
 
-    // 1 = der letzte Punkt liegt ueber dem vorletzten, -1 = darunter, 0 = zu wenige Punkte oder gleich.
+    // 1 = the last point is above the one before it, -1 = below, 0 = too few points or equal.
     private fun folge(p: List<Punkt>): Int {
         if (p.size < 2) return 0
         val a = p[p.size - 2].wert
@@ -72,7 +72,7 @@ object Markttechnik {
         val hc = z.punkte.filter { it.hoch }
         val tc = z.punkte.filter { !it.hoch }
         val k = z.kandidat
-        // Das laufende Extrem zaehlt erst, wenn es ueber das letzte Hoch bzw. unter das letzte Tief hinausgeht
+        // The running extreme counts only once it goes beyond the last high or below the last low
         val neuesHoch = k != null && k.hoch && hc.isNotEmpty() && k.wert > hc.last().wert
         val neuesTief = k != null && !k.hoch && tc.isNotEmpty() && k.wert < tc.last().wert
         val hs = if (neuesHoch) hc + k!! else hc
@@ -86,8 +86,8 @@ object Markttechnik {
         }
     }
 
-    // Stopp fuer einen Kauf aus dem Trend: das letzte Korrekturtief eines laufenden Aufwaertstrends, wenn es unter dem
-    // Kurs liegt. abstandPct: Abstand vom Kurs in Prozent.
+    // Stop for a buy from the trend: the last correction low of a running uptrend, if it is below the
+    // price. abstandPct: distance from the price in percent.
     class Stopp(val kurs: Double, val abstandPct: Double)
 
     fun stopp(h: List<Double>, l: List<Double>, c: List<Double>): Stopp? {
@@ -98,8 +98,8 @@ object Markttechnik {
         return Stopp(marke, (1 - marke / kurs) * 100)
     }
 
-    // Linien fuer den Chart, je Kerze ein Wert oder null: der Verlauf von Punkt zu Punkt (gerade verbunden, bis zum
-    // laufenden Extrem), die Punkte selbst und die Bruchmarke ab ihrem Punkt bis zur letzten Kerze.
+    // Lines for the chart, one value or null per candle: the course from point to point (connected straight, up to the
+    // running extreme), the points themselves and the break mark from its point to the last candle.
     class Linien(val verlauf: List<Double?>, val punkte: List<Double?>, val marke: List<Double?>)
 
     fun linien(la: Lage, n: Int): Linien {

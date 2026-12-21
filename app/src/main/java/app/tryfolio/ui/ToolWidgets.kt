@@ -55,10 +55,10 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// Bausteine der Werkzeuge in Analytics: Regler mit Wertanzeige, Liniendiagramm mit mehreren
-// Linien, Faecherdiagramm fuer Simulationen, Anteilsbalken und die Gleichlauf-Tabelle.
+// Building blocks of the tools in Analytics: slider with value display, line chart with several
+// lines, fan chart for simulations, share bars and the co-movement table.
 
-// Regler mit Bezeichnung links und dem Wert rechts darueber.
+// Slider with label on the left and the value on the right above it.
 @Composable
 fun SliderRow(
     label: String,
@@ -83,23 +83,23 @@ fun SliderRow(
     }
 }
 
-// Regler fuer einen Geldbetrag: Bereich, Schritt und Anzeige stehen in der Anzeigewaehrung (100 $, nicht 110 $ bei einem
-// Regler auf 100 Euro); gespeichert wird in Euro wie sonst in der App (Fmt.ausEingabe, Fmt.zurEingabe).
+// Slider for a money amount: range, step and display are in the display currency (100 $, not 110 $ for a
+// slider at 100 euros); storage is in euros as elsewhere in the app (Fmt.ausEingabe, Fmt.zurEingabe).
 @Composable
 fun GeldSliderRow(label: String, euro: Float, range: ClosedFloatingPointRange<Float>, step: Float, onEuro: (Float) -> Unit) {
     val anzeige = Fmt.zurEingabe(euro.toDouble()).toFloat().coerceIn(range.start, range.endInclusive)
     SliderRow(label, Fmt.rund(anzeige.toDouble(), 0), anzeige, range, step) { v -> onEuro(Fmt.ausEingabe(v.toDouble()).toFloat()) }
 }
 
-// Startwert eines Geldreglers in Euro: dieselbe runde Zahl in der Anzeigewaehrung (500 $ statt 549 $), auf schritt gerundet.
+// Start value of a money slider in euros: the same round number in the display currency (500 $ instead of 549 $), rounded to schritt.
 fun geldReglerStart(anzeigeWert: Double, schritt: Double = 1.0): Float =
     Fmt.ausEingabe(app.tryfolio.engine.Runde9bLogik.aufSchritt(anzeigeWert, schritt)).toFloat()
 
-// Startwert aus einem Euro-Betrag (Wert der Wertpapiere, Summe der Sparplaene): in der Anzeigewaehrung auf schritt gerundet.
+// Start value from a euro amount (value of the securities, sum of the savings plans): rounded to schritt in the display currency.
 fun geldReglerAusEuro(euro: Double, schritt: Double, hoechstens: Double): Float =
     Fmt.ausEingabe(app.tryfolio.engine.Runde9bLogik.aufSchritt(Fmt.zurEingabe(euro), schritt).coerceIn(0.0, hoechstens)).toFloat()
 
-// Regler wie die Rechner im Finanzwissen: duenne Spur, runder Knopf in der Textfarbe.
+// Slider like the calculators in the financial knowledge section: thin track, round knob in the text color.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ToolSlider(value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, modifier: Modifier = Modifier, steps: Int = 0) {
@@ -124,7 +124,7 @@ fun ToolSlider(value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPoi
     )
 }
 
-// Zeitraum in einem Werkzeug, als Zeitleiste wie beim Chart.
+// Period in a tool, as a timeline like with the chart.
 @Composable
 fun <T> ToolZeit(label: String, options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
     Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -133,7 +133,7 @@ fun <T> ToolZeit(label: String, options: List<Pair<String, T>>, selected: T, onS
         onSelect = { onSelect(options[it].second) }, modifier = Modifier.padding(horizontal = 12.dp))
 }
 
-// Auswahl aus Pillen mit Bezeichnung darueber (waagerecht blaetterbar, bei wenigen breiten Knoepfen umbrechend).
+// Selection from pills with a label above (horizontally scrollable, wrapping with few wide buttons).
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun <T> ToolChoice(label: String?, options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
@@ -141,7 +141,7 @@ fun <T> ToolChoice(label: String?, options: List<Pair<String, T>>, selected: T, 
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 6.dp))
     }
-    // Wenige Knoepfe, die nicht in eine Zeile passen: umbrechende Reihe statt waagerechtem Scrollen (Knopf am Rand abgeschnitten)
+    // Few buttons that do not fit on one line: wrapping row instead of horizontal scrolling (button cut off at the edge)
     if (PortfolioTools.auswahlZuBreit(options.map { it.first })) {
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (label == null) 8.dp else 0.dp),
@@ -159,7 +159,7 @@ fun <T> ToolChoice(label: String?, options: List<Pair<String, T>>, selected: T, 
     }
 }
 
-// Auswahl in gleich breiten Feldern ohne Scrollen, spalten je Zeile; die Bezeichnung darf in zwei Zeilen umbrechen.
+// Selection in equally wide fields without scrolling, spalten per row; the label may wrap onto two lines.
 @Composable
 fun <T> ToolFelder(label: String?, options: List<Pair<String, T>>, selected: T, spalten: Int = 3, innen: androidx.compose.ui.unit.Dp = 8.dp, onSelect: (T) -> Unit) {
     if (label != null) {
@@ -170,7 +170,7 @@ fun <T> ToolFelder(label: String?, options: List<Pair<String, T>>, selected: T, 
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (label == null) 8.dp else 0.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Gleich breite Felder; bei grosser Systemschrift weniger Spalten, damit kein Wort und kein Betrag umbricht
+        // Equally wide fields; with a large system font fewer columns so that no word and no amount wraps
         AdaptivRaster(spalten.coerceAtLeast(1), Modifier.fillMaxWidth(), abstandX = 8.dp, abstandY = 8.dp, gleicheHoehe = true) {
             options.forEach { (l, v) ->
                 val aktiv = v == selected
@@ -178,7 +178,7 @@ fun <T> ToolFelder(label: String?, options: List<Pair<String, T>>, selected: T, 
                     Modifier.fillMaxHeight().auswahlChip(aktiv, horizontal = innen) { onSelect(v) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Steht ein Betrag in der zweiten Zeile, bleibt er ein Wort
+                    // If an amount is on the second line, it stays one word
                     val text = if ('\n' in l) l.substringBeforeLast('\n') + "\n" + l.substringAfterLast('\n').ohneUmbruch() else l
                     Text(text, style = MaterialTheme.typography.labelLarge, color = auswahlChipSchrift(aktiv), textAlign = TextAlign.Center)
                 }
@@ -192,13 +192,13 @@ fun ToolNote(text: String, flaeche: Color = flaeche()) {
     AufklappText(text, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), flaeche = flaeche)
 }
 
-// Legende mit Punkten; Eintraege rutschen als Ganzes in die naechste Zeile. Andere Zeichen (Linie, Band, Kasten,
-// Dreieck) ueber LegendeLeiste (ui/DiagrammRand.kt).
+// Legend with dots; entries move to the next line as a whole. Other marks (line, band, box,
+// triangle) via LegendeLeiste (ui/DiagrammRand.kt).
 @Composable
 fun ChartLegend(items: List<Pair<String, Color>>) = LegendeLeiste(items.map { (t, c) -> LegendeEintrag(t, c) })
 
-// Mehrere Linien ueber dieselben Punkte (gleichmaessig verteilt wie die Depotkurve), dazu eine
-// gepunktete Nulllinie. Ziehen mit dem Finger waehlt einen Punkt (selected, gemeldet ueber onScrub).
+// Several lines over the same points (evenly distributed like the portfolio curve), plus a
+// dotted zero line. Dragging with the finger selects a point (selected, reported via onScrub).
 @Composable
 fun LinesChart(
     lines: List<Pair<List<Double>, Color>>,
@@ -207,7 +207,7 @@ fun LinesChart(
     onScrub: (Int?) -> Unit = {},
     baseline: Double? = 0.0,
     scrubben: Boolean = true,
-    // Zeitrand (seit 0.81): Text unter dem Anfang und dem Ende der Linien, und mit wertText Hoechst- und Tiefstwert links
+    // Time range (since 0.81): text below the start and end of the lines, and with wertText highest and lowest value on the left
     startLabel: String? = null,
     endLabel: String? = null,
     wertText: ((Double) -> String)? = null,
@@ -216,7 +216,7 @@ fun LinesChart(
     val messer = rememberTextMeasurer()
     val labelStil = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val n = lines.maxOfOrNull { it.first.size } ?: 0
-    // Die Geste liest die Punktzahl ueber einen Zustand: Neue Daten brechen das Ziehen nicht ab.
+    // The gesture reads the number of points via a state: new data does not abort the drag.
     val count by rememberUpdatedState(n)
     val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
     val background = MaterialTheme.colorScheme.background
@@ -247,7 +247,7 @@ fun LinesChart(
         fun y(v: Double) = (padV + (hoehe - 2 * padV) * (1.0 - (v - lo) / span)).toFloat()
         if (baseline != null) {
             val yb = y(baseline)
-            // Durchgezogen und dezent
+            // Solid and subtle
             drawLine(dotColor.copy(alpha = 0.45f), Offset(0f, yb), Offset(size.width, yb), strokeWidth = 1.dp.toPx())
         }
         if (randH > 0f) {
@@ -289,9 +289,9 @@ fun LinesChart(
     }
 }
 
-// Faecherdiagramm einer Simulation je Jahr: aussen der Bereich outer (z. B. 10 bis 90 %), innen
-// inner (25 bis 75 %), dazu die mittlere Linie und reference (Eingezahltes).
-// Links oben steht der hoechste Wert der Achse, unten Anfang und Ende der Zeitachse.
+// Fan chart of a simulation per year: outside the range outer (e.g. 10 to 90 %), inside
+// inner (25 to 75 %), plus the middle line and reference (amount paid in).
+// Top left is the highest value of the axis, at the bottom start and end of the time axis.
 @Composable
 fun FanChart(
     median: DoubleArray,
@@ -341,7 +341,7 @@ fun FanChart(
             p.close()
             drawPath(p, color.copy(alpha = alpha))
         }
-        // Ohne inneren Bereich traegt der aeussere allein und darf kraeftiger sein
+        // Without an inner range the outer one carries alone and may be bolder
         outer?.let { band(it.first, it.second, if (inner == null) 0.30f else 0.20f) }
         inner?.let { band(it.first, it.second, 0.30f) }
         reference?.let { r ->
@@ -370,7 +370,7 @@ fun FanChart(
     }
 }
 
-// Zeile mit Bezeichnung, Wert und einem Anteilsbalken darunter (share von 0 bis 1).
+// Row with label, value and a share bar below (share from 0 to 1).
 @Composable
 fun ShareBar(label: String, value: String, share: Double, color: Color, zusatz: String? = null, onClick: (() -> Unit)? = null) {
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -380,8 +380,8 @@ fun ShareBar(label: String, value: String, share: Double, color: Color, zusatz: 
             .padding(horizontal = 20.dp, vertical = 7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Der Zusatz (etwa „2× im Jahr“) ist ein grauer Block aus geschuetzten Leerzeichen: er bricht nur als Ganzes um,
-            // der Name davor darf umbrechen, der Wert rechts nie.
+            // The addition (such as „2× im Jahr“) is a gray block of non-breaking spaces: it only wraps as a whole,
+            // the name before it may wrap, the value on the right never.
             val grau = MaterialTheme.colorScheme.onSurfaceVariant
             Text(
                 if (zusatz == null) androidx.compose.ui.text.AnnotatedString(label) else androidx.compose.ui.text.buildAnnotatedString {
@@ -402,9 +402,9 @@ fun ShareBar(label: String, value: String, share: Double, color: Color, zusatz: 
     }
 }
 
-// Gleichlauf-Tabelle: je Paar die Korrelation als Zahl und Farbe (Ocker = gleichlaeufig, Blau =
-// gegenlaeufig, grau = kein Zusammenhang). Bewusst ohne Gruen und Rot, weil das kein Gewinn oder Verlust ist.
-// labels stehen links und oben.
+// Co-movement table: per pair the correlation as number and color (ocher = moving together, blue =
+// moving opposite, gray = no relation). Deliberately without green and red because this is not a gain or loss.
+// labels are on the left and at the top.
 @Composable
 fun CorrelationGrid(labels: List<String>, value: (Int, Int) -> Double?, modifier: Modifier = Modifier) {
     val signal = LocalSignal.current
@@ -417,7 +417,7 @@ fun CorrelationGrid(labels: List<String>, value: (Int, Int) -> Double?, modifier
     val n = labels.size
     if (n < 2) return
     Canvas(modifier) {
-        // Namen stehen ganz da: die Namensspalte richtet sich nach dem laengsten Namen, ein Spaltenkopf nur, wenn er in seine Spalte passt
+        // Names are shown in full: the name column follows the longest name, a column header only if it fits into its column
         val gemessen = labels.map { measurer.measure(it, labelStyle, maxLines = 1, softWrap = false) }
         val labelW = (gemessen.maxOf { it.size.width } + 6.dp.toPx()).coerceAtMost(size.width * 0.4f)
         val labelH = 20.dp.toPx()
@@ -450,7 +450,7 @@ fun CorrelationGrid(labels: List<String>, value: (Int, Int) -> Double?, modifier
     }
 }
 
-// Zwei waagerechte Balken fuer Verluste oder Gewinne (Anteil, -1 bis +1), laengster Balken bei full.
+// Two horizontal bars for losses or gains (share, -1 to +1), longest bar at full.
 @Composable
 fun ChangeBar(label: String, change: Double, valueText: String, color: Color, full: Double = 0.8) {
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -468,7 +468,7 @@ fun ChangeBar(label: String, change: Double, valueText: String, color: Color, fu
     }
 }
 
-// Kurzer Hinweis in einer Zeile (optional) mit Info-Symbol rechts; die Methode steht erst im Blatt dahinter.
+// Short one-line note (optional) with an info icon on the right; the method is only in the sheet behind it.
 @Composable
 fun InfoZeile(kurz: String?, titel: String, info: String, modifier: Modifier = Modifier) {
     var offen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -477,7 +477,7 @@ fun InfoZeile(kurz: String?, titel: String, info: String, modifier: Modifier = M
         modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { offen = true }.padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Ohne Kurztext steht der Titel da; Antippen der Zeile oeffnet die Erklaerung
+        // Without short text the title is shown; tapping the row opens the explanation
         Text(kurz ?: titel, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.weight(1f))
     }
     if (offen) MarktInfoBlatt(titel, info) { offen = false }

@@ -55,7 +55,7 @@ ANFUEHRUNG_ZU = '"\u201c\u201d\u201e\u00ab\u00bb'
 EINFACH_PAARE = {"'": "'", "\u2018": "\u2019", "\u201a": "\u2019", "\u2019": "\u2019"}
 EINFACH_ALLE = "'\u2018\u2019\u201a"
 
-# Qualitaetsfilter-Konstanten
+# Quality filter constants
 SEC_STAAT = re.compile(r"/[A-Z]{2,3}/")
 KLAMMER = re.compile(r"\([^)]*\)")
 NICHT_ALNUM = re.compile(r"[^a-z0-9]+")
@@ -82,7 +82,7 @@ KONZERN_ENDUNGEN = {
     "software", "digital", "media", "entertainment", "gaming", "hospitality",
 }
 
-# Einzelwoerter, die zu allgemein sind, um allein als Konzernstamm zu gelten
+# Single words that are too generic to count alone as a group stem
 ALLGEMEINE_STAMM_WOERTER = {
     "american", "united", "national", "first", "general", "global", "international",
     "universal", "central", "pacific", "atlantic", "western", "eastern", "northern",
@@ -132,7 +132,7 @@ BEHOERDE_ZERTIFIZIERER = re.compile(
     r"|^\s*(?:ce|ul|t[uü]v|fda|sec|irs|fcc|epa|faa|usda|ema|ftc|osha|finra|pcaob)\s*$"
 )
 
-# Staatliche Stellen wie U.S. Government oder NHS koennen echte Staatskunden sein, aber keine kommerziellen Lieferanten
+# Government bodies such as U.S. Government or NHS can be real government customers, but no commercial suppliers
 STAAT_ALS_LIEFERANT = re.compile(
     r"(?i)(?:^|\b)(?:u\.?s\.?\s+government|united\s+states\s+government|federal\s+government|national\s+health\s+service|nhs)\b"
 )
@@ -161,12 +161,12 @@ FILTER_GRUENDE = ("selbstkante", "konzern", "behoerde_zertifizierer", "generisch
 
 
 def reinige(s):
-    """Nur Leerraum und umschliessende Anfuehrungszeichen entfernen, sonst nichts veraendern."""
+    """Remove only whitespace and enclosing quotation marks, change nothing else."""
     s = STEUER.sub("", s or "").replace("\u00a0", " ")
     s = LEER.sub(" ", s).strip()
     while len(s) > 1 and s[0] in ANFUEHRUNG_ZU and s[-1] in ANFUEHRUNG_ZU:
         s = s[1:-1].strip()
-    # Einfache Anfuehrungszeichen nur als Paar um den ganzen Namen ("Ada's" bleibt)
+    # Single quotation marks only as a pair around the whole name ("Ada's" remains)
     if len(s) > 2 and s[0] in EINFACH_PAARE and s[-1] == EINFACH_PAARE[s[0]] and not any(c in EINFACH_ALLE for c in s[1:-1]):
         s = s[1:-1].strip()
     return s
@@ -177,7 +177,7 @@ def schluessel_name(s):
 
 
 def woerter(s):
-    """Zerlegt einen Firmennamen ohne SEC-Staatszusatz und Klammern in normalisierte Woerter."""
+    """Splits a company name without SEC state suffix and parentheses into normalized words."""
     s = SEC_STAAT.sub(" ", s or "")
     s = KLAMMER.sub(" ", s)
     s = NICHT_ALNUM.sub(" ", s.casefold()).strip()
@@ -201,15 +201,15 @@ def stamm(w):
 
 
 def filter_grund(melder_name, melder_ticker, typ, gegen_name, gegen_ticker):
-    """Gibt den Filtergrund zurueck, wenn die Kante verworfen werden soll, sonst None."""
-    # 1. Selbstkanten: gleicher Ticker oder gleicher normalisierter Firmenname
+    """Returns the filter reason if the edge is to be discarded, otherwise None."""
+    # 1. Self-edges: same ticker or same normalized company name
     if melder_ticker and gegen_ticker and melder_ticker == gegen_ticker:
         return "selbstkante"
     mw = ohne_rechtsform(woerter(melder_name))
     gw = ohne_rechtsform(woerter(gegen_name))
     if (mw and gw and mw == gw) or (melder_name and schluessel_name(melder_name) == schluessel_name(gegen_name)):
         return "selbstkante"
-    # 2. Eigene Tochter- oder Konzerngesellschaften
+    # 2. Own subsidiaries or group companies
     if KONZERN_MUSTER.search(gegen_name):
         return "konzern"
     m_stamm = stamm(woerter(melder_name))
@@ -219,12 +219,12 @@ def filter_grund(melder_name, melder_ticker, typ, gegen_name, gegen_ticker):
             n = len(m_stamm)
             if any(g_alle[i:i + n] == m_stamm for i in range(len(g_alle) - n + 1)):
                 return "konzern"
-    # 3. Behoerden, Aufsichtsstellen und Zertifizierer
+    # 3. Agencies, supervisory bodies and certifiers
     if BEHOERDE_ZERTIFIZIERER.search(gegen_name):
         return "behoerde_zertifizierer"
     if typ == "s" and STAAT_ALS_LIEFERANT.search(gegen_name):
         return "behoerde_zertifizierer"
-    # 4. Generische Sammelbegriffe und anonyme Platzhalter
+    # 4. Generic collective terms and anonymous placeholders
     if GENERISCH_MUSTER.search(gegen_name):
         return "generisch"
     return None
@@ -243,9 +243,9 @@ def juengste_datei(ordner):
 
 
 def lesen(pfade):
-    """Liest die CSV-Dateien, behaelt je CIK nur die juengste Einreichung. Gibt (berichte, zaehler) zurueck."""
+    """Reads the CSV files, keeps only the latest filing per CIK. Returns (berichte, zaehler)."""
     z = dict(zeilen=0, ohne_typ=0, ohne_name=0, ohne_cik=0, ohne_datum=0, ohne_accession=0)
-    # cik -> (datum, accession, ticker, name, [(typ, name, ticker)])
+    # cik -> (date, accession, ticker, name, [(type, name, ticker)])
     je = {}
     erfasst = ""
     for pfad in pfade:
@@ -286,7 +286,7 @@ def lesen(pfade):
 
 
 def zusammenfassen(rows):
-    """Gleiche Gegenseite mit gleichem Typ einmal; Reihenfolge der ersten Nennung bleibt."""
+    """Same counterparty with the same type once; the order of the first mention remains."""
     ausgabe = []
     nach_ticker = {}
     nach_name = {}

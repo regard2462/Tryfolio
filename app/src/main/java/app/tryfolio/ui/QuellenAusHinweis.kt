@@ -15,18 +15,18 @@ import app.tryfolio.engine.Quellenwahl
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.Runde11Texte
 
-// Knapper Hinweis, wenn eine Seite wegen einer abgeschalteten Quelle nichts oder Altes zeigt, mit Sprung zur Seite Datenquellen.
-// quellen: Schluessel der Quellen, die diese Stelle betreffen; abgeschaltet sind davon nur die, die der Nutzer oder das Buendel ausgeschaltet hat.
+// Terse hint when a page shows nothing or old data because of a disabled source, with a jump to the data sources page.
+// quellen: keys of the sources relevant to this spot; disabled are only those that the user or the bundle has turned off.
 @Composable
 fun QuellenAusHinweis(quellen: List<String>, oeffnen: (String) -> Unit, modifier: Modifier = Modifier) {
-    // Aendert der Nutzer einen Schalter, zeichnet die Stelle neu
+    // If the user changes a switch, the spot redraws
     val ausWahl by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahl.size
     val deutsch = I18n.lang == Lang.DE
     val alleAus = quellen.filter { !Quellenwahl.erlaubt(it) }
     if (alleAus.isEmpty()) return
-    // Jede Quelle, die der Nutzer einschalten darf (nicht vom Buendel gesperrt), bekommt den Schalter gleich im Hinweis,
-    // ob ihr nur die Zustimmung fehlt oder der Nutzer sie abgeschaltet hat; gesperrte behalten nur den Satz
+    // Every source the user may turn on (not blocked by the bundle) gets the switch right in the hint,
+    // whether it only lacks consent or the user has turned it off; blocked ones keep only the sentence
     val mitSchalter = alleAus.mapNotNull { Quellenrang.quelle(it) }.filter { it.schaltbar && Quellenwahl.einschaltbar(it.schluessel) }
     val aus = alleAus.filter { k -> mitSchalter.none { it.schluessel == k } }.map { Quellenrang.name(it, deutsch) }
     Column(modifier.padding(horizontal = 20.dp, vertical = 2.dp)) {

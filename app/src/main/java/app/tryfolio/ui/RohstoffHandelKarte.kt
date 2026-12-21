@@ -35,9 +35,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 import app.tryfolio.terminkurve
 
-// Terminkurve und Optionshandel bei Rohstoffen (0.78). Die Terminkurve zeigt die naechsten gehandelten Kontrakte mit Preis
-// und Abstand zum Kurs der Seite. Der Optionshandel stuetzt sich auf den ETF, der den Rohstoff abbildet
-// (engine/RohstoffHandel.kt); ohne ETF mit Optionen oder ohne Daten entfaellt der Abschnitt.
+// Term structure and options trading for commodities (0.78). The term structure shows the next traded contracts with price
+// and distance from the page's price. The options trading relies on the ETF that tracks the commodity
+// (engine/RohstoffHandel.kt); without an ETF with options or without data the section is dropped.
 @Composable
 internal fun RohstoffHandelKarte(state: AppState, symbol: String, name: String, kurs: Double, waehrung: String, merker: SeitenMerker) {
     val termin = remember(symbol) { RohstoffHandel.termin(symbol) }
@@ -55,7 +55,7 @@ private fun Terminkurve(state: AppState, symbol: String, termin: RohstoffHandel.
     LaunchedEffect(symbol) { if (kurve == null) kurve = runCatching { state.terminkurve(termin, 6) }.getOrNull() }
     val zeilen = remember(kurve, kurs) { RohstoffHandel.zeilen(kurve.orEmpty(), kurs) }
     if (zeilen.size < 2) return
-    // Kern: Richtung der Kurve am letzten Kontrakt, auf ein Jahr gerechnet
+    // Core: direction of the curve at the last contract, annualized
     val ende = zeilen.last()
     val art = ende.aufsJahr?.let { if (it >= 1.0) 0 else if (it <= -1.0) 1 else 2 } ?: 2
     KernAbschnitt(
@@ -74,7 +74,7 @@ private fun Terminkurve(state: AppState, symbol: String, termin: RohstoffHandel.
                 Text(c, Modifier.weight(1f), style = stil, color = farbe, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
             }
         }
-        // Die Kurve der Kontrakte mit dem Kurs der Seite als gestrichelter Linie: steigt sie, ist die spaetere Lieferung teurer
+        // The curve of the contracts with the page's price as a dashed line: if it rises, later delivery is more expensive
         TerminLinie(zeilen.map { it.preis }, kurs, Fmt.monthShortYear(java.time.YearMonth.of(zeilen.first().jahr, zeilen.first().monat)),
             Fmt.monthShortYear(java.time.YearMonth.of(ende.jahr, ende.monat)), Kategorie.blau)
         Reihe(S.roh("t.lieferung"), S.roh("t.preis"), S.roh("t.abstand"), true)
@@ -85,7 +85,7 @@ private fun Terminkurve(state: AppState, symbol: String, termin: RohstoffHandel.
     }
 }
 
-// Preise der Kontrakte als Linie mit Punkten, der Kurs der Seite gestrichelt; links und rechts der erste und letzte Monat.
+// Prices of the contracts as a line with dots, the page's price dashed; left and right the first and last month.
 @Composable
 private fun TerminLinie(preise: List<Double>, kurs: Double, von: String, bis: String, farbe: Color) {
     if (preise.size < 2) return
@@ -115,7 +115,7 @@ private fun TerminLinie(preise: List<Double>, kurs: Double, von: String, bis: St
 
 @Composable
 private fun OptionenUeberEtf(state: AppState, symbol: String, name: String, etf: RohstoffHandel.Etf, merker: SeitenMerker) {
-    // Gibt es fuer den ETF ueberhaupt gelistete Optionen? Ein Abruf je Sitzung; ohne Termine kein Abschnitt.
+    // Are there listed options for the ETF at all? One fetch per session; without dates no section.
     var termine by gemerkt<List<Long>?>(merker, "rohhandel/termine") { null }
     var umsatz by gemerkt<MarketApi.OptionVolumes?>(merker, "rohhandel/umsatz") { null }
     LaunchedEffect(etf.kuerzel) {

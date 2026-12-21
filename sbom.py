@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""SBOM (CycloneDX-JSON) fuer Tryfolio aus gradle/verification-metadata.xml.
+"""SBOM (CycloneDX JSON) for Tryfolio from gradle/verification-metadata.xml.
 
-Die Verifikations-Metadatei entsteht mit
+The verification metadata file is created with
     ./gradlew --write-verification-metadata sha256
-und enthaelt jede Bibliothek des Baus mit ihrer SHA-256-Pruefsumme. Dieses Skript
-wandelt sie in ein Software-Bill-of-Materials im CycloneDX-1.6-Format. Aufruf:
+and contains every library of the build with its SHA-256 checksum. This script
+converts it into a Software Bill of Materials in CycloneDX 1.6 format. Invocation:
 
     python sbom.py --version 0.73 [--eingabe gradle/verification-metadata.xml] [--ausgabe sbom.json] [--name Tryfolio]
 
-Die Pruefsumme stammt vom Binaerartefakt (jar, aar, klib); nur wenn es keines gibt,
-vom ersten anderen Artefakt (pom, module). Bauwerkzeuge (Android-Gradle-Plugin, Kotlin-
-Compiler, Gradle-Plugins, aapt2 und aehnliche) sind anhand von Gruppe und Name erkannt und
-mit scope "excluded" markiert; alles andere bleibt ohne Angabe. Die Metadatei kennt keinen
-Abhaengigkeitsgraphen, daher gibt es keinen.
-Deckt den Hauptbau (Android und Desktop) ab; der iOS-Bau hat sein eigenes
-Gradle-Projekt im Ordner ios und damit eine eigene Metadatei.
+The checksum comes from the binary artifact (jar, aar, klib); only if there is none,
+from the first other artifact (pom, module). Build tools (Android Gradle plugin, Kotlin
+compiler, Gradle plugins, aapt2 and similar) are recognized by group and name and
+marked with scope "excluded"; everything else remains without a specification. The metadata file knows no
+dependency graph, therefore there is none.
+Covers the main build (Android and desktop); the iOS build has its own
+Gradle project in the ios folder and thus its own metadata file.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def ist_bauwerkzeug(group: str, name: str) -> bool:
 
 
 def wahl_artefakt(artefakte: list[tuple[str, str]]) -> tuple[str, str] | None:
-    """Binaerartefakt (jar vor aar vor klib), sonst das erste Artefakt mit Pruefsumme."""
+    """Binary artifact (jar before aar before klib), otherwise the first artifact with a checksum."""
     for endung in BINAER:
         for name, summe in artefakte:
             if name.endswith(endung) and not name.endswith(NEBENARTEFAKT):
@@ -65,7 +65,7 @@ def main() -> None:
     ap.add_argument("--name", default="Tryfolio")
     a = ap.parse_args()
 
-    # Namensraum der Gradle-Datei entfernen, damit die Knotennamen passen
+    # Remove the namespace of the Gradle file so that the node names match
     knoten_alle = []
     for _, element in ET.iterparse(a.eingabe, events=("end",)):
         element.tag = element.tag.split("}")[-1]
@@ -80,7 +80,7 @@ def main() -> None:
             continue
         liste = je_koordinate.setdefault((group, artifact, version_k), [])
         for art in knoten.iter("artifact"):
-            # Gradle schreibt den Hash als Attribut: <sha256 value="..." origin="..."/>
+            # Gradle writes the hash as an attribute: <sha256 value="..." origin="..."/>
             for wert in art.iter("sha256"):
                 if wert.get("value") and art.get("name"):
                     liste.append((art.get("name"), wert.get("value").strip()))

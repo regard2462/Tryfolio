@@ -11,7 +11,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-// Feste Termine des Handelskalenders: Fed, EZB, CPI (2026 und 2027) und Boersentage (geschlossen, verkuerzt).
+// Fixed dates of the trading calendar: Fed, ECB, CPI (2026 and 2027) and exchange days (closed, shortened).
 class KalenderTermineTest {
 
     private fun d(j: Int, m: Int, t: Int) = LocalDate.of(j, m, t)
@@ -43,7 +43,7 @@ class KalenderTermineTest {
         val nov = KalenderTermine.MAKRO.filter { YearMonth.from(it.datum) == YearMonth.of(2026, 11) }
         assertEquals(listOf(d(2026, 11, 5), d(2026, 11, 10)), nov.map { it.datum })
         val dez = KalenderTermine.MAKRO.filter { YearMonth.from(it.datum) == YearMonth.of(2026, 12) }
-        // Fed 9., CPI und SNB 10., EZB und BoE 17., BoJ 18. (BoE, BoJ, SNB seit 0.90)
+        // Fed 9th, CPI and SNB 10th, ECB and BoE 17th, BoJ 18th (BoE, BoJ, SNB since 0.90)
         assertEquals(listOf(d(2026, 12, 9), d(2026, 12, 10), d(2026, 12, 10), d(2026, 12, 17), d(2026, 12, 17), d(2026, 12, 18)), dez.map { it.datum })
         KalenderTermine.MAKRO.forEach {
             assertFalse(it.datum.toString(), it.datum.dayOfWeek == DayOfWeek.SATURDAY || it.datum.dayOfWeek == DayOfWeek.SUNDAY)
@@ -72,7 +72,7 @@ class KalenderTermineTest {
 
     @Test
     fun december2026ForXetraAndNyse() {
-        // 24.12.: Xetra zu, NYSE bis 13:00; 25.12. beide zu; 30.12. Xetra verkuerzt; 31.12. Xetra zu, NYSE normal
+        // 24.12.: Xetra closed, NYSE until 13:00; 25.12. both closed; 30.12. Xetra shortened; 31.12. Xetra closed, NYSE normal
         assertEquals(listOf("DE"), KalenderTermine.geschlossen(d(2026, 12, 24), emptySet()))
         assertEquals(listOf("US"), KalenderTermine.kurz(d(2026, 12, 24), emptySet()))
         assertEquals(listOf("US", "DE"), KalenderTermine.geschlossen(d(2026, 12, 25), emptySet()))

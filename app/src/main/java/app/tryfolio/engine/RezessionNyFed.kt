@@ -7,11 +7,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 
-// Rezessionswahrscheinlichkeit der New York Fed aus der Zinskurve (Rendite 10 Jahre minus 3 Monate), monatlich ab
-// 1959, mit der NBER-Spalte derselben Datei (Monate einer US-Rezession nach der Datierung des NBER). Mitgeliefert als
-// assets/indikatoren/rezession_nyfed.json (tools/historie/holen.py rezession), beim Nutzer aus allmonth.xls erneuerbar.
-// Die Wahrscheinlichkeit einer Zeile gilt fuer ihren Monat und stammt aus der Zinskurve zwoelf Monate davor: Der Wert,
-// den man im Monat k sah, steht in Zeile k + 12. Monate als Zahl jahr * 12 + monat - 1.
+// Recession probability of the New York Fed from the yield curve (10-year yield minus 3 months), monthly from
+// 1959, with the NBER column of the same file (months of a US recession as dated by the NBER). Shipped as
+// assets/indikatoren/rezession_nyfed.json (tools/historie/holen.py rezession), renewable on the user's device from allmonth.xls.
+// A row's probability applies to its month and comes from the yield curve twelve months earlier: the value
+// seen in month k is in row k + 12. Months as the number jahr * 12 + monat - 1.
 object RezessionNyFed {
 
     const val DATEI = "indikatoren/rezession_nyfed.json"
@@ -19,23 +19,23 @@ object RezessionNyFed {
     const val SEITE = "https://www.newyorkfed.org/research/capital_markets/ycfaq"
     const val BEDINGUNGEN = "https://www.newyorkfed.org/privacy/termsofuse"
 
-    // Vorlauf des Modells in Monaten
+    // Lead time of the model in months
     const val VORLAUF = 12
 
-    // Schwelle der Trefferbilanz in Prozent, Fenster vor dem Beginn einer Rezession (Monate, in denen man den Wert sah) und
-    // Pause, bis zu der zwei Phasen ueber der Schwelle als eine gelten
+    // Threshold of the hit record in percent, window before the start of a recession (months in which one saw the value) and
+    // gap up to which two phases above the threshold count as one
     const val SCHWELLE = 30.0
     const val FENSTER = 12
     const val RUHE = 6
 
     class Reihe(
-        // erster Monat von p
+        // first month of p
         val von: Int,
-        // Wahrscheinlichkeit in Prozent je Monat ab von, null ohne Wert
+        // Probability in percent per month from von, null without a value
         val p: List<Double?>,
-        // Rezessionsmonate als Spannen (erster, letzter Monat)
+        // Recession months as ranges (first, last month)
         val nber: List<Pair<Int, Int>>,
-        // letzter Monat mit bekannter NBER-Spalte und letzter Monat mit Zinskurve
+        // last month with a known NBER column and last month with a yield curve
         val bisNber: Int,
         val stand: Int,
     ) {
@@ -47,7 +47,7 @@ object RezessionNyFed {
     fun jahr(m: Int) = m.floorDiv(12)
     fun monatImJahr(m: Int) = m.mod(12) + 1
 
-    // "JJJJ-MM" als Monatszahl
+    // "JJJJ-MM" as a month number
     fun monat(text: String): Int? {
         val t = text.trim()
         if (t.length < 7 || t[4] != '-') return null
@@ -56,7 +56,7 @@ object RezessionNyFed {
         return monat(j, mo)
     }
 
-    // Erster Tag des Monats in Millisekunden (UTC)
+    // First day of the month in milliseconds (UTC)
     fun ms(m: Int): Long = java.time.LocalDate.of(jahr(m), monatImJahr(m), 1).toEpochDay() * 86_400_000L
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -77,8 +77,8 @@ object RezessionNyFed {
         Reihe(von, p, nber, bisNber, stand)
     }.getOrNull()
 
-    // Aus den Zeilen von allmonth.xls (XlsLeser.tabelle mit sechs Spalten): Datum (Monatsende als Tag seit 1970), dann
-    // 10 Jahre, 3 Monate, 3 Monate als Anleiherendite, Spread, Rec_prob (Anteil), NBER_Rec (0 oder 1). Fehlende Zellen NaN.
+    // From the rows of allmonth.xls (XlsLeser.tabelle with six columns): date (month end as day since 1970), then
+    // 10 years, 3 months, 3 months as bond-equivalent yield, spread, Rec_prob (fraction), NBER_Rec (0 or 1). Missing cells NaN.
     fun ausTabelle(zeilen: List<Pair<Long, DoubleArray>>): Reihe? {
         if (zeilen.size < 24) return null
         val je = zeilen.associate { (tag, w) ->
@@ -105,7 +105,7 @@ object RezessionNyFed {
         return Reihe(von, p, spannen, bisNber, stand)
     }
 
-    // Dieselbe Form wie die mitgelieferte Datei (fuer den Stand auf dem Geraet)
+    // Same format as the shipped file (for the state on the device)
     fun schreiben(r: Reihe): String {
         fun t(m: Int) = "\"%04d-%02d\"".format(jahr(m), monatImJahr(m))
         val p = r.p.joinToString(",") { it?.toString() ?: "null" }
@@ -113,7 +113,7 @@ object RezessionNyFed {
         return "{\"stand\":${t(r.stand)},\"von\":${t(r.von)},\"bisNber\":${t(r.bisNber)},\"p\":[$p],\"nber\":[$n]}"
     }
 
-    // Die neuere von zwei Reihen (spaeterer Stand der Zinskurve); bei Gleichstand die erste.
+    // The newer of two series (later state of the yield curve); on a tie the first.
     fun neuere(a: Reihe?, b: Reihe?): Reihe? = when {
         a == null -> b
         b == null -> a
@@ -121,21 +121,21 @@ object RezessionNyFed {
         else -> a
     }
 
-    // Mitgelieferte Datei, einmal gelesen
+    // Shipped file, read once
     val datei: Reihe? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
-    // ------------------------------------------------------------ Anzeige
+    // ------------------------------------------------------------ Display
 
-    // Wahrscheinlichkeit, die heute gilt: der letzte Monat der Reihe (zwoelf Monate nach der letzten Zinskurve)
+    // Probability that applies today: the last month of the series (twelve months after the last yield curve)
     fun aktuell(r: Reihe): Pair<Int, Double>? = (r.bis downTo r.von).firstNotNullOfOrNull { m -> r.wert(m)?.let { m to it } }
 
-    // Verlauf so, wie man ihn sah: im Monat k der Wert fuer k + 12, als (Zeit in ms, Prozent)
+    // History as it was seen: in month k the value for k + 12, as (time in ms, percent)
     fun gesehen(r: Reihe): List<Pair<Long, Double>> = (r.von..r.bis - VORLAUF).mapNotNull { k -> r.wert(k + VORLAUF)?.let { ms(k) to it } }
 
-    // Trefferbilanz: In wie vielen Rezessionen lag der gesehene Wert in den FENSTER Monaten vor dem Beginn mindestens
-    // einmal ueber der Schwelle (nur Rezessionen, vor denen das ganze Fenster Werte hat), und wie viele Phasen ueber der
-    // Schwelle blieben ohne Rezession (bis zu VORLAUF Monate nach ihrem Ende kein Rezessionsmonat; offen, solange die
-    // NBER-Spalte so weit noch nicht reicht).
+    // Hit record: in how many recessions was the seen value above the threshold at least once in the FENSTER months before
+    // the start (only recessions before which the whole window has values), and how many phases above the
+    // threshold remained without a recession (no recession month up to VORLAUF months after their end; open while the
+    // NBER column does not yet reach that far).
     data class Bilanz(val schwelle: Double, val treffer: Int, val von: Int, val fehlalarme: Int, val offen: Int, val abJahr: Int)
 
     fun bilanz(r: Reihe, schwelle: Double = SCHWELLE): Bilanz? {
@@ -169,9 +169,9 @@ object RezessionNyFed {
         return Bilanz(schwelle, treffer, gezaehlt, fehl, offen, jahr(erstes))
     }
 
-    // Stufe des Werts fuer Satz und Farbe: 0 unwahrscheinlich (bis zur Schwelle der Messung, 30 %), 1 moeglich (unter 40 %),
-    // 2 wahrscheinlich. Die untere Grenze ist die Schwelle der Tendenz (NyFedMessung.lage), damit Farbe und Tendenz
-    // zusammenpassen.
+    // Level of the value for sentence and color: 0 unlikely (up to the threshold of the measurement, 30 %), 1 possible (below 40 %),
+    // 2 likely. The lower limit is the threshold of the tendency (NyFedMessung.lage), so that color and tendency
+    // match.
     fun stufe(p: Double): Int = when {
         p <= SCHWELLE -> 0
         p < 40 -> 1
@@ -179,29 +179,29 @@ object RezessionNyFed {
     }
 }
 
-// Rezessionsbaender fuer Langzeitcharts (gemeinsamer Rechenteil zu ui/Rezessionsbaender.kt): Spannen der US-Rezessionen
-// in Millisekunden aus der NBER-Spalte der NY-Fed-Datei. Gezeichnet wird nur in Charts, die mindestens zehn Jahre zeigen.
+// Recession bands for long-term charts (shared computation part for ui/Rezessionsbaender.kt): ranges of US recessions
+// in milliseconds from the NBER column of the NY Fed file. Drawn only in charts that show at least ten years.
 object Rezessionen {
 
-    // Spanne vom ersten Tag des ersten bis vor den ersten Tag nach dem letzten Rezessionsmonat
+    // Range from the first day of the first to before the first day after the last recession month
     data class Spanne(val von: Long, val bis: Long)
 
-    // Zehn Jahre, mit etwas Spiel fuer Reihen, die „10 Jahre“ ab einem Handelstag zaehlen
+    // Ten years, with some slack for series that count „10 Jahre“ from a trading day
     const val MIN_SPANNE_MS = 3_600L * 86_400_000L
 
     fun spannen(r: RezessionNyFed.Reihe?): List<Spanne> =
         r?.nber.orEmpty().map { (a, b) -> Spanne(RezessionNyFed.ms(a), RezessionNyFed.ms(b + 1)) }
 
-    // Beginn der Abdeckung (erster Monat der Datei) in ms
+    // Start of coverage (first month of the file) in ms
     fun ab(r: RezessionNyFed.Reihe?): Long? = r?.let { RezessionNyFed.ms(it.von) }
 
     val alle: List<Spanne> by lazy { spannen(RezessionNyFed.datei) }
     val abMs: Long? by lazy { ab(RezessionNyFed.datei) }
 
-    // Zeigt ein Chart von von bis bis (ms) lang genug, um Baender zu tragen?
+    // Does a chart from von to bis (ms) show a long enough span to carry bands?
     fun lang(von: Long, bis: Long): Boolean = bis - von >= MIN_SPANNE_MS
 
-    // Spannen, die in den Bereich fallen, auf ihn beschnitten
+    // Ranges that fall into the interval, clipped to it
     fun imBereich(von: Long, bis: Long, liste: List<Spanne> = alle): List<Spanne> =
         liste.filter { it.bis > von && it.von < bis }.map { Spanne(maxOf(it.von, von), minOf(it.bis, bis)) }
 }

@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/globus/politik.json (und die gleiche Datei unter daten/globus/) aus zwei offenen Quellen.
+# Builds app/src/main/assets/globus/politik.json (and the same file under daten/globus/) from two open sources.
 #
-# CIA World Factbook (gemeinfrei, JSON im Archiv factbook/factbook.json): Staatsform, Staatsoberhaupt und Regierungschef (Amt,
-# Name, seit), Parlament mit Kammern, Sitzen, Sitzverteilung nach Parteien (mit Datum der Wahl), oberstes Gericht, naechste Wahl.
-# Der Factbook wird nicht mehr fortgeschrieben; die Sitzverteilung traegt deshalb das Datum ihrer Wahl (Feld pd).
+# CIA World Factbook (public domain, JSON in the archive factbook/factbook.json): form of government, head of state and head of government (office,
+# name, since), parliament with chambers, seats, seat distribution by party (with election date), supreme court, next election.
+# The Factbook is no longer updated; the seat distribution therefore carries the date of its election (field pd).
 #
-# Wikidata (CC0) ueber die Action API (kein SPARQL, das ist fuer automatische Abrufe gesperrt): Amtsinhaber (P35 und P6 mit
-# Startdatum, ohne Enddatum) ueberschreiben die des Factbooks; dazu die Behoerden, die fuer Anleger zaehlen (Zentralbank P1304,
-# Finanz- und Wirtschaftsministerium, Finanz- und Wertpapieraufsicht, Boerse, Wettbewerbs-, Steuerbehoerde, Statistikamt,
-# Rechnungshof ueber Klassen und P17, Webseite P856, Leitung P488 oder P1037).
+# Wikidata (CC0) via the Action API (no SPARQL, which is blocked for automated fetches): office holders (P35 and P6 with
+# start date, without end date) override those of the Factbook; plus the agencies that matter to investors (central bank P1304,
+# ministry of finance and economy, financial and securities supervision, exchange, competition and tax authority, statistics office,
+# court of audit via classes and P17, website P856, head P488 or P1037).
 #
-#   python tools/politik/bauen.py --roh ORDNER    abrufen, auswerten, Dateien schreiben; alle Antworten liegen in ORDNER und werden
-#                                                 beim naechsten Lauf wiederverwendet (ein abgebrochener Lauf setzt dort fort)
-#   python tools/politik/bauen.py --ohne-wikidata nur Factbook (keine Behoerden, keine Amtsinhaber aus Wikidata)
-#   python tools/politik/bauen.py --nur-behoerden bestehende politik.json beibehalten, nur die Behoerden aus behoerden.json neu
-#                                                 einsetzen (kein Abruf)
-#   python tools/politik/bauen.py --selbsttest    Auswertung an kleinen Beispielantworten pruefen, kein Abruf
-#   python tools/politik/bauen.py --force         auch schreiben, wenn weniger als 100 Laender Daten haben
+#   python tools/politik/bauen.py --roh ORDNER    fetch, evaluate, write files; all responses are kept in ORDNER and reused
+#                                                 on the next run (an aborted run continues there)
+#   python tools/politik/bauen.py --ohne-wikidata Factbook only (no agencies, no office holders from Wikidata)
+#   python tools/politik/bauen.py --nur-behoerden keep the existing politik.json, only re-insert the agencies from behoerden.json
+#                                                 (no fetch)
+#   python tools/politik/bauen.py --selbsttest    check the evaluation on small sample responses, no fetch
+#   python tools/politik/bauen.py --force         write even if fewer than 100 countries have data
 #
-# Abruf: Stapel bis 50 Eintraege, 3 Sekunden Pause. Bei 403 oder 429 bricht das Werkzeug sofort ab und wiederholt nichts. Den User-Agent kann man mit der Umgebungsvariable POLITIK_UA setzen.
+# Fetch: batches of up to 50 entries, 3 seconds pause. On 403 or 429 the tool aborts immediately and retries nothing. The user agent can be set with the environment variable POLITIK_UA.
 #
-# Behoerden ohne Wikidata: tools/politik/behoerden.py schreibt tools/politik/behoerden.json (Mitgliederlisten von BIS, NGFS, IOSCO,
-# ISO 10383, UN Statistics Division, IOTA, CIAT). bauen.py bindet sie immer ein; Wikidata-Eintraege gelten je Art vor diesen.
+# Agencies without Wikidata: tools/politik/behoerden.py writes tools/politik/behoerden.json (member lists of BIS, NGFS, IOSCO,
+# ISO 10383, UN Statistics Division, IOTA, CIAT). bauen.py always includes them; Wikidata entries take precedence over these per type.
 #
-# Von Hand ergaenzbar: tools/politik/ergaenzung.json, {"DEU": {"zb_unabhaengig": true}}. Weder Factbook noch Wikidata kennen die
-# Unabhaengigkeit der Zentralbank; ohne Eintrag steht dazu nichts in der App.
+# Can be supplemented by hand: tools/politik/ergaenzung.json, {"DEU": {"zb_unabhaengig": true}}. Neither Factbook nor Wikidata know the
+# independence of the central bank; without an entry nothing about it is in the app.
 
 import argparse
 import datetime
@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import korrekturen  # noqa: E402  (Handkorrekturen Globus Teil A)
+import korrekturen  # noqa: E402  (manual corrections Globe part A)
 
 UA = os.environ.get(
     "POLITIK_UA",
@@ -55,12 +55,12 @@ REGIONEN = [
 ]
 WIKIDATA = "https://www.wikidata.org/w/api.php"
 
-# Factbook-Dateien tragen FIPS-Namen. Zuordnung ueber den englischen Namen der Karte; hier die Abweichungen (Dateiname ohne .json)
+# Factbook files carry FIPS names. Assignment via the English name of the map; here the deviations (file name without .json)
 ALIAS = {
     "cv": "CPV", "iv": "CIV", "bm": "MMR", "tt": "TLS", "vt": "VAT", "sh": "SHN", "vq": "VIR", "we": "PSE", "br": "BRA", "as": "AUS",
     "kt": "CXR", "ck": "CCK", "fr": "FRA",
 }
-# Teilgebiete ohne eigenen Eintrag der Karte (stehen dort unter dem Mutterland oder gar nicht)
+# Sub-territories without their own entry on the map (listed there under the mother country or not at all)
 UEBERSPRINGEN = {"ip", "um", "bq", "bv", "cr", "dx", "ax", "jn", "pf", "pg", "sv", "tl", "gz", "we", "ee"}
 
 MONATE = {m: i + 1 for i, m in enumerate(
@@ -71,7 +71,7 @@ class Gesperrt(Exception):
     pass
 
 
-# ------------------------------------------------------------ Abruf mit Zwischenspeicher
+# ------------------------------------------------------------ Fetch with cache
 
 class Holer:
     def __init__(self, ordner):
@@ -142,7 +142,7 @@ def zahl(s):
 
 
 def datum_amerikanisch(s):
-    # "2/23/2025" oder "4/19/2024 to 6/1/2024": das letzte Datum
+    # "2/23/2025" or "4/19/2024 to 6/1/2024": the last date
     ds = re.findall(r"(\d{1,2})/(\d{1,2})/(\d{4})", s or "")
     if not ds:
         return None
@@ -154,7 +154,7 @@ def datum_amerikanisch(s):
 
 
 def datum_text(s):
-    # "19 March 2017", "March 2017", "2017" zu JJJJ-MM-TT, JJJJ-MM oder JJJJ
+    # "19 March 2017", "March 2017", "2017" to JJJJ-MM-TT, JJJJ-MM or JJJJ
     s = (s or "").lower()
     m = re.search(r"(\d{1,2})\s+([a-z]+)\s+(\d{4})", s)
     if m and m.group(2) in MONATE:
@@ -196,7 +196,7 @@ def hat_grossschrift(token):
 
 
 def amtsperson(text):
-    # "President Frank-Walter STEINMEIER (since 19 March 2017)" -> Amt, Name, seit
+    # "President Frank-Walter STEINMEIER (since 19 March 2017)" -> office, name, since
     seg = re.split(r";", text)[0].strip()
     seit = None
     m = re.search(r"\((?:since|elected|appointed|assumed office)[^)]*?(\d[^)]*)\)", seg, re.I)
@@ -210,12 +210,12 @@ def amtsperson(text):
     if i is None:
         return {"n": seg, **({"s": seit} if seit else {})} if len(tokens) >= 2 else None
     j = i
-    # Ein Komma beendet den Titel ("President, Presidential Council, Mohammed al-MANFI")
+    # A comma ends the title ("President, Presidential Council, Mohammed al-MANFI")
     while j > 0 and tokens[j - 1].lower().strip(",") not in TITELWOERTER and tokens[j - 1][:1].isupper() and not tokens[j - 1].endswith(","):
         j -= 1
     titel = " ".join(tokens[:j]).strip(" ,")
     rest = tokens[j:]
-    # Roemische Zahlen (Charles III) bleiben nur am Ende hinter einem Namen
+    # Roman numerals (Charles III) remain only at the end after a name
     name = " ".join(gross_klein(t, roemisch_lassen=(k == len(rest) - 1 and len(rest) > 1 and k > i - j)) for k, t in enumerate(rest)).strip(" ,")
     if not name:
         return None
@@ -228,7 +228,7 @@ def amtsperson(text):
 
 
 def plausibel(p):
-    # Freitext des Factbooks (Erklaerungen, Vertretungen, Amtsketten) ist kein Name: solche Eintraege entfallen
+    # Free text of the Factbook (explanations, deputies, chains of office) is not a name: such entries are dropped
     if not p:
         return None
     n, t = p["n"], p.get("a", "")
@@ -301,7 +301,7 @@ def staatsform(t):
 
 def parteien_aus(text, sitze_gesamt):
     aus = []
-    # Getrennt durch Semikolon oder durch Komma nach einer Sitzzahl ("Kuomintang (KMT) 52, Democratic ...")
+    # Separated by semicolon or by comma after a seat count ("Kuomintang (KMT) 52, Democratic ...")
     for teil in re.split(r";|(?<=\d)\s*,\s+(?=[A-Za-z])", text or ""):
         teil = teil.strip()
         m = re.match(r"^(.*?)\s*\((\d[\d,]*)\)\s*$", teil) or re.match(r"^(.*?)\s+(\d[\d,]*)$", teil)
@@ -359,7 +359,7 @@ def naechste_wahlen(g, kammern, heute):
     zukunft = [(d, n) for d, n in kandidaten if d[:7] >= jetzt and len(d) >= 4]
     if not zukunft:
         return None
-    # Parlamentswahl vor Praesidentschaftswahl (in Parlamentsdemokratien waehlt das Volk nur das Parlament)
+    # Parliamentary election before presidential election (in parliamentary democracies the people elect only the parliament)
     parl = [x for x in zukunft if x[1]["en"] == "Parliamentary election"]
     d, n = sorted(parl or zukunft, key=lambda x: x[0])[0]
     return {"n": n, "d": d}
@@ -378,7 +378,7 @@ AMT_VOR = {"interim": "Interims", "acting": "Amtierender", "transitional": "Übe
 
 
 def amt_text(en):
-    # Amtstitel deutsch und englisch; Unbekanntes bleibt englisch. Abgeschnittenes ("President of the") wird gekuerzt.
+    # Official titles German and English; unknown ones stay English. Truncated ones ("President of the") are shortened.
     en = re.sub(r"\s+(of|of the|and|for)$", "", en.strip())
     k = en.lower()
     de = AMT_DE.get(k)
@@ -426,7 +426,7 @@ def land_aus_factbook(daten, heute):
             kammern.append(k)
     if kammern:
         p["k"] = [dict([("n", k["n"]), ("s", k["s"])] + ([("t", k["t"])] if k["t"] else [])) for k in kammern]
-        # Sitzverteilung der ersten Kammer mit Parteien (Unterhaus zuerst)
+        # Seat distribution of the first chamber with parties (lower house first)
         for k in kammern:
             if k["parteien"]:
                 p["pk"] = k["n"]
@@ -445,7 +445,7 @@ def land_aus_factbook(daten, heute):
 
 
 def factbook_laden(holer, karte):
-    # karte: ISO alpha-3 -> englischer Name der Karte
+    # karte: ISO alpha-3 -> English name of the map
     index = {}
     for a3, n in karte.items():
         index.setdefault(norm(n), a3)
@@ -472,11 +472,11 @@ def factbook_laden(holer, karte):
 
 # ------------------------------------------------------------ Wikidata (Action API)
 
-# Klassen (Q-Nummern, bei Wikidata ueber die Suche nach der englischen Bezeichnung ermittelt) je Art von Behoerde
+# Classes (Q numbers, determined on Wikidata via the search for the English label) per type of agency
 KLASSEN = {
     "fm": ["Q15711797"], "wm": ["Q1241288"], "fa": ["Q105062392"], "bo": ["Q11691"], "wb": ["Q1465684"], "st": ["Q573607"], "rh": ["Q43306178"],
 }
-# Klassen, deren Nummer das Werkzeug zur Laufzeit sucht (Beschreibung muss nach Klasse aussehen); die Wahl steht im Protokoll
+# Classes whose number the tool looks up at runtime (description must look like a class); the choice is in the log
 KLASSEN_SUCHE = {
     "wa": ["securities regulator", "securities commission", "securities and exchange commission"],
     "sa": ["statistical office", "national statistical office", "national statistical institute", "statistics agency"],
@@ -554,7 +554,7 @@ def kurz_text(t):
 
 def wikidata_laden(holer, heute):
     roh = {}
-    # Staaten
+    # States
     ids = wd_suche(holer, "staaten", "haswbstatement:P31=" + SOUVERAEN, 6)
     laender = wd_entitaeten(holer, "staat", ids, "claims", 10)
     q2a3 = {}
@@ -564,7 +564,7 @@ def wikidata_laden(holer, heute):
             q2a3[q] = wert_text(c[0])
     roh["laender"] = {q: laender[q] for q in q2a3}
     roh["q2a3"] = q2a3
-    # Klassen mit gesuchter Nummer
+    # Classes with looked-up number
     klassen = {k: list(v) for k, v in KLASSEN.items()}
     for kat, labels in KLASSEN_SUCHE.items():
         for lab in labels:
@@ -575,7 +575,7 @@ def wikidata_laden(holer, heute):
                     print("Klasse %s: %s (%s)" % (kat, x["id"], x.get("description", "")[:60]))
                     break
     roh["klassen"] = klassen
-    # Kandidaten der Behoerden
+    # Candidates of the agencies
     kandidaten = {}
     for kat, qs in klassen.items():
         for q in qs:
@@ -587,7 +587,7 @@ def wikidata_laden(holer, heute):
     ents = wd_entitaeten(holer, "behoerde", sorted(kandidaten), "labels|claims|sitelinks", 50)
     roh["behoerden"] = {q: ents[q] for q in ents if q in kandidaten}
     roh["kategorien"] = {q: sorted(v) for q, v in kandidaten.items()}
-    # Namen der Amtsinhaber, Aemter und Leitungen
+    # Names of office holders, offices and heads
     benoetigt = set()
     for q, e in laender.items():
         for p, amt in (("P35", "P1906"), ("P6", "P1313")):
@@ -636,7 +636,7 @@ def wikidata_auswerten(roh, heute):
             if behalten[0][0]:
                 a["s"] = behalten[0][0]
             amt.setdefault(a3, {})[ziel] = a
-    # Behoerden
+    # Agencies
     kat = roh["kategorien"]
     je = {}
     for q, e in roh["behoerden"].items():
@@ -660,7 +660,7 @@ def wikidata_auswerten(roh, heute):
             je.setdefault((land, k), []).append({"q": q, "e": e, "jur": jur, "sl": len(e.get("sitelinks", {}))})
     behoerden = {}
     for (a3, k), liste in je.items():
-        # Staatliche Stellen des Landes (Zustaendigkeit = Land) vor regionalen, dann nach Zahl der Sprachfassungen
+        # State bodies of the country (jurisdiction = country) before regional ones, then by number of language versions
         liste.sort(key=lambda c: (not c["jur"], -c["sl"], c["q"]))
         for c in liste[:MAX_JE_ART.get(k, 1)]:
             e = c["e"]
@@ -688,10 +688,10 @@ def wikidata_auswerten(roh, heute):
     return amt, behoerden
 
 
-# ------------------------------------------------------------ Zusammenbau
+# ------------------------------------------------------------ Assembly
 
 def behoerden_mischen(wikidata, listen):
-    # Je Land und Art gilt Wikidata; Arten, die Wikidata nicht kennt, kommen aus den Mitgliederlisten (behoerden.json).
+    # Per country and type Wikidata applies; types that Wikidata does not know come from the member lists (behoerden.json).
     aus = {a3: list(liste) for a3, liste in wikidata.items()}
     for a3, liste in listen.items():
         have = {b["k"] for b in aus.get(a3, [])}
@@ -720,7 +720,7 @@ def baue(factbook, wikidata, ergaenzung, heute, listen=None):
     return ausgabe
 
 
-# ------------------------------------------------------------ Ablauf
+# ------------------------------------------------------------ Flow
 
 def repo():
     return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -792,7 +792,7 @@ def selbsttest():
     assert parteien_aus("SPD 23; CDU 17; other 2", 69) == [{"n": "SPD", "s": 23}, {"n": "CDU", "s": 17}]
     assert parteien_aus("A (50); B (60)", 100) == []
 
-    # Wikidata: kleine Beispielantwort
+    # Wikidata: small sample response
     def st(wert, **q):
         s = {"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": wert}}}
         if q:
@@ -825,7 +825,7 @@ def selbsttest():
     assert zb["k"] == "zb" and zb["u"] == "https://www.bundesbank.de" and zb["c"] == "BBk" and zb["l"] == "Joachim Nagel", zb
     aus = baue({"DEU": fb}, (amt, beh), {"DEU": {"zb_unabhaengig": True}}, "2026-11-14")
     assert aus["DEU"]["b"][0]["i"] == 1 and aus["DEU"]["o"]["n"] == "Neu" and aus["DEU"]["f"]["de"].startswith("Parlamentarische")
-    # Behoerden aus den Listen: Wikidata gilt je Art zuerst
+    # Agencies from the lists: Wikidata takes precedence per type
     wd = {"DEU": [{"k": "zb", "n": "Wikidata-Bank"}]}
     gem = behoerden_mischen(wd, {"DEU": [{"k": "zb", "n": "Liste"}, {"k": "bo", "n": "Boerse"}], "USA": [{"k": "wa", "n": "SEC"}]})
     assert [b["n"] for b in gem["DEU"]] == ["Wikidata-Bank", "Boerse"] and gem["USA"][0]["n"] == "SEC", gem
@@ -834,13 +834,13 @@ def selbsttest():
 
 
 def nur_behoerden():
-    # Bestehende politik.json laden, Behoerden aus behoerden.json einsetzen (Wikidata-Eintraege der Datei gelten je Art zuerst)
+    # Load existing politik.json, insert agencies from behoerden.json (Wikidata entries of the file take precedence per type)
     pfad = os.path.join(repo(), "app", "src", "main", "assets", "globus", "politik.json")
     with open(pfad, "r", encoding="utf-8") as f:
         d = json.load(f)
     listen, qb = behoerden_laden()
     karte = karten_namen()
-    # Behoerden aus frueheren Laeufen dieses Werkzeugs gelten nicht als Wikidata: nur mit Wikidata in der Quelle bleiben sie
+    # Agencies from earlier runs of this tool do not count as Wikidata: they only remain with Wikidata in the source
     alt = {a3: e["b"] for a3, e in d["l"].items() if e.get("b")} if "Wikidata" in d["quelle"] else {}
     neu = behoerden_mischen(alt, listen)
     for a3, liste in neu.items():

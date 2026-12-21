@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Verzeichnis je Datenquelle: Lizenz, Links und Rueckfall stehen zentral in Quellenbuendel.ARTEN.
+// Directory per data source: license, links and fallback are central in Quellenbuendel.ARTEN.
 class DatenquellenVerzeichnisTest {
 
     @Test

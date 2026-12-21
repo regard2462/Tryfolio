@@ -4,21 +4,21 @@ import app.tryfolio.market.Rss.Anbieter
 import app.tryfolio.market.Rss.Kategorie
 import app.tryfolio.market.Rss.Quelle
 
-// Weitere Feeds (0.88), je Feed am 08.12.2026 mit Browser-Kennung einmal abgerufen und gelesen, alle ausgeschaltet bis zur Wahl
-// (RssQuellen.SCHLUESSEL). Angezeigt werden nur Titel, Link und ein Anriss bis ANRISS_PRESSE_MAX Zeichen (ANRISS_KURZ, FeedAnzeige);
-// der Text der Seite wird erst auf Tipp gelesen. Die Bedingungen der Anbieter wurden vorher gelesen:
-// - New York Times: Die Seite der RSS-Feeds erlaubt sie fuer den persoenlichen Gebrauch in einem Leseprogramm und in
-//   nicht kommerziellen Blogs, mit Quellenangabe. Technology steht zu Business, Economy und Dealbook.
-// - Apricitas, Noahpinion und Not Boring sind Substack-Newsletter. Die Nutzungsbedingungen von Substack verbieten das
-//   Auslesen der Seiten mit Robotern, nennen den Feed aber nicht; er ist das Angebot des Dienstes fuer Leseprogramme, das auch die
-//   schon eingebauten Substack-Blogs nutzen. Ein Abruf je Stunde, kein Volltext.
-// Nicht aufgenommen, weil die Bedingungen nicht lesbar waren (Abruf mit 401, 403 oder ohne Text): Wall Street Journal, Financial Times
-// (neue Bereiche), Investor's Business Daily, Alpha Architect, Yardeni. Elm Wealth liefert den Feed mit rund 3 MB, mehr als die App
-// je Feed liest. Bei Bilello und Clouded Judgement fehlen Nutzungsbedingungen, die den Feed behandeln.
+// Further feeds (0.88), each feed fetched and read once on 08.12.2026 with a browser identifier, all switched off until chosen
+// (RssQuellen.SCHLUESSEL). Shown are only title, link and a teaser of up to ANRISS_PRESSE_MAX characters (ANRISS_KURZ, FeedAnzeige);
+// the text of the page is read only on tap. The terms of the providers were read beforehand:
+// - New York Times: the page of the RSS feeds permits them for personal use in a reader program and in
+//   non-commercial blogs, with attribution. Technology stands next to Business, Economy and Dealbook.
+// - Apricitas, Noahpinion and Not Boring are Substack newsletters. Substack's terms of use prohibit
+//   reading out the pages with robots but do not name the feed; it is the service's offering for reader programs, which the
+//   already built-in Substack blogs use too. One fetch per hour, no full text.
+// Not included because the terms could not be read (fetch with 401, 403 or without text): Wall Street Journal, Financial Times
+// (new sections), Investor's Business Daily, Alpha Architect, Yardeni. Elm Wealth delivers the feed with about 3 MB, more than the app
+// reads per feed. Bilello and Clouded Judgement lack terms of use that deal with the feed.
 object RssQuellen0812 {
     private const val MIN = 60_000L
 
-    // Schluessel, deren Anriss auf ANRISS_PRESSE_MAX gekuerzt wird (Blogs ohne Volltext)
+    // Keys whose teaser is shortened to ANRISS_PRESSE_MAX (blogs without full text)
     val ANRISS_KURZ: Set<String> = setOf("blog-apricitas", "blog-noahpinion", "blog-notboring")
 
     private fun blog(s: String, name: String, url: String) =

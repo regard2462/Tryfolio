@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gegenstand der SEC-Verfahren: Release-Nummer aus der Liste, Titel und Zusammenfassung aus dem Text einer Anordnung
-// (selbst formulierte Beispieltexte nach dem Aufbau der SEC-Anordnungen, ohne Abruf).
+// Subject of the SEC proceedings: release number from the list, title and summary from the text of an order
+// (self-worded sample texts following the layout of the SEC orders, without fetch).
 class Fassung085SecGegenstandTest {
 
     private val kopf = listOf(
@@ -80,7 +80,7 @@ class Fassung085SecGegenstandTest {
             "This matter concerns Example Holdings Inc.’s failure to maintain accurate books and records, as required by Section 13(b)(2)(A) of the Exchange Act.",
             SecGegenstand.zusammenfassung(t),
         )
-        // Abkuerzung „Inc.“ beendet den Satz nicht
+        // Abbreviation „Inc.“ does not end the sentence
         assertEquals("Example Holdings Inc. paid fines in the U.S. last year.", SecGegenstand.ersterSatz("Example Holdings Inc. paid fines in the U.S. last year. Then more."))
         assertEquals("The company hired John Q. Smith in Sept. 2020 as chief officer.", SecGegenstand.ersterSatz("The company hired John Q. Smith in Sept. 2020 as chief officer. Next."))
     }

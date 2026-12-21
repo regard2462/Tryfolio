@@ -1,30 +1,30 @@
 package app.tryfolio.engine
 
-// Themen-Marken fuer Nachrichten (0.81): eine einfache Schlagwort-Einordnung aus Titel und Anriss, ohne Netz und ohne Modell,
-// Deutsch und Englisch. Jedes Thema hat mehrere Merkmale (Schlagwortgruppen). Ein Treffer im Titel zaehlt zwei Punkte, ein
-// Treffer im Anriss einen; schwache Merkmale zaehlen auch im Titel nur einen. Eine Marke gibt es ab zwei Punkten, also bei
-// einem starken Merkmal im Titel oder bei zwei verschiedenen Merkmalen. Hoechstens zwei Marken je Meldung, die mit den
-// meisten Punkten; lieber keine als eine falsche.
+// Topic tags for news (0.81): a simple keyword classification from title and teaser, without network and without model,
+// German and English. Each topic has several features (keyword groups). A hit in the title counts two points, a
+// hit in the teaser one; weak features count only one even in the title. A tag is given from two points, i.e. with
+// one strong feature in the title or two different features. At most two tags per report, those with the
+// most points; better none than a wrong one.
 object NewsThemen {
     enum class Thema { QUARTALSZAHLEN, UEBERNAHMEN, ZINSEN, KRIEG, REGULIERUNG, CHIPS_KI, FINANZIERUNG, ROHSTOFFE, KRYPTO, BANKEN, ANALYSEN }
 
     const val MAX_MARKEN = 2
     private const val SCHWELLE = 2
     private const val ANRISS_ZEICHEN = 500
-    // Handelt die Schlagzeile von Konjunktur- oder Handelsdaten, ist der Anriss nur Begruendung (Handelsdefizit wegen KI-Chips):
-    // ein Thema, das allein im Anriss steht, braucht dann drei Punkte statt zwei.
+    // If the headline is about economic or trade data, the teaser is only the reason (trade deficit because of AI chips):
+    // a topic that appears only in the teaser then needs three points instead of two.
     private const val ANRISS_ALLEIN_MAKRO = 3
 
     private class M(val re: Regex, val titel: Int = 2, val anriss: Int = 1)
 
-    // Gross- und Kleinschreibung egal
+    // Case-insensitive
     private fun i(s: String, titel: Int = 2) = M(Regex(s, RegexOption.IGNORE_CASE), titel)
 
-    // Gross- und Kleinschreibung zaehlt (Kuerzel wie AI, Fed, Intel)
+    // Case counts (abbreviations like AI, Fed, Intel)
     private fun g(s: String, titel: Int = 2) = M(Regex(s), titel)
 
-    // Banken (0.88): eigene Merkmale. Zentralbanken, Weltbank und aehnliche Namen zaehlen nicht; Bankhaeuser allein sind schwach.
-    // ANALYSEN hat keine Merkmale im Text: die Marke kommt von der Quelle (Blogs und Briefe, NewsThemenCache).
+    // Banks (0.88): own features. Central banks, World Bank and similar names do not count; bank houses alone are weak.
+    // ANALYSEN has no features in the text: the tag comes from the source (blogs and newsletters, NewsThemenCache).
     private val BANKEN_REGELN = listOf(
         i("(?<!central )(?<!world )(?<!food )(?<!blood )(?<!development )\\b(banks|banking|lenders)\\b|\\bbank\\s+(stocks|shares|earnings|lenders|failures?|runs?|capital)\\b|\\bwall\\s+street\\s+(banks|lenders)\\b"),
         i("\\b(basel|capital\\s+(ratios?|requirements?|buffers?)|stress\\s+tests?|deposit\\s+(outflows?|insurance|flight)|loan\\s+losses|credit\\s+losses|net\\s+interest\\s+(income|margin))\\b"),
@@ -40,7 +40,7 @@ object NewsThemen {
 
     private val REGELN: List<Pair<Thema, List<M>>> = listOf(
         Thema.QUARTALSZAHLEN to listOf(
-            // earnings, aber nicht als Einkommen (median earnings, average earnings)
+            // earnings, but not as income (median earnings, average earnings)
             i("(?<!median )(?<!average )(?<!weekly )(?<!hourly )(?<!real )(?<!mean )\\bearnings\\b"),
             i("\\b(quarterly\\s+(results|profits?|revenues?|sales)|q[1-4]\\s+(results|revenues?|profits?|sales)|(first|second|third|fourth)[- ]quarter\\s+(results|profits?|revenues?|sales)|full[- ]year\\s+(results|profits?|revenues?|sales)|half[- ]year\\s+(results|profits?)|profit\\s+warning)\\b"),
             i("\\b(raises?|lifts?|cuts?|lowers?|reaffirms?|confirms?|withdraws?|slashes?|trims?)\\s+(its\\s+|their\\s+|full[- ]year\\s+|annual\\s+|sales\\s+|profit\\s+|revenue\\s+)*(guidance|outlook)\\b"),
@@ -49,7 +49,7 @@ object NewsThemen {
             i("(umsatz|gewinn|ergebnis)\\s+(steigt|sinkt|bricht|w(ä|ae)chst|springt|legt|schrumpft)|gewinnsprung|gewinneinbruch|(ü|ue)bertrifft\\s+(die\\s+)?erwartungen|verfehlt\\s+(die\\s+)?erwartungen|\\b(erstes|zweites|drittes|viertes)\\s+quartal", titel = 1),
         ),
         Thema.UEBERNAHMEN to listOf(
-            // Machtuebernahme, Kernfusion und Konfusion zaehlen nicht
+            // Machtuebernahme (seizure of power), Kernfusion (nuclear fusion) and Konfusion (confusion) do not count
             i("\\b(acquires?|acquired|acquisition|acquisitions|takeover|take[- ]over|mergers?|buyout|buy[- ]out|demerger|spin[- ]?off)\\b"),
             i("\\b(agrees?|agreed|plans?|moves?|set)\\s+to\\s+(buy|acquire|merge\\s+with)\\b|\\bto\\s+acquire\\b|\\bmerge\\s+with\\b|\\b(bids?|offers?)\\s+(\\S+\\s+){0,3}(for|to\\s+acquire)\\b"),
             i("(?<!macht)(?<!amts)(?<!regierungs)(?<!kern)(?<!geschäfts)(ü|ue)bernahme|(?<![\\p{L}])fusion(?!s?reaktor|s?forschung|s?energie|s?kraftwerk)|fusioniert|fusionieren|zusammenschluss|abspaltung|aufkauf|(ü|ue)bernimmt\\s+(den\\s+|die\\s+|das\\s+)?(konkurrent|rivalen|wettbewerber|hersteller|anbieter)|kauft\\s+(den\\s+)?(konkurrent|rivalen|wettbewerber)"),
@@ -59,7 +59,7 @@ object NewsThemen {
             g("\\bFed\\b(?!\\s+up)"),
             i("leitzins|zinsentscheid|zinssenkung|zinserh(ö|oe)hung|zinswende|zinspolitik|zinsniveau|(?<![\\p{L}])zinsen?(?![\\p{L}])|notenbank|zentralbank|(?<![\\p{L}])ezb(?![\\p{L}])|bundesbank|geldpolitik"),
         ),
-        // Krieg und bewaffneter Konflikt (KriegStichwoerter): ein Treffer im Titel genuegt, im Anriss allein braeuchte es zwei Merkmale
+        // War and armed conflict (KriegStichwoerter): one hit in the title suffices, in the teaser alone two features would be needed
         Thema.KRIEG to listOf(
             M(KriegStichwoerter.STARK),
         ),
@@ -73,7 +73,7 @@ object NewsThemen {
         Thema.CHIPS_KI to listOf(
             g("\\b(AI|KI|GPUs?|LLMs?)\\b|\\bA\\.I\\."),
             i("artificial\\s+intelligence|k(ü|ue)nstliche\\s+intelligenz|machine\\s+learning|maschinelles\\s+lernen|chatgpt|large\\s+language|(language|sprach)\\s*models?|sprachmodell|chatbots?|gpt-?\\d"),
-            // Firmennamen allein sind schwach: ein Börsengang oder Token von Anthropic ist keine KI-Meldung
+            // Company names alone are weak: an IPO or token of Anthropic is not an AI report
             i("\\b(openai|anthropic|deepseek)\\b", titel = 1),
             i("chipmakers?|chip\\s+makers?|chip\\s+(stocks|shares|giant|designer|export|shortage|war|rules|curbs|controls|restrictions|sales|demand|suppliers?|bans?)|semiconductors?|halbleiter|chiphersteller|\\bnvidia\\b|\\btsmc\\b|\\basml\\b"),
             i("optoelectronic\\w*|photonics?|optical\\s+(transceivers?|networking|interconnects?|components)|optoelektronik"),
@@ -96,26 +96,26 @@ object NewsThemen {
             i("\\b(bitcoin|ethereum|solana|xrp|dogecoin|stablecoins?|altcoins?)\\b|krypto(?!graf|log|nit)\\w*|bitcoin"),
             i("\\bcrypto(currenc(y|ies)|\\s+(market|markets|exchange|exchanges|firm|industry|prices?|assets?|lender|miners?|token|tokens))?\\b"),
             i("\\b(defi|nfts?)\\b"),
-            // Börsennamen allein sind schwach
+            // Exchange names alone are weak
             i("\\b(binance|coinbase)\\b", titel = 1),
             i("\\b(tokens?|wallets?)\\b", titel = 1),
             i("\\b(blockchain|web3|digital\\s+assets?|tokeniz\\w+)\\b|digitale\\s+verm(ö|oe)genswerte", titel = 1),
         ),
     ) + (Thema.BANKEN to BANKEN_REGELN)
 
-    // Regulierung bei Beitraegen des Praesidenten: Zoelle, Sanktionen, Weisses Haus und Senat stehen dort in fast jedem Beitrag und
-    // haben ihre eigenen Themen (TruthNews); die Marke gilt nur bei echter Regulierung und Gesetzgebung.
+    // Regulation in posts of the President: tariffs, sanctions, White House and Senate appear there in almost every post and
+    // have their own topics (TruthNews); the tag only applies for real regulation and legislation.
     private val REGULIERUNG_TRUMP = listOf(
         i("\\b(regulat(ion|ions|or|ors|ory)|antitrust|legislation|executive\\s+orders?)\\b"),
     )
 
-    // Marken der Meldung: nach Punkten absteigend, bei Gleichstand in der Reihenfolge der Themen; leer, wenn nichts sicher passt.
-    // trump: Beitrag des Praesidenten auf Truth Social (engere Regulierung).
+    // Tags of the report: by points descending, on a tie in the order of the topics; empty if nothing surely fits.
+    // trump: post of the President on Truth Social (narrower regulation).
     fun themen(titel: String, anriss: String = "", trump: Boolean = false): List<Thema> {
         val kurz = anriss.take(ANRISS_ZEICHEN)
         val minAnrissAllein = if (MAKRO_TITEL.containsMatchIn(titel)) ANRISS_ALLEIN_MAKRO else SCHWELLE
         val regeln = if (trump) REGELN.map { (t, m) -> if (t == Thema.REGULIERUNG) t to REGULIERUNG_TRUMP else t to m } else REGELN
-        // Punkte gesamt und Punkte nur aus dem Titel je Thema
+        // Points total and points from the title only per topic
         val alle = regeln.map { (thema, merkmale) ->
             var p = 0
             var pt = 0
@@ -125,8 +125,8 @@ object NewsThemen {
             }
             Triple(thema, p, pt)
         }.filter { it.second >= SCHWELLE && (it.third > 0 || it.second >= minAnrissAllein) }
-        // Ein Thema, das nur mit Hilfe des Anrisses oder schwacher Namen die Schwelle erreicht, tritt hinter ein Thema zurück,
-        // das der Titel allein trägt (Börsengang von Anthropic: Finanzierung, nicht Chips und KI).
+        // A topic that reaches the threshold only with the help of the teaser or weak names steps back behind a topic
+        // that the title alone supports (IPO of Anthropic: financing, not chips and AI).
         val titelThemen = alle.filter { it.third >= SCHWELLE }
         val punkte = if (titelThemen.isEmpty()) alle else alle.filter { it.third >= SCHWELLE }
         return punkte.sortedByDescending { it.second }.take(MAX_MARKEN).map { it.first }

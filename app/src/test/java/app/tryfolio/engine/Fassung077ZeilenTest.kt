@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Zeilen aus Bezeichnung und Wert (0.77): Der Wert bleibt rechts neben der Bezeichnung, auch wenn beides nicht in eine
-// Zeile passt. Dazu ein Suchtest, damit kein Baustein wieder einen eigenen Rueckfall "Wert darunter" bekommt.
+// Rows of label and value (0.77): the value stays on the right next to the label, even if both do not fit on one
+// line. Plus a search test so that no building block gets its own "value below" fallback again.
 class Fassung077ZeilenTest {
     @Test
     fun passtBeidesStehtEsNebeneinander() {
@@ -17,12 +17,12 @@ class Fassung077ZeilenTest {
 
     @Test
     fun langeBezeichnungBrichtUmUndDerWertBleibtRechts() {
-        // "erwartet laut Yahoo Finance, 13 Analysten" mit "2,30 C$" bei 320 dp
+        // "erwartet laut Yahoo Finance, 13 Analysten" with "2,30 C$" at 320 dp
         assertEquals(ZeilenLayout.Art.BEZEICHNUNG_BRICHT, ZeilenLayout.art(290, 60, 320, 12))
-        // "Spanne der Schaetzungen" mit "4,10 Mrd. C$ bis 4,17 Mrd. C$"
+        // "Spanne der Schaetzungen" with "4,10 Mrd. C$ bis 4,17 Mrd. C$"
         assertEquals(ZeilenLayout.Art.BEZEICHNUNG_BRICHT, ZeilenLayout.art(170, 200, 320, 12))
         assertTrue(ZeilenLayout.wertRechts(170, 200, 320, 12))
-        // Ein Wert mit drei Vierteln der Zeile bleibt rechts, die Bezeichnung bricht um (0.79)
+        // A value taking three quarters of the row stays on the right, the label wraps (0.79)
         assertEquals(ZeilenLayout.Art.BEZEICHNUNG_BRICHT, ZeilenLayout.art(120, 230, 320, 12))
     }
 
@@ -32,7 +32,7 @@ class Fassung077ZeilenTest {
         assertFalse(ZeilenLayout.wertRechts(120, 260, 320, 12))
     }
 
-    // Jeder Baustein, der Bezeichnung und Wert misst und danach verzweigt, muss die gemeinsame Regel benutzen.
+    // Every building block that measures label and value and then branches must use the shared rule.
     @Test
     fun keinBausteinMitEigenemRueckfall() {
         val wurzel = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "app/src/main/java").isDirectory }
@@ -47,11 +47,11 @@ class Fassung077ZeilenTest {
 
     @Test
     fun laengstesWortMussNebenDenWertPassen() {
-        // Bezeichnung bricht um, ihr laengstes Wort (130) passt aber nicht neben den Wert (190): Wert darunter
+        // Label wraps, but its longest word (130) does not fit next to the value (190): value below
         assertEquals(ZeilenLayout.Art.WERT_DARUNTER, ZeilenLayout.art(300, 190, 320, 12, 130))
-        // Passt das Wort, bricht die Bezeichnung zwischen Woertern um
+        // If the word fits, the label wraps between words
         assertEquals(ZeilenLayout.Art.BEZEICHNUNG_BRICHT, ZeilenLayout.art(300, 190, 320, 12, 100))
-        // Ohne Angabe gilt wie bisher nur der Mindestplatz
+        // Without a specification only the minimum space applies, as before
         assertEquals(ZeilenLayout.Art.BEZEICHNUNG_BRICHT, ZeilenLayout.art(300, 190, 320, 12))
         assertEquals(ZeilenLayout.Art.NEBEN, ZeilenLayout.art(100, 190, 320, 12, 100))
     }

@@ -17,30 +17,30 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-// Gemeinsame Hilfen der Live-Tests (Fassung0112*LiveTest): Gesundheitscheck aller Datenketten (Hauptquelle und jeder Ersatzweg) ueber den
-// echten Code der App, nur lokal und nur mit dem Schalter:
+// Shared helpers of the live tests (Fassung0112*LiveTest): health check of all data chains (main source and every fallback path) through the
+// app's real code, only locally and only with the switch:
 //   gradlew :desktop:cleanTest :desktop:test --tests '*Fassung0112*' -Dtryfolio.live=kurs,ersatz,krypto
-// Der Wert von tryfolio.live waehlt die Ketten: "true" = alle, sonst eine kommagetrennte Liste. Ketten: kurs, ersatz, krypto, devisen, eia, pinksheet, bundesbank, news,
+// The value of tryfolio.live selects the chains: "true" = all, otherwise a comma-separated list. Chains: kurs, ersatz, krypto, devisen, eia, pinksheet, bundesbank, news,
 // moex, sec, insider, insidersec, makro, makrokorr, frueh, aar, laender, kalender, etf, leerverkauf, firmen, globus, rss, diag.
-// Ohne den Schalter wird alles uebersprungen (keine Netzabhaengigkeit in der normalen Testreihe).
-// Nur ueber :desktop:test: In :app:testDebugUnitTest (Android-Variante von OkHttp ohne Robolectric) scheitert jeder Abruf schon im
-// Cookie-Speicher, die Quellen sehen dann scheinbar nur "kein Netz".
+// Without the switch everything is skipped (no network dependency in the normal test run).
+// Only via :desktop:test: in :app:testDebugUnitTest (Android variant of OkHttp without Robolectric) every fetch already fails in the
+// cookie storage, the sources then apparently only see "no network".
 //
-// Das Netz geht durch einen eigenen Abfang im Client der App (MarketApi.pruefAbfang):
-//  - mindestens zwei Sekunden Pause je Domain,
-//  - nach dem ersten 403 oder 429 einer Domain kein weiterer Abruf an sie in diesem Lauf (Befund "gesperrt"),
-//  - Ersatzwege werden erzwungen, indem die Hauptquelle ein synthetisches 503 bekommt (es verlaesst den Rechner nicht).
-// Kette bundesbank: Zinsstruktur der Bundeswertpapiere (BBSIS) ueber Marktkurven.bundesbankAdresse, Abruf wie in AppState.zinskurven;
-// eine Umleitung auf eine Pruefseite (Challenge) gilt als gesperrt, danach folgt kein Abruf mehr an die Domain (nichts wird umgangen).
-// Kette eia: Spotpreise der EIA (Excel-Dateien), Kette pinksheet: Monatsmittel der Weltbank (Seite, dann Excel-Datei).
-// Ausgabe je Stufe: KETTE|kette|stufe|befund|beleg|http. Gesendet wird nur die Chrome-Kennung der App; fuer die SEC die zufaellige
-// Kontaktadresse @example.org, die die App selbst erzeugt.
+// The network goes through an own interceptor in the app's client (MarketApi.pruefAbfang):
+//  - at least two seconds pause per domain,
+//  - after the first 403 or 429 of a domain no further fetch to it in this run (finding "gesperrt" = blocked),
+//  - fallback paths are forced by giving the main source a synthetic 503 (it does not leave the machine).
+// Chain bundesbank: term structure of federal securities (BBSIS) via Marktkurven.bundesbankAdresse, fetch as in AppState.zinskurven;
+// a redirect to a check page (challenge) counts as blocked, afterwards no more fetch to the domain (nothing is circumvented).
+// Chain eia: EIA spot prices (Excel files), chain pinksheet: World Bank monthly averages (page, then Excel file).
+// Output per stage: KETTE|kette|stufe|befund|beleg|http. Only the app's Chrome user agent is sent; for the SEC the random
+// contact address @example.org that the app generates itself.
 internal class Veraltet(text: String) : Exception(text)
 internal class Unplausibel(text: String) : Exception(text)
 
 abstract class KettenLiveBasis {
 
-    // ------------------------------------------------------------ Netzprotokoll
+    // ------------------------------------------------------------ Network log
 
     internal class Protokoll : Interceptor {
         class Eintrag(val host: String, val pfad: String, val code: Int, val kurz: String, val erzwungen: Boolean)
@@ -51,10 +51,10 @@ abstract class KettenLiveBasis {
         private val letzte = ConcurrentHashMap<String, Long>()
         private val schloesser = ConcurrentHashMap<String, Any>()
 
-        // Teile von Hostnamen, die ein synthetisches 503 bekommen (Ersatzweg erzwingen)
+        // Parts of host names that get a synthetic 503 (force the fallback path)
         @Volatile var erzwingen: Set<String> = emptySet()
 
-        // Mindestabstand je Domain
+        // Minimum interval per domain
         @Volatile var abstandMs = 2_100L
 
         private fun domain(host: String): String {
@@ -88,7 +88,7 @@ abstract class KettenLiveBasis {
                 }
                 letzte[dom] = System.currentTimeMillis()
                 val kurz = runCatching { r.peekBody(140).string().replace(Regex("\\s+"), " ") }.getOrDefault("")
-                // Eine Umleitung auf eine Pruefseite endet hier als Antwort der Pruefseite: gilt wie ein 403
+                // A redirect to a check page ends here as the response of the check page: counts like a 403
                 val pruefung = r.request.url.encodedPath.let { it.contains("challenge", true) || it.contains("enodia", true) }
                 eintraege += Eintrag(host, req.url.encodedPath, r.code, if (pruefung) "Pruefseite (Challenge) $kurz" else kurz, false)
                 if (r.code == 403 || r.code == 429 || pruefung) gesperrt += dom
@@ -101,19 +101,19 @@ abstract class KettenLiveBasis {
     private var apiInstanz: MarketApi? = null
     internal val api: MarketApi get() = apiInstanz ?: MarketApi(prot).also { apiInstanz = it }
 
-    // Neuer Client mit leeren Zwischenspeichern der Quellen (sonst beantwortet der Speicher einen erzwungenen Ausfall)
+    // New client with empty caches of the sources (otherwise the storage answers a forced outage)
     internal fun frischeApi(): MarketApi { apiInstanz = MarketApi(prot); return api }
 
     private fun live() = System.getProperty("tryfolio.live") != null
 
     @Before fun vorher() {
-        // Ohne den Schalter bleibt der Zustand der App unberuehrt (normale Testreihe)
+        // Without the switch the app's state stays untouched (normal test run)
         assumeTrue(live())
         app.tryfolio.market.Quellen.fuerTest(null)
-        // Ohne Zustimmung gelten Quellen mit Zustimmungspflicht (Yahoo, Nasdaq, Kraken ...) als aus: die Zustimmung gibt der Nutzer in der App
+        // Without consent, sources requiring consent (Yahoo, Nasdaq, Kraken ...) count as off: the user gives consent in the app
         Quellenwahl.zustimmungSetzen(Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet())
         Quellenwahl.setzen(emptySet())
-        // Die App erzeugt fuer die SEC eine zufaellige Adresse @example.org, wenn die Person keine eintraegt
+        // The app generates a random address @example.org for the SEC if the person does not enter one
         Browserkennung.secKontakt = SecInsider.zufallsKontakt()
     }
 
@@ -132,7 +132,7 @@ abstract class KettenLiveBasis {
         return w == "true" || w.split(',').map { it.trim() }.contains(kette)
     }
 
-    // ------------------------------------------------------------ Pruefhilfen
+    // ------------------------------------------------------------ Check helpers
 
 
     internal fun zeit(t: Long): String {
@@ -146,12 +146,12 @@ abstract class KettenLiveBasis {
         return (System.currentTimeMillis() - ms) / 86_400_000L
     }
 
-    // Kurs: Preis > 0, jung genug (maxTage seit letztem Kurs; Wochenende und Feiertage eingerechnet)
+    // Price: price > 0, recent enough (maxTage since last price; weekends and holidays included)
     internal fun kurs(q: Quote?, maxTage: Long = 6): String {
         if (q == null) throw Unplausibel("kein Kurs")
         val preis = if (q.nativePrice > 0) q.nativePrice else q.price
         if (!(preis > 0)) throw Unplausibel("Preis ${q.price}")
-        // Boersenzeit des Kurses, nicht der Abrufzeitpunkt: ein archivierter Stand soll als veraltet auffallen
+        // Exchange time of the price, not the fetch time: an archived state should stand out as outdated
         val t = if (q.marketTime > 0) q.marketTime else q.updatedAt
         val text = "${q.symbol} $preis ${q.nativeCurrency.ifBlank { q.currency }} ${q.exchange} ${zeit(t)}"
         if (t > 0 && alterTage(t) > maxTage) throw Veraltet(text)
@@ -168,7 +168,7 @@ abstract class KettenLiveBasis {
         return text
     }
 
-    // Eine Stufe ausfuehren und den Befund aus dem Netzprotokoll ableiten
+    // Run one stage and derive the finding from the network log
     internal fun probe(kette: String, stufe: String, zeitgrenzeS: Long = 120, block: suspend () -> String?): String {
         val von = prot.eintraege.size
         val start = System.currentTimeMillis()
@@ -223,8 +223,8 @@ abstract class KettenLiveBasis {
     internal fun neuerLauf() = app.tryfolio.market.Quellen.fuerTest(null)
 
 
-    // Objekte, die ihren Client selbst anlegen (private val api by lazy), bekommen den Client des Tests eingehaengt,
-    // damit Pause, Sperre und Protokoll auch fuer sie gelten. Gibt die Zahl der umgestellten Objekte zurueck.
+    // Objects that create their client themselves (private val api by lazy) get the test's client hooked in,
+    // so that pause, block and log apply to them too. Returns the number of objects converted.
     internal fun einhaengen(vararg objekte: Any): Int {
         var n = 0
         val u = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)

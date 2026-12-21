@@ -39,17 +39,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-// [Waehrung und Kaufkraft 0.78] Laenderblatt: Preisniveau und Kaufkraftparitaet (IWF), Staerke der Waehrung und realer
-// effektiver Wechselkurs (Weltbank), Big-Mac-Index (The Economist) und die Ranglisten der Laenderindizes (UNDP, Weltbank).
-// Je Abschnitt steht die Kernzeile immer da, Zeilen und Verlaeufe klappen auf.
+// [Currency and purchasing power 0.78] Country sheet: price level and purchasing power parity (IMF), currency strength and real
+// effective exchange rate (World Bank), Big Mac index (The Economist) and the rankings of country indices (UNDP, World Bank).
+// Per section the core line is always there, rows and histories expand.
 
-// Die drei Dateien einmal gelesen, gelten fuer alle Laender und fuer die Ebenen des Globus
+// The three files read once, apply to all countries and to the globe's layers
 internal object WaehrungLader {
     class Stand(val waehrung: Waehrungsstaerke.Datei?, val bigmac: BigMac.Datei?, val rang: Ranglisten.Datei?)
 
     @Volatile private var stand: Stand? = null
 
-    // Basisland der Preisvergleiche (alpha-3), wie das Laenderblatt es zuletzt bestimmt hat
+    // Base country of the price comparisons (alpha-3), as last determined by the country sheet
     @Volatile var basis: String = Preisniveau.DEUTSCHLAND
 
     fun gespeichert(): Stand? = stand
@@ -70,7 +70,7 @@ internal object WaehrungLader {
         return s
     }
 
-    // Korruptionswerte (Transparency International) von der Quelle; neuer Stand nur, wenn sich der Text geaendert hat, sonst null
+    // Corruption values (Transparency International) from the source; new state only if the text has changed, otherwise null
     @Volatile private var tiText: String? = null
 
     suspend fun auffrischen(): Stand? {
@@ -94,7 +94,7 @@ internal object WaehrungQuellen {
     )
 }
 
-// Meldet Quellen an das Blatt; sie stehen dort einmal unten im Quellen-Anhang.
+// Reports sources to the sheet; they appear there once at the bottom in the source appendix.
 @Composable
 private fun QuellenMelden(quellen: List<QuelleLink>) {
     val sammler = LocalQuellenSammler.current ?: return
@@ -113,10 +113,10 @@ private fun WkKopf(titel: String, offen: Boolean, onClick: () -> Unit) {
     }
 }
 
-// Dollarbetrag in der Anzeigewaehrung ohne Nachkommastellen
+// Dollar amount in the display currency without decimal places
 private fun ausDollar(v: Double): String = Fmt.ausDollar(v).let { (x, s) -> Fmt.moneyIn(x, s, 0) }
 
-// Runder Betrag in der Anzeigewaehrung (das Verhaeltnis der Preise gilt in jeder Waehrung)
+// Round amount in the display currency (the ratio of the prices applies in every currency)
 private fun betrag(v: Double): String = Fmt.moneyIn(v, Fmt.symbol, 0)
 
 private fun waehrungsName(code: String): String = when (code) {
@@ -125,7 +125,7 @@ private fun waehrungsName(code: String): String = when (code) {
     else -> code
 }
 
-// Basisland der Preisvergleiche: Land des Nutzers (Einstellung), sonst Deutschland
+// Base country of the price comparisons: the user's country (setting), otherwise Germany
 @Composable
 private fun rememberBasis(state: AppState, imf: Imf.Datensatz?, jahr: Int): Pair<String, GlobusKarte?> {
     var karte by rememberBlatt("waehrung.karte") { null as GlobusKarte? }
@@ -136,7 +136,7 @@ private fun rememberBasis(state: AppState, imf: Imf.Datensatz?, jahr: Int): Pair
     return basis to karte
 }
 
-// Abschnitte "Waehrung und Kaufkraft" und "Ranglisten" des Laenderblatts
+// "Waehrung und Kaufkraft" (currency and purchasing power) and "Ranglisten" (rankings) sections of the country sheet
 @Composable
 internal fun LaenderWaehrung(state: AppState, land: GlobusLand, imf: Imf.Datensatz?, jahr: Int) {
     var st by remember { mutableStateOf(WaehrungLader.gespeichert()) }
@@ -158,7 +158,7 @@ private fun WaehrungUndKaufkraft(land: GlobusLand, imf: Imf.Datensatz?, jahr: In
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     val heimat = land.a3 == basis
     val niveau = remember(imf, land, basis, jahr) { imf?.let { Preisniveau.preisniveau(it, land.a3, basis, jahr) } }
-    // Kaufkraftparitaet zum Dollar, fuer die USA zum Euro
+    // Purchasing power parity to the dollar, for the USA to the euro
     val kkpGegen = if (land.a3 == Preisniveau.USA) Preisniveau.DEUTSCHLAND else Preisniveau.USA
     val kkpCode = if (kkpGegen == Preisniveau.USA) "USD" else "EUR"
     val kkp = remember(imf, land, jahr) { imf?.let { Preisniveau.preisniveau(it, land.a3, kkpGegen, jahr) }?.let { Preisniveau.bewertung(it) } }
@@ -250,7 +250,7 @@ private fun WaehrungUndKaufkraft(land: GlobusLand, imf: Imf.Datensatz?, jahr: In
             StaerkeTabelle(zeilen, signal.up, signal.down) { info = titel to S.kkInfoStaerke }
             Waehrungsstaerke.letztesJahr(datei, land.a3, gegen)?.let { LbHinweis(S.kkSchnitt(it)) }
         }
-        // Bindung an Dollar oder Euro; wer die Waehrung selbst fuehrt, hat keine Bindung
+        // Peg to dollar or euro; whoever issues the currency itself has no peg
         val anker = remember(datei, land) { datei?.let { Waehrungsstaerke.anker(it, land.a3) } }?.takeIf { code != if (it == Preisniveau.USA) "USD" else "EUR" }
         anker?.let { a ->
             KeyValueRow(
@@ -281,7 +281,7 @@ private fun WaehrungUndKaufkraft(land: GlobusLand, imf: Imf.Datensatz?, jahr: In
                 hint = if (euroraum) S.bmStandEuroraum(monat) else monat,
             )
             if (m.waehrung != "EUR") BigMac.euroPreis(d, m)?.let { KeyValueRow(S.bmUmgerechnet, Fmt.euroFest(it, 2), onClick = bmInfo, hint = app.tryfolio.i18n.Runde7dTexte.t("bm.euro")) }
-            // Gegen den Euro; der Euroraum selbst gegen den Dollar
+            // Against the euro; the euro area itself against the dollar
             val roh = if (euroraum || m.waehrung == "EUR") m.rohDollar.lastOrNull { it != null } else m.rohEuro
             val bereinigt = if (euroraum || m.waehrung == "EUR") m.bereinigtDollar else m.bereinigtEuro
             val gegenTitel = if (euroraum || m.waehrung == "EUR") S.bmGegenDollar else S.bmGegenEuro
@@ -301,7 +301,7 @@ private fun WaehrungUndKaufkraft(land: GlobusLand, imf: Imf.Datensatz?, jahr: In
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Drei Spalten: Zeitraum, nominal, real. Werte brechen nicht um.
+// Three columns: period, nominal, real. Values do not wrap.
 @Composable
 private fun StaerkeTabelle(zeilen: List<Waehrungsstaerke.Zeile>, up: Color, down: Color, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -325,7 +325,7 @@ private fun StaerkeTabelle(zeilen: List<Waehrungsstaerke.Zeile>, up: Color, down
     }
 }
 
-// Abschnitt "Ranglisten": je Index Wert, Rang und Jahr; ein Tipp erklaert den Index.
+// "Ranglisten" (rankings) section: per index value, rank and year; a tap explains the index.
 @Composable
 private fun LaenderRanglisten(land: GlobusLand, d: Ranglisten.Datei) {
     val plaetze = remember(d, land) { Ranglisten.plaetze(d, land.a3) }
@@ -363,7 +363,7 @@ private fun LaenderRanglisten(land: GlobusLand, d: Ranglisten.Datei) {
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Zeilen fuer den Laendervergleich: BIP je Kopf zum Wechselkurs und in Preisen des Basislandes, dazu das Preisniveau
+// Rows for the country comparison: GDP per capita at the exchange rate and at the base country's prices, plus the price level
 internal fun vergleichKaufkraft(a: GlobusLand, b: GlobusLand, imf: Imf.Datensatz, jahr: Int): List<Triple<String, String?, String?>> {
     val basis = Preisniveau.basis(imf, WaehrungLader.basis, jahr)
     val x = Preisniveau.einkommen(imf, a.a3, basis, jahr)
@@ -376,7 +376,7 @@ internal fun vergleichKaufkraft(a: GlobusLand, b: GlobusLand, imf: Imf.Datensatz
     )
 }
 
-// Unter der Vergleichstabelle: was ein Betrag aus dem ersten Land im zweiten kaufen kann
+// Below the comparison table: what an amount from the first country can buy in the second
 @Composable
 internal fun VergleichUmrechnung(a: GlobusLand, b: GlobusLand, imf: Imf.Datensatz, jahr: Int) {
     val niveau = remember(imf, a, b, jahr) { Preisniveau.preisniveau(imf, b.a3, a.a3, jahr) } ?: return

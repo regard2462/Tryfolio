@@ -30,14 +30,14 @@ import org.junit.Test
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 
-// Organigramm als Grafik: Grafikmodell je Organigramm aus kleinen Beispielmodellen, Anordnung ohne Ueberlappung und mit Pfaden
-// ausserhalb fremder Kaesten, Gruppierung bei vielen Kindern, Antippen, SVG.
+// Org chart as graphic: graphic model per org chart from small sample models, layout without overlap and with paths
+// outside foreign boxes, grouping with many children, tapping, SVG.
 class Fassung080OrgGrafikTest {
 
     @Before
     fun deutsch() { I18n.lang = Lang.DE }
 
-    // ---- Hilfen: Groessen ohne Schriftmessung
+    // ---- Helpers: sizes without font measurement
 
     private fun el(text: String, i: Int, rolle: OrgRolle) = OrgTextEl(10f, 7f + i * 14f, null, listOf(SvgZeile(text, 0f, 11f)), 12f, 400, rolle)
 
@@ -67,12 +67,12 @@ class Fassung080OrgGrafikTest {
         m, ink.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, lab.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, OrgGrafik.Mass.fuer(1f),
     )
 
-    // ---- Hilfen: Geometrie
+    // ---- Helpers: geometry
 
     private fun ueberlappt(a: OrgGrafik.Kasten, b: OrgGrafik.Kasten): Boolean =
         a.x < b.x + b.b && b.x < a.x + a.b && a.y < b.y + b.h && b.y < a.y + a.h
 
-    // Achsenparallele Strecke im Inneren des Rechtecks, das um 0,5 verkleinert ist: Beruehren am Rand zaehlt nicht
+    // Axis-parallel segment inside the rectangle shrunk by 0.5: touching at the edge does not count
     private fun schneidet(x1: Float, y1: Float, x2: Float, y2: Float, k: OrgGrafik.Kasten): Boolean {
         val rx0 = k.x + 0.5f; val rx1 = k.x + k.b - 0.5f; val ry0 = k.y + 0.5f; val ry1 = k.y + k.h - 0.5f
         return min(x1, x2) < rx1 && max(x1, x2) > rx0 && min(y1, y2) < ry1 && max(y1, y2) > ry0
@@ -101,7 +101,7 @@ class Fassung080OrgGrafikTest {
 
     private fun ids(m: OrgGrafik.Modell) = m.knoten.map { it.id }
 
-    // ---- Beispielmodelle
+    // ---- Sample models
 
     private fun konzern(land: String, mehrToechter: Boolean = false): Konzern.Daten {
         val leitung = listOf(
@@ -129,17 +129,17 @@ class Fassung080OrgGrafikTest {
         assertEquals("wählt", kante(m, "hv", "organ-aufsichtsrat").text)
         assertEquals(KantenArt.FUEHRT, kante(m, "organ-aufsichtsrat", "organ-vorstand").art)
         assertEquals(KantenArt.FUEHRT, kante(m, "organ-vorstand", "firma").art)
-        // Mutter mit Kuerzel oeffnet das Wertpapier
+        // Parent with ticker opens the security
         assertTrue((m.knoten.first { it.id == "mutter" }.ziel as Ziel.Wert).symbol == "HOLD")
-        // Personen: nur mit Kennung antippbar, im Vorstand CEO vor CFO
+        // Persons: tappable only with ID, in the management board CEO before CFO
         val ar = m.knoten.first { it.id == "organ-aufsichtsrat" }
         assertEquals(listOf("Anna Aufsicht", "Bernd Beirat"), ar.zeilen.map { it.text })
         assertTrue(ar.zeilen[0].ziel is Ziel.Person)
-        // Person ohne Kennung: Infoblatt mit Suche ueber Name und Firma
+        // Person without ID: info sheet with search by name and company
         assertEquals("Alpha", (ar.zeilen[1].ziel as Ziel.Info).firma)
         val vs = m.knoten.first { it.id == "organ-vorstand" }
         assertEquals(listOf("Carla Chefin", "Dirk Finanz"), vs.zeilen.map { it.text })
-        // Segmente mit Anteil an der Kante
+        // Segments with share on the edge
         assertEquals(Fmt.pct(60.0, 0) + " vom Umsatz", kante(m, "firma", "seg-0").text)
         assertEquals(KantenArt.ANTEIL, kante(m, "firma", "seg-1").art)
         assertEquals(KnotenArt.HERVOR, m.knoten.first { it.id == "firma" }.art)
@@ -185,7 +185,7 @@ class Fassung080OrgGrafikTest {
     @Test
     fun toechterNachLandGruppiert() {
         val d = konzern("DE", mehrToechter = true)
-        // Zu: 8 Laender plus "Weitere 2"
+        // Closed: 8 countries plus "Weitere 2" (2 more)
         val zu = konzernModell(d)
         val laender = zu.knoten.filter { it.art == KnotenArt.GRUPPE }
         assertEquals(8, laender.size)
@@ -193,11 +193,11 @@ class Fassung080OrgGrafikTest {
         assertEquals("12 Tochterunternehmen", laender.first { it.id == "land-DE" }.unter)
         assertEquals("1 Tochterunternehmen", laender.first { it.id == "land-FR" }.unter)
         assertTrue(zu.knoten.none { it.id.startsWith("t-") })
-        // Alle Laender
+        // All countries
         val alle = konzernModell(d, setOf("alle:laender"))
         assertEquals(10, alle.knoten.count { it.art == KnotenArt.GRUPPE })
         assertEquals("Weniger", alle.knoten.first { it.id == "w-laender" }.titel)
-        // Ein Land offen: sechs Toechter und "Weitere 6"
+        // One country open: six subsidiaries and "Weitere 6"
         val offen = konzernModell(d, setOf("land-DE"))
         assertEquals(6, offen.knoten.count { it.id.startsWith("t-DE-") })
         assertEquals("Weitere 6", offen.knoten.first { it.id == "w-land-DE" }.titel)
@@ -205,12 +205,12 @@ class Fassung080OrgGrafikTest {
         assertEquals(Fmt.pct(80.0, 1), kante(offen, "land-DE", "t-DE-0").text)
         assertEquals(KantenArt.GEHOERT, kante(offen, "land-DE", "t-DE-2").art)
         assertEquals("TT2", (offen.knoten.first { it.id == "t-DE-1" }.ziel as Ziel.Wert).symbol)
-        // Alle Toechter des Landes
+        // All subsidiaries of the country
         val voll = konzernModell(d, setOf("land-DE", "alle:land-DE"))
         assertEquals(12, voll.knoten.count { it.id.startsWith("t-DE-") })
         assertEquals("Weniger", voll.knoten.first { it.id == "w-land-DE" }.titel)
         for (m in listOf(zu, alle, offen, voll)) pruefe(anordnen(m))
-        // Der Tipp auf den Landeskasten schaltet um, auf die Tochter mit Kuerzel oeffnet das Wertpapier
+        // The tap on the country box toggles, on the subsidiary with ticker opens the security
         assertEquals("land-DE", (zu.knoten.first { it.id == "land-DE" }.ziel as Ziel.Umschalten).schluessel)
     }
 
@@ -228,14 +228,14 @@ class Fassung080OrgGrafikTest {
         val v = StrukturRegeln.verteilung(e.gattungen)
         val m = strukturOrg(e, halterListe(e, v), v, true, emptySet())
         assertTrue(m.wurzelUnten)
-        // ADS zaehlt nicht als Gattung
+        // ADS does not count as a share class
         assertTrue("g-ADR" !in ids(m))
         assertEquals(KantenArt.ANTEIL, kante(m, "g-B", "z-klasse").art)
         assertNotNull(kante(m, "g-B", "z-klasse").text)
-        // Halter 1 gehoert zur Gattung B, die uebrigen ohne Gattung bei mehreren Gattungen direkt zur Firma
+        // Holder 1 belongs to share class B, the others without class, with several classes, directly to the company
         assertEquals("g-B", m.kanten.first { it.von == "h-0" }.nach)
         assertEquals("z-eigner", m.kanten.first { it.von == "h-1" }.nach)
-        // Fuenf Halter plus "Weitere n" (die Liste kann noch die Zeile des Streubesitzes enthalten)
+        // Five holders plus "Weitere n" (the list can still contain the row of the free float)
         val liste = halterListe(e, v)
         assertTrue(liste.size >= 7)
         assertEquals(5, m.knoten.count { it.id.startsWith("h-") })
@@ -243,7 +243,7 @@ class Fassung080OrgGrafikTest {
         val voll = strukturOrg(e, liste, v, true, setOf("alle:halter"))
         assertEquals(liste.size, voll.knoten.count { it.id.startsWith("h-") })
         assertEquals("Weniger", voll.knoten.first { it.id == "w-halter" }.titel)
-        // Eigentuemer oben, Firma unten
+        // Owners at the top, company at the bottom
         val an = anordnen(m)
         assertTrue(an.kaesten.getValue("h-0").y < an.kaesten.getValue("g-B").y)
         assertTrue(an.kaesten.getValue("g-B").y < an.kaesten.getValue("firma").y)
@@ -260,7 +260,7 @@ class Fassung080OrgGrafikTest {
         pruefe(anordnen(m))
     }
 
-    // ---- Politik
+    // ---- Politics
 
     private fun text(de: String, en: String = de) = LaenderPolitik.Text(de, en)
 
@@ -285,13 +285,13 @@ class Fassung080OrgGrafikTest {
         val p = m.knoten.first { it.id == "parlament" }
         assertEquals("Bundestag und Bundesrat", p.titel)
         assertEquals(listOf("Bundestag", "Bundesrat"), p.zeilen.map { it.text })
-        // Parlament kontrolliert die Regierung: gestrichelter Pfeil, keine Hauptkante
+        // Parliament controls the government: dashed arrow, not a main edge
         val k = kante(m, "parlament", "chef")
         assertEquals(KantenArt.KONTROLLIERT, k.art)
         assertFalse(k.haupt)
         assertEquals("kontrolliert", k.text)
         val an = anordnen(m)
-        // Der Regierungschef haengt eine Ebene unter dem Staatsoberhaupt
+        // The head of government hangs one level below the head of state
         assertTrue(an.kaesten.getValue("chef").y > an.kaesten.getValue("oberhaupt").y)
         assertTrue(an.kaesten.getValue("parlament").y < an.kaesten.getValue("chef").y)
         pruefe(an)
@@ -325,18 +325,18 @@ class Fassung080OrgGrafikTest {
         assertEquals("regierung", ids(m).first())
         assertEquals(3, m.knoten.count { it.id.startsWith("gr.") })
         assertEquals(5, m.knoten.count { it.id.startsWith("b-") })
-        // Aufsicht zeigt gestrichelt auf die Boerse
+        // Supervision points dashed at the exchange
         val k = m.kanten.first { it.art == KantenArt.KONTROLLIERT }
         assertFalse(k.haupt)
         assertEquals("beaufsichtigt", k.text)
         assertEquals(m.knoten.first { it.titel == "ESMA-Stelle" }.id, k.von)
         assertEquals(m.knoten.first { it.titel == "Börse Frankfurt" }.id, k.nach)
-        // Zentralbank: Leitzins und Unabhaengigkeit als Zeilen, Webseite als Ziel
+        // Central bank: policy rate and independence as rows, website as target
         val zb = m.knoten.first { it.titel == "Bundesbank" }
         assertEquals(2, zb.zeilen.size)
         assertEquals("https://www.bundesbank.de", (zb.ziel as Ziel.Info).url)
         pruefe(anordnen(m))
-        // Leere Liste: nur die Regierung
+        // Empty list: only the government
         val leer = behoerdenOrg(true, land(emptyList()), null)
         assertEquals(listOf("regierung"), ids(leer))
         assertTrue(leer.kanten.isEmpty())
@@ -351,7 +351,7 @@ class Fassung080OrgGrafikTest {
         pruefe(anordnen(m))
     }
 
-    // ---- Anordnung
+    // ---- Layout
 
     private fun k(id: String, art: KnotenArt = KnotenArt.NORMAL) = Knoten(id, "Kasten $id", art = art)
 
@@ -361,9 +361,9 @@ class Fassung080OrgGrafikTest {
             listOf(k("A"), k("B"), k("C")),
             listOf(
                 Kante("A", "B", KantenArt.GEHOERT), Kante("B", "C", KantenArt.FUEHRT),
-                // zurueck nach oben: seitlich herum
+                // back upwards: around the side
                 Kante("C", "A", KantenArt.WAEHLT, "wählt", haupt = false),
-                // eine Ebene uebersprungen
+                // one level skipped
                 Kante("A", "C", KantenArt.KONTROLLIERT, "prüft", haupt = false),
             ),
         )
@@ -372,7 +372,7 @@ class Fassung080OrgGrafikTest {
         val a = an.kaesten.getValue("A")
         val c = an.kaesten.getValue("C")
         val zurueck = an.pfade.first { it.kante.von == "C" }
-        // Der Pfeil kommt von unten in A an und der Pfad geht ausserhalb der Kaesten herum
+        // The arrow arrives at A from below and the path goes around outside the boxes
         assertEquals(a.y + a.h, zurueck.punkte.last().y, 0.01f)
         assertTrue(zurueck.punkte.last().x in a.x..(a.x + a.b))
         assertEquals(c.y, zurueck.punkte.first().y, 0.01f)
@@ -394,15 +394,15 @@ class Fassung080OrgGrafikTest {
         )
         val an = anordnen(m)
         pruefe(an)
-        // Kaesten einer Ebene stehen nebeneinander, die Eltern in der Mitte darueber
+        // Boxes of one level stand side by side, the parents in the middle above
         val b1 = an.kaesten.getValue("B1"); val b2 = an.kaesten.getValue("B2"); val b3 = an.kaesten.getValue("B3")
         assertTrue(b1.x + b1.b < b2.x && b2.x + b2.b < b3.x)
         assertEquals(b1.y + b1.h / 2f, b3.y + b3.h / 2f, 0.01f)
         assertEquals(an.kaesten.getValue("A").cx, b2.cx, 0.01f)
-        // Benachbart ohne Beschriftung: gerade Linie zwischen den Kaesten
+        // Adjacent without label: straight line between the boxes
         val direkt = an.pfade.first { it.kante.von == "B1" && it.kante.nach == "B2" }
         assertEquals(2, direkt.punkte.size)
-        // Nicht benachbart: ueber die Bahn oberhalb der Ebene
+        // Not adjacent: via the lane above the level
         val bogen = an.pfade.first { it.kante.nach == "B3" && !it.kante.haupt }
         assertTrue(bogen.punkte.size >= 3)
         assertTrue(bogen.punkte.all { it.y <= max(b1.y, b3.y) + 0.01f })
@@ -415,7 +415,7 @@ class Fassung080OrgGrafikTest {
         val an = anordnen(m)
         pruefe(an)
         assertEquals(31, an.kaesten.size)
-        // Die Wurzel steht mittig ueber den Kindern (Kasten "K1" bis "K9" schmaler als "K10" bis "K30", daher bis 2 Punkte Abweichung)
+        // The root is centred above the children (boxes "K1" to "K9" narrower than "K10" to "K30", hence up to 2 points deviation)
         val w = an.kaesten.getValue("W")
         assertEquals((an.kaesten.getValue("K1").cx + an.kaesten.getValue("K30").cx) / 2f, w.cx, 2f)
     }
@@ -432,14 +432,14 @@ class Fassung080OrgGrafikTest {
 
     @Test
     fun anordnungKreisUndFremdeKantenBleibenHeil() {
-        // Hauptkanten im Kreis und Kanten zu unbekannten Knoten brechen nichts
+        // Main edges in a cycle and edges to unknown nodes break nothing
         val m = OrgGrafik.Modell(
             listOf(k("A"), k("B")),
             listOf(Kante("A", "B", KantenArt.GEHOERT), Kante("B", "A", KantenArt.GEHOERT), Kante("A", "X", KantenArt.GEHOERT), Kante("A", "A", KantenArt.GEHOERT)),
         )
         val an = anordnen(m)
         pruefe(an)
-        // A nach B als Baumkante, B nach A als zusaetzliche Kante; unbekannte Knoten und Schleifen entfallen
+        // A to B as tree edge, B to A as additional edge; unknown nodes and loops are dropped
         assertEquals(2, an.pfade.size)
     }
 
@@ -454,12 +454,12 @@ class Fassung080OrgGrafikTest {
         pruefe(an)
         assertTrue(an.kaesten.getValue("H").y < an.kaesten.getValue("G").y)
         assertTrue(an.kaesten.getValue("G").y < an.kaesten.getValue("F").y)
-        // Pfeil endet oben an der Firma
+        // Arrow ends at the top of the company
         val p = an.pfade.first { it.kante.nach == "F" }
         assertEquals(an.kaesten.getValue("F").y, p.punkte.last().y, 0.01f)
     }
 
-    // ---- Antippen
+    // ---- Tapping
 
     @Test
     fun tippAufZeileUndKasten() {
@@ -471,12 +471,12 @@ class Fassung080OrgGrafikTest {
         val z = orgZielAn(m, an, ink, ar.cx, ar.y + person.y + 2f)
         assertTrue(z is Ziel.Person)
         assertEquals("Anna Aufsicht", (z as Ziel.Person).name)
-        // Titelzeile des Kastens ohne Ziel
+        // Title row of the box without target
         assertNull(orgZielAn(m, an, ink, ar.cx, ar.y + 3f))
-        // Landeskasten schaltet um
+        // Country box toggles
         val land = an.kaesten.getValue("land-DE")
         assertEquals("land-DE", (orgZielAn(m, an, ink, land.cx, land.cy) as Ziel.Umschalten).schluessel)
-        // Daneben nichts
+        // Nothing beside it
         assertNull(orgZielAn(m, an, ink, an.links - 50f, an.oben - 50f))
     }
 
@@ -517,19 +517,19 @@ class Fassung080OrgGrafikTest {
         val d = parse(svg)
         assertEquals("svg", d.documentElement.tagName)
         assertEquals(3, mitKlasse(d, "rect", "kasten").size)
-        // Pfeil nur bei gerichteten Kanten (zwei von drei), Beschriftungen als Marken
+        // Arrow only on directed edges (two of three), labels as tags
         assertEquals(2, mitKlasse(d, "polygon", "pfeil").size)
         assertEquals(2, mitKlasse(d, "rect", "marke").size)
-        // gestrichelte Kante (Wahl) und gestrichelte Gruppe
+        // dashed edge (election) and dashed group
         val gestrichelt = mitKlasse(d, "line", "kante").count { it.hasAttribute("stroke-dasharray") }
         assertTrue(gestrichelt >= 1)
         assertTrue(mitKlasse(d, "rect", "kasten").any { it.hasAttribute("stroke-dasharray") })
-        // Plus der Gruppe
+        // Plus of the group
         assertTrue(mitKlasse(d, "line", "plus").size == 2)
         assertTrue(svg.contains("Tom &amp; Jerry &lt;Holding&gt;"))
-        // Der Text liegt nach den Formen seines Kastens; keine Bilder
+        // The text lies after the shapes of its box; no images
         assertFalse(svg.contains("<image"))
-        // viewBox umfasst die Zeichnung mit Rand
+        // viewBox covers the drawing with margin
         val vb = d.documentElement.getAttribute("viewBox").split(" ").map { it.toFloat() }
         assertTrue(vb[0] <= an.links - 24f + 0.1f && vb[1] <= an.oben - 24f + 0.1f)
         assertTrue(vb[0] + vb[2] >= an.rechts + 24f - 0.1f && vb[1] + vb[3] >= an.unten + 24f - 0.1f)
@@ -561,7 +561,7 @@ class Fassung080OrgGrafikTest {
             svgDateiname("tryfolio-organigramm", "Konzern und Leitung Alphabet", "2026-11-14", "organigramm"),
         )
         assertEquals("tryfolio-organigramm-organigramm-2026-11-14.svg", svgDateiname("tryfolio-organigramm", "", "2026-11-14", "organigramm"))
-        // Das Netz behaelt seinen Dateinamen
+        // The network keeps its file name
         assertEquals("tryfolio-netz-nvidia-2026-11-14.svg", netzSvgDateiname("Nvidia", "2026-11-14"))
     }
 

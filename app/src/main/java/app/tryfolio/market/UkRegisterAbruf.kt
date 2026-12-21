@@ -4,9 +4,9 @@ import app.tryfolio.engine.UkRegister
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// Abruf der gemeldeten Beteiligungen aus dem Register des britischen Unterhauses (0.78, Leser in engine/UkRegister.kt).
-// Ohne Schluessel und ohne Angaben zur Person. Das ganze Register der Kategorie (rund 200 Eintraege, 20 je Seite)
-// bleibt einen Tag im Arbeitsspeicher; nach einem Fehlschlag folgt ein neuer Versuch fruehestens nach zehn Minuten.
+// Fetch of the reported interests from the register of the British House of Commons (0.78, readers in engine/UkRegister.kt).
+// Without a key and without any details about the person. The whole register of the category (around 200 entries, 20 per page)
+// stays in memory for one day; after a failure a new attempt follows after ten minutes at the earliest.
 class UkRegisterAbruf(private val api: MarketApi) {
 
     private val kopf = mapOf("User-Agent" to MarketApi.BROWSER_UA, "Accept" to "application/json")
@@ -14,7 +14,7 @@ class UkRegisterAbruf(private val api: MarketApi) {
     @Volatile private var stand: Pair<Long, List<UkRegister.Beteiligung>>? = null
     @Volatile private var fehler = 0L
 
-    // erzwingen: „Erneut versuchen“ wartet die Pause nach einem Fehlschlag nicht ab (Runde 9a, 2513)
+    // erzwingen: „Erneut versuchen“ does not wait out the pause after a failure (round 9a, 2513)
     suspend fun beteiligungen(erzwingen: Boolean = false): List<UkRegister.Beteiligung>? = sperre.withLock {
         val now = System.currentTimeMillis()
         stand?.takeIf { now - it.first < DAUER }?.let { return@withLock it.second }
@@ -23,7 +23,7 @@ class UkRegisterAbruf(private val api: MarketApi) {
         if (neu != null) { stand = now to neu; neu } else { fehler = now; stand?.second }
     }
 
-    // Seite fuer Seite; bricht eine Seite ab, gilt der Abruf als fehlgeschlagen (kein halbes Register).
+    // Page by page; if one page breaks off, the fetch counts as failed (no half register).
     private suspend fun laden(): List<UkRegister.Beteiligung>? {
         val alle = ArrayList<UkRegister.Beteiligung>()
         var skip = 0

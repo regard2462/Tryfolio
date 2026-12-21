@@ -12,13 +12,13 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// [0.77] Insider-Simulator: Cluster nach verstellbaren Regeln und ihre Rendite gegen den S&P 500.
+// [0.77] Insider simulator: clusters by adjustable rules and their return against the S&P 500.
 class Fassung077SimulatorTest {
 
     private fun kauf(k: String, person: String, tag: String, wert: Double, rolle: String = "S") =
         SecInsider.Geschaeft(a = "$k-$person-$tag", k = k, e = "$k Inc.", p = person, r = rolle, kauf = true, d = tag, f = tag, wert = wert)
 
-    // Drei Kaeufer in acht Tagen, dann ein einzelner Kauf einen Monat spaeter
+    // Three buyers within eight days, then a single purchase a month later
     private val xyz = listOf(
         kauf("XYZ", "A1", "2025-07-01", 20_000.0), kauf("XYZ", "A2", "2025-07-05", 30_000.0),
         kauf("XYZ", "A3", "2025-07-08", 40_000.0, rolle = "N"), kauf("XYZ", "A4", "2025-08-01", 10_000.0),
@@ -37,10 +37,10 @@ class Fassung077SimulatorTest {
 
     @Test(timeout = 20_000)
     fun mindestzahlUndFenster() {
-        // zwei Insider: der Cluster entsteht schon am 5. Juli, der 8. Juli liegt in der Sperre von 90 Tagen
+        // two insiders: the cluster already forms on 5 July, 8 July falls within the 90-day lock
         assertEquals(listOf("2025-07-05"), tage(InsiderSimulator.cluster(xyz, Regeln(mindest = 2))))
         assertEquals(listOf("2025-07-01"), tage(InsiderSimulator.cluster(xyz, Regeln(mindest = 1))))
-        // fuenf Tage Fenster: am 8. Juli nur zwei Kaeufer (5. und 8.)
+        // five-day window: on 8 July only two buyers (5th and 8th)
         assertTrue(InsiderSimulator.cluster(xyz, Regeln(fenster = 5)).isEmpty())
         assertEquals(listOf("2025-07-05"), tage(InsiderSimulator.cluster(xyz, Regeln(mindest = 2, fenster = 5))))
         assertTrue(InsiderSimulator.cluster(xyz, Regeln(mindest = 4)).isEmpty())
@@ -48,18 +48,18 @@ class Fassung077SimulatorTest {
 
     @Test(timeout = 20_000)
     fun rolleBetragJeKaufUndJeCluster() {
-        // nur Fuehrung: der Grossaktionaer (N) faellt weg, bei drei Kaeufern bleibt kein Cluster
+        // management only: the major shareholder (N) drops out, with three buyers no cluster remains
         assertTrue(InsiderSimulator.cluster(xyz, Regeln(nurFuehrung = true)).isEmpty())
         assertEquals(listOf("2025-07-05"), tage(InsiderSimulator.cluster(xyz, Regeln(mindest = 2, nurFuehrung = true))))
-        // je Kauf ab 25.000: der Kauf vom 1. Juli zaehlt nicht
+        // per purchase from 25,000: the purchase of 1 July does not count
         assertTrue(InsiderSimulator.cluster(xyz, Regeln(betrag = Betrag(Je.KAUF, 25_000.0))).isEmpty())
         assertEquals(listOf("2025-07-08"), tage(InsiderSimulator.cluster(xyz, Regeln(mindest = 2, betrag = Betrag(Je.KAUF, 25_000.0)))))
-        // je Cluster: Summe der Kaeufe im Fenster
+        // per cluster: sum of the purchases in the window
         assertEquals(listOf("2025-07-08"), tage(InsiderSimulator.cluster(xyz, Regeln(betrag = Betrag(Je.CLUSTER, 90_000.0)))))
         assertTrue(InsiderSimulator.cluster(xyz, Regeln(betrag = Betrag(Je.CLUSTER, 250_000.0))).isEmpty())
     }
 
-    // Kurse vom 1. Juni 2025 an, jeden Tag: Aktie 100 + t, Index 1000 + 2 t
+    // Prices from 1 June 2025 on, every day: stock 100 + t, index 1000 + 2 t
     private val t0 = LocalDate.parse("2025-06-01").toEpochDay()
 
     private fun reihe(tage: Int, start: Double, steigung: Double) =
@@ -74,7 +74,7 @@ class Fassung077SimulatorTest {
     @Test(timeout = 20_000)
     fun renditeGegenDenIndex() {
         val e = rechnen(InsiderSimulator.STANDARD)!!
-        // Einstieg am 9. Juli (Tag 38) zu 138, nach 60 Handelstagen 198; Index 1076 und 1196
+        // Entry on 9 July (day 38) at 138, after 60 trading days 198; index 1076 and 1196
         assertEquals(198.0 / 138.0 - 1, e.rendite, 1e-4)
         assertEquals(1196.0 / 1076.0 - 1, e.index, 1e-4)
         assertEquals(1.0, e.treffer, 0.0)
@@ -93,7 +93,7 @@ class Fassung077SimulatorTest {
         val l = rechnen(Regeln(halten = 250))!!.kurve
         assertEquals(250.0, l.last()[0], 0.0)
         assertEquals(240.0, l[l.size - 2][0], 0.0)
-        // ein Prozent je Kauf und Verkauf, nur bei der Aktie
+        // one percent per buy and sell, only for the stock
         val netto = rechnen(Regeln(kosten = 1.0))!!
         assertEquals((198.0 / 138.0) * 0.99 / 1.01 - 1, netto.rendite, 1e-4)
         assertEquals(1196.0 / 1076.0 - 1, netto.index, 1e-4)
@@ -103,14 +103,14 @@ class Fassung077SimulatorTest {
 
     @Test(timeout = 20_000)
     fun ohneKurseOffenUndOhneIndex() {
-        // Kurse nur 90 Tage: 60 Handelstage nach dem 9. Juli reichen, 120 nicht
+        // Prices for only 90 days: 60 trading days after 9 July suffice, 120 do not
         val kurz = reihe(120, 100.0, 1.0)
         val kurzIx = reihe(120, 1000.0, 2.0)
         assertNotNull(rechnen(InsiderSimulator.STANDARD, { kurz }, kurzIx))
         assertNull(rechnen(Regeln(halten = 120), { kurz }, kurzIx))
-        // Aktie ohne Kurse
+        // Stock without prices
         assertNull(rechnen(InsiderSimulator.STANDARD, { null }))
-        // ohne Index keine Rechnung
+        // without an index no calculation
         assertNull(rechnen(InsiderSimulator.STANDARD, ix = null))
         val m = InsiderSimulator.rechnen(
             InsiderSimulator.cluster(xyz + listOf(kauf("ABC", "B1", "2025-07-02", 1.0e5)), Regeln(mindest = 1)),

@@ -80,7 +80,7 @@ object En : Strings {
     override val widgetFinderLeer = "Rank once in the stock finder"
     override val widgetCopyLeer = "Not following anyone, ranking not calculated yet"
     override val widgetOrdersLeer = "No open orders and no savings plans"
-    // Seit 0.77: Widgets zu Unterseiten und Werkzeugen
+    // Since 0.77: widgets for subpages and tools
     override val widgetBlasenTitel = "Bubble risk"
     override fun widgetBlasenStufe(stufe: Int) = listOf("Low", "Elevated", "High").getOrElse(stufe) { "" }
     override fun widgetBlasenRot(rot: Int, gesamt: Int) = "$rot of $gesamt signs red"
@@ -442,7 +442,7 @@ object En : Strings {
         app.tryfolio.engine.LaenderMarkt.Kennzahl.KREDITZINS -> "Interest rate banks charge their customers for loans, in percent. It sits above the policy rate and shows the borrowing cost of the economy."
         app.tryfolio.engine.LaenderMarkt.Kennzahl.REALZINS -> "Bank lending rate minus inflation (GDP deflator, the price index of the economy), in percent. Negative means inflation exceeds the rate. Loans are cheap in real terms and savers lose."
     }
-    // [Globus Trend und Ebenen]
+    // [Globe trend and layers]
     override val globusPhase = "Business cycle"
     override fun globusIndexEtf(name: String) = "Country ETF $name (via ETF, in US dollars)"
     override val globusLegBoerseHeute = "Daily change of the main index, otherwise of the country ETF. Gray: no price or older than four trading days."
@@ -813,7 +813,7 @@ object En : Strings {
     // [Grosses Ganzes 0.73]
     override val abhTitel = "Dependencies and risks"
     override fun abhZusammen(land: Boolean, rohstoffe: Int, einfluesse: Int, politik: Boolean, empfindlichkeit: Boolean, mitZahlen: Boolean) = listOfNotNull(
-        // ein Muster für alle Karten: jedes Thema, das es gibt, in der Reihenfolge der Abschnitte; Zahlen erst, wenn die Daten vollständig geladen sind
+        // one pattern for all cards: every topic that exists, in the order of the sections; numbers only once the data are fully loaded
         if (land) "Country" else null,
         if (empfindlichkeit) "Price sensitivity" else null,
         if (rohstoffe > 0) (if (!mitZahlen) "Raw materials" else if (rohstoffe == 1) "1 raw material" else "$rohstoffe raw materials") else null,
@@ -4674,7 +4674,7 @@ object En : Strings {
     override val bhSpendenLimit = "The shared FEC demo key is exhausted right now. With your own free key under Access keys it works right away."
     override fun pmGrossZeile(ausgang: String, preis: String, wann: String) = "“$ausgang” at $preis  $wann"
 
-    // 5.91 Kurschart und Marktkurven
+    // 5.91 Price chart and market curves
     override fun kcLinie(art: String) = when (art) { "EINSTAND" -> "Cost"; "LIMIT" -> "Limit"; "STOPP" -> "Stop"; "ALARM" -> "Price alert"; else -> "Knock-out" }
     override fun kcMarke(art: String, stueck: String, betrag: String, kurs: String) = when (art) {
         "KAUF" -> "Bought $stueck at $kurs"
@@ -4854,7 +4854,7 @@ object En : Strings {
     override val ezMitteilung = "Monthly deposit"
     override fun ezMitteilungText(betrag: String) = "$betrag is now in your cash account."
 
-    // 5.91 Risikobeitrag, Bilanzqualitaet, Kaufkraft, Kennzahlenvergleich, Reverse DCF
+    // 5.91 Risk contribution, balance sheet quality, purchasing power, metric comparison, reverse DCF
     override val rskTitel = "Risk contribution"
     override fun rskDepotSchwankung(pct: String) = "Volatility of today's mix (12 months): $pct per year"
     override val rskGewicht = "Weight"
@@ -4965,12 +4965,12 @@ object En : Strings {
     override fun rdAnalysten(x: String) = "Analysts expect for the next twelve months: $x"
     override val rdHinweis = "The calculation starts from today's price. Suppose earnings grow evenly for ten years and the stock then trades at the chosen P/E. Shown is the growth needed for the chosen return each year.\n\nIf it is well above past growth, a lot of optimism is priced in.\n\nDividends are included, debt and one-off items are left out. Small changes to the assumptions move the result a lot. Nothing can be calculated for loss-making companies."
 
-    // 5.91 Aufraeumen
+    // 5.91 Cleanup
     override val auStornierenTitel = "Cancel order"
     override val auBehalten = "Keep"
     override val auIndikatorenAbMonat = "In the chart from 1 month"
 
-    // 5.91 Insider weltweit und US-Regierung
+    // 5.91 Insiders worldwide and US government
     override val ogeTitel = "Cabinet, Fed and senior officials"
     override val ogeLeer = "No filings loaded yet. The list comes from the OGE and the White House as soon as the device can fetch it."
     override fun ogeMeldungen(n: Int) = if (n == 1) "1 filing" else "$n filings"
@@ -5080,7 +5080,7 @@ object En : Strings {
         else -> "View"
     }
 
-    // 5.91 Profil
+    // 5.91 Profile
     override val erwUntertitel = "Price updates, interest rate, register data, export"
     override val erwHandel = "Trading costs"
     override val erwKurse = "Price updates"
@@ -5088,7 +5088,7 @@ object En : Strings {
     override val erwRegister = "Register data"
     override val erwPp = "Portfolio Performance"
 
-    // 5.91 Wertpapierseite
+    // 5.91 Security page
     override val bwAlleKennzahlen = "All key figures"
     override val bwTer = "Ongoing costs (TER)"
     override val bwPreisalarm = "Notifications"
@@ -5107,12 +5107,12 @@ object En : Strings {
     }
     override val bwGesetze = "Bills"
 
-    // 5.91 Startseite
+    // 5.91 Start page
     override val maerkteTitel = "Markets"
     override val maerkteBewegungen = "Movers"
     override val handeln = "Trade"
 
-    // 5.92 Datenquellen
+    // 5.92 Data sources
     override fun awHaeufTeile(monat: String?, anzahl: String, ueberMillion: String) = listOfNotNull(monat?.let { "Busiest month $it ($anzahl)" }, "$ueberMillion trades above $1M")
     override fun bkFairerWertKurz(preis: String, abstand: String, darueber: Boolean) = "Fair value (growth model, not part of the valuation models) $preis, price $abstand ${if (darueber) "above" else "below"}"
     override val dqTitel = "Data sources"
@@ -5227,7 +5227,7 @@ object En : Strings {
     override fun dqHinweisTitel(h: app.tryfolio.engine.Quellenbuendel.Hinweis) = h.titelEn.ifBlank { h.titel }
     override fun dqHinweisText(h: app.tryfolio.engine.Quellenbuendel.Hinweis) = h.textEn.ifBlank { h.text }
 
-    // 5.92 P3 Startseite, Profil, Einstellungen
+    // 5.92 P3 start page, profile, settings
     override val wfTitel = "Currencies on tap"
     override val wfReihenfolge = "Order"
     override fun wfVoll(n: Int) = "At most $n entries"
@@ -5369,7 +5369,7 @@ object En : Strings {
         else -> ""
     }
 
-    // 5.92 P1 Wertpapierseite oben
+    // 5.92 P1 security page top
     override val p1BilanzLaedt = "Calculating track record …"
     override val p1BilanzWenig = "Too few signals for a track record"
     override fun indForschung(art: String): String = when (art) {
@@ -5424,7 +5424,7 @@ object En : Strings {
     override val pcEinstieg = "good for beginners"
     override fun pcWerkzeug(key: String) = if (key == "waagerecht") "Horizontal line" else chartWerkzeug(key)
 
-    // 5.92 P2 Wertpapierseite Analyse
+    // 5.92 P2 security page analysis
     override val bkTitel = "Valuation and key figures"
     override val bkBewertung = "Valuation"
     override val bkWachstum = "Financials"
@@ -5528,7 +5528,7 @@ object En : Strings {
     override val wzRueckblickUnter = "What a lump sum or a savings plan would have become"
     override val wzEinmal = "Once"
 
-    // 5.92 Maerkte
+    // 5.92 Markets
     override val maerkteAusblick = "Outlook"
     override val infoErklaerung = "Explanation"
     override val mpVomHochKurz = "from high"
@@ -5716,7 +5716,7 @@ object En : Strings {
         else -> null
     }
 
-    // 5.92 Copytrading und Politik
+    // 5.92 Copytrading and politics
     override fun copyOgeNeu2(n: Int, datum: String) = if (n == 1) "New filing from $datum" else "$n new filings, latest from $datum"
     override val pdfLaden = "Download the original PDF"
     override val pdfKurz = "PDF"
@@ -5990,7 +5990,7 @@ object En : Strings {
     override fun radStand(zeit: String) = "As of $zeit"
     override val radHeute = "today"
 
-    // 5.92 Fruehindikatoren
+    // 5.92 Leading indicators
     override val fiTitel = "Inventories and economic data"
     override val fiInfo = "Data that can show early how supply and demand are doing. Oil inventories, for example, show whether crude is getting scarcer than usual for this time of year.\n\n" +
         "Limits:\n" +
@@ -6065,14 +6065,14 @@ object En : Strings {
     override val fiAntraegeTief = "Four-week average near its low of the past year"
     override val fiBrancheTitel = "Data for the industry"
 
-    // 5.92 Vermoegen Regierung
+    // 5.92 Government wealth
     override fun ogeVmTitel(art: String, jahr: Int) = "Net worth per " + when (art) {
         "A" -> "entry report"; "E" -> "termination report"; else -> "annual report"
     } + if (jahr > 0) " $jahr" else ""
     override val ogeVmHinweis = "Lower bound from the value ranges in the filing with the U.S. Office of Government Ethics.\n" +
         "• The own home and government pensions are not included, loans on that home are therefore not deducted"
     override fun ogeVmPdf(datum: String) = "Filing of $datum"
-    // 5.92 Aktienfinder Bilanz
+    // 5.92 Stock finder balance sheet
     override val afNurSolide = "Solid balance sheet only"
     override fun afBilanzStand(n: Int, gesamt: Int) = "Balance sheet data ${app.tryfolio.ui.Fmt.num(n.toDouble(), 0)} of ${app.tryfolio.ui.Fmt.num(gesamt.toDouble(), 0)}"
     override val afNeuOrdnen = "Re-sort"
@@ -6080,7 +6080,7 @@ object En : Strings {
     override val afBilanzFolgt = "Balance sheet data still loading"
     override fun afBilanzZahlen(f: String?, zone: String?) =
         listOfNotNull(f?.let { "Piotroski F-Score $it of 9" }, zone?.let { "Altman Z: $it" }).joinToString("  ")
-    // 5.92 Ersatzquellen
+    // 5.92 Fallback sources
     override fun ersSenatIntro(stand: String) = "Trades by US senators.\n• The STOCK Act (disclosure duty for lawmakers) requires filing within 45 days\n• The amount is a range\n• Three years are built in. Newer filings are fetched" + (if (stand.isBlank()) "" else "\n• Latest filing from $stand")
     override val ersSenatGlocke = "New Senate filings arrive through an open dataset, usually a few days after they are filed."
     override fun ersBlName(schluessel: String) = when (schluessel) {
@@ -6128,7 +6128,7 @@ object En : Strings {
     override val ersNetzHinweis = "The company name is counted. Words with the same spelling count too."
     override fun ersMrdDollar(wert: String) = "$" + wert + " bn"
     override fun ersQuartal(q: Int, jahr: Int) = "Q$q $jahr"
-    // 5.92 Eingepreist
+    // 5.92 Priced in
     override val epTitel = "Already priced in"
     override fun epTendenz(richtung: Int, was: String?) = when (richtung) {
         1 -> "Leaning: price would have to rise"
@@ -6258,7 +6258,7 @@ object En : Strings {
     override fun epKaufZeile(datum: String, mehr: String, index: String) = "Filed $datum  $mehr against the $index"
     override val epAnalystenTitel = "Already priced in\nLatest upgrade or downgrade"
     override val epInsiderTitel = "Already priced in\nLatest insider purchase"
-    // 5.92 Finder-Test
+    // 5.92 Finder test
     override val afRueckblickTitel = "Past results of the scoring, S&P 500"
     override val afRueckblickAlt = "With earlier weighting"
     override fun afRueckblickText(von: String, bis: String, werte: Int, top20: String, msci: String, spx: String, treffer: String) =
@@ -6283,7 +6283,7 @@ object En : Strings {
             "• Link between the points and later returns: $staerke (rank correlation ${String.format(Locale.US, "%.2f", ic).let { z -> if (z.all { c -> c == '-' || c == '0' || c == ',' || c == '.' }) z.trimStart('-') else z.replace('-', '−') }}).\n" +
             (abdeckung?.let { "$it\n• Prices without dividends." } ?: "• Missing firms flatter the result. Prices without dividends.")
     }
-    // 5.92 Weitere Quellen
+    // 5.92 More sources
     override fun wqName(k: String) = when (k) {
         "wci" -> "Container freight"
         "aar" -> "US railroads, weekly"
@@ -6393,7 +6393,7 @@ object En : Strings {
         "abgelehnt" -> "The service rejected the access. Please check your details."
         else -> zgLimit
     }
-    // 5.92 Tendenz-Rueckblick
+    // 5.92 Trend review
     override fun trFrueher(rot: Boolean, treffer: String, grund: String, wochen: Int, mittel: String, faelle: Int) =
         "In the past${if (rot) " at red" else ""}: right in $treffer (without signal $grund), best ${trNach(wochen)}, $mittel on average, $faelle cases"
     override val trOhneVorteil = "No edge in the past: following the leaning was not right more often than usual."
@@ -6438,7 +6438,7 @@ object En : Strings {
         "Markets often stay out of line with the data for a long time.\n\n" +
         "A practice suggestion with a warrant appears only for a proven leaning. Its term is about one and a half times the period in which it was right."
 
-    // 5.92 Investorenbriefe
+    // 5.92 Investor letters
     override val ibTitel = "What investors write"
     override fun ibRichtung(r: Int) = when {
         r > 0 -> "rather positive"
@@ -6490,7 +6490,7 @@ object En : Strings {
     override val ibSuchen = "Search more letters on the stock (hfbestideas.com)"
     override val ibSecHinweis = "Without a contact address under Access keys, the app does not search fund reports at the SEC."
 
-    // 5.92 Textrunde
+    // 5.92 Text round
     override val indFussTitel = "How to read them and how reliable they are"
 
     // 5.93 depotverlauf
@@ -6524,7 +6524,7 @@ object En : Strings {
     override val afRadarWikipedia = "Wikipedia"
     override fun afRadarStaerke(n: String) = "Signal strength $n"
     override val afRadarHinweis = "The circle shows the Stock Finder score, a dash means not rated yet. Attention does not raise the score, it is only shown."
-    // 5.93 stimmung
+    // 5.93 sentiment
     override fun sbWsbAnlass(ticker: String, aenderung: String) = "Heavily discussed after a big move: $ticker $aenderung in 5 trading days."
     override val sbWsbOffen = "No clear tone"
     override val sbVix = "Volatility (VIX)"
@@ -7107,9 +7107,9 @@ object En : Strings {
     override val qzEigen = "in your portfolio or watchlist"
     override fun qzErwartet(wert: String) = "expected $wert"
     override fun qzVorjahr(wert: String) = "year ago $wert"
-    // 5.95 Lesemodus
+    // 5.95 Reading mode
     override val lesemodusLeer = "The loaded page shows no text the app can display. “Show original page” takes you back."
-    // 5.95 Gesamtstimmung
+    // 5.95 Overall sentiment
     override val sgTitel = "Overall sentiment"
     override val sgKachel = "Overall sentiment"
     override val sgAnbieter = "All gauges"
@@ -7186,7 +7186,7 @@ object En : Strings {
     override fun sgStand(datum: String) = "as of $datum"
     override fun sgFehlen(namen: String) = "No data: $namen. Their weight goes to the other parts."
 
-    // 5.95 Lizenzen
+    // 5.95 Licenses
     override val lizenzenTitel = "Open source licenses"
     override val lizenzenHinweis = "The app contains libraries from other projects under their own licenses. The license texts are shown here in the original English."
     override val lizenzenFehlt = "The license file is missing from this package. It is also in the source code as THIRD_PARTY_LICENSES.txt."
@@ -7212,7 +7212,7 @@ object En : Strings {
     override val nkWiKeine = "No dates"
     override val nkWiHinweis = "Key countries are the United States, the euro area, Germany, the United Kingdom, Japan, China, Switzerland and France. Times are shown in the time zone of your device, days follow the calendar in New York. Figures can be revised later."
 
-    // 5.95 Quellen
+    // 5.95 Sources
     override val q5Nicht = "Not available right now. Try again later."
     override val q5VxTitel = "VIX futures curve"
     override fun q5VxVerhaeltnis(q: String) = "First to second monthly contract: $q"
@@ -7239,7 +7239,7 @@ object En : Strings {
     // 5.95 Long/Short
     override fun opUsNotierung(kuerzel: String) = "Options trading of the US listing $kuerzel, prices in US dollars."
 
-    // 5.95 Stimmrechte GB
+    // 5.95 Voting rights GB
     override val srTitel = "Major holdings notifications"
     override val srKeine = "Investegate currently lists no major holdings notifications for this share."
     override val srOhne = "Without the confirmation the app does not fetch notifications from Investegate. The major holdings notifications are on the company page at Investegate."
@@ -7254,12 +7254,12 @@ object En : Strings {
     override fun srPunkte(z: String) = "$z pts"
     override val srHinweis = "A TR-1 notification shows when a holder crosses a voting rights threshold.\n\n• For UK companies, from 3% every further whole percentage threshold up and down counts.\n• For companies from other countries the thresholds are 5, 10, 15, 20, 25, 30, 50 and 75%.\n• The holding can consist of shares, of financial instruments such as options, or of both.\n• The app derives the threshold from the holding before and after."
 
-    // 5.96 Labor
+    // 5.96 Lab
     override val slRegelWaehlen = "Choose the rule shown in detail"
     override val slKeineLinie = "All lines are hidden."
     override fun slLinieSchalter(regel: String) = "Show line $regel in the chart"
 
-    // 5.96 Daten
+    // 5.96 Data
     override fun hlUnter(p: String) = "below $p"
     override val hlUnveraendert = "unchanged"
     override fun hlMitNamen(n: Int, gesamt: Int) = "$n of $gesamt reported by name"
@@ -7298,7 +7298,7 @@ object En : Strings {
     override val vmRangErklaerung: String =
         "Net worth per annual report, House only. Sorted by the middle of assets minus the middle of debts."
 
-    // 5.96 Vergleich
+    // 5.96 Comparison
     override fun vgMax(n: Int) = "Up to $n comparisons at once."
     override val vgSuche = "Search for a stock, ETF, investor or person"
     override val vgAktienEtfs = "Stocks, ETFs and indices"
@@ -7369,16 +7369,16 @@ object En : Strings {
     override val feedOhneFeeds = "No own feed yet."
     override val feedBuendel = "More than three new headlines at once arrive as one notification."
 
-    // 5.96 Kongress
+    // 5.96 Congress
     override val copyFormer = "Former members"
     override val copyMitgliederNote = "The member list is compared with the official directory once a day. Former members stay here until 180 days after leaving and after their last filing, then through search."
     override fun kammerZeitraum(senat: Boolean, von: Int, bis: Int) = (if (senat) "former senator, " else "former member of the House, ") + amtZeitraum(von, bis)
     override fun amtZeitraum(von: Int, bis: Int) = if (von == bis) "$von" else "$von to $bis"
 
-    // 5.97 Aufklappen
+    // 5.97 Expanding
     override val aufZahlenHerkunft = "Where the numbers come from"
 
-    // 5.97 Finanzen
+    // 5.97 Finances
     override val finDivTitel = "Dividend"
     override val finDivJeAktie = "Per share in 12 months"
     override val finDivExTag = "Next ex-date"
@@ -7396,7 +7396,7 @@ object En : Strings {
     override fun trErkMastodon(tag: String) = "Mastodon: posts with #$tag on mastodon.social in the last 7 days."
     override val trErkBluesky = "Bluesky: posts with the company name in the last 7 days and in the week before, through your app password."
 
-    // 5.97 Quartalszahlen
+    // 5.97 Quarterly results
     override fun qzUhrKurz(art: Int, von: String?, bis: String?): String? = when (art) {
         0 -> von?.let { "at $it" }
         1 -> bis?.let { "before $it" }
@@ -7473,7 +7473,7 @@ object En : Strings {
     override fun qzbHaeuser(namen: String) = "Firms that rated the stock in the last 90 days: $namen"
     override val qzbVonWemText = "The services count different numbers of analysts, so their figures differ slightly."
     override val qzbYahooFehlt = "Yahoo Finance is not providing further estimates right now."
-    // 0.68 Finanzen
+    // 0.68 Finances
     override fun finErklaerung(label: String): String? = when (label) {
         revenue -> "All income from goods and services, before costs."
         grossProfit -> "Revenue minus the direct cost of the goods."
@@ -7504,7 +7504,7 @@ object En : Strings {
     override val finQuartal = "Quarter"
     override val finJahr = "Year"
     override val finAbweichung = "Surprise"
-    // 0.68 Stimmung und Lager
+    // 0.68 Sentiment and stocks
     override val sgKurz = "• Each part from 0 to 100, 100 means a lot of greed\n" +
         "• Below 25 extreme fear, up to 45 fear, up to 55 neutral, up to 75 greed, above that extreme greed\n" +
         "• Extreme values mean one sided sentiment. They do not show when it turns"
@@ -7534,7 +7534,7 @@ object En : Strings {
     override val smKeineKurse = "Not measurable right now, prices missing"
     override fun smNochNicht(datum: String) = "No trading day yet since the release around $datum"
 
-    // 0.68 Strategietest
+    // 0.68 Strategy test
     override fun slRegelKurz(art: String, a: Int, b: Int, n: Int) = when (art) {
         "HALTEN" -> "Buy and hold"
         "SMA" -> "$a-day line"
@@ -7551,7 +7551,7 @@ object En : Strings {
         else -> art
     }
 
-    // 0.68 Suchverlauf
+    // 0.68 Search history
     override val svLoeschen = "Clear history"
     override val svVerlauf = "History"
     override val svAus = "Turn history off"
@@ -7559,7 +7559,7 @@ object En : Strings {
     override val kgvVerlust = "Loss expected"
     override fun svEntfernen(name: String) = "Remove $name from history"
 
-    // 0.68 Tagesrueckblick und Mitteilungen
+    // 0.68 Daily review and notifications
     override val rbUhrzeit = "Time"
     override fun rbEinleitungDepot(ton: String, hoch: Boolean, prozent: String) = "$ton: your portfolio " + (if (hoch) "rose" else "fell") + " $prozent"
     override val rbVeraenderung = "Change"
@@ -7740,7 +7740,7 @@ object En : Strings {
     override fun rgProdukteKern(n: Int) = if (n == 1) "1 recall, 24 months" else "$n recalls, 24 months"
     override val rgProdukteInfo = "The US Consumer Product Safety Commission (CPSC) publishes recalls of consumer products. Matched by manufacturer and title, retailers do not count."
     override val rgBeschwerdenTitel = "Consumer complaints (CFPB)"
-    // 0.77: Begriffe, seltene Kaeufe, Konvergenz, Insider-Simulator
+    // 0.77: terms, rare purchases, convergence, insider simulator
     override val wdClusterMedianInfo = "Median: half of the clusters were above it, half below."
     override val wdPutErklaerung = "Selling a put earns a premium. If the price falls below the strike, you take the shares at the strike. Nominal counts only the premium, realized subtracts the loss at expiry."
     override val skTitel = "Rare buys"
@@ -8188,7 +8188,7 @@ object En : Strings {
     override val vmBaerJetzt = "Now"
     override val vmBaerOffen = "open"
     override val vmBaerEinheit = "Low and Recovered: months since the high"
-    // [0.78] Historische Annahmen der Rechner, Messung des Rezessionssignals und des Kreditanstiegs
+    // [0.78] Historical assumptions of the calculators, measurement of the recession signal and the credit growth
     override val hrAnnahmen = "Assumptions"
     override val hrEigene = "Own"
     override val hrWelt = "Historical world"
@@ -8229,7 +8229,7 @@ object En : Strings {
     override val kursOhneLauf = "No current price"
     override fun kursLetzterStand(datum: String) = "Last price $datum"
     override fun kursKennzahlenStand(datum: String) = "Figures and valuation as of $datum"
-    // [Waehrung und Kaufkraft 0.78]
+    // [Currency and purchasing power 0.78]
     override val kkTitel = "Currency and purchasing power"
     override val kkKaufkraft = "Purchasing power"
     override val kkPreisniveau = "Price level"
@@ -8548,7 +8548,7 @@ object En : Strings {
     }
     override fun dp(key: String, w: List<String>) = DepotTexte.text(false, key, w)
     override val newsNurEnglisch = "English sources only"
-    // 0.78 Strategietest: Ausstieg, Kennzahlen je Geschaeft, weitere Regeln, andere Werte
+    // 0.78 Strategy test: exit, metrics per trade, further rules, other securities
     override fun slRegelInfo(art: String) = when (art) {
         "MOMENTUM" -> "Checked only on the last trading day of the month: invested when the close is above the close 252 trading days earlier."
         "RSI_KURZ" -> "Buys only above the 200-day line, sells on a close above the 5-day line or after 10 trading days."

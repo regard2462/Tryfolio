@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Zurueck fuehrt auf das Blatt, aus dem die Seite geoeffnet wurde.
+// Back leads to the sheet from which the page was opened.
 class Fassung078ZurueckTest {
     @Test
     fun blattWartetUnterDerSeiteUndKommtSofortWieder() {

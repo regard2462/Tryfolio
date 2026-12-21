@@ -7,10 +7,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Globus 0.69: Antwort des IWF-DataMapper, Einordnung und Weltuebersicht.
+// Globe 0.69: response of the IMF DataMapper, classification and world overview.
 class ImfTest {
 
-    // Gekuerzte Antwortform: Kennung, Land, Jahr; dazu eine Gruppe (EURO), die Welt, Kosovo (UVK) und ein leerer Schluessel
+    // Shortened response form: indicator ID, country, year; plus a group (EURO), the world, Kosovo (UVK) and an empty key
     private val antwort = """
         {"values":{
           "NGDP_RPCH":{"DEU":{"1999":0.9,"2019":1.1,"2025":0.2,"2026":1.3,"2027":1.1},"USA":{"2026":2.3,"2027":2.3},
@@ -34,7 +34,7 @@ class ImfTest {
         val d = Imf.lesen(antwort, 5L, gueltig)!!
         assertEquals(5L, d.abgerufen)
         assertEquals(1.3, Imf.wert(d, Imf.WACHSTUM, "DEU", 2026)!!, 1e-9)
-        // Jahre vor 2000 fallen weg, Gruppen auch, die Welt bleibt, UVK heisst KOS
+        // Years before 2000 drop out, groups too, the world stays, UVK is called KOS
         assertNull(Imf.wert(d, Imf.WACHSTUM, "DEU", 1999))
         assertEquals(1.1, Imf.wert(d, Imf.WACHSTUM, "DEU", 2019))
         assertNull(d.werte[Imf.WACHSTUM]!!["EURO"])
@@ -48,7 +48,7 @@ class ImfTest {
         assertEquals(2.7, l.inflation!!, 1e-9)
         assertEquals(4.5, l.leistungsbilanz!!, 1e-9)
         assertTrue(Imf.land(d, "FRA", 2026).leer)
-        // Reihen des Laenderblatts (Wirtschaft): je Kopf, Kaufkraft, Haushalt, Bevoelkerung, Welt-Anteil
+        // Series of the country sheet (economy): per capita, purchasing power, budget, population, world share
         assertEquals(64000.5, l.bipKopf!!, 1e-9)
         assertEquals(78000.0, l.bipKopfKkp!!, 1e-9)
         assertEquals(-3.2, l.haushalt!!, 1e-9)
@@ -60,7 +60,7 @@ class ImfTest {
 
     @Test
     fun alterStandOhneNeueReihen() {
-        // Gespeicherte Datei von vor den neuen Reihen: kein Feld stand, nur die alten Kennungen
+        // Stored file from before the new series: no field stand, only the old IDs
         val alt = """{"abgerufen":1000,"werte":{"NGDP_RPCH":{"DEU":{"2026":1.3}}}}"""
         val d = Imf.lesenGespeichert(alt)!!
         assertEquals(1.3, Imf.land(d, "DEU", 2026).wachstum!!, 1e-9)
@@ -111,7 +111,7 @@ class ImfTest {
         assertEquals(3.1, u.welt!!, 1e-9)
         assertEquals(3.4, u.weltNaechstes!!, 1e-9)
         assertEquals(listOf(3.1, 3.4, 3.3), u.pfad)
-        // ITA und ARG negativ von fuenf Laendern mit Wachstum (DEU, USA, ITA, ARG, KOS)
+        // ITA and ARG negative of five countries with growth (DEU, USA, ITA, ARG, KOS)
         assertEquals(5, u.laender)
         assertEquals(2, u.rezession)
         assertEquals((2500.0 + 600.0) / (5471.3 + 32642.4 + 2500.0 + 600.0), u.rezessionAnteil!!, 1e-6)

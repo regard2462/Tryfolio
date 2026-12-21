@@ -1,23 +1,23 @@
 package app.tryfolio.engine
 
-// Geschaetztes erwartetes KGV, wo Yahoo keines liefert. Nur aus Zahlen, die die App schon hat: Gewinn je Aktie der letzten zwoelf
-// Monate, Erwartungen der Analysten (Gewinn je Aktie, Gewinnwachstum, Umsatzwachstum) und die Jahresgewinne. Der erste Weg, der
-// eine Zahl ergibt, gilt:
-//  1. Erwarteter Gewinn je Aktie laut Analysten: Kurs geteilt durch diesen Gewinn
-//  2. Gewinn der letzten zwoelf Monate mal (1 plus erwartetes Gewinnwachstum der Analysten)
-//  3. Gewinn der letzten zwoelf Monate mal (1 plus mittleres Wachstum der Jahresgewinne), Median ueber die Jahre
-//  4. Umsatz mal (1 plus erwartetes Umsatzwachstum) mal Nettomarge, geteilt durch die Aktienzahl
-// Das Wachstum wird auf plus 40 und minus 40 Prozent im Jahr begrenzt (Deckel), das Ergebnis auf ein KGV bis 150. 0 heisst in allen
-// Eingaben "keine Angabe". Ein Verlust (Gewinn nicht positiv) ergibt keine Schaetzung.
+// Estimated forward P/E where Yahoo delivers none. Only from numbers the app already has: EPS of the last twelve
+// months, analyst expectations (EPS, earnings growth, revenue growth) and the annual earnings. The first way that
+// yields a number applies:
+//  1. Expected EPS according to analysts: price divided by this EPS
+//  2. Earnings of the last twelve months times (1 plus the analysts' expected earnings growth)
+//  3. Earnings of the last twelve months times (1 plus mean growth of the annual earnings), median over the years
+//  4. Revenue times (1 plus expected revenue growth) times net margin, divided by the share count
+// Growth is limited to plus 40 and minus 40 percent per year (cap), the result to a P/E of up to 150. 0 means "no figure" in all
+// inputs. A loss (earnings not positive) yields no estimate.
 object KgvSchaetzung {
     enum class Weg { ANALYSTENGEWINN, ANALYSTENWACHSTUM, EIGENER_TREND, UMSATZ_MARGE }
 
     const val DECKEL = 40.0
     const val MAX_KGV = 150.0
 
-    // Alle Betraege in derselben Waehrung wie der Kurs, Wachstum und Marge in Prozent. jahresGewinne: Nettogewinne der letzten
-    // Geschaeftsjahre, aelteste zuerst. wachstumJahr und wachstumFolgejahr: erwartetes Gewinnwachstum der Analysten fuer das laufende
-    // und das naechste Geschaeftsjahr.
+    // All amounts in the same currency as the price, growth and margin in percent. jahresGewinne: net earnings of the last
+    // fiscal years, oldest first. wachstumJahr and wachstumFolgejahr: the analysts' expected earnings growth for the current
+    // and the next fiscal year.
     class Eingabe(
         val kurs: Double,
         val gewinnJeAktie: Double = 0.0,
@@ -31,8 +31,8 @@ object KgvSchaetzung {
         val aktien: Double = 0.0,
     )
 
-    // wachstum: das angewandte Wachstum in Prozent (nach dem Deckel), gedeckelt: der Deckel hat gegriffen, jahre: Zahl der
-    // Wachstumsraten, aus denen der Median stammt (nur bei Weg EIGENER_TREND)
+    // wachstum: the applied growth in percent (after the cap), gedeckelt: the cap took effect, jahre: number of
+    // growth rates the median comes from (only for way EIGENER_TREND)
     class Ergebnis(
         val weg: Weg, val kgv: Double, val kurs: Double, val gewinnJetzt: Double?, val gewinnErwartet: Double,
         val wachstum: Double? = null, val gedeckelt: Boolean = false, val jahre: Int = 0,
@@ -48,14 +48,14 @@ object KgvSchaetzung {
         return bau(kgv)
     }
 
-    // Median einer Liste
+    // Median of a list
     internal fun median(l: List<Double>): Double {
         val s = l.sorted()
         val n = s.size
         return if (n % 2 == 1) s[n / 2] else (s[n / 2 - 1] + s[n / 2]) / 2.0
     }
 
-    // Wachstumsraten in Prozent zwischen aufeinanderfolgenden Jahren; nur Paare mit positivem Vorjahr
+    // Growth rates in percent between consecutive years; only pairs with a positive previous year
     internal fun wachstumsraten(gewinne: List<Double>): List<Double> =
         gewinne.zipWithNext().filter { it.first > 0.0 && it.second.isFinite() }.map { (a, b) -> (b / a - 1.0) * 100.0 }
 
@@ -63,18 +63,18 @@ object KgvSchaetzung {
         if (!(e.kurs > 0.0) || !e.kurs.isFinite()) return null
         val eps = e.gewinnJeAktie.takeIf { it > 0.0 }
 
-        // 1. Gewinn je Aktie laut Analysten
+        // 1. EPS according to analysts
         if (e.gewinnErwartet > 0.0) {
             fertig(Weg.ANALYSTENGEWINN, e.kurs, e.gewinnErwartet) { Ergebnis(Weg.ANALYSTENGEWINN, it, e.kurs, eps, e.gewinnErwartet) }?.let { return it }
         }
-        // 2. Gewinnwachstum der Analysten: Mittel aus laufendem und naechstem Geschaeftsjahr, soweit genannt
+        // 2. Analysts' earnings growth: mean of the current and the next fiscal year, as far as stated
         val erwartungen = listOf(e.wachstumJahr, e.wachstumFolgejahr).filter { it != 0.0 && it.isFinite() }
         if (eps != null && erwartungen.isNotEmpty()) {
             val (g, d) = deckeln(erwartungen.average())
             val neu = eps * (1.0 + g / 100.0)
             fertig(Weg.ANALYSTENWACHSTUM, e.kurs, neu) { Ergebnis(Weg.ANALYSTENWACHSTUM, it, e.kurs, eps, neu, g, d) }?.let { return it }
         }
-        // 3. Eigener Trend: Median der Wachstumsraten der Jahresgewinne, mindestens zwei Raten aus drei Jahren
+        // 3. Own trend: median of the growth rates of the annual earnings, at least two rates from three years
         if (eps != null) {
             val raten = wachstumsraten(e.jahresGewinne)
             if (raten.size >= 2) {
@@ -83,7 +83,7 @@ object KgvSchaetzung {
                 fertig(Weg.EIGENER_TREND, e.kurs, neu) { Ergebnis(Weg.EIGENER_TREND, it, e.kurs, eps, neu, g, d, raten.size) }?.let { return it }
             }
         }
-        // 4. Umsatz mal Marge: nur mit erwartetem Umsatzwachstum, sonst waere es der Gewinn von heute
+        // 4. Revenue times margin: only with expected revenue growth, otherwise it would be today's earnings
         if (e.umsatz > 0.0 && e.nettomarge > 0.0 && e.aktien > 0.0 && e.umsatzWachstum != 0.0) {
             val (g, d) = deckeln(e.umsatzWachstum)
             val neu = e.umsatz * (1.0 + g / 100.0) * e.nettomarge / 100.0 / e.aktien

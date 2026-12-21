@@ -11,15 +11,15 @@ import app.tryfolio.i18n.SteuerTexte
 import app.tryfolio.i18n.S
 import app.tryfolio.ui.Fmt
 
-// Abrechnungen, Kontoauszuege und Jahressteuerbescheinigung, nur als Text in der App, ohne Dateien.
+// Trade confirmations, account statements and annual tax certificate, only as text in the app, without files.
 object Documents {
 
-    // Bezeichnung der Steuerzeile: in Deutschland die Kapitalertragsteuer mit Soli, sonst schlicht Steuer
+    // Label of the tax row: in Germany the capital gains tax with Soli, otherwise simply tax
     private fun steuerZeile(): String =
         if (Steuerland.aktiv().istDe) S.docTax else SteuerTexte.text(I18n.lang == app.tryfolio.data.Lang.DE, "begriff")
 
 
-    // Zeilen sind Paare aus Bezeichnung und Wert, totals markiert Summenzeilen.
+    // Rows are pairs of label and value, totals marks sum rows.
     data class Document(val title: String, val subtitle: String, val lines: List<Pair<String, String>>, val totals: Set<String> = emptySet())
 
     fun hasDocument(tx: Transaction): Boolean = if (tx.tag == "TRANSFER_IN") false else when (tx.type) {
@@ -30,7 +30,7 @@ object Documents {
 
     fun title(tx: Transaction): String = S.docTitle(tx.type)
 
-    // Kontostand ausblenden: Geldbeträge der Belege stehen als Punkte da (898); Zahlen ohne Währungszeichen (Stück, Nummer) bleiben.
+    // Hide account balance: monetary amounts of the documents appear as dots (898); numbers without currency sign (shares, number) stay.
     fun verdeckt(d: Document, symbol: String): Document {
         fun betrag(v: String) = v.any { it.isDigit() } && (v.contains(symbol) || v.any { it in "€$£¥₹₩₽" })
         return d.copy(lines = d.lines.map { (k, v) -> k to if (betrag(v)) "•••• $symbol" else v })
@@ -38,8 +38,8 @@ object Documents {
 
     private fun rund2(v: Double): Double = Math.round(v * 100.0) / 100.0
 
-    // Bezeichnung einer Buchung in Kontoauszug und Abrechnungsliste: bei Kauf und Verkauf mit Richtung, bei Derivaten mit dem
-    // Basiswert (892): "Kauf Tesla Call 380,00 $" statt "Call 380,00 $" mit dem Vorzeichen als einzigem Hinweis.
+    // Label of a booking in account statement and confirmation list: for purchase and sale with direction, for derivatives with the
+    // underlying (892): "Kauf Tesla Call 380,00 $" instead of "Call 380,00 $" with the sign as the only hint.
     fun posten(tx: Transaction): String {
         val basis = S.txTitle(tx.tag, tx.title).ifBlank { S.txLabel(tx.type) }
         val d = tx.derivative
@@ -49,8 +49,8 @@ object Documents {
         return "$richtung $mitBasiswert"
     }
 
-    // Gesamtbetrag aus den gezeigten, gerundeten Teilen, damit Kurswert plus Pauschale genau die Belastung ergibt (893);
-    // weicht die Summe um mehr als Rundung ab, gilt der gebuchte Betrag.
+    // Total amount from the shown, rounded parts, so that market value plus flat fee gives exactly the charge (893);
+    // if the sum differs by more than rounding, the booked amount applies.
     internal fun sichtbareSumme(kauf: Boolean, tx: Transaction): Double {
         val gebucht = tx.amount - tx.fee
         val kw = rund2(tx.qty * tx.price)
@@ -76,14 +76,14 @@ object Documents {
         }
         when (tx.type) {
             TxType.BUY, TxType.SELL -> {
-                // Verkaufte Optionen: Verkauf zur Eroeffnung und Rueckkauf (0.77)
+                // Sold options: sale to open and buyback (0.77)
                 out += S.docTradeType to when {
                     tx.verkaufteOption -> S.shGeschaeft(tx.type == TxType.SELL)
                     tx.type == TxType.BUY -> S.buy
                     else -> S.sell
                 }
                 out += S.security to tx.title
-                // Staatsanleihen tragen eine interne Kennung: sie steht nicht als Kürzel da (893)
+                // Government bonds carry an internal identifier: it is not shown as a symbol (893)
                 if (tx.symbol.isNotBlank() && !app.tryfolio.market.Symbols.istAnleihe(tx.symbol)) out += S.docSymbol to tx.symbol
                 out += S.piecesLabel to Fmt.qty(tx.qty)
                 out += S.docExecutionPrice to Fmt.priceEuroAm(tx.price, tx.ts)
@@ -112,7 +112,7 @@ object Documents {
             TxType.KNOCKOUT, TxType.EXPIRY -> {
                 out += S.product to tx.title
                 out += S.piecesLabel to Fmt.qty(tx.qty)
-                // Verkaufte Option: der Verkaeufer zahlt den inneren Wert, eine Steuererstattung mindert die Belastung
+                // Sold option: the seller pays the intrinsic value, a tax refund reduces the charge
                 out += (if (tx.verkaufteOption) S.shAusgleichJeStueck else S.docRefundPerPiece) to Fmt.priceEuroAm(tx.price, tx.ts)
                 if (tx.realized != 0.0) out += S.docRealized to Fmt.signedEuro(app.tryfolio.engine.VerkaufTagKurs.realisiert(tx))
                 if (tx.tax > 0 || (tx.verkaufteOption && tx.tax != 0.0)) out += steuerZeile() to Fmt.euroAm(-tx.tax, tx.ts)
@@ -132,7 +132,7 @@ object Documents {
     fun settlement(tx: Transaction, owner: String): Document =
         Document(title(tx), "${tx.title.ifBlank { S.txTitle(tx.tag, tx.title) }}  ${Fmt.dateTime(tx.ts)}", lines(tx, owner), setOf(S.docCredit, S.docDebit))
 
-    // Alle Buchungen eines Monats mit Anfangs- und Endsaldo.
+    // All bookings of a month with opening and closing balance.
     fun statement(account: Account, year: Int, month: Int, owner: String): Document {
         val zone = java.time.ZoneId.systemDefault()
         fun ym(ts: Long) = java.time.Instant.ofEpochMilli(ts).atZone(zone).let { it.year * 100 + it.monthValue }
@@ -141,9 +141,9 @@ object Documents {
         val before = sorted.filter { ym(it.ts) < key }.sumOf { it.amount }
         val inMonth = sorted.filter { ym(it.ts) == key }
         val out = mutableListOf<Pair<String, String>>()
-        // [0.90] Jede Buchung mit dem Kurs ihres Tages, der Saldo mit dem Kurs des Tages, fuer den er gilt (Ende des Vormonats,
-        // Monatsende; im laufenden Monat der Kurs von heute). In einer Fremdwaehrung ergibt sich so die Kursveraenderung des Guthabens
-        // als Unterschied zwischen Anfangssaldo plus Buchungen und Endsaldo.
+        // [0.90] Every booking with the rate of its day, the balance with the rate of the day it applies to (end of the previous month,
+        // month end; in the current month today's rate). In a foreign currency the exchange rate change of the cash balance thus shows
+        // as the difference between opening balance plus bookings and closing balance.
         val anfangTag = java.time.YearMonth.of(year, month).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
         val endeTag = java.time.YearMonth.of(year, month).plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
         out += S.docOpening to Fmt.euroAm(before, anfangTag)
@@ -160,7 +160,7 @@ object Documents {
     fun taxCertificate(account: Account, year: Int, allowance: Double, owner: String): Document {
         val zone = java.time.ZoneId.systemDefault()
         val inYear = account.transactions.filter { java.time.Instant.ofEpochMilli(it.ts).atZone(zone).year == year }
-        // Verkaufte Optionen stehen eigens: Praemien bei Zufluss, Rueckkauf und Ausgleich bei Verfall als negative Ertraege
+        // Sold options are shown separately: premiums on inflow, buyback and settlement at expiry as negative income
         val gainsSell = inYear.filter { it.schliesst && !it.verkaufteOption }.sumOf { it.realized }
         val stillhalter = inYear.filter { it.verkaufteOption }.sumOf { -it.bestandsDelta * it.price }
         val dividends = inYear.filter { it.type == TxType.DIVIDEND }.sumOf { it.amount + it.tax }
@@ -171,7 +171,7 @@ object Documents {
             S.taxCertificateTitle(year), owner.ifBlank { S.docNoTaxEffect },
             listOfNotNull(
                 S.docTaxYear to year.toString(),
-                // Die Jahressteuerbescheinigung gibt es nur fuer Deutschland und steht in Euro
+                // The annual tax certificate exists only for Germany and is in euros
                 S.docRealizedGains to Fmt.signedEuroFest(gainsSell),
                 if (inYear.any { it.verkaufteOption }) S.shStillhalterErtraege to Fmt.signedEuroFest(stillhalter) else null,
                 S.docDividendsGross to Fmt.euroFest(dividends),

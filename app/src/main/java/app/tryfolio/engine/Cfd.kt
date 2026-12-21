@@ -5,10 +5,10 @@ import app.tryfolio.data.Quote
 import app.tryfolio.data.Transaction
 import app.tryfolio.data.TxType
 
-// CFDs gibt es in der App nicht mehr (Handel und Anzeige sind entfernt). Alte Staende und Sicherungen koennen noch offene
-// Positionen enthalten (Account.cfds, TxType.CFD); sie werden beim ersten Lauf glattgestellt, damit nichts gebunden bleibt
-// und nichts abstuerzt. Ergebnis je Position: Menge mal Kursdifferenz zum letzten bekannten Kurs, ohne Spanne und ohne
-// Steuer; ohne Kurs zum Einstand, also ohne Ergebnis. Das Guthaben faellt dabei nie unter null.
+// CFDs no longer exist in the app (trading and display are removed). Old saves and backups may still contain open
+// positions (Account.cfds, TxType.CFD); they are closed out on the first run so that nothing remains tied up
+// and nothing crashes. Result per position: quantity times price difference to the last known price, without spread and without
+// tax; without a price at cost basis, so without a result. The balance never falls below zero in the process.
 object Cfd {
     const val TAG_ABWICKLUNG = "CFD_CLOSE"
 

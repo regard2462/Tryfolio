@@ -4,8 +4,8 @@ import app.tryfolio.market.Rss
 import org.junit.Assert.*
 import org.junit.Test
 
-// Knopf des Lesemodus in der Nachrichtenansicht (5.95): welcher Zustand welchen Knopf zeigt; welche Adresse eine
-// Zwischenseite von Google ist.
+// Button of the reader mode in the news view (5.95): which state shows which button; which address is an
+// interstitial page of Google.
 class Fassung595LesemodusTest {
 
     @Test
@@ -22,7 +22,7 @@ class Fassung595LesemodusTest {
 
     @Test
     fun originalseiteLaedtBeiOhneLesemodusKeinKnopf() {
-        // ohneLesemodus: weder automatisch gelesen noch loading wahr
+        // ohneLesemodus: neither read automatically nor loading true
         assertEquals(Lesemodus.Knopf.KEINER,
             Lesemodus.knopf(webAnsicht = true, adresse = true, original = true, geladen = false, text = false, automatisch = false, laedt = false, liest = false, gelesen = false))
     }
@@ -73,7 +73,7 @@ class Fassung595LesemodusTest {
 
     @Test
     fun handelsblattOhneLesemodus() {
-        // Rss.ohneLesemodus: nie automatisch lesen, nur auf Tipp aus der geladenen Seite
+        // Rss.ohneLesemodus: never read automatically, only on tap from the loaded page
         assertTrue(Rss.ohneLesemodus("https://www.handelsblatt.com/x.html", ""))
         val automatisch = !Rss.ohneLesemodus("https://www.handelsblatt.com/x.html", "")
         assertFalse(automatisch)
@@ -87,7 +87,7 @@ class Fassung595LesemodusTest {
     fun googleZwischenseiteErkannt() {
         assertTrue(Lesemodus.zwischenseite("https://news.google.com/rss/articles/CBMi0KGKh?oc=5"))
         assertTrue(Lesemodus.zwischenseite("https://consent.google.com/?continue=https%3A%2F%2Fwww.zeit.de"))
-        // Gross- und Kleinschreibung und Port aendern den Host nicht
+        // Upper/lower case and port do not change the host
         assertTrue(Lesemodus.zwischenseite("https://NEWS.GOOGLE.COM:443/x"))
     }
 
@@ -98,7 +98,7 @@ class Fassung595LesemodusTest {
         assertFalse(Lesemodus.zwischenseite("https://news.google.com.example.org/artikel"))
         assertFalse(Lesemodus.zwischenseite(null))
         assertFalse(Lesemodus.zwischenseite(""))
-        // Ohne Schema gibt es keinen Host
+        // Without scheme there is no host
         assertFalse(Lesemodus.zwischenseite("news.google.com/rss/articles/CBMi?oc=5"))
     }
 }

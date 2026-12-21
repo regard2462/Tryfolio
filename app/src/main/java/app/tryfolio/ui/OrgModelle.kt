@@ -19,9 +19,9 @@ import app.tryfolio.i18n.PolitikTexte
 import app.tryfolio.i18n.StrukturTexte
 import kotlin.math.abs
 
-// Grafikmodelle der vier Organigramme (0.80): je eine reine Funktion, die aus dem vorhandenen Modell der Liste Knoten und Kanten
-// baut. offen: Schluessel der aufgeklappten Gruppen und Listen ("land-DE", "alle:land-DE", "alle:laender", "personen:vorstand").
-// Viele Kinder stehen gruppiert: je Land ein Kasten mit Zahl, aufgeklappt hoechstens ORG_MAX_TOECHTER Kaesten plus "Weitere n".
+// Graphic models of the four org charts (0.80): one pure function each that builds nodes and edges from the existing
+// model of the list. offen: keys of the expanded groups and lists ("land-DE", "alle:land-DE", "alle:laender", "personen:vorstand").
+// Many children are grouped: per country a box with a count, expanded at most ORG_MAX_TOECHTER boxes plus "Weitere n" (n more).
 
 internal const val ORG_MAX_PERSONEN = 5
 internal const val ORG_MAX_LAENDER = 8
@@ -33,7 +33,7 @@ private fun weitere(deutsch: Boolean, n: Int, alle: Boolean): String =
 
 private fun umschalten(offen: Set<String>, schluessel: String): Boolean = schluessel in offen
 
-// ------------------------------------------------------------ Konzern und Leitung
+// ------------------------------------------------------------ Group and management
 
 internal fun konzernOrg(
     d: Konzern.Daten, firma: String, segmente: List<Konzern.Segment>, kuerzel: Map<String, String>, landName: (String) -> String,
@@ -45,7 +45,7 @@ internal fun konzernOrg(
     val ka = ArrayList<Kante>()
     fun ziel(name: String): Ziel = kuerzel[name]?.let { Ziel.Wert(it) } ?: Ziel.Firma(name)
 
-    // Kette von oben nach unten: Mutter, Hauptversammlung, Organe, Firma
+    // Chain from top to bottom: parent, general meeting, boards, company
     var kette: String? = null
     if (d.mutter.isNotBlank()) {
         kn += Knoten("mutter", d.mutter, k("org.mutter"), ziel = ziel(d.mutter))
@@ -65,7 +65,7 @@ internal fun konzernOrg(
             val zeilen = ArrayList<Zeile>()
             if (organ.personen.isEmpty()) zeilen += Zeile(GrafikRahmenTexte.text(deutsch, "hin.keine"))
             for (p in sichtbar) {
-                // Mit Kennung das Personenblatt, sonst das Infoblatt (Suche ueber Name und Firma)
+                // With an ID the person sheet, otherwise the info sheet (search by name and company)
                 val rolle = rollenText(p, organ.art).ifBlank { null }
                 zeilen += Zeile(p.name, rolle, if (p.qid.isNotBlank()) Ziel.Person(p.name, p.qid) else Ziel.Info(p.name, InfoArt.PERSON, unter = rolle, firma = firma))
             }
@@ -80,14 +80,14 @@ internal fun konzernOrg(
     kn += Knoten("firma", firma, k("org.firma"), art = KnotenArt.HERVOR)
     kette?.let { ka += Kante(it, "firma", if (it == "mutter") KantenArt.ANTEIL else KantenArt.FUEHRT, o(if (it == "mutter") "kante.eigner" else "kante.fuehrt")) }
 
-    // Segmente mit Umsatzanteil
-    // Segmente unter einem halben Prozent ("All Other 0 %") sagen nichts und stehen nicht im Bild
+    // Segments with revenue share
+    // Segments below half a percent ("All Other 0 %") say nothing and are not in the image
     segmente.filter { it.anteil * 100.0 >= 0.5 }.forEachIndexed { i, s ->
         kn += Knoten("seg-$i", app.tryfolio.engine.ExportBericht.regionName(s.name, deutsch), GrafikRahmenTexte.text(deutsch, "seg.unter"))
         ka += Kante("firma", "seg-$i", KantenArt.ANTEIL, GrafikRahmenTexte.text(deutsch, "seg.kante", listOf(Fmt.pct(s.anteil * 100.0, 0))))
     }
 
-    // Toechter je Land: Kasten mit Zahl, aufklappbar
+    // Subsidiaries per country: box with count, expandable
     val gruppen = Konzern.nachLand(d.toechter)
     val alleLaender = umschalten(offen, "alle:laender")
     for (g in if (alleLaender) gruppen else gruppen.take(ORG_MAX_LAENDER)) {
@@ -105,7 +105,7 @@ internal fun konzernOrg(
         g.toechter.take(if (alle) n else ORG_MAX_TOECHTER).forEachIndexed { i, tc ->
             val tid = "t-$s-$i"
             val kz = kuerzel[tc.name]
-            // Boersennotierte Tochter: ihre Seite; sonst das Infoblatt (Wikipedia ueber Kennung oder Name, GLEIF)
+            // Listed subsidiary: its page; otherwise the info sheet (Wikipedia by ID or name, GLEIF)
             kn += Knoten(tid, tc.name, kz, ziel = kz?.let { Ziel.Wert(it) } ?: Ziel.Info(tc.name, InfoArt.FIRMA, lei = tc.lei, qid = tc.qid))
             val anteil = tc.anteil?.let { Fmt.pct(it, if (it >= 10.0) 1 else 2) }
             ka += Kante(id, tid, if (anteil != null) KantenArt.ANTEIL else KantenArt.GEHOERT, anteil)
@@ -123,13 +123,13 @@ internal fun konzernOrg(
     return OrgGrafik.Modell(kn, ka)
 }
 
-// ------------------------------------------------------------ Eigentuemer und Rechte
+// ------------------------------------------------------------ Owners and rights
 
 private fun pctO(v: Double): String = Fmt.pct(v, if (abs(v) >= 10.0) 1 else 2)
 
-// Klasse, unter der ein Halter in der Grafik steht. Streubesitz ohne eigene Gattung, dessen Anteil ein Stimmenanteil ist, gehoert zur
-// einzigen Gattung mit Stimmrecht (VW: die Stammaktie traegt alle Stimmen, die Vorzugsaktie keine): so stehen alle Stimmeneigner in
-// einer Zerlegung und die Summe der Stimmen ist vollstaendig. Gibt es mehrere stimmberechtigte Gattungen, bleibt es bei der Angabe.
+// Class under which a holder appears in the graphic. Free float without its own class, whose share is a voting share, belongs to the
+// only class with voting rights (VW: the common share carries all votes, the preference share none): so all voting owners are in
+// one breakdown and the sum of votes is complete. If there are several classes with voting rights, the figure stays as is.
 internal fun halterKlasse(h: Struktur.Halter, echte: List<Struktur.Gattung>, v: StrukturRegeln.Verteilung): Struktur.Gattung? {
     echte.firstOrNull { it.id == h.gattung }?.let { return it }
     if (h.art != Struktur.Art.STREUBESITZ || h.kapital != null || h.stimmen == null) return null
@@ -137,13 +137,13 @@ internal fun halterKlasse(h: Struktur.Halter, echte: List<Struktur.Gattung>, v: 
     return mitStimme.singleOrNull()
 }
 
-// Eigentuemer oben, Gattungen in der Mitte, die Firma unten: Die Pfeile laufen von den Haltern ueber die Gattungen zur Firma,
-// an den Kanten stehen die Anteile.
+// Owners at the top, classes in the middle, the company at the bottom: the arrows run from the holders via the classes to the company,
+// the shares are on the edges.
 internal fun strukturOrg(
     e: Struktur.Ergebnis, halter: List<Struktur.Halter>, v: StrukturRegeln.Verteilung, deutsch: Boolean, offen: Set<String>,
 ): OrgGrafik.Modell {
     fun s(key: String, vararg w: String) = StrukturTexte.text(deutsch, key, w.toList())
-    // Kapitalanteil, die Stimmen nur, wo sie davon abweichen (wie in der Liste)
+    // Capital share, votes only where they differ from it (as in the list)
     fun anteil(kapital: Double?, stimmen: Double?): String? {
         val st = if (StrukturRegeln.weichtAb(kapital, stimmen) || kapital == null) stimmen else null
         return listOfNotNull(kapital?.let { s("org.kapital") + " " + pctO(it) }, st?.let { s("org.stimmen") + " " + pctO(it) }).joinToString(PUNKT).ifEmpty { null }
@@ -152,7 +152,7 @@ internal fun strukturOrg(
     val kn = ArrayList<Knoten>()
     val ka = ArrayList<Kante>()
     kn += Knoten("firma", e.firma.ifBlank { s("org.firma") }, s("org.firma"), art = KnotenArt.HERVOR)
-    // Zwei Zerlegungen derselben Firma stehen nie auf einer Ebene durcheinander: nach Aktienklasse und nach Eigentuemer, je mit Summe
+    // Two breakdowns of the same company are never mixed on one level: by share class and by owner, each with a sum
     val getrennt = echte.size >= 2 && halter.any { h -> halterKlasse(h, echte, v) == null }
     val summen = strukturSummen(e, halter, v)
     fun summeText(k: Double?, st: Double?): String {
@@ -199,9 +199,9 @@ internal fun strukturOrg(
     return OrgGrafik.Modell(kn, ka, wurzelUnten = true)
 }
 
-// Anteile eines Halters in der Grafik. Die Gruppe "Vorstand und Aufsichtsrat" enthaelt ihre Personen (etwa die beiden Gruender): die
-// Uebrigen sind darum der Rest nach der Gruppe und den Haltern ausserhalb von ihr, nicht nach den Personen in ihr. So addieren sich
-// die Eigentuemer nie ueber 100 Prozent.
+// Shares of a holder in the graphic. The group "Vorstand und Aufsichtsrat" contains its people (e.g. the two founders): the
+// others are therefore the rest after the group and the holders outside it, not after the people in it. So the owners never
+// add up to more than 100 percent.
 internal fun eignerAnteile(h: Struktur.Halter, halter: List<Struktur.Halter>, v: StrukturRegeln.Verteilung): Pair<Double?, Double?> {
     val basis = StrukturRegeln.halterAnteile(h, v)
     if (h.art != Struktur.Art.STREUBESITZ) return basis
@@ -218,8 +218,8 @@ internal fun eignerAnteile(h: Struktur.Halter, halter: List<Struktur.Halter>, v:
     return rest({ it.first }, basis.first) to rest({ it.second }, basis.second)
 }
 
-// Summen der beiden Zerlegungen: Klassen (aus der Verteilung) und Eigentuemer ausserhalb der Klassen; null, wenn nichts bekannt ist.
-// Ein Teil ist nur eine Summe, wenn alle Posten der Gruppe den Wert haben; sonst steht die Summe des Bekannten da.
+// Sums of the two breakdowns: classes (from the distribution) and owners outside the classes; null if nothing is known.
+// A part is only a sum if all items of the group have the value; otherwise the sum of the known ones is shown.
 internal class StrukturSummen(val klasseKapital: Double?, val klasseStimmen: Double?, val eignerKapital: Double?, val eignerStimmen: Double?)
 
 internal fun strukturSummen(e: Struktur.Ergebnis, halter: List<Struktur.Halter>, v: StrukturRegeln.Verteilung): StrukturSummen {
@@ -232,7 +232,7 @@ internal fun strukturSummen(e: Struktur.Ergebnis, halter: List<Struktur.Halter>,
     )
 }
 
-// Hinweise unter dem Bild zu den Zahlen an den Kanten: was Kapital und Stimmen heissen, Gattungen ohne Stimmrecht, fehlendes Kapital
+// Notes below the image on the numbers on the edges: what capital and votes mean, classes without voting rights, missing capital
 internal fun strukturHinweise(e: Struktur.Ergebnis, halter: List<Struktur.Halter>, v: StrukturRegeln.Verteilung, deutsch: Boolean): List<String> {
     fun g(key: String, vararg w: String) = GrafikRahmenTexte.text(deutsch, key, w.toList())
     val echte = e.gattungen.filter { it.art != Struktur.GArt.ADS }
@@ -246,9 +246,9 @@ internal fun strukturHinweise(e: Struktur.Ergebnis, halter: List<Struktur.Halter
     return aus
 }
 
-// ------------------------------------------------------------ Politisches System
+// ------------------------------------------------------------ Political system
 
-// Tag, Monat oder nur Jahr (Wahltermine nennen oft nur den Monat)
+// Day, month or only year (election dates often name only the month)
 private fun politikTag(iso: String): String = runCatching {
     when (iso.length) {
         4 -> iso
@@ -257,17 +257,17 @@ private fun politikTag(iso: String): String = runCatching {
     }
 }.getOrDefault(iso)
 
-// Eigene Namen von Parlamenten, die in den Daten nur „Parliament“ heissen (Schluessel: ISO-2-Code des Landes)
+// Own names of parliaments that are only called „Parliament“ in the data (key: ISO-2 code of the country)
 private val PARLAMENT_NAMEN = mapOf(
     "DK" to "Folketing", "FI" to "Eduskunta", "IS" to "Althing", "IL" to "Knesset", "LT" to "Seimas", "LV" to "Saeima", "NO" to "Storting",
     "SE" to "Riksdag", "UA" to "Werchowna Rada", "ME" to "Skupština",
 )
 
-// Formen, in denen die Regierung dem Parlament verantwortlich ist (wie die Erklaerung "rel." im Abschnitt)
+// Forms in which the government is accountable to parliament (like the explanation "rel." in the section)
 internal val REGIERUNG_VOR_PARLAMENT = setOf("PARL_REP", "VERF_MON", "HALBPRAES")
 
-// Die Zeile unter dem Namen entfaellt, wenn sie nur wiederholt, was der Name schon sagt ("Parlament" unter "Parlament",
-// "Oberstes Gericht" unter "Oberster Gerichtshof"): gleicher Anfang von mindestens sechs Buchstaben
+// The line below the name is dropped if it only repeats what the name already says ("Parlament" below "Parlament",
+// "Oberstes Gericht" below "Oberster Gerichtshof"): same beginning of at least six letters
 internal fun unterOhneDoppelung(titel: String, unter: String): String? {
     val a = titel.trim().lowercase()
     val b = unter.trim().lowercase()
@@ -315,7 +315,7 @@ internal fun systemOrg(
     if (parlament != null) {
         val einzeln = parlament.kammern.size == 1 || parlament.name == null
         val titelRoh = if (einzeln) LaenderPolitik.hauptkammer(parlament).name.je(deutsch) else parlament.name!!.je(deutsch)
-        // Heisst die Kammer in den Daten nur „Parliament“, steht der eigene Name des Parlaments davor (Folketing, Storting, Riksdag)
+        // If the chamber is only called „Parliament“ in the data, the parliament's own name is placed before it (Folketing, Storting, Riksdag)
         val titel = if (einzeln && titelRoh.lowercase() in setOf("parliament", "parlament")) PARLAMENT_NAMEN[landA2.uppercase()]?.let { "$it ($titelRoh)" } ?: titelRoh else titelRoh
         val zeilen = if (einzeln) listOf(Zeile(p("sitze", LaenderPolitik.hauptkammer(parlament).sitze.toString())))
         else parlament.kammern.map { kam ->
@@ -327,7 +327,7 @@ internal fun systemOrg(
         }
         kn += Knoten("parlament", titel, unterOhneDoppelung(titel, p("parlament")), zeilen, ziel = stelle(if (titel != titelRoh) titel.substringBefore(" (") else titelRoh, InfoArt.INSTITUTION))
         ka += Kante("form", "parlament", KantenArt.GEHOERT)
-        // Die Regierung ist dem Parlament verantwortlich: gestrichelter Pfeil zur Regierung
+        // The government is accountable to parliament: dashed arrow to the government
         if (chefId != null && formCode != null && formCode in REGIERUNG_VOR_PARLAMENT) ka += Kante("parlament", chefId, KantenArt.KONTROLLIERT, o("kante.kontrolliert"), haupt = false)
     }
     if (gericht != null) {
@@ -341,7 +341,7 @@ internal fun systemOrg(
     return OrgGrafik.Modell(kn, ka)
 }
 
-// ------------------------------------------------------------ Behoerden
+// ------------------------------------------------------------ Authorities
 
 internal val BEHOERDEN_GRUPPEN = listOf(
     "gr.exekutive" to listOf(
@@ -352,7 +352,7 @@ internal val BEHOERDEN_GRUPPEN = listOf(
     "gr.unabhaengig" to listOf(LaenderPolitik.Art.ZENTRALBANK, LaenderPolitik.Art.RECHNUNGSHOF),
 )
 
-// Verband der Behoerden einer Art (Mitgliederlisten, aus denen die Daten stammen): Name und Startseite
+// Association of authorities of one kind (member lists the data comes from): name and home page
 internal fun verbandFuer(art: LaenderPolitik.Art): Pair<String, String>? = when (art) {
     LaenderPolitik.Art.ZENTRALBANK -> "BIS" to "https://www.bis.org/"
     LaenderPolitik.Art.WERTPAPIERAUFSICHT -> "IOSCO" to "https://www.iosco.org/"
@@ -362,8 +362,8 @@ internal fun verbandFuer(art: LaenderPolitik.Art): Pair<String, String>? = when 
     else -> null
 }
 
-// Regierung oben, die Gruppen darunter, darunter die Behoerden; die Aufsicht zeigt gestrichelt auf die Boerse.
-// Eine leere Liste ergibt nur die Regierung.
+// Government at the top, the groups below, below them the authorities; supervision points dashed to the exchange.
+// An empty list yields only the government.
 internal fun behoerdenOrg(deutsch: Boolean, l: LaenderPolitik.Land, leitzins: Double?, landDe: String = "", landEn: String = "", landA2: String = ""): OrgGrafik.Modell {
     fun p(key: String, vararg w: String) = PolitikTexte.text(deutsch, key, w.toList())
     val kn = ArrayList<Knoten>()

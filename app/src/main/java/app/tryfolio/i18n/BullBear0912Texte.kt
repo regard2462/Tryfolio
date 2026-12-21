@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 09.12.2026: neue Punkte der Waage (BullBearLuecken), die Zeilen zu Verwaesserung durch Vertraege (ATM, variable Wandlung,
-// genehmigte gegen ausstehende Aktien) und der Clawback-Hinweis. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of 09.12.2026: new points of the scale (BullBearLuecken), the lines on dilution through contracts (ATM, variable conversion,
+// authorized against outstanding shares) and the clawback note. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object BullBear0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -16,11 +16,11 @@ internal object BullBear0912Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Gruende der Bilanzampel (Bitmaske BullBearLuecken.G_...), mit Komma getrennt
+    // Reasons of the balance sheet traffic light (bit mask BullBearLuecken.G_...), separated by commas
     fun bilanzGruende(deutsch: Boolean, maske: Int): String =
         listOf(1, 2, 4, 8, 16, 32).filter { maske and it != 0 }.mapNotNull { text(deutsch, "g.$it") }.joinToString(", ")
 
-    // Funde der Vertraege als Aufzaehlung (Maske VerwaesserungText.ATM, WANDEL, GENEHMIGT, ERHOEHUNG); betrag und anteil als fertige Texte, leer ohne Angabe
+    // Findings of the contracts as an enumeration (mask VerwaesserungText.ATM, WANDEL, GENEHMIGT, ERHOEHUNG); betrag and anteil as finished texts, empty without a value
     fun vertragsTeile(deutsch: Boolean, maske: Int, betrag: String, anteil: String): String = buildList {
         if (maske and 1 != 0) text(deutsch, if (betrag.isBlank()) "v.atm" else "v.atm.betrag", betrag)?.let { add(it) }
         if (maske and 2 != 0) text(deutsch, "v.wandel")?.let { add(it) }
@@ -28,7 +28,7 @@ internal object BullBear0912Texte {
         if (maske and 8 != 0) text(deutsch, "v.erhoehung")?.let { add(it) }
     }.joinToString(", ")
 
-    // Text des Punkts in der Waage. w: Werte der Seite als fertige Texte (siehe bbPunktText)
+    // Text of the point in the scale. w: values of the page as finished texts (see bbPunktText)
     fun kennzahl(deutsch: Boolean, key: String, w: List<String>): String? {
         fun a(i: Int) = w.getOrElse(i) { "" }
         return when (key) {
@@ -67,7 +67,7 @@ internal object BullBear0912Texte {
         "warum.BILANZ_AMPEL" to "Die Bilanzampel fasst Piotroski (neun Prüfungen zu Gewinn, Schulden und Effizienz) und Altman (Pleiterisiko) zusammen, bei Banken Kapitalrendite und Eigenkapitalquote. Gelb zählt halb, Rot voll. Steht schon ein einzelner Bilanzpunkt in der Liste, entfällt dieser.",
         "warum.TREND_ABWAERTS" to "Die 200-Tage-Linie ist der Durchschnitt der letzten 200 Schlusskurse. Liegt der Kurs darunter und zeigen die Indikatoren zusammen nach unten, läuft ein Abwärtstrend. Das beschreibt die Lage, es sagt keinen Kurs voraus. Mit dem Abstand zum Jahreshoch zählt der Trend höchstens eineinhalbfach.",
         "warum.MARGE_SCHRUMPFT" to "Bei dünner Marge bleibt wenig Puffer, schon kleine Kostensteigerungen drücken den Gewinn stark. Gezählt werden die Jahresgewinne der Seite. Die Nettomarge liegt höchstens bei 5 %, der Gewinn sinkt im Schnitt um mindestens 5 % im Jahr und fiel in mindestens zwei Jahren. Ein einzelnes starkes Quartal ändert das nicht.",
-        // Verwässerung durch Verträge (SEC-Texte, siehe VerwaesserungText)
+        // Dilution through contracts (SEC texts, see VerwaesserungText)
         "kz.VERWAESSERUNG_VERTRAG" to "Neue Aktien über laufende Verträge möglich: {0}",
         "v.atm" to "ATM-Programm (laufender Verkauf neuer Aktien zum Börsenkurs)",
         "v.atm.betrag" to "ATM-Programm über bis zu {0} (laufender Verkauf neuer Aktien zum Börsenkurs)",

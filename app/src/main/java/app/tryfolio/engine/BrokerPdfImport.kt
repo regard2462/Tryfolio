@@ -5,11 +5,11 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.zip.Inflater
 
-// Lokaler PDF-Import fuer Wertpapierabrechnungen deutscher Broker (Trade Republic, Scalable Capital, ING, DKB, Comdirect,
-// Consorsbank, Flatex, onvista, DAB, Baader Bank, Smartbroker). Die festen Layouts stehen in BrokerPdfFormate.
-// Extrahiert Text direkt aus PDF-Bytearrays (Standard-Textobjekte und FlateDecode-Streams via java.util.zip.Inflater),
-// ganz ohne externe PDF-Bibliotheken. Die Datei verlaesst das Geraet nicht; fehlt eine WKN oder ISIN im Katalog, kann
-// die Zuordnung (OpenFIGI, aktivierte Kursquellen) eine Anfrage mit genau dieser Kennung stellen.
+// Local PDF import for securities trade confirmations of German brokers (Trade Republic, Scalable Capital, ING, DKB, Comdirect,
+// Consorsbank, Flatex, onvista, DAB, Baader Bank, Smartbroker). The fixed layouts are in BrokerPdfFormate.
+// Extracts text directly from PDF byte arrays (standard text objects and FlateDecode streams via java.util.zip.Inflater),
+// entirely without external PDF libraries. The file does not leave the device; if a WKN or ISIN is missing from the catalog,
+// the matching (OpenFIGI, activated price sources) may send a request with exactly this id.
 object BrokerPdfImport {
 
     enum class Broker(val anzeige: String, val praefix: String) {
@@ -48,7 +48,7 @@ object BrokerPdfImport {
         INTERACTIVE_BROKERS("Interactive Brokers PDF", "IBKRPDF"),
     }
 
-    // Namen der unterstuetzten Broker fuer die Oberflaeche, aus der Aufzaehlung abgeleitet
+    // Names of the supported brokers for the UI, derived from the enum
     val unterstuetzteBroker: String get() = Broker.entries.joinToString(", ") { it.anzeige.removeSuffix(" PDF") }
 
     enum class Richtung { KAUF, VERKAUF }
@@ -63,15 +63,15 @@ object BrokerPdfImport {
         val gebuehr: Double,
         val datum: LocalDate,
         val waehrung: String = "EUR",
-        // Gebuehren, die das PDF in Fremdwaehrung nennt (Waehrung zu Betrag); gebuehr enthaelt nur die Euro-Posten.
+        // Fees the PDF states in foreign currency (currency to amount); gebuehr contains only the euro items.
         val gebuehrFremd: Map<String, Double> = emptyMap(),
-        // Einbehaltene Steuern in Euro (gezahlt positiv, erstattet negativ), nur wenn das PDF sie ausweist.
+        // Taxes withheld in euro (paid positive, refunded negative), only if the PDF states them.
         val steuer: Double = 0.0,
-        // Kurswert laut PDF in der Waehrung der Abrechnung (ohne Gebuehren), sonst null.
+        // Market value per the PDF in the currency of the confirmation (without fees), otherwise null.
         val brutto: Double? = null,
     )
 
-    // Extrahiert lesbaren Text aus einem PDF-Bytearray (uncompressed und FlateDecode-Streams).
+    // Extracts readable text from a PDF byte array (uncompressed and FlateDecode streams).
     fun extrahiereText(pdf: ByteArray): String {
         if (pdf.isEmpty()) return ""
         val roh = String(pdf, Charsets.ISO_8859_1)
@@ -81,7 +81,7 @@ object BrokerPdfImport {
         while (pos < pdf.size) {
             val streamIdx = findeToken(roh, "stream", pos)
             if (streamIdx < 0) break
-            // Nach "stream" folgt CRLF oder LF
+            // After "stream" follows CRLF or LF
             var start = streamIdx + 6
             if (start < pdf.size && pdf[start] == '\r'.code.toByte()) start++
             if (start < pdf.size && pdf[start] == '\n'.code.toByte()) start++
@@ -92,11 +92,11 @@ object BrokerPdfImport {
 
             val kopfStart = (streamIdx - 512).coerceAtLeast(0)
             val kopf = roh.substring(kopfStart, streamIdx)
-            // Nur das Woerterbuch dieses Stroms (hinter dem letzten "obj"), damit Filter des Vorgaengers nicht zaehlen
+            // Only the dictionary of this stream (after the last "obj"), so that filters of the predecessor do not count
             val eigenerKopf = kopf.substring((kopf.lastIndexOf(" obj").takeIf { it >= 0 } ?: 0))
             val istFlate = eigenerKopf.contains("/FlateDecode")
             val roheBytes = pdf.copyOfRange(start, ende)
-            // ASCII85 (z. B. ReportLab) steht vor Flate in der Filterliste und wird zuerst entpackt
+            // ASCII85 (e.g. ReportLab) comes before Flate in the filter list and is unpacked first
             val streamBytes = if (eigenerKopf.contains("/ASCII85Decode")) app.tryfolio.market.PdfText.ascii85(roheBytes) ?: roheBytes else roheBytes
             val entpackt = if (istFlate) entpackeFlate(streamBytes) ?: streamBytes else streamBytes
             val inhalt = String(entpackt, Charsets.ISO_8859_1)
@@ -106,7 +106,7 @@ object BrokerPdfImport {
             pos = endIdx + 9
         }
 
-        // Fallback fuer minimale/unkomprimierte PDFs ohne stream-Block oder direkt uebergebene Text-Streams
+        // Fallback for minimal/uncompressed PDFs without a stream block or directly passed text streams
         if (teile.isEmpty()) {
             val direkt = extrahiereTextAusContentStream(roh)
             if (direkt.isNotBlank()) teile += direkt
@@ -153,7 +153,7 @@ object BrokerPdfImport {
         }
     }
 
-    // Parst PDF-Textoperatoren (BT/ET, Tj, TJ, ', ", Td, TD, Tm, T*) aus einem Content-Stream.
+    // Parses PDF text operators (BT/ET, Tj, TJ, ', ", Td, TD, Tm, T*) from a content stream.
     internal fun extrahiereTextAusContentStream(stream: String): String {
         val sb = StringBuilder()
         var i = 0
@@ -187,7 +187,7 @@ object BrokerPdfImport {
                     i = next
                 }
                 c == '%' -> {
-                    // PDF-Kommentar bis Zeilenende
+                    // PDF comment up to end of line
                     while (i < n && stream[i] != '\n' && stream[i] != '\r') i++
                 }
                 c == '\'' || c == '"' -> {
@@ -219,8 +219,8 @@ object BrokerPdfImport {
                             zeilenToken.clear()
                         }
                         else -> {
-                            // Unbekannte Operatoren leeren keinen gesammelten Text fuer Tj/TJ,
-                            // sondern setzen nur bei Grafikoperatoren sauber ab.
+                            // Unknown operators do not clear collected text for Tj/TJ,
+                            // but only break cleanly at graphics operators.
                             if (zeilenToken.isNotEmpty()) flushSpace()
                         }
                     }
@@ -236,11 +236,11 @@ object BrokerPdfImport {
             .joinToString("\n")
     }
 
-    // Gesperrter Satz (Commerzbank): Buchstaben mit einem Leerzeichen, Woerter mit mehreren. Daraus wird normaler Text
-    // ("S A P   S E" -> "SAP SE"), damit Wortgrenzen das Zusammenfassen der Leerzeichen ueberstehen. Nur wenn jedes Wort
-    // so gesetzt ist und mindestens eines drei Buchstaben hat; normale Zeilen bleiben unberuehrt.
-    // Deutsche ISIN aus der WKN: "DE000" + WKN + Pruefziffer nach dem ISIN-Verfahren (Buchstaben als 10 bis 35, Luhn).
-    // 840400 (Allianz) -> DE0008404005, BASF11 -> DE000BASF111. null, wenn es keine gueltige WKN ist.
+    // Letter-spaced text (Commerzbank): letters with one space, words with several. This becomes normal text
+    // ("S A P   S E" -> "SAP SE"), so that word boundaries survive the collapsing of spaces. Only if every word
+    // is set this way and at least one has three letters; normal lines remain untouched.
+    // German ISIN from the WKN: "DE000" + WKN + check digit by the ISIN method (letters as 10 to 35, Luhn).
+    // 840400 (Allianz) -> DE0008404005, BASF11 -> DE000BASF111. null if it is not a valid WKN.
     fun isinAusWkn(wkn: String): String? {
         val w = wkn.trim().uppercase()
         if (w.length != 6 || !w.all { it in '0'..'9' || it in 'A'..'Z' }) return null
@@ -356,18 +356,18 @@ object BrokerPdfImport {
         return sb.toString() to i
     }
 
-    // Erkennt den Broker anhand typischer Merkmale im extrahierten PDF-Text. Die Reihenfolge ist wichtig:
-    // onvista nennt in der Fusszeile comdirect, Smartbroker und Scalable nennen Baader Bank.
-    // Interactive-Brokers-Belege zuerst: ihr Text enthaelt Woerter anderer Broker (zum Beispiel "ING" in Beschreibungen)
+    // Recognizes the broker by typical features in the extracted PDF text. The order matters:
+    // onvista names comdirect in the footer, Smartbroker and Scalable name Baader Bank.
+    // Interactive Brokers documents first: their text contains words of other brokers (for example "ING" in descriptions)
     fun erkenneBroker(text: String): Broker? =
         if (BrokerPdfFormate085.istIbkr(text)) Broker.INTERACTIVE_BROKERS else erkenneAlt(text) ?: BrokerPdfFormate085.erkenne(text)
 
-    // Die Erkennung der Fassungen bis 0.84; sie hat Vorrang, damit ein bisher gelesener Beleg gleich bleibt.
+    // The recognition of the versions up to 0.84; it takes precedence so that a previously read document stays the same.
     private fun erkenneAlt(text: String): Broker? {
         val low = text.lowercase()
         return when {
             "trade republic" in low -> Broker.TRADE_REPUBLIC
-            // ebase nennt in der Fusszeile die Commerzbank (Treuhandkonto); als Wort, weil "database" den Namen enthaelt
+            // ebase names Commerzbank in the footer (trust account); matched as a word because "database" contains the name
             PEAKS_WORT.containsMatchIn(low.replace(Regex("""\s+"""), " ")) -> Broker.PEAKS
             "fondsdepot bank" in low || "fondsdepotbank" in low -> Broker.FONDSDEPOT
             "dadat" in low -> Broker.DADAT
@@ -379,7 +379,7 @@ object BrokerPdfImport {
             "1822direkt" in low -> Broker.DIREKT1822
             "scalable capital" in low -> Broker.SCALABLE
             "onvista" in low -> Broker.ONVISTA
-            // Belege im Layout der DAB-Gruppe ohne Markennamen: onvista nennt in der Fusszeile comdirect
+            // Documents in the layout of the DAB group without brand names: onvista names comdirect in the footer
             "belegdruck=" in low && "gattungsbezeichnung" in low -> if ("comdirect" in low) Broker.ONVISTA else Broker.DAB
             "consorsbank" in low || "cortal consors" in low -> Broker.CONSORS
             "dab bnp" in low || "dab bank" in low || "directanlage" in low -> Broker.DAB
@@ -390,19 +390,19 @@ object BrokerPdfImport {
             "apobank" in low || "deutsche apotheker- und ärztebank" in low -> Broker.APOBANK
             "targobank" in low -> Broker.TARGOBANK
             TRADEGATE_WORT.containsMatchIn(low) -> Broker.TRADEGATE
-            // Banken im Layout "Wertpapier Abrechnung" der DKB, die sich beim Namen nennen
+            // Banks in the DKB layout "Wertpapier Abrechnung" that call themselves by name
             VOLKSBANK_WORT.containsMatchIn(low) && "nominale wertpapierbezeichnung" in low -> Broker.VOLKSBANK
-            // Postbank nutzt das Layout der DKB, nennt sich aber selbst; vor DKB pruefen
+            // Postbank uses the DKB layout but names itself; check before DKB
             "postbank" in low || "pbnkdeff" in low -> Broker.POSTBANK
             "deutsche kreditbank" in low || "dkb ag" in low || "byladem1001" in low || DKB_WORT.containsMatchIn(text) -> Broker.DKB
             "comdirect" in low -> Broker.COMDIRECT
             "baader bank" in low || "baaderbank" in low -> Broker.BAADER
-            // Commerzbank-Belege setzen Leerzeichen zwischen die Buchstaben; die Bank steht in der Fusszeile vieler fremder Belege
+            // Commerzbank documents put spaces between the letters; the bank appears in the footer of many other banks' documents
             COMMERZBANK_KOPF.containsMatchIn(low.filter { !it.isWhitespace() }) -> Broker.COMMERZBANK
             "ecetra" in low || "ectratww" in low || "erste bank" in low || ("ihr auftrag vom" in low && "auftragsnummer" in low && " stk" in low) -> Broker.ERSTE
-            // zuletzt, weil andere Belege die Deutsche Bank in der Fusszeile nennen koennen
+            // last, because other documents may name Deutsche Bank in the footer
             "deutsche bank privat- und gesch" in low || "abrechnung: kauf von wertpapieren" in low || "abrechnung: verkauf von wertpapieren" in low -> Broker.DEUTSCHE_BANK
-            // Layout "Wertpapier Abrechnung" der DKB ohne erkennbaren Namen (Volks- und Raiffeisenbanken, GLS, MLP und weitere): eigene Gruppe
+            // DKB layout "Wertpapier Abrechnung" without a recognizable name (Volks- und Raiffeisenbanken, GLS, MLP and others): a group of its own
             "nominale wertpapierbezeichnung" in low && Regex("""wertpapier\s*abrechnung""").containsMatchIn(low) -> Broker.VOLKSBANK
             else -> null
         }
@@ -424,28 +424,28 @@ object BrokerPdfImport {
         return parseText(text)
     }
 
-    // Liest eine Kauf- oder Verkaufsabrechnung. Zuerst das feste Layout des erkannten Brokers; nur wenn der Text weder ein
-    // bekanntes Layout noch ein erkennbares Nicht-Geschaeft (Dividende, Steuer, Kontoauszug) ist, greift die einfache
-    // Beschriftungssuche (Zeilen wie "Kurs: 10,00 EUR").
+    // Reads a buy or sell confirmation. First the fixed layout of the recognized broker; only if the text is neither a
+    // known layout nor a recognizable non-trade (dividend, tax, account statement) does the simple
+    // label search apply (lines such as "Kurs: 10,00 EUR").
     fun parseText(text: String): Abrechnung? {
         val broker = erkenneBroker(text) ?: return null
         val doc = BrokerPdfFormate.Doc(text)
         if (broker in BrokerPdfFormate085.NEUE_085) return BrokerPdfFormate085.lies(broker, doc)
         lesenTeil(broker, doc, text)?.let { return it }
         if (BrokerPdfFormate.istKeinGeschaeft(doc)) return null
-        // Neue Layouts ohne die einfache Beschriftungssuche: sie greift Kopfdaten statt Belegwerte auf
+        // New layouts without the simple label search: it picks up header data instead of document values
         if (broker == Broker.POSTBANK || broker == Broker.DEUTSCHE_BANK || broker == Broker.SBROKER || broker == Broker.DIREKT1822 || broker in BrokerPdfFormateWeitere.NEUE) return null
         return parseGenerisch(text, broker)
     }
 
-    // Ergebnis fuer Texte mit einer oder mehreren Abrechnungen: die sicher gelesenen und die Zahl der Belege, die der Text
-    // enthaelt, aber nicht sicher gelesen wurden (nicht im Ergebnis, nie geschaetzt).
+    // Result for texts with one or more confirmations: the reliably read ones and the number of documents the text
+    // contains but that were not read reliably (not in the result, never estimated).
     data class Gelesen(val abrechnungen: List<Abrechnung>, val nichtErkannt: Int)
 
-    // Liest alle Kauf- und Verkaufsabrechnungen eines Textes (Sammelabrechnungen, mehrere Seiten mit je einem Beleg, mehrere
-    // Papiere). Der Text wird an den Belegkoepfen des Brokers zerlegt und jeder Teil mit dem festen Layout gelesen, ohne die
-    // einfache Beschriftungssuche. Ein Teil, den das Layout nicht sicher liest, zaehlt als nicht erkannt. Enthaelt der Text
-    // hoechstens einen Beleg, gilt parseText wie bisher.
+    // Reads all buy and sell confirmations of a text (collective confirmations, several pages with one document each, several
+    // securities). The text is split at the broker's document headers and each part read with the fixed layout, without the
+    // simple label search. A part that the layout does not read reliably counts as not recognized. If the text contains
+    // at most one document, parseText applies as before.
     fun lesenAlle(text: String): Gelesen {
         val broker = erkenneBroker(text) ?: return Gelesen(emptyList(), 0)
         if (broker == Broker.INTERACTIVE_BROKERS) return BrokerPdfFormate085.ibkrAlle(BrokerPdfFormate.Doc(text))
@@ -455,9 +455,9 @@ object BrokerPdfImport {
         return Gelesen(gelesen.filterNotNull(), gelesen.count { it == null })
     }
 
-    // Ein Beleg: zuerst das feste Layout des erkannten Brokers (alte Regeln), nur bei null (nicht erkannt) die Layouts ab 0.85
-    // (Finanzen.net Zero, Traders Place, Smartbroker+). Nennt der Beleg sich selbst so, steht dessen Name im Ergebnis, auch wenn
-    // die alte Regel die Zahlen las (das Layout ist das der Baader Bank).
+    // One document: first the fixed layout of the recognized broker (old rules), only on null (not recognized) the layouts from 0.85
+    // (Finanzen.net Zero, Traders Place, Smartbroker+). If the document calls itself that, that name is in the result, even if
+    // the old rule read the numbers (the layout is that of Baader Bank).
     private fun lesenTeil(broker: Broker, doc: BrokerPdfFormate.Doc, text: String): Abrechnung? {
         val neu = BrokerPdfFormate085.erkenne(text)
         val alt = BrokerPdfFormate.lies(broker, doc)
@@ -472,8 +472,8 @@ object BrokerPdfImport {
         return if (text.isBlank()) Gelesen(emptyList(), 0) else lesenAlle(text)
     }
 
-    // Liest mehrere PDFs nacheinander und fuehrt die Abrechnungen zusammen. Dieselbe Datei zweimal (gleiche Bytes) zaehlt einmal.
-    // Eine Datei ohne einen einzigen Beleg zaehlt als ein nicht erkannter Beleg, sobald mehr als eine Datei gewaehlt ist.
+    // Reads several PDFs one after another and merges the confirmations. The same file twice (same bytes) counts once.
+    // A file without a single document counts as one unrecognized document as soon as more than one file is selected.
     fun lesenMehrere(pdfs: List<ByteArray>, lesen: (ByteArray) -> Gelesen = ::lesenAllePdf): Gelesen {
         val eindeutig = ArrayList<ByteArray>()
         for (p in pdfs) if (eindeutig.none { it.contentEquals(p) }) eindeutig.add(p)
@@ -524,9 +524,9 @@ object BrokerPdfImport {
     private val KAUF_SIGNAL = Regex("\\b(wertpapierabrechnung\\s+kauf|orderabrechnung\\s+kauf|wertpapierkauf|sparplanausführung|sparplan|kauf|buy)\\b")
     private const val KOPF_ZEILEN = 15
 
-    // Richtung aus den Signalwoerter des Textes. Stehen beide Richtungen im Text (Fusstexte nennen oft "Verkauf" oder "Kauf"),
-    // zaehlt nur der Kopf der Abrechnung (erste Zeilen). Sagt der Kopf nicht eindeutig eine Richtung, bleibt sie offen (null),
-    // dann meldet die Vorschau die Abrechnung als nicht erkannt.
+    // Direction from the signal words of the text. If both directions are in the text (footers often mention "Verkauf" or "Kauf"),
+    // only the header of the confirmation counts (first lines). If the header does not state a direction unambiguously, it stays open (null),
+    // then the preview reports the confirmation as not recognized.
     private fun findeRichtung(text: String): Richtung? {
         val low = text.lowercase()
         val verkauf = VERKAUF_SIGNAL.findAllSparsam(low).map { it.range.first }.toList()
@@ -600,7 +600,7 @@ object BrokerPdfImport {
         return null
     }
 
-    // Euro-Posten (oder ohne Waehrungsangabe) als Summe, Fremdwaehrungsposten je Waehrung getrennt.
+    // Euro items (or without a currency) as a sum, foreign currency items separately per currency.
     private fun findeGebuehr(text: String): Pair<Double, Map<String, Double>> {
         val muster = Regex(
             "(?:Fremdkostenzuschlag|Ordergeb(?:ue|ü)hr|Orderprovision|Provision|Transaktionskosten|Handelsplatzgeb(?:ue|ü)hr|Entgelt|Geb(?:ue|ü)hren|Courtage)\\s*[:\\s]*(EUR|USD|CHF|GBP)?\\s*-?$ZAHL_PATTERN\\s*(EUR|USD|CHF|GBP)?",
@@ -640,7 +640,7 @@ object BrokerPdfImport {
         val norm = when {
             ',' in s && '.' in s -> s.replace(".", "").replace(',', '.')
             ',' in s -> s.replace(',', '.')
-            // Nur Punkte in Dreiergruppen (1.000, 10.000, 1.234.567) sind Tausendertrenner, 0.5 und 12.25 bleiben Dezimalzahlen
+            // Only dots in groups of three (1.000, 10.000, 1.234.567) are thousands separators, 0.5 and 12.25 remain decimal numbers
             TAUSENDER_PUNKT.matches(s) -> s.replace(".", "")
             else -> s
         }
@@ -649,9 +649,9 @@ object BrokerPdfImport {
 
     private val TAUSENDER_PUNKT = Regex("[0-9]{1,3}(\\.[0-9]{3})+")
 
-    // Wandelt eine erkannte PDF-Abrechnung in eine Zeile fuer die bestehende Broker-Import-Vorschau um.
-    // Kurs und Gebuehren in Fremdwaehrung werden mit den uebergebenen Kursen (Einheiten je Euro) in Euro gerechnet.
-    // Fehlt der Kurs, bleiben die Betraege unveraendert, dann meldet fehlenderKurs die Zeile.
+    // Converts a recognized PDF confirmation into a row for the existing broker import preview.
+    // Price and fees in foreign currency are converted to euro with the given rates (units per euro).
+    // If the rate is missing, the amounts remain unchanged, then fehlenderKurs reports the row.
     fun zuZeile(a: Abrechnung, kurse: Map<String, Double> = emptyMap()): TradeRepublicImport.Zeile {
         val zeit = a.datum.atTime(12, 0).atZone(ZoneId.of("Europe/Berlin")).toInstant().toEpochMilli()
         val istKauf = a.richtung == Richtung.KAUF
@@ -677,7 +677,7 @@ object BrokerPdfImport {
         )
     }
 
-    // Wahr, wenn Kurs oder Gebuehr in einer Waehrung stehen, fuer die kein Wechselkurs vorliegt.
+    // True if price or fee are in a currency for which there is no exchange rate.
     fun fehlenderKurs(a: Abrechnung, kurse: Map<String, Double>): Boolean =
         inEuro(a.kurs, a.waehrung, kurse) == null || a.gebuehrFremd.any { inEuro(it.value, it.key, kurse) == null }
 

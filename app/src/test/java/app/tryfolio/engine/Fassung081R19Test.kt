@@ -5,14 +5,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 19: eine Zahl je Kennzahl (KGV der Spanne, 3700), Namen gleicher Firmen (3714), Texte beider Sprachen (3703, 3810).
+// round 19: one number per metric (P/E of the range, 3700), names of identical companies (3714), texts of both languages (3703, 3810).
 class Fassung081R19Test {
 
     @Test fun kgvDerSeiteGiltInnerhalbDerRundung() {
         assertEquals(39.25, Historie078.kgvDerSeite(39.5, 39.25)!!, 1e-9)
-        // weit weg: eigene Rechnung bleibt
+        // far off: own calculation stays
         assertEquals(20.0, Historie078.kgvDerSeite(20.0, 39.25)!!, 1e-9)
-        // ohne Wert der Seite
+        // without value of the page
         assertEquals(39.5, Historie078.kgvDerSeite(39.5, null)!!, 1e-9)
         assertEquals(39.5, Historie078.kgvDerSeite(39.5, -3.0)!!, 1e-9)
     }
@@ -25,7 +25,7 @@ class Fassung081R19Test {
         )
         val e = Komponenten.eindeutig(l)
         assertEquals(listOf("Alphabet (GOOGL)", "Alphabet (GOOG)", "Apple"), e.map { it.name })
-        // ohne Doppelte bleibt die Liste gleich
+        // without duplicates the list stays the same
         assertEquals(l.take(1) + l.drop(2), Komponenten.eindeutig(l.take(1) + l.drop(2)))
     }
 

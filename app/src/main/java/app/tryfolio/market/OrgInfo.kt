@@ -9,64 +9,64 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// [0.81] Wikipedia-Kurzfassung zu einem Kasten eines Organigramms (Tochterfirma, Person ohne Eintrag, Organ, Partei, Parlament,
-// Gericht, Behoerde). Abruf erst beim Antippen. Zuordnung:
-//  1. Mit Wikidata-Kennung (Tochterfirma aus GLEIF/Wikidata): Sitelink des Eintrags, die Kurzfassung muss denselben Eintrag nennen.
-//  2. Sonst Volltextsuche der Wikipedia (REST search/page) ueber den Namen; bei Institutionen mit dem Land. Ein Treffer zaehlt nur,
-//     wenn er eindeutig ist (Firma: gleicher Name ohne Rechtsform, Person: gleicher Name, Institution: Titel gleich Name plus Land
-//     oder nur das Land als Zusatz, sonst gleicher Titel mit Landesbezug in der Kurzbeschreibung) und die Kurzfassung ein Artikel ist
-//     (keine Begriffsklaerung). Personen und Institutionen mit Land muessen das Land in Beschreibung oder Anfang des Textes nennen.
-//  Lieber "kein Artikel gefunden" mit Suchlink als ein falscher Artikel.
-// Text unter CC BY-SA 4.0 (Autorenhinweis im Blatt), Bilder nur mit gepruefter freier Lizenz (NetzWiki.bildPruefen).
+// [0.81] Wikipedia summary for a box of an organization chart (subsidiary, person without an entry, body, party, parliament,
+// court, agency). Fetched only on tap. Matching:
+//  1. With Wikidata ID (subsidiary from GLEIF/Wikidata): sitelink of the entry, the summary must name the same entry.
+//  2. Otherwise Wikipedia full-text search (REST search/page) by name; for institutions with the country. A hit counts only
+//     if it is unambiguous (company: same name without legal form, person: same name, institution: title equals name plus country
+//     or only the country as addition, otherwise same title with a reference to the country in the short description) and the summary is
+//     an article (no disambiguation). Persons and institutions with a country must name the country in the description or the start of the text.
+//  Better "no article found" with a search link than a wrong article.
+// Text under CC BY-SA 4.0 (author notice in the sheet), images only with a checked free license (NetzWiki.bildPruefen).
 object OrgInfo {
-    // landA2: ISO alpha-2 des Landes (Landesadjektive aus LaenderAdjektive); firma: Firma einer Person ohne Kennung (Konzern)
+    // landA2: ISO alpha-2 of the country (country adjectives from LaenderAdjektive); firma: company of a person without ID (group)
     class Anfrage(
         val name: String, val art: InfoArt, val landDe: String = "", val landEn: String = "", val qid: String = "",
         val landA2: String = "", val firma: String = "",
-        // Halter aus SEC-Meldungen (Fonds, Verwalter, Tochter eines Konzerns): findet sich kein Artikel zum genauen Namen, zaehlt der
-        // Artikel der Marke dahinter ("Vanguard Capital Management" gleich "The Vanguard Group")
+        // Holders from SEC filings (funds, managers, subsidiary of a group): if no article is found for the exact name, the
+        // article of the brand behind it counts ("Vanguard Capital Management" equals "The Vanguard Group")
         val halter: Boolean = false,
     ) {
         fun land(sprache: String): String = if (sprache == "de") landDe.ifBlank { landEn } else landEn.ifBlank { landDe }
 
-        // Eintrag im Speicher des Geraets
+        // Entry in the device's storage
         fun schluessel(sprache: String): String = listOf(sprache, art.name, name, landDe, qid, landA2, firma).joinToString("|") + (if (halter) "|halter3" else "")
     }
 
     class Treffer(val titel: String, val schluessel: String, val beschreibung: String)
 
-    // Abruf misslungen (kein Netz, Wikipedia drosselt): wird nicht gespeichert
+    // Fetch failed (no network, Wikipedia throttles): not stored
     class Fehlschlag : Exception("Wikipedia nicht erreichbar")
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // ------------------------------------------------------------ Adressen
+    // ------------------------------------------------------------ Addresses
 
     fun suchAdresse(sprache: String, suche: String, enc: (String) -> String): String =
         "https://$sprache.wikipedia.org/w/rest.php/v1/search/page?q=${enc(suche)}&limit=5"
 
-    // Suche in der Wikipedia fuer den Fall ohne eindeutigen Artikel
+    // Search in Wikipedia for the case without an unambiguous article
     fun suchLink(sprache: String, suche: String, enc: (String) -> String): String =
         "https://$sprache.wikipedia.org/w/index.php?search=${enc(suche)}"
 
-    // [0.90] Parteinamen kommen mit Kuerzel in Klammern ("Christlich Demokratische Union (CDU)"): der Artikel traegt den Namen ohne Kuerzel
+    // [0.90] Party names come with an abbreviation in parentheses ("Christlich Demokratische Union (CDU)"): the article carries the name without it
     internal fun ohneKuerzel(name: String): String {
         val k = name.replace(Regex("\\s*\\([^()]{1,12}\\)\\s*$"), "").trim()
         return if (k.length >= 4 && ' ' in k) k else name
     }
 
-    // Suchtext fuer den Link: bei Institutionen mit Land
+    // Search text for the link: for institutions with country
     fun suchtext(a: Anfrage, sprache: String): String {
         val land = a.land(sprache)
         return if (a.art == InfoArt.INSTITUTION && land.isNotBlank() && !enthaeltLand(a.name, land)) "${a.name} $land" else a.name
     }
 
-    // Suchanfragen in der Reihenfolge des Versuchs: Institutionen zuerst mit Land ("Supreme Court Japan"), dann nur der Name
+    // Search queries in the order of attempts: institutions first with country ("Supreme Court Japan"), then only the name
     fun suchbegriffe(a: Anfrage, sprache: String): List<String> {
         val land = a.land(sprache)
-        // Person eines Konzerns ohne Kennung: zuerst Name und Firma, dann der Name
+        // Person of a group without ID: first name and company, then the name
         if (a.art == InfoArt.PERSON && a.firma.isNotBlank()) return listOf(a.name, "${a.name} ${a.firma}").distinct()
-        // Person: auch ohne einzelnen Buchstaben in der Mitte ("Donald J. Trump" gleich "Donald Trump")
+        // Person: also without a single letter in the middle ("Donald J. Trump" equals "Donald Trump")
         if (a.art == InfoArt.PERSON) return listOf(a.name, a.name.split(' ').filter { !(it.length <= 2 && it.endsWith('.')) }.joinToString(" ")).filter { it.isNotBlank() }.distinct()
         if (a.art == InfoArt.FIRMA && a.halter) return firmenVarianten(a.name)
         val kurz = if (a.art == InfoArt.INSTITUTION) ohneKuerzel(a.name) else a.name
@@ -74,15 +74,15 @@ object OrgInfo {
         return listOf("$kurz $land", kurz, a.name).distinct()
     }
 
-    // Zusaetze, die bei Fonds und Verwaltern nur die Gesellschaft innerhalb der Marke benennen ("Capital Management", "Fund Advisors", "Trust Co")
+    // Additions that for funds and managers only name the company within the brand ("Capital Management", "Fund Advisors", "Trust Co")
     private val BESCHREIBER = setOf(
         "capital", "management", "managers", "manager", "advisors", "advisers", "advisor", "adviser", "fund", "funds", "trust", "trustees", "global",
         "investors", "investor", "investment", "investments", "asset", "assets", "partners", "holdings", "holding", "group", "services",
         "financial", "securities", "associates", "institutional", "international", "company", "fiduciary", "wealth", "research", "counsel", "na",
     )
 
-    // Suchbegriffe fuer einen Halter: der Name, dann schrittweise ohne Rechtsform und ohne diese Zusaetze am Ende (hoechstens vier).
-    // Reine Zusaetze ("Global", "Capital") sind kein Begriff.
+    // Search terms for a holder: the name, then step by step without legal form and without these additions at the end (at most four).
+    // Pure additions ("Global", "Capital") are not a term.
     internal fun firmenVarianten(name: String): List<String> {
         val voll = name.trim()
         val t = voll.split(Regex("\\s+")).filter { it.isNotBlank() }.toMutableList()
@@ -97,7 +97,7 @@ object OrgInfo {
         return aus.filter { it.isNotBlank() }.take(4)
     }
 
-    // Beschreibt der Kurztext eines Treffers einen Vermoegensverwalter, eine Bank oder eine Finanzgesellschaft? (Wikipedia, Wikidata)
+    // Does the short text of a hit describe an asset manager, a bank or a financial company? (Wikipedia, Wikidata)
     internal fun finanzBeschreibung(beschreibung: String): Boolean {
         val t = woerter(beschreibung).joinToString(" ")
         return listOf(
@@ -106,14 +106,14 @@ object OrgInfo {
         ).any { it in t }
     }
 
-    // Marke hinter dem Namen: erster Treffer der Suche, dessen Titel mit demselben Wort beginnt und der eine Finanzgesellschaft ist
-    // (Begriffsklaerungen und Klammertitel nie). So gilt der Artikel zu "BlackRock" fuer "BlackRock Fund Advisors", aber nie "Geode" (Mineral).
+    // Brand behind the name: first hit of the search whose title starts with the same word and which is a financial company
+    // (never disambiguations or bracketed titles). So the article on "BlackRock" counts for "BlackRock Fund Advisors", but never "Geode" (mineral).
     fun markenTreffer(treffer: List<Treffer>, a: Anfrage): Treffer? {
         val erst = woerter(a.name).firstOrNull { it != "the" } ?: return null
         return treffer.firstOrNull { x -> '(' !in x.titel && woerter(x.titel).firstOrNull { it != "the" } == erst && finanzBeschreibung(x.beschreibung) }
     }
 
-    // Beschreibt der Artikel eine andere Gesellschaft als der Name (die Marke oder der Konzern dahinter)? Dann steht ein Hinweis im Blatt.
+    // Does the article describe a different company than the name (the brand or group behind it)? Then a note is shown in the sheet.
     fun andererName(name: String, titel: String): Boolean = titel.isNotBlank() && firmenKern(name) != firmenKern(titel)
 
     private fun enthaeltLand(name: String, land: String): Boolean {
@@ -122,18 +122,18 @@ object OrgInfo {
         return lw.isNotEmpty() && lw.all { it in nw }
     }
 
-    // ------------------------------------------------------------ Woerter
+    // ------------------------------------------------------------ Words
 
     private val STOPP = setOf("of", "the", "de", "der", "die", "das", "des", "du", "la", "le", "les", "el", "von", "van", "y", "and", "und", "for", "fur", "a", "an", "in", "im")
 
-    // Bestandteile von Laendernamen, die allein nichts belegen
+    // Parts of country names that prove nothing on their own
     private val GENERISCH = setOf(
         "republic", "republik", "federal", "bundes", "kingdom", "konigreich", "konigreichs", "united", "states", "state", "staaten", "vereinigte",
         "vereinigten", "vereinigtes", "islands", "island", "inseln", "democratic", "demokratische", "people", "peoples", "volks", "north", "south",
         "nord", "sud", "new", "neu", "great", "grosse", "arab", "emirates", "federation", "foderation",
     )
 
-    // Kurzformen, wenn der Name nur aus allgemeinen Teilen besteht
+    // Short forms when the name consists only of general parts
     private val ALIAS = mapOf(
         "united states" to listOf("us", "u s", "usa", "american", "america"),
         "vereinigte staaten" to listOf("us", "u s", "usa", "american", "america", "amerikanisch", "amerikanische"),
@@ -144,7 +144,7 @@ object OrgInfo {
     private val NICHT_WORT = Regex("[^\\p{L}\\p{N}]+")
     private val MARKEN = Regex("\\p{M}+")
 
-    // Kleinbuchstaben ohne Akzente, nur Buchstaben und Ziffern
+    // Lowercase without accents, only letters and digits
     internal fun woerter(s: String): List<String> =
         java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(MARKEN, "").lowercase().replace("&", " and ")
             .split(NICHT_WORT).filter { it.isNotEmpty() }
@@ -154,7 +154,7 @@ object OrgInfo {
         "ab", "as", "a", "s", "p", "oyj", "oy", "asa", "spa", "srl", "bv", "pty", "ltda", "sas", "sarl", "aps", "and",
     )
 
-    // Name der Firma ohne Rechtsform am Ende und ohne "The" davor ("Novo Nordisk A/S" gleich "Novo Nordisk"); mindestens ein Wort bleibt
+    // Name of the company without legal form at the end and without "The" in front ("Novo Nordisk A/S" equals "Novo Nordisk"); at least one word remains
     internal fun firmenKern(name: String): String {
         val w = woerter(name).toMutableList()
         while (w.size > 1 && w.last() in RECHTSFORM) w.removeAt(w.size - 1)
@@ -162,8 +162,8 @@ object OrgInfo {
         return w.joinToString(" ")
     }
 
-    // Nennt der Text das Land? Name in einer der beiden Sprachen, Landesadjektive und Bewohnernamen (LaenderAdjektive, "French",
-    // "deutsch", "Dutch") und die Kurzform "US"/"UK".
+    // Does the text name the country? Name in one of the two languages, country adjectives and demonyms (LaenderAdjektive, "French",
+    // "deutsch", "Dutch") and the short form "US"/"UK".
     internal fun erwaehnt(text: String, land: String, a2: String = "", landAnders: String = ""): Boolean {
         if (a2.isNotBlank()) {
             val tw = woerter(text)
@@ -172,14 +172,14 @@ object OrgInfo {
         return listOf(land, landAnders).filter { it.isNotBlank() }.any { erwaehntName(text, it) }
     }
 
-    // Name des Firma im Text (Kern ohne Rechtsform als zusammenhaengende Wortfolge)
+    // Name of the company in the text (core without legal form as a contiguous word sequence)
     internal fun firmaErwaehnt(text: String, firma: String): Boolean {
         val kern = firmenKern(firma)
         if (kern.isBlank()) return false
         return " $kern " in " " + woerter(text).joinToString(" ") + " "
     }
 
-    // Name des Landes im Text (auch als Wortanfang mit den ersten vier Buchstaben, kurze Namen ganz)
+    // Name of the country in the text (also as start of a word with the first four letters, short names in full)
     private fun erwaehntName(text: String, land: String): Boolean {
         val lw = woerter(land).filter { it !in STOPP }
         if (lw.isEmpty()) return false
@@ -191,9 +191,9 @@ object OrgInfo {
         return " $phrase " in flach || ALIAS[phrase]?.any { " $it " in flach } == true
     }
 
-    // ------------------------------------------------------------ Lesen und Auswahl
+    // ------------------------------------------------------------ Reading and selection
 
-    // Treffer der Suche; null bei unlesbarer Antwort
+    // Hits of the search; null for an unreadable response
     fun treffer(antwort: String): List<Treffer>? = runCatching {
         json.parseToJsonElement(antwort).jsonObject["pages"]!!.jsonArray.mapNotNull { p ->
             val o = p as? JsonObject ?: return@mapNotNull null
@@ -202,7 +202,7 @@ object OrgInfo {
         }
     }.getOrNull()
 
-    // Eindeutiger Treffer oder null
+    // Unambiguous hit or null
     fun waehle(treffer: List<Treffer>, a: Anfrage, sprache: String): Treffer? {
         val name = if (a.art == InfoArt.INSTITUTION) ohneKuerzel(a.name) else a.name
         val art = a.art
@@ -214,17 +214,17 @@ object OrgInfo {
                 val v = firmenKern(name)
                 if (v.isEmpty()) return null
                 val gleich = treffer.filter { firmenKern(it.titel) == v }
-                // Mehrere Titel mit gleichem Kern ("Apple", "Apple Inc."): nur wenn der Name selbst die Rechtsform nennt, zaehlt der genaue Titel
+                // Several titles with the same core ("Apple", "Apple Inc."): only if the name itself states the legal form does the exact title count
                 gleich.singleOrNull() ?: if (n.size > v.split(' ').size) gleich.firstOrNull { woerter(it.titel) == n } else null
             }
             InfoArt.PERSON -> treffer.filter { '(' !in it.titel && NetzWiki.personPasst(name, it.titel) }.singleOrNull()
             InfoArt.INSTITUTION -> {
                 val lw = woerter(land).filter { it !in STOPP }
-                // Landeswort: Name des Landes oder sein Adjektiv ("Deutscher Bundestag", "French Senate")
-                // Zweiter Fall: "Deutschlands" zum Land "Deutschland"
+                // Country word: name of the country or its adjective ("Deutscher Bundestag", "French Senate")
+                // Second case: "Deutschlands" for the country "Deutschland"
                 fun istLand(w: String) = w in lw || (w.endsWith("s") && w.dropLast(1) in lw) || LaenderAdjektive.passt(w, a.landA2)
                 val kern = n.filter { it !in STOPP && !istLand(it) }
-                // Titel = Name mit dem Land als Zusatz ("Supreme Court of Japan")
+                // Title = name with the country as addition ("Supreme Court of Japan")
                 if (lw.isNotEmpty() || a.landA2.isNotBlank()) {
                     val gleich = treffer.filter { x ->
                         val w = woerter(x.titel)
@@ -234,14 +234,14 @@ object OrgInfo {
                 }
                 treffer.filter { woerter(it.titel) == n }.singleOrNull()?.let { return it }
                 if (lw.isEmpty() && a.landA2.isBlank()) return null
-                // Titel enthaelt alle Woerter des Namens (anderer Zusatz), die Kurzbeschreibung nennt das Land
+                // Title contains all words of the name (different addition), the short description names the country
                 val rest = n.filter { it !in STOPP }
                 treffer.filter { x -> val w = woerter(x.titel); rest.all { it in w } && erwaehnt(x.beschreibung, land, a.landA2, a.landDe.ifBlank { a.landEn }) }.singleOrNull()
             }
         }
     }
 
-    // Kurzfassung eines Artikels; null bei Begriffsklaerung, zu kurzem Text oder unlesbarer Antwort
+    // Summary of an article; null for a disambiguation, too short text or unreadable response
     class Lesung(val qid: String, val beschreibung: String, val z: NetzWiki.Zusammenfassung)
 
     fun lesen(antwort: String, sprache: String): Lesung? = runCatching {
@@ -251,11 +251,11 @@ object OrgInfo {
         Lesung(q, o["description"]?.jsonPrimitive?.contentOrNull.orEmpty(), z)
     }.getOrNull()
 
-    // Passt der Artikel zum Kasten? Firmen und Kasten ohne Land: ja. Sonst nennt der Titel das Land, oder Beschreibung oder Anfang
-    // des Textes tun es.
+    // Does the article match the box? Companies and box without country: yes. Otherwise the title names the country, or the description
+    // or the start of the text does.
     fun bestaetigt(a: Anfrage, sprache: String, titel: String, beschreibung: String, auszug: String): Boolean {
         val text = beschreibung + " " + auszug.take(1000)
-        // Person eines Konzerns ohne Kennung: die Kurzfassung muss die Firma nennen
+        // Person of a group without ID: the summary must name the company
         if (a.art == InfoArt.PERSON && a.firma.isNotBlank()) return firmaErwaehnt(text, a.firma)
         val land = a.land(sprache)
         if (a.art == InfoArt.FIRMA || (land.isBlank() && a.landA2.isBlank())) return true
@@ -264,7 +264,7 @@ object OrgInfo {
         return erwaehnt(text.take(700), land, a.landA2, if (sprache == "de") a.landEn else a.landDe)
     }
 
-    // ------------------------------------------------------------ Profil
+    // ------------------------------------------------------------ Profile
 
     fun profil(l: Lesung, bild: NetzWiki.BildErgebnis): NetzWiki.Profil = NetzWiki.Profil(
         qid = l.qid, label = l.z.titel, beschreibung = l.beschreibung, sprache = l.z.sprache, titel = l.z.titel, artikel = l.z.seite,
@@ -272,8 +272,8 @@ object OrgInfo {
         bildLizenz = bild.lizenz?.lizenz.orEmpty(), bildLizenzUrl = bild.lizenz?.lizenzUrl.orEmpty(),
     )
 
-    // Ganzer Weg. null: kein eindeutiger Artikel. Ein Fehlschlag (kein Netz, Wikipedia gesperrt) wirft Fehlschlag.
-    // sperre: Wikipedia drosselt (kein weiterer Abruf).
+    // Whole path. null: no unambiguous article. A failure (no network, Wikipedia blocked) throws Fehlschlag.
+    // sperre: Wikipedia throttles (no further fetch).
     suspend fun laden(
         a: Anfrage, sprache: String, enc: (String) -> String, sperre: () -> Boolean, holen: suspend (String) -> String?,
     ): NetzWiki.Profil? {
@@ -287,8 +287,8 @@ object OrgInfo {
         suspend fun fertig(l: Lesung): NetzWiki.Profil =
             profil(l, NetzWiki.bildPruefen(l.z.bild, l.z.bildSeite, sperre, holen))
 
-        // [0.84] Treffer nur in der zweiten Sprache (die deutsche Suche nach "Vanguard" findet "The Vanguard Group" nicht): ueber die
-        // Wikidata-Kennung des Treffers der Artikel in der Sprache der App, wenn es ihn gibt
+        // [0.84] Hit only in the second language (the German search for "Vanguard" does not find "The Vanguard Group"): via the
+        // Wikidata ID of the hit the article in the app's language, if there is one
         suspend fun inAppSprache(l: Lesung, gefunden: String): Lesung {
             if (gefunden == reihe.first() || l.qid.isBlank()) return l
             val text = runCatching { hole(NetzWiki.eintragAdresse(listOf(l.qid), "sitelinks")) }.getOrNull() ?: return l
@@ -297,7 +297,7 @@ object OrgInfo {
             return erst?.takeIf { it.qid == l.qid } ?: l
         }
 
-        // 1. Wikidata-Kennung bekannt: Sitelinks des Eintrags
+        // 1. Wikidata ID known: sitelinks of the entry
         if (a.qid.isNotBlank()) {
             val text = hole(NetzWiki.eintragAdresse(listOf(a.qid), "sitelinks")) ?: throw Fehlschlag()
             val seiten = NetzWiki.eintrag(text, a.qid)?.seiten.orEmpty()
@@ -309,10 +309,10 @@ object OrgInfo {
             return null
         }
 
-        // 2. Suche ueber den Namen
+        // 2. Search by name
         for (l in reihe) {
             val gesehen = LinkedHashMap<String, List<Treffer>>()
-            // Keine Antwort ist ein Fehlschlag (wird nicht gespeichert), kein "kein eindeutiger Artikel" fuer sieben Tage
+            // No response is a failure (not stored), not a "no unambiguous article" for seven days
             suspend fun lies(t: Treffer): Lesung? {
                 val lesung = lesen(hole(NetzWiki.zusammenfassungAdresse(l, t.schluessel, enc)) ?: throw Fehlschlag(), l) ?: return null
                 return lesung.takeIf { bestaetigt(a, l, it.z.titel, it.beschreibung, it.z.auszug) }
@@ -324,7 +324,7 @@ object OrgInfo {
                 val t = waehle(liste, a, l) ?: continue
                 lies(t)?.let { return fertig(inAppSprache(it, l)) }
             }
-            // Halter ohne eigenen Artikel (Fonds, Verwalter): der Artikel der Marke, wenn es eine Finanzgesellschaft ist
+            // Holder without an article of its own (fund, manager): the brand's article, if it is a financial company
             if (a.art == InfoArt.FIRMA && a.halter) {
                 for (liste in gesehen.values) {
                     val t = markenTreffer(liste, a) ?: continue

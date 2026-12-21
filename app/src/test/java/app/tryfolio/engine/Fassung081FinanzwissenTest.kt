@@ -13,9 +13,9 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-// Fassung 0.81, Runde 5 des Finanzwissens: Kennzeichen "Deutschland" an Lektionen und Fehlerkatalog in beiden Sprachen,
-// Hinweis der US-Region zu Thema 9 Lektion 3, Adressteil mit Waehrung, dazu die Rechenfaelle der Web-App (Positionsgroesse,
-// Grenzsteuersatz, Regler, Waehrung, Suche) ueber rechner.test.mjs (ohne Node uebersprungen).
+// Version 0.81, round 5 of the financial knowledge: "Germany" marker on lessons and error catalog in both languages,
+// note of the US region on topic 9 lesson 3, address part with currency, plus the calculation cases of the web app (position size,
+// marginal tax rate, slider, currency, search) via rechner.test.mjs (skipped without Node).
 class Fassung081FinanzwissenTest {
 
     private fun datei(pfad: String): File = listOf(
@@ -33,7 +33,7 @@ class Fassung081FinanzwissenTest {
         assertEquals(206, de.size)
         assertEquals(de.map { it["id"]!!.jsonPrimitive.content }, en.map { it["id"]!!.jsonPrimitive.content })
         for (l in de + en) assertEquals("Kennzeichen fehlt an ${l["id"]}", "de", l["land"]?.jsonPrimitive?.content)
-        // Die Lektionen mit eigener US-Fassung haben dasselbe Kennzeichen an der deutschen Grundfassung
+        // the lessons with their own US version have the same marker on the German base version
         val us = datei("data/us/lektionen").listFiles()!!.map { it.name.removeSuffix(".json") }
         assertEquals(43, us.size)
         val ids = de.map { it["id"]!!.jsonPrimitive.content }.toSet()
@@ -41,7 +41,7 @@ class Fassung081FinanzwissenTest {
     }
 
     @Test fun gemeldeteLektionenSindGekennzeichnet() {
-        // Befunde 304 und 325 bis 339 (Thema, Lektion)
+        // findings 304 and 325 to 339 (topic, lesson)
         val gemeldet = listOf(
             "m01-l01", "m02-l01", "m04-l05", "m04-l08", "m06-l08", "m07-l04", "m08-l06", "m09-l03", "m05-l01", "m05-l06",
             "m11-l03", "m11-l08", "m12-l01", "m12-l07", "m14-l06", "m15-l10", "m15-l02", "m19-l02", "m20-l01", "m20-l10", "m13-l08",
@@ -62,7 +62,7 @@ class Fassung081FinanzwissenTest {
         val gesetzt = marken(de).count { it == "de" }
         assertTrue("zu wenige gekennzeichnet: $gesetzt", gesetzt >= 10)
         assertTrue(marken(de).all { it == null || it == "de" })
-        // Eintraege, deren Text die deutsche Einlagensicherung, den Abgeltungsteuer-Satz oder den Dispo nennt, tragen die Marke
+        // entries whose text names the German deposit insurance, the Abgeltungsteuer rate or the overdraft (Dispo) carry the marker
         for ((i, e) in de.withIndex()) {
             val text = e.jsonObject["text"]!!.jsonPrimitive.content + e.jsonObject["besser"]!!.jsonPrimitive.content
             if (Regex("Abgeltungsteuer|Finanzamt|Freistellungsauftrag|EStG|Einlagensicherung|EZB-Einlagesatz").containsMatchIn(text)) {
@@ -80,7 +80,7 @@ class Fassung081FinanzwissenTest {
             assertTrue(sprache, "PFIC" in text && "UCITS" in text)
             assertTrue(sprache, "—" !in text && "–" !in text)
         }
-        // Keine eigene US-Fassung: der Zaehler der angepassten Lektionen bleibt bei 43
+        // no own US version: the counter of adapted lessons stays at 43
         val lektionen = us["lektionen"]!!.jsonObject
         assertEquals(43, lektionen.size)
         assertTrue("m09-l03" !in lektionen)
@@ -91,7 +91,7 @@ class Fassung081FinanzwissenTest {
         assertEquals("region=us&waehrung=CHF&heim=USD", Regionen.wissenParameter("CHF", "US"))
         assertEquals("region=de&waehrung=EUR&heim=EUR", Regionen.wissenParameter("EUR", "DE"))
         assertEquals("region=ch&waehrung=USD&heim=CHF", Regionen.wissenParameter("USD", "CH"))
-        // Unbrauchbare Angabe: weglassen, die Web-App nimmt Euro
+        // unusable value: omit, the web app takes euro
         assertEquals("region=us&heim=USD", Regionen.wissenParameter("€", "US"))
         assertEquals("region=de&heim=EUR", Regionen.wissenParameter("", "DE"))
     }
@@ -100,7 +100,7 @@ class Fassung081FinanzwissenTest {
         runCatching { ProcessBuilder(it, "--version").redirectErrorStream(true).start().also { p -> p.inputStream.readBytes(); p.waitFor(20, TimeUnit.SECONDS) }.exitValue() == 0 }.getOrDefault(false)
     }
 
-    // Die Rechen- und Bedienfaelle dieser Fassung stehen in rechner.test.mjs mit dem Namensanfang "081"
+    // the calculation and operation cases of this version are in rechner.test.mjs with the name prefix "081"
     @Test fun webRechnerFaelle() {
         val knoten = node()
         assumeTrue("node nicht gefunden", knoten != null)

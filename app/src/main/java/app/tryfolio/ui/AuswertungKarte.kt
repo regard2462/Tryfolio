@@ -32,12 +32,12 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
-// So viele der meistgehandelten Werte bekommen Kurse; je 20 eine Sammelabfrage.
+// This many of the most traded securities get prices; one bulk query per 20.
 private const val AUSWERTUNG_WERTE = 60
 
-// Auswertung der Geschaefte einer Person: Kaeufe und Verkaeufe danach, Groesse und Haeufigkeit, auffaellige
-// Monate und Geschaefte vor grossen Kursbewegungen. Kurse: fuenf Jahre Tageskurse, bis zu 20 Werte je Abfrage,
-// dazu der S&P 500 als Vergleich.
+// Evaluation of a person's transactions: purchases and sales afterwards, size and frequency, conspicuous
+// months and transactions before large price moves. Prices: five years of daily prices, up to 20 securities per query,
+// plus the S&P 500 as comparison.
 @Composable
 fun AuswertungKarte(state: AppState, geschaefte: List<Kongress.Geschaeft>) {
     val signal = LocalSignal.current
@@ -73,13 +73,13 @@ fun AuswertungKarte(state: AppState, geschaefte: List<Kongress.Geschaeft>) {
     }
 }
 
-// Kaeufe und Verkaeufe danach als kleine Tabelle (Zeitraum, im Plus, besser als der Markt, Mitte),
-// Groesse und Haeufigkeit als Wertezeilen, Hinweise als Stichpunkte hinter „Mehr“.
+// Purchases and sales afterwards as a small table (period, in profit, better than the market, median),
+// size and frequency as value rows, notes as bullet points behind „Mehr“.
 @Composable
 private fun AuswertungInhalt(e: Auswertung.Ergebnis, signal: Signal) {
     Column(Modifier.fillMaxWidth()) {
         fun pct(teil: Int, ganz: Int) = Fmt.pct(if (ganz > 0) teil * 100.0 / ganz else 0.0, 0)
-        // Ohne Vergleichswert des Marktes (Kurse des S&P 500 fehlen, Median genau null) steht ein Strich statt einer Quote, die nur die erste Spalte wiederholt
+        // Without a comparison value of the market (S&P 500 prices missing, median exactly zero) a dash is shown instead of a rate that only repeats the first column
         fun marktPct(h: Auswertung.Horizont) = if (h.medianMarkt == null || h.medianMarkt == 0.0) "–" else pct(h.gegenMarkt, h.anzahl)
 
         if (e.kaeufe.isNotEmpty()) {
@@ -104,13 +104,13 @@ private fun AuswertungInhalt(e: Auswertung.Ergebnis, signal: Signal) {
         KeyValueRow(S.awPerMonth, Fmt.num(f.proMonat, 1))
         KeyValueRow(S.awTypical, Fmt.dollarKompakt(f.medianBetrag))
         KeyValueRow(S.awBuyShare, Fmt.pct(f.kaufAnteil * 100, 0), hint = app.tryfolio.i18n.Runde9aTexte.t("aw.anteilVon", Fmt.num(f.geschaefte.toDouble(), 0)))
-        // Kauf gegen Verkauf als Zwei-Farben-Balken
+        // Buy against sell as a two-colour bar
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(6.dp).clip(RoundedCornerShape(3.dp))) {
             val kauf = f.kaufAnteil.toFloat().coerceIn(0f, 1f)
             if (kauf > 0f) Box(Modifier.weight(kauf).fillMaxHeight().background(signal.up))
             if (kauf < 1f) Box(Modifier.weight(1f - kauf).fillMaxHeight().background(signal.down))
         }
-        // Stärkster Monat und große Geschäfte als eine Zeile
+        // Strongest month and large transactions as one line
         PunktZeile(
             S.awHaeufTeile(f.staerksterMonat?.let { Fmt.monthYear(it) }, Fmt.num(f.staerksterAnzahl.toDouble(), 0), Fmt.num(f.ueberMillion.toDouble(), 0)),
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -136,7 +136,7 @@ private fun Unterkopf(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 4.dp))
 }
 
-// Zeile der kleinen Tabelle: erste Spalte breiter, die Zahlen rechtsbuendig; die letzte Spalte in der Farbe der Richtung.
+// Row of the small table: first column wider, the numbers right-aligned; the last column in the colour of the direction.
 @Composable
 private fun TabellenZeile(zellen: List<String>, kopf: Boolean = false, farbe: androidx.compose.ui.graphics.Color? = null) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant

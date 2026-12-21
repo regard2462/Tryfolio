@@ -4,11 +4,11 @@ import app.tryfolio.data.Position
 import app.tryfolio.data.Valuation
 import app.tryfolio.data.ValuedPosition
 
-// Eigenes Testdepot des Crash-Tests: je Wert ein Betrag in Euro, getrennt vom echten Depot.
+// Own test portfolio of the crash test: per security an amount in euros, separate from the real portfolio.
 object Testdepot {
     data class Eintrag(val symbol: String, val name: String, val betrag: Double)
 
-    // Eine Zeile je Wert: Symbol, Betrag und Name durch Tabulator getrennt.
+    // One line per security: symbol, amount and name separated by tab.
     fun speichern(eintraege: List<Eintrag>): String =
         eintraege.filter { it.symbol.isNotBlank() && it.betrag.isFinite() && it.betrag > 0 }
             .joinToString("\n") { it.symbol.clean() + "\t" + it.betrag.toString() + "\t" + it.name.clean() }
@@ -22,14 +22,14 @@ object Testdepot {
             if (symbol.isEmpty()) null else Eintrag(symbol, teile.getOrNull(2)?.trim().orEmpty().ifEmpty { symbol }, betrag)
         }.distinctBy { it.symbol }
 
-    // Startpunkt aus dem echten Depot: Wert je Basiswert in Euro, Derivate bleiben draussen.
+    // Starting point from the real portfolio: value per underlying in euros, derivatives stay out.
     fun ausDepot(positionen: List<ValuedPosition>): List<Eintrag> =
         positionen.filter { it.position.derivative == null && it.value > 0 }
             .groupBy { it.position.symbol }
             .map { (symbol, liste) -> Eintrag(symbol, liste.first().position.name, runden(liste.sumOf { it.value })) }
             .sortedByDescending { it.betrag }
 
-    // Betrag als Wert der Position (Stueck = Euro, Kurs 1), damit die Krisenrechnung dieselbe bleibt.
+    // Amount as value of the position (units = euros, price 1), so that the crisis calculation stays the same.
     fun bewertung(eintraege: List<Eintrag>): Valuation {
         val positionen = eintraege.filter { it.betrag > 0 }.map { e ->
             ValuedPosition(

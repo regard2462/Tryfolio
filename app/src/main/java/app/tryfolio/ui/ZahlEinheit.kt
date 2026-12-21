@@ -1,8 +1,8 @@
 package app.tryfolio.ui
 
-// Zahl und Einheit bleiben beim Umbrechen zusammen: Das Leerzeichen zwischen einer Ziffer und der folgenden Einheit
-// („14 %“, „5 Jahre“, „2 Mrd.“, „3 x“) wird zum geschuetzten Leerzeichen (U+00A0). Alles andere bleibt unveraendert,
-// auch Woerter wie „bis“ und Vorzeichen. Die Textlaenge aendert sich nicht.
+// Number and unit stay together when wrapping: the space between a digit and the following unit
+// („14 %“, „5 Jahre“, „2 Mrd.“, „3 x“) becomes a non-breaking space (U+00A0). Everything else stays unchanged,
+// also words like „bis“ and signs. The text length does not change.
 internal object ZahlEinheit {
     private val EINHEIT = Regex(
         "(?<=[0-9]) (?=(?:%|‰|[\$€£¥]|CHF|Fr\\.|[x×]|Mio\\.|Mrd\\.|Bio\\.|Tsd\\.|bps?|bn|" +

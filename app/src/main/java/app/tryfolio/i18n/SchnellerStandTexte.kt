@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zum gespeicherten Stand einer Wertpapierseite (0.81). Ein Schluessel je Text; der Test vergleicht beide Sprachen.
+// Texts on the saved state of a security page (0.81). One key per text; the test compares both languages.
 internal object SchnellerStandTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -16,7 +16,7 @@ internal object SchnellerStandTexte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Hinter „Stand 14:05“ am Kurs und am Chart, solange der gespeicherte Stand noch angezeigt wird und der neue unterwegs ist
+        // After „Stand 14:05“ at the price and the chart, as long as the saved state is still shown and the new one is on its way
         "laedt" to "wird aktualisiert",
     )
 

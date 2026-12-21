@@ -13,14 +13,14 @@ import app.tryfolio.engine.Tagesrueckblick
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
-// Erstellt den Tagesrueckblick zur gewaehlten Uhrzeit auch bei geschlossener App und meldet ihn; ohne Netz
-// wartet der Auftrag, bis das Geraet online ist. Verpasstes holt die Pruefung mit den Nachrichten (NewsPruefung) nach.
+// Creates the daily review at the chosen time even with the app closed and reports it; without network
+// the job waits until the device is online. Missed ones are caught up by the check with the news (NewsPruefung).
 class RueckblickPlanung(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()
         runCatching { app.container.state.rueckblickPruefen() }
-        // Naechste Ausfuehrung planen; der laufende Auftrag bricht sich nicht selbst ab
+        // Schedule the next execution; the running job does not cancel itself
         val s = runCatching { app.container.settings.flow.first() }.getOrNull()
         if (s != null && s.tagesrueckblick) einreihen(applicationContext, s.rueckblickMinute, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()
@@ -29,8 +29,8 @@ class RueckblickPlanung(context: Context, params: WorkerParameters) : CoroutineW
     companion object {
         private const val NAME = "rueckblick-uhrzeit"
 
-        // Planen; aus heisst: Auftrag loeschen. ersetzen nur bei einer Aenderung, beim Start bleibt ein geplanter
-        // (oder gerade laufender) Auftrag stehen.
+        // Schedule; aus means: delete the job. ersetzen only on a change, at startup a scheduled
+        // (or currently running) job stays.
         fun planen(context: Context, an: Boolean, ab: Int, ersetzen: Boolean = true) {
             if (an) einreihen(context, ab, if (ersetzen) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP)
             else WorkManager.getInstance(context).cancelUniqueWork(NAME)

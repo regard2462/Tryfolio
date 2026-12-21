@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.86: Monatskuerzel im Datumsfeld der Ereignisse, ohne Bild (das Bild zeigt Fassung0112EreignisseDatumBildTest).
+// 0.86: month abbreviations in the date field of the events, without image (the image is shown by Fassung0112EreignisseDatumBildTest).
 class Fassung0112EreignisseDatumTest {
 
     @Test fun deutscheKuerzel() {

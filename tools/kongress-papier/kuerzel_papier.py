@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Art des Wertpapiers (t) und Boersenkuerzel (k) fuer die Namen der Papiermeldungen.
-Reihenfolge: Kuerzel im Namen selbst („- HACK“, „(GEV)“), Basiswert bei Optionen („CALL/JNJ ...“), von Hand
-gepruefte Namen (kuerzel-hand.json), vorhandene Zuordnungen (gleicher bereinigter Name, dann gleicher Namenskern),
-zuletzt die strenge Yahoo-Suche (suchen.py, eigener Zwischenspeicher). Anleihen, Vorzugsaktien, Hybridpapiere und
-strukturierte Produkte („LINKED TO ...“) bekommen kein Kuerzel.
-Schritt 1: python -I kuerzel_papier.py vorbereiten <namen-liste.json> <zuordnung.json> <namen-hand.json> <offen.json>
-           (schreibt die offenen Namen fuer suchen.py)
-Schritt 2: python -I suchen.py <offen.json> <suche-cache.json> <suche.json>
-Schritt 3: python -I kuerzel_papier.py zusammen <namen-liste.json> <zuordnung.json> <namen-hand.json> <suche.json>
+"""Type of security (t) and ticker symbol (k) for the names of the paper filings.
+Order: ticker in the name itself („- HACK“, „(GEV)“), underlying for options („CALL/JNJ ...“), names checked by
+hand (kuerzel-hand.json), existing mappings (same cleaned name, then same name core),
+finally the strict Yahoo search (suchen.py, own cache). Bonds, preferred stocks, hybrid securities and
+structured products („LINKED TO ...“) get no ticker.
+Step 1: python -I kuerzel_papier.py vorbereiten <namen-liste.json> <zuordnung.json> <namen-hand.json> <offen.json>
+           (writes the open names for suchen.py)
+Step 2: python -I suchen.py <offen.json> <suche-cache.json> <suche.json>
+Step 3: python -I kuerzel_papier.py zusammen <namen-liste.json> <zuordnung.json> <namen-hand.json> <suche.json>
            <ziel.json>"""
 import collections
 import json
@@ -29,9 +29,9 @@ STRUKTUR = re.compile(r"\bLINKED\s+TO\b|\bLINKED\b|\bSTRUCTURED\b|\bAUTOCALL|\bB
                       r"\b[LU]I?N[KE?]\S{0,2}\s+TO\b|"
                       r"\bTO\s+(S&P|SAP)\s*500\b|\b[LU]I?NKE\S*\s+(S&P|SAP)\b", re.I)
 INDEX_PAPIER = re.compile(r"[LU]\W?I?N\S{0,3}TO\b|\b(500|SOO|SO|SOD|SAP|S&P|IS&P)\s+INDEX\b", re.I)
-# Tausch einer Aktie gegen Fondsanteile: das Geschaeft betrifft die Aktie vor „EXCHANGED FOR“
+# Exchange of a stock for fund shares: the transaction concerns the stock before „EXCHANGED FOR“
 TAUSCH_GEGEN = re.compile(r"^(.*?)\s+EX\S{0,3}ANGED\s+FOR\b", re.I)
-# Zinstermine der Kommunalanleihen am Namensende (JJ Januar/Juli, FA Februar/August, MS, AO, MN, JD)
+# Interest dates of municipal bonds at the end of the name (JJ January/July, FA February/August, MS, AO, MN, JD)
 ZINSTERMIN = re.compile(r"(\d{1,2}/\d{2}/\d{2,4}|%).*\b(JJ|FA|MS|AO|MN|JD)\s*$")
 VORZUG = re.compile(r"\bHYBR(ID\b|\S{0,2}\s)|\bPERPETUAL\b|\bPERP\b|\bPFD\b|\bPREFERRED\b|\bPREF\b|\bDEP\s*SHS?\b|"
                     r"\bDEPOSITARY\s+SH", re.I)
@@ -43,14 +43,14 @@ KOMMUNAL = re.compile(r"\bBE\W?[IRJN]\S{0,3}(?=[\s,.]|$)|\bINDE?PT\s+SCH|\bG\.?O
                       r"\bGEN\s+FUND\b|\bIMPT\b|\bUTIL\s+DIST|\bPUB\s+FIN|\bFIN\s+AUTH|\bHSG\b|\bSPL\s+TAX\b|"
                       r"\bCMNTY\b|\bISD\b|\bUSD\b\s*#|\bCITY\s+OF\b|\bCONVENTION\b|\bSTGO\b|\bAREA\s+SCH|\bREVS\b|"
                       r"\bDIST\b|\bSD\s+NO\b", re.I)
-# eindeutige Merkmale, die auch neben CORP oder INC gelten (Krankenhaus- und Foerdergesellschaften der Kommunen)
+# unambiguous features that also apply next to CORP or INC (hospital and development corporations of municipalities)
 KOMMUNAL_STARK = re.compile(r"\bCNTY\b|\bFIN\s+AUTH\b|\bHOSP\s+REV\b|\bFACS\s+CORP\s+REV\b|\bREVS?\b.*\bBDS\b", re.I)
-# Bundesstaat ausgeschrieben oder alt abgekuerzt, dazu ein Anleihemerkmal (OSWEGO ILL BDS, SAN ANTONIO TEX TAX NTS)
+# State spelled out or in the old abbreviation, plus a bond feature (OSWEGO ILL BDS, SAN ANTONIO TEX TAX NTS)
 STAATSNAME = re.compile(r"\b(TEX|OHIO|COLO|MASS|MICH|MINN|CALIF|FLA|ILL|IOWA|WIS|ARIZ|CONN|KANS|NEB|OKLA|TENN|HAWAII|"
                         r"ALASKA|FLORIDA|KENTUCKY|TEXAS|LOUISIANA|MARYLAND|COLUMBIA|INDIANA|UTAH|ORE|WASH)", re.I)
 ANLEIHE_MERKMAL = re.compile(r"\b(BDS|DB|GO|NTS|REV|ROI)\b|%|\d{1,2}/\d{1,2}/\d{2,4}", re.I)
-# Kommunalanleihe als „Stadt Bundesstaat …“ (ATLANTA GA, TULPEHOCKEN PA AREA SCH); NC fehlt, weil die OCR „INC“ oft
-# als „NC“ liest, CO, DE, IN, ME, NV und OR sind auch gewoehnliche Woerter in Firmennamen
+# Municipal bond as „city state …“ (ATLANTA GA, TULPEHOCKEN PA AREA SCH); NC is missing because the OCR often reads „INC“
+# as „NC“, CO, DE, IN, ME, NV and OR are also ordinary words in company names
 STAATEN = ("AL AK AZ AR CA CT FL GA HI ID IL IA KS KY LA MD MA MI MN MS MO MT NE NH NJ NM NY ND OH OK PA RI SC SD TN TX "
            "UT VT VA WA WV WI WY").split()
 STADT_STAAT = re.compile(r"^[A-Z][A-Z.' ]*?\s(" + "|".join(STAATEN) + r")(\s|$)")
@@ -66,7 +66,7 @@ IM_NAMEN = [re.compile(r"\(([A-Z]{1,5}(?:\.[A-Z])?)\)\s*$"), re.compile(r"\s-\s*
             re.compile(r"[a-z]\s*-\s*([A-Z]{2,5})\s*$"), re.compile(r"\bYr-\s*([A-Z]{2,5})\s*$", re.I)]
 
 
-# Zusaetze der Maklerbezeichnungen, die nicht zum Firmennamen gehoeren
+# Suffixes of the broker labels that do not belong to the company name
 FUELL = {"CMN", "AVIN", "COM", "COMMON", "STOCK", "SHS", "SH", "CL", "CLASS", "DELAWARE", "DEL", "REG", "NEW", "ORD",
          "ADR", "ADS", "SPONSORED", "SPON", "VOTING", "NV", "EXCHANGED", "FOR", "ISIN"}
 
@@ -75,7 +75,7 @@ HAND_NORM = {}
 
 
 def norm(n):
-    """Suchname: Grossbuchstaben ohne Satzzeichen, ohne Maklerzusaetze (CMN, CLASS A, (DELAWARE), USD0.01 ...)."""
+    """Search name: capital letters without punctuation, without broker suffixes (CMN, CLASS A, (DELAWARE), USD0.01 ...)."""
     n = (n or "").upper().replace("&", " AND ")
     n = re.sub(r"\b(USD|EUR|GBP|CHF)\s?[\dOI][\dOI.]*", " ", n)
     n = re.sub(r"(INC|CORP|CO)(CMN|COM)\b", r"\1", n)
@@ -96,13 +96,13 @@ def kern(n):
 
 
 def art(name):
-    """Typ aus dem Namen: OP (Option), OT (strukturiert, Vorzug, Hybrid), MB (Kommunalanleihe), EF (Fonds, ETF),
-    GS (Staatsanleihe), CS (Unternehmensanleihe), sonst ST."""
+    """Type from the name: OP (option), OT (structured, preferred, hybrid), MB (municipal bond), EF (fund, ETF),
+    GS (government bond), CS (corporate bond), otherwise ST."""
     if OPTION.search(name):
         return "OP"
     if STRUKTUR.search(name) or VORZUG.search(name):
         return "OT"
-    # an den S&P 500 gebundene Bankpapiere mit verlesenem „LINKED TO“ („UNKEDTO SOO INDEX“), keine Indexfonds
+    # bank securities linked to the S&P 500 with misread „LINKED TO“ („UNKEDTO SOO INDEX“), not index funds
     if INDEX_PAPIER.search(name) and not re.search(r"\b(FUNDS?|FDS|FD|ETF|ADMIRAL|VANGUARD|SPDR|ISHARES)\b", name, re.I):
         return "OT"
     if re.search(r"\b(ETF|SPDR|ISHARES|PROSHARES|VANGUARD|INVESCO|FDS)\b", name, re.I):
@@ -116,7 +116,7 @@ def art(name):
     gross = name.upper()
     w = gross.split()
     m = STADT_STAAT.search(gross)
-    # Unternehmensanleihen der Maklertabellen enden auf die Waehrung („AEP TEXAS 4.7% 05/15/2032 USD“)
+    # Corporate bonds of the broker tables end with the currency („AEP TEXAS 4.7% 05/15/2032 USD“)
     firma = FIRMA.search(gross) or re.search(r"\b(USD|USO|N\.V\.)\s*$|\bN\.V\.", gross)
     if m and not firma and len(w) <= 8 and (any(x == m.group(1) for x in w[1:3]) or (
             any(x == m.group(1) for x in w[3:4]) and ANLEIHE_MERKMAL.search(gross))):
@@ -137,7 +137,7 @@ def art(name):
 KEIN_KUERZEL = {"II", "III", "IV", "VI", "VII", "LP", "LLC", "ETF", "INC", "CO", "NA", "ADR", "SHS", "USD", "PLC", "NV",
                 "SA", "AG", "SE", "LTD", "TR", "FD", "FDS", "BE", "GO", "RV", "CMN", "COM", "CL", "THE", "CLASS",
                 "CORP", "NEW", "DEL", "ORD", "REIT", "SPON", "UNIT", "UNITS", "STOCK", "FUND", "INDEX", "AVIN",
-                # Lesarten von CMN, PLC und INC
+                # Readings of CMN, PLC and INC
                 "CNN", "CMM", "CWN", "CW", "CM", "AQN", "PCC", "PTC", "NC"}
 
 
@@ -149,15 +149,15 @@ def kuerzel_im_namen(name):
         m = rx.search(name.strip())
         if m and m.group(1).upper() not in KEIN_KUERZEL:
             return m.group(1).upper()
-    # Formular in gemischter Schreibweise mit dem Kuerzel als letztem Wort in Grossbuchstaben („Global X Uranium URA“)
-    # (nur bei Namen, die wirklich klein geschrieben sind: einzelne Kleinbuchstaben sind meist Lesefehler)
+    # Form in mixed case with the ticker as the last word in capitals („Global X Uranium URA“)
+    # (only for names that really are written in lowercase: single lowercase letters are mostly reading errors)
     w = name.strip().split()
     buchst = [ch for ch in " ".join(w[:-1]) if ch.isalpha()]
     klein = sum(ch.islower() for ch in buchst) / len(buchst) if buchst else 0.0
     if len(w) >= 3 and klein >= 0.3 and re.fullmatch(r"[A-Z]{2,5}", w[-1]) \
             and w[-1] not in KEIN_KUERZEL and (not re.fullmatch(r"[A-Z]{2,5}", w[-2]) or w[-2] == "ETF"):
         return w[-1]
-    # boersengehandelte Fonds in Grossbuchstaben mit dem Kuerzel am Ende („SPDR SER TR 500 ETF SPYG“)
+    # exchange-traded funds in capitals with the ticker at the end („SPDR SER TR 500 ETF SPYG“)
     if len(w) >= 3 and re.search(r"\b(ETF|SPDR|ISHARES)\b", name, re.I) and re.fullmatch(r"[A-Z]{3,5}", w[-1]) \
             and w[-1] not in KEIN_KUERZEL and w[-1] not in ("SPDR", "ETF", "INSTL", "TRUST", "SHARES", "MSCI"):
         return w[-1]
@@ -206,15 +206,15 @@ def woerter(n):
 
 
 KLASSE = re.compile(r"\bCL(?:ASS)?[\s.\-]*([ABC])\b", re.I)
-# Woerter, die auf ein Papier des Emittenten statt auf die Aktie deuten
+# Words that point to a security of the issuer rather than the stock
 EMITTENT = {"FINANCE", "CREDIT", "NOTE", "NOTES", "BOND", "BONDS", "DEB", "MTN", "SENIOR", "CONVENTION", "PREF"}
 
 
 def praefix_ergaenzen(aus):
-    """Aktien ohne Kuerzel, deren erste zwei Woerter (je mindestens drei Zeichen) genau mit denen eines sicher
-    zugeordneten Aktiennamens uebereinstimmen („WALT DISNEY MPANY (THE)“ wie „WALT DISNEY COMPANY (THE)“), bekommen
-    dessen Kuerzel, wenn alle so beginnenden Namen dasselbe Kuerzel haben und keine abweichende Aktienklasse
-    genannt ist. Verstuemmelte Rechtsform-Zusaetze am Ende sind der haeufigste Grund, warum der Name sonst offen bleibt."""
+    """Stocks without ticker whose first two words (at least three characters each) match exactly those of a reliably
+    mapped stock name („WALT DISNEY MPANY (THE)“ like „WALT DISNEY COMPANY (THE)“) get
+    its ticker if all names beginning this way have the same ticker and no differing share class
+    is named. Mangled legal form suffixes at the end are the most frequent reason why the name otherwise remains open."""
     gruppe = collections.defaultdict(lambda: collections.defaultdict(set))
     for n, v in aus.items():
         if v["k"] and v["t"] == "ST" and v["quelle"] in ("hand", "zuordnung", "zuordnung-kern", "yahoo-suche"):
@@ -239,22 +239,22 @@ def praefix_ergaenzen(aus):
 
 
 def basisname(name, hand):
-    """Name, nach dem Art und Kuerzel bestimmt werden: bei „X EXCHANGED FOR Y“ das hingegebene Papier X."""
+    """Name by which type and ticker are determined: for „X EXCHANGED FOR Y“ the surrendered security X."""
     if name in hand:
         return name
     m = TAUSCH_GEGEN.search(name)
     return m.group(1).strip() if m and m.group(1).strip() else name
 
 
-# Aktien mit mehreren Gattungen: Kuerzel je genannter Klasse
+# Stocks with several classes: ticker per named class
 FAMILIEN = [{"A": "GOOGL", "C": "GOOG"}, {"A": "NWSA", "B": "NWS"}, {"A": "FOXA", "B": "FOX"},
             {"A": "BRK-A", "B": "BRK-B"}, {"A": "BF-A", "B": "BF-B"}]
 KLASSE_GENANNT = re.compile(r"\bCL(?:ASS)?[\s.\-]*([ABC])\b", re.I)
 
 
 def klasse_angleichen(aus):
-    """Nennt der Name eine Aktienklasse (CLASS C, CL A, „ALPHABET INC. CMN C“), bekommt er das Kuerzel dieser
-    Klasse, auch wenn die Zuordnung ueber einen Namen ohne Klasse kam."""
+    """If the name names a share class (CLASS C, CL A, „ALPHABET INC. CMN C“), it gets the ticker of that
+    class, even if the mapping came via a name without class."""
     for n, v in aus.items():
         if not v["k"] or v["t"] != "ST":
             continue
@@ -302,7 +302,7 @@ def main():
                 k, q = tr["k"], "yahoo-suche"
         if t == "ST" and k and q == "yahoo-suche" and FONDS.search(n):
             t = "EF"
-        # nicht boersennotierte Beteiligungen (Partnerships, Privatfonds) ohne Kuerzel
+        # unlisted holdings (partnerships, private funds) without ticker
         if not k and t in ("ST", "EF") and PRIVAT.search(name):
             t = "OT"
         aus[name] = {"k": k, "t": t, "quelle": q or "ohne"}

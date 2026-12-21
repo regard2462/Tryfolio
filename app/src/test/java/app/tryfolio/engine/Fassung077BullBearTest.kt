@@ -7,8 +7,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Waage [0.77]: erwarteter Gewinnanstieg aus KGV und erwartetem KGV (Kennzahl GEWINNE_STEIGEN, auch bei hohem KGV
-// heute) und schwere Warnzeichen aus den 8-K-Meldungen.
+// Scale [0.77]: expected earnings increase from P/E and expected P/E (metric GEWINNE_STEIGEN, also with a high P/E
+// today) and severe warning signs from the 8-K filings.
 class Fassung077BullBearTest {
 
     private val jetzt = 1_800_000_000_000L
@@ -23,7 +23,7 @@ class Fassung077BullBearTest {
     }
 
     @Test fun schwelleLiegtBeiFuenfundzwanzigProzentGewinn() {
-        // KGV 40 auf 32: Gewinn +25 %; knapp darunter fehlt der Punkt
+        // P/E 40 to 32: earnings +25 %; just below that the point is missing
         assertTrue(punkt(BullBear.Fakten(kgv = 40.0, kgvErwartet = 32.0), BullBear.Kennzahl.GEWINNE_STEIGEN) != null)
         assertEquals(null, punkt(BullBear.Fakten(kgv = 40.0, kgvErwartet = 33.0), BullBear.Kennzahl.GEWINNE_STEIGEN))
         assertEquals(null, punkt(BullBear.Fakten(kgv = 0.0, kgvErwartet = 10.0), BullBear.Kennzahl.GEWINNE_STEIGEN))
@@ -36,7 +36,7 @@ class Fassung077BullBearTest {
         assertTrue(De.bbKennzahl("GEWINNE_STEIGEN", listOf("80,0", "8,0", "")).contains("mehr als verdreifachten Gewinn"))
         assertEquals("Analysts expect +60% earnings in twelve months (P/E 40.0 → forward 25.0)", En.bbKennzahl("GEWINNE_STEIGEN", listOf("40.0", "25.0", "+60%")))
         assertTrue(En.bbKennzahl("GEWINNE_STEIGEN", listOf("80.0", "8.0", "")).contains("more than triple"))
-        // Ein Satz je Aussage: die Zeile fuer niedrig bewertet traegt eine andere Zahl und bleibt eigen
+        // One sentence per statement: the line for lowly valued carries a different figure and stays on its own
         assertFalse(De.bbKennzahl("BEWERTUNG_NIEDRIG", listOf("9,0")).contains("Gewinn"))
     }
 

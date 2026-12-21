@@ -50,14 +50,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-// Werkzeug „Lange Sicht“ (0.78): Mischungen aus Aktien, Anleihen, Geldmarkt und Gold ueber die ganze belegte Zeit, real und in
-// Jahresschritten. Eine bis drei Mischungen lassen sich vergleichen, jede in ihrer festen Farbe. Kernzahl ist die reale Rendite
-// je Jahr, darunter der Verlauf, eingeklappt die Verteilung je Haltedauer. Die Rechnung steckt in engine/LangeReihen.kt, die
-// Hilfen des Vergleichs in engine/LangeVergleich.kt.
+// „Lange Sicht“ (long view) tool (0.78): mixes of stocks, bonds, money market and gold over the whole documented period, real and in
+// yearly steps. One to three mixes can be compared, each in its fixed colour. The headline number is the real return
+// per year, below it the history, collapsed the distribution per holding period. The calculation is in engine/LangeReihen.kt, the
+// helpers of the comparison in engine/LangeVergleich.kt.
 
 internal fun langText(key: String, vararg w: String): String = LangeSichtTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Reale Jahresrenditen je Anlage, einmal je Prozess gelesen; laender: Zahl der Laender hinter „Welt ohne USA“
+// Real annual returns per asset, read once per process; laender: number of countries behind „Welt ohne USA“ (world ex USA)
 internal object LangeSichtLader {
     class Stand(val anlagen: Map<Anlage, LangeReihen.Jahre>, val laender: Int, val mitGold: Boolean, val datei: LangeReihen.Datei? = null, val jst: HistorieJst.Datei? = null)
 
@@ -78,7 +78,7 @@ internal object LangeSichtLader {
         return s
     }
 
-    // Small-Cap-Value kommt aus den Fama/French-Daten per Abruf; erst mit ihnen gibt es Mischungen damit. Ohne Antwort bleibt der Stand.
+    // Small cap value comes from the Fama/French data by fetch; only with them are there mixes with it. Without a response the state remains.
     suspend fun ergaenzen(): Stand? {
         val s = stand ?: return null
         if (Anlage.AKTIEN_KLEIN_WERT in s.anlagen) return s
@@ -92,7 +92,7 @@ internal object LangeSichtLader {
     }
 }
 
-// Bezeichnung einer Vorgabe: Verhaeltnis Aktien zu Anleihen oder ein Name
+// Label of a preset: ratio of stocks to bonds or a name
 private fun vorgabeName(v: LangeReihen.Vorgabe): String = when (v.name) {
     "A100" -> langText("v.A100", Fmt.pct(100.0, 0))
     "GOLD10" -> langText("v.GOLD10", Fmt.pct(v.gold.toDouble(), 0))
@@ -102,11 +102,11 @@ private fun vorgabeName(v: LangeReihen.Vorgabe): String = when (v.name) {
     else -> "${v.aktien}/${v.anleihen}"
 }
 
-// Feste Farbe je Mischung (nach Platz in der Liste aller Vorgaben), unabhaengig davon, was sonst gewaehlt ist
-// Aus der Palette mit acht Farben: bei sieben Farben teilten sich die erste und die achte Mischung dieselbe.
+// Fixed colour per mix (by place in the list of all presets), independent of what else is selected
+// From the palette with eight colours: with seven colours the first and the eighth mix shared the same one.
 private fun vorgabeFarbe(v: LangeReihen.Vorgabe): Color = Kategorie.froh[Math.floorMod(LangeReihen.VORGABEN.indexOfFirst { it.name == v.name }.coerceAtLeast(0), Kategorie.froh.size)]
 
-// Eine gewaehlte Mischung mit Bezeichnung, Farbe und Ergebnis (bei mehreren auf den gemeinsamen Zeitraum zugeschnitten)
+// A selected mix with label, colour and result (with several, cut to the common period)
 private class LangSpalte(val vorgabe: LangeReihen.Vorgabe, val name: String, val farbe: Color, val e: LangeReihen.Ergebnis)
 
 private class LangLinie(val name: String, val farbe: Color, val e: LangeReihen.Ergebnis)
@@ -115,7 +115,7 @@ private class LangZelle(val text: String, val farbe: Color? = null, val unter: S
 
 private class LangZeile(val name: String, val zellen: List<LangZelle>)
 
-// Die Reihen laufen in US-Dollar
+// The series run in US dollars
 private fun usd(v: Double) = Fmt.mitSymbol(Fmt.num(v, 0), "$")
 
 @Composable
@@ -129,12 +129,12 @@ internal fun LangeSichtTool() {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     var welt by rememberSaveable { mutableStateOf(false) }
-    // Gewaehlte Mischungen als Namen mit Komma getrennt; leer ergibt die Vorgabe (reine Aktien und 60/40)
+    // Selected mixes as names separated by commas; empty gives the preset (pure stocks and 60/40)
     var gemerkt by rememberSaveable { mutableStateOf("") }
     var dauer by rememberSaveable { mutableStateOf(10) }
     var offen by rememberSaveable { mutableStateOf(false) }
 
-    // Nur Mischungen, deren Anlagen alle eine Reihe haben (Gold, Rohstoffe, Small-Cap-Value erst nach geladenen Daten)
+    // Only mixes whose assets all have a series (gold, commodities, small cap value only after data is loaded)
     val vorgaben = remember(st) { LangeReihen.VORGABEN.filter { v -> v.anteile(Anlage.AKTIEN_USA).keys.all { it in st.anlagen } } }
     val wahl = remember(gemerkt, vorgaben) { LangeVergleich.lesen(gemerkt, vorgaben.map { it.name }) }
     val aktien = if (welt && Anlage.AKTIEN_WELT in st.anlagen) Anlage.AKTIEN_WELT else Anlage.AKTIEN_USA
@@ -153,7 +153,7 @@ internal fun LangeSichtTool() {
     if (Anlage.AKTIEN_WELT in st.anlagen) {
         ToolChoice(langText("aktien"), listOf(langText("aktien.usa") to false, langText("aktien.welt") to true), welt) { welt = it }
     }
-    // Mehrfachauswahl: aktive Chips tragen die Farbe der Mischung
+    // Multiple selection: active chips carry the colour of the mix
     Text(
         langText("mischung"), style = MaterialTheme.typography.bodySmall, color = grau,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 6.dp),
@@ -186,7 +186,7 @@ internal fun LangeSichtTool() {
         val s = spalten[0]
         val e = s.e
         val anteile = s.vorgabe.anteile(aktien).filter { it.value > 0.0 }
-        // Kernaussage: reale Rendite je Jahr, darunter Zeitraum und Zusammensetzung
+        // Core statement: real return per year, below it period and composition
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 6.dp)) {
             Text(
                 Fmt.signedPct(e.rendite, 1), style = MaterialTheme.typography.headlineMedium, color = if (e.rendite >= 0) signal.up else signal.down,
@@ -207,7 +207,7 @@ internal fun LangeSichtTool() {
             KeyValueRow(langText("rueckgang"), Fmt.signedPct(r.tiefe, 0), signal.down, hint = zeit)
         }
 
-        // Verteilung je Haltedauer: eingeklappt eine Zeile zur gewaehlten Dauer
+        // Distribution per holding period: collapsed one row for the selected duration
         val dauern = e.haltedauern
         if (dauern.isNotEmpty()) {
             val gewaehlt = dauern.firstOrNull { it.jahre == dauer } ?: dauern[dauern.size / 2]
@@ -230,7 +230,7 @@ internal fun LangeSichtTool() {
             }
         }
     } else {
-        // Kernaussage: reale Rendite je Jahr, eine Zeile je Mischung
+        // Core statement: real return per year, one row per mix
         Text(
             langText("kern", e0.von.toString(), e0.bis.toString()), style = MaterialTheme.typography.bodySmall, color = grau,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 2.dp),
@@ -255,7 +255,7 @@ internal fun LangeSichtTool() {
         val gew = LangeVergleich.waehleDauer(dauern, dauer)
         val halten = gew?.let { g -> es.map { LangeVergleich.halte(it, g) } }?.takeIf { l -> l.all { it != null } }?.map { it!! }
 
-        // Vergleichstabelle: Farbpunkt und Name je Spalte, Werte in festen Spalten
+        // Comparison table: colour dot and name per column, values in fixed columns
         val zeilen = listOfNotNull(
             LangZeile(Runde8cTexte.t("lang.ende.kurz", usd(1000.0)), spalten.map { LangZelle(usd(it.e.verlauf.last() * 1000.0)) }),
             LangZeile(
@@ -283,7 +283,7 @@ internal fun LangeSichtTool() {
         )
         LangTabelle(spalten, zeilen)
 
-        // Verteilung je Haltedauer: eingeklappt der Verlustanteil je Mischung
+        // Distribution per holding period: collapsed the loss share per mix
         if (gew != null && halten != null) {
             val kurz = spalten.indices.joinToString(", ") { spalten[it].name + " " + Fmt.pct(halten[it].verlust * 100.0, 0) }
             AufklappKopf(langText("halte.titel"), langText("halte.kurz.mehr", S.toolYears(gew), kurz), offen, maxZeilen = 3) { offen = !offen }
@@ -306,7 +306,7 @@ internal fun LangeSichtTool() {
 
     WaehrungAbschnitt(st.datei)
 
-    // Naeherungen der gewaehlten Mischungen hinter dem Info-Symbol
+    // Approximations of the selected mixes behind the info icon
     val naeherungen = spalten.flatMap { it.vorgabe.naeherungen }.distinct()
     if (naeherungen.isNotEmpty()) {
         HinweisInfo(naeherungen.joinToString("\n\n") { langText("nae.$it") }, kurz = langText("nae.kurz"))
@@ -328,8 +328,8 @@ internal fun LangeSichtTool() {
     )
 }
 
-// Tabelle mit Bezeichnung links und festen Wertspalten rechts, je Mischung eine Spalte mit Farbpunkt und Namen im Kopf.
-// Werte bleiben einzeilig, Bezeichnungen und Namen brechen um; die Unterzeile einer Zelle ist klein.
+// Table with labels on the left and fixed value columns on the right, per mix one column with colour dot and name in the header.
+// Values stay on one line, labels and names wrap; a cell's subline is small.
 @Composable
 private fun LangTabelle(spalten: List<LangSpalte>, zeilen: List<LangZeile>) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -337,7 +337,7 @@ private fun LangTabelle(spalten: List<LangSpalte>, zeilen: List<LangZeile>) {
     val dichte = androidx.compose.ui.platform.LocalDensity.current
     val wertStil = MaterialTheme.typography.bodyMedium
     val kleinStil = MaterialTheme.typography.labelSmall
-    // Spaltenbreite nach dem breitesten Text der Spalte (Wert, Zeitraum darunter, laengstes Wort im Kopf), damit nichts abgeschnitten wird
+    // Column width by the widest text of the column (value, period below it, longest word in the header), so nothing is cut off
     val breite = remember(spalten, zeilen, wertStil, kleinStil, dichte) {
         fun einzeln(t: String, st: androidx.compose.ui.text.TextStyle) = messer.measure(t, st, maxLines = 1, softWrap = false).size.width
         val px = spalten.indices.maxOf { i ->
@@ -376,13 +376,13 @@ private fun LangTabelle(spalten: List<LangSpalte>, zeilen: List<LangZeile>) {
     }
 }
 
-// Anteil der Hoehe, den der Rand oben und unten im Verlauf frei laesst (4 dp von 140 dp)
+// Fraction of the height that the margin at top and bottom of the history leaves free (4 dp of 140 dp)
 private const val LANG_RAND = 4f / 140f
 private val LANG_BESCHRIFTUNG = 108.dp
 
-// Reales Vermoegen ueber die ganze Zeit, logarithmisch, alle Linien auf einer Achse. Bei einer Mischung der tiefste Rueckgang
-// vom Hoch bis zum Tief in der Verlustfarbe; bei mehreren Name und Endwert am Linienende (weichen einander aus), ohne
-// Rueckgangsmarkierung, damit das Bild ruhig bleibt. Darunter erstes und letztes Jahr.
+// Real wealth over the whole period, logarithmic, all lines on one axis. With one mix the deepest drawdown
+// from peak to trough in the loss colour; with several, name and end value at the line end (avoiding each other), without
+// drawdown marking, so the picture stays calm. Below it first and last year.
 @Composable
 private fun LangVerlauf(linien: List<LangLinie>, farbeRueckgang: Color) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -437,7 +437,7 @@ private fun LangVerlauf(linien: List<LangLinie>, farbeRueckgang: Color) {
         val stil = MaterialTheme.typography.labelSmall
         Text((e0.von - 1).toString(), style = stil, color = grau, maxLines = 1, softWrap = false)
         Spacer(Modifier.weight(1f))
-        // Die Achse ist logarithmisch; bei einer Linie steht ihr Endwert in ihrer Farbe vor dem letzten Jahr
+        // The axis is logarithmic; with one line its end value is in its colour before the last year
         Text(app.tryfolio.i18n.DiagrammTexte.t("lang.log"), style = stil, color = grau, maxLines = 1, softWrap = false)
         Spacer(Modifier.weight(1f))
         if (einzeln) {
@@ -448,8 +448,8 @@ private fun LangVerlauf(linien: List<LangLinie>, farbeRueckgang: Color) {
     }
 }
 
-// Beschriftungen am Linienende: jede steht auf der Hoehe ihrer Linie (ziele: Anteil der Hoehe), ueberlappende rutschen
-// auseinander (LangeVergleich.ausweichen); gemessen wird die echte Texthoehe, nichts wird abgeschnitten.
+// Labels at the line end: each is at the height of its line (ziele: fraction of the height), overlapping ones slide
+// apart (LangeVergleich.ausweichen); the real text height is measured, nothing is cut off.
 @Composable
 private fun LangEndLabels(ziele: List<Float>, modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { messbar, c ->
@@ -460,8 +460,8 @@ private fun LangEndLabels(ziele: List<Float>, modifier: Modifier, content: @Comp
     }
 }
 
-// Je Haltedauer eine Zeile auf gemeinsamer Skala: Strich vom schlechtesten zum besten Zeitraum (unter null in der
-// Verlustfarbe), Kasten vom unteren zum oberen Viertel, Marke am Median; rechts der Median als Zahl.
+// One row per holding period on a common scale: line from the worst to the best period (below zero in the
+// loss colour), box from the lower to the upper quartile, mark at the median; on the right the median as a number.
 @Composable
 private fun LangSpannen(dauern: List<LangeReihen.Haltedauer>, farbeAuf: Color, farbeAb: Color) {
     val text = MaterialTheme.colorScheme.onSurface
@@ -499,8 +499,8 @@ private fun LangSpannen(dauern: List<LangeReihen.Haltedauer>, farbeAuf: Color, f
     }
 }
 
-// Spannen der gewaehlten Haltedauer, je Mischung eine Zeile in ihrer Farbe auf gemeinsamer Skala: Strich vom schlechtesten
-// zum besten Zeitraum, farbiger Kasten vom unteren zum oberen Viertel, Marke am Median; rechts neben dem Namen der Median.
+// Ranges of the selected holding period, one row per mix in its colour on a common scale: line from the worst
+// to the best period, coloured box from the lower to the upper quartile, mark at the median; on the right next to the name the median.
 @Composable
 private fun LangSpannenMehr(spalten: List<LangSpalte>, halten: List<LangeReihen.Haltedauer>) {
     val signal = LocalSignal.current

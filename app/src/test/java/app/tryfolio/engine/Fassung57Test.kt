@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.7: Bull- und Bear-Case aus Schlagzeilen und Kennzahlen.
+// Version 5.7: bull and bear case from headlines and metrics.
 class Fassung57Test {
     private val jetzt = 1_792_800_000_000L
 
@@ -22,7 +22,7 @@ class Fassung57Test {
         assertTrue(Thema.WARNUNG in BullBear.themen("Bayer senkt Prognose für 2026"))
         assertTrue(Thema.AUFSTUFUNG in BullBear.themen("Goldman hebt Kursziel für SAP"))
         assertTrue(BullBear.themen("Apple unveils new iPhone colors").isEmpty())
-        // „sec“ nur als eigenes Wort, nicht in „second“
+        // „sec“ only as a word of its own, not in „second“
         assertFalse(Thema.ERMITTLUNG in BullBear.themen("Second quarter results due next week"))
     }
 
@@ -49,14 +49,14 @@ class Fassung57Test {
         val k = BullBear.auswerten(f, emptyList(), jetzt).mapNotNull { it.kennzahl }.toSet()
         assertTrue(Kennzahl.ANALYSTEN_POSITIV in k)
         assertTrue(Kennzahl.WACHSTUM in k)
-        // Verlust bei positivem KGV (kleiner als 5 %) widerspricht sich, darum prueft ein eigener Fall den Verlust
+        // Loss with a positive P/E (smaller than 5 %) contradicts itself, so a separate case checks the loss
         assertTrue(Kennzahl.NETTOKASSE in k)
         assertTrue(Kennzahl.CASHFLOW_NEGATIV in k)
         assertTrue(Kennzahl.UEBERTROFFEN in k)
         assertTrue(Kennzahl.GEWINNE_STEIGEN in k)
         assertTrue(Kennzahl.BEWERTUNG_HOCH in k)
         assertTrue(Kennzahl.SCHWANKUNG in k)
-        // [RM-17] Halbleiter mit wachsendem Umsatz bekommen keinen Malus fuer zyklische Branchen
+        // [RM-17] Semiconductors with growing revenue get no penalty for cyclical sectors
         assertFalse(Kennzahl.ZYKLISCH in k)
         assertTrue(Kennzahl.INSIDER_VERKAUFEN in k)
         assertFalse(Kennzahl.SCHULDEN in k)
@@ -72,7 +72,7 @@ class Fassung57Test {
             Schlagzeile("Super Micro beats estimates", jetzt, "4"),
         )
         assertEquals(listOf("1", "3", "4"), BullBear.zurFirma(s, "SMCI", listOf("super", "micro", "computer")).map { it.id })
-        // Ohne Treffer bleiben alle
+        // Without matches all stay
         assertEquals(4, BullBear.zurFirma(s, "XYZ", listOf("unbekannt")).size)
     }
 }

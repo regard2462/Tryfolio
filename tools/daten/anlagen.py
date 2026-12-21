@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-# Baut welt/anlagen.json: Kapazitaet der Bergwerke je Unternehmen, Rohstoff und Land.
+# Builds welt/anlagen.json: capacity of the mines per company, commodity and country.
 #
-# Quelle: U.S. Geological Survey, Minerals Yearbook 2024, Volume III (gemeinfrei, CC0 1.0), Tabelle "Facilities"
-# (2024MYBv3_Facilities_table.csv). Aufruf:
-#   python tools/daten/anlagen.py bauen --myb=<Ordner mit der Facilities-Tabelle>      schreibt daten/welt und die Kopie in assets/welt
-#   python tools/daten/anlagen.py zeigen --myb=<Ordner>                                 Bericht, nichts schreiben
-# Danach: python tools/daten/manifest.py bauen --signieren
+# Source: U.S. Geological Survey, Minerals Yearbook 2024, Volume III (public domain, CC0 1.0), table "Facilities"
+# (2024MYBv3_Facilities_table.csv). Invocation:
+#   python tools/daten/anlagen.py bauen --myb=<folder with the Facilities table>      writes daten/welt and the copy in assets/welt
+#   python tools/daten/anlagen.py zeigen --myb=<Ordner>                                 report, write nothing
+# Then: python tools/daten/manifest.py bauen --signieren
 #
-# Regeln (nichts wird geschaetzt):
-#  - Anlagen: Stufe wie bei den Foerdermengen (Bergwerk, Inhalt des Metalls oder Oxids, siehe ANL_SPEZ), Status "Assumed active".
-#    Kapazitaet in anderer Bezugsgroesse (nur Rohgewicht), "NA" als Einheit oder -999 zaehlt nicht. Umrechnung nur stoechiometrisch
-#    (Li2CO3 -> Li, V2O5 -> V, Nb2O5 -> Nb, Ta2O5 -> Ta), Eisenerz Fe -> Erz mit 62 % Fe, Phosphat P2O5 -> Gestein mit 70 % BPL.
-#  - Eintraege, deren Kapazitaetsvermerk eine Gesamtzahl fuer alle Betriebe oder unbekannte Kapazitaet je Bergwerk nennt (NICHT_JE_ANLAGE),
-#    zaehlen nicht.
-#  - Teilen Anlageneintraege eine Kapazitaet (Spalte Shared Capacity), zaehlt sie einmal, wenn Kapazitaet und Anteil des
-#    Unternehmens in allen Eintraegen gleich sind; sonst ist die Gruppe nicht verwertbar.
-#  - Anteil des Unternehmens: Eigentuemer mit bekanntem Anteil zaehlt mit diesem Anteil; Betreiber ohne jeden genannten Eigentuemer
-#    zaehlt mit 100 %; Anteil unbekannt (-999) oder Betreiber neben anderen Eigentuemern: Anlage nicht verwertbar.
-#  - Je Unternehmen und Rohstoff: m = Summe der anteiligen Kapazitaet, l = je Land, n = verwertbare Anlagen, t = Anlagen des
-#    Unternehmens (inklusive nicht verwertbarer).
-#  - Zuordnung zu Aktien: Name von Betreiber oder Eigentuemer = Name im Katalog (Rechtsform, Gross-/Kleinschreibung und
-#    Zeichensetzung ausgenommen, "Group" nur in FIRMEN_GRUPPE), nur bei genau einem Katalogeintrag mit dem Namen; dazu die
-#    festen Zuordnungen in FIRMEN_ALIAS (gleiche Firma unter anderem Namen) und die weiteren Kuerzel derselben Firma (EXTRA).
+# Rules (nothing is estimated):
+#  - Facilities: level as for the production volumes (mine, content of the metal or oxide, see ANL_SPEZ), status "Assumed active".
+#    Capacity in another basis (gross weight only), "NA" as unit or -999 does not count. Conversion only stoichiometrically
+#    (Li2CO3 -> Li, V2O5 -> V, Nb2O5 -> Nb, Ta2O5 -> Ta), iron ore Fe -> ore with 62 % Fe, phosphate P2O5 -> rock with 70 % BPL.
+#  - Entries whose capacity note gives a total for all operations or unknown capacity per mine (NICHT_JE_ANLAGE)
+#    do not count.
+#  - If facility entries share a capacity (column Shared Capacity), it counts once if capacity and share of the
+#    company are the same in all entries; otherwise the group is not usable.
+#  - Share of the company: an owner with a known share counts with that share; an operator without any named owner
+#    counts with 100 %; share unknown (-999) or operator alongside other owners: facility not usable.
+#  - Per company and commodity: m = sum of the proportional capacity, l = per country, n = usable facilities, t = facilities of the
+#    company (including non-usable ones).
+#  - Assignment to stocks: name of operator or owner = name in the catalog (legal form, upper/lower case and
+#    punctuation excluded, "Group" only in FIRMEN_GRUPPE), only with exactly one catalog entry with that name; plus the
+#    fixed assignments in FIRMEN_ALIAS (same company under a different name) and the further tickers of the same company (EXTRA).
 
 import json
 import os
@@ -35,15 +35,15 @@ import rohstoffe as R  # noqa: E402
 JAHR = 2024
 STAND = "2026-11-10"
 
-# Anteil Metall je Verbindung (Atomgewichte aus rohstoffe.py)
+# Share of metal per compound (atomic weights from rohstoffe.py)
 AGW = {"Li": 6.94, "O": 15.999, "V": 50.9415, "Nb": 92.906, "Ta": 180.948}
 LI_JE_LI2CO3 = 2 * AGW["Li"] / (2 * AGW["Li"] + 12.011 + 3 * AGW["O"])
 V_JE_V2O5 = 2 * AGW["V"] / (2 * AGW["V"] + 5 * AGW["O"])
 NB_JE_NB2O5 = 2 * AGW["Nb"] / (2 * AGW["Nb"] + 5 * AGW["O"])
 TA_JE_TA2O5 = 2 * AGW["Ta"] / (2 * AGW["Ta"] + 5 * AGW["O"])
 
-# id: (Level 2, Level 3, Level 4 (None: beliebig), Level 5 als Regex (None: beliebig), {Commodity Unit: Faktor} in Reihenfolge der
-#      Vorrang, Basiseinheit, Faktor auf die Bezugsgroesse des Preises, Erz nur ohne Konzentrat derselben Anlage)
+# id: (Level 2, Level 3, Level 4 (None: any), Level 5 as regex (None: any), {Commodity Unit: factor} in order of
+#      precedence, base unit, factor to the reference unit of the price, ore only without concentrate of the same facility)
 ANL_SPEZ = {
     "LITHIUM": ("Lithium", {"Mine"}, None, None, {"Li content": 1.0, "Li2CO3 content": LI_JE_LI2CO3}, "t", 1.0, False),
     "KOBALT": ("Cobalt", {"Mine"}, None, None, {"Co content": 1.0}, "t", 1.0, True),
@@ -75,8 +75,8 @@ ANL_SPEZ = {
 
 NICHT_JE_ANLAGE = re.compile(r"(?i)totals for all enterprises|capacity of individual mines? (is|are) unknown")
 
-# ---------------------------------------------------------------------------------------------------------------- Firmen
-# Banken und Versicherer treten im Jahrbuch als Kapitaleigner auf; sie bekommen keine Anlagenkapazitaet
+# ---------------------------------------------------------------------------------------------------------------- Companies
+# Banks and insurers appear in the yearbook as capital owners; they get no facility capacity
 KEINE_KAPAZITAET = {"BANKEN", "VERSICHERUNG"}
 SUFFIX = re.compile(
     r"\b(ltd|limited|inc|incorporated|corp|corporation|plc|ag|sa|nv|co|company|holdings?|se|asa|ab|oyj|llc|spa|pjsc|jsc|pcl|bhd|tbk|"
@@ -94,10 +94,10 @@ def norm(s, ohne_group=False):
     return re.sub(r"\s+", " ", s).strip()
 
 
-# Gleiche Firma, Name mit "Group" im Betreibernamen des Jahrbuchs (Konzernname statt Rechtsform; Handelshaeuser-Gruppen wie
-# "Mitsubishi Group" sind nicht dieselbe Firma wie die Aktie und stehen hier nicht)
+# Same company, name with "Group" in the operator name of the yearbook (group name instead of legal form; trading house groups such as
+# "Mitsubishi Group" are not the same company as the stock and are not listed here)
 FIRMEN_GRUPPE = {"BHP Group Ltd.", "Rio Tinto Group", "Aurubis Group", "K+S Group", "Saint-Gobain Group", "CRH Group"}
-# Gleiche Firma unter anderem Namen: Name im Jahrbuch -> Kuerzel
+# Same company under a different name: name in the yearbook -> ticker
 FIRMEN_ALIAS = {
     "Freeport-McMoRan Copper and Gold Inc.": ["FCX"],
     "Sumitomo Metal Mining Co., Ltd. (SMM)": ["5713.T"],
@@ -106,12 +106,12 @@ FIRMEN_ALIAS = {
     "Newmont Mining Corp.": ["NEM"],
     "NMC Kazatomprom JSC": ["KAP.L", "KAP.IL", "KAZ.IL"],
 }
-# Weitere Kuerzel derselben Firma (wie URAN_FIRMEN in rohstoffe.py und die Profile in Rohstoffprofil.kt)
+# Further tickers of the same company (like URAN_FIRMEN in rohstoffe.py and the profiles in Rohstoffprofil.kt)
 EXTRA = {"BHP": ["BHP.AX"], "CCJ": ["CCO.TO"]}
 
 
 def firmen_zuordnung():
-    # -> {Name im Jahrbuch: [Kuerzel]}; nur eindeutige Treffer
+    # -> {name in the yearbook: [ticker]}; only unambiguous matches
     with open(os.path.join(R.repo(), "daten", "katalog.json"), encoding="utf-8") as f:
         kat = json.load(f)["aktien"]
     index = {}
@@ -140,7 +140,7 @@ def namen_zuordnen(namen_, index):
     return out
 
 
-# ---------------------------------------------------------------------------------------------------------------- Anlagen
+# ---------------------------------------------------------------------------------------------------------------- Facilities
 BASIS_JE_EINHEIT = {("t", "Metric tons"): 1.0, ("t", "Kilograms"): 0.001, ("kg", "Kilograms"): 1.0, ("kg", "Metric tons"): 1000.0,
                     ("m3", "Cubic meters"): 1.0}
 INHABER = ["Major Operating Company"] + ["Equity Owner %d" % i for i in range(1, 9)]
@@ -161,8 +161,8 @@ def lesen(ordner):
 
 
 def anteil_von(z, gruppe_namen):
-    # Anteil des Unternehmens (Namen in gruppe_namen) an dem Eintrag: (Prozent, Betreiber ja/nein) oder None (nicht beteiligt);
-    # Prozent None = unbekannt
+    # Share of the company (names in gruppe_namen) in the entry: (percent, operator yes/no) or None (not involved);
+    # percent None = unknown
     eigner = [(z["Equity Owner %d" % i].strip(), zahl(z["Share of Equity Owner %d" % i])) for i in range(1, 9) if z["Equity Owner %d" % i].strip()]
     summe = 0.0
     beteiligt = False
@@ -182,12 +182,12 @@ def anteil_von(z, gruppe_namen):
 
 
 def kapazitaet(zeilen_, spez):
-    # Verwertbare Eintraege eines Rohstoffs: [(Zeile, Kapazitaet in Basiseinheit des Rohstoffs je Eintrag)]; Kapazitaet None: nicht verwertbar
+    # Usable entries of a commodity: [(row, capacity in the base unit of the commodity per entry)]; capacity None: not usable
     l2, l3, l4, l5, cus, basis, faktor, erz_alt = spez
     rx = re.compile(l5) if l5 else None
     kand = [z for z in zeilen_ if z["Level 2 (Commodity)"] == l2 and z["Level 3 (Type)"] in l3 and (l4 is None or z["Level 4 (Phase)"] in l4)
             and (not rx or rx.search(z["Level 5 (Form)"])) and z["Facility Status"].strip().lower() == "assumed active"]
-    # Je Anlage und Form der Vorrang der Bezugsgroessen (Inhalt vor Rohgewicht)
+    # Per facility and form, the precedence of the reference units (content before gross weight)
     je_anlage = {}
     for z in kand:
         je_anlage.setdefault(z["USGS Facility ID"], []).append(z)
@@ -214,8 +214,8 @@ def kapazitaet(zeilen_, spez):
 
 
 def je_firma(zeilen_, zuordnung):
-    # {Kuerzelgruppe (Tuple): {Rohstoff: {"m":, "l": {Land: m}, "n":, "t":}}}
-    # Namen je Kuerzelgruppe
+    # {ticker group (tuple): {commodity: {"m":, "l": {country: m}, "n":, "t":}}}
+    # Names per ticker group
     gruppen = {}
     for n, syms in zuordnung.items():
         gruppen.setdefault(tuple(sorted(set(syms))), set()).add(n)
@@ -224,7 +224,7 @@ def je_firma(zeilen_, zuordnung):
     for rid, spez in ANL_SPEZ.items():
         eintraege = kapazitaet(zeilen_, spez)
         for syms, gnamen in gruppen.items():
-            # Gruppen von Eintraegen mit geteilter Kapazitaet
+            # Groups of entries with shared capacity
             je_gruppe = {}
             for z, cap in eintraege:
                 a = anteil_von(z, gnamen)

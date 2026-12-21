@@ -18,7 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-// Abruf und Pause der Nasdaq-Kalender mit steuerbarer Uhr und gezaehlten Netzabrufen
+// Fetch and pause of the Nasdaq calendars with controllable clock and counted network fetches
 class Fassung595NasdaqAbrufTest {
 
     @Test
@@ -43,7 +43,7 @@ class Fassung595NasdaqAbrufTest {
         gestartet.await()
         job.cancel()
         job.join()
-        // kein Fehlschlag, nichts gespeichert
+        // no failure, nothing stored
         assertFalse(a.pausiert())
         stoeren = false
         assertEquals(listOf(3), a.holen("adr", { _ -> 60_000L }, { listOf(it.length) }))
@@ -68,18 +68,18 @@ class Fassung595NasdaqAbrufTest {
         var antwort = MarketApi.Antwort(200, "abc")
         val a = NasdaqAbruf(netz = { _ -> abrufe += 1; antwort }, uhr = { zeit }, abstandMs = 0)
         val lesen: (String) -> List<Int>? = { listOf(it.length) }
-        // Erfolg wird gespeichert
+        // Success is stored
         assertEquals(listOf(3), a.holen("adr", { _ -> 60_000L }, lesen))
         assertEquals(1, abrufe)
-        // 503: Pause, danach kein Netzabruf und der alte Stand
+        // 503: pause, afterwards no network fetch and the old state
         antwort = MarketApi.Antwort(503, null)
         zeit += 61_000L
-        // der Fehlschlag liefert den alten Stand
+        // the failure returns the old state
         assertEquals(listOf(3), a.holen("adr", { _ -> 60_000L }, lesen))
         assertTrue(a.pausiert())
         assertEquals(listOf(3), a.holen("adr", { _ -> 60_000L }, lesen))
         assertEquals(2, abrufe)
-        // Pause je Fehlschlag verdoppelt, hoechstens vier Stunden
+        // Pause doubled per failure, at most four hours
         var pause = 15L * 60_000L
         while (true) {
             zeit += pause - 1
@@ -100,7 +100,7 @@ class Fassung595NasdaqAbrufTest {
         val a = NasdaqAbruf(netz = { _ -> abrufe += 1; MarketApi.Antwort(200, "{\"data\":null}") }, uhr = { zeit }, abstandMs = 0)
         assertEquals(emptyList<NasdaqKalender.Split>(), a.holen("adr", { _ -> 60_000L }, NasdaqKalender::splitsLesen))
         assertFalse(a.pausiert())
-        // als Erfolg gespeichert: innerhalb der Haltbarkeit kein zweiter Abruf
+        // stored as success: no second fetch within the shelf life
         assertEquals(emptyList<NasdaqKalender.Split>(), a.holen("adr", { _ -> 60_000L }, NasdaqKalender::splitsLesen))
         assertEquals(1, abrufe)
     }
@@ -113,11 +113,11 @@ class Fassung595NasdaqAbrufTest {
         val haltbar: (Long) -> Long = { _ -> 60_000L }
         assertEquals(listOf(3), a.holen("adr", haltbar, { listOf(it.length) }))
         zeit += 30_000L
-        // innerhalb der Haltbarkeit kein Abruf
+        // no fetch within the shelf life
         assertEquals(listOf(3), a.holen("adr", haltbar, { listOf(it.length) }))
         assertEquals(1, abrufe)
         zeit += 31_000L
-        // nach Ablauf wieder Abruf
+        // after expiry fetch again
         assertEquals(listOf(3), a.holen("adr", haltbar, { listOf(it.length) }))
         assertEquals(2, abrufe)
     }
@@ -169,18 +169,18 @@ class Fassung595NasdaqAbrufTest {
         val fehlerText = """{"data":null,"status":{"rCode":400}}"""
         val okText = """{"data":null,"status":{"rCode":200}}"""
         val ohneStatus = """{"data":null}"""
-        // Fehlermeldung der API (HTTP 200, rCode 400) ist ein Fehlschlag
+        // Error message of the API (HTTP 200, rCode 400) is a failure
         org.junit.Assert.assertNull(NasdaqKalender.splitsLesen(fehlerText))
         org.junit.Assert.assertNull(NasdaqKalender.zahlenLesen(fehlerText, LocalDate.of(2026, 11, 4)))
         org.junit.Assert.assertNull(NasdaqKalender.dividendenLesen(fehlerText))
-        // rCode 200 oder fehlender Status: Antwort ohne Daten, also leere Liste
+        // rCode 200 or missing status: response without data, so empty list
         assertEquals(0, NasdaqKalender.splitsLesen(okText).orEmpty().size)
         assertEquals(0, NasdaqKalender.zahlenLesen(okText, LocalDate.of(2026, 11, 4)).orEmpty().size)
         assertEquals(0, NasdaqKalender.dividendenLesen(okText).orEmpty().size)
         assertEquals(0, NasdaqKalender.splitsLesen(ohneStatus).orEmpty().size)
         assertEquals(0, NasdaqKalender.zahlenLesen(ohneStatus, LocalDate.of(2026, 11, 4)).orEmpty().size)
         assertEquals(0, NasdaqKalender.dividendenLesen(ohneStatus).orEmpty().size)
-        // so eine Antwort zaehlt auch im Abruf als Fehlschlag und setzt die Pause
+        // such a response also counts as failure in the fetch and sets the pause
         var zeit = 0L
         var abrufe = 0
         val a = NasdaqAbruf(
@@ -193,7 +193,7 @@ class Fassung595NasdaqAbrufTest {
         )
         org.junit.Assert.assertNull(a.holen("adr", { _ -> 60_000L }, { NasdaqKalender.splitsLesen(it) }))
         assertTrue(a.pausiert())
-        // in der Pause kein weiterer Abruf
+        // no further fetch during the pause
         org.junit.Assert.assertNull(a.holen("adr", { _ -> 60_000L }, { NasdaqKalender.splitsLesen(it) }))
         assertEquals(1, abrufe)
     }
@@ -214,11 +214,11 @@ class Fassung595NasdaqAbrufTest {
             uhr = { zeit },
             abstandMs = 0,
         )
-        // Adresse a abrufen und damit speichern
+        // Fetch address a and thereby store it
         assertEquals(listOf(2), a.holen("a", { _ -> 60_000L }, { listOf(it.length) }))
         val job = launch { a.holen("b", { _ -> 60_000L }, { listOf(it.length) }) }
         gestartet.await()
-        // gespeicherter Treffer kommt sofort zurueck, obwohl b noch im Netz haengt
+        // stored match comes back immediately although b is still hanging in the network
         kotlinx.coroutines.withTimeout(1000) {
             assertEquals(listOf(2), a.holen("a", { _ -> 60_000L }, { listOf(it.length) }))
         }

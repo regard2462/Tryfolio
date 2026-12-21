@@ -25,7 +25,7 @@ class Fassung077DurchbruchBrancheTest {
             assertTrue(t.id in ids)
             Durchbrueche.branchen(t).forEach { assertTrue("${t.id}: $it", it in symbole) }
         }
-        // Jede Branche mit Themen: Kuerzel steht in den Fonds des Themas
+        // Every sector with topics: ticker is in the funds of the topic
         Branchentrends.BRANCHEN.forEach { b ->
             Durchbrueche.THEMEN.filter { b.symbol in Durchbrueche.branchen(it) }.forEach { assertTrue(b.symbol in it.etfs) }
         }
@@ -56,7 +56,7 @@ class Fassung077DurchbruchBrancheTest {
         val z = Durchbrueche.brancheZeilen("SMH", listOf(block("halbleiter", e = e)))
         assertEquals(1, z.size)
         assertNull(z[0].meldung)
-        // Angekuendigte zuerst, danach nach Ablaufmonat
+        // Announced ones first, then by expiry month
         assertEquals("2027-06", z[0].erwartet?.bis)
         assertEquals(0, z[0].neu)
     }
@@ -70,11 +70,11 @@ class Fassung077DurchbruchBrancheTest {
     @Test
     fun leereFaelle() {
         assertTrue(Durchbrueche.brancheZeilen("SMH", emptyList()).isEmpty())
-        // Branche ohne zugeordnetes Thema
+        // Sector without an assigned topic
         val b = block("halbleiter", listOf(meldung("halbleiter", "x", jetzt)))
         assertTrue(Durchbrueche.brancheZeilen("XLF", listOf(b)).isEmpty())
         assertTrue(Durchbrueche.brancheZeilen("GDX", listOf(b)).isEmpty())
-        // Thema ohne Branche taucht nirgends auf
+        // A topic without a sector appears nowhere
         val q = block("quanten", listOf(meldung("quanten", "q", jetzt)))
         Branchentrends.BRANCHEN.forEach { assertTrue(Durchbrueche.brancheZeilen(it.symbol, listOf(q)).isEmpty()) }
     }

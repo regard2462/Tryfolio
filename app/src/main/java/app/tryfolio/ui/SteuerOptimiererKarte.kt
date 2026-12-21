@@ -26,10 +26,10 @@ import app.tryfolio.i18n.Ausbau085Texte
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Interaktive Karte im Steuerbereich (Deutschland): zeigt je Position im Plus exakt, wie viele
-// Anteile ohne 1 Cent Steuer verkauft werden koennen, um offenen Sparer-Pauschbetrag und Verlusttoepfe zu nutzen.
-// Die Rechnung laeuft im Hintergrund; der Schluessel enthaelt Bestand und Kaufposten, aber keine Kurse, damit Kurs-Ticks
-// keine neue Rechnung anstossen.
+// Interactive card in the tax area (Germany): shows exactly, for each position in profit, how many
+// shares can be sold without 1 cent of tax, to use the remaining saver's allowance and loss pots.
+// The computation runs in the background; the key contains holdings and purchase lots, but no prices, so that price ticks
+// do not trigger a new computation.
 @Composable
 internal fun SteuerOptimiererKarte(
     account: Account,
@@ -169,7 +169,7 @@ internal fun SteuerOptimiererKarte(
     }
 }
 
-// Bezeichnung links (bricht bei Bedarf um), Wert rechts in einer Zeile
+// Label left (wraps if needed), value right on one line
 @Composable
 private fun SteuerZeileKurz(links: String, rechts: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {

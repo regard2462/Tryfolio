@@ -33,13 +33,13 @@ import app.tryfolio.i18n.Ereignis0112Texte
 import app.tryfolio.i18n.S
 import app.tryfolio.ui.umbruch.Text
 
-// Die Glocke einer Terminzeile (Geschaeftszahlen, Ex-Dividende). Der erste Tipp richtet die Erinnerung mit dem Standardvorlauf
-// ein und zeigt das Blatt zur Wahl des Vorlaufs, jeder weitere Tipp zeigt es wieder (Vorlauf aendern oder entfernen). Das Blatt
-// liegt ueber dem Blatt oder der Seite, aus der die Glocke kam; beim Schliessen steht dieses wieder da.
-// Rueckgabe: Aufruf mit Art der Glocke (Alarmarten.QUARTAL oder EXDIV) und Zeitpunkt des Termins.
+// The bell of a date row (earnings release, ex-dividend). The first tap sets up the reminder with the default lead time
+// and shows the sheet for choosing the lead time, every further tap shows it again (change lead time or remove). The sheet
+// lies over the sheet or page the bell came from; on closing, that one is there again.
+// Return: call with the kind of bell (Alarmarten.QUARTAL or EXDIV) and the time of the date.
 @Composable
 internal fun rememberTerminErinnerung(state: AppState, symbol: String, name: String): (String, Long) -> Unit {
-    // Art und Zeitpunkt des offenen Blatts, "ART|ms"; ueberlebt das Drehen des Geraets
+    // Kind and time of the open sheet, "ART|ms"; survives rotating the device
     var offen by rememberSaveable { mutableStateOf<String?>(null) }
     val konto by state.account.collectAsStateWithLifecycle()
     offen?.let { w ->
@@ -100,7 +100,7 @@ internal fun TerminErinnerungBlatt(state: AppState, symbol: String, name: String
     }
 }
 
-// Zeile mit Haken vorn, Bezeichnung links und dem Tag der Mitteilung rechts.
+// Row with a check mark in front, label on the left and the day of the notification on the right.
 @Composable
 private fun ErinnerungsZeile(text: String, wert: String?, gewaehlt: Boolean, onClick: () -> Unit) {
     Row(

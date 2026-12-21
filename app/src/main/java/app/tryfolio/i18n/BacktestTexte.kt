@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte des Werkzeugs „Portfolio-Backtest“ und der Rangliste der Musterdepots, 0.78. Ein Schluessel je Text,
-// Platzhalter {0}, {1} ... fuer Werte.
+// Texts of the tool „Portfolio-Backtest“ and of the ranking of paper portfolios, 0.78. One key per text,
+// placeholders {0}, {1} ... for values.
 internal object BacktestTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -10,7 +10,7 @@ internal object BacktestTexte {
         return HinweisTexte.einsetzen(deutsch, t)
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

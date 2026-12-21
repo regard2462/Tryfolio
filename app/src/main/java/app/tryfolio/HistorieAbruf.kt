@@ -11,9 +11,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// Lange Reihen aus dem Datenbuendel, beim Nutzer fortgeschrieben (Bedingungen der Quellen erlauben den automatischen
-// Abruf): Rezessionswahrscheinlichkeit der New York Fed. Der geladene Stand liegt auf dem Geraet; ohne Netz gilt er oder
-// die mitgelieferte Datei.
+// Long series from the data bundle, continued on the user's device (terms of the sources permit the automatic
+// fetch): recession probability of the New York Fed. The loaded state is on the device; without network it or
+// the shipped file applies.
 internal object HistorieSpeicher {
     val netz by lazy { MarketApi() }
     val nyFedSperre = Mutex()
@@ -25,13 +25,13 @@ internal object HistorieSpeicher {
     const val STUNDE_MS = 3_600_000L
 }
 
-// Rezessionswahrscheinlichkeit aus der Zinskurve: sofort der neuere von mitgelieferter Datei und Stand auf dem Geraet,
-// hoechstens einmal am Tag (nach einem Fehler erst nach einer Stunde wieder) die aktuelle allmonth.xls.
+// Recession probability from the yield curve: immediately the newer of the shipped file and the state on the device,
+// at most once a day (after an error only again after one hour) the current allmonth.xls.
 suspend fun AppState.nyFedRezession(): RezessionNyFed.Reihe? = HistorieSpeicher.nyFedSperre.withLock {
     val sp = HistorieSpeicher
     val datei = SichereDatei(File(store.ordner, "nyfed-rezession.txt"))
     if (sp.nyFed == null) {
-        // Erste Zeile: Zeit des letzten Abrufs, danach die Reihe
+        // First line: time of the last fetch, then the series
         val gespeichert = withContext(Dispatchers.IO) { runCatching { datei.lesen().toString(Charsets.UTF_8) }.getOrNull() }
         sp.nyFedGeprueft = gespeichert?.substringBefore('\n')?.toLongOrNull() ?: 0L
         sp.nyFed = RezessionNyFed.neuere(RezessionNyFed.datei, gespeichert?.substringAfter('\n')?.let(RezessionNyFed::lesen))
@@ -53,11 +53,11 @@ suspend fun AppState.nyFedRezession(): RezessionNyFed.Reihe? = HistorieSpeicher.
     sp.nyFed
 }
 
-// Ohne Abruf: was schon bekannt ist (fuer den ersten Aufbau)
+// Without a fetch: what is already known (for the first build)
 fun nyFedRezessionBekannt(): RezessionNyFed.Reihe? = HistorieSpeicher.nyFed ?: RezessionNyFed.datei
 
-// Positionierung an den Terminmaerkten: Archiv der CFTC aus dem Datenbuendel, dazu in einer Abfrage alle Wochen nach seiner
-// letzten Woche (ohne Archiv drei Jahre). nur: nur diese Maerkte.
+// Positioning on the futures markets: CFTC archive from the data bundle, plus in one query all weeks after its
+// last week (without archive three years). nur: only these markets.
 internal suspend fun positionierungLaden(nur: Set<String>?): List<Positionierung.Lage> {
     val p = Positionierung
     val maerkte = p.MAERKTE.filter { nur == null || it.first in nur }

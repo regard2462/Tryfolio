@@ -1,11 +1,11 @@
 package app.tryfolio.engine
 
-// Bullen- oder Baerenmarkt (seit 5.9) nach der ueblichen Faustregel: Ein Baerenmarkt beginnt, wenn ein Index 20 %
-// unter seinem letzten Hoch schliesst, und endet, wenn er 20 % ueber seinem Tief steht; dann beginnt ein
-// Bullenmarkt. Fallen innerhalb eines Bullenmarkts 10 bis 20 %, gilt das als Korrektur. Dazu die 200-Tage-Linie und
-// das letzte Kreuzen der 50- und 200-Tage-Linie (Golden Cross nach oben, Death Cross nach unten).
+// Bull or bear market (since 5.9) by the usual rule of thumb: a bear market begins when an index closes 20 %
+// below its last high, and ends when it is 20 % above its low; then a
+// bull market begins. Falls of 10 to 20 % within a bull market count as a correction. Plus the 200-day line and
+// the last crossing of the 50-day and 200-day lines (golden cross upward, death cross downward).
 object Marktphase {
-    // Schluessel und Yahoo-Symbol; MSCI World ueber den ETF URTH.
+    // Key and Yahoo symbol; MSCI World via the ETF URTH.
     val INDIZES = listOf(
         "sp500" to "^GSPC", "nasdaq" to "^NDX", "world" to "URTH", "dax" to "^GDAXI",
         "stoxx" to "^STOXX50E", "nikkei" to "^N225", "bitcoin" to "BTC-USD",
@@ -16,22 +16,22 @@ object Marktphase {
     data class Phase(
         val schluessel: String,
         val art: Art,
-        // Beginn der Phase: das Tief vor einem Bullenmarkt, das Hoch vor einem Baerenmarkt (Millisekunden).
+        // Start of the phase: the low before a bull market, the high before a bear market (milliseconds).
         val seit: Long,
-        // Abstand zum hoechsten Schluss der ganzen Reihe (zehn Jahre, meist das Rekordhoch), in Prozent, hoechstens 0.
+        // Distance to the highest close of the whole series (ten years, usually the record high), in percent, at most 0.
         val vomHoch: Double,
-        // Abstand zum Tief der Phase (Baer) oder dem Tief vor dem Anstieg (Bulle), in Prozent.
+        // Distance to the low of the phase (bear) or the low before the rise (bull), in percent.
         val vomTief: Double,
         val korrektur: Boolean,
-        // Kurs gegenueber der 200-Tage-Linie in Prozent; null bei zu kurzer Reihe.
+        // Price relative to the 200-day line in percent; null if the series is too short.
         val zur200: Double?,
-        // Letztes Kreuzen der 50- und 200-Tage-Linie: true Golden Cross, false Death Cross; null ohne Kreuzung.
+        // Last crossing of the 50-day and 200-day lines: true golden cross, false death cross; null without a crossing.
         val golden: Boolean?,
         val kreuzSeit: Long?,
-        // Schwelle, ab der die Phase kippt: 80 % des Hochs (Bulle) oder 120 % des Tiefs (Baer).
+        // Threshold at which the phase flips: 80 % of the high (bull) or 120 % of the low (bear).
         val schwelle: Double,
         val verlauf: List<Pair<Long, Double>>,
-        // „Hoechster (tiefster) Stand seit …“ des letzten Schlusskurses in der ganzen geladenen Reihe (seit 0.78)
+        // „Highest (lowest) level since …“ of the last closing price in the whole loaded series (since 0.78)
         val standSeit: StandSeit.Ergebnis? = null,
     )
 
@@ -40,7 +40,7 @@ object Marktphase {
         var art = Art.BULLE
         var hoch = kurse.first(); var tief = kurse.first()
         var seit = kurse.first().first
-        // Bezugspunkte der laufenden Phase: Hoch vor einem Baerenmarkt, Tief vor einem Bullenmarkt
+        // Reference points of the current phase: high before a bear market, low before a bull market
         var hochVorher = hoch; var tiefVorher = tief; var baerGesehen = false
         for (k in kurse) {
             if (art == Art.BULLE) {
@@ -58,12 +58,12 @@ object Marktphase {
         val letzter = kurse.last().second
         val vomPhasenhoch = (letzter / (if (art == Art.BULLE) hoch.second else hochVorher.second) - 1) * 100
         val vomHoch = (letzter / kurse.maxOf { it.second } - 1) * 100
-        // Ohne Baerenmarkt in der Reihe gibt es kein Tief vor dem Anstieg: dann zaehlt das niedrigste Ende der Reihe
+        // Without a bear market in the series there is no low before the rise: then the lowest end of the series counts
         val tiefBezug = if (art == Art.BULLE && !baerGesehen) kurse.minOf { it.second } else if (art == Art.BULLE) tiefVorher.second else tief.second
         val vomTief = (letzter / tiefBezug - 1) * 100
         fun schnitt(n: Int, bis: Int) = if (bis + 1 >= n) kurse.subList(bis + 1 - n, bis + 1).sumOf { it.second } / n else null
         val zur200 = schnitt(200, kurse.lastIndex)?.let { (letzter / it - 1) * 100 }
-        // Letzte Kreuzung der 50- und 200-Tage-Linie
+        // Last crossing of the 50-day and 200-day lines
         var golden: Boolean? = null
         var kreuz: Long? = null
         var vorher: Boolean? = null

@@ -15,8 +15,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 
-// [0.74] Anbindung der Firmenangaben aus Jahresberichten (SEC) und der Konzernmutter (GLEIF) an Netz, Einstellungen und
-// Speicher der App. Die SEC bekommt die Kennung mit der Kontaktadresse unter Zugaenge, GLEIF keine.
+// [0.74] Connection of the company details from annual reports (SEC) and the parent company (GLEIF) to network, settings and
+// storage of the app. The SEC gets the identifier with the contact address under Zugaenge, GLEIF none.
 
 private class NetzAbruf(private val api: MarketApi, private val kennung: () -> String?) : FirmenAbruf {
     override suspend fun sec(url: String): String? {
@@ -29,13 +29,13 @@ private class NetzAbruf(private val api: MarketApi, private val kennung: () -> S
         return runCatching { api.strom(url, mapOf("User-Agent" to k, "Accept" to "application/xml, text/xml, */*"), lesen) }.getOrNull()
     }
 
-    // Jahresbericht (HTML): der HTTP-Weg fordert gzip an und entpackt selbst; der Abruf bricht ab, sobald Risk Factors beginnt
+    // Annual report (HTML): the HTTP path requests gzip and unpacks itself; the fetch stops as soon as Risk Factors begins
     override suspend fun secAbschnitt(url: String): String? {
         val k = kennung() ?: return null
         return runCatching { api.strom(url, mapOf("User-Agent" to k, "Accept" to "text/html, */*")) { SecBericht.lesenAbschnitt(it) } }.getOrNull()
     }
 
-    // Jahresbericht (HTML) bis hinter den Beginn der Risikofaktoren: Strom wie beim Rohstoffabschnitt, aber weiter gelesen
+    // Annual report (HTML) up to beyond the start of the risk factors: stream as with the commodity section, but read further
     override suspend fun secBericht(url: String): String? {
         val k = kennung() ?: return null
         return runCatching { api.strom(url, mapOf("User-Agent" to k, "Accept" to "text/html, */*")) { BerichtText.lesenBericht(it) } }.getOrNull()
@@ -59,14 +59,14 @@ internal fun AppState.neueFirmenberichte(): Firmenberichte = Firmenberichte(
     { System.currentTimeMillis() },
 )
 
-// Ausblick des Managements aus der juengsten Quartalsmeldung (null ohne Angabe oder ohne Kontaktadresse)
+// Management outlook from the latest quarterly filing (null without a statement or without a contact address)
 suspend fun AppState.ausblickDerFirma(symbol: String): app.tryfolio.market.Ausblick.Fund? = withContext(Dispatchers.IO) {
     val mitSec = SecInsider.kennung(settingsFlow.value.secKontakt) != null
     runCatching { firmenberichte.ausblick(symbol, mitSec) }.getOrNull()
 }
 
-// [0.82] Protokoll der Telefonkonferenz: zuerst das geladene Transkriptpaket, dazu die vorbereiteten Aussagen aus der Anlage zur 8-K;
-// ist deren Protokoll juenger, gilt es (Transkripte.waehlen). null ohne Fund, ohne Kontaktadresse oder bei Fehler
+// [0.82] Transcript of the earnings call: first the loaded transcript package, plus the prepared remarks from the exhibit to the 8-K;
+// if their transcript is newer, it applies (Transkripte.waehlen). null without a find, without a contact address or on error
 suspend fun AppState.transkriptDerFirma(symbol: String): app.tryfolio.market.Transkripte.Protokoll? = withContext(Dispatchers.IO) {
     app.tryfolio.market.TranskripteHf.anmelden()
     val vorrang = app.tryfolio.market.Transkripte.weitereQuellen.map { q -> runCatching { q.lesen(symbol) }.getOrNull() }
@@ -77,27 +77,27 @@ suspend fun AppState.transkriptDerFirma(symbol: String): app.tryfolio.market.Tra
     app.tryfolio.market.Transkripte.waehlen(vorrang, sec)
 }
 
-// Texte aus dem juengsten 10-K (null ohne Kontaktadresse, ohne 10-K oder bei Fehler)
+// Texts from the latest 10-K (null without a contact address, without a 10-K or on error)
 suspend fun AppState.firmentextDerFirma(symbol: String): app.tryfolio.market.BerichtText.Firmentext? = withContext(Dispatchers.IO) {
     val mitSec = SecInsider.kennung(settingsFlow.value.secKontakt) != null
     runCatching { firmenberichte.firmentext(symbol, mitSec) }.getOrNull()
 }
 
-// Angaben des juengsten Jahresberichts; abgerufen wird nur, wenn der gespeicherte Stand aelter als eine Woche ist
+// Details of the latest annual report; fetched only if the stored state is older than one week
 suspend fun AppState.firmenbericht(symbol: String, name: String): Firmenberichte.Ergebnis = withContext(Dispatchers.IO) {
     val mitSec = SecInsider.kennung(settingsFlow.value.secKontakt) != null
     runCatching { firmenberichte.laden(symbol, name, mitSec, isinFor(symbol)) }.getOrDefault(Firmenberichte.Ergebnis(SecBericht.Status.FEHLER))
 }
 
-// Konzernmutter des Werts laut GLEIF, nur wenn sie vom Wert selbst verschieden ist; abgerufen hoechstens einmal im Monat
+// Parent company of the security according to GLEIF, only if it differs from the security itself; fetched at most once a month
 suspend fun AppState.konzernmutter(symbol: String): Gleif.Mutter? = withContext(Dispatchers.IO) {
     val isin = isinFor(symbol)
     if (isin.length != 12) null else runCatching { firmenberichte.mutter(symbol, isin) }.getOrNull()
 }
 
-// [0.82] Umsatzanteil unter den groessten boersennotierten Firmen der Branche (Naeherung, kein Marktanteil): Branchenseite und
-// Jahresumsaetze von Yahoo, hoechstens zehn Abrufe je Wert, einmal pro Woche, bis zum Neustart gemerkt. Ein Netzfehler wird
-// nicht gemerkt; ohne drei vergleichbare Firmen ist das Ergebnis null (das wird gemerkt).
+// [0.82] Revenue share among the largest listed companies of the industry (approximation, not a market share): industry page and
+// annual revenues from Yahoo, at most ten fetches per security, once per week, remembered until restart. A network error is
+// not remembered; without three comparable companies the result is null (that is remembered).
 private val umsatzAnteilStand = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, app.tryfolio.market.UmsatzAnteil.Ergebnis?>>()
 
 suspend fun AppState.umsatzAnteilDerBranche(symbol: String, name: String, branche: String): app.tryfolio.market.UmsatzAnteil.Ergebnis? = withContext(Dispatchers.IO) {

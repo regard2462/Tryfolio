@@ -14,9 +14,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-// Baut copytrading/haus.json und copytrading/vermoegen.json: alle Transaktionsmeldungen des Repraesentantenhauses seit
-// 2024 und die neuesten Jahresmeldungen. Laeuft nur mit TRYFOLIO_HAUS=<Arbeitsordner>; die PDFs bleiben dort liegen,
-// ein zweiter Lauf laedt nur Neues. Danach haus.json und vermoegen.json nach app/src/main/assets/copytrading kopieren.
+// Builds copytrading/haus.json and copytrading/vermoegen.json: all transaction filings of the House of Representatives since
+// 2024 and the newest annual disclosures. Runs only with TRYFOLIO_HAUS=<working folder>; the PDFs stay there,
+// a second run loads only new ones. Afterwards copy haus.json and vermoegen.json to app/src/main/assets/copytrading.
 class HausSammlung {
 
     private val api = MarketApi()
@@ -45,7 +45,7 @@ class HausSammlung {
             val x = api.datei(Kongress.indexAdresse(j), 64_000_000)?.let { Kongress.xmlAusZip(it) }
             x?.also { f.writeText(it) } ?: f.takeIf { it.exists() }?.readText()
         }
-        // TROETE_NUR_VERMOEGEN=1 baut nur vermoegen.json
+        // TROETE_NUR_VERMOEGEN=1 builds only vermoegen.json
         if (System.getenv("TROETE_NUR_VERMOEGEN").isNullOrBlank()) {
             val meldungen = xmls.values.filterNotNull().flatMap { Kongress.verzeichnis(it) }.distinctBy { it.docId }
             println("Meldungen: ${meldungen.size}, elektronisch ${meldungen.count { it.elektronisch }}")
@@ -64,7 +64,7 @@ class HausSammlung {
             File(ordner, "haus.json").writeText(HausDaten.schreiben(HausDaten.Datei(1, heute.toString(), liste.sortedByDescending { it.d })))
         }
 
-        // Jahresmeldungen: je Person die neueste elektronische (Typ O, Nummernkreis 1)
+        // Annual disclosures: per person the newest electronic one (type O, number range 1)
         val jahres = xmls.flatMap { (j, x) ->
             if (x == null) emptyList() else Regex("<Member>(.*?)</Member>", RegexOption.DOT_MATCHES_ALL).findAll(x).mapNotNull { mm ->
                 val b = mm.groupValues[1]

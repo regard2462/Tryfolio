@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des Exports einer Aktie (Kurzuebersicht und Bericht, ui/ExportAktie.kt und engine/ExportBericht.kt). Ein Schluessel je
-// Text, Platzhalter {0}, {1} fuer Werte. Keine Empfehlungssprache: nur Zahlen und neutrale Einordnung.
+// Texts of the export of a stock (short overview and report, ui/ExportAktie.kt and engine/ExportBericht.kt). One key per
+// text, placeholders {0}, {1} for values. No recommendation language: only figures and neutral assessment.
 object ExportTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -12,17 +12,17 @@ object ExportTexte {
         return t
     }
 
-    // In der Sprache der App
+    // In the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Alle Texte einer Sprache (der Test sucht darin nach verbotenen Woertern)
+    // All texts of one language (the test searches them for forbidden words)
     fun alle(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
 
     private val DE = mapOf(
-        // Menue und Meldungen
+        // Menu and messages
         "symbol" to "Aktie exportieren",
         "menue.kurzBild" to "Kurzübersicht (Bild)",
         "menue.kurzPdf" to "Kurzübersicht (PDF)",
@@ -30,14 +30,14 @@ object ExportTexte {
         "laedt" to "Export wird erstellt",
         "datei.kurz" to "kurzuebersicht",
         "datei.bericht" to "bericht",
-        // Seitenfuss
+        // Page footer
         "fuss.keine" to "Keine Anlageberatung. Einstufungen sind Rechenergebnisse nach festen Regeln.",
         "fuss.keineNur" to "Keine Anlageberatung.",
         "kurz.aktuell" to "aktuell",
         "fuss.stand" to "Stand {0}",
         "fuss.seite" to "Seite {0} von {1}",
         "fuss.quellen" to "Quellen: {0}",
-        // Kurzuebersicht
+        // Short overview
         "kurz.chart" to "Kurs, 1 Jahr",
         "kurz.chartSchluss" to "Kurs, 1 Jahr, Schlusskurse",
         "kap.bericht" to "Bericht",
@@ -162,7 +162,7 @@ object ExportTexte {
         "basis.peer" to "Vergleichsfirma",
         "basis.idx" to "Index",
         "basis.br" to "Branche",
-        // Kapitel des Berichts
+        // Chapters of the report
         "kap.geschaeft" to "Geschäft und Segmente",
         "kap.bilanz" to "Bilanz und Qualität",
         "kap.bewertung" to "Bewertung",

@@ -3,15 +3,15 @@ package app.tryfolio.ui
 import app.tryfolio.engine.Derivatives
 import app.tryfolio.engine.ExchangeRates
 
-// Kurs, Kennzahlen und eigene Position eines Werts in der Waehrung seiner Heimatboerse, etwa Yuan bei einer
-// Aktie aus Shanghai. Ein Tipp auf den Kurs schaltet durch die Waehrungen der App (Fmt.stufen) und die
-// Heimatwaehrung an ihrer Stelle in der eigenen Folge (Fmt.originalNach, Vorgabe: nach der letzten Stufe).
-// Die Heimatwaehrung gilt nur auf der Seite des Werts und nur, wenn die Originalwaehrung zur Folge gehoert.
-// Umgerechnet wird mit den Wechselkursen, die die App fuer die Kurse ohnehin laedt.
+// Price, metrics and own position of a security in the currency of its home exchange, e.g. yuan for a
+// stock from Shanghai. A tap on the price switches through the app's currencies (Fmt.stufen) and the
+// home currency at its place in the own sequence (Fmt.originalNach, default: after the last level).
+// The home currency applies only on the security's page and only if the original currency belongs to the sequence.
+// Conversion uses the exchange rates the app loads for the prices anyway.
 object Heimatwaehrung {
 
-    // Waehrung der Heimatboerse, wenn sie weder die gewaehlte noch die zweite Waehrung der Anzeige ist und die App einen
-    // Wechselkurs dafuer hat; sonst null. Pence und US-Cent (Yahoo: GBp, GBX, USd, USX) zaehlen als Pfund und Dollar.
+    // Currency of the home exchange, if it is neither the chosen nor the second currency of the display and the app has an
+    // exchange rate for it; otherwise null. Pence and US cent (Yahoo: GBp, GBX, USd, USX) count as pound and dollar.
     fun waehrung(heimat: String?, kurse: Map<String, Double>): String? {
         val w = when (heimat) {
             null, "" -> return null
@@ -23,8 +23,8 @@ object Heimatwaehrung {
         return w.takeIf { ExchangeRates.rate(it, kurse) != null }
     }
 
-    // Naechste Anzeige nach stufe von stufen Waehrungen der App: die naechste Stufe; steht die Heimatwaehrung (wenn es
-    // eine gibt) hinter nach Stufen, kommt sie dazwischen. Ergebnis: Stufe und ob die Heimatwaehrung gilt.
+    // Next display after stufe of stufen currencies of the app: the next level; if the home currency (if there is
+    // one) is after nach levels, it comes in between. Result: level and whether the home currency applies.
     fun naechste(stufe: Int, stufen: Int, heimatMoeglich: Boolean, inHeimat: Boolean, nach: Int = Fmt.originalNach): Pair<Int, Boolean> {
         val n = stufen.coerceAtLeast(1)
         return when {
@@ -35,23 +35,24 @@ object Heimatwaehrung {
     }
 }
 
-// Betraege einer Wertpapierseite: in der Heimatwaehrung waehrung (Einheiten je Euro: jeEuro), sonst wie ueberall
-// in Euro oder Dollar (Fmt.price, Fmt.money). Alle Werte kommen in Euro herein.
-// Waehrungspaar (paarFaktor > 0): Der Kurs ist ein Wechselkurs, kein Geldbetrag. Die Quelle rechnet ihn wie jeden Kurs in
-// Euro um (Wert in Handelswaehrung durch Euro-Kurs); paarFaktor = nativePrice / price macht daraus wieder den Wechselkurs.
-// [0.90] Handelswaehrung des Kurses (nativWaehrung) und Faktor vom Euro-Wert der Quelle zurueck in sie (nativePrice durch price): Zeigt die App gerade diese Waehrung
-// (Dollar bei einer US-Aktie), steht der Wert der Quelle unveraendert da. Der Weg Dollar, Euro, Dollar mit dem Wechselkurs von heute liess das 52-Wochen-Hoch von
-// Apple von Abruf zu Abruf wandern (360,91 / 360,87 / 360,83 $).
+// Amounts of a security page: in the home currency waehrung (units per euro: jeEuro), otherwise as everywhere
+// in euros or dollars (Fmt.price, Fmt.money). All values come in in euros.
+// Currency pair (paarFaktor > 0): the price is an exchange rate, not a money amount. The source converts it like every price
+// into euros (value in trading currency divided by euro rate); paarFaktor = nativePrice / price turns it back into the exchange rate.
+// [0.90] Trading currency of the price (nativWaehrung) and factor from the source's euro value back into it (nativePrice divided by price): if the app
+// currently shows this currency (dollar for a US stock), the source's value is shown unchanged.
+// The path dollar, euro, dollar with today's exchange rate let Apple's
+// 52-week high wander from fetch to fetch (360,91 / 360,87 / 360,83 $).
 class KursFormat(
     private val waehrung: String?, private val jeEuro: Double?, private val paarFaktor: Double = 0.0, private val punkteFaktor: Double = 0.0,
     private val nativFaktor: Double = 0.0, private val nativWaehrung: String = "",
 ) {
 
-    // Die Seite zeigt die Handelswaehrung des Kurses: Betraege der Quelle gehen ohne Wechselkurs zurueck in sie
+    // The page shows the trading currency of the price: amounts of the source go back into it without an exchange rate
     private val nativ: Boolean get() = !paar && !punkte && !inHeimat && nativFaktor > 0 && nativFaktor.isFinite() && nativWaehrung.isNotBlank() && Fmt.anzeigeWaehrung == nativWaehrung
     private val nativZeichen: String get() = Derivatives.currencySymbol(nativWaehrung)
 
-    // [0.90] Kurs je Euro, mit dem preis/geld im Fall "nativ" rechnen (Kurs der Notierung); sonst null.
+    // [0.90] Rate per euro with which preis/geld compute in the "nativ" case (rate of the listing); otherwise null.
     val nativKurs: Double? get() = if (nativ) nativFaktor else null
 
     val paar: Boolean get() = paarFaktor > 0 && paarFaktor.isFinite()
@@ -60,14 +61,14 @@ class KursFormat(
 
     private val zeichen: String get() = Derivatives.currencySymbol(waehrung.orEmpty())
 
-    // Index: der Stand ist eine Punktzahl, kein Geldbetrag (Faktor rechnet vom Euro-Wert der App auf den Stand der Quelle zurueck)
+    // Index: the level is a number of points, not a money amount (factor computes from the app's euro value back to the source's level)
     val punkte: Boolean get() = punkteFaktor > 0 && punkteFaktor.isFinite()
 
     fun preis(euro: Double): String = if (paar) Fmt.paarKurs(euro * paarFaktor) else if (punkte) Fmt.paarKurs(euro * punkteFaktor) else if (inHeimat) Fmt.price(euro * jeEuro!!, zeichen) else if (nativ) Fmt.price(euro * nativFaktor, nativZeichen) else Fmt.price(euro)
 
     fun geld(euro: Double): String = if (inHeimat) Fmt.moneyIn(euro * jeEuro!!, zeichen) else if (nativ) Fmt.moneyIn(euro * nativFaktor, nativZeichen) else Fmt.money(euro)
 
-    // Veraenderung eines Kurses: beim Paar in Kurspunkten, sonst als Betrag
+    // Change of a price: for the pair in price points, otherwise as amount
     fun aenderung(euro: Double): String = if (paar) Fmt.paarKurs(euro * paarFaktor) else if (punkte) Fmt.paarKurs(euro * punkteFaktor) else geld(euro)
 
     fun geldMitVorzeichen(euro: Double): String = (if (euro > 0) "+" else "") + geld(euro)

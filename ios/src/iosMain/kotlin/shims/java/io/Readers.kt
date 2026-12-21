@@ -3,8 +3,8 @@ package java.io
 import java.nio.charset.Charset
 
 /*
- * Ersatz fuer Reader, InputStreamReader und BufferedReader (nur Lesen). InputStreamReader liest den Strom beim
- * ersten Zugriff ganz und dekodiert ihn wie new String(bytes, charset); readLine trennt wie in Java an \n, \r und \r\n.
+ * Substitute for Reader, InputStreamReader and BufferedReader (read only). InputStreamReader reads the stream completely at
+ * the first access and decodes it like new String(bytes, charset); readLine splits as in Java at \n, \r and \r\n.
  */
 
 abstract class Reader : Closeable {
@@ -65,7 +65,7 @@ open class BufferedReader(private val quelle: Reader, @Suppress("UNUSED_PARAMETE
     private var ueberspringeLF = false
     private var zu = false
 
-    // Stelle der Marke im Puffer, -1 ohne Marke. Beim Nachfuellen bleiben die Zeichen ab der Marke vorn im Puffer erhalten.
+    // Position of the mark in the buffer, -1 without a mark. When refilling, the characters from the mark on are kept at the front of the buffer.
     private var markPos = -1
 
     private fun fuellen(): Boolean {
@@ -84,7 +84,7 @@ open class BufferedReader(private val quelle: Reader, @Suppress("UNUSED_PARAMETE
 
     override fun mark(readAheadLimit: Int) {
         offen()
-        // Steht der Zeiger am Pufferende, erst nachfuellen: sonst ginge die Marke beim naechsten Lesen verloren
+        // If the pointer is at the end of the buffer, refill first: otherwise the mark would be lost on the next read
         if (pos >= anzahl) fuellen()
         markPos = pos
     }
@@ -125,7 +125,7 @@ open class BufferedReader(private val quelle: Reader, @Suppress("UNUSED_PARAMETE
         return if (n == 0) -1 else n
     }
 
-    /** Naechste Zeile ohne Zeilenende, am Ende des Stroms null. */
+    /** Next line without line ending, null at the end of the stream. */
     fun readLine(): String? {
         offen()
         var sb: StringBuilder? = null
@@ -148,7 +148,7 @@ open class BufferedReader(private val quelle: Reader, @Suppress("UNUSED_PARAMETE
         }
     }
 
-    /** Wie kotlin.io.lineSequence: Zeilen bis zum Ende, danach ist der Leser verbraucht. */
+    /** Like kotlin.io.lineSequence: lines up to the end, after which the reader is used up. */
     fun lineSequence(): Sequence<String> = generateSequence { readLine() }.constrainOnce()
 
     override fun ready(): Boolean = !zu && (pos < anzahl || quelle.ready())

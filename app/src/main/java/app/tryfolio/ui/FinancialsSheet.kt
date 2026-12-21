@@ -54,9 +54,9 @@ import app.tryfolio.market.MarketApi
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-// Finanzen: Umsatz und Gewinn je Jahr oder Quartal als Balken, darunter Gewinn und Verlust, Margen, Bilanz,
-// Cashflow und die Quartalsgewinne je Aktie. Jaehrlich und Quartal sind zwei Seiten zum Wischen; die Pillen folgen.
-// Mit seite stehen die Betraege in der Waehrung, in der die Wertpapierseite gerade Kurse zeigt (5.92).
+// Financials: revenue and earnings per year or quarter as bars, below it profit and loss, margins, balance sheet,
+// cash flow and the quarterly EPS. Annual and Quarter are two pages to swipe; the pills follow.
+// With seite the amounts are in the currency in which the security page currently shows prices (5.92).
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinancialsSheet(
@@ -68,7 +68,7 @@ fun FinancialsSheet(
 ) {
     val ccy = p.financialCurrency.ifBlank { "" }
     val umrSeite = seite ?: SeitenWaehrung(ccy, emptyMap())
-    // Ein Tipp auf die Waehrung unter dem Titel schaltet die Betraege des Blatts durch die Waehrungen, in die die App umrechnen kann (3711)
+    // A tap on the currency below the title switches the sheet's amounts through the currencies the app can convert into (3711)
     val moegliche = remember(umrSeite, ccy) {
         listOf(umrSeite.ziel, ccy, "EUR", "USD").filter { it.isNotBlank() }.distinct().filter { umrSeite.nach(it).umrechnen(1.0, ccy).second == it }
     }
@@ -77,7 +77,7 @@ fun FinancialsSheet(
     val gezeigt = umr.umrechnen(1.0, ccy).second
     val pager = rememberPagerState(initialPage = 0) { 2 }
     val scope = rememberCoroutineScope()
-    // Gewinn und Umsatz je Jahr aus den Jahresabschluessen, wo das Diagramm der Quelle abweicht (wie auf der Wertpapierseite)
+    // Earnings and revenue per year from the annual statements where the source's chart differs (as on the security page)
     val pAbgeglichen = remember(p, jahre) { app.tryfolio.market.ProfilPlausibel.jahreAbgeglichen(p, jahre) }
 
     ModalBottomSheet(
@@ -100,7 +100,7 @@ fun FinancialsSheet(
             MitlaufendeReiter(2, pager, titel = { if (it == 0) S.yearly else S.quarterly }, modifier = Modifier.padding(vertical = 14.dp)) {
                 scope.launch { pager.animateScrollToPage(it) }
             }
-            // [0.77] Erklaer-Assistent: erklaert die gerade gezeigte Seite (Jahre oder Quartale)
+            // [0.77] Explain assistant: explains the page currently shown (years or quarters)
             if (state != null) ErklaerKnopf(state, { app.tryfolio.engine.Erklaerer.kontextFinanzen(name, p, pager.currentPage == 1) }, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
             HorizontalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxWidth().weight(1f, fill = false).mausWischen(pager)) { page ->
                 UnterkategorieInhalt {
@@ -114,16 +114,16 @@ fun FinancialsSheet(
     }
 }
 
-// Erklaerung zu einer Beschriftung, falls es einen Text gibt (0.68).
+// Explanation for a label, if there is a text (0.68).
 private fun erklaerung(label: String): String? = S.kennzahlErklaerung(label) ?: S.finErklaerung(label)
 
-// Aufgeklappter Erklaerungstext unter einer Zeile.
+// Expanded explanatory text below a line.
 @Composable
 private fun ErklaerText(text: String, modifier: Modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)) {
     StichpunktText(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
 
-// Kennzahlzeile, die per Tipp ihre Erklaerung zeigt (0.68).
+// Metric line that shows its explanation on tap (0.68).
 @Composable
 private fun ErklaerZeile(label: String, value: String, erklaert: String = label) {
     var offen by rememberSaveable(label) { mutableStateOf(false) }
@@ -134,7 +134,7 @@ private fun ErklaerZeile(label: String, value: String, erklaert: String = label)
     }
 }
 
-// Vorjahresveraenderung (YoY) mit gezeichnetem Richtungsdreieck und Signal-Farbe; fehlender Wert zeigt „–“.
+// Year-over-year change (YoY) with drawn direction triangle and signal color; a missing value shows „–“.
 @Composable
 private fun ErklaerYoyZeile(label: String, yoy: Double?, leer: String, erklaert: String = label) {
     if (yoy == null) {
@@ -156,7 +156,7 @@ private fun ErklaerYoyZeile(label: String, yoy: Double?, leer: String, erklaert:
     }
 }
 
-// Wachstumszeile mit gezeichnetem Dreieck; ein Tipp zeigt die Erklaerung.
+// Growth line with drawn triangle; a tap shows the explanation.
 @Composable
 private fun ErklaerWachstum(label: String, wachstum: Double) {
     var offen by rememberSaveable(label) { mutableStateOf(false) }
@@ -166,7 +166,7 @@ private fun ErklaerWachstum(label: String, wachstum: Double) {
             Modifier.fillMaxWidth().then(if (text != null) Modifier.clickable { offen = !offen } else Modifier).padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Die Quelle meldet das Wachstum des letzten Quartals gegen das Vorjahresquartal: der Bezug steht darunter
+            // The source reports the growth of the last quarter versus the prior-year quarter: the reference is stated below
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(app.tryfolio.i18n.Runde19Texte.t("bezug.vjq"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -178,7 +178,7 @@ private fun ErklaerWachstum(label: String, wachstum: Double) {
     }
 }
 
-// Kennzahl mit Anteilsbalken (anteil von 0 bis 1); ein Tipp zeigt die Erklaerung.
+// Metric with share bar (anteil from 0 to 1); a tap shows the explanation.
 @Composable
 private fun ErklaerBalken(label: String, wert: String, anteil: Double, farbe: Color) {
     var offen by rememberSaveable(label) { mutableStateOf(false) }
@@ -189,7 +189,7 @@ private fun ErklaerBalken(label: String, wert: String, anteil: Double, farbe: Co
     }
 }
 
-// Eine Seite der Finanzen: Balken und Kennzahlen fuer Jahre oder Quartale.
+// One page of the financials: bars and metrics for years or quarters.
 @Composable
 private fun FinancialsPage(
     p: MarketApi.Profile, quarterly: Boolean, ccy: String, umr: SeitenWaehrung, guv: app.tryfolio.engine.Sankey.Guv? = null,
@@ -202,8 +202,8 @@ private fun FinancialsPage(
     val signal = LocalSignal.current
     val periods = if (quarterly) p.quarterly else p.yearly
     val latest = periods.lastOrNull()
-    // [0.88] Weicht der Import mit eigenem Schluessel (FMP, EODHD) vom SEC-Wert ab: Marke an der Zeile. Ohne Import, Schluessel oder
-    // SEC-Kontakt bleibt die Liste leer und es wird nichts abgerufen.
+    // [0.88] If the import with the user's own key (FMP, EODHD) differs from the SEC value: mark on the line. Without import, key or
+    // SEC contact the list stays empty and nothing is fetched.
     val marken by androidx.compose.runtime.produceState<app.tryfolio.AbweichungsMarken?>(null, symbol, state) {
         value = if (state != null && symbol != null) runCatching { abweichungLader(state, symbol) }.getOrNull() else null
     }
@@ -217,7 +217,7 @@ private fun FinancialsPage(
     val leerText = app.tryfolio.i18n.Finanz084Texte.t("modus.leer")
     fun pctText(v: Double?): String = v?.let { Fmt.pct(it, 1).replace('-', '−') } ?: leerText
     fun g(a: Double?, b: Double?): Double? = Bewertungsblick.veraenderung(a, b)
-    // Umsatz blau, Gewinn ocker, ein Verlust rot
+    // Revenue blue, earnings ochre, a loss red
     val revenueColor = Kategorie.blau
     val earningsColor = Kategorie.ocker
     val dupontJahre = remember(jahre, p, quarterly) {
@@ -237,7 +237,7 @@ private fun FinancialsPage(
                     color = revenueColor, secondaryColor = earningsColor, negativeColor = signal.down,
                     modifier = Modifier.fillMaxWidth().height(200.dp).padding(horizontal = 20.dp),
                 )
-                // Zahlen je Periode, der Kopf mit den Farbpunkten ist zugleich die Legende (0.68)
+                // Numbers per period, the header with the color dots is also the legend (0.68)
                 FinTabelle(
                     kopf = listOf(
                         Kopf(if (quarterly) S.finQuartal else S.finJahr),
@@ -253,11 +253,11 @@ private fun FinancialsPage(
                 }
             }
         }
-        // Vom Umsatz zum Gewinn als Sankey-Diagramm (5.94), juengstes Geschaeftsjahr
+        // From revenue to earnings as a Sankey diagram (5.94), latest fiscal year
         guv?.let { g ->
             val d = app.tryfolio.engine.Sankey.guv(g)
-            // Weicht der Umsatz der Grafik (Jahresabschluss) um mehr als 5 % vom Umsatz in der Tabelle ab, stimmen die Quellen nicht
-            // ueberein (etwa bei Versicherern mit Kapitalertraegen im Gesamtertrag): dann keine Grafik mit anderer Zahl
+            // If the chart's revenue (annual statement) differs by more than 5 % from the revenue in the table, the sources do not
+            // agree (e.g. for insurers with investment income in total revenue): then no chart with a different number
             val umsatzPasst = latest == null || latest.revenue <= 0.0 || g.umsatz == null || (g.waehrung.isNotBlank() && g.waehrung != ccy) || kotlin.math.abs(g.umsatz - latest.revenue) / latest.revenue <= 0.05
             if (!d.leer && umsatzPasst) item {
                 SectionHeader(S.skGuvTitel(g.ende.take(4)))
@@ -279,7 +279,7 @@ private fun FinancialsPage(
                         if (latest.grossProfit != 0.0) GrowthRow(S.grossProfit, latest.grossProfit, g(latest.grossProfit, prev?.grossProfit), ccy, umr, erklaerung(S.grossProfit), prev?.grossProfit, bezug = bezugText(quarterly), abweichung = marke("brutto", latest.grossProfit), cik = cikMarke)
                         if (latest.operatingIncome != 0.0) GrowthRow(S.operatingIncome, latest.operatingIncome, g(latest.operatingIncome, prev?.operatingIncome), ccy, umr, erklaerung(S.operatingIncome), prev?.operatingIncome, bezug = bezugText(quarterly), abweichung = marke("betrieb", latest.operatingIncome), cik = cikMarke)
                         if (p.ebitda != 0.0 && !quarterly && !app.tryfolio.engine.Runde20.ebitdaFalsch(p.ebitda, latest.revenue, p.grossMargin, latest.grossProfit)) GrowthRow(S.ebitda, p.ebitda, null, ccy, umr, erklaerung(S.ebitda))
-                        // Ein fehlender Gewinn kommt als 0 an: keine Zeile mit „-100 %“
+                        // A missing earnings figure arrives as 0: no line with „-100 %“
                         if (Widerspruch.jahreswert(latest.earnings) != null) GrowthRow(S.netIncome, latest.earnings, g(latest.earnings, Widerspruch.jahreswert(prev?.earnings)), ccy, umr, erklaerung(S.netIncome), prev?.earnings, bezug = bezugText(quarterly), abweichung = marke("gewinn", latest.earnings), cik = cikMarke)
                     }
                     app.tryfolio.engine.FinanzAnalyse084.AnsichtModus.COMMON_SIZE -> {
@@ -299,7 +299,7 @@ private fun FinancialsPage(
                         if (Widerspruch.jahreswert(latest.earnings) != null) ErklaerYoyZeile(S.netIncome, app.tryfolio.engine.FinanzAnalyse084.yoyProzent(latest.earnings, Widerspruch.jahreswert(vergleich?.earnings)), leerText)
                     }
                 }
-                // Gewinn je Aktie mal Aktienzahl muss zum Nettogewinn daneben passen (35 %): sonst steht der Zeitraum dabei oder die Zeile entfaellt
+                // EPS times share count must fit the net income next to it (35 %): otherwise the period is stated or the line is dropped
                 if (p.eps != 0.0) {
                     val zwoelf = app.tryfolio.market.ProfilPlausibel.vierQuartale(p)?.sumOf { it.earnings }
                     val angezeigt = if (quarterly) zwoelf else latest.earnings.takeIf { Widerspruch.jahreswert(it) != null }
@@ -309,7 +309,7 @@ private fun FinancialsPage(
                         app.tryfolio.engine.Runde20.EpsZeile.WEG -> {}
                     }
                 }
-                // Umsatzschaetzung fuer das naechste Quartal gegen dasselbe Quartal des Vorjahrs (5.94)
+                // Revenue estimate for the next quarter versus the same quarter of the previous year (5.94)
                 if (quarterly && p.mehr.umsatzErwartet > 0) {
                     val naechstes = naechstesQuartal(latest.label)
                     val vorjahr = naechstes?.let { (q, j) -> periods.firstOrNull { it.label == "${q}Q${j - 1}" } }
@@ -320,7 +320,7 @@ private fun FinancialsPage(
                 }
             }
         }
-        // Wachstum gehoert zum Ertrag, die Eigenkapitalrendite mit den Margen unter „Rentabilitaet“
+        // Growth belongs to the income, return on equity with the margins under „Rentabilitaet“ (Profitability)
         if (p.revenueGrowth != 0.0 || p.earningsGrowth != 0.0) {
             item {
                 if (latest == null) SectionHeader(S.income)
@@ -328,7 +328,7 @@ private fun FinancialsPage(
                 if (p.earningsGrowth != 0.0) ErklaerWachstum(S.earningsGrowth, p.earningsGrowth)
             }
         }
-        // Eine Marge, die der Rechnung aus den Betraegen darueber widerspricht (Nettomarge 63,7 % bei 120,07 zu 215,94 Mrd.), bleibt weg
+        // A margin that contradicts the computation from the amounts above (net margin 63,7 % at 120,07 to 215,94 Mrd.) is omitted
         val bezugPeriode = if (quarterly) periods.takeLast(4).takeIf { it.size == 4 } else latest?.let { listOf(it) }
         val bezUmsatz = bezugPeriode?.sumOf { it.revenue }
         val margeNetto = p.profitMargin.takeIf { it != 0.0 && app.tryfolio.engine.Runde18.margeOk(it, bezugPeriode?.sumOf { x -> x.earnings }, bezUmsatz) } ?: 0.0
@@ -338,13 +338,13 @@ private fun FinancialsPage(
             item {
                 SectionHeader(S.bkGruppe("RENTABILITAET"))
                 if (p.returnOnEquity != 0.0) ErklaerZeile(S.returnOnEquity, Fmt.pct(p.returnOnEquity, 1))
-                // Margen als Anteil am Umsatz auf der Skala 0 bis 100 %
+                // Margins as share of revenue on the scale 0 to 100 %
                 if (margeBrutto != 0.0) ErklaerBalken(S.grossMargin, Fmt.pct(margeBrutto, 1), margeBrutto / 100.0, if (margeBrutto < 0) signal.down else AnteilsFarben.folge(0))
                 if (margeBetrieb != 0.0) ErklaerBalken(S.operatingMargin, Fmt.pct(margeBetrieb, 1), margeBetrieb / 100.0, if (margeBetrieb < 0) signal.down else AnteilsFarben.folge(1))
                 if (margeNetto != 0.0) ErklaerBalken(S.profitMargin, Fmt.pct(margeNetto, 1), margeNetto / 100.0, if (margeNetto < 0) signal.down else AnteilsFarben.folge(2))
             }
         }
-        // [0.84] DuPont-Zerlegung der Eigenkapitalrendite (ROE) je Geschaeftsjahr
+        // [0.84] DuPont decomposition of return on equity (ROE) per fiscal year
         if (dupontJahre.isNotEmpty()) {
             item(key = "dupont084") { DupontAbschnitt(dupontJahre) }
         }
@@ -356,7 +356,7 @@ private fun FinancialsPage(
                 when (modus) {
                     app.tryfolio.engine.FinanzAnalyse084.AnsichtModus.ABSOLUT -> {
                         if (p.totalAssets != 0.0) ErklaerZeile(S.totalAssets, umr.kompakt(p.totalAssets, ccy))
-                        // Schulden und Eigenkapital als Anteil der Bilanzsumme
+                        // Debt and equity as share of total assets
                         if (p.totalLiabilities != 0.0) {
                             if (p.totalAssets > 0) ErklaerBalken(S.totalLiabilities, umr.kompakt(p.totalLiabilities, ccy), p.totalLiabilities / p.totalAssets, AnteilsFarben.folge(1))
                             else ErklaerZeile(S.totalLiabilities, umr.kompakt(p.totalLiabilities, ccy))
@@ -389,21 +389,21 @@ private fun FinancialsPage(
                 if (p.priceToBook != 0.0) ErklaerZeile(S.priceToBook, Fmt.num(p.priceToBook) + "×")
             }
         }
-        // [0.83] Kapitalverwendung und Schuldenfaelligkeiten (SEC, nur US-Firmen in Dollar)
+        // [0.83] Capital allocation and debt maturities (SEC, only US companies in dollars)
         val kap = if (kapital == null || (ccy.isNotBlank() && ccy != kapital.waehrung)) null
         else app.tryfolio.engine.Kapitalverwendung.anzeige(kapital, app.tryfolio.engine.Qualitaet.ausgenommen(p.sector, p.industry)) { ende ->
             cfJahre.firstOrNull { app.tryfolio.engine.Kapitalverwendung.gleichesJahr(it.ende, ende) }
                 ?.let { app.tryfolio.engine.Runde18.freierCashflow(it.freierCashflow, it.cashflow, it.capex) }
         }
         kap?.let { kk -> kk.faelligkeit }?.let { f -> item(key = "faellig083") { SchuldenFaelligkeit(f, umr, mitKopf = !(p.totalAssets != 0.0 || p.totalCash != 0.0 || p.totalDebt != 0.0), waehrung = kap?.waehrung ?: "USD", cik = kap?.cik.orEmpty(), standard = kap?.standard ?: app.tryfolio.engine.Rechnungslegung.Standard.US_GAAP) } }
-        // Der Block nennt das juengste Jahr der Jahrestabelle darunter (dieselbe Rechnung), nur ohne Abschluss die Werte der Quelle
+        // The block names the latest year of the annual table below (same computation), only without statements the source's values
         val jahrCf = cfJahre.lastOrNull()
         val vorCf = cfJahre.dropLast(1).lastOrNull()
         val blockOperativ = jahrCf?.cashflow?.takeIf { it != 0.0 } ?: p.operatingCashflow
         val blockFrei = app.tryfolio.engine.Runde18.freierCashflow(jahrCf?.freierCashflow, jahrCf?.cashflow, jahrCf?.capex)?.takeIf { it != 0.0 } ?: p.freeCashflow
         if (blockOperativ != 0.0 || blockFrei != 0.0) {
             item {
-                // Das Jahr steht im Kopf, wenn die Werte aus dem juengsten Abschluss kommen (nicht aus den Angaben der Quelle)
+                // The year is in the header if the values come from the latest statement (not from the source's figures)
                 SectionHeader(S.cashflow + (jahrCf?.takeIf { j -> j.cashflow?.takeIf { c -> c != 0.0 } != null }?.ende?.take(4)?.takeIf { y -> y.length == 4 }?.let { y -> " $y" } ?: ""))
                 when (modus) {
                     app.tryfolio.engine.FinanzAnalyse084.AnsichtModus.ABSOLUT -> {
@@ -428,9 +428,9 @@ private fun FinancialsPage(
             }
         }
         kap?.takeIf { it.jahre.isNotEmpty() }?.let { k -> item(key = "kapital083") { KapitalVerwendungAbschnitt(k, umr, boersenwert = boersenwert, dividendenRendite = dividende?.rendite ?: p.dividendYield) } }
-        // Kompakte Dividende (5.97): Rendite, Termine und Jahressummen je Aktie
+        // Compact dividend (5.97): yield, dates and annual totals per share
         dividende?.let { d ->
-            // [0.83] Deckung der Ausschuettung durch den Free Cashflow (nicht fuer Banken und Versicherer, dort sagt der Cashflow nichts)
+            // [0.83] Coverage of the distribution by free cash flow (not for banks and insurers, there cash flow says nothing)
             val deckung = if (app.tryfolio.engine.Qualitaet.ausgenommen(p.sector, p.industry)) null else app.tryfolio.engine.SegmentQualitaet.deckung(cfJahre)
             item {
                 SectionHeader(S.finDivTitel)
@@ -438,20 +438,20 @@ private fun FinancialsPage(
                 if (deckung != null) DeckungZeile(deckung, umr, cfJahre.lastOrNull()?.waehrung?.ifBlank { null } ?: ccy, "fin")
             }
         }
-        // Bilanz und Cashflow ueber die Jahre (5.94): je Kennzahl die Jahre in einem gleichmaessigen Raster (0.68), inkl. Modus 0.84
+        // Balance sheet and cash flow over the years (5.94): per metric the years in an even grid (0.68), incl. mode 0.84
         val rasterCcy = jahre.lastOrNull()?.waehrung?.ifBlank { null } ?: ccy
         val reihen = jahresReihenText(jahre, modus, umr, rasterCcy, leerText)
         if (reihen.isNotEmpty()) item {
             SectionHeader(S.finJahreTitel)
             JahresRaster(reihen)
         }
-        // [0.84] Historische Bewertungsbaender (KGV, KUV, KCV, EV/EBITDA, KBV): seit 0.86 die Karte der Bewertung gegen die eigene Geschichte
+        // [0.84] Historical valuation bands (P/E, P/S, P/CF, EV/EBITDA, P/B): since 0.86 the card of valuation against own history
         if (!quarterly && state != null && jahre.isNotEmpty()) {
             item(key = "baender084") {
                 BewertungSpanneAbschnitt(state, symbol, name, p, jahre)
             }
         }
-        // Gewinn je Aktie je Quartal: Punktdiagramm und Tabelle, neuestes Quartal oben (0.68)
+        // EPS per quarter: scatter chart and table, newest quarter at the top (0.68)
         val eps = p.epsHistory.filter { it.estimate != 0.0 || it.actual != 0.0 }.takeLast(8)
         if (eps.isNotEmpty()) {
             item {
@@ -489,10 +489,10 @@ private fun FinancialsPage(
     }
 }
 
-// Zelle einer Tabelle; mit richtung steht das Dreieck vor dem Wert.
+// Cell of a table; with richtung the triangle is before the value.
 internal class Zelle(val text: String, val richtung: Double? = null, val farbig: Boolean = false)
 
-// Kopf einer Spalte, optional mit Farbpunkt und Erklaerung.
+// Header of a column, optionally with color dot and explanation.
 internal class Kopf(val text: String, val punkt: Color? = null, val erklaerung: String? = null)
 
 @Composable
@@ -507,8 +507,8 @@ private fun KopfPunkt(farbe: Color) {
     Spacer(Modifier.width(6.dp))
 }
 
-// Tabelle mit fester Wertbreite je Spalte. Passt nicht alles nebeneinander, steht je Zeile die Periode oben und
-// darunter je Wert eine Zeile mit Kopftext links und Wert rechts (0.68).
+// Table with fixed value width per column. If not everything fits side by side, per row the period is at the top and
+// below it one line per value with header text on the left and value on the right (0.68).
 @Composable
 internal fun FinTabelle(kopf: List<Kopf>, zeilen: List<Pair<String, List<Zelle>>>) {
     val messer = rememberTextMeasurer()
@@ -579,7 +579,7 @@ internal fun FinTabelle(kopf: List<Kopf>, zeilen: List<Pair<String, List<Zelle>>
     }
 }
 
-// Punktdiagramm: je Quartal ein Slot, Erwartet als hohler Ring, Tatsaechlich als gefuellter Punkt auf derselben Mitte (0.68).
+// Scatter chart: one slot per quarter, Expected as a hollow ring, Actual as a filled dot on the same center (0.68).
 @Composable
 private fun EpsPunkte(ist: List<Double>, erwartet: List<Double>, labels: List<String>) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -615,7 +615,7 @@ private fun EpsPunkte(ist: List<Double>, erwartet: List<Double>, labels: List<St
     }
 }
 
-// Legendenzeichen wie im Diagramm: gefuellter Punkt oder hohler Ring.
+// Legend symbol as in the chart: filled dot or hollow ring.
 @Composable
 private fun EpsLegende(gefuellt: Boolean, label: String) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -630,7 +630,7 @@ private fun EpsLegende(gefuellt: Boolean, label: String) {
     }
 }
 
-// Folgequartal zu einer Bezeichnung wie „3Q2026“ als Quartal und Jahr; null bei anderer Form.
+// Following quarter for a label like „3Q2026“ as quarter and year; null for another form.
 private fun naechstesQuartal(label: String): Pair<Int, Int>? {
     val m = Regex("(\\d)Q(\\d{4})").matchEntire(label) ?: return null
     val q = m.groupValues[1].toInt()
@@ -640,7 +640,7 @@ private fun naechstesQuartal(label: String): Pair<Int, Int>? {
 
 private data class JahresWert(val text: String, val yoy: Double? = null)
 
-// Kennzahlen der Jahresabschluesse als Reihen (Titel, Jahr zu formatiertem Wert) fuer Absolut, Common-Size (%) und YoY.
+// Metrics of the annual statements as series (title, year to formatted value) for absolute, common size (%) and YoY.
 private fun jahresReihenText(
     jahre: List<app.tryfolio.engine.Qualitaet.Jahr>,
     modus: app.tryfolio.engine.FinanzAnalyse084.AnsichtModus,
@@ -690,7 +690,7 @@ private fun jahresReihenText(
     ).filter { it.second.isNotEmpty() }
 }
 
-// Ein Raster fuer alle Reihen: die breiteste Zelle bestimmt, ob eine oder zwei Spalten passen (0.68).
+// One grid for all series: the widest cell determines whether one or two columns fit (0.68).
 @Composable
 private fun JahresRaster(reihen: List<Pair<String, List<Pair<String, JahresWert>>>>) {
     val messer = rememberTextMeasurer()
@@ -742,13 +742,13 @@ private fun JahresReihe(titel: String, werte: List<Pair<String, JahresWert>>, sp
     }
 }
 
-// Kompakte Dividende (5.97): Kacheln zu Rendite, Betrag und Termin, dahinter die Jahre und der Bestandsertrag
+// Compact dividend (5.97): tiles for yield, amount and date, behind them the years and the holding's income
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DividendenKompakt(w: DividendenUeberblick.Werte, umr: SeitenWaehrung, stueck: Double?) {
-    // Zuletzt getippte Kachel, ihre Erklaerung steht unter den Kacheln (0.68)
+    // Last tapped tile, its explanation is below the tiles (0.68)
     var offen by rememberSaveable { mutableStateOf<String?>(null) }
-    // Eine Kachel: Beschriftung, darunter der Wert, beide ohne Umbruch
+    // A tile: label, below it the value, both without wrapping
     @Composable
     fun kachel(titel: String, wert: String) {
         val tippen = if (erklaerung(titel) != null) Modifier.clickable { offen = if (offen == titel) null else titel } else Modifier
@@ -760,7 +760,7 @@ internal fun DividendenKompakt(w: DividendenUeberblick.Werte, umr: SeitenWaehrun
         }
     }
 
-    // Feste zwei Spalten gleicher Breite, beide Spalten bündig
+    // Fixed two columns of equal width, both columns flush
     val felder = buildList<Pair<String, String>> {
         w.rendite?.let { add(S.dividendYield to Fmt.pct(it, 2)) }
         w.jeAktieEuro?.let { add(S.finDivJeAktie to umr.betrag(it, "EUR")) }
@@ -770,7 +770,7 @@ internal fun DividendenKompakt(w: DividendenUeberblick.Werte, umr: SeitenWaehrun
         w.quote?.let { add(S.payoutRatio to Fmt.pct(it, 0)) }
         (w.naechsterExTag?.let { S.finDivExTag to Fmt.date(it) }
             ?: w.naechsteZahlung?.let { S.finDivZahltag to Fmt.date(it) }
-            // Ohne kuenftigen Termin steht der letzte Ex-Tag da (Runde 8b, 977)
+            // Without a future date the last ex-date is shown (round 8b, 977)
             ?: w.letzterExTag?.let { app.tryfolio.i18n.Runde8bTexte.t("div.letzterEx") to Fmt.date(it) })
             ?.let { (titel, wert) -> add(titel to wert) }
         if (w.naechsterExTag != null) w.kauftag?.let { add(S.finDivKauftag to Fmt.date(it)) }
@@ -784,25 +784,25 @@ internal fun DividendenKompakt(w: DividendenUeberblick.Werte, umr: SeitenWaehrun
         }
     }
     offen?.let { t -> erklaerung(t)?.let { ErklaerText(it, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) } }
-    // Jahressummen je Aktie als schmales Balkendiagramm
+    // Annual totals per share as a narrow bar chart
     if (w.jahre.size >= 2) {
         DividendenBalken(
             werte = w.jahre.map { umr.umrechnen(it.second, "EUR").first },
             jahre = w.jahre.map { "'" + (it.first % 100).toString().padStart(2, '0') },
-            // [0.90] Die Werte stehen schon in der Anzeigewaehrung (umrechnen oben): nicht ein zweites Mal als Euro umrechnen
+            // [0.90] The values are already in the display currency (umrechnen above): do not convert a second time as euros
             text = { umr.betrag(it, umr.ziel) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         )
     }
-    // Jaehrlicher Ertrag des Bestands, vor Steuer
+    // Annual income of the holding, before tax
     if (stueck != null && stueck > 0 && w.jeAktieEuro != null) {
-        // Stückzahl höchstens mit zwei Nachkommastellen, ganze Zahl ohne
+        // Share count with at most two decimals, a whole number without
         val anzahl = if (kotlin.math.abs(stueck - Math.round(stueck)) < 1e-9) Math.round(stueck).toString() else Fmt.num(stueck, 2)
         KeyValueRow(S.finDivBestand, Fmt.euro(DividendenUeberblick.jahresErtrag(w.jeAktieEuro, stueck)), hint = anzahl + " " + S.pieces)
     }
 }
 
-// Jahressummen als kleine Balken in der Dividendenfarbe der App, der Betrag je Jahr klein über dem Balken, wenn er passt.
+// Annual totals as small bars in the app's dividend color, the amount per year small above the bar if it fits.
 @Composable
 private fun DividendenBalken(werte: List<Double>, jahre: List<String>, text: (Double) -> String, modifier: Modifier = Modifier) {
     val messer = rememberTextMeasurer()
@@ -812,7 +812,7 @@ private fun DividendenBalken(werte: List<Double>, jahre: List<String>, text: (Do
     BoxWithConstraints(modifier) {
         val lang = remember(werte) { werte.map(text) }
         val breite = constraints.maxWidth / werte.size
-        // Passt der Betrag mit Waehrungszeichen nicht bei allen Balken, steht er ohne Zeichen da (3508: bei Apple fehlten alle Werte)
+        // If the amount with currency symbol does not fit for all bars, it is shown without symbol (3508: for Apple all values were missing)
         val kurz = remember(werte) { werte.map { Fmt.num(it, 2) } }
         fun passtAlle(l: List<String>) = l.all { messer.measure(it, stil, maxLines = 1, softWrap = false).size.width + 8 <= breite }
         val betraege = if (passtAlle(lang) || !passtAlle(kurz)) lang else kurz

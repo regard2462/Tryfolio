@@ -58,22 +58,22 @@ import app.tryfolio.ui.SectionHeader
 import app.tryfolio.ui.ToggleRow
 import app.tryfolio.ui.TryfolioTheme
 
-// Einstellung eines Widgets (seit 5.4 fuer alle ausser dem Schnellzugriff): Inhalt je nach Art, dazu Grund und
-// Schrift. Jede Wahl gilt sofort; „Fertig“ zeichnet das Widget neu und bestaetigt es dem Startbildschirm.
-// Bei gesperrter App zeigt die Seite nichts aus dem Depot, nur die Darstellung.
+// Settings of a widget (since 5.4 for all except quick access): content depending on the kind, plus background and
+// font. Every choice applies immediately; „Fertig“ redraws the widget and confirms it to the home screen.
+// With the app locked the page shows nothing from the portfolio, only the display.
 class WidgetEinstellung : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val id = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        // Ohne Bestaetigung legt der Startbildschirm ein neues Widget nicht an
+        // Without confirmation the home screen does not create a new widget
         setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
         val state = (application as TryfolioApp).container.state
         val art = Widgets.art(this, id)
         val c = this
-        // Zurueck ohne „Fertig“: die Einstellungen gelten trotzdem, das Widget wird angelegt bzw. bleibt
+        // Back without „Fertig“: the settings still apply, the widget is created or stays
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = fertig(id)
         })
@@ -83,7 +83,7 @@ class WidgetEinstellung : ComponentActivity() {
             val gesperrt by state.gesperrt.collectAsStateWithLifecycle()
             val dark = Erscheinung.dunkel(settings.appearance, isSystemInDarkTheme())
             val sepia = Erscheinung.sepia(settings.appearance)
-            // Stand der Einstellungen; jede Aenderung wird sofort abgelegt
+            // State of the settings; every change is stored immediately
             var quelle by remember { mutableStateOf(Widgets.quelle(c, id)) }
             var einzel by remember { mutableStateOf(Widgets.einzel(c, id)) }
             var liste by remember { mutableStateOf(Widgets.liste(c, id)) }
@@ -104,7 +104,7 @@ class WidgetEinstellung : ComponentActivity() {
             var heatmapZeit by remember { mutableStateOf(Widgets.heatmapZeitraum(c, id)) }
             var schnell by remember { mutableStateOf(Widgets.schnellZiele(c, id)) }
             var suche by remember { mutableStateOf("") }
-            // Feinschliff des Werte-Widgets (0.88)
+            // Fine-tuning of the values widget (0.88)
             var abzeichen by remember { mutableStateOf(Widgets.abzeichen(c, id)) }
             var kennzahl by remember { mutableStateOf(Widgets.kennzahl(c, id)) }
             var sparlinie by remember { mutableStateOf(Widgets.sparlinie(c, id)) }
@@ -139,7 +139,7 @@ class WidgetEinstellung : ComponentActivity() {
                             }
                             Widgets.ART_STIMMUNG -> {
                                 SectionHeader(S.widgetBarometer)
-                                // Alle Barometer der App in deren Reihenfolge, zuletzt "Alle"
+                                // All barometers of the app in their order, "Alle" last
                                 Wahl(
                                     WidgetWahl.STIMMUNG_WAHL.map { it to if (it == WidgetDaten.STIMMUNG_ALLE) S.widgetAlle else S.sbKachel(it) },
                                     barometer,
@@ -203,13 +203,13 @@ class WidgetEinstellung : ComponentActivity() {
                                     else -> ""
                                 }
                                 val gewaehlt = variante ?: standard
-                                // Ohne Wahl zeigt der Aktienfinder das zuletzt geladene Universum
+                                // Without a choice the stock finder shows the last loaded universe
                                 Wahl(
                                     if (art == Widgets.ART_AKTIENFINDER) listOf("" to S.widgetAktuellesUniversum) + optionen else optionen,
                                     gewaehlt,
                                 ) { k -> variante = k.takeIf { it.isNotBlank() }; Widgets.varianteSetzen(c, id, variante) }
                             }
-                            // Seit 0.78: der Wert, dessen Signale oder Volatilitaet das Widget zeigt (ohne Wahl der Standardwert)
+                            // Since 0.78: the security whose signals or volatility the widget shows (without a choice the default security)
                             Widgets.ART_SIGNALE, Widgets.ART_VOLATILITAET, Widgets.ART_WARNZEICHEN -> {
                                 SectionHeader(S.widgetEinzelWahl)
                                 if (auswahl.isEmpty()) Hinweis(S.widgetEinstellungLeer)
@@ -220,7 +220,7 @@ class WidgetEinstellung : ComponentActivity() {
                                 val quellen = remember { listOf(HeatmapQuelle.MARKT) + heatmapIndizes() }
                                 Wahl(quellen.map { it to heatmapQuelleTitel(it) }, variante ?: HeatmapQuelle.MARKT) { q -> variante = q; Widgets.varianteSetzen(c, id, q) }
                             }
-                            // Seit 0.77: die Branche, deren beste Aktien das Widget zeigt (ohne Wahl die staerkste des Aktienfinders)
+                            // Since 0.77: the sector whose best stocks the widget shows (without a choice the strongest of the stock finder)
                             Widgets.ART_BRANCHE -> {
                                 SectionHeader(S.afAnsichtBranchen)
                                 val branchen = remember {
@@ -246,7 +246,7 @@ class WidgetEinstellung : ComponentActivity() {
                                 WidgetDaten.SCHNELL_AUSWAHL.forEach { ziel ->
                                     val an = ziel in schnell
                                     fun umschalten() {
-                                        // Immer genau vier Kacheln: eine neue Wahl verdraengt die aelteste, Abwaehlen allein geht nicht
+                                        // Always exactly four tiles: a new choice displaces the oldest, deselecting alone is not possible
                                         if (an) return
                                         Widgets.schnellZieleSetzen(c, id, (schnell + ziel).takeLast(4))
                                         schnell = Widgets.schnellZiele(c, id)
@@ -263,7 +263,7 @@ class WidgetEinstellung : ComponentActivity() {
                             Widgets.ART_EINZEL -> {
                                 SectionHeader(S.widgetEinzelWahl)
                                 if (auswahl.isEmpty()) Hinweis(S.widgetEinstellungLeer)
-                                // Suche im Katalog (5.94): jede Aktie, nicht nur Depot und Watchlist
+                                // Search in the catalog (5.94): every stock, not only portfolio and watchlist
                                 OutlinedTextField(
                                     value = suche,
                                     onValueChange = { suche = it.take(40) },
@@ -277,8 +277,8 @@ class WidgetEinstellung : ComponentActivity() {
                                     if (suche.isBlank()) emptyList()
                                     else app.tryfolio.market.Symbols.search(suche).take(12).map { it.symbol to it.name.ifBlank { it.symbol } }
                                 }
-                                // Wie die Suche der App (5.95): nach dem Katalog auch die Yahoo-Suche, sonst fehlen Werte
-                                // ausserhalb des Katalogs (etwa Ferrexpo, FXPO.L)
+                                // Like the app search (5.95): after the catalog also the Yahoo search, otherwise securities
+                                // outside the catalog are missing (e.g. Ferrexpo, FXPO.L)
                                 var online by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
                                 LaunchedEffect(suche) {
                                     online = emptyList()
@@ -292,7 +292,7 @@ class WidgetEinstellung : ComponentActivity() {
                                         .map { it.symbol to it.name.ifBlank { it.symbol } }
                                 }
                                 val treffer = lokal + online
-                                // Ein gewaehlter Wert ausserhalb von Depot und Watchlist bleibt sichtbar
+                                // A chosen security outside portfolio and watchlist stays visible
                                 val ausserhalb = listOfNotNull(
                                     gewaehlt.takeIf { g -> g.isNotBlank() && auswahl.none { it.first == g } && treffer.none { it.first == g } }
                                         ?.let { g -> g to (app.tryfolio.market.Symbols.find(g)?.name ?: g) },
@@ -388,7 +388,7 @@ class WidgetEinstellung : ComponentActivity() {
         )
     }
 
-    // Wert waehlen: Suche im Katalog und bei Yahoo wie beim Einzelwert, darunter Depot und Watchlist.
+    // Choose security: search in the catalog and at Yahoo as with the single security, below it portfolio and watchlist.
     @Composable
     private fun WertWahl(state: app.tryfolio.AppState, auswahl: List<Pair<String, String>>, gewaehlt: String, onWahl: (String) -> Unit) {
         var suche by remember { mutableStateOf("") }
@@ -424,7 +424,7 @@ class WidgetEinstellung : ComponentActivity() {
         Wahl(if (suche.isBlank()) ausserhalb + auswahl else treffer, gewaehlt, onWahl)
     }
 
-    // Eine Auswahl aus mehreren Moeglichkeiten (Schluessel, Text).
+    // A selection from several options (key, text).
     @Composable
     private fun Wahl(optionen: List<Pair<String, String>>, gewaehlt: String, onWahl: (String) -> Unit) {
         optionen.forEach { (schluessel, text) ->
@@ -438,7 +438,7 @@ class WidgetEinstellung : ComponentActivity() {
         }
     }
 
-    // Widget neu zeichnen, Kurse und Verlauf nachladen und die Einstellung bestaetigen.
+    // Redraw the widget, reload prices and history and confirm the setting.
     private fun fertig(id: Int) {
         Widgets.zeichnen(this)
         runCatching { (application as TryfolioApp).container.state.widgetsNachladen() }

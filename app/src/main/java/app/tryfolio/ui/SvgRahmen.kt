@@ -3,15 +3,15 @@ package app.tryfolio.ui
 import androidx.compose.ui.graphics.Color
 import kotlin.math.max
 
-// Rahmen um jedes SVG-Schaubild: oben Titel und Unterzeile, unten Legende, Hinweise, Quelle, Stand und der dezente Name der App.
-// Alles sind einfache Formen (SvgForm) wie beim Netz; die Breite der Texte kommt aus einer Schaetzung (SvgSchrift), damit der
-// Rahmen ohne Schriftmessung entsteht und im Test pruefbar ist. Texte brechen an Wortgrenzen um, nichts wird abgeschnitten.
+// Frame around every SVG diagram: at the top title and subtitle, at the bottom legend, notes, source, date and the subtle name of the app.
+// Everything is simple shapes (SvgForm) as in the network; the width of the texts comes from an estimate (SvgSchrift), so that the
+// frame is created without font measurement and can be checked in a test. Texts wrap at word boundaries, nothing is cut off.
 
 internal object SvgSchrift {
     private const val SCHMAL = "il.,:;'|!jt()[]/  "
     private const val BREIT = "mwMW@%"
 
-    // Breite einer Zeile in Pixeln bei der Schriftgroesse groesse (Anteil an der Breite eines Geviertstrichs, grob fuer Sans-Schriften)
+    // Width of a line in pixels at font size groesse (fraction of the width of an em dash, rough for sans fonts)
     fun breite(text: String, groesse: Float, gewicht: Int = 400): Float {
         var s = 0f
         for (c in text) {
@@ -24,15 +24,15 @@ internal object SvgSchrift {
                 else -> 0.56f
             }
         }
-        // Reserve: die echte Schrift (Roboto, Arial) ist etwas breiter als die Schaetzung; Text stiess sonst an den Rand des Kastens
+        // Reserve: the real font (Roboto, Arial) is somewhat wider than the estimate; text otherwise ran into the edge of the box
         return s * groesse * (if (gewicht >= 600) 1.11f else 1.04f)
     }
 
-    // Zeilen, jede hoechstens max breit; ein einzelnes langes Wort bleibt ganz
+    // Lines, each at most max wide; a single long word stays whole
     fun umbrechen(text: String, groesse: Float, gewicht: Int, max: Float): List<String> {
         val zeilen = ArrayList<String>()
         var z = StringBuilder()
-        // Eine Luecke aus mehreren Leerzeichen (Trenner zwischen Angaben) bleibt stehen und haengt am Wort davor
+        // A gap of several spaces (separator between items) stays and sticks to the preceding word
         val worte = ArrayList<String>()
         var luecke = 0
         for (w in text.split(' ')) {
@@ -59,10 +59,10 @@ internal class SvgRahmen(
     val marke: String, val farbText: Color, val farbGrau: Color, val farbKante: Color, val farbKasten: Color, val farbRand: Color, val farbStart: Color,
 )
 
-// Mindestbreite des Bildes (in dp), damit Titel und Legende Platz haben
+// Minimum width of the image (in dp) so that title and legend have room
 private const val MIN_BREITE_DP = 520f
 
-// Das Netz oder Organigramm n mit Kopf und Fuss: die Ausdehnung waechst nach oben und unten (und bei schmalem Inhalt zu beiden Seiten)
+// The network or organization chart n with header and footer: the extent grows upwards and downwards (and on narrow content to both sides)
 internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
     val d = n.dichte
     val inhaltB = n.rechts - n.links
@@ -73,7 +73,7 @@ internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
     val kopf = ArrayList<SvgForm>()
     val fuss = ArrayList<SvgForm>()
 
-    // ---- Kopf
+    // ---- Header
     val tSize = 24f * d
     val uSize = 14f * d
     val titelZeilen = SvgSchrift.umbrechen(r.titel, tSize, 700, b)
@@ -85,7 +85,7 @@ internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
     for (z in titelZeilen) { kopf += SvgText(listOf(SvgZeile(z, x0, y + tSize)), tSize, 700, r.farbText, klasse = "titel"); y += tH }
     for (z in untenZeilen) { kopf += SvgText(listOf(SvgZeile(z, x0, y + uSize * 0.9f)), uSize, 400, r.farbGrau, klasse = "untertitel"); y += uH }
 
-    // ---- Fuss
+    // ---- Footer
     var fy = n.unten + 18f * d
     fuss += SvgLinie(x0, fy, x1, fy, r.farbGrau.copy(alpha = 0.45f), 1f * d, null, "rahmen")
     fy += 14f * d
@@ -136,7 +136,7 @@ internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
     r.quelle?.takeIf { it.isNotBlank() }?.let { q ->
         for (z in SvgSchrift.umbrechen(q, hSize, 400, b)) { fuss += SvgText(listOf(SvgZeile(z, x0, fy + hSize)), hSize, 400, r.farbGrau, klasse = "quelle"); fy += hH }
     }
-    // Stand links, App rechts in einer Zeile; die Marke ist dezent
+    // Date left, app right on one line; the brand is subtle
     val markeB = SvgSchrift.breite(r.marke, hSize, 600)
     val standZeilen = SvgSchrift.umbrechen(r.stand, hSize, 400, max(b - markeB - 16f * d, 40f * d))
     for ((i, z) in standZeilen.withIndex()) {
@@ -147,7 +147,7 @@ internal fun svgMitRahmen(n: SvgNetz, r: SvgRahmen): SvgNetz {
     return SvgNetz(x0, n.oben - kopfH, x1, fy, d, n.hintergrund, kopf + n.formen + fuss)
 }
 
-// Farben der SVG-Exporte: immer hell wie die PDF- und Bildexporte (zum Teilen und Drucken), unabhaengig vom Thema der App
+// Colors of the SVG exports: always light like the PDF and image exports (for sharing and printing), independent of the app's theme
 internal fun helleExportFarben() = ZFarben(
     text = Color(0xFF1F2937), flaeche = Color(0xFFF3F4F6), rand = Color(0xFF9CA3AF), grau = Color(0xFF6B7280),
     gutA = Color(0xFF16A34A), gutB = Color(0xFFD97706), gutC = Color(0xFFDC2626), start = Color(0xFF1D4ED8),

@@ -1,18 +1,18 @@
 package app.tryfolio.engine
 
-// Ruhezeit der Alarme: Meldungen in der Ruhezeit (ausser von Werten mit „zeitkritisch“) laufen leise ein (Kanal der Ruhezeit).
-// Die Kennungen ihrer Buchungen merkt AlarmEinstellung.aufgeschoben; nach dem Ende der Ruhezeit fasst eine gemeinsame Mitteilung sie zusammen.
+// Quiet time of alerts: notifications during quiet time (except from securities with „zeitkritisch“, time-critical) arrive silently (quiet time channel).
+// AlarmEinstellung.aufgeschoben remembers the IDs of their bookings; after the end of quiet time a combined notification summarizes them.
 object RuheBuendel {
-    // So viele Zeilen zeigt die gemeinsame Mitteilung, der Rest steht als Zahl da
+    // The combined notification shows this many lines, the rest is given as a number
     const val MAX_ZEILEN = 8
 
-    // Ob eine Meldung jetzt leise einlaeuft und fuer die gemeinsame Mitteilung vorgemerkt wird
+    // Whether a notification now arrives silently and is noted for the combined notification
     fun leise(e: AlarmEinstellung, minute: Int, zeitkritisch: Boolean): Boolean = !zeitkritisch && e.inRuhe(minute)
 
-    // Ob die gemeinsame Mitteilung jetzt faellig ist: es wartet etwas und die Ruhezeit ist vorbei (auch wenn sie ausgeschaltet wurde)
+    // Whether the combined notification is due now: something is waiting and quiet time is over (also if it was switched off)
     fun faellig(e: AlarmEinstellung, minute: Int): Boolean = e.aufgeschoben.isNotEmpty() && !e.inRuhe(minute)
 
-    // Eine Zeile je Meldung: Name und erste Zeile des Texts; steht der Name schon im Text, nur der Text
+    // One line per notification: name and first line of the text; if the name is already in the text, only the text
     fun zeile(name: String, text: String): String {
         val erste = text.lineSequence().map { it.trim().removePrefix("•").trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
         return when {
@@ -22,7 +22,7 @@ object RuheBuendel {
         }
     }
 
-    // Text der gemeinsamen Mitteilung: die ersten Zeilen, bei mehr die Zahl der uebrigen (mehr liefert „und {n} weitere“)
+    // Text of the combined notification: the first lines, if more the number of the others (mehr gives „und {n} weitere“)
     fun text(zeilen: List<String>, mehr: (Int) -> String): String {
         if (zeilen.size <= MAX_ZEILEN) return zeilen.joinToString("\n")
         return (zeilen.take(MAX_ZEILEN - 1) + mehr(zeilen.size - (MAX_ZEILEN - 1))).joinToString("\n")

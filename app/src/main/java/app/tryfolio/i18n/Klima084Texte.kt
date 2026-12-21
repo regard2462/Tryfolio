@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// [0.84] Texte des Klima-Bereichs der Lage: Kennzahlen, Signale, Maerkte, Wirkungswege, Verzug, Staerke der Belege.
-// Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// [0.84] Texts of the climate area of the situation: metrics, signals, markets, transmission channels, delay, strength of the evidence.
+// One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Klima084Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,7 +17,7 @@ internal object Klima084Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Kennzahlen
+        // Metrics
         "n.K_NAO" to "Nordatlantische Oszillation (NAO)",
         "n.K_AO" to "Arktische Oszillation (AO)",
         "n.K_PDO" to "Pazifische Dekadenschwingung (PDO)",
@@ -36,7 +36,7 @@ internal object Klima084Texte {
         "e.K_STURM" to "Zahl der Tropenstürme, die das National Hurricane Center gerade im Atlantik und Ostpazifik verfolgt. Null ist ein gültiger Stand.",
         "k.einheit.cm" to "cm",
         "k.einheit.grad" to "°C",
-        // Signale
+        // Signals
         "s.ENSO_NINO" to "El Niño",
         "s.ENSO_NINA" to "La Niña",
         "s.NAO_NEG" to "Kalter Winter in Europa",
@@ -51,7 +51,7 @@ internal object Klima084Texte {
         "g.ATL_WARM" to "Warmes Wasser oder aktiver Sturm",
         "g.DUERRE_US" to "Fläche ab D1 über {0}",
         "g.KAUB_NIEDRIG" to "Pegel unter {0} cm",
-        // Maerkte
+        // Markets
         "m.palmoel" to "Palmöl", "m.zucker" to "Zucker", "m.kakao" to "Kakao", "m.kaffee" to "Kaffee", "m.reis" to "Reis",
         "m.weizen" to "Weizen", "m.soja" to "Soja", "m.mais" to "Mais", "m.erdgas" to "Erdgas", "m.kohle" to "Kohle",
         "m.rohstoffe" to "Agrarrohstoffe gesamt", "m.kupfer" to "Kupfer", "m.fischmehl" to "Fischmehl",
@@ -60,7 +60,7 @@ internal object Klima084Texte {
         "m.golf_foerderung" to "Öl- und Gasförderung Golf von Mexiko", "m.versicherer" to "Versicherte Schäden",
         "m.oelpreis" to "Ölpreis", "m.orangensaft" to "Orangensaft",
         "m.industrie_de" to "Industrieproduktion Deutschland", "m.fracht_rhein" to "Frachtraten Rhein", "m.basf" to "BASF",
-        // Wirkungswege
+        // Transmission channels
         "w.ENSO_NINO.rohstoffe" to "Dürre in Asien und Pazifik, Regen in Chile. Preise ohne Energie stiegen nach einem typischen El Niño um etwa 5,5 % über ein Jahr.",
         "w.ENSO_NINO.kupfer" to "Starker Regen in Chile kann den Zugang zu Minen stören. Preiswirkung nur über diesen Kanal beschrieben.",
         "w.ENSO_NINO.fischmehl" to "Warmes Wasser vor Peru stoppt die Anchovisfischerei. Die Menge bricht ein, beim Preis hält Soja als Ersatz dagegen.",
@@ -82,15 +82,15 @@ internal object Klima084Texte {
         "w.KAUB_NIEDRIG.industrie_de" to "Binnenschiffe laden weniger. Chemie, Stahl und Mineralöl bekommen Rohstoffe verspätet. 2018 sank die Produktion zeitweise spürbar.",
         "w.KAUB_NIEDRIG.fracht_rhein" to "Weniger Laderaum je Schiff, dadurch steigen die Kleinwasserzuschläge. Höhe und Staffel stehen im Vertrag.",
         "w.KAUB_NIEDRIG.basf" to "BASF nannte den Rhein 2018 als einen von mehreren Gründen für Produktionsanpassungen.",
-        // Verzug
+        // Delay
         "v.m9_24" to "9 bis 24 Monate", "v.m12_18" to "12 bis 18 Monate", "v.m6_16" to "6 bis 16 Monate", "v.m16" to "bis 16 Monate",
         "v.m12" to "etwa 12 Monate", "v.jahre" to "mehrere Jahre", "v.winter" to "im Winter", "v.saison" to "in der Saison",
         "v.wochen" to "Tage bis Wochen", "v.tage" to "Tage", "v.sofort" to "sofort", "v.unklar" to "unklar",
-        // Evidenz
+        // Evidence
         "ev.STARK" to "stark", "ev.MAESSIG" to "mäßig", "ev.SCHWACH" to "schwach", "ev.UMSTRITTEN" to "umstritten",
         "ev.titel" to "Belege",
         "ev.erk" to "Stärke der Belege in den Studien und Behörden. Stark: mehrfach belegt. Mäßig: eine Studie oder Einzelfälle. Schwach: kaum Belege oder nur für Teile. Umstritten: die Studien widersprechen sich oder das Vorzeichen wechselte.",
-        // Oberflaeche
+        // UI
         "h.auswirkung" to "Was das für Märkte heißt",
         "h.keins" to "Kein Signal aktiv",
         "h.steigt" to "Steigt", "h.faellt" to "Fällt", "h.gemischt" to "Gemischt",
@@ -107,7 +107,7 @@ internal object Klima084Texte {
         "h.nass" to "nass",
         "h.positiv" to "positiv",
         "h.negativ" to "negativ",
-        // Messung
+        // Measurement
         "ms.kopf" to "Seit {0}: {1} Ereignisse, nach {2} Monaten im Mittel {3}",
         "ms.zeile" to "{0} von {1} im Plus, Spanne {2} bis {3}, alle Monate {4}",
         "ms.laedt" to "Messung läuft",

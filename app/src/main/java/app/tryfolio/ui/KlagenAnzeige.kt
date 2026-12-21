@@ -25,10 +25,10 @@ import app.tryfolio.market.Klagen
 import app.tryfolio.market.Politik
 import java.time.LocalDate
 
-// Klagen, Urteile und Behoerdenentscheidungen im Baustein „Rechtsstreit und Strafen“ (market/FirmaKlagen.kt): Verlaufsgrafiken
-// je Jahr und eine Liste der wichtigsten Faelle. Die Zeilen haengen an das Modell aus FirmaKarten.kt.
+// Lawsuits, judgments and authority decisions in the „Rechtsstreit und Strafen“ (litigation and penalties) block (market/FirmaKlagen.kt):
+// history charts per year and a list of the most important cases. The rows attach to the model from FirmaKarten.kt.
 
-// Quellenzeile fuer den Anhang am Seitenende, je Quelle mit Lizenz
+// Source line for the appendix at the end of the page, per source with licence
 internal fun klagenQuelle(q: Klagen.Quelle): QuelleLink = when (q) {
     Klagen.Quelle.COURTLISTENER -> QuelleLink("CourtListener, Free Law Project", "https://www.courtlistener.com")
     Klagen.Quelle.EU -> QuelleLink("EUR-Lex, Publications Office of the European Union (CC BY 4.0)", "https://eur-lex.europa.eu")
@@ -38,8 +38,8 @@ internal fun klagenQuelle(q: Klagen.Quelle): QuelleLink = when (q) {
 
 private fun klagenTag(iso: String): String = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
 
-// Zeilen fuer Grafiken und Faelle. zusatzJahre: Jahre weiterer Verfahren (SEC), strafenSonst: Strafen mit Jahr aus anderen
-// Quellen (OSHA). Grafiken nur, wenn mindestens zwei Jahre Werte haben; Faelle: die wichtigsten, offene zuerst.
+// Rows for charts and cases. zusatzJahre: years of further proceedings (SEC), strafenSonst: penalties with year from other
+// sources (OSHA). Charts only if at least two years have values; cases: the most important, open ones first.
 internal fun klagenZeilen(
     k: Klagen.Ergebnis, zusatzJahre: List<Int>, strafenSonst: List<Pair<Int, Double>>, heute: LocalDate, uri: UriHandler,
 ): List<ZeilenDaten> {
@@ -58,7 +58,7 @@ internal fun klagenZeilen(
 
 private const val KLAGEN_ZEILEN = 20
 
-// Balken je Jahr (zehn Jahre), Jahr unter dem Balken, Wert darueber: bei Zaehlungen an jedem Balken, bei Betraegen nur am hoechsten
+// Bar per year (ten years), year below the bar, value above it: for counts on every bar, for amounts only on the highest
 @Composable
 internal fun JahresBalken(titel: String, werte: List<Pair<Int, Double>>, farbe: Color, alleWerte: Boolean, text: (Double) -> String) {
     val max = werte.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: return
@@ -72,7 +72,7 @@ internal fun JahresBalken(titel: String, werte: List<Pair<Int, Double>>, farbe: 
             werte.forEachIndexed { i, (jahr, v) ->
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                     if (v > 0 && (alleWerte || i == spitze)) {
-                        // Am Rand buendig mit dem Balken, damit der Wert nicht ueber den Bildrand ragt
+                        // At the edge flush with the bar, so the value does not stick out over the image edge
                         val ausrichtung = when {
                             alleWerte -> Alignment.CenterHorizontally
                             i >= werte.size - 2 -> Alignment.End
@@ -98,7 +98,7 @@ private fun stelleText(f: Klagen.Fall): String = when (f.stelle) {
     else -> f.stelle
 }
 
-// Titel (bricht um) mit Betrag rechts, darunter Art, Rolle, Gericht oder Behoerde, Sachgebiet, Datum und Stand
+// Title (wraps) with amount on the right, below it type, role, court or authority, subject area, date and status
 @Composable
 private fun FallZeile(f: Klagen.Fall, uri: UriHandler) {
     Column(

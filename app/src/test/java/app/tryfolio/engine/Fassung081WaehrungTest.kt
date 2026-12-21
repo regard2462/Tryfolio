@@ -9,8 +9,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Anzeige-Waehrung (0.81): Geldangaben der Buchung folgen der gewaehlten Waehrung, Eingaben stehen in ihr, Freibetraege
-// und Heimatwaehrung gehoeren zum Land.
+// display currency (0.81): money amounts of the booking follow the chosen currency, inputs are in it, allowances
+// and home currency belong to the country.
 class Fassung081WaehrungTest {
 
     @After
@@ -40,7 +40,7 @@ class Fassung081WaehrungTest {
         assertEquals(Fmt.mitSymbol("1,10", "$"), Fmt.priceEuro(1.0))
         assertEquals(Fmt.money(1234.5), Fmt.euro(1234.5))
         assertEquals(Fmt.compactMoney(50_000.0), Fmt.compactEuro(50_000.0))
-        // Fest in Euro nur fuer Betraege, die fachlich in Euro gelten
+        // fixed in euros only for amounts that are professionally defined in euros
         assertEquals(Fmt.mitSymbol("100,00", "€"), Fmt.euroFest(100.0))
         assertEquals(Fmt.mitSymbol("+10,00", "€"), Fmt.signedEuroFest(10.0))
     }
@@ -70,9 +70,9 @@ class Fassung081WaehrungTest {
         dollar()
         assertEquals(1000.0 / 1.1, Fmt.ausEingabe(1000.0), 1e-9)
         assertEquals(1100.0, Fmt.zurEingabe(1000.0), 1e-9)
-        // Hin und zurueck ergibt dieselbe Zahl, die getippt wurde
+        // there and back gives the same number that was typed
         assertEquals(10_000.0, Fmt.zurEingabe(Fmt.ausEingabe(10_000.0)), 1e-9)
-        // Ohne Kurs gilt die Eingabe als Euro
+        // without rate the input counts as euros
         assertEquals(50.0, Eingabegeld.inEuro(50.0, 0.0), 0.0)
         assertEquals(50.0, Eingabegeld.inAnzeige(50.0, Double.NaN), 0.0)
     }
@@ -84,10 +84,10 @@ class Fassung081WaehrungTest {
         assertEquals("12,5", Eingabegeld.alsText(12.5))
         assertEquals("12,05", Eingabegeld.alsText(12.05))
         assertEquals("0,99", Eingabegeld.alsText(0.99))
-        // Das ganze Guthaben wird abgerundet, damit die Auszahlung es nie uebersteigt
+        // the whole balance is rounded down so that the payout never exceeds it
         assertEquals("33,33", Eingabegeld.alsText(33.339, abrunden = true))
         assertEquals("33,34", Eingabegeld.alsText(33.339))
-        // Beim Abrunden ueberschreitet die Rueckrechnung nie das Guthaben
+        // when rounding down, the back calculation never exceeds the balance
         dollar()
         val guthaben = 9084.3
         val text = Eingabegeld.alsText(Fmt.zurEingabe(guthaben), abrunden = true).replace(',', '.').toDouble()
@@ -104,7 +104,7 @@ class Fassung081WaehrungTest {
         assertEquals("CHF", Regionen.heimWaehrung())
     }
 
-    // Die Devisen-Grenzen der Steuerdaten ohne eigene Waehrung gehoeren zur Waehrung des Landes (USA 200 USD)
+    // the forex limits of the tax data without own currency belong to the currency of the country (USA 200 USD)
     @Test
     fun devisenGrenzenInDerWaehrungDesLandes() {
         Steuerland.fx = { w -> when (w) { "EUR" -> 1.0; "USD" -> 1.1; "DKK" -> 7.5; "CZK" -> 25.0; else -> 0.0 } }
@@ -124,7 +124,7 @@ class Fassung081WaehrungTest {
         assertFalse(Steuerland.inEuro(200.0, Steuerland.devWaehrung(us)) == 200.0)
     }
 
-    // Depot-Check: gegen die Heimatwaehrung des Landes gemessen ist ein Dollar-Depot in den USA keine Fremdwaehrung
+    // portfolio check: measured against the home currency of the country, a dollar portfolio in the USA is not a foreign currency
     @Test
     fun fremdwaehrungMisstGegenDieHeimatwaehrung() {
         val werte = listOf(

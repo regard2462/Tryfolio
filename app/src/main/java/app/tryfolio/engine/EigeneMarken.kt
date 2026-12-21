@@ -8,20 +8,20 @@ import app.tryfolio.data.TxType
 import app.tryfolio.data.isKnockout
 import kotlin.math.abs
 
-// Eigene Geschaefte im Kurschart eines Werts (seit 5.91): Kaeufe, Verkaeufe und Dividenden als Marken an ihrem Tag,
-// dazu waagerechte Linien fuer Einstand, offene Limit- und Stop-Orders, Preisalarme und die KO-Schwellen eigener
-// Knock-outs auf den Wert. Alle Preise in EUR wie die Kurse des Charts; Derivate selbst setzen keine Marken.
+// Own transactions in the price chart of a security (since 5.91): purchases, sales and dividends as marks on their day,
+// plus horizontal lines for cost basis, open limit and stop orders, price alerts and the KO barriers of own
+// knock-outs on the security. All prices in EUR like the chart prices; derivatives themselves set no marks.
 object EigeneMarken {
 
     enum class Art { KAUF, VERKAUF, DIVIDENDE }
 
-    // Je Tag und Art eine Marke: Zeitpunkt der ersten Buchung, Stueck und Betrag zusammen, mittlerer Kurs (bei
-    // Dividenden 0).
+    // One mark per day and type: time of the first booking, units and amount combined, average price (0 for
+    // dividends).
     data class Marke(val t: Long, val art: Art, val stueck: Double, val betrag: Double, val kurs: Double)
 
     enum class LinienArt { EINSTAND, LIMIT, STOPP, ALARM, KO }
 
-    // ziel: Limit-Verkauf, der mit einem Stopp verknüpft ist (Gewinnziel), im Chart "Ziel" statt "Limit" (879)
+    // ziel: limit sale linked with a stop (profit target), in the chart "Ziel" instead of "Limit" (879)
     data class Linie(val art: LinienArt, val preis: Double, val ziel: Boolean = false)
 
     data class Ergebnis(val marken: List<Marke>, val linien: List<Linie>) {
@@ -30,8 +30,8 @@ object EigeneMarken {
 
     private const val TAG = 86_400_000L
 
-    // Marken und Linien fuer symbol. fx: Kurse je Euro wie in ExchangeRates; tagVon ordnet einen Zeitpunkt seinem
-    // Handelstag zu (in der App die Boersenzeit).
+    // Marks and lines for symbol. fx: rates per euro as in ExchangeRates; tagVon assigns a point in time to its
+    // trading day (in the app the exchange time).
     fun fuer(account: Account, symbol: String, fx: Map<String, Double>, tagVon: (Long) -> Long = { Math.floorDiv(it, TAG) }): Ergebnis {
         val buchungen = account.transactions.filter { t ->
             t.symbol == symbol && t.derivative == null && (t.key.isEmpty() || t.key == symbol) &&
@@ -57,7 +57,7 @@ object EigeneMarken {
                 OrderType.MARKET -> {}
             }
         }
-        // Tagesalarme haben keine Kursmarke
+        // Daily alerts have no price mark
         account.alerts.filter { it.symbol == symbol && it.tagesProzent <= 0 && it.target > 0 && it.ausgeloestAm == 0L }.forEach { linien += Linie(LinienArt.ALARM, it.target) }
         account.positions.forEach { p ->
             val d = p.derivative ?: return@forEach
@@ -65,7 +65,7 @@ object EigeneMarken {
             val rate = ExchangeRates.rate(d.ccy, fx) ?: return@forEach
             linien += Linie(LinienArt.KO, d.barrier / rate)
         }
-        // Gleiche Linien nur einmal
+        // Identical lines only once
         val einmal = linien.fold(ArrayList<Linie>()) { acc, l ->
             if (acc.none { it.art == l.art && abs(it.preis - l.preis) < 1e-9 }) acc += l
             acc
@@ -73,7 +73,7 @@ object EigeneMarken {
         return Ergebnis(marken, einmal)
     }
 
-    // Marken am Tag von t, etwa fuer den Text unter dem Fadenkreuz.
+    // Marks on the day of t, e.g. for the text under the crosshair.
     fun amTag(marken: List<Marke>, t: Long, tagVon: (Long) -> Long = { Math.floorDiv(it, TAG) }): List<Marke> {
         val tag = tagVon(t)
         return marken.filter { tagVon(it.t) == tag }

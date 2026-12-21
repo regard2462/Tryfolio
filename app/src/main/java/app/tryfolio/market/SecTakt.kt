@@ -3,14 +3,14 @@ package app.tryfolio.market
 import okhttp3.Interceptor
 import java.io.IOException
 
-// App-weiter Takt fuer alle Abrufe an die SEC (sec.gov, www.sec.gov, data.sec.gov, efts.sec.gov). Die SEC erlaubt hoechstens zehn Anfragen
-// je Sekunde je Absender und sperrt bei Ueberschreitung etwa zehn Minuten, gleich fuer welchen ihrer Hosts. Die App haelt deshalb
-// einen einzigen Takt fuer alle Abrufwege (Peer-Band, Kennzahlen, Insider, 8-K, Berichte): Abrufstarts liegen mindestens ABSTAND_MS
-// auseinander (vier je Sekunde), egal wie viele Instanzen von MarketApi oder Aufrufer gleichzeitig laufen. Nach 429 oder einer
-// 403-Sperrseite der SEC ruht jeder weitere SEC-Abruf der App PAUSE_MS, ohne Umgehung.
+// App-wide pacing for all fetches to the SEC (sec.gov, www.sec.gov, data.sec.gov, efts.sec.gov). The SEC allows at most ten requests
+// per second per sender and blocks for about ten minutes when exceeded, no matter for which of its hosts. The app therefore keeps
+// a single pace for all fetch paths (peer band, metrics, insiders, 8-K, reports): fetch starts are at least ABSTAND_MS
+// apart (four per second), no matter how many instances of MarketApi or callers run at the same time. After a 429 or a
+// 403 block page from the SEC, every further SEC fetch of the app rests for PAUSE_MS, with no circumvention.
 object SecTakt {
     const val ABSTAND_MS = 250L
-    // Laenger als so lange wartet kein Abruf auf seinen Platz; dahinter scheitert er sofort (der Aufrufer zeigt dann seinen Rueckfall)
+    // No fetch waits longer than this for its slot; beyond that it fails immediately (the caller then shows its fallback)
     const val MAX_WARTEN_MS = 20_000L
     const val PAUSE_MS = 10 * 60_000L
 
@@ -21,7 +21,7 @@ object SecTakt {
         private var naechster = 0L
         private var pauseBis = 0L
 
-        // Wartezeit in Millisekunden bis zum Start des Abrufs (0: sofort), PAUSIERT oder VOLL. Der Platz ist damit vergeben.
+        // Waiting time in milliseconds until the fetch starts (0: immediately), PAUSIERT or VOLL. The slot is thereby taken.
         @Synchronized
         fun reservieren(jetzt: Long): Long {
             if (jetzt < pauseBis) return PAUSIERT
@@ -31,7 +31,7 @@ object SecTakt {
             return start - jetzt
         }
 
-        // Die SEC hat abgelehnt: alle Abrufe ruhen bis jetzt + dauerMs; die Reihe der wartenden Abrufe beginnt danach neu.
+        // The SEC has refused: all fetches rest until now + dauerMs; the queue of waiting fetches then starts anew.
         @Synchronized
         fun ablehnung(jetzt: Long, dauerMs: Long = PAUSE_MS) {
             pauseBis = maxOf(pauseBis, jetzt + dauerMs)
@@ -47,8 +47,8 @@ object SecTakt {
 
     val takt = Takt()
 
-    // Antwort der SEC auf zu viele Abrufe: 429, oder 403 mit Sperrseite ("Request Rate Threshold Exceeded", "Undeclared Automated Tool").
-    // Eine 403 ohne lesbaren Text gilt als Sperre.
+    // SEC response to too many fetches: 429, or 403 with a block page ("Request Rate Threshold Exceeded", "Undeclared Automated Tool").
+    // A 403 without readable text counts as a block.
     internal fun istSperre(code: Int, text: String?): Boolean {
         if (code == 429) return true
         if (code != 403) return false
@@ -57,8 +57,8 @@ object SecTakt {
         return "rate" in t || "automated" in t || "threshold" in t || t.isBlank()
     }
 
-    // Wartet auf den Platz im Takt (blockiert den Abrufthread der Leitung, nie den Hauptthread) und wertet die Antwort aus.
-    // Als Netzwerk-Abfang eingebaut: gezaehlt wird jede Anfrage, die wirklich ins Netz geht, auch Umleitungen.
+    // Waits for the slot in the pacing (blocks the connection's fetch thread, never the main thread) and evaluates the response.
+    // Installed as a network interceptor: every request that really goes to the network is counted, redirects too.
     val abfang = Interceptor { chain ->
         val anfrage = chain.request()
         if (!Browserkennung.istSec(anfrage.url.host)) return@Interceptor chain.proceed(anfrage)
@@ -78,5 +78,5 @@ object SecTakt {
     }
 }
 
-// Abruf an die SEC, den der Takt nicht zulaesst (Pause nach Sperre, Reihe zu lang). Zaehlt nicht als fehlende Verbindung.
+// Fetch to the SEC that the pacing does not allow (pause after a block, queue too long). Does not count as a missing connection.
 class SecPause(text: String) : IOException(text)

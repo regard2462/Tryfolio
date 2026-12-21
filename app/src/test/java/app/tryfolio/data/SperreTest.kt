@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// App-Sperre: Depot verschluesselt speichern, nur mit der richtigen PIN wieder lesen.
+// App lock: save the portfolio encrypted, read it again only with the correct PIN.
 class SperreTest {
     private fun ordner() = File.createTempFile("sperre", "").also { it.delete(); it.mkdirs() }
 
@@ -27,13 +27,13 @@ class SperreTest {
         val k = app.tryfolio.plattform.Krypto.zufall(32)
         store.sperre.setzen("482913", Sperre.PIN, k)
         store.schuetzen(k)
-        // Auf der Platte steht nichts mehr im Klartext
+        // Nothing is left in plaintext on disk
         val roh = File(dir, "account.json").readBytes().toString(Charsets.ISO_8859_1)
         assertFalse(roh.contains("SAP.DE"))
         assertFalse(roh.contains("1234.5"))
         scope.cancel()
 
-        // Neuer Start: gesperrt, leeres Konto, nichts wird geschrieben
+        // New start: locked, empty account, nothing is written
         val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val neu = Store(dir, scope2)
         assertTrue(neu.gesperrt.value)
@@ -52,12 +52,12 @@ class SperreTest {
         assertEquals(1234.5, neu.account.value.cash, 1e-9)
         assertEquals(listOf("SAP.DE", "AAPL"), neu.account.value.watchlist)
 
-        // PIN aendern: derselbe Datenschluessel, neu verpackt
+        // Change PIN: the same data key, wrapped anew
         neu.sperre.setzen("Langes Passwort 1", Sperre.PASSWORT, dek)
         assertNull(neu.sperre.oeffnen("482913"))
         assertTrue(neu.sperre.oeffnen("Langes Passwort 1")!!.contentEquals(dek))
 
-        // Ausschalten: erst Klartext schreiben, dann die Sperre loeschen
+        // Switch off: first write plaintext, then delete the lock
         neu.freigeben()
         neu.sperre.entfernen()
         assertTrue(File(dir, "account.json").readText().contains("SAP.DE"))

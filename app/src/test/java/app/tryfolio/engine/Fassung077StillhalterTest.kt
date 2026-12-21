@@ -16,7 +16,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Verkaufte Optionen im Uebungsdepot (0.77): Eroeffnen, Deckung, Rueckkauf, Verfall, Spreads, Bewertung und Sicherung.
+// Sold options in the practice portfolio (0.77): opening, cover, buyback, expiry, spreads, valuation and backup.
 class Fassung077StillhalterTest {
 
     private val tag = 86_400_000L
@@ -24,7 +24,7 @@ class Fassung077StillhalterTest {
     private fun d(n: Int) = basis + n * tag
     private val jetzt = d(1) + 10 * 3_600_000L
     private val verfall = d(30)
-    // Freibetrag, der die Praemien in diesen Beispielen steuerfrei stellt
+    // Allowance that makes the premiums in these examples tax-free
     private val frei = 1_000.0
 
     private fun option(kind: DerivativeKind, strike: Double, gruppe: String, verkauft: Boolean) = Derivative(
@@ -41,7 +41,7 @@ class Fassung077StillhalterTest {
         transactions = listOf(Transaction("e", d(0), TxType.DEPOSIT, "Einzahlung", amount = cash)),
     )
 
-    // Cash-Secured Put: 1 Kontrakt Put 100 zu 3,00
+    // Cash-secured put: 1 contract put 100 at 3.00
     private val put = option(DerivativeKind.PUT, 100.0, "G1", true)
     private fun csp(acc: Account = konto(20_000.0), allowance: Double = frei) =
         StillhalterDepot.eroeffnen(acc, listOf(bein(put, -100.0, 3.0)), "G1", 1.0, jetzt, allowance = allowance)
@@ -55,7 +55,7 @@ class Fassung077StillhalterTest {
         assertEquals(-100.0, p.qty, 0.0)
         assertTrue(p.verkauft)
         assertEquals(3.0, p.avgPrice, 1e-9)
-        // Praemie aufs Guthaben, Gebuehr ab
+        // Premium credited to the cash balance, fee deducted
         assertEquals(20_299.0, a.cash, 1e-9)
         assertEquals(10_000.0, a.gebunden, 1e-9)
         assertEquals(10_299.0, a.frei, 1e-9)
@@ -63,7 +63,7 @@ class Fassung077StillhalterTest {
         assertEquals(StillhalterDepot.TAG_OEFFNEN, tx.tag)
         assertTrue(tx.verkaufteOption)
         assertEquals(-100.0, tx.bestandsDelta, 0.0)
-        // Gebundenes Guthaben steht fuer Kaeufe nicht bereit
+        // Reserved cash is not available for purchases
         assertFalse(Trading.buy(a, "ACME", "Acme", "ACME", 105.0, 100.0, now = jetzt).ok)
         assertTrue(Trading.buy(a, "ACME", "Acme", "ACME", 100.0, 100.0, now = jetzt).ok)
     }
@@ -89,7 +89,7 @@ class Fassung077StillhalterTest {
         assertEquals(100.0, a.gebundeneStueck("ACME"), 0.0)
         assertEquals(0.0, a.gebunden, 1e-9)
         assertEquals(1_199.0, a.cash, 1e-9)
-        // Gebundene Aktien lassen sich nicht verkaufen
+        // Reserved shares cannot be sold
         val v = Trading.sell(a, "ACME", 1.0, 100.0, jetzt)
         assertFalse(v.ok)
         assertEquals(Err.GEBUNDEN, v.error)
@@ -100,7 +100,7 @@ class Fassung077StillhalterTest {
         val call = option(DerivativeKind.CALL, 110.0, "G3", true)
         val r = StillhalterDepot.eroeffnen(konto(20_000.0, aktien(30.0)), listOf(aktie(100.0), bein(call, -100.0, 2.0)), "G3", 1.0, jetzt, allowance = frei)
         assertTrue(r.ok)
-        // 30 liegen schon im Depot, 70 werden gekauft
+        // 30 are already in the portfolio, 70 are bought
         assertEquals(100.0, r.account.positions.first { it.key == "ACME" }.qty, 1e-9)
         assertEquals(70.0, r.account.transactions.single { it.type == TxType.BUY }.qty, 1e-9)
         assertEquals(20_000.0 + 200.0 - 1.0 - 7_000.0 - 1.0, r.account.cash, 1e-9)
@@ -115,12 +115,12 @@ class Fassung077StillhalterTest {
         val nackt = StillhalterDepot.eroeffnen(acc, listOf(bein(call, -100.0, 2.0)), "G4", 1.0, jetzt)
         assertEquals(Err.UNGEDECKT, nackt.error)
         assertSame(acc, nackt.account)
-        // Zwei verkaufte Calls gegen einen gekauften: unbegrenzt
+        // Two sold calls against one bought: unlimited
         val lang = option(DerivativeKind.CALL, 100.0, "G4", false)
         assertEquals(Err.UNGEDECKT, StillhalterDepot.eroeffnen(acc, listOf(bein(lang, 100.0, 5.0), bein(call, -200.0, 2.0)), "G4", 1.0, jetzt).error)
-        // Leerverkauf von Aktien
+        // Short sale of stocks
         assertEquals(Err.LEERVERKAUF, StillhalterDepot.eroeffnen(acc, listOf(aktie(-100.0)), "G4", 1.0, jetzt).error)
-        // Put ohne genug Guthaben fuer den Basispreis
+        // Put without enough cash for the strike
         val knapp = konto(5_000.0)
         val r = csp(knapp)
         assertFalse(r.ok)
@@ -140,11 +140,11 @@ class Fassung077StillhalterTest {
         assertEquals(TxType.BUY, tx.type)
         assertEquals(200.0, tx.realized, 1e-9)
         assertEquals(100.0, tx.bestandsDelta, 0.0)
-        // Steuer auf die Praemie und Erstattung beim Rueckkauf ergeben die Steuer auf das Ergebnis nach Gebuehren
+        // Tax on the premium and refund on buyback add up to the tax on the result after fees
         val gesamt = Tax.apply(Account().tax, 198.0, Tax.Kind.GENERAL, 0.0, jetzt).tax
         assertEquals(gesamt, b.transactions.sumOf { it.tax }, 0.02)
         assertEquals(20_000.0 + 300.0 - 100.0 - 2.0 - b.transactions.sumOf { it.tax }, b.cash, 1e-9)
-        // Teilrueckkauf: Bindung sinkt anteilig
+        // Partial buyback: the reservation falls proportionally
         val halb = StillhalterDepot.rueckkauf(a, put.id, 40.0, 1.0, jetzt + tag, allowance = frei).account
         assertEquals(-60.0, halb.positions.single().qty, 0.0)
         assertEquals(6_000.0, halb.gebunden, 1e-9)
@@ -195,30 +195,30 @@ class Fassung077StillhalterTest {
     @Test
     fun spreadsBindenHoechstenVerlust() {
         val acc = konto(20_000.0)
-        // Bull-Put-Spread: Put 100 verkauft zu 5, Put 90 gekauft zu 2
+        // Bull put spread: put 100 sold at 5, put 90 bought at 2
         val kurz = option(DerivativeKind.PUT, 100.0, "G6", true)
         val lang = option(DerivativeKind.PUT, 90.0, "G6", false)
         val a = StillhalterDepot.eroeffnen(acc, listOf(bein(kurz, -100.0, 5.0), bein(lang, 100.0, 2.0)), "G6", 1.0, jetzt, allowance = frei).account
         assertEquals(1_000.0, a.gebunden, 1e-9)
-        // Das freie Guthaben sinkt um den hoechsten Verlust (Breite minus Netto-Praemie) und die Gebuehren
+        // The free cash falls by the maximum loss (width minus net premium) and the fees
         assertEquals(700.0 + 2.0, acc.frei - a.frei, 1e-9)
 
-        // Bear-Call-Spread: Call 100 verkauft zu 5, Call 110 gekauft zu 2
+        // Bear call spread: call 100 sold at 5, call 110 bought at 2
         val c1 = option(DerivativeKind.CALL, 100.0, "G7", true)
         val c2 = option(DerivativeKind.CALL, 110.0, "G7", false)
         val bc = StillhalterDepot.eroeffnen(acc, listOf(bein(c1, -100.0, 5.0), bein(c2, 100.0, 2.0)), "G7", 1.0, jetzt, allowance = frei).account
         assertEquals(1_000.0, bc.gebunden, 1e-9)
-        // Das gekaufte Bein allein zu verkaufen liesse den Call ungedeckt
+        // Selling the bought leg alone would leave the call uncovered
         assertEquals(Err.UNGEDECKT, Trading.sell(bc, c2.id, 100.0, 2.0, jetzt).error)
 
-        // Bull-Call-Spread mit Lastschrift: kein Verlust ueber den Einsatz hinaus
+        // Bull call spread with a debit: no loss beyond the stake
         val l1 = option(DerivativeKind.CALL, 100.0, "G8", false)
         val k1 = option(DerivativeKind.CALL, 110.0, "G8", true)
         val bull = StillhalterDepot.eroeffnen(acc, listOf(bein(l1, 100.0, 5.0), bein(k1, -100.0, 2.0)), "G8", 1.0, jetzt, allowance = frei).account
         assertEquals(0.0, bull.gebunden, 1e-9)
         assertEquals(1, bull.bindungen.size)
 
-        // Iron Condor: die breitere Seite bindet
+        // Iron condor: the wider side is binding
         val ic = listOf(
             bein(option(DerivativeKind.PUT, 90.0, "G9", false), 100.0, 1.0),
             bein(option(DerivativeKind.PUT, 95.0, "G9", true), -100.0, 2.0),
@@ -237,7 +237,7 @@ class Fassung077StillhalterTest {
         assertTrue(f.ok)
         assertEquals(0.0, f.account.gebunden, 1e-9)
 
-        // Gruppe zusammen schliessen
+        // Close as a group
         val zu = StillhalterDepot.gruppeSchliessen(a, "G6", { p -> if (p.verkauft) 4.0 else 1.5 }, jetzt + tag, allowance = frei)
         assertTrue(zu.ok)
         assertTrue(zu.account.positions.isEmpty())
@@ -256,7 +256,7 @@ class Fassung077StillhalterTest {
     @Test
     fun depotwertZaehltVerbindlichkeit() {
         val a = csp().account
-        // Ohne Kurs gilt der Einstand: Wert minus 300, Gesamtvermoegen nur um die Gebuehr kleiner
+        // Without a price the cost basis applies: value minus 300, total assets smaller only by the fee
         val v = Trading.value(a, emptyMap(), jetzt)
         val vp = v.positions.single()
         assertEquals(-300.0, vp.value, 1e-9)
@@ -264,12 +264,12 @@ class Fassung077StillhalterTest {
         assertEquals(0.0, vp.profit, 1e-9)
         assertEquals(19_999.0, v.total, 1e-9)
         assertEquals(-1.0, v.profit, 1e-9)
-        // Mit Kurs: Ergebnis ist Praemie minus Rueckkaufwert, Prozent auf die Praemie
+        // With a price: the result is premium minus buyback value, percent relative to the premium
         val mit = Trading.value(a, kurs(100.0, jetzt), jetzt).positions.single()
         assertTrue(mit.value < 0)
         assertEquals(mit.value + 300.0, mit.profit, 1e-9)
         assertEquals(mit.profit / 300.0 * 100.0, mit.profitPct, 1e-9)
-        // Bestand rueckwirkend negativ
+        // Holding retroactively negative
         assertEquals(-100.0, Trading.holdingsAt(a, jetzt + 1)[put.id]!!.qty, 0.0)
         assertFalse(Trading.holdingsAt(a, jetzt - 1).containsKey(put.id))
         assertEquals(-100.0, Depotzerlegung.bestand(a, jetzt + 1)[put.id]!!, 0.0)
@@ -281,14 +281,14 @@ class Fassung077StillhalterTest {
         val zu = d(3) + 10 * 3_600_000L
         val a = StillhalterDepot.rueckkauf(offen, put.id, 100.0, 1.0, zu).account
         val ende = a.cash
-        // Kapitalbilanz: Kursgewinn gleich realisiertem Ergebnis
+        // Capital balance: price gain equals realised result
         val bil = Performanceanalyse.bilanz(a.transactions, d(0) - 1, d(4), 0.0, ende)
         assertEquals(20_000.0, bil.einlagen, 1e-9)
         assertEquals(200.0, bil.realisiert, 1e-9)
         assertEquals(200.0, bil.kursgewinne, 1e-6)
         assertEquals(2.0, bil.gebuehren, 1e-9)
 
-        // Bilanz je Wertpapier: Wert am Tagesende 1: -300, Tag 2: -200, Tag 3: 0
+        // Balance per security: value at end of day 1: -300, day 2: -200, day 3: 0
         val werte = mapOf(1 to -300.0, 2 to -200.0)
         val tage = Depotzerlegung.tage(d(1), d(3), listOf(put.id), Depotzerlegung.zufluesse(a)) { _, t -> werte[((t - basis) / tag).toInt()] ?: 0.0 }
         val e = Wertpapierbilanz.berechnen(tage, a.transactions, emptyMap(), emptyMap(), emptySet(), d(1), d(3))
@@ -300,7 +300,7 @@ class Fassung077StillhalterTest {
         assertEquals(200.0 - 2.0 - z.steuern, z.summe, 1e-6)
         assertNull(z.ttwror)
         assertNull(z.izf)
-        // Waehrend die Option offen ist: Ergebnis aus Praemie und Verbindlichkeit
+        // While the option is open: result from premium and liability
         val tage2 = Depotzerlegung.tage(d(1), d(2), listOf(put.id), Depotzerlegung.zufluesse(offen)) { _, t -> werte[((t - basis) / tag).toInt()] ?: 0.0 }
         val z2 = Wertpapierbilanz.berechnen(tage2, offen.transactions, emptyMap(), emptyMap(), emptySet(), d(1), d(2)).zeilen.single()
         assertEquals(100.0, z2.unrealisiert, 1e-6)
@@ -327,7 +327,7 @@ class Fassung077StillhalterTest {
         assertTrue(p.account.positions.none { it.verkauft })
         assertEquals("", p.account.positions[1].derivative!!.gruppe)
         assertEquals(5.0, p.account.frei, 1e-9)
-        // Negative Stueckzahl ohne verkaufte Option bleibt ein Fehler
+        // A negative share count without a sold option remains an error
         val kaputt = alt.replace("\"qty\":2.0", "\"qty\":-2.0")
         assertTrue(Backup.parse(kaputt) is Backup.Outcome.Error)
     }

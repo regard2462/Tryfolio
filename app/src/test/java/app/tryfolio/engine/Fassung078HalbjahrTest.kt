@@ -10,11 +10,11 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Halbjahresregel: Winter (November bis April) gegen Sommer (Mai bis Oktober) und der Vergleich gegen durchgehend investiert.
+// Half-year rule: winter (November to April) against summer (May to October) and the comparison against staying invested.
 class Fassung078HalbjahrTest {
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
-    // Monatsende als (Jahr * 12 + Monat - 1, Kurs)
+    // Month end as (year * 12 + month - 1, price)
     private fun ende(jahr: Int, monat: Int, kurs: Double) = (jahr * 12 + monat - 1) to kurs
 
     @Test
@@ -22,7 +22,7 @@ class Fassung078HalbjahrTest {
         val enden = listOf(
             ende(2000, 10, 100.0), ende(2001, 4, 110.0), ende(2001, 10, 99.0),
             ende(2002, 4, 99.0), ende(2002, 10, 118.8),
-            // Ohne April faellt das Jahr weg
+            // Without April the year is dropped
             ende(2003, 10, 120.0),
         )
         val j = Halbjahr.jahre(enden)
@@ -45,7 +45,7 @@ class Fassung078HalbjahrTest {
         assertEquals(Kursmuster.Wert(5.0, 1, 2), x.sommer)
         assertEquals(1, x.winterVorn)
         assertEquals(2, x.jahre)
-        // Nur Winter: 1,10 * 1,00 ueber zwei Jahre. Durchgehend: 1,10 * 0,90 * 1,00 * 1,20 = 1,188
+        // Winter only: 1.10 * 1.00 over two years. Throughout: 1.10 * 0.90 * 1.00 * 1.20 = 1.188
         assertEquals(Math.round((Math.sqrt(1.10) - 1) * 10000) / 100.0, x.regelJahr, 1e-9)
         assertEquals(Math.round((Math.sqrt(1.188) - 1) * 10000) / 100.0, x.haltenJahr, 1e-9)
         assertTrue(x.haltenJahr > x.regelJahr)
@@ -57,7 +57,7 @@ class Fassung078HalbjahrTest {
 
     @Test
     fun ausTagesreihe() {
-        // Ein Schluss am letzten Tag jedes Monats von Oktober 2000 bis November 2002: jeden Wintermonat +1 %, sonst flach
+        // One close on the last day of each month from October 2000 to November 2002: +1 % every winter month, otherwise flat
         var kurs = 100.0
         val tage = ArrayList<Long>()
         val kurse = ArrayList<Double>()
@@ -93,7 +93,7 @@ class Fassung078HalbjahrTest {
             assertTrue(x.winterVorn in 0..x.jahre && x.winter.positiv in 0..x.jahre && x.sommer.positiv in 0..x.jahre)
             assertTrue(x.regelJahr > -100 && x.haltenJahr > -100)
         }
-        // Passt zum Stand der Saisonmuster aus denselben Reihen
+        // Matches the state of the seasonal patterns from the same series
         val muster = Kursmuster.lesen(asset(Kursmuster.DATEI).readText(Charsets.UTF_8))!!
         assertEquals(muster.stand, d!!.stand)
         assertEquals(d, Halbjahr.lesen(Halbjahr.schreiben(d)))

@@ -90,19 +90,19 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-// Optionsrechner (0.78): Strategie aus der Optionskette zusammenstellen, Auszahlung bei Verfall und zu einem Datum,
-// Gewinnschwelle, groesster Gewinn und Verlust, Chance auf Gewinn, Spanne von einer Standardabweichung, Griechen.
-// Einstieg ueber die Erwartung (steigt, faellt, seitwaerts, starke Bewegung), darunter die passenden Strategien.
-// Die Kette kommt ueber die US-Notierung, Preise stehen daher in US-Dollar.
+// Options calculator (0.78): assemble a strategy from the option chain, payoff at expiry and at a date,
+// break-even, maximum profit and loss, chance of profit, range of one standard deviation, Greeks.
+// Entry via the expectation (rising, falling, sideways, strong move), below it the matching strategies.
+// The chain comes via the US listing, so prices are in US dollars.
 private const val USD = "USD"
-// Waehrungszeichen fuer die Anzeige (Fmt), das Kuerzel bleibt fuer die Plaene
+// Currency symbol for display (Fmt), the code stays for the plans
 private const val USD_Z = "$"
 
-// Zuletzt im Werkzeug gewaehlter Wert (Rechner im Werkzeugblatt).
+// Security last chosen in the tool (calculator in the tool sheet).
 internal object OptionsrechnerMerk {
     var symbol: String = ""
 
-    // Verfall, Erwartung, Strategie und Beine des zuletzt gerechneten Werts: nach Kaufseite und Zurueck steht alles wieder da
+    // Expiry, expectation, strategy and legs of the last calculated security: after the buy page and going back everything is there again
     class Stand(val verfall: Long, val erwartung: OptionsrechnerPlan.Erwartung, val vorlage: Vorlage, val legs: List<Leg>)
     private var letzter: Pair<String, Stand>? = null
     fun fuer(symbol: String): Stand? = letzter?.takeIf { it.first == symbol }?.second
@@ -115,13 +115,13 @@ private sealed interface OrLadung {
     class Daten(val kurs: Double, val kontrakte: List<Kontrakt>) : OrLadung
 }
 
-// Blatt fuer die Optionenkarte, der Wert ist vorgewaehlt. onDerivat bekommt die Kennung eines Scheins, dessen Kaufseite
-// geoeffnet werden soll; das Blatt wartet unter der Seite und steht nach dem Zurueck wieder da.
+// Sheet for the options card, the security is preselected. onDerivat receives the ID of a warrant whose buy page
+// is to be opened; the sheet waits below the page and is there again after going back.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OptionsrechnerBlatt(
     state: AppState, symbol: String, onDismiss: () -> Unit, onDerivat: ((String) -> Unit)? = null,
-    // Vorbelegung mit einer verkauften Option aus „Optionen verkaufen“
+    // Prefill with a sold option from „Optionen verkaufen“
     start: OptionsrechnerPlan.Start? = null,
 ) {
     WiederkehrBlatt("optionsrechner-" + symbol) { w ->
@@ -146,16 +146,16 @@ internal fun OptionsrechnerTool(
 ) {
     val konto by state.account.collectAsStateWithLifecycle()
     val quotes by state.quotes.collectAsStateWithLifecycle()
-    // Der gewaehlte Wert bleibt, solange die App laeuft: nach Kaufseite und Zurueck steht der Rechner nicht mehr leer da
+    // The selected security stays as long as the app runs: after the buy page and going back the calculator is no longer empty
     var symbol by rememberSaveable(vorgabe) { mutableStateOf(vorgabe ?: if (waehlbar) OptionsrechnerMerk.symbol else "") }
     if (waehlbar) androidx.compose.runtime.SideEffect { OptionsrechnerMerk.symbol = symbol }
     var eingabe by rememberSaveable { mutableStateOf("") }
     val fokus = LocalFocusManager.current
     if (waehlbar) {
         val eigene = remember(konto) { (konto.positions.filter { !it.isDerivative }.map { it.symbol } + konto.watchlist).distinct()
-            // Devisen und Krypto haben keine Optionen: ihre Rohkennungen (EURUSD=X, BTC-EUR) stehen nicht zur Wahl
+            // FX and crypto have no options: their raw IDs (EURUSD=X, BTC-EUR) are not selectable
             .filter { app.tryfolio.market.Symbols.typeOf(it).let { t -> t != app.tryfolio.data.AssetType.CURRENCY && t != app.tryfolio.data.AssetType.CRYPTO } }.take(14) }
-        // Die Wahl zeigt die Namen aus dem Depot, nicht die Kennungen der Datenquelle (NVD.DE, VWCE.DE)
+        // The selection shows the names from the portfolio, not the data source IDs (NVD.DE, VWCE.DE)
         if (eigene.isNotEmpty()) ToolChoice(
             null,
             eigene.map { s -> Optionszeile.name(s, app.tryfolio.market.Symbols.find(s)?.name, konto.positions.firstOrNull { it.symbol == s && !it.isDerivative }?.name, quotes[s]?.name) to s },
@@ -168,7 +168,7 @@ internal fun OptionsrechnerTool(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
             )
             Spacer(Modifier.width(8.dp))
-            // Nach dem Laden gibt die Tastatur das Ergebnis frei
+            // After loading, the keyboard releases the result
             Chip(S.orLaden, eingabe.isNotBlank()) { if (eingabe.isNotBlank()) { symbol = eingabe.trim().uppercase(); fokus.clearFocus() } }
         }
     }
@@ -177,9 +177,9 @@ internal fun OptionsrechnerTool(
         value = OrLadung.Laden
         value = runCatching { state.market.optionskette(symbol) }.getOrNull()?.let { OrLadung.Daten(it.first, it.second) } ?: OrLadung.Leer
     }
-    // Alle gelisteten Verfallstermine; spaetere Termine werden beim Antippen nachgeladen
+    // All listed expiry dates; later dates are loaded on tap
     val termine by produceState<List<Long>>(emptyList(), symbol) { value = runCatching { state.market.optionsTermine(symbol) }.getOrNull().orEmpty() }
-    // Kurs des Basiswerts fuer den Kauf bereitstellen
+    // Provide the price of the underlying for the purchase
     LaunchedEffect(symbol) { if (quotes[symbol] == null) runCatching { state.kursFuer(symbol) } }
     when (val l = ladung) {
         OrLadung.Laden -> ToolNote(S.toolLoading)
@@ -190,7 +190,7 @@ internal fun OptionsrechnerTool(
 
 private fun guvText(v: Double): String = (if (v > 0.5) "+" else "") + Fmt.moneyIn(v, USD_Z, 0)
 
-// Beine des Rechners als Text je Bein (Art, Menge, Strike).
+// Legs of the calculator as text per leg (type, quantity, strike).
 private val BEINE_SAVER = androidx.compose.runtime.saveable.listSaver<List<Leg>, String>(
     save = { beine -> beine.map { app.tryfolio.engine.Blattzustand.beinText(it.art.name, it.menge, it.strike) } },
     restore = { zeilen -> zeilen.mapNotNull { z -> app.tryfolio.engine.Blattzustand.beinLesen(z)?.let { (art, menge, strike) -> runCatching { Leg(Art.valueOf(art), menge, strike) }.getOrNull() } } },
@@ -208,22 +208,22 @@ private fun OrRechner(
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val scope = rememberCoroutineScope()
     val jetzt = remember(basis) { System.currentTimeMillis() / 1000 }
-    // Kontrakte spaeterer Termine, je Termin einmal nachgeladen
+    // Contracts of later dates, loaded once per date
     var extra by remember(basis) { mutableStateOf<Map<Long, List<Kontrakt>>>(emptyMap()) }
     val geladen = remember(basis, extra) { basis + extra.values.flatten() }
     val termine = remember(geladen, gelistet) { OptionsrechnerPlan.termine(geladen, gelistet, jetzt) }
     if (termine.isEmpty()) { ToolNote(S.orKeine); return }
-    // Start mit einer verkauften Option, wenn die Kette ihren Kontrakt fuehrt
+    // Start with a sold option if the chain carries its contract
     val beginn = remember(basis, start) { start?.takeIf { OptionsrechnerPlan.startPasst(it, basis) } }
     val startVerfall = remember(basis, beginn) {
         val eigene = Optionsrechner.verfaelle(basis, jetzt)
         beginn?.verfall ?: eigene.firstOrNull { Optionsrechner.tage(it, jetzt) >= 14 } ?: eigene.firstOrNull() ?: termine.first()
     }
-    // Termin, Erwartung, Strategie und Beine bleiben, wenn das Blatt nach einer geoeffneten Seite wiederkommt
-    // Gemerkter Stand dieses Werts (nur im Werkzeug, nie bei einer Vorbelegung mit einer verkauften Option)
+    // Date, expectation, strategy and legs stay when the sheet comes back after an opened page
+    // Remembered state of this security (only in the tool, never when prefilled with a sold option)
     val gemerkt = remember(symbol, merken, beginn) { if (merken && beginn == null) OptionsrechnerMerk.fuer(symbol)?.takeIf { it.verfall > jetzt } else null }
     var verfall by rememberSaveable(basis) { mutableStateOf(gemerkt?.verfall ?: startVerfall) }
-    // Ein Datum ohne Boersentermin: Kontrakte aus den Nachbarterminen
+    // A date without an exchange expiry: contracts from the neighboring dates
     val istFrei = verfall !in termine
     val kontrakte = remember(geladen, verfall, istFrei) { if (istFrei) geladen + OptionsrechnerPlan.frei(kurs, geladen, verfall, jetzt) else geladen }
     val startVorlage = beginn?.let { OptionsrechnerPlan.startVorlage(it) } ?: Vorlage.LONG_CALL
@@ -247,12 +247,12 @@ private fun OrRechner(
         return Optionsrechner.naechster(strikes, l.strike)?.let { l.copy(strike = it) } ?: l
     }
     fun eigene(neu: List<Leg>) { vorlage = Vorlage.EIGENE; legs = neu }
-    // Verfall wechseln: Vorlage neu aufstellen, eigene Optionen auf die Basispreise des Termins setzen
+    // Change expiry: set up the template anew, set own options to the strikes of the date
     fun anwenden(f: Long, liste: List<Kontrakt>) {
         verfall = f
         legs = if (vorlage != Vorlage.EIGENE) Optionsrechner.vorlage(vorlage, kurs, liste, f).orEmpty() else legs.map { einrasten(it, f, liste) }
     }
-    // Termin antippen: fehlen seine Kontrakte, wird einmal nachgeladen; ohne Antwort bleibt die Auswahl, wie sie ist
+    // Tap on a date: if its contracts are missing, load once; without a response the selection stays as it is
     suspend fun nachladen(t: Long): List<Kontrakt>? {
         if (geladen.any { it.verfall == t }) return geladen
         val k = runCatching { state.market.optionsTermin(symbol, t) }.getOrNull() ?: return null
@@ -262,9 +262,9 @@ private fun OrRechner(
     fun waehleTermin(t: Long) {
         scope.launch { nachladen(t)?.let { anwenden(t, it) } }
     }
-    // Ein gemerkter Termin hat nach dem Neuladen noch keine Kontrakte: einmal nachladen
+    // A remembered date has no contracts yet after reloading: load once
     LaunchedEffect(verfall, basis) { if (verfall in termine && geladen.none { it.verfall == verfall }) nachladen(verfall) }
-    // Eigenes Datum: Basispreise und Volatilitaeten vom naechstgelegenen gelisteten Termin
+    // Custom date: strikes and volatilities from the nearest listed date
     fun waehleDatum(t: Long) {
         if (t in termine) { waehleTermin(t); return }
         scope.launch {
@@ -274,7 +274,7 @@ private fun OrRechner(
         }
     }
 
-    // Erwartung und Strategie
+    // Expectation and strategy
     ToolChoice(S.orErwartung, OptionsrechnerPlan.Erwartung.entries.map { S.orErw(it.name) to it }, erwartung) { e ->
         erwartung = e
         vorlage = OptionsrechnerPlan.vorlagen(e).first()
@@ -284,15 +284,15 @@ private fun OrRechner(
     ToolChoice(null, (OptionsrechnerPlan.vorlagen(erwartung) + Vorlage.EIGENE).map { S.orVorlage(it.name) to it }, vorlage) { v ->
         vorlage = v
         if (v != Vorlage.EIGENE) legs = Optionsrechner.vorlage(v, kurs, kontrakte, verfall).orEmpty()
-        // Vorlage mit Mindestlaufzeit: auf den ersten Termin springen, der lang genug laeuft
+        // Template with a minimum term: jump to the first date that runs long enough
         Optionsrechner.verfallFuer(v, termine, verfall, jetzt).let { if (it != verfall) waehleTermin(it) }
     }
 
-    // [Gemini-Pruefung] Dividendenrendite des Basiswerts (Anteil): Preis ohne Marktpreis, Wert zum Datum und Griechen rechnen mit ihr
+    // [Gemini-Pruefung] Dividend yield of the underlying (share): price without a market price, value at a date and Greeks use it
     val divRendite by produceState(0.0, symbol) {
         value = ((runCatching { state.market.profile(symbol) }.getOrNull()?.dividendYield ?: 0.0) / 100.0).coerceIn(0.0, 0.2)
     }
-    // Zins aus den Einstellungen, wie auf der Seite eines Scheins
+    // Interest rate from the settings, as on the page of a warrant
     val zins = state.riskFree
     val beine = remember(legs, verfall, kontrakte, divRendite, zins) { Optionsrechner.beine(kurs, kontrakte, verfall, legs, jetzt, divRendite, zins) }
     val e = remember(beine, zins) { beine?.let { Optionsrechner.auswerten(it, kurs, kontrakte, verfall, jetzt, zins) } }
@@ -307,9 +307,9 @@ private fun OrRechner(
         )
     }
 
-    // Verfall: alle gelisteten Termine, am Ende ein eigenes Datum
+    // Expiry: all listed dates, at the end a custom date
     Text(S.orVerfall, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 6.dp))
-    // Der gewaehlte Termin rutscht ins Bild, auch wenn er weit hinten in der Reihe steht
+    // The selected date scrolls into view, even if it is far back in the row
     val terminReihe = rememberScrollState()
     var gewaehltX by remember { mutableIntStateOf(-1) }
     LaunchedEffect(gewaehltX, verfall) { if (gewaehltX >= 0) terminReihe.animateScrollTo((gewaehltX - 60).coerceAtLeast(0)) }
@@ -327,7 +327,7 @@ private fun OrRechner(
         }
     }
 
-    // Anpassen: Karten je Option und der Knopf fuer eine weitere Option
+    // Customize: cards per option and the button for another option
     val offen = anpassenWahl ?: (vorlage == Vorlage.EIGENE)
     KernKopf(S.orAnpassen, null, offen, gross = false) { anpassenWahl = !offen }
     if (offen) {
@@ -358,7 +358,7 @@ private fun OrRechner(
         return
     }
 
-    // Diagramm zuerst: die Auszahlung ist die Kernaussage, darunter die Zahlen
+    // Chart first: the payoff is the key statement, the numbers below
     val tg = Optionsrechner.tage(verfall, jetzt)
     val tageAuf = tageWahl.roundToInt().coerceIn(0, tg)
     val rest = (tg - tageAuf) / 365.0
@@ -372,7 +372,7 @@ private fun OrRechner(
     if (tg >= 1) {
         SliderRow(S.orWertAm, tagText, tageWahl, 0f..tg.toFloat(), 1f) { tageWahl = it }
     }
-    // Eine gemerkte Stelle hinter dem Ende der Punkte (Kurs verschiebt die Punkte, eine Option weniger) zaehlt nicht
+    // A remembered position beyond the end of the points (price shifts the points, one option fewer) does not count
     if (xs.isEmpty()) { ToolNote(S.orNichtMoeglich); return }
     val idx = Runde14z.stelle(sel, xs.size) { abs(xs[it] - kurs) }
     val ocker = Kategorie.ocker
@@ -401,7 +401,7 @@ private fun OrRechner(
     }
 
     Spacer(Modifier.height(12.dp))
-    // Der Rechner rechnet mit dem Mittelkurs der Kette; die Kaufseite nimmt den Briefkurs des Scheins (Spanne aus den Einstellungen)
+    // The calculator uses the mid price of the chain; the buy page takes the warrant's ask price (spread from the settings)
     KeyValueRow(if (e.einsatz >= 0) S.orKosten else S.orErloes, Fmt.moneyIn(abs(e.einsatz), USD_Z, 0), hint = app.tryfolio.i18n.Runde13bTexte.t("or.mittelkurs"))
     KeyValueRow(S.orMaxGewinn, e.maxGewinn.wert?.let { guvText(it) } ?: S.orUnbegrenzt, valueColor = signal.up)
     KeyValueRow(S.orMaxVerlust, e.maxVerlust.wert?.let { guvText(it) } ?: S.orUnbegrenzt, valueColor = signal.down)
@@ -410,7 +410,7 @@ private fun OrRechner(
     }
     e.chance?.let { KeyValueRow(S.orChance, Fmt.pct(it * 100, 0), onClick = { erkl = "chance" }) }
 
-    // Ins Depot: gekaufte Optionen als Optionsschein, verkaufte als Stillhalterposition, dazu das Aktienbein
+    // Into the portfolio: bought options as warrants, sold ones as a short position, plus the stock leg
     val waehrungPasst = quote != null && quote.price > 0 && quote.nativeCurrency.equals(USD, ignoreCase = true) && state.market.optionsNotierung(symbol) == null
     val plan = remember(beine, verfall, waehrungPasst) { OptionsrechnerPlan.plan(beine, verfall, System.currentTimeMillis(), waehrungPasst) }
     when (plan) {
@@ -421,7 +421,7 @@ private fun OrRechner(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
                 if (einzeln != null && onDerivat != null) {
-                    // Eine gekaufte Option: Kaufseite des Scheins, Stueckzahl vorbelegt
+                    // One bought option: buy page of the warrant, quantity prefilled
                     scope.launch {
                         val d = OptionsrechnerPlan.optionsschein(symbol, quote?.name?.ifBlank { null } ?: name, USD, einzeln, System.currentTimeMillis(), kurs)
                         state.registerDerivatives(listOf(d))
@@ -435,19 +435,19 @@ private fun OrRechner(
         OptionsrechnerPlan.Plan.Leerverkauf ->
             Text(S.error(app.tryfolio.engine.Err.LEERVERKAUF, ""), style = MaterialTheme.typography.bodySmall, color = grau,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-        // Ohne Dollar-Basiswert fehlt der Knopf Ausfuehren: ein Satz sagt warum
+        // Without a dollar underlying the Execute button is missing: one sentence says why
         OptionsrechnerPlan.Plan.Keiner -> if (!waehrungPasst && quote != null && quote.price > 0) Text(
             app.tryfolio.i18n.Runde9bTexte.t("or.nurDollar"), style = MaterialTheme.typography.bodySmall, color = grau,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
         )
     }
 
-    // Griechen der Gesamtposition zum gewaehlten Datum, beim aktuellen Kurs
+    // Greeks of the total position at the selected date, at the current price
     val g = remember(beine, rest, kurs, zins, divRendite) { Optionsrechner.griechen(beine, kurs, rest, zins, divRendite) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Delta" to Fmt.num(g.delta, 1), "Gamma" to Fmt.num(g.gamma, 2), "Theta" to Fmt.num(g.theta, 2), "Vega" to Fmt.num(g.vega, 2)).forEach { (n, w) ->
             Column(Modifier.weight(1f).clickable { erkl = n.lowercase() }) {
-                // Antippen des Namens oeffnet die Erklaerung
+                // Tapping the name opens the explanation
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(S.orGriechName(n), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
                 }
@@ -489,7 +489,7 @@ private fun OrRechner(
     }
 }
 
-// Eine Karte je Option: Kauf oder Verkauf, Art, Basispreis und Menge einstellbar, darunter Preis und Volatilitaet.
+// One card per option: buy or sell, type, strike and quantity adjustable, price and volatility below.
 @Composable
 private fun BeinZeile(
     leg: Leg, bein: Optionsrechner.Bein?, strikes: List<Double>, berechnet: Boolean,
@@ -501,7 +501,7 @@ private fun BeinZeile(
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f)).padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Kauf gruen, Verkauf rot als Schalter; die Art ist ein ungewaehlter Chip, damit beide nicht gleich aussehen
+            // Buy green, sell red as a switch; the type is an unselected chip so that the two do not look the same
             val signal = LocalSignal.current
             Chip(if (leg.menge > 0) S.orKauf else S.orVerkauf, true, accent = if (leg.menge > 0) signal.up else signal.down) { onChange(leg.copy(menge = -leg.menge)) }
             Chip(S.orArt(leg.art.name), false) {
@@ -552,7 +552,7 @@ private fun OrStepper(label: String, wert: String, onMinus: () -> Unit, onPlus: 
     }
 }
 
-// Erwartete Bewegung je Verfall: Straddle am Geld als Betrag und Prozent, Balken relativ zum groessten, darunter die Spanne.
+// Expected move per expiry: at-the-money straddle as amount and percent, bar relative to the largest, the range below.
 @Composable
 internal fun BewegungTabelle(liste: List<Optionsrechner.Bewegung>, waehrung: String) {
     if (liste.isEmpty()) return
@@ -578,9 +578,9 @@ internal fun BewegungTabelle(liste: List<Optionsrechner.Bewegung>, waehrung: Str
     }
 }
 
-// Auszahlung ueber dem Kurs: Gewinn gruen, Verlust rot, dazu die Linie zum gewaehlten Datum, das Band von einer
-// Standardabweichung, der aktuelle Kurs gestrichelt mit Beschriftung oben und die Gewinnschwellen auf der Nulllinie mit
-// Beschriftung unten, jeweils in der Farbe der Marke. Beschriftungen stehen in Streifen ueber und unter den Daten.
+// Payoff over the price: profit green, loss red, plus the line at the selected date, the band of one
+// standard deviation, the current price dashed with a label at the top and the break-evens on the zero line with
+// a label at the bottom, each in the color of the mark. Labels are in strips above and below the data.
 @Composable
 private fun GuvDiagramm(
     xs: List<Double>, verfall: List<Double>, datum: List<Double>?, kurs: Double, band: Pair<Double, Double>?,
@@ -640,7 +640,7 @@ private fun GuvDiagramm(
         datum?.let { zeichne(it, ocker) }
         zeichne(verfall, linie)
 
-        // Kurs heute: gestrichelte Marke, Beschriftung im Streifen oben
+        // Price today: dashed mark, label in the strip at the top
         var rechtsKante = size.width
         datumText?.let { t ->
             val m = messer.measure(t, beschriftung, maxLines = 1, softWrap = false)
@@ -658,7 +658,7 @@ private fun GuvDiagramm(
             if (x + m.size.width <= rechtsKante) drawText(m, grau, Offset(x, 0f))
         }
 
-        // Gewinnschwellen: Punkt auf der Nulllinie, kurzer Strich nach unten, Beschriftung im Streifen unten
+        // Break-evens: dot on the zero line, short tick downward, label in the strip at the bottom
         var letzteKante = -1f
         breakEven.filter { it in lo..hi }.forEach { b ->
             drawCircle(hintergrund, radius = 5.dp.toPx(), center = Offset(px(b), y0))

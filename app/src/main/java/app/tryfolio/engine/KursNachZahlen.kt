@@ -4,12 +4,12 @@ import app.tryfolio.data.Candle
 import java.time.Instant
 import java.time.ZoneId
 
-// [0812, Punkt 9] Kursverlauf nach einem Zahlentermin: Eroeffnungsluecke am Reaktionstag sowie die Bewegung bis 7 und bis 30
-// Kalendertage nach dem Reaktionstag, jeweils gegen den letzten Schluss vor der Reaktion. Reine Rechnung auf Tageskerzen.
-// Die Reaktion selbst (Zahlenreaktion.reaktion) bleibt unveraendert; hier kommt nur die Folge dazu.
+// [0812, point 9] Price history after an earnings date: opening gap on the reaction day as well as the movement up to 7 and up to 30
+// calendar days after the reaction day, each against the last close before the reaction. Pure calculation on daily candles.
+// The reaction itself (Zahlenreaktion.reaktion) stays unchanged; only the consequence is added here.
 object KursNachZahlen {
 
-    // Bewegungen in Prozent mit Vorzeichen; null, wenn die Zeit noch nicht verstrichen ist oder die Kerzen fehlen.
+    // Movements in percent with sign; null if the time has not yet elapsed or the candles are missing.
     data class Folge(val tag7: Double?, val tag30: Double?, val luecke: Double?) {
         val leer: Boolean get() = tag7 == null && tag30 == null && luecke == null
     }
@@ -17,14 +17,14 @@ object KursNachZahlen {
     const val TAGE_KURZ = 7
     const val TAGE_LANG = 30
 
-    // Kerzen duerfen hoechstens so viele Tage vor dem Zieltag enden (Wochenende, Feiertag), sonst fehlt der Kurs.
+    // Candles may end at most this many days before the target day (weekend, holiday), otherwise the price is missing.
     private const val LUECKE_MAX = 4
     private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
 
     private fun tagVon(t: Long, zone: ZoneId): Long = Instant.ofEpochMilli(t).atZone(zone).toLocalDate().toEpochDay()
 
-    // reaktionsTag: Handelstag der Reaktion (Tage seit 1970, wie Zahlenreaktion.Reaktion.tag), jetztTag: heute.
-    // Faellt der Zieltag auf ein Wochenende oder einen Feiertag, zaehlt der letzte Schluss davor.
+    // reaktionsTag: trading day of the reaction (days since 1970, like Zahlenreaktion.Reaktion.tag), jetztTag: today.
+    // If the target day falls on a weekend or holiday, the last close before it counts.
     fun folge(kerzen: List<Candle>, reaktionsTag: Long, jetztTag: Long, zone: ZoneId = NEW_YORK): Folge? {
         if (kerzen.size < 2) return null
         val tage = kerzen.map { tagVon(it.t, zone) }

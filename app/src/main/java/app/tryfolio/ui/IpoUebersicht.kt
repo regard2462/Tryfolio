@@ -31,14 +31,14 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.IpoKalender
 import kotlin.math.abs
 
-// Gemeinsame Bausteine der Boersengaenge (0.77): Zeile mit Logo, Name, Stand als farbige Marke und dem wichtigsten Wert
-// und der Kopf mit den drei Zahlen. Benutzt von der Seite der Boersengaenge und
-// vom Abschnitt unter Maerkte, Bewegungen.
+// Shared building blocks of the IPOs (0.77): row with logo, name, status as a coloured badge and the most important value
+// and the header with the three numbers. Used by the IPO page and
+// by the section under Märkte, Bewegungen (Markets, Movers).
 
 private const val IPO_LOGO = 36
 
-// Logo mit festem Platz: mit Kuerzel der Logo-Baustein der App (ohne Logo dessen Buchstabenfeld), ohne Kuerzel der
-// Anfangsbuchstabe des Namens im Kreis.
+// Logo with a fixed place: with a ticker the app's logo component (without a logo its letter field), without a ticker the
+// first letter of the name in a circle.
 @Composable
 internal fun IpoLogo(a: IpoKalender.Angebot, groesse: Int = IPO_LOGO) {
     val symbol = a.symbol
@@ -55,7 +55,7 @@ internal fun IpoLogo(a: IpoKalender.Angebot, groesse: Int = IPO_LOGO) {
     }
 }
 
-// Kleine Marke: Text in der Farbe auf einem Grund in derselben Farbe, schwach.
+// Small badge: text in the colour on a background of the same colour, faint.
 @Composable
 internal fun IpoMarke(text: String, farbe: Color) {
     Text(
@@ -64,8 +64,8 @@ internal fun IpoMarke(text: String, farbe: Color) {
     )
 }
 
-// Farbe des Stands: anstehend und eingereicht je ein Akzent der Kategoriefarben, gestartet nach der Entwicklung in Gruen
-// oder Rot, zurueckgezogen gedaempft.
+// Colour of the status: upcoming and filed each an accent of the category colours, started in green or red according to
+// performance, withdrawn muted.
 @Composable
 internal fun ipoMarkenFarbe(status: IpoKalender.Status, entwicklung: Double?): Color = when (status) {
     IpoKalender.Status.ANGEKUENDIGT -> Kategorie.farbe(0)
@@ -74,9 +74,9 @@ internal fun ipoMarkenFarbe(status: IpoKalender.Status, entwicklung: Double?): C
     IpoKalender.Status.ZURUECK -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-// Eine Zeile: Logo, Name einzeilig, darunter Stand mit Datum als Marke und Kuerzel, Boerse; rechts der wichtigste Wert
-// (Entwicklung seit Ausgabe, sonst Preis oder Spanne, sonst Volumen), darunter klein das Volumen. Der Betrag im
-// Prospekt eines eingereichten Angebots ohne Preis ist ein Platzhalter und steht als „laut Prospekt“.
+// One row: logo, name on one line, below it status with date as a badge and ticker, exchange; on the right the most important value
+// (performance since issue, otherwise price or range, otherwise volume), below it small the volume. The amount in the
+// prospectus of a filed offering without a price is a placeholder and is shown as „laut Prospekt“ (per prospectus).
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun IpoZeile(a: IpoKalender.Angebot, seit: Double?, ersterTag: Double?, onClick: () -> Unit) {
@@ -88,9 +88,9 @@ internal fun IpoZeile(a: IpoKalender.Angebot, seit: Double?, ersterTag: Double?,
     val platzhalter = IpoUebersicht.platzhalter(a)
     val volumen = a.volumen?.let(::ipoDollar)
     val unten = when {
-        // Platzhalterbetrag: der Wert steht oben, der Zusatz klein darunter
+        // Placeholder amount: the value is at the top, the addition small below it
         platzhalter -> if (volumen != null) S.ipoLautProspektKurz else null
-        // Die Zahl steht mit ihrer Bezeichnung da (Volumen des Angebots), nicht als nackter Betrag
+        // The number is shown with its label (volume of the offering), not as a bare amount
         seit != null || preis != null -> volumen?.let { S.ipoVolumen + " " + it }
         else -> null
     }
@@ -102,7 +102,7 @@ internal fun IpoZeile(a: IpoKalender.Angebot, seit: Double?, ersterTag: Double?,
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             NamenText(a.name, style = MaterialTheme.typography.titleSmall)
-            // Etikett, Kuerzel und SPAC-Marke sind je ein Stueck und rutschen als Ganzes in die naechste Zeile, nie Zeichen fuer Zeichen.
+            // Label, ticker and SPAC badge are each one piece and move to the next line as a whole, never character by character.
             FlowRow(
                 Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -111,8 +111,8 @@ internal fun IpoZeile(a: IpoKalender.Angebot, seit: Double?, ersterTag: Double?,
                 if (kennung.isNotBlank()) Text(kennung, style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
                 if (a.spac) IpoMarke("SPAC", LocalSignal.current.warn)
                 ersterTag?.let { Text(S.ipoErsterTag(Fmt.signedPct(it, 1)), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false) }
-                // Der Zusatz (Volumen des Angebots) steht links bei den Marken und rutscht als Ganzes um: Rechts bliebe sonst so wenig Platz,
-                // dass bei grosser Schrift „Gestartet 04.12.“ und „Erster Tag“ abgeschnitten wurden (08.12.2026)
+                // The addition (volume of the offering) is on the left with the badges and wraps as a whole: otherwise so little space would be left on the right
+                // that with large fonts „Gestartet 04.12.“ and „Erster Tag“ were cut off (08.12.2026)
                 if (unten != null) Text(unten, style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
             }
         }
@@ -127,7 +127,7 @@ internal fun IpoZeile(a: IpoKalender.Angebot, seit: Double?, ersterTag: Double?,
     }
 }
 
-// Kopf der Uebersicht: anstehend, eingereicht und in den letzten 30 Tagen gestartet, je Zahl in der Farbe der Marke.
+// Header of the overview: upcoming, filed and started in the last 30 days, each number in the colour of the badge.
 @Composable
 internal fun IpoKopf(k: IpoUebersicht.Kopf, onWahl: (Int) -> Unit) {
     val zahlen = listOf(k.anstehend, k.eingereicht, k.gestartet)

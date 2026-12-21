@@ -20,13 +20,13 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.TreeMap
 
-// Nachrichten, Mitteilungen, Rueckblick, Auswertungen und Eingaben des Copytradings: Zahlenbeispiele zu den Behebungen.
+// News, notifications, review, analyses and inputs of copy trading: numeric examples for the fixes.
 class BehebungNewsCopyTest {
 
     @After
     fun zurueck() { I18n.lang = Lang.DE }
 
-    // ------------------------------------------------------------ Eingabe von Betraegen
+    // ------------------------------------------------------------ Input of amounts
 
     @Test(timeout = 20_000)
     fun betraegeNachSprache() {
@@ -37,7 +37,7 @@ class BehebungNewsCopyTest {
         assertEquals(1000.5, betragLesen("1,000.50", '.')!!, 1e-9)
         assertEquals(12.5, betragLesen("12,5", ',')!!, 1e-9)
         assertEquals(12.5, betragLesen("12.5", '.')!!, 1e-9)
-        // Das andere Zeichen allein mit ein oder zwei Stellen dahinter ist ein Dezimalzeichen
+        // The other character alone with one or two digits after it is a decimal separator
         assertEquals(1.5, betragLesen("1.5", ',')!!, 1e-9)
         assertEquals(2.5, betragLesen("2,50", '.')!!, 1e-9)
         assertEquals(0.5, betragLesen("0.500", ',')!!, 1e-9)
@@ -55,28 +55,28 @@ class BehebungNewsCopyTest {
         assertEquals("0,00", Fmt.num(-0.0001))
         assertFalse(Fmt.euro(-0.004).let { it.contains('-') || it.contains('−') })
         assertFalse(Fmt.pct(-0.001, 2).contains('-'))
-        // Echte negative Werte behalten das Vorzeichen
+        // Genuine negative values keep the sign
         assertTrue(Fmt.euro(-0.006).contains('−'))
         assertEquals("−1,50", Fmt.num(-1.5))
         assertEquals("NaN", Fmt.num(Double.NaN))
     }
 
-    // ------------------------------------------------------------ Mitteilungsnummern
+    // ------------------------------------------------------------ Notification numbers
 
     @Test(timeout = 20_000)
     fun mitteilungsnummernSteigenUeberProzesseHinweg() {
         val a = Mitteilungsnummer.naechste(0, 1_790_000_000L)
         assertEquals(1_790_000_000, a)
-        // mehrere im selben Moment
+        // several at the same moment
         assertEquals(1_790_000_001, Mitteilungsnummer.naechste(a, 1_790_000_000L))
-        // neuer Prozess zehn Minuten spaeter: keine Nummer des alten Prozesses (Zaehler beginnt wieder bei 0)
+        // new process ten minutes later: no number of the old process (counter starts at 0 again)
         val b = Mitteilungsnummer.naechste(0, 1_790_000_600L)
         assertTrue(b > 1_790_000_001 + 100)
-        // Zaehlung laeuft weiter, auch wenn die Uhr stehen bleibt
+        // Counting continues even if the clock stands still
         assertEquals(b + 1, Mitteilungsnummer.naechste(b, 1_790_000_600L))
     }
 
-    // ------------------------------------------------------------ Tagesrueckblick
+    // ------------------------------------------------------------ Daily review
 
     private val berlin = ZoneId.of("Europe/Berlin")
     private fun berlinMs(tag: LocalDate, h: Int, m: Int) = ZonedDateTime.of(tag.atTime(h, m), berlin).toInstant().toEpochMilli()
@@ -86,12 +86,12 @@ class BehebungNewsCopyTest {
     fun rueckblickVorUsSchlussIstVorlaeufig() {
         val tag = mittwoch.toEpochDay()
         val us = listOf("SP500")
-        // 19 Uhr Berlin: New York ist noch offen (Schluss 16 Uhr dort, 22 Uhr hier)
+        // 19 o'clock Berlin: New York is still open (close 16 o'clock there, 22 o'clock here)
         assertTrue(Tagesrueckblick.vorlaeufigPlan(berlinMs(mittwoch, 19, 0), tag, us))
         assertFalse(Tagesrueckblick.vorlaeufigPlan(berlinMs(mittwoch, 22, 10), tag, us))
-        // Ein reines DAX-Depot ist um 19 Uhr schon fertig
+        // A pure DAX portfolio is already finished at 19 o'clock
         assertFalse(Tagesrueckblick.vorlaeufigPlan(berlinMs(mittwoch, 19, 0), tag, listOf("DAX")))
-        // Bitcoin hat keinen Schluss
+        // Bitcoin has no close
         assertFalse(Tagesrueckblick.vorlaeufigPlan(berlinMs(mittwoch, 12, 0), tag, listOf("BTC")))
         assertEquals(listOf("SP500", "DAX"), Tagesrueckblick.maerkteDerPositionen(listOf("AAPL", "SAP.DE", "MSFT")))
         assertEquals(listOf("SP500"), Tagesrueckblick.maerkteDerPositionen(emptyList()))
@@ -103,26 +103,26 @@ class BehebungNewsCopyTest {
         val ab = 19 * 60
         val us = listOf("SP500")
         val neunzehn = berlinMs(mittwoch, 19, 0)
-        // Noch nichts da: um 19 Uhr faellig
+        // Nothing there yet: due at 19 o'clock
         assertEquals(tag, Tagesrueckblick.faellig(neunzehn, Tagesrueckblick.Archiv(), berlin, ab, us))
-        // Um 19 Uhr erstellt, vorlaeufig: bis zum US-Schluss nicht noch einmal
+        // Created at 19 o'clock, provisional: not again until the US close
         val archiv = Tagesrueckblick.Archiv(listOf(Tagesrueckblick.Rueckblick(tag, neunzehn, vorlaeufig = true)))
         assertNull(Tagesrueckblick.faellig(berlinMs(mittwoch, 19, 30), archiv, berlin, ab, us))
         assertNull(Tagesrueckblick.faellig(berlinMs(mittwoch, 22, 0), archiv, berlin, ab, us))
-        // Nach Schluss (22:05) wird er ersetzt, auch am naechsten Morgen noch
+        // After the close (22:05) it is replaced, also still the next morning
         assertEquals(tag, Tagesrueckblick.faellig(berlinMs(mittwoch, 22, 10), archiv, berlin, ab, us))
         assertEquals(tag, Tagesrueckblick.faellig(berlinMs(mittwoch.plusDays(1), 7, 0), archiv, berlin, ab, us))
-        // Der endgueltige beendet die Sache
+        // The final one settles the matter
         val fertig = Tagesrueckblick.Archiv(listOf(Tagesrueckblick.Rueckblick(tag, berlinMs(mittwoch, 22, 10), vorlaeufig = false)))
         assertNull(Tagesrueckblick.faellig(berlinMs(mittwoch, 23, 0), fertig, berlin, ab, us))
-        // Ein von Hand vor der gewaehlten Uhrzeit erstellter vorlaeufiger wird zur Uhrzeit ersetzt (Mitteilung kommt dann)
+        // A provisional one created by hand before the chosen time is replaced at that time (notification comes then)
         val vonHand = Tagesrueckblick.Archiv(listOf(Tagesrueckblick.Rueckblick(tag, berlinMs(mittwoch, 18, 0), vorlaeufig = true)))
         assertEquals(tag, Tagesrueckblick.faellig(neunzehn, vonHand, berlin, ab, us))
         assertTrue(berlinMs(mittwoch, 18, 0) < Tagesrueckblick.geplantAm(tag, ab, berlin))
         assertEquals(neunzehn, Tagesrueckblick.geplantAm(tag, ab, berlin))
     }
 
-    // ------------------------------------------------------------ Schlagzeilen
+    // ------------------------------------------------------------ Headlines
 
     private val t0 = 1_790_000_000_000L
     private fun e(titel: String, link: String, zeit: Long, kat: Set<Rss.Kategorie> = setOf(Rss.Kategorie.MAERKTE)) =
@@ -133,12 +133,12 @@ class BehebungNewsCopyTest {
         val now = t0
         val schnell = e("Schnell", "s", now - 10 * 60_000L)
         val spaet = e("Spaet geliefert", "l", now - 3_600_000L)
-        // Die Marke aus der Zeit der zuletzt gemeldeten Schlagzeile haette „spaet“ verworfen; nach Kennung bleibt sie melden
+        // The mark from the time of the last notified headline would have discarded „spaet“; by ID it still gets notified
         assertEquals(listOf("l"), Rss.zuMelden(listOf(schnell, spaet), 0L, now, schon = setOf("s")).map { it.link })
         assertEquals(listOf("l", "s"), Rss.zuMelden(listOf(schnell, spaet), 0L, now).map { it.link })
-        // Aelter als zwoelf Stunden nie
+        // Never older than twelve hours
         assertTrue(Rss.zuMelden(listOf(e("Alt", "a", now - 13 * 3_600_000L)), 0L, now).isEmpty())
-        // Was beim Oeffnen der Seite schon gelesen war, nicht
+        // What had already been read when the page was opened, no
         assertTrue(Rss.zuMelden(listOf(spaet), now - 30 * 60_000L, now).isEmpty())
     }
 
@@ -194,7 +194,7 @@ class BehebungNewsCopyTest {
             "<updated>2026-11-05T10:00:00Z</updated><published>2026-11-01T10:00:00Z</published></entry></feed>"
         val l = Rss.lesen(xml, "Blog", Rss.Kategorie.EIGENE)
         assertEquals(Rss.zeit("2026-11-01T10:00:00Z"), l.single().zeit)
-        // Ohne published gilt updated
+        // Without published, updated applies
         val ohne = Rss.lesen(xml.replace("<published>2026-11-01T10:00:00Z</published>", ""), "Blog", Rss.Kategorie.EIGENE)
         assertEquals(Rss.zeit("2026-11-05T10:00:00Z"), ohne.single().zeit)
     }
@@ -207,7 +207,7 @@ class BehebungNewsCopyTest {
         assertEquals("https://a.test/a?id=1", Rss.linkBereinigen("https://a.test/a?id=1&utm_campaign=z"))
     }
 
-    // ------------------------------------------------------------ Glocke, Summen, Sparplaene, Verlauf
+    // ------------------------------------------------------------ Bell, sums, savings plans, history
 
     private fun meldung(id: String, tag: Int) = Kongress.Meldung(id, "Muster", "Max", "", "CA11", tag * 86_400_000L, 2026)
 
@@ -215,10 +215,10 @@ class BehebungNewsCopyTest {
     fun neueMeldungenNachReihenfolgeImVerzeichnis() {
         val l = Kongress.neuesteZuerst(listOf(meldung("20000001", 10), meldung("20000003", 12), meldung("20000002", 12), meldung("20000004", 12)))
         assertEquals(listOf("20000004", "20000003", "20000002", "20000001"), l.map { it.docId })
-        // Alles vor der zuletzt gesehenen, auch am selben Tag; die gesehene selbst nicht
+        // Everything before the last seen one, also on the same day; not the seen one itself
         assertEquals(listOf("20000004", "20000003"), Kongress.neueSeit(l, "20000002").map { it.docId })
         assertTrue(Kongress.neueSeit(l, "20000004").isEmpty())
-        // Gesehene Meldung nicht mehr im Verzeichnis: nur die juengste, nicht jede der Person
+        // Seen item no longer in the directory: only the latest, not every one of the person
         assertEquals(listOf("20000004"), Kongress.neueSeit(l, "19999999").map { it.docId })
     }
 
@@ -236,7 +236,7 @@ class BehebungNewsCopyTest {
         fun angelegt(monat: Double) = allwetter.count { (_, w) -> Math.round(monat * w * 100) / 100.0 >= 1.0 }
         assertEquals(allwetter.size, angelegt(mindest))
         assertTrue(angelegt(mindest - 0.01) < allwetter.size)
-        // Das Beispiel des Berichts: 13 Euro im Monat reichen nicht fuer Gold und Rohstoffe (7,5 %)
+        // The report's example: 13 euros a month are not enough for gold and commodities (7.5 %)
         assertTrue(mindest > 13.0)
         assertEquals(0.0, Strategien.mindestBetrag(emptyList()), 0.0)
     }
@@ -252,7 +252,7 @@ class BehebungNewsCopyTest {
         assertEquals(3, Portfolioverlauf.ohneDoppelte(listOf(a)).size)
     }
 
-    // ------------------------------------------------------------ Kongress: Tageskurse und Einstieg
+    // ------------------------------------------------------------ Congress: daily prices and entry
 
     private fun kurse(f: (Int) -> Double, bis: Int = 400) =
         KongressAuswertung.Kurse.aus(TreeMap<Long, Double>().apply { for (d in 0..bis) put(d.toLong(), f(d)) })
@@ -275,11 +275,11 @@ class BehebungNewsCopyTest {
             KongressAuswertung.Handel("k:A", "A", 'H', "S", true, 18 * t, 20 * t, 1_000.0),
             KongressAuswertung.Handel("k:A", "A", 'H', "S", true, 24 * t, 25 * t, 1_000.0),
         )
-        // Am Tag 51 (erster Handelstag nach dem Stichtag 50) springt der Kurs, danach bleibt er stehen
+        // On day 51 (first trading day after the reporting date 50) the price jumps, then it stays put
         val k = mapOf("S" to kurse({ d -> if (d <= 50) 100.0 else 110.0 }))
         val s = KongressAuswertung.strategie(handel, k, null, 300 * t)
         assertNotNull(s)
-        // Der Sprung am Tag nach dem Stichtag gehoert nicht dem Nachbauer: erst dann wird gekauft
+        // The jump on the day after the reporting date does not belong to the copier: only then is the buy made
         assertEquals(100.0, s!!.verlauf[1].second, 1e-9)
         assertEquals(100.0, s.verlauf.last().second, 1e-9)
     }
@@ -288,13 +288,13 @@ class BehebungNewsCopyTest {
     fun ranglisteMitTageskursenVomTagDesGeschaefts() {
         val t = KongressAuswertung.TAG
         val jetzt = 300 * t
-        // Aktie verdoppelt sich am Tag 281 (der Kauf am Tag 280 liegt davor), Index bleibt gleich
+        // Stock doubles on day 281 (the buy on day 280 lies before it), index stays the same
         val aktie = kurse({ d -> if (d <= 280) 100.0 else 200.0 })
         val index = kurse({ 100.0 })
         val handel = (0 until 3).map { KongressAuswertung.Handel("k:A", "A", 'H', "S", true, (280 - it).toLong() * t, (281 - it).toLong() * t, 10_000.0) }
         val r = KongressAuswertung.rangliste(handel, mapOf("S" to aktie), index, jetzt)
         assertEquals(1, r.size)
-        // Vom Schlusskurs am Tag des Geschaefts (100) bis zum letzten (200): +100 Prozent, Index 0
+        // From the closing price on the day of the transaction (100) to the last (200): +100 percent, index 0
         assertEquals(1.0, r[0].vorsprung, 1e-9)
     }
 }

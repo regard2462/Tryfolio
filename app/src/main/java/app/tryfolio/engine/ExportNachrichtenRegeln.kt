@@ -1,13 +1,13 @@
 package app.tryfolio.engine
 
-// [0.82] Auswahl der Nachrichten fuer den Bericht, rein gerechnet (ExportHilfen.nachrichten wendet sie an; der Nachrichtenreiter der App
-// bleibt unberuehrt):
-// - Werbung und Rabattmeldungen (Black Friday, Rabatt, Angebote, Gutscheine, Preisvergleiche) und Unterhaltung ohne Aussage zur Firma
-//   (Memes, Satire) fallen weg.
-// - [0.84] Ratgeber ("So geht's", Tipps, Anleitungen), Boulevard (Promi, Klatsch, Vermoegen von Personen) und Profil- oder Kursseiten
-//   (Stock Price, Quote, Biografie) sagen nichts Neues zur Firma und fallen weg.
-// - Titel, die die Quelle selbst mit "..." abgeschnitten hat, fallen weg (sie sagen nichts und lassen sich nicht vervollstaendigen).
-// - Meldungen zu Quartalszahlen, Ergebnis und Ausblick der letzten 100 Tage haben Vorrang (bis zu drei Plaetze), den Rest fuellen die neuesten.
+// [0.82] selection of the news for the report, purely computed (ExportHilfen.nachrichten applies it; the app's news tab
+// stays untouched):
+// - ads and discount items (Black Friday, discount, offers, vouchers, price comparisons) and entertainment without any statement about the company
+//   (memes, satire) are dropped.
+// - [0.84] guides ("So geht's", tips, instructions), tabloid (celebrities, gossip, personal wealth) and profile or quote pages
+//   (Stock Price, Quote, biography) say nothing new about the company and are dropped.
+// - titles that the source itself cut off with "..." are dropped (they say nothing and cannot be completed).
+// - items on quarterly figures, results and outlook of the last 100 days take priority (up to three slots), the newest fill the rest.
 object NachrichtenRegeln {
     const val ZAHLEN_PLAETZE = 3
     const val ZAHLEN_TAGE = 100
@@ -15,7 +15,7 @@ object NachrichtenRegeln {
 
     private val O = RegexOption.IGNORE_CASE
 
-    // Wer "Angebot" meint, schreibt es allein: "Uebernahme-Angebot" und "Kaufangebot" sind Firmennachrichten und bleiben
+    // whoever means "Angebot" (offer) writes it alone: "Uebernahme-Angebot" and "Kaufangebot" are company news and stay
     private val WERBUNG_STRIKT = listOf(
         "black[ -]?friday", "black[ -]?week", "cyber[ -]?(monday|week)", "prime[ -]?day", "\\brabatte?\\b", "\\bgutschein(e|en)?\\b", "\\bcoupons?\\b",
         "schn[aä]ppchen", "preisvergleich", "preis-?knaller", "tiefstpreis", "bestpreis", "\\bsale\\b", "\\bdiscounts?\\b", "\\bpromo(tion)?s?\\b",
@@ -24,17 +24,17 @@ object NachrichtenRegeln {
         "\\bbuy now\\b", "\\bon sale\\b", "\\bbest deals?\\b", "\\bsave up to\\b", "\\b\\d+ ?% off\\b",
     ).map { Regex(it, O) }
 
-    // "Deal" allein ist oft eine Firmennachricht (Milliarden-Deal mit OpenAI), im Einkaufsumfeld Werbung
+    // "Deal" alone is often company news (billion deal with OpenAI), in a shopping context it is advertising
     private val DEAL = Regex("(?<![\\p{L}-])deals\\b", O)
     private val EINKAUF = Regex("\\b(airpods|iphone|ipad|macbook|mac mini|apple watch|kopfh[oö]rer|headphones|smartphone|handy|fernseher|laptop|notebook|prime|black|cyber|rabatt|sparen|g[uü]nstig\\w*|cheap\\w*)\\b", O)
 
-    // Meinung oder Spekulation ueber einen Nachfolger ("Trump plaediert fuer Tim Cook als Nachfolger von Nvidia-Chef Huang"): Aufruf,
-    // Forderung oder Spekulation zusammen mit "Nachfolger" im selben Titel. "Nachfolger" allein bleibt (echte Personalmeldungen)
+    // opinion or speculation about a successor ("Trump plaediert fuer Tim Cook als Nachfolger von Nvidia-Chef Huang"): appeal,
+    // demand or speculation together with "Nachfolger" (successor) in the same title. "Nachfolger" alone stays (real personnel news)
     private val SPEKULATION = Regex("(pl[aä]dier\\w*|spekulier\\w*|spekulation\\w*|w[uü]nscht sich|fordert|speculat\\w*|calls? for|pushes? for|urges?).{0,100}(nachfolge\\w*|successor)|(nachfolge\\w*|successor).{0,100}(spekulation\\w*|speculat\\w*)", O)
 
     private val UNTERHALTUNG = Regex("\\b(memes?|gesp[oö]tt|satire|satirisch|karikatur|witz\\w*|jokes?|parodie)\\b", O)
 
-    // [0.84] Ratgeber, Boulevard und Profiltitel; Meldungen zu Insidern, Zahlen oder Personalien bleiben (kein Wort hier steht fuer sie)
+    // [0.84] guides, tabloid and profile titles; items on insiders, figures or personnel stay (no word here stands for them)
     private val RATGEBER = listOf(
         "\\bratgeber\\b", "\\btipps?\\b", "\\bso (geht|funktioniert|klappt|kaufen sie|investieren sie|legen sie)", "\\bhow to\\b", "\\bguide to\\b", "\\bbeginner'?s?\\b",
         "\\bwhat you (need|should) to know\\b", "\\b\\d+ (gr[uü]nde|tipps|things|reasons|ways|stocks|aktien)\\b", "\\bshould you (buy|sell)\\b", "\\bwarum sie\\b.{0,40}\\b(jetzt|sollten)\\b",
@@ -61,23 +61,23 @@ object NachrichtenRegeln {
 
     fun istUnterhaltung(titel: String): Boolean = UNTERHALTUNG.containsMatchIn(titel) || SPEKULATION.containsMatchIn(titel)
 
-    // [0.84] Ratgeber, Boulevard oder Profiltitel
+    // [0.84] guide, tabloid or profile title
     fun istRatgeberOderProfil(titel: String): Boolean = RATGEBER.any { it.containsMatchIn(titel) } || BOULEVARD.any { it.containsMatchIn(titel) } || PROFIL.any { it.containsMatchIn(titel) }
 
-    // Die Quelle hat den Titel selbst gekuerzt
+    // the source truncated the title itself
     fun istAbgeschnitten(titel: String): Boolean {
         val t = titel.trimEnd()
         return t.endsWith("...") || t.endsWith("…") || t.endsWith("..")
     }
 
-    // Kommt in den Bericht (Werbung, Memes und abgeschnittene Titel nicht)
+    // goes into the report (ads, memes and truncated titles do not)
     fun brauchbar(titel: String): Boolean = !istWerbung(titel) && !istUnterhaltung(titel) && !istRatgeberOderProfil(titel) && !istAbgeschnitten(titel)
 
-    // Meldung zu Quartalszahlen, Ergebnis oder Ausblick
+    // item on quarterly figures, results or outlook
     fun istZahlenMeldung(titel: String): Boolean = ZAHLEN.any { it.containsMatchIn(titel) }
 
-    // Waehlt aus den brauchbaren Meldungen (neueste zuerst) hoechstens max: erst bis zu ZAHLEN_PLAETZE Zahlenmeldungen der letzten ZAHLEN_TAGE Tage,
-    // dann die neuesten; die Anzeige steht wieder neueste zuerst. Ohne Zahlenmeldung ist es die Auswahl der neuesten.
+    // Picks at most max from the usable items (newest first): first up to ZAHLEN_PLAETZE figure reports of the last ZAHLEN_TAGE days,
+    // then the newest; the display is again newest first. Without a figure report it is the selection of the newest.
     fun auswaehlen(kandidaten: List<ExportHilfen.Meldung>, max: Int, jetztMs: Long): List<ExportHilfen.Meldung> {
         val neu = kandidaten.sortedByDescending { it.ms }
         if (neu.size <= max) return neu

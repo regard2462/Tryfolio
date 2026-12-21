@@ -13,7 +13,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// [0.77 D] Einfluesse auf der Wertpapierseite: Weg, Richtung und Staerke je Zeile, nichts Vages.
+// [0.77 D] Influences on the security page: path, direction and strength per line, nothing vague.
 class Fassung077EinfluesseWertpapierseiteTest {
     private fun datei(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
@@ -39,26 +39,26 @@ class Fassung077EinfluesseWertpapierseiteTest {
     @Test(timeout = 20_000)
     fun engpassNenntDenWegUeberDieBranche() {
         val z = groessen(Eingabe(xom, engpaesse = mapOf("chokepoint6" to lage(-95.0)))).first { it.schluessel == "engpass:chokepoint6" }
-        // Der Listenbeleg (Handliste) ist kein Weg; die Branchenverbindung nennt ihn
+        // The list evidence (hand-curated list) is not a path; the sector link names it
         val weg = z.weg!!
         assertEquals(Einflussverzeichnis.ZielArt.BRANCHE, weg.ziel.art)
         assertTrue(weg.beleg.startsWith("Güterströme der Route (Energie)"))
         assertEquals(-95.0, z.zahl!!, 1e-6)
-        // Ohne Angabe der Richtung in den Daten steht keine
+        // Without a direction in the data none is shown
         assertEquals(0, z.richtung)
     }
 
     @Test(timeout = 20_000)
     fun richtungKommtAusDenDatenOderAusDerMessung() {
         val oel = groessen(Eingabe(delta)).first { it.schluessel == "oel" }
-        // Fluglinien: Treibstoff als Kostenblock, die Verbindung belegt die Richtung
+        // Airlines: fuel as a cost block, the link proves the direction
         assertEquals(-1, oel.richtung)
         assertEquals("Treibstoff als Kostenblock der Fluglinien", oel.weg!!.beleg)
-        // Am Kurs gemessen hat Vorrang vor der Verbindung
+        // Measured on the price takes precedence over the link
         val mit = groessen(Eingabe(delta, empfindlichkeit = emp(koeff(Empfindlichkeit.Faktor.OEL, 0.3, Empfindlichkeit.Urteil.BELEGT))))
             .first { it.schluessel == "oel" }
         assertEquals(1, mit.richtung)
-        // Nicht belegte Messung aendert die Richtung der Verbindung nicht
+        // An unproven measurement does not change the direction of the link
         val nicht = groessen(Eingabe(delta, empfindlichkeit = emp(koeff(Empfindlichkeit.Faktor.OEL, 0.3, Empfindlichkeit.Urteil.NICHT_BELEGT))))
             .first { it.schluessel == "oel" }
         assertEquals(-1, nicht.richtung)
@@ -67,9 +67,9 @@ class Fassung077EinfluesseWertpapierseiteTest {
 
     @Test(timeout = 20_000)
     fun zeilenOhneWegRichtungOderZahlFallenWeg() {
-        // Frontline steht nur in Handlisten (Engpass, Gebiet): ohne Live-Stand keine Zeile
+        // Frontline is only in hand-curated lists (chokepoint, area): without live data no line
         assertTrue(groessen(Eingabe(frontline)).none { it.schluessel.startsWith("engpass:") || it.schluessel.startsWith("spannung:") })
-        // Mit Live-Stand steht die Zahl da, ohne erfundenen Weg
+        // With live data the figure is shown, without an invented path
         val z = groessen(Eingabe(frontline, engpaesse = mapOf("chokepoint6" to lage(-30.0)))).first { it.schluessel == "engpass:chokepoint6" }
         assertNull(z.weg)
         assertEquals(-30.0, z.zahl!!, 1e-6)
@@ -97,7 +97,7 @@ class Fassung077EinfluesseWertpapierseiteTest {
         assertNotNull(k)
         assertNotEquals(k!!.beleg(true), k.beleg(false))
         assertEquals("Fuel as a cost block of airlines", k.beleg(false))
-        // Alle Belege der Datei, die in der Oberflaeche stehen koennen, haben eine englische Fassung (Normen und Eigennamen gleich)
+        // All evidence of the file that can appear in the UI has an English version (standards and proper names unchanged)
         val ohne = index.kanten.filter { it.ziel.art != Einflussverzeichnis.ZielArt.LAND && !it.groesse.startsWith("rohstoff:") && !Einflussverzeichnis.istListenbeleg(it.beleg) && it.belegEn.isBlank() }.map { it.beleg }.distinct()
         assertTrue("ohne englischen Beleg: $ohne", ohne.all { it.startsWith("Verordnung") || it.contains("Act") || it.startsWith("U.S.") })
     }

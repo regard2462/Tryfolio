@@ -47,14 +47,14 @@ import app.tryfolio.market.Halter
 import app.tryfolio.market.MarketApi
 import kotlin.math.abs
 
-/// Groesste institutionelle Halter (5.93): Anteil von Institutionen und Insidern gesamt, darunter die gemeldeten
-// Institute und Fonds (5.96) mit Anteil, Stueckzahl, Wert und Veraenderung zum Vorquartal. Ohne Daten bleibt die
-// Karte weg. Zugeklappt stehen die Anteile und die Zahl der Institute in der Kernzeile; die Karte laedt und rechnet,
-// die Zeilen kommen als Eintraege der Seite (halterAbschnitt).
+/// Largest institutional holders (5.93): share of institutions and insiders in total, below it the reported
+// institutes and funds (5.96) with share, share count, value and change versus the previous quarter. Without data the
+// card is omitted. Collapsed, the shares and the number of institutes are in the core line; the card loads and computes,
+// the lines come as items of the page (halterAbschnitt).
 @Composable
 internal fun HalterKarte(state: AppState, symbol: String, waehrung: String, seite: SeitenWaehrung, merker: SeitenMerker? = null) {
     var daten by gemerkt<Halter.Daten?>(merker, "halter/$symbol") { null }
-    // Einmal je Seite, auch ohne Ergebnis: beim Zurueckscrollen nicht neu fragen
+    // Once per page, even without a result: do not ask again when scrolling back
     var geladen by gemerkt<Boolean>(merker, "halter/$symbol/geladen") { false }
     LaunchedEffect(symbol) {
         if (geladen) return@LaunchedEffect
@@ -68,7 +68,7 @@ internal fun HalterKarte(state: AppState, symbol: String, waehrung: String, seit
         if (merker?.bereich != null) merker.starte("halter/$symbol/abruf", arbeit) else arbeit()
     }
     val d = daten
-    // 13F-Gesamtbild: eingebaute Datei, ohne Netz
+    // 13F overall picture: built-in file, without network
     val g13 = remember(symbol) { Gesamt13f.fuer(Gesamt13f.aktuell, symbol) }
     val modell = remember(d, g13, waehrung, seite) { if (d != null || g13 != null) halterModell(d, g13, waehrung, seite) else null }
     ModellAusgabe(merker, "halter", modell)
@@ -117,7 +117,7 @@ private fun halterModell(d: Halter.Daten?, g: Gesamt13f.Wert?, waehrung: String,
         zeilen = zeilen,
         immerZu = true,
         nachspann = {
-            // Beide Staende in einer Zeile, die Meldefrist und Zuordnung hinter dem Info-Symbol
+            // Both as-of dates on one line, the filing deadline and mapping behind the info icon
             val stand = listOfNotNull(
                 if (g != null && g13 != null) S.g13Stand(Fmt.num(g13.melder.toDouble(), 0), Fmt.date(isoMs(g13.bis))) else null,
                 if (d != null && d.stand > 0) S.hlStand(Fmt.date(d.stand)) else null,
@@ -127,8 +127,8 @@ private fun halterModell(d: Halter.Daten?, g: Gesamt13f.Wert?, waehrung: String,
     )
 }
 
-// Zeilen des 13F-Gesamtbilds eines Wertpapiers: Zahl der Halter, Netto-Kaeufer, neue und ausgestiegene, Aufstocker und
-// Abbauer, Veraenderung der Stueckzahl, Bestand und aufklappbar die fuenf groessten Halter (Dollarwerte in Anzeigewaehrung).
+// Lines of the 13F overall picture of a security: number of holders, net buyers, new and exited, adders and
+// reducers, change in share count, holdings and, expandable, the five largest holders (dollar values in display currency).
 private fun gesamtZeilen(g: Gesamt13f.Wert, d: Gesamt13f.Datei, seite: SeitenWaehrung, zeilen: MutableList<ZeilenDaten>, mitGroessten: Boolean) {
     zeilen.add(ZeilenDaten("g13-kopf") { Zwischenkopf(S.g13Kopf(quartalKurz(d.stichtag))) })
     zeilen.add(ZeilenDaten("g13-halter") { KeyValueRow(S.g13Halter, Fmt.num(g.halter.toDouble(), 0)) })
@@ -137,14 +137,14 @@ private fun gesamtZeilen(g: Gesamt13f.Wert, d: Gesamt13f.Datei, seite: SeitenWae
     zeilen.add(ZeilenDaten("g13-auf") { ZweiWerteZeile(r2("g13.auf"), g.auf, r2("g13.ab"), g.ab) })
     g.aenderung?.let { a -> zeilen.add(ZeilenDaten("g13-stueck") { RichtungsZeile(S.g13Stueck, a, Fmt.pct(abs(a), 1)) }) }
     zeilen.add(ZeilenDaten("g13-bestand") { KeyValueRow(S.g13Bestand, seite.kompakt(g.wert, "USD"), hint = app.tryfolio.i18n.Runde9aTexte.t("g13.bestandHint", quartalKurz(d.stichtag))) })
-    // [0.88 Welle 2] Belegung der Melder: Anteil, Rang, Veraenderung zum Vorquartal, Konzentration
+    // [0.88 Welle 2] Coverage by filers: share, rank, change versus the previous quarter, concentration
     app.tryfolio.engine.Ueberfuellung13f.rechnen(d, g)?.let { u -> zeilen.add(ZeilenDaten("g13-belegung") { UeberfuellungZeilen(u) }) }
-    // Steht darunter schon die Liste der groessten Halter, entfaellt die zweite Liste aus den 13F-Meldungen
+    // If the list of the largest holders is already below, the second list from the 13F filings is omitted
     if (mitGroessten && g.top.isNotEmpty()) zeilen.add(ZeilenDaten("g13-top") { GroessteHalter(g, seite) })
 }
 
-// [0.88 Welle 2] 13F-Belegung: Anteil der Melder, die den Wert halten, mit Rang in der Datei, Veraenderung zum Vorquartal in
-// Prozentpunkten und Anteil der fuenf groessten Halter. Ein Tipp auf die Zeile erklaert die Zahlen und ihre Grenzen.
+// [0.88 Welle 2] 13F coverage: share of filers holding the security, with rank in the file, change versus the previous quarter in
+// percentage points and share of the five largest holders. A tap on the line explains the numbers and their limits.
 @Composable
 private fun UeberfuellungZeilen(u: app.tryfolio.engine.Ueberfuellung13f.Ergebnis) {
     var info by rememberBlattOffen("HalterKarte:ueberfuellung#1")
@@ -169,8 +169,8 @@ private fun UeberfuellungZeilen(u: app.tryfolio.engine.Ueberfuellung13f.Ergebnis
     if (info) MarktInfoBlatt(t("f.infoTitel"), t("f.info")) { info = false }
 }
 
-// Anteile von Institutionen und Insidern als ein Balken, der Rest ist der uebrige Streubesitz. Summen ueber 100 Prozent
-// (Meldungen mit Mehrfachzaehlung) werden auf die Breite des Balkens gestaucht.
+// Shares of institutions and insiders as one bar, the rest is the remaining free float. Sums over 100 percent
+// (filings with multiple counting) are squeezed to the width of the bar.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HalterAnteile(institutionen: Double, insider: Double) {
@@ -202,7 +202,7 @@ private fun HalterAnteile(institutionen: Double, insider: Double) {
     }
 }
 
-// Zwei Zaehlwerte mit Namen in einer Zeile: links der steigende (gruen, Dreieck hoch), rechts der fallende (rot, Dreieck runter).
+// Two counts with names on one line: on the left the rising one (green, triangle up), on the right the falling one (red, triangle down).
 @Composable
 private fun ZweiWerteZeile(linksName: String, links: Int, rechtsName: String, rechts: Int) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -220,7 +220,7 @@ private fun ZweiWerteZeile(linksName: String, links: Int, rechtsName: String, re
     }
 }
 
-// Bezeichnung links, rechts Dreieck und Zahl in Signalfarbe.
+// Label on the left, on the right triangle and number in signal color.
 @Composable
 private fun RichtungsZeile(label: String, richtung: Double, text: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +230,7 @@ private fun RichtungsZeile(label: String, richtung: Double, text: String) {
     }
 }
 
-// Die fuenf groessten 13F-Halter, zugeklappt eine Zeile mit Pfeil; der Zustand bleibt erhalten.
+// The five largest 13F holders, collapsed one line with arrow; the state is preserved.
 @Composable
 private fun GroessteHalter(g: Gesamt13f.Wert, seite: SeitenWaehrung) {
     var offen by rememberSaveable(g.kuerzel) { mutableStateOf(false) }
@@ -248,9 +248,9 @@ private fun GroessteHalter(g: Gesamt13f.Wert, seite: SeitenWaehrung) {
 
 private fun isoMs(s: String): Long = runCatching { java.time.LocalDate.parse(s).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L)
 
-// Eine Zeile: Name, darunter Anteil, Stueckzahl und Wert, soweit gemeldet; rechts die Veraenderung der Stueckzahl
-// zum Vorquartal, "unveraendert" bei rund null, ohne Meldung ohne Aufschrift; rechts gleich gross und gleich stark
-// wie die uebrigen Werte des Abschnitts.
+// One line: name, below it share, share count and value, as far as reported; on the right the change in share count
+// versus the previous quarter, "unveraendert" (unchanged) at about zero, without a filing without caption; on the right the same size and weight
+// as the other values of the section.
 @Composable
 private fun HalterZeile(h: Halter.Eintrag, waehrung: String, seite: SeitenWaehrung, trenner: Boolean = false) {
     MitTrenner(trenner) { Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -280,11 +280,11 @@ private fun HalterZeile(h: Halter.Eintrag, waehrung: String, seite: SeitenWaehru
     } }
 }
 
-// Anteil als Prozenttext; ein positiver Anteil, der auf null runden wuerde, steht als "unter" der kleinsten Stelle.
+// Share as percentage text; a positive share that would round to zero is shown as "unter" (below) the smallest digit.
 private fun anteilText(p: Double, stellen: Int): String = HalterAnzeige.anteil(p, stellen).let { a -> if (a.unter) S.hlUnter(Fmt.pct(a.wert, stellen)) else Fmt.pct(a.wert, stellen) }
 
-// Aus dem Quartalsende (etwa 2025-09-30) wird Q3 25, andere Bezeichnungen bleiben kurz. Das Quartalsende nennt das
-// Quartal nur ungefaehr, Yahoo benennt die Quartale genau so.
+// The quarter end (e.g. 2025-09-30) becomes Q3 25, other labels stay short. The quarter end names the
+// quarter only approximately, Yahoo names the quarters exactly that way.
 internal fun quartalKurz(label: String): String {
     val m = Regex("(\\d{4})-(\\d{2})-\\d{2}").find(label) ?: return label.take(7)
     val monat = m.groupValues[2].toIntOrNull()?.takeIf { it in 1..12 } ?: return label.take(7)

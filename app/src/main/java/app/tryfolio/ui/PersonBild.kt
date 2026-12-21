@@ -29,18 +29,18 @@ import app.tryfolio.market.Personenbilder
 import app.tryfolio.market.Personeninfo
 import app.tryfolio.plattform.LogoBild
 
-// Profilbilder fuer Copytrading: Zuordnung nach dem Schluessel einer Person.
+// Profile pictures for copytrading: assignment by a person's key.
 internal object Fotos {
 
-    // Foto zu einem Schluessel wie beim Folgen: „k:Nachname|Vorname|ST“ (Repraesentantenhaus, mit wahlkreis
-    // genauer), „n:Nachname|Vorname“ (Senat), „r:trump“ (Regierung), „i:buffett“ (Investoren).
+    // Photo for a key as when following: „k:Nachname|Vorname|ST“ (House of Representatives, more precise with
+    // wahlkreis), „n:Nachname|Vorname“ (Senate), „r:trump“ (government), „i:buffett“ (investors).
     fun von(state: AppState, key: String, wahlkreis: String? = null): Personenbilder.Foto? {
         val b = state.bilder ?: return null
         val teile = key.substringAfter(':').split('|')
         return when (key.substringBefore(':')) {
             "k" -> state.kongressVerzeichnis()?.haus(teile[0], wahlkreis?.takeIf { it.length >= 2 } ?: teile.getOrElse(2) { "" }, teile.getOrElse(1) { "" })?.let { b.fotoVon(it.mitglied.id) } ?: b.haus(teile[0], wahlkreis?.takeIf { it.length >= 2 } ?: teile.getOrElse(2) { "" }, teile.getOrElse(1) { "" })
             "n" -> state.kongressVerzeichnis()?.senat(teile[0], teile.getOrElse(1) { "" })?.let { b.fotoVon(it.mitglied.id) } ?: b.senator(teile[0], teile.getOrElse(1) { "" })
-            // Weitere Regierungsmitglieder (seit 5.92) unter ihrer Kennung („o:bessent-scott“)
+            // Further government members (since 5.92) under their ID („o:bessent-scott“)
             "r", "i", "o" -> b.person(teile[0])
             else -> null
         }
@@ -52,14 +52,14 @@ internal object Fotos {
         else S.copyPhotoCredit(f.autor.ifBlank { "Wikimedia Commons" }, f.lizenz)
 }
 
-// Kurzinfos zu einer Person (seit 5.92): Partei, Kammer, Staat, seit wann, Ausschuesse. Schluessel wie bei Fotos;
-// Abgeordnete und Senatoren ueber ihre Bioguide-Kennung, Praesident, Vizepraesident und Regierung ueber ihre Kennung.
+// Short info on a person (since 5.92): party, chamber, state, since when, committees. Keys as for photos;
+// representatives and senators via their Bioguide ID, president, vice president and government via their ID.
 internal object Infos {
     private val daten: Personeninfo? by lazy {
         runCatching { Personeninfo.lesen(app.tryfolio.market.Daten.text("copytrading/personen.json")) }.getOrNull()
     }
 
-    // Praesident und Vizepraesident gehoeren den Republikanern an (fest, die Datei fuehrt nur den Kongress).
+    // President and vice president belong to the Republicans (fixed, the file only lists Congress).
     private val REGIERUNG: Map<String, String> get() = app.tryfolio.market.RegierungOge.amt.let { mapOf(it.praesidentId to "R", it.vizeId to "R") }
 
     fun von(state: AppState, key: String, wahlkreis: String? = null): Personeninfo.Info? {
@@ -77,8 +77,8 @@ internal object Infos {
         }
     }
 
-    // Aus dem Bestand der Kongressmitglieder (5.96). Ausschuesse aus dem geladenen Stand, sonst aus personen.json;
-    // Ehemalige ohne Ausschuesse, dafuer mit dem Ende der Mitgliedschaft.
+    // From the holdings of the members of Congress (5.96). Committees from the loaded data, otherwise from personen.json;
+    // former members without committees, but with the end of membership.
     private fun ausBestand(state: AppState, t: KongressBestand.Treffer, d: Personeninfo?): Personeninfo.Info {
         val m = t.mitglied
         val geladen = state.kongressMitglieder()?.a.orEmpty()
@@ -90,26 +90,26 @@ internal object Infos {
         return Personeninfo.Info(pa = m.pa, k = m.k, st = m.st, d = m.d, seit = m.seit, a = a, bis = if (t.ehemalig) m.bis else "")
     }
 
-    // Kurzform fuer Listen: „Dem. · CA-11“.
+    // Short form for lists: „Dem. · CA-11“.
     fun kurz(i: Personeninfo.Info?): String? = i?.pa?.takeIf { it.isNotBlank() }?.let { S.parteiKurz(it) }
 
-    // Zeitraum fuer Listen bei Ehemaligen (5.96): „2019 bis 2027“.
+    // Period for lists for former members (5.96): „2019 bis 2027“ (2019 to 2027).
     fun zeitraum(i: Personeninfo.Info?): String? = i?.bisJahr?.let { bis -> i.seitJahr?.let { S.amtZeitraum(it, bis) } }
 
-    // Zeile unter dem Namen auf der Seite einer Person: Partei, Staat und Wahlkreis, seit wann.
+    // Line below the name on a person's page: party, state and district, since when.
     fun zeile(i: Personeninfo.Info): String = listOfNotNull(
         i.pa.takeIf { it.isNotBlank() }?.let { S.parteiLang(it) },
         i.st.takeIf { it.isNotBlank() }?.let { st ->
             val name = S.usStaat(st, Personeninfo.STAATEN[st] ?: st)
             if (i.k == "rep" && i.d != null && i.d > 0) S.wahlkreisVon(name, i.d) else name
         },
-        // Bei Ehemaligen (5.96) der Zeitraum der Mitgliedschaft, sonst der Beginn.
+        // For former members (5.96) the period of membership, otherwise the start.
         i.bisJahr?.let { bis -> i.seitJahr?.let { von -> S.kammerZeitraum(i.k == "sen", von, bis) } } ?: i.seitJahr?.let { S.kammerSeit(i.k == "sen", it) },
     ).joinToString("  ")
 }
 
-// Partei, Staat und Ausschuesse unter dem Kopfbild einer Person (seit 5.92). Ausschuesse als Stichpunkte, Funktion
-// in Klammern; mehr als vier hinter „Mehr“.
+// Party, state and committees below the header picture of a person (since 5.92). Committees as bullet points, function
+// in parentheses; more than four behind „Mehr“ (more).
 @Composable
 internal fun PersonInfoBlock(i: Personeninfo.Info?) {
     if (i == null) return
@@ -125,23 +125,23 @@ internal fun PersonInfoBlock(i: Personeninfo.Info?) {
     }
 }
 
-// Rundes Profilbild; ohne Bild (oder wenn es nicht laedt) die Initialen.
+// Round profile picture; without a picture (or if it does not load) the initials.
 @Composable
 internal fun PersonBild(foto: Personenbilder.Foto?, name: String, size: Int = 38, initialen: String? = null) {
     var fehler by remember(foto?.adresse) { mutableStateOf(false) }
     var mitErsatz by remember(foto?.adresse) { mutableStateOf(false) }
     if (foto == null || foto.adresse.isBlank() || fehler || Vorfuehrung.aktiv) {
-        // Personen bleiben auch in Schwarz-weiss farbig
+        // People stay in color even in black and white
         InstrumentAvatar(name, name, size, farbig = true, beschriftung = initialen)
         return
     }
-    // Firmenlogos ganz auf hellem Grund und nach der Logo-Einstellung, Fotos im Original
+    // Company logos whole on a light background and according to the logo setting, photos in the original
     if (foto.logo) {
         SymbolBild(if (mitErsatz) foto.ersatz else foto.adresse, name, size.dp, CircleShape, androidx.compose.ui.graphics.Color.White, (size / 5).dp,
             ContentScale.Fit, immerSymbol = true) { if (!mitErsatz && foto.ersatz.isNotBlank()) mitErsatz = true else fehler = true }
         return
     }
-    // Fotos fuellen den Kreis
+    // Photos fill the circle
     Box(Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         LogoBild(
             url = if (mitErsatz) foto.ersatz else foto.adresse,
@@ -154,7 +154,7 @@ internal fun PersonBild(foto: Personenbilder.Foto?, name: String, size: Int = 38
     }
 }
 
-// Grosses Profilbild oben auf der Seite einer Person, daneben Urheber und Lizenz.
+// Large profile picture at the top of a person's page, next to it author and license.
 @Composable
 internal fun PersonKopfbild(foto: Personenbilder.Foto?, name: String) {
     if (foto == null) return

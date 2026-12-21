@@ -12,27 +12,27 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
-// [0.90] Der Insider-Stand einer Aktie kommt beim Aufruf der Seite erst vom Geraet und dann aus dem Netz. Rechnete die Seite mit dem ersten Stand,
-// sprangen Insiderzeile und Waage (und mit ihr die Schwellen der Bewertung nach Modellen) beim Eintreffen des zweiten: Apple stand erst bei 0 Kaeufern
-// und 1 Verkaeufer, dann bei 0 und 8. Jetzt zeigen Waage und Insiderzeile ihren Platzhalter, bis die Netzantwort da ist oder INSIDER_FRIST_MS
-// verstrichen sind; danach gilt, was auf dem Geraet liegt, und die Zeilen aendern sich nicht mehr. Seite (Chancen und Risiken) und Marker der
-// Signale rufen dieselbe Funktion, damit der Abruf je Wert nur einmal laeuft.
+// [0.90] The insider data of a stock comes on opening the page first from the device and then from the network. If the page computed with the first data,
+// insider line and balance (and with it the thresholds of the valuation by models) jumped when the second arrived: Apple first stood at 0 buyers
+// and 1 seller, then at 0 and 8. Now balance and insider line show their placeholder until the network response is there or INSIDER_FRIST_MS
+// have elapsed; after that what is on the device applies, and the lines no longer change. Page (Opportunities and risks) and marker of the
+// signals call the same function, so that the fetch runs only once per security.
 internal const val INSIDER_FRIST_MS = 8_000L
 
 internal object InsiderNetzStand {
-    // Wie lange ein erledigter Abruf gilt (danach holt der naechste Aufruf der Seite den Stand wieder nach)
+    // How long a completed fetch is valid (after that the next opening of the page fetches the data again)
     private const val GUELTIG_MS = 10 * 60_000L
 
     private val erledigt = ConcurrentHashMap<String, Long>()
     private val sperren = ConcurrentHashMap<String, Mutex>()
 
-    // Liegt der Abruf dieses Werts hinter uns (Netzantwort oder Frist), und das vor weniger als GUELTIG_MS?
+    // Is the fetch of this security behind us (network response or deadline), and less than GUELTIG_MS ago?
     fun bereit(schluessel: String, jetzt: Long = System.currentTimeMillis()): Boolean =
         erledigt[schluessel]?.let { jetzt - it < GUELTIG_MS } == true
 
-    // Fuehrt den Abruf hoechstens frist Millisekunden aus und vermerkt ihn danach als erledigt, auch bei Fehler und Zeitueberschreitung.
-    // Ein zweiter Aufruf fuer denselben Wert wartet auf den ersten (hoechstens dieselbe Frist) und ruft nicht noch einmal ab.
-    // Gibt true zurueck, wenn die Netzantwort innerhalb der Frist kam.
+    // Runs the fetch for at most frist milliseconds and afterwards marks it as done, also on error and timeout.
+    // A second call for the same security waits for the first (at most the same deadline) and does not fetch again.
+    // Returns true if the network response came within the deadline.
     suspend fun sichern(schluessel: String, frist: Long = INSIDER_FRIST_MS, abruf: suspend () -> Unit): Boolean {
         if (bereit(schluessel)) return true
         return sperren.getOrPut(schluessel) { Mutex() }.withLock {
@@ -42,7 +42,7 @@ internal object InsiderNetzStand {
             try {
                 fertig = withTimeoutOrNull(frist) { abruf(); true } == true
             } catch (e: kotlinx.coroutines.CancellationException) {
-                // Die Seite wurde verlassen: der Abruf gilt nicht als erledigt
+                // The page was left: the fetch does not count as done
                 abgebrochen = true
                 throw e
             } catch (_: Exception) {
@@ -53,12 +53,13 @@ internal object InsiderNetzStand {
         }
     }
 
-    // Nur fuer Tests
+    // Only for tests
     internal fun vergessen() { erledigt.clear(); sperren.clear() }
 }
 
-// Gibt true zurueck, sobald der Netzstand der Insider-Meldungen dieses Werts da ist oder die Frist ablief (aktiv false: sofort). Bis dahin zeigen Waage und
-// Insiderzeile ihren Platzhalter; die Waage fliesst auch in die Schwellen der Bewertung nach Modellen ein, darum rechnet nichts davon mit dem Zwischenstand.
+// Returns true as soon as the network data of this security's insider filings is there or the deadline expired (aktiv false: immediately).
+// Until then balance and insider line show their placeholder; the balance also feeds into the thresholds of the valuation by models,
+// therefore none of it computes with the interim state.
 @Composable
 internal fun rememberInsiderBereit(state: AppState, symbol: String, isin: String, usWert: Boolean, euInsider: Boolean, aktiv: Boolean): Boolean {
     val schluessel = symbol + "|" + isin

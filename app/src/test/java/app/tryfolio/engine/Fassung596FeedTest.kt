@@ -10,24 +10,24 @@ import app.tryfolio.market.Rss
 import org.junit.Assert.*
 import org.junit.Test
 
-// Tests fuer eigene News-Feeds (5.96): Speichertext, Adresspruefung, Quellen, Zusammenfuehren und Mitteilungen.
+// Tests for own news feeds (5.96): storage text, address check, sources, merging and notifications.
 class Fassung596FeedTest {
 
-    // Adresse ist in Ordnung und wird zu erwartet bereinigt.
+    // Address is fine and is cleaned up to erwartet.
     private fun ok(eingabe: String, erwartet: String) {
         val a = EigenerFeed.adresse(eingabe)
         assertNull(a.fehler)
         assertEquals(erwartet, a.adresse)
     }
 
-    // Adresse wird mit diesem Fehler abgelehnt.
+    // Address is rejected with this error.
     private fun fehler(eingabe: String, erwartet: EigenerFeed.Fehler) {
         val a = EigenerFeed.adresse(eingabe)
         assertNull(a.adresse)
         assertEquals(erwartet, a.fehler)
     }
 
-    // Speichertext schreiben und zuruecklesen: Reihenfolge und Felder bleiben, Tab im Namen wird Leerzeichen.
+    // Write storage text and read it back: order and fields stay, tab in the name becomes a space.
     @Test
     fun speichertextHinUndZurueck() {
         val feeds = listOf(
@@ -39,31 +39,31 @@ class Fassung596FeedTest {
         assertEquals(listOf(EigenerFeed.Feed("f3", "A B")), EigenerFeed.lesen("F\tf3\tA B\n"))
     }
 
-    // lesen verzeiht kaputte Zeilen, Q vor dem ersten F, doppelte Kennung, leeren Namen und ungueltige Zugaenge.
+    // lesen forgives broken lines, Q before the first F, duplicate ID, empty name and invalid access data.
     @Test
     fun lesenRobust() {
         assertEquals(emptyList<EigenerFeed.Feed>(), EigenerFeed.lesen(""))
-        val text = "Q\tntv\n" +                                     // vor dem ersten F, keine Wirkung
-            "Muell\n" +                                             // unbekannte Zeile
+        val text = "Q\tntv\n" +                                     // before the first F, no effect
+            "Muell\n" +                                             // unknown line
             "F\tf1\tWirtschaft\n" +
             "Q\tntv\n" +
             "Q\tsz\n" +
-            "Q\tntv\n" +                                            // Dublette entfaellt
-            "Z\tBlog\tftp://beispiel.de/feed\n" +                   // Schema nicht erlaubt
-            "Z\tMit Token\thttps://beispiel.de/feed?token=abc\n" +  // Zugangsdaten in der Adresse
-            "Z\tNur Titel\n" +                                      // kaputte Zeile
+            "Q\tntv\n" +                                            // Duplicate is dropped
+            "Z\tBlog\tftp://beispiel.de/feed\n" +                   // Scheme not allowed
+            "Z\tMit Token\thttps://beispiel.de/feed?token=abc\n" +  // Credentials in the address
+            "Z\tNur Titel\n" +                                      // broken line
             "Z\tGut\thttps://gut.de/feed\n" +
-            "F\tf1\tZweite\n" +                                     // doppelte Kennung, der erste gewinnt
-            "Q\tbbc\n" +                                            // gehoert zum verworfenen zweiten F
-            "F\tf3\t\n" +                                           // leerer Name
-            "F\t\tOhne Kennung\n"                                   // leere Kennung
+            "F\tf1\tZweite\n" +                                     // duplicate ID, the first wins
+            "Q\tbbc\n" +                                            // belongs to the discarded second F
+            "F\tf3\t\n" +                                           // empty name
+            "F\t\tOhne Kennung\n"                                   // empty ID
         val erwartet = listOf(
             EigenerFeed.Feed("f1", "Wirtschaft", listOf("ntv", "sz"), listOf(EigenerFeed.Zugang("Gut", "https://gut.de/feed"))),
         )
         assertEquals(erwartet, EigenerFeed.lesen(text))
     }
 
-    // speichern ersetzt bei gleicher Kennung an derselben Stelle, haengt neue hinten an und begrenzt die Zahl.
+    // speichern replaces at the same position for the same ID, appends new ones at the end and limits the number.
     @Test
     fun speichernErsetztUndBegrenzt() {
         val f1 = EigenerFeed.Feed("f1", "Eins", listOf("ntv"))
@@ -78,7 +78,7 @@ class Fassung596FeedTest {
         assertEquals(listOf(f2), EigenerFeed.entfernen(feeds, "f1"))
     }
 
-    // neueKennung haengt Zaehlnummern an, bis die Kennung frei ist.
+    // neueKennung appends sequence numbers until the ID is free.
     @Test
     fun neueKennungEindeutig() {
         val feeds = listOf(EigenerFeed.Feed("f1", "Eins"), EigenerFeed.Feed("f2", "Zwei"))
@@ -88,7 +88,7 @@ class Fassung596FeedTest {
         assertEquals("f3-3", EigenerFeed.neueKennung(mitF3 + EigenerFeed.Feed("f3-2", "Noch einer"), 3L))
     }
 
-    // adresse bereinigt gueltige Eingaben und lehnt andere mit Fehler ab.
+    // adresse cleans up valid inputs and rejects others with an error.
     @Test
     fun adressen() {
         ok("https://www.n-tv.de/wirtschaft/rss", "https://www.n-tv.de/wirtschaft/rss")
@@ -113,7 +113,7 @@ class Fassung596FeedTest {
         fehler("https://beispiel.de./x", EigenerFeed.Fehler.UNGUELTIG)
     }
 
-    // eingebautZu erkennt eingebaute Quellen ueber Schema, www und Schraegstrich hinweg.
+    // eingebautZu recognizes built-in sources across scheme, www and slash.
     @Test
     fun eingebautErkannt() {
         val quellen = Rss.eingebaut(true)
@@ -123,7 +123,7 @@ class Fassung596FeedTest {
         assertNull(EigenerFeed.eingebautZu("https://fremd.example.org/feed", quellen))
     }
 
-    // quellen legt je Adresse nur eine Quelle an; Adressen eingebauter Quellen bleiben einfach.
+    // quellen creates only one source per address; addresses of built-in sources stay single.
     @Test
     fun quellenOhneDoppelteAdresse() {
         val vorhandene = listOf(Rss.Quelle("ntv", "n-tv", "https://www.n-tv.de/wirtschaft/rss", Rss.Kategorie.MAERKTE, Rss.Anbieter.PRESSE))
@@ -146,7 +146,7 @@ class Fassung596FeedTest {
         assertEquals(setOf("ntv"), EigenerFeed.schluessel(feeds[2], alle))
     }
 
-    // eintraege fuehrt die Meldungen der gewaehlten Quellen ohne Dubletten und nach Zeit sortiert zusammen.
+    // eintraege merges the reports of the chosen sources without duplicates and sorted by time.
     @Test
     fun zusammenfuehrenOhneDubletten() {
         val feed = EigenerFeed.Feed("f1", "Eins", listOf("ntv", "tagesschau-wirtschaft"), listOf(EigenerFeed.Zugang("Blog", "https://beispiel.de/feed")))
@@ -157,11 +157,11 @@ class Fassung596FeedTest {
         val fremd = Rss.Eintrag("Fremde Meldung", "https://www.bbc.co.uk/x", 3200L, quellen = setOf("bbc"))
         val ohneZeit = Rss.Eintrag("Ohne Zeitstempel", "https://www.tagesschau.de/x", 0L, quellen = setOf("tagesschau-wirtschaft"))
         val alle = listOf(fremd, zins, doppeltLink, oel, doppeltTitel, ohneZeit)
-        // Neueste zuerst, Dubletten einmal, ohne Zeit am Ende
+        // Newest first, duplicates once, without time at the end
         assertEquals(listOf(zins, oel, ohneZeit), EigenerFeed.eintraege(alle, feed, emptyList()))
     }
 
-    // fehlend nennt gewaehlte Schluessel, zu denen es keine Quelle gibt.
+    // fehlend names chosen keys for which there is no source.
     @Test
     fun fehlendeQuellen() {
         val feed = EigenerFeed.Feed("f1", "Eins", listOf("ntv", "sz"))
@@ -169,7 +169,7 @@ class Fassung596FeedTest {
         assertEquals(listOf("sz"), EigenerFeed.fehlend(feed, quellen))
     }
 
-    // feedTitel nimmt den Titel des Feeds, nicht den des Bilds oder der Meldungen.
+    // feedTitel takes the title of the feed, not that of the image or the reports.
     @Test
     fun feedTitelRssUndAtom() {
         val rss = """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>A &amp; B</title><image><url>https://beispiel.de/logo.png</url><title>Logo</title></image><item><title>X</title></item></channel></rss>"""
@@ -179,7 +179,7 @@ class Fassung596FeedTest {
         assertEquals("", EigenerFeed.feedTitel("""<rss version="2.0"><channel><item><title>X</title></item></channel></rss>"""))
     }
 
-    // Auszug eines echten RSS-Feeds aus den Testressourcen.
+    // Extract of a real RSS feed from the test resources.
     @Test
     fun echterRssAuszug() {
         val bytes = javaClass.classLoader!!.getResourceAsStream("feeds/fed-press-auszug.xml")!!.readBytes()
@@ -194,7 +194,7 @@ class Fassung596FeedTest {
         assertEquals(java.time.Instant.parse("2026-10-28T18:00:00Z").toEpochMilli(), eintraege[1].zeit)
     }
 
-    // Auszug eines echten Atom-Feeds aus den Testressourcen.
+    // Extract of a real Atom feed from the test resources.
     @Test
     fun echterAtomAuszug() {
         val bytes = javaClass.classLoader!!.getResourceAsStream("feeds/usgs-atom-auszug.xml")!!.readBytes()
@@ -208,7 +208,7 @@ class Fassung596FeedTest {
         assertEquals("https://earthquake.usgs.gov/earthquakes/eventpage/us6000u4r9", eintraege[1].link)
     }
 
-    // Bei Atom zaehlt der alternate-Link, auch wenn replies-, edit- und self-Links zuerst stehen.
+    // With Atom the alternate link counts, even if replies, edit and self links come first.
     @Test
     fun atomLinkAlternateVorKommentaren() {
         val atom = """<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Beispielblog</title>""" +
@@ -226,7 +226,7 @@ class Fassung596FeedTest {
         assertEquals("https://example.org/a", eintraege[1].link)
     }
 
-    // zuMelden waehlt nach der Stufe aus, die Reihenfolge von frisch bleibt.
+    // zuMelden selects by level, the order of frisch stays.
     @Test
     fun meldenNachStufe() {
         val feeds = listOf(
@@ -261,7 +261,7 @@ class Fassung596FeedTest {
         assertEquals(listOf(wichtig, fremd), EigenerFeed.zuMelden(frisch, "xyz", wichtige, feeds, quellen, emptySet()))
     }
 
-    // meldeQuellen und meldeQuellenText verlieren Schluessel mit Komma nicht.
+    // meldeQuellen and meldeQuellenText do not lose keys with a comma.
     @Test
     fun meldeQuellenHinUndZurueck() {
         val text = EigenerFeed.meldeQuellenText(listOf("ntv", "feed:https://beispiel.de/rss?a=1,2", "sz"))
@@ -271,7 +271,7 @@ class Fassung596FeedTest {
         assertEquals(emptySet<String>(), EigenerFeed.meldeQuellen(""))
     }
 
-    // Das Melden-Feld steht als viertes Feld in der F-Zeile, Zeilen ohne Feld gelten als melden = true.
+    // The notify field is the fourth field in the F line, lines without the field count as melden = true.
     @Test
     fun meldenFeldImSpeichertext() {
         val stumm = EigenerFeed.Feed("f1", "Stumm", listOf("ntv"), melden = false)
@@ -280,7 +280,7 @@ class Fassung596FeedTest {
         assertEquals(listOf(EigenerFeed.Feed("k", "Name", listOf("ntv"))), EigenerFeed.lesen("F\tk\tName\nQ\tntv\n"))
     }
 
-    // Vorgabe der Mitteilungen bleibt unveraendert.
+    // Default of the notifications stays unchanged.
     @Test
     fun vorgabeUnveraendert() {
         assertEquals(MITTEILUNG_WICHTIGE, app.tryfolio.data.Settings().newsMitteilung)

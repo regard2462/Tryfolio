@@ -28,13 +28,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-// [0.88] Einsichten: drei bis sechs kurze Saetze aus Zahlen, die die Seite ohnehin zeigt (engine/Einsichten.kt). Ein Tipp auf einen
-// Satz oeffnet die Rechnung dahinter. Das KGV gegen den eigenen Median kommt asynchron aus derselben Rechnung wie die Karte der
-// Bewertungsspanne, das groesste Segment erst, wenn der Jahresbericht der Firma schon gespeichert ist (der Abschnitt loest keinen
-// eigenen Abruf bei der SEC aus). Ohne mindestens zwei Saetze steht nichts da.
+// [0.88] Insights: three to six short sentences from numbers the page shows anyway (engine/Einsichten.kt). A tap on a
+// sentence opens the calculation behind it. The P/E against its own median comes asynchronously from the same calculation as the card of the
+// valuation range, the largest segment only once the company's annual report is already stored (the section triggers no
+// fetch of its own from the SEC). Without at least two sentences nothing is shown.
 
 internal class EinsichtenFormatierer(private val preisWie: (Double) -> String) : Einsichten.Format {
-    // Zahl und Einheit bleiben in einer Zeile (geschuetztes Leerzeichen)
+    // Number and unit stay on one line (non-breaking space)
     override fun pct(v: Double, stellen: Int): String = Fmt.pct(v, stellen).replace(' ', ' ')
     override fun zahl(v: Double, stellen: Int): String = Fmt.num(v, stellen)
     override fun preis(v: Double): String = preisWie(v).replace(' ', ' ')
@@ -55,7 +55,7 @@ internal fun einsichtRechnung(e: Einsichten.Einsicht): String = Einsichten0812Te
 
 internal fun einsichtTitel(e: Einsichten.Einsicht): String = Einsichten0812Texte.t(schluessel(e.art) + ".titel")
 
-// Zwei aufeinanderfolgende Geschaeftsjahre mit Umsatz und operativem Gewinn aus den Jahresabschluessen des Profils
+// Two consecutive fiscal years with revenue and operating profit from the profile's annual statements
 internal fun einsichtJahre(p: MarketApi.Profile): Einsichten.JahrePaar? {
     val z = p.yearly.takeLast(2)
     if (z.size < 2) return null
@@ -67,9 +67,9 @@ internal fun einsichtJahre(p: MarketApi.Profile): Einsichten.JahrePaar? {
     return Einsichten.JahrePaar(neu.label.take(4), alt.label.take(4), neu.revenue, alt.revenue, neu.operatingIncome, alt.operatingIncome)
 }
 
-// Zwei aufeinanderfolgende Geschaeftsjahre aus den Jahresabschluessen der App (Umsatz und operatives Ergebnis, Quelle SEC oder Yahoo)
+// Two consecutive fiscal years from the app's annual statements (revenue and operating income, source SEC or Yahoo)
 internal fun einsichtJahreAusAbschluss(jahre: List<app.tryfolio.engine.Qualitaet.Jahr>): Einsichten.JahrePaar? {
-    // Das operative Ergebnis geht vor dem EBIT (das enthält Zins- und Nebenerträge); der Satz spricht vom operativen Gewinn
+    // Operating income takes precedence over EBIT (the latter contains interest and ancillary income); the sentence speaks of operating profit
     fun erg(j: app.tryfolio.engine.Qualitaet.Jahr) = j.betriebsergebnis ?: j.ebit
     val z = jahre.filter { it.umsatz != null && erg(it) != null }.sortedBy { it.ende }.takeLast(2)
     if (z.size < 2) return null
@@ -100,7 +100,7 @@ internal fun EinsichtenAbschnitt(state: AppState, symbol: String, quote: Quote?,
         if (ergebnis != null) kgv = Einsichten.KgvSchnitt(ergebnis.heute, ergebnis.median, ergebnis.von, ergebnis.bis, ergebnis.n)
     }
     LaunchedEffect(symbol) {
-        // Der Jahresbericht kommt, sobald seine Karte ihn geladen hat; hoechstens vier Nachfragen im Abstand von zehn Sekunden
+        // The annual report arrives once its card has loaded it; at most four follow-up checks at intervals of ten seconds
         for (versuch in 0 until 4) {
             val b = runCatching { state.firmenberichte.gespeichert(symbol) }.getOrNull()
                 ?.takeIf { it.status == SecBericht.Status.OK }?.bericht?.takeIf { it.segmenteStatus == 0 }
@@ -130,7 +130,7 @@ internal fun EinsichtenAbschnitt(state: AppState, symbol: String, quote: Quote?,
             }
         }
     }
-    // Ruht die SEC und fehlt deshalb der Satz zu den Segmenten, steht der Grund unter den Saetzen
+    // If the SEC is pausing and the sentence on the segments is therefore missing, the reason is below the sentences
     if (segmente == null) secHinweisLaufend(symbol)?.let { SecHinweisZeile(it) }
     liste.getOrNull(offen)?.let { (_, titel, rechnung) -> MarktInfoBlatt(titel, rechnung) { offen = -1 } }
 }

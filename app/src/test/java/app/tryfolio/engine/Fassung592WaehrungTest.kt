@@ -12,8 +12,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Waehrungen beim Antippen (5.92): eigene Folge mit Originalwaehrung an beliebiger Stelle, Mehrfachauswahl und
-// Reihenfolge; Depotwert, Heimatwaehrung einer Aktie und fremde Betraege folgen ihr.
+// Currencies on tap (5.92): own sequence with original currency at any position, multiple selection and
+// order; portfolio value, home currency of a stock and foreign amounts follow it.
 class Fassung592WaehrungTest {
     private val kurse = mapOf("EUR" to 1.0, "USD" to 1.10, "JPY" to 160.0, "GBP" to 0.85, "INR" to 95.0, "CNY" to 8.0)
     private val O = Waehrungsfolge.ORIGINAL
@@ -42,7 +42,7 @@ class Fassung592WaehrungTest {
         assertEquals(listOf(O, "JPY", "GBP"), Waehrungsfolge.lesen("ORIG, jpy,GBP,GBP,XYZ"))
         assertEquals("ORIG,JPY,GBP", Waehrungsfolge.schreiben(listOf(O, "JPY", "GBP")))
         assertTrue(Waehrungsfolge.lesen("").isEmpty())
-        // Nur Original ohne echte Waehrung gilt als Vorgabe
+        // Only original without a real currency counts as default
         assertEquals(Waehrungsfolge.vorgabe("EUR"), Waehrungsfolge.wirksam(listOf(O), "EUR"))
         assertEquals(Waehrungsfolge.MAX, Waehrungsfolge.lesen("EUR,USD,JPY,GBP,CHF,CNY,INR,ORIG").size)
     }
@@ -51,7 +51,7 @@ class Fassung592WaehrungTest {
         var f = listOf("EUR", "USD", O)
         f = Waehrungsfolge.umschalten(f, "USD")
         assertEquals(listOf("EUR", O), f)
-        // Die letzte echte Waehrung bleibt
+        // The last real currency stays
         assertEquals(f, Waehrungsfolge.umschalten(f, "EUR"))
         f = Waehrungsfolge.umschalten(f, "JPY")
         assertEquals(listOf("EUR", O, "JPY"), f)
@@ -59,7 +59,7 @@ class Fassung592WaehrungTest {
         assertEquals(listOf(O, "EUR", "JPY"), f)
         assertEquals(f, Waehrungsfolge.verschieben(f, 0, -1))
         assertEquals(listOf(O, "JPY", "EUR"), Waehrungsfolge.verschieben(f, 2, -1))
-        // Neue gewaehlte Waehrung kommt nach vorn, die Vorgabe bleibt leer
+        // Newly chosen currency comes to the front, the default stays empty
         assertEquals(listOf("GBP", O, "EUR", "JPY"), Waehrungsfolge.mitBasis(f, "GBP"))
         assertEquals(f, Waehrungsfolge.mitBasis(f, "JPY"))
         assertTrue(Waehrungsfolge.mitBasis(emptyList(), "GBP").isEmpty())
@@ -73,26 +73,26 @@ class Fassung592WaehrungTest {
         assertEquals(Fmt.mitSymbol("1.600,00", "¥"), Fmt.money(10.0))
         Fmt.stufe = 1
         assertEquals(Fmt.mitSymbol("8,50", "£"), Fmt.money(10.0))
-        // Ohne Kurs fuer Yen bleibt es beim Euro
+        // Without a rate for yen it stays at euro
         Fmt.stufe = 0
         Fmt.kurse = emptyMap()
         assertEquals(Fmt.mitSymbol("10,00", "€"), Fmt.money(10.0))
     }
 
     @Test fun heimatwaehrungAnIhrerStelle() {
-        // Folge Original, Euro, Dollar: Original steht vor der ersten Stufe, also nach der letzten
+        // Sequence original, euro, dollar: original is before the first level, i.e. after the last
         Fmt.folge = listOf(O, "EUR", "USD")
         assertEquals(0, Fmt.originalNach)
         var a = 0 to false
         val folge = (1..4).map { a = Heimatwaehrung.naechste(a.first, 2, heimatMoeglich = true, inHeimat = a.second); a }
         assertEquals(listOf(1 to false, 1 to true, 0 to false, 1 to false), folge)
-        // Folge Euro, Original, Dollar: die Heimatwaehrung kommt zwischen Euro und Dollar
+        // Sequence euro, original, dollar: the home currency comes between euro and dollar
         Fmt.folge = listOf("EUR", O, "USD")
         assertEquals(1, Fmt.originalNach)
         assertEquals(0 to true, Heimatwaehrung.naechste(0, 2, heimatMoeglich = true, inHeimat = false))
         assertEquals(1 to false, Heimatwaehrung.naechste(0, 2, heimatMoeglich = true, inHeimat = true))
         assertEquals(0 to false, Heimatwaehrung.naechste(1, 2, heimatMoeglich = true, inHeimat = false))
-        // Nur eine Stufe: Euro und Heimatwaehrung im Wechsel
+        // Only one level: euro and home currency alternate
         assertEquals(0 to true, Heimatwaehrung.naechste(0, 1, heimatMoeglich = true, inHeimat = false, nach = 1))
         assertEquals(0 to false, Heimatwaehrung.naechste(0, 1, heimatMoeglich = true, inHeimat = true, nach = 1))
     }
@@ -102,7 +102,7 @@ class Fassung592WaehrungTest {
         Fmt.folge = listOf("EUR", "USD")
         assertFalse(Fmt.mitOriginal)
         assertNull(Heimatwaehrung.waehrung("CNY", kurse))
-        // Fremde Betraege beginnen dann in der angezeigten Waehrung
+        // Foreign amounts then start in the displayed currency
         assertEquals("EUR", Geldanzeige.startEintrag(0))
     }
 
@@ -118,13 +118,13 @@ class Fassung592WaehrungTest {
         assertEquals("USD", wahl)
         anzeige().weiter("INR")
         assertEquals(O, wahl)
-        // Ein Betrag in Dollar: Original und Dollar zeigen dasselbe, der naechste Tipp springt darueber hinweg
+        // An amount in dollars: original and dollar show the same, the next tap skips over it
         wahl = "JPY"
         anzeige().weiter("USD")
         assertEquals("USD", wahl)
         anzeige().weiter("USD")
         assertEquals("JPY", wahl)
-        // Ohne Kurs bleibt der Betrag in der Originalwaehrung
+        // Without a rate the amount stays in the original currency
         assertEquals("ZAR", Geldanzeige(kurse, "JPY", {}, listOf(O, "JPY")).ziel("ZAR"))
     }
 }

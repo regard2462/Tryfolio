@@ -1,76 +1,79 @@
 package app.tryfolio.engine
 
-// [0.90] Sektor-Routing der Bewertungsmodelle: EINE Zuordnung von Gattung und Modell zu einer Rolle. Jede Stelle, die fragt, ob ein Modell zu einer Aktie
-// passt (Basismodelle, Zusatzmodelle, Zeilen unter den Modellen, Finanzwerte), ruft rolle() oder passt() auf; nirgends sonst steht eine Gattungsregel.
+// [0.90] Sector routing of the valuation models: ONE mapping of category and model to a role. Every place that asks whether a model fits a stock
+// (base models, additional models, rows below the models, financials) calls rolle() or passt(); nowhere else is there a category rule.
 //
-// Rollen: ZAEHLT = der Wert geht in Median und Spanne ein, NEBENWERT = der Wert steht da und zaehlt nicht (Untergrenze, Konvention ohne Studie, Doppelung),
-// AUS = das Modell passt nicht zur Gattung und wird nicht gerechnet. Der Median bleibt ungewichtet: es gibt keine Gewichte (Gewichte waeren ungepruefte Parameter).
+// Roles: ZAEHLT = the value goes into median and range, NEBENWERT = the value is shown and does not count (floor, convention without study,
+// duplication),
+// AUS = the model does not fit the category and is not computed. The median stays unweighted: there are no weights (weights would be
+// untested parameters).
 //
-// Gattungen: Bank und Versicherer (Yahoo-Branche mit Bank, Versicherung, Hypothek, Kreditdienst; die Tabelle trennt sie vorsorglich), REIT (Sektor Real Estate,
-// Branche REIT), Software (Wachstum: Branche Software, SaaS, Cloud, IT-Dienste, Internet), Zykliker (Lynch-Typ Zykliker, LynchTyp.kt) und Reife (alle anderen).
-// Die Reihenfolge der Pruefung: Bank, REIT, Software, Zykliker, Reife.
+// Categories: bank and insurer (Yahoo industry with bank, insurance, mortgage, credit service; the table separates them as a precaution),
+// REIT (sector
+// Real Estate, industry REIT), software (growth: industry software, SaaS, cloud, IT services, internet), cyclical (Lynch type cyclical, LynchTyp.kt)
+// and mature (all others). Order of checking: bank, REIT, software, cyclical, mature.
 //
-//   Modell                    Bank Vers. REIT Soft. Zykl. Reife
-//   DCF (FCF der Aktionaere)   -    -    Z    Z     Z     Z     bei REIT ersetzt vom AFFO-Modell, sobald es einen Wert hat
-//   Graham-Zahl                -    -    -    Z     Z     Z
-//   Graham-Formel              -    -    -    N     N     N     Graham riet 1974 selbst von ihr ab
-//   Ertragswert (EPV)          -    -    -    Z     Z     Z
-//   Gordon                     Z    Z    Z    Z     Z     Z     ersetzt vom Total-Payout-Modell, wenn die Rueckkaeufe die Dividende uebersteigen
-//   Residualeinkommen          Z    Z    Z    Z     Z     Z     bei Bank und Versicherer ersetzt vom Excess Return, sobald er einen Wert hat
-//   Lynch                      Z    Z    -    Z     Z     Z     bei Zyklikern meldet das Modell selbst den Grund Zykliker
-//   KGV Historie               Z    Z    -    Z     Z     Z
-//   EV/EBIT Historie           -    -    -    Z     Z     Z
-//   KUV Historie               -    -    -    Z     Z     Z
-//   KGV Branche                -    -    -    Z     Z     Z
-//   Net-Net                    -    -    -    N     N     N     Untergrenze
-//   EV/FCF Historie            -    -    -    Z     Z     Z
-//   FCF-Rendite (Entity-FCF)   -    -    -    Z     Z     Z
+//   Model                     Bank Ins. REIT Soft. Cycl. Mature
+//   DCF (FCF to shareholders)  -    -    Z    Z     Z     Z     for REIT replaced by the AFFO model as soon as it has a value
+//   Graham number              -    -    -    Z     Z     Z
+//   Graham formula             -    -    -    N     N     N     Graham himself advised against it in 1974
+//   Earnings power (EPV)       -    -    -    Z     Z     Z
+//   Gordon                     Z    Z    Z    Z     Z     Z     replaced by the total payout model if buybacks exceed the dividend
+//   Residual income            Z    Z    Z    Z     Z     Z     for bank and insurer replaced by Excess Return as soon as it has a value
+//   Lynch                      Z    Z    -    Z     Z     Z     for cyclicals the model itself reports the reason cyclical
+//   P/E history                Z    Z    -    Z     Z     Z
+//   EV/EBIT history            -    -    -    Z     Z     Z
+//   P/S history                -    -    -    Z     Z     Z
+//   P/E industry               -    -    -    Z     Z     Z
+//   Net-net                    -    -    -    N     N     N     floor
+//   EV/FCF history             -    -    -    Z     Z     Z
+//   FCF yield (entity FCF)     -    -    -    Z     Z     Z
 //   EVA                        -    -    -    Z     Z     Z
 //   REIT P/FFO, AFFO           -    -    Z    -     -     -
-//   H-Modell                   Z    Z    Z    Z     Z     Z     Nebenwert, wenn Gordon oder Total Payout in der Spanne steht (selbe Dividende)
+//   H model                    Z    Z    Z    Z     Z     Z     secondary value if Gordon or total payout is in the range (same dividend)
 //   Rule of 40                 -    -    -    N     -     -
 //   Excess Return              Z    Z    -    -     -     -
-//   Gerechtfertigtes KBV       N    N    -    -     -     -
-//   Buchwert ohne AOCI         N    N    -    -     -     -
+//   Justified P/B              N    N    -    -     -     -
+//   Book value without AOCI    N    N    -    -     -     -
 //   Bazin                      N    N    N    N     N     N
 //   Rankia                     N    N    -    N     N     N
-//   EV/EBITDA Historie         -    -    -    Z     Z     Z
-//   Forward-KGV                Z    Z    -    Z     Z     Z
-//   Total Payout               Z    Z    Z    Z     Z     Z     Nebenwert, solange die Rueckkaeufe die Dividende nicht uebersteigen
-//   Weiss                      N    N    -    N     N     N     REIT: Ausschuettung liegt immer ueber der Grenze von 80 %
-//   Strenger Net-Net (NNWC)    -    -    -    N     N     N
-//   Normalisierter Gewinn      -    -    -    -     N     -     nur Zykliker
-//   10-Cap, Payback, Lao Tang  -    -    -    N     N     N     brauchen Owner Earnings oder freien Cashflow
+//   EV/EBITDA history          -    -    -    Z     Z     Z
+//   Forward P/E                Z    Z    -    Z     Z     Z
+//   Total payout               Z    Z    Z    Z     Z     Z     secondary value as long as buybacks do not exceed the dividend
+//   Weiss                      N    N    -    N     N     N     REIT: payout is always above the 80 % limit
+//   Strict net-net (NNWC)      -    -    -    N     N     N
+//   Normalized earnings        -    -    -    -     N     -     cyclicals only
+//   10-Cap, Payback, Lao Tang  -    -    -    N     N     N     need owner earnings or free cash flow
 //   Sticker Price              N    N    -    N     N     N
-//   PR-Ratio                   N    N    -    -     -     N     nach Ding Ning nicht fuer Zykliker und Tech
-//   Zeile Erwartete Rendite    N    N    -    N     N     N     Zeile unter den Modellen, kein Spannenwert
-//   Zeile Rule of X            -    -    -    N     -     -
-//   Zeile Franchise Value      -    -    -    N     N     N     nur, wo der EPV gerechnet wird
+//   PR ratio                   N    N    -    -     -     N     per Ding Ning not for cyclicals and tech
+//   Row Expected return        N    N    -    N     N     N     row below the models, no range value
+//   Row Rule of X              -    -    -    N     -     -
+//   Row Franchise Value        -    -    -    N     N     N     only where EPV is computed
 //
-// Historienmodelle (KGV, KUV, EV/EBIT, EV/EBITDA, EV/FCF, P/FFO, Forward-KGV) zaehlen nur, wenn ihr Median aus mindestens HISTORIE_JAHRE_MIN Jahren stammt;
-// aus weniger Jahren steht der Wert als Nebenwert da (SAP: 58,2 mal aus vier Berichten, Modellwert 432 $ bei einem Kurs weit darunter).
+// History models (P/E, P/S, EV/EBIT, EV/EBITDA, EV/FCF, P/FFO, forward P/E) count only if their median comes from at least HISTORIE_JAHRE_MIN years;
+// from fewer years the value is shown as a secondary value (SAP: 58.2 times from four reports, model value $432 at a price far below).
 //
-// Z zaehlt, N Nebenwert (oder Zeile ohne Spannenwert), - aus. Ersetzungen zur Laufzeit (zwei Modelle derselben Familie, nur eines zaehlt) stehen in
-// Bewertungsmodelle085.ersetzt: die ersetzte Zeile bleibt als Nebenwert sichtbar. Graham-Zahl, EV-Modelle und Net-Net gibt es bei Banken nie.
+// Z counts, N secondary value (or row without range value), - off. Replacements at runtime (two models of the same family, only one counts) are in
+// Bewertungsmodelle085.ersetzt: the replaced row stays visible as a secondary value. Graham number, EV models and net-net never exist for banks.
 object Bewertungsrouter {
 
     enum class Typ { BANK, VERSICHERER, REIT, SOFTWARE, ZYKLIKER, REIFE }
 
     enum class Rolle { ZAEHLT, NEBENWERT, AUS }
 
-    // [0.90] Ein Median der eigenen Geschichte braucht so viele Jahre (Berichte, bei Baendern Jahre zwischen erster und letzter Woche), um zu zaehlen: ein
-    // einzelner Konjunkturzyklus oder drei Jahre Hochstimmung sind kein Mass fuer "normal". Das gilt fuer alle Modelle in HISTORIE_MODELLE.
+    // [0.90] A median of own history needs this many years (reports, for bands years between first and last week) to count: a single business
+    // cycle or three years of euphoria are no measure of "normal". This applies to all models in HISTORIE_MODELLE.
     const val HISTORIE_JAHRE_MIN = 6.0
 
-    // Namen (Enum-Namen beider Modellmengen) der Modelle, die ihren Wert aus der eigenen Geschichte holen
+    // Names (enum names of both model sets) of the models that take their value from their own history
     val HISTORIE_MODELLE: Set<String> = setOf("KGV_HISTORIE", "KUV_HISTORIE", "EV_EBIT_HISTORIE", "EV_EBITDA_HISTORIE", "EV_FCF_HISTORIE", "REIT_P_FFO", "FORWARD_KGV")
 
-    // Ein Band von sechs Jahren hat 5,996 Jahre zu 365 Tagen: die Rundung der Tage zaehlt nicht gegen es
+    // A band of six years has 5.996 years of 365 days: the rounding of days does not count against it
     private const val HISTORIE_TOLERANZ = 0.1
 
     fun historieZuKurz(jahre: Double?): Boolean = jahre != null && jahre < HISTORIE_JAHRE_MIN - HISTORIE_TOLERANZ
 
-    // Spalten in der Reihenfolge von Typ: Bank, Versicherer, REIT, Software, Zykliker, Reife
+    // Columns in the order of Typ: bank, insurer, REIT, software, cyclical, mature
     private val TABELLE: Map<String, String> = mapOf(
         "DCF" to "--ZZZZ",
         "GRAHAM_ZAHL" to "---ZZZ",
@@ -112,7 +115,7 @@ object Bewertungsrouter {
         "ZEILE_FRANCHISE" to "---NNN",
     )
 
-    // Gattung ohne Branche: Bank, REIT oder Reife (fuer Aufrufe, die nur die Gattung der Eingabe kennen)
+    // Category without industry: bank, REIT or mature (for calls that only know the category of the input)
     fun typVon(g: Bewertungsmodelle.Gattung): Typ = when (g) {
         Bewertungsmodelle.Gattung.BANK -> Typ.BANK
         Bewertungsmodelle.Gattung.REIT -> Typ.REIT
@@ -124,20 +127,21 @@ object Bewertungsrouter {
         e.gattung == Bewertungsmodelle.Gattung.REIT -> Typ.REIT
         Bewertungsmodelle085.istSaas(e.sektor, e.branche) -> Typ.SOFTWARE
         e.lynch?.typ == LynchTyp.Typ.ZYKLIKER -> Typ.ZYKLIKER
-        // [0.90] Eine zyklische Branche (Ford: Autohersteller) ist fuer die Modellwahl ein Zykliker, auch wenn Verlustjahr (Turnaround) oder Kurs unter Buchwert (Substanz) den Lynch-Typ bestimmen
+        // [0.90] A cyclical industry (Ford: car maker) is a cyclical for model selection, even if a loss year (turnaround) or price below book value (asset play) determine the Lynch type
         (e.lynch?.typ == LynchTyp.Typ.TURNAROUND || e.lynch?.typ == LynchTyp.Typ.SUBSTANZ) && BullBear.zyklisch(e.sektor, e.branche) -> Typ.ZYKLIKER
         else -> Typ.REIFE
     }
 
-    // DIE Zuordnung: Rolle eines Modells (Name des Enums oder einer Zeile, siehe Tabelle) bei einem Typ. Ein unbekannter Name ist AUS.
+    // THE mapping: role of a model (name of the enum or of a row, see table) for a type. An unknown name is AUS.
     fun rolle(typ: Typ, modell: String): Rolle = when (TABELLE[modell]?.get(typ.ordinal)) {
         'Z' -> Rolle.ZAEHLT
         'N' -> Rolle.NEBENWERT
         else -> Rolle.AUS
     }
 
-    // [0.90] Modelle, die den Unternehmenswert (Boersenwert plus Schulden minus Kasse) brauchen: bei Herstellern mit Finanzsparte zaehlen die Kundenkredite im
-    // Schuldenstand als Industrieschulden und drueckten die Werte (Toyota: EV/EBIT 8,5 $, EV/EBITDA 11,5 $ bei 21 $ Kurs). Dort Nebenwert statt zaehlend.
+    // [0.90] Models that need enterprise value (market cap plus debt minus cash): for manufacturers with a finance arm, customer loans in the
+    // debt count as industrial debt and depressed the values (Toyota: EV/EBIT $8.5, EV/EBITDA $11.5 at a $21 price). There secondary value
+    // instead of counting.
     private val EV_MODELLE = setOf("EV_EBIT_HISTORIE", "EV_EBITDA_HISTORIE", "EV_FCF_HISTORIE", "FCF_YIELD", "EVA")
 
     fun finanzsparte(e: Bewertungsmodelle.Eingabe): Boolean = Qualitaet.finanzsparte(e.branche, e.jahre)
@@ -151,13 +155,13 @@ object Bewertungsrouter {
 
     fun passt(e: Bewertungsmodelle.Eingabe, m: Bewertungsmodelle.Modell): Boolean = rolle(typ(e), m.name) != Rolle.AUS
 
-    // Nur die Gattung bekannt (Bewertungsmodelle.passt)
+    // Only the category known (Bewertungsmodelle.passt)
     fun passt(g: Bewertungsmodelle.Gattung, m: Bewertungsmodelle.Modell): Boolean = rolle(typVon(g), m.name) != Rolle.AUS
 
     fun zeigtRendite(e: Bewertungsmodelle.Eingabe): Boolean = rolle(typ(e), "ZEILE_ERWARTETE_RENDITE") != Rolle.AUS
     fun zeigtRuleOfX(e: Bewertungsmodelle.Eingabe): Boolean = rolle(typ(e), "ZEILE_RULE_OF_X") != Rolle.AUS
     fun zeigtFranchise(e: Bewertungsmodelle.Eingabe): Boolean = rolle(typ(e), "ZEILE_FRANCHISE") != Rolle.AUS
 
-    // Alle Namen der Tabelle (fuer den Test, der jedes Modell der beiden Enums darin sucht)
+    // All names of the table (for the test that looks up every model of both enums in it)
     internal val NAMEN: Set<String> get() = TABELLE.keys
 }

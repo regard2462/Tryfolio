@@ -8,7 +8,7 @@ import java.time.temporal.TemporalAdjuster
 import java.time.temporal.TemporalField
 import java.time.temporal.nichtUnterstuetzt
 
-/** Ersatz fuer java.time.YearMonth. */
+/** Substitute for java.time.YearMonth. */
 class YearMonth private constructor(private val j: Int, private val m: Int) : Temporal, TemporalAdjuster, Comparable<YearMonth> {
 
     val year: Int get() = j
@@ -70,7 +70,7 @@ class YearMonth private constructor(private val j: Int, private val m: Int) : Te
     override fun equals(other: Any?): Boolean = other is YearMonth && other.j == j && other.m == m
     override fun hashCode(): Int = j xor (m shl 27)
 
-    /** Wie Java: 2026-10, Jahre unter 1000 vierstellig, ohne Plus ab 10000. */
+    /** Like Java: 2026-10, years below 1000 with four digits, without plus from 10000. */
     override fun toString(): String = isoJahr(j, false) + "-" + stellen(m, 2)
 
     fun format(formatter: DateTimeFormatter): String = formatter.format(this)
@@ -109,13 +109,13 @@ class YearMonth private constructor(private val j: Int, private val m: Int) : Te
             }
         }
 
-        /** "2026-10" (wie Java: Jahr mit vier Stellen, laengere mit Vorzeichen). */
+        /** "2026-10" (like Java: year with four digits, longer ones with sign). */
         fun parse(text: CharSequence?): YearMonth = parse(text, DateTimeFormatter.ISO_YEAR_MONTH)
         fun parse(text: CharSequence?, formatter: DateTimeFormatter): YearMonth = formatter.parseZu(text, "YearMonth") { from(it) }
     }
 }
 
-/** Ersatz fuer java.time.Year. */
+/** Substitute for java.time.Year. */
 class Year private constructor(private val j: Int) : Temporal, TemporalAdjuster, Comparable<Year> {
 
     val value: Int get() = j
@@ -181,7 +181,7 @@ class Year private constructor(private val j: Int) : Temporal, TemporalAdjuster,
             }
         }
 
-        /** Wie Java: mindestens vier Ziffern, mehr als vier nur mit Vorzeichen. */
+        /** Like Java: at least four digits, more than four only with a sign. */
         fun parse(text: CharSequence?): Year {
             if (text == null) throw NullPointerException("text")
             val s = text.toString()

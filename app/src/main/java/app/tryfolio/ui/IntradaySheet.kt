@@ -66,21 +66,21 @@ import kotlin.math.min
 
 private fun tx(key: String, vararg w: String) = IntradayTexte.t(key, *w)
 
-// Titel und Unterzeile der Zeile auf der Wertpapierseite
+// Title and subtitle of the row on the security page
 internal val intradayTitel: String get() = tx("titel")
 internal val intradayUnter: String get() = tx("unter")
 
-// Ziel als Zahl ohne unnoetige Nachkommastelle
+// Target as a number without unnecessary decimal places
 private fun zielText(v: Double): String = Fmt.num(v, if (v % 1.0 == 0.0) 0 else 1)
 
-// Geladene Handelstage eines Werts; tage leer ohne Handelsplatz oder ohne Kerzen.
+// Loaded trading days of a security; tage is empty without a venue or without candles.
 private class IntradayDaten(val tage: List<Intraday.Tag>, val platz: Intraday.Platz?, val ohneNetz: Boolean)
 
 private val STOPP_FEST = listOf(0.005, 0.01, 0.02)
 private val ZIELE = listOf(1.0, 2.0, 3.0)
 
-// Intraday-Rueckblick (0.78): Ausbruch aus der Eroeffnungsspanne ueber die verfuegbaren Handelstage und der Rest des
-// Tages als Wiederholung vergangener 5-Minuten-Kerzen. Kosten wie im Strategietest.
+// Intraday review (0.78): breakout from the opening range over the available trading days and the rest of the
+// day as a replay of past 5-minute candles. Costs as in the strategy test.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IntradaySheet(state: AppState, symbol: String, name: String, onDismiss: () -> Unit) {
@@ -95,7 +95,7 @@ fun IntradaySheet(state: AppState, symbol: String, name: String, onDismiss: () -
         daten = IntradayDaten(tage, platz, platz != null && kerzen.isEmpty() && state.market.ohneVerbindung())
     }
     val kosten = StrategieLabor.Kosten(settings.spreadStockBps.toDouble())
-    // Ziel in Vielfachen des Risikos, fuer beide Teile
+    // Target in multiples of the risk, for both parts
     var ziel by remember { mutableDoubleStateOf(2.0) }
 
     ModalBottomSheet(
@@ -105,7 +105,7 @@ fun IntradaySheet(state: AppState, symbol: String, name: String, onDismiss: () -
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
         Column(Modifier.fillMaxWidth().ladeBlatt().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-            // Die Strategie in einem Satz steht hinter dem Info-Symbol am Titel
+            // The strategy in one sentence is behind the info icon on the title
             var stratInfo by rememberBlattOffen("IntradaySheet:stratInfo#1")
             Row(
                 Modifier.padding(horizontal = 20.dp).padding(top = 4.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { stratInfo = true },
@@ -134,10 +134,10 @@ fun IntradaySheet(state: AppState, symbol: String, name: String, onDismiss: () -
     }
 }
 
-// Beschriftete Reihe von Auswahlpillen
+// Labelled row of selection pills
 @Composable
 private fun <T> WahlReihe(titel: String, werte: List<T>, gewaehlt: T, name: (T) -> String, info: Pair<String, String>? = null, onWahl: (T) -> Unit) {
-    // Mit info steht hinter der Bezeichnung das Info-Symbol (Titel und Erklaerung des Blatts)
+    // With info, the info icon follows the label (title and explanation of the sheet)
     if (info != null) InfoZeile(titel, info.first, info.second, Modifier.padding(top = 4.dp))
     else Text(
         titel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -146,7 +146,7 @@ private fun <T> WahlReihe(titel: String, werte: List<T>, gewaehlt: T, name: (T) 
     ChipFluss(vertical = 0.dp) { werte.forEach { w -> Chip(name(w), w == gewaehlt) { onWahl(w) } } }
 }
 
-// Kernzahl mit einem Satz darunter
+// Headline number with one sentence below it
 @Composable
 private fun Kern(titel: String, zahl: String, farbe: Color, satz: String?) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 24.dp)) {
@@ -160,7 +160,7 @@ private fun Kern(titel: String, zahl: String, farbe: Color, satz: String?) {
 private fun AusbruchTeil(tage: List<Intraday.Tag>, kosten: StrategieLabor.Kosten, ziel: Double, onZiel: (Double) -> Unit) {
     val signal = LocalSignal.current
     var spanne by remember { mutableIntStateOf(15) }
-    // Stopp: Spannenmitte, Gegenseite der Spanne oder fester Abstand (als Anteil)
+    // Stop: middle of the range, opposite side of the range or fixed distance (as a share)
     var stopp by remember { mutableStateOf<Pair<Intraday.Stopp, Double>>(Intraday.Stopp.MITTE to 0.005) }
     var short by remember { mutableStateOf(false) }
     val regel = Intraday.Regel(spanneMin = spanne, stopp = stopp.first, stoppAnteil = stopp.second, ziel = ziel, short = short)
@@ -173,7 +173,7 @@ private fun AusbruchTeil(tage: List<Intraday.Tag>, kosten: StrategieLabor.Kosten
         tx("orb.titel"), if (n == 0) tx("orb.keine") else tx("orb.kern", Fmt.signedPct(e.mittel * 100, 2)), if (n == 0) MaterialTheme.colorScheme.onSurface else farbe(e.mittel),
         if (n == 0) null else tx("orb.satz", n.toString(), e.tage.toString()),
     )
-    // Aussagekraft nach den Grenzen des Strategietests: bei wenigen Geschaeften eine kurze Zeile, ein Tipp erklaert sie
+    // Significance by the limits of the strategy test: with few trades a short line, a tap explains it
     var info by rememberBlattOffen("IntradaySheet:info#1")
     if (e.aussage != StrategieLabor.Aussage.BRAUCHBAR) Text(
         tx("orb.unsicher"), style = MaterialTheme.typography.bodySmall, color = signal.warn,
@@ -212,7 +212,7 @@ private fun AusbruchTeil(tage: List<Intraday.Tag>, kosten: StrategieLabor.Kosten
     HinweisInfo(tx("orb.note", Fmt.pct(kosten.spreadBps / 200.0, 2)))
 }
 
-// Trefferquote als Skala von 0 bis 100 Prozent: Balken bis zur Quote, Marke bei der noetigen Quote (ab da lohnt sich die Regel)
+// Hit rate as a scale from 0 to 100 percent: bar up to the rate, mark at the required rate (from there the rule pays off)
 @Composable
 private fun TrefferSkala(quote: Double, noetig: Double) {
     val signal = LocalSignal.current
@@ -236,7 +236,7 @@ private fun TrefferSkala(quote: Double, noetig: Double) {
     }
 }
 
-// Wie die Geschaefte endeten: dreiteiliger Balken (Ziel gruen, Stopp rot, Schluss grau), darunter je Teil Name und Anzahl
+// How the trades ended: three-part bar (target green, stop red, close grey), below it name and count per part
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EndenBalken(ziel: Int, stopp: Int, schluss: Int) {
@@ -262,7 +262,7 @@ private fun EndenBalken(ziel: Int, stopp: Int, schluss: Int) {
     }
 }
 
-// Ergebnis je Geschaeft in zeitlicher Folge als Balken um die Nulllinie
+// Result per trade in chronological order as bars around the zero line
 @Composable
 private fun GeschaeftBalken(werte: List<Double>) {
     val signal = LocalSignal.current
@@ -282,14 +282,14 @@ private fun GeschaeftBalken(werte: List<Double>) {
     }
 }
 
-// Stand der Wiederholung: waehrend der Rechnung bleibt das letzte Ergebnis stehen
+// State of the replay: while computing, the last result stays
 private class RestStand(val fertig: Boolean, val rest: Intraday.Rest?)
 
 @Composable
 private fun RestTeil(tage: List<Intraday.Tag>, platz: Intraday.Platz, kosten: StrategieLabor.Kosten, ziel: Double) {
     val signal = LocalSignal.current
     val letzter = tage.last()
-    // Einstieg als Kerze ab Eroeffnung; -1 steht fuer jetzt (nur waehrend der Sitzung)
+    // Entry as candle number from the open; -1 stands for now (only during the session)
     val jetzt = remember(platz) { Intraday.schrittJetzt(platz, System.currentTimeMillis()) }
     val zeiten = remember(letzter, jetzt) {
         listOfNotNull(jetzt?.let { -1 }) + (listOf(3) + (12 until letzter.schritte - 12 step 12)).distinct()
@@ -350,7 +350,7 @@ private fun RestTeil(tage: List<Intraday.Tag>, platz: Intraday.Platz, kosten: St
     }
 }
 
-// Anteile Ziel, offen und Stopp als ein Balken; der Strich markiert die noetige Trefferquote
+// Shares of target, open and stop as one bar; the line marks the required hit rate
 @Composable
 private fun AnteilBalken(ziel: Double, offen: Double, stopp: Double, noetig: Double) {
     val signal = LocalSignal.current
@@ -369,7 +369,7 @@ private fun AnteilBalken(ziel: Double, offen: Double, stopp: Double, noetig: Dou
     }
 }
 
-// Faecher der Pfade: mittlerer Pfad, darum die Haelfte und 90 % der Pfade; Ziel und Stopp als Linien mit Namen am Rand
+// Fan of paths: median path, around it half and 90 % of the paths; target and stop as lines with names at the edge
 @Composable
 private fun RestFaecher(r: Intraday.Rest, stoppKurs: Double, zielKurs: Double, startText: String, endText: String) {
     val signal = LocalSignal.current
@@ -406,6 +406,6 @@ private fun RestFaecher(r: Intraday.Rest, stoppKurs: Double, zielKurs: Double, s
         drawText(stoppName, topLeft = Offset(breite + 6.dp.toPx(), y(stoppKurs) - stoppName.size.height / 2f))
         drawText(einstiegName, topLeft = Offset(breite + 6.dp.toPx(), y(1.0) - einstiegName.size.height / 2f))
     }
-    // Zeitrand: Einstiegszeit links, Handelsschluss rechts (die Pfade enden an der Grenze des Rasters)
+    // Time edge: entry time on the left, market close on the right (the paths end at the boundary of the grid)
     RandZeile(startText, endText, Modifier.padding(horizontal = 20.dp))
 }

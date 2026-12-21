@@ -11,47 +11,47 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-// Staatsanleihen als Position (0.80). Die App gibt sie selbst nach dem Vorbild echter Anleihen aus (wie die Hebelprodukte)
-// und bewertet sie taeglich aus den Zinskurven von Marktkurven (US-Finanzministerium, EZB AAA-Euroraum, Bundesbank).
-// Ein Stueck hat 1.000 Nennwert in der Waehrung des Ausstellers. Die Kennung traegt alles, was die Anleihe ausmacht:
-// BOND:AUSSTELLER:LAUFZEIT:AUSGABETAG:KUPON (Kupon in Tausendstel Prozent). Eine Anleihe entsteht beim Kauf mit dem Kupon der
-// Kurve des Tages, die Zinstage der Kupons laufen ab dem Kaufdatum; wer am selben Tag nachkauft, stockt dieselbe auf.
-// Die Kurse sind der volle Preis (Kurs plus Stueckzinsen), damit das Gesamtvermoegen zwischen den Kupons nicht springt.
+// Government bonds as a position (0.80). The app issues them itself after the model of real bonds (like the leveraged products)
+// and values them daily from the yield curves of Marktkurven (US Treasury, ECB AAA euro area, Bundesbank).
+// One unit has 1,000 face value in the currency of the issuer. The identifier carries everything that makes up the bond:
+// BOND:AUSSTELLER:LAUFZEIT:AUSGABETAG:KUPON (coupon in thousandths of a percent). A bond is created on purchase with the coupon of the
+// curve of the day, the coupon interest days run from the purchase date; whoever buys again on the same day adds to the same one.
+// The prices are the full price (price plus accrued interest), so that total wealth does not jump between the coupons.
 object Anleihen {
 
-    // Nennwert je Stueck in der Waehrung des Ausstellers
+    // Face value per unit in the currency of the issuer
     const val NENNWERT = 1000.0
 
     enum class Aussteller(
         val code: String,
-        // Laendercode fuer die Steuerregeln (Befreiung nach Aussteller)
+        // Country code for the tax rules (exemption by issuer)
         val land: String,
         val waehrung: String,
         val laufzeiten: List<Int>,
         val zahlungenJeJahr: Int,
-        // Spanne zwischen Geld und Brief in Prozentpunkten vom Nennwert; je Seite die Haelfte
+        // Spread between bid and ask in percentage points of face value; half per side
         val spanne: Double,
-        // Kuponschritt in Prozentpunkten: US 1/8, sonst 0,1
+        // Coupon step in percentage points: US 1/8, otherwise 0.1
         val kuponSchritt: Double,
         val de: String,
         val en: String,
-        // Tageskurve (true) oder Monatswert der Rendite zehnjaehriger Anleihen (false, flache Kurve, nur die zehnjaehrige Ausgabe)
+        // Daily curve (true) or monthly value of the yield of ten-year bonds (false, flat curve, only the ten-year issue)
         val taeglich: Boolean = true,
-        // Nennwert je Stueck in der Waehrung des Ausstellers (Yen und Forint in Hunderttausend, damit ein Stueck nicht Cent kostet)
+        // Face value per unit in the currency of the issuer (yen and forint in hundred thousands, so that a unit does not cost cents)
         val nennwert: Double = NENNWERT,
     ) {
         DE("DE", "DE", "EUR", listOf(2, 5, 7, 10, 15, 30), 1, 0.05, 0.1, "Bundesanleihe", "German Federal Bond"),
         US("US", "US", "USD", listOf(2, 3, 5, 7, 10, 20, 30), 2, 0.03, 0.125, "US Treasury", "US Treasury"),
         EU("EU", "EU", "EUR", listOf(2, 5, 10, 30), 1, 0.08, 0.1, "Euroraum-Staatsanleihe AAA", "Euro area government bond AAA"),
 
-        // Tageskurven weiterer Notenbanken (0.82) und Schweizer Zinskurve der SNB (0.84); Laufzeiten innerhalb der Stuetzstellen
+        // Daily curves of further central banks (0.82) and Swiss yield curve of the SNB (0.84); terms within the curve points
         GB("GB", "GB", "GBP", listOf(5, 10, 20), 2, 0.05, 0.125, "Britische Staatsanleihe (Gilt)", "UK government bond (Gilt)"),
         CA("CA", "CA", "CAD", listOf(2, 3, 5, 7, 10), 2, 0.05, 0.25, "Kanadische Staatsanleihe", "Canadian government bond"),
         JP("JP", "JP", "JPY", listOf(2, 5, 10, 20, 30), 2, 0.05, 0.1, "Japanische Staatsanleihe", "Japanese government bond", nennwert = 100_000.0),
         NO("NO", "NO", "NOK", listOf(3, 5, 7, 10), 1, 0.08, 0.25, "Norwegische Staatsanleihe", "Norwegian government bond"),
         CH("CH", "CH", "CHF", listOf(1, 2, 3, 4, 5, 7, 10, 20, 30), 1, 0.05, 0.1, "Schweizer Staatsanleihe (Eidgenosse)", "Swiss government bond"),
 
-        // Monatswerte der EZB (Rendite zehnjaehriger Staatsanleihen je Land); Namen aus dem Landesnamen
+        // Monthly values of the ECB (yield of ten-year government bonds per country); names from the country name
         AT("AT", "AT", "EUR", ZEHN_LISTE, 1, 0.1, 0.1, "", "", false),
         BE("BE", "BE", "EUR", ZEHN_LISTE, 1, 0.1, 0.1, "", "", false),
         BG("BG", "BG", "EUR", ZEHN_LISTE, 1, 0.1, 0.1, "", "", false),
@@ -78,7 +78,7 @@ object Anleihen {
         PL("PL", "PL", "PLN", ZEHN_LISTE, 1, 0.15, 0.1, "", "", false),
         SE("SE", "SE", "SEK", ZEHN_LISTE, 1, 0.15, 0.1, "", "", false);
 
-        // Land des Ausstellers (Anzeigename) fuer Monatswerte; Tageskurven tragen ihren eigenen Namen
+        // Country of the issuer (display name) for monthly values; daily curves carry their own name
         fun name(deutsch: Boolean): String {
             val fest = if (deutsch) de else en
             if (fest.isNotEmpty()) return fest
@@ -86,14 +86,14 @@ object Anleihen {
             return if (deutsch) "Staatsanleihe $n" else "$n government bond"
         }
 
-        // Land allein, fuer Listen und Beschriftungen
+        // Country alone, for lists and labels
         fun landName(deutsch: Boolean): String =
             java.util.Locale("", land).getDisplayCountry(if (deutsch) java.util.Locale.GERMAN else java.util.Locale.ENGLISH)
 
-        // Gruppe in der Anleihenliste: Tageskurven je Land, alle Monatswerte zusammen
+        // Group in the bond list: daily curves per country, all monthly values together
         val gruppe: String get() = if (taeglich) "BOND_$code" else GRUPPE_MONAT
 
-        // Ob der Aussteller seit 0.82 dazugehoert (nicht einer der drei ersten)
+        // Whether the issuer belongs since 0.82 (not one of the first three)
         val zusatz: Boolean get() = this != DE && this != US && this != EU
     }
 
@@ -101,13 +101,13 @@ object Anleihen {
 
     fun aussteller(code: String): Aussteller? = Aussteller.entries.firstOrNull { it.code == code }
 
-    // Eine Anleihe; kuponMilli ist der Kupon in Tausendstel Prozent (4,125 % = 4125)
+    // A bond; kuponMilli is the coupon in thousandths of a percent (4.125 % = 4125)
     data class Anleihe(val aussteller: Aussteller, val laufzeit: Int, val ausgabe: LocalDate, val kuponMilli: Int) {
         val kupon: Double get() = kuponMilli / 1000.0
         val faelligkeit: LocalDate get() = ausgabe.plusYears(laufzeit.toLong())
         val id: String get() = Symbols.ANLEIHE_PRAEFIX + "${aussteller.code}:$laufzeit:${ausgabe.year}${"%02d".format(ausgabe.monthValue)}${"%02d".format(ausgabe.dayOfMonth)}:$kuponMilli"
 
-        // Kupontermine: jedes Jahr bzw. halbjaehrlich ab dem Ausgabetag, der letzte ist die Faelligkeit
+        // Coupon dates: every year or half-yearly from the issue day, the last one is the maturity
         val kupons: List<LocalDate> get() {
             val monate = 12 / aussteller.zahlungenJeJahr
             return (1..laufzeit * aussteller.zahlungenJeJahr).map { ausgabe.plusMonths((it * monate).toLong()) }
@@ -125,15 +125,15 @@ object Anleihen {
         return Anleihe(a, laufzeit, tag, kupon)
     }
 
-    // Kupon aus der Rendite: auf den Schritt des Ausstellers gerundet, nie unter null
+    // Coupon from the yield: rounded to the step of the issuer, never below zero
     fun rundeKupon(rendite: Double, a: Aussteller): Double = (Math.round(rendite / a.kuponSchritt) * a.kuponSchritt).coerceAtLeast(0.0)
 
     fun neu(a: Aussteller, laufzeit: Int, tag: LocalDate, rendite: Double): Anleihe =
         Anleihe(a, laufzeit, tag, (rundeKupon(rendite, a) * 1000.0).roundToInt())
 
-    // Rendite der Kurve zur Restlaufzeit in Prozent: linear zwischen den Kurvenpunkten, ausserhalb der erste bzw. letzte
-    // Wert. Die Bundesbank-Kurve kommt als Zinssaetze fester Laufzeiten, keine Svensson-Parameter, darum gilt auch dort die
-    // Interpolation.
+    // Yield of the curve for the remaining term in percent: linear between the curve points, outside the first or last
+    // value. The Bundesbank curve comes as interest rates of fixed terms, not as Svensson parameters, so the
+    // interpolation applies there too.
     fun rendite(k: Marktkurven.Kurve, restTage: Int): Double {
         val p = k.punkte.sortedBy { it.tage }
         if (p.isEmpty()) return 0.0
@@ -145,10 +145,10 @@ object Anleihen {
         return a.wert + (b.wert - a.wert) * (restTage - a.tage).toDouble() / (b.tage - a.tage)
     }
 
-    // heute (Tage seit 1970): bei den Ausstellern seit 0.82 gilt eine zu alte Kurve als fehlend (Tageskurve 10 Tage, Monatswert
-    // 100 Tage ab dem Ersten des Monats), damit eine stehengebliebene Quelle keine Kurse vortaeuscht
+    // heute (days since 1970): for the issuers since 0.82 a curve that is too old counts as missing (daily curve 10 days, monthly value
+    // 100 days from the first of the month), so that a stalled source does not fake prices
     fun kurve(z: Marktkurven.Zinskurven?, a: Aussteller, heute: Long? = null): Marktkurven.Kurve? = when (a) {
-        // Fehlt die Tageskurve der Bundesbank, gilt der Monatswert der zehnjaehrigen Bundesanleihe (EZB) als flache Kurve
+        // If the daily curve of the Bundesbank is missing, the monthly value of the ten-year German government bond (ECB) applies as a flat curve
         Aussteller.DE -> z?.deutschland?.heute ?: z?.laender?.get("DE")?.takeUnless {
             heute != null && Marktkurven.veraltet(it, heute, Marktkurven.ALTER_MONAT)
         }?.heute
@@ -159,9 +159,9 @@ object Anleihen {
         }?.heute
     }
 
-    // Preis in Prozent vom Nennwert: Kurs (clean) und Stueckzinsen. Barwert der restlichen Zahlungen mit der Rendite;
-    // ganze Zahlungsperioden bis zur Faelligkeit plus der Bruchteil bis zum naechsten Kupon (Zinstage act/act in der
-    // laufenden Periode). Beim Kupon gleich der Rendite ist der Preis am Ausgabetag genau 100.
+    // Price in percent of face value: price (clean) and accrued interest. Present value of the remaining payments at the yield;
+    // whole payment periods until maturity plus the fraction until the next coupon (interest days act/act in the
+    // current period). With a coupon equal to the yield, the price on the issue day is exactly 100.
     class Preis(val kurs: Double, val stueckzinsen: Double) {
         val voll: Double get() = kurs + stueckzinsen
     }
@@ -184,21 +184,21 @@ object Anleihen {
         return Preis(pv - auf, auf)
     }
 
-    // Alles zu einer Anleihe an einem Tag, fuer die Detailseite
+    // Everything about a bond on one day, for the detail page
     class Stand(
         val rendite: Double,
         val preis: Preis,
         val restTage: Int,
-        // Modifizierte Duration: Preisaenderung in Prozent je Prozentpunkt Rendite
+        // Modified duration: price change in percent per percentage point of yield
         val duration: Double,
-        // Preisaenderung in Prozent, wenn die Rendite um einen Prozentpunkt steigt
+        // Price change in percent if the yield rises by one percentage point
         val anstieg: Double,
         val naechsterKupon: LocalDate?,
-        // Konvexitaet in Jahren im Quadrat (0.88): zweite Ableitung des Preises nach der Rendite durch den Preis
+        // Convexity in years squared (0.88): second derivative of the price with respect to the yield divided by the price
         val konvexitaet: Double = 0.0,
     )
 
-    // Konvexitaet aus dem Preis bei Rendite minus, plus und gleich y (Schritt 0,1 Prozentpunkte, Rendite als Dezimalzahl):
+    // Convexity from the price at yield minus, plus and equal to y (step 0.1 percentage points, yield as a decimal number):
     // (P(y+h) + P(y-h) - 2 P(y)) / (P(y) h^2)
     fun konvexitaet(f: (Double) -> Double, y: Double): Double {
         val p = f(y)
@@ -208,16 +208,16 @@ object Anleihen {
         return (f(y + h) + f(y - h) - 2.0 * p) / (p * dez * dez)
     }
 
-    // G-Spread in Prozentpunkten (0.88): Rendite der Anleihe minus Staatsrendite gleicher Restlaufzeit, linear auf der Kurve.
-    // Null ohne Kurve oder wenn die Restlaufzeit ausserhalb der Kurvenpunkte liegt (kein Vergleich durch Fortschreiben).
+    // G-spread in percentage points (0.88): yield of the bond minus government yield of the same remaining term, linear on the curve.
+    // Null without a curve or if the remaining term lies outside the curve points (no comparison by extrapolation).
     fun gSpread(rendite: Double, restTage: Int, kurve: Marktkurven.Kurve?): Double? {
         val p = kurve?.punkte?.sortedBy { it.tage } ?: return null
         if (p.size < 2 || restTage < p.first().tage || restTage > p.last().tage) return null
         return rendite - rendite(kurve, restTage)
     }
 
-    // Staatskurve zur Waehrung einer Anleihe: Kennung der Kurve (fuer den Namen) und ihre juengste Kurve; null ohne frische
-    // Kurve. Euro gegen die Bundesbank-Kurve (Bundeswertpapiere), die Monatswerte der EZB sind eine flache Linie und zaehlen nicht.
+    // Government curve for the currency of a bond: identifier of the curve (for the name) and its latest curve; null without a fresh
+    // curve. Euro against the Bundesbank curve (German government securities), the monthly values of the ECB are a flat line and do not count.
     fun staatskurve(z: Marktkurven.Zinskurven?, waehrung: String, heute: Long): Pair<String, Marktkurven.Kurve>? {
         z ?: return null
         val (code, v) = when (waehrung.uppercase()) {
@@ -246,17 +246,17 @@ object Anleihen {
         return Stand(y, p, rest, dauer, plus, a.kupons.firstOrNull { it.isAfter(tag) }, konvex)
     }
 
-    // Euro je Einheit der Waehrung des Ausstellers; usdJeEuro: Dollar je Euro (0 = unbekannt)
+    // Euros per unit of the issuer's currency; usdJeEuro: dollars per euro (0 = unknown)
     fun euroJe(a: Aussteller, usdJeEuro: Double): Double = euroJe(a, mapOf("USD" to usdJeEuro))
 
-    // Mit allen Kursen: Einheiten der Fremdwaehrung je Euro (0 oder fehlend = unbekannt)
+    // With all rates: units of the foreign currency per euro (0 or missing = unknown)
     fun euroJe(a: Aussteller, fx: Map<String, Double>): Double =
         if (a.waehrung == "EUR") 1.0 else (fx[a.waehrung]?.takeIf { it > 0 && it.isFinite() }?.let { 1.0 / it } ?: 0.0)
 
-    // Halbe Spanne in Euro je Stueck; Geld = Mittel minus, Brief = Mittel plus
+    // Half spread in euros per unit; bid = mid minus, ask = mid plus
     fun halbeSpanne(a: Aussteller, euroJe: Double): Double = a.spanne / 100.0 * a.nennwert * euroJe / 2.0
 
-    // Kurs fuer die Bewertung und den Handel: voller Preis je Stueck in Euro; null ohne Kurve oder Wechselkurs
+    // Price for valuation and trading: full price per unit in euros; null without a curve or exchange rate
     fun quote(a: Anleihe, tag: LocalDate, z: Marktkurven.Zinskurven?, usdJeEuro: Double, jetzt: Long, deutsch: Boolean = true): Quote? =
         quote(a, tag, z, mapOf("USD" to usdJeEuro), jetzt, deutsch)
 
@@ -273,7 +273,7 @@ object Anleihen {
 
     class Angebot(val anleihe: Anleihe, val rendite: Double)
 
-    // Heute ausgegebene Anleihen je Aussteller und Laufzeit; Aussteller ohne Kurve fehlen
+    // Bonds issued today per issuer and term; issuers without a curve are missing
     fun angebot(z: Marktkurven.Zinskurven?, tag: LocalDate): List<Angebot> = Aussteller.entries.flatMap { a ->
         val k = kurve(z, a, tag.toEpochDay()) ?: return@flatMap emptyList()
         a.laufzeiten.map { l ->
@@ -282,7 +282,7 @@ object Anleihen {
         }
     }
 
-    // Kurse aller Anleihen im Depot und der heutigen Ausgaben, nach Kennung
+    // Prices of all bonds in the portfolio and of today's issues, by identifier
     fun kurse(account: Account, z: Marktkurven.Zinskurven?, usdJeEuro: Double, jetzt: Long, deutsch: Boolean = true): Map<String, Quote> =
         kurse(account, z, mapOf("USD" to usdJeEuro), jetzt, deutsch)
 
@@ -305,15 +305,15 @@ object Anleihen {
     fun hatAnleihen(account: Account): Boolean =
         account.positions.any { Symbols.istAnleihe(it.symbol) } || account.transactions.any { Symbols.istAnleihe(it.posKey) }
 
-    // Namen: „Bundesanleihe 10 Jahre 2,60 % 2036“
+    // Names: „Bundesanleihe 10 Jahre 2,60 % 2036“
     fun anzeigeName(a: Anleihe, deutsch: Boolean): String =
         a.aussteller.name(deutsch) + " " + (if (deutsch) "${a.laufzeit} Jahre" else "${a.laufzeit} years") +
             " " + kuponText(a.kuponMilli, deutsch) + " % " + a.faelligkeit.year
 
     fun anzeigeName(id: String, deutsch: Boolean): String? = parse(id)?.let { anzeigeName(it, deutsch) }
 
-    // Name in Listen ohne Kupon: der Kupon folgt der Rendite des Tages und aendert sich, wenn die Kurve frisch geladen ist.
-    // Rendite und Kupon stehen in der Unterzeile.
+    // Name in lists without coupon: the coupon follows the yield of the day and changes when the curve is freshly loaded.
+    // Yield and coupon are in the subline.
     fun listenName(a: Anleihe, deutsch: Boolean): String =
         a.aussteller.name(deutsch) + " " + (if (deutsch) "${a.laufzeit} Jahre" else "${a.laufzeit} years") + " " + a.faelligkeit.year
 
@@ -322,11 +322,11 @@ object Anleihen {
         return if (deutsch) s.replace('.', ',') else s
     }
 
-    // Steuer
+    // Tax
 
-    // Kupons und Kursgewinne laufen ueber Tax und Steuerland: Kupon wie Zinsen (ERTRAG), Verkaufsgewinn einschliesslich der
-    // Stueckzinsen im Preis wie ein Kursgewinn. Je Land mit den Anleihefeldern von Steuerland (frei nach Art oder Aussteller).
-    // Quellensteuer faellt nicht an (US: Portfolio-Interest-Ausnahme fuer Auslaender). Die Haltedauer zaehlt nicht.
+    // Coupons and price gains go through Tax and Steuerland: coupon like interest (ERTRAG), sale gain including the
+    // accrued interest in the price like a price gain. Per country with the bond fields of Steuerland (exempt by kind or issuer).
+    // No withholding tax is incurred (US: portfolio interest exemption for foreigners). The holding period does not count.
     fun verkaufSteuer(state: TaxState, key: String, gewinn: Double, allowance: Double, now: Long): Tax.Result {
         val a = parse(key)
         val regel = Steuerland.aktiv()
@@ -334,13 +334,13 @@ object Anleihen {
         return Tax.apply(state, gewinn, Tax.Kind.GENERAL, allowance, now, Steuerland.mitSatz(regel, regel.e.anleiheKursSatz))
     }
 
-    // Buchungen
+    // Bookings
 
     private const val TAG_MS = 86_400_000L
 
-    // Kupons bis heute gutschreiben und faellige Anleihen zu 100 % zurueckzahlen. Der Kupon geht an den Bestand am Vorabend des
-    // Termins, auch wenn er inzwischen verkauft ist; jede Buchung entsteht einmal (Kennung mit Anleihe und Termin). Fehlt der
-    // Wechselkurs (US), wartet die Buchung bis zum naechsten Lauf. Dollar werden zum heutigen Kurs umgerechnet.
+    // Credit coupons up to today and repay due bonds at 100 %. The coupon goes to the holding on the eve of the
+    // date, even if it has been sold in the meantime; every booking is created once (identifier with bond and date). If the
+    // exchange rate is missing (US), the booking waits until the next run. Dollars are converted at today's rate.
     fun fortschreiben(account: Account, now: Long, usdJeEuro: Double, allowance: Double): Account =
         fortschreiben(account, now, mapOf("USD" to usdJeEuro), allowance)
 
@@ -383,7 +383,7 @@ object Anleihen {
                 val wann = if (Tax.yearOf(ts) >= acc.tax.year) ts else now
                 val r = Trading.sell(acc, key, aktuell.qty, a.aussteller.nennwert * fx, now = wann, fee = 0.0, allowance = allowance)
                 if (!r.ok) continue
-                // Die Rueckzahlung ist eine Faelligkeit, kein Verkauf
+                // The repayment is a maturity, not a sale
                 val letzte = r.account.transactions.indexOfLast { it.type == TxType.SELL && it.key == key }
                 acc = if (letzte < 0) r.account else r.account.copy(transactions = r.account.transactions.mapIndexed { i, t ->
                     if (i == letzte) t.copy(ts = ts, type = TxType.EXPIRY, tag = "BOND_MATURITY") else t

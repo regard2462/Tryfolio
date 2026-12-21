@@ -16,8 +16,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// 0.78, Depot, Analytics und Depot-Werkzeuge: eine Zaehlregel fuer Verkaeufe, erwartete Dividenden mit Zahltag und
-// Steuer, Fremdwaehrung mit Durchschau, Fondskosten, Sparplan-Rueckblick, Dollar-Umrechnung, Jahreslaenge, Indexliste.
+// 0.78, portfolio, analytics and portfolio tools: one counting rule for sales, expected dividends with payment date and
+// tax, foreign currency with look-through, fund costs, savings plan review, dollar conversion, year length, index list.
 class Fassung078DepotTest {
 
     private val tag = 86_400_000L
@@ -25,7 +25,7 @@ class Fassung078DepotTest {
     private fun tx(typ: TxType, ergebnis: Double, id: String = "t$typ$ergebnis") =
         Transaction(id = id, ts = 1_000L, type = typ, title = "X", qty = 1.0, price = 100.0, symbol = "X", realized = ergebnis)
 
-    // ------------------------------------------------------------ Verkaeufe
+    // ------------------------------------------------------------ Sales
 
     @Test
     fun verkaufsbilanzZaehltKnockoutUndVerfall() {
@@ -45,7 +45,7 @@ class Fassung078DepotTest {
         assertEquals(5, Verkaufsbilanz.MIN_VERKAEUFE)
         val vier = (1..4).map { tx(TxType.SELL, it.toDouble(), "a$it") }
         assertNull(Verkaufsbilanz.auswerten(vier))
-        // Ein Ergebnis unter einem halben Cent ist weder Gewinn noch Verlust und zaehlt nicht mit
+        // A result below half a cent is neither profit nor loss and does not count
         assertNull(Verkaufsbilanz.auswerten(vier + tx(TxType.SELL, 0.004)))
         assertNotNull(Verkaufsbilanz.auswerten(vier + tx(TxType.SELL, -1.0)))
         assertTrue(Verkaufsbilanz.gewinn(0.01))
@@ -70,21 +70,21 @@ class Fassung078DepotTest {
         assertEquals(Verkaufsbilanz.MIN_VERKAEUFE, Anlegerprofil.MIN_VERKAEUFE)
     }
 
-    // ------------------------------------------------------------ Dividenden
+    // ------------------------------------------------------------ Dividends
 
     @Test
     fun zahltagNimmtAngekuendigtenTerminSonstSchaetzung() {
         val now = 100 * tag
         val ex = 120 * tag
-        // Ohne Angabe: drei Tage nach dem Ex-Tag
+        // Without information: three days after the ex-date
         assertEquals(ex + 3 * tag, PortfolioTools.zahltag(ex, 0L, 0L, now))
-        // Angekuendigt, in der Zukunft und passend zum erwarteten Ex-Tag
+        // Announced, in the future and matching the expected ex-date
         assertEquals(140 * tag, PortfolioTools.zahltag(ex, 121 * tag, 140 * tag, now))
-        // Angekuendigter Zahltag liegt schon zurueck: Schaetzung
+        // Announced payment date already in the past: estimate
         assertEquals(ex + 3 * tag, PortfolioTools.zahltag(ex, 80 * tag, 90 * tag, now))
-        // Angekuendigter Ex-Tag gehoert zu einer anderen Zahlung
+        // Announced ex-date belongs to a different payment
         assertEquals(ex + 3 * tag, PortfolioTools.zahltag(ex, 220 * tag, 230 * tag, now))
-        // Zahltag ohne Ex-Tag, nahe am erwarteten
+        // Payment date without an ex-date, close to the expected one
         assertEquals(130 * tag, PortfolioTools.zahltag(ex, 0L, 130 * tag, now))
     }
 
@@ -94,7 +94,7 @@ class Fassung078DepotTest {
         val q = PortfolioTools.DividendSource("A", "A", 10.0, listOf(60 * tag to 1.0, 240 * tag to 1.0), exAngekuendigt = 426 * tag, zahlungAngekuendigt = 440 * tag)
         val e = PortfolioTools.expectedDividends(listOf(q), now)
         assertEquals(2, e.size)
-        // Die naechste Zahlung hat den angekuendigten Zahltag, die uebernaechste die Schaetzung
+        // The next payment has the announced payment date, the one after it the estimate
         assertEquals(440 * tag, e[0].zahltag)
         assertEquals(e[1].date + PortfolioTools.ZAHLTAG_ABSTAND, e[1].zahltag)
     }
@@ -106,15 +106,15 @@ class Fassung078DepotTest {
             PortfolioTools.ExpectedDividend("A", "A", 10 * tag, 100.0, 13 * tag),
         )
         val z = Dividendenerwartung.zahlungen(e, freibetragRest = 50.0, verlusttopf = 30.0, teilfrei = { 0.0 })
-        // Reihenfolge nach Zahltag: A zuerst. 100 - 30 Topf - 50 Freibetrag = 20 pflichtig
+        // Order by payment date: A first. 100 - 30 loss pot - 50 allowance = 20 taxable
         assertEquals("A", z[0].key)
         assertEquals(100.0 - 20.0 * Tax.RATE, z[0].netto, 1e-9)
         assertEquals(100.0 - 100.0 * Tax.RATE, z[1].netto, 1e-9)
-        // Summe der Steuer wie auf die Jahressumme gerechnet
+        // Sum of the tax as computed on the annual total
         assertEquals((200.0 - 80.0) * Tax.RATE, z.sumOf { it.brutto - it.netto }, 1e-9)
-        // Fremdes Depot: brutto
+        // Someone else's portfolio: gross
         assertEquals(100.0, Dividendenerwartung.zahlungen(e, null)[0].netto, 1e-9)
-        // Teilfreistellung eines Fonds
+        // Partial exemption of a fund
         val f = Dividendenerwartung.zahlungen(e.take(1), 0.0, teilfrei = { 0.3 })
         assertEquals(100.0 - 70.0 * Tax.RATE, f[0].netto, 1e-9)
     }
@@ -126,13 +126,13 @@ class Fassung078DepotTest {
         val steuer = TaxState(year = 2026, allowanceUsed = 400.0)
         val z = Dividendenerwartung.fuerKonto(e, steuer, 1_000.0, now)
         assertEquals(1_000.0 - 400.0 * Tax.RATE, z[0].netto, 1e-6)
-        // Der Kalender summiert erwartete Dividenden nach Steuern
+        // The calendar sums expected dividends after tax
         val d = TradeCalendar.Dividende("AKTIE", "Aktie", "AKTIE", z[0].zahltag, z[0].brutto, z[0].brutto - z[0].netto, 1.0, 1_000.0, erwartet = true)
         val t = TradeCalendar.tage(emptyList(), listOf(d), ZoneOffset.UTC).values.single()
         assertEquals(z[0].netto, t.dividendenErwartet, 1e-9)
     }
 
-    // ------------------------------------------------------------ Fremdwaehrung und Fondskosten
+    // ------------------------------------------------------------ Foreign currency and fund costs
 
     private fun wert(symbol: String, w: Double, art: DepotCheck.Art, waehrung: String, ter: Double? = null) =
         DepotCheck.Wert(symbol, w, art, waehrung, null, 0.0, ter = ter, symbol = symbol)
@@ -142,19 +142,19 @@ class Fassung078DepotTest {
     @Test
     fun fremdwaehrungMitDurchschauWieDieSeiteStreuung() {
         val etf: (String) -> Map<String, Double>? = { if (it == "WELT.DE") welt else if (it == "SP.DE") mapOf("US" to 1.0) else null }
-        // Welt-ETF in Euro: ohne Durchschau 0 %, mit Durchschau der Anteil ausserhalb des Euro
+        // World ETF in euros: without look-through 0 %, with look-through the share outside the euro
         val nurWelt = listOf(wert("WELT.DE", 1_000.0, DepotCheck.Art.ETF, "EUR"))
         assertEquals(0.0, DepotCheck.fremdwaehrung(nurWelt, "EUR"), 1e-9)
         assertEquals(0.86, DepotCheck.fremdwaehrung(nurWelt, "EUR", etf), 1e-9)
-        // Dieselbe Zahl wie aus DepotStreuung.waehrungen
+        // The same number as from DepotStreuung.waehrungen
         val w = DepotStreuung.waehrungen(listOf(Triple("WELT.DE", 1_000.0, "EUR")), etf)
         assertEquals(1.0 - (w["EUR"] ?: 0.0) / 1_000.0, DepotCheck.fremdwaehrung(nurWelt, "EUR", etf), 1e-9)
-        // Faustregel: Welt-ETF gut, S&P-500-ETF in Euro einseitig
+        // Rule of thumb: world ETF good, S&P 500 ETF in euros one-sided
         fun stufe(werte: List<DepotCheck.Wert>) =
             DepotCheck.pruefen(werte, 0.0, 0.0, 0.0, 0, 0, etf = etf).first { it.regel == DepotCheck.Regel.WAEHRUNG }.stufe
         assertEquals(DepotCheck.Stufe.GUT, stufe(nurWelt))
         assertEquals(DepotCheck.Stufe.ACHTUNG, stufe(listOf(wert("SP.DE", 1_000.0, DepotCheck.Art.ETF, "EUR"))))
-        // Drei Viertel US-Aktien, ein Viertel Euro: unter der Schwelle
+        // Three quarters US stocks, one quarter euro: below the threshold
         val gemischt = listOf(wert("AAPL", 750.0, DepotCheck.Art.AKTIE, "USD"), wert("SAP.DE", 250.0, DepotCheck.Art.AKTIE, "EUR"))
         assertEquals(0.75, DepotCheck.fremdwaehrung(gemischt, "EUR", etf), 1e-9)
         assertEquals(DepotCheck.Stufe.GUT, stufe(gemischt))
@@ -168,7 +168,7 @@ class Fassung078DepotTest {
             wert("KO1", 200.0, DepotCheck.Art.DERIVAT, "USD"),
         )
         assertEquals(0.5, DepotCheck.fremdwaehrung(werte, "EUR"), 1e-9)
-        // Heimat Pfund: Pence zaehlen als Pfund
+        // Home currency pound: pence count as pounds
         assertEquals(0.3, DepotCheck.fremdwaehrung(werte, "GBP"), 1e-9)
     }
 
@@ -184,7 +184,7 @@ class Fassung078DepotTest {
         assertEquals(45, b.anzahl)
     }
 
-    // ------------------------------------------------------------ Regionen
+    // ------------------------------------------------------------ Regions
 
     @Test
     fun regionenMitDurchschauDerFonds() {
@@ -193,14 +193,14 @@ class Fassung078DepotTest {
             { if (it == "SAP.DE") "DE" else null }, { if (it == "WELT.DE") mapOf("US" to 0.7, "JP" to 0.1, "DE" to 0.2) else null },
         )
         val b = DepotStreuung.bilanz(a, emptyMap(), "DE")!!
-        // 900 von 1000 haben ein Land; Anteile am zugeordneten Teil
+        // 900 of 1000 have a country; shares of the assigned part
         assertEquals(0.9, b.zugeordnet, 1e-9)
         assertEquals(420.0 / 900.0, b.regionen.getValue(DepotStreuung.Region.NORDAMERIKA), 1e-9)
         assertEquals(420.0 / 900.0, b.regionen.getValue(DepotStreuung.Region.EUROPA), 1e-9)
         assertEquals(60.0 / 900.0, b.regionen.getValue(DepotStreuung.Region.ASIEN_PAZIFIK), 1e-9)
     }
 
-    // ------------------------------------------------------------ Sparplan-Rueckblick
+    // ------------------------------------------------------------ Savings plan review
 
     private fun ms(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
 
@@ -225,19 +225,19 @@ class Fassung078DepotTest {
         val now = ms(2025, 7, 1)
         val von = ms(2023, 1, 1)
         val e = Analysis.sparplanMitErtraegen(daily, divs, 200.0, von, null, now, ZoneOffset.UTC)!!
-        // Dieselbe Rechnung wie im Vergleich je Wertpapier: Gesamtrendite-Reihe, dann Analysis.savingsPlan
+        // The same calculation as in the comparison per security: total return series, then Analysis.savingsPlan
         val ang = Analysis.thesaurierend(daily, divs)
         val p = Analysis.savingsPlan(ang, 200.0, von, null, now, ZoneOffset.UTC)!!
         assertEquals(p.value, e.plan.value, 1e-9)
         assertEquals(p.invested, e.plan.invested, 1e-9)
         assertEquals(p.executions, e.plan.executions)
         assertEquals(30, e.plan.executions)
-        // Kauf am ersten Handelstag: der 2. Januar 2023
+        // Purchase on the first trading day: 2 January 2023
         assertEquals(ms(2023, 1, 2), e.beginn)
-        // Ausschuettungen wieder angelegt: mehr als ohne
+        // Distributions reinvested: more than without
         val ohne = Analysis.sparplanMitErtraegen(daily, emptyList(), 200.0, von, null, now, ZoneOffset.UTC)!!
         assertTrue(e.plan.value > ohne.plan.value)
-        // Einmalanlage: der ganze Betrag am ersten Kauftag
+        // Lump sum: the whole amount on the first purchase day
         assertEquals(e.plan.invested / ang.first().close * ang.last().close, e.einmal, 1e-6)
         assertNotNull(e.plan.perYear)
     }
@@ -250,15 +250,15 @@ class Fassung078DepotTest {
         val ang = Analysis.thesaurierend(daily, divs)
         val faktor = ang.last().close / daily.last().close
         val e = Analysis.sparplanMitErtraegen(daily, divs, 100.0, ms(2015, 1, 1), 200.0, now, ZoneOffset.UTC)!!
-        // Der Livekurs bekommt den Faktor der letzten Kerze
+        // The live price gets the factor of the last candle
         assertEquals(e.plan.units * 200.0 * faktor, e.plan.value, 1e-6)
-        // Die Reihe beginnt spaeter als gewaehlt: Beginn ist der erste Kurs
+        // The series starts later than selected: the start is the first price
         assertEquals(daily.first().t, e.beginn)
         assertNull(Analysis.sparplanMitErtraegen(emptyList(), divs, 100.0, 0L, null, now, ZoneOffset.UTC))
         assertNull(Analysis.sparplanMitErtraegen(daily, divs, 100.0, ms(2030, 1, 1), null, now, ZoneOffset.UTC))
     }
 
-    // ------------------------------------------------------------ Was waere, wenn: Dollar
+    // ------------------------------------------------------------ What if: dollar
 
     @Test
     fun dollarUmrechnungWieDerWaehrungsschock() {
@@ -268,19 +268,19 @@ class Fassung078DepotTest {
             Szenarien.Posten("SAP.DE", "SAP", 100.0, waehrung = mapOf("EUR" to 1.0)),
             Szenarien.Posten("KO", "Schein", 100.0, messbar = false, waehrung = mapOf("USD" to 1.0)),
         )
-        // Dollar -10 %: 60 % + 14 % Dollar-Anteil verlieren 10 %
+        // Dollar -10 %: 60 % + 14 % dollar share lose 10 %
         assertEquals(-0.074, Szenarien.dollarUmrechnung(posten, "EUR", -10.0)!!, 1e-9)
-        // Dieselbe Bewegung wie der Waehrungsschock, wenn der Euro entsprechend steigt (nur Dollar-Anteile)
+        // The same move as the currency shock when the euro rises accordingly (dollar shares only)
         val schock = 1.0 / 0.9 - 1.0
         assertEquals(Waehrungsschock.umrechnung(schock), -0.1, 1e-9)
-        // Heimat Dollar: die anderen Waehrungen gewinnen bei fallendem Dollar
+        // Home currency dollar: the other currencies gain when the dollar falls
         val usd = Szenarien.dollarUmrechnung(posten, "USD", -10.0)!!
         assertEquals((0.06 + 0.1) * (1.0 / 0.9 - 1.0), usd, 1e-9)
-        // Ohne Dollar-Anteil keine Zahl
+        // Without a dollar share no figure
         assertNull(Szenarien.dollarUmrechnung(listOf(Szenarien.Posten("SAP.DE", "SAP", 100.0, waehrung = mapOf("EUR" to 1.0))), "EUR", -10.0))
     }
 
-    // ------------------------------------------------------------ Jahreslaenge, Indexliste, Ziele, Texte
+    // ------------------------------------------------------------ Year length, index list, targets, texts
 
     @Test
     fun jahrHatUeberall36525Tage() {
@@ -296,7 +296,7 @@ class Fassung078DepotTest {
             listOf("MSCI_WORLD", "FTSE_ALL_WORLD", "MSCI_ACWI", "SP500", "NASDAQ100", "DAX", "STOXX600", "EM"), m.map { it.schluessel },
         )
         assertEquals(m.size, m.map { it.id }.toSet().size)
-        // Die bisherigen Kennungen der Kurve bleiben
+        // The previous identifiers of the curve remain
         assertTrue(m.map { it.id }.containsAll(listOf("msci", "acwi", "sp500", "nasdaq", "dax")))
     }
 

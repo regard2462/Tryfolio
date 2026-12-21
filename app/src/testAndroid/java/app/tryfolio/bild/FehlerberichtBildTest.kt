@@ -11,9 +11,9 @@ import app.tryfolio.ui.FehlerberichtScreen
 import org.junit.Test
 
 /*
- * Seite Fehlerbericht (Profil, Über, ganz unten) mit einem festen, erfundenen Berichtstext: Referenzbild in Deutsch hell und
- * dunkel bei Schrift 1,0, Barrierefreiheit und Darstellung in den uebrigen Varianten (Englisch hell, Schrift 1,3 und 2,0).
- * Der Text entsteht mit dem echten Aufbau (Fehlerbericht.bauen) aus erfundenen Quellen und Eintraegen, ohne Netz und ohne Uhr.
+ * Error report page (profile, about, at the very bottom) with a fixed, made-up report text: reference image in German light and
+ * dark at font scale 1.0, accessibility and rendering in the other variants (English light, font scale 1.3 and 2.0).
+ * The text is created with the real construction (Fehlerbericht.bauen) from made-up sources and entries, without network and without a clock.
  */
 class FehlerberichtBildTest : BildTestBasis() {
 

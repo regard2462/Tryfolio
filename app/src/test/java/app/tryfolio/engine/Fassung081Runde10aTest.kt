@@ -12,8 +12,8 @@ import org.junit.Test
 import java.time.Instant
 import java.time.ZoneOffset
 
-// Runde 10, Teil a: Datum vor 1970, Suchbegriffe, Alltagsnamen, Beschriftungsorte, Handelsplaetze, Sicherheitsmarge im Satz,
-// thesaurierende ETFs, Anbietername in Quellenzeilen, Fondsnamen, Heatmap ohne Kurs, Rueckblick gegen den Markt.
+// round 10, part a: date before 1970, search terms, everyday names, label positions, trading venues, margin of safety in the sentence,
+// accumulating ETFs, provider name in source lines, fund names, heatmap without price, review against the market.
 class Fassung081Runde10aTest {
 
     @Test fun texteHabenBeideSprachenUndKeineGedankenstriche() {
@@ -34,7 +34,7 @@ class Fassung081Runde10aTest {
         assertTrue(ms!! < 0)
         val tag = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString()
         assertEquals("1968-07-18", tag)
-        // in jeder Zeitzone derselbe Tag (Mittag UTC)
+        // same day in every time zone (noon UTC)
         assertEquals("1968-07-18", Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.of("America/Los_Angeles")).toLocalDate().toString())
         assertNull(Runde10a.isoTagMittag("Juli 1968"))
     }
@@ -54,20 +54,20 @@ class Fassung081Runde10aTest {
         assertFalse(WertNachrichten.bezogen("Tiny House am See mit Whirlpool", "", begriffe))
         assertTrue(WertNachrichten.bezogen("Whirlpool Aktie springt nach Zahlen", "", begriffe))
         assertTrue(WertNachrichten.bezogen("Whirlpool Corporation hebt Prognose an", "", begriffe))
-        // andere Namen bleiben unberuehrt
+        // other names remain untouched
         assertFalse(Wichtig.istAlltagsname("SAP"))
     }
 
     @Test fun beschriftungenAmLinienendeUeberlagernSichNie() {
-        // Enden dicht beieinander, ganz oben am Rand
+        // ends close together, at the very top edge
         val (a, b) = Runde10a.beschriftungOrte(4f, 30f, 6f, 30f, 150f, 3f)
         assertTrue(a >= 0f && b >= 0f)
         assertTrue(kotlin.math.abs(a - b) >= 30f + 3f - 1e-3f)
-        // ganz unten
+        // at the very bottom
         val (c, d) = Runde10a.beschriftungOrte(149f, 30f, 148f, 30f, 150f, 3f)
         assertTrue(maxOf(c, d) + 30f <= 150f + 1e-3f)
         assertTrue(kotlin.math.abs(c - d) >= 33f - 1e-3f)
-        // weit auseinander bleibt mittig am Ende
+        // far apart stays centered at the end
         val (e, f) = Runde10a.beschriftungOrte(40f, 20f, 100f, 20f, 150f, 3f)
         assertEquals(30f, e, 1e-3f)
         assertEquals(90f, f, 1e-3f)
@@ -82,12 +82,12 @@ class Fassung081Runde10aTest {
     }
 
     @Test fun sicherheitsmargeWirdAufDenKursBezogen() {
-        // Kurs 2,66 mal so hoch wie der Wert: Marge -166 %, der Wert liegt 62 % unter dem Kurs
+        // price 2.66 times as high as the value: margin -166 %, the value lies 62 % below the price
         assertEquals(-0.624, Runde10a.wertGegenKurs(-1.66)!!, 0.001)
-        // Marge 50 %: der Wert ist doppelt so hoch wie der Kurs
+        // margin 50 %: the value is twice as high as the price
         assertEquals(1.0, Runde10a.wertGegenKurs(0.5)!!, 1e-9)
         assertNull(Runde10a.wertGegenKurs(1.0))
-        // der Satz nennt nie mehr als 100 % unter dem Kurs
+        // the sentence never states more than 100 % below the price
         for (m in listOf(-0.1, -1.0, -5.0, -50.0)) assertTrue(Runde10a.wertGegenKurs(m)!! > -1.0)
     }
 
@@ -115,14 +115,14 @@ class Fassung081Runde10aTest {
 
     @Test fun heatmapOhneHandelHeuteIstKeinNullProzent() {
         val jetzt = 1_800_000_000_000L
-        // Kurs genau auf dem Schluss, Boersenzeit unbekannt: kein Kurs
+        // price exactly at the close, exchange time unknown: no price
         assertNull(Runde10a.heatAenderung(Quote("TSLA", price = 400.0, prevClose = 400.0), jetzt))
-        // Kurs von heute mit echter Bewegung
+        // today's price with real movement
         assertEquals(1.0, Runde10a.heatAenderung(Quote("TSLA", price = 404.0, prevClose = 400.0, marketTime = jetzt - 600_000L), jetzt)!!, 1e-9)
-        // heute gehandelt und wirklich unveraendert
-        // Echter Handel (Umsatz, Hoch und Tief verschieden), Kurs genau am Schluss: 0,0 % ist eine Bewegung
+        // traded today and really unchanged
+        // real trading (volume, high and low differ), price exactly at the close: 0.0 % is a movement
         assertEquals(0.0, Runde10a.heatAenderung(Quote("X", price = 50.0, prevClose = 50.0, marketTime = jetzt - 600_000L, volume = 1000.0, dayHigh = 51.0, dayLow = 49.0), jetzt)!!, 1e-9)
-        // Ohne Umsatz heute ist 0,0 % der Platzhalter
+        // without volume today 0.0 % is the placeholder
         assertNull(Runde10a.heatAenderung(Quote("X", price = 50.0, prevClose = 50.0, marketTime = jetzt - 600_000L), jetzt))
         assertNull(Runde10a.heatAenderung(null, jetzt))
         assertNull(Runde10a.heatAenderung(Quote("X", price = 50.0, prevClose = 0.0), jetzt))
@@ -140,7 +140,7 @@ class Fassung081Runde10aTest {
         assertEquals(4, Runde10a.kursNamen("ichimoku")!!.size)
         assertNull(Runde10a.untenNamen("rsi"))
         for ((_, e) in Runde10a.untenNamen("adx")!!) assertTrue(Runde10aTexte.text(true, e).isNotBlank())
-        // Anzahl der Linien im Ergebnis deckt die benannten Nummern ab
+        // number of lines in the result covers the named numbers
         val kerzen = (0 until 80).map { i ->
             val c = 100.0 + i % 7 + i * 0.1
             app.tryfolio.data.Candle(i * 86_400_000L, c, c + 1, c - 1, c, 1000.0)

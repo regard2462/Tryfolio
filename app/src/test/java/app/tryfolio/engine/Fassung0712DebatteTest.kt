@@ -5,8 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 07.12.2026: Der Erklaerer legt Argumente dafuer und dagegen getrennt dar und fasst erst danach zusammen, ohne Empfehlung.
-// Die Anweisung geht nur mit dem eigenen Schluessel der Person an den Anbieter (Einstellung.bereit), wie bisher.
+// 07.12.2026: the explainer presents arguments for and against separately and only then summarizes, without recommendation.
+// The instruction only goes to the provider with the person's own key (Einstellung.bereit), as before.
 class Fassung0712DebatteTest {
 
     @Test fun reihenfolgeDaFuerDagegenZusammenfassung() {
@@ -44,7 +44,7 @@ class Fassung0712DebatteTest {
     }
 
     @Test fun ersteNachrichtBleibtUnveraendert() {
-        // Die Gliederung steht im Systemtext, nicht in der Nachricht: Aufforderung und Grenze bleiben wie im Test der Fassung 0.77
+        // The structure is in the system text, not in the message: prompt and limit stay as in the test of version 0.77
         assertTrue(Erklaerer.ersteNachricht(true, "KGV 20").startsWith("Erkläre mir diese Angaben aus der App."))
         assertFalse(Erklaerer.ersteNachricht(true, "KGV 20").contains("Dafür"))
         assertTrue(Erklaerer.ersteNachricht(true, "x".repeat(20_000)).length < 9_100)

@@ -16,8 +16,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-// Fassung 5.93: Vorgabe der News-Mitteilungen ist „wichtige“. Ein „aus“ ohne eigene Wahl (DEFAULTS_48)
-// gilt einmalig als „wichtige“; nach dem ersten Speichern gilt jede Wahl, auch „aus“.
+// Version 5.93: default of the news notifications is „wichtige“ (important). An „aus“ (off) without own choice (DEFAULTS_48)
+// counts once as „wichtige“; after the first save every choice applies, including „aus“.
 class Fassung593MitteilungTest {
 
     @get:Rule

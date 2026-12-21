@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-# Prueft das gepflegte Buendel der Verflechtungen (app/src/main/assets/netz/kanten.json).
+# Checks the maintained bundle of interconnections (app/src/main/assets/netz/kanten.json).
 #
-#   python tools/daten/netz_pruefen.py                 Form, Links und Belege pruefen (ohne Netz)
-#   python tools/daten/netz_pruefen.py --abrufen UA    dazu jeden Link abrufen (UA: User-Agent) und pruefen, dass beide Firmennamen
-#                                                      und, wo die Kante eine Zahl nennt, die Zahl im Dokument vorkommen
+#   python tools/daten/netz_pruefen.py                 check form, links and evidence (without network)
+#   python tools/daten/netz_pruefen.py --abrufen UA    also fetch every link (UA: user agent) and check that both company names
+#                                                      and, where the edge names a number, the number occur in the document
 #
-# Regeln (wie Netz.einzeldokument und Netz.lesen in der App):
-#   - Jeder Link zeigt auf ein einzelnes Dokument: https, mit Pfad; Sammelseiten (edgar/browse, cgi-bin/browse-edgar, edgar/search,
-#     Startseiten ohne Pfad, search, investors, ir, about, company, news) werden abgelehnt.
-#   - Guete A nur mit primaer true; Guete C gibt es im Buendel nicht (automatisch Gelesenes kommt zur Laufzeit, nicht ins Buendel).
-#   - Wettbewerber, Mandate und Staatsgeld stehen nicht im Buendel: sie werden zur Laufzeit aus dem jeweiligen Dokument gelesen.
-#   - Stand ist das Datum des Dokuments (JJJJ-MM-TT, nicht nach heute); keine Arbeitsnotizen im Hinweis.
-#   - Knoten existieren, Kennungen der Kanten sind eindeutig.
+# Rules (as Netz.einzeldokument and Netz.lesen in the app):
+#   - Every link points to a single document: https, with path; collection pages (edgar/browse, cgi-bin/browse-edgar, edgar/search,
+#     home pages without path, search, investors, ir, about, company, news) are rejected.
+#   - Quality A only with primaer true; quality C does not exist in the bundle (automatically read items come at runtime, not into the bundle).
+#   - Competitors, board mandates and state money are not in the bundle: they are read at runtime from the respective document.
+#   - Stand is the date of the document (JJJJ-MM-TT, not after today); no working notes in the note.
+#   - Nodes exist, edge identifiers are unique.
 
 import json
 import os

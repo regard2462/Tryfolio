@@ -21,9 +21,9 @@ import kotlin.math.atan2
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-// [Globus Gesten 0.70] Laendernamen auf dem Globus ab einer Zoomstufe. Anker und Ausdehnung je Land werden einmal aus
-// dem groessten Ring gerechnet, die Textmessungen bleiben je Name und Sprache gespeichert, damit das Drehen fluessig bleibt.
-// Grosse Laender kommen zuerst, ein Name erscheint nur, wenn er in das Land passt und keinen schon gesetzten ueberdeckt.
+// [Globus Gesten 0.70] Country names on the globe from a zoom level. Anchor and extent per country are computed once from
+// the largest ring, the text measurements stay cached per name and language, so that rotating stays smooth.
+// Large countries come first, a name appears only if it fits into the country and does not cover one already placed.
 internal class GlobusNamen(karte: GlobusKarte, private val deutsch: Boolean) {
     private class Anker(val land: GlobusLand, val x: Float, val y: Float, val z: Float, val lon: Double, val lat: Double, val halbWinkel: Float)
 
@@ -35,8 +35,8 @@ internal class GlobusNamen(karte: GlobusKarte, private val deutsch: Boolean) {
     private var cacheSchrift = 0
 
     private fun anker(l: GlobusLand): Anker? {
-        // Hauptflaeche: der Ring mit der groessten Ausdehnung (nicht mit den meisten Punkten), damit der Name bei Laendern
-        // mit Insel- oder Uebersee-Teilen (Frankreich, USA, Norwegen) auf dem Festland steht
+        // Main area: the ring with the largest extent (not with the most points), so that for countries with
+        // island or overseas parts (France, USA, Norway) the name is on the mainland
         var beste: Anker? = null
         for (ring in l.ringe) {
             val ank = ringAnker(l, ring.vek) ?: continue
@@ -53,7 +53,7 @@ internal class GlobusNamen(karte: GlobusKarte, private val deutsch: Boolean) {
         val len = sqrt(sx * sx + sy * sy + sz * sz)
         if (len < 1e-6) return null
         val mx = sx / len; val my = sy / len; val mz = sz / len
-        // Quadratischer Mittelwert des Abstands zur Mitte, als Mass fuer die Ausdehnung
+        // Root mean square of the distance to the center, as a measure of the extent
         var q = 0.0; var n = 0
         i = 0
         while (i < v.size) {
@@ -71,18 +71,18 @@ internal class GlobusNamen(karte: GlobusKarte, private val deutsch: Boolean) {
         return cache.getOrPut(key) { messer.measure(l.name(deutsch), stil, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip) }
     }
 
-    // ab dieser Zoomstufe erscheinen Namen
+    // from this zoom level on names appear
     fun zeichnen(s: DrawScope, messer: TextMeasurer, a: GlobusAnsicht, zoom: Float, r: Float, schrift: Color = Color.White, schriftRand: Color = Color(0xE6101014)) {
         if (zoom < ZOOM_AB) return
         val dichte = s.density
-        // Wechselt das Fenster auf einen Bildschirm mit anderer Dichte, gelten die gemessenen Texte nicht mehr
-        // Ebenso beim Wechsel des Erscheinungsbilds: die Farbe steckt in der Messung
+        // If the window moves to a screen with a different density, the measured texts no longer apply
+        // Likewise on a change of appearance: the color is part of the measurement
         val schriftKey = schrift.hashCode() * 31 + schriftRand.hashCode()
         if (dichte != cacheDichte || schriftKey != cacheSchrift) { fuellung.clear(); umriss.clear(); cacheDichte = dichte; cacheSchrift = schriftKey }
         val stufe = if (zoom < 2.5f) 0 else if (zoom < 4f) 1 else 2
         val groesse = (10f + stufe * 1.5f).sp
-        // [0.71] Fette weisse Schrift mit dunklem, zur Schriftgroesse passendem Umriss: Der feste drei-Pixel-Rand
-        // verschloss bei kleinen Ziffern die Innenraeume und machte die Namen zu einem weissen Klecks.
+        // [0.71] Bold white font with a dark outline matching the font size: the fixed three-pixel border
+        // closed the counters of small digits and turned the names into a white blob.
         val randBreite = with(s) { groesse.toPx() * 0.22f }
         val fuell = TextStyle(fontSize = groesse, color = schrift, fontWeight = FontWeight.Bold)
         val randStil = TextStyle(
@@ -91,10 +91,10 @@ internal class GlobusNamen(karte: GlobusKarte, private val deutsch: Boolean) {
         )
         var nb = 0
         for (an in anker) {
-            // Sichtbare Seite, nicht zu nahe am Rand der Kugel (dort ist alles gestaucht)
+            // Visible side, not too close to the edge of the sphere (everything is compressed there)
             val tiefe = a.tiefe(an.x, an.y, an.z)
             if (tiefe < 0.35f) continue
-            // Breite des Landes im Bild, am Rand der Kugel verkuerzt
+            // Width of the country in the image, foreshortened at the edge of the sphere
             val breite = 2f * r * sin(an.halbWinkel.coerceAtMost(1.4f)) * (0.4f + 0.6f * tiefe)
             if (breite < 24f * dichte) continue
             val f = layout(messer, fuellung, an.land, fuell, stufe)
@@ -113,8 +113,8 @@ internal class GlobusNamen(karte: GlobusKarte, private val deutsch: Boolean) {
             if (!frei) continue
             belegt[nb * 4] = x0; belegt[nb * 4 + 1] = y0; belegt[nb * 4 + 2] = x0 + w; belegt[nb * 4 + 3] = y0 + h
             nb++
-            // [0.76] Zeichenart bei beiden Aufrufen ausdruecklich setzen: Auf Android teilen sich die Texte einen Pinsel,
-            // sonst zeichnet die weisse Fuellung mit dem dicken Strich des Umrisses und die Namen werden zum Klecks.
+            // [0.76] Set the drawing style explicitly for both calls: on Android the texts share one paint,
+            // otherwise the white fill draws with the thick stroke of the outline and the names become a blob.
             s.drawText(layout(messer, umriss, an.land, randStil, stufe), topLeft = Offset(x0, y0), drawStyle = Stroke(width = randBreite, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             s.drawText(f, topLeft = Offset(x0, y0), drawStyle = Fill)
         }

@@ -39,19 +39,19 @@ import app.tryfolio.i18n.S
 import app.tryfolio.rohstoffEingaben
 import kotlin.math.abs
 
-// Fuer und Wider bei Rohstoffen (0.78): Treiber aus Messgroessen mit festen Schwellen (engine/RohstoffWaage.kt). Kernzeile
-// mit der Zahl der Punkte dafuer und dagegen, aufgeklappt die Waage und je Treiber eine Zeile mit Zahl und Stand; ein
-// Tipp auf einen Punkt zeigt den Wirkungsweg.
+// Pros and cons for commodities (0.78): drivers from measurements with fixed thresholds (engine/RohstoffWaage.kt). Key line
+// with the number of points for and against, expanded the balance and per driver a row with number and date; a
+// tap on a point shows the mechanism.
 
 internal val EIA_QUELLE = QuelleLink("U.S. Energy Information Administration (EIA)", "https://www.eia.gov")
 
-// Zahl mit Vorzeichen, ohne Einheit
+// Number with sign, without unit
 private fun vz(v: Double, stellen: Int): String = (if (v > 0) "+" else if (v < 0) "−" else "±") + Fmt.num(abs(v), stellen)
 
 private fun monatName(ms: Long): String =
     java.time.LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L)).let { Fmt.monthYear(java.time.YearMonth.of(it.year, it.monthValue)) }
 
-// Aussage des Punkts, etwa „Realzins fällt“
+// Statement of the point, e.g. „Realzins fällt“ (real rate falling)
 private fun aussage(p: RohstoffWaage.Punkt): String {
     val w = when (p.treiber) {
         Treiber.SAISON -> listOf(monatName(p.stand).substringBefore(' '))
@@ -61,7 +61,7 @@ private fun aussage(p: RohstoffWaage.Punkt): String {
     return S.roh("p." + p.treiber.name + "." + p.richtung.ordinal, w)
 }
 
-// Messung mit Stand, etwa „1,82 % · −0,31 Punkte in 3 Monaten · 10.11.2026“
+// Measurement with date, e.g. „1,82 % · −0,31 Punkte in 3 Monaten · 10.11.2026“
 private fun messung(p: RohstoffWaage.Punkt): String {
     val w = when (p.treiber) {
         Treiber.REALZINS, Treiber.INFLATION -> listOf(Fmt.pct(p.wert, 2), vz(p.vergleich, 2))
@@ -83,7 +83,7 @@ private fun messung(p: RohstoffWaage.Punkt): String {
     return listOfNotNull(S.roh("m." + p.treiber.name, w), stand).joinToString(PUNKT)
 }
 
-// Lader: holt die Messungen einmal je Seite (Ergebnis im Merker) und meldet das Modell fuer rohstoffWaageAbschnitt.
+// Loader: fetches the measurements once per page (result in the cache) and reports the model for rohstoffWaageAbschnitt.
 @Composable
 internal fun RohstoffWaageLader(state: AppState, symbol: String, schluessel: String, merker: SeitenMerker) {
     var eingaben by gemerkt<RohstoffWaage.Eingaben?>(merker, "rohwaage/eingaben") { null }
@@ -169,10 +169,10 @@ private fun waageModell(merker: SeitenMerker, punkte: List<RohstoffWaage.Punkt>)
     )
 }
 
-// ------------------------------------------------------------ Signale aus dem Kurs
+// ------------------------------------------------------------ Signals from the price
 
-// Aufgeklappte Signale eines Rohstoffs unter dem Chart: Trend, Abstand zu Jahreshoch und -tief, Durchbruch, Schwankung,
-// dazu die Spekulanten (CFTC) und auffaellige Optionen auf den passenden ETF. Zeilen ohne Daten entfallen.
+// Expanded signals of a commodity below the chart: trend, distance to yearly high and low, breakout, volatility,
+// plus the speculators (CFTC) and unusual options on the matching ETF. Rows without data are dropped.
 @Composable
 internal fun RohstoffSignaleListe(state: AppState, symbol: String, schluessel: String) {
     val kurs by produceState<RohstoffWaage.Kurssignale?>(null, symbol) {
@@ -201,7 +201,7 @@ internal fun RohstoffSignaleListe(state: AppState, symbol: String, schluessel: S
     }
 }
 
-// Dieselbe Zeile wie bei den Signalen der Aktien (SignalZeile): Dreieck (ohne Richtung keins), Bezeichnung links, Wert rechts, dünner Balken.
+// The same row as for the stock signals (SignalZeile): triangle (none without direction), label left, value right, thin bar.
 @Composable
 private fun SignalReihe(titel: String, wert: String, richtung: Double, unter: String? = null, links: Float = 0f, rechts: Float = 0f, faerben: Boolean = false) {
     SignalZeile(titel, wert, unter, richtung, links, rechts, faerben = faerben)

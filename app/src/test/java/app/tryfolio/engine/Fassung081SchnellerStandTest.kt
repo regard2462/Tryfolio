@@ -36,24 +36,24 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-// Wiederoeffnen einer Wertpapierseite: Kurs und Chart haben Vorrang vor den Nebenabrufen, laufen gleichzeitig statt nacheinander und holen
-// nichts doppelt. Das Netz ist erfunden (Interceptor am Ende der Kette, ohne Verbindung); die Quellenregeln der App (Pausen, Abschalter)
-// laufen davor unveraendert mit. Geprueft wird die Reihenfolge ueber Tore und Zaehler, nicht ueber Zeitschwellen.
+// reopening a security page: price and chart have priority over the secondary fetches, run concurrently instead of one after another and fetch
+// nothing twice. The network is invented (interceptor at the end of the chain, without connection); the source rules of the app (pauses,
+// disabling) run before it unchanged. The order is checked via gates and counters, not via time thresholds.
 class Fassung081SchnellerStandTest {
 
-    // Erfundenes Netz: Antworten nach Adresse, Protokoll der Abrufe, Haken zum Anhalten einzelner Abrufe
+    // invented network: responses by address, log of the fetches, hooks to hold individual fetches
     private class FakeNetz(private val verzoegerungMs: Long = 0L) : Interceptor {
         class Eintrag(val art: String, val url: String, val start: Long, @Volatile var ende: Long = 0L)
 
         val protokoll = CopyOnWriteArrayList<Eintrag>()
         val gleichzeitig = AtomicInteger()
         @Volatile var spitze = 0
-        // Wertpapiere ohne Eintrag in der Sammelabfrage (Einzelabruf ueber den Chart-Endpunkt)
+        // securities without an entry in the batch query (single fetch via the chart endpoint)
         val ohneSammel: MutableSet<String> = ConcurrentHashMap.newKeySet()
-        // Abrufe mit „events=div“ (Nebenabrufe der Seite) bleiben haengen, bis das Tor aufgeht
+        // fetches with „events=div“ (secondary fetches of the page) stay hanging until the gate opens
         @Volatile var nebenTor: CountDownLatch? = null
         val nebenImFlug = AtomicInteger()
-        // Haken vor der Antwort, zum Beispiel ein Tor, das auf einen zweiten Abruf wartet
+        // hook before the response, for example a gate that waits for a second fetch
         @Volatile var haken: (String) -> Unit = {}
         val t0 = System.nanoTime()
 
@@ -119,7 +119,7 @@ class Fassung081SchnellerStandTest {
 
     private val aufgeraeumt = mutableListOf<() -> Unit>()
 
-    // Quellen mit Zustimmungspflicht sind hier zugestimmt, sonst erreicht kein Abruf das Fake-Netz
+    // sources requiring consent are consented here, otherwise no fetch reaches the fake network
     @Before fun davor() { Quellenwahl.zustimmungSetzen(Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet()) }
 
     @After fun danach() {
@@ -137,17 +137,17 @@ class Fassung081SchnellerStandTest {
 
     private fun <T> warte(sekunden: Long = 20, block: suspend CoroutineScope.() -> T): T? = runBlocking { withTimeoutOrNull(sekunden * 1000) { block() } }
 
-    // ---------------------------------------------------------------- Vorrang
+    // ---------------------------------------------------------------- priority
 
-    // Zwoelf Nebenabrufe laufen schon und haengen: Kurs und Chart kommen trotzdem durch, weil von den fuenf Plaetzen je Host nie mehr
-    // als drei von Nebenabrufen belegt sind.
+    // twelve secondary fetches are already running and hanging: price and chart still get through, because of the five slots per host never more
+    // than three are occupied by secondary fetches.
     @Test fun kursUndChartKommenVorHaengendenNebenabrufen() {
         val netz = FakeNetz().apply { nebenTor = CountDownLatch(1) }
         val (rep, api) = repo(netz)
         aufgeraeumt += { netz.nebenTor?.countDown() }
         runBlocking {
             val neben = (1..12).map { i -> async(Dispatchers.Default) { api.dividends("N$i") } }
-            // Warten, bis die Schleuse voll ist
+            // wait until the lock gate is full
             val t0 = System.currentTimeMillis()
             while (netz.nebenImFlug.get() < HostSchleuse.NEBEN && System.currentTimeMillis() - t0 < 5_000) Thread.sleep(5)
             assertEquals(HostSchleuse.NEBEN, netz.nebenImFlug.get())
@@ -161,7 +161,7 @@ class Fassung081SchnellerStandTest {
             assertNotNull("Kurs und Chart blieben hinter den Nebenabrufen stehen", ergebnis)
             assertNotNull(ergebnis!!.first)
             assertTrue(ergebnis.second.candles.isNotEmpty())
-            // Die Nebenabrufe haengen noch, nie mehr als drei zugleich
+            // the secondary fetches still hang, never more than three at once
             assertEquals(HostSchleuse.NEBEN, netz.nebenImFlug.get())
             assertTrue(api.schleuse.spitze("query1.finance.yahoo.com") <= HostSchleuse.NEBEN)
             netz.nebenTor!!.countDown()
@@ -169,7 +169,7 @@ class Fassung081SchnellerStandTest {
         }
     }
 
-    // Vorher-Zustand als Modell: ohne Schleuse belegen fuenf haengende Nebenabrufe alle Plaetze von OkHttp, der Kurs steht in der Warteschlange.
+    // previous state as a model: without the gate, five hanging secondary fetches occupy all OkHttp slots, the price waits in the queue.
     @Test fun ohneSchleuseStehtDerKursHinterNebenabrufen() {
         val netz = FakeNetz().apply { nebenTor = CountDownLatch(1) }
         val (rep, api) = repo(netz)
@@ -203,7 +203,7 @@ class Fassung081SchnellerStandTest {
                     }
                 }
             }.awaitAll()
-            // Mit Vorrang laufen alle zwanzig frei
+            // with priority all twenty run freely
             val frei = AtomicInteger()
             val tor = CountDownLatch(20)
             (1..20).map { async(Dispatchers.IO + AbrufVorrangMarke) { schleuse.durch("h") { frei.incrementAndGet(); tor.countDown(); tor.await(5, TimeUnit.SECONDS) } } }.awaitAll()
@@ -213,7 +213,7 @@ class Fassung081SchnellerStandTest {
         assertEquals(HostSchleuse.NEBEN, spitze.get())
     }
 
-    // ---------------------------------------------------------------- gleichzeitig statt nacheinander
+    // ---------------------------------------------------------------- concurrently instead of one after another
 
     @Test fun zweitnotizUndHauptreiheLaufenGleichzeitig() {
         val zeit = System.currentTimeMillis()
@@ -225,7 +225,7 @@ class Fassung081SchnellerStandTest {
         netz.haken = { s ->
             val pfad = s.substringBefore('?')
             if (s.contains("range=1d") && pfad.endsWith("/ZQA.F")) zweitGestartet.countDown()
-            // Die Hauptreihe (Tageschart) antwortet erst, wenn die Zweitnotiz schon unterwegs ist; nacheinander liefe das ins Leere
+            // the main series (day chart) answers only when the second listing is already under way; one after another that would lead nowhere
             if (s.contains("range=1d") && pfad.endsWith("/ZQA")) gleichzeitigErkannt.set(zweitGestartet.await(5, TimeUnit.SECONDS))
         }
         val (rep, _) = repo(netz, datei)
@@ -256,7 +256,7 @@ class Fassung081SchnellerStandTest {
         assertTrue("Mehr als drei Einzelabrufe zugleich", spitze.get() <= 3)
     }
 
-    // ---------------------------------------------------------------- nichts doppelt
+    // ---------------------------------------------------------------- nothing twice
 
     @Test fun kursBeimWiederoeffnenInnerhalbWenigerSekundenNurEinmal() {
         val netz = FakeNetz()
@@ -267,7 +267,7 @@ class Fassung081SchnellerStandTest {
         val zweiter = warte { rep.refreshOne("AAA", 5_000L) }
         assertNotNull(zweiter)
         assertEquals("Wiederoeffnen holte den Kurs noch einmal", sammelNach1, netz.protokoll.count { it.art == "kurs" && it.url.contains("AAA") })
-        // Ohne Altersgrenze (Order, Kursdatei) wird immer neu abgerufen
+        // without age limit (order, price file) it is always fetched anew
         assertNotNull(warte { rep.refreshOne("AAA") })
         assertEquals(sammelNach1 + 1, netz.protokoll.count { it.art == "kurs" && it.url.contains("AAA") })
     }
@@ -295,7 +295,7 @@ class Fassung081SchnellerStandTest {
             val g = GeteilteAbrufe<String, Int>(CoroutineScope(Job() + Dispatchers.Default))
             val tor = CountDownLatch(1)
             val a = async(Dispatchers.Default) { g.holen("k") { tor.await(5, TimeUnit.SECONDS); 7 } }
-            // Erst wenn der Abruf von a laeuft, startet b; sonst kann b unter Last zuerst kommen und seinen eigenen Abruf (8) starten
+            // only once the fetch of a is running does b start; otherwise under load b can come first and start its own fetch (8)
             while (g.gestartet < 1) Thread.sleep(5)
             val b = async(Dispatchers.Default) { g.holen("k") { 8 } }
             Thread.sleep(50)
@@ -303,15 +303,15 @@ class Fassung081SchnellerStandTest {
             tor.countDown()
             assertEquals(7, b.await())
             assertEquals(1, g.gestartet)
-            // Nach dem Ende gilt wieder ein neuer Abruf
+            // after the end a new fetch applies again
             assertEquals(9, g.holen("k") { 9 })
             assertEquals(2, g.gestartet)
         }
     }
 
-    // ---------------------------------------------------------------- Pausen je Quelle bleiben
+    // ---------------------------------------------------------------- pauses per source stay
 
-    // Antwortet die Quelle mit 429, bleibt sie still: der naechste Abruf erreicht das Netz nicht, auch nicht mit Vorrang.
+    // if the source answers with 429, it stays silent: the next fetch does not reach the network, not even with priority.
     @Test fun pauseNachSperreGiltAuchMitVorrang() {
         val netz = FakeNetz()
         val gesperrt = java.util.concurrent.atomic.AtomicBoolean(true)
@@ -328,9 +328,9 @@ class Fassung081SchnellerStandTest {
         }
     }
 
-    // ---------------------------------------------------------------- Zeitverlauf als Modell (nur Ausgabe)
+    // ---------------------------------------------------------------- timeline as a model (output only)
 
-    // Modell mit 120 ms je Antwort, zwoelf Nebenabrufen und Tageschart mit Zweitnotiz. Schreibt den Ablauf in die Ausgabe des Testlaufs.
+    // model with 120 ms per response, twelve secondary fetches and day layer with second listing. Writes the sequence to the output of the test run.
     @Test fun ablaufImModell() {
         val zeit = System.currentTimeMillis()
         val datei = File.createTempFile("zweit", ".json").also { it.writeText("""{"ZQB":{"z":"ZQB.F","t":$zeit}}""") }
@@ -353,7 +353,7 @@ class Fassung081SchnellerStandTest {
         }
     }
 
-    // ---------------------------------------------------------------- Texte
+    // ---------------------------------------------------------------- Texts
 
     @Test fun texteInBeidenSprachen() {
         assertEquals(SchnellerStandTexte.schluessel(true), SchnellerStandTexte.schluessel(false))

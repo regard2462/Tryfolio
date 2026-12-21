@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 
 const val ERSCHEINUNGSBILD = "erscheinungsbild"
 
-// Name des gewaehlten Designs, fuer die Zeile im Profil.
+// Name of the selected design, for the line in the profile.
 @Composable
 internal fun designName(a: Appearance): String = when (a) {
     Appearance.SYSTEM -> S.appearanceSystem
@@ -54,7 +54,7 @@ internal fun designName(a: Appearance): String = when (a) {
     Appearance.SEPIA -> S.appearanceSepia
 }
 
-// Design, Logos, Trennlinien, Chartfarbe und Kategorien bei Wichtigste als Wahlkarten mit Beispielbild; jede Wahl gilt sofort.
+// Design, logos, dividers, chart color and categories under Wichtigste (Top) as choice cards with a sample image; each choice applies immediately.
 @Composable
 fun ErscheinungsbildScreen(state: AppState, onBack: () -> Unit) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -78,7 +78,7 @@ fun ErscheinungsbildScreen(state: AppState, onBack: () -> Unit) {
                 onLinien = { state.setTrennlinien(it) }, onEntfernen = { state.setLogoHintergrundEntfernen(it) },
             )
             WahlGruppe(S.coloredChart, listOf(S.logosFarbig, S.esNeutral), if (settings.coloredChart) 0 else 1, { i -> scope.launch { state.settings.update { it.copy(coloredChart = i == 0) } } }) { i ->
-                // Dieselbe Regel wie im Theme: Kurve nach Richtung gefaerbt oder in der neutralen Linienfarbe
+                // Same rule as in the theme: curve colored by direction or in the neutral line color
                 KurvenVorschau(signal.copy(coloredLine = i == 0).lineFor(1.0))
             }
             WahlGruppe(S.esWichtigKategorie, listOf(S.logosFarbig, S.trennAus), if (settings.newsWichtigFarbig) 0 else 1, { state.newsWichtigFarbigSetzen(it == 0) }) { i ->
@@ -89,7 +89,7 @@ fun ErscheinungsbildScreen(state: AppState, onBack: () -> Unit) {
     }
 }
 
-// Karte eines Designs: Grund, zwei Textzeilen und eine kleine Kurve in Gruen und Rot. System teilt die Karte in Hell und Dunkel.
+// Card of a design: background, two lines of text and a small curve in green and red. System splits the card into light and dark.
 @Composable
 private fun DesignVorschau(a: Appearance) {
     Canvas(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(8.dp))) {
@@ -112,7 +112,7 @@ private fun DrawScope.designZeichnen(f: DesignFarben, x0: Float, breite: Float) 
     val balken = CornerRadius(2f * dp)
     drawRoundRect(f.text, Offset(x0 + rand, 8f * dp), Size(breite * 0.5f, 5f * dp), balken)
     drawRoundRect(f.text2, Offset(x0 + rand, 17f * dp), Size(breite * 0.32f, 4f * dp), balken)
-    // Flaeche der Karten mit der Kurve darauf
+    // Surface of the cards with the curve on it
     val karteX = x0 + 4f * dp
     val karteB = breite - 8f * dp
     drawRoundRect(f.flaeche, Offset(karteX, 25f * dp), Size(karteB, 15f * dp), CornerRadius(4f * dp))
@@ -134,7 +134,7 @@ private fun DrawScope.designZeichnen(f: DesignFarben, x0: Float, breite: Float) 
     drawPath(runter, f.down, style = strich)
 }
 
-// Kleine steigende Kurve in der gegebenen Linienfarbe.
+// Small rising curve in the given line color.
 @Composable
 private fun KurvenVorschau(farbe: Color) {
     Canvas(Modifier.fillMaxWidth().height(36.dp)) {
@@ -151,7 +151,7 @@ private fun KurvenVorschau(farbe: Color) {
     }
 }
 
-// Eine Schlagzeilenzeile mit oder ohne farbiges Kategorie-Etikett, wie unter News, Wichtigste.
+// A headline row with or without a colored category label, as under News, Wichtigste (Top).
 @Composable
 private fun SchlagzeileVorschau(mitEtikett: Boolean) {
     val kat = WichtigThemen.Kat.MAERKTE

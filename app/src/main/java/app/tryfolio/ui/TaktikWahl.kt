@@ -38,15 +38,15 @@ import app.tryfolio.market.Portfolioverlauf
 import app.tryfolio.market.Symbols
 import kotlinx.coroutines.delay
 
-// Wahl eines Werts fuer Signalwert, Ausweichwert und das Universum der Rotation (0.78): Suche der App mit
-// Vorschlaegen aus dem Katalog.
+// Choice of a security for signal security, fallback security and the universe of the rotation (0.78): the app's search with
+// suggestions from the catalog.
 
 internal fun taktikText(key: String, vararg w: String): String = TaktikTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Namen von Suchtreffern, die der Katalog nicht kennt, solange die App laeuft.
+// Names of search hits that the catalog does not know, as long as the app is running.
 private val gemerkteNamen = mutableStateMapOf<String, String>()
 
-// Namen der gehaltenen Werte, die der Katalog nicht kennt (NVD.DE steht als "NVIDIA Corporation" da, nicht als Kuerzel)
+// Names of the held securities that the catalog does not know (NVD.DE is shown as "NVIDIA Corporation", not as the ticker)
 internal fun merkeNamen(positionen: List<app.tryfolio.data.Position>) {
     positionen.forEach { p -> if (!p.isDerivative && p.name.isNotBlank() && Symbols.find(p.symbol) == null) gemerkteNamen.putIfAbsent(p.symbol, p.name) }
 }
@@ -56,11 +56,11 @@ internal fun wertName(symbol: String): String =
         ?: Catalog.get().etfs.firstOrNull { it.s == symbol }?.n
         ?: app.tryfolio.engine.Runde2Logik.bekannterEtf(symbol)?.second ?: symbol
 
-// Vorschlaege fuer den Signalwert: die Indizes der Suche und die ungehebelten ETFs der Vergleichsliste.
+// Suggestions for the signal security: the indices of the search and the unleveraged ETFs of the comparison list.
 private val SIGNAL_VORSCHLAEGE: List<String> by lazy { (Symbols.indices.map { it.symbol } + Portfolioverlauf.MASSSTAEBE.take(5).map { it.symbol }).distinct() }
 
-// Blatt mit Suchfeld. Ohne Eingabe stehen die Wahl „ohne“ (etwa Bargeld) und die Vorschlaege da, sonst die Treffer aus
-// Katalog und Suche. alleArten: auch Indizes, Rohstoffe und Waehrungen (fuer den Signalwert), sonst nur Handelbares.
+// Sheet with search field. Without input the choice „ohne“ (for instance cash) and the suggestions are shown, otherwise the hits from
+// catalog and search. alleArten: also indices, commodities and currencies (for the signal security), otherwise only tradable ones.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WertWahlBlatt(
@@ -114,14 +114,14 @@ internal fun WertWahlBlatt(
     }
 }
 
-// Einstellung im Strategietest, eingeklappt: Signalwert und Ausweichwert. Ohne Wahl rechnet der Test wie zuvor.
+// Setting in the strategy test, collapsed: signal security and fallback security. Without a choice the test computes as before.
 @Composable
 internal fun TaktikEinstellung(
     state: AppState, symbol: String, signal: String?, ausweich: String?, offen: SnapshotStateMap<String, Boolean>,
     onSignal: (String?) -> Unit, onAusweich: (String?) -> Unit,
 ) {
     val auf = offen["taktik"] == true
-    // 1 = Signalwert, 2 = Ausweichwert
+    // 1 = signal security, 2 = fallback security
     var wahl by remember { mutableStateOf(0) }
     val signalName = signal?.let { wertName(it) } ?: taktikText("tk.gleich")
     val ausweichName = ausweich?.let { wertName(it) } ?: taktikText("tk.bargeld")
@@ -143,7 +143,7 @@ internal fun TaktikEinstellung(
     }
 }
 
-// Kopf einer eingeklappten Einstellung: Bezeichnung, darunter die Zusammenfassung, rechts der Pfeil.
+// Header of a collapsed setting: label, below it the summary, the arrow on the right.
 @Composable
 internal fun EinklappKopf(titel: String, kurz: String, auf: Boolean, onClick: () -> Unit) {
     Row(

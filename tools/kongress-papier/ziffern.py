@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Ziffernvergleich fuer gedruckte Daten im Format MM/DD/YY, die die Windows-OCR nicht sicher liest (fette, unscharfe
-Scans). Die Ziffern der Druckschrift sind gleich breit, die Schraegstriche schmaler: Die sechs Ziffern stehen daher an
-festen Anteilen der Schriftbreite. Aus den sicher gelesenen Zellen derselben Meldung entstehen Vorlagen je Ziffer;
-eine unsichere Zelle wird Stelle fuer Stelle mit den Vorlagen verglichen. Angenommen wird ein Datum nur, wenn jede
-Stelle eindeutig ist (Korrelation ab 0,85, Abstand zur zweitbesten Ziffer ab 0,06) und das Datum im Zeitfenster liegt.
-Wird von lesen.py eingebunden."""
+"""Digit comparison for printed dates in the format MM/DD/YY that the Windows OCR does not read reliably (bold, blurry
+scans). The digits of the print font are equally wide, the slashes narrower: the six digits therefore sit at
+fixed shares of the writing width. From the reliably read cells of the same filing, templates per digit are built;
+an uncertain cell is compared with the templates position by position. A date is only accepted if every
+position is unambiguous (correlation 0.85 or more, distance to the second best digit 0.06 or more) and the date lies in the time window.
+Is included by lesen.py."""
 import collections
 import datetime
 import re
@@ -12,7 +12,7 @@ import re
 import numpy as np
 from PIL import Image
 
-# Anteile der Schriftbreite: Ziffer 0,507 em, Schraegstrich 0,39 em (MM/DD/YY)
+# Shares of the writing width: digit 0.507 em, slash 0.39 em (MM/DD/YY)
 _B = [0.507, 0.507, 0.39, 0.507, 0.507, 0.39, 0.507, 0.507]
 _S = np.concatenate(([0.0], np.cumsum(_B))) / sum(_B)
 STELLEN = (0, 1, 3, 4, 6, 7)
@@ -21,8 +21,8 @@ MUSTER = re.compile(r"^\d\d/\d\d/\d\d$")
 
 
 def schrift(t, schwelle=150):
-    """Graubild auf die Schriftzeile zugeschnitten oder None. Linienreste (flache oder schmale lange Teile) und
-    abseits liegende Flecken fallen weg; es bleibt die Textzeile mit der meisten Tinte."""
+    """Grayscale image cropped to the writing line or None. Line remnants (flat or narrow long parts) and
+    outlying specks are dropped; what remains is the text line with the most ink."""
     from scipy import ndimage
     m = t < schwelle
     lab, k = ndimage.label(m, structure=np.ones((3, 3), bool))
@@ -40,16 +40,16 @@ def schrift(t, schwelle=150):
         return None
     hoehen = sorted(x[1] - x[0] for x in teile)
     hm = hoehen[len(hoehen) // 2]
-    # schmale, sehr hohe Teile sind senkrechte Linienreste
+    # narrow, very tall parts are vertical line remnants
     teile = [x for x in teile if not (x[3] - x[2] <= 3 and x[1] - x[0] > 1.6 * hm)]
     if not teile:
         return None
-    # Textzeile: Teile, deren Mitte nahe der tintengewichteten Mitte liegt
+    # Text line: parts whose center is close to the ink-weighted center
     mitte = sum((x[0] + x[1]) / 2 * x[4] for x in teile) / sum(x[4] for x in teile)
     teile = [x for x in teile if abs((x[0] + x[1]) / 2 - mitte) <= 0.6 * hm]
     if not teile:
         return None
-    # abseits liegende Teile (Abstand ueber zwei Zeichenhoehen) weglassen, groesste Gruppe behalten
+    # omit outlying parts (distance over two character heights), keep the largest group
     teile.sort(key=lambda x: x[2])
     gruppen = [[teile[0]]]
     for x in teile[1:]:
@@ -75,7 +75,7 @@ def _vektor(t):
 
 
 def stellen(t, verschiebung=0):
-    """Sechs Ziffernbilder (normiert) einer zugeschnittenen Datumszelle, Stellen um verschiebung Pixel versetzt."""
+    """Six digit images (normalized) of a cropped date cell, positions offset by verschiebung pixels."""
     h, w = t.shape
     aus = []
     for k in STELLEN:
@@ -94,7 +94,7 @@ class Ziffernleser:
         self.seitenverhaeltnis = []
 
     def lernen(self, t, iso):
-        """Sicher gelesene Zelle (zugeschnittenes Graubild) mit Datum ISO als Vorlage aufnehmen."""
+        """Take a reliably read cell (cropped grayscale image) with date ISO as a template."""
         if t is None:
             return
         d = datetime.date.fromisoformat(iso)
@@ -120,8 +120,8 @@ class Ziffernleser:
             self.verhaeltnis = None
 
     def lesen(self, t, von, bis, min_korr=0.85, min_abstand=0.06):
-        """Datum ISO oder None, dazu die schwaechste Stelle (Korrelation, Abstand). Jede Stelle darf sich um bis zu
-        drei Pixel verschieben (die Schrift ist nicht ganz gleichmaessig)."""
+        """Date ISO or None, plus the weakest position (correlation, distance). Each position may shift by up to
+        three pixels (the writing is not entirely uniform)."""
         if t is None or not self.mittel or not self.verhaeltnis:
             return None, None
         if abs(t.shape[1] / t.shape[0] - self.verhaeltnis) > 0.15 * self.verhaeltnis:

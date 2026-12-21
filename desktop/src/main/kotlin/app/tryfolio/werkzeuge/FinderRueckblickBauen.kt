@@ -24,18 +24,18 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// Rueckblick-Test des Aktienfinders (Werkzeug, nicht Teil der App): bewertet an jedem Monatsende seit 2012 die
-// damaligen Mitglieder des S&P 500 mit der echten Engine, nur mit Daten, die damals bekannt waren, und misst die
-// spaetere Rendite (FinderRueckblickMessung). Ausgeschiedene Werte zaehlen mit, solange Yahoo Kurse zu ihnen hat; je
-// Stichtag haelt die Datei fest, wie viele der damaligen Mitglieder gemessen wurden. Schreibt nur Kennzahlen nach
-// assets/indikatoren/finder_rueckblick.json und Tabellen fuer den Bericht.
-// Aufruf: gradlew :desktop:finderRueckblick [-Pfacts=<companyfacts.zip>] [-Pbericht=<Datei>]
-// Quellen: Mitglieder je Tag aus assets/indizes/sp500_mitglieder.json (fja05680/sp500, MIT, gebaut mit
-// tools/indizes/sp500_mitglieder.py), Yahoo (Kurse, Splits, Analystenurteile, Jahreswerte der letzten vier Jahre) und
-// Wikipedia (heutige Mitglieder mit CIK, Namen und Aenderungen als Gegenprobe bei Umbenennungen, CC BY-SA). Bei der SEC
-// ruft das Werkzeug nichts ab: Abschluesse von dort nur aus einer lokal liegenden companyfacts.zip. Alle Antworten
-// liegen im Zwischenspeicher unter werkzeugdaten/rueckblick, ein zweiter Lauf fragt nichts neu, jedes Kuerzel wird
-// hoechstens einmal abgerufen. Zwischen den Abrufen wartet es.
+// Look-back test of the stock finder (tool, not part of the app): at every month end since 2012 it rates the
+// members of the S&P 500 at that time with the real engine, only with data that was known then, and measures the
+// later return (FinderRueckblickMessung). Stocks that dropped out count as long as Yahoo has prices for them; for each
+// reference date the file records how many of the members at that time were measured. Writes only metrics to
+// assets/indikatoren/finder_rueckblick.json and tables for the report.
+// Invocation: gradlew :desktop:finderRueckblick [-Pfacts=<companyfacts.zip>] [-Pbericht=<file>]
+// Sources: members per day from assets/indizes/sp500_mitglieder.json (fja05680/sp500, MIT, built with
+// tools/indizes/sp500_mitglieder.py), Yahoo (prices, splits, analyst verdicts, annual values of the last four years) and
+// Wikipedia (today's members with CIK, names and changes as a cross-check for renamings, CC BY-SA). The tool fetches
+// nothing from the SEC: financial statements from there only from a locally stored companyfacts.zip. All responses
+// are cached under werkzeugdaten/rueckblick, a second run requests nothing anew, every ticker is fetched
+// at most once. It waits between fetches.
 
 internal const val Q1 = "https://query1.finance.yahoo.com"
 internal const val PAUSE_MS = 600L
@@ -55,19 +55,19 @@ fun main(args: Array<String>) {
     val secDatei = args.getOrNull(4)?.let { File(it) }
     val liste = FinderRueckblick.mitgliederLesen(File(args.getOrNull(5) ?: error("Mitgliederliste fehlt")).readText())
         ?: error("Mitgliederliste unlesbar")
-    // Universum: leer fuer den S&P 500, sonst der Name der Mitgliederliste (ndx100). Fuer andere Indizes entfaellt die
-    // Gegenprobe mit Wikipedia; Namen kommen dann aus dem Katalog.
+    // Universe: empty for the S&P 500, otherwise the name of the member list (ndx100). For other indices the
+    // cross-check with Wikipedia is omitted; names then come from the catalogue.
     val universum = args.getOrNull(6).orEmpty()
     val ordner = File(System.getProperty("tryfolio.daten") ?: "build/werkzeugdaten", "rueckblick").apply { mkdirs() }
     val api = MarketApi()
 
-    // Katalog: Name und Branche der heutigen US-Werte
+    // Catalogue: name and sector of today's US stocks
     val kat = Json.parseToJsonElement(katalog.readText()).jsonObject["aktien"]!!.jsonArray.map { it.jsonObject }
         .filter { it["c"]?.jsonPrimitive?.content == "US" }
         .associate { o -> o["s"]!!.jsonPrimitive.content to (o["n"]!!.jsonPrimitive.content to o["i"]!!.jsonPrimitive.content) }
 
     runBlocking {
-        // Wikipedia: heutige Mitglieder und Aenderungen
+        // Wikipedia: today's members and changes
         suspend fun wiki(titel: String, datei: String): String {
             val f = File(ordner, "wiki/$datei")
             if (f.isFile && f.length() > 10_000) return f.readText()
@@ -82,24 +82,24 @@ fun main(args: Array<String>) {
         val (aenderungen, frueher) =
             if (universum.isEmpty()) lesenAenderungen(wiki("Historical_components_of_the_S%26P_500", "historie.html")) else Pair(emptyList<FinderRueckblick.Aenderung>(), emptyMap<String, String>())
         System.err.println("Wikipedia: ${heute.size} Mitglieder, ${aenderungen.size} Aenderungen")
-        // Kuerzel bei Yahoo je Abschnitt der Mitgliederliste (Umbenennungen aufgeloest)
+        // Tickers at Yahoo per section of the member list (renamings resolved)
         val yahoo = FinderRueckblick.yahooJeAbschnitt(liste, aenderungen)
         System.err.println("Mitgliederliste ${liste.stand}: ${liste.abschnitte.size} Abschnitte, ${yahoo.count { (a, y) -> y != FinderRueckblick.yahooKuerzel(a.kuerzel) }} unter neuerem Kuerzel")
 
-        // Vergleiche
+        // Comparisons
         val spx = kurse(api, ordner, SPX)
         val msci = kurse(api, ordner, MSCI)
         val letzterTag = FinderRueckblick.tag(spx.last().t)
-        // Stichtage: letzter Handelstag jedes Monats, solange zwoelf Monate danach verstrichen sind
+        // Reference dates: last trading day of each month, as long as twelve months have passed after it
         val stichtage = spx.map { FinderRueckblick.tag(it.t) }.filter { it >= LocalDate.parse(START).toEpochDay() }
             .groupBy { LocalDate.ofEpochDay(it).withDayOfMonth(1) }.values.map { it.max() }.sorted()
             .filter { LocalDate.ofEpochDay(it).plusMonths(12).toEpochDay() <= letzterTag && FinderRueckblick.kursZum(msci, it) != null }
-        // Je Abschnitt der erste Stichtag, an dem er im Index war; Abschnitte ohne Stichtag bleiben aussen vor
+        // Per section the first reference date on which it was in the index; sections without a reference date are left out
         val ersterStichtag = liste.abschnitte.mapNotNull { a -> stichtage.firstOrNull { a.imIndex(it) }?.let { a to it } }.toMap()
         val alle = ersterStichtag.keys.map { yahoo.getValue(it) }.toSortedSet()
         System.err.println("${stichtage.size} Stichtage, ${ersterStichtag.size} Abschnitte mit ${alle.size} Kuerzeln waren in der Zeit Mitglied")
 
-        // Je Wert: Kurse, Splits, Urteile, Jahreswerte von Yahoo (nur, wenn Kurse zu einem Abschnitt passen)
+        // Per stock: prices, splits, verdicts, annual values from Yahoo (only if prices match a section)
         val namen = heute.associateBy { it.symbol }
         val eingaben = HashMap<String, FinderRueckblick.Eingaben>()
         val kurseJe = HashMap<String, List<Candle>>()
@@ -109,7 +109,7 @@ fun main(args: Array<String>) {
             val k = kurse(api, ordner, s)
             if (k.size < 60) { ohneKurse++; continue }
             kurseJe[s] = k
-            // Kuerzel, das heute eine andere Firma traegt: Kurse beginnen erst nach dem ersten Stichtag jedes Abschnitts
+            // Ticker that belongs to a different company today: prices only start after the first reference date of every section
             if (ersterStichtag.none { (a, e) -> yahoo[a] == s && FinderRueckblick.kurseFuer(k, e) }) { umbenannt++; continue }
             val sp = splits(api, ordner, s)
             val ur = urteile(api, ordner, s)
@@ -121,7 +121,7 @@ fun main(args: Array<String>) {
         }
         System.err.println("Mit Kursen: ${eingaben.size}, ohne Kurse bei Yahoo: $ohneKurse, Kuerzel heute anders belegt: $umbenannt")
 
-        // Abschluesse der SEC aus der lokalen companyfacts.zip, wenn vorhanden (ersetzen die Jahreswerte von Yahoo)
+        // SEC financial statements from the local companyfacts.zip, if present (they replace Yahoo's annual values)
         var mitFakten = false
         if (fakten != null) {
             val cik = HashMap<Long, String>()
@@ -146,14 +146,14 @@ fun main(args: Array<String>) {
             System.err.println("companyfacts: ${gelesen.size} Werte mit Abschluessen")
         }
 
-        // Bewerten je Stichtag mit der echten Engine, nebenlaeufig
+        // Rate per reference date with the real engine, concurrently
         val gewichte = FinderRueckblick.testGewichte()
         val horizonte = listOf(FinderRueckblickMessung.MONAT) + FinderRueckblickMessung.HORIZONTE + FinderRueckblickMessung.HALTEN + FinderRueckblick.BIS_HEUTE
-        // Rendite zum Horizont oder, bei BIS_HEUTE, vom Stichtag bis zum letzten Kurstag
+        // Return to the horizon or, for BIS_HEUTE, from the reference date to the last price day
         fun rend(k: List<Candle>, t: Long, h: Int) =
             if (h == FinderRueckblick.BIS_HEUTE) FinderRueckblick.renditeBis(k, t, letzterTag)
             else FinderRueckblick.rendite(k, t, h, letzterTag)
-        // Ein Abschnitt ist messbar, wenn die Kurse unter seinem Yahoo-Kuerzel zur Firma von damals passen
+        // A section is measurable if the prices under its Yahoo ticker belong to the company of that time
         val messbar = { a: FinderRueckblick.Abschnitt ->
             val s = yahoo.getValue(a)
             val e = ersterStichtag[a]
@@ -175,7 +175,7 @@ fun main(args: Array<String>) {
         val datei = FinderRueckblickMessung.zusammenfassen(ergebnis, gewichte, LocalDate.now().toString(), mitFakten, letzterTag, liste.stand, universum,
             spxTaeglich = spx.map { FinderRueckblick.tag(it.t) to it.close })
         ziel.parentFile?.mkdirs()
-        // Die Werte von MSCI World und S&P 500 (HaltenHeute, JahrWert, Krise) sind nicht serialisiert: die App rechnet sie aus den Kursreihen
+        // The values of MSCI World and S&P 500 (HaltenHeute, JahrWert, Krise) are not serialised: the app computes them from the price series
         ziel.writeText(FinderRueckblickMessung.schreiben(datei) + "\n")
         val umbenennungen = ersterStichtag.keys.sortedBy { it.ab }.mapNotNull { a ->
             yahoo.getValue(a).takeIf { it != FinderRueckblick.yahooKuerzel(a.kuerzel) }?.let { "${a.kuerzel} (${FinderRueckblick.datum(a.ab)} bis ${a.bis?.let { b -> FinderRueckblick.datum(b) }}) als $it" }
@@ -186,7 +186,7 @@ fun main(args: Array<String>) {
     }
 }
 
-// Heutige Mitglieder aus der Tabelle „constituents“: Kuerzel, Name, Aufnahmetag, CIK; Branche aus dem Katalog.
+// Today's members from the table „constituents“: ticker, name, date added, CIK; sector from the catalogue.
 internal fun lesenMitglieder(html: String, kat: Map<String, Pair<String, String>>): List<Mitglied> {
     val tabelle = Jsoup.parse(html).getElementById("constituents") ?: error("Tabelle der Mitglieder fehlt")
     return tabelle.select("tr").mapNotNull { tr ->
@@ -197,8 +197,8 @@ internal fun lesenMitglieder(html: String, kat: Map<String, Pair<String, String>
     }
 }
 
-// Aenderungen aus der Tabelle „changes“: Datum, aufgenommen (Kuerzel, Name), entfernt (Kuerzel, Name), Grund.
-// Dazu die Namen je Kuerzel (fuer die Zuordnung der SEC-Abschluesse frueherer Mitglieder).
+// Changes from the table „changes“: date, added (ticker, name), removed (ticker, name), reason.
+// Plus the names per ticker (for matching the SEC financial statements of former members).
 internal fun lesenAenderungen(html: String): Pair<List<FinderRueckblick.Aenderung>, Map<String, String>> {
     val tabelle = Jsoup.parse(html).getElementById("changes") ?: error("Tabelle der Aenderungen fehlt")
     val aus = ArrayList<FinderRueckblick.Aenderung>()
@@ -208,7 +208,7 @@ internal fun lesenAenderungen(html: String): Pair<List<FinderRueckblick.Aenderun
         val z = tr.select("td").map { it.text().trim() }
         if (z.size < 4) continue
         val tag = runCatching { LocalDate.parse(z[0], DATUM_EN).toEpochDay() }.getOrNull()
-        // Zeilen ohne eigenes Datum (zusammengefasste Zelle) gehoeren zum Datum davor
+        // Rows without their own date (merged cell) belong to the date before
         val zellen = if (tag != null) z.drop(1) else z
         val t = tag ?: letzter ?: continue
         letzter = t
@@ -221,20 +221,20 @@ internal fun lesenAenderungen(html: String): Pair<List<FinderRueckblick.Aenderun
     return aus to namen
 }
 
-// Antwortet die Quelle mit 403 oder 429, bricht der Lauf ab (bereits Gespeichertes bleibt im Zwischenspeicher).
+// If the source answers with 403 or 429, the run aborts (what is already stored stays in the cache).
 internal fun abbruchBeiSperre(code: Int) {
     if (code == 403 || code == 429) error("Quelle antwortet mit $code, Abbruch ohne Wiederholung")
 }
 
 internal fun dateiname(s: String): String = s.replace(Regex("[^A-Za-z0-9._-]"), "_")
 
-// Tageskurse (Zeit in ms und Schlusskurs), zwischengespeichert. Leere Datei: Yahoo hat keine Kurse.
+// Daily prices (time in ms and closing price), cached. Empty file: Yahoo has no prices.
 internal suspend fun kurse(api: MarketApi, ordner: File, s: String): List<Candle> {
     val f = File(ordner, "kurse/${dateiname(s)}.csv")
     if (!f.isFile) {
         val k = runCatching { api.candlesBetween(s, 0L, System.currentTimeMillis() / 1000).candles }.getOrDefault(emptyList())
         delay(PAUSE_MS)
-        // Ohne Kerzen einmal nachsehen, ob die Quelle sperrt (403, 429): dann Abbruch, nichts speichern, nicht wiederholen
+        // Without candles check once whether the source is blocking (403, 429): then abort, save nothing, do not retry
         if (k.isEmpty()) {
             val a = api.anfrage("$Q1/v8/finance/chart/${java.net.URLEncoder.encode(s, "UTF-8")}?interval=1mo&range=1mo")
             delay(PAUSE_MS)
@@ -251,7 +251,7 @@ internal suspend fun kurse(api: MarketApi, ordner: File, s: String): List<Candle
     }.sortedBy { it.t }
 }
 
-// Splits der ganzen Geschichte aus dem Chart-Endpunkt (Monatskerzen halten die Antwort klein).
+// Splits of the whole history from the chart endpoint (monthly candles keep the response small).
 internal suspend fun splits(api: MarketApi, ordner: File, s: String): List<Splits.Split> {
     val f = File(ordner, "splits/${dateiname(s)}.csv")
     if (!f.isFile) {
@@ -280,7 +280,7 @@ internal suspend fun splits(api: MarketApi, ordner: File, s: String): List<Split
     }.sortedBy { it.t }
 }
 
-// Hoch- und Abstufungen (upgradeDowngradeHistory), aufsteigend nach Zeit. Ohne Antwort nichts gespeichert.
+// Upgrades and downgrades (upgradeDowngradeHistory), ascending by time. Without a response nothing is saved.
 internal suspend fun urteile(api: MarketApi, ordner: File, s: String): List<Analystenbilanz.Urteil> {
     val f = File(ordner, "analysten/${dateiname(s)}.tsv")
     if (!f.isFile) {
@@ -299,7 +299,7 @@ internal suspend fun urteile(api: MarketApi, ordner: File, s: String): List<Anal
     }.sortedBy { it.zeit }
 }
 
-// Jahreswerte von Yahoo (ws/fundamentals-timeseries), Rohtext zwischengespeichert.
+// Annual values from Yahoo (ws/fundamentals-timeseries), raw text cached.
 internal suspend fun yahooAbschluesse(api: MarketApi, ordner: File, s: String): List<FinderRueckblick.Abschluss> {
     val f = File(ordner, "yahoo/${dateiname(s)}.json")
     if (!f.isFile) {
@@ -316,7 +316,7 @@ private fun p(x: Double, stellen: Int = 1): String = String.format(Locale.GERMAN
 private fun q(x: Double, stellen: Int = 0): String = String.format(Locale.GERMAN, "%.${stellen}f %%", x * 100)
 private fun z(x: Double, stellen: Int = 3): String = String.format(Locale.GERMAN, "%.${stellen}f", x)
 
-// Tabellen fuer den Bericht (Markdown).
+// Tables for the report (Markdown).
 private fun tabellen(
     d: FinderRueckblickMessung.Datei, st: List<FinderRueckblickMessung.Stichtag>, eingaben: Map<String, FinderRueckblick.Eingaben>,
     ohneKurse: Int, umbenannt: Int, alle: Int, umbenennungen: List<String>,
@@ -369,7 +369,7 @@ private fun tabellen(
         appendLine("Umschlag je Monat ${q(s.umschlag)}, Kosten pro Jahr ${q(s.kostenJahr, 2)}; groesster Rueckstand gegen MSCI World ${p(-s.rueckstand)} (${s.rueckstandVon} bis ${s.rueckstandBis}); groesster Verlust der Top 20 ${p(-s.tiefstand)}")
         appendLine()
     }
-    // Andere Gewichte zum Vergleich (im Nachhinein gewaehlt, deshalb nur als Einordnung)
+    // Other weights for comparison (chosen in hindsight, therefore only for context)
     val standard = FinderRueckblick.testGewichte()
     val varianten = listOf(
         "Standard" to standard,
@@ -394,7 +394,7 @@ private fun tabellen(
         appendLine("| $name | ${a6?.let { p(it.mehr) }} | ${a12?.let { p(it.mehr) }} | ${a6?.let { z(it.ic) }} | ${p6?.let { p(it.mehr) }} | ${p12?.let { p(it.mehr) }} | ${p6?.let { z(it.ic) }} | ${n6?.let { p(it.mehr) }} | ${n6?.let { z(it.ic) }} |")
     }
     appendLine()
-    // Anteil der damaligen Mitglieder, die gemessen wurden, je Jahr und der schwaechste Stichtag (Survivorship)
+    // Share of the members at that time that were measured, per year and the weakest reference date (survivorship)
     appendLine("### Abdeckung (gemessen je Stichtag, Mitgliederliste Stand ${d.mitgliederStand})")
     appendLine("Schnitt ${d.abdeckungSchnitt()?.let { q(it, 1) }}; je Jahr: " + d.abdeckungJeJahr().joinToString(", ") { (j, a) -> "$j: ${q(a)}" })
     d.abdeckung.minByOrNull { it.anteil }?.let { appendLine("Niedrigste: ${it.tag} ${it.gemessen} von ${it.mitglieder} (${q(it.anteil, 1)})") }

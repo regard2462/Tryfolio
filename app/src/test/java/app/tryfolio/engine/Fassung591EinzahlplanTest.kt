@@ -9,7 +9,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Fassung 5.91: monatliche virtuelle Einzahlung (Monatswechsel, Nachholen verpasster Monate, Pause).
+// Version 5.91: monthly virtual deposit (change of month, catching up missed months, pause).
 class Fassung591EinzahlplanTest {
 
     private fun ms(j: Int, m: Int, t: Int, h: Int = 12): Long = LocalDate.of(j, m, t).atTime(h, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -19,7 +19,7 @@ class Fassung591EinzahlplanTest {
     private fun einzahlungen(a: Account) = a.transactions.filter { it.type == TxType.DEPOSIT && it.via == "PLAN" }
 
     @Test fun ersterTermin() {
-        // Angelegt vor dem Tag: noch in diesem Monat
+        // Created before the day: still in this month
         var a = konto(200.0, 15, ms(2026, 10, 5))
         a = Einzahlplaene.ausfuehren(a, ms(2026, 10, 14))
         assertTrue(einzahlungen(a).isEmpty())
@@ -28,11 +28,11 @@ class Fassung591EinzahlplanTest {
         assertEquals(200.0, a.cash, 1e-9)
         assertEquals(200.0, a.deposited, 1e-9)
         assertEquals("DEPOSIT", einzahlungen(a)[0].tag)
-        // Am selben Tag und im selben Monat nicht noch einmal
+        // Not again on the same day and in the same month
         a = Einzahlplaene.ausfuehren(a, ms(2026, 10, 15, 18))
         a = Einzahlplaene.ausfuehren(a, ms(2026, 10, 31))
         assertEquals(1, einzahlungen(a).size)
-        // Angelegt am Tag selbst oder danach: erst naechsten Monat
+        // Created on the day itself or after: only next month
         var b = konto(50.0, 15, ms(2026, 10, 15))
         b = Einzahlplaene.ausfuehren(b, ms(2026, 10, 20))
         assertTrue(einzahlungen(b).isEmpty())
@@ -43,7 +43,7 @@ class Fassung591EinzahlplanTest {
         var a = konto(100.0, 1, ms(2026, 11, 20))
         a = Einzahlplaene.ausfuehren(a, ms(2026, 11, 30))
         assertTrue(einzahlungen(a).isEmpty())
-        // Jahreswechsel
+        // Turn of the year
         a = Einzahlplaene.ausfuehren(a, ms(2026, 12, 1, 0))
         a = Einzahlplaene.ausfuehren(a, ms(2027, 1, 1, 0))
         assertEquals(2, einzahlungen(a).size)
@@ -53,7 +53,7 @@ class Fassung591EinzahlplanTest {
     }
 
     @Test fun kurzeMonate() {
-        // Tag 31: im Februar am 28.
+        // Day 31: in February on the 28th.
         var a = konto(10.0, 31, ms(2027, 1, 31, 18))
         a = Einzahlplaene.ausfuehren(a, ms(2027, 2, 27))
         assertTrue(einzahlungen(a).isEmpty())
@@ -63,19 +63,19 @@ class Fassung591EinzahlplanTest {
 
     @Test fun verpassteMonateEinmalNachholen() {
         var a = konto(100.0, 10, ms(2026, 6, 1))
-        // App lange nicht offen: Juni, Juli, August und September je einmal
+        // App not opened for a long time: June, July, August and September once each
         a = Einzahlplaene.ausfuehren(a, ms(2026, 9, 12))
         assertEquals(4, einzahlungen(a).size)
         assertEquals(400.0, a.cash, 1e-9)
-        // Weitere Takte buchen nichts doppelt
+        // Further ticks book nothing twice
         repeat(5) { a = Einzahlplaene.ausfuehren(a, ms(2026, 9, 20)) }
         assertEquals(4, einzahlungen(a).size)
-        // Vor dem Tag im Oktober noch nichts, danach genau einer
+        // Before the day in October nothing yet, afterwards exactly one
         a = Einzahlplaene.ausfuehren(a, ms(2026, 10, 9))
         assertEquals(4, einzahlungen(a).size)
         a = Einzahlplaene.ausfuehren(a, ms(2026, 10, 10))
         assertEquals(5, einzahlungen(a).size)
-        // Sehr lange Pause: hoechstens MAX_NACHHOLEN Monate
+        // Very long pause: at most MAX_NACHHOLEN months
         var b = konto(1.0, 1, ms(2020, 1, 15))
         b = Einzahlplaene.ausfuehren(b, ms(2026, 1, 15))
         assertEquals(Einzahlplaene.MAX_NACHHOLEN, einzahlungen(b).size)
@@ -88,14 +88,14 @@ class Fassung591EinzahlplanTest {
         a = a.copy(einzahlplan = a.einzahlplan!!.copy(pausiert = true))
         a = Einzahlplaene.ausfuehren(a, ms(2026, 9, 6))
         assertEquals(1, einzahlungen(a).size)
-        // Fortsetzen am 6. September: Pausenmonate entfallen, naechste Buchung im Oktober
+        // Resume on 6 September: paused months are dropped, next booking in October
         a = a.copy(einzahlplan = Einzahlplaene.fortsetzen(a.einzahlplan!!, ms(2026, 9, 6)))
         a = Einzahlplaene.ausfuehren(a, ms(2026, 9, 7))
         assertEquals(1, einzahlungen(a).size)
         a = Einzahlplaene.ausfuehren(a, ms(2026, 10, 5))
         assertEquals(2, einzahlungen(a).size)
         assertEquals(0L, Einzahlplaene.naechste(a.einzahlplan!!.copy(pausiert = true), ms(2026, 10, 5)))
-        // Ohne Plan bleibt das Konto, wie es ist
+        // Without a plan the account stays as it is
         val leer = Account()
         assertNull(leer.einzahlplan)
         assertTrue(Einzahlplaene.ausfuehren(leer, ms(2026, 10, 5)) === leer)

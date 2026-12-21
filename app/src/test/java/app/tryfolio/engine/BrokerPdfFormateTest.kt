@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.84: Regressionstests fuer die festen Layouts der PDF-Abrechnungen. Alle Texte sind selbst geschrieben und kurz,
-// sie bilden nur die Form der Abrechnungen nach (Zeilen wie die Textextraktion sie liefert).
+// 0.84: regression tests for the fixed layouts of the PDF statements. All texts are self-written and short,
+// they only mimic the form of the statements (lines as the text extraction delivers them).
 class BrokerPdfFormateTest {
 
     private fun lies(vararg zeilen: String) = BrokerPdfImport.parseText(zeilen.joinToString("\n"))
@@ -54,7 +54,7 @@ class BrokerPdfFormateTest {
 
     @Test
     fun tradeRepublicSparplanMitPunktAlsKomma() {
-        // Englische Zahlenschreibweise (1,234.56) bei englischen oder neueren Belegen
+        // English number notation (1,234.56) for English or newer receipts
         val a = lies(
             "TRADE REPUBLIC BANK GMBH", "SECURITIES SETTLEMENT SAVINGS PLAN", "OVERVIEW",
             "Savings plan execution on 02.06.2024 on the Lang & Schwarz Exchange.",
@@ -81,7 +81,7 @@ class BrokerPdfFormateTest {
 
     @Test
     fun tradeRepublicLeerePositionenOderZweiPapiereLiefernNichts() {
-        // Zwei Positionsblocke in einer Datei: nicht eindeutig
+        // Two position blocks in one file: not unambiguous
         val zwei = arrayOf(
             *trKopf, "Market-Order Kauf am 12.03.2024, um 10:15 Uhr.", "POSITION ANZAHL KURS BETRAG",
             "A AG 1 Stk. 10,00 EUR 10,00 EUR", "ISIN: DE0001234567", "GESAMT 10,00 EUR",
@@ -301,7 +301,7 @@ class BrokerPdfFormateTest {
     fun dabGebuehrImKurswertEnthalten() {
         val a = lies("DAB Bank", *gattungKauf)!!
         assertEquals(Broker.DAB, a.broker)
-        // Betrag zu Lasten gleich Kurswert: die Gebuehr steckt schon darin
+        // Amount debited equals market value: the fee is already included
         assertEquals(55.05, a.brutto!!, 1e-9)
         assertEquals(4.95, a.gebuehr, 1e-9)
     }
@@ -311,7 +311,7 @@ class BrokerPdfFormateTest {
         assertEquals(Broker.ONVISTA, lies("onvista bank", *gattungKauf)!!.broker)
         assertEquals(Broker.SBROKER, lies("S Broker AG & Co. KG", *gattungKauf)!!.broker)
         assertEquals(Broker.SMARTBROKER, lies("Smartbroker", *gattungKauf)!!.broker)
-        // ohne Markennamen, aber im Layout der DAB-Gruppe
+        // without brand names, but in the layout of the DAB group
         assertEquals(Broker.DAB, lies("BELEGDRUCK=J", *gattungKauf)!!.broker)
     }
 
@@ -348,7 +348,7 @@ class BrokerPdfFormateTest {
         assertEquals(LocalDate.of(2024, 3, 20), a.datum)
     }
 
-    // ------------------------------------------------------------------ Absicherung
+    // ------------------------------------------------------------------ Safeguarding
 
     @Test
     fun unbekannterTextUndMuellLiefernNullOhneAusnahme() {

@@ -25,7 +25,7 @@ class Fassung594SteuerTest {
         assertEquals(150.0, acc.positions.single().avgPrice, 1e-9)
         val r = Trading.sell(acc, "SAP.DE", 10.0, 200.0, at("2026-04-01"), fee = 0.0)
         val tx = r.account.transactions.first { it.type == TxType.SELL }
-        // Beispiel aus § 20 Abs. 4 Satz 7 EStG: 1.000 EUR Gewinn, nicht 500
+        // Example from § 20 para. 4 sentence 7 EStG: 1,000 EUR gain, not 500
         assertEquals(1000.0, tx.realized, 1e-9)
         val rest = r.account.positions.single()
         assertEquals(200.0, rest.avgPrice, 1e-9)
@@ -47,7 +47,7 @@ class Fassung594SteuerTest {
     }
 
     @Test fun verlustImSelbenJahrHoltSteuerZurueck() {
-        // Beispiel aus C1: 1.500 EUR Gewinn, Freistellungsauftrag 1.000 EUR, danach 800 EUR Verlust
+        // Example from C1: 1,500 EUR gain, tax allowance 1,000 EUR, then 800 EUR loss
         val t = at("2026-01-15")
         val gewinn = Tax.apply(TaxState(year = 2026), 1500.0, Tax.Kind.GENERAL, 1000.0, t)
         assertEquals(Tax.steuer(500.0), gewinn.tax, 1e-9)
@@ -66,7 +66,7 @@ class Fassung594SteuerTest {
     }
 
     @Test fun soliWirdAbgerundet() {
-        // 25 % von 500 = 125, Soli 6,875 -> 6,87
+        // 25 % of 500 = 125, solidarity surcharge 6.875 -> 6.87
         assertEquals(131.87, Tax.steuer(500.0), 1e-9)
     }
 
@@ -85,7 +85,7 @@ class Fassung594SteuerTest {
         val r = Trading.sell(acc, "BTC-EUR", 1.0, 50_000.0, at("2026-06-01"), fee = 0.0)
         val tx = r.account.transactions.first { it.type == TxType.SELL }
         assertEquals(0.0, tx.tax, 1e-9)
-        // Nur der zweite Posten liegt unter einem Jahr: 0,5 * (50.000 - 40.000)
+        // Only the second lot is under one year: 0.5 * (50,000 - 40,000)
         assertEquals(5_000.0, r.account.tax.privateGains, 1e-9)
         assertEquals(0.0, r.account.tax.allowanceUsed, 1e-9)
     }
@@ -93,7 +93,7 @@ class Fassung594SteuerTest {
     @Test fun dividendeNachBestandAmExTag() {
         var acc = Account(cash = 10_000.0, tax = TaxState(year = 2026))
         acc = Trading.buy(acc, "SAP.DE", "SAP", "SAP.DE", 10.0, 100.0, now = at("2026-02-01"), fee = 0.0).account
-        // Nach dem Ex-Tag, aber vor der Zahlung zur Haelfte verkauft
+        // Half sold after the ex-date, but before payment
         acc = Trading.sell(acc, "SAP.DE", 5.0, 100.0, at("2026-05-11"), fee = 0.0).account
         val d = Trading.Dividend("SAP.DE", at("2026-05-10"), 2.0)
         val div = Trading.bookDividends(acc, listOf(d), at("2026-05-20")).transactions.first { it.type == TxType.DIVIDEND }
@@ -116,10 +116,10 @@ class Fassung594SteuerTest {
 
     @Test fun miniFutureZahltRestwertZwischenSchwelleUndBasispreis() {
         val d = Derivative(id = "k", underlying = "SAP.DE", underlyingName = "SAP", kind = DerivativeKind.KO_LONG, strike = 80.0, barrier = 82.0, ratio = 1.0)
-        // Stop-Loss-Kurs ist der erkannte Kurs, hoechstens die Schwelle
+        // Stop-loss price is the detected price, at most the threshold
         assertEquals(1.0, Pricing.restwert(d, 81.0), 1e-9)
         assertEquals(2.0, Pricing.restwert(d, 85.0), 1e-9)
-        // Kurslucke unter den Basispreis: nur der Mindestwert
+        // Price gap below the strike: only the minimum value
         assertEquals(Pricing.KO_RESIDUAL, Pricing.restwert(d, 70.0), 1e-12)
         assertTrue(Pricing.tagesKnockout(d, dayLow = 81.5, dayHigh = 90.0))
     }

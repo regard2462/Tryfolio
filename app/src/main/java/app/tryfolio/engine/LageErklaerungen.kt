@@ -3,14 +3,14 @@ package app.tryfolio.engine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// [0.78] Gepflegte Erklaerungen der Lage (assets/welt/erklaerungen.json): je Konflikt, Spannungsgebiet und Engpass ein Satz,
-// worum es geht, deutsch und englisch. Konflikte tragen dazu einen kurzen Titel (Parteien in der App-Sprache). Schluessel:
-// Konflikte "SeiteA|SeiteB" wie in den Konfliktdaten, Gebiete die Kennung aus Spannungen, Engpaesse die Kennung aus
-// Engpaesse. Fehlt ein Eintrag, bleibt die Zeile ohne Erklaerung.
+// [0.78] Maintained explanations of the situation (assets/welt/erklaerungen.json): per conflict, area of tension and chokepoint one sentence
+// on what it is about, German and English. Conflicts also carry a short title (parties in the app language). Keys:
+// conflicts "SideA|SideB" as in the conflict data, areas the ID from Spannungen, chokepoints the ID from
+// Engpaesse. If an entry is missing, the row stays without an explanation.
 object LageErklaerungen {
     const val DATEI = "welt/erklaerungen.json"
 
-    // de, en: der Satz; tde, ten: kurzer Titel (nur bei Konflikten)
+    // de, en: the sentence; tde, ten: short title (conflicts only)
     @Serializable
     class Text(val de: String = "", val en: String = "", val tde: String = "", val ten: String = "") {
         fun satz(deutsch: Boolean): String? = (if (deutsch) de else en).ifBlank { null }
@@ -29,9 +29,9 @@ object LageErklaerungen {
 
     @Volatile private var geladen: Datei? = null
 
-    // Schon gelesene Datei (sofort, ohne Lesen); null vor dem ersten laden()
+    // File already read (immediately, without reading); null before the first laden()
     fun bekannt(): Datei? = geladen
 
-    // Liest die Datei einmal je Prozess; eine fehlende oder kaputte Datei ergibt eine leere
+    // Reads the file once per process; a missing or broken file yields an empty one
     fun laden(): Datei = geladen ?: (WeltDaten.text(DATEI)?.let { lesen(it) } ?: Datei()).also { geladen = it }
 }

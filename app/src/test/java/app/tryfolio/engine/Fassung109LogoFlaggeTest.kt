@@ -9,7 +9,7 @@ class Fassung109LogoFlaggeTest {
     private val weiss = 0xFFFFFFFF.toInt()
     private val rot = 0xFFBC002D.toInt()
 
-    // Quadratisches Feld, mittige Scheibe mit dem gegebenen Anteil der Seite
+    // Square field, centered disc with the given share of the side
     private fun scheibe(n: Int, anteil: Double, farbe: Int = rot, feld: Int = weiss, mx: Double = n / 2.0): IntArray {
         val r = n * anteil / 2
         return IntArray(n * n) { i ->

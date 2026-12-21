@@ -64,7 +64,7 @@ internal data class BefehlEintrag(
     val suchworte: String = "",
 )
 
-// Kompakte Desktop-Schnellsuche (Strg+K / Cmd+K) fuer Wertpapiere und App-Bereiche.
+// Compact desktop quick search (Strg+K / Cmd+K) for securities and app areas.
 @Composable
 internal fun DesktopSchnellsuche(
     state: AppState,
@@ -196,7 +196,7 @@ internal fun DesktopSchnellsuche(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                // Klick-Senke: Klicks auf die Box erreichen den Hintergrund nicht und schliessen die Suche nicht
+                // Click sink: clicks on the box do not reach the background and do not close the search
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

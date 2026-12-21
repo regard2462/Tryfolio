@@ -8,9 +8,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Fassung 5.93: synchroner Lesezugriff auf den Optionsspeicher der Derivate-Karte. Ohne Abruf nur der
-// Zwischenspeicher gelesen, daher ohne Netz pruefbar. Kein Eintrag heisst null (noch laden), Werte ohne
-// US-Optionen gelten sofort als bekannt ohne Daten.
+// Version 5.93: synchronous read access to the options store of the derivatives card. Without fetch only the
+// cache is read, hence testable without network. No entry means null (still loading), securities without
+// US options count immediately as known without data.
 class Fassung593HebelCacheTest {
 
     private val repo = MarketRepository(MarketApi(), CoroutineScope(Job()))
@@ -20,7 +20,7 @@ class Fassung593HebelCacheTest {
         assertNull(repo.optionVolumesCached("NVDA"))
     }
 
-    // Seit 5.94 suchen Aktien ohne US-Kuerzel ihre US-Notierung; vor dieser Suche heisst es noch laden.
+    // Since 5.94 stocks without a US ticker look for their US listing; before this search it says still loading.
     @Test fun auslandsaktieWartetAufUsNotierung() {
         assertNull(repo.optionVolumesCached("SAP.DE"))
     }

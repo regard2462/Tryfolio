@@ -36,10 +36,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlin.math.max
 import kotlin.math.min
 
-// [Lange Lage] Aktienseite, bei den Nachrichten: Ton der Berichte ueber die Firma (GDELT, englischsprachige Medien der letzten
-// drei Monate). Zugeklappt die Kernaussage (Richtung gegenueber den Monaten davor, mit Dreieck), aufgeklappt der Verlauf der
-// Wochenmittel mit Nulllinie. Der Abruf laeuft im Bereich der Seite, ist sechs Stunden gespeichert und haelt den Abstand
-// von fuenf Sekunden ein, den GDELT verlangt. Ohne Daten zeichnet der Baustein nichts.
+// [Lange Lage] Stock page, at the news: tone of the reports about the company (GDELT, English-language media of the last
+// three months). Collapsed the key statement (direction relative to the months before, with triangle), expanded the history of the
+// weekly means with a zero line. The fetch runs in the page's scope, is stored for six hours and keeps the interval
+// of five seconds that GDELT requires. Without data the building block draws nothing.
 private fun tonText(key: String, vararg w: String): String = TonTexte.t(key, *w)
 
 @Composable
@@ -87,8 +87,8 @@ internal fun TonKarte(state: AppState, symbol: String, name: String, langerName:
 
 private fun tagKurz(tag: Int): String = Fmt.date(tag * 86_400_000L + 43_200_000L)
 
-// Wochenmittel des Tons als Linie mit Nulllinie; hinterlegt sind die Tage nach `neuAb` (die verglichenen letzten 30 Tage).
-// Links stehen null und die Grenzen der Achse, rechts neben dem Ende der Linie der letzte Wert.
+// Weekly means of the tone as a line with a zero line; the days after `neuAb` are highlighted (the compared last 30 days).
+// On the left are zero and the limits of the axis, on the right next to the end of the line the last value.
 @Composable
 private fun TonLinie(wochen: List<Pair<Int, Double>>, neuAb: Int, beschreibung: String) {
     val messer = rememberTextMeasurer()
@@ -113,10 +113,10 @@ private fun TonLinie(wochen: List<Pair<Int, Double>>, neuAb: Int, beschreibung: 
         val t1 = wochen.last().first.toDouble()
         fun px(t: Int) = links + b * (if (t1 > t0) ((t - t0) / (t1 - t0)).toFloat() else 0f)
         fun py(v: Double) = oben + h * (1f - ((v - lo) / (hi - lo)).toFloat())
-        // Die verglichenen letzten 30 Tage leicht hinterlegt
+        // The compared last 30 days lightly highlighted
         val x0 = px(neuAb).coerceIn(links, links + b)
         drawRect(farbe.copy(alpha = 0.08f), Offset(x0, oben), androidx.compose.ui.geometry.Size(links + b - x0, h))
-        // Achse: Grenzen und Nulllinie
+        // Axis: limits and zero line
         for (v in listOf(hi, lo)) {
             val z = messer.measure(Fmt.num(v, 1), klein, maxLines = 1, softWrap = false)
             drawText(z, topLeft = Offset(links - 4f * d - z.size.width, py(v) - z.size.height / 2f))

@@ -37,8 +37,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
-// Steuerseite Deutschland, Erweiterungen vom 09.12.2026: Vorabpauschale der ETFs im Depot und Quellensteuer der Auslandsdividenden.
-// Beide Karten rechnen im Hintergrund und erscheinen, wenn es etwas zu zeigen gibt.
+// Tax page Germany, extensions of 09.12.2026: Vorabpauschale of the ETFs in the portfolio and withholding tax on foreign dividends.
+// Both cards compute in the background and appear when there is something to show.
 
 private fun pctKurz(v: Double): String = if (v == Math.rint(v)) Fmt.pct(v, 0) else Fmt.pct(v, 1)
 
@@ -84,13 +84,13 @@ internal fun VorabpauschaleKarte(state: AppState, account: Account, positionen: 
     val e = d.ergebnis
     val folgejahr = (d.jahr + 1).toString()
     SectionHeaderMitInfo(Steuer0912Texte.t("vap.titel", d.jahr.toString()), Steuer0912Texte.t("vap.infoTitel"), Steuer0912Texte.t("vap.info"))
-    // Kernaussage zuerst: die Steuer im Januar und ob das Verrechnungskonto sie deckt
+    // Key statement first: the tax in January and whether the settlement account covers it
     KeyValueRow(Steuer0912Texte.t("vap.steuer", folgejahr), eu(e.steuer), titel = true)
     KeyValueRow(
         Steuer0912Texte.t("vap.konto"),
         if (e.reicht) Steuer0912Texte.t("vap.reicht", eu(e.kasse)) else Steuer0912Texte.t("vap.reichtNicht", eu(e.kasse), eu(e.steuer - e.kasse)),
     )
-    // Je Fonds die Vorabpauschale vor Teilfreistellung
+    // Per fund the Vorabpauschale before partial exemption
     e.fonds.forEach { f ->
         val hint = Steuer0912Texte.t("vap.hint.wert", eu(f.kursAnfang), Fmt.pct(f.teilfreistellung * 100.0, 0)) +
             (if (f.gedeckelt) Steuer0912Texte.t("vap.hint.deckel") else "") +
@@ -113,7 +113,7 @@ internal fun VorabpauschaleKarte(state: AppState, account: Account, positionen: 
     }
 }
 
-// ---------------------------------------------------------------- Quellensteuer
+// ---------------------------------------------------------------- Withholding tax
 
 private class QstZeile(val name: String, val land: String, val rechnung: Quellensteuer.Rechnung)
 
@@ -154,11 +154,11 @@ internal fun QuellensteuerKarte(state: AppState, positionen: List<ValuedPosition
     val deutsch = I18n.lang == Lang.DE
     var detail by remember { mutableStateOf<QstZeile?>(null) }
     SectionHeaderMitInfo(Steuer0912Texte.t("qst.titel"), Steuer0912Texte.t("qst.infoTitel"), Steuer0912Texte.t("qst.info"))
-    // USA: mit W-8BEN behaelt der Broker nur den Abkommenssatz ein, dann gibt es nichts zurueckzufordern
+    // USA: with W-8BEN the broker withholds only the treaty rate, then there is nothing to reclaim
     if (d.zeilen.any { it.rechnung.land?.w8ben == true }) {
         ToggleRow(Steuer0912Texte.t("qst.w8ben"), w8ben, hint = Steuer0912Texte.t("qst.w8ben.hint")) { an -> scope.launch { state.settings.update { it.copy(w8ben = an) } } }
     }
-    // Kernaussage zuerst: was im Quellenstaat zurueckzuholen ist
+    // Key statement first: what can be reclaimed in the source state
     KeyValueRow(Steuer0912Texte.t("qst.summe.zurueck"), eu(d.zeilen.sumOf { it.rechnung.rueckforderbar }), titel = true)
     KeyValueRow(Steuer0912Texte.t("qst.summe.dividenden"), eu(d.zeilen.sumOf { it.rechnung.brutto }))
     KeyValueRow(Steuer0912Texte.t("qst.summe.einbehalten"), eu(d.zeilen.sumOf { it.rechnung.einbehalten }))

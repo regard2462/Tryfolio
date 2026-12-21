@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Uebersicht der Boersengaenge (0.77), Namen und Betraege erfunden.
+// Overview of IPOs (0.77), names and amounts invented.
 class Fassung077IpoTest {
     private val heute = LocalDate.of(2026, 11, 11).toEpochDay()
 
@@ -32,7 +32,7 @@ class Fassung077IpoTest {
         assertTrue(IpoUebersicht.nameTrifft("Börsengang: ACME peilt Bewertung an", "Acme, PBC"))
         assertFalse(IpoUebersicht.nameTrifft("Acmeville opens new plant", "Acme, PBC"))
         assertFalse(IpoUebersicht.nameTrifft("Tech IPOs return to the market", "Acme, PBC"))
-        // zu kurzer Kern ergibt keinen Treffer
+        // a core that is too short gives no match
         assertFalse(IpoUebersicht.nameTrifft("AB reports", "AB Inc."))
     }
 
@@ -125,7 +125,7 @@ class Fassung077IpoTest {
         assertEquals(LocalDate.of(2027, 1, 31), jahr.first())
         assertEquals(listOf(1, 12, 11, 10), jahr.map { it.monthValue })
     }
-    // Bericht: Schlagzeilen zu Termin und Preis gehen vor, wenn sie nicht viel aelter sind als die juengste
+    // Report: headlines on date and price take precedence if they are not much older than the newest one
     @Test
     fun berichtBevorzugtTerminUndPreis() {
         val tag = 86_400_000L
@@ -134,19 +134,19 @@ class Fassung077IpoTest {
         val termin = m("Acme: Preisspanne steht, Erstnotiz am Donnerstag", 18 * tag)
         val alt = m("Acme nennt Preisspanne", 2 * tag)
         assertEquals(termin, IpoUebersicht.juengste(listOf(allgemein, termin), "Acme, Inc."))
-        // zu alt: die juengste gewinnt
+        // too old: the newest one wins
         assertEquals(allgemein, IpoUebersicht.juengste(listOf(allgemein, alt), "Acme, Inc."))
         assertEquals(allgemein, IpoUebersicht.juengste(listOf(allgemein), "Acme, Inc."))
         assertTrue(IpoUebersicht.nenntTermin("Acme sets price range for IPO"))
         assertFalse(IpoUebersicht.nenntTermin("Acme waechst schneller"))
     }
-    // Mantelgesellschaften: auch eingereicht ohne Preis erkannt, damit sie nicht unter den grossen Angeboten stehen
+    // Shell companies: also recognised when filed without a price, so that they are not listed among the large offerings
     @Test
     fun mantelgesellschaftOhnePreis() {
         assertTrue(a("Nordkap Capital Corp XIV", Status.EINGEREICHT, 345e6, symbol = "NKXIU").spac)
         assertTrue(a("Seeadler Acquisition II", Status.EINGEREICHT, 172e6, symbol = "SEAA").spac)
         assertTrue(a("Lower Fjord Acquisitions", Status.EINGEREICHT, 230e6).spac)
-        // vierstelliges Kuerzel auf U ohne Preis ist keine Mantelgesellschaft
+        // a four-letter symbol ending in U without a price is not a shell company
         assertFalse(a("Bambusa Search Inc", Status.EINGEREICHT, 500e6, symbol = "BAMU").spac)
         assertTrue(a("Bambusa Units", Status.ANGEKUENDIGT, 100e6, preis = "10.00", symbol = "BAMU").spac)
         assertFalse(a("Acme, PBC", Status.EINGEREICHT, 1e9, symbol = "ACM").spac)

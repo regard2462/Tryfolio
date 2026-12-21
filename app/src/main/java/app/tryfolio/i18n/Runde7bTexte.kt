@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 7b des Nutzertests (0.81): Wertpapierseite, Bewertung, Optionen, News, Copytrading, Termine, Chart,
-// ETF-Heatmap, Depot und Handel. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the corrections from round 7b of the user test (0.81): security page, valuation, options, news, copytrading, events, chart,
+// ETF heatmap, portfolio and trading. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Runde7bTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -20,7 +20,7 @@ internal object Runde7bTexte {
         // Heatmap
         "hm.sonstigeAb" to "{0} Positionen ab Rang {1}, zusammen {2}",
         "hm.laedt" to "Die zehn größten Positionen. Der vollständige Bestand wird geladen.",
-        // Bewertung, Einschätzungen im Überblick, Finanzen
+        // Valuation, assessments overview, financials
         "a.verlust.kleiner" to "Verlust {0} kleiner",
         "a.verlust.groesser" to "Verlust {0} größer",
         "a.ausreisser.mitte" to "Ausreißerjahr {0} liegt zwischen erstem und letztem Jahr, das Wachstum pro Jahr ({1}) bleibt gleich. Median der übrigen Jahre: {2}",

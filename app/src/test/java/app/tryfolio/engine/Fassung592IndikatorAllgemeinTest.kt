@@ -5,7 +5,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Fassung 5.92: allgemeine Trefferbilanz der Indikatoren ueber viele Werte.
+// Version 5.92: general track record of the indicators over many securities.
 class Fassung592IndikatorAllgemeinTest {
     private fun b(signale: Int, richtig: Int, vergleich: Double?) =
         IndikatorTreffer.Bilanz("rsi", signale, richtig, if (signale > 0) richtig.toDouble() / signale else null, vergleich, IndikatorTreffer.Stufe.GERING, 0L)

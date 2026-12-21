@@ -7,9 +7,9 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// 0.84: PDFs mit der Filterkette ASCII85 und Flate (z. B. aus ReportLab). Die beiden Belege sind selbst erzeugt,
-// im Aufbau der Commerzbank (Buchstaben mit Leerzeichen), Zahlen erfunden. Zwei Dateien auf einmal wie bei der
-// Mehrfachauswahl im Dateidialog.
+// 0.84: PDFs with the filter chain ASCII85 and Flate (e.g. from ReportLab). The two receipts are self-generated,
+// structured like Commerzbank's (letters with spaces), numbers invented. Two files at once as with the
+// multiple selection in the file dialog.
 class BrokerPdfAscii85Test {
 
     private fun pdf(name: String) = listOf("src/test/resources/import/commerz/$name", "../app/src/test/resources/import/commerz/$name")
@@ -44,7 +44,7 @@ class BrokerPdfAscii85Test {
         assertEquals(10.0, sap.stueck, 1e-9)
         assertEquals(10.0, sap.gebuehr, 1e-9)
         assertEquals(LocalDate.of(2026, 11, 3), sap.datum)
-        // Gesperrter Satz mit Wortluecken: "S A P   S E" wird "SAP SE"
+        // Spaced-out type with word gaps: "S A P   S E" becomes "SAP SE"
         assertEquals("SAP SE", sap.name)
         val alv = g.abrechnungen.first { it.isin == "840400" }
         assertEquals(5.0, alv.stueck, 1e-9)
@@ -57,7 +57,7 @@ class BrokerPdfAscii85Test {
         val zeilen = app.tryfolio.market.PdfText.zeilen(pdf("commerz_kauf_sap.pdf"))
         assertTrue(zeilen.first() == "COMMERZBANK")
         assertTrue(zeilen.any { it.startsWith("DE00 0000") && it.endsWith("EUR 2.010,00") })
-        // Volle Gruppe "9jqo^" ist "Man ", der Rest "9jqo" (vier Zeichen) drei Bytes "Man"
+        // Full group "9jqo^" is "Man ", the remainder "9jqo" (four characters) three bytes "Man"
         assertEquals("Man ", String(app.tryfolio.market.PdfText.ascii85("9jqo^~>".toByteArray())!!, Charsets.ISO_8859_1))
         assertEquals("Man", String(app.tryfolio.market.PdfText.ascii85("9jqo~>".toByteArray())!!, Charsets.ISO_8859_1))
     }

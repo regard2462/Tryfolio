@@ -5,23 +5,23 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.pow
 
-// Zusatzkennzahlen zum Depotverlauf: die groessten Rueckgaenge mit Beginn, Tief und Erholung, Monatsrenditen gegen einen
-// Vergleichsindex (Aufwaerts- und Abwaertsanteil), Omega und Gewinn zu Schmerz. Reihen sind Zeitpunkt (ms) und Stand
-// (Index oder Kurs, groesser null), aufsteigend.
+// Additional metrics on the portfolio history: the largest drawdowns with start, low and recovery, monthly returns against a
+// benchmark index (up and down capture), Omega and gain to pain. Series are time (ms) and level
+// (index or price, greater than zero), ascending.
 object Renditeprofil {
 
     private const val TAG = 86_400_000L
 
-    // Ein Rueckgang: letzter Hoechststand (beginn), tiefster Punkt (tief) und der erste Punkt, der den alten Hoechststand
-    // wieder erreicht (erholung, null solange er darunter liegt). tiefe als positiver Anteil.
+    // A drawdown: last peak (beginn), lowest point (tief) and the first point that reaches the old peak
+    // again (erholung, null while it is below). tiefe as a positive fraction.
     data class Phase(val beginn: Long, val tief: Long, val erholung: Long?, val tiefe: Double) {
         val tageBisTief: Long get() = (tief - beginn) / TAG
         val tageBisErholung: Long? get() = erholung?.let { (it - tief) / TAG }
-        // Dauer vom Hoechststand bis zur Erholung, sonst bis zum Ende der Reihe (ende)
+        // Duration from the peak to recovery, otherwise to the end of the series (ende)
         fun tageGesamt(ende: Long): Long = ((erholung ?: ende) - beginn) / TAG
     }
 
-    // Alle Rueckgaenge ab der Schwelle mindest (Anteil), tiefste zuerst, hoechstens anzahl.
+    // All drawdowns from the threshold mindest (fraction), deepest first, at most anzahl.
     fun rueckgaenge(index: List<Pair<Long, Double>>, anzahl: Int = 5, mindest: Double = 0.01): List<Phase> {
         val p = index.filter { it.second.isFinite() && it.second > 0 }
         if (p.size < 2) return emptyList()
@@ -47,14 +47,14 @@ object Renditeprofil {
         return aus.sortedByDescending { it.tiefe }.take(anzahl)
     }
 
-    // Renditen je Kalendermonat aus der Reihe und im selben Abschnitt aus dem Vergleich (letzter Stand bis zum selben
-    // Zeitpunkt). Der erste und der letzte Monat sind so lang wie die Reihe reicht. Abschnitte ohne Vergleichskurs fehlen.
+    // Returns per calendar month from the series and, in the same interval, from the benchmark (last level up to the same
+    // time). The first and last month are as long as the series reaches. Intervals without a benchmark price are missing.
     fun monatsPaare(index: List<Pair<Long, Double>>, vergleich: List<Pair<Long, Double>>, zone: ZoneId = ZoneId.systemDefault()): List<Pair<Double, Double>> {
         val p = index.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         val v = vergleich.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         if (p.size < 2 || v.isEmpty()) return emptyList()
         fun monat(t: Long): Int = Instant.ofEpochMilli(t).atZone(zone).let { it.year * 12 + it.monthValue }
-        // Grenzen: erster Punkt, letzter Punkt jedes Monats
+        // Boundaries: first point, last point of each month
         val grenzen = ArrayList<Pair<Long, Double>>()
         grenzen += p.first()
         for (i in 1 until p.size) {
@@ -81,8 +81,8 @@ object Renditeprofil {
         return aus
     }
 
-    // Anteil an den Bewegungen des Vergleichs: mittlere Monatsrendite (geometrisch) in dessen steigenden Monaten geteilt
-    // durch seine eigene, ebenso fuer fallende Monate. 1 heisst gleich stark; null bei weniger als mindest Monaten.
+    // Capture of the benchmark's moves: mean monthly return (geometric) in its rising months divided
+    // by its own, likewise for falling months. 1 means equally strong; null with fewer than mindest months.
     data class Anteile(val aufwaerts: Double?, val abwaerts: Double?, val monateAuf: Int, val monateAb: Int)
 
     fun anteile(paare: List<Pair<Double, Double>>, mindest: Int = 3): Anteile {
@@ -97,8 +97,8 @@ object Renditeprofil {
         return Anteile(teil(auf), teil(ab), auf.size, ab.size)
     }
 
-    // Omega: Summe der Renditen ueber der Schwelle geteilt durch die Summe der Fehlbetraege darunter. null ohne Fehlbetrag
-    // oder bei weniger als mindest Renditen.
+    // Omega: sum of returns above the threshold divided by the sum of shortfalls below it. null without a shortfall
+    // or with fewer than mindest returns.
     fun omega(renditen: List<Double>, schwelle: Double = 0.0, mindest: Int = 6): Double? {
         if (renditen.size < mindest) return null
         val gewinn = renditen.sumOf { maxOf(it - schwelle, 0.0) }
@@ -106,7 +106,7 @@ object Renditeprofil {
         return if (verlust < 1e-12) null else gewinn / verlust
     }
 
-    // Gewinn zu Schmerz: Summe aller Monatsrenditen geteilt durch den Betrag der Summe der Verlustmonate.
+    // Gain to pain: sum of all monthly returns divided by the absolute value of the sum of the losing months.
     fun gewinnZuSchmerz(renditen: List<Double>, mindest: Int = 6): Double? {
         if (renditen.size < mindest) return null
         val schmerz = -renditen.filter { it < 0 }.sum()

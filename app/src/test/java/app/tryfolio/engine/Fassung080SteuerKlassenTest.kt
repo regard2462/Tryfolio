@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-// Eigene Saetze je Klasse (devSatz, cfdSatz, anleiheKursSatz) fuer Laender, die Kursgewinne nicht oder anders besteuern.
+// own rates per class (devSatz, cfdSatz, anleiheKursSatz) for countries that do not tax price gains or tax them differently.
 class Fassung080SteuerKlassenTest {
 
     @After fun zurueck() { Steuerland.setzen(null); Steuerland.einstellen("DE", -1.0) }
@@ -32,7 +32,7 @@ class Fassung080SteuerKlassenTest {
         assertNull(m.e.frist)
         val res = Tax.apply(TaxState(year = 2026), 1_000.0, Tax.Kind.GENERAL, 0.0, now, m)
         assertEquals(100.0, res.tax, 0.001)
-        // Ohne eigenen Satz waere der Gewinn steuerfrei
+        // without an own rate the gain would be tax-free
         assertEquals(0.0, Tax.apply(TaxState(year = 2026), 1_000.0, Tax.Kind.GENERAL, 0.0, now, r).tax, 0.001)
     }
 

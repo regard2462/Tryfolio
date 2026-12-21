@@ -6,49 +6,49 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-// Effizienzgrenze des eigenen Depots (0.78): Mittelwert-Varianz-Rechnung ohne Leerverkaeufe (Gewichte 0 bis 100 %,
-// Summe 100 %). Wochenrenditen und Kovarianz kommen aus Risikobeitrag; die Rendite je Wert ist die Rendite pro Jahr
-// ueber die gemeinsamen Wochen, die Rendite eines Depots das gewichtete Mittel daraus.
-// Verfahren: Fuer einen Risikopreis lambda >= 0 wird 1/2 w'Sw - lambda * mu'w ueber alle zulaessigen Gewichte minimiert
-// (projizierter Gradient mit Beschleunigung, Projektion auf den Simplex). lambda = 0 ergibt die geringste Schwankung,
-// wachsendes lambda laeuft die Grenze nach oben bis zum Wert mit der hoechsten Rendite. Fester Start, kein Zufall.
-// Alles stammt aus vergangenen Kursen: Die Grenze ist an den Zeitraum angepasst und keine Empfehlung.
+// Efficient frontier of one's own portfolio (0.78): mean-variance calculation without short sales (weights 0 to 100 %,
+// sum 100 %). Weekly returns and covariance come from Risikobeitrag; the return per security is the annual return
+// over the common weeks, the return of a portfolio the weighted mean of it.
+// Method: for a risk price lambda >= 0, 1/2 w'Sw - lambda * mu'w is minimized over all admissible weights
+// (projected gradient with acceleration, projection onto the simplex). lambda = 0 gives the lowest volatility,
+// growing lambda walks the frontier up to the security with the highest return. Fixed start, no randomness.
+// Everything comes from past prices: the frontier is fitted to the period and is not a recommendation.
 object Effizienzgrenze {
-    // Wie Risikobeitrag: Wochen im Jahr
+    // As in Risikobeitrag: weeks per year
     private const val PERIODEN_JE_JAHR = 52.0
 
     const val MIN_WERTE = 2
-    // So viele Werte gehen hoechstens ein (die groessten)
+    // At most this many securities are included (the largest)
     const val MAX_WERTE = 15
 
-    // Stuetzstellen des Risikopreises fuer die Grenze
+    // Support points of the risk price for the frontier
     private const val STUFEN = 60
     private const val SCHRITTE = 4000
     private const val GENAU = 1e-11
 
-    // Schwankung und Rendite pro Jahr (Anteile) mit den Gewichten dazu
+    // Volatility and return per year (fractions) with the corresponding weights
     class Punkt(val schwankung: Double, val rendite: Double, val gewichte: DoubleArray)
 
     class Ergebnis(
-        // Von der geringsten Schwankung bis zur hoechsten Rendite, Schwankung und Rendite steigen
+        // From the lowest volatility to the highest return, volatility and return rise
         val grenze: List<Punkt>,
         val depot: Punkt,
         val minimal: Punkt,
-        // Hoechste Rendite je Schwankung (Sharpe-Quote ohne Zinsabzug); null, wenn keine Mischung eine positive Rendite hatte
+        // Highest return per volatility (Sharpe ratio without interest deduction); null if no mix had a positive return
         val sharpe: Punkt?,
         val gleich: Punkt,
-        // Punkt der Grenze mit der Rendite des Depots; null, wenn das Depot unter der Rendite von minimal liegt
+        // Point of the frontier with the portfolio's return; null if the portfolio is below the return of minimal
         val gleicheRendite: Punkt?,
-        // Die einzelnen Werte
+        // The individual securities
         val einzeln: List<Punkt>,
         val wochen: Int,
     )
 
-    // Rendite pro Jahr je Reihe aus den Wochenrenditen (logarithmiert), wie eine Rendite pro Jahr aus Anfang und Ende.
+    // Annual return per series from the weekly returns (logarithmic), like an annual return from start and end.
     fun erwartung(r: List<DoubleArray>): DoubleArray =
         DoubleArray(r.size) { i -> if (r[i].isEmpty()) 0.0 else exp(r[i].average() * PERIODEN_JE_JAHR) - 1.0 }
 
-    // Naechster Punkt mit Gewichten von 0 bis 1 und Summe 1.
+    // Nearest point with weights from 0 to 1 and sum 1.
     fun aufSimplex(v: DoubleArray): DoubleArray {
         val u = v.sortedArrayDescending()
         var summe = 0.0
@@ -65,10 +65,10 @@ object Effizienzgrenze {
 
     private fun skalar(a: DoubleArray, b: DoubleArray): Double { var s = 0.0; for (i in a.indices) s += a[i] * b[i]; return s }
 
-    // Minimiert 1/2 w'Sw - lambda * mu'w auf dem Simplex, beginnend bei start.
+    // Minimizes 1/2 w'Sw - lambda * mu'w on the simplex, starting at start.
     internal fun loesen(mu: DoubleArray, cov: Array<DoubleArray>, lambda: Double, start: DoubleArray): DoubleArray {
         val n = mu.size
-        // Obere Schranke fuer den groessten Eigenwert: groesste Zeilensumme der Betraege
+        // Upper bound for the largest eigenvalue: largest row sum of absolute values
         val schranke = (0 until n).maxOf { i -> (0 until n).sumOf { j -> abs(cov[i][j]) } }
         if (!(schranke > 0.0)) return start.copyOf()
         var x = start.copyOf()
@@ -83,7 +83,7 @@ object Effizienzgrenze {
                 aenderung = maxOf(aenderung, abs(neu[i] - x[i]))
                 rueck += (y[i] - neu[i]) * (neu[i] - x[i])
             }
-            // Laeuft der Schwung gegen den Abstieg, beginnt er neu
+            // If the momentum runs against the descent, it restarts
             val tNeu = if (rueck > 0.0) 1.0 else (1.0 + sqrt(1.0 + 4.0 * t * t)) / 2.0
             val schwung = if (rueck > 0.0) 0.0 else (t - 1.0) / tNeu
             y = DoubleArray(n) { neu[it] + schwung * (neu[it] - x[it]) }
@@ -97,15 +97,15 @@ object Effizienzgrenze {
     private fun punkt(w: DoubleArray, mu: DoubleArray, cov: Array<DoubleArray>): Punkt =
         Punkt(sqrt(maxOf(Risikobeitrag.varianz(w, cov), 0.0)), skalar(w, mu), w)
 
-    // gewichte: heutige Gewichte (Summe 1), mu: Rendite pro Jahr je Wert, cov: Kovarianz pro Jahr. Null bei weniger
-    // als zwei Werten, unpassenden Groessen oder ohne Schwankung.
+    // gewichte: current weights (sum 1), mu: annual return per security, cov: annual covariance. Null with fewer
+    // than two securities, mismatched sizes or without volatility.
     fun rechnen(gewichte: DoubleArray, mu: DoubleArray, cov: Array<DoubleArray>): Ergebnis? {
         val n = mu.size
         if (n < MIN_WERTE || gewichte.size != n || cov.size != n || cov.any { it.size != n }) return null
         if (mu.any { !it.isFinite() } || cov.any { z -> z.any { !it.isFinite() } }) return null
         val spur = (0 until n).sumOf { cov[it][it] }
         if (!(spur > 1e-14)) return null
-        // Winziger Zuschlag auf der Diagonale: eindeutige Loesung auch bei fast gleichen Werten
+        // Tiny addition on the diagonal: unique solution even for nearly identical securities
         val s = Array(n) { i -> DoubleArray(n) { j -> cov[i][j] + if (i == j) spur / n * 1e-9 else 0.0 } }
         val gleichGewichte = DoubleArray(n) { 1.0 / n }
         val best = (0 until n).maxByOrNull { mu[it] }!!
@@ -115,7 +115,7 @@ object Effizienzgrenze {
         val pfad = ArrayList<Pair<Double, DoubleArray>>()
         pfad += 0.0 to minimalW
         if (spanne > 1e-9) {
-            // Risikopreise geometrisch um die Groessenordnung Varianz durch Renditespanne
+            // Risk prices geometrically around the order of magnitude variance divided by return span
             val mitte = spur / n / spanne
             var w = minimalW
             for (k in 0 until STUFEN) {
@@ -125,7 +125,7 @@ object Effizienzgrenze {
                 if (w[best] > 1.0 - 1e-7) break
             }
         }
-        // Grenze: Schwankung und Rendite steigen, doppelte Punkte fallen weg, am Ende der Wert mit der hoechsten Rendite
+        // Frontier: volatility and return rise, duplicate points are dropped, at the end the security with the highest return
         val grenze = ArrayList<Punkt>()
         for ((_, w) in pfad) {
             val p = punkt(w, mu, cov)
@@ -139,7 +139,7 @@ object Effizienzgrenze {
         fun zuLambda(lambda: Double, start: DoubleArray) = punkt(loesen(mu, s, lambda, start), mu, cov)
         fun quote(p: Punkt) = if (p.schwankung > 1e-12) p.rendite / p.schwankung else Double.NEGATIVE_INFINITY
 
-        // Hoechste Rendite je Schwankung: bester Punkt des Pfads, zwischen seinen Nachbarn verfeinert
+        // Highest return per volatility: best point of the path, refined between its neighbors
         var sharpe = pfad.map { punkt(it.second, mu, cov) }.plus(spitze).maxByOrNull { quote(it) }!!
         val iBest = pfad.indexOfFirst { quote(punkt(it.second, mu, cov)) >= quote(sharpe) - 1e-15 }
         if (iBest >= 0 && pfad.size > 1) {
@@ -161,13 +161,13 @@ object Effizienzgrenze {
         if (!(summe > 0.0) || gewichte.any { !it.isFinite() || it < 0.0 }) return null
         val depot = punkt(DoubleArray(n) { gewichte[it] / summe }, mu, cov)
 
-        // Punkt der Grenze mit der Rendite des Depots: Die Rendite steigt mit dem Risikopreis, also Halbierung
+        // Point of the frontier with the portfolio's return: the return rises with the risk price, so bisection
         var gleiche: Punkt? = null
         if (depot.rendite > minimal.rendite + 1e-9 && pfad.size > 1) {
             val renditen = pfad.map { skalar(it.second, mu) }
             val i = renditen.indexOfFirst { it >= depot.rendite }
             if (i < 0) {
-                // Ueber dem letzten Pfadpunkt: Mischung mit dem Wert der hoechsten Rendite
+                // Above the last path point: mix with the security of highest return
                 val letzter = pfad.last().second
                 val rl = renditen.last()
                 val anteil = if (spitze.rendite - rl > 1e-12) ((depot.rendite - rl) / (spitze.rendite - rl)).coerceIn(0.0, 1.0) else 1.0
@@ -183,14 +183,14 @@ object Effizienzgrenze {
                     val p = punkt(w, mu, cov)
                     if (p.rendite >= depot.rendite) { hi = m; treffer = p } else lo = m
                 }
-                // An einem Knick springt die Rendite: Rest ueber die Mischung der beiden Seiten
+                // At a kink the return jumps: the rest via the mix of both sides
                 val unten = zuLambda(lo, w)
                 gleiche = if (treffer.rendite - depot.rendite > 1e-7 && treffer.rendite - unten.rendite > 1e-12) {
                     val anteil = ((depot.rendite - unten.rendite) / (treffer.rendite - unten.rendite)).coerceIn(0.0, 1.0)
                     punkt(DoubleArray(n) { unten.gewichte[it] * (1 - anteil) + treffer.gewichte[it] * anteil }, mu, cov)
                 } else treffer
             }
-            // Das Depot selbst ist zulaessig; schlechter als das Depot kann die Grenze nicht sein
+            // The portfolio itself is admissible; the frontier cannot be worse than the portfolio
             if (gleiche != null && gleiche.schwankung > depot.schwankung) gleiche = depot
         }
 
@@ -201,7 +201,7 @@ object Effizienzgrenze {
         )
     }
 
-    // Werte mit Kursreihen reihen und Betraegen werte (gleiche Reihenfolge), Kurse seit since.
+    // Securities with price series reihen and amounts werte (same order), prices since since.
     fun berechnen(werte: List<Double>, reihen: List<List<Candle>>, since: Long): Ergebnis? {
         if (werte.size != reihen.size || werte.size < MIN_WERTE || werte.size > MAX_WERTE) return null
         val r = Risikobeitrag.renditen(reihen, since) ?: return null

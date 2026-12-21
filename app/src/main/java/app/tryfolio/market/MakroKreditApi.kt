@@ -9,11 +9,11 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Staatsschulden und Kreditzyklus:
-// 1. U.S. Treasury Fiscal Data, Debt to the Penny (Public Domain, ohne Schluessel).
-// 2. BIS Stats API v2, Dataflow WS_CREDIT_GAP: Kredit-zu-BIP-Quote, Trend und Luecke des privaten Sektors je Land
-//    (Basel-III-Fruehwarnindikator; Statistik der BIZ mit Quellenangabe, ohne Schluessel).
-// Alle Abrufe laufen ueber MarketApi (Zeitgrenzen, Schleuse je Host). Die Lesefunktionen sind rein und ohne Netz.
+// Government debt and credit cycle:
+// 1. U.S. Treasury Fiscal Data, Debt to the Penny (public domain, without key).
+// 2. BIS Stats API v2, dataflow WS_CREDIT_GAP: credit-to-GDP ratio, trend and gap of the private sector per country
+//    (Basel III early warning indicator; BIS statistics with source credit, without key).
+// All fetches go through MarketApi (time limits, one gate per host). The reading functions are pure and without network.
 object MakroKreditApi {
 
     const val SCHULDEN_QUELLE = "U.S. Department of the Treasury, Fiscal Data"
@@ -31,22 +31,22 @@ object MakroKreditApi {
     private val api by lazy { MarketApi() }
     private val kopf = mapOf("User-Agent" to MarketApi.BROWSER_UA, "Accept" to "application/json")
 
-    // Gesamte und oeffentlich gehaltene Bundesschuld der USA in Milliarden Dollar.
+    // Total and publicly held federal debt of the USA in billions of dollars.
     data class SchuldenPunkt(val datum: String, val gesamtMrd: Double, val oeffentlichMrd: Double?)
 
-    // Kredit-zu-BIP des privaten nichtfinanziellen Sektors je Land und Quartal, in Prozent des BIP (Quote, Trend) und in
-    // Prozentpunkten (Luecke = Quote minus Trend). Ab 10 Punkten Luecke warnt der Basler Ausschuss (Puffer fuer den
-    // antizyklischen Kapitalpuffer beginnt bei 2).
+    // Credit-to-GDP of the private non-financial sector per country and quarter, in percent of GDP (ratio, trend) and in
+    // percentage points (gap = ratio minus trend). From a gap of 10 points the Basel Committee warns (the buffer for the
+    // countercyclical capital buffer starts at 2).
     data class KreditPunkt(val land: String, val periode: String, val quotePct: Double?, val trendPct: Double?, val lueckePct: Double?)
 
     const val LUECKE_WARNUNG = 10.0
 
-    // Reihenkennung CG_DTYPE der BIS: A = Quote, B = Trend, C = Luecke.
+    // Series identifier CG_DTYPE of the BIS: A = ratio, B = trend, C = gap.
     private const val ART_QUOTE = "A"
     private const val ART_TREND = "B"
     private const val ART_LUECKE = "C"
 
-    // Debt to the Penny: Betraege kommen als Text in Dollar, neuester Tag zuerst. Rueckgabe aufsteigend nach Datum.
+    // Debt to the Penny: amounts come as text in dollars, newest day first. Returns ascending by date.
     fun parseSchulden(text: String): List<SchuldenPunkt> = runCatching {
         val daten = json.parseToJsonElement(text).jsonObject["data"] as? JsonArray ?: return emptyList()
         daten.mapNotNull { el ->
@@ -58,10 +58,10 @@ object MakroKreditApi {
         }.sortedBy { it.datum }
     }.getOrDefault(emptyList())
 
-    // BIS-Antwort im SDMX-JSON (Version 1): data.structure.dimensions.{series,observation}, data.dataSets[0].series.
-    // Der Schluessel einer Reihe ist "i:j:k:l:m" (Positionen in den Reihen-Dimensionen), der einer Beobachtung die Position in
-    // der Zeitdimension. Eine Reihe je Land und Art (Quote, Trend, Luecke); die Arten werden je Land und Quartal
-    // zusammengefuehrt, sonst stuenden drei Werte mit derselben Kennung nebeneinander.
+    // BIS response in SDMX-JSON (version 1): data.structure.dimensions.{series,observation}, data.dataSets[0].series.
+    // The key of a series is "i:j:k:l:m" (positions in the series dimensions), that of an observation the position in
+    // the time dimension. One series per country and type (ratio, trend, gap); the types are merged per country and quarter,
+    // otherwise three values with the same identifier would stand side by side.
     fun parseKreditluecke(text: String): List<KreditPunkt> = runCatching {
         val root = json.parseToJsonElement(text).jsonObject
         val data = root["data"] as? JsonObject ?: root
@@ -99,15 +99,15 @@ object MakroKreditApi {
         }.sortedWith(compareBy({ it.land }, { it.periode }))
     }.getOrDefault(emptyList())
 
-    // Der juengste Punkt je Land mit einer Luecke.
+    // The latest point per country with a gap.
     fun juengsteJeLand(punkte: List<KreditPunkt>): List<KreditPunkt> =
         punkte.filter { it.lueckePct != null }.groupBy { it.land }.mapNotNull { (_, l) -> l.maxByOrNull { it.periode } }
             .sortedByDescending { it.lueckePct }
 
-    // Ob die Luecke ueber der Warnschwelle des Basler Ausschusses liegt.
+    // Whether the gap is above the warning threshold of the Basel Committee.
     fun warnung(p: KreditPunkt): Boolean = (p.lueckePct ?: return false) >= LUECKE_WARNUNG
 
-    // BIS-Schluessel: Q.<Laender>.P.A.<Arten> (vierteljaehrlich, privater Sektor, alle Kreditgeber, Quote/Trend/Luecke).
+    // BIS key: Q.<countries>.P.A.<types> (quarterly, private sector, all lenders, ratio/trend/gap).
     fun kreditAdresse(laender: List<String>, letzte: Int = 4): String {
         val l = laender.map { it.trim().uppercase() }.filter { it.matches(Regex("[A-Z]{2}")) }.distinct().joinToString("+")
         return BIS_BASIS + "Q." + l + ".P.A.A+B+C?lastNObservations=" + letzte.coerceIn(1, 40) + "&format=sdmx-json"

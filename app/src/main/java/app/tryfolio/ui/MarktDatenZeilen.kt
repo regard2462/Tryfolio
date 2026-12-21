@@ -24,10 +24,10 @@ import app.tryfolio.i18n.MarktDaten0812Texte as T
 import app.tryfolio.plattform.horizontalScrollMaus
 import app.tryfolio.ui.umbruch.Text
 
-// Zeilen aus der Runde vom 08.12.2026, alle in vorhandenen Abschnitten: Kursreaktion nach Zahlen, Kursziel-Verlauf, Szenarien
-// unter dem Reverse-DCF, Trendregime im Indikatorblatt, Filter der Boersengaenge.
+// Rows from the round of 08.12.2026, all in existing sections: price reaction after results, price target history, scenarios
+// below the reverse DCF, trend regime in the indicator sheet, IPO filters.
 
-// Zeile mit Bezeichnung und Wert; ein Tipp zeigt darunter die Erklaerung.
+// Row with label and value; a tap shows the explanation below.
 @Composable
 internal fun ErklaerWert(label: String, wert: String, farbe: Color?, info: String) {
     var offen by rememberSaveable(label) { mutableStateOf(false) }
@@ -40,14 +40,14 @@ internal fun ErklaerWert(label: String, wert: String, farbe: Color?, info: Strin
     }
 }
 
-// Pausiert die Hauptquelle Yahoo gerade nach einer Ablehnung (zu viele Abrufe)? Die Pause steht auf dem Geraet (AbrufAblage).
+// Is the main source Yahoo currently pausing after a refusal (too many fetches)? The pause is on the device (AbrufAblage).
 internal fun quelleKurzPausiert(): Boolean = app.tryfolio.engine.AnzeigeZustand.fehlerart(
     ohneNetz = false, quelleAus = false,
     pausiert = app.tryfolio.engine.Quellenbuendel.sperrSchluesselFuer("yahoo", listOf("query1.finance.yahoo.com", "query2.finance.yahoo.com"))
         .any { app.tryfolio.market.AbrufAblage.gesperrt(it) },
 ) == app.tryfolio.engine.AnzeigeZustand.Fehlerart.PAUSIERT
 
-// Alter als Text: gerade eben, vor N Min., vor N Std., gestern, vor N Tagen
+// Age as text: just now, N min ago, N h ago, yesterday, N days ago
 internal fun relativText(alterMs: Long): String {
     val r = app.tryfolio.engine.AnzeigeZustand.relativ(alterMs)
     return when (r.alter) {
@@ -62,7 +62,7 @@ internal fun relativText(alterMs: Long): String {
 @Composable
 private fun farbeFuer(p: Double): Color? = if (p > 0.0) LocalSignal.current.up else if (p < 0.0) LocalSignal.current.down else null
 
-// Eroeffnungsluecke, 7 und 30 Tage nach der Reaktion, dazu Umsatz gegen das Vorjahresquartal
+// Opening gap, 7 and 30 days after the reaction, plus revenue versus the year-earlier quarter
 @Composable
 internal fun KursNachZahlenZeilen(f: KursNachZahlen.Folge?, umsatzVorjahr: Double?, secHinweis: String? = null) {
     val info = T.t("kz.info")
@@ -73,7 +73,7 @@ internal fun KursNachZahlenZeilen(f: KursNachZahlen.Folge?, umsatzVorjahr: Doubl
     if (umsatzVorjahr == null && secHinweis != null) SecHinweisZeile(secHinweis)
 }
 
-// Mittleres Kursziel der Haeuser heute und vor 3, 6 und 12 Monaten
+// Mean price target of the firms today and 3, 6 and 12 months ago
 @Composable
 internal fun KurszielVerlaufZeilen(staende: List<KurszielVerlauf.Stand>, preis: (Double) -> String) {
     if (staende.size < 2) return
@@ -89,7 +89,7 @@ internal fun KurszielVerlaufZeilen(staende: List<KurszielVerlauf.Stand>, preis: 
     Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
 }
 
-// Drei Faelle und Hoechstkurs unter dem Reverse-DCF
+// Three cases and maximum price below the reverse DCF
 @Composable
 internal fun SzenarioZeilen(e: Szenario.Ergebnis, rendite: Double, hoechstPreis: String?) {
     Text(
@@ -101,20 +101,20 @@ internal fun SzenarioZeilen(e: Szenario.Ergebnis, rendite: Double, hoechstPreis:
         ErklaerWert(T.t(k, Fmt.pct(f.wachstum, 1)), T.t("sz.wert", Fmt.signedPct(f.rendite, 1)), farbeFuer(f.rendite), info)
     }
     if (hoechstPreis != null) ErklaerWert(T.t("sz.hoechst", Fmt.pct(rendite, 1)), hoechstPreis, null, info)
-    // Rechtshinweis nur, wo die Fassung ihn fuehrt (Schluessel fehlt sonst)
+    // Legal notice only where the version carries it (otherwise the key is missing)
     T.t("sz.recht").takeIf { it.isNotBlank() }?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
     }
 }
 
-// Trendregime in einer Zeile oben im Indikatorblatt
+// Trend regime in one row at the top of the indicator sheet
 @Composable
 internal fun TrendregimeZeile(r: Trendregime.Regime) {
     val farbe = when (Trendregime.richtung(r)) { 1 -> LocalSignal.current.up; -1 -> LocalSignal.current.down; else -> null }
     ErklaerWert(T.t("tr.titel"), T.t("tr." + r.name), farbe, T.t("tr.info"))
 }
 
-// Filterleiste der Boersengaenge: Dealgroesse und Typ als Pillen
+// Filter bar of the IPOs: deal size and type as pills
 @Composable
 internal fun IpoFilterLeiste(
     groesse: ListenAuswahl.Groesse, typ: ListenAuswahl.Typ, onGroesse: (ListenAuswahl.Groesse) -> Unit, onTyp: (ListenAuswahl.Typ) -> Unit,

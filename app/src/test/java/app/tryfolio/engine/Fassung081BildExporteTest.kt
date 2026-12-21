@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Bildexporte von Chart, Depot und Heatmap: Dateiname, Kopf und Fuss, Betraege verbergen, Seitenaufbau.
+// image exports of chart, portfolio and heatmap: file name, header and footer, hiding amounts, page layout.
 class Fassung081BildExporteTest {
 
     private fun texte(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>().map { it.text }
@@ -65,7 +65,7 @@ class Fassung081BildExporteTest {
         assertTrue(t.contains("AAPL  3 Monate"))
         assertTrue(t.contains("Quelle: Yahoo Finance"))
         assertTrue(t.contains("Ausbruch"))
-        // Name bleibt ganz, nur an Wortgrenzen umgebrochen
+        // name stays whole, broken only at word boundaries
         val unter = t.indexOf("AAPL  3 Monate")
         assertEquals("Sehr langer Firmenname Aktiengesellschaft und Kompanie International", t.take(unter).filter { it != "18.11.2026" }.joinToString(" "))
         assertTrue(s.hoehe > 400f)

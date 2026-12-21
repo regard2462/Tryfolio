@@ -19,8 +19,8 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.pow
 
-// Lange Monatsreihen und das Werkzeug „Lange Sicht“: Datei gegen einzelne Werte der Quelldateien, Rechenwege mit festen
-// Beispielen, Verkettung mit Tageskursen, Mischungen in Jahresschritten, Texte und Platz in der Liste.
+// Long monthly series and the tool „Lange Sicht“ (long view): file against individual values of the source files, calculation paths with fixed
+// examples, chaining with daily prices, mixes in yearly steps, texts and place in the list.
 class Fassung078ReihenTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -29,11 +29,11 @@ class Fassung078ReihenTest {
     private val jst get() = JstTestdaten.datei
     private fun m(jahr: Int, monat: Int) = LangeReihen.monat(jahr, monat)
 
-    // ------------------------------------------------------------ Datei
+    // ------------------------------------------------------------ File
 
     @Test fun dateiTraegtDieWerteDerQuellen() {
         fun wert(r: Reihe, jahr: Int, monat: Int) = datei.reihen.getValue(r).wert(m(jahr, monat))
-        // In den Quelldateien nachgelesen (BLS-Tabelle CUUR0000SA0, H.15 des Federal Reserve Board, Preistabelle der Weltbank)
+        // Looked up in the source files (BLS table CUUR0000SA0, H.15 of the Federal Reserve Board, World Bank price table)
         assertEquals(9.8, wert(Reihe.PREISE, 1913, 1)!!, 0.0)
         assertEquals(29.3, wert(Reihe.PREISE, 1960, 1)!!, 0.0)
         assertEquals(210.228, wert(Reihe.PREISE, 2008, 12)!!, 0.0)
@@ -49,7 +49,7 @@ class Fassung078ReihenTest {
         assertEquals(35.0, wert(Reihe.GOLD, 1960, 1)!!, 0.0)
         assertEquals(675.0, wert(Reihe.GOLD, 1980, 1)!!, 0.0)
         assertEquals(4319.0, wert(Reihe.GOLD, 2026, 9)!!, 0.0)
-        // Vor dem Beginn der Reihe und im Monat ohne Veroeffentlichung steht nichts
+        // Before the start of the series and in a month without publication there is nothing
         assertNull(wert(Reihe.GOLD, 1959, 12))
         assertNull(wert(Reihe.RENDITE_10, 1953, 3))
         assertNull(wert(Reihe.PREISE, 2025, 10))
@@ -68,7 +68,7 @@ class Fassung078ReihenTest {
             assertTrue(r.name, datei.reihen.getValue(r).bis >= m(2026, 9))
         }
         assertTrue(asset(LangeReihen.DATEI).length() < 60_000)
-        // Gepflegt wie die uebrigen Dateien: Profil, Schema, Kopie im Datenordner, Pruefung beim Laden
+        // Maintained like the other files: profile, schema, copy in the data folder, check on loading
         assertTrue(LangeReihen.DATEI in Alter.dateien())
         assertEquals(1, Datenbuendel.SCHEMA[LangeReihen.DATEI])
         val im = listOf(File("../daten/${LangeReihen.DATEI}"), File("daten/${LangeReihen.DATEI}")).first { it.exists() }
@@ -101,36 +101,36 @@ class Fassung078ReihenTest {
         assertEquals(listOf(35.0, null, 36.5), gut.reihen.getValue(Reihe.GOLD).werte)
     }
 
-    // ------------------------------------------------------------ Rechenwege
+    // ------------------------------------------------------------ Calculation paths
 
     @Test fun schatzwechselErtragAusDemDiskontsatz() {
-        // 3,6 %: Kurs 1 - 0,036 * 91/360 = 0,9909; je Monat die dritte Wurzel aus 1 / 0,9909
+        // 3.6 %: price 1 - 0.036 * 91/360 = 0.9909; per month the cube root of 1 / 0.9909
         assertEquals(0.0030518667979535508, LangeReihen.wechselMonat(3.6), 1e-12)
         assertEquals(0.0, LangeReihen.wechselMonat(0.0), 0.0)
         assertEquals((1.0 / (1.0 - 0.12 * 91.0 / 360.0)).pow(1.0 / 3.0) - 1.0, LangeReihen.wechselMonat(12.0), 1e-12)
     }
 
     @Test fun anleiheKursUndMonatsertrag() {
-        // Kupon gleich Rendite: Kurs 1, bei jeder Laufzeit
+        // Coupon equals yield: price 1, at any term
         assertEquals(1.0, LangeReihen.anleiheKurs(0.04, 0.04, 10.0), 1e-12)
         assertEquals(1.0, LangeReihen.anleiheKurs(0.04, 0.04, 9.0 + 11.0 / 12.0), 1e-12)
-        // Rendite null: alle Zahlungen ohne Abzinsung
+        // Yield zero: all payments without discounting
         assertEquals(1.4, LangeReihen.anleiheKurs(0.04, 0.0, 10.0), 1e-12)
-        // Bleibt die Rendite, bleibt nur der Kupon eines Monats
+        // If the yield stays, only the coupon of one month remains
         assertEquals(0.04 / 12.0, LangeReihen.anleiheMonat(4.0, 4.0, 10), 1e-12)
-        // Von 4 % auf 5 % bei 10 Jahren (unabhaengig gerechnet)
+        // From 4 % to 5 % at 10 years (computed independently)
         assertEquals(-0.07410913693906385, LangeReihen.anleiheMonat(4.0, 5.0, 10), 1e-12)
-        // Steigende Rendite kostet, fallende bringt; die lange Laufzeit reagiert staerker
+        // A rising yield costs, a falling one gains; the long term reacts more strongly
         assertTrue(LangeReihen.anleiheMonat(4.0, 3.0, 10) > LangeReihen.anleiheMonat(4.0, 3.0, 5))
         assertTrue(LangeReihen.anleiheMonat(4.0, 5.0, 10) < LangeReihen.anleiheMonat(4.0, 5.0, 5))
         assertTrue(LangeReihen.anleiheMonat(4.0, 3.0, 5) > 0.04 / 12.0)
-        // Negative Rendite bleibt rechenbar
+        // A negative yield stays computable
         assertTrue(LangeReihen.anleiheMonat(-0.5, -0.5, 10) < 0.0)
     }
 
     @Test fun verlaeufeAusDerDatei() {
         fun jahr(k: Klasse, j: Int) = LangeReihen.jahresrenditen(LangeReihen.verlauf(datei, k)!!).getValue(j)
-        // Unabhaengig aus der Datei gerechnet (Python)
+        // Computed independently from the file (Python)
         assertEquals(0.36160605500907206, jahr(Klasse.ANLEIHEN_10, 1982), 1e-9)
         assertEquals(-0.14923053630448202, jahr(Klasse.ANLEIHEN_10, 2022), 1e-9)
         assertEquals(-0.07379344482829286, jahr(Klasse.ANLEIHEN_10, 1994), 1e-9)
@@ -139,7 +139,7 @@ class Fassung078ReihenTest {
         assertEquals(0.15536834847060277, jahr(Klasse.GELDMARKT, 1981), 1e-9)
         assertEquals(0.0015181662733370072, jahr(Klasse.GELDMARKT, 2009), 1e-9)
         assertEquals(1858.0 / 1479.0 - 1.0, jahr(Klasse.GOLD, 2020), 1e-12)
-        // Beginn: 1 im ersten Monat; der Geldmarkt beginnt einen Monat vor dem ersten Zins
+        // Start: 1 in the first month; the money market begins one month before the first interest
         val a = LangeReihen.verlauf(datei, Klasse.ANLEIHEN_10)!!
         assertEquals(m(1953, 4), a.ab)
         assertEquals(1.0, a.werte.first()!!, 0.0)
@@ -155,15 +155,15 @@ class Fassung078ReihenTest {
         val preise = Monatsreihe(m(2000, 1), listOf(100.0, 110.0, null, 121.0))
         val r = Monatsreihe(m(2000, 1), listOf(50.0, 55.0, 60.0, 60.5))
         val real = LangeReihen.real(r, preise)
-        // Bezogen auf den letzten Monat mit Preisindex
+        // Relative to the last month with a price index
         assertEquals(listOf(60.5, 60.5, null, 60.5), real.werte.map { it?.let { x -> Math.round(x * 1e9) / 1e9 } })
         val zurueck = LangeReihen.nominal(real, preise)
         assertEquals(50.0, zurueck.werte[0]!!, 1e-9)
         assertEquals(55.0, zurueck.werte[1]!!, 1e-9)
         assertNull(zurueck.werte[2])
-        // Eigener Bezugsmonat
+        // Own reference month
         assertEquals(50.0, LangeReihen.real(r, preise, m(2000, 1)).werte[0]!!, 1e-12)
-        // Gold real aus der Datei gegen die Quellwerte: Dezember 1974 184 nach 107, Preisindex 51,9 nach 46,2
+        // Gold in real terms from the file against the source values: December 1974 184 after 107, price index 51.9 after 46.2
         val gold = LangeReihen.jahresrenditen(LangeReihen.real(datei.reihen.getValue(Reihe.GOLD), datei.reihen.getValue(Reihe.PREISE)))
         assertEquals((184.0 / 107.0) / (51.9 / 46.2) - 1.0, gold.getValue(1974), 1e-12)
         assertEquals(-0.30034406390888235, gold.getValue(1981), 1e-9)
@@ -183,7 +183,7 @@ class Fassung078ReihenTest {
         assertEquals(0.10, j.getValue(2001), 1e-12)
     }
 
-    // ------------------------------------------------------------ Tage und Monate
+    // ------------------------------------------------------------ Days and months
 
     @Test fun monatUndLetzterTag() {
         assertEquals(m(1970, 1), LangeReihen.monatVon(0))
@@ -196,7 +196,7 @@ class Fassung078ReihenTest {
         assertEquals(12752L, LangeReihen.letzterTag(m(2004, 11)))
         assertEquals(30L, LangeReihen.letzterTag(m(1970, 1)))
         assertEquals(-1L, LangeReihen.letzterTag(m(1969, 12)))
-        // Jeder Tag ueber 200 Jahre liegt im Monat, dessen letzter Tag nicht vor ihm liegt
+        // Every day over 200 years lies in the month whose last day is not before it
         var tag = LangeReihen.letzterTag(m(1869, 12)) + 1
         for (monat in m(1870, 1)..m(2070, 12)) {
             val ende = LangeReihen.letzterTag(monat)
@@ -209,17 +209,17 @@ class Fassung078ReihenTest {
         assertEquals(2000, LangeReihen.jahr(m(2000, 1)))
     }
 
-    // ------------------------------------------------------------ Verkettung
+    // ------------------------------------------------------------ Chaining
 
     @Test fun verkettungLegtAmErstenGemeinsamenMonatsendeAn() {
-        // Lange Reihe Januar bis November 2004: 100 bis 110; echte Kurse ab 18.11.2004
+        // Long series January to November 2004: 100 to 110; real prices from 18.11.2004
         val lang = Monatsreihe(m(2004, 1), (0..10).map { 100.0 + it })
         val tage = longArrayOf(12740, 12752, 12753, 12754)
         val kurse = doubleArrayOf(44.0, 45.0, 46.0, 47.0)
         val v = LangeReihen.verketten(lang, tage, kurse)!!
         assertEquals(45.0 / 110.0, v.faktor, 1e-12)
         assertEquals(12752L, v.echtAb)
-        // Zehn Monate Vorlauf, dann die echten Kurse ab dem Anlegetag; der Kurs vom 18.11. entfaellt
+        // Ten months of lead-in, then the real prices from the investment day; the price of 18.11. is dropped
         assertEquals(13, v.tage.size)
         assertEquals(10, v.vorlauf)
         assertEquals(12448L, v.tage[0])
@@ -230,32 +230,32 @@ class Fassung078ReihenTest {
         assertFalse(v.echt(9))
         assertTrue(v.echt(10))
         assertTrue(v.tage.toList().zipWithNext().all { (a, b) -> a < b })
-        // Renditen der langen Reihe bleiben erhalten
+        // Returns of the long series are preserved
         assertEquals(101.0 / 100.0, v.werte[1] / v.werte[0], 1e-12)
     }
 
     @Test fun verkettungOhneLueckeUndOhneErfundeneMonate() {
-        // Luecke im Maerz: nur die Monate nach der Luecke kommen in den Vorlauf
+        // Gap in March: only the months after the gap go into the lead-in
         val lang = Monatsreihe(m(2004, 1), listOf(1.0, 2.0, null, 4.0, 5.0, 6.0))
         val tage = longArrayOf(LangeReihen.letzterTag(m(2004, 6)), LangeReihen.letzterTag(m(2004, 6)) + 1)
         val v = LangeReihen.verketten(lang, tage, doubleArrayOf(12.0, 13.0))!!
         assertEquals(2, v.vorlauf)
         assertEquals(listOf(8.0, 10.0, 12.0, 13.0), v.werte.toList())
-        // Erster Monat der Kurse ohne Wert der langen Reihe: der naechste gemeinsame Monat zaehlt
+        // First month of the prices without a value of the long series: the next common month counts
         val spaeter = LangeReihen.verketten(
             Monatsreihe(m(2004, 1), listOf(1.0, null, 3.0)), longArrayOf(LangeReihen.letzterTag(m(2004, 2)), LangeReihen.letzterTag(m(2004, 3))), doubleArrayOf(7.0, 9.0),
         )!!
         assertEquals(3.0, spaeter.faktor, 1e-12)
         assertEquals(0, spaeter.vorlauf)
         assertEquals(listOf(9.0), spaeter.werte.toList())
-        // Kein gemeinsamer Monat, leere oder ungleich lange Eingaben
+        // No common month, empty inputs or inputs of unequal length
         assertNull(LangeReihen.verketten(lang, longArrayOf(LangeReihen.letzterTag(m(2010, 1))), doubleArrayOf(1.0)))
         assertNull(LangeReihen.verketten(lang, longArrayOf(), doubleArrayOf()))
         assertNull(LangeReihen.verketten(lang, longArrayOf(1, 2), doubleArrayOf(1.0)))
     }
 
     @Test fun verkettungMitDerGoldreihe() {
-        // Echte Kurse ab November 2004 (erfundene Werte): Vorlauf reicht bis Januar 1960
+        // Real prices from November 2004 (invented values): the lead-in reaches back to January 1960
         val gold = LangeReihen.verlauf(datei, Klasse.GOLD)!!
         val v = LangeReihen.verketten(gold, longArrayOf(12740, 12752, 12753), doubleArrayOf(44.0, 45.0, 44.5))!!
         assertEquals(m(2004, 11) - m(1960, 1), v.vorlauf)
@@ -263,7 +263,7 @@ class Fassung078ReihenTest {
         assertEquals(35.0 * 45.0 / gold.wert(m(2004, 11))!!, v.werte[0], 1e-12)
     }
 
-    // ------------------------------------------------------------ Mischungen
+    // ------------------------------------------------------------ Mixes
 
     private fun jahre(von: Int, vararg r: Double?) = LangeReihen.Jahre(von, r.toList())
 
@@ -272,7 +272,7 @@ class Fassung078ReihenTest {
             Anlage.AKTIEN_USA to jahre(2000, 0.10, -0.50, 1.00, 0.20),
             Anlage.ANLEIHEN to jahre(2001, 0.00, 0.10, 0.00, 0.05),
         )
-        // Nur Aktien: 1 -> 1,1 -> 0,55 -> 1,1 -> 1,32
+        // Stocks only: 1 -> 1.1 -> 0.55 -> 1.1 -> 1.32
         val a = LangeReihen.mischung(anlagen, mapOf(Anlage.AKTIEN_USA to 1.0))!!
         assertEquals(2000, a.von)
         assertEquals(2003, a.bis)
@@ -284,14 +284,14 @@ class Fassung078ReihenTest {
         assertEquals(2001, r.tief)
         assertEquals(2002, r.erholt)
         assertEquals(2, r.jahreBisErholt)
-        // Halb und halb, nur die gemeinsamen Jahre 2001 bis 2003; Anteile werden auf Summe 1 gebracht
+        // Half and half, only the common years 2001 to 2003; shares are normalised to a sum of 1
         val h = LangeReihen.mischung(anlagen, mapOf(Anlage.AKTIEN_USA to 2.0, Anlage.ANLEIHEN to 2.0, Anlage.GOLD to 0.0))!!
         assertEquals(2001, h.von)
         assertEquals(2003, h.bis)
         assertEquals(-0.25, h.renditen[0], 1e-12)
         assertEquals(0.55, h.renditen[1], 1e-12)
         assertEquals(0.10, h.renditen[2], 1e-12)
-        // Fehlende Anlage, keine Anteile
+        // Missing asset, no shares
         assertNull(LangeReihen.mischung(anlagen, mapOf(Anlage.GOLD to 1.0)))
         assertNull(LangeReihen.mischung(anlagen, emptyMap()))
     }
@@ -315,7 +315,7 @@ class Fassung078ReihenTest {
     }
 
     @Test fun haltedauerVerteilung() {
-        // Jahresrenditen +100 %, -50 %, +100 %, -50 %, +300 %
+        // Annual returns +100 %, -50 %, +100 %, -50 %, +300 %
         val verlauf = doubleArrayOf(1.0, 2.0, 1.0, 2.0, 1.0, 4.0)
         val eins = LangeReihen.haltedauer(verlauf, 1)!!
         assertEquals(5, eins.faelle)
@@ -325,7 +325,7 @@ class Fassung078ReihenTest {
         assertEquals(100.0, eins.q3, 1e-9)
         assertEquals(300.0, eins.max, 1e-9)
         assertEquals(0.4, eins.verlust, 1e-12)
-        // Zwei Jahre: 0 %, 0 %, 0 %, +100 % gesamt
+        // Two years: 0 %, 0 %, 0 %, +100 % in total
         val zwei = LangeReihen.haltedauer(verlauf, 2)!!
         assertEquals(4, zwei.faelle)
         assertEquals(0.0, zwei.min, 1e-9)
@@ -341,7 +341,7 @@ class Fassung078ReihenTest {
     @Test fun anlagenAusDenDateien() {
         val a = LangeReihen.anlagen(jst, datei)
         assertEquals(Anlage.entries.toSet() - Anlage.AKTIEN_KLEIN_WERT, a.keys)
-        // Nur Aktien USA: dieselbe Rendite wie die Laenderhistorie ueber dieselben Jahre
+        // US stocks only: the same return as the country history over the same years
         val usa = LangeReihen.mischung(a, mapOf(Anlage.AKTIEN_USA to 1.0))!!
         assertEquals(2020, usa.bis)
         assertTrue(usa.von <= 1872)
@@ -352,18 +352,18 @@ class Fassung078ReihenTest {
         assertEquals(usa.renditen.size - 29, usa.haltedauern.last().faelle)
         val r = usa.rueckgang!!
         assertTrue(r.tiefe < -10.0 && r.hoch < r.tief && r.erholt!! > r.tief)
-        // Mit Gold beginnt die Rechnung 1961 (Dezember 1960 ist der erste Dezember der Goldreihe)
+        // With gold the calculation starts in 1961 (December 1960 is the first December of the gold series)
         val gold = LangeReihen.mischung(a, LangeReihen.VORGABEN.first { it.name == "VIER" }.anteile(Anlage.AKTIEN_USA))!!
         assertEquals(1961, gold.von)
         assertEquals(2020, gold.bis)
         assertEquals(31, gold.haltedauern.first { it.jahre == 30 }.faelle)
-        // Welt ohne USA: Mittel der uebrigen Laender, in den ersten Jahren zu wenige
+        // World without USA: mean of the other countries, too few in the first years
         val welt = a.getValue(Anlage.AKTIEN_WELT)
         val uebrige = jst.laender.values.filter { it.a3 != "USA" && it.reihen[HistorieJst.Art.AKTIEN] != null }
         val werte2000 = uebrige.mapNotNull { it.reihen.getValue(HistorieJst.Art.AKTIEN).getOrNull(2000 - it.von) }
         assertTrue(werte2000.size >= LangeReihen.MIN_LAENDER)
         assertEquals(werte2000.average(), welt.wert(2000)!!, 1e-12)
-        // Ohne die Monatsdatei fehlt nur Gold
+        // Without the monthly file only gold is missing
         assertEquals(Anlage.entries.toSet() - Anlage.GOLD - Anlage.ROHSTOFFE - Anlage.AKTIEN_KLEIN_WERT, LangeReihen.anlagen(jst, null).keys)
     }
 
@@ -372,12 +372,12 @@ class Fassung078ReihenTest {
         for (v in LangeReihen.VORGABEN) {
             assertEquals(v.name, 100.0, v.prozent.values.sum(), 1e-9)
             assertEquals(1.0, v.anteile(Anlage.AKTIEN_WELT).values.sum(), 1e-12)
-            // Small-Cap-Value kommt per Abruf, ohne ihn rechnet nur der Rest
+            // Small-cap value comes by fetch, without it only the rest is computed
             if (LangeReihen.Teil.KLEIN_WERT !in v.prozent) assertNotNull(v.name, LangeReihen.mischung(LangeReihen.anlagen(jst, datei), v.anteile(Anlage.AKTIEN_WELT)))
         }
     }
 
-    // ------------------------------------------------------------ Texte und Liste
+    // ------------------------------------------------------------ Texts and list
 
     @Test fun texteInBeidenSprachen() {
         assertEquals(LangeSichtTexte.schluessel(true), LangeSichtTexte.schluessel(false))
@@ -405,13 +405,13 @@ class Fassung078ReihenTest {
         }
     }
 
-    // ------------------------------------------------------------ All Weather und Golden Butterfly
+    // ------------------------------------------------------------ All Weather and Golden Butterfly
 
     @Test fun allWeatherUndGoldenButterflyGewichte() {
         val aw = LangeReihen.VORGABEN.first { it.name == "ALLWEATHER" }
         val gb = LangeReihen.VORGABEN.first { it.name == "GOLDEN" }
         for (v in listOf(aw, gb)) assertEquals(v.name, 1.0, v.anteile(Anlage.AKTIEN_USA).values.sum(), 1e-12)
-        // 30 Aktien, 40 lange und 15 mittlere Anleihen (je zur Haelfte lang und Geldmarkt), je 7,5 Gold und Rohstoffe
+        // 30 stocks, 40 long and 15 medium bonds (each half long and money market), 7.5 each of gold and commodities
         val a = aw.anteile(Anlage.AKTIEN_USA)
         assertEquals(0.30, a.getValue(Anlage.AKTIEN_USA), 1e-12)
         assertEquals(0.40 + 0.075, a.getValue(Anlage.ANLEIHEN), 1e-12)
@@ -419,7 +419,7 @@ class Fassung078ReihenTest {
         assertEquals(0.075, a.getValue(Anlage.GOLD), 1e-12)
         assertEquals(0.075, a.getValue(Anlage.ROHSTOFFE), 1e-12)
         assertEquals(listOf("ROH", "MITTEL"), aw.naeherungen)
-        // Golden Butterfly: fuenf gleiche Teile, kurze Anleihen als Geldmarkt
+        // Golden Butterfly: five equal parts, short bonds as money market
         val g = gb.anteile(Anlage.AKTIEN_USA)
         assertEquals(setOf(Anlage.AKTIEN_USA, Anlage.AKTIEN_KLEIN_WERT, Anlage.ANLEIHEN, Anlage.GELDMARKT, Anlage.GOLD), g.keys)
         assertTrue(g.values.all { Math.abs(it - 0.2) < 1e-12 })
@@ -438,9 +438,9 @@ class Fassung078ReihenTest {
         assertEquals(ab, r.ab)
         assertEquals(1.0, r.werte[0]!!, 1e-12)
         assertEquals(1.0 + 0.10 + z, r.werte[1]!!, 1e-12)
-        // Unveraenderter Preis: nur der Zins
+        // Unchanged price: only the interest
         assertEquals((1.0 + 0.10 + z) * (1.0 + z), r.werte[2]!!, 1e-12)
-        // Ohne Zinsreihe keine Naeherung
+        // Without an interest series no approximation
         assertNull(LangeReihen.rohstoffeMitZins(LangeReihen.Datei("2026-01-01", mapOf(Reihe.ROHSTOFFE to Monatsreihe(ab, listOf(1.0, 2.0))), emptyMap())))
     }
 
@@ -470,7 +470,7 @@ class Fassung078ReihenTest {
         assertEquals(listOf(1927, 1928), j.keys.toList())
         assertEquals(0.349750, j.getValue(1927), 1e-12)
         assertEquals(0.414624, j.getValue(1928), 1e-12)
-        // Real: durch die Preisaenderung Dezember gegen Dezember
+        // Real: through the price change December against December
         val preise = Monatsreihe(m(1926, 12), List(12) { 10.0 } + 11.0)
         val real = LangeReihen.kleinWertReal(mapOf(1927 to 0.21), preise)
         assertEquals(1.21 / 1.1 - 1.0, real.getValue(1927), 1e-12)
@@ -478,16 +478,16 @@ class Fassung078ReihenTest {
     }
 
     @Test fun mischungenMitRohstoffenUndKleinWert() {
-        // Bundle: Rohstoffe vorhanden, Small-Cap-Value nur mit Daten
+        // Bundle: commodities present, small-cap value only with data
         val ohne = LangeReihen.anlagen(jst, datei)
         assertTrue(Anlage.ROHSTOFFE in ohne)
         assertFalse(Anlage.AKTIEN_KLEIN_WERT in ohne)
         val aw = LangeReihen.VORGABEN.first { it.name == "ALLWEATHER" }
         val e = LangeReihen.mischung(ohne, aw.anteile(Anlage.AKTIEN_USA))!!
-        // Beginn 1961 (erster Dezember der Goldreihe und Dezember 1960 der Rohstoffe), Ende mit der Laenderhistorie
+        // Start 1961 (first December of the gold series and December 1960 of the commodities), end with the country history
         assertEquals(1961, e.von)
         assertEquals(2020, e.bis)
-        // Mit geladenen Daten gibt es Small-Cap-Value ab 1927, real
+        // With loaded data there is small-cap value from 1927, real
         val nominal = (1927..2025).associateWith { 0.10 }
         val mit = LangeReihen.anlagen(jst, datei, nominal)
         assertTrue(Anlage.AKTIEN_KLEIN_WERT in mit)
@@ -495,7 +495,7 @@ class Fassung078ReihenTest {
         val gb = LangeReihen.mischung(mit, LangeReihen.VORGABEN.first { it.name == "GOLDEN" }.anteile(Anlage.AKTIEN_USA))!!
         assertEquals(1961, gb.von)
         assertEquals(2020, gb.bis)
-        // Ohne die Daten rechnet Golden Butterfly nicht
+        // Without the data Golden Butterfly does not compute
         assertNull(LangeReihen.mischung(ohne, LangeReihen.VORGABEN.first { it.name == "GOLDEN" }.anteile(Anlage.AKTIEN_USA)))
     }
 }

@@ -1,27 +1,27 @@
 package app.tryfolio.engine
 
-// Kennzahlen zu den Meldungen von Abgeordneten und Senatoren (0.76): Meldeverzug je Person und die Verteilung der
-// Geschaefte nach Sektor, Kammer und Familie. Reine Funktionen ohne Netz.
+// Metrics on the filings of representatives and senators (0.76): reporting delay per person and the distribution of
+// trades by sector, chamber and family. Pure functions without network.
 object KongressKennzahlen {
 
     private const val TAG = 86_400_000L
 
-    // Nach dem STOCK Act gilt eine Meldung ab 45 Tagen nach dem Geschaeft als verspaetet.
+    // Under the STOCK Act a filing counts as late from 45 days after the trade.
     const val SPAET_TAGE = 45
 
     const val FENSTER_TAGE = 90
 
-    // Ein Geschaeft mit Handelstag, Tag der Veroeffentlichung der Meldung (beide in ms) und geschaetztem Betrag.
+    // A trade with trading day, day the filing was published (both in ms) and estimated amount.
     data class Eintrag(val datum: Long, val gemeldet: Long, val betrag: Double)
 
-    // median und spaet null ohne auswertbares Geschaeft; spaet ist der Anteil (0..1) der Meldungen ueber 45 Tage.
+    // median and spaet null without an evaluable trade; spaet is the share (0..1) of filings over 45 days.
     data class Verzug(val median: Int?, val spaet: Double?, val anzahl: Int, val geschaefte90: Int, val volumen90: Double)
 
-    // Tage vom Geschaeft bis zur Meldung; null, wenn eine Angabe fehlt, nie negativ.
+    // Days from the trade to the filing; null if a value is missing, never negative.
     fun tage(datum: Long, gemeldet: Long): Int? =
         if (datum <= 0 || gemeldet <= 0) null else Math.floorDiv(gemeldet - datum, TAG).toInt().coerceAtLeast(0)
 
-    // Mitte der sortierten Werte; bei gerader Zahl der Mittelwert der beiden mittleren, auf ganze Tage gerundet.
+    // Middle of the sorted values; with an even number the mean of the two middle ones, rounded to whole days.
     fun median(werte: List<Int>): Int? {
         if (werte.isEmpty()) return null
         val s = werte.sorted()
@@ -39,9 +39,9 @@ object KongressKennzahlen {
         )
     }
 
-    // ------------------------------------------------------------ Verteilung
+    // ------------------------------------------------------------ Distribution
 
-    // Kauf- und Verkaufsseite einer Gruppe: Zahl der Geschaefte und geschaetzte Summe (Mitte der Spannen).
+    // Buy and sell side of a group: number of trades and estimated total (midpoint of the ranges).
     data class Seite(val kaeufe: Int = 0, val verkaeufe: Int = 0, val kaufSumme: Double = 0.0, val verkaufSumme: Double = 0.0) {
         val summe: Double get() = kaufSumme + verkaufSumme
         val leer: Boolean get() = kaeufe + verkaeufe == 0
@@ -53,21 +53,21 @@ object KongressKennzahlen {
     data class Gruppe(val name: String, val seite: Seite)
 
     data class Fluss(
-        // Sektoren nach Summe absteigend
+        // Sectors by total, descending
         val sektoren: List<Gruppe>,
         val haus: Seite,
         val senat: Seite,
-        // Geschaefte der Familie (Ehepartner, gemeinsam, Kinder) und eigene
+        // Trades of the family (spouse, joint, children) and own ones
         val eigene: Seite,
         val familie: Seite,
         val ohneSektor: Int,
         val gesamt: Int,
     )
 
-    // Familie: SP Ehepartner, JT gemeinsam, DC abhaengiges Kind laut Meldung; leer heisst selbst.
+    // Family: SP spouse, JT joint, DC dependent child according to the filing; empty means self.
     fun familie(inhaber: String): Boolean = inhaber.trim().uppercase() in setOf("SP", "JT", "DC")
 
-    // Geschaefte der letzten tage Tage (nach Handelstag). sektor liefert den Namen zu einem Kuerzel oder null.
+    // Trades of the last tage days (by trading day). sektor delivers the name for a symbol or null.
     fun fluss(handel: List<KongressAuswertung.Handel>, jetzt: Long, sektor: (String) -> String?, tage: Int = FENSTER_TAGE): Fluss {
         val ab = jetzt - tage * TAG
         val im = handel.filter { it.datum in ab..jetzt }

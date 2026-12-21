@@ -3,19 +3,19 @@ package app.tryfolio.market
 import app.tryfolio.engine.Runde9a
 import app.tryfolio.engine.findAllSparsam
 
-// Erstmeldungen neuer Insider (Form 3), Beteiligungen einer Firma an anderen Firmen (Schedule 13D und 13G, in denen die Firma selbst
-// meldet) und die juengsten Kaeufer einer Aktie [0.88]. Reines Lesen und Ordnen; geholt wird in AppState.secFormenLaden mit den
-// uebrigen Meldungen des Emittenten.
-// Form 3 meldet, wer neu Director, Officer oder Eigner ueber 10 % ist: das Dokument steht in der Liste data.sec.gov/submissions des
-// Emittenten, je Meldung ein XML mit den Wertpapieren, die der Insider beim Eintritt haelt.
+// Initial statements of new insiders (Form 3), holdings of a company in other companies (Schedule 13D and 13G in which the company
+// itself reports) and the latest buyers of a stock [0.88]. Pure reading and ordering; fetched in AppState.secFormenLaden with the
+// other filings of the issuer.
+// Form 3 reports who is newly a director, officer or owner of more than 10 %: the document is in the list data.sec.gov/submissions of the
+// issuer, per filing one XML with the securities the insider holds on entry.
 object SecErst {
-    // Erstmeldungen, die als neu gelten (Tage seit der Meldung).
+    // Initial statements that count as new (days since the filing).
     const val NEU_TAGE = 180
 
-    // Hoechstens so viele Form-3-Dokumente je Abruf (neueste zuerst, Zeitraum ein Jahr).
+    // At most this many Form 3 documents per fetch (newest first, period one year).
     const val DOKUMENTE_JE_ABRUF = 12
 
-    // Zeitfenster der Zusammenfassung der Kaeufer.
+    // Time window of the summary of buyers.
     const val KAEUFER_TAGE = 90
 
     private fun feld(xml: String, name: String): String =
@@ -26,8 +26,8 @@ object SecErst {
 
     private fun zahl(s: String) = s.replace(",", "").trim().toDoubleOrNull() ?: 0.0
 
-    // Je meldender Person ein Eintrag. eingang: Tag der Meldung (JJJJ-MM-TT), sonst der Tag des Ereignisses im Dokument.
-    // Das Dokument nennt die Wertpapiere im Block nonDerivativeHolding; gezaehlt werden nur direkt gehaltene Stuecke (Kennzeichen D).
+    // One entry per reporting person. eingang: day of the filing (YYYY-MM-DD), otherwise the day of the event in the document.
+    // The document names the securities in the block nonDerivativeHolding; only directly held units are counted (marker D).
     fun form3(xml: String, accession: String, eingang: String): List<SecFormen.Erst> {
         if (feld(xml, "documentType") != "3") return emptyList()
         val tag = eingang.ifBlank { feld(xml, "periodOfReport") }
@@ -40,44 +40,44 @@ object SecErst {
             val roh = InsiderQuellen.entitaeten(feld(b, "rptOwnerName")).trim()
             if (roh.isBlank()) return@mapNotNull null
             val titel = InsiderQuellen.entitaeten(feld(b, "officerTitle")).trim()
-            // Eigner ueber 10 % ohne Amt und "Other" (etwa Gruppenmitglied) bleiben N
+            // Owners over 10 % without an office and "Other" (e.g. group member) remain N
             val rolle = SecInsider.rolle(ja(feld(b, "isDirector")), ja(feld(b, "isOfficer")), titel)
             val firma = Runde9a.istGesellschaft(roh)
             SecFormen.Erst(accession, if (firma) roh else SecInsider.anzeigeName(roh), feld(b, "rptOwnerCik").trimStart('0'), rolle, titel, tag, stueck, firma)
         }.toList()
     }
 
-    // Schluessel einer Person fuer den Vergleich zwischen Form 3 und Form 4: Woerter in Kleinbuchstaben, sortiert, ohne Zusaetze und
-    // Satzzeichen (die beiden Formulare nennen Namen in verschiedener Schreibweise und Reihenfolge).
+    // Key of a person for comparing Form 3 and Form 4: words in lowercase, sorted, without additions and
+    // punctuation (the two forms give names in different spelling and order).
     fun personSchluessel(name: String): String =
         name.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").split(' ').filter { it.isNotEmpty() && it !in ZUSAETZE }.sorted().joinToString(" ")
 
     private val ZUSAETZE = setOf("jr", "sr", "ii", "iii", "iv", "md", "phd")
 
-    // Erstmeldungen seit dem Tag ab (JJJJ-MM-TT), je Person die juengste, neueste zuerst.
+    // Initial statements since the day ab (YYYY-MM-DD), per person the latest, newest first.
     fun neue(stand: SecFormen.Stand?, ab: String): List<SecFormen.Erst> =
         stand?.erst.orEmpty().filter { it.tag >= ab }.sortedByDescending { it.tag }.distinctBy { personSchluessel(it.p) }
 
-    // Tag, ab dem eine Erstmeldung als neu gilt.
+    // Day from which an initial statement counts as new.
     fun neuAb(heute: java.time.LocalDate): String = heute.minusDays(NEU_TAGE.toLong()).toString()
 
-    // Die Erstmeldung einer Person zu einem Geschaeft aus Form 4; null ohne Erstmeldung im Zeitraum. Die Meldung des Geschaefts liegt
-    // nicht vor dem Tag der Erstmeldung (ein Insider kauft nach seinem Eintritt).
+    // The initial statement of a person for a transaction from Form 4; null without an initial statement in the period. The filing of the transaction
+    // is not before the day of the initial statement (an insider buys after joining).
     fun zuPerson(stand: SecFormen.Stand?, person: String, ab: String): SecFormen.Erst? {
         val s = personSchluessel(person)
         if (s.isEmpty()) return null
         return stand?.erst.orEmpty().filter { it.tag >= ab && !it.firma && personSchluessel(it.p) == s }.maxByOrNull { it.tag }
     }
 
-    // ------------------------------------------------------------ Beteiligungen einer Firma
+    // ------------------------------------------------------------ Holdings of a company
 
-    // Beteiligung der Firma an einem anderen Emittenten laut ihrer eigenen Meldung (13D aktiv, 13G passiv).
+    // Holding of the company in another issuer according to its own filing (13D active, 13G passive).
     data class Beteiligung(
         val emittent: String, val emittentCik: String, val anteil: Double, val stueck: Double, val aktiv: Boolean, val gemeldet: String, val accession: String,
     )
 
-    // Meldungen, in denen die Firma selbst als Melderin steht (der Name des Melders ist der Firmenname) und ein anderer Emittent genannt
-    // ist; je Emittent die juengste, mit Anteil ueber 0, groesste Beteiligung zuerst.
+    // Filings in which the company itself is the filer (the name of the filer is the company name) and another issuer is
+    // named; per issuer the latest, with a share above 0, largest holding first.
     fun beteiligungen(stand: SecFormen.Stand?, firma: String, eigeneCik: String): List<Beteiligung> {
         val eigen = eigeneCik.trimStart('0')
         return stand?.halter.orEmpty()
@@ -89,21 +89,21 @@ object SecErst {
             .sortedByDescending { it.anteil }
     }
 
-    // ------------------------------------------------------------ Wer kauft gerade
+    // ------------------------------------------------------------ Who is buying right now
 
     class Kaeufer(val name: String, val wert: Double)
 
     class Aktiv(val name: String, val anteil: Double, val tag: String)
 
-    // insider: Personen mit Kauf an der Boerse in den letzten Tagen (groesster Betrag zuerst); aktiv: Melder einer Schedule 13D in
-    // denselben Tagen (ein Aktivist, der einsteigt oder aufstockt); beide neueste zuerst nach Betrag oder Anteil.
+    // insider: persons with a purchase on the exchange in the last days (largest amount first); aktiv: filers of a Schedule 13D in
+    // the same days (an activist getting in or adding); both newest first by amount or share.
     class Zusammenfassung(val insider: List<Kaeufer>, val aktiv: List<Aktiv>, val summe: Double) {
         val leer: Boolean get() = insider.isEmpty() && aktiv.isEmpty()
     }
 
-    // Kaeufe nach Meldetag (sonst Tag des Geschaefts) ab dem Tag ab (JJJJ-MM-TT). Verkaeufe und Kaeufe ohne Betrag zaehlen nicht;
-    // Nahestehende Privatpersonen stehen ohne Namen (anzeigeName). Die Firma selbst meldet in Form 4 nicht als Kaeufer ihrer Aktien,
-    // 13D-Melder, die die Firma selbst sind, fallen weg.
+    // Purchases by filing day (otherwise day of the transaction) from the day ab (YYYY-MM-DD). Sales and purchases without amount do not count;
+    // closely associated private individuals appear without names (anzeigeName). The company itself does not report in Form 4 as a buyer of its shares,
+    // 13D filers that are the company itself are dropped.
     fun kaeufer(geschaefte: List<SecInsider.Geschaeft>, halter: List<SecFormen.Halter>, firma: String, ab: String): Zusammenfassung {
         val insider = geschaefte.filter { it.kauf && it.wert > 0.0 && it.f.ifBlank { it.d } >= ab }
             .groupBy { it.p.trim().lowercase() }

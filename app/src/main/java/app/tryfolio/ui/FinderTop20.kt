@@ -54,18 +54,18 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import kotlin.math.abs
 
-// Reiter „Rueckblick Top 20“ im Aktienfinder (0.84): Kernaussage mit den Zahlen aus der Datei, Raster Jahre mal Monate
-// (Farbe nach der Differenz zum S&P 500) oder Liste mit Mini-Verlauf, je Stichtag ein Blatt mit Linie, den 20 Werten und dem
-// Vergleich mit frei gewaehlten Aktien und ETFs. Raster und Liste zeigen den Stand des Datenendes aus der Datei; das Blatt rechnet
-// die Kurse der 20 Werte und der Indizes aus den Kursabrufen der App nach und fuehrt die Depots damit bis heute fort.
+// Tab „Rueckblick Top 20“ (Look back Top 20) in the stock finder (0.84): key message with the numbers from the file, grid years by months
+// (color by the difference to the S&P 500) or list with mini history, per reference date a sheet with line, the 20 securities and the
+// comparison with freely chosen stocks and ETFs. Grid and list show the state at the end of the data in the file; the sheet recomputes
+// the prices of the 20 securities and the indices from the app's price fetches and thus carries the portfolios forward to today.
 
 private fun tx(k: String, vararg w: String): String = FinderTop20Texte.text(I18n.lang == Lang.DE, k, w.toList())
 
 internal fun finderTop20Titel(): String = tx("chip")
 
-// Gelesene Datei und Wahl der Vergleichswerte, bleiben erhalten, solange die App laeuft.
+// File read and choice of comparison securities, kept as long as the app runs.
 private object Top20 {
-    // roh: wie in der Datei (ohne Vergleichsindizes); datei: mit S&P 500 und MSCI World aus den Kursabrufen ergaenzt
+    // roh: as in the file (without comparison indices); datei: supplemented with S&P 500 and MSCI World from the price fetches
     @Volatile var roh: FinderTop20.Datei? = null
     @Volatile var datei: FinderTop20.Datei? = null
     var ziele by mutableStateOf(emptyList<String>())
@@ -74,7 +74,7 @@ private object Top20 {
         runCatching { FinderTop20.lesen(app.tryfolio.plattform.Plattform.asset("indikatoren/finder_top20.json").decodeToString()) }.getOrNull()
     }?.also { roh = it }
 
-    // Datei mit den Vergleichsindizes; null, solange keine der beiden Reihen geladen werden kann
+    // File with the comparison indices; null as long as neither of the two series can be loaded
     suspend fun ergaenzt(state: AppState): FinderTop20.Datei? {
         datei?.let { return it }
         val r = lesen() ?: return null
@@ -86,8 +86,8 @@ private object Top20 {
         return e
     }
 
-    // Gesamtrenditereihe eines Werts oder einer Vergleichslinie aus den Kursabrufen der App (die Datei enthaelt keine Kurse):
-    // "a:" Aktie oder ETF mit wieder angelegten Dividenden, "i:" Index, der selbst Gesamtrendite ist (S&P 500 TR)
+    // Total return series of a security or a comparison line from the app's price fetches (the file contains no prices):
+    // "a:" stock or ETF with reinvested dividends, "i:" index that is itself total return (S&P 500 TR)
     suspend fun reihe(state: AppState, schluessel: String): VergleichZiele.Daten =
         if (schluessel.startsWith("i:")) {
             val k = state.market.gesamtHistorie(schluessel.substringAfter(':')).map { it.t to it.close }
@@ -95,7 +95,7 @@ private object Top20 {
         } else VergleichZiele.gesamtDollar(state, schluessel)
 }
 
-// Linienfarben: Top 20 blau, S&P 500 grau, MSCI World oliv; frei gewaehlte Werte nehmen Kategorie.farbe(1) bis (4)
+// Line colors: Top 20 blue, S&P 500 grey, MSCI World olive; freely chosen securities take Kategorie.farbe(1) to (4)
 private val FARBE_DEPOT: Color get() = Kategorie.farbe(0)
 private val FARBE_SPX: Color get() = Kategorie.farbe(6)
 private val FARBE_MSCI: Color get() = Kategorie.farbe(5)
@@ -118,7 +118,7 @@ internal fun FinderTop20Ansicht(state: AppState, onOpen: (String) -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val signal = LocalSignal.current
 
-    // Kernaussage: ein Satz mit den Zahlen, darunter ein Balken (gruen vor dem S&P 500, rot dahinter) und der Stand der Datei
+    // Key message: one sentence with the numbers, below it a bar (green ahead of the S&P 500, red behind) and the file's as-of date
     val seit = d.stichtage.firstOrNull()?.t?.take(4).orEmpty()
     val satz = if (kern.mittelProJahr != null) tx("kern", kern.schlagen.toString(), kern.anzahl.toString(), Fmt.signedPunkte(kern.mittelProJahr * 100, 1), seit)
         else tx("kernOhne", kern.schlagen.toString(), kern.anzahl.toString(), "", seit)
@@ -135,7 +135,7 @@ internal fun FinderTop20Ansicht(state: AppState, onOpen: (String) -> Unit) {
         Text(tx("stand", Fmt.date(FinderTop20Ansicht.ms(LocalDate.parse(d.kopf.stand).toEpochDay()))), style = MaterialTheme.typography.labelMedium, color = grau)
     }
 
-    // Raster oder Liste, Maß der Farbe
+    // Grid or list, measure of the color
     ChipFluss(Modifier.padding(top = 8.dp)) {
         Chip(tx("raster"), active = !liste) { liste = false }
         Chip(tx("liste"), active = liste) { liste = true }
@@ -154,7 +154,7 @@ internal fun FinderTop20Ansicht(state: AppState, onOpen: (String) -> Unit) {
     }
 }
 
-// Farbe einer Zelle: neutral bei Stufe 0, zu Gruen oder Rot hin nach der Stufe (-1 bis +1)
+// Color of a cell: neutral at level 0, towards green or red by the level (-1 to +1)
 @Composable
 private fun zellFarbe(stufe: Double): Color {
     val s = LocalSignal.current
@@ -162,7 +162,7 @@ private fun zellFarbe(stufe: Double): Color {
     return lerp(neutral, if (stufe >= 0) s.up else s.down, abs(stufe).coerceIn(0.0, 1.0).toFloat())
 }
 
-// Stufe der Farbe eines Stichtags nach dem gewaehlten Maß; null ohne Wert (kein Jahr Haltedauer bei pro Jahr)
+// Color level of a reference date by the chosen measure; null without value (less than one year holding period for per year)
 private fun stufe(s: FinderTop20.Stichtag, h: FinderTop20Ansicht.Heute?, bis: String, proJahr: Boolean): Double? {
     h ?: return null
     return if (proJahr) FinderTop20Ansicht.differenzProJahr(s, h, bis)?.let { FinderTop20Ansicht.stufeProJahr(it) }
@@ -203,11 +203,11 @@ private fun RasterAnsicht(d: FinderTop20.Datei, heute: Map<String, FinderTop20An
     }
 }
 
-// Skala unter dem Raster: Farbfelder mit Beispielwerten in Punkten
+// Scale below the grid: color boxes with example values in points
 @Composable
 private fun Skala(proJahr: Boolean) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Differenz in Bruchteilen: seit Kauf 100 Punkte gleich 1,0, pro Jahr 8 Punkte gleich 0,08
+    // Difference in fractions: since purchase 100 points equal 1.0, per year 8 points equal 0.08
     val proben = if (proJahr) listOf(-0.08, -0.04, 0.0, 0.04, 0.08) else listOf(-1.0, -0.3, 0.0, 0.3, 1.0, 3.0)
     fun beschriftung(x: Double): String {
         val p = Math.round(abs(x) * 100).toString().let { if (abs(x) >= 1.0) Fmt.num(abs(x) * 100, 0) else it }
@@ -227,7 +227,7 @@ private fun Skala(proJahr: Boolean) {
     }
 }
 
-// Monat und Jahr eines Stichtags, zum Beispiel „Mär 2015“
+// Month and year of a reference date, for example „Mär 2015“
 private fun monatJahr(s: FinderTop20.Stichtag): String {
     val tag = LocalDate.parse(s.t).toEpochDay()
     return Fmt.monthShort(FinderTop20Ansicht.ms(tag)) + " " + s.t.take(4)
@@ -253,7 +253,7 @@ private fun ListeAnsicht(d: FinderTop20.Datei, heute: Map<String, FinderTop20Ans
     val messer = rememberTextMeasurer()
     val stil = MaterialTheme.typography.bodyMedium
     val dichte = LocalDensity.current
-    // Je Zeile zwei Werte rechts: Rendite des Depots und Differenz zum S&P 500; die Spalte ist so breit wie der breiteste Wert
+    // Per line two values on the right: return of the portfolio and difference to the S&P 500; the column is as wide as the widest value
     val texte = remember(zeilen, heute, proJahr, ende) {
         zeilen.map { s ->
             val h = heute[s.t]
@@ -297,7 +297,7 @@ private fun ListeAnsicht(d: FinderTop20.Datei, heute: Map<String, FinderTop20Ans
     }
 }
 
-// Kleiner Verlauf: Depot gegen S&P 500 ab dem Kauftag, gemeinsame Hoehe, nur zwei Linien ohne Achsen
+// Small history: portfolio versus S&P 500 from the purchase day, shared height, only two lines without axes
 @Composable
 private fun MiniVerlauf(depot: List<Pair<Long, Double>>, spx: List<Pair<Long, Double>>, modifier: Modifier) {
     val cd = FARBE_DEPOT
@@ -324,7 +324,7 @@ private fun MiniVerlauf(depot: List<Pair<Long, Double>>, spx: List<Pair<Long, Do
     }
 }
 
-// Blatt eines Stichtags: Rendite von Depot und Indizes, Linie, frei gewaehlte Vergleichswerte, die 20 Werte
+// Sheet of a reference date: return of portfolio and indices, line, freely chosen comparison securities, the 20 securities
 @Composable
 private fun Top20Blatt(
     state: AppState, d: FinderTop20.Datei, s: FinderTop20.Stichtag, heute: Map<String, FinderTop20Ansicht.Heute>, endeDatei: String,
@@ -332,7 +332,7 @@ private fun Top20Blatt(
 ) {
     val signal = LocalSignal.current
     val jetzt = System.currentTimeMillis()
-    // Kurse der 20 Werte und der Vergleichsindizes aus den Kursabrufen der App; bis alle da sind, steht der Stand des Datenendes da
+    // Prices of the 20 securities and the comparison indices from the app's price fetches; until all are there, the state at the end of the data is shown
     val schluessel = remember(s) {
         s.k.map { "a:$it" } + listOfNotNull(d.kopf.vergleich["spx"]?.let { "i:$it" }, d.kopf.vergleich["msci"]?.let { "a:$it" })
     }
@@ -362,8 +362,8 @@ private fun Top20Blatt(
                 KeyValueRow(tx("proJahrZeile"), Fmt.signedPunkte(it * 100, 1), valueColor = signal.forChange(it))
             }
 
-            // Linien: Depot aus der Datei (bis heute fortgeschrieben), S&P 500 und MSCI World aus Laufzeit-Kursreihen
-            // (wenn qs/qm nicht in der Datei stehen), dazu die gewaehlten Werte
+            // Lines: portfolio from the file (carried forward to today), S&P 500 and MSCI World from runtime price series
+            // (if qs/qm are not in the file), plus the chosen securities
             val kaufTag = s.kaufTag
             val ziel = ziele.mapIndexedNotNull { i, k ->
                 val r = daten[k]?.reihe ?: return@mapIndexedNotNull null
@@ -401,7 +401,7 @@ private fun Top20Blatt(
                 ZielZeile(Kategorie.farbe(i + 1), VergleichZiele.name(state, k), text, wert?.let { signal.forChange(it) })
             }
 
-            // Die 20 Werte mit Gewicht, Rendite seit Kauf und Differenz zum S&P 500
+            // The 20 securities with weight, return since purchase and difference to the S&P 500
             SectionHeader(tx("werte"))
             val zeilen = lauf?.zeilen ?: FinderTop20Ansicht.wertZeilen(s, emptyMap(), d.kopf.bis, emptyMap(), null)
             if (!fertig) Text(tx("laedt", schluessel.count { it in geladen }.toString(), schluessel.size.toString()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))

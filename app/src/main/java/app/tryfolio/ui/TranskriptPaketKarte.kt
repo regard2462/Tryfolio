@@ -27,10 +27,10 @@ import app.tryfolio.market.Politik
 import app.tryfolio.market.TranskriptPaket
 import app.tryfolio.plattform.rememberOeffnenQuelle
 
-// Karte zu den Transkripten mit einer Einstellung fuer die ganze App: Anleitung und Blatt eines Quartals zeigen dieselbe Karte und
-// denselben Zustand (TranskriptPaket.zustand). Die App holt nichts selbst: Der Link oeffnet die Dateiseite bei Hugging Face im Browser, die
-// heruntergeladene Datei wird mit "Datei importieren" gewaehlt. Fehlend: Link und Import. Liest: Fortschritt und Abbrechen. Da: Stand und
-// Loeschen. Fehler: Text, Link und Import zum erneuten Versuch.
+// Card on the transcripts with one setting for the whole app: instructions and a quarter's sheet show the same card and
+// the same state (TranskriptPaket.zustand). The app fetches nothing itself: the link opens the file page at Hugging Face in the browser, the
+// downloaded file is chosen with "Datei importieren". Missing: link and import. Reading: progress and cancel. Present: status and
+// delete. Error: text, link and import for a new attempt.
 @Composable
 internal fun TranskriptPaketKarte(state: AppState, modifier: Modifier = Modifier) {
     val zustand by TranskriptPaket.zustand.collectAsStateWithLifecycle()

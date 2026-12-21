@@ -13,8 +13,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Auswertungen in Analytics (0.81): Rueckgangsphase, Monats- und Geschaeftsextreme, Kosten je Jahr, Wiederanlage,
-// Laenderregel des Depot-Checks, Texte.
+// evaluations in Analytics (0.81): drawdown phase, monthly and trade extremes, costs per year, reinvestment,
+// country rule of the portfolio check, texts.
 class Fassung081AuswertungTest {
 
     private fun <T : Any> nn(x: T?): T { assertNotNull(x); return x!! }
@@ -22,7 +22,7 @@ class Fassung081AuswertungTest {
     private fun tag(n: Int) = n * TAG
     private fun ms(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-    // ------------------------------------------------------------------------------------------ Rueckgangsphase
+    // ------------------------------------------------------------------------------------------ drawdown phase
 
     @Test fun rueckgangMitBeginnTiefUndErholung() {
         val reihe = listOf(tag(0) to 100.0, tag(1) to 120.0, tag(2) to 90.0, tag(3) to 60.0, tag(4) to 100.0, tag(5) to 125.0)
@@ -56,7 +56,7 @@ class Fassung081AuswertungTest {
         assertEquals(tag(2), p.erholt)
     }
 
-    // ------------------------------------------------------------------------------------------ Extreme
+    // ------------------------------------------------------------------------------------------ extremes
 
     @Test fun besterUndSchlechtesterMonat() {
         val m = mapOf(YearMonth.of(2025, 1) to 0.02, YearMonth.of(2025, 2) to -0.08, YearMonth.of(2025, 3) to 0.05)
@@ -71,7 +71,7 @@ class Fassung081AuswertungTest {
         val e = nn(Geschaeftsextreme.auswerten(listOf(g("a", 50.0), g("b", -20.0), g("c", 120.0), g("d", -80.0))))
         assertEquals("c", e.bestes.id)
         assertEquals("d", e.schlechtestes.id)
-        // Nur Gewinne oder nur Verluste: kein Paar
+        // only gains or only losses: no pair
         assertNull(Geschaeftsextreme.auswerten(listOf(g("a", 50.0), g("b", 20.0))))
     }
 
@@ -81,7 +81,7 @@ class Fassung081AuswertungTest {
         assertNull(Geschaeftsextreme.gewinnVerlustVerhaeltnis(Risiko.Verkaeufe(5, 5, 1.0, null, 10.0, null, 10.0)))
     }
 
-    // ------------------------------------------------------------------------------------------ Kosten je Jahr
+    // ------------------------------------------------------------------------------------------ costs per year
 
     private fun tx(id: String, ts: Long, type: TxType, amount: Double = 0.0, qty: Double = 0.0, price: Double = 0.0, symbol: String = "", via: String = "") =
         Transaction(id = id, ts = ts, type = type, title = symbol.ifBlank { id }, amount = amount, qty = qty, price = price, symbol = symbol, via = via)
@@ -91,15 +91,15 @@ class Fassung081AuswertungTest {
             tx("f1", ms(2024, 3, 1), TxType.FEE, amount = -1.5),
             tx("f2", ms(2025, 3, 1), TxType.FEE, amount = -2.0),
             tx("k1", ms(2024, 1, 1), TxType.BUY, qty = 10.0, price = 100.0, symbol = "ETF1"),
-            // uebernommene Position: kein Spread
+            // taken-over position: no spread
             tx("i1", ms(2024, 5, 1), TxType.BUY, qty = 10.0, price = 100.0, symbol = "AKT", via = "IMPORT"),
         )
         val e = Kostenverlauf.rechnen(txs, 20.0, 50.0, mapOf("ETF1" to 0.2), emptyMap(), ms(2025, 1, 1))
         val j24 = e.jahre.first { it.jahr == 2024 }
         assertEquals(1.5, j24.order, 1e-9)
-        // 1000 Euro mal halber Spread von 20 Basispunkten
+        // 1000 euros times half spread of 20 basis points
         assertEquals(1.0, j24.spread, 1e-9)
-        // 1000 Euro mal 0,2 % ueber 366 Tage
+        // 1000 euros times 0.2 % over 366 days
         assertEquals(1000 * 0.002 * 366 / 365.25, j24.fonds, 1e-6)
         assertEquals(2.0, e.jahre.first { it.jahr == 2025 }.order, 1e-9)
         assertEquals(3.5, e.order, 1e-9)
@@ -123,7 +123,7 @@ class Fassung081AuswertungTest {
         assertTrue(e.fonds < 1000 * 0.005)
     }
 
-    // ------------------------------------------------------------------------------------------ Wiederanlage
+    // ------------------------------------------------------------------------------------------ reinvestment
 
     private fun div(id: String, ts: Long, netto: Double, stueck: Double, via: String = "") =
         Transaction(id = id, ts = ts, type = TxType.DIVIDEND, title = "A", amount = netto, qty = stueck, price = netto / stueck, symbol = "A", via = via)
@@ -133,7 +133,7 @@ class Fassung081AuswertungTest {
     @Test fun wiederanlageTragtZinseszinsAufDieZusaetzlichenStuecke() {
         val txs = listOf(div("d1", tag(100), 10.0, 100.0), div("d2", tag(200), 10.0, 100.0))
         val r = nn(Wiederanlage.rechnen(txs, setOf("A"), mapOf("A" to flach), mapOf("A" to 10.0), tag(300)))
-        // Erste Dividende kauft ein Stueck, es bringt bei der zweiten 0,1 Euro dazu
+        // first dividend buys one share, it adds 0.1 euros at the second one
         assertEquals(20.0, r.ohne, 1e-9)
         assertEquals(20.1, r.mit, 1e-9)
         assertEquals(0.1, r.unterschied, 1e-9)
@@ -165,7 +165,7 @@ class Fassung081AuswertungTest {
         assertEquals(3.0, Wiederanlage.kursAm(reihe, 99L)!!, 0.0)
     }
 
-    // ------------------------------------------------------------------------------------------ Laenderregel
+    // ------------------------------------------------------------------------------------------ country rule
 
     @Test fun laenderStufenGrenzen() {
         assertEquals(DepotCheck.Stufe.GUT, DepotCheck.laenderStufe(2.0))
@@ -201,15 +201,15 @@ class Fassung081AuswertungTest {
     }
 
     @Test fun grenzenDerRegelnBleibenWieSie() {
-        // Die angezeigten Grenzen sind dieselben Konstanten wie in der Rechnung
+        // the displayed limits are the same constants as in the calculation
         val aktien = (1..4).map { DepotCheck.Wert("A$it", 100.0, DepotCheck.Art.AKTIE, "EUR", if (it <= 3) "Technik" else "Energie", 0.0) }
         val b = DepotCheck.pruefen(aktien, 0.0, 0.0, 0.0, 0, 0, mitKonto = false).first { it.regel == DepotCheck.Regel.BRANCHE }
-        // 75 Prozent in einer Branche liegen ueber der kritischen Grenze
+        // 75 percent in one sector lie above the critical limit
         assertTrue(b.anteil > DepotCheck.BRANCHE_KRITISCH)
         assertEquals(DepotCheck.Stufe.KRITISCH, b.stufe)
     }
 
-    // ------------------------------------------------------------------------------------------ Texte
+    // ------------------------------------------------------------------------------------------ Texts
 
     @Test fun texteSindZweisprachigUndOhneVerbotenesZeichen() {
         assertEquals(AuswertungTexte.schluessel(true), AuswertungTexte.schluessel(false))

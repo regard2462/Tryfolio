@@ -10,9 +10,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// Aktienfinder mit Bilanzqualitaet ohne Fenster und mit echten Daten: DAX einordnen, Bilanzdaten im Hintergrund
-// abwarten, Filter „nur solide Bilanz“ und eine Aktie aufklappen. Im Ablauf (finderbilanz.txt) stehen die Dauer des
-// Durchlaufs und wie viele Werte eine Bilanz bekommen; Bilder unter build/testbilder.
+// Stock finder with balance sheet quality without a window and with real data: classify the DAX, wait for balance sheet data
+// in the background, filter „nur solide Bilanz“ (solid balance sheets only) and expand a stock. The sequence (finderbilanz.txt) records the duration of the
+// run and how many stocks get a balance sheet; images under build/testbilder.
 @OptIn(ExperimentalTestApi::class)
 class FinderBilanzOberflaecheTest : RundgangBasis("finderbilanz.txt") {
 
@@ -29,11 +29,11 @@ class FinderBilanzOberflaecheTest : RundgangBasis("finderbilanz.txt") {
         leisteZu("DAX", S.dfUniversumName("ALLE"))
         tippe("DAX")
         val t0 = System.currentTimeMillis()
-        // Hat ein frueherer Test im selben Lauf den DAX schon geladen, zeigt der Reiter die Liste ohne Start-Knopf
+        // If an earlier test in the same run has already loaded the DAX, the tab shows the list without a start button
         if (warte(5_000) { da(S.afStart) }) tippe(S.afStart)
         assertTrue("Finder geladen", warte(180_000) { !da(S.afLaedt) && AktienfinderSpeicher.universum == "DAX" && AktienfinderSpeicher.daten.isNotEmpty() })
         notiere("DAX Kennzahlen nach ${(System.currentTimeMillis() - t0) / 1000} s")
-        // Waehrend die Bilanzdaten eintreffen
+        // While the balance sheet data arrives
         warte(60_000) { da(S.afBilanzStand(0, 0).substringBefore(' '), teil = true) && stand().first > 3 }
         foto("p10-finder-bilanz-laedt")
         assertTrue("DAX Bilanz fertig", warte(600_000) { stand().let { it.second > 0 && it.first == it.second } && !da(S.afDetailsLaedt) })
@@ -44,7 +44,7 @@ class FinderBilanzOberflaecheTest : RundgangBasis("finderbilanz.txt") {
             "Ampel gruen ${daten.count { it.bilanz?.name == "GRUEN" }}, gelb ${daten.count { it.bilanz?.name == "GELB" }}, rot ${daten.count { it.bilanz?.name == "ROT" }}")
         val erste = app.tryfolio.engine.Aktienfinder.bewerten(daten).sortedByDescending { it.gesamt }
         erste.take(6).forEach { r -> notiere("  ${r.symbol} ${"%.0f".format(r.gesamt)} Q=${r.bereiche[app.tryfolio.engine.Aktienfinder.Bereich.QUALITAET]?.let { "%.0f".format(it) }} F=${r.daten.fScore?.let { "%.1f".format(it) }} Z=${r.daten.zone} ${r.daten.bilanz} Datenlage ${"%.0f".format(r.abdeckung * 100)} %") }
-        // Aufklappen: Bilanzzeile mit Ampel und Satz
+        // Expand: balance sheet row with traffic light and sentence
         val oben = erste.firstOrNull { it.daten.bilanz != null }
         if (oben != null) {
             tippe(S.afNurSolide)
@@ -61,7 +61,7 @@ class FinderBilanzOberflaecheTest : RundgangBasis("finderbilanz.txt") {
         c.beenden()
     }
 
-    // Die Liste mit dem Text um 700 Punkte weiterschieben, damit die Kachel nicht unter den schwebenden Knoepfen liegt.
+    // Push the list with the text on by 700 points so that the tile is not under the floating buttons.
     private fun androidx.compose.ui.test.DesktopComposeUiTest.nachOben(text: String) {
         runCatching {
             val id = onAllNodes(

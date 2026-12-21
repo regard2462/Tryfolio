@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [Globus Depot 0.70] Taetigkeitsland aus der Firmenbeschreibung, Boerse, ETF-Verteilung und Bilanz der Streuung.
+// [Globus Depot 0.70] Country of activity from the company description, exchange, ETF distribution and balance of diversification.
 class TaetigkeitTest {
     private val namen = Taetigkeit.Namen(
         mapOf(
@@ -51,7 +51,7 @@ class TaetigkeitTest {
     fun normalerSitzBleibt() {
         val t = "The company sells software to customers in China and Germany."
         assertNull(Taetigkeit.taetigkeitsland("US", t, false, namen))
-        // Rohstofffirma, die auch zu Hause foerdert oder mehrere Laender nennt, bleibt am Sitz
+        // Commodity company that also extracts at home or names several countries stays at its headquarters
         assertNull(Taetigkeit.taetigkeitsland("GB", "It operates mines in Australia, Canada, Chile and Peru.", true, namen))
         assertNull(Taetigkeit.taetigkeitsland("CA", "It operates mines in Canada and Chile.", true, namen))
     }
@@ -60,7 +60,7 @@ class TaetigkeitTest {
     fun rohstofffirmaMitEinemAuslandsprojekt() {
         val t = "The company is listed on the Toronto Stock Exchange in Canada. Its sole project is the Tia mine located in Peru."
         assertEquals("PE", Taetigkeit.taetigkeitsland("CA", t, true, namen))
-        // Keine Rohstofffirma: Sitz bleibt
+        // Not a commodity company: headquarters stays
         assertNull(Taetigkeit.taetigkeitsland("CA", t, false, namen))
     }
 
@@ -117,7 +117,7 @@ class TaetigkeitTest {
         assertEquals(0.15, b.regionen[DepotStreuung.Region.LATEINAMERIKA]!!, 1e-9)
         assertEquals(0.95, b.weltIndustrie, 1e-9)
         assertEquals(DepotStreuung.Konzentration.MAESSIG, b.konzentration)
-        // Nur ein Land: sehr hohe Konzentration; leeres Depot: keine Bilanz
+        // Only one country: very high concentration; empty portfolio: no balance
         assertEquals(DepotStreuung.Konzentration.SEHR_HOCH, DepotStreuung.bilanz(GlobusEbenen.Anteile(mapOf("US" to 1.0), 0.0, 1.0), emptyMap(), "DE")!!.konzentration)
         assertNull(DepotStreuung.bilanz(GlobusEbenen.Anteile(emptyMap(), 0.0, 0.0), emptyMap(), "DE"))
         assertTrue(DepotStreuung.industrieland("CH") && !DepotStreuung.industrieland("CN"))
@@ -125,13 +125,13 @@ class TaetigkeitTest {
 
     @Test
     fun holdingSitzOhneBeschreibungNimmtDasLandDerHauptboerse() {
-        // Bermuda-Versicherer an der US-Boerse: gezaehlt wird die USA
+        // Bermuda insurer on the US exchange: the USA is counted
         val h = Taetigkeit.herkunftErweitert("BM", "ACGL", "", false, namen)
         assertEquals("US", h.land)
         assertTrue(h.abweichend)
-        // Sitz im Holding-Land und Boerse im selben Land: kein Wechsel
+        // Headquarters in the holding country and exchange in the same country: no change
         assertEquals("BM", Taetigkeit.herkunftErweitert("BM", "XYZ.BM", "", false, namen).land)
-        // Normaler Sitz bleibt
+        // Normal headquarters stays
         assertEquals("DE", Taetigkeit.herkunftErweitert("DE", "SAP.DE", "", false, namen).land)
         assertEquals("CY", Taetigkeit.herkunftErweitert("CY", "FRO.XX", "", false, namen).land)
     }
@@ -141,7 +141,7 @@ class TaetigkeitTest {
         val datei = Taetigkeit.lesenDatei("""{"stand":"2026-11","w":{"CRH":"US","AD.AS":"US","KAPUTT":"USA"}}""")
         assertEquals(mapOf("CRH" to "US", "AD.AS" to "US"), datei)
         assertEquals("US", Taetigkeit.herkunftErweitert("IE", "CRH", "", false, namen, datei).land)
-        // Die Person gewinnt gegen Datei und Beschreibung
+        // The person wins over file and description
         val h = Taetigkeit.herkunftErweitert("IE", "CRH", "", false, namen, datei, "CA")
         assertEquals("CA", h.land)
         assertEquals("IE", h.sitz)
@@ -175,7 +175,7 @@ class TaetigkeitTest {
         val h = Taetigkeit.veredeln(Taetigkeit.Herkunft("IE", null, "US"), "ACN", emptyMap(), null, z)
         assertEquals("IE", h.land)
         assertTrue(h.weltweit)
-        // Die eigene Wahl und ein belegtes Land gehen vor
+        // The own choice and an evidenced country take precedence
         assertEquals("CA", Taetigkeit.veredeln(Taetigkeit.Herkunft("IE", null, "US"), "ACN", emptyMap(), "CA", z).land)
         assertTrue(!Taetigkeit.veredeln(Taetigkeit.Herkunft("IE", null, "US"), "ACN", emptyMap(), "CA", z).weltweit)
         assertTrue(Taetigkeit.lesenZentralen("kein json").isEmpty())

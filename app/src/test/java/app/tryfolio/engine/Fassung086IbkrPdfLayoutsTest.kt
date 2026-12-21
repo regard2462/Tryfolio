@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Interactive-Brokers-PDF in den Layouts der Activity Statements (Kopfzeile vor oder nach der Zeile der Anlageklasse, Zellen auf
-// eigenen Zeilen) und der Trade Confirmation. Alle Werte erfunden.
+// Interactive Brokers PDF in the layouts of the Activity Statements (header row before or after the row of the asset class, cells on
+// separate lines) and of the Trade Confirmation. All values invented.
 class Fassung086IbkrPdfLayoutsTest {
 
     private val kopf = """

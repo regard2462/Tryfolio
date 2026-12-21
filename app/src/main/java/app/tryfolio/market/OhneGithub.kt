@@ -5,17 +5,17 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import java.io.IOException
 
-// Die installierte App ruft nichts von GitHub und verwandten Hosts ab. Einzige Ausnahme ist die Pruefung auf eine neue
-// Fassung (Aktualisierung.QUELLE, GET, https). Alles Uebrige, was frueher von dort kam, wird beim Bauen geholt und als Datei
-// mitgeliefert. Die Sperre sitzt in jedem Netzaufbau der App und verwirft jede andere Anfrage an diese Hosts, auch nach einer
-// Weiterleitung. Links, die der Nutzer im Browser antippt, sind kein Abruf der App.
+// The installed app fetches nothing from GitHub and related hosts. The only exception is the check for a new
+// version (Aktualisierung.QUELLE, GET, https). Everything else that used to come from there is fetched at build time and shipped
+// as a file. The block sits in every network setup of the app and discards any other request to these hosts, also after a
+// redirect. Links the user taps in the browser are not a fetch of the app.
 object OhneGithub {
-    // Endungen (gleich oder Unterdomain), kleingeschrieben.
+    // Suffixes (equal or subdomain), lowercase.
     private val HOSTS = listOf(
         "github.com", "githubusercontent.com", "github.io", "cdn.jsdelivr.net", "codeberg.org", "codeberg.page",
     )
 
-    // Hoechstens ein Punkt am Ende, Gross- und Kleinschreibung egal.
+    // At most one dot at the end, case does not matter.
     private fun sauber(host: String): String = host.lowercase().trimEnd('.')
 
     fun gesperrtHost(host: String): Boolean {
@@ -23,7 +23,7 @@ object OhneGithub {
         return HOSTS.any { h == it || h.endsWith(".$it") }
     }
 
-    // Die eine erlaubte Anfrage: GET auf die Adresse der Fassungspruefung, gleiche Schreibweise wie die Konstante.
+    // The one permitted request: GET on the address of the version check, same spelling as the constant.
     fun erlaubt(url: HttpUrl, methode: String): Boolean {
         if (!methode.equals("GET", ignoreCase = true)) return false
         val e = Aktualisierung.QUELLE.toHttpUrlOrNull() ?: return false
@@ -31,7 +31,7 @@ object OhneGithub {
             url.encodedPath == e.encodedPath && url.encodedQuery == null && url.encodedUsername.isEmpty()
     }
 
-    // Wird die Anfrage verworfen?
+    // Is the request discarded?
     fun verworfen(url: HttpUrl, methode: String): Boolean = gesperrtHost(url.host) && !erlaubt(url, methode)
 
     val sperre = Interceptor { chain ->

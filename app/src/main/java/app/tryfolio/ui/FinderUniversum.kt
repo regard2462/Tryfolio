@@ -15,9 +15,9 @@ import app.tryfolio.i18n.UniversumTexte
 import kotlin.math.abs
 import kotlin.math.max
 
-// Zweites Universum im Rueckblick des Aktienfinders (0.78): dieselbe Messung gegen die damaligen Mitglieder des
-// Nasdaq-100 (indizes/ndx100_mitglieder.json). Die Zusammenfassung indikatoren/finder_rueckblick_ndx100.json entsteht
-// mit :desktop:finderRueckblick -Puniversum=ndx100; solange sie fehlt, gibt es keine Auswahl.
+// Second universe in the stock finder's look back (0.78): the same measurement against the members of the
+// Nasdaq-100 at the time (indizes/ndx100_mitglieder.json). The summary indikatoren/finder_rueckblick_ndx100.json is created
+// with :desktop:finderRueckblick -Puniversum=ndx100; while it is missing, there is no choice.
 
 internal const val UNIVERSUM_NDX100 = "ndx100"
 internal const val NDX100_QUELLE = "https://github.com/jmccarrell/n100tickers"
@@ -30,14 +30,14 @@ internal val FINDER_RUECKBLICK_NDX100: FinderRueckblickMessung.Datei? by lazy {
     }.getOrNull()?.takeIf { it.stichtage > 0 }
 }
 
-// Auswahl des Universums; gewaehlt ist leer fuer den S&P 500.
+// Choice of the universe; gewaehlt is empty for the S&P 500.
 @Composable
 internal fun FinderUniversumWahl(gewaehlt: String, onWahl: (String) -> Unit) {
     ToolChoice(unText("wahl"), listOf("S&P 500" to "", "Nasdaq-100" to UNIVERSUM_NDX100), gewaehlt, onWahl)
 }
 
-// Rueckblick gegen das zweite Universum: Kernzeile, mittlere Rendite ueber zwoelf Monate als Balken, Abdeckung,
-// Zufallsdepots.
+// Look back against the second universe: core line, mean return over twelve months as bars, coverage,
+// random portfolios.
 @Composable
 internal fun FinderUniversumBlock(r: FinderRueckblickMessung.Datei) {
     val h = r.horizont(12) ?: return

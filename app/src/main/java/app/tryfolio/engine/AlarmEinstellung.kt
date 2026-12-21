@@ -1,30 +1,30 @@
 package app.tryfolio.engine
 
-// Einstellungen zu Alarmen und Mitteilungen (0.88), als ein Text im Speicher der Einstellungen: Radar der Merkliste,
-// Ruhezeiten, Uhrzeit der Erinnerungen, Erinnerungen an Boersengaenge und Makrotermine, zurueckgestellte und stumme Werte
-// und die schon gemeldeten Erinnerungen. Format: Schluessel=Wert, getrennt durch Strichpunkt; Listen durch Komma.
+// Settings for alerts and notifications (0.88), as one text in the settings storage: watchlist radar,
+// quiet hours, time of the reminders, reminders for IPOs and macro dates, snoozed and muted securities
+// and the reminders already reported. Format: key=value, separated by semicolon; lists by comma.
 data class AlarmEinstellung(
-    // Radar: Sigma-Alarm fuer jeden Wert der Merkliste ohne eigenen Sigma-Alarm
+    // Radar: sigma alert for every security of the watchlist without an own sigma alert
     val radarAn: Boolean = false,
     val radarStufe: SigmaAlarm.Stufe = SigmaAlarm.Stufe.AUSGEWOGEN,
     val radarBuendel: Boolean = true,
-    // Ruhezeit in Minuten seit Mitternacht (Ortszeit)
+    // Quiet hours in minutes since midnight (local time)
     val ruheAn: Boolean = false,
     val ruheVon: Int = 22 * 60,
     val ruheBis: Int = 7 * 60,
-    // Uhrzeit der Erinnerungen zu Quartalszahlen, Ex-Tag, Boersengaengen und Makroterminen
+    // Time of the reminders for quarterly results, ex-date, IPOs and macro dates
     val erinnerungMin: Int = Alarmarten.ERINNERUNG_STUNDE * 60,
     val ipoErinnerung: Boolean = false,
     val makroErinnerung: Boolean = false,
-    // Laufende Kursmitteilung: erst ab Handelsbeginn zeigen, nach Handelsschluss ausblenden, Vor- und Nachboerse zaehlen mit
+    // Ongoing price notification: show only from the start of trading, hide after the close, pre-market and after-hours count too
     val kursStart: Boolean = false,
     val kursStopp: Boolean = false,
     val kursErweitert: Boolean = true,
-    // Wert (Kuerzel) mit Ende der Pause in ms; STUMM = bis auf Weiteres
+    // Security (symbol) with end of the pause in ms; STUMM = until further notice
     val ruhend: Map<String, Long> = emptyMap(),
-    // Schluessel schon gemeldeter Erinnerungen (neueste zuletzt)
+    // Keys of already reported reminders (newest last)
     val erinnert: List<String> = emptyList(),
-    // Kennungen der Buchungen von Alarmen, die in der Ruhezeit leise einliefen und nach ihrem Ende gemeinsam gemeldet werden
+    // Identifiers of the bookings of alerts that came in silently during quiet hours and are reported together after it ends
     val aufgeschoben: List<String> = emptyList(),
 ) {
     fun kodieren(): String = listOf(
@@ -37,14 +37,14 @@ data class AlarmEinstellung(
         "aufg=" + aufgeschoben.takeLast(MAX_AUFGESCHOBEN).joinToString(","),
     ).joinToString(";")
 
-    // Ob die Ortszeit (Minuten seit Mitternacht) in der Ruhezeit liegt; ueber Mitternacht erlaubt.
+    // Whether the local time (minutes since midnight) is within the quiet hours; allowed across midnight.
     fun inRuhe(minute: Int): Boolean = when {
         !ruheAn || ruheVon == ruheBis -> false
         ruheVon < ruheBis -> minute in ruheVon until ruheBis
         else -> minute >= ruheVon || minute < ruheBis
     }
 
-    // Ob der Wert jetzt zurueckgestellt oder stumm ist
+    // Whether the security is currently snoozed or muted
     fun ruht(symbol: String, jetzt: Long): Boolean = (ruhend[symbol] ?: return false) > jetzt
 
     fun stumm(symbol: String): Boolean = ruhend[symbol] == STUMM
@@ -58,7 +58,7 @@ data class AlarmEinstellung(
 
     fun gemeldet(schluessel: String): AlarmEinstellung = copy(erinnert = (erinnert + schluessel).distinct().takeLast(MAX_ERINNERT))
 
-    // Eine Buchung vormerken, die in der Ruhezeit leise einlief; nachgemeldet streicht die gemeldeten nach der gemeinsamen Mitteilung
+    // Note a booking that came in silently during quiet hours; nachgemeldet removes the reported ones after the joint notification
     fun aufgeschoben(id: String): AlarmEinstellung = if (id.isBlank() || id.any { it == ',' || it == ';' || it == '=' }) this else copy(aufgeschoben = (aufgeschoben + id).distinct().takeLast(MAX_AUFGESCHOBEN))
 
     fun nachgemeldet(ids: Collection<String>): AlarmEinstellung = copy(aufgeschoben = aufgeschoben - ids.toSet())

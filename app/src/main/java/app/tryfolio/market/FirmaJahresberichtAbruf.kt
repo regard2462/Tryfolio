@@ -7,16 +7,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.concurrent.ConcurrentHashMap
 
-// Abruf und Speicher der Angaben aus dem juengsten Jahresbericht (Pruefer, Zweifel, Kontrollschwaeche, CAM, Verfahren).
-// Das Hauptdokument wird nur gelesen, wenn zur Firma ein neuer Bericht vorliegt (ein Abruf der Einreichungsliste prueft
-// das); gelesen wird im Strom, ohne es abzulegen, gespeichert wird nur das kleine Ergebnis je Firma.
+// Fetch and storage of the details from the latest annual report (auditor, doubt, control weakness, CAM, proceedings).
+// The main document is read only if there is a new report for the company (a fetch of the filing list checks
+// this); it is read as a stream without storing it, only the small result per company is saved.
 object JahresberichtAbruf {
     class Ergebnis(
         val cik: String, val acc: String, val form: String, val eingang: String, val stichtag: String, val datei: String,
-        // null: Dokument zu gross oder nicht lesbar
+        // null: document too large or not readable
         val befund: Jahresbericht.Befund?,
     ) {
-        // Adresse des Dokuments bei der SEC
+        // Address of the document at the SEC
         val adresse: String get() = SecInsider.archivAdresse(cik, acc, datei)
     }
 
@@ -29,11 +29,11 @@ object JahresberichtAbruf {
     @Serializable
     private class Datei(val werte: Map<String, Stand> = emptyMap())
 
-    // Mit jeder Aenderung an den Leseregeln hochzaehlen, dann wird neu gelesen
+    // Increment with every change to the reading rules, then it is read anew
     private const val LESE_STAND = 1
     private const val MAX_WERTE = 150
     private const val GUELTIG_MS = 12 * 3_600_000L
-    // Die Groesse der Liste zaehlt die ganze Einreichung; das Dokument selbst begrenzt das Lesen (Jahresbericht.MAX_ZEICHEN)
+    // The size of the list counts the whole filing; the document itself limits the reading (Jahresbericht.MAX_ZEICHEN)
     private const val MAX_DOKUMENT = 400_000_000L
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
@@ -57,7 +57,7 @@ object JahresberichtAbruf {
         runCatching { datei.schreiben(json.encodeToString(Datei.serializer(), Datei(stand.toMap())).encodeToByteArray()) }
     }
 
-    // null: kein Jahresbericht oder Abruf gescheitert (nichts gemerkt). heute: laufendes Jahr.
+    // null: no annual report or fetch failed (nothing remembered). heute: current year.
     suspend fun laden(cik: String, kennung: String, heute: Int, jetzt: Long = System.currentTimeMillis(), datei: SichereDatei? = null): Ergebnis? {
         speicher[cik]?.let { if (jetzt - it.first < GUELTIG_MS) return it.second }
         return sperre.withLock {

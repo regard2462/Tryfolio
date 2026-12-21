@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 und aelter: nichts sichern (siehe data_extraction_rules.xml fuer Android 12 und neuer). -->
+<!-- Android 11 and older: back up nothing (see data_extraction_rules.xml for Android 12 and newer). -->
 <full-backup-content>
     <exclude domain="root" path="." />
     <exclude domain="file" path="." />

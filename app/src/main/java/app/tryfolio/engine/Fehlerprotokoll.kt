@@ -8,11 +8,11 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Lokales Fehlerprotokoll: ein Ringpuffer der letzten Fehler (hoechstens MAX_EINTRAEGE Eintraege und MAX_BYTES Zeichen) als
-// Textdatei im Datenordner der App. Es wird nichts gesendet, der Fehlerbericht (Fehlerbericht.kt) liest es nur auf Wunsch.
-// Eintraege sind knapp und gegliedert: Zeit, Bereich, Meldung. Nie stehen darin Adressen mit Pfad oder Abfrage, Kurzel von
-// Werten, Dateinamen oder Betraege. Wiederholungen derselben Meldung zaehlen hoch, damit ein Ausfall des Netzes das Protokoll
-// nicht fuellt. Ohne Ordner (Tests, vor dem Start) bleibt alles im Speicher.
+// Local error log: a ring buffer of the latest errors (at most MAX_EINTRAEGE entries and MAX_BYTES characters) as a
+// text file in the app's data folder. Nothing is sent, the error report (Fehlerbericht.kt) reads it only on request.
+// Entries are brief and structured: time, area, message. They never contain addresses with path or query, tickers of
+// securities, file names or amounts. Repetitions of the same message count up so that a network outage does not
+// fill the log. Without a folder (tests, before start) everything stays in memory.
 object Fehlerprotokoll {
     const val MAX_EINTRAEGE = 300
     const val MAX_BYTES = 200_000
@@ -22,7 +22,7 @@ object Fehlerprotokoll {
     private const val RUECKBLICK = 40
     private const val VERZOEGERUNG_MS = 2_000L
 
-    // erst: erstes Auftreten, zeit: letztes, anzahl: wie oft in dieser Zeit
+    // erst: first occurrence, zeit: last one, anzahl: how often in this time
     data class Eintrag(val erst: Long, val zeit: Long, val bereich: String, val meldung: String, val anzahl: Int = 1)
 
     private val lock = Any()
@@ -31,10 +31,10 @@ object Fehlerprotokoll {
     private val geplant = AtomicBoolean(false)
     private val hintergrund = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // Zusaetzliche Muster, die vor dem Schreiben herausfallen (gespeicherte Zugaenge); der Bericht schwaerzt noch einmal
+    // additional patterns that are removed before writing (stored credentials); the report redacts once more
     @Volatile var geheimnisse: List<String> = emptyList()
 
-    // Einmal je Prozess: das Protokoll des letzten Laufs lesen
+    // once per process: read the log of the last run
     fun starten(ordner: File) {
         synchronized(lock) {
             datei = File(ordner, "fehlerprotokoll.txt")
@@ -45,7 +45,7 @@ object Fehlerprotokoll {
         }
     }
 
-    // Eintraege, aelteste zuerst
+    // entries, oldest first
     fun liste(): List<Eintrag> = synchronized(lock) { eintraege.toList() }
 
     fun leeren() {
@@ -53,23 +53,23 @@ object Fehlerprotokoll {
         runCatching { datei?.delete() }
     }
 
-    // Ein abgefangener Fehler. meldung ist schon knapp und ohne Inhalte der Person (nur Quelle, Status, Klasse).
+    // A caught error. meldung is already brief and free of the person's content (only source, status, class).
     fun melden(bereich: String, meldung: String, jetzt: Long = Uhr.jetzt()) {
         val m = Schwaerzung.anwenden(meldung.replace('\n', ' ').replace('\r', ' '), geheimnisse).take(MAX_MELDUNG)
         hinzufuegen(Eintrag(jetzt, jetzt, bereich, m), sofort = false)
     }
 
-    // Ein abgefangener Fehler mit Ausnahme: nur die Klasse, nie der Text der Ausnahme
+    // A caught error with exception: only the class, never the text of the exception
     fun ausnahme(bereich: String, was: String, e: Throwable, jetzt: Long = Uhr.jetzt()) {
         melden(bereich, was + " " + (e::class.simpleName ?: "Throwable"), jetzt)
     }
 
-    // Eine Ausnahme eines Absturzes, schon in Textform (Klasse, Meldung, Stellen der Aufrufkette). Die Plattform baut sie aus
-    // der Ausnahme, weil Aufrufketten je Plattform anders heissen.
+    // An exception of a crash, already in text form (class, message, frames of the call chain). The platform builds it from
+    // the exception because call chains are named differently per platform.
     class Ursache(val klasse: String, val meldung: String?, val stellen: List<String>)
 
-    // Nicht abgefangener Absturz: Klasse, geschwaerzte Meldung und die obersten Stellen. Wird sofort geschrieben, weil der
-    // Prozess gleich endet.
+    // Uncaught crash: class, redacted message and the top frames. Written immediately because the
+    // process is about to end.
     fun absturz(thread: String, ursachen: List<Ursache>, jetzt: Long = Uhr.jetzt()) {
         val text = StringBuilder()
         text.append("thread ").append(thread.take(40)).append('\n')
@@ -86,7 +86,7 @@ object Fehlerprotokoll {
 
     private fun hinzufuegen(neu: Eintrag, sofort: Boolean) {
         synchronized(lock) {
-            // Dieselbe Meldung in den letzten Eintraegen: zusammenfassen, nicht anhaengen
+            // same message in the latest entries: combine, do not append
             val von = (eintraege.size - RUECKBLICK).coerceAtLeast(0)
             val i = (eintraege.size - 1 downTo von).firstOrNull { eintraege[it].bereich == neu.bereich && eintraege[it].meldung == neu.meldung }
             if (i != null) {
@@ -100,14 +100,14 @@ object Fehlerprotokoll {
         if (sofort) runCatching { schreiben() } else planen()
     }
 
-    // Aelteste Eintraege zuerst weg, bis Anzahl und Groesse passen
+    // oldest entries go first until count and size fit
     private fun kuerzen() {
         while (eintraege.size > MAX_EINTRAEGE) eintraege.removeAt(0)
         var groesse = eintraege.sumOf { it.meldung.length + it.bereich.length + 40 }
         while (groesse > MAX_BYTES && eintraege.size > 1) { val e = eintraege.removeAt(0); groesse -= e.meldung.length + e.bereich.length + 40 }
     }
 
-    // Schreiben gebuendelt im Hintergrund, nie im Aufruf
+    // writing is batched in the background, never within the call
     private fun planen() {
         if (datei == null || !geplant.compareAndSet(false, true)) return
         hintergrund.launch {
@@ -126,7 +126,7 @@ object Fehlerprotokoll {
         if (!tmp.renameTo(d)) { d.writeText(text); tmp.delete() }
     }
 
-    // Dateiformat: eine Zeile je Eintrag, Felder durch Tabulator, Zeilenumbruch und Tabulator in der Meldung maskiert
+    // file format: one line per entry, fields separated by tab, line break and tab in the message escaped
     internal fun text(liste: List<Eintrag>): String = liste.joinToString("") {
         "${it.erst}\t${it.zeit}\t${it.anzahl}\t${it.bereich}\t${maskieren(it.meldung)}\n"
     }
@@ -152,7 +152,7 @@ object Fehlerprotokoll {
         return b.toString()
     }
 
-    // Nur fuer Tests: Speicher und Ordner zuruecksetzen
+    // only for tests: reset memory and folder
     internal fun zuruecksetzen() {
         synchronized(lock) { eintraege.clear() }
         datei = null

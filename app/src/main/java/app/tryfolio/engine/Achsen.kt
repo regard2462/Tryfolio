@@ -6,16 +6,16 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 
-// Rechenhilfen fuer Diagrammachsen: runde Teilstriche auf dem Datenbereich und Auswahl der Beschriftungen ohne
-// Ueberlappung.
+// Calculation helpers for chart axes: round tick marks over the data range and selection of the labels without
+// overlap.
 object Achsen {
     class Bereich(val von: Double, val bis: Double, val ticks: List<Double>)
 
-    // Anteil des groesseren Betrags, unter dem ein Wert als nahe null gilt (dann steht die Null mit auf der Achse)
+    // Share of the larger magnitude below which a value counts as near zero (then zero is also on the axis)
     const val NAHE_NULL = 0.25
 
-    // Achse ueber dem Datenbereich min..max mit etwas Rand und runden Teilstrichen (1, 2, 2.5, 5 mal Zehnerpotenz, nicht
-    // unter minSchritt). Die Null kommt nur dazu, wenn Werte um null liegen oder der naechste Wert nahe null ist.
+    // Axis over the data range min..max with some margin and round tick marks (1, 2, 2.5, 5 times a power of ten, not
+    // below minSchritt). Zero is only added if values lie around zero or the nearest value is close to zero.
     fun bereich(min: Double, max: Double, ziele: Int = 4, minSchritt: Double = 0.0, mitNull: Boolean = true): Bereich {
         var lo = minOf(min, max)
         var hi = maxOf(min, max)
@@ -29,7 +29,7 @@ object Achsen {
             hi += d
         }
         val rand = (hi - lo) * 0.06
-        // Wo die Null die Grenze ist, bleibt sie die Grenze
+        // Where zero is the limit, it stays the limit
         val von0 = lo == 0.0
         val bis0 = hi == 0.0
         val schritt = schritt((hi + (if (bis0) 0.0 else rand)) - (lo - (if (von0) 0.0 else rand)), ziele).coerceAtLeast(minSchritt)
@@ -39,7 +39,7 @@ object Achsen {
         return Bereich(von, bis, (0..n).map { Math.round((von + it * schritt) / schritt) * schritt })
     }
 
-    // Runder Schritt, der die Spanne in etwa ziele Teile teilt
+    // Round step that divides the span into roughly ziele parts
     fun schritt(spanne: Double, ziele: Int): Double {
         val roh = spanne / ziele.coerceAtLeast(1)
         val zehner = 10.0.pow(floor(log10(roh)))
@@ -54,9 +54,9 @@ object Achsen {
         return basis * zehner
     }
 
-    // Beschriftungen an den senkrechten Stellen pos (Pixel, Mitte der Beschriftung), jede hoch hoehe. In der Reihenfolge
-    // prioritaet (Indizes, wichtigste zuerst) bleibt eine Beschriftung, wenn sie keine schon gewaehlte um weniger als
-    // hoehe plus luft beruehrt. Ergebnis: die behaltenen Indizes.
+    // Labels at the vertical positions pos (pixels, center of the label), each hoehe high. In the order
+    // prioritaet (indices, most important first) a label stays if it does not come closer than hoehe plus luft
+    // to any already chosen one. Result: the kept indices.
     fun ohneUeberlappung(pos: List<Float>, prioritaet: List<Int>, hoehe: Float, luft: Float = 0f): Set<Int> {
         val behalten = LinkedHashSet<Int>()
         for (i in prioritaet) {

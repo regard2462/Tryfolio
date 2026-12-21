@@ -6,14 +6,14 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Leser der Boersenseiten aus Zagreb, Ljubljana, Vietnam, Zypern, Trinidad, Baku, Kasachstan und Lima mit gekuerzten echten Antworten (06./07.11.2026).
+// Readers of the exchange pages from Zagreb, Ljubljana, Vietnam, Cyprus, Trinidad, Baku, Kazakhstan and Lima with shortened real responses (06./07.11.2026).
 class BoersenfeedsMehrTest {
     private val bm = BoersenfeedsMehr
 
     @Test
     fun zagrebStammaktienMalKurs() {
         val aktien = bm.zseAktien("""{"securities":[{"symbol":"HT","isin":"HRHT00RA0005","name":"HT d.d.","listed_quantity":76550000,"segment_delisting_date":null,"security_class":"EQTY","security_type":"ORD-SHARE"},{"symbol":"ZABA","isin":"HRZABARA0009","name":"Zagrebačka banka d.d.","listed_quantity":320241955,"segment_delisting_date":null,"security_class":"EQTY","security_type":"ORD-SHARE"},{"symbol":"CROS2","isin":"HRCROSPA0004","name":"CROATIA osiguranje d.d.","listed_quantity":8750,"segment_delisting_date":null,"security_class":"EQTY","security_type":"PREF-SHARE"},{"symbol":"BSQR","isin":"HRMRULRA0009","name":"BOSQAR d.d.","listed_quantity":1178437,"segment_delisting_date":"2025-09-05","security_class":"EQTY","security_type":"ORD-SHARE"}]}""")
-        // Vorzugsaktie und ausgelistete Aktie fallen weg
+        // Preferred stock and delisted stock are dropped
         assertEquals(listOf("HT", "ZABA"), aktien.map { it.code })
         assertEquals("Zagrebačka banka", aktien[1].name)
         assertEquals("HT", aktien[0].name)
@@ -50,7 +50,7 @@ class BoersenfeedsMehrTest {
         assertEquals(2, bm.hoseSeitenGroesse("""{"data":{"list":[{"code":"AAA","name":"An Phat Bioplastics Joint Stock Company","securitiesType":1,"isin":"VN000000AAA4","outStanding":"393,742,730"},{"code":"AAM","name":"Mekong Fisheries Joint Stock Company","securitiesType":1,"isin":"VN000000AAM9","outStanding":"10,451,182"}]}}"""))
         val preise = bm.hoseKurse("""{"data":[{"securitySymbol":"AAA","priorClosePrice":"7.17","closePrice":"7.08"},{"securitySymbol":"VIC","priorClosePrice":"234.00","closePrice":"238.00"},{"securitySymbol":"ZZZ","priorClosePrice":"10.50","closePrice":""}]}""")
         assertEquals(7080.0 , preise.getValue("AAA"), 0.5)
-        // ohne Schlusskurs gilt der Vortag
+        // without a closing price the previous day applies
         assertEquals(10500.0, preise.getValue("ZZZ"), 0.5)
         val l = bm.malAnzahl(aktien, preise, "HOSE", "VND", "VN")
         assertEquals(1, l.size)
@@ -190,7 +190,7 @@ class BoersenfeedsMehrTest {
  50,000,000.00
  </td>
  </tr></table>""")
-        // Eurobank (CR with VR), Actibond-Fonds und die Staatsanleihe fallen weg
+        // Eurobank (CR with VR), Actibond fund and the government bond are dropped
         assertEquals(listOf("CSE:BOCH", "CSE:CCC"), l.map { it.symbol })
         assertEquals(4568884956.40, l[0].wert, 1.0)
         assertEquals("Bank of Cyprus Holdings", l[0].name)
@@ -333,7 +333,7 @@ class BoersenfeedsMehrTest {
     @Test
     fun limaKurseEmittentUndWert() {
         val kurse = bm.peruKurse("""{"content":[{"companyCode":"XXX","companyName":"Apple Inc.","shortName":"Apple Inc.","nemonico":"AAPL","last":343.5,"previous":342.78,"currency":"US${'$'}","segment":"RV3","negotiatedNationalAmount":85197.0},{"companyCode":"21802","companyName":"UNION DE CERVECERIAS PERUANAS BACKUS Y JOHNSTON S.A.A.","shortName":"UCP Backus & Johnston","nemonico":"BACKUAC1","previous":275.0,"currency":"S/","segment":"RV1","negotiatedNationalAmount":3060.0},{"companyCode":"21802","companyName":"UNION DE CERVECERIAS PERUANAS BACKUS Y JOHNSTON S.A.A.","shortName":"UCP Backus & Johnston","nemonico":"BACKUSI1","last":28.49,"previous":28.99,"currency":"S/","segment":"RV1","negotiatedNationalAmount":127711.0},{"companyCode":"64650","companyName":"SOCIEDAD MINERA CERRO VERDE S.A.A.","shortName":"Cerro Verde","nemonico":"CVERDEC1","last":63.5,"previous":65.62,"currency":"US${'$'}","segment":"RV1","negotiatedNationalAmount":2984165.0},{"companyCode":"70500","companyName":"INTEGRATEL PERÚ S.A.A.","shortName":"Integratel Perú","nemonico":"INTPEBC1","previous":0.13,"currency":"S/","segment":"RV1"}]}""")
-        // auslaendisches Papier (AAPL, Firma XXX) fehlt; Integratel hat nur den Vortagskurs
+        // foreign security (AAPL, company XXX) is missing; Integratel only has the previous day's price
         assertTrue(kurse.none { it.nemonico == "AAPL" })
         val cv = kurse.first { it.nemonico == "CVERDEC1" }
         assertEquals("USD", cv.waehrung)

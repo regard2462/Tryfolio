@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kreditspreads nach Ratingklasse (0.88): Adresse, Zeilen, Quellenangabe.
+// Credit spreads by rating class (0.88): address, rows, source attribution.
 class KreditSpreadsTest {
 
     @Test
@@ -23,7 +23,7 @@ class KreditSpreadsTest {
         val z = KreditSpreads.zeilen(2.9, mapOf(KreditSpreads.AAA to 0.48, KreditSpreads.BBB to 1.18, KreditSpreads.CCC to 13.58))
         assertEquals(listOf("aaa", "bbb", "hy", "ccc"), z.map { it.first })
         assertEquals(listOf(0.48, 1.18, 2.9, 13.58), z.map { it.second })
-        // fehlt eine Reihe, fehlt ihre Zeile; ohne jede Zusatzreihe gibt es keine einzelne Zeile
+        // if a series is missing, its row is missing; without any additional series there is no single row
         assertEquals(listOf("bbb", "hy"), KreditSpreads.zeilen(2.9, mapOf(KreditSpreads.BBB to 1.18)).map { it.first })
         assertTrue(KreditSpreads.zeilen(2.9, emptyMap()).isEmpty())
     }

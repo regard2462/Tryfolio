@@ -43,20 +43,20 @@ import app.tryfolio.i18n.Widerspruch081Texte
 import app.tryfolio.engine.Widerspruch
 import app.tryfolio.market.MarketApi
 
-// Jahresende (2025-09-30) als Datum der App.
+// Year end (2025-09-30) as the app's date.
 private fun jahresende(ende: String): String =
     runCatching { Fmt.date(java.time.LocalDate.parse(ende).atTime(12, 0).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()) }.getOrDefault(ende)
 
-// Werte einer Pruefung fuer die Begruendung: Renditen und Quoten in Prozent, Cashflow als Betrag, Aktien als Stueckzahl.
-// Aktienzahlen: zwei verschiedene Werte, die gerundet gleich aussaehen, stehen in Millionen mit so vielen Stellen, dass
-// der Unterschied zu sehen ist
+// Values of a check for the justification: returns and ratios in percent, cash flow as an amount, shares as a count.
+// Share counts: two different values that would look the same when rounded are shown in millions with enough digits
+// that the difference is visible
 private const val NBSP = '\u00A0'
 
 internal fun aktienText(v: Double, anderer: Double?): String {
     val grob = Fmt.compact(v)
     if (anderer == null || anderer == v || Fmt.compact(anderer) != grob || kotlin.math.abs(v) < 1e6) return grob
     val stellen = if (kotlin.math.abs(v - anderer) >= 5e4) 1 else 3
-    // Einheit aus der Kurzform ("Mio." oder "m"): alles nach der Zahl, ohne das feste Leerzeichen davor
+    // Unit from the short form ("Mio." or "m"): everything after the number, without the fixed space before it
     val einheit = Fmt.compact(1e6).dropWhile { it.isDigit() || it == ',' || it == '.' }.trim { it.isWhitespace() || it == NBSP }
     return Fmt.num(v / 1e6, stellen) + NBSP + einheit
 }
@@ -70,8 +70,8 @@ private fun pruefWert(punkt: Punkt, v: Double?, waehrung: String, anderer: Doubl
     }
 }
 
-// Piotroski-F-Score und Altman-Z-Score auf der Wertpapierseite einer Aktie, ohne Banken, Versicherer und
-// Finanzwerte. Der Boersenwert fuer Altman kommt aus dem Kurs (in die Berichtswaehrung umgerechnet).
+// Piotroski F-score and Altman Z-score on the security page of a stock, without banks, insurers and
+// financials. The market value for Altman comes from the price (converted to the reporting currency).
 @Composable
 fun QualitaetKarte(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, kopf: Boolean = true) {
     val p = profile ?: return
@@ -86,7 +86,7 @@ fun QualitaetKarte(state: AppState, symbol: String, quote: Quote?, profile: Mark
     val letztes = j.lastOrNull()
     val waehrung = letztes?.waehrung?.ifBlank { null } ?: p.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }
     val m = remember(j) { Beneish.berechne(j) }
-    // [0.83] Ertragsqualitaet: Cash-Conversion und Accruals (Banken und Versicherer sind oben schon ausgenommen)
+    // [0.83] Earnings quality: cash conversion and accruals (banks and insurers are already excluded above)
     val eq = remember(j) { SegmentQualitaet.ertragsqualitaet(j) }
     if (f == null && z == null && m == null && eq == null) { ToolNote(S.qsKeineDaten); return }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -97,7 +97,7 @@ fun QualitaetKarte(state: AppState, symbol: String, quote: Quote?, profile: Mark
     ) {
         f?.let { pi ->
             val stufe = Qualitaet.stufe(pi)
-            // Eingeklappt wie Altman und Beneish: Kernzahl und Pfeil, die Prüfpunkte erst beim Aufklappen
+            // Collapsed like Altman and Beneish: key number and arrow, the check items only on expanding
             var pruefOffen by rememberSaveable(symbol) { mutableStateOf(false) }
             Column(Modifier.fillMaxWidth().clickable { pruefOffen = !pruefOffen }.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(S.qsPiotroski, style = MaterialTheme.typography.titleSmall, color = grau)
@@ -167,7 +167,7 @@ fun QualitaetKarte(state: AppState, symbol: String, quote: Quote?, profile: Mark
                 }
             }
         }
-        // Immobilienfirmen: Altman-Z passt nicht zu ihrer Bilanz, die Karte sagt es statt es still wegzulassen
+        // Real estate firms: Altman Z does not fit their balance sheet, the card says so instead of silently leaving it out
         if (z == null && f != null && Widerspruch.altmanGeltung(p.sector, p.industry) == Widerspruch.AltmanGeltung.NICHT_ANWENDBAR) {
             Text(
                 Widerspruch081Texte.t("a.nichtAnw"), style = MaterialTheme.typography.bodySmall, color = grau,
@@ -182,14 +182,14 @@ fun QualitaetKarte(state: AppState, symbol: String, quote: Quote?, profile: Mark
             if (f != null || z != null || m != null) Spacer(Modifier.height(10.dp))
             ErtragsqualitaetZeile(symbol, e)
         }
-        // [0.90] Gross Profitability, Altman EM (ausserhalb der USA), Montier C-Score
+        // [0.90] Gross profitability, Altman EM (outside the USA), Montier C-score
         Scores090Zeilen(symbol, j, p)
     }
     ErklaerungAufklappen(S.qsHinweis + (if (m != null) "\n\n" + beneishText("info", mWert(Beneish.SCHWELLE)) else ""), Modifier.padding(top = 4.dp))
 }
 
-// [0.83] Eine Zeile: Cash-Conversion ueber die letzten Jahre, darunter das Accruals-Verhaeltnis des juengsten Jahres. Ein Tipp zeigt
-// die Jahre und die Erklaerung.
+// [0.83] One row: cash conversion over the last years, below it the accruals ratio of the latest year. A tap shows
+// the years and the explanation.
 @Composable
 private fun ErtragsqualitaetZeile(symbol: String, e: SegmentQualitaet.Ertragsqualitaet) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -231,11 +231,11 @@ private fun ErtragsqualitaetZeile(symbol: String, e: SegmentQualitaet.Ertragsqua
 
 internal fun beneishText(key: String, vararg w: String): String = BeneishTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// M-Score mit zwei Stellen und dem Minuszeichen der App
+// M-score with two decimals and the app's minus sign
 internal fun mWert(v: Double): String = (if (v < 0) "−" else "") + Fmt.num(kotlin.math.abs(v), 2)
 
-// Beneish-M-Score: Wert und Einordnung, darunter die Lage auf der Skala mit der Schwelle als Marke; ein Tipp zeigt die
-// acht Kennzahlen (Rechnung in engine/Beneish.kt).
+// Beneish M-score: value and classification, below it the position on the scale with the threshold as a mark; a tap shows the
+// eight metrics (calculation in engine/Beneish.kt).
 @Composable
 private fun BeneishBlock(symbol: String, b: Beneish.Ergebnis) {
     val signal = LocalSignal.current
@@ -251,7 +251,7 @@ private fun BeneishBlock(symbol: String, b: Beneish.Ergebnis) {
             )
             AufklappPfeil(teile)
         }
-        // Was die Stufe heisst, gleich unter dem Wert (die Warnfarbe steht nie ohne den Hinweis daneben)
+        // What the level means, right below the value (the warning color never appears without the note next to it)
         Text(Verstaendnis081Texte.t(if (b.auffaellig) "v.ben.auf" else "v.ben.un"), style = MaterialTheme.typography.bodySmall, color = grau)
         Spacer(Modifier.height(6.dp))
         LageBalken(Beneish.lage(b.m), if (b.auffaellig) signal.down else Kategorie.blau, marke = Beneish.lage(Beneish.SCHWELLE))
@@ -277,15 +277,15 @@ private fun BeneishBlock(symbol: String, b: Beneish.Ergebnis) {
     }
 }
 
-// Begruendung eines Punkts: Werte bleiben zusammen, umgebrochen wird nur nach der Bezeichnung und am Komma vor dem
-// Vergleichswert.
+// Justification of a point: values stay together, wrapping only after the label and at the comma before the
+// comparison value.
 private fun begruendungFest(punkt: String, jetzt: String, vorher: String?): String {
     val t = S.qsBegruendung(punkt, jetzt.replace(' ', '\u00A0'), vorher)
     val i = t.lastIndexOf(", ")
     return if (i < 0) t else t.substring(0, i + 2) + t.substring(i + 2).replace(' ', '\u00A0')
 }
 
-// Gezeichnetes Kreuz im Stil des Hakens (CheckMark): gleiche Strichstärke, runde Enden.
+// Drawn cross in the style of the check mark (CheckMark): same stroke width, round ends.
 @Composable
 private fun KreuzMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 14.dp, color: androidx.compose.ui.graphics.Color, stroke: androidx.compose.ui.unit.Dp = 2.dp) {
     androidx.compose.foundation.Canvas(modifier.size(size)) {
@@ -297,7 +297,7 @@ private fun KreuzMark(modifier: Modifier = Modifier, size: androidx.compose.ui.u
     }
 }
 
-// Grauer Punkt für einen nicht prüfbaren Punkt.
+// Gray dot for a point that cannot be checked.
 @Composable
 private fun PunktMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 14.dp, color: androidx.compose.ui.graphics.Color) {
     androidx.compose.foundation.Canvas(modifier.size(size)) { drawCircle(color, radius = this.size.minDimension * 0.22f) }

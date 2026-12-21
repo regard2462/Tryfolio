@@ -1,16 +1,16 @@
 package app.tryfolio.engine
 
-// Entdecken je Branche im Aktienfinder (0.77): die Werte des gewaehlten Markts nach Branche gruppiert, je Branche nach
-// Gesamtpunktzahl geordnet. Kleine Branchen mit weniger als MIN_WERTE Werten bilden zusammen eine Gruppe (Schluessel
-// SAMMEL), wenn sie mindestens MIN_WERTE ergeben, sonst fallen sie weg. Reine Rechnung.
+// Discover by industry in the stock finder (0.77): the securities of the chosen market grouped by industry, ranked within each industry by
+// total score. Small industries with fewer than MIN_WERTE securities together form one group (key
+// SAMMEL) if they amount to at least MIN_WERTE, otherwise they are dropped. Pure calculation.
 object FinderBranchen {
 
     const val MIN_WERTE = 5
 
-    // Schluessel der zusammengefassten kleinen Branchen.
+    // key of the combined small industries.
     const val SAMMEL = ""
 
-    // Alle Werte der Gruppe, beste zuerst; staerke ist der Schnitt der drei besten (Reihenfolge der Gruppen).
+    // all securities of the group, best first; staerke is the average of the three best (order of the groups).
     class Gruppe(val branche: String, val werte: List<Aktienfinder.Ergebnis>) {
         val staerke: Double = werte.take(3).map { it.gesamt }.average()
     }
@@ -24,6 +24,6 @@ object FinderBranchen {
             .sortedWith(compareByDescending<Gruppe> { it.staerke }.thenBy { it.branche })
     }
 
-    // Den staerksten guten Grund eines Werts; ohne guten Grund der erste.
+    // the strongest good reason of a security; without a good reason the first one.
     fun grund(e: Aktienfinder.Ergebnis): Aktienfinder.Grund? = e.gruende.firstOrNull { it.gut } ?: e.gruende.firstOrNull()
 }

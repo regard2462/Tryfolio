@@ -3,15 +3,15 @@ package app.tryfolio.engine
 import app.tryfolio.data.TaxState
 import kotlin.math.min
 
-// Erwartete Dividenden mit Zahltag und Betrag nach Steuern (0.78), fuer Dividendenkalender und Handelskalender gleich:
-// Die Zahlungen stehen in der Reihenfolge ihrer Zahltage; jede verbraucht zuerst den Verlusttopf der sonstigen Ertraege,
-// dann den verbleibenden Freistellungsauftrag des laufenden Jahres, der Rest wird mit dem Abgeltungsteuersatz belastet.
-// ETF-Ertraege zaehlen nach Teilfreistellung. Die Summe der Steuer ist dieselbe wie auf die Jahressumme gerechnet.
+// Expected dividends with payment day and amount after tax (0.78), the same for dividend calendar and trading calendar:
+// the payments are in the order of their payment days; each first uses up the loss pot for other income,
+// then the remaining tax allowance (Freistellungsauftrag) of the current year, the rest is charged the flat withholding tax rate.
+// ETF income counts after partial exemption. The total tax is the same as calculated on the annual sum.
 object Dividendenerwartung {
 
     data class Zahlung(val key: String, val name: String, val exTag: Long, val zahltag: Long, val brutto: Double, val netto: Double)
 
-    // freibetragRest null: ohne deutsche Steuer (fremdes Depot), netto gleich brutto.
+    // freibetragRest null: without German tax (someone else's portfolio), net equals gross.
     fun zahlungen(
         erwartet: List<PortfolioTools.ExpectedDividend>,
         freibetragRest: Double?,
@@ -33,9 +33,9 @@ object Dividendenerwartung {
         }
     }
 
-    // Mit dem Steuerstand des Kontos: Freistellungsauftrag (hoechstens der fuer Paare) abzueglich des im laufenden Jahr
-    // verbrauchten, Verlusttopf der sonstigen Ertraege.
-    // Andere Laender als Deutschland: jede Zahlung verbraucht der Reihe nach Verlusttopf und Freibetrag des Landes (Steuerland).
+    // With the tax state of the account: tax allowance (Freistellungsauftrag, at most the one for couples) minus what was used
+    // in the current year, loss pot for other income.
+    // Countries other than Germany: each payment in turn uses up the loss pot and allowance of the country (Steuerland).
     fun fuerKonto(
         erwartet: List<PortfolioTools.ExpectedDividend>, steuer: TaxState, freibetrag: Double, now: Long,
         regel: Steuerland.Regel = Steuerland.aktiv(),

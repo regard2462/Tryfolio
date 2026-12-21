@@ -25,17 +25,17 @@ import app.tryfolio.market.Praesidialdokumente
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Praesidialdokumente (0.77): Liste im Copytrading-Reiter Politik unter Regierung und eine Zeile unter „Politik und
-// Behoerden“ auf der Seite eines Werts. Ein Dokument steht dort, wenn sein Titel eine Firma des Katalogs oder ein
-// Erzeugnis der Branche des Werts nennt; die Zeile sagt, was im Titel steht.
+// Presidential documents (0.77): list in the Copytrading tab Politik under government and a row under „Politik und
+// Behoerden“ (politics and authorities) on the page of a security. A document appears there if its title names a company of the catalog or a
+// product of the security's sector; the row says what is in the title.
 
-// Dokument mit dem, was im Titel genannt ist (Firmen des Katalogs, Erzeugnisse laut fester Liste).
+// Document with what is named in the title (catalog companies, products per fixed list).
 internal class PraesidialEintrag(val dokument: Praesidialdokumente.Dokument, val genannt: List<String>)
 
 private fun genannt(d: Praesidialdokumente.Dokument, firmen: List<String>): List<String> =
     firmen + Praesidialdokumente.themen(d).map { S.pdThema(it.id) }
 
-// Zeile der Angaben: Datum, Art, was im Titel genannt ist.
+// Line of the details: date, type, what is named in the title.
 internal fun praesidialMeta(d: Praesidialdokumente.Dokument, genannt: List<String>): String =
     listOfNotNull(
         Politik.tag(d.tag).takeIf { it > 0 }?.let { Fmt.date(it) } ?: d.tag,
@@ -45,7 +45,7 @@ internal fun praesidialMeta(d: Praesidialdokumente.Dokument, genannt: List<Strin
 
 private fun ab(): String = Uhr.heute().minusYears(1).toString()
 
-// Dokumente der letzten zwoelf Monate fuer die Liste in der Politik; null, bis sie da sind oder wenn der Abruf misslingt.
+// Documents of the last twelve months for the list in politics; null until they are there or if the fetch fails.
 @Composable
 internal fun rememberPraesidial(): List<PraesidialEintrag>? {
     var liste by remember { mutableStateOf<List<PraesidialEintrag>?>(null) }
@@ -55,7 +55,7 @@ internal fun rememberPraesidial(): List<PraesidialEintrag>? {
         val dokumente = runCatching { Praesidialdokumente.laden(ab()) }.getOrNull()
         PraesidialStatus.laedt.value = false
         if (dokumente == null) return@LaunchedEffect
-        // Ein Fehler beim Zuordnen beendet die App nie: dann steht die Liste ohne Firmenbezug da
+        // An error during assignment never ends the app: then the list is shown without company reference
         liste = withContext(Dispatchers.Default) {
             runCatching {
                 val namen = Praesidialdokumente.vorbereiten(Catalog.get().aktien.map { it.n })
@@ -66,32 +66,32 @@ internal fun rememberPraesidial(): List<PraesidialEintrag>? {
     return liste
 }
 
-// Zustand des Abrufs: laedt, und ein Zaehler fuer neue Versuche (Knopf, Netz zurueck)
+// State of the fetch: loading, and a counter for new attempts (button, network back)
 internal object PraesidialStatus {
     val laedt = kotlinx.coroutines.flow.MutableStateFlow(true)
     val versuch = kotlinx.coroutines.flow.MutableStateFlow(0)
     fun nochmal() { versuch.value = versuch.value + 1 }
 }
 
-// Zahl der Dokumente der letzten 30 Tage.
+// Number of documents of the last 30 days.
 internal fun praesidialNeu(liste: List<PraesidialEintrag>): Int {
     val grenze = Uhr.heute().minusDays(30).toString()
     return liste.count { it.dokument.tag >= grenze }
 }
 
-// Wunsch eines Verweises (News-Reiter „Trump“): die Liste unter Politik > Regierung gleich aufgeklappt zeigen.
+// Request from a link (News tab „Trump“): show the list under Politik > Regierung (politics > government) expanded right away.
 internal object PraesidialStart {
     var offen = false
     fun nehmen(): Boolean = offen.also { offen = false }
 }
 
-// Verweise im News-Reiter „Trump“: Truth-Seite mit Marktreaktion und die Praesidialdokumente mit der Zahl der
-// letzten 30 Tage; der Tipp fuehrt zur aufgeklappten Liste.
+// Links in the News tab „Trump“: Truth page with market reaction and the presidential documents with the count of the
+// last 30 days; the tap leads to the expanded list.
 @Composable
 internal fun TrumpVerweise(oeffnen: (String) -> Unit) {
     NavRow(S.truthTitle, S.trumpMarktreaktion) { oeffnen(CopyRouten.TRUTH) }
     val liste = rememberPraesidial()
-    // Auch solange die Liste lädt oder der Abruf scheiterte steht die Zeile da (ohne Zahl), nur ohne Dokumente entfällt sie
+    // The row is shown even while the list is loading or the fetch failed (without a number), it is dropped only without documents
     if (liste == null || liste.isNotEmpty()) {
         NavRow(S.pdTitel, liste?.let { S.pdNeu(praesidialNeu(it)) }.orEmpty()) {
             PraesidialStart.offen = true
@@ -101,8 +101,8 @@ internal fun TrumpVerweise(oeffnen: (String) -> Unit) {
     }
 }
 
-// Eingeklappt: Zahl der letzten 30 Tage und das Datum des juengsten, aufgeklappt die zehn juengsten, darunter der Pfeil
-// fuer den Rest der zwoelf Monate.
+// Collapsed: number of the last 30 days and the date of the latest, expanded the ten latest, below them the arrow
+// for the rest of the twelve months.
 internal fun LazyListScope.praesidialAbschnitt(
     state: app.tryfolio.AppState,
     liste: List<PraesidialEintrag>?,
@@ -145,8 +145,8 @@ internal fun LazyListScope.praesidialAbschnitt(
 
 private const val MAX_LISTE = 80
 
-// Dokumente der letzten zwoelf Monate mit Bezug zu diesem Wert (Firma im Titel oder Erzeugnis seiner Branche), je Seite
-// einmal geholt. Ohne Bezug oder bei Fehlern leer.
+// Documents of the last twelve months related to this security (company in the title or product of its sector), fetched once
+// per page. Empty without a relation or on errors.
 @Composable
 internal fun praesidialFuerWert(symbol: String, name: String, industrie: String, merker: SeitenMerker?): List<Pair<Praesidialdokumente.Dokument, List<String>>> {
     var treffer by gemerkt<List<Pair<Praesidialdokumente.Dokument, List<String>>>?>(merker, "pd/$symbol") { null }

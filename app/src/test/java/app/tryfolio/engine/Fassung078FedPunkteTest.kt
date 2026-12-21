@@ -8,8 +8,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Zinsprojektionen der Fed (Summary of Economic Projections, Figure 2): Leser der Seite der Federal Reserve an einem
-// Ausschnitt der Seite vom 16.09.2026, Sitzungskalender, Median, Kernzeile und die Buendeldatei.
+// Fed rate projections (Summary of Economic Projections, Figure 2): reader of the Federal Reserve page on an
+// excerpt of the page of 16.09.2026, meeting calendar, median, key line and the bundle file.
 class Fassung078FedPunkteTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -22,12 +22,12 @@ class Fassung078FedPunkteTest {
 
     @Test fun liestDieSeiteDerFed() {
         assertEquals(listOf("2026", "2027", "2028", "2029", FedPunkte.LANG), seite.spalten)
-        // Leere Zeilen (4,500 und 4,250 ohne Stimme) fallen weg; hoechster Satz zuerst
+        // Empty rows (4.500 and 4.250 without a vote) are dropped; highest rate first
         assertEquals(4.375, seite.zeilen.first().satz, 1e-9)
         assertEquals(listOf(4, 8, 0, 0, 0), seite.zeilen.first().stimmen)
         assertEquals(2.875, seite.zeilen.last().satz, 1e-9)
         assertEquals(listOf(4.375 to 4, 4.125 to 12, 3.875 to 2), FedPunkte.punkte(seite, "2026"))
-        // Nicht jeder Teilnehmer nennt fuer jedes Jahr einen Satz
+        // Not every participant states a rate for every year
         assertEquals(listOf(18, 18, 17, 17, 18), seite.spalten.map { FedPunkte.teilnehmer(seite, it) })
         assertTrue(FedPunkte.punkte(seite, "2031").isEmpty())
     }
@@ -39,14 +39,14 @@ class Fassung078FedPunkteTest {
     }
 
     @Test fun median() {
-        // 18 Teilnehmer: Mittel der 9. und 10. Angabe
+        // 18 participants: mean of the 9th and 10th figure
         assertEquals(4.125, FedPunkte.median(seite, "2026")!!, 1e-9)
         assertEquals(4.125, FedPunkte.median(seite, "2027")!!, 1e-9)
         assertEquals(3.875, FedPunkte.median(seite, "2028")!!, 1e-9)
         assertEquals(3.625, FedPunkte.median(seite, "2029")!!, 1e-9)
         assertEquals(3.25, FedPunkte.median(seite, FedPunkte.LANG)!!, 1e-9)
         assertNull(FedPunkte.median(seite, "2031"))
-        // Ungerade Zahl: die mittlere Angabe; gerade Zahl zwischen zwei Saetzen: das Mittel
+        // Odd number: the middle figure; even number between two rates: the mean
         val s = FedPunkte.Sitzung(tag, listOf("2026", "2027"), listOf(FedPunkte.Zeile(4.0, listOf(1, 2)), FedPunkte.Zeile(3.5, listOf(1, 2)), FedPunkte.Zeile(3.0, listOf(1, 0))))
         assertEquals(3.5, FedPunkte.median(s, "2026")!!, 1e-9)
         assertEquals(3.75, FedPunkte.median(s, "2027")!!, 1e-9)
@@ -64,10 +64,10 @@ class Fassung078FedPunkteTest {
     @Test fun andereSeitenWerdenAbgelehnt() {
         assertNull(FedPunkte.seiteLesen("", tag))
         assertNull(FedPunkte.seiteLesen("<html><table><tr><th>x</th></tr></table></html>", tag))
-        // Tabelle mit unbekannter Spalte
+        // Table with an unknown column
         val fremd = "Midpoint of target range or target level for the federal funds rate <table><tr><th>M</th><th>Soon</th></tr><tr><th>4.0</th><td>3</td></tr></table>"
         assertNull(FedPunkte.seiteLesen(fremd, tag))
-        // Nur leere Zellen
+        // Only empty cells
         val leer = "Midpoint of target range or target level for the federal funds rate <table><tr><th>M</th><th>2026</th></tr><tr><th>4.0</th><td>&nbsp;</td></tr></table>"
         assertNull(FedPunkte.seiteLesen(leer, tag))
     }
@@ -88,16 +88,16 @@ class Fassung078FedPunkteTest {
         assertEquals(2026, k.jahr)
         assertEquals(4.125, k.median, 1e-9)
         assertEquals(18, k.teilnehmer)
-        // Die Sitzung davor (17.06.2026) fuehrt 2026 ebenfalls
+        // The meeting before (17.06.2026) also lists 2026
         assertEquals(LocalDate.of(2026, 6, 17), k.vorherTag)
         assertEquals(FedPunkte.median(datei.sitzungen[datei.sitzungen.size - 2], "2026")!!, k.vorher!!, 1e-9)
-        // Neue Sitzung im Dezember: sie wird zur juengsten, eine Sitzung desselben Tags ersetzt die alte
+        // New meeting in December: it becomes the newest, a meeting of the same day replaces the old one
         val dez = FedPunkte.Sitzung(LocalDate.of(2026, 12, 9), listOf("2026", "2027", FedPunkte.LANG), listOf(FedPunkte.Zeile(4.125, listOf(19, 10, 0)), FedPunkte.Zeile(3.0, listOf(0, 9, 19))))
         val mit = FedPunkte.mit(datei, dez)
         assertEquals(datei.sitzungen.size + 1, mit.sitzungen.size)
         assertEquals(tag, FedPunkte.kern(mit)!!.vorherTag)
         assertEquals(mit.sitzungen.size, FedPunkte.mit(mit, dez).sitzungen.size)
-        // Markt: Kontrakt fuer Dezember des Jahres
+        // Market: contract for December of the year
         val pfad = listOf(Zinserwartung.Monat(2026, 11, 3.9), Zinserwartung.Monat(2026, 12, 3.85), Zinserwartung.Monat(2027, 1, 3.8))
         assertEquals(3.85, FedPunkte.marktEnde(pfad, 2026)!!, 1e-9)
         assertNull(FedPunkte.marktEnde(pfad, 2027))
@@ -111,7 +111,7 @@ class Fassung078FedPunkteTest {
         assertTrue(asset(n).length() < 30_000)
         assertTrue(datei.sitzungen.size >= 22)
         assertEquals(LocalDate.of(2021, 3, 17), datei.sitzungen.first().tag)
-        // Je Sitzung 15 bis 19 Teilnehmer; fuer spaetere Jahre und den laengerfristigen Satz fehlen manchmal einzelne Angaben
+        // 15 to 19 participants per meeting; for later years and the longer-run rate individual figures are sometimes missing
         for (s in datei.sitzungen) {
             val erste = FedPunkte.teilnehmer(s, s.spalten.first())
             assertTrue(s.tag.toString(), erste in 15..19)

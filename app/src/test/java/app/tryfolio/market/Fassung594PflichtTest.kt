@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Pflichtangaben der Quellen (5.94): BLS-Satz und Tageskontingent, Feed-Adressen von SNB und Bundesbank.
+// Mandatory statements of the sources (5.94): BLS sentence and daily quota, feed addresses of SNB and Bundesbank.
 class Fassung594PflichtTest {
 
     @Test
@@ -23,7 +23,7 @@ class Fassung594PflichtTest {
     @Test
     fun texte() {
         val satz = "BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov."
-        // [0.84] Quellenzeile mit Datum, der Pflichtsatz steht als Zusatz im Quellenanhang
+        // [0.84] Source line with date, the mandatory sentence is an addition in the source appendix
         assertTrue(De.blsHinweis("03.11.2026").contains("03.11.2026") && En.blsHinweis("3 Nov 2026").contains("3 Nov 2026"))
         assertEquals(satz, app.tryfolio.ui.BLS_PFLICHTSATZ)
     }

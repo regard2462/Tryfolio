@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kennung je Host: SEC mit Kontakt, Wikimedia App und Fassung ohne Adresse, alles andere Chrome. Texte der Datenschutzseite.
+// User agent per host: SEC with contact, Wikimedia app and version without address, everything else Chrome. Texts of the privacy page.
 class Fassung080KennungTest {
 
     private val chrome = Browserkennung.windows()
@@ -20,7 +20,7 @@ class Fassung080KennungTest {
         for (h in listOf("en.wikipedia.org", "de.wikipedia.org", "upload.wikimedia.org", "commons.wikimedia.org", "wikimedia.org", "query.wikidata.org", "www.wikidata.org", "www.mediawiki.org")) {
             assertEquals(h, app, fuer(h))
         }
-        // Die Richtlinie verlangt einen Kontaktweg: die oeffentliche Projektseite, nie eine Adresse oder ein Pfad
+        // The policy requires a way of contact: the public project page, never an address or a path
         assertFalse(app.contains("@"))
         assertFalse(app.contains("\\"))
         assertFalse(app.contains("C:"))
@@ -32,10 +32,10 @@ class Fassung080KennungTest {
         assertEquals(erwartet, fuer("efts.sec.gov"))
         assertEquals(erwartet, fuer("www.sec.gov"))
         assertEquals(erwartet, fuer("sec.gov"))
-        // Chrome-Kennung vom Aufrufer wird ersetzt, eine gueltige SEC-Kennung bleibt
+        // Chrome user agent from the caller is replaced, a valid SEC user agent stays
         assertEquals(erwartet, fuer("data.sec.gov", gesetzt = chrome))
         assertEquals("Mozilla/5.0 x@example.org", fuer("data.sec.gov", gesetzt = "Mozilla/5.0 x@example.org"))
-        // Neutral: kein App- oder Projektname in der SEC-Kennung
+        // Neutral: no app or project name in the SEC user agent
         assertFalse(erwartet.contains("Tryfolio", ignoreCase = true))
     }
 

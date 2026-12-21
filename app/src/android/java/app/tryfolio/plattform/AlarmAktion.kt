@@ -9,8 +9,8 @@ import app.tryfolio.engine.AlarmAktionen
 import app.tryfolio.engine.AlarmBezug
 import kotlinx.coroutines.launch
 
-// Aktionen an der Mitteilung eines Alarms: zwei Stunden zurueckstellen, stumm stellen, pausieren, Kursalarm wieder scharf stellen.
-// Der Empfaenger ist nicht exportiert; die Intents tragen nur Kuerzel, Name und Zahlen. Danach verschwindet die Mitteilung.
+// Actions on the notification of an alert: snooze for two hours, mute, pause, re-arm the price alert.
+// The receiver is not exported; the intents carry only symbol, name and numbers. Afterwards the notification disappears.
 class AlarmAktion : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {

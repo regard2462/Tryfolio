@@ -25,15 +25,15 @@ import app.tryfolio.engine.FinanzAnalyse084.DupontJahr
 import app.tryfolio.i18n.Finanz084Texte
 import app.tryfolio.i18n.S
 
-// [0.84] UI-Bausteine im Finanzen-Blatt: Modus-Umschalter (Absolut, %, YoY) und DuPont-Zerlegung der Eigenkapitalrendite.
-// Die historischen Bewertungsbaender zeigt seit 0.86 die Karte "Bewertung gegen die eigene Geschichte" (Historie078Karten).
-// Android- und Desktop-kompatibel (keine Android-spezifischen APIs).
+// [0.84] UI building blocks in the financials sheet: mode switch (absolute, %, YoY) and DuPont decomposition of return on equity.
+// The historical valuation bands are shown since 0.86 by the card "Bewertung gegen die eigene Geschichte" (Valuation against own history) (Historie078Karten).
+// Android and desktop compatible (no Android-specific APIs).
 
 private fun t084(key: String, vararg w: String): String = Finanz084Texte.t(key, *w)
 
 private fun prozentText(v: Double, stellen: Int = 1): String = Fmt.pct(v, stellen).replace('-', '−')
 
-// ------------------------------------------------------------ Modus-Umschalter (Absolut / % / YoY)
+// ------------------------------------------------------------ Mode switch (absolute / % / YoY)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -64,7 +64,7 @@ internal fun FinanzModusLeiste(
     }
 }
 
-// ------------------------------------------------------------ DuPont-Zerlegung (ROE)
+// ------------------------------------------------------------ DuPont decomposition (ROE)
 
 @Composable
 internal fun DupontAbschnitt(jahre: List<DupontJahr>) {
@@ -74,7 +74,7 @@ internal fun DupontAbschnitt(jahre: List<DupontJahr>) {
 
     SectionHeader(t084("dupont.titel"))
 
-    // Juengstes Geschaeftsjahr: ROE und die drei zerlegten Faktoren, jeweils tippbar fuer Erklaerung
+    // Latest fiscal year: ROE and the three decomposed factors, each tappable for explanation
     DupontZeile(
         label = t084("dupont.roe"),
         wert = prozentText(letzte.roePct, 1),

@@ -29,16 +29,16 @@ import app.tryfolio.rhythmus16
 import kotlin.math.abs
 import kotlin.math.ln
 
-// [0.78] Pruefung des 16-Wochen-Rhythmus in "Wirkt das?": Ergebnis zuerst, dann die Zahlen und die Aenderung je Woche des
-// Zyklus als Balken. Rechnung und Anker in engine/Rhythmus16.kt, ohne Kosten; die letzte Zeile oeffnet den Strategietest
-// des DAX mit dieser Regel (mit Spread und Gebuehr). Ohne Kursreihe erscheint der Abschnitt nicht.
+// [0.78] Test of the 16-week rhythm in "Wirkt das?": result first, then the figures and the change per week of the
+// cycle as bars. Calculation and anchor in engine/Rhythmus16.kt, without costs; the last line opens the strategy test
+// of the DAX with this rule (with spread and fee). Without a price series the section does not appear.
 @Composable
 internal fun RhythmusAbschnitt(state: AppState) {
     val ergebnis by produceState<Rhythmus16.Ergebnis?>(null) { value = runCatching { state.rhythmus16() }.getOrNull() }
     val r = ergebnis ?: return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     fun faktor(f: Double) = Fmt.signedPct((f - 1) * 100, 0)
-    // Strategietest des DAX mit vorgewaehlter Regel: dieselbe Regel mit Spread und Gebuehr
+    // Strategy test of the DAX with preselected rule: the same rule with spread and fee
     var labor by rememberBlattOffen("WirktRhythmus:labor#1")
     if (labor) StrategieLaborSheet(
         state, app.tryfolio.MarktzeichenSpeicher.RHYTHMUS_INDEX, "DAX", onDismiss = { labor = false },
@@ -75,8 +75,8 @@ internal fun RhythmusAbschnitt(state: AppState) {
     }
 }
 
-// Je Woche des Zyklus ein Balken um die Nulllinie, Hoehe nach dem Logarithmus des Faktors (gleiche Hoehe fuer Verdoppeln
-// und Halbieren). Die Nummer steht unter dem Balken, die investierten Wochen sind hervorgehoben.
+// One bar per week of the cycle around the zero line, height by the logarithm of the factor (same height for doubling
+// and halving). The number is below the bar, the invested weeks are highlighted.
 @Composable
 internal fun WochenBalken(jeWoche: List<Double>, rand: androidx.compose.ui.unit.Dp = 20.dp) {
     val signal = LocalSignal.current

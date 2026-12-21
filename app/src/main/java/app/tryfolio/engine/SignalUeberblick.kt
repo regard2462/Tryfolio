@@ -1,23 +1,23 @@
 package app.tryfolio.engine
 
-// Block „Signale“ oben auf der Wertpapierseite (0.81): je Quelle eine Zeile mit ihrer Einstufung in einer gemeinsamen
-// Farbskala. Gerechnet wird hier nichts neu: Jede Quelle liefert ihr vorhandenes Ergebnis, diese Datei ordnet es nur
-// einer von drei Lagen zu (gruen, gelb, rot). Ein Gesamturteil gibt es nicht; gehen die Lagen auseinander, steht nur
-// der Satz, dass sich die Signale widersprechen.
+// Block „Signale“ at the top of the security page (0.81): per source one line with its classification in a common
+// color scale. Nothing is recalculated here: every source delivers its existing result, this file only assigns it
+// to one of three states (green, yellow, red). There is no overall verdict; if the states diverge, there is only
+// the sentence that the signals contradict each other.
 object SignalUeberblick {
     enum class Quelle { MODELLE, ANALYSTEN, LEVERMANN, INSIDER, WAAGE }
 
-    // POSITIV gruen, GEMISCHT gelb (ausgewogen, mittel), NEGATIV rot
+    // POSITIV green, GEMISCHT yellow (balanced, medium), NEGATIV red
     enum class Lage { POSITIV, GEMISCHT, NEGATIV }
 
     class Zeile(val quelle: Quelle, val lage: Lage)
 
-    // Mindestens zwei Quellen: eine einzelne Zeile wiederholte nur den Abschnitt, auf den sie fuehrt.
+    // At least two sources: a single line would only repeat the section it leads to.
     const val MIN_ZEILEN = 2
 
     fun zeigen(zeilen: List<Zeile>): Boolean = zeilen.size >= MIN_ZEILEN
 
-    // Widerspruch: mindestens eine Quelle positiv und mindestens eine negativ. Gelbe Zeilen widersprechen nichts.
+    // Contradiction: at least one source positive and at least one negative. Yellow lines contradict nothing.
     fun widerspruch(zeilen: List<Zeile>): Boolean =
         zeilen.any { it.lage == Lage.POSITIV } && zeilen.any { it.lage == Lage.NEGATIV }
 
@@ -28,8 +28,8 @@ object SignalUeberblick {
         null -> null
     }
 
-    // Richtung der Empfehlung (1 kaufen, 0 halten, -1 verkaufen, siehe AnalystenAnzeige.richtung); ohne Zahl der
-    // Einschaetzungen oder ohne Stufe keine Zeile.
+    // Direction of the recommendation (1 buy, 0 hold, -1 sell, see AnalystenAnzeige.richtung); without the number of
+    // assessments or without a level no line.
     fun analysten(richtung: Int?, anzahl: Int): Lage? = when {
         anzahl <= 0 || richtung == null -> null
         richtung > 0 -> Lage.POSITIV
@@ -50,7 +50,7 @@ object SignalUeberblick {
         InsiderTrend.Stufe.KLAR_VERKAUFEND, InsiderTrend.Stufe.EHER_VERKAUFEND -> Lage.NEGATIV
     }
 
-    // Eine einzelne Person ist kein „klares“ Bild: bei nur einem Kaeufer oder Verkaeufer bleibt die Stufe im Ueberblick bei „eher“.
+    // A single person is not a „klares“ (clear) picture: with only one buyer or seller the level in the overview stays at „eher“ (rather).
     fun insiderStufe(stufe: InsiderTrend.Stufe, personen: Int): InsiderTrend.Stufe =
         if (personen >= 2) stufe else when (stufe) {
             InsiderTrend.Stufe.KLAR_VERKAUFEND -> InsiderTrend.Stufe.EHER_VERKAUFEND

@@ -7,16 +7,16 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.time.LocalDate
 
-// Lagerbestaende der LME. Je Monat eine Excel-Datei, die die Person selbst von der Seite der Boerse laedt und mit der App
-// oeffnet; gelesen wird sie in engine/LmeLager.kt und je Monat als kleine Textdatei im Ordner der App gespeichert.
-// Die App ruft nichts bei der Boerse ab. Eine weitere Boerse bekommt eigenen Leser und eigenen Ordner neben diesem.
+// Warehouse stocks of the LME. One Excel file per month, which the user downloads from the exchange's page and opens
+// with the app; it is read in engine/LmeLager.kt and stored per month as a small text file in the app's folder.
+// The app fetches nothing from the exchange. A further exchange gets its own reader and its own folder next to this one.
 class LmeLagerAbruf(private val api: MarketApi, private val ordner: File, private val jetzt: () -> Long = { System.currentTimeMillis() }) {
 
     companion object {
-        // Hoechstens so viele Monate zurueck suchen: zwoelf Dateien, dazu eine, falls der Vormonat noch fehlt
+        // Search back at most this many months: twelve files, plus one if the previous month is still missing
         const val SUCHE = LmeLager.MONATE + 1
 
-        // Der laufende Monat zaehlt zusaetzlich zu den zwoelf Monaten davor
+        // The current month counts in addition to the twelve months before it
         const val GELADEN = LmeLager.MONATE + 1
     }
 
@@ -30,9 +30,9 @@ class LmeLagerAbruf(private val api: MarketApi, private val ordner: File, privat
         return runCatching { LmeLager.laden(SichereDatei(f).lesen().toString(Charsets.UTF_8)) }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
-    // Liest eine von der Person gewaehlte Monatsdatei, verteilt die Tage auf ihre Monate und fuegt sie dem Gespeicherten
-    // des Monats hinzu (gleiche Tage werden ersetzt, andere Tage des Monats bleiben, auch wenn die Datei nur einen
-    // Nachbartag des Monats enthaelt). Rueckgabe: Zahl der gelesenen Handelstage, 0 wenn die Datei nicht erkannt wird.
+    // Reads a monthly file chosen by the user, distributes the days to their months and adds them to what is stored
+    // for the month (same days are replaced, other days of the month stay, even if the file only contains a
+    // neighboring day of the month). Returns: number of trading days read, 0 if the file is not recognized.
     fun einlesen(bytes: ByteArray): Int {
         val tage = LmeLager.lesen(bytes)
         if (tage.isEmpty()) return 0
@@ -45,10 +45,10 @@ class LmeLagerAbruf(private val api: MarketApi, private val ordner: File, privat
         return tage.size
     }
 
-    // Zustand nach einem Abruf: Tage aller gespeicherten Monate und ob der Server den Zugriff verweigert hat.
+    // State after a fetch: days of all stored months and whether the server has refused access.
     class Ergebnis(val tage: List<LmeLager.Tag>, val gesperrt: Boolean)
 
-    // Tage aus den gespeicherten Dateien: der laufende Monat und bis zu zwoelf Monate davor, ein Tag nur einmal.
+    // Days from the stored files: the current month and up to twelve months before it, each day only once.
     suspend fun laden(heute: LocalDate = LocalDate.now()): Ergebnis = sperre.withLock {
         val monate = listOf(LmeLager.Monat(heute.year, heute.monthValue)) + LmeLager.monate(heute, SUCHE)
         val alle = monate.mapNotNull { gespeichert(it) }.take(GELADEN)

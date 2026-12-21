@@ -37,13 +37,13 @@ import java.time.YearMonth
 import java.time.ZoneId
 import kotlin.math.abs
 
-// Zwei Abschnitte des Sparplan-Rueckblicks (0.78): Einmalanlage gegen Raten ueber alle Startmonate und Ruecksetzer
-// kaufen gegen stur sparen. Rechnung in engine/EinstiegVergleich.kt, Kurse kommen vom Werkzeug.
+// Two sections of the savings plan review (0.78): lump sum against installments across all start months and buying
+// dips against stubbornly saving. Calculation in engine/EinstiegVergleich.kt, prices come from the tool.
 
 private fun einstiegText(key: String, vararg w: String): String = EinstiegTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Auswahl beider Abschnitte; lebt im Werkzeug, damit sie das Neuladen der Kurse uebersteht. horizont 0 = Ende der
-// Raten, warten 0 = nie.
+// Selection of both sections; lives in the tool so that it survives reloading the prices. horizont 0 = end of the
+// installments, warten 0 = never.
 internal class EinstiegWahl(raten: Int = 12, horizont: Int = 0, schwelle: Int = 10, warten: Int = 12) {
     var raten by mutableIntStateOf(raten)
     var horizont by mutableIntStateOf(horizont)
@@ -100,7 +100,7 @@ private fun Kopf(titel: String, kernzahl: String?, farbe: Color, satz: String, z
 private fun EinmalAbschnitt(name: String, monate: List<EinstiegVergleich.Monat>, kurse: List<Double>, rate: Double, kosten: EinstiegVergleich.Kosten, wahl: EinstiegWahl) {
     val raten = wahl.raten
     val betrag = rate * raten
-    // Laengere Horizonte nur, wenn die Reihe genug Startmonate dafuer hat
+    // Longer horizons only if the series has enough start months for them
     val horizonte = remember(kurse.size, raten) { HORIZONTE.filter { it > raten && kurse.size - it >= EinstiegVergleich.MIN_ZEITRAEUME } }
     val horizont = if (wahl.horizont in horizonte) wahl.horizont else raten
     val v = remember(kurse, betrag, raten, horizont, kosten) { EinstiegVergleich.einmalGegenRaten(kurse, betrag, raten, horizont, kosten) }
@@ -150,8 +150,8 @@ private fun EinmalAbschnitt(name: String, monate: List<EinstiegVergleich.Monat>,
     Spacer(Modifier.height(6.dp))
 }
 
-// Verteilung des Vorsprungs: Balken je Klasse um die Nulllinie in der Mitte, links Raten vorn, rechts Einmalanlage
-// vorn. Die Beschriftung steht ueber und unter der Zeichnung, nie auf den Balken.
+// Distribution of the lead: bar per class around the zero line in the middle, installments ahead on the left, lump sum
+// ahead on the right. The labels are above and below the drawing, never on the bars.
 @Composable
 private fun VorsprungVerteilung(h: EinstiegVergleich.Histogramm, links: Color, rechts: Color) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -200,7 +200,7 @@ private fun RuecksetzerAbschnitt(monate: List<EinstiegVergleich.Monat>, kurse: L
         ToolChoice(einstiegText("dip.schwelle"), SCHWELLEN.map { Fmt.pct(it.toDouble(), 0) to it }, schwelle) { wahl.schwelle = it }
         ToolChoice(einstiegText("dip.hoechst"), WARTEN.map { (if (it == 0) einstiegText("dip.nie") else "$it") to it }, wahl.warten) { wahl.warten = it }
     }
-    // Unter einem Jahr Kursgeschichte sagt der Vergleich nichts
+    // With less than one year of price history the comparison says nothing
     if (lauf == null || lauf.bis - lauf.von < EinstiegVergleich.MIN_ZEITRAEUME) {
         Kopf(einstiegText("dip.titel"), null, Color.Unspecified, einstiegText("kurz"))
         einstellungen()

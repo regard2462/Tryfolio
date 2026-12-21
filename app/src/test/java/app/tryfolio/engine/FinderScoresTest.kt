@@ -6,7 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Weitere Scores im Aktienfinder: Warnzeichen mit Abzug, Sortierwerte, Filter und die Suche nach einer einzelnen Aktie.
+// Further scores in the stock finder: warning signs with deduction, sort values, filters and the search for a single stock.
 class FinderScoresTest {
 
     private fun daten(
@@ -50,10 +50,10 @@ class FinderScoresTest {
 
     @Test
     fun gewarnterWertMitHoechsterRohpunktzahlStehtNichtMehrOben() {
-        // Gleiche Bilanzzahlen, Y ist billiger und hat die hoehere Rohpunktzahl, aber Beneish warnt
+        // Same balance sheet figures, Y is cheaper and has the higher raw score, but Beneish warns
         val x = daten("X", kgv = 15.0, beneish = -3.0)
         val y = daten("Y", kgv = 12.0, beneish = 0.5)
-        // Branchenmedian braucht mindestens fuenf Werte
+        // Sector median needs at least five values
         val fueller = (1..5).map { daten("F$it", kgv = 15.0) }
         val erg = Aktienfinder.bewerten(listOf(x, y) + fueller)
         val ex = erg.first { it.symbol == "X" }
@@ -68,9 +68,9 @@ class FinderScoresTest {
     fun ohneBrancheOderBeiFinanzwertenKeinWarnzeichen() {
         assertTrue(Aktienfinder.bewerten(listOf(daten("A", branche = "", beneish = 1.0, zone = Qualitaet.Zone.GEFAEHRDET, fScore = 0.0))).single().warnungen.isEmpty())
         assertTrue(Aktienfinder.bewerten(listOf(daten("B", branche = "BANKEN", beneish = 1.0, zone = Qualitaet.Zone.GEFAEHRDET, fScore = 0.0))).single().warnungen.isEmpty())
-        // Branche unbekannt, aber der Sektor der Quelle sagt Finanzwert
+        // Sector unknown, but the source's sector says financial stock
         assertTrue(Aktienfinder.bewerten(listOf(daten("C", branche = "", sektor = "Financial Services", industrie = "Banks - Regional", beneish = 1.0))).single().warnungen.isEmpty())
-        // Branche unbekannt, Sektor bekannt und kein Finanzwert: Warnzeichen gelten
+        // Sector unknown, sector known and no financial stock: warning signs apply
         assertEquals(1, Aktienfinder.bewerten(listOf(daten("D", branche = "", sektor = "Technology", industrie = "Software", beneish = 1.0))).single().warnungen.size)
     }
 
@@ -89,10 +89,10 @@ class FinderScoresTest {
             daten("NIEDRIG", beneish = -3.5), daten("HOCH", beneish = -1.0), daten("FEHLT", beneish = null),
         ))
         fun reihe(art: FinderScores.Art) = Aktienfinder.auswahl(erg, Aktienfinder.Filter(), Aktienfinder.Sortierung.Score(art)).map { it.symbol }
-        // Beneish: je kleiner, desto besser; ohne Wert am Ende
+        // Beneish: the smaller the better; without value at the end
         assertEquals(listOf("NIEDRIG", "HOCH", "FEHLT"), reihe(FinderScores.Art.BENEISH).let { r -> r.filter { it != "FEHLT" } + r.filter { it == "FEHLT" } })
         assertEquals("FEHLT", reihe(FinderScores.Art.BENEISH).last())
-        // Levermann und Modelle: ohne Wert alle gleich, stehen nach der Punktzahl
+        // Levermann and models: without value all equal, ordered by score
         assertEquals(3, reihe(FinderScores.Art.LEVERMANN).size)
     }
 
@@ -136,9 +136,9 @@ class FinderScoresTest {
         assertNotNull(e)
         assertEquals("NEU", e!!.symbol)
         assertEquals(listOf(FinderScores.Warnung.BENEISH), e.warnungen)
-        // Die Liste selbst bleibt unveraendert
+        // The list itself stays unchanged
         assertEquals(3, liste.size)
-        // Mit den neuen Daten der Aktie aus der Liste ersetzt sie ihren Eintrag, die Zahl der Werte bleibt gleich
+        // With the new data of the stock from the list it replaces its entry, the number of values stays the same
         val ersetzt = FinderScores.einzeln(liste, liste[0].copy(scores = FinderScores.Scores(beneish = 1.0)))
         assertEquals(listOf(FinderScores.Warnung.BENEISH), ersetzt!!.warnungen)
     }
@@ -153,7 +153,7 @@ class FinderScoresTest {
         }
     }
 
-    // Erfundene Werte: Waage aus den Finder-Daten (mit Profil), Sortierung mehr Positives oben, ohne Profil am Ende
+    // Made-up values: scale from the finder data (with profile), sorting more positive on top, without profile at the end
     private fun mitProfil(symbol: String, marge: Double, wachstum: Double, kasse: Double, schulden: Double) = daten(symbol).copy(
         mitDetails = true, marge = marge, kasse = kasse, schulden = schulden, boersenwert = 1_000.0, kursziel = 20.0, analysten = 10,
         werte = mapOf(FinderVorlagen.Feld.UMSATZ_QUARTAL to wachstum),
@@ -173,7 +173,7 @@ class FinderScoresTest {
         assertEquals(null, FinderScores.sortWert(ohne, FinderScores.Art.WAAGE))
         val reihe = Aktienfinder.auswahl(erg, Aktienfinder.Filter(), Aktienfinder.Sortierung.Score(FinderScores.Art.WAAGE)).map { it.symbol }
         assertEquals(listOf("GUT", "SCHLECHT", "OHNE"), reihe)
-        // Derselbe Wert wie das Feld Waage und die Waage aus BullBear
+        // The same value as the field Waage and the scale from BullBear
         assertEquals(wg, FinderVorlagen.wert(gut, FinderVorlagen.Feld.WAAGE))
         assertEquals(BullBear.ausFinderDaten(gut, System.currentTimeMillis())!!.wert.toDouble(), wg, 1e-9)
     }

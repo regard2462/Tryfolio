@@ -36,11 +36,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import app.tryfolio.i18n.S
 
-// Anzeigename einer Liste: die erste ohne eigenen Namen heisst wie die Watchlist.
+// Display name of a list: the first one without its own name is called like the watchlist.
 fun watchlisteName(a: Account, i: Int): String = a.watchlisten.getOrNull(i)?.name?.ifBlank { null } ?: S.watchlist
 
-// Reiterleiste der Listen oben in der Watchlist: ein Tipp blaettert den Pager (onWaehle), langes Druecken oeffnet Umbenennen und Loeschen,
-// der letzte Reiter legt eine neue Liste an.
+// Tab bar of the lists at the top of the watchlist: a tap pages the pager (onWaehle), a long press opens rename and delete,
+// the last tab creates a new list.
 @Composable
 fun WatchlistenReiter(state: AppState, account: Account, pager: PagerState, modifier: Modifier = Modifier, onWaehle: (Int) -> Unit) {
     val n = account.watchlisten.size
@@ -50,7 +50,7 @@ fun WatchlistenReiter(state: AppState, account: Account, pager: PagerState, modi
     MitlaufendeReiter(
         n + 1, { pager.currentPage + pager.currentPageOffsetFraction },
         titel = { i -> if (i < n) watchlisteName(account, i) else "+" },
-        // Wischen ueber die Reiter blaettert die Listen wie Wischen ueber die Liste
+        // Swiping over the tabs pages through the lists like swiping over the list
         modifier = modifier,
         wischen = Modifier.pagerZiehen(pager),
         klein = true,
@@ -114,7 +114,7 @@ private fun WatchlisteNameDialog(titel: String, start: String, onDismiss: () -> 
     )
 }
 
-// Auswahl der Listen mit Haekchen fuer einen Wert, wenn es mehrere Listen gibt (Stern, Plus, Menue nach langem Druecken).
+// Selection of lists with check marks for a security when there are several lists (star, plus, menu after long press).
 @Composable
 fun WatchlistenWahlDialog(state: AppState) {
     val symbol by state.watchWahl.collectAsStateWithLifecycle()
@@ -150,8 +150,8 @@ fun WatchlistenWahlDialog(state: AppState) {
     )
 }
 
-// Waagrechtes Ziehen ueber einer Flaeche neben dem Pager (Reiterleiste) bewegt den Pager mit; beim Loslassen rastet er
-// auf der Seite ein, die WatchBlatt.zielSeite bestimmt. Senkrechtes Ziehen bleibt unberuehrt.
+// Horizontal dragging over an area next to the pager (tab bar) moves the pager along; on release it snaps
+// to the page that WatchBlatt.zielSeite determines. Vertical dragging stays untouched.
 @Composable
 private fun Modifier.pagerZiehen(pager: PagerState): Modifier {
     val scope = rememberCoroutineScope()

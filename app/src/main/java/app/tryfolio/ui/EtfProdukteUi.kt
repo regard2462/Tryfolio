@@ -30,12 +30,12 @@ import app.tryfolio.engine.EtfProdukte
 import app.tryfolio.i18n.EtfProdukteTexte
 import app.tryfolio.i18n.I18n
 
-// Grundmenge "ETF-Produkte" im Aktienfinder: die ETFs selbst, gefiltert nach Kostenquote, Fondsvolumen, Hebel, Anbieter und Ausschuettung,
-// mit Suche nach Name, Kuerzel und Index. Die Angaben sammelt EtfProdukteLauf im Hintergrund (engine/EtfProdukte.kt rechnet).
+// Universe "ETF-Produkte" (ETF products) in the stock finder: the ETFs themselves, filtered by expense ratio, fund volume, leverage, provider and distribution,
+// with search by name, ticker and index. EtfProdukteLauf collects the data in the background (engine/EtfProdukte.kt computes).
 
 internal fun epText(key: String, vararg w: String): String = EtfProdukteTexte.t(key, *w)
 
-// Wahl bleibt bis zum Programmende
+// Selection stays until the program ends
 internal object EtfProdukteWahl {
     var kosten by mutableStateOf<Double?>(null)
     var volumen by mutableStateOf<Double?>(null)
@@ -47,7 +47,7 @@ internal object EtfProdukteWahl {
     var zeigen by mutableIntStateOf(30)
 }
 
-// Volumen in Millionen als Text: 1.400.000 Mio. sind 1,4 Bio., 783.000 Mio. sind 783 Mrd.
+// Volume in millions as text: 1,400,000 million are 1.4 trillion, 783,000 million are 783 billion.
 internal fun epVolumenText(mio: Double): String = when {
     mio >= 1_000_000.0 -> epText("bio", Fmt.num(mio / 1_000_000.0, 1))
     mio >= 1_000.0 -> epText("mrd", Fmt.num(mio / 1_000.0, if (mio >= 10_000.0) 0 else 1))
@@ -71,7 +71,7 @@ internal fun EtfProdukteSuche(state: AppState, onOpen: (String) -> Unit) {
     }
     val mitKosten = remember(s.produkte) { s.produkte.count { it.kosten != null } }
 
-    // Kopf: Zahl der Treffer, wie viele Angaben schon da sind, Stand des Ladens
+    // Header: number of matches, how many data points are already there, loading status
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp)) {
         if (s.produkte.isEmpty()) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))

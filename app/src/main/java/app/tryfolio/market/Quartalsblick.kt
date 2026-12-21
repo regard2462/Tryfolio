@@ -9,38 +9,38 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 import java.time.ZoneOffset
 
-// Erwartungen zu den naechsten Quartalszahlen aus Yahoo quoteSummary (5.97). Das Profil ruft die Module
-// earningsTrend, earningsHistory und calendarEvents ohnehin ab; gelesen wird daraus quoteSummary.result[0].
+// Expectations for the next quarterly figures from Yahoo quoteSummary (5.97). The profile fetches the modules
+// earningsTrend, earningsHistory and calendarEvents anyway; read from it is quoteSummary.result[0].
 object Quartalsblick {
 
-    // Schaetzungen eines Werts fuer das laufende Quartal (earningsTrend, period "0q"); wachstum in Prozent
-    // (Yahoo liefert Anteile, 0.12 = 12 %).
+    // Estimates of a security for the current quarter (earningsTrend, period "0q"); wachstum in percent
+    // (Yahoo delivers fractions, 0.12 = 12 %).
     @kotlinx.serialization.Serializable
     data class Spanne(val mittel: Double?, val tief: Double?, val hoch: Double?, val analysten: Int?, val vorjahr: Double?, val wachstum: Double?)
 
-    // Ein gemeldetes Quartal (earningsHistory.history): ende als "yyyy-MM-dd", abweichung in Prozent.
+    // A reported quarter (earningsHistory.history): ende as "yyyy-MM-dd", abweichung in percent.
     @kotlinx.serialization.Serializable
     data class Quartal(val ende: String, val ist: Double?, val erwartet: Double?, val abweichung: Double?)
 
     @kotlinx.serialization.Serializable
     data class Daten(
-        val quartalsende: String?,        // trend 0q endDate (Text "yyyy-MM-dd")
+        val quartalsende: String?,        // trend 0q endDate (text "yyyy-MM-dd")
         val gewinn: Spanne?,              // 0q earningsEstimate: avg, low, high, numberOfAnalysts, yearAgoEps, growth
         val umsatz: Spanne?,              // 0q revenueEstimate: avg, low, high, numberOfAnalysts, yearAgoRevenue, growth
-        val gewinnWaehrung: String?,      // earningsEstimate.earningsCurrency, sonst null
-        val umsatzWaehrung: String?,      // revenueEstimate.revenueCurrency, sonst null
+        val gewinnWaehrung: String?,      // earningsEstimate.earningsCurrency, otherwise null
+        val umsatzWaehrung: String?,      // revenueEstimate.revenueCurrency, otherwise null
         val gewinnJetzt: Double?,         // 0q epsTrend.current
         val gewinnVor7: Double?,          // 0q epsTrend.7daysAgo
         val gewinnVor30: Double?,         // 0q epsTrend.30daysAgo
         val gewinnVor90: Double?,         // 0q epsTrend.90daysAgo
         val hoch30: Int?,                 // 0q epsRevisions.upLast30days
         val runter30: Int?,               // 0q epsRevisions.downLast30days
-        val verlauf: List<Quartal>,       // earningsHistory, nach ende aufsteigend (aelteste zuerst)
+        val verlauf: List<Quartal>,       // earningsHistory, ascending by ende (oldest first)
         val termin: Long?,                // calendarEvents.earnings.earningsDate[0] in ms
-        val terminBis: Long?,             // earningsDate[1] in ms, falls vorhanden (Spanne bei unsicherem Termin)
-        val geschaetzt: Boolean?,         // calendarEvents.earnings.isEarningsDateEstimate, sonst null
+        val terminBis: Long?,             // earningsDate[1] in ms, if present (range for an uncertain date)
+        val geschaetzt: Boolean?,         // calendarEvents.earnings.isEarningsDateEstimate, otherwise null
         val konferenz: Long?,             // calendarEvents.earnings.earningsCallDate[0] in ms
-        val umsatzTief: Double?,          // calendarEvents.earnings.revenueLow (Ersatz, wenn earningsTrend fehlt)
+        val umsatzTief: Double?,          // calendarEvents.earnings.revenueLow (fallback if earningsTrend is missing)
         val umsatzHoch: Double?,          // revenueHigh
         val umsatzMittel: Double?,        // revenueAverage
         val gewinnTief: Double?,          // earningsLow
@@ -50,8 +50,8 @@ object Quartalsblick {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Zahl aus {"raw":1.23,"fmt":..} oder aus einer blanken Zahl; leeres Objekt, fehlender Schluessel, null und
-    // NaN geben null.
+    // Number from {"raw":1.23,"fmt":..} or from a bare number; empty object, missing key, null and
+    // NaN yield null.
     private fun zahl(e: JsonElement?): Double? = when (e) {
         null, is JsonNull -> null
         is JsonObject -> (e["raw"] as? JsonPrimitive)?.content?.toDoubleOrNull()
@@ -61,31 +61,31 @@ object Quartalsblick {
 
     private fun ganze(e: JsonElement?): Int? = zahl(e)?.toInt()
 
-    // Text oder null; steht er als Objekt da, zaehlt fmt.
+    // Text or null; if it is an object, fmt counts.
     private fun text(e: JsonElement?): String? = when (e) {
         is JsonObject -> (e["fmt"] as? JsonPrimitive)?.content
         is JsonPrimitive -> if (e is JsonNull) null else e.content
         else -> null
     }?.takeIf { it.isNotEmpty() }
 
-    // true/false oder null.
+    // true/false or null.
     private fun schalter(e: JsonElement?): Boolean? = when (text(e)?.lowercase()) {
         "true" -> true
         "false" -> false
         else -> null
     }
 
-    // Yahoo nennt Termine in Sekunden, die App in Millisekunden.
+    // Yahoo states dates in seconds, the app in milliseconds.
     private fun ms(e: JsonElement?): Long? = zahl(e)?.let { (it * 1000.0).toLong() }
 
-    // Quartalsende "yyyy-MM-dd" aus quarter: fmt, sonst raw in Sekunden als UTC-Datum.
+    // Quarter end "yyyy-MM-dd" from quarter: fmt, otherwise raw in seconds as UTC date.
     private fun quartalsende(e: JsonElement?): String? =
         (e as? JsonObject)?.get("fmt")?.let { text(it) } ?: zahl(e)?.let {
             Instant.ofEpochMilli((it * 1000.0).toLong()).atZone(ZoneOffset.UTC).toLocalDate().toString()
         }
 
-    // Schaetzungen eines Werts (avg, low, high, numberOfAnalysts, growth); nur vorjahr unterscheidet sich
-    // (yearAgoEps, yearAgoRevenue). Null, wenn alle Felder fehlen.
+    // Estimates of a security (avg, low, high, numberOfAnalysts, growth); only vorjahr differs
+    // (yearAgoEps, yearAgoRevenue). Null if all fields are missing.
     private fun spanne(o: JsonObject?, vorjahr: String): Spanne? {
         val s = Spanne(
             zahl(o?.get("avg")),
@@ -98,7 +98,7 @@ object Quartalsblick {
         return if (s.mittel == null && s.tief == null && s.hoch == null && s.analysten == null && s.vorjahr == null && s.wachstum == null) null else s
     }
 
-    // r ist quoteSummary.result[0]; null, wenn nichts Brauchbares drin steht.
+    // r is quoteSummary.result[0]; null if it contains nothing usable.
     fun lesen(r: JsonObject): Daten? = runCatching {
         val q0 = ((r["earningsTrend"] as? JsonObject)?.get("trend") as? JsonArray)
             ?.mapNotNull { it as? JsonObject }?.firstOrNull { text(it["period"]) == "0q" }
@@ -113,7 +113,7 @@ object Quartalsblick {
                 val ist = zahl(h["epsActual"])
                 val erwartet = zahl(h["epsEstimate"])
                 if (ist == null && erwartet == null) return@mapNotNull null
-                // Gerechnet wie ueberall in der App; der fertige Wert der Quelle nur, wenn sich nichts rechnen laesst
+                // Computed as everywhere in the app; the source's ready-made value only if nothing can be computed
                 val abweichung = app.tryfolio.engine.Gewinnueberraschung.abweichung(ist, erwartet)
                     ?: zahl(h["surprisePercent"])?.times(100.0)
                 Quartal(ende, ist, erwartet, abweichung)
@@ -148,14 +148,14 @@ object Quartalsblick {
         if (leer(d)) null else d
     }.getOrNull()
 
-    // Ganze Antwort {"quoteSummary":{"result":[r],...}}; null bei Fehler.
+    // Whole response {"quoteSummary":{"result":[r],...}}; null on error.
     fun lesenText(body: String): Daten? = runCatching {
         val o = json.parseToJsonElement(body) as? JsonObject ?: return null
         val r = ((o["quoteSummary"] as? JsonObject)?.get("result") as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
         lesen(r)
     }.getOrNull()
 
-    // Nichts Brauchbares: alle Felder null und der Verlauf leer.
+    // Nothing usable: all fields null and the history empty.
     private fun leer(d: Daten): Boolean = d.quartalsende == null && d.gewinn == null && d.umsatz == null &&
         d.gewinnWaehrung == null && d.umsatzWaehrung == null && d.gewinnJetzt == null && d.gewinnVor7 == null &&
         d.gewinnVor30 == null && d.gewinnVor90 == null && d.hoch30 == null && d.runter30 == null &&

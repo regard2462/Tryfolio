@@ -8,9 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Preisniveau und Kaufkraftparitaet aus den IWF-Reihen, Staerke der Waehrung und realer effektiver Wechselkurs
-// (Weltbank), Big-Mac-Index (The Economist) und Ranglisten der Laenderindizes (UNDP, Weltbank). Rechenlogik mit festen
-// Beispielen, die Buendeldateien gegen bekannte Eigenschaften der Quellen.
+// Price level and purchasing power parity from the IMF series, currency strength and real effective exchange rate
+// (World Bank), Big Mac index (The Economist) and rankings of the country indices (UNDP, World Bank). Calculation logic with fixed
+// examples, the bundle files against known properties of the sources.
 class Fassung078KaufkraftTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -21,7 +21,7 @@ class Fassung078KaufkraftTest {
         Ranglisten.lesen(asset(Ranglisten.DATEI).readText(Charsets.UTF_8), *Ranglisten.ZUSATZ.map { asset(it).readText(Charsets.UTF_8) }.toTypedArray())!!
     }
 
-    // BIP je Kopf in Dollar und kaufkraftbereinigt: USA 80.000/80.000, Deutschland 55.000/70.000, Tuerkei 15.000/45.000
+    // GDP per capita in dollars and purchasing power adjusted: USA 80,000/80,000, Germany 55,000/70,000, Turkey 15,000/45,000
     private val imf = Imf.Datensatz(
         werte = mapOf(
             Imf.BIP_KOPF to mapOf("USA" to mapOf(2024 to 76000.0, 2025 to 80000.0), "DEU" to mapOf(2024 to 52000.0, 2025 to 55000.0), "TUR" to mapOf(2024 to 13000.0, 2025 to 15000.0)),
@@ -30,7 +30,7 @@ class Fassung078KaufkraftTest {
         ),
     )
 
-    // ------------------------------------------------------------ Preisniveau
+    // ------------------------------------------------------------ Price level
 
     @Test fun preisniveauGegenUsaUndGegenBasis() {
         assertEquals(1.0, Preisniveau.niveauUsa(imf, "USA", 2025)!!, 1e-12)
@@ -44,7 +44,7 @@ class Fassung078KaufkraftTest {
     }
 
     @Test fun bewertungGegenKaufkraftparitaet() {
-        // Tuerkei: Preisniveau ein Drittel der USA, die Lira liegt 66,7 % unter der Kaufkraftparitaet zum Dollar
+        // Turkey: price level a third of the USA, the lira is 66.7 % below purchasing power parity to the dollar
         val n = Preisniveau.preisniveau(imf, "TUR", Preisniveau.USA, 2025)!!
         assertEquals(-66.67, Preisniveau.bewertung(n), 0.01)
         assertEquals(0.0, Preisniveau.bewertung(Preisniveau.preisniveau(imf, "USA", Preisniveau.USA, 2025)!!), 1e-9)
@@ -53,14 +53,14 @@ class Fassung078KaufkraftTest {
     @Test fun warenkorbUndReisekasse() {
         assertEquals(580.0, Preisniveau.kostetDort(1000.0, 58.0), 1e-9)
         assertEquals(172.41, Preisniveau.reichtWie(100.0, 58.0), 0.01)
-        // Hin und zurueck ergibt wieder den Betrag
+        // There and back gives the amount again
         assertEquals(1000.0, Preisniveau.reichtWie(Preisniveau.kostetDort(1000.0, 58.0), 58.0), 1e-9)
     }
 
     @Test fun einkommenInPreisenDerBasis() {
         val e = Preisniveau.einkommen(imf, "TUR", "DEU", 2025)!!
         assertEquals(15000.0, e.nominal, 1e-9)
-        // Kaufkraftwert mal Preisniveau der Basis gegen die USA: 45.000 * 55/70
+        // Purchasing power value times price level of the base against the USA: 45,000 * 55/70
         assertEquals(45000.0 * 55000.0 / 70000.0, e.kaufkraft, 1e-6)
         val d = Preisniveau.einkommen(imf, "DEU", "DEU", 2025)!!
         assertEquals(d.nominal, d.kaufkraft, 1e-6)
@@ -88,7 +88,7 @@ class Fassung078KaufkraftTest {
         assertNull(Preisniveau.niveauUsa(d, "PRK", jahr))
     }
 
-    // ------------------------------------------------------------ Staerke der Waehrung
+    // ------------------------------------------------------------ Currency strength
 
     private val klein = Waehrungsstaerke.lesen(
         """{"stand":"2026-11-12","schema":1,"ab":2015,"bis":2025,"l":{
@@ -102,39 +102,39 @@ class Fassung078KaufkraftTest {
     )!!
 
     @Test fun nominaleVeraenderung() {
-        // Lira in Euro: 2025 0,9/36, 2024 0,92/32,8
+        // Lira in euros: 2025 0.9/36, 2024 0.92/32.8
         val erwartet = ((0.9 / 36) / (0.92 / 32.8) - 1.0) * 100.0
         assertEquals(erwartet, Waehrungsstaerke.nominal(klein, "TUR", "DEU", 2025, 1)!!, 1e-9)
         assertEquals(((0.9 / 36) / (0.9 / 2.7) - 1.0) * 100.0, Waehrungsstaerke.nominal(klein, "TUR", "DEU", 2025, 10)!!, 1e-9)
-        // Der Dollar in Euro steht, wenn der Euro zum Dollar steht
+        // The dollar in euros is what the euro stands at against the dollar
         assertEquals(0.0, Waehrungsstaerke.nominal(klein, "USA", "DEU", 2025, 10)!!, 1e-9)
-        // Vor dem Beginn der Datei und fuer unbekannte Laender nichts
+        // Before the start of the file and for unknown countries nothing
         assertNull(Waehrungsstaerke.nominal(klein, "TUR", "DEU", 2025, 11))
         assertNull(Waehrungsstaerke.nominal(klein, "XXX", "DEU", 2025, 1))
         assertEquals(2025, Waehrungsstaerke.letztesJahr(klein, "TUR", "DEU"))
     }
 
     @Test fun realNachInflationsunterschied() {
-        // Kurs minus 50 %, Preise im Land verdoppelt, im Vergleichsland unveraendert: real unveraendert
+        // Rate minus 50 %, prices in the country doubled, unchanged in the comparison country: unchanged in real terms
         assertEquals(0.0, Waehrungsstaerke.real(-50.0, listOf(100.0), listOf(0.0)), 1e-9)
-        // Kurs unveraendert, zwei Jahre 10 % gegen 2 %: real plus 16,3 %
+        // Rate unchanged, two years of 10 % against 2 %: real plus 16.3 %
         assertEquals((1.1 * 1.1) / (1.02 * 1.02) * 100.0 - 100.0, Waehrungsstaerke.real(0.0, listOf(10.0, 10.0), listOf(2.0, 2.0)), 1e-9)
         val z = Waehrungsstaerke.zeilen(klein, imf, "TUR", "DEU")
         assertEquals(listOf(1, 5, 10), z.map { it.jahre })
         val nominal = Waehrungsstaerke.nominal(klein, "TUR", "DEU", 2025, 1)!!
         assertEquals((1.0 + nominal / 100.0) * 1.35 / 1.02 * 100.0 - 100.0, z[0].real!!, 1e-9)
-        // Fuer fuenf Jahre fehlen Inflationswerte: nominal ja, real nein
+        // Inflation values are missing for five years: nominal yes, real no
         assertNull(z[1].real)
         assertEquals(listOf(2.0, 2.0), Waehrungsstaerke.inflation(imf, "DEU", 2023, 2025))
         assertNull(Waehrungsstaerke.inflation(imf, "DEU", 2022, 2025))
     }
 
     @Test fun bruchDurchNeueWaehrungWirdNichtUeberbrueckt() {
-        // 2025 steht eine neue Waehrung in der Reihe (3.266 zu 26,6): kein Wert ueber den Bruch, davor schon
+        // 2025 has a new currency in the series (3.266 to 26.6): no value across the break, before it yes
         assertNull(Waehrungsstaerke.nominal(klein, "ZWE", "USA", 2025, 1))
         assertNull(Waehrungsstaerke.nominal(klein, "ZWE", "USA", 2025, 5))
         assertNotNull(Waehrungsstaerke.nominal(klein, "ZWE", "USA", 2024, 3))
-        // Eine Abwertung, auch eine steile, ist kein Bruch
+        // A devaluation, even a steep one, is not a break
         assertNotNull(Waehrungsstaerke.nominal(klein, "TUR", "USA", 2025, 10))
     }
 
@@ -149,7 +149,7 @@ class Fassung078KaufkraftTest {
 
     @Test fun vergleichslandDerStaerke() {
         assertEquals("DEU", Waehrungsstaerke.gegen("TUR", "DEU", "TRY", "EUR"))
-        // Gleiche Waehrung wie die Basis: gegen den Dollar; Dollarlaender und die USA gegen den Euro
+        // Same currency as the base: against the dollar; dollar countries and the USA against the euro
         assertEquals("USA", Waehrungsstaerke.gegen("FRA", "DEU", "EUR", "EUR"))
         assertEquals("USA", Waehrungsstaerke.gegen("DEU", "DEU", "EUR", "EUR"))
         assertEquals("DEU", Waehrungsstaerke.gegen("ECU", "USA", "USD", "USD"))
@@ -164,7 +164,7 @@ class Fassung078KaufkraftTest {
         val schnitt = listOf(96, 97, 98, 97, 98, 99, 96, 98, 99, 104).sum() / 10.0
         assertEquals(schnitt, r.schnitt, 1e-9)
         assertEquals((104.0 / schnitt - 1.0) * 100.0, r.abweichung, 1e-9)
-        // Zu wenige Werte im Fenster
+        // Too few values in the window
         assertNull(Waehrungsstaerke.reer(klein, "FRA"))
         assertNull(Waehrungsstaerke.reer(klein, "TUR"))
     }
@@ -191,18 +191,18 @@ class Fassung078KaufkraftTest {
         assertEquals(27.7, che.rohEuro!!, 1e-9)
         assertEquals(15.0, che.bereinigtEuro!!, 1e-9)
         assertEquals("2026-07-01", che.tag)
-        // Euro je Dollar am Stichtag aus dem Euroraum: 6,19 / 7,079
+        // Euros per dollar on the reference date from the euro area: 6.19 / 7.079
         assertEquals(9.042 * 6.19 / 7.079, BigMac.euroPreis(d, che)!!, 1e-9)
-        // Deutschland steht in der Quelle als Euroraum, die Tuerkei hier gar nicht
+        // Germany appears in the source as the euro area, Turkey not at all here
         assertTrue(BigMac.fuer(d, "DEU", "EUR")!!.second)
         assertNull(BigMac.fuer(d, "TUR", "TRY"))
-        // Anderer Stichtag als der Euroraum: kein Europreis
+        // Different reference date from the euro area: no euro price
         assertNull(BigMac.euroPreis(d, d.laender.getValue("VEN")))
         assertEquals(listOf(2026.0 to -60.0), BigMac.verlauf(d, d.laender.getValue("VEN")))
         assertEquals(2026.5, BigMac.jahrBruch("2026-07-01"), 1e-9)
     }
 
-    // ------------------------------------------------------------ Ranglisten
+    // ------------------------------------------------------------ Rankings
 
     @Test fun rangZaehltBessereWerte() {
         val d = Ranglisten.lesen(
@@ -211,12 +211,12 @@ class Fassung078KaufkraftTest {
                 "gini":{"AAA":[2023,25.0],"BBB":[2020,40.0],"CCC":[2012,30.0]}
             },"hdiAb":2021,"hdi":{"AAA":[880,null,900]}}""",
         )!!
-        // Gleiche Werte teilen den Platz
+        // Equal values share the rank
         assertEquals(2, Ranglisten.platz(d, Ranglisten.Index.HDI, "AAA")!!.rang)
         assertEquals(2, Ranglisten.platz(d, Ranglisten.Index.HDI, "BBB")!!.rang)
         assertEquals(4, Ranglisten.platz(d, Ranglisten.Index.HDI, "CCC")!!.rang)
         assertEquals(4, Ranglisten.platz(d, Ranglisten.Index.HDI, "CCC")!!.von)
-        // Gini: der niedrigste Wert hat Platz 1; die Erhebung von 2012 ist aelter als zehn Jahre und zaehlt nicht
+        // Gini: the lowest value has rank 1; the 2012 survey is older than ten years and does not count
         assertEquals(1, Ranglisten.platz(d, Ranglisten.Index.GINI, "AAA")!!.rang)
         assertEquals(2, Ranglisten.platz(d, Ranglisten.Index.GINI, "BBB")!!.von)
         assertNull(Ranglisten.platz(d, Ranglisten.Index.GINI, "CCC"))
@@ -227,17 +227,17 @@ class Fassung078KaufkraftTest {
         assertEquals(0f, Ranglisten.lage(Ranglisten.platz(d, Ranglisten.Index.HDI, "CCC")!!), 1e-6f)
     }
 
-    // ------------------------------------------------------------ Buendeldateien
+    // ------------------------------------------------------------ Bundle files
 
     @Test fun waehrungsdateiDecktDieWeltAb() {
         assertTrue(waehrung.laender.size >= 200)
         assertTrue(waehrung.bis >= 2025)
         assertEquals(1.0, Waehrungsstaerke.kurs(waehrung, "USA", 2020)!!, 1e-9)
-        // Der Franken hat in zehn Jahren zum Euro gewonnen, die Lira verloren
+        // The franc has gained against the euro over ten years, the lira lost
         val bis = Waehrungsstaerke.letztesJahr(waehrung, "CHE", "DEU")!!
         assertTrue(Waehrungsstaerke.nominal(waehrung, "CHE", "DEU", bis, 10)!! > 5.0)
         assertTrue(Waehrungsstaerke.nominal(waehrung, "TUR", "DEU", bis, 10)!! < -80.0)
-        // Bindungen: Riyal und Hongkong-Dollar am Dollar, Krone und CFA-Franc am Euro
+        // Pegs: riyal and Hong Kong dollar to the dollar, krone and CFA franc to the euro
         assertEquals("USA", Waehrungsstaerke.anker(waehrung, "SAU"))
         assertEquals("USA", Waehrungsstaerke.anker(waehrung, "HKG"))
         assertEquals("DEU", Waehrungsstaerke.anker(waehrung, "DNK"))
@@ -247,14 +247,14 @@ class Fassung078KaufkraftTest {
     }
 
     @Test fun euroBeitrittOhneSprung() {
-        // Kroatien fuehrt seit 2023 den Euro: Die Jahre davor stehen umgerechnet in Euro, der Kurs zum Euro bleibt nahe 1
+        // Croatia has used the euro since 2023: the years before are converted into euros, the rate to the euro stays near 1
         for (j in 2005..2025) {
             val w = Waehrungsstaerke.wert(waehrung, "HRV", "DEU", j)!!
             assertTrue("HRV $j: $w", w in 0.9..1.1)
         }
         assertEquals(1.0, Waehrungsstaerke.wert(waehrung, "HRV", "DEU", 2024)!!, 1e-3)
         assertEquals(1.0, Waehrungsstaerke.wert(waehrung, "LTU", "DEU", 2010)!!, 0.01)
-        // Simbabwe: neue Waehrung 2024, kein Wert ueber den Bruch
+        // Zimbabwe: new currency 2024, no value across the break
         assertNull(Waehrungsstaerke.nominal(waehrung, "ZWE", "USA", 2025, 5))
     }
 
@@ -274,12 +274,12 @@ class Fassung078KaufkraftTest {
         val euz = bigmac.laender.getValue(BigMac.EURORAUM)
         assertEquals(0.0, euz.rohEuro!!, 1e-9)
         val che = BigMac.fuer(bigmac, "CHE", "CHF")!!.first
-        // Roh gegen den Euro: Dollarpreise im Verhaeltnis (auf Promille gerundet in der Datei)
+        // Raw against the euro: dollar prices in ratio (rounded to per mille in the file)
         assertEquals((che.dollarPreis / euz.dollarPreis - 1.0) * 100.0, che.rohEuro!!, 0.2)
         assertEquals((che.dollarPreis / usa.dollarPreis - 1.0) * 100.0, che.rohDollar.last()!!, 0.2)
         assertTrue(BigMac.euroPreis(bigmac, che)!! > BigMac.euroPreis(bigmac, euz)!!)
         assertEquals(euz.preis, BigMac.euroPreis(bigmac, euz)!!, 1e-9)
-        // Nur Preise und Indexwerte von The Economist, keine Wechselkurse und kein BIP Dritter
+        // Only prices and index values from The Economist, no exchange rates and no GDP from third parties
         val roh = asset(BigMac.DATEI).readText(Charsets.UTF_8)
         assertFalse(roh.contains("dollar_ex") || roh.contains("GDP"))
         assertTrue(roh.contains("The Economist") && roh.contains("CC BY 4.0"))
@@ -290,15 +290,15 @@ class Fassung078KaufkraftTest {
         assertTrue(hdi.von >= 190)
         assertTrue(hdi.rang in 1..15)
         assertTrue(hdi.wert.wert in 0.9..1.0)
-        // Platz 1 hat den hoechsten Wert, beim Gini den niedrigsten
+        // Rank 1 has the highest value, for the Gini the lowest
         val alleHdi = rang.indizes.getValue(Ranglisten.Index.HDI)
         val bestes = alleHdi.maxByOrNull { it.value.wert }!!.key
         assertEquals(1, Ranglisten.platz(rang, Ranglisten.Index.HDI, bestes)!!.rang)
         val gini = rang.indizes.getValue(Ranglisten.Index.GINI).filterKeys { Ranglisten.platz(rang, Ranglisten.Index.GINI, it) != null }
         assertEquals(1, Ranglisten.platz(rang, Ranglisten.Index.GINI, gini.minByOrNull { it.value.wert }!!.key)!!.rang)
         assertTrue(gini.size >= 140)
-        // Der Innovationsindex der WIPO erfasst 139 Wirtschaften, die uebrigen Indizes mehr als 150 Laender
-        // Der Korruptionsindex wird zur Laufzeit geladen und steht nicht in der Datei
+        // The WIPO innovation index covers 139 economies, the other indices more than 150 countries
+        // The corruption index is loaded at runtime and is not in the file
         val inDatei = Ranglisten.Index.entries.filter { it != Ranglisten.Index.KORRUPTION }
         for (x in inDatei) assertTrue(x.name, (rang.indizes[x]?.size ?: 0) >= if (x == Ranglisten.Index.INNOVATION) 130 else 150)
         val v = Ranglisten.hdiVerlauf(rang, "DEU")
@@ -307,7 +307,7 @@ class Fassung078KaufkraftTest {
         assertTrue(Ranglisten.plaetze(rang, "DEU").size == inDatei.size)
     }
 
-    // ------------------------------------------------------------ Globus
+    // ------------------------------------------------------------ Globe
 
     @Test fun ebenenDesGlobus() {
         val up = 0xFF00FF00.toInt(); val down = 0xFFFF0000.toInt(); val n = 0xFFCC9900.toInt()
@@ -315,7 +315,7 @@ class Fassung078KaufkraftTest {
         assertEquals(-0.5f, GlobusFarbe.staerke(GlobusModus.PREISNIVEAU, 70.0), 1e-6f)
         assertEquals(1f, GlobusFarbe.staerke(GlobusModus.KKP, 80.0), 1e-6f)
         assertEquals(0f, GlobusFarbe.staerke(GlobusModus.HDI, 0.7), 1e-6f)
-        // Ohne Urteil: darueber neutral, darunter blau; der HDI in Gruen und Rot
+        // Without a verdict: neutral above, blue below; the HDI in green and red
         assertEquals(n, GlobusFarbe.farbe(GlobusModus.PREISNIVEAU, 200.0, up, down, n))
         assertEquals(GlobusFarbe.ERHOLUNG, GlobusFarbe.farbe(GlobusModus.KKP, -90.0, up, down, n))
         assertEquals(n, GlobusFarbe.farbe(GlobusModus.GINI, 60.0, up, down, n))
@@ -323,11 +323,11 @@ class Fassung078KaufkraftTest {
         assertEquals(down, GlobusFarbe.farbe(GlobusModus.HDI, 0.4, up, down, n))
         assertEquals(GlobusFarbe.OHNE_DATEN, GlobusFarbe.farbe(GlobusModus.HDI, null, up, down, n))
         assertTrue(GlobusModus.PREISNIVEAU.mitJahr && GlobusModus.KKP.mitJahr && !GlobusModus.HDI.mitJahr)
-        // Neue Ebenen stehen am Ende: gespeicherte Nummern der alten Ebenen bleiben gueltig
+        // New layers are at the end: stored numbers of the old layers remain valid
         assertEquals(GlobusModus.AKTIEN1950.ordinal + 1, GlobusModus.PREISNIVEAU.ordinal)
     }
 
-    // ------------------------------------------------------------ Pflege und Nennung
+    // ------------------------------------------------------------ Maintenance and attribution
 
     @Test fun dateienSindGepflegtUndAlsGueltigErkannt() {
         for (n in listOf(Waehrungsstaerke.DATEI, BigMac.DATEI, Ranglisten.DATEI)) {

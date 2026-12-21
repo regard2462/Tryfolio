@@ -8,26 +8,26 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Zulassungen und Rueckrufe der US-Arzneimittelbehoerde FDA (seit 5.9) bei Pharma-, Biotech- und Medizintechnik-Aktien,
-// ueber openFDA (api.fda.gov, CC0, ohne Schluessel, 1000 Abrufe am Tag je IP). Zulassungen aus Drugs@FDA (neue
-// Arzneimittel und Biologika, Erweiterungen der Anwendung), Rueckrufe aus den Enforcement Reports fuer Arzneimittel und
-// Medizinprodukte. Die FDA nennt Firmen mit eigenen Namen und Kuerzeln; die App gleicht sie mit dem Firmennamen ab.
+// Approvals and recalls of the US drug authority FDA (since 5.9) for pharma, biotech and medical technology stocks,
+// via openFDA (api.fda.gov, CC0, without a key, 1000 fetches per day per IP). Approvals from Drugs@FDA (new
+// drugs and biologics, expansions of use), recalls from the Enforcement Reports for drugs and
+// medical devices. The FDA names companies with its own names and abbreviations; the app matches them with the company name.
 object Fda {
     const val QUELLE = "U.S. Food and Drug Administration, openFDA (api.fda.gov)"
 
     data class Zulassung(val nummer: String, val marke: String, val wirkstoff: String, val art: Art, val tag: String, val vorrang: Boolean)
 
-    // NEU: neuer Wirkstoff; ORIGINAL: andere Erstzulassung; ANWENDUNG: neue Anwendung eines zugelassenen Mittels.
+    // NEU: new active ingredient; ORIGINAL: other first approval; ANWENDUNG: new use of an approved drug.
     enum class Art { NEU, ORIGINAL, ANWENDUNG }
 
-    // klasse 1 bis 3 (I: ernste Gesundheitsgefahr); geraet: Medizinprodukt statt Arzneimittel.
+    // klasse 1 to 3 (I: serious health hazard); geraet: medical device instead of drug.
     data class Rueckruf(val nummer: String, val klasse: Int, val produkt: String, val grund: String, val tag: String, val laufend: Boolean, val geraet: Boolean)
 
     data class Ergebnis(val zulassungen: List<Zulassung>, val rueckrufe: List<Rueckruf>, val abgerufen: Long)
 
     private val branche = Regex("drug|biotech|medical|diagnostic|pharma|health ?care", RegexOption.IGNORE_CASE)
 
-    // Ob die Branche einer Aktie zur FDA passt (Yahoo-Branche oder -Sektor).
+    // Whether a stock's industry fits the FDA (Yahoo industry or sector).
     fun betroffen(industrie: String, sektor: String): Boolean =
         branche.containsMatchIn(industrie) || (industrie.isBlank() && sektor.equals("Healthcare", true))
 
@@ -38,7 +38,7 @@ object Fda {
         "AS", "A", "S", "ASA", "OYJ", "SPA", "AND", "ADR", "ORD", "CLASS", "INDUSTRIES", "INTERNATIONAL",
     )
 
-    // Grossbuchstaben ohne Akzente, & als AND, ohne Satzzeichen, ohne "DBA ..." und ohne Rechtsform und Fuellwoerter am Ende.
+    // Upper case without accents, & as AND, without punctuation, without "DBA ..." and without legal form and filler words at the end.
     fun normal(name: String): String {
         var s = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKD).replace(app.tryfolio.engine.Muster.re("\\p{M}"), "")
             .uppercase().replace("&", " AND ")
@@ -49,7 +49,7 @@ object Fda {
         return worte.joinToString(" ")
     }
 
-    // Tochterfirmen und Kuerzel der FDA je normalisiertem Firmennamen.
+    // Subsidiaries and abbreviations of the FDA per normalized company name.
     private val ALIAS = mapOf(
         "PFIZER" to listOf("HOSPIRA", "WYETH", "PARKE DAVIS", "KING", "MERIDIAN MEDICAL TECHNOLOGIES"),
         "JOHNSON AND JOHNSON" to listOf("JANSSEN", "J AND J", "ETHICON", "DEPUY", "JOHNSON AND JOHNSON"),
@@ -77,15 +77,15 @@ object Fda {
         "FRESENIUS MEDICAL CARE" to listOf("FRESENIUS MEDCL", "FRESENIUS MEDICAL"),
     )
 
-    // Namen, unter denen die FDA die Firma fuehren kann: der normalisierte Name und bekannte Toechter.
+    // Names under which the FDA may list the company: the normalized name and known subsidiaries.
     fun namen(firma: String): List<String> {
         val n = normal(firma)
         val kurz = n.split(' ').take(2).joinToString(" ")
         return (listOf(n) + (ALIAS[n] ?: ALIAS[kurz] ?: ALIAS[n.substringBefore(' ')]).orEmpty()).distinct()
     }
 
-    // Ob ein Firmenname der FDA zu einem der Namen passt: gleich, als Wortanfang (mindestens fuenf Buchstaben im ersten
-    // Wort, damit kurze Namen nicht fremde Firmen treffen) oder als „A <NAME> COMPANY“ und „SUBSIDIARY OF <NAME>“.
+    // Whether an FDA company name matches one of the names: equal, as the start of a word (at least five letters in the first
+    // word, so that short names do not hit unrelated companies) or as „A <NAME> COMPANY“ and „SUBSIDIARY OF <NAME>“.
     fun passt(fdaName: String, namen: List<String>): Boolean {
         val f = normal(fdaName)
         val roh = " " + fdaName.uppercase().replace(Regex("[^A-Z0-9 ]"), " ").replace(Regex(" +"), " ") + " "
@@ -98,7 +98,7 @@ object Fda {
     private fun tagApi(iso: String) = iso.replace("-", "")
     private fun tagIso(api: String) = if (api.length == 8) "${api.take(4)}-${api.substring(4, 6)}-${api.substring(6)}" else api
 
-    // Drugs@FDA: Antraege (NDA, BLA) mit Einreichungen im Zeitraum, Sponsor beginnt mit dem ersten Wort des Namens.
+    // Drugs@FDA: applications (NDA, BLA) with submissions in the period, sponsor starts with the first word of the name.
     fun zulassungAdresse(name: String, von: String, bis: String): String {
         val wort = name.substringBefore(' ')
         return "https://api.fda.gov/drug/drugsfda.json?search=sponsor_name:$wort*+AND+(application_number:NDA*+OR+application_number:BLA*)" +
@@ -116,7 +116,7 @@ object Fda {
     private fun ergebnisse(text: String): JsonArray =
         runCatching { Json.parseToJsonElement(text).jsonObject["results"]?.jsonArray }.getOrNull() ?: JsonArray(emptyList())
 
-    // Zulassungen der Firma im Zeitraum: Erstzulassungen (ORIG) und neue Anwendungen (Ergaenzung EFFICACY), nur genehmigt.
+    // The company's approvals in the period: first approvals (ORIG) and new uses (supplement EFFICACY), only approved ones.
     fun zulassungenLesen(text: String, namen: List<String>, von: String, bis: String): List<Zulassung> {
         val aus = mutableListOf<Zulassung>()
         for (e in ergebnisse(text)) {

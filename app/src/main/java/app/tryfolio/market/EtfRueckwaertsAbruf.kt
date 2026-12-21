@@ -21,42 +21,42 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Rueckwaertssuche "In welchen ETFs": Die Positionen der ETFs liefert die App nicht mit, sie holt sie selbst. Ist Yahoo Finance
-// eingeschaltet, laedt sie im Hintergrund je ETF des Katalogs die groessten Positionen (Modul topHoldings, ueber den vorhandenen
-// Abruf der App), mit zwei Sekunden Pause zwischen den Abrufen, und legt sie im App-Ordner ab. Ein ETF wird hoechstens einmal je
-// Woche neu geholt. Antwortet Yahoo mit 403 oder 429, bricht der Lauf ab; der naechste folgt erst nach der Sperrzeit (ueber einen
-// Neustart hinaus gemerkt).
+// Reverse search "In which ETFs": the app does not ship the positions of the ETFs, it fetches them itself. If Yahoo Finance
+// is switched on, it loads the largest positions per ETF of the catalog in the background (module topHoldings, via the app's existing
+// fetch), with a two-second pause between fetches, and stores them in the app folder. An ETF is fetched again at most once per
+// week. If Yahoo answers with 403 or 429, the run aborts; the next one follows only after the block period (remembered beyond
+// a restart).
 object EtfRueckwaertsAbruf {
     const val DATEI = "etf-positionen.json"
     const val PAUSE_MS = 2_000L
     const val ERNEUERUNG_TAGE = 7L
 
-    // Nach 403 oder 429 gibt es einen Tag lang keinen Abruf.
+    // After 403 or 429 there is no fetch for one day.
     const val SPERRE_MS = 24 * 3_600_000L
 
-    // Nach so vielen Abrufen ohne brauchbare Antwort in Folge (kein Netz, kein crumb, Serverfehler) endet der Lauf ebenfalls.
+    // After this many fetches in a row without a usable answer (no network, no crumb, server error) the run also ends.
     private const val MAX_OHNE_ANTWORT = 3
     private const val SPEICHERN_ALLE = 10
 
     @Serializable
     class Position(val s: String, val g: Double)
 
-    // t: Tag des Abrufs (Tage seit 1970), n: Name des ETFs, p: die groessten Positionen (leer, wenn Yahoo keine nennt)
+    // t: day of the fetch (days since 1970), n: name of the ETF, p: the largest positions (empty if Yahoo names none)
     @Serializable
     class Eintrag(val t: Long, val n: String, val p: List<Position> = emptyList())
 
-    // gesperrtBis: Zeitpunkt (ms), vor dem nach einer Sperre durch Yahoo nichts abgerufen wird
+    // gesperrtBis: time (ms) before which nothing is fetched after a block by Yahoo
     @Serializable
     class Datei(val v: Int = 1, val etfs: Map<String, Eintrag> = emptyMap(), val gesperrtBis: Long = 0L)
 
-    // fertig: Zahl der ETFs mit aktuellem Stand, gesamt: Zahl der ETFs des Katalogs
+    // fertig: number of ETFs with a current state, gesamt: number of ETFs of the catalog
     data class Zustand(val laeuft: Boolean = false, val fertig: Int = 0, val gesamt: Int = 0, val gesperrt: Boolean = false)
 
     private val json = Json { ignoreUnknownKeys = true }
     private val _zustand = MutableStateFlow(Zustand())
     val zustand: StateFlow<Zustand> get() = _zustand.asStateFlow()
 
-    // Zaehlt jede Aenderung der Daten (die Karte liest neu)
+    // Counts every change of the data (the card reads anew)
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> get() = _version.asStateFlow()
 
@@ -67,7 +67,7 @@ object EtfRueckwaertsAbruf {
     private val laeuft = AtomicBoolean(false)
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // Einmal je Prozess: den gespeicherten Stand lesen und sofort im Zustand spiegeln (auch nach Neustart bei aktiver Sperre).
+    // Once per process: read the stored state and mirror it into the state right away (also after a restart with an active block).
     fun starten(ordner: File, jetzt: () -> Long = Uhr::jetzt) {
         val d = SichereDatei(File(ordner, DATEI))
         ablage = d
@@ -84,11 +84,11 @@ object EtfRueckwaertsAbruf {
         }
     }
 
-    // Die ETFs des Katalogs mit Namen wie in der Karte (Anbieter und Name).
+    // The ETFs of the catalog with names as in the card (provider and name).
     internal fun katalogEtfs(): List<Pair<String, String>> =
         Catalog.get().etfs.map { it.s to (it.a + " " + it.n).trim() }
 
-    // Daten aus dem Speicher; null, solange nichts geladen ist.
+    // Data from memory; null as long as nothing is loaded.
     fun daten(): EtfRueckwaerts.Daten? {
         val v = _version.value
         gemerkt?.takeIf { it.first == v }?.let { return it.second }
@@ -101,20 +101,20 @@ object EtfRueckwaertsAbruf {
         return d
     }
 
-    // Tage seit 1970 nach der App-Uhr
+    // Days since 1970 according to the app clock
     private fun tag(jetzt: Long): Long = Math.floorDiv(jetzt, 86_400_000L)
 
-    // ETFs, deren Stand fehlt oder aelter als ERNEUERUNG_TAGE ist.
+    // ETFs whose state is missing or older than ERNEUERUNG_TAGE.
     internal fun faellig(etfs: List<Pair<String, String>>, vorhanden: Map<String, Eintrag>, jetzt: Long): List<Pair<String, String>> =
         etfs.filter { (s, _) -> vorhanden[s]?.let { tag(jetzt) - it.t >= ERNEUERUNG_TAGE } ?: true }
 
-    // Stoesst einen Lauf im Hintergrund an, wenn Yahoo eingeschaltet ist und ETFs fehlen oder veraltet sind.
+    // Triggers a run in the background if Yahoo is switched on and ETFs are missing or outdated.
     fun anstossen(market: MarketRepository) {
         if (!Quellenwahl.erlaubt(Q.YAHOO)) return
         bereich.launch { laden({ market.etfTop(it) }) }
     }
 
-    // Der Lauf selbst; abruf holt die Positionen eines ETFs. Gibt die Zahl neu geholter ETFs zurueck. Nur ein Lauf zugleich.
+    // The run itself; abruf fetches the positions of an ETF. Returns the number of newly fetched ETFs. Only one run at a time.
     suspend fun laden(
         abruf: suspend (String) -> MarketApi.EtfTop,
         etfs: List<Pair<String, String>> = katalogEtfs(),
@@ -150,8 +150,8 @@ object EtfRueckwaertsAbruf {
                     speichern()
                     break
                 }
-                // Endgueltige Antworten (Positionen oder: Yahoo kennt keine) stehen mit dem Tag da, damit der ETF nicht bei jedem
-                // Lauf neu gefragt wird; alles andere (kein Netz, abgelaufener crumb, Serverfehler) wird beim naechsten Lauf wiederholt
+                // Final answers (positions or: Yahoo knows none) are recorded with the day, so that the ETF is not asked again on every
+                // run; everything else (no network, expired crumb, server error) is retried on the next run
                 if (a.code == 200 || a.code == 404) {
                     ohneAntwort = 0
                     eintraege = eintraege + (symbol to Eintrag(tag(jetzt()), name, a.positionen.map { Position(it.first, it.second) }))
@@ -175,7 +175,7 @@ object EtfRueckwaertsAbruf {
         runCatching { d.schreiben(json.encodeToString(Datei.serializer(), Datei(1, eintraege, gesperrtBis)).toByteArray(Charsets.UTF_8)) }
     }
 
-    // Nur fuer Tests: Speicher leeren, Datei neu lesen
+    // Only for tests: empty the memory, read the file anew
     internal fun zuruecksetzen() {
         eintraege = emptyMap()
         gesperrtBis = 0L
@@ -186,6 +186,6 @@ object EtfRueckwaertsAbruf {
         laeuft.set(false)
     }
 
-    // Wird der Lauf noch gebraucht? Karte zeigt den Ladezustand, solange er laeuft oder noch ETFs fehlen und Yahoo an ist.
+    // Is the run still needed? The card shows the loading state as long as it runs or ETFs are still missing and Yahoo is on.
     fun laedt(z: Zustand = _zustand.value): Boolean = z.laeuft
 }

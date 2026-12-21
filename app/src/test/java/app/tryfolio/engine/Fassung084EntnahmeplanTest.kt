@@ -17,8 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// Ausbau Entnahmeplaner (Wellen 1 bis 3): Zielquote, Flexibel 75/100, Gompertz-Lebensdauer, Strategievergleich,
-// Einkuenfte im Ruhestand, Renditeabschlag, Bootstrap/Normalverteilung, Vorabpauschale, Kirchensteuer, Ausgabenrueckgang.
+// expansion of the withdrawal planner (waves 1 to 3): target ratio, flexible 75/100, Gompertz lifetime, strategy comparison,
+// income in retirement, return haircut, bootstrap/normal distribution, Vorabpauschale, church tax, spending decline.
 class Fassung084EntnahmeplanTest {
 
     private val e = Entnahmeplan
@@ -35,22 +35,22 @@ class Fassung084EntnahmeplanTest {
             DoubleArray(n) { inflation },
         )
 
-    // ------------------------------------------------------------ Welle 1
+    // ------------------------------------------------------------ wave 1
 
     @Test fun waehlbareZielquoteIstMonoton() {
         val r = reihe(90, aktien = { if (it % 9 == 0) -0.35 else 0.08 })
         val p = Plan(1_000_000.0, 40_000.0, 30, 0.8, 0.002)
         val entnahmen = Entnahmeplan.ZIELQUOTEN.map { q -> e.hoechsteEntnahme(r, p, q)!! }
-        // Hoehere Zielquote verlangt niedrigere oder gleiche Entnahme
+        // higher target ratio requires lower or equal withdrawal
         for (i in 0 until entnahmen.size - 1) {
             assertTrue("Quote ${Entnahmeplan.ZIELQUOTEN[i]} vs ${Entnahmeplan.ZIELQUOTEN[i + 1]}", entnahmen[i] >= entnahmen[i + 1] - 1e-6)
         }
         assertTrue(entnahmen.first() > entnahmen.last())
-        // Zielvermoegen steigt mit der Zielquote
+        // target assets rise with the target ratio
         val z70 = e.zielvermoegen(r, p, 0.70)!!
         val z95 = e.zielvermoegen(r, p, 0.95)!!
         assertTrue(z95 >= z70)
-        // Freiheit uebernimmt die gewaehlte Zielquote
+        // freedom takes over the chosen target ratio
         val f80 = e.freiheit(r, 50_000.0, 50_000.0, 1_500.0, p, anteil = 0.80)!!
         val f95 = e.freiheit(r, 50_000.0, 50_000.0, 1_500.0, p, anteil = 0.95)!!
         assertTrue(f95.ziel >= f80.ziel)
@@ -62,7 +62,7 @@ class Fassung084EntnahmeplanTest {
         val erg = e.historisch(r, p)!!
         assertTrue(erg.p25[30] <= erg.p50[30] + 1e-9)
         assertTrue(erg.p50[30] <= erg.p75[30] + 1e-9)
-        // Flexibel (75 bis 100 %) erlaubt mindestens so viel Anfangsentnahme wie starr
+        // flexible (75 to 100 %) allows at least as much initial withdrawal as rigid
         val sf = e.starrGegenFlexibel(r, p, 0.90)!!
         assertTrue(sf.flexibel >= sf.starr)
         assertTrue(sf.unterschiedAnteil >= 0.0)
@@ -70,21 +70,21 @@ class Fassung084EntnahmeplanTest {
         assertTrue(sf.flexibelMin >= 0.0)
     }
 
-    // ------------------------------------------------------------ Welle 2
+    // ------------------------------------------------------------ wave 2
 
     @Test fun lebensdauerGompertzKalibriertAufDestatisE65() {
         assertEquals(Lebensdauer.E65_MAENNER, Lebensdauer.restLebenserwartung(65, Lebensdauer.Geschlecht.MAENNER), 0.05)
         assertEquals(Lebensdauer.E65_FRAUEN, Lebensdauer.restLebenserwartung(65, Lebensdauer.Geschlecht.FRAUEN), 0.05)
         assertEquals(Lebensdauer.E65_GEMISCHT, Lebensdauer.restLebenserwartung(65, Lebensdauer.Geschlecht.GEMISCHT), 0.05)
-        // Frauen haben hoehere Ueberlebenswahrscheinlichkeit als Maenner
+        // women have a higher survival probability than men
         val sMann = Lebensdauer.ueberleben(65, 90, Lebensdauer.Geschlecht.MAENNER)
         val sFrau = Lebensdauer.ueberleben(65, 90, Lebensdauer.Geschlecht.FRAUEN)
         assertTrue(sMann in 0.05..0.50)
         assertTrue(sFrau > sMann)
-        // Monoton fallend mit Zielalter
+        // monotonically falling with target age
         assertEquals(1.0, Lebensdauer.ueberleben(65, 65, Lebensdauer.Geschlecht.GEMISCHT), 1e-12)
         assertTrue(Lebensdauer.ueberleben(65, 80, Lebensdauer.Geschlecht.GEMISCHT) > Lebensdauer.ueberleben(65, 95, Lebensdauer.Geschlecht.GEMISCHT))
-        // Summe der jaehrlichen Sterbewahrscheinlichkeiten + Ueberleben am Ende = 1
+        // sum of the annual death probabilities + survival at the end = 1
         val n = 30
         val summeTod = (0 until n).sumOf { Lebensdauer.sterbewahrscheinlichkeitImJahr(65, it, Lebensdauer.Geschlecht.GEMISCHT) }
         val ueberlebt = Lebensdauer.ueberleben(65, 65 + n, Lebensdauer.Geschlecht.GEMISCHT)
@@ -102,7 +102,7 @@ class Fassung084EntnahmeplanTest {
         val gew = Lebensdauer.sterbegewichteteQuote(erg.reichtJeJahr, 65, Lebensdauer.Geschlecht.GEMISCHT)
         assertTrue(gew >= erg.anteil - 1e-9)
         assertTrue(gew <= 1.0)
-        // Randfaelle
+        // edge cases
         assertEquals(1.0, Lebensdauer.sterbegewichteteQuote(DoubleArray(30) { 1.0 }, 65, Lebensdauer.Geschlecht.MAENNER), 1e-9)
         assertEquals(0.0, Lebensdauer.sterbegewichteteQuote(DoubleArray(30) { 0.0 }, 65, Lebensdauer.Geschlecht.FRAUEN), 1e-9)
         assertEquals(0.0, Lebensdauer.sterbegewichteteQuote(DoubleArray(0), 65, Lebensdauer.Geschlecht.GEMISCHT), 0.0)
@@ -121,11 +121,11 @@ class Fassung084EntnahmeplanTest {
     }
 
     @Test fun einkuenfteImRuhestandEntlastenDepot() {
-        // 100 Euro Vermoegen, 10 Euro Bedarf, 0 % Rendite, 15 Jahre: ohne Rente leer im 10. Jahr
+        // 100 euros assets, 10 euros need, 0 % return, 15 years: without pension empty in year 10
         val f = folge(*DoubleArray(15), inflation = 0.05)
         val ohne = e.lauf(Plan(100.0, 10.0, 15, 1.0, 0.0, startAlter = 65), f)
         assertEquals(10, ohne.leerIm)
-        // Mit 5 Euro Rente ab Alter 65 (inflationsangepasst): nur 5 Euro aus Depot -> reicht volle 15 Jahre (Rest 25)
+        // with 5 euros pension from age 65 (inflation-adjusted): only 5 euros from portfolio -> lasts the full 15 years (rest 25)
         val mitRente = e.lauf(
             Plan(100.0, 10.0, 15, 1.0, 0.0, startAlter = 65, einkuenfte = listOf(Einkunft("Rente", 5.0, 65, true))),
             f,
@@ -133,13 +133,13 @@ class Fassung084EntnahmeplanTest {
         assertNull(mitRente.leerIm)
         assertEquals(25.0, mitRente.vermoegen[15], 1e-6)
         assertEquals(10.0, mitRente.entnahmen[0], 1e-6)
-        // Spaeterer Beginn (ab Alter 70): erst ab Jahr 5 wirksam -> weniger Endvermoegen als ab 65
+        // later start (from age 70): effective only from year 5 -> less final assets than from 65
         val spaet = e.lauf(
             Plan(100.0, 10.0, 15, 1.0, 0.0, startAlter = 65, einkuenfte = listOf(Einkunft("Rente", 5.0, 70, true))),
             f,
         )
         assertTrue(spaet.vermoegen[15] < mitRente.vermoegen[15])
-        // Ohne Inflationsanpassung bei 5 % Inflation: reale Rente schrumpft, Endvermoegen ist kleiner
+        // without inflation adjustment at 5 % inflation: real pension shrinks, final assets are smaller
         val nominal = e.lauf(
             Plan(100.0, 10.0, 15, 1.0, 0.0, startAlter = 65, einkuenfte = listOf(Einkunft("Miete", 5.0, 65, false))),
             f,
@@ -147,18 +147,18 @@ class Fassung084EntnahmeplanTest {
         assertTrue(nominal.vermoegen[15] < mitRente.vermoegen[15])
     }
 
-    // [RM-27] Prozentregel mit Rente: die Quote gilt nur fuer das Depot, die Rente kommt obendrauf
+    // [RM-27] percentage rule with pension: the ratio applies only to the portfolio, the pension comes on top
     @Test fun prozentregelQuoteGiltNurFuerDasDepot() {
         val f = folge(0.0, 0.0)
-        // 100 Euro, 10 Bedarf, 4 Rente ab Start: Depotquote 6 %. Vorher wurde die Gesamtausgabe skaliert (10, 9,4 gesamt; Depot 6, 5,4).
+        // 100 euros, 10 need, 4 pension from the start: portfolio ratio 6 %. Previously the total spending was scaled (10, 9.4 total; portfolio 6, 5.4).
         val l = e.lauf(Plan(100.0, 10.0, 2, 1.0, 0.0, Regel.PROZENT, startAlter = 65, einkuenfte = listOf(Einkunft("Rente", 4.0, 65, true))), f)
         assertArrayEquals(doubleArrayOf(10.0, 9.64), l.entnahmen, 1e-9)
         assertArrayEquals(doubleArrayOf(100.0, 94.0, 88.36), l.vermoegen, 1e-9)
-        // Rente erst ab Alter 66: im ersten Jahr 10 aus dem Depot (Quote 10 %), danach 9 aus dem Depot und 4 Rente obendrauf
+        // pension only from age 66: in the first year 10 from the portfolio (ratio 10 %), after that 9 from the portfolio and 4 pension on top
         val spaet = e.lauf(Plan(100.0, 10.0, 2, 1.0, 0.0, Regel.PROZENT, startAlter = 65, einkuenfte = listOf(Einkunft("Rente", 4.0, 66, true))), f)
         assertArrayEquals(doubleArrayOf(10.0, 13.0), spaet.entnahmen, 1e-9)
         assertArrayEquals(doubleArrayOf(100.0, 90.0, 81.0), spaet.vermoegen, 1e-9)
-        // Rente ueber dem Bedarf: Depot bleibt unberuehrt
+        // pension above the need: portfolio stays untouched
         val viel = e.lauf(Plan(100.0, 10.0, 2, 1.0, 0.0, Regel.PROZENT, startAlter = 65, einkuenfte = listOf(Einkunft("Rente", 12.0, 65, true))), f)
         assertArrayEquals(doubleArrayOf(100.0, 100.0, 100.0), viel.vermoegen, 1e-9)
         assertArrayEquals(doubleArrayOf(12.0, 12.0), viel.entnahmen, 1e-9)
@@ -177,12 +177,12 @@ class Fassung084EntnahmeplanTest {
         )
     }
 
-    // ------------------------------------------------------------ Welle 3
+    // ------------------------------------------------------------ wave 3
 
     @Test fun bootstrapUndNormalverteilungOhneFremddaten() {
         val r = reihe(90, aktien = { if (it % 7 == 0) -0.25 else 0.08 })
         val p = Plan(1_000_000.0, 40_000.0, 30, 0.7, 0.002)
-        // Bootstrap fuer alle Blocklaengen 1, 5, 10 deterministisch
+        // bootstrap deterministic for all block lengths 1, 5, 10
         for (block in Entnahmeplan.BOOTSTRAP_BLOECKE) {
             val a = e.bootstrap(r, p, verlaeufe = 200, block = block)!!
             val b = e.bootstrap(r, p, verlaeufe = 200, block = block)!!
@@ -190,22 +190,22 @@ class Fassung084EntnahmeplanTest {
             assertEquals(a.reicht, b.reicht)
             assertEquals(30, a.reichtJeJahr.size)
         }
-        // Normalverteilung laeuft komplett ohne historische Reihe
+        // normal distribution runs completely without a historical series
         val param = NormalParameter(aktienRendite = 0.055, aktienStreuung = 0.16, sicherRendite = 0.01, sicherStreuung = 0.06, korrelation = 0.1)
         val n1 = e.normalverteilung(p, param, verlaeufe = 300)!!
         val n2 = e.normalverteilung(p, param, verlaeufe = 300)!!
         assertEquals(300, n1.faelle)
         assertEquals(n1.reicht, n2.reicht)
         assertTrue(n1.anteil in 0.0..1.0)
-        // Parameter aus Reihe schaetzen
+        // estimate parameters from series
         val geschaetzt = e.normalParameterAusReihe(r)
         assertTrue(geschaetzt.aktienStreuung > 0.0)
-        // Verfahren im Vergleich
+        // methods in comparison
         val vv = e.verfahrenVergleich(r, p, block = 5, normalParam = param, verlaeufe = 200)
         assertNotNull(vv.historisch)
         assertNotNull(vv.bootstrap)
         assertNotNull(vv.normalverteilung)
-        // Ohne Reihe bleibt Normalverteilung verfuegbar
+        // without series the normal distribution stays available
         val vvOhne = e.verfahrenVergleich(null, p, normalParam = param, verlaeufe = 200)
         assertNull(vvOhne.historisch)
         assertNull(vvOhne.bootstrap)
@@ -226,7 +226,7 @@ class Fassung084EntnahmeplanTest {
         val l9 = e.lauf(Plan(500_000.0, 20_000.0, 5, 1.0, 0.0, steuer = st9), f)
         assertTrue(l9.steuern > l0.steuern)
 
-        // Vorabpauschale bei positivem Basiszins und Gewinn: hoehere laufende Steuer als ohne
+        // Vorabpauschale with positive base rate and gain: higher ongoing tax than without
         val stVorab = Steuer(0.26375, 0.30, 0.0, 0.0, vorabpauschale = true, basiszins = 0.032)
         val stOhneVorab = stVorab.copy(vorabpauschale = false)
         val lVorab = e.lauf(Plan(500_000.0, 0.0, 5, 1.0, 0.0, steuer = stVorab), f)
@@ -235,7 +235,7 @@ class Fassung084EntnahmeplanTest {
         assertTrue(lVorab.steuern > 0.0)
         assertTrue(lVorab.vermoegen[5] < lOhneVorab.vermoegen[5])
 
-        // Im Verlustjahr faellt keine Vorabpauschale an
+        // in a loss year no Vorabpauschale is due
         val lVerlust = e.lauf(Plan(500_000.0, 0.0, 3, 1.0, 0.0, steuer = stVorab), folge(-0.10, -0.10, -0.10, inflation = 0.0))
         assertEquals(0.0, lVerlust.steuern, 1e-9)
     }

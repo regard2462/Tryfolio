@@ -12,8 +12,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-// Oeffentliche Bitcoin-On-Chain-Daten von mempool.space (AGPL-3.0, kein API-Schluessel, direkter Endgeraete-Abruf).
-// Liefert empfohlene Transaktionsgebuehren, Mempool-Auslastung sowie Hashrate und Mining-Schwierigkeit.
+// Public Bitcoin on-chain data from mempool.space (AGPL-3.0, no API key, direct fetch from the end device).
+// Delivers recommended transaction fees, mempool load as well as hashrate and mining difficulty.
 object MempoolSpaceApi {
 
     const val QUELLE_NAME = "mempool.space"
@@ -70,7 +70,7 @@ object MempoolSpaceApi {
     @Volatile
     private var cache: CacheEintrag? = null
 
-    // Prueft, ob ein Symbol zu Bitcoin gehoert (BTC, BTC-USD, BTC-EUR, XBT usw.).
+    // Checks whether a symbol belongs to Bitcoin (BTC, BTC-USD, BTC-EUR, XBT etc.).
     fun istBitcoin(symbol: String): Boolean {
         val s = symbol.trim().uppercase()
         if (s.isEmpty()) return false

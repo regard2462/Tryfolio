@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Korrekturrunde 17, Umsetzer X: zweiter Leserbericht zu den Exporten (Aktie, ETF, Krypto, CSV, JSON).
+// correction round 17, implementer X: second reader report on the exports (stock, ETF, crypto, CSV, JSON).
 class Fassung081X2Test {
 
     private fun texte(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>().map { it.text }
@@ -25,7 +25,7 @@ class Fassung081X2Test {
     private val BESCHREIBUNG = "Das Unternehmen entwickelt, fertigt und verkauft Smartphones, Computer, Tablets und Zubehör und bietet dazu Software und Dienste an. " +
         "Die Produkte werden über eigene Läden, Online-Shops und Händler verkauft. Die Firma sitzt in Kalifornien und beschäftigt weltweit viele Menschen. "
 
-    // Fixture nach dem Muster des Leserberichts (Apple): Kurs ueber allen acht Modellwerten, Waage mit Punkten, viele Kapitel
+    // fixture after the pattern of the reader report (Apple): price above all eight model values, scale with points, many chapters
     internal fun apfel(beschreibungen: Int = 3): ExportDaten {
         val modelle = listOf(
             "Ertragswert ohne Wachstum" to 100.69, "Peter Lynch (PEGY)" to 120.0, "DCF" to 240.09, "Graham-Zahl" to 250.0, "Dividendenmodell (Gordon)" to 260.0,
@@ -85,7 +85,7 @@ class Fassung081X2Test {
         return d
     }
 
-    // Fixture nach dem Muster des Leserberichts (Volkswagen): zwei Modelle, Buchwert und Branchen-KGV unplausibel
+    // fixture after the pattern of the reader report (Volkswagen): two models, book value and industry P/E implausible
     private fun vw(): ExportDaten = ExportDaten(
         symbol = "VOW3.DE", name = "Volkswagen Vz.", waehrung = "EUR", kurs = 65.16, stand = "19.11.2026 01:41 (UTC+1)", kursStand = "Kurs von 18.11.2026 17:35 (UTC+1), XETRA",
         kurve = List(250) { 70.0 - it * 0.02 } + 65.16, kurveVon = "18.11.2025", kurveBis = "18.11.2026",
@@ -100,11 +100,11 @@ class Fassung081X2Test {
         dividende = DividendenUeberblick.Werte(8.1, 5.26, null, 249.0, null, null, listOf(2022 to 26.6, 2023 to 3.96, 2024 to 9.06), 0, null, null),
     ).also { it.quellen = listOf("Yahoo Finance" to "Daten des Anbieters") }
 
-    // ---------------------------------------------------------------- Regeln der Einstufung
+    // ---------------------------------------------------------------- rules of the rating
 
     @Test fun zweiModelleTragenKeinUrteil() {
         assertFalse(Runde17x.tragfaehig(2))
-        // [0.90, dritte Runde] auch drei Modelle tragen kein Urteil: Mindestzahl vier
+        // [0.90, third round] even three models carry no verdict: minimum number four
         assertFalse(Runde17x.tragfaehig(3))
         assertTrue(Runde17x.tragfaehig(4))
         val k = texte(ExportBericht.kurzuebersicht(vw(), true).first())
@@ -114,7 +114,7 @@ class Fassung081X2Test {
     }
 
     @Test fun unplausibleEingabenDerModelleFallenWeg() {
-        // Volkswagen: 984,72 je Aktie mal 502 Mio. Aktien (Boersenwert durch Kurs) gegen 206 Mrd. EUR Eigenkapital
+        // Volkswagen: 984.72 per share times 502 million shares (market cap divided by price) against 206 billion EUR equity
         assertFalse(Runde17x.buchwertOk(984.72, 32.72e9 / 65.16, 206e9))
         assertTrue(Runde17x.buchwertOk(410.0, 32.72e9 / 65.16, 206e9))
         assertTrue(Runde17x.buchwertOk(5.0, null, 74e9))
@@ -141,19 +141,19 @@ class Fassung081X2Test {
         assertEquals("-31.9%", ExportFormat.prozentKlug(-31.9, false, true))
     }
 
-    // ---------------------------------------------------------------- Waage
+    // ---------------------------------------------------------------- Balance (Waage)
 
     @Test fun waageZeigtPunkteMitGewichtUndSumme() {
         val alle = ExportBericht.bericht(apfel(), true).flatMap { texte(it) }
         assertTrue(alle.contains(ExportTexte.text(true, "waage.titel")))
         assertTrue(alle.contains("Das Umsatzwachstum liegt bei 10 % pro Jahr"))
-        // dafuer 1,5 + 1,0 + 1,5 = 4,0; dagegen 0,5 + 1,0 = 1,5; (4 minus 1,5) durch 5,5 = +45
+        // in favor 1.5 + 1.0 + 1.5 = 4.0; against 0.5 + 1.0 = 1.5; (4 minus 1.5) divided by 5.5 = +45
         assertTrue(alle.contains("Summe dafür") && alle.contains("4,0"))
         assertTrue(alle.any { it.startsWith("Waage = (4,0 minus 1,5) geteilt durch (4,0 plus 1,5) = +45, aus 5 Punkten") })
         assertEquals(45, Runde17x.waageWert(4.0, 1.5))
     }
 
-    // ---------------------------------------------------------------- Zahlen aus einer Quelle, Datum
+    // ---------------------------------------------------------------- numbers from one source, date
 
     @Test fun datumOhneUhrzeit() {
         assertEquals("18 Nov 2026", ExportBericht.datumTeil("18 Nov 2026 19:14 (UTC+1)"))
@@ -181,7 +181,7 @@ class Fassung081X2Test {
         assertTrue(t.any { it.startsWith("Nicht verfügbar: KGV erwartet, KBV, KUV, EV/EBITDA") })
     }
 
-    // ---------------------------------------------------------------- Layout
+    // ---------------------------------------------------------------- layout
 
     private fun letzteInhaltszeile(s: ExportSeite): SeitenText? =
         s.befehle.filterIsInstance<SeitenText>().filter { it.y < ExportBericht.HOEHE - 52f }.maxByOrNull { it.y }
@@ -192,7 +192,7 @@ class Fassung081X2Test {
                 val seiten = ExportBericht.bericht(apfel(n), de)
                 seiten.drop(1).forEachIndexed { i, s ->
                     val z = letzteInhaltszeile(s) ?: return@forEachIndexed
-                    // Ueberschriften: Kapitel 14 pt fett, Unterkapitel 9,5 pt fett
+                    // headings: chapter 14 pt bold, subchapter 9.5 pt bold
                     assertFalse("Seite ${i + 2}, $n Beschreibungen, de=$de: Ueberschrift am Seitenende: ${z.text}", z.fett && (z.groesse == 14f || z.groesse == 9.5f))
                 }
             }
@@ -210,7 +210,7 @@ class Fassung081X2Test {
             val links = reihe.map { r -> zwei.first { it.aus == SeitenAusrichtung.LINKS && kotlin.math.abs(it.y - r.y) < 0.02f && it.groesse == 8.6f }.text }
             links.zip(reihe).drop(1).forEach { (titel, r) ->
                 val s = seiten[r.text.toInt() - 1]
-                // die Ueberschrift steht auf der genannten Seite und nicht ganz unten (dann folgt der Inhalt auf der naechsten)
+                // the heading is on the named page and not at the very bottom (otherwise the content follows on the next)
                 val kopf = s.befehle.filterIsInstance<SeitenText>().first { it.text == titel && it.groesse == 14f }
                 assertTrue("$titel steht auf Seite ${r.text} zu weit unten", kopf.y < ExportBericht.HOEHE - 140f)
             }
@@ -220,11 +220,11 @@ class Fassung081X2Test {
     @Test fun modelleKastenWiederholtDieKurzfassungNicht() {
         val seiten = ExportBericht.bericht(apfel(), true)
         val ab2 = seiten.drop(1).flatMap { texte(it) }
-        // Seite 1 zeigt den Kasten mit Spanne und Kursziel, ab Seite 2 steht die Zahlen nicht noch einmal
+        // page 1 shows the box with range and price target, from page 2 the numbers do not appear again
         assertTrue(texte(seiten[0]).contains(ExportTexte.text(true, "urteil.kursziel")))
         assertFalse(ab2.contains(ExportTexte.text(true, "urteil.kursziel")))
         assertFalse(ab2.contains(ExportTexte.text(true, "urteil.alle", listOf("8"))))
-        // die Tabelle der Modelle traegt eine Ueberschrift fuer die Marge und die Formel dazu
+        // the table of the models carries a heading for the margin and its formula
         assertTrue(ab2.contains(ExportTexte.text(true, "modelle.wert")))
         assertTrue(ab2.any { it.startsWith("Marge je Modell = (Modellwert minus Kurs) geteilt durch Modellwert") })
     }
@@ -243,7 +243,7 @@ class Fassung081X2Test {
         assertTrue(alle.any { it.startsWith("Altman Z-Score") && it.contains("2,99") && it.contains("1,81") })
     }
 
-    // ---------------------------------------------------------------- Nachrichten, Insider, Halter, Namen
+    // ---------------------------------------------------------------- news, insiders, holders, names
 
     private fun m(titel: String, tageZurueck: Int = 3) = ExportHilfen.Meldung(titel, "Quelle", 1_800_000_000_000L - tageZurueck * 86_400_000L)
 
@@ -254,7 +254,7 @@ class Fassung081X2Test {
         )
         val a = ExportHilfen.nachrichten(liste, "Michelin", "ML.PA", 1_800_000_000_000L + 86_400_000L, branche = "Auto Parts")
         assertEquals(listOf("Michelin kündigt neue Reifenwerke in Indien an", "Michelin hebt Prognose für den Umsatz an").sorted(), a.behalten.map { it.titel }.sorted())
-        // Ein Restaurantbetreiber behaelt solche Meldungen
+        // a restaurant operator keeps such news
         val r = ExportHilfen.nachrichten(listOf(m("Neue Michelin-Sterne fuer das Haus")), "Michelin Gastro Holding", "MGH", 1_800_000_000_000L + 86_400_000L, branche = "Restaurants")
         assertEquals(1, r.behalten.size)
     }
@@ -288,7 +288,7 @@ class Fassung081X2Test {
         assertTrue(t.any { it.contains("Leitung: Die Quellen nennen keine Personen") })
     }
 
-    // ---------------------------------------------------------------- Texte
+    // ---------------------------------------------------------------- Texts
 
     @Test fun neueTexteInBeidenSprachenGleichUndOhneGedankenstrich() {
         assertEquals(Runde17xTexte.schluessel(true), Runde17xTexte.schluessel(false))
@@ -297,7 +297,7 @@ class Fassung081X2Test {
             assertTrue("$k leer", v.isNotBlank())
             assertEquals("Platzhalter $k", (0..4).filter { Runde17xTexte.alle(true)[k]!!.contains("{$it}") }, (0..4).filter { Runde17xTexte.alle(false)[k]!!.contains("{$it}") })
         }
-        // ExportTexte.text faellt auf die neue Datei zurueck
+        // ExportTexte.text falls back to the new file
         assertEquals("Kurs über allen Modellwerten", ExportTexte.text(true, "urteil.ueberAlle"))
         assertEquals("Price above all model values", ExportTexte.text(false, "urteil.ueberAlle"))
     }
@@ -310,20 +310,20 @@ class Fassung081X2Test {
             50.0, emptyMap(), Aktienfinder.Einordnung.FAIR, emptyList(), 1.0, emptyMap(),
         )
         val jetzt = 1_800_000_000_000L
-        // Dividende fehlt: leer (die Suche zaehlt sie als 0); eine echte 0 bleibt
+        // dividend missing: empty (the search counts it as 0); a real 0 stays
         assertNull(FinderExport.wert(daten("A", 15.0, 12.0, null).daten, Feld.DIVIDENDE, jetzt))
         assertEquals(0.0, FinderExport.wert(daten("B", 15.0, 12.0, 0.0).daten, Feld.DIVIDENDE, jetzt)!!, 1e-9)
-        // KGV unter 1 (0,09), erwartetes KGV unter 2 und unter 15 % des KGV
+        // P/E below 1 (0.09), expected P/E below 2 and below 15 % of the P/E
         assertNull(FinderExport.wert(daten("C", 0.09, null, null).daten, Feld.KGV, jetzt))
         assertNull(FinderExport.wert(daten("D", 49.12, 1.15, null).daten, Feld.KGV_ERWARTET, jetzt))
         assertNull(FinderExport.wert(daten("E", 30.94, 3.33, null).daten, Feld.KGV_ERWARTET, jetzt))
         assertEquals(12.0, FinderExport.wert(daten("F", 15.0, 12.0, null).daten, Feld.KGV_ERWARTET, jetzt)!!, 1e-9)
-        // Die Spaltenueberschrift erklaert die Punktzahl
+        // the column heading explains the score
         assertTrue(app.tryfolio.i18n.De.afCsvSpalten.last().contains("Schnitt aus Bewertung"))
         assertTrue(app.tryfolio.i18n.En.afCsvSpalten.last().contains("average of valuation"))
     }
 
-    // ---------------------------------------------------------------- Sichtkontrolle: PDFs fuer die Bilder (nur wenn der Ordner existiert)
+    // ---------------------------------------------------------------- visual check: PDFs for the images (only if the folder exists)
 
     @Test fun pdfsFuerDieSichtkontrolle() {
         val ziel = System.getenv("TRYFOLIO_SICHTORDNER")?.let { File(it) } ?: return

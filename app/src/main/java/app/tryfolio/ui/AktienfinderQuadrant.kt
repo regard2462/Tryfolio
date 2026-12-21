@@ -69,7 +69,7 @@ import app.tryfolio.i18n.S
 import app.tryfolio.plattform.horizontalScrollMaus
 import kotlin.math.hypot
 
-// Achsen fuer das Quadranten-Streudiagramm im Aktienfinder.
+// Axes for the quadrant scatter plot in the stock finder.
 enum class QuadrantAchse {
     PUNKTE,
     KGV,
@@ -80,7 +80,7 @@ enum class QuadrantAchse {
     TREND_JAHR,
 }
 
-// Reine Rechenlogik fuer das Quadranten-Streudiagramm (Achsenwerte, Median, Grenzen, Treffersuche).
+// Pure computing logic for the quadrant scatter plot (axis values, median, limits, hit search).
 object AktienfinderQuadrant {
 
     data class Punkt(
@@ -97,15 +97,15 @@ object AktienfinderQuadrant {
         val maxY: Double,
         val medianX: Double,
         val medianY: Double,
-        // Punkte ausserhalb der Achsen (Ausreisser): sie liegen am Rand und werden als hohler Kreis gezeichnet
+        // Points outside the axes (outliers): they lie at the edge and are drawn as a hollow circle
         val ausreisser: Int = 0,
     ) {
         fun istAusreisser(p: Punkt): Boolean = p.x < minX || p.x > maxX || p.y < minY || p.y > maxY
     }
 
-    // Achsenbereich: bei vielen Punkten und einzelnen Ausreissern der Bereich innerhalb von zwei Quartilsabstaenden um die
-    // mittleren 50 Prozent, hoechstens aber so, dass je Seite nicht mehr als 10 Prozent der Punkte ausserhalb liegen.
-    // Sonst der ganze Bereich. Die Mediane bleiben die ueber alle Punkte.
+    // Axis range: with many points and single outliers, the range within two interquartile ranges around the
+    // middle 50 percent, but at most such that no more than 10 percent of the points lie outside per side.
+    // Otherwise the whole range. The medians remain those over all points.
     private const val MIN_PUNKTE_FUER_KAPPUNG = 50
     private const val KAPPUNG_FAKTOR = 1.6
 
@@ -209,7 +209,7 @@ object AktienfinderQuadrant {
 
 internal fun quadrantAnsichtTitel(): String = if (I18n.lang == Lang.DE) "Quadrant" else "Quadrant"
 
-// Zoom (Gesten, Mausrad mit Strg) wie bei der Heatmap ueber KartenZoom; die Achsen bleiben stehen, gezoomt wird nur die Lage der Punkte.
+// Zoom (gestures, mouse wheel with Ctrl) as with the heatmap via KartenZoom; the axes stay, only the position of the points is zoomed.
 private const val QUADRANT_MAX_ZOOM = 8f
 private val QPAD_LINKS = 44.dp
 private val QPAD_RECHTS = 12.dp
@@ -240,7 +240,7 @@ internal fun FinderQuadrantAnsicht(
     val daten = remember(ergebnisse, achseX, achseY) {
         AktienfinderQuadrant.aufbereiten(ergebnisse, achseX, achseY)
     }
-    // Zoom und Ausschnitt gelten je Achsenpaar und Datenstand
+    // Zoom and section apply per axis pair and data state
     val zoom = remember(daten) { KartenZoom() }
     var gross by remember { mutableStateOf(false) }
     var bildOffen by remember { mutableStateOf(false) }
@@ -250,7 +250,7 @@ internal fun FinderQuadrantAnsicht(
     val wahlRoll = rememberScrollState()
 
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        // Achsenwahl fuer X und Y
+        // Axis choice for X and Y
         Row(
             Modifier.fillMaxWidth().randVerlauf(wahlRoll).horizontalScrollMaus(wahlRoll).padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -281,7 +281,7 @@ internal fun FinderQuadrantAnsicht(
         val signal = LocalSignal.current
         val flaeche = MaterialTheme.colorScheme.surfaceContainer
 
-        // Kopfzeile wie bei den Heatmaps: Kennzahlen links, rechts Bild-Export und Vollbild
+        // Header as with the heatmaps: metrics on the left, image export and full screen on the right
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = quadrantStatistik(daten, achseX, achseY, deutsch),
@@ -300,7 +300,7 @@ internal fun FinderQuadrantAnsicht(
             Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).fillMaxWidth().height(314.dp),
         )
 
-        // Kompakte Legende
+        // Compact legend
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -312,7 +312,7 @@ internal fun FinderQuadrantAnsicht(
             if (daten.ausreisser > 0) QuadrantLegendeRing(grau, if (deutsch) "${daten.ausreisser} Ausreißer am Rand" else "${daten.ausreisser} outliers at the edge")
         }
 
-        // Info-Leiste fuer den angetippten Punkt mit direktem Oeffnen
+        // Info bar for the tapped point with direct opening
         QuadrantInfo(ausgewaehlt, achseX, achseY, deutsch, flaeche, onOpen)
 
         if (bildOffen) BildExportDialog(
@@ -326,7 +326,7 @@ internal fun FinderQuadrantAnsicht(
     }
 }
 
-// Vollbild: dasselbe Diagramm auf dem ganzen Bildschirm, mit eigenem Zoom; Export und Oeffnen der Aktie wie im Blatt
+// Full screen: the same chart on the whole screen, with its own zoom; export and opening the stock as in the sheet
 @Composable
 private fun QuadrantVollbild(
     daten: AktienfinderQuadrant.Daten,
@@ -413,9 +413,9 @@ private fun QuadrantInfo(
     }
 }
 
-// Das Streudiagramm. Bildschirmlage eines Punkts in der Zeichenflaeche = Anteil mal Groesse mal Zoom plus Versatz (KartenZoom);
-// die Achsenbeschriftung zeigt den sichtbaren Ausschnitt. Eine unsichtbare Flaeche ueber der Zeichenflaeche nimmt die Gesten:
-// ein Finger bei Zoom 1 bleibt beim Pager (Markt-Wischen), zwei Finger oder ein Zoom darueber gehoeren dem Diagramm und sperren das Wischen.
+// The scatter plot. Screen position of a point in the drawing area = fraction times size times zoom plus offset (KartenZoom);
+// the axis labels show the visible section. An invisible area above the drawing area takes the gestures:
+// one finger at zoom 1 stays with the pager (market swiping), two fingers or a zoom above that belong to the chart and block swiping.
 @Composable
 private fun QuadrantDiagramm(
     daten: AktienfinderQuadrant.Daten,
@@ -456,14 +456,14 @@ private fun QuadrantDiagramm(
             fun sx(v: Double): Float = padLinks + fx(v) * breite * zk + vx
             fun sy(v: Double): Float = padOben + (1f - fy(v)) * hoehe * zk + vy
 
-            // Rahmen der Zeichenflaeche
+            // Frame of the drawing area
             drawLine(rahmen, Offset(padLinks, padOben), Offset(padLinks, padOben + hoehe), strokeWidth = 1.dp.toPx())
             drawLine(rahmen, Offset(padLinks, padOben + hoehe), Offset(padLinks + breite, padOben + hoehe), strokeWidth = 1.dp.toPx())
 
             val medX = sx(daten.medianX)
             val medY = sy(daten.medianY)
 
-            // Achsenbeschriftungen (Min / Median / Max) des sichtbaren Ausschnitts
+            // Axis labels (Min / Median / Max) of the visible section
             val xSpanne = daten.maxX - daten.minX
             val ySpanne = daten.maxY - daten.minY
             val xLo = daten.minX + (-vx / (breite * zk)) * xSpanne
@@ -492,7 +492,7 @@ private fun QuadrantDiagramm(
                 drawText(xMedTxt, topLeft = Offset((medX - xMedTxt.size.width / 2f).coerceIn(padLinks, padLinks + breite - xMedTxt.size.width), yFuss))
             }
 
-            // Median-Linien und Punkte nur in der Zeichenflaeche
+            // Median lines and points only in the drawing area
             clipRect(padLinks, padOben, padLinks + breite, padOben + hoehe) {
                 val strich = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
                 drawLine(grau.copy(alpha = 0.55f), Offset(medX, padOben), Offset(medX, padOben + hoehe), strokeWidth = 1.dp.toPx(), pathEffect = strich)
@@ -542,7 +542,7 @@ private fun QuadrantDiagramm(
             }
         }
 
-        // Gestenflaeche genau ueber der Zeichenflaeche: Zoom und Verschieben (kartenZoom), Doppeltipp zurueck, Tipp waehlt den naechsten Punkt
+        // Gesture area exactly above the drawing area: zoom and panning (kartenZoom), double tap back, tap selects the nearest point
         Box(
             Modifier
                 .fillMaxSize()
@@ -577,7 +577,7 @@ private fun QuadrantDiagramm(
     }
 }
 
-// Das Diagramm als Bild (PNG ueber den gemeinsamen Bildexport): ganze Ansicht ohne Zoom, ausgewaehlter Punkt mit Kuerzel
+// The chart as an image (PNG via the shared image export): whole view without zoom, selected point with ticker
 internal fun quadrantSeite(
     daten: AktienfinderQuadrant.Daten,
     achseX: QuadrantAchse,
@@ -640,7 +640,7 @@ internal fun quadrantSeite(
         l.text(if (rechts) sx(p.x) - 9f else sx(p.x) + 9f, sy(p.y) - 4.5f, p.ergebnis.symbol, 8f, ExportFarbe.TEXT, true, if (rechts) SeitenAusrichtung.RECHTS else SeitenAusrichtung.LINKS)
     }
 
-    // Legende in einer Zeile unter der Achsenbeschriftung
+    // Legend in one line below the axis labels
     var lx = rand
     val ly = plotB + 34f
     fun legende(farbe: Int, text: String, ring: Boolean = false) {

@@ -26,8 +26,8 @@ import app.tryfolio.engine.KursUmsatz.Zone
 import app.tryfolio.i18n.S
 import app.tryfolio.kursUmsatz
 
-// [0.78] Kurs und Umsatz nach Kostolany im Reiter Stimmung: je Index eine Zeile mit der Zone; ein Tipp klappt die
-// Messwerte auf. Rechnung in engine/KursUmsatz.kt. Ohne Umsatzdaten erscheint der Abschnitt nicht.
+// [0.78] Price and volume after Kostolany in the sentiment tab: one row per index with the zone; a tap expands the
+// readings. Calculation in engine/KursUmsatz.kt. Without volume data the section does not appear.
 @Composable
 internal fun KursUmsatzInhalt(state: AppState) {
     val liste by produceState<List<Pair<String, KursUmsatz.Ergebnis>>>(emptyList()) { value = runCatching { state.kursUmsatz() }.getOrNull().orEmpty() }

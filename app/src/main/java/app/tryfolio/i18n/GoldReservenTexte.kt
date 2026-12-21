@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zu den Goldreserven der Zentralbanken (ui/GoldReservenKarte.kt, engine/GoldReserven.kt). Ein Schluessel je Text,
-// Platzhalter {0}, {1} ... fuer Werte.
+// Texts on the gold reserves of central banks (ui/GoldReservenKarte.kt, engine/GoldReserven.kt). One key per text,
+// placeholders {0}, {1} ... for values.
 internal object GoldReservenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

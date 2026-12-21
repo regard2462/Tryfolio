@@ -1,26 +1,26 @@
 package app.tryfolio.engine
 
-// Ertragswert ohne Wachstum (0.78): was die Firma wert ist, wenn sie ihren heutigen Gewinn dauerhaft haelt und nicht
-// mehr waechst. Rechnung in der Berichtswaehrung:
-//   nachhaltiger Gewinn = mittlere EBIT-Marge der letzten bis zu fuenf Geschaeftsjahre × Umsatz des letzten Jahres
-//                         × (1 − mittlerer Steuersatz dieser Jahre)
-//   Ertragswert = nachhaltiger Gewinn ÷ Kapitalkosten + Kasse − Finanzschulden, geteilt durch die Aktien im Umlauf
-// Kapitalkosten: [RM-4] der WACC der Bewertungsmodelle (Zins, Beta, Laenderpraemie, Kapitalstruktur), nur als Rueckfall 8 %
-// wie die Renditeerwartung der Bewertung (Bewertungsblick.RENDITE). Die mittlere Marge glaettet
-// gute und schlechte Jahre. Liegt der Ertragswert ueber dem Buchwert, traegt die Firma einen Wettbewerbsvorteil;
-// liegt der Kurs ueber dem Ertragswert, bezahlt der Kaeufer Wachstum. Banken und Versicherer sind ausgenommen (ihr
-// EBIT sagt wenig). Fehlt eine Angabe, gibt es kein Ergebnis. Reine Rechnung.
+// Earnings power value without growth (0.78): what the company is worth if it keeps its current earnings permanently and no
+// longer grows. Computation in the reporting currency:
+//   sustainable earnings = mean EBIT margin of the last up to five fiscal years × revenue of the last year
+//                         × (1 − mean tax rate of these years)
+//   earnings power value = sustainable earnings ÷ cost of capital + cash − financial debt, divided by the shares outstanding
+// Cost of capital: [RM-4] the WACC of the valuation models (rate, beta, country premium, capital structure), only as a fallback 8 %
+// like the return expectation of the valuation (Bewertungsblick.RENDITE). The mean margin smooths
+// good and bad years. If the earnings power value is above the book value, the company carries a competitive advantage;
+// if the price is above the earnings power value, the buyer pays for growth. Banks and insurers are excluded (their
+// EBIT says little). If an input is missing, there is no result. Pure computation.
 object Ertragswert {
 
     const val KAPITALKOSTEN = Bewertungsblick.RENDITE
     const val MAX_JAHRE = 5
     const val MIN_JAHRE = 3
 
-    // jeAktie und gewinn in der Berichtswaehrung; marge in Prozent, steuersatz als Anteil.
-    // kapitalkosten in Prozent: die der Rechnung
+    // jeAktie and gewinn in the reporting currency; marge in percent, steuersatz as a fraction.
+    // kapitalkosten in percent: that of the computation
     data class Ergebnis(val jeAktie: Double, val gewinn: Double, val marge: Double, val steuersatz: Double, val jahre: Int, val kapitalkosten: Double = KAPITALKOSTEN)
 
-    // kasse: null ohne Angabe (dann kein Ergebnis); schulden: null heisst keine Finanzschulden gemeldet.
+    // kasse: null if not stated (then no result); schulden: null means no financial debt reported.
     fun berechne(jahre: List<Qualitaet.Jahr>, kasse: Double?, schulden: Double?, aktien: Double?, kapitalkosten: Double = KAPITALKOSTEN): Ergebnis? {
         val kk = kapitalkosten.takeIf { it.isFinite() && it > 0.0 } ?: KAPITALKOSTEN
         val a = aktien?.takeIf { it > 0 && it.isFinite() } ?: return null
@@ -43,10 +43,10 @@ object Ertragswert {
         return Ergebnis(je, gewinn, marge * 100.0, satz, margen.size, kk)
     }
 
-    // Kurs gegen den Ertragswert in Prozent (positiv: Kurs liegt darueber); null bei nicht positivem Ertragswert.
+    // Price against the earnings power value in percent (positive: price is above); null for a non-positive earnings power value.
     fun abstand(kurs: Double, wert: Double): Double? = if (kurs > 0 && wert > 0) (kurs / wert - 1.0) * 100.0 else null
 
-    // Buchwert je Aktie aus dem letzten Abschluss: Bilanzsumme minus Verbindlichkeiten, durch die Aktien im Umlauf.
+    // Book value per share from the last financial statements: total assets minus liabilities, divided by the shares outstanding.
     fun buchwertJeAktie(jahre: List<Qualitaet.Jahr>, aktien: Double?): Double? {
         val j = jahre.maxByOrNull { it.ende } ?: return null
         val a = aktien?.takeIf { it > 0 && it.isFinite() } ?: return null
@@ -55,8 +55,8 @@ object Ertragswert {
         return ((summe - schulden) / a).takeIf { it.isFinite() }
     }
 
-    // Ampel der Zeile (Anzeige der App): gruen, wenn der Kurs hoechstens beim Ertragswert liegt, sonst gelb; rot ohne
-    // positiven Ertragswert.
+    // Traffic light of the row (the app's display): green if the price is at most at the earnings power value, otherwise yellow; red without
+    // a positive earnings power value.
     fun ampel(kurs: Double, wert: Double): Bewertungsblick.Ampel = when {
         wert <= 0 -> Bewertungsblick.Ampel.ROT
         kurs <= wert -> Bewertungsblick.Ampel.GRUEN

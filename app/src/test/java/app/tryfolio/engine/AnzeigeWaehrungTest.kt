@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Anzeige in US-Dollar: Kurse, Werte und Buchungsbetraege umgerechnet; nur Freibetraege bleiben fest in Euro.
+// Display in US dollars: prices, values and booking amounts converted; only allowances stay fixed in euros.
 class AnzeigeWaehrungTest {
 
     @After
@@ -40,17 +40,17 @@ class AnzeigeWaehrungTest {
         assertEquals("−5,50 $", Fmt.money(-5.0))
         assertEquals("0,5500 $", Fmt.price(0.5))
         assertEquals("55,0 Tsd. $", Fmt.compactMoney(50_000.0))
-        // Euro-Betraege der Buchung folgen der Anzeigewaehrung (seit 0.81)
+        // Euro amounts of the booking follow the display currency (since 0.81)
         assertEquals("1.358,02 $", Fmt.euro(1234.56))
         assertEquals("+11,00 $", Fmt.signedEuro(10.0))
         assertEquals("11,00 $", Fmt.priceEuro(10.0))
         assertEquals("55,0 Tsd. $", Fmt.compactEuro(50_000.0))
-        // Fest in Euro bleibt nur, was fachlich in Euro gilt (Freibetrag)
+        // Only what applies in euros by its nature stays fixed in euros (allowance)
         assertEquals("1.234,56 €", Fmt.euroFest(1234.56))
         assertEquals("+10,00 €", Fmt.signedEuroFest(10.0))
         assertEquals("10,00 €", Fmt.priceEuroFest(10.0))
         assertEquals("50,0 Tsd. €", Fmt.compactEuroFest(50_000.0))
-        // Kurse mit eigener Waehrung (Heimatboerse, Kennzahlen) bleiben, wie sie sind
+        // Prices with their own currency (home exchange, metrics) stay as they are
         assertEquals("200,00 $", Fmt.price(200.0, "$"))
         assertEquals("3,10 CHF", Fmt.price(3.1, "CHF"))
     }

@@ -38,11 +38,11 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.ohneAbbruch
 
-// [Engpaesse] Ebene „Engpaesse“ des Globus: Liste der Engpaesse und Blatt zu einem Engpass.
+// [chokepoints] „Engpaesse“ (chokepoints) layer of the globe: list of chokepoints and sheet for a chokepoint.
 
 private fun tagText(tag: Int): String = Fmt.date(tag * 86_400_000L + 43_200_000L)
 
-// Veraenderung in Prozent; Rueckgang ab der Stoerungsschwelle in der Verlustfarbe
+// Change in percent; a decline from the disruption threshold in the loss color
 @Composable
 private fun abwFarbe(abw: Double?): Color? {
     val signal = LocalSignal.current
@@ -54,7 +54,7 @@ private fun abwFarbe(abw: Double?): Color? {
     }
 }
 
-// Die Engpaesse nach Veraenderung der Durchfahrten, staerkster Rueckgang zuerst. Acht stehen oben, „Alle n“ zeigt alle.
+// The chokepoints by change in transits, strongest decline first. Eight are at the top, „Alle n“ (all n) shows all.
 @Composable
 internal fun EngpassListe(u: Engpaesse.Uebersicht?, onOeffnen: (String) -> Unit) {
     if (u == null) {
@@ -90,7 +90,7 @@ internal fun EngpassBlatt(state: AppState, id: String, u: Engpaesse.Uebersicht?,
     var daten by remember(id) { mutableStateOf<BlattDaten?>(null) }
     var info by remember(id) { mutableStateOf<Pair<String, String>?>(null) }
     var artikel by remember(id) { mutableStateOf<MarketApi.NewsItem?>(null) }
-    // Gibt der Nutzer die Zustimmung zu Google News, laden die Schlagzeilen gleich nach
+    // If the user consents to Google News, the headlines load right after
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsState()
     val quelleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { ausWahl.size }
     LaunchedEffect(id, quelleAus) {
@@ -113,7 +113,7 @@ internal fun EngpassBlatt(state: AppState, id: String, u: Engpaesse.Uebersicht?,
         val liste = rememberLazyListState()
         val reihe = remember(tage) { tage?.let { Engpaesse.glatt(it) }.orEmpty() }
         RollstandHalten(liste)
-        // [R25] Jeder Abschnitt ist ein eigener Eintrag mit key und contentType; der Stand liegt im LazyListState
+        // [R25] Every section is its own entry with key and contentType; the state is in the LazyListState
         LazyColumn(Modifier.fillMaxWidth(), state = liste, contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "kopf", contentType = "kopf") {
                 Column(Modifier.fillMaxWidth()) {
@@ -181,13 +181,13 @@ internal fun EngpassBlatt(state: AppState, id: String, u: Engpaesse.Uebersicht?,
     artikel?.let { NewsSheet(it, onDismiss = { artikel = null }) }
 }
 
-// „123 (Vorjahr 150, −18 %)“ ohne Umbruch innerhalb des Wertes
+// „123 (Vorjahr 150, −18 %)“ without a break within the value
 private fun zeile(jetzt: Double, vorjahr: Double?): String {
     val v = vorjahr?.takeIf { it > 0.0 } ?: return Fmt.num(jetzt, 0)
     return Fmt.num(jetzt, 0) + " (" + Fmt.signedPct((jetzt / v - 1.0) * 100.0, 0) + ")"
 }
 
-// Linie des Sieben-Tage-Schnitts ueber ein Jahr, von null an; gestrichelt der Schnitt desselben Zeitraums im Vorjahr
+// Line of the seven-day average over a year, from zero; dashed the average of the same period in the previous year
 @Composable
 private fun Verlaufsbild(reihe: List<Pair<Int, Double>>, vorjahr: Double?, modifier: Modifier) {
     val farbe = MaterialTheme.colorScheme.onSurface

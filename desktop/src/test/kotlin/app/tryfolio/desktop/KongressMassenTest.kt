@@ -6,8 +6,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-// Haertetest von Hand: alle Meldungen eines Ordners lesen (-Dkongress.ordner=<pfad>). Schreibt je Meldung die Zahl
-// der Geschaefte und die Geschaefte selbst nach build/kongress-massen.tsv; ohne Ordner wird nichts getan.
+// Manual stress test: read all filings of a folder (-Dkongress.ordner=<path>). Writes per filing the number
+// of trades and the trades themselves to build/kongress-massen.tsv; without a folder nothing is done.
 class KongressMassenTest {
     @Test
     fun alleMeldungen() {

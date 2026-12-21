@@ -44,7 +44,7 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Rss
 import kotlinx.coroutines.launch
 
-// Zeile mit Haekchen zum An- und Abwaehlen einer Quelle (5.96): Titel und Hinweis untereinander, die ganze Zeile schaltet.
+// Row with a checkmark to select and deselect a source (5.96): title and note below each other, the whole row toggles.
 @Composable
 internal fun HakenZeile(titel: String, hint: String?, an: Boolean, onChange: (Boolean) -> Unit) {
     Row(
@@ -61,8 +61,8 @@ internal fun HakenZeile(titel: String, hint: String?, an: Boolean, onChange: (Bo
     }
 }
 
-// Eigenen Feed anlegen oder bearbeiten (5.96): Name, gewaehlte Quellen der App und eigene RSS-Zugaenge. Eine feste
-// Adresse der App wird als gewaehlte Quelle uebernommen, ein eigener Zugang erst nach erfolgreichem Abruf.
+// Create or edit your own feed (5.96): name, chosen app sources and own RSS feeds. A fixed
+// app address is taken over as a chosen source, an own feed only after a successful fetch.
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeichert: (String) -> Unit, onDismiss: () -> Unit, alsBlatt: Boolean = true) {
@@ -72,7 +72,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
     val feeds = remember(settings.newsFeedKategorien) { state.newsFeeds(settings) }
     val scope = rememberCoroutineScope()
 
-    // Zustand des Blatts: Name, gewaehlte Quellen, Zugaenge, Melden-Flag und die Pruefung einer Adresse.
+    // State of the sheet: name, chosen sources, feeds, notify flag and the check of an address.
     var name by remember(feed?.kennung) { mutableStateOf(feed?.name ?: "") }
     val gewaehlt = remember(feed?.kennung) { mutableStateListOf<String>().apply { feed?.quellen?.let { addAll(it) } } }
     val zugaenge = remember(feed?.kennung) { mutableStateListOf<EigenerFeed.Zugang>().apply { feed?.zugaenge?.let { addAll(it) } } }
@@ -84,14 +84,14 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
     var umbenennen by remember(feed?.kennung) { mutableStateOf<EigenerFeed.Zugang?>(null) }
     var neuerName by remember(feed?.kennung) { mutableStateOf("") }
 
-    // Quellen der App zur Auswahl; ausgeschaltete gewaehlte Quellen kommen aus dem festen Bestand dazu.
+    // App sources to choose from; switched-off chosen sources are added from the fixed stock.
     val app = quellen.filterNot { EigenerFeed.istZugang(it) }
     val appSchluessel = app.mapTo(HashSet()) { it.schluessel }
     val gruppen = (app + gewaehlt.filter { it !in appSchluessel }
         .mapNotNull { s -> Rss.eingebaut(deutsch).firstOrNull { it.schluessel == s } })
         .groupBy { it.anbieter }
 
-    // Eingabe pruefen: feste Quelle der App uebernehmen oder eigenen Zugang nach Abruf hinzufuegen.
+    // Check input: take over a fixed app source or add an own feed after fetching.
     fun pruefen() {
         val a = EigenerFeed.adresse(eingabe)
         val fehler = a.fehler
@@ -100,7 +100,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
             return
         }
         val adr = a.adresse ?: return
-        // Ausgeblendete Quellen anderer Sprachen zaehlen nicht als feste Quelle: die Adresse wird ein eigener Zugang
+        // Hidden sources of other languages do not count as fixed sources: the address becomes an own feed
         val fest = EigenerFeed.eingebautZu(adr, Rss.nurEnglisch(Rss.eingebaut(deutsch), settings.nurEnglischeQuellen) + app)
         if (fest != null) {
             if (fest.schluessel !in gewaehlt) gewaehlt.add(fest.schluessel)
@@ -118,7 +118,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
                     !p.erreichbar -> meldung = S.feedNichtErreichbar to true
                     !p.feed -> meldung = (if (EigenerFeed.abgewiesen(p.status)) Nachrichten0812Texte.t("feed.abgewiesen") else S.feedKeinFeed) to true
                     else -> {
-                        // Fand die App den Feed erst auf der Seite, gilt dessen Adresse (nochmals geprueft, nicht doppelt)
+                        // If the app only found the feed on the page, its address applies (checked again, not twice)
                         val gefunden = p.adresse?.let { EigenerFeed.adresse(it).adresse }
                         val ziel = gefunden ?: adr
                         val titel = p.titel.ifBlank { Rss.domain(ziel) }
@@ -174,7 +174,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Text(z.titel.ifBlank { Rss.domain(z.adresse) }, style = MaterialTheme.typography.titleSmall)
                     Text(z.adresse, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    // Passen beide Knoepfe nicht nebeneinander (grosse Schrift), steht der zweite darunter statt umzubrechen
+                    // If both buttons do not fit side by side (large type), the second goes below instead of wrapping
                     androidx.compose.foundation.layout.FlowRow(verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
                         TextButton(onClick = { umbenennen = z; neuerName = z.titel.ifBlank { Rss.domain(z.adresse) } }) { Text(S.feedUmbenennen) }
                         TextButton(onClick = { zugaenge.remove(z) }) { Text(S.newsRemove, color = MaterialTheme.colorScheme.error) }
@@ -220,7 +220,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
             }
         }
     }
-    // Zugang umbenennen: der neue Name gilt mit dem Speichern des Feeds.
+    // Rename a feed source: the new name applies when the feed is saved.
     umbenennen?.let { z ->
         AlertDialog(
             onDismissRequest = { umbenennen = null },
@@ -246,7 +246,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
             dismissButton = { TextButton(onClick = { umbenennen = null }) { Text(S.cancel) } },
         )
     }
-    // Loeschen erst nach Bestaetigung.
+    // Delete only after confirmation.
     if (loeschenFrage && feed != null) {
         AlertDialog(
             onDismissRequest = { loeschenFrage = false },
@@ -264,7 +264,7 @@ internal fun NewsFeedBlatt(state: AppState, feed: EigenerFeed.Feed?, onGespeiche
     }
 }
 
-// Huelle des Feed-Blatts: das Blatt selbst oder, fuer die Bildtests, seine Form ohne eigenes Fenster.
+// Wrapper of the feed sheet: the sheet itself or, for the image tests, its form without its own window.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FeedBlattHuelle(alsBlatt: Boolean, onDismiss: () -> Unit, inhalt: @Composable ColumnScope.() -> Unit) {
@@ -281,7 +281,7 @@ private fun FeedBlattHuelle(alsBlatt: Boolean, onDismiss: () -> Unit, inhalt: @C
     }
 }
 
-// Kopf eines eigenen Feed-Reiters (5.96): Quellennamen, ausgeschaltete in der Warnfarbe und der Stift zum Bearbeiten.
+// Header of an own feed tab (5.96): source names, switched-off ones in the warning colour and the pencil to edit.
 @Composable
 internal fun FeedKopf(feed: EigenerFeed.Feed, quellen: List<Rss.Quelle>, deutsch: Boolean, onBearbeiten: () -> Unit) {
     val (namen, fehlendNamen) = remember(feed, quellen) {

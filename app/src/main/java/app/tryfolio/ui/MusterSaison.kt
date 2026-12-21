@@ -6,8 +6,8 @@ import androidx.compose.runtime.Composable
 import app.tryfolio.engine.Kursmuster
 import app.tryfolio.i18n.S
 
-// Saisonmuster eines Index: mittlere Rendite je Kalendermonat und wie oft der Monat im Plus endete, der laufende Monat
-// hervorgehoben (Zeile im Abschnitt „Muster der Vergangenheit“, ui/MusterVergangenheit.kt)
+// Seasonal pattern of an index: mean return per calendar month and how often the month ended positive, the current month
+// highlighted (row in the „Muster der Vergangenheit“ section, ui/MusterVergangenheit.kt)
 @Composable
 internal fun SaisonZeile(x: Kursmuster.Index, monat: Int, auf: Boolean, onClick: () -> Unit) {
     val w = x.monate.getOrNull(monat - 1) ?: return

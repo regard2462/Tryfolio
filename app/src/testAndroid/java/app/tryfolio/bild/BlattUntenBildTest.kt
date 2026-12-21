@@ -27,11 +27,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Karte (Blatt) mit langer Liste und simulierter Navigationsleiste von 48 dp (Dauerregel: Karten reichen bis an den unteren
- * Bildschirmrand, ohne Streifen, die letzte Zeile steht ganz ueber der Leiste). Das echte Blatt ist ein eigenes Fenster
- * und laesst sich hier nicht zeichnen. BlattBildRahmen ist seine Form (Rahmen, Griff, Innenabstaende) und wird vom echten
- * Blatt und vom Bild unter einer aus ihm geoeffneten Seite benutzt.
- * Bild 1 ganz oben, Bild 2 ganz unten gerollt.
+ * Card (sheet) with a long list and a simulated navigation bar of 48 dp (standing rule: cards reach the bottom
+ * edge of the screen, without a strip, the last row is entirely above the bar). The real sheet is a window of its own
+ * and cannot be drawn here. BlattBildRahmen is its shape (frame, handle, insets) and is used by the real
+ * sheet and by the image under a page opened from it.
+ * Image 1 at the very top, image 2 scrolled to the very bottom.
  */
 class BlattUntenBildTest : BildTestBasis() {
 
@@ -74,7 +74,7 @@ class BlattUntenBildTest : BildTestBasis() {
         )
     }
 
-    // Letzte Zeile steht ganz ueber der Leiste, die Liste reicht bis an den unteren Rand und der Hintergrund des Blatts bis ganz unten
+    // Last row is entirely above the bar, the list reaches the bottom edge and the sheet's background goes all the way down
     @Test
     fun letzteZeileUeberDerLeisteUndHintergrundBisUnten() {
         pruefen(
@@ -90,7 +90,7 @@ class BlattUntenBildTest : BildTestBasis() {
                 val leiste = navigation.value * dichte
                 assertTrue("Rollbereich reicht bis an den unteren Rand (${v.dateiTeil}): ${liste.bottom} gegen ${schirm.bottom}", liste.bottom >= schirm.bottom - 1f)
                 assertTrue("Letzte Zeile steht ueber der Leiste (${v.dateiTeil}): ${letzte.bottom} gegen ${schirm.bottom - leiste}", letzte.bottom <= schirm.bottom - leiste + 0.5f)
-                // Hintergrund bis ganz unten: Pixel in der letzten Bildzeile hat die Farbe des Blatts (nicht die abgedunkelte Seite dahinter)
+                // Background all the way down: a pixel in the last image row has the sheet's colour (not the dimmed page behind it)
                 val (px, breite, h) = knotenPixel()
                 val unten = px[(h - 1) * breite + breite / 2]
                 val mitte = px[(h - (leiste.toInt() / 2)) * breite + 4]

@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Tipp auf „6 neue Schlagzeilen“: das Ziel traegt alle Schlagzeilen der Mitteilung, die Seite zeigt genau diese.
+// Tap on „6 neue Schlagzeilen“ (6 new headlines): the target carries all headlines of the notification, the page shows exactly these.
 class Fassung082SammelMitteilungTest {
     private val ids = (1..6).map { "https://beispiel.test/artikel/$it" }
 

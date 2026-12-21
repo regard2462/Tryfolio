@@ -1,8 +1,8 @@
 package app.tryfolio.engine
 
-// Gruppen der Seite Datenquellen (Profil): jede Quelle der Rangfolge und jeder Dienst mit eigenem Zugang steht in genau einer
-// Gruppe. Quellen ohne Eintrag in der Liste landen in WEITERE; ein Test prueft, dass keine Quelle dort still ankommt.
-// Reine Zuordnung, ohne Netz.
+// Groups of the Datenquellen page (profile): each source of the ranking and each service with its own access is in exactly one
+// group. Sources without an entry in the list end up in WEITERE; a test checks that no source arrives there silently.
+// Pure assignment, without network.
 object QuellenGruppen {
 
     enum class Gruppe { KURSE, FUNDAMENTAL, NEWS, INSIDER, STIMMUNG, LOGOS, GERAET, WEITERE }
@@ -25,8 +25,8 @@ object QuellenGruppen {
 
     fun bekannt(schluessel: String): Boolean = schluessel in ZUORDNUNG
 
-    // Dienste mit eigenem Zugang (Schluessel, Adresse, Anmeldung), die nicht in der Rangfolge stehen. Eingetragen wird auf der
-    // Seite Zugaenge; hier stehen Name, Zweck und ob ein Eintrag da ist.
+    // Services with their own access (key, address, login) that are not in the ranking. Entries are made on the
+    // Zugaenge page; here are name, purpose and whether an entry exists.
     data class Dienst(val id: String, val gruppe: Gruppe)
 
     val DIENSTE: List<Dienst> = listOf(

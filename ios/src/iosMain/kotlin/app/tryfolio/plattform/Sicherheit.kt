@@ -44,12 +44,12 @@ import platform.Security.kSecRandomDefault
 import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 
-// Auf iOS ohne Verschluesselung der App-Sperre (AES-256-GCM, PBKDF2); die App zeigt den Hinweis, dass die Sperre
-// nur in den Apps fuer Android und Desktop geht. Nicht geprueftes AES-GCM soll keine Depots unlesbar machen.
+// On iOS without encryption of the app lock (AES-256-GCM, PBKDF2); the app shows the note that the lock
+// only works in the apps for Android and desktop. Untested AES-GCM shall not make any portfolios unreadable.
 object Krypto {
     val verfuegbar: Boolean = false
 
-    // Zufall aus dem Zufallsgenerator des Systems.
+    // Randomness from the system's random number generator.
     fun zufall(n: Int): ByteArray = ByteArray(n).also { b ->
         if (n > 0) b.usePinned { check(SecRandomCopyBytes(kSecRandomDefault, n.toULong(), it.addressOf(0)) == 0) { "no random" } }
     }
@@ -61,10 +61,10 @@ object Krypto {
     fun entschluesseln(schluessel: ByteArray, daten: ByteArray): ByteArray? = null
 }
 
-// [Sicherheit 0.71] Geheimnisse liegen im Schluesselbund (Keychain) von iOS: verschluesselt vom System, nur bei
-// entsperrtem Geraet lesbar, ohne Uebergabe an iCloud oder andere Geraete (ThisDeviceOnly) und nicht in Sicherungen
-// des Ordners. Gleiche Aufrufe wie der Tresor auf Android und Desktop. Jeder Zugriff ist gekapselt: Ein Laufzeitfehler
-// oder ein Statuscode ausser "nicht gefunden" ergibt TresorLesen.Fehler, und die Einstellungen behalten ihren Klartext.
+// [Security 0.71] Secrets are in the iOS keychain: encrypted by the system, readable only with the
+// device unlocked, not handed over to iCloud or other devices (ThisDeviceOnly) and not in backups
+// of the folder. Same calls as the vault on Android and desktop. Every access is wrapped: a runtime error
+// or a status code other than "not found" yields TresorLesen.Fehler, and the settings keep their plaintext.
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 object Tresor {
     val verfuegbar: Boolean = true
@@ -73,7 +73,7 @@ object Tresor {
 
     private const val DIENST = "app.tryfolio.tresor"
 
-    // Woerterbuch fuer eine Schluesselbund-Abfrage; alle selbst erzeugten Objekte werden mit schliessen() freigegeben.
+    // Dictionary for a keychain query; all objects created ourselves are released with schliessen().
     private class Frage(name: String) {
         val dict: CFMutableDictionaryRef? = CFDictionaryCreateMutable(null, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
 
@@ -83,10 +83,10 @@ object Tresor {
             text(kSecAttrAccount, name)
         }
 
-        // Konstanten aus Security.framework und CoreFoundation gehoeren dem System
+        // Constants from Security.framework and CoreFoundation belong to the system
         fun setze(schluessel: CFTypeRef?, wert: CFTypeRef?) = CFDictionaryAddValue(dict, schluessel, wert)
 
-        // Das Woerterbuch haelt eine eigene Referenz; unsere wird sofort wieder abgegeben.
+        // The dictionary holds its own reference; ours is given up again immediately.
         private fun eigen(schluessel: CFTypeRef?, objekt: Any?) {
             val ref = CFBridgingRetain(objekt)
             try {
@@ -123,7 +123,7 @@ object Tresor {
                 val status = SecItemCopyMatching(frage.dict, ergebnis.ptr)
                 when (status) {
                     errSecSuccess -> {
-                        // Copy-Regel: Das Ergebnis gehoert uns und wird hier an Kotlin uebergeben und freigegeben
+                        // Copy rule: the result belongs to us and is handed over to Kotlin and released here
                         val daten = CFBridgingRelease(ergebnis.value) as? NSData
                         val text = daten?.let { NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString() }
                         if (text != null) TresorLesen.Wert(text) else TresorLesen.Fehler
@@ -135,7 +135,7 @@ object Tresor {
         }
     }.getOrDefault(TresorLesen.Fehler)
 
-    // null loescht den Eintrag. Wirft, wenn es nicht gelingt.
+    // null deletes the entry. Throws if it does not succeed.
     @Synchronized
     fun schreiben(name: String, wert: String?) {
         if (wert == null) {

@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Lernseiten „Wirkt das?“, IPO-Statistik und neue Finder-Vorlagen mit CSV [0.76]; erfundene Werte, ohne Netz.
+// Learning pages „Wirkt das?“ (does it work?), IPO statistics and new finder presets with CSV [0.76]; invented values, offline.
 class Fassung078LernseitenIpoVorlagenTest {
 
     private val TAG = 86_400_000L
@@ -19,7 +19,7 @@ class Fassung078LernseitenIpoVorlagenTest {
         return kandidaten.first { it.exists() }.readText()
     }
 
-    // ------------------------------------------------------------ Insider-Cluster und IPO (gebuendelte Dateien)
+    // ------------------------------------------------------------ Insider cluster and IPO (bundled files)
 
     @Test
     fun clusterDateiLesbar() {
@@ -29,7 +29,7 @@ class Fassung078LernseitenIpoVorlagenTest {
         assertEquals(60, c.halten)
         assertTrue(c.ausgewertet > 100)
         assertEquals(c.ausgewertet, c.jahre.sumOf { it.n })
-        // Die Kurve beginnt bei null und endet bei der Rendite nach der Haltedauer
+        // The curve starts at zero and ends at the return after the holding period
         assertEquals(0.0, c.kurve.first()[1], 1e-9)
         assertEquals(c.halten.toDouble(), c.kurve.last()[0], 1e-9)
         assertEquals(c.rendite, c.kurve.last()[1], 1e-3)
@@ -51,12 +51,12 @@ class Fassung078LernseitenIpoVorlagenTest {
         val g = WirktDas.ipoGesamt(i)
         assertEquals(1980, g.von)
         assertEquals(2025, g.bis)
-        // Ritter nennt fuer 1980 bis 2025 9.343 Boersengaenge
+        // Ritter states 9,343 IPOs for 1980 to 2025
         assertEquals(9343, g.n)
-        // Mittel der ersten Tage rund 19 %, Anteil mit Verlust am ersten Tag rund 16,5 %
+        // Mean of the first days about 19 %, share with a loss on the first day about 16.5 %
         assertEquals(19.0, g.t1, 0.6)
         assertEquals(16.5, g.neg, 0.6)
-        // 1999: 476 Boersengaenge, 71,2 % am ersten Tag
+        // 1999: 476 IPOs, 71.2 % on the first day
         val j99 = i.jahre.first { it.j == 1999 }
         assertEquals(476, j99.n)
         assertEquals(71.2, j99.t1, 1e-9)
@@ -78,7 +78,7 @@ class Fassung078LernseitenIpoVorlagenTest {
         assertEquals(0.5, g.m3Anteil!!, 1e-9)
     }
 
-    // ------------------------------------------------------------ Stillhalter-Protokoll
+    // ------------------------------------------------------------ Option writer log
 
     private fun kontrakt(strike: Double, geld: Double, verfallS: Long, iv: Double = 0.4) =
         Optionsanalyse.Kontrakt(false, strike, verfallS, geld, geld, geld + 0.05, 10, 100, iv)
@@ -87,7 +87,7 @@ class Fassung078LernseitenIpoVorlagenTest {
     fun besterPutNachJahresrendite() {
         val jetzt = JETZT
         val verfall = jetzt / 1000 + 30 * 86_400L
-        // Kurs 100: der Put bei 90 bringt 1,0 (1,11 %), der bei 95 bringt 2,0 (2,1 %)
+        // Price 100: the put at 90 yields 1.0 (1.11 %), the one at 95 yields 2.0 (2.1 %)
         val p = WirktDas.besterPut("AAA", 100.0, listOf(kontrakt(90.0, 1.0, verfall), kontrakt(95.0, 2.0, verfall)), jetzt)!!
         assertEquals(95.0, p.strike, 1e-9)
         assertEquals(2.0, p.praemie, 1e-9)
@@ -101,7 +101,7 @@ class Fassung078LernseitenIpoVorlagenTest {
         val aufnahme = JETZT
         val verfall = aufnahme / 1000 + 30 * 86_400L
         fun put(s: String, strike: Double, praemie: Double, schluss: Double?) = WirktDas.Put(s, aufnahme, verfall, strike, praemie, strike * 1.05, praemie / strike * 365 / 30, schluss)
-        // A verfaellt wertlos, B wird bei 80 ausgeuebt (Verlust 20 minus 2 Praemie), C offen
+        // A expires worthless, B is exercised at 80 (loss 20 minus 2 premium), C open
         val liste = listOf(put("A", 100.0, 2.0, 110.0), put("B", 100.0, 2.0, 80.0), put("C", 100.0, 2.0, null))
         assertEquals(0.02, liste[0].realisiert!!, 1e-9)
         assertEquals(-0.18, liste[1].realisiert!!, 1e-9)
@@ -114,7 +114,7 @@ class Fassung078LernseitenIpoVorlagenTest {
         assertEquals((0.02 - 0.18) / 2, b.realisiert!!, 1e-9)
         assertEquals(0.5, b.verlustAnteil!!, 1e-9)
         assertEquals(-0.18, b.schlechtester!!, 1e-9)
-        // aufs Jahr: 30 Tage
+        // per year: 30 days
         assertEquals(0.02 * 365 / 30, b.nominalJahr!!, 1e-9)
         assertEquals((0.02 - 0.18) / 2 * 365 / 30, b.realisiertJahr!!, 1e-9)
         assertNull(WirktDas.bilanz(listOf(liste[2])).realisiertJahr)
@@ -137,7 +137,7 @@ class Fassung078LernseitenIpoVorlagenTest {
         val kandidaten = listOf(p("A", 0.9), p("B", 0.8), p("C", 0.7), p("D", 0.6), p("E", 0.5), p("F", 0.4), p("G", 0.3), p("A", 0.2, strike = 95.0))
         val neu = WirktDas.auswaehlen(kandidaten, vorhanden)
         assertEquals(listOf("B", "C", "D", "E", "F"), neu.map { it.s })
-        // anderer Basispreis derselben Aktie ist ein neuer Eintrag
+        // another strike of the same stock is a new entry
         assertTrue(WirktDas.auswaehlen(listOf(p("A", 0.2, strike = 95.0)), vorhanden).isNotEmpty())
     }
 
@@ -154,7 +154,7 @@ class Fassung078LernseitenIpoVorlagenTest {
         assertTrue(WirktDas.neuAufnehmen(l, JETZT + 21 * 3_600_000L))
     }
 
-    // ------------------------------------------------------------ Kongress kopieren
+    // ------------------------------------------------------------ Copying Congress
 
     @Test
     fun kongressAbstandInPunkten() {
@@ -164,7 +164,7 @@ class Fassung078LernseitenIpoVorlagenTest {
         assertNull(WirktDas.kongressAbstand(s(0.1, null)))
     }
 
-    // ------------------------------------------------------------ Finder-Vorlagen
+    // ------------------------------------------------------------ Finder presets
 
     @Test
     fun neueVorlagenVollstaendig() {
@@ -207,10 +207,10 @@ class Fassung078LernseitenIpoVorlagenTest {
         assertEquals(FinderVorlagen.Pruefung.JA, FinderVorlagen.pruefen(d, netto.grenzen))
         assertEquals(FinderVorlagen.Pruefung.JA, FinderVorlagen.pruefen(d, fcf.grenzen))
         assertEquals(FinderVorlagen.Pruefung.JA, FinderVorlagen.pruefen(d, rueck.grenzen))
-        // Ohne Rueckkauf trotz geladenem Profil: nicht erfuellt; Schulden ueber der Kasse: keine Nettokasse
+        // Without a buyback despite a loaded profile: not met; debt above cash: no net cash
         assertEquals(FinderVorlagen.Pruefung.NEIN, FinderVorlagen.pruefen(d.copy(werte = emptyMap()), rueck.grenzen))
         assertEquals(FinderVorlagen.Pruefung.NEIN, FinderVorlagen.pruefen(d.copy(schulden = 900e6), netto.grenzen))
-        // Ohne Boersenwert keine Rendite
+        // Without market value no return
         assertNull(FinderVorlagen.wert(d.copy(boersenwert = null), Feld.FCF_RENDITE))
     }
 
@@ -222,10 +222,10 @@ class Fassung078LernseitenIpoVorlagenTest {
             val l = listOfNotNull(laufend?.let { teil("trailingRepurchaseOfCapitalStock", "2026-06-30", it.toDouble()) }, jahr?.let { teil("annualRepurchaseOfCapitalStock", "2025-09-30", it.toDouble()) })
             return """{"timeseries":{"result":[${l.joinToString(",")}]}}"""
         }
-        // Auszahlungen stehen negativ; der Wert der letzten zwoelf Monate geht vor
+        // Payouts are negative; the value of the last twelve months takes precedence
         assertEquals(95.0, FinderVorlagen.rueckkaufLesen(antwort("-95", "-90"))!!, 1e-9)
         assertEquals(90.0, FinderVorlagen.rueckkaufLesen(antwort(null, "-90"))!!, 1e-9)
-        // Ausgabe neuer Aktien (positiv) ist kein Rueckkauf
+        // Issuing new shares (positive) is not a buyback
         assertNull(FinderVorlagen.rueckkaufLesen(antwort("5", null)))
         assertNull(FinderVorlagen.rueckkaufLesen("""{"timeseries":{"result":[]}}"""))
         assertNull(FinderVorlagen.rueckkaufLesen("kaputt"))
@@ -238,14 +238,14 @@ class Fassung078LernseitenIpoVorlagenTest {
         fun e(d: Aktienfinder.Daten, g: Double) = Aktienfinder.Ergebnis(d, g, emptyMap(), Aktienfinder.Einordnung.FAIR, emptyList(), 1.0, emptyMap())
         val grenzen = listOf(FinderVorlagen.Grenze(Feld.BOERSENWERT, 1e9), FinderVorlagen.Grenze(Feld.RSI, max = 30.0))
         val felder = FinderExport.felder(grenzen)
-        // Grundfelder zuerst, Felder der Grenzen dahinter, keine doppelt
+        // Basic fields first, fields of the limits behind, none twice
         assertEquals(FinderExport.GRUNDFELDER + Feld.RSI, felder)
         val csv = FinderExport.csv(listOf(e(d1, 61.234), e(d2, 40.0)), listOf(Feld.BOERSENWERT, Feld.KGV), listOf("Symbol", "Name", "Land", "Branche", "Punkte")) { it.name }
         val zeilen = csv.trimEnd().split("\r\n")
         assertEquals("Symbol,Name,Land,Branche,Punkte,BOERSENWERT,KGV", zeilen[0])
         assertEquals("AAA,\"Alpha, \"\"Inc\"\"\",US,Software,61.23,2500000000,12.5", zeilen[1])
         assertEquals("BBB,Beta,DE,Auto,40,500000000,", zeilen[2])
-        // 0.77: deutsch mit Semikolon und Dezimalkomma, Branche mit Anzeigenamen
+        // 0.77: German with semicolon and decimal comma, industry with display names
         val de = FinderExport.csv(listOf(e(d1, 61.234)), listOf(Feld.BOERSENWERT, Feld.KGV), listOf("Symbol", "Name", "Land", "Branche", "Punkte"), deutsch = true, branche = { "Programme" }) { it.name }
         assertEquals("Symbol;Name;Land;Branche;Punkte;BOERSENWERT;KGV\r\nAAA;\"Alpha, \"\"Inc\"\"\";US;Programme;61,23;2500000000;12,5\r\n", de)
     }
@@ -257,12 +257,12 @@ class Fassung078LernseitenIpoVorlagenTest {
         val zuKlein = Aktienfinder.Daten("K", "K", "US", boersenwert = 1e8, mitDetails = true)
         fun e(d: Aktienfinder.Daten) = Aktienfinder.Ergebnis(d, 50.0, emptyMap(), Aktienfinder.Einordnung.FAIR, emptyList(), 1.0, emptyMap())
         val grenzen = listOf(FinderVorlagen.Grenze(Feld.BOERSENWERT, 1e9), FinderVorlagen.Grenze(Feld.ROE, 10.0))
-        // O wartet noch auf das Profil (ROE fehlt), S hat es geladen, aber ohne ROE: NEIN
+        // O is still waiting for the profile (ROE missing), S has loaded it, but without ROE: NO
         val l = listOf(e(sicher), e(offen), e(zuKlein))
         assertEquals(emptyList<String>(), FinderExport.treffer(l, grenzen, JETZT).map { it.symbol })
         val mit = Aktienfinder.Daten("S", "S", "US", boersenwert = 3e9, mitDetails = true, eigenkapitalRendite = 15.0)
         assertEquals(listOf("S"), FinderExport.treffer(listOf(e(mit), e(offen), e(zuKlein)), grenzen, JETZT).map { it.symbol })
-        // Ohne Grenzen alle
+        // Without limits all
         assertEquals(3, FinderExport.treffer(l, emptyList(), JETZT).size)
     }
 }

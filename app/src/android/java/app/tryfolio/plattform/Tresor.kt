@@ -8,28 +8,28 @@ import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
-// Geheimnisse wie gespeicherte Schluessel: AES-GCM mit einem Schluessel im Android-Keystore, der das Geraet nicht
-// verlaesst. Die Dateien liegen im privaten Ordner der App, der nicht gesichert wird (allowBackup=false).
-// Gegenstueck fuer Windows und Linux: Tresor.kt im Modul desktop.
+// Secrets such as stored keys: AES-GCM with a key in the Android Keystore that does not leave the
+// device. The files are in the app's private folder, which is not backed up (allowBackup=false).
+// Counterpart for Windows and Linux: Tresor.kt in the desktop module.
 //
-// Der Schluessel ist bewusst nicht an die Entsperrung des Geraets gebunden (kein setUnlockedDeviceRequired): Kursabrufe
-// mit API-Schluesseln laufen ueber WorkManager auch bei gesperrtem Bildschirm. Ein schon vorhandener Schluessel behaelt
-// seine Eigenschaften; scheitert dort das Lesen, meldet lesen() einen Fehler und nichts wird veraendert.
+// The key is deliberately not bound to unlocking the device (no setUnlockedDeviceRequired): price fetches
+// with API keys run via WorkManager even with a locked screen. An already existing key keeps
+// its properties; if reading fails there, lesen() reports an error and nothing is changed.
 object Tresor {
     val verfuegbar: Boolean = true
 
-    // Art des Schutzes, fuer den Hinweis in der App.
+    // Kind of protection, for the note in the app.
     const val schutz: String = "keystore"
 
     private const val ALIAS = "tryfolio_tresor"
     private val ordner: File get() = File(Plattform.kontext.filesDir, "tresor").apply { mkdirs() }
 
-    // Der Schluessel wird je Prozess einmal geladen.
+    // The key is loaded once per process.
     @Volatile
     private var schluesselCache: SecretKey? = null
 
-    // Erzeugt nur dann einen neuen Schluessel, wenn es noch keine verschluesselten Dateien gibt. Fehlt der Schluessel
-    // trotz vorhandener Dateien (etwa nach einer Systemwiederherstellung), wird ein Fehler gemeldet statt ihn zu ersetzen.
+    // Generates a new key only if there are no encrypted files yet. If the key is missing
+    // despite existing files (e.g. after a system restore), an error is reported instead of replacing it.
     @Synchronized
     private fun schluessel(): SecretKey {
         schluesselCache?.let { return it }
@@ -57,12 +57,12 @@ object Tresor {
         if (!f.exists()) return TresorLesen.Leer
         val b = SichereDatei(f).lesen()
         val g = TresorFormat.entschluesseln(schluessel(), name, b)
-        // Alter Eintrag ohne AAD: sofort mit AAD neu schreiben; scheitert das, bleibt die alte Datei lesbar
+        // Old entry without AAD: rewrite with AAD immediately; if that fails, the old file stays readable
         if (g.ohneAad) runCatching { SichereDatei(f).schreiben(TresorFormat.verschluesseln(schluessel(), name, g.wert)) }
         TresorLesen.Wert(g.wert)
     }.getOrDefault(TresorLesen.Fehler)
 
-    // null loescht den Eintrag. Wirft, wenn es nicht gelingt.
+    // null deletes the entry. Throws if it does not succeed.
     @Synchronized
     fun schreiben(name: String, wert: String?) {
         val f = datei(name)

@@ -8,13 +8,13 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Fassung 5.91: inflationsbereinigte Depotkurve mit HICP (EZB) und US-CPI (FRED, BLS).
+// Version 5.91: inflation-adjusted portfolio curve with HICP (ECB) and US CPI (FRED, BLS).
 class Fassung591KaufkraftTest {
     private val tag = 86_400_000L
     private fun ms(y: Int, m: Int, d: Int, h: Int = 0) = LocalDate.of(y, m, d).atTime(h, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
 
     @Test fun quellenLesen() {
-        // Kommentar mit Kommas in Anfuehrungszeichen wie beim alten ICP-Datensatz
+        // Comment with commas in quotation marks as in the old ICP dataset
         val ezb = "KEY,FREQ,TIME_PERIOD,OBS_VALUE,OBS_COM\n" +
             "HICP.M.U2,M,2026-08,103.69,\n" +
             "HICP.M.U2,M,2026-09,104.31,\"Hinweis, mit Komma\"\n" +
@@ -30,23 +30,23 @@ class Fassung591KaufkraftTest {
         val b = Kaufkraft.blsLesen(bls)
         assertEquals(listOf("2026-08", "2026-09"), b.map { it.m })
         assertTrue(Kaufkraft.ezbLesen("kaputt").isEmpty())
-        // Neue Werte ersetzen alte gleicher Monate
+        // New values replace old ones of the same months
         val z = Kaufkraft.zusammen(listOf(Kaufkraft.Monat("2026-07", 1.0), Kaufkraft.Monat("2026-08", 1.0)), b)
         assertEquals(listOf(1.0, 334.98, 336.94), z.map { it.w })
     }
 
     @Test fun tageVerteilenUndFortschreiben() {
         val idx = Kaufkraft.Index(listOf(Kaufkraft.Monat("2026-01", 100.0), Kaufkraft.Monat("2026-02", 102.0)))
-        // Januar-Mitte: 1. Januar plus 15,5 Tage; Februar-Mitte: 1. Februar plus 14 Tage
+        // Mid-January: 1 January plus 15.5 days; mid-February: 1 February plus 14 days
         val jan = ms(2026, 1, 1) + 31 * tag / 2
         val feb = ms(2026, 2, 1) + 14 * tag
         assertEquals(100.0, idx.wert(jan)!!, 1e-12)
         assertEquals(101.0, idx.wert((jan + feb) / 2)!!, 1e-9)
         assertEquals(102.0, idx.wert(feb)!!, 1e-12)
-        // Vor der Monatsmitte im ersten Monat gilt sein Wert, vor dem ersten Monat nichts
+        // Before mid-month in the first month its value applies, before the first month nothing
         assertEquals(100.0, idx.wert(ms(2026, 1, 2))!!, 1e-12)
         assertNull(idx.wert(ms(2025, 12, 31)))
-        // Letzter Monat fortgeschrieben
+        // Last month carried forward
         assertEquals(102.0, idx.wert(ms(2026, 10, 26))!!, 1e-12)
     }
 
@@ -62,7 +62,7 @@ class Fassung591KaufkraftTest {
         assertEquals(0.21, v.nominal, 1e-9)
         assertEquals(0.10, v.inflation, 1e-9)
         assertEquals(0.10, v.real, 1e-9)
-        // Punkte vor dem Index fallen weg
+        // Points before the index drop out
         assertNull(Kaufkraft.real(listOf(ms(2020, 1, 1) to 100.0, a to 101.0), idx))
     }
 

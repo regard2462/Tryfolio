@@ -11,7 +11,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Wirkungsnetz: Eintraege einer Groesse, gemessene Richtung, Reihenfolge der Uebersicht.
+// Impact network: entries of a size, measured direction, order of the overview.
 class WirkungsnetzTest {
     private fun datei(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
@@ -35,26 +35,26 @@ class WirkungsnetzTest {
         assertEquals(listOf("TSM"), e.watchlist.map { it.bestand.wert.symbol })
         assertEquals(0.50, e.depotAnteil, 1e-9)
         assertEquals(3, e.treffer)
-        // Ohne belegte Richtung nur "betroffen"
+        // Without evidenced direction only "affected"
         assertTrue(e.depot.all { it.richtung == 0 && it.gemessen == null })
         assertTrue("TW" in e.laender && "CN" in e.laender)
         assertTrue("HALBLEITER" in e.branchen)
         assertTrue(e.belege.isNotEmpty())
-        // Genannter Wert: abgeleitet ueber die Liste der Route; Fahrzeuge nur ueber die Branche
+        // Named security: derived via the route's list; vehicles only via the sector
         assertEquals(Einflussverzeichnis.ZielArt.WERT, e.depot.first { it.bestand.wert.symbol == "NVDA" }.kante.ziel.art)
         assertEquals(Einflussverzeichnis.ZielArt.BRANCHE, e.depot.first { it.bestand.wert.symbol == "VOW3.DE" }.kante.ziel.art)
     }
 
     @Test(timeout = 20_000)
     fun richtungNurWoBelegtOderGemessen() {
-        // Oel -> Oel- und Gasfoerderer steigen: Richtung steht in der Datei (+1), Fluglinien fallen (-1)
+        // Oil -> oil and gas producers rise: direction is in the file (+1), airlines fall (-1)
         val xom = Bestand(Wertbild("XOM", "OEL_GAS", "US", "US"), "Exxon", 0.1)
         val dal = Bestand(Wertbild("DAL", "LUFTFAHRT", "US", "US"), "Delta", 0.1)
         val e = Wirkungsnetz.eintrag(index, "oel", listOf(xom, dal, vw), emptyList(), emptyMap(), heute)!!
         assertEquals(1, e.depot.first { it.bestand.wert.symbol == "XOM" }.richtung)
         assertEquals(-1, e.depot.first { it.bestand.wert.symbol == "DAL" }.richtung)
         assertEquals(0, e.depot.first { it.bestand.wert.symbol == "VOW3.DE" }.richtung)
-        // Eine belegte Messung gegen Oel setzt die Richtung und die Art "gemessen"
+        // An evidenced measurement against oil sets the direction and the kind "measured"
         val messungen = mapOf("VOW3.DE" to ergebnis(Empfindlichkeit.Faktor.OEL, -0.3, Empfindlichkeit.Urteil.BELEGT))
         val m = Wirkungsnetz.eintrag(index, "oel", listOf(xom, dal, vw), emptyList(), messungen, heute)!!.depot.first { it.bestand.wert.symbol == "VOW3.DE" }
         assertEquals(-1, m.gemessen)
@@ -67,10 +67,10 @@ class WirkungsnetzTest {
         assertEquals(1, Wirkungsnetz.gemessen(ergebnis(Empfindlichkeit.Faktor.HALBLEITER, 1.0, Empfindlichkeit.Urteil.BELEGT), "halbleiter"))
         assertNull(Wirkungsnetz.gemessen(ergebnis(Empfindlichkeit.Faktor.HALBLEITER, 1.0, Empfindlichkeit.Urteil.WECHSELT), "halbleiter"))
         assertNull(Wirkungsnetz.gemessen(ergebnis(Empfindlichkeit.Faktor.HALBLEITER, 1.0, Empfindlichkeit.Urteil.NICHT_BELEGT), "halbleiter"))
-        // Anderer Faktor gemessen: kein Beleg fuer diese Groesse
+        // Different factor measured: no evidence for this size
         assertNull(Wirkungsnetz.gemessen(ergebnis(Empfindlichkeit.Faktor.GOLD, 1.0, Empfindlichkeit.Urteil.BELEGT), "halbleiter"))
         assertNull(Wirkungsnetz.gemessen(null, "oel"))
-        // Groessen ohne Stellvertreter (Programm, Engpass) haben keine Messung
+        // Sizes without proxy (programme, chokepoint) have no measurement
         assertNull(Wirkungsnetz.faktorFuer("programm:chips-us"))
         assertEquals(Empfindlichkeit.Faktor.KUPFER, Wirkungsnetz.faktorFuer("rohstoff:KUPFER"))
     }
@@ -97,17 +97,17 @@ class WirkungsnetzTest {
         val u = Wirkungsnetz.uebersicht(index, listOf(nvidia, vw, bank), listOf(watch), emptyMap(), heute)
         val t = Wirkungsnetz.mitTreffern(u)
         assertTrue(t.isNotEmpty())
-        // Absteigend nach Depotanteil
+        // Descending by portfolio share
         assertTrue(t.zipWithNext().all { (a, b) -> a.depotAnteil >= b.depotAnteil })
-        // Groessen ohne Treffer stehen hinten und haben keinen
+        // Sizes without hits are at the back and have none
         val ohne = u.filter { it.treffer == 0 }
         assertTrue(ohne.isNotEmpty())
         assertEquals(t.size, u.indexOfFirst { it.treffer == 0 })
-        // Die Bank wird von Zinsen getroffen, nicht von Taiwan
+        // The bank is hit by interest rates, not by Taiwan
         val zins = u.first { it.groesse.id == "zins" }
         assertEquals(listOf("DBK.DE"), zins.depot.map { it.bestand.wert.symbol })
         assertTrue(u.first { it.groesse.id == "engpass:chokepoint11" }.depot.none { it.bestand.wert.symbol == "DBK.DE" })
-        // Rohstoffgroessen ohne Treffer erscheinen nicht
+        // Commodity sizes without hits do not appear
         assertTrue(u.none { it.groesse.typ == Einflussverzeichnis.Typ.ROHSTOFF && it.treffer == 0 })
     }
 }

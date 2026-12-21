@@ -2,12 +2,12 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.Candle
 
-// Branchentrends ueber US-Branchen-ETFs. US-ETFs, weil es fast fuer jede Branche einen liquiden gibt und die
-// Kurse frei abrufbar sind; fuer die Branche weltweit stehen sie nur ungefaehr.
+// Sector trends via US sector ETFs. US ETFs because there is a liquid one for almost every sector and the
+// prices can be fetched freely; for the sector worldwide they are only approximate.
 object Branchentrends {
 
-    // Art der Branche fuer die Sektorrotation: defensiv (gefragt, wenn Anleger Sicherheit suchen), zyklisch (laeuft
-    // mit der Konjunktur), Wachstum (Technik, lebt von kuenftigen Gewinnen), Rohstoffe, zinsabhaengig.
+    // Kind of sector for sector rotation: defensive (in demand when investors seek safety), cyclical (moves
+    // with the economy), growth (technology, lives on future earnings), commodities, rate-sensitive.
     enum class Art { DEFENSIV, ZYKLISCH, WACHSTUM, ROHSTOFF, ZINS }
 
     data class Branche(val symbol: String, val de: String, val en: String, val art: Art = Art.ZYKLISCH)
@@ -36,13 +36,13 @@ object Branchentrends {
         Branche("XLRE", "Immobilien", "Real estate", Art.ZINS),
     )
 
-    // Zeitraeume in Kalendertagen; 1 heisst seit dem vorletzten Schlusskurs. Die Kurse reichen ein Jahr zurueck.
+    // Periods in calendar days; 1 means since the second-to-last closing price. The prices reach back one year.
     val ZEITRAEUME = listOf(1, 7, 30, 91, 182, 365)
 
     private const val TAG = 86_400_000L
 
-    // Veraenderung in Prozent ueber tage: vom letzten Kurs, der mindestens so alt ist, bis zum juengsten. Bei einem
-    // Tag vom vorletzten zum letzten Kurs. Null, wenn die Kurse nicht so weit zurueckreichen.
+    // Change in percent over tage: from the last price that is at least that old to the latest. For one
+    // day from the second-to-last to the last price. Null if the prices do not reach back that far.
     fun veraenderung(kurse: List<Candle>, tage: Int): Double? {
         val k = kurse.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         if (k.size < 2) return null
@@ -55,12 +55,12 @@ object Branchentrends {
         return (ende.close / start.close - 1) * 100
     }
 
-    // Bezugskurs der Veraenderung im Verhaeltnis zum juengsten Kurs (Startkurs geteilt durch Endkurs). Damit rechnet der
-    // aufgeklappte Verlauf vom selben Kurs aus wie die Prozentzahl der Zeile. Null wie veraenderung.
+    // Reference price of the change relative to the latest price (start price divided by end price). With it the
+    // expanded history computes from the same price as the row's percentage. Null like veraenderung.
     fun bezugsVerhaeltnis(kurse: List<Candle>, tage: Int): Double? = veraenderung(kurse, tage)?.let { 1 / (1 + it / 100) }
 
-    // Wie sich ein Betrag in der Branche entwickelt haette: der Kursverlauf ueber tage auf start umgerechnet, aelteste
-    // zuerst. Leer, wenn die Kurse nicht so weit zurueckreichen (siehe veraenderung).
+    // How an amount would have developed in the sector: the price history over tage converted to start, oldest
+    // first. Empty if the prices do not reach back that far (see veraenderung).
     fun depot(kurse: List<Candle>, tage: Int, start: Double = 1000.0): List<Pair<Long, Double>> {
         val k = kurse.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         if (k.size < 2) return emptyList()
@@ -74,18 +74,18 @@ object Branchentrends {
         return k.subList(ab, k.size).map { it.t to it.close / basis * start }
     }
 
-    // Grund einer Sektorrotation, aus der Art der Branchen, in die Geld fliesst, und dem Umfeld.
+    // Reason for a sector rotation, from the kind of sectors money flows into, and the environment.
     enum class Grund { SICHERHEIT, RISIKOFREUDE, INFLATION, ABSICHERUNG, ZINSSENKUNG, ZINSANSTIEG, UNKLAR }
 
-    // nach: Branchen, die zuletzt deutlich besser liefen als zuvor (Geld fliesst hinein), aus: die deutlich schwaecheren.
-    // staerke: Staerke je Branche (Symbol) im letzten Monat gegen den Schnitt aller Branchen in Prozentpunkten
+    // nach: sectors that recently did clearly better than before (money flows in), aus: the clearly weaker ones.
+    // staerke: strength per sector (symbol) in the last month against the average of all sectors in percentage points
     data class Rotation(val nach: List<Branche>, val aus: List<Branche>, val grund: Grund, val staerke: Map<String, Double> = emptyMap(), val schnitt: Double = Double.NaN)
 
-    // Sektorrotation: je Branche die Rendite des letzten Monats gegen den Schnitt aller Branchen (relative Staerke) und
-    // wie sehr sie sich gegenueber den zwei Monaten davor verbessert hat. In die drei Branchen mit der groessten
-    // Verbesserung und positiver Staerke fliesst Geld, aus den drei schwaechsten heraus; unter 1,5 Prozentpunkten zaehlt
-    // es nicht. vix und zins: Veraenderung des VIX (Punkte) und der Rendite zehnjaehriger US-Anleihen (Prozentpunkte)
-    // ueber einen Monat, null wenn unbekannt. Null ohne genug Kurse.
+    // Sector rotation: per sector the last month's return against the average of all sectors (relative strength) and
+    // how much it has improved compared with the two months before. Money flows into the three sectors with the largest
+    // improvement and positive strength, and out of the three weakest; below 1.5 percentage points it does not
+    // count. vix and zins: change of the VIX (points) and of the yield of ten-year US bonds (percentage points)
+    // over one month, null if unknown. Null without enough prices.
     fun rotation(kurse: Map<String, List<Candle>>, vix: Double? = null, zins: Double? = null): Rotation? {
         val werte = BRANCHEN.mapNotNull { b ->
             val k = kurse[b.symbol] ?: return@mapNotNull null
@@ -96,7 +96,7 @@ object Branchentrends {
         if (werte.size < 6) return null
         val s1 = werte.map { it.second }.average()
         val s3 = werte.map { it.third }.average()
-        // Relative Staerke im letzten Monat und Verbesserung gegenueber dem Monatsschnitt der zwei Monate davor
+        // Relative strength in the last month and improvement over the monthly average of the two months before
         val wechsel = werte.map { (b, m1, m3) ->
             val r1 = m1 - s1
             val r3 = m3 - s3
@@ -109,7 +109,7 @@ object Branchentrends {
         return Rotation(nach, aus, grund(nach, aus, vix, zins), staerke, s1)
     }
 
-    // Heuristik fuer das Warum: wohin das Geld ueberwiegend fliesst und woher, dazu VIX und Zinsen.
+    // Heuristic for the why: where the money mostly flows to and from, plus VIX and interest rates.
     fun grund(nach: List<Branche>, aus: List<Branche>, vix: Double?, zins: Double?): Grund {
         fun anteil(l: List<Branche>, vararg arten: Art) = if (l.isEmpty()) 0.0 else l.count { it.art in arten }.toDouble() / l.size
         val angst = (vix ?: 0.0) >= 2.0

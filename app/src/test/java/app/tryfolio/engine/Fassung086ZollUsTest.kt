@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Zeile "US-Zoll auf Einfuhren" im Laenderblatt: Datei lesen, Pruefungen, Texte in beiden Sprachen
+// Row "US-Zoll auf Einfuhren" (US tariff on imports) in the country sheet: read the file, checks, texts in both languages
 class Fassung086ZollUsTest {
     private fun datei(): String {
         val wurzel = listOf("src/main/assets", "../app/src/main/assets").map { File(it) }.first { it.isDirectory }
@@ -19,7 +19,7 @@ class Fassung086ZollUsTest {
         val d = ZollUs.lesen(datei())!!
         assertEquals(2026, ZollUs.bezugJahr(d))
         assertTrue(d.laender.size >= 50)
-        // Satz in Prozent, Mittel aller Laender liegt zwischen 0 und 100
+        // Rate in percent, the average of all countries lies between 0 and 100
         assertTrue(d.alle.jetzt in 0.0..100.0)
         assertTrue(d.laender.values.all { it.jetzt in 0.0..200.0 && it.davor in 0.0..200.0 })
         assertNotNull(ZollUs.fuer(d, "DEU"))

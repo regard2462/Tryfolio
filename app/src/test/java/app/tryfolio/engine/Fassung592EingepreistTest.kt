@@ -12,16 +12,16 @@ import java.nio.ByteOrder
 import java.time.LocalDate
 import kotlin.math.sin
 
-// Fassung 5.92: „Im Preis?“. Schaetzung aus der Geschichte, Einordnung heute, Reihen fuer die Schaetzung, Terminkurve,
-// datierte Signale und der Leser der Futures-Tabellen der EIA, ohne Netz mit kleinen Beispielen.
+// Version 5.92: „Im Preis?“ (priced in?). Estimate from history, classification today, series for the estimate, futures curve,
+// dated signals and the reader of the EIA futures tables, without network with small examples.
 class Fassung592EingepreistTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
 
-    // Deterministisches Rauschen zwischen -1 und 1.
+    // Deterministic noise between -1 and 1.
     private fun rauschen(i: Int) = sin(i * 12.9898 + 78.233) * 43758.5453 % 1.0
 
-    // Wochen ab 2010 mit y = Monatsmuster + steigung * x + staerke * Rauschen.
+    // Weeks from 2010 with y = monthly pattern + steigung * x + staerke * noise.
     private fun punkte(n: Int, steigung: Double, staerke: Double, saison: Boolean = true): List<Eingepreist.Punkt> {
         val start = tag("2010-01-01")
         return (0 until n).map { i ->
@@ -33,20 +33,20 @@ class Fassung592EingepreistTest {
         }
     }
 
-    // ------------------------------------------------------------ Schaetzung
+    // ------------------------------------------------------------ Estimation
 
     @Test fun schaetzungFindetSteigungUndMonatsmuster() {
         val s = Eingepreist.schaetzen(punkte(600, -1.0, 2.0), saison = true, vorzeichen = -1)!!
         assertEquals(-1.0, s.steigung, 0.05)
         assertTrue(s.r2 > 0.8)
         assertEquals(Eingepreist.Staerke.DEUTLICH, s.staerke)
-        // Sommer liegt 25 hoeher als Winter
+        // Summer is 25 higher than winter
         assertEquals(25.0, s.erwartet(0.0, 7) - s.erwartet(0.0, 1), 0.5)
         assertEquals(600, s.n)
     }
 
     @Test fun ohneSaisonWuerdeDasMusterRauschen() {
-        // Ohne Monatsachsen erklaert x nur einen kleinen Teil, weil das Sommermuster als Rest bleibt
+        // Without month axes x explains only a small part, because the summer pattern remains as residual
         val mit = Eingepreist.schaetzen(punkte(600, -1.0, 2.0), saison = true, vorzeichen = -1)!!
         val ohne = Eingepreist.schaetzen(punkte(600, -1.0, 2.0), saison = false, vorzeichen = -1)!!
         assertTrue(ohne.r2 < mit.r2)
@@ -54,17 +54,17 @@ class Fassung592EingepreistTest {
 
     @Test fun schwacherOderFalscherZusammenhang() {
         assertEquals(Eingepreist.Staerke.KEINE, Eingepreist.schaetzen(punkte(600, -0.1, 10.0), true, -1)!!.staerke)
-        // Richtige Staerke, falsche Richtung: kein Zusammenhang
+        // Right strength, wrong direction: no relationship
         assertEquals(Eingepreist.Staerke.KEINE, Eingepreist.schaetzen(punkte(600, 1.0, 2.0), true, -1)!!.staerke)
         assertEquals(Eingepreist.Staerke.DEUTLICH, Eingepreist.schaetzen(punkte(600, 1.0, 2.0), true, 0)!!.staerke)
         assertEquals(Eingepreist.Staerke.SCHWACH, Eingepreist.staerke(0.2, -1.0, -1))
         assertEquals(Eingepreist.Staerke.MITTEL, Eingepreist.staerke(0.3, -1.0, -1))
-        // Zu wenige Punkte
+        // Too few points
         assertNull(Eingepreist.schaetzen(punkte(50, -1.0, 2.0), true, -1))
     }
 
     @Test fun ausreisserWerdenGekappt() {
-        // Wenige extreme Wochen (wie der negative Oelpreis 2020) duerfen die Steigung nicht umdrehen
+        // A few extreme weeks (like the negative oil price 2020) must not flip the slope
         val p = punkte(600, -1.0, 2.0, saison = false).mapIndexed { i, q -> if (i in 300..305) q.copy(x = 500.0, y = 900.0) else q }
         val s = Eingepreist.schaetzen(p, saison = false, vorzeichen = -1)!!
         assertTrue(s.steigung < -0.5)
@@ -74,34 +74,34 @@ class Fassung592EingepreistTest {
 
     private fun assertNotEquals(a: Any, b: Any) = assertFalse(a == b)
 
-    // ------------------------------------------------------------ Einordnung
+    // ------------------------------------------------------------ Classification
 
     @Test fun einordnungHeute() {
         val s = Eingepreist.schaetzen(punkte(600, -1.0, 2.0, saison = false), saison = false, vorzeichen = -1)!!
         val t = tag("2026-10-28")
-        // Erwartet bei x = -5: etwa +5. Markt zeigt 5: passt, gruen
+        // Expected at x = -5: about +5. Market shows 5: fits, green
         val passt = Eingepreist.einordnen(s, -5.0, s.erwartet(-5.0, 10), t)
         assertEquals(Eingepreist.Urteil.PASST, passt.urteil)
         assertEquals(Fruehwarnung.Ampel.GRUEN, passt.ampel)
         assertEquals(50.0, passt.perzentil, 10.0)
-        // Markt deutlich hoeher als ueblich: ungewoehnlich, rot
+        // Market clearly higher than usual: unusual, red
         val hoch = Eingepreist.einordnen(s, -5.0, s.erwartet(-5.0, 10) + 30, t)
         assertEquals(Eingepreist.Urteil.HOEHER, hoch.urteil)
         assertEquals(Fruehwarnung.Ampel.ROT, hoch.ampel)
         assertEquals(30.0, hoch.rest, 1e-9)
-        // Etwas tiefer: gelb
+        // Somewhat lower: yellow
         val tief = Eingepreist.einordnen(s, -5.0, s.erwartet(-5.0, 10) + s.reste[s.reste.size / 10], t)
         assertEquals(Eingepreist.Urteil.TIEFER, tief.urteil)
         assertEquals(Fruehwarnung.Ampel.GELB, tief.ampel)
-        // Ohne Zusammenhang keine Ampel
+        // Without relationship no traffic light
         val keine = Eingepreist.einordnen(Eingepreist.schaetzen(punkte(600, -0.1, 10.0), true, -1)!!, 0.0, 0.0, t)
         assertEquals(Eingepreist.Urteil.UNKLAR, keine.urteil)
         assertNull(keine.ampel)
     }
 
-    // ------------------------------------------------------------ Reihen
+    // ------------------------------------------------------------ Series
 
-    // Wochenreihe ueber sieben Jahre: jedes Jahr 10 mehr.
+    // Weekly series over seven years: 10 more every year.
     private fun lagerReihe(): List<Pair<Long, Double>> {
         val ende = LocalDate.parse("2026-10-23")
         return (0 until 7 * 52).map { w -> val d = ende.minusWeeks(w.toLong()); d.toEpochDay() to 400.0 + 10 * (d.year - 2019) }.reversed()
@@ -111,7 +111,7 @@ class Fassung592EingepreistTest {
         val r = lagerReihe()
         val a = Eingepreist.abweichungen(r)
         assertEquals(Fruehindikatoren.lager(Fruehindikatoren.ROHOEL, r)!!.abweichung!!, a.last().second, 1e-9)
-        // Die ersten Jahre haben keine drei Vorjahre
+        // The first years do not have three previous years
         assertTrue(a.first().first >= tag("2022-10-01"))
         val p = Eingepreist.abweichungen(r, punkte = true)
         assertEquals(30.0, p.last().second, 1e-9)
@@ -142,30 +142,30 @@ class Fassung592EingepreistTest {
         assertTrue(Eingepreist.paaren(x, y, 0).isEmpty())
     }
 
-    // ------------------------------------------------------------ Terminkurve
+    // ------------------------------------------------------------ Futures curve
 
     @Test fun kontrakteUndKurve() {
         val k = Eingepreist.kontrakte("CL", "NYM", 2026, 11, 4)
         assertEquals(listOf("CLX26.NYM", "CLZ26.NYM", "CLF27.NYM", "CLG27.NYM"), k.map { it.symbol })
         val jetzt = 1_793_160_000_000L
         fun c(v: Double, t: Long = jetzt) = listOf(Candle(t, v, v, v, v))
-        // November abgelaufen (letzter Kurs eine Woche alt), dann vier frische Kontrakte
+        // November expired (last price a week old), then four fresh contracts
         val kerzen = mapOf(
             "CLX26.NYM" to c(99.0, jetzt - 7 * 86_400_000L), "CLZ26.NYM" to c(102.83), "CLF27.NYM" to c(101.06),
             "CLG27.NYM" to c(99.04), "CLH27.NYM" to c(96.83),
         )
         val kurve = Eingepreist.kurve(Eingepreist.kontrakte("CL", "NYM", 2026, 11, 5), kerzen)
         assertEquals(listOf("CLZ26.NYM", "CLF27.NYM", "CLG27.NYM", "CLH27.NYM"), kurve.map { it.first.symbol })
-        // Backwardation: naher Kontrakt teurer, etwa 24 % im Jahr
+        // Backwardation: near contract more expensive, about 24 % a year
         assertEquals(kotlin.math.ln(102.83 / 96.83) * 400, Eingepreist.kurvenSpanne(kurve)!!, 1e-9)
         assertNull(Eingepreist.kurvenSpanne(kurve.take(3)))
-        // Contango beim Gas im Herbst: negativ
+        // Contango in gas in autumn: negative
         assertTrue(Eingepreist.spanne(2.8, 3.5, 3)!! < 0)
         assertNull(Eingepreist.spanne(-37.6, 20.0, 3))
     }
 
     @Test fun lagerGegenKurveVonEndeZuEnde() {
-        // Lager und Spanne ueber 20 Jahre: knappes Lager, steile Kurve
+        // Stocks and spread over 20 years: tight stocks, steep curve
         val start = LocalDate.parse("2004-01-02")
         val lager = (0 until 20 * 52).map { w ->
             val d = start.plusWeeks(w.toLong())
@@ -187,7 +187,7 @@ class Fassung592EingepreistTest {
         assertEquals("CL", ip.markt)
     }
 
-    // ------------------------------------------------------------ Datierte Signale
+    // ------------------------------------------------------------ Dated signals
 
     private fun kerzen(vararg werte: Double, ab: Long = tag("2026-01-05")): List<Candle> =
         werte.mapIndexed { i, v -> Candle((ab + i) * 86_400_000L, v, v, v, v) }
@@ -198,7 +198,7 @@ class Fassung592EingepreistTest {
         val (mehr, tage) = Eingepreist.seit(aktie, index, tag("2026-01-05") * 86_400_000L + 3_600_000L)!!
         assertEquals(1.2 / 1.02 - 1, mehr, 1e-12)
         assertEquals(2, tage)
-        // Ohne Index die einfache Rendite
+        // Without index the simple return
         assertEquals(0.2, Eingepreist.seit(aktie, null, tag("2026-01-05") * 86_400_000L)!!.first, 1e-12)
         assertNull(Eingepreist.seit(aktie, index, tag("2026-02-01") * 86_400_000L))
     }
@@ -206,7 +206,7 @@ class Fassung592EingepreistTest {
     @Test fun laufUndRichtwert() {
         val zeit = tag("2026-01-05") * 86_400_000L
         val idx = kerzen(100.0, 100.0)
-        // Ohne fruehere Faelle Richtwert 10 %: 18 % gelaufen ist ein Grossteil
+        // Without earlier cases reference value 10 %: 18 % run is a large part
         val gross = Eingepreist.gelaufen(kerzen(100.0, 118.0), idx, zeit, 1)!!
         assertEquals(Eingepreist.Lauf.GROSSTEIL, gross.lauf)
         assertEquals(Fruehwarnung.Ampel.GRUEN, gross.ampel)
@@ -214,15 +214,15 @@ class Fassung592EingepreistTest {
         assertEquals(Eingepreist.Lauf.TEIL, Eingepreist.gelaufen(kerzen(100.0, 105.0), idx, zeit, 1)!!.lauf)
         assertEquals(Eingepreist.Lauf.WENIG, Eingepreist.gelaufen(kerzen(100.0, 101.0), idx, zeit, 1)!!.lauf)
         assertEquals(Eingepreist.Lauf.GEGEN, Eingepreist.gelaufen(kerzen(100.0, 90.0), idx, zeit, 1)!!.lauf)
-        // Abstufung: 9 % gefallen zaehlt in Signalrichtung
+        // Downgrade: 9 % fallen counts in the signal direction
         assertEquals(Eingepreist.Lauf.GROSSTEIL, Eingepreist.gelaufen(kerzen(100.0, 91.0), idx, zeit, -1)!!.lauf)
-        // Mit fuenf frueheren Faellen von im Schnitt 20 %: 10 % sind nur ein Teil
+        // With five earlier cases of 20 % on average: 10 % are only a part
         val frueher = listOf(0.2, 0.25, 0.15, 0.2, 0.2)
         val teil = Eingepreist.gelaufen(kerzen(100.0, 110.0), idx, zeit, 1, frueher)!!
         assertEquals(Eingepreist.Lauf.TEIL, teil.lauf)
         assertEquals(0.2, teil.schnitt!!, 1e-12)
         assertEquals(5, teil.n)
-        // Fruehere Faelle ohne Vorsprung
+        // Earlier cases without lead
         val ohne = Eingepreist.gelaufen(kerzen(100.0, 104.0), idx, zeit, 1, listOf(0.01, -0.02, 0.0, -0.01, 0.01))!!
         assertEquals(Eingepreist.Lauf.OHNE_VORSPRUNG, ohne.lauf)
         assertNull(ohne.ampel)
@@ -231,13 +231,13 @@ class Fassung592EingepreistTest {
     @Test fun fruehereSignaleNachSechsMonaten() {
         val aktie = (0 until 300).map { i -> Candle((tag("2025-01-01") + i) * 86_400_000L, 0.0, 0.0, 0.0, 100.0 + i) }
         val zeiten = listOf(tag("2025-01-01") * 86_400_000L, tag("2025-01-01") * 86_400_000L + 3_600_000L, tag("2025-10-01") * 86_400_000L)
-        // Gleicher Tag zaehlt einmal, das spaete Signal hat noch keine sechs Monate
+        // Same day counts once, the late signal does not have six months yet
         val f = Eingepreist.frueher(aktie, null, zeiten)
         assertEquals(1, f.size)
         assertEquals(226.0 / 100.0 - 1, f[0], 1e-12)
     }
 
-    // ------------------------------------------------------------ Quellen und Leser
+    // ------------------------------------------------------------ sources and readers
 
     @Test fun adressenUndHosts() {
         for (u in listOf(Fruehindikatoren.EIA_FUTURES_OEL, Fruehindikatoren.EIA_FUTURES_GAS)) {
@@ -252,7 +252,7 @@ class Fassung592EingepreistTest {
         assertEquals(listOf(Fruehindikatoren.DUERRE), Fruehindikatoren.zuWert(null, "", "ZS=F"))
     }
 
-    // BIFF8-Satz: Typ, Laenge, Daten
+    // BIFF8 record: type, length, data
     private fun satz(typ: Int, daten: ByteArray): ByteArray =
         ByteBuffer.allocate(4 + daten.size).order(ByteOrder.LITTLE_ENDIAN).putShort(typ.toShort()).putShort(daten.size.toShort()).put(daten).array()
 
@@ -261,7 +261,7 @@ class Fassung592EingepreistTest {
     private fun eof() = satz(0x000A, ByteArray(0))
     private fun zahl(z: Int, s: Int, v: Double) = satz(0x0203, le(14) { putShort(z.toShort()); putShort(s.toShort()); putShort(0); putDouble(v) })
 
-    // OLE2-Huelle mit einem Strom "Workbook" in normalen 512-Byte-Sektoren (Strom mindestens 4096 Bytes).
+    // OLE2 wrapper with a stream "Workbook" in normal 512-byte sectors (stream at least 4096 bytes).
     private fun ole(strom: ByteArray): ByteArray {
         val daten = strom.copyOf(((strom.size + 511) / 512) * 512)
         val n = daten.size / 512
@@ -287,7 +287,7 @@ class Fassung592EingepreistTest {
     }
 
     @Test fun futuresTabelleDerEia() {
-        // Wie PET_PRI_FUT_S1_W.xls: Inhaltsblatt, dann Rohoel mit vier Kontrakten (der dritte fehlt in einer Zeile)
+        // Like PET_PRI_FUT_S1_W.xls: contents sheet, then crude oil with four contracts (the third is missing in one row)
         val buch = bof(0x0005) + eof() +
             bof(0x0010) + zahl(6, 4, 4.0) + eof() +
             bof(0x0010) + zahl(3, 0, 45_380.0) + zahl(3, 1, 82.02) + zahl(3, 2, 81.41) + zahl(3, 3, 80.77) + zahl(3, 4, 80.05) +
@@ -303,7 +303,7 @@ class Fassung592EingepreistTest {
         assertEquals(2, Eingepreist.spannen(t).size)
         assertEquals(2.763, XlsLeser.tabelle(datei, 2)[0].second[0], 1e-12)
         assertTrue(XlsLeser.tabelle(datei, 9).isEmpty())
-        // Zu wenige Zeilen fuer die Plausibilitaet
+        // Too few rows for the plausibility check
         assertFalse(Fruehindikatoren.terminPlausibel(Fruehindikatoren.TERMIN.getValue(Fruehindikatoren.ROHOEL), t))
         val lang = (0 until 200).map { i -> (19_000L + 7 * i) to doubleArrayOf(80.0, 79.0, 78.0, 77.0) }
         assertTrue(Fruehindikatoren.terminPlausibel(Fruehindikatoren.TERMIN.getValue(Fruehindikatoren.ROHOEL), lang))

@@ -10,25 +10,25 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-// [Szenarien 0.74] "Was waere, wenn": Rechenbeispiele fuer das Depot aus gemessenen Kursempfindlichkeiten und dem
-// Einflussverzeichnis, bei unveraendertem Gesamtmarkt. Beschreibung vergangener Kursbewegungen, keine Vorhersage.
-// Verfahren:
-// - Je Position und Groesse (Oel, Kupfer, Gold, Zinsen, Dollar) Log-Renditen ueber Bloecke von vier Kalenderwochen (letzter
-//   Kurs je Block, nur aufeinanderfolgende Bloecke, die Position, Markt und Groesse haben; bei Zinsen Aenderung in Punkten),
-//   Kleinste-Quadrate-Schaetzung der Position auf Achsenabschnitt, Markt und Groesse, bei Werten in anderer Waehrung
-//   zusaetzlich auf den Wechselkurs zum Dollar. Mindestens MIN_BLOECKE Bloecke.
-// - Belegt: |Steigung / Standardfehler| >= SCHWELLE_T und die Steigungen beider Haelften haben dasselbe Vorzeichen. Sonst Beitrag 0.
-// - Spanne der Steigung: kleinste bis groesste Steigung aus Gesamt und beiden Haelften, je um zwei Standardfehler geweitet,
-//   an der Null gekappt.
-// - Gemessen an neun Preisbewegungen von Oel, Gold und Kupfer seit 2013 (Schaetzung nur aus den sechs Jahren davor): Richtung
-//   in 25 von 25 belegten Faellen richtig, Bewegung der Position ohne Marktanteil in 18 von 25 in der Spanne. Bei Zinsen,
-//   Dollar und Schwankungsindex stimmte die Richtung nur in 25 von 29 Faellen: Zinsen und Dollar stehen ohne Zahl, es
-//   bleiben die Positionen mit dem bisherigen Zusammenhang und dem Dollar-Anteil.
-// - Ereignisse (Taiwan, Hormus, Rohstoffembargo) haben keine Zahl: nur die betroffenen Positionen aus dem Verzeichnis.
+// [Szenarien 0.74] "What if": worked examples for the portfolio from measured price sensitivities and the
+// influence directory, with the overall market unchanged. A description of past price movements, not a forecast.
+// Method:
+// - Per position and factor (oil, copper, gold, interest rates, dollar) log returns over blocks of four calendar weeks (last
+//   price per block, only consecutive blocks that have position, market and factor; for rates the change in points),
+//   least-squares estimate of the position on intercept, market and factor, for securities in another currency
+//   additionally on the exchange rate to the dollar. At least MIN_BLOECKE blocks.
+// - Substantiated: |slope / standard error| >= SCHWELLE_T and the slopes of both halves have the same sign. Otherwise contribution 0.
+// - Range of the slope: smallest to largest slope from the whole and both halves, each widened by two standard errors,
+//   capped at zero.
+// - Measured on nine price movements of oil, gold and copper since 2013 (estimate only from the six years before): direction
+//   correct in 25 of 25 substantiated cases, movement of the position without market share within the range in 18 of 25. For rates,
+//   dollar and volatility index the direction was right in only 25 of 29 cases: rates and dollar are shown without a number, what
+//   remains are the positions with the past relationship and the dollar share.
+// - Events (Taiwan, Hormuz, commodity embargo) have no number: only the affected positions from the directory.
 object Szenarien {
-    // Schock: Vorgabe in Prozent (Wert der Groesse), bei punkte in Prozentpunkten (Zinsen); berechenbar: false zeigt nur
-    // die betroffenen Positionen
-    // min, max und schritt: Grenzen und Raster des eigenen Werts (Regler), in Prozent bzw. Prozentpunkten
+    // Shock: preset in percent (value of the factor), with punkte in percentage points (rates); berechenbar: false only shows
+    // the affected positions
+    // min, max and schritt: limits and grid of the user's own value (slider), in percent resp. percentage points
     enum class Szenario(
         val faktor: Faktor, val stufen: List<Double>, val standard: Double, val punkte: Boolean = false, val berechenbar: Boolean = true,
         val min: Double = -60.0, val max: Double = 100.0, val schritt: Double = 5.0,
@@ -40,10 +40,10 @@ object Szenarien {
         GOLD(Faktor.GOLD, listOf(-30.0, 30.0), 30.0),
     }
 
-    // Eigener Wert innerhalb der Grenzen des Szenarios
+    // Own value within the limits of the scenario
     fun begrenzen(s: Szenario, wert: Double): Double = if (wert.isFinite()) wert.coerceIn(s.min, s.max) else s.standard
 
-    // Groessen, gegen die gemessen wird (ausser dem Markt)
+    // Factors measured against (apart from the market)
     val GROESSEN: List<Faktor> = Szenario.entries.map { it.faktor }
 
     enum class Ereignis(val groessen: List<String>) {
@@ -56,10 +56,10 @@ object Szenarien {
     const val BLOCK_WOCHEN = 4L
     const val SCHWELLE_T = 3.0
 
-    // Steigung einer Rendite je Rendite der Groesse (bei Zinsen je Prozentpunkt): ganzer Zeitraum mit Standardfehler und
-    // beide Haelften
+    // Slope of a return per return of the factor (for rates per percentage point): whole period with standard error and
+    // both halves
     class Steigung(val gesamt: Double, val se: Double, val haelften: Pair<Double, Double>) {
-        // Grenzen der Steigung: kleinste und groesste Schaetzung, je um zwei Standardfehler geweitet, an der Null gekappt
+        // Limits of the slope: smallest and largest estimate, each widened by two standard errors, capped at zero
         val grenzen: Pair<Double, Double> get() {
             var lo = min(gesamt, min(haelften.first, haelften.second)) - 2.0 * se
             var hi = max(gesamt, max(haelften.first, haelften.second)) + 2.0 * se
@@ -69,7 +69,7 @@ object Szenarien {
         }
     }
 
-    // Belegte Steigungen eines Werts je Groesse; ohne Eintrag gilt der Zusammenhang als nicht belegt
+    // Substantiated slopes of a security per factor; without an entry the relationship counts as not substantiated
     class Messung(val steigungen: Map<Faktor, Steigung>)
 
     private fun block(t: Long): Long = Math.floorDiv(Math.floorDiv(Tagesrueckblick.kerzenTag(t) + 3, 7L), BLOCK_WOCHEN)
@@ -80,8 +80,8 @@ object Szenarien {
         return m
     }
 
-    // Kleinste Quadrate auf Achsenabschnitt und die Reihen xs in den Zeilen von bis bis; Rueckgabe: Steigung und
-    // Standardfehler der letzten Reihe, null bei zu wenig Zeilen oder singulaerer Matrix
+    // Least squares on intercept and the series xs in the rows from bis to bis; returns: slope and
+    // standard error of the last series, null with too few rows or a singular matrix
     private fun schaetzen(y: DoubleArray, xs: List<DoubleArray>, von: Int, bis: Int): Pair<Double, Double>? {
         val n = bis - von
         val p = xs.size + 1
@@ -122,10 +122,10 @@ object Szenarien {
         return Array(n) { i -> DoubleArray(n) { j -> a[i][n + j] } }
     }
 
-    // Messung eines Werts aus Tageskerzen: Markt und je Groesse; Groessen mit weniger als MIN_BLOECKE gemeinsamen
-    // Bloecken oder ohne Beleg fehlen im Ergebnis
-    // wechselkurs: Dollar je Einheit der Handelswaehrung bei Werten, die nicht in Dollar notieren. Markt und Groessen
-    // notieren in Dollar; ohne den Wechselkurs als weitere Reihe liefe ein solcher Wert schon seinetwegen mit Gold oder Oel.
+    // Measurement of a security from daily candles: market and per factor; factors with fewer than MIN_BLOECKE common
+    // blocks or without substantiation are missing in the result
+    // wechselkurs: dollars per unit of the trading currency for securities not quoted in dollars. Market and factors
+    // are quoted in dollars; without the exchange rate as a further series such a security would move with gold or oil just because of it.
     fun messen(wert: List<Candle>, markt: List<Candle>, groessen: Map<Faktor, List<Candle>>, wechselkurs: List<Candle>? = null): Messung {
         val w = blockKurse(wert)
         val m = blockKurse(markt)
@@ -154,29 +154,29 @@ object Szenarien {
         return Messung(aus)
     }
 
-    // wert: Marktwert der Position; messbar: false bei Derivaten und Bargeld (nicht eingerechnet); waehrung: Anteile je
-    // Waehrung (Waehrungsschock.verteilung)
+    // wert: market value of the position; messbar: false for derivatives and cash (not included); waehrung: shares per
+    // currency (Waehrungsschock.verteilung)
     class Posten(
         val symbol: String, val name: String, val wert: Double, val messbar: Boolean = true,
         val waehrung: Map<String, Double> = emptyMap(),
     )
 
-    // von und bis: Beitrag zum Depot als Anteil (von <= bis); gewicht: Anteil der Position am Depot
+    // von and bis: contribution to the portfolio as a fraction (von <= bis); gewicht: share of the position in the portfolio
     class Beitrag(val posten: Posten, val gewicht: Double, val von: Double, val bis: Double) {
         val staerke: Double get() = max(abs(von), abs(bis))
     }
 
-    // von und bis: Aenderung des Depots als Anteil; belegt: Anteil des Depots mit belegtem Zusammenhang (0 bis 1);
-    // beitraege: nur Positionen mit Wirkung, groesste zuerst
+    // von and bis: change of the portfolio as a fraction; belegt: share of the portfolio with a substantiated relationship (0 to 1);
+    // beitraege: only positions with an effect, largest first
     class Zeile(val szenario: Szenario, val schock: Double, val von: Double, val bis: Double, val belegt: Double, val beitraege: List<Beitrag>)
 
     private const val MIN_FAKTOR = 0.05
 
-    // Aenderung des Faktors als Eingang der Rechnung: Log-Rendite bei Prozent, Punkte bei Zinsen
+    // Change of the factor as input to the calculation: log return for percent, points for rates
     fun eingang(s: Szenario, schock: Double): Double =
         if (s.punkte) schock else ln((1.0 + schock / 100.0).coerceAtLeast(MIN_FAKTOR))
 
-    // Anteil einer Position in Dollar; ist der Dollar die Heimatwaehrung, der Anteil in anderen Waehrungen
+    // Share of a position in dollars; if the dollar is the home currency, the share in other currencies
     fun dollarAnteil(verteilung: Map<String, Double>, heim: String): Double {
         val summe = verteilung.values.sum()
         if (summe <= 0.0) return 0.0
@@ -184,11 +184,11 @@ object Szenarien {
         return if (h == "USD") Waehrungsschock.fremdanteil(verteilung, h) else (verteilung["USD"] ?: 0.0) / summe
     }
 
-    // Dollar-Szenario ohne gemessenen Zusammenhang (0.78): die reine Umrechnung wie beim Waehrungsschock im Crash-Test.
-    // schockProzent: Aenderung des Dollars in Prozent. Bei einer anderen Heimatwaehrung aendert sich der Dollar-Anteil
-    // jeder Position um den Schock; ist der Dollar die Heimatwaehrung, aendern sich die Anteile in anderen Waehrungen
-    // um die Gegenbewegung (Waehrungsschock.umrechnung). Ergebnis als Anteil des Depots, Kurse sonst unveraendert;
-    // null ohne Position mit betroffenem Anteil.
+    // Dollar scenario without a measured relationship (0.78): the pure conversion as in the currency shock in the crash test.
+    // schockProzent: change of the dollar in percent. With a different home currency the dollar share
+    // of each position changes by the shock; if the dollar is the home currency, the shares in other currencies change
+    // by the opposite movement (Waehrungsschock.umrechnung). Result as a fraction of the portfolio, prices otherwise unchanged;
+    // null without a position with an affected share.
     fun dollarUmrechnung(posten: List<Posten>, heim: String, schockProzent: Double): Double? {
         val summe = posten.sumOf { it.wert.coerceAtLeast(0.0) }
         if (summe <= 0.0) return null
@@ -202,8 +202,8 @@ object Szenarien {
         return if (anteil < 0.0005) null else anteil * wirkung
     }
 
-    // Eine Zeile der Liste: Szenario mit dem gewaehlten Schock fuer die Positionen des Depots. Nicht berechenbare
-    // Szenarien liefern eine leere Zeile (siehe betroffene).
+    // One row of the list: scenario with the chosen shock for the positions of the portfolio. Non-computable
+    // scenarios yield an empty row (see betroffene).
     fun rechnen(s: Szenario, schock: Double, posten: List<Posten>, messungen: Map<String, Messung>): Zeile {
         val summe = posten.sumOf { it.wert.coerceAtLeast(0.0) }
         if (summe <= 0.0 || !s.berechenbar) return Zeile(s, schock, 0.0, 0.0, 0.0, emptyList())
@@ -229,8 +229,8 @@ object Szenarien {
         return Zeile(s, schock, von, bis, belegt, beitraege.sortedByDescending { it.staerke })
     }
 
-    // Positionen eines nicht berechenbaren Szenarios: bei Zinsen die mit belegtem bisherigem Zusammenhang (Richtung), beim
-    // Dollar die mit Dollar-Anteil (und, wo gemessen, Richtung); groesster Depotanteil zuerst
+    // Positions of a non-computable scenario: for rates those with a substantiated past relationship (direction), for the
+    // dollar those with a dollar share (and, where measured, direction); largest portfolio share first
     fun betroffene(s: Szenario, posten: List<Posten>, messungen: Map<String, Messung>, heim: String): EreignisZeile? {
         val summe = posten.sumOf { it.wert.coerceAtLeast(0.0) }
         if (s.berechenbar || summe <= 0.0) return null
@@ -247,27 +247,27 @@ object Szenarien {
         return EreignisZeile(s.name, aus.sortedByDescending { it.gewicht })
     }
 
-    // Von-bis-Paar fuer die Anzeige in der Reihenfolge der Beispiele (naeher an null zuerst): -2 bis -5, +2 bis +5, -1 bis +3
+    // From-to pair for the display in the order of the examples (closer to zero first): -2 to -5, +2 to +5, -1 to +3
     fun anzeigeReihenfolge(von: Double, bis: Double): Pair<Double, Double> =
         if (bis <= 0.0) bis to von else von to bis
 
-    // Betroffene Position eines Ereignisses; rohstoffe nur beim Embargo (Rohstoffe der Branche mit hoher Konzentration)
-    // richtung und dollar nur bei Zinsen und Dollar: bisheriger Zusammenhang (+1 mit, -1 gegen, 0 ohne) und Dollar-Anteil
+    // Affected position of an event; rohstoffe only for the embargo (commodities of the sector with high concentration)
+    // richtung and dollar only for rates and dollar: past relationship (+1 with, -1 against, 0 none) and dollar share
     class Betroffen(
         val symbol: String, val name: String, val gewicht: Double, val art: Einflussverzeichnis.Art, val beleg: String,
         val rohstoffe: List<Einflussverzeichnis.Rohstoff> = emptyList(), val richtung: Int = 0, val dollar: Double = 0.0,
-        // Beleg auf Englisch, leer wo es nur den deutschen gibt
+        // Source in English, empty where there is only the German one
         val belegEn: String = "",
     )
 
-    // kennung: Name des Ereignisses oder des nicht berechenbaren Szenarios. [0.75] abgelaufen: Einordnungen des Ereignisses,
-    // die Positionen nur noch ueber abgelaufene Verbindungen treffen (Anzahl, spaetester Ablauf in Tagen seit 1970); sie
-    // fehlen in betroffen, die Anzeige nennt sie. null, wenn keine.
+    // kennung: name of the event or of the non-computable scenario. [0.75] abgelaufen: classifications of the event
+    // that hit positions only via expired connections (count, latest expiry in days since 1970); they
+    // are missing in betroffen, the display names them. null if none.
     class EreignisZeile(val kennung: String, val betroffen: List<Betroffen>, val abgelaufen: Pair<Int, Long>? = null) {
         val anteil: Double get() = betroffen.sumOf { it.gewicht }
     }
 
-    // Positionen, die ein Ereignis trifft; groesster Depotanteil zuerst. Je Position zaehlt die staerkste Verbindung.
+    // Positions that an event hits; largest portfolio share first. Per position the strongest connection counts.
     fun ereignis(e: Ereignis, index: Einflussverzeichnis.Index, bestand: List<Bestand>, heute: Long): EreignisZeile {
         if (e == Ereignis.EMBARGO) return EreignisZeile(e.name, embargo(index, bestand))
         val je = LinkedHashMap<String, Betroffen>()
@@ -283,9 +283,9 @@ object Szenarien {
         return EreignisZeile(e.name, je.values.sortedByDescending { it.gewicht }, alt)
     }
 
-    // Embargo auf Rohstoffe: Positionen, deren Unternehmen Rohstoffe braucht (Rohstoffprofil, sonst die Branche), bei denen die
-    // drei groessten Foerderlaender mindestens HOHE_KONZENTRATION Prozent stellen (abgeleitet aus USGS) oder die als
-    // embargoempfindlich gekennzeichnet sind (Uran)
+    // Embargo on commodities: positions whose company needs commodities (commodity profile, otherwise the sector) for which the
+    // three largest producing countries supply at least HOHE_KONZENTRATION percent (derived from USGS) or which are marked as
+    // embargo-sensitive (uranium)
     private fun embargo(index: Einflussverzeichnis.Index, bestand: List<Bestand>): List<Betroffen> {
         val aus = ArrayList<Betroffen>()
         for (b in bestand) {

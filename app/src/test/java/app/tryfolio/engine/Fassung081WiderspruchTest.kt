@@ -12,8 +12,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Widersprueche auf der Wertpapierseite: Sondersituation, Ausreisserjahr, Grund der Finanzen-Zeile, Bilanz aus einer Logik,
-// Altman je Branche, Mindestumsatz der Optionen, Texte in beiden Sprachen.
+// contradictions on the security page: special situation, outlier year, reason of the finance row, balance sheet from one logic,
+// Altman per industry, minimum volume of options, texts in both languages.
 class Fassung081WiderspruchTest {
 
     private fun jahr(j: Int, netto: Double?, ebit: Double? = null, abschreibungen: Double? = null, bilanzsumme: Double? = null) =
@@ -21,10 +21,10 @@ class Fassung081WiderspruchTest {
 
     private fun reihe(vararg gewinne: Double) = gewinne.mapIndexed { i, g -> jahr(2020 + i, g) }
 
-    // ---------------------------------------------------------------- Sondersituation
+    // ---------------------------------------------------------------- special situation
 
     @Test fun verlustNachGewinnjahren() {
-        // Gewinne 500, 520, 480, 450 und dann ein Verlust von 1500: Sondersituation mit Median 490 der Vorjahre
+        // earnings 500, 520, 480, 450 and then a loss of 1500: special situation with median 490 of the previous years
         val s = Widerspruch.sondersituation(reihe(500.0, 520.0, 480.0, 450.0, -1500.0))
         assertNotNull(s)
         assertTrue(s!!.verlust)
@@ -39,22 +39,22 @@ class Fassung081WiderspruchTest {
         val s = Widerspruch.sondersituation(reihe(500.0, 520.0, 480.0, 450.0, 150.0))!!
         assertEquals(setOf(Art.EINBRUCH), s.arten)
         assertEquals(1.0 - 150.0 / 490.0, s.unterMedian, 1e-9)
-        // knapp unter dem Median ist kein Einbruch
+        // just below the median is not a slump
         assertNull(Widerspruch.sondersituation(reihe(500.0, 520.0, 480.0, 450.0, 400.0)))
     }
 
     @Test fun normaleJahreUndZuWenigGewinnjahreSindKeineSondersituation() {
         assertNull(Widerspruch.sondersituation(reihe(100.0, 110.0, 120.0, 130.0)))
-        // nur ein Gewinnjahr vor dem Verlust: das ist keine Sondersituation nach Gewinnjahren
+        // only one profit year before the loss: that is not a special situation after profit years
         assertNull(Widerspruch.sondersituation(reihe(-50.0, -20.0, 80.0, -300.0)))
-        // zu kurze Reihe
+        // series too short
         assertNull(Widerspruch.sondersituation(reihe(100.0, -300.0)))
-        // Verlustfirma, die immer Verlust macht
+        // loss company that always makes a loss
         assertNull(Widerspruch.sondersituation(reihe(-10.0, -20.0, -30.0, -40.0, -50.0)))
     }
 
     @Test fun grosseEinmalposten() {
-        // Abschreibungen springen von 50 auf 400 (Bilanzsumme 5000, zwei Prozent sind 100), der Gewinn liegt unter dem Median
+        // write-downs jump from 50 to 400 (total assets 5000, two percent are 100), earnings are below the median
         val j = listOf(
             jahr(2020, 500.0, abschreibungen = 50.0, bilanzsumme = 5000.0), jahr(2021, 520.0, abschreibungen = 50.0, bilanzsumme = 5000.0),
             jahr(2022, 480.0, abschreibungen = 50.0, bilanzsumme = 5000.0), jahr(2023, 300.0, abschreibungen = 400.0, bilanzsumme = 5000.0),
@@ -62,11 +62,11 @@ class Fassung081WiderspruchTest {
         val s = Widerspruch.sondersituation(j)!!
         assertTrue(Art.EINMALPOSTEN in s.arten)
         assertTrue(s.abschreibungen)
-        // Verlust bei positivem Betriebsergebnis: Sonderposten unter dem Betriebsergebnis
+        // loss with positive operating result: special item below the operating result
         val b = Widerspruch.sondersituation(reihe(500.0, 520.0, 480.0).dropLast(0) + jahr(2023, -100.0, ebit = 200.0))!!
         assertTrue(b.betriebsgewinn)
         assertTrue(b.verlust)
-        // Kleine Abschreibungen im Verhaeltnis zur Bilanz zaehlen nicht
+        // small write-downs relative to the balance sheet do not count
         val klein = listOf(
             jahr(2020, 500.0, abschreibungen = 5.0, bilanzsumme = 90000.0), jahr(2021, 520.0, abschreibungen = 5.0, bilanzsumme = 90000.0),
             jahr(2022, 480.0, abschreibungen = 5.0, bilanzsumme = 90000.0), jahr(2023, 300.0, abschreibungen = 20.0, bilanzsumme = 90000.0),
@@ -74,10 +74,10 @@ class Fassung081WiderspruchTest {
         assertNull(Widerspruch.sondersituation(klein))
     }
 
-    // ---------------------------------------------------------------- Ausreisserjahr, zwei Lesarten
+    // ---------------------------------------------------------------- outlier year, two readings
 
     @Test fun ausreisserAmAnfangZeigtBeideLesarten() {
-        // Verlustjahr am Anfang: mit ihm ist das Wachstum nicht berechenbar, ohne ihn 3,8 Prozent pro Jahr (500 auf 580 in vier Jahren)
+        // loss year at the start: with it the growth is not computable, without it 3.8 percent per year (500 to 580 in four years)
         val l = Widerspruch.lesarten(reihe(-300.0, 500.0, 520.0, 540.0, 560.0, 580.0))!!
         assertEquals(2020, l.jahr)
         assertNull(l.mit)
@@ -95,19 +95,19 @@ class Fassung081WiderspruchTest {
 
     @Test fun keinAusreisserKeineLesarten() {
         assertNull(Widerspruch.lesarten(reihe(100.0, 110.0, 121.0, 133.0, 146.0, 161.0)))
-        // zwei Ausreisser: keine eindeutige Lesart
+        // two outliers: no unambiguous reading
         assertNull(Widerspruch.lesarten(reihe(-300.0, 500.0, 520.0, 540.0, -400.0, 580.0)))
         assertNull(Widerspruch.lesarten(reihe(100.0, 120.0, 130.0)))
     }
 
-    // ---------------------------------------------------------------- Finanzen-Zeile mit Grund
+    // ---------------------------------------------------------------- finance row with reason
 
     @Test fun ausreisserSetztKeinRotesKreuz() {
-        // Umsatz +2 Prozent, Gewinn von 450 auf minus 1500: ohne Sondersituation Rot mit Grund Verlust
+        // revenue +2 percent, earnings from 450 to minus 1500: without special situation red with reason loss
         val rot = Widerspruch.urteil(2.0, -433.0, -1500.0, 450.0, sonder = false)!!
         assertEquals(Ampel.ROT, rot.ampel)
         assertEquals(listOf(Grund.VERLUST), rot.gruende)
-        // mit Sondersituation Gelb, der Grund ist das Ausreisserjahr
+        // with special situation yellow, the reason is the outlier year
         val gelb = Widerspruch.urteil(2.0, -433.0, -1500.0, 450.0, sonder = true)!!
         assertEquals(Ampel.GELB, gelb.ampel)
         assertEquals(listOf(Grund.AUSREISSER), gelb.gruende)
@@ -134,7 +134,7 @@ class Fassung081WiderspruchTest {
         assertNull(Widerspruch.urteil(null, null, null, null, sonder = false))
     }
 
-    // ---------------------------------------------------------------- Bilanz aus einer Logik
+    // ---------------------------------------------------------------- balance sheet from one logic
 
     private fun piotroski(erfuellt: Int, von: Int = 9) = Qualitaet.Piotroski(
         "2024-12-31", "2023-12-31",
@@ -144,8 +144,8 @@ class Fassung081WiderspruchTest {
     private fun altman(zone: Qualitaet.Zone) = Qualitaet.Altman(2.0, zone, 0.0, 0.0, 0.0, 0.0, 0.0)
 
     @Test fun bilanzZeileUndPiotroskiFolgenDerselbenLogik() {
-        // Alle Kombinationen aus Piotroski-Stufe und Altman-Zone: die Zeile ist so, wie Bewertungsblick.bilanz sie rechnet,
-        // und jeder Treiber stammt aus derselben Stufe wie die Karte
+        // all combinations of Piotroski level and Altman zone: the row is as Bewertungsblick.bilanz computes it,
+        // and every driver comes from the same level as the card
         listOf(9, 5, 1).forEach { punkte ->
             Qualitaet.Zone.entries.forEach { zone ->
                 val f = piotroski(punkte)
@@ -156,7 +156,7 @@ class Fassung081WiderspruchTest {
                 val stufe = Qualitaet.stufe(f)!!
                 assertTrue(lage.treiber.any { it.name == "PIOTROSKI_" + stufe.name })
                 assertTrue(lage.treiber.any { it.name == "ALTMAN_" + zone.name })
-                // Gruen ohne schlechten Treiber, Rot mit mindestens einem
+                // green without a bad driver, red with at least one
                 if (lage.ampel == Ampel.GRUEN) assertTrue(lage.treiber.none { it.gut == false })
                 if (lage.ampel == Ampel.ROT) assertTrue(lage.treiber.any { it.gut == false })
             }
@@ -170,13 +170,13 @@ class Fassung081WiderspruchTest {
         val s = Widerspruch.bilanzLage(f, z, true)!!
         assertEquals(Ampel.GELB, s.ampel)
         assertTrue(Treiber.SCHULDEN_KRITISCH in s.treiber)
-        // ein rotes Ergebnis bleibt rot
+        // a red result stays red
         assertEquals(Ampel.ROT, Widerspruch.bilanzLage(piotroski(1), z, true)!!.ampel)
         assertNull(Widerspruch.bilanzLage(null, null, true))
     }
 
     @Test fun piotroskiMitWenigPruefbarenPunktenIstNichtSchwach() {
-        // Unter sechs pruefbaren Punkten gibt es keine Stufe: weder Treiber noch rote Ampel aus Piotroski
+        // below six checkable points there is no level: neither driver nor red traffic light from Piotroski
         val f = piotroski(2, von = 5)
         assertNull(Qualitaet.stufe(f))
         val l = Widerspruch.bilanzLage(f, altman(Qualitaet.Zone.SICHER), false)!!
@@ -184,7 +184,7 @@ class Fassung081WiderspruchTest {
         assertEquals(Ampel.GRUEN, l.ampel)
     }
 
-    // ---------------------------------------------------------------- Altman je Branche
+    // ---------------------------------------------------------------- Altman per industry
 
     @Test fun altmanFassungJeBranche() {
         val g = Widerspruch::altmanGeltung
@@ -198,14 +198,14 @@ class Fassung081WiderspruchTest {
         assertEquals(Widerspruch.AltmanGeltung.NICHT_INDUSTRIE, g("Communication Services", "Telecom Services"))
         assertEquals(Widerspruch.AltmanGeltung.NICHT_INDUSTRIE, g("Technology", "Software - Application"))
         assertEquals(Widerspruch.AltmanGeltung.NICHT_INDUSTRIE, g("Utilities", "Utilities - Regulated Electric"))
-        // Finanzwerte und Immobilien gar nicht
+        // financials and real estate not at all
         assertEquals(Widerspruch.AltmanGeltung.NICHT_ANWENDBAR, g("Financial Services", "Banks - Regional"))
         assertEquals(Widerspruch.AltmanGeltung.NICHT_ANWENDBAR, g("Financial Services", "Insurance - Life"))
         assertEquals(Widerspruch.AltmanGeltung.NICHT_ANWENDBAR, g("Real Estate", "REIT - Retail"))
     }
 
     @Test fun altmanZonenJeFassung() {
-        // Z 2,0 ist bei der Industriefassung Grauzone, 1,5 gefaehrdet; bei Nicht-Industrie reicht 1,5 fuer die Grauzone
+        // Z 2.0 is grey zone for the industrial version, 1.5 at risk; for non-industry 1.5 is enough for the grey zone
         assertEquals(Qualitaet.Zone.GRAU, Qualitaet.zone(2.0, Qualitaet.Fassung.HERSTELLER))
         assertEquals(Qualitaet.Zone.GEFAEHRDET, Qualitaet.zone(1.5, Qualitaet.Fassung.HERSTELLER))
         assertEquals(Qualitaet.Zone.GRAU, Qualitaet.zone(1.5, Qualitaet.Fassung.ANDERE))
@@ -229,12 +229,12 @@ class Fassung081WiderspruchTest {
         assertEquals(Qualitaet.Fassung.ANDERE, handel!!.fassung)
     }
 
-    // ---------------------------------------------------------------- Optionsumsatz
+    // ---------------------------------------------------------------- option volume
 
     @Test fun optionsanteilErstAbMindestumsatz() {
         assertFalse(Optionsanalyse.genugHandel(Optionsanalyse.MIN_UMSATZ - 1))
         assertTrue(Optionsanalyse.genugHandel(Optionsanalyse.MIN_UMSATZ))
-        // bei offenen Kontrakten liegt die Schwelle hoeher
+        // with open contracts the threshold is higher
         assertFalse(Optionsanalyse.genugHandel(Optionsanalyse.MIN_OFFEN - 1, offen = true))
         assertTrue(Optionsanalyse.genugHandel(Optionsanalyse.MIN_OFFEN, offen = true))
         assertFalse(Optionsanalyse.genugHandel(0))
@@ -246,7 +246,7 @@ class Fassung081WiderspruchTest {
             call = call, strike = 100.0, verfall = jetzt + 10 * 86_400L, letzter = 1.0, geld = 0.9, brief = 1.1, umsatz = umsatz, offen = 100L,
             iv = 0.3, handel = jetzt,
         )
-        // 30 Calls und 20 Puts: das Verhaeltnis gibt es, der Umsatz reicht aber nicht fuer eine Aussage
+        // 30 calls and 20 puts: the ratio exists, but the volume is not enough for a statement
         val duenn = Optionsanalyse.auswerten(100.0, listOf(k(true, 30), k(false, 20)), jetzt)
         assertEquals(50L, duenn.umsatzGesamt)
         assertNotNull(duenn.pcrUmsatz)
@@ -256,7 +256,7 @@ class Fassung081WiderspruchTest {
         assertTrue(Optionsanalyse.genugHandel(dick.umsatzGesamt))
     }
 
-    // ---------------------------------------------------------------- Trennung von Modellen und Analysten, Texte
+    // ---------------------------------------------------------------- separation of models and analysts, texts
 
     @Test fun modelleUndAnalystenStehenGetrenntMitQuelle() {
         listOf(true, false).forEach { de ->
@@ -295,11 +295,11 @@ class Fassung081WiderspruchTest {
                 val t = Widerspruch081Texte.text(de, k, "a", "b", "c", "d")
                 assertTrue(k, t.isNotBlank())
                 assertFalse(k, t.contains('—') || t.contains('–') || t.contains(" - "))
-                // das Wort der Oberflaeche heisst nicht „Signale“
+                // the word of the UI is not „Signale“
                 assertFalse(k, t.contains("Signal"))
             }
         }
-        // Zeitraeume stehen in den Titeln
+        // periods are in the titles
         assertTrue(Widerspruch081Texte.text(true, "z.bewertung").contains("12 Monate"))
         assertTrue(Widerspruch081Texte.text(true, "b.titel", "2024").contains("Geschäftsjahr 2024"))
         assertTrue(Widerspruch081Texte.text(false, "b.titel", "2024").contains("fiscal year 2024"))

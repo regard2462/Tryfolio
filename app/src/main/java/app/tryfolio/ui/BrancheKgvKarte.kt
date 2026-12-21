@@ -16,10 +16,10 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Damodaran
 import app.tryfolio.engine.DamodaranFirmen
 
-// [Lange Lage] Aktienseite: KGV der Aktie gegen das KGV der US-Branche (Damodaran). Zugeklappt die Kernaussage mit Abstand
-// in Prozent, aufgeklappt der Verlauf des Branchen-KGV seit 2015 mit dem Gesamtmarkt und dem heutigen KGV der Aktie als
-// Linie. Die Daten liegen mitgeliefert vor, es gibt keinen Abruf. Ohne Zuordnung der Branche oder ohne positives KGV
-// zeichnet der Baustein nichts.
+// [Long-term situation] Stock page: the stock's P/E against the P/E of the US industry (Damodaran). Collapsed the core statement with the distance
+// in percent, expanded the history of the industry P/E since 2015 with the overall market and the stock's current P/E as a
+// line. The data is bundled, there is no fetch. Without an industry assignment or without a positive P/E
+// the component draws nothing.
 @Composable
 internal fun BrancheKgvKarte(industry: String, kgv: Double?, merker: SeitenMerker?, symbol: String = "", firmenName: String = "", onOpen: ((String) -> Unit)? = null, land: String = "") {
     val d = LangeLageDaten.damodaran.rememberDatei() ?: return
@@ -68,7 +68,7 @@ internal fun BrancheKgvKarte(industry: String, kgv: Double?, merker: SeitenMerke
     }
 }
 
-// Zeile „Firmen in der Branche (USA)“: mit der Firmenliste von Damodaran antippbar (Blatt mit der Liste), sonst nur die Zahl
+// Row „Firmen in der Branche (USA)“: tappable with Damodaran's company list (sheet with the list), otherwise only the number
 @Composable
 private fun FirmenZeile(b: Damodaran.Branche, jahr: Int, symbol: String, firmenName: String, onOpen: ((String) -> Unit)?) {
     val zahl = Fmt.num(b.firmen.toDouble(), 0)
@@ -89,9 +89,9 @@ private fun FirmenZeile(b: Damodaran.Branche, jahr: Int, symbol: String, firmenN
     }
 }
 
-// [Lange Lage] Ausblick: implizite Risikopraemie der Aktien (Damodaran) seit 1961. Die Ueberschrift mit Info steht im selben
-// Eintrag, damit sie nur mit Daten erscheint. Kernaussage: letzter Wert und Rang gegen alle Jahre, darunter der Verlauf
-// von Praemie und Zins.
+// [Long-term situation] Outlook: implied equity risk premium (Damodaran) since 1961. The heading with info is in the same
+// entry so that it only appears with data. Core statement: latest value and rank against all years, below it the history
+// of premium and interest rate.
 @Composable
 internal fun RisikopraemieAbschnitt() {
     val d = LangeLageDaten.damodaran.rememberDatei() ?: return

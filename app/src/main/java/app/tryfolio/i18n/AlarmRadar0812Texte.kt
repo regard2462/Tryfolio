@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Alarmen und Mitteilungen vom 08.12.2026 (0.88): ungewoehnliche Bewegung, Radar der Merkliste, Aktionen an der
-// Mitteilung, Ruhezeiten, Erinnerungen, Sitzung in der Kursmitteilung. Ein Schluessel je Text, Platzhalter {0}, {1}, {2};
-// der Test vergleicht die Schluessel beider Sprachen.
+// Texts on alerts and notifications of 08.12.2026 (0.88): unusual movement, watchlist radar, actions on the
+// notification, quiet hours, reminders, session in the price notification. One key per text, placeholders {0}, {1}, {2};
+// the test compares the keys of both languages.
 internal object AlarmRadar0812Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,10 +17,10 @@ internal object AlarmRadar0812Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Zahl mit einer Nachkommastelle in der Schreibweise der Sprache
+    // Number with one decimal place in the notation of the language
     fun zahl(deutsch: Boolean, wert: String): String = if (deutsch) wert.replace('.', ',') else wert
 
-    // Text einer Buchung (Liste der Aktivitaet) zu den Tags dieser Datei; extra und stored kommen aus der Buchung
+    // Text of a booking (activity list) for the tags of this file; extra and stored come from the booking
     fun buchung(deutsch: Boolean, tag: String, extra: String, stored: String, price: String): String? = when (tag) {
         "ALERT_SIGMA" -> text(deutsch, "sigma.text", extra, zahl(deutsch, stored), price)
         "ALERT_RADAR" -> text(deutsch, "radar.text", extra, zahl(deutsch, stored), price)
@@ -30,7 +30,7 @@ internal object AlarmRadar0812Texte {
     }
 
     private val DE = mapOf(
-        // Glocke eines Werts
+        // Bell of a security
         "sigma.name" to "Ungewöhnliche Bewegung",
         "sigma.zeile" to "Ungewöhnliche Bewegung ab {0} und {1}-fach",
         "sigma.hinweis" to "Meldet, wenn sich der Kurs heute um mindestens {0} bewegt hat. Die Bewegung muss dazu mindestens {1}-fach so groß sein wie die übliche Tagesschwankung der letzten 60 Tage.",
@@ -54,7 +54,7 @@ internal object AlarmRadar0812Texte {
         "pause.an" to "Wieder scharf",
         "zk.titel" to "Auch in der Ruhezeit melden",
         "zk.hinweis" to "Die Alarme dieses Werts laufen über den Kanal Zeitkritisch. Ob er den Nicht-stören-Modus durchbricht, stellst du in den Systemeinstellungen ein.",
-        // Seite Mitteilungen
+        // Notifications page
         "radar.titel" to "Radar der Merkliste",
         "radar.hinweis" to "Meldet ungewöhnliche Tagesbewegungen für alle Werte der Merkliste, einmal je Wert und Handelstag. Werte mit eigenem Alarm für ungewöhnliche Bewegung bleiben ausgenommen. Bei geschlossener App prüft die App etwa alle 30 Minuten, die Meldung kommt dann verzögert.",
         "radar.stufe" to "Empfindlichkeit",
@@ -73,12 +73,12 @@ internal object AlarmRadar0812Texte {
         "erin.makro.hinweis" to "Fed, EZB, BoE, BoJ, SNB und US-Inflation am Tag des Termins.",
         "kanal.zeitkritisch" to "Zeitkritisch",
         "kanal.leise" to "Alarme in der Ruhezeit",
-        // Aktionen an der Mitteilung
+        // Actions on the notification
         "akt.zurueck" to "2 h zurück",
         "akt.stumm" to "Stumm",
         "akt.scharf" to "Wieder scharf",
         "akt.pause" to "Pausieren",
-        // Meldungen
+        // Notifications
         "sigma.text" to "{0} heute, {1}-fach der üblichen Schwankung. Kurs {2}",
         "radar.text" to "Radar: {0} heute, {1}-fach der üblichen Schwankung. Kurs {2}",
         "radars.titel" to "Radar: {0} Werte in Bewegung",
@@ -93,7 +93,7 @@ internal object AlarmRadar0812Texte {
         "makro.boe" to "BoE-Zinsentscheid",
         "makro.boj" to "BoJ-Zinsentscheid",
         "makro.snb" to "SNB-Zinsentscheid",
-        // Kursmitteilung
+        // Price notification
         "sitz.vor" to "Vorbörse",
         "sitz.regulaer" to "Börse offen",
         "sitz.nach" to "Nachbörse",

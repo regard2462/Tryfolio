@@ -5,12 +5,12 @@ import app.tryfolio.engine.Weisheiten.Zeitreihe
 import java.io.File
 import java.time.LocalDate
 
-// Baut assets/indikatoren/weisheiten.json (Boersenweisheiten und Faustregeln mit Urteil) aus der Tagesreihe des S&P 500 und weiteren
-// Reihen. Den Ordner fuellen tools/warnrueckblick/holen.py (y_gspc, y_vix, y_irx, y_tnx, y_w5000, shiller_*, bea_bip, Zeilen
-// „JJJJ-MM-TT,Wert“) und tools/daten/weisheiten_holen.py (ff_smb, ff_hml, ff_mom, cpi). Rechnung in engine/Weisheiten.kt; die Datei
-// traegt nur die Ergebnisse, keine Kurse. Zur Kontrolle rechnet das Werkzeug auch die Karten, die die App selbst aus den
-// Jahresreihen der Boersengeschichte macht (assets/globus/jst.json, assets/indikatoren/lange_reihen.json), und gibt sie aus.
-// Aufruf: gradlew :desktop:weisheiten -Pdaten=<Ordner> [-Pziel=<Datei>]
+// Builds assets/indikatoren/weisheiten.json (stock market adages and rules of thumb with verdict) from the daily series of the S&P 500 and further
+// series. The folder is filled by tools/warnrueckblick/holen.py (y_gspc, y_vix, y_irx, y_tnx, y_w5000, shiller_*, bea_bip, lines
+// „JJJJ-MM-TT,Wert“) and tools/daten/weisheiten_holen.py (ff_smb, ff_hml, ff_mom, cpi). Calculation in engine/Weisheiten.kt; the file
+// carries only the results, no prices. As a check, the tool also computes the cards that the app itself makes from the
+// annual series of market history (assets/globus/jst.json, assets/indikatoren/lange_reihen.json), and outputs them.
+// Invocation: gradlew :desktop:weisheiten -Pdaten=<folder> [-Pziel=<file>]
 
 private fun reihe(datei: File, nurPositiv: Boolean = true): Zeitreihe? {
     if (!datei.exists()) return null

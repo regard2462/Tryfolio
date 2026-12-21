@@ -1,8 +1,8 @@
 package java.nio.charset
 
 /**
- * Ersatz fuer java.nio.charset.Charset: nur Name und Aliasse. Kodieren und Dekodieren liegt ausserhalb
- * (app.tryfolio.web.jvm). Bekannt sind die Zeichensaetze, die Feeds und Dateien der App benutzen.
+ * Substitute for java.nio.charset.Charset: only name and aliases. Encoding and decoding are elsewhere
+ * (app.tryfolio.web.jvm). The known character sets are those that the app's feeds and files use.
  */
 open class Charset protected constructor(
     private val canonicalName: String,
@@ -42,7 +42,7 @@ open class Charset protected constructor(
             }
         }
 
-        /** Gueltiger Name nach Java: Buchstaben, Ziffern und - + : _ . , nicht mit einem Satzzeichen am Anfang. */
+        /** Valid name according to Java: letters, digits and - + : _ . , not with a punctuation mark at the start. */
         private fun pruefeName(name: String) {
             if (name.isEmpty()) throw IllegalCharsetNameException(name)
             for ((i, c) in name.withIndex()) {

@@ -3,24 +3,24 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.pow
 
-// Faktornoten A+ bis F im Branchenvergleich (Bewertung, Wachstum, Rentabilitaet, Momentum, Schaetzungsaenderungen) und
-// Dividendennoten (Sicherheit, Wachstum, Rendite, Bestaendigkeit). Reine Rechnung ohne Netz.
+// Factor grades A+ to F in industry comparison (valuation, growth, profitability, momentum, estimate changes) and
+// dividend grades (safety, growth, yield, consistency). Pure calculation without network.
 //
-// Verfahren je Note:
-//  1. Gruppe: die Branche der Aktie, wenn mindestens MIN_GRUPPE Werte der Gruppe die Kennzahlen liefern, sonst der Sektor,
-//     sonst der ganze Markt (die Liste, die uebergeben wird). Eine Note hat genau eine Gruppe.
-//  2. Je Kennzahl das Perzentil in der Gruppe, p = (Rang - 0,5) / n bei Mittelrang fuer gleiche Werte. Kennzahlen, bei
-//     denen kleiner besser ist, zaehlen mit umgekehrtem Rang; Verhaeltnisse mit Verlust-Problemen (KGV, KUV, EV/EBITDA, PEG,
-//     KBV) gehen als Kehrwert ein (Gewinnrendite statt KGV), ein Verlust ist damit von selbst schlecht.
-//  3. Gruppennote: Mittel der vorhandenen Perzentile, mindestens die Haelfte der Kennzahlen der Gruppe, sonst keine Note.
-//     Nie mit null oder Mittelwert aufgefuellt.
-//  4. Das Mittel klumpt um 50. Deshalb steht es erneut als Perzentil unter allen Werten der Gruppe mit Mittel, und erst dieses
-//     Endperzentil entscheidet ueber die Stufe.
-// Die Formeln (Payout, Free-Cashflow-Payout, Deckung durch Cashflow, Aktionaersrendite, Schaetzwachstum) und die Rangnormierung stehen
-// in den Abschnitten unten; die Lizenzhinweise zu den Vorbildern der Rechenwege stehen in NOTICE.
+// Method per grade:
+//  1. Group: the stock's industry if at least MIN_GRUPPE securities of the group supply the metrics, otherwise the sector,
+//     otherwise the whole market (the list passed in). A grade has exactly one group.
+//  2. Per metric the percentile within the group, p = (rank - 0.5) / n with mid-rank for equal values. Metrics where
+//     smaller is better count with reversed rank; ratios with loss problems (P/E, P/S, EV/EBITDA, PEG,
+//     P/B) enter as reciprocal (earnings yield instead of P/E), so a loss is automatically bad.
+//  3. Group grade: mean of the available percentiles, at least half of the group's metrics, otherwise no grade.
+//     Never filled with zero or the mean.
+//  4. The mean clumps around 50. Therefore it is ranked again as a percentile among all securities of the group that have a mean, and only this
+//     final percentile decides the level.
+// The formulas (payout, free cash flow payout, cash flow coverage, shareholder yield, estimated growth) and the rank normalization are
+// in the sections below; the license notes on the models for the calculation methods are in NOTICE.
 object Faktornoten {
 
-    // Stufen nach Endperzentil. Ein Wert genau auf der Schwelle gehoert zur hoeheren Stufe.
+    // levels by final percentile. A value exactly on the threshold belongs to the higher level.
     enum class Note(val text: String, val ab: Double) {
         A_PLUS("A+", 92.0), A("A", 84.0), A_MINUS("A-", 76.0),
         B_PLUS("B+", 68.0), B("B", 58.0), B_MINUS("B-", 48.0),
@@ -31,33 +31,33 @@ object Faktornoten {
 
     fun note(p: Double): Note = Note.entries.first { p >= it.ab }
 
-    // Mindestzahl an Werten einer Gruppe, damit sie als Vergleich gilt.
+    // minimum number of values in a group for it to count as a comparison.
     const val MIN_GRUPPE = 10
 
-    // Die Rendite zaehlt nur bis zu diesem Perzentil, damit extreme Renditen kein A+ bekommen.
+    // the yield counts only up to this percentile, so that extreme yields do not get an A+.
     const val DECKEL_RENDITE = 90.0
 
-    // Bei Verdacht auf eine Dividendenfalle steht die Renditenote hoechstens auf diesem Perzentil (C-).
+    // if a dividend trap is suspected, the yield grade is at most at this percentile (C-).
     const val FALLE_PERZENTIL = 30.0
 
-    // Rendite ueber dem Doppelten des Medians der Gruppe gilt als auffaellig.
+    // a yield above twice the group median counts as conspicuous.
     const val FALLE_FAKTOR = 2.0
 
-    // Eine Dividende gilt als gekuerzt, wenn sie um mehr als diesen Anteil unter dem Vorjahr liegt (Waehrung, Rundung).
+    // a dividend counts as cut if it is more than this fraction below the previous year (currency, rounding).
     const val KUERZUNG_TOLERANZ = 0.02
 
-    // Ersatzwert fuer „schlechter als jeder echte Wert“ bei Kennzahlen, bei denen kleiner besser ist (Payout bei Verlust).
+    // substitute value for „schlechter als jeder echte Wert“ (worse than any real value) for metrics where smaller is better (payout with a loss).
     const val SCHLECHTESTER_PAYOUT = 1000.0
 
-    // Ersatzwert fuer eine Gewinnrendite bei Verlust (unter jedem echten Wert).
+    // substitute value for an earnings yield with a loss (below every real value).
     const val VERLUST_RENDITE = -100.0
 
     enum class Ebene { BRANCHE, SEKTOR, MARKT }
 
     enum class Einheit { PROZENT, FAKTOR, PUNKTE, JAHRE, ANZAHL }
 
-    // hoeherBesser: bei false zaehlt der kleinere Wert besser. kehrwert: der gespeicherte Wert ist der Kehrwert des
-    // gezeigten Verhaeltnisses (Gewinnrendite je Kurs statt KGV), die Anzeige rechnet zurueck.
+    // hoeherBesser: if false, the smaller value counts as better. kehrwert: the stored value is the reciprocal of the
+    // displayed ratio (earnings yield per price instead of P/E), the display converts back.
     enum class Kz(val hoeherBesser: Boolean, val einheit: Einheit, val kehrwert: Boolean = false) {
         GEWINNRENDITE(true, Einheit.PROZENT), GEWINNRENDITE_ERW(true, Einheit.PROZENT), FCF_RENDITE(true, Einheit.PROZENT),
         EBITDA_RENDITE(true, Einheit.FAKTOR, true), UMSATZ_RENDITE(true, Einheit.FAKTOR, true),
@@ -66,7 +66,7 @@ object Faktornoten {
         GEWINN_FOLGEJAHR(true, Einheit.PROZENT), UMSATZ_QUARTAL(true, Einheit.PROZENT),
         ROE(true, Einheit.PROZENT), ROA(true, Einheit.PROZENT), ROIC(true, Einheit.PROZENT), BRUTTOMARGE(true, Einheit.PROZENT),
         EBIT_MARGE(true, Einheit.PROZENT), NETTOMARGE(true, Einheit.PROZENT), FSCORE(true, Einheit.PUNKTE),
-        // [0.90] Gross Profitability: Bruttogewinn je Bilanzsumme in Prozent (Novy-Marx 2013)
+        // [0.90] Gross Profitability: gross profit per total assets in percent (Novy-Marx 2013)
         GROSS_PROFIT(true, Einheit.PROZENT),
         RENDITE_12M(true, Einheit.PROZENT), LINIE200(true, Einheit.PROZENT), LINIE50(true, Einheit.PROZENT), HOCH52(true, Einheit.PROZENT),
         REV_90(true, Einheit.PROZENT), REV_30(true, Einheit.PROZENT), REV_BREITE(true, Einheit.PROZENT),
@@ -76,11 +76,11 @@ object Faktornoten {
         AKTIONAERSRENDITE(true, Einheit.PROZENT),
         JAHRE_OHNE_KUERZUNG(true, Einheit.JAHRE), KUERZUNGEN(false, Einheit.ANZAHL);
 
-        // Wert so, wie ihn die Anzeige nennt (bei Kehrwerten das Verhaeltnis), null bei null.
+        // value as the display states it (for reciprocals the ratio), null for null.
         fun anzeige(v: Double): Double? = if (kehrwert) (if (v > 0) 1.0 / v else null) else v
     }
 
-    // Eine Note: ihre Kennzahlen je Finanzwert und sonst, der Deckel fuer das Perzentil.
+    // one grade: its metrics for financials and otherwise, the cap for the percentile.
     enum class Baustein(val dividende: Boolean, val normal: List<Kz>, val finanz: List<Kz> = normal, val deckel: Double = 100.0) {
         BEWERTUNG(
             false,
@@ -102,15 +102,15 @@ object Faktornoten {
 
         fun kennzahlen(istFinanz: Boolean): List<Kz> = if (istFinanz) finanz else normal
 
-        // Mindestzahl vorhandener Kennzahlen: die Haelfte, aufgerundet.
-        // [0.90] Gross Profitability kam in 0.90 als siebte Kennzahl der Rentabilitaet dazu und hob die Mindestzahl von 3 auf 4: sie zaehlt nicht mit, damit keine Note verloren geht
+        // minimum number of available metrics: half, rounded up.
+        // [0.90] Gross Profitability was added in 0.90 as the seventh profitability metric and raised the minimum from 3 to 4: it does not count, so no grade is lost
         fun mindestens(istFinanz: Boolean): Int = (kennzahlen(istFinanz).count { it != Kz.GROSS_PROFIT } + 1) / 2
     }
 
     val FAKTOREN = listOf(Baustein.BEWERTUNG, Baustein.WACHSTUM, Baustein.RENTABILITAET, Baustein.MOMENTUM, Baustein.REVISIONEN)
     val DIVIDENDEN = listOf(Baustein.DIV_SICHERHEIT, Baustein.DIV_WACHSTUM, Baustein.DIV_RENDITE, Baustein.DIV_BESTAENDIGKEIT)
 
-    // Sektoren aus den Branchen des Katalogs, fuer die zweite Ebene. Schluessel fuer die Anzeige (FaktornotenTexte).
+    // sectors from the catalog industries, for the second level. Keys for the display (FaktornotenTexte).
     private val SEKTOR_VON_BRANCHE = mapOf(
         "SOFTWARE" to "TECHNOLOGIE", "COMPUTER" to "TECHNOLOGIE", "HALBLEITER" to "TECHNOLOGIE", "ELEKTRO" to "TECHNOLOGIE",
         "BANKEN" to "FINANZEN", "VERSICHERUNG" to "FINANZEN", "HOLDINGS" to "FINANZEN",
@@ -125,19 +125,19 @@ object Faktornoten {
         "TELEKOM" to "KOMMUNIKATION", "MEDIEN" to "KOMMUNIKATION",
     )
 
-    // Sektornamen der Quelle (Yahoo) auf dieselben Schluessel, fuer Werte ausserhalb des Katalogs.
+    // sector names of the source (Yahoo) onto the same keys, for securities outside the catalog.
     private val SEKTOR_VON_QUELLE = mapOf(
         "technology" to "TECHNOLOGIE", "financial services" to "FINANZEN", "healthcare" to "GESUNDHEIT", "industrials" to "INDUSTRIE",
         "consumer cyclical" to "KONSUM_ZYKLISCH", "consumer defensive" to "KONSUM_BASIS", "energy" to "ENERGIE",
         "basic materials" to "GRUNDSTOFFE", "utilities" to "VERSORGER", "real estate" to "IMMOBILIEN", "communication services" to "KOMMUNIKATION",
     )
 
-    // Sektor einer Aktie: erst aus der Branche des Katalogs, sonst aus dem Sektor der Quelle; leer, wenn beides fehlt.
+    // sector of a stock: first from the catalog industry, otherwise from the source's sector; empty if both are missing.
     fun sektorVon(branche: String, quellSektor: String): String =
         SEKTOR_VON_BRANCHE[branche] ?: SEKTOR_VON_QUELLE[quellSektor.trim().lowercase()].orEmpty()
 
-    // Eine Aktie mit ihren Werten (schon in der Richtung der Kennzahl, Kehrwerte gerechnet). Fehlende Werte fehlen in der Map.
-    // finanz: Banken und Versicherer (andere Kennzahlen). zahlt: zahlt eine Dividende.
+    // a stock with its values (already in the metric's direction, reciprocals computed). Missing values are missing from the map.
+    // finanz: banks and insurers (different metrics). zahlt: pays a dividend.
     class Zeile(
         val symbol: String, val branche: String, val sektor: String, val finanz: Boolean, val zahlt: Boolean, val werte: Map<Kz, Double>,
     )
@@ -150,14 +150,14 @@ object Faktornoten {
 
     enum class Hinweis { DECKEL, FALLE }
 
-    // note und perzentil fehlen, wenn grund gesetzt ist. verfuegbar: Kennzahlen der Aktie, moeglich: Kennzahlen der Note.
+    // note and perzentil are missing if grund is set. verfuegbar: the stock's metrics, moeglich: the grade's metrics.
     class Ergebnis(
         val baustein: Baustein, val note: Note?, val perzentil: Double?, val gruppe: Gruppe?, val kennzahlen: List<KzWert>,
         val verfuegbar: Int, val moeglich: Int, val grund: Grund?, val hinweis: Hinweis? = null,
     )
 
-    // Perzentil von wert unter den sortierten Werten der Gruppe (der Wert gehoert dazu). Mittelrang bei gleichen Werten;
-    // bei hoeherBesser=false zaehlt der kleinere Wert besser. Ohne Streuung (alle gleich) ergibt es 50.
+    // percentile of wert among the sorted values of the group (the value is one of them). Mid-rank for equal values;
+    // with hoeherBesser=false the smaller value counts as better. Without spread (all equal) the result is 50.
     fun perzentil(wert: Double, sortiert: DoubleArray, hoeherBesser: Boolean = true): Double {
         val n = sortiert.size
         if (n == 0) return 50.0
@@ -182,7 +182,7 @@ object Faktornoten {
         return lo
     }
 
-    // Mitglieder einer Ebene fuer die Aktie ziel; ziel gehoert immer dazu.
+    // members of a level for the stock ziel; ziel is always included.
     internal fun mitglieder(ebene: Ebene, ziel: Zeile, alle: List<Zeile>): List<Zeile> {
         val l = when (ebene) {
             Ebene.BRANCHE -> if (ziel.branche.isBlank()) emptyList() else alle.filter { it.branche == ziel.branche }
@@ -198,7 +198,7 @@ object Faktornoten {
         Ebene.MARKT -> ""
     }
 
-    // Eine Note fuer die Aktie ziel gegen die Liste alle.
+    // one grade for the stock ziel against the list alle.
     fun bewerten(ziel: Zeile, alle: List<Zeile>, b: Baustein): Ergebnis {
         val liste = b.kennzahlen(ziel.finanz)
         val moeglich = liste.size
@@ -208,7 +208,7 @@ object Faktornoten {
         for (ebene in Ebene.entries) {
             val gruppe = mitglieder(ebene, ziel, alle)
             if (gruppe.size < MIN_GRUPPE) continue
-            // Sortierte Werte je Kennzahl; nur Kennzahlen mit genug Werten in dieser Gruppe zaehlen
+            // sorted values per metric; only metrics with enough values in this group count
             val sortiert = HashMap<Kz, DoubleArray>()
             for (kz in vorhanden) {
                 val w = gruppe.mapNotNull { it.werte[kz] }.toDoubleArray()
@@ -228,7 +228,7 @@ object Faktornoten {
             val endperzentil: Double
             val n: Int
             if (nutzbar.size == 1) {
-                // Ein einziges Mittel ist schon das Perzentil, ein zweiter Schritt aendert nichts
+                // a single mean is already the percentile, a second step changes nothing
                 endperzentil = kz.first().perzentil
                 n = kz.first().n
             } else {
@@ -248,13 +248,13 @@ object Faktornoten {
         return Ergebnis(b, null, null, null, emptyList(), vorhanden.size, moeglich, Grund.ZU_WENIG_VERGLEICH)
     }
 
-    // Mittel der Perzentile einer Kennzahlenliste; null ohne Eintrag.
+    // mean of the percentiles of a list of metrics; null without entries.
     private fun ps(kz: List<KzWert>): Double? = kz.takeIf { it.isNotEmpty() }?.map { it.perzentil }?.average()
 
-    // Ergebnis der Dividendennoten: die vier Teilnoten und der Hinweis auf eine moegliche Dividendenfalle.
+    // result of the dividend grades: the four partial grades and the note on a possible dividend trap.
     class Dividende(val teile: List<Ergebnis>, val falle: Boolean)
 
-    // Dividendennoten; null, wenn die Aktie keine Dividende zahlt. Als Vergleich dienen nur Werte, die Dividende zahlen.
+    // dividend grades; null if the stock pays no dividend. Only securities that pay a dividend serve as comparison.
     fun dividende(ziel: Zeile, alle: List<Zeile>): Dividende? {
         if (!ziel.zahlt) return null
         val zahler = alle.filter { it.zahlt || it.symbol == ziel.symbol }
@@ -277,13 +277,13 @@ object Faktornoten {
         return Dividende(teile, falle)
     }
 
-    // Mindestzahl an Faktoren mit Note, damit es eine Gesamtnote gibt.
+    // minimum number of factors with a grade for there to be an overall grade.
     const val MIN_GESAMT = 3
 
-    // Gesamtnote der fuenf Faktoren: Mittel der Perzentile (gleich gewichtet) auf derselben Skala wie die Einzelnoten.
+    // overall grade of the five factors: mean of the percentiles (equally weighted) on the same scale as the individual grades.
     class Gesamtnote(val note: Note, val perzentil: Double, val anzahl: Int)
 
-    // Die Dividendenteile zaehlen nicht mit. Weniger als MIN_GESAMT Faktoren mit Wert: keine Gesamtnote.
+    // the dividend parts do not count. Fewer than MIN_GESAMT factors with a value: no overall grade.
     fun gesamtnote(faktoren: List<Ergebnis>): Gesamtnote? {
         val ps = faktoren.mapNotNull { it.perzentil }
         if (ps.size < MIN_GESAMT) return null
@@ -297,47 +297,47 @@ object Faktornoten {
 
     fun alle(ziel: Zeile, liste: List<Zeile>): Gesamt = Gesamt(FAKTOREN.map { bewerten(ziel, liste, it) }, dividende(ziel, liste))
 
-    // ------------------------------------------------------------------ Zeilen aus den Daten der App
+    // ------------------------------------------------------------------ Rows from the app's data
 
     private fun pos(v: Double?): Double? = v?.takeIf { it.isFinite() && it > 0 }
 
-    // Zeile aus den Daten des Aktienfinders. extra: Werte, die aus Abschluessen, Schaetzungen und der Dividendenhistorie
-    // schon gerechnet sind (Daten.faktorWerte, erweitert um die Dividendenstatistik).
+    // row from the stock finder's data. extra: values already computed from statements, estimates and the dividend history
+    // (Daten.faktorWerte, extended by the dividend statistics).
     fun zeile(d: Aktienfinder.Daten, extra: Map<Kz, Double> = d.faktorWerte): Zeile {
         val w = HashMap<Kz, Double>()
         fun put(kz: Kz, v: Double?) { if (v != null && v.isFinite()) w[kz] = v }
         fun feld(f: FinderVorlagen.Feld) = d.werte[f]?.takeIf { it.isFinite() }
         val finanz = !Aktienfinder.mitUmsatzMultiples(d)
 
-        // Bewertung. Verlust: Gewinnrendite unter jedem echten Wert statt fehlend
+        // valuation. Loss: earnings yield below every real value instead of missing
         put(Kz.GEWINNRENDITE, pos(d.kgv)?.let { 100.0 / it } ?: d.gewinn?.takeIf { it <= 0.0 }?.let { VERLUST_RENDITE })
         put(Kz.GEWINNRENDITE_ERW, pos(d.kgvErwartet)?.let { 100.0 / it } ?: d.gewinnErwartet?.takeIf { it <= 0.0 }?.let { VERLUST_RENDITE })
         put(Kz.FCF_RENDITE, FinderVorlagen.wert(d, FinderVorlagen.Feld.FCF_RENDITE) ?: pos(feld(FinderVorlagen.Feld.KFCF))?.let { 100.0 / it })
         put(Kz.EBITDA_RENDITE, pos(d.evEbitda)?.let { 1.0 / it })
         put(Kz.UMSATZ_RENDITE, pos(d.kuv ?: feld(FinderVorlagen.Feld.KUV))?.let { 1.0 / it })
         put(Kz.PEG_RENDITE, pos(d.peg)?.let { 1.0 / it })
-        // Negatives Eigenkapital ist schlechter als jeder echte Wert
+        // negative equity is worse than any real value
         put(Kz.BUCHWERT_RENDITE, if (d.kbv != null && d.kbv > 0) 1.0 / d.kbv else if (d.buchwert != null && d.buchwert <= 0.0) 0.0 else null)
 
-        // Wachstum
+        // Growth
         put(Kz.GEWINN_ERWARTET, Aktienfinder.wachstum(d.gewinn, d.gewinnErwartet))
         put(Kz.GEWINN_FOLGEJAHR, feld(FinderVorlagen.Feld.GEWINN_FOLGEJAHR))
         put(Kz.UMSATZ_QUARTAL, feld(FinderVorlagen.Feld.UMSATZ_QUARTAL))
 
-        // Rentabilitaet. ROE bei negativem Eigenkapital fehlt
+        // profitability. ROE with negative equity is missing
         put(Kz.ROE, d.eigenkapitalRendite?.takeIf { d.buchwert == null || d.buchwert > 0.0 })
         put(Kz.ROA, feld(FinderVorlagen.Feld.ROA))
         put(Kz.BRUTTOMARGE, feld(FinderVorlagen.Feld.BRUTTOMARGE))
         put(Kz.NETTOMARGE, d.marge)
         put(Kz.FSCORE, d.fScore?.takeIf { it in 0.0..9.0 })
 
-        // Momentum: Rendite ueber zwoelf Monate, Abstand zu den Linien, Lage zum 52-Wochen-Hoch. Der letzte Monat zaehlt nicht gesondert.
+        // momentum: return over twelve months, distance to the lines, position relative to the 52-week high. The last month does not count separately.
         put(Kz.RENDITE_12M, d.jahr)
         put(Kz.LINIE200, d.linie200)
         put(Kz.LINIE50, feld(FinderVorlagen.Feld.LINIE50))
         put(Kz.HOCH52, feld(FinderVorlagen.Feld.HOCH52))
 
-        // Dividende
+        // dividend
         val rendite = d.dividende?.takeIf { it.isFinite() && it > 0 }
         val zahlt = rendite != null
         if (zahlt) {
@@ -348,21 +348,21 @@ object Faktornoten {
             put(Kz.GEWINN_PAYOUT, if (d.gewinn != null && d.gewinn <= 0.0) SCHLECHTESTER_PAYOUT else auszahlung?.let { minOf(it, SCHLECHTESTER_PAYOUT) })
             put(Kz.VERSCHULDUNG, d.verschuldung?.takeIf { it >= 0.0 && it.isFinite() })
         }
-        // Aus Abschluessen, Schaetzungen und Dividendenhistorie gerechnete Werte; sie gehen den Naeherungen oben vor
+        // values computed from statements, estimates and dividend history; they take precedence over the approximations above
         for ((k, v) in extra) if (v.isFinite()) w[k] = v
         if (!zahlt) listOf(Kz.FCF_PAYOUT, Kz.GEWINN_PAYOUT, Kz.DECKUNG, Kz.VERSCHULDUNG, Kz.ZINSDECKUNG, Kz.DPS_CAGR3, Kz.DPS_CAGR5, Kz.AKTIONAERSRENDITE, Kz.JAHRE_OHNE_KUERZUNG, Kz.KUERZUNGEN).forEach { w.remove(it) }
         return Zeile(d.symbol, d.branche, sektorVon(d.branche, d.sektor), finanz, zahlt, w)
     }
 
-    // ------------------------------------------------------------------ Werte aus Jahresabschluessen
+    // ------------------------------------------------------------------ Values from annual financial statements
 
     private fun wachstumJahre(a: Double?, b: Double?, jahre: Int): Double? {
         if (a == null || b == null || jahre <= 0 || !(a > 0.0) || !(b > 0.0)) return null
         return ((b / a).pow(1.0 / jahre) - 1.0) * 100.0
     }
 
-    // Kennzahlen aus den letzten Geschaeftsjahren (aelteste zuerst, bis zu vier): Wachstum je Jahr ueber die Spanne (bis drei
-    // Jahre), Marge und Rendite des letzten Jahres, Payouts, Deckung und Zinsdeckung. Alle Verhaeltnisse sind waehrungsfrei.
+    // metrics from the last fiscal years (oldest first, up to four): growth per year over the span (up to three
+    // years), margin and return of the last year, payouts, coverage and interest coverage. All ratios are currency-free.
     fun ausJahren(jahre: List<Qualitaet.Jahr>): Map<Kz, Double> {
         val j = jahre.lastOrNull() ?: return emptyMap()
         val aus = HashMap<Kz, Double>()
@@ -395,11 +395,11 @@ object Faktornoten {
         return aus
     }
 
-    // ------------------------------------------------------------------ Schaetzungsaenderungen
+    // ------------------------------------------------------------------ Estimate changes
 
-    // Aenderung der Gewinnschaetzung (EPS) ueber 90 und 30 Tage und Breite der Revisionen der letzten 30 Tage, gemittelt ueber
-    // das laufende und das naechste Geschaeftsjahr. Nenner ist der Betrag der alten Schaetzung (eine kleiner werdende Verlustschaetzung
-    // gilt als Anstieg); bei einer alten Schaetzung nahe null fehlt der Wert. Breite: (Aufwaerts minus Abwaertsrevisionen) je Analyst.
+    // change of the earnings estimate (EPS) over 90 and 30 days and breadth of the revisions of the last 30 days, averaged over
+    // the current and next fiscal year. The denominator is the absolute value of the old estimate (a shrinking loss estimate
+    // counts as an increase); with an old estimate near zero the value is missing. Breadth: (upward minus downward revisions) per analyst.
     fun revisionen(eingaben: List<Revisionen.Eingabe>): Map<Kz, Double> {
         fun aenderung(heute: Double?, vorher: Double?): Double? {
             if (heute == null || vorher == null || !heute.isFinite() || !vorher.isFinite() || abs(vorher) < 0.01) return null
@@ -421,10 +421,10 @@ object Faktornoten {
         return aus
     }
 
-    // ------------------------------------------------------------------ Dividendenhistorie
+    // ------------------------------------------------------------------ Dividend history
 
-    // Statistik aus den Zahlungen: Wachstum je Jahr ueber 3 und 5 Jahre, Jahre in Folge ohne Kuerzung, Zahl der Kuerzungen in den
-    // letzten zehn Jahren. jahresSummen: Dividende je Aktie je Zahlungsblock, aelteste zuerst.
+    // statistics from the payments: growth per year over 3 and 5 years, consecutive years without a cut, number of cuts in the
+    // last ten years. jahresSummen: dividend per share per payment block, oldest first.
     class Statistik(
         val cagr3: Double?, val cagr5: Double?, val jahreOhneKuerzung: Int, val kuerzungen: Int, val jahresSummen: List<Double>, val ausgesetzt: Boolean,
     ) {
@@ -438,11 +438,11 @@ object Faktornoten {
 
     private const val TAG_MS = 86_400_000L
 
-    // zahlungen: (Ex-Tag in Millisekunden, Betrag je Aktie in einer Waehrung). Ein Jahr ist ein Block aus so vielen aufeinanderfolgenden
-    // Zahlungen, wie die Aktie im Jahr leistet (aus dem mittleren Abstand der Zahlungen). Ein Kalenderjahr mit fuenf statt vier
-    // Zahlungen wegen verschobener Termine ergaebe sonst eine Scheinkuerzung. Aussetzen der Zahlung (Luecke von mehr als dem 1,6-fachen
-    // des ueblichen Abstands) und Ausbleiben bis heute zaehlen als Kuerzung. Mindestens zwei Bloecke, sonst null.
-    // Sonderdividenden lassen sich nicht herausrechnen; sie verzerren das Jahr, in dem sie fallen.
+    // zahlungen: (ex-date in milliseconds, amount per share in one currency). A year is a block of as many consecutive
+    // payments as the stock makes per year (from the median interval between payments). A calendar year with five instead of four
+    // payments because of shifted dates would otherwise yield a false cut. Suspension of payment (gap of more than 1.6 times
+    // the usual interval) and absence up to today count as a cut. At least two blocks, otherwise null.
+    // Special dividends cannot be removed; they distort the year in which they fall.
     fun statistik(zahlungen: List<Pair<Long, Double>>, jetzt: Long): Statistik? {
         val z = zahlungen.filter { it.second > 0.0 && it.second.isFinite() }.sortedBy { it.first }
         if (z.size < 2) return null
@@ -453,7 +453,7 @@ object Faktornoten {
         var ende = z.size
         while (ende - n >= 0) { bloecke.add(z.subList(ende - n, ende).sumOf { it.second }); ende -= n }
         if (bloecke.size < 2) return null
-        // bloecke[0] ist der juengste Block
+        // bloecke[0] is the latest block
         val seit = (jetzt - z.last().first).toDouble() / TAG_MS
         val ausgesetzt = seit > maxOf(120.0, 1.6 * 365.0 / n)
         val gekuerzt = BooleanArray(bloecke.size - 1) { bloecke[it] < bloecke[it + 1] * (1.0 - KUERZUNG_TOLERANZ) }
@@ -465,13 +465,13 @@ object Faktornoten {
             }
         }
         if (ausgesetzt) gekuerzt[0] = true
-        // Zusammenhaengende Kuerzungsfolgen zaehlen als eine Kuerzung (ein Schnitt mitten im Block faellt in zwei Vergleiche)
+        // contiguous runs of cuts count as one cut (a cut in the middle of a block falls into two comparisons)
         val zehn = gekuerzt.take(10)
         var kuerzungen = 0
         for (i in zehn.indices) if (zehn[i] && (i == 0 || !zehn[i - 1])) kuerzungen++
         val erste = gekuerzt.indexOfFirst { it }
         val ohne = if (erste < 0) gekuerzt.size else {
-            // Das Ende der juengsten Folge ist ihr aeltester Vergleich: dort lag der Schnitt
+            // the end of the latest run is its oldest comparison: that is where the cut was
             var e = erste
             while (e + 1 < gekuerzt.size && gekuerzt[e + 1]) e++
             e

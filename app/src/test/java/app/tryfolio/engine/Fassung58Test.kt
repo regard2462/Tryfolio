@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.8: Insidergeschaefte aus Schweden (Finansinspektionen) und Positionierung an den Terminmaerkten (CFTC).
+// Version 5.8: insider transactions from Sweden (Finansinspektionen) and positioning on the futures markets (CFTC).
 class Fassung58Test {
     private val kopf = "Publiceringsdatum;Emittent;LEI-kod;Anmälningsskyldig;Befattning;Närstående;Korrigering;Beskrivning av korrigering;" +
         "Är förstagångsrapportering;Är kopplad till aktieprogram;Karaktär;Instrumenttyp;Instrumentnamn;ISIN;Transaktionsdatum;" +
@@ -38,7 +38,7 @@ class Fassung58Test {
         assertEquals(app.tryfolio.market.Nahestehend.PLATZHALTER, karin.p)
         assertEquals("N", karin.r)
         assertEquals("S", karin.art)
-        // Der Name der Führungsperson steht nicht in der Meldung, nur eine gesalzene Kennung
+        // The name of the executive is not in the report, only a salted identifier
         assertEquals("", karin.fuer)
         assertTrue(karin.fk.isNotEmpty())
         assertTrue(!karin.fk.contains("Erik", ignoreCase = true))
@@ -106,7 +106,7 @@ class Fassung58Test {
         assertEquals(53, t.verlauf.size)
         assertEquals("2026-10-23", t.verlauf.last().t)
         assertEquals(0.9, t.verlauf.last().s, 1e-9)
-        // 2026-10-09: A mit 0,6 und B mit 0,7
+        // 2026-10-09: A with 0.6 and B with 0.7
         assertEquals(1.3, t.verlauf.single { it.t == "2026-10-09" }.s, 1e-9)
         assertTrue(app.tryfolio.market.Leerpositionen.auswerten("x;y", heute).isEmpty())
     }

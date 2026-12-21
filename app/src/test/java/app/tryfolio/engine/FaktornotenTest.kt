@@ -13,21 +13,21 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Faktornoten und Dividendennoten mit erfundenen Werten: Perzentil, Kehrwerte, Mindestzahl, Notenschwellen, Gruppenwahl,
-// Kuerzung mit Toleranz, Dividende ohne Zahlung.
+// Factor grades and dividend grades with invented values: percentile, reciprocals, minimum count, grade thresholds, group choice,
+// cut with tolerance, dividend without payment.
 class FaktornotenTest {
 
     private fun zeile(
         symbol: String, branche: String = "SOFTWARE", sektor: String = "TECHNOLOGIE", werte: Map<Kz, Double>, finanz: Boolean = false, zahlt: Boolean = false,
     ) = Faktornoten.Zeile(symbol, branche, sektor, finanz, zahlt, werte)
 
-    // Bewertung mit drei Kennzahlen (mindestens drei von sechs); Wert i steigt mit dem Namen
+    // Valuation with three metrics (at least three of six); value i rises with the name
     private fun bewertung(v: Double) = mapOf(Kz.GEWINNRENDITE to v, Kz.GEWINNRENDITE_ERW to v, Kz.FCF_RENDITE to v)
 
     private fun gruppe(n: Int, branche: String = "SOFTWARE", sektor: String = "TECHNOLOGIE", ab: Int = 0) =
         (1..n).map { zeile("$branche$sektor${ab + it}", branche, sektor, bewertung((ab + it).toDouble())) }
 
-    // ---------------------------------------------------------------- Perzentil
+    // ---------------------------------------------------------------- Percentile
 
     @Test
     fun perzentilNachRangMinusEinHalb() {
@@ -41,7 +41,7 @@ class FaktornotenTest {
     fun perzentilGleicheWerteBekommenDenMittelrang() {
         val s = doubleArrayOf(1.0, 2.0, 2.0, 2.0, 3.0)
         assertEquals(50.0, Faktornoten.perzentil(2.0, s), 1e-9)
-        // ohne Streuung steht jeder in der Mitte
+        // without spread everyone is in the middle
         assertEquals(50.0, Faktornoten.perzentil(7.0, DoubleArray(10) { 7.0 }), 1e-9)
     }
 
@@ -52,7 +52,7 @@ class FaktornotenTest {
         assertEquals(5.0, Faktornoten.perzentil(10.0, s, hoeherBesser = false), 1e-9)
     }
 
-    // ---------------------------------------------------------------- Stufen
+    // ---------------------------------------------------------------- Levels
 
     @Test
     fun notenSchwellenGehoerenZurHoeherenStufe() {
@@ -85,7 +85,7 @@ class FaktornotenTest {
 
     @Test
     fun zweiterSchrittDehntDasKlumpendeMittel() {
-        // Zwei gegenlaeufige Kennzahlen und eine gleichlaufende: das Mittel klumpt zwischen 34 und 66, das Endperzentil nutzt die ganze Spanne
+        // Two opposing metrics and one aligned: the mean clumps between 34 and 66, the final percentile uses the whole range
         val alle = (1..20).map { i ->
             zeile("W$i", werte = mapOf(Kz.GEWINNRENDITE to i.toDouble(), Kz.GEWINNRENDITE_ERW to (21 - i).toDouble(), Kz.FCF_RENDITE to i.toDouble()))
         }
@@ -96,7 +96,7 @@ class FaktornotenTest {
         assertTrue(ps.max() - ps.min() > 80.0)
     }
 
-    // ---------------------------------------------------------------- Mindestzahl und Auffuellen
+    // ---------------------------------------------------------------- Minimum count and filling up
 
     @Test
     fun wenigerAlsDieHaelfteDerKennzahlenGibtKeineNote() {
@@ -113,21 +113,21 @@ class FaktornotenTest {
 
     @Test
     fun fehlendeKennzahlenWerdenNieMitNullAufgefuellt() {
-        // Die anderen haben alle drei Werte 10, der Wert Z nur zwei mit 10 und ein fehlendes: sein Mittel ist 50, nicht 33
+        // The others all have three values 10, value Z only two with 10 and one missing: its mean is 50, not 33
         val andere = (1..15).map { i -> zeile("A$i", werte = bewertung(i.toDouble())) }
         val z = zeile("Z", werte = mapOf(Kz.GEWINNRENDITE to 8.0, Kz.GEWINNRENDITE_ERW to 8.0))
         val e = Faktornoten.bewerten(z, andere + z, Baustein.BEWERTUNG)
-        // Z hat nur zwei der drei Kennzahlen im Vergleich: mindestens die Haelfte von sechs ist drei, also keine Note
+        // Z has only two of the three metrics in the comparison: at least half of six is three, so no grade
         assertNull(e.note)
         val finanz = zeile("F", branche = "BANKEN", sektor = "FINANZEN", finanz = true, werte = mapOf(Kz.GEWINNRENDITE to 8.0, Kz.GEWINNRENDITE_ERW to 8.0))
         val banken = (1..15).map { i -> zeile("B$i", branche = "BANKEN", sektor = "FINANZEN", finanz = true, werte = mapOf(Kz.GEWINNRENDITE to i.toDouble(), Kz.GEWINNRENDITE_ERW to i.toDouble())) }
-        // Fuer Finanzwerte reichen zwei von vier
+        // For financial stocks two of four are enough
         val f = Faktornoten.bewerten(finanz, banken + finanz, Baustein.BEWERTUNG)
         assertNotNull(f.note)
         assertEquals(2, f.kennzahlen.size)
     }
 
-    // ---------------------------------------------------------------- Gruppenwahl
+    // ---------------------------------------------------------------- Group choice
 
     @Test
     fun brancheMitZehnWertenGilt() {
@@ -180,7 +180,7 @@ class FaktornotenTest {
         assertEquals("", Faktornoten.sektorVon("", ""))
     }
 
-    // ---------------------------------------------------------------- Kehrwerte und Daten
+    // ---------------------------------------------------------------- Reciprocals and data
 
     private fun daten(symbol: String = "X", branche: String = "SOFTWARE", f: (Aktienfinder.Daten) -> Aktienfinder.Daten = { it }) =
         f(Aktienfinder.Daten(symbol = symbol, name = symbol, branche = branche))
@@ -194,7 +194,7 @@ class FaktornotenTest {
         assertEquals(Faktornoten.VERLUST_RENDITE, verlust.werte.getValue(Kz.GEWINNRENDITE), 0.0)
         assertEquals(Faktornoten.VERLUST_RENDITE, verlust.werte.getValue(Kz.GEWINNRENDITE_ERW), 0.0)
         assertTrue(verlust.werte.getValue(Kz.GEWINNRENDITE) < z.werte.getValue(Kz.GEWINNRENDITE))
-        // Ohne Angabe fehlt der Wert statt zu zaehlen
+        // Without a figure the value is missing instead of counting
         assertFalse(Faktornoten.zeile(daten()).werte.containsKey(Kz.GEWINNRENDITE))
     }
 
@@ -205,7 +205,7 @@ class FaktornotenTest {
         assertEquals(0.25, z.werte.getValue(Kz.UMSATZ_RENDITE), 1e-9)
         assertEquals(0.5, z.werte.getValue(Kz.PEG_RENDITE), 1e-9)
         assertEquals(10.0, Kz.EBITDA_RENDITE.anzeige(0.1)!!, 1e-9)
-        // Das guenstigere (kleinere) Verhaeltnis liegt im Rang vorn
+        // The cheaper (smaller) ratio ranks ahead
         val alle = (1..12).map { i -> zeile("V$i", werte = mapOf(Kz.EBITDA_RENDITE to 1.0 / (i + 4), Kz.UMSATZ_RENDITE to 1.0 / (i + 1), Kz.PEG_RENDITE to 1.0 / (i + 2))) }
         val gut = Faktornoten.bewerten(alle.first(), alle, Baustein.BEWERTUNG)
         val teuer = Faktornoten.bewerten(alle.last(), alle, Baustein.BEWERTUNG)
@@ -229,7 +229,7 @@ class FaktornotenTest {
         assertFalse(z.werte.containsKey(Kz.ROE))
     }
 
-    // ---------------------------------------------------------------- Dividende
+    // ---------------------------------------------------------------- Dividend
 
     private fun zahler(n: Int, branche: String = "NAHRUNG", sektor: String = "KONSUM_BASIS") = (1..n).map { i ->
         zeile(
@@ -287,22 +287,22 @@ class FaktornotenTest {
         assertEquals(Faktornoten.FALLE_PERZENTIL, r.perzentil!!, 1e-9)
         assertEquals(Faktornoten.Hinweis.FALLE, r.hinweis)
         assertEquals(Note.C_MINUS, r.note)
-        // Hohe Rendite bei gedecktem Payout ist keine Falle
+        // A high yield with a covered payout is not a trap
         val gedeckt = zeile("G", "NAHRUNG", "KONSUM_BASIS", zahlt = true, werte = ziel.werte + mapOf(Kz.GEWINN_PAYOUT to 60.0, Kz.FCF_PAYOUT to 70.0))
         assertFalse(Faktornoten.dividende(gedeckt, basis + gedeckt)!!.falle)
     }
 
-    // ---------------------------------------------------------------- Dividendenhistorie
+    // ---------------------------------------------------------------- Dividend history
 
     private val TAG = 86_400_000L
 
-    // Vierteljaehrliche Zahlungen ab 2020 mit je einem Betrag je Jahr; jahre: Betrag je Zahlung im Jahr 2020, 2021, ...
+    // Quarterly payments from 2020 with one amount per year each; jahre: amount per payment in the years 2020, 2021, ...
     private fun quartale(betraege: List<Double>): List<Pair<Long, Double>> {
-        val start = 18_262L // 2020-01-01 in Tagen
+        val start = 18_262L // 2020-01-01 in days
         return betraege.flatMapIndexed { j, b -> (0 until 4).map { q -> (start + j * 365L + q * 91L) * TAG to b } }
     }
 
-    // Zwanzig Tage nach der letzten Zahlung
+    // Twenty days after the last payment
     private fun jetzt(z: List<Pair<Long, Double>>) = (z.last().first / TAG + 20) * TAG
 
     @Test
@@ -311,11 +311,11 @@ class FaktornotenTest {
         val ohne = Faktornoten.statistik(q1, jetzt(q1))!!
         assertEquals(0, ohne.kuerzungen)
         assertEquals(4, ohne.jahreOhneKuerzung)
-        // 1,5 Prozent weniger: innerhalb der Toleranz
+        // 1.5 percent less: within the tolerance
         val q2 = quartale(listOf(1.0, 1.0, 1.0, 1.0, 0.985))
         val klein = Faktornoten.statistik(q2, jetzt(q2))!!
         assertEquals(0, klein.kuerzungen)
-        // 3 Prozent weniger: gekuerzt, und zwar im juengsten Jahr
+        // 3 percent less: cut, namely in the latest year
         val q3 = quartale(listOf(1.0, 1.0, 1.0, 1.0, 0.97))
         val gekuerzt = Faktornoten.statistik(q3, jetzt(q3))!!
         assertEquals(1, gekuerzt.kuerzungen)
@@ -324,7 +324,7 @@ class FaktornotenTest {
 
     @Test
     fun jahreSeitDerLetztenKuerzungUndWachstum() {
-        // 2020 bis 2025: Kuerzung von 2021 auf 2022, danach steigend
+        // 2020 to 2025: cut from 2021 to 2022, rising afterwards
         val q = quartale(listOf(1.0, 1.0, 0.8, 0.88, 0.968, 1.0648))
         val s = Faktornoten.statistik(q, jetzt(q))!!
         assertEquals(1, s.kuerzungen)
@@ -337,7 +337,7 @@ class FaktornotenTest {
 
     @Test
     fun ausgesetzteZahlungZaehltAlsKuerzung() {
-        // Drei Jahre Zahlung, danach seit zwei Jahren keine mehr
+        // Three years of payments, then none for two years
         val z = quartale(listOf(1.0, 1.0, 1.0))
         val s = Faktornoten.statistik(z, jetzt(z) + 700 * TAG)!!
         assertTrue(s.ausgesetzt)
@@ -347,7 +347,7 @@ class FaktornotenTest {
 
     @Test
     fun verschobeneTermineErzeugenKeineScheinkuerzung() {
-        // Jedes Jahr vier Zahlungen, aber im zweiten Jahr rutscht der Termin ueber den Jahreswechsel: Bloecke zu vier Zahlungen bleiben gleich
+        // Four payments every year, but in the second year the date slips across the turn of the year: blocks of four payments stay equal
         val start = 18_262L
         val tage = listOf(start + 5, start + 96, start + 187, start + 278, start + 369, start + 460, start + 551, start + 642 - 3)
         val z = tage.map { it * TAG to 1.0 }
@@ -359,12 +359,12 @@ class FaktornotenTest {
     fun zuWenigZahlungenGebenKeineStatistik() {
         assertNull(Faktornoten.statistik(emptyList(), 18_400L * TAG))
         assertNull(Faktornoten.statistik(listOf(18_300L * TAG to 1.0), 18_400L * TAG))
-        // Weniger als zwei Jahresbloecke
+        // Fewer than two yearly blocks
         val eins = quartale(listOf(1.0))
         assertNull(Faktornoten.statistik(eins, jetzt(eins)))
     }
 
-    // ---------------------------------------------------------------- Abschluesse und Schaetzungen
+    // ---------------------------------------------------------------- Statements and estimates
 
     @Test
     fun wachstumUndPayoutsAusDenJahren() {
@@ -381,7 +381,7 @@ class FaktornotenTest {
         assertEquals(15.0, w.getValue(Kz.ROIC), 1e-6)
         assertEquals(50.0, w.getValue(Kz.GEWINN_PAYOUT), 1e-6)
         assertEquals(62.5, w.getValue(Kz.FCF_PAYOUT), 1e-6)
-        // Cashflow 1,5 durch Capex 0,5 plus Dividende 0,5 des Gewinns
+        // Cash flow 1.5 by capex 0.5 plus dividend 0.5 of earnings
         assertEquals(1.5, w.getValue(Kz.DECKUNG), 1e-6)
         assertEquals(10.0, w.getValue(Kz.ZINSDECKUNG), 1e-6)
     }
@@ -404,20 +404,20 @@ class FaktornotenTest {
         val laufend = Revisionen.Eingabe("0y", analysten = 20, heute = 5.5, vor30 = 5.2, vor90 = 5.0, hoch30 = 8, runter30 = 2)
         val naechstes = Revisionen.Eingabe("+1y", analysten = 20, heute = 6.0, vor30 = 6.0, vor90 = 6.6, hoch30 = 2, runter30 = 6)
         val w = Faktornoten.revisionen(listOf(laufend, naechstes))
-        // +10 Prozent und -9,0909 Prozent, Mittel
+        // +10 percent and -9.0909 percent, mean
         assertEquals((10.0 - 100.0 * 0.6 / 6.6) / 2.0, w.getValue(Kz.REV_90), 1e-6)
         assertEquals((100.0 * 0.3 / 5.2 + 0.0) / 2.0, w.getValue(Kz.REV_30), 1e-6)
         assertEquals((30.0 + -20.0) / 2.0, w.getValue(Kz.REV_BREITE), 1e-6)
-        // Ohne Angaben keine Werte, bei einer Schaetzung nahe null fehlt die Aenderung
+        // Without figures no values, with an estimate near zero the change is missing
         assertTrue(Faktornoten.revisionen(emptyList()).isEmpty())
         val nullnah = Faktornoten.revisionen(listOf(Revisionen.Eingabe("0y", heute = 0.3, vor90 = 0.0)))
         assertFalse(nullnah.containsKey(Kz.REV_90))
-        // Eine kleiner werdende Verlustschaetzung gilt als Anstieg
+        // A shrinking loss estimate counts as a rise
         val verlust = Faktornoten.revisionen(listOf(Revisionen.Eingabe("0y", heute = -1.0, vor90 = -2.0)))
         assertEquals(50.0, verlust.getValue(Kz.REV_90), 1e-9)
     }
 
-    // ---------------------------------------------------------------- Texte
+    // ---------------------------------------------------------------- Texts
 
     @Test
     fun alleTexteDaUndZweisprachig() {
@@ -433,7 +433,7 @@ class FaktornotenTest {
         }
     }
 
-    // ---------------------------------------------------------------- Gesamtnote
+    // ---------------------------------------------------------------- Overall grade
 
     private fun erg(b: Baustein, p: Double?) =
         Faktornoten.Ergebnis(b, p?.let { Faktornoten.note(it) }, p, null, emptyList(), 3, 6, if (p == null) Grund.ZU_WENIG_KENNZAHLEN else null)

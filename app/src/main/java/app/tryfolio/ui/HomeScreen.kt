@@ -98,7 +98,7 @@ import java.time.YearMonth
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// Depotuebersicht: Wert, Verlauf, Positionen, darunter die Kacheln.
+// Portfolio overview: value, history, positions, below them the tiles.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -118,7 +118,7 @@ fun HomeScreen(
     onOpenFinder: () -> Unit = {},
     onTransfer: (String) -> Unit = {},
     onProfileNavigate: (String) -> Unit = {},
-    // Seite, mit der die Reihe beginnt (0 Portfolio, 1 Cash, 2 Profil); die Bildtests zeigen damit Cash
+    // Page the row starts with (0 Portfolio, 1 Cash, 2 Profile); the image tests use it to show Cash
     startSeite: Int = 0,
 ) {
     val account by state.account.collectAsStateWithLifecycle()
@@ -128,66 +128,66 @@ fun HomeScreen(
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val signal = LocalSignal.current
     val scope = rememberCoroutineScope()
-    // Leeres Depot (etwa nach der Neuinstallation): Sicherung oder Broker-Export einlesen
+    // Empty portfolio (e.g. after reinstallation): read in a backup or broker export
     val portfolioImport = rememberPortfolioImport(state)
 
-    // Portfolio, Cash und Profil liegen in einer Reihe: Ein Wisch von rechts nach links fuehrt von
-    // Portfolio zu Cash und von Cash zum Profil; dort ist Schluss. Zurueck geht es von links nach rechts.
-    // Die Kopfzeile und die schwebenden Knoepfe gehoeren zu Portfolio und Cash.
+    // Portfolio, Cash and Profile are in one row: a swipe from right to left leads from
+    // Portfolio to Cash and from Cash to Profile; that is the end. Back goes from left to right.
+    // The header and the floating buttons belong to Portfolio and Cash.
     val pager = rememberPagerState(initialPage = startSeite.coerceIn(0, HomePage.COUNT - 1)) { HomePage.COUNT }
     val portfolioList = rememberLazyListState()
     val cashList = rememberLazyListState()
     val profileList = rememberLazyListState()
     var range by rememberSaveable { mutableStateOf(Range.D1) }
-    // Eigener Zeitraum: ganze Tage seit 1970, 0 = es gilt ein fester Zeitraum
+    // Custom period: whole days since 1970, 0 = a fixed period applies
     var eigenVon by rememberSaveable { mutableLongStateOf(0L) }
     var eigenBis by rememberSaveable { mutableLongStateOf(0L) }
     var zeitraumWahl by remember { mutableStateOf(false) }
     val eigen = eigenVon > 0
-    // Handelskalender statt Chart (Kalendersymbol rechts neben „Max“), mit dem gezeigten Monat
+    // Trading calendar instead of chart (calendar icon to the right of „Max“), with the month shown
     var kalender by rememberSaveable { mutableStateOf(false) }
     var kalenderMonatText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val kalenderMonat = remember(kalenderMonatText) { runCatching { YearMonth.parse(kalenderMonatText) }.getOrElse { YearMonth.now() } }
     val hatKalender = remember(account.transactions) {
         account.transactions.any { TradeCalendar.schliesst(it) || it.type == TxType.DIVIDEND }
     }
-    // Ohne Positionen gibt es keine Kurve; dann zeigt die Startseite gleich den Kalender
+    // Without positions there is no curve; then the home page shows the calendar right away
     val kalenderAn = kalender || (valuation.positions.isEmpty() && hatKalender)
     val kalenderDaten = if (kalenderAn) rememberKalenderDaten(state, account) else null
-    // Ein Tipp auf die Zahl neben dem Depotwert wechselt zwischen Prozent und Euro, immer fuer den gewaehlten Zeitraum.
+    // A tap on the number next to the portfolio value switches between percent and euros, always for the chosen period.
     var absolute by rememberSaveable { mutableStateOf(false) }
     var scrub by remember { mutableStateOf<Candle?>(null) }
     var metricSheet by rememberBlattOffen("HomeScreen:metricSheet#1")
     var watchSheet by rememberSaveable { mutableStateOf(false) }
-    // Scrolllage im Watchlist-Blatt, solange es fuer eine aus ihm geoeffnete Seite zu ist
+    // Scroll position in the watchlist sheet while it is closed for a page opened from it
     var watchLage by remember { mutableStateOf(WatchlistLage()) }
     val watchRueck = rememberWiederkehr()
     val txRueck = rememberWiederkehr()
-    // Buchung aus der Liste des Cash-Reiters, geoeffnet als Blatt
+    // Booking from the list of the Cash tab, opened as a sheet
     var txOffen by remember { mutableStateOf<Transaction?>(null) }
 
     val loading by state.market.loading.collectAsStateWithLifecycle()
-    // Karte „News“: Zahl der Schlagzeilen seit dem letzten Besuch der Nachrichtenseite
+    // Card „News“: number of headlines since the last visit to the news page
     val newsStand by state.news.stand.collectAsStateWithLifecycle()
     val newsNeu = remember(newsStand, settings.newsGelesenBis) {
         if (newsStand.geladenAm == 0L) null else newsStand.eintraege.count { it.zeit > settings.newsGelesenBis }
     }
     val saveError by state.store.error.collectAsStateWithLifecycle()
 
-    // Verlauf aus echten Kursen und dem Bestand zu jedem Zeitpunkt. Der Schluessel enthaelt die
-    // Stueckzahlen, damit ein Kauf die Kurve sofort neu berechnet; der letzte Punkt kommt aus dem Live-Kurs.
+    // History from real prices and the holdings at each point in time. The key contains the
+    // share counts so that a purchase recalculates the curve immediately; the last point comes from the live price.
     val holdingsKey = remember(account.positions, account.transactions.size) {
         account.positions.joinToString("|") { "${it.key}:${it.qty}" } + "#" + account.transactions.size
     }
     var loaded by remember { mutableStateOf<String?>(null) }
     var marketSeries by remember { mutableStateOf(AppState.PortfolioSeries(emptyList())) }
-    // false, solange die Kurve die gespeicherte des letzten Starts ist: an sie kommt kein Punkt von jetzt
+    // false as long as the curve is the stored one from the last start: no point from now is attached to it
     var serieFrisch by remember { mutableStateOf(false) }
     val ladeSchluessel = "$holdingsKey|$range|$eigenVon|$eigenBis"
     LaunchedEffect(ladeSchluessel) {
         loaded = null
         scrub = null
-        // Erst die gespeicherte Kurve dieses Bestands zeigen, dann neu berechnen und still ersetzen
+        // First show the stored curve of these holdings, then recalculate and silently replace
         val gespeichert = if (eigenVon > 0) null else state.depotKurveGespeichert(range, holdingsKey)
         if (gespeichert != null) {
             marketSeries = gespeichert
@@ -195,7 +195,7 @@ fun HomeScreen(
             loaded = ladeSchluessel
         }
         val neu = if (eigenVon > 0) state.portfolioZeitraum(eigenVon, eigenBis) else state.portfolioSeries(range)
-        // Ohne neue Kurve (kein Netz) bleibt die gespeicherte stehen
+        // Without a new curve (no network) the stored one remains
         if (gespeichert == null || neu.candles.size >= 2) {
             marketSeries = neu
             serieFrisch = true
@@ -204,18 +204,18 @@ fun HomeScreen(
     }
     val seriesReady = loaded == ladeSchluessel
 
-    // Frische Kurse aller Positionen: nur dann kommt der Wert von jetzt als letzter Punkt an die Kurve
+    // Fresh prices of all positions: only then is the current value attached to the curve as the last point
     val frischKomplett = account.positions.all { it.isKnockedOut || quotes[it.symbol]?.price?.let { price -> price.isFinite() && price > 0 } == true }
-    // Kurse fuer die Anzeige: frisch oder gespeichert vom letzten Start
-    // je Position: gueltiger frischer Preis, sonst gueltiger gespeicherter (Optionen liefern am Wochenende Kurse ohne Preis)
+    // Prices for the display: fresh or stored from the last start
+    // per position: valid fresh price, otherwise valid stored one (options deliver quotes without a price on weekends)
     val completeQuotes = frischKomplett || account.positions.all { p ->
         p.isKnockedOut || listOf(quotes[p.symbol], altKurse[p.symbol]?.quote).any { q -> q?.price?.let { price -> price.isFinite() && price > 0 } == true }
     }
 
-    // Rueckfallebene: die mitgeschriebenen Messpunkte, nur wenn sich aus der Kurshistorie nichts
-    // bilden liess und erst, wenn das feststeht.
-    // Die Messpunkte zaehlen erst ab dem ersten Kauf: Davor steht der Depotwert bei null, die Kurve spraenge von dort aus
-    // senkrecht auf den ersten Wert.
+    // Fallback level: the recorded data points, only if nothing could be built from the price history
+    // and only once that is certain.
+    // The data points only count from the first purchase: before it the portfolio value is zero, the curve would jump from there
+    // vertically to the first value.
     val ersterKauf = Trading.firstPurchase(account)
     val recorded = remember(account.history, range, eigenVon, eigenBis, ersterKauf) {
         val roh = if (eigenVon > 0) {
@@ -229,17 +229,17 @@ fun HomeScreen(
         val base = if (marketSeries.candles.size >= 2) marketSeries.candles
         else recorded.mapNotNull { snap -> snap.securities?.let { v -> Candle(snap.ts, v, v, v, v) } }
         if (base.size < 2 || !frischKomplett || !serieFrisch) return@remember base
-        // Der letzte Punkt ist der aktuelle Wert, damit die Kurve bei der Kopfzahl endet. Ausserhalb des Depotfensters
-        // (abends, nachts, am Wochenende) bleibt der letzte Kurs des Fensters stehen, denn ausserboerslicher Handel
-        // gehoert nicht in die Kurve.
+        // The last point is the current value so that the curve ends at the header number. Outside the portfolio window
+        // (evenings, nights, weekends) the last price of the window stays, because after-hours trading
+        // does not belong in the curve.
         val now = System.currentTimeMillis()
         if (!MarketHours.imDepotFenster(now)) return@remember base
-        // Ein eigener Zeitraum, der vor heute endet, endet auch mit dem Wert dieses Tages
+        // A custom period that ends before today also ends with that day's value
         if (eigenVon > 0 && Zeitraum.grenzen(eigenVon, eigenBis, now).second < now) return@remember base
         base.dropLast(1) + Candle(now, valuation.securities, valuation.securities, valuation.securities, valuation.securities)
     }
-    // Gemerkt wird die angezeigte Kurve, nur mit Kursen fuer alle Positionen und wenn ihr letzter Rohpunkt hoechstens 1 % neben
-    // dem Depotwert liegt (sonst fehlt der Kurve ein Wert)
+    // The shown curve is remembered, only with prices for all positions and if its last raw point is at most 1 % off
+    // the portfolio value (otherwise the curve is missing a value)
     LaunchedEffect(series, serieFrisch, completeQuotes) {
         if (!serieFrisch || !completeQuotes || eigenVon > 0 || series.size < 2) return@LaunchedEffect
         val roh = marketSeries.candles.lastOrNull()?.close ?: return@LaunchedEffect
@@ -247,37 +247,37 @@ fun HomeScreen(
         if (!(wert > 0) || kotlin.math.abs(roh - wert) / wert > 0.01) return@LaunchedEffect
         state.depotKurveMerken(range, holdingsKey, marketSeries.copy(candles = series))
     }
-    // Die Kurve fuellt die ganze Breite, auch wenn das Depot juenger ist als der Zeitraum.
+    // The curve fills the whole width, even if the portfolio is younger than the period.
     val startFraction = 0f
     val domain = if (eigen) null else dayAxis(range, marketSeries.dayStart, marketSeries.dayEnd, series, System.currentTimeMillis())
 
-    // "Heute" misst gegen den Vortagesschluss, alle anderen Zeitraeume gegen den ersten Punkt der Kurve.
+    // "Heute" (Today) measures against the previous day's close, all other periods against the first point of the curve.
     val reference = if (range == Range.D1 && !eigen && completeQuotes && valuation.positions.isNotEmpty()) valuation.securities - valuation.dayChange
         else series.firstOrNull()?.close ?: valuation.securities
     val comparable = completeQuotes && (series.size >= 2 || (range == Range.D1 && !eigen))
-    // Veraenderung eines Depotwerts gegen den Referenzwert. Den Wert am Fadenkreuz lesen erst Kopfzeile
-    // und Chart: Beim Ziehen entstehen nur diese beiden Teile neu, nicht die ganze Startseite.
+    // Change of a portfolio value versus the reference value. The value at the crosshair is read only by header
+    // and chart: when dragging only these two parts are rebuilt, not the whole home page.
     fun periodDiffOf(value: Double) = if (comparable) value - reference else 0.0
 
     val density = LocalDensity.current
     var headerHeightPx by remember { mutableIntStateOf(with(density) { 66.dp.roundToPx() }) }
     val headerHeight = with(density) { headerHeightPx.toDp() }
-    // Hoehe der schwebenden Leiste unten (gemessen, bei grosser Schrift stehen die Knoepfe untereinander): Die Listen lassen
-    // darunter so viel Platz, dass der letzte Eintrag frei bleibt
+    // Height of the floating bar at the bottom (measured, with large font the buttons are one below the other): the lists leave
+    // that much space below so that the last entry stays clear
     var leisteHoehePx by remember { mutableIntStateOf(0) }
     val leisteHoehe = with(density) { leisteHoehePx.toDp() }
-    // Die Kopfzeile scrollt mit der jeweiligen Liste weg; beim Wischen wird zwischen beiden Listen gemittelt.
+    // The header scrolls away with the respective list; when swiping it is interpolated between both lists.
     fun listShift(list: LazyListState): Float =
         if (list.firstVisibleItemIndex > 0) -headerHeightPx.toFloat()
         else -list.firstVisibleItemScrollOffset.toFloat().coerceAtMost(headerHeightPx.toFloat())
     var widthPx by remember { mutableIntStateOf(0) }
-    // Die Wischposition wird nur beim Anordnen und Zeichnen gelesen (Lambdas), nie beim Aufbau:
-    // So baut sich die Startseite waehrend des Wischens nicht bei jedem Bild neu auf.
+    // The swipe position is only read when laying out and drawing (lambdas), never during composition:
+    // this way the home page does not recompose at every frame while swiping.
     fun position(): Float = pager.currentPage + pager.currentPageOffsetFraction
     val onCash by remember { derivedStateOf { HomePage.cashShare(position()) > 0.5f } }
 
-    // Das Profil fuehrt zurueck dorthin, woher man kam (Portfolio oder Cash). Wer es verlaesst, findet
-    // es beim naechsten Mal wieder oben vor; so landet der Profilkreis immer an seinem Platz.
+    // The profile leads back to where one came from (Portfolio or Cash). Whoever leaves it finds
+    // it at the top again next time; that way the profile circle always lands in its place.
     var herkunft by rememberSaveable { mutableIntStateOf(HomePage.PORTFOLIO) }
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect {
@@ -290,14 +290,14 @@ fun HomeScreen(
     fun goTo(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
     fun openProfile() { herkunft = pager.settledPage.takeIf { it != HomePage.PROFILE } ?: herkunft; goTo(HomePage.PROFILE) }
 
-    // Zurueck geht eine Ebene zurueck: vom Profil dorthin, woher man kam, von Cash zum Portfolio, aus dem Kalender zum Chart.
-    // Erst auf dem Portfolio ohne Kalender verlaesst es die App.
+    // Back goes one level back: from the profile to where one came from, from Cash to Portfolio, from the calendar to the chart.
+    // Only on Portfolio without calendar does it leave the app.
     ZurueckTaste(enabled = pager.currentPage != HomePage.PORTFOLIO) { goTo(if (pager.currentPage == HomePage.PROFILE) herkunft else HomePage.PORTFOLIO) }
     ZurueckTaste(enabled = pager.currentPage == HomePage.PORTFOLIO && kalender) { kalender = false; scrub = null }
 
     Box(Modifier.fillMaxSize().onSizeChanged { widthPx = it.width }) {
-      // Schon ein Drittel des Wegs genuegt fuer den Seitenwechsel. Alle drei Seiten bleiben aufgebaut,
-      // damit beim Wischen keine Seite erst entstehen muss und der Zug stockt.
+      // A third of the way already suffices for the page change. All three pages stay composed,
+      // so that no page has to be created while swiping and the drag does not stutter.
       HorizontalPager(
           state = pager,
           modifier = Modifier.fillMaxSize().mausWischen(pager),
@@ -311,7 +311,7 @@ fun HomeScreen(
             onNavigate = onProfileNavigate,
             onTransfer = { onTransfer("") },
             listState = profileList,
-            // Waehrend des Wechsels zeigt der wandernde Kreis oben das Profilbild; erst am Ziel uebernimmt die Seite
+            // During the change the moving circle at the top shows the profile picture; only at the destination does the page take over
             avatarShown = { position() >= HomePage.PROFILE - HomePage.AVATAR_EPS },
         )
         HomePage.CASH -> {
@@ -330,18 +330,18 @@ fun HomeScreen(
                 item {
                     val selected = scrub
                     val shown = selected?.close ?: valuation.securities
-                    // Im Kalender steht neben dem Depotwert das realisierte Ergebnis des gezeigten Monats
+                    // In the calendar the realized result of the month shown is next to the portfolio value
                     val monatsSumme = kalenderDaten?.let { TradeCalendar.monat(it.tage, kalenderMonat) }
                     val periodDiff = monatsSumme?.realisiert ?: periodDiffOf(shown)
                     val periodPct = if (reference > 0) periodDiff / reference * 100.0 else 0.0
-                    // Ohne Bezugskurs (Chart laedt noch, nach dem Start) steht ein Strich, keine Null mit 0,00 %
+                    // Without a reference price (chart still loading, after start) a dash is shown, not a zero with 0,00 %
                     val bezugFehlt = monatsSumme == null && !absolute && reference <= 0 && valuation.securities > 0
                     val headerText = if (monatsSumme != null || absolute) Fmt.money(abs(periodDiff)) else if (bezugFehlt) "–" else Fmt.pct(abs(periodPct))
                     val depotVerz by state.store.depotVerzeichnis.collectAsStateWithLifecycle()
                     var depotsOffen by remember { mutableStateOf(false) }
                     val prozent = settings.prozentModus
-                    // Prozent-Modus: der Kopf zeigt die Gesamtrendite der Wertpapiere (Wert gegen Einstand), nicht den Cash-Anteil
-                    // (der waere bei 0 EUR Cash immer 100 %); daneben steht die Veraenderung des gewaehlten Zeitraums
+                    // Percent mode: the header shows the total return of the securities (value versus cost basis), not the cash share
+                    // (which would always be 100 % with 0 EUR cash); next to it is the change of the chosen period
                     val rendite = if (valuation.invested > 0.0) (valuation.securities - valuation.invested) / valuation.invested * 100.0 else null
                     val kopfZahl = when {
                         settings.hideBalances -> "•••••• " + Fmt.symbol
@@ -360,7 +360,7 @@ fun HomeScreen(
                                 eigen -> eigenZeitraumText(eigenVon, eigenBis)
                                 else -> S.rangeCaption(range)
                             } + (if (Fmt.anzeigeWaehrung != "EUR") "  " + S.fxRate("EUR", Fmt.anzeigeWaehrung, Fmt.num(Fmt.anzeigeJeEuro, 4)) else "") +
-                                // Stammen Depotwert und Veraenderung aus gemerkten Kursen, steht der Stand dabei
+                                // If portfolio value and change come from remembered prices, the as-of time is shown
                                 (app.tryfolio.engine.Runde10c.aeltesterStand(
                                     account.positions.filter { !it.isKnockedOut }.map { it.symbol },
                                     { s -> quotes[s]?.price?.let { p -> p.isFinite() && p > 0 } == true },
@@ -370,14 +370,14 @@ fun HomeScreen(
                         wertText = kopfZahl,
                         aenderung = periodDiff,
                         aenderungText = kopfAenderung,
-                        // Der Kopfwert bleibt neutral; die Richtung traegt allein das Dreieck. Das realisierte
-                        // Ergebnis im Kalender ist gruen oder rot wie die Tage darunter.
+                        // The header value stays neutral; the direction is carried by the triangle alone. The realized
+                        // result in the calendar is green or red like the days below.
                         aenderungFarbig = monatsSumme != null,
                         tippbar = selected == null && monatsSumme == null,
                         untertitel = untertitel,
                         wertModifier = Modifier.waehrungWechsel(state),
                         oben = {
-                            // Mit der Seitenleiste des Desktops steht der Depot-Wechsler schon dort: nicht doppelt
+                            // With the desktop's sidebar the portfolio switcher is already there: not twice
                             if (depotVerz.eintraege.size > 1 && !LocalSeitenleiste.current) {
                                 val aktivName = depotVerz.eintraege.firstOrNull { it.id == depotVerz.aktiv }?.name
                                     ?: app.tryfolio.i18n.Ausbau085Texte.t("depot.haupt")
@@ -401,7 +401,7 @@ fun HomeScreen(
                     )
                 }
 
-                // Nur bei Speicherfehlern; Kursausfaelle zeigt die App nicht als Hinweis an
+                // Only for storage errors; the app does not show price outages as a notice
                 if (saveError != null) {
                     item {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
@@ -423,13 +423,13 @@ fun HomeScreen(
                         val lineColor = signal.lineFor(periodDiffOf(selected?.close ?: valuation.securities))
                         RangeSelector(
                             ranges = Range.entries,
-                            // Ein eigener Zeitraum entsteht per langem Druck auf „Max“ und haelt „Max“ hervorgehoben
+                            // A custom period is created by long pressing „Max“ and keeps „Max“ highlighted
                             selected = if (kalenderAn) null else if (eigen) Range.MAX else range,
                             onSelect = { range = it; eigenVon = 0L; eigenBis = 0L; scrub = null; kalender = false },
                             onLongPress = if (valuation.positions.isNotEmpty()) ({ r -> if (r == Range.MAX) zeitraumWahl = true }) else null,
                             modifier = Modifier.padding(horizontal = 12.dp).padding(top = 20.dp, bottom = 6.dp),
                             trailing = {
-                                // Kalendersymbol rechts neben „Max“ wechselt in den Handelskalender
+                                // Calendar icon to the right of „Max“ switches to the trading calendar
                                 CalendarToggle(active = kalenderAn) { kalender = !kalenderAn; scrub = null }
                             },
                         )
@@ -468,7 +468,7 @@ fun HomeScreen(
                                 mindestAnteil = if (range == Range.D1 && !eigen) TAGES_MINDEST_ANTEIL else 0.0,
                             )
                         }
-                        // Keine Datums- oder Uhrzeitzeile unter dem Chart (22.11.)
+                        // No date or time line below the chart (22.11.)
                     }
                 }
 
@@ -483,7 +483,7 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    // Gruppen: Aktien und ETFs, Krypto, Derivate
+                    // Groups: stocks and ETFs, crypto, derivatives
                     listOf("STOCKS" to S.groupStocksEtfs, "CRYPTO" to S.crypto, "BONDS" to app.tryfolio.i18n.AnleihenTexte.text(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, "klasse"), "CURRENCY" to app.tryfolio.i18n.DevisenTexte.t("devisen"), "DERIVATIVES" to S.derivatives).forEach { (g, label) ->
                         val members = positionGroups[g] ?: return@forEach
                         item(key = "group-$g", contentType = "group-header") {
@@ -511,7 +511,7 @@ fun HomeScreen(
                                     else -> Fmt.money(vp.value)
                                 },
                                 subtitleColor = if (ko) signal.down else null,
-                                // Rechts unter dem Verlust der Tag der Rueckzahlung, weil die Zweitzeile dafuer zu kurz ist
+                                // On the right below the loss the day of repayment, because the second line is too short for it
                                 rightCaption = p.derivative?.takeIf { ko }?.let { S.koRefundOn(Fmt.dayMonth(it.knockedOutAt + Trading.KO_SETTLE_MS)) },
                                 change = if (ko) -1.0 else metricChange(vp, settings.metric),
                                 changeText = when {
@@ -527,13 +527,13 @@ fun HomeScreen(
                     }
                 }
 
-                // Kacheln unter den Positionen, zwei je Reihe, alle als eigene Kachel
+                // Tiles below the positions, two per row, all as their own tile
                 item(key = "kacheln") {
                     val open = account.orders.count { it.status == OrderStatus.OPEN }
                     val wetten = account.wetten.count { it.offen }
                     val gefolgt = state.gefolgt(settings).size
                     Column(Modifier.fillMaxWidth()) {
-                        // Zwei Kacheln je Reihe; bei grosser Systemschrift, wenn ein Wort nicht in die halbe Breite passt, eine je Reihe
+                        // Two tiles per row; with large system font, if a word does not fit into half the width, one per row
                         AdaptivRaster(
                             2, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp), abstandX = 8.dp, abstandY = 8.dp,
                         ) {
@@ -546,9 +546,9 @@ fun HomeScreen(
                             KachelKompakt(S.copyTitle, gefolgt.takeIf { it > 0 }?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.COPYTRADING, onClick = onOpenCopy)
                             KachelKompakt(S.pmTitle, wetten.takeIf { it > 0 }?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.PROGNOSE, onClick = onOpenPredict)
                             KachelKompakt(S.knowledge, "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.WISSEN, onClick = onOpenKnowledge)
-                            // Die Sparplaene liegen als Reiter auf der Seite Orders
+                            // The savings plans are a tab on the Orders page
                             KachelKompakt(S.orders, open.takeIf { it > 0 }?.toString() ?: "", modifier = k, state = state, widget = app.tryfolio.data.WidgetKarten.ORDERS, onClick = onOpenOrders)
-                            // Die Kachel "Meine Handelstage" entfaellt, der Kalender liegt hinter dem Kalendersymbol (22.11.)
+                            // The tile "Meine Handelstage" (My trading days) is dropped, the calendar is behind the calendar icon (22.11.)
                             KachelKompakt(S.importPosition, null, plus = true, modifier = k, onClick = onOpenImport)
                         }
                     }
@@ -560,7 +560,7 @@ fun HomeScreen(
         }
       }
 
-      // Kopfzeile: Portfolio | Cash, rechts daneben der Profilkreis (siehe unten).
+      // Header: Portfolio | Cash, to the right of it the profile circle (see below).
       fun headerShiftY(pos: Float): Float {
           val f = pos.coerceIn(0f, 1f)
           return listShift(portfolioList) + (listShift(cashList) - listShift(portfolioList)) * f
@@ -578,7 +578,7 @@ fun HomeScreen(
       ) {
           val active = MaterialTheme.colorScheme.onSurface
           val inactive = MaterialTheme.colorScheme.onSurfaceVariant
-          // Die Farben der Titel folgen dem Finger; gelesen wird die Position erst beim Zeichnen
+          // The colors of the titles follow the finger; the position is read only when drawing
           BasicText(
               S.portfolio,
               style = MaterialTheme.typography.headlineMedium,
@@ -598,8 +598,8 @@ fun HomeScreen(
           )
       }
 
-      // Schwebende Aktionen in Daumenreichweite: auf Portfolio „Handeln“ (oeffnet die Suche zum Kaufen),
-      // auf Cash Investieren und Ueberweisen
+      // Floating actions within thumb reach: on Portfolio „Handeln“ (Trade, opens the search for buying),
+      // on Cash Invest and Transfer
       AktionsZeile(
           listOfNotNull((if (onCash) S.invest else S.handeln) to 29.dp, if (onCash) S.transfer to 29.dp else null),
           Modifier
@@ -618,9 +618,9 @@ fun HomeScreen(
           if (onCash) FloatingPill(label = S.transfer, icon = Icons.Filled.SwapVert, filled = true, modifier = knopf) { onTransfer("") }
       }
 
-      // Profilkreis: klein oben rechts auf Portfolio und Cash. Auf dem Weg von Cash zum Profil waechst er
-      // mit dem Finger und gleitet an seinen Platz oben links im Profil; dort uebernimmt der Kreis der
-      // Profilseite, der mit der Liste scrollt. Gerechnet wird nur beim Zeichnen (Lambda), nicht beim Aufbau.
+      // Profile circle: small at the top right on Portfolio and Cash. On the way from Cash to Profile it grows
+      // with the finger and glides to its place at the top left in the profile; there the circle of the
+      // profile page takes over, which scrolls with the list. It is computed only when drawing (lambda), not during composition.
       val avatarActive by remember { derivedStateOf { position() < HomePage.PROFILE - 0.5f } }
       ProfileAvatar(
           initial = settings.ownerName.take(1).ifBlank { "T" }.uppercase(),
@@ -630,7 +630,7 @@ fun HomeScreen(
                   val pos = position()
                   transformOrigin = TransformOrigin(0f, 0f)
                   if (pos >= HomePage.PROFILE - HomePage.AVATAR_EPS) {
-                      // Am Ziel: unsichtbar und aus dem Weg, damit er keine Beruehrung abfaengt
+                      // At the destination: invisible and out of the way so that it does not intercept any touch
                       alpha = 0f
                       translationY = -100_000f
                   } else {
@@ -647,7 +647,7 @@ fun HomeScreen(
                           toSize = large,
                       )
                       alpha = 1f
-                      // Der Kreis liegt 3 dp innerhalb der Tippflaeche
+                      // The circle lies 3 dp inside the touch area
                       translationX = f.x - 3.dp.toPx() * f.scale
                       translationY = f.y - 3.dp.toPx() * f.scale
                       scaleX = f.scale
@@ -690,7 +690,7 @@ fun HomeScreen(
         }
     }
 
-    // Watchlist als Portfolio analysieren: Index der Liste, solange das Analytics-Blatt dazu offen ist
+    // Analyze watchlist as portfolio: index of the list while the analytics sheet for it is open
     var watchAnalyse by rememberSaveable { mutableStateOf<Int?>(null) }
     watchAnalyse?.let { wi -> WatchlistAnalyseBlatt(state, wi, onDismiss = { watchAnalyse = null }, onOpen = { watchAnalyse = null; watchRueck.verlassen(); onOpen(it) }) }
     if (watchSheet) {
@@ -716,7 +716,7 @@ fun HomeScreen(
     }
 }
 
-// Kennzahl der Watchlist: Tagestrend oder Entwicklung seit dem Hinzufuegen.
+// Watchlist metric: daily trend or development since being added.
 fun watchChange(q: Quote, meta: WatchMeta?, m: WatchMetric): Double? = when (m) {
     WatchMetric.TODAY_PCT -> q.changePct
     WatchMetric.TODAY_ABS -> q.change
@@ -726,7 +726,7 @@ fun watchChange(q: Quote, meta: WatchMeta?, m: WatchMetric): Double? = when (m) 
     WatchMetric.SINCE_FIRST_ABS -> meta?.takeIf { it.ersterKurs > 0 }?.let { q.price - it.ersterKurs }
 }
 
-// ------------------------------------------------------------ Cash-Reiter
+// ------------------------------------------------------------ Cash tab
 
 private fun androidx.compose.foundation.lazy.LazyListScope.cashTab(
     state: AppState,
@@ -751,7 +751,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.cashTab(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
             )
-            // Guthaben, das verkaufte Optionen binden (0.77)
+            // Balance tied up by sold options (0.77)
             if (account.gebunden > 0.005) Text(
                 S.shGebundenZeile(if (hide) "••••" else Fmt.money(account.gebunden)),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -764,16 +764,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.cashTab(
         }
         Spacer(Modifier.height(8.dp))
     }
-    // Statistik direkt im Reiter: Zeitraeume zum Wischen, Blasen nach Betrag und Kategorien
+    // Statistics directly in the tab: periods to swipe, bubbles by amount and categories
     item(key = "statistik") { StatistikEingebettet(state, onOpen) }
     item { SectionHeader(S.activity, chevron = true, onClick = onOpenActivity) }
     if (account.transactions.isEmpty()) item { EmptyHint(S.noTransactions, S.deposit to { onTransfer("deposit") }) }
-    // Jede Buchung oeffnet ihr Blatt mit Einzelheiten und Abrechnung, wie in der Aktivitaet
+    // Each booking opens its sheet with details and statement, as in the activity
     itemsIndexed(letzteBuchungen, key = { _, it -> "cash-${it.id}" }, contentType = { _, _ -> "tx" }) { zi, tx -> MitTrenner(zi > 0) { androidx.compose.runtime.CompositionLocalProvider(LocalBetraegeVerdeckt provides hide) { TimelineRow(tx) { onTx(tx) } } } }
     item { Spacer(Modifier.height(unten)) }
 }
 
-// ------------------------------------------------------------ Hilfen
+// ------------------------------------------------------------ Helpers
 
 private fun groupOf(vp: ValuedPosition): String = when {
     vp.position.derivative != null -> "DERIVATIVES"
@@ -795,8 +795,8 @@ fun metricText(vp: ValuedPosition, m: Metric): String {
     return if (m.isAbsolute) Fmt.money(v) else Fmt.pct(v)
 }
 
-// Rueckfallebene: die lokal mitgeschriebenen Messpunkte. Sie kommen nur zum Einsatz, wenn sich
-// aus der Kurshistorie der gehaltenen Werte keine Kurve bilden laesst.
+// Fallback level: the data points recorded locally. They are only used if no
+// curve can be built from the price history of the held securities.
 private fun historyFor(history: List<Snapshot>, range: Range): List<Snapshot> {
     val now = System.currentTimeMillis()
     val cutoff = when (range) {
@@ -808,43 +808,43 @@ private fun historyFor(history: List<Snapshot>, range: Range): List<Snapshot> {
         Range.Y1 -> now - 365L * 86_400_000L
         Range.MAX -> 0L
     }
-    // Alte Messpunkte mit dem Gesamtvermoegen statt des Wertpapierwerts und Punkte ausserhalb des Zeitraums weglassen.
+    // Drop old data points with total wealth instead of the securities value and points outside the period.
     val slice = history.filter { it.ts >= cutoff && it.securities != null && it.securities.isFinite() }
     if (slice.size <= 240) return slice
     val step = (slice.size + 239) / 240
     return slice.filterIndexed { i, _ -> i % step == 0 || i == slice.lastIndex }
 }
 
-// Die drei Seiten der Startseite in einer Reihe.
+// The three pages of the home page in one row.
 internal object HomePage {
     const val PORTFOLIO = 0
     const val CASH = 1
     const val PROFILE = 2
     const val COUNT = 3
 
-    // Anteil von Cash an der Hervorhebung der Titel: 0 = Portfolio, 1 = Cash (und dahinter).
+    // Share of Cash in the highlighting of the titles: 0 = Portfolio, 1 = Cash (and beyond).
     fun cashShare(position: Float): Float = position.coerceIn(0f, 1f)
 
-    // Waagerechter Versatz von Kopfzeile und Knoepfen: Zwischen Portfolio und Cash stehen sie still,
-    // auf dem Weg zum Profil gleiten sie mit Cash nach links hinaus.
+    // Horizontal offset of header and buttons: between Portfolio and Cash they stay still,
+    // on the way to Profile they glide out to the left with Cash.
     fun headerShiftX(position: Float, widthPx: Int): Int = (-(position - CASH).coerceIn(0f, 1f) * widthPx).roundToInt()
 
-    // ---- Profilkreis: klein in der Kopfzeile (rechts), im Profil in seiner gewohnten Groesse (links oben)
+    // ---- Profile circle: small in the header (right), in the profile at its usual size (top left)
     val AVATAR_SMALL = 44.dp
     val AVATAR_LARGE = 56.dp
-    // Abstand des kleinen Kreises vom rechten Rand und von oben (Kopfzeile: 18 dp Rand, Zeile 48 dp hoch).
+    // Distance of the small circle from the right edge and from the top (header: 18 dp margin, line 48 dp high).
     val AVATAR_END = 16.dp
     val AVATAR_TOP_SMALL = 20.dp
-    // Platz des Kreises im Profil; seine Mitte liegt auf derselben Hoehe wie die des kleinen Kreises (42 dp).
+    // Place of the circle in the profile; its center is at the same height as that of the small circle (42 dp).
     val AVATAR_START = 20.dp
     val AVATAR_TOP_LARGE = 14.dp
-    // Ab hier gilt das Profil als erreicht; der wandernde Kreis uebergibt an den der Profilseite.
+    // From here on the profile counts as reached; the moving circle hands over to that of the profile page.
     const val AVATAR_EPS = 0.001f
 
-    // Fortschritt der Verwandlung: 0 auf Portfolio und Cash, 1 im Profil; dazwischen folgt er dem Finger.
+    // Progress of the transformation: 0 on Portfolio and Cash, 1 in the profile; in between it follows the finger.
     fun avatarProgress(position: Float): Float = (position - CASH).coerceIn(0f, 1f)
 
-    // Lage (linke obere Ecke) und Massstab des Kreises, bezogen auf seine volle Groesse toSize.
+    // Position (top left corner) and scale of the circle, relative to its full size toSize.
     data class AvatarFrame(val x: Float, val y: Float, val scale: Float)
 
     fun avatarFrame(t: Float, fromX: Float, fromY: Float, fromSize: Float, toX: Float, toY: Float, toSize: Float): AvatarFrame {
@@ -854,10 +854,10 @@ internal object HomePage {
     }
 }
 
-// Profilkreis in voller Groesse mit dem Anfangsbuchstaben; die Kopfzeile zeigt ihn verkleinert (siehe HomePage).
+// Profile circle at full size with the initial; the header shows it scaled down (see HomePage).
 @Composable
 internal fun ProfileAvatar(initial: String, modifier: Modifier = Modifier, tippRand: androidx.compose.ui.unit.Dp = 0.dp, onClick: () -> Unit) {
-    // tippRand: unsichtbarer Rand um den Kreis, damit die Tippflaeche auch verkleinert in der Kopfzeile 48 dp erreicht
+    // tippRand: invisible margin around the circle so that the touch area reaches 48 dp even when scaled down in the header
     if (tippRand == 0.dp) {
         Box(
             modifier
@@ -891,7 +891,7 @@ internal fun ProfileAvatar(initial: String, modifier: Modifier = Modifier, tippR
     }
 }
 
-// Eigener Zeitraum mit „bis“ statt Strich (EN „to“)
+// Custom period with „bis“ (to) instead of a dash (EN „to“)
 private fun eigenZeitraumText(vonTag: Long, bisTag: Long): String {
     fun tag(t: Long) = Fmt.date(t * Zeitraum.TAG + Zeitraum.TAG / 2)
     return if (vonTag == bisTag) tag(vonTag) else S.copyRange(tag(minOf(vonTag, bisTag)), tag(maxOf(vonTag, bisTag)))

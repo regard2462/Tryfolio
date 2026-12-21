@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kategorie-Widgets (0.73, siehe Widgets.kt): Titel, Hauptaussage und Grafik (0.77), bis zu acht Zeilen mit Balken (0.78), Hinweis, Stand -->
+<!-- Category widgets (0.73, see Widgets.kt): title, key message and graphic (0.77), up to eight rows with bars (0.78), note, data date -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_wurzel"
     android:layout_width="match_parent"

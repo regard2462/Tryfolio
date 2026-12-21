@@ -18,11 +18,11 @@ import java.time.ZoneOffset
 import kotlin.math.sin
 
 /*
- * Tageschart 1T (PriceChart mit der Zeitachse dayAxis) mit einer gespeicherten synthetischen Tagesreihe: Kurse im Fuenf-Minuten-Takt
- * von 14:30 bis 17:55 UTC, Luecke bis 18:50 (fehlende Kurse), weiter bis 20:30, dazu zwei Nachzuegler um 20:58 und 21:03 nach dem
- * Handelsende (21:00). Feste Zeiten, kein Zufall, kein Netz.
- * Zwei Bilder je Variante: Handelsfenster laeuft noch (Achse bis Fensterende) und Tag abgeschlossen (Achse endet beim letzten
- * zusammenhaengenden Abschnitt, die Nachzuegler stehen am rechten Rand).
+ * Intraday chart 1T (PriceChart with the time axis dayAxis) with a stored synthetic day series: prices at five-minute intervals
+ * from 14:30 to 17:55 UTC, gap until 18:50 (missing prices), continuing until 20:30, plus two stragglers at 20:58 and 21:03 after the
+ * close of trading (21:00). Fixed times, no randomness, no network.
+ * Two images per variant: trading window still running (axis up to the end of the window) and day completed (axis ends at the last
+ * contiguous section, the stragglers sit at the right edge).
  */
 class ChartBildTest : BildTestBasis() {
 
@@ -38,7 +38,7 @@ class ChartBildTest : BildTestBasis() {
             var t = von
             var i = i0
             while (t <= bis) {
-                // Feste Kurve: langsamer Anstieg mit zwei Wellen
+                // Fixed curve: slow rise with two waves
                 val p = 150.0 + 0.012 * i + 1.8 * sin(i / 9.0) + 0.7 * sin(i / 3.1)
                 l.add(Candle(t, p, p + 0.2, p - 0.2, p))
                 t += 5 * 60_000L
@@ -47,7 +47,7 @@ class ChartBildTest : BildTestBasis() {
         }
         abschnitt(zeit(14, 30), zeit(17, 55), 0)
         abschnitt(zeit(18, 50), zeit(20, 30), 40)
-        // Nachzuegler nach Handelsende: Kurse dicht am letzten regulaeren Kurs
+        // Stragglers after the close: prices close to the last regular price
         val letzter = l.last().close
         l.add(Candle(zeit(20, 58), letzter + 0.15, letzter + 0.15, letzter + 0.15, letzter + 0.15))
         l.add(Candle(zeit(21, 3), letzter + 0.3, letzter + 0.3, letzter + 0.3, letzter + 0.3))
@@ -70,7 +70,7 @@ class ChartBildTest : BildTestBasis() {
 
     @Test
     fun tagesChartLaeuft() {
-        // Jetzt 19:40: der Tag laeuft, nur Kurse bis 19:40 sind da
+        // Now 19:40: the day is running, only prices up to 19:40 are there
         val jetzt = zeit(19, 40)
         val kerzen = reihe().filter { it.t <= jetzt }
         aufnehmen("chart_1t_laeuft", Varianten.ohneSchrift) { Chart(kerzen, jetzt) }
@@ -84,7 +84,7 @@ class ChartBildTest : BildTestBasis() {
 
     @Test
     fun tagesChartRuhigerTag() {
-        // Ruhiger Tag: Schwankung unter 0,2 % um den Vortagesschluss 150,00, die y-Achse zeigt mindestens plus minus 1 %
+        // Quiet day: fluctuation below 0.2 % around the previous close 150.00, the y axis shows at least plus minus 1 %
         val jetzt = zeit(20, 0)
         val kerzen = reihe().filter { it.t <= jetzt }.mapIndexed { i, c ->
             val p = 150.0 + 0.12 * sin(i / 9.0) + 0.05 * sin(i / 3.1)

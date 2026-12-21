@@ -15,8 +15,8 @@ import app.tryfolio.i18n.LangeLageTexte
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Mitgelieferte Datei, einmal gelesen und fuer alle Karten gehalten (wie LangreihenLader). Gilt je Prozess; die Daten
-// kommen ueber Daten.text, also mit dem Stand, den das Datenbuendel zuletzt geliefert hat.
+// Bundled file, read once and held for all cards (like LangreihenLader). Applies per process; the data
+// comes via Daten.text, i.e. with the state the data bundle last delivered.
 internal class DateiLader<T : Any>(private val lese: () -> T?) {
     @Volatile private var wert: T? = null
     @Volatile private var versucht = false
@@ -40,7 +40,7 @@ internal object LangeLageDaten {
     val konflikte = DateiLader { KonfliktReihe.lesen(app.tryfolio.market.Daten.text(KonfliktReihe.DATEI)) }
 }
 
-// Datei der Karte: sofort der gehaltene Stand, sonst nach dem Lesen im Hintergrund
+// File of the card: the held state immediately, otherwise after reading in the background
 @Composable
 internal fun <T : Any> DateiLader<T>.rememberDatei(): T? {
     var d by remember { mutableStateOf(gespeichert()) }
@@ -48,10 +48,10 @@ internal fun <T : Any> DateiLader<T>.rememberDatei(): T? {
     return d
 }
 
-// Text der Karten in der Sprache der App
+// Text of the cards in the app's language
 internal fun langeText(key: String, vararg w: String): String = LangeLageTexte.t(key, *w)
 
-// Tag der Datei (JJJJ-MM-TT) als Datum der Anzeigesprache
+// Date of the file (YYYY-MM-DD) as a date in the display language
 internal fun tagDatum(tag: String): String {
     val t = tag.split("-")
     return if (t.size == 3 && I18n.locale.language == "de") t[2] + "." + t[1] + "." + t[0] else tag

@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// Ziehung aus der eigenen Historie (Vermoegensaufbau): Monatsrenditen aus einem Verlauf, Bootstrap mit festem Samen, Grenze bei
-// 24 Monaten. Alle Zahlen erfunden.
+// Draw from the own history (wealth building): monthly returns from a history, bootstrap with fixed seed, limit at
+// 24 months. All figures invented.
 class Fassung0112BootstrapTest {
     private val tag = PortfolioBacktest.TAG
     private fun ms(j: Int, m: Int, d: Int) = PortfolioBacktest.tagVon(j, m, d) * tag
@@ -41,7 +41,7 @@ class Fassung0112BootstrapTest {
         assertEquals(1_000.0 + 2_400.0, p.invested[2], 1e-9)
     }
 
-    // Unabhaengige Nachrechnung mit demselben Zufall: gleiche Ziehung, einfache Perzentile
+    // Independent recalculation with the same randomness: same draw, simple percentiles
     @Test fun festerSamenGibtBekanntePerzentile() {
         val r = DoubleArray(24) { (it - 10) * 0.004 }
         val p = PortfolioTools.projectHistorie(10_000.0, 0.0, 1, r, paths = 400, seed = 7L)!!
@@ -81,11 +81,11 @@ class Fassung0112BootstrapTest {
     @Test fun unter24MonatenKeineZiehung() {
         assertNull(PortfolioTools.projectHistorie(1_000.0, 0.0, 5, DoubleArray(23) { 0.01 }))
         assertNotNull(PortfolioTools.projectHistorie(1_000.0, 0.0, 5, DoubleArray(24) { 0.01 }))
-        // Ungueltige Monate zaehlen nicht mit
+        // Invalid months do not count
         assertNull(PortfolioTools.projectHistorie(1_000.0, 0.0, 5, DoubleArray(24) { if (it < 2) -1.5 else 0.01 }))
     }
 
-    // Tageskurse ueber n Monate mit gleichmaessigem Anstieg
+    // Daily prices over n months with a steady rise
     private fun kurse(ab: Int, monate: Int): List<Pair<Long, Double>> {
         val aus = ArrayList<Pair<Long, Double>>()
         var wert = 100.0

@@ -3,5 +3,5 @@ package app.tryfolio.plattform
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 
-// PNG- oder JPEG-Daten als Bild; null, wenn sie sich nicht lesen lassen.
+// PNG or JPEG data as an image; null if it cannot be read.
 fun pngBild(daten: ByteArray): ImageBitmap? = runCatching { org.jetbrains.skia.Image.makeFromEncoded(daten).toComposeImageBitmap() }.getOrNull()

@@ -66,17 +66,17 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Widgets auf dem Startbildschirm. Die App legt den fertig formatierten Inhalt ab, die Widgets zeigen ihn nur an
-// und richten sich nach ihrer Groesse. WidgetPruefung holt etwa alle 30 Minuten neue Kurse, solange Widgets da sind.
-// Seit 5.4 hat jedes Widget eigene Einstellungen (Grund, Schrift, Betrag oder Prozent, Zeitraum, Liste), und die
-// Listen-Widgets (Werte, Märkte, News) lassen sich rollen.
+// Widgets on the home screen. The app stores the fully formatted content, the widgets only display it
+// and adapt to their size. WidgetPruefung fetches new prices about every 30 minutes as long as there are widgets.
+// Since 5.4 every widget has its own settings (background, font, amount or percent, period, list), and the
+// list widgets (securities, markets, news) can be scrolled.
 object Widgets {
     val verfuegbar: Boolean = true
 
-    // Extra im Intent an MainActivity: die Seite, die ein Tipp oeffnen soll (siehe WidgetZiel).
+    // Extra in the intent to MainActivity: the page a tap should open (see WidgetZiel).
     const val ZIEL = "app.tryfolio.ZIEL"
 
-    // Quelle des Widgets „Werte“: Watchlist (Vorgabe), Depot oder eine eigene Liste.
+    // Source of the „Werte“ widget: watchlist (default), portfolio or an own list.
     const val QUELLE_WATCHLIST = "watchlist"
     const val QUELLE_DEPOT = "depot"
     const val QUELLE_LISTE = "liste"
@@ -93,7 +93,7 @@ object Widgets {
     const val ART_HEATMAP = "heatmap"
     const val ART_GLOBUS = "globus"
 
-    // Kategorie-Widgets (0.73), Namen wie WidgetKarten.
+    // Category widgets (0.73), names like WidgetKarten.
     const val ART_AUSBLICK = WidgetKarten.AUSBLICK
     const val ART_BEWEGUNGEN = WidgetKarten.BEWEGUNGEN
     const val ART_TRENDS = WidgetKarten.TRENDS
@@ -105,7 +105,7 @@ object Widgets {
     const val ART_ANALYTICS = WidgetKarten.ANALYTICS
     const val ART_WISSEN = WidgetKarten.WISSEN
 
-    // Seit 0.77: Lage, Fruehwarnzeichen, Marktphase, Blasen-Gefahr, Termine und die Werkzeuge des Depots.
+    // Since 0.77: situation, early warning signs, market phase, bubble risk, dates and the portfolio tools.
     const val ART_LAGE = WidgetKarten.LAGE
     const val ART_FRUEHWARNUNG = WidgetKarten.FRUEHWARNUNG
     const val ART_MARKTPHASE = WidgetKarten.MARKTPHASE
@@ -117,7 +117,7 @@ object Widgets {
     const val ART_UMSCHICHTEN = WidgetKarten.UMSCHICHTEN
     const val ART_CRASHTEST = WidgetKarten.CRASHTEST
 
-    // Seit 0.78: Themenkoerbe, Beitrag zum Index, Sektoren, Kongress-Flow, Stillhalter, Signale und Volatilitaet eines Werts.
+    // Since 0.78: theme baskets, contribution to the index, sectors, Congress flow, option writers, signals and volatility of a security.
     const val ART_THEMEN = WidgetKarten.THEMEN
     const val ART_INDEXBEWEGER = WidgetKarten.INDEXBEWEGER
     const val ART_SEKTOREN = WidgetKarten.SEKTOREN
@@ -126,11 +126,11 @@ object Widgets {
     const val ART_SIGNALE = WidgetKarten.SIGNALE
     const val ART_VOLATILITAET = WidgetKarten.VOLATILITAET
 
-    // Seit 0.77: Meistgekauft aus dem 13F-Gesamtbild und die Haus-Rangliste der Analysten.
+    // Since 0.77: most bought from the overall 13F picture and the house ranking of analysts.
     const val ART_MEISTGEKAUFT = WidgetKarten.MEISTGEKAUFT
     const val ART_HAEUSER = WidgetKarten.HAEUSER
 
-    // Seit 0.77: Konvergenz, seltene Insiderkaeufe, Insider-Simulator, Vorschlagsdepot, Branche, Warnzeichen, Praesidialdokumente.
+    // Since 0.77: convergence, rare insider purchases, insider simulator, suggested portfolio, sector, warning signs, presidential documents.
     const val ART_KONVERGENZ = WidgetKarten.KONVERGENZ
     const val ART_INSIDERSELTEN = WidgetKarten.INSIDERSELTEN
     const val ART_INSIDERSIM = WidgetKarten.INSIDERSIM
@@ -139,18 +139,18 @@ object Widgets {
     const val ART_WARNZEICHEN = WidgetKarten.WARNZEICHEN
     const val ART_PRAESIDIAL = WidgetKarten.PRAESIDIAL
 
-    // Grund des Widgets: deckend, durchscheinend oder ohne.
+    // Background of the widget: opaque, translucent or none.
     const val GRUND_VOLL = "voll"
     const val GRUND_HALB = "halb"
     const val GRUND_LEER = "leer"
 
-    // Aktion fuer „jetzt neu laden“ beim Tipp auf die Standzeile.
+    // Action for “reload now” on a tap on the status line.
     const val NEU_LADEN = "app.tryfolio.WIDGETS_NEU_LADEN"
 
-    // Aktion fuer den Tipp auf Titel oder Wert: zwischen Betrag und Prozent umschalten.
+    // Action for the tap on title or value: toggle between amount and percent.
     const val UMSCHALTEN = "app.tryfolio.WIDGET_UMSCHALTEN"
 
-    // Aktion fuer den Tipp auf die linke oder rechte Seite des Globus: um 30 Grad drehen (EXTRA_RICHTUNG -1 West, +1 Ost).
+    // Action for the tap on the left or right side of the globe: rotate by 30 degrees (EXTRA_RICHTUNG -1 west, +1 east).
     const val GLOBUS_DREHEN = "app.tryfolio.WIDGET_GLOBUS_DREHEN"
     const val EXTRA_RICHTUNG = "app.tryfolio.RICHTUNG"
 
@@ -183,12 +183,12 @@ object Widgets {
         PraesidialWidget::class.java to ART_PRAESIDIAL,
     )
 
-    // Widgets mit rollbarer Liste (ListView ueber WidgetListenDienst).
+    // Widgets with a scrollable list (ListView via WidgetListenDienst).
     private val LISTEN = setOf(ART_WERTE, ART_MAERKTE, ART_NEWS)
 
     private fun ablage(c: Context) = c.getSharedPreferences(ABLAGE, Context.MODE_PRIVATE)
 
-    // Unveraenderter Inhalt zeichnet nichts neu.
+    // Unchanged content redraws nothing.
     fun aktualisieren(daten: WidgetDaten) {
         val c = Plattform.kontext
         if (!vorhanden(c)) return
@@ -210,13 +210,13 @@ object Widgets {
 
     fun vorhanden(): Boolean = vorhanden(Plattform.kontext)
 
-    // Arten auf dem Startbildschirm, damit die App nur laedt, was gebraucht wird.
+    // Kinds on the home screen, so that the app loads only what is needed.
     fun arten(): Set<String> {
         val c = Plattform.kontext
         return KLASSEN.filter { (klasse, _) -> ids(c, klasse).isNotEmpty() }.values.toSet()
     }
 
-    // Art eines Widgets aus seiner Kennung; null, wenn der Startbildschirm es nicht kennt.
+    // Kind of a widget from its id; null if the home screen does not know it.
     fun art(c: Context, id: Int): String? {
         vorschauArt(id)?.let { return it }
         val name = runCatching { AppWidgetManager.getInstance(c).getAppWidgetInfo(id)?.provider?.className }.getOrNull() ?: return null
@@ -225,7 +225,7 @@ object Widgets {
 
     private fun klasse(art: String): Class<*>? = KLASSEN.entries.firstOrNull { it.value == art }?.key
 
-    // ------------------------------------------------------------ Einstellungen je Widget
+    // ------------------------------------------------------------ Settings per widget
 
     private val EINSTELLUNGEN = listOf("quelle", "einzel", "grund", "schrift", "zeitraum", "nurProzent", "betrag", "liste", "name", "sortiert", "barometer", "news", "schnell", "heatmapQuelle", "heatmapZeit", "globusModus", "globusMitte", "globusDreh", "untertitel", "variante")
 
@@ -243,11 +243,11 @@ object Widgets {
 
     fun quelle(c: Context, id: Int): String = lesen(c, id, "quelle") ?: QUELLE_WATCHLIST
 
-    // Untertitel (Fusszeile mit Name und Stand) seit 0.76 standardmaessig aus
+    // Subtitle (footer with name and status) off by default since 0.76
     fun untertitel(c: Context, id: Int): Boolean = lesen(c, id, "untertitel") == "1"
     fun untertitelSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "untertitel", if (an) "1" else null)
 
-    // Ohne Untertitel bleibt nur die Quelle, die deren Bedingungen verlangen (alternative.me beim Krypto-Barometer)
+    // Without a subtitle only the source remains whose terms require it (alternative.me for the crypto barometer)
     private fun pflichtQuelle(c: Context, id: Int, art: String): String? {
         if (art != ART_STIMMUNG) return null
         val wahl = barometer(c, id)
@@ -257,12 +257,12 @@ object Widgets {
 
     fun einzel(c: Context, id: Int): String? = lesen(c, id, "einzel")
 
-    // Unterseite eines Widgets (Reiter, Markt, Terminart; WidgetVorgabe.VARIANTE), nur wenn die Art sie kennt.
+    // Subpage of a widget (tab, market, type of date; WidgetVorgabe.VARIANTE), only if the kind knows it.
     fun variante(c: Context, id: Int): String? = WidgetVorgabe.gueltig(art(c, id).orEmpty(), lesen(c, id, "variante"))
     fun varianteSetzen(c: Context, id: Int, variante: String?) = schreiben(c, id, "variante", variante)
 
-    // Schluessel der Karten aller Widgets auf dem Startbildschirm (Art, bei einer Variante mit ihr), damit die App nur rechnet,
-    // was gebraucht wird.
+    // Keys of the cards of all widgets on the home screen (kind, for a variant with it), so that the app only computes
+    // what is needed.
     fun kartenSchluessel(): Set<String> {
         val c = Plattform.kontext
         val aus = HashSet<String>()
@@ -270,9 +270,9 @@ object Widgets {
         return aus
     }
 
-    // Widget aus der App anlegen (langes Druecken auf einen Wert oder eine Kategorie): der Startbildschirm fragt nach, das
-    // neue Widget uebernimmt die Einstellungen beim ersten Zugriff (uebernehmen). Nur Widgets, die es beim Anfragen noch
-    // nicht gab, uebernehmen sie. Ohne Unterstuetzung des Startbildschirms false.
+    // Create a widget from the app (long press on a security or a category): the home screen asks for confirmation, the
+    // new widget takes over the settings on first access (uebernehmen). Only widgets that did not exist yet at the time of
+    // the request take them over. Without support from the home screen, false.
     private fun anheften(klasse: Class<*>, einstellung: Map<String, String>): Boolean {
         val c = Plattform.kontext
         val m = AppWidgetManager.getInstance(c) ?: return false
@@ -290,8 +290,8 @@ object Widgets {
 
     fun einzelAnheften(symbol: String): Boolean = anheften(EinzelwertWidget::class.java, mapOf("einzel" to symbol))
 
-    // Widget zu einer Kategorie der App anlegen (WidgetKarten.ANLEGBAR); bestehende Widgets mit der passenden Wahl.
-    // einstellung ueberschreibt die Voreinstellung der Art (Schluessel wie EINSTELLUNGEN, etwa die Variante).
+    // Create a widget for a category of the app (WidgetKarten.ANLEGBAR); existing widgets with the matching choice.
+    // einstellung overrides the preset of the kind (keys as in EINSTELLUNGEN, e.g. the variant).
     fun anheften(art: String, einstellung: Map<String, String> = emptyMap()): Boolean {
         val vorgabe: Pair<Class<*>, Map<String, String>> = when (art) {
             WidgetKarten.WERTE -> WerteWidget::class.java to mapOf("quelle" to QUELLE_WATCHLIST)
@@ -306,7 +306,7 @@ object Widgets {
         return anheften(vorgabe.first, vorgabe.second + erlaubt)
     }
 
-    // Einstellungen eines eben angelegten Widgets aus der Anfrage der App uebernehmen (hoechstens drei Minuten nach der Anfrage).
+    // Take over the settings of a just created widget from the app's request (at most three minutes after the request).
     private fun uebernehmen(c: Context, id: Int) {
         val a = ablage(c)
         val klasse = a.getString("anheften_klasse", null) ?: return
@@ -327,24 +327,24 @@ object Widgets {
     fun grund(c: Context, id: Int): String = lesen(c, id, "grund") ?: GRUND_VOLL
     fun grundSetzen(c: Context, id: Int, grund: String) = schreiben(c, id, "grund", grund)
 
-    // Dunkle Schrift (auf hellem Grund) statt heller.
+    // Dark font (on a light background) instead of light.
     fun dunkleSchrift(c: Context, id: Int): Boolean = lesen(c, id, "schrift") == "dunkel"
     fun dunkleSchriftSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "schrift", if (an) "dunkel" else null)
 
-    // Zeitraum des Depot-Widgets (WidgetDaten.ZEIT_*).
+    // Period of the portfolio widget (WidgetDaten.ZEIT_*).
     fun zeitraum(c: Context, id: Int): String = lesen(c, id, "zeitraum") ?: WidgetDaten.ZEIT_HEUTE
     fun zeitraumSetzen(c: Context, id: Int, zeit: String) = schreiben(c, id, "zeitraum", zeit)
 
-    // Depot und Top & Flop ohne Betraege, nur Prozent.
+    // Portfolio and Top & Flop without amounts, only percent.
     fun nurProzent(c: Context, id: Int): Boolean = lesen(c, id, "nurProzent") == "1"
     fun nurProzentSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "nurProzent", if (an) "1" else null)
 
-    // Listen und Einzelwert: Tagesaenderung als Betrag statt in Prozent.
+    // Lists and single security: daily change as amount instead of percent.
     fun betrag(c: Context, id: Int): Boolean = lesen(c, id, "betrag") == "1"
     fun betragSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "betrag", if (an) "1" else null)
 
-    // Seit 0.88 (Feinschliff des Werte-Widgets): Abzeichen der Veraenderung (Text, Kapsel, Vollflaeche), Kennzahl der Zeile,
-    // Sparlinie je Zeile und Marke der Sitzung (Vorboerse, Nachboerse) hinter dem Namen.
+    // Since 0.88 (fine-tuning of the values widget): badge of the change (text, capsule, solid fill), metric of the row,
+    // sparkline per row and marker of the session (pre-market, after-hours) behind the name.
     const val ABZEICHEN_KAPSEL = "kapsel"
     const val ABZEICHEN_VOLL = "voll"
     fun abzeichen(c: Context, id: Int): String = lesen(c, id, "abzeichen").orEmpty()
@@ -362,28 +362,28 @@ object Widgets {
     fun erweitert(c: Context, id: Int): Boolean = lesen(c, id, "erweitert") == "1"
     fun erweitertSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "erweitert", if (an) "1" else null)
 
-    // Ob ein Werte-Widget Sparlinien zeigt (dann laedt die App die Tagesverlaeufe der Werte)
+    // Whether a values widget shows sparklines (then the app loads the intraday histories of the securities)
     fun sparlinieAn(): Boolean {
         val c = Plattform.kontext
         return ids(c, WerteWidget::class.java).any { sparlinie(c, it) }
     }
 
-    // Eigene Liste des Widgets „Werte“ (Symbole in Reihenfolge) und ihr Name.
+    // Own list of the „Werte“ widget (symbols in order) and its name.
     fun liste(c: Context, id: Int): List<String> = lesen(c, id, "liste")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
     fun listeSetzen(c: Context, id: Int, symbole: List<String>) = schreiben(c, id, "liste", symbole.distinct().joinToString(","))
     fun name(c: Context, id: Int): String = lesen(c, id, "name").orEmpty()
     fun nameSetzen(c: Context, id: Int, name: String) = schreiben(c, id, "name", name.trim().take(40))
 
-    // Liste nach Tagesaenderung ordnen.
+    // Order list by daily change.
     fun sortiert(c: Context, id: Int): Boolean = lesen(c, id, "sortiert") == "1"
     fun sortiertSetzen(c: Context, id: Int, an: Boolean) = schreiben(c, id, "sortiert", if (an) "1" else null)
 
-    // Stimmungsbarometer des Widgets (WidgetDaten.STIMMUNG_*).
-    // Ein neues Widget zeigt die Gesamtstimmung (0.76).
+    // Sentiment barometer of the widget (WidgetDaten.STIMMUNG_*).
+    // A new widget shows the overall sentiment (0.76).
     fun barometer(c: Context, id: Int): String = WidgetWahl.stimmung(lesen(c, id, "barometer"))
 
-    // Laeuft einmal beim ersten Prozessstart der neuen Fassung (TryfolioApp.onCreate), also bevor ein neu angelegtes
-    // Widget gezeichnet wird. 0.77 stellt Widgets, die 0.76 fest auf Aktien USA gesetzt hat, auf die Gesamtstimmung zurueck.
+    // Runs once at the first process start of the new version (TryfolioApp.onCreate), that is before a newly created
+    // widget is drawn. 0.77 resets widgets that 0.76 hard-set to US stocks to the overall sentiment.
     fun barometerAltbestand(c: Context) {
         val a = ablage(c)
         if (a.getBoolean("barometer077", false)) return
@@ -393,7 +393,7 @@ object Widgets {
     }
     fun barometerSetzen(c: Context, id: Int, schluessel: String) = schreiben(c, id, "barometer", schluessel)
 
-    // Einfaerbung (GlobusModus.name) und Blickmitte (MITTEN) des Widgets „Globus“ (0.69).
+    // Coloring (GlobusModus.name) and view center (MITTEN) of the „Globus“ widget (0.69).
     fun globusModus(c: Context, id: Int): GlobusModus =
         lesen(c, id, "globusModus")?.let { n -> GlobusModus.entries.firstOrNull { it.name == n } } ?: GlobusModus.BOERSE
     fun globusModusSetzen(c: Context, id: Int, modus: GlobusModus) = schreiben(c, id, "globusModus", modus.name)
@@ -404,7 +404,7 @@ object Widgets {
         schreiben(c, id, "globusDreh", null)
     }
 
-    // Drehung des Globus in Grad nach Tipps auf die linke und rechte Seite (0.76), zur Blickmitte der Wahl addiert.
+    // Rotation of the globe in degrees after taps on the left and right side (0.76), added to the view center of the choice.
     fun globusDreh(c: Context, id: Int): Int = WidgetWahl.dreh(lesen(c, id, "globusDreh"))
     fun globusDrehSetzen(c: Context, id: Int, grad: Int) = schreiben(c, id, "globusDreh", grad.takeIf { it != 0 }?.toString())
     fun globusDrehen(c: Context, id: Int, richtung: Int) {
@@ -413,35 +413,35 @@ object Widgets {
         zeichnen(c, id)
     }
 
-    // Einfaerbungen aller Globus-Widgets, damit die App nur diese Werte laedt.
+    // Colorings of all globe widgets, so that the app only loads these values.
     fun globusModi(): Set<String> {
         val c = Plattform.kontext
         return ids(c, GlobusWidget::class.java).mapTo(HashSet()) { globusModus(c, it).name }
     }
 
-    // Inhalt des News-Widgets (WidgetDaten.NEWS_*), seit 5.94.
+    // Content of the news widget (WidgetDaten.NEWS_*), since 5.94.
     fun newsArt(c: Context, id: Int): String = lesen(c, id, "news") ?: WidgetDaten.NEWS_DEPOT
     fun newsArtSetzen(c: Context, id: Int, art: String) = schreiben(c, id, "news", art)
 
-    // Quelle und Zeitraum des Heatmap-Widgets (0.68): HeatmapQuelle oder Index-Schluessel, Zeitraum als Index in HEATMAP_ZEITRAEUME.
+    // Source and period of the heatmap widget (0.68): HeatmapQuelle or index key, period as index into HEATMAP_ZEITRAEUME.
     fun heatmapQuelle(c: Context, id: Int): String = lesen(c, id, "heatmapQuelle") ?: HeatmapQuelle.MARKT
     fun heatmapQuelleSetzen(c: Context, id: Int, quelle: String) = schreiben(c, id, "heatmapQuelle", quelle)
     fun heatmapZeitraum(c: Context, id: Int): Int = lesen(c, id, "heatmapZeit")?.toIntOrNull()?.coerceIn(0, 5) ?: 0
     fun heatmapZeitraumSetzen(c: Context, id: Int, zeitraum: Int) = schreiben(c, id, "heatmapZeit", zeitraum.coerceIn(0, 5).toString())
 
-    // Quelle und Zeitraum aller Heatmap-Widgets, damit die App nur diese Heatmaps laedt.
+    // Source and period of all heatmap widgets, so that the app only loads these heatmaps.
     fun heatmapAuswahl(): List<Pair<String, Int>> {
         val c = Plattform.kontext
         return ids(c, HeatmapWidget::class.java).map { heatmapQuelle(c, it) to heatmapZeitraum(c, it) }.distinct()
     }
 
-    // Gewaehlte Inhalte aller News-Widgets; ausser NEWS_DEPOT laedt die App dafuer die Feeds (0.68).
+    // Chosen contents of all news widgets; except for NEWS_DEPOT the app loads the feeds for them (0.68).
     fun newsArten(): Set<String> {
         val c = Plattform.kontext
         return ids(c, NewsWidget::class.java).mapTo(HashSet()) { newsArt(c, it) }
     }
 
-    // Titel, Hinweis bei leerer Liste und Schlagzeilen eines News-Widgets je Inhalt (0.68)
+    // Title, note for an empty list and headlines of a news widget per content (0.68)
     private fun newsTitel(d: WidgetDaten?, art: String): String? = when (art) {
         WidgetDaten.NEWS_DEPOT -> d?.titelNews
         WidgetDaten.NEWS_WICHTIG -> d?.titelNewsWichtig
@@ -460,61 +460,61 @@ object Widgets {
         else -> d.newsListen[art].orEmpty()
     }
 
-    // Ob ein Stimmungs-Widget dieses Barometer zeigt (5.95).
+    // Whether a sentiment widget shows this barometer (5.95).
     fun barometerGewaehlt(schluessel: String): Boolean {
         val c = Plattform.kontext
         return ids(c, StimmungWidget::class.java).any { barometer(c, it).let { b -> b == schluessel || b == WidgetDaten.STIMMUNG_ALLE } }
     }
 
-    // Vier Ziele des Schnellzugriffs (aus WidgetDaten.SCHNELL_AUSWAHL); sonst vier feste Ziele.
+    // Four targets of the quick access (from WidgetDaten.SCHNELL_AUSWAHL); otherwise four fixed targets.
     fun schnellZiele(c: Context, id: Int): List<String> {
         val l = lesen(c, id, "schnell")?.split(',')?.map { it.trim() }?.filter { it in WidgetDaten.SCHNELL_AUSWAHL }?.distinct().orEmpty()
         return (l + WidgetDaten.SCHNELL_ZIELE.filter { it !in l }).take(4)
     }
     fun schnellZieleSetzen(c: Context, id: Int, ziele: List<String>) = schreiben(c, id, "schnell", ziele.distinct().take(4).joinToString(","))
 
-    // Die in Einzelwert-Widgets gewaehlten Symbole (fuer Kurse und Tagesverlaeufe).
+    // The symbols chosen in single-security widgets (for prices and intraday histories).
     fun einzelSymbole(): List<String> {
         val c = Plattform.kontext
         return ids(c, EinzelwertWidget::class.java).toList().mapNotNull { einzel(c, it) }.distinct()
     }
 
-    // Symbole aller eigenen Listen (fuer Kurse).
+    // Symbols of all own lists (for prices).
     fun listenSymbole(): List<String> {
         val c = Plattform.kontext
         return ids(c, WerteWidget::class.java).filter { quelle(c, it) == QUELLE_LISTE }.flatMap { liste(c, it) }.distinct()
     }
 
-    // Zeitraeume, die Depot-Widgets zeigen (fuer Verlaeufe).
+    // Periods that portfolio widgets show (for histories).
     fun depotZeitraeume(): Set<String> {
         val c = Plattform.kontext
         return ids(c, DepotWidget::class.java).map { zeitraum(c, it) }.toSet()
     }
 
-    // Einstellungen entfernter Widgets loeschen.
+    // Delete settings of removed widgets.
     fun vergessen(c: Context, ids: IntArray) {
         val e = ablage(c).edit()
         ids.forEach { id -> EINSTELLUNGEN.forEach { e.remove("${it}_$id") } }
         e.apply()
     }
 
-    // ------------------------------------------------------------ Vorschaubilder (Test)
+    // ------------------------------------------------------------ Preview images (test)
 
-    // Im Vorschaumodus hat jede Art genau ein gedachtes Widget (eigene Kennung, Vorgaben statt Einstellungen), damit die App
-    // alle Inhalte laedt und jede Ansicht ohne Startbildschirm entsteht. Nur fuer den Test der Vorschaubilder.
+    // In preview mode every kind has exactly one imaginary widget (own id, defaults instead of settings), so that the app
+    // loads all contents and every view arises without a home screen. Only for the test of the preview images.
     @Volatile private var vorschau = false
     private const val VORSCHAU_BASIS = -7000
 
     fun vorschauModus(an: Boolean) { vorschau = an }
 
-    // Breite (dp) des Vorschaubilds, das gerade entsteht; die Zeilen der Listen richten ihre Spalten danach aus.
+    // Width (dp) of the preview image currently being created; the rows of the lists align their columns to it.
     @Volatile private var vorschauBreite = 0
 
     private fun vorschauId(klasse: Class<*>): Int = VORSCHAU_BASIS - KLASSEN.keys.indexOf(klasse)
 
     private fun vorschauArt(id: Int): String? = if (vorschau && id <= VORSCHAU_BASIS) KLASSEN.values.elementAtOrNull(VORSCHAU_BASIS - id) else null
 
-    // Vorgaben des gedachten Widgets: News „wichtig“ wie beim Anlegen aus der App, bei Signalen, Volatilitaet und Warnzeichen ein Wert.
+    // Defaults of the imaginary widget: news “important” as when creating from the app, for signals, volatility and warning signs one security.
     private fun vorschauVorgabe(id: Int, name: String): String? = when (name) {
         "variante" -> "AAPL".takeIf { vorschauArt(id) in setOf(ART_SIGNALE, ART_VOLATILITAET, ART_WARNZEICHEN) }
         "news" -> WidgetDaten.NEWS_WICHTIG
@@ -523,21 +523,21 @@ object Widgets {
 
     fun vorschauKlassen(): List<Class<*>> = KLASSEN.keys.toList()
 
-    // Ansicht der Art in der Groesse breite x hoehe (dp) mit den Vorgaben; vorher vorschauModus(true).
+    // View of the kind at size breite x hoehe (dp) with the defaults; first vorschauModus(true).
     fun vorschauAnsicht(c: Context, klasse: Class<*>, d: WidgetDaten?, breite: Int, hoehe: Int): RemoteViews? {
         val art = KLASSEN[klasse] ?: return null
         vorschauBreite = breite
         return ansicht(c, art, vorschauId(klasse), d, breite, hoehe)
     }
 
-    // Zeilen der rollbaren Listen (Werte, Maerkte, News) fuer das Vorschaubild.
+    // Rows of the scrollable lists (securities, markets, news) for the preview image.
     fun vorschauZeilen(c: Context, klasse: Class<*>, d: WidgetDaten?): List<RemoteViews> {
         val art = KLASSEN[klasse] ?: return emptyList()
         val id = vorschauId(klasse)
         return listenInhalt(c, id, art, d).map { zeilenAnsicht(c, id, it) }
     }
 
-    // ------------------------------------------------------------ Grund und Schrift
+    // ------------------------------------------------------------ Background and font
 
     private class Stil(val grund: Int, val schrift: Int, val schrift2: Int, val schrift3: Int, val kurs: Int, val trenner: Int, val hoch: Int, val runter: Int)
 
@@ -559,7 +559,7 @@ object Widgets {
 
     private fun farbe(v: RemoteViews, farbe: Int, vararg ids: Int) = ids.forEach { v.setTextColor(it, farbe) }
 
-    // ------------------------------------------------------------ Zeichnen
+    // ------------------------------------------------------------ Drawing
 
     internal val hintergrund = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -573,7 +573,7 @@ object Widgets {
         }
     }
 
-    // [0.84 B12 Nr. 7] Nur die angeforderten Widgets dieser Klasse zeichnen (fuer AppWidgetProvider.onUpdate).
+    // [0.84 B12 Nr. 7] Draw only the requested widgets of this class (for AppWidgetProvider.onUpdate).
     fun zeichnen(c: Context, klasse: Class<*>, appWidgetIds: IntArray) {
         if (vorschau || appWidgetIds.isEmpty()) return
         val art = KLASSEN[klasse] ?: return
@@ -585,7 +585,7 @@ object Widgets {
         }
     }
 
-    // Nach geaenderter Groesse oder Einstellung.
+    // After a changed size or setting.
     fun zeichnen(c: Context, id: Int) {
         if (vorschau) return
         val m = AppWidgetManager.getInstance(c) ?: return
@@ -597,10 +597,10 @@ object Widgets {
     @Suppress("DEPRECATION")
     private fun listeNeu(m: AppWidgetManager, id: Int) = m.notifyAppWidgetViewDataChanged(id, R.id.widget_liste)
 
-    // Groesse in dp (Hochformat: kleinste Breite, groesste Hoehe); 0, wenn der Startbildschirm nichts meldet.
+    // Size in dp (portrait: smallest width, largest height); 0 if the home screen reports nothing.
     private fun groesse(m: AppWidgetManager, id: Int): Pair<Int, Int> {
         val o: Bundle = runCatching { m.getAppWidgetOptions(id) }.getOrNull() ?: return 0 to 0
-        // Ab Android 12 meldet der Startbildschirm die echten Groessen je Ausrichtung; sonst verzerrt fitXY Bilder wie den Globus
+        // From Android 12 the home screen reports the real sizes per orientation; otherwise fitXY distorts images like the globe
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             @Suppress("DEPRECATION")
             val liste = runCatching { o.getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES) }.getOrNull()
@@ -640,13 +640,13 @@ object Widgets {
         }
     }
 
-    // Tipp auf die Standzeile: Kurse sofort im Hintergrund holen, ohne die App zu oeffnen.
+    // Tap on the status line: fetch prices immediately in the background without opening the app.
     private fun neuLaden(c: Context): PendingIntent {
         val i = Intent(c, DepotWidget::class.java).setAction(NEU_LADEN)
         return PendingIntent.getBroadcast(c, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    // Tipp auf Titel oder Wert: Betrag und Prozent tauschen, nur bei diesem Widget.
+    // Tap on title or value: swap amount and percent, only for this widget.
     private fun umschalten(c: Context, art: String, id: Int): PendingIntent {
         val i = Intent(c, klasse(art) ?: DepotWidget::class.java).setAction(UMSCHALTEN)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
@@ -654,7 +654,7 @@ object Widgets {
         return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    // Tipp auf die linke (-1, nach Westen) oder rechte Seite (+1, nach Osten) des Globus: dieses Widget um 30 Grad drehen.
+    // Tap on the left (-1, to the west) or right side (+1, to the east) of the globe: rotate this widget by 30 degrees.
     private fun globusDrehung(c: Context, id: Int, richtung: Int): PendingIntent {
         val i = Intent(c, GlobusWidget::class.java).setAction(GLOBUS_DREHEN)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
@@ -663,7 +663,7 @@ object Widgets {
         return PendingIntent.getBroadcast(c, id * 2 + (if (richtung < 0) 0 else 1), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    // Umschalten ausfuehren und das Widget neu zeichnen.
+    // Carry out the toggle and redraw the widget.
     fun umschalten(c: Context, id: Int) {
         when (art(c, id)) {
             ART_DEPOT, ART_MOVER -> nurProzentSetzen(c, id, !nurProzent(c, id))
@@ -673,7 +673,7 @@ object Widgets {
         zeichnen(c, id)
     }
 
-    // Einmalige Pruefung sofort, zusaetzlich zur regelmaessigen.
+    // One-off check immediately, in addition to the regular one.
     fun jetztLaden(c: Context) {
         if (!vorhanden(c)) return
         val auftrag = androidx.work.OneTimeWorkRequestBuilder<WidgetPruefung>()
@@ -682,7 +682,7 @@ object Widgets {
         WorkManager.getInstance(c).enqueueUniqueWork("widgets-jetzt", androidx.work.ExistingWorkPolicy.REPLACE, auftrag)
     }
 
-    // Oeffnet die App, mit ziel gleich die passende Seite. Eigene Adresse je Ziel, damit Android die Intents trennt.
+    // Opens the app, with ziel directly the matching page. Own address per target, so that Android keeps the intents apart.
     private fun oeffnen(c: Context, ziel: String?): PendingIntent {
         val i = Intent(c, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -693,8 +693,8 @@ object Widgets {
         return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    // Vorlage fuer Tipps auf Listenzeilen: die Zeile ergaenzt Ziel und Adresse. Muss veraenderbar sein, sonst
-    // uebernimmt Android die Angaben der Zeile nicht; das Ziel ist fest die App.
+    // Template for taps on list rows: the row adds target and address. Must be mutable, otherwise
+    // Android does not take over the row's details; the target is fixed to the app.
     private fun listenVorlage(c: Context): PendingIntent {
         val i = Intent(c, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -702,7 +702,7 @@ object Widgets {
         return PendingIntent.getActivity(c, 2, i, veraenderbar or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    // Angaben einer Listenzeile fuer die Vorlage.
+    // Details of a list row for the template.
     fun zeilenZiel(ziel: String): Intent =
         Intent().putExtra(ZIEL, ziel).setData(Uri.parse("tryfolio-widget://ziel/" + Uri.encode(ziel)))
 
@@ -711,7 +711,7 @@ object Widgets {
     private val KURSE = intArrayOf(R.id.kurs1, R.id.kurs2, R.id.kurs3, R.id.kurs4, R.id.kurs5, R.id.kurs6)
     private val PROZENT = intArrayOf(R.id.proz1, R.id.proz2, R.id.proz3, R.id.proz4, R.id.proz5, R.id.proz6)
 
-    // Zeilen ab ab mit liste fuellen, hoechstens anzahl. Der Rest bleibt verborgen.
+    // Fill rows from ab with liste, at most anzahl. The rest stays hidden.
     private fun zeilen(
         c: Context, v: RemoteViews, s: Stil, liste: List<WidgetWert>, ab: Int, bis: Int, anzahl: Int,
         mitProzent: Boolean = true, ohneKurs: Boolean = false,
@@ -738,11 +738,11 @@ object Widgets {
         v.setTextColor(R.id.widget_hinweis, s.schrift2)
     }
 
-    // Zeilen, die in hoehe dp passen: ungefaehr 22 dp je Zeile nach Titel, Stand und Rand (rest).
+    // Rows that fit into hoehe dp: about 22 dp per row after title, status and margin (rest).
     private fun zeilenFuer(hoehe: Int, rest: Int, max: Int): Int = ((hoehe - rest) / 22).coerceIn(1, max)
 
-    // Hoechstens etwa 500 x 160 Pixel (rund 300 KB), weil Android das Bild ueber eine Verbindung mit etwa 1 MB
-    // weiterreicht. Das Widget streckt es auf seine Groesse.
+    // At most about 500 x 160 pixels (around 300 KB), because Android passes the image through a connection of about 1 MB.
+    // The widget stretches it to its size.
     private fun kurve(c: Context, werte: List<Double>, farbe: Int, breiteDp: Int, hoeheDp: Int): Bitmap? {
         val v = werte.filter { it.isFinite() }
         if (v.size < 2) return null
@@ -775,7 +775,7 @@ object Widgets {
         return bild
     }
 
-    // Kurslinie zeigen, wenn das Widget hoch genug ist (ab etwa zwei Zeilen) und ein Verlauf da ist.
+    // Show the price line if the widget is tall enough (from about two rows) and a history is there.
     private fun kurveSetzen(c: Context, v: RemoteViews, werte: List<Double>, farbe: Int, breite: Int, hoehe: Int) {
         val bild = if (hoehe >= 100) kurve(c, werte, farbe, breite - 28, (hoehe - 96).coerceIn(24, 120)) else null
         if (bild == null) { v.setViewVisibility(R.id.widget_kurve, View.GONE); return }
@@ -783,7 +783,7 @@ object Widgets {
         v.setViewVisibility(R.id.widget_kurve, View.VISIBLE)
     }
 
-    // Mit App-Sperre: Schloss und Hinweis statt Betraegen (gilt fuer alle Widgets mit Werten).
+    // With app lock: lock and note instead of amounts (applies to all widgets with values).
     private fun gesperrt(d: WidgetDaten?): Boolean = d?.gesperrt == true
 
     private fun depot(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
@@ -793,13 +793,13 @@ object Widgets {
         farbe(v, s.schrift3, R.id.widget_stand)
         v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, null))
         v.setOnClickPendingIntent(R.id.widget_wert, umschalten(c, ART_DEPOT, id))
-        // Fehlt der gewaehlte Zeitraum (Verlauf noch nicht geladen), zeigt das Widget den heutigen statt nur den Wert
+        // If the chosen period is missing (history not yet loaded), the widget shows today's instead of only the value
         val gewaehlt = zeitraum(c, id)
         val zeit = if (d?.depotZeitraeume?.containsKey(gewaehlt) == false && d.depotZeitraeume.containsKey(WidgetDaten.ZEIT_HEUTE)) WidgetDaten.ZEIT_HEUTE else gewaehlt
         val z = d?.depotZeitraeume?.get(zeit)
         val nurProzent = nurProzent(c, id)
         val skala = c.resources.configuration.fontScale
-        // Der grosse Betrag steht immer mit Waehrungszeichen und bricht nie um; passt er nicht, kommt er ohne Nachkommastellen
+        // The large amount always has a currency sign and never wraps; if it does not fit, it comes without decimals
         val betrag = if (d == null) "" else WidgetSpalten.betragWahl(listOf(d.depotWert, d.depotWertKurz), breite, 22f, skala)
         v.setViewVisibility(R.id.widget_aenderung2, View.GONE)
         when {
@@ -818,7 +818,7 @@ object Widgets {
                 v.setTextViewText(R.id.widget_aenderung, "")
             }
             nurProzent -> {
-                // Nur Prozent: keine Betraege, die grosse Zahl ist die Aenderung
+                // Percent only: no amounts, the large number is the change
                 v.setTextViewText(R.id.widget_wert, WidgetSpalten.fest(z.prozent))
                 v.setTextColor(R.id.widget_wert, if (z.hoch) s.hoch else s.runter)
                 v.setTextViewText(R.id.widget_aenderung, z.titel)
@@ -826,7 +826,7 @@ object Widgets {
             }
             else -> {
                 v.setTextViewText(R.id.widget_wert, betrag)
-                // Betrag und Prozent mit Trenner in einer Zeile, wenn beides passt, sonst untereinander; nie ein loser Trenner
+                // Amount and percent with separator in one line if both fit, otherwise below each other; never a loose separator
                 val a = WidgetSpalten.aenderung(z.betrag, z.prozent, breite, skala)
                 val farbe = if (z.hoch) s.hoch else s.runter
                 v.setTextViewText(R.id.widget_aenderung, a.erste)
@@ -840,12 +840,12 @@ object Widgets {
         }
         val offen = d != null && !gesperrt(d) && z != null
         kurveSetzen(c, v, if (offen) z!!.kurve else emptyList(), if (z?.hoch != false) s.hoch else s.runter, breite, hoehe)
-        // Der Zeitraum steht vor dem Stand, solange er nicht „heute“ ist
+        // The period is in front of the status as long as it is not “today”
         v.setTextViewText(R.id.widget_stand, listOfNotNull(z?.titel?.takeIf { gewaehlt != WidgetDaten.ZEIT_HEUTE }, d?.stand?.ifBlank { null }).joinToString("  "))
         return v
     }
 
-    // Werte, Märkte und News: Titel, rollbare Liste (WidgetListenDienst), Hinweis bei leerer Liste, Stand.
+    // Securities, markets and news: title, scrollable list (WidgetListenDienst), note for an empty list, status.
     private fun liste(c: Context, d: WidgetDaten?, art: String, id: Int, s: Stil): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_liste)
         grundSetzen(v, s)
@@ -862,7 +862,7 @@ object Widgets {
         }
         val dienst = Intent(c, WidgetListenDienst::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
         dienst.data = Uri.parse(dienst.toUri(Intent.URI_INTENT_SCHEME))
-        // Vorschaubilder fuellen die Liste selbst (vorschauZeilen); ohne Startbildschirm gibt es keinen Listendienst
+        // Preview images fill the list themselves (vorschauZeilen); without a home screen there is no list service
         if (!vorschau) {
             @Suppress("DEPRECATION")
             v.setRemoteAdapter(R.id.widget_liste, dienst)
@@ -881,7 +881,7 @@ object Widgets {
             else -> d.hinweis
         })
         v.setTextColor(R.id.widget_hinweis, s.schrift2)
-        // Ohne Titelzeile: Name der eigenen Liste und Inhalt der News stehen vor dem Stand
+        // Without a title row: name of the own list and content of the news are in front of the status
         val kopf = when {
             art == ART_NEWS -> titel
             art != ART_MAERKTE && quelle(c, id) == QUELLE_LISTE -> name(c, id).ifBlank { null }
@@ -891,19 +891,19 @@ object Widgets {
         return v
     }
 
-    // Eine Zeile der rollbaren Listen: ein Wert oder eine Schlagzeile.
+    // One row of the scrollable lists: a security or a headline.
     sealed interface Listenzeile {
-        // mitKurs false: die Breite reicht nicht fuer Kurs und ganze Namen, die Kursspalte entfaellt in der ganzen Liste
-        // mitKurve false: dasselbe fuer die Sparlinie (sie fiele sonst in ein Wort des Namens)
+        // mitKurs false: the width is not enough for price and whole names, the price column is dropped in the whole list
+        // mitKurve false: the same for the sparkline (it would otherwise fall into a word of the name)
         data class Wert(val w: WidgetWert, val mitKurs: Boolean = true, val mitKurve: Boolean = true) : Listenzeile
         data class Nachricht(val n: WidgetNachricht) : Listenzeile
     }
 
-    // Inhalt der Liste eines Widgets, geordnet wie eingestellt.
+    // Content of a widget's list, ordered as set.
     fun listenInhalt(c: Context, id: Int, art: String?, d: WidgetDaten?): List<Listenzeile> {
         if (d == null || gesperrt(d)) return emptyList()
         if (art == ART_NEWS) {
-            // Nur Meldungen, die samt Quellzeile ganz in die Hoehe passen; eine halbe am Rand bleibt weg
+            // Only items that fit completely into the height including their source line; a half one at the edge is left out
             val alle = newsListe(d, newsArt(c, id))
             val m = AppWidgetManager.getInstance(c)
             val (b, h) = if (m == null) 0 to 0 else groesse(m, id)
@@ -920,7 +920,7 @@ object Widgets {
         val breite = if (vorschau && id <= VORSCHAU_BASIS) vorschauBreite else AppWidgetManager.getInstance(c)?.let { groesse(it, id).first } ?: 0
         val betraege = betrag(c, id)
         val namen = geordnet.map { it.name }
-        // Die Spalte, die neben der Veraenderung steht: der Boersenwert bei der Kennzahl „Boersenwert“, sonst der Kurs
+        // The column next to the change: the market cap for the metric „Boersenwert“, otherwise the price
         val kurse = geordnet.map { if (kennzahl(c, id) == KENNZAHL_WERT) it.boersenwert.ifBlank { "–" } else it.kurs }
         val aenderungen = geordnet.map { if (betraege && it.betrag.isNotBlank()) it.betrag else it.aenderung }
         val skala = c.resources.configuration.fontScale
@@ -930,7 +930,7 @@ object Widgets {
         return geordnet.map { Listenzeile.Wert(it, mitKurs, mitKurve) }
     }
 
-    // Eine Listenzeile als Ansicht (fuer WidgetListenDienst).
+    // One list row as a view (for WidgetListenDienst).
     fun zeilenAnsicht(c: Context, id: Int, z: Listenzeile): RemoteViews {
         val s = stil(c, id)
         return when (z) {
@@ -938,10 +938,10 @@ object Widgets {
                 val w = z.w
                 val kz = kennzahl(c, id)
                 setTextViewText(R.id.zeile_name, if (erweitert(c, id) && w.marke.isNotBlank()) w.name + "  " + w.marke else w.name)
-                // Kennzahl der Zeile: ohne Wahl wie bisher (Kurs, wenn er passt, und Veraenderung)
+                // Metric of the row: without a choice as before (price, if it fits, and change)
                 val kursSpalte = when (kz) {
                     KENNZAHL_PROZENT, KENNZAHL_KURS -> ""
-                    // Passt neben dem Namen kein ganzes Wort, entfaellt die Spalte (mitKurs), nie bricht der Name mitten im Wort um
+                    // If no whole word fits next to the name, the column is dropped (mitKurs), the name never wraps in the middle of a word
                     KENNZAHL_BEIDE -> if (z.mitKurs) w.kurs else ""
                     KENNZAHL_WERT -> if (z.mitKurs) w.boersenwert.ifBlank { "–" } else ""
                     else -> if (z.mitKurs) w.kurs else ""
@@ -953,7 +953,7 @@ object Widgets {
                 setTextViewText(R.id.zeile_proz, WidgetSpalten.fest(rechts))
                 setTextColor(R.id.zeile_name, s.schrift)
                 setTextColor(R.id.zeile_kurs, s.kurs)
-                // Abzeichen: Veraenderung als Text, getoente Kapsel oder volle Flaeche (nicht beim reinen Kurs)
+                // Badge: change as text, tinted capsule or solid area (not for the pure price)
                 val abz = if (nurKurs) "" else abzeichen(c, id)
                 val hell = dunkleSchrift(c, id)
                 when {
@@ -968,7 +968,7 @@ object Widgets {
                     }
                     else -> { setTextColor(R.id.zeile_proz, if (w.hoch) s.hoch else s.runter); setInt(R.id.zeile_proz, "setBackgroundResource", 0) }
                 }
-                // Sparlinie vor den Zahlen, wenn der Verlauf des Tages da ist
+                // Sparkline before the numbers, if the history of the day is there
                 val bild = if (z.mitKurve && sparlinie(c, id) && w.kurve.size >= 2) kurve(c, w.kurve, if (w.hoch) s.hoch else s.runter, 132, 42) else null
                 if (bild != null) { setImageViewBitmap(R.id.zeile_kurve, bild); setViewVisibility(R.id.zeile_kurve, View.VISIBLE) } else setViewVisibility(R.id.zeile_kurve, View.GONE)
                 if (w.ziel.isNotBlank()) setOnClickFillInIntent(R.id.zeile, zeilenZiel(w.ziel))
@@ -1021,9 +1021,9 @@ object Widgets {
         val offen = d != null && !gesperrt(d)
         val gewinner = if (offen) d!!.gewinner else emptyList()
         val verlierer = if (offen) d!!.verlierer else emptyList()
-        // je Seite so viele Zeilen, wie in die Hoehe passen (eine bis drei)
+        // per side as many rows as fit into the height (one to three)
         val jeSeite = (zeilenFuer(hoehe, 70, 6) / 2).coerceIn(1, 3)
-        // Reicht die Breite nicht fuer Kurs und ganze Namen, entfaellt die Kursspalte
+        // If the width is not enough for price and whole names, the price column is dropped
         val sichtbar = (gewinner + verlierer).let { l ->
             WidgetSpalten.kursSichtbar(l.map { it.name }, l.map { it.kurs }, l.map { it.aenderung }, breite, c.resources.configuration.fontScale)
         }
@@ -1054,7 +1054,7 @@ object Widgets {
         v.setTextViewText(R.id.div_erhalten, if (offen) d!!.divErhalten else "🔒".takeIf { d != null } ?: "–")
         v.setTextViewText(R.id.div_erwartet_text, if (offen) d!!.divErwartetText else "")
         v.setTextViewText(R.id.div_erwartet, if (offen) d!!.divErwartet else "")
-        // naechste Zahlungen, so viele wie unter die beiden Betraege passen
+        // next payments, as many as fit below the two amounts
         val naechste = if (offen) d!!.divNaechste else emptyList()
         val platz = ((hoehe - 140) / 22).coerceIn(0, 4)
         zeilen(c, v, s, naechste, 0, 4, platz, mitProzent = false)
@@ -1068,9 +1068,9 @@ object Widgets {
         return v
     }
 
-    // Stimmung: Name des Barometers, Tacho von extremer Angst bis extremer Gier, darunter Wert und Stufe. Mit der Wahl
-    // „Alle“ (0.69) stehen die vorhandenen Barometer kompakt untereinander: Name, Stufe und Wert, gefaerbt nach Stufe;
-    // so viele Zeilen, wie in die Hoehe passen (WidgetWahl.alleZeilen).
+    // Sentiment: name of the barometer, gauge from extreme fear to extreme greed, below it value and level. With the choice
+    // “Alle” (0.69) the available barometers are compactly below each other: name, level and value, colored by level;
+    // as many rows as fit into the height (WidgetWahl.alleZeilen).
     private fun stimmung(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_stimmung)
         grundSetzen(v, s)
@@ -1105,7 +1105,7 @@ object Widgets {
             v.setTextViewText(R.id.widget_stand, d?.stand.orEmpty())
             return v
         }
-        // Der Name steht immer da, auch ohne Untertitel und ohne Daten
+        // The name is always there, also without subtitle and without data
         v.setViewVisibility(R.id.widget_name, View.VISIBLE)
         v.setTextViewText(R.id.widget_name, b?.titel ?: app.tryfolio.i18n.S.sbKachel(wahl).ifBlank { app.tryfolio.i18n.S.widgetStimmung })
         v.setViewVisibility(R.id.widget_wert, View.VISIBLE)
@@ -1119,13 +1119,13 @@ object Widgets {
             v.setTextViewText(R.id.widget_wert, b.wert.toString())
             v.setTextViewText(R.id.widget_aenderung, b.stufe)
             v.setTextColor(R.id.widget_aenderung, STUFEN[b.stufeNr.coerceIn(0, 4)])
-            // Eine Zeile fuer den Namen kostet Hoehe: der Tacho wird niedriger, die Schrift bleibt
+            // A row for the name costs height: the gauge gets lower, the font stays
             tacho(c, b.wert, s, breite - 28, (hoehe - 86).coerceIn(24, 120))?.let {
                 v.setImageViewBitmap(R.id.widget_tacho, it)
                 v.setViewVisibility(R.id.widget_tacho, View.VISIBLE)
             } ?: v.setViewVisibility(R.id.widget_tacho, View.GONE)
         }
-        // Unter dem Barometer Quelle und Stand (nur mit Untertitel); beim Gesamtwert nennt der Name schon alles
+        // Below the barometer source and status (only with subtitle); for the overall value the name already says everything
         v.setTextViewText(R.id.widget_stand, if (b != null) listOf(
             if (b.quelle == app.tryfolio.i18n.S.sgAnbieter) "" else b.quelle,
             d?.stand.orEmpty(),
@@ -1133,16 +1133,16 @@ object Widgets {
         return v
     }
 
-    // Farben der fuenf Stufen von extremer Angst bis extremer Gier.
+    // Colors of the five levels from extreme fear to extreme greed.
     private val STUFEN = intArrayOf(0xFFFF3D47.toInt(), 0xFFF5A524.toInt(), 0xFF9BA1A6.toInt(), 0xFF7FD17A.toInt(), 0xFF30A46C.toInt())
 
-    // Halbkreis in fuenf Abschnitten mit Zeiger auf wert (0 bis 100).
+    // Semicircle in five sections with a pointer at wert (0 to 100).
     private fun tacho(c: Context, wert: Int, s: Stil, breiteDp: Int, hoeheDp: Int): Bitmap? {
         if (breiteDp <= 0 || hoeheDp <= 0) return null
         val dichte = c.resources.displayMetrics.density.coerceAtMost(2f)
         val hMax = (hoeheDp * dichte).toInt().coerceIn(30, 220)
         val b = (minOf(breiteDp * dichte, hMax * 2f)).toInt().coerceIn(60, 440)
-        // Bild nur so hoch wie der Bogen, sonst steht ueber ihm Leerraum
+        // Image only as tall as the arc, otherwise there is empty space above it
         val h = minOf(hMax, (b * 0.5225f).toInt() + 1)
         val bild = Bitmap.createBitmap(b, h, Bitmap.Config.ARGB_8888)
         bild.density = (dichte * 160).toInt()
@@ -1153,7 +1153,7 @@ object Widgets {
         val my = h - 2f - dicke / 4
         val bogen = RectF(mx - r, my - r, mx + r, my + r)
         val pinsel = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dicke; strokeCap = Paint.Cap.BUTT }
-        // Abschnitte wie die Stufen: 0–25, 25–45, 45–55, 55–75, 75–100
+        // Sections like the levels: 0–25, 25–45, 45–55, 55–75, 75–100
         val grenzen = listOf(0, 25, 45, 55, 75, 100)
         for (i in 0 until 5) {
             pinsel.color = STUFEN[i]
@@ -1168,7 +1168,7 @@ object Widgets {
         return bild
     }
 
-    // Heatmap: Titel, Kacheln als Bild, Hinweis ohne Daten, Stand. Ein Tipp oeffnet die Heatmap mit derselben Auswahl.
+    // Heatmap: title, tiles as an image, note without data, status. A tap opens the heatmap with the same selection.
     private fun heatmap(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_heatmap)
         grundSetzen(v, s)
@@ -1191,12 +1191,12 @@ object Widgets {
             bild == null -> h.hinweis
             else -> ""
         })
-        // Quelle und Zeitraum stehen vor dem Stand
+        // Source and period are in front of the status
         v.setTextViewText(R.id.widget_stand, if (bild != null) listOfNotNull(h?.titel?.ifBlank { null }, d?.stand?.ifBlank { null }).joinToString("  ") else "")
         return v
     }
 
-    // Farben der Heatmap wie in der App: dunkles Thema bei heller Schrift, helles bei dunkler
+    // Colors of the heatmap as in the app: dark theme with light font, light theme with dark
     private val HEAT_HELL_HOCH = 0xFF02CA50.toInt()
     private val HEAT_HELL_RUNTER = 0xFFFF3D47.toInt()
     private val HEAT_HELL_NEUTRAL = 0xFF2E2F30.toInt()
@@ -1204,10 +1204,10 @@ object Widgets {
     private val HEAT_DUNKEL_RUNTER = Erscheinung.HELL_ROT
     private val HEAT_DUNKEL_NEUTRAL = 0xFFB5B7BA.toInt()
 
-    // Heatmap als Bild (0.68): Kacheln wie in der App (Treemap ueber alle Kacheln), Farbe nach Aenderung, darin Kuerzel und
-    // Prozent nach HeatmapBeschriftung. Seit 0.69 in voller Pixelgroesse des Widgets (Groesse in dp mal Dichte); vorher
-    // hoechstens 130 000 Pixel, das Widget streckte das Bild und es wirkte pixelig. Gedeckelt auf die Bildschirmflaeche
-    // (RemoteViews nehmen hoechstens das Eineinhalbfache davon); die Schrift ist in sp gesetzt.
+    // Heatmap as image (0.68): tiles as in the app (treemap over all tiles), color by change, inside them symbol and
+    // percent according to HeatmapBeschriftung. Since 0.69 in full pixel size of the widget (size in dp times density); before that
+    // at most 130,000 pixels, the widget stretched the image and it looked pixelated. Capped at the screen area
+    // (RemoteViews accept at most one and a half times that); the font is set in sp.
     private fun heatmapBild(c: Context, h: WidgetHeatmap, id: Int, breiteDp: Int, hoeheDp: Int): Bitmap? {
         if (breiteDp < 40 || hoeheDp < 30) return null
         val dichte = bildDichte(c, breiteDp, hoeheDp)
@@ -1239,7 +1239,7 @@ object Widgets {
             val farbe = HeatmapBeschriftung.farbe(k.aenderung, h.voll, hoch, runter, neutral)
             fuellung.color = farbe
             leinwand.drawRoundRect(RectF(r.x + luecke, r.y + luecke, r.x + r.w - luecke, r.y + r.h - luecke), radius, radius, fuellung)
-            // Ohne Beschriftung (Zahlenkuerzel ohne Namen) bleibt die Kachel leer
+            // Without a label (number symbols without names) the tile stays empty
             if (k.kuerzel.isBlank()) return@forEachIndexed
             val prozente = listOf(k.prozent, k.prozentKurz).filter { it.isNotBlank() }
             val wahl = HeatmapBeschriftung.waehlen(
@@ -1276,19 +1276,19 @@ object Widgets {
 
     @Volatile private var globusKarte: GlobusKarte? = null
 
-    // Umrisse aus dem Asset der App, einmal gelesen.
+    // Outlines from the app's asset, read once.
     private fun karte(): GlobusKarte? = globusKarte ?: runCatching {
         GlobusLesen.lesen(Plattform.asset("globus/laender.json").decodeToString())
     }.getOrNull()?.also { globusKarte = it }
 
     private val GLOBUS_NEUTRAL = 0xFFB7791F.toInt()
 
-    // Globus (0.69): Kugel in voller Pixelgroesse des Widgets, schwarzer Grund (bei durchscheinendem oder leerem Grund
-    // durchsichtig), graue Grenzen, Laender nach der gewaehlten Einfaerbung wie im Reiter Globus. Ein Tipp oeffnet den Reiter.
+    // Globe (0.69): sphere in full pixel size of the widget, black background (with a translucent or empty background
+    // transparent), gray borders, countries according to the chosen coloring as in the Globus tab. A tap opens the tab.
     private fun globus(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_globus)
         val voll = grund(c, id) == GRUND_VOLL
-        // Heller Grund (dunkle Schrift): heller Ozean und Grund, dunkle Beschriftung; sonst wie bisher
+        // Light background (dark font): light ocean and background, dark labels; otherwise as before
         val pal = if (dunkleSchrift(c, id)) GlobusPalette.HELL else GlobusPalette.DUNKEL
         if (!voll) grundSetzen(v, s) else v.setInt(R.id.widget_wurzel, "setBackgroundColor", pal.hintergrund)
         farbe(v, s.schrift2, R.id.widget_hinweis)
@@ -1302,10 +1302,10 @@ object Widgets {
         v.setOnClickPendingIntent(R.id.globus_links, globusDrehung(c, id, -1))
         v.setOnClickPendingIntent(R.id.globus_rechts, globusDrehung(c, id, 1))
         val landFarbe = { l: GlobusLand -> GlobusFarbe.farbe(modus, werte?.get(l.a3), s.hoch, s.runter, GLOBUS_NEUTRAL, pal) }
-        // Ab Android 12 mit vollem Grund: wischbarer Stapel statt eines festen Bildes
+        // From Android 12 with a full background: swipeable stack instead of a fixed image
         val stapel = !vorschau && Build.VERSION.SDK_INT >= 31 && voll && karte != null && breite > 20 && hoehe > 20
-        // Der Stapel liegt unter dem Tippraster: im Stapel bleiben die Zellen auf der Kugel frei, damit Wischen und Tippen
-        // dort ankommen; die Raender und die Zellen neben der Kugel drehen in beiden Faellen
+        // The stack lies below the tap grid: in the stack the cells on the sphere stay free, so that swipes and taps
+        // arrive there; the margins and the cells next to the sphere rotate in both cases
         globusZellen(c, v, id, karte, laenge, mitte.second, breite, hoehe, nurDrehen = stapel)
         if (stapel) globusStapel(c, v, karte!!, laenge, mitte.second, breite, hoehe, landFarbe, pal)
         v.setViewVisibility(R.id.globus_stapel, if (stapel) View.VISIBLE else View.GONE)
@@ -1336,21 +1336,21 @@ object Widgets {
 
     private val GLOBUS_ZELLEN = arrayOf(intArrayOf(R.id.globus_z00, R.id.globus_z01, R.id.globus_z02, R.id.globus_z03, R.id.globus_z04, R.id.globus_z05), intArrayOf(R.id.globus_z10, R.id.globus_z11, R.id.globus_z12, R.id.globus_z13, R.id.globus_z14, R.id.globus_z15), intArrayOf(R.id.globus_z20, R.id.globus_z21, R.id.globus_z22, R.id.globus_z23, R.id.globus_z24, R.id.globus_z25), intArrayOf(R.id.globus_z30, R.id.globus_z31, R.id.globus_z32, R.id.globus_z33, R.id.globus_z34, R.id.globus_z35), intArrayOf(R.id.globus_z40, R.id.globus_z41, R.id.globus_z42, R.id.globus_z43, R.id.globus_z44, R.id.globus_z45), intArrayOf(R.id.globus_z50, R.id.globus_z51, R.id.globus_z52, R.id.globus_z53, R.id.globus_z54, R.id.globus_z55), intArrayOf(R.id.globus_z60, R.id.globus_z61, R.id.globus_z62, R.id.globus_z63, R.id.globus_z64, R.id.globus_z65), intArrayOf(R.id.globus_z70, R.id.globus_z71, R.id.globus_z72, R.id.globus_z73, R.id.globus_z74, R.id.globus_z75))
 
-    // Ansichten im Stapel: einmal um die Erde in Schritten von 30 Grad.
+    // Views in the stack: once around the earth in steps of 30 degrees.
     private const val GLOBUS_ANSICHTEN = 12
 
-    // Wischbarer Globus (0.77): Der Startbildschirm gibt Wischen nur an Sammelelemente weiter, und nur senkrecht. Der
-    // Stapel haelt deshalb die Kugel in zwoelf Drehungen; Wischen nach oben oder unten blaettert zur naechsten.
-    // Der Stapel zeigt seine Ansichten um ein Zehntel versetzt hintereinander: Er ist um ein Neuntel groesser als das
-    // Widget und nach oben rechts hinausgeschoben, so fuellt die vorderste Ansicht das Widget und verdeckt die anderen.
+    // Swipeable globe (0.77): the home screen passes swipes only to collection elements, and only vertically. The
+    // stack therefore holds the sphere in twelve rotations; swiping up or down flips to the next one.
+    // The stack shows its views behind each other offset by a tenth: it is one ninth larger than the
+    // widget and pushed out to the top right, so the front view fills the widget and hides the others.
     @androidx.annotation.RequiresApi(31)
     private fun globusStapel(c: Context, v: RemoteViews, karte: GlobusKarte, laenge: Double, breiteGrad: Double, breite: Int, hoehe: Int, farbe: (GlobusLand) -> Int?, pal: GlobusPalette) {
         val m = c.resources.displayMetrics
-        // Bildspeicher: Android laesst je Widget das Anderthalbfache des Bildschirms zu (6 Byte je Bildschirmpixel); die
-        // Ansichten teilen sich zwei Drittel davon, mit 2 Byte je Pixel (RGB_565, der Grund ist deckend)
+        // Image memory: Android allows one and a half times the screen per widget (6 bytes per screen pixel); the
+        // views share two thirds of it, with 2 bytes per pixel (RGB_565, the background is opaque)
         val wunsch = minOf(breite, hoehe) * m.density
         fun seiteMax(n: Int) = kotlin.math.sqrt(m.widthPixels.toFloat() * m.heightPixels * 4f / n / 2f)
-        // Grosse Widgets: weniger Ansichten (45 oder 60 Grad je Schritt), dafuer jede in voller Aufloesung
+        // Large widgets: fewer views (45 or 60 degrees per step), but each in full resolution
         val ansichten = intArrayOf(GLOBUS_ANSICHTEN, 8, 6).firstOrNull { seiteMax(it) >= wunsch } ?: 6
         val schritt = 360 / ansichten
         val seite = minOf(wunsch, seiteMax(ansichten)).toInt().coerceAtLeast(64)
@@ -1374,7 +1374,7 @@ object Widgets {
         }
         v.setRemoteAdapter(R.id.globus_stapel, liste.build())
         v.setPendingIntentTemplate(R.id.globus_stapel, listenVorlage(c))
-        // Jede Ansicht sitzt in einem Rahmen mit 4 dp Rand (StackView.FRAME_PADDING): auch der liegt ausserhalb des Widgets
+        // Each view sits in a frame with 4 dp margin (StackView.FRAME_PADDING): that is also outside the widget
         val rand = 4f
         v.setViewLayoutMargin(R.id.globus_stapel, RemoteViews.MARGIN_LEFT, -rand, TypedValue.COMPLEX_UNIT_DIP)
         v.setViewLayoutMargin(R.id.globus_stapel, RemoteViews.MARGIN_BOTTOM, -rand, TypedValue.COMPLEX_UNIT_DIP)
@@ -1382,7 +1382,7 @@ object Widgets {
         v.setViewLayoutMargin(R.id.globus_stapel, RemoteViews.MARGIN_RIGHT, -(breite / 9f + rand * 11f / 9f), TypedValue.COMPLEX_UNIT_DIP)
     }
 
-    // Land unter der Mitte jeder Zelle des Tipprasters: (Zelle, Laenderkuerzel oder null, auf der Kugel, x-Anteil).
+    // Country below the center of each cell of the tap grid: (cell, country code or null, on the sphere, x share).
     private fun globusLaender(karte: GlobusKarte?, laenge: Double, breiteGrad: Double, breite: Int, hoehe: Int, je: (Int, String?, Boolean, Double) -> Unit) {
         val b = breite.coerceAtLeast(1); val h = hoehe.coerceAtLeast(1)
         val a = GlobusAnsicht()
@@ -1397,12 +1397,12 @@ object Widgets {
         }
     }
 
-    // Tippraster ueber der Kugel: jede Zelle oeffnet das Land unter ihrer Mitte (Laenderansicht der App), ohne Land den Reiter Globus.
-    // Das Raster fuellt die Mitte zwischen den Raendern, die die Kugel drehen. Die Kugel hat dieselbe Lage wie im Bild.
+    // Tap grid over the sphere: every cell opens the country below its center (country view of the app), without a country the Globus tab.
+    // The grid fills the middle between the margins that rotate the sphere. The sphere is in the same position as in the image.
     private fun globusZellen(c: Context, v: RemoteViews, id: Int, karte: GlobusKarte?, laenge: Double, breiteGrad: Double, breite: Int, hoehe: Int, nurDrehen: Boolean = false) {
         val offen = oeffnen(c, WidgetZiel.GLOBUS)
         globusLaender(karte, laenge, breiteGrad, breite, hoehe) { zelle, a2, aufKugel, fx ->
-            // Neben der Kugel dreht der Tipp wie an den Raendern (0.77, ohne Pfeile)
+            // Next to the sphere the tap rotates as at the margins (0.77, without arrows)
             if (nurDrehen && aufKugel) return@globusLaender
             v.setOnClickPendingIntent(zelle, when {
                 a2 != null -> oeffnen(c, WidgetZiel.land(a2))
@@ -1412,14 +1412,14 @@ object Widgets {
         }
     }
 
-    // Pixel je dp fuer ein Bild in voller Aufloesung: die Dichte des Geraets, bei mehr Pixeln als der Bildschirm hat verkleinert.
+    // Pixels per dp for an image in full resolution: the density of the device, reduced if it would have more pixels than the screen.
     private fun bildDichte(c: Context, breiteDp: Int, hoeheDp: Int): Float {
         val m = c.resources.displayMetrics
         val flaeche = maxOf(m.widthPixels.toFloat() * m.heightPixels, 1f)
         return minOf(m.density, kotlin.math.sqrt(flaeche / (breiteDp.toFloat() * hoeheDp).coerceAtLeast(1f)))
     }
 
-    // ------------------------------------------------------------ Kategorie-Widgets (0.73)
+    // ------------------------------------------------------------ Category widgets (0.73)
 
     private val KARTE_ZEILEN = intArrayOf(R.id.kz1, R.id.kz2, R.id.kz3, R.id.kz4, R.id.kz5, R.id.kz6, R.id.kz7, R.id.kz8)
     private val KARTE_TEXTE = intArrayOf(R.id.kt1, R.id.kt2, R.id.kt3, R.id.kt4, R.id.kt5, R.id.kt6, R.id.kt7, R.id.kt8)
@@ -1427,8 +1427,8 @@ object Widgets {
     private val KARTE_UNTER = intArrayOf(R.id.ku1, R.id.ku2, R.id.ku3, R.id.ku4, R.id.ku5, R.id.ku6, R.id.ku7, R.id.ku8)
     private val KARTE_BALKEN = intArrayOf(R.id.kb1, R.id.kb2, R.id.kb3, R.id.kb4, R.id.kb5, R.id.kb6, R.id.kb7, R.id.kb8)
 
-    // Karte einer Kategorie: Titel, so viele Zeilen wie in die Groesse passen (WidgetKarten.zuschneiden), Hinweis ohne Daten,
-    // Stand. Ein Tipp auf eine Zeile oeffnet deren Seite, sonst die Kategorie.
+    // Card of a category: title, as many rows as fit into the size (WidgetKarten.zuschneiden), note without data,
+    // status. A tap on a row opens its page, otherwise the category.
     private fun karte(c: Context, d: WidgetDaten?, art: String, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_karte)
         grundSetzen(v, s)
@@ -1437,21 +1437,21 @@ object Widgets {
         val offen = d != null && !gesperrt(d)
         val schluessel = WidgetVorgabe.kartenSchluessel(art, variante(c, id))
         val roh = if (!offen) null else if (art == ART_WISSEN) wissenKarte(c) else d?.karten?.get(schluessel)
-        // Karten ohne eigenen Stand (aus dem Konto gerechnet) zeigen den Stand der Widgets
+        // Cards without their own status (computed from the account) show the status of the widgets
         val karte = roh?.let { if (it.stand.isBlank()) it.copy(stand = d?.stand.orEmpty()) else it }
         val ziel = karte?.ziel?.ifBlank { null } ?: WidgetKarten.ziel(art).ifBlank { null }
         v.setOnClickPendingIntent(R.id.widget_wurzel, oeffnen(c, ziel))
         val leer = when {
             d == null -> c.getString(R.string.widget_oeffnen)
             gesperrt(d) -> d.hinweis
-            // Signale und Volatilitaet brauchen einen Wert; ohne gewaehlten und ohne Standardwert gibt es keine Karte
+            // Signals and volatility need a security; without a chosen and without a default security there is no card
             karte == null && (art == ART_SIGNALE || art == ART_VOLATILITAET || art == ART_WARNZEICHEN) && variante(c, id) == null -> app.tryfolio.i18n.S.widgetWertWaehlen
             else -> d.kartenHinweis
         }
         val z = WidgetKarten.zuschneiden(karte, breite, hoehe, c.resources.configuration.fontScale, leer)
         v.setViewVisibility(R.id.karte_titel, if (z.titel) View.VISIBLE else View.GONE)
         if (z.titel) v.setTextViewText(R.id.karte_titel, karte?.titel.orEmpty())
-        // Hauptaussage gross, mit kleiner Zeile darunter
+        // Main statement large, with a small line below
         v.setViewVisibility(R.id.karte_haupt, if (z.haupt) View.VISIBLE else View.GONE)
         v.setViewVisibility(R.id.karte_haupt_unter, if (z.haupt && karte?.hauptUnter?.isNotBlank() == true) View.VISIBLE else View.GONE)
         if (z.haupt && karte != null) {
@@ -1483,7 +1483,7 @@ object Widgets {
             }
             val zeilenZiel = WidgetZiel.pruefen(e.ziel.ifBlank { null })
             v.setOnClickPendingIntent(KARTE_ZEILEN[i], oeffnen(c, zeilenZiel ?: ziel))
-            // Balken unter der Zeile (0.78)
+            // Bar below the row (0.78)
             val bar = if (e.balken.isEmpty()) null else balkenBild(c, e.balken, e.hoch, s, breite - 28)
             if (bar != null) {
                 v.setImageViewBitmap(KARTE_BALKEN[i], bar)
@@ -1495,8 +1495,8 @@ object Widgets {
         return v
     }
 
-    // Schmaler Balken unter einer Zeile (5 dp hoch). Ein Wert: von links, in der Farbe des Werts (hoch). Zwei Werte: von der
-    // Mitte aus, links rot, rechts gruen. Dahinter eine blasse Bahn, die die volle Laenge zeigt.
+    // Narrow bar below a row (5 dp high). One value: from the left, in the color of the value (hoch). Two values: from the
+    // center, left red, right green. Behind it a pale track that shows the full length.
     private fun balkenBild(c: Context, werte: List<Double>, hoch: Boolean?, s: Stil, breiteDp: Int): Bitmap? {
         if (breiteDp < 40 || werte.isEmpty()) return null
         val dichte = bildDichte(c, breiteDp, 5).coerceAtMost(2f)
@@ -1533,8 +1533,8 @@ object Widgets {
 
     private val TON_GELB = 0xFFF5A524.toInt()
 
-    // Farbe eines Tons der Grafik (WidgetGrafik): Neutral in Schriftfarbe, Gruen und Rot wie Gewinn und Verlust, Gelb als Warnung,
-    // die Werte ab 4 als abgestufte Toene der Schriftfarbe.
+    // Color of a tone of the graphic (WidgetGrafik): neutral in font color, green and red like profit and loss, yellow as warning,
+    // the values from 4 as graded tones of the font color.
     private fun tonFarbe(ton: Int, s: Stil): Int = when (ton) {
         WidgetGrafik.GRUEN -> s.hoch
         WidgetGrafik.GELB -> TON_GELB
@@ -1546,7 +1546,7 @@ object Widgets {
         }
     }
 
-    // Grafik der Karte (Tacho, Ampelreihe, Balken, Kurve) in hoeheDp; in Pixelgroesse des Geraets, gedeckelt.
+    // Graphic of the card (gauge, traffic-light row, bar, curve) in hoeheDp; in pixel size of the device, capped.
     private fun grafikBild(c: Context, g: WidgetGrafik, s: Stil, breiteDp: Int, hoeheDp: Int): Bitmap? {
         if (breiteDp < 40 || hoeheDp < 8) return null
         val dichte = bildDichte(c, breiteDp, hoeheDp).coerceAtMost(2f)
@@ -1580,7 +1580,7 @@ object Widgets {
             }
             WidgetGrafik.AMPELN -> {
                 val n = g.ton.size.coerceAtLeast(1)
-                // Punkte so gross wie die Hoehe, hoechstens 14 dp, mit Abstand bis 10 dp
+                // Dots as large as the height, at most 14 dp, with spacing up to 10 dp
                 val punkt = minOf(h.toFloat(), 14f * dichte)
                 val abstand = minOf(10f * dichte, ((breiteDp * dichte) - n * punkt) / n).coerceAtLeast(2f)
                 val breitePx = (n * punkt + (n - 1) * abstand).toInt().coerceAtLeast(1)
@@ -1613,7 +1613,7 @@ object Widgets {
         }
     }
 
-    // Kurs des Finanzwissens je Sprache, einmal gelesen: Module mit ihren Lektionen.
+    // Finance knowledge course per language, read once: modules with their lessons.
     @Volatile private var wissenKurs: Pair<String, List<WidgetKartenBau.WissenModul>>? = null
 
     private fun wissenModule(): List<WidgetKartenBau.WissenModul> {
@@ -1637,7 +1637,7 @@ object Widgets {
         return module
     }
 
-    // Karte „Finanzwissen“ aus dem Fortschritt, den die Lernseite meldet (wissenFortschritt), und dem Kurs.
+    // Card „Finanzwissen“ from the progress the learning page reports (wissenFortschritt) and the course.
     private fun wissenKarte(c: Context): WidgetKarte? {
         val module = wissenModule().takeIf { it.isNotEmpty() } ?: return null
         val a = ablage(c)
@@ -1645,7 +1645,7 @@ object Widgets {
         return WidgetKartenBau.wissen(module, fertig, a.getString("wissen_zuletzt", null)?.ifBlank { null }, 0L)
     }
 
-    // Die Lernseite meldet Fortschritt: zuletzt abgeschlossene Lektion und alle abgeschlossenen (durch Komma getrennt).
+    // The learning page reports progress: last completed lesson and all completed ones (separated by commas).
     fun wissenFortschritt(c: Context, zuletzt: String, fertig: String) {
         val ok = Regex("[A-Za-z0-9,_-]{0,6000}")
         if (!ok.matches(zuletzt) || !ok.matches(fertig)) return
@@ -1664,8 +1664,8 @@ object Widgets {
         "plans" to R.drawable.ic_widget_plans, "rueckblick" to R.drawable.ic_widget_rueckblick, "depotverlauf" to R.drawable.ic_widget_depotverlauf,
     )
 
-    // Schnellzugriff: die vier gewaehlten Ziele als Kacheln mit einfarbigem Symbol; je nach Breite eine bis vier Kacheln je Zeile,
-    // bei Platz in der Hoehe zwei Zeilen (WidgetWahl.kacheln). Mit App-Sperre oeffnet die Seite erst nach dem Entsperren.
+    // Quick access: the four chosen targets as tiles with a single-color symbol; one to four tiles per row depending on width,
+    // with room in height two rows (WidgetWahl.kacheln). With app lock the page opens only after unlocking.
     private fun schnell(c: Context, d: WidgetDaten?, id: Int, s: Stil, breite: Int, hoehe: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_schnell)
         grundSetzen(v, s)
@@ -1694,7 +1694,7 @@ object Widgets {
         return v
     }
 
-    // Hintergrundpruefung einplanen, solange Widgets da sind; sonst beenden.
+    // Schedule the background check as long as there are widgets; otherwise end it.
     fun planen(c: Context) {
         val wm = WorkManager.getInstance(c)
         if (!vorhanden(c)) { wm.cancelUniqueWork("widgets"); return }
@@ -1723,7 +1723,7 @@ abstract class TryfolioWidget : AppWidgetProvider() {
         super.onReceive(context, intent)
     }
 
-    // [0.84 B12 Nr. 7] Widget-Rendering vom Main-Thread des BroadcastReceivers auf Dispatchers.Default verlagern.
+    // [0.84 B12 Nr. 7] Move widget rendering from the main thread of the BroadcastReceiver to Dispatchers.Default.
     private fun imHintergrund(block: () -> Unit) {
         val pending = goAsync()
         if (pending == null) {
@@ -1743,7 +1743,7 @@ abstract class TryfolioWidget : AppWidgetProvider() {
         val appContext = context.applicationContext ?: context
         val klasse = this::class.java
         val ids = appWidgetIds.copyOf()
-        // Aktuellen Stand aus der App nachladen, sonst bleibt der zuletzt abgelegte.
+        // Reload the current status from the app, otherwise the last stored one remains.
         runCatching { (appContext as? TryfolioApp)?.container?.state?.widgetsNachladen() }
         imHintergrund {
             Widgets.zeichnen(appContext, klasse, ids)
@@ -1763,102 +1763,102 @@ abstract class TryfolioWidget : AppWidgetProvider() {
     override fun onDisabled(context: Context) = Widgets.planen(context)
 }
 
-// Widget „Depot“: Wert der Wertpapiere, Aenderung im gewaehlten Zeitraum und (ab zwei Zeilen Hoehe) der Verlauf.
+// Widget „Depot“: value of the securities, change in the chosen period and (from two rows of height) the history.
 class DepotWidget : TryfolioWidget()
 
-// Widget „Werte“: Watchlist, Depot-Positionen oder eine eigene Liste, rollbar.
+// Widget „Werte“: watchlist, portfolio positions or an own list, scrollable.
 class WerteWidget : TryfolioWidget()
 
-// Widget „Einzelwert“: ein Wert gross mit Kurs, Tagesaenderung und Tagesverlauf.
+// Widget „Einzelwert“: one security large with price, daily change and intraday history.
 class EinzelwertWidget : TryfolioWidget()
 
-// Widget „Top & Flop“: die besten und schlechtesten Positionen des Tages.
+// Widget „Top & Flop“: the best and worst positions of the day.
 class MoverWidget : TryfolioWidget()
 
-// Widget „Dividenden“: erhalten im Jahr, erwartet in zwoelf Monaten, die naechsten Zahlungen.
+// Widget „Dividenden“: received in the year, expected in twelve months, the next payments.
 class DividendenWidget : TryfolioWidget()
 
-// Widget „Schnellzugriff“: Suche, Orders, Heatmap und News.
+// Widget „Schnellzugriff“: search, orders, heatmap and news.
 class SchnellWidget : TryfolioWidget()
 
-// Widget „Märkte“: DAX, S&P 500, Nasdaq 100, Euro Stoxx 50, Gold und Bitcoin.
+// Widget „Märkte“: DAX, S&P 500, Nasdaq 100, Euro Stoxx 50, gold and Bitcoin.
 class MaerkteWidget : TryfolioWidget()
 
-// Widget „Stimmung“: Angst-und-Gier-Barometer fuer Aktien oder Krypto als Tacho.
+// Widget „Stimmung“: fear and greed barometer for stocks or crypto as a gauge.
 class StimmungWidget : TryfolioWidget()
 
-// Widget „News“: Schlagzeilen zu den eigenen Positionen, rollbar.
+// Widget „News“: headlines on the own positions, scrollable.
 class NewsWidget : TryfolioWidget()
 
-// Widget „Heatmap“ (0.68): ein Markt, das Depot oder die Watchlist als Kacheln mit Kuerzel und Aenderung.
+// Widget „Heatmap“ (0.68): a market, the portfolio or the watchlist as tiles with symbol and change.
 class HeatmapWidget : TryfolioWidget()
 
-// Widget „Globus“ (0.69): Laender eingefaerbt nach Boerse heute, Wachstum, Ausblick oder Inflation.
+// Widget „Globus“ (0.69): countries colored by stock market today, growth, outlook or inflation.
 class GlobusWidget : TryfolioWidget()
 
-// Kategorie-Widgets (0.73): je Kategorie der App eine Karte mit wenigen, grossen Angaben.
-// Widget „Ausblick“: Richtung fuer Aktien nach Wochen und Monaten mit den gewichtigsten Gruenden.
+// Category widgets (0.73): one card per category of the app with a few large details.
+// Widget „Ausblick“: direction for stocks over weeks and months with the weightiest reasons.
 class AusblickWidget : TryfolioWidget()
 
-// Widget „Bewegungen“: groesste Gewinner und Verlierer des Tages.
+// Widget „Bewegungen“: largest gainers and losers of the day.
 class BewegungenWidget : TryfolioWidget()
 
-// Widget „Trends“: meistbesprochene Werte mit Richtung.
+// Widget „Trends“: most discussed securities with direction.
 class TrendsWidget : TryfolioWidget()
 
-// Widget „Durchbrueche“: neueste Durchbrueche mit Thema, sonst der naechste erwartete Meilenstein.
+// Widget „Durchbrueche“: latest breakthroughs with topic, otherwise the next expected milestone.
 class DurchbruecheWidget : TryfolioWidget()
 
-// Widget „Aktienfinder“: bestbewertete Werte des gewaehlten Markts.
+// Widget „Aktienfinder“: best-rated securities of the chosen market.
 class AktienfinderWidget : TryfolioWidget()
 
-// Widget „Copytrading“: neueste Geschaefte der gefolgten Personen, sonst die Rangliste.
+// Widget „Copytrading“: latest trades of the followed persons, otherwise the ranking.
 class CopytradingWidget : TryfolioWidget()
 
-// Widget „Prognosemaerkte“: wichtigste Wetten mit Wahrscheinlichkeit und Veraenderung.
+// Widget „Prognosemaerkte“: most important bets with probability and change.
 class PrognoseWidget : TryfolioWidget()
 
-// Widget „Orders“: offene Orders und Sparplaene mit naechstem Termin.
+// Widget „Orders“: open orders and savings plans with next date.
 class OrdersWidget : TryfolioWidget()
 
-// Widget „Analytics“: Rendite, groesster Rueckgang und groesste Position.
+// Widget „Analytics“: return, largest drawdown and largest position.
 class AnalyticsWidget : TryfolioWidget()
 
-// Widget „Finanzwissen“: naechste Lektion des begonnenen Moduls.
+// Widget „Finanzwissen“: next lesson of the started module.
 class WissenWidget : TryfolioWidget()
 
-// Seit 0.77: Widgets zu Unterseiten und Werkzeugen.
-// Widget „Lage“: die drei wichtigsten Ereignisse der Weltlage.
+// Since 0.77: widgets for subpages and tools.
+// Widget „Lage“: the three most important events of the world situation.
 class LageWidget : TryfolioWidget()
 
-// Widget „Frühwarnzeichen“: Ampelreihe mit der Zahl der roten und gelben Zeichen.
+// Widget „Frühwarnzeichen“: traffic-light row with the number of red and yellow signs.
 class FruehwarnungWidget : TryfolioWidget()
 
-// Widget „Marktphase“: Bullen- oder Bärenmarkt mit Abstand zum Hoch.
+// Widget „Marktphase“: bull or bear market with distance to the high.
 class MarktphaseWidget : TryfolioWidget()
 
-// Widget „Blasen-Gefahr“: Stufe als Tacho, rote Anzeichen und die stärksten mit Wert.
+// Widget „Blasen-Gefahr“: level as gauge, red indicators and the strongest with value.
 class BlasenWidget : TryfolioWidget()
 
-// Widget „Termine“: die nächsten Dividenden, Wirtschaftstermine, Quartalszahlen oder Börsengänge.
+// Widget „Termine“: the next dividends, economic dates, quarterly figures or IPOs.
 class TermineWidget : TryfolioWidget()
 
-// Widget „Performance“: Rendite seit Jahresbeginn mit Kurve, Zinsfuß und größter Rückgang.
+// Widget „Performance“: return since the start of the year with curve, internal rate of return and largest drawdown.
 class PerformanceWidget : TryfolioWidget()
 
-// Widget „Depot-Check“: Regeln im grünen Bereich als Ampelreihe, die schlechtesten Befunde.
+// Widget „Depot-Check“: rules in the green range as a traffic-light row, the worst findings.
 class DepotcheckWidget : TryfolioWidget()
 
-// Widget „Streuung“: größte Position und Anlageklassen als Balken.
+// Widget „Streuung“: largest position and asset classes as bars.
 class StreuungWidget : TryfolioWidget()
 
-// Widget „Umschichten“: Abweichung von den Zielgewichten je Kategorie.
+// Widget „Umschichten“: deviation from the target weights per category.
 class UmschichtenWidget : TryfolioWidget()
 
-// Widget „Crash-Test“: der schlimmste Fall des Depots in den Krisen.
+// Widget „Crash-Test“: the worst case of the portfolio in the crises.
 class CrashtestWidget : TryfolioWidget()
 
-// Seit 0.78
+// Since 0.78
 class ThemenWidget : TryfolioWidget()
 class IndexBewegerWidget : TryfolioWidget()
 class SektorenWidget : TryfolioWidget()
@@ -1867,11 +1867,11 @@ class StillhalterWidget : TryfolioWidget()
 class SignaleWidget : TryfolioWidget()
 class VolatilitaetWidget : TryfolioWidget()
 
-// Seit 0.77
+// Since 0.77
 class MeistgekauftWidget : TryfolioWidget()
 class HaeuserWidget : TryfolioWidget()
 
-// Seit 0.77 (Abschnitte)
+// Since 0.77 (sections)
 class KonvergenzWidget : TryfolioWidget()
 class InsiderSeltenWidget : TryfolioWidget()
 class InsiderSimulatorWidget : TryfolioWidget()
@@ -1880,7 +1880,7 @@ class BrancheWidget : TryfolioWidget()
 class WarnzeichenWidget : TryfolioWidget()
 class PraesidialWidget : TryfolioWidget()
 
-// Zeilen der rollbaren Listen. Liest den abgelegten Inhalt und die Einstellungen des Widgets.
+// Rows of the scrollable lists. Reads the stored content and the settings of the widget.
 class WidgetListenDienst : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -1913,8 +1913,8 @@ class WidgetListenDienst : RemoteViewsService() {
     }
 }
 
-// Nach einem Update der App: Widgets sofort neu zeichnen und frische Kurse holen, sonst bleiben sie bis zur naechsten
-// Pruefung leer oder alt.
+// After an update of the app: redraw widgets immediately and fetch fresh prices, otherwise they stay empty or old
+// until the next check.
 class WidgetsNachUpdate : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
@@ -1924,7 +1924,7 @@ class WidgetsNachUpdate : android.content.BroadcastReceiver() {
     }
 }
 
-// Neue Kurse fuer die Widgets bei geschlossener App (etwa alle 30 Minuten, nur mit Netz).
+// New prices for the widgets with the app closed (about every 30 minutes, only with network).
 class WidgetPruefung(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()

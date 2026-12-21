@@ -16,14 +16,14 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 import kotlin.math.abs
 
-// KGV auf den Durchschnittsgewinn fuer die Wertpapierseite: Rechnung in engine/GewinnSchnitt.kt, hier der Kurs in der
-// Berichtswaehrung und die Splitliste, die nur bei Verdacht auf einen Split geholt wird.
+// P/E on average earnings for the security page: computation in engine/GewinnSchnitt.kt, here the price in the
+// reporting currency and the split list, which is only fetched when a split is suspected.
 @Composable
 internal fun rememberGewinnSchnitt(
     state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, seite: SeitenWaehrung, jahre: List<Qualitaet.Jahr>?,
 ): GewinnSchnitt.Ergebnis? {
     val aktien = p.mehr.aktien
-    // Ist das laufende KGV gesperrt (Je-Aktie-Zahlen unplausibel), entfaellt auch der Schnitt der letzten Jahre
+    // If the current P/E is blocked (per-share figures implausible), the average of the last years is also omitted
     val gesperrt = p.jeAktieGesperrt
     var splits by remember(symbol) { mutableStateOf<List<Splits.Split>>(emptyList()) }
     val verdacht = remember(jahre, aktien) { jahre != null && GewinnSchnitt.splitVerdacht(jahre, aktien) }
@@ -41,7 +41,7 @@ internal fun rememberGewinnSchnitt(
     }
 }
 
-// Kurs der Handelswaehrung in der Berichtswaehrung der Gewinne; null ohne Wechselkurs.
+// Price of the trading currency in the reporting currency of the earnings; null without exchange rate.
 internal fun berichtsKurs(kurs: Double, handel: String, bericht: String, seite: SeitenWaehrung): Double? {
     if (kurs <= 0) return null
     Historie078.waehrungsFaktor(handel, bericht)?.let { return kurs * it }
@@ -49,7 +49,7 @@ internal fun berichtsKurs(kurs: Double, handel: String, bericht: String, seite: 
     return v.takeIf { w == bericht }
 }
 
-// Eine Zeile, nur wenn der letzte Jahresgewinn weit vom Schnitt abweicht.
+// One line, only if the last annual earnings deviate far from the average.
 internal fun gewinnSchnittHinweis(e: GewinnSchnitt.Ergebnis?): String? {
     if (e == null || e.lage == GewinnSchnitt.Lage.GLEICH) return null
     return S.kgvSchnittHinweis(e.letztesJahr, Fmt.pct(abs(e.abweichung), 0), e.jahre, e.lage == GewinnSchnitt.Lage.UEBER)

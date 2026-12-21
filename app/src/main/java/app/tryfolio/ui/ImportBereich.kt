@@ -48,15 +48,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Importbereich fuer eigene Dateien: ein Eintrag je Format (Dateiwahl), Erkennung am Inhalt, Vorschau mit
-// Spaltenzuordnung und Fehlern je Zeile, darunter die gespeicherten Importe mit Loeschen. Am Desktop nimmt der Bereich auch
-// Dateien per Ziehen an (ImportAblage).
+// Import area for own files: one entry per format (file picker), detection by content, preview with
+// column mapping and errors per line, below it the saved imports with delete. On desktop the area also accepts
+// files by drag and drop (ImportAblage).
 
-// Uebergabe fuer abgelegte Dateien (Desktop): Der Bereich meldet sich an, solange er offen ist.
+// Handover for dropped files (desktop): the area registers while it is open.
 object ImportAblage {
     @Volatile var beiAblage: ((name: String, daten: ByteArray) -> Unit)? = null
 
-    // Dateien ueber der Grenze fuer den Import im Speicher (Transkripte des Datensatzes): Quelle statt Bytes. Die Quelle gehoert dem Empfaenger.
+    // Files above the limit for in-memory import (transcripts of the data set): source instead of bytes. The source belongs to the receiver.
     @Volatile var beiGrosseAblage: ((name: String, quelle: app.tryfolio.engine.ParquetQuelle) -> Unit)? = null
 
     fun grosseAblegen(name: String, quelle: app.tryfolio.engine.ParquetQuelle): Boolean {
@@ -65,7 +65,7 @@ object ImportAblage {
         return true
     }
 
-    // Von der Plattform aufgerufen; false, wenn gerade kein Importbereich offen ist
+    // Called by the platform; false if no import area is currently open
     fun ablegen(name: String, daten: ByteArray): Boolean {
         val h = beiAblage ?: return false
         h(name, daten)
@@ -83,7 +83,7 @@ fun ImportBereich(state: AppState, onBack: () -> Unit) {
     var transkript by remember { mutableStateOf<app.tryfolio.engine.ImportTranskript.Dokument?>(null) }
     var fundAbruf by remember { mutableStateOf(false) }
 
-    // Abgelegte Dateien (Desktop) warten, bis die vorige Vorschau geschlossen ist
+    // Dropped files (desktop) wait until the previous preview is closed
     val warte = remember { androidx.compose.runtime.mutableStateListOf<Pair<String, ByteArray>>() }
 
     fun oeffnen(format: String?, name: String, daten: ByteArray?) {
@@ -98,8 +98,8 @@ fun ImportBereich(state: AppState, onBack: () -> Unit) {
         }
     }
 
-    // Gewaehlte Datei: die Transkripte des Datensatzes (Parquet, mehrere GB) werden Gruppe fuer Gruppe gelesen, alles andere, soweit klein
-    // genug, in den Speicher geholt und wie bisher geoeffnet
+    // Chosen file: the transcripts of the data set (Parquet, several GB) are read group by group, everything else, if small
+    // enough, is loaded into memory and opened as before
     fun quelleOeffnen(format: String?, name: String, quelle: app.tryfolio.engine.ParquetQuelle?) {
         if (quelle == null) { state.showToast(ImportTexte.t("unlesbar")); return }
         state.transkriptDateiImport(quelle) { q ->
@@ -111,7 +111,7 @@ fun ImportBereich(state: AppState, onBack: () -> Unit) {
     }
 
     val waehlen = rememberOeffnenQuelle { name, quelle -> quelleOeffnen(gewuenscht, name, quelle) }
-    // Dateien per Ziehen (Desktop): das Format wird erkannt
+    // Files by drag and drop (desktop): the format is detected
     DisposableEffect(Unit) {
         ImportAblage.beiAblage = { name, daten -> warte.add(name to daten) }
         ImportAblage.beiGrosseAblage = { name, quelle -> quelleOeffnen(null, name, quelle) }
@@ -269,7 +269,7 @@ private fun ImportVorschau(s: ImportFormate.Sitzung, dateiname: String, speicher
                 }
             }
             if (m.zeilen.isNotEmpty()) item(key = "vorschau", contentType = "vorschau") {
-                // Spaltenbreite nach dem laengsten Text, damit die Spalten untereinander stehen
+                // Column width by the longest text so that the columns line up
                 val spaltenZahl = maxOf(m.kopf.size, m.zeilen.maxOfOrNull { it.size } ?: 0)
                 val breiten = List(spaltenZahl) { c -> ((listOf(m.kopf.getOrElse(c) { "" }) + m.zeilen.map { it.getOrElse(c) { "" } }).maxOf { it.length } * 8 + 20).coerceAtLeast(72) }
                 Column(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
@@ -316,11 +316,11 @@ private fun Zelle(text: String, kopf: Boolean, breite: Int) {
     )
 }
 
-// Kennung des FMP-Schluessels in AppState.schluesselSetzen
+// Id of the FMP key in AppState.schluesselSetzen
 const val FMP_SCHLUESSEL = "fmp_schluessel"
 
-// Fundamentaldaten mit dem eigenen Schluessel abrufen (engine/ImportFundamental.kt): Anbieter waehlen, Schluessel und Kuerzel
-// eintragen. Der Schluessel liegt im Tresor des Geraets (FMP neu, EODHD derselbe wie fuer die Nachrichten) und steht in keiner Meldung.
+// Fetch fundamentals with the user's own key (engine/ImportFundamental.kt): choose provider, enter key and ticker.
+// The key is in the device's vault (FMP new, EODHD the same as for the news) and appears in no message.
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun FundamentalAbruf(state: AppState, zu: () -> Unit) {
@@ -368,7 +368,7 @@ private fun FundamentalAbruf(state: AppState, zu: () -> Unit) {
                         laeuft = true
                         meldung = ImportTexte.t("fund.laeuft")
                         val k = schluessel
-                        // Der Schluessel wird nur gespeichert, wenn er sich geaendert hat
+                        // The key is only saved if it has changed
                         val alt = if (anbieter == "eodhd") settings.keyEodhd else settings.keyFmp
                         if (k.trim() != alt) state.schluesselSetzen(if (anbieter == "eodhd") app.tryfolio.market.Abrufkontingent.EODHD else FMP_SCHLUESSEL, k)
                         scope.launch {

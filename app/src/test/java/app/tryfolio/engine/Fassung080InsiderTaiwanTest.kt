@@ -10,8 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Taiwan: Vorab-Anmeldungen von Aktienverkaeufen durch Insider (TWSE OpenAPI t187ap12_L). Die Antwort ist gekuerzt, Aufbau
-// und Werte stammen aus einem echten Abruf vom 14.11.2026.
+// Taiwan: advance notifications of share sales by insiders (TWSE OpenAPI t187ap12_L). The response is shortened, structure
+// and values come from a real fetch of 14.11.2026.
 class Fassung080InsiderTaiwanTest {
     private val antwort = """[
       {"出表日期":"1151113","公司代號":"2610","公司名稱":"華航","申報人身分":"法人董事代表人本人","姓名":"黃世惠",
@@ -45,7 +45,7 @@ class Fassung080InsiderTaiwanTest {
         val b = InsiderWelt.twLesen(antwort, "2820").single()
         assertEquals("N", b.r)
         assertEquals(4_000_000.0, b.n, 0.0)
-        // Aktie ohne Anmeldung, leere und kaputte Antworten
+        // Stock without a notification, empty and broken responses
         assertTrue(InsiderWelt.twLesen(antwort, "2330").isEmpty())
         assertTrue(InsiderWelt.twLesen("[]", "2610").isEmpty())
         assertTrue(InsiderWelt.twLesen("kein json", "2610").isEmpty())

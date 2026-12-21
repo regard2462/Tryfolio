@@ -2,14 +2,14 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.Nahestehend
 
-// Anzeige von Namen und Funktionen aus den Meldungen der SEC. Die Namen sind beim Lesen schon in die Anzeigeform
-// („Arthur D Levinson“) gebracht, hier kommt nur die einheitliche Schreibweise dazu. Funktionen: abgeschnittene Endwoerter
-// ergaenzen (das Feld der SEC fasst 30 Zeichen), Abkuerzungen ausschreiben, in der deutschen Fassung uebersetzen.
+// Display of names and functions from the SEC filings. The names are already brought into the display form
+// („Arthur D Levinson“) when read, here only the uniform spelling is added. Functions: complete truncated final words
+// (the SEC field holds 30 characters), spell out abbreviations, translate in the German version.
 object InsiderAnzeige {
 
     private val LEERRAUM = Regex("\\s+")
 
-    // Name wie in Mandaten und Berichten: einzelne Anfangsbuchstaben mit Punkt („Timothy D. Cook“); Gesellschaften bleiben.
+    // Name as in mandates and reports: single initials with a period („Timothy D. Cook“); companies stay.
     fun person(p: String): String {
         if (Nahestehend.ist(p)) return Nahestehend.anzeige(p)
         val t = p.trim().replace(LEERRAUM, " ")
@@ -18,7 +18,7 @@ object InsiderAnzeige {
         return Runde9a.namenSchreibweise(teile.joinToString(" "))
     }
 
-    // Woerter, mit denen Funktionen der SEC enden koennen; ein abgeschnittenes Endwort wird damit ergaenzt, wenn nur eines passt.
+    // Words that SEC functions can end with; a truncated final word is completed with one of them if only one fits.
     private val ENDWOERTER = listOf(
         "Officer", "President", "Executive", "Operating", "Financial", "Accounting", "Resources", "Technology", "Administrative",
         "Counsel", "Secretary", "Treasurer", "Controller", "Development", "Marketing", "Information", "Strategy", "Compliance",
@@ -26,7 +26,7 @@ object InsiderAnzeige {
         "Sciences", "Products", "Services", "Business", "International", "Corporate", "Principal", "Chief", "Senior", "General",
     )
 
-    // Das Feld der SEC fasst 30 Zeichen: Eine Funktion, die in dieser Laenge mitten im Wort endet, bekommt das Wort zurueck.
+    // The SEC field holds 30 characters: a function that ends mid-word at this length gets the word back.
     fun vervollstaendigt(titel: String): String {
         val t = titel.trim().replace(LEERRAUM, " ")
         if (t.length < 27) return t
@@ -45,7 +45,7 @@ object InsiderAnzeige {
     )
     private val KUERZEL_MUSTER = Regex("\\b(" + KUERZEL.keys.joinToString("|") + ")\\b")
 
-    // Funktion in der Sprache der App: ergaenzt, Abkuerzungen ausgeschrieben (CFO, SVP, EVP, GC), deutsch uebersetzt.
+    // Function in the app's language: completed, abbreviations spelled out (CFO, SVP, EVP, GC), translated into German.
     fun titel(roh: String, de: Boolean): String {
         val t = KUERZEL_MUSTER.replace(vervollstaendigt(roh)) { KUERZEL.getValue(it.value) }
         if (t.isEmpty()) return t
@@ -53,7 +53,7 @@ object InsiderAnzeige {
         return if (de) deutschNachbessern(aus) else aus
     }
 
-    // Die Amtsbezeichnungen der Organigramme sagen "Mitglied des Board"; bei Meldungen der SEC steht der Verwaltungsrat.
+    // The office titles of the org charts say "Mitglied des Board"; in SEC filings it is the Verwaltungsrat (board of directors).
     private val DE_NACH = listOf(
         Regex("\\bMitglied des Board\\b") to "Mitglied des Verwaltungsrats",
         Regex("\\bGovernment Affairs\\b") to "Regierungsbeziehungen",
@@ -62,7 +62,7 @@ object InsiderAnzeige {
 
     private fun deutschNachbessern(s: String): String = DE_NACH.fold(s) { x, (m, z) -> m.replace(x, z) }
 
-    // Funktion der Meldung; fehlt sie, steht die Rolle (S, F, A, N) in Worten. Ein blosses "Director" wird in der deutschen Fassung uebersetzt.
+    // Function from the filing; if it is missing, the role (S, F, A, N) is written out in words. A bare "Director" is translated in the German version.
     fun titelOderRolle(titel: String, rolleText: String, de: Boolean): String =
         if (titel.isNotBlank()) titel(titel, de) else if (de && rolleText == "Director") titel(rolleText, de) else rolleText
 }

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte fuer Wikipedia-Links bei Konflikten und die Live-Karte weiterer laufender Konflikte.
-// Keine Gedankenstriche, keine Semikolons, zweisprachig DE/EN.
+// Texts for Wikipedia links on conflicts and the live map of further ongoing conflicts.
+// No dashes, no semicolons, bilingual DE/EN.
 internal object Konflikte084Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

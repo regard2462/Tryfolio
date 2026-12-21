@@ -16,9 +16,9 @@ import org.junit.Test
 
 class Fassung078KurznameFirmaTest {
 
-    // ---------------------------------------------------------------- Punkt 1: dieselbe Firma einmal
+    // ---------------------------------------------------------------- Item 1: the same company once
 
-    // Boersenwerte in Mrd. Euro wie am 12.11.2026 (Hinterlegungsschein in New York etwa 16 % ueber Taipeh)
+    // Market values in EUR billion as on 12.11.2026 (depositary receipt in New York about 16 % above Taipei)
     private val tsmAdr = Notierung("TSM", "Taiwan Semiconductor", "TW", 1933.0)
     private val tsmHeim = Notierung("2330.TW", "TSMC", "TW", 1660.0)
 
@@ -27,22 +27,22 @@ class Fassung078KurznameFirmaTest {
         assertTrue(GleicheFirma.selbeFirma(tsmAdr, tsmHeim))
         val f = GleicheFirma.zusammenfuehren(listOf(tsmAdr, tsmHeim, Notierung("2454.TW", "MediaTek", "TW", 60.0)))
         assertEquals(2, f.size)
-        // Hauptnotierung ist die Heimatboerse, ihr Wert gilt als Boersenwert der Firma
+        // The primary listing is the home exchange, its value counts as the company's market value
         assertEquals(1, f[0].haupt)
         assertEquals(listOf(0, 1), f[0].mitglieder)
         assertEquals(1660.0, f[0].boersenwert!!, 0.0)
-        // United Microelectronics (UMC) in New York und Taipeh
+        // United Microelectronics (UMC) in New York and Taipei
         assertTrue(GleicheFirma.selbeFirma(Notierung("UMC", "United Microelectronics", "TW", 36.4), Notierung("2303.TW", "UMC", "TW", 34.6)))
     }
 
     @Test
     fun kurznameBrauchtLandUndFastGleichenWert() {
-        // Anderes Land, unbekanntes Land, weit auseinander liegender Wert, fehlender Wert: je zwei Firmen
+        // Different country, unknown country, values far apart, missing value: two companies each
         assertFalse(GleicheFirma.selbeFirma(tsmAdr.copy(land = "US"), tsmHeim))
         assertFalse(GleicheFirma.selbeFirma(tsmAdr.copy(land = null), tsmHeim.copy(land = null)))
         assertFalse(GleicheFirma.selbeFirma(tsmAdr, tsmHeim.copy(boersenwert = 900.0)))
         assertFalse(GleicheFirma.selbeFirma(tsmAdr, tsmHeim.copy(boersenwert = null)))
-        // Ein Kurzname, der nicht zu den Anfangsbuchstaben passt
+        // A short name that does not match the initials
         assertFalse(GleicheFirma.selbeFirma(Notierung("X.TW", "Taiwan Cement", "TW", 100.0), Notierung("Y.TW", "ASUS", "TW", 100.0)))
     }
 
@@ -51,7 +51,7 @@ class Fassung078KurznameFirmaTest {
         val gazprom = Notierung("#Gazprom", "Gazprom", "RU", 33.7, kennung = "GAZP")
         val neft = Notierung("#Gazprom Neft", "Gazprom Neft", "RU", 21.7, kennung = "SIBN")
         assertFalse(GleicheFirma.selbeFirma(gazprom, neft))
-        // Auch bei zufaellig fast gleichem Boersenwert: ein laengerer Name ist eine andere Firma
+        // Even with coincidentally almost equal market value: a longer name is a different company
         assertFalse(GleicheFirma.selbeFirma(gazprom, neft.copy(boersenwert = 33.0)))
         assertEquals(2, GleicheFirma.zusammenfuehren(listOf(gazprom, neft)).size)
         assertFalse(GleicheFirma.selbeFirma(Notierung("A.KS", "Samsung Electronics", "KR", 300.0), Notierung("B.KS", "Samsung SDI", "KR", 290.0)))
@@ -59,14 +59,14 @@ class Fassung078KurznameFirmaTest {
 
     @Test
     fun stammUndVorzugGattungenUndIsin() {
-        // Moskauer Boerse: Kennung mit angehaengtem P
+        // Moscow exchange: identifier with an appended P
         assertTrue(GleicheFirma.vorzugKennung("SBER", "SBERP"))
         assertFalse(GleicheFirma.vorzugKennung("GAZP", "SIBN"))
         assertFalse(GleicheFirma.vorzugKennung("TRNF", "TRNFPP"))
         assertTrue(GleicheFirma.selbeFirma(Notierung("#Sberbank", "Sberbank", "RU", 30.0, kennung = "SBER"), Notierung("#Sber Vorzug", "Sberbank of Russia pref", "RU", 28.0, kennung = "SBERP")))
-        // Gleicher Namensstamm im selben Land wie bisher
+        // Same name stem in the same country as before
         assertTrue(GleicheFirma.selbeFirma(Notierung("GOOGL", "Alphabet (A)", "US", 3000.0), Notierung("GOOG", "Alphabet (C)", "US", 3000.0)))
-        // Emittent laut ISIN: USA sechs Stellen, sonst neun Zeichen und gleiches erstes Wort
+        // Issuer per ISIN: six characters for the USA, otherwise nine characters and same first word
         assertEquals("US02079K", GleicheFirma.isinStamm("US02079K3059"))
         assertEquals("DE0007664", GleicheFirma.isinStamm("de0007664039"))
         assertNull(GleicheFirma.isinStamm("US02079"))
@@ -88,39 +88,39 @@ class Fassung078KurznameFirmaTest {
         )
         val r = LaenderFirmen.rangliste("TW", k, kurse)
         assertEquals(listOf("2330.TW", "2317.TW", "2454.TW", "2412.TW", "2881.TW"), r.map { it.kandidat.symbol })
-        // Tagesaenderung und KGV der Hauptnotierung
+        // Daily change and P/E of the primary listing
         assertEquals(-2.3, r[0].aenderung!!, 0.0)
         assertEquals(27.4, r[0].kgv!!, 0.0)
         assertEquals(1660.0, r[0].boersenwert!!, 0.0)
-        // Branchenanteile zaehlen die Firma einmal: 1660 von 1864
+        // Industry shares count the company once: 1660 of 1864
         val b = LaenderFirmen.branchen("TW", k, kurse)!!
         assertEquals("HALBLEITER", b[0].branche)
         assertEquals(1800.0 / 1864.0, b[0].anteil, 1e-9)
-        // Russland: Gazprom und Gazprom Neft bleiben zwei Zeilen
+        // Russia: Gazprom and Gazprom Neft remain two rows
         val ru = listOf(Kandidat("", "Gazprom", "OEL_GAS", true, kennung = "GAZP"), Kandidat("", "Gazprom Neft", "OEL_GAS", false, kennung = "SIBN"))
         val zeilen = LaenderFirmen.rangliste("RU", ru, mapOf("#Gazprom" to Kurs(33.7, null, 2017), "#Gazprom Neft" to Kurs(21.7, null, 2019)))
         assertEquals(listOf("Gazprom", "Gazprom Neft"), zeilen.map { it.kandidat.name })
     }
 
-    // ---------------------------------------------------------------- Punkt 2: Zoom
+    // ---------------------------------------------------------------- Item 2: zoom
 
     @Test
     fun zoomHaeltDenPunktUnterDenFingernUndBleibtImRahmen() {
         val a = HeatmapZoomLage.zoomen(Ausschnitt(), 100f, 50f, 2f, 0f, 0f, 400f, 200f, 8f)
         assertEquals(2f, a.zoom, 1e-6f)
-        // Punkt (100, 50) der Flaeche liegt weiter bei (100, 50) auf dem Bildschirm
+        // Point (100, 50) of the area still lies at (100, 50) on the screen
         assertEquals(100f, 100f * a.zoom + a.vx, 1e-4f)
         assertEquals(50f, 50f * a.zoom + a.vy, 1e-4f)
         assertTrue(a.vergroessert)
-        // Verschieben ueber den Rand hinaus wird begrenzt
+        // Panning beyond the edge is limited
         val b = HeatmapZoomLage.zoomen(a, 100f, 50f, 1f, 5000f, 5000f, 400f, 200f, 8f)
         assertEquals(0f, b.vx, 0f); assertEquals(0f, b.vy, 0f)
         val c = HeatmapZoomLage.zoomen(a, 100f, 50f, 1f, -5000f, -5000f, 400f, 200f, 8f)
         assertEquals(-400f, c.vx, 1e-4f); assertEquals(-200f, c.vy, 1e-4f)
-        // Grenzen des Zooms, zurueck auf 1 liegt die Flaeche wieder ganz im Rahmen
+        // Zoom limits, back at 1 the area lies entirely within the frame again
         assertEquals(8f, HeatmapZoomLage.zoomen(a, 0f, 0f, 100f, 0f, 0f, 400f, 200f, 8f).zoom, 0f)
         assertEquals(Ausschnitt(), HeatmapZoomLage.zoomen(c, 300f, 100f, 0.01f, 0f, 0f, 400f, 200f, 8f))
-        // Unbestimmte Mitte beim Loslassen aendert nichts
+        // An undefined centre on release changes nothing
         assertEquals(a, HeatmapZoomLage.zoomen(a, Float.NaN, Float.NaN, 1.5f, 0f, 0f, 400f, 200f, 8f))
     }
 
@@ -134,13 +134,13 @@ class Fassung078KurznameFirmaTest {
         assertEquals(1f, HeatmapZoomLage.stufe(1.49f, stufen), 0f)
         assertEquals(2f, HeatmapZoomLage.stufe(2.7f, stufen), 0f)
         assertEquals(3f, HeatmapZoomLage.stufe(9f, stufen), 0f)
-        // Ein Finger bei Zoom 1 rollt die Seite; zwei Finger oder schon vergroessert gehoeren der Karte
+        // One finger at zoom 1 scrolls the page; two fingers or already zoomed belong to the map
         assertFalse(HeatmapZoomLage.gehoertKarte(1, Ausschnitt()))
         assertTrue(HeatmapZoomLage.gehoertKarte(2, Ausschnitt()))
         assertTrue(HeatmapZoomLage.gehoertKarte(1, Ausschnitt(2f)))
     }
 
-    // ---------------------------------------------------------------- Punkt 2 und 5: Zeilen einer Kachel
+    // ---------------------------------------------------------------- Items 2 and 5: rows of a tile
 
     private val name = Text(120f, 30f)
     private val kuerzel = Text(40f, 15f)
@@ -151,34 +151,34 @@ class Fassung078KurznameFirmaTest {
     fun kachelZeigtNameSonstKuerzelSonstNichts() {
         fun z(b: Float, h: Float, n: Text? = name, k: Text? = kuerzel) = HeatmapBeschriftung.firmenZeilen(b, h, 8f, n, k, prozent, kgv)
         assertEquals(Titel.NAME, z(130f, 40f).titel)
-        // Name passt in der Breite nicht mehr: Kuerzel; ohne Kuerzel bleibt die Kachel leer
+        // Name no longer fits in width: symbol; without a symbol the tile stays empty
         assertEquals(Titel.KUERZEL, z(100f, 40f).titel)
         assertEquals(Titel.NICHTS, z(100f, 40f, k = null).titel)
-        // Name zu hoch: Kuerzel
+        // Name too tall: symbol
         assertEquals(Titel.KUERZEL, z(130f, 30f).titel)
         assertEquals(Titel.NICHTS, z(40f, 40f).titel)
         assertEquals(Titel.NICHTS, z(8f, 8f).titel)
-        // Der umbrochene Name fehlt (passte nicht ganz): nie ein Teil davon
+        // The wrapped name is missing (did not fit entirely): never part of it
         assertEquals(Titel.KUERZEL, z(300f, 300f, n = null).titel)
     }
 
     @Test
     fun reihenfolgeNameAenderungKgv() {
         fun z(b: Float, h: Float, p: Text? = prozent, g: Text? = kgv) = HeatmapBeschriftung.firmenZeilen(b, h, 8f, name, kuerzel, p, g)
-        // Hoehe 8 + 30: nur der Name; + 14: mit Aenderung; + 14: mit KGV
+        // Height 8 + 30: only the name; + 14: with change; + 14: with P/E
         assertEquals(HeatmapBeschriftung.Zeilen(Titel.NAME), z(200f, 51f))
         assertEquals(HeatmapBeschriftung.Zeilen(Titel.NAME, prozent = true), z(200f, 52f))
         assertEquals(HeatmapBeschriftung.Zeilen(Titel.NAME, prozent = true), z(200f, 65f))
         assertEquals(HeatmapBeschriftung.Zeilen(Titel.NAME, prozent = true, kgv = true), z(200f, 66f))
-        // Ohne KGV (Verlust, unbekannt) keine dritte Zeile
+        // Without P/E (loss, unknown) no third row
         assertEquals(HeatmapBeschriftung.Zeilen(Titel.NAME, prozent = true), z(200f, 200f, g = null))
-        // Passt die Aenderung nicht, steht auch kein KGV; ohne heutigen Kurs steht das KGV direkt unter dem Titel
+        // If the change does not fit, there is no P/E either; without today's price the P/E is directly under the title
         val breitesProzent = Text(500f, 14f)
         assertEquals(HeatmapBeschriftung.Zeilen(Titel.NAME), z(200f, 200f, p = breitesProzent))
         assertEquals(HeatmapBeschriftung.Zeilen(Titel.NAME, kgv = true), z(200f, 200f, p = null))
-        // Bezugsbreiten: schmale Kachel bekommt die Aenderung nicht, obwohl die eigene Zahl passte
+        // Reference widths: a narrow tile does not get the change, although its own number would fit
         assertFalse(HeatmapBeschriftung.firmenZeilen(140f, 100f, 8f, name, kuerzel, prozent, kgv, bezugProzent = 140f).prozent)
-        // Zusatzzeile der Maerkte-Heatmap: nur ganz
+        // Extra row of the market heatmap: only in full
         assertTrue(HeatmapBeschriftung.zusatzPasst(68f, 51f, 8f, 29f, kgv))
         assertFalse(HeatmapBeschriftung.zusatzPasst(67f, 51f, 8f, 29f, kgv))
         assertFalse(HeatmapBeschriftung.zusatzPasst(68f, 50f, 8f, 29f, kgv))
@@ -194,25 +194,25 @@ class Fassung078KurznameFirmaTest {
         assertNull(HeatmapBeschriftung.kgvWert(Double.NaN))
         assertEquals("TSM", HeatmapBeschriftung.firmenKuerzel("TSM"))
         assertEquals("SAP", HeatmapBeschriftung.firmenKuerzel("SAP.DE"))
-        // Zahlenkuerzel sagen nichts: dann nur der Name
+        // Numeric symbols say nothing: then only the name
         assertNull(HeatmapBeschriftung.firmenKuerzel("2330.TW"))
         assertEquals("GAZP", HeatmapBeschriftung.firmenKuerzel("", "GAZP"))
         assertEquals("SIBN", HeatmapBeschriftung.firmenKuerzel("MOEX:SIBN"))
         assertNull(HeatmapBeschriftung.firmenKuerzel("", ""))
     }
 
-    // ---------------------------------------------------------------- Punkt 3: Rollstand
+    // ---------------------------------------------------------------- Item 3: scroll position
 
     @Test
     fun stuetzeHaeltDenStandBisDerInhaltTraegt() {
-        // Inhalt beim Wiederaufbau erst 900 hoch, gemerkter Stand 2400, Sichtfenster 1600
+        // Content at rebuild only 900 high at first, remembered position 2400, viewport 1600
         assertEquals(4000, Rollstand.hoehe(900, 2400, 1600, 3000, halten = true))
-        // Sichtfenster noch unbekannt: Ersatzhoehe
+        // Viewport still unknown: substitute height
         assertEquals(5400, Rollstand.hoehe(900, 2400, 0, 3000, halten = true))
-        // Nicht mehr halten oder kein Stand: echte Hoehe
+        // No longer holding or no position: real height
         assertEquals(900, Rollstand.hoehe(900, 2400, 1600, 3000, halten = false))
         assertEquals(900, Rollstand.hoehe(900, 0, 1600, 3000, halten = true))
-        // Echter Inhalt laenger als die Stuetze
+        // Real content longer than the prop
         assertEquals(6000, Rollstand.hoehe(6000, 2400, 1600, 3000, halten = true))
         assertFalse(Rollstand.traegt(3999, 2400, 1600))
         assertTrue(Rollstand.traegt(4000, 2400, 1600))
@@ -234,12 +234,12 @@ class Fassung078KurznameFirmaTest {
         assertFalse(Rollstand.listeNachholen(0, 0, 3, 0, 30, gerollt = false))
     }
 
-    // ---------------------------------------------------------------- Punkt 4: letzter Stand
+    // ---------------------------------------------------------------- Item 4: last state
 
     @Test
     fun letzterStandMitDatumUndFenster() {
         val tag = 86_400_000L
-        // Letzter Kurs von GAZP.ME laut Kursabfrage: 08.07.2022 (regularMarketTime 1657295395)
+        // Last price of GAZP.ME per the price query: 08.07.2022 (regularMarketTime 1657295395)
         val letzter = 1_657_295_395_000L
         val jetzt = 1_794_480_000_000L
         assertTrue(Kursarchiv.veraltet(letzter, jetzt))
@@ -250,7 +250,7 @@ class Fassung078KurznameFirmaTest {
         assertEquals("GAZP.ME", Kursarchiv.ersatzSymbol("MOEX:GAZP"))
         assertNull(Kursarchiv.ersatzSymbol("GAZP"))
         assertNull(Kursarchiv.ersatzSymbol("SAP.DE"))
-        // Ein Jahr bis zum letzten Stand: 08.07.2022 ist Tag 19181
+        // One year up to the last state: 08.07.2022 is day 19181
         val (von, bis) = Kursarchiv.fensterTage("1y", letzter)
         assertEquals(19_181L, bis)
         assertEquals(19_181L - 366L, von)
@@ -274,7 +274,7 @@ class Fassung078KurznameFirmaTest {
         assertNull(Kursarchiv.alsStand("MOEX:GAZP", q.copy(price = 0.0)))
     }
 
-    // 0.86: Der Stand von 2022 steht mit seiner Boersenzeit da (Seite: "Letzter Stand 08.07.2022"), ohne Tagesaenderung von damals
+    // 0.86: the 2022 state is shown with its exchange time (page: "Letzter Stand 08.07.2022"), without the daily change of back then
     @Test
     fun veralteterStandOhneTagesaenderung() {
         val q = Quote(symbol = "SBER.ME", price = 120.0, prevClose = 118.5, schlussDavor = 118.5, nativeCurrency = "RUB", nativePrice = 120.0, marketState = "CLOSED", marketTime = 1_657_295_395_000L)
@@ -284,7 +284,7 @@ class Fassung078KurznameFirmaTest {
         assertEquals(1_657_295_395_000L, alt.marketTime)
         assertEquals(0.0, alt.changePct, 0.0)
         assertEquals(0.0, alt.change, 0.0)
-        // Ein frischer Stand behaelt seine Aenderung
+        // A fresh state keeps its change
         val frisch = Kursarchiv.alsStand("MOEX:SBER", q.copy(marketTime = jetzt - 86_400_000L), jetzt)!!
         assertEquals(118.5, frisch.prevClose, 0.0)
     }

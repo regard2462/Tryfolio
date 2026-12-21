@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 5.92: keine E-Mail-Adresse in Datenabrufen.
+// Version 5.92: no email address in data fetches.
 class Fassung592OhneAdresseTest {
     private fun kopf(vararg p: Pair<String, String>) = p.toList()
 
@@ -33,7 +33,7 @@ class Fassung592OhneAdresseTest {
             kopf("User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept-Language" to "de-DE,de;q=0.9")))
     }
 
-    // Keine feste Kennung im Code enthaelt eine Adresse; Noreply-Adressen von Code-Hostern zaehlen auch.
+    // No fixed user agent in the code contains an address; noreply addresses of code hosters count too.
     @Test fun keineAdresseInKennungen() {
         val wurzel = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
         val treffer = listOf("app/src/main", "app/src/android", "desktop/src/main").map { File(wurzel, it) }.filter { it.exists() }

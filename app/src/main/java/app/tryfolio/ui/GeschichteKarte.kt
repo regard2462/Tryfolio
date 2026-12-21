@@ -44,10 +44,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.time.YearMonth
 
-// Firmengeschichte als Zeitleiste (Wertpapierseite, Hintergrund): Gruendung, Boersengang, Uebernahmen, Namen, Kuerzel,
-// Sitz, Splits, CEO und Insolvenz. Die Karte laedt erst, wenn der Hintergrund offen ist; ohne Ereignisse entfaellt der
-// Abschnitt. Die neuesten Eintraege stehen da, aeltere sind eingeklappt. Ereignisse mit genauem Tag zeigen die
-// Kursreaktion dieses Tages aus den vorhandenen Kursdaten.
+// Company history as a timeline (security page, background): founding, IPO, acquisitions, names, tickers,
+// headquarters, splits, CEO and insolvency. The card only loads once the background is open; without events the
+// section is omitted. The newest entries are shown, older ones are collapsed. Events with an exact day show the
+// price reaction of that day from the available price data.
 @Composable
 internal fun GeschichteKarte(state: AppState, symbol: String, name: String, merker: SeitenMerker? = null) {
     var daten by gemerkt<FirmaGeschichte.Daten?>(merker, "geschichte/daten") { null }
@@ -55,7 +55,7 @@ internal fun GeschichteKarte(state: AppState, symbol: String, name: String, merk
     var geladen by gemerkt(merker, "geschichte/geladen") { false }
     var indexListe by gemerkt<List<FirmaGeschichte.Ereignis>>(merker, "geschichte/index") { emptyList() }
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    // Die 8-K-Meldungen kommen aus dem Abruf der Karte „Uebernahmen“; mit ihrem Eintreffen rechnet die Zeitleiste neu
+    // The 8-K filings come from the fetch of the „Uebernahmen“ (Acquisitions) card; when they arrive the timeline is recomputed
     val achtK by AchtKAbruf.schwere.collectAsStateWithLifecycle()
     val achtStand = achtK[symbol]
     val deutsch = I18n.lang == Lang.DE
@@ -93,7 +93,7 @@ internal fun GeschichteKarte(state: AppState, symbol: String, name: String, merk
     }
 }
 
-// Aufnahme in S&P 500 und Nasdaq-100 aus den gebuendelten Listen; ohne lesbare Datei leer
+// Inclusion in S&P 500 and Nasdaq-100 from the bundled lists; without a readable file empty
 private fun indexAusListen(symbol: String): List<FirmaGeschichte.Ereignis> = runCatching {
     listOfNotNull(
         IndexZugehoerigkeit.ausListe(app.tryfolio.market.Daten.text("indizes/sp500_mitglieder.json"), IndexZugehoerigkeit.SP500, symbol, IndexZugehoerigkeit.QUELLE_SP500),
@@ -146,7 +146,7 @@ private fun zeilentext(e: FirmaGeschichte.Ereignis): Zeilentext = when (e.art) {
     else -> Zeilentext(GeschichteTexte.t(e.art.name, e.a, e.b), emptyList())
 }
 
-// Eine Zeile der Zeitleiste: Datum links in einer Zeile, Linie mit Punkt, rechts Beschreibung, Kursreaktion und Quelle
+// A line of the timeline: date on the left on one line, line with dot, on the right description, price reaction and source
 @Composable
 private fun ZeitZeile(e: FirmaGeschichte.Ereignis, reaktion: Double?) {
     val linie = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
@@ -154,7 +154,7 @@ private fun ZeitZeile(e: FirmaGeschichte.Ereignis, reaktion: Double?) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val links = appLinks()
     val z = zeilentext(e)
-    // Index: Tippen erklaert die Zeile, sonst oeffnet es die Quelle
+    // Index: tapping explains the line, otherwise it opens the source
     val indexZeile = IndexZugehoerigkeit.istIndexArt(e.art)
     var erklaert by remember { mutableStateOf(false) }
     Row(

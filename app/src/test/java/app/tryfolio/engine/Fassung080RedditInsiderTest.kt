@@ -7,8 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.80: Reddit-Beitraege ueber Arctic Shift (ohne eigenen Zugang) und Insidergeschaefte aus Daenemark ueber das OAM der
-// Finanstilsynet. Die Antworten sind gekuerzt; Aufbau und Werte der Meldung stammen aus einem echten Abruf vom 14.11.2026.
+// 0.80: Reddit posts via Arctic Shift (without own access) and insider transactions from Denmark via the OAM of
+// Finanstilsynet. The responses are shortened; structure and values of the filing come from a real fetch of 14.11.2026.
 class Fassung080RedditInsiderTest {
     private val tag = 86_400_000L
 
@@ -39,7 +39,7 @@ class Fassung080RedditInsiderTest {
     @Test fun tageReiheUndVeraenderung() {
         val jetzt = 100 * tag
         fun b(id: String, vorTagen: Double) = RedditAuswertung.Beitrag(id, "t", "", "stocks", 0, 0, jetzt - (vorTagen * tag).toLong(), "")
-        // drei Beitraege in der letzten Woche, einer in der Woche davor, einer zu alt, einer doppelt
+        // three posts in the last week, one in the week before, one too old, one duplicate
         val liste = listOf(b("a", 0.5), b("b", 2.0), b("c", 6.5), b("d", 9.0), b("e", 40.0), b("a", 0.5))
         val reihe = RedditAuswertung.tageReihe(liste, jetzt)
         assertEquals(30, reihe.size)
@@ -79,8 +79,8 @@ class Fassung080RedditInsiderTest {
         )
     }
 
-    // Aufbau der Meldung von Novo Nordisk (Firmenmitteilung zu Art. 19 MAR): Werte stehen eine Zeile ueber ihrer Bezeichnung,
-    // die Funktion neben „Reason for the notification“, der LEI neben „Name“ des Emittenten.
+    // structure of the Novo Nordisk filing (company announcement under Art. 19 MAR): values stand one line above their label,
+    // the position next to „Reason for the notification“, the LEI next to „Name“ of the issuer.
     @Test fun novoNordiskMeldung() {
         val z = listOf(
             "1\tDetails of the person discharging managerial responsibilities/person closely associated",
@@ -122,7 +122,7 @@ class Fassung080RedditInsiderTest {
         assertEquals("NOVO NORDISK A/S", g.e)
     }
 
-    // Aeltere Fassung des Formulars: Bezeichnung des Namens ueber zwei Zeilen umbrochen, Menge mit Leerzeichen („22 ,000“)
+    // older version of the form: label of the name wrapped over two lines, volume with a space („22 ,000“)
     @Test fun novoNordiskMeldungUmbrocheneBezeichnung() {
         val z = listOf(
             "1 Details of the person discharging managerial responsibilities/person closely",
@@ -155,7 +155,7 @@ class Fassung080RedditInsiderTest {
         assertEquals("Martin Holst Lange", g.p)
         assertEquals("Executive Vice President, R&D and Chief Scientific Officer (CSO)", g.t)
         assertEquals(22000.0, g.n, 1e-9)
-        // Verkauf zur Steuer aus einem Anreizprogramm: sonstiges Geschaeft ohne Betrag
+        // sale for taxes from an incentive program: other transaction without amount
         assertEquals("S", g.art)
         assertEquals("2026-02-09", g.d)
     }

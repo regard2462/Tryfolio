@@ -12,9 +12,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [0912 Agent F, Punkt 1] Verwaesserung durch Vertraege: ATM-Programm, variabler Wandlungspreis, genehmigte gegen ausgegebene Aktien, Antrag auf
-// mehr genehmigte Aktien. Die Texte der Fixtures sind nach dem ueblichen Wortlaut solcher Einreichungen gebaut, nicht aus echten Dokumenten kopiert:
-// www.sec.gov antwortete beim Probeabruf mit 403 (abgebrochen, nichts umgangen). Die companyfacts-Struktur ist an einer echten Datei geprueft.
+// [0912 Agent F, item 1] Dilution through contracts: ATM program, variable conversion price, authorized vs. issued shares, proposal for
+// more authorized shares. The fixture texts are built after the usual wording of such filings, not copied from real documents:
+// www.sec.gov answered the test fetch with 403 (aborted, nothing circumvented). The companyfacts structure is verified on a real file.
 class Fassung0912FVerwaesserungTest {
 
     private val deckblatt424 = "PROSPECTUS SUPPLEMENT (To Prospectus dated May 5, 2025) Up to \$50,000,000 Common Stock. We have entered into an At The Market Offering " +
@@ -35,7 +35,7 @@ class Fassung0912FVerwaesserungTest {
         val t = "Item 1.01 Entry into a Material Definitive Agreement. On November 4, 2026, the Company entered into an Equity Distribution Agreement with Piper, " +
             "pursuant to which the Company may offer and sell shares of its common stock having an aggregate offering price of up to \$75 million in at-the-market offerings."
         assertEquals(75_000_000.0, VerwaesserungText.atm(t)!!.betrag!!, 1.0)
-        // Vertragsname allein (Open Market Sale Agreement) genuegt, wenn Aktien dabei stehen; der Betrag fehlt dann
+        // The contract name alone (Open Market Sale Agreement) suffices if shares are mentioned with it; the amount is then missing
         val ohne = VerwaesserungText.atm("The Company entered into an Open Market Sale Agreement with Jefferies LLC to sell shares of common stock from time to time.")
         assertNotNull(ohne)
         assertNull(ohne!!.betrag)
@@ -50,16 +50,16 @@ class Fassung0912FVerwaesserungTest {
 
     @Test
     fun keinAtmOhneVertragOderOhneAktien() {
-        // gewoehnliches Angebot mit Underwriter
+        // ordinary offering with underwriter
         assertNull(VerwaesserungText.atm("We are offering 5,000,000 shares of our common stock in an underwritten public offering. The underwriting agreement with the underwriters provides for a closing in two days."))
-        // Risikotext zum Shelf ohne Vertrag
+        // Risk text on the shelf without a contract
         assertNull(VerwaesserungText.atm("We may sell securities under our shelf registration statement in at-the-market offerings, directly to investors or through underwriters."))
-        // Kurs "am Markt" ohne Aktienverkauf
+        // "am Markt" (at the market) price without a share sale
         assertNull(VerwaesserungText.atm("The Bank placed orders at the market price. The Sales Agreement for the building was signed in March."))
         assertNull(VerwaesserungText.atm(""))
     }
 
-    // ------------------------------------------------------------ variable Wandlung
+    // ------------------------------------------------------------ variable conversion
 
     @Test
     fun variableWandlungWirdErkannt() {
@@ -71,10 +71,10 @@ class Fassung0912FVerwaesserungTest {
 
     @Test
     fun gewoehnlicheWandelanleiheUndBuchhaltungstextMeldenNichts() {
-        // Standardwandelanleihe grosser Firmen: fester Wandlungspreis, Schwelle 130 % nur fuer die vorzeitige Wandlung
+        // Standard convertible bond of large companies: fixed conversion price, threshold 130 % only for early conversion
         assertFalse(VerwaesserungText.variableWandlung("The Notes are convertible at an initial conversion rate of 12.5 shares per \$1,000 principal amount, equal to a conversion price of about \$80. " +
             "Holders may convert if the last reported sale price of the common stock exceeds 130% of the conversion price for at least 20 trading days in a quarter."))
-        // Bilanzierung von Down-Round-Klauseln
+        // Accounting for down-round clauses
         assertFalse(VerwaesserungText.variableWandlung("We adopted ASU 2017-11, which changes the accounting for down round features in warrants. The exercise price is reset only for stock splits."))
         assertFalse(VerwaesserungText.variableWandlung("Foreign currency translation: amounts were converted at the market rate on the balance sheet date."))
         assertFalse(VerwaesserungText.variableWandlung(""))
@@ -86,7 +86,7 @@ class Fassung0912FVerwaesserungTest {
         assertFalse(VerwaesserungText.erhoehungGenehmigt("Proposal 2: Ratification of the appointment of our independent registered public accounting firm. The number of shares authorized under the equity plan is unchanged."))
     }
 
-    // ------------------------------------------------------------ genehmigte Aktien
+    // ------------------------------------------------------------ authorized shares
 
     private fun facts(auth: String, aus: String, dei: String = "") =
         "{\"cik\":1,\"facts\":{\"dei\":{" + dei + "},\"us-gaap\":{\"CommonStockSharesAuthorized\":{\"units\":{\"shares\":[$auth]}}," +
@@ -99,17 +99,17 @@ class Fassung0912FVerwaesserungTest {
         val g = VerwaesserungText.genehmigt(facts(p("2026-09-30", 100_000_000, "A") + "," + p("2026-06-30", 100_000_000, "B"), p("2026-09-30", 96_000_000, "A") + "," + p("2026-06-30", 80_000_000, "B")), "2026-12-09")!!
         assertEquals(0.96, g.anteil, 1e-9)
         assertEquals("2026-09-30", g.ende)
-        // Apple-artig: weit unter der Grenze
+        // Apple-like: far below the limit
         val klein = VerwaesserungText.genehmigt(facts(p("2026-09-26", 50_400_000_000, "A"), p("2026-09-26", 14_532_259_000, "A")), "2026-12-09")!!
         assertTrue(klein.anteil < 0.3)
-        // Mehrere Gattungen: nur eine genannt, Anteil ueber 100 %: kein Ergebnis
+        // Several share classes: only one named, share above 100 %: no result
         assertNull(VerwaesserungText.genehmigt(facts(p("2026-09-30", 100_000_000, "A"), p("2026-09-30", 250_000_000, "A")), "2026-12-09"))
-        // zu alt (ueber 18 Monate)
+        // too old (over 18 months)
         assertNull(VerwaesserungText.genehmigt(facts(p("2024-12-31", 100_000_000, "A"), p("2024-12-31", 96_000_000, "A")), "2026-12-09"))
-        // Deckblatt (dei) als Ersatz fuer ausgegebene Aktien
+        // Cover page (dei) as substitute for issued shares
         val dei = "\"EntityCommonStockSharesOutstanding\":{\"units\":{\"shares\":[" + p("2026-11-01", 97_000_000, "A") + "]}}"
         assertEquals(0.97, VerwaesserungText.genehmigt(facts(p("2026-09-30", 100_000_000, "A"), "", dei), "2026-12-09")!!.anteil, 1e-9)
-        // ohne us-gaap-Angabe oder kaputtes JSON
+        // without us-gaap data or broken JSON
         assertNull(VerwaesserungText.genehmigt("{\"facts\":{\"dei\":{}}}", "2026-12-09"))
         assertNull(VerwaesserungText.genehmigt("kein json", "2026-12-09"))
     }
@@ -120,17 +120,17 @@ class Fassung0912FVerwaesserungTest {
         assertEquals(VerwaesserungText.ATM or VerwaesserungText.GENEHMIGT, v.maske)
         assertEquals(50e6, v.atmBetrag, 1.0)
         assertEquals(0.96, v.genehmigtAnteil, 1e-9)
-        // unter 90 %: kein Fund, ohne Antrag steht der Anteil nicht da
+        // under 90 %: no finding, without a proposal the share is not shown
         val locker = VerwaesserungText.vertraege(null, false, VerwaesserungText.Genehmigt(100.0, 60.0, 0.6, "2026-09-30"), false)
         assertTrue(locker.leer)
         assertEquals(0.0, locker.genehmigtAnteil, 0.0)
-        // Antrag auf mehr Aktien nennt den Anteil mit
+        // A proposal for more shares also names the share
         val antrag = VerwaesserungText.vertraege(null, false, VerwaesserungText.Genehmigt(100.0, 60.0, 0.6, "2026-09-30"), true)
         assertEquals(VerwaesserungText.ERHOEHUNG, antrag.maske)
         assertEquals(0.6, antrag.genehmigtAnteil, 1e-9)
     }
 
-    // ------------------------------------------------------------ Waage
+    // ------------------------------------------------------------ Scale
 
     private fun punkte(f: BullBear.Fakten) = BullBear.auswerten(f, emptyList(), 0L)
 
@@ -140,15 +140,15 @@ class Fassung0912FVerwaesserungTest {
         val p = punkte(BullBear.Fakten(luecken = e)).single { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG_VERTRAG }
         assertEquals(BullBear.Seite.BEAR, p.seite)
         assertEquals(1.0, p.gewicht, 1e-9)
-        // Die Aktienzahl ist schon gestiegen: der Vertragspunkt zaehlt halb
+        // The share count has already risen: the contract item counts half
         val doppelt = punkte(BullBear.Fakten(luecken = e, aktienPlus = 8.0))
         assertEquals(0.5, doppelt.single { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG_VERTRAG }.gewicht, 1e-9)
-        // leer oder Bank: nichts
+        // empty or bank: nothing
         assertTrue(punkte(BullBear.Fakten(luecken = BullBearLuecken.Eingabe(vertraege = VerwaesserungText.Vertraege()))).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG_VERTRAG })
         assertTrue(punkte(BullBear.Fakten(luecken = e, branche = "Financial Services", industrie = "Banks - Regional")).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG_VERTRAG })
     }
 
-    // ------------------------------------------------------------ Auswahl der Dokumente
+    // ------------------------------------------------------------ selection of documents
 
     @Test
     fun kandidatenNachArtUndAlter() {
@@ -162,11 +162,11 @@ class Fassung0912FVerwaesserungTest {
         )
         val k = VerwaesserungAbruf.kandidaten(liste, LocalDate.of(2026, 12, 9)).map { it.accession }
         assertEquals(listOf("a1", "b1", "b2", "c1", "d1", "d3"), k)
-        // zu alte Berichte (mehr als 15 Monate) zaehlen nicht
+        // too old reports (more than 15 months) do not count
         assertTrue(VerwaesserungAbruf.kandidaten(listOf(m("x", "10-K", "2025-01-10")), LocalDate.of(2026, 12, 9)).isEmpty())
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test
     fun texteInBeidenSprachen() {

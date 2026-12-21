@@ -5,7 +5,7 @@ import app.tryfolio.i18n.RisikoTexte
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Zaehlung der eingeschalteten eigenen Regeln und Text der Kernaussage (0.80)
+// counting the enabled own rules and text of the key statement (0.80)
 class Fassung080RegelnKernaussageTest {
 
     @Test

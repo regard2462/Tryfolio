@@ -12,8 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// [0.88] Anbindung des Risikofaktoren-Vergleichs (10-K gegen Vorjahr) an Netz, Einstellungen und Speicher. Die SEC bekommt die
-// Kennung mit der Kontaktadresse unter Zugaenge. Abgerufen wird nur, wenn die Zeile im Blatt der SEC-Meldungen aufgeklappt wird.
+// [0.88] Connection of the risk factor comparison (10-K against previous year) to network, settings and storage. The SEC gets the
+// identifier with the contact address under Zugaenge. Fetched only when the row in the sheet of the SEC filings is expanded.
 
 private class RisikoNetz(private val api: MarketApi, private val kennung: () -> String?) : RisikoAbruf {
     override suspend fun sec(url: String): String? {
@@ -21,7 +21,7 @@ private class RisikoNetz(private val api: MarketApi, private val kennung: () -> 
         return runCatching { api.anfrage(url, mapOf("User-Agent" to k, "Accept" to "application/json")).takeIf { it.ok }?.text }.getOrNull()
     }
 
-    // Hauptdokument des 10-K bis weit hinter den Beginn von Item 1A, damit der Abschnitt ganz gelesen ist
+    // Main document of the 10-K to far beyond the start of Item 1A, so that the section is read completely
     override suspend fun bericht(url: String): String? {
         val k = kennung() ?: return null
         return runCatching {
@@ -51,12 +51,12 @@ private fun AppState.risikoVergleichAbruf(): RisikoVergleichAbruf = synchronized
     ).also { risikoAbruf = it }
 }
 
-// Gespeicherter Vergleich ohne Abruf (null, wenn noch keiner gelesen wurde)
+// Stored comparison without a fetch (null if none has been read yet)
 suspend fun AppState.risikoVergleichGespeichert(symbol: String): RisikoVergleich.Ergebnis? = withContext(Dispatchers.IO) {
     runCatching { risikoVergleichAbruf().gespeichert(symbol) }.getOrNull()
 }
 
-// Vergleich der Risikofaktoren des juengsten 10-K mit dem des Vorjahres; liest nur mit Kontaktadresse und hoechstens einmal pro Woche
+// Comparison of the risk factors of the latest 10-K with that of the previous year; reads only with a contact address and at most once per week
 suspend fun AppState.risikoVergleich(symbol: String, cik: String): RisikoVergleich.Ergebnis = withContext(Dispatchers.IO) {
     val mitSec = SecInsider.kennung(settingsFlow.value.secKontakt) != null
     runCatching { risikoVergleichAbruf().laden(symbol, cik, mitSec) }.getOrDefault(RisikoVergleich.Ergebnis(RisikoVergleich.Status.FEHLER.ordinal))

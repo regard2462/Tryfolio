@@ -12,7 +12,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Sparplan-Rueckblick (0.78): Einmalanlage gegen Raten ueber alle Startmonate, Ruecksetzer kaufen gegen stur sparen.
+// Savings plan review (0.78): lump sum against instalments over all start months, buying pullbacks against saving stubbornly.
 class Fassung078SparplanRueckblickTest {
 
     private val zone = ZoneId.of("Europe/Berlin")
@@ -26,7 +26,7 @@ class Fassung078SparplanRueckblickTest {
             listOf(kerze("2024-01-10", 10.0), kerze("2024-01-31", 11.0), kerze("2024-02-15", 12.0), kerze("2024-05-02", 15.0), kerze("2024-05-03", 0.0)),
             zone,
         )
-        // Januar, Februar, Maerz und April mit dem Stand vom Februar, Mai
+        // January, February, March and April with the state of February, May
         assertEquals(listOf(11.0, 12.0, 12.0, 12.0, 15.0), m.map { it.kurs })
         assertEquals(am("2024-01-31"), m.first().t)
         assertTrue(EinstiegVergleich.monatsenden(emptyList(), zone).isEmpty())
@@ -38,13 +38,13 @@ class Fassung078SparplanRueckblickTest {
         val v = EinstiegVergleich.einmalGegenRaten(kurse, 200.0, 2, 2, frei)!!
         assertEquals(13, v.faelle.size)
         val erster = v.faelle.first()
-        // 2 Stueck gegen 1 + 0,5 Stueck, bewertet zu 400
+        // 2 shares against 1 + 0.5 shares, valued at 400
         assertEquals(800.0, erster.einmal, 1e-9)
         assertEquals(600.0, erster.raten, 1e-9)
         assertEquals(100.0 / 3, erster.vorsprung, 1e-9)
         assertEquals(0, v.bester.start)
         assertEquals(2, v.vorn)
-        // Gleichstand bei festem Kurs zaehlt nicht als vorn
+        // A tie at a constant price does not count as ahead
         assertEquals(0.0, v.median, 1e-9)
     }
 
@@ -59,7 +59,7 @@ class Fassung078SparplanRueckblickTest {
         assertTrue(a.mittel > 0 && a.median > 0)
         val b = EinstiegVergleich.einmalGegenRaten(runter, 1200.0, 12)!!
         assertEquals(0, b.vorn)
-        // Bargeld daempft den Rueckgang der Raten
+        // Cash cushions the decline of the instalments
         assertTrue(b.rueckgangRaten > b.rueckgangEinmal)
         assertTrue(b.rueckgangEinmal < 0)
     }
@@ -68,11 +68,11 @@ class Fassung078SparplanRueckblickTest {
     fun kostenEinmalOrderRatenSparplan() {
         val flach = List(20) { 50.0 }
         val v = EinstiegVergleich.einmalGegenRaten(flach, 600.0, 6, 6, Kosten(0.0, 1.0, 0.0))!!
-        // Eine Ordergebuehr von 1 auf 600, die Raten kosten nichts
+        // An order fee of 1 on 600, the instalments cost nothing
         assertEquals(599.0, v.faelle.first().einmal, 1e-9)
         assertEquals(600.0, v.faelle.first().raten, 1e-9)
         assertEquals(0, v.vorn)
-        // Spanne von 100 Basispunkten: Kauf 0,5 % ueber dem Kurs
+        // Spread of 100 basis points: purchase 0.5 % above the price
         assertEquals(100.0 / 50.25, EinstiegVergleich.stueck(100.0, 50.0, 0.0, 100.0), 1e-9)
         assertEquals(0.0, EinstiegVergleich.stueck(1.0, 50.0, 1.0, 0.0), 0.0)
     }
@@ -109,13 +109,13 @@ class Fassung078SparplanRueckblickTest {
         val kurse = listOf(100.0, 100.0, 80.0, 100.0, 100.0)
         val hoch = EinstiegVergleich.hochs(kurse)
         val l = EinstiegVergleich.ruecksetzer(kurse, hoch, 100.0, 0.1, null, frei)!!
-        // stur: 1 + 1 + 1,25 + 1 Stueck; wartend: 300 zu 80, die vierte Rate bleibt liegen
+        // stubborn: 1 + 1 + 1.25 + 1 shares; waiting: 300 at 80, the fourth instalment is left over
         assertEquals(425.0, l.endStur, 1e-9)
         assertEquals(475.0, l.endWarten, 1e-9)
         assertEquals(400.0, l.eingezahlt, 1e-9)
         assertEquals(1, l.kaeufe)
         assertEquals(100.0, l.restBar, 1e-9)
-        // Wartezeiten der vier Raten: 2, 1, 0 und 1 Monat
+        // Waiting times of the four instalments: 2, 1, 0 and 1 month
         assertEquals(1.0, l.wartenMittel, 1e-9)
         assertEquals(2, l.wartenLaengste)
         assertEquals(5, l.verlaufStur.size)
@@ -128,11 +128,11 @@ class Fassung078SparplanRueckblickTest {
         val kurse = listOf(100.0, 100.0, 80.0, 100.0, 100.0)
         val hoch = EinstiegVergleich.hochs(kurse)
         val l = EinstiegVergleich.ruecksetzer(kurse, hoch, 100.0, 0.1, 1, frei)!!
-        // Kauf im zweiten Monat (aelteste Rate liegt einen Monat), dann der Ruecksetzer
+        // Purchase in the second month (the oldest instalment is one month old), then the pullback
         assertEquals(2, l.kaeufe)
         assertEquals(425.0, l.endWarten, 1e-9)
         assertEquals(1, l.wartenLaengste)
-        // Ohne Wartezeit kauft der Wartende wie der sture Sparer
+        // Without a waiting time the waiter buys like the stubborn saver
         val sofort = EinstiegVergleich.ruecksetzer(kurse, hoch, 100.0, 0.1, 0, frei)!!
         assertEquals(sofort.endStur, sofort.endWarten, 1e-9)
         assertEquals(0.0, sofort.wartenMittel, 0.0)
@@ -154,7 +154,7 @@ class Fassung078SparplanRueckblickTest {
 
     @Test
     fun hochZaehltAuchVorDemStart() {
-        // Hoch 100 liegt vor dem Startmonat; ab Monat 2 steht der Kurs 20 % darunter
+        // The high of 100 lies before the start month; from month 2 the price is 20 % below
         val kurse = listOf(100.0, 80.0, 80.0, 80.0, 80.0)
         val l = EinstiegVergleich.ruecksetzer(kurse, EinstiegVergleich.hochs(kurse), 100.0, 0.15, null, frei, von = 1)!!
         assertEquals(3, l.kaeufe)

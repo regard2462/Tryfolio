@@ -3,14 +3,14 @@ package app.tryfolio.engine
 import app.tryfolio.market.SecInsider
 import java.time.LocalDate
 
-// Insider-Simulator (0.77): die Rueckschau der Cluster-Kaeufe aus „Wirkt das?“ mit verstellbaren Regeln, gerechnet aus
-// den Kaeufen der Form-4-Meldungen (SecInsider, mit Person, Rolle, Betrag und Meldetag) und den Tagesschlusskursen. Die
-// Standardregel ist die der mitgelieferten Rechnung (tools/sec/cluster_rueckschau.py): mindestens drei Insider in zehn
-// Tagen, ab der Meldung, Einstieg zum Schlusskurs des ersten Handelstags danach, 60 Handelstage, je Aktie hoechstens
-// ein Cluster in 90 Tagen, gegen den S&P 500. Reine Rechnung ohne Netz.
+// Insider simulator (0.77): the backtest of the cluster buys from „Wirkt das?“ ("Does it work?") with adjustable rules, computed from
+// the buys of the Form 4 filings (SecInsider, with person, role, amount and filing day) and the daily closing prices. The
+// standard rule is that of the shipped calculation (tools/sec/cluster_rueckschau.py): at least three insiders within ten
+// days, from the filing, entry at the closing price of the first trading day after it, 60 trading days, per stock at most
+// one cluster in 90 days, against the S&P 500. Pure calculation without network.
 object InsiderSimulator {
 
-    // Mindestbetrag: je Kauf (jeder Kauf zaehlt erst ab dem Betrag) oder je Cluster (Summe der Kaeufe im Fenster).
+    // Minimum amount: per buy (each buy only counts from the amount) or per cluster (sum of the buys in the window).
     enum class Je { KAUF, CLUSTER }
 
     data class Betrag(val je: Je, val dollar: Double) {
@@ -21,10 +21,10 @@ object InsiderSimulator {
         val mindest: Int = 3,
         val fenster: Int = 10,
         val betrag: Betrag = Betrag(Je.KAUF, 0.0),
-        // Nur Vorstand und andere Fuehrungskraefte (Rollen S und F)
+        // Only executive board and other executives (roles S and F)
         val nurFuehrung: Boolean = false,
         val halten: Int = 60,
-        // Kosten je Kauf und je Verkauf in Prozent
+        // Costs per buy and per sell in percent
         val kosten: Double = 0.0,
     ) {
         val standard: Boolean get() = this == STANDARD
@@ -32,7 +32,7 @@ object InsiderSimulator {
 
     val STANDARD = Regeln()
 
-    // Auswahl der Stellschrauben
+    // Selection of the adjustable parameters
     val MINDEST = listOf(1, 2, 3, 4, 5)
     val FENSTER = listOf(5, 10, 20, 30)
     val BETRAEGE = listOf(
@@ -42,15 +42,15 @@ object InsiderSimulator {
     val HALTEN = listOf(20, 60, 120, 250)
     val KOSTEN = listOf(0.0, 0.1, 0.25, 0.5, 1.0)
 
-    // Je Aktie hoechstens ein Cluster in so vielen Tagen
+    // Per stock at most one cluster in this many days
     private const val SPERRE = 90
 
-    // Ein Cluster: Aktie, Meldetag des Kaeufers, der die Regel erfuellt (JJJJ-MM-TT), Zahl der Insider, Summe der Kaeufe
+    // A cluster: stock, filing day of the buyer who fulfils the rule (JJJJ-MM-TT), number of insiders, sum of the buys
     class Cl(val symbol: String, val tag: String, val insider: Int, val betrag: Double)
 
     private fun nr(tag: String): Long = LocalDate.parse(tag).toEpochDay()
 
-    // Cluster nach den Regeln, aelteste zuerst. Zaehlt die Meldung (Meldetag), nicht den Tag des Geschaefts.
+    // Clusters by the rules, oldest first. The filing (filing day) counts, not the day of the transaction.
     fun cluster(liste: List<SecInsider.Geschaeft>, r: Regeln): List<Cl> {
         val kaeufe = liste.filter { g ->
             g.kauf && g.wert > 0 && g.f.isNotBlank() &&
@@ -64,7 +64,7 @@ object InsiderSimulator {
             var letzter: Long? = null
             for (i in l.indices) {
                 val t = tage[i]
-                // Kaeufe der Meldetage t - fenster bis t (die Liste ist nach Meldetag sortiert)
+                // Buys of the filing days t - window to t (the list is sorted by filing day)
                 val im = l.indices.filter { tage[it] in (t - r.fenster)..t }
                 val personen = im.map { l[it].person.trim().lowercase() }.toSet()
                 if (personen.size < r.mindest) continue
@@ -78,7 +78,7 @@ object InsiderSimulator {
         return aus.sortedWith(compareBy<Cl> { it.tag }.thenBy { it.symbol })
     }
 
-    // Erster Index mit Tag > tag (Tagesnummer); anzahl, wenn es keinen gibt.
+    // First index with day > tag (day number); anzahl if there is none.
     private fun nachTag(k: KongressAuswertung.Kurse, tag: Long): Int {
         var lo = 0
         var hi = k.anzahl
@@ -86,7 +86,7 @@ object InsiderSimulator {
         return lo
     }
 
-    // Erster Index mit Tag >= tag (Tagesnummer); anzahl, wenn es keinen gibt.
+    // First index with day >= tag (day number); anzahl if there is none.
     private fun abTag(k: KongressAuswertung.Kurse, tag: Int): Int {
         var lo = 0
         var hi = k.anzahl
@@ -94,14 +94,14 @@ object InsiderSimulator {
         return lo
     }
 
-    // Rendite nach Kosten je Kauf und Verkauf (k als Anteil): Einstieg kostet k, Ausstieg kostet k vom Erloes.
+    // Return after costs per buy and sell (k as a fraction): the entry costs k, the exit costs k of the proceeds.
     internal fun nachKosten(r: Double, k: Double): Double = (1 + r) * (1 - k) / (1 + k) - 1
 
     private class Ergebnis(val c: Cl, val r: Double, val i: Double, val pfad: DoubleArray, val ip: DoubleArray)
 
-    // Ergebnis in der Form der mitgelieferten Rueckschau, damit „Wirkt das?“ beides gleich zeigt. null ohne ausgewertete
-    // Cluster. kurse liefert die Schlusskurse einer Aktie (null oder leer: ohne Kurse), index die des S&P 500. stand und
-    // beginn: letzter und erster Tag der Meldungen (JJJJ-MM-TT). Kosten gelten nur fuer die Aktien, nicht fuer den Index.
+    // Result in the form of the shipped backtest, so that „Wirkt das?“ shows both the same way. null without evaluated
+    // clusters. kurse returns the closing prices of a stock (null or empty: without prices), index those of the S&P 500. stand and
+    // beginn: last and first day of the filings (JJJJ-MM-TT). Costs apply only to the stocks, not to the index.
     fun rechnen(
         cluster: List<Cl>, kurse: (String) -> KongressAuswertung.Kurse?, index: KongressAuswertung.Kurse?, r: Regeln, stand: String, beginn: String,
     ): WirktDas.Cluster? {

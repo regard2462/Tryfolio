@@ -8,13 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Fassung 5.92: Ersatzquellen (Senatsspiegel, CAPE, Margin-Kredite, Lieferketten, Fracht,
-// Bahn, Halbleiter, Hacker News, Mastodon), ohne Netz mit kurzen Beispielen.
+// Version 5.92: fallback sources (Senate mirror, CAPE, margin debt, supply chains, freight,
+// rail, semiconductors, Hacker News, Mastodon), without network with short examples.
 class Fassung592ErsatzTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
 
-    // ------------------------------------------------------------ Monatsreihen
+    // ------------------------------------------------------------ monthly series
 
     private fun monate(bis: String, n: Int, wert: (Int) -> Double): List<Pair<Long, Double>> {
         val e = LocalDate.parse(bis)
@@ -22,7 +22,7 @@ class Fassung592ErsatzTest {
     }
 
     @Test fun jahresvergleichGegenVorjahresmonat() {
-        // Heute 97, vor einem Jahr 100, im Vormonat 98
+        // Today 97, a year ago 100, previous month 98
         val r = monate("2026-09-01", 24) { i -> when (i) { 0 -> 97.0; 1 -> 98.0; 12 -> 100.0; else -> 99.0 } }
         val s = Ersatzquellen.jahresvergleich(Ersatzquellen.FRACHT, r)!!
         assertEquals(-3.0, s.jahr!!, 1e-9)
@@ -33,7 +33,7 @@ class Fassung592ErsatzTest {
         assertEquals(Fruehwarnung.Ampel.GELB, gelb.ampel)
         val gruen = Ersatzquellen.jahresvergleich(Ersatzquellen.HALBLEITER, monate("2026-09-01", 24) { i -> 200.0 - i })!!
         assertEquals(Fruehwarnung.Ampel.GRUEN, gruen.ampel)
-        // Zu kurz oder ohne Vorjahresmonat
+        // Too short or without the month of the previous year
         assertNull(Ersatzquellen.jahresvergleich(Ersatzquellen.FRACHT, monate("2026-09-01", 12) { 1.0 }))
     }
 
@@ -47,30 +47,30 @@ class Fassung592ErsatzTest {
         assertEquals(Fruehwarnung.Ampel.GRUEN, Ersatzquellen.lieferketten(monate("2026-09-30", 3) { -0.4 })!!.ampel)
     }
 
-    // Blatt wie in der Datei der New York Fed: Datum als Text (fehlt in den Zahlen), Wert in Spalte 1 ab Zeile 5.
+    // Sheet as in the New York Fed file: date as text (missing from the numbers), value in column 1 from row 5.
     private fun gscpiBlatt(n: Int, start: Int = 5): Map<Int, Map<Int, Double>> =
         (0 until n).associate { i -> start + i to mapOf(1 to i / 100.0) } + (1 to mapOf(3 to 7.0))
 
     @Test fun gscpiZaehltMonateAbJanuar1998() {
         val heute = LocalDate.parse("2026-10-28")
-        // Januar 1998 bis September 2026 sind 345 Monate
+        // January 1998 to September 2026 are 345 months
         val r = Ersatzquellen.gscpiAusZahlen(listOf(emptyMap(), gscpiBlatt(345)), heute)
         assertEquals(345, r.size)
         assertEquals(tag("1998-01-31"), r.first().first)
         assertEquals(tag("2026-09-30"), r.last().first)
         assertEquals(3.44, r.last().second, 1e-9)
-        // Ein Monat zu viel liegt in der Zukunft, viele zu wenig sind zu alt: dann ist die Datei anders aufgebaut
+        // One month too many lies in the future, many too few are too old: then the file has a different structure
         assertTrue(Ersatzquellen.gscpiAusZahlen(listOf(gscpiBlatt(355)), heute).isEmpty())
         assertTrue(Ersatzquellen.gscpiAusZahlen(listOf(gscpiBlatt(330)), heute).isEmpty())
-        // Luecke
+        // Gap
         val luecke = gscpiBlatt(345) - 100
         assertTrue(Ersatzquellen.gscpiAusZahlen(listOf(luecke), heute).isEmpty())
     }
 
-    // ------------------------------------------------------------ CAPE und Margin-Kredite
+    // ------------------------------------------------------------ CAPE and margin debt
 
     @Test fun capeAusShillerDaten() {
-        // Monate 1990.01 bis 2026.10, CAPE steigt von 10 auf gut 40; dazu Kopf- und Fusszeilen ohne Zahlen
+        // Months 1990.01 to 2026.10, CAPE rises from 10 to a good 40; plus header and footer rows without numbers
         val zeilen = HashMap<Int, Map<Int, Double>>()
         var z = 8
         for (j in 1990..2026) for (m in 1..12) {
@@ -89,7 +89,7 @@ class Fassung592ErsatzTest {
         assertEquals(Fruehwarnung.Ampel.ROT, b.ampel)
         assertEquals(Fruehwarnung.Ampel.GELB, Blasen.cape(c.copy(wert = 25.0))!!.ampel)
         assertEquals(Fruehwarnung.Ampel.GRUEN, Blasen.cape(c.copy(wert = 17.0))!!.ampel)
-        // Zu wenige Monate
+        // Too few months
         assertNull(Ersatzquellen.capeAusZahlen(listOf(zeilen.entries.take(50).associate { it.key to it.value })))
     }
 
@@ -112,7 +112,7 @@ class Fassung592ErsatzTest {
         assertTrue(Blasen.MARGIN in Blasen.DAFUER && Blasen.CAPE in Blasen.DAFUER)
     }
 
-    // ------------------------------------------------------------ Hacker News und Mastodon
+    // ------------------------------------------------------------ Hacker News and Mastodon
 
     @Test fun suchnameUndHashtag() {
         assertEquals("Alphabet", Ersatzquellen.suchname("Alphabet Inc. Class A"))
@@ -139,7 +139,7 @@ class Fassung592ErsatzTest {
         assertTrue(Ersatzquellen.hnAdresse("Micron Technology", 1L).contains("query=%22Micron+Technology%22"))
     }
 
-    // ------------------------------------------------------------ Hosts der Selbstreparatur
+    // ------------------------------------------------------------ hosts of the self-repair
 
     @Test fun neueHostsHabenEineQuelle() {
         assertEquals("uswirtschaft", Quellenbuendel.quelleZu("www.newyorkfed.org"))
@@ -149,7 +149,7 @@ class Fassung592ErsatzTest {
         assertEquals("erwaehnungen", Quellenbuendel.quelleZu("hn.algolia.com"))
         assertEquals("erwaehnungen", Quellenbuendel.quelleZu("mastodon.social"))
         assertEquals("github", Quellenbuendel.quelleZu("api.github.com"))
-        // Kein Abruf der App an Spiegel und Verzeichnisse von GitHub
+        // No fetch by the app to mirrors and directories of GitHub
         assertNull(Quellenbuendel.quelleZu("raw.githubusercontent.com"))
         assertNull(Quellenbuendel.quelleZu("cdn.jsdelivr.net"))
         assertNull(Quellenbuendel.quelleZu("unitedstates.github.io"))

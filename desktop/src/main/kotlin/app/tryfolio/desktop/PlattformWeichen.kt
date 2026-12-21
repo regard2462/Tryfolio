@@ -9,9 +9,9 @@ import java.nio.channels.OverlappingFileLockException
 import java.nio.file.StandardOpenOption
 import java.util.Properties
 
-// Weichen fuer Windows, macOS und Linux im Desktop-Code. Alles hier ist ohne Fenster pruefbar: Betriebssystem,
-// Bildschirme und Dateien kommen als Parameter. Die Teile, die AWT anfassen (DesktopIntegration), laufen nur in main.
-// Die Datei ist in beiden Fassungen gleich, der Anzeigename kommt als Parameter.
+// Switches for Windows, macOS and Linux in the desktop code. Everything here is testable without a window: operating system,
+// screens and files come in as parameters. The parts that touch AWT (DesktopIntegration) run only in main.
+// The file is the same in both versions, the display name comes in as a parameter.
 
 enum class Os {
     WINDOWS, MAC, LINUX;
@@ -30,23 +30,23 @@ enum class Os {
     }
 }
 
-// Tastenkuerzel: auf dem Mac gilt Cmd, sonst Strg. Die Super-Taste (Windows-Taste) bleibt dem System.
+// Keyboard shortcuts: on the Mac Cmd applies, otherwise Strg. The Super key (Windows key) is left to the system.
 object Kuerzel {
     fun hauptTaste(os: Os, ctrl: Boolean, meta: Boolean): Boolean = if (os == Os.MAC) meta else ctrl
 
-    // Cmd+W schliesst auf dem Mac das Fenster; anderswo ist das nicht ueblich.
+    // Cmd+W closes the window on the Mac; elsewhere that is not customary.
     fun fensterSchliessen(os: Os, meta: Boolean): Boolean = os == Os.MAC && meta
 
-    // Einstellungen: Cmd+Komma, nur auf dem Mac.
+    // Settings: Cmd+comma, only on the Mac.
     fun einstellungen(os: Os, meta: Boolean): Boolean = os == Os.MAC && meta
 
-    // „Strg+K“ bzw. „Ctrl+K“ in Texten der App wird auf dem Mac zu „Cmd+K“.
+    // „Strg+K“ or „Ctrl+K“ in the app's texts becomes „Cmd+K“ on the Mac.
     fun anzeigen(os: Os, text: String): String =
         if (os == Os.MAC) text.replace("Strg+", "Cmd+").replace("Ctrl+", "Cmd+") else text
 }
 
-// Groesse, Lage und Zustand des Hauptfensters, in AWT-Einheiten (gleich dp). Liegt das Fenster nach dem Wechsel von
-// Bildschirmen ausserhalb, startet es in der Mitte; ist es groesser als der Bildschirm, wird es verkleinert.
+// Size, position and state of the main window, in AWT units (equal to dp). If after a change of screens the window
+// lies outside, it starts in the middle; if it is larger than the screen, it is shrunk.
 class FensterLage(val breite: Int, val hoehe: Int, val x: Int?, val y: Int?, val maximiert: Boolean)
 
 object FensterMerker {
@@ -56,14 +56,14 @@ object FensterMerker {
     const val STANDARD_BREITE = 420
     const val STANDARD_HOEHE = 900
 
-    // Anfangsgroesse ohne gemerkte Lage: Telefonform, aber hoechstens 90 % der Bildschirmhoehe (Laptop mit 768 Zeilen).
+    // Initial size without a remembered position: phone shape, but at most 90 % of the screen height (laptop with 768 lines).
     fun anfangsgroesse(bildschirm: Rectangle?): Pair<Int, Int> {
         val h = bildschirm?.let { minOf(STANDARD_HOEHE, (it.height * 0.9).toInt()).coerceAtLeast(MIN_HOEHE) } ?: STANDARD_HOEHE
         val b = bildschirm?.let { minOf(STANDARD_BREITE, it.width) } ?: STANDARD_BREITE
         return b to h
     }
 
-    // Die Titelleiste muss ein Stueck auf einem Bildschirm liegen, sonst laesst sich das Fenster nicht greifen.
+    // Part of the title bar must lie on a screen, otherwise the window cannot be grabbed.
     fun sichtbar(x: Int, y: Int, breite: Int, bildschirme: List<Rectangle>): Boolean {
         val titel = Rectangle(x, y, breite, 40)
         return bildschirme.any { b -> titel.intersection(b).let { it.width >= 100 && it.height >= 20 } }
@@ -105,13 +105,13 @@ object FensterMerker {
     }
 }
 
-// Nur eine laufende App je Datenordner: zwei Instanzen wuerden dieselben Dateien (Depot, Einstellungen) schreiben.
-// Die Sperre haengt am Dateisystem und faellt mit dem Prozess weg, auch nach einem Absturz.
+// Only one running app per data folder: two instances would write the same files (portfolio, settings).
+// The lock is tied to the file system and disappears with the process, even after a crash.
 class EinzelInstanzSperre(private val datei: File) {
     private var kanal: FileChannel? = null
     private var sperre: FileLock? = null
 
-    // true: diese Instanz ist die einzige (oder die Sperre liess sich nicht anlegen, dann startet die App trotzdem).
+    // true: this instance is the only one (or the lock could not be created, then the app starts anyway).
     @Synchronized
     fun sperren(): Boolean {
         if (sperre != null) return true
@@ -141,16 +141,16 @@ class EinzelInstanzSperre(private val datei: File) {
     }
 }
 
-// Befehle zum Oeffnen und fuer Mitteilungen, je System. Rein aus Text gebaut, damit sie sich pruefen lassen.
+// Commands for opening and for notifications, per system. Built purely from text so that they can be tested.
 object SystemBefehle {
-    // Adresse im Standardbrowser, wenn AWT es nicht kann.
+    // Address in the default browser when AWT cannot do it.
     fun browser(os: Os, adresse: String): List<List<String>> = when (os) {
         Os.MAC -> listOf(listOf("open", adresse))
         Os.WINDOWS -> listOf(listOf("rundll32", "url.dll,FileProtocolHandler", adresse))
         Os.LINUX -> listOf(listOf("xdg-open", adresse), listOf("gio", "open", adresse))
     }
 
-    // Mitteilung am Mac ueber AppleScript. Titel und Text gehen als Argumente hinein, nie in den Skripttext.
+    // Notification on Mac via AppleScript. Title and text go in as arguments, never into the script text.
     fun macMitteilung(titel: String, text: String): List<String> = listOf(
         "osascript",
         "-e", "on run argv",
@@ -160,9 +160,9 @@ object SystemBefehle {
     )
 }
 
-// Teile, die AWT anfassen. Nur aus main aufrufen, nie in Tests (die laufen ohne Bildschirm).
+// Parts that touch AWT. Call only from main, never in tests (they run without a screen).
 object DesktopIntegration {
-    // Vor dem ersten AWT-Aufruf: Menueleiste oben am Bildschirmrand und Name im Dock, Hell oder Dunkel nach dem System.
+    // Before the first AWT call: menu bar at the top of the screen and name in the Dock, light or dark following the system.
     fun vorAwt(os: Os, anzeigename: String) {
         if (os == Os.MAC) {
             System.setProperty("apple.laf.useScreenMenuBar", "true")
@@ -171,8 +171,8 @@ object DesktopIntegration {
         }
     }
 
-    // Fensterklasse unter X11 und XWayland. Die Taskleiste ordnet das Fenster ueber sie dem Starter zu
-    // (StartupWMClass in der .desktop-Datei). Ohne Zugriff auf sun.awt.X11 bleibt der Vorgabewert, nichts bricht.
+    // Window class under X11 and XWayland. The taskbar uses it to match the window to the launcher
+    // (StartupWMClass in the .desktop file). Without access to sun.awt.X11 the default value remains, nothing breaks.
     fun linuxFensterklasse(os: Os, klasse: String) {
         if (os != Os.LINUX || java.awt.GraphicsEnvironment.isHeadless()) return
         runCatching {
@@ -183,7 +183,7 @@ object DesktopIntegration {
         }
     }
 
-    // Dock- und Taskleistensymbol (wirkt, wo das System es zulaesst) und die Eintraege des Mac-Programmmenues.
+    // Dock and taskbar icon (takes effect where the system allows it) and the entries of the Mac application menu.
     fun nachAwt(
         os: Os,
         anzeigename: String,
@@ -200,7 +200,7 @@ object DesktopIntegration {
         runCatching {
             val d = java.awt.Desktop.getDesktop()
             if (d.isSupported(java.awt.Desktop.Action.APP_QUIT_HANDLER)) {
-                // Cmd+Q und „Beenden“ im Programmmenue laufen ueber denselben Weg wie das Schliessen des Fensters
+                // Cmd+Q and „Beenden“ (quit) in the application menu go through the same path as closing the window
                 d.setQuitHandler { _, antwort -> antwort.cancelQuit(); beenden() }
             }
             if (d.isSupported(java.awt.Desktop.Action.APP_PREFERENCES)) d.setPreferencesHandler { einstellungen() }
@@ -213,13 +213,13 @@ object DesktopIntegration {
         }
     }
 
-    // Bildschirme in AWT-Einheiten; ohne Bildschirm (Tests, Server) leer.
+    // Screens in AWT units; empty without a screen (tests, server).
     fun bildschirme(): List<Rectangle> = runCatching {
         if (java.awt.GraphicsEnvironment.isHeadless()) emptyList()
         else java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { it.defaultConfiguration.bounds }
     }.getOrDefault(emptyList())
 
-    // Nutzbarer Bereich des Hauptbildschirms ohne Taskleiste und Dock.
+    // Usable area of the main screen without taskbar and Dock.
     fun hauptBildschirm(): Rectangle? = runCatching {
         if (java.awt.GraphicsEnvironment.isHeadless()) return null
         val gc = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration

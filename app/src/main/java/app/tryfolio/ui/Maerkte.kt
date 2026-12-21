@@ -45,27 +45,27 @@ import app.tryfolio.plattform.mausWischen
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-// Route der Seite „Maerkte“ (Kachel der Startseite, Suche, Widget „Schnellzugriff“).
+// Route of the „Maerkte“ (Markets) page (tile on the home page, search, „Schnellzugriff“ (quick access) widget).
 const val MAERKTE_ROUTE = "maerkte"
 
-// Reiter der Seite in dieser Reihenfolge.
+// Tabs of the page in this order.
 private enum class MaerkteReiter { HEATMAP, GLOBUS, TRENDS, BEWEGUNGEN, STIMMUNG, AUSBLICK, LAGE, ZYKLEN }
 
-// Seite „Maerkte“ (seit 5.91): was am Markt los ist, unabhaengig vom eigenen Depot. Reiter Heatmap, Trends (Branchen,
-// Yahoo, Reddit), Bewegungen (groesste Bewegungen, Boersengaenge und Dividenden), Stimmung (Fear & Greed, Marktphase,
-// Fruehwarnzeichen, Marktkurven, Terminmaerkte) und Ausblick (was der Markt erwartet, Blasen-Detektor, seit 5.92).
+// „Maerkte“ (Markets) page (since 5.91): what is going on in the market, independent of your own portfolio. Tabs heatmap, trends (industries,
+// Yahoo, Reddit), movers (biggest moves, IPOs and dividends), sentiment (Fear & Greed, market phase,
+// early warning signs, market curves, futures markets) and outlook (what the market expects, bubble detector, since 5.92).
 @Composable
 fun MaerkteScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit, startReiter: String? = null, startEbene: String? = null, startLand: String? = null, startAbschnitt: String? = null) {
     val reiter = MaerkteReiter.entries
     var gewaehlt by rememberSaveable { mutableIntStateOf(reiter.indexOfFirst { it.name.equals(startReiter, ignoreCase = true) }.coerceAtLeast(0)) }
     val pager = rememberPagerState(initialPage = gewaehlt.coerceIn(0, reiter.size - 1)) { reiter.size }
-    // [0.76] Engpass aus dem Ausblick: eigenes Blatt mit Karte statt Sprung in den Globus
+    // [0.76] Chokepoint from the outlook: own sheet with a map instead of a jump into the globe
     var engpassId by remember { mutableStateOf<String?>(null) }
     engpassId?.let { id -> EngpassBlattOeffnen(state, id, onOpen = onOpen, onDismiss = { engpassId = null }) }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { gewaehlt = it } }
-    // [Speicher] Der Pager baut die Nachbarseiten schon vorher auf. Heatmap, Trends, Bewegungen, Stimmung und Ausblick laden ihre Daten
-    // beim Aufbau; erst wenn eine Seite vorne gestanden hat, wird sie gefuellt. Sonst holte das Oeffnen einer Seite auch die Zahlen der
-    // Nachbarn (beim Globus die ganze Trends-Seite, rund zwei Drittel der Speicherlast beim ersten Oeffnen).
+    // [Memory] The pager builds the neighbouring pages in advance. Heatmap, trends, movers, sentiment and outlook load their data
+    // on composition; only once a page has been in front is it filled. Otherwise opening one page would also fetch the figures of the
+    // neighbours (for the globe the whole trends page, about two thirds of the memory load on first opening).
     val startSeite = remember { gewaehlt.coerceIn(0, reiter.size - 1) }
     var besucht by remember { mutableStateOf(setOf(startSeite)) }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { s -> if (s !in besucht) besucht = besucht + s } }
@@ -86,7 +86,7 @@ fun MaerkteScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit,
             },
     ) {
         ScreenHeader(S.maerkteTitel, null, onBack)
-        // Langes Druecken auf einen Reiter bietet das Widget dazu an (nur Android)
+        // A long press on a tab offers the widget for it (Android only)
         val wm = rememberReiterWidgetMenue(state) { i -> app.tryfolio.data.WidgetVorgabe.maerkte(reiter[i].name) }
         MitlaufendeReiter(
             anzahl = reiter.size,
@@ -107,7 +107,7 @@ fun MaerkteScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit,
             },
             modifier = Modifier.padding(vertical = 12.dp),
         ) { i -> scope.launch { pager.animateScrollToPage(i) } }
-        // Eine eher senkrechte Geste sperrt die waagerechten Pager (aussen und innen) bis zum Loslassen
+        // A rather vertical gesture locks the horizontal pagers (outer and inner) until release
         val richtung = remember { WischRichtung() }
         CompositionLocalProvider(LocalWischRichtung provides richtung) {
         HorizontalPager(
@@ -136,7 +136,7 @@ fun MaerkteScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit,
     }
 }
 
-// Platzhalter einer Seite, die noch nie vorne stand (die Daten laden erst, wenn sie gewaehlt ist)
+// Placeholder of a page that has never been in front (the data loads only once it is selected)
 @Composable
 private fun SeiteWartet() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -155,9 +155,9 @@ private fun StimmungReiter(state: AppState, liste: LazyListState, onOpen: (Strin
     if (kurven) MarktkurvenSheet(state) { kurven = false }
 }
 
-// Reiter „Bewegungen“: die acht Aktien mit der groessten Tagesaenderung, die Boersengaenge und die Dividenden des
-// naechsten Handelstags, jeweils mit dem Weg zur ganzen Liste. Ohne Kurse die groessten Bewegungen unter den
-// eingebauten Werten.
+// „Bewegungen“ (movers) tab: the eight stocks with the largest daily change, the IPOs and the dividends of the
+// next trading day, each with the way to the whole list. Without prices, the biggest moves among the
+// built-in securities.
 @Composable
 private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (String) -> Unit, oeffnen: (String) -> Unit) {
     val quotes by state.quotes.collectAsStateWithLifecycle()
@@ -165,18 +165,18 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
     val ipos = catalog?.ipos?.abgeschlossen.orEmpty()
     val alle = rememberBewegungen(state)
     val ipoKurse = rememberSnapshot(state, remember(catalog) { catalog?.ipos?.abgeschlossen?.map { it.s }.orEmpty() })
-    // [Rollen] quotes (jede Kursmeldung) zaehlt nur, solange die Liste aus dem Katalog leer ist und der Ersatz aus allen Kursen entsteht
+    // [Scrolling] quotes (every price message) only counts while the list from the catalogue is empty and the fallback is built from all prices
     val bewegungen = remember(alle, if (alle.isEmpty()) quotes else null) {
         alle.ifEmpty {
             app.tryfolio.market.Symbols.all.mapNotNull { i -> quotes[i.symbol]?.takeIf { it.prevClose > 0 }?.let { Triple(i.symbol, i.name, it) } }
         }.sortedByDescending { abs(it.third.sitzungPct) }.take(8)
     }
 
-    // Stand der Prozente, wenn er nicht der heutige Handelstag ist (vorboerslich, letzte Sitzung)
+    // As-of date of the percentages if it is not today's trading day (pre-market, last session)
     val bewegungenStand = remember(bewegungen) { app.tryfolio.i18n.BewegungenTexte.beschriftung(app.tryfolio.engine.BewegungenStand.stand(bewegungen.map { it.third }, System.currentTimeMillis())) }
 
     var iposAlle by rememberSaveable { mutableStateOf(false) }
-    // Anleihen von heute aus den Zinskurven
+    // Today's bonds from the yield curves
     val anleihenZins by state.anleihenZinsen.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { runCatching { state.zinskurven() } }
     val anleihen = remember(anleihenZins) {
@@ -184,18 +184,18 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
     }
     val hinweise = rememberMoverHinweise(state, remember(bewegungen) { bewegungen.map { it.first to it.second } })
 
-    // Die naechsten angekuendigten Boersengaenge aus dem Kalender der Nasdaq (5.95)
+    // The next announced IPOs from the Nasdaq calendar (5.95)
     var ipoKalender by remember { mutableStateOf<List<IpoKalender.Angebot>?>(null) }
     LaunchedEffect(Unit) { ipoKalender = ohneAbbruch { state.ipoKalender() }.getOrNull() }
-    // dazu die groessten anstehenden und eingereichten Angebote, damit grosse Namen nicht fehlen
+    // plus the largest upcoming and filed offerings, so big names are not missing
     val demnaechst = remember(ipoKalender) {
         val l = ipoKalender.orEmpty()
         (l.filter { it.status == IpoKalender.Status.ANGEKUENDIGT }.sortedBy { it.tag ?: Long.MAX_VALUE }.take(3) +
             app.tryfolio.engine.IpoUebersicht.grosse(l, 3)).distinctBy { it.deal }
     }
 
-    // Naechster Handelstag in New York (heute an Werktagen), fuer Quartalszahlen und Dividenden
-    // Das Datum in New York wird jede Minute neu gelesen, damit der Tag ueber Mitternacht dort weiterrueckt
+    // Next trading day in New York (today on weekdays), for quarterly results and dividends
+    // The date in New York is re-read every minute, so the day moves on over midnight there
     var neuYorkUhr by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); neuYorkUhr = System.currentTimeMillis() } }
     val heuteNeuYork = remember(neuYorkUhr / 60_000L) { java.time.LocalDate.now(java.time.ZoneId.of("America/New_York")) }
@@ -205,14 +205,14 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
     var zahlenTag by remember { mutableStateOf<Pair<java.time.LocalDate, List<app.tryfolio.market.Quartalszahlen.Termin>>?>(null) }
     var zahlenFehlt by remember { mutableStateOf(false) }
     var zahlenVersuch by remember { mutableIntStateOf(0) }
-    // Ein Tipp auf einen Termin zeigt erst die Uebersicht (5.97); eigene Symbole dafuer wie auf der Seite der Zahlen
+    // A tap on a date first shows the overview (5.97); own symbols for it as on the results page
     var zahlenBlatt by remember { mutableStateOf<app.tryfolio.market.Quartalszahlen.Termin?>(null) }
     val stand by state.account.collectAsStateWithLifecycle()
     val eigeneSymbole = remember(stand) { (stand.positions.filter { !it.isDerivative }.map { it.symbol } + stand.watchlist).toSet() }
-    // Gleiche Wahl Bekannte oder Alle wie auf der Seite der Quartalszahlen (0.68)
+    // Same choice Known or All as on the quarterly results page (0.68)
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
     val zahlenAlle = einstellungen.quartalszahlenAlle
-    // Die Termine kommen von Nasdaq (Zustimmungspflicht, nach der Zustimmung zu Yahoo noch aus); mit Schluessel bei Finnhub oder Alpha Vantage geht es auch ohne
+    // The dates come from Nasdaq (consent required, still off after consenting to Yahoo); with a key at Finnhub or Alpha Vantage it also works without
     val nasdaqAus = rememberNasdaqAus() && app.tryfolio.market.Quartalszahlen.anbieter(einstellungen.keyFinnhub, einstellungen.keyAlphaVantage) == null
     LaunchedEffect(tag, zahlenVersuch, nasdaqAus) {
         zahlenFehlt = false
@@ -223,7 +223,7 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
         if (l == null && zusatz.isEmpty()) { zahlenFehlt = true; return@LaunchedEffect }
         val konto = state.account.value
         val eigene = (konto.positions.filter { !it.isDerivative }.map { it.symbol } + konto.watchlist).toSet()
-        // Alle Termine des Tages; welche gezeigt werden, folgt der Wahl Bekannte oder Alle (0.68)
+        // All dates of the day; which are shown follows the choice Known or All (0.68)
         zahlenTag = tag to (
             app.tryfolio.market.Quartalszahlen.ohneDoppelteGattungen(l.orEmpty().map { if (it.symbol in eigene) it.copy(eigen = true) else it }) + zusatz
         )
@@ -234,15 +234,15 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
     }
 
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
-        // Futures auf S&P 500, Nasdaq 100, Russell 2000 und Dow (0.88), vor der US-Eroeffnung hervorgehoben
+        // Futures on S&P 500, Nasdaq 100, Russell 2000 and Dow (0.88), highlighted before the US open
         item(key = "futures", contentType = "futures") { FuturesLeisteBlock(state, onOpen) }
-        // Die elf Sektoren des S&P 500 stehen in Trends unter Branchen und Themen (Zeitraeume heute bis 1 Jahr)
+        // The eleven sectors of the S&P 500 are in Trends under industries and themes (periods today to 1 year)
         item(key = "sektoren", contentType = "sektoren") { VerweisText(app.tryfolio.i18n.MarktDaten0812Texte.t("sek.titel"), Modifier.padding(horizontal = 20.dp)) { oeffnen("maerkte/trends/durchbrueche") } }
-        // Liveblog der Boerse (0.89): eine Zeile nach „Sektoren“, vor der Ueberschrift der groessten Bewegungen
+        // Exchange live blog (0.89): one row after „Sektoren“ (sectors), before the heading of the biggest moves
         item(key = "bewegungen-liveblog") { Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { LiveblogZeile("boerse-bewegungen") } }
         item(key = "bewegungen-kopf") { WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.maerkte("bewegungen"), Modifier.fillMaxWidth()) { SectionHeader(S.topMovers, chevron = true, unten = if (bewegungenStand != null) 2.dp else 12.dp, onClick = { oeffnen("discover/movers") }) } }
         bewegungenStand?.let { text -> item(key = "bewegungen-stand") { BewegungenStandZeile(text) } }
-        // Yahoo abgeschaltet: die Liste ist unvollstaendig (Katalogwerte ohne Kurs), der Hinweis steht dabei; leer nur nach der Ladefrist mit Grund
+        // Yahoo switched off: the list is incomplete (catalogue securities without price), the note is shown with it; empty only after the loading deadline with a reason
         item(key = "bewegungen-aus") { QuellenAusHinweis(listOf(app.tryfolio.engine.Quellenrang.Q.YAHOO), oeffnen) }
         if (bewegungen.isEmpty()) item(key = "bewegungen-leer") {
             val frist = rememberLadeFrist(true)
@@ -252,8 +252,8 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
             MitTrenner(zi > 0) { MoverZeile(state, MoverEintrag(symbol, name, q, q.sitzungPct), hinweise, onOpen) }
         }
 
-        // Die naechsten angekuendigten Boersengaenge aus dem Kalender der Nasdaq (5.95), darunter die juengsten aus
-        // dem Katalog mit Kurs
+        // The next announced IPOs from the Nasdaq calendar (5.95), below them the latest ones from
+        // the catalogue with a price
         if (demnaechst.isNotEmpty() || ipos.isNotEmpty()) {
             item(key = "ipos-kopf") { WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.termine(app.tryfolio.data.WidgetVorgabe.TERMIN_IPO), Modifier.fillMaxWidth()) { SectionHeader(S.ipos, chevron = true, onClick = { oeffnen("discover/ipos") }) } }
             itemsIndexed(demnaechst, key = { _, it -> "ik-" + it.deal }, contentType = { _, _ -> "ipo" }) { zi, a ->
@@ -273,7 +273,7 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
             }
         }
 
-        // Anleihen: je Aussteller die zehnjaehrige Ausgabe von heute, die ganze Liste dahinter (0.81)
+        // Bonds: per issuer today's ten-year issue, the whole list behind it (0.81)
         if (anleihen.isNotEmpty()) {
             item(key = "anleihen-kopf") { SectionHeader(app.tryfolio.i18n.AnleihenTexte.text(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, "titel"), chevron = true, onClick = { oeffnen("discover/filter/BONDS") }) }
             itemsIndexed(anleihen, key = { _, it -> "anl-" + it.symbol }, contentType = { _, _ -> "asset" }) { zi, it ->
@@ -281,10 +281,10 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
             }
         }
 
-        // Quartalszahlen (5.94): die Werte des naechsten Handelstags (bekannte oder alle, wie gewaehlt), die ganze Woche auf eigener Seite
+        // Quarterly results (5.94): the securities of the next trading day (known or all, as chosen), the whole week on its own page
         item(key = "qz-kopf") { WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.termine(app.tryfolio.data.WidgetVorgabe.TERMIN_QUARTALE), Modifier.fillMaxWidth()) { SectionHeader(S.qzTitel, chevron = true, onClick = { oeffnen("discover/earnings") }) } }
         val qz = zahlenTag
-        // Nasdaq aus: Hinweis mit Schalter statt "nicht erreichbar"; beim Laden steht der Platz der fertigen Zeilen schon da
+        // Nasdaq off: note with a switch instead of "unreachable"; while loading the space of the finished rows is already there
         if (nasdaqAus) item(key = "qz-nasdaq-aus") { NasdaqKalenderHinweis(oeffnen) }
         when (KalenderZustand.von(nasdaqAus, qz != null, zahlenFehlt)) {
             KalenderAnsicht.LAEDT -> item(key = "qz-lade", contentType = "kalender-platz") { KalenderPlatzhalter(zeilen = 5, gruppen = 2) }
@@ -301,8 +301,8 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
-            // Die fuenf groessten des Tages aus den bekannten oder allen Werten (eigene zuerst), nach Zeitpunkt geordnet
-            // und mit dessen Ueberschrift
+            // The five largest of the day from the known or all securities (own ones first), ordered by time
+            // and with its heading
             if (qzFuenf.isEmpty()) item(key = "qz-leer") {
                 if (qz.second.isEmpty()) EmptyHint(S.qzKeine)
                 else Text(
@@ -314,7 +314,7 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
             for (z in app.tryfolio.market.Quartalszahlen.Zeit.entries) {
                 val g = qzFuenf.filter { it.zeit == z }
                 if (g.isEmpty()) continue
-                // Gleiche Uhrzeit aller Termine steht in der Gruppenueberschrift, sonst je Zeile (5.97)
+                // The same time for all dates is in the group heading, otherwise per row (5.97)
                 val gemeinsam = Zahlenzeit.gemeinsam(g.map { uhrzeitVon(it) })
                 item(key = "qz-zeit-$z", contentType = "qz-kopf") {
                     PunktText(
@@ -329,17 +329,17 @@ private fun BewegungenReiter(state: AppState, liste: LazyListState, onOpen: (Str
             }
         }
 
-        // Dividenden (5.95): die Ex-Tage des naechsten Handelstags (bekannte oder alle, wie gewaehlt), die ganze Woche auf eigener Seite
+        // Dividends (5.95): the ex-days of the next trading day (known or all, as chosen), the whole week on its own page
         item(key = "dividenden") { DividendenAbschnitt(state, tag, onOpen, oeffnen, hinweisZeigen = false) }
-        // Wirtschaftstermine stehen mit ihrer Wirkung im Ausblick
+        // Economic dates with their effect are in the outlook
         item(key = "wirtschaft-weg") { NavRow(S.nkWiTitel, S.maerkteAusblick) { oeffnen("$MAERKTE_ROUTE/ausblick/wirtschaft") } }
         item(key = "bewegungen-ende") { Spacer(Modifier.height(40.dp)) }
     }
     zahlenBlatt?.let { QuartalsUeberblickBlatt(state, it, eigeneSymbole, onDismiss = { zahlenBlatt = null }, onOpen = onOpen) }
 }
 
-// Kandidaten fuer die groessten Bewegungen (seit 5.92): alle Aktien des Katalogs und die je 25 groessten Gewinner und
-// Verlierer des US-Markts laut Yahoo, nur mit nennenswertem Umsatz (siehe movers). Symbol, Name, Kurs.
+// Candidates for the biggest moves (since 5.92): all stocks of the catalogue and the 25 largest winners and
+// losers each of the US market per Yahoo, only with notable volume (see movers). Symbol, name, price.
 @Composable
 internal fun rememberBewegungen(state: AppState): List<Triple<String, String, app.tryfolio.data.Quote>> {
     val catalog = rememberCatalog()
@@ -347,8 +347,8 @@ internal fun rememberBewegungen(state: AppState): List<Triple<String, String, ap
     LaunchedEffect(Unit) { yahoo = runCatching { state.yahooBewegungen() }.getOrDefault(emptyList()) }
     val katalog = remember(catalog) { catalog?.aktien?.map { it.s }.orEmpty() }
     val snapshot = rememberSnapshot(state, remember(katalog, yahoo) { (katalog + yahoo).distinct() })
-    // [Rollen] Der Katalog hat tausende Aktien: Filtern und Mischen laeuft bei jeder Kursmeldung, daher im Hintergrund
-    // (bis dahin bleibt die letzte Liste stehen) statt im Aufbau der Seite
+    // [Scrolling] The catalogue has thousands of stocks: filtering and mixing runs on every price message, therefore in the background
+    // (until then the last list stays) instead of in the page's composition
     val ergebnis by androidx.compose.runtime.produceState(emptyList<Triple<String, String, app.tryfolio.data.Quote>>(), snapshot, catalog, yahoo) {
         value = withContext(Dispatchers.Default) {
             val stocks = catalog?.aktien.orEmpty()

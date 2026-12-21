@@ -77,10 +77,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Hoechstens so viele Aktien nebeneinander.
+// At most this many stocks side by side.
 private const val KV_MAX = 5
 
-// Kennzahlen einer Aktie aus Profil und Kurs; Prozentwerte von Yahoo stehen schon in Prozent (MarketApi).
+// Metrics of a stock from profile and price; Yahoo's percentage values are already in percent (MarketApi).
 private fun kvWerte(p: MarketApi.Profile, q: Quote?, k: Kapitalkennzahlen.Ergebnis?, r: Risikokennzahlen.Ergebnis?): Kennzahlvergleich.Werte {
     val o = Kennzahlvergleich::oderNull
     return Kennzahlvergleich.Werte(
@@ -94,7 +94,7 @@ private fun kvWerte(p: MarketApi.Profile, q: Quote?, k: Kapitalkennzahlen.Ergebn
         operativeMarge = o(p.operatingMargin),
         umsatzwachstum = o(p.revenueGrowth),
         verschuldung = o(p.debtToEquity),
-        // Keine Dividende ist eine echte Angabe
+        // No dividend is a real value
         dividende = p.dividendYield,
         kursziel = Kennzahlvergleich.abstandKursziel(q?.nativePrice?.takeIf { it > 0 } ?: p.currentPrice, p.targetPrice),
         kursCashflow = k?.kursCashflow,
@@ -116,15 +116,15 @@ private fun kvText(z: Zeile, v: Double): String = when (z) {
     else -> Fmt.pct(v, 1)
 }
 
-// Bezeichnung einer Zeile: die vorhandenen Namen fuer KGV, erwartetes KGV und Dividendenrendite, damit deren
-// Erklaerung (S.kennzahlErklaerung) dieselbe ist wie bei den Kennzahlen der Wertpapierseite.
-// Hoehe einer Tabellenzeile, auch fuer zweizeilige Begriffe.
+// Label of a row: the existing names for P/E, forward P/E and dividend yield, so that their
+// explanation (S.kennzahlErklaerung) is the same as for the metrics of the security page.
+// Height of a table row, also for two-line terms.
 private val KV_ZEILE = 36.dp
 
-// Zeilen aus den Jahresabschluessen; sie haben erst einen Wert, sobald die Abschluesse geladen sind
+// Rows from the annual statements; they only have a value once the statements are loaded
 private val KV_BILANZ = setOf(Zeile.KURS_CASHFLOW, Zeile.ROIC, Zeile.OWNER_EARNINGS, Zeile.ZINSDECKUNG)
 
-// Zeilen aus den Tageskursen des letzten Jahres
+// Rows from the daily prices of the last year
 private val KV_KURSE = setOf(Zeile.VOLATILITAET, Zeile.MAX_RUECKGANG)
 
 private fun kvLabel(z: Zeile): String = when (z) {
@@ -133,7 +133,7 @@ private fun kvLabel(z: Zeile): String = when (z) {
     else -> S.kvZeile(z.name)
 }
 
-// Name, unter dem S.kennzahlErklaerung die Zeile erklaert; dieselbe Quelle wie auf der Wertpapierseite.
+// Name under which S.kennzahlErklaerung explains the row; the same source as on the security page.
 private fun kvErklaerLabel(z: Zeile): String = when (z) {
     Zeile.KGV -> S.peRatio
     Zeile.KUV -> S.bkKuv
@@ -150,9 +150,9 @@ private fun kvErklaerLabel(z: Zeile): String = when (z) {
     else -> kvLabel(z)
 }
 
-// Fundamentalvergleich von 2 bis 5 Aktien als Tabelle: Zeilen sind die Kennzahlen, Spalten die Aktien. Der beste Wert
-// jeder Zeile ist hervorgehoben, ein Tipp auf eine Kennzahl erklaert sie. Vorschlaege aus Yahoo (aehnliche Werte) und
-// aus derselben Branche des Katalogs, dazu freie Auswahl ueber die Suche.
+// Fundamental comparison of 2 to 5 stocks as a table: rows are the metrics, columns the stocks. The best value
+// of each row is highlighted, a tap on a metric explains it. Suggestions from Yahoo (similar securities) and
+// from the same industry of the catalogue, plus free choice via search.
 @Composable
 fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -165,22 +165,22 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
     fun umschalten(s: String) {
         gewaehltText = (if (s in gewaehlt) gewaehlt - s else if (gewaehlt.size >= KV_MAX) gewaehlt else gewaehlt + s).joinToString(",")
     }
-    // Namen von Vorschlaegen, die weder im Katalog noch unter den Kursen stehen (Kurs-Abruf des Vorschlags)
+    // Names of suggestions that are neither in the catalogue nor among the prices (price fetch of the suggestion)
     val fremdNamen = remember { mutableStateMapOf<String, String>() }
     fun name(s: String) = Symbols.find(s)?.name ?: quotes[s]?.name?.ifBlank { null } ?: Catalog.get().aktien.firstOrNull { it.s == s }?.n ?: fremdNamen[s] ?: s
 
-    // Profile je Aktie (zwischengespeichert in AppState), Kurse fuer KGV und Kursziel; Jahresabschluesse je Symbol fuer
-    // die Kennzahlen aus der Bilanz (nach Symbol gespeichert, deshalb nebenlaufig sicher)
+    // Profiles per stock (cached in AppState), prices for P/E and price target; annual statements per symbol for
+    // the balance sheet metrics (stored by symbol, hence concurrency-safe)
     val profile = remember { mutableStateMapOf<String, MarketApi.Profile?>() }
     val abschluss = remember { mutableStateMapOf<String, List<Qualitaet.Jahr>>() }
     val risiko = remember { mutableStateMapOf<String, Risikokennzahlen.Ergebnis?>() }
     val risikoFertig = remember { mutableStateMapOf<String, Boolean>() }
-    // Rechnungslegung je Aktie nach den SEC-Daten (US-Werte mit Kontakt bei der SEC); ohne Angabe unbekannt
+    // Accounting standard per stock by the SEC data (US securities with a contact at the SEC); unknown without data
     val standards = remember { mutableStateMapOf<String, Rechnungslegung.Standard>() }
     val fx by state.market.fxKurse.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    // [0.86] Rueckgang und rollierende 10-Jahres-Rendite aus der langen Gesamtrendite, nominal oder real. Die Verbraucherpreise
-    // (FRED darf nicht gespeichert werden) bleiben nur im Speicher der offenen Ansicht.
+    // [0.86] Drawdown and rolling 10-year return from the long total return, nominal or real. The consumer prices
+    // (FRED must not be stored) stay only in the memory of the open view.
     var real by rememberSaveable { mutableStateOf(false) }
     val lang = remember { mutableStateMapOf<String, LangeGesamtreihe>() }
     var preiseUsa by remember { mutableStateOf<Kaufkraft.Index?>(null) }
@@ -213,20 +213,20 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                 standards[s] = try { state.rechnungslegung(s) ?: Rechnungslegung.Standard.UNBEKANNT } catch (e: CancellationException) { throw e } catch (_: Exception) { Rechnungslegung.Standard.UNBEKANNT }
             }
         }
-        // Ein Fehler beim Abruf zaehlt als „keine Daten“, ein Abbruch bleibt Abbruch
+        // A fetch error counts as „keine Daten“ (no data), a cancellation stays a cancellation
         gewaehlt.filter { it !in abschluss }.forEach { s ->
             scope.launch { abschluss[s] = try { state.jahresabschluesse(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
         }
     }
 
-    // Vorschlaege: aehnlich laut Yahoo, dazu die groessten Werte derselben Branche im Katalog
+    // Suggestions: similar per Yahoo, plus the largest securities of the same industry in the catalogue
     var aehnlich by remember(symbol) { mutableStateOf<List<String>>(emptyList()) }
     var branche by remember(symbol) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(symbol) {
         val katalog = Catalog.get()
         val ind = katalog.aktien.firstOrNull { it.s == symbol }?.i?.takeIf { it.isNotBlank() }
-        // Die Liste der Quelle schlaegt auch Werte anderer Sektoren vor (ein Versicherer zu einem Industriekonzern): nur Werte
-        // des eigenen Sektors bleiben; ist der Sektor eines Werts nicht zu ermitteln, bleibt er
+        // The source's list also suggests securities of other sectors (an insurer for an industrial group): only securities
+        // of the same sector remain; if a security's sector cannot be determined, it remains
         fun sektorKatalog(s: String): String = app.tryfolio.engine.Faktornoten.sektorVon(katalog.aktien.firstOrNull { it.s == s }?.i.orEmpty(), "")
         val eigenSektor = sektorKatalog(symbol).ifBlank {
             app.tryfolio.engine.Faktornoten.sektorVon("", runCatching { state.profileFor(symbol)?.sector }.getOrNull().orEmpty())
@@ -239,7 +239,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
             }
             fremd.isBlank() || fremd == eigenSektor
         }.take(6)
-        // Name statt Kuerzel (BAS.F): fehlt er im Katalog, kommt er mit dem Kurs
+        // Name instead of ticker (BAS.F): if it is missing from the catalogue, it comes with the price
         val ohneName = aehnlich.filter { s -> name(s) == s }
         if (ohneName.isNotEmpty()) runCatching { state.market.snapshot(ohneName) }.getOrDefault(emptyMap()).forEach { (s, q) ->
             q.name.takeIf { it.isNotBlank() }?.let { fremdNamen[s] = it }
@@ -249,15 +249,15 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
             val kurse = runCatching { state.market.snapshot(kandidaten) }.getOrDefault(emptyMap())
             branche = kandidaten.sortedByDescending { kurse[it]?.marketCap ?: 0.0 }.filter { it !in aehnlich }.take(6)
         }
-        // Beim ersten Oeffnen zwei Vorschlaege vorbelegen, die aus derselben Branche zuerst
+        // On first opening, preselect two suggestions, those from the same industry first
         if (gewaehltText == symbol) {
-            // Wettbewerber laut Yahoo zuerst, dann die groessten Werte der Branche
+            // Competitors per Yahoo first, then the largest securities of the industry
             val vorschlag = (aehnlich + branche).distinct().take(2)
             if (vorschlag.isNotEmpty()) gewaehltText = (listOf(symbol) + vorschlag).joinToString(",")
         }
     }
 
-    // Suche nach weiteren Aktien
+    // Search for further stocks
     var suche by rememberSaveable { mutableStateOf("") }
     var treffer by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     LaunchedEffect(suche) {
@@ -288,12 +288,12 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
         "kv.roll.med" to { k -> k.rendite10Median },
         "kv.roll.min" to { k -> k.rendite10Schlecht },
     )
-    // Stehen US-GAAP und IFRS nebeneinander, verschiebt Leasing EBITDA und operativen Cashflow: Kennzeichen je Spalte und ein Satz
+    // If US GAAP and IFRS stand side by side, leasing shifts EBITDA and operating cash flow: marker per column and a sentence
     val gemischt = Rechnungslegung.gemischt(gewaehlt.mapNotNull { standards[it] })
-    // Paare der gewaehlten Aktie mit den groessten Werten derselben Branche: ein Tipp ersetzt die Auswahl durch genau diese beiden
-    // Jedes Paar enthaelt die gewaehlte Aktie selbst
+    // Pairs of the chosen stock with the largest securities of the same industry: a tap replaces the selection with exactly these two
+    // Each pair contains the chosen stock itself
     val paare = (branche + aehnlich.filter { it !in branche }).distinct().take(3).map { symbol to it }
-    // Platz der Suche in der Liste: Kopf, gewaehlte Aktien, Tabelle, Paare und je eine Zeile Vorschlaege davor (Runde 8b, 979)
+    // Position of the search in the list: header, chosen stocks, table, pairs and one row each of suggestions before it (round 8b, 979)
     val sucheIndex = 2 + (if (gewaehlt.size >= 2) 1 else 0) + (if (paare.isNotEmpty()) 1 else 0) + listOf(aehnlich, branche).count { it.isNotEmpty() }
 
     LazyColumn(
@@ -302,24 +302,24 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
     ) {
         item { ScreenHeader(S.kvTitel, name(symbol), onBack) }
 
-        // Gewaehlte Aktien zum Entfernen
+        // Chosen stocks for removal
         item {
             Row(
                 Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 gewaehlt.forEach { s -> Chip(name(s) + if (s != symbol) "  ×" else "", active = true) { if (s != symbol) umschalten(s) } }
-                // Hinzufuegen: der Knopf springt zur Suche und den Vorschlaegen darunter
+                // Add: the button jumps to the search and the suggestions below it
                 if (gewaehlt.size < KV_MAX) Chip(app.tryfolio.i18n.Runde8bTexte.t("kv.plus"), active = false) { scope.launch { liste.animateScrollToItem(sucheIndex) } }
             }
         }
 
-        // Tabelle
+        // Table
         if (gewaehlt.size >= 2) item {
             val spalte = 100.dp
             val laedtText = "…"
-            // Namensspalte so breit wie das laengste einzelne Wort der Zeilennamen: keines bricht mitten im Wort um,
-            // auch nicht bei grosser Systemschrift oder Schriftskalierung; darunter nie schmaler als 140 dp (5.93)
+            // Name column as wide as the longest single word of the row names: none breaks in the middle of a word,
+            // not even with a large system font or font scaling; never narrower than 140 dp below that (5.93)
             val begriffStil = MaterialTheme.typography.bodySmall
             val messer = rememberTextMeasurer()
             val dichte = LocalDensity.current
@@ -327,7 +327,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                 val wort = Zeile.entries.maxOf { z -> kvLabel(z).split(' ').maxOf { w -> messer.measure(w, begriffStil).size.width } }
                 (with(dichte) { wort.toDp() } + 6.dp).coerceAtLeast(140.dp)
             }
-            // Hoehe je Zeile fuer Namen und Werte: so hoch wie der umgebrochene Begriff, damit beide Seiten buendig bleiben (nie abgeschnitten)
+            // Height per row for names and values: as high as the wrapped term, so both sides stay aligned (never cut off)
             val zeilenHoehen = remember(namenBreite, begriffStil, dichte) {
                 val breite = with(dichte) { (namenBreite - 6.dp).roundToPx() }
                 val stil = begriffStil.copy(lineHeight = 15.sp)
@@ -335,12 +335,12 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                     maxOf(KV_ZEILE, with(dichte) { messer.measure(t, stil, constraints = androidx.compose.ui.unit.Constraints(maxWidth = breite)).size.height.toDp() } + 4.dp)
                 }
             }
-            // Kopfhoehe: mindestens 44 dp, waechst mit dem laengsten Namen (Namen brechen um, nie abgeschnitten)
+            // Header height: at least 44 dp, grows with the longest name (names wrap, never cut off)
             var kopfHoehe by remember(gewaehlt.size) { mutableStateOf(44.dp) }
             ToolChoice(null, listOf(Historie0112Texte.t("kv.nominal") to false, Historie0112Texte.t("kv.real") to true), real) { real = it }
-            // Der Wertbereich scrollt bis zum Bildschirmrand; die Namensspalte bleibt stehen
+            // The value area scrolls to the screen edge; the name column stays fixed
             Row(Modifier.fillMaxWidth().padding(start = 20.dp).padding(top = 12.dp)) {
-                // Begriffe brechen nur an Leerzeichen um; jede Zeile ist links und rechts gleich hoch (5.92)
+                // Terms wrap only at spaces; each row is equally high left and right (5.92)
                 Column(Modifier.width(namenBreite)) {
                     Spacer(Modifier.height(kopfHoehe))
                     Zeile.entries.forEachIndexed { zi, z ->
@@ -360,7 +360,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                         )
                     }
                 }
-                // Reicht die Breite nicht, deutet ein Verlauf mit Pfeil am rechten Rand auf weitere Spalten
+                // If the width is not enough, a gradient with an arrow at the right edge hints at further columns
                 val rollen = rememberScrollState()
                 Box(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth().horizontalScrollMaus(rollen)) {
@@ -372,7 +372,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                                         .textKlick(6.dp, 0.dp) { onOpen(s) }.padding(start = 6.dp, top = 2.dp),
                                     horizontalAlignment = Alignment.End,
                                 ) {
-                                    // Bei einem Zahlenkuerzel steht nur der Name darunter, nie die Zahl
+                                    // For a numeric ticker only the name is shown below, never the number
                                     if (!HeatmapBeschriftung.nurZiffern(s)) Text(s.substringBefore('.'), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
                                         NamenText(name(s), modifier = Modifier.wrapContentWidth(), style = MaterialTheme.typography.labelSmall, color = grau)
@@ -398,7 +398,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                                             fontWeight = if (best) FontWeight.SemiBold else null,
                                             color = if (best) signal.up else MaterialTheme.colorScheme.onSurface,
                                         )
-                                        // Schaetzung der App, nicht der Wert des Anbieters
+                                        // The app's estimate, not the provider's value
                                         if (geschaetzt) Text(
                                             app.tryfolio.i18n.Bewertung086Texte.t("kz.forwardPe.hint"), style = MaterialTheme.typography.labelSmall, color = grau,
                                             textAlign = TextAlign.End,
@@ -416,7 +416,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
                                 }
                             }
                         }
-                        // Median der verglichenen Werte je Zeile, ab drei Aktien und drei Werten
+                        // Median of the compared securities per row, from three stocks and three values
                         if (gewaehlt.size >= 3) Column(Modifier.width(spalte), horizontalAlignment = Alignment.End) {
                             Column(Modifier.heightIn(min = kopfHoehe).textKlick(6.dp, 0.dp) { medianErklaert = !medianErklaert }.padding(start = 6.dp, top = 2.dp), horizontalAlignment = Alignment.End) {
                                 Text(app.tryfolio.i18n.BranchenPeerTexte.t("med.kopf"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -476,7 +476,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
             }
         }
 
-        // Vorschlaege
+        // Suggestions
         listOf(S.kvAehnlich to aehnlich, S.kvBranche to branche).filter { it.second.isNotEmpty() }.forEach { (titel, l) ->
             item(key = "v-$titel") {
                 SectionHeader(titel)
@@ -489,7 +489,7 @@ fun KennzahlVergleichScreen(state: AppState, symbol: String, onBack: () -> Unit,
             }
         }
 
-        // Suche
+        // Search
         item {
             SectionHeader(S.kvSuche)
             Row(

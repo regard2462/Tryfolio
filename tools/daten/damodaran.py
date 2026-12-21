@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/welt/damodaran.json: Branchen-KGV der USA (Jahreswerte) und die implizite Aktien-Risikopraemie.
+# Builds app/src/main/assets/welt/damodaran.json: industry P/E of the USA (annual values) and the implied equity risk premium.
 #
-# Quelle und Bedingungen (am 14.11.2026 auf https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datahistory.html gelesen,
-# Abschnitt "Usage Rules"): Aswath Damodaran (NYU Stern) will, dass die Daten breit genutzt werden, und macht kaum Auflagen;
-# eine Nennung der Seite ist freiwillig und wird mit Dank erwartet. Firmendaten einzelner Unternehmen werden nicht
-# wiedergegeben, nur Branchendurchschnitte und der Marktwert der Risikopraemie.
-#   - Branchen: pedata.xls (Stand Januar 2026) und die Archivdateien archives/pedataJJ.xls (Januar JJ+1), Kennzahl
-#     "Aggregate Mkt Cap / Trailing Net Income (only money making firms)": Marktwert aller Firmen der Branche durch ihren
-#     Gewinn der letzten zwoelf Monate, nur Firmen mit Gewinn (ein gewichtetes KGV). Gleich definiert ab Januar 2016 (JJ = 15).
-#   - Risikopraemie: histimpl.xls, "Implied ERP (FCFE)" je Jahresende des S&P 500, ab 1961.
+# Source and terms (read on 14.11.2026 on https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datahistory.html,
+# section "Usage Rules"): Aswath Damodaran (NYU Stern) wants the data to be used widely and imposes hardly any conditions;
+# mentioning the site is voluntary and is expected with thanks. Company data of individual firms is not
+# reproduced, only industry averages and the market value of the risk premium.
+#   - Industries: pedata.xls (as of January 2026) and the archive files archives/pedataJJ.xls (January JJ+1), metric
+#     "Aggregate Mkt Cap / Trailing Net Income (only money making firms)": market value of all firms of the industry divided by their
+#     earnings of the last twelve months, only firms with earnings (a weighted P/E). Defined identically from January 2016 (JJ = 15).
+#   - Risk premium: histimpl.xls, "Implied ERP (FCFE)" per year-end of the S&P 500, from 1961.
 #
-# Aufruf:
-#   python tools/daten/damodaran.py holen <Ordner>                      laedt pedata.xls, pedata15..24.xls, histimpl.xls
-#   python tools/daten/damodaran.py bauen <Ordner> --stand=JJJJ-MM-TT   liest sie und schreibt die Datei
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation:
+#   python tools/daten/damodaran.py holen <Ordner>                      downloads pedata.xls, pedata15..24.xls, histimpl.xls
+#   python tools/daten/damodaran.py bauen <Ordner> --stand=JJJJ-MM-TT   reads them and writes the file
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 #
-# Pflege: Anfang Januar erscheint die neue pedata.xls; die alte wandert ins Archiv (pedataJJ.xls mit dem Vorjahr). Einmal im
-# Jahr "holen" (JAHRE unten um das neue Jahr erweitern) und "bauen". Aendern sich Spaltennamen, bricht "bauen" ab.
+# Maintenance: the new pedata.xls appears at the beginning of January; the old one moves to the archive (pedataJJ.xls with the previous year).
+# Once a year "holen" (extend JAHRE below by the new year) and "bauen". If column names change, "bauen" aborts.
 #
-# Schnittstelle der Datei:
-#   erp = {"a": 1961, "w": [Prozent je Jahr, null bei Luecke], "r": [Rendite 10-jaehriger US-Staatsanleihen in Prozent]}
-#   jahre = [2015, ..., 2025] (Stand am Jahresende; die Datei vom Januar des Folgejahres)
-#   b = {Branchenname: {"w": [KGV je Jahr in jahre, null wenn die Branche fehlte oder kein Gewinn], "n": Zahl Firmen im letzten Jahr}}
-#   z = {Yahoo-Branche: Branchenname}  Zuordnung der Branchen der Wertpapierseite
+# Interface of the file:
+#   erp = {"a": 1961, "w": [percent per year, null for gaps], "r": [yield of 10-year US government bonds in percent]}
+#   jahre = [2015, ..., 2025] (as of year-end; the file from January of the following year)
+#   b = {industry name: {"w": [P/E per year in jahre, null if the industry was missing or had no earnings], "n": number of firms in the last year}}
+#   z = {Yahoo industry: industry name}  mapping of the industries of the security page
 
 import datetime
 import json
@@ -34,7 +34,7 @@ import urllib.request
 
 KENNUNG = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 BASIS = "https://pages.stern.nyu.edu/~adamodar/pc/"
-JAHRE = list(range(2015, 2026))  # 2025 = pedata.xls (Januar 2026), davor pedataJJ.xls
+JAHRE = list(range(2015, 2026))  # 2025 = pedata.xls (January 2026), before that pedataJJ.xls
 GESAMT = "Total Market"
 
 
@@ -92,7 +92,7 @@ def branchen_lesen(pfad, jahr):
             continue
         w = v[spalte]
         aus[norm(v[0])] = (round(w, 1) if isinstance(w, float) and w > 0 else None, int(v[anzahl]))
-    # Plausibilitaet: Datum der Datei liegt im Januar des Folgejahres
+    # Plausibility: date of the file lies in January of the following year
     for r in range(min(8, sh.nrows)):
         v = sh.row_values(r)
         if norm(v[0]).startswith("Date updated") and isinstance(v[1], float):
@@ -127,7 +127,7 @@ def risikopraemie(pfad):
     }
 
 
-# Branchen der Wertpapierseite (Yahoo) zu den Branchen von Damodaran. Nicht aufgefuehrte Branchen bekommen keinen Vergleich.
+# Industries of the security page (Yahoo) to Damodaran's industries. Industries not listed get no comparison.
 ZUORDNUNG = {
     "Agricultural Inputs": "Chemical (Basic)", "Aluminum": "Metals & Mining", "Building Materials": "Building Materials",
     "Chemicals": "Chemical (Basic)", "Coking Coal": "Coal & Related Energy", "Copper": "Metals & Mining",

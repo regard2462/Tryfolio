@@ -37,14 +37,14 @@ import app.tryfolio.market.SecInsider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Konvergenz (0.77): Aktien, bei denen mindestens zwei von drei Gruppen kaufen (Insider, Kongress, Fonds). Die Rechnung
-// steht in engine/Konvergenz.kt; hier die Daten der App zusammentragen und anzeigen.
+// Convergence (0.77): stocks where at least two of three groups are buying (insiders, Congress, funds). The calculation
+// is in engine/Konvergenz.kt; here the app's data is gathered and displayed.
 internal object KonvergenzDaten {
 
     class Ergebnis(val zeilen: List<Konvergenz.Zeile>, val fenster: Konvergenz.Fenster, val fonds: Gesamt13f.Datei?)
 
-    // Insider-Daten wie auf den Insider-Seiten (mit Abruf, wenn eine Kontaktadresse da ist), Kongress-Geschaefte ohne Kurse
-    // (sechs Stunden im Speicher), 13F-Gesamtbild aus dem Bündel.
+    // Insider data as on the insider pages (with fetch if a contact address is there), Congress trades without prices
+    // (six hours in memory), 13F overall picture from the bundle.
     suspend fun laden(state: AppState): Ergebnis? = withContext(Dispatchers.Default) {
         val sec = state.secLaden()
         if (sec.geschaefte.isEmpty()) return@withContext null
@@ -59,7 +59,7 @@ internal object KonvergenzDaten {
 
     fun fensterFuer(sec: SecInsider.Datei): Konvergenz.Fenster = Konvergenz.fenster(java.time.LocalDate.parse(standEnde(sec)))
 
-    // Zahl der Abgeordneten mit Kauf im Fenster fuer ein Kuerzel
+    // Number of representatives with a purchase in the window for a ticker
     suspend fun kongressFuer(state: AppState, symbol: String, f: Konvergenz.Fenster): Int = withContext(Dispatchers.Default) {
         val k = Konvergenz.kuerzel(symbol)
         Konvergenz.kongressKaeufer(runCatching { state.kongressHandel() }.getOrDefault(emptyList()).filter { Konvergenz.kuerzel(it.symbol) == k }, f.abMs, f.bisMs)[k] ?: 0
@@ -105,7 +105,7 @@ fun KonvergenzScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> U
     }
 }
 
-// Name mit Kuerzel, darunter die drei Marken (Punkt gefuellt: Gruppe kauft, mit der Zahl der Kaeufer).
+// Name with ticker, below it the three badges (dot filled: group is buying, with the number of buyers).
 @Composable
 private fun KonvergenzZeile(state: AppState, z: Konvergenz.Zeile, oeffnen: (String) -> Unit) {
     val sym = CopyRouten.symbol(z.symbol)
@@ -127,14 +127,14 @@ private fun KonvergenzZeile(state: AppState, z: Konvergenz.Zeile, oeffnen: (Stri
     }
 }
 
-// Kleine Marke: gefuellter Punkt, Name und Zahl der Kaeufer in der Kauffarbe, wenn die Gruppe kauft; sonst Ring und Name
-// gedaempft, ohne Zahl.
+// Small badge: filled dot, name and number of buyers in the buy colour if the group is buying; otherwise ring and name
+// muted, without a number.
 @Composable
 private fun Marke(gruppe: String, zahl: Int) {
     val erfuellt = zahl > 0
     val name = if (erfuellt) gruppe + "\u00A0" + Fmt.num(zahl.toDouble(), 0) else gruppe
     val grau = MaterialTheme.colorScheme.outline
-    // Kaufende Gruppen in der Kauffarbe, nicht kaufende als Ring
+    // Buying groups in the buy colour, non-buying ones as a ring
     val kauf = LocalSignal.current.up
     Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(
@@ -143,20 +143,20 @@ private fun Marke(gruppe: String, zahl: Int) {
         Spacer(Modifier.width(5.dp))
         Text(
             name, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false,
-            // gedaempft gegen den Namen darueber
+            // muted against the name above
             color = if (erfuellt) kauf else grau,
         )
     }
 }
 
-// Kernaussage auf der Wertpapierseite (unter „Einschätzungen im Überblick“): steht der Wert auf der Konvergenz-Liste, eine Zeile mit den
-// kaufenden Gruppen und der Zahl ihrer Kaeufer, darunter Zaehlweise und Fenster (die Zeilen Insider und Kongress
-// darunter zaehlen Netto-Kaeufer und Geschaefte); ein Tipp oeffnet die Liste. Der Kongress wird nur gelesen, wenn
-// Insider oder Fonds kaufen.
+// Core statement on the security page (under „Einschätzungen im Überblick“): if the security is on the convergence list, one row with the
+// buying groups and the number of their buyers, below it counting method and window (the Insider and Congress rows
+// below count net buyers and trades); a tap opens the list. Congress is only read if
+// insiders or funds are buying.
 @Composable
 internal fun KonvergenzKern(state: AppState, symbol: String, oeffnen: () -> Unit) {
     val sec by state.sec.collectAsStateWithLifecycle()
-    // Auf der Seite des Werts reicht das Fenster bis heute; ist der Stand der Insider-Daten aelter, nennt die Zeile ihn
+    // On the security's page the window reaches up to today; if the insider data is older, the row states its date
     val heute = remember { app.tryfolio.engine.Uhr.heute() }
     val bis = remember(sec) { sec?.let { Konvergenz.fenster(heute).bis } }
     val datenBis = remember(sec, symbol) { sec?.let { app.tryfolio.engine.Signale.veralteterStand(it.standFuer(symbol).first, heute) } }

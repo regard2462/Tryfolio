@@ -87,67 +87,67 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 object StatColors {
-    // Aus der gemeinsamen Kategorienpalette, ohne Gruen/Rot-Signalfarben.
-    // Jede Kategorie und Unterkategorie erhaelt eine klar unterscheidbare Farbe.
+    // From the shared category palette, without green/red signal colors.
+    // Each category and subcategory gets a clearly distinguishable color.
     val income: Color get() = Kategorie.farben[3]
     val expenses: Color get() = Kategorie.farben[2]
     val investments: Color get() = Kategorie.farben[0]
 
     fun forId(id: String, index: Int = 0): Color = when (id) {
-        "INCOME" -> Kategorie.farben[3]       // Tuerkis
-        "EXPENSES" -> Kategorie.farben[2]     // Lavendel
-        "INVESTMENTS" -> Kategorie.farben[0]  // Blau
-        // Einnahmen-Unterkategorien (SALES, DEPOSITS, EARNINGS, REFUNDS, TAX_REFUNDS)
-        "SALES" -> Kategorie.farben[2]        // Lavendel
-        "DEPOSITS" -> Kategorie.farben[3]     // Tuerkis
-        "EARNINGS" -> Kategorie.farben[1]     // Ocker
-        "REFUNDS" -> Kategorie.farben[0]      // Blau
-        "TAX_REFUNDS" -> Kategorie.farben[4]  // Rosa
-        // Ertraege-Unterkategorien
-        "DIVIDENDS" -> Kategorie.farben[1]    // Ocker
-        "INTEREST" -> Kategorie.farben[0]     // Blau
-        // Ausgaben-Unterkategorien (FEES, TAXES, WITHDRAWALS)
-        "FEES" -> Kategorie.farben[2]         // Lavendel
-        "TAXES" -> Kategorie.farben[1]        // Ocker
-        "WITHDRAWALS" -> Kategorie.farben[3]  // Tuerkis
-        // Investments-Unterkategorien (PURCHASES, PLANS)
-        "PURCHASES" -> Kategorie.farben[0]    // Blau
-        "PLANS" -> Kategorie.farben[1]        // Ocker
+        "INCOME" -> Kategorie.farben[3]       // Turquoise
+        "EXPENSES" -> Kategorie.farben[2]     // Lavender
+        "INVESTMENTS" -> Kategorie.farben[0]  // Blue
+        // Income subcategories (SALES, DEPOSITS, EARNINGS, REFUNDS, TAX_REFUNDS)
+        "SALES" -> Kategorie.farben[2]        // Lavender
+        "DEPOSITS" -> Kategorie.farben[3]     // Turquoise
+        "EARNINGS" -> Kategorie.farben[1]     // Ocher
+        "REFUNDS" -> Kategorie.farben[0]      // Blue
+        "TAX_REFUNDS" -> Kategorie.farben[4]  // Pink
+        // Earnings subcategories
+        "DIVIDENDS" -> Kategorie.farben[1]    // Ocher
+        "INTEREST" -> Kategorie.farben[0]     // Blue
+        // Expense subcategories (FEES, TAXES, WITHDRAWALS)
+        "FEES" -> Kategorie.farben[2]         // Lavender
+        "TAXES" -> Kategorie.farben[1]        // Ocher
+        "WITHDRAWALS" -> Kategorie.farben[3]  // Turquoise
+        // Investments subcategories (PURCHASES, PLANS)
+        "PURCHASES" -> Kategorie.farben[0]    // Blue
+        "PLANS" -> Kategorie.farben[1]        // Ocher
         else -> if (id.startsWith("SEC:")) Kategorie.farbe(index) else Kategorie.farbe(index + 6)
     }
 
-    // Unterschiedliche Palettenfarbe je Rang innerhalb einer Ebene
+    // Different palette color per rank within one level
     fun shade(base: Color, index: Int): Color = Kategorie.farbe(index)
 }
 
-// Statistik je Zeitraum mit Blasen nach Betrag, aufschluesselbar bis zum einzelnen Wertpapier, und Vergleich
-// mit dem Vorzeitraum. Der Zeitraum ist ein Index: Pille antippen oder ueber den Kreisen waagerecht wischen
-// (links = naechster, rechts = vorheriger). Beim Wechsel bewegt sich die Seite nicht, die Kreise gleiten, wachsen
-// oder schrumpfen, Zahlen und Balken darunter blenden weich ueber (seit 0.80).
-// Eingebettet im Cash-Reiter (seit 5.91): mit Ueberschrift als Abschnitt und ohne eigene Liste, weil sie in der
-// Liste des Reiters steht.
+// Statistics per period with bubbles by amount, breakable down to the individual security, and comparison
+// with the previous period. The period is an index: tap the pill or swipe horizontally over the circles
+// (left = next, right = previous). On switching, the page does not move, the circles glide, grow
+// or shrink, numbers and bars below cross-fade softly (since 0.80).
+// Embedded in the Cash tab (since 5.91): with a heading as a section and without its own list, because it sits in the
+// tab's list.
 @Composable
 fun StatistikEingebettet(state: AppState, onOpen: (String) -> Unit) =
     StatisticsContent(state, onOpen, Modifier, eingebettet = true)
 
-// Zustand der Wischgeste ueber den Kreisen (seit 0.81): versatz ist der Anteil der Breite, um den der Finger die
-// Kreise Richtung naechster (positiv) oder vorheriger Zeitraum (negativ) gezogen hat. Er ist wie die Pager-Position
-// des Profilbilds ein Fortschritt zwischen zwei Zustaenden: Kreise, Zahlen und die Pille der Leiste lesen ihn und
-// gehen ineinander ueber. Beim Loslassen laeuft er auf 0 (zurueck) oder +-1 (Wechsel) aus.
+// State of the swipe gesture over the circles (since 0.81): versatz is the fraction of the width by which the finger has
+// dragged the circles towards the next (positive) or previous period (negative). Like the pager position
+// of the profile picture, it is a progress between two states: circles, numbers and the pill of the bar read it and
+// morph into one another. On release it runs out to 0 (back) or +-1 (switch).
 @Stable
 internal class WischSteuerung {
     val versatz = mutableFloatStateOf(0f)
     var job: Job? = null
-    // Gesetzt, solange ein per Wischen abgeschlossener Wechsel frisch ist: die Kreise stehen dann schon am Ziel
+    // Set while a switch completed by swiping is fresh: the circles are then already at the target
     var abgeschlossen = false
 
     fun abbrechen() { job?.cancel(); job = null; versatz.floatValue = 0f; abgeschlossen = false }
 }
 
-// Waagerechte Wischgeste fuer den Zeitraumwechsel. draggable verbraucht nur waagerechte Bewegung, senkrechtes
-// Scrollen der Seite ueber den Kreisen bleibt frei. Die Bewegung haengt direkt am Finger; beim Loslassen laeuft sie
-// mit Strecke und Schwung zu Ende (Statistics.wischSchritte) oder federt zurueck.
-// Wie viel Fortschritt eine Fingerbreite bringt: 2,4 heisst, gut zwei Fuenftel der Breite wechseln schon den ganzen Zeitraum
+// Horizontal swipe gesture for switching periods. draggable consumes only horizontal movement, vertical
+// scrolling of the page over the circles stays free. The movement is attached directly to the finger; on release it runs
+// to the end with distance and momentum (Statistics.wischSchritte) or springs back.
+// How much progress one finger width brings: 2.4 means that a good two fifths of the width already switch the whole period
 private const val WISCH_FAKTOR = 2.4f
 
 @Composable
@@ -162,9 +162,9 @@ private fun zeitraumWischen(
     val gesamt by rememberUpdatedState(anzahl)
     val melden by rememberUpdatedState(fertig)
     val breite = remember { floatArrayOf(1f) }
-    // Seit 0.84: Erreicht der Versatz 1, rueckt der Zeitraum mitten in der Geste weiter (Statistics.ziehen), der Rest
-    // des Versatzes bleibt. So laeuft ein langer Wisch ueber mehrere Zeitraeume, Pille und Kreise folgen dem Finger.
-    // Zeitraum beim Beginn der Geste: ein Wisch rueckt hoechstens einen Zeitraum weiter, auch mit viel Schwung (0.84)
+    // Since 0.84: when versatz reaches 1, the period advances in the middle of the gesture (Statistics.ziehen), the rest
+    // of versatz remains. This way a long swipe runs over several periods, pill and circles follow the finger.
+    // Period at the start of the gesture: a swipe advances at most one period, even with a lot of momentum (0.84)
     val beginn = remember { intArrayOf(-1) }
     fun anwenden(rohRelativ: Double) {
         val b = if (beginn[0] >= 0) beginn[0] else lies()
@@ -174,7 +174,7 @@ private fun zeitraumWischen(
         steuerung.versatz.floatValue = z.versatz.toFloat()
     }
     val zustand = rememberDraggableState { dx ->
-        // Empfindlicher: Eine kurze Fingerbewegung laesst die ganze Animation zwischen zwei Zeitraeumen ablaufen (22.11.)
+        // More sensitive: a short finger movement lets the whole animation between two periods play out (22.11.)
         anwenden((steuerung.versatz.floatValue - dx * WISCH_FAKTOR / breite[0].coerceAtLeast(1f)).toDouble())
     }
     return Modifier
@@ -190,7 +190,7 @@ private fun zeitraumWischen(
                 val b = if (beginn[0] >= 0) beginn[0] else start
                 val richtung = Statistics.wischSchritte(von.toDouble(), tempo.toDouble(), start, gesamt).coerceIn(b - 1 - start, b + 1 - start)
                 steuerung.job = scope.launch {
-                    // Ziel ist der Versatz gegen den Zeitraum beim Loslassen; was schon weitergerueckt ist, zieht ab
+                    // The target is versatz relative to the period at release; what has already advanced is subtracted
                     animate(von, richtung.toFloat(), tempo, spring(dampingRatio = 1f, stiffness = 380f)) { w, _ ->
                         anwenden((w - (lies() - start)).toDouble())
                     }
@@ -219,13 +219,13 @@ private fun StatistikInhalt(state: AppState, onOpen: (String) -> Unit, modifier:
     var index by rememberSaveable { mutableStateOf(seite ?: start) }
     val aktiv = index.coerceIn(0, (periods.size - 1).coerceAtLeast(0))
     LaunchedEffect(aktiv) { onSeite(aktiv) }
-    // Die weisse Pille gleitet zum gewaehlten Zeitraum, die Leiste rollt mit (seit 5.92)
+    // The white pill glides to the selected period, the bar scrolls along (since 5.92)
     val stand = remember { Animatable(aktiv.toFloat()) }
     LaunchedEffect(aktiv) { stand.animateTo(aktiv.toFloat(), spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)) }
     val steuerung = remember { WischSteuerung() }
-    // Wechsel nach dem Wischen: Pille, Zeitraum und Versatz im selben Schritt, damit nichts springt
-    // Zeitraum weiterrücken mitten im Wischen: Pille, Zeitraum und Versatz im selben Schritt, damit nichts springt.
-    // snapTo laeuft sofort (UNDISPATCHED), der Versatz wird gleich danach um den Schritt verringert.
+    // Switch after swiping: pill, period and versatz in the same step so that nothing jumps
+    // Advance the period in the middle of swiping: pill, period and versatz in the same step so that nothing jumps.
+    // snapTo runs immediately (UNDISPATCHED), versatz is reduced by the step right afterwards.
     val szope = rememberCoroutineScope()
     val rueckeZu: (Int) -> Unit = { neu ->
         steuerung.abgeschlossen = true
@@ -238,7 +238,7 @@ private fun StatistikInhalt(state: AppState, onOpen: (String) -> Unit, modifier:
     Column(Modifier.fillMaxWidth().then(modifier)) {
         if (eingebettet) SectionHeader(S.statistics)
         else Text(S.statistics, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp))
-        // Zeitraum: Monate, dann Jahr und Gesamt
+        // Period: months, then year and total
         MitlaufendeReiter(
             anzahl = periods.size,
             stand = { stand.value + steuerung.versatz.floatValue },
@@ -259,18 +259,18 @@ private fun StatistikInhalt(state: AppState, onOpen: (String) -> Unit, modifier:
     }
 }
 
-// Knoten am Pfad, null wenn ein Schritt in diesem Baum fehlt
+// Node at the path, null if a step is missing in this tree
 private fun knotenAmPfad(root: Statistics.Node, path: List<String>): Statistics.Node? =
     path.fold(root as Statistics.Node?) { node, id -> node?.children?.firstOrNull { it.id == id } }
 
-// Knoten, die ein Zeitraum auf dem Wunschpfad als Kreise zeigt (der Pfad wird auf das gekuerzt, was er kennt)
+// Nodes that a period shows as circles on the desired path (the path is truncated to what it knows)
 private fun kreiseAmPfad(root: Statistics.Node, wunsch: List<String>): List<Statistics.Node> {
     val k = knotenAmPfad(root, gueltigerPfad(root, wunsch)) ?: root
     return k.children.ifEmpty { listOf(k) }
 }
 
-// Laengster Teil des Pfads, den der Baum dieses Zeitraums kennt. So bleibt die Unterebene beim Zeitraumwechsel
-// stehen, soweit es sie dort gibt.
+// Longest part of the path that this period's tree knows. This way the sublevel stays
+// in place when switching periods, as far as it exists there.
 private fun gueltigerPfad(root: Statistics.Node, wunsch: List<String>): List<String> {
     var knoten = root
     val aus = mutableListOf<String>()
@@ -281,25 +281,25 @@ private fun gueltigerPfad(root: Statistics.Node, wunsch: List<String>): List<Str
     return aus
 }
 
-// Zeile, die beim Zeitraumwechsel neu dazukommt, wachsen ein; beim ersten Aufbau erscheint alles sofort.
+// Rows that are newly added on a period switch grow in; on the first build everything appears immediately.
 @Composable
 private fun Einblenden(animiert: Boolean, inhalt: @Composable () -> Unit) {
     val sichtbar = remember { MutableTransitionState(!animiert).apply { targetState = true } }
     AnimatedVisibility(sichtbar, enter = fadeIn(tween(350)) + expandVertically(tween(350))) { inhalt() }
 }
 
-// Der Pfad durch die Blasen bleibt ueber Zeitraumwechsel hinweg erhalten, soweit der Baum ihn kennt.
+// The path through the bubbles is kept across period switches, as far as the tree knows it.
 @Composable
 private fun PeriodPage(
     transactions: List<app.tryfolio.data.Transaction>,
     period: Statistics.Period,
     months: List<YearMonth>,
     onOpen: (String) -> Unit,
-    // Ohne eigene Liste, wenn die Seite in einer anderen Liste steht (Cash-Reiter)
+    // Without its own list when the page sits in another list (Cash tab)
     eingebettet: Boolean = false,
-    // Wischgeste fuer den Zeitraumwechsel, nur ueber der Kreisflaeche
+    // Swipe gesture for switching periods, only over the circle area
     wischen: Modifier = Modifier,
-    // Nachbarzeitraeume und Zustand der Wischgeste: die Kreise gehen mit dem Finger in deren Werte ueber
+    // Neighboring periods and state of the swipe gesture: the circles move with the finger into their values
     vorige: Statistics.Period? = null,
     naechste: Statistics.Period? = null,
     steuerung: WischSteuerung? = null,
@@ -313,8 +313,8 @@ private fun PeriodPage(
     val path = remember(root, wunsch) { gueltigerPfad(root, wunsch) }
     val current = remember(root, path) { knotenAmPfad(root, path) ?: root }
     val prevCurrent = remember(prevRoot, path) { prevRoot?.let { knotenAmPfad(it, path) } }
-    // Kreise der Nachbarzeitraeume auf dem gleichen Pfad, wie sie nach dem Wechsel dastehen. Der vorherige Zeitraum
-    // des Vergleichs ist meist derselbe und wird nicht zweimal berechnet.
+    // Circles of the neighboring periods on the same path, as they appear after the switch. The previous period
+    // of the comparison is usually the same one and is not computed twice.
     val rootVor = remember(transactions, vorige, prevRoot, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) {
         if (vorige != null && vorige == Statistics.previous(period)) prevRoot else vorige?.let { Statistics.tree(transactions, it) }
     }
@@ -325,7 +325,7 @@ private fun PeriodPage(
     fun label(node: Statistics.Node): String = if (node.id.startsWith("SEC:")) node.name else S.statNode(node.id)
     fun colorOf(node: Statistics.Node, index: Int): Color = StatColors.forId(node.id, index)
 
-    // Die Teile der Seite; sie stehen in der eigenen Liste oder eingebettet untereinander
+    // The parts of the page; they sit in its own list or embedded one below another
     val blasen: @Composable () -> Unit = {
         if (path.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -340,7 +340,7 @@ private fun PeriodPage(
         }
         val nodes = current.children.ifEmpty { listOf(current) }
         if (current.amount <= 0) {
-            // Auch ohne Betraege geht das Wischen, sonst gaebe es aus einem leeren Zeitraum nur die Pillen
+            // Swiping works even without amounts, otherwise an empty period would only offer the pills
             Box(Modifier.fillMaxWidth().height(if (eingebettet) 120.dp else 200.dp).then(wischen), contentAlignment = Alignment.Center) {
                 Text(S.noStatistics, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 30.dp))
             }
@@ -412,7 +412,7 @@ private fun PeriodPage(
     if (eingebettet) {
         Column(Modifier.fillMaxWidth()) {
             blasen()
-            // Ohne Betraege weder Kennzahlen noch eine leere Kategorienliste. Die Hoehe gleitet, wenn Zeilen dazukommen.
+            // Without amounts neither metrics nor an empty category list. The height glides when rows are added.
             if (root.amount > 0) {
                 Column(Modifier.fillMaxWidth().animateContentSize(tween(400))) {
                     karten()
@@ -441,21 +441,21 @@ private fun Crumb(label: String, current: Boolean, onClick: () -> Unit) {
     )
 }
 
-// Titel und Wert bleiben einzeilig und werden bei Bedarf kleiner, statt mitten im Wort umzubrechen (seit 5.92).
+// Title and value stay on one line and get smaller if needed instead of breaking in the middle of a word (since 5.92).
 @Composable
 private fun StatCard(title: String, value: String, color: Color?, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(Radius.card)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 14.dp)) {
         Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         Spacer(Modifier.height(6.dp))
-        // Wert und Farbe blenden beim Zeitraumwechsel ueber
+        // Value and color cross-fade on a period switch
         Crossfade(value to (color ?: MaterialTheme.colorScheme.onSurface), animationSpec = tween(350), label = "kachel") { (w, c) ->
             Text(w, style = MaterialTheme.typography.titleSmall, color = c, maxLines = 1, softWrap = false)
         }
     }
 }
 
-// Kacheln nebeneinander, wenn jeder Titel und Wert in voller Groesse in seine Spalte passt, sonst untereinander
-// ueber die volle Breite. So bleibt die Schrift immer gleich gross.
+// Tiles side by side if every title and value fits into its column at full size, otherwise one below another
+// across the full width. This way the font always stays the same size.
 @Composable
 private fun StatKarten(karten: List<Triple<String, String, Color?>>, modifier: Modifier) {
     val messer = rememberTextMeasurer()
@@ -474,7 +474,7 @@ private fun StatKarten(karten: List<Triple<String, String, Color?>>, modifier: M
             }.toDp()
         }
         if (breit <= spalte) {
-            // Gleich hohe Kacheln
+            // Tiles of equal height
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(abstand)) {
                 karten.forEach { (t, w, c) -> StatCard(t, w, c, Modifier.weight(1f).fillMaxHeight()) }
             }
@@ -486,8 +486,8 @@ private fun StatKarten(karten: List<Triple<String, String, Color?>>, modifier: M
     }
 }
 
-/// Zustand der laufenden Kreisanimation: Zuordnung alter und neuer Kreise, Umschlag beider Packungen, Farben je
-// Kennung und der Fortschritt t (0 = alter Zeitraum, 1 = neuer).
+/// State of the running circle animation: mapping of old and new circles, envelope of both packings, colors per
+// identifier and the progress t (0 = old period, 1 = new).
 private class BlasenZustand(
     val liste: List<Statistics.Uebergang>,
     val ziel: List<Statistics.Bubble>,
@@ -496,12 +496,12 @@ private class BlasenZustand(
     val farben: Map<String, Color>,
     val t: Animatable<Float, AnimationVector1D>,
 ) {
-    // Was gerade zu sehen ist; Ausgangspunkt, falls mitten in der Animation schon der naechste Wechsel kommt
+    // What is currently visible; starting point in case the next switch already comes in the middle of the animation
     fun jetzt(): List<Statistics.Bubble> = liste.map { it.bei(t.value.toDouble()) }.filter { it.r > 0.001 }
 }
 
-// Packungen der beiden Nachbarzeitraeume, an der Folge der gezeigten Packung verankert, mit Umschlag und Farben.
-// Die Wischgeste mischt die gezeigten Kreise anteilig mit diesen.
+// Packings of the two neighboring periods, anchored to the order of the shown packing, with envelope and colors.
+// The swipe gesture blends the shown circles proportionally with these.
 private class Nachbarn(
     val vor: List<Statistics.Bubble>,
     val nach: List<Statistics.Bubble>,
@@ -510,8 +510,8 @@ private class Nachbarn(
     val farben: Map<String, Color>,
 )
 
-// Ein Kreis des Felds: Uebergang des gezeigten Zeitraums (null, wenn es ihn dort nicht gibt) und seine Lage im
-// vorherigen und im naechsten Zeitraum (null, wenn es ihn dort nicht gibt).
+// One circle of the field: transition of the shown period (null if it does not exist there) and its position in the
+// previous and the next period (null if it does not exist there).
 private class Kind(val id: String, val u: Statistics.Uebergang?, val vor: Statistics.Bubble?, val nach: Statistics.Bubble?) {
     val knoten: Statistics.Node get() = (u?.nach ?: u?.von ?: nach ?: vor!!).node
 }
@@ -521,12 +521,12 @@ private class BlasenHalter {
     var nachbarn: Nachbarn? = null
 }
 
-// Blasen nach Betrag in Kreispackung. Wechselt die Knotenliste, gleiten Lage und Groesse der gleichen Kreise zur neuen
-// Packung, neue wachsen aus dem Nichts, wegfallende schrumpfen auf null. Die Packung wird einmal je Liste berechnet,
-// die Animation laeuft ueber Layout- und Layer-Phase (graphicsLayer), ohne jedes Bild neu zusammenzusetzen.
-// Beim Wischen (seit 0.81) haengt dieselbe Bewegung am Finger: Der Versatz der Steuerung ist der Fortschritt zwischen
-// den Kreisen des gezeigten Zeitraums und denen des Nachbarn in Wischrichtung (Kreise wachsen, schrumpfen und wandern
-// anteilig, Betraege blenden ueber). Hat die Wischbewegung den Wechsel abgeschlossen, steht die neue Packung schon da.
+// Bubbles by amount in a circle packing. When the node list changes, position and size of the same circles glide to the new
+// packing, new ones grow from nothing, dropped ones shrink to zero. The packing is computed once per list,
+// the animation runs via the layout and layer phase (graphicsLayer), without recomposing every frame.
+// When swiping (since 0.81) the same movement is attached to the finger: versatz of the control is the progress between
+// the circles of the shown period and those of the neighbor in swipe direction (circles grow, shrink and move
+// proportionally, amounts cross-fade). If the swipe has completed the switch, the new packing is already there.
 @Composable
 private fun BubbleField(
     nodes: List<Statistics.Node>,
@@ -541,12 +541,12 @@ private fun BubbleField(
     steuerung: WischSteuerung? = null,
 ) {
     val halter = remember { BlasenHalter() }
-    // Ankern an der vorigen Folge, damit gleiche Kennungen aehnlich liegen
+    // Anchor to the previous order so that equal identifiers lie similarly
     val ziel = remember(nodes) { Statistics.pack(nodes, reihenfolge = halter.aktuell?.ziel?.map { it.node.id }.orEmpty()) }
     if (ziel.isEmpty()) return
     val aus = steuerung?.abgeschlossen == true
     val zustand = remember(ziel) {
-        // Nach einem Wechsel per Wischen stehen die Kreise bereits am Ziel: ohne eigene Animation
+        // After a switch by swiping the circles are already at the target: without an animation of their own
         val fertigAm = aus && halter.nachbarn?.let { it.nach == ziel || it.vor == ziel } == true
         val alt = if (fertigAm) ziel else halter.aktuell?.jetzt().orEmpty()
         val huelleZiel = Statistics.huelle(ziel)!!
@@ -587,26 +587,26 @@ private fun BubbleField(
         val t = zustand.t.value
         val v = versatz().toDouble()
         val p = abs(v)
-        // Hoehe folgt dem Seitenverhaeltnis der Huelle und gleitet zwischen alter und neuer
+        // Height follows the aspect ratio of the envelope and glides between old and new
         fun hoeheFuer(h: Statistics.Huelle) = (w * (h.hoehe / h.breite)).toFloat().coerceIn(hMin, hMax)
         fun skala(h: Statistics.Huelle, hoehe: Float) = minOf(w / h.breite, hoehe / h.hoehe).toFloat()
         val hv = hoeheFuer(zustand.huelleVon); val hn = hoeheFuer(zustand.huelleNach)
         val sNach = skala(zustand.huelleNach, hn); val sVon = skala(zustand.huelleVon, hv)
         val hBasis = (hv + (hn - hv) * t).coerceAtLeast(1f)
         val huelleBasis = Statistics.mische(zustand.huelleVon, zustand.huelleNach, t.toDouble())
-        // Huelle des Nachbarn in Wischrichtung, mit dem Finger eingemischt
+        // Envelope of the neighbor in swipe direction, blended in with the finger
         val huelleZiel = if (v > 0) nachbarn.huelleNach else if (v < 0) nachbarn.huelleVor else null
         val hZiel = huelleZiel?.let { hoeheFuer(it) }
         val huelle = if (huelleZiel != null) Statistics.mische(huelleBasis, huelleZiel, p) else huelleBasis
         val hJetzt = if (hZiel != null) (hBasis + (hZiel - hBasis) * p.toFloat()).coerceAtLeast(1f) else hBasis
         val sJetzt = skala(huelle, hJetzt)
-        // Inhalt eines Kreises, den es nur im Nachbarzeitraum gibt, wird in dessen Zielgroesse aufgebaut
+        // Content of a circle that exists only in the neighboring period is built at its target size
         val sNachbarNach = nachbarn.huelleNach?.let { skala(it, hoeheFuer(it)) } ?: 1f
         val sNachbarVor = nachbarn.huelleVor?.let { skala(it, hoeheFuer(it)) } ?: 1f
         val platziert = messbare.mapIndexed { i, m ->
             val k = kinder[i]
             val u = k.u
-            // Der Inhalt ist in der Zielgroesse aufgebaut und wird nur skaliert und verschoben
+            // The content is built at the target size and is only scaled and moved
             val d = when {
                 u?.nach != null -> u.nach!!.r * sNach * 2
                 u?.von != null -> u.von!!.r * sVon * 2
@@ -642,16 +642,16 @@ private fun KreisInhalt(
 ) {
     val node = k.knoten
     val c = z.farben[k.id] ?: nachbarn.farben[k.id] ?: StatColors.forId(k.id)
-    // Betraege als Text: im gezeigten Zeitraum (vorher/nachher bei laufendem Wechsel) und in den Nachbarzeitraeumen
+    // Amounts as text: in the shown period (before/after during a running switch) and in the neighboring periods
     val tapNach = verdecktCompactEuro((k.u?.nach ?: k.u?.von ?: k.nach ?: k.vor!!).node.amount)
     val tapVon = k.u?.von?.let { verdecktCompactEuro(it.node.amount) } ?: tapNach
     val basisText = k.u?.nach?.let { verdecktCompactEuro(it.node.amount) }
     val vorText = k.vor?.let { verdecktCompactEuro(it.node.amount) }
     val nachText = k.nach?.let { verdecktCompactEuro(it.node.amount) }
-    // Wegfallende Kreise sind nicht mehr antippbar
+    // Dropped circles can no longer be tapped
     val tippen = k.u?.nach?.let { n -> Modifier.clickable { onTap(n.node) } } ?: Modifier
-    // Zahlen blenden ueber, sie zaehlen nicht hoch: bis zur Haelfte des Wegs der alte Betrag, danach der neue, dazwischen
-    // ausgeblendet. Gibt es den Kreis nur auf einer Seite, steht dort sein Betrag ohne Blende.
+    // Numbers cross-fade, they do not count up: up to halfway the old amount, after that the new one, faded out
+    // in between. If the circle exists on only one side, its amount is shown there without a fade.
     val zeigt by remember(k, z) {
         derivedStateOf {
             val s = versatz()
@@ -677,7 +677,7 @@ private fun KreisInhalt(
             verticalArrangement = Arrangement.Center,
         ) {
             val big = r.value >= 44
-            // Innenrand nach Groesse: Text bleibt innerhalb der Kreissehne und wird eher kleiner als abgeschnitten
+            // Inner margin by size: text stays within the circle's chord and is made smaller rather than cut off
             val rand = (r * 0.2f).coerceAtLeast(5.dp)
             if (r.value >= 26) {
                 SchrumpfText(
@@ -686,7 +686,7 @@ private fun KreisInhalt(
                     modifier = Modifier.padding(horizontal = rand).graphicsLayer { alpha = blende() },
                 )
             }
-            // Mittlere Kreise bekommen die Beschriftung kleiner, damit kein Kreis namenlos bleibt
+            // Medium circles get a smaller label so that no circle remains unnamed
             if (r.value >= 30) {
                 SchrumpfText(
                     label(node), color = aufFarbe(c),
@@ -701,7 +701,7 @@ private fun KreisInhalt(
 @Composable
 private fun CategoryRow(color: Color, title: String, amount: Double, share: Double, delta: Double?, count: Int, logo: String?, invert: Boolean = false, onClick: (() -> Unit)?) {
     val signal = LocalSignal.current
-    // Der Balken gleitet beim Zeitraumwechsel; Zahlen blenden ueber, sie zaehlen nicht hoch (seit 0.81)
+    // The bar glides on a period switch; numbers cross-fade, they do not count up (since 0.81)
     val anteilAnim by animateFloatAsState(share.toFloat(), tween(500), label = "anteil")
     val anteilZeigt = if (anteilAnim == share.toFloat()) share else anteilAnim.toDouble()
     val blende = tween<Float>(350)
@@ -716,7 +716,7 @@ private fun CategoryRow(color: Color, title: String, amount: Double, share: Doub
             Crossfade(verdecktEuro(amount) + (if (count > 0) "  " + S.bookingsCount(count) else ""), animationSpec = blende, label = "betrag") { text ->
                 PunktText(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            // Anteil an der Summe als Balken in der Farbe der Kategorie (wie die Blase darueber)
+            // Share of the total as a bar in the category's color (like the bubble above)
             LageBalken((anteilZeigt / 100.0).coerceIn(0.0, 1.0), color, Modifier.padding(top = 6.dp))
         }
         Column(horizontalAlignment = Alignment.End) {
@@ -725,7 +725,7 @@ private fun CategoryRow(color: Color, title: String, amount: Double, share: Doub
             }
             Crossfade(delta, animationSpec = blende, label = "delta") { d ->
                 if (d != null) {
-                    // Bei Ausgaben ist ein Anstieg schlecht (rot); Vervielfachungen werden gedeckelt angezeigt
+                    // For expenses a rise is bad (red); multiplications are shown capped
                     val tone = signal.forChange(if (invert) -d else d)
                     val text = if (abs(d) > 999) "> " + Fmt.pct(999.0, 0) else Fmt.pct(abs(d), 0)
                     Row(verticalAlignment = Alignment.CenterVertically) {

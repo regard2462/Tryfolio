@@ -8,10 +8,10 @@ import kotlinx.serialization.json.jsonArray
 import kotlin.math.abs
 import kotlin.math.pow
 
-// Unternehmensanleihen aus einer CSV (ISIN, Kupon, Faelligkeit, Kurs, Rating). Die Rendite bis zur Faelligkeit
-// rechnet dieselbe Barwertformel wie Anleihen.preis (Staatsanleihen der App), umgekehrt: Aus dem Kurs (sauberer Preis in Prozent
-// vom Nennwert) wird mit Stueckzinsen der volle Preis, den die Rendite mit act/act in der laufenden Periode ergibt.
-// Kupon und Kurs gelten in Prozent. Ohne Spalte Frequenz zahlt USD, GBP, CAD, AUD und JPY halbjaehrlich, jede andere Waehrung jaehrlich.
+// Corporate bonds from a CSV (ISIN, coupon, maturity, price, rating). The yield to maturity
+// is computed by the same present value formula as Anleihen.preis (government bonds of the app), inverted: the price (clean price in percent
+// of par) together with accrued interest gives the full price that the yield produces with act/act in the current period.
+// Coupon and price are in percent. Without a column Frequenz, USD, GBP, CAD, AUD and JPY pay semi-annually, every other currency annually.
 object ImportAnleihen {
     const val FORMAT = "anleihen"
 
@@ -21,23 +21,23 @@ object ImportAnleihen {
     )
 
     class Stand(
-        // Rendite bis Faelligkeit in Prozent
+        // Yield to maturity in percent
         val rendite: Double,
-        // Kupon durch Kurs in Prozent
+        // Coupon divided by price in percent
         val laufend: Double,
-        // aufgelaufene Zinsen in Prozent vom Nennwert
+        // accrued interest in percent of par
         val stueckzinsen: Double,
         val restTage: Int,
-        // modifizierte Duration in Jahren
+        // modified duration in years
         val duration: Double,
         val naechsterKupon: Long?,
-        // Konvexitaet in Jahren im Quadrat (0.88)
+        // Convexity in years squared (0.88)
         val konvexitaet: Double = 0.0,
     )
 
     private val HALBJAEHRLICH = setOf("USD", "GBP", "CAD", "AUD", "JPY")
 
-    // ------------------------------------------------------------ Rechnung
+    // ------------------------------------------------------------ Computation
 
     private fun tageImMonat(j: Int, m: Int): Int = when (m) {
         2 -> if (j % 4 == 0 && (j % 100 != 0 || j % 400 == 0)) 29 else 28
@@ -45,7 +45,7 @@ object ImportAnleihen {
         else -> 31
     }
 
-    // Tag um Monate verschoben, der Tag bleibt, am Monatsende der letzte Tag des Monats
+    // Day shifted by months, the day stays, at month end the last day of the month
     internal fun plusMonate(tag: Long, monate: Int): Long {
         val (j, m, d) = KursDatei.datumAusTagen(tag)
         val gesamt = j * 12 + (m - 1) + monate
@@ -56,19 +56,19 @@ object ImportAnleihen {
 
     private class Plan(val naechster: Long, val vorher: Long, val offen: Int)
 
-    // Kupontermine rueckwaerts von der Faelligkeit; null, wenn nach dem Stichtag nichts mehr zu zahlen ist
+    // Coupon dates backwards from maturity; null if nothing is left to pay after the reference date
     private fun plan(a: Anleihe, tag: Long): Plan? {
         if (a.faelligkeit <= tag) return null
         val schritt = 12 / a.frequenz.coerceIn(1, 12)
         var k = 0
         var termin = a.faelligkeit
         var davor = plusMonate(a.faelligkeit, -schritt)
-        // Zahl der Termine nach dem Stichtag
+        // Number of dates after the reference date
         while (davor > tag && k < 2000) { k++; termin = davor; davor = plusMonate(a.faelligkeit, -schritt * (k + 1)) }
         return Plan(termin, davor, k + 1)
     }
 
-    // Voller Preis (Kurs plus Stueckzinsen) und Stueckzinsen in Prozent bei einer Rendite in Prozent. Formel wie Anleihen.preis.
+    // Full price (price plus accrued interest) and accrued interest in percent for a yield in percent. Formula as in Anleihen.preis.
     fun preis(a: Anleihe, tag: Long, rendite: Double): Pair<Double, Double>? {
         val p = plan(a, tag) ?: return null
         val f = a.frequenz.coerceIn(1, 12)
@@ -83,7 +83,7 @@ object ImportAnleihen {
         return (pv - auf) to auf
     }
 
-    // Rendite bis Faelligkeit in Prozent aus dem Kurs; null bei abgelaufener Anleihe oder unloesbarem Kurs
+    // Yield to maturity in percent from the price; null for an expired bond or an unsolvable price
     fun rendite(a: Anleihe, tag: Long): Double? {
         if (plan(a, tag) == null || a.kurs <= 0.0) return null
         var lo = -0.5 * a.frequenz * 100.0
@@ -104,13 +104,13 @@ object ImportAnleihen {
         val p = plan(a, tag) ?: return null
         val (p0, auf) = preis(a, tag, y)!!
         val hoch = preis(a, tag, y + 0.01)!!.first
-        // Modifizierte Duration: relative Preisaenderung je 0,0001 Rendite (ein Basispunkt)
+        // Modified duration: relative price change per 0.0001 yield (one basis point)
         val dur = if (p0 > 0) -((hoch - p0) / p0) / 0.0001 else 0.0
         val konvex = Anleihen.konvexitaet({ r -> preis(a, tag, r)?.let { it.first + it.second } ?: 0.0 }, y)
         return Stand(y, if (a.kurs > 0) a.kupon / a.kurs * 100.0 else 0.0, auf, (a.faelligkeit - tag).toInt(), dur, p.naechster, konvex)
     }
 
-    // ------------------------------------------------------------ Lesen
+    // ------------------------------------------------------------ Reading
 
     class Vorschau(val zuordnung: ImportKern.Zuordnung, val tabelle: ImportKern.Tabelle)
 
@@ -119,7 +119,7 @@ object ImportAnleihen {
         return Vorschau(zu, t)
     }
 
-    // heute: Stichtag in Tagen seit 1970; abgelaufene Anleihen sind ein Fehler der Zeile
+    // heute: reference date in days since 1970; expired bonds are an error of the line
     fun lesen(v: Vorschau, heute: Long): ImportKern.Ergebnis<List<Anleihe>> {
         val z = v.zuordnung
         val dk = ImportKern.dezimalKomma(v.tabelle, z, listOf("kupon", "kurs"))
@@ -153,7 +153,7 @@ object ImportAnleihen {
         return ImportKern.Ergebnis(aus.values.toList(), fehler, zeilen.size)
     }
 
-    // ------------------------------------------------------------ Speicherform
+    // ------------------------------------------------------------ Storage form
 
     fun kodieren(l: List<Anleihe>): String = buildJsonArray {
         for (a in l) add(buildJsonArray {
@@ -171,7 +171,7 @@ object ImportAnleihen {
         }
     }.getOrDefault(emptyList())
 
-    // Alle gespeicherten Anleihen aller Importe, je ISIN die zuletzt gespeicherte Liste
+    // All stored bonds of all imports, per ISIN the most recently stored list
     fun alle(): List<Anleihe> {
         val m = LinkedHashMap<String, Anleihe>()
         for (e in app.tryfolio.market.EigeneImporte.eintraegeDer(app.tryfolio.market.EigeneImporte.Art.ANLEIHEN)) {
@@ -184,7 +184,7 @@ object ImportAnleihen {
 
     const val PRAEFIX = "EBOND:"
 
-    // ------------------------------------------------------------ Sitzung
+    // ------------------------------------------------------------ Session
 
     fun sitzung(dateiname: String, daten: ByteArray, heute: () -> Long = { Math.floorDiv(System.currentTimeMillis(), 86_400_000L) }): ImportFormate.Sitzung? {
         val t = ImportKern.tabelle(daten)

@@ -3,21 +3,21 @@ package app.tryfolio.market
 import java.io.InputStream
 import kotlin.math.abs
 
-// Umsatz nach Segment, Region und Grosskunde aus der XBRL-Instanz eines Jahresberichts (10-K, 20-F, 40-F). Die Instanz
-// wird als Strom gelesen: nur Kontexte mit bekannten Achsen und die Umsatz- und Konzentrationsangaben bleiben im Speicher.
-// Die Kontexte tragen Achsenglieder, die jede Firma selbst benennt; die Bezeichnung wird aus dem Gliednamen lesbar gemacht.
+// Revenue by segment, region and major customer from the XBRL instance of an annual report (10-K, 20-F, 40-F). The instance
+// is read as a stream: only contexts with known axes and the revenue and concentration items stay in memory.
+// The contexts carry axis members that each company names itself; the label is made readable from the member name.
 object Xbrl {
-    // Der Bericht ist groesser als erlaubt (gezaehlt werden die entpackten Bytes)
+    // The report is larger than allowed (the decompressed bytes are counted)
     class ZuGross : RuntimeException("Bericht zu gross")
 
-    // achsen: lokaler Achsenname zu Glied (mit Namensraum-Vorsatz); von leer bei Stichtagen
+    // achsen: local axis name to member (with namespace prefix); von empty for reference dates
     class Kontext(val achsen: Map<String, String>, val von: String, val bis: String)
 
     class Fakt(val name: String, val ctx: String, val wert: Double, val einheit: String = "")
 
     class Roh(val kontexte: Map<String, Kontext>, val fakten: List<Fakt>, val dei: Map<String, String>, val einheiten: Map<String, String> = emptyMap())
 
-    // Ergebnis des Lesens im Strom: Rohdaten oder Ueberschreitung der Grenze
+    // Result of reading as a stream: raw data or exceeding the limit
     sealed class Gelesen {
         class Ok(val roh: Roh) : Gelesen()
         object Gross : Gelesen()
@@ -40,13 +40,13 @@ object Xbrl {
         "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax",
         "SalesRevenueNet", "Revenue",
     )
-    // [0.83] Operativer Gewinn (Konzern ohne Achse, Segmente mit Segmentachse); die Namen stehen nach Rang
+    // [0.83] Operating profit (group without an axis, segments with segment axis); the names are ordered by rank
     private val GEWINN_NAMEN = listOf("OperatingIncomeLoss", "SegmentReportingInformationOperatingIncomeLoss", "ProfitLossFromOperatingActivities")
     private val GEWINN = GEWINN_NAMEN.toSet()
     private const val KONZENTRATION = "ConcentrationRiskPercentage"
     private val DEI = setOf("DocumentPeriodEndDate", "DocumentFiscalYearFocus", "DocumentType")
 
-    // ------------------------------------------------------------ Lesen im Strom
+    // ------------------------------------------------------------ Reading as a stream
 
     private class Quelle(private val ein: InputStream, private val max: Long) {
         private val puffer = ByteArray(65_536)
@@ -117,7 +117,7 @@ object Xbrl {
         var kVon = ""
         var kBis = ""
         var kStichtag = ""
-        // 0 nichts, 1 Achsenglied, 2 Beginn, 3 Ende, 4 Stichtag, 5 Fakt, 6 Angabe zum Dokument, 7 Masseinheit
+        // 0 nothing, 1 axis member, 2 start, 3 end, 4 reference date, 5 fact, 6 document information, 7 unit of measure
         var erfasse = 0
         var dimension = ""
         var faktName = ""
@@ -204,9 +204,9 @@ object Xbrl {
         return Roh(kontexte, fakten, dei, einheiten)
     }
 
-    // ------------------------------------------------------------ Auswerten
+    // ------------------------------------------------------------ Evaluating
 
-    // Tage seit 1970 aus JJJJ-MM-TT; -1 bei unlesbarer Angabe (ohne java.time)
+    // Days since 1970 from JJJJ-MM-TT; -1 for an unreadable value (without java.time)
     internal fun tage(iso: String): Long {
         val m = Regex("(\\d{4})-(\\d{2})-(\\d{2})").find(iso) ?: return -1
         val (y0, mo, d) = m.destructured.let { Triple(it.component1().toInt(), it.component2().toInt(), it.component3().toInt()) }
@@ -229,7 +229,7 @@ object Xbrl {
         "nine" -> "9"; "ten" -> "10"; else -> s.uppercase()
     }
 
-    // CamelCase in Woerter trennen: „ProductivityAndBusinessProcesses“ zu „Productivity And Business Processes“
+    // Split CamelCase into words: „ProductivityAndBusinessProcesses“ to „Productivity And Business Processes“
     internal fun woerter(s: String): String {
         val sb = StringBuilder()
         for (i in s.indices) {
@@ -248,7 +248,7 @@ object Xbrl {
 
     private fun kern(glied: String): String = lokal(glied).removeSuffix("Member")
 
-    // Art der Zeile: 0 Name, 1 Kunde (nr: A, 1 ...), 2 Kundengruppe (nr: Anzahl), 3 Land (l: Kuerzel), 4 Sitzland, 5 ausserhalb der USA
+    // Type of row: 0 name, 1 customer (nr: A, 1 ...), 2 customer group (nr: count), 3 country (l: code), 4 home country, 5 outside the USA
     private fun posten(glied: String, wert: Double, kunde: Boolean): SecBericht.Posten {
         val k = kern(glied)
         val klein = k.lowercase()
@@ -268,7 +268,7 @@ object Xbrl {
         return SecBericht.Posten(name, wert)
     }
 
-    // Glieder, die keine eigene Zeile sein sollen: Summen, Eliminierungen, Ueberleitungen, Zentrale ohne Umsatz
+    // Members that should not be a row of their own: totals, eliminations, reconciliations, headquarters without revenue
     private fun ausgeschlossen(glied: String, wert: Double): Boolean {
         val k = kern(glied).lowercase()
         if (wert <= 0.0) return true
@@ -296,8 +296,8 @@ object Xbrl {
         return false
     }
 
-    // Glieder einer Gruppe: Summen und Eliminierungen weg, Oberbegriffe (Glieder, die Summe anderer sind) weg, Summe zwischen
-    // 90 und 110 % des Gesamtumsatzes. Null, wenn das nicht aufgeht.
+    // Members of a group: totals and eliminations removed, umbrella terms (members that are the sum of others) removed, sum between
+    // 90 and 110 % of total revenue. Null if that does not work out.
     private fun bereinigen(roh: Map<String, Double>, gesamt: Double): List<Pair<String, Double>>? {
         var w = roh.filter { !ausgeschlossen(it.key, it.value) }.toList().sortedByDescending { it.second }
         if (w.isEmpty()) return null
@@ -310,7 +310,7 @@ object Xbrl {
         return if (s >= 0.9 * gesamt && s <= 1.1 * gesamt) w else null
     }
 
-    // Eine Gruppe: Posten, Status (0 vorhanden, 1 nicht eindeutig, 2 nicht gemeldet), dazu je Glied der absolute Wert
+    // One group: items, status (0 present, 1 not unambiguous, 2 not reported), plus the absolute value per member
     private class GruppeErgebnis(val posten: List<SecBericht.Posten>, val status: Int, val absolut: List<Pair<String, Double>>)
 
     private fun gruppe(einfach: Map<String, Double>, kreuz: Map<String, Double>, gesamt: Double): GruppeErgebnis {
@@ -324,14 +324,14 @@ object Xbrl {
         return GruppeErgebnis(emptyList(), 1, emptyList())
     }
 
-    // [0.83] Glieder der Zentrale, die keine eigene Zeile mit Marge bekommen: ihr Gewinn steht in "nicht zugeordnet"
+    // [0.83] Headquarters members that do not get a row of their own with margin: their profit is in "nicht zugeordnet"
     private fun zentrale(glied: String): Boolean {
         val k = kern(glied).lowercase()
         return k.contains("corporate") || k.contains("unallocated") || k.contains("nonsegment") || k.contains("reconcil") || k.contains("elimination")
     }
 
-    // [0.83] Gewinn je Segment: jedes Segment der Umsatzgruppe (ohne Zentrale) braucht einen Gewinn, sonst entfaellt die ganze
-    // Aufstellung (ein fehlendes Segment liesse seinen Gewinn als "nicht zugeordnet" erscheinen). Verlustsegmente bleiben.
+    // [0.83] Profit per segment: every segment of the revenue group (without headquarters) needs a profit, otherwise the whole
+    // breakdown is omitted (a missing segment would let its profit appear as "nicht zugeordnet"). Loss segments stay.
     private fun segmentGewinne(umsatz: GruppeErgebnis, gewinnJe: Map<String, Double>): List<SecBericht.SegGewinn> {
         if (umsatz.status != 0) return emptyList()
         val echte = umsatz.absolut.filter { !zentrale(it.first) }
@@ -369,8 +369,8 @@ object Xbrl {
         return anteile.entries.sortedByDescending { it.value }.map { posten(it.key, it.value, true) }
     }
 
-    // Auswertung der Rohdaten; null, wenn weder Stichtag noch Gesamtumsatz zu finden sind. Der Wert eines Postens ist bei
-    // Segmenten und Regionen der Anteil an der Summe der Gruppe, bei Grosskunden der Anteil am Umsatz.
+    // Evaluation of the raw data; null if neither reference date nor total revenue can be found. The value of an item is, for
+    // segments and regions, the share of the group's sum, for major customers the share of revenue.
     fun auswerten(roh: Roh): SecBericht.Auswertung? {
         val stichtag = roh.dei["DocumentPeriodEndDate"]?.let { Regex("\\d{4}-\\d{2}-\\d{2}").find(it)?.value }
             ?: roh.fakten.mapNotNull { f -> roh.kontexte[f.ctx]?.takeIf { f.name in UMSATZ && it.achsen.isEmpty() && it.von.isNotEmpty() && tage(it.bis) - tage(it.von) in 340..380 }?.bis }.maxOrNull()
@@ -382,8 +382,8 @@ object Xbrl {
         val gesamt = umsatz.filter { it.first.achsen.isEmpty() }.maxOfOrNull { it.second } ?: return null
         if (gesamt <= 0.0) return null
 
-        // Einachsig: genau eine Achse der Gruppe, daneben nur Glieder der operativen Segmente. Kreuz: Summe ueber die andere
-        // Achse (Segment mal Region), einschliesslich der Eliminierungen je Segment.
+        // Single-axis: exactly one axis of the group, alongside only members of the operating segments. Cross: sum over the other
+        // axis (segment times region), including the eliminations per segment.
         fun sammeln(achsen: Set<String>, andere: Set<String>): Pair<Map<String, Double>, Map<String, Double>> {
             val einfach = HashMap<String, Double>()
             val kreuz = HashMap<String, Double>()
@@ -406,7 +406,7 @@ object Xbrl {
         val regGruppe = gruppe(regEin, regKreuz, gesamt)
         val seg = segGruppe.posten; val segStatus = segGruppe.status
         val reg = regGruppe.posten; val regStatus = regGruppe.status
-        // [0.83] Operativer Gewinn: Konzern ohne Achse, Segmente einachsig wie beim Umsatz (nur Glieder der Segmentachse)
+        // [0.83] Operating profit: group without an axis, segments single-axis as for revenue (only members of the segment axis)
         val gewinnFakten = roh.fakten.filter { it.name in GEWINN }.mapNotNull { f ->
             val k = roh.kontexte[f.ctx] ?: return@mapNotNull null
             if (jahresZeitraum(k, stichtag)) Triple(f.name, k, f) else null

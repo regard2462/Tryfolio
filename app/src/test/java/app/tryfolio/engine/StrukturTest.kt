@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Eigentuemer und Rechte: Deckblatt, Hinweise, Schedule 13G und 13D, Absicht, Hauptversammlung, Verteilung, Rechte, Buendel
-// und Texte. Auszuege sind kurz und selbst formuliert.
+// Owners and rights: cover page, notes, Schedule 13G and 13D, intent, annual general meeting, distribution, rights, bundle
+// and texts. Excerpts are short and worded ourselves.
 class StrukturTest {
 
     private fun ctx(id: String, glied: String?) =
@@ -33,7 +33,7 @@ class StrukturTest {
         val g = StrukturRegeln.gattungen(d, emptySet())
         assertEquals(listOf("A", "B"), g.map { it.id })
         assertFalse(g[1].boerse)
-        // Mehrere Klassen: die Zahl der Stimmen bleibt offen
+        // Several classes: the number of votes remains open
         assertNull(g[0].stimmen)
         assertEquals(1200.0, g[1].aktien!!, 1e-9)
     }
@@ -45,15 +45,15 @@ class StrukturTest {
             "<ix:nonNumeric contextRef=\"c-1\" name=\"dei:TradingSymbol\">XYZ</ix:nonNumeric>" +
             "<ix:nonNumeric contextRef=\"c-2\" name=\"dei:Security12bTitle\">2.5% Senior Notes due 2030</ix:nonNumeric>" +
             "<ix:nonFraction contextRef=\"c-1\" name=\"dei:EntityCommonStockSharesOutstanding\" scale=\"0\">100,000,000</ix:nonFraction>"
-        // Ohne gelesenen Standardsatz bleibt die Zahl der Stimmen offen
+        // Without a standard sentence read, the number of votes remains open
         val ohne = StrukturRegeln.gattungen(StrukturRegeln.deckblatt(html), emptySet())
         assertEquals(1, ohne.size)
         assertNull(ohne[0].stimmen)
         assertEquals(1e8, ohne[0].aktien!!, 1e-9)
-        // Mit dem Satz "entitled to one vote" im Dokument gilt der Normalfall
+        // With the sentence "entitled to one vote" in the document the normal case applies
         val g = StrukturRegeln.gattungen(StrukturRegeln.deckblatt(html), setOf(Struktur.Flag.EINE_STIMME))
         assertEquals(1.0, g[0].stimmen!!, 1e-9)
-        // Mit Hinweis auf Mehrfachstimmrechte bleibt die Zahl offen
+        // With a note on multiple voting rights the number remains open
         val h = StrukturRegeln.gattungen(StrukturRegeln.deckblatt(html), setOf(Struktur.Flag.EINE_STIMME, Struktur.Flag.MEHRSTIMMEN))
         assertNull(h[0].stimmen)
     }
@@ -83,7 +83,7 @@ class StrukturTest {
         val g = StrukturRegeln.meldung13("<x><securitiesClassTitle>Common Stock</securitiesClassTitle><reportingPersonName>The Vanguard Group</reportingPersonName><classPercent>7.5</classPercent></x>")!!
         assertEquals("The Vanguard Group", g.name)
         assertEquals(7.5, g.prozent, 1e-9)
-        // Ausstieg: Anteil null
+        // Exit: stake zero
         assertNull(StrukturRegeln.meldung13("<x><reportingPersonName>A</reportingPersonName><classPercent>0</classPercent></x>"))
         val d = StrukturRegeln.meldung13(
             "<x><dateOfEvent>11/10/2026</dateOfEvent><reportingPersonName>Fonds X LP</reportingPersonName><percentOfClass>4.9</percentOfClass>" +
@@ -168,10 +168,10 @@ class StrukturTest {
         val vorrat = "The Reporting Persons may from time to time consider a merger, a sale of the Issuer, a spin-off, share repurchases, changes to the board of directors and nominating directors, " +
             "including, without limitation, strategic alternatives. The Reporting Persons reserve the right to take any or all of these actions."
         assertEquals(listOf(Struktur.Absicht.BETEILIGUNG), StrukturAktion.absicht(vorrat))
-        // Dieselben Stichwoerter in einer konkreten Handlung zaehlen
+        // The same keywords in a concrete action count
         assertEquals(listOf(Struktur.Absicht.BOARD), StrukturAktion.absicht("The Reporting Person has nominated three candidates for election to the Board of Directors."))
         assertTrue(Struktur.Absicht.STRATEGIE in StrukturAktion.absicht("The parties entered into a cooperation agreement on governance matters."))
-        // Konkreter Satz neben dem Vorratssatz: nur der konkrete zaehlt
+        // Concrete sentence next to the reservation sentence: only the concrete one counts
         val gemischt = StrukturAktion.absicht(vorrat + " On October 1 the Reporting Person delivered a letter urging a share repurchase.")
         assertEquals(listOf(Struktur.Absicht.RUECKKAUF), gemischt)
     }
@@ -194,10 +194,10 @@ class StrukturTest {
         assertEquals(27.4, h[0].stimmen!!, 1e-9)
         assertEquals(Struktur.Art.GRUPPE, h[2].art)
         assertEquals(60.0, h[2].stimmen!!, 1e-9)
-        // Kapital aus dem Anteil an der Klasse: 46,5 % von 20 % aller Aktien
+        // Capital from the stake in the class: 46.5 % of 20 % of all shares
         val v = StrukturRegeln.verteilung(gattungen)
         assertEquals(9.3, StrukturRegeln.halterAnteile(h[0], v).first!!, 1e-9)
-        // Ohne erkennbare Spalten bleibt es beim einfachen Leser
+        // Without recognizable columns it stays with the simple reader
         assertNull(StrukturRegeln.halterAusSpalten(listOf(IpoProspekt.SpaltenZeile("X", true, false, listOf("percent of shares" to 5.0))), gattungen, 0))
     }
 
@@ -207,7 +207,7 @@ class StrukturTest {
         val h = Struktur.Halter("Fonds", Struktur.Art.FONDS, klassen = mapOf("A" to 50.0, "B" to 10.0))
         val v = StrukturRegeln.verteilung(gattungen)
         assertEquals(42.0, StrukturRegeln.halterAnteile(h, v).first!!, 1e-9)
-        // Stimmen: 50 % von 800 plus 10 % von 2000 gegen 2800
+        // Votes: 50 % of 800 plus 10 % of 2000 versus 2800
         assertEquals((400.0 + 200.0) * 100.0 / 2800.0, StrukturRegeln.halterAnteile(h, v).second!!, 1e-9)
     }
 
@@ -266,7 +266,7 @@ class StrukturTest {
         assertEquals(StrukturRegeln.Board.NEIN_OHNE_STIMME, vz.board)
         assertTrue(vz.vorzugOhneStimme)
         assertEquals(0.0, vz.stimmenAnteil!!, 1e-9)
-        // Ohne Stimmen je Aktie: nicht geprueft
+        // Without votes per share: not checked
         val offen = Struktur.Ergebnis(gattungen = listOf(Struktur.Gattung("A", "Class A", symbole = listOf("AAA")), Struktur.Gattung("B", "Class B", aktien = 5.0)))
         val r = StrukturRegeln.rechte(offen, "AAA", "", null)!!
         assertNull(r.stimmenJeAktie)
@@ -287,7 +287,7 @@ class StrukturTest {
         assertTrue(r.ads)
         assertTrue(r.vie)
         assertEquals(1.0, r.stimmenJeAktie!!, 1e-9)
-        // 10 ADS sind 80 Aktien von 1000
+        // 10 ADS are 80 shares of 1000
         assertEquals(8.0, r.eigen!!.kapital!!, 1e-9)
         assertEquals(8.0, r.eigen!!.stimmen!!, 1e-9)
     }
@@ -302,7 +302,7 @@ class StrukturTest {
             halter = listOf(Struktur.Halter("Gründer", Struktur.Art.PERSON, gattung = "B", klasse = 100.0)),
         )
         val v = StrukturRegeln.verteilung(e.gattungen)
-        // B hat 2000 von 2800 Stimmen
+        // B has 2000 of 2800 votes
         val (k, s) = StrukturRegeln.halterAnteile(e.halter[0], v)
         assertEquals(20.0, k!!, 1e-9)
         assertEquals(71.43, s!!, 0.01)
@@ -353,7 +353,7 @@ class StrukturTest {
         assertFalse(StrukturRegeln.passt(g, "BBB", "", ""))
     }
 
-    // ------------------------------------------------------------ gepflegtes Buendel
+    // ------------------------------------------------------------ maintained bundle
 
     private fun buendel(): Struktur.Buendel {
         val datei = listOf("src/main/assets/struktur/sonderfaelle.json", "../app/src/main/assets/struktur/sonderfaelle.json").map { java.io.File(it) }.first { it.exists() }
@@ -372,14 +372,14 @@ class StrukturTest {
             val n = e.belege.size
             for (g in e.gattungen) assertTrue("${s.id} ${g.id}", g.beleg in -1 until n)
             for (h in e.halter) assertTrue("${s.id} ${h.name}", h.beleg in -1 until n && (h.name.isNotBlank() || h.art == Struktur.Art.GRUPPE || h.art == Struktur.Art.STREUBESITZ))
-            // Jeder Hinweistext in beiden Sprachen, ohne Gedankenstrich und Semikolon
+            // Every note text in both languages, without dash and semicolon
             val texte = e.notizen + e.gattungen.flatMap { it.notizen + listOfNotNull(it.dividende, it.board) } + e.halter.mapNotNull { it.notiz }
             for (t in texte) {
                 assertTrue(s.id, t.de.isNotBlank() && t.en.isNotBlank())
                 assertFalse(s.id + t.de, t.de.contains('—') || t.de.contains(';'))
                 assertFalse(s.id + t.en, t.en.contains('—') || t.en.contains(';'))
             }
-            // Die Gattung der Seite findet sich ueber das erste Kuerzel
+            // The page's share class is found via the first ticker
             assertNotNull(s.id, StrukturRegeln.rechte(e, s.symbole[0], s.isins.firstOrNull().orEmpty(), null))
         }
     }
@@ -404,7 +404,7 @@ class StrukturTest {
         assertEquals(5.84, b.first { it.id == "alphabet" }.eintrag.halter.first { it.name == "Larry Page" }.kapital!!, 1e-9)
         val pag = b.first { it.id == "porscheag" }.eintrag
         assertEquals(75.4, pag.halter.first { it.name == "Volkswagen AG" }.kapital!!, 1e-9)
-        // Kapital der Halter ergibt hoechstens 100
+        // Capital of the holders adds up to at most 100
         assertEquals(100.0, pag.halter.sumOf { it.kapital ?: 0.0 }, 0.05)
         assertTrue(pag.belege.any { (it.url ?: "").contains("porsche-am-kapitalmarkt") })
     }
@@ -449,7 +449,7 @@ class StrukturTest {
         assertEquals(StrukturRegeln.Board.NEIN_KONTROLLE, StrukturRegeln.rechte(e, "ANT", "", null)!!.board)
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test
     fun textePassenInBeideSprachen() {

@@ -5,16 +5,16 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 
-// [0.83] Tageschart (1T): ein gespeicherter oder frisch abgerufener Tag darf nicht als neuester Stand stehen, wenn ein neuerer
-// Handelstag schon begonnen haben kann (Montag Vormittag mit dem Freitag von gestern Nacht).
+// [0.83] Daily chart (1T): a stored or freshly fetched day must not stand as the latest state if a newer
+// trading day may already have begun (Monday morning with Friday's data from last night).
 object ChartTag {
-    // Handelszeit der Deutschen Plaetze beginnt vor dem Fenster von New York: etwas Vorlauf, damit der neue Tag nicht zu spaet gilt
+    // Trading hours of the German venues start before New York's window: a little lead so the new day does not count too late
     private const val VORLAUF_MS = 2 * 3_600_000L
     private const val RUND_UM_DIE_UHR_MS = 23 * 3_600_000L
 
-    // Kann nach dem Tag dieser Reihe schon ein neuer Handelstag begonnen haben? Ohne Handelsfenster der Reihe gilt der Tag der letzten
-    // Kerze. Am Wochenende beginnt bei Werten mit Handelspausen kein neuer Tag (Freitag bleibt der Stand), Werte rund um die Uhr
-    // (Krypto) beginnen jeden Tag neu. Feiertage sind nicht bekannt: dort gilt der Tag als moeglich, der Abruf bringt dann dieselben Kurse.
+    // May a new trading day already have begun after the day of this series? Without a trading window of the series the day of the last
+    // candle applies. At the weekend no new day begins for securities with trading breaks (Friday stays the state), round-the-clock
+    // securities (crypto) start anew every day. Holidays are unknown: there the day counts as possible, the fetch then brings the same prices.
     fun neuerTagMoeglich(serie: Series, jetzt: Long, zone: ZoneId): Boolean {
         val kerzen = serie.candles
         if (kerzen.isEmpty()) return false
@@ -29,7 +29,7 @@ object ChartTag {
         return jetzt >= naechsterStart - VORLAUF_MS
     }
 
-    // Laeuft das Handelsfenster der Reihe gerade (Vorboerse bis Nachboerse)? Dann laedt der Chart weiter nach.
+    // Is the series' trading window currently running (pre-market to after-hours)? Then the chart keeps reloading.
     fun fensterLaeuft(serie: Series, jetzt: Long): Boolean =
         serie.dayStart > 0L && serie.dayEnd > serie.dayStart && jetzt in serie.dayStart..serie.dayEnd
 }

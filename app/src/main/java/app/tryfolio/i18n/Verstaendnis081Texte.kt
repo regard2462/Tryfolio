@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Verständlichkeits-Korrekturen (0.81). Ein Schlüssel je Text, Platzhalter {0}, {1};
-// der Test vergleicht beide Sprachen.
+// Texts of the comprehensibility corrections (0.81). One key per text, placeholders {0}, {1};
+// the test compares both languages.
 internal object Verstaendnis081Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -12,13 +12,13 @@ internal object Verstaendnis081Texte {
         return t
     }
 
-    // In der gewaehlten Sprache
+    // In the chosen language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Block Einschätzungen im Überblick: je Quelle eine Zeile
+        // Block Einschätzungen im Überblick: one line per source
         "sb.titel" to "Einschätzungen",
         "sb.keine" to "Keine Anlageberatung",
         "sb.keineDaten" to "Keine Daten",
@@ -39,7 +39,7 @@ internal object Verstaendnis081Texte {
         "sb.waage" to "Waage",
         "sb.waage.hint" to "Positive gegen negative Punkte aus {0}",
         "sb.stufe" to "Einstufung: {0}",
-        // Was ein Wert bedeutet, sichtbar ohne Antippen
+        // What a value means, visible without tapping
         "v.lev" to "Zählt Punkte für Gewinn, Bewertung, Analysten und Kursverlauf. Erst ab der Kaufschwelle spricht das System für einen Kauf.",
         "v.lynch" to "Ordnet die Firma einem Typ zu, je Typ gelten andere Maßstäbe.",
         "v.pio" to "Prüft in bis zu neun Punkten, wie gesund die Bilanz gegenüber dem Vorjahr wirkt.",
@@ -47,7 +47,7 @@ internal object Verstaendnis081Texte {
         "v.alt" to "Vergleicht die Bilanz mit Pleite- und gesunden Firmen. Je höher der Wert, desto sicherer.",
         "v.ben.auf" to "Die Zahlen ähneln denen von Firmen mit geschönten Gewinnen.",
         "v.ben.un" to "Die Zahlen sehen nicht nach geschönten Gewinnen aus.",
-        // Derivate
+        // Derivatives
         "dv.amGeld" to "Nahe am Kurs",
         "dv.nachAbstand" to "Nach Abstand zum Kurs",
         "dv.delta" to "Delta: Anteil der Aktienbewegung, den der Schein mitmacht. Nahe 0 kaum wert, 1 tief im Geld. Lange Laufzeiten weit vom Kurs können ebenfalls 0,5 haben.",
@@ -57,7 +57,7 @@ internal object Verstaendnis081Texte {
         "dv.puts" to "Short",
         "dv.verfall" to "Verfall {0}",
         "dv.stueck" to "1 Stück entspricht {0} des Basiswerts. Der Preis gilt je Stück.",
-        // Orderfenster
+        // Order window
         "tk.menge" to "Menge: {0} Stück",
         "tk.mengeFehlt" to "Menge fehlt",
         "tk.ganze" to "Nur ganze Stück möglich",
@@ -65,21 +65,21 @@ internal object Verstaendnis081Texte {
         "tk.nurLimit" to "Börse geschlossen: oben Limit wählen",
         "tk.stoppFehlt" to "Stoppkurs fehlt",
         "tk.trailFehlt" to "Abstand fehlt, erlaubt sind bis 50 %",
-        // Aktienfinder
+        // Stock finder
         "af.von100" to "Punktzahl von 100",
-        // Copytrading: erste Seite
+        // Copytrading: first page
         "cp.was" to "Copytrading zeigt, was US-Abgeordnete, Senatoren, die Regierung und bekannte Investoren kaufen und verkaufen. Die Meldungen sind öffentlich und kommen mit Verzögerung.",
         "cp.hinweis" to "Die Berichte der Politiker dürfen nur privat genutzt werden. Mit „Bestätigen“ sagst du das zu. Die App fragt danach nicht mehr.",
-        // Globus, Lage, Ausblick
+        // Globe, situation, outlook
         "gl.wachstum" to "Wachstum des realen BIP gegenüber dem Vorjahr, Quelle IWF. Rot: Schrumpfung, grün: Wachstum.",
         "gl.ausblick" to "IWF-Prognose: Wachstum im Folgejahr minus Wachstum im gewählten Jahr, in Prozentpunkten. Grün: beschleunigt, rot: bremst.",
         "gl.inflation" to "Preisanstieg gegenüber dem Vorjahr, Quelle IWF. Je ockerer, desto höher.",
         "lg.kopf" to "Kennzahlen, die ihre Warnschwelle überschreiten, aus Konjunktur, Zinsen, Geopolitik, Rohstoffen, Klima und Technik.",
         "lg.zuLand" to "Zu {0}",
         "ag.ohne" to "Ohne Angabe, zu wenige Einträge: {0}",
-        // Handelskalender
+        // Trading calendar
         "kal.termine" to "Termine",
-        // Wer handelt den Wert: Quelle der Zahlen
+        // Who trades the security: source of the figures
         "wh.quelle" to "Quelle: {0}, 12 Monate",
     )
 

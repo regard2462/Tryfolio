@@ -4,9 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dauerregel: Rollen muss fluessig sein. Lange Listen sind einzelne Eintraege der LazyColumn mit festem key und contentType.
-// Fassung077RollenTest prueft das fuer die Wertpapierseite, dieser Test fuer die ganze Oberflaeche (items und itemsIndexed).
-// Bekannte Stellen stehen in der Basisliste, neue Stellen sind rot.
+// Standing rule: scrolling must be smooth. Long lists are individual items of the LazyColumn with a fixed key and contentType.
+// Fassung077RollenTest checks this for the security page, this test for the whole UI (items and itemsIndexed).
+// Known places are in the baseline list, new places are red.
 class DauerregelnListenTest {
 
     private val aufruf = Regex("""(?<![A-Za-z0-9_.])(?:items|itemsIndexed)\s*\(""")
@@ -24,7 +24,7 @@ class DauerregelnListenTest {
         return code.substring(offen)
     }
 
-    // Aufrufe von items oder itemsIndexed, deren Argumente das Wort enthalten muessen
+    // Calls of items or itemsIndexed whose arguments must contain the word
     private fun ohne(muster: Regex): List<Pair<String, Int>> =
         DauerregelnHilfe.uiDateien().flatMap { d ->
             val q = DauerregelnHilfe.quelle(d)

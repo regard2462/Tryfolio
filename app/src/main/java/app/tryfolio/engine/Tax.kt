@@ -5,27 +5,27 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-// Abgeltungsteuer: 25 % Kapitalertragsteuer plus 5,5 % Soli darauf, zusammen 26,375 %. Vorher werden die
-// Verlusttoepfe und der Freistellungsauftrag (1.000 EUR im Jahr, zusammen veranlagte Ehepaare 2.000 EUR) angerechnet.
-// Verluste aus Aktienverkaeufen mindern nur Aktiengewinne, alle anderen Verluste alle Ertraege
-// einschliesslich Zinsen und Dividenden. Ein Verlust wird zuerst mit den Ertraegen des laufenden Jahres verrechnet,
-// die schon gezahlte Steuer kommt zurueck (§ 43a Abs. 3 EStG). Kirchensteuer wird nicht nachgebildet.
-// Fuer jedes andere Wohnsitzland rechnet Steuerland (steuerlaender.json); apply, forYear und yearOf waehlen nach dem Land des Nutzers.
+// Flat withholding tax: 25 % capital gains tax plus 5.5 % solidarity surcharge on it, together 26.375 %. Before that the
+// loss pots and the tax allowance (Freistellungsauftrag) (1,000 EUR per year, jointly assessed married couples 2,000 EUR) are applied.
+// Losses from stock sales only reduce stock gains, all other losses reduce all income
+// including interest and dividends. A loss is first offset against the income of the current year,
+// the tax already paid is refunded (§ 43a Abs. 3 EStG). Church tax is not modelled.
+// For every other country of residence Steuerland calculates (steuerlaender.json); apply, forYear and yearOf choose by the user's country.
 object Tax {
 
-    // Werte des laufenden Jahres aus den Steuerwerten (steuerwerte.json), fuer Jahre ohne Eintrag die des juengsten davor.
+    // Values of the current year from the tax values (steuerwerte.json), for years without an entry those of the latest one before.
     val RATE: Double get() = Steuerwerte.jetzt().satz
     val MAX_ALLOWANCE: Double get() = Steuerwerte.jetzt().pauschbetrag
     val MAX_ALLOWANCE_JOINT: Double get() = Steuerwerte.jetzt().pauschbetragPaar
 
-    // Entscheidet ueber den Verlusttopf. ERTRAG sind Dividenden und Zinsen: in Deutschland wie GENERAL, in anderen Laendern
-    // mit eigenem Satz und Freibetrag.
+    // Decides the loss pot. ERTRAG is dividends and interest: in Germany like GENERAL, in other countries
+    // with their own rate and allowance.
     enum class Kind { STOCK, GENERAL, ERTRAG }
 
-    // tax ist bei einer Erstattung negativ.
+    // tax is negative for a refund.
     data class Result(val state: TaxState, val tax: Double, val net: Double)
 
-    // Zum Jahreswechsel werden Freibetrag und Summen genullt, die Verlusttoepfe bleiben.
+    // At the turn of the year allowance and totals are reset, the loss pots remain.
     fun forYear(state: TaxState, now: Long, regel: Steuerland.Regel = Steuerland.aktiv()): TaxState {
         val year = Steuerland.jahrVon(now, regel)
         if (year <= state.year) return state
@@ -37,9 +37,9 @@ object Tax {
         )
     }
 
-    // Verbucht einen Kapitalertrag (positiv) oder Verlust (negativ) und liefert den Steuerabzug.
-    // allowance ist der eingerichtete Freistellungsauftrag in EUR (0 = keiner). Fuer andere Laender als Deutschland gilt der
-    // Freibetrag des Landes; anteil gewichtet einen Gewinn nach Haltedauer (nur dort).
+    // Books a capital income (positive) or loss (negative) and returns the tax deduction.
+    // allowance is the set-up tax allowance in EUR (0 = none). For countries other than Germany the
+    // allowance of the country applies; anteil weights a gain by holding period (only there).
     fun apply(
         state: TaxState, amount: Double, kind: Kind, allowance: Double, now: Long,
         regel: Steuerland.Regel = Steuerland.aktiv(), anteil: Double = 1.0,
@@ -50,7 +50,7 @@ object Tax {
         if (amount < 0) return verlust(s, -amount, kind)
 
         var taxable = amount
-        // Aktiengewinne duerfen beide Toepfe nutzen, sonstige Ertraege nur den allgemeinen.
+        // Stock gains may use both pots, other income only the general one.
         if (kind == Kind.STOCK && s.lossPotStocks > 0) {
             val use = min(s.lossPotStocks, taxable)
             s = s.copy(lossPotStocks = s.lossPotStocks - use)
@@ -80,9 +80,9 @@ object Tax {
         return Result(s, tax, amount - tax)
     }
 
-    // Ein Verlust mindert zuerst die versteuerten Ertraege des Jahres (Steuer zurueck), dann den genutzten
-    // Freibetrag, der Rest geht in den Topf. Aktienverluste nur gegen Aktiengewinne, sonstige Verluste zuerst
-    // gegen sonstige Ertraege, dann gegen Aktiengewinne.
+    // A loss first reduces the taxed income of the year (tax back), then the used
+    // allowance, the rest goes into the pot. Stock losses only against stock gains, other losses first
+    // against other income, then against stock gains.
     private fun verlust(start: TaxState, loss: Double, kind: Kind): Result {
         var s = start
         val werte = Steuerwerte.fuer(start.year)
@@ -113,14 +113,14 @@ object Tax {
         return Result(s, -erstattung, -loss + erstattung)
     }
 
-    // Kapitalertragsteuer und Soli je fuer sich auf volle Cent abgerundet (§ 4 SolZG).
+    // Capital gains tax and solidarity surcharge each rounded down separately to full cents (§ 4 SolZG).
     fun steuer(base: Double, werte: Steuerwerte.Jahr = Steuerwerte.jetzt()): Double {
         if (!base.isFinite() || base <= 0.0) return 0.0
         val kest = abrunden(base * werte.abgeltung / 100.0)
         return kest + abrunden(kest * werte.soli / 100.0)
     }
 
-    // Steuerjahr nach dem Land des Nutzers (meist das Kalenderjahr)
+    // Tax year according to the user's country (usually the calendar year)
     fun yearOf(ts: Long): Int = Steuerland.jahrVon(ts)
 
     private fun abrunden(v: Double): Double = floor(v * 100.0 + 1e-7) / 100.0

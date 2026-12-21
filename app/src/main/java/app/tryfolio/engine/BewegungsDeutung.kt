@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Deutung einer Tagesbewegung im Rueckblick (0.88): wie ungewoehnlich sie ist (Vielfaches der ueblichen Tagesschwankung) und
-// welcher Art die Nachricht ist, die sie vermutlich erklaert. Beides ist Rechnung aus vorhandenen Daten, keine Vorhersage.
+// Interpretation of a daily movement in the review (0.88): how unusual it is (multiple of the usual daily volatility) and
+// what kind of news presumably explains it. Both are calculations from existing data, not a prediction.
 object BewegungsDeutung {
     const val FENSTER = 60
     const val MIN_HISTORIE = 20
 
-    // Ab diesem Vielfachen steht die Angabe im Rueckblick (darunter ist die Bewegung fuer den Wert gewoehnlich).
+    // From this multiple on, the statement appears in the review (below it the movement is ordinary for the security).
     const val ANZEIGE_AB = 1.5
 
-    // Tagesveraenderungen als Anteil (0,01 = 1 %) aus Schlusskursen in zeitlicher Reihenfolge; Luecken und Nullen fallen heraus.
+    // Daily changes as a share (0.01 = 1 %) from closing prices in chronological order; gaps and zeros are dropped.
     fun veraenderungen(schluesse: List<Double>): List<Double> =
         (1 until schluesse.size).mapNotNull { i ->
             val a = schluesse[i - 1]
@@ -20,9 +20,9 @@ object BewegungsDeutung {
             if (a > 0.0 && b > 0.0 && a.isFinite() && b.isFinite()) b / a - 1.0 else null
         }
 
-    // Vielfaches der ueblichen Tagesschwankung: |Bewegung| geteilt durch die Standardabweichung der letzten FENSTER Tagesveraenderungen
-    // davor. Ohne MIN_HISTORIE Werte oder ohne Schwankung kein Ergebnis, damit nie eine Zahl aus zu wenig Daten steht.
-    // prozent: Bewegung des Tages in Prozent; davor: Tagesveraenderungen vor dem Tag, aelteste zuerst.
+    // Multiple of the usual daily volatility: |movement| divided by the standard deviation of the last FENSTER daily changes
+    // before it. Without MIN_HISTORIE values or without volatility no result, so that there is never a number from too little data.
+    // prozent: movement of the day in percent; davor: daily changes before the day, oldest first.
     fun sigma(prozent: Double, davor: List<Double>): Double? {
         val fenster = davor.takeLast(FENSTER)
         if (fenster.size < MIN_HISTORIE || !prozent.isFinite()) return null
@@ -32,7 +32,7 @@ object BewegungsDeutung {
         return abs(prozent / 100.0) / streuung
     }
 
-    // Art der erklaerenden Nachricht
+    // Kind of the explaining news
     enum class Art { ANALYST, AUSBLICK, ZAHLEN, UEBERNAHME, REGULIERUNG, KAPITAL, PRODUKT, AUFTRAG }
 
     private val I = RegexOption.IGNORE_CASE
@@ -42,8 +42,8 @@ object BewegungsDeutung {
     private val PRODUKT = Regex("\\b(launch(es|ed)?|unveils?|introduces?|rolls? out|announces new|debuts?)\\b|\\bnew (model|chip|product|device)\\b|präsentiert|stellt .{0,25}vor\\b|startet|vorgestellt|markteinführung", I)
     private val AUFTRAG = Regex("\\b(contracts?|orders?|partnerships?|partners? with|awarded|wins?|signs?)\\b.{0,40}|auftrag|partnerschaft|kooperation|rahmenvertrag", I)
 
-    // Art aus dem Titel: zuerst Analystenurteile und Ausblick (sie enthalten oft Wortlaut von Zahlen), dann die Themen der
-    // Nachrichtenseite (Zahlen, Uebernahme, Regulierung, Finanzierung), zuletzt Produkt und Auftrag. Ohne klare Art null.
+    // Kind from the title: first analyst ratings and outlook (they often contain wording of results), then the topics of the
+    // news page (results, acquisition, regulation, financing), last product and contract. Without a clear kind null.
     fun art(titel: String): Art? {
         if (ANALYST.containsMatchIn(titel)) return Art.ANALYST
         if (AUSBLICK.containsMatchIn(titel)) return Art.AUSBLICK

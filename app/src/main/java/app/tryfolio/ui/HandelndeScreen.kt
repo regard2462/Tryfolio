@@ -34,8 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Wer einen Wert handelt: Abgeordnete, Senatoren, Regierungsmitglieder und Investoren, und ob sie eher kaufen
-// oder verkaufen. Die Wertpapierseite nutzt HandelndeAbschnitt, im Hintergrund und im Blatt hinter der Kongress-Zeile.
+// Who trades a security: representatives, senators, government members and investors, and whether they tend to buy
+// or sell. The security page uses HandelndeAbschnitt, in the background and in the sheet behind the Congress line.
 
 internal object HandelndeLader {
 
@@ -43,7 +43,7 @@ internal object HandelndeLader {
         val bild: Handelnde.Bild get() = Handelnde.bild(eintraege)
     }
 
-    // Senat und Regierung aendern sich nur mit einer neuen Fassung der App, daher einmal aufbereitet.
+    // Senate and government only change with a new version of the app, therefore prepared once.
     @Volatile private var fest: Pair<Any?, List<Handelnde.Person>>? = null
 
     private fun festePersonen(state: AppState): List<Handelnde.Person> {
@@ -62,19 +62,19 @@ internal object HandelndeLader {
         return l
     }
 
-    // Kuerzel aus den Meldungen, die zu symbol gehoeren: der Wert selbst und seine anderen Notierungen.
+    // Tickers from the filings that belong to symbol: the security itself and its other listings.
     fun passt(symbol: String): (String) -> Boolean {
         val symbole = setOf(symbol) + Gleichwerte.familien.value[symbol].orEmpty()
         return { k -> CopyRouten.symbol(k) in symbole }
     }
 
-    // Vom Repraesentantenhaus zaehlen die schon gelesenen Meldungen der letzten zwoelf Monate (auf dem Geraet
-    // gemerkt); hausOffen sind die noch ungelesenen.
+    // For the House of Representatives the already read filings of the last twelve months count (remembered on the
+    // device); hausOffen are the still unread ones.
     suspend fun laden(state: AppState, symbol: String): Ergebnis = withContext(Dispatchers.Default) {
         val passt = passt(symbol)
         val jetzt = System.currentTimeMillis()
         val personen = ArrayList(festePersonen(state))
-        // Weitere Regierungsmitglieder (seit 5.91): nur schon gelesene Meldungen vom Geraet, ohne Abruf
+        // Further government members (since 5.91): only already read filings from the device, without fetch
         (state.ogeRegierung.value ?: runCatching { state.ogeLaden(netz = false) }.getOrNull())?.personen?.forEach { p ->
             val g = app.tryfolio.market.RegierungOge.geschaefte(p)
             if (g.isNotEmpty()) personen += Handelnde.Person(Handelnde.Gruppe.REGIERUNG, ogeRoute(p.id), p.name, g, kennung = "o:${p.id}")
@@ -92,7 +92,7 @@ internal object HandelndeLader {
             }
         }
         val handel = Handelnde.geschaefte(personen, passt, jetzt)
-        // Bestand nur, wenn dieselbe Person den Wert nicht ohnehin in den zwoelf Monaten gehandelt hat
+        // Holdings only if the same person has not traded the security in the twelve months anyway
         val bestaende = state.regierung?.personen.orEmpty().filter { it.bestand != null }
             .mapNotNull { p -> Handelnde.bestand(Handelnde.Gruppe.REGIERUNG, CopyRouten.regierung(p.id), p.name, p.bestand, passt, kennung = "r:${p.id}") }
             .filter { b -> handel.none { it.kennung == b.kennung } }
@@ -102,28 +102,28 @@ internal object HandelndeLader {
     }
 }
 
-/// Wer den Wert handelt, auf der Wertpapierseite: zugeklappt die Tendenz mit der Zahl der Kaeufer und Verkaeufer, aufgeklappt
-// jede Person mit ihren Geschaeften. Ein Tipp auf eine Person oeffnet ihre Seite. Die Karte laedt und rechnet, die
-// Zeilen kommen als Eintraege der Seite (handelndeAbschnitt).
+/// Who trades the security, on the security page: collapsed the tendency with the number of buyers and sellers, expanded
+// each person with their transactions. A tap on a person opens their page. The card loads and computes, the
+// lines come as items of the page (handelndeAbschnitt).
 @Composable
-// usWert: Nur bei US-Werten koennen ungelesene Meldungen des Repraesentantenhauses noch Geschaefte enthalten.
-// imBlatt: Der Abschnitt steht im Blatt „Wer handelt den Wert“ unter der 90-Tage-Zahl; die Ueberschrift nennt dann den Zeitraum.
+// usWert: only for US securities can unread filings of the House of Representatives still contain transactions.
+// imBlatt: the section is in the sheet „Wer handelt den Wert“ (Who trades the security) below the 90-day number; the heading then names the period.
 internal fun HandelndeAbschnitt(state: AppState, symbol: String, oeffnen: (String) -> Unit, usWert: Boolean = true, merker: SeitenMerker? = null, imBlatt: Boolean = false) {
     var e by gemerkt<HandelndeLader.Ergebnis?>(merker, "handelnde/$symbol/e") { null }
     var neu by remember { mutableIntStateOf(0) }
     var liest by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    // Einmal je Seite, auch ohne Ergebnis; neue Meldungen (neu > 0) rechnen wieder
+    // Once per page, even without a result; new filings (neu > 0) recompute
     var geladen by gemerkt<Boolean>(merker, "handelnde/$symbol/geladen") { false }
     val scope = rememberCoroutineScope()
     LaunchedEffect(symbol, neu) {
-        // Schon geladen (Merker der Seite): erst nach dem Lesen neuer Meldungen wieder rechnen
+        // Already loaded (page memo): recompute only after reading new filings
         if (neu == 0 && geladen) return@LaunchedEffect
         e = runCatching { HandelndeLader.laden(state, symbol) }.getOrNull() ?: e
         geladen = true
     }
     val r = e
     val modell = remember(r, usWert, imBlatt) {
-        // Waehrend des Ladens nichts; ohne bekannte Geschaefte nur, wenn ungelesene Meldungen noch welche bringen koennen
+        // Nothing while loading; without known transactions only if unread filings can still bring some
         if (r == null || (r.eintraege.isEmpty() && (r.hausOffen.isEmpty() || !usWert))) null
         else handelndeModell(state, r, oeffnen, scope, { liest }, { liest = it }, { neu++ }, imBlatt)
     }
@@ -144,7 +144,7 @@ private fun handelndeModell(
     neuRechnen: () -> Unit,
     imBlatt: Boolean = false,
 ): ListenModell {
-    // Minister, Fed-Gouverneure und Spitzenbeamte mit Geschaeften in diesem Wert (seit 5.91)
+    // Cabinet secretaries, Fed governors and top officials with transactions in this security (since 5.91)
     val oge = r.eintraege.count { it.kennung.startsWith("o:") }
     val sortiert = r.eintraege.sortedWith(compareBy<Handelnde.Eintrag> { it.gruppe.ordinal }.thenByDescending { it.letzte }.thenByDescending { it.anteil })
     val zeilen = ArrayList<ZeilenDaten>()
@@ -163,7 +163,7 @@ private fun handelndeModell(
                 },
             )
         }
-        // Trennlinie zwischen zwei Personen derselben Gruppe
+        // Divider between two persons of the same group
         if (i > 0 && sortiert[i - 1].gruppe == x.gruppe) zeilen.add(ZeilenDaten("t$i-${x.kennung}") { Trennlinie() })
         zeilen.add(
             ZeilenDaten("p$i-${x.kennung}") {
@@ -191,7 +191,7 @@ private fun handelndeModell(
                 KernTeil(S.kernVerkaufen(b.verkaeufer), if (b.verkaeufer > 0) -1.0 else 0.0),
                 KernTeil(S.kernHalten(b.halten + b.gemischt)),
             ),
-            // Tendenz und Quelle: die Gruppen, aus denen die Zahlen stammen (Kongress, Senat, Regierung, Investoren)
+            // Tendency and source: the groups the numbers come from (Congress, Senate, government, investors)
             KernTeil(
                 listOfNotNull(tendenz?.first, Verstaendnis081Texte.t("wh.quelle", r.eintraege.map { it.gruppe }.distinct().sortedBy { it.ordinal }.joinToString(", ") { gruppenName(it) })).joinToString(PUNKT),
                 tendenz?.second ?: 0.0,
@@ -202,7 +202,7 @@ private fun handelndeModell(
         kopf = if (leer) { { Column { if (!imBlatt) SectionHeader(S.copyWhoTitle); CopyHinweis(S.copyWhoNone) } } } else null,
         nachspann = if (r.hausOffen.isEmpty()) null else {
             {
-                // Noch ungelesene Meldungen des Repraesentantenhauses: auf Tipp lesen, wie auf der eigenen Seite
+                // Still unread filings of the House of Representatives: read on tap, as on the own page
                 Column {
                     CopyHinweis(S.copyWhoHouseOpen(r.hausOffen.size, r.hausGesamt))
                     val l = liest()
@@ -267,10 +267,10 @@ private fun HandelndeEintrag(state: AppState, x: Handelnde.Eintrag, onClick: () 
             Handelnde.Richtung.GEMISCHT -> S.copyWhoMixed to MaterialTheme.colorScheme.onSurfaceVariant
             Handelnde.Richtung.HALTEN -> S.copyWhoHolds to MaterialTheme.colorScheme.onSurfaceVariant
         }
-        // Tendenz-Kurzlabel rechts bleibt einzeilig
+        // Short tendency label on the right stays on one line
         Text(t, style = MaterialTheme.typography.labelMedium, color = farbe, maxLines = 1, softWrap = false)
     }
-    // Jedes Geschaeft mit Datum und Spanne, bei Investoren die Stueck im Quartal
+    // Each transaction with date and range, for investors the shares in the quarter
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     if (x.gruppe == Handelnde.Gruppe.INVESTOR && x.wandel != null) {
         val stichtag = Fmt.date(Politik.tag(x.stichtag))
@@ -286,19 +286,19 @@ private fun HandelndeEintrag(state: AppState, x: Handelnde.Eintrag, onClick: () 
     if (x.geschaefte.isNotEmpty()) {
         var alle by remember(x.schluessel) { mutableStateOf(false) }
         val gezeigt = if (alle) x.geschaefte else x.geschaefte.take(GESCHAEFTE_KURZ)
-        // Datumsspalte so breit wie das breiteste Datum in dieser Schrift, damit es bei grosser Systemschrift
-        // nicht in die Spalte daneben ragt
+        // Date column as wide as the widest date in this font, so that with large system font it does not
+        // stick into the column next to it
         val datumStil = MaterialTheme.typography.bodySmall
         val messer = androidx.compose.ui.text.rememberTextMeasurer()
         val dichte = androidx.compose.ui.platform.LocalDensity.current
         val datumBreite = remember(datumStil, dichte) {
-            // Breitestes Datum eines Jahres (im Englischen haben die Monate verschiedene Laengen)
+            // Widest date of a year (in English the months have different lengths)
             val breitestes = (0 until 12).maxOf { m -> messer.measure(Fmt.date(1_798_243_200_000L + m * 2_629_800_000L), datumStil).size.width }
             with(dichte) { breitestes.toDp() } + 10.dp
         }
         Column(Modifier.fillMaxWidth().padding(start = 52.dp, top = 6.dp)) {
             gezeigt.forEach { g ->
-                // Eine Zeile je Geschaeft: Datum, Art, Spanne; bei Optionen darunter welche
+                // One line per transaction: date, type, range; for options which one below it
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(Fmt.date(g.datum), style = datumStil, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.width(datumBreite))
                     VollText(
@@ -308,7 +308,7 @@ private fun HandelndeEintrag(state: AppState, x: Handelnde.Eintrag, onClick: () 
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
-                    // Spanne ist ein Betrag, er bleibt in einer Zeile
+                    // The range is one amount, it stays on one line
                     Text(spanne(g.von, g.bis), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
                 }
                 optionText(g)?.let { o ->
@@ -328,7 +328,7 @@ private fun HandelndeEintrag(state: AppState, x: Handelnde.Eintrag, onClick: () 
     }
 }
 
-// So viele Geschaefte stehen unter einer Person, bevor „Alle zeigen“ kommt.
+// This many transactions are under a person before „Alle zeigen“ (Show all) comes.
 private const val GESCHAEFTE_KURZ = 5
 
 private fun wandelText(w: Investoren.Wandel?): String? = when (w) {

@@ -48,12 +48,12 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
-// Rangliste der Musterdepots (0.78) oben auf dem Reiter Strategien: eingeklappt eine Zeile, aufgeklappt je Muster
-// der Name in eigener Zeile und darunter Rendite, Schwankung, groesster Rueckgang und Sharpe Ratio des gewaehlten
-// Zeitraums. Ein Tipp auf eine Spalte sortiert, ein zweiter kehrt die Reihenfolge um. Die Kurse laden erst beim
-// Aufklappen (Tagesschlusskurse in Euro wie auf der Seite eines Musterdepots).
+// Ranking of the paper portfolios (0.78) at the top of the Strategies tab: collapsed one row, expanded per model
+// the name on its own line and below it return, volatility, largest drawdown and Sharpe Ratio of the selected
+// period. A tap on a column sorts, a second one reverses the order. The prices only load on
+// expanding (daily closing prices in euros as on the page of a paper portfolio).
 
-// Wahl bleibt bis zum Programmende.
+// The choice persists until the program ends.
 private object RanglisteZustand {
     var offen by mutableStateOf(false)
     var jahre by mutableIntStateOf(5)
@@ -87,14 +87,14 @@ internal fun StrategienRangliste(state: AppState, oeffnen: (String) -> Unit) {
     }
     val alle = listen
     if (alle == null) { CopyLade(); return }
-    // Nur Zeitraeume, die mindestens ein Muster deckt
+    // Only periods covered by at least one model
     val zeiten = Strategien.RANG_JAHRE.filter { j -> alle[j].orEmpty().any { it.rendite != null } }
     if (zeiten.isEmpty()) { EmptyHint(S.copyNoHistory); return }
     val jahre = if (z.jahre in zeiten) z.jahre else zeiten.last()
     ToolZeit(S.widgetZeitraum, zeiten.map { S.toolYearsKurz(it) to it }, jahre) { z.jahre = it }
     val liste = remember(alle, jahre, z.spalte, z.besteZuerst) { Strategien.sortiert(alle[jahre].orEmpty(), z.spalte, z.besteZuerst) }
 
-    // Spaltenkoepfe: die Sortierspalte kraeftig mit Pfeil
+    // Column headers: the sort column bold with an arrow
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Strategien.Spalte.entries.forEach { s ->
             val aktiv = s == z.spalte
@@ -113,13 +113,13 @@ internal fun StrategienRangliste(state: AppState, oeffnen: (String) -> Unit) {
                 Text(
                     name, style = MaterialTheme.typography.labelMedium, fontWeight = if (aktiv) FontWeight.SemiBold else null,
                     color = if (aktiv) MaterialTheme.colorScheme.onSurface else grau,
-                    // Kopfnamen brechen an Wortgrenzen um und werden nie abgeschnitten (Runde 9a, 2524)
+                    // Header names wrap at word boundaries and are never cut off (round 9a, 2524)
                     textAlign = androidx.compose.ui.text.style.TextAlign.End,
                 )
             }
         }
     }
-    // Balken der Rendite auf gemeinsamer Skala, damit der Abstand der Muster auf einen Blick zu sehen ist
+    // Return bars on a shared scale so that the distance between the models is visible at a glance
     val skala = liste.maxOfOrNull { abs(it.rendite ?: 0.0) }?.takeIf { it > 0.0 } ?: 1.0
     liste.forEachIndexed { i, rang ->
         val s = Strategien.finde(rang.id) ?: return@forEachIndexed
@@ -144,7 +144,7 @@ internal fun StrategienRangliste(state: AppState, oeffnen: (String) -> Unit) {
     Trennlinie()
 }
 
-// Ein Wert der Rangliste: rechtsbuendig in seiner Spalte, einzeilig.
+// One value of the ranking: right-aligned in its column, single line.
 @Composable
 private fun RowScope.RangWert(text: String, farbe: Color) {
     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
@@ -152,7 +152,7 @@ private fun RowScope.RangWert(text: String, farbe: Color) {
     }
 }
 
-// Schmaler Balken unter dem Namen: Laenge nach Rendite, Farbe nach Vorzeichen.
+// Narrow bar below the name: length by return, color by sign.
 @Composable
 private fun RenditeBalken(anteil: Double, farbe: Color) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh

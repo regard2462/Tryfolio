@@ -36,25 +36,25 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import kotlin.math.abs
 
-// Haelt die Live-Kurse. Alle Preise werden auf EUR umgerechnet, damit Depot und Orders in einer
-// Waehrung rechnen; der Originalkurs bleibt in Quote.nativePrice.
-// Xetra-Werte (.DE) kommen wenn moeglich von Frankfurt (.F), das von 8 bis 22 Uhr handelt, Xetra nur bis 17:30.
-// Findet sich keine Frankfurter Notierung, wird nach einer halben Stunde erneut geprueft.
-// Auslaendische Aktien bekommen eine deutsche Zweitnotiz: ausserhalb der Handelszeit ihres Heimatplatzes gilt
-// deren juengerer Kurs, und der Tageschart ergaenzt die Zeit davor und danach. Die Zuordnung steht in zweitDatei.
+// Holds the live prices. All prices are converted to EUR so that portfolio and orders calculate in one
+// currency; the original price stays in Quote.nativePrice.
+// Xetra stocks (.DE) come from Frankfurt (.F) where possible, which trades from 8 to 22 o'clock, Xetra only until 17:30.
+// If no Frankfurt listing is found, it is checked again after half an hour.
+// Foreign stocks get a German secondary listing: outside the trading hours of their home venue its
+// newer price applies, and the day chart supplements the time before and after. The mapping is in zweitDatei.
 class MarketRepository(
     private val api: MarketApi,
     private val scope: CoroutineScope,
     private val zweitDatei: File? = null,
-    // Ordner fuer den gespeicherten Stand (Kerzen, Kurse, Stammdaten); null = nur Arbeitsspeicher
+    // Folder for the saved state (candles, prices, master data); null = memory only
     standOrdner: File? = null,
 ) {
 
     private val _quotes = MutableStateFlow<Map<String, Quote>>(emptyMap())
     val quotes: StateFlow<Map<String, Quote>> = _quotes.asStateFlow()
 
-    // Live-Strom von Finnhub (nur mit Schluessel, nur auf Android und Desktop): Trades ersetzen Preis und Zeit im Kurs,
-    // Tageswerte bleiben vom letzten HTTP-Stand. stand: Zeit des Trades und Zeit der Uebernahme je Symbol.
+    // Finnhub live stream (only with key, only on Android and desktop): trades replace price and time in the quote,
+    // daily values stay from the last HTTP state. stand: time of the trade and time of takeover per symbol.
     class LiveStand(val handelZeit: Long, val angewendetAm: Long)
 
     private val _live = MutableStateFlow<Map<String, LiveStand>>(emptyMap())
@@ -64,7 +64,7 @@ class MarketRepository(
         FinnhubStromLauf(scope, { app.tryfolio.plattform.LiveStromPlattform.anbindung() }, { liveAnwenden(it) })
     }
 
-    // Yahoo-Strom (Schalter in den Datenquellen, ab Werk aus): gleiche Wege wie der Finnhub-Strom, Preis in der Handelswaehrung
+    // Yahoo stream (switch in the data sources, off by default): same paths as the Finnhub stream, price in the trading currency
     val yahooStrom: YahooStromLauf by lazy {
         YahooStromLauf(scope, { app.tryfolio.plattform.LiveStromPlattform.anbindung() }, { h, w -> yahooAnwenden(h, w) })
     }
@@ -87,7 +87,7 @@ class MarketRepository(
         if (stand.isNotEmpty()) _live.update { it + stand }
     }
 
-    // Gedrosselte Trades (je Symbol der App der juengste) in die Kurse uebernehmen, in einem Schritt
+    // Take over throttled trades (per app symbol the latest) into the prices, in one step
     private fun liveAnwenden(handel: List<FinnhubStrom.Handel>) {
         val usd = fx.value["USD"]?.takeIf { it > 0 } ?: return
         val jetzt = System.currentTimeMillis()
@@ -108,8 +108,8 @@ class MarketRepository(
         if (stand.isNotEmpty()) _live.update { it + stand }
     }
 
-    // HTTP-Kurs, aber ein juengerer Preis des Stroms bleibt
-    // Nachtkurse der US-Werte (Nasdaq, nur nachts und mit Zustimmung): im Hintergrund holen, danach in die Kurse setzen. Ein Lauf zugleich.
+    // HTTP price, but a newer price of the stream stays
+    // Night prices of US stocks (Nasdaq, only at night and with consent): fetch in the background, then put into the prices. One run at a time.
     private val nachtLaeuft = java.util.concurrent.atomic.AtomicBoolean(false)
     private fun nachtLaden(kurse: Map<String, Quote>) {
         if (kurse.isEmpty() || !nachtLaeuft.compareAndSet(false, true)) return
@@ -134,23 +134,23 @@ class MarketRepository(
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
-    // Fehlercode: null, "UNREACHABLE", "FX_MISSING", "PARTIAL".
+    // Error code: null, "UNREACHABLE", "FX_MISSING", "PARTIAL".
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    // Symbole, die im Hintergrund aktuell gehalten werden.
+    // Symbols that are kept up to date in the background.
     private val tracked = MutableStateFlow<Set<String>>(emptySet())
 
-    // Einheiten der Fremdwaehrung je 1 EUR.
+    // Units of the foreign currency per 1 EUR.
     private val fx = MutableStateFlow(mapOf("EUR" to 1.0))
 
-    // Fuer die Umrechnung fremder Betraege.
+    // For converting foreign amounts.
     val fxKurse: StateFlow<Map<String, Double>> = fx.asStateFlow()
 
-    // 0 = noch unbekannt.
+    // 0 = still unknown.
     val usdJeEuro: StateFlow<Double> = fx.map { it["USD"] ?: 0.0 }.stateIn(scope, SharingStarted.Eagerly, 0.0)
 
-    // Devisenkurse laden, falls noch keine oder nur alte da sind, und den Dollarkurs liefern.
+    // Load exchange rates if there are none yet or only old ones, and return the dollar rate.
     suspend fun dollarKurs(): Double? {
         runCatching { refreshFx() }
         return fx.value["USD"]?.takeIf { it > 0 }
@@ -158,22 +158,22 @@ class MarketRepository(
 
     private val candleCache = mutableMapOf<String, Pair<Long, Series>>()
 
-    // In den Kerzenspeicher legen (unter candleLock); bei mehr als 300 Eintraegen fallen die aeltesten weg.
+    // Put into the candle cache (under candleLock); with more than 300 entries the oldest are dropped.
     private fun kerzenMerken(key: String, data: Series, zeit: Long = System.currentTimeMillis()) {
         candleCache[key] = zeit to data
         if (candleCache.size > 300) candleCache.entries.sortedBy { it.value.first }.take(100).map { it.key }.forEach { candleCache.remove(it) }
     }
     private val candleLock = Mutex()
 
-    // Reihen der Rechner (Gesamtzeit, Indizes seit 1928) zusaetzlich als Datei: bei einem Netzfehler gilt der letzte Stand auch nach
-    // einem Neustart ("veraltet erlaubt", engine/Zeitgrenzen). null = nur Arbeitsspeicher.
+    // Series of the calculators (total period, indices since 1928) additionally as a file: on a network error the last state applies also after
+    // a restart ("veraltet erlaubt", stale allowed, engine/Zeitgrenzen). null = memory only.
     private val reihenDatei = standOrdner?.let { TagesreihenDatei(File(it, "reihen")) }
-    // [0912] Versionsstaende (frueherer Stand von Kurszielen, Prognosemarkt und Makrowerten), nur mit Ablage-Ordner
+    // [0912] Version states (earlier state of price targets, prediction market and macro values), only with storage folder
     val versionen: VersionsSpeicher = VersionsSpeicher(standOrdner?.let { File(it, "versionen.bin") }, scope)
     init { if (standOrdner != null) VersionsHalter.aktuell = versionen }
 
-    // Reihe im Arbeitsspeicher, sonst (auchDatei) in der Datei. Innerhalb der Grenze frisch; veraltetErlaubt nimmt auch einen
-    // abgelaufenen Stand (nach einem Netzfehler), solange er nicht ueber DATEI_MAX_ALTER_MS alt ist. Null ohne Stand.
+    // Series in memory, otherwise (auchDatei) in the file. Fresh within the limit; veraltetErlaubt also takes an
+    // expired state (after a network error) as long as it is not older than DATEI_MAX_ALTER_MS. Null without a state.
     private suspend fun reiheGueltig(key: String, grenzeMs: Long, veraltetErlaubt: Boolean = false, auchDatei: Boolean = false): Series? {
         val jetzt = System.currentTimeMillis()
         candleLock.withLock { candleCache[key] }?.takeIf { (ts, d) -> d.candles.isNotEmpty() && app.tryfolio.engine.Zeitgrenzen.gilt(ts, grenzeMs, jetzt, veraltetErlaubt) }
@@ -191,13 +191,13 @@ class MarketRepository(
         if (auchDatei) reihenDatei?.let { dat -> withContext(kotlinx.coroutines.Dispatchers.Default) { dat.schreiben(key, System.currentTimeMillis(), data.candles) } }
     }
 
-    // Gespeicherter Stand auf dem Geraet: ueberbrueckt nur die Wartezeit nach dem Oeffnen, ersetzt nie den Abruf.
+    // Saved state on the device: only bridges the waiting time after opening, never replaces the fetch.
     private val kerzenStand = standOrdner?.let { o -> StandSpeicher((0 until 8).map { SichereStandDatei(File(o, "kerzen$it.txt")) }, 800_000, 40) }
     private val kurseStand = standOrdner?.let { o -> StandSpeicher(listOf(SichereStandDatei(File(o, "kurse.txt"))), 600_000, 400) }
     private val datenStand = standOrdner?.let { o -> StandSpeicher((0 until 2).map { SichereStandDatei(File(o, "daten$it.txt")) }, 1_500_000, 150) }
-    // Tageswerte der 30-Tage-Volatilitaet je Symbol (eine Zeile je Symbol, hoechstens 400 Tage)
+    // Daily values of the 30-day volatility per symbol (one line per symbol, at most 400 days)
     private val ivStand = standOrdner?.let { o -> StandSpeicher((0 until 2).map { SichereStandDatei(File(o, "iv$it.txt")) }, 1_500_000, 150) }
-    // Referenzkurse der EZB (EzbQuelle): ein Eintrag mit der Tabelle aller Waehrungen, bleibt auch ohne Netz beim Start da
+    // ECB reference rates (EzbQuelle): one entry with the table of all currencies, stays there at startup even without network
     private val ezbStand = standOrdner?.let { o -> StandSpeicher(listOf(SichereStandDatei(File(o, "ezb.txt"))), 20_000, 2) }
     init {
         if (ezbStand != null) api.ezbEinrichten({ ezbStand.lesen("ezb") }, { text -> ezbStand.schreiben("ezb", text); standSichern() })
@@ -205,7 +205,7 @@ class MarketRepository(
     private val standJson = Json { ignoreUnknownKeys = true; allowSpecialFloatingPointValues = true }
     private var standJob: kotlinx.coroutines.Job? = null
 
-    // Geaenderte Dateien einige Sekunden nach der letzten Aenderung im Hintergrund schreiben.
+    // Write changed files in the background a few seconds after the last change.
     private fun standSichern() {
         val alle = listOfNotNull(kerzenStand, kurseStand, datenStand, ivStand, ezbStand)
         if (alle.isEmpty()) return
@@ -221,35 +221,35 @@ class MarketRepository(
         }
     }
 
-    // Summen des gespeicherten Stands (Zeichen, Eintraege) fuer Bericht und Tests
+    // Totals of the saved state (characters, entries) for report and tests
     fun standGroesse(): Pair<Int, Int> {
         val alle = listOfNotNull(kerzenStand, kurseStand, datenStand, ivStand)
         return alle.sumOf { it.zeichen() } to alle.sumOf { it.eintraege() }
     }
 
-    // Sofort schreiben (Tests, Beenden)
+    // Write immediately (tests, exit)
     fun standJetztSichern() { listOfNotNull(kerzenStand, kurseStand, datenStand, ivStand, ezbStand).forEach { runCatching { it.sichern() } } }
 
     fun ivVerlauf(symbol: String): String? = ivStand?.lesen(symbol)?.wert
     fun ivMerken(symbol: String, text: String) { ivStand?.schreiben(symbol, text); standSichern() }
 
-    // Gespeicherter Text mit Abrufzeit fuer Stammdaten, Nachrichten und aehnliches
+    // Saved text with fetch time for master data, news and the like
     fun datenGespeichert(key: String): StandSpeicher.Eintrag? = datenStand?.lesen(key)
     fun datenMerken(key: String, text: String) { datenStand?.schreiben(key, text); standSichern() }
 
     companion object {
-        // [0.86] Wartezeit (ms), bis der Heimatplatz nach einem Netzfehler erneut gefragt wird, und Versuche je Wert und Sitzung
+        // [0.86] Waiting time (ms) until the home venue is asked again after a network error, and attempts per security and session
         @Volatile internal var vorlaeufigMs = 25_000L
         const val HEIMAT_VERSUCHE = 3
     }
 
     private fun serienFrist(range: Range): Long = if (range == Range.D1) 60_000L else if (range.intraday) 5 * 60_000L else 15 * 60_000L
 
-    // [30.11.] Tageschart ohne Splitter (Ticks.ohneSplitter), auch fuer den gespeicherten Stand
+    // [30.11.] Day chart without splinters (Ticks.ohneSplitter), also for the saved state
     private fun tagesBereinigt(range: Range, s: Series): Series {
         if (range != Range.D1) return s
-        // [01.12.] danach ein erster Kurs weit neben dem folgenden Verlauf (Ticks.ohneStartAusreisser)
-        // Einzelkurse, die mehr als 0,5 % gegen beide Nachbarn springen und sofort zurueckkehren, fallen im ganzen Verlauf weg
+        // [01.12.] then a first price far off the following course (Ticks.ohneStartAusreisser)
+        // Single prices that jump more than 0.5 % against both neighbors and return immediately are dropped in the whole course
         val k = Ticks.despike(Ticks.ohneStartAusreisser(Ticks.ohneSplitter(s.candles)), Zweitnotiz.PLATZ_SPITZE, Zweitnotiz.PLATZ_SPITZE_ABSTAND)
         return if (k === s.candles) s else s.copy(candles = k)
     }
@@ -262,11 +262,11 @@ class MarketRepository(
         return e.t to serie
     }
 
-    // Kennung der Plaetze, aus denen die Antwort des Tagescharts jetzt entstuende (Heimatplatz und gemerkte Zweitnotiz); leer ausser im Tageschart.
+    // Identifier of the venues from which the response of the day chart would arise now (home venue and remembered secondary listing); empty except in the day chart.
     fun erwarteterPlatz(symbol: String, range: Range): String =
         if (range == Range.D1) app.tryfolio.engine.ChartStart.platz(dataSymbol(symbol), zweitnotiz(symbol)) else ""
 
-    // Kursreihe aus dem Speicher ohne Abruf, auch ausserhalb der Frist (dann frisch = false); null ohne Eintrag.
+    // Price series from the cache without fetch, also beyond the period of validity (then frisch = false); null without entry.
     suspend fun serieGespeichert(symbol: String, range: Range): StandRegel.Gespeichert<Series>? {
         val key = "$symbol|${range.name}"
         val e = candleLock.withLock { candleCache[key] }?.takeIf { it.second.candles.isNotEmpty() } ?: kerzenAusStand(key) ?: return null
@@ -274,9 +274,9 @@ class MarketRepository(
         return StandRegel.Gespeichert(e.second, e.first, StandRegel.frisch(e.first, serienFrist(range), jetzt))
     }
 
-    // Kurse aus dem Speicher des letzten Starts. Sie stehen nur hier und nie in quotes: Orders, Kaeufe, Alarme und
-    // Bewertungen rechnen mit quotes, also nur mit Kursen dieser Sitzung. Ein Wert verschwindet hier, sobald sein
-    // frischer Kurs da ist.
+    // Prices from the cache of the last start. They are only here and never in quotes: orders, purchases, alerts and
+    // valuations calculate with quotes, i.e. only with prices of this session. A security disappears here as soon as its
+    // fresh price is there.
     data class AltKurs(val quote: Quote, val abgerufen: Long)
 
     private val gemerkteKurse = MutableStateFlow<Map<String, AltKurs>>(emptyMap())
@@ -288,20 +288,20 @@ class MarketRepository(
     private fun kurseMerken(kurse: Map<String, Quote>, erzwingen: Boolean = false) {
         val st = kurseStand ?: return
         val jetzt = System.currentTimeMillis()
-        // Hoechstens einmal je Minute, denn die Kurse kommen alle paar Sekunden; beim Verlassen der App immer
+        // At most once a minute, since the prices come every few seconds; always when leaving the app
         if (!erzwingen && jetzt - letzteKurseSicherung < 60_000L) return
         letzteKurseSicherung = jetzt
         kurse.forEach { (k, q) ->
             if (q.price.isFinite() && q.price > 0) runCatching {
                 st.schreiben(k, standJson.encodeToString(q), jetzt)
-                // Die Gattung (ETF, Krypto ...) eines Werts ausserhalb des Katalogs bleibt mit dem Kurs gemerkt: ohne Netz steht ein ETF sonst als Aktie da
+                // The type (ETF, crypto ...) of a security outside the catalog stays remembered with the price: otherwise without network an ETF shows as a stock
                 if (Symbols.find(k) == null) Symbols.bekannteArt(k)?.let { art -> st.schreiben(app.tryfolio.engine.Runde12.artSchluessel(k), art.name, jetzt) }
             }
         }
         standSichern()
     }
 
-    // Beim Verlassen der App: letzte Kurse und alles Ungeschriebene sofort ablegen, im Hintergrund (0.80)
+    // When leaving the app: store last prices and everything unwritten immediately, in the background (0.80)
     fun beimPause() {
         if (kurseStand == null) return
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -311,8 +311,8 @@ class MarketRepository(
         }
     }
 
-    // Depotkurve der Startseite je Zeitraum (0.80): schluessel gehoert zum Bestand, ein Kauf macht den Eintrag unbrauchbar.
-    // Gelesen wird blockierend (Aufrufer: Hintergrundfaden), gemerkt im Hintergrund.
+    // Portfolio curve of the start page per range (0.80): schluessel belongs to the holdings, a purchase makes the entry unusable.
+    // Reading is blocking (caller: background thread), remembering in the background.
     fun depotKurveGespeichert(zeitraum: Range, schluessel: String): Series? {
         val st = kerzenStand ?: return null
         val e = st.lesen("depotkurve|${zeitraum.name}") ?: return null
@@ -331,7 +331,7 @@ class MarketRepository(
     init {
         val st = kurseStand
         if (st != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            // Gemerkte Gattungen zuerst: die Seite eines Werts liest sie beim Oeffnen, auch ohne Netz
+            // Remembered types first: the page of a security reads them when opening, even without network
             runCatching { st.alle().forEach { (k, e) -> app.tryfolio.engine.Runde12.artLesen(k, e.wert)?.let { (sym, art) -> Symbols.merkeArt(sym, art) } } }
             val geladen = runCatching {
                 st.alle().mapNotNull { (k, e) ->
@@ -343,13 +343,13 @@ class MarketRepository(
         }
     }
 
-    // App-Symbol -> Datensymbol (z. B. SAP.DE -> SAP.F); Wert gleich Schluessel = keine Umleitung.
+    // App symbol -> data symbol (e.g. SAP.DE -> SAP.F); value equal to key = no redirection.
     private val alias = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    // Wann die Frankfurter Notierung eines Xetra-Werts zuletzt geprueft wurde (ms).
+    // When the Frankfurt listing of a Xetra stock was last checked (ms).
     private val aliasZeit = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    // Auslaendische Aktie -> deutsche Zweitnotiz (z. B. NOVO-B.CO -> NOV.F); leer = keine gefunden.
+    // Foreign stock -> German secondary listing (e.g. NOVO-B.CO -> NOV.F); empty = none found.
     private val zweit = java.util.concurrent.ConcurrentHashMap<String, ZweitEintrag>()
     private val zweitSuche = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val zweitJson = Json { ignoreUnknownKeys = true }
@@ -358,24 +358,24 @@ class MarketRepository(
     private data class ZweitEintrag(val z: String, val t: Long)
 
     init {
-        // Gemerkte Zuordnungen laden; gefundene gelten 30 Tage, erfolglose Suchen werden nach einem Tag wiederholt
+        // Load remembered mappings; found ones are valid for 30 days, unsuccessful searches are repeated after one day
         runCatching {
             val f = zweitDatei?.takeIf { it.exists() } ?: return@runCatching
             zweit.putAll(zweitJson.decodeFromString<Map<String, ZweitEintrag>>(f.readText()))
         }
-        // Zweitnotizen sind am Kurs gepruefte Notierungen derselben Aktie, also auch fuer das Logo gleich
+        // Secondary listings are price-checked listings of the same stock, so also the same for the logo
         zweit.forEach { (s, e) -> if (e.z.isNotEmpty()) Gleichwerte.verbinden(setOf(s, e.z), merken = false) }
     }
 
-    // Notierungen derselben Aktie, die Yahoo ohne Verzoegerung liefert: hoechstens zwei aus Gleichwerte, nicht an
-    // einem deutschen Platz. Nur fuer verzoegerte Werte und fuer Werte mit Zweitnotiz, die sonst stehen bleiben.
+    // Listings of the same stock that Yahoo delivers without delay: at most two from Gleichwerte, not on
+    // a German venue. Only for delayed securities and for securities with secondary listing, which would otherwise stand still.
     private fun frischQuellen(symbol: String): List<String> {
         val fam = Gleichwerte.familien.value[symbol] ?: return emptyList()
         val daten = dataSymbol(symbol)
         return fam.filter { it != symbol && it != daten && !Zweitnotiz.verzoegert(it) }.sorted().take(2)
     }
 
-    // Zuletzt genutzte frischere Notierung je Wert (Kuerzel und Rohkurs), fuer den Tageschart.
+    // Last used fresher listing per security (ticker and raw price), for the day chart.
     private val frischGenutzt = java.util.concurrent.ConcurrentHashMap<String, Quote>()
 
     private fun frischAnwenden(key: String, q: Quote, roh: Map<String, Quote>): Quote {
@@ -395,7 +395,7 @@ class MarketRepository(
         return now - e.t > Zweitnotiz.fristFuer(e.z)
     }
 
-    // Fehlende Zweitnotizen im Hintergrund suchen; eur sind die Heimatkurse in EUR (zur Pruefung des Kurses).
+    // Search missing secondary listings in the background; eur are the home prices in EUR (for checking the price).
     private fun zweitSuchen(symbols: List<String>, eur: Map<String, Quote>) {
         val now = System.currentTimeMillis()
         val offen = symbols.filter { zweitFaellig(it, now) && eur[it] != null && zweitSuche.add(it) }
@@ -407,7 +407,7 @@ class MarketRepository(
                     val heimat = eur[s] ?: continue
                     val begriff = Zweitnotiz.suchbegriff(wertName(s, heimat.name) ?: s).ifBlank { s }
                     val treffer = runCatching { api.lookupAntwort(begriff) }.getOrNull()
-                    // Ohne Antwort (kein Netz) nichts merken, beim naechsten Abruf erneut versuchen
+                    // Without response (no network) remember nothing, try again at the next fetch
                     if (treffer.isNullOrEmpty()) continue
                     val gefunden = Zweitnotiz.waehleNotierung(treffer, heimat.price).orEmpty()
                     zweit[s] = ZweitEintrag(Zweitnotiz.beibehalten(zweit[s]?.z.orEmpty(), gefunden), System.currentTimeMillis())
@@ -423,22 +423,22 @@ class MarketRepository(
 
     private val refreshLock = Mutex()
     private val fxLock = Mutex()
-    // Weckruf fuer die Kursschleife und Zaehler der Netzrueckkehr (Seiten laden daraufhin Kurs und Chart neu)
+    // Wake-up call for the price loop and counter of network returns (pages then reload price and chart)
     private val wecken = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private val _netz = MutableStateFlow(0)
     val netzZaehler: StateFlow<Int> = _netz.asStateFlow()
-    // Waehrungen, die ein Kurs der App gebraucht, aber nicht gefunden hat
+    // Currencies that a price of the app needed but did not find
     private val fxFehlt = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    // Das Netz ist zurueck: Verbindungen und Fehlerpausen der Quellen erneuern, Wechselkurse neu holen (wenn welche fehlen), Kursschleife wecken
+    // The network is back: renew the sources' connections and error pauses, fetch exchange rates again (if any are missing), wake the price loop
     private fun netzZurueck() {
         api.netzNeu()
-        // Fehlte durch den Ausfall ein Kurs, darf der Abruf der Wechselkurse sofort wieder laufen
+        // If a price was missing because of the outage, the fetch of exchange rates may run again immediately
         lastFxVersuch = 0L
         _error.value = null
         _netz.update { it + 1 }
         wecken.trySend(Unit)
-        // Ohne laufende Schleife (App im Hintergrund) holt dieser eine Abruf die Kurse
+        // Without a running loop (app in the background) this one fetch gets the prices
         if (pollJob?.isActive != true && tracked.value.isNotEmpty()) scope.launch(AbrufVorrangMarke) { runCatching { refresh() } }
     }
 
@@ -461,20 +461,20 @@ class MarketRepository(
 
     fun dataSymbol(symbol: String): String = alias[symbol] ?: symbol
 
-    // Startet die Aktualisierungsschleife. Ausserhalb der Handelszeiten reicht ein langsamer Takt.
+    // Starts the refresh loop. Outside trading hours a slow rate is enough.
     @Synchronized
     fun startPolling(intervalMs: Long = 15_000L) {
         val safeInterval = intervalMs.coerceIn(5_000L, 300_000L)
         if (pollJob?.isActive == true && pollingInterval == safeInterval) return
         pollJob?.cancel()
         pollingInterval = safeInterval
-        // [0.81] Mit Vorrang: die Kursschleife haengt nicht hinter Nebenabrufen einer geoeffneten Seite
+        // [0.81] With priority: the price loop does not hang behind secondary fetches of an open page
         pollJob = scope.launch(AbrufVorrangMarke) {
             while (isActive) {
                 try { refresh() } catch (e: CancellationException) { throw e } catch (_: Exception) { _error.value = "UNREACHABLE" }
                 val open = _quotes.value.isEmpty() || _quotes.value.values.any { it.isOpen || it.isExtendedHours || it.marketState == "UNKNOWN" }
-                // Eine Meldung "Netz zurueck" weckt die Schleife sofort; solange der letzte Abruf scheiterte, wartet sie nicht den langen Takt
-                // Bei geschlossenen Boersen langsamer, aber nie so langsam, dass ein Kurs fuer den Handel (Runde12.HANDEL_MAX_ALTER_MS) veraltet
+                // A "network back" notice wakes the loop immediately; as long as the last fetch failed, it does not wait the long interval
+                // With closed exchanges slower, but never so slow that a price for trading (Runde12.HANDEL_MAX_ALTER_MS) becomes outdated
                 val warten = if (open && _error.value != "UNREACHABLE") safeInterval else if (open) minOf(safeInterval, 10_000L) else minOf(safeInterval * 4, 120_000L)
                 kotlinx.coroutines.withTimeoutOrNull(warten) { wecken.receive() }
             }
@@ -493,8 +493,8 @@ class MarketRepository(
         _loading.value = true
         try {
             refreshFx()
-            // Ungeprueften Xetra-Werten die Frankfurter Notierung zuordnen. Ohne Treffer nach einer halben Stunde
-            // erneut, denn vor dem ersten Frankfurter Umsatz am Morgen faellt die Pruefung negativ aus.
+            // Assign the Frankfurt listing to unchecked Xetra stocks. Without a hit again after half an hour,
+            // because before the first Frankfurt volume in the morning the check comes out negative.
             val now = System.currentTimeMillis()
             val unresolved = symbols.filter {
                 it.endsWith(".DE") && (!alias.containsKey(it) || (alias[it] == it && now - (aliasZeit[it] ?: 0L) > 30 * 60_000L))
@@ -503,16 +503,16 @@ class MarketRepository(
             val frischSymbole = symbols.flatMap { frischQuellen(it) }
             val request = (symbols.map { dataSymbol(it) } + symbols.filter { it.endsWith(".DE") && dataSymbol(it) != it } + unresolved.map { it.removeSuffix(".DE") + ".F" } + zweitSymbole + frischSymbole).distinct()
             val fetched = mutableMapOf<String, Quote>()
-            // Yahoo mag keine ueberlangen Symbollisten
+            // Yahoo does not like overlong symbol lists
             request.chunked(40).forEach { chunk -> fetched += api.quotes(chunk) }
             for (s in unresolved) {
                 val xetra = fetched[s] ?: continue
                 val fra = fetched[s.removeSuffix(".DE") + ".F"]
-                // Frankfurt gilt, wenn dort gehandelt wird: Umsatz heute oder ein Kurs der letzten fuenf Tage
+                // Frankfurt applies if it is traded there: volume today or a price of the last five days
                 val aktiv = fra != null && (fra.volume > 0 || fra.marketTime > now - 5L * 86_400_000L)
                 val neu = if (fra != null && aktiv && fra.price > 0 &&
                     abs(fra.price / xetra.price - 1.0) < 0.02 && fra.nativeCurrency == xetra.nativeCurrency) fra.symbol else s
-                // [0.81] Die Rueckfallquellen bekommen das kanonische Symbol (.DE), nur Yahoo fragt den Alias
+                // [0.81] The fallback sources get the canonical symbol (.DE), only Yahoo asks for the alias
                 alias[s]?.takeIf { it != s && it != neu }?.let { Symbolabbild.vergessen(it) }
                 alias[s] = neu
                 Symbolabbild.merken(neu, s)
@@ -525,7 +525,7 @@ class MarketRepository(
                 val heimat = bySymbol.mapNotNull { (key, quote) ->
                     ExchangeRates.toEur(quote, fx.value)?.let { key to it } ?: run { fxVermisst(quote); null }
                 }.toMap()
-                // Ausserhalb der Handelszeit des Heimatplatzes gilt der juengere Kurs der deutschen Zweitnotiz
+                // Outside the trading hours of the home venue the newer price of the German secondary listing applies
                 val converted = heimat.mapValues { (key, q) ->
                     val z = zweitnotiz(key)?.let { fetched[it] }?.let { ExchangeRates.toEur(it, fx.value) }
                     frischAnwenden(key, Zweitnotiz.waehle(q, z), fetched)
@@ -549,14 +549,14 @@ class MarketRepository(
         }
     }
 
-    // Einzelnen Wert sofort nachladen, etwa fuer die Detailseite.
-    // [0.81] Ein Abruf je Wert: Wer refreshOne fuer denselben Wert aufruft, solange einer laeuft (Seite, Chart, Order), teilt dessen Ergebnis.
+    // Reload a single security immediately, e.g. for the detail page.
+    // [0.81] One fetch per security: whoever calls refreshOne for the same security while one is running (page, chart, order) shares its result.
     private val einzelAbrufe = GeteilteAbrufe<String, Quote?>(scope)
 
-    // maxAlterMs: Liegt der letzte Kurs des Werts (Abruf oder Kursschleife) weniger lang zurueck, kommt er ohne neuen Abruf zurueck.
-    // 0 = immer abrufen (Orders, Kursdatei). Die Seite eines Werts fragt mit wenigen Sekunden, damit Wiederoeffnen nichts doppelt holt.
+    // maxAlterMs: if the security's last price (fetch or price loop) is less than that long ago, it is returned without a new fetch.
+    // 0 = always fetch (orders, price file). The page of a security asks with a few seconds, so that reopening does not fetch anything twice.
     suspend fun refreshOne(symbol: String, maxAlterMs: Long = 0L): Quote? {
-        // Anleihen der App haben keine Boersennotierung, ihr Kurs kommt aus den Zinskurven
+        // The app's bonds have no exchange listing, their price comes from the yield curves
         if (Symbols.istAnleihe(symbol)) return _quotes.value[symbol]
         if (maxAlterMs > 0) {
             _quotes.value[symbol]?.takeIf { System.currentTimeMillis() - it.updatedAt in 0 until maxAlterMs }?.let { return it }
@@ -583,11 +583,11 @@ class MarketRepository(
         return eur
     }
 
-    // [0.81] Wechselkurse fuer die Seite eines Werts: Sind Kurse da (auch aeltere), wartet der Kurs nicht auf einen laufenden oder
-    // faelligen Abruf (21 Paare plus weitere Quellen, stuendlich); der laeuft im Hintergrund, die Kursschleife holt ihn ohnehin.
-    // Nur ohne jeden Kurs (erster Start) wird gewartet.
+    // [0.81] Exchange rates for the page of a security: if rates are there (even older ones), the price does not wait for a running or
+    // due fetch (21 pairs plus further sources, hourly); that runs in the background, the price loop fetches it anyway.
+    // Only without any rate (first start) is it waited for.
     private suspend fun fxBereit() {
-        // Eine Tabelle ohne Dollar gilt nicht als da (Gold, Devisenpaare und US-Werte rechnen damit)
+        // A table without dollar does not count as present (gold, currency pairs and US stocks calculate with it)
         if (fx.value.size > 1 && "USD" in fx.value) {
             if (System.currentTimeMillis() - lastFx >= 3_600_000L) scope.launch { runCatching { refreshFx() } }
             return
@@ -599,9 +599,9 @@ class MarketRepository(
         app.tryfolio.engine.Runde11.fxNeuHolen(fx.value, fxFehlt.toSet(), lastFx, lastFxVersuch, System.currentTimeMillis())
 
     private suspend fun refreshFx() {
-        // Ohne die Sperre zurueck, wenn die Kurse frisch sind: ein laufender Abruf haelt niemanden auf
+        // Return without the lock if the rates are fresh: a running fetch holds nobody up
         if (!fxBrauchtNeu()) return
-        // Mit Vorrang: Kurs und Chart jeder Seite warten auf diese Kurse
+        // With priority: price and chart of every page wait for these rates
         withContext(AbrufVorrangMarke) { fxHolen() }
     }
 
@@ -610,11 +610,11 @@ class MarketRepository(
         lastFxVersuch = System.currentTimeMillis()
         val pairs = listOf(
             "EURUSD=X", "EURGBP=X", "EURCHF=X", "EURJPY=X", "EURDKK=X", "EURSEK=X", "EURNOK=X", "EURCAD=X", "EURAUD=X", "EURHKD=X",
-            // fuer die Werte der Entdecken-Seiten aus Asien, Osteuropa und Lateinamerika
+            // for the securities of the Entdecken pages from Asia, Eastern Europe and Latin America
             "EURKRW=X", "EURTWD=X", "EURINR=X", "EURSGD=X", "EURCNY=X", "EURPLN=X", "EURCZK=X", "EURHUF=X", "EURBRL=X", "EURMXN=X", "EURZAR=X", "EURILS=X", "EURNZD=X",
         )
         val res = api.quotes(pairs)
-        // Rubel und andere Waehrungen der weiteren Kursquellen (Fixing der Zentralbank, frei und ohne Anmeldung)
+        // Rubles and other currencies of the further price sources (central bank fixing, free and without login)
         val extra = runCatching { api.externeWechselkurse() }.getOrDefault(emptyMap())
         if (res.isEmpty() && extra.isEmpty()) return@withLock
         val map = fx.value.toMutableMap()
@@ -625,13 +625,13 @@ class MarketRepository(
         }
         fx.value = map
         fxFehlt.removeAll { it in map }
-        // Nur eine Tabelle mit Dollar zaehlt als Erfolg; sonst versucht der naechste Abruf es nach einer Minute wieder
+        // Only a table with dollar counts as success; otherwise the next fetch tries again after one minute
         if (app.tryfolio.engine.Runde11.fxVollstaendig(map)) lastFx = System.currentTimeMillis()
     }
 
     @Volatile private var lastFxVersuch = 0L
 
-    // Ein Kurs liess sich mangels Wechselkurs nicht umrechnen: die Waehrung merken, damit der Abruf der Wechselkurse wiederholt wird
+    // A price could not be converted for lack of an exchange rate: remember the currency so that the fetch of rates is repeated
     private fun fxVermisst(q: Quote) {
         ExchangeRates.basisWaehrung(q.nativeCurrency)?.let { fxFehlt.add(it) }
     }
@@ -642,34 +642,34 @@ class MarketRepository(
             Candle(it.t, it.open / rate, it.high / rate, it.low / rate, it.close / rate, it.volume)
         })
 
-    // Kurshistorie mit kurzem Cache, damit das Umschalten der Zeitraeume fluessig bleibt.
-    // [0.83] vorab: beim Tageschart die Reihe des Heimatplatzes, sobald sie da ist (ohne auf Zweitnotiz und Schwesterplaetze zu warten);
-    // nur ein Tag, nach dem kein neuerer begonnen haben kann (ChartTag), nie der Vortag als Stand von heute.
+    // Price history with short cache so that switching ranges stays smooth.
+    // [0.83] vorab: for the day chart the series of the home venue as soon as it is there (without waiting for secondary listing and sister venues);
+    // only a day after which no newer one can have started (ChartTag), never the previous day as today's state.
     suspend fun series(symbol: String, range: Range, vorab: ((Series) -> Unit)? = null): Series {
         if (Symbols.istAnleihe(symbol)) return Series(emptyList())
-        // Eigene Intraday-Reihe aus einem Import hat Vorrang (nur 1T, 1W, 1M), in Euro zum heutigen Kurs wie die Reihen der Quellen
+        // Own intraday series from an import takes precedence (only 1T, 1W, 1M), in euros at today's rate like the series of the sources
         if (range.intraday) app.tryfolio.engine.ImportIntraday.serie(symbol, range)?.let { (own, waehrung) ->
             fxBereit()
             return convert(own, ExchangeRates.rate(waehrung, fx.value) ?: 1.0)
         }
         val key = "$symbol|${range.name}"
         val ttl = serienFrist(range)
-        // Im Arbeitsspeicher, sonst im gespeicherten Stand; beides gilt nur innerhalb der Frist
+        // In memory, otherwise in the saved state; both only apply within the period of validity
         val cached = candleLock.withLock {
             (candleCache[key] ?: kerzenAusStand(key)?.also { candleCache[key] = it })?.takeIf { (ts, data) ->
                 System.currentTimeMillis() - ts < ttl && data.candles.isNotEmpty()
             }?.second
         }
         if (cached != null) return cached
-        // [0.81] Ein Abruf je Reihe: Schwankung und historische Schwankung holen dieselbe Jahresreihe zugleich
+        // [0.81] One fetch per series: volatility and historical volatility fetch the same yearly series at the same time
         return serienAbrufe.holen(key) { serieAbrufen(symbol, range, key, vorab) }
     }
 
     private val serienAbrufe = GeteilteAbrufe<String, Series>(scope)
 
-    // [0.86] Netzfehler beim Heimatplatz im Tageschart: der Verlauf kommt aus den Nebenplaetzen und ist duenn. Nach vorlaeufigMs fragt die App den
-    // Heimatplatz noch einmal, hoechstens HEIMAT_VERSUCHE Mal je Wert und Sitzung (kein Wiederholen bei HTTP-Fehlern wie 403 und 429, die kein
-    // Netzfehler sind). Gelingt es, meldet serieNeu den Wert, die Seite tauscht nur die Linie (gleiche Achse).
+    // [0.86] Network error at the home venue in the day chart: the course comes from the secondary venues and is thin. After vorlaeufigMs the app asks the
+    // home venue again, at most HEIMAT_VERSUCHE times per security and session (no repeating on HTTP errors like 403 and 429, which are not
+    // network errors). If it succeeds, serieNeu reports the security, the page only swaps the line (same axis).
     private val heimatVersuche = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val vorlaeufigeReihen: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val _serieNeu = MutableStateFlow(0 to "")
@@ -681,21 +681,21 @@ class MarketRepository(
         scope.launch {
             delay(vorlaeufigMs + 500L)
             val neu = runCatching { series(symbol, range) }.getOrNull() ?: return@launch
-            // Der Abruf war diesmal vollstaendig (nicht wieder vorlaeufig): die Seite tauscht die Linie
+            // This time the fetch was complete (not provisional again): the page swaps the line
             if (neu.candles.isNotEmpty() && "$symbol|${range.name}" !in vorlaeufigeReihen) _serieNeu.update { it.first + 1 to symbol }
         }
     }
 
-    // [0.81] Kurs, Hauptreihe, Zweitnotiz mit Schwestern und Frischquelle laufen gleichzeitig statt nacheinander (bisher bis zu vier Runden
-    // im Tageschart; ohne gemerkten Kurs wartete der Chart zudem erst auf den ganzen Kursabruf). Gemischt wird danach wie zuvor, einmal.
+    // [0.81] Price, main series, secondary listing with sisters and freshness source run at the same time instead of one after another (before up to four rounds
+    // in the day chart; without a remembered price the chart also first waited for the whole price fetch). Mixing happens afterwards as before, once.
     private suspend fun serieAbrufen(symbol: String, range: Range, key: String, vorab: ((Series) -> Unit)? = null): Series = kotlinx.coroutines.coroutineScope {
         val abrufStart = System.currentTimeMillis()
         val kursA = async { _quotes.value[symbol] ?: refreshOne(symbol) }
-        // [0.86] Ein Xetra-Wert mit Frankfurter Alias (.F): Yahoo fuehrt Frankfurt im Tageschart mit einem Dutzend Kurse (Siemens 21, SAP 27 gegen 226 an Xetra),
-        // eine Linie aus wenigen Punkten mit langen Geraden. Der Tageschart nimmt Xetra als Heimatplatz und Frankfurt als Zweitnotiz fuer die Zeit davor und danach.
+        // [0.86] A Xetra stock with Frankfurt alias (.F): Yahoo carries Frankfurt in the day chart with a dozen prices (Siemens 21, SAP 27 against 226 on Xetra),
+        // a line of few points with long straight segments. The day chart takes Xetra as home venue and Frankfurt as secondary listing for the time before and after.
         val aliasPlatz = if (range == Range.D1 && symbol.endsWith(".DE")) dataSymbol(symbol).takeIf { it != symbol && it.endsWith(".F") } else null
         val heimatSymbol = if (aliasPlatz != null) symbol else dataSymbol(symbol)
-        // Alle anderen Zeitraeume: Xetra ist der Hauptplatz, Frankfurt nur als Rueckfall, wenn Xetra leer bleibt (kein zweiter Abruf bei Erfolg)
+        // All other ranges: Xetra is the main venue, Frankfurt only as fallback if Xetra stays empty (no second fetch on success)
         val aliasRueckfall = range != Range.D1 && symbol.endsWith(".DE") && dataSymbol(symbol).let { it != symbol && it.endsWith(".F") }
         val rohA = async {
             if (!aliasRueckfall) api.candles(heimatSymbol, range.yahooRange, range.yahooInterval)
@@ -708,14 +708,14 @@ class MarketRepository(
         val zweitA = zweitSymbol?.let { zz ->
             async {
                 val roh = api.candles(zz, range.yahooRange, range.yahooInterval)
-                // Luecken mit echten Kursen fuellen: dieselbe Aktie an den anderen deutschen Handelsplaetzen (0.77)
+                // Fill gaps with real prices: the same stock on the other German trading venues (0.77)
                 val weitere = kotlinx.coroutines.coroutineScope {
                     Zweitnotiz.schwestern(zz).filter { it != symbol }.map { s -> async { runCatching { api.candles(s, range.yahooRange, range.yahooInterval).candles }.getOrNull() } }.awaitAll()
                 }.filterNotNull()
                 roh to weitere
             }
         }
-        // Verzoegerte Notierung: bekannt, wenn der Kurs schon da war; sonst erst nach dem Kursabruf
+        // Delayed listing: known if the price was already there; otherwise only after the price fetch
         val f0 = if (range == Range.D1) frischGenutzt[symbol] else null
         val frischA = f0?.let { ff -> async { runCatching { api.candles(ff.symbol, range.yahooRange, range.yahooInterval) } } }
         fun abbrechen() { rohA.cancel(); zweitA?.cancel(); frischA?.cancel() }
@@ -725,17 +725,17 @@ class MarketRepository(
         val rate = ExchangeRates.rate(quote.nativeCurrency, fx.value)
         if (rate == null) { abbrechen(); return@coroutineScope Series(emptyList()) }
         val raw = rohA.await()
-        // [0.86] Heimatplatz im Tageschart wegen eines Netzfehlers ohne Antwort: der Verlauf aus den Nebenplaetzen gilt nur vorlaeufig
+        // [0.86] Home venue in the day chart without response due to a network error: the course from the secondary venues only counts as provisional
         val heimatNetzfehler = range == Range.D1 && raw.candles.isEmpty() && api.netzFehlerBei(heimatSymbol, abrufStart)
         val valid = raw.candles.filter { it.close.isFinite() && it.close > 0 }
-        // Einzelne Fehlkurse, vor allem nachboerslich, ergeben sonst senkrechte Zacken in Kurs- und Depotkurve.
+        // Single wrong prices, especially after hours, otherwise produce vertical spikes in price and portfolio curve.
         val heimat = convert(raw.copy(candles = if (range.intraday) Ticks.despike(valid) else valid), rate)
-        // Vorab nur, solange der Heimatplatz regulaer handelt und fuehrt (ChartStart.vorabZeigen): sonst fuehrt oft die deutsche Notierung mit
-        // anderem Niveau, anderer Dichte und anderer Zeitachse, und die Vorab-Reihe spraenge beim Eintreffen der endgueltigen.
+        // Preliminary only as long as the home venue trades regularly and leads (ChartStart.vorabZeigen): otherwise the German listing often leads with
+        // a different level, different density and different time axis, and the preliminary series would jump when the final one arrives.
         if (vorab != null && range == Range.D1 && (zweitA != null || frischA != null) && heimat.candles.isNotEmpty() &&
             app.tryfolio.engine.ChartStart.heimatHandelt(quote.marketState, quote.secondaryExchange) &&
             !app.tryfolio.engine.ChartTag.neuerTagMoeglich(heimat, System.currentTimeMillis(), MarketHours.zone)) runCatching { vorab(tagesBereinigt(range, heimat)) }
-        // Tageschart: die deutsche Zweitnotiz ergaenzt die Zeit vor der Eroeffnung und nach dem Schluss des Heimatplatzes
+        // Day chart: the German secondary listing supplements the time before the opening and after the close of the home venue
         val gemischt = if (zweitA == null) heimat else {
             val (roh, weitere) = zweitA.await()
             val zweitKerzen = Ticks.despike(Ticks.despike(Zweitnotiz.vereine(roh.candles, weitere)), Zweitnotiz.PLATZ_SPITZE, Zweitnotiz.PLATZ_SPITZE_ABSTAND)
@@ -749,11 +749,11 @@ class MarketRepository(
             Zweitnotiz.mische(gemischt, convert(roh.copy(candles = kerzen), fr), MarketHours.zone)
         }.getOrDefault(gemischt)
         if (frischA != null && f == null) frischA.cancel()
-        // Der Tageschart merkt, aus welchen Plaetzen er entstand: gespeichert zeigt ihn die Seite nur, wenn die erwartete Antwort dieselben hat
+        // The day chart remembers from which venues it arose: when saved, the page only shows it if the expected response has the same ones
         val bereinigt = tagesBereinigt(range, data)
         val ergebnis = if (range == Range.D1) bereinigt.copy(platz = app.tryfolio.engine.ChartStart.platz(dataSymbol(symbol), z)) else bereinigt
         if (heimatNetzfehler && ergebnis.candles.isNotEmpty()) {
-            // Vorlaeufig: nur kurz im Arbeitsspeicher (laeuft nach vorlaeufigMs ab), nie als gespeicherter Stand; der Hauptplatz wird nachgeholt
+            // Provisional: only briefly in memory (expires after vorlaeufigMs), never as saved state; the main venue is caught up
             candleLock.withLock { kerzenMerken(key, ergebnis, System.currentTimeMillis() - (serienFrist(range) - vorlaeufigMs)) }
             vorlaeufigeReihen += key
             heimatNachholen(symbol, range)
@@ -767,8 +767,8 @@ class MarketRepository(
 
     suspend fun candles(symbol: String, range: Range): List<Candle> = series(symbol, range).candles
 
-    // [0.78] 5-Minuten-Kerzen der Hauptsitzung ueber rund 60 Tage in Handelswaehrung, fuer den Intraday-Rueckblick.
-    // Ein Abruf je Wert und Kalendertag, danach aus dem Zwischenspeicher.
+    // [0.78] 5-minute candles of the main session over about 60 days in trading currency, for the intraday review.
+    // One fetch per security and calendar day, afterwards from the cache.
     suspend fun intraday5m(symbol: String): List<Candle> {
         val key = "$symbol|INTRA5"
         val heute = MarketHours.dayStart(System.currentTimeMillis())
@@ -782,7 +782,7 @@ class MarketRepository(
         return data.candles
     }
 
-    // Kurshistorie fuer einen frei gewaehlten Zeitraum, von bis bis in Millisekunden, in EUR.
+    // Price history for a freely chosen period, von to bis in milliseconds, in EUR.
     suspend fun zeitraum(symbol: String, von: Long, bis: Long): Series {
         val key = "$symbol|Z|$von|$bis"
         val cached = candleLock.withLock {
@@ -801,8 +801,8 @@ class MarketRepository(
         return data
     }
 
-    // Kerzen in EUR zum heutigen Wechselkurs von von bis bis (ms) mit festem Abstand, ein Abruf ohne Zwischenspeicher:
-    // fuer Orders und Sparplaene, die nach einer Pause der App nachgeholt werden. Leer, wenn nichts kommt.
+    // Candles in EUR at today's exchange rate from von to bis (ms) with fixed interval, one fetch without cache:
+    // for orders and savings plans that are caught up after a pause of the app. Empty if nothing comes.
     suspend fun kerzenZwischen(symbol: String, von: Long, bis: Long, intervall: String): List<Candle> {
         val quote = _quotes.value[symbol] ?: refreshOne(symbol) ?: return emptyList()
         refreshFx()
@@ -815,16 +815,15 @@ class MarketRepository(
     private val fxVerlaufLock = Mutex()
     private val fxVerlaufFehler = HashMap<String, Long>()
 
-    // Tagesschlusskurse des Paars EUR<waehrung>=X (Einheiten je Euro) der letzten zehn Jahre, sechs Stunden
-    // zwischengespeichert, je Waehrung nur ein Abruf. Leer, wenn Yahoo nichts liefert; ein Fehlschlag wird zehn Minuten
-    // lang nicht wiederholt.
+    // Daily closing prices of the pair EUR<waehrung>=X (units per euro) of the last ten years, cached for six hours,
+    // only one fetch per currency. Empty if Yahoo delivers nothing; a failure is not repeated for ten minutes.
     suspend fun wechselkursVerlauf(waehrung: String): List<Candle> = fxVerlaufLock.withLock {
         val key = "EUR$waehrung=X|FXH"
         val jetzt = System.currentTimeMillis()
         candleLock.withLock {
             candleCache[key]?.takeIf { (ts, data) -> app.tryfolio.engine.Zeitgrenzen.frisch(ts, app.tryfolio.engine.Zeitgrenzen.TAGESKERZEN_MS, jetzt) && data.candles.isNotEmpty() }?.second?.candles
         }?.let { return@withLock it }
-        // Nach einem Fehlschlag oder ohne Antwort gilt der letzte Stand, auch abgelaufen (veraltet erlaubt)
+        // After a failure or without response the last state applies, even expired (stale allowed)
         suspend fun alt() = candleLock.withLock { candleCache[key]?.second?.candles.orEmpty() }
         if (jetzt - (fxVerlaufFehler[waehrung] ?: 0L) < app.tryfolio.engine.Zeitgrenzen.FEHLER_PAUSE_MS) return@withLock alt()
         val roh = runCatching { api.candles("EUR$waehrung=X", "10y", "1d", prePost = false) }.getOrNull()
@@ -834,9 +833,9 @@ class MarketRepository(
         data.candles
     }
 
-    // Kerzen eines Werts, die in Euro zum heutigen Kurs vorliegen (series, daily), auf den Wechselkurs des jeweiligen
-    // Tages bringen, wie ihn auch die Buchungen tragen (Kauf in Euro zum damaligen Kurs). Fuer Verlauf und Zerlegung des
-    // Depots. Euro-Werte, der Tageschart und fehlende Wechselkurs-Historie bleiben unveraendert.
+    // Bring candles of a security that are in euros at today's rate (series, daily) to the exchange rate of the respective
+    // day, as the bookings carry it too (purchase in euros at the rate of that time). For course and breakdown of the
+    // portfolio. Euro stocks, the day chart and missing exchange rate history stay unchanged.
     suspend fun mitDamaligemKurs(symbol: String, kerzen: List<Candle>): List<Candle> {
         if (kerzen.isEmpty()) return kerzen
         val waehrung = ExchangeRates.basisWaehrung(_quotes.value[symbol]?.nativeCurrency.orEmpty()) ?: return kerzen
@@ -848,12 +847,12 @@ class MarketRepository(
     suspend fun mitDamaligemKurs(symbol: String, serie: Series, range: Range): Series =
         if (range == Range.D1) serie else serie.copy(candles = mitDamaligemKurs(symbol, serie.candles))
 
-    // Tagesschlusskurse ueber bis zu zehn Jahre in EUR, fuer den Kaufkurs beim Import. Lange zwischengespeichert,
-    // weil sich die Vergangenheit nicht aendert.
+    // Daily closing prices over up to ten years in EUR, for the purchase price on import. Cached for a long time,
+    // because the past does not change.
     suspend fun daily(symbol: String): List<Candle> {
         val key = "$symbol|DAILY"
         reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.TAGESKERZEN_MS)?.let { return it.candles }
-        // Ohne Antwort gilt der letzte Stand, auch abgelaufen
+        // Without response the last state applies, even expired
         suspend fun alt() = reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.TAGESKERZEN_MS, veraltetErlaubt = true)?.candles.orEmpty()
         val quote = _quotes.value[symbol] ?: refreshOne(symbol) ?: return alt()
         refreshFx()
@@ -865,37 +864,37 @@ class MarketRepository(
         return data.candles
     }
 
-    // Alle Tagesschlusskurse seit Beginn der Notierung in Handelswaehrung (bei Apple seit 1980), fuer die langfristige
-    // Trefferbilanz der Indikatoren. Yahoo liefert mit range=max nur Monatskerzen, deshalb ueber period1=0. Einen Tag
-    // zwischengespeichert, weil sich die Vergangenheit nicht aendert.
+    // All daily closing prices since the start of the listing in trading currency (for Apple since 1980), for the long-term
+    // hit record of the indicators. With range=max Yahoo only delivers monthly candles, hence via period1=0. Cached for one
+    // day, because the past does not change.
     suspend fun gesamtHistorie(symbol: String): List<Candle> {
         val key = "$symbol|GESAMT"
         reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, auchDatei = true)?.let { return it.candles }
-        // Auch nach einem Fehler gilt die aeltere gespeicherte Reihe, nicht nur nach einer leeren Antwort
+        // Even after an error the older saved series applies, not only after an empty response
         val raw = ohneAbbruch { api.candlesBetween(symbol, 0L, System.currentTimeMillis() / 1000) }.getOrElse { Series(emptyList()) }
         val data = raw.copy(candles = raw.candles.filter { it.close.isFinite() && it.close > 0 })
-        // Nur die Aufzeichnung auf dem Geraet (keine Quelle antwortete): die gespeicherte lange Reihe bleibt, gemerkt wird nichts
+        // Only the recording on the device (no source answered): the saved long series stays, nothing is remembered
         if (data.candles.isEmpty() || data.nurLokal) return reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, veraltetErlaubt = true, auchDatei = true)?.candles?.takeIf { it.isNotEmpty() } ?: data.candles
         reiheMerken(key, data, auchDatei = true)
         return data.candles
     }
 
-    // Tagesschlusskurse eines Index ab Ende 1927 in Handelswaehrung (S&P 500 seit 1928), fuer Rueckblicke ueber das ganze 20.
-    // Jahrhundert: gesamtHistorie beginnt mit period1=0 erst 1970. Einen Tag zwischengespeichert; leer ohne Antwort.
+    // Daily closing prices of an index from the end of 1927 in trading currency (S&P 500 since 1928), for reviews over the whole 20th
+    // century: with period1=0 gesamtHistorie only starts in 1970. Cached for one day; empty without response.
     suspend fun langeIndexHistorie(symbol: String): List<Candle> {
         val key = "$symbol|LANG"
         reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, auchDatei = true)?.let { return it.candles }
-        // Auch nach einem Fehler gilt die aeltere gespeicherte Reihe, nicht nur nach einer leeren Antwort
+        // Even after an error the older saved series applies, not only after an empty response
         val raw = ohneAbbruch { api.candlesBetween(symbol, INDEX_AB_SEK, System.currentTimeMillis() / 1000) }.getOrElse { Series(emptyList()) }
         val data = raw.copy(candles = raw.candles.filter { it.close.isFinite() && it.close > 0 })
-        // Nur die Aufzeichnung auf dem Geraet (keine Quelle antwortete): die gespeicherte lange Reihe bleibt, gemerkt wird nichts
+        // Only the recording on the device (no source answered): the saved long series stays, nothing is remembered
         if (data.candles.isEmpty() || data.nurLokal) return reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, veraltetErlaubt = true, auchDatei = true)?.candles?.takeIf { it.isNotEmpty() } ?: data.candles
         reiheMerken(key, data, auchDatei = true)
         return data.candles
     }
 
-    // Wie gesamtHistorie, aber in Euro zum heutigen Kurs (wie daily). Einen Tag zwischengespeichert, leer ohne Kurs
-    // oder Wechselkurs.
+    // Like gesamtHistorie, but in euros at today's rate (like daily). Cached for one day, empty without price
+    // or exchange rate.
     suspend fun gesamtHistorieEuro(symbol: String): List<Candle> {
         val key = "$symbol|GESAMTEUR"
         reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS)?.let { return it.candles }
@@ -910,7 +909,7 @@ class MarketRepository(
         return data.candles
     }
 
-    // Alle Dividenden seit Beginn der Notierung in Euro je Stueck (zum heutigen Wechselkurs), passend zu gesamtHistorieEuro.
+    // All dividends since the start of the listing in euros per share (at today's exchange rate), matching gesamtHistorieEuro.
     suspend fun gesamtDividenden(symbol: String): List<MarketApi.DividendEvent> {
         val quote = _quotes.value[symbol] ?: refreshOne(symbol) ?: return emptyList()
         refreshFx()
@@ -918,14 +917,14 @@ class MarketRepository(
         return api.dividendsGesamt(symbol, System.currentTimeMillis() / 1000).map { if (rate == 1.0) it else it.copy(amount = it.amount / rate) }
     }
 
-    // Wie gesamtDividenden, aber in Handelswaehrung ohne Umrechnung, passend zu gesamtHistorie (Rueckblick Top 20).
+    // Like gesamtDividenden, but in trading currency without conversion, matching gesamtHistorie (review Top 20).
     suspend fun gesamtDividendenNativ(symbol: String, interval: String = "1d"): List<MarketApi.DividendEvent> =
         api.dividendsGesamt(symbol, System.currentTimeMillis() / 1000, interval)
 
-    // Gesamtrendite eines Werts in Handelswaehrung seit Beginn der Notierung (Hebel-Simulator): die Kurse der ganzen Historie mit am
-    // Ex-Tag wiederangelegten Dividenden (HebelSimulator.gesamtrendite). Fehlt die ganze Historie, gilt die Tagesreihe der letzten
-    // zehn Jahre ohne Dividenden (ihre Kurse sind Handelswaehrung mal ein fester Faktor, die Renditen also die der Handelswaehrung).
-    // mitDividenden false fuer Indizes, deren Reihe schon die Gesamtrendite ist. Zwoelf Stunden zwischengespeichert.
+    // Total return of a security in trading currency since the start of the listing (leverage simulator): the prices of the whole history with
+    // dividends reinvested on the ex date (HebelSimulator.gesamtrendite). If the whole history is missing, the daily series of the last
+    // ten years without dividends applies (its prices are trading currency times a fixed factor, so the returns are those of the trading currency).
+    // mitDividenden false for indices whose series already is the total return. Cached for twelve hours.
     suspend fun hebelKurse(symbol: String, mitDividenden: Boolean = true): List<Candle> {
         var voll = false
         return gesamtrenditeReihe(
@@ -935,12 +934,12 @@ class MarketRepository(
         ).let { if (it.size >= 2) it else emptyList() }
     }
 
-    // Gemeinsamer Zwischenspeicher der Gesamtrendite-Reihen (Kurs mit am Ex-Tag wiederangelegten Dividenden, engine/Gesamtrendite).
-    // kerzen und dividenden muessen in derselben Waehrung und demselben Umrechnungskurs vorliegen. Es ist ein Index ab dem ersten Kurs,
-    // kein Kurs: Wo ein Preis, Hoch oder Tief gebraucht wird, bleibt die Kursreihe. Ohne Dividenden-Quelle (null), fuer Werte, die
-    // keine zahlen koennen (Krypto, Devisen, Indizes, Rohstoffe), und bei einem Fehler des Abrufs gilt die Kursreihe, ein Abbruch
-    // laeuft durch. Eine Antwort ohne Dividenden und ein Fehler werden nur 30 Minuten gemerkt, damit ein Netzfehler nicht
-    // stundenlang als „keine Dividenden“ gilt.
+    // Shared cache of the total return series (price with dividends reinvested on the ex date, engine/Gesamtrendite).
+    // kerzen and dividenden must be in the same currency and at the same conversion rate. It is an index from the first price,
+    // not a price: where a price, high or low is needed, the price series stays. Without a dividend source (null), for securities that
+    // cannot pay any (crypto, currencies, indices, commodities) and on a fetch error the price series applies, a cancellation
+    // passes through. A response without dividends and an error are only remembered for 30 minutes, so that a network error does not count
+    // as „keine Dividenden“ (no dividends) for hours.
     private suspend fun gesamtrenditeReihe(
         key: String, haltbar: Long, symbol: String,
         kerzen: suspend () -> List<Candle>, dividenden: (suspend () -> List<MarketApi.DividendEvent>)?,
@@ -969,29 +968,29 @@ class MarketRepository(
 
     private val ohneDividenden = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    // Tagesschlusskurse bis zu zehn Jahre in EUR (wie daily) mit wiederangelegten Dividenden (dividendHistory, EUR zum selben Kurs):
-    // fuer jede Rendite, Schwankung und jeden Rueckgang eines Werts ueber die Zeit. Sechs Stunden zwischengespeichert.
+    // Daily closing prices up to ten years in EUR (like daily) with reinvested dividends (dividendHistory, EUR at the same rate):
+    // for every return, volatility and every drawdown of a security over time. Cached for six hours.
     suspend fun dailyGesamt(symbol: String): List<Candle> =
         gesamtrenditeReihe("$symbol|DAILYTR", 6 * 3_600_000L, symbol, { daily(symbol) }, { dividendHistory(symbol) })
 
-    // Wie earlyDaily (1999 bis mindestens Ende 2016, EUR) mit wiederangelegten Dividenden (gesamtDividenden, EUR): fuer die frueheren Krisen.
+    // Like earlyDaily (1999 to at least the end of 2016, EUR) with reinvested dividends (gesamtDividenden, EUR): for the earlier crises.
     suspend fun earlyGesamt(symbol: String): List<Candle> =
         gesamtrenditeReihe("$symbol|EARLYTR", 12 * 3_600_000L, symbol, { earlyDaily(symbol) }, { gesamtDividenden(symbol) })
 
-    // Wie taeglichNativ (sechs Jahre, Handelswaehrung) mit wiederangelegten Dividenden (in Handelswaehrung).
+    // Like taeglichNativ (six years, trading currency) with reinvested dividends (in trading currency).
     suspend fun nativGesamt(symbol: String): List<Candle> =
         gesamtrenditeReihe("$symbol|NATIVTR", 6 * 3_600_000L, symbol, { taeglichNativ(symbol) }, { gesamtDividendenNativ(symbol) })
 
-    // Handelswaehrung eines Werts (Kuerzel wie USD, EUR, GBp) aus seinem Kurs, null ohne Kurs.
+    // Trading currency of a security (code like USD, EUR, GBp) from its price, null without price.
     suspend fun handelswaehrung(symbol: String): String? = (_quotes.value[symbol] ?: refreshOne(symbol))?.nativeCurrency?.takeIf { it.isNotBlank() }
 
-    // Verteilung und Verlauf der Analystenurteile (5.92), ohne Zwischenspeicher.
+    // Distribution and history of analyst ratings (5.92), without cache.
     suspend fun analysten(symbol: String): MarketApi.Analystenverlauf? = api.analysten(dataSymbol(symbol))
 
-    // Groesste institutionelle Halter einer Aktie (5.93), ohne Zwischenspeicher.
+    // Largest institutional holders of a stock (5.93), without cache.
     suspend fun halter(symbol: String): Halter.Daten? = api.halter(dataSymbol(symbol))
 
-    // Tagesschlusskurse fuer bis zu 20 Werte in einer Abfrage, ohne Zwischenspeicher.
+    // Daily closing prices for up to 20 securities in one query, without cache.
     suspend fun schlusskurse(symbols: List<String>, range: String, interval: String = "1d"): Map<String, List<Candle>> = api.schlusskurse(symbols, range, interval)
 
     suspend fun apeWisdom(filter: String = "all-stocks"): List<MarketApi.Erwaehnung> = api.apeWisdom(filter)
@@ -999,8 +998,8 @@ class MarketRepository(
     suspend fun screener(id: String): List<String> = api.screener(id)
     suspend fun wikiAufrufe(sprache: String, artikel: String): List<Int> = api.wikiAufrufe(sprache, artikel)
 
-    // Tagesschlusskurse in Handelswaehrung ohne Umrechnung, etwa fuer Portfolioverlaeufe im Copytrading und EURUSD=X.
-    // Sechs Jahre, sechs Stunden zwischengespeichert. Braucht keinen Kurs aus der Kursliste.
+    // Daily closing prices in trading currency without conversion, e.g. for portfolio histories in copytrading and EURUSD=X.
+    // Six years, cached for six hours. Needs no price from the price list.
     suspend fun taeglichNativ(symbol: String): List<Candle> {
         val key = "$symbol|NATIV"
         val cached = candleLock.withLock {
@@ -1013,10 +1012,10 @@ class MarketRepository(
         return data.candles
     }
 
-    // Tagesschlusskurse von Dezember 1999 bis mindestens Ende 2016, in EUR zum heutigen Wechselkurs (Veraenderungen
-    // in Prozent bleiben so die der Handelswaehrung). Fuer den Crash-Test mit den Krisen vor der Tagesreihe (daily,
-    // rollend zehn Jahre) und ihrer Erholung; das Ende wandert mit, damit sich beide Reihen immer ueberlappen
-    // (PortfolioTools.fruehesEnde). Einen halben Tag zwischengespeichert.
+    // Daily closing prices from December 1999 to at least the end of 2016, in EUR at today's exchange rate (changes
+    // in percent thus stay those of the trading currency). For the crash test with the crises before the daily series (daily,
+    // rolling ten years) and their recovery; the end moves along so that both series always overlap
+    // (PortfolioTools.fruehesEnde). Cached for half a day.
     suspend fun earlyDaily(symbol: String): List<Candle> {
         val key = "$symbol|EARLY"
         val cached = candleLock.withLock {
@@ -1032,9 +1031,9 @@ class MarketRepository(
         return data.candles
     }
 
-    // [0.72] Monatsschlusskurse seit Ende 2014 in Handelswaehrung (eine Abfrage statt tausender Tageskurse), fuer den
-    // Sparplan-Rueckblick. Der Zeitstempel einer Monatskerze ist der Monatsanfang, der Schluss der Monatsstand.
-    // Zwolf Stunden zwischengespeichert.
+    // [0.72] Monthly closing prices since the end of 2014 in trading currency (one query instead of thousands of daily prices), for the
+    // savings plan review. The timestamp of a monthly candle is the start of the month, the close the month's level.
+    // Cached for twelve hours.
     suspend fun monatsKurse(symbol: String): List<Candle> {
         val key = "$symbol|MONAT"
         val cached = candleLock.withLock {
@@ -1047,17 +1046,17 @@ class MarketRepository(
         return data.candles
     }
 
-    // Bestand eines Fonds (ETF-Durchschau); null ohne Daten.
+    // Holdings of a fund (ETF look-through); null without data.
     suspend fun etfBestand(symbol: String): app.tryfolio.engine.Durchschau.Bestand? = api.etfBestand(symbol)
 
     suspend fun etfProfil(symbol: String): MarketApi.EtfProfilAntwort = api.etfProfil(symbol)
 
     suspend fun etfTop(symbol: String): MarketApi.EtfTop = api.etfTop(symbol)
 
-    // Aktiensplits der letzten zehn Jahre; null, wenn Yahoo nicht antwortet.
+    // Stock splits of the last ten years; null if Yahoo does not answer.
     suspend fun splits(symbol: String, bereich: String = "10y"): List<app.tryfolio.engine.Splits.Split>? = api.splits(symbol, bereich)
 
-    // Dividendentermine in EUR je Stueck (Yahoo-Zeitraum range, sonst ein Jahr).
+    // Dividend dates in EUR per share (Yahoo range, otherwise one year).
     suspend fun dividends(symbol: String, range: String = "1y"): List<MarketApi.DividendEvent> {
         val quote = _quotes.value[symbol] ?: refreshOne(symbol) ?: return emptyList()
         refreshFx()
@@ -1065,8 +1064,8 @@ class MarketRepository(
         return api.dividends(symbol, range).map { if (rate == 1.0) it else it.copy(amount = it.amount / rate) }
     }
 
-    // Dividenden der ganzen Historie in EUR je Stueck (zum heutigen Wechselkurs). [0.90] Frueher nur zehn Jahre: "Jahre in Folge erhoeht" blieb bei
-    // der Zahl der Jahre der Abfrage stehen (Apple 8 statt 14). Das Raster 1mo haelt die Datenmenge klein, die Termine sind davon unabhaengig.
+    // Dividends of the whole history in EUR per share (at today's exchange rate). [0.90] Before only ten years: "years increased in a row" stayed
+    // stuck at the number of years of the query (Apple 8 instead of 14). The grid 1mo keeps the data volume small, the dates are independent of it.
     suspend fun dividendHistory(symbol: String): List<MarketApi.DividendEvent> {
         val quote = _quotes.value[symbol] ?: refreshOne(symbol) ?: return emptyList()
         refreshFx()
@@ -1077,9 +1076,9 @@ class MarketRepository(
 
     private val snapshotCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Quote>>()
 
-    // [0.81] Nachtrag fuer Listen (Entdecken, Heatmap): Werte ohne Antwort der Sammelabfrage fragen einzeln die Kette der Detailseite,
-    // hoechstens HOECHSTENS_NACHTRAG je Aufruf und im Hintergrund. Jeder Wert wird nach einem Versuch zehn Minuten nicht erneut gefragt.
-    // Danach zaehlt nachtrag hoch, damit Listen ihre Kurse aus dem Zwischenspeicher neu lesen.
+    // [0.81] Follow-up for lists (Entdecken, heatmap): securities without response of the batch query ask the chain of the detail page individually,
+    // at most HOECHSTENS_NACHTRAG per call and in the background. Each security is not asked again for ten minutes after one attempt.
+    // Afterwards nachtrag counts up so that lists re-read their prices from the cache.
     private val nachgefragt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val _nachtrag = MutableStateFlow(0)
     val nachtrag: StateFlow<Int> = _nachtrag
@@ -1100,9 +1099,9 @@ class MarketRepository(
         }
     }
 
-    // Kurse fuer lange Listen der Entdecken-Seiten: eine Sammelabfrage je
-    // hundert Werte, fuenf Minuten zwischengespeichert. Laufend beobachtete Werte sind frischer und haben Vorrang.
-    // Ohne Sammelabfrage (kein crumb) bleibt es bei den beobachteten Werten.
+    // Prices for long lists of the Entdecken pages: one batch query per
+    // hundred securities, cached for five minutes. Continuously watched securities are fresher and take precedence.
+    // Without batch query (no crumb) it stays with the watched securities.
     suspend fun snapshot(symbols: Collection<String>, maxAgeMs: Long = 5 * 60_000L): Map<String, Quote> {
         if (symbols.isEmpty()) return emptyMap()
         val now = System.currentTimeMillis()
@@ -1124,7 +1123,7 @@ class MarketRepository(
                         out[sym] = eur
                     }
                 }
-                // [0.81] Was die Sammelabfrage nicht lieferte, holt dieselbe Kette wie die Detailseite nach (hoechstens 20 je Liste, im Hintergrund)
+                // [0.81] What the batch query did not deliver is fetched by the same chain as the detail page (at most 20 per list, in the background)
                 nachtragen(missing.filter { it !in out }) { sym, q ->
                     val eur = ExchangeRates.toEur(q, fx.value) ?: return@nachtragen
                     snapshotCache[sym] = System.currentTimeMillis() to eur
@@ -1141,9 +1140,9 @@ class MarketRepository(
 
     private val rohCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Quote>>()
 
-    // Kurse in der Landeswaehrung der Notierung, ohne Umrechnung (fuer Prozentaenderungen, etwa die Leitindizes des
-    // Globus): eine Sammelabfrage, fuenf Minuten zwischengespeichert. Fehlende Werte fehlen auch im Ergebnis.
-    // nurSammel: ohne Einzelabruf fehlender Werte (lange Listen wie die Heatmap eines Fonds)
+    // Prices in the national currency of the listing, without conversion (for percentage changes, e.g. the leading indices of the
+    // globe): one batch query, cached for five minutes. Missing values are also missing in the result.
+    // nurSammel: without individual fetch of missing securities (long lists such as the heatmap of a fund)
     suspend fun kurseRoh(symbols: Collection<String>, maxAgeMs: Long = 5 * 60_000L, nurSammel: Boolean = false): Map<String, Quote> {
         if (symbols.isEmpty()) return emptyMap()
         val now = System.currentTimeMillis()
@@ -1173,8 +1172,8 @@ class MarketRepository(
 
     private val optionCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, MarketApi.OptionVolumes?>>()
 
-    // US-Notierung je Symbol mit Zeitpunkt ("" = keine gefunden): Treffer gelten einen Tag, „keine“ 30 Minuten.
-    // Eine leere Trefferliste (Netzfehler, Sperre) wird nicht gemerkt.
+    // US listing per symbol with time ("" = none found): hits are valid for one day, „none“ for 30 minutes.
+    // An empty hit list (network error, block) is not remembered.
     private val usNotizen = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
 
     private fun usNotiz(symbol: String): String? {
@@ -1185,8 +1184,8 @@ class MarketRepository(
         return null
     }
 
-    // Name eines Werts fuer Namenssuchen: der Katalogname, sonst der einer bekannten gleichen Notierung, sonst
-    // kursName beziehungsweise der Yahoo-Name aus dem Kurs.
+    // Name of a security for name searches: the catalog name, otherwise that of a known equivalent listing, otherwise
+    // kursName or the Yahoo name from the price.
     private fun wertName(symbol: String, kursName: String? = null): String? {
         Symbols.find(symbol)?.name?.let { return it }
         Gleichwerte.familien.value[symbol]?.firstNotNullOfOrNull { Symbols.find(it)?.name }?.let { return it }
@@ -1194,20 +1193,20 @@ class MarketRepository(
         return name.takeIf { it.isNotEmpty() && it != symbol }
     }
 
-    // Kuerzel, unter dem es US-Optionen geben kann: das eigene bei US-Werten, sonst die US-Notierung derselben
-    // Firma (etwa SAP fuer SAP.DE oder NVO fuer Novo Nordisk), gesucht ueber den Namen (5.94). Treffer gelten
-    // einen Tag, „keine“ 30 Minuten; ohne Namen oder bei Netzfehler wird nichts gemerkt.
+    // Ticker under which there can be US options: the own one for US stocks, otherwise the US listing of the same
+    // company (e.g. SAP for SAP.DE or NVO for Novo Nordisk), searched by name (5.94). Hits are valid
+    // for one day, „none“ for 30 minutes; without a name or on network error nothing is remembered.
     private suspend fun optionsKuerzel(symbol: String): String? {
         val key = dataSymbol(symbol)
         if (hasUsOptions(key)) return key
-        // Nur Aktien haben eine US-Notierung derselben Firma; Indizes, Fonds, Krypto und Rohstoffe nicht
+        // Only stocks have a US listing of the same company; indices, funds, crypto and commodities do not
         if (!sucheUsNotiz(symbol)) return null
         usNotiz(symbol)?.let { return it.ifEmpty { null } }
         val name = wertName(symbol)
             ?: try { refreshOne(symbol)?.name } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         if (name.isNullOrEmpty() || name == symbol) return null
-        // Jeden Suchbegriff der Reihe nach fragen; ohne Antwort (Netzfehler) nichts merken, erst wenn alle
-        // beantwortet wurden und keiner passt, „keine“
+        // Ask each search term in turn; without response (network error) remember nothing, only once all
+        // have been answered and none fits, „none“
         val gefunden = Zweitnotiz.usSuchen(name) {
             try { api.lookupAntwort(it) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         }
@@ -1218,10 +1217,10 @@ class MarketRepository(
 
     private fun sucheUsNotiz(symbol: String): Boolean = Symbols.typeOf(symbol) == app.tryfolio.data.AssetType.STOCK
 
-    // Long/Short-Verteilung aus dem Optionsumsatz (Calls = Long, Puts = Short), 30 Minuten zwischengespeichert.
-    // Zuerst US-Boersen; auslaendische Aktien nehmen ihre US-Notierung. Hat der Wert dort keine Optionen, gilt der
-    // Umsatz der Aktienoptionen an der Euronext, gefunden ueber die ISIN (0.76). Ein Netzfehler wird nicht
-    // gemerkt, wohl aber eine echte leere Antwort.
+    // Long/short distribution from options volume (calls = long, puts = short), cached for 30 minutes.
+    // US exchanges first; foreign stocks take their US listing. If the security has no options there, the
+    // volume of the stock options on Euronext applies, found via the ISIN (0.76). A network error is not
+    // remembered, a genuine empty response is.
     suspend fun optionVolumes(symbol: String, isin: String = ""): MarketApi.OptionVolumes? {
         usOptionVolumes(symbol)?.let { return it }
         val eigen = dataSymbol(symbol)
@@ -1234,8 +1233,8 @@ class MarketRepository(
         }
     }
 
-    // Boersen, fuer die es keine freie Quelle mit Calls und Puts je Aktie gibt (Korea: KRX verlangt eine Anmeldung;
-    // Indien: die NSE untersagt den automatischen Abruf, die BSE hat so gut wie keinen Umsatz in Aktienoptionen).
+    // Exchanges for which there is no free source with calls and puts per stock (Korea: KRX requires a login;
+    // India: the NSE prohibits automated fetching, the BSE has practically no volume in stock options).
     private fun ohneOptionsquelle(yahooSymbol: String): Boolean {
         val s = yahooSymbol.uppercase()
         return s.endsWith(".KS") || s.endsWith(".KQ") || s.endsWith(".NS") || s.endsWith(".BO")
@@ -1246,7 +1245,7 @@ class MarketRepository(
         val now = System.currentTimeMillis()
         optionCache[key]?.let { (t, v) -> if (now - t < 30 * 60_000L) return v }
         val v = try { api.optionVolumes(key) } catch (e: CancellationException) { throw e } catch (_: Exception) {
-            // Ohne Antwort der ersten Quelle zaehlt der Umsatz der Kette der Nasdaq (nichts wird gemerkt, wenn auch sie fehlt)
+            // Without response from the first source the volume of the Nasdaq chain counts (nothing is remembered if it is missing too)
             val n = nasdaqKetteAllein(symbol, key)?.second?.let { k -> app.tryfolio.engine.Optionsanalyse.umsatz(k) }?.takeIf { it.gesamt > 0 }
                 ?.let { MarketApi.OptionVolumes(it.calls, it.puts, it.tag) } ?: return null
             optionCache[key] = now to n
@@ -1256,16 +1255,16 @@ class MarketRepository(
         return v
     }
 
-    // Klasse der Euronext-Aktienoptionen je ISIN mit Zeitpunkt (null = keine): Treffer und „keine“ gelten sechs Stunden.
+    // Class of the Euronext stock options per ISIN with time (null = none): hits and „none“ are valid for six hours.
     private val euronextKlassen = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, app.tryfolio.engine.EuronextOptionen.Klasse?>>()
     private val euronextCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, MarketApi.OptionVolumes?>>()
-    // Letzter Umsatz mit Treffer: Euronext zaehlt den Tagesumsatz ab Handelsbeginn neu, vorher bleibt der von gestern.
+    // Last volume with a hit: Euronext counts the daily volume anew from the start of trading, before that yesterday's stays.
     private val euronextLetzte = java.util.concurrent.ConcurrentHashMap<String, MarketApi.OptionVolumes>()
 
     private val hkexCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, MarketApi.OptionVolumes?>>()
 
-    // Aktien aus Hongkong: Optionsumsatz des juengsten Berichtstags der HKEX (heute, sonst bis zu fuenf Tage zurueck).
-    // Ein Netzfehler wird nicht gemerkt; fehlt der Basiswert im Bericht, hat er keine Optionen.
+    // Stocks from Hong Kong: options volume of the latest HKEX report day (today, otherwise up to five days back).
+    // A network error is not remembered; if the underlying is missing in the report, it has no options.
     private suspend fun hkexVolumes(symbol: String): MarketApi.OptionVolumes? {
         val code = HkexOptionen.code(dataSymbol(symbol)) ?: return null
         val now = System.currentTimeMillis()
@@ -1287,7 +1286,7 @@ class MarketRepository(
     private val berichtSperre = Mutex()
     private val tagesFrist = 3 * 3_600_000L
 
-    // Eurex: Produktkuerzel je ISIN (Treffer 24 Stunden, "keins" 6 Stunden) und der Bericht des Tages (3 Stunden).
+    // Eurex: product code per ISIN (hit 24 hours, "none" 6 hours) and the day's report (3 hours).
     private val eurexCodes = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String?>>()
     @Volatile private var eurexTag: Pair<Long, Map<String, OptionsZahlen>>? = null
 
@@ -1324,7 +1323,7 @@ class MarketRepository(
     private fun tagesWert(z: OptionsZahlen?, herkunft: MarketApi.Herkunft): MarketApi.OptionVolumes? =
         z?.wahl()?.let { (zahlen, offen) -> MarketApi.OptionVolumes(zahlen.first, zahlen.second, System.currentTimeMillis(), herkunft, offen) }
 
-    // Aktien mit Optionen an der Eurex ohne US-Optionen und ohne Euronext-Optionen (Deutschland, Schweiz u. a.).
+    // Stocks with options on Eurex without US options and without Euronext options (Germany, Switzerland and others).
     private suspend fun eurexVolumes(symbol: String, isin: String): MarketApi.OptionVolumes? {
         val i = optionsIsin(symbol, isin)
         if (!euronextMoeglich(symbol, i)) return null
@@ -1332,8 +1331,8 @@ class MarketRepository(
         return tagesWert(eurexBerichtHolen()?.get(code), MarketApi.Herkunft.EUREX)
     }
 
-    // Taiwan: Vertragskuerzel je Aktiencode (24 Stunden) und Summen je Vertrag aus dem Tagesbericht (3 Stunden).
-    // Der grosse Bericht wird nur geholt, wenn die Aktie in der Liste steht.
+    // Taiwan: contract code per stock code (24 hours) and totals per contract from the daily report (3 hours).
+    // The large report is only fetched if the stock is in the list.
     @Volatile private var taifexListe: Pair<Long, Map<String, String>>? = null
     @Volatile private var taifexTag: Pair<Long, Map<String, OptionsZahlen>>? = null
 
@@ -1367,7 +1366,7 @@ class MarketRepository(
         return tagesWert(taifexBerichtHolen(vertraege.values.toSet())?.get(vertrag), MarketApi.Herkunft.TAIFEX)
     }
 
-    // Japan: Kurs-CSV der Aktienoptionen der JPX, Summen je Wertpapiercode, eine Stunde.
+    // Japan: price CSV of the stock options of JPX, totals per securities code, one hour.
     @Volatile private var jpxTag: Pair<Long, Map<String, OptionsZahlen>>? = null
 
     private suspend fun jpxKarte(): Map<String, OptionsZahlen>? {
@@ -1390,11 +1389,11 @@ class MarketRepository(
         return tagesWert(jpxKarte()?.get(code), MarketApi.Herkunft.JPX)
     }
 
-    // ISIN des Werts: die uebergebene, sonst die kuratierte; leer, wenn keine bekannt ist.
+    // ISIN of the security: the passed one, otherwise the curated one; empty if none is known.
     private fun optionsIsin(symbol: String, isin: String): String =
         isin.takeIf { it.length == 12 } ?: Symbols.find(symbol)?.isin?.takeIf { it.length == 12 }.orEmpty()
 
-    // Nur Aktien mit nicht-US-Heimat kommen in Frage; US-Werte ohne Optionen haben auch an der Euronext keine.
+    // Only stocks with a non-US home are eligible; US stocks without options have none on Euronext either.
     private fun euronextMoeglich(symbol: String, isin: String): Boolean =
         isin.isNotEmpty() && !isin.startsWith("US") && sucheUsNotiz(symbol)
 
@@ -1421,11 +1420,11 @@ class MarketRepository(
         return v
     }
 
-    // Ob der Wert selbst ein US-Optionskuerzel ist, ohne Suche nach einer US-Notierung.
+    // Whether the security itself is a US options ticker, without searching for a US listing.
     fun optionenDirekt(symbol: String): Boolean = hasUsOptions(dataSymbol(symbol))
 
-    // Nur der Zwischenspeicher, ohne Abruf: liefert Treffer (auch "keine Daten" als null in Pair) oder nichts.
-    // Gibt Pair(gueltig, wert) zurueck, wenn ein frischer Eintrag (unter 30 Minuten) existiert, sonst null.
+    // Cache only, without fetch: returns hits (also "no data" as null in Pair) or nothing.
+    // Returns Pair(gueltig, wert) if a fresh entry (under 30 minutes) exists, otherwise null.
     fun optionVolumesCached(symbol: String, isin: String = ""): Pair<Boolean, MarketApi.OptionVolumes?>? {
         val eigen = dataSymbol(symbol)
         if (!hasUsOptions(eigen) && !sucheUsNotiz(symbol)) return Pair(true, null)
@@ -1439,7 +1438,7 @@ class MarketRepository(
             if (System.currentTimeMillis() - e.first < 30 * 60_000L) Pair(true, e.second) else null
         }
         if (us == null || us.second != null) return us
-        // Keine US-Optionen: die Boerse der Aktie, soweit schon gefragt
+        // No US options: the exchange of the stock, as far as already asked
         val jetzt = System.currentTimeMillis()
         HkexOptionen.code(eigen)?.let { c ->
             val e = hkexCache[c] ?: return null
@@ -1465,19 +1464,19 @@ class MarketRepository(
             if (jetzt - e.first >= 30 * 60_000L) return null
             if (e.second != null) return Pair(true, e.second)
         }
-        // Keine Euronext-Optionen oder kein Umsatz dort: die Eurex
+        // No Euronext options or no volume there: Eurex
         val code = eurexCodeFrisch(i, jetzt) ?: return null
         val c = code.second ?: return us
         val tag = eurexTag?.takeIf { jetzt - it.first < tagesFrist } ?: return null
         return Pair(true, tagesWert(tag.second[c], MarketApi.Herkunft.EUREX))
     }
 
-    // Eine Notierung desselben Werts an einer Boerse; Kurs in EUR.
+    // A listing of the same security on an exchange; price in EUR.
     data class Handelsplatz(val symbol: String, val boerse: String, val waehrung: String, val kurs: Double, val zeit: Long)
 
-    // Notierungen von symbol an allen Boersen, die Yahoo kennt (Suche ueber den Namen). Als dieselbe Aktie gilt eine
-    // Notierung, deren Kurs in Euro hoechstens 10 % vom eigenen abweicht; Hinterlegungsscheine mit anderem
-    // Bezugsverhaeltnis fallen so heraus. Der Wert selbst steht vorn.
+    // Listings of symbol on all exchanges that Yahoo knows (search by name). A listing counts as the same stock
+    // if its price in euros deviates at most 10 % from the own one; depositary receipts with a different
+    // ratio thus drop out. The security itself comes first.
     suspend fun handelsplaetze(symbol: String): List<Handelsplatz> {
         val eigen = _quotes.value[symbol] ?: refreshOne(symbol) ?: return emptyList()
         val begriff = Zweitnotiz.suchbegriff(wertName(symbol, eigen.name) ?: symbol).ifBlank { symbol }
@@ -1491,10 +1490,10 @@ class MarketRepository(
         return liste.take(1) + liste.drop(1).sortedBy { it.boerse }
     }
 
-    // Suche bei Yahoo.
+    // Search at Yahoo.
     suspend fun search(query: String): List<MarketApi.SearchHit> = api.search(query)
 
-    // [0.81] Rueckfaelle hinter Yahoo (SEC, CoinGecko, Wikimedia): Kennzahlen aus den Abschluessen, 8-K als Nachrichten, Trends
+    // [0.81] Fallbacks behind Yahoo (SEC, CoinGecko, Wikimedia): metrics from the statements, 8-K as news, trends
     suspend fun nportBestand(symbol: String, name: String = ""): app.tryfolio.engine.NportBestand.Ergebnis? = api.nport.bestand(symbol, name)
     suspend fun etfAnbieterBestand(isin: String, fondsName: String, anbieter: String = ""): app.tryfolio.engine.EtfAnbieterBestand.Bestand? = api.etfAnbieter.bestand(isin, fondsName, anbieter)
     suspend fun secRechnung(symbol: String, kurs: Double): SecRueckfall.Rechnung? = api.secRueckfall.rechnung(symbol, kurs)
@@ -1503,14 +1502,14 @@ class MarketRepository(
     suspend fun trendRueckfall(sprache: String): List<String> = api.secRueckfall.trend(sprache)
     fun coinGeckoTrendSymbole(): Set<String> = api.secRueckfall.coinTrendSymbole
 
-    // Suche immer bei Yahoo (Zuordnung von ISIN beim Import).
+    // Search always at Yahoo (mapping of ISIN on import).
     suspend fun yahooSuche(query: String): List<MarketApi.SearchHit> = api.search(query)
 
     private val kennungCache = java.util.concurrent.ConcurrentHashMap<String, List<MarketApi.SearchHit>>()
 
-    // Suche nach ISIN oder WKN. ISIN fragt zuerst Yahoo; findet Yahoo nichts (WKN immer, manche ISIN), bildet OpenFIGI
-    // die Kennung auf Boersenkuerzel ab, und jedes Kuerzel wird bei Yahoo bestaetigt. Die Plaetze stehen geordnet:
-    // Heimatboerse zum land, Hauptboerse der ISIN, US, Rest. Nur Treffer werden zwischengespeichert.
+    // Search by ISIN or WKN. ISIN asks Yahoo first; if Yahoo finds nothing (WKN always, some ISINs), OpenFIGI maps
+    // the identifier to exchange tickers, and each ticker is confirmed at Yahoo. The venues are ordered:
+    // home exchange for land, main exchange of the ISIN, US, rest. Only hits are cached.
     suspend fun kennungSuche(kennung: String, wkn: Boolean, land: String): List<MarketApi.SearchHit> {
         val schluessel = kennung + "|" + land
         kennungCache[schluessel]?.let { return it }
@@ -1524,7 +1523,7 @@ class MarketRepository(
                 kandidaten.map { k -> async { api.search(k).firstOrNull { it.symbol.equals(k, ignoreCase = true) } } }.awaitAll().filterNotNull()
             }
             erg = if (bestaetigt.isNotEmpty() || !wkn) bestaetigt + yahoo
-            // WKN ohne Abbildung: die Yahoo-Suche mit der Zeichenfolge als Kuerzel (etwa sechsstellige asiatische Codes)
+            // WKN without mapping: the Yahoo search with the character string as ticker (e.g. six-digit Asian codes)
             else api.search(kennung)
         }
         val geordnet = app.tryfolio.engine.Wertsuche.plaetzeOrdnen(erg.distinctBy { it.symbol }, kennung, land)
@@ -1534,23 +1533,23 @@ class MarketRepository(
 
     suspend fun profile(symbol: String): MarketApi.Profile? = api.profile(symbol)
 
-    // Schlanker Rückfall für Analysten und Gewinnverlauf (financialData, earningsHistory), siehe MarketApi.profilSchlank
+    // Slim fallback for analysts and earnings history (financialData, earningsHistory), see MarketApi.profilSchlank
     suspend fun profilSchlank(symbol: String): MarketApi.Profile? = api.profilSchlank(symbol)
 
-    // Erster Absatz eines Wikipedia-Artikels zu einem Titel (null, wenn es keinen gibt)
+    // First paragraph of a Wikipedia article for a title (null if there is none)
     suspend fun wikiAuszug(sprache: String, titel: String): String? = api.wikiSummary(sprache, titel)
     suspend fun wikiAuszugStand(sprache: String, titel: String) = api.wikiSummaryStand(sprache, titel)
 
-    // Werte weiterer Kursquellen: antwortet die Quelle mehrfach nicht (Netzfilter, VPN, Stoerung)?
+    // Securities of further price sources: does the source not answer repeatedly (network filter, VPN, outage)?
     fun quelleAntwortetNicht(symbol: String): Boolean = api.externAusfall(symbol)
 
-    // Zweite Kursquelle hinter der Hauptquelle: Schluessel des Nutzers und das gemeinsame Abrufkontingent
+    // Second price source behind the main source: user's key and the shared fetch quota
     fun kursRueckfall(
         schluessel: () -> String, kontingent: Abrufkontingent, tiingoKey: () -> String = { "" }, twelveKey: () -> String = { "" },
         finnhubKey: () -> String = { "" },
     ) = api.rueckfallEinrichten(schluessel, kontingent, tiingoKey, twelveKey, finnhubKey)
 
-    // Letzte Meldung der zweiten Kursquelle (Limit, abgelehnter Schluessel) fuer die Seite Zugaenge
+    // Last message of the second price source (limit, rejected key) for the page Zugaenge
     val kursRueckfallMeldung: String? get() = api.rueckfall.meldung
     val tiingoMeldung: String? get() = api.tiingo.meldung
     val twelveMeldung: String? get() = api.twelve.meldung
@@ -1558,24 +1557,24 @@ class MarketRepository(
 
     suspend fun firmaWikidata(name: String, sprache: String): FirmaWikidata.Angaben? = api.firmaWikidata(name, sprache)
     suspend fun kennzahlen(symbols: List<String>, zusatz: List<String> = emptyList()): Map<String, Map<String, Double>> = api.kennzahlen(symbols, zusatz)
-    // Optionskette des Werts: Kuerzel ohne Boersenzusatz (US-Werte auch wie "BRK-B", Indizes) direkt, sonst ueber die
-    // US-Notierung derselben Firma.
+    // Option chain of the security: ticker without exchange suffix (US stocks also like "BRK-B", indices) directly, otherwise via the
+    // US listing of the same company.
     suspend fun optionskette(symbol: String): Pair<Double, List<app.tryfolio.engine.Optionsanalyse.Kontrakt>>? {
         val ticker = if ('.' !in symbol) symbol else optionsKuerzel(symbol) ?: return null
         // rang:optionskette:yahoo
-        // Ohne Antwort der ersten Quelle (abgeschaltet, Ablehnung, Ausfall) kommt die Kette allein von der Nasdaq (3304)
+        // Without an answer from the first source (switched off, refused, outage) the chain comes from Nasdaq alone (3304)
         val (kurs, kontrakte) = api.optionskette(ticker) ?: nasdaqKetteAllein(symbol, ticker) ?: return null
         // rang:optionskette:nasdaq
         val ergaenzt = nasdaqErgaenzt(symbol, ticker, kurs, kontrakte)
-        // Die Kette nennt den Schluss der regulaeren Sitzung, die Wertpapierseite den juengsten Kurs (auch nach- oder
-        // vorboerslich): Band und Prozente der erwarteten Bewegung beziehen sich auf den Kurs, den man sieht. Nur bei gleicher Waehrung und
-        // plausibler Naehe (hoechstens 20 %), sonst bleibt der Kurs der Kette.
+        // The chain names the close of the regular session, the security page the latest price (also after or
+        // before hours): band and percentages of the expected move refer to the price one sees. Only with the same currency and
+        // plausible closeness (at most 20 %), otherwise the chain's price stays.
         val live = _quotes.value[symbol]?.takeIf { '.' !in symbol && it.nativeCurrency.equals("USD", true) }?.nativePrice
             ?.takeIf { it.isFinite() && it > 0 && kurs > 0 && kotlin.math.abs(it / kurs - 1.0) <= 0.2 }
         return (live ?: kurs) to ergaenzt
     }
 
-    // Alle gelisteten Verfallstermine (Sekunden) der Optionskette, je Sitzung einmal geladen.
+    // All listed expiry dates (seconds) of the option chain, loaded once per session.
     private val optionsTermineCache = java.util.concurrent.ConcurrentHashMap<String, List<Long>>()
     private val optionsTerminCache = java.util.concurrent.ConcurrentHashMap<String, List<app.tryfolio.engine.Optionsanalyse.Kontrakt>>()
 
@@ -1588,7 +1587,7 @@ class MarketRepository(
         return t
     }
 
-    // Kontrakte eines Verfallstermins, ein Abruf je Termin und Sitzung; ohne Antwort null.
+    // Contracts of an expiry date, one fetch per date and session; null without response.
     suspend fun optionsTermin(symbol: String, datum: Long): List<app.tryfolio.engine.Optionsanalyse.Kontrakt>? {
         val ticker = if ('.' !in symbol) symbol else optionsKuerzel(symbol) ?: return null
         val key = "$ticker|$datum"
@@ -1598,17 +1597,17 @@ class MarketRepository(
         return k
     }
 
-    // Ob es fuer den Wert eine Optionskette geben kann, ohne Abruf: Kuerzel ohne Boersenzusatz oder gemerkte US-Notierung.
+    // Whether there can be an option chain for the security, without fetch: ticker without exchange suffix or remembered US listing.
     fun optionenMoeglich(symbol: String): Boolean {
         if (symbol.any { it == '-' || it == '=' }) return false
         return '.' !in symbol || optionsNotierung(symbol) != null
     }
 
-    // Eigener Abrufer, damit ein Fehlschlag weder Kalender noch Griechen pausiert
+    // Own fetcher so that a failure pauses neither calendar nor Greeks
     private val nasdaqKetteAbruf by lazy { NasdaqAbruf({ api.anfrage(it, NasdaqKalender.KOPF) }, sperre = AbrufAblage) }
 
-    // Ganze Kette der Nasdaq (alle Verfallstermine der naechsten 400 Tage), 30 Minuten gemerkt; null ohne Antwort oder wenn die
-    // Nasdaq den Wert nicht fuehrt. Der Kurs des Basiswerts in Dollar kommt aus der Kursliste.
+    // Whole Nasdaq chain (all expiry dates of the next 400 days), remembered for 30 minutes; null without response or if
+    // Nasdaq does not carry the security. The price of the underlying in dollars comes from the price list.
     private suspend fun nasdaqVoll(symbol: String, ticker: String): Map<app.tryfolio.engine.NasdaqGriechen.Schluessel, app.tryfolio.engine.NasdaqKette.Zeile>? {
         if (ticker.isBlank() || ticker.any { it == '.' || it == '-' || it == '^' || it == '=' }) return null
         val jetztS = System.currentTimeMillis() / 1000
@@ -1622,8 +1621,8 @@ class MarketRepository(
         return null
     }
 
-    // [0.84 B12 Nr. 11] US-Kurs des Basiswerts fuer den Nasdaq-Optionsketten-Rueckfall. Fehlt der US-Ticker in _quotes
-    // (etwa bei europaeischen Aktien wie SAP.DE mit US-Notierung SAP), wird er ueber refreshOne nachgeladen statt EUR umzurechnen.
+    // [0.84 B12 Nr. 11] US price of the underlying for the Nasdaq option chain fallback. If the US ticker is missing in _quotes
+    // (e.g. for European stocks like SAP.DE with US listing SAP), it is reloaded via refreshOne instead of converting EUR.
     internal suspend fun usdKurs(
         symbol: String,
         ticker: String,
@@ -1652,8 +1651,8 @@ class MarketRepository(
         return app.tryfolio.engine.NasdaqKette.alsKontrakte(kurs, nurTag, tag - 86_400L, 1).takeIf { it.isNotEmpty() }
     }
 
-    // Fehlen der Kette offene Kontrakte oder Geld und Brief (NasdaqKette.luecke), fuellt sie die Kette der Nasdaq,
-    // ein Abruf fuer alle Verfaelle, 30 Minuten zwischengespeichert. Ohne Antwort bleibt die Kette, wie sie ist.
+    // If the chain lacks open contracts or bid and ask (NasdaqKette.luecke), the Nasdaq chain fills it,
+    // one fetch for all expiries, cached for 30 minutes. Without response the chain stays as is.
     private suspend fun nasdaqErgaenzt(
         symbol: String, ticker: String, kurs: Double, kontrakte: List<app.tryfolio.engine.Optionsanalyse.Kontrakt>,
     ): List<app.tryfolio.engine.Optionsanalyse.Kontrakt> {
@@ -1664,7 +1663,7 @@ class MarketRepository(
         val von = verfaelle.minOrNull() ?: return kontrakte
         val bis = verfaelle.max()
         val etf = Symbols.typeOf(symbol) == app.tryfolio.data.AssetType.ETF || Symbols.typeOf(ticker) == app.tryfolio.data.AssetType.ETF
-        // Die Nasdaq fuehrt jeden Wert nur unter einer Anlageklasse; die andere antwortet leer
+        // Nasdaq carries each security only under one asset class; the other answers empty
         for (klasse in listOf(etf, !etf)) {
             val m = ohneAbbruch {
                 nasdaqKetteAbruf.holen(app.tryfolio.engine.NasdaqKette.adresse(ticker, klasse, von, bis), { _ -> 30 * 60_000L }, app.tryfolio.engine.NasdaqKette::lesen)
@@ -1674,7 +1673,7 @@ class MarketRepository(
         return kontrakte
     }
 
-    // Die gemerkte US-Notierung des Symbols, wenn sie sich vom Symbol unterscheidet (ohne Abruf).
+    // The remembered US listing of the symbol if it differs from the symbol (without fetch).
     fun optionsNotierung(symbol: String): String? {
         val u = usNotiz(symbol) ?: return null
         return u.takeIf { it.isNotEmpty() && it != symbol }
@@ -1682,13 +1681,13 @@ class MarketRepository(
 
     suspend fun news(symbol: String, lang: String): List<MarketApi.NewsItem> = api.news(symbol, lang)
 
-    // [0.75] true, wenn der juengste Abruf ohne Antwort blieb; trennt in den Werkzeugen "keine Verbindung" von "keine Daten".
+    // [0.75] true if the latest fetch got no response; in the tools this separates "no connection" from "no data".
     fun ohneVerbindung(): Boolean = api.ohneVerbindung()
 
-    // Google News zum Namen eines Werts, ohne Rechtsform (Zweitnotiz.suchbegriff), in der Sprache der App.
+    // Google News for the name of a security, without legal form (Zweitnotiz.suchbegriff), in the app's language.
     suspend fun googleNews(name: String, lang: String): List<MarketApi.NewsItem> {
         val deutsch = lang == "de"
-        // [0.86] Mehrdeutige Kurznamen ("Yamato") suchen mit dem vollen Namen oder mit Firmenwoertern dabei
+        // [0.86] Ambiguous short names ("Yamato") search with the full name or with company words included
         val anfrage = app.tryfolio.engine.WertNachrichten.googleAnfrage(name, deutsch).ifBlank { return emptyList() }
         val bytes = api.feedBytes(Rss.googleSuche(anfrage, deutsch)) ?: return emptyList()
         return Rss.lesen(Rss.text(bytes), "Google News", Rss.Kategorie.UNTERNEHMEN, google = true).take(10)
@@ -1703,23 +1702,23 @@ class MarketRepository(
 
     suspend fun anbieterLogo(name: String) = api.anbieterLogo(name)
 
-    // Jahresabschluesse fuer Piotroski und Altman, aehnliche Werte fuer den Kennzahlenvergleich (seit 5.91).
+    // Annual statements for Piotroski and Altman, similar securities for the metric comparison (since 5.91).
     suspend fun jahresabschluesse(symbol: String, felder: List<String>): String? = api.jahresabschluesse(symbol, felder)
     suspend fun aehnliche(symbol: String): List<String> = api.aehnliche(symbol)
     suspend fun brancheRoh(schluessel: String, istBranche: Boolean): String? = api.brancheRoh(schluessel, istBranche)
 }
 
-// Beginn fuer MarketRepository.earlyDaily: 01.12.1999 (Sekunden seit 1970, UTC); das Ende rechnet PortfolioTools.fruehesEnde.
+// Start for MarketRepository.earlyDaily: 01.12.1999 (seconds since 1970, UTC); the end is computed by PortfolioTools.fruehesEnde.
 private const val EARLY_FROM = 944_006_400L
 
-// 30. Dezember 1927 in Sekunden seit 1970 (negativ), Beginn der langen Indexreihen
+// 30 December 1927 in seconds since 1970 (negative), start of the long index series
 private const val INDEX_AB_SEK = -1_325_635_200L
 
-// [0.72] Beginn der Monatsschluesse fuer den Sparplan-Rueckblick: 01.12.2014.
+// [0.72] Start of the monthly closes for the savings plan review: 01.12.2014.
 private const val MONAT_AB = 1_417_724_800L
 
-// US-Aktien und US-ETFs haben bei Yahoo ein Kuerzel ohne Boersenzusatz (AAPL, NVDA, SPY).
+// US stocks and US ETFs have a ticker without exchange suffix at Yahoo (AAPL, NVDA, SPY).
 internal fun hasUsOptions(yahooSymbol: String): Boolean = Regex("^[A-Z]{1,5}$").matches(yahooSymbol)
 
-// Hoechstens so viele Werte je Liste fragt der Nachtrag einzeln nach (Entdecken-Listen, Heatmap)
+// The follow-up asks individually for at most this many securities per list (Entdecken lists, heatmap)
 private const val HOECHSTENS_NACHTRAG = 20

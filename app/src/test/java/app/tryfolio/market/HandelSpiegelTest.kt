@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Handel eines Landes ohne eigene Meldung: Spiegelung aus den Importen der meldenden Laender.
+// Trade of a country without its own report: mirrored from the imports of the reporting countries.
 class HandelSpiegelTest {
     private val kennungen = HandelAbruf.Kennungen(
         emptyMap(),

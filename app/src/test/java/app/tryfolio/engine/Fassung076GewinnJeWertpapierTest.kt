@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gewinne und Rendite je Wertpapier: Die Summe aller Zeilen ist die Kapitalbilanz.
+// Profits and return per security: the sum of all rows is the capital balance.
 class Fassung076GewinnJeWertpapierTest {
 
     private val tag = Depotzerlegung.TAG
@@ -19,8 +19,8 @@ class Fassung076GewinnJeWertpapierTest {
                    tax: Double = 0.0, realized: Double = 0.0, note: String = "") =
         Transaction(id, ts, type, id, amount = amount, qty = qty, price = price, tax = tax, realized = realized, symbol = key, key = key, note = note)
 
-    // Tag 0: 1000 eingezahlt. Tag 1: 10 AAA zu 50 (Gebuehr 1), 5 BBB zu 20. Tag 3: 4 AAA zu 60 verkauft (Steuer 5, Gebuehr 1).
-    // Tag 4: Dividende AAA 10 (2,50 Steuer), Kontosteuer 3, Zinsen 2. Tag 5: BBB komplett zu 22 verkauft.
+    // Day 0: 1000 deposited. Day 1: 10 AAA at 50 (fee 1), 5 BBB at 20. Day 3: 4 AAA sold at 60 (tax 5, fee 1).
+    // Day 4: dividend AAA 10 (2.50 tax), account tax 3, interest 2. Day 5: BBB sold completely at 22.
     private val buchungen = listOf(
         tx("e", d(0) + 10 * h, TxType.DEPOSIT, 1000.0),
         tx("k1", d(1) + 10 * h, TxType.BUY, -500.0, "AAA", 10.0, 50.0),
@@ -34,7 +34,7 @@ class Fassung076GewinnJeWertpapierTest {
         tx("v2", d(5) + 10 * h, TxType.SELL, 110.0, "BBB", 5.0, 22.0, realized = 10.0),
     )
 
-    // Kurse am Ende der Tage 0 bis 5
+    // Prices at the end of days 0 to 5
     private val kursAaa = listOf(0.0, 52.0, 55.0, 60.0, 58.0, 59.0)
     private val kursBbb = listOf(0.0, 21.0, 20.0, 19.0, 21.0, 22.0)
 
@@ -61,7 +61,7 @@ class Fassung076GewinnJeWertpapierTest {
         d(vonTag) + 5 * h, d(bisTag) + 5 * h,
     )
 
-    // Kapitalbilanz fuer dieselben ganzen Tage wie die Rechnung je Wertpapier
+    // Capital balance for the same whole days as the calculation per security
     private fun bilanz(vonTag: Int, bisTag: Int) =
         Performanceanalyse.bilanz(buchungen, d(vonTag) - 1, d(bisTag + 1) - 1, vermoegenEnde(vonTag - 1), vermoegenEnde(bisTag))
 
@@ -90,14 +90,14 @@ class Fassung076GewinnJeWertpapierTest {
     fun zeileAaaMitKaufTeilverkaufDividendeGebuehrSteuer() {
         val e = rechnen(0, 5)
         val a = e.zeilen.first { it.key == "AAA" }
-        // 6 Stueck zu 59 am Ende, 500 gekauft, 240 verkauft
+        // 6 shares at 59 at the end, 500 bought, 240 sold
         val kursgewinn = 6 * 59.0 - 500.0 + 240.0
         assertEquals(kursgewinn, a.kursgewinn, 1e-9)
         assertEquals(40.0, a.realisiert, 1e-9)
         assertEquals(kursgewinn - 40.0, a.unrealisiert, 1e-9)
         assertEquals(10.0, a.dividenden, 1e-9)
         assertEquals(2.0, a.gebuehren, 1e-9)
-        // Steuer auf den Verkauf und auf die Dividende, die Kontosteuer gehoert nicht dazu
+        // Tax on the sale and on the dividend, the account tax does not belong to it
         assertEquals(7.5, a.steuern, 1e-9)
         assertEquals(kursgewinn + 10.0 - 2.0 - 7.5, a.summe, 1e-9)
         assertEquals(3.0, e.sonstiges.steuern, 1e-9)
@@ -114,7 +114,7 @@ class Fassung076GewinnJeWertpapierTest {
         assertEquals(0.0, b.unrealisiert, 1e-9)
         assertTrue(!b.imDepot)
         assertEquals("Beta", b.name)
-        // Sortiert nach Summe, groesste zuerst
+        // Sorted by sum, largest first
         assertEquals(e.zeilen.sortedByDescending { it.summe }.map { it.key }, e.zeilen.map { it.key })
     }
 
@@ -122,12 +122,12 @@ class Fassung076GewinnJeWertpapierTest {
     fun renditeZeitgewichtetUndZinsfuss() {
         val e = rechnen(0, 5)
         val b = e.zeilen.first { it.key == "BBB" }
-        // BBB: 5 Stueck zu 20 gekauft, Tagesenden 21, 20, 19, 21, dann am Tag 5 zu 22 verkauft
-        // Tag 1: 105 / 100, Tag 2: 100 / 105, Tag 3: 95 / 100, Tag 4: 105 / 95, Tag 5: Abfluss 110 bei Wert 0 auf 105
+        // BBB: 5 shares bought at 20, day ends 21, 20, 19, 21, then sold at 22 on day 5
+        // Day 1: 105 / 100, day 2: 100 / 105, day 3: 95 / 100, day 4: 105 / 95, day 5: outflow 110 at value 0 on 105
         val erwartet = (105.0 / 100.0) * (100.0 / 105.0) * (95.0 / 100.0) * (105.0 / 95.0) * (110.0 / 105.0) - 1
         assertEquals(erwartet, b.ttwror!!, 1e-9)
         assertNotNull(b.izf)
-        // Bis zum Verkauf 10 Gewinn auf 100 in vier Tagen: der Zinsfuss ist positiv
+        // Until the sale 10 profit on 100 in four days: the internal rate of return is positive
         assertTrue(b.izf!! > 0)
         val a = e.zeilen.first { it.key == "AAA" }
         assertNotNull(a.ttwror)
@@ -136,7 +136,7 @@ class Fassung076GewinnJeWertpapierTest {
 
     @Test
     fun ohneBestandImZeitraumKeineZeile() {
-        // Nur Tag 0: es gab noch keinen Kauf
+        // Only day 0: there was no buy yet
         val e = rechnen(0, 0)
         assertTrue(e.zeilen.isEmpty())
         assertEquals(0.0, e.summe, 1e-9)

@@ -7,13 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
 
-// [0.72] Risikomaße aus der Monte-Carlo-Verteilung, Sparplan-Rueckblick, Klumpen-Kennzahlen und die Waage aus
-// Finder-Zahlen.
+// [0.72] Risk measures from the Monte Carlo distribution, savings plan look back, concentration metrics and the scale from
+// finder figures.
 class Fassung072PortfolioTest {
 
     @Test
     fun varEsOhneSchwankungIstSicher() {
-        // Ohne Schwankung wachsen alle Verlaefe gleich: Rendite 6 %, Verlustanteile entsprechend negativ (Gewinn)
+        // Without volatility all paths grow alike: return 6 %, loss shares accordingly negative (profit)
         val r = PortfolioTools.varEs(10_000.0, 6.0, 0.0, 1, paths = 50)!!
         assertEquals(0.06, r.medianAnteil, 1e-9)
         assertEquals(-r.medianAnteil, r.varAnteil, 1e-9)
@@ -22,13 +22,13 @@ class Fassung072PortfolioTest {
 
     @Test
     fun varEsOrdnungVerlust() {
-        // Erwarteter Verlust (ES) ist mindestens so gross wie die Verlustgrenze (VaR), beide ueber dem Median
+        // Expected shortfall (ES) is at least as large as the loss limit (VaR), both above the median
         val r = PortfolioTools.varEs(10_000.0, 5.0, 18.0, 1, paths = 3000)!!
         assertTrue("ES ${r.esAnteil} >= VaR ${r.varAnteil}", r.esAnteil >= r.varAnteil)
         assertTrue("VaR ${r.varAnteil} >= Median ${r.medianAnteil}", r.varAnteil >= r.medianAnteil)
-        // Bei 18 % Schwankung in einem Jahr liegt die 95-%-Grenze ueber 5 % Verlust
+        // With 18 % volatility in one year the 95 % limit is above 5 % loss
         assertTrue(r.varAnteil > 0.05)
-        // Der mittlere Verlauf liegt nahe der Rendite
+        // The median path lies close to the return
         assertTrue(r.medianAnteil in 0.02..0.09)
     }
 
@@ -71,7 +71,7 @@ class Fassung072PortfolioTest {
         val d = finderDaten(8.0, 8.0, 4.0, 1.8, 30.0, -2.0, 20.0, 25.0, 25.0, 40.0, 1.0, marge = 25.0)
         val w = BullBear.ausFinderDaten(d, 0L)
         assertTrue("Waage erwartet, nicht null", w != null)
-        // Nur Punkte dafuer, keine dagegen: voll auf der Bull-Seite
+        // Only points for, none against: fully on the bull side
         assertEquals(100, w!!.wert)
     }
 
@@ -85,7 +85,7 @@ class Fassung072PortfolioTest {
 
     @Test
     fun waageRechnetMitNettomargeNichtMitBruttomarge() {
-        // Nettomarge negativ (Verlust), Bruttomarge 60 %: Verlust zaehlt dagegen, keine Margenpunkte dafuer
+        // Net margin negative (loss), gross margin 60 %: the loss counts against, no margin points for
         val d = Aktienfinder.Daten(
             symbol = "V", name = "V", kgv = 10.0, marge = -5.0, mitDetails = true,
             werte = mapOf(FinderVorlagen.Feld.BRUTTOMARGE to 60.0),
@@ -98,25 +98,25 @@ class Fassung072PortfolioTest {
         val d = Aktienfinder.Daten(symbol = "V", name = "V", kgv = 10.0, marge = 25.0)
         assertNull(BullBear.ausFinderDaten(d, 0L))
         assertEquals(100, BullBear.ausFinderDaten(d.copy(mitDetails = true), 0L)!!.wert)
-        // Ohne Profil keine Zahl im Sortierfeld
+        // Without a profile no number in the sort field
         assertNull(FinderVorlagen.wert(d, FinderVorlagen.Feld.WAAGE))
     }
 
     @Test
     fun waageNutztKasseSchuldenUndCashflow() {
-        // Mehr Kasse als Schulden und ein freier Cashflow von 4 % des Boersenwerts: beides dafuer
+        // More cash than debt and a free cash flow of 4 % of the market value: both for
         val d = Aktienfinder.Daten(
             symbol = "K", name = "K", kgv = 15.0, boersenwert = 10e9, kasse = 2e9, schulden = 1e9, freierCashflow = 0.4e9, mitDetails = true,
         )
         assertEquals(100, BullBear.ausFinderDaten(d, 0L)!!.wert)
-        // Hohe Nettoschulden: dagegen
+        // High net debt: against
         val schwer = d.copy(kasse = 1e9, schulden = 8e9, freierCashflow = -1e9)
         assertTrue(BullBear.ausFinderDaten(schwer, 0L)!!.wert < 0)
     }
 
     @Test
     fun waageBrauchtEchteAnalystenzahl() {
-        // Ein Einzelkursziel (ein Analyst) zaehlt nicht; ab drei Analysten schon
+        // A single price target (one analyst) does not count; from three analysts on it does
         val d = Aktienfinder.Daten(symbol = "A", name = "A", kgv = 25.0, note = 1.5, kursziel = 40.0, mitDetails = true, analysten = 1)
         assertNull(BullBear.ausFinderDaten(d, 0L))
         assertEquals(100, BullBear.ausFinderDaten(d.copy(analysten = 5), 0L)!!.wert)
@@ -124,7 +124,7 @@ class Fassung072PortfolioTest {
 
     @Test
     fun waageErkenntZyklischeBrancheAusSektor() {
-        // [RM-17] Der Malus gilt nur bei fallendem Umsatz oder Gewinn
+        // [RM-17] The penalty only applies with falling revenue or earnings
         val d = Aktienfinder.Daten(symbol = "Z", name = "Z", kgv = 10.0, sektor = "Energy", mitDetails = true, werte = mapOf(FinderVorlagen.Feld.UMSATZ_QUARTAL to -3.0))
         assertTrue(BullBear.ausFinderDaten(d, 0L)!!.wert < 0)
     }
@@ -137,26 +137,26 @@ class Fassung072PortfolioTest {
         val a = DepotStreuung.bipAnteile(d, 2026)
         assertEquals(1.0, a.values.sum(), 1e-9)
         assertEquals(30_000.0 / 55_000.0, a.getValue("USA"), 1e-9)
-        // Ein Land ohne Wert im Jahr fehlt
+        // A country without a value in the year is missing
         assertNull(DepotStreuung.bipAnteile(d, 2025)["USA"])
     }
 
     @Test
     fun waehrungenLoestEtfNachLaendernAuf() {
-        // Ein Welt-ETF in Euro: 70 % USA, 20 % Japan, 10 % Deutschland; dazu ein Euro-Wert
+        // A world ETF in euros: 70 % USA, 20 % Japan, 10 % Germany; plus one euro security
         val welt = mapOf("US" to 0.7, "JP" to 0.2, "DE" to 0.1)
         val w = DepotStreuung.waehrungen(listOf(Triple("ETF", 1000.0, "EUR"), Triple("SAP", 500.0, "EUR"), Triple("AAPL", 300.0, "USD"))) { s -> if (s == "ETF") welt else null }
         assertEquals(1000.0 * 0.7 + 300.0, w.getValue("USD"), 1e-9)
         assertEquals(200.0, w.getValue("JPY"), 1e-9)
         assertEquals(100.0 + 500.0, w.getValue("EUR"), 1e-9)
-        // Euro-Land und Waehrung eines Kleinstaats
+        // Euro country and currency of a small state
         assertEquals("EUR", DepotStreuung.waehrungVon("BG"))
         assertEquals("CHF", DepotStreuung.waehrungVon("LI"))
     }
 
     @Test
     fun waehrungenRestBleibtBeiHandelswaehrung() {
-        // Verteilung deckt nur 60 % ab, der Rest bleibt bei der Handelswaehrung
+        // Distribution covers only 60 %, the rest stays with the trading currency
         val w = DepotStreuung.waehrungen(listOf(Triple("ETF", 100.0, "EUR"))) { mapOf("US" to 0.6) }
         assertEquals(60.0, w.getValue("USD"), 1e-9)
         assertEquals(40.0, w.getValue("EUR"), 1e-9)

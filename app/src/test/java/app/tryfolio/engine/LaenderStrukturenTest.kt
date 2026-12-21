@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// [Laender Strukturen 0.70] Gebuendelte Strukturprobleme: Datei laedt, Codes gueltig, Quellen mit URL, beide Sprachen gefuellt.
+// [Laender Strukturen 0.70] Bundled structural problems: file loads, codes valid, sources with URL, both languages filled.
 class LaenderStrukturenTest {
     private fun asset(name: String) = listOf("src/main/assets/globus/$name", "../app/src/main/assets/globus/$name").map { File(it) }.first { it.exists() }
 
@@ -50,16 +50,16 @@ class LaenderStrukturenTest {
         (roh as kotlinx.serialization.json.JsonObject)["c"]!!.let { c -> (c as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonArray)[1].toString().trim('"') } }
     }
 
-    // Gebiete der Karte ohne eigene Wirtschaft (unbewohnt, Militaer- und Aussengebiete, Streitgebiete) tragen keine Eintraege
+    // Areas of the map without their own economy (uninhabited, military and outlying areas, disputed areas) carry no entries
     private val ausnahmen = setOf(
         "ATA", "ATF", "HMD", "IOT", "PGA", "UMI", "USG", "ESB", "WSB", "BRT", "SCR", "SGS", "PCN", "NFK", "ASM", "CCK", "ALA", "SPM", "WLF", "BLM", "MAF", "SXM", "SHN", "AIA", "MSR",
         "COK", "NIU", "FLK", "GIB", "IMN", "GGY", "JEY", "VAT", "ESH", "ABW", "CUW", "CYM", "BMU", "TCA", "VGB", "VIR", "GUM", "MNP", "FRO",
     )
 
-    // Noch nicht neu recherchiert: Eintrag fehlt oder ist der alte Stand (Liste schrumpft mit jedem Block)
+    // Not yet researched anew: entry is missing or is the old state (list shrinks with every block)
     private val offen = setOf<String>()
 
-    // Mit Kennzahl, Programm und Quelle neu geschrieben
+    // Rewritten with metric, programme and source
     private val neu = setOf("AFG", "AGO", "ALB", "AND", "ARE", "ARG", "ARM", "ATG", "AUS", "AUT", "AZE", "BDI", "BEL", "BEN", "BFA", "BGD", "BGR", "BHR", "BHS", "BIH", "BLR", "BLZ", "BOL", "BRA", "BRB", "BRN", "BTN", "BWA", "CAF", "CAN", "CHE", "CHL", "CHN", "CIV", "CMR", "COD", "COG", "COL", "COM", "CPV", "CRI", "CUB", "CYP", "CZE", "DEU", "DJI", "DMA", "DNK", "DOM", "DZA", "ECU", "EGY", "ERI", "ESP", "EST", "ETH", "FIN", "FJI", "FRA", "FSM", "GAB", "GBR", "GEO", "GHA", "GIN", "GMB", "GNB", "GNQ", "GRC", "GRD", "GRL", "GTM", "GUY", "HKG", "HND", "HRV", "HTI", "HUN", "IDN", "IND", "IRL", "IRN", "IRQ", "ISL", "ISR", "ITA", "JAM", "JOR", "JPN", "KAZ", "KEN", "KGZ", "KHM", "KIR", "KNA", "KOR", "KOS", "KWT", "LAO", "LBN", "LBR", "LBY", "LCA", "LIE", "LKA", "LSO", "LTU", "LUX", "LVA", "MAC", "MAR", "MCO", "MDA", "MDG", "MDV", "MEX", "MHL", "MKD", "MLI", "MLT", "MMR", "MNE", "MNG", "MOZ", "MRT", "MUS", "MWI", "MYS", "NAM", "NCL", "NER", "NGA", "NIC", "NLD", "NOR", "NPL", "NRU", "NZL", "OMN", "PAK", "PAN", "PER", "PHL", "PLW", "PNG", "POL", "PRI", "PRK", "PRT", "PRY", "PSE", "PYF", "QAT", "ROU", "RUS", "RWA", "SAU", "SDN", "SEN", "SGP", "SLB", "SLE", "SLV", "SMR", "SOM", "SRB", "SSD", "STP", "SUR", "SVK", "SVN", "SWE", "SWZ", "SYC", "SYR", "TCD", "TGO", "THA", "TJK", "TKM", "TLS", "TON", "TTO", "TUN", "TUR", "TUV", "TWN", "TZA", "UGA", "UKR", "URY", "USA", "UZB", "VCT", "VEN", "VNM", "VUT", "WSM", "YEM", "ZAF", "ZMB", "ZWE")
 
     @Test

@@ -3,20 +3,20 @@ package app.tryfolio.engine
 import app.tryfolio.data.Candle
 import app.tryfolio.data.Series
 
-// Mini-Tagesverlauf der Kachelansicht einer Watchlist (0.89): Aufbereitung der Tagesreihe zu Punkten in der Einheitsflaeche.
-// x laeuft von 0 (links) bis 1 (rechts), y von 0 (oben, hoechster Kurs) bis 1 (unten). vortagY ist die Hoehe des Vortagesschlusses
-// (null, wenn er unbekannt ist oder weit ausserhalb des Verlaufs liegt, damit die Linie nicht staucht). steigend: letzter Kurs gegen
-// den Vortagesschluss, ohne den Schluss gegen den ersten Kurs der Reihe.
+// Mini daily chart of a watchlist's tile view (0.89): prepares the daily series as points in the unit square.
+// x runs from 0 (left) to 1 (right), y from 0 (top, highest price) to 1 (bottom). vortagY is the height of the previous day's close
+// (null if it is unknown or far outside the course, so that the line does not compress it). steigend: last price against
+// the previous close, without the close against the first price of the series.
 object MiniVerlauf {
     class Daten(val punkte: List<Pair<Float, Float>>, val vortagY: Float?, val steigend: Boolean?)
 
     const val MAX_PUNKTE = 60
 
-    // Der Vortagesschluss geht nur in den Wertebereich ein (und die gepunktete Linie erscheint nur), wenn sein Abstand zum naechsten
-    // Tageswert hoechstens so viel der Tagesspanne betraegt, bei Anstieg wie bei Absturz. Sonst nutzt der Verlauf die volle Hoehe.
+    // The previous close only enters the value range (and the dotted line only appears) if its distance to the nearest
+    // daily value is at most this much of the daily range, on rises as well as on crashes. Otherwise the course uses the full height.
     const val VORTAG_ABSTAND = 0.5
 
-    // Abstand, ab dem eine Luecke zwischen zwei Kursen einen neuen Handelstag trennt
+    // Distance from which a gap between two prices separates a new trading day
     private const val TAGESLUECKE_MS = 8L * 3_600_000L
 
     fun aufbereiten(serie: Series, vortagSchluss: Double): Daten? {
@@ -50,15 +50,15 @@ object MiniVerlauf {
         return Daten(punkte, if (vortagImBild) y(vortag!!) else null, steigend)
     }
 
-    // Die Kerzen des letzten Handelstags: rueckwaerts bis zur ersten grossen Luecke
+    // The candles of the last trading day: backwards up to the first large gap
     internal fun letzterTag(kerzen: List<Candle>): List<Candle> {
         var start = kerzen.size - 1
         while (start > 0 && kerzen[start].t - kerzen[start - 1].t < TAGESLUECKE_MS) start--
         return kerzen.subList(start, kerzen.size)
     }
 
-    // Hoechstens MAX_PUNKTE Punkte: Gruppen aufeinanderfolgender Kerzen werden gemittelt (Zeit und Kurs), danach glaettet ein Mittel aus
-    // drei Nachbarn die Linie leicht. Erster und letzter Punkt bleiben die echten Kurse, damit Anfang und Endpunkt stimmen.
+    // At most MAX_PUNKTE points: groups of consecutive candles are averaged (time and price), then a mean of
+    // three neighbors smooths the line slightly. First and last point stay the real prices, so that start and end point are correct.
     internal fun abtasten(k: List<Candle>): List<Candle> {
         val gruppiert = if (k.size <= MAX_PUNKTE) k else List(MAX_PUNKTE) { i ->
             val von = (i.toLong() * k.size / MAX_PUNKTE).toInt()

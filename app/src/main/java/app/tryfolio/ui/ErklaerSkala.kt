@@ -25,10 +25,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Erklaertext
 
-// Stufenskala eines Erklaertexts (0.78): die Stufen als Felder nebeneinander, links der Grenze getoent, die Grenze als
-// Strich, darunter die Bedeutung der beiden Enden. Jedes Feld ist so breit wie seine Beschriftung plus Rand, der Rest
-// der Breite verteilt sich gleichmaessig. Passen nicht alle Felder in eine Zeile, folgt eine weitere; nichts wird
-// gekuerzt oder verkleinert.
+// Step scale of an explanatory text (0.78): the steps as boxes side by side, tinted left of the threshold, the threshold as a
+// stroke, below it the meaning of the two ends. Each box is as wide as its label plus margin, the rest of the width is
+// distributed evenly. If not all boxes fit in one line, another follows; nothing is
+// truncated or shrunk.
 @Composable
 internal fun ErklaerSkala(s: Erklaertext.Skala, modifier: Modifier = Modifier) {
     val messer = rememberTextMeasurer()
@@ -69,14 +69,14 @@ internal class SkalaRand(val text: TextLayoutResult, val x: Float, val y: Float)
 internal class SkalaStrich(val x: Float, val y: Float, val hoehe: Float)
 internal class SkalaPlan(val felder: List<SkalaFeld>, val grenze: SkalaStrich?, val links: SkalaRand?, val rechts: SkalaRand?, val hoehe: Float)
 
-// Aufbau in Pixeln: Felder zeilenweise, dann die beiden Randtexte (nebeneinander, wenn sie passen, sonst untereinander).
+// Layout in pixels: boxes line by line, then the two edge texts (side by side if they fit, otherwise one below the other).
 internal fun skalaPlan(
     s: Erklaertext.Skala, breite: Int, messer: TextMeasurer, stufenStil: TextStyle, randStil: TextStyle,
     rand: Int, hoch: Int, spalt: Int, abstand: Int,
 ): SkalaPlan {
     val innen = (breite - 2 * rand).coerceAtLeast(1)
     val texte = s.stufen.map { messer.measure(it, stufenStil, constraints = Constraints(maxWidth = innen)) }
-    // Zeilen fuellen, solange die Mindestbreiten passen
+    // Fill lines as long as the minimum widths fit
     val zeilen = ArrayList<MutableList<Int>>()
     var summe = 0
     for (i in texte.indices) {

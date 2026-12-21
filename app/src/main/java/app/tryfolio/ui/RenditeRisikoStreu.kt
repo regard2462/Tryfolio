@@ -45,8 +45,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 
-// [0.73] Rendite-Risiko-Streudiagramm der Positionen: Schwankung waagrecht, Rendite pro Jahr senkrecht, Punktgroesse
-// nach Gewicht im Depot; das Depot und der Vergleichsindex (MSCI World) als eigene Marken.
+// [0.73] Return-risk scatter plot of the positions: volatility horizontal, return per year vertical, dot size
+// by weight in the portfolio; the portfolio and the benchmark index (MSCI World) as separate marks.
 
 private val STREU_INDEX = Portfolioverlauf.MASSSTAEBE.first()
 private const val JAHR_MS = 365L * 86_400_000L
@@ -96,7 +96,7 @@ private fun StreuInhalt(state: AppState, items: List<ValuedPosition>) {
                     if (v != null && r != null) punkte += StreuPunkt(S.ptYourDepot, S.ptYourDepot, v, r, null, StreuPunkt.Art.DEPOT)
                 }
             }
-            // Ist das Depot juenger als der Zeitraum, steht seine heutige Mischung, zurueckgerechnet, als Marke da
+            // If the portfolio is younger than the period, its current mix, calculated back, stands as a mark
             if (fremd == null && punkte.none { it.art == StreuPunkt.Art.DEPOT }) {
                 val mit = gruppen.indices.filter { i -> reihen[i].isNotEmpty() }
                 val reihe = app.tryfolio.engine.Runde13b.mischungReihe(mit.map { i -> reihen[i].map { it.t to it.close } }, mit.map { i -> gruppen[i].third }, von)
@@ -117,12 +117,12 @@ private fun StreuInhalt(state: AppState, items: List<ValuedPosition>) {
     if (d.fehlend > 0) LeerZustand(S.rsOhneVerlauf(d.fehlend))
 }
 
-// Kuerzel ohne Boersenendung und Praefix, wie in der Gleichlauf-Tabelle; bei einem Zahlenkuerzel der Name.
+// Tickers without exchange suffix and prefix, as in the correlation table; for a numeric ticker the name.
 private fun streuName(symbol: String, name: String) =
     HeatmapBeschriftung.bezeichnung(symbol, name)?.removePrefix("^") ?: name
 
-// Lage des Zeichenbereichs: Platz links fuer die Achsenwerte, oben fuer den Achsentitel, unten fuer Werte und Titel.
-// innen: Abstand der Punkte zu den Achsen, damit eine grosse Blase an Null nicht auf den Achsenwerten liegt.
+// Position of the drawing area: space on the left for the axis values, at the top for the axis title, at the bottom for values and title.
+// innen: distance of the dots from the axes, so that a large bubble at zero does not lie on the axis values.
 private class Rahmen(val groesse: Size, val links: Float, val oben: Float, val unten: Float, val xMax: Double, val yMin: Double, val yMax: Double, val innen: Float = 0f) {
     val breite get() = groesse.width - links
     val hoehe get() = groesse.height - oben - unten
@@ -175,8 +175,8 @@ private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifie
         RisikoDiagramme.Marke(r.x(p.schwankung), r.y(p.rendite), radius, labels[i].size.width.toFloat() to labels[i].size.height.toFloat())
     }
 
-    // Jede Position traegt einen Namen am Punkt (feiner Strich, wenn er weiter weg steht). Wo gar kein Platz ist, steht
-    // eine Nummer in der Blase und der Name in der nummerierten Liste darunter.
+    // Each position carries a name at the dot (fine line if it is further away). Where there is no space at all, there is
+    // a number in the bubble and the name in the numbered list below.
     var breitePx by remember { mutableStateOf(0) }
     val hoehePx = with(dichte) { 260.dp.toPx() }
     val abstandPx = with(dichte) { 3.dp.toPx() }
@@ -224,7 +224,7 @@ private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifie
             drawText(messer.measure(S.rsRendite, stil), topLeft = Offset(links, 0f))
 
             if (mk.isEmpty()) return@Canvas
-            // Grosse zuerst, damit kleine Punkte nicht verdeckt werden
+            // Large ones first, so that small dots are not covered
             val reihenfolge = sortiert.indices.sortedByDescending { mk[it].radius }
             for (i in reihenfolge) {
                 val p = sortiert[i]
@@ -248,7 +248,7 @@ private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifie
                 }
                 if (gewaehlt == i) drawCircle(text, m.radius + 3.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
             }
-            // Nummer in der Blase, wo der Name keinen Platz hat
+            // Number in the bubble where the name has no space
             nummerTexte.forEach { (i, t) -> drawText(t, topLeft = Offset(mk[i].x - t.size.width / 2f, mk[i].y - t.size.height / 2f)) }
             plaetze.forEach { (i, o) ->
                 val m = mk[i]
@@ -265,8 +265,8 @@ private fun StreuDiagramm(punkte: List<StreuPunkt>, modifier: Modifier = Modifie
                 drawText(labels[i], topLeft = Offset(o.first, o.second))
             }
         }
-        // Das Depot (Raute) und der Index (Ring) tragen oft keine Beschriftung im Bild, weil sie sich mit Punkten
-        // ueberdecken: die Legende nennt sie
+        // The portfolio (diamond) and the index (ring) often have no label in the chart because they overlap with
+        // dots: the legend names them
         LegendeLeiste(
             listOfNotNull(
                 sortiert.firstOrNull { it.art == StreuPunkt.Art.DEPOT }?.let { LegendeEintrag(it.name, akzent, LegendeForm.RAUTE) },

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Runde 24 (Wünsche vom 22.11.2026): kurze Erklärungen, die nur beim Antippen aufklappen.
-// Ein Schlüssel je Text, Platzhalter {0}, {1}.
+// Texts of round 24 (wishes of 22.11.2026): short explanations that expand only on tapping.
+// One key per text, placeholders {0}, {1}.
 internal object Runde24Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

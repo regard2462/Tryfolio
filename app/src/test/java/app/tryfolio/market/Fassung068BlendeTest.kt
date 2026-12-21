@@ -7,7 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gekuerzte Texte tragen kein Auslassungszeichen; ob sie gekuerzt sind, steht in einem Kennzeichen (Blende in der Oberflaeche).
+// Shortened texts carry no ellipsis; whether they are shortened is in a flag (fade in the UI).
 class Fassung068BlendeTest {
 
     @Test
@@ -16,7 +16,7 @@ class Fassung068BlendeTest {
         assertTrue(lang.gekuerzt)
         assertFalse(lang.text.contains("…"))
         assertTrue(lang.text.length <= 400)
-        // Am Satzende gekuerzt oder ganz: kein Kennzeichen
+        // Shortened at the end of a sentence or whole: no flag
         val satz = Anriss.lesen("<p>" + "Ein langer Satz über Geldpolitik und Zinsen. ".repeat(20) + "</p>", "x")
         assertFalse(satz.gekuerzt)
         assertTrue(satz.text.endsWith("."))
@@ -33,14 +33,14 @@ class Fassung068BlendeTest {
         assertFalse(vorn.text.contains("…"))
         assertTrue(vorn.gekuerzt)
         assertTrue(vorn.text.contains("Microsoft"))
-        // Die Textstelle im Brief ist mit dem Auszug weiter auffindbar
+        // The passage in the letter can still be found with the excerpt
         val absatz = (1..300).joinToString(" ") { if (it == 250) "Gamma" else "wort$it" }
         val u = Investorenbriefe.umfeldStueck("Kopf.\n$absatz\nFuss.", absatz.substring(absatz.indexOf("Gamma"), absatz.indexOf("Gamma") + 20))
         assertNotNull(u)
         assertFalse(u!!.text.contains("…"))
         assertTrue(u.text.contains("Gamma wort251"))
         assertTrue(Investorenbriefe.woerterZahl(u.text) <= 250)
-        // Kurzer Absatz: ganz, ohne Kennzeichen
+        // Short paragraph: whole, without flag
         val ganz = Investorenbriefe.umfeldStueck("Eins.\nDer Absatz nennt Delta und bleibt kurz.\nDrei.", "Der Absatz nennt Delta")
         assertNotNull(ganz)
         assertFalse(ganz!!.gekuerzt)

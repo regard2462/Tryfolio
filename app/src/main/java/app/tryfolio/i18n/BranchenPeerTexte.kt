@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// [0.87] Texte fuer den Branchenvergleich (Peer-Band, Rangplatz), den Schalter fuer Ausreisser und die Median-Spalte im Aktienvergleich.
-// Ein Schluessel je Text, Platzhalter {0}, {1}. Keine Gedankenstriche, keine Semikolons, kein (i)-Symbol.
+// [0.87] Texts for the industry comparison (peer band, rank), the outlier switch and the median column in the stock comparison.
+// One key per text, placeholders {0}, {1}. No dashes, no semicolons, no (i) symbol.
 object BranchenPeerTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -17,7 +17,7 @@ object BranchenPeerTexte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Peer-Band je Vielfaches
+        // Peer band per multiple
         "peer.median" to "Branchenmedian",
         "peer.band" to "Mittlere Hälfte: {0} bis {1}",
         "peer.lage.ueber" to "Aktie {0} darüber (Branche: Jahr {1})",
@@ -27,7 +27,7 @@ object BranchenPeerTexte {
         "peer.lage.weit.unter" to "Aktie weit darunter (Branche: Jahr {0})",
         "peer.linie" to "Median Branche",
         "peer.erkl" to "Median von {0} Firmen der SEC-Branche {1} ({2}). Das Band zeigt die mittlere Hälfte der Firmen, vom 25. bis zum 75. Perzentil. Der Punkt ist das Vielfache der Aktie von heute, wie oben angezeigt. Die Firmen der Branche rechnen mit dem Börsenwert von heute durch die Jahreszahlen {3} bei der SEC.",
-        // Rangplatz in der Branche
+        // Rank in the industry
         "rang.titel" to "Rang in der Branche",
         "rang.hint" to "{0}, {1} Firmen",
         "rang.sic" to "SIC {0}",
@@ -40,11 +40,11 @@ object BranchenPeerTexte {
         "rang.erkl.niedrig" to "Platz 1 hat den niedrigsten Wert der Branche, also die günstigste Bewertung. Verglichen werden Kurse von heute mit den Jahreszahlen {0} der SEC.",
         "rang.erkl.hoch" to "Platz 1 hat den höchsten Wert der Branche. Verglichen werden die Jahreszahlen {0} der SEC.",
         "rang.erkl.titel" to "Die Branche ist der SIC-Code der Firma bei der SEC. Verglichen werden bis zu {0} Firmen mit Kürzel und Berichten in Dollar.",
-        // Schalter im eigenen Verlauf
+        // Switch in the own history
         "aus.schalter" to "Ausreißer ausblenden",
         "aus.hint.1" to "1 auffälliger Bericht",
         "aus.hint.n" to "{0} auffällige Berichte",
-        // Median im Aktienvergleich
+        // Median in the stock comparison
         "med.kopf" to "Median",
         "med.erkl" to "Mitte der verglichenen Werte je Zeile, ab drei Werten.",
     )

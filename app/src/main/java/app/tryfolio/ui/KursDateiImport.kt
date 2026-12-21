@@ -36,19 +36,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Eigene Kursdateien (engine/KursDatei.kt, market/EigeneKurse.kt): Dateiwahl, Vorschau mit Symbol zum Aendern, Speichern.
-// Zwei Einstiege: Zugaenge (Liste der Reihen mit Loeschen) und die Wertpapierseite ohne Kurse (Symbol der Seite vorbelegt).
+// Own price files (engine/KursDatei.kt, market/EigeneKurse.kt): file choice, preview with a symbol to change, saving.
+// Two entry points: access credentials (list of the series with delete) and the security page without prices (the page's symbol prefilled).
 
 private val TAG_MS = 86_400_000L
 
 private class Vorschau(val ergebnis: KursDatei.Ergebnis?, val fehler: String?)
 
-// Datum eines Kurstags in der Anzeige; die Kerzen liegen auf UTC-Mitternacht, mittags faellt es in jeder Zeitzone auf den Tag
+// Date of a trading day in the display; the candles are at UTC midnight, at midday it falls on the day in every time zone
 private fun tagText(tag: Long): String = Fmt.date(tag * TAG_MS + TAG_MS / 2)
 
-// Liefert die Funktion, die die Dateiwahl oeffnet; der Dialog nach der Wahl haengt an der aufrufenden Stelle.
-// vorgabe: Symbol, das bei genau einer Reihe vorbelegt wird (leer: Symbol aus Datei oder Dateiname).
-// gespeichert: wird nach erfolgreichem Speichern aufgerufen.
+// Returns the function that opens the file chooser; the dialog after the choice is attached at the calling place.
+// vorgabe: symbol that is prefilled when there is exactly one series (empty: symbol from file or file name).
+// gespeichert: called after successful saving.
 @Composable
 fun rememberKursdateiEinlesen(state: AppState, vorgabe: String = "", gespeichert: () -> Unit = {}): () -> Unit {
     val scope = rememberCoroutineScope()
@@ -101,14 +101,14 @@ private fun DialogZeile(label: String, wert: String) {
     }
 }
 
-// Ergebnis der Datei in drei Zeilen (Von, Bis, Tage); bei genau einer Reihe steht das Symbol zum Aendern oben.
+// Result of the file in three lines (from, to, days); with exactly one series the symbol to change is at the top.
 @Composable
 private fun KursdateiDialog(v: Vorschau, vorgabe: String, speichern: (symbol: String?) -> Unit, zu: () -> Unit) {
     val t = KursDateiTexte
     val e = v.ergebnis
     val einzeln = e != null && e.reihen.size == 1
     var symbol by remember(v) { mutableStateOf(if (e == null) "" else vorgabe.ifBlank { e.reihen.first().symbol }) }
-    // Kleinste und groesste Tageszahl und Summe der Tage, einmal je Datei
+    // Smallest and largest number of days and sum of days, once per file
     val spanne = remember(v) {
         e?.let { r ->
             Triple(
@@ -165,7 +165,7 @@ private fun KursdateiDialog(v: Vorschau, vorgabe: String, speichern: (symbol: St
     )
 }
 
-// Zeile zum Oeffnen der Dateiwahl in der Schrift der Links
+// Row for opening the file chooser in the link font
 @Composable
 fun KursdateiLink(einlesen: () -> Unit, modifier: Modifier = Modifier) {
     Text(
@@ -174,8 +174,8 @@ fun KursdateiLink(einlesen: () -> Unit, modifier: Modifier = Modifier) {
     )
 }
 
-// Abschnitt der Seite Zugaenge: Kopf mit den erlaubten Formaten, Einlesen, darunter die Zahl der Reihen eingeklappt und
-// aufgeklappt die Liste mit Zeitraum, Zahl der Tage und Loeschen. Die Liste steht als einzelne Eintraege in der LazyColumn.
+// Section of the access credentials page: header with the permitted formats, import, below it the number of series collapsed and
+// expanded the list with period, number of days and delete. The list is made of individual entries in the LazyColumn.
 fun LazyListScope.eigeneKursdateien(
     einlesen: () -> Unit, eintraege: List<EigeneKurse.Eintrag>, offen: Boolean, umschalten: () -> Unit,
 ) {

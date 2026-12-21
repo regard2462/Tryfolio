@@ -13,26 +13,26 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Abrufe fuer Phasenzaehler, Kurs und Umsatz und den 16-Wochen-Rhythmus (0.78). Renditen ueber FRED, Kurse ueber die
-// Kursquelle der App. Was nicht antwortet, fehlt in der Rechnung.
+// Fetches for phase counter, price and volume and the 16-week rhythm (0.78). Yields via FRED, prices via the
+// app's price source. What does not respond is missing from the calculation.
 internal object MarktzeichenSpeicher {
     const val ZWOELF_STUNDEN = 12 * 3_600_000L
     @Volatile var phasen: Pair<Long, Phasenzaehler.Ergebnis>? = null
 
-    // Renditen zehn- und einjaehriger US-Staatsanleihen (FRED)
+    // Yields of ten-year and one-year US government bonds (FRED)
     const val RENDITE10 = "DGS10"
     const val RENDITE1 = "DGS1"
     const val EURO_DOLLAR = "EURUSD=X"
     const val OEL = "CL=F"
-    // Rohstoffkorb: Oel, Gas, Gold, Kupfer, Weizen, Mais, Zucker
+    // Commodity basket: oil, gas, gold, copper, wheat, corn, sugar
     val KORB = listOf(OEL, "NG=F", "GC=F", "HG=F", "ZW=F", "ZC=F", "SB=F")
-    // Indizes fuer Kurs und Umsatz
+    // Indices for price and volume
     val INDIZES = listOf("^GSPC" to "S&P 500", "^GDAXI" to "DAX")
     const val RHYTHMUS_INDEX = "^GDAXI"
 }
 
-// Tagesreihe von FRED ueber drei Jahre als (Tag seit 1970, Wert); leer ohne Antwort.
-// FRED verbietet das Zwischenspeichern: kein Speicher, gleichzeitige Anfragen teilen sich den Abruf.
+// FRED daily series over three years as (day since 1970, value); empty without a response.
+// FRED forbids caching: no storage, concurrent requests share the fetch.
 private suspend fun fredDreiJahre(id: String): List<Pair<Long, Double>> = runCatching {
     FredAbruf.geteilt("fred3:$id") {
         HistorieSpeicher.netz.anfrage(
@@ -42,7 +42,7 @@ private suspend fun fredDreiJahre(id: String): List<Pair<Long, Double>> = runCat
     }
 }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
 
-// Phasenzaehler aus Renditen, Dollar, Rohstoffkorb und Oel; zwoelf Stunden gespeichert. null ohne genug Groessen.
+// Phase counter from yields, dollar, commodity basket and oil; stored for twelve hours. null without enough quantities.
 internal suspend fun AppState.phasenzaehler(): Phasenzaehler.Ergebnis? = coroutineScope {
     val sp = MarktzeichenSpeicher
     val jetzt = System.currentTimeMillis()
@@ -64,7 +64,7 @@ internal suspend fun AppState.phasenzaehler(): Phasenzaehler.Ergebnis? = corouti
     e ?: sp.phasen?.second
 }
 
-// Kurs und Umsatz je Index (Name, Ergebnis); Indizes ohne Umsatzdaten fehlen.
+// Price and volume per index (name, result); indices without volume data are missing.
 internal suspend fun AppState.kursUmsatz(): List<Pair<String, KursUmsatz.Ergebnis>> {
     val heute = LocalDate.now(ZoneOffset.UTC).toEpochDay()
     return MarktzeichenSpeicher.INDIZES.mapNotNull { (symbol, name) ->
@@ -73,7 +73,7 @@ internal suspend fun AppState.kursUmsatz(): List<Pair<String, KursUmsatz.Ergebni
     }
 }
 
-// 16-Wochen-Rhythmus am DAX ueber die ganze Kursreihe; null ohne genug Kurse.
+// 16-week rhythm on the DAX over the whole price series; null without enough prices.
 internal suspend fun AppState.rhythmus16(): Rhythmus16.Ergebnis? {
     val kerzen = gesamtHistorie(MarktzeichenSpeicher.RHYTHMUS_INDEX)
     return withContext(Dispatchers.Default) {

@@ -13,16 +13,16 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-// Nur lokal: Prueft BrokerPdfImport.lesenAlle (und parseText) gegen Beispieltexte und erwartete Werte, die ausserhalb des Repos liegen
-// (Ordner importpruef im Bauverzeichnis). Fehlt der Ordner, wird der Test uebersprungen. Im Repo steht kein fremder Inhalt.
-// Die Erwartungsdatei erwartung.json enthaelt je Beispiel: id, quelle, broker, datei, erwartung (trades, keine, trade_unbekannt,
-// unbekannt) und bei trades die erwarteten Geschaefte. Ergebnis je Broker wird ausgegeben und nach ergebnis.txt geschrieben.
+// Local only: checks BrokerPdfImport.lesenAlle (and parseText) against sample texts and expected values that lie outside the repo
+// (folder importpruef in the build directory). If the folder is missing, the test is skipped. The repo contains no third-party content.
+// The expectation file erwartung.json contains per example: id, quelle, broker, datei, erwartung (trades, keine, trade_unbekannt,
+// unbekannt) and for trades the expected transactions. The result per broker is printed and written to ergebnis.txt.
 class BrokerPdfBeispielePruefungTest {
 
-    // Ordner mit den Beispieltexten aus der Umgebungsvariable TRYFOLIO_IMPORTPRUEF; ohne sie wird die Pruefung uebersprungen
+    // Folder with the sample texts from the environment variable TRYFOLIO_IMPORTPRUEF; without it the check is skipped
     private val ordner = File(System.getenv("TRYFOLIO_IMPORTPRUEF") ?: "")
 
-    // Verzeichnisname der Quelle zu Broker-Name im Enum (nur fuer die Brokererkennung)
+    // Directory name of the source to broker name in the enum (only for broker detection)
     private val brokerName: Map<String, Set<String>> = mapOf(
         "traderepublic" to setOf("TRADE_REPUBLIC"),
         "scalablecapital" to setOf("SCALABLE"),
@@ -59,11 +59,11 @@ class BrokerPdfBeispielePruefungTest {
 
     private fun lies(datei: String): String {
         val bytes = File(datei).readBytes()
-        // Einige Beispieldateien sind nicht UTF-8 (Windows-1252), dann so lesen
+        // Some sample files are not UTF-8 (Windows-1252), then read them that way
         var roh = String(bytes, Charsets.UTF_8)
         if ('�' in roh) roh = String(bytes, charset("windows-1252"))
         roh = roh.removePrefix("﻿")
-        // PP-Beispiele beginnen mit einem Kopf ("PDF Author", "PDFBox Version", Strich)
+        // PP samples start with a header ("PDF Author", "PDFBox Version", dash line)
         val z = roh.lines()
         val strich = z.take(6).indexOfFirst { it.startsWith("-----") }
         return if (strich >= 0) z.drop(strich + 1).joinToString("\n") else roh
@@ -94,7 +94,7 @@ class BrokerPdfBeispielePruefungTest {
 
     private fun nahe(a: Double, b: Double, tol: Double) = kotlin.math.abs(a - b) <= tol
 
-    // null = passt, sonst Grund
+    // null = fits, otherwise the reason
     private fun vergleiche(a: BrokerPdfImport.Abrechnung, erw: List<Erw>, erwarteterBroker: Set<String>?, stueckzinsen: Boolean): String? {
         if (erwarteterBroker != null && a.broker.name !in erwarteterBroker) return "broker ${a.broker.name} statt $erwarteterBroker"
         val isins = erw.mapNotNull { it.isin }.toSet()
@@ -106,7 +106,7 @@ class BrokerPdfBeispielePruefungTest {
         if (daten.isNotEmpty() && a.datum.toString() !in daten) return "datum ${a.datum} statt $daten"
         val st = erw.mapNotNull { it.stueck }.takeIf { it.size == erw.size }?.sumOf { kotlin.math.abs(it) }
         if (st != null && !nahe(a.stueck, st, 1e-4 * maxOf(1.0, st)) && !nahe(a.stueck, st * 100.0, 1e-4 * maxOf(1.0, st * 100.0))) return "stueck ${a.stueck} statt $st"
-        // Betrag brutto
+        // Gross amount
         val brutto = erw.map { it.brutto }.takeIf { l -> l.all { it != null } }?.sumOf { it!! }
         val bw = erw.first().bruttoW
         val fremd = erw.map { it.fremd }.takeIf { l -> l.all { it != null } }?.sumOf { it!! }
@@ -114,7 +114,7 @@ class BrokerPdfBeispielePruefungTest {
         val mein = a.brutto ?: (a.stueck * a.kurs)
         val tol = 0.02 + 0.0006 * a.stueck
         if (a.waehrung == "EUR") {
-            // Portfolio Performance rechnet Stueckzinsen in den Kurswert ein, wir nicht
+            // Portfolio Performance includes accrued interest in the market value, we do not
             val zinsOk = stueckzinsen && brutto != null && brutto >= mein && brutto - mein <= 0.1 * brutto
             if (brutto != null && bw == "EUR" && !nahe(mein, brutto, tol) && !zinsOk) return "brutto $mein statt $brutto"
         } else {
@@ -128,7 +128,7 @@ class BrokerPdfBeispielePruefungTest {
         if (gb != null && erw.first().gebuehrW == "EUR" && a.gebuehrFremd.isEmpty() && a.waehrung == "EUR" && !nahe(a.gebuehr, gb, 0.015)) {
             return "gebuehr ${a.gebuehr} statt $gb"
         }
-        // Steuern: nur pruefen, wenn wir welche melden (Null heisst, dass das Layout sie nicht liest)
+        // Taxes: only check if we report some (null means the layout does not read them)
         val stx = erw.map { it.steuer }.takeIf { l -> l.all { it != null } }?.sumOf { it!! }
         if (stx != null && erw.first().steuerW == "EUR" && a.steuer != 0.0 && !nahe(a.steuer, stx, 0.015)) {
             return "steuer ${a.steuer} statt $stx"
@@ -136,13 +136,13 @@ class BrokerPdfBeispielePruefungTest {
         return null
     }
 
-    // Mehrere Abrechnungen erwartet oder geliefert: je (ISIN, Richtung) Summe der Stuecke und des Kurswerts vergleichen.
-    // Rueckgabe: "ok" (alles gefunden, nichts Falsches), "teil" (nur Richtiges, aber nicht alles), "falsch" (mindestens eine Abweichung),
-    // "nichts" (kein Ergebnis); danach der Grund.
+    // Several statements expected or delivered: per (ISIN, direction) compare the sum of units and market value.
+    // Returns: "ok" (everything found, nothing wrong), "teil" (partial: only correct, but not everything), "falsch" (wrong: at least one deviation),
+    // "nichts" (nothing: no result); then the reason.
     private fun vergleicheMehrere(res: BrokerPdfImport.Gelesen, erw: List<Erw>, erwarteterBroker: Set<String>?): Pair<String, String> {
         if (res.abrechnungen.isEmpty()) return "nichts" to ""
         if (erwarteterBroker != null) res.abrechnungen.firstOrNull { it.broker.name !in erwarteterBroker }?.let { return "falsch" to "broker ${it.broker.name}" }
-        // Ohne ISIN je Geschaeft (Portfolio Performance, mehrere Papiere): nur nach Richtung gruppieren
+        // Without ISIN per transaction (Portfolio Performance, several securities): group by direction only
         val ohneIsin = erw.any { it.isin == null }
         val erwG = erw.groupBy { (if (ohneIsin) "" else it.isin) to it.typ }
         var fehlt = false
@@ -156,10 +156,10 @@ class BrokerPdfBeispielePruefungTest {
             val waehr = l.map { it.waehrung }.toSet()
             if (brutto != null && waehr == setOf("EUR") && e.first().bruttoW == "EUR") {
                 val m = l.sumOf { it.brutto ?: (it.stueck * it.kurs) }
-                // Stueckzinsen und Rundung je Beleg
+                // Accrued interest and rounding per receipt
                 if (!nahe(m, brutto, 0.02 * l.size + 0.0006 * mein) && !(brutto >= m && brutto - m <= 0.1 * brutto)) return "falsch" to "brutto ${k.first} $m statt $brutto"
             }
-            if (l.size < e.size && l.size > 0 && (e.size == res.abrechnungen.size || res.nichtErkannt == 0)) { /* gleiche Papiere in mehreren Teilen: Summe zaehlt */ }
+            if (l.size < e.size && l.size > 0 && (e.size == res.abrechnungen.size || res.nichtErkannt == 0)) { /* same securities in several parts: the sum counts */ }
         }
         for (k in erwG.keys) if (k !in meineG) fehlt = true
         if (res.nichtErkannt > 0) fehlt = true
@@ -192,7 +192,7 @@ class BrokerPdfBeispielePruefungTest {
                 protokoll.appendLine("ABSTURZ $id ${e::class.simpleName} ${e.message}")
                 continue
             }
-            // Genau ein sicher gelesener Beleg und nichts Offenes: wie bisher; sonst Mehrfach-Auswertung
+            // Exactly one reliably read receipt and nothing open: as before; otherwise multiple evaluation
             val mehrfachErgebnis = res.abrechnungen.size > 1 || res.nichtErkannt > 0
             val a = if (mehrfachErgebnis) null else res.abrechnungen.firstOrNull()
             val erwarteterBroker = brokerName[brokerDir]

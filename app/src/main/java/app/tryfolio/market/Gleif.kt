@@ -11,9 +11,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Konzernmutter eines Unternehmens aus dem Verzeichnis der Rechtstraeger-Kennungen (GLEIF, api.gleif.org, ohne Schluessel,
-// CC0): ueber die ISIN zur LEI des Wertes, dann der Datensatz der obersten (sonst der direkten) Mutter. Meldet ein
-// Unternehmen keine Mutter oder nennt es einen Ausnahmegrund, gibt es nichts zu zeigen.
+// Corporate parent of a company from the register of legal entity identifiers (GLEIF, api.gleif.org, without a key,
+// CC0): via the ISIN to the LEI of the security, then the record of the ultimate (otherwise the direct) parent. If a
+// company reports no parent or names an exception reason, there is nothing to show.
 object Gleif {
     const val BASIS = "https://api.gleif.org/api/v1"
 
@@ -24,7 +24,7 @@ object Gleif {
     @Serializable
     class Mutter(val lei: String, val name: String, val land: String)
 
-    // mutter null: keine Mutter gemeldet; abgerufen in ms
+    // mutter null: no parent reported; abgerufen in ms
     @Serializable
     class Eintrag(val abgerufen: Long = 0L, val isin: String = "", val mutter: Mutter? = null, val land: String = "")
 
@@ -33,7 +33,7 @@ object Gleif {
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
-    // Sitzland je ISIN, soweit schon geladen (Firmenberichte, Konzernlader); ohne Abruf lesbar fuer die Zuordnung der Insidermeldungen
+    // Country of domicile per ISIN, as far as already loaded (company reports, group loader); readable without a fetch for assigning the insider filings
     private val laender = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun landMerken(isin: String, land: String) {
@@ -47,9 +47,9 @@ object Gleif {
 
     fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    // [0.80] Name zur Anzeige, lateinisch: der Rechtsname, wenn er lateinisch geschrieben ist. Sonst die Umschrift (bevorzugte,
-    // dann automatische ASCII-Umschrift) oder der Name in lateinischer Schrift aus den weiteren Namen (alternativer Rechtsname,
-    // Handelsname); ohne einen solchen bleibt der Rechtsname. entity: das Feld "entity" eines Datensatzes.
+    // [0.80] Name for display, Latin: the legal name if it is written in Latin script. Otherwise the transliteration (preferred,
+    // then automatic ASCII transliteration) or the name in Latin script from the other names (alternative legal name,
+    // trading name); without one the legal name stays. entity: the field "entity" of a record.
     fun anzeigeName(entity: JsonObject): String? {
         val recht = entity["legalName"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull ?: return null
         if (Schrift.istLateinisch(recht)) return recht
@@ -80,14 +80,14 @@ object Gleif {
         return Satz(lei, name, land, link("direct-parent"), link("ultimate-parent"))
     }
 
-    // Erster Datensatz einer Antwort: Liste (Suche) oder einzelner Datensatz (Mutter)
+    // First record of an answer: list (search) or single record (parent)
     fun satzLesen(text: String): Satz? = runCatching {
         val d: JsonElement = json.parseToJsonElement(text).jsonObject["data"] ?: return null
         val o = if (d is kotlinx.serialization.json.JsonArray) d.firstOrNull()?.jsonObject else d.jsonObject
         o?.let { satz(it) }
     }.getOrNull()
 
-    // Mutter, die vom Wert selbst verschieden ist
+    // Parent that differs from the security itself
     fun mutterVon(eigen: Satz, mutter: Satz?): Mutter? {
         if (mutter == null || mutter.lei == eigen.lei) return null
         if (SecBericht.nameKern(mutter.name) == SecBericht.nameKern(eigen.name)) return null

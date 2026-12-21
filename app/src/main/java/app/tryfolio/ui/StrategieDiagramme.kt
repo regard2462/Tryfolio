@@ -43,14 +43,14 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Diagramme des Strategietests: Parameter-Landschaft als Heatmap, Verteilung der Zufallsvarianten als Histogramm
-// und die Kapitalkurve des Walk-Forward. Alles mit Canvas gezeichnet, Beschriftung direkt an den Achsen.
+// Charts of the strategy test: parameter landscape as a heatmap, distribution of the random variants as a histogram
+// and the equity curve of the walk-forward. All drawn with Canvas, labels directly on the axes.
 
 private fun proJahr(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
 
-// Ein Raster aus Zellen mit Achsenbeschriftung. xs laufen nach rechts, ys nach unten; ein Streifen hat nur eine Zeile.
-// farbe liefert die Zellfarbe, ring markiert eine Zelle mit Ring, punkt die angetippte. Ein Tipp oder Ziehen waehlt
-// eine Zelle (onWahl), ohne das Scrollen der Seite zu blockieren.
+// A grid of cells with axis labels. xs run to the right, ys downwards; a strip has only one row.
+// farbe supplies the cell color, ring marks a cell with a ring, punkt the tapped one. A tap or drag selects
+// a cell (onWahl) without blocking the page's scrolling.
 @Composable
 private fun Heatfeld(
     xs: List<Int>, ys: List<Int>,
@@ -86,7 +86,7 @@ private fun Heatfeld(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         wahl(down.position)
-                        // Weiter lesen, solange der Finger liegt und die Seite die Bewegung nicht uebernimmt
+                        // Keep reading as long as the finger is down and the page does not take over the movement
                         do {
                             val ereignis = awaitPointerEvent()
                             val c = ereignis.changes.firstOrNull() ?: break
@@ -150,9 +150,9 @@ private fun Heatfeld(
     }
 }
 
-// Rendite pro Jahr aller getesteten Varianten einer Familie gegen Kaufen und Halten, je Variante eine Zelle. Gruen
-// steht fuer einen Vorsprung, Rot fuer Rueckstand, die Staerke fuer den Abstand. Der Ring zeigt die Variante, die der
-// Zufallstest im Lernzeitraum gewaehlt hat, der Punkt die angetippte Zelle.
+// Annual return of all tested variants of a family against buy and hold, one cell per variant. Green
+// stands for a lead, red for a shortfall, the intensity for the distance. The ring shows the variant that the
+// random test chose in the training period, the dot the tapped cell.
 @Composable
 internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.Familie, pruefzeitraum: Boolean) {
     val signal = LocalSignal.current
@@ -237,11 +237,11 @@ internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.
     }
 }
 
-// Markierung im Histogramm: senkrechte Linie mit Beschriftung am oberen Rand.
+// Marker in the histogram: vertical line with a label at the top edge.
 internal class HistMarke(val wert: Double, val text: String, val farbe: Color)
 
-// Verteilung von Werten als 30 Saeulen mit senkrechten Linien fuer Vergleichswerte. Links und rechts unter der Achse
-// stehen kleinster und groesster Wert, bei Null liegt eine zarte Linie. Beschriftung der Linien direkt am Rand oben.
+// Distribution of values as 30 columns with vertical lines for comparison values. Left and right below the axis
+// are the smallest and largest value, at zero there is a faint line. Labels of the lines directly at the top edge.
 @Composable
 internal fun Histogramm(
     werte: DoubleArray, marken: List<HistMarke>, format: (Double) -> String,
@@ -287,7 +287,7 @@ internal fun Histogramm(
             val x0 = (x(0.0) - t0.size.width / 2f)
             if (x0 > tl.size.width + 8.dp.toPx() && x0 + t0.size.width < size.width - th.size.width - 8.dp.toPx()) drawText(t0, topLeft = Offset(x0, achsenY))
         }
-        // Linien von links nach rechts; liegt eine Beschriftung auf der vorigen, rutscht sie eine Zeile tiefer
+        // Lines from left to right; if a label lies on the previous one, it slides one line lower
         var rechtsEnde = -1e9f
         for (m in marken.sortedBy { it.wert }) {
             val xm = x(m.wert)
@@ -300,9 +300,9 @@ internal fun Histogramm(
         }
     }
 }
-// Kapitalkurve des Walk-Forward gegen Kaufen und Halten, auf logarithmischer Achse (lange Zeitraeume). Senkrechte
-// Haarlinien an den Fenstergrenzen, am Ende der Linien steht ihr Endwert. Ziehen mit dem Finger waehlt einen Punkt
-// (selected, gemeldet ueber onScrub); beide Reihen haben dieselben Zeitpunkte.
+// Equity curve of the walk-forward against buy and hold, on a logarithmic axis (long periods). Vertical
+// hairlines at the window boundaries, at the end of the lines their final value. Dragging with the finger selects a point
+// (selected, reported via onScrub); both series have the same time points.
 @Composable
 internal fun WalkForwardChart(
     zeiten: List<Long>, regel: List<Double>, halten: List<Double>, grenzen: List<Long>,
@@ -346,7 +346,7 @@ internal fun WalkForwardChart(
             drawLine(linie.copy(alpha = 0.18f), Offset(xt(g), kopf), Offset(xt(g), kopf + hoehe), strokeWidth = 1.dp.toPx())
         }
         drawLine(linie.copy(alpha = 0.45f), Offset(0f, y(basis)), Offset(size.width, y(basis)), strokeWidth = 1.dp.toPx())
-        // Startkapital am linken Rand der Linie; die Achse ist logarithmisch
+        // Starting capital at the left edge of the line; the axis is logarithmic
         run {
             val m = messer.measure(app.tryfolio.i18n.DiagrammTexte.t("wf.basis", Fmt.compactEuro(basis)), achse)
             val ty = (y(basis) - m.size.height - 1.dp.toPx()).coerceAtLeast(0f)
@@ -360,7 +360,7 @@ internal fun WalkForwardChart(
         }
         zeichne(halten, haltenFarbe)
         zeichne(regel, regelFarbe)
-        // Beschriftung am rechten Ende: die hoehere Linie oben, bei Nachbarschaft auseinandergeschoben
+        // Labels at the right end: the higher line on top, pushed apart when close
         val yr = y(regel.last())
         val yh = y(halten.last())
         val tr = messer.measure(regelText, achse.copy(color = regelFarbe))
@@ -375,7 +375,7 @@ internal fun WalkForwardChart(
         yHalten = yHalten.coerceIn(0f, kopf + hoehe - th.size.height)
         drawText(tr, topLeft = Offset(size.width - tr.size.width, yRegel))
         drawText(th, topLeft = Offset(size.width - th.size.width, yHalten))
-        // Zeitachse: Anfang und Ende
+        // Time axis: start and end
         val ta = messer.measure(Fmt.date(t0), achse)
         val te = messer.measure(Fmt.date(t1), achse)
         drawText(ta, topLeft = Offset(0f, size.height - ta.size.height))

@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der aktuellen Nachrichten je Thema und Konflikt in Maerkte (0.88). Zweisprachig DE/EN, keine Gedankenstriche, keine Semikolons.
+// Texts of the current news per topic and conflict in Maerkte (0.88). Bilingual DE/EN, no dashes, no semicolons.
 internal object Krieg0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

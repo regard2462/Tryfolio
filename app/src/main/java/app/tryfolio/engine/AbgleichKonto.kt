@@ -8,22 +8,22 @@ import app.tryfolio.data.Transaction
 import app.tryfolio.data.TxType
 import app.tryfolio.data.Wette
 
-// Abgleich zweier Staende desselben Depots von verschiedenen Geraeten (0.88). Baut auf Zusammenfuehren auf und faengt ab, was dort fuer
-// den Abgleich falsch waere:
-// - Zwei getrennt eingerichtete Depots haben je eine eigene Eroeffnungsbuchung, Zusammenfuehren wuerde beide Guthaben addieren.
-//   Ein unberuehrtes Depot (nur Eroeffnungsbuchung, nichts gekauft) uebernimmt deshalb den Stand des anderen Geraets; haben beide
-//   eigene Buchungen und keine gemeinsame, bleibt es bei einem Konflikt (kein Zusammenfuehren, null).
-// - Ein Stand ohne eigene Buchungen oder mit nur bekannten Buchungen bringt nur Listen mit (Merkliste, Alarme, Notizen), nie Geld.
-// - Was jedes Geraet selbst bucht, hat je Geraet eine andere Kennung: Zinsen eines Monats, Sparplan-Kaeufe eines Tages und die
-//   monatliche Einzahlung, ebenso das Ende einer Wette, Knock-out und Verfall eines Produkts, ein Aktiensplit und eine Order, die beide
-//   Geraete ausgefuehrt haben. Solche Buchungen gelten nach Art, Monat bzw. Tag (bei Sparplan-Kaeufen mit Papier und Betrag in Cent) nur einmal.
-// - Einzahlplan, aufgelaufene Zinsen, Wetten und Steuertoepfe folgen den uebernommenen Buchungen, sonst bucht dieses Geraet sie noch einmal.
-// - Eine Order, die ein Geraet ausgefuehrt hat, bleibt auf dem anderen nicht offen; ein Sparplan uebernimmt den Stand mit dem
-//   spaeteren letzten Lauf.
-// Geloeschtes verschwindet beim Abgleich nicht (Vereinigung): eine gestrichene Merkliste oder ein geloeschtes Depot kehrt zurueck.
+// Sync of two states of the same portfolio from different devices (0.88). Builds on Zusammenfuehren and catches what would be wrong there
+// for the sync:
+// - Two separately set up portfolios each have their own opening booking, Zusammenfuehren would add both balances.
+//   An untouched portfolio (only opening booking, nothing bought) therefore adopts the state of the other device; if both have
+//   own bookings and none in common, it remains a conflict (no merge, null).
+// - A state without own bookings or with only known bookings brings only lists (watchlist, alerts, notes), never money.
+// - What every device books itself has a different identifier per device: interest of a month, savings plan purchases of a day and the
+//   monthly deposit, likewise the end of a bet, knock-out and expiry of a product, a stock split and an order that both
+//   devices have executed. Such bookings count only once by kind, month or day (for savings plan purchases with security and amount in cents).
+// - Deposit plan, accrued interest, bets and tax pots follow the adopted bookings, otherwise this device books them again.
+// - An order that one device has executed does not stay open on the other; a savings plan adopts the state with the
+//   later last run.
+// Deleted items do not disappear on sync (union): a removed watchlist or a deleted portfolio comes back.
 object AbgleichKonto {
 
-    // Nur die Eroeffnungsbuchung, nichts gekauft, keine Orders, CFDs oder Wetten.
+    // Only the opening booking, nothing bought, no orders, CFDs or bets.
     fun unberuehrt(a: Account): Boolean =
         a.positions.isEmpty() && a.orders.isEmpty() && a.cfds.isEmpty() && a.wetten.isEmpty() &&
             a.transactions.all { it.tag == "OPENING" }
@@ -35,21 +35,21 @@ object AbgleichKonto {
         return d.year * 12L + d.monthValue
     }
 
-    // Buchungen, die jedes Geraet selbst erzeugt: Art, Monat bzw. Tag und Wert. null: gewoehnliche Buchung (nur die Kennung zaehlt).
+    // Bookings that every device creates itself: kind, month or day and security. null: ordinary booking (only the identifier counts).
     private fun selbstGebucht(t: Transaction): String? = when {
         t.type == TxType.INTEREST -> "zins|" + monat(t.ts)
         t.via == "PLAN" && t.type == TxType.DEPOSIT -> "einz|" + monat(t.ts)
-        // Mit dem Betrag in Cent: zwei Sparplaene auf dasselbe Papier am selben Tag mit verschiedenen Betraegen sind zwei Buchungen.
-        // Der Tag steht zuletzt (schonGebucht prueft die Nachbartage).
+        // With the amount in cents: two savings plans on the same security on the same day with different amounts are two bookings.
+        // The day comes last (schonGebucht checks the neighboring days).
         t.via == "PLAN" && t.type == TxType.BUY -> "plan|" + t.symbol + "|" + Math.round(kotlin.math.abs(t.amount) * 100.0) + "|" + (t.ts / TAG_MS)
-        // Eine Wette endet einmal (verkauft, gewonnen, verloren, aufgeloest), ein Produkt ebenso
+        // A bet ends once (sold, won, lost, resolved), so does a product
         t.type == TxType.BET && t.tag != "BET_BUY" && t.key.isNotBlank() -> "wette|" + t.key
         t.type == TxType.KNOCKOUT || t.type == TxType.EXPIRY -> "ende|" + t.posKey
         t.type == TxType.SPLIT -> "split|" + t.symbol + "|" + (t.ts / TAG_MS)
         else -> null
     }
 
-    // Wie selbstGebucht, bei Sparplan-Kaeufen auch der Nachbartag (Zeitzonen)
+    // Like selbstGebucht, for savings plan purchases also the neighboring day (time zones)
     private fun schonGebucht(t: Transaction, bekannt: Set<String>): Boolean {
         val k = selbstGebucht(t) ?: return false
         if (k in bekannt) return true
@@ -61,13 +61,13 @@ object AbgleichKonto {
         return false
     }
 
-    // Die Buchungen des anderen Geraets ohne die, die hier schon (nach Kennung oder als selbst gebuchte) stehen.
+    // The bookings of the other device without those that are already here (by identifier or as self-booked).
     private fun fremdeBuchungen(alt: Account, neu: Account): List<Transaction> {
         val ids = alt.transactions.mapTo(HashSet()) { it.id }
         val bekannt = alt.transactions.mapNotNull { selbstGebucht(it) }.toHashSet()
-        // Am Rand der Begrenzung fehlen aelteste Buchungen: Was aelter als die aelteste hier bekannte ist, wurde dort gekuerzt, nicht neu gebucht
+        // At the edge of the limit, oldest bookings are missing: what is older than the oldest one known here was truncated there, not newly booked
         val grenze = if (alt.transactions.size >= Trading.MAX_BUCHUNGEN) alt.transactions.minOf { it.ts } else Long.MIN_VALUE
-        // Dieselbe Order auf beiden Geraeten ausgefuehrt: die Buchungen des anderen (Kauf oder Verkauf samt Gebuehr) zaehlen nicht dazu
+        // The same order executed on both devices: the bookings of the other one (purchase or sale including fee) are not added
         val hierAusgefuehrt = alt.orders.filter { it.status == OrderStatus.FILLED }.mapTo(HashSet()) { it.id }
         val doppelt = neu.orders.filter { it.status == OrderStatus.FILLED && it.id in hierAusgefuehrt }
         fun ausDoppelterOrder(t: Transaction) = doppelt.any { o ->
@@ -83,8 +83,8 @@ object AbgleichKonto {
         return aus
     }
 
-    // Stand von neu in das Depot alt einarbeiten. null: nicht verbindbar (keine gemeinsame Buchung, beide mit eigenen Buchungen).
-    // Das Ergebnis ist gleich alt, wenn neu nichts Neues bringt.
+    // Merge the state of neu into the portfolio alt. null: cannot be joined (no common booking, both with own bookings).
+    // The result equals alt if neu brings nothing new.
     fun abgleichen(alt: Account, neu: Account): Account? {
         if (alt == neu) return alt
         val gefiltert = neu.copy(transactions = fremdeBuchungen(alt, neu))
@@ -92,9 +92,9 @@ object AbgleichKonto {
         val gemeinsam = gefiltert.transactions.any { it.id in ids }
         val fremdNeu = gefiltert.transactions.any { it.id !in ids }
         val ergebnis: Account = when {
-            // Nichts von dem anderen Geraet gebucht (leer oder alles schon hier): nur Listen
+            // Nothing booked by the other device (empty or everything already here): only lists
             neu.transactions.isEmpty() || !fremdNeu -> nurListen(alt, gefiltert)
-            // Hier noch nichts: Geld, Bestand und Buchungen kommen von dort, Listen von beiden
+            // Nothing here yet: money, holdings and bookings come from there, lists from both
             alt.transactions.isEmpty() -> nurListen(neu, alt.copy(transactions = emptyList())).let { it.copy(transactions = neu.transactions) }
             gemeinsam -> Zusammenfuehren.konten(alt, gefiltert)
             unberuehrt(neu) -> nurListen(alt, gefiltert)
@@ -104,18 +104,18 @@ object AbgleichKonto {
         return abgestimmt(ergebnis, alt, neu)
     }
 
-    // Listen (Merkliste, Alarme, Notizen, Plaene ...) beider, Geld, Bestand, Verlauf und Buchungen von geld.
-    // Zusammenfuehren.konten behandelt einen Stand, dessen Buchungen alle bekannt sind, genau so; dafuer bekommt es eine bekannte Buchung.
+    // Lists (watchlist, alerts, notes, plans ...) of both, money, holdings, history and bookings from geld.
+    // Zusammenfuehren.konten treats a state whose bookings are all known exactly like that; for this it is given a known booking.
     private fun nurListen(geld: Account, andere: Account): Account {
         val bekannt = geld.transactions.firstOrNull()
             ?: return geld.copy(alerts = geld.alerts + andere.alerts.filter { a -> geld.alerts.none { it.id == a.id } })
         return Zusammenfuehren.konten(geld, andere.copy(transactions = listOf(bekannt)))
     }
 
-    // Orders und Plaene beider Staende abstimmen (Zusammenfuehren behaelt bei gleicher Kennung den hiesigen Eintrag)
+    // Reconcile orders and plans of both states (Zusammenfuehren keeps the local entry for equal identifiers)
     private fun abgestimmt(ergebnis: Account, alt: Account, neu: Account): Account {
         val alle = alt.orders + neu.orders
-        // Der Stand einer Order, der weiter ist: ausgefuehrt, storniert oder abgelaufen geht vor offen
+        // The state of an order that is further along: executed, cancelled or expired takes precedence over open
         val orders = ergebnis.orders.map { o ->
             if (o.status != OrderStatus.OPEN) o
             else alle.firstOrNull { it.id == o.id && it.status != OrderStatus.OPEN } ?: o
@@ -123,9 +123,9 @@ object AbgleichKonto {
         val plaene = ergebnis.plans.map { p -> spaeter(p, neu.plans.firstOrNull { it.id == p.id }, alt.plans.firstOrNull { it.id == p.id }) }
         val ids = alt.transactions.mapTo(HashSet()) { it.id }
         val fremd = neu.transactions.mapTo(HashSet()) { it.id }.let { von -> ergebnis.transactions.filter { it.id !in ids && it.id in von } }
-        // Der Einzahlplan, der weiter ist: seine Monate stehen als Buchungen im Ergebnis
+        // The deposit plan that is further along: its months are in the result as bookings
         val einzahlplan = listOfNotNull(ergebnis.einzahlplan, alt.einzahlplan, neu.einzahlplan).maxByOrNull { it.letzterMonat }
-        // Zinsen, die das andere Geraet gutgeschrieben hat, sind hier nicht mehr offen
+        // Interest that the other device has credited is no longer open here
         val zinsenVonDort = fremd.any { it.type == TxType.INTEREST } && neu.lastInterestDay >= alt.lastInterestDay
         return ergebnis.copy(
             orders = orders, plans = plaene, einzahlplan = einzahlplan,
@@ -136,7 +136,7 @@ object AbgleichKonto {
         )
     }
 
-    // Eine hier offene Wette: auf dem anderen Geraet beendet, gilt das Ende; dort aufgestockt, kommen die Anteile dazu
+    // A bet open here: if ended on the other device, the end applies; if increased there, the shares are added
     private fun wette(w: Wette, alt: Account, neu: Account, fremd: List<Transaction>): Wette {
         if (!w.offen || alt.wetten.none { it.id == w.id }) return w
         val dort = neu.wetten.firstOrNull { it.id == w.id } ?: return w
@@ -147,8 +147,8 @@ object AbgleichKonto {
         return w.copy(anteile = anteile, einstand = (w.einsatz - dazu.sumOf { it.amount }) / anteile)
     }
 
-    // Steuertoepfe lassen sich aus den Buchungen nicht genau nachrechnen. Hat nur ein Geraet versteuerte Buchungen, die das andere
-    // nicht kennt, gilt sein Stand; bei beiden der des spaeteren Jahres, sonst der mit mehr solchen Buchungen.
+    // Tax pots cannot be recalculated exactly from the bookings. If only one device has taxed bookings that the other one
+    // does not know, its state applies; if both do, that of the later year, otherwise the one with more such bookings.
     private fun steuer(ergebnis: Account, alt: Account, neu: Account, fremd: List<Transaction>): TaxState {
         fun versteuert(l: List<Transaction>) = l.count { it.realized != 0.0 || it.tax != 0.0 || it.type == TxType.DIVIDEND || it.type == TxType.INTEREST }
         val dort = versteuert(fremd)

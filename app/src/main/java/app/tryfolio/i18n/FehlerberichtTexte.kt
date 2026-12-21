@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Seite Fehlerbericht (Profil, Über, ganz unten). Ein Schluessel je Text, Platzhalter {0}; der Test vergleicht beide Sprachen.
+// Texts of the error report page (profile, about, at the very bottom). One key per text, placeholders {0}; the test compares both languages.
 object FehlerberichtTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

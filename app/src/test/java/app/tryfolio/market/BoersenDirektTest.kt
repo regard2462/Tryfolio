@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [Globus Boersen 0.73] Direktparser gegen gekuerzte echte Antworten der Boersen vom 09.11.2026 (Testressourcen boerse/)
+// [Globus Boersen 0.73] Direct parsers against shortened real responses of the exchanges of 09.11.2026 (test resources boerse/)
 class BoersenDirektTest {
     private fun res(name: String) = javaClass.classLoader!!.getResource("boerse/$name")!!.readText()
 
@@ -30,7 +30,7 @@ class BoersenDirektTest {
         pruefe(BoersenDirekt.moex(text), 0.79, 2463.82, d(2026, 11, 9))
     }
 
-    // Echte Antwort vom 09.11.2026 (Abendsitzung, Wochenendhandel inbegriffen): LASTCHANGEPRC ist die Aenderung gegen den letzten Hauptschluss
+    // Real response of 09.11.2026 (evening session, weekend trading included): LASTCHANGEPRC is the change against the last main close
     @Test(timeout = 20_000)
     fun moexEchteAntwort() = pruefe(BoersenDirekt.moex(res("moex.json")), 0.25, 2463.82, d(2026, 11, 9))
 
@@ -43,7 +43,7 @@ class BoersenDirektTest {
 
     @Test(timeout = 20_000)
     fun alleQuellenHttps() {
-        // keine Quelle im Klartext
+        // no source in plain text
         assertTrue(BoersenDirekt.QUELLEN.all { it.url.startsWith("https://") })
     }
 
@@ -58,7 +58,7 @@ class BoersenDirektTest {
 
     @Test(timeout = 20_000)
     fun pftsAenderungInPunkten() {
-        // Wert 431,0 nach 428,0: +0,70 %
+        // Value 431.0 after 428.0: +0.70 %
         val text = """[{"rownum":3,"caption":"PFTS Index ","value":431.0,"change":3.0,"tradedate":"06.11.2026"}]"""
         pruefe(BoersenDirekt.pfts(text), 0.7009, 431.0, d(2026, 11, 6), 1e-3)
         assertNull(BoersenDirekt.pfts("""[{"caption":"Trading Value, UAH","value":1.0,"change":0.0}]"""))
@@ -77,11 +77,11 @@ class BoersenDirektTest {
     @Test(timeout = 20_000)
     fun dsexMitUnicodeMinus() = pruefe(BoersenDirekt.dsex(res("dse_bd.html")), -0.18, 5392.82, null)
 
-    // 0.86: Der alte Auftritt der Boerse nennt den Index als „DSE X Index <Stand> <Punkte> <Prozent>%“, mit Tag; der Vortag steht dahinter
+    // 0.86: The old web presence of the exchange names the index as „DSE X Index <Stand> <Punkte> <Prozent>%“, with day; the previous day follows it
     @Test(timeout = 20_000)
     fun dsexAlterAuftritt() {
         pruefe(BoersenDirekt.dsex(res("dse_alt.html")), -0.43, 5590.1, d(2026, 12, 2))
-        // Anstieg ohne Vorzeichen
+        // Rise without sign
         pruefe(BoersenDirekt.dsex("<p>Last update on Dec 01, 2026 at 2:40 PM</p><td>DSE X Index</td><td>5614.05538</td><td>49.79645</td><td>0.89493%</td>"), 0.89493, 5614.05538, d(2026, 12, 1))
         assertEquals("https://old.dsebd.org/", BoersenDirekt.QUELLEN.first { it.id == "dse-bd" }.url)
     }
@@ -125,26 +125,26 @@ class BoersenDirektTest {
     @Test(timeout = 20_000)
     fun bischkek() = pruefe(BoersenDirekt.kseKg(res("kse_kg.html")), 0.0, 8408.35, d(2026, 11, 9))
 
-    // 0.86: Pfeil vor der Aenderung (Format der Seite seit Dezember 2026, erfundene Werte)
+    // 0.86: Arrow before the change (format of the page since December 2026, invented values)
     @Test(timeout = 20_000)
     fun bischkekMitPfeil() {
         pruefe(BoersenDirekt.kseKg(res("kse_kg_pfeil.html")), -0.31, 8301.12, d(2026, 12, 2))
-        // Pfeil nach oben ohne Vorzeichen: positiv; Pfeil nach unten ohne Minus: trotzdem negativ
+        // Arrow up without sign: positive; arrow down without minus: still negative
         pruefe(BoersenDirekt.kseKg(res("kse_kg_auf.html")), 0.11, 8310.50, d(2026, 12, 3))
         pruefe(BoersenDirekt.kseKg(res("kse_kg_pfeil.html").replace("-0.31", "0.31")), -0.31, 8301.12, d(2026, 12, 2))
     }
 
-    // 0.86: Taschkent laedt den UPI als JSON-Verlauf (Adresse der Seite selbst), die Reihenfolge der Punkte ist egal
+    // 0.86: Tashkent loads the UPI as a JSON history (address of the page itself), the order of the points does not matter
     @Test(timeout = 20_000)
     fun taschkentUpiAlsVerlauf() {
         pruefe(BoersenDirekt.upi(res("uzse_upi.json")), (1940.0 / 1980.0 - 1.0) * 100.0, 1940.0, d(2026, 12, 2), 0.001)
         assertEquals("UPI", BoersenDirekt.QUELLEN.first { it.id == "uzse" }.index)
         assertEquals("https://uzse.uz/api/upi/upi/history", BoersenDirekt.QUELLEN.first { it.id == "uzse" }.url)
-        // Ein einziger Punkt, leere oder unlesbare Antwort: kein Stand
+        // A single point, empty or unreadable response: no state
         assertNull(BoersenDirekt.upi("[{\"tradeDate\":\"2026-12-01\",\"value\":1.0}]"))
         assertNull(BoersenDirekt.upi("[]"))
         assertNull(BoersenDirekt.upi("<html>Fehler</html>"))
-        // Der alte HTML-Aufbau bleibt lesbar
+        // The old HTML layout stays readable
         pruefe(BoersenDirekt.upi(res("uzse.html")), -0.35, 1940.44, d(2026, 11, 9))
     }
 
@@ -161,7 +161,7 @@ class BoersenDirektTest {
     fun algier() {
         val s = BoersenDirekt.dzair(res("sgbv.html"))
         assertNotNull(s)
-        // letzter Punkt 08.11.2026 gleich dem vorletzten: keine Aenderung
+        // last point 08.11.2026 equal to the second to last: no change
         assertEquals(3809.446, s!!.wert!!, 1e-3)
         assertEquals(0.0, s.prozent, 1e-9)
         assertEquals(d(2026, 11, 8), s.datum)
@@ -180,7 +180,7 @@ class BoersenDirektTest {
 
     @Test(timeout = 20_000)
     fun malta() {
-        // 4300.644 gegen 4301.565
+        // 4300.644 versus 4301.565
         pruefe(BoersenDirekt.malta(res("malta.json")), -0.0214, 4300.644, d(2026, 11, 9), 1e-3)
     }
 
@@ -204,8 +204,8 @@ class BoersenDirektTest {
     @Test(timeout = 20_000)
     fun yangonMitPfeilbild() = pruefe(BoersenDirekt.myanpix(res("ysx.html")), 0.9028, 880.65, d(2026, 11, 9), 1e-3)
 
-    // 0.86: Aufbau mit leerem span vor den Punkten und einer weiteren Zeile mit Pfeil nach oben dahinter. Vorher las die Suche
-    // die Zeile dahinter (+200 Punkte) und meldete +29,85 % statt -0,79 %.
+    // 0.86: Layout with empty span before the points and a further line with arrow up after it. Previously the search read
+    // the line after it (+200 points) and reported +29.85 % instead of -0.79 %.
     @Test(timeout = 20_000)
     fun yangonPfeilNachUntenMitLeeremSpan() {
         val wert = 812.40

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 08.12.2026 (0.88): Futures-Leiste, Kurse in der Mitteilungsleiste, Termine und Gewinner im Abendbericht.
-// Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht die Schluessel beider Sprachen.
+// Texts of 08.12.2026 (0.88): futures bar, prices in the notification bar, events and winners in the evening report.
+// One key per text, placeholders {0}, {1}; the test compares the keys of both languages.
 internal object Funktionen0812Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,11 +17,11 @@ internal object Funktionen0812Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Futures-Leiste in Märkte, Bewegungen
+        // Futures bar in Märkte, Bewegungen
         "fut.titel" to "Futures",
         "fut.vor" to "Vorbörse",
         "fut.leer" to "Keine Kurse",
-        // Kurse in der Mitteilungsleiste
+        // Prices in the notification bar
         "kurs.titel" to "Kurse in der Mitteilungsleiste",
         "kurs.hinweis" to "Zeigt bis zu 3 Werte mit Kurs und Tagesänderung dauerhaft in der Mitteilungsleiste. Der Stand wird etwa alle 15 Minuten nachgezogen, bei geöffneter App öfter. Das kostet etwas Akku.",
         "kurs.wahl" to "Werte, bis zu 3",
@@ -31,7 +31,7 @@ internal object Funktionen0812Texte {
         "kurs.kanal" to "Kurse in der Leiste",
         "kurs.mitteilung" to "Kurse",
         "kurs.stand" to "Stand {0}",
-        // Abendbericht, Zeilen unter dem Fazit des Tagesrückblicks
+        // Evening report, lines below the conclusion of the daily review
         "bericht.gewinner" to "Größter Gewinner: {0} {1}",
         "bericht.verlierer" to "Größter Verlierer: {0} {1}",
         "bericht.morgen" to "Morgen: {0}",

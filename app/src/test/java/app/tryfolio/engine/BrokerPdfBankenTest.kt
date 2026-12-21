@@ -7,8 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.84: Erste Bank, DADAT, Commerzbank, Degiro, Peaks, Vanguard, apoBank, Targobank, Tradegate, Volksbanken sowie S Broker und
-// 1822direkt im Layout der DKB. Alle Texte sind selbst geschrieben, die Zahlen erfunden; sie bilden nur die Form der Belege nach.
+// 0.84: Erste Bank, DADAT, Commerzbank, Degiro, Peaks, Vanguard, apoBank, Targobank, Tradegate, Volksbanken as well as S Broker and
+// 1822direkt in the DKB layout. All texts are self-written, the numbers invented; they only mimic the form of the receipts.
 class BrokerPdfBankenTest {
 
     private fun lies(vararg zeilen: String) = BrokerPdfImport.parseText(zeilen.joinToString("\n"))
@@ -109,9 +109,9 @@ class BrokerPdfBankenTest {
         assertNull(lies("DADAT-Bank KONTOAUSZUG", "03.09 Verkauf Depot 5500000000/20210101-11110000 04.09 1.535,94", "ISIN US0000000106 BEISPIEL INC 7,00000 STK", "Kurs 282,74 KURSWERT 1.979,18 USD"))
     }
 
-    // ------------------------------------------------------------------ Commerzbank (Buchstaben mit Leerzeichen)
+    // ------------------------------------------------------------------ Commerzbank (letters with spaces)
 
-    // Wie die Belege der Bank setzt auch der Test Leerzeichen zwischen die Buchstaben
+    // Like the bank's receipts, the test also puts spaces between the letters
     private fun spaced(s: String) = s.toList().joinToString(" ")
 
     private fun commerz(art: String, kurswert: String, posten: List<String>, buchung: String, zeile: String = "St. 10 EUR 100,00", w: String = "EUR") = arrayOf(
@@ -149,7 +149,7 @@ class BrokerPdfBankenTest {
 
     @Test
     fun commerzbankWortFuerWortAlsEigeneZeilen() {
-        // Andere Fassungen des Textes liefern jedes Wort in einer eigenen Zeile
+        // Other versions of the text deliver each word on its own line
         val worte = "Wertpapierkauf Geschäftstag: 18.04.2017 Abwicklung: Festpreis Wertpapier-Bezeichnung Wertpapierkennnummer Beispiel AG QRS456 Namens-Aktien o.N. Nennwert Zum Kurs von St. 10 EUR 100,00 Netto Kurswert: EUR 1.000,00 Eigene Entgelte Provision: EUR 2,50 IBAN Valuta Zu Ihren Lasten vor Steuern DE0000000000 EUR 20.04.2017 EUR 1.002,50 COMMERZBANK"
         val a = BrokerPdfImport.parseText(worte.split(' ').joinToString("\n"))!!
         assertEquals(Broker.COMMERZBANK, a.broker)
@@ -207,7 +207,7 @@ class BrokerPdfBankenTest {
 
     @Test
     fun degiroZeilenUeberMehrereTextzeilenVerteilt() {
-        // Jedes Feld in einer eigenen Zeile (andere Textgewinnung)
+        // Each field on its own line (different text extraction)
         val zeile = "21-12-2020 10:33 BEISPIEL AG DE0000000202 XET XETA -8 55,00 EUR 440,00 EUR 440,00 EUR -1,50 EUR 438,50 EUR"
         val a = BrokerPdfImport.parseText((degiroKopf.toList() + zeile.split(' ')).joinToString("\n"))!!
         assertEquals(438.5, a.brutto!! - a.gebuehr, 1e-9)
@@ -232,7 +232,7 @@ class BrokerPdfBankenTest {
 
     @Test
     fun degiroZeilenDieNichtAufgehenWerdenNichtGelesen() {
-        // Summe stimmt nicht, und eine Option (Anzahl mal Kurs ergibt nicht den Wert, Kontraktgroesse 100)
+        // Sum does not match, and an option (quantity times price does not give the value, contract size 100)
         val r = alle(
             *degiroKopf,
             "29-04-2019 16:11 BEISPIEL INC. - C US0000000201 NDQ -3 USD 100,00 USD 300,00 EUR 270,00 1,1111 EUR -0,60 EUR 250,00",
@@ -264,7 +264,7 @@ class BrokerPdfBankenTest {
         )
         assertEquals(0, r.nichtErkannt)
         assertEquals(listOf(Richtung.KAUF, Richtung.VERKAUF, Richtung.VERKAUF, Richtung.KAUF), r.abrechnungen.map { it.richtung })
-        // Gebuehr nur bei den Verkaeufen unter "Kosten", beide Zeilen der Gruppe
+        // Fee only for the sells under "Kosten" (costs), both lines of the group
         assertEquals(listOf(0.0, 1.0, 1.0, 0.0), r.abrechnungen.map { it.gebuehr })
         assertEquals(1.0, r.abrechnungen[0].brutto!!, 1e-9)
         assertEquals(Broker.PEAKS, r.abrechnungen[0].broker)
@@ -364,7 +364,7 @@ class BrokerPdfBankenTest {
         assertNull(BrokerPdfImport.erkenneBroker("Ausführungsplatz gemäß Ausführungsgrundsätzen (Best Execution): Börse Tradegate"))
     }
 
-    // ------------------------------------------------------------------ Volksbanken, S Broker und 1822direkt im Layout der DKB
+    // ------------------------------------------------------------------ Volksbanken, S Broker and 1822direkt in the DKB layout
 
     private fun dkbLayout(kopf: String, posten: List<String>, endbetrag: String, kurswert: String = "45,00-") = arrayOf(
         kopf, "Wertpapier Abrechnung Kauf", "Nominale Wertpapierbezeichnung ISIN (WKN)", "Stück 0,5 BEISPIEL CO. SHARES US0000000107 (850000)",
@@ -392,7 +392,7 @@ class BrokerPdfBankenTest {
         val a = lies(*dkbLayout("Beispiel Volksbank eG", listOf("Provision 0,50- EUR", "Fremde Spesen 0,25- EUR"), "45,75-"))!!
         assertEquals(Broker.VOLKSBANK, a.broker)
         assertEquals(0.75, a.gebuehr, 1e-9)
-        // Ein Posten, den der Text nicht nennt, wird nicht aus dem Endbetrag ergaenzt
+        // An item the text does not state is not filled in from the final amount
         assertNull(lies(*dkbLayout("Beispiel Volksbank eG", listOf("Provision 0,50- EUR"), "45,75-")))
     }
 

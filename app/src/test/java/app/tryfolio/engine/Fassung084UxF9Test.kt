@@ -18,7 +18,7 @@ import java.util.zip.Deflater
 
 class Fassung084UxF9Test {
 
-    // ------------------------------------------------------------ 1. Kostenbasis (FIFO / LIFO / HIFO / Durchschnitt)
+    // ------------------------------------------------------------ 1. cost basis (FIFO / LIFO / HIFO / average)
 
     private val identischeTranchen = listOf(
         Lot(qty = 10.0, price = 100.0, ts = 1_700_000_000_000L, fee = 2.0),
@@ -33,25 +33,25 @@ class Fassung084UxF9Test {
         val hifo = Posten.abgang(identischeTranchen, 15.0, KostenbasisMethode.HIFO)
         val avg = Posten.abgang(identischeTranchen, 15.0, KostenbasisMethode.DURCHSCHNITT)
 
-        // FIFO: 10*100 + 5*150 = 1750, Gebuehren: 2 + 1.5 = 3.5, Restschnitt: (5*150 + 10*120)/15 = 130
+        // FIFO: 10*100 + 5*150 = 1750, fees: 2 + 1.5 = 3.5, remaining average: (5*150 + 10*120)/15 = 130
         assertEquals(1750.0, fifo.kosten, 1e-6)
         assertEquals(3.5, fifo.gebuehren, 1e-6)
         assertEquals(130.0, Posten.einstand(fifo.rest), 1e-6)
         assertEquals(15.0, fifo.rest.sumOf { it.qty }, 1e-6)
 
-        // LIFO: 10*120 + 5*150 = 1950, Gebuehren: 1 + 1.5 = 2.5, Restschnitt: (10*100 + 5*150)/15 = 116.6667
+        // LIFO: 10*120 + 5*150 = 1950, fees: 1 + 1.5 = 2.5, remaining average: (10*100 + 5*150)/15 = 116.6667
         assertEquals(1950.0, lifo.kosten, 1e-6)
         assertEquals(2.5, lifo.gebuehren, 1e-6)
         assertEquals(1750.0 / 15.0, Posten.einstand(lifo.rest), 1e-6)
         assertEquals(15.0, lifo.rest.sumOf { it.qty }, 1e-6)
 
-        // HIFO: 10*150 + 5*120 = 2100, Gebuehren: 3 + 0.5 = 3.5, Restschnitt: (10*100 + 5*120)/15 = 106.6667
+        // HIFO: 10*150 + 5*120 = 2100, fees: 3 + 0.5 = 3.5, remaining average: (10*100 + 5*120)/15 = 106.6667
         assertEquals(2100.0, hifo.kosten, 1e-6)
         assertEquals(3.5, hifo.gebuehren, 1e-6)
         assertEquals(1600.0 / 15.0, Posten.einstand(hifo.rest), 1e-6)
         assertEquals(15.0, hifo.rest.sumOf { it.qty }, 1e-6)
 
-        // Durchschnitt: Schnitt = (1000+1500+1200)/30 = 123.3333, Kosten = 15 * 123.3333 = 1850, Gebuehr = 3.0
+        // average: mean = (1000+1500+1200)/30 = 123.3333, cost = 15 * 123.3333 = 1850, fee = 3.0
         assertEquals(1850.0, avg.kosten, 1e-6)
         assertEquals(3.0, avg.gebuehren, 1e-6)
         assertEquals(3700.0 / 30.0, Posten.einstand(avg.rest), 1e-6)
@@ -85,23 +85,23 @@ class Fassung084UxF9Test {
         val txHifo = hifoSell.account.transactions.first { it.type == TxType.SELL }
         val txAvg = avgSell.account.transactions.first { it.type == TxType.SELL }
 
-        // Default == FIFO
+        // default == FIFO
         assertEquals(txFifo.realized, txDefault.realized, 1e-6)
         assertEquals(txFifo.tax, txDefault.tax, 1e-6)
 
-        // Realisierte Gewinne: Erlös 2400 minus Kosten (1750 / 1950 / 2100 / 1850)
+        // realized gains: proceeds 2400 minus cost (1750 / 1950 / 2100 / 1850)
         assertEquals(650.0, txFifo.realized, 1e-6)
         assertEquals(450.0, txLifo.realized, 1e-6)
         assertEquals(300.0, txHifo.realized, 1e-6)
         assertEquals(550.0, txAvg.realized, 1e-6)
 
-        // HIFO hat den niedrigsten steuerpflichtigen Gewinn -> niedrigste Steuer
+        // HIFO has the lowest taxable gain -> lowest tax
         assertTrue(txHifo.tax < txLifo.tax)
         assertTrue(txLifo.tax < txAvg.tax)
         assertTrue(txAvg.tax < txFifo.tax)
     }
 
-    // ------------------------------------------------------------ 2. Lokaler PDF-Import (5 deutsche Broker)
+    // ------------------------------------------------------------ 2. local PDF import (5 German brokers)
 
     private fun bauePdf(zeilen: List<String>, komprimiert: Boolean = true): ByteArray {
         val streamText = buildString {
@@ -302,7 +302,7 @@ class Fassung084UxF9Test {
         assertNull(BrokerPdfImport.parsePdf(pdf))
     }
 
-    // ------------------------------------------------------------ 3. Aktienfinder Quadrant
+    // ------------------------------------------------------------ 3. stock finder quadrant
 
     private fun testErgebnis(
         symbol: String,
@@ -348,7 +348,7 @@ class Fassung084UxF9Test {
             testErgebnis("AAA", gesamt = 80.0, kgv = 12.0, marge = 22.0, roe = 18.0, dividende = 3.2, umsatzWachstum = 14.0, jahr = 25.0),
             testErgebnis("BBB", gesamt = 60.0, kgv = 20.0, marge = 15.0, roe = 12.0, dividende = 1.5, umsatzWachstum = 8.0, jahr = 10.0),
             testErgebnis("CCC", gesamt = 40.0, kgv = 35.0, marge = 10.0, roe = 9.0, dividende = 0.0, umsatzWachstum = 4.0, jahr = -5.0),
-            // Negatives KGV wird beim KGV-Achsenplot ausgefiltert
+            // negative P/E is filtered out in the P/E axis plot
             testErgebnis("NEG", gesamt = 50.0, kgv = -5.0, marge = 5.0),
         )
 
@@ -364,7 +364,7 @@ class Fassung084UxF9Test {
         assertEquals(8.0, dWachstum.medianX, 1e-6)
         assertEquals(15.0, dWachstum.medianY, 1e-6)
 
-        // Zweisprachige Achsenbezeichnungen ohne Gedankenstriche und ohne Semikolons
+        // bilingual axis labels without dashes and without semicolons
         for (a in QuadrantAchse.entries) {
             val de = AktienfinderQuadrant.achseName(a, deutsch = true)
             val en = AktienfinderQuadrant.achseName(a, deutsch = false)

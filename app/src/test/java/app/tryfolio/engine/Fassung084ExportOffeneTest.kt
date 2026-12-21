@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Offene Punkte des Exports (29.11.2026): Umbruch mit Einheiten, Namen, Titel, Nachrichtenfilter, Segmentnamen, Einzahl-Texte
+// open points of the export (29.11.2026): wrapping with units, names, titles, news filter, segment names, singular texts
 class Fassung084ExportOffeneTest {
 
     @Test fun umbruchLaesstEinheitBeiDerZahl() {

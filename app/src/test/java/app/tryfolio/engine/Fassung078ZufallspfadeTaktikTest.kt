@@ -15,12 +15,12 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 
-// Fassung 0.78: Zufallspfade und Startfenster mit Signalwert und Ausweichwert (Taktik).
+// Version 0.78: random paths and start windows with signal security and alternative security (tactics).
 class Fassung078ZufallspfadeTaktikTest {
 
     private val tagMs = 86_400_000L
 
-    // i-ter Werktag ab Montag, 3. Januar 2000
+    // i-th weekday from Monday, 3 January 2000
     private fun zeit(i: Int): Long = (10_959L + (i / 5) * 7L + i % 5) * tagMs
 
     private fun reihe(seed: Long, n: Int, drift: Double, vola: Double): List<Candle> {
@@ -39,7 +39,7 @@ class Fassung078ZufallspfadeTaktikTest {
     private val sma = Regel(Art.SMA, 50)
     private val ohneKosten = Kosten(0.0, 0.0)
 
-    // Der bisherige Pfadbau (vor der Trennung in Zug und Pfad), als Vergleich fuer bitgleiche Ergebnisse.
+    // The previous path construction (before the split into draw and path), as a comparison for bit-identical results.
     private fun altPfad(b: Zufallspfade.Bausteine, verfahren: Verfahren, rng: PortfolioTools.Rng, block: Int): List<Candle> {
         val m = b.tage
         val aus = ArrayList<Candle>(b.bis)
@@ -85,7 +85,7 @@ class Fassung078ZufallspfadeTaktikTest {
         }
     }
 
-    // (a) Ohne Taktik bitgleich zum bisherigen Verfahren
+    // (a) Without tactics bit-identical to the previous method
     @Test fun ohneTaktikBitgleich() {
         val k = reihe(1L, 900, 0.0003, 0.012)
         val b = Zufallspfade.Bausteine(k, 300, k.size)
@@ -94,7 +94,7 @@ class Fassung078ZufallspfadeTaktikTest {
             val c = altPfad(b, v, PortfolioTools.Rng(11L), 20)
             assertEquals(c, a)
         }
-        // Zug und Pfad verbrauchen den Zufallsstrom wie der alte Bau: zwei Pfade hintereinander bleiben gleich
+        // Draw and path consume the random stream like the old construction: two paths in a row stay equal
         for (v in Verfahren.entries) {
             val r1 = PortfolioTools.Rng(5L)
             val r2 = PortfolioTools.Rng(5L)
@@ -103,14 +103,14 @@ class Fassung078ZufallspfadeTaktikTest {
             assertEquals(altPfad(b, v, r2, 20), a1)
             assertEquals(altPfad(b, v, r2, 20), a2)
         }
-        // Eine Taktik ohne Signal und Ausweich ist keine
+        // A tactic without signal and alternative is none
         val ohne = Zufallspfade.rechnen(k, 300, ohneKosten, sma, pfade = 30)
         val leer = Zufallspfade.rechnen(k, 300, ohneKosten, sma, pfade = 30, taktik = Taktik.Reihen(k, null, null))
         assertNotNull(ohne)
         gleich(ohne!!, leer!!)
     }
 
-    // (b) Mit Signalwert ziehen alle Reihen dieselben Tage
+    // (b) With a signal security all series draw the same days
     @Test fun signalwertNutztDieselbenIndizes() {
         val handel = reihe(2L, 900, 0.0003, 0.012)
         val signal = reihe(3L, 900, 0.0002, 0.015)
@@ -132,7 +132,7 @@ class Fassung078ZufallspfadeTaktikTest {
                 val i = start + j
                 val q = z.quelle[j]
                 val sg = z.gedreht[j]
-                // Jeder Tag der drei Pfade stammt aus demselben Baustein und ist gleich gedreht
+                // Every day of the three paths comes from the same building block and is flipped the same way
                 fun faktor(p: List<Candle>) = p[i].close / p[i - 1].close
                 val fh = if (sg) 1.0 / bh.schluss[q] else bh.schluss[q]
                 val fs = if (sg) 1.0 / bs.schluss[q] else bs.schluss[q]
@@ -141,21 +141,21 @@ class Fassung078ZufallspfadeTaktikTest {
                 assertEquals(fs, faktor(ps), 1e-9)
                 assertEquals(fa, faktor(pa), 1e-9)
             }
-            // Die Zeitpunkte bleiben die echten
+            // The times remain the real ones
             assertEquals(t.handel.map { it.t }, ps.map { it.t })
         }
-        // Gesamtrechnung: ist das Signal der gehandelte Wert selbst, kommt dasselbe heraus wie ohne Taktik
+        // Full calculation: if the signal is the traded security itself, the same comes out as without tactics
         val k = t.handel
         val ohne = Zufallspfade.rechnen(k, start, ohneKosten, sma, pfade = 30)
         val selbst = Zufallspfade.rechnen(k, start, ohneKosten, sma, pfade = 30, taktik = Taktik.Reihen(k, k, null))
         gleich(ohne!!, selbst!!)
-        // Ein anderes Signal verandert das Ergebnis
+        // A different signal changes the result
         val mitSignal = Zufallspfade.rechnen(k, start, ohneKosten, sma, pfade = 30, taktik = t)
         assertNotNull(mitSignal)
         assertTrue(mitSignal!!.verfahren.zip(ohne.verfahren).any { (x, y) -> !x.rendite.contentEquals(y.rendite) })
     }
 
-    // (c) Startfenster mit Taktik rechnet wie die Hauptrechnung
+    // (c) Start window with tactics computes like the main calculation
     @Test fun startfensterMitTaktikWieHauptrechnung() {
         val handel = reihe(6L, 3300, 0.0004, 0.011)
         val signal = reihe(7L, 3300, 0.0002, 0.014)
@@ -165,7 +165,7 @@ class Fassung078ZufallspfadeTaktikTest {
         val n = k.size
         val d = t.daten(n)
         val ziel = StrategieLabor.ziel(d, sma)
-        // Erwartete Rendite je Start nach demselben Zuschnitt, gerechnet mit der Hauptrechnung
+        // Expected return per start after the same layout, computed with the main calculation
         val monate = SparplanRegel.monate(k)
         val ms = (10 * 365.25 * 86_400_000.0).toLong()
         val erwartet = ArrayList<Double>()
@@ -186,16 +186,16 @@ class Fassung078ZufallspfadeTaktikTest {
         assertEquals(s.min, z.regelRendite.min, 1e-12)
         assertEquals(s.median, z.regelRendite.median, 1e-12)
         assertEquals(s.max, z.regelRendite.max, 1e-12)
-        // Ohne Taktik kommt etwas anderes heraus, die Taktik wirkt also
+        // Without tactics something else comes out, so the tactics take effect
         val ohne = Startfenster.rechnen(k, ohneKosten, sma, dauern = listOf(10)).single()
         assertTrue(abs(ohne.regelRendite.median - z.regelRendite.median) > 1e-9)
-        // Sparplan mit Taktik rechnet (Ausweichwert zaehlt als Bargeld) und liefert Fenster
+        // Savings plan with tactics computes (the alternative security counts as cash) and yields windows
         val sp = Startfenster.rechnen(k, ohneKosten, sma, sparplan = true, dauern = listOf(10), taktik = t)
         assertEquals(1, sp.size)
         assertTrue(sp.single().regelRendite.median.isFinite())
     }
 
-    // Sparplan (Hauptansicht): Signal aus dem Signalwert
+    // Savings plan (main view): signal from the signal security
     @Test fun sparplanMitSignalwert() {
         val handel = reihe(12L, 1500, 0.0004, 0.011)
         val signal = reihe(13L, 1500, 0.0002, 0.014)
@@ -212,7 +212,7 @@ class Fassung078ZufallspfadeTaktikTest {
         val mit = SparplanRegel.vergleichen(k, 250, ohneKosten, sma, taktik = t)
         assertNotNull(mit)
         assertTrue(abs(mit!!.first.endwert - ohne.first.endwert) > 1e-6)
-        // Stures Sparen hat kein Signal und bleibt gleich
+        // Stubborn saving has no signal and stays the same
         assertEquals(ohne.second.endwert, mit.second.endwert, 0.0)
     }
 }

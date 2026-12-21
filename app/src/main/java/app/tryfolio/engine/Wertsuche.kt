@@ -3,30 +3,30 @@ package app.tryfolio.engine
 import app.tryfolio.data.Instrument
 import app.tryfolio.market.MarketApi
 
-// Wertpapiersuche [0.73]: Erkennung von ISIN und WKN, Pruefziffer, Falten von Umlauten, Rangfolge der Vorschlaege
-// (eigene Werte vor Katalog vor Netz) und Ordnung der Handelsplaetze. Alles ohne Netz und ohne Oberflaeche.
+// Security search [0.73]: detection of ISIN and WKN, check digit, folding of umlauts, ranking of the suggestions
+// (own securities before catalog before network) and ordering of the trading venues. Everything without network and without UI.
 object Wertsuche {
 
     enum class Art {
-        // Freitext: Name oder Kuerzel
+        // Free text: name or ticker
         TEXT,
-        // Vollstaendige ISIN mit stimmender Pruefziffer
+        // Complete ISIN with a matching check digit
         ISIN,
-        // Zwoelf Zeichen im ISIN-Muster, Pruefziffer stimmt nicht
+        // Twelve characters in the ISIN pattern, check digit does not match
         ISIN_PRUEFZIFFER,
-        // Anfang einer ISIN (acht bis elf Zeichen)
+        // Start of an ISIN (eight to eleven characters)
         ISIN_TEIL,
-        // Sechs Zeichen mit mindestens einer Ziffer
+        // Six characters with at least one digit
         WKN,
     }
 
-    // begriff: Eingabe ohne Rand und mit einfachen Leerzeichen; kennung: bei ISIN und WKN in Grossbuchstaben ohne
-    // Leer- und Trennzeichen, sonst leer.
+    // begriff: input without padding and with single spaces; kennung: for ISIN and WKN in upper case without
+    // spaces and separators, otherwise empty.
     data class Eingabe(val begriff: String, val art: Art, val kennung: String)
 
     private val ERLAUBT = Regex("[A-Za-z0-9][A-Za-z0-9 \\t\\r\\n\\u00a0-]*")
 
-    // Eingabe lesen: Zwischenablage mit Umbruch, Leerzeichen in der ISIN und Kleinbuchstaben werden verziehen.
+    // Read the input: clipboard with line break, spaces in the ISIN and lower case letters are forgiven.
     fun auswerten(roh: String): Eingabe {
         val begriff = roh.replace(Regex("[\\s\\u00a0]+"), " ").trim()
         if (begriff.isEmpty() || !ERLAUBT.matches(begriff)) return Eingabe(begriff, Art.TEXT, "")
@@ -36,21 +36,21 @@ object Wertsuche {
         return when {
             zweiBuchstaben && kennung.length == 12 && kennung.last() in '0'..'9' ->
                 Eingabe(begriff, if (pruefzifferOk(kennung)) Art.ISIN else Art.ISIN_PRUEFZIFFER, kennung)
-            // Ein Name mit Zahl („Nasdaq 100“, „Stoxx 600“) ist keine ISIN: ein Wort aus mehr als zwei Buchstaben vor dem ersten Leerzeichen
+            // A name with a number („Nasdaq 100“, „Stoxx 600“) is not an ISIN: a word of more than two letters before the first space
             zweiBuchstaben && kennung.length in 8..11 && ziffernAbDritter >= 3 && !nameMitZahl(begriff) -> Eingabe(begriff, Art.ISIN_TEIL, kennung)
-            // WKN ohne Leerzeichen eingegeben, sonst waeren Namen wie „Ab 12“ betroffen
+            // WKN entered without spaces, otherwise names such as „Ab 12“ would be affected
             ' ' !in begriff && '-' !in begriff && kennung.length == 6 && kennung.any { it in '0'..'9' } -> Eingabe(begriff, Art.WKN, kennung)
             else -> Eingabe(begriff, Art.TEXT, "")
         }
     }
 
-    // Erstes Wort der Eingabe besteht aus mehr als zwei Buchstaben und es folgt ein Leerzeichen: ein Name, keine ISIN mit Leerzeichen („US 0378331005“)
+    // The first word of the input has more than two letters and a space follows: a name, not an ISIN with spaces („US 0378331005“)
     private fun nameMitZahl(begriff: String): Boolean {
         val wort = begriff.substringBefore(' ')
         return ' ' in begriff && wort.length > 2 && wort.all { it.isLetter() }
     }
 
-    // Pruefziffer nach ISO 6166: Buchstaben werden zu 10 bis 35, danach Luhn ueber alle Ziffern.
+    // Check digit according to ISO 6166: letters become 10 to 35, then Luhn over all digits.
     fun pruefzifferOk(isin: String): Boolean {
         if (isin.length != 12) return false
         val ziffern = StringBuilder()
@@ -71,9 +71,9 @@ object Wertsuche {
         return summe % 10 == 0
     }
 
-    // ------------------------------------------------------------ Falten
+    // ------------------------------------------------------------ Folding
 
-    // Erste Fassung: ae, oe, ue, ss; so schreibt Yahoo deutsche Namen („MUENCHENER RUECKVERS.“).
+    // First version: ae, oe, ue, ss; this is how Yahoo writes German names („MUENCHENER RUECKVERS.“).
     fun faltenAe(s: String): String {
         val b = StringBuilder(s.length + 4)
         for (c in s.lowercase()) {
@@ -85,7 +85,7 @@ object Wertsuche {
         return b.toString()
     }
 
-    // Zweite Fassung: nur Akzente und Umlautpunkte weg (ä wird a, ß wird ss).
+    // Second version: only accents and umlaut dots removed (ä becomes a, ß becomes ss).
     fun faltenOhne(s: String): String {
         val b = StringBuilder(s.length + 2)
         for (c in s.lowercase()) { if (c == 'ß') b.append("ss") else b.append(ohneAkzent(c)) }
@@ -102,7 +102,7 @@ object Wertsuche {
         else -> c
     }
 
-    // Buchstaben und Ziffern, alles andere wird ein einzelnes Leerzeichen.
+    // Letters and digits, everything else becomes a single space.
     private fun wortform(s: String): String = buildString {
         var luecke = true
         for (c in s) {
@@ -111,11 +111,11 @@ object Wertsuche {
         }
     }.trim()
 
-    // Suchbegriff fuer Yahoo: Umlaute als ae, oe, ue, ss (Yahoo findet „Boerse“, aber nicht „Börse“).
+    // Search term for Yahoo: umlauts as ae, oe, ue, ss (Yahoo finds „Boerse“, but not „Börse“).
     fun netzBegriff(begriff: String): String = faltenAe(begriff.trim())
 
-    // Zweite Abfrage, wenn die Eingabe wie Kuerzel und Boersenzusatz aussieht: aus „SAP DE“ wird „SAP.DE“, sonst null.
-    // Beides wird abgefragt, weil „deutsche f“ auch der Anfang eines Namens sein kann.
+    // Second query if the input looks like ticker plus exchange suffix: „SAP DE“ becomes „SAP.DE“, otherwise null.
+    // Both are queried, because „deutsche f“ can also be the start of a name.
     fun kuerzelVariante(begriff: String): String? {
         val teile = begriff.trim().split(' ').filter { it.isNotEmpty() }
         if (teile.size == 2 && teile[1].uppercase() in BOERSENZUSAETZE && teile[0].none { it == '.' }) {
@@ -124,10 +124,10 @@ object Wertsuche {
         return null
     }
 
-    // ------------------------------------------------------------ Treffer und Stufen
+    // ------------------------------------------------------------ Hits and levels
 
-    // 0: Name oder Kuerzel beginnt mit der Eingabe, 1: ein Wort des Namens beginnt damit, 2: kommt vor (nur ab zwei
-    // Zeichen), null: passt nicht.
+    // 0: name or ticker starts with the input, 1: a word of the name starts with it, 2: occurs (only from two
+    // characters), null: does not fit.
     fun stufe(frage: String, symbol: String, name: String, mitEnthalten: Boolean = true): Int? {
         val f1 = wortform(faltenAe(frage))
         val f2 = wortform(faltenOhne(frage))
@@ -150,7 +150,7 @@ object Wertsuche {
         return beste
     }
 
-    // 0: Kuerzel ist genau die Eingabe, 1: gleich ohne Boersenzusatz, 2: sonst.
+    // 0: ticker is exactly the input, 1: equal without exchange suffix, 2: otherwise.
     private fun kuerzelRang(frage: String, symbol: String): Int {
         val f = frage.trim().lowercase().replace(' ', '.')
         val s = symbol.lowercase()
@@ -165,9 +165,9 @@ object Wertsuche {
 
     data class Vorschlag(val symbol: String, val name: String, val herkunft: Herkunft, val stufe: Int, val unterzeile: String = "")
 
-    // Eigene Werte, die zur Eingabe passen: Verlauf (juengste zuerst), dann Depot, dann Watchlist; Kuerzel oder Name
-    // beginnt mit der Eingabe (Stufe 0) oder enthaelt sie als Wortanfang (Stufe 1), schon ab dem ersten Zeichen.
-    // Je Gruppe gilt: Praefix vor Wortanfang. Ohne Doppelte.
+    // Own securities that match the input: history (most recent first), then portfolio, then watchlist; ticker or name
+    // starts with the input (level 0) or contains it as the start of a word (level 1), already from the first character.
+    // Within each group: prefix before word start. Without duplicates.
     fun eigene(
         frage: String,
         verlauf: List<Suchverlauf.Eintrag>,
@@ -182,12 +182,12 @@ object Wertsuche {
         }
         depot.forEach { (s, n) -> stufe(frage, s, n, mitEnthalten = false)?.let { roh += Vorschlag(s, n, Herkunft.DEPOT, it) } }
         watchlist.forEach { (s, n) -> stufe(frage, s, n, mitEnthalten = false)?.let { roh += Vorschlag(s, n, Herkunft.WATCHLIST, it) } }
-        // Stabil sortiert: Stufe, dann Herkunft (Verlauf, Depot, Watchlist) in der Reihenfolge der Eingabe
+        // Stably sorted: level, then origin (history, portfolio, watchlist) in the order of the input
         return roh.distinctBy { it.symbol }.sortedWith(compareBy({ it.stufe }, { it.herkunft.ordinal })).take(max)
     }
 
-    // Katalogtreffer nach Stufe; ein genaues Kuerzel steht vor anderen Praefixen, dann Kuerzel- vor Namenspraefix.
-    // ISIN-Eingaben (ganz oder Anfang) finden nur ueber die ISIN.
+    // Catalog hits by level; an exact ticker comes before other prefixes, then ticker prefix before name prefix.
+    // ISIN inputs (whole or start) match only via the ISIN.
     fun katalog(eingabe: Eingabe, katalog: List<Instrument>, max: Int = 60): List<Instrument> {
         val isinSuche = eingabe.art == Art.ISIN || eingabe.art == Art.ISIN_TEIL || eingabe.art == Art.ISIN_PRUEFZIFFER
         if (isinSuche) return katalog.filter { (it.isin.isNotEmpty() && it.isin.uppercase().startsWith(eingabe.kennung)) || IsinKatalog.fuer(it.symbol).startsWith(eingabe.kennung) }.take(max)
@@ -211,22 +211,22 @@ object Wertsuche {
         ).map { it.first }.take(max)
     }
 
-    // [0.90] Ein einzelner Buchstabe geht auch ins Netz („T“, „V“): Kuerzel wie AT&T und Visa sind ein Zeichen lang
+    // [0.90] A single letter also goes to the network („T“, „V“): tickers such as AT&T and Visa are one character long
     fun netzAb(begriff: String): Boolean = begriff.length >= 2 || (begriff.length == 1 && begriff[0].isLetter())
 
-    // [0.90] Das Kuerzel ist genau das, was getippt wurde („GLD“, „sap de“ fuer SAP.DE)
+    // [0.90] The ticker is exactly what was typed („GLD“, „sap de“ for SAP.DE)
     fun istGenau(frage: String, symbol: String): Boolean {
         val f = frage.trim()
         return f.isNotEmpty() && (symbol.equals(f, ignoreCase = true) || symbol.equals(f.replace(' ', '.'), ignoreCase = true))
     }
 
-    // [0.90] Genaue Kuerzeltreffer stehen vor allem anderen, sonst bleibt die Reihenfolge
+    // [0.90] Exact ticker hits come before everything else, otherwise the order stays
     fun <T> genauZuerst(frage: String, liste: List<T>, symbol: (T) -> String): List<T> {
         val (genau, rest) = liste.partition { istGenau(frage, symbol(it)) }
         return genau + rest
     }
 
-    // [0.90] genau: genaue Kuerzeltreffer der Netzsuche, die der Katalog nicht kennt; sie stehen ueber dem Katalog.
+    // [0.90] genau: exact ticker hits of the network search that the catalog does not know; they are above the catalog.
     data class TrefferAnsicht(val genau: List<MarketApi.SearchHit>, val lokal: List<Vorschlag>, val fern: List<MarketApi.SearchHit>)
 
     fun trefferAnsicht(frage: String, lokal: List<Vorschlag>, remote: List<MarketApi.SearchHit>): TrefferAnsicht {
@@ -236,13 +236,13 @@ object Wertsuche {
         return TrefferAnsicht(genau, genauZuerst(frage, lokal) { it.symbol }, fern)
     }
 
-    // Gesamtreihenfolge der Vorschlaege: eigene, Katalog, Netz; jedes Kuerzel nur einmal.
+    // Overall order of the suggestions: own, catalog, network; each ticker only once.
     fun mischen(eigene: List<Vorschlag>, katalog: List<Vorschlag>, netz: List<Vorschlag>): List<Vorschlag> =
         (eigene + katalog + netz).distinctBy { it.symbol }
 
-    // ------------------------------------------------------------ Handelsplaetze
+    // ------------------------------------------------------------ Trading venues
 
-    // Yahoo-Zusatz der Hauptboerse je Land (ISO-Kuerzel); leer steht fuer US-Werte ohne Zusatz, null fuer unbekannt.
+    // Yahoo suffix of the main exchange per country (ISO code); empty stands for US securities without suffix, null for unknown.
     private val HAUPTBOERSE = mapOf(
         "DE" to ".DE", "US" to "", "GB" to ".L", "FR" to ".PA", "NL" to ".AS", "BE" to ".BR", "IT" to ".MI", "ES" to ".MC",
         "PT" to ".LS", "CH" to ".SW", "AT" to ".VI", "SE" to ".ST", "DK" to ".CO", "NO" to ".OL", "FI" to ".HE", "IE" to ".IR",
@@ -253,25 +253,25 @@ object Wertsuche {
     private val BOERSENZUSAETZE = (HAUPTBOERSE.values.filter { it.isNotEmpty() }.map { it.removePrefix(".") } +
         listOf("F", "SG", "MU", "HM", "DU", "BE", "HA", "V", "CN", "BO", "SZ")).toSet()
 
-    // Boersenzusatz eines Yahoo-Symbols (mit Punkt) oder leer; Kryptopaare und Indizes haben keinen.
+    // Exchange suffix of a Yahoo symbol (with dot) or empty; crypto pairs and indices have none.
     fun zusatz(symbol: String): String {
         if (symbol.startsWith("^") || '=' in symbol) return "?"
         val i = symbol.lastIndexOf('.')
         return if (i > 0 && symbol.length - i <= 4 && symbol.substring(i + 1).all { it.isLetter() }) symbol.substring(i).uppercase() else ""
     }
 
-    // Zusatz der Hauptboerse zum Land, null wenn unbekannt. Leeres Land heisst Deutschland (wie in den Einstellungen).
+    // Suffix of the main exchange for the country, null if unknown. Empty country means Germany (as in the settings).
     fun heimatZusatz(land: String): String? = HAUPTBOERSE[land.trim().uppercase().ifEmpty { "DE" }]
 
-    // Ordnet die Plaetze einer Kennung: erst die Heimatboerse des Nutzers, dann die Hauptboerse des ISIN-Landes,
-    // dann US-Notierungen, dann der Rest in der Reihenfolge der Quelle.
+    // Orders the venues of an identifier: first the user's home exchange, then the main exchange of the ISIN country,
+    // then US listings, then the rest in the order of the source.
     fun plaetzeOrdnen(treffer: List<MarketApi.SearchHit>, kennung: String, land: String): List<MarketApi.SearchHit> {
         val heimat = heimatZusatz(land)
         val haupt = if (kennung.length >= 2) HAUPTBOERSE[kennung.substring(0, 2)] else null
         fun rang(h: MarketApi.SearchHit): Int {
             val z = zusatz(h.symbol)
             return when {
-                // Fonds mit der ISIN als Kuerzel (Stuttgart) ganz hinten
+                // Funds with the ISIN as ticker (Stuttgart) at the very end
                 h.symbol.startsWith(kennung) && kennung.isNotEmpty() -> 5
                 heimat != null && z == heimat -> 0
                 haupt != null && z == haupt -> 1
@@ -283,10 +283,10 @@ object Wertsuche {
         return treffer.sortedBy { rang(it) }
     }
 
-    // ------------------------------------------------------------ Abrufe
+    // ------------------------------------------------------------ Fetches
 
-    // Nummeriert Abrufe, damit eine verspaetete Antwort die neuere nicht ueberschreibt: jeder Abruf holt sich beim Start
-    // eine Nummer und schreibt sein Ergebnis nur, wenn sie noch die juengste ist.
+    // Numbers fetches so that a late response does not overwrite the newer one: each fetch takes a number
+    // at the start and writes its result only if that number is still the latest.
     class Abruffolge {
         private var zaehler = 0L
         fun neu(): Long { zaehler += 1; return zaehler }

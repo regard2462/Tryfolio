@@ -13,12 +13,12 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 
-// 0.90, Restpunkte: Laenderblatt laedt in Teilen, Notenbanktermine Dezember 2026, Jemen-Konflikt und Regierung.
+// 0.90, remaining items: country sheet loads in parts, central bank dates December 2026, Yemen conflict and government.
 class Fassung090RestTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
-    // ---------- 1. Laenderblatt ----------
+    // ---------- 1. country sheet ----------
 
     @Test
     fun standWartetDieFristAbUndKennzeichnetAusfall() {
@@ -54,7 +54,7 @@ class Fassung090RestTest {
         assertEquals("c", ergebnisse["haengt"])
         assertNull(ergebnisse["fehler"])
         assertNull(ergebnisse["leer"])
-        // gleichzeitig, nicht nacheinander: die schnelle Quelle meldet sich lange vor der haengenden, und alles zusammen dauert so lang wie die langsamste
+        // concurrently, not one after another: the fast source reports long before the hanging one, and everything together takes as long as the slowest
         assertTrue("schnell ${zeiten["schnell"]} ms", zeiten.getValue("schnell") < 300)
         assertTrue("haengt ${zeiten["haengt"]} ms", zeiten.getValue("haengt") >= 650)
         assertTrue("gesamt ${zeiten.values.max()} ms", zeiten.values.max() < 1_500)
@@ -72,7 +72,7 @@ class Fassung090RestTest {
         }
     }
 
-    // ---------- 2. Kalender: Notenbanktermine Dezember 2026 (Quellen siehe Bericht, abgerufen 15.12.2026) ----------
+    // ---------- 2. calendar: central bank dates December 2026 (sources see report, fetched 15.12.2026) ----------
 
     @Test
     fun ezbZinsentscheidAm17Dezember2026Um1415Mez() {
@@ -81,31 +81,31 @@ class Fassung090RestTest {
         val t = ezb.single().termin
         assertEquals("Euro Zone", t.land)
         assertEquals(LocalDate.of(2026, 12, 17).toEpochDay(), t.tag)
-        // Der Kalender fuehrt Minuten nach New Yorker Uhr; in Mitteleuropa ist es 14:15 (EZB-Beschluss 14:15 MEZ, Pressekonferenz 14:45)
+        // The calendar keeps minutes on the New York clock; in Central Europe it is 14:15 (ECB decision 14:15 CET, press conference 14:45)
         val ms = NasdaqKalender.zeitpunkt(t)!!
         val berlin = java.time.Instant.ofEpochMilli(ms).atZone(ZoneId.of("Europe/Berlin"))
         assertEquals(LocalDate.of(2026, 12, 17), berlin.toLocalDate())
         assertEquals(14, berlin.hour)
         assertEquals(15, berlin.minute)
-        // Zinsentscheid-Art: wird als EZB erkannt, auch aus dem Nasdaq-Kalender
+        // Rate decision type: recognized as ECB, also from the Nasdaq calendar
         assertEquals(TradeCalendar.MakroArt.EZB, TradeCalendar.makroArt(t))
     }
 
     @Test
     fun fedUndCpiImDezember2026() {
-        // Fed: Sitzung 8. und 9. Dezember, Entscheid am 9. (federalreserve.gov); es gibt im Dezember keine Sitzung am 15./16.
+        // Fed: meeting 8 and 9 December, decision on the 9th (federalreserve.gov); there is no meeting on 15./16. in December
         val fed = KalenderTermine.FED.filter { it.year == 2026 && it.monthValue == 12 }
         assertEquals(listOf(LocalDate.of(2026, 12, 9)), fed)
         val fedZeit = KalenderTermine.MAKRO.first { it.art == TradeCalendar.MakroArt.FED && it.datum == LocalDate.of(2026, 12, 9) }.termin
         val fedBerlin = java.time.Instant.ofEpochMilli(NasdaqKalender.zeitpunkt(fedZeit)!!).atZone(ZoneId.of("Europe/Berlin"))
         assertEquals(20, fedBerlin.hour)
-        // CPI November: 10. Dezember, 8:30 New York (bls.gov)
+        // CPI November: 10 December, 8:30 New York (bls.gov)
         assertTrue(KalenderTermine.CPI.contains(LocalDate.of(2026, 12, 10)))
-        // EZB: Sitzung 16. und 17. Dezember, Entscheid am 17.
+        // ECB: meeting 16 and 17 December, decision on the 17th
         assertEquals(listOf(LocalDate.of(2026, 10, 29), LocalDate.of(2026, 12, 17)), KalenderTermine.EZB.filter { it.year == 2026 })
     }
 
-    // ---------- 3. Jemen ----------
+    // ---------- 3. Yemen ----------
 
     @Test
     fun jemenSeitenNennenHuthiUndAnerkannteRegierung() {
@@ -115,15 +115,15 @@ class Fassung090RestTest {
         assertTrue(Konflikte.seiteAnzeige("Forces of the Presidential Leadership Council", null, true).contains("anerkannte Regierung"))
         assertTrue(Konflikte.seiteAnzeige("Forces of the Presidential Leadership Council", null, false).contains("recognised government"))
         assertEquals("Südlicher Übergangsrat (STC)", Konflikte.seiteAnzeige("STC", null, true))
-        // Auch mit Landeskarte bleibt es dabei: "Jemen" waere der Staat, nicht die Huthi
+        // Even with a country map it stays this way: "Jemen" would be the state, not the Houthis
         val karte = GlobusKarte(listOf(GlobusLand("YE", "YEM", "Jemen", "Yemen", emptyArray(), IntArray(0))), emptyList())
         assertEquals("Huthi-Regierung in Sanaa", Konflikte.seiteAnzeige(huthi, karte, true))
-        // Mehrere Regierungen auf einer Seite bleiben Laendernamen
+        // Several governments on one side remain country names
         assertEquals(
             "Regierung Vereinigtes Königreich und Regierung USA",
             Konflikte.seiteAnzeige("Government of United Kingdom, Government of United States of America", null, true),
         )
-        // andere Kurzformen unberuehrt
+        // other short forms untouched
         assertEquals("KNU", Konflikte.seiteAnzeige("KNU", null, true))
     }
 
@@ -144,7 +144,7 @@ class Fassung090RestTest {
         assertTrue("YEM" in LaenderParteien.OHNE_PARTEIREGIERUNG)
     }
 
-    // ---------- 4. Notenbanktermine BoE, BoJ, SNB (offizielle Kalender, abgerufen 15.12.2026) ----------
+    // ---------- 4. central bank dates BoE, BoJ, SNB (official calendars, fetched 15.12.2026) ----------
 
     private fun berlin(t: NasdaqKalender.Wirtschaftstermin, zone: String) =
         java.time.Instant.ofEpochMilli(NasdaqKalender.zeitpunkt(t)!!).atZone(ZoneId.of(zone))
@@ -155,7 +155,7 @@ class Fassung090RestTest {
         assertEquals(16, tage(TradeCalendar.MakroArt.BOE).size)
         assertEquals(16, tage(TradeCalendar.MakroArt.BOJ).size)
         assertEquals(8, tage(TradeCalendar.MakroArt.SNB).size)
-        // Dezember 2026
+        // December 2026
         val boe = tage(TradeCalendar.MakroArt.BOE).single { it.datum == LocalDate.of(2026, 12, 17) }.termin
         assertEquals("United Kingdom", boe.land)
         val l = berlin(boe, "Europe/London")
@@ -172,9 +172,9 @@ class Fassung090RestTest {
         assertTrue(KalenderTermine.BOE.contains(LocalDate.of(2027, 12, 16)))
         assertTrue(KalenderTermine.BOJ.contains(LocalDate.of(2027, 12, 17)))
         assertTrue(KalenderTermine.SNB.contains(LocalDate.of(2027, 12, 16)))
-        // Donnerstag bei der BoE
+        // Thursday at the BoE
         assertTrue(KalenderTermine.BOE.all { it.dayOfWeek == java.time.DayOfWeek.THURSDAY })
-        // Erkennung aus dem Nasdaq-Kalender
+        // Recognition from the Nasdaq calendar
         fun nq(land: String, name: String) = NasdaqKalender.Wirtschaftstermin(0, 0, land, name, null, null, null)
         assertEquals(TradeCalendar.MakroArt.BOE, TradeCalendar.makroArt(nq("United Kingdom", "BoE Interest Rate Decision")))
         assertEquals(TradeCalendar.MakroArt.BOJ, TradeCalendar.makroArt(nq("Japan", "BoJ Interest Rate Decision")))
@@ -184,7 +184,7 @@ class Fassung090RestTest {
 
     @Test
     fun ezbZeitFolgtDerSommerzeitBeiderSeiten() {
-        // 29.10.2026: Europa hat die Zeit schon umgestellt, die USA noch nicht; 18.3.2027 umgekehrt. Immer 14:15 in Frankfurt.
+        // 29.10.2026: Europe has already changed its clocks, the USA not yet; 18.3.2027 the other way round. Always 14:15 in Frankfurt.
         for (tag in listOf(LocalDate.of(2026, 10, 29), LocalDate.of(2027, 3, 18), LocalDate.of(2026, 12, 17), LocalDate.of(2027, 7, 22))) {
             val t = KalenderTermine.MAKRO.single { it.art == TradeCalendar.MakroArt.EZB && it.datum == tag }.termin
             val b = berlin(t, "Europe/Berlin")
@@ -204,7 +204,7 @@ class Fassung090RestTest {
                 assertTrue("$k $deutsch", t.isNotBlank())
                 assertFalse(t.contains('–') || t.contains('—') || t.contains(';'))
             }
-            // Morgen- und Abendbericht liefern fuer jede Art eine Zeile
+            // Morning and evening report supply one row for each type
             val zeile = MorgenBericht.zeilenMorgen(emptyList(), listOf(AbendBericht.Termin.Makro(a)), { "" }, { key, w -> app.tryfolio.i18n.Nachrichten0812Texte.text(deutsch, key, *w.toTypedArray()) })
             assertTrue(zeile.single().contains(if (a == TradeCalendar.MakroArt.BOE) "BoE" else if (a == TradeCalendar.MakroArt.BOJ) "BoJ" else "SNB"))
             val abend = AbendBericht.zeilen(
@@ -213,7 +213,7 @@ class Fassung090RestTest {
             )
             assertTrue(abend.single().contains(a.name.let { if (it == "BOE") "BoE" else if (it == "BOJ") "BoJ" else "SNB" }))
         }
-        // Alarmradar: am Tag des Termins eine Erinnerung je Art
+        // Alarm radar: a reminder per type on the day of the event
         val an = AlarmEinstellung(makroErinnerung = true, erinnerungMin = 9 * 60)
         val tag = LocalDate.of(2026, 12, 17)
         val jetzt = java.time.Instant.parse("2026-12-17T07:00:00Z").toEpochMilli()
@@ -222,7 +222,7 @@ class Fassung090RestTest {
         assertTrue(TerminErinnerungen.makro(KalenderTermine.MAKRO, LocalDate.of(2026, 12, 18), jetzt, 9 * 60, an).any { it.art == TradeCalendar.MakroArt.BOJ })
     }
 
-    // ---------- 5. Stabilitaet im Gesamtbild (BU-10) ----------
+    // ---------- 5. stability in the overall picture (BU-10) ----------
 
     private fun land(code: String, inflation: Double, schulden: Double, saldo: Double, arbeitslos: Double, leistung: Double): Imf.Datensatz {
         val w = HashMap<String, HashMap<String, Map<Int, Double>>>()
@@ -238,34 +238,34 @@ class Fassung090RestTest {
 
     @Test
     fun stabilitaetBeiKriegUndNiedrigerPolitischerStabilitaetBegrenzt() {
-        // Wirtschaftszahlen wie Jemen (Mittel 61 Punkte): ohne Krieg und PV gilt das Mittel
+        // Economic figures like Yemen (mean 61 points): without war and PV the mean applies
         val d = land("YEM", inflation = 5.0, schulden = 50.0, saldo = -0.4, arbeitslos = 17.3, leistung = -3.3)
         val ohne = stab(d, "YEM", null, 0)
         assertTrue("Mittel ${ohne.punkte}", ohne.punkte in 55.0..70.0)
-        // Konflikt im Land: hoechstens 50; Krieg: hoechstens 25; PV Perzentil 0: hoechstens 30; es gilt die niedrigste Grenze
+        // Conflict in the country: at most 50; war: at most 25; PV percentile 0: at most 30; the lowest limit applies
         assertEquals(50.0, stab(d, "YEM", null, 1).punkte, 1e-9)
         assertEquals(25.0, stab(d, "YEM", null, 2).punkte, 1e-9)
         assertEquals(30.0, stab(d, "YEM", 0.0, 0).punkte, 1e-9)
         assertEquals(30.0, stab(d, "YEM", 0.0, 1).punkte, 1e-9)
         assertEquals(25.0, stab(d, "YEM", 0.0, 2).punkte, 1e-9)
-        // PV linear: Perzentil 25 ergibt 65 Punkte, ab 50 keine Grenze
+        // PV linear: percentile 25 gives 65 points, from 50 no limit
         assertEquals(minOf(ohne.punkte, 65.0), stab(d, "YEM", 25.0, 0).punkte, 1e-9)
         assertEquals(ohne.punkte, stab(d, "YEM", 50.0, 0).punkte, 1e-9)
-        // Ein Land mit gutem Mittel unter Krieg wird auch begrenzt (Ukraine, Sudan, Myanmar gelten gleich)
+        // A country with a good mean under war is capped too (Ukraine, Sudan, Myanmar apply alike)
         val gut = land("UKR", inflation = 2.0, schulden = 30.0, saldo = 0.0, arbeitslos = 3.0, leistung = 0.0)
         assertEquals(100.0, stab(gut, "UKR", null, 0).punkte, 1e-9)
         assertEquals(25.0, stab(gut, "UKR", 5.0, 2).punkte, 1e-9)
-        // Friedliches Land mit hoher PV bleibt unveraendert, Zutaten nennen die Grenze nur, wo sie gilt
+        // Peaceful country with high PV stays unchanged, ingredients name the limit only where it applies
         assertEquals(100.0, stab(gut, "UKR", 80.0, 0).punkte, 1e-9)
         assertTrue(stab(gut, "UKR", 80.0, 0).zutaten.none { it.art.name.startsWith("DECKEL") })
         assertTrue(stab(gut, "UKR", 5.0, 2).zutaten.any { it.art == GlobusGesamt.Art.DECKEL_KRIEG && it.wert == 25.0 })
         assertTrue(stab(gut, "UKR", 5.0, 2).zutaten.any { it.art == GlobusGesamt.Art.DECKEL_PV })
-        // Beteiligung im Ausland (konfliktAusland) senkt die Stabilitaet nicht
+        // Involvement abroad (konfliktAusland) does not lower stability
         val z = GlobusGesamt.Zusatz(wgi = emptyMap(), sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0, konfliktAusland = 1))
         assertEquals(100.0, GlobusGesamt.bereiche(gut, "UKR", 2026, z).single { it.bereich == GlobusGesamt.Bereich.STABILITAET }.punkte, 1e-9)
     }
 
-    // ---------- 6. Geteilte Herrschaft ----------
+    // ---------- 6. divided rule ----------
 
     @Test
     fun geteilteHerrschaftWirdGenanntMitQuelle() {

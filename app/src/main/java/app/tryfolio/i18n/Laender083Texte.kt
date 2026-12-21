@@ -3,9 +3,9 @@ package app.tryfolio.i18n
 import app.tryfolio.data.Lang
 import app.tryfolio.engine.Laender083
 
-// Texte der elf Weltbank-Zeilen im Laenderblatt (Wirtschaftsstruktur und Schuldentragfaehigkeit) und der Hinweis auf
-// SIPRI bei den Militaerausgaben (0.83). Ein Schluessel je Text, lb.<NAME> Bezeichnung, info.<NAME> Erklaerung; der Test
-// vergleicht beide Sprachen.
+// Texts of the eleven World Bank lines in the country sheet (economic structure and debt sustainability) and the note on
+// SIPRI for military expenditure (0.83). One key per text, lb.<NAME> label, info.<NAME> explanation; the test
+// compares both languages.
 internal object Laender083Texte {
 
     fun text(deutsch: Boolean, key: String): String = (if (deutsch) DE else EN)[key] ?: ""

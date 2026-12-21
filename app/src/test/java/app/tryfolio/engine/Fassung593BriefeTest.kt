@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: die ganze Textstelle zur Aktie im Brief (Umfeld eines Auszugs). Alle Texte sind selbst gebaut.
+// Version 5.93: the whole passage on the stock in the letter (surroundings of an excerpt). All texts are built by hand.
 class Fassung593BriefeTest {
 
     @Test fun nachbarAbsaetzeMitDabei() {

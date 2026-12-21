@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des Abschnitts „Ton der Berichte“ auf der Wertpapierseite (GDELT). Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts of the section „Ton der Berichte“ on the security page (GDELT). One key per text, placeholders {0}, {1}.
 internal object TonTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -11,10 +11,10 @@ internal object TonTexte {
         return t
     }
 
-    // In der Sprache der App
+    // In the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

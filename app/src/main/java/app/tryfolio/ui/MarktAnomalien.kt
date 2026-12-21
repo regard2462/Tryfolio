@@ -23,10 +23,10 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Anomalien
 import app.tryfolio.engine.MarktSchlagen
 
-// Baustein des Werkzeugs „Markt schlagen“: Renditemuster aus der Forschung in der Stichprobe ihrer Studie gegen die Zeit
-// nach der Veroeffentlichung. Kernzahl ist der Rueckgang des Mittels, darunter das Streubild aller Muster (unter der
-// gestrichelten Linie: danach schwaecher) und die Mittelwerte als Balken. Ein Finger auf dem Streubild zeigt das
-// naechste Muster mit seinen Werten. Rechnung in engine/Anomalien.kt; ohne lesbare Datei entfaellt der Baustein.
+// Building block of the „Markt schlagen“ (beating the market) tool: return patterns from research in the sample of their study versus the time
+// after publication. The headline number is the decline of the mean, below it the scatter plot of all patterns (below the
+// dashed line: weaker afterwards) and the means as bars. A finger on the scatter plot shows the
+// nearest pattern with its values. Calculation in engine/Anomalien.kt; without a readable file the building block is dropped.
 @Composable
 internal fun MarktAnomalien() {
     val datei = remember { Anomalien.datei } ?: return
@@ -60,8 +60,8 @@ internal fun MarktAnomalien() {
     Trennlinie()
 }
 
-// Streubild: nach rechts die Monatsrendite in der Studie, nach oben die nach der Veroeffentlichung, beide auf derselben
-// Skala. Auf der gestrichelten Linie waere die Rendite gleich geblieben. Die Achsennamen stehen ausserhalb der Flaeche.
+// Scatter plot: to the right the monthly return in the study, upwards that after publication, both on the same
+// scale. On the dashed line the return would have stayed the same. The axis names are outside the area.
 @Composable
 private fun AnomalienStreubild(signale: List<Anomalien.Signal>, gewaehlt: Anomalien.Signal?, onWahl: (Anomalien.Signal?) -> Unit) {
     val signal = LocalSignal.current
@@ -107,7 +107,7 @@ private fun AnomalienStreubild(signale: List<Anomalien.Signal>, gewaehlt: Anomal
         val tX = messer.measure(achseX, klein, softWrap = false, maxLines = 1)
         drawText(tX, topLeft = Offset((size.width - tX.size.width).coerceAtLeast(0f), size.height - tX.size.height))
     }
-    // Legende statt schwebender Schrift: Farben der Punkte und die gestrichelte Linie
+    // Legend instead of floating text: colours of the dots and the dashed line
     LegendeLeiste(
         listOf(
             LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("an.staerker"), signal.up),

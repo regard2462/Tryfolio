@@ -3,15 +3,15 @@ package app.tryfolio.engine
 import app.tryfolio.market.Catalog
 import kotlin.math.abs
 
-// Reine Rechnung der Korrekturen aus Runde 8c (Analytics, Werkzeuge, Aktienfinder).
+// Pure calculation of the corrections from round 8c (analytics, tools, stock finder).
 object Runde8cLogik {
 
-    // Hoechste glaubwuerdige Dividendenrendite in Prozent. Alles darueber stammt aus Dividenden in Landeswaehrung gegen den
-    // Kurs eines Hinterlegungsscheins in Dollar (SK hynix 19.439 %, Vale 54 %) und gilt als unbekannt.
+    // Highest credible dividend yield in percent. Everything above comes from dividends in local currency against the
+    // price of a depositary receipt in dollars (SK hynix 19.439 %, Vale 54 %) and counts as unknown.
     const val MAX_DIVIDENDE = 40.0
 
-    // Dividendenrendite in Prozent fuer den Aktienfinder: bevorzugt die fertige Rendite der Quelle (Prozent, wie auf der
-    // Wertpapierseite), sonst die der letzten zwoelf Monate (Anteil). Unplausibel hohe Werte entfallen (null).
+    // Dividend yield in percent for the stock finder: preferably the source's ready-made yield (percent, as on the
+    // security page), otherwise that of the last twelve months (fraction). Implausibly high values are dropped (null).
     fun dividendeProzent(trailingAnteil: Double?, renditeProzent: Double?): Double? {
         val fertig = renditeProzent?.takeIf { it.isFinite() && it >= 0.0 }
         val letzte = trailingAnteil?.takeIf { it.isFinite() && it >= 0.0 }?.times(100.0)
@@ -19,8 +19,8 @@ object Runde8cLogik {
         return wert.takeIf { it <= MAX_DIVIDENDE }
     }
 
-    // Eigenkapitalrendite in Prozent aus Gewinn und Buchwert je Aktie, solange das Profil fehlt. Bei Werten ausserhalb der USA
-    // (Hinterlegungsscheine: Gewinn und Buchwert in anderer Waehrung als der Kurs) gilt ein Wert ueber 40 % als unbrauchbar.
+    // Return on equity in percent from earnings and book value per share as long as the profile is missing. For securities outside the USA
+    // (depositary receipts: earnings and book value in a different currency than the price) a value above 40 % counts as unusable.
     fun ekRenditeAusKennzahlen(gewinn: Double?, buchwert: Double?, land: String): Double? {
         if (gewinn == null || buchwert == null || !(buchwert > 0.0)) return null
         val r = gewinn / buchwert * 100.0
@@ -29,8 +29,8 @@ object Runde8cLogik {
         return if (ausland && abs(r) > 40.0) null else r
     }
 
-    // Eine Firma mit Heimatkuerzel (Boersenzusatz) und US-Kuerzel kommt nur einmal in die Liste: die Heimatnotierung,
-    // oder die andere, wenn nur sie Daten hat. Sonst zaehlt etwa SK hynix doppelt in Treffern und Vorschlagsdepot.
+    // A company with a home ticker (exchange suffix) and a US ticker enters the list only once: the home listing,
+    // or the other one if only it has data. Otherwise SK hynix for instance counts twice in hits and suggested portfolio.
     fun einzelneFirmen(aktien: List<Catalog.Stock>, hatDaten: (String) -> Boolean): List<Catalog.Stock> {
         if (aktien.size < 2) return aktien
         val firmen = GleicheFirma.zusammenfuehren(aktien.map { GleicheFirma.Notierung(it.s, it.n, it.c.ifBlank { null }) })
@@ -47,8 +47,8 @@ object Runde8cLogik {
         return if (weg.isEmpty()) aktien else aktien.filter { it.s !in weg }
     }
 
-    // Werte einer Reihe an anzahl gleichmaessig verteilten Zeitpunkten zwischen von und bis; je Abschnitt zaehlt der tiefste
-    // Wert (fuer Rueckgangsreihen: der tiefste Stand geht bei der Rasterung nicht verloren).
+    // Values of a series at anzahl evenly spaced times between von and bis; per interval the lowest value
+    // counts (for drawdown series: the lowest level is not lost in rasterization).
     fun rasterMin(reihe: List<Pair<Long, Double>>, von: Long, bis: Long, anzahl: Int): List<Double> {
         if (reihe.isEmpty() || anzahl < 2) return emptyList()
         var j = 0
@@ -60,17 +60,17 @@ object Runde8cLogik {
         }
     }
 
-    // Feste Euro-Betraege im Text des Strategietests (Start 10.000 Euro, 1 Euro je Order) durch Betraege in der Anzeigewaehrung
-    // ersetzen; deutsche und englische Schreibweise. Tageskurse bleiben in Euro, die Anzeige rechnet um.
+    // Replace fixed euro amounts in the text of the strategy test (start 10.000 Euro, 1 Euro per order) with amounts in the display
+    // currency; German and English notation. Daily prices stay in euros, the display converts.
     fun euroBetraege(t: String, start: String, order: String): String =
         t.replace("10.000 €", start).replace("€10,000", start)
             .replace("1 € je Order", "$order je Order").replace("€1 per order", "$order per order")
             .replace("Tageskurse in Euro,", "Tageskurse in Euro, angezeigt in deiner Währung,")
             .replace("Daily prices in euros,", "Daily prices in euros, shown in your currency,")
 
-    // Anzahl der Stellen, damit ein Betrag in Anzeigewaehrung nicht zu "3 $" gerundet wird (3,29 $).
+    // Number of places so that an amount in display currency is not rounded to "3 $" (3,29 $).
     fun stellenFuerBetrag(angezeigt: Double): Int = if (abs(angezeigt - Math.round(angezeigt)) < 0.005) 0 else 2
 
-    // Anzeige-Rundung einer Punktzahl, nach der auch die Mindestpunktzahl filtert (angezeigte 70 zaehlt als 70).
+    // Display rounding of a score by which the minimum score also filters (a displayed 70 counts as 70).
     fun punkteAngezeigt(punkte: Double): Double = Math.round(punkte).toDouble()
 }

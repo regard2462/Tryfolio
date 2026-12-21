@@ -12,19 +12,19 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Eigene Historie fuer die Ziehung im Vermoegensaufbau: die Monatsrenditen des heutigen Bestands, rueckgerechnet aus den Kursen
-// (mit Dividenden, jaehrlich umgeschichtet, wie der Strategietest). Historisch und hypothetisch, kein Ergebnis des Depots.
+// Own history for the draw in wealth building: the monthly returns of today's holding, calculated back from the prices
+// (with dividends, rebalanced annually, like the strategy test). Historical and hypothetical, not a result of the portfolio.
 internal sealed interface EigeneHistorie {
-    // Kein Bestand, aus dem sich eine Mischung bilden laesst
+    // No holding from which a mix can be formed
     object Fehlt : EigeneHistorie
 
-    // Weniger Monate Verlauf als PortfolioTools.MIN_HISTORIE_MONATE
+    // Fewer months of history than PortfolioTools.MIN_HISTORIE_MONATE
     class Kurz(val monate: Int) : EigeneHistorie
 
     class Da(val renditen: DoubleArray, val von: Long, val bis: Long) : EigeneHistorie {
         val monate: Int get() = renditen.size
 
-        // Mittlere Rendite pro Jahr (geometrisch) und Schwankung pro Jahr, in Prozent
+        // Mean annual return (geometric) and annual volatility, in percent
         val renditeProzent: Double get() = (exp(renditen.sumOf { ln(1.0 + it) } * 12.0 / renditen.size) - 1.0) * 100.0
         val schwankungProzent: Double get() {
             val m = renditen.average()
@@ -33,10 +33,10 @@ internal sealed interface EigeneHistorie {
     }
 }
 
-// Ladeweg der Historie; die Bildtests setzen einen Ersatz ohne Netz
+// Loading path of the history; the screenshot tests set a substitute without network
 internal var eigeneHistorieLader: suspend (AppState, List<ValuedPosition>) -> EigeneHistorie = { s, p -> eigeneHistorieLaden(s, p) }
 
-// Laedt die Kurse des Bestands (die groessten Werte, wie im Strategietest) und bildet die Monatsrenditen der Mischung.
+// Loads the prices of the holding (the largest securities, as in the strategy test) and forms the monthly returns of the mix.
 internal suspend fun eigeneHistorieLaden(state: AppState, positionen: List<ValuedPosition>): EigeneHistorie {
     val mischung = btDepotMischung(positionen) ?: return EigeneHistorie.Fehlt
     val reihen = BacktestZustand.reihen
@@ -50,7 +50,7 @@ internal suspend fun eigeneHistorieLaden(state: AppState, positionen: List<Value
     return historieAusKursen(posten.map { reihen.getValue(it.symbol).kurse }, posten.map { it.prozent })
 }
 
-// Reine Rechnung: Index der Mischung ueber den gemeinsamen Zeitraum, daraus die Monatsrenditen
+// Pure calculation: index of the mix over the common period, from it the monthly returns
 internal fun historieAusKursen(kurse: List<List<Pair<Long, Double>>>, gewichte: List<Double>): EigeneHistorie {
     val e = PortfolioBacktest.rechnen(PortfolioBacktest.Eingabe(kurse, gewichte, PortfolioBacktest.Regel(PortfolioBacktest.Takt.JAEHRLICH)))
         ?: return EigeneHistorie.Kurz(0)

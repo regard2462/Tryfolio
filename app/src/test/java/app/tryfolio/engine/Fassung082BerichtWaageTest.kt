@@ -6,12 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// r29c: Waage (Fuer und Wider) und Urteil: Banken und Versicherer, doppelte Zukunftsgroesse, Gewicht der Insiderkaeufe, Hauptgrund auf Seite 1.
+// r29c: scale (for and against) and verdict: banks and insurers, duplicate future quantity, weight of insider purchases, main reason on page 1.
 class Fassung082BerichtWaageTest {
 
     private val jetzt = 1_795_000_000_000L
 
-    // ------------------------------------------------------------ Waage
+    // ------------------------------------------------------------ Scale
 
     private fun fakten(
         branche: String = "Technology", industrie: String = "Software", kasse: Double = 0.0, schulden: Double = 0.0, fcf: Double = 0.0, markt: Double = 0.0,
@@ -32,7 +32,7 @@ class Fassung082BerichtWaageTest {
         assertFalse(BullBear.Kennzahl.BILANZ_GEFAEHRDET in n)
         assertFalse(BullBear.Kennzahl.BILANZ_AUFFAELLIG in n)
         assertFalse(BullBear.Kennzahl.PIOTROSKI_SCHWACH in n)
-        // dieselben Zahlen bei einer Industriefirma zaehlen
+        // the same numbers count for an industrial company
         val i = namen(fakten(kasse = 70e9, schulden = 1e9, fcf = -30e9, markt = 15e9, altman = 1.0, beneish = -1.0, piotroski = 3))
         assertTrue(BullBear.Kennzahl.NETTOKASSE in i)
         assertTrue(BullBear.Kennzahl.CASHFLOW_NEGATIV in i)
@@ -49,11 +49,11 @@ class Fassung082BerichtWaageTest {
     }
 
     @Test fun erwartetesKgvUndGewinnwachstumZaehlenEinmal() {
-        // KGV 28 gegen erwartet 11: beide Bedingungen treffen zu, aber nur ein Punkt
+        // P/E 28 against expected 11: both conditions apply, but only one point
         val n = namen(fakten(kgv = 28.0, kgvErw = 11.0, marge = 0.1))
         assertTrue(BullBear.Kennzahl.GEWINNE_STEIGEN in n)
         assertFalse(BullBear.Kennzahl.BEWERTUNG_NIEDRIG in n)
-        // ohne Wachstumsbedingung bleibt das niedrige erwartete KGV
+        // without growth condition the low expected P/E remains
         val m = namen(fakten(kgv = 12.0, kgvErw = 11.0, marge = 0.1))
         assertFalse(BullBear.Kennzahl.GEWINNE_STEIGEN in m)
         assertTrue(BullBear.Kennzahl.BEWERTUNG_NIEDRIG in m)
@@ -73,7 +73,7 @@ class Fassung082BerichtWaageTest {
     }
 
     @Test fun ausschuettungsquoteEineZahl() {
-        // ASR: 3,53 EUR Dividende, 2,72 EUR Gewinn je Aktie: 130 %, nicht die 66 % des Anbieters
+        // ASR: 3.53 EUR dividend, 2.72 EUR EPS: 130 %, not the provider's 66 %
         assertEquals(3.53 / 2.72, BullBear.ausschuettungsquote(0.66, 3.53, 2.72), 1e-9)
         assertEquals(0.66, BullBear.ausschuettungsquote(0.66, 0.0, 2.72), 1e-9)
         assertEquals(0.66, BullBear.ausschuettungsquote(0.66, 3.53, -1.0), 1e-9)
@@ -104,7 +104,7 @@ class Fassung082BerichtWaageTest {
         assertEquals("Wachstum", teuer.pro.first())
         val billig = ExportSchnellblick.berechnen(urteilDaten(0.374, w), true)
         assertTrue(billig.pro.first().contains("unter dem Median"))
-        // kleiner Abstand: kein zusaetzlicher Punkt
+        // small distance: no additional point
         val nah = ExportSchnellblick.berechnen(urteilDaten(0.05, w), true)
         assertEquals(listOf("Wachstum"), nah.pro)
         assertEquals(listOf("Insider verkaufen"), nah.kontra)

@@ -21,10 +21,10 @@ import app.tryfolio.market.FirmaPatente
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.abs
 
-// Baustein „Patente“ auf der Wertpapierseite einer Aktie, nur mit dem USPTO-Schluessel unter Zugaenge: Kernzeile mit den
-// erteilten US-Patenten des letzten vollen Jahres und der Aenderung zum Vorjahr. Geladen wird in Stufen: Anmeldernamen und
-// die beiden letzten Jahre fuer die Kernzeile sofort, Verlauf ueber zehn Jahre, Technikfelder und Forschung erst beim Aufklappen.
-// Ohne Schluessel oder ohne eindeutig zugeordneten Anmelder zeichnet der Baustein nichts.
+// Block „Patente“ (Patents) on the security page of a stock, only with the USPTO key under Zugaenge: core line with the
+// US patents granted in the last full year and the change versus the previous year. Loaded in stages: applicant names and
+// the last two years for the core line immediately, history over ten years, technology fields and research only on expanding.
+// Without a key or without a uniquely assigned applicant the block draws nothing.
 @Composable
 internal fun PatenteKarte(state: AppState, symbol: String, name: String, langerName: String?, merker: SeitenMerker? = null) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -40,9 +40,9 @@ internal fun PatenteKarte(state: AppState, symbol: String, name: String, langerN
     var stufe2 by gemerkt(merker, "fu/pat/stufe2") { false }
     val offen = firmaOffen(merker, "fu-pat")
 
-    // Beide Stufen laufen im Bereich der Seite: Scrollt der Eintrag waehrend des Abrufs aus dem Bild, wird er nicht
-    // abgebrochen, und ein halber Stand bleibt nicht auf „Wird geladen“ stehen.
-    // Stufe 1: Namen und die beiden letzten Jahre
+    // Both stages run in the page's scope: if the item scrolls out of view during the fetch, it is not
+    // cancelled, and a half state does not remain at „Wird geladen“ (Loading).
+    // Stage 1: names and the last two years
     LaunchedEffect(symbol, schluessel) {
         val fertig1 = { namen != null && (namen!!.isEmpty() || jahre.containsKey(letztes)) }
         val lade: suspend CoroutineScope.() -> Unit = lade@{
@@ -57,7 +57,7 @@ internal fun PatenteKarte(state: AppState, symbol: String, name: String, langerN
         if (fertig1()) return@LaunchedEffect
         if (merker != null) merker.abrufBisFertig("fu/pat/1", fertig1, lade) else lade()
     }
-    // Stufe 2: erst beim Aufklappen
+    // Stage 2: only on expanding
     LaunchedEffect(symbol, schluessel, offen.value, namen) {
         val n = namen?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
         if (!offen.value || stufe2) return@LaunchedEffect

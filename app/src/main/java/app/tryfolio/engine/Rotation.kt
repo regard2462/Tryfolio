@@ -5,38 +5,38 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Momentum-Rotation (0.78): Aus 2 bis 10 Werten bleiben die im Depot, die in den letzten Monaten am staerksten
-// gestiegen sind. Geordnet wird am letzten Handelstag jedes Monats nach dem Schlusskurs, gehandelt zur Eroeffnung des
-// naechsten Handelstags, mit Spread je Seite und Ordergebuehr je Order wie im Strategietest. Verglichen wird mit dem
-// einmal gleich gewichtet gekauften und dann gehaltenen Universum. Ergebnisse haben die Form des Strategietests, damit
-// Kennzahlen, Aussagekraft, Lern- und Pruefzeitraum und Handelsstil dieselben Funktionen nutzen. Ohne Steuern.
+// Momentum rotation (0.78): out of 2 to 10 securities, those that rose most strongly in the last months stay
+// in the portfolio. Ranking is on the last trading day of each month by closing price, trading at the open of the
+// next trading day, with spread per side and order fee per order as in the strategy test. It is compared with the
+// universe bought once with equal weights and then held. Results have the form of the strategy test, so that
+// metrics, significance, training and test period and trading style use the same functions. Without taxes.
 object Rotation {
 
     const val MIN_WERTE = 2
     const val MAX_WERTE = 10
 
-    // Rueckblick in Monaten zur Wahl
+    // Lookback in months to choose from
     val MONATE = listOf(1, 3, 6, 9, 12)
 
-    // Handelstage, ueber die die Schwankung fuer die Gewichtung gemessen wird (rund ein Vierteljahr)
+    // Trading days over which the volatility for weighting is measured (about a quarter)
     const val SCHWANKUNG_TAGE = 63
 
-    // Umschichtungen eines gehaltenen Werts unter diesem Anteil des Depotwerts entfallen (spart Ordergebuehren)
+    // Reallocations of a held security below this share of the portfolio value are skipped (saves order fees)
     const val BAGATELLE = 0.01
 
-    // Mindestzahl Handelstage im Zeitraum
+    // Minimum number of trading days in the period
     const val MIN_TAGE = 120
 
     private const val JAHR_MS = 365.25 * 86_400_000.0
 
     enum class Gewichtung { GLEICH, SCHWANKUNG }
 
-    // monate: Rueckblick. halten: Zahl der besten Werte im Depot. gewichtung: gleich oder invers zur Schwankung.
-    // absolut: ein Wert bleibt nur, wenn seine Rendite im Rueckblick ueber der des Ausweichwerts liegt (ohne
-    // Ausweichwert ueber null); freie Plaetze gehen in den Ausweichwert, ohne ihn in Bargeld.
+    // monate: lookback. halten: number of best securities in the portfolio. gewichtung: equal or inverse to volatility.
+    // absolut: a security only stays if its return in the lookback is above that of the fallback security (without
+    // fallback security above zero); free slots go into the fallback security, without it into cash.
     data class Wahl(val monate: Int = 6, val halten: Int = 2, val gewichtung: Gewichtung = Gewichtung.GLEICH, val absolut: Boolean = false)
 
-    // Kurse der Werte auf gemeinsamen Handelstagen (Taktik.gemeinsam), der Ausweichwert auf denselben Tagen.
+    // Prices of the securities on common trading days (Taktik.gemeinsam), the fallback security on the same days.
     class Daten(val werte: List<StrategieLabor.Daten>, val ausweich: StrategieLabor.Daten? = null) {
         val n: Int = werte.firstOrNull()?.kerzen?.size ?: 0
         init {
@@ -44,10 +44,10 @@ object Rotation {
             require(ausweich == null || ausweich.kerzen.size == n)
         }
 
-        // Alle gehandelten Werte, der Ausweichwert zuletzt
+        // All traded securities, the fallback security last
         val alle: List<StrategieLabor.Daten> = werte + listOfNotNull(ausweich)
 
-        // Letzte Handelstage der Monate, aufsteigend
+        // Last trading days of the months, ascending
         val monatsenden: IntArray by lazy { if (n == 0) IntArray(0) else (0 until n).filter { werte[0].monatsende(it) }.toIntArray() }
     }
 
@@ -56,11 +56,11 @@ object Rotation {
         return Daten(g.take(werte.size).map { StrategieLabor.Daten(it) }, if (ausweich != null) StrategieLabor.Daten(g.last()) else null)
     }
 
-    // Rang eines Werts an einem Monatsende: Stelle in Daten.werte und Rendite im Rueckblick als Anteil.
+    // Rank of a security at a month end: position in Daten.werte and return in the lookback as a fraction.
     data class Rang(val wert: Int, val rendite: Double)
 
-    // Rangliste am Monatsende mit der Nummer j (in Daten.monatsenden), beste Rendite zuerst; leer, solange der
-    // Rueckblick nicht gefuellt ist.
+    // Ranking at the month end with number j (in Daten.monatsenden), best return first; empty as long as the
+    // lookback is not filled.
     fun rangliste(d: Daten, j: Int, monate: Int): List<Rang> {
         if (j < monate || j >= d.monatsenden.size) return emptyList()
         val heute = d.monatsenden[j]
@@ -71,7 +71,7 @@ object Rotation {
     private fun rendite(w: StrategieLabor.Daten, von: Int, bis: Int): Double =
         if (w.schluss[von] > 0) w.schluss[bis] / w.schluss[von] - 1.0 else 0.0
 
-    // Standardabweichung der Tagesrenditen der letzten SCHWANKUNG_TAGE Handelstage bis einschliesslich Tag i.
+    // Standard deviation of the daily returns of the last SCHWANKUNG_TAGE trading days up to and including day i.
     internal fun schwankung(w: StrategieLabor.Daten, i: Int): Double? {
         if (i < SCHWANKUNG_TAGE) return null
         val r = (i - SCHWANKUNG_TAGE + 1..i).map { if (w.schluss[it - 1] > 0) w.schluss[it] / w.schluss[it - 1] - 1.0 else 0.0 }
@@ -79,8 +79,8 @@ object Rotation {
         return sd.takeIf { it > 1e-9 }
     }
 
-    // Zielgewichte am Monatsende j: ein Gewicht je Wert, dahinter (mit Ausweichwert) das des Ausweichwerts. Die Summe
-    // liegt bei hoechstens 1, der Rest ist Bargeld. Null, solange der Rueckblick nicht gefuellt ist.
+    // Target weights at month end j: one weight per security, after it (with fallback security) that of the fallback security. The sum
+    // is at most 1, the rest is cash. Null as long as the lookback is not filled.
     fun gewichte(d: Daten, j: Int, w: Wahl): DoubleArray? {
         val rang = rangliste(d, j, w.monate)
         if (rang.isEmpty()) return null
@@ -105,35 +105,35 @@ object Rotation {
         return g
     }
 
-    // Zielgewichte nach dem Schluss jedes Tags; null an Tagen ohne Entscheidung.
+    // Target weights after the close of each day; null on days without a decision.
     fun ziele(d: Daten, w: Wahl): Array<DoubleArray?> {
         val z = arrayOfNulls<DoubleArray>(d.n)
         for (j in d.monatsenden.indices) gewichte(d, j, w)?.let { z[d.monatsenden[j]] = it }
         return z
     }
 
-    // Erster Tag, an dem die Rotation handeln kann: der Handelstag nach der ersten Entscheidung. d.n ohne Entscheidung.
+    // First day on which the rotation can trade: the trading day after the first decision. d.n without a decision.
     fun ersterTag(d: Daten, w: Wahl): Int = if (d.monatsenden.size > w.monate) d.monatsenden[w.monate] + 1 else d.n
 
-    // Spielt die Rotation von (einschliesslich) bis bis (ausschliesslich) mit frischem Startkapital durch. Am ersten
-    // Tag gilt die juengste Entscheidung davor, danach wird am Tag nach jeder Entscheidung umgeschichtet.
+    // Plays the rotation from von (inclusive) to bis (exclusive) with fresh starting capital. On the first
+    // day the latest decision before it applies, after that reallocation happens on the day after each decision.
     fun simulieren(d: Daten, ziele: Array<DoubleArray?>, von: Int, bis: Int, kosten: StrategieLabor.Kosten, start: Double = StrategieLabor.START): StrategieLabor.Ergebnis? {
         if (von < 1 || bis > d.n) return null
         val anfang = (von - 1 downTo 0).firstNotNullOfOrNull { ziele[it] } ?: return null
         return lauf(d, von, bis, kosten, start) { i -> if (i == von) anfang else ziele[i - 1] }
     }
 
-    // Kaufen und Halten: am ersten Tag alle Werte des Universums zu gleichen Teilen, danach keine Order.
+    // Buy and hold: on the first day all securities of the universe in equal parts, after that no order.
     fun halten(d: Daten, von: Int, bis: Int, kosten: StrategieLabor.Kosten, start: Double = StrategieLabor.START): StrategieLabor.Ergebnis? {
         if (d.werte.isEmpty()) return null
         val gleich = DoubleArray(d.alle.size) { if (it < d.werte.size) 1.0 / d.werte.size else 0.0 }
         return lauf(d, von, bis, kosten, start) { i -> if (i == von) gleich else null }
     }
 
-    // Depot aus mehreren Werten: zielAm(i) nennt die Gewichte, auf die zur Eroeffnung des Tags i umgeschichtet wird
-    // (null = keine Order). Erst Verkaeufe, dann Kaeufe aus dem freien Geld. Ein Geschaeft ist ein Wert des Universums
-    // vom ersten Kauf bis zum vollstaendigen Verkauf; sein Ergebnis sind alle Erloese durch alle Kaufbetraege, nach
-    // Kosten. Der Ausweichwert zaehlt nicht als Geschaeft.
+    // Portfolio of several securities: zielAm(i) gives the weights to reallocate to at the open of day i
+    // (null = no order). First sales, then purchases from the free money. A trade is a security of the universe
+    // from the first purchase to the complete sale; its result is all proceeds divided by all purchase amounts, after
+    // costs. The fallback security does not count as a trade.
     private fun lauf(d: Daten, von: Int, bis: Int, kosten: StrategieLabor.Kosten, start: Double, zielAm: (Int) -> DoubleArray?): StrategieLabor.Ergebnis? {
         if (von < 0 || bis > d.n || bis - von < 2) return null
         val m = d.alle.size
@@ -204,7 +204,7 @@ object Rotation {
             renditen += if (vorher > 0) wert / vorher - 1.0 else 0.0
             vorher = wert
         }
-        // Offene Werte zaehlen zum Schlusskurs und als Geschaeft
+        // Open securities count at the closing price and as a trade
         for (k in 0 until universum) {
             if (stueck[k] <= 0.0) continue
             erloes[k] += stueck[k] * Pricing.bid(d.alle[k].schluss[bis - 1], kosten.spreadBps) - kosten.gebuehr
@@ -227,9 +227,9 @@ object Rotation {
         )
     }
 
-    // von: erster gerechneter Tag, grenze: erster Tag des Pruefzeitraums. Rotation und Kaufen und Halten je im ganzen
-    // Zeitraum, im Lernzeitraum und im Pruefzeitraum, jeder Teil mit frischem Startkapital. heute: Gewichte der
-    // juengsten Entscheidung (wie in gewichte), rang: Rangliste dazu.
+    // von: first computed day, grenze: first day of the test period. Rotation and buy and hold each over the whole
+    // period, the training period and the test period, each part with fresh starting capital. heute: weights of the
+    // latest decision (as in gewichte), rang: its ranking.
     class Bericht(
         val von: Int, val grenze: Int,
         val gesamt: StrategieLabor.Ergebnis, val lern: StrategieLabor.Ergebnis, val pruef: StrategieLabor.Ergebnis,
@@ -237,8 +237,8 @@ object Rotation {
         val heute: DoubleArray, val rang: List<Rang>, val entscheidung: Long,
     )
 
-    // Rechnet ab Kerze ab, fruehestens ab dem ersten Tag mit einer Entscheidung und ab fruehestens (damit mehrere
-    // Rueckblicke denselben Zeitraum vergleichen). Null bei unter MIN_TAGE Handelstagen.
+    // Computes from candle ab, at the earliest from the first day with a decision and from fruehestens (so that several
+    // lookbacks compare the same period). Null with under MIN_TAGE trading days.
     fun pruefen(d: Daten, ab: Int, kosten: StrategieLabor.Kosten, w: Wahl, fruehestens: Int = 0): Bericht? {
         if (d.werte.size < MIN_WERTE || d.werte.size > MAX_WERTE) return null
         val von = maxOf(ab, ersterTag(d, w), fruehestens, 1)
@@ -259,21 +259,21 @@ object Rotation {
         )
     }
 
-    // Erster Tag, ab dem alle Rueckblicke aus MONATE eine Entscheidung haben (Start des laengsten Rueckblicks).
+    // First day from which all lookbacks from MONATE have a decision (start of the longest lookback).
     fun gemeinsamerStart(d: Daten, w: Wahl): Int = ersterTag(d, w.copy(monate = MONATE.max()))
 
-    // Hauptrechnung im selben Zeitraum wie die Zeilen der anderen Rueckblicke, damit die Zeile des gewaehlten Rueckblicks
-    // dieselbe Rendite zeigt wie die Kernzahl. Reicht die Geschichte dafuer nicht, gilt der eigene Start des Rueckblicks.
+    // Main calculation over the same period as the rows of the other lookbacks, so that the row of the chosen lookback
+    // shows the same return as the key figure. If the history is not enough for that, the lookback's own start applies.
     fun hauptbericht(d: Daten, ab: Int, kosten: StrategieLabor.Kosten, w: Wahl): Bericht? =
         pruefen(d, ab, kosten, w, gemeinsamerStart(d, w)) ?: pruefen(d, ab, kosten, w)
 
-    // Dieselbe Wahl mit jedem Rueckblick aus MONATE im selben Zeitraum (ab dem ersten Tag des laengsten Rueckblicks).
+    // The same choice with every lookback from MONATE over the same period (from the first day of the longest lookback).
     fun rueckblicke(d: Daten, ab: Int, kosten: StrategieLabor.Kosten, w: Wahl): List<Pair<Int, Bericht>> {
         val gemeinsam = gemeinsamerStart(d, w)
         return MONATE.mapNotNull { m -> pruefen(d, ab, kosten, w.copy(monate = m), gemeinsam)?.let { m to it } }
     }
 
-    // Kaufen und Halten eines Vergleichsindex im selben Zeitraum; null ohne Kurse darin.
+    // Buy and hold of a benchmark index over the same period; null without prices in it.
     fun index(kerzen: List<Candle>, vonMs: Long, bisMs: Long, kosten: StrategieLabor.Kosten): StrategieLabor.Ergebnis? {
         val (teil, ab) = StrategieLabor.ausschnitt(kerzen, vonMs, bisMs) ?: return null
         return StrategieLabor.pruefen(teil, ab, kosten, listOf(StrategieLabor.Regel(StrategieLabor.Art.HALTEN))).firstOrNull()?.gesamt

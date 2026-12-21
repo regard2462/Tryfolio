@@ -2,31 +2,31 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Aktienzahl von Firmen mit mehreren Gattungen (A- und B-Aktien, Class A, B und C). Manche Quellen nennen in der Zahl der Aktien nur eine
-// Gattung (Novo Nordisk: 3,33 Mrd. B-Aktien, alle Gattungen zusammen 4,41 Mrd.), waehrend der Boersenwert alle Gattungen umfasst.
-// Die Gesamtzahl kommt aus der Zahl, die die Quelle ausdruecklich fuer alle Gattungen nennt (implizit), sonst aus Boersenwert durch Kurs.
-// Reine Rechnung, ohne Netz testbar.
+// Share count of companies with several share classes (A and B shares, Class A, B and C). Some sources name only one
+// class in the number of shares (Novo Nordisk: 3.33 bn B shares, all classes together 4.41 bn), while the market capitalization covers all classes.
+// The total comes from the number the source explicitly names for all classes (implicit), otherwise from market capitalization divided by price.
+// Pure calculation, testable without a network.
 object Aktienzahl {
-    // Ab diesem Verhaeltnis (Gesamtzahl durch gemeldete Zahl) gilt die gemeldete Zahl als unvollstaendig
+    // From this ratio (total divided by reported number) the reported number counts as incomplete
     const val UNVOLLSTAENDIG = 1.05
 
-    // Mehr als das Dreifache deutet auf eine Verwechslung (Einheit, Hinterlegungsschein) hin: die gemeldete Zahl bleibt
+    // More than three times points to a mix-up (unit, depositary receipt): the reported number stays
     const val HOECHSTENS = 3.0
 
-    // Zwei Wege zur Gesamtzahl gelten als dieselbe Zahl, wenn sie hoechstens so weit auseinanderliegen
+    // Two ways to the total count as the same number if they are at most this far apart
     const val UEBEREINSTIMMUNG = 0.05
 
-    // Ab diesem Verhaeltnis ist eine Luecke so gross, dass der Hinweis auf eine Gattung noetig ist
+    // From this ratio a gap is so large that the note about one share class is needed
     const val HINWEIS_AB = 1.25
 
-    // aktien: Zahl der Quelle. nurGattung: Es ist erkennbar, dass mehr Aktien existieren, als gezaehlt sind, aber keine verlaessliche Gesamtzahl da ist.
+    // aktien: number of the source. nurGattung: it is evident that more shares exist than are counted, but there is no reliable total.
     class Zahl(val aktien: Double, val nurGattung: Boolean)
 
     private fun pos(x: Double?): Boolean = x != null && x.isFinite() && x > 0.0
 
-    // aktien: gemeldete Zahl; implizit: Zahl aller Gattungen laut Quelle (0 oder null = keine); boersenwert und kurs in derselben Waehrung.
-    // Hinterlegungsscheine (ADR, ADS): Name nennt Depositary, ADR oder ADS, oder es ist eine US-Notierung (Handelswaehrung USD) einer Firma mit Sitz
-    // ausserhalb der USA. Dort kann ein Bezugsverhaeltnis (ein Schein steht fuer mehrere oder einen Teil einer Aktie) wie eine zweite Gattung aussehen.
+    // aktien: reported number; implizit: number of all classes according to the source (0 or null = none); boersenwert and kurs in the same currency.
+    // Depositary receipts (ADR, ADS): the name mentions Depositary, ADR or ADS, or it is a US listing (trading currency USD) of a company headquartered
+    // outside the USA. There a conversion ratio (one receipt stands for several or a part of a share) can look like a second share class.
     private val SCHEIN = Regex("\\b(ADR|ADRS|ADS|DEPOSITARY|DEPOSITORY)\\b", RegexOption.IGNORE_CASE)
     private val US_NAMEN = setOf("united states", "usa", "us", "u.s.")
 
@@ -34,13 +34,13 @@ object Aktienzahl {
         SCHEIN.containsMatchIn(name) ||
             (handelsWaehrung.equals("USD", ignoreCase = true) && land.isNotBlank() && land.trim().lowercase() !in US_NAMEN)
 
-    // hinterlegung: ein Hinterlegungsschein behaelt die gemeldete Zahl, ohne Hinweis
+    // hinterlegung: a depositary receipt keeps the reported number, without a note
     fun waehle(aktien: Double, implizit: Double?, boersenwert: Double?, kurs: Double?, hinterlegung: Boolean = false): Zahl {
         if (hinterlegung && pos(aktien)) return Zahl(aktien, false)
         val i = implizit?.takeIf { pos(it) }
         val k = if (pos(boersenwert) && pos(kurs)) boersenwert!! / kurs!! else null
         val s = aktien.takeIf { pos(it) }
-        // Beide Wege nennen dieselbe Gesamtzahl, oder es gibt nur einen. Widersprechen sie sich, gibt es keine verlaessliche Gesamtzahl.
+        // Both ways name the same total, or there is only one. If they contradict each other, there is no reliable total.
         val verlaesslich: Double?
         val widerspruch: Double?
         if (i != null && k != null) {
@@ -56,7 +56,7 @@ object Aktienzahl {
             val q = verlaesslich / s
             return if (q > UNVOLLSTAENDIG && q <= HOECHSTENS) Zahl(verlaesslich, false) else Zahl(s, false)
         }
-        // Keine verlaessliche Gesamtzahl: liegt auch der kleinere der beiden Wege klar ueber der gemeldeten Zahl, steht sie nur fuer eine Gattung
+        // No reliable total: if the smaller of the two ways is also clearly above the reported number, it stands for only one class
         val q = (widerspruch ?: return Zahl(s, false)) / s
         return Zahl(s, q > HINWEIS_AB && q <= HOECHSTENS)
     }

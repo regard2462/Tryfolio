@@ -28,22 +28,22 @@ import app.tryfolio.engine.Optionsrechner
 import app.tryfolio.i18n.Runde2Texte
 import app.tryfolio.i18n.S
 
-// Abschnitt „Optionen“ auf der Wertpapierseite: Put/Call-Verhaeltnis, erwartete Bewegung, Max Pain, implizite
-// Volatilitaet (IV30) und auffaellige Optionen aus der Optionskette (nur Werte mit US-Optionen).
-// hv: Schwankung der Aktie im letzten Jahr zum Vergleich mit der impliziten Volatilitaet.
+// „Optionen“ (options) section on the security page: put/call ratio, expected move, max pain, implied
+// volatility (IV30) and unusual options from the option chain (only securities with US options).
+// hv: volatility of the stock over the last year for comparison with the implied volatility.
 @Composable
 internal fun OptionenKarte(state: AppState, symbol: String, waehrung: String, hv: Double?, kopf: Boolean = true, onDerivat: ((String) -> Unit)? = null, onListe: ((String) -> Unit)? = null) {
     var daten by remember(symbol) { mutableStateOf<Pair<Double, Optionsanalyse.Ergebnis>?>(null) }
     var still by remember(symbol) { mutableStateOf<Optionsanalyse.Stillhalter?>(null) }
     var kontrakte by remember(symbol) { mutableStateOf<List<Optionsanalyse.Kontrakt>>(emptyList()) }
-    // Gemerkt, damit der Rechner nach einer aus ihm geoeffneten Seite mit dem Blatt wiederkommt
+    // Remembered so that the calculator comes back with the sheet after a page opened from it
     var rechner by androidx.compose.runtime.saveable.rememberSaveable(symbol) { mutableStateOf(false) }
-    // Aus einer Zeile „Optionen verkaufen“ geoeffnet: der Rechner startet mit dieser Option
+    // Opened from a „Optionen verkaufen“ (sell options) row: the calculator starts with this option
     var rechnerStart by remember(symbol) { mutableStateOf<app.tryfolio.engine.OptionsrechnerPlan.Start?>(null) }
-    // Kuerzel der US-Notierung, wenn die Kette ueber sie laeuft; ihre Preise stehen dann in US-Dollar
+    // Ticker of the US listing if the chain runs on it; its prices are then in US dollars
     var us by remember(symbol) { mutableStateOf<String?>(null) }
     var kette by remember(symbol) { mutableStateOf<Pair<Double, List<Optionsanalyse.Kontrakt>>?>(null) }
-    // Heimataktien je ADR, wenn die Kette über den Hinterlegungsschein läuft und beide Kurse bekannt sind
+    // Home shares per ADR if the chain runs on the depositary receipt and both prices are known
     var jeAdr by remember(symbol) { mutableStateOf<Double?>(null) }
     var gammas by remember(symbol) { mutableStateOf<Map<NasdaqGriechen.Schluessel, Double>>(emptyMap()) }
     LaunchedEffect(symbol) {
@@ -60,7 +60,7 @@ internal fun OptionenKarte(state: AppState, symbol: String, waehrung: String, hv
             val usd = app.tryfolio.engine.ExchangeRates.rate("USD", fx) ?: return@let null
             app.tryfolio.engine.AdrVerhaeltnis.aktienJeAdr(k.first, q.nativePrice / von * usd)
         }
-        // Gamma vom Nasdaq, sobald die Kette steht; ohne Antwort bleibt es bei der Naeherung
+        // Gamma from Nasdaq as soon as the chain is there; without a response the approximation stays
         gammas = state.nasdaqGammas(symbol, k.second)
     }
     var offen by remember(symbol) { mutableStateOf<Set<String>>(emptySet()) }
@@ -91,25 +91,25 @@ internal fun OptionenKarte(state: AppState, symbol: String, waehrung: String, hv
     }
 
     if (kopf) SectionHeader(S.opTitel)
-    // Eigene historische Ketten aus einem Import (B36)
+    // Own historical chains from an import (B36)
     EigeneKetten(symbol, false)
     us?.let {
         Text(S.opUsNotierung(it) + (jeAdr?.let { n -> " " + app.tryfolio.i18n.Finanz084Texte.t("adr.verhaeltnis", Fmt.num(n, if (n < 1.0) 2 else 0)) } ?: ""), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     }
-    // Weg zur handelbaren Liste: die Optionsscheine dieses Werts, nahe am Kurs zuerst
+    // Path to the tradable list: the warrants on this security, near the money first
     onListe?.let { oeffnen -> NavRow(Runde2Texte.t("op.liste")) { oeffnen("derivate/L/$symbol") } }
-    // Put/Call nach Umsatz und nach offenen Kontrakten als je ein Anteilsbalken
+    // Put/call by volume and by open interest as one share bar each
     e.pcrUmsatz?.let { u ->
         Zeile("pcr", S.opPcr, "")
-        // Unter dem Mindestumsatz sagt das Verhaeltnis nichts: kein Balken, dafuer der Grund
+        // Below the minimum volume the ratio says nothing: no bar, the reason instead
         if (Optionsanalyse.genugHandel(e.umsatzGesamt)) PcrBalken(S.akVolumen, u)
         else Text(app.tryfolio.i18n.Widerspruch081Texte.t("o.zuWenig"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
         e.pcrOffen?.let { PcrBalken(S.opPcrOffen, it) }
     }
-    // Gehandelte Praemie nach geschaetzter Seite: gekauft mit Richtung, verkauft und unklar ohne
+    // Traded premium by estimated side: bought with direction, sold and unclear without
     kette?.let { PraemieSeiteBlock(it.second) }
     e.bewegung?.let { b -> Zeile("bewegung", S.opBewegung(tag(e.bewegungVerfall)), "±" + preis(b) + " (±" + Fmt.pct(b / kurs * 100, 1) + ")") }
-    // Die weiteren Verfaelle; der erste steht schon in der Zeile darueber
+    // The further expiries; the first is already in the row above
     val jeVerfall = remember(kontrakte, e.bewegungVerfall) {
         Optionsrechner.bewegungen(kurs, kontrakte, System.currentTimeMillis() / 1000).filter { e.bewegung == null || it.verfall != e.bewegungVerfall }
     }
@@ -145,7 +145,7 @@ internal fun OptionenKarte(state: AppState, symbol: String, waehrung: String, hv
             )
         }
     }
-    // Optionen verkaufen (5.94): je Seite eine kleine Tabelle mit festen Spalten, damit nichts umbricht
+    // Sell options (5.94): per side a small table with fixed columns so that nothing wraps
     still?.let { st ->
         Zeile("stillhalter", S.opStillhalter, tag(st.verfall) + " (" + S.opTage(st.tage) + ")")
         if ("stillhalter" in offen) {
@@ -153,7 +153,7 @@ internal fun OptionenKarte(state: AppState, symbol: String, waehrung: String, hv
             fun Tabelle(titel: String, zeilen: List<Optionsanalyse.StillhalterZeile>, call: Boolean) {
                 if (zeilen.isEmpty()) return
                 Text(titel, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 2.dp))
-                // Dieselbe Angabe wie im Werkzeug „Optionen verkaufen“; ein Tipp oeffnet den Rechner mit dieser Option
+                // The same figure as in the „Optionen verkaufen“ tool; a tap opens the calculator with this option
                 FesteTabelle(
                     listOf(S.opBasis, S.opPraemie, S.opRenditeJahr, S.slAusserhalb),
                     zeilen.map { z ->

@@ -6,9 +6,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-// Zahl der Beschaeftigten einer Firma ueber die Jahre aus Wikidata (CC0, Eigenschaft P1128 mit Stichtag P585). Die SEC
-// fuehrt die Zahl nicht als XBRL-Angabe, deshalb kommt die Reihe von dort. Ein Eintrag gilt nur, wenn sein Kuerzel an
-// der Boerse (P414 mit P249) zum Symbol der Aktie passt; so landet keine Zahl einer gleichnamigen anderen Firma.
+// Number of employees of a company over the years from Wikidata (CC0, property P1128 with point in time P585). The SEC
+// does not carry the number as an XBRL item, so the series comes from there. An entry only counts if its ticker on
+// the exchange (P414 with P249) matches the stock's symbol; so no number of a different company with the same name slips in.
 object MitarbeiterReihe {
 
     class Punkt(val jahr: Int, val anzahl: Long)
@@ -17,7 +17,7 @@ object MitarbeiterReihe {
 
     private fun norm(s: String) = s.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
 
-    // Kuerzel der Aktie ohne Handelsplatz-Endung ("SAP.DE" -> "SAP"); "BRK-B" und "BRK.B" werden gleich
+    // Ticker of the stock without exchange suffix ("SAP.DE" -> "SAP"); "BRK-B" and "BRK.B" become equal
     fun kuerzel(symbol: String): Set<String> {
         val s = symbol.trim()
         val ohne = if (s.contains('.') && s.substringAfterLast('.').length >= 2) s.substringBeforeLast('.') else s
@@ -40,8 +40,8 @@ object MitarbeiterReihe {
         return aus
     }
 
-    // Antwort von wbgetentities (props=claims): Reihe des ersten Eintrags der Reihenfolge, dessen Kuerzel zum Symbol passt.
-    // Je Jahr zaehlt die letzte Angabe; ohne mindestens zwei Jahre null.
+    // Response of wbgetentities (props=claims): series of the first entry in the order whose ticker matches the symbol.
+    // Per year the last statement counts; without at least two years null.
     fun lesen(antwort: String, reihenfolge: List<String>, symbol: String): List<Punkt>? = runCatching {
         val e = json.parseToJsonElement(antwort) as JsonObject
         val eintraege = e["entities"] as JsonObject

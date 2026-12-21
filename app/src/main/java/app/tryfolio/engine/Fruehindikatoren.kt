@@ -6,11 +6,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 
-// Fruehe Signale aus oeffentlichen Daten (seit 5.92): Lagerbestaende von Oel und Gas, Erstantraege auf
-// Arbeitslosenhilfe, Fluggaeste und Duerre in den USA, mit Schluessel auch die Gasspeicher der EU. Jedes Signal
-// bekommt eine Ampel, die zeigt, wie ungewoehnlich der Stand ist: Gruen im ueblichen Rahmen, Gelb deutlich
-// abweichend, Rot ausserhalb dessen, was in den letzten fuenf Jahren zur selben Jahreszeit vorkam. Ob ein Signal
-// schon im Preis steckt, schaetzt seit 5.92 engine/Eingepreist.kt aus der Geschichte (Abschnitt „Im Preis“ unten).
+// Early signals from public data (since 5.92): inventories of oil and gas, initial claims for
+// unemployment benefits, air passengers and drought in the US, with a key also the EU gas storage. Each signal
+// gets a traffic light that shows how unusual the level is: green within the usual range, yellow clearly
+// deviating, red outside what occurred at the same time of year in the last five years. Whether a signal
+// is already priced in is estimated since 5.92 by engine/Eingepreist.kt from history (section „Im Preis“ below).
 object Fruehindikatoren {
 
     const val ROHOEL = "rohoel"
@@ -24,53 +24,53 @@ object Fruehindikatoren {
     const val FLUGGAESTE = "fluggaeste"
     const val DUERRE = "duerre"
 
-    // Reihenfolge im Abschnitt „Fruehe Signale“ der Maerkte
+    // order in the section „Fruehe Signale“ (early signals) of the markets
     val AUSBLICK = listOf(ROHOEL, GAS_US, GAS_EU, ERSTANTRAEGE, FLUGGAESTE, DUERRE)
 
-    // Reihenfolge der Lager auf der Seite von Oel
+    // order of the inventories on the oil page
     val OEL = listOf(ROHOEL, CUSHING, BENZIN, DESTILLAT)
 
-    // Wochenreihen der EIA (Energy Information Administration): Kennung der Reihe und Bereich der Adresse.
+    // weekly series of the EIA (Energy Information Administration): series ID and area of the address.
     val EIA = mapOf(
-        ROHOEL to "WCESTUS1", // Rohoel ohne strategische Reserve, Tausend Barrel
+        ROHOEL to "WCESTUS1", // crude oil without the strategic reserve, thousand barrels
         BENZIN to "WGTSTUS1",
-        DESTILLAT to "WDISTUS1", // Diesel und Heizoel
-        CUSHING to "W_EPC0_SAX_YCUOK_MBBL", // Lagerort Cushing (Oklahoma), Lieferort des WTI-Kontrakts
-        SPR to "WCSSTUS1", // strategische Reserve
-        GAS_US to "NW2_EPG0_SWO_R48_BCF", // Arbeitsgas in den unteren 48 Staaten, Milliarden Kubikfuss
+        DESTILLAT to "WDISTUS1", // diesel and heating oil
+        CUSHING to "W_EPC0_SAX_YCUOK_MBBL", // storage site Cushing (Oklahoma), delivery point of the WTI contract
+        SPR to "WCSSTUS1", // strategic reserve
+        GAS_US to "NW2_EPG0_SWO_R48_BCF", // working gas in the lower 48 states, billion cubic feet
     )
 
     fun eiaAdresse(reihe: String): String =
         "https://www.eia.gov/dnav/" + (if (reihe.startsWith("NW")) "ng" else "pet") + "/hist_xls/${reihe}w.xls"
 
-    // Erstantraege auf Arbeitslosenhilfe (US-Arbeitsministerium), saisonbereinigt, ueber FRED.
-    // Abruf mit der Kennung der App.
+    // initial claims for unemployment benefits (US Department of Labor), seasonally adjusted, via FRED.
+    // Fetch with the app's ID.
     fun fredAdresse(von: LocalDate, reihe: String = "ICSA") = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$reihe&cosd=$von"
 
-    // Fluggaeste an den Kontrollstellen der TSA, eine Seite je Jahr (die laufende ohne Jahreszahl).
+    // air passengers at the TSA checkpoints, one page per year (the current one without a year number).
     fun tsaAdresse(jahr: Int?) = "https://www.tsa.gov/travel/passenger-volumes" + (jahr?.let { "/$it" } ?: "")
 
-    // Anteil der Flaeche der USA (ohne Alaska und Hawaii) in Duerre (Stufe D1 bis D4), woechentlich.
+    // share of the US area (without Alaska and Hawaii) in drought (level D1 to D4), weekly.
     fun duerreAdresse(von: LocalDate, bis: LocalDate): String {
         fun us(d: LocalDate) = "${d.monthValue}/${d.dayOfMonth}/${d.year}"
         return "https://usdmdataservices.unl.edu/api/USStatistics/GetDroughtSeverityStatisticsByAreaPercent" +
             "?aoi=us&startdate=${us(von)}&enddate=${us(bis)}&statisticsType=1"
     }
 
-    // Gasspeicher der EU (GIE AGSI+), nur mit eigenem kostenlosem Schluessel: ohne Datum die letzten 30 Gastage,
-    // mit Datum genau dieser Tag.
+    // EU gas storage (GIE AGSI+), only with your own free key: without a date the last 30 gas days,
+    // with a date exactly that day.
     fun agsiAdresse(datum: LocalDate? = null) = "https://agsi.gie.eu/api?type=eu" + (datum?.let { "&date=$it" } ?: "")
 
-    // ------------------------------------------------------------ Einordnung
+    // ------------------------------------------------------------ Classification
 
     enum class Lage { DARUNTER, KNAPP, UEBLICH, REICHLICH, DARUEBER }
 
-    // Spanne derselben Jahreszeit in den Vorjahren: kleinster, groesster und mittlerer Wert, Zahl der Jahre.
+    // range of the same time of year in previous years: smallest, largest and mean value, number of years.
     data class Band(val min: Double, val max: Double, val schnitt: Double, val jahre: Int)
 
-    // Ein Signal. wert in der Einheit der Quelle, stand als Tag seit 1970. abweichung: bei Lagern gegen den
-    // Fuenfjahresschnitt (in % oder bei Anteilen in Punkten), bei Erstantraegen der Anstieg ueber das Jahrestief in %,
-    // bei Fluggaesten die Veraenderung zum Vorjahr in %. aenderung: zur Vorwoche, in der Einheit von wert.
+    // A signal. wert in the source's unit, stand as day since 1970. abweichung: for inventories against the
+    // five-year average (in % or, for shares, in points), for initial claims the rise above the year's low in %,
+    // for air passengers the change from the previous year in %. aenderung: versus the previous week, in the unit of wert.
     data class Signal(
         val schluessel: String,
         val ampel: Fruehwarnung.Ampel,
@@ -82,8 +82,8 @@ object Fruehindikatoren {
         val lage: Lage? = null,
     )
 
-    // Werte der Vorjahre um denselben Kalendertag: je Jahr der naechste Punkt hoechstens toleranz Tage entfernt.
-    // Mindestens drei Jahre, sonst null.
+    // values of previous years around the same calendar day: per year the nearest point at most toleranz days away.
+    // At least three years, otherwise null.
     fun band(reihe: List<Pair<Long, Double>>, jahre: Int = 5, toleranz: Int = 4): Band? {
         val letzter = reihe.lastOrNull() ?: return null
         val tag = LocalDate.ofEpochDay(letzter.first)
@@ -95,36 +95,36 @@ object Fruehindikatoren {
         return Band(werte.min(), werte.max(), werte.average(), werte.size)
     }
 
-    // ISO-Kalenderwoche: Wochenjahr und Nummer. Die Woche beginnt am Montag, Woche 1 enthaelt den ersten Donnerstag; rund um den
-    // Jahreswechsel gehoert ein Tag zum Nachbarjahr (2021-01-01 liegt in Woche 53 von 2020, 2024-12-30 in Woche 1 von 2025).
+    // ISO calendar week: week year and number. The week begins on Monday, week 1 contains the first Thursday; around the
+    // turn of the year a day belongs to the neighboring year (2021-01-01 is in week 53 of 2020, 2024-12-30 in week 1 of 2025).
     data class Woche(val jahr: Int, val nummer: Int)
 
-    // Von Hand gerechnet (ohne IsoFields, das der iOS-Ersatz fuer java.time nicht kennt): Der Donnerstag der Woche bestimmt das Wochenjahr,
-    // die Nummer folgt aus seinem Tag im Jahr.
+    // Computed by hand (without IsoFields, which the iOS replacement for java.time does not know): the Thursday of the week determines the week year,
+    // the number follows from its day in the year.
     fun woche(tag: Long): Woche {
         val donnerstag = LocalDate.ofEpochDay(tag + 4 - LocalDate.ofEpochDay(tag).dayOfWeek.value)
         return Woche(donnerstag.year, (donnerstag.dayOfYear - 1) / 7 + 1)
     }
 
-    // Zahl der Wochen eines Wochenjahres, 52 oder 53 (der 28. Dezember liegt immer in der letzten Woche)
+    // number of weeks of a week year, 52 or 53 (December 28 is always in the last week)
     fun wochenImJahr(jahr: Int): Int = woche(LocalDate.of(jahr, 12, 28).toEpochDay()).nummer
 
-    // Dieselbe Kalenderwoche j Jahre frueher. Hat dieses Jahr keine Woche 53, gilt seine Woche 52, die der Jahreswende am naechsten liegt.
+    // the same calendar week j years earlier. If that year has no week 53, its week 52 applies, which is closest to the turn of the year.
     fun vorjahrWoche(w: Woche, j: Int): Woche {
         val y = w.jahr - j
         return Woche(y, minOf(w.nummer, wochenImJahr(y)))
     }
 
-    // Stand je Kalenderwoche; bei mehreren Punkten einer Woche gilt der letzte. reihe aufsteigend nach Tag.
+    // level per calendar week; with several points in one week the last one applies. reihe ascending by day.
     fun jeWoche(reihe: List<Pair<Long, Double>>): Map<Woche, Double> {
         val m = HashMap<Woche, Double>()
         for ((t, v) in reihe) m[woche(t)] = v
         return m
     }
 
-    // Wie band, aber nach Kalenderwoche statt Kalendertag: je Vorjahr der Stand derselben ISO-Woche (siehe vorjahrWoche). Die
-    // Wochenreihen der EIA tragen immer das Datum des Freitags; so vergleicht die Zeile Woche mit Woche, auch ueber den Jahreswechsel.
-    // Mindestens drei Jahre, sonst null.
+    // like band, but by calendar week instead of calendar day: per previous year the level of the same ISO week (see vorjahrWoche). The
+    // EIA weekly series always carry the Friday's date; this way the row compares week with week, also across the turn of the year.
+    // At least three years, otherwise null.
     fun bandWoche(reihe: List<Pair<Long, Double>>, jahre: Int = 5): Band? {
         val letzter = reihe.lastOrNull() ?: return null
         val je = jeWoche(reihe)
@@ -134,9 +134,9 @@ object Fruehindikatoren {
         return Band(werte.min(), werte.max(), werte.average(), werte.size)
     }
 
-    // Lagerbestand gegen die Vorjahre. punkte: der Wert ist selbst ein Anteil in %, verglichen wird in Punkten.
-    // nurHoch: nur ein hoher Stand ist auffaellig (Duerre), ein niedriger bleibt gruen.
-    // nachWoche: Vergleich mit derselben Kalenderwoche der Vorjahre statt demselben Kalendertag (EIA-Lager).
+    // inventory against previous years. punkte: the value is itself a share in %, compared in points.
+    // nurHoch: only a high level is conspicuous (drought), a low one stays green.
+    // nachWoche: comparison with the same calendar week of previous years instead of the same calendar day (EIA inventories).
     fun lager(schluessel: String, reihe: List<Pair<Long, Double>>, punkte: Boolean = false, nurHoch: Boolean = false, nachWoche: Boolean = false): Signal? {
         val sauber = reihe.filter { it.second.isFinite() }.sortedBy { it.first }
         val letzter = sauber.lastOrNull() ?: return null
@@ -160,8 +160,8 @@ object Fruehindikatoren {
         return Signal(schluessel, ampel, letzter.second, letzter.first, abw, vorher?.let { letzter.second - it.second }, b, lage)
     }
 
-    // Erstantraege: Vierwochenschnitt gegen sein Tief der letzten 52 Wochen. Ein Anstieg um 20 % und mehr ging
-    // frueher oft einer Rezession voraus (rot), ab 10 % gelb.
+    // initial claims: four-week average against its low of the last 52 weeks. A rise of 20 % or more often
+    // preceded a recession in the past (red), from 10 % yellow.
     fun erstantraege(reihe: List<Pair<Long, Double>>): Signal? {
         val r = reihe.filter { it.second > 0 }.sortedBy { it.first }
         if (r.size < 56) return null
@@ -177,8 +177,8 @@ object Fruehindikatoren {
         return Signal(ERSTANTRAEGE, ampel, r.last().second, r.last().first, anstieg, r.last().second - r[r.size - 2].second)
     }
 
-    // Fluggaeste: Summe der letzten 28 Tage gegen dieselben Wochentage ein Jahr zuvor (364 Tage), damit Wochenenden
-    // auf Wochenenden treffen. wert ist der Tagesschnitt der letzten sieben Tage. Ab 3 % weniger rot, weniger gelb.
+    // air passengers: sum of the last 28 days against the same weekdays a year before (364 days), so that weekends
+    // meet weekends. wert is the daily average of the last seven days. From 3 % less red, less yellow.
     fun fluggaeste(tage: List<Pair<Long, Double>>): Signal? {
         val k = tage.filter { it.second > 0 }.associate { it.first to it.second }
         val letzter = k.keys.maxOrNull() ?: return null
@@ -194,21 +194,21 @@ object Fruehindikatoren {
         return Signal(FLUGGAESTE, ampel, woche.average(), letzter, veraenderung)
     }
 
-    // Gasspeicher der EU: Fuellstand in % gegen dieselbe Zeit der Vorjahre, Wochenaenderung in Punkten.
+    // EU gas storage: fill level in % against the same time in previous years, weekly change in points.
     fun gasEu(reihe: List<Pair<Long, Double>>): Signal? = lager(GAS_EU, reihe, punkte = true)?.let { s ->
         val vor = reihe.firstOrNull { it.first == s.stand - 7 }
         s.copy(aenderung = vor?.let { s.wert - it.second })
     }
 
-    // ------------------------------------------------------------ Leser
+    // ------------------------------------------------------------ Readers
 
-    // FRED-CSV (Kopfzeile, dann Datum JJJJ-MM-TT und Wert; fehlende Werte als Punkt).
+    // FRED CSV (header row, then date YYYY-MM-DD and value; missing values as a dot).
     fun fredLesen(csv: String): List<Pair<Long, Double>> {
-        // [Speicher] Zeile fuer Zeile ohne Zwischenlisten (split, Sequenzen); Ergebnis wie vorher: je Tag der erste Wert, nach Tag geordnet
+        // [memory] line by line without intermediate lists (split, sequences); result as before: per day the first value, ordered by day
         val aus = ArrayList<Pair<Long, Double>>()
         val n = csv.length
         var i = 0
-        // Kopfzeile ueberspringen (Zeilenende: LF, CR LF oder CR)
+        // skip the header row (line end: LF, CR LF or CR)
         while (i < n && csv[i] != '\n' && csv[i] != '\r') i++
         while (i < n) {
             if (csv[i] == '\r' && i + 1 < n && csv[i + 1] == '\n') i += 2 else i++
@@ -229,7 +229,7 @@ object Fruehindikatoren {
         return aus
     }
 
-    // Tag seit 1970 aus JJJJ-MM-TT (csv[von, bis), Leerraum aussen erlaubt); null, wenn es kein gueltiges Datum ist
+    // day since 1970 from YYYY-MM-DD (csv[von, bis), surrounding whitespace allowed); null if it is not a valid date
     private fun tag(csv: String, von: Int, bis: Int): Long? {
         var a = von; var b = bis
         while (a < b && csv[a].isWhitespace()) a++
@@ -245,7 +245,7 @@ object Fruehindikatoren {
 
     private val TSA_ZEILE = Regex("""<td[^>]*>\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*</td>\s*<td[^>]*>\s*([\d,.]+)\s*</td>""")
 
-    // Tabelle der TSA-Seite: Datum (M/T/JJJJ) und Zahl der Reisenden mit Tausenderkomma.
+    // table of the TSA page: date (M/D/YYYY) and number of travelers with thousands comma.
     fun tsaLesen(html: String): List<Pair<Long, Double>> =
         TSA_ZEILE.findAllSparsam(html).mapNotNull { m ->
             val (mo, ta, ja) = m.destructured
@@ -254,7 +254,7 @@ object Fruehindikatoren {
             t to w
         }.distinctBy { it.first }.sortedBy { it.first }.toList()
 
-    // CSV des Drought Monitor (kumuliert): Spalte D1 ist der Anteil der Flaeche mit mindestens maessiger Duerre.
+    // CSV of the Drought Monitor (cumulative): column D1 is the share of the area with at least moderate drought.
     fun duerreLesen(csv: String): List<Pair<Long, Double>> {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopf = zeilen.firstOrNull()?.split(',')?.map { it.trim().trim('"') } ?: return emptyList()
@@ -271,7 +271,7 @@ object Fruehindikatoren {
         }.distinctBy { it.first }.sortedBy { it.first }
     }
 
-    // Antwort von AGSI: data mit gasDayStart und full (Fuellstand in %).
+    // response of AGSI: data with gasDayStart and full (fill level in %).
     fun agsiLesen(json: String): List<Pair<Long, Double>> {
         val wurzel = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return emptyList()
         return (wurzel["data"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -283,15 +283,15 @@ object Fruehindikatoren {
         }.distinctBy { it.first }.sortedBy { it.first }
     }
 
-    // ------------------------------------------------------------ Im Preis (5.92)
+    // ------------------------------------------------------------ Priced in (5.92)
 
-    // Woran der Markt gemessen wird: Terminkurve (Kontrakt 1 gegen 4), Preis gegen seinen Jahresschnitt,
-    // Airline-Aktien gegen den S&P 500, die zweijaehrige US-Rendite unter ihrem Jahreshoch.
-    // BRANCHE (5.94): Branchenaktien gegen den S&P 500 ueber ein Jahr, fuer Lieferketten, Fracht und Halbleiter.
+    // What the market is measured by: futures curve (contract 1 against 4), price against its yearly average,
+    // airline stocks against the S&P 500, the two-year US yield below its yearly high.
+    // BRANCHE (5.94): industry stocks against the S&P 500 over one year, for supply chains, freight and semiconductors.
     enum class Mass { KURVE, PREIS, AIRLINES, ZINS, BRANCHE }
 
-    // Ergebnis „Im Preis?“ zu einem Signal. zusatz: bei Erstantraegen zyklische gegen defensive Aktien. kurve:
-    // heutige Kurse der vier naechsten Kontrakte. markt: Kuerzel bei Yahoo bzw. Wurzel der Kontrakte.
+    // result „Im Preis?“ (priced in?) for a signal. zusatz: for initial claims cyclical against defensive stocks. kurve:
+    // today's prices of the next four contracts. markt: Yahoo ticker or root of the contracts.
     data class ImPreis(
         val schluessel: String,
         val mass: Mass,
@@ -301,59 +301,59 @@ object Fruehindikatoren {
         val markt: String = "",
     )
 
-    // Futures-Kurse der EIA (Kontrakte 1 bis 4, Wochenschnitte, gemeinfrei). Die EIA fuehrt sie nur bis zum
-    // 5. April 2024, sie dienen allein der Schaetzung; die heutige Kurve kommt von Yahoo.
+    // futures prices of the EIA (contracts 1 to 4, weekly averages, public domain). The EIA carries them only up to
+    // April 5, 2024, they serve only the estimate; today's curve comes from Yahoo.
     const val EIA_FUTURES_OEL = "https://www.eia.gov/dnav/pet/xls/PET_PRI_FUT_S1_W.xls"
     const val EIA_FUTURES_GAS = "https://www.eia.gov/dnav/ng/xls/NG_PRI_FUT_S1_W.xls"
 
-    // Datei, Blatt (0 ist das Inhaltsblatt), Kuerzel bei Yahoo und plausibler Kursbereich des ersten Kontrakts.
+    // file, sheet (0 is the contents sheet), Yahoo ticker and plausible price range of the first contract.
     data class Termin(val datei: String, val blatt: Int, val wurzel: String, val boerse: String, val min: Double, val max: Double)
 
     val TERMIN = mapOf(
-        ROHOEL to Termin(EIA_FUTURES_OEL, 1, "CL", "NYM", 5.0, 500.0), // WTI Cushing, Dollar je Barrel
+        ROHOEL to Termin(EIA_FUTURES_OEL, 1, "CL", "NYM", 5.0, 500.0), // WTI Cushing, dollars per barrel
         CUSHING to Termin(EIA_FUTURES_OEL, 1, "CL", "NYM", 5.0, 500.0),
-        BENZIN to Termin(EIA_FUTURES_OEL, 3, "RB", "NYM", 0.2, 20.0), // RBOB New York, Dollar je Gallone
-        DESTILLAT to Termin(EIA_FUTURES_OEL, 4, "HO", "NYM", 0.2, 20.0), // Heizoel bzw. Diesel New York
-        GAS_US to Termin(EIA_FUTURES_GAS, 2, "NG", "NYM", 0.5, 50.0), // Henry Hub, Dollar je Million BTU
+        BENZIN to Termin(EIA_FUTURES_OEL, 3, "RB", "NYM", 0.2, 20.0), // RBOB New York, dollars per gallon
+        DESTILLAT to Termin(EIA_FUTURES_OEL, 4, "HO", "NYM", 0.2, 20.0), // heating oil or diesel New York
+        GAS_US to Termin(EIA_FUTURES_GAS, 2, "NG", "NYM", 0.5, 50.0), // Henry Hub, dollars per million BTU
     )
 
-    // Passt die Tabelle zum Rohstoff? Mittlerer erster Kontrakt im plausiblen Bereich (sonst falsches Blatt).
+    // does the table match the commodity? Mean first contract in the plausible range (otherwise wrong sheet).
     fun terminPlausibel(t: Termin, tabelle: List<Pair<Long, DoubleArray>>): Boolean {
         val erste = tabelle.mapNotNull { it.second.firstOrNull()?.takeIf { v -> v.isFinite() && v > 0 } }.sorted()
         if (erste.size < 100) return false
         return erste[erste.size / 2] in t.min..t.max
     }
 
-    // Getreide zur Duerre: fortlaufender Kontrakt bei Yahoo; ohne passenden Wert Mais.
+    // grain for drought: continuous contract at Yahoo; without a matching value corn.
     val GETREIDE = listOf("ZC=F", "ZW=F", "ZS=F")
 
     fun getreide(symbol: String?): String = symbol?.uppercase()?.takeIf { it in GETREIDE } ?: "ZC=F"
 
-    // Fluggaeste: Airline-ETF gegen den S&P 500 ueber ein Jahr. Geschaetzt erst ab Mitte 2022, weil die Vergleiche
-    // zum Vorjahr davor nur die Pandemie und ihre Erholung zeigen.
+    // air passengers: airline ETF against the S&P 500 over one year. Estimated only from mid-2022 because the comparisons
+    // with the previous year before that show only the pandemic and its recovery.
     const val AIRLINES = "JETS"
     const val BREITER_MARKT = "SPY"
     val FLUG_AB: LocalDate = LocalDate.of(2022, 7, 1)
 
-    // Erstantraege: zweijaehrige US-Rendite (FRED DGS2) und zyklische (XLY) gegen defensive Konsumwerte (XLP).
+    // initial claims: two-year US yield (FRED DGS2) and cyclical (XLY) against defensive consumer stocks (XLP).
     const val ZWEI_JAHRE = "DGS2"
     const val ZYKLISCH = "XLY"
     const val DEFENSIV = "XLP"
 
-    // Ersatzquellen (5.94): Lieferketten und Fracht gegen US-Transportwerte, Halbleiterproduktion gegen Chipwerte,
-    // jeweils ueber ein Jahr gegen den S&P 500. Mehr Fracht und mehr Chipproduktion sollten der Branche helfen; beim
-    // Lieferkettendruck ist die Richtung offen (2021 verdienten Reedereien daran, Spediteure litten).
+    // fallback sources (5.94): supply chains and freight against US transport stocks, semiconductor production against chip stocks,
+    // each over one year against the S&P 500. More freight and more chip production should help the industry; for
+    // supply chain pressure the direction is open (in 2021 shipping lines earned from it, freight forwarders suffered).
     val ERSATZ_MARKT = mapOf(Ersatzquellen.LIEFERKETTEN to "IYT", Ersatzquellen.FRACHT to "IYT", Ersatzquellen.HALBLEITER to "SOXX")
     val ERSATZ_VORZEICHEN = mapOf(Ersatzquellen.LIEFERKETTEN to 0, Ersatzquellen.FRACHT to 1, Ersatzquellen.HALBLEITER to 1)
 
-    // Monatsdaten erscheinen ein bis drei Monate spaeter; so weit darf der Markt voraus sein.
+    // monthly data appear one to three months later; the market may be that far ahead.
     const val ERSATZ_ABSTAND = 120
 
-    // EU-Gas: Erdgas am niederlaendischen Handelspunkt TTF.
+    // EU gas: natural gas at the Dutch trading point TTF.
     const val TTF = "TTF=F"
 
-    // Lager gegen die Terminkurve: Abweichungen aus der Lagerreihe, Spannen aus der EIA-Tabelle; heute die
-    // Abweichung des Signals und die Spanne der Kurve von Yahoo.
+    // inventories against the futures curve: deviations from the inventory series, spreads from the EIA table; today the
+    // deviation of the signal and the spread of the curve from Yahoo.
     fun imPreisLager(
         schluessel: String, lager: List<Pair<Long, Double>>, tabelle: List<Pair<Long, DoubleArray>>,
         kurve: List<Pair<Eingepreist.Kontrakt, Double>>, heute: Long,
@@ -365,8 +365,8 @@ object Fruehindikatoren {
         return ImPreis(schluessel, Mass.KURVE, Eingepreist.einordnen(s, jetzt, y, heute), kurve = kurve, markt = TERMIN[schluessel]?.wurzel.orEmpty())
     }
 
-    // Allgemein aus zwei Reihen, heute jeweils der letzte Wert. ab: erst ab diesem Tag schaetzen. Liegen die
-    // letzten Werte mehr als abstand Tage (sonst drei Wochen) auseinander, gibt es keine Einordnung.
+    // generally from two series, today each the last value. ab: estimate only from this day. If the
+    // last values are more than abstand days (otherwise three weeks) apart, there is no classification.
     fun einordnungAusReihen(
         x: List<Pair<Long, Double>>, y: List<Pair<Long, Double>>, vorzeichen: Int, saison: Boolean, ab: Long = Long.MIN_VALUE, toleranz: Int = 6,
         abstand: Int = 21,
@@ -380,18 +380,18 @@ object Fruehindikatoren {
         return Eingepreist.einordnen(s, heuteX.second, heuteY.second, maxOf(heuteX.first, heuteY.first))
     }
 
-    // Zahl der Seiten einer AGSI-Antwort (last_page), 1 ohne Angabe.
+    // number of pages of an AGSI response (last_page), 1 if not given.
     fun agsiSeiten(json: String): Int = runCatching {
         ((Json.parseToJsonElement(json) as? JsonObject)?.get("last_page") as? JsonPrimitive)?.content?.toIntOrNull()
     }.getOrNull() ?: 1
 
-    // Gasspeicher der EU fuer einen Zeitraum, 300 Tage je Seite (mit eigenem Schluessel).
+    // EU gas storage for a period, 300 days per page (with your own key).
     fun agsiZeitraum(von: LocalDate, bis: LocalDate, seite: Int) = "https://agsi.gie.eu/api?type=eu&from=$von&to=$bis&size=300&page=$seite"
 
-    // ------------------------------------------------------------ Wertpapiere
+    // ------------------------------------------------------------ Securities
 
-    // Fruehes Signal fuer eine Branche (Yahoo-Branchenname), leer ohne passendes. Rohstoff-Schluessel aus
-    // engine/Rohstoffe.kt haben Vorrang; Sojabohnen (ZS=F) haben dort keinen Schluessel und zaehlen ueber symbol.
+    // early signal for an industry (Yahoo industry name), empty without a matching one. Commodity keys from
+    // engine/Rohstoffe.kt take precedence; soybeans (ZS=F) have no key there and count via symbol.
     fun zuWert(rohstoff: String?, branche: String, symbol: String = ""): List<String> = when (rohstoff) {
         "OEL" -> OEL
         "GAS" -> listOf(GAS_US, GAS_EU)

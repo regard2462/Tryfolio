@@ -13,9 +13,9 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-// Umrechnen der Excel-Datei der Jorda-Schularick-Taylor Macrohistory Database in den Aufbau von HistorieJst. Der Auszug ist
-// synthetisch (JstXlsxBau aus den erfundenen Zeilen von JstTestdaten, Jahre 1915 bis 1935 fuer Deutschland, die USA und Kanada);
-// die erwarteten Werte rechnen die Formeln von JstTestdaten unabhaengig nach.
+// Converting the Excel file of the Jorda-Schularick-Taylor Macrohistory Database into the layout of HistorieJst. The excerpt is
+// synthetic (JstXlsxBau from the invented rows of JstTestdaten, years 1915 to 1935 for Germany, the USA and Canada);
+// the expected values are recomputed independently by the formulas of JstTestdaten.
 class HistorieJstAbrufTest {
 
     private fun auszug(): ByteArray {
@@ -27,7 +27,7 @@ class HistorieJstAbrufTest {
 
     private fun runde(x: Double) = Math.rint(x * 10000.0) / 10000.0
 
-    // Reale Rendite wie die Originalrechnung: nominal gegen die Preissteigerung des Jahres
+    // Real return like the original calculation: nominal against the price increase of the year
     private fun real(nominal: Double, a3: String, j: Int): Double = runde((1.0 + nominal) / (JstTestdaten.preis(a3, j) / JstTestdaten.preis(a3, j - 1)) - 1.0)
 
     private fun jahre(l: HistorieJst.Land, a: Art): List<Pair<Int, Double>> =
@@ -44,11 +44,11 @@ class HistorieJstAbrufTest {
         val deu = d.laender.getValue("DEU")
         assertEquals(1871, deu.von)
         assertEquals(1922 to 1924, deu.leer)
-        // Jahre ohne Luecke und mit Vorjahrespreis: 1916 bis 1921 und 1925 bis 1935 (1922 bis 1924 sind ausgelassen)
+        // Years without gap and with previous-year price: 1916 to 1921 and 1925 to 1935 (1922 to 1924 are omitted)
         val jahreDeu = (1916..1921).toList() + (1925..1935).toList()
         assertEquals(jahreDeu, jahre(deu, Art.AKTIEN).map { it.first })
         for ((j, w) in jahre(deu, Art.AKTIEN)) assertEquals("Aktien $j", real(JstTestdaten.aktien("DEU", j), "DEU", j), w, 1e-9)
-        // Preise: das Jahr nach der Luecke rechnet mit dem Preisindex des Vorjahrs
+        // Prices: the year after the gap calculates with the price index of the previous year
         for ((j, w) in jahre(deu, Art.INFLATION)) assertEquals("Preise $j", runde(JstTestdaten.preis("DEU", j) / JstTestdaten.preis("DEU", j - 1) - 1.0), w, 1e-9)
         assertEquals(jahreDeu, jahre(deu, Art.INFLATION).map { it.first })
         assertEquals(listOf(1915..1921, 1925..1935).flatMap { it.toList() }, deu.kredit.mapIndexedNotNull { i, x -> x?.let { deu.von + i } })
@@ -61,7 +61,7 @@ class HistorieJstAbrufTest {
         val letzte = HistorieJst.letzterKredit(usa)!!
         assertEquals(1935, letzte.first)
         assertEquals(JstTestdaten.kredit("USA", 1935).let { (k, b) -> k / b * 100.0 }, letzte.second, 0.051)
-        // Kanada: keine Renditespalten in der Quelle, nur Preise und Kredit
+        // Canada: no return columns in the source, only prices and credit
         val can = d.laender.getValue("CAN")
         assertNull(can.reihen[Art.AKTIEN])
         assertNull(can.reihen[Art.ANLEIHEN])
@@ -70,17 +70,17 @@ class HistorieJstAbrufTest {
     }
 
     @Test fun zuKleineTabelleOderFehlendeSpaltenGebenKeineDatei() {
-        // Mit den Grenzen fuer die ganze Datenbank ist der Auszug zu klein
+        // With the limits for the whole database the excerpt is too small
         assertNull(HistorieJstAbruf.ausXlsx(auszug(), "2026-11-29"))
         val zeilen = JstTestdaten.zeilen()
         assertNotNull(HistorieJstAbruf.umrechnen(zeilen, "2026-11-29"))
-        // Eine Spalte fehlt
+        // A column is missing
         val ohneCpi = zeilen.map { z -> z.filterKeys { it != 2 } }
         assertNull(HistorieJstAbruf.umrechnen(ohneCpi, "2026-11-29"))
         assertNull(HistorieJstAbruf.umrechnen(emptyList(), "2026-11-29"))
-        // Zu wenige Laender
+        // too few countries
         assertNull(HistorieJstAbruf.umrechnen(zeilen.filter { it[0] == "iso" || it[0] in listOf("USA", "DEU") }, "2026-11-29"))
-        // Kein Excel: andere Bytes und eine Pruefseite
+        // Not Excel: other bytes and a check page
         assertNull(HistorieJstAbruf.ausXlsx("kein zip".toByteArray(), "2026-11-29"))
         assertNull(HistorieJstAbruf.ausXlsx("<html><body>Bitte bestaetigen</body></html>".toByteArray(), "2026-11-29"))
     }
@@ -89,11 +89,11 @@ class HistorieJstAbrufTest {
         val d = JstTestdaten.datei
         assertEquals(18, d.laender.size)
         assertEquals(2020, d.ende)
-        // Australien: „NA“ bei den Aktien bis 1875, danach Werte
+        // Australia: „NA“ for stocks up to 1875, values afterwards
         val aus = d.laender.getValue("AUS").reihen.getValue(Art.AKTIEN)
         assertTrue((1871..1875).all { aus[it - 1871] == null })
         assertNotNull(aus[1876 - 1871])
-        // Die Datei im Text laesst sich erneut lesen und bleibt gleich
+        // The file in text can be read again and stays the same
         assertEquals(JstTestdaten.text, HistorieJstAbruf.umrechnen(JstTestdaten.zeilen(), "2026-11-29"))
     }
 
@@ -105,7 +105,7 @@ class HistorieJstAbrufTest {
             <a href="/app/download/9834516169/JST_documentationR6.pdf?t=1676279836">Dokumentation</a>
         """.trimIndent()
         assertEquals("https://www.macrohistory.net/app/download/9834512569/JSTdatasetR6.xlsx?t=1763503850" to "R6", HistorieJstAbruf.adresse(seite))
-        // Die hoechste Nummer gewinnt, auch zweistellig
+        // The highest number wins, also two-digit
         val neu = seite + """<a href="https://www.macrohistory.net/app/download/222/JSTdatasetR10.xlsx">Excel R10</a>"""
         assertEquals("https://www.macrohistory.net/app/download/222/JSTdatasetR10.xlsx" to "R10", HistorieJstAbruf.adresse(neu))
         assertNull(HistorieJstAbruf.adresse("<html>nichts</html>"))
@@ -115,22 +115,22 @@ class HistorieJstAbrufTest {
     @Test fun laderLiestDenGespeichertenStandUndFragtOhneNetzNichtNach() = runBlocking {
         val ordner = Files.createTempDirectory("jst").toFile()
         try {
-            // Das Netz darf nicht angefragt werden: der Beschaffer wirft
+            // The network must not be queried: the supplier throws
             var angefragt = 0
             val lader = HistorieJstAbruf.Lader(ordner) { angefragt++; error("kein Netz") }
             assertNull(lader.laden(false))
             assertEquals(0, angefragt)
-            // Ohne gespeicherten Stand und ohne Antwort bleibt das Ergebnis leer, der Fehlschlag haelt weitere Versuche zurueck
+            // Without stored state and without response the result stays empty, the failure holds back further attempts
             assertNull(lader.laden(true))
             assertNull(lader.laden(true))
             assertEquals(1, angefragt)
-            // Gespeicherter Stand
+            // Stored state
             SichereDatei(File(ordner, "jst.json")).schreiben(JstTestdaten.text.toByteArray(Charsets.UTF_8))
             val frisch = HistorieJstAbruf.Lader(File(ordner.path)) { error("kein Netz") }
             val d = frisch.laden(false)!!
             assertEquals(18, d.laender.size)
             assertEquals("2026-11-29", d.stand)
-            // Ein beschaedigter Stand zaehlt nicht
+            // A damaged state does not count
             val kaputt = Files.createTempDirectory("jst").toFile()
             try {
                 File(kaputt, "jst.json").writeText("{}")
@@ -152,7 +152,7 @@ class HistorieJstAbrufTest {
         val q = app.tryfolio.ui.pflichtQuelle("Jordà-Schularick-Taylor Macrohistory Database", HistorieJstAbruf.SEITE)!!
         assertEquals(HistorieJstAbruf.SEITE, q.url)
         assertTrue(q.name.contains("CC BY-NC-SA 4.0"))
-        // Der Stand gilt ein Jahr als frisch
+        // The state counts as fresh for one year
         assertEquals(365, HistorieJstAbruf.FRISCH_TAGE)
     }
 }

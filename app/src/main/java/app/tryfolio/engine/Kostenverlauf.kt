@@ -6,10 +6,10 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.abs
 
-// Kosten des Depots je Kalenderjahr (0.81): Ordergebuehren (gebuchte Gebuehren, dieselbe Summe wie in der Bilanz der
-// Performance), Spread (geschaetzt aus dem eingestellten Spread und dem Betrag jedes Kaufs und Verkaufs) und laufende
-// Kosten der ETFs (geschaetzt, TER mal Bestand ueber die Zeit). Uebernommene Positionen und Abschluesse durch Knock-out oder
-// Verfall kosten nichts.
+// Costs of the portfolio per calendar year (0.81): order fees (booked fees, the same sum as in the balance of the
+// performance), spread (estimated from the set spread and the amount of every purchase and sale) and ongoing
+// costs of the ETFs (estimated, TER times holding over time). Transferred positions and closings by knock-out or
+// expiry cost nothing.
 object Kostenverlauf {
 
     data class Jahr(val jahr: Int, val order: Double, val spread: Double, val fonds: Double) {
@@ -25,13 +25,13 @@ object Kostenverlauf {
 
     private const val JAHR_MS = 365.25 * 86_400_000.0
 
-    // Ein Kauf oder Verkauf mit Betrag zaehlt fuer den Spread, wenn er nicht uebernommen wurde.
+    // A purchase or sale with an amount counts for the spread if it was not transferred.
     private fun spreadPflichtig(t: Transaction) =
         (t.type == TxType.BUY || t.type == TxType.SELL) && t.qty > 0 && t.price > 0 && !t.via.startsWith("IMPORT")
 
-    // spreadAktie, spreadDerivat: Basispunkte des ganzen Spreads (Kauf zum Brief, Verkauf zum Geld, je die halbe Spanne).
-    // ter: laufende Kosten in Prozent pro Jahr je Symbol. aktuell: heutiger Wert je Positionsschluessel, fuer den letzten
-    // Abschnitt. Der Bestand zwischen zwei Buchungen gilt mit Menge mal letztem Handelspreis.
+    // spreadAktie, spreadDerivat: basis points of the whole spread (purchase at the ask, sale at the bid, half the spread each).
+    // ter: ongoing costs in percent per year per symbol. aktuell: today's value per position key, for the last
+    // section. The holding between two bookings is valued as quantity times last trade price.
     fun rechnen(
         txs: List<Transaction>, spreadAktie: Double, spreadDerivat: Double, ter: Map<String, Double>,
         aktuell: Map<String, Double>, jetzt: Long, zone: ZoneId = ZoneId.of("UTC"),
@@ -47,7 +47,7 @@ object Kostenverlauf {
                 spread.merge(jahr(t.ts), t.qty * t.price * bps / 20_000.0, Double::plus)
             }
         }
-        // Laufende Kosten: je Fonds die Abschnitte zwischen den Buchungen, an Jahresgrenzen geteilt
+        // Ongoing costs: per fund the sections between the bookings, split at year boundaries
         for ((key, titel) in txs.filter { it.type == TxType.BUY || it.type == TxType.SELL || (it.type == TxType.SPLIT && it.extra > 0.0) }.groupBy { it.posKey }) {
             val symbol = titel.first().symbol.ifBlank { key }
             val satz = ter[symbol] ?: continue
@@ -67,7 +67,7 @@ object Kostenverlauf {
             }
             for (b in buchungen) {
                 abschnitt(b.ts)
-                // Ein Split aendert die Stueckzahl, nicht den Wert
+                // A split changes the number of units, not the value
                 if (b.type == TxType.SPLIT) { menge *= b.extra; von = b.ts; continue }
                 menge += b.bestandsDelta
                 wert = if (menge > 1e-9) menge * b.price else 0.0

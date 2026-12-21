@@ -7,10 +7,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.88] Offline-Test (kein Netz) fuer Zeilen der deutschen Liste laufender Konflikte ohne deutschen Artikel: Erkennung der aus dem
-// Namen gebauten Adresse, Suchbegriff, Auswahl des englischen Treffers. Die Antworten sind gekuerzte echte Antworten der MediaWiki-API
-// (generator=search im englischen Wikipedia, abgerufen am 07.12.2026). Auf der deutschen Liste fehlen "Ituri-Konflikt" und
-// "Aufstand in Cabo Delgado" (Rotlinks).
+// [0.88] Offline test (no network) for rows of the German list of ongoing conflicts without a German article: detecting the address
+// built from the name, search term, choice of the English match. The responses are shortened real responses of the MediaWiki API
+// (generator=search in English Wikipedia, fetched on 07.12.2026). The German list lacks "Ituri-Konflikt" and
+// "Aufstand in Cabo Delgado" (red links).
 class Fassung088KonfliktListeTest {
 
     private val ituri = """{"batchcomplete":true,"query":{"pages":[{"pageid":1545860,"ns":0,"title":"Ituri Province","index":2,"extract":"Ituri Province (French: Province de l'Ituri) is one of the 26 provinces of the Democratic Republic of the Congo.","fullurl":"https://en.wikipedia.org/wiki/Ituri_Province","langlinks":[{"lang":"de","title":"Ituri (Provinz)"}]},{"pageid":1585788,"ns":0,"title":"Ituri conflict","index":1,"extract":"The Ituri conflict (French: Guerre d'Ituri) is an ongoing low intensity asymmetrical conflict between the agricultural Lendu and the pastoral Hema.","fullurl":"https://en.wikipedia.org/wiki/Ituri_conflict"},{"pageid":74528488,"ns":0,"title":"Internally displaced persons in the Democratic Republic of the Congo","index":3,"extract":"The Democratic Republic of the Congo has one of the largest populations of internally displaced persons.","fullurl":"https://en.wikipedia.org/wiki/Internally_displaced_persons_in_the_Democratic_Republic_of_the_Congo"},{"pageid":83512991,"ns":0,"title":"Ituri war (2017–present)","index":5,"extract":"Since December 2017, renewed war broke out between Lendu militias and Hema militias over land disputes in Ituri.","fullurl":"https://en.wikipedia.org/wiki/Ituri_war_(2017%E2%80%93present)"}]}}"""
@@ -21,16 +21,16 @@ class Fassung088KonfliktListeTest {
 
     private fun eintrag(name: String, url: String, sprache: String = "de") = KonfliktWiki.Eintrag(name = name, url = url, sprache = sprache)
 
-    // ------------------------------------------------------------ Erkennung
+    // ------------------------------------------------------------ Detection
 
     @Test
     fun gebaute_adresse_gilt_als_ohne_artikel_echter_link_nicht() {
         val rot = eintrag("Ituri-Konflikt", KonfliktWiki.gebauteAdresse("Ituri-Konflikt", "de"))
         assertTrue(KonfliktWiki.ohneArtikelLink(rot))
         assertTrue(KonfliktWiki.ohneArtikelLink(eintrag("Aufstand in Cabo Delgado", "")))
-        // echter Link der Liste (anderer Titel als der Name) bleibt
+        // real link of the list (title differs from the name) stays
         assertFalse(KonfliktWiki.ohneArtikelLink(eintrag("Kaschmir", "https://de.wikipedia.org/wiki/Kaschmir-Konflikt")))
-        // englische Zeilen nie
+        // never English rows
         assertFalse(KonfliktWiki.ohneArtikelLink(eintrag("Ituri conflict", KonfliktWiki.gebauteAdresse("Ituri conflict", "en"), "en")))
     }
 
@@ -40,7 +40,7 @@ class Fassung088KonfliktListeTest {
         assertEquals("https://de.wikipedia.org/wiki/B%C3%BCrgerkrieg_in_%C3%84thiopien", KonfliktWiki.gebauteAdresse("Bürgerkrieg in Äthiopien", "de"))
     }
 
-    // ------------------------------------------------------------ Suchbegriff
+    // ------------------------------------------------------------ search term
 
     @Test
     fun suchbegriff_nimmt_nur_unterscheidende_woerter_und_conflict() {
@@ -66,7 +66,7 @@ class Fassung088KonfliktListeTest {
         assertEquals("https://en.wikipedia.org/w/index.php?search=Cabo+Delgado+conflict", KonfliktWiki.englischeSuche("Aufstand in Cabo Delgado"))
     }
 
-    // ------------------------------------------------------------ Treffer
+    // ------------------------------------------------------------ matches
 
     @Test
     fun ituri_findet_den_englischen_konfliktartikel_nicht_die_provinz() {
@@ -87,9 +87,9 @@ class Fassung088KonfliktListeTest {
 
     @Test
     fun kein_treffer_wenn_ein_unterscheidendes_wort_im_titel_fehlt() {
-        // "Konflikt im Ostkongo": Kern "ostkongo" steht in keinem Titel, nie ein falscher Artikel
+        // "Konflikt im Ostkongo": core "ostkongo" is in no title, never a wrong article
         assertNull(KonfliktArtikel.besterListenTreffer("Konflikt im Ostkongo", KonfliktArtikel.parseSeiten(ituri)!!))
-        // nur die Offensive vorhanden: Jahr am Anfang zaehlt nicht
+        // only the offensive present: a year at the start does not count
         val nurOffensive = KonfliktArtikel.parseSeiten(cabo)!!.filter { it.titel.startsWith("2021") }
         assertNull(KonfliktArtikel.besterListenTreffer("Aufstand in Cabo Delgado", nurOffensive))
     }

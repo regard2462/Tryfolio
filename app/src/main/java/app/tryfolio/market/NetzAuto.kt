@@ -18,10 +18,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import app.tryfolio.engine.findAllSparsam
 
-// Automatische Kanten je Firma (0.79), gemeldet statt gepflegt: Grosskunden aus den SEC-Konzentrationsangaben (auch anonyme als
-// Sammelknoten), Mutter und Toechter aus GLEIF, Eigentuemer, Mutter, Toechter und Beteiligungen aus Wikidata (Special:EntityData),
-// die Tochterliste aus Anlage 21 des Jahresberichts und Halter aus dem Dienst fuer Eigentuemer und Rechte. Reines Lesen und Ordnen,
-// ohne Netz; der Abruf mit Zwischenspeicher steht in NetzLader.kt.
+// Automatic edges per company (0.79), reported rather than curated: major customers from the SEC concentration disclosures (anonymous ones
+// too, as collective nodes), parent and subsidiaries from GLEIF, owners, parent, subsidiaries and holdings from Wikidata (Special:EntityData),
+// the subsidiary list from Exhibit 21 of the annual report and holders from the service for owners and rights. Pure reading and ordering,
+// without network; the fetch with cache is in NetzLader.kt.
 object NetzAuto {
 
     class Zusatz(val knoten: List<Netz.Knoten>, val kanten: List<Netz.Kante>) {
@@ -33,7 +33,7 @@ object NetzAuto {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Obergrenzen je Quelle, damit ein Knoten das Netz nicht flutet
+    // Upper limits per source, so that one node does not flood the network
     const val MAX_TOECHTER = 25
     const val MAX_HALTER = 8
     const val MAX_WIKIDATA = 25
@@ -49,15 +49,15 @@ object NetzAuto {
         false, null, false, Netz.Herkunft.GEMELDET, rolle, programm, programmEn,
     )
 
-    // Knoten fuer einen genannten Namen: bekannte Firma des Netzes, sonst ein neuer Knoten mit Kennung nach Praefix
+    // Node for a named name: a known company of the network, otherwise a new node with an ID by prefix
     private fun knotenFuer(graph: Netz.Graph, name: String, praefix: String, typ: Netz.Typ = Netz.Typ.FIRMA): Netz.Knoten {
         graph.knotenFuerName(name)?.let { return it }
         return Netz.Knoten(praefix + slug(name), typ, name)
     }
 
-    // ------------------------------------------------------------ SEC: Grosskunden
+    // ------------------------------------------------------------ SEC: major customers
 
-    // Kunden aus der Auswertung des Jahresberichts: genannte Firmen als Knoten, anonyme ("Kunde A", "3 Kunden") als Sammelknoten.
+    // Customers from the analysis of the annual report: named companies as nodes, anonymous ones ("Kunde A", "3 Kunden") as collective nodes.
     fun kunden(firma: Netz.Knoten, b: SecBericht.Auswertung, graph: Netz.Graph, quellUrl: String, standAbruf: String): Zusatz {
         val stand = b.stichtag.takeIf { it.length == 10 } ?: standAbruf
         val knoten = ArrayList<Netz.Knoten>()
@@ -86,14 +86,14 @@ object NetzAuto {
         return Zusatz(knoten, kanten)
     }
 
-    // ------------------------------------------------------------ SEC: Zulieferer rueckwaerts (Datei netz/zulieferer.json)
+    // ------------------------------------------------------------ SEC: suppliers in reverse (file netz/zulieferer.json)
 
     const val MAX_ZULIEFERER = 15
     const val MAX_KUNDEN_DATEI = 10
 
-    // Zulieferer, die die Firma als Grosskunden melden (Kante liefert, Guete B, Link auf die Einreichung), und, wenn die Firma selbst
-    // Berichtende der Datei ist, ihre genannten Kunden. Kundennamen gleichen streng ab: voller normierter Name der Firma (oder ihr
-    // Name ohne Zusaetze), nie ein Teilwort. Gehoert derselbe Name auch einer anderen Katalogfirma, bleibt er weg.
+    // Suppliers that report the company as a major customer (edge liefert, grade B, link to the submission) and, if the company itself is
+    // a reporter in the file, its named customers. Customer names are matched strictly: the company's full normalized name (or its
+    // name without additions), never a partial word. If the same name also belongs to another catalog company, it is left out.
     fun zulieferer(firma: Netz.Knoten, d: NetzZulieferer.Daten, katalog: List<Pair<String, String>>, graph: Netz.Graph): Zusatz {
         if (firma.typ != Netz.Typ.FIRMA) return LEER
         val knoten = ArrayList<Netz.Knoten>()
@@ -103,7 +103,7 @@ object NetzAuto {
         fun hinweis(deutsch: Boolean, wer: String, z: NetzZulieferer.Zeile) = NetzTexte.text(deutsch, "hinweis.kunde", listOf(wer, z.jahr.toString()))
         fun umfang(z: NetzZulieferer.Zeile) = Netz.Umfang(z.prozent, Netz.Einheit.PCT, Netz.Bezug.UMSATZ)
 
-        // Rueckwaerts: andere Firmen nennen diese als Kunden
+        // Reverse: other companies name this one as a customer
         val eigene = NetzZulieferer.schluesselVon(firma.name)
         val eigeneSymbole = firma.symbole.map { Netz.symbolSchluessel(it) }.toSet()
         val eigeneCik = firma.cik?.trimStart('0')
@@ -135,7 +135,7 @@ object NetzAuto {
             }
         }
 
-        // Vorwaerts: die Firma selbst nennt Kunden (auch Firmen ausserhalb des Katalogs und des Landes)
+        // Forward: the company itself names customers (including companies outside the catalog and the country)
         val meine = (eigeneCik?.let { d.nachCik[it] }.orEmpty() + firma.symbole.flatMap { s -> d.zeilen.filter { it.symbol.isNotEmpty() && Netz.symbolSchluessel(it.symbol) == Netz.symbolSchluessel(s) } }).distinct()
         val juengste = HashMap<String, NetzZulieferer.Zeile>()
         for (z in meine) {
@@ -156,27 +156,27 @@ object NetzAuto {
         return Zusatz(knoten, kanten.distinctBy { it.id })
     }
 
-    // Name ohne Gattung ("Class A", "Series B") in Kleinbuchstaben und ohne Satzzeichen: dieselbe Firma mit mehreren Kuerzeln hat denselben Namen
+    // Name without class ("Class A", "Series B") in lowercase and without punctuation: the same company with several symbols has the same name
     private fun gattungslos(name: String): String =
         name.replace(Regex("(?i),?\\s+(?:class|cl|series|ser)\\.?\\s+\\w\\.?\\s*$"), "").lowercase().filter { it.isLetterOrDigit() }
 
-    // Anzeigename eines Zulieferers: Katalogname zum Kuerzel, sonst der Name der SEC lesbar und ohne Rechtsform
+    // Display name of a supplier: catalog name for the symbol, otherwise the SEC's name made readable and without legal form
     private fun zuliefererName(z: NetzZulieferer.Zeile, katalog: List<Pair<String, String>>): String {
         if (z.symbol.isNotEmpty()) katalog.firstOrNull { Netz.symbolSchluessel(it.second) == Netz.symbolSchluessel(z.symbol) }?.let { return it.first }
         val roh = Edgar13f.lesbar(z.name.replace(Regex("\\s*/[A-Za-z]{2,3}/?$"), "").trim())
-        // Schreibweise aus dem Katalog, wenn der Name dort unter einem anderen Kuerzel steht („STMicroelectronics“ statt „Stmicroelectronics“)
+        // Spelling from the catalog if the name is listed there under another symbol („STMicroelectronics“ instead of „Stmicroelectronics“)
         val schl = NetzZulieferer.schluesselVon(z.name)
         katalog.firstOrNull { (name, _) -> NetzZulieferer.schluesselVon(name).any { it in schl } }?.let { return it.first }
         return Firmenname.bereinigt(roh).ifEmpty { roh }
     }
 
-    // ------------------------------------------------------------ GLEIF: Mutter und Toechter
+    // ------------------------------------------------------------ GLEIF: parent and subsidiaries
 
     class GleifSatz(val lei: String, val name: String, val land: String)
 
     private fun gleifQuelle(lei: String) = Netz.Quelle(NetzTexte.text(true, "quelle.gleif.satz"), "https://search.gleif.org/#/record/$lei", true)
 
-    // Datensaetze einer Liste (direct-children): Kennung, Name, Land
+    // Records of a list (direct-children): ID, name, country
     fun gleifListe(text: String): List<GleifSatz> = runCatching {
         json.parseToJsonElement(text).jsonObject["data"]!!.jsonArray.mapNotNull { e ->
             val a = (e as? JsonObject)?.get("attributes")?.jsonObject ?: return@mapNotNull null
@@ -189,7 +189,7 @@ object NetzAuto {
 
     fun gleifKinderAdresse(lei: String) = "${Gleif.BASIS}/lei-records/$lei/direct-children?page%5Bsize%5D=$MAX_TOECHTER"
 
-    // Ausgeschriebene Rechtsformen aus dem GLEIF-Register in ihrer ueblichen Kurzform
+    // Spelled-out legal forms from the GLEIF register in their usual short form
     private val RECHTSFORMEN = listOf(
         "sp\u00f3\u0142ka z ograniczon\u0105 odpowiedzialno\u015bci\u0105" to "Sp. z o.o.", "sp\u00f3\u0142ka akcyjna" to "S.A.",
         "gesellschaft mit beschr\u00e4nkter haftung" to "GmbH", "aktiengesellschaft" to "AG", "kommanditgesellschaft" to "KG",
@@ -198,8 +198,8 @@ object NetzAuto {
         "soci\u00e9t\u00e9 par actions simplifi\u00e9e" to "SAS", "soci\u00e9t\u00e9 \u00e0 responsabilit\u00e9 limit\u00e9e" to "SARL", "soci\u00e9t\u00e9 anonyme" to "SA",
     ).map { (lang, kurz) -> Regex("(?iu)(?<![\\p{L}])" + lang + "(?![\\p{L}])") to kurz }
 
-    // Name aus dem GLEIF-Register: lesbar statt Grossbuchstaben, Rechtsform kurz, Woerter aus dem Namen der Firma in deren
-    // Schreibweise ("RWE Investco" statt "Rwe Investco")
+    // Name from the GLEIF register: readable instead of all caps, short legal form, words from the company's name in its
+    // spelling ("RWE Investco" instead of "Rwe Investco")
     internal fun gleifName(roh: String, firma: String): String {
         var n = Edgar13f.lesbar(roh.trim())
         for ((r, kurz) in RECHTSFORMEN) n = r.replace(n, kurz)
@@ -209,7 +209,7 @@ object NetzAuto {
         return n
     }
 
-    // Mutter (Konsolidierung, ueber 50 %) und Toechter einer Firma; gleiche Namen wie die Firma selbst fallen weg
+    // Parent (consolidation, over 50 %) and subsidiaries of a company; names identical to the company itself are dropped
     fun gleif(firma: Netz.Knoten, eigeneLei: String?, mutter: Gleif.Mutter?, kinder: List<GleifSatz>, graph: Netz.Graph, stand: String): Zusatz {
         val knoten = ArrayList<Netz.Knoten>()
         val kanten = ArrayList<Netz.Kante>()
@@ -230,8 +230,8 @@ object NetzAuto {
         return Zusatz(knoten, kanten.distinctBy { it.id })
     }
 
-    // [0.80] Knoten mit Namen in fremder Schrift ohne lateinische Umschrift im Register: der lateinische Name kommt aus der
-    // Beschriftung des Wikidata-Eintrags (nur ueber eine Kennung, nie ueber den Namen). Hoechstens so viele Abfragen je Zusatz, wie maximal sagt.
+    // [0.80] Nodes with names in a foreign script without Latin transliteration in the register: the Latin name comes from the
+    // label of the Wikidata entry (only via an ID, never via the name). At most as many queries per addition as maximal says.
     suspend fun mitLateinNamen(z: Zusatz, maximal: Int = 6, name: suspend (Netz.Knoten) -> String?): Zusatz {
         var offen = maximal
         val neu = z.knoten.map { n ->
@@ -259,17 +259,17 @@ object NetzAuto {
     private fun verweise(claims: JsonObject, prop: String): List<WdVerweis> =
         (claims[prop] as? JsonArray).orEmpty().mapNotNull { c ->
             val o = c as? JsonObject ?: return@mapNotNull null
-            // Aussagen mit Endzeitpunkt (P582) gelten nicht mehr
+            // Statements with an end time (P582) no longer apply
             if ((o["qualifiers"] as? JsonObject)?.containsKey("P582") == true) return@mapNotNull null
             val ziel = (((o["mainsnak"] as? JsonObject)?.get("datavalue") as? JsonObject)?.get("value") as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
                 ?: return@mapNotNull null
-            // P1107: Anteil als Bruchteil (0 bis 1)
+            // P1107: share as a fraction (0 to 1)
             val anteil = (((o["qualifiers"] as? JsonObject)?.get("P1107") as? JsonArray)?.firstOrNull() as? JsonObject)
                 ?.let { (it["datavalue"] as? JsonObject)?.get("value") as? JsonObject }?.get("amount")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
             WdVerweis(ziel, anteil?.takeIf { it > 0.0 && it <= 1.0 })
         }
 
-    // Eigentuemer (P127), Mutter (P749), Toechter (P355) und Beteiligungen (P1830) aus der Datei eines Eintrags
+    // Owners (P127), parent (P749), subsidiaries (P355) and holdings (P1830) from the file of an entry
     fun wikidataLesen(text: String, q: String): WdAngaben? = runCatching {
         val claims = json.parseToJsonElement(text).jsonObject["entities"]!!.jsonObject[q]!!.jsonObject["claims"]!!.jsonObject
         WdAngaben(
@@ -278,8 +278,8 @@ object NetzAuto {
         )
     }.getOrNull()
 
-    // Kanten aus den Angaben; namen: Beschriftungen der Verweise (Kennung zu Name). Eigentuemer (P127) kommen aus dem Dienst fuer
-    // Eigentuemer und Rechte, nicht von hier. Knoten gleichen zuerst ueber die Wikidata-Kennung ab, Personen nur darueber.
+    // Edges from the statements; namen: labels of the references (ID to name). Owners (P127) come from the service for
+    // owners and rights, not from here. Nodes are matched first via the Wikidata ID, persons only that way.
     fun wikidata(firma: Netz.Knoten, q: String, a: WdAngaben, namen: Map<String, String>, graph: Netz.Graph, stand: String): Zusatz {
         val knoten = ArrayList<Netz.Knoten>()
         val kanten = ArrayList<Netz.Kante>()
@@ -295,7 +295,7 @@ object NetzAuto {
         for (v in a.mutter) { val n = knotenZu(v.ziel) ?: continue; kanten += kante("wd:${n.id}:${firma.id}:t", n.id, firma.id, Netz.Art.TOCHTER, null, Netz.Guete.C, quelle(q), stand) }
         for (v in a.toechter) { val n = knotenZu(v.ziel) ?: continue; kanten += kante("wd:${firma.id}:${n.id}:t", firma.id, n.id, Netz.Art.TOCHTER, null, Netz.Guete.C, quelle(q), stand) }
         for (v in a.besitzt) { val n = knotenZu(v.ziel) ?: continue; kanten += kante("wd:${firma.id}:${n.id}:h", firma.id, n.id, Netz.Art.HAELT_ANTEIL, anteil(v), Netz.Guete.C, quelle(q), stand) }
-        // Board-Mitglieder (P3320): nie ueber den Namen mit anderen Personen zusammengefuehrt, nur ueber die Wikidata-Kennung
+        // Board members (P3320): never merged with other persons via the name, only via the Wikidata ID
         for (v in a.mandate) {
             val name = namen[v.ziel] ?: continue
             val p = graph.knotenFuerKennung(wikidata = v.ziel) ?: Netz.Knoten("wd:${v.ziel}", Netz.Typ.PERSON, name, wikidata = v.ziel)
@@ -305,8 +305,8 @@ object NetzAuto {
         return Zusatz(knoten, kanten.distinctBy { it.id })
     }
 
-    // Board-Mitglieder aus Wikidata, die schon als Director aus Form 4 an derselben Firma haengen: gleicher Nachname und gleicher
-    // erster Buchstabe des Vornamens ("Tim Cook" und "Timothy D Cook"). Nur innerhalb einer Firma, sonst bleiben gleiche Namen getrennt.
+    // Board members from Wikidata who already hang on the same company as directors from Form 4: same surname and same
+    // first letter of the first name ("Tim Cook" and "Timothy D Cook"). Only within one company, otherwise equal names stay separate.
     fun ohneDoppelteMandate(firma: Netz.Knoten, form4: Zusatz, wd: Zusatz, graph: Netz.Graph): Zusatz {
         fun schluessel(name: String): String? {
             val w = name.replace(Regex("[.,]"), " ").split(' ').filter { it.isNotBlank() }
@@ -318,7 +318,7 @@ object NetzAuto {
         val vorhanden = form4.kanten.filter { it.art == Netz.Art.MANDAT && it.nach == firma.id }
             .mapNotNull { (personen[it.von] ?: graph.knoten[it.von])?.name?.let(::schluessel) }.toSet()
         if (vorhanden.isEmpty()) return wd
-        // Wikidata-Personen ueber ihre Mandatskanten an dieser Firma, auch wenn der Knoten schon im Netz steht
+        // Wikidata persons via their mandate edges at this company, even if the node is already in the network
         val wdPersonen = wd.knoten.associateBy { it.id }
         val weg = wd.kanten.filter { it.art == Netz.Art.MANDAT && it.nach == firma.id }
             .map { it.von }.filter { id -> (wdPersonen[id] ?: graph.knoten[id])?.let { it.typ == Netz.Typ.PERSON && schluessel(it.name) in vorhanden } == true }
@@ -327,13 +327,13 @@ object NetzAuto {
         return Zusatz(wd.knoten.filter { it.id !in weg }, wd.kanten.filter { !(it.von in weg && it.nach == firma.id && it.art == Netz.Art.MANDAT) })
     }
 
-    // ------------------------------------------------------------ SEC: Anlage 21 (Tochterliste)
+    // ------------------------------------------------------------ SEC: Exhibit 21 (subsidiary list)
 
     private val FIRMENFORM = Regex(
         "(?i)(\\b(inc|incorporated|llc|l\\.l\\.c|ltd|limited|gmbh|b\\.v|bv|s\\.a|sa|ag|plc|corp|corporation|co|kk|k\\.k|s\\.r\\.l|srl|pte|pty|oy|ab|nv|n\\.v|sarl|s\\.a\\.s|lp|l\\.p|ulc|kft|spa|s\\.p\\.a)\\b\\.?|a/s)\\s*$",
     )
 
-    // Namen aus dem HTML der Anlage 21: Zellen mit einer Rechtsform am Ende, ohne Wiederholung
+    // Names from the HTML of Exhibit 21: cells with a legal form at the end, without repetition
     fun exhibit21Namen(html: String): List<String> {
         val text = html.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
             .replace(Regex("<[^>]+>"), "\u0001")
@@ -348,22 +348,22 @@ object NetzAuto {
         return aus.values.take(MAX_TOECHTER)
     }
 
-    // Datei der Anlage 21 im Verzeichnis einer Einreichung (index.json)
+    // File of Exhibit 21 in the directory of a submission (index.json)
     fun exhibit21Datei(indexJson: String): String? = runCatching {
         json.parseToJsonElement(indexJson).jsonObject["directory"]!!.jsonObject["item"]!!.jsonArray
             .mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull }
             .firstOrNull { Regex("(?i)(^|[^0-9])(ex|exhibit)[-_]?0?21(?:[-_.]?0?1)?([^0-9]|$)").containsMatchIn(it) && (it.endsWith(".htm", true) || it.endsWith(".html", true)) }
     }.getOrNull()
 
-    // Toechter aus Anlage 21: nur Namen, nie ueber den Namen an boersennotierte Knoten geheftet (die Kennung enthaelt die Mutter)
+    // Subsidiaries from Exhibit 21: names only, never attached to listed nodes via the name (the ID contains the parent)
     fun exhibit21(firma: Netz.Knoten, namen: List<String>, quellUrl: String, graph: Netz.Graph, stand: String): Zusatz {
         val knoten = ArrayList<Netz.Knoten>()
         val kanten = ArrayList<Netz.Kante>()
         val q = Netz.Quelle(NetzTexte.text(true, "quelle.sec.ex21"), quellUrl, true)
         for (name in namen) {
             if (gleicherName(name, firma.name)) continue
-            // Steht dieselbe nicht boersennotierte Tochter schon als Nachbar dieser Firma im Netz (etwa aus GLEIF), wird sie
-            // nicht noch einmal angelegt. Gleichnamige Toechter anderer Konzerne bleiben getrennt.
+            // If the same unlisted subsidiary is already in the network as a neighbor of this company (e.g. from GLEIF), it is
+            // not created again. Subsidiaries of the same name of other groups remain separate.
             val vorhanden = graph.kanten(firma.id).mapNotNull { graph.knoten[it.andere(firma.id)] }
                 .firstOrNull { it.typ == Netz.Typ.FIRMA && it.symbole.isEmpty() && it.id != firma.id && gleicherName(it.name, name) }
                 ?: knoten.firstOrNull { gleicherName(it.name, name) }
@@ -374,11 +374,11 @@ object NetzAuto {
         return Zusatz(knoten, kanten.distinctBy { it.id })
     }
 
-    // ------------------------------------------------------------ Halter aus dem Dienst fuer Eigentuemer und Rechte
+    // ------------------------------------------------------------ Holders from the service for owners and rights
 
-    // Halter mit Anteil und Beleg aus Struktur.Ergebnis (SEC, gepflegte Faelle, Institutionen). Nur Halter, deren Beleg auf ein
-    // einzelnes Dokument zeigt. Anteil am Kapital, an den Stimmen oder (13G) an der Gattung, je so beschriftet. Personen werden
-    // nie ueber den Namen mit anderen Knoten zusammengefuehrt.
+    // Holders with share and evidence from Struktur.Ergebnis (SEC, curated cases, institutions). Only holders whose evidence points to
+    // a single document. Share of capital, of votes or (13G) of the class, labeled accordingly. Persons are
+    // never merged with other nodes via the name.
     fun halter(firma: Netz.Knoten, e: Struktur.Ergebnis, graph: Netz.Graph, stand: String): Zusatz {
         val knoten = ArrayList<Netz.Knoten>()
         val kanten = ArrayList<Netz.Kante>()
@@ -410,13 +410,13 @@ object NetzAuto {
         return Zusatz(knoten, kanten.distinctBy { it.id })
     }
 
-    // ------------------------------------------------------------ [0.88] Beteiligungen der Firma an anderen Firmen
+    // ------------------------------------------------------------ [0.88] The company's holdings in other companies
 
     const val MAX_BETEILIGUNGEN = 8
 
-    // Beteiligungen, die die Firma selbst in einer Schedule 13D oder 13G meldet (Nvidia an CoreWeave): je Emittent eine Kante vom Halter
-    // (der Firma) zum Emittenten mit dem Anteil an der Gattung. Der Beleg ist die Einreichung. Form 3 und 4 der Firma als Melderin sind
-    // der Liste der Einreichungen nicht anzusehen und bleiben aussen vor.
+    // Holdings that the company itself reports in a Schedule 13D or 13G (Nvidia in CoreWeave): per issuer one edge from the holder
+    // (the company) to the issuer with the share of the class. The evidence is the submission. Forms 3 and 4 with the company as filer
+    // cannot be identified from the list of submissions and are left out.
     fun beteiligungen(firma: Netz.Knoten, stand: SecFormen.Stand?, graph: Netz.Graph, tag: String): Zusatz {
         val liste = SecErst.beteiligungen(stand, firma.name, firma.cik.orEmpty()).take(MAX_BETEILIGUNGEN)
         val knoten = ArrayList<Netz.Knoten>()
@@ -437,33 +437,33 @@ object NetzAuto {
         return Zusatz(knoten, kanten.distinctBy { it.id })
     }
 
-    // Gleicher voller Name (nie leer)
+    // Same full name (never empty)
     private fun gleicherName(a: String, b: String): Boolean = Netz.nameVoll(a).let { it.isNotEmpty() && it == Netz.nameVoll(b) }
 
-    // Seite der Einreichung selbst (Filing-Index), nicht die Firmenuebersicht
+    // Page of the submission itself (filing index), not the company overview
     fun einreichungsseite(cik: String, acc: String): String = "https://www.sec.gov/Archives/edgar/data/${cik.trimStart('0')}/${acc.replace("-", "")}/$acc-index.htm"
 
-    // ------------------------------------------------------------ SEC: Wettbewerber (10-K, Item 1, Abschnitt Competition)
+    // ------------------------------------------------------------ SEC: competitors (10-K, Item 1, section Competition)
 
     private val WETTBEWERB_KOPF = Regex("(?<![A-Za-z])(Competition|Competitors)(?![A-Za-z])")
 
-    // Woerter, die als Firmenname vorkommen, im Text aber meist etwas anderes bedeuten
+    // Words that occur as company names but usually mean something else in the text
     private val GEMEINE_NAMEN = setOf("target", "block", "match", "square", "general", "american", "national", "first", "global", "united", "southern", "western", "pioneer", "sun", "gap", "visa", "unity", "shell", "ball", "ross", "fox", "coach", "chase", "discover", "apple", "oracle")
 
     const val MAX_WETTBEWERBER = 12
 
-    // Wie die Konzerne sich selbst nennen: Wort im Text zum Kuerzel der Firma
+    // What the groups call themselves: word in the text to the company's symbol
     private val ALIASE = mapOf("Google" to "GOOGL", "Azure" to "MSFT", "Facebook" to "META", "Amazon" to "AMZN", "Microsoft" to "MSFT", "Nvidia" to "NVDA", "NVIDIA" to "NVDA")
 
-    // Text hinter den Ueberschriften "Competition" und "Competitors" (hoechstens drei Fenster zu je 2500 Zeichen)
+    // Text after the headings "Competition" and "Competitors" (at most three windows of 2500 characters each)
     fun wettbewerbAbschnitt(klar: String): String {
         val fenster = WETTBEWERB_KOPF.findAllSparsam(klar).map { m -> klar.substring(m.range.last + 1, minOf(klar.length, m.range.last + 2501)) }
             .filter { it.contains("compet", ignoreCase = true) }.take(3).toList()
         return fenster.joinToString("\n")
     }
 
-    // Genannte Firmen im Abschnitt: Name (bereinigt, mindestens vier Zeichen) kommt als ganzes Wort vor und gehoert genau einer
-    // Firma des Netzes oder des Katalogs (Name zu Kuerzel); mehrdeutige Namen fallen weg.
+    // Companies named in the section: the name (cleaned, at least four characters) occurs as a whole word and belongs to exactly one
+    // company of the network or the catalog (name to symbol); ambiguous names are dropped.
     fun wettbewerber(firma: Netz.Knoten, abschnitt: String, graph: Netz.Graph, katalog: List<Pair<String, String>>, quellUrl: String, stand: String): Zusatz {
         if (abschnitt.isBlank()) return LEER
         val je = HashMap<String, MutableMap<String, Netz.Knoten>>()
@@ -495,14 +495,14 @@ object NetzAuto {
         return Zusatz(knoten, kanten.distinctBy { it.id })
     }
 
-    // ------------------------------------------------------------ SEC: Board-Mitglieder (Form 4, Rolle Director)
+    // ------------------------------------------------------------ SEC: board members (Form 4, role Director)
 
     class Form4Treffer(val besitzerCik: String, val adsh: String, val datei: String, val eingang: String)
 
     fun form4Adresse(emittentCik: String, ab: String, bis: String): String =
         "https://efts.sec.gov/LATEST/search-index?q=&forms=4&ciks=" + emittentCik.trimStart('0').padStart(10, '0') + "&dateRange=custom&startdt=$ab&enddt=$bis"
 
-    // Je Meldender (nicht der Emittent) die juengste Meldung aus der Trefferliste
+    // Per reporting person (not the issuer) the latest filing from the result list
     fun form4Treffer(suche: String, emittentCik: String, hoechstens: Int = MAX_HALTER): List<Form4Treffer> = runCatching {
         val emittent = emittentCik.trimStart('0')
         val hits = json.parseToJsonElement(suche).jsonObject["hits"]!!.jsonObject["hits"]!!.jsonArray
@@ -535,7 +535,7 @@ object NetzAuto {
     private val EIGNER_NAME = Regex("<rptOwnerName>\\s*([^<]+?)\\s*</rptOwnerName>")
     private val AMTSTITEL = Regex("<officerTitle>\\s*([^<]+?)\\s*</officerTitle>")
 
-    // Name und Rolle, wenn die Meldung einen Director nennt ("Last First Middle" wird "First Middle Last"); sonst null
+    // Name and role if the filing names a director ("Last First Middle" becomes "First Middle Last"); otherwise null
     fun direktor(xml: String): Direktor? {
         if (!IST_DIREKTOR.containsMatchIn(xml)) return null
         val roh = EIGNER_NAME.find(xml)?.groupValues?.get(1)?.replace("&amp;", "&") ?: return null
@@ -546,7 +546,7 @@ object NetzAuto {
         return Direktor(name, if (titel.isNullOrBlank()) "Director" else "Director, $titel")
     }
 
-    // Personen nur ueber die CIK des Meldenden (Form 4): zwei Menschen gleichen Namens bleiben zwei Knoten
+    // Persons only via the reporting person's CIK (Form 4): two people with the same name remain two nodes
     fun direktoren(firma: Netz.Knoten, liste: List<Triple<Form4Treffer, Direktor, String>>, graph: Netz.Graph, stand: String): Zusatz {
         val knoten = ArrayList<Netz.Knoten>()
         val kanten = ArrayList<Netz.Kante>()
@@ -562,10 +562,10 @@ object NetzAuto {
         return Zusatz(knoten, kanten.distinctBy { it.id })
     }
 
-    // ------------------------------------------------------------ USAspending: Zuschuesse und Kredite (Anfrage und Leser in Behoerden)
+    // ------------------------------------------------------------ USAspending: grants and loans (request and reader in Behoerden)
 
-    // Je Zuschuss oder Kredit ueber einer Million Dollar eine Kante mit Link auf die Vergabe; nur Empfaenger, die zur Firma passen
-    // (Behoerden.passtEmpfaenger). Die Behoerde ist ein Staatsknoten.
+    // Per grant or loan over one million dollars an edge with a link to the award; only recipients that match the company
+    // (Behoerden.passtEmpfaenger). The agency is a government node.
     fun zuschuesse(firma: Netz.Knoten, antworten: List<String>, graph: Netz.Graph, stand: String): Zusatz {
         val stamm = Behoerden.stamm(firma.name)
         val vergaben = antworten.flatMap { Behoerden.auftraegeListeLesen(it) }
@@ -587,7 +587,7 @@ object NetzAuto {
         return Zusatz(knoten, kanten)
     }
 
-    // ------------------------------------------------------------ Zwischenspeicher: Zusatz als Text (Format des Buendels)
+    // ------------------------------------------------------------ Cache: Zusatz as text (format of the bundle)
 
     private fun umfangJson(u: Netz.Umfang) = buildJsonObject {
         put("wert", u.wert); put("einheit", u.einheit.name)
@@ -595,7 +595,7 @@ object NetzAuto {
         if (u.hoechstens) put("hoechstens", true)
     }
 
-    // Schreibt Zusatz samt der Knoten, die seine Kanten brauchen (benoetigte: Knoten aus dem Netz), im Format des Buendels
+    // Writes Zusatz including the nodes its edges need (benoetigte: nodes from the network), in the format of the bundle
     fun schreiben(z: Zusatz, benoetigte: Collection<Netz.Knoten>): String {
         val alle = (benoetigte + z.knoten).distinctBy { it.id }
         val o = buildJsonObject {
@@ -624,7 +624,7 @@ object NetzAuto {
         return o.toString()
     }
 
-    // Liest einen gespeicherten Zusatz; nur die Knoten, die das Netz noch nicht kennt, kommen in den Zusatz
+    // Reads a stored Zusatz; only the nodes the network does not yet know go into the Zusatz
     fun lesen(text: String, graph: Netz.Graph): Zusatz? {
         val r = Netz.lesen(text, Netz.Herkunft.GEMELDET) ?: return null
         return Zusatz(

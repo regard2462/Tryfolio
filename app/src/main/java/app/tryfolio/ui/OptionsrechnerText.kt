@@ -8,16 +8,16 @@ import app.tryfolio.engine.OptionsrechnerPlan.Gewinn
 import app.tryfolio.i18n.S
 import kotlin.math.abs
 
-// Satzbausteine des Optionsrechners aus den echten Zahlen: Kernaussage und Klartextzeile zur Strategie. Zahlen und
-// Datum haengen ueber geschuetzte Leerzeichen zusammen und brechen nie um.
-// Waehrungszeichen statt Kuerzel: „222 $“ wie in der ganzen App (Runde 9a, 2013)
+// Sentence building blocks of the options calculator from the real numbers: key statement and plain-language line on the strategy. Numbers and
+// date are joined by non-breaking spaces and never wrap.
+// Currency symbols instead of codes: „222 $“ as everywhere in the app (round 9a, 2013)
 private const val USD = "$"
 
 private fun fest(t: String) = t.replace(' ', ' ')
 private fun kurs(v: Double) = fest(Fmt.price(v, USD))
 private fun geld(v: Double) = fest(Fmt.moneyIn(abs(v), USD, 0))
 
-// Ein Satz: Einsatz oder Einnahme, Gewinnbereich am Verfallstag, groesster Gewinn, groesster Verlust.
+// One sentence: stake or proceeds, profit range at expiry, maximum profit, maximum loss.
 internal fun kernSatz(name: String, tag: String, kurs: Double, e: Optionsrechner.Ergebnis, beine: List<Bein>): String {
     val t = fest(tag)
     val n = fest(name)
@@ -38,7 +38,7 @@ internal fun kernSatz(name: String, tag: String, kurs: Double, e: Optionsrechner
     return teile.joinToString(" ")
 }
 
-// Eine Zeile zur gewaehlten Vorlage, null bei eigenen Optionen oder fehlenden Zahlen.
+// One line on the selected template, null for own options or missing numbers.
 internal fun klarText(v: Vorlage, e: Optionsrechner.Ergebnis, beine: List<Bein>): String? {
     val be = e.breakEven
     val einnahme = geld(e.einsatz)
@@ -62,7 +62,7 @@ internal fun klarText(v: Vorlage, e: Optionsrechner.Ergebnis, beine: List<Bein>)
     return S.orKlar(v.name, s[0], s[1], s[2]).takeIf { it.isNotBlank() }
 }
 
-// Verfall in der Auswahl: Tag und Monat, in einem anderen Jahr mit Jahr, etwa „15. Jan. 27“.
+// Expiry in the selection: day and month, in another year with the year, e.g. „15. Jan. 27“.
 internal fun terminText(verfallS: Long): String {
     val ms = verfallS * 1000
     val jahr = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).year

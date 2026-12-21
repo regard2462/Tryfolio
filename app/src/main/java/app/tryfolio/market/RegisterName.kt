@@ -1,11 +1,11 @@
 package app.tryfolio.market
 
-// Zuordnung einer Firma zu den Namen in einem Register (Studien, Rueckrufe): Namensglaettung wie bei der FDA, dazu
-// je Register eine kleine Liste bekannter Toechter und Marken. Lieber kein Treffer als ein falscher.
+// Matching of a company to the names in a register (trials, recalls): name smoothing as for the FDA, plus
+// per register a small list of known subsidiaries and brands. Better no hit than a wrong one.
 object RegisterName {
 
-    // Name der Firma und bekannte Toechter, normalisiert. Die Liste je Register ordnet normalisierte Firmennamen (oder
-    // deren erste ein oder zwei Woerter) weiteren Namen zu.
+    // Name of the company and known subsidiaries, normalized. The list per register maps normalized company names (or
+    // their first one or two words) to further names.
     fun namen(firma: String, alias: Map<String, List<String>>): List<String> {
         val n = Fda.normal(firma)
         if (n.isBlank()) return emptyList()
@@ -13,21 +13,21 @@ object RegisterName {
         return (listOf(n) + (alias[n] ?: alias[kurz] ?: alias[n.substringBefore(' ')]).orEmpty()).distinct()
     }
 
-    // Grossbuchstaben ohne Akzente und Satzzeichen, "&" als AND, einzelne Leerzeichen, vorn und hinten ein Leerzeichen.
+    // Uppercase without accents and punctuation, "&" as AND, single spaces, one space at the front and back.
     fun text(s: String): String {
         val roh = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKD)
             .replace(app.tryfolio.engine.Muster.re("\\p{M}"), "").uppercase().replace("&", " AND ")
         return " " + roh.replace(Regex("[^A-Z0-9]+"), " ").trim() + " "
     }
 
-    // Suchbegriff fuer das Register: die ersten beiden Woerter eines Namens.
+    // Search term for the register: the first two words of a name.
     fun suchbegriffe(namen: List<String>): List<String> = namen.map { it.split(' ').take(2).joinToString(" ") }.distinct()
 
     private val TOCHTER = listOf(" SUBSIDIARY ", " AFFILIATE ", " DIVISION ", " BRAND ", " COMPANY OF ", " UNIT ")
 
-    // Ob ein Registername zu einem der Namen passt. Gleich oder mit dem Namen als Wortanfang gilt immer, ebenso
-    // „... a subsidiary of <NAME>“. Mit enthaelt gilt der Name auch mitten im Registernamen („AMERICAN HONDA MOTOR“).
-    // Eine Firma mit „KGaA“ im Registernamen gehoert nicht zu einem Namen ohne „KGaA“ („Merck“ gegen „Merck KGaA“).
+    // Whether a register name matches one of the names. Equal or with the name as start of the words always counts, likewise
+    // „... a subsidiary of <NAME>“. With enthaelt the name also counts in the middle of the register name („AMERICAN HONDA MOTOR“).
+    // A company with „KGaA“ in the register name does not belong to a name without „KGaA“ („Merck“ versus „Merck KGaA“).
     fun passt(registerName: String, namen: List<String>, enthaelt: Boolean = false): Boolean {
         val t = text(registerName)
         if (t.isBlank()) return false

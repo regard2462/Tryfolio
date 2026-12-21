@@ -1,10 +1,10 @@
 package app.tryfolio.engine
 
-// Bullen- oder Baerenmarkt je Branche (seit 0.84): dieselbe Regel wie bei den Indizes (Marktphase.phase), angewandt auf
-// Branchen-ETFs. USA: die 18 Branchen-ETFs aus Branchentrends. Europa: die iShares-STOXX-Europe-600-Branchen-ETFs
-// (Xetra, Yahoo-Endung .DE). Global: iShares-Global-Branchen-ETFs. Japan: NEXT-FUNDS-TOPIX-17-ETFs (Tokio, .T).
-// Kanada: iShares-S&P/TSX-Capped-Branchen-ETFs (Toronto, .TO). Alle am 28.11.2026 mit Yahoo geprueft (zehn Jahre
-// Tageskurse). Schluessel einer Region steht in REGIONEN; Abruf und Anzeige laufen ueber diese Liste.
+// Bull or bear market per sector (since 0.84): the same rule as for the indices (Marktphase.phase), applied to
+// sector ETFs. USA: the 18 sector ETFs from Branchentrends. Europe: the iShares STOXX Europe 600 sector ETFs
+// (Xetra, Yahoo suffix .DE). Global: iShares Global sector ETFs. Japan: NEXT FUNDS TOPIX-17 ETFs (Tokyo, .T).
+// Canada: iShares S&P/TSX Capped sector ETFs (Toronto, .TO). All checked with Yahoo on 28.11.2026 (ten years of
+// daily prices). The keys of a region are in REGIONEN; fetch and display run over this list.
 object Branchenphase {
     data class Eintrag(val symbol: String, val de: String, val en: String)
 
@@ -30,10 +30,10 @@ object Branchenphase {
         Eintrag("EXI5.DE", "Immobilien", "Real estate"),
     )
 
-    // US-Branchen aus den Branchentrends, im selben Aufbau wie Europa
+    // US sectors from the sector trends, in the same structure as Europe
     val USA = Branchentrends.BRANCHEN.map { Eintrag(it.symbol, it.de, it.en) }
 
-    // Welt: iShares Global (USD, NYSE Arca und Nasdaq), Immobilien ueber den iShares Global REIT
+    // World: iShares Global (USD, NYSE Arca and Nasdaq), real estate via the iShares Global REIT
     val GLOBAL = listOf(
         Eintrag("IXN", "Technologie", "Technology"),
         Eintrag("IXJ", "Gesundheit", "Health care"),
@@ -48,7 +48,7 @@ object Branchenphase {
         Eintrag("REET", "Immobilien", "Real estate"),
     )
 
-    // Japan: die 17 Branchen des TOPIX-17 als NEXT-FUNDS-ETFs (Tokio, JPY)
+    // Japan: the 17 sectors of TOPIX-17 as NEXT FUNDS ETFs (Tokyo, JPY)
     val JAPAN = listOf(
         Eintrag("1617.T", "Nahrungsmittel", "Foods"),
         Eintrag("1618.T", "Energie", "Energy resources"),
@@ -69,7 +69,7 @@ object Branchenphase {
         Eintrag("1633.T", "Immobilien", "Real estate"),
     )
 
-    // Kanada: iShares S&P/TSX Capped (Toronto, CAD); Goldminen sind wie in den USA eine eigene Zeile neben den Grundstoffen
+    // Canada: iShares S&P/TSX Capped (Toronto, CAD); gold mines are, as in the USA, a separate row next to materials
     val KANADA = listOf(
         Eintrag("XEG.TO", "Öl und Gas", "Oil and gas"),
         Eintrag("XFN.TO", "Finanzen", "Financials"),
@@ -82,22 +82,22 @@ object Branchenphase {
         Eintrag("XHC.TO", "Gesundheit", "Health care"),
     )
 
-    // Regionen in Anzeigereihenfolge; der Schluessel ist stabil (Speicher, Abruf, Test)
+    // Regions in display order; the key is stable (storage, fetch, test)
     data class Region(val schluessel: String, val liste: List<Eintrag>)
     val REGIONEN = listOf(
         Region("global", GLOBAL), Region("usa", USA), Region("europa", EUROPA),
         Region("japan", JAPAN), Region("kanada", KANADA),
     )
 
-    // Phasen fuer eine Liste: Schluessel ist das ETF-Symbol. Sortiert: Baer zuerst, dann Korrektur, dann Bulle,
-    // innerhalb der Gruppen nach Abstand zum Hoch aufsteigend (tiefster zuerst).
+    // Phases for a list: the key is the ETF symbol. Sorted: bear first, then correction, then bull,
+    // within the groups by distance from the high ascending (deepest first).
     fun phasen(liste: List<Eintrag>, kurse: Map<String, List<Pair<Long, Double>>>): List<Marktphase.Phase> =
         sortiert(liste.mapNotNull { e -> kurse[e.symbol]?.let { Marktphase.phase(e.symbol, bereinigt(it)) } })
 
-    // Fehlkurse raus: ein Kurs, der gegen den letzten behaltenen um mehr als das 2,5fache springt (oder unter 40 % faellt)
-    // und dabei weniger als ein Fuenftel oder mehr als das Fuenffache des Mittelwerts (Median) der 21 Nachbarkurse
-    // betraegt, ist ein Datenfehler (Yahoo lieferte bei 1629.T Ende Maerz 2026 zwei Tage lang 0,57 statt 288) und
-    // wuerde sonst einen falschen Baerenmarkt und ein falsches Tief zeigen. Echte Einbrueche (-20 %) bleiben.
+    // Bad prices out: a price that jumps by more than 2.5 times against the last kept one (or falls below 40 %)
+    // and at the same time is less than a fifth or more than five times the median of the 21 neighboring prices
+    // is a data error (at 1629.T at the end of March 2026 Yahoo delivered 0.57 instead of 288 for two days) and
+    // would otherwise show a false bear market and a false low. Real crashes (-20 %) remain.
     fun bereinigt(kurse: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         if (kurse.size < 3) return kurse
         val aus = ArrayList<Pair<Long, Double>>(kurse.size)

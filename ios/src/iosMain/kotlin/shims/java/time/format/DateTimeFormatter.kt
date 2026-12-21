@@ -22,9 +22,9 @@ enum class ResolverStyle { STRICT, SMART, LENIENT }
 enum class SignStyle { NORMAL, ALWAYS, NEVER, NOT_NEGATIVE, EXCEEDS_PAD }
 
 /**
- * Ersatz fuer java.time.format.DateTimeFormatter: Muster wie in Java (ofPattern) und die ISO-/RFC-Formate.
- * Musterbuchstaben: G u y D M L d E a h K k H m s S V O X x Z, Literale in '...', optionale Teile in [...].
- * Nicht unterstuetzt (IllegalArgumentException): z v Q q w W Y e c F g B n N A p.
+ * Substitute for java.time.format.DateTimeFormatter: patterns as in Java (ofPattern) and the ISO/RFC formats.
+ * Pattern letters: G u y D M L d E a h K k H m s S V O X x Z, literals in '...', optional parts in [...].
+ * Not supported (IllegalArgumentException): z v Q q w W Y e c F g B n N A p.
  */
 class DateTimeFormatter private constructor(
     private val teile: List<Teil>,
@@ -53,7 +53,7 @@ class DateTimeFormatter private constructor(
         appendable.append(sb)
     }
 
-    /** Text lesen und die Felder aufloesen (Datum, Uhrzeit, Versatz, Zone). */
+    /** Read text and resolve the fields (date, time, offset, zone). */
     fun parse(text: CharSequence?): TemporalAccessor {
         if (text == null) throw NullPointerException("text")
         val roh = lesen(text)
@@ -140,7 +140,7 @@ class DateTimeFormatter private constructor(
         )
         val RFC_1123_DATE_TIME: DateTimeFormatter = iso("RFC_1123_DATE_TIME", true, ResolverStyle.SMART, Teil.Rfc1123)
 
-        /** Wie der Leser von YearMonth.parse: uuuu-MM. */
+        /** Like the parser of YearMonth.parse: uuuu-MM. */
         internal val ISO_YEAR_MONTH: DateTimeFormatter = iso(
             "ISO_YEAR_MONTH", false, ResolverStyle.SMART,
             Teil.Zahl(ChronoField.YEAR, 4, 10, SignStyle.EXCEEDS_PAD), Teil.Literal("-"),
@@ -149,10 +149,10 @@ class DateTimeFormatter private constructor(
     }
 }
 
-// ================================================================ Ausgabe und Eingabe
+// ================================================================ Output and input
 
 internal class Ausgabe(val temporal: TemporalAccessor, val locale: Locale) {
-    /** In einem optionalen Teil: fehlende Felder brechen nur diesen Teil ab. */
+    /** In an optional part: missing fields abort only that part. */
     var optional = 0
 
     class Fehlt : RuntimeException()
@@ -185,22 +185,22 @@ internal class Eingabe(val text: CharSequence, val locale: Locale, var grossKlei
         return true
     }
 
-    /** Feld setzen; widerspricht es einem schon gelesenen Wert, schlaegt das Lesen fehl. */
+    /** Set a field; if it contradicts a value already read, parsing fails. */
     fun setze(feld: ChronoField, wert: Long, fehlerPos: Int, neuePos: Int): Int {
         val alt = ergebnis.felder.put(feld, wert)
         return if (alt != null && alt != wert) fehlerPos.inv() else neuePos
     }
 }
 
-// ================================================================ Bausteine
+// ================================================================ Building blocks
 
 internal sealed class Teil {
     abstract fun ausgeben(ctx: Ausgabe, sb: StringBuilder)
 
-    /** Neue Position, oder bei Fehler die Fehlerstelle als inv(). [reserviert]: Ziffern fuer folgende feste Zahlen. */
+    /** New position, or on error the error position as inv(). [reserviert]: digits for following fixed numbers. */
     abstract fun lesen(ctx: Eingabe, pos: Int, reserviert: Int): Int
 
-    /** Feste Breite in Ziffern (fuer das Lesen angrenzender Zahlen), sonst -1. */
+    /** Fixed width in digits (for reading adjacent numbers), otherwise -1. */
     open val festeBreite: Int get() = -1
 
     companion object {
@@ -276,7 +276,7 @@ internal sealed class Teil {
             } else if (vorzeichen == SignStyle.ALWAYS) return pos.inv()
             var lauf = 0
             while (p + lauf < text.length && text[p + lauf] in '0'..'9') lauf++
-            // angrenzende Zahlen fester Breite (yyyyMMdd): deren Ziffern bleiben fuer sie
+            // adjacent numbers of fixed width (yyyyMMdd): their digits remain reserved for them
             val stellen = maxOf(min, minOf(max, lauf - reserviert))
             if (lauf < stellen) return p.inv()
             var wert = 0L
@@ -295,7 +295,7 @@ internal sealed class Teil {
         }
     }
 
-    /** Zweistelliges Jahr (yy/uu), Basis 2000 wie in Java. */
+    /** Two-digit year (yy/uu), base 2000 as in Java. */
     class Reduziert(val feld: ChronoField) : Teil() {
         override val festeBreite: Int get() = 2
         override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
@@ -338,7 +338,7 @@ internal sealed class Teil {
         }
     }
 
-    /** Sekundenbruchteil (NANO_OF_SECOND), [min] bis [max] Ziffern, mit oder ohne Dezimalpunkt. */
+    /** Fraction of a second (NANO_OF_SECOND), [min] to [max] digits, with or without decimal point. */
     class Bruch(val min: Int, val max: Int, val punkt: Boolean) : Teil() {
         override val festeBreite: Int get() = if (!punkt && min == max) min else -1
 
@@ -376,7 +376,7 @@ internal sealed class Teil {
         }
     }
 
-    /** Versatz nach Java-Muster ("+HH:MM:ss" usw.), [ohne] fuer Versatz 0. */
+    /** Offset by Java pattern ("+HH:MM:ss" etc.), [ohne] for offset 0. */
     class Versatz(val muster: String, val ohne: String) : Teil() {
         private val typ = listOf("+HH", "+HHmm", "+HH:mm", "+HHMM", "+HH:MM", "+HHMMss", "+HH:MM:ss", "+HHMMSS", "+HH:MM:SS", "+HHmmss", "+HH:mm:ss")
             .indexOf(muster).also { require(it >= 0) { "Invalid zone offset pattern: $muster" } }
@@ -446,7 +446,7 @@ internal sealed class Teil {
         }
     }
 
-    /** Lokalisierter Versatz (O, ZZZZ): GMT, GMT+2, GMT+02:00. */
+    /** Localised offset (O, ZZZZ): GMT, GMT+2, GMT+02:00. */
     class VersatzGmt(val voll: Boolean) : Teil() {
         override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
             val gesamt = ctx.versatz() ?: return
@@ -496,7 +496,7 @@ internal sealed class Teil {
         }
     }
 
-    /** Zonenkennung (VV, oder [Region] in ISO_ZONED_DATE_TIME). */
+    /** Zone id (VV, or [Region] in ISO_ZONED_DATE_TIME). */
     class ZonenId(val nurRegion: Boolean) : Teil() {
         override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
             val zone: ZoneId? = when (val t = ctx.temporal) {
@@ -517,7 +517,7 @@ internal sealed class Teil {
             var p = pos
             while (p < text.length && (text[p].isLetterOrDigit() || text[p] in "~/._+-:")) p++
             if (p == pos) return pos.inv()
-            // laengste gueltige Kennung
+            // longest valid id
             var ende = p
             while (ende > pos) {
                 val kandidat = text.substring(pos, ende)
@@ -559,7 +559,7 @@ internal sealed class Teil {
         }
     }
 
-    /** ISO_INSTANT: 2026-10-15T12:00:00Z mit Bruchteilen in Dreiergruppen. */
+    /** ISO_INSTANT: 2026-10-15T12:00:00Z with fractions in groups of three. */
     object Zeitpunkt : Teil() {
         override fun ausgeben(ctx: Ausgabe, sb: StringBuilder) {
             val sek = ctx.wert(ChronoField.INSTANT_SECONDS)
@@ -610,7 +610,7 @@ internal sealed class Teil {
         }
     }
 
-    /** RFC 1123 wie DateTimeFormatter.RFC_1123_DATE_TIME (nachsichtig beim Lesen, Gross/Klein egal). */
+    /** RFC 1123 like DateTimeFormatter.RFC_1123_DATE_TIME (lenient when reading, upper/lower case irrelevant). */
     object Rfc1123 : Teil() {
         private val TAGE = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
         private val MONATE = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -640,7 +640,7 @@ internal sealed class Teil {
                 return if (n == 0) null else w
             }
             fun literal(s: String): Boolean = if (ctx.gleich(p, s)) { p += s.length; true } else false
-            // optional: Wochentag und Komma
+            // optional: weekday and comma
             for ((i, t) in TAGE.withIndex()) {
                 if (ctx.gleich(p, t) && ctx.gleich(p + 3, ", ")) {
                     val r = ctx.setze(ChronoField.DAY_OF_WEEK, (i + 1).toLong(), p, p + 5)
@@ -698,7 +698,7 @@ internal sealed class Teil {
     }
 }
 
-/** Datum T Zeit mit Sekunden und Versatz, fuer ISO_INSTANT. */
+/** Date T time with seconds and offset, for ISO_INSTANT. */
 private val DATUM_ZEIT_STRENG: List<Teil> = listOf(
     Teil.Zahl(ChronoField.YEAR, 4, 10, SignStyle.EXCEEDS_PAD), Teil.Literal("-"),
     Teil.Zahl(ChronoField.MONTH_OF_YEAR, 2, 2, SignStyle.NOT_NEGATIVE), Teil.Literal("-"),
@@ -710,7 +710,7 @@ private val DATUM_ZEIT_STRENG: List<Teil> = listOf(
     Teil.Versatz("+HH:MM:ss", "Z"),
 )
 
-// ================================================================ Muster zerlegen
+// ================================================================ Splitting the pattern
 
 internal object Muster {
     fun zerlegen(muster: String): List<Teil> {
@@ -844,9 +844,9 @@ internal object Muster {
     }
 }
 
-// ================================================================ Ergebnis des Lesens
+// ================================================================ Result of parsing
 
-/** Gelesene Felder; nach [aufloesen] mit Datum, Uhrzeit, Versatz und Zone. */
+/** Fields read; after [aufloesen] with date, time, offset and zone. */
 internal class Geparst : TemporalAccessor {
     val felder = HashMap<ChronoField, Long>()
     var zone: ZoneId? = null
@@ -860,7 +860,7 @@ internal class Geparst : TemporalAccessor {
     fun aufloesen(stil: ResolverStyle): Geparst {
         val streng = stil == ResolverStyle.STRICT
         val f = felder
-        // Jahr aus Jahr der Aera
+        // Year from year of era
         val yoe = f[ChronoField.YEAR_OF_ERA]
         if (yoe != null) {
             ChronoField.YEAR_OF_ERA.checkValidValue(yoe)
@@ -876,7 +876,7 @@ internal class Geparst : TemporalAccessor {
                 f[ChronoField.YEAR] = jahr
             }
         }
-        // Datum
+        // Date
         val jahr = f[ChronoField.YEAR]
         val monat = f[ChronoField.MONTH_OF_YEAR]
         val tag = f[ChronoField.DAY_OF_MONTH]
@@ -897,7 +897,7 @@ internal class Geparst : TemporalAccessor {
             epochenTag != null -> LocalDate.ofEpochDay(epochenTag)
             else -> null
         }
-        // Uhrzeit
+        // Time
         var stunde = f[ChronoField.HOUR_OF_DAY]
         f[ChronoField.CLOCK_HOUR_OF_DAY]?.let { k ->
             ChronoField.CLOCK_HOUR_OF_DAY.checkValidValue(k)
@@ -919,7 +919,7 @@ internal class Geparst : TemporalAccessor {
             val s = f[ChronoField.SECOND_OF_MINUTE]
             val n = f[ChronoField.NANO_OF_SECOND]
             if ((mi == null && (s != null || n != null)) || (mi != null && s == null && n != null)) {
-                // Luecken in der Zeit: nicht aufloesbar
+                // Gaps in time: cannot be resolved
             } else if (stil == ResolverStyle.SMART && h == 24L && (mi ?: 0L) == 0L && (s ?: 0L) == 0L && (n ?: 0L) == 0L) {
                 zeit = LocalTime.MIDNIGHT
                 extraTag = 1
@@ -933,7 +933,7 @@ internal class Geparst : TemporalAccessor {
             }
         }
         if (extraTag != 0L) datum = datum?.plusDays(extraTag)
-        // Gegenprobe Wochentag
+        // Cross-check of weekday
         val dow = f[ChronoField.DAY_OF_WEEK]
         val d = datum
         if (dow != null && d != null) {

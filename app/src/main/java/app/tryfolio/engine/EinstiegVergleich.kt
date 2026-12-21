@@ -8,23 +8,23 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 
-// Sparplan-Rueckblick (0.78): zwei Fragen zum Einstieg, auf Monatsende-Kursen gerechnet.
-// 1. Ein Betrag sofort ganz oder in gleichen Monatsraten, ueber alle Startmonate der Kursreihe.
-// 2. Jeden Monat kaufen oder die Rate sammeln und erst bei einem Abstand zum Hoch kaufen.
-// Wartendes Geld bleibt unverzinst. Kosten wie beim Handel in der App: jeder Kauf zum Briefkurs, die einzelne Order
-// kostet die Ordergebuehr, die Ausfuehrung eines Sparplans nichts.
+// Savings plan review (0.78): two questions about entry, computed on month-end prices.
+// 1. An amount all at once or in equal monthly installments, across all start months of the price series.
+// 2. Buy every month or collect the installment and only buy at a distance from the high.
+// Waiting money earns no interest. Costs as in trading in the app: every purchase at the ask price, a single order
+// costs the order fee, the execution of a savings plan nothing.
 object EinstiegVergleich {
 
-    // Weniger Startmonate ergeben keine Verteilung.
+    // Fewer start months do not give a distribution.
     const val MIN_ZEITRAEUME = 12
 
-    // spreadBps: ganzer Abstand von Geld- und Briefkurs in Basispunkten, wie in den Einstellungen.
+    // spreadBps: full spread between bid and ask price in basis points, as in the settings.
     data class Kosten(val spreadBps: Double = 0.0, val order: Double = Trading.FEE, val sparplan: Double = 0.0)
 
     data class Monat(val t: Long, val kurs: Double)
 
-    // Letzter Schlusskurs je Kalendermonat, nach Zeit sortiert. Ein Monat ohne Kurs bekommt den Stand des Vormonats,
-    // damit jeder Schritt genau ein Monat ist. Der laufende Monat steht mit seinem letzten Kurs am Ende.
+    // Last closing price per calendar month, sorted by time. A month without a price gets the state of the previous month,
+    // so that each step is exactly one month. The current month is at the end with its last price.
     fun monatsenden(daily: List<Candle>, zone: ZoneId = ZoneId.systemDefault()): List<Monat> {
         val aus = ArrayList<Monat>()
         var letzter = Int.MIN_VALUE
@@ -39,7 +39,7 @@ object EinstiegVergleich {
         return aus
     }
 
-    // Stueckzahl fuer einen Betrag: Gebuehr vorab, Kauf zum Briefkurs.
+    // Unit count for an amount: fee up front, purchase at the ask price.
     fun stueck(betrag: Double, kurs: Double, gebuehr: Double, spreadBps: Double): Double {
         val brief = Pricing.ask(kurs, spreadBps)
         return if (betrag <= gebuehr || brief <= 0) 0.0 else (betrag - gebuehr) / brief
@@ -50,10 +50,10 @@ object EinstiegVergleich {
         return if (s.isEmpty()) 0.0 else if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
     }
 
-    // 1. Einmalanlage gegen Raten
+    // 1. Lump sum against installments
 
-    // start: Index des Startmonats. vorsprung: Endwert der Einmalanlage gegen den der Raten in Prozent.
-    // rueckgang: groesster Rueckgang des Wegs vom eigenen Hoch in Prozent (negativ oder 0), Bargeld zaehlt mit.
+    // start: index of the start month. vorsprung: final value of the lump sum against that of the installments in percent.
+    // rueckgang: largest drawdown of the path from its own high in percent (negative or 0), cash counts.
     data class Fall(
         val start: Int, val einmal: Double, val raten: Double, val vorsprung: Double,
         val rueckgangEinmal: Double, val rueckgangRaten: Double,
@@ -66,9 +66,9 @@ object EinstiegVergleich {
         val anteil: Double get() = vorn * 100.0 / faelle.size
     }
 
-    // betrag sofort ganz (eine Order) oder in raten gleichen Teilen in den Monaten start bis start + raten - 1
-    // (Sparplan). Verglichen wird der Stand im Monat start + horizont, horizont mindestens raten. Je Startmonat ein
-    // Fall; null bei weniger als MIN_ZEITRAEUME Faellen.
+    // betrag all at once (one order) or in raten equal parts in the months start to start + raten - 1
+    // (savings plan). The state in month start + horizont is compared, horizont at least raten. One case per
+    // start month; null with fewer than MIN_ZEITRAEUME cases.
     fun einmalGegenRaten(kurse: List<Double>, betrag: Double, raten: Int, horizont: Int = raten, kosten: Kosten = Kosten()): Verteilung? {
         if (betrag <= 0 || raten < 1 || horizont < raten) return null
         val anzahl = kurse.size - horizont
@@ -101,8 +101,8 @@ object EinstiegVergleich {
         )
     }
 
-    // Klassen gleicher Breite fuer die Verteilung; die Grenzen liegen auf Vielfachen der Breite, null ist also immer
-    // eine Grenze. von: untere Grenze der Klasse.
+    // Classes of equal width for the distribution; the limits are on multiples of the width, so zero is always
+    // a limit. von: lower limit of the class.
     data class Klasse(val von: Double, val anzahl: Int)
 
     data class Histogramm(val breite: Double, val klassen: List<Klasse>)
@@ -110,7 +110,7 @@ object EinstiegVergleich {
     fun histogramm(werte: List<Double>, zielKlassen: Int = 16): Histogramm? {
         val gut = werte.filter { it.isFinite() }
         if (gut.isEmpty()) return null
-        // Liegen alle Werte fast gleich, gilt eine Mindestspanne
+        // If all values are nearly equal, a minimum span applies
         val spanne = maxOf(gut.max() - gut.min(), 0.1)
         val roh = spanne / zielKlassen
         val zehner = 10.0.pow(floor(log10(roh)))
@@ -122,29 +122,29 @@ object EinstiegVergleich {
         return Histogramm(breite, zahl.mapIndexed { i, n -> Klasse((erste + i) * breite, n) })
     }
 
-    // 2. Ruecksetzer kaufen gegen stur sparen
+    // 2. Buying dips against plain saving
 
-    // Hoechster Kurs bis einschliesslich jedes Monats.
+    // Highest price up to and including each month.
     fun hochs(kurse: List<Double>): List<Double> {
         var h = 0.0
         return kurse.map { if (it > h) h = it; h }
     }
 
-    // stur: kauft jede Rate sofort (Sparplan). warten: sammelt und kauft alles auf einmal (Order). verlauf und bargeld
-    // je Monat von..bis (leer ohne mitVerlauf). wartenMittel, wartenLaengste: Monate, die eine Rate zwischen Einzahlung
-    // und Kauf auf dem Konto lag; am Ende nicht angelegte Raten zaehlen bis zum letzten Monat.
+    // stur: buys every installment immediately (savings plan). warten: collects and buys everything at once (order). verlauf and bargeld
+    // per month von..bis (empty without mitVerlauf). wartenMittel, wartenLaengste: months an installment sat in the account
+    // between deposit and purchase; installments not invested at the end count up to the last month.
     data class Lauf(
         val von: Int, val bis: Int, val eingezahlt: Double, val endStur: Double, val endWarten: Double,
         val kaeufe: Int, val wartenMittel: Double, val wartenLaengste: Int, val restBar: Double,
         val verlaufStur: List<Double>, val verlaufWarten: List<Double>, val bargeld: List<Double>,
     ) {
-        // Endwert des Wartenden gegen den des sturen Sparers in Prozent
+        // Final value of the waiter against that of the plain saver in percent
         val vorsprung: Double get() = if (endStur > 0) (endWarten / endStur - 1.0) * 100.0 else 0.0
     }
 
-    // Beide zahlen in den Monaten von bis bis - 1 dieselbe Rate ein, bewertet wird im Monat bis. Der Wartende kauft,
-    // wenn der Kurs mindestens schwelle (0,1 = 10 %) unter dem Hoch der ganzen Reihe bis dahin steht, sonst sobald
-    // die aelteste Rate hoechstWarten Monate liegt (null = nie).
+    // Both pay in the same installment in the months von to bis - 1, valuation is in month bis. The waiter buys
+    // when the price is at least schwelle (0,1 = 10 %) below the high of the whole series up to then, otherwise as soon as
+    // the oldest installment has been lying for hoechstWarten months (null = never).
     fun ruecksetzer(
         kurse: List<Double>, hoch: List<Double>, rate: Double, schwelle: Double, hoechstWarten: Int?, kosten: Kosten = Kosten(),
         von: Int = 0, bis: Int = kurse.size - 1, mitVerlauf: Boolean = true,
@@ -188,7 +188,7 @@ object EinstiegVergleich {
         val anteil: Double get() = vorn * 100.0 / zeitraeume
     }
 
-    // Derselbe Vergleich fuer jeden Startmonat ueber horizont Monate; null bei weniger als MIN_ZEITRAEUME Starts.
+    // The same comparison for every start month over horizont months; null with fewer than MIN_ZEITRAEUME starts.
     fun ruecksetzerRollierend(
         kurse: List<Double>, rate: Double, schwelle: Double, hoechstWarten: Int?, horizont: Int, kosten: Kosten = Kosten(),
     ): Rollierend? {
@@ -200,6 +200,6 @@ object EinstiegVergleich {
         return Rollierend(horizont, v.size, v.count { it > 1e-9 }, v.average(), median(v))
     }
 
-    // Laengster der Horizonte (in Monaten), fuer den die Reihe MIN_ZEITRAEUME Startmonate hergibt.
+    // Longest of the horizons (in months) for which the series yields MIN_ZEITRAEUME start months.
     fun horizont(monate: Int, wahl: List<Int> = listOf(120, 60, 36)): Int? = wahl.sortedDescending().firstOrNull { monate - it >= MIN_ZEITRAEUME }
 }

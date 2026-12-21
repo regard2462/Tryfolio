@@ -16,9 +16,9 @@ import app.tryfolio.engine.GoldReserven
 import app.tryfolio.i18n.GoldReservenTexte
 import app.tryfolio.i18n.I18n
 
-// Goldreserven der Zentralbanken je Land auf der Seite von Gold: Kernsatz zum groessten Halter, Balken der zehn groessten
-// Halter, Kaeufe und Verkaeufe der letzten zwoelf Monate. Daten aus dem Datenbuendel (engine/GoldReserven.kt), ohne Abruf.
-// Jede Zeile ist ein Eintrag der Seitenliste, die Liste aller Laender und die Kaeufe und Verkaeufe stehen eingeklappt.
+// Central bank gold reserves per country on the gold page: core sentence on the largest holder, bars of the ten largest
+// holders, purchases and sales of the last twelve months. Data from the data bundle (engine/GoldReserven.kt), without fetch.
+// Each line is an item of the page list, the list of all countries and the purchases and sales are collapsed.
 
 private const val SPITZE = 10
 private const val KAEUFER = 5
@@ -41,18 +41,18 @@ internal fun LazyListScope.goldReservenAbschnitt(merker: SeitenMerker) {
     listenAbschnitt(merker, "goldreserven")
 }
 
-// Tonnen mit Einheit: ab 100 ohne Nachkommastelle, darunter eine, unter einer Tonne zwei
+// Tonnes with unit: from 100 without decimals, below that one, below one tonne two
 private fun tonnen(t: Double): String = Fmt.num(t, if (t >= 100) 0 else if (t >= 1) 1 else 2)
 
-// Sehr kleine Bestaende als "< 0,01 %" statt "0,00 %"
+// Very small holdings as "< 0,01 %" instead of "0,00 %"
 private fun anteil(a: Double): String = if (a < 0.005) "< " + Fmt.pct(0.01, 2) else Fmt.pct(a, if (a < 0.1) 2 else if (a < 1) 1 else 0)
 
 private fun goldModell(merker: SeitenMerker, d: GoldReserven.Datei, offen: Set<String>, farbe: Color, farbeNeben: Color): ListenModell? {
     val deutsch = I18n.lang == Lang.DE
     fun t(k: String, vararg w: String) = GoldReservenTexte.text(deutsch, k, w.toList())
     val zustand = merker.zustand("goldreserven/offen") { emptySet<String>() }
-    // Der Lader steht oben in der Liste und ist beim Antippen weiter unten oft schon verworfen: das Modell darum hier neu
-    // setzen, sonst bliebe die Zeile zu, bis der Kopf der Karte wieder ins Bild kommt
+    // The loader is at the top of the list and is often already discarded when tapping further down: therefore set the model again
+    // here, otherwise the row would stay closed until the card's header comes back into view
     fun umschalten(k: String) {
         zustand.value = if (k in zustand.value) zustand.value - k else zustand.value + k
         merker.zustand<ListenModell?>("modell/goldreserven") { null }.value = goldModell(merker, d, zustand.value, farbe, farbeNeben)
@@ -68,7 +68,7 @@ private fun goldModell(merker: SeitenMerker, d: GoldReserven.Datei, offen: Set<S
         )
     })
 
-    // Rangfolge als Balken: die ersten zehn stehen da, alle weiteren hinter einer eingeklappten Zeile
+    // Ranking as bars: the first ten are shown, all others behind a collapsed row
     zeilen.add(ZeilenDaten("k-r") { Zwischenkopf(t("rang")) })
     fun zeile(e: GoldReserven.Eintrag) = ZeilenDaten("r-${e.land.c}") {
         androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 20.dp)) {
@@ -83,7 +83,7 @@ private fun goldModell(merker: SeitenMerker, d: GoldReserven.Datei, offen: Set<S
         if (auf) rest.forEach { zeilen.add(zeile(it)) }
     }
 
-    // Kaeufe und Verkaeufe gegenueber zwoelf Monaten davor, eingeklappt
+    // Purchases and sales versus twelve months before, collapsed
     val aenderungen = GoldReserven.aenderungen(d)
     val kauf = GoldReserven.kaeufer(aenderungen, KAEUFER)
     val verkauf = GoldReserven.verkaeufer(aenderungen, KAEUFER)
@@ -108,7 +108,7 @@ private fun goldModell(merker: SeitenMerker, d: GoldReserven.Datei, offen: Set<S
         }
     }
 
-    // Stand: der haeufigste letzte Monat, nicht je Zeile
+    // As-of date: the most frequent last month, not per line
     val monat = GoldReserven.haeufigsterMonat(d)?.let { m -> runCatching { Fmt.monthYear(java.time.YearMonth.parse(m)) }.getOrNull() } ?: d.stand
     return ListenModell(titel = t("titel"), gross = true, kern = null, zeilen = zeilen, immerOffen = true,
         info = t("info", monat, d.laender.size.toString()), kappe = Int.MAX_VALUE)

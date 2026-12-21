@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
-// [0.90] Name des Handelsplatzes fuer die Anzeige. Yahoo nennt die Boerse mit seiner Kurzform ("Swiss", "XETRA", "NasdaqGS"); der Kopf der Seite sagt
-// "SIX Swiss Exchange". Eine Zeile, ein Name: bekannte Kurzformen bekommen den Namen der Boerse, alles Unbekannte bleibt wie geliefert.
+// [0.90] Name of the trading venue for display. Yahoo names the exchange with its short form ("Swiss", "XETRA", "NasdaqGS"); the header of the page says
+// "SIX Swiss Exchange". One line, one name: known short forms get the name of the exchange, everything unknown stays as delivered.
 object Handelsplatz {
 
     private val NAMEN = mapOf(

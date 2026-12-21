@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Staatsgeld USA: alle passenden Empfaenger zusammenzaehlen, ohne Doppelzaehlung (selbst formulierte Auszuege).
+// State money USA: add up all matching recipients, without double counting (self-worded excerpts).
 class Fassung085StaatsgeldSummeTest {
 
     private val alphabet = FirmaName.schluessel(listOf("Alphabet Inc.", "Google"))
@@ -25,7 +25,7 @@ class Fassung085StaatsgeldSummeTest {
 
     @Test fun kandidatenEineEbeneJeEmpfaenger() {
         val k = Staatsgeld.usaKandidaten(Staatsgeld.usaEmpfaengerLesen(antwort), alphabet)
-        // Public Sector einmal (Mutter-Ebene), Google LLC ueber die Tochter-Ebene (Mutter-Ebene hat 0), Alphabet; Betrag 0 und fremde Namen fehlen
+        // Public Sector once (parent level), Google LLC via the subsidiary level (parent level has 0), Alphabet; amount 0 and foreign names are missing
         assertEquals(listOf("fa80-P-x-P", "eddf-C", "6d93-P").sorted(), k.map { it.id }.sorted())
         assertEquals("fa80-P-x-P", k.first().id)
     }
@@ -37,7 +37,7 @@ class Fassung085StaatsgeldSummeTest {
             "fa80-P-x-P" to listOf("fa80-P-x-P", "36ce-P"),
         )
         val z = Staatsgeld.usaEmpfaengerZusammen(k, eltern)
-        // Google LLC gehoert zu Alphabet (Kandidat auf Mutter-Ebene) und entfaellt
+        // Google LLC belongs to Alphabet (candidate on parent level) and is dropped
         assertEquals(listOf("fa80-P-x-P", "6d93-P").sorted(), z.map { it.id }.sorted())
     }
 

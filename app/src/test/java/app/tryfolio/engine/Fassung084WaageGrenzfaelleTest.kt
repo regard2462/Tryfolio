@@ -6,8 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.84 Grenzfaelle der Waage: Kurzformen, Namenskollisionen, Sammelmeldungen, gemischte und abgewehrte Meldungen, Studien,
-// Behoerdenmassnahmen, Abstufungsmuster und Tankstellen. Je Fall eine Schlagzeile, die greifen muss, und ein Gegenbeispiel, das bleibt.
+// 0.84 edge cases of the scale: short forms, name collisions, bundled news, mixed and fended-off news, studies,
+// authority measures, downgrade patterns and filling stations. Per case one headline that must match, and a counterexample that stays.
 class Fassung084WaageGrenzfaelleTest {
     private fun themen(t: String) = BullBear.themen(t).toSet()
     private fun themen(t: String, firma: String) = BullBear.themen(t, Gleichwerte.stamm(firma)).toSet()
@@ -15,7 +15,7 @@ class Fassung084WaageGrenzfaelleTest {
     private fun zurFirma(name: String, symbol: String, vararg titel: String): List<String> =
         BullBear.zurFirma(titel.mapIndexed { i, t -> BullBear.Schlagzeile(t, 0L, "i$i") }, symbol, Gleichwerte.stamm(name)).map { it.titel }
 
-    // ---- 1. Kurzformen
+    // ---- 1. short forms
 
     private fun kurzform(name: String, symbol: String, voll: String, kurz: String, fremd: String) {
         val r = zurFirma(name, symbol, voll, kurz, fremd)
@@ -37,7 +37,7 @@ class Fassung084WaageGrenzfaelleTest {
 
     @Test(timeout = 10000)
     fun kurzformenMitFirmenrolle() {
-        // Mit dem Kurzformmuster erkennt die Waage auch die Rolle der Firma
+        // with the short-form pattern the scale also recognizes the company's role
         assertTrue(Thema.ABSTUFUNG in themen("Barclays downgrades Citi", "Citigroup Inc."))
         assertTrue(Thema.UEBERNAHME in themen("Takeover of Suss Microtec planned", "SÜSS MicroTec SE"))
         assertFalse(Thema.KLAGE in themen("Exxon sues Venezuela", "Exxon Mobil Corporation"))
@@ -46,13 +46,13 @@ class Fassung084WaageGrenzfaelleTest {
 
     @Test(timeout = 10000)
     fun kurzformDarfNichtInWoerternSteckenBleiben() {
-        // "Cities" und "Citizens" tragen "citi", gehoeren aber nicht zu Citigroup
+        // "Cities" and "Citizens" contain "citi" but do not belong to Citigroup
         val r = zurFirma("Citigroup Inc.", "C", "Citigroup posts profit", "Cities face rising rents", "Citizens Financial raises dividend")
         assertFalse("Cities face rising rents" in r)
         assertFalse("Citizens Financial raises dividend" in r)
     }
 
-    // ---- 2. Namenskollisionen
+    // ---- 2. name collisions
 
     @Test(timeout = 10000)
     fun visaFilingsSindKeineVisaInc() {
@@ -83,22 +83,22 @@ class Fassung084WaageGrenzfaelleTest {
         assertTrue("Chubb posts higher premiums" in r)
     }
 
-    // ---- 3. Sammelmeldung
+    // ---- 3. bundled news
 
     @Test(timeout = 10000)
     fun sammelmeldungOrdnetDieStufungDerRichtigenFirmaZu() {
         val t = "Micron downgraded, GameStop initiated"
         assertTrue(Thema.ABSTUFUNG in themen(t, "Micron Technology, Inc."))
         assertFalse(Thema.ABSTUFUNG in themen(t, "GameStop Corp."))
-        // Gegenbeispiele: die Firma steht direkt vor der Stufung
+        // counterexamples: the company stands directly before the rating change
         assertTrue(Thema.ABSTUFUNG in themen("GameStop downgraded, Micron initiated", "GameStop Corp."))
         assertFalse(Thema.AUFSTUFUNG in themen("Micron upgraded to Buy, GameStop downgraded", "GameStop Corp."))
         assertTrue(Thema.AUFSTUFUNG in themen("Micron downgraded, GameStop upgraded to Buy", "GameStop Corp."))
-        // Aufzaehlung ohne eigene Aktion der zweiten Firma bleibt
+        // a list without an own action of the second company stays
         assertTrue(Thema.AUFSTUFUNG in themen("UBS raises price target on Adidas, Puma and Nike", "Puma SE"))
     }
 
-    // ---- 4. Gemischt, Abwehr, Fuehrungswechsel
+    // ---- 4. mixed, defense, leadership change
 
     @Test(timeout = 10000)
     fun gemischteMeldungIstKeinReinerStellenabbau() {
@@ -126,17 +126,17 @@ class Fassung084WaageGrenzfaelleTest {
         assertFalse(Thema.PERSONAL in themen("Airline takes leadership in premium travel"))
     }
 
-    // ---- 5. Studien und Kaufempfehlung
+    // ---- 5. studies and buy recommendation
 
     @Test(timeout = 10000)
     fun studienMitReduktionenSindPositiv() {
         assertTrue(Thema.STUDIE_POSITIV in themen("Biotech Presents Phase 1b Data in Patients Demonstrating Reductions in Disease Markers"))
         assertTrue(Thema.STUDIE_POSITIV in themen("New Drug Cut Sleep Apnea Severity by Up to 60%"))
         assertTrue(Thema.STUDIE_POSITIV in themen("Pill Reduces Sleep Apnea Events by 45%"))
-        // Gegenbeispiele ohne klinischen Bezug oder ohne Wirkung
+        // counterexamples without clinical reference or without effect
         assertFalse(Thema.STUDIE_POSITIV in themen("Retailer Presents Sales Data Demonstrating Reductions in Churn"))
         assertFalse(Thema.STUDIE_POSITIV in themen("Company cuts staff by 60%"))
-        // Vorhandene Muster bleiben
+        // existing patterns stay
         assertTrue(Thema.STUDIE_POSITIV in themen("Drugmaker meets primary endpoint in Phase 3 trial"))
     }
 
@@ -150,7 +150,7 @@ class Fassung084WaageGrenzfaelleTest {
         assertFalse(Thema.AUFSTUFUNG in themen("Verbraucherschützer rät zum Abwarten"))
     }
 
-    // ---- 6. Behoerdenmassnahme
+    // ---- 6. authority measure
 
     @Test(timeout = 10000)
     fun behoerdenmassnahmeOhneSchluesselwort() {
@@ -159,13 +159,13 @@ class Fassung084WaageGrenzfaelleTest {
         assertTrue(Thema.ERMITTLUNG in themen("Agency bars Huawei from federal procurement"))
         assertTrue(Thema.ERMITTLUNG in themen("Regulator revokes bank's licence"))
         assertTrue(Thema.ERMITTLUNG in themen("Behörde suspendiert Anbieter von der Ausschreibung"))
-        // Gegenbeispiele: Sperre ohne Behoerde und ohne Programm, Lockerung
+        // counterexamples: ban without authority and without program, easing
         assertFalse(Thema.ERMITTLUNG in themen("School bans smartphones from classrooms"))
         assertFalse(Thema.ERMITTLUNG in themen("US suspends tariffs on imports"))
         assertFalse(Thema.ERMITTLUNG in themen("Club suspends fan from stadium"))
     }
 
-    // ---- 7. Abstufung nur als Analysten- und Ratingabstufung
+    // ---- 7. Abstufung (downgrade) only as analyst and rating downgrade
 
     @Test(timeout = 10000)
     fun abstufungNurFuerAnalystenUndRatings() {
@@ -178,7 +178,7 @@ class Fassung084WaageGrenzfaelleTest {
         assertTrue(Thema.ABSTUFUNG in themen("Siemens: Herabstufung durch Berenberg"))
     }
 
-    // ---- 8. Tankstellen und Haendler sind nicht der Konzern
+    // ---- 8. filling stations and dealers are not the group
 
     @Test(timeout = 10000)
     fun tankstelleIstNichtDerKonzern() {

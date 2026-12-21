@@ -14,9 +14,9 @@ import app.tryfolio.market.ohneAbbruch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [0.84] ND-GAIN im Klimablatt der Laender: Gesamtwert mit Rang, Verwundbarkeit, Bereitschaft und Veraenderung gegenueber dem
-// Jahr vor zehn Jahren. Die Daten holt das Geraet von der Quelle und speichert sie (AppState.ndGain); die Zeilen erscheinen
-// nur fuer Laender mit Wert, erst aus dem gespeicherten Stand, dann mit dem frisch geholten.
+// [0.84] ND-GAIN in the countries' climate sheet: overall value with rank, vulnerability, readiness and change compared with the
+// year ten years before. The device fetches the data from the source and stores it (AppState.ndGain); the rows appear
+// only for countries with a value, first from the stored state, then with the freshly fetched one.
 @Composable
 internal fun KlimaNdGainZeilen(state: AppState, land: GlobusLand) {
     var gefunden by remember(land.a3) { mutableStateOf<Triple<LaenderNdGain.Datei, LaenderNdGain.Eintrag, LaenderNdGain.Platz?>?>(null) }
@@ -36,7 +36,7 @@ internal fun KlimaNdGainZeilen(state: AppState, land: GlobusLand) {
         if (e.gesamt >= 60.0) signal.up else if (e.gesamt < 45.0) signal.down else null,
     )
     platz?.let { LbZeile(LaenderIndizes084Texte.t("ndgain.rang"), LaenderIndizes084Texte.t("ndgain.rangWert", it.rang.toString(), it.von.toString())) }
-    // Verwundbarkeit: niedriger ist besser
+    // Vulnerability: lower is better
     LbZeile(
         LaenderIndizes084Texte.t("ndgain.verwundbarkeit"), Fmt.num(e.verwundbarkeit, 1),
         if (e.verwundbarkeit >= 50.0) signal.down else if (e.verwundbarkeit < 35.0) signal.up else null,

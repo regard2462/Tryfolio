@@ -38,16 +38,16 @@ import kotlinx.coroutines.withContext
 import java.time.YearMonth
 import kotlin.math.abs
 
-// Abstand zum Index (0.78): was US-Indexfonds der SEC je Geschaeftsjahr melden (engine/IndexAbstand.kt). Auf der Seite
-// eines US-ETF die Kernzahl mit Balken je Jahr und dem Vergleich mit den Kosten, im Werkzeug „Markt schlagen“ die
-// Verteilung ueber alle Indexfonds.
+// Distance to the index (0.78): what US index funds of the SEC report per fiscal year (engine/IndexAbstand.kt). On the page
+// of a US ETF the core figure with bars per year and the comparison with the costs, in the „Markt schlagen“ (Beat the market) tool the
+// distribution over all index funds.
 
 private fun at(key: String, vararg w: String): String = AbstandTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Prozentpunkte mit Vorzeichen, zwei Nachkommastellen
+// Percentage points with sign, two decimals
 private fun punkte(v: Double): String = (if (v > 0.004) "+" else if (v < -0.004) "−" else "") + Fmt.num(abs(v), 2)
 
-// Die Datei einmal gelesen, gilt fuer alle Seiten
+// The file read once, valid for all pages
 internal object AbstandLader {
     @Volatile private var stand: IndexAbstand.Datei? = null
     @Volatile private var versucht = false
@@ -65,7 +65,7 @@ internal object AbstandLader {
     }
 }
 
-// Abschnitt auf der Seite eines ETF. Ohne Meldung zu diesem Kuerzel bleibt er weg.
+// Section on the page of an ETF. Without a filing for this ticker it is omitted.
 @Composable
 internal fun EtfAbstandKarte(state: AppState, symbol: String) {
     var datei by remember { mutableStateOf(AbstandLader.gespeichert()) }
@@ -102,8 +102,8 @@ internal fun EtfAbstandKarte(state: AppState, symbol: String) {
     }
 }
 
-// Balken je Geschaeftsjahr mit dem Wert am Balken und dem Jahr darunter. Der Massstab richtet sich nach dem groessten
-// Betrag; ein einzelner Ausreisser (mehr als das Sechsfache des mittleren Betrags) wird gekappt und traegt seinen Wert.
+// Bar per fiscal year with the value at the bar and the year below. The scale follows the largest
+// amount; a single outlier (more than six times the mean amount) is capped and carries its value.
 @Composable
 private fun AbstandBalken(reihe: List<Pair<Int, Double>>, beschreibung: String, farbeFuer: (Double) -> Color) {
     val messer = rememberTextMeasurer()
@@ -116,7 +116,7 @@ private fun AbstandBalken(reihe: List<Pair<Int, Double>>, beschreibung: String, 
         Canvas(Modifier.fillMaxWidth().height(128.dp).padding(top = 4.dp).semantics { contentDescription = beschreibung }) {
             val d = density
             val n = reihe.size
-            val rand = 14f * d // Platz fuer den Wert ueber und unter dem Balken
+            val rand = 14f * d // Room for the value above and below the bar
             val unten = 16f * d
             val betraege = reihe.map { abs(it.second) }.sorted()
             val kappe = maxOf(betraege[betraege.size / 2] * 6.0, 0.05)
@@ -131,7 +131,7 @@ private fun AbstandBalken(reihe: List<Pair<Int, Double>>, beschreibung: String, 
             val jahrStil = TextStyle(fontSize = 10.sp, color = grau)
             val wertStil = TextStyle(fontSize = 10.sp, color = schrift)
             drawLine(linie, Offset(0f, y0), Offset(size.width, y0), strokeWidth = 1f * d)
-            // Werte nur, wenn der breiteste in seine Spalte passt
+            // Values only if the widest fits into its column
             val werte = reihe.map { messer.measure(punkte(it.second), wertStil, maxLines = 1, softWrap = false) }
             val mitWert = werte.maxOf { it.size.width } <= breite - 2f * d
             for (i in 0 until n) {
@@ -157,8 +157,8 @@ private fun AbstandBalken(reihe: List<Pair<Int, Double>>, beschreibung: String, 
     }
 }
 
-// Baustein im Werkzeug „Markt schlagen“: Anteil der Indexfonds hinter ihrem Index und die Verteilung des Abstands
-// im juengsten vollstaendigen Jahr. Ohne Datei bleibt er weg.
+// Block in the „Markt schlagen“ tool: share of index funds behind their index and the distribution of the distance
+// in the latest complete year. Without the file it is omitted.
 @Composable
 internal fun IndexAbstandBaustein() {
     var datei by remember { mutableStateOf(AbstandLader.gespeichert()) }
@@ -182,11 +182,11 @@ internal fun IndexAbstandBaustein() {
     Trennlinie()
 }
 
-// Quelle fuer den Anhang des Werkzeugs; null ohne Datei
+// Source for the tool's appendix; null without the file
 internal fun indexAbstandQuelle(): QuelleLink? = AbstandLader.gespeichert()?.let { QuelleLink(at("quelle"), IndexAbstand.ADRESSE) }
 
-// Saeulen je Klasse des Abstands, Anteil der Fonds ueber der Saeule, die Klassengrenzen an den Saeulenkanten darunter.
-// Klassen unter null in der Farbe „dahinter“, die uebrigen in der Bezugsfarbe.
+// Columns per class of the distance, share of funds above the column, the class boundaries at the column edges below.
+// Classes below zero in the „behind“ color, the others in the reference color.
 @Composable
 private fun AbstandVerteilung(grenzen: List<Double>, v: IndexAbstand.Verteilung, dahinter: Color, davor: Color) {
     val messer = rememberTextMeasurer()

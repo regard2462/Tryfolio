@@ -19,7 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Kategorie-Widgets (0.73): was in welcher Groesse in einer Karte steht, und der Aufbau der Karten.
+// Category widgets (0.73): what goes into a card at which size, and the layout of the cards.
 class WidgetKartenTest {
 
     @Before
@@ -28,7 +28,7 @@ class WidgetKartenTest {
     private fun zeilen(n: Int, unter: Boolean = false) =
         List(n) { WidgetZeile("Wert $it", "+${it + 1},0 %", true, unter = if (unter) "Zeile darunter" else "") }
 
-    // ------------------------------------------------------------ Zuschnitt
+    // ------------------------------------------------------------ Cropping
 
     @Test
     fun grossesWidgetZeigtAlleZeilenBisAcht() {
@@ -37,7 +37,7 @@ class WidgetKartenTest {
         assertEquals(8, z.zeilen.size)
         assertTrue(z.titel)
         assertTrue(z.stand)
-        // Die wichtigsten Zeilen stehen vorn
+        // The most important rows are at the front
         assertEquals(k.zeilen.take(8), z.zeilen)
     }
 
@@ -46,7 +46,7 @@ class WidgetKartenTest {
         val k = WidgetKarte("Titel", zeilen(6), stand = "Stand 12:00")
         val klein = WidgetKarten.zuschneiden(k, 146, 146)
         val breit = WidgetKarten.zuschneiden(k, 300, 146)
-        // 2 x 2: Titel, Stand und zwei bis drei Zeilen; breiter aendert an der Hoehe nichts
+        // 2 x 2: title, date and two to three rows; wider changes nothing about the height
         assertTrue(klein.zeilen.size in 2..3)
         assertEquals(klein.zeilen.size, breit.zeilen.size)
         val hoch = WidgetKarten.zuschneiden(k, 146, 260)
@@ -55,7 +55,7 @@ class WidgetKartenTest {
 
     @Test
     fun zeilenPassenImmerInDieHoehe() {
-        // Gleiche Rechnung wie der Zuschnitt: Rand, Titel, Stand und die Zeilen duerfen die Hoehe nie ueberschreiten
+        // Same calculation as the cropping: margin, title, date and the rows must never exceed the height
         for (h in listOf(96, 110, 146, 180, 250, 320)) for (b in listOf(110, 146, 220, 300)) {
             val k = WidgetKarte("Titel", zeilen(6, unter = true), stand = "Stand 12:00")
             val z = WidgetKarten.zuschneiden(k, b, h)
@@ -67,11 +67,11 @@ class WidgetKartenTest {
     @Test
     fun kleineZeilenDarunterFallenWegWennSieZeilenKosten() {
         val k = WidgetKarte("Titel", zeilen(4, unter = true), stand = "Stand 12:00")
-        // Hoch genug fuer alle vier mit der kleinen Zeile
+        // Tall enough for all four with the small line
         val gross = WidgetKarten.zuschneiden(k, 300, 300)
         assertTrue(gross.mitUnter)
         assertEquals(4, gross.zeilen.size)
-        // Kleines Widget: lieber mehr Zeilen ohne die kleine Zeile als eine einzige mit
+        // Small widget: rather more rows without the small line than a single one with it
         val klein = WidgetKarten.zuschneiden(k, 146, 130)
         assertTrue(klein.zeilen.size >= 2)
         if (klein.zeilen.size >= 2 && klein.mitUnter) assertTrue(klein.zeilen.size >= 2)
@@ -91,10 +91,10 @@ class WidgetKartenTest {
         val lang = WidgetZeile("Ein sehr langer Name eines Unternehmens mit vielen Woertern darin", "+1,0 %", true)
         val unmoeglich = WidgetZeile("Wortwortwortwortwortwortwortwortwortwortwortwortwortwortwortwortwort " + "x".repeat(300), "+1,0 %", true)
         val k = WidgetKarte("T", listOf(unmoeglich, lang, kurz))
-        // Breit genug bricht der lange Name um und bleibt; die unmoegliche Zeile fehlt, statt abgeschnitten zu werden
+        // Wide enough, the long name wraps and stays; the impossible row is missing instead of being clipped
         val breit = WidgetKarten.zuschneiden(k, 300, 250)
         assertEquals(listOf(lang, kurz), breit.zeilen)
-        // Schmal braucht der lange Name mehr als drei Zeilen und faellt weg
+        // Narrow, the long name needs more than three lines and is dropped
         assertEquals(listOf(kurz), WidgetKarten.zuschneiden(k, 146, 250).zeilen)
         assertTrue(WidgetKarten.textZeilen(lang.text, 100f, 13f) > WidgetKarten.textZeilen(lang.text, 300f, 13f))
     }
@@ -107,7 +107,7 @@ class WidgetKartenTest {
         assertEquals("Uneinheitlich aufwärts", schmal.unter)
         assertEquals(true, schmal.unterHoch)
         assertTrue(schmal.gestapelt)
-        // Breit steht er rechts daneben, unveraendert
+        // Wide, it stands to the right, unchanged
         assertEquals(z, WidgetKarten.zuschneiden(WidgetKarte("T", listOf(z)), 320, 250).zeilen.single())
     }
 
@@ -117,9 +117,9 @@ class WidgetKartenTest {
         val z = WidgetKarten.zuschneiden(k, 146, 146, leer = "Zum Laden die App öffnen")
         assertTrue(z.zeilen.isEmpty())
         assertEquals("Keine offenen Orders und keine Sparpläne", z.hinweis)
-        // Ohne Karte der Hinweis des Aufrufers
+        // Without a card the caller's note
         assertEquals("Zum Laden die App öffnen", WidgetKarten.zuschneiden(null, 146, 146, leer = "Zum Laden die App öffnen").hinweis)
-        // Karte ohne eigenen Hinweis
+        // Card without its own note
         assertEquals("leer", WidgetKarten.zuschneiden(WidgetKarte("T"), 146, 146, leer = "leer").hinweis)
     }
 
@@ -128,11 +128,11 @@ class WidgetKartenTest {
         val k = WidgetKarte("Ein sehr langer Titel der nie passt", zeilen(2), stand = "Stand 12:00")
         assertFalse(WidgetKarten.zuschneiden(k, 110, 146).titel)
         assertTrue(WidgetKarten.zuschneiden(k, 320, 146).titel)
-        // Sehr niedrig: keine Standzeile
+        // Very low: no date line
         assertFalse(WidgetKarten.zuschneiden(k, 320, 90).stand)
     }
 
-    // ------------------------------------------------------------ Aufbau je Kategorie
+    // ------------------------------------------------------------ Layout per category
 
     @Test
     fun ausblickZeigtWochenMonateUndGruende() {
@@ -146,7 +146,7 @@ class WidgetKartenTest {
         assertEquals("dafür", k.zeilen[2].wert)
         assertEquals(false, k.zeilen[3].hoch)
         assertEquals("maerkte/ausblick", k.ziel)
-        // Kleinstes Widget: nur die beiden Horizonte und der erste Grund
+        // Smallest widget: only the two horizons and the first reason
         val z = WidgetKarten.zuschneiden(k, 146, 146)
         assertEquals("Wochen", z.zeilen.first().text)
         assertEquals("Monate", z.zeilen[1].text)
@@ -160,10 +160,10 @@ class WidgetKartenTest {
         assertEquals(listOf("Alpha", "Xi", "Beta", "Ypsilon", "Gamma"), k.zeilen.map { it.text })
         assertEquals(listOf(true, false, true, false, true), k.zeilen.map { it.hoch })
         assertEquals("instrument/A", k.zeilen[0].ziel)
-        // Schon zwei Zeilen zeigen beide Seiten
+        // Even two rows show both sides
         assertEquals(listOf("Alpha", "Xi"), WidgetKarten.zuschneiden(k, 146, 146).zeilen.map { it.text }.take(2))
         assertEquals("maerkte/bewegungen", k.ziel)
-        // Ohne Kurse der Hinweis
+        // Without prices the note
         assertTrue(WidgetKartenBau.bewegungen(emptyList(), emptyList(), "", 0L).hinweis.isNotBlank())
     }
 
@@ -187,11 +187,11 @@ class WidgetKartenTest {
         val k = WidgetKartenBau.durchbrueche(neu, listOf(Durchbruch("Erster Fusionsstrom", "Energie", "2030")), "Stand 10:00", 1L)
         assertEquals(1, k.zeilen.size)
         assertEquals("Medizin  vor 3 Std.", k.zeilen[0].unter)
-        // Ohne neue der naechste erwartete Meilenstein
+        // Without new ones the next expected milestone
         val m = WidgetKartenBau.durchbrueche(emptyList(), listOf(Durchbruch("Erster Fusionsstrom", "Energie", "2030"), Durchbruch("B", "T", "2031")), "", 1L)
         assertEquals("Erster Fusionsstrom", m.zeilen[0].text)
         assertEquals("Erwartet  2030  Energie", m.zeilen[0].unter)
-        // Ohne beides der Hinweis
+        // Without both the note
         assertTrue(WidgetKartenBau.durchbrueche(emptyList(), emptyList(), "", 0L).zeilen.isEmpty())
     }
 
@@ -220,7 +220,7 @@ class WidgetKartenTest {
         assertEquals("−4,0 Pkt.", r.zeilen[1].wert)
         assertEquals(false, r.zeilen[1].hoch)
         assertTrue(r.stand.startsWith("Rangliste"))
-        // Weder noch: Hinweis
+        // Neither: note
         val leer = WidgetKartenBau.copytrading(emptyList(), emptyList(), "", 0L)
         assertTrue(leer.zeilen.isEmpty() && leer.hinweis.isNotBlank())
     }
@@ -239,7 +239,7 @@ class WidgetKartenTest {
         assertEquals("+3 Pkt.", k.zeilen[0].unter)
         assertEquals(true, k.zeilen[0].unterHoch)
         assertEquals("< 1 %", k.zeilen[1].wert)
-        // Ausgang statt Veraenderung, wenn die Wette mehrere Ausgaenge hat; kleine Veraenderungen zaehlen nicht
+        // Outcome instead of change when the bet has several outcomes; small changes do not count
         assertEquals("Kandidat A", k.zeilen[1].unter)
         assertEquals("> 99 %", k.zeilen[2].wert)
         assertEquals("−6 Pkt.", k.zeilen[2].unter)
@@ -258,7 +258,7 @@ class WidgetKartenTest {
         assertEquals("Nächste Ausführung 16.11.", k.zeilen[1].unter)
         assertEquals("", k.zeilen[3].unter)
         assertEquals("orders", k.ziel)
-        // Zwei Zeilen im kleinsten Widget: die Order und der naechste Plan
+        // Two rows in the smallest widget: the order and the next plan
         assertEquals(listOf("Apple", "Gold"), WidgetKarten.zuschneiden(k, 146, 146).zeilen.map { it.text }.take(2))
     }
 
@@ -273,7 +273,7 @@ class WidgetKartenTest {
         assertEquals("23\u00a0%", k.zeilen[2].wert)
         assertEquals("Größte Position", k.zeilen[2].unter)
         assertEquals("analytics", WidgetZiel.pruefen(k.ziel))
-        // Ohne Depot nichts, nur der Hinweis
+        // Without a portfolio nothing, only the note
         val leer = WidgetKartenBau.analytics(null, null, null, null, "", 0L)
         assertTrue(leer.zeilen.isEmpty() && leer.hinweis.isNotBlank())
     }
@@ -309,7 +309,7 @@ class WidgetKartenTest {
 
     @Test
     fun wissenLaesstAuchUeberspringenZuUndMeldetFertig() {
-        // Nach der Lektion in der Mitte weiter, danach die uebersprungene
+        // After the lesson in the middle continue, then the skipped one
         val k = WidgetKartenBau.wissen(module, setOf("m1-l2"), "m1-l2", 0L)
         assertEquals(listOf("Risiko", "Zins"), k.zeilen.map { it.text })
         val fertig = WidgetKartenBau.wissen(module, module.flatMap { m -> m.lektionen.map { it.id } }.toSet(), "m2-l2", 0L)
@@ -317,7 +317,7 @@ class WidgetKartenTest {
         assertEquals("Alle Lektionen abgeschlossen", fertig.hinweis)
     }
 
-    // ------------------------------------------------------------ Ziele und Ablage
+    // ------------------------------------------------------------ Targets and storage
 
     @Test
     fun kategorieZieleWerdenAngenommen() {
@@ -335,7 +335,7 @@ class WidgetKartenTest {
         val d = WidgetDaten(karten = mapOf("orders" to WidgetKartenBau.orders(listOf(Auftrag("A", "AAPL", "Kaufen", "1 €")), emptyList(), "S", 3L)))
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         assertEquals(d, json.decodeFromString(WidgetDaten.serializer(), json.encodeToString(WidgetDaten.serializer(), d)))
-        // alte Ablage ohne Karten
+        // old storage without cards
         assertEquals(emptyMap<String, WidgetKarte>(), json.decodeFromString(WidgetDaten.serializer(), "{}").karten)
     }
 

@@ -13,8 +13,8 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-// ND-GAIN (University of Notre Dame) im Klimablatt: Parser mit Beispieldaten, Auswertung der Quelldateien (CSV im ZIP) mit
-// erfundenen Beispielen, Texte und Nennung der Quelle.
+// ND-GAIN (University of Notre Dame) in the climate sheet: parser with sample data, evaluation of the source files (CSV in ZIP) with
+// invented examples, texts and attribution of the source.
 class Fassung084NdGainTest {
     private fun repoDatei(name: String): File = listOf(File(name), File("../$name")).first { it.exists() }
 
@@ -32,7 +32,7 @@ class Fassung084NdGainTest {
         assertNull(LaenderNdGain.aenderung(LaenderNdGain.fuer(d, "BBB")!!))
         assertEquals(-2.0, LaenderNdGain.aenderung(LaenderNdGain.fuer(d, "CCC")!!)!!, 1e-9)
         assertEquals(1, LaenderNdGain.platz(d, "AAA")!!.rang)
-        // Gleiche Werte teilen den Platz
+        // Equal values share the rank
         assertEquals(2, LaenderNdGain.platz(d, "BBB")!!.rang)
         assertEquals(2, LaenderNdGain.platz(d, "CCC")!!.rang)
         assertEquals(3, LaenderNdGain.platz(d, "CCC")!!.von)
@@ -57,9 +57,9 @@ class Fassung084NdGainTest {
         assertNull(z.laender.getValue("BBB").gesamtVor)
     }
 
-    // ------------------------------------------------------------ Quelldateien
+    // ------------------------------------------------------------ source files
 
-    // Tabelle wie in der Quelle: ISO3, Name (teils mit Komma in Anfuehrungszeichen), Spalten je Jahr
+    // table as in the source: ISO3, name (partly with comma in quotation marks), columns per year
     private fun csv(vararg zeilen: String) = ("ISO3,Name,2013,2014,2023,2024\n" + zeilen.joinToString("\n")).toByteArray(Charsets.UTF_8)
 
     private fun zip(dateien: Map<String, ByteArray>): ByteArray {
@@ -68,7 +68,7 @@ class Fassung084NdGainTest {
         return aus.toByteArray()
     }
 
-    // 180 Laender mit Gesamtwert 60, Verwundbarkeit 0,4 und Bereitschaft 0,5 (Teilindizes in der Quelle von 0 bis 1)
+    // 180 countries with total value 60, vulnerability 0.4 and readiness 0.5 (sub-indices in the source from 0 to 1)
     private fun laender(): List<String> = (0 until 180).map { i -> "" + ('A' + i / 26 / 26 % 26) + ('A' + i / 26 % 26) + ('A' + i % 26) }
 
     private fun quelle(gesamt24: String = "60.04"): ByteArray = zip(
@@ -84,12 +84,12 @@ class Fassung084NdGainTest {
         assertEquals(listOf("DEU", "Korea, Republic of", "1.5"), NdGainAbruf.felder("DEU,\"Korea, Republic of\",1.5"))
         assertEquals(listOf("A", "Sagte \"hallo\"", ""), NdGainAbruf.felder("A,\"Sagte \"\"hallo\"\"\","))
         val t = NdGainAbruf.tabelle(String(csv("DEU,\"Land, X\",1,2,3,4", "ZZ,Kurz,1,2,3,4", "FRA,Frankreich,,,5,6"), Charsets.UTF_8))!!
-        // Eintraege ohne ISO3 mit drei Grossbuchstaben fehlen
+        // entries without ISO3 with three capital letters are missing
         assertEquals(setOf("DEU", "FRA"), t.keys)
         assertEquals(4.0, t.getValue("DEU").getValue(2024), 0.0)
         assertNull(t.getValue("FRA")[2014])
         assertEquals(6.0, t.getValue("FRA").getValue(2024), 0.0)
-        // Falsche Kopfzeile
+        // wrong header row
         assertNull(NdGainAbruf.tabelle("Code,Name,2020\nDEU,X,1"))
     }
 
@@ -104,21 +104,21 @@ class Fassung084NdGainTest {
         assertEquals(40.0, e.verwundbarkeit, 1e-9)
         assertEquals(50.0, e.bereitschaft, 1e-9)
         assertEquals(56.0, e.gesamtVor!!, 0.0)
-        // Das Ergebnis erfuellt die Schnittstelle der Anzeige
+        // the result fulfills the interface of the display
         assertNotNull(LaenderNdGain.lesen(LaenderNdGain.schreiben(d)))
         assertEquals(1, LaenderNdGain.platz(d, "AAA")!!.rang)
     }
 
     @Test fun zuWenigeLaenderOderUnpassendeWerteGebenKeineDatei() {
-        // Zu wenige Laender
+        // too few countries
         val wenige = zip(mapOf(
             "gain/gain.csv" to csv("AAA,A,1,2,3,40"), "vulnerability/vulnerability.csv" to csv("AAA,A,1,2,3,0.4"),
             "readiness/readiness.csv" to csv("AAA,A,1,2,3,0.5"),
         ))
         assertNull(NdGainAbruf.ausZip(wenige, "2026-11-29"))
-        // Gesamtwert ausserhalb von 0 bis 100
+        // total value outside 0 to 100
         assertNull(NdGainAbruf.ausZip(quelle("160.0"), "2026-11-29"))
-        // Ein Teil fehlt, kein ZIP
+        // a part is missing, no ZIP
         assertNull(NdGainAbruf.ausZip(zip(mapOf("gain/gain.csv" to csv("AAA,A,1,2,3,40"))), "2026-11-29"))
         assertNull(NdGainAbruf.ausZip("kein zip".toByteArray(), "2026-11-29"))
     }

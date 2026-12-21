@@ -7,9 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Aktuelle Nachrichten je Konflikt (0.89): Die Schlagzeilen kommen von Google News, einer Quelle mit Zustimmungspflicht. Ohne Zustimmung oder
-// bei abgeschalteter Quelle endet der Abruf sofort; die Oberflaeche zeigt dann den Hinweis mit Schalter (ui/AktuelleNachrichten) statt
-// „Keine Schlagzeilen geladen“. Hier die Bedingung, nach der sie das entscheidet (Quellenwahl.erlaubt) und die sie neu zeichnet (ausFlow).
+// Current news per conflict (0.89): the headlines come from Google News, a source that requires consent. Without consent or
+// with the source switched off the fetch ends immediately; the UI then shows the notice with a switch (ui/AktuelleNachrichten) instead of
+// „Keine Schlagzeilen geladen“. Here the condition by which it decides that (Quellenwahl.erlaubt) and by which it redraws (ausFlow).
 class Fassung089NachrichtenQuelleAusTest {
     private val g = Quellenrang.Q.GOOGLENEWS
     private var zugestimmtVorher: Set<String> = emptySet()
@@ -56,8 +56,8 @@ class Fassung089NachrichtenQuelleAusTest {
         assertTrue(g in Quellenwahl.ausFlow.value)
     }
 
-    // Die Entscheidung, die alle Stellen teilen (Durchbrueche „Neu“, Engpass- und Spannungsblatt, Laender, Boersengang, Archiv):
-    // Ohne Zustimmung oder bei abgeschalteter Quelle „abgeschaltet“ mit Schalter, nur mit erlaubter Quelle „nicht geladen“.
+    // The decision that all places share (Durchbrueche "Neu", bottleneck and tension sheet, countries, IPO, archive):
+    // without consent or with the source switched off "abgeschaltet" with a switch, only with an allowed source "nicht geladen".
     @Test
     fun leerOhneZustimmungHeisstAbgeschaltetNichtNichtGeladen() {
         Quellenwahl.zustimmungSetzen(emptySet())

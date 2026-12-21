@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des Abschnitts „Gekauft oder verkauft“ in der Karte Optionen (0.81). Ein Schlüssel je Text, Platzhalter {0}, {1};
-// der Test vergleicht beide Sprachen.
+// Texts of the section „Gekauft oder verkauft“ in the options card (0.81). One key per text, placeholders {0}, {1};
+// the test compares both languages.
 internal object Praemie081Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

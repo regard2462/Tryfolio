@@ -13,14 +13,14 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Indikatoren mit Deutung, Briefe, Trump in den News, Fotos, Depot-Check fuer Personen, Optionsschein zu Optionen.
+// Indicators with interpretation, letters, Trump in the news, photos, portfolio check for persons, warrants to options.
 class Fassung42Test {
 
     private fun ms(iso: String) = LocalDate.parse(iso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
     @Test
     fun indikatorenUndDeutung() {
-        // Gleichmaessig steigend: ueber beiden Durchschnitten, RSI ueberkauft, MACD ueber der Signallinie
+        // Rising evenly: above both averages, RSI overbought, MACD above the signal line
         val werte = (0 until 260).map { 100.0 + it * 0.5 + it * it * 0.01 }
         val tage = werte.indices.map { 20_000L + it }
         val d = Indikatoren.deuten(tage, werte).associateBy { it.art }
@@ -29,12 +29,12 @@ class Fassung42Test {
         assertEquals("ueberkauft", d.getValue("rsi").lage)
         assertEquals("steigt", d.getValue("macd").lage)
         assertNotNull(d["bb"])
-        // EMA beginnt mit dem einfachen Durchschnitt. Bollinger um eine konstante Reihe hat keine Breite
+        // EMA starts with the simple average. Bollinger around a constant series has no width
         assertEquals(2.0, Indikatoren.ema(listOf(1.0, 2.0, 3.0), 3)[2]!!, 1e-9)
         val b = Indikatoren.bollinger(List(30) { 5.0 })
         assertEquals(5.0, b.oben.last()!!, 1e-9)
         assertEquals(5.0, b.unten.last()!!, 1e-9)
-        // Golden Cross: erst fallend, dann stark steigend
+        // Golden cross: first falling, then strongly rising
         val kreuz = (0 until 250).map { 200.0 - it * 0.3 } + (0 until 70).map { 125.0 + it * 2.0 }
         val dk = Indikatoren.deuten(kreuz.indices.map { 20_000L + it }, kreuz).first { it.art == "sma200" }
         assertTrue("Golden Cross erkannt", dk.kreuzTag != null && dk.kreuzAuf)
@@ -65,11 +65,11 @@ class Fassung42Test {
         assertTrue("geopolitik" in TruthNews.themen("Iran launched missiles at Israel tonight.", emptyList()))
         assertTrue("firma:Nvidia" in TruthNews.themen("Nvidia will build here, no tariffs for them!", listOf("Nvidia")))
         assertTrue(TruthNews.themen("Happy Birthday to a great friend!", listOf("Nvidia")).isEmpty())
-        // Nur ein schwaches Thema oder eine Wahlempfehlung mit den ueblichen Punkten: nicht wichtig
+        // Only a weak topic or a voting recommendation with the usual points: not important
         assertTrue(TruthNews.themen("The Radical Left attacks me every day.", emptyList()).isEmpty())
         assertTrue(TruthNews.themen("He has my Complete and Total Endorsement: Strong Military, Lower Taxes, Growing Economy!", emptyList()).isEmpty())
         assertEquals("This is the first sentence of the post.", TruthNews.ueberschrift("This is the first sentence of the post. And more text."))
-        // Unter Alle nur wichtige Beitraege, keine Briefe und Blogs. Im Reiter Trump alle
+        // Under All only important posts, no letters and blogs. In the Trump tab all
         val q = Rss.eingebaut(deutsch = true)
         val wichtig = Rss.Eintrag("Zoelle", "https://a/1", 1L, kategorien = setOf(Rss.Kategorie.TRUMP), quellen = setOf("truth"), themen = listOf("zoelle"))
         val privat = Rss.Eintrag("Geburtstag", "https://a/2", 1L, kategorien = setOf(Rss.Kategorie.TRUMP), quellen = setOf("truth"))
@@ -109,8 +109,8 @@ class Fassung42Test {
         assertEquals(DepotCheck.Stufe.KRITISCH, b.getValue(DepotCheck.Regel.HEBEL).stufe)
         assertFalse(DepotCheck.Regel.RESERVE in b)
         assertFalse(DepotCheck.Regel.SPARPLAN in b)
-        // Eigenes Depot: Euro als Heimwaehrung, mit Reserve. 80 von 110 in Dollar; seit 0.78 gilt erst ueber 95 % als
-        // einseitig (vorher ueber 70 %), weil Fonds nach den Waehrungen ihrer Laender zaehlen
+        // Own portfolio: euro as home currency, with reserve. 80 of 110 in dollars; since 0.78 only above 95 % counts as
+        // one-sided (before above 70 %), because funds count by the currencies of their countries
         val eigen = DepotCheck.pruefen(werte, 10.0, 0.0, 0.0, 0, 0).associateBy { it.regel }
         assertEquals(80.0 / 110.0, eigen.getValue(DepotCheck.Regel.WAEHRUNG).anteil, 1e-9)
         assertEquals(DepotCheck.Stufe.GUT, eigen.getValue(DepotCheck.Regel.WAEHRUNG).stufe)
@@ -126,7 +126,7 @@ class Fassung42Test {
         assertEquals(100.0, d.strike, 1e-9)
         assertEquals("BE", d.underlying)
         assertEquals(LocalDate.parse("2027-06-17"), java.time.Instant.ofEpochMilli(d.expiry).atZone(java.time.ZoneId.of("Europe/Berlin")).toLocalDate())
-        // Gleiche Option, gleiche Kennung, damit Kauf und spaeterer Verkauf dasselbe Produkt treffen
+        // Same option, same ID, so that purchase and later sale hit the same product
         assertEquals(d.id, Derivatives.warrantFuer("BE", "Bloom Energy", 85.0, "USD", 0.5, call = true, strike = 100.0, verfallTag = ms("2027-06-17")).id)
     }
 }

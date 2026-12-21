@@ -12,10 +12,10 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
-// GDPNow (0.78): zuerst die Tabelle der Atlanta Fed (eine Datei, Verlauf des laufenden Quartals), ohne Antwort die
-// Reihe bei FRED (zwei Abrufe der Staende). Nichts bleibt ueber die offene Ansicht hinaus gehalten und nichts liegt auf
-// dem Geraet, FRED verbietet das Zwischenspeichern; gleichzeitige Anfragen teilen sich einen Abruf (FredAbruf).
-// Nach einem Fehlschlag beider Quellen ruht der Abruf eine Stunde (nur der Zeitpunkt wird gemerkt).
+// GDPNow (0.78): first the table of the Atlanta Fed (one file, history of the current quarter), without a response the
+// series at FRED (two fetches of the states). Nothing is kept beyond the open view and nothing is on
+// the device, FRED forbids caching; concurrent requests share one fetch (FredAbruf).
+// After a failure of both sources the fetch rests for one hour (only the time is remembered).
 internal object GdpNowSpeicher {
     @Volatile var fehler = 0L
 }

@@ -8,16 +8,16 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Rueckfall hinter Yahoo fuer Krypto (BTC-USD, ETH-EUR), ohne Schluessel: Kraken, dahinter Binance (nur
-// data-api.binance.vision, die Marktdaten-Adresse des Anbieters). Beide bieten oeffentliche Marktdaten ohne Konto. Hier stehen Zuordnung der Kuerzel, Adressen, Leser und die Auswahl der Stufe als reine Funktionen, darunter
-// die Stufe mit Zwischenspeicher und Mindestabstand und die Quelle, die die Stufen der Reihe nach fragt.
+// Fallback behind Yahoo for crypto (BTC-USD, ETH-EUR), without key: Kraken, behind it Binance (only
+// data-api.binance.vision, the provider's market data address). Both offer public market data without an account. Here are the mapping of tickers, addresses, readers and the choice of stage as pure functions, below them
+// the stage with cache and minimum interval and the source that asks the stages in order.
 object KryptoFreiKurse {
     private const val TAG = 86_400_000L
 
-    // seitenGroesse: Kerzen je Abruf, maxSeiten: so viele Abrufe fuer einen
-    // Verlauf, blaettern: false = der Anbieter haelt nur die letzten seitenGroesse Kerzen (Kraken), ein Blaettern bringt nichts.
-    // waehrungen: Gegenwaehrungen, die der Anbieter als Paar fuehrt (Binance hat kein Paar in Dollar, nur in USDT; das gilt
-    // nicht als Dollar und wird ausgelassen).
+    // seitenGroesse: candles per fetch, maxSeiten: this many fetches for one
+    // history, blaettern: false = the provider only keeps the last seitenGroesse candles (Kraken), paging brings nothing.
+    // waehrungen: quote currencies the provider offers as a pair (Binance has no pair in dollars, only in USDT; that does not
+    // count as dollar and is left out).
     enum class Anbieter(
         val anzeige: String, val seite: String, val gruppe: String, val seitenGroesse: Int, val maxSeiten: Int,
         val blaettern: Boolean, val waehrungen: Set<String>,
@@ -29,18 +29,18 @@ object KryptoFreiKurse {
     private val KRYPTO = Regex("([A-Z0-9]{2,10})-(USD|EUR|GBP)")
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    // Basis und Gegenwaehrung eines Krypto-Kuerzels der App; null fuer jedes andere Kuerzel
+    // Base and quote currency of a crypto ticker of the app; null for any other ticker
     class Paar(val basis: String, val gegen: String)
 
     fun paar(symbol: String): Paar? = KRYPTO.matchEntire(symbol)?.let { Paar(it.groupValues[1], it.groupValues[2]) }
 
-    // Stufen fuer ein Paar in der Reihenfolge Kraken, Binance; nur Anbieter, die die Gegenwaehrung als Paar fuehren
+    // Stages for a pair in the order Kraken, Binance; only providers that offer the quote currency as a pair
     fun reihenfolge(p: Paar): List<Anbieter> = Anbieter.values().filter { p.gegen in it.waehrungen }
 
-    // Anbieter zu dem Namen, den ein Kurs in Quote.exchange traegt; null fuer andere Namen
+    // Provider for the name a price carries in Quote.exchange; null for other names
     fun anbieterZu(exchange: String?): Anbieter? = Anbieter.values().firstOrNull { it.anzeige == exchange }
 
-    // Kennung des Paars beim Anbieter: Kraken nennt Bitcoin XBT und Dogecoin XDG, Binance schreibt ohne Strich
+    // Identifier of the pair at the provider: Kraken calls Bitcoin XBT and Dogecoin XDG, Binance writes without a dash
     fun produkt(a: Anbieter, p: Paar): String = when (a) {
         Anbieter.KRAKEN -> (when (p.basis) { "BTC" -> "XBT"; "DOGE" -> "XDG"; else -> p.basis }) + p.gegen
         Anbieter.BINANCE -> p.basis + p.gegen
@@ -51,14 +51,14 @@ object KryptoFreiKurse {
         Anbieter.BINANCE -> "https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${produkt(a, p)}"
     }
 
-    // Abstand der Kerzen beim Anbieter. code: Angabe in der Adresse, ms: Dauer einer Kerze, verdichten: Abstand der App
-    // (1wk, 1mo), wenn der Anbieter ihn nicht fuehrt und die Kerzen aus Tageskerzen entstehen.
+    // Candle interval at the provider. code: value in the address, ms: duration of one candle, verdichten: interval of the app
+    // (1wk, 1mo) if the provider does not offer it and the candles are built from daily candles.
     class Abstand(val code: String, val ms: Long, val verdichten: String? = null)
 
     private const val MIN = 60_000L
 
-    // Abstand der App (Yahoo-Schreibweise) beim Anbieter; null, wenn er ihn nicht liefern kann. Zwei Minuten gibt es bei
-    // keinem der beiden, dafuer kommen Fuenf-Minuten-Kerzen (gleicher Zeitraum, groebere Kerzen).
+    // Interval of the app (Yahoo spelling) at the provider; null if it cannot deliver it. Neither of the two has two minutes,
+    // instead five-minute candles are used (same period, coarser candles).
     fun abstand(a: Anbieter, interval: String): Abstand? = when (a) {
         Anbieter.KRAKEN -> when (interval) {
             "1m" -> Abstand("1", MIN); "2m", "5m" -> Abstand("5", 5 * MIN); "15m" -> Abstand("15", 15 * MIN)
@@ -75,30 +75,30 @@ object KryptoFreiKurse {
         }
     }
 
-    // Tage, die ein Zeitraum der App zurueckreicht; null fuer max und unbekannte Zeitraeume
+    // Days that a range of the app reaches back; null for max and unknown ranges
     fun zeitraumTage(range: String): Long? = when (range) {
         "1d" -> 1L; "5d" -> 5L; "1mo" -> 31L; "3mo" -> 92L; "6mo" -> 183L; "ytd", "1y" -> 366L; "2y" -> 731L
         "5y" -> 1_830L; "6y" -> 2_200L; "10y" -> 3_660L
         else -> null
     }
 
-    // Adresse einer Seite Kerzen ab startMs. Kraken liefert die letzten 720 Kerzen nach since, Binance bis zu 1000 ab startTime.
+    // Address of a page of candles from startMs. Kraken delivers the last 720 candles after since, Binance up to 1000 from startTime.
     fun kerzenAdresse(a: Anbieter, p: Paar, ab: Abstand, startMs: Long, bisMs: Long): String = when (a) {
         Anbieter.KRAKEN -> "https://api.kraken.com/0/public/OHLC?pair=${produkt(a, p)}&interval=${ab.code}&since=${maxOf(0L, startMs / 1000L - 1L)}"
         Anbieter.BINANCE -> "https://data-api.binance.vision/api/v3/klines?symbol=${produkt(a, p)}&interval=${ab.code}&startTime=$startMs&endTime=$bisMs&limit=${a.seitenGroesse}"
     }
 
-    // Beginn der naechsten Seite; null, wenn nichts mehr zu holen ist (kurze Seite, Anbieter ohne Blaettern)
+    // Start of the next page; null if there is nothing more to fetch (short page, provider without paging)
     fun naechsterStart(a: Anbieter, seite: List<Candle>, startMs: Long, schrittMs: Long): Long? = when {
         !a.blaettern || seite.size < a.seitenGroesse -> null
         else -> seite.last().t + 1L
     }
 
-    // Status der Antwort: Kraken meldet Begrenzungen mit Status 200 und einem Fehlertext im Koerper
+    // Status of the response: Kraken reports limits with status 200 and an error text in the body
     fun statusVon(a: Anbieter, code: Int, text: String?): Int =
         if (a == Anbieter.KRAKEN && code in 200..299 && text != null && ("EAPI:Rate limit" in text || "Temporary lockout" in text)) 429 else code
 
-    // Diese Antworten beenden die Nutzung des Anbieters fuer die Sitzung: nichts wiederholen
+    // These responses end the use of the provider for the session: repeat nothing
     fun sperrend(code: Int): Boolean = code == 403 || code == 418 || code == 429 || code == 451
 
     private fun objekt(text: String?): JsonObject? = text?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
@@ -109,13 +109,13 @@ object KryptoFreiKurse {
 
     private fun krakenFehler(o: JsonObject): Boolean = (o["error"] as? JsonArray)?.isNotEmpty() == true
 
-    // Laufender Kurs mit Veraenderung seit dem Vergleichskurs. Kraken: letzter Preis c und Eroeffnung des Tages o (UTC, bei
-    // Krypto der Schluss des Vortags); Binance: lastPrice
-    // und openPrice der letzten 24 Stunden (ticker/24hr). Preise in der Gegenwaehrung des Paars. Das Volumen fehlt, weil die
-    // Anbieter es in der Basis melden und Yahoo in der Gegenwaehrung. null bei Fehlern, unbekanntem Paar oder anderer Form.
+    // Current price with change since the reference price. Kraken: last price c and opening of the day o (UTC, for
+    // crypto the previous day's close); Binance: lastPrice
+    // and openPrice of the last 24 hours (ticker/24hr). Prices in the pair's quote currency. The volume is missing because the
+    // providers report it in the base and Yahoo in the quote currency. null on errors, unknown pair or other shape.
     fun quoteLesen(a: Anbieter, p: Paar, symbol: String, text: String, jetzt: Long): Quote? {
         val o = objekt(text) ?: return null
-        // Reihenfolge: Preis, Vergleichskurs, Hoch, Tief
+        // Order: price, reference price, high, low
         val w: List<Double?> = when (a) {
             Anbieter.KRAKEN -> {
                 if (krakenFehler(o)) return null
@@ -134,8 +134,8 @@ object KryptoFreiKurse {
         )
     }
 
-    // Kerzen einer Seite, aelteste zuerst; null bei Fehler oder anderer Form, leer ohne Kerzen.
-    // Kraken: result.PAAR = [[Zeit in s, o, h, l, c, vwap, Menge, Anzahl]], Binance: [[Beginn in ms, o, h, l, c, Menge, ...]]
+    // Candles of a page, oldest first; null on error or other shape, empty without candles.
+    // Kraken: result.PAAR = [[time in s, o, h, l, c, vwap, quantity, count]], Binance: [[start in ms, o, h, l, c, quantity, ...]]
     fun kerzenLesen(a: Anbieter, text: String): List<Candle>? {
         val zeilen: List<JsonArray> = when (a) {
             Anbieter.KRAKEN -> {
@@ -160,17 +160,17 @@ object KryptoFreiKurse {
         return Candle(t, o?.takeIf { it > 0 } ?: schluss, h?.takeIf { it > 0 } ?: schluss, l?.takeIf { it > 0 } ?: schluss, schluss, v ?: 0.0)
     }
 
-    // Vollstaendigkeit eines Verlaufs: Anbieter ohne Blaettern (Kraken) halten nur die letzten Kerzen; war die Seite voll und
-    // beginnt sie nach dem Fenster, fehlt der Anfang, und die naechste Stufe ist dran. Abgeschnittene Reihen verfaelschen
-    // Rechnungen, darum gilt sie als nicht geliefert.
+    // Completeness of a history: providers without paging (Kraken) only keep the last candles; if the page was full and
+    // starts after the window, the beginning is missing and the next stage takes its turn. Truncated series distort
+    // calculations, therefore it counts as not delivered.
     fun abgeschnitten(a: Anbieter, kerzen: List<Candle>, letzteSeiteVoll: Boolean, vonMs: Long, schrittMs: Long): Boolean =
         !a.blaettern && letzteSeiteVoll && (kerzen.firstOrNull()?.t ?: Long.MAX_VALUE) > vonMs + 2 * schrittMs
 }
 
-// Eine Stufe der Kette: ein Anbieter mit eigenem Mindestabstand und Kontingent (Abrufkontingent.KRAKEN, BINANCE),
-// ohne Schluessel. Kurse bleiben 30 Sekunden im Speicher, Verlaeufe eine Minute (Abstaende unter einem Tag) oder zehn
-// Minuten, ein Paar, das der Anbieter nicht kennt, zehn Minuten lang als fehlend. Nach 403, 418, 429 oder 451 fragt die Stufe in
-// dieser Sitzung nicht mehr; Netzfehler pausieren fuenf Minuten (RueckfallKern).
+// A stage of the chain: a provider with its own minimum interval and quota (Abrufkontingent.KRAKEN, BINANCE),
+// without key. Prices stay in memory for 30 seconds, histories one minute (intervals under a day) or ten
+// minutes, a pair the provider does not know ten minutes as missing. After 403, 418, 429 or 451 the stage does not ask
+// again in this session; network errors pause five minutes (RueckfallKern).
 class KryptoFreiStufe(
     val anbieter: KryptoFreiKurse.Anbieter,
     abruf: suspend (String, Map<String, String>) -> MarketApi.Antwort,
@@ -185,11 +185,11 @@ class KryptoFreiStufe(
         const val LANG_HALTEN_MS = 10 * 60_000L
     }
 
-    // true, wenn der Anbieter in dieser Sitzung gesperrt hat
+    // true if the provider has blocked in this session
     @Volatile var gesperrt = false
         private set
 
-    // Letzter Abruf ohne Antwort (Netz, Kontingent), nur innerhalb von mitSchluessel benutzt
+    // Last fetch without response (network, quota), only used inside mitSchluessel
     private var ohneAntwort = false
 
     private val quotes = HashMap<String, Eintrag<Quote?>>()
@@ -219,8 +219,8 @@ class KryptoFreiStufe(
         }
     }
 
-    // Kerzen von vonMs bis bisMs im Abstand interval; null, wenn der Anbieter den Abstand nicht fuehrt, nichts oder nur
-    // einen Teil des Fensters liefert. merke: Schluessel fuer den Zwischenspeicher (Zeitraum oder Fenster).
+    // Candles from vonMs to bisMs at interval; null if the provider does not offer the interval, delivers nothing or only
+    // a part of the window. merke: key for the cache (range or window).
     suspend fun kerzen(symbol: String, p: KryptoFreiKurse.Paar, interval: String, vonMs: Long, bisMs: Long, merke: String): List<Candle>? {
         val ab = KryptoFreiKurse.abstand(anbieter, interval) ?: return null
         if (gesperrt || bisMs <= vonMs) return null
@@ -230,7 +230,7 @@ class KryptoFreiStufe(
             reihen[merke]?.takeIf { jetzt - it.zeit < (if (it.wert == null) FEHLT_HALTEN_MS else frist) }?.let { return@mitSchluessel it.wert }
             ohneAntwort = false
             val r = laden(s, p, ab, interval, vonMs, bisMs)
-            // Ohne Antwort (Netz, Kontingent) wird nichts gemerkt, ein fester Fehlschlag oder eine leere Reihe schon
+            // Without a response (network, quota) nothing is remembered, a definite failure or an empty series is
             if (r != null || !gesperrt && !ohneAntwort) reihen[merke] = Eintrag(jetzt, r)
             r
         }
@@ -260,9 +260,9 @@ class KryptoFreiStufe(
     }
 }
 
-// Die Quelle in der Kette hinter Yahoo: fragt fuer Kuerzel wie BTC-USD die Stufen Kraken, Binance der Reihe nach,
-// die erste Antwort gilt; fuer alles andere ist sie stumm. Eine Stufe, die nichts liefert (unbekanntes Paar, Sperre, nur
-// ein Teil des Verlaufs), gibt an die naechste weiter. Dividenden, Splits und Suche gibt es nicht.
+// The source in the chain behind Yahoo: for tickers like BTC-USD asks the stages Kraken, Binance in order,
+// the first response wins; for everything else it is silent. A stage that delivers nothing (unknown pair, block, only
+// a part of the history) passes on to the next one. There are no dividends, splits or search.
 class KryptoFreiQuelle(
     private val stufen: List<KryptoFreiStufe>,
     private val uhr: () -> Long = System::currentTimeMillis,
@@ -270,12 +270,12 @@ class KryptoFreiQuelle(
     override val praefix: String = ""
     override val waehrung: String = ""
 
-    // Netz zurueck: die Pausen nach Fehlern der Leitung fallen weg
+    // Network back: the pauses after line errors are dropped
     fun netzPauseAufheben() = stufen.forEach { it.netzPauseAufheben() }
 
     private fun dran(p: KryptoFreiKurse.Paar): List<KryptoFreiStufe> {
         val r = KryptoFreiKurse.reihenfolge(p)
-        // [0.81] Ein abgeschalteter Anbieter (Nutzer oder Quellenbuendel) wird uebersprungen
+        // [0.81] A disabled provider (user or source bundle) is skipped
         return stufen.filter { it.anbieter in r && app.tryfolio.engine.Quellenwahl.erlaubt(it.anbieter.name.lowercase()) }.sortedBy { r.indexOf(it.anbieter) }
     }
 

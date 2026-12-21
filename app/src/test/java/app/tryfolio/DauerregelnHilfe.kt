@@ -3,11 +3,11 @@ package app.tryfolio
 import org.junit.Assert.fail
 import java.io.File
 
-// Gemeinsame Bausteine der Dauerregel-Tests. Die Tests lesen den Quelltext, rechnen nichts und brauchen keine App-Klassen,
-// damit sie auch im Desktop-Modul laufen. Sie vergleichen gegen die Basisliste dauerregeln-basis.txt in den Testressourcen:
-// Je Regel und Datei steht dort die Zahl der heute bekannten Verstoesse. Mehr als dort steht ist ein neuer Verstoss und
-// macht den Test rot. Weniger ist erlaubt, die Basisliste darf dann verkleinert werden.
-// Zeilenformat der Basisliste: Regel, Datei relativ zu app/tryfolio, Anzahl, getrennt durch je ein Leerzeichen.
+// Common building blocks of the standing rule tests. The tests read the source code, compute nothing and need no app classes,
+// so that they also run in the desktop module. They compare against the baseline list dauerregeln-basis.txt in the test resources:
+// per rule and file it holds the number of violations known today. More than that is a new violation and
+// turns the test red. Fewer is allowed, the baseline list may then be reduced.
+// Line format of the baseline list: rule, file relative to app/tryfolio, count, each separated by one space.
 internal object DauerregelnHilfe {
 
     class Literal(val datei: String, val zeile: Int, val text: String, val codeZeile: String)
@@ -28,7 +28,7 @@ internal object DauerregelnHilfe {
     fun projektWurzel(): File =
         listOf("..", ".").map { File(it) }.first { File(it, "app/src/main").isDirectory || File(it, "src/main").isDirectory }
 
-    // ---------------------------------------------------------------- Zerlegung des Quelltextes
+    // ---------------------------------------------------------------- Splitting the source code
 
     private fun zeilenNummern(q: String): IntArray {
         val nr = IntArray(q.length + 1)
@@ -41,8 +41,8 @@ internal object DauerregelnHilfe {
         return nr
     }
 
-    // q[i] ist das einleitende Anfuehrungszeichen eines normalen Literals. Rueckgabe: Index hinter dem schliessenden.
-    // Vorlagen mit ${...} werden als \u0000 in den Text uebernommen.
+    // q[i] is the opening quote of a normal literal. Returns: index after the closing one.
+    // Templates with ${...} are taken into the text as \u0000.
     private fun liesString(q: String, i: Int, sb: StringBuilder?): Int {
         var j = i + 1
         val n = q.length
@@ -59,7 +59,7 @@ internal object DauerregelnHilfe {
         return n
     }
 
-    // k steht hinter "${". Rueckgabe: Index hinter der passenden schliessenden Klammer.
+    // k stands after "${". Returns: index after the matching closing brace.
     private fun ueberspringeVorlage(q: String, k0: Int): Int {
         var k = k0
         var tiefe = 1
@@ -90,7 +90,7 @@ internal object DauerregelnHilfe {
     fun entschluessele(s: String): String =
         unicodeEscape.replace(s) { it.groupValues[1].toInt(16).toChar().toString() }
 
-    // Liefert die String-Literale (ohne Kommentare) und den Code mit geleerten Kommentaren und Literalen.
+    // Returns the string literals (without comments) and the code with comments and literals blanked.
     fun lex(q: String, datei: String): Lex {
         val code = q.toCharArray()
         fun leere(von: Int, bis: Int) {
@@ -131,10 +131,10 @@ internal object DauerregelnHilfe {
 
     private val zeigerZeile = Regex("""Regex\(|toRegex|Pattern\.compile|\.split\(""")
 
-    // Literale in Zeilen mit Muster-Aufrufen sind Suchmuster und keine Anzeigetexte.
+    // Literals in lines with pattern calls are search patterns and not display texts.
     fun istAnzeigetext(l: Literal): Boolean = !zeigerZeile.containsMatchIn(l.codeZeile)
 
-    // ---------------------------------------------------------------- Dateien
+    // ---------------------------------------------------------------- Files
 
     private val cache = HashMap<String, Quelle>()
 
@@ -153,7 +153,7 @@ internal object DauerregelnHilfe {
 
     private val textObjekt = Regex("""\bobject\s+\w*Texte\b""")
 
-    // i18n und jede Datei mit einem Texte-Objekt
+    // i18n and every file with a Texte object
     fun textDateien(): List<String> =
         alleDateien().filter { it.startsWith("i18n/") || textObjekt.containsMatchIn(File(quellen(), it).readText()) }
 
@@ -173,10 +173,10 @@ internal object DauerregelnHilfe {
         return d.flatMap { quelle(it).lex.literale }.filter { istAnzeigetext(it) }
     }
 
-    // Literale der Oberflaeche und der Texte, ohne doppelte Dateien
+    // Literals of the UI and the texts, without duplicate files
     fun anzeigeLiterale(): List<Literal> = (uiLiterale() + textLiterale()).distinctBy { it.datei + ":" + it.zeile + ":" + it.text }
 
-    // ---------------------------------------------------------------- Basisliste
+    // ---------------------------------------------------------------- Baseline list
 
     private val basisCache: Map<String, Map<String, Int>> by lazy {
         val strom = DauerregelnHilfe::class.java.classLoader!!.getResourceAsStream("dauerregeln-basis.txt")
@@ -194,7 +194,7 @@ internal object DauerregelnHilfe {
 
     fun basis(regel: String): Map<String, Int> = basisCache[regel] ?: emptyMap()
 
-    // funde: Datei und Zeile je Verstoss. Rot, sobald eine Datei mehr Verstoesse hat als die Basisliste kennt.
+    // funde: file and line per violation. Red as soon as a file has more violations than the baseline list knows.
     fun pruefe(regel: String, beschreibung: String, funde: List<Pair<String, Int>>) {
         val basis = basis(regel)
         val je = funde.groupBy({ it.first }, { it.second })
@@ -215,33 +215,33 @@ internal object DauerregelnHilfe {
     fun fundeIn(literale: List<Literal>, bedingung: (Literal) -> Boolean): List<Pair<String, Int>> =
         literale.filter(bedingung).map { it.datei to it.zeile }
 
-    // Treffer eines Musters im Code (Kommentare und Literale sind leer) einer Datei
+    // Matches of a pattern in the code (comments and literals are empty) of a file
     fun fundeImCode(dateien: List<String>, muster: Regex): List<Pair<String, Int>> =
         dateien.flatMap { d ->
             val q = quelle(d)
             muster.findAll(q.lex.code).map { d to q.lex.zeilenNr[it.range.first] }.toList()
         }
 
-    // ---------------------------------------------------------------- Erkennung der Zeichen und Wendungen
+    // ---------------------------------------------------------------- Detection of characters and phrases
 
-    // Emojis und Piktogramme (ohne die Info-Zeichen, die eigene Regel haben)
+    // Emojis and pictograms (without the info characters, which have their own rule)
     private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\u2300-\\u23FF\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F]")
     fun hatEmoji(s: String) = emoji.containsMatchIn(s)
 
     private val infoZeichen = Regex("[\\u2139\\u24D8\\x{1F6C8}]")
     fun hatInfoZeichen(s: String) = infoZeichen.containsMatchIn(s)
 
-    // Geviertstrich
+    // Em dash
     fun hatGeviertstrich(s: String) = s.contains('—')
 
-    // Halbgeviertstrich, ausser als einziges Zeichen (Platzhalter fuer einen fehlenden Wert)
+    // En dash, except as the only character (placeholder for a missing value)
     fun hatHalbgeviertstrich(s: String) = s.contains('–') && s.trim() != "–"
 
-    // Gedankenstrich aus Bindestrich: Leerzeichen, Strich, Leerzeichen zwischen Wortteilen
+    // Dash made of a hyphen: space, hyphen, space between word parts
     private val bindestrichGedanke = Regex("[\\p{L}\\d)\\u0000] - [\\p{L}\\d(\\u0000]")
     fun hatStrichAlsGedankenstrich(s: String) = bindestrichGedanke.containsMatchIn(s)
 
-    // Semikolon im Fliesstext (nicht in Zeichenreferenzen wie &amp;)
+    // Semicolon in body text (not in character references such as &amp;)
     private val zeichenReferenz = Regex("&#?\\w+;")
     private val semikolon = Regex(";(\\s|$)")
     fun hatSemikolon(s: String): Boolean {
@@ -265,7 +265,7 @@ internal object DauerregelnHilfe {
     val personalFinance = listOf("Haushaltsbuch", "Ausgabenkategorie", "Ausgabenverwaltung")
     fun hatPersonalFinance(s: String) = personalFinance.any { s.contains(it, ignoreCase = true) }
 
-    // Auslassungszeichen oder drei Punkte am Ende
+    // Ellipsis character or three dots at the end
     fun hatAuslassung(s: String) = s.contains('…') || s.trimEnd().endsWith("...")
     fun istLadetext(s: String) = s.trimEnd().endsWith(" …")
 }

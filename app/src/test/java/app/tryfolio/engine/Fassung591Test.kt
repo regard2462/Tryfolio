@@ -18,8 +18,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.91: Aktiensplits im Uebungsdepot, Sharpe ueber dem Zins, Insider-Gewicht nach Umfang, Waage im
-// Bull- und Bear-Case, Rohstoff-Zuordnung.
+// Version 5.91: stock splits in the paper portfolio, Sharpe over the interest rate, insider weight by size, scale in the
+// bull and bear case, commodity assignment.
 class Fassung591Test {
     private val tag = 86_400_000L
     private val vorher = 100 * tag
@@ -56,7 +56,7 @@ class Fassung591Test {
         val tx = a.transactions.last()
         assertEquals(TxType.SPLIT, tx.type)
         assertEquals("10:1", tx.subtitle)
-        // Ein zweiter Lauf aendert nichts
+        // A second run changes nothing
         assertSame(a, Splits.anwenden(a, "NVDA", "NVIDIA", split, "s2"))
     }
 
@@ -67,7 +67,7 @@ class Fassung591Test {
     }
 
     @Test fun splitMitZukaufDanachUndUebernahme() {
-        // 2 alte Stueck vor dem Split, 5 neue danach: nur die alten werden verzehnfacht
+        // 2 old units before the split, 5 new after: only the old ones are multiplied by ten
         val k = konto().let { it.copy(
             positions = listOf(Position("NVDA", "NVIDIA", "NVDA", 7.0, (2000.0 + 500.0) / 7, vorher)),
             transactions = it.transactions + Transaction("t2", 201 * tag, TxType.BUY, "NVIDIA", qty = 5.0, price = 100.0, symbol = "NVDA", key = "NVDA"),
@@ -75,21 +75,21 @@ class Fassung591Test {
         val p = Splits.anwenden(k, "NVDA", "NVIDIA", split, "s1").positions.single()
         assertEquals(25.0, p.qty, 1e-9)
         assertEquals(100.0, p.avgPrice, 1e-9)
-        // Uebernommen nach dem Split: der Broker hat ihn schon gebucht
+        // Taken over after the split: the broker has already booked it
         val imp = konto().copy(positions = listOf(Position("NVDA", "NVIDIA", "NVDA", 20.0, 100.0, vorher, importedAt = 250 * tag)))
         assertEquals(20.0, Splits.anwenden(imp, "NVDA", "NVIDIA", split, "s1").positions.single().qty, 1e-9)
     }
 
     @Test fun bestandVorDemSplitInHeutigenEinheiten() {
         val a = Splits.anwenden(konto(), "NVDA", "NVIDIA", split, "s1")
-        // Vor dem Kauf nichts, zwischen Kauf und Split 20 Stueck (Kurse sind rueckwirkend umgerechnet)
+        // Before the purchase nothing, between purchase and split 20 units (prices are converted retroactively)
         assertNull(Trading.holdingsAt(a, vorher - tag)["NVDA"])
         assertEquals(20.0, Trading.holdingsAt(a, 150 * tag)["NVDA"]!!.qty, 1e-9)
         assertEquals(20.0, Trading.holdingsAt(a, 250 * tag)["NVDA"]!!.qty, 1e-9)
     }
 
     @Test fun sharpeZiehtZinsAb() {
-        // Ein Jahr mit stetigem Anstieg und kleiner Schwankung: ein Zins in Hoehe der mittleren Rendite drueckt Sharpe auf 0
+        // A year with a steady rise and small volatility: an interest rate equal to the mean return pushes Sharpe to 0
         val reihe = (0..365).map { i -> i * tag to 100.0 * Math.pow(1.10, i / 365.0) * (1 + if (i % 2 == 0) 0.001 else -0.001) }
         val k = Risiko.kennzahlen(reihe)!!
         val ohne = k.sharpe!!
@@ -105,11 +105,11 @@ class Fassung591Test {
         assertEquals(0.5, InsiderTrend.umfang(true, 0.01), 1e-9)
         assertEquals(1.5, InsiderTrend.umfang(false, 0.8), 1e-9)
         assertEquals(0.5, InsiderTrend.umfang(false, 0.05), 1e-9)
-        // Bestand danach 300, 100 verkauft: ein Viertel des Bestands davor
+        // Holding afterwards 300, 100 sold: a quarter of the holding before
         val g = SecInsider.Geschaeft("a", "X", "X Inc", p = "A", r = "S", kauf = false, d = "2026-10-01", n = 100.0, preis = 10.0, wert = 1000.0, nach = 300.0)
         assertEquals(0.25, g.anteil!!, 1e-9)
         assertEquals(400.0, g.vor!!, 1e-9)
-        // CEO verkauft 3 % seines Bestands, ein Director kauft seinen ersten Posten: die Waage kippt zum Kauf
+        // CEO sells 3 % of his holding, a director buys his first lot: the scale tips toward buying
         val t = InsiderTrend.auswerten(listOf(
             InsiderTrend.Geschaeft("ceo", InsiderTrend.Rolle.SPITZE, false, 1e6, "2026-10-01", anteil = 0.03),
             InsiderTrend.Geschaeft("dir", InsiderTrend.Rolle.AUFSICHT, true, 1e5, "2026-10-02", anteil = 1.0),
@@ -127,7 +127,7 @@ class Fassung591Test {
         assertTrue(BullBear.Kennzahl.RENDITE_HOCH in k)
         assertTrue(BullBear.Kennzahl.DIVIDENDE_SOLIDE in k)
         val w = BullBear.waage(p)!!
-        // Dafuer: Marge 1 + Rendite 1 + Hoch 1 + Dividende 1 = 4, dagegen: Ermittlung 2
+        // For: margin 1 + return 1 + high 1 + dividend 1 = 4, against: investigation 2
         assertEquals(4.0, w.dafuer, 1e-9)
         assertEquals(2.0, w.dagegen, 1e-9)
         assertEquals(BullBear.Stufe.EHER_DAFUER, w.stufe)
@@ -142,7 +142,7 @@ class Fassung591Test {
         assertEquals("KORB", Rohstoffe.schluessel("sxrs.de"))
         assertNull(Rohstoffe.schluessel("AAPL"))
         assertTrue(Rohstoffe.istTermin("CL=F"))
-        // Fuer jeden Schluessel gibt es Texte in beiden Sprachen
+        // There are texts in both languages for every key
         val schluessel = listOf("GC=F", "SI=F", "PL=F", "PA=F", "CL=F", "NG=F", "HG=F", "ZW=F", "ZC=F", "KC=F", "CC=F", "SB=F", "SXRS.DE", "IS0E.DE")
             .map { Rohstoffe.schluessel(it)!! }
         for (k in schluessel) {
@@ -152,7 +152,7 @@ class Fassung591Test {
     }
 
     @Test fun etfDurchschau() {
-        // 60 % World-ETF mit 5 % NVIDIA, 30 % S&P-ETF mit 7 % NVIDIA, 10 % NVIDIA direkt
+        // 60 % World ETF with 5 % NVIDIA, 30 % S&P ETF with 7 % NVIDIA, 10 % NVIDIA directly
         val world = Durchschau.Bestand(listOf(Durchschau.Position("NVDA", "NVIDIA Corp", 0.05), Durchschau.Position("SAP", "SAP SE", 0.01)), emptyList(), 1.0, 0.0, 0.0)
         val sp = Durchschau.Bestand(listOf(Durchschau.Position("NVDA", "NVIDIA Corp", 0.07)), emptyList(), 1.0, 0.0, 0.0)
         val w = Durchschau.wirkung(mapOf("EUNL.DE" to 0.6, "SXR8.DE" to 0.3, "NVDA" to 0.1), mapOf("EUNL.DE" to world, "SXR8.DE" to sp))

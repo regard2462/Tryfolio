@@ -13,10 +13,10 @@ import org.junit.Test
 import kotlin.math.sin
 
 /*
- * Mini-Verlauf "Aus 1.000 € wären …" in den Trends (VerlaufFrei, Schwelle 1.000): Die Zahl der Schwelle steht nie auf der Linie,
- * auch der letzte Wert nicht. Erfundene Verlaeufe, bei denen die Linie dort liegt, wo die Zahl sonst sass: flach am Start,
- * Ausreisser nach oben und unten am Start, Ende am oberen Rand, Pendeln um die Schwelle, wenige Punkte (Balken).
- * Schrift 1,0 und 2,0, hell und dunkel, Deutsch und Englisch.
+ * Mini history "Aus 1.000 € wären …" (1,000 € would have become ...) in the trends (VerlaufFrei, threshold 1,000): the threshold number never
+ * sits on the line, nor does the last value. Made-up histories in which the line lies where the number otherwise sat: flat at the start,
+ * outliers up and down at the start, end at the top edge, oscillating around the threshold, few points (bars).
+ * Font scale 1.0 and 2.0, light and dark, German and English.
  */
 class Trend1000BildTest : BildTestBasis() {
     private fun reihe(n: Int, f: (Int) -> Double): List<Pair<Long, Double>> =
@@ -58,7 +58,7 @@ class Trend1000BildTest : BildTestBasis() {
         aufnehmen("Trend1000", Varianten.barrierefrei) { Karte() }
     }
 
-    // Anzeigewaehrung US-Dollar und Yen: runder Startbetrag (1.000 $ beziehungsweise 100.000 Yen)
+    // Display currency US dollar and yen: round starting amount (1,000 $ or 100,000 yen respectively)
     @Test
     fun trend1000Dollar() {
         Fmt.basis = "USD"; Fmt.usdJeEuro = 1.0875; Fmt.basisJeEuro = 1.0875

@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.84] Parqet, Portfolio Performance und die Finanzfluss/extraETF-Vorlage. Alle Zeilen sind erfunden.
+// [0.84] Parqet, Portfolio Performance and the Finanzfluss/extraETF template. All rows are made up.
 class Import084CsvFormateTest {
 
     private val jetzt = 1_900_000_000_000L
@@ -23,7 +23,7 @@ class Import084CsvFormateTest {
 
     private fun pos(e: TradeRepublicImport.Ergebnis, symbol: String) = e.konto.positions.single { it.key == symbol }
 
-    // ------------------------------------------------------------ Vorlage
+    // ------------------------------------------------------------ Template
 
     @Test(timeout = 20_000)
     fun vorlage() {
@@ -40,7 +40,7 @@ class Import084CsvFormateTest {
         val (e, b) = konto(Format.VORLAGE, text)
         val k = e.konto
         assertEquals(2, b.ungelesen)
-        // Die Datei hat nur Orders: die Einzahlung in Hoehe des tiefsten Guthabens kommt errechnet dazu
+        // The file has only orders: the deposit in the amount of the lowest balance is added as a computed one
         assertEquals(501.0, k.deposited, 1e-9)
         // 501 - 501 + (5 - 1,32) + (240 - 1 - 5)
         assertEquals(237.68, k.cash, 1e-6)
@@ -52,14 +52,14 @@ class Import084CsvFormateTest {
 
     @Test(timeout = 20_000)
     fun vorlageExtraEtfSpaltenEinbuchungUndFremdwaehrung() {
-        // Spalten der extraETF-Importvorlage: ohne Typ und Waehrung, andere Reihenfolge, ohne Zeilenumbruch am Ende
+        // Columns of the extraETF import template: without type and currency, different order, without line break at the end
         val text = "Datum;Name;ISIN;Transaktion;Preis;Anzahl;Gebühren;Steuern;Wechselkurs\n" +
             "01.02.2025;Beispiel ETF;IE0000000003;Einbuchung;20,00;5;;;1,00\n" +
             "03.02.2025;Beispiel Inc;US0000000002;Kauf;100,00;1;0;0;"
         assertEquals(Format.VORLAGE, BrokerExport.erkennen(text))
         val (e, b) = konto(Format.VORLAGE, text)
         assertEquals(0, b.ungelesen)
-        // Einbuchung mit Einstandskurs, ohne Geldbewegung
+        // Transfer in with cost price, without cash movement
         assertEquals(5.0, pos(e, "ETF.DE").qty, 1e-9)
         assertEquals(20.0, pos(e, "ETF.DE").avgPrice, 1e-9)
         assertEquals(100.0, e.konto.deposited, 1e-9)
@@ -91,7 +91,7 @@ class Import084CsvFormateTest {
         assertEquals(Format.PORTFOLIO_PERFORMANCE, BrokerExport.erkennen(text))
         val (e, b) = konto(Format.PORTFOLIO_PERFORMANCE, text)
         val k = e.konto
-        // Nur die unbekannte Art wird gemeldet, die Geldseite des Kaufs nicht
+        // Only the unknown type is reported, the cash side of the purchase is not
         assertEquals(1, b.ungelesen)
         assertEquals(1000.0, k.deposited, 1e-9)
         assertEquals(100.0, k.withdrawn, 1e-9)
@@ -160,7 +160,7 @@ class Import084CsvFormateTest {
         assertEquals(1000.0, e.konto.cash, 1e-9)
     }
 
-    // ------------------------------------------------------------ Abgrenzung und Robustheit
+    // ------------------------------------------------------------ delimitation and robustness
 
     @Test(timeout = 20_000)
     fun bestehendeFormateBleibenErkannt() {
@@ -183,7 +183,7 @@ class Import084CsvFormateTest {
             assertTrue(BrokerExport.lesen(format, "$kopf\n").isEmpty())
             assertTrue(BrokerExport.lesen(format, "").isEmpty())
             assertTrue(BrokerExport.lesen(format, "kein csv \u0000 \"offen;;;").isEmpty())
-            // Zu kurze, leere und fremde Zeilen, abgeschnittene Anfuehrungszeichen, Textzahlen
+            // Too short, empty and foreign rows, truncated quotation marks, text numbers
             val muell = "$kopf\n;;;\nx\n\"abc\n1;2\nNaN;Infinity;-;;;;;;;;;;;;\n31.12.2025;;;;;;\n"
             val (z, b) = BrokerExport.lesenMitBericht(format, muell)
             assertTrue(z.all { it.zeit > 0 })

@@ -34,17 +34,17 @@ class Features14Test {
     private fun at(date: String, hour: Int = 12, minute: Int = 0): Long =
         LocalDate.parse(date).atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 
-    // Mittwoch, 4. Maerz 2026, 12:00, Boerse offen
+    // Wednesday, 4 March 2026, 12:00, exchange open
     private val now = at("2026-03-04")
 
-    // US-Wert: 200 USD = 170 EUR, also fx 0,85 EUR je USD.
+    // US security: 200 USD = 170 EUR, so fx 0.85 EUR per USD.
     private fun usQuote(usd: Double, at: Long = now, prevUsd: Double = usd) =
         Quote("NVDA", "NVIDIA", price = usd * 0.85, prevClose = prevUsd * 0.85, nativeCurrency = "USD", nativePrice = usd, updatedAt = at, marketState = "REGULAR")
 
     private fun eurQuote(price: Double, at: Long = now) =
         Quote("SAP.DE", "SAP", price = price, prevClose = price, nativeCurrency = "EUR", nativePrice = price, updatedAt = at, marketState = "REGULAR")
 
-    // Derivate in Handelswaehrung
+    // Derivatives in trading currency
 
     @Test fun knockoutStrikeIsInNativeCurrencyAndPricedInEuro() {
         val d = Derivatives.knockout("NVDA", "NVIDIA", spot = 200.0, ccy = "USD", long = true, leverage = 10.0, now = now)
@@ -53,7 +53,7 @@ class Features14Test {
         assertTrue(d.barrier > d.strike)
         val q = usQuote(200.0)
         val price = Pricing.price(d, q.price, now, q.fx)
-        // innerer Wert 20 USD = 17 EUR, geteilt durch Bezugsverhaeltnis
+        // intrinsic value 20 USD = 17 EUR, divided by ratio
         assertEquals(17.0 / d.ratio, price, 0.05 / d.ratio + 0.2)
         val lev = Pricing.leverage(d, q.price, now, q.fx)
         assertEquals(10.0, lev, 0.6)
@@ -65,7 +65,7 @@ class Features14Test {
         assertTrue(a.id != b.id)
         assertEquals(37.5, a.nominalLeverage, 1e-9)
         assertEquals(1.0, Derivatives.knockout("SAP.DE", "SAP", 100.0, "EUR", true, 0.2, now).nominalLeverage, 1e-9)
-        // Eigene Hebel duerfen ueber die Liste (200) hinausgehen, bis 1000; die Schwelle bleibt vor dem Kurs
+        // Own leverage may go beyond the list (200), up to 1000; the threshold stays short of the price
         val big = Derivatives.knockout("SAP.DE", "SAP", 100.0, "EUR", true, 999.0, now)
         assertEquals(999.0, big.nominalLeverage, 1e-9)
         assertTrue(big.strike < big.barrier && big.barrier < 100.0)
@@ -87,7 +87,7 @@ class Features14Test {
         val calls = Derivatives.warrants("NVDA", "NVIDIA", 200.0, "USD", 0.4, call = true, now = now)
         val puts = Derivatives.warrants("NVDA", "NVIDIA", 200.0, "USD", 0.4, call = false, now = now)
         assertTrue(calls.size > 500)
-        // Einziger Emittent ist das Haus; die Kennungen sind kuenstlich (ZZTRY)
+        // The only issuer is the house; the IDs are artificial (ZZTRY)
         assertTrue(calls.all { it.kind == DerivativeKind.CALL && it.ccy == "USD" && it.expiry > now && it.issuer == Derivatives.HOUSE })
         assertTrue(calls.all { Derivatives.isinFor(it).startsWith("ZZTRY") && Derivatives.isinFor(it).length == 12 })
         assertTrue(calls.map { it.expiry }.distinct().size >= 20)
@@ -97,12 +97,12 @@ class Features14Test {
         assertTrue(deltas.any { it < 0.1 } && deltas.any { it > 0.9 })
         val putDeltas = puts.map { Pricing.greeks(it, q.price, now, q.fx)!!.delta }
         assertTrue(putDeltas.all { it in -1.0..0.0 })
-        // Strikes sind glatte Betraege in Handelswaehrung, von etwa der Haelfte bis zum Zweieinhalbfachen
+        // Strikes are round amounts in trading currency, from about half to two and a half times
         assertTrue(calls.all { it.strike >= 100.0 && it.strike <= 505.0 })
         assertTrue(calls.all { abs(it.strike / 5.0 - Math.round(it.strike / 5.0)) < 1e-6 })
-        // Kennungen eindeutig
+        // IDs unique
         assertEquals(calls.size, calls.map { it.id }.distinct().size)
-        // Bezugsverhaeltnis 10 Scheine je Aktie: ein Schein am Geld kostet einen Bruchteil des Kurses
+        // Ratio 10 warrants per share: an at-the-money warrant costs a fraction of the price
         val atm = calls.filter { it.strike == 200.0 }.maxBy { it.expiry }
         assertEquals(10.0, atm.ratio, 1e-9)
         val atmPrice = Pricing.price(atm, q.price, now, q.fx)
@@ -115,23 +115,23 @@ class Features14Test {
         assertEquals("Call $250.00", Derivatives.label(d, java.util.Locale.UK))
     }
 
-    // Knock-out: sichtbar, dann abgerechnet
+    // Knock-out: visible, then settled
 
     @Test fun knockoutStaysVisibleWithResidualAndSettlesAfterTwoDays() {
         val d = Derivatives.knockout("SAP.DE", "SAP", 100.0, "EUR", true, 10.0, now)
         val pos = Position(d.id, "Long", "SAP.DE", 100.0, 1.0, now - 86_400_000L, d)
         val acc = Account(cash = 10.0, positions = listOf(pos), tax = TaxState(year = 2026))
-        // Kurs faellt unter die Schwelle
+        // Price falls below the threshold
         val hit = Trading.maintain(acc, mapOf("SAP.DE" to eurQuote(d.barrier - 1.0)), now)
         val koPos = hit.positions.single()
         assertTrue(koPos.isKnockedOut)
         assertEquals(now, koPos.derivative!!.knockedOutAt)
         assertTrue(hit.transactions.isEmpty())
-        // Bewertung mit Restwert; Verlust fast vollstaendig
+        // Valuation with residual value; loss almost complete
         val v = Trading.value(hit, mapOf("SAP.DE" to eurQuote(d.barrier - 1.0)), now)
         assertEquals(Pricing.KO_RESIDUAL * 100.0, v.positions.single().value, 1e-9)
         assertTrue(v.positions.single().profitPct < -99.0)
-        // Nach einem Tag noch da, nach zwei Tagen abgerechnet
+        // After one day still there, after two days settled
         val later1 = Trading.maintain(hit, mapOf("SAP.DE" to eurQuote(50.0, now + 86_400_000L)), now + 86_400_000L)
         assertEquals(1, later1.positions.size)
         val later2 = Trading.maintain(hit, mapOf("SAP.DE" to eurQuote(50.0, now + Trading.KO_SETTLE_MS)), now + Trading.KO_SETTLE_MS)
@@ -142,7 +142,7 @@ class Features14Test {
         assertEquals(0.1, tx.amount, 1e-9)                       // 100 x 0,001
         assertEquals(0.1 - 100.0, tx.realized, 1e-9)
         assertEquals(10.1, later2.cash, 1e-9)
-        assertEquals(99.9, later2.tax.lossPotGeneral, 1e-9)      // Verlust im Topf Sonstige
+        assertEquals(99.9, later2.tax.lossPotGeneral, 1e-9)      // Loss in the pot Other
     }
 
     @Test fun knockedOutProductCannotBeBoughtOrSold() {
@@ -152,23 +152,23 @@ class Features14Test {
         assertEquals(Err.NOT_TRADABLE, Trading.sell(acc, d.id, 1.0, 1.0, now).error)
     }
 
-    // Trailing Stop
+    // Trailing stop
 
     @Test fun trailingStopFollowsHighAndTriggersOnPullback() {
         val base = Order("t", "SAP.DE", "SAP", "SAP.DE", Side.SELL, OrderType.TRAILING_STOP, 5.0, createdAt = now, trailPct = 10.0)
         val order = Trading.trailingStop(base, 100.0)
         assertEquals(90.0, order.limitPrice, 1e-9)
         var acc = Trading.placeOrder(Account(cash = 0.0, positions = listOf(Position("SAP.DE", "SAP", "SAP.DE", 5.0, 80.0, now - 1))), order)
-        // Kurs steigt: Stop zieht nach
+        // Price rises: stop follows
         acc = Trading.runOrders(acc, mapOf("SAP.DE" to eurQuote(120.0)), now, respectHours = false)
         assertEquals(OrderStatus.OPEN, acc.orders.single().status)
         assertEquals(108.0, acc.orders.single().limitPrice, 1e-9)
         assertEquals(120.0, acc.orders.single().trailRef, 1e-9)
-        // Kurs faellt leicht: Stop bleibt
+        // Price falls slightly: stop stays
         acc = Trading.runOrders(acc, mapOf("SAP.DE" to eurQuote(112.0)), now, respectHours = false)
         assertEquals(108.0, acc.orders.single().limitPrice, 1e-9)
         assertEquals(OrderStatus.OPEN, acc.orders.single().status)
-        // Kurs unterschreitet den Stop: Verkauf
+        // Price goes below the stop: sale
         acc = Trading.runOrders(acc, mapOf("SAP.DE" to eurQuote(107.0)), now, respectHours = false)
         assertEquals(OrderStatus.FILLED, acc.orders.single().status)
         assertTrue(acc.positions.isEmpty())
@@ -182,7 +182,7 @@ class Features14Test {
         assertEquals(null, Trading.orderError(o.copy(trailPct = 5.0)))
     }
 
-    // Bestand in der Vergangenheit
+    // Holdings in the past
 
     @Test fun holdingsAreReconstructedBackwardsFromTransactions() {
         val t1 = at("2026-01-10"); val t2 = at("2026-02-10"); val t3 = at("2026-03-01")
@@ -204,23 +204,23 @@ class Features14Test {
         assertEquals(t1, Trading.firstPurchase(acc))
     }
 
-    // Watchlist seit Hinzufuegen
+    // Watchlist since adding
 
     @Test fun watchlistRemembersPriceWhenAdded() {
         var acc = Trading.watch(Account(), "SAP.DE", 100.0, now)
         assertEquals(100.0, acc.watchMeta["SAP.DE"]!!.price, 1e-9)
-        acc = Trading.watch(acc, "SAP.DE", 200.0, now + 1)         // bereits drin: unveraendert
+        acc = Trading.watch(acc, "SAP.DE", 200.0, now + 1)         // already in: unchanged
         assertEquals(100.0, acc.watchMeta["SAP.DE"]!!.price, 1e-9)
         acc = Trading.unwatch(acc, "SAP.DE")
-        // Der Eintrag bleibt beim Entfernen erhalten (erstes Hinzufuegen fuer die Watchlist-Kennzahl)
+        // The entry is kept on removal (first adding for the watchlist metric)
         assertTrue(acc.watchlist.isEmpty() && acc.watchMeta.containsKey("SAP.DE"))
-        // Alte Eintraege ohne Bezugspunkt bekommen ihn beim ersten Kurs
+        // Old entries without reference point get it at the first price
         val legacy = Account(ersteListe = listOf("SAP.DE"))
         val filled = Trading.backfillWatchMeta(legacy, mapOf("SAP.DE" to eurQuote(123.0)), now)
         assertEquals(123.0, filled.watchMeta["SAP.DE"]!!.price, 1e-9)
     }
 
-    // Buchungen tragen Kennungen
+    // Bookings carry IDs
 
     @Test fun transactionsCarryTagsInsteadOfTexts() {
         val acc = Trading.fresh(now, 1000.0)
@@ -234,7 +234,7 @@ class Features14Test {
         assertEquals("WITHDRAWAL", wd.tag)
     }
 
-    // Statistik
+    // Statistics
 
     @Test fun statisticsTreeGroupsIncomeExpensesInvestments() {
         val m = at("2026-03-02")
@@ -251,8 +251,8 @@ class Features14Test {
         val income = root.children.first { it.id == "INCOME" }
         val expenses = root.children.first { it.id == "EXPENSES" }
         val invest = root.children.first { it.id == "INVESTMENTS" }
-        assertEquals(1000.0 + 310.0 + 10.0, income.amount, 1e-9)          // Einzahlung + Verkauf brutto + Dividende brutto
-        assertEquals(1.0 + 13.0, expenses.amount, 1e-9)                   // Gebuehr + Steuern
+        assertEquals(1000.0 + 310.0 + 10.0, income.amount, 1e-9)          // Deposit + gross sale + gross dividend
+        assertEquals(1.0 + 13.0, expenses.amount, 1e-9)                   // Fee + taxes
         assertEquals(600.0, invest.amount, 1e-9)
         assertEquals(100.0, invest.children.first { it.id == "PLANS" }.amount, 1e-9)
         assertEquals("SAP.DE", income.children.first { it.id == "SALES" }.children.single().symbol)
@@ -270,25 +270,25 @@ class Features14Test {
             val d = Math.hypot(packed[i].x - packed[j].x, packed[i].y - packed[j].y)
             assertTrue("overlap $i $j", d >= packed[i].r + packed[j].r - 1e-6)
         }
-        assertEquals(1.0, packed.first().r, 1e-9)                         // groesste Blase hat Radius 1
+        assertEquals(1.0, packed.first().r, 1e-9)                         // largest bubble has radius 1
     }
 
-    // Sprache und Formate
+    // Language and formats
 
     @Test fun portfolioCurveIgnoresPurchasesAndSales() {
         fun c(t: Long, v: Double) = Candle(t, v, v, v, v)
-        // 1.000 investiert, auf 1.100 gestiegen, dann Verkauf von 600 dazwischen, Rest 500
+        // 1,000 invested, risen to 1,100, then a sale of 600 in between, remainder 500
         val raw = listOf(c(1, 1000.0), c(2, 1100.0), c(3, 500.0))
         val adjusted = Trading.flowNeutral(raw, listOf(3L to -600.0))
-        assertEquals(400.0, adjusted[0].close, 1e-9)   // netto investiert: 1.000 - 600
+        assertEquals(400.0, adjusted[0].close, 1e-9)   // net invested: 1,000 - 600
         assertEquals(500.0, adjusted[1].close, 1e-9)
-        assertEquals(500.0, adjusted[2].close, 1e-9)   // Ende bleibt der echte Wert
+        assertEquals(500.0, adjusted[2].close, 1e-9)   // End stays the real value
         assertEquals(100.0, adjusted.last().close - adjusted.first().close, 1e-9)
-        // Kauf innerhalb des Zeitraums: kein Sprung
+        // Purchase within the period: no jump
         val bought = Trading.flowNeutral(listOf(c(1, 1000.0), c(2, 2000.0), c(3, 2100.0)), listOf(2L to 1000.0))
         assertEquals(2000.0, bought[0].close, 1e-9)
         assertEquals(2100.0, bought[2].close, 1e-9)
-        // Ohne Zufluesse unveraendert; Anfang unter null -> unveraendert
+        // Without inflows unchanged; start below zero -> unchanged
         assertEquals(raw, Trading.flowNeutral(raw, emptyList()))
         assertEquals(raw, Trading.flowNeutral(raw, listOf(2L to -5000.0)))
     }
@@ -335,7 +335,7 @@ class Features14Test {
     }
 
     @Test fun marketHoursStatusIsStructured() {
-        val s = MarketHours.status(app.tryfolio.data.AssetType.STOCK, false, at("2026-03-07", 12, 0))   // Samstag
+        val s = MarketHours.status(app.tryfolio.data.AssetType.STOCK, false, at("2026-03-07", 12, 0))   // Saturday
         assertFalse(s.open)
         assertNotNull(s.window)
         assertEquals(java.time.DayOfWeek.MONDAY, s.nextOpenWeekday)

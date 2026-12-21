@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.engine.RegelGlocke
 
-// Texte zu Regel-Glocke, ATR-Abstand, Stopp mit Ziel und der Auswertung der eigenen Geschaefte, 0.78. Ein Schluessel je
-// Text, Platzhalter {0}, {1} ... fuer Werte.
+// Texts on the rule bell, ATR distance, stop with target and the evaluation of one's own trades, 0.78. One key per
+// text, placeholders {0}, {1} ... for values.
 internal object StrategieTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String>): String {
@@ -12,41 +12,41 @@ internal object StrategieTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Name einer Glocke auf eine Regel des Strategietests; null, wenn art keine solche Glocke ist.
+    // Name of a bell on a rule of the strategy test; null if art is no such bell.
     fun glocke(s: Strings, deutsch: Boolean, art: String): String? =
         RegelGlocke.teile(art)?.let { text(deutsch, "rg.art", listOf(s.slRegelKurz(it.art, it.a, it.b, it.n))) }
             ?: app.tryfolio.market.Volltextwecker.wort(art)?.let { Sec0712Texte.text(deutsch, "ft.art", it) }
 
-    // Text der Mitteilung und der Buchung zu einem Signal; art: die Art der Glocke aus der Buchung.
+    // Text of the notification and the booking for a signal; art: the type of the bell from the booking.
     fun signal(s: Strings, deutsch: Boolean, tag: String, art: String, kurs: String): String {
         val regel = RegelGlocke.teile(art)?.let { s.slRegelKurz(it.art, it.a, it.b, it.n) } ?: art
         return text(deutsch, if (tag == RegelGlocke.TAG_KAUF) "rg.kauf" else "rg.verkauf", listOf(regel, kurs))
     }
 
     private val DE = mapOf(
-        // Glocke auf eine Regel
+        // Bell on a rule
         "rg.setzen" to "Glocke auf diese Regel",
         "rg.gesetzt" to "Glocke gesetzt",
         "rg.art" to "Regel {0}",
         "rg.kauf" to "Kaufsignal: {0}  Kurs {1}",
         "rg.verkauf" to "Verkaufssignal: {0}  Kurs {1}",
-        // Abstand aus der ATR
+        // Distance from the ATR
         "atr.stopp" to "Stopp bei {0}× Tagesspanne",
         "atr.hinweis" to "ATR: mittlere Tagesspanne über 20 Tage, {0} unter dem Kurs",
         "atr.mal" to "{0}× Tagesspanne",
         "op.vorbereiten" to "Order vorbereiten",
         "op.stoppDanach" to "Stopp nach dem Kauf",
-        // Stopp mit Ziel
+        // Stop with target
         "zl.ziel" to "Ziel",
         "zl.eingeben" to "Zielpreis eingeben",
         "zl.falsch" to "Ziel nur über dem Kurs",
         "zl.mitZiel" to "Verknüpft mit Ziel {0}",
         "zl.mitStopp" to "Verknüpft mit Stopp {0}",
         "zl.grund" to "Verknüpfte Order ausgeführt",
-        // Auswertung der eigenen Geschäfte
+        // Evaluation of one's own trades
         "vk.hint" to "{0} von {1} mit Gewinn",
         "an.wechsel" to "von {0} auf {1}",
         "vk.faktor.info" to "Summe der Gewinne geteilt durch die Summe der Verluste. Über 1 überwiegen die Gewinne.",
@@ -74,7 +74,7 @@ internal object StrategieTexte {
         "ga.verkauf1" to "1 Verkauf",
         "ga.letzte" to "Letzte Verkäufe",
         "ga.gehalten" to "{0} gehalten  {1}",
-        // Handelsstile im Strategietest
+        // Trading styles in the strategy test
         "hs.zeile" to "Handelsstil",
         "hs.BUY_AND_HOLD" to "Kaufen und Halten",
         "hs.POSITION" to "Positionstrading",

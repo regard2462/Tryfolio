@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Regelreste: kein festes Datum im Begruendungstext des Ausblicks, einheitliche Pfeilhoehen in der Oberflaeche.
+// Leftover rules: no fixed date in the reasoning text of the outlook, uniform arrow heights in the UI.
 class Fassung109RegelresteTest {
 
     private val monatJahr = Regex("""(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|June|July|October|December) 20\d\d""")

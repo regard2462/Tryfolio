@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import org.junit.Assert.*
 import org.junit.Test
 
-// Suchverlauf: Speichern, Begrenzen und Rangfolge aus zuletzt und oft gesucht (0.68)
+// Search history: saving, limiting and ranking from recently and frequently searched (0.68)
 class Fassung068SuchverlaufTest {
     private val jetzt = 1_800_000_000_000L
     private val tag = 86_400_000L
@@ -47,7 +47,7 @@ class Fassung068SuchverlaufTest {
         assertEquals(3, hoch[0].anzahl)
         assertEquals(500L, hoch[0].zuletzt)
         assertEquals("Apple Inc.", hoch[0].name)
-        // Leerer neuer Name behaelt den alten Namen
+        // An empty new name keeps the old name
         val ohneNamen = Suchverlauf.merken(hoch, "AAPL", " ", 900)
         assertEquals(4, ohneNamen[0].anzahl)
         assertEquals(900L, ohneNamen[0].zuletzt)

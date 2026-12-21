@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte der Runde 17, Umsetzer X (Export: Kurzuebersicht, Bericht): Einstufung mit Pruefung, Waage mit Punkten, Luecken mit Grund, Zeit.
-// ExportTexte.text faellt auf diese Datei zurueck, wenn ein Schluessel dort fehlt. Ein Schluessel je Text, Platzhalter {0}; der Test vergleicht beide Sprachen.
+// Texts of round 17, implementer X (export: short overview, report): classification with check, scale with points, gaps with reason, time.
+// ExportTexte.text falls back to this file if a key is missing there. One key per text, placeholders {0}; the test compares both languages.
 internal object Runde17xTexte {
 
     fun roh(deutsch: Boolean, key: String): String? = (if (deutsch) DE else EN)[key]

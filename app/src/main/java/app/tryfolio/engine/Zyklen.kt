@@ -2,42 +2,42 @@ package app.tryfolio.engine
 
 import app.tryfolio.engine.Fruehindikator.Phase
 
-// Zyklen (0.88): je Zyklus eine feste, nachvollziehbare Regel, die aus einer Reihe Phasen schneidet. Aus denselben Phasen
-// kommen die laufende Phase, ihre Dauer, der Schnitt der bisherigen Phasen gleicher Art und die Einordnung. Reine Rechnung
-// auf Monatszahlen (Jahr mal 12 plus Monat minus 1, wie RezessionNyFed.monat), ohne Abruf.
+// Cycles (0.88): per cycle a fixed, traceable rule that cuts phases out of a series. From the same phases
+// come the current phase, its duration, the average of the previous phases of the same type and the assessment. Pure computation
+// on monthly figures (year times 12 plus month minus 1, like RezessionNyFed.monat), without fetching.
 //
-// Zwei Regeln schneiden Phasen:
-//  1. Wendepunkte (Zickzack): Ein Hoch gilt erst, wenn die Reihe danach um die Schwelle gefallen ist, ein Tief erst nach einem
-//     Anstieg um die Schwelle. Dazwischen steigt oder faellt die Reihe. Bei gleichen Werten zaehlt der letzte Monat. Die
-//     Schwelle steht je Zyklus fest (absolut in Punkten oder als Anteil).
-//  2. Marken: Die Phasen stehen schon fest (NBER-Datierung der US-Konjunktur, Phase des OECD-Fruehindikators).
-// Ein Wendepunkt wird erst bestaetigt, wenn die Reihe um die Schwelle abgewichen ist. Die laufende Phase beginnt am Monat des
-// letzten bestaetigten Wendepunkts.
+// Two rules cut phases:
+//  1. Turning points (zigzag): a high counts only once the series has afterwards fallen by the threshold, a low only after a
+//     rise by the threshold. In between the series rises or falls. With equal values the last month counts. The
+//     threshold is fixed per cycle (absolute in points or as a fraction).
+//  2. Marks: the phases are already fixed (NBER dating of the US business cycle, phase of the OECD leading indicator).
+// A turning point is confirmed only once the series has deviated by the threshold. The current phase starts in the month of
+// the last confirmed turning point.
 object Zyklen {
 
     enum class Einheit { MONATE, JAHRE }
 
-    // art: Schluessel der Phase. von: Monat, in dem sie begann. bis: Monat, in dem die naechste begann, null = laeuft.
-    // rand: Der Beginn liegt am Anfang der Reihe, die Phase kann schon laenger laufen (zaehlt nicht fuer den Schnitt).
+    // art: key of the phase. von: month in which it began. bis: month in which the next one began, null = ongoing.
+    // rand: the start is at the beginning of the series, the phase may have been running longer (does not count for the average).
     data class Lauf(val art: String, val von: Int, val bis: Int?, val rand: Boolean = false)
 
-    // Wendepunkt: Monat, Hoch oder Tief, Wert, am Rand der Reihe
+    // Turning point: month, high or low, value, at the edge of the series
     data class Marke(val monat: Int, val hoch: Boolean, val wert: Double, val rand: Boolean = false)
 
     fun monat(jahr: Int, monat: Int) = jahr * 12 + monat - 1
     fun jahr(m: Int) = m.floorDiv(12)
     fun monatImJahr(m: Int) = m.mod(12) + 1
 
-    // Monatszahl eines Tages seit 1970
+    // Month number of a day since 1970
     fun monatVonTag(tag: Long): Int = java.time.LocalDate.ofEpochDay(tag).let { monat(it.year, it.monthValue) }
 
-    // Reihe aus (Tag seit 1970, Wert) auf einen Wert je Monat (der letzte Wert des Monats), aelteste zuerst
+    // Series of (day since 1970, value) to one value per month (the last value of the month), oldest first
     fun monatlich(tage: List<Pair<Long, Double>>): List<Pair<Int, Double>> =
         tage.sortedBy { it.first }.map { monatVonTag(it.first) to it.second }.groupBy { it.first }.map { (m, l) -> m to l.last().second }.sortedBy { it.first }
 
-    // ------------------------------------------------------------ Wendepunkte
+    // ------------------------------------------------------------ Turning points
 
-    // relativ: Schwelle als Anteil (0,25 = 25 %), nur fuer Reihen ueber null; sonst Abstand in Einheiten der Reihe.
+    // relativ: threshold as a fraction (0.25 = 25 %), only for series above zero; otherwise distance in units of the series.
     fun wende(reihe: List<Pair<Int, Double>>, schwelle: Double, relativ: Boolean): List<Marke> {
         if (reihe.size < 2) return emptyList()
         fun steigt(tief: Double, v: Double) = if (relativ) tief > 0 && v >= tief * (1 + schwelle) - 1e-12 else v - tief >= schwelle - 1e-9
@@ -74,22 +74,22 @@ object Zyklen {
         return aus
     }
 
-    // Phasen zwischen den Wendepunkten: nach einem Tief steigt die Reihe, nach einem Hoch faellt sie. Vor dem ersten
-    // Wendepunkt gibt es keine Phase (der Beginn ist unbekannt). Die letzte Phase laeuft.
+    // Phases between the turning points: after a low the series rises, after a high it falls. Before the first
+    // turning point there is no phase (the start is unknown). The last phase is ongoing.
     fun laeufeAusWenden(w: List<Marke>, steigend: String, fallend: String): List<Lauf> =
         w.mapIndexed { i, m -> Lauf(if (m.hoch) fallend else steigend, m.monat, w.getOrNull(i + 1)?.monat, m.rand) }
 
-    // Phasen eines Zyklus aus dem Zickzack einer Reihe
+    // Phases of a cycle from the zigzag of a series
     fun laeufeZickzack(reihe: List<Pair<Int, Double>>, schwelle: Double, relativ: Boolean, steigend: String, fallend: String): List<Lauf> =
         laeufeAusWenden(wende(reihe, schwelle, relativ), steigend, fallend)
 
-    // Phasen aus Marken, die schon feststehen: Folge (Monat, Art), jede Art gilt ab ihrem Monat bis zur naechsten
+    // Phases from marks that are already fixed: sequence (month, type), each type applies from its month until the next
     fun laeufeAusMarken(marken: List<Pair<Int, String>>, ersterRand: Boolean = false): List<Lauf> =
         marken.mapIndexed { i, (m, art) -> Lauf(art, m, marken.getOrNull(i + 1)?.first, rand = ersterRand && i == 0) }
 
-    // US-Konjunktur nach dem NBER: Rezessionen als (Jahr, Monat des Hochs, Jahr, Monat des Tiefs); mit nur zwei Zahlen
-    // (Jahr, Monat des Hochs) ist die Rezession noch nicht beendet. Ab dem Tief nach dem Zweiten Weltkrieg: Expansion vom
-    // Tief zum naechsten Hoch, Rezession vom Hoch zum Tief. nach: erster Monat, der zaehlt.
+    // US business cycle after the NBER: recessions as (year, month of the peak, year, month of the trough); with only two numbers
+    // (year, month of the peak) the recession has not yet ended. From the trough after the Second World War: expansion from
+    // trough to the next peak, recession from peak to trough. nach: first month that counts.
     fun laeufeNber(rezessionen: List<IntArray>, nach: Int = monat(1945, 10)): List<Lauf> {
         val marken = rezessionen.sortedBy { it[0] * 12 + it[1] }.flatMap { r ->
             if (r.size >= 4) listOf(monat(r[0], r[1]) to REZESSION, monat(r[2], r[3]) to EXPANSION) else listOf(monat(r[0], r[1]) to REZESSION)
@@ -100,8 +100,8 @@ object Zyklen {
     const val EXPANSION = "expansion"
     const val REZESSION = "rezession"
 
-    // Phase des OECD-Fruehindikators je Monat (Regel von Fruehindikator.phase: ueber oder unter 100, Richtung gegen den
-    // Vormonat): jeder Wechsel der Phase beginnt einen Lauf. Der erste Lauf beginnt am Rand der Reihe.
+    // Phase of the OECD leading indicator per month (rule of Fruehindikator.phase: above or below 100, direction against the
+    // previous month): each change of phase starts a run. The first run starts at the edge of the series.
     fun laeufeCli(reihe: List<Pair<Int, Double>>): List<Lauf> {
         val aus = ArrayList<Lauf>()
         for (i in 1 until reihe.size) {
@@ -115,11 +115,11 @@ object Zyklen {
         return aus
     }
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
-    // dauer: Monate seit Beginn der laufenden Phase bis jetzt. dauern: Dauern der abgeschlossenen Phasen gleicher Art (ohne
-    // die am Rand der Reihe), n = ihre Zahl, von und bis: Jahr der ersten und letzten gezaehlten Phase. kuerzer: wie viele von
-    // ihnen kuerzer waren als die laufende, gleich: wie viele gleich lang.
+    // dauer: months since the start of the current phase until now. dauern: durations of the completed phases of the same type (without
+    // the one at the edge of the series), n = their number, von and bis: year of the first and last counted phase. kuerzer: how many of
+    // them were shorter than the current one, gleich: how many were equally long.
     data class Auswertung(
         val aktuell: Lauf, val dauer: Int, val dauern: List<Int>, val median: Double?, val mittel: Double?,
         val von: Int?, val bis: Int?, val kuerzer: Int, val gleich: Int,
@@ -133,7 +133,7 @@ object Zyklen {
         return if (s.size % 2 == 1) s[s.size / 2].toDouble() else (s[s.size / 2 - 1] + s[s.size / 2]) / 2.0
     }
 
-    // jetzt: Monat des letzten Werts der Reihe. null ohne laufende Phase.
+    // jetzt: month of the last value of the series. null without a current phase.
     fun auswerten(laeufe: List<Lauf>, jetzt: Int): Auswertung? {
         val aktuell = laeufe.lastOrNull()?.takeIf { it.bis == null } ?: return null
         val fertig = laeufe.filter { it.bis != null && !it.rand && it.art == aktuell.art }
@@ -146,44 +146,44 @@ object Zyklen {
         )
     }
 
-    // Anzeige: ganze Jahre bei Jahresreihen, sonst Monate
+    // Display: whole years for annual series, otherwise months
     fun inEinheit(monate: Double, einheit: Einheit): Double = if (einheit == Einheit.JAHRE) monate / 12.0 else monate
 
-    // Mindestzahl abgeschlossener Phasen fuer Schnitt und Einordnung
+    // Minimum number of completed phases for average and assessment
     const val MIN_N = 3
 
-    // ------------------------------------------------------------ Anzeichen
+    // ------------------------------------------------------------ Indications
 
-    // Ein Anzeichen: wert (null ohne Daten), ob die Regel auf einen Wechsel der laufenden Phase deutet (null: fuer diese Phase
-    // gibt es keine Regel oder keine Daten), Monat des Werts
+    // An indication: wert (null without data), whether the rule points to a change of the current phase (null: for this phase
+    // there is no rule or no data), month of the value
     data class Anzeichen(val id: String, val wert: Double?, val deutet: Boolean?, val monat: Int? = null)
 
-    // Wert einer Reihe m Monate vor dem letzten Monat (der letzte Wert bis dahin), null ohne
+    // Value of a series m months before the last month (the last value up to then), null without one
     fun wertVor(reihe: List<Pair<Int, Double>>, m: Int): Double? {
         val ziel = (reihe.lastOrNull()?.first ?: return null) - m
         return reihe.lastOrNull { it.first <= ziel }?.second
     }
 
-    // Aenderung in Punkten gegen m Monate davor
+    // Change in points against m months before
     fun aenderung(reihe: List<Pair<Int, Double>>, m: Int): Double? {
         val jetzt = reihe.lastOrNull()?.second ?: return null
         return wertVor(reihe, m)?.let { jetzt - it }
     }
 
-    // Aenderung in Prozent gegen m Monate davor (nur bei Werten ueber null)
+    // Change in percent against m months before (only for values above zero)
     fun aenderungProzent(reihe: List<Pair<Int, Double>>, m: Int): Double? {
         val jetzt = reihe.lastOrNull()?.second ?: return null
         val vor = wertVor(reihe, m) ?: return null
         return if (vor > 0 && jetzt > 0) (jetzt / vor - 1.0) * 100.0 else null
     }
 
-    // Jahresrate je Monat in Prozent (Wert gegen den Wert zwoelf Monate davor, nur bei Werten ueber null), aelteste zuerst
+    // Annual rate per month in percent (value against the value twelve months before, only for values above zero), oldest first
     fun jahresreihe(reihe: List<Pair<Int, Double>>): List<Pair<Int, Double>> {
         val m = reihe.associate { it.first to it.second }
         return reihe.mapNotNull { (k, v) -> m[k - 12]?.takeIf { it > 0 && v > 0 }?.let { k to (v / it - 1.0) * 100.0 } }
     }
 
-    // Jahresrate eines Index in Prozent am Monat k (Index gegen zwoelf Monate davor), null ohne beide Werte
+    // Annual rate of an index in percent in month k (index against twelve months before), null without both values
     fun jahresrate(reihe: List<Pair<Int, Double>>, k: Int): Double? {
         val m = reihe.associate { it.first to it.second }
         val jetzt = m[k] ?: return null
@@ -191,13 +191,13 @@ object Zyklen {
         return if (vor > 0) (jetzt / vor - 1.0) * 100.0 else null
     }
 
-    // ------------------------------------------------------------ Branchen und Aktien
+    // ------------------------------------------------------------ Industries and stocks
 
-    // Aktie aus dem Katalog: Symbol, Land, Branchenschluessel
+    // Stock from the catalog: symbol, country, industry key
     data class Wert(val symbol: String, val name: String, val land: String, val branche: String)
 
-    // Betroffene Werte: zuerst die eigenen (Depot und Beobachtungsliste) in den Branchen oder unter den Beispielen, dann
-    // bekannte Beispiele, die der Katalog kennt und die nicht schon eigene sind. land: nur Werte dieses Landes (alpha-2).
+    // Affected securities: first one's own (portfolio and watchlist) in the industries or among the examples, then
+    // well-known examples that the catalog knows and that are not already one's own. land: only securities of this country (alpha-2).
     class Betroffen(val eigene: List<Wert>, val beispiele: List<Wert>)
 
     fun betroffen(
@@ -216,6 +216,6 @@ object Zyklen {
         return Betroffen(eigene, frei)
     }
 
-    // Ein Phase des Fruehindikators als Schluessel
+    // A phase of the leading indicator as a key
     fun cliArt(p: Phase): String = p.name
 }

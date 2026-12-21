@@ -14,24 +14,24 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-// Zahlen und Daten in der Schreibweise der gewaehlten Sprache: Deutsch "1.234,56 €", "12,34 %",
-// "22.09.2026"; Englisch "€1,234.56", "12.34%", "22 Sep 2026".
-// Anzeigewaehrung: money, price, signedMoney und compactMoney zeigen die Betraege in der gewaehlten Waehrung
-// (basis, Vorgabe Euro); ein Tipp schaltet weiter auf US-Dollar und Euro (stufen), umgerechnet mit dem aktuellen
-// Kurs. Intern fuehrt die App das Geld in Euro. euro, priceEuro, signedEuro und compactEuro nehmen einen Euro-Betrag
-// (Buchung, Order, Steuer, Beleg) und zeigen ihn wie money, price, signedMoney und compactMoney in der Anzeigewaehrung.
-// Nur was fachlich an die Waehrung eines Landes gebunden ist (Freibetrag in Euro) nutzt euroFest, priceEuroFest,
-// signedEuroFest und compactEuroFest. Eingaben stehen in der Anzeigewaehrung (eingabeSymbol) und gehen ueber
-// ausEingabe zurueck in Euro.
+// Numbers and dates in the notation of the chosen language: German "1.234,56 €", "12,34 %",
+// "22.09.2026"; English "€1,234.56", "12.34%", "22 Sep 2026".
+// Display currency: money, price, signedMoney and compactMoney show the amounts in the chosen currency
+// (basis, default euro); a tap switches on to US dollar and euro (stufen), converted at the current
+// rate. Internally the app keeps money in euros. euro, priceEuro, signedEuro and compactEuro take a euro amount
+// (booking, order, tax, receipt) and show it like money, price, signedMoney and compactMoney in the display currency.
+// Only what is technically tied to a country's currency (tax-free allowance in euros) uses euroFest, priceEuroFest,
+// signedEuroFest and compactEuroFest. Inputs are in the display currency (eingabeSymbol) and go back
+// into euros via ausEingabe.
 object Fmt {
     private val loc: Locale get() = I18n.locale
     private val de: Boolean get() = loc.language == "de"
 
-    // Dezimaltrennzeichen fuer Eingabefelder.
+    // Decimal separator for input fields.
     val decimalSep: Char get() = if (de) ',' else '.'
     val groupSep: Char get() = if (de) '.' else ','
 
-    // Rundet die Zahl auf digits Stellen auf null (dann kein Vorzeichen: nicht „−0,00 €“).
+    // Rounds the number to digits places to zero (then no sign: not „−0,00 €“).
     private fun aufNull(v: Double, digits: Int): Boolean = v.isFinite() && Math.round(abs(v) * Math.pow(10.0, digits.toDouble())) == 0L
 
     private fun withSymbol(num: String, symbol: String, negative: Boolean): String {
@@ -39,31 +39,31 @@ object Fmt {
         return if (de) "$sign$num $symbol" else if (symbol.length == 1) "$sign$symbol$num" else "$sign$num $symbol"
     }
 
-    // Stufe der Anzeige in stufen: 0 = gewaehlte Waehrung.
+    // Level of the display in stufen: 0 = chosen currency.
     var stufe by mutableStateOf(0)
 
-    // US-Dollar je Euro; 0 = noch kein Kurs.
+    // US dollars per euro; 0 = no rate yet.
     var usdJeEuro by mutableStateOf(0.0)
 
-    // Gewaehlte Waehrung der Anzeige und ihr Kurs je Euro (0 = noch keiner; bis dahin Euro).
+    // Chosen currency of the display and its rate per euro (0 = none yet; until then euro).
     var basis by mutableStateOf("EUR")
     var basisJeEuro by mutableStateOf(0.0)
 
-    // Eigene Folge beim Antippen (Einstellung, seit 5.92); leer = gewaehlte Waehrung, US-Dollar, Euro, Originalwaehrung.
+    // Own sequence on tapping (setting, since 5.92); empty = chosen currency, US dollar, euro, original currency.
     var folge by mutableStateOf<List<String>>(emptyList())
 
-    // Kurse aller geladenen Waehrungen je Euro, fuer Stufen ausser Euro, Dollar und der gewaehlten Waehrung.
+    // Rates of all loaded currencies per euro, for levels other than euro, dollar and the chosen currency.
     var kurse by mutableStateOf<Map<String, Double>>(emptyMap())
 
-    // Reihenfolge beim Antippen ohne die Originalwaehrung, ohne Doppelte. Vorgabe: gewaehlte Waehrung, US-Dollar, Euro
-    // (in Euro bucht die App).
+    // Order on tapping without the original currency, without duplicates. Default: chosen currency, US dollar, euro
+    // (the app books in euros).
     val stufen: List<String> get() = Waehrungsfolge.stufen(folge, basis)
 
-    // Die Originalwaehrung (Heimatboerse, fremde Meldung) gehoert zur Folge und steht hinter so vielen Stufen.
+    // The original currency (home exchange, foreign filing) belongs to the sequence and comes after this many levels.
     val mitOriginal: Boolean get() = Waehrungsfolge.mitOriginal(folge, basis)
     val originalNach: Int get() = Waehrungsfolge.originalNach(folge, basis)
 
-    // Einheiten von waehrung je Euro; 0 = kein Kurs.
+    // Units of waehrung per euro; 0 = no rate.
     fun jeEuro(waehrung: String): Double = when (waehrung) {
         "EUR" -> 1.0
         "USD" -> usdJeEuro
@@ -71,17 +71,17 @@ object Fmt {
         else -> kurse[waehrung]?.takeIf { it.isFinite() && it > 0 } ?: 0.0
     }
 
-    // [0.90] Stand des Wechselkurs-Verlaufs fuer den Kaufwert (engine/KaufTagKurs): Anzeigen rechnen neu, sobald er geladen ist.
+    // [0.90] State of the exchange rate history for the purchase value (engine/KaufTagKurs): displays recompute as soon as it is loaded.
     var kaufkursStand by mutableStateOf(0)
 
-    // Waehrung, in der money und price gerade zeigen; fehlt ein Kurs, die naechste mit Kurs.
+    // Currency in which money and price currently show; if a rate is missing, the next one with a rate.
     val anzeigeWaehrung: String get() =
         stufen.getOrNull(stufe)?.takeIf { jeEuro(it) > 0 } ?: basis.takeIf { jeEuro(it) > 0 } ?: "EUR"
 
-    // Angezeigt wird gerade nicht die gewaehlte Waehrung.
+    // The currency currently displayed is not the chosen one.
     val altAktiv: Boolean get() = anzeigeWaehrung != (basis.takeIf { jeEuro(it) > 0 } ?: "EUR")
 
-    // Die naechste Stufe beim Antippen waere wieder die gewaehlte Waehrung.
+    // The next level on tapping would be the chosen currency again.
     val letzteStufe: Boolean get() = stufe >= stufen.size - 1
 
     val inUsd: Boolean get() = anzeigeWaehrung == "USD"
@@ -90,10 +90,10 @@ object Fmt {
 
     val symbol: String get() = Derivatives.currencySymbol(anzeigeWaehrung)
 
-    // Betrag in Euro in der Anzeigewaehrung.
+    // Amount in euros in the display currency.
     fun anzeige(v: Double): Double = v * anzeigeJeEuro
 
-    // Ein Betrag, der auf null rundet, bekommt kein Minus (aus -0,000000000001 wird kein -0,00).
+    // An amount that rounds to zero gets no minus (-0,000000000001 does not become -0,00).
     private fun negativ(v: Double, digits: Int): Boolean = v < 0 && Math.round(abs(v) * Math.pow(10.0, digits.toDouble())) != 0L
 
     fun money(v: Double, digits: Int = 2): String {
@@ -101,76 +101,76 @@ object Fmt {
         return withSymbol(String.format(loc, "%,.${digits}f", abs(a)), symbol, negativ(a, digits))
     }
 
-    // Betrag, der schon in der Waehrung mit dem Zeichen currency vorliegt (Heimatwaehrung eines Werts).
+    // Amount that already exists in the currency with the symbol currency (home currency of a security).
     fun moneyIn(v: Double, currency: String, digits: Int = 2): String =
         withSymbol(String.format(loc, "%,.${digits}f", abs(v)), currency, negativ(v, digits))
 
-    // Euro-Betrag (Buchung, Order, Steuer, Beleg) in der Anzeigewaehrung.
+    // Euro amount (booking, order, tax, receipt) in the display currency.
     fun euro(v: Double, digits: Int = 2): String = money(v, digits)
 
-    // [0.90] Gebuchter Euro-Betrag vom Tag ts in der Anzeigewaehrung mit dem Kurs dieses Tages (VerkaufTagKurs.faktorAm), nicht mit dem
-    // von heute. In Euro und ohne Verlauf wie euro.
+    // [0.90] Booked euro amount of day ts in the display currency at that day's rate (VerkaufTagKurs.faktorAm), not today's.
+    // In euros and without history like euro.
     fun euroAm(v: Double, ts: Long, digits: Int = 2): String = money(v * app.tryfolio.engine.VerkaufTagKurs.faktorAm(ts), digits)
 
     fun signedEuroAm(v: Double, ts: Long, digits: Int = 2): String = signedEuro(v * app.tryfolio.engine.VerkaufTagKurs.faktorAm(ts), digits)
 
-    // Kurs in Euro (Ausfuehrungskurs, Dividende je Aktie) vom Tag ts mit dem Kurs dieses Tages.
+    // Price in euros (execution price, dividend per share) of day ts at that day's rate.
     fun priceEuroAm(v: Double, ts: Long): String = price(v * app.tryfolio.engine.VerkaufTagKurs.faktorAm(ts))
 
-    // Immer in Euro, unabhaengig von der Anzeigewaehrung: nur fuer Betraege, die fachlich in Euro gelten (Freibetrag).
+    // Always in euros, independent of the display currency: only for amounts that technically apply in euros (tax-free allowance).
     fun euroFest(v: Double, digits: Int = 2): String =
         withSymbol(String.format(loc, "%,.${digits}f", abs(v)), "€", negativ(v, digits))
 
-    // Waehrungszeichen fuer Eingabefelder (Anzeigewaehrung).
+    // Currency symbol for input fields (display currency).
     val eingabeSymbol: String get() = symbol
 
-    // Eingetippte Zahl mit dem Zeichen der Anzeigewaehrung (festes Leerzeichen, das Zeichen steht nie allein in der Zeile).
+    // Typed number with the symbol of the display currency (non-breaking space, the symbol never stands alone on the line).
     fun eingabeText(zahl: String): String = withSymbol(zahl, symbol, false)
 
-    // Getippter Betrag in der Anzeigewaehrung als Euro-Betrag.
+    // Typed amount in the display currency as a euro amount.
     fun ausEingabe(v: Double): Double = Eingabegeld.inEuro(v, anzeigeJeEuro)
 
-    // Euro-Betrag als Zahl in der Anzeigewaehrung (fuer Vorbelegungen von Eingabefeldern).
+    // Euro amount as a number in the display currency (for prefilling input fields).
     fun zurEingabe(euro: Double): Double = Eingabegeld.inAnzeige(euro, anzeigeJeEuro)
 
-    // [0.90] Kaufpreis eines Kaufs mit Datum (Import): getippt in der Anzeigewaehrung, gebucht in Euro mit dem Kurs vom Kauftag,
-    // denselben, mit dem die Anzeige den Kaufwert zurueckrechnet (engine/KaufTagKurs). Ohne Verlauf der Kurs von heute.
-    // heute: Kurs je Euro, den die Anzeige des Werts verwendet (KaufTagKurs.nativKurs, sonst anzeigeJeEuro).
+    // [0.90] Purchase price of a dated purchase (import): typed in the display currency, booked in euros at the rate of the purchase day,
+    // the same one with which the display computes the purchase value back (engine/KaufTagKurs). Without history today's rate.
+    // heute: rate per euro that the security's display uses (KaufTagKurs.nativKurs, otherwise anzeigeJeEuro).
     fun kaufpreisAusEingabe(v: Double, kaufzeit: Long, heute: Double = anzeigeJeEuro): Double {
         kaufkursStand
         return app.tryfolio.engine.KaufTagKurs.eingabeInEuro(v, anzeigeWaehrung, heute, kaufzeit)
     }
 
-    // Schlusskurs (Euro) eines Kaufdatums als Zahl in der Anzeigewaehrung (Vorbelegung des Preisfelds), siehe KaufTagKurs.vorschlag.
+    // Closing price (euros) of a purchase date as a number in the display currency (prefill of the price field), see KaufTagKurs.vorschlag.
     fun kaufpreisZurEingabe(euro: Double, kaufzeit: Long, heute: Double = anzeigeJeEuro, nativ: Boolean = false): Double {
         kaufkursStand
         return app.tryfolio.engine.KaufTagKurs.vorschlag(euro, anzeigeWaehrung, heute, kaufzeit, nativ)
     }
 
-    // Rundbetrag einer Auswahl (Schnellwahl, Beispiel): dieselbe Zahl in der Anzeigewaehrung, ohne Umrechnung.
+    // Round amount of a selection (quick choice, example): the same number in the display currency, without conversion.
     fun rund(v: Double, digits: Int = 0): String = moneyIn(v, symbol, digits)
 
-    // Ohne Waehrungszeichen.
-    // Negative Zahlen tragen das echte Minuszeichen (U+2212) wie alle uebrigen Fmt-Funktionen, nicht den Bindestrich.
+    // Without currency symbol.
+    // Negative numbers carry the true minus sign (U+2212) like all other Fmt functions, not the hyphen.
     fun num(v: Double, digits: Int = 2): String {
         val null_ = aufNull(v, digits)
         return (if (!null_ && v < 0) "−" else "") + String.format(loc, "%,.${digits}f", if (null_) 0.0 else abs(v))
     }
 
-    // Kurse: kleine Kurse brauchen mehr Nachkommastellen. Ohne currency ist der Kurs in Euro und wird in der
-    // Anzeigewaehrung gezeigt; mit currency steht er bereits in dieser Waehrung (Heimatboerse, Kennzahlen).
+    // Prices: small prices need more decimals. Without currency the price is in euros and is shown in the
+    // display currency; with currency it is already in that currency (home exchange, metrics).
     fun price(v: Double, currency: String? = null): String =
         if (currency == null) priceIn(anzeige(v), symbol) else priceIn(v, currency)
 
-    // Kurs in Euro (Order, Alarm, Beleg) in der Anzeigewaehrung; mit einem anderen Zeichen als currency steht der Kurs
-    // schon in dieser Waehrung.
+    // Price in euros (order, alert, receipt) in the display currency; with a symbol other than currency the price is
+    // already in that currency.
     fun priceEuro(v: Double, currency: String = "€"): String = if (currency == "€") price(v) else priceIn(v, currency)
 
-    // Kurs immer in Euro.
+    // Price always in euros.
     fun priceEuroFest(v: Double, currency: String = "€"): String = priceIn(v, currency)
 
-    // Limit- oder Stoppreis einer Order in der Anzeigewaehrung: die Zahl, die beim Aufgeben getippt wurde, solange die Waehrung
-    // dieselbe ist und sie zum gespeicherten Preis passt (hoechstens 3 Prozent Abstand durch den Wechselkurs); sonst aus dem Euro-Preis.
+    // Limit or stop price of an order in the display currency: the number typed when placing it, as long as the currency
+    // is the same and it matches the stored price (at most 3 percent distance due to the exchange rate); otherwise from the euro price.
     fun limitInAnzeige(o: app.tryfolio.data.Order): Double {
         if (o.limitAnzeige > 0 && o.limitWaehrung == anzeigeWaehrung && o.limitPrice > 0) {
             val euro = ausEingabe(o.limitAnzeige)
@@ -193,8 +193,8 @@ object Fmt {
 
     private const val NBSP = " "
 
-    // Wechselkurs eines Waehrungspaars (Einheiten der Gegenwaehrung je Basis): kein Geldbetrag, daher ohne Waehrungszeichen
-    // der Anzeige und mit vier bis fuenf Stellen (ab 10 weniger), damit kleine Bewegungen sichtbar bleiben.
+    // Exchange rate of a currency pair (units of the counter currency per base): not a money amount, therefore without the display's currency
+    // symbol and with four to five places (fewer from 10), so that small movements remain visible.
     fun paarKurs(v: Double): String {
         if (!v.isFinite()) return "–"
         val digits = when {
@@ -206,29 +206,29 @@ object Fmt {
         return String.format(loc, "%,.${digits}f", abs(v))
     }
 
-    // Kurs eines Paars mit Einheit: „1 € = 1,1005 USD“
+    // Rate of a pair with unit: „1 € = 1,1005 USD“
     fun paarZeile(v: Double, gegen: String): String = "1" + NBSP + "€ = " + paarKurs(v) + NBSP + gegen
 
-    // Preis je Einheit in Euro (Buchung, Order, Marke) fuer das Wertpapier symbol: bei einem Devisenpaar der Wechselkurs
-    // (Kehrwert des Euro-Preises je Fremdwaehrung), sonst der Preis in der Anzeigewaehrung.
-    // ts > 0: der Preis einer Buchung vom Tag ts, mit dem Kurs dieses Tages (ein Wechselkurs-Paar bleibt wie es ist).
+    // Price per unit in euros (booking, order, mark) for the security symbol: for a currency pair the exchange rate
+    // (reciprocal of the euro price per foreign currency), otherwise the price in the display currency.
+    // ts > 0: the price of a booking of day ts, at that day's rate (an exchange rate pair stays as it is).
     fun kursJe(symbol: String, euroJeEinheit: Double, abgeleitet: Boolean = false, ts: Long = 0L): String =
         if (!abgeleitet && app.tryfolio.engine.Devisen.istPaar(symbol) && euroJeEinheit > 0.0) paarKurs(1.0 / euroJeEinheit)
         else if (ts > 0L) priceEuroAm(euroJeEinheit, ts) else priceEuro(euroJeEinheit)
 
-    // Kurs einer Quote fuer Listen und Zeilen: Waehrungspaare als Wechselkurs der Handelswaehrung, alles andere als Preis in der
-    // Anzeigewaehrung.
+    // Rate of a quote for lists and lines: currency pairs as exchange rate of the trading currency, everything else as price in the
+    // display currency.
     fun quotePreis(q: app.tryfolio.data.Quote): String =
         if (app.tryfolio.market.EzbKurse.paar(q.symbol) != null && q.nativePrice > 0) paarKurs(q.nativePrice)
-        // Ein Indexstand sind Punkte, kein Geldbetrag: ohne Waehrungszeichen und ohne Umrechnung (Runde 8b, 932)
+        // An index level is points, not a money amount: without currency symbol and without conversion (round 8b, 932)
         else if (q.symbol.startsWith("^") && q.nativePrice > 0) num(q.nativePrice, 2)
         else price(q.price)
 
-    // Preis mit fester Zahl an Nachkommastellen, etwa eine Optionspraemie mit zwei statt vier Stellen.
+    // Price with a fixed number of decimals, for example an option premium with two instead of four places.
     fun priceStellen(v: Double, currency: String, digits: Int): String =
         withSymbol(String.format(loc, "%,.${digits}f", abs(v)), currency, v < 0 && !aufNull(v, digits))
 
-    // Betraege, die auf null runden, ohne Vorzeichen (nicht +0,00 € oder −0,00 €)
+    // Amounts that round to zero without sign (not +0,00 € or −0,00 €)
     fun signedMoney(v: Double): String {
         val a = anzeige(v)
         return if (abs(a) < 0.005) money(0.0) else (if (a > 0) "+" else "") + money(v)
@@ -242,41 +242,41 @@ object Fmt {
     fun signedEuroFest(v: Double, digits: Int = 2): String =
         if (Math.round(abs(v) * Math.pow(10.0, digits.toDouble())) == 0L) euroFest(0.0, digits) else (if (v > 0) "+" else "") + euroFest(v, digits)
 
-    // Fertig formatierte Zahl mit Waehrungszeichen an der Stelle, die die Sprache vorsieht.
+    // Fully formatted number with currency symbol at the position the language prescribes.
     fun mitSymbol(text: String, symbol: String): String = withSymbol(text, symbol, false)
 
-    // Dollarbetrag (Meldungen aus den USA, Depots der Investoren, Prediction Markets) in der Anzeigewaehrung:
-    // Wert und Zeichen. Ohne Wechselkurs bleibt er in Dollar.
+    // Dollar amount (filings from the USA, investors' portfolios, prediction markets) in the display currency:
+    // value and symbol. Without an exchange rate it stays in dollars.
     fun ausDollar(v: Double): Pair<Double, String> {
         val usd = usdJeEuro
         if (anzeigeWaehrung == "USD" || usd <= 0) return v to "$"
         return v / usd * anzeigeJeEuro to symbol
     }
 
-    // Dollarbetrag in Kurzform in der Anzeigewaehrung: "18,60 Mio. €" / "$20.10 m".
+    // Dollar amount in short form in the display currency: "18,60 Mio. €" / "$20.10 m".
     fun dollarKompakt(v: Double): String {
         val (x, s) = ausDollar(v)
         return withSymbol(compact(abs(x)), s, x < 0)
     }
 
-    // Was auf null gerundet wird, bekommt kein Vorzeichen (kein „−0,0 %“)
+    // What rounds to zero gets no sign (no „−0,0 %“)
     fun signedPct(v: Double, digits: Int = 2): String {
         val null_ = Math.round(abs(v) * Math.pow(10.0, digits.toDouble())) == 0L
         return (if (null_) "" else if (v > 0) "+" else "−") + pct(abs(v), digits)
     }
 
-    // Beitrag in Prozentpunkten der Bezugsgroesse: "+0,19 Pkt.", "-0.10 pts" (Einheit statt Prozentzeichen, damit er
-    // nicht wie eine Kursaenderung aussieht).
+    // Contribution in percentage points of the reference: "+0,19 Pkt.", "-0.10 pts" (unit instead of percent sign, so that it
+    // does not look like a price change).
     fun signedPunkte(v: Double, digits: Int = 2): String {
         val null_ = Math.round(abs(v) * Math.pow(10.0, digits.toDouble())) == 0L
         val zahl = String.format(loc, "%,.${digits}f", abs(v))
         return (if (null_) "" else if (v > 0) "+" else "−") + S.indexPunkte(zahl)
     }
 
-    // Negative Werte mit echtem Minuszeichen wie num (Achsen der Zinskurven zeigten sonst einen Bindestrich).
+    // Negative values with true minus sign like num (axes of the yield curves otherwise showed a hyphen).
     fun pct(v: Double, digits: Int = 2): String = num(v, digits) + (if (de) " %" else "%")
 
-    // Vier Nachkommastellen, unter 1 drei geltende Ziffern (0,000278 BTC bleibt 0,000278).
+    // Four decimals, below 1 three significant digits (0,000278 BTC stays 0,000278).
     fun qty(v: Double): String =
         if (abs(v - Math.round(v)) < 1e-9) Math.round(v).toString()
         else {
@@ -292,7 +292,7 @@ object Fmt {
         else -> String.format(loc, "%,.0f", v)
     }
 
-    // Kompakter Geldbetrag fuer Blasen: "78,8 Tsd. €" / "€78.8k".
+    // Compact money amount for bubbles: "78,8 Tsd. €" / "€78.8k".
     fun compactMoney(v: Double): String = compactIn(anzeige(v), symbol)
 
     fun compactEuro(v: Double): String = compactMoney(v)
@@ -314,7 +314,7 @@ object Fmt {
     private fun fmt(pattern: String) = DateTimeFormatter.ofPattern(pattern, loc)
     private fun at(ts: Long) = java.time.Instant.ofEpochMilli(ts).atZone(java.time.ZoneId.systemDefault())
 
-    // Wert zur Meldung einer weiteren Alarmart (Alarmarten): Schnitt, Faktor, letzter Kauftag, Wert in Dollar.
+    // Value for the filing of a further alert kind (Alarmarten): average, factor, last purchase day, value in dollars.
     fun alertExtra(tag: String, extra: Double): String = when (tag) {
         "ALERT_SMA_UP", "ALERT_SMA_DOWN", "ALERT_HIGH52", "ALERT_LOW52" -> priceEuro(extra)
         "ALERT_8K" -> num(extra, 0)
@@ -326,7 +326,7 @@ object Fmt {
     fun date(ts: Long): String = fmt(if (de) "dd.MM.yyyy" else "d MMM yyyy").format(at(ts))
     fun time(ts: Long): String = fmt("HH:mm").format(at(ts))
     fun dateTime(ts: Long): String = fmt(if (de) "dd.MM.yyyy, HH:mm" else "d MMM yyyy, HH:mm").format(at(ts))
-    // [0.81] Datum mit Uhrzeit und Angabe der Zeitzone: bei Boersenhandel in Ortszeit der Boerse, sonst mit UTC-Versatz des Geraets
+    // [0.81] Date with time and indication of the time zone: for exchange trading in the exchange's local time, otherwise with the device's UTC offset
     fun zeitMitZone(ts: Long, boerse: Boolean): String {
         val z = if (boerse) app.tryfolio.engine.MarketHours.zone else java.time.ZoneId.systemDefault()
         val zeit = fmt(if (de) "dd.MM.yyyy, HH:mm" else "d MMM yyyy, HH:mm").format(java.time.Instant.ofEpochMilli(ts).atZone(z))
@@ -335,22 +335,22 @@ object Fmt {
         return "$zeit ($zusatz)"
     }
     fun dayMonth(ts: Long): String = fmt(if (de) "dd. MMM" else "d MMM").format(at(ts))
-    // Tag und Monat so kurz wie moeglich: "16.10." / "16 Oct".
+    // Day and month as short as possible: "16.10." / "16 Oct".
     fun dayMonthNum(ts: Long): String = fmt(if (de) "dd.MM." else "d MMM").format(at(ts))
-    // Wie dayMonthNum, mit Jahr, wenn der Tag nicht im laufenden Jahr liegt.
+    // Like dayMonthNum, with year if the day is not in the current year.
     fun dayMonthNumJahr(ts: Long, now: Long = System.currentTimeMillis()): String =
         if (at(ts).year == at(now).year) dayMonthNum(ts) else date(ts)
     fun dayOfMonth(ts: Long): String = fmt("dd").format(at(ts))
     fun monthShort(ts: Long): String = fmt("MMM").format(at(ts))
     fun monthYear(ym: YearMonth): String = ym.format(fmt("MMMM yyyy"))
     fun monthShortYear(ym: YearMonth): String = ym.format(fmt("MMM yy"))
-    // Monatschip: "Sept." im laufenden Jahr, sonst "Dez. 25".
+    // Month chip: "Sept." in the current year, otherwise "Dez. 25".
     fun monthChip(ym: YearMonth, now: YearMonth = YearMonth.now()): String =
         if (ym.year == now.year) ym.format(fmt("MMM")) else ym.format(fmt("MMM yy"))
     fun weekdayDateTime(ts: Long): String = fmt(if (de) "EEEE, dd.MM.yyyy HH:mm" else "EEEE, d MMM yyyy HH:mm").format(at(ts))
     fun shortDate(ts: Long): String = fmt(if (de) "dd. MMM yy" else "d MMM yy").format(at(ts))
 
-    // Fuer die Achse unter dem Chart.
+    // For the axis below the chart.
     fun axis(ts: Long, intraday: Boolean): String = if (intraday) time(ts) else dayMonth(ts)
 
     fun relative(ts: Long, now: Long = System.currentTimeMillis()): String {
@@ -364,17 +364,17 @@ object Fmt {
         }
     }
 
-    // "in 3 Tagen", "morgen", "heute" fuer Termine.
+    // "in 3 Tagen", "morgen", "heute" (in 3 days, tomorrow, today) for dates.
     fun untilDay(ts: Long, now: Long = System.currentTimeMillis()): String {
-        // Kalendertage in der Ortszeit (Millisekunden-Abstand / 24 h machte aus morgen 01:00 ein "heute")
+        // Calendar days in local time (millisecond difference / 24 h turned tomorrow 01:00 into "heute" (today))
         val zone = java.time.ZoneId.systemDefault()
         fun tag(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(zone).toLocalDate().toEpochDay()
         val days = tag(ts) - tag(now)
         return if (days < 0) date(ts) else untilDays(days)
     }
 
-    // Abstand in Kalendertagen als Text: bis 45 Tage genau in Tagen, danach auf den nächsten ganzen Monat gerundet
-    // (58 Tage sind „in 2 Monaten“, nie „in 1 Monat“).
+    // Distance in calendar days as text: up to 45 days exactly in days, after that rounded to the nearest whole month
+    // (58 days are „in 2 Monaten“ (in 2 months), never „in 1 Monat“).
     fun untilDays(days: Long): String = when {
         days <= 0L -> S.today.lowercase()
         days == 1L -> S.tomorrow.lowercase()
@@ -385,10 +385,10 @@ object Fmt {
     const val UNTIL_TAGE_MAX = 45L
 }
 
-// Betrag oder Zahl aus einem Eingabefeld lesen, in der Schreibweise der gewaehlten Sprache (dezimal: Dezimalzeichen):
-// Deutsch „1.000“ sind tausend, „1.000,50“ tausend und fuenfzig Cent, Englisch „1,000“ sind tausend. Das andere
-// Zeichen allein mit ein oder zwei Stellen dahinter zaehlt als Dezimalzeichen („1.5“, „2,50“), mit genau drei Stellen
-// als Tausendertrenner. Leere oder unlesbare Eingaben ergeben null.
+// Read an amount or number from an input field, in the notation of the chosen language (dezimal: decimal separator):
+// German „1.000“ is a thousand, „1.000,50“ a thousand and fifty cents, English „1,000“ is a thousand. The other
+// symbol alone with one or two places after it counts as decimal separator („1.5“, „2,50“), with exactly three places
+// as thousands separator. Empty or unreadable inputs yield null.
 fun betragLesen(text: String, dezimal: Char = Fmt.decimalSep): Double? {
     val s = text.filter { !it.isWhitespace() && it != '\u00A0' }
     if (s.isEmpty() || s.any { it !in '0'..'9' && it != ',' && it != '.' }) return null

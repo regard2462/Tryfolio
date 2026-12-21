@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kandidaten, Rangliste nach Boersenwert und Branchenanteile.
+// Candidates, ranking by market capitalization and sector shares.
 class LaenderFirmenTest {
     private val buendel = """{"stand":"2026-11-06","s":["PETR4.SA"],"l":{"IN":[["RELIANCE.NS","Reliance Industries","OEL_GAS",0],["SBIN.NS","State Bank of India","BANKEN",1]]}}"""
     private val privat = """{"stand":"2026-11-06","l":{"DE":[["Schwarz Gruppe","EINZELHANDEL",0],["Deutsche Bahn","VERKEHR",1]]}}"""
@@ -44,7 +44,7 @@ class LaenderFirmenTest {
         )
         val k = LaenderFirmen.kandidaten("IN", LaenderFirmen.buendel(buendel)["IN"]!!, katalog)
         assertEquals(listOf("INFY.NS", "RELIANCE.NS", "SBIN.NS"), k.map { it.symbol })
-        // Name und Branche des Katalogs haben Vorrang
+        // Name and sector of the catalogue take precedence
         assertEquals("Reliance", k[1].name)
     }
 
@@ -81,11 +81,11 @@ class LaenderFirmenTest {
     fun firmenOhneYahooKuerzelFuellenDenRestAuf() {
         val b = LaenderFirmen.buendel("""{"l":{"NG":[["","Dangote Cement","BAU",0,"Nigerian Exchange"],["","MTN Nigeria","TELEKOM",0,"Nigerian Exchange"]]}}""")["NG"]!!
         assertEquals("Nigerian Exchange", b[0].boerse)
-        // nur Firmen ohne Kuerzel: Reihenfolge des Buendels, ohne Werte
+        // only companies without ticker: order of the bundle, without values
         val r = LaenderFirmen.rangliste("NG", LaenderFirmen.kandidaten("NG", b, emptyList()), emptyMap())
         assertEquals(listOf("Dangote Cement", "MTN Nigeria"), r.map { it.kandidat.name })
         assertNull(r[0].boersenwert)
-        // gemischt: erst die mit Boersenwert, dann die ohne Kuerzel
+        // mixed: first those with market capitalization, then those without ticker
         val k = listOf(Kandidat("X", "Alpha", "BANKEN", false)) + b
         val g = LaenderFirmen.rangliste("NG", k, mapOf("X" to Kurs(5.0, null)), n = 2)
         assertEquals(listOf("Alpha", "Dangote Cement"), g.map { it.kandidat.name })
@@ -111,7 +111,7 @@ class LaenderFirmenTest {
     fun branchenAnteileErstAbFuenfFirmen() {
         val kurse = mapOf("A" to Kurs(50.0, null), "B" to Kurs(200.0, null), "C" to Kurs(100.0, null), "D" to Kurs(10.0, null), "E" to Kurs(40.0, null))
         val b = LaenderFirmen.branchen("XX", kand, kurse)!!
-        // Summe 400, Oel 200, Software 100, Banken 60; Epsilon ohne Branche zaehlt nur zur Summe
+        // Sum 400, oil 200, software 100, banks 60; Epsilon without sector counts only towards the sum
         assertEquals(listOf("OEL_GAS", "SOFTWARE", "BANKEN"), b.map { it.branche })
         assertEquals(0.5, b[0].anteil, 1e-9)
         assertEquals(0.15, b[2].anteil, 1e-9)

@@ -59,8 +59,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// Lernseiten „Wirkt das?“ [0.76]: Ergebnis zuerst, dann die Zeilen dahinter. Insider-Cluster-Kaeufe (gebuendelte
-// Rueckschau), Stillhalter-Puts (Protokoll auf dem Geraet), Kongress kopieren (Zahl der Strategie) und IPO-Statistik.
+// Learning pages „Wirkt das?“ (does it work?) [0.76]: result first, then the rows behind it. Insider cluster buys (bundled
+// look back), cash-secured puts (log on the device), copying Congress (figure of the strategy) and IPO statistics.
 @Composable
 fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
     katalogBereit()
@@ -84,7 +84,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
     var kongress by remember { mutableStateOf<KongressAuswertung.Strategie?>(null) }
     var kongressLaedt by remember { mutableStateOf<Float?>(null) }
     var kongressLeer by remember { mutableStateOf(false) }
-    // Liegen die Kongressdaten schon im Speicher, wird gleich gerechnet; sonst erst auf Tipp (laedt Kurse von ueber tausend Aktien)
+    // If the Congress data is already in memory, it is computed right away; otherwise only on tap (loads prices of over a thousand stocks)
     fun kongressRechnen(daten: AppState.KongressDaten) {
         scope.launch {
             val e = withContext(Dispatchers.Default) { KongressAuswertung.strategie(daten.handel, daten.kurse, daten.index, System.currentTimeMillis()) }
@@ -92,7 +92,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
             kongressLeer = e == null
         }
     }
-    // Liegen die Daten im Speicher, wird sofort gerechnet, sonst mit Ladebalken geholt und dann gerechnet
+    // If the data is in memory, it is computed immediately, otherwise fetched with a progress bar and then computed
     LaunchedEffect(Unit) {
         val fertig = state.kongressFertig()
         if (fertig != null) kongressRechnen(fertig)
@@ -111,17 +111,17 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { !liste.canScrollBackward }, state = liste) {
         item { ScreenHeader(S.wdTitel, null, onBack) }
 
-        // ---------------------------------------------------------------- Insider-Cluster
+        // ---------------------------------------------------------------- Insider cluster
         item { WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.insiderSimulator(), Modifier.fillMaxWidth()) { MarktInfoKopf(S.wdClusterTitel, S.wdClusterMedianInfo) } }
         val c = cluster
         if (c == null) item { EmptyHint(S.wdKeineDaten) }
         else {
-            // Standardregel: mitgelieferte Rueckschau; andere Regeln rechnet der Simulator im Hintergrund
+            // Standard rule: bundled look back; other rules are computed by the simulator in the background
             val z = if (sim.regeln.standard) c else sim.ergebnis
             item { Zeilenetikett(S.wdClusterRegel(sim.regeln.mindest, sim.regeln.fenster, sim.regeln.halten, if (sim.regeln.standard) c.ab else sim.beginn.ifBlank { c.ab })) }
             item { Zeilenetikett(app.tryfolio.i18n.Runde10aTexte.t("sim.titel")) }
             item { SimulatorZeile(sim) }
-            // Die Regeln rechnen mit den Meldungen auf dem Geraet; solange deren erste Ladung laeuft, steht es dabei
+            // The rules compute with the filings on the device; while their first load is running, this is stated
             if (secLadung?.nachholVon.orEmpty().isNotEmpty()) item { InsiderLadezeile() }
             if (z == null) {
                 item {
@@ -171,7 +171,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
             }
         }
 
-        // ---------------------------------------------------------------- Stillhalter-Puts
+        // ---------------------------------------------------------------- Cash-secured puts
         item { MarktInfoKopf(S.wdPutTitel, S.wdPutErklaerung) }
         val b = WirktDas.bilanz(puts)
         if (puts.isEmpty()) item { EmptyHint(if (putsAktiv) S.wdPutLaedt else S.wdPutLeer) }
@@ -215,7 +215,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
             }
         }
 
-        // ---------------------------------------------------------------- Kongress kopieren
+        // ---------------------------------------------------------------- Copying Congress
         item { SectionHeader(S.wdKongressTitel) }
         val k = kongress
         when {
@@ -231,7 +231,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
                         ),
                     )
                 }
-                // Kleine Kurve: Wertentwicklung in Prozent seit Beginn, Kongress gegen den Vergleichsindex
+                // Small curve: performance in percent since the start, Congress against the benchmark index
                 val v0 = k.verlauf.firstOrNull()
                 val i0 = k.vergleich.firstOrNull()
                 if (v0 != null && i0 != null && v0.second > 0 && i0.second > 0 && k.verlauf.size > 2 && k.vergleich.size > 2) item {
@@ -256,7 +256,7 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
         }
         item { NavRow(S.kaTitel, "") { oeffnen(CopyRouten.KONGRESS_KAUFT) } }
 
-        // ---------------------------------------------------------------- IPO-Statistik
+        // ---------------------------------------------------------------- IPO statistics
         item { SectionHeader(S.wdIpoTitel) }
         val i = ipo
         if (i == null) item { EmptyHint(S.wdKeineDaten) }
@@ -290,12 +290,12 @@ fun WirktDasScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
             item { ActionLineWide(if (alleJahre) S.wdWenigerJahre else S.wdAlleJahre) { alleJahre = !alleJahre } }
             item { QuellenAnhang(listOf(QuelleLink("Jay R. Ritter, University of Florida", "https://site.warrington.ufl.edu/ritter/ipo-data/"))) }
         }
-        item { RhythmusAbschnitt(state) } // [0.78] 16-Wochen-Rhythmus
+        item { RhythmusAbschnitt(state) } // [0.78] 16-week rhythm
         item { Spacer(Modifier.height(32.dp)) }
     }
 }
 
-// ------------------------------------------------------------------ Bausteine
+// ------------------------------------------------------------------ Building blocks
 
 private class TabZelle(val text: String, val farbe: Color = Color.Unspecified)
 
@@ -307,8 +307,8 @@ private fun Zeilenetikett(text: String) {
     Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
 }
 
-// Tabelle mit festen Spalten: die erste links, die uebrigen rechtsbuendig; nichts bricht um. Die Kopfzeile darf zwischen
-// Woertern auf zwei Zeilen stehen.
+// Table with fixed columns: the first left, the others right-aligned; nothing wraps. The header row may stand on two
+// lines, breaking between words.
 @Composable
 private fun Tabelle(kopf: List<String>, zeilen: List<List<TabZelle>>) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -349,8 +349,8 @@ private fun BalkenZeile(label: String, wert: Double, spanne: Double, text: Strin
     }
 }
 
-// Zwei Linien ueber dieselbe Achse (Tage nach dem Kauf, Rendite in Prozent), mit Nulllinie. Name und Endwert stehen am
-// Ende jeder Linie, rechts neben dem Diagramm.
+// Two lines over the same axis (days after the buy, return in percent), with zero line. Name and final value are at the
+// end of each line, to the right of the chart.
 @Composable
 private fun LinienDiagramm(a: List<Pair<Double, Double>>, b: List<Pair<Double, Double>>, nameA: String, nameB: String, achse: String, hoehe: Dp = 150.dp) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -380,7 +380,7 @@ private fun LinienDiagramm(a: List<Pair<Double, Double>>, b: List<Pair<Double, D
             }
             linie(b, linieB)
             linie(a, linieA)
-            // Beschriftung am Linienende: Name klein, darunter der Endwert; liegen die Enden nah, rueckt die Beschriftung auseinander
+            // Label at the end of the line: name small, final value below; if the ends are close, the labels move apart
             val breitePx = (rand.toPx() - 8.dp.toPx()).toInt().coerceAtLeast(1)
             fun beschriftung(name: String, ende: Double, f: Color) = messer.measure(
                 androidx.compose.ui.text.buildAnnotatedString {
@@ -405,10 +405,10 @@ private fun LinienDiagramm(a: List<Pair<Double, Double>>, b: List<Pair<Double, D
     }
 }
 
-// ------------------------------------------------------------------ Protokoll der Stillhalter-Puts
+// ------------------------------------------------------------------ Log of the cash-secured puts
 
-// Liest das Protokoll auf dem Geraet, traegt Schlusskurse faelliger Puts nach und nimmt hoechstens einmal je 20 Stunden
-// neue Puts auf: je Aktie des Universums der Put mit der hoechsten Rendite aufs Jahr, davon die fuenf besten.
+// Reads the log on the device, adds closing prices of due puts and records new puts at most once every 20 hours:
+// per stock of the universe the put with the highest annualized return, and of those the five best.
 internal object PutProtokoll {
     private val sperre = Mutex()
     private const val TAG = KongressAuswertung.TAG
@@ -421,7 +421,7 @@ internal object PutProtokoll {
             val jetzt = System.currentTimeMillis()
             var geaendert = false
 
-            // Schlusskurse am Verfall nachtragen
+            // Add closing prices at expiry
             val faellig = liste.filter { WirktDas.faellig(it, jetzt) }
             if (faellig.isNotEmpty()) {
                 val bedarf = faellig.groupBy { it.s }.mapValues { (_, l) -> l.minOf { it.verfall } * 1000 - 7 * TAG }
@@ -435,7 +435,7 @@ internal object PutProtokoll {
                 }
             }
 
-            // Neue Puts aufnehmen
+            // Record new puts
             if (WirktDas.neuAufnehmen(liste, jetzt)) {
                 val kandidaten = coroutineScope {
                     val gleichzeitig = Semaphore(3)

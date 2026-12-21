@@ -14,8 +14,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.83: Kapitalverwendung und Schuldenfaelligkeiten aus den SEC-Jahresberichten. Feste Beispielzahlen (Apple, NVIDIA, AT&T aus den
-// companyfacts vom 23.11.2026, gekuerzt), Rechenwege von Hand.
+// 0.83: capital allocation and debt maturities from the SEC annual reports. Fixed example figures (Apple, NVIDIA, AT&T from the
+// companyfacts of 23.11.2026, shortened), calculations by hand.
 class Fassung083KapitalTest {
 
     private fun fluss(ende: String, wert: Double, konto: String, eingang: String, beginn: String = (ende.take(4).toInt() - 1).toString() + ende.drop(4)) =
@@ -23,7 +23,7 @@ class Fassung083KapitalTest {
 
     private fun stand(ende: String, wert: Double, konto: String, eingang: String) = Punkt("", ende, wert, "10-K", eingang, konto)
 
-    // Apple, Geschaeftsjahre bis 2024-09-28 und 2025-09-27 (Milliarden als volle Zahlen)
+    // Apple, fiscal years to 2024-09-28 and 2025-09-27 (billions as full numbers)
     private fun apple(): HashMap<String, List<Punkt>> {
         val a = "A"; val b = "B"
         fun f(n: String, w24: Double, w25: Double) = listOf(fluss("2024-09-28", w24, a, "2025-10-31"), fluss("2025-09-27", w25, b, "2026-10-30"))
@@ -56,10 +56,10 @@ class Fassung083KapitalTest {
         assertEquals(90_711e6, j.rueckkauf!!, 1.0)
         // 12.863 / 416.161 = 3,091 %
         assertEquals(3.091, j.verguetungAnteil!!, 0.001)
-        // FCF = 111.482 - 12.715 = 98.767, nach Verguetung 85.904
+        // FCF = 111,482 - 12,715 = 98,767, after compensation 85,904
         assertEquals(98_767e6, j.fcf!!, 1.0)
         assertEquals(85_904e6, j.fcfNachVerguetung!!, 1.0)
-        // zwei Jahre Kette: (15.004.697 / 15.812.547) - 1 = -5,109 %, Rueckkaeufe im Schnitt (94.949 + 90.711) / 2 = 92.830
+        // two-year chain: (15,004,697 / 15,812,547) - 1 = -5.109 %, buybacks on average (94,949 + 90,711) / 2 = 92,830
         val s = e.satz!!
         assertEquals(2, s.jahreAktien)
         assertEquals(-5.109, s.aktienPct!!, 0.001)
@@ -72,14 +72,14 @@ class Fassung083KapitalTest {
         assertEquals(listOf(12_393e6, 10_078e6, 9_300e6, 5_235e6, 4_972e6), f.jahre)
         assertEquals(41_978e6, f.summe, 1.0)
         assertEquals(49_303e6, f.danach!!, 1.0)
-        // Kasse 35.934 + 18.763 = 54.697, FCF 98.767 -> Mittel 153.464, faellig in 2 Jahren 22.471 -> 6,830
+        // Cash 35,934 + 18,763 = 54,697, FCF 98,767 -> funds 153,464, due in 2 years 22,471 -> 6.830
         assertEquals(54_697e6, f.kasse!!, 1.0)
         assertEquals(22_471e6, f.faellig2, 1.0)
         assertEquals(153_464e6 / 22_471e6, f.deckung!!, 1e-9)
     }
 
-    // NVIDIA: Aktienteilung 10:1 im Juni 2024. Die Meldung vom Februar 2024 nennt 2.494 / 2.507 / 2.535 Mio., die vom Februar 2025
-    // 24.804 / 24.940 / 25.070 Mio. Ein Vergleich quer durch die Meldungen ergaebe fast +900 %.
+    // NVIDIA: stock split 10:1 in June 2024. The filing of February 2024 states 2,494 / 2,507 / 2,535 million, that of February 2025
+    // 24,804 / 24,940 / 25,070 million. A comparison across the filings would give almost +900 %.
     @Test fun aktienteilungWirdNichtZurVeraenderung() {
         val n = listOf(
             fluss("2022-01-30", 2_535e6, "M24", "2024-02-21"), fluss("2023-01-29", 2_507e6, "M24", "2024-02-21"), fluss("2024-01-28", 2_494e6, "M24", "2024-02-21"),
@@ -88,19 +88,19 @@ class Fassung083KapitalTest {
         val k = Kapitalverwendung.aktienKette(n)!!
         assertEquals(3, k.jahre)
         assertEquals(listOf("2025-01-26", "2024-01-28", "2023-01-29", "2022-01-30"), k.enden)
-        // Schritte: 24.804/24.940, 24.940/25.070 (Meldung 2025), 2.507/2.535 (Meldung 2024)
+        // Steps: 24,804/24,940, 24,940/25,070 (filing 2025), 2,507/2,535 (filing 2024)
         assertEquals(24_804.0 / 24_940.0, k.faktor.getValue("2025-01-26"), 1e-12)
         assertEquals(24_940.0 / 25_070.0, k.faktor.getValue("2024-01-28"), 1e-12)
         assertEquals(2_507.0 / 2_535.0, k.faktor.getValue("2023-01-29"), 1e-12)
         // 0,994547 * 0,994814 * 0,988955 = 0,97844 -> -2,16 %
         assertEquals(-2.156, (k.gesamt - 1.0) * 100.0, 0.005)
-        // 2022 auf die Basis nach der Teilung: 25.070 / (2.507 / 2.535) = 25.350
+        // 2022 on the post-split basis: 25,070 / (2,507 / 2,535) = 25,350
         assertEquals(25_350e6, k.wert.getValue("2022-01-30"), 1e6)
         assertTrue(k.gesamt > 0.9 && k.gesamt < 1.0)
     }
 
     @Test fun luckeImJahrUnterbrichtDieKette() {
-        // 2025 und 2024 in einer Meldung, 2023 fehlt, 2022 allein
+        // 2025 and 2024 in one filing, 2023 missing, 2022 alone
         val n = listOf(
             fluss("2024-01-28", 100.0, "X", "2025-03-01"), fluss("2025-01-26", 90.0, "X", "2025-03-01"),
             fluss("2022-01-30", 120.0, "Y", "2023-03-01"),
@@ -108,7 +108,7 @@ class Fassung083KapitalTest {
         val k = Kapitalverwendung.aktienKette(n)!!
         assertEquals(1, k.jahre)
         assertEquals(-10.0, (k.gesamt - 1.0) * 100.0, 1e-9)
-        // eine Kette mit nur einem Schritt gibt keinen Satz zur Aktienzahl
+        // a chain with only one step gives no sentence on the share count
         val r = hashMapOf(Kapitalverwendung.AKTIEN to n)
         assertNull(Kapitalverwendung.rechnen(r)!!.satz)
     }
@@ -121,7 +121,7 @@ class Fassung083KapitalTest {
         assertNull(e.satz!!.rueckkaufSchnitt)
         assertNotNull(e.satz!!.aktienPct)
         assertEquals("Aktienzahl in 2 Jahren −5 %", Kapital083Texte.satz(true, e.satz!!, { "−5 %" }, { "x" }))
-        // gemeldete Nullen: kein Schnitt ueber null
+        // reported zeros: no average above zero
         r["PaymentsForRepurchaseOfCommonStock"] = listOf(
             fluss("2024-09-28", 0.0, "A", "2025-10-31"), fluss("2025-09-27", 0.0, "B", "2026-10-30"),
         )
@@ -143,7 +143,7 @@ class Fassung083KapitalTest {
     }
 
     @Test fun alterBegriffWirdNichtGewaehlt() {
-        // Umsatz: der alte Begriff endet 2018, der neue laeuft
+        // Revenue: the old concept ends in 2018, the new one runs on
         val r = hashMapOf(
             "Revenues" to listOf(fluss("2018-09-29", 265e9, "O", "2018-11-05")),
             "RevenueFromContractWithCustomerExcludingAssessedTax" to listOf(fluss("2025-09-27", 416e9, "N", "2026-10-30")),
@@ -154,7 +154,7 @@ class Fassung083KapitalTest {
     }
 
     @Test fun ersatzbegriffeFuerVerguetungUndInvestition() {
-        // AT&T: Verguetung nur als Aufwand, Investitionen als ProductiveAssets, Free Cashflow 40.284 - 20.842
+        // AT&T: compensation only as expense, capital expenditure as ProductiveAssets, free cash flow 40,284 - 20,842
         val r = hashMapOf(
             "AllocatedShareBasedCompensationExpense" to listOf(fluss("2025-12-31", 536e6, "T", "2026-02-09")),
             Kapitalverwendung.BETRIEB to listOf(fluss("2025-12-31", 40_284e6, "T", "2026-02-09")),
@@ -176,20 +176,20 @@ class Fassung083KapitalTest {
             m["PaymentsToAcquirePropertyPlantAndEquipment"] = listOf(fluss("2025-12-31", 4e9, "K", "2026-02-09"))
             m[Kapitalverwendung.KASSE] = listOf(stand("2025-12-31", 2e9, "K", "2026-02-09"))
         }
-        // vollstaendig
+        // complete
         val f = Kapitalverwendung.rechnen(satz(listOf(1e9, 2e9, 3e9, 4e9, 5e9)))!!.faelligkeit!!
-        // Mittel 2 + 6 = 8, faellig 3 -> 2,667
+        // Funds 2 + 6 = 8, due 3 -> 2.667
         assertEquals(8e9 / 3e9, f.deckung!!, 1e-9)
-        // ein fehlender Posten ist keine Null: keine Faelligkeiten
+        // a missing item is not a zero: no maturities
         assertNull(Kapitalverwendung.rechnen(satz(listOf(1e9, null, 3e9, 4e9, 5e9)))!!.faelligkeit)
-        // nichts faellig in zwei Jahren: keine Deckung, Summe der fuenf Jahre bleibt
+        // nothing due in two years: no coverage, the sum of the five years stays
         val n = Kapitalverwendung.rechnen(satz(listOf(0.0, 0.0, 3e9, 4e9, 5e9)))!!.faelligkeit!!
         assertNull(n.deckung)
         assertEquals(0.0, n.faellig2, 0.0)
         assertEquals(12e9, n.summe, 1.0)
-        // keine Schulden: alles null
+        // no debt: everything null
         assertNull(Kapitalverwendung.rechnen(satz(listOf(0.0, 0.0, 0.0, 0.0, 0.0)))!!.faelligkeit)
-        // Posten aus verschiedenen Meldungen gelten nicht als ein Satz
+        // Items from different filings do not count as one set
         val gemischt = satz(listOf(1e9, 2e9, 3e9, 4e9, 5e9))
         gemischt[p + "InYearThree"] = listOf(stand("2025-12-31", 3e9, "ANDERE", "2026-02-09"))
         assertNull(Kapitalverwendung.rechnen(gemischt)!!.faelligkeit)
@@ -204,36 +204,36 @@ class Fassung083KapitalTest {
         m[Kapitalverwendung.KASSE] = listOf(stand("2025-12-31", 3e9, "K", "2026-02-09"))
         val e = Kapitalverwendung.rechnen(m)!!
         assertEquals(-5e9, e.jahre.last().fcf!!, 1.0)
-        // Kasse 3 plus FCF -5 = -2: Deckung 0, nie negativ
+        // Cash 3 plus FCF -5 = -2: coverage 0, never negative
         assertEquals(0.0, e.faelligkeit!!.deckung!!, 0.0)
-        // Kasse 12 plus -5 = 7 gegen 10: 0,7
+        // Cash 12 plus -5 = 7 against 10: 0.7
         m[Kapitalverwendung.KASSE] = listOf(stand("2025-12-31", 12e9, "K", "2026-02-09"))
         assertEquals(0.7, Kapitalverwendung.rechnen(m)!!.faelligkeit!!.deckung!!, 1e-9)
     }
 
     @Test fun kurzfristigeAnlagenNurMitStichtag() {
         val m = HashMap(apple())
-        // Anlagen werden gemeldet, fehlen aber am Stichtag: Kasse unbekannt, keine Deckung, Faelligkeiten bleiben
+        // Investments are reported but missing at the reference date: cash unknown, no coverage, maturities stay
         m["MarketableSecuritiesCurrent"] = listOf(stand("2024-09-28", 35_228e6, "A", "2025-10-31"))
         val f = Kapitalverwendung.rechnen(m)!!.faelligkeit!!
         assertNull(f.kasse)
         assertNull(f.deckung)
         assertEquals(41_978e6, f.summe, 1.0)
-        // alte Anlagen (Jahre zurueck) zaehlen nicht als Pflicht
+        // old investments (years back) do not count as mandatory
         m["MarketableSecuritiesCurrent"] = listOf(stand("2014-09-27", 1e9, "Z", "2015-10-31"))
         assertEquals(35_934e6, Kapitalverwendung.rechnen(m)!!.faelligkeit!!.kasse!!, 1.0)
     }
 
     @Test fun veralteteFaelligkeitenEntfallen() {
         val m = HashMap(apple())
-        // Der Jahresabschluss der Faelligkeiten liegt ein Jahr vor dem letzten Geschaeftsjahr
+        // The annual statement of the maturities lies one year before the last fiscal year
         val p = "LongTermDebtMaturitiesRepaymentsOfPrincipal"
         listOf("InNextTwelveMonths", "InYearTwo", "InYearThree", "InYearFour", "InYearFive").forEach { m[p + it] = listOf(stand("2024-09-28", 1e9, "A", "2025-10-31")) }
         assertNull(Kapitalverwendung.rechnen(m)!!.faelligkeit)
     }
 
     @Test fun negativesEigenkapitalStoertNichts() {
-        // Eigenkapital ist keine Eingabe der Rechnung: auch mit hohen Rueckkaeufen und negativem Eigenkapital rechnen alle Zeilen
+        // Equity is not an input of the calculation: even with high buybacks and negative equity all lines compute
         val m = apple()
         m["StockholdersEquity"] = listOf(stand("2025-09-27", -5_000e6, "B", "2026-10-30"))
         val e = Kapitalverwendung.rechnen(m)!!
@@ -256,20 +256,20 @@ class Fassung083KapitalTest {
         assertEquals(12_863e6, r.getValue("ShareBasedCompensation")[0].wert, 1.0)
     }
 
-    // ---- Anzeige: Abgleich mit dem Free Cashflow der Seite, Banken
+    // ---- Display: reconciliation with the page's free cash flow, banks
 
     @Test fun abgleichMitDerSeite() {
         val e = Kapitalverwendung.rechnen(apple())!!
-        // Seite nennt 98.800 (0,03 % Abweichung): bleibt
+        // Page states 98,800 (0.03 % deviation): stays
         val ok = Kapitalverwendung.anzeige(e, false) { 98_800e6 }!!
         assertNotNull(ok.jahre.last().fcfNachVerguetung)
         assertNotNull(ok.faelligkeit!!.deckung)
-        // Seite nennt 80.000 (23 %): Zeilen mit Free Cashflow entfallen, Aktienzahl und Verguetung bleiben
+        // Page states 80,000 (23 %): lines with free cash flow are dropped, share count and compensation stay
         val weg = Kapitalverwendung.anzeige(e, false) { 80_000e6 }!!
         assertNull(weg.jahre.last().fcfNachVerguetung)
         assertNull(weg.faelligkeit!!.deckung)
         assertNotNull(weg.jahre.last().verguetungAnteil)
-        // genau fuenf Prozent gilt noch
+        // exactly five percent still counts
         assertTrue(Kapitalverwendung.fcfPasst(105.0, 100.0))
         assertFalse(Kapitalverwendung.fcfPasst(105.1, 100.0))
         assertTrue(Kapitalverwendung.fcfPasst(1.0, null))
@@ -283,7 +283,7 @@ class Fassung083KapitalTest {
         assertNotNull(e.jahre.last().aktienPct)
     }
 
-    // ---- Texte
+    // ---- Texts
 
     @Test fun textePassenZusammen() {
         assertEquals(Kapital083Texte.schluessel(true), Kapital083Texte.schluessel(false))
@@ -298,7 +298,7 @@ class Fassung083KapitalTest {
         assertNull(Kapital083Texte.satz(true, Kapitalverwendung.Satz(0, null, 0, null), { "" }, { "" }))
     }
 
-    // ---- Bericht, Kapitel Bilanz
+    // ---- Report, chapter balance sheet
 
     private fun daten(k: Kapitalverwendung.Ergebnis?, jahre: List<Qualitaet.Jahr> = emptyList(), w: String = "USD") = ExportDaten(
         symbol = "TST", name = "Test", stand = "23.11.2026 00:00 (UTC)", sektor = "Technologie", branche = "Hardware", land = "USA", waehrung = w,

@@ -33,14 +33,14 @@ import app.tryfolio.engine.Fruehwarnung
 import app.tryfolio.engine.Vierer
 import app.tryfolio.i18n.S
 
-// Marktzeichen im Ausblick (0.78): der Vierer-Indikator als Zeile unter den Mustern der Vergangenheit und die
-// Bodenzeichen unter dem Blasen-Detektor. Die Rechnung steht in engine/Vierer.kt und engine/Boden.kt.
+// Market signs in the outlook (0.78): the four-question indicator as a row below the patterns of the past and the
+// bottom signs below the bubble detector. The calculation is in engine/Vierer.kt and engine/Boden.kt.
 
 private const val TAG_MS = 86_400_000L
 
 private fun monatText(jahr: Int, monat: Int): String = Fmt.monthYear(java.time.YearMonth.of(jahr, monat))
 
-// Wert und Datum hinter einer der vier Fragen.
+// Value and date behind one of the four questions.
 private fun viererHinweis(f: Vierer.Frage): String = when (f.schluessel) {
     Vierer.ZINS -> S.mz("v.h.zins", listOf(Fmt.pct(f.wert, 2), Fmt.pct(f.vergleich, 2), Fmt.date(f.stand * TAG_MS)))
     Vierer.INFLATION -> Fruehwarnung.jahrMonat(f.stand * TAG_MS).let { (j, m) ->
@@ -50,8 +50,8 @@ private fun viererHinweis(f: Vierer.Frage): String = when (f.schluessel) {
     else -> Fruehwarnung.jahrMonat(f.stand * TAG_MS).let { (j, m) -> monatText(j, m) }
 }
 
-// Vierer-Indikator: Signal und Zahl der Ja zuerst, darunter seit wann. Ein Tipp zeigt die vier Fragen mit Wert und
-// Datum und die Regel.
+// Four-question indicator: signal and number of yes first, below it since when. A tap shows the four questions with value and
+// date and the rule.
 @Composable
 internal fun ViererZeile(e: Vierer.Ergebnis) {
     var auf by rememberSaveable { mutableStateOf(false) }
@@ -84,7 +84,7 @@ internal fun ViererZeile(e: Vierer.Ergebnis) {
     }
 }
 
-// Punkt eines Bodenzeichens: erfuellt gruen mit Haken, nahe gelb mit Warndreieck, sonst ein grauer Ring.
+// Dot of a bottom sign: fulfilled green with a check, near yellow with a warning triangle, otherwise a grey ring.
 @Composable
 internal fun BodenPunkt(lage: Boden.Lage) {
     val groesse = AMPEL_GROESSE
@@ -103,15 +103,15 @@ internal fun BodenPunkt(lage: Boden.Lage) {
     }
 }
 
-// Wert eines Bodenzeichens in der passenden Einheit.
+// Value of a bottom sign in the matching unit.
 internal fun bodenWert(z: Boden.Zeichen): String = when (z.schluessel) {
     Boden.PRAEMIE -> (if (z.wert >= 0) "+" else "−") + Fmt.num(kotlin.math.abs(z.wert), 1) + " " + S.fwPunkte
     Boden.RUECKGANG -> Fmt.signedPct(z.wert, 0)
     else -> Fmt.num(z.wert, 1)
 }
 
-// Bodenzeichen: Gesamtbild mit Zaehlung und einem Punkt je Zeichen, darunter je Zeichen eine Zeile mit Einordnung und
-// Wert. Ein Tipp auf eine Zeile zeigt, wie das Zeichen gemessen wird.
+// Bottom signs: overall picture with a count and one dot per sign, below it one row per sign with assessment and
+// value. A tap on a row shows how the sign is measured.
 @Composable
 internal fun BodenInhalt(zeichen: List<Boden.Zeichen>) {
     val stufe = remember(zeichen) { Boden.gesamt(zeichen) } ?: return

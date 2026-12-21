@@ -3,12 +3,12 @@ package app.tryfolio.engine
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Zeitraeume im Rueckblick: Angebot nach Geschichte, Beginn und Ende.
+// Periods in the review: offered according to history, start and end.
 class Fassung077RueckblickZeitraeumeTest {
     private val tag = Zeitraum.TAG
 
     @Test fun kurzeGeschichteBietetNurKurzeZeitraeumeUndMax() {
-        // rund zehn Monate, wie ein Wert, der erst seit Januar gehandelt wird
+        // about ten months, like a security that has only been traded since January
         assertEquals(listOf(30, 91, 182, 0), RueckblickZeitraum.angebot(290))
     }
 
@@ -29,7 +29,7 @@ class Fassung077RueckblickZeitraeumeTest {
     }
 
     @Test fun festerBeginnLiegtAmTagesanfang() {
-        // 05:31 Uhr UTC: ein Kurs von Mitternacht UTC (Tokio) desselben Kalendertags zaehlt noch mit
+        // 05:31 UTC: a price from midnight UTC (Tokyo) of the same calendar day still counts
         val jetzt = 1_000L * tag + 5 * 3_600_000L + 31 * 60_000L
         assertEquals((1_000L - 91) * tag, RueckblickZeitraum.beginn(0L, jetzt, 91, null))
     }

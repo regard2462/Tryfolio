@@ -1,20 +1,20 @@
 package app.tryfolio.engine
 
-// Sprung von der Indikator-Ansicht in den erweiterten Chart (0.76): Der Chart oeffnet in der Kerzen-Darstellung auf
-// dem Zeitraum um ein Kerzenmuster und markiert dessen Kerzen. Der Sprung steckt in der Route des Charts:
-// chart/<Kuerzel>?muster=<Name>&von=<Tag>&bis=<Tag>, Tage als Tage seit 1970 (erster und letzter Tag des Musters).
+// Jump from the indicator view into the extended chart (0.76): the chart opens in candle display on
+// the range around a candlestick pattern and marks its candles. The jump is in the chart's route:
+// chart/<Kuerzel>?muster=<Name>&von=<Tag>&bis=<Tag>, days as days since 1970 (first and last day of the pattern).
 object ChartSprung {
 
     class Muster(val name: String, val vonTag: Long, val bisTag: Long)
 
-    // Der Zeitraum muss laenger als 100 Tage sein, damit der Chart Tageskerzen holt (Zeitraum.intervall).
+    // The range must be longer than 100 days so that the chart fetches daily candles (Zeitraum.intervall).
     const val TAGE_DAVOR = 110L
     const val TAGE_DANACH = 10L
 
     fun route(kuerzel: String, m: Kerzenmuster.Marke): String = "chart/$kuerzel?muster=${m.muster}&von=${m.vonTag}&bis=${m.bisTag}"
 
-    // Zerlegt eine Chart-Route (mit oder ohne "chart/"-Vorsatz) in Kuerzel und Muster; ohne gueltige Angaben ist das
-    // Muster null.
+    // Splits a chart route (with or without the "chart/" prefix) into symbol and pattern; without valid details the
+    // pattern is null.
     fun lesen(route: String): Pair<String, Muster?> {
         val r = route.removePrefix("chart/")
         val kuerzel = r.substringBefore('?')
@@ -26,6 +26,6 @@ object ChartSprung {
         return kuerzel to if (name != null && von != null && bis != null && von <= bis) Muster(name, von, bis) else null
     }
 
-    // Zeitraum des Charts in Tagen seit 1970 (von, bis).
+    // Range of the chart in days since 1970 (from, to).
     fun zeitraum(m: Muster): Pair<Long, Long> = (m.vonTag - TAGE_DAVOR) to (m.bisTag + TAGE_DANACH)
 }

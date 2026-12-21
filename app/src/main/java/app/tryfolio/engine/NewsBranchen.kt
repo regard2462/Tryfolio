@@ -1,19 +1,19 @@
 package app.tryfolio.engine
 
-// [0.86] Nachrichten nach Branche oder Thema. Die Liste stammt aus Maerkte, Trends (TrendListe.EINTRAEGE) und den Branchen der
-// Branchenphase, die dort keine eigene Zeile haben (Autos, Chemie, Bau, Reisen, Einzelhandel, Verkehr). Eine Schlagzeile gehoert
-// zu einem Thema, wenn
-// 1. der Titel einen Wert des Themas nennt (Aktien des Themenkorbs und die Aktien des Katalogs mit passender Branche), oder
-// 2. der Titel ein eindeutiges Themenwort trifft (Stichwortliste Deutsch und Englisch, mit Wortgrenzen), oder
-// 3. der Anriss mindestens zwei verschiedene Themenwoerter enthaelt.
-// Lieber keine Zuordnung als eine falsche: einzelne Woerter wie "Bank", "Oel" oder "chip" stehen nur in Wendungen, die das Thema
-// meinen (kein Oelgemaelde, kein Olivenoel, keine Kartoffelchips, keine Parkbank).
+// [0.86] News by industry or topic. The list comes from markets, trends (TrendListe.EINTRAEGE) and the industries of the
+// industry phase that have no row of their own there (autos, chemicals, construction, travel, retail, transport). A headline belongs
+// to a topic if
+// 1. the title names a security of the topic (stocks of the topic basket and the stocks of the catalog with a matching industry), or
+// 2. the title hits an unambiguous topic word (keyword list German and English, with word boundaries), or
+// 3. the teaser contains at least two different topic words.
+// Better no assignment than a wrong one: single words like "Bank", "Oel" or "chip" only appear in phrases that mean the topic
+// (no oil painting, no olive oil, no potato chips, no park bench).
 object NewsBranchen {
 
-    // Ein Wert des Katalogs: Kuerzel, Name und Branchenschluessel des Katalogs (leer, wenn unbekannt)
+    // A security of the catalog: ticker, name and industry key of the catalog (empty if unknown)
     class Wert(val symbol: String, val name: String, val branche: String = "")
 
-    // Werte, gegen die Titel geprueft werden. Die Paare und der Katalog-Cache der Firmenerkennung werden einmal je Liste aufgebaut.
+    // Securities against which titles are checked. The pairs and the catalog cache of company recognition are built once per list.
     class Werte(val liste: List<Wert>) {
         internal val paare: List<Pair<String, String>> = liste.map { it.symbol to it.name }
         internal val je: Map<String, Wert> = liste.associateBy { it.symbol }
@@ -21,17 +21,17 @@ object NewsBranchen {
 
     class Thema(
         val id: String,
-        // Eintrag der Zeile in TrendListe; null bei den Branchen ohne eigene Zeile
+        // Entry of the row in TrendListe; null for industries without a row of their own
         val trend: String?,
-        // Name nur fuer Themen ohne Zeile in den Trends
+        // Name only for topics without a row in the trends
         val de: String,
         val en: String,
-        // Themenwoerter, die schon im Titel genuegen
+        // Topic words that suffice already in the title
         val woerter: Regex,
-        // Aktienkorb (Themenkoerbe.KOERBE) und Branchenschluessel des Katalogs
+        // Stock basket (Themenkoerbe.KOERBE) and industry keys of the catalog
         val korb: String? = null,
         val branchen: Set<String> = emptySet(),
-        // Suchbegriffe fuer die Suche in Google News, Deutsch und Englisch
+        // Search terms for the search in Google News, German and English
         val sucheDe: String,
         val sucheEn: String,
     ) {
@@ -41,17 +41,17 @@ object NewsBranchen {
     private const val L = "(?<![\\p{L}\\p{N}])"
     private const val R = "(?![\\p{L}\\p{N}])"
 
-    // Alternativen mit Wortgrenzen links und rechts; Endungen stehen in den Alternativen selbst (zum Beispiel "solar\\p{L}*")
+    // Alternatives with word boundaries left and right; endings are in the alternatives themselves (for example "solar\\p{L}*")
     private fun b(vararg alt: String) = Regex(L + "(?iu:(?:" + alt.joinToString("|") + "))" + R)
 
-    // Wie b, aber Gross- und Kleinschreibung zaehlt (Kuerzel wie AI, KI, BTC, EV)
+    // Like b, but case counts (abbreviations like AI, KI, BTC, EV)
     private fun g(vararg alt: String) = Regex(L + "(?:" + alt.joinToString("|") + ")" + R)
 
     private fun beide(vararg r: Regex) = Regex(r.joinToString("|") { "(?:" + it.pattern + ")" })
 
     private val KOERBE: Map<String, Set<String>> by lazy { Themenkoerbe.KOERBE.associate { it.schluessel to it.symbole.toSet() } }
 
-    // Die Themen. Reihenfolge wie in den Trends, danach die Branchen ohne Zeile.
+    // The topics. Order as in the trends, then the industries without a row.
     val THEMEN: List<Thema> = listOf(
         Thema(
             "technologie", "technologie", "", "",
@@ -310,7 +310,7 @@ object NewsBranchen {
             branchen = setOf("IMMOBILIEN"),
             sucheDe = "Immobilien OR Immobilienmarkt OR Wohnungsmarkt OR Mietpreise", sucheEn = "\"real estate\" OR \"housing market\" OR REIT OR \"property market\"",
         ),
-        // ---- Branchen der Branchenphase ohne eigene Zeile in den Trends
+        // ---- Industries of the industry phase without a row of their own in the trends
         Thema(
             "autos", null, "Autos und Zulieferer", "Automobiles and parts",
             beide(
@@ -364,7 +364,7 @@ object NewsBranchen {
         ),
     )
 
-    // Thema zu einem Branchen-ETF der Branchenphase (USA ueber die Zeilen der Trends, sonst die ETFs der Regionen); null ohne passendes Thema
+    // Topic for an industry ETF of the industry phase (US via the rows of the trends, otherwise the ETFs of the regions); null without a matching topic
     private val BRANCHEN_ETF: Map<String, String> by lazy {
         val m = HashMap<String, String>()
         for (e in TrendListe.EINTRAEGE) e.branche?.let { m[it] = e.id }
@@ -389,21 +389,21 @@ object NewsBranchen {
 
     fun thema(id: String?): Thema? = if (id == null) null else THEMEN.firstOrNull { it.id == id }
 
-    // ---- Werte des Katalogs
+    // ---- Securities of the catalog
 
-    // Themen, zu denen ein Wert gehoert: Aktienkorb des Themas oder Branche im Katalog
+    // Topics a security belongs to: stock basket of the topic or industry in the catalog
     fun themenVon(w: Wert): List<String> = THEMEN.filter { t ->
         (t.korb != null && w.symbol in KOERBE[t.korb].orEmpty()) || (w.branche.isNotEmpty() && w.branche in t.branchen)
     }.map { it.id }
 
-    // Die Werte der Aktienkoerbe, die nicht im Katalog stehen, kommen mit dem Namen aus der Symbolliste dazu (namen: Kuerzel zu Name)
+    // The securities of the stock baskets that are not in the catalog are added with the name from the symbol list (namen: ticker to name)
     fun werteAusKatalog(katalog: List<Wert>, name: (String) -> String?): Werte {
         val da = katalog.mapTo(HashSet()) { it.symbol }
         val dazu = KOERBE.values.flatten().distinct().filter { it !in da }.mapNotNull { s -> name(s)?.takeIf { it.isNotBlank() }?.let { Wert(s, it) } }
         return Werte(katalog + dazu)
     }
 
-    // Die Werte der App, einmal aufgebaut
+    // The securities of the app, built once
     val werte: Werte by lazy {
         val k = app.tryfolio.market.Catalog.get().aktien.map { Wert(it.s, it.n, it.i) }
         werteAusKatalog(k) { app.tryfolio.market.Symbols.find(it)?.name }
@@ -412,7 +412,7 @@ object NewsBranchen {
     private const val ANRISS_ZEICHEN = 400
     private const val MAX_WERTE = 8
 
-    // Namen aus dem Katalog, die auch gewoehnliche Woerter sind. Ein Treffer zaehlt nur mit Firmenbezug oder Themenwort im Titel.
+    // Names from the catalog that are also ordinary words. A hit only counts with a company reference or topic word in the title.
     private val GEWOEHNLICHE_NAMEN = setOf(
         "Target", "Shell", "Block", "Orange", "Evolution", "Continental", "Progressive", "Disco", "Rational", "Waters", "Gemini", "Admiral",
         "Orion", "Lucid", "Chime", "Douglas", "Medios", "Dover", "Mosaic", "Coherent", "Frontline", "Snap-on", "Informa", "Pearson", "Aberdeen",
@@ -423,9 +423,9 @@ object NewsBranchen {
             "prognose|guidance|outlook))" + R,
     )
 
-    // Steht der Name der Firma im Titel so, wie er geschrieben wird (Grossbuchstabe am Anfang)? "price target" ist nicht "Target".
-    // Kleingeschriebene Katalognamen (thyssenkrupp, easyJet) zaehlen auch mit grossem Anfangsbuchstaben; ein Kuerzel in der Schreibweise
-    // einer Boersenangabe ($ABC, (ABC), NYSE: ABC) zaehlt immer.
+    // Is the company name in the title the way it is written (capital letter at the start)? "price target" is not "Target".
+    // Lowercase catalog names (thyssenkrupp, easyJet) also count with a capital first letter; a ticker written like
+    // an exchange reference ($ABC, (ABC), NYSE: ABC) always counts.
     private val TRENNER = Regex("[^\\p{L}\\p{N}&]+")
 
     internal fun normalisiert(s: String): String = s.replace(TRENNER, " ").trim()
@@ -441,24 +441,24 @@ object NewsBranchen {
         return kuerzel.length >= 2 && NachrichtEinordnung.kuerzelGenannt(titel, kuerzel)
     }
 
-    // Themen einer Schlagzeile: Kennungen aus THEMEN. Leer, wenn nichts sicher passt.
+    // Topics of a headline: IDs from THEMEN. Empty if nothing surely fits.
     fun themen(titel: String, text: String = "", w: Werte = werte): Set<String> {
         if (titel.isBlank()) return emptySet()
         val treffer = LinkedHashSet<String>()
-        // 1. Werte des Themas im Titel
-        // Bindestrich, Apostroph (auch typografisch), Punkt und Leerzeichen gelten gleich, wie im Namensstamm des Katalogs
+        // 1. Securities of the topic in the title
+        // Hyphen, apostrophe (also typographic), period and space count the same, as in the name stem of the catalog
         val norm = normalisiert(titel)
         for ((s, _) in NachrichtEinordnung.firmenIn(norm, w.paare, MAX_WERTE)) {
             val wert = w.je[s] ?: continue
             if (!nameGenannt(titel, wert, norm)) continue
             val ids = themenVon(wert)
             if (wert.name.substringBefore(' ') in GEWOEHNLICHE_NAMEN) {
-                // Ein Name, der auch ein gewoehnliches Wort ist (Target, Shell, Block): nur mit Firmenbezug oder einem Themenwort im Titel
+                // A name that is also an ordinary word (Target, Shell, Block): only with a company reference or a topic word in the title
                 val kontext = FIRMEN_KONTEXT.containsMatchIn(titel)
                 treffer += ids.filter { id -> kontext || thema(id)?.woerter?.containsMatchIn(titel) == true }
             } else treffer += ids
         }
-        // 2. Themenwoerter im Titel, 3. mindestens zwei verschiedene im Anriss
+        // 2. Topic words in the title, 3. at least two different ones in the teaser
         val kurz = text.take(ANRISS_ZEICHEN)
         for (t in THEMEN) {
             if (t.id in treffer) continue
@@ -468,10 +468,10 @@ object NewsBranchen {
         return treffer
     }
 
-    // Schlagzeilen eines Themas aus einer Liste: nach Zeit, neueste zuerst. titel/text/zeit/id kommen aus der Meldung.
+    // Headlines of a topic from a list: by time, newest first. titel/text/zeit/id come from the report.
     fun <T> filter(liste: List<T>, id: String?, ids: (T) -> Set<String>): List<T> = if (id == null) liste else liste.filter { id in ids(it) }
 
-    // Zaehlt je Thema die Meldungen, die es trifft
+    // Counts per topic the reports it matches
     fun zaehlen(zuordnungen: List<Set<String>>): Map<String, Int> {
         val z = HashMap<String, Int>()
         for (s in zuordnungen) for (id in s) z[id] = (z[id] ?: 0) + 1

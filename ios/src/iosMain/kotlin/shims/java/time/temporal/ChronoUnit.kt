@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
 
-/* Ersatz fuer java.time.temporal.ChronoUnit: die datumsbasierten Einheiten mit between() fuer Datumswerte. */
+/* Substitute for java.time.temporal.ChronoUnit: the date-based units with between() for date values. */
 
 interface TemporalUnit {
     fun isDateBased(): Boolean
@@ -22,7 +22,7 @@ enum class ChronoUnit(private val anzeige: String) : TemporalUnit {
     override fun isDateBased(): Boolean = true
     override fun isTimeBased(): Boolean = false
 
-    /** Ganze Einheiten von [temporal1Inclusive] bis [temporal2Exclusive], wie im JDK fuer Datumswerte. */
+    /** Whole units from [temporal1Inclusive] to [temporal2Exclusive], as in the JDK for date values. */
     fun between(temporal1Inclusive: Temporal, temporal2Exclusive: Temporal): Long {
         val a = datumVon(temporal1Inclusive)
         val b = datumVon(temporal2Exclusive)

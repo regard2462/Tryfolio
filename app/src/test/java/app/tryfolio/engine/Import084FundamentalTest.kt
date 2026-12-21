@@ -17,9 +17,9 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Fundamentaldaten: Exporte von FMP und EODHD (JSON, CSV), Adapter mit eigenem Schluessel gegen einen Ersatz fuer das Netz, Wirkung
-// auf das Profil. Gepruefte Formen der Antworten stammen aus der Dokumentation der Anbieter, ein Abruf mit echtem Schluessel ist nicht Teil
-// der Tests.
+// Fundamental data: exports from FMP and EODHD (JSON, CSV), adapters with own key against a stand-in for the network, effect
+// on the profile. The response shapes tested come from the providers' documentation, a fetch with a real key is not part
+// of the tests.
 class Import084FundamentalTest {
     private fun datei(vararg pfade: String): File = pfade.map { File(it) }.first { it.exists() }
     private fun probe(name: String) = datei("src/test/resources/import/fundamental/$name", "../app/src/test/resources/import/fundamental/$name").readBytes()
@@ -62,7 +62,7 @@ class Import084FundamentalTest {
         assertEquals(68000e6, j25.getValue("aktiva"), 1.0)
         assertEquals(8000e6, j25.getValue("schulden"), 1.0)
         assertEquals(7000e6, j25.getValue("fcf"), 1.0)
-        // Dieselben Zahlen wie in der FMP-Antwort
+        // The same numbers as in the FMP response
         val f = ImportFundamental.ausJson(probe("fmp_income_annual_SAPDE.json").decodeToString())!!.perioden.last().w
         for (k in listOf("umsatz", "brutto", "betrieb", "gewinn", "ebitda")) assertEquals(k, f.getValue(k), j25.getValue(k), 1.0)
         assertNull(ImportFundamental.ausJson("{\"foo\": 1}"))
@@ -80,7 +80,7 @@ class Import084FundamentalTest {
         assertEquals(listOf(5 to "zahl"), e.fehler.map { it.zeile to it.grund })
     }
 
-    // ------------------------------------------------------------ Adapter
+    // ------------------------------------------------------------ Adapters
 
     @Test fun adapterSindDeklarativUndBauenDieAdresseMitSchluesselAmEnde() {
         val fmp = ImportFundamental.adapter("fmp")
@@ -159,7 +159,7 @@ class Import084FundamentalTest {
         assertEquals("symbol", eod.art)
     }
 
-    // ------------------------------------------------------------ Speichern und Wirkung
+    // ------------------------------------------------------------ Storing and effect
 
     @Test fun importErgaenztDasProfilUndVerschwindetNachDemLoeschen() {
         val ordner = kotlin.io.path.createTempDirectory("b36fund").toFile()
@@ -179,7 +179,7 @@ class Import084FundamentalTest {
             }
             assertEquals(1, EigeneImporte.eintraegeDer(EigeneImporte.Art.FUNDAMENTAL).size)
             val p = ImportFundamental.anwenden("SAP.DE", yahoo)!!
-            // Eigene Zahlen gehen vor, der Rest der Kursquelle bleibt
+            // Own numbers take precedence, the rest of the price source stays
             assertEquals(36800e6, p.revenue, 1.0)
             assertEquals(5900e6, p.netIncome, 1.0)
             assertEquals(68000e6, p.totalAssets, 1.0)
@@ -193,11 +193,11 @@ class Import084FundamentalTest {
             assertEquals("2025-12-31", p.quarterly.last().label)
             assertEquals("Technology", p.sector)
             assertEquals(31.5, p.trailingPe, 1e-9)
-            // Ohne Profil der Kursquelle entsteht eines aus den eigenen Zahlen
+            // Without a profile from the price source, one is created from the own numbers
             assertEquals(3, ImportFundamental.anwenden("SAP.DE", null)!!.yearly.size)
-            // Anderes Symbol bleibt unberuehrt
+            // Other symbol stays untouched
             assertSame(yahoo, ImportFundamental.anwenden("SIE.DE", yahoo))
-            // Neustart und Loeschen
+            // Restart and delete
             EigeneImporte.einrichten(ordner)
             assertNotNull(ImportFundamental.laden("SAP.DE"))
             EigeneImporte.loeschen(EigeneImporte.Art.FUNDAMENTAL, "fund-SAP.DE")
@@ -222,7 +222,7 @@ class Import084FundamentalTest {
             assertTrue(mc.felder.first { it.id == "umsatz" }.spalte >= 0)
             c.parameter("symbol", "SAP.DE")
             assertEquals(3, c.speichern())
-            // Die CSV liegt in Millionen und ueberschreibt je Periode nur ihre Felder: Umsatz der Jahre kommt aus der CSV
+            // The CSV is in millions and overwrites only its own fields per period: annual revenue comes from the CSV
             val f = ImportFundamental.laden("SAP.DE")!!
             assertEquals(36800.0, f.perioden.first { it.jahr && it.ende == tag(2025, 12, 31) }.w.getValue("umsatz"), 1e-6)
             assertEquals(68000e6, f.perioden.first { it.jahr && it.ende == tag(2025, 12, 31) }.w.getValue("aktiva"), 1.0)

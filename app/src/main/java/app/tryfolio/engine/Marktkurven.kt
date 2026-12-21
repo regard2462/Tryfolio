@@ -9,31 +9,31 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.roundToInt
 
-// Marktkurven (seit 5.91): Zinskurve der US-Staatsanleihen (CSV des US-Finanzministeriums, dieselbe wie bei den
-// Fruehwarnzeichen) und der AAA-Staatsanleihen im Euroraum (EZB, Datensatz YC, Spot-Rates), dazu die Kurve der
-// VIX-Indizes von einem Tag bis einem Jahr. Seit 5.94 dazu die Kurve der Bundeswertpapiere (Deutsche Bundesbank,
-// Zinsstruktur nach Svensson, Tageswerte). Je Kurve heute, vor einem Monat und vor einem Jahr.
-// Normal steigt die Zinskurve mit der Laufzeit. Flach heisst: kurze und lange Zinsen liegen fast gleich. Invers
-// heisst: kurze Laufzeiten bringen mehr als zehn Jahre, das ging in den USA vielen Rezessionen voraus.
+// Market curves (since 5.91): US Treasury yield curve (CSV from the US Treasury, the same one as for the
+// early warning signals) and the euro area AAA government bonds (ECB, dataset YC, spot rates), plus the curve of the
+// VIX indices from one day to one year. Since 5.94 also the curve of German federal securities (Deutsche Bundesbank,
+// term structure per Svensson, daily values). Per curve today, one month ago and one year ago.
+// Normally the yield curve rises with maturity. Flat means: short and long rates are nearly equal. Inverted
+// means: short maturities yield more than ten years, which preceded many recessions in the US.
 object Marktkurven {
 
-    // Laufzeit in Kalendertagen und Wert (Zins in Prozent oder VIX-Stand).
+    // Maturity in calendar days and value (rate in percent or VIX level).
     @Serializable
     data class Punkt(val tage: Int, val wert: Double)
 
-    // Kurve eines Tages (Tage seit 1970), Punkte nach Laufzeit sortiert.
+    // Curve of one day (days since 1970), points sorted by maturity.
     @Serializable
     data class Kurve(val tag: Long, val punkte: List<Punkt>) {
         fun wert(tage: Int): Double? = punkte.firstOrNull { it.tage == tage }?.wert
     }
 
-    // Heute, vor einem Monat und vor einem Jahr; fehlt ein Stichtag, bleibt er leer.
+    // Today, one month ago and one year ago; if a reference date is missing, it stays empty.
     @Serializable
     data class Vergleich(val heute: Kurve, val monat: Kurve? = null, val jahr: Kurve? = null)
 
-    // Zwischengespeicherter Stand beider Zinskurven.
+    // Cached state of both yield curves.
     @Serializable
-    // laender: weitere Staaten (0.82) nach Ausstellercode, je Land nur die juengste Kurve; alte Dateien ohne das Feld lesen leer.
+    // laender: further countries (0.82) by issuer code, only the latest curve per country; old files without the field read as empty.
     data class Zinskurven(
         val abgerufen: Long = 0L, val usa: Vergleich? = null, val euro: Vergleich? = null, val deutschland: Vergleich? = null,
         val laender: Map<String, Vergleich> = emptyMap(),
@@ -46,7 +46,7 @@ object Marktkurven {
     private const val TAG = 86_400_000L
     const val ZEHN_JAHRE = 3650
 
-    // Unter diesem Abstand (Prozentpunkte) zwischen zehn Jahren und der hoechsten kurzen Laufzeit gilt die Kurve als flach.
+    // Below this spread (percentage points) between ten years and the highest short maturity the curve counts as flat.
     const val FLACH_GRENZE = 0.25
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -54,7 +54,7 @@ object Marktkurven {
     fun monate(m: Double): Int = (m * 30.4375).roundToInt()
     fun jahre(j: Int): Int = j * 365
 
-    // Laufzeit aus Angaben wie „3 Mo“, „1.5 Month“, „10 Yr“ (US-Finanzministerium) oder „SR_6M“, „SR_10Y“ (EZB).
+    // Maturity from strings like „3 Mo“, „1.5 Month“, „10 Yr“ (US Treasury) or „SR_6M“, „SR_10Y“ (ECB).
     fun laufzeit(text: String): Int? {
         val t = text.trim().trim('"').lowercase().removePrefix("sr_")
         val m = Regex("""^(\d+(?:\.\d+)?)\s*(mo|month|months|m|yr|year|years|y)$""").matchEntire(t) ?: return null
@@ -62,8 +62,8 @@ object Marktkurven {
         return if (m.groupValues[2].startsWith("y")) (n * 365).roundToInt() else monate(n)
     }
 
-    // Alle Laufzeiten je Tag aus der CSV des US-Finanzministeriums (Datum MM/TT/JJJJ), aelteste zuerst. Leere
-    // Felder fehlen in der Kurve.
+    // All maturities per day from the US Treasury CSV (date MM/DD/YYYY), oldest first. Empty
+    // fields are missing from the curve.
     fun treasuryKurven(csv: String): List<Kurve> {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (zeilen.isEmpty()) return emptyList()
@@ -82,12 +82,12 @@ object Marktkurven {
 
     val EZB_LAUFZEITEN = listOf("3M", "6M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "20Y", "30Y")
 
-    // Eine Abfrage fuer alle Laufzeiten ab start (JJJJ-MM-TT), nur Daten ohne Beschreibung.
+    // One query for all maturities from start (YYYY-MM-DD), data only without description.
     fun ezbAdresse(start: String): String =
         "https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM." +
             EZB_LAUFZEITEN.joinToString("+") { "SR_$it" } + "?format=csvdata&detail=dataonly&startPeriod=$start"
 
-    // Kurven je Tag aus der CSV der EZB (eine Zeile je Laufzeit und Tag), aelteste zuerst.
+    // Curves per day from the ECB CSV (one row per maturity and day), oldest first.
     fun ezbKurven(csv: String): List<Kurve> {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (zeilen.size < 2) return emptyList()
@@ -108,17 +108,17 @@ object Marktkurven {
         return jeTag.map { (tag, p) -> Kurve(tag, p.distinctBy { it.tage }.sortedBy { it.tage }) }.sortedBy { it.tag }
     }
 
-    // Restlaufzeiten der Bundesbank-Reihen in Jahren (Reihenschluessel R01XX bis R30XX)
+    // Residual maturities of the Bundesbank series in years (series keys R01XX to R30XX)
     val BUNDESBANK_JAHRE = listOf(1, 2, 3, 5, 7, 10, 20, 30)
 
-    // Zinsstruktur der boersennotierten Bundeswertpapiere (Svensson, Tageswerte), alle Laufzeiten in einer Abfrage ab
-    // start (JJJJ-MM-TT). Die Statistik-Schnittstelle nutzt eine Zertifikatskette, die jedes Android ab 7 kennt.
+    // Term structure of listed German federal securities (Svensson, daily values), all maturities in one query from
+    // start (YYYY-MM-DD). The statistics API uses a certificate chain that every Android from 7 on knows.
     fun bundesbankAdresse(start: String): String =
         "https://api.statistiken.bundesbank.de/rest/data/BBSIS/D.I.ZST.ZI.EUR.S1311.B.A604." +
             BUNDESBANK_JAHRE.joinToString("+") { "R%02dXX".format(it) } + ".R.A.A._Z._Z.A?format=csv&lang=en&startPeriod=$start"
 
-    // Kurven je Tag aus der CSV der Bundesbank: Kopf mit den Reihenschluesseln (je Reihe eine Wert- und eine
-    // FLAGS-Spalte), danach Metadaten und eine Zeile je Kalendertag; „.“ heisst kein Wert (Wochenende, Feiertag).
+    // Curves per day from the Bundesbank CSV: header with the series keys (per series one value and one
+    // FLAGS column), then metadata and one row per calendar day; „.“ means no value (weekend, holiday).
     fun bundesbankKurven(csv: String): List<Kurve> {
         val zeilen = csv.trimStart('\uFEFF').lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopf = zeilen.firstOrNull()?.split(',')?.map { it.trim().trim('"') } ?: return emptyList()
@@ -135,16 +135,16 @@ object Marktkurven {
         }.sortedBy { it.tag }.distinctBy { it.tag }
     }
 
-    // ---- Weitere Staaten (0.82): freie Tagesquellen der Notenbanken, je Land eine Kurve mit festen Stuetzstellen
+    // ---- Further countries (0.82): free daily sources of the central banks, one curve per country with fixed tenor points
 
-    // Staaten mit eigener Vollkurve (Ausstellercodes); die uebrigen EU-Staaten kommen als EZB-Monatswert (monatsKurve)
+    // Countries with their own full curve (issuer codes); the other EU countries come as ECB monthly value (monatsKurve)
     val TAEGLICH = listOf("GB", "CA", "JP", "NO", "CH")
 
-    // Aelter als so viele Tage gilt eine Tageskurve bzw. ein Monatswert (Tage ab dem Ersten des Monats) als fehlend
+    // A daily curve or a monthly value older than this many days (days from the first of the month) counts as missing
     const val ALTER_TAEGLICH = 10L
     const val ALTER_MONAT = 100L
 
-    // Maximales Alter je Aussteller: SNB rendeiduebd erscheint einmal im Monat (Tageswerte bis Monatsende, Kurve 1J bis 30J)
+    // Maximum age per issuer: SNB rendeiduebd is published once a month (daily values up to month end, curve 1Y to 30Y)
     fun maxAlter(code: String, taeglich: Boolean): Long =
         if (code == "CH" || !taeglich) ALTER_MONAT else ALTER_TAEGLICH
 
@@ -157,10 +157,10 @@ object Marktkurven {
     private fun jeTag(map: Map<Long, List<Punkt>>): List<Kurve> =
         map.map { (tag, p) -> Kurve(tag, p.distinctBy { it.tage }.sortedBy { it.tage }) }.filter { it.punkte.isNotEmpty() }.sortedBy { it.tag }
 
-    // Juengste Kurve mit mindestens zwei Punkten, ohne Vergleichstage
+    // Latest curve with at least two points, without comparison days
     fun heuteVergleich(kurven: List<Kurve>): Vergleich? = kurven.filter { it.punkte.size >= 2 }.maxByOrNull { it.tag }?.let { Vergleich(it) }
 
-    // Bank of England, Datenbank IADB: Par-Renditen britischer Staatsanleihen (Gilts) fuer 5, 10 und 20 Jahre, Tageswerte
+    // Bank of England, IADB database: par yields of British government bonds (gilts) for 5, 10 and 20 years, daily values
     val BOE_REIHEN = mapOf("IUDSNPY" to 5, "IUDMNPY" to 10, "IUDLNPY" to 20)
 
     fun boeAdresse(ab: java.time.LocalDate): String =
@@ -168,7 +168,7 @@ object Marktkurven {
             "%02d/%s/%d".format(ab.dayOfMonth, MONATE_EN[ab.monthValue - 1], ab.year) +
             "&Dateto=now&SeriesCodes=" + BOE_REIHEN.keys.joinToString(",") + "&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N"
 
-    // CSV: Kopf "DATE,IUDSNPY,...", danach "18 Nov 2026,4.92,5.27,5.56"
+    // CSV: header "DATE,IUDSNPY,...", then "18 Nov 2026,4.92,5.27,5.56"
     fun boeKurven(csv: String): List<Kurve> {
         val zeilen = csv.trimStart('\uFEFF').lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopf = zeilen.firstOrNull()?.split(',')?.map { it.trim().trim('"') } ?: return emptyList()
@@ -187,13 +187,13 @@ object Marktkurven {
         return jeTag(aus)
     }
 
-    // Bank of Canada, Valet-Schnittstelle: Renditen der Benchmark-Anleihen fuer 2, 3, 5, 7 und 10 Jahre, Tageswerte
+    // Bank of Canada, Valet API: benchmark bond yields for 2, 3, 5, 7 and 10 years, daily values
     val BOC_REIHEN = mapOf("BD.CDN.2YR.DQ.YLD" to 2, "BD.CDN.3YR.DQ.YLD" to 3, "BD.CDN.5YR.DQ.YLD" to 5, "BD.CDN.7YR.DQ.YLD" to 7, "BD.CDN.10YR.DQ.YLD" to 10)
 
     fun bocAdresse(ab: java.time.LocalDate): String =
         "https://www.bankofcanada.ca/valet/observations/group/bond_yields_benchmark/json?start_date=$ab"
 
-    // JSON: "observations" mit je einem Tag ("d") und je Reihe {"v": "3.30"}, Reihenfolge der Tage egal
+    // JSON: "observations" with one day each ("d") and per series {"v": "3.30"}, order of days does not matter
     fun bocKurven(text: String): List<Kurve> {
         val obs = runCatching { json.parseToJsonElement(text).jsonObject["observations"]?.jsonArray }.getOrNull() ?: return emptyList()
         val aus = HashMap<Long, List<Punkt>>()
@@ -209,10 +209,10 @@ object Marktkurven {
         return jeTag(aus)
     }
 
-    // Japanisches Finanzministerium: Renditen japanischer Staatsanleihen, Datei des laufenden Monats (Stuetzstellen 1 bis 40 Jahre)
+    // Japanese Ministry of Finance: yields of Japanese government bonds, file of the current month (tenor points 1 to 40 years)
     const val JP_ADRESSE = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
 
-    // CSV: Titelzeile, Kopf "Date,1Y,2Y,...", danach "2026/11/19,1.659,..."; "-" heisst kein Wert, am Ende steht ein Hinweis
+    // CSV: title line, header "Date,1Y,2Y,...", then "2026/11/19,1.659,..."; "-" means no value, there is a note at the end
     fun jpKurven(csv: String): List<Kurve> {
         val zeilen = csv.trimStart('\uFEFF').lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val ki = zeilen.indexOfFirst { it.startsWith("Date,") }
@@ -231,11 +231,11 @@ object Marktkurven {
         return jeTag(aus)
     }
 
-    // Norges Bank: Renditen norwegischer Staatsanleihen (GBON) fuer 3, 5, 7 und 10 Jahre, Geschaeftstage
+    // Norges Bank: yields of Norwegian government bonds (GBON) for 3, 5, 7 and 10 years, business days
     fun noAdresse(ab: java.time.LocalDate): String =
         "https://data.norges-bank.no/api/data/GOVT_GENERIC_RATES/B.3Y+5Y+7Y+10Y.GBON.R?format=sdmx-csv&startPeriod=$ab"
 
-    // CSV: Kopf mit TENOR, TIME_PERIOD, OBS_VALUE (Spaltennamen mit Beschreibung), eine Zeile je Laufzeit und Tag
+    // CSV: header with TENOR, TIME_PERIOD, OBS_VALUE (column names with description), one row per maturity and day
     fun noKurven(csv: String): List<Kurve> {
         val zeilen = csv.trimStart('\uFEFF').lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopf = zeilen.firstOrNull()?.split(',')?.map { it.trim().trim('"') } ?: return emptyList()
@@ -255,18 +255,18 @@ object Marktkurven {
         return jeTag(aus)
     }
 
-    // EZB, Datensatz IRS: Monatswert der Rendite zehnjaehriger Staatsanleihen je EU-Land, Waehrung offen (Euro und Landeswaehrung)
+    // ECB, dataset IRS: monthly value of the ten-year government bond yield per EU country, currency open (euro and national currency)
     const val EZB_MONAT_ADRESSE = "https://data-api.ecb.europa.eu/service/data/IRS/M..L.L40.CI.0000..N.Z?lastNObservations=1&detail=dataonly&format=csvdata"
 
-    // Eine Stuetzstelle bei zehn Jahren, Tag = Erster des Monats; ohne Monat keine Kurve
+    // One tenor point at ten years, day = first of the month; without a month no curve
     fun monatsKurve(r: LaenderMarkt.Rendite): Vergleich? {
         val m = r.monat ?: return null
         if (!r.wert.isFinite()) return null
         return Vergleich(Kurve(m.atDay(1).toEpochDay(), listOf(Punkt(ZEHN_JAHRE, r.wert))))
     }
 
-    // Juengste Kurve und die letzten Kurven auf oder vor 30 und 365 Tagen davor. Liegt die naechste fruehere Kurve
-    // mehr als zehn Tage vor dem Stichtag, fehlt er.
+    // Latest curve and the last curves on or before 30 and 365 days before it. If the nearest earlier curve is
+    // more than ten days before the reference date, it is missing.
     fun vergleich(kurven: List<Kurve>): Vergleich? {
         val sortiert = kurven.filter { it.punkte.size >= 2 }.sortedBy { it.tag }
         val heute = sortiert.lastOrNull() ?: return null
@@ -274,10 +274,10 @@ object Marktkurven {
         return Vergleich(heute, am(heute.tag - 30), am(heute.tag - 365))
     }
 
-    // Kurze Laufzeiten bis zwei Jahre.
+    // Short maturities up to two years.
     private fun kurze(k: Kurve) = k.punkte.filter { it.tage <= 730 }
 
-    // Form der Kurve aus dem Abstand zwischen zehn Jahren und der hoechsten kurzen Laufzeit (bis zwei Jahre).
+    // Shape of the curve from the spread between ten years and the highest short maturity (up to two years).
     fun form(k: Kurve): Form? {
         val zehn = k.wert(ZEHN_JAHRE) ?: return null
         val hoechste = kurze(k).maxOfOrNull { it.wert } ?: return null
@@ -289,13 +289,13 @@ object Marktkurven {
         }
     }
 
-    // Kurze Laufzeiten (bis zwei Jahre), die mehr bringen als zehn Jahre.
+    // Short maturities (up to two years) that yield more than ten years.
     fun invertiert(k: Kurve): List<Punkt> {
         val zehn = k.wert(ZEHN_JAHRE) ?: return emptyList()
         return kurze(k).filter { it.wert > zehn }
     }
 
-    // Zehn Jahre minus die kuerzeste Laufzeit ab drei Monaten, in Prozentpunkten.
+    // Ten years minus the shortest maturity from three months, in percentage points.
     fun abstand(k: Kurve): Pair<Int, Double>? {
         val zehn = k.wert(ZEHN_JAHRE) ?: return null
         val kurz = k.punkte.filter { it.tage >= monate(3.0) && it.tage < ZEHN_JAHRE }.minByOrNull { it.tage } ?: return null
@@ -305,14 +305,14 @@ object Marktkurven {
     fun lesen(text: String): Zinskurven? = runCatching { json.decodeFromString(Zinskurven.serializer(), text) }.getOrNull()
     fun schreiben(z: Zinskurven): String = json.encodeToString(Zinskurven.serializer(), z)
 
-    // VIX-Kurve
+    // VIX curve
 
-    // Yahoo-Symbole der VIX-Indizes mit ihrer Laufzeit in Tagen.
+    // Yahoo symbols of the VIX indices with their maturity in days.
     val VIX_INDIZES = listOf("^VIX1D" to 1, "^VIX9D" to 9, "^VIX" to 30, "^VIX3M" to 93, "^VIX6M" to 183, "^VIX1Y" to 365)
 
-    // Kurve heute (letzter Schluss je Index, hoechstens fuenf Tage alt) und vor einem Monat (letzter Schluss auf oder
-    // vor 30 Tagen vor dem juengsten Kurs, hoechstens sieben Tage davor). reihen: je Symbol (Zeit in ms, Stand),
-    // aelteste zuerst.
+    // Curve today (last close per index, at most five days old) and one month ago (last close on or
+    // before 30 days before the latest price, at most seven days earlier). reihen: per symbol (time in ms, level),
+    // oldest first.
     fun vixKurven(reihen: Map<String, List<Pair<Long, Double>>>): Pair<Kurve, Kurve?>? {
         val letzte = reihen.values.mapNotNull { it.lastOrNull()?.first }.maxOrNull() ?: return null
         val heute = Kurve(Math.floorDiv(letzte, TAG), VIX_INDIZES.mapNotNull { (s, tage) ->
@@ -326,8 +326,8 @@ object Marktkurven {
         return heute to monat.takeIf { it.punkte.size >= 2 }
     }
 
-    // VIX zu VIX3M wie bei den Fruehwarnzeichen: ueber 1 faellt die Kurve (Backwardation, akute Angst), ab 0,95 ist sie
-    // flach, sonst steigt sie (Contango, der Normalfall). Ohne einen der beiden: kuerzeste gegen laengste Laufzeit.
+    // VIX to VIX3M as in the early warning signals: above 1 the curve falls (backwardation, acute fear), from 0.95 it is
+    // flat, otherwise it rises (contango, the normal case). Without one of the two: shortest against longest maturity.
     fun vixForm(k: Kurve): VixForm? {
         val kurz = k.wert(30) ?: k.punkte.firstOrNull()?.wert ?: return null
         val lang = k.wert(93) ?: k.punkte.lastOrNull()?.wert ?: return null

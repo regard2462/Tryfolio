@@ -1,6 +1,6 @@
 package java.util.concurrent
 
-/** Ersatz fuer java.util.concurrent.TimeUnit: Umrechnungen wie in Java (bei Ueberlauf auf Long.MIN/MAX begrenzt). */
+/** Substitute for java.util.concurrent.TimeUnit: conversions as in Java (clamped to Long.MIN/MAX on overflow). */
 enum class TimeUnit(private val nanos: Long) {
     NANOSECONDS(1L),
     MICROSECONDS(1_000L),
@@ -10,7 +10,7 @@ enum class TimeUnit(private val nanos: Long) {
     HOURS(3_600_000_000_000L),
     DAYS(86_400_000_000_000L);
 
-    /** [d] in dieser Einheit nach [ziel] umrechnen. */
+    /** Convert [d] in this unit to [ziel]. */
     private fun nach(d: Long, ziel: Long): Long = when {
         nanos == ziel -> d
         nanos > ziel -> {

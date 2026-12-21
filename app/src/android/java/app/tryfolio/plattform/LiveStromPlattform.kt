@@ -11,8 +11,8 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.util.concurrent.TimeUnit
 
-// Anbindung des Live-Stroms (Finnhub) ueber OkHttp. Das Gegenstueck fuer den Desktop liegt in desktop/src/main/kotlin, das
-// fuer iOS liefert keine Anbindung. Die Adresse enthaelt den Schluessel: nichts davon ausgeben oder merken.
+// Connection of the live stream (Finnhub) via OkHttp. The counterpart for the desktop is in desktop/src/main/kotlin, the one
+// for iOS provides no connection. The address contains the key: do not output or remember any of it.
 object LiveStromPlattform {
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -20,7 +20,7 @@ object LiveStromPlattform {
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .pingInterval(25, TimeUnit.SECONDS)
             .addInterceptor(app.tryfolio.market.OhneGithub.sperre)
-            // Yahoo-Strom: gewoehnliche Browserkennung, sonst nichts Persoenliches
+            // Yahoo stream: ordinary browser identifier, nothing else personal
             .addInterceptor { chain ->
                 val a = chain.request()
                 chain.proceed(if (a.url.host == "streamer.finance.yahoo.com") a.newBuilder().header("User-Agent", app.tryfolio.market.Browserkennung.android()).build() else a)

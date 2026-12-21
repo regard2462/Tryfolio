@@ -8,7 +8,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
 
-// Weitere Staaten bei den Anleihen (0.82): Parser je Quelle mit kleinen Proben, Monatswert, Waehrung, Alter der Kurve.
+// more countries for bonds (0.82): parser per source with small samples, monthly value, currency, age of the curve.
 class Fassung082AnleihenLaenderTest {
 
     private fun tag(j: Int, m: Int, d: Int) = LocalDate.of(j, m, d).toEpochDay()
@@ -44,7 +44,7 @@ class Fassung082AnleihenLaenderTest {
         assertEquals(tag(2026, 11, 19), k.last().tag)
         assertEquals(2.87, k.last().wert(3650)!!, 1e-9)
         assertEquals(5, k.last().punkte.size)
-        // Am Monatsanfang ohne Zeilen: keine Kurve
+        // at the start of the month without rows: no curve
         assertTrue(Marktkurven.jpKurven("Interest Rate (December 2026),,,\nDate,1Y,2Y\n").isEmpty())
     }
 
@@ -98,16 +98,16 @@ class Fassung082AnleihenLaenderTest {
         val gb = Anleihen.neu(Anleihen.Aussteller.GB, 10, heute, 5.0)
         val q = Anleihen.quote(gb, heute, z, fx, 0L)!!
         assertEquals("GBP", q.nativeCurrency)
-        // Kupon gleich Rendite: Kurs 100 vom Nennwert 1.000 Pfund, in Euro durch 0,86
+        // coupon equals yield: price 100 of nominal value 1,000 pounds, in euros divided by 0.86
         assertEquals(1000.0 / 0.86, q.price, 0.5)
-        // Ohne Pfundkurs kein Kurs
+        // without pound rate no price
         assertNull(Anleihen.quote(gb, heute, z, mapOf("USD" to 1.1), 0L))
-        // Japan: Tageskurve 30 Tage alt, also fehlend
+        // Japan: daily curve 30 days old, so missing
         assertNull(Anleihen.kurve(z, Anleihen.Aussteller.JP, heute.toEpochDay()))
         assertNotNull(Anleihen.kurve(z, Anleihen.Aussteller.JP))
-        // Monatswert vom Vormonat gilt
+        // monthly value of the previous month applies
         assertNotNull(Anleihen.kurve(z, Anleihen.Aussteller.FR, heute.toEpochDay()))
-        // Yen: Nennwert hunderttausend
+        // yen: nominal value one hundred thousand
         assertEquals(100_000.0, Anleihen.Aussteller.JP.nennwert, 0.0)
     }
 
@@ -118,7 +118,7 @@ class Fassung082AnleihenLaenderTest {
         assertEquals(setOf("GB", "FR"), codes)
         assertEquals(listOf(5, 10, 20), angebot.filter { it.anleihe.aussteller.code == "GB" }.map { it.anleihe.laufzeit })
         assertEquals(listOf(10), angebot.filter { it.anleihe.aussteller.code == "FR" }.map { it.anleihe.laufzeit })
-        // Flache Kurve: Rendite des Monatswerts
+        // flat curve: yield of the monthly value
         assertEquals(4.0, angebot.single { it.anleihe.aussteller.code == "FR" }.rendite, 1e-9)
     }
 
@@ -133,7 +133,7 @@ class Fassung082AnleihenLaenderTest {
         assertEquals("BOND_GB", Anleihen.Aussteller.GB.gruppe)
         assertEquals("Frankreich", app.tryfolio.i18n.AnleihenTexte.gruppe(true, "BOND_FR"))
         assertEquals("Weitere Länder", app.tryfolio.i18n.AnleihenTexte.gruppe(true, Anleihen.GRUPPE_MONAT))
-        // Jeder Aussteller mit Kennung gehoert zu einer Pille und hat Art- und Kurventext in beiden Sprachen
+        // every issuer with identifier belongs to a pill and has type and curve text in both languages
         for (a in Anleihen.Aussteller.entries) {
             assertTrue(a.code, a.land.length == 2)
             for (d in listOf(true, false)) {

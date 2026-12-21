@@ -11,15 +11,15 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Transkripte der Telefonkonferenzen: Die Texte sind weder im Projektarchiv noch in der App. Der Nutzer laedt die Datei
-// stock_earning_call_transcripts.parquet des Datensatzes defeatbeta/yahoo-finance-data selbst von Hugging Face (Link in der Karte) und
-// importiert sie (Karte in Anleitung und Quartalsblatt, Importbereich). Die App liest die Datei Zeilengruppe fuer Gruppe (engine/
-// ImportTranskriptHf), behaelt die juengsten Quartale von etwa 550 Werten (um 20 MB) und legt sie im App-Speicher unter transkripte/ ab,
-// je Wert eine Datei <KUERZEL>.json.gz, dazu stand.txt. Die grosse Datei kann danach geloescht werden. Die Ausgabe entsteht in einem
-// Nebenordner und ersetzt den alten Stand erst am Ende; Abbruch und Fehler lassen einen vorhandenen Stand unberuehrt. Die Datei stand.txt ist
-// die Marke: ohne sie gilt das Paket als nicht da. Gespeichert wird nicht unter daten/, das Daten.aufraeumen beim Start leert.
+// Transcripts of earnings calls: the texts are neither in the project archive nor in the app. The user downloads the file
+// stock_earning_call_transcripts.parquet of the dataset defeatbeta/yahoo-finance-data from Hugging Face themselves (link in the card) and
+// imports it (card in the manual and quarterly sheet, import section). The app reads the file row group by row group (engine/
+// ImportTranskriptHf), keeps the latest quarters of about 550 securities (around 20 MB) and stores them in the app storage under transkripte/,
+// one file <KUERZEL>.json.gz per security, plus stand.txt. The large file can then be deleted. The output is created in a
+// side folder and replaces the old state only at the end; cancellation and errors leave an existing state untouched. The file stand.txt is
+// the marker: without it the package counts as not present. Nothing is stored under daten/, which Daten.aufraeumen empties at start.
 object TranskriptPaket {
-    // Dateiseite des Datensatzes bei Hugging Face (Link der Karte, oeffnet im Browser; die App ruft sie nicht ab)
+    // File page of the dataset on Hugging Face (link of the card, opens in the browser; the app does not fetch it)
     const val DATEISEITE = "https://huggingface.co/datasets/defeatbeta/yahoo-finance-data/blob/main/data/US/stock_earning_call_transcripts.parquet"
 
     private const val ORDNER = "transkripte"
@@ -30,13 +30,13 @@ object TranskriptPaket {
 
     sealed interface Zustand {
         object Fehlt : Zustand
-        // gelesen und gesamt in Bytes der Datei
+        // gelesen and gesamt in bytes of the file
         class Laedt(val gelesen: Long, val gesamt: Long) : Zustand
         class Da(val stand: String, val bytes: Long) : Zustand
         class Misslungen(val art: Fehler) : Zustand
     }
 
-    // Ergebnis eines Imports fuer die Meldung: Zahl der Werte und Transkripte; null bei Fehler oder Abbruch
+    // Result of an import for the message: number of securities and transcripts; null on error or cancellation
     class Importiert(val werte: Int, val transkripte: Int)
 
     private val TAG = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -48,7 +48,7 @@ object TranskriptPaket {
     @Volatile private var da = false
     private val laeuft = AtomicBoolean(false)
 
-    // Einmal beim Start der App: Ordner merken, Reste eines abgebrochenen Imports entfernen, Zustand von der Platte lesen.
+    // Once at app start: remember the folder, remove remnants of a cancelled import, read the state from disk.
     fun starten(datenOrdner: File) {
         wurzel = datenOrdner
         runCatching { File(datenOrdner, NEU).deleteRecursively() }
@@ -69,7 +69,7 @@ object TranskriptPaket {
         return Zustand.Da(stand, bytes)
     }
 
-    // Inhalt einer Datei des geladenen Pakets (etwa "BRKB.json.gz" oder "stand.txt"); null ohne Paket oder ohne die Datei.
+    // Content of a file of the loaded package (e.g. "BRKB.json.gz" or "stand.txt"); null without a package or without the file.
     fun datei(name: String): ByteArray? {
         if (!da) return null
         if (name.contains('/') || name.contains('\\') || name.contains("..")) return null
@@ -77,8 +77,8 @@ object TranskriptPaket {
         return runCatching { if (f.exists()) f.readBytes() else null }.getOrNull()
     }
 
-    // Import der gewaehlten Datei. Hoechstens ein Lauf zugleich. Gibt die Zahlen zurueck, wenn der neue Stand danach da ist, sonst null
-    // (Fehler im Zustand, ein vorhandener Stand bleibt). Abbruch der Coroutine laesst den alten Stand stehen.
+    // Import of the chosen file. At most one run at a time. Returns the numbers if the new state is there afterwards, otherwise null
+    // (error in the state, an existing state stays). Cancellation of the coroutine leaves the old state in place.
     suspend fun importieren(
         quelle: ParquetQuelle,
         heute: String = ImportKern.tagText(System.currentTimeMillis() / 86_400_000L),
@@ -126,13 +126,13 @@ object TranskriptPaket {
         }
     }
 
-    // Ein Fehler beim Import. Ein schon importierter Stand bleibt gueltig und im Zustand sichtbar.
+    // An error during import. An already imported state stays valid and visible in the state.
     private fun misslungen(art: Fehler): Boolean {
         _zustand.value = if (da) vonPlatte() else Zustand.Misslungen(art)
         return false
     }
 
-    // Das geladene Paket vom Geraet entfernen.
+    // Remove the loaded package from the device.
     fun loeschen() {
         if (laeuft.get()) return
         runCatching { wurzel?.let { File(it, ORDNER).deleteRecursively(); File(it, NEU).deleteRecursively() } }
@@ -140,7 +140,7 @@ object TranskriptPaket {
         _zustand.value = Zustand.Fehlt
     }
 
-    // Nur fuer Tests: Zustand und Ordner vergessen.
+    // Only for tests: forget state and folder.
     internal fun fuerTest(ordner: File?) {
         wurzel = ordner
         laeuft.set(false)

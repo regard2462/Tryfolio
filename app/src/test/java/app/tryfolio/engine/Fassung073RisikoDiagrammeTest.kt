@@ -10,8 +10,8 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Unterwasser, Renditeverteilung, rollierende Kennzahlen, Rendite-Risiko-Punkte und Beschriftungsplatz,
-// gegen von Hand nachgerechnete Reihen.
+// Underwater, return distribution, rolling metrics, return-risk points and label placement,
+// against series recalculated by hand.
 class Fassung073RisikoDiagrammeTest {
 
     private val tag = 86_400_000L
@@ -19,11 +19,11 @@ class Fassung073RisikoDiagrammeTest {
 
     private fun reihe(vararg werte: Double) = werte.mapIndexed { i, v -> (t0 + i * tag) to v }
 
-    // Unterwasser
+    // Underwater
 
     @Test
     fun unterwasserZeigtAbstandZumBisherigenHoch() {
-        // Hoch 100, 110; dann 99 = -10 % unter 110; neues Hoch 121; 60,5 = -50 %. Der Wert 0 faellt weg.
+        // High 100, 110; then 99 = -10 % below 110; new high 121; 60.5 = -50 %. The value 0 is dropped.
         val r = reihe(100.0, 110.0, 99.0, 121.0, 121.0, 60.5, 0.0)
         val dd = RisikoDiagramme.unterwasser(r).map { it.second }
         assertEquals(6, dd.size)
@@ -45,11 +45,11 @@ class Fassung073RisikoDiagrammeTest {
         assertEquals(-30.0, RisikoDiagramme.unterwasser(r).minOf { it.second }, 1e-9)
     }
 
-    // Klassenbreite und Histogramm
+    // Class width and histogram
 
     @Test
     fun schoeneBreiteRundetAufEineStufe() {
-        // 0,06 / 24 = 0,0025 liegt schon auf einer Stufe
+        // 0.06 / 24 = 0.0025 already lies on a step
         assertEquals(0.0025, RisikoDiagramme.schoeneBreite(0.06), 1e-12)
         // 0,5 / 24 = 0,0208 -> 0,025
         assertEquals(0.025, RisikoDiagramme.schoeneBreite(0.5), 1e-12)
@@ -64,12 +64,12 @@ class Fassung073RisikoDiagrammeTest {
     fun histogrammZaehltKlassenUndRaender() {
         val werte = listOf(-0.025, -0.01, 0.0, 0.005, 0.0099, 0.01, 0.02, 0.06)
         val h = RisikoDiagramme.histogramm(werte, breite = 0.01, minimum = 1)!!
-        // 1. Prozentpunkt -0,02395 -> Rand -0,03; 99. Prozentpunkt 0,0572 -> Rand 0,06; neun Klassen
+        // 1st percentile -0.02395 -> edge -0.03; 99th percentile 0.0572 -> edge 0.06; nine classes
         assertEquals(-0.03, h.untergrenze, 1e-12)
         assertEquals(0.06, h.obergrenze, 1e-12)
         assertEquals(9, h.anzahl.size)
-        // [-3,-2) [-2,-1) [-1,0) [0,1) [1,2) [2,3) [3,4) [4,5) [5,6) in Prozent; 0,06 liegt auf dem oberen Rand
-        // und zaehlt als Ueberlauf in der letzten Klasse, -0,01 auf dem Rand gehoert in die obere Klasse [-1, 0)
+        // [-3,-2) [-2,-1) [-1,0) [0,1) [1,2) [2,3) [3,4) [4,5) [5,6) in percent; 0.06 lies on the upper edge
+        // and counts as overflow in the last class, -0.01 on the edge belongs to the upper class [-1, 0)
         assertEquals(listOf(1, 0, 1, 3, 1, 1, 0, 0, 1), h.anzahl)
         assertEquals(8, h.n)
         assertEquals(0, h.unterlauf)
@@ -87,7 +87,7 @@ class Fassung073RisikoDiagrammeTest {
 
     @Test
     fun histogrammAusreisserLandenInDenAeusserenKlassen() {
-        // 98 Werte um null, ein Ausreisser nach unten und einer nach oben: der Bereich folgt dem 1. und 99. Prozentpunkt
+        // 98 values around zero, one outlier downwards and one upwards: the range follows the 1st and 99th percentile
         val mitte = (0 until 98).map { (it - 49) * 0.0002 }
         val h = RisikoDiagramme.histogramm(mitte + listOf(-0.30, 0.30))!!
         assertEquals(100, h.n)
@@ -95,7 +95,7 @@ class Fassung073RisikoDiagrammeTest {
         assertTrue(h.ueberlauf >= 1)
         assertTrue(h.untergrenze > -0.30)
         assertTrue(h.obergrenze < 0.30)
-        // die Null liegt auf einem Klassenrand
+        // the zero lies on a class edge
         val k = h.untergrenze / h.breite
         assertEquals(Math.rint(k), k, 1e-6)
     }
@@ -107,13 +107,13 @@ class Fassung073RisikoDiagrammeTest {
         assertNull(RisikoDiagramme.histogramm(List(120) { 0.0 }))
     }
 
-    // Rollierende Rendite
+    // Rolling return
 
     @Test
     fun rollierendeRenditeRechnetGegenDenTagVorEinemJahr() {
         val r = (0 until 400).map { (t0 + it * tag) to 100.0 * 1.001.pow(it) }
         val roll = RisikoDiagramme.rollierendeRendite(r)
-        // erst ab dem 366. Punkt (Tag 365) gibt es einen Wert 365 Tage davor
+        // only from the 366th point (day 365) on is there a value 365 days before
         assertEquals(35, roll.size)
         assertEquals(t0 + 365 * tag, roll.first().first)
         assertEquals(1.001.pow(365) - 1.0, roll.first().second, 1e-9)
@@ -129,30 +129,30 @@ class Fassung073RisikoDiagrammeTest {
 
     @Test
     fun rollierendeRenditeUeberbrueckteLueckenNurBisZurToleranz() {
-        // Tage 0 bis 99 und 200 bis 599: Fuer Tag i liegt der Bezugstag bei i - 365
+        // Days 0 to 99 and 200 to 599: for day i the reference day is at i - 365
         val tage = (0..99) + (200..599)
         val roll = RisikoDiagramme.rollierendeRendite(tage.map { (t0 + it * tag) to 100.0 + it })
         val tageMitWert = roll.map { ((it.first - t0) / tag).toInt() }
-        // bis Tag 471 reicht der letzte Punkt vor dem Bezugstag (Tag 99) noch 7 Tage heran, danach fehlt der Wert
+        // up to day 471 the last point before the reference day (day 99) is still within 7 days, after that the value is missing
         assertEquals((365..471).toList() + (565..599).toList(), tageMitWert)
-        // Tag 470: Bezugstag 105, nahester Punkt davor Tag 99
+        // Day 470: reference day 105, nearest point before it day 99
         val p470 = roll.first { (it.first - t0) / tag == 470L }.second
         assertEquals((100.0 + 470) / (100.0 + 99) - 1.0, p470, 1e-12)
     }
 
-    // Rollierende Schwankung
+    // Rolling volatility
 
     @Test
     fun rollierendeSchwankungEntsprichtDerHandrechnung() {
-        // Renditen +10 %, -10 %, +10 %: ln 1,1 = a, ln 0,9 = b. Mittel (2a + b) / 3, Abweichungen (a - b) / 3 und
-        // -2 (a - b) / 3, Varianz mit n - 1 = (a - b)^2 / 3, also Schwankung |a - b| / Wurzel 3 = ln(11 / 9) / Wurzel 3
+        // Returns +10 %, -10 %, +10 %: ln 1.1 = a, ln 0.9 = b. Mean (2a + b) / 3, deviations (a - b) / 3 and
+        // -2 (a - b) / 3, variance with n - 1 = (a - b)^2 / 3, so volatility |a - b| / root 3 = ln(11 / 9) / root 3
         val r = reihe(100.0, 110.0, 99.0, 108.9)
         val soll = ln(11.0 / 9.0) / sqrt(3.0)
         val roll = RisikoDiagramme.rollierendeSchwankung(r, fenster = 3, proJahr = 1.0)
         assertEquals(1, roll.size)
         assertEquals(soll, roll[0].second, 1e-12)
         assertEquals(t0 + 3 * tag, roll[0].first)
-        // auf ein Jahr mit 252 Tagen hochgerechnet
+        // annualized to a year with 252 days
         assertEquals(soll * sqrt(252.0), RisikoDiagramme.rollierendeSchwankung(r, fenster = 3).first().second, 1e-12)
     }
 
@@ -160,37 +160,37 @@ class Fassung073RisikoDiagrammeTest {
     fun rollierendeSchwankungGleitetDasFensterWeiter() {
         val r = reihe(100.0, 110.0, 99.0, 108.9, 98.01)
         val roll = RisikoDiagramme.rollierendeSchwankung(r, fenster = 3, proJahr = 1.0)
-        // zweites Fenster: -10 %, +10 %, -10 % hat dieselbe Streuung
+        // second window: -10 %, +10 %, -10 % has the same spread
         assertEquals(2, roll.size)
         assertEquals(roll[0].second, roll[1].second, 1e-12)
     }
 
     @Test
     fun rollierendeSchwankungMitLueckeOderZuKurzerReiheLeer() {
-        // Tage 0, 1, 2, dann 20 Tage Pause: kein Fenster mit drei Renditen ohne Luecke
+        // Days 0, 1, 2, then a 20-day break: no window with three returns without a gap
         val mitLuecke = listOf(0, 1, 2, 22, 23, 24).map { (t0 + it * tag) to 100.0 + it }
         assertTrue(RisikoDiagramme.rollierendeSchwankung(mitLuecke, fenster = 3).isEmpty())
-        // eine Luecke von zehn Tagen ist noch erlaubt
+        // a gap of ten days is still allowed
         val zehn = listOf(0, 1, 2, 12, 13).map { (t0 + it * tag) to 100.0 + it }
         assertEquals(2, RisikoDiagramme.rollierendeSchwankung(zehn, fenster = 3).size)
-        // zu kurz: drei Punkte ergeben nur zwei Renditen
+        // too short: three points give only two returns
         assertTrue(RisikoDiagramme.rollierendeSchwankung(reihe(100.0, 101.0, 102.0), fenster = 3).isEmpty())
-        // 60 Tage Fenster, 60 Punkte: nur 59 Renditen
+        // 60-day window, 60 points: only 59 returns
         assertTrue(RisikoDiagramme.rollierendeSchwankung((0 until 60).map { (t0 + it * tag) to 100.0 + it }).isEmpty())
         assertEquals(1, RisikoDiagramme.rollierendeSchwankung((0 until 61).map { (t0 + it * tag) to 100.0 + it }).size)
     }
 
     @Test
     fun rollierendeSchwankungUeberspringtUngueltigeWerte() {
-        // Ein Wert 0 unterbricht die Renditen: danach braucht es wieder drei gueltige
+        // A value of 0 interrupts the returns: after that three valid ones are needed again
         val r = reihe(100.0, 110.0, 99.0, 0.0, 100.0, 110.0, 99.0, 108.9)
         val roll = RisikoDiagramme.rollierendeSchwankung(r, fenster = 3, proJahr = 1.0)
-        // gueltige Renditen: k = 1, 2 | 3 und 4 ungueltig | 5, 6, 7 gueltig -> ein Fenster am Punkt 7
+        // valid returns: k = 1, 2 | 3 and 4 invalid | 5, 6, 7 valid -> one window at point 7
         assertEquals(1, roll.size)
         assertEquals(t0 + 7 * tag, roll[0].first)
     }
 
-    // Jahresrendite und Rendite-Risiko
+    // Annual return and return-risk
 
     @Test
     fun jahresrenditeRechnetAufEinJahrHoch() {
@@ -208,8 +208,8 @@ class Fassung073RisikoDiagrammeTest {
 
     @Test
     fun renditeRisikoAnnualisiertSchwankungUndRendite() {
-        // 730 Renditen, abwechselnd +a und -a (plus 0,02 % Trend): Mittel der Abweichung 0, Varianz mit n - 1 = a^2 * 730 / 729,
-        // Renditen pro Jahr 730 / (730 / 365,25) = 365,25. Rendite: gerade Endpunkte, also 1,0002 hoch 365,25 minus 1.
+        // 730 returns, alternating +a and -a (plus 0.02 % trend): mean of the deviation 0, variance with n - 1 = a^2 * 730 / 729,
+        // returns per year 730 / (730 / 365.25) = 365.25. Return: even end points, so 1.0002 to the power of 365.25 minus 1.
         val r = zickzack(730, 0.01, 1.0002)
         val rr = RisikoDiagramme.renditeRisiko(r, t0)!!
         assertEquals(0.01 * sqrt(730.0 / 729.0 * 365.25), rr.schwankung, 1e-9)
@@ -219,16 +219,16 @@ class Fassung073RisikoDiagrammeTest {
     @Test
     fun renditeRisikoBrauchtDenZeitraumAlsKurse() {
         val r = zickzack(730, 0.01, 1.0002)
-        // Beginn 400 Tage vor dem ersten Kurs: Der Wert reicht nicht in den Zeitraum zurueck
+        // Start 400 days before the first price: the security does not reach back into the period
         assertNull(RisikoDiagramme.renditeRisiko(r, t0 - 400 * tag))
-        // 50 Tage Luft sind unter einem Zehntel des Zeitraums
+        // 50 days of slack are below a tenth of the period
         assertNotNull(RisikoDiagramme.renditeRisiko(r, t0 - 50 * tag))
-        // zu wenige Punkte oder unter einem halben Jahr
+        // too few points or less than half a year
         assertNull(RisikoDiagramme.renditeRisiko(zickzack(50, 0.01, 1.0), t0))
         assertNull(RisikoDiagramme.renditeRisiko(zickzack(150, 0.01, 1.0), t0))
     }
 
-    // Beschriftungen
+    // Labels
 
     private val flaeche = RisikoDiagramme.Rechteck(0f, 0f, 300f, 200f)
 
@@ -239,10 +239,10 @@ class Fassung073RisikoDiagrammeTest {
             RisikoDiagramme.Marke(100f, 100f, 5f, 30f to 10f),
         )
         val p = RisikoDiagramme.beschriftungen(m, listOf(0, 1), flaeche)
-        // der erste rechts, der zweite links
+        // the first on the right, the second on the left
         assertEquals(108f to 95f, p[0])
         assertEquals(62f to 95f, p[1])
-        // Reihenfolge der Prioritaet entscheidet, wer rechts steht
+        // Order of priority decides who is on the right
         val q = RisikoDiagramme.beschriftungen(m, listOf(1, 0), flaeche)
         assertEquals(108f to 95f, q[1])
         assertEquals(62f to 95f, q[0])
@@ -251,9 +251,9 @@ class Fassung073RisikoDiagrammeTest {
     @Test
     fun beschriftungenBleibenInDerFlaeche() {
         val m = listOf(RisikoDiagramme.Marke(290f, 100f, 5f, 30f to 10f))
-        // rechts waere ausserhalb: links
+        // on the right would be outside: left
         assertEquals(252f to 95f, RisikoDiagramme.beschriftungen(m, listOf(0), flaeche)[0])
-        // gar kein Platz: keine Beschriftung
+        // no room at all: no label
         val eng = RisikoDiagramme.Rechteck(0f, 0f, 20f, 10f)
         assertTrue(RisikoDiagramme.beschriftungen(listOf(RisikoDiagramme.Marke(10f, 5f, 3f, 30f to 10f)), listOf(0), eng).isEmpty())
     }
@@ -262,7 +262,7 @@ class Fassung073RisikoDiagrammeTest {
     fun beschriftungenMeidenAuchPunkteOhneText() {
         val m = listOf(
             RisikoDiagramme.Marke(100f, 100f, 5f, 30f to 10f),
-            // ein Punkt ohne Beschriftung steht dort, wo rechts die Beschriftung laege
+            // a point without a label is where the label would be on the right
             RisikoDiagramme.Marke(125f, 100f, 6f, null),
         )
         val p = RisikoDiagramme.beschriftungen(m, listOf(0, 1), flaeche)
@@ -278,14 +278,14 @@ class Fassung073RisikoDiagrammeTest {
         )
         val eins = RisikoDiagramme.beschriftungen(m, listOf(1, 0), flaeche, maxAnzahl = 1)
         assertEquals(setOf(1), eins.keys)
-        // gesperrt: rechts neben dem ersten Punkt
+        // blocked: to the right of the first point
         val gesperrt = RisikoDiagramme.beschriftungen(m, listOf(0), flaeche, gesperrt = listOf(RisikoDiagramme.Rechteck(55f, 40f, 100f, 60f)))
         assertEquals((50f - 5f - 3f - 30f) to 45f, gesperrt[0])
     }
 
     @Test
     fun beschriftungenUeberdeckenSichNie() {
-        // Viele dicht liegende Punkte: Was beschriftet wird, ueberlappt weder andere Beschriftungen noch Punkte
+        // Many densely spaced points: what gets labeled overlaps neither other labels nor points
         val m = (0 until 30).map { i -> RisikoDiagramme.Marke(40f + (i % 6) * 9f, 40f + (i / 6) * 9f, 4f + (i % 3), 28f to 9f) }
         val p = RisikoDiagramme.beschriftungen(m, m.indices.toList(), flaeche, maxAnzahl = 8)
         assertTrue(p.size <= 8)
@@ -300,7 +300,7 @@ class Fassung073RisikoDiagrammeTest {
     fun naechsterPunktInReichweite() {
         val m = listOf(RisikoDiagramme.Marke(10f, 10f, 4f, null), RisikoDiagramme.Marke(30f, 10f, 12f, null))
         assertEquals(0, RisikoDiagramme.naechster(m, 12f, 12f, 8f))
-        // 40 liegt im Radius des zweiten Punkts, auch wenn die Reichweite kleiner ist
+        // 40 lies within the radius of the second point, even if the reach is smaller
         assertEquals(1, RisikoDiagramme.naechster(m, 40f, 10f, 5f))
         assertNull(RisikoDiagramme.naechster(m, 100f, 100f, 20f))
     }

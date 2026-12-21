@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte des Werkzeugs „Neue Analystenstufen“, 0.78. Ein Schluessel je Text, Platzhalter {0}, {1} ... fuer Werte.
+// Texts of the tool „Neue Analystenstufen“, 0.78. One key per text, placeholders {0}, {1} ... for values.
 internal object StufenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String>): String {
@@ -9,7 +9,7 @@ internal object StufenTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

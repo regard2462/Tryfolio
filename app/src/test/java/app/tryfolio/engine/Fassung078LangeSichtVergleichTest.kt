@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Lange Sicht im Vergleich: Auswahl, gemeinsamer Zeitraum, Haltedauern, Skala und Ausweichen der Beschriftungen.
+// Long view in the comparison: selection, common period, holding periods, scale and avoidance of the labels.
 class Fassung078LangeSichtVergleichTest {
     private val namen = LangeReihen.VORGABEN.map { it.name }
 
@@ -20,16 +20,16 @@ class Fassung078LangeSichtVergleichTest {
     private fun mix(aktien: Double, anleihen: Double) =
         LangeReihen.mischung(anlagen, mapOf(Anlage.AKTIEN_USA to aktien, Anlage.ANLEIHEN to anleihen))
 
-    // ------------------------------------------------------------ Auswahl
+    // ------------------------------------------------------------ Selection
 
     @Test fun vorgabeUndLesen() {
         assertEquals(listOf("A100", "A60"), LangeVergleich.lesen("", namen))
         assertEquals(listOf("A100", "A60"), LangeVergleich.lesen("unbekannt", namen))
         assertEquals(listOf("A40", "A80"), LangeVergleich.lesen("A40, A80", namen))
         assertEquals(listOf("A40"), LangeVergleich.lesen("A40,A40", namen))
-        // nie mehr als MAX, die zuletzt genannten bleiben
+        // never more than MAX, the last named ones remain
         assertEquals(listOf("A80", "A60", "A40"), LangeVergleich.lesen("A100,A80,A60,A40", namen))
-        // ohne die Vorgabenamen (zum Beispiel ohne Gold) greift die erste gueltige
+        // without the default names (for example without gold) the first valid one applies
         assertEquals(listOf("A40"), LangeVergleich.standard(listOf("A40", "A80")))
         assertEquals(listOf("A100"), LangeVergleich.standard(listOf("A100", "A80")))
         assertEquals(emptyList<String>(), LangeVergleich.standard(emptyList()))
@@ -39,16 +39,16 @@ class Fassung078LangeSichtVergleichTest {
         val a = listOf("A100", "A60")
         assertEquals(listOf("A100", "A60", "A40"), LangeVergleich.umschalten(a, "A40"))
         assertEquals(listOf("A60"), LangeVergleich.umschalten(a, "A100"))
-        // die letzte Wahl bleibt
+        // the last choice remains
         assertEquals(listOf("A60"), LangeVergleich.umschalten(listOf("A60"), "A60"))
-        // vierter Tipp ersetzt die aelteste Wahl
+        // a fourth tap replaces the oldest choice
         assertEquals(listOf("A60", "A40", "A80"), LangeVergleich.umschalten(listOf("A100", "A60", "A40"), "A80"))
-        // schreiben und lesen sind umkehrbar
+        // writing and reading are reversible
         val l = listOf("A80", "GOLD10", "VIER")
         assertEquals(l, LangeVergleich.lesen(LangeVergleich.schreiben(l), namen))
     }
 
-    // ------------------------------------------------------------ Gemeinsamer Zeitraum
+    // ------------------------------------------------------------ Common period
 
     @Test fun zuschneiden() {
         val a100 = mix(1.0, 0.0)!!
@@ -61,13 +61,13 @@ class Fassung078LangeSichtVergleichTest {
         assertEquals(listOf(1939, 1939), z.map { it.bis })
         assertEquals(listOf(21, 21), z.map { it.verlauf.size })
         assertEquals(1.0, z[0].verlauf[0], 0.0)
-        // der Zuschnitt rechnet ab dem gemeinsamen Start neu
+        // the layout recalculates from the common start
         var v = 1.0
         for (j in 1920..1939) v *= 1.0 + a100.renditen[j - 1900]
         assertEquals(v, z[0].verlauf.last(), 1e-9)
-        // die schmalere Mischung bleibt dieselbe
+        // the narrower mix stays the same
         assertTrue(z[1] === a60)
-        // eine einzelne Mischung bleibt unveraendert
+        // a single mix stays unchanged
         assertTrue(LangeVergleich.zuschneiden(listOf(a100))!![0] === a100)
         assertNull(LangeVergleich.zuschneiden(emptyList()))
     }
@@ -84,11 +84,11 @@ class Fassung078LangeSichtVergleichTest {
         assertNull(LangeReihen.ausRenditen(1900, DoubleArray(0)))
     }
 
-    // ------------------------------------------------------------ Haltedauern und Tabellenwerte
+    // ------------------------------------------------------------ Holding periods and table values
 
     @Test fun haltedauern() {
         val z = LangeVergleich.zuschneiden(listOf(mix(1.0, 0.0)!!, mix(0.6, 0.4)!!))!!
-        // 20 Jahre Zuschnitt: 30 Jahre fehlen bei beiden
+        // 20 years of layout: 30 years are missing for both
         assertEquals(listOf(1, 5, 10, 20), LangeVergleich.gemeinsameDauern(z))
         assertEquals(10, LangeVergleich.waehleDauer(listOf(1, 5, 10, 20), 10))
         assertEquals(10, LangeVergleich.waehleDauer(listOf(1, 5, 10, 20), 30))
@@ -98,7 +98,7 @@ class Fassung078LangeSichtVergleichTest {
         assertEquals(11, h.faelle)
         assertTrue(h.verlust in 0.0..1.0)
         assertNull(LangeVergleich.halte(z[0], 30))
-        // gemeinsame Dauern ohne gemeinsame Zeitraeume gibt es auch nicht fuer eine kuerzere Mischung allein
+        // common durations without common periods do not exist for a shorter mix alone either
         val kurz = LangeReihen.ausRenditen(1900, DoubleArray(6) { 0.01 })!!
         assertEquals(listOf(1, 5), LangeVergleich.gemeinsameDauern(listOf(kurz, z[0])))
     }
@@ -116,7 +116,7 @@ class Fassung078LangeSichtVergleichTest {
         }
     }
 
-    // ------------------------------------------------------------ Skala und Ausweichen
+    // ------------------------------------------------------------ Scale and avoidance
 
     @Test fun logSkala() {
         val s = LangeVergleich.logSkala(listOf(doubleArrayOf(1.0, 10.0), doubleArrayOf(1.0, 100.0)))!!
@@ -143,24 +143,24 @@ class Fassung078LangeSichtVergleichTest {
     }
 
     @Test fun ausweichen() {
-        // weit auseinander: jede Beschriftung steht mittig auf ihrer Linie
+        // far apart: every label is centred on its line
         val frei = LangeVergleich.ausweichen(listOf(20f, 70f, 120f), listOf(20f, 20f, 20f), 140f)
         assertEquals(listOf(10f, 60f, 110f), frei)
-        // dicht beieinander, in beliebiger Reihenfolge
+        // close together, in any order
         pruefeAusweichen(listOf(60f, 62f, 64f), listOf(30f, 30f, 30f), 140f)
         pruefeAusweichen(listOf(64f, 60f, 62f), listOf(30f, 36f, 30f), 140f)
-        // am oberen und unteren Rand
+        // at the top and bottom edge
         pruefeAusweichen(listOf(2f, 3f, 4f), listOf(30f, 30f, 30f), 140f)
         pruefeAusweichen(listOf(138f, 139f, 140f), listOf(30f, 30f, 30f), 140f)
-        // gleiche Lage
+        // same position
         pruefeAusweichen(listOf(70f, 70f), listOf(30f, 30f), 140f)
-        // die Rangfolge der Linien bleibt: wer hoeher liegt, steht hoeher
+        // the ranking of the lines remains: what lies higher is shown higher
         val o = LangeVergleich.ausweichen(listOf(100f, 95f, 98f), listOf(30f, 30f, 30f), 140f)
         assertTrue(o[1] < o[2] && o[2] < o[0])
         assertEquals(emptyList<Float>(), LangeVergleich.ausweichen(emptyList(), emptyList(), 140f))
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texte() {
         assertEquals(LangeSichtTexte.schluessel(true), LangeSichtTexte.schluessel(false))

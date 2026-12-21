@@ -3,10 +3,10 @@ package app.tryfolio.ios.jvm
 import kotlin.math.abs
 import kotlin.math.pow
 
-// Fester Nachkommateil wie Java: kuerzeste Ziffernfolge des Werts, dann kaufmaennisch gerundet
+// Fixed decimal part like Java: shortest digit sequence of the value, then rounded half up
 private fun fest(v: Double, p: Int): String = java.math.BigDecimal.valueOf(v).setScale(p, java.math.RoundingMode.HALF_UP).toPlainString()
 
-// Wissenschaftliche Schreibweise mit p Nachkommastellen, etwa 1.50e+3 (Trenner und Exponent setzt formatieren)
+// Scientific notation with p decimal places, such as 1.50e+3 (formatieren sets separator and exponent)
 private fun exponent(v: Double, p: Int): String {
     if (v == 0.0) return "0" + (if (p > 0) "." + "0".repeat(p) else "") + "e+0"
     var e = kotlin.math.floor(kotlin.math.log10(v)).toInt()
@@ -15,7 +15,7 @@ private fun exponent(v: Double, p: Int): String {
     return m + "e" + (if (e < 0) "-" else "+") + kotlin.math.abs(e)
 }
 
-/** Deutsch schreibt 1.234,56, Englisch 1,234.56. */
+/** German writes 1.234,56, English 1,234.56. */
 private fun deutsch(locale: java.util.Locale?): Boolean =
     (locale ?: java.util.Locale.getDefault()).language.lowercase().startsWith("de")
 
@@ -46,8 +46,8 @@ private fun hex(a: Any?): String = when (a) {
 }
 
 /**
- * String.format wie in Java fuer die Muster, die die App benutzt: %d, %s, %f, %x, %e, %c, %b, %n, %% mit den Schaltern
- * - + 0 , ( und Leerzeichen, Breite und Nachkommastellen. Dezimal- und Tausendertrenner nach [locale].
+ * String.format as in Java for the patterns the app uses: %d, %s, %f, %x, %e, %c, %b, %n, %% with the flags
+ * - + 0 , ( and space, width and decimal places. Decimal and thousands separators according to [locale].
  */
 fun formatieren(locale: java.util.Locale?, muster: String, args: Array<out Any?>): String {
     val sb = StringBuilder()
@@ -60,7 +60,7 @@ fun formatieren(locale: java.util.Locale?, muster: String, args: Array<out Any?>
         val c = muster[i]
         if (c != '%') { sb.append(c); i++; continue }
         var j = i + 1
-        // Argumentnummer 1$ usw.
+        // Argument number 1$ etc.
         var index: Int? = null
         val nr = Regex("^(\\d+)\\$").find(muster.substring(j))
         if (nr != null) { index = nr.groupValues[1].toInt() - 1; j += nr.value.length }

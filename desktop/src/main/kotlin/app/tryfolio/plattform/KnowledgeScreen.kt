@@ -40,10 +40,10 @@ import app.tryfolio.ui.sheetDismiss
 import java.net.InetAddress
 import java.net.InetSocketAddress
 
-// Finanzwissen auf dem Desktop: Die Lern-Bibliothek ist eine Web-App (assets/finanzwissen), die ein Webserver nur auf
-// 127.0.0.1 aus der App liefert. Seit 5.93 waehlbar: im Standardbrowser oder in einem eigenen Fenster der App mit dem
-// eingebetteten Browser (Chromium, einmal zu laden). Die Wahl bleibt gespeichert.
-// Im Fenster angetippte Quellen zeigt die App im Hauptfenster im NewsSheet (WissenQuelleBlatt).
+// Financial knowledge on the desktop: the learning library is a web app (assets/finanzwissen) that a web server serves from the app
+// only on 127.0.0.1. Selectable since 5.93: in the default browser or in a window of the app with the
+// embedded browser (Chromium, to be downloaded once). The choice stays saved.
+// Sources tapped in the window are shown by the app in the main window in the NewsSheet (WissenQuelleBlatt).
 @Composable
 fun KnowledgeScreen(onBack: () -> Unit) {
     val dark = LocalSignal.current.dark
@@ -52,7 +52,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
         Finanzwissen.adresse(theme = if (dark) "dunkel" else if (sepia) "sepia" else "hell", lang = I18n.lang.code)
     }
     var inApp by remember { mutableStateOf(Finanzwissen.inApp) }
-    // null: noch nicht geoeffnet
+    // null: not opened yet
     var geoeffnet by remember { mutableStateOf<Boolean?>(null) }
     var bausteinDa by remember { mutableStateOf(WebBaustein.installiert) }
     var fortschritt by remember { mutableStateOf<Float?>(null) }
@@ -62,10 +62,10 @@ fun KnowledgeScreen(onBack: () -> Unit) {
         val a = adresse ?: run { geoeffnet = false; return }
         geoeffnet = if (inApp) WebBaustein.fenster("$a&fenster=1", S.knowledge) else withContext(Dispatchers.IO) { Browser.oeffnen(a) }
     }
-    // Beim Betreten wie zuletzt gewaehlt; in der App nur, wenn der eingebettete Browser schon da ist
+    // On entering, as last chosen; inside the app only if the embedded browser is already there
     LaunchedEffect(Unit) { if (!inApp || bausteinDa) oeffnen() }
     val down = rememberSwipeDownDismiss(onBack)
-    // Angetippte Quelle aus dem Fenster: Link und Titel; das Hauptfenster kommt dafuer nach vorn.
+    // Source tapped in the window: link and title; the main window comes to the front for it.
     var quelle by remember { mutableStateOf<Pair<String, String>?>(null) }
     DisposableEffect(Unit) {
         WebBaustein.wissenQuelle = { link, titel -> quelle = link to titel; hauptfenster?.toFront() }
@@ -89,7 +89,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(16.dp))
             if (inApp && !bausteinDa) {
-                // Eingebetteter Browser fehlt: erst nach Tipp laden
+                // Embedded browser missing: download only after a tap
                 Text(if (ladeFehler) S.webBausteinFehler else S.knowledgeBausteinAngebot(WebBaustein.groesseMb),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val f = fortschritt
@@ -125,14 +125,14 @@ fun KnowledgeScreen(onBack: () -> Unit) {
     quelle?.let { (link, titel) -> WissenQuelleBlatt(link, titel) { quelle = null } }
 }
 
-// Webserver fuer die Lern-Bibliothek, gestartet beim ersten Oeffnen.
+// Web server for the learning library, started on first opening.
 internal object Finanzwissen {
     private var server: HttpServer? = null
 
-    // Port des laufenden Webservers, null ohne Server.
+    // Port of the running web server, null without a server.
     val port: Int? get() = server?.address?.port
 
-    // Gespeicherte Wahl: in einem Fenster der App statt im Standardbrowser.
+    // Saved choice: in a window of the app instead of the default browser.
     private val wahlDatei get() = java.io.File(Plattform.daten, "finanzwissen-ansicht.txt")
     var inApp: Boolean
         get() = runCatching { wahlDatei.readText().trim() == "app" }.getOrDefault(false)
@@ -157,7 +157,7 @@ internal object Finanzwissen {
             try {
                 val pfad = ex.requestURI.path.removePrefix("/")
                 val bytes = if (ex.requestMethod != "GET" || pfad.contains("..") || pfad.contains('\\')) null
-                    // Steuerwerte aus dem Datenbuendel (geprueft vom Geraet, sonst eingebaut)
+                    // Tax values from the data bundle (checked by the device, otherwise built in)
                     else if (pfad == app.tryfolio.engine.Steuerwerte.WEB_PFAD) app.tryfolio.engine.Steuerwerte.fuerWebansicht()
                     else if (pfad == app.tryfolio.engine.Lernbeispiele.WEB_PFAD) app.tryfolio.engine.Lernbeispiele.fuerWebansicht()
                     else javaClass.classLoader.getResourceAsStream(pfad)?.use { it.readBytes() }

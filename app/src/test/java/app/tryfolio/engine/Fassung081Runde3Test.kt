@@ -14,8 +14,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Korrekturen nach der dritten Testrunde (0.81): Wechselkurse von Devisenpaaren, Wert eines Devisenbestands im Verlauf,
-// Startguthaben beim Zuruecksetzen, Limit auf der passiven Seite, Optionsscheine nahe am Kurs, Dividendenlage, Texte.
+// corrections after the third test round (0.81): exchange rates of forex pairs, value of a currency holding over time,
+// starting balance on reset, limit on the passive side, warrants near the price, dividend situation, texts.
 class Fassung081Runde3Test {
 
     @After
@@ -35,7 +35,7 @@ class Fassung081Runde3Test {
         Fmt.stufe = 0
     }
 
-    // 162, 161, 124: ein Wechselkurs ist kein Geldbetrag
+    // 162, 161, 124: an exchange rate is not an amount of money
 
     @Test
     fun wechselkursHatVierStellenUndKeinWaehrungszeichen() {
@@ -53,13 +53,13 @@ class Fassung081Runde3Test {
     fun paarZeigtBeiDollarAnzeigeDenKursUndNichtEinsKommaZehn() {
         dollar()
         val eurusd = Quote(symbol = "EURUSD=X", price = 1.0, nativeCurrency = "USD", nativePrice = 1.1007)
-        // Alle EUR-Paare liefen vorher mit price = 1,0 durch die Geldanzeige und zeigten „1,10 $“
+        // all EUR pairs previously went with price = 1.0 through the money display and showed „1,10 $“
         assertEquals("1,1007", Fmt.quotePreis(eurusd))
         val eurjpy = Quote(symbol = "EURJPY=X", price = 1.0, nativeCurrency = "JPY", nativePrice = 163.45)
         assertEquals("163,45", Fmt.quotePreis(eurjpy))
         val eurgbp = Quote(symbol = "EURGBP=X", price = 1.0, nativeCurrency = "GBP", nativePrice = 0.8731)
         assertEquals("0,87310", Fmt.quotePreis(eurgbp))
-        // Andere Werte bleiben beim Preis in der Anzeigewaehrung
+        // other values stay with the price in the display currency
         val aapl = Quote(symbol = "AAPL", price = 100.0, nativeCurrency = "USD", nativePrice = 110.07)
         assertEquals(Fmt.price(100.0), Fmt.quotePreis(aapl))
     }
@@ -71,11 +71,11 @@ class Fassung081Runde3Test {
         val kf = KursFormat(null, null, faktor)
         assertTrue(kf.paar)
         assertEquals("1,1007", kf.preis(1.0))
-        // Hoch und Tief unterscheiden sich in der vierten Stelle (vorher beide „1,10 $“)
+        // high and low differ in the fourth place (before both „1,10 $“)
         assertEquals("1,1045", kf.preis(1.1045 / 1.1007))
         assertEquals("1,0980", kf.preis(1.0980 / 1.1007))
         assertEquals("0,00270", kf.aenderung(0.0027 / 1.1007))
-        // Ohne Paar bleibt alles wie vorher
+        // without pair everything stays as before
         val normal = KursFormat(null, null)
         assertFalse(normal.paar)
         assertEquals(Fmt.price(1.0), normal.preis(1.0))
@@ -84,75 +84,75 @@ class Fassung081Runde3Test {
     @Test
     fun buchungenVonPaarenZeigenDenWechselkurs() {
         dollar()
-        // Kauf zum Euro-Preis 1 / 1,1007 je Dollar: Buchung, Meldung und Marke zeigen 1,1007 statt „1,00 $“
+        // buy at the euro price 1 / 1.1007 per dollar: booking, message and mark show 1.1007 instead of „1,00 $“
         assertEquals("1,1007", Fmt.kursJe("EURUSD=X", 1.0 / 1.1007))
         assertEquals(Fmt.priceEuro(100.0), Fmt.kursJe("AAPL", 100.0))
-        // ein Derivat auf einem Paar bleibt ein Preis
+        // a derivative on a pair stays a price
         assertEquals(Fmt.priceEuro(0.5), Fmt.kursJe("EURUSD=X", 0.5, abgeleitet = true))
         assertEquals(Fmt.priceEuro(0.0), Fmt.kursJe("EURUSD=X", 0.0))
     }
 
     @Test
     fun devisenKaufRechnetUnveraendertMitEuroJeEinheit() {
-        // 1.000 Dollar zum Briefkurs: Der Wechselkurs ist der Kehrwert des Euro-Preises
+        // 1,000 dollars at the ask: the exchange rate is the reciprocal of the euro price
         val q = mapOf("EURUSD=X" to Quote(symbol = "EURUSD=X", price = 1.0, nativeCurrency = "USD", nativePrice = 1.25))
         val brief = Trading.tradePrice("EURUSD=X", null, q, 0L, Trading.Spread(), true)
         val geld = Trading.tradePrice("EURUSD=X", null, q, 0L, Trading.Spread(), false)
         assertEquals(0.8, (brief + geld) / 2, 1e-9)
-        // Brief und Geld als Wechselkurs: der Kehrwert, dabei tauschen die beiden die Plaetze
+        // ask and bid as exchange rate: the reciprocal, with the two swapping places
         assertTrue(1.0 / brief < 1.25 && 1.0 / geld > 1.25)
         assertEquals("1,2500", Fmt.paarKurs(1.0 / ((brief + geld) / 2)))
     }
 
-    // 166: der Depotverlauf wertet einen Devisenbestand mit dem Kehrwert des Wechselkurses
+    // 166: the portfolio history values a currency holding with the reciprocal of the exchange rate
 
     @Test
     fun devisenbestandImVerlaufZumKehrwert() {
-        // heute 1,25 Dollar je Euro, Reihe in Euro-Umrechnung zum heutigen Kurs
+        // today 1.25 dollars per euro, series in euro conversion at today's rate
         assertEquals(0.8, Devisen.einheitswert(1.0, 1.25), 1e-12)
-        // vor einem Jahr 1,20: Reihenwert 1,20 / 1,25 = 0,96, Wert je Dollar 1 / 1,20
+        // a year ago 1.20: series value 1.20 / 1.25 = 0.96, value per dollar 1 / 1.20
         assertEquals(1.0 / 1.2, Devisen.einheitswert(0.96, 1.25), 1e-12)
-        // 1.000 Dollar waren heute 800 Euro wert, nicht 1.000 (das waren die falschen minus 9 Prozent bei 1,10)
+        // 1,000 dollars were worth 800 euros today, not 1,000 (that was the wrong minus 9 percent at 1.10)
         assertEquals(1000.0 / 1.1, 1000.0 * Devisen.einheitswert(1.0, 1.1), 1e-9)
-        // ohne Kurs oder mit unbrauchbarem Wert 0
+        // without rate or with unusable value 0
         assertEquals(0.0, Devisen.einheitswert(0.0, 1.25), 0.0)
         assertEquals(0.0, Devisen.einheitswert(1.0, 0.0), 0.0)
         assertEquals(0.0, Devisen.einheitswert(Double.NaN, 1.25), 0.0)
     }
 
-    // 186, 180: Startguthaben beim Zuruecksetzen
+    // 186, 180: starting balance on reset
 
     @Test
     fun zuruecksetzenBringtDasEroeffnungsguthabenZurueck() {
         val eigenes = Trading.fresh(now = 1_000L, capital = 54_511.0)
         assertEquals(54_511.0, Trading.startkapital(eigenes), 1e-9)
-        // spaetere Einzahlungen aendern es nicht
+        // later deposits do not change it
         val mehr = Trading.deposit(eigenes, 5_000.0, now = 2_000L)
         assertEquals(54_511.0, Trading.startkapital(mehr), 1e-9)
-        // ohne Eroeffnungsbuchung der Standard
+        // without opening booking the default
         assertEquals(Trading.START_CASH, Trading.startkapital(app.tryfolio.data.Account()), 0.0)
         assertEquals(Trading.START_CASH, Trading.startkapital(Trading.fresh(now = 1L)), 0.0)
     }
 
-    // 144: Limit weit auf der passiven Seite
+    // 144: limit far on the passive side
 
     @Test
     fun limitDasErstSpaeterLaeuftBekommtEinenHinweis() {
-        // Kauf-Limit 50 bei Kurs 155,69: 68 Prozent darunter
+        // buy limit 50 at price 155.69: 68 percent below
         assertEquals(67.9, Runde2Logik.limitWartet(true, 50.0, 155.69)!!, 0.1)
-        // knapp darunter und darueber: kein Hinweis
+        // just below and above: no note
         assertNull(Runde2Logik.limitWartet(true, 150.0, 155.69))
         assertNull(Runde2Logik.limitWartet(true, 160.0, 155.69))
-        // Verkauf deutlich ueber dem Geldkurs
+        // sell clearly above the bid
         assertEquals(100.0, Runde2Logik.limitWartet(false, 200.0, 100.0)!!, 1e-9)
         assertNull(Runde2Logik.limitWartet(false, 90.0, 100.0))
-        // die Warnung der ungeuenstigen Seite bleibt eine andere
+        // the warning of the unfavorable side stays a different one
         assertNull(Runde2Logik.limitAbweichung(true, 50.0, 155.69))
         assertNull(Runde2Logik.limitWartet(true, 0.0, 10.0))
         assertNull(Runde2Logik.limitWartet(true, Double.NaN, 10.0))
     }
 
-    // 156: Nahe am Kurs heisst Basispreis nahe am Kurs
+    // 156: near the price means strike near the price
 
     @Test
     fun optionsscheineNaheAmKursNachBasispreisSortiert() {
@@ -171,7 +171,7 @@ class Fassung081Runde3Test {
         assertEquals(Double.MAX_VALUE, DerivateListe.abstandBasis(100.0, 0.0), 0.0)
     }
 
-    // 131: keine alten Dividendenangaben ohne laufende Dividende
+    // 131: no old dividend data without a current dividend
 
     @Test
     fun alteDividendeBleibtOhneLaufendeDividendeWeg() {
@@ -181,7 +181,7 @@ class Fassung081Runde3Test {
         assertTrue(Dividendenlage.zahlt(0.0, 0.5))
     }
 
-    // Datum: nach dem Tag steht ein Punkt
+    // date: a period follows the day
 
     @Test
     fun kurzesDatumHatDenPunktNachDemTag() {
@@ -190,7 +190,7 @@ class Fassung081Runde3Test {
         assertTrue(s, s.matches(Regex("^[0-9]{2}\\. .+ [0-9]{2}$")))
     }
 
-    // Texte
+    // Texts
 
     @Test
     fun texteInBeidenSprachen() {

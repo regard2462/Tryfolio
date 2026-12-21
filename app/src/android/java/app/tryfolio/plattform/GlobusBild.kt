@@ -12,7 +12,7 @@ import app.tryfolio.engine.GlobusPalette
 import app.tryfolio.engine.GlobusPfad
 import app.tryfolio.engine.GlobusZeichner
 
-// Globus als Bitmap, etwa fuer ein Widget. Gleiche Geometrie und Farbberechnung wie die Ansicht in der App.
+// Globe as a bitmap, e.g. for a widget. Same geometry and color calculation as the view in the app.
 object GlobusBild {
 
     private class AndroidPfad(val pfad: Path) : GlobusPfad {
@@ -21,9 +21,9 @@ object GlobusBild {
         override fun schliessen() = pfad.close()
     }
 
-    // breite, hoehe: Pixel des Bildes; lon, lat: Blickmitte in Grad. farbe: ARGB je Land (zum Beispiel
-    // GlobusFarbe.farbe mit den Werten des Landes), null = Land ohne Daten. hintergrund: GlobusFarbe.HINTERGRUND oder
-    // 0 fuer durchsichtig. fuellung: Anteil der kleineren Bildseite, den die Kugel ausfuellt.
+    // breite, hoehe: pixels of the image; lon, lat: view center in degrees. farbe: ARGB per country (for example
+    // GlobusFarbe.farbe with the values of the country), null = country without data. hintergrund: GlobusFarbe.HINTERGRUND or
+    // 0 for transparent. fuellung: share of the smaller image side that the sphere fills.
     fun zeichne(
         karte: GlobusKarte, breite: Int, hoehe: Int, lon: Double, lat: Double,
         farbe: (GlobusLand) -> Int?,

@@ -12,9 +12,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
-// Abrufe der weiteren Quellen (seit 5.92, Rechenteil in engine/WeitereQuellen.kt): CBOE, Drewry, AAR, WSTS ohne
-// Schluessel, CourtListener mit eigenem Token und Bluesky mit eigenem App-Passwort. Alle Abrufe melden sich offen mit
-// Name und Fassung der App und senden nichts ueber die Person. Ergebnisse bleiben nur im Speicher.
+// Fetches of the further sources (since 5.92, calculation part in engine/WeitereQuellen.kt): CBOE, Drewry, AAR, WSTS without
+// a key, CourtListener with own token and Bluesky with own app password. All fetches identify themselves openly with
+// name and version of the app and send nothing about the person. Results stay only in memory.
 class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Abrufkontingent) {
 
     companion object {
@@ -22,7 +22,7 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         const val BLUESKY = Abrufkontingent.BLUESKY
         const val BLUESKY_ANMELDUNG = Abrufkontingent.BLUESKY_ANMELDUNG
 
-        // Meldungen fuer die Anzeige unter Zugaenge
+        // Messages for display under Zugaenge
         const val ABGELEHNT = "abgelehnt"
         const val LIMIT = "limit"
     }
@@ -41,7 +41,7 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         if (wert != null) { s.stand = now to wert; wert } else s.stand?.second
     }
 
-    // ------------------------------------------------------------ Ohne Schluessel
+    // ------------------------------------------------------------ Without a key
 
     private val putCall = Speicher<WeitereQuellen.PutCall>(3 * 3_600_000L)
     private val vx = Speicher<VxKurve.Stand>(3 * 3_600_000L)
@@ -49,15 +49,15 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
     private val bahn = Speicher<WeitereQuellen.Bahnwoche>(12 * 3_600_000L)
     private val chips = Speicher<WeitereQuellen.Halbleiter>(24 * 3_600_000L)
 
-    // Put/Call des letzten vollstaendigen Handelstags (eine Anfrage, keine Suche ueber Tage ohne Datei).
+    // Put/call of the last complete trading day (one request, no search over days without a file).
     suspend fun putCall(neu: Boolean = false): WeitereQuellen.PutCall? = holen(putCall, neu) {
         val tag = WeitereQuellen.cboeTag(LocalDateTime.now(ZoneId.of("America/New_York")))
         val a = api.anfrage(WeitereQuellen.cboeAdresse(tag), kopf, max = 200_000)
         a.takeIf { it.ok }?.text?.let { WeitereQuellen.putCallLesen(it, tag) ?: Quellen.unerwartet("stimmung", "cboe") }
     }
 
-    // Archiv des Put/Call-Verhaeltnisses der Aktienoptionen (abgeschlossen, 2006 bis 2019): eine Anfrage, einen Tag im
-    // Arbeitsspeicher gehalten, nichts auf dem Geraet abgelegt.
+    // Archive of the put/call ratio of equity options (closed, 2006 to 2019): one request, kept one day in
+    // memory, nothing stored on the device.
     private val putCallArchiv = Speicher<app.tryfolio.engine.PutCallRueckblick.Archiv>(24 * 3_600_000L)
 
     suspend fun putCallArchiv(): app.tryfolio.engine.PutCallRueckblick.Archiv? = holen(putCallArchiv, false) {
@@ -65,8 +65,8 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         a.takeIf { it.ok }?.text?.let { app.tryfolio.engine.PutCallRueckblick.lesen(it) ?: Quellen.unerwartet("stimmung", "cboe") }
     }
 
-    // VX-Terminkurve der Cboe aus der Abrechnungsdatei des Tages; bleibt sie leer oder fehlt sie (Feiertag),
-    // hoechstens ein weiterer Versuch am vorherigen US-Handelstag.
+    // Cboe VX futures curve from the day's settlement file; if it stays empty or is missing (holiday),
+    // at most one further attempt on the previous US trading day.
     suspend fun vx(neu: Boolean = false): VxKurve.Stand? = holen(vx, neu) {
         val heute = WeitereQuellen.cboeTag(LocalDateTime.now(ZoneId.of("America/New_York")))
         val a = api.anfrage(VxKurve.adresse(heute), kopf, max = 200_000)
@@ -87,7 +87,7 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         a.takeIf { it.ok }?.text?.let { WeitereQuellen.aarLesen(it) ?: Quellen.unerwartet("fruehsignale", "aar") }
     }
 
-    // Halbleiterumsaetze: Seite der WSTS, dann die dort verlinkte Datei (gut 150 KB).
+    // Semiconductor sales: WSTS page, then the file linked there (a good 150 KB).
     suspend fun halbleiter(neu: Boolean = false): WeitereQuellen.Halbleiter? = holen(chips, neu) {
         val seite = api.anfrage(WeitereQuellen.WSTS_SEITE, kopf + ("Accept" to "text/html"), max = 1_500_000).takeIf { it.ok }?.text ?: return@holen null
         val link = WeitereQuellen.wstsLink(seite) ?: Quellen.unerwartet("fruehsignale", "wsts link")
@@ -95,13 +95,13 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         withContext(Dispatchers.Default) { WeitereQuellen.wstsAusBlaettern(RegisterImport.xlsx(bytes)) } ?: Quellen.unerwartet("fruehsignale", "wsts xlsx")
     }
 
-    // ------------------------------------------------------------ CourtListener (eigener Token)
+    // ------------------------------------------------------------ CourtListener (own token)
 
-    // Meldung des Dienstes zum Token: ABGELEHNT, LIMIT oder null.
+    // Message of the service about the token: ABGELEHNT, LIMIT or null.
     @Volatile var clMeldung: String? = null
         private set
 
-    // Ein Geschaeft mit dem Namen der Person, soweit er schon bekannt ist.
+    // A transaction with the name of the person, as far as it is already known.
     data class Richter(val geschaefte: List<WeitereQuellen.RichterGeschaeft>, val namen: Map<Long, String>, val stand: Long)
 
     private val richter = Speicher<Richter>(12 * 3_600_000L)
@@ -120,14 +120,14 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         return a.takeIf { it.ok }?.text
     }
 
-    // Suche in den Gerichtsakten (Firmenbaustein Rechtsstreit): nur Adressen auf CourtListener, mit dem Token der Person
+    // Search in the court records (company block legal disputes): only addresses on CourtListener, with the person's token
     suspend fun gerichtsakten(url: String, token: String): String? {
         if (token.isBlank() || !url.startsWith(Klagen.CL_BASIS + "/api/")) return null
         return cl(url, token.trim())
     }
 
-    // Zuletzt erfasste Erklaerungen mit Geschaeften und die Namen der ersten drei Personen (ein Abruf je Name, die App
-    // bleibt so unter vier Abrufen je Minute). Weitere Namen kommen bei spaeteren Aufrufen dazu.
+    // Most recently recorded disclosures with transactions and the names of the first three persons (one fetch per name, the app
+    // thus stays under four fetches per minute). Further names are added on later calls.
     suspend fun richter(token: String, neu: Boolean = false): Richter? {
         if (token.isBlank()) return null
         val r = holen(richter, neu) {
@@ -143,7 +143,7 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         return r.copy(namen = r.geschaefte.map { it.person }.distinct().mapNotNull { id -> namen[id]?.let { id to it } }.toMap())
     }
 
-    // ------------------------------------------------------------ Bluesky (eigenes App-Passwort)
+    // ------------------------------------------------------------ Bluesky (own app password)
 
     @Volatile var bskyMeldung: String? = null
         private set
@@ -152,7 +152,7 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
     @Volatile private var sitzung: Triple<String, Long, WeitereQuellen.BskySitzung>? = null
     private val bskyCache = ConcurrentHashMap<String, Pair<Long, WeitereQuellen.BlueskyWoche>>()
 
-    // Anmeldung mit Handle und App-Passwort; die Sitzung gilt hier 90 Minuten (Bluesky: etwa zwei Stunden).
+    // Login with handle and app password; the session counts as valid here for 90 minutes (Bluesky: about two hours).
     private suspend fun anmelden(handle: String, passwort: String, neu: Boolean): WeitereQuellen.BskySitzung? {
         val schluessel = "$handle|${passwort.hashCode()}"
         sitzung?.takeIf { !neu && it.first == schluessel && System.currentTimeMillis() - it.second < 90 * 60_000L }?.let { return it.third }
@@ -172,7 +172,7 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         return s
     }
 
-    // Beitraege mit dem Namen in einem Zeitraum, hoechstens drei Seiten zu 100. Null bei Fehler, -1 nach abgelaufener Sitzung.
+    // Posts with the name in a period, at most three pages of 100. Null on error, -1 after an expired session.
     private suspend fun zaehlen(s: WeitereQuellen.BskySitzung, begriff: String, von: Instant, bis: Instant): Pair<Int, Boolean>? {
         var n = 0
         var cursor: String? = null
@@ -189,7 +189,7 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         return n to (cursor != null)
     }
 
-    // Beitraege zu einem Unternehmen in dieser und der Vorwoche, sechs Stunden je Name gespeichert. Null ohne Zugang.
+    // Posts about a company in this and the previous week, stored six hours per name. Null without access.
     suspend fun bluesky(handle: String, passwort: String, name: String): WeitereQuellen.BlueskyWoche? {
         val h = WeitereQuellen.handleBereinigt(handle) ?: return null
         if (!WeitereQuellen.appPasswortGueltig(passwort)) return null
@@ -214,7 +214,7 @@ class WeitereAbrufe(private val api: MarketApi, private val kontingent: () -> Ab
         }
     }
 
-    // Neuer Zugang: alte Sitzung und gespeicherte Zahlen verwerfen.
+    // New access: discard the old session and stored numbers.
     fun blueskyVergessen() {
         sitzung = null
         bskyCache.clear()

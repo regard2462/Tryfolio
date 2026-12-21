@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte von Welle 3 (0.88, 08.12.2026): ESEF-Herkunft, Rueckblick der Signale (Trefferquote) und
-// "Dossier kopieren". Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht die Schluessel beider Sprachen.
-// Die Hinweise zu Urteilen (tq.hinweis, do.fuss) stehen nur in der offenen Fassung.
+// Texts of wave 3 (0.88, 08.12.2026): ESEF origin, review of the signals (hit rate) and
+// "Dossier kopieren". One key per text, placeholders {0}, {1}; the test compares the keys of both languages.
+// The notes on verdicts (tq.hinweis, do.fuss) exist only in the open version.
 internal object Welle3Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -18,11 +18,11 @@ internal object Welle3Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // ESEF-Abschluesse
+        // ESEF financial statements
         "esef.herkunft.wert" to "ESEF-Abschlüsse, filings.xbrl.org",
         "esef.erklaerung" to "Yahoo hat diese Zahlen nicht geliefert. Die App hat sie aus dem letzten Jahresabschluss der Firma übernommen, den die Firma im europäischen Einheitsformat ESEF veröffentlicht hat (Sammlung filings.xbrl.org von XBRL International).\n\n" +
             "Die Firma wird über ihre LEI gefunden. Übernommen werden nur leere Felder: Umsatz, Gewinn, Eigenkapital und Schulden. Schulden sind verzinsliche Verbindlichkeiten ohne Leasing, soweit die Firma sie so ausweist.",
-        // Rueckblick der Signale
+        // Review of the signals
         "tq.titel" to "Rückblick der Signale",
         "tq.kern" to "{0} Arten",
         "tq.kern1" to "1 Art",
@@ -37,7 +37,7 @@ internal object Welle3Texte {
         "tq.info" to "Zählt bei diesem Wert, wie oft der Kurs nach einem früheren Signal in die gezeigte Richtung lief, drei und sechs Monate nach dem Tag der Meldung. Daneben steht, wie oft der Kurs an einem beliebigen Tag in dieser Richtung lief.\n\n" +
             "Gezeigt wird ab drei Fällen. Signale im Abstand von weniger als 30 Tagen zählen einmal. Kleine Zahlen sind oft Zufall, der Rückblick sagt nichts über die Zukunft.",
         "tq.hinweis" to "Keine Anlageberatung.",
-        // Dossier kopieren
+        // Copy dossier
         "do.menue" to "Dossier kopieren",
         "do.menue.hint" to "Kennzahlen, Signale und Quellen als Text",
         "do.kopiert" to "Dossier kopiert",

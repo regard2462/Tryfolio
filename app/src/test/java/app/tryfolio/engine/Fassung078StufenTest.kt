@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.78: Werkzeug „Neue Analystenstufen“ mit Gruppen je Unternehmen, Zeitraum, Eingrenzung und Auswahl der Werte.
+// Version 0.78: tool „Neue Analystenstufen“ (new analyst ratings) with groups per company, period, narrowing and selection of securities.
 class Fassung078StufenTest {
 
     private val tag = 86_400_000L
@@ -37,14 +37,14 @@ class Fassung078StufenTest {
 
     @Test fun buendeltJeUnternehmenNeuesteZuerst() {
         val g = AnalystenStufen.buendeln(urteile, jetzt, 30)
-        // BBB hat die juengste Stufe, danach AAA; CCC und DDD haben im Zeitraum nichts
+        // BBB has the newest rating, then AAA; CCC and DDD have nothing in the period
         assertEquals(listOf("BBB", "AAA"), g.map { it.symbol })
         val a = g[1]
         assertEquals(listOf("X", "Y"), a.eintraege.map { it.haus })
         assertEquals(1, a.hoch)
         assertEquals(1, a.runter)
         assertEquals(jetzt - 2 * tag, a.juengste)
-        // Bestaetigungen zaehlen nicht, auch nicht beim Kursziel
+        // Confirmations do not count, not even for the price target
         assertEquals(192.5, a.zielMittel, 1e-9)
         assertEquals(2, a.zielZahl)
     }
@@ -55,9 +55,9 @@ class Fassung078StufenTest {
         val jahr = AnalystenStufen.buendeln(urteile, jetzt, 365)
         assertEquals(listOf("BBB", "AAA", "CCC"), jahr.map { it.symbol })
         assertEquals(listOf(2, 20, 50, 200), jahr[1].eintraege.map { ((jetzt - it.zeit) / tag).toInt() })
-        // Stufe vor 400 Tagen liegt ausserhalb
+        // A rating from 400 days ago is outside
         assertEquals(1, jahr[0].eintraege.size)
-        // Juengstes Ziel je Haus: X 185 (nicht 300), Y 200
+        // Newest target per firm: X 185 (not 300), Y 200
         assertEquals(192.5, jahr[1].zielMittel, 1e-9)
     }
 
@@ -75,11 +75,11 @@ class Fassung078StufenTest {
 
     @Test fun gesuchteOhneStufeStehenVorn() {
         val g = AnalystenStufen.buendeln(urteile, jetzt, 30, immer = listOf("DDD", "AAA", "ZZZ"))
-        // DDD ist geladen und leer, AAA hat Stufen und bleibt einsortiert, ZZZ ist noch nicht geladen
+        // DDD is loaded and empty, AAA has ratings and stays sorted in, ZZZ is not loaded yet
         assertEquals(listOf("DDD", "BBB", "AAA"), g.map { it.symbol })
         assertTrue(g[0].eintraege.isEmpty())
         assertEquals(0.0, g[0].zielMittel, 0.0)
-        // Mit Eingrenzung entfaellt der gesuchte Wert ausserhalb
+        // With narrowing the searched security outside is dropped
         assertEquals(listOf("AAA"), AnalystenStufen.buendeln(urteile, jetzt, 30, setOf("AAA"), listOf("DDD")).map { it.symbol })
     }
 
@@ -94,7 +94,7 @@ class Fassung078StufenTest {
         assertEquals(AnalystenStufen.OBERGRENZE, a.size)
         assertEquals(listOf("S1", "D1", "D2", "W1", "G1", "G2"), a.take(6))
         assertEquals(a.size, a.distinct().size)
-        // Depot und Watchlist zusammen hoechstens EIGENE_MAX, gesuchte hoechstens GEZIELT_MAX
+        // Portfolio and watchlist together at most EIGENE_MAX, searched ones at most GEZIELT_MAX
         val viele = AnalystenStufen.auswahl((1..50).map { "S$it" }, (1..100).map { "D$it" }, (1..100).map { "W$it" }, grosse)
         assertEquals(AnalystenStufen.OBERGRENZE, viele.size)
         assertEquals(AnalystenStufen.GEZIELT_MAX, viele.count { it.startsWith("S") })
@@ -106,7 +106,7 @@ class Fassung078StufenTest {
     }
 
     @Test fun bisherigeAufruferUnveraendert() {
-        // Nachrichtenseite: weiter sieben Tage ohne Angabe
+        // News page: still seven days if not specified
         assertEquals(7, AnalystenStufen.TAGE)
         val e = AnalystenStufen.ordnen(AnalystenStufen.neue("AAA", urteile.getValue("AAA"), jetzt))
         assertEquals(listOf("X"), e.map { it.haus })

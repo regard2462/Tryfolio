@@ -10,8 +10,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Eigene Feeds (0.86): Adresse pruefen, speichern, umbenennen, entfernen, mit der Sicherung mitnehmen, nur Titel, gekuerzter
-// Anriss und Link zeigen, Pause je Host. Alle Feeds und Adressen sind erfunden.
+// Own feeds (0.86): check address, save, rename, remove, take along with the backup, show only title, shortened
+// teaser and link, pause per host. All feeds and addresses are invented.
 class Fassung0112EigeneFeedsTest {
 
     private val adresse = "https://beispiel-feed.test/rss.xml"
@@ -21,7 +21,7 @@ class Fassung0112EigeneFeedsTest {
     private fun zugangQuelle(url: String) =
         EigenerFeed.quellen(listOf(feed(EigenerFeed.Zugang("Beispiel", url))), emptyList()).single()
 
-    // Ein Beitrag mit langem Anriss und ganzem Text, wie ihn mancher Feed liefert
+    // A post with a long teaser and full text, as some feeds deliver it
     private val langerText = "Dies ist ein erfundener Absatz mit vielen Woertern. ".repeat(30)
 
     private val rssLang = """<?xml version="1.0" encoding="UTF-8"?>
@@ -35,7 +35,7 @@ class Fassung0112EigeneFeedsTest {
 <entry><title>Atom Meldung</title><link rel="alternate" href="https://beispiel-feed.test/b1"/><updated>2026-12-01T08:00:00Z</updated>
 <summary>$langerText</summary><content type="html">&lt;p&gt;$langerText&lt;/p&gt;</content></entry></feed>"""
 
-    // ------------------------------------------------------------------ Pruefung der Adresse
+    // ------------------------------------------------------------------ Checking the address
 
     @Test
     fun adresseWirdBereinigtUndFehlerSindKnapp() {
@@ -65,13 +65,13 @@ class Fassung0112EigeneFeedsTest {
         assertTrue(Rss.lesen(leerRss, "", Rss.Kategorie.EIGENE, basis = adresse).isEmpty())
     }
 
-    // ------------------------------------------------------------------ Speichern, umbenennen, entfernen
+    // ------------------------------------------------------------------ Save, rename, remove
 
     @Test
     fun hinzufuegenUmbenennenEntfernenUndSpeichern() {
         var feeds = emptyList<EigenerFeed.Feed>()
         var f = EigenerFeed.mitZugang(EigenerFeed.Feed("f1", "Meine Feeds"), EigenerFeed.Zugang("Beispiel", adresse))
-        // Dieselbe Adresse nur einmal
+        // The same address only once
         f = EigenerFeed.mitZugang(f, EigenerFeed.Zugang("Doppelt", adresse))
         assertEquals(1, f.zugaenge.size)
         feeds = EigenerFeed.speichern(feeds, f)
@@ -86,16 +86,16 @@ class Fassung0112EigeneFeedsTest {
         feeds = EigenerFeed.speichern(feeds, f.copy(zugaenge = listOf(neu)))
         assertEquals("Mein Neuer Name", feeds.single().zugaenge.single().titel)
 
-        // Speichertext und zurueck
+        // Storage text and back
         val gelesen = EigenerFeed.lesen(EigenerFeed.text(feeds))
         assertEquals(feeds, gelesen)
 
-        // Der Zugang wird eine eigene Quelle mit dem neuen Namen
+        // The access method becomes its own source with the new name
         val q = EigenerFeed.quellen(gelesen, emptyList()).single()
         assertEquals("Mein Neuer Name", q.name)
         assertEquals(Rss.Anbieter.EIGENE, q.anbieter)
 
-        // Entfernen: ohne Zugang und ohne Quelle ist der Feed nicht gueltig, der Feed selbst geht ueber entfernen
+        // Removing: without access method and without source the feed is not valid, the feed itself goes via entfernen
         assertFalse(EigenerFeed.gueltig(f.copy(zugaenge = emptyList())))
         assertTrue(EigenerFeed.entfernen(feeds, "f1").isEmpty())
     }
@@ -107,7 +107,7 @@ class Fassung0112EigeneFeedsTest {
         assertEquals(listOf(adresse), f.zugaenge.map { it.adresse })
     }
 
-    // ------------------------------------------------------------------ Sicherung
+    // ------------------------------------------------------------------ Backup
 
     @Test
     fun dieSicherungNimmtDieFeedsMitUndPruefetSieBeimEinlesenNeu() {
@@ -118,21 +118,21 @@ class Fassung0112EigeneFeedsTest {
         assertEquals(text, p.newsFeeds)
         assertEquals(listOf(f), EigenerFeed.lesen(p.newsFeeds))
 
-        // Eine veraenderte Datei mit unzulaessiger Adresse verliert sie beim Einlesen
+        // A modified file with a disallowed address loses it when read
         val bose = text + "\nZ\tBose\tftp://beispiel-feed.test/x"
         assertEquals(listOf(f), EigenerFeed.lesen(bose))
-        // Aeltere Dateien ohne das Feld bleiben lesbar und lassen die Feeds leer
+        // Older files without the field stay readable and leave the feeds empty
         val alt = "{\"app\":\"tryfolio\",\"format\":2,\"account\":{\"cash\":5.0},\"settings\":{\"land\":\"AT\"}}"
         assertEquals("", (Backup.parse(alt) as Backup.Outcome.Ok).payload.settings.newsFeeds)
     }
 
-    // ------------------------------------------------------------------ Nur Titel, gekuerzter Anriss und Link
+    // ------------------------------------------------------------------ Only title, shortened teaser and link
 
     @Test
     fun eigeneFeedsZeigenNurTitelGekuerztenAnrissUndLink() {
         for (xml in listOf(rssLang, atomLang)) {
             val q = zugangQuelle(adresse)
-            // Auch mit angeforderter Volltextlesung kommt aus dem Feed nie der ganze Beitrag
+            // Even with full-text reading requested, the whole post never comes from the feed
             val roh = Rss.lesen(xml, q.name, q.kategorie, schluessel = q.schluessel, basis = q.adresse, volltext = true)
             val e = FeedAnzeige.bearbeitet(q, roh).single()
             assertTrue(e.titel.isNotBlank())
@@ -161,7 +161,7 @@ class Fassung0112EigeneFeedsTest {
         assertEquals(0L, FeedAnzeige.pauseMs(q))
     }
 
-    // ------------------------------------------------------------------ Pause je Host
+    // ------------------------------------------------------------------ Pause per host
 
     @Test
     fun dieEigenenFeedsPausierenJeHost() {
@@ -173,17 +173,17 @@ class Fassung0112EigeneFeedsTest {
     fun anfragenAnDenselbenHostHaltenDenAbstandEin() = runBlocking {
         var jetzt = 1_000_000L
         val pause = HostPause { jetzt }
-        // Drei Anfragen zugleich: sofort, nach drei und nach sechs Sekunden
+        // Three requests at once: immediately, after three and after six seconds
         assertEquals(0L, pause.reservieren("rss.arxiv.org", 3_000L))
         assertEquals(3_000L, pause.reservieren("rss.arxiv.org", 3_000L))
         assertEquals(6_000L, pause.reservieren("rss.arxiv.org", 3_000L))
-        // Ein anderer Host wartet nicht
+        // Another host does not wait
         assertEquals(0L, pause.reservieren("beispiel-feed.test", 2_000L))
-        // Nach Ablauf der Wartezeit ist der Host wieder frei
+        // After the waiting time the host is free again
         jetzt += 20_000L
         assertEquals(0L, pause.reservieren("rss.arxiv.org", 3_000L))
         assertEquals(3_000L, pause.reservieren("rss.arxiv.org", 3_000L))
-        // Ohne Abstand keine Pause
+        // Without interval no pause
         assertEquals(0L, pause.reservieren("rss.arxiv.org", 0L))
         Unit
     }
@@ -206,7 +206,7 @@ class Fassung0112EigeneFeedsTest {
         val p = NewsRepository.Pruefung(true, 0, "Leer", feed = true)
         assertTrue(p.feed)
         assertEquals(0, p.anzahl)
-        // Ohne Angabe gilt: Feed, wenn Eintraege da sind
+        // Without a declaration: feed, if entries are there
         assertTrue(NewsRepository.Pruefung(true, 3, "T").feed)
         assertFalse(NewsRepository.Pruefung(true, 0, "").feed)
     }

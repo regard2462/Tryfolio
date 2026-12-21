@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zur logarithmischen Preisachse beim Zeitraum Max (0.86).
+// Texts on the logarithmic price axis for the period Max (0.86).
 internal object LogSkalaTexte {
 
     fun text(deutsch: Boolean, key: String): String = (if (deutsch) DE else EN)[key] ?: ""

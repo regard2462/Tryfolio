@@ -43,16 +43,16 @@ import app.tryfolio.market.Portfolioverlauf.Waehrung
 import app.tryfolio.market.Reihe
 import kotlin.math.abs
 
-// So viele der letzten Geschaefte zeigen Depotverlauf und Orders; alle stehen in der Aktivitaet.
+// This many of the latest trades show portfolio history and orders; all are in the activity view.
 internal const val GESCHAEFTE_GEZEIGT = 5
 
-// Buchungen, die im Depotverlauf als Kauf oder Verkauf zaehlen.
+// Bookings that count as purchase or sale in the portfolio history.
 private val HANDEL = setOf(TxType.BUY, TxType.SELL, TxType.KNOCKOUT, TxType.EXPIRY)
 
-// Kauf- und Verkaufsmarken des eigenen Depots: je Tag und Richtung eine Marke mit den Werten und Betraegen.
+// Purchase and sale marks of the own portfolio: per day and direction one mark with the securities and amounts.
 fun eigeneMarken(transaktionen: List<Transaction>, jetzt: Long = System.currentTimeMillis(), verdeckt: Boolean = false): List<Marke> =
     transaktionen.filter { it.type in HANDEL && it.qty > 0 }
-        // Bei den Kurven der ersten Tage (feine Punkte) je Viertelstunde eine Marke, sonst je Tag
+        // On the curves of the first days (fine points) one mark per quarter hour, otherwise per day
         .groupBy { Triple(Depotzerlegung.tagBeginn(it.ts), it.bestandsDelta > 0, app.tryfolio.engine.Runde9bLogik.markenSlot(it.ts, jetzt)) }
         .map { (k, l) ->
             val (tag, kauf, _) = k
@@ -62,9 +62,9 @@ fun eigeneMarken(transaktionen: List<Transaction>, jetzt: Long = System.currentT
             Marke(l.minOf { it.ts }, if (kauf) S.pvMarkBuys(datum, werte) else S.pvMarkSells(datum, werte), kauf)
         }.sortedBy { it.t }
 
-// Depotverlauf: Kurve des eigenen Depots mit Kauf- und Verkaufsmarken, dazu die groessten Anstiege und
-// Rueckgaenge mit den tragenden Positionen, das Ergebnis je Wert und die eigenen Geschaefte im gewaehlten Zeitraum.
-// imBlatt: im Blatt ueber Analytics, mit Titel statt Zurueck-Pfeil; das Wegwischen uebernimmt das Blatt.
+// Portfolio history: curve of the own portfolio with purchase and sale marks, plus the largest rises and
+// falls with the positions driving them, the result per security and the own trades in the selected period.
+// imBlatt: in the sheet above analytics, with a title instead of a back arrow; the sheet handles swiping away.
 @Composable
 fun DepotVerlaufScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, imBlatt: Boolean = false, startAbschnitt: String? = null) =
     ProvideBetraegeVerdeckt(state) { DepotVerlaufInhalt(state, onBack, onOpen, imBlatt, startAbschnitt) }
@@ -77,7 +77,7 @@ private fun DepotVerlaufInhalt(state: AppState, onBack: () -> Unit, onOpen: (Str
 
     var reihe by remember { mutableStateOf<Reihe?>(null) }
     var zerlegung by remember { mutableStateOf<AppState.Zerlegung?>(null) }
-    // Im Blatt bleiben Scrollstand und Auswahl, wenn es nach einer geoeffneten Seite wiederkommt
+    // In the sheet scroll position and selection stay when it returns after an opened page
     val liste = if (imBlatt) rememberMerkListe("analytics-verlauf", "liste", bereit = zerlegung != null) else rememberLazyListState()
     var laedt by remember { mutableStateOf(true) }
     LaunchedEffect(account.transactions.size, account.positions.size) {
@@ -91,14 +91,14 @@ private fun DepotVerlaufInhalt(state: AppState, onBack: () -> Unit, onOpen: (Str
     var raster by (if (imBlatt) rememberMerk("analytics-verlauf", "raster", Depotzerlegung.Raster.TAG) else rememberSaveable { mutableStateOf(Depotzerlegung.Raster.TAG) })
     var offen by (if (imBlatt) rememberMerk("analytics-verlauf", "offen", "") else rememberSaveable { mutableStateOf("") })
     var alleWerte by (if (imBlatt) rememberMerk("analytics-verlauf", "alle", false) else rememberSaveable { mutableStateOf(false) })
-    // Sprung zu einem Abschnitt (Schluessel des Listeneintrags), sobald die Liste steht
+    // Jump to a section (key of the list entry) as soon as the list is there
     var startErledigt by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(zerlegung != null, startAbschnitt) {
         if (!startErledigt && startAbschnitt != null && zerlegung != null) { startErledigt = true; liste.zuSchluessel(startAbschnitt) }
     }
     val verdeckt = LocalBetraegeVerdeckt.current
     val marken = remember(account.transactions, verdeckt) { eigeneMarken(account.transactions, verdeckt = verdeckt) }
-    // Mit Kaeufen im Depot ist ein leerer Verlauf ein Mangel an Kursen, kein "Noch keine Kaeufe"
+    // With purchases in the portfolio an empty history is a lack of prices, not "Noch keine Kaeufe" (no purchases yet)
     val hatKaeufe = account.transactions.any { it.type in HANDEL && it.qty > 0 }
     val leerSatz = if (!hatKaeufe) S.dvNone else app.tryfolio.i18n.Runde12Texte.t(
         when (app.tryfolio.engine.Runde12.grund(state.market.ohneVerbindung(), app.tryfolio.engine.Quellenwahl.hauptquelleAus())) {
@@ -108,13 +108,13 @@ private fun DepotVerlaufInhalt(state: AppState, onBack: () -> Unit, onOpen: (Str
     )
 
     val z = zerlegung
-    // Beginnt der Zeitraum mit dem Depot (Max), zaehlt alles; die Kurve setzt erst am Tag nach dem ersten Kauf ein
+    // If the period begins with the portfolio (Max), everything counts; the curve only starts on the day after the first purchase
     val ab = remember(z, von) {
         val erster = z?.tage?.firstOrNull()?.beginn ?: 0L
         if (von <= erster + Depotzerlegung.TAG) 0L else Depotzerlegung.tagBeginn(von)
     }
     val tage = remember(z, ab, bis) { z?.tage?.filter { it.beginn >= ab && it.beginn <= bis }.orEmpty() }
-    // Je Raster die drei groessten Anstiege und Rueckgaenge
+    // Per grid the three largest rises and falls
     val bewegungen = remember(tage) {
         Depotzerlegung.Raster.entries.map { r ->
             val abschnitte = Depotzerlegung.abschnitte(tage, r)
@@ -126,7 +126,7 @@ private fun DepotVerlaufInhalt(state: AppState, onBack: () -> Unit, onOpen: (Str
         account.transactions.filter { it.type in HANDEL && it.qty > 0 && it.ts >= ab && it.ts <= bis }.sortedByDescending { it.ts }
     }
     val name = { k: String -> z?.namen?.get(k) ?: k }
-    // Beim Ziehen durch den Graphen: nur der Tag unter dem Finger, mit den Werten, die ihn bewegt haben
+    // While dragging through the graph: only the day under the finger, with the securities that moved it
     val jeTag = remember(z) { z?.tage?.associateBy { it.beginn }.orEmpty() }
     val handelJeTag = remember(account.transactions) {
         account.transactions.filter { it.type in HANDEL && it.qty > 0 }.groupBy { Depotzerlegung.tagBeginn(it.ts) }
@@ -164,16 +164,16 @@ private fun DepotVerlaufInhalt(state: AppState, onBack: () -> Unit, onOpen: (Str
             return@LazyColumn
         }
 
-        // Groesste Anstiege und Rueckgaenge mit ihren Ursachen
+        // Largest rises and falls with their causes
         item { SectionHeader(S.dvMoves) }
         item {
-            // Tag, Woche, Monat in der Zeitleiste wie beim Chart, ohne Pillen und ohne Wischen
+            // Day, week, month in the timeline as in the chart, without pills and without swiping
             ZeitLeiste(
                 Depotzerlegung.Raster.entries.map { S.dvRaster(it.name) }, selected = raster.ordinal,
                 onSelect = { raster = Depotzerlegung.Raster.entries[it] }, modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
-        // Tage mit Kauf rechnen ab Kaufkurs, die Kurve oben ab ihrem ersten Kurs danach
+        // Days with a purchase calculate from the purchase price, the curve above from its first price after it
         if (tage.any { it.zufluss > 0.0 }) item(key = "bew-hinweis") {
             Text(app.tryfolio.i18n.Runde9bTexte.t("dv.bewegungenKauf"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 6.dp))
@@ -197,7 +197,7 @@ private fun DepotVerlaufInhalt(state: AppState, onBack: () -> Unit, onOpen: (Str
             }
         }
 
-        // Ergebnis je Wert im Zeitraum
+        // Result per security in the period
         if (summen.isNotEmpty()) {
             item { SectionHeader(S.dvContrib) }
             val groesst = summen.maxOf { abs(it.second) }
@@ -224,18 +224,18 @@ private fun DepotVerlaufInhalt(state: AppState, onBack: () -> Unit, onOpen: (Str
                 }
                 }
             }
-            // Pfeil zeigt die Wirkung (nach unten zum Aufklappen, nach oben zum Einklappen), Text im Seitenrand
+            // Arrow shows the effect (down to expand, up to collapse), text in the page margin
             if (summen.size > 8) item { ListenPfeil(alleWerte, label = if (alleWerte) S.dvFewer else S.dvAll(summen.size)) { alleWerte = !alleWerte } }
         }
 
-        // Abgeschlossene Verkaeufe und dasselbe Geld im Index
+        // Closed sales and the same money in the index
         item(key = "markt") { Column(Modifier.fillMaxWidth()) { MarktVergleichTeile(state, onOpen) } }
 
-        // Eigene Kaeufe und Verkaeufe im Zeitraum
+        // Own purchases and sales in the period
         if (geschaefte.isNotEmpty()) {
             item { SectionHeader(S.dvTrades) }
             itemsIndexed(geschaefte.take(GESCHAEFTE_GEZEIGT), key = { _, it -> "g-" + it.id }) { zi, t ->
-                // Stueck ins Depot: Kauf, Rueckkauf und Ausgleich einer verkauften Option
+                // Units into the portfolio: purchase, buyback and offsetting of a sold option
                 val kauf = t.bestandsDelta > 0
                 MitTrenner(zi > 0) {
                 Row(
@@ -254,7 +254,7 @@ private fun DepotVerlaufInhalt(state: AppState, onBack: () -> Unit, onOpen: (Str
                 }
                 }
             }
-            // Alle Geschaefte stehen in der Aktivitaet unter Handel
+            // All trades are in the activity view under trading
             item { NavRow(S.dp("dv.alle")) { onOpen(SEITEN_PRAEFIX + AKTIVITAET_HANDEL) } }
         }
 
@@ -265,8 +265,8 @@ private fun DepotVerlaufInhalt(state: AppState, onBack: () -> Unit, onOpen: (Str
     }
 }
 
-// Erklaerung unter dem Graphen beim Ziehen: Veraenderung des Tages, die hoechstens zwei Werte, die sie
-// getragen haben, und die Kaeufe und Verkaeufe dieses Tages nur mit Namen.
+// Explanation below the graph while dragging: the day's change, the at most two securities that drove
+// it, and that day's purchases and sales with names only.
 @Composable
 private fun TagErklaerung(tag: Depotzerlegung.Tag?, handel: List<Transaction>, name: (String) -> String) {
     val verdeckt = LocalBetraegeVerdeckt.current
@@ -276,7 +276,7 @@ private fun TagErklaerung(tag: Depotzerlegung.Tag?, handel: List<Transaction>, n
     if (a != null && abs(a.summe) >= 0.01) {
         val hoch = a.summe >= 0
         val farbe = if (hoch) signal.up else signal.down
-        // Der Kopf zeigt den Punkt unter dem Finger, diese Zeile den ganzen Tag; mit Kauf zaehlt der Tag ab Kaufkurs
+        // The header shows the point under the finger, this line the whole day; with a purchase the day counts from the purchase price
         Text(
             app.tryfolio.i18n.Runde9bTexte.t(app.tryfolio.engine.Runde9bLogik.tagKopfSchluessel(tag?.zufluss ?: 0.0)) + " " +
                 verdecktSignedMoney(a.summe) + (a.prozent?.let { "  " + Fmt.signedPct(it, 2) } ?: ""),
@@ -304,7 +304,7 @@ private fun TagErklaerung(tag: Depotzerlegung.Tag?, handel: List<Transaction>, n
     }
 }
 
-// Ein Anstieg oder Rueckgang: Zeitraum, Ergebnis und die Werte, die ihn getragen haben; aufgeklappt alle Werte.
+// A rise or fall: period, result and the securities that drove it; expanded all securities.
 @Composable
 private fun BewegungZeile(
     a: Depotzerlegung.Abschnitt,
@@ -334,7 +334,7 @@ private fun BewegungZeile(
             Box(Modifier.width(28.dp)) { DirectionTriangle(if (hoch) 1.0 else -1.0, color = farbe) }
             Text(wann, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
-                // Betraege und Prozent bleiben in einer Zeile
+                // Amounts and percent stay on one line
                 Text(verdecktSignedMoney(a.summe), style = MaterialTheme.typography.bodyMedium, color = farbe, maxLines = 1, softWrap = false)
                 a.prozent?.let { Text(Fmt.signedPct(it, 2), style = MaterialTheme.typography.bodySmall, color = farbe, maxLines = 1, softWrap = false) }
             }
@@ -361,7 +361,7 @@ private fun BewegungZeile(
     }
 }
 
-// Waagerechter Anteilsbalken (0 bis 1) in farbe auf grauem Grund.
+// Horizontal share bar (0 to 1) in farbe on a grey background.
 @Composable
 private fun Balken(anteil: Double, farbe: androidx.compose.ui.graphics.Color) {
     Box(

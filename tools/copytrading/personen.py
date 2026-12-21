@@ -1,8 +1,8 @@
-# Kurzinfos zu Abgeordneten und Senatoren fuer Copytrading: Partei, Kammer, Staat und Wahlkreis, seit wann in der
-# Kammer, Ausschuesse mit Funktion. Quelle: unitedstates/congress-legislators (CC0), Dateien legislators-current.json,
-# committee-membership-current.json und committees-current.json von https://unitedstates.github.io/congress-legislators/
-# Aufruf: python -I personen.py <ordner mit den drei Dateien> <ziel copytrading/personen.json>
-# Ergebnis: {"stand", "quelle", "p": {Bioguide: {"pa", "k", "st", "d", "seit", "a": [[Ausschuss, Funktion]]}}}
+# Short profiles of representatives and senators for copytrading: party, chamber, state and district, since when in the
+# chamber, committees with role. Source: unitedstates/congress-legislators (CC0), files legislators-current.json,
+# committee-membership-current.json and committees-current.json from https://unitedstates.github.io/congress-legislators/
+# Invocation: python -I personen.py <folder with the three files> <target copytrading/personen.json>
+# Result: {"stand", "quelle", "p": {Bioguide: {"pa", "k", "st", "d", "seit", "a": [[Ausschuss, Funktion]]}}}
 
 import datetime
 import json
@@ -26,7 +26,7 @@ ausschuesse = {c["thomas_id"]: c["name"] for c in laden("committees-current.json
 
 
 def kurz(name):
-    """„House Committee on Financial Services“ wird zu „Financial Services“."""
+    """„House Committee on Financial Services“ becomes „Financial Services“."""
     for vorn in ("House Committee on ", "Senate Committee on ", "Senate Special Committee on ", "Senate Select Committee on ",
                  "House Permanent Select Committee on ", "Joint Committee on ", "Committee on ", "Senate ", "House "):
         if name.startswith(vorn):
@@ -37,7 +37,7 @@ def kurz(name):
 
 je_person = {}
 for kennung, liste in mitglieder.items():
-    # Nur ganze Ausschuesse (vier Zeichen), keine Unterausschuesse
+    # Only full committees (four characters), no subcommittees
     if len(kennung) != 4 or kennung not in ausschuesse:
         continue
     for m in liste:
@@ -50,10 +50,10 @@ p = {}
 for x in legislators:
     b = x["id"]["bioguide"]
     t = x["terms"][-1]
-    # Seit wann ohne Unterbrechung in derselben Kammer
+    # Since when without interruption in the same chamber
     seit = t["start"]
     for frueher in reversed(x["terms"][:-1]):
-        # Andere Kammer oder Luecke von mehr als einem Monat beendet die Folge
+        # Another chamber or a gap of more than one month ends the tenure
         luecke = (datetime.date.fromisoformat(seit) - datetime.date.fromisoformat(frueher["end"])).days
         if frueher["type"] != t["type"] or luecke > 31:
             break
@@ -63,7 +63,7 @@ for x in legislators:
         e["d"] = t["district"]
     a = je_person.get(b)
     if a:
-        # Vorsitz zuerst, dann nach Namen
+        # Chair first, then by name
         e["a"] = sorted(a, key=lambda z: (z[1] == "", z[0]))
     p[b] = e
 

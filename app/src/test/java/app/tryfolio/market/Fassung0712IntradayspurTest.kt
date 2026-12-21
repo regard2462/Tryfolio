@@ -12,20 +12,20 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-// Aufzeichnung der Intraday-Kerzen: Speichern, Aufraeumen und Zusammenfuehren. Alle Kurse sind erfunden, kein Netz.
+// Recording of the intraday candles: saving, cleanup and merging. All prices are invented, no network.
 class Fassung0712IntradayspurTest {
     private val TAG = 86_400_000L
     private val MIN = 60_000L
     private val ZWEI = 2 * MIN
     private lateinit var dir: File
 
-    // Heute ist Tag 20_800 seit 1970, 20:00 UTC
+    // Today is day 20_800 since 1970, 20:00 UTC
     private val heute = 20_800L
     private val jetzt = heute * TAG + 20 * 3_600_000L
 
-    // Kerze eines Tags um h:m UTC
+    // Candle of a day at h:m UTC
     private fun k(tag: Long, h: Int, m: Int, c: Double) = Candle(tag * TAG + h * 3_600_000L + m * MIN, c, c + 0.5, c - 0.5, c, 100.0)
-    // Kerzen von 14:30 bis 14:30 + n * 2 Minuten, Kurs steigt je Kerze um 0.1
+    // Candles from 14:30 to 14:30 + n * 2 minutes, price rises by 0.1 per candle
     private fun tag(tag: Long, n: Int, start: Double = 100.0) = (0 until n).map { k(tag, 14, 30, start + it * 0.1).let { c -> c.copy(t = c.t + it * ZWEI) } }
 
     @Before fun vorher() {
@@ -44,12 +44,12 @@ class Fassung0712IntradayspurTest {
         dir.deleteRecursively()
     }
 
-    // ------------------------------------------------------------ Zusammenfuehren
+    // ------------------------------------------------------------ Merging
 
     @Test fun nurAbgeschlosseneKerzenMitPositivemKurs() {
         val neu = listOf(k(heute, 14, 30, 10.0), k(heute, 14, 32, 0.0), k(heute, 14, 34, Double.NaN), k(heute, 19, 58, 11.0), k(heute, 19, 59, 12.0))
         val r = Intradayspur.zusammen(emptyList(), neu, ZWEI, jetzt - 30_000L)
-        // Die Kerze 19:58 endet erst um 20:00, also nach jetzt - 30 s: noch laufend
+        // The candle 19:58 only ends at 20:00, i.e. after now - 30 s: still running
         assertEquals(listOf(k(heute, 14, 30, 10.0).t), r.map { it.t })
     }
 
@@ -92,7 +92,7 @@ class Fassung0712IntradayspurTest {
         assertEquals(4, gross.size)
     }
 
-    // ------------------------------------------------------------ Luecken fuellen
+    // ------------------------------------------------------------ Filling gaps
 
     @Test fun luckeImHandelstagWirdMitGespeichertenKerzenGefuellt() {
         val voll = tag(heute - 1, 30)
@@ -117,12 +117,12 @@ class Fassung0712IntradayspurTest {
     }
 
     @Test fun nachtUndWochenendeWerdenNichtGefuellt() {
-        // Frisch: Tag 1 bis 14:40 und Tag 2 ab 14:30; im Archiv stehen Kerzen mitten in der Nacht (selbes Raster)
+        // Fresh: day 1 up to 14:40 and day 2 from 14:30; the archive contains candles in the middle of the night (same grid)
         val t1 = tag(heute - 2, 6)
         val t2 = tag(heute - 1, 6)
         val nacht = (1..5).map { k(heute - 2, 21, 30, 100.0).let { c -> c.copy(t = c.t + it * ZWEI) } }
         val r = Intradayspur.fuellen(t1 + t2, t1 + nacht + t2, ZWEI)
-        // Der Tag heute - 2 ist in der Antwort vorhanden, die Nacht liegt nicht in einer kurzen Luecke
+        // The day today - 2 is present in the response, the night is not in a short gap
         assertEquals(12, r.size)
     }
 
@@ -148,7 +148,7 @@ class Fassung0712IntradayspurTest {
         assertSame(frisch, Intradayspur.fuellen(frisch, voll, ZWEI))
     }
 
-    // ------------------------------------------------------------ Ersatz bei fehlender Antwort
+    // ------------------------------------------------------------ Fallback on missing response
 
     @Test fun ersatzNurFuerMehrtageszeitraeumeUndNurWennFrisch() {
         val archiv = (1L..6L).flatMap { tag(heute - 7 + it, 3) }
@@ -157,24 +157,24 @@ class Fassung0712IntradayspurTest {
         assertEquals(5, fuenf.map { it.t / TAG }.distinct().size)
         assertEquals(archiv.last().t, fuenf.last().t)
         assertEquals(archiv.size, Intradayspur.ersatz(archiv, "1mo", jetzt).size)
-        // Letzte Kerze vor mehr als drei Tagen: nichts
+        // Last candle more than three days ago: nothing
         assertTrue(Intradayspur.ersatz(archiv, "5d", jetzt + 5 * TAG).isEmpty())
         assertTrue(Intradayspur.ersatz(emptyList(), "5d", jetzt).isEmpty())
     }
 
-    // ------------------------------------------------------------ Speichern, Lesen, Aufraeumen
+    // ------------------------------------------------------------ Save, read, clean up
 
     @Test fun aufzeichnenSchreibtUndLiestNeuVonDerPlatte() {
         val n = Intradayspur.aufzeichnen("ABC", tag(heute - 1, 10), "2m", null, jetzt)
         assertEquals(10, n)
         assertEquals(10, Intradayspur.reihe("ABC", "2m").size)
-        // Neuer Start: aus der Datei gelesen
+        // New start: read from the file
         Intradayspur.einrichten(dir)
         val r = Intradayspur.reihe("ABC", "2m")
         assertEquals(10, r.size)
         assertEquals(tag(heute - 1, 10)[3].close, r[3].close, 1e-9)
         assertEquals(tag(heute - 1, 10)[3].volume, r[3].volume, 1e-9)
-        // Unveraenderte Antwort: keine Aenderung, kein Schreiben
+        // Unchanged response: no change, no writing
         val s = Intradayspur.schreibungen
         assertEquals(0, Intradayspur.aufzeichnen("ABC", tag(heute - 1, 10), "2m", null, jetzt))
         assertEquals(s, Intradayspur.schreibungen)
@@ -230,10 +230,10 @@ class Fassung0712IntradayspurTest {
         assertEquals(30, r.candles.size)
         assertEquals(5L, r.dayStart)
         assertEquals("X", r.platz)
-        // Wert ausserhalb der Aufzeichnung und Tagesabstand: dieselbe Serie
+        // Security outside the recording and daily interval: the same series
         assertSame(frisch, Intradayspur.ergaenzt("FREMD", frisch, "1d", "2m", jetzt))
         assertSame(frisch, Intradayspur.ergaenzt("ABC", frisch, "1d", "1d", jetzt))
-        // Ohne Antwort: Tageschart bleibt leer, 5d nimmt die gespeicherten Kerzen
+        // Without response: day chart stays empty, 5d takes the stored candles
         val leer = Series(emptyList())
         assertSame(leer, Intradayspur.ergaenzt("ABC", leer, "1d", "2m", jetzt))
         assertEquals(30, Intradayspur.ergaenzt("ABC", leer, "5d", "2m", jetzt).candles.size)
@@ -244,9 +244,9 @@ class Fassung0712IntradayspurTest {
         Intradayspur.aufzeichnen("XYZ.DE", tag(heute - 1, 5), "15m", null, jetzt)
         val alle = dir.listFiles()!!.filter { it.name.startsWith("intra-") }
         assertEquals(2, alle.size)
-        // Frisch geaendert: bleibt, auch ohne Bezug
+        // Changed recently: stays, even without reference
         assertEquals(0, Intradayspur.aufraeumen(emptySet(), System.currentTimeMillis()))
-        // 31 Tage spaeter: nur der Wert ohne Bezug faellt weg
+        // 31 days later: only the security without reference is dropped
         val spaeter = System.currentTimeMillis() + 31 * TAG
         assertEquals(1, Intradayspur.aufraeumen(setOf("ABC"), spaeter))
         assertTrue(Intradayspur.hat("ABC", "2m"))

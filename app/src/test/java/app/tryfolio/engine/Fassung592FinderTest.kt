@@ -10,10 +10,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.92: Aktienfinder mit Bereichen, Gewichten, Einordnung, Gruenden, Filtern und Sortierung.
+// Version 5.92: stock finder with areas, weights, classification, reasons, filters and sorting.
 class Fassung592FinderTest {
 
-    // Fuenf Aktien derselben Branche mit KGV 10 bis 40, damit das Branchenmittel 20 ist.
+    // Five stocks of the same sector with P/E 10 to 40, so that the sector average is 20.
     private fun branche(): List<Daten> = listOf(10.0, 15.0, 20.0, 30.0, 40.0).mapIndexed { i, kgv ->
         Daten("S$i", "Firma $i", land = "US", branche = "SOFTWARE", kgv = kgv, kgvErwartet = kgv, kbv = 2.0 + i)
     }
@@ -28,12 +28,12 @@ class Fassung592FinderTest {
         assertEquals(100.0, Aktienfinder.relativ(10.0, 20.0)!!, 1e-9)
         assertEquals(0.0, Aktienfinder.relativ(40.0, 20.0)!!, 1e-9)
         assertEquals(100.0, Aktienfinder.relativ(2.0, 20.0)!!, 1e-9)
-        // Verlust oder fehlendes Mittel: keine Angabe
+        // Loss or missing average: no value
         assertNull(Aktienfinder.relativ(-5.0, 20.0))
         assertNull(Aktienfinder.relativ(10.0, null))
         assertEquals(20.0, Aktienfinder.median(listOf(10.0, 15.0, 20.0, 30.0, 40.0))!!, 1e-9)
         assertNull(Aktienfinder.median(listOf(10.0, 15.0, 20.0, 30.0)))
-        // Ausreisser ueber der Grenze zaehlen nicht
+        // Outliers above the limit do not count
         assertEquals(15.0, Aktienfinder.median(listOf(10.0, 15.0, 20.0, 30.0, 5000.0, -3.0, 12.0), min = 5)!!, 1e-9)
     }
 
@@ -51,10 +51,10 @@ class Fassung592FinderTest {
         assertEquals(0.0, Aktienfinder.insiderPunkte(-100, false), 1e-9)
         assertEquals(20.0, Aktienfinder.leerPunkte(10.0, us = true), 1e-9)
         assertEquals(85.0, Aktienfinder.leerPunkte(1.0, us = false), 1e-9)
-        // Was im Kurs steckt: noetiges gleich erwartetem Wachstum ist neutral, 10 Punkte weniger noetig ist voll
+        // What is in the price: required equal to expected growth is neutral, 10 points less required is full
         assertEquals(50.0, Aktienfinder.imKursPunkte(8.0, 8.0), 1e-9)
         assertEquals(100.0, Aktienfinder.imKursPunkte(0.0, 10.0), 1e-9)
-        // Erwaehnungen: unter fuenf keine Angabe, verdoppelt deutlich ueber 50
+        // Mentions: under five no value, doubled clearly above 50
         assertNull(Aktienfinder.erwaehnungPunkte(3, 1))
         assertTrue(Aktienfinder.erwaehnungPunkte(45, 20)!! > 65.0)
         assertTrue(Aktienfinder.erwaehnungPunkte(20, 45)!! < 35.0)
@@ -85,20 +85,20 @@ class Fassung592FinderTest {
         assertEquals(Einordnung.GUENSTIG, billig.einordnung)
         assertEquals(Einordnung.TEUER, teuer.einordnung)
         assertEquals(Einordnung.FAIR, e.getValue("S2").einordnung)
-        // Gruende: hoechstens drei, nach Gewicht; beim teuren Wert sprechen sie gegen ihn
+        // Reasons: at most three, by weight; for the expensive security they speak against it
         assertTrue(billig.gruende.size in 1..3)
         assertTrue(billig.gruende.all { it.gut })
         assertTrue(teuer.gruende.none { it.gut })
         assertEquals(Kennzahl.KGV, billig.gruende.first { it.kennzahl == Kennzahl.KGV }.kennzahl)
         assertEquals(20.0, billig.gruende.first { it.kennzahl == Kennzahl.KGV }.vergleich!!, 1e-9)
-        // Nur die Bewertung hat Daten: 25 % Abdeckung, die anderen Bereiche bleiben aussen vor (RM-24), Faktor 0,5 + 0,5 * 0,25
+        // Only valuation has data: 25 % coverage, the other areas are left out (RM-24), factor 0.5 + 0.5 * 0.25
         assertEquals(0.25, billig.abdeckung, 1e-9)
         assertEquals(50.0 + (billig.bereiche.getValue(Bereich.BEWERTUNG)!! - 50.0) * (Aktienfinder.ABDECKUNG_MIN + (1.0 - Aktienfinder.ABDECKUNG_MIN) * 0.25), billig.gesamt, 1e-9)
         assertNull(billig.bereiche[Bereich.INSIDER])
     }
 
     @Test fun imKursMitBegrenztemWachstum() {
-        // Gewinn verdoppelt sich im naechsten Jahr: fuer zehn Jahre zaehlen hoechstens 25 %
+        // Earnings double next year: for ten years at most 25 % count
         val l = branche() + Daten("W", "Erholung", branche = "SOFTWARE", kgv = 20.0, gewinn = 1.0, gewinnErwartet = 2.0)
         val g = Aktienfinder.bewerten(l).first { it.symbol == "W" }
         assertEquals(Aktienfinder.IM_KURS_HOECHSTENS, g.gruende.first { it.kennzahl == Kennzahl.IM_KURS }.vergleich!!, 1e-9)
@@ -119,7 +119,7 @@ class Fassung592FinderTest {
         fun erster(g: Map<Bereich, Double>) = Aktienfinder.bewerten(listOf(a, b) + fueller, g).filter { it.symbol in setOf("A", "B") }.maxByOrNull { it.gesamt }!!.symbol
         assertEquals("A", erster(nurBewertung))
         assertEquals("B", erster(nurAnalysten))
-        // Ohne jedes Gewicht kein Ergebnis
+        // Without any weight no result
         assertTrue(Aktienfinder.bewerten(listOf(a), Bereich.entries.associateWith { 0.0 }).isEmpty())
     }
 
@@ -163,17 +163,17 @@ class Fassung592FinderTest {
         assertEquals(listOf("S0", "S1", "S2", "S3", "S4"), alle.map { it.symbol })
         assertEquals(listOf("S1", "S3"), Aktienfinder.auswahl(l, Aktienfinder.Filter(land = "DE"), Aktienfinder.Sortierung.Gesamt).map { it.symbol })
         assertEquals(listOf("S4", "S3"), Aktienfinder.auswahl(l, Aktienfinder.Filter(dividende = 3.0), Aktienfinder.Sortierung.Dividende).map { it.symbol })
-        // Groesse: 3 Mrd. mittel, ab 12 Mrd. gross
+        // Size: 3 bn medium, from 12 bn large
         assertEquals(listOf("S0", "S1", "S2"), Aktienfinder.auswahl(l, Aktienfinder.Filter(groesse = Aktienfinder.Groesse.MITTEL), Aktienfinder.Sortierung.Gesamt).map { it.symbol })
         assertEquals(Aktienfinder.Groesse.KLEIN, Aktienfinder.groesse(1e9))
         assertNull(Aktienfinder.groesse(null))
-        // Region ueber die Abbildung des Landes
+        // Region via the mapping of the country
         assertEquals(2, Aktienfinder.auswahl(l, Aktienfinder.Filter(region = "D"), Aktienfinder.Sortierung.Gesamt) { it.take(1) }.size)
         assertEquals(listOf("S0", "S1"), Aktienfinder.auswahl(l, Aktienfinder.Filter(einordnung = Einordnung.GUENSTIG), Aktienfinder.Sortierung.Gesamt).map { it.symbol })
-        // Mindestpunktzahl im sortierten Bereich
+        // Minimum score in the sorted area
         val teil = Aktienfinder.auswahl(l, Aktienfinder.Filter(mindest = 60.0), Aktienfinder.Sortierung.Teil(Bereich.BEWERTUNG))
         assertTrue(teil.isNotEmpty() && teil.all { it.bereiche.getValue(Bereich.BEWERTUNG)!! >= 60.0 })
-        // Einzelabrufe fuer die besten ohne Details
+        // Individual fetches for the best ones without details
         assertEquals(listOf("S0", "S1"), Aktienfinder.fuerDetails(l, 2))
     }
 }

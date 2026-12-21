@@ -8,16 +8,16 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// [Globus Gesamtbild 0.73] Rueckfallkette hinter den IWF-Reihen: Fuehrt der IWF eine Reihe fuer ein Land oder Gebiet nicht,
-// gilt der juengste Wert 1. der Weltbank (Entwicklungsindikatoren, ein Sammelabruf je Kennzahl), 2. der Vereinten Nationen
-// und 3. des CIA World Factbook. UN und Factbook stehen als kleine datierte Datei in assets/globus/ersatz.json:
-// {"stand": "2026-11-09", "w": {"CUB": {"NGDP_RPCH": [2022, 1.8, "UN"], ...}, ...}}. Werte, die aelter als MAX_ALTER Jahre sind,
-// zaehlen nicht. Das Ergebnis haengt als Datensatz.ersatz am IWF-Datensatz; alle Stellen lesen es ueber Imf.wert.
+// [Globe overall picture 0.73] Fallback chain behind the IMF series: if the IMF does not carry a series for a country or territory,
+// the most recent value applies 1. of the World Bank (development indicators, one bulk fetch per metric), 2. of the United Nations
+// and 3. of the CIA World Factbook. UN and Factbook are kept as a small dated file in assets/globus/ersatz.json:
+// {"stand": "2026-11-09", "w": {"CUB": {"NGDP_RPCH": [2022, 1.8, "UN"], ...}, ...}}. Values older than MAX_ALTER years
+// do not count. The result is attached to the IMF data set as Datensatz.ersatz; all places read it via Imf.wert.
 object ImfErsatz {
     const val DATEI = "globus/ersatz.json"
 
-    // Kennung im IWF-Datensatz -> Kennung der Weltbank und Faktor auf die Einheit der IWF-Reihe
-    // (BIP in Milliarden Dollar, Bevoelkerung in Millionen)
+    // Identifier in the IMF data set -> identifier of the World Bank and factor to the unit of the IMF series
+    // (GDP in billions of dollars, population in millions)
     val WELTBANK: Map<String, Pair<String, Double>> = linkedMapOf(
         Imf.WACHSTUM to ("NY.GDP.MKTP.KD.ZG" to 1.0),
         Imf.INFLATION to ("FP.CPI.TOTL.ZG" to 1.0),
@@ -33,7 +33,7 @@ object ImfErsatz {
 
     val WELTBANK_KENNUNGEN: List<String> get() = WELTBANK.values.map { it.first }
 
-    // Land (alpha-3) -> Kennung -> Wert aus der gebuendelten Datei; leer bei fremdem Format
+    // Country (alpha-3) -> identifier -> value from the bundled file; empty for a foreign format
     class Datei(val stand: String, val werte: Map<String, Map<String, Imf.ErsatzWert>>)
 
     fun dateiLesen(text: String): Datei? = runCatching {
@@ -47,9 +47,9 @@ object ImfErsatz {
         Datei(w["stand"]?.jsonPrimitive?.content.orEmpty(), aus)
     }.getOrNull()
 
-    // Setzt Ersatzwerte auf den IWF-Datensatz: nur fuer Reihen, die der IWF fuer das Land nicht oder nur aus laengst vergangenen
-    // Jahren fuehrt (kein Wert ab heute - MAX_ALTER), nur fuer Laender der
-    // Karte (laender) und nur aus Jahren ab heute - MAX_ALTER. Die Weltbank geht vor, dann die Datei (UN vor Factbook steht dort).
+    // Puts substitute values onto the IMF data set: only for series that the IMF does not carry for the country, or only from long past
+    // years (no value from today - MAX_ALTER on), only for countries of the
+    // map (laender) and only from years from today - MAX_ALTER on. The World Bank takes precedence, then the file (UN comes before Factbook there).
     fun anwenden(d: Imf.Datensatz, laender: Set<String>, wb: Map<String, Weltbank.Reihe?>, datei: Datei?, heute: Int): Imf.Datensatz {
         val grenze = heute - Imf.MAX_ALTER
         val aus = LinkedHashMap<String, MutableMap<String, Imf.ErsatzWert>>()

@@ -51,9 +51,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-// Standorte einer Firma (Wertpapierseite, Hintergrund): Toechter nach Rechtsordnung (Exhibit 21, GLEIF, Wikidata) und
-// Laender aus Item 2 des Jahresberichts. Die Karte laedt erst, wenn der Hintergrund offen ist; ohne Daten entfaellt der
-// Abschnitt. Ein Tipp oeffnet den Globus mit den Laendern der Firma (StandorteGlobusBlatt).
+// Locations of a company (security page, background): subsidiaries by jurisdiction (Exhibit 21, GLEIF, Wikidata) and
+// countries from Item 2 of the annual report. The card only loads when the background section is open; without data the
+// section is omitted. A tap opens the globe with the company's countries (StandorteGlobusBlatt).
 @Composable
 internal fun StandorteKarte(state: AppState, symbol: String, name: String, onOpenRoute: (String) -> Unit, merker: SeitenMerker? = null) {
     var daten by gemerkt<FirmaStandorte.Daten?>(merker, "standorte/daten") { null }
@@ -88,8 +88,8 @@ internal fun StandorteKarte(state: AppState, symbol: String, name: String, onOpe
         val d = daten
         if (d == null || zeilen == null) null else standorteModell(d, zeilen, name) { globus = true }
     }
-    // Die Zeilen und das Globusblatt liegen ausserhalb dieses Ladeeintrags (listenAbschnitt, StandorteBlatt): Das Blatt braucht
-    // die Zeilen im Merker, weil der Ladeeintrag beim Scrollen aus dem Bild faellt
+    // The rows and the globe sheet are outside this load entry (listenAbschnitt, StandorteBlatt): the sheet needs
+    // the rows in the Merker because the load entry drops out of view when scrolling
     val zeilenZiel = merker?.zustand<List<FirmaStandorte.Zeile>?>("standorte/zeilen") { null }
     SideEffect { if (zeilenZiel != null && zeilenZiel.value !== zeilen) zeilenZiel.value = zeilen }
     ModellAusgabe(merker, "standorte", modell)
@@ -111,8 +111,8 @@ internal fun StandorteKarte(state: AppState, symbol: String, name: String, onOpe
     }
 }
 
-// Globusblatt der Standorte, ausserhalb der Liste der Seite: Ein Tipp auf eine Zeile setzt den Zustand im Merker, auch wenn
-// der Ladeeintrag der Karte gerade nicht im Bild ist.
+// Globe sheet of the locations, outside the page's list: a tap on a row sets the state in the Merker, even if
+// the card's load entry is currently not in view.
 @Composable
 internal fun StandorteBlatt(state: AppState, name: String, onOpenRoute: (String) -> Unit, merker: SeitenMerker) {
     var offen by gemerkt(merker, "standorte/globus") { false }
@@ -120,14 +120,14 @@ internal fun StandorteBlatt(state: AppState, name: String, onOpenRoute: (String)
     val karte by gemerkt<GlobusKarte?>(merker, "standorte/karte") { null }
     val z = zeilen
     if (offen && z != null) {
-        // Aus dem Laenderblatt eine Aktie oeffnen: Globus und Laenderblatt warten unter der Seite und stehen nach dem Zurueck wieder da
+        // Open a stock from the country sheet: globe and country sheet wait under the page and are there again after going back
         WiederkehrBlatt("standorte-globus") { w ->
             StandorteGlobusBlatt(state, StandorteTexte.t("globusTitel", name), z, karte, { w.verlassen(); onOpenRoute("instrument/$it") }) { w.vergessen(); offen = false }
         }
     }
 }
 
-// Kernzeile eines Modells als ein Text, Teile mit Mittelpunkt getrennt
+// Core line of a model as one text, parts separated by a middle dot
 internal fun kernAlsText(k: KernZeile): String = (k.teile + listOfNotNull(k.unten)).joinToString("  ") { it.text }
 
 private fun standorteModell(d: FirmaStandorte.Daten, zeilen: List<FirmaStandorte.Zeile>, name: String, onGlobus: () -> Unit): ListenModell {
@@ -177,7 +177,7 @@ private fun markierungen(z: FirmaStandorte.Zeile): String {
 private fun StandortZeileAnsicht(z: FirmaStandorte.Zeile, maximum: Int, onClick: () -> Unit) {
     val farbe = if (z.hoch || z.steuer) LocalSignal.current.warn else AnteilsFarben.folge(0)
     Box(Modifier.padding(horizontal = 20.dp)) {
-        // Laender ohne Zahl (nur als Standort genannt): gleiche Zeile mit Namen links, ohne Wert und ohne Balken
+        // Countries without a number (only named as a location): same row with the name on the left, without value and without bar
         if (z.toechter == 0) {
             Row(Modifier.fillMaxWidth().zeilenKlick(onClick = onClick).padding(vertical = 5.dp)) {
                 Text(z.name + markierungen(z), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -191,8 +191,8 @@ private fun StandortZeileAnsicht(z: FirmaStandorte.Zeile, maximum: Int, onClick:
     }
 }
 
-// Globus mit den Laendern der Firma: Laender mit Toechtern in Ocker (je mehr, desto kraeftiger), Laender mit hohem Risiko
-// oder auf der EU-Liste in der Warnfarbe, reine Standorte blass. Tipp auf ein Land oeffnet das Laenderblatt.
+// Globe with the company's countries: countries with subsidiaries in ocher (the more, the stronger), countries with high risk
+// or on the EU list in the warning color, pure locations pale. Tapping a country opens the country sheet.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun StandorteGlobusBlatt(
@@ -202,11 +202,11 @@ internal fun StandorteGlobusBlatt(
     val gp = signal.globus
     val ocker = Kategorie.ocker.toArgb()
     val rot = signal.down.toArgb()
-    // Das offene Land als Kuerzel, damit es das Warten unter der Seite uebersteht (rememberSaveable im WiederkehrBlatt)
+    // The open country as a code, so that it survives waiting under the page (rememberSaveable in the WiederkehrBlatt)
     var landA3 by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val land = landA3?.let { karte?.nachA3(it) }
     val staende by state.globusStaende.collectAsStateWithLifecycle()
-    // Die Staende der Leitindizes werden hier nicht von der Globusseite geladen: ohne Abruf zeigt das Laenderblatt nur einen Strich
+    // The levels of the lead indices are not loaded here by the globe page: without a fetch the country sheet shows only a dash
     LaunchedEffect(Unit) { app.tryfolio.market.ohneAbbruch { state.globusIndizes() } }
     val imf = remember { state.imfGespeichert() }
     val jahr = remember { java.time.LocalDate.now().year }
@@ -256,7 +256,7 @@ internal fun StandorteGlobusBlatt(
         }
     }
     land?.let { l ->
-        // Rollstand uebersteht das Warten unter der Seite (rememberSaveable im WiederkehrBlatt)
+        // Scroll position survives waiting under the page (rememberSaveable in the WiederkehrBlatt)
         val scroll = androidx.compose.runtime.saveable.rememberSaveable(l.a3, saver = LazyListState.Saver) { LazyListState() }
         LaenderBlatt(
             state, l, staende, imf, jahr, scroll, LocalBlattRueck.current?.sofort == true,

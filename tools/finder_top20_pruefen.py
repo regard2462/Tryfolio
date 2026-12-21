@@ -65,7 +65,7 @@ def tagnr(ms):
 
 
 def gesamt(k, d):
-    """Gesamtrenditereihe: Dividende am ersten Handelstag ab Ex-Tag zum Schlusskurs wieder angelegt (wie Analysis.thesaurierend)."""
+    """Total return series: dividend reinvested at the closing price on the first trading day from the ex-date on (as Analysis.thesaurierend)."""
     aus, f, n = [], 1.0, 0
     erste = k[0][0] if k else 0
     for t, c in k:
@@ -112,7 +112,7 @@ def main(a):
     print("Stichtage %d, Pruefungen ohne Befund: %s" % (len(st), "ja" if not fehler else "NEIN, %d Befunde" % len(fehler)))
     for f in fehler[:20]:
         print("  ", f)
-    # Nachrechnen
+    # Recompute
     random.seed(7)
     ziel = sorted(random.sample(range(len(st)), min(n, len(st))))
     bis = datetime.date.fromisoformat(d["bis"]).toordinal() - datetime.date(1970, 1, 1).toordinal()
@@ -142,7 +142,7 @@ def main(a):
             s["t"], s["kauf"], s["r"][0], depot, s["r"][0] - depot, len(raten),
             max(einzel, key=lambda x: x[1])[0], max(einzel, key=lambda x: x[1])[1],
             min(einzel, key=lambda x: x[1])[0], min(einzel, key=lambda x: x[1])[1]))
-    # Gegenprobe der Gesamtrendite gegen angepasste Monatsschluesse von Yahoo (Werte aus den Listen)
+    # Cross-check of the total return against Yahoo's adjusted monthly closes (values from the lists)
     abw = []
     for s in werte:
         p = os.path.join(ordner, "adjmonat", dn(s) + ".csv")
@@ -154,7 +154,7 @@ def main(a):
             if len(x) >= 3:
                 m.append((int(x[0]), float(x[1]), float(x[2])))
         m.sort()
-        # Monatskerzen von Yahoo: Zeitstempel am Monatsanfang, erste und letzte vollstaendige Kerze (ohne laufenden Monat)
+        # Yahoo monthly candles: timestamp at the start of the month, first and last complete candle (without the current month)
         m = [x for x in m if datetime.datetime.utcfromtimestamp(x[0]).date() < datetime.date(int(d["bis"][:4]), int(d["bis"][5:7]), 1)]
         m = [x for x in m if datetime.datetime.utcfromtimestamp(x[0]).year >= 2012]
         if len(m) < 12:

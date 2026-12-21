@@ -11,18 +11,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.sqrt
 
-// Regel Zielvolatilitaet im Strategietest: Positionsgroesse = Zielschwankung durch gemessene Schwankung, gedeckelt.
+// Target volatility rule in the strategy test: position size = target volatility divided by measured volatility, capped.
 class Fassung078ZielvolaTest {
     private val tagMs = 86_400_000L
     private val regel = StrategieLabor.REGELN.single { it.art == Art.ZIELVOLA }
     private val ohneKosten = StrategieLabor.Kosten(0.0, 0.0)
 
-    // Kerzen mit Eroeffnung = Schluss des Vortags
+    // Candles with open = close of the previous day
     private fun reihe(schluss: List<Double>) = schluss.mapIndexed { i, c -> Candle((20_000L + i) * tagMs, if (i == 0) c else schluss[i - 1], c, c, c) }
 
     private fun ruhig(n: Int, start: Double = 100.0) = (0 until n).map { start * Math.pow(1.001, it.toDouble()) }
 
-    // Abwechselnd +3 % und -3 %
+    // Alternating +3 % and -3 %
     private fun unruhig(n: Int, start: Double = 100.0): List<Double> {
         var c = start
         return (0 until n).map { i -> if (i > 0) c *= if (i % 2 == 1) 1.03 else 0.97; c }
@@ -41,7 +41,7 @@ class Fassung078ZielvolaTest {
     }
 
     @Test fun schwankungUndAnteil() {
-        // Zwei Renditen +10 % und -10 %: Stichprobenstreuung 0,2 / Wurzel 2, mal Wurzel 252
+        // Two returns +10 % and -10 %: sample standard deviation 0.2 / square root of 2, times square root of 252
         val s = Zielvolatilitaet.schwankung(listOf(100.0, 110.0, 99.0), 2)
         assertNull(s[0])
         assertNull(s[1])
@@ -55,7 +55,7 @@ class Fassung078ZielvolaTest {
         assertEquals(0.0, Zielvolatilitaet.anteil(0.15, null, 1.0), 0.0)
         val a = Zielvolatilitaet.anteile(unruhig(60), regel)
         assertEquals(0.0, a[19], 0.0)
-        // 3 % am Tag sind rund 49 % im Jahr: Anteil rund 0,31
+        // 3 % a day is about 49 % a year: share about 0.31
         assertEquals(0.15 / (sqrt(20.0 / 19.0 * 0.0009) * sqrt(252.0)), a[59], 0.01)
     }
 
@@ -63,7 +63,7 @@ class Fassung078ZielvolaTest {
         val k = reihe(ruhig(200))
         val d = StrategieLabor.Daten(k)
         val e = Zielvolatilitaet.simulieren(d, regel, 30, k.size, ohneKosten)!!
-        // Ein Kauf zur ersten Eroeffnung, danach wie Kaufen und Halten
+        // One purchase at the first open, after that like buy and hold
         assertEquals(1, e.trades)
         assertEquals(StrategieLabor.START * k.last().close / k[30].open, e.endwert, 1e-6)
         assertEquals(1.0, e.imMarkt, 1e-9)
@@ -85,9 +85,9 @@ class Fassung078ZielvolaTest {
         val halten = StrategieLabor.simulieren(d, StrategieLabor.ziel(d, StrategieLabor.REGELN.first()), 30, k.size, ohneKosten)!!
         assertTrue(e.imMarkt > 0.2 && e.imMarkt < 0.45)
         assertTrue(e.maxRueckgang < halten.maxRueckgang)
-        // Das Band haelt die Zahl der Orders klein
+        // The band keeps the number of orders small
         assertTrue(e.trades in 1..5)
-        // Ohne Band wird fast jeden Tag angepasst
+        // Without a band it adjusts almost every day
         val ohneBand = Zielvolatilitaet.simulieren(d, regel, 30, k.size, ohneKosten, band = 0.0)!!
         assertTrue(ohneBand.trades > 100)
     }
@@ -97,7 +97,7 @@ class Fassung078ZielvolaTest {
         val k = reihe(a + unruhig(120, a.last()).drop(1))
         val d = StrategieLabor.Daten(k)
         val e = Zielvolatilitaet.simulieren(d, regel, 30, k.size, ohneKosten)!!
-        // Erst voll investiert, nach dem Umschwung verkleinert
+        // Fully invested at first, reduced after the turnaround
         assertTrue(e.trades >= 2)
         assertTrue(e.imMarkt > 0.45 && e.imMarkt < 0.95)
         val mit = Zielvolatilitaet.simulieren(d, regel, 30, k.size, StrategieLabor.Kosten(20.0))!!
@@ -113,12 +113,12 @@ class Fassung078ZielvolaTest {
         val b = berichte.single { it.regel == regel }
         val d = StrategieLabor.Daten(k)
         assertEquals(Zielvolatilitaet.simulieren(d, regel, 30, k.size, kosten)!!.endwert, b.gesamt.endwert, 0.0)
-        // Ein gewaehlter Ausstieg aendert die Regel nicht
+        // A selected exit does not change the rule
         val mitStopp = StrategieLabor.pruefen(k, 30, kosten, listOf(regel), StrategieLabor.Ausstieg(StrategieLabor.AusstiegArt.STOPP, 5)).single()
         assertEquals(b.gesamt.endwert, mitStopp.gesamt.endwert, 0.0)
         assertEquals(Handelsstil.BUY_AND_HOLD, Handelsstil.von(Art.ZIELVOLA, b.gesamt))
         assertNull(StrategieLabor.kennzahlen(b.gesamt.geschaefte))
-        // Im Vergleich der Verlaeufe dieselbe Rechnung
+        // The same calculation in the comparison of the paths
         val verlauf = Vergleichsrechnung.laborReihe(k, regel, kosten)!!
         assertEquals(Zielvolatilitaet.simulieren(d, regel, 0, k.size, kosten)!!.endwert, verlauf.last().second, 0.0)
         val halten = berichte.first().gesamt
@@ -131,7 +131,7 @@ class Fassung078ZielvolaTest {
             val kurz = s.slRegelKurz("ZIELVOLA", regel.a, regel.b, regel.n)
             val info = s.slRegelInfo("ZIELVOLA")
             assertTrue(name.contains("15") && kurz.contains("15") && name != "ZIELVOLA" && kurz != "ZIELVOLA")
-            // Die Erklaerung nennt die Werte, mit denen gerechnet wird
+            // The explanation states the values used in the calculation
             assertTrue(info.contains("15") && info.contains("20") && info.contains("100") && info.contains("10 "))
             assertTrue(info.contains("Moreira"))
             for (t in listOf(name, kurz, info)) assertFalse(t, t.contains('—') || t.contains('–') || t.contains('?') || t.contains('…'))

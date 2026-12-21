@@ -5,17 +5,17 @@ import app.tryfolio.engine.FinderVorlagen.Grenze
 import app.tryfolio.engine.FinderVorlagen.Pruefung
 import kotlin.math.ceil
 
-// Auswahlraster im Aktienfinder (0.78): Regeln, die ueber die festen Grenzen eines Werts hinausgehen und den ganzen
-// gewaehlten Markt brauchen. Anteilsgrenzen (der guenstigste Teil des Markts), „mindestens n von m“, die n hoechsten oder
-// niedrigsten Werte und die Rangsumme ueber mehrere Felder. Dazu die Felder aus den Jahresabschluessen. Reine Rechnung.
+// Selection grid in the stock finder (0.78): rules that go beyond the fixed limits of a security and need the whole
+// chosen market. Share limits (the cheapest part of the market), „mindestens n von m“ (at least n of m), the n highest or
+// lowest securities and the rank sum over several fields. Also the fields from the annual financial statements. Pure calculation.
 object FinderRaster {
 
-    // ------------------------------------------------------------ Rangsumme
+    // ------------------------------------------------------------ Rank sum
 
-    // Ein Feld der Rangsumme; oben: der hoechste Wert bekommt Rang 1.
+    // a field of the rank sum; oben: the highest value gets rank 1.
     data class Rangfeld(val feld: Feld, val oben: Boolean = true)
 
-    // Raenge ab 1 (bester Wert); gleiche Werte teilen sich den mittleren Rang.
+    // ranks from 1 (best value); equal values share the middle rank.
     fun raenge(werte: Map<String, Double>, oben: Boolean = true): Map<String, Double> {
         val sortiert = werte.entries.filter { it.value.isFinite() }.sortedBy { if (oben) -it.value else it.value }
         val aus = HashMap<String, Double>(sortiert.size)
@@ -30,8 +30,8 @@ object FinderRaster {
         return aus
     }
 
-    // Summe der Raenge ueber alle Reihen (Werte je Schluessel und ob der hoechste Wert der beste ist). Gezaehlt werden
-    // nur Schluessel mit einem Wert in jeder Reihe; die Raenge gelten unter genau diesen. Die kleinste Summe ist die beste.
+    // sum of the ranks across all series (values per key and whether the highest value is the best). Only
+    // keys with a value in every series are counted; the ranks apply among exactly these. The smallest sum is the best.
     fun rangsumme(reihen: List<Pair<Map<String, Double>, Boolean>>): Map<String, Double> {
         if (reihen.isEmpty()) return emptyMap()
         val alle = reihen.map { r -> r.first.filterValues { it.isFinite() }.keys }.reduce { a, b -> a intersect b }
@@ -40,13 +40,13 @@ object FinderRaster {
         return aus
     }
 
-    // ------------------------------------------------------------ Anteil, Auswahl, Spitze
+    // ------------------------------------------------------------ Share, selection, top
 
-    // Eine Anteilsgrenze braucht mindestens so viele Werte im Markt.
+    // a share limit needs at least this many values in the market.
     const val ANTEIL_MIN = 5
 
-    // Schwelle fuer den Anteil (0 bis 1) der niedrigsten Werte, mit oben der hoechsten: der letzte Wert, der noch
-    // dazugehoert. null mit weniger als ANTEIL_MIN Werten.
+    // threshold for the share (0 to 1) of the lowest values, with oben the highest: the last value that still
+    // belongs to it. null with fewer than ANTEIL_MIN values.
     fun schwelle(werte: List<Double>, anteil: Double, oben: Boolean = false): Double? {
         val s = werte.filter { it.isFinite() }.sorted()
         if (s.size < ANTEIL_MIN || !(anteil > 0)) return null
@@ -54,7 +54,7 @@ object FinderRaster {
         return if (oben) s[s.size - n] else s[n - 1]
     }
 
-    // „Mindestens n von m“: JA, sobald n Teile erfuellt sind; NEIN, wenn das auch mit den offenen nicht mehr geht.
+    // „Mindestens n von m“: JA as soon as n parts are met; NEIN if that is no longer possible even with the open ones.
     fun mindestens(teile: List<Pruefung>, n: Int): Pruefung {
         val ja = teile.count { it == Pruefung.JA }
         val offen = teile.count { it == Pruefung.OFFEN }
@@ -65,13 +65,13 @@ object FinderRaster {
         }
     }
 
-    // Die n Schluessel mit den hoechsten (oben) oder niedrigsten Werten; bei Gleichstand entscheidet der Schluessel.
+    // the n keys with the highest (oben) or lowest values; on a tie the key decides.
     fun spitze(werte: Map<String, Double>, n: Int, oben: Boolean): Set<String> =
         werte.entries.filter { it.value.isFinite() }
             .sortedWith(compareBy<Map.Entry<String, Double>> { if (oben) -it.value else it.value }.thenBy { it.key })
             .take(n.coerceAtLeast(0)).mapTo(HashSet()) { it.key }
 
-    // Branchen des Katalogs und Sektoren von Yahoo, die eine Vorlage ausnimmt.
+    // catalog industries and Yahoo sectors that a preset excludes.
     fun ausgenommen(d: Aktienfinder.Daten, v: FinderVorlagen.Vorlage?): Boolean {
         val ohne = v?.ohneBranchen.orEmpty()
         if (ohne.isEmpty()) return false
@@ -80,10 +80,10 @@ object FinderRaster {
         return "VERSORGER" in ohne && d.sektor.lowercase().contains("utilit")
     }
 
-    // Prueft alle Werte des Markts gegen die Grenzen. Feste Grenzen wie FinderVorlagen.pruefen; Anteilsgrenzen gegen die
-    // Schwelle unter allen Werten des Markts, die in den festen Rahmen der Grenze fallen; Grenzen mit wahl zaehlen
-    // zusammen als „mindestens n von m“ (n aus der Vorlage, ohne Vorlage alle); Grenzen mit spitze behalten zuletzt, in
-    // ihrer Reihenfolge, nur die n besten der sicher passenden Werte. Solange Werte fehlen, sind Schwellen und Spitze vorlaeufig.
+    // Checks all securities of the market against the limits. Fixed limits like FinderVorlagen.pruefen; share limits against the
+    // threshold among all securities of the market that fall within the fixed frame of the limit; limits with wahl count
+    // together as „mindestens n von m“ (n from the preset, without preset all); limits with spitze finally keep, in
+    // their order, only the n best of the certainly matching securities. As long as values are missing, thresholds and top are provisional.
     fun pruefen(liste: List<Aktienfinder.Daten>, grenzen: List<Grenze>, v: FinderVorlagen.Vorlage?, jetzt: Long = System.currentTimeMillis()): Map<String, Pruefung> {
         val aus = HashMap<String, Pruefung>(liste.size)
         val dabei = ArrayList<Aktienfinder.Daten>(liste.size)
@@ -99,7 +99,7 @@ object FinderRaster {
             val w = FinderVorlagen.wert(d, g.feld, jetzt)
             val da = FinderVorlagen.geladen(d, g.feld.stufe)
             if (w == null) {
-                // Ohne gemeldeten Leerverkauf gilt eine reine Obergrenze als erfuellt (wie FinderVorlagen.pruefen)
+                // without a reported short position a pure upper limit counts as met (like FinderVorlagen.pruefen)
                 if (g.feld == Feld.LEER && g.min == null && g.anteil == null && g.spitze == 0 && da) return Pruefung.JA
                 return if (da) Pruefung.NEIN else Pruefung.OFFEN
             }
@@ -134,8 +134,8 @@ object FinderRaster {
             val sicher = dabei.filter { aus[it.symbol] == Pruefung.JA }
             val bleibt = spitze(sicher.mapNotNull { d -> FinderVorlagen.wert(d, g.feld, jetzt)?.let { d.symbol to it } }.toMap(), g.spitze, g.oben)
             for (d in sicher) if (d.symbol !in bleibt) aus[d.symbol] = Pruefung.NEIN
-            // Offene Werte bleiben nur offen, solange sie noch unter die n besten kommen koennen: Ist die Spitze voll,
-            // braucht es einen bekannten Wert, der besser ist als der schwaechste der Spitze.
+            // open securities stay open only as long as they can still get into the n best: if the top is full,
+            // it needs a known value better than the weakest of the top.
             if (bleibt.size < g.spitze) continue
             val grenzwert = sicher.filter { it.symbol in bleibt }.mapNotNull { FinderVorlagen.wert(it, g.feld, jetzt) }
                 .let { if (g.oben) it.minOrNull() else it.maxOrNull() } ?: continue
@@ -147,21 +147,21 @@ object FinderRaster {
         return aus
     }
 
-    // ------------------------------------------------------------ Felder aus den Jahresabschluessen
+    // ------------------------------------------------------------ Fields from the annual financial statements
 
-    // Aelter darf das letzte Geschaeftsjahr nicht sein, sonst gibt es keine Felder (Yahoo fuehrt die Firma nicht mehr fort).
+    // the last fiscal year must not be older, otherwise there are no fields (Yahoo no longer updates the company).
     const val FRISCH_TAGE = 800L
 
-    // Jahre fuer den Durchschnittsgewinn im KGV nach Graham.
+    // years for the average earnings in the Graham P/E.
     const val SCHNITT_JAHRE = 3
 
     private const val TAG_MS = 86_400_000L
     private const val LUECKE_TAGE = 400L
 
-    // Felder der Vorlagen aus den Jahresabschluessen (aelteste zuerst, Betraege in der Berichtswaehrung).
-    // boersenwert: Boersenwert in der Berichtswaehrung. jeEuro: Einheiten der Berichtswaehrung je Euro, fuer den Umsatz in
-    // Euro. mitNeuenFeldern: der Abruf hat Sachanlagen, Schulden und Kasse angefragt; nur dann zaehlen fehlende Schulden
-    // als null (schuldenfreie Firmen fuehrt Yahoo ohne den Posten). Fehlt sonst eine Angabe, fehlt das Feld.
+    // fields of the presets from the annual financial statements (oldest first, amounts in the reporting currency).
+    // boersenwert: market value in the reporting currency. jeEuro: units of the reporting currency per euro, for revenue in
+    // euros. mitNeuenFeldern: the fetch requested property, plant and equipment, debt and cash; only then does missing debt count
+    // as zero (Yahoo lists debt-free companies without the item). If any other input is missing, the field is missing.
     fun bilanzWerte(jahre: List<Qualitaet.Jahr>, boersenwert: Double?, jeEuro: Double?, mitNeuenFeldern: Boolean, jetzt: Long = System.currentTimeMillis()): Map<Feld, Double> {
         val j = jahre.lastOrNull() ?: return emptyMap()
         val ende = Historie078.datum(j.ende) ?: return emptyMap()
@@ -176,7 +176,7 @@ object FinderRaster {
             if (mv != null) setze(Feld.KUV, mv / umsatz)
         }
         if (mv != null) {
-            // Durchschnittsgewinn der letzten drei zusammenhaengenden Geschaeftsjahre; nur bei positivem Schnitt
+            // average earnings of the last three contiguous fiscal years; only for a positive average
             val letzte = jahre.takeLast(SCHNITT_JAHRE)
             val tage = letzte.map { Historie078.datum(it.ende) }
             val gewinne = letzte.mapNotNull { it.nettogewinn }
@@ -193,13 +193,13 @@ object FinderRaster {
         }
         val ebit = j.ebit
         if (ebit != null && mitNeuenFeldern) {
-            // Gewinnrendite: EBIT durch Unternehmenswert (Boersenwert plus Schulden minus Kasse)
+            // earnings yield: EBIT divided by enterprise value (market value plus debt minus cash)
             val kasse = j.kasse
             if (mv != null && kasse != null && j.bilanzsumme != null) {
                 val ev = mv + (j.gesamtschulden ?: 0.0) - kasse
                 if (ev > 0) setze(Feld.GEWINNRENDITE, ebit / ev * 100.0)
             }
-            // Kapitalrendite: EBIT durch Nettoumlaufvermoegen plus Sachanlagen
+            // return on capital: EBIT divided by net working capital plus property, plant and equipment
             val netto = nettoUmlaufOhneKasse(j)
             val anlagen = j.sachanlagen
             if (netto != null && anlagen != null) {
@@ -210,15 +210,15 @@ object FinderRaster {
         return aus
     }
 
-    // [0.90] Anteil der Kasse (samt kurzfristigen Anlagen), der als ueberschuessig aus dem Nettoumlaufvermoegen herausgerechnet wird.
-    // Greenblatt, The Little Book That Beats the Market (2005): ueberschuessige Kasse und verzinsliche kurzfristige Schulden zaehlen nicht zum
-    // betrieblichen Umlaufvermoegen. Wie viel Kasse der Betrieb braucht, nennt das Buch nicht; Yahoo trennt sie nicht. Darum zaehlt alles als
-    // ueberschuessig (1,0). Eine Kasse unter Wert 1,0 waere eine eigene Schaetzung.
+    // [0.90] share of cash (including short-term investments) that is removed from net working capital as excess.
+    // Greenblatt, The Little Book That Beats the Market (2005): excess cash and interest-bearing short-term debt do not count toward
+    // operating working capital. The book does not say how much cash the business needs; Yahoo does not separate it. So all of it counts as
+    // excess (1.0). A value below 1.0 would be an estimate of our own.
     const val KASSE_UEBERSCHUSS = 1.0
 
-    // Nettoumlaufvermoegen nach Greenblatt: (Umlaufvermoegen minus kurzfristige Schulden) minus ueberschuessige Kasse plus kurzfristige
-    // Finanzschulden (verzinslich, daher nicht betrieblich), nie unter null (Kunden zahlen im Voraus, das bindet kein Kapital).
-    // null ohne Kasse oder ohne Umlaufvermoegen und kurzfristige Schulden.
+    // Net working capital per Greenblatt: (current assets minus short-term debt) minus excess cash plus short-term
+    // financial debt (interest-bearing, hence not operating), never below zero (customers pay in advance, which ties up no capital).
+    // null without cash or without current assets and short-term debt.
     fun nettoUmlaufOhneKasse(j: Qualitaet.Jahr): Double? {
         val umlauf = j.umlaufvermoegen?.takeIf { it.isFinite() } ?: return null
         val kurz = j.kurzfristSchulden?.takeIf { it.isFinite() } ?: return null
@@ -227,8 +227,8 @@ object FinderRaster {
         return (umlauf - kurz - KASSE_UEBERSCHUSS * kasse + finanz).coerceAtLeast(0.0)
     }
 
-    // Zauberformel nach Greenblatt aus dem letzten Geschaeftsjahr: Gewinnrendite (EBIT durch Unternehmenswert) und
-    // Kapitalrendite (EBIT durch Nettoumlaufvermoegen plus Sachanlagen), beide in Prozent; null, wenn eine fehlt.
+    // Magic formula per Greenblatt from the last fiscal year: earnings yield (EBIT divided by enterprise value) and
+    // return on capital (EBIT divided by net working capital plus property, plant and equipment), both in percent; null if one is missing.
     fun zauberformel(jahre: List<Qualitaet.Jahr>, boersenwert: Double?, jetzt: Long = System.currentTimeMillis()): Pair<Double, Double>? {
         val w = bilanzWerte(jahre, boersenwert, null, true, jetzt)
         val gewinn = w[Feld.GEWINNRENDITE] ?: return null

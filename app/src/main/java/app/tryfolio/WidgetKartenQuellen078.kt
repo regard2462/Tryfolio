@@ -23,14 +23,14 @@ import app.tryfolio.ui.istUsAktie
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Daten der Widgets von 0.78 (Themenkoerbe, Beitrag zum Index, Sektoren, Kongress-Flow, Signale und Volatilitaet eines Werts).
-// Gleiche Rechnung wie die Abschnitte der App, nur ohne Oberflaeche; Fristen und Ablage stehen in WidgetKartenQuellen.kt.
+// Data of the widgets of 0.78 (theme baskets, contribution to the index, sectors, Congress flow, signals and volatility of a security).
+// Same calculation as the app's sections, only without UI; time limits and store are in WidgetKartenQuellen.kt.
 
-// Der Wert eines Widgets ohne gewaehlten Wert: der Standardwert der Einzelwert-Widgets (erste Watchlist, sonst groesste Position).
+// The security of a widget without a chosen security: the default of the single-security widgets (first watchlist, otherwise largest position).
 internal fun AppState.widgetWertOderStandard(variante: String?): String? =
     variante?.takeIf { it.isNotBlank() } ?: widgetEinzelStandard().takeIf { it.isNotBlank() }
 
-// Themenkoerbe: die Aenderung des Tages aus der Sammelabfrage, je Korb der Median und die Zahl steigender Werte.
+// Theme baskets: the change of the day from the batch query, per basket the median and the number of rising securities.
 internal suspend fun AppState.quelleThemen(stand: String, jetzt: Long): WidgetKarte? {
     val kurse = market.snapshot(Themenkoerbe.ALLE_SYMBOLE)
     val aenderung = kurse.mapNotNull { (s, q) -> q.takeIf { it.prevClose > 0 && it.price > 0 }?.let { s to it.sitzungPct } }.toMap()
@@ -42,15 +42,15 @@ internal suspend fun AppState.quelleThemen(stand: String, jetzt: Long): WidgetKa
     return if (koerbe.isEmpty()) null else WidgetKartenBau.themen(koerbe, stand, jetzt)
 }
 
-// Beitrag zum Index: dieselbe Heatmap wie auf der Seite (Tagesaenderung, Gewicht nach Boersenwert), die Treiber nach oben und unten.
+// Contribution to the index: the same heatmap as on the page (daily change, weight by market capitalization), the drivers up and down.
 internal suspend fun AppState.quelleIndexBeweger(variante: String?, stand: String, jetzt: Long): WidgetKarte? {
     val quelle = variante ?: HeatmapQuelle.MARKT
     val werte = heatmap(quelle).takeIf { it.isNotEmpty() } ?: return null
-    // Kalt gestartet bringt der Sammelabruf manchmal nur die Kurse des Depots; aus wenigen Werten keinen Index rechnen
+    // On a cold start the batch fetch sometimes brings only the portfolio's prices; do not compute an index from few securities
     val erwartet = if (quelle == HeatmapQuelle.MARKT) MARKT_KACHELN else Catalog.get().aktien.count { quelle in it.x }
     if (werte.count { it.aenderung != null } < erwartet * 0.6) return null
     val e = IndexBeitrag.berechnen(werte.map { IndexBeitrag.Eingabe(it.symbol, it.name, it.gewicht, it.aenderung) }) ?: return null
-    // Statt eines Zahlenkuerzels steht der Name (bei langem Namen sein erstes Wort); ohne Namen das Symbol
+    // Instead of a numeric symbol the name is shown (for a long name its first word); without a name the symbol
     fun treiber(l: List<IndexBeitrag.Beitrag>) = l.map {
         val kandidaten = HeatmapBeschriftung.kandidaten(it.symbol, it.name)
         WidgetKartenBau.Treiber(kandidaten.firstOrNull() ?: it.symbol, it.symbol, it.punkte, kandidaten.getOrNull(1).orEmpty())
@@ -58,7 +58,7 @@ internal suspend fun AppState.quelleIndexBeweger(variante: String?, stand: Strin
     return WidgetKartenBau.indexBeweger(heatmapQuelleTitel(quelle), quelle, e.gesamt, treiber(e.hoch), treiber(e.runter), stand, jetzt)
 }
 
-// Sektoren: die Tagesaenderung der Branchen-ETFs aus den Schlusskursen des Reiters Trends (15 Minuten gespeichert).
+// Sectors: the daily change of the sector ETFs from the closing prices of the Trends tab (stored for 15 minutes).
 internal suspend fun AppState.quelleSektoren(stand: String, jetzt: Long): WidgetKarte? {
     val kurse = branchenKurse().takeIf { it.isNotEmpty() } ?: return null
     val deutsch = settingsFlow.value.sprache.code == "de"
@@ -68,7 +68,7 @@ internal suspend fun AppState.quelleSektoren(stand: String, jetzt: Long): Widget
     return if (l.isEmpty()) null else WidgetKartenBau.sektoren(l, stand, jetzt)
 }
 
-// Kongress-Flow: Kaeufe und Verkaeufe der letzten 90 Tage je Sektor, wie auf der Seite (die Geschaefte sind sechs Stunden im Speicher).
+// Congress flow: purchases and sales of the last 90 days per sector, as on the page (the trades are in memory for six hours).
 internal suspend fun AppState.quelleKongressFlow(stand: String, jetzt: Long): WidgetKarte? {
     val handel = kongressHandel().takeIf { it.isNotEmpty() } ?: return null
     val fluss = withContext(Dispatchers.Default) {
@@ -83,11 +83,11 @@ internal suspend fun AppState.quelleKongressFlow(stand: String, jetzt: Long): Wi
     )
 }
 
-// Eine Karte ohne Zeilen ersetzt eine vorhandene mit Zeilen nicht: ein Fehler beim Abruf soll sie nicht leeren.
+// A card without rows does not replace an existing one with rows: an error during the fetch shall not empty it.
 private fun leerOderAlt(vorher: WidgetKarte?, leer: WidgetKarte): WidgetKarte? = if (vorher == null || vorher.zeilen.isEmpty()) leer else null
 
-// Signale eines Werts: dieselben Zeilen wie der Kasten der Wertpapierseite (Insider 90 Tage, Kongress 90 Tage, Hoch- und
-// Abstufungen 30 Tage, auffaellige Optionen). Insider aus den Staenden auf dem Geraet, der Rest aus zwischengespeicherten Abrufen.
+// Signals of a security: the same rows as the box of the security page (insiders 90 days, Congress 90 days, upgrades and
+// downgrades 30 days, conspicuous options). Insiders from the states on the device, the rest from cached fetches.
 internal suspend fun AppState.quelleSignale(symbol: String, vorher: WidgetKarte?, stand: String, jetzt: Long): WidgetKarte? {
     runCatching { secOhneNetz() }
     runCatching { bafinLaden(netz = false) }
@@ -97,7 +97,7 @@ internal suspend fun AppState.quelleSignale(symbol: String, vorher: WidgetKarte?
     }
     val quote = market.snapshot(listOf(symbol))[symbol]
     val usWert = istUsAktie(symbol, quote?.nativeCurrency)
-    // Insider und Kongress mit der Rechnung und dem Fenster der Wertpapierseite
+    // Insiders and Congress with the calculation and the window of the security page
     val insider: InsiderTrend.Ergebnis? = app.tryfolio.ui.signalInsider(sec.value, bafin.value, euInsider.value, weltInsider.value, symbol, isin)
     val kongress = if (!usWert) null else runCatching { app.tryfolio.ui.signalKongress(this, symbol) }.getOrNull()
     val land = runCatching { profileFor(symbol) }.getOrNull()?.country
@@ -107,13 +107,13 @@ internal suspend fun AppState.quelleSignale(symbol: String, vorher: WidgetKarte?
 
     val zeilen = widgetSignaleZeilen(insider, kongress, stufen, optionen)
     val karte = WidgetKartenBau.signale(symbol, zeilen, stand, jetzt, quote?.name?.takeIf { it.isNotBlank() } ?: app.tryfolio.market.Symbols.find(symbol)?.name.orEmpty())
-    // Fehlt eine Zeile, weil ein Abruf noch keine Antwort hat, bleibt die vollstaendigere Karte bis zu einem Tag stehen
+    // If a row is missing because a fetch has no response yet, the more complete card stays for up to one day
     if (vorher != null && vorher.sprache == widgetKartenKennung() && zeilen.size < vorher.zeilen.size &&
         jetzt - vorher.am < 86_400_000L) return null
     return if (zeilen.isNotEmpty()) karte else leerOderAlt(vorher, karte)
 }
 
-// Zeilen des Signale-Kastens aus den vier Staenden; die Wertpapierseite und das Widget bauen sie mit dieser Funktion.
+// Rows of the signals box from the four states; the security page and the widget build them with this function.
 internal fun widgetSignaleZeilen(
     insider: InsiderTrend.Ergebnis?, kongress: Signale.Kongress?, stufen: Signale.Stufen?, optionen: Signale.Optionen?,
 ): List<WidgetKartenBau.Signal> {
@@ -129,8 +129,8 @@ internal fun widgetSignaleZeilen(
     return zeilen
 }
 
-// Die Wertpapierseite hat die Signale eines Werts gerechnet: liegt dazu ein Signale-Widget auf dem Startbildschirm, zeigt es
-// denselben Stand wie die Seite (sonst stuende dort bis zu sechs Stunden lang ein aelterer Optionsstand).
+// The security page has computed the signals of a security: if there is a signals widget for it on the home screen, it shows
+// the same state as the page (otherwise an older options state would be there for up to six hours).
 internal suspend fun AppState.widgetSignaleAblegen(symbol: String, zeilen: List<WidgetKartenBau.Signal>) {
     if (zeilen.isEmpty()) return
     val schluessel = app.tryfolio.plattform.Widgets.kartenSchluessel()
@@ -144,8 +144,8 @@ internal suspend fun AppState.widgetSignaleAblegen(symbol: String, zeilen: List<
     widgetsSchieben()
 }
 
-// Volatilitaet eines Werts: IV30 gegen realisierte Volatilitaet, Verhaeltnis und IV-Rang wie in der Optionenkarte. Die IV wird
-// dabei wie dort in den Tageswerten auf dem Geraet vermerkt.
+// Volatility of a security: IV30 against realized volatility, ratio and IV rank as in the options card. The IV is
+// recorded there as here in the daily values on the device.
 internal suspend fun AppState.quelleVolatilitaet(symbol: String, vorher: WidgetKarte?, stand: String, jetzt: Long): WidgetKarte? {
     val name = app.tryfolio.market.Symbols.find(symbol)?.name.orEmpty()
     val leer = WidgetKartenBau.volatilitaet(symbol, null, null, null, null, stand, jetzt, name)
@@ -164,8 +164,8 @@ internal suspend fun AppState.quelleVolatilitaet(symbol: String, vorher: WidgetK
     return WidgetKartenBau.volatilitaet(symbol, v.iv30, v.rv30, v.verhaeltnis, rang, stand, jetzt, name)
 }
 
-// Stillhalter: das Werkzeug in Analytics legt, sobald es seine Werte gerechnet hat, hier die besten ab (nur wenn ein
-// Stillhalter-Widget auf dem Startbildschirm liegt). Das Widget zeigt den zuletzt in der App gerechneten Stand.
+// Option writer: the tool in Analytics, as soon as it has computed its values, stores the best ones here (only if an
+// option writer widget is on the home screen). The widget shows the state last computed in the app.
 internal suspend fun AppState.widgetStillhalterMerken(werte: List<WidgetKartenBau.Stillhalt>) {
     if (werte.isEmpty() || app.tryfolio.data.WidgetKarten.STILLHALTER !in app.tryfolio.plattform.Widgets.arten()) return
     widgetStillhaltMerken(werte)

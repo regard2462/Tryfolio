@@ -4,24 +4,24 @@ import app.tryfolio.data.Candle
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 
-// [0.78] Eigene Kursdateien einlesen: Textdateien mit Tageskursen (Kopfzeile mit Ticker, Datum, Eroeffnung, Hoch, Tief,
-// Schluss, Umsatz, Datum als JJJJMMTT), CSV mit Komma, Semikolon oder Tabulator, deutschem oder englischem Zahlenformat.
-// Spalten werden an den Kopfzeilen erkannt; ein ZIP liefert alle enthaltenen Reihen. Reine Rechnung ohne Netz und ohne
-// Dateizugriff. Der Inhalt wird nur gelesen, nie ausgefuehrt; Zeilen, die sich nicht lesen lassen, werden uebersprungen
-// und gezaehlt.
+// [0.78] Reading own price files: text files with daily prices (header with ticker, date, open, high, low,
+// close, volume, date as JJJJMMTT), CSV with comma, semicolon or tab, German or English number format.
+// Columns are recognised by the headers; a ZIP delivers all contained series. Pure calculation without network and without
+// file access. The content is only read, never executed; rows that cannot be read are skipped
+// and counted.
 object KursDatei {
-    // Groesste Datei und groesste Menge entpackter Daten aus einem ZIP
+    // Largest file and largest amount of unpacked data from a ZIP
     const val MAX_BYTES = 200L * 1024 * 1024
 
-    // Hoechstens so viele Reihen aus einer Datei; der Rest wird gezaehlt und nicht gespeichert
+    // At most this many series from one file; the rest is counted and not stored
     const val MAX_REIHEN = 2000
 
     private const val TAG_MS = 86_400_000L
 
     class Reihe(val symbol: String, val kerzen: List<Candle>, val waehrung: String)
 
-    // reihen: je Symbol eine Reihe, aelteste Kerze zuerst. uebersprungen: Zeilen, die sich nicht lesen liessen.
-    // zuGross: Datei oder entpackte Menge ueber der Grenze. reihenZuViel: Reihen ueber MAX_REIHEN.
+    // reihen: one series per symbol, oldest candle first. uebersprungen: rows that could not be read.
+    // zuGross: file or unpacked amount above the limit. reihenZuViel: series above MAX_REIHEN.
     class Ergebnis(val reihen: List<Reihe>, val uebersprungen: Int, val zuGross: Boolean = false, val reihenZuViel: Int = 0)
 
     private val LEER = Ergebnis(emptyList(), 0)
@@ -33,7 +33,7 @@ object KursDatei {
 
     private fun istZip(b: ByteArray) = b.size > 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() && b[2].toInt() == 3 && b[3].toInt() == 4
 
-    // Nur der letzte Teil eines Pfades; Pfade aus dem ZIP werden nie uebernommen
+    // Only the last part of a path; paths from the ZIP are never adopted
     internal fun dateiname(name: String): String = name.substringAfterLast('/').substringAfterLast('\\')
 
     private val ENDUNGEN = setOf("txt", "csv", "tsv")
@@ -74,7 +74,7 @@ object KursDatei {
         return Ergebnis(reihen.values.toList(), uebersprungen, zuGross, zuViel)
     }
 
-    // Zwei Reihen desselben Symbols: je Tag gilt die zweite
+    // Two series of the same symbol: the second applies per day
     fun zusammen(alt: List<Candle>, neu: List<Candle>): List<Candle> {
         if (alt.isEmpty()) return neu
         val m = LinkedHashMap<Long, Candle>()
@@ -83,7 +83,7 @@ object KursDatei {
         return m.entries.sortedBy { it.key }.map { it.value }
     }
 
-    // UTF-8, sonst Einzelbyte-Zeichensatz (Exporte deutscher Programme); Byte-Order-Marke entfernt
+    // UTF-8, otherwise single-byte charset (exports of German programs); byte order mark removed
     internal fun dekodieren(b: ByteArray): String {
         var s = b.decodeToString()
         if ('�' in s) s = CharArray(b.size) { (b[it].toInt() and 0xFF).toChar() }.concatToString()
@@ -95,7 +95,7 @@ object KursDatei {
         return Ergebnis(listOf(r.first), r.second)
     }
 
-    // ------------------------------------------------------------ Lesen einer Datei
+    // ------------------------------------------------------------ Reading a file
 
     private fun normal(s: String): String {
         val b = StringBuilder()
@@ -133,7 +133,7 @@ object KursDatei {
         return Spalten(datum, schluss, finde(ERSTER), finde(HOCH), finde(TIEF), finde(UMSATZ), finde(TICKER), finde(PERIODE), finde(ZEIT))
     }
 
-    // Felder einer Zeile, Anfuehrungszeichen halten Trennzeichen zusammen
+    // Fields of a line, quotation marks keep separators together
     internal fun felder(zeile: String, trenner: Char): List<String> {
         val aus = ArrayList<String>()
         val b = StringBuilder()
@@ -166,8 +166,8 @@ object KursDatei {
 
     private class Zeile(val tag: Long, val zeit: String, val o: Double, val h: Double, val l: Double, val c: Double, val v: Double)
 
-    // Eine Datei: Reihe und Zahl der uebersprungenen Zeilen; null, wenn keine Kopfzeile mit Datum und Schluss erkannt wird
-    // und die erste Zeile auch kein Kurs ist.
+    // One file: series and number of skipped lines; null if no header with date and close is recognised
+    // and the first line is not a price either.
     internal fun textLesen(name: String, text: String): Pair<Reihe, Int>? {
         val zeilen = text.split('\n').map { it.trimEnd('\r') }.filter { it.isNotBlank() }
         if (zeilen.isEmpty()) return null
@@ -178,7 +178,7 @@ object KursDatei {
         if (kopf != null) {
             sp = kopf; ab = 1
         } else {
-            // Ohne Kopfzeile: Datum, Eroeffnung, Hoch, Tief, Schluss, Umsatz oder nur Datum und Schluss
+            // Without a header: date, open, high, low, close, volume or only date and close
             val f = felder(zeilen[0], trenner)
             if (f.size < 2 || datumTage(f[0], false) == null) return null
             sp = if (f.size >= 5) Spalten(0, 4, 1, 2, 3, if (f.size > 5) 5 else -1, -1, -1, -1) else Spalten(0, 1, -1, -1, -1, -1, -1, -1, -1)
@@ -218,9 +218,9 @@ object KursDatei {
         return Reihe(symbol, kerzen, waehrung(symbol, ticker)) to uebersprungen
     }
 
-    // ------------------------------------------------------------ Symbol und Waehrung
+    // ------------------------------------------------------------ Symbol and currency
 
-    // Stooq nennt Werte mit Landesendung: aapl.us wird AAPL, sap.de bleibt SAP.DE, vod.uk wird VOD.L
+    // Stooq names assets with a country suffix: aapl.us becomes AAPL, sap.de stays SAP.DE, vod.uk becomes VOD.L
     private val ENDUNG = mapOf("UK" to ".L", "JP" to ".T", "PL" to ".WA", "HU" to ".BD", "CZ" to ".PR", "DE" to ".DE", "HK" to ".HK")
 
     fun symbolNormal(roh: String): String {
@@ -240,8 +240,8 @@ object KursDatei {
     private val EURO = setOf("DE", "F", "BE", "HM", "HA", "MU", "SG", "DU", "PA", "MI", "AS", "MC", "BR", "VI", "HE", "LS", "IR", "AT")
     private val ENDUNG_WAEHRUNG = mapOf("L" to "GBp", "SW" to "CHF", "T" to "JPY", "HK" to "HKD", "TO" to "CAD", "V" to "CAD", "AX" to "AUD", "ST" to "SEK", "OL" to "NOK", "CO" to "DKK", "WA" to "PLN")
 
-    // Handelswaehrung nach der Endung des Symbols (Yahoo-Schreibweise); ohne Endung US-Dollar. Bei Stooq-Endungen .uk, .jp
-    // und weiteren zaehlt die Endung der Datei.
+    // Trading currency by the suffix of the symbol (Yahoo notation); without a suffix US dollar. For Stooq suffixes .uk, .jp
+    // and others the suffix of the file counts.
     fun waehrung(symbol: String, roh: String = ""): String {
         val rohEnde = roh.trim().uppercase().substringAfterLast('.', "")
         when (rohEnde) { "US" -> return "USD"; "UK" -> return "GBp"; "JP" -> return "JPY"; "PL" -> return "PLN"; "HU" -> return "HUF"; "CZ" -> return "CZK" }
@@ -250,7 +250,7 @@ object KursDatei {
         return if (e in EURO) "EUR" else ENDUNG_WAEHRUNG[e] ?: "USD"
     }
 
-    // ------------------------------------------------------------ Datum und Zahl
+    // ------------------------------------------------------------ Date and number
 
     private val MONATE = mapOf(
         "jan" to 1, "feb" to 2, "mar" to 3, "mär" to 3, "mrz" to 3, "apr" to 4, "may" to 5, "mai" to 5, "jun" to 6,
@@ -269,8 +269,8 @@ object KursDatei {
 
     private fun alsMonat(t: String): Int? = t.toIntOrNull()?.takeIf { it in 1..12 } ?: if (t.length >= 3 && t.all { it.isLetter() }) MONATE[t.take(3).lowercase()] else null
 
-    // Bei Zahlen wie 03/04/2026 entscheidet die Datei: Ein Tag ueber 12 vorn heisst Tag zuerst, hinten Monat zuerst;
-    // sonst gilt Monat zuerst, mit Punkten als Trenner immer Tag zuerst.
+    // For numbers like 03/04/2026 the file decides: a day above 12 in front means day first, at the back month first;
+    // otherwise month first applies, with dots as separators always day first.
     internal fun tagZuerstErkennen(daten: List<String>): Boolean {
         for (s in daten.take(400)) {
             val t = teile(s)
@@ -283,7 +283,7 @@ object KursDatei {
         return false
     }
 
-    // Tage seit 1970 aus Datum in den ueblichen Schreibweisen (JJJJMMTT, JJJJ-MM-TT, TT.MM.JJJJ, MM/TT/JJJJ, Nov 12, 2026)
+    // Days since 1970 from a date in the usual notations (JJJJMMTT, JJJJ-MM-TT, TT.MM.JJJJ, MM/TT/JJJJ, Nov 12, 2026)
     internal fun datumTage(s: String, tagZuerst: Boolean): Long? {
         val t = teile(s)
         if (t.isEmpty()) return null
@@ -336,7 +336,7 @@ object KursDatei {
         return era * 146_097L + doe - 719_468L
     }
 
-    // Jahr, Monat, Tag aus Tagen seit 1970
+    // Year, month, day from days since 1970
     fun datumAusTagen(tage: Long): Triple<Int, Int, Int> {
         val z = tage + 719_468L
         val era = z.floorDiv(146_097L)
@@ -350,8 +350,8 @@ object KursDatei {
         return Triple(j, m, d)
     }
 
-    // Zahl in deutscher oder englischer Schreibweise; K, M, B hinter Mengen (1,2M). Mit Komma als Trennzeichen der Datei
-    // steht das Komma nur als Tausendertrennung in Anfuehrungszeichen.
+    // Number in German or English notation; K, M, B after quantities (1,2M). With a comma as the file's separator
+    // the comma only appears as a thousands separator inside quotation marks.
     internal fun zahl(roh: String, dezimalKomma: Boolean): Double? {
         var s = roh.trim().replace(" ", "").replace(" ", "").replace("'", "").replace("%", "")
         if (s.isEmpty() || s == "-" || s == "null" || s.equals("nan", true)) return null
@@ -359,7 +359,7 @@ object KursDatei {
         when (s.last().lowercaseChar()) { 'k' -> faktor = 1e3; 'm' -> faktor = 1e6; 'b' -> faktor = 1e9 }
         if (faktor != 1.0) s = s.dropLast(1)
         s = if (dezimalKomma) s.replace(".", "").replace(',', '.') else when {
-            // Beide Zeichen: das letzte ist das Dezimalzeichen
+            // Both characters: the last one is the decimal mark
             ',' in s && '.' in s -> if (s.lastIndexOf(',') > s.lastIndexOf('.')) s.replace(".", "").replace(',', '.') else s.replace(",", "")
             s.count { it == ',' } > 1 -> s.replace(",", "")
             ',' in s -> if (s.length - s.indexOf(',') - 1 == 3 && s.indexOf(',') > 0) s.replace(",", "") else s.replace(',', '.')
@@ -368,13 +368,13 @@ object KursDatei {
         return s.toDoubleOrNull()?.takeIf { it.isFinite() }?.times(faktor)
     }
 
-    // ------------------------------------------------------------ Ergaenzen
+    // ------------------------------------------------------------ Supplementing
 
-    // Eigene Tageskerzen schliessen Luecken einer anderen Reihe: Tage, die dort fehlen (auch vor dem ersten und nach dem
-    // letzten Tag), im Fenster von abMs bis bisMs. Passt der Massstab nicht (Splits, andere Waehrung), kommt nichts dazu.
+    // Own daily candles close gaps of another series: days missing there (also before the first and after the
+    // last day), in the window from abMs to bisMs. If the scale does not fit (splits, different currency), nothing is added.
     fun ergaenzen(basis: List<Candle>, eigen: List<Candle>, abMs: Long, bisMs: Long = Long.MAX_VALUE): List<Candle> {
         if (eigen.isEmpty()) return basis
-        // Boersen im Pazifik tragen den Handelstag in der Reihe des Anbieters einen Tag frueher ein
+        // Exchanges in the Pacific enter the trading day one day earlier in the provider's series
         val v = verschiebung(basis, eigen)
         val passend = if (v == 0) eigen else eigen.map { it.copy(t = it.t + v * TAG_MS) }
         val kand = passend.filter { it.t in abMs..bisMs }
@@ -389,8 +389,8 @@ object KursDatei {
         return (basis + skaliert).sortedBy { it.t }
     }
 
-    // Um wie viele Tage der Tag einer eigenen Kerze gegenueber der Basis verschoben ist (-1, 0, 1): Dort, wo die Schlusskurse
-    // beider Reihen in gleichem Verhaeltnis zueinander stehen. Ohne klaren Befund 0.
+    // By how many days the day of an own candle is shifted relative to the base (-1, 0, 1): where the closing prices
+    // of both series are in the same ratio to each other. Without a clear finding 0.
     internal fun verschiebung(basis: List<Candle>, eigen: List<Candle>): Int {
         val b = HashMap<Long, Double>(basis.size * 2)
         for (c in basis) b[Math.floorDiv(c.t, TAG_MS)] = c.close
@@ -409,9 +409,9 @@ object KursDatei {
         return if (beste != 0 && besteZahl >= 3 && besteZahl > nullZahl) beste else 0
     }
 
-    // Faktor, mit dem eigene Kurse zur Basis passen: aus den gemeinsamen Tagen (Mittelwert muss in 2 Prozent liegen, sonst
-    // Umrechnung nur, wenn alle Verhaeltnisse eng beieinander liegen); ohne gemeinsame Tage muss der Anschluss an den
-    // naechsten Basiskurs innerhalb von 30 Prozent liegen. null: nicht zusammenfuegen.
+    // Factor with which own prices fit the base: from the common days (mean must be within 2 percent, otherwise
+    // conversion only if all ratios are close together); without common days the connection to the
+    // next base price must be within 30 percent. null: do not merge.
     internal fun massstab(basis: List<Candle>, eigen: List<Candle>, naechste: Candle): Double? {
         val b = HashMap<Long, Double>()
         for (c in basis) b[Math.floorDiv(c.t, TAG_MS)] = c.close
@@ -430,7 +430,7 @@ object KursDatei {
         return if (q in 0.7..1.4) 1.0 else null
     }
 
-    // Tageskerzen zu Wochen (Montag bis Sonntag) oder Monaten verdichtet; jeder andere Abstand bleibt bei Tagen.
+    // Daily candles condensed into weeks (Monday to Sunday) or months; any other interval stays with days.
     fun verdichten(kerzen: List<Candle>, interval: String): List<Candle> {
         val schluessel: (Candle) -> Long = when (interval) {
             "1wk" -> { c -> Math.floorDiv(Math.floorDiv(c.t, TAG_MS) + 3, 7L) }
@@ -442,8 +442,8 @@ object KursDatei {
         }.sortedBy { it.t }
     }
 
-    // Ergaenzung einer Reihe mit Abstand "1d", "1wk" oder "1mo" (Wochen und Monate nur vor der ersten Kerze, ohne die
-    // Woche oder den Monat der ersten Kerze)
+    // Supplementing a series with interval "1d", "1wk" or "1mo" (weeks and months only before the first candle, without the
+    // week or month of the first candle)
     fun ergaenzenMitAbstand(basis: List<Candle>, eigenTage: List<Candle>, abMs: Long, bisMs: Long, interval: String): List<Candle> {
         if (eigenTage.isEmpty()) return basis
         if (interval == "1d") return ergaenzen(basis, eigenTage, abMs, bisMs)

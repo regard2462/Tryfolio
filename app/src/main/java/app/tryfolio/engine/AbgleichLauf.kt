@@ -18,24 +18,24 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
-// Abgleich zwischen Geraeten ueber einen Ordner, den die Person waehlt (Syncthing, Nextcloud, iCloud Drive ...), ohne eigenen Server
-// und ohne Netzcode der App (0.88). Jedes Geraet schreibt eine verschluesselte Datei tryfolio-sync-<kennung>.tfsync und liest die Dateien
-// der anderen. Das Passwort liegt im Tresor, nie im Klartext in einer Datei.
+// Sync between devices via a folder chosen by the person (Syncthing, Nextcloud, iCloud Drive ...), without an own server
+// and without network code in the app (0.88). Every device writes an encrypted file tryfolio-sync-<kennung>.tfsync and reads the files
+// of the others. The password is kept in the vault, never in plain text in a file.
 
-// Zugriff auf den gewaehlten Ordner (Android: Dokumentbaum, Desktop: Verzeichnis). Fehler werden als Ausnahme gemeldet.
+// Access to the chosen folder (Android: document tree, desktop: directory). Errors are reported as an exception.
 interface AbgleichOrdner {
     class Datei(val name: String, val geaendert: Long)
 
     fun dateien(): List<Datei>
 
-    // null, wenn die Datei fehlt
+    // null if the file is missing
     fun lesen(name: String): ByteArray?
 
-    // Ersetzt die Datei in einem Schritt, soweit der Ordner das erlaubt; eine halbe Datei bleibt nicht liegen
+    // Replaces the file in one step, as far as the folder allows; no half file is left behind
     fun schreiben(name: String, bytes: ByteArray)
 }
 
-// Ordner im Dateisystem (Desktop und Tests). Geschrieben wird ueber SichereDatei: erst eine Nachbardatei, dann umbenannt.
+// Folder in the file system (desktop and tests). Writing goes through SichereDatei: first a neighboring file, then renamed.
 class DateiOrdner(private val ordner: File) : AbgleichOrdner {
     override fun dateien(): List<AbgleichOrdner.Datei> {
         val liste = ordner.listFiles() ?: throw java.io.IOException("folder not readable")
@@ -53,23 +53,23 @@ class DateiOrdner(private val ordner: File) : AbgleichOrdner {
     }
 }
 
-// Was der Abgleich vom Geraet braucht: den eigenen Stand zum Schreiben und das Einarbeiten eines fremden Stands.
+// What the sync needs from the device: its own state for writing and merging in a foreign state.
 interface AbgleichGeraet {
-    // Das Depot ist verschluesselt gesperrt: nichts lesen, nichts schreiben
+    // The portfolio is locked and encrypted: read nothing, write nothing
     val gesperrt: Boolean
 
-    // Eigener Stand mit Kennung und Name des Geraets
+    // Own state with identifier and name of the device
     suspend fun stand(geraetId: String, geraetName: String): Backup.Payload
 
-    // Stand eines anderen Geraets einarbeiten. einstellungen: auch dessen Einstellungen uebernehmen (sie haben sich dort geaendert);
-    // erstmals: erste Datei dieses Geraets (eigene Einstellungen nur ersetzen, wenn hier noch nichts eingerichtet ist).
+    // Merge in the state of another device. einstellungen: also adopt its settings (they have changed there);
+    // erstmals: first file of this device (replace own settings only if nothing is set up here yet).
     suspend fun einarbeiten(fremd: Backup.Payload, einstellungen: Boolean, erstmals: Boolean): Einarbeitung
 
-    // Kennzahl der Einstellungen eines Stands (aendert sich, wenn dort etwas an den Einstellungen geaendert wurde)
+    // Metric of the settings of a state (changes when something about the settings was changed there)
     fun einstellungsKennzahl(p: Backup.Payload): Int
 }
 
-// geaendert: Zahl der Depots, in denen sich etwas geaendert hat; konflikte: Namen der Depots ohne gemeinsame Buchung
+// geaendert: number of portfolios in which something changed; konflikte: names of the portfolios without a common booking
 data class Einarbeitung(val geaendert: Int, val konflikte: List<String>)
 
 data class AbgleichFehler(val art: Art, val detail: String = "") {
@@ -103,7 +103,7 @@ class AbgleichLauf(
 
         fun dateiname(geraetId: String) = VORSILBE + geraetId + ENDUNG
 
-        // Kennung aus einem Dateinamen; null, wenn der Name nicht zum Abgleich gehoert
+        // Identifier from a file name; null if the name does not belong to the sync
         fun geraetIdVon(name: String): String? {
             if (!name.startsWith(VORSILBE) || !name.endsWith(ENDUNG)) return null
             val id = name.substring(VORSILBE.length, name.length - ENDUNG.length)
@@ -131,7 +131,7 @@ class AbgleichLauf(
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val sperre = Mutex()
     private var konfig: Konfig = lesenKonfig()
-    // Inhalt der zuletzt geschriebenen Datei (ohne Zeitstempel), damit ein unveraenderter Stand keine neue Datei erzeugt
+    // Content of the last written file (without timestamp), so that an unchanged state does not produce a new file
     private var geschrieben: Int? = null
 
     private val _stand = MutableStateFlow(zeigen(null, false))
@@ -153,7 +153,7 @@ class AbgleichLauf(
 
     private fun melden(fehler: AbgleichFehler?, laeuft: Boolean = false) { _stand.value = zeigen(fehler, laeuft) }
 
-    // Ordner und Passwort festlegen und gleich abgleichen. false, wenn das Passwort nicht in den Tresor kam.
+    // Set folder and password and sync right away. false if the password did not get into the vault.
     suspend fun einrichten(verweis: String, anzeige: String, passwort: String, geraetName: String): Boolean = sperre.withLock {
         if (passwort.length < PASSWORT_MIN || verweis.isBlank()) return@withLock false
         val altesPasswort = runCatching { tresor.lesen(TRESOR_NAME) }.getOrNull()
@@ -164,7 +164,7 @@ class AbgleichLauf(
         konfig = konfig.copy(
             verweis = verweis, anzeige = anzeige, geraetName = geraetName.trim().take(40),
             geraetId = konfig.geraetId.ifBlank { neueKennung() },
-            // Ein anderer Ordner oder ein neues Passwort beginnt von vorn: alle Dateien werden neu gelesen
+            // A different folder or a new password starts from scratch: all files are read anew
             gesehen = if (verweis == konfig.verweis && altesPasswort == TresorLesen.Wert(passwort)) konfig.gesehen else emptyMap(),
         )
         geschrieben = null
@@ -173,7 +173,7 @@ class AbgleichLauf(
         true
     }
 
-    // Abgleich beenden: Passwort und Einstellung weg. Die Dateien im Ordner bleiben, sie gehoeren der Person.
+    // End the sync: password and setting removed. The files in the folder stay, they belong to the person.
     suspend fun beenden() = sperre.withLock {
         runCatching { tresor.schreiben(TRESOR_NAME, null) }
         BackupHuelle.vergessen()
@@ -183,13 +183,13 @@ class AbgleichLauf(
         melden(null)
     }
 
-    // Namen und Kennung des eigenen Geraets (fuer die Anzeige)
+    // Name and identifier of the own device (for display)
     val geraetKennung: String get() = konfig.geraetId
 
-    // Dateien der anderen Geraete lesen und einarbeiten, danach den eigenen Stand schreiben.
+    // Read and merge the files of the other devices, then write the own state.
     suspend fun abgleichen() = laufen(lesen = true, schreiben = true)
 
-    // Nur den eigenen Stand schreiben (nach einer Aenderung, beim Verlassen der App).
+    // Write only the own state (after a change, when leaving the app).
     suspend fun schreiben() = laufen(lesen = false, schreiben = true)
 
     private suspend fun laufen(lesen: Boolean, schreiben: Boolean) {
@@ -197,7 +197,7 @@ class AbgleichLauf(
         sperre.withLock {
             if (!eingerichtet) return@withLock
             if (geraet.gesperrt) { melden(AbgleichFehler(AbgleichFehler.Art.GESPERRT)); return@withLock }
-            // Beim reinen Schreiben bleibt eine Meldung vom Lesen stehen (falsches Passwort, Konflikt), bis ein Lesen sie loest
+            // When only writing, a message from reading stays (wrong password, conflict) until a read resolves it
             val vorher = _stand.value.fehler?.takeIf { !lesen }
             melden(vorher, laeuft = true)
             val fehler = try {
@@ -231,9 +231,9 @@ class AbgleichLauf(
                 val text = bytes.decodeToString()
                 val klar = when (val e = BackupHuelle.oeffnen(text, passwort)) {
                     is BackupHuelle.Ergebnis.Klartext -> e.text
-                    // Falsches Passwort: diese Datei bleibt ungelesen und die Meldung steht; die anderen Dateien werden weiter gelesen
+                    // Wrong password: this file stays unread and the message stands; the other files are still read
                     BackupHuelle.Ergebnis.FalschesPasswort -> { fehler = AbgleichFehler(AbgleichFehler.Art.PASSWORT, id); continue }
-                    // Eine Datei, die noch synchronisiert wird, ist unvollstaendig: spaeter wieder
+                    // A file that is still being synchronized is incomplete: again later
                     else -> { unvollstaendig++; continue }
                 }
                 val p = (Backup.parse(klar) as? Backup.Outcome.Ok)?.payload ?: run { unvollstaendig++; null } ?: continue
@@ -242,7 +242,7 @@ class AbgleichLauf(
                 val erg = geraet.einarbeiten(p, einstellungen = bekannt == null || bekannt.einstellungen != kennzahl, erstmals = bekannt == null)
                 val name = p.geraetName.ifBlank { id }
                 if (erg.konflikte.isNotEmpty()) {
-                    // Nicht als gesehen merken: die Meldung bleibt, bis der Konflikt behoben ist
+                    // Do not remember as seen: the message stays until the conflict is resolved
                     fehler = AbgleichFehler(AbgleichFehler.Art.KONFLIKT, erg.konflikte.joinToString(", ") + " (" + name + ")")
                 } else {
                     konfig = konfig.copy(gesehen = konfig.gesehen + (id to Gesehen(p.exportedAt, kennzahl)))
@@ -257,7 +257,7 @@ class AbgleichLauf(
         if (schreiben) {
             val name = dateiname(eigene)
             val p = geraet.stand(eigene, konfig.geraetName)
-            // Zeitstempel nicht mitgezaehlt: nur ein geaenderter Inhalt wird geschrieben
+            // Timestamp not included: only changed content is written
             val inhalt = Backup.hashOhneZeit(p)
             val fehlt = runCatching { ordner.dateien().none { it.name == name } }.getOrDefault(true)
             if (geschrieben != inhalt || fehlt) {

@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.tryfolio.market.SecRueckfall
 
-// Nennung der Quelle direkt an den Daten von CoinGecko (Krypto-Suche, Coins im Trend), in der Hinweisschrift der App.
+// Credit of the source directly next to CoinGecko's data (crypto search, trending coins), in the app's note font.
 @Composable
 internal fun CoinGeckoNennung(modifier: Modifier = Modifier) {
     Text(

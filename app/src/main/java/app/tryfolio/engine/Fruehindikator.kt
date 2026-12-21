@@ -12,33 +12,33 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.YearMonth
 
-// Fruehindikator je Land: OECD Composite Leading Indicator (CLI, amplitudenbereinigt, monatlich, Langzeitmittel 100).
-// Quelle 1: DBnomics-Spiegel der OECD (eine Abfrage fuer alle Laender, ganze Geschichte). Die OECD selbst
-// wird nicht abgefragt. Quelle 2 als Rueckgriff: FRED (OECD-Reihen <ISO3>LOLITOAASTSAM),
-// ebenfalls eine Abfrage fuer alle Laender. DBnomics hinkt zeitweise Monate hinterher, dann gewinnt je Land der neuere Monat.
-// Konjunkturphase nach der OECD-Einteilung: ueber 100 und steigend Expansion, ueber 100 und fallend Slowdown, unter 100
-// und fallend Downturn, unter 100 und steigend Recovery. Richtung: Vergleich mit dem Vormonat.
-// Dazu der Economic Sentiment Indicator (ESI) der EU-Kommission ueber Eurostat (Langzeitmittel 100).
+// Leading indicator per country: OECD Composite Leading Indicator (CLI, amplitude adjusted, monthly, long-term mean 100).
+// Source 1: DBnomics mirror of the OECD (one query for all countries, whole history). The OECD itself
+// is not queried. Source 2 as fallback: FRED (OECD series <ISO3>LOLITOAASTSAM),
+// also one query for all countries. DBnomics at times lags months behind, then the newer month wins per country.
+// Business cycle phase per the OECD classification: above 100 and rising expansion, above 100 and falling slowdown, below 100
+// and falling downturn, below 100 and rising recovery. Direction: comparison with the previous month.
+// Plus the Economic Sentiment Indicator (ESI) of the EU Commission via Eurostat (long-term mean 100).
 object Fruehindikator {
     enum class Phase { AUFSCHWUNG, ABSCHWAECHUNG, ABSCHWUNG, ERHOLUNG }
 
-    // Monat als "JJJJ-MM"
+    // month as "JJJJ-MM" (YYYY-MM)
     @Serializable
     data class Punkt(val monat: String, val wert: Double)
 
-    // Land (alpha-3 beim CLI, alpha-2 beim ESI) -> letzte Monate, aelteste zuerst
+    // country (alpha-3 for the CLI, alpha-2 for the ESI) -> last months, oldest first
     @Serializable
     data class Datensatz(val abgerufen: Long = 0L, val laender: Map<String, List<Punkt>> = emptyMap())
 
     const val GUELTIG_MS = 24 * 3_600_000L
     const val BEHALTEN = 6
 
-    // Aeltere Werte als so viele Monate zaehlen nicht mehr als aktuell.
+    // values older than this many months no longer count as current.
     const val MAX_ALTER_MONATE = 6
 
     const val FRED_ENDUNG = "LOLITOAASTSAM"
 
-    // Laender, fuer die FRED aktuelle OECD-CLI-Reihen fuehrt (am 06.11.2026 mit Stand 09/2026 geprueft).
+    // countries for which FRED carries current OECD CLI series (checked on 06.11.2026 with data as of 09/2026).
     val FRED_LAENDER = listOf("AUS", "BRA", "CAN", "CHN", "DEU", "ESP", "FRA", "GBR", "IDN", "IND", "ITA", "JPN", "KOR", "MEX", "TUR", "USA", "ZAF")
 
     const val DBNOMICS_ADRESSE = "https://api.db.nomics.world/v22/series/OECD/DSD_STES@DF_CLI?" +
@@ -63,16 +63,16 @@ object Fruehindikator {
 
     fun monat(p: Punkt): YearMonth? = runCatching { YearMonth.parse(p.monat) }.getOrNull()
 
-    // Die Reihe, wenn ihr letzter Monat nicht zu alt ist.
+    // the series if its last month is not too old.
     fun aktuell(reihe: List<Punkt>?, jetzt: YearMonth): List<Punkt>? {
         val m = reihe?.lastOrNull()?.let(::monat) ?: return null
         return reihe.takeIf { m >= jetzt.minusMonths(MAX_ALTER_MONATE.toLong()) }
     }
 
-    // Phase eines Landes, nur mit aktuellen Werten.
+    // phase of a country, only with current values.
     fun phase(d: Datensatz?, land: String, jetzt: YearMonth): Phase? = phase(aktuell(d?.laender?.get(land), jetzt))
 
-    // Wie viele der Laender mit aktuellem Wert im Abschwung stehen (unter 100 und fallend).
+    // how many of the countries with a current value are in a downturn (below 100 and falling).
     data class Anteil(val abschwung: Int, val mitDaten: Int)
 
     fun anteilAbschwung(d: Datensatz?, jetzt: YearMonth): Anteil {
@@ -85,9 +85,9 @@ object Fruehindikator {
         return Anteil(ab, n)
     }
 
-    // ---- Zusammenfuehren und Alter
+    // ---- Merging and age
 
-    // Je Land die Reihe mit dem neueren letzten Monat; bei Gleichstand die erste.
+    // per country the series with the newer last month; on a tie the first.
     fun zusammen(a: Map<String, List<Punkt>>, b: Map<String, List<Punkt>>): Map<String, List<Punkt>> {
         val aus = LinkedHashMap<String, List<Punkt>>()
         for (code in a.keys + b.keys) {
@@ -102,7 +102,7 @@ object Fruehindikator {
         return aus
     }
 
-    // Neuester Monat ueber alle Laender
+    // newest month across all countries
     fun neuesterMonat(laender: Map<String, List<Punkt>>): YearMonth? = laender.values.mapNotNull { it.lastOrNull()?.let(::monat) }.maxOrNull()
 
     fun frisch(laender: Map<String, List<Punkt>>, jetzt: YearMonth): Boolean =
@@ -116,10 +116,10 @@ object Fruehindikator {
     fun lesenGespeichert(text: String): Datensatz? = runCatching { json.decodeFromString(Datensatz.serializer(), text) }.getOrNull()
         ?.takeIf { it.laender.isNotEmpty() }
 
-    // ---- Lesen
+    // ---- Reading
 
     // DBnomics: {"series":{"docs":[{"dimensions":{"REF_AREA":"DEU"},"period":["2026-04",...],"value":[100.8,...]},...]}}.
-    // gueltig: die Laenderkuerzel (alpha-3) der Karte; Gruppen wie G7 oder A5M fallen weg. Fehlende Werte ("NA") fallen weg.
+    // gueltig: the country codes (alpha-3) of the map; groups such as G7 or A5M are dropped. Missing values ("NA") are dropped.
     fun lesenDbnomics(text: String, gueltig: Set<String>): Map<String, List<Punkt>>? {
         val docs = runCatching { json.parseToJsonElement(text).jsonObject["series"]?.jsonObject?.get("docs")?.jsonArray }.getOrNull() ?: return null
         val aus = LinkedHashMap<String, List<Punkt>>()
@@ -139,7 +139,7 @@ object Fruehindikator {
         return aus.takeIf { it.isNotEmpty() }
     }
 
-    // FRED-CSV mit mehreren Reihen: Kopf "observation_date,DEULOLITOAASTSAM,...", dann Monatsersten und Werte (leer = fehlt).
+    // FRED CSV with several series: header "observation_date,DEULOLITOAASTSAM,...", then first of the month and values (empty = missing).
     fun lesenFred(csv: String): Map<String, List<Punkt>>? {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (zeilen.size < 2) return null
@@ -159,8 +159,8 @@ object Fruehindikator {
         return aus.takeIf { it.isNotEmpty() }
     }
 
-    // Eurostat ESI (JSON-stat 2.0): Dimensionen id/size, Laender unter dimension.geo.category.index, Werte flach nach Index.
-    // Ergebnis je Land (alpha-2, Griechenland EL -> GR); Gruppen wie EU27_2020 oder EA20 fallen weg.
+    // Eurostat ESI (JSON-stat 2.0): dimensions id/size, countries under dimension.geo.category.index, values flat by index.
+    // Result per country (alpha-2, Greece EL -> GR); groups such as EU27_2020 or EA20 are dropped.
     fun lesenEsi(text: String): Map<String, List<Punkt>>? {
         val w = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
         val ids = (w["id"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: return null

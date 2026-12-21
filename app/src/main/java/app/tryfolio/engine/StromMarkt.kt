@@ -9,17 +9,17 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import java.time.LocalDate
 
-// Strom in Europa: Day-Ahead-Grosshandelspreise je Gebotszone (ENTSO-E Transparency Platform, XML, nur mit dem eigenen
-// Token der Person) und Stromerzeugung und Verbrauch in Deutschland (SMARD der Bundesnetzagentur, JSON, ohne Schluessel).
-// Hier steht nur die Rechnung: Adressen, Lesen der Antworten, Zusammenfassen. Der Abruf liegt in market/StromAbruf.kt.
+// Electricity in Europe: day-ahead wholesale prices per bidding zone (ENTSO-E Transparency Platform, XML, only with the person's own
+// token) and electricity generation and consumption in Germany (SMARD of the Bundesnetzagentur, JSON, without a key).
+// Only the calculation is here: addresses, reading the responses, summarising. The fetch is in market/StromAbruf.kt.
 object StromMarkt {
 
     private const val TAG_MS = 86_400_000L
 
-    // ------------------------------------------------------------ Gebotszonen
+    // ------------------------------------------------------------ Bidding zones
 
-    // Gebotszone eines Landes mit ihrer EIC-Kennung; zusatz nennt die Zone, wenn ein Land mehrere hat (die App zeigt dann
-    // die groesste oder die mit dem staerksten Bezug zum Landesschnitt).
+    // Bidding zone of a country with its EIC code; zusatz names the zone when a country has several (the app then shows
+    // the largest or the one most closely related to the national average).
     class Zone(val a2: String, val eic: String, val zusatz: String? = null)
 
     val ZONEN: List<Zone> = listOf(
@@ -53,8 +53,8 @@ object StromMarkt {
 
     fun zone(a2: String): Zone? = ZONEN.firstOrNull { it.a2.equals(a2, ignoreCase = true) }
 
-    // Ein Token der Transparency Platform: Buchstaben, Ziffern und Bindestriche, nie Leerzeichen oder Sonderzeichen,
-    // damit nichts in die Adresse gelangt, was dort nicht hingehoert.
+    // A token of the Transparency Platform: letters, digits and hyphens, never spaces or special characters,
+    // so that nothing gets into the address that does not belong there.
     private val TOKEN = Regex("^[A-Za-z0-9_-]{8,80}$")
     fun tokenGueltig(t: String): Boolean = TOKEN.matches(t.trim())
 
@@ -65,22 +65,22 @@ object StromMarkt {
 
     private fun stempel(d: LocalDate) = d.year.toString().padStart(4, '0') + d.monthValue.toString().padStart(2, '0') + d.dayOfMonth.toString().padStart(2, '0') + "0000"
 
-    // Day-Ahead-Preise (documentType A44) einer Zone; Zeitraum von (einschliesslich) bis bis (ausschliesslich), in UTC.
+    // Day-ahead prices (documentType A44) of a zone; period from von (inclusive) to bis (exclusive), in UTC.
     fun preisAdresse(zone: Zone, von: LocalDate, bis: LocalDate, token: String): String =
         "https://$ENTSOE_HOST/api?securityToken=${token.trim()}&documentType=A44&in_Domain=${zone.eic}&out_Domain=${zone.eic}" +
             "&periodStart=${stempel(von)}&periodEnd=${stempel(bis)}"
 
-    // ------------------------------------------------------------ Energy-Charts (ohne Token)
+    // ------------------------------------------------------------ Energy-Charts (without token)
 
     const val EC_HOST = "api.energy-charts.info"
     const val EC_SEITE = "https://www.energy-charts.info/"
 
-    // Gebotszone bei Energy-Charts (Fraunhofer ISE) und Zeitzone ihres Liefertags. nurFrei: die Antwort muss selbst eine
-    // freie Lizenz (CC BY) nennen, sonst bleibt sie unbenutzt.
+    // Bidding zone at Energy-Charts (Fraunhofer ISE) and time zone of its delivery day. nurFrei: the response must itself
+    // state a free licence (CC BY), otherwise it remains unused.
     class EcZone(val bzn: String, val zeit: String = "Europe/Berlin", val nurFrei: Boolean = true)
 
-    // Zonen, deren Day-Ahead-Preise die Schnittstellenbeschreibung als CC BY 4.0 (Bundesnetzagentur | SMARD.de) ausweist.
-    // Nicht dabei: Zonen ohne diese Angabe und Schweden (die App zeigt SE3, frei ist dort nur SE4).
+    // Zones whose day-ahead prices the interface description designates as CC BY 4.0 (Bundesnetzagentur | SMARD.de).
+    // Not included: zones without this statement, and Sweden (the app shows SE3, only SE4 is free there).
     private val EC_FREI: Map<String, EcZone> = mapOf(
         "DE" to EcZone("DE-LU"), "FR" to EcZone("FR"), "NL" to EcZone("NL"), "BE" to EcZone("BE"), "AT" to EcZone("AT"),
         "CH" to EcZone("CH"), "IT" to EcZone("IT-North"), "PL" to EcZone("PL"), "CZ" to EcZone("CZ"), "HU" to EcZone("HU"),
@@ -90,7 +90,7 @@ object StromMarkt {
 
     fun ecZone(a2: String): EcZone? = a2.uppercase().let { EC_FREI[it] ?: EC_WEITERE[it] }
 
-    // Preise einer Zone fuer die lokalen Liefertage von bis (einschliesslich); Tagesangaben gelten in der Zeit der Zone.
+    // Prices of a zone for the local delivery days von to bis (inclusive); day values apply in the zone's time.
     fun ecAdresse(zone: EcZone, von: LocalDate, bis: LocalDate): String =
         "https://$EC_HOST/price?bzn=${java.net.URLEncoder.encode(zone.bzn, "UTF-8")}&start=$von&end=$bis"
 
@@ -98,9 +98,9 @@ object StromMarkt {
         ((json.parseToJsonElement(text) as? JsonObject)?.get("license_info") as? JsonPrimitive)?.content.orEmpty().trimStart().startsWith("CC BY", ignoreCase = true)
     }.getOrDefault(false)
 
-    // Tagespreise aus der Antwort von /price: unix_seconds (Beginn der Zeitscheibe) und price (EUR/MWh, Luecken als null).
-    // Je Liefertag der Zone Mittel, niedrigster und hoechster Wert. Unlesbares oder eine Antwort ohne freie Lizenz bei
-    // nurFrei ergibt eine leere Liste.
+    // Daily prices from the response of /price: unix_seconds (start of the time slice) and price (EUR/MWh, gaps as null).
+    // Per delivery day of the zone mean, lowest and highest value. Unreadable input or a response without a free licence with
+    // nurFrei yields an empty list.
     fun ecLesen(text: String, zone: EcZone): List<Tag> = runCatching {
         if (zone.nurFrei && !ecLizenzFrei(text)) return emptyList()
         val o = json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
@@ -117,10 +117,10 @@ object StromMarkt {
         tage.map { (tag, w) -> Tag(tag, w.average(), w.min(), w.max()) }
     }.getOrDefault(emptyList())
 
-    // ------------------------------------------------------------ ENTSO-E lesen
+    // ------------------------------------------------------------ Reading ENTSO-E
 
-    // Preis eines Liefertags in EUR/MWh: Mittel aller Zeitscheiben (stuendlich oder viertelstuendlich), niedrigster und
-    // hoechster Wert. tag ist die Tageszahl seit 1970 des Liefertags am Ort der Zone.
+    // Price of a delivery day in EUR/MWh: mean of all time slices (hourly or quarter-hourly), lowest and
+    // highest value. tag is the day number since 1970 of the delivery day at the zone's location.
     class Tag(val tag: Long, val mittel: Double, val min: Double, val max: Double)
 
     private val PERIODE = Regex("<Period>(.*?)</Period>", RegexOption.DOT_MATCHES_ALL)
@@ -135,7 +135,7 @@ object StromMarkt {
     private val GRUND = Regex("<Reason>.*?<code>\\s*(\\d+)\\s*</code>", RegexOption.DOT_MATCHES_ALL)
     private val GRUND_TEXT = Regex("<Reason>.*?<text>(.*?)</text>", RegexOption.DOT_MATCHES_ALL)
 
-    // "2026-11-12T23:00Z" als Millisekunden seit 1970 (UTC); null bei anderer Form
+    // "2026-11-12T23:00Z" as milliseconds since 1970 (UTC); null for any other form
     internal fun zeitLesen(s: String): Long? {
         val m = ZEIT.find(s.trim()) ?: return null
         val (j, mo, t, h, mi) = m.destructured
@@ -143,7 +143,7 @@ object StromMarkt {
         return tag * TAG_MS + h.toLong() * 3_600_000L + mi.toLong() * 60_000L
     }
 
-    // "PT60M", "PT15M", "PT1H" als Millisekunden; null bei anderer Form
+    // "PT60M", "PT15M", "PT1H" as milliseconds; null for any other form
     internal fun dauerLesen(s: String): Long? {
         val m = DAUER.find(s.trim()) ?: return null
         val h = m.groupValues[1].toLongOrNull() ?: 0L
@@ -151,12 +151,12 @@ object StromMarkt {
         return ((h * 60 + mi) * 60_000L).takeIf { it > 0 }
     }
 
-    // Tagespreise aus einem Publication_MarketDocument. Je Zeitreihe gilt: fehlende Positionen wiederholen den vorigen Preis
-    // (Kurventyp A03), die Zeitreihe reicht bis zum Ende ihres Zeitraums. Ein Tag, den mehrere Zeitreihen liefern
-    // (stuendlich und viertelstuendlich), nimmt die feinere. Unlesbares oder ein Acknowledgement ergibt eine leere Liste.
+    // Daily prices from a Publication_MarketDocument. For each time series: missing positions repeat the previous price
+    // (curve type A03), the time series extends to the end of its period. A day delivered by several time series
+    // (hourly and quarter-hourly) takes the finer one. Unreadable input or an Acknowledgement yields an empty list.
     fun preiseLesen(xml: String): List<Tag> {
         if (!xml.contains("<Publication_MarketDocument")) return emptyList()
-        // Je Liefertag: Zeitscheibe in Millisekunden und die Preise; die feinste Zeitscheibe gewinnt
+        // Per delivery day: time slice in milliseconds and the prices; the finest time slice wins
         val tage = HashMap<Long, Pair<Long, List<Double>>>()
         for (p in PERIODE.findAllSparsam(xml)) {
             val block = p.groupValues[1]
@@ -178,7 +178,7 @@ object StromMarkt {
                 vorher = punkte[i] ?: vorher
                 werte += vorher
             }
-            // Ein Zeitraum von rund 24 Stunden ist ein Tag (23 und 25 Stunden an Zeitumstellungen); laenger: je 24 Stunden ein Tag
+            // A period of about 24 hours is one day (23 and 25 hours at clock changes); longer: one day per 24 hours
             val gesamt = anzahl * schritt
             val teile = maxOf(1, Math.round(gesamt.toDouble() / TAG_MS).toInt())
             val erster = Math.floorDiv(start + TAG_MS / 2, TAG_MS)
@@ -197,8 +197,8 @@ object StromMarkt {
         }
     }
 
-    // Kennzahl und Text einer Absage des Dienstes (Acknowledgement_MarketDocument); null bei einer normalen Antwort.
-    // Code 999: im Zeitraum liegen keine Daten vor.
+    // Code and text of a refusal by the service (Acknowledgement_MarketDocument); null for a normal response.
+    // Code 999: no data exists for the period.
     fun absage(xml: String): Pair<Int, String>? {
         if (!xml.contains("<Acknowledgement_MarketDocument")) return null
         val code = GRUND.find(xml)?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -206,15 +206,15 @@ object StromMarkt {
         return code to text
     }
 
-    // Einordnung des juengsten Tages gegen den Vortag und den Schnitt der Tage davor
+    // Classification of the latest day against the previous day and the average of the days before
     class Lage(val tag: Tag, val vortag: Tag?, val schnitt: Double?, val anzahl: Int) {
-        // Abstand zum Vortag in Prozent des Vortags; null ohne Vortag oder bei Vortagspreis nahe null
+        // Change from the previous day in percent of the previous day; null without previous day or with a previous-day price near zero
         val gegenVortag: Double? get() = vortag?.takeIf { kotlin.math.abs(it.mittel) >= 1.0 }?.let { (tag.mittel - it.mittel) / kotlin.math.abs(it.mittel) * 100.0 }
         val gegenSchnitt: Double? get() = schnitt?.takeIf { kotlin.math.abs(it) >= 1.0 }?.let { (tag.mittel - it) / kotlin.math.abs(it) * 100.0 }
     }
 
-    // Juengster Tag bis einschliesslich heute (heute: Tageszahl); Tage danach (morgen) zaehlen nicht als Tageswert.
-    // schnitt: Mittel der bis zu 30 Tage davor.
+    // Latest day up to and including today (heute: day number); days after it (tomorrow) do not count as the daily value.
+    // schnitt: mean of the up to 30 days before.
     fun lage(tage: List<Tag>, heute: Long): Lage? {
         val bisher = tage.filter { it.tag <= heute }.sortedBy { it.tag }
         val jetzt = bisher.lastOrNull() ?: return null
@@ -223,12 +223,12 @@ object StromMarkt {
         return Lage(jetzt, vortag, davor.takeIf { it.size >= 5 }?.map { it.mittel }?.average(), davor.size)
     }
 
-    // Preis von morgen, sobald der Markt ihn veroeffentlicht hat (meist ab Mittag), sonst null
+    // Tomorrow's price, as soon as the market has published it (usually from midday), otherwise null
     fun morgen(tage: List<Tag>, heute: Long): Tag? = tage.firstOrNull { it.tag == heute + 1 }
 
-    // ------------------------------------------------------------ Verlauf ablegen (Zwischenspeicher auf dem Geraet)
+    // ------------------------------------------------------------ Storing history (cache on the device)
 
-    // Eine Zeile je Tag: Tageszahl, Mittel, niedrigster, hoechster Wert, durch Semikolon getrennt
+    // One line per day: day number, mean, lowest, highest value, separated by semicolons
     fun tageSpeichern(tage: List<Tag>): String = tage.joinToString("\n") { "${it.tag};${it.mittel};${it.min};${it.max}" }
 
     fun tageLaden(text: String): List<Tag> = text.lineSequence().mapNotNull { z ->
@@ -239,7 +239,7 @@ object StromMarkt {
         Tag(tag, w[0], w[1], w[2])
     }.sortedBy { it.tag }.toList()
 
-    // Neue Tage ersetzen gleiche alte, aeltere als keep Tage vor dem neuesten fallen weg
+    // New days replace equal old ones, those older than keep days before the newest are dropped
     fun zusammenfuehren(alt: List<Tag>, neu: List<Tag>, behalten: Int = 120): List<Tag> {
         val m = LinkedHashMap<Long, Tag>()
         for (t in alt) m[t.tag] = t
@@ -248,9 +248,9 @@ object StromMarkt {
         return alle.takeLast(behalten)
     }
 
-    // ------------------------------------------------------------ SMARD (Deutschland)
+    // ------------------------------------------------------------ SMARD (Germany)
 
-    // Filter der SMARD-Reihen: Erzeugung nach Quelle und Verbrauch (Netzlast), jeweils in MW je Stunde
+    // Filters of the SMARD series: generation by source and consumption (grid load), each in MW per hour
     class Erzeuger(val filter: Int, val schluessel: String, val erneuerbar: Boolean)
 
     val ERZEUGER: List<Erzeuger> = listOf(
@@ -274,13 +274,13 @@ object StromMarkt {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Wochenanfaenge (Millisekunden) aus index_hour.json, aufsteigend; leer bei unlesbarer Antwort
+    // Week starts (milliseconds) from index_hour.json, ascending; empty for an unreadable response
     fun smardIndex(text: String): List<Long> = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
         (o["timestamps"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }?.sorted().orEmpty()
     }.getOrDefault(emptyList())
 
-    // Stundenwerte (Millisekunden, MW) eines Wochenblocks; Stunden ohne Wert (null, noch nicht gemeldet) fallen weg
+    // Hourly values (milliseconds, MW) of a weekly block; hours without a value (null, not yet reported) are dropped
     fun smardReihe(text: String): List<Pair<Long, Double>> = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
         (o["series"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -296,13 +296,13 @@ object StromMarkt {
 
     class Anteil(val schluessel: String, val erneuerbar: Boolean, val mw: Double, val prozent: Double)
 
-    // Erzeugung der letzten 24 Stunden: Anteile je Quelle am Mittel, Anteil der Erneuerbaren, Ende des Zeitraums
+    // Generation of the last 24 hours: shares per source of the mean, share of renewables, end of the period
     class Mix(val bis: Long, val anteile: List<Anteil>, val erneuerbar: Double, val gesamtMw: Double)
 
     private const val STUNDE_MS = 3_600_000L
 
-    // reihen: Schluessel der Erzeuger aus ERZEUGER. Das Fenster endet bei der juengsten Stunde, zu der alle Quellen einen
-    // Wert haben; es braucht mindestens 12 Stunden, sonst null. Quellen ohne Werte zaehlen als 0.
+    // reihen: keys of the generators from ERZEUGER. The window ends at the latest hour for which all sources have a
+    // value; it needs at least 12 hours, otherwise null. Sources without values count as 0.
     fun mix(reihen: Map<String, List<Pair<Long, Double>>>): Mix? {
         val vorhanden = ERZEUGER.filter { reihen[it.schluessel].orEmpty().isNotEmpty() }
         if (vorhanden.size < 6) return null
@@ -322,8 +322,8 @@ object StromMarkt {
         return Mix(ende, anteile, anteile.filter { it.erneuerbar }.sumOf { it.prozent }, summe)
     }
 
-    // Anteil der Erneuerbaren an der Erzeugung je Stunde in Prozent, fuer die letzten tage Tage bis zur juengsten
-    // vollstaendigen Stunde
+    // Share of renewables in generation per hour in percent, for the last tage days up to the latest
+    // complete hour
     fun erneuerbarVerlauf(reihen: Map<String, List<Pair<Long, Double>>>, tage: Int = 7): List<Pair<Long, Double>> {
         val vorhanden = ERZEUGER.filter { reihen[it.schluessel].orEmpty().isNotEmpty() }
         if (vorhanden.size < 6) return emptyList()
@@ -343,7 +343,7 @@ object StromMarkt {
         }
     }
 
-    // Verbrauch (Netzlast): Wert der juengsten Stunde und Mittel der letzten 24 Stunden in MW; null ohne Werte
+    // Consumption (grid load): value of the latest hour and mean of the last 24 hours in MW; null without values
     class Last(val jetzt: Double, val mittel24: Double, val zeit: Long)
 
     fun last(reihe: List<Pair<Long, Double>>): Last? {
@@ -353,7 +353,7 @@ object StromMarkt {
         return Last(l.second, fenster.map { it.second }.average(), l.first)
     }
 
-    // Ablage: je Reihe eine Zeile "Schluessel;Zeit:Wert,Zeit:Wert"
+    // Storage: one line "Schluessel;Zeit:Wert,Zeit:Wert" per series
     fun smardSpeichern(reihen: Map<String, List<Pair<Long, Double>>>): String =
         reihen.entries.joinToString("\n") { (k, r) -> "$k;" + r.joinToString(",") { "${it.first}:${it.second}" } }
 

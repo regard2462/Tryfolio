@@ -30,15 +30,15 @@ import app.tryfolio.orgInfo
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-// [Laender Unternehmen 0.73] Blatt zu einer Firma ohne Aktienseite (kein Kuerzel bei Yahoo Finance oder nicht boersennotiert):
-// Branche, Sitz, Boerse, Eigentuemer, Wert mit Jahr und der Wikipedia-Auszug, wo es einen Artikel gibt.
-// Mitarbeiter, Gruendung und Eigentuemer aus Wikidata (CC0).
+// [Countries companies 0.73] Sheet for a company without a stock page (no ticker at Yahoo Finance or not listed):
+// industry, headquarters, exchange, owner, value with year and the Wikipedia extract where there is an article.
+// Employees, founding and owner from Wikidata (CC0).
 internal class FirmaDaten(
     val name: String, val branche: String, val boerse: String, val staat: Boolean, val wert: Double?, val jahr: Int?,
     val sitz: GlobusLand?, val kontext: String,
-    // [0.80] Knoten des Netzes: Wikipedia und Wikidata kommen dann nur ueber seine Kennungen und Verbindungen, nie ueber den Namen
+    // [0.80] Nodes of the network: Wikipedia and Wikidata then come only via its ids and links, never via the name
     val knoten: app.tryfolio.engine.Netz.Knoten? = null, val graph: app.tryfolio.engine.Netz.Graph? = null,
-    // Halter aus "Eigentuemer und Rechte" (Fonds, Verwalter): ohne eigenen Artikel zaehlt die Marke oder der Konzern dahinter
+    // Holders from "Eigentuemer und Rechte" (funds, managers): without an article of their own, the brand or group behind them counts
     val halter: Boolean = false,
 )
 
@@ -46,16 +46,16 @@ internal class FirmaDaten(
 @Composable
 internal fun FirmaBlatt(state: AppState, f: FirmaDaten, onDismiss: () -> Unit) {
     val deutsch = I18n.locale.language == "de"
-    // Schluessel: der Knoten oder der Name (FirmaDaten entsteht bei jedem Aufbau neu, das Blatt darf dadurch nicht neu laden)
+    // Key: the node or the name (FirmaDaten is recreated on every build, the sheet must not reload because of it)
     val schluessel = f.knoten?.id ?: f.name
     var auszug by remember(schluessel) { mutableStateOf<AppState.FirmaAuszug?>(null) }
     var wdName by remember(schluessel) { mutableStateOf<app.tryfolio.market.FirmaWikidata.Angaben?>(null) }
     var profil by remember(schluessel) { mutableStateOf<app.tryfolio.market.NetzWiki.Profil?>(null) }
-    // [0.81] Wikipedia-Kurztext und Link ueber dieselbe Zuordnung wie im Infoblatt der Organigramme (Kennung aus Wikidata, sonst Name)
+    // [0.81] Wikipedia short text and link via the same mapping as in the org charts' info sheet (id from Wikidata, otherwise name)
     var wikiInfo by remember(schluessel) { mutableStateOf<app.tryfolio.market.NetzWiki.Profil?>(null) }
     val links = appLinks()
     val nk = f.knoten
-    // Alle Abrufe beendet (auch ohne Treffer): erst dann steht "Keine Beschreibung gefunden"
+    // All fetches finished (even without a match): only then is "Keine Beschreibung gefunden" (no description found) shown
     var fertig by remember(schluessel) { mutableStateOf(false) }
     LaunchedEffect(schluessel) {
         if (nk != null) {
@@ -74,9 +74,9 @@ internal fun FirmaBlatt(state: AppState, f: FirmaDaten, onDismiss: () -> Unit) {
                     ohneAbbruch { state.orgInfo(a) }.getOrNull()?.profil?.takeIf { it.auszug.isNotBlank() }
                 var info = lies(anfrage)
                 if (info == null && f.halter) {
-                    // Eintrag mit Kennung ohne Wikipedia-Artikel: Suche ueber den Namen und die Marke dahinter
+                    // Entry with an id but no Wikipedia article: search via the name and the brand behind it
                     if (anfrage.qid.isNotBlank()) info = lies(app.tryfolio.market.OrgInfo.Anfrage(f.name, art, halter = true))
-                    // Gehoert zu (Wikidata, dieselbe Ebene wie im Organigramm): der Artikel des Eigentuemers oder der Mutter
+                    // Belongs to (Wikidata, the same level as in the org chart): the article of the owner or the parent
                     if (info == null) {
                         val ebene = ohneAbbruch { state.halterEbene(f.name, w?.kennung.orEmpty()) }.getOrNull()
                         for (m in ebene?.eigner.orEmpty().take(2)) {
@@ -90,7 +90,7 @@ internal fun FirmaBlatt(state: AppState, f: FirmaDaten, onDismiss: () -> Unit) {
         }
         fertig = true
     }
-    // Schwache Angaben aus Wikidata (alte Mitarbeiterzahl, unmoegliche Jahre) bleiben weg
+    // Weak data from Wikidata (old employee count, impossible years) is left out
     val wd = (if (nk != null) profil?.firma else wdName)?.let { app.tryfolio.market.FirmaWikidata.brauchbar(it, app.tryfolio.engine.Uhr.heute().year) }
     val titel = if (nk != null) netzBlattName(nk, profil) else f.name
     ModalBottomSheet(
@@ -103,7 +103,7 @@ internal fun FirmaBlatt(state: AppState, f: FirmaDaten, onDismiss: () -> Unit) {
             Text(titel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp))
             if (nk != null) profil?.let { NetzWikiText(it, titel) }
             if (f.branche.isNotBlank()) LbZeile(S.globusFirmaBranche, S.industryName(f.branche))
-            // Sitz: die Stadt aus Wikidata, sonst das Land
+            // Headquarters: the city from Wikidata, otherwise the country
             val ort = wd?.sitz?.takeIf { it.isNotBlank() } ?: f.sitz?.name(deutsch)
             ort?.let { LbZeile(S.globusFirmaSitz, it) }
             wd?.gegruendet?.let { LbZeile(S.globusFirmaGegruendet, it.toString()) }
@@ -117,10 +117,10 @@ internal fun FirmaBlatt(state: AppState, f: FirmaDaten, onDismiss: () -> Unit) {
             }
             f.wert?.let { LbZeile(S.globusFirmaWert, Fmt.compactMoney(it) + (f.jahr?.let { j -> " ($j)" } ?: "")) }
             if (nk == null) {
-                // Wikipedia: Kurztext mit Bild (wo frei), Link; ohne Zuordnung der einfache Auszug
+                // Wikipedia: short text with picture (where free), link; without a mapping the simple extract
                 val w = wikiInfo
                 if (w != null) {
-                    // Der Artikel gehoert zur Marke oder zum Konzern dahinter: das steht dabei
+                    // The article belongs to the brand or the group behind it: this is stated
                     if (f.halter && app.tryfolio.market.OrgInfo.andererName(f.name, w.titel)) LbHinweis(OrgInfoTexte.t("konzern", w.titel))
                     NetzWikiText(w, titel)
                 } else auszug?.let { LbAbsatz(it.text) }
@@ -129,7 +129,7 @@ internal fun FirmaBlatt(state: AppState, f: FirmaDaten, onDismiss: () -> Unit) {
                         runCatching { links.openUri(w.artikel) }
                     }
                 }
-                // Halter: nie ein leeres Blatt. Ohne Fund steht ein Satz, dazu die Suche in Wikipedia und Wikidata
+                // Holders: never an empty sheet. Without a find there is a sentence, plus the search in Wikipedia and Wikidata
                 if (f.halter) {
                     val farbe = MaterialTheme.colorScheme.primary
                     val qid = (w?.qid?.takeIf { it.isNotBlank() } ?: wd?.kennung?.takeIf { it.isNotBlank() }).orEmpty()
@@ -152,7 +152,7 @@ internal fun FirmaBlatt(state: AppState, f: FirmaDaten, onDismiss: () -> Unit) {
                 NetzLinkZeilen(nk, profil)
                 QuellenAnhang(netzBlattQuellen(nk, profil))
             }
-            // Wikipedia verlangt Titel, Lizenz mit Link und den Hinweis auf die Kuerzung, wo ein Auszug steht
+            // Wikipedia requires title, licence with link and the note on the abridgement wherever an extract is shown
             if (nk == null && wikiInfo != null) QuellenAnhang(orgInfoQuellen(wikiInfo, deutsch))
             else if (nk == null && auszug != null) QuellenAnhang(WikiQuellen.artikel(auszug?.artikel, f.name))
         }

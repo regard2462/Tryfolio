@@ -1,24 +1,24 @@
 # -*- coding: utf-8 -*-
-"""Arbeitsdatei mit US-Insidergeschaeften (Form 4) fuer Auswertungen, nicht fuer die Assets der App.
+"""Working file with US insider transactions (Form 4) for analyses, not for the app's assets.
 
-Quelle sind die Form-345-Datensaetze der SEC (Insider Transactions Data Sets, je Quartal ein Zip):
+The source is the SEC's Form 345 datasets (Insider Transactions Data Sets, one zip per quarter):
 https://www.sec.gov/data-research/sec-markets-data/insider-transactions-data-sets
-Die SEC liefert sie nur an Abrufe mit Kontaktangabe in der Kennung; die Zips koennen auch im Browser geladen werden.
+The SEC only serves them to requests with contact details in the user agent; the zips can also be downloaded in the browser.
 
-Uebernommen werden Form-4-Meldungen (keine Berichtigungen) mit Kaeufen (P) und Verkaeufen (S) an der Boerse ohne
-Derivate, je Meldung und Richtung zusammengefasst: Stueck, Durchschnittspreis, Wert, Bestand danach. Dazu die Rolle der
-meldenden Person (S Spitze: CEO, CFO, President, Chair; F andere Officers; A Directors; N 10 %-Aktionaere und andere)
-und die Angabe, ob ein Verkauf aus einem Plan nach Rule 10b5-1 stammt.
+Form 4 reports (no amendments) with purchases (P) and sales (S) on the exchange without
+derivatives are taken over, aggregated per report and direction: shares, average price, value, holding afterwards. Plus the role of the
+reporting person (S top: CEO, CFO, President, Chair; F other officers; A directors; N 10 % shareholders and others)
+and whether a sale comes from a plan under Rule 10b5-1.
 
-Aufruf: python holen.py <ziel.json> <zip> [<zip> ...]
+Invocation: python holen.py <ziel.json> <zip> [<zip> ...]
 
-Nachtrag: Der Datensatz eines Quartals erscheint erst Wochen nach dessen Ende. Mit --nachtrag werden die Tage danach aus den
-taeglichen EDGAR-Indexdateien (daily-index/<Jahr>/QTR<n>/form.<JJJJMMTT>.idx) ergaenzt: je Form-4-Meldung ein Abruf der
-Einreichung (.txt mit dem XML), umgesetzt in dieselbe Struktur wie die Datensatzzeilen. Schluessel Meldung und Richtung,
-so dass spaeter kommende Datensaetze dieselben Geschaefte nicht doppelt liefern.
-  python holen.py <ziel.json> [--basis <alte Arbeitsdatei>] --nachtrag <Zwischenspeicher-Ordner> [--von JJJJ-MM-TT] [--bis JJJJ-MM-TT] [<zip> ...]
---von: erster Einreichungstag des Nachtrags (sonst der letzte Tag der Basis). Abrufe je Sekunde: Umgebungsvariable SEC_MAX_JE_SEKUNDE (Vorgabe 2).
-Ohne Zips dient --basis (bisheriger Stand) als Grundlage.
+Supplement: the dataset of a quarter only appears weeks after its end. With --nachtrag the days after that are supplemented from the
+daily EDGAR index files (daily-index/<Jahr>/QTR<n>/form.<JJJJMMTT>.idx): per Form 4 report one fetch of the
+filing (.txt with the XML), converted into the same structure as the dataset rows. Key report and direction,
+so that datasets arriving later do not deliver the same transactions twice.
+  python holen.py <ziel.json> [--basis <old working file>] --nachtrag <cache folder> [--von JJJJ-MM-TT] [--bis JJJJ-MM-TT] [<zip> ...]
+--von: first filing day of the supplement (otherwise the last day of the basis). Fetches per second: environment variable SEC_MAX_JE_SEKUNDE (default 2).
+Without zips, --basis (previous state) serves as the foundation.
 """
 import csv
 import datetime as dt
@@ -70,8 +70,8 @@ GROSS_BLEIBT = {"LLC", "LP", "L.P.", "PLC", "NV", "N.V.", "SA", "S.A.", "AG", "S
 
 
 def schoen(name):
-    """Namen ganz in Grossbuchstaben wie „REPUBLIC SERVICES, INC.“ als „Republic Services, Inc.“; Zusaetze wie
-    /NEW/ oder /DE/ fallen weg. Gemischt geschriebene Namen bleiben."""
+    """Names entirely in capitals such as „REPUBLIC SERVICES, INC.“ as „Republic Services, Inc.“; suffixes such as
+    /NEW/ or /DE/ are dropped. Names in mixed case remain."""
     import re
     n = re.sub(r"\s*/[A-Z]{2,4}/\s*$", "", name.strip())
     if not n or n != n.upper() or not any(c.isalpha() for c in n):
@@ -132,7 +132,7 @@ def lesen(pfad, aus):
             g = aus[schluessel] = {"a": a, "k": m["k"], "e": m["e"], "c": m["c"], "p": name, "r": r0, "t": titel,
                                    "kauf": code == "P", "d": "", "f": m["f"], "n": 0.0, "nd": 0.0, "wert": 0.0, "nach": None,
                                    "plan": m["plan"] and code == "S"}
-        # D direkt, I indirekt; Bestand danach und Stueck fuer den Anteil nur aus direkten Zeilen
+        # D direct, I indirect; holding afterwards and shares for the fraction only from direct rows
         direkt = r.get("DIRECT_INDIRECT_OWNERSHIP", "D").strip().upper() != "I"
         g["n"] += n
         if direkt:
@@ -142,8 +142,8 @@ def lesen(pfad, aus):
         nach = zahl(r["SHRS_OWND_FOLWNG_TRANS"])
         if nach is not None and direkt:
             g["nach"] = nach
-    # Ausuebungen von Optionen (Code M) mit Ausuebungspreis: gilt als belegter Einstandspreis, wenn der Verkauf am selben Tag
-    # in derselben Meldung steht (Feld ap, gewichtet nach Stueck). Ohne Preis (Zuteilungen) kein Eintrag.
+    # Exercises of options (code M) with exercise price: counts as a documented cost price if the sale is on the same day
+    # in the same report (field ap, weighted by shares). Without a price (grants) no entry.
     ausuebung = {}
     if "DERIV_TRANS.tsv" in z.namelist():
         for r in tabelle(z, "DERIV_TRANS.tsv"):
@@ -166,16 +166,16 @@ def lesen(pfad, aus):
 
 
 
-# ---------------------------------------------------------------- Nachtrag aus den taeglichen Indexdateien
+# ---------------------------------------------------------------- Supplement from the daily index files
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 research contact@example.org"
 EDGAR = "https://www.sec.gov/Archives/"
-MAX_JE_SEKUNDE = float(os.environ.get("SEC_MAX_JE_SEKUNDE", "2"))  # Obergrenze der SEC: 10 je Sekunde, hier 2, hoechstens 5
+MAX_JE_SEKUNDE = float(os.environ.get("SEC_MAX_JE_SEKUNDE", "2"))  # SEC upper limit: 10 per second, here 2, at most 5
 XML_BLOCK = re.compile(r"<XML>\s*(.*?)\s*</XML>", re.S)
 
 
 def _wert(el, pfad):
-    """Text eines Elements, auch wenn er in einem <value>-Kind steht (Form 4 schreibt viele Felder so)."""
+    """Text of an element, even if it is in a <value> child (Form 4 writes many fields this way)."""
     if el is None:
         return ""
     k = el.find(pfad)
@@ -191,8 +191,8 @@ def _ja(s):
 
 
 def form4_geschaefte(xml, accession, eingang, aus):
-    """Setzt die XML-Datei einer Form-4-Meldung (ownershipDocument) in dieselben Zeilen um wie lesen() die Datensaetze:
-    je Meldung und Richtung (P Kauf, S Verkauf, ohne Derivate) eine Zeile in aus[(accession, kauf)] mit Rohsummen n, nd, wert."""
+    """Converts the XML file of a Form 4 report (ownershipDocument) into the same rows as lesen() does the datasets:
+    per report and direction (P purchase, S sale, without derivatives) one row in aus[(accession, kauf)] with raw sums n, nd, wert."""
     try:
         wurzel = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
     except ET.ParseError:
@@ -242,7 +242,7 @@ def form4_geschaefte(xml, accession, eingang, aus):
         nach = zahl(_wert(t.find("postTransactionAmounts"), "sharesOwnedFollowingTransaction"))
         if nach is not None and direkt:
             g["nach"] = nach
-    # Ausuebungen (Code M) mit Preis, gilt fuer den Verkauf am selben Tag
+    # Exercises (code M) with price, applies to the sale on the same day
     ausuebung = {}
     for t in wurzel.findall("derivativeTable/derivativeTransaction"):
         if _wert(t.find("transactionCoding"), "transactionCode") != "M":
@@ -261,7 +261,7 @@ def form4_geschaefte(xml, accession, eingang, aus):
 
 
 class Abrufer:
-    """Abrufe bei der SEC: hoechstens MAX_JE_SEKUNDE je Sekunde, ueber alle Threads gemeinsam. 403 und 429 brechen ab."""
+    """Fetches from the SEC: at most MAX_JE_SEKUNDE per second, shared across all threads. 403 and 429 abort."""
 
     def __init__(self):
         import threading
@@ -270,7 +270,7 @@ class Abrufer:
         self.anfragen = 0
 
     def holen(self, url, fehlt_403=False):
-        """fehlt_403: Fuer Tage ohne Indexdatei (Feiertage) antwortet die SEC mit 403 statt 404; dann gilt die Datei als nicht vorhanden."""
+        """fehlt_403: for days without an index file (holidays) the SEC responds with 403 instead of 404; then the file counts as not present."""
         import gzip
         import time
         import urllib.error
@@ -305,8 +305,8 @@ class Abrufer:
 
 
 def indexzeilen(text):
-    """Form-4-Einreichungen (Typ genau '4') aus form.idx: {Accession: Dateipfad}. Die Spalten sind fest breit, der Pfad
-    steht am Zeilenende und enthaelt die Accession."""
+    """Form 4 filings (type exactly '4') from form.idx: {accession: file path}. The columns have fixed width, the path
+    is at the end of the line and contains the accession."""
     aus = {}
     for z in text.splitlines():
         if not z.startswith("4 ") and not z.startswith("4\t"):
@@ -318,7 +318,7 @@ def indexzeilen(text):
 
 
 def xml_aus_einreichung(daten):
-    """Das XML-Dokument aus der vollstaendigen Einreichung (.txt); leer, wenn keines vorhanden ist."""
+    """The XML document from the complete filing (.txt); empty if there is none."""
     m = XML_BLOCK.search(daten.decode("utf-8", errors="replace"))
     if not m:
         return ""
@@ -341,7 +341,7 @@ def _nter(jahr, monat, wochentag, n):
 
 
 def feiertag(tag):
-    """Bundesfeiertag, an dem die SEC keine Meldungen annimmt (auf Wochenenden fallende Tage rutschen auf Freitag oder Montag)."""
+    """Federal holiday on which the SEC accepts no filings (days falling on weekends move to Friday or Monday)."""
     j = tag.year
     letzter_mai = dt.date(j, 5, 31) - dt.timedelta(days=(dt.date(j, 5, 31).weekday()) % 7)
     festen = [dt.date(j, 1, 1), dt.date(j, 6, 19), dt.date(j, 7, 4), dt.date(j, 11, 11), dt.date(j, 12, 25), dt.date(j + 1, 1, 1)]
@@ -356,7 +356,7 @@ def feiertag(tag):
 
 
 def nachtrag(aus, von, bis, ordner):
-    """Ergaenzt aus um alle Form-4-Meldungen der Einreichungstage von..bis. Zwischenspeicher: ordner/idx und ordner/xml."""
+    """Supplements aus with all Form 4 reports of the filing days von..bis. Cache: ordner/idx and ordner/xml."""
     from concurrent.futures import ThreadPoolExecutor
     idx_dir = os.path.join(ordner, "idx")
     xml_dir = os.path.join(ordner, "xml")
@@ -371,7 +371,7 @@ def nachtrag(aus, von, bis, ordner):
             url = "%sedgar/daily-index/%d/QTR%d/%s" % (EDGAR, tag.year, (tag.month - 1) // 3 + 1, name)
             daten = abruf.holen(url, fehlt_403=feiertag(tag))
             with open(pfad, "wb") as f:
-                f.write(daten or b"")  # leer: Tag ohne Index (Feiertag)
+                f.write(daten or b"")  # empty: day without index (holiday)
         with open(pfad, "rb") as f:
             text = f.read().decode("utf-8", errors="replace")
         for acc, rel in indexzeilen(text).items():
@@ -406,7 +406,7 @@ def fertigstellen(aus, ab):
     for g in aus.values():
         if g["wert"] <= 0 or not g["d"] or g["d"] < ab:
             continue
-        if "preis" not in g:  # Eintraege aus --basis behalten ihren Preis (aus dem ungerundeten Wert gerechnet)
+        if "preis" not in g:  # Entries from --basis keep their price (computed from the unrounded value)
             g["preis"] = round(g["wert"] / g["n"], 4)
         g["wert"] = round(g["wert"], 2)
         g["n"] = round(g["n"], 4)
@@ -428,7 +428,7 @@ def fertigstellen(aus, ab):
 
 
 def aus_basis(pfad, aus):
-    """Bisherigen Stand (fertige Arbeitsdatei) als Grundlage laden, in der Rohform von lesen()."""
+    """Load the previous state (finished working file) as the foundation, in the raw form of lesen()."""
     with open(pfad, encoding="utf-8") as f:
         for g in json.load(f)["geschaefte"]:
             z = dict(g)
@@ -459,7 +459,7 @@ def main():
         aus_basis(opt["--basis"], aus)
     for pfad in args:
         lesen(pfad, aus)
-    # Nur Geschaefte ab dem ersten Quartal der Datensaetze (manche Meldungen tragen ein Datum aus frueheren Jahren)
+    # Only transactions from the first quarter of the datasets on (some reports carry a date from earlier years)
     ab = min((g["f"] for g in aus.values() if g["f"]), default="")[:8] + "01"
     stand_tag = ""
     if "--nachtrag" in opt:

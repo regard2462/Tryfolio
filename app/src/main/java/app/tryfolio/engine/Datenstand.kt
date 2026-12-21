@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
-// [0.81] Datenstand: welche gepflegten Daten wie alt sind und woher sie kommen, dazu der Takt, in dem die App das signierte
-// Datenbuendel abfragt, und die Auswahl der Werte, deren Insider-Meldungen im Hintergrund nachgeholt werden. Reine Rechnung ohne Netz.
+// [0.81] Data status: which curated data are how old and where they come from, plus the cycle in which the app queries the signed
+// data bundle, and the selection of the securities whose insider filings are fetched in the background. Pure computation without network.
 object Datenstand {
 
     enum class Gruppe(val schluessel: String) {
@@ -9,7 +9,7 @@ object Datenstand {
         INDIKATOREN("indikatoren"), WISSEN("wissen"), WELT("welt"), FIRMEN("firmen"), WEITERE("weitere"),
     }
 
-    // mitgeliefert: Stand der App; aktualisiert: neuere Datei aus dem signierten Buendel; selbst: die App hat es bei der Quelle geholt
+    // mitgeliefert: state of the app; aktualisiert: newer file from the signed bundle; selbst: the app fetched it from the source
     enum class Herkunft { MITGELIEFERT, AKTUALISIERT, SELBST }
 
     private val FEST = mapOf(
@@ -29,7 +29,7 @@ object Datenstand {
         "behoerden/entlassungen.json" to Gruppe.FIRMEN, "behoerden/lobbying.json" to Gruppe.FIRMEN,
     )
 
-    // Gruppe einer gepflegten Datei nach ihrem Namen.
+    // Group of a curated file by its name.
     fun gruppe(name: String): Gruppe = FEST[name] ?: when {
         name.startsWith("indikatoren/") -> Gruppe.INDIKATOREN
         name.startsWith("welt/") -> Gruppe.WELT
@@ -38,15 +38,15 @@ object Datenstand {
         else -> Gruppe.WEITERE
     }
 
-    // stand: Tag der Lieferung (JJJJ-MM-TT), leer wenn unbekannt; vomBuendel: die Datei kam aus dem signierten Buendel
+    // stand: day of delivery (YYYY-MM-DD), empty if unknown; vomBuendel: the file came from the signed bundle
     data class Datei(val name: String, val stand: String, val vomBuendel: Boolean)
 
-    // stand: Tag; geprueft: Zeitpunkt der letzten Pruefung (ms, 0 = nie)
+    // stand: day; geprueft: time of the last check (ms, 0 = never)
     data class Zeile(val gruppe: Gruppe, val stand: String, val herkunft: Herkunft, val dateien: Int)
 
-    // Eine Zeile je Gruppe mit Dateien oder Selbstabruf. Stand: der juengste der Gruppe. selbst: Stand, den die App selbst bei der Quelle
-    // geholt hat (je Gruppe); er zaehlt nur, wenn er juenger ist als der aus dem Buendel (es gilt der juengere Stand).
-    // zusatz: Stand weiterer Daten, die nicht im Buendel stehen.
+    // One row per group with files or self-fetch. Stand: the latest of the group. selbst: date the app itself fetched from the source
+    // (per group); it only counts if it is more recent than the one from the bundle (the more recent date applies).
+    // zusatz: date of further data not contained in the bundle.
     fun zeilen(dateien: List<Datei>, selbst: Map<Gruppe, String> = emptyMap(), zusatz: Map<Gruppe, String> = emptyMap()): List<Zeile> =
         Gruppe.values().mapNotNull { g ->
             val ds = dateien.filter { gruppe(it.name) == g }
@@ -61,18 +61,18 @@ object Datenstand {
             }
         }
 
-    // ------------------------------------------------------------ Takt der Hintergrundlaeufe
+    // ------------------------------------------------------------ Cycle of the background runs
 
     const val STUNDE_MS = 3_600_000L
     const val TAG_MS = 24 * STUNDE_MS
 
-    // Erster Hintergrundlauf nach dem Start erst nach dieser Zeit, damit Kurs und Chart der ersten Seite Vorrang haben.
+    // First background run only this long after start, so that price and chart of the first page take priority.
     const val START_VERZOEGERUNG_MS = 20_000L
 
-    // ------------------------------------------------------------ Insider im Hintergrund
+    // ------------------------------------------------------------ Insiders in the background
 
-    // Werte (gefolgt oder gehalten), deren Insider-Meldungen im Hintergrund nachgeholt werden: nur die, die heute noch nicht
-    // gelesen wurden (stand je Kuerzel, JJJJ-MM-TT), jedes Kuerzel einmal, hoechstens hoechstens.
+    // Securities (followed or held) whose insider filings are fetched in the background: only those not yet
+    // read today (stand per ticker, YYYY-MM-DD), each ticker once, at most hoechstens.
     fun insiderWerte(kandidaten: List<String>, standJe: Map<String, String>, heute: String, hoechstens: Int = 8): List<String> =
         kandidaten.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().filter { standJe[it] != heute }.take(hoechstens)
 }

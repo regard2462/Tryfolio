@@ -28,10 +28,10 @@ class TagesrueckblickTest {
         assertNull(Tagesrueckblick.faellig(um(montag, 21, 0), leer, zone))
         assertEquals(montag, Tagesrueckblick.faellig(um(montag + 1, 7, 0), leer, zone))
         assertNull(Tagesrueckblick.faellig(um(montag + 1, 9, 0), leer, zone))
-        // Samstagabend nichts, Samstagmorgen der Freitag
+        // Saturday evening nothing, Saturday morning the Friday
         assertNull(Tagesrueckblick.faellig(um(montag + 5, 23, 0), leer, zone))
         assertEquals(montag + 4, Tagesrueckblick.faellig(um(montag + 5, 7, 0), leer, zone))
-        // Schon erstellt: nicht mehr faellig; von Hand vorlaeufig erstellt: am Abend doch
+        // Already created: no longer due; created provisionally by hand: in the evening after all
         val fertig = Archiv(listOf(Rueckblick(montag, 0L)))
         assertNull(Tagesrueckblick.faellig(um(montag, 22, 30), fertig, zone))
         val vorlaeufig = Archiv(listOf(Rueckblick(montag, 0L, vorlaeufig = true)))
@@ -58,7 +58,7 @@ class TagesrueckblickTest {
         assertEquals(-50.0 / 1050.0 * 100, n.prozent, 1e-9)
         assertEquals(nvidia.titel, n.grund?.titel)
         assertNull(n.markt)
-        // SAP ohne Nachricht, aber in dieselbe Richtung wie der DAX
+        // SAP without news, but in the same direction as the DAX
         val s = r.bewegungen[1]
         assertNull(s.grund)
         assertEquals("DAX", s.markt)
@@ -66,7 +66,7 @@ class TagesrueckblickTest {
         assertEquals(1805.0, r.depotWert, 1e-9)
         assertEquals(-44.7, r.depotAenderung, 1e-9)
         assertEquals(-44.7 / (1805.0 + 44.7) * 100, r.depotProzent!!, 1e-9)
-        // Die Schlagzeile von vor zwei Tagen zaehlt nicht, die heutige schon
+        // The headline from two days ago does not count, today's does
         assertEquals(listOf(nvidia.titel), r.nachrichten.map { it.titel })
         assertFalse(r.vorlaeufig)
     }
@@ -126,19 +126,19 @@ class TagesrueckblickTest {
                 sp("XOM", "Exxon Mobil", 2.5), sp("META", "Meta Platforms", 3.0)),
             merkliste = listOf(sp("NVDA", "Nvidia", 2.0), sp("AMD", "AMD", -3.0), sp("SAP.DE", "SAP", 0.4)),
         )
-        // Branchen staerkste zuerst
+        // Sectors strongest first
         assertEquals(listOf("SMH", "KBE", "XLU"), r.branchen.map { it.schluessel })
-        // Drei Gewinner, ein Verlierer (Coca-Cola bewegte sich zu wenig)
+        // Three winners, one loser (Coca-Cola moved too little)
         assertEquals(listOf("AAPL", "META", "XOM"), r.gewinner.map { it.symbol })
         assertEquals(apple.titel, r.gewinner.first().grund?.titel)
         assertNull(r.gewinner[1].grund)
         assertEquals(listOf("TSLA"), r.verlierer.map { it.symbol })
-        // Watchlist ohne Werte im Depot und ohne kleine Bewegungen
+        // Watchlist without securities in the portfolio and without small moves
         assertEquals(listOf("AMD"), r.merkliste.map { it.symbol })
-        // Massstab ist der MSCI World
+        // The benchmark is the MSCI World
         assertEquals("WORLD", Tagesrueckblick.leitmarkt(r.markt)?.schluessel)
         assertEquals("SP500", Tagesrueckblick.leitmarkt(listOf(Markt("DAX", 1.0), Markt("SP500", 0.5)))?.schluessel)
-        // Woche: Branchen ueber die Tage verkettet
+        // Week: sectors chained over the days
         val di = Rueckblick(montag + 1, 0L, branchen = listOf(Markt("SMH", -1.0), Markt("XLU", 1.0)))
         val w = Tagesrueckblick.woche(montag, listOf(r, di))
         assertEquals((1.02 * 0.99 - 1) * 100, w.branchen.single { it.schluessel == "SMH" }.aenderung, 1e-9)

@@ -11,8 +11,8 @@ import app.tryfolio.i18n.Nachrichten0812Texte
 import app.tryfolio.market.Prognose
 import app.tryfolio.prognoseFuerWert
 
-// Eine Zeile auf der Wertpapierseite unter den Ereignissen: Es gibt Prognosemaerkte zu diesem Wert. Ein Tipp oeffnet das
-// Prognoseblatt mit der Liste. Ohne Treffer oder ohne Antwort steht nichts da.
+// A row on the security page below the events: there are prediction markets on this security. A tap opens the
+// prediction sheet with the list. Without hits or without a response nothing is shown.
 @Composable
 internal fun PrognoseWertZeile(state: AppState, symbol: String, onOpenRoute: (String) -> Unit) {
     var liste by remember(symbol) { mutableStateOf<List<Prognose.Ereignis>?>(null) }

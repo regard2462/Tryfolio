@@ -9,7 +9,7 @@ import app.tryfolio.i18n.YahooStrom0812Texte
 import app.tryfolio.market.YahooStrom
 import kotlinx.coroutines.launch
 
-// Schalter für den Yahoo-Livestrom (ab Werk aus), steht in den Datenquellen unter den Quellen. Hinweis ganz lesbar in der Zeile.
+// Switch for the Yahoo live stream (off by default), located in the data sources below the sources. Note fully readable in the row.
 @Composable
 internal fun YahooStromSchalter(state: AppState) {
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()

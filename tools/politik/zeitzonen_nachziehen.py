@@ -1,6 +1,6 @@
-# Zieht in boersen.json die Zeitzonen aus dem Factbook neu, ohne die uebrigen Felder neu zu bauen (kein Netz noetig).
+# Updates the time zones in boersen.json from the Factbook without rebuilding the other fields (no network needed).
 #   python tools/politik/zeitzonen_nachziehen.py --roh ORDNER_FACTBOOK
-# Betrifft nur Eintraege mit Quelle "cia" fuer die Zeitzone. Beide Kopien (assets und daten) werden byte-gleich geschrieben.
+# Affects only entries with source "cia" for the time zone. Both copies (assets and daten) are written byte-identically.
 import argparse
 import json
 import os

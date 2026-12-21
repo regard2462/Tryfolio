@@ -36,20 +36,20 @@ import app.tryfolio.market.Bafin
 import app.tryfolio.market.Politik
 import kotlinx.coroutines.isActive
 
-// Eigengeschaefte von Vorstaenden und Aufsichtsraeten deutscher Emittenten und bedeutende Stimmrechtsanteile aus
-// den Datenbanken der BaFin (seit 5.5, siehe market/Bafin.kt).
+// Directors' dealings of management and supervisory board members of German issuers and major voting rights holdings from
+// the BaFin databases (since 5.5, see market/Bafin.kt).
 
-// Betrag einer Meldung oder Firma: Euro wie ueberall, andere Waehrungen mit ihrem Zeichen.
+// Amount of a filing or company: euros as everywhere, other currencies with their symbol.
 internal fun bafinBetrag(v: Double, w: String): String =
     if (w.isBlank() || w == "EUR") Fmt.compactEuro(v) else Fmt.mitSymbol(Fmt.compact(v), Derivatives.currencySymbol(w))
 
 private fun tag(iso: String): String = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
 
-// Reiter „Insider“ im Copytrading: Insidergeschaefte an US-Boersen (SEC). Die deutschen Meldungen stehen auf der
-// Seite der jeweiligen Aktie.
+// „Insider“ tab in copytrading: insider transactions on US exchanges (SEC). The German filings are on the
+// page of the respective stock.
 @Composable
 internal fun VorstaendeListe(state: AppState, liste: LazyListState, oeffnen: (String) -> Unit) {
-    // 5.95: Director Dealings Grossbritanniens ueber Investegate
+    // 5.95: Director dealings of the United Kingdom via Investegate
     var igOffen by rememberBlattOffen("BafinSeiten:igOffen#1")
     VorstaendeUsa(state, liste, oeffnen) {
         Column {
@@ -60,14 +60,14 @@ internal fun VorstaendeListe(state: AppState, liste: LazyListState, oeffnen: (St
     if (igOffen) InvestegateListeBlatt(state, onDismiss = { igOffen = false })
 }
 
-// Eine Meldung als Tabellenzeile: Aufbau wie InsiderZeile, links Firma (oder bei mitFirma = false die Person), Person,
-// Rolle und Art, rechts Betrag und Datum, darunter der Originalbetrag.
+// A filing as a table row: layout like InsiderZeile, left the company (or with mitFirma = false the person), person,
+// role and type, right amount and date, below that the original amount.
 @Composable
 private fun MeldungZeile(state: AppState, g: Bafin.Geschaeft, mitFirma: Boolean, geld: InsiderGeld = rememberInsiderGeld(state), onClick: (() -> Unit)? = null) {
     val (betrag, orig) = g.vol?.let { geld.text(it, g.w.ifBlank { "EUR" }) } ?: ("–" to null)
     InsiderZeile(
         name = if (mitFirma) g.e else g.anzeigeName,
-        // Bei nahestehenden Personen steht die Rolle schon im Titel
+        // For closely associated persons the role is already in the title
         angaben = listOfNotNull(g.anzeigeName.takeIf { mitFirma && g.p.isNotBlank() },
             listOf(if (app.tryfolio.market.Nahestehend.ist(g.p)) "" else S.vdRolle(g.r), S.vdArt(g.art)).filter { it.isNotBlank() }.joinToString("  ")),
         kauf = g.kauf,
@@ -82,20 +82,20 @@ private fun MeldungZeile(state: AppState, g: Bafin.Geschaeft, mitFirma: Boolean,
     )
 }
 
-// Betrag mit dem gleichen gezeichneten Richtungsdreieck wie im Portfolio (ChangeValue); ohne Richtung nur der Text.
+// Amount with the same drawn direction triangle as in the portfolio (ChangeValue); without a direction just the text.
 @Composable
 internal fun RichtungsBetrag(kauf: Boolean, verkauf: Boolean, text: String, style: TextStyle = MaterialTheme.typography.titleSmall) {
     when {
         kauf -> ChangeValue(1.0, text, style = style, nullAusText = false)
         verkauf -> ChangeValue(-1.0, text, style = style, nullAusText = false)
-        // Betraege bleiben in einer Zeile
+        // Amounts stay on one line
         else -> Text(text, style = style, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
     }
 }
 
-// Zeile einer Insiderliste (0.68), ueberall gleich aufgebaut: links der Name und direkt darunter die Angaben (Person,
-// Rolle und Art, Bestand), rechts der Betrag und darunter das Datum. Beide Spalten stehen oben, Werte bleiben einzeilig.
-// zusatz: Originalbetrag, wenn umgerechnet wurde; vorne: Logo der Firma.
+// Row of an insider list (0.68), same layout everywhere: left the name and directly below it the details (person,
+// role and type, holding), right the amount and below it the date. Both columns are top-aligned, values stay on one line.
+// zusatz: original amount if converted; in front: company logo.
 @Composable
 internal fun InsiderZeile(
     name: String,
@@ -107,7 +107,7 @@ internal fun InsiderZeile(
     zusatz: String? = null,
     vorne: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
-    // Zeilen mit Zahlen unter der Zeile ueber die ganze Breite (0.77), damit kein Wert umbricht
+    // Rows with numbers below the row across the full width (0.77) so that no value wraps
     unten: List<String> = emptyList(),
 ) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -119,7 +119,7 @@ internal fun InsiderZeile(
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
-                // SEC-Meldungen schreiben Namen in Grossbuchstaben: einheitlich gross und klein (Runde 8b, 985)
+                // SEC filings write names in capital letters: consistently mixed case (round 8b, 985)
                 NamenText(app.tryfolio.engine.Runde8bLogik.personName(name), style = MaterialTheme.typography.titleSmall)
                 angaben.filter { it.isNotBlank() }.forEach { PunktText(it, style = klein, color = grau) }
             }
@@ -147,8 +147,8 @@ internal fun trendFarbe(wert: Int): androidx.compose.ui.graphics.Color {
     }
 }
 
-// Insider-Trend auf einen Blick: Balken von verkaufend bis kaufend, Personen je Rolle, Cluster-Kauf, Erklaerung.
-// titel nennt den Zeitraum der Rechnung; onCluster fuehrt vom Hinweis auf den Cluster-Kauf zu „Wirkt das?“.
+// Insider trend at a glance: bar from selling to buying, persons per role, cluster buy, explanation.
+// titel names the period of the calculation; onCluster leads from the cluster buy note to „Wirkt das?“.
 @Composable
 internal fun InsiderTrendBlock(t: app.tryfolio.engine.InsiderTrend.Ergebnis, titel: String = S.itTitel, onCluster: (() -> Unit)? = null, mitText: Boolean = true) {
     val signal = LocalSignal.current
@@ -157,7 +157,7 @@ internal fun InsiderTrendBlock(t: app.tryfolio.engine.InsiderTrend.Ergebnis, tit
             Text(titel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text(S.itStufe(t.stufe.ordinal), style = MaterialTheme.typography.titleSmall, color = trendFarbe(t.wert), maxLines = 1, softWrap = false)
         }
-        // Anteil der gewichteten Kaeufer links gruen, Verkaeufer rechts rot
+        // Share of the weighted buyers green on the left, sellers red on the right
         val plus = ((t.wert + 100) / 200f).coerceIn(0f, 1f)
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp))) {
             if (plus > 0f) Box(Modifier.weight(plus).fillMaxHeight().background(signal.up))
@@ -176,7 +176,7 @@ internal fun InsiderTrendBlock(t: app.tryfolio.engine.InsiderTrend.Ergebnis, tit
                 }
             }
         }
-        // Vorn ein Satz in einfachen Worten; wer wie gehandelt hat und wie gerechnet wird, steht hinter „mehr“
+        // First a sentence in simple words; who traded how and how it is calculated is behind „mehr“
         val rollen = t.nachRolle.entries.joinToString(" ") { (rolle, kv) -> S.itRolleZeile(S.itRolle(rolle.ordinal), kv.first, kv.second) + "." }
         if (mitText) AufklappText(
             listOf(S.itSatz(t.stufe.ordinal), rollen, S.itHinweis).filter { it.isNotBlank() }.joinToString("\n\n"),
@@ -185,19 +185,19 @@ internal fun InsiderTrendBlock(t: app.tryfolio.engine.InsiderTrend.Ergebnis, tit
     }
 }
 
-// Trend der getippten Zeile (90 Tage) zuerst, darunter die laengere Sicht (12 Monate), wenn sie etwas anderes sagt.
+// Trend of the tapped row (90 days) first, below it the longer view (12 months) if it says something different.
 @Composable
 internal fun InsiderTrends(kurz: app.tryfolio.engine.InsiderTrend.Ergebnis?, lang: app.tryfolio.engine.InsiderTrend.Ergebnis?, onCluster: (() -> Unit)?) {
     kurz?.let { InsiderTrendBlock(it, S.itTitelTage(app.tryfolio.engine.Signale.INSIDER_TAGE), onCluster) }
-    // Die zwoelf Monate stehen nur da, wenn sie etwas anderes sagen als die 90 Tage; den Erklaertext gibt es einmal (2542d)
+    // The twelve months are only shown if they say something different from the 90 days; the explanatory text appears once (2542d)
     lang?.takeIf { it != kurz && (kurz == null || it.stufe != kurz.stufe || kotlin.math.abs(it.wert - kurz.wert) >= 15) }?.let { InsiderTrendBlock(it, onCluster = onCluster, mitText = kurz == null) }
 }
 
-/// Auf der Seite einer Aktie: Eigengeschaefte der Fuehrung (zwoelf Monate) und Grossaktionaere, nur mit Daten. Die Karte
-// laedt und rechnet; die Zeilen kommen als Eintraege der Seite (insiderAbschnitte, grossaktionaerAbschnitte).
+/// On a stock's page: management's dealings (twelve months) and major shareholders, only with data. The card
+// loads and calculates; the rows come as page entries (insiderAbschnitte, grossaktionaerAbschnitte).
 @Composable
-// zeile: Die Karte steht im Blatt hinter einer 90-Tage-Zeile und zeigt deren Trend zuerst. mitGross: mit den
-// Grossaktionaeren (auf der Seite stehen sie unter „Grosse Halter“, in den Blaettern entfallen sie).
+// zeile: the card is in the sheet behind a 90-day row and shows its trend first. mitGross: with the
+// major shareholders (on the page they are under „Grosse Halter“, in the sheets they are omitted).
 internal fun BafinKarte(
     state: AppState, symbol: String, isin: String, name: String, merker: SeitenMerker? = null,
     zeile: Boolean = false, mitGross: Boolean = true, onCluster: (() -> Unit)? = null,
@@ -205,7 +205,7 @@ internal fun BafinKarte(
     val daten by state.bafin.collectAsStateWithLifecycle()
     var fertig by gemerkt<Boolean>(merker, "bafin/$symbol/fertig") { false }
     LaunchedEffect(Unit) {
-        // Einmal je Seite: beim Zurueckscrollen steht der Stand schon da
+        // Once per page: when scrolling back the state is already there
         if (fertig) return@LaunchedEffect
         runCatching { state.bafinLaden(netz = false) }
         if (isin.isNotBlank() && !isin.startsWith("US")) runCatching { state.bafinLaden(isin = isin) }
@@ -218,7 +218,7 @@ internal fun BafinKarte(
     }
     if (modelle.first != null || modelle.second != null) QuellenMelden(NennQuellen.BAFIN)
     ModellAusgabe(merker, "bafin-eigen", modelle.first)
-    // Kaeufer, die laut Meldungen noch halten und unter ihrem Einstieg stehen (0.78); nur Aktien in der Handelswaehrung
+    // Buyers who according to filings still hold and are below their entry (0.78); only stocks in the trading currency
     val kurse by state.quotes.collectAsStateWithLifecycle()
     val waehrung = kurse[symbol]?.nativeCurrency.orEmpty()
     val handel = remember(d, isin, symbol, waehrung) {
@@ -237,18 +237,18 @@ private fun bafinModelle(
     val anteile = Bafin.anteileAn(name, d.stimmrechte)
     var meldungen: ListenModell? = null
     if (eigen.isNotEmpty()) {
-        // Ein Jahr Zeitraum (seit 5.93); ist darin keine Meldung, bleiben die letzten Meldungen stehen
+        // One-year period (since 5.93); if it contains no filing, the latest filings remain
         val ab = InsiderBetraege.abTag(java.time.LocalDate.now())
         val imJahr = eigen.filter { it.d >= ab }
         val liste = imJahr.ifEmpty { eigen }
         val trend = Bafin.trend(liste, ab)
-        // Im Blatt hinter einer 90-Tage-Zeile zuerst deren Trend (gleiches Fenster, gleiche Zaehlung)
+        // In the sheet behind a 90-day row its trend first (same window, same counting)
         val kurz = if (zeile) Bafin.trend(eigen, app.tryfolio.engine.Signale.insiderAb(null, app.tryfolio.engine.Uhr.heute())) else null
         val kaeufe = liste.filter { it.kauf }
         val verkaeufe = liste.filter { it.verkauf }
         val w = liste.firstOrNull { it.w.isNotBlank() }?.w.orEmpty()
         fun betraege(l: List<Bafin.Geschaeft>) = l.mapNotNull { g -> g.vol?.let { geld.umrechnen(it, g.w.ifBlank { "EUR" }) } }
-        // Summen in der Anzeigewaehrung; ohne noetigen Kurs in der Waehrung der Meldungen
+        // Totals in the display currency; without the required rate in the currency of the filings
         fun summe(l: List<Bafin.Geschaeft>): String {
             val b = betraege(l)
             val s = InsiderBetraege.summe(b, geld.ziel)
@@ -257,11 +257,11 @@ private fun bafinModelle(
             val andere = b.count { it.second != w && it.second.isNotBlank() }
             return bafinBetrag(l.filter { it.w == w || it.w.isBlank() }.sumOf { it.vol ?: 0.0 }, w) + if (andere > 0) " " + S.vdOhneKurs(andere) else ""
         }
-        // Ohne Meldung im Jahr stehen aeltere da: dann ohne Zeitraum
+        // Without a filing within the year older ones are shown: then without a period
         val zusammen = if (imJahr.isEmpty()) S.vdZusammenfassungAelter(kaeufe.size, summe(kaeufe), verkaeufe.size, summe(verkaeufe))
             else S.vdZusammenfassung(kaeufe.size, summe(kaeufe), verkaeufe.size, summe(verkaeufe))
-        // Kaeufe, Verkaeufe und Geschaefte mit Betrag; Meldungen ohne Betrag und ohne Kauf oder Verkauf (Aktienprogramme, Zuteilungen
-        // mit 0) stehen nur da, wenn es sonst nichts gibt
+        // Purchases, sales and transactions with an amount; filings without an amount and without a purchase or sale (stock programs, grants
+        // at 0) are only shown if there is nothing else
         val gezeigt = liste.filter { it.kauf || it.verkauf || (it.vol ?: 0.0) > 0.0 }.ifEmpty { liste }
         val zeilen = gezeigt.mapIndexed { i, g -> ZeilenDaten("$i") { MitTrenner(i > 0) { MeldungZeile(state, g, mitFirma = false, geld = geld) } } }
         meldungen = ListenModell(

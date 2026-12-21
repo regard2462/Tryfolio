@@ -25,18 +25,18 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-// Abgleich des Depots mit dem Flex-Bericht von Interactive Brokers (0.78): Bericht holen, Papiere zuordnen, Vorschlag
-// rechnen und zeigen. Gebucht wird erst nach der Bestaetigung (uebernehmen). Token und Abfragenummer kommen aus den
-// Einstellungen (Tresor), gehen nur an den Rechner des Brokers und stehen in keiner Meldung.
+// Reconciliation of the portfolio with the Flex report of Interactive Brokers (0.78): fetch the report, assign securities, compute
+// a proposal and show it. Booked only after confirmation (uebernehmen). Token and query number come from the
+// settings (vault), go only to the broker's host and appear in no message.
 class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
 
     sealed interface Stand {
         data object Ruht : Stand
         data object Laedt : Stand
-        // Token oder Abfragenummer fehlen.
+        // Token or query number missing.
         data object OhneZugang : Stand
         data class Meldung(val text: String) : Stand
-        // hinweis: Zeile ueber der Vorschau, etwa nach einer Aenderung des Depots.
+        // hinweis: line above the preview, for instance after a change to the portfolio.
         data class Vorschau(val plan: FlexAbgleich.Plan, val hinweis: String = "") : Stand
     }
 
@@ -53,10 +53,10 @@ class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
     }
 
     private var job: Job? = null
-    // Bericht und Zuordnung der gezeigten Vorschau, um sie vor dem Buchen auf dem aktuellen Depot neu zu rechnen
+    // Report and assignment of the shown preview, to recompute it on the current portfolio before booking
     private var gelesen: Pair<FlexBericht.Bericht, Map<String, String>>? = null
 
-    // still: Abgleich beim Start; zeigt nur etwas, wenn der Bericht vom Depot abweicht.
+    // still: reconciliation at startup; shows something only if the report differs from the portfolio.
     fun starten(still: Boolean = false) {
         if (job?.isActive == true) return
         job = scope.launch {
@@ -65,7 +65,7 @@ class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
             if (!still) _stand.value = Stand.Laedt
             val ergebnis = runCatching { lesen(s.flexToken, s.flexAbfrage) }.getOrNull()
             ensureActive()
-            // Abgebrochen (schliessen) oder beim Start ohne Ergebnis: nichts zeigen
+            // Cancelled (closed) or at startup without a result: show nothing
             if (still && ergebnis !is Stand.Vorschau) return@launch
             if (still && (ergebnis as Stand.Vorschau).plan.let { it.leer && it.offen.isEmpty() }) return@launch
             _stand.value = ergebnis ?: Stand.Meldung(S.flex("f.unlesbar"))
@@ -85,8 +85,8 @@ class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
         return Stand.Vorschau(withContext(Dispatchers.Default) { FlexAbgleich.plan(bericht, kuerzel, state.account.value, System.currentTimeMillis()) })
     }
 
-    // Kuerzel der App je Papier: ISIN ueber den Katalog, sonst ueber die Suche; Krypto als Paar gegen Euro. Ohne ISIN
-    // wird nichts zugeordnet, weil dasselbe Boersenkuerzel an anderen Plaetzen ein anderes Papier meint.
+    // Symbol of the app per security: ISIN via the catalog, otherwise via search; crypto as pair against euro. Without ISIN
+    // nothing is assigned, because the same exchange symbol means a different security on other venues.
     private suspend fun zuordnen(gesucht: List<FlexAbgleich.Gesucht>): Map<String, String> {
         val katalog = Symbols.all.filter { it.isin.isNotBlank() }.associate { it.isin to it.symbol }
         val gleichzeitig = Semaphore(6)
@@ -106,8 +106,8 @@ class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
         }
     }
 
-    // Vorschlag buchen. Hat sich das Depot seit der Vorschau so geaendert, dass der Vorschlag anders ausfaellt, erscheint
-    // die neue Vorschau statt einer Buchung.
+    // Book the proposal. If the portfolio has changed since the preview such that the proposal turns out differently,
+    // the new preview appears instead of a booking.
     fun uebernehmen() {
         val v = _stand.value as? Stand.Vorschau ?: return
         val (bericht, kuerzel) = gelesen ?: return
@@ -128,7 +128,7 @@ class FlexLauf(private val state: AppState, private val scope: CoroutineScope) {
         _stand.value = Stand.Ruht
     }
 
-    // Beim Start, wenn eingeschaltet: hoechstens alle sechs Stunden und nie bei gesperrter App.
+    // At startup, if switched on: at most every six hours and never while the app is locked.
     suspend fun beimStart() {
         if (!Plattform.kursabruf || state.store.gesperrt.value) return
         val s = state.settings.flow.first()

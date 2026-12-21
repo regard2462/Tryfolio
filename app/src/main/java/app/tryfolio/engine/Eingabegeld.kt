@@ -1,20 +1,20 @@
 package app.tryfolio.engine
 
-// Eingaben und Anzeige in der gewaehlten Anzeigewaehrung. Die App fuehrt ihr Geld intern in Euro; was jemand in den
-// Eingabefeldern tippt (Betrag, Limit, Stopp, Sparrate), steht in der Anzeigewaehrung und wird hier in Euro
-// zurueckgerechnet. jeEuro sind die Einheiten der Anzeigewaehrung je Euro (1 bei Euro, 0 oder unbrauchbar = ohne Kurs).
+// Inputs and display in the chosen display currency. The app keeps its money internally in euros; what someone types into the
+// input fields (amount, limit, stop, savings rate) is in the display currency and is converted back to euros
+// here. jeEuro is the units of the display currency per euro (1 for euro, 0 or unusable = without rate).
 object Eingabegeld {
 
     private fun gueltig(jeEuro: Double) = jeEuro.isFinite() && jeEuro > 0.0
 
-    // Getippter Betrag in der Anzeigewaehrung, als Euro.
+    // Typed amount in the display currency, as euros.
     fun inEuro(eingabe: Double, jeEuro: Double): Double = if (gueltig(jeEuro)) eingabe / jeEuro else eingabe
 
-    // Euro-Betrag in der Anzeigewaehrung.
+    // Euro amount in the display currency.
     fun inAnzeige(euro: Double, jeEuro: Double): Double = if (gueltig(jeEuro)) euro * jeEuro else euro
 
-    // Betrag als Eingabetext mit Komma: ganze Zahl ohne Nachkommastellen, sonst zwei Stellen ohne Endnullen.
-    // abrunden: auf ganze Cent nach unten (Auszahlung des ganzen Guthabens darf es nicht uebersteigen).
+    // Amount as input text with comma: whole number without decimals, otherwise two places without trailing zeros.
+    // abrunden: down to whole cents (paying out the whole balance must not exceed it).
     fun alsText(v: Double, abrunden: Boolean = false): String {
         if (!v.isFinite() || v <= 0.0) return ""
         val cent = if (abrunden) Math.floor(v * 100.0 + 1e-6).toLong() else Math.round(v * 100.0)

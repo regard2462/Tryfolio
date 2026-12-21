@@ -12,11 +12,11 @@ class Fassung593TendenzTest {
         assertEquals(Richtung.NEUTRAL, Tendenz.erwartung("fed", listOf("No change" to 0.9), null).richtung)
         assertEquals(Richtung.BEARISH, Tendenz.erwartung("ezb", listOf("25 bps increase" to 0.6, "No change" to 0.4), null).richtung)
         assertEquals(Tendenz.AKTIEN_EU, Tendenz.erwartung("ezb", emptyList(), null).ziel)
-        // Ohne lesbaren Ausgang die Futures
+        // Without a readable outcome the futures
         assertEquals(Richtung.BULLISH, Tendenz.erwartung("fed", listOf("???" to 0.9), -2.0).richtung)
         assertEquals(Richtung.BULLISH, Tendenz.erwartung("fed_jahr", listOf("3 (75 bps)" to 0.4, "2 (50 bps)" to 0.3), null).richtung)
         assertEquals(Richtung.BEARISH, Tendenz.erwartung("fed_jahr", listOf("0 (0 bps)" to 0.5, "1 (25 bps)" to 0.3), null).richtung)
-        // Verneinungen und Wortteile
+        // Negations and word parts
         assertEquals(0, Tendenz.zinsSchritt("No cut"))
         assertEquals(0, Tendenz.zinsSchritt("No hike"))
         assertEquals(null, Tendenz.zinsSchritt("Above threshold"))
@@ -28,7 +28,7 @@ class Fassung593TendenzTest {
     fun rezessionInflationOel() {
         assertEquals(Richtung.BEARISH, Tendenz.erwartung("rezession", listOf("Yes" to 0.6), null).richtung)
         assertEquals(Richtung.BULLISH, Tendenz.erwartung("rezession", listOf("Yes" to 0.1), null).richtung)
-        // Kumulierte Schwellen: 3 % sicher, 4 % zu 60 %
+        // Cumulative thresholds: 3 % certain, 4 % at 60 %
         val kumuliert = listOf("≥3%" to 0.99, "≥4%" to 0.6, "≥5%" to 0.2)
         assertEquals(Tendenz.Lage(Richtung.BEARISH, Tendenz.ANLEIHEN), Tendenz.erwartung("inflation", kumuliert, null))
         assertEquals(Richtung.BULLISH, Tendenz.erwartung("inflation", listOf("≥3%" to 0.3, "≥4%" to 0.1), null).richtung)

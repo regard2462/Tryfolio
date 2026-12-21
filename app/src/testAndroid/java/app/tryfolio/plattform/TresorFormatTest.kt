@@ -9,7 +9,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-// Aufbau der Tresordatei auf Android: Eintragsname als AAD, alte Dateien ohne AAD bleiben lesbar.
+// Structure of the vault file on Android: entry name as AAD, old files without AAD remain readable.
 class TresorFormatTest {
     private val k = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
 
@@ -35,7 +35,7 @@ class TresorFormatTest {
         val g = TresorFormat.entschluesseln(k, "schluessel_a", alt("alt-wert"))
         assertEquals("alt-wert", g.wert)
         assertTrue(g.ohneAad)
-        // Neu geschrieben ist sie gebunden
+        // Rewritten, it is bound
         val neu = TresorFormat.verschluesseln(k, "schluessel_a", g.wert)
         assertFalse(TresorFormat.entschluesseln(k, "schluessel_a", neu).ohneAad)
         assertTrue(runCatching { TresorFormat.entschluesseln(k, "schluessel_b", neu) }.isFailure)

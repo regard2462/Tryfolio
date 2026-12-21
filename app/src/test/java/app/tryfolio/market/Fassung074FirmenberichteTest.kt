@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.InputStream
 
-// Abruf, Speicher und Erneuerung der Firmenangaben (SEC-Jahresbericht, GLEIF-Konzernmutter) ohne Netz und ohne Wartezeit.
+// Fetch, storage and renewal of the company details (SEC annual report, GLEIF group parent) without network and without waiting.
 class Fassung074FirmenberichteTest {
     private fun resource(name: String): ByteArray = javaClass.classLoader!!.getResourceAsStream("sec/$name.xml")!!.readBytes()
 
@@ -59,11 +59,11 @@ class Fassung074FirmenberichteTest {
         val e = dienst(netz, platte).laden("NVDA", "NVIDIA", true)
         assertEquals(Status.OK, e.status)
         assertEquals(listOf("Compute And Networking", "Graphics"), e.bericht!!.segmente.map { it.n })
-        // Kuerzelliste, Einreichungen, Verzeichnis, Instanz; zwischen den Abrufen steht eine Pause
+        // Ticker list, submissions, index, instance; there is a pause between the fetches
         assertEquals(4, netz.abrufe.size)
         assertEquals(3, pausen)
         assertTrue(platte.dateien.containsKey(Firmenberichte.SEC_DATEI))
-        // Ein neuer Dienst liest den Stand vom Geraet
+        // A new service reads the state from the device
         val spaeter = dienst(netz, platte).laden("NVDA", "NVIDIA", true)
         assertEquals(Status.OK, spaeter.status)
         assertEquals(4, netz.abrufe.size)
@@ -92,7 +92,7 @@ class Fassung074FirmenberichteTest {
         val e = d.laden("NVDA", "NVIDIA", true)
         assertEquals(Status.OK, e.status)
         assertEquals(listOf(SecBericht.submissionsAdresse("1045810")), netz.abrufe)
-        // Die Nachfrage ist vermerkt: eine Woche Ruhe
+        // The query is noted: one week of rest
         netz.abrufe.clear()
         uhr += 3 * tag
         d.laden("NVDA", "NVIDIA", true)
@@ -125,7 +125,7 @@ class Fassung074FirmenberichteTest {
     @Test(timeout = 20_000)
     fun ueberschreitungWaehrendDesLesensGiltAlsZuGross() = runBlocking {
         val netz = Netz(); nvidia(netz)
-        // Verzeichnis nennt eine kleine Datei, der Strom ist aber groesser als die Grenze
+        // Index states a small file, but the stream is larger than the limit
         netz.instanz = ByteArray((SecBericht.MAX_BYTES + 10).toInt()) { 'a'.code.toByte() }
         val e = dienst(netz).laden("NVDA", "NVIDIA", true)
         assertEquals(Status.ZU_GROSS, e.status)
@@ -140,7 +140,7 @@ class Fassung074FirmenberichteTest {
         val n = netz.abrufe.size
         d.laden("SIE.DE", "Siemens", true)
         assertEquals(n, netz.abrufe.size)
-        // Die Kuerzelliste wird fuer weitere Werte nicht noch einmal geholt
+        // The ticker list is not fetched again for further securities
         d.laden("BMW.DE", "BMW", true)
         assertEquals(1, netz.abrufe.count { it == SecFormen.KUERZEL })
     }
@@ -177,7 +177,7 @@ class Fassung074FirmenberichteTest {
         assertEquals(Status.KEIN_BERICHT, dienst(netz).laden("NVDA", "NVIDIA", true).status)
     }
 
-    // ------------------------------------------------------------ Konzernmutter
+    // ------------------------------------------------------------ Group parent
 
     private val eigen = """{"data":[{"type":"lei-records","id":"529900QBVWXMWANH7H45","attributes":{"lei":"529900QBVWXMWANH7H45","entity":{"legalName":{"name":"Siemens Healthineers AG","language":"de"},"legalAddress":{"country":"DE"}}},
         "relationships":{"direct-parent":{"links":{"lei-record":"https://api.gleif.org/api/v1/lei-records/529900QBVWXMWANH7H45/direct-parent"}},
@@ -198,7 +198,7 @@ class Fassung074FirmenberichteTest {
         assertEquals("Siemens Aktiengesellschaft", m.name)
         assertEquals("DE", m.land)
         assertEquals(listOf(Gleif.leiSuche("DE000SHL1006"), up), netz.abrufe)
-        // Einen Monat lang aus dem Speicher, danach neu
+        // From storage for one month, then anew
         netz.abrufe.clear()
         uhr += 29 * tag
         assertNotNull(dienst(netz, platte).mutter("SHL.DE", "DE000SHL1006"))
@@ -217,7 +217,7 @@ class Fassung074FirmenberichteTest {
         assertEquals(1, netz.abrufe.size)
         assertNull(d.mutter("NVDA", "US67066G1040"))
         assertEquals(1, netz.abrufe.size)
-        // Ohne ISIN gibt es keinen Abruf
+        // Without ISIN there is no fetch
         assertNull(d.mutter("XYZ", ""))
         assertEquals(1, netz.abrufe.size)
     }
@@ -244,7 +244,7 @@ class Fassung074FirmenberichteTest {
         netz.ausfall = true
         val m = dienst(netz, platte).mutter("SHL.DE", "DE000SHL1006")
         assertEquals("Siemens Aktiengesellschaft", m!!.name)
-        // Der Stand gilt nur fuer dieselbe ISIN
+        // The state only applies to the same ISIN
         assertNull(dienst(netz, platte).mutter("SHL.DE", "DE000SHL1007"))
     }
 }

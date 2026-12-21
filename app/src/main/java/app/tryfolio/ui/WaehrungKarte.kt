@@ -33,12 +33,12 @@ private fun wText(key: String, vararg w: String): String = WaehrungTexte.text(I1
 
 private fun wMonat(m: Int): String = Fmt.monthShortYear(YearMonth.of(WaehrungReihen.jahr(m), WaehrungReihen.monatImJahr(m)))
 
-// Kurse mit zwei Stellen, ab 50 Einheiten (Yen) mit einer
+// Rates with two decimal places, from 50 units on (yen) with one
 private fun wKurs(v: Double): String = Fmt.num(v, if (v >= 50.0) 1 else 2)
 
-// Abschnitt Wechselkurse der Boersengeschichte: Wert eines US-Dollars in Euro, Pfund, Yen, Franken oder kanadischen
-// Dollar ab 1971 (Federal Reserve, H.10). Kopfzeile mit der Kernaussage fuer die gewaehlte Waehrung, aufgeklappt Linie,
-// Hoch, Tief und Veraenderung. Ohne die Reihen in der Datei erscheint nichts.
+// Exchange rates section of the market history: value of one US dollar in euro, pound, yen, franc or Canadian
+// dollar from 1971 (Federal Reserve, H.10). Header row with the key statement for the selected currency, expanded line,
+// high, low and change. Without the series in the file nothing appears.
 @Composable
 internal fun WaehrungAbschnitt(datei: LangeReihen.Datei?) {
     val liste = remember(datei) { datei?.let { WaehrungReihen.verfuegbar(it) }.orEmpty() }
@@ -67,12 +67,12 @@ internal fun WaehrungAbschnitt(datei: LangeReihen.Datei?) {
     KeyValueRow(wText("hoch"), wKurs(spanne.hoch.wert) + " " + einheit, hint = wMonat(spanne.hoch.monat))
     KeyValueRow(wText("tief"), wKurs(spanne.tief.wert) + " " + einheit, hint = wMonat(spanne.tief.monat))
     KeyValueRow(wText("seit", seit), Fmt.signedPct(spanne.aenderung, 1), farbe)
-    // Der Satz zur Richtung steht bei jeder Waehrung sichtbar (beim Euro rutschte er hinter den zweiten Satz)
+    // The sentence on the direction is visible for every currency (for the euro it slid behind the second sentence)
     HinweisInfo(wText("info") + if (w == Waehrung.EUR) " " + wText("info.eur") else "", kurz = app.tryfolio.i18n.Runde8cTexte.t("waehr.steigt"))
 }
 
-// Linie der Monatswerte auf der Breite, Hoch und Tief als graue Punkte, der letzte Wert in der Farbe der Linie;
-// darunter erstes und letztes Jahr.
+// Line of the monthly values across the width, high and low as gray dots, the last value in the color of the line;
+// below it first and last year.
 @Composable
 private fun WaehrungLinie(r: LangeReihen.Monatsreihe, s: WaehrungReihen.Spanne, farbe: androidx.compose.ui.graphics.Color) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant

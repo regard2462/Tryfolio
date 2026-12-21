@@ -15,10 +15,10 @@ import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-// [Globus Boersen 0.73] Laden: einzeln wiederholen, Zeitlimit, begrenzte Gleichzeitigkeit, Zwischenspeicher ohne falsche Frische
+// [Globus Boersen 0.73] Loading: retry individually, time limit, limited concurrency, cache without false freshness
 class IndexLaderTest {
     private val heute = LocalDate.of(2026, 11, 9)
-    // Uhr ohne echte Zeit: jeder Aufruf geht zehn Millisekunden weiter, die Pausen des Laders laufen damit ohne Warten ab
+    // Clock without real time: every call advances ten milliseconds, so the loader's pauses run without waiting
     private fun uhr(start: Long = 1_000_000L): () -> Long { val z = java.util.concurrent.atomic.AtomicLong(start); return { z.addAndGet(10L) } }
 
     private fun quelle(id: String, land: String, zeitMs: Long = 2_000L, p: Double = 0.5) =
@@ -53,7 +53,7 @@ class IndexLaderTest {
             if (q.id == "tot") { delay(60_000L); "ok" } else "ok"
         }
         l.anstossen()
-        // die lebende Boerse steht, bevor die tote ihr Zeitlimit erreicht hat
+        // the live exchange is there before the dead one has reached its time limit
         var n = 0
         while ("UA" !in l.staende.value && n++ < 200) delay(5)
         assertNotNull(l.staende.value["UA"])
@@ -82,7 +82,7 @@ class IndexLaderTest {
     @Test(timeout = 20_000)
     fun dateiStandOhneRusslandGiltNichtAlsFrisch() = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default + Job())
-        // gespeichert: nur die Ukraine, vor zwei Stunden abgerufen; Russland fehlt
+        // stored: only Ukraine, fetched two hours ago; Russia is missing
         val vor2h = 1_000_000L - 2 * 3_600_000L
         val datei = StringBuilder(IndexStand.schreiben(mapOf("UA" to mapOf("direkt:pfts" to Wert("UA", "direkt:pfts", 0.1, 400.0, heute, vor2h)))))
         val geholt = ConcurrentHashMap.newKeySet<String>()
@@ -117,10 +117,10 @@ class IndexLaderTest {
         l.warteJob()!!.join()
         val s = l.staende.value
         assertEquals(1.5, s["DE"]!!.prozent, 1e-9)
-        // der echte Index geht vor dem ETF
+        // the real index takes precedence over the ETF
         assertEquals(0.22, s["SN"]!!.prozent, 1e-9)
         assertEquals(setOf("DE", "SN"), l.prozente().keys)
-        // der Zwischenspeicher haelt beide Staende von SN mit Zeitpunkt und Datum
+        // the cache holds both states of SN with time and date
         assertEquals(3, IndexStand.lesen(datei.toString()).values.sumOf { it.size })
         scope.coroutineContext[Job]!!.cancel()
     }
@@ -142,7 +142,7 @@ class IndexLaderTest {
         val scope = CoroutineScope(Dispatchers.Default + Job())
         val l = lader(scope, listOf(quelle("x", "XX", p = 64.7))) { "ok" }
         l.anstossen()
-        // fuenf Fehlversuche, dann Ruhe bis zum naechsten Anstoss
+        // five failed attempts, then rest until the next trigger
         l.warteJob()!!.join()
         assertTrue(l.staende.value.isEmpty())
         assertEquals(IndexLader.MAX_FEHLER, l.fehlerVon("x"))

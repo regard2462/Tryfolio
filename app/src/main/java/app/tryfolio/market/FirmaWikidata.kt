@@ -10,9 +10,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// [0.73] Angaben zu einer Firma aus Wikidata (CC0): Mitarbeiterzahl mit Jahr (P1128), Gruendung (P571), Sitz (P159),
-// Eigentuemer (P127) und Muttergesellschaft (P749), Website (P856). Gesucht wird nach dem Namen; ein Treffer zaehlt nur, wenn
-// der Eintrag wie eine Firma aussieht (keine Person, mindestens eine Firmenangabe). Fehlende Angaben bleiben leer.
+// [0.73] Details on a company from Wikidata (CC0): number of employees with year (P1128), founding (P571), headquarters (P159),
+// owner (P127) and parent company (P749), website (P856). The search is by name; a hit counts only if
+// the item looks like a company (not a person, at least one company detail). Missing details stay empty.
 object FirmaWikidata {
     @Serializable
     data class Angaben(
@@ -25,7 +25,7 @@ object FirmaWikidata {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Rohangaben ohne Beschriftung: Verweise auf andere Eintraege stehen noch als Kennung
+    // Raw details without labels: references to other items are still identifiers
     class Roh(val kennung: String, val mitarbeiter: Long?, val jahr: Int?, val gegruendet: Int?, val sitz: String?, val eigentuemer: String?, val mutter: String?, val website: String)
 
     private val FIRMA_HINWEISE = listOf("P1128", "P452", "P414", "P159", "P749", "P127", "P2139", "P571")
@@ -37,7 +37,7 @@ object FirmaWikidata {
         "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.joinToString("|")}&props=$props" +
             (sprachen?.let { "&languages=$it" } ?: "") + "&format=json"
 
-    // Kennungen der Suchtreffer in Trefferreihenfolge
+    // Identifiers of the search hits in hit order
     fun treffer(antwort: String): List<String> = runCatching {
         json.parseToJsonElement(antwort).jsonObject["search"]!!.jsonArray.mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull }
     }.getOrDefault(emptyList())
@@ -50,10 +50,10 @@ object FirmaWikidata {
     private fun verweis(anspruch: JsonObject?, prop: String): String? =
         wertDaten(anspruch, prop).firstNotNullOfOrNull { datenwert(it)?.get("id")?.jsonPrimitive?.contentOrNull }
 
-    // "+1998-09-04T00:00:00Z" -> 1998; nur ein Jahr gespeichert
+    // "+1998-09-04T00:00:00Z" -> 1998; only one year stored
     internal fun jahr(zeit: String?): Int? = zeit?.let { Regex("^[+-]?(\\d{1,4})").find(it)?.groupValues?.get(1)?.toIntOrNull() }
 
-    // Antwort von wbgetentities (props=claims): erster Eintrag, der wie eine Firma aussieht
+    // Answer of wbgetentities (props=claims): first item that looks like a company
     fun ersteFirma(antwort: String, reihenfolge: List<String>): Roh? = runCatching {
         val eintraege = json.parseToJsonElement(antwort).jsonObject["entities"]!!.jsonObject
         for (id in reihenfolge) {
@@ -64,15 +64,15 @@ object FirmaWikidata {
         null
     }.getOrNull()
 
-    // Eigenschaften, die die Firmenpruefung und die Angaben brauchen (einzeln geholt, siehe WikidataAnspruch)
+    // Properties that the company check and the details need (fetched individually, see WikidataAnspruch)
     internal val FIRMA_EIGENSCHAFTEN = listOf("P31") + FIRMA_HINWEISE + listOf("P856")
 
-    // Angaben einer Firma aus den Aussagen eines Eintrags; null, wenn der Eintrag keine Firma ist
+    // Details of a company from the statements of an item; null if the item is not a company
     internal fun firmaAus(id: String, a: JsonObject): Roh? {
-        // Menschen sind keine Firmen
+        // Humans are not companies
         if (wertDaten(a, "P31").any { datenwert(it)?.get("id")?.jsonPrimitive?.contentOrNull == "Q5" }) return null
         if (FIRMA_HINWEISE.none { a.containsKey(it) }) return null
-        // Mitarbeiter: der Wert mit dem juengsten Stichtag (P585), sonst der letzte genannte
+        // Employees: the value with the latest point in time (P585), otherwise the last one named
         val ma = wertDaten(a, "P1128").mapNotNull { c ->
             val v = datenwert(c)?.get("amount")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toLong() ?: return@mapNotNull null
             val q = (c["qualifiers"] as? JsonObject)?.get("P585") as? JsonArray
@@ -85,7 +85,7 @@ object FirmaWikidata {
         return Roh(id, neuester?.first, neuester?.second, gegruendet, verweis(a, "P159"), verweis(a, "P127"), verweis(a, "P749"), web)
     }
 
-    // Beschriftungen (props=labels) zu Kennungen, in der gewuenschten Sprache, sonst Englisch
+    // Labels (props=labels) for identifiers, in the desired language, otherwise English
     fun beschriftungen(antwort: String, sprache: String): Map<String, String> = runCatching {
         json.parseToJsonElement(antwort).jsonObject["entities"]!!.jsonObject.mapNotNull { (id, e) ->
             val l = (e as? JsonObject)?.get("labels") as? JsonObject ?: return@mapNotNull null
@@ -94,7 +94,7 @@ object FirmaWikidata {
         }.toMap()
     }.getOrDefault(emptyMap())
 
-    // Ein Staat ist keine Muttergesellschaft ("Deutschland" bei der Deutschen Bahn): er steht schon als Eigentuemer da
+    // A state is not a parent company ("Deutschland" for Deutsche Bahn): it is already listed as owner
     private fun istStaat(name: String): Boolean =
         name.isNotBlank() && app.tryfolio.engine.Regionen.LAENDER.any { it.de.equals(name, true) || it.en.equals(name, true) }
 
@@ -108,25 +108,25 @@ object FirmaWikidata {
 
     private val GENERISCH = setOf("com", "org", "net", "io", "eu", "info", "int")
 
-    // Arten von Eintraegen, die ein Gebaeude sind (Bahntower, Hochhaus, Burg): als Sitz zaehlt dann der Ort, in dem es steht
+    // Types of items that are a building (Bahntower, high-rise, castle): the place where it stands then counts as headquarters
     private val GEBAEUDE = setOf("Q41176", "Q11303", "Q811979", "Q13402009", "Q1021645", "Q12518", "Q2087181", "Q16560", "Q23413", "Q57831", "Q3947")
 
-    // Antwort von wbgetentities (props=claims) zum Sitz: ist er ein Gebaeude, die Kennung des Orts (P131), sonst null
+    // Answer of wbgetentities (props=claims) on the headquarters: if it is a building, the identifier of the place (P131), otherwise null
     internal fun sitzOrt(antwort: String, sitz: String): String? = runCatching {
         val a = json.parseToJsonElement(antwort).jsonObject["entities"]!!.jsonObject[sitz]?.let { (it as? JsonObject)?.get("claims") as? JsonObject } ?: return null
         sitzOrtAus(a)
     }.getOrNull()
 
-    // Wie sitzOrt, aus den Aussagen des Sitzes
+    // Like sitzOrt, from the statements of the headquarters
     internal fun sitzOrtAus(a: JsonObject): String? {
         val arten = wertDaten(a, "P31").mapNotNull { datenwert(it)?.get("id")?.jsonPrimitive?.contentOrNull }
         if (arten.none { it in GEBAEUDE }) return null
         return verweis(a, "P131")
     }
 
-    // Beste Webseite (P856): Rang "preferred" zuerst, veraltete und beendete Angaben nie, Angaben fuer ein bestimmtes Land oder eine
-    // Sprache (Qualifikatoren P407, P1001, P3005) nach den allgemeinen, Adressen mit Landesendung (co.uk, .de) nach denen mit
-    // allgemeiner Endung; sonst die erste. Leer ohne brauchbare Angabe.
+    // Best website (P856): rank "preferred" first, deprecated and ended statements never, statements for a specific country or a
+    // language (qualifiers P407, P1001, P3005) after the general ones, addresses with a country suffix (co.uk, .de) after those with
+    // a generic suffix; otherwise the first. Empty without a usable statement.
     internal fun besteWebseite(angaben: List<JsonObject>): String {
         class Kandidat(val url: String, val index: Int, val rang: Int, val speziell: Int, val land: Int)
         val k = angaben.withIndex().mapNotNull { (i, c) ->
@@ -143,19 +143,19 @@ object FirmaWikidata {
         return k.minWithOrNull(compareBy<Kandidat>({ it.rang }, { it.speziell }, { it.land }, { it.index }))?.url.orEmpty()
     }
 
-    // Schwache oder unmoegliche Angaben nicht zeigen: Mitarbeiterzahl unter eins, ueber fuenf Millionen oder aelter als vier Jahre
-    // (ohne Stand bleibt sie, mit Jahr steht der Stand dabei), Gruendung in der Zukunft oder vor 1400
+    // Do not show weak or impossible figures: number of employees below one, over five million or older than four years
+    // (without a date it stays, with a year the date is shown), founding in the future or before 1400
     fun brauchbar(a: Angaben, jahrJetzt: Int): Angaben {
         val ma = a.mitarbeiter?.takeIf { it in 1L..5_000_000L && (a.mitarbeiterJahr == null || a.mitarbeiterJahr >= jahrJetzt - 4) }
         return a.copy(mitarbeiter = ma, mitarbeiterJahr = if (ma == null) null else a.mitarbeiterJahr, gegruendet = a.gegruendet?.takeIf { it in 1400..jahrJetzt })
     }
 
-    // Ganzer Weg: Suche, Eintraege der Treffer, Beschriftungen der Verweise. get liefert den Antworttext oder null.
+    // Whole path: search, items of the hits, labels of the references. get delivers the response text or null.
     suspend fun laden(name: String, sprache: String, enc: (String) -> String, get: suspend (String) -> String?): Angaben? {
-        // Ohne Antwort (kein Netz) ist das ein Fehlschlag, kein "nichts gefunden": der Aufrufer speichert ihn nicht
+        // Without an answer (no network) this is a failure, not a "nothing found": the caller does not store it
         val ids = (get(suchAdresse(name, sprache, enc)) ?: error("Wikidata nicht erreichbar")).let { treffer(it) }.take(5)
         if (ids.isEmpty()) return null
-        // Ein Treffer nach dem anderen und nur die gebrauchten Aussagen (nie die vollen Eintraege von fuenf Treffern auf einmal)
+        // One hit after another and only the statements needed (never the full items of five hits at once)
         var gefunden: Roh? = null
         for (id in ids) {
             val claims = WikidataAnspruch.laden(id, FIRMA_EIGENSCHAFTEN, 0L, get) ?: error("Wikidata nicht erreichbar")
@@ -163,7 +163,7 @@ object FirmaWikidata {
             if (gefunden != null) break
         }
         var roh: Roh = gefunden ?: return null
-        // Sitz ist ein Gebaeude (etwa ein Hochhaus): stattdessen der Ort, in dem es steht
+        // The headquarters is a building (such as a high-rise): instead the place where it stands
         roh.sitz?.let { sid ->
             val ort = WikidataAnspruch.laden(sid, listOf("P31", "P131"), 0L, get)?.let { sitzOrtAus(it) }
             if (ort != null) roh = Roh(roh.kennung, roh.mitarbeiter, roh.jahr, roh.gegruendet, ort, roh.eigentuemer, roh.mutter, roh.website)

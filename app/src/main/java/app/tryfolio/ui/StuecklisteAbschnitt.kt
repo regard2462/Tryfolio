@@ -17,12 +17,12 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.StuecklisteTexte
 import kotlin.math.abs
 
-// Stueckliste: Auftraege in Euro als kaufbare Stueckzahlen (engine/Stueckliste.kt), eingeklappt unter den Auftraegen
-// des Umschichtens und unter dem Vorschlagsdepot.
+// Bill of quantities (Stueckliste): orders in euros as purchasable quantities (engine/Stueckliste.kt), collapsed below the orders
+// of rebalancing and below the suggested portfolio.
 
 private fun stText(key: String, vararg w: String): String = StuecklisteTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Unter dem Umschichten: trades in der Reihenfolge von items, Auftraege unter klein zaehlen nicht.
+// Below rebalancing: trades in the order of items, orders under klein do not count.
 @Composable
 internal fun StuecklisteUmschichten(items: List<ValuedPosition>, trades: List<PortfolioTools.Trade>, klein: Double, onOpen: (String) -> Unit) {
     if (trades.none { abs(it.amount) >= klein }) return
@@ -38,18 +38,18 @@ internal fun StuecklisteUmschichten(items: List<ValuedPosition>, trades: List<Po
     }
 }
 
-// Unter einem Depot aus Gewichten: Betrag waehlen, Kurse aus den geladenen Kursen der App (Euro).
-// werte: Kuerzel, Name, Gewicht.
+// Below a portfolio of weights: choose the amount, prices from the app's loaded prices (euros).
+// werte: ticker, name, weight.
 @Composable
 internal fun StuecklisteGewichte(state: AppState, werte: List<Triple<String, String, Double>>, onOpen: (String) -> Unit) {
     if (werte.isEmpty()) return
     AufklappAbschnitt("gewichte-stuecke", stText("titel"), stText("info")) {
-        // Auswahl in runden Zahlen der Anzeigewaehrung; betrag ist der Euro-Gegenwert
+        // Choice in round numbers of the display currency; betrag is the euro equivalent
         var betrag by rememberSaveable { mutableDoubleStateOf(Fmt.ausEingabe(10_000.0)) }
         var bruch by rememberSaveable { mutableStateOf(false) }
         ToolChoice(stText("betrag"), listOf(1_000.0, 5_000.0, 10_000.0, 25_000.0, 50_000.0, 100_000.0).map { Fmt.rund(it, 0) to Fmt.ausEingabe(it) }, betrag) { betrag = it }
         SchalterZeile(stText("bruch"), bruch) { bruch = it }
-        // Kurse in Euro, erst beim Aufklappen geholt
+        // Prices in euros, fetched only on expanding
         val kurse by produceState<Map<String, Double>?>(null, werte.map { it.first }) {
             value = runCatching { state.market.snapshot(werte.map { it.first }) }.getOrDefault(emptyMap()).mapValues { it.value.price }
         }

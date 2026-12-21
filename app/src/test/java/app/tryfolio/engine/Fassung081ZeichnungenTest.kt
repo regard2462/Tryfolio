@@ -5,9 +5,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Zeichenwerkzeuge im erweiterten Chart (0.81): Anker in Zeit und Kurs, Fibonacci-Stufen, Treffertest, Speichern.
+// drawing tools in the advanced chart (0.81): anchors in time and price, Fibonacci levels, hit test, saving.
 class Fassung081ZeichnungenTest {
-    // Fuenf Kerzen, zwischen der dritten und vierten eine Luecke (Wochenende): sie fliesst nicht in den Abstand ein
+    // five candles, a gap (weekend) between the third and fourth: it does not flow into the spacing
     private val zeiten = longArrayOf(1_000L, 2_000L, 3_000L, 8_000L, 9_000L)
     private val zeit = { i: Int -> zeiten[i] }
     private val n = zeiten.size
@@ -15,7 +15,7 @@ class Fassung081ZeichnungenTest {
     @Test fun positionLiegtAufKerzenUndDazwischen() {
         zeiten.forEachIndexed { i, t -> assertEquals(i.toDouble(), ZeichenGeometrie.position(n, zeit, t), 1e-9) }
         assertEquals(0.5, ZeichenGeometrie.position(n, zeit, 1_500L), 1e-9)
-        // Mitten in der Luecke ist die Mitte zwischen den beiden Kerzen
+        // in the middle of the gap is the midpoint between the two candles
         assertEquals(2.5, ZeichenGeometrie.position(n, zeit, 5_500L), 1e-9)
     }
 
@@ -33,20 +33,20 @@ class Fassung081ZeichnungenTest {
             val zurueck = ZeichenGeometrie.zeitAn(n, zeit, pos)
             assertTrue("t=$t zurueck=$zurueck", kotlin.math.abs(zurueck - t) <= 1L)
         }
-        // Eine Kerze und keine Kerze
+        // one candle and no candle
         assertEquals(0.0, ZeichenGeometrie.position(1, { 5L }, 99L), 0.0)
         assertEquals(5L, ZeichenGeometrie.zeitAn(1, { 5L }, 3.0))
         assertEquals(0L, ZeichenGeometrie.zeitAn(0, { 0L }, 3.0))
     }
 
     @Test fun ankerBleibtBeiAndererKerzendichteAnDerselbenZeit() {
-        // Gleiche Zeit in einem groberen Zeitraum (nur jede zweite Kerze): Bildstelle als Anteil der Breite stimmt
+        // same time in a coarser period (only every second candle): image position as a fraction of the width is correct
         val grob = longArrayOf(1_000L, 3_000L, 9_000L)
         val fein = ZeichenGeometrie.position(n, zeit, 3_000L) / (n - 1)
         val roh = ZeichenGeometrie.position(grob.size, { grob[it] }, 3_000L) / (grob.size - 1)
         assertEquals(2.0 / 4.0, fein, 1e-9)
         assertEquals(1.0 / 2.0, roh, 1e-9)
-        // Auf beiden liegt die Zeit genau auf einer Kerze
+        // on both the time lies exactly on a candle
         assertEquals(2.0, ZeichenGeometrie.position(n, zeit, 3_000L), 0.0)
         assertEquals(1.0, ZeichenGeometrie.position(grob.size, { grob[it] }, 3_000L), 0.0)
     }
@@ -64,24 +64,24 @@ class Fassung081ZeichnungenTest {
 
     @Test fun fibonacciStufenAmEndpunktUndStartpunkt() {
         assertEquals(listOf(0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0), ZeichenGeometrie.FIB_STUFEN)
-        // Anstieg von 100 auf 200: 0 % am Hoch, 100 % am Start
+        // rise from 100 to 200: 0 % at the high, 100 % at the start
         assertEquals(200.0, ZeichenGeometrie.fibKurs(100.0, 200.0, 0.0), 1e-9)
         assertEquals(100.0, ZeichenGeometrie.fibKurs(100.0, 200.0, 1.0), 1e-9)
         assertEquals(150.0, ZeichenGeometrie.fibKurs(100.0, 200.0, 0.5), 1e-9)
         assertEquals(161.8, ZeichenGeometrie.fibKurs(100.0, 200.0, 0.382), 1e-9)
         assertEquals(138.2, ZeichenGeometrie.fibKurs(100.0, 200.0, 0.618), 1e-9)
-        // Fall von 200 auf 100: 0 % am Tief, Stufen darueber
+        // fall from 200 to 100: 0 % at the low, levels above it
         assertEquals(100.0, ZeichenGeometrie.fibKurs(200.0, 100.0, 0.0), 1e-9)
         assertEquals(123.6, ZeichenGeometrie.fibKurs(200.0, 100.0, 0.236), 1e-9)
         assertEquals(178.6, ZeichenGeometrie.fibKurs(200.0, 100.0, 0.786), 1e-9)
         val alle = ZeichenGeometrie.fibKurse(100.0, 200.0)
         assertEquals(7, alle.size)
         assertTrue(alle.zipWithNext().all { (a, b) -> a.second > b.second })
-        // Gleiche Anker: alle Stufen auf demselben Kurs
+        // same anchors: all levels on the same price
         assertTrue(ZeichenGeometrie.fibKurse(50.0, 50.0).all { it.second == 50.0 })
     }
 
-    // Abbildung fuer die Trefferproben: 1 Bildpunkt je 10 Zeiteinheiten, Kurs 200 liegt oben bei y = 0
+    // mapping for the hit samples: 1 pixel per 10 time units, price 200 is at the top at y = 0
     private val xVon = { t: Long -> t / 10f }
     private val yVon = { p: Double -> (200.0 - p).toFloat() }
 
@@ -89,9 +89,9 @@ class Fassung081ZeichnungenTest {
         val waagerecht = Zeichnung(ChartZeichnungen.WAAGERECHT, 100L, 50.0)
         val linie = Zeichnung(ChartZeichnungen.LINIE, 100L, 100.0, 300L, 140.0)
         assertEquals(2f, ZeichenGeometrie.abstand(waagerecht, xVon, yVon, 999f, 152f), 1e-4f)
-        // Linie von (10, 100) nach (30, 60), Mittelpunkt (20, 80)
+        // line from (10, 100) to (30, 60), midpoint (20, 80)
         assertEquals(0f, ZeichenGeometrie.abstand(linie, xVon, yVon, 20f, 80f), 1e-3f)
-        // Ausserhalb der Strecke zaehlt der Abstand zum Endpunkt
+        // outside the segment the distance to the end point counts
         assertEquals(10f, ZeichenGeometrie.abstand(linie, xVon, yVon, 40f, 60f), 1e-3f)
         val liste = listOf(waagerecht, linie)
         assertEquals(1, ZeichenGeometrie.treffer(liste, xVon, yVon, 21f, 80f, 5f))
@@ -101,27 +101,27 @@ class Fassung081ZeichnungenTest {
     }
 
     @Test fun trefferFibonacciAufStufenlinienRechtsVomAnker() {
-        // 100 auf 200, Anker bei x = 10 und x = 30, Stufe 50 % liegt bei y = 50
+        // 100 to 200, anchors at x = 10 and x = 30, level 50 % is at y = 50
         val fib = Zeichnung(ChartZeichnungen.FIBONACCI, 100L, 100.0, 300L, 200.0)
         assertEquals(0f, ZeichenGeometrie.abstand(fib, xVon, yVon, 80f, 50f), 1e-3f)
         assertEquals(3f, ZeichenGeometrie.abstand(fib, xVon, yVon, 80f, 53f), 1e-3f)
-        // Links vom Anker zaehlt der Weg dorthin mit
+        // left of the anchor the way to it counts too
         assertEquals(10f, ZeichenGeometrie.abstand(fib, xVon, yVon, 0f, 50f), 1e-3f)
         assertEquals(0, ZeichenGeometrie.treffer(listOf(fib), xVon, yVon, 80f, 52f, 6f))
         assertEquals(-1, ZeichenGeometrie.treffer(listOf(fib), xVon, yVon, 0f, 50f, 6f))
-        // Zwischen zwei Stufen weit genug von beiden Linien entfernt: kein Treffer
+        // between two levels far enough from both lines: no hit
         assertEquals(-1, ZeichenGeometrie.treffer(listOf(fib), xVon, yVon, 80f, 10f, 2f))
     }
 
     @Test fun ankerAusserhalbDesBereichsWirdNichtAbgeschnittenGerechnetUndErweitertDieSkalaNicht() {
-        // Anker lange vor der ersten Kerze: endlicher Bildpunkt links vom Bild, der Clip schneidet ab
+        // anchor long before the first candle: finite pixel left of the image, the clip cuts it off
         val x = (ZeichenGeometrie.position(n, zeit, -9_000_000L) + 0.5) * 60.0
         assertTrue(x.isFinite() && x < 0.0)
-        // Kurs ausserhalb der Skala ist nicht sichtbar, die Skala bleibt wie sie ist
+        // price outside the scale is not visible, the scale stays as it is
         assertFalse(ZeichenGeometrie.sichtbar(250.0, 90.0, 130.0))
         assertFalse(ZeichenGeometrie.sichtbar(Double.NaN, 90.0, 130.0))
         assertTrue(ZeichenGeometrie.sichtbar(90.0, 90.0, 130.0))
-        // Fibonacci mit Anker weit oben: Stufen ausserhalb liegen ausserhalb des Bildes (y < 0)
+        // Fibonacci with anchor far above: levels outside lie outside the image (y < 0)
         val y = ZeichenGeometrie.yVon(ZeichenGeometrie.fibKurs(100.0, 400.0, 0.0), 90.0, 130.0, 0f, 300f)
         assertTrue(y < 0f)
     }
@@ -136,7 +136,7 @@ class Fassung081ZeichnungenTest {
         val neu = ChartZeichnungen.lesen(text)
         assertEquals(listOf(fib, linie), neu["SAP.DE"])
         assertEquals(listOf(waagerecht), neu["AAPL"])
-        // Ein Wert zu leeren laesst den anderen stehen
+        // emptying one value leaves the other
         val ohne = ChartZeichnungen.setzen(neu, "SAP.DE", emptyList())
         assertEquals(setOf("AAPL"), ohne.keys)
         assertTrue(ChartZeichnungen.lesen("kaputt").isEmpty())
@@ -168,7 +168,7 @@ class Fassung081ZeichnungenTest {
         val roh = ChartZeichnungen.schreiben(alle)
         val portable = app.tryfolio.data.Backup.PortableSettings(chartZeichnungen = roh)
         assertEquals(alle, ChartZeichnungen.lesen(portable.chartZeichnungen))
-        // Aeltere Dateien ohne das Feld ergeben einen leeren Stand
+        // older files without the field give an empty state
         assertTrue(ChartZeichnungen.lesen(app.tryfolio.data.Backup.PortableSettings().chartZeichnungen).isEmpty())
     }
 }

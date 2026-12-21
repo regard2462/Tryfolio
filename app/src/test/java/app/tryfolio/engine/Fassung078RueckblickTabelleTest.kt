@@ -16,8 +16,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.pow
 
-// Fassung 0.78 (u50): Vergleichstabelle der anderen Rueckblicke rechnet im selben Zeitraum wie die Kernzahl,
-// Dativ nach "nach", kurze Notizen und Hinweisblock mit erster Zeile.
+// Version 0.78 (u50): the comparison table of the other reviews computes over the same period as the key figure,
+// dative after "nach", short notes and a hint block with a first line.
 class Fassung078RueckblickTabelleTest {
 
     private val ms = 86_400_000L
@@ -68,7 +68,7 @@ class Fassung078RueckblickTabelleTest {
             assertTrue(b.haltenPruef.renditeJahr!! > 0.05)
             assertTrue(b.haltenGesamt.endwert > StrategieLabor.START)
         }
-        // Alle Zeilen teilen sich Zeitraum und Kaufen und Halten
+        // All rows share the period and buy and hold
         assertEquals(1, zeilen.map { it.second.von }.distinct().size)
         assertEquals(1, zeilen.map { it.second.haltenGesamt.endwert }.distinct().size)
     }
@@ -114,7 +114,7 @@ class Fassung078RueckblickTabelleTest {
         assertFalse(istHinweisblock("Ein Satz. Noch ein Satz, ganz ohne Stichpunkte."))
         assertFalse(istHinweisblock("• Punkt eins\n• Punkt zwei"))
         assertFalse(istHinweisblock("Kopf\nFließtext ohne Punkt"))
-        // Kurze Hinweisblöcke bleiben ganz (Regel: kurzer Text wird nicht eingeklappt)
+        // Short hint blocks stay whole (rule: short text is not collapsed)
         assertEquals("", ersteZeile("Kopf\n• Punkt\n").second)
         for (deutsch in listOf(true, false)) {
             val m = TaktikTexte.text(deutsch, "rot.methode", listOf("0,10 %"))

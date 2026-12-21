@@ -48,16 +48,16 @@ import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 
-// [Globus Trend und Ebenen] Monat "2026-09" als "09/2026"
+// [Globe trend and layers] Month "2026-09" as "09/2026"
 internal fun trendMonat(m: String): String = if (m.length >= 7) m.substring(5, 7) + "/" + m.substring(0, 4) else m
 
-// Abschnitt Trend im Laenderblatt: Fruehindikator und Konjunkturphase der OECD, Wirtschaftsstimmung (EU), Boerse jetzt und
-// Vergleich mit einem zweiten Land. Die Wachstumskurve steht seit 0.70 als Balken im Abschnitt Wirtschaft.
+// Trend section in the country sheet: OECD leading indicator and business cycle phase, economic sentiment (EU), stock market now and
+// comparison with a second country. Since 0.70 the growth curve is a bar chart in the economy section.
 @Composable
 internal fun LaenderTrend(state: AppState, land: GlobusLand, imf: Imf.Datensatz?, jahr: Int) {
     var cli by remember { mutableStateOf(state.fruehindikatorGespeichert()) }
-    // [0.90] Die Phase steht erst, wenn der Fruehindikator geholt oder gespeichert da ist: sonst zeigt das Blatt zuerst die Phase aus
-    // dem IWF-Wachstum und springt danach auf die der OECD
+    // [0.90] The phase is only shown once the leading indicator has been fetched or is stored: otherwise the sheet first shows the phase from
+    // IMF growth and then jumps to the OECD one
     var cliFertig by remember { mutableStateOf(cli != null) }
     var esi by rememberBlatt("trend.esi") { null as Fruehindikator.Datensatz? }
     var karte by rememberBlatt("trend.karte") { null as GlobusKarte? }
@@ -68,7 +68,7 @@ internal fun LaenderTrend(state: AppState, land: GlobusLand, imf: Imf.Datensatz?
     LaunchedEffect(land.a3) {
         ohneAbbruch { state.fruehindikatorDaten() }.getOrNull()?.let { cli = it }
         cliFertig = true
-        // [Ruckeln] Schon Geholtes bleibt beim Zurueckrollen stehen
+        // [Jank] What was already fetched stays when scrolling back
         if (esi == null) esi = ohneAbbruch { state.esiDaten() }.getOrNull()
         if (karte == null) karte = ohneAbbruch { state.globusKarte() }.getOrNull()
     }
@@ -81,7 +81,7 @@ internal fun LaenderTrend(state: AppState, land: GlobusLand, imf: Imf.Datensatz?
         Color(GlobusFarbe.phase(p, signal.up.toArgb(), signal.down.toArgb(), Kategorie.ocker.toArgb()))
     }
 
-    // [Ruckeln] Ableitungen nur neu rechnen, wenn sich ihre Eingaben aendern (nicht bei jedem Aufbau beim Rollen)
+    // [Jank] Recompute derivations only when their inputs change (not on every build while scrolling)
     val cliReihe = remember(cli, land.a3, monat) { Fruehindikator.aktuell(cli?.laender?.get(land.a3), monat) }
     val phaseErg = remember(cli, cliFertig, imf, land.a3, monat, jahr) { if (cliFertig) Konjunkturphase.von(cli, imf, land.a3, monat, jahr) else null }
     val phase = phaseErg?.phase
@@ -106,7 +106,7 @@ internal fun LaenderTrend(state: AppState, land: GlobusLand, imf: Imf.Datensatz?
         }
         if (handel != null && status != null) {
             val zeit = Boersenzeiten.kurz(status.wechsel, ZoneId.systemDefault(), jetzt, I18n.locale)
-            // Die Uhrzeit gilt auf dem Geraet (nicht an der Boerse): das steht dabei
+            // The time applies on the device (not at the exchange): this is stated
             val text = (if (status.offen) S.trendOffenBis(zeit) else S.trendOeffnet(zeit)) + " " + app.tryfolio.i18n.Runde7dTexte.t("trend.geraet")
             LbZeile(
                 S.trendBoerse, text, if (status.offen) signal.up else null,
@@ -130,12 +130,12 @@ internal fun LaenderTrend(state: AppState, land: GlobusLand, imf: Imf.Datensatz?
     if (waehlen && k != null && imf != null) LandAuswahl(k, imf, land) { vergleich = it; waehlen = false }
 }
 
-// Schlüssel für die alphabetische Reihenfolge: ohne Umlaute und Akzente
+// Key for alphabetical order: without umlauts and accents
 private fun sortSchluessel(name: String): String =
     name.lowercase().replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
         .replace("é", "e").replace("è", "e").replace("ç", "c").replace("ô", "o").replace("í", "i").replace("ã", "a").replace("å", "a")
 
-// Liste der Länder mit IWF-Daten, alphabetisch, mit Suchfeld.
+// List of countries with IMF data, alphabetical, with a search field.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LandAuswahl(karte: GlobusKarte, imf: Imf.Datensatz, aktuell: GlobusLand, onWahl: (GlobusLand?) -> Unit) {
@@ -173,7 +173,7 @@ private fun LandAuswahl(karte: GlobusKarte, imf: Imf.Datensatz, aktuell: GlobusL
     }
 }
 
-// Zweispaltige Tabelle der IWF-Werte beider Länder und der Konjunkturphase.
+// Two-column table of the IMF values of both countries and of the business cycle phase.
 @Composable
 private fun VergleichsTabelle(a: GlobusLand, b: GlobusLand, imf: Imf.Datensatz, jahr: Int, cli: Fruehindikator.Datensatz?, monat: YearMonth) {
     val de = I18n.locale.language == "de"

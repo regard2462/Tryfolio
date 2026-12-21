@@ -27,25 +27,25 @@ import androidx.compose.ui.unit.sp
 import app.tryfolio.engine.Erscheinung
 import app.tryfolio.engine.GlobusPalette
 
-// Signalfarben fuer Kursbewegungen, unabhaengig vom Material-Schema.
+// Signal colors for price movements, independent of the Material scheme.
 data class Signal(
     val up: Color,
     val down: Color,
     val neutral: Color,
-    // Die Depotkurve bleibt neutral, nur Zahlen werden eingefaerbt.
+    // The portfolio curve stays neutral, only numbers are colored.
     val line: Color,
-    // Faerbt die Kurve nach Richtung.
+    // Colors the curve by direction.
     val coloredLine: Boolean = false,
-    // Blau nur fuer Antippbares wie "Preisalarme >".
+    // Blue only for tappable things like "Preisalarme >".
     val link: Color = Tr.linkDunkel,
     val dark: Boolean = true,
-    // Sepia ist ein helles Design (dark = false) mit warmen Farben.
+    // Sepia is a light theme (dark = false) with warm colors.
     val sepia: Boolean = false,
-    // Gelb fuer Warnungen, Alarme und Hinweise (Ampel gelb, wichtige Meldung, Dividende), getrennt von Gewinn und Verlust.
+    // Yellow for warnings, alerts and notes (yellow traffic light, important notification, dividend), separate from gain and loss.
     val warn: Color = Tr.warnDunkel,
-    // Rand von Eingabefeldern und inaktive Seitenpunkte, mit mindestens 3:1 zum Grund.
+    // Border of input fields and inactive page dots, with at least 3:1 against the background.
     val rand: Color = Tr.randDunkel,
-    // Farben des Globus und der Kartenausschnitte je Erscheinungsbild.
+    // Colors of the globe and the map sections per appearance.
     val globus: GlobusPalette = GlobusPalette.DUNKEL,
 ) {
     fun lineFor(v: Double): Color = if (coloredLine && v != 0.0) forChange(v) else line
@@ -57,9 +57,9 @@ data class Signal(
     }
 }
 
-// Gruen #02CA50, Rot #FF3D47, Sekundaertext #BCC2CA, Grundflaeche reines Schwarz.
-// Helles Design: reines Weiss, Flaechen in den hellen Graustufen derselben Leiter. Gruen, Rot, Link und Gelb sind dort
-// dunkler, damit Schrift auf Weiss und auf den Kartenflaechen mindestens 4,5:1 erreicht (WCAG).
+// Green #02CA50, red #FF3D47, secondary text #BCC2CA, base surface pure black.
+// Light theme: pure white, surfaces in the light gray shades of the same ladder. Green, red, link and yellow are darker
+// there, so that text on white and on the card surfaces reaches at least 4.5:1 (WCAG).
 private object Tr {
     val green = Color(0xFF02CA50)
     val red = Color(0xFFFF3D47)
@@ -94,7 +94,7 @@ private object Tr {
     val elevated = Color(0xFF151515)
 }
 
-// Farben der drei Designs fuer die Vorschaukarten unter Erscheinungsbild, aus denselben Werten wie das Theme.
+// Colors of the three themes for the preview cards under appearance, from the same values as the theme.
 internal class DesignFarben(val grund: Color, val flaeche: Color, val text: Color, val text2: Color, val up: Color, val down: Color)
 
 internal val DESIGN_DUNKEL = DesignFarben(Color(0xFF000000), Tr.elevated, Color(0xFFFFFFFF), Tr.secondary, Tr.green, Tr.red)
@@ -105,10 +105,10 @@ val LocalSignal = staticCompositionLocalOf {
     Signal(Tr.green, Tr.red, Tr.secondary, Color(0xFFFFFFFF))
 }
 
-// Farben fuer Kategorien (Positionen, Linien, Anteile), ohne Gruen und Rot, damit nichts wie Gewinn oder Verlust
-// aussieht. Jede Farbe hat auf Weiss und auf Schwarz mindestens 3:1.
+// Colors for categories (positions, lines, shares), without green and red so that nothing looks like gain or
+// loss. Every color has at least 3:1 on white and on black.
 object Kategorie {
-    // Im Sepia-Modus warme, gedaempfte Toene derselben Reihenfolge; das Theme setzt den Schalter.
+    // In sepia mode warm, muted shades of the same order; the theme sets the switch.
     var sepia by androidx.compose.runtime.mutableStateOf(false)
 
     private val farbenNormal = listOf(
@@ -123,12 +123,12 @@ object Kategorie {
 
     fun farbe(i: Int): Color = farben[Math.floorMod(i, farben.size)]
 
-    // Zweiseitige Skala ohne Gewinn-/Verlustbedeutung, etwa fuer die Korrelation: Blau und Ocker.
+    // Two-sided scale without gain/loss meaning, for instance for correlation: blue and ocher.
     val blau = Color(0xFF2F7DE1)
     val ocker = Color(0xFFB7791F)
 
-    // Hellere, frohere Toene fuer Analytics (seit 5.92): Himmelblau, Orange, Lavendel, Tuerkis, Rosa, Gold, Indigo,
-    // Schiefer. Gleiche Regel: kein Gruen und Rot, auf Weiss und auf Schwarz mindestens 3:1.
+    // Lighter, cheerier shades for Analytics (since 5.92): sky blue, orange, lavender, turquoise, pink, gold, indigo,
+    // slate. Same rule: no green and red, at least 3:1 on white and on black.
     private val frohNormal = listOf(
         Color(0xFF3D8BF0), Color(0xFFDB7432), Color(0xFF9B6DE8), Color(0xFF1E9E9E),
         Color(0xFFE4588F), Color(0xFFB8860B), Color(0xFF5B7CF0), Color(0xFF7F8BA0),
@@ -140,8 +140,8 @@ object Kategorie {
     val froh: List<Color> get() = if (sepia) frohSepia else frohNormal
 }
 
-// Schrift auf einer Farbflaeche: Schwarz oder Weiss, je nachdem was mehr Kontrast hat. Die Grenze 0,18 ist die
-// relative Leuchtdichte, bei der beide gleich gut lesbar sind.
+// Text on a color surface: black or white, whichever has more contrast. The limit 0.18 is the
+// relative luminance at which both are equally readable.
 fun aufFarbe(flaeche: Color): Color = if (flaeche.luminance() > 0.18f) Color.Black else Color.White
 
 private val DarkColors = darkColorScheme(
@@ -184,7 +184,7 @@ private val LightColors = lightColorScheme(
     surfaceContainerLow = Color(0xFFF8F8F9),
 )
 
-// Sepia: Papierton, braune Schrift, Linien und Flaechen in gedaempftem Braun. Hell wie Hell, nur warm.
+// Sepia: paper tone, brown text, lines and surfaces in muted brown. Light like Hell (the light theme), just warm.
 private val SepiaColors = lightColorScheme(
     primary = Color(Erscheinung.SEPIA_AKZENT),
     onPrimary = Tr.sepiaGrund,
@@ -205,14 +205,14 @@ private val SepiaColors = lightColorScheme(
     surfaceContainerLow = Color(Erscheinung.SEPIA_FLAECHE_NIEDRIG),
 )
 
-// Eckenradien an einer Stelle, damit Karten, Blaetter und Knoepfe nicht auseinanderlaufen.
+// Corner radii in one place so that cards, sheets and buttons do not diverge.
 object Radius {
-    val chip = 100.dp        // Filterpillen, Aktionsknoepfe, Avatare, voll abgerundet
-    val tile = 16.dp         // Schnellzugriffskacheln
-    val card = 16.dp         // Kennzahlenkarten, Insights
+    val chip = 100.dp        // Filter pills, action buttons, avatars, fully rounded
+    val tile = 16.dp         // Quick access tiles
+    val card = 16.dp         // Metric cards, insights
     val sheet = 24.dp
-    val logo = 100.dp        // Firmenzeichen sitzen in einem runden Feld
-    val field = 16.dp        // Eingabefelder, Waehler
+    val logo = 100.dp        // Company logos sit in a round field
+    val field = 16.dp        // Input fields, selectors
 }
 
 private val AppShapes = Shapes(
@@ -225,13 +225,13 @@ private val AppShapes = Shapes(
 
 private val Sans = FontFamily.SansSerif
 
-// Umbruch nur zwischen ganzen Woertern, ohne Silbentrennung: Fliesstext als Absatz, Ueberschriften als Titelzeile.
+// Wrapping only between whole words, without hyphenation: body text as a paragraph, headings as a title line.
 private fun TextStyle.fliess() = copy(hyphens = Hyphens.None, lineBreak = LineBreak.Paragraph)
 private fun TextStyle.kopf() = copy(hyphens = Hyphens.None, lineBreak = LineBreak.Heading)
-// Schlagzeilen in Listen: Umbruch nur an Wortgrenzen, ohne Silbentrennung und ohne ausgleichende Titelzeilen.
+// Headlines in lists: wrapping only at word boundaries, without hyphenation and without balancing title lines.
 internal fun TextStyle.schlagzeile() = copy(hyphens = Hyphens.None, lineBreak = LineBreak.Paragraph)
 
-// Ueberschriften gross, Werte fett, Zusatzangaben klein und grau.
+// Headings large, values bold, additional details small and gray.
 private val AppTypography = Typography(
     displayLarge = TextStyle(fontFamily = Sans, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp).kopf(),
     displayMedium = TextStyle(fontFamily = Sans, fontSize = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp).kopf(),
@@ -253,8 +253,8 @@ private val AppTypography = Typography(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TryfolioTheme(dark: Boolean = true, coloredChart: Boolean = false, sepia: Boolean = false, content: @Composable () -> Unit) {
-    // Im hellen Design sind Gruen, Rot, Link, Gelb und Rand dunkler, damit sie auf Weiss lesbar bleiben.
-    // Sepia gilt nur, wenn nicht dunkel gewaehlt ist.
+    // In the light theme green, red, link, yellow and border are darker so that they stay readable on white.
+    // Sepia only applies if dark is not selected.
     val papier = sepia && !dark
     androidx.compose.runtime.SideEffect { Kategorie.sepia = papier }
     val base = if (dark)
@@ -269,7 +269,7 @@ fun TryfolioTheme(dark: Boolean = true, coloredChart: Boolean = false, sepia: Bo
             Tr.greenHell, Tr.redHell, Tr.gray5, Color(0xFF000000),
             link = Tr.linkHell, dark = false, warn = Tr.warnHell, rand = Tr.randHell, globus = GlobusPalette.HELL,
         )
-    // Ansichtmodus: Kurve neutral oder in Gruen und Rot.
+    // View mode: curve neutral or in green and red.
     val signal = base.copy(coloredLine = coloredChart)
 
     MaterialTheme(
@@ -277,8 +277,8 @@ fun TryfolioTheme(dark: Boolean = true, coloredChart: Boolean = false, sepia: Bo
         typography = AppTypography,
         shapes = AppShapes,
     ) {
-        // Alles Antippbare hellt sich beim Druecken kurz und gleichmaessig auf, im hellen Design dunkelt es ab
-        // (Tippflaeche.kt). Was in Material-Bausteinen noch eine eigene Welle zeichnet, bekommt dieselbe Farbe und Staerke.
+        // Everything tappable briefly and evenly lightens when pressed, in the light theme it darkens
+        // (Tippflaeche.kt). Whatever in Material components still draws its own ripple gets the same color and strength.
         val tipp = if (dark) TippFarbe(Color.White, gedrueckt = 0.14f, fokus = 0.06f, schwebend = 0.06f)
         else TippFarbe(if (papier) Tr.sepiaText else Color.Black, gedrueckt = 0.10f, fokus = 0.05f, schwebend = 0.05f)
         val ripple = RippleConfiguration(

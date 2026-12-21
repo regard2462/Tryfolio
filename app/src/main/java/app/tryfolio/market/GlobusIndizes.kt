@@ -1,13 +1,13 @@
 package app.tryfolio.market
 
-// Leitindex je Land fuer den Globus: Kuerzel des Landes (ISO 3166 alpha-2) -> Yahoo-Kuerzel und Name. Alle Kuerzel am
-// 09.11.2026 mit dem Chart-Endpunkt geprueft und mit Kursen von diesem Tag; Indizes mit nur einem Tageskurs sind brauchbar
-// (der Vortag steht in chartPreviousClose). Nicht aufgenommen: Venezuela (IBC.CR meldet +64,7 % gegen einen veralteten
-// Vortagswert), Argentinien und Peru nur als ETF (^IPSA und Schreibweisen liefern bei Yahoo nichts; ^MERV fuehrt am 12.11.2026 nur
-// einen Kurs von Mitte Oktober).
+// Benchmark index per country for the globe: country code (ISO 3166 alpha-2) -> Yahoo ticker and name. All tickers checked on
+// 09.11.2026 with the chart endpoint and with prices from that day; indices with only one daily price are usable
+// (the previous day is in chartPreviousClose). Not included: Venezuela (IBC.CR reports +64,7 % against an outdated
+// previous-day value), Argentina and Peru only as ETF (^IPSA and spellings deliver nothing at Yahoo; ^MERV on 12.11.2026 carries only
+// one price from mid-October).
 object GlobusIndizes {
-    // etf: Laender-ETF in US-Dollar als Ersatz, wo Yahoo keinen brauchbaren Index fuehrt. laenderIndex: MSCI- oder FTSE-Laenderindex
-    // statt des Leitindex der Boerse (echter Preisindex mit Tageskurs, aber nicht der Index der Boerse selbst)
+    // etf: country ETF in US dollars as a substitute where Yahoo carries no usable index. laenderIndex: MSCI or FTSE country index
+    // instead of the exchange's benchmark index (a real price index with a daily price, but not the index of the exchange itself)
     data class Index(val symbol: String, val name: String, val etf: Boolean = false, val laenderIndex: Boolean = false)
 
     val NACH_LAND: Map<String, Index> = linkedMapOf(
@@ -51,32 +51,32 @@ object GlobusIndizes {
         "IE" to Index("^ISEQ", "ISEQ All Share"),
         "GR" to Index("GD.AT", "Athex Composite"),
         "HU" to Index("^BUX.BD", "BUX"),
-        // Nasdaq Baltic: Gesamtindizes (am 06.11.2026 mit aktuellen Tageskursen geprueft)
-        // Island (am 07.11.2026 geprueft, Yahoo fuehrt ihn wieder mit Tageskurs)
+        // Nasdaq Baltic: all-share indices (checked with current daily prices on 06.11.2026)
+        // Iceland (checked on 07.11.2026, Yahoo carries it with a daily price again)
         "IS" to Index("^OMXI15", "OMX Iceland 15"),
         "EE" to Index("^OMXTGI", "OMX Tallinn GI"),
         "LV" to Index("^OMXRGI", "OMX Riga GI"),
         "LT" to Index("^OMXVGI", "OMX Vilnius GI"),
-        // Leitindizes mit nur einem Tageskurs (Vortag ueber chartPreviousClose)
+        // Benchmark indices with only one daily price (previous day via chartPreviousClose)
         "CZ" to Index("FPXAA.PR", "PX"),
         "RO" to Index("^BET.RO", "BET"),
         "AE" to Index("DFMGI.AE", "DFM General Index"),
         "QA" to Index("^GNRI.QA", "QE Index"),
         "KW" to Index("^BKP.KW", "Boursa Kuwait Premier"),
         "VN" to Index("^VNINDEX.VN", "VN-Index"),
-        // MSCI- und FTSE-Laenderindizes fuer Laender ohne Leitindex bei Yahoo
+        // MSCI and FTSE country indices for countries without a benchmark index at Yahoo
         "CO" to Index("^737809-COP-STRD", "MSCI COLCAP", laenderIndex = true),
         "MA" to Index("^105765-MAD-STRD", "MSCI Morocco", laenderIndex = true),
         "JO" to Index("^940000-JOD-STRD", "MSCI Jordan", laenderIndex = true),
         "OM" to Index("^133714-OMR-STRD", "MSCI Oman", laenderIndex = true),
         "NA" to Index("N098.FGI", "FTSE/JSE Namibia", laenderIndex = true),
         "CL" to Index("WICHL.FGI", "FTSE Chile", laenderIndex = true),
-        // Ersatz ueber Laender-ETF in US-Dollar, wo es keinen Index mit Tageskurs gibt
+        // Substitute via country ETF in US dollars where there is no index with a daily price
         "AR" to Index("ARGT", "Global X MSCI Argentina", etf = true),
         "PE" to Index("EPU", "iShares MSCI Peru", etf = true),
     )
 
-    // Leitindizes ohne Yahoo-Kurs, direkt von der Boerse abgerufen (BoersenDirekt); das Symbol ist die Kennung der Quelle.
+    // Benchmark indices without a Yahoo price, fetched directly from the exchange (BoersenDirekt); the symbol is the identifier of the source.
     val DIREKT: Map<String, Index> = BoersenDirekt.laender().mapValues { (_, q) -> Index(q.id, q.index) }
 
     val SYMBOLE: List<String> = NACH_LAND.values.map { it.symbol }

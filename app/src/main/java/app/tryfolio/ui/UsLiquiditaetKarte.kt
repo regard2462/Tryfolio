@@ -31,8 +31,8 @@ import app.tryfolio.market.UsLiquiditaetApi
 import app.tryfolio.market.ohneAbbruch
 import kotlin.math.abs
 
-// Kompakte Makro-Karte fuer US-Dollar-Liquiditaet (TGA, ON RRP, SOFR und kombinierte Kennzahl),
-// juengste US-Staatsanleihe-Auktionen (Bid-to-Cover, Rendite) sowie Top-Auslandsgläubiger (TIC).
+// Compact macro card for US dollar liquidity (TGA, ON RRP, SOFR and combined metric),
+// latest US government bond auctions (bid-to-cover, yield) and top foreign creditors (TIC).
 @Composable
 internal fun UsLiquiditaetKarte(state: AppState) {
     var stand by remember { mutableStateOf<UsLiquiditaetApi.Stand?>(null) }
@@ -75,7 +75,7 @@ internal fun UsLiquiditaetKarte(state: AppState) {
             )
         }
 
-        // Kombinierte Liquiditaetskennzahl (TGA + ON RRP)
+        // Combined liquidity metric (TGA + ON RRP)
         daten.gebundeneLiquiditaetMrd?.let { summe ->
             val lage = daten.lage
             val delta = daten.gebundeneAenderungMrd
@@ -92,7 +92,7 @@ internal fun UsLiquiditaetKarte(state: AppState) {
                 Column(horizontalAlignment = Alignment.End) {
                     if (delta != null) {
                         val vz = if (delta >= 0.0) "+" else "−"
-                        // Negatives Delta bei TGA+RRP bedeutet Zufluss in den Markt (positiv fuer Liquiditaet)
+                        // A negative delta in TGA+RRP means an inflow into the market (positive for liquidity)
                         val farbe = when {
                             abs(delta) < 1.0 -> grau
                             delta < 0.0 -> signal.up
@@ -119,10 +119,10 @@ internal fun UsLiquiditaetKarte(state: AppState) {
             }
         }
 
-        // Einzelwerte: TGA, Reverse Repo, SOFR
+        // Individual values: TGA, reverse repo, SOFR
         daten.tga?.let { tga ->
             val deltaText = tga.aenderungMrd?.let { d ->
-                // Rundet der Betrag auf null, steht kein Vorzeichen davor (nie "−0,0")
+                // If the amount rounds to zero, there is no sign in front of it (never "−0,0")
                 val vz = if (abs(d) < 0.05) "" else if (d >= 0.0) "+" else "−"
                 "$vz${Fmt.num(abs(d), 1)}"
             }
@@ -154,7 +154,7 @@ internal fun UsLiquiditaetKarte(state: AppState) {
             )
         }
 
-        // Geldmarktfonds (Form N-MFP, ueber die Monatsreihen des OFR): Vermoegen, Anteil Repo und Anteil Treasuries
+        // Money market funds (Form N-MFP, via the OFR's monthly series): assets, share of repo and share of Treasuries
         daten.mmf?.let { m ->
             val s = app.tryfolio.i18n.Sec0712Texte
             LiquiditaetZeile(
@@ -167,7 +167,7 @@ internal fun UsLiquiditaetKarte(state: AppState) {
             LiquiditaetZeile(label = s.t("mmf.treasury"), wert = Fmt.pct(m.treasuryAnteil, 1), zusatz = UsLiquiditaetTexte.t("mrdUsd", Fmt.num(m.treasuryMrd, 0)))
         }
 
-        // Bundesschuld (brutto) und ihre Veraenderung gegenueber dem aeltesten der letzten 30 Tage
+        // Federal debt (gross) and its change compared with the oldest of the last 30 days
         schulden.lastOrNull()?.let { jung ->
             val frueh = schulden.firstOrNull()?.takeIf { it.datum != jung.datum }
             val delta = frueh?.let { jung.gesamtMrd - it.gesamtMrd }
@@ -298,7 +298,7 @@ internal fun UsLiquiditaetKarte(state: AppState) {
     }
 }
 
-// ISO-Datum der Quellen ("2026-11-25") im Datumsformat der App, sonst unverändert.
+// ISO date of the sources ("2026-11-25") in the app's date format, otherwise unchanged.
 private fun isoDatum(iso: String): String =
     runCatching { Fmt.date(java.time.LocalDate.parse(iso.take(10)).toEpochDay() * 86_400_000L) }.getOrDefault(iso)
 
@@ -307,8 +307,8 @@ private fun standText(iso: String): String? = iso.takeIf { it.isNotBlank() }?.le
 @Composable
 private fun LiquiditaetZeile(label: String, wert: String, zusatz: String? = null, stand: String? = null) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Bezeichnung links und Wert rechts in einer Zeile; Zusatz und Stand stehen darunter ueber die volle Breite rechtsbuendig. So presst der
-    // lange Zusatz die Bezeichnung nicht mitten im Wort auseinander (Geldmarktfonds, SOFR-Tagesgeldsatz bei Schrift 1.3).
+    // Label left and value right on one line; addition and date stand below across the full width, right-aligned. This way the
+    // long addition does not push the label apart in the middle of a word (money market funds, SOFR overnight rate at font scale 1.3).
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(

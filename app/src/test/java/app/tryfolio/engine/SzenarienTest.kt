@@ -17,7 +17,7 @@ import java.util.Random
 import kotlin.math.exp
 import kotlin.math.ln
 
-// Rechenbeispiele "Was waere, wenn": feste Reihen und feste Steigungen, kein Netz.
+// Calculation examples "What if": fixed series and fixed slopes, no network.
 class SzenarienTest {
     private val tagMs = 86_400_000L
     private val ersterFreitag = 16_808L
@@ -40,7 +40,7 @@ class SzenarienTest {
     private fun posten(symbol: String, wert: Double = 100.0, messbar: Boolean = true, waehrung: Map<String, Double> = mapOf("EUR" to 1.0)) =
         Posten(symbol, symbol, wert, messbar, waehrung)
 
-    // Wochenrenditen mit bekannter Abhaengigkeit: y = 0.8 * Markt + b * Groesse + Rauschen
+    // Weekly returns with known dependency: y = 0.8 * market + b * size + noise
     private fun abhaengig(n: Int, b: Double, seed: Long, bHalb2: Double = b): Triple<List<Candle>, List<Candle>, List<Candle>> {
         val m = zufall(n, seed)
         val g = zufall(n, seed + 1)
@@ -64,7 +64,7 @@ class SzenarienTest {
     fun zuKurzeReiheOhneMessung() {
         val (w, m, g) = abhaengig(120, -0.6, 52)
         assertTrue(Szenarien.messen(w, m, mapOf(Faktor.OEL to g)).steigungen.isEmpty())
-        // fehlende Kerzen der Groesse: keine Messung dieser Groesse
+        // missing candles of the size: no measurement of this size
         val (w2, m2, _) = abhaengig(480, -0.6, 53)
         assertTrue(Szenarien.messen(w2, m2, mapOf(Faktor.OEL to emptyList())).steigungen.isEmpty())
     }
@@ -82,7 +82,7 @@ class SzenarienTest {
         val z = zufall(n, 62, 0.1)
         val r = zufall(n, 63, 0.004)
         val y = DoubleArray(n) { 0.8 * m[it] - 0.05 * z[it] + r[it] }
-        // Zinsreihe als Stand in Punkten: Summe der Aenderungen
+        // Rate series as a level in points: sum of the changes
         var stand = 4.0
         val zinsen = ArrayList<Candle>()
         for (i in 0..n) {
@@ -101,19 +101,19 @@ class SzenarienTest {
         val st = Steigung(0.4, 0.1, 0.3 to 0.5)
         assertEquals(0.3 - 0.2, st.grenzen.first, 1e-12)
         assertEquals(0.5 + 0.2, st.grenzen.second, 1e-12)
-        // positive Steigung: nie unter null
+        // positive slope: never below zero
         val nah = Steigung(0.2, 0.3, 0.1 to 0.3)
         assertEquals(0.0, nah.grenzen.first, 0.0)
         assertEquals(0.3 + 0.6, nah.grenzen.second, 1e-12)
-        // negative Steigung: nie ueber null
+        // negative slope: never above zero
         val neg = Steigung(-0.2, 0.3, -0.1 to -0.3)
         assertEquals(-0.3 - 0.6, neg.grenzen.first, 1e-12)
         assertEquals(0.0, neg.grenzen.second, 0.0)
-        // Wirkung im Depot: Gold +30 %, Spanne 0 % bis ...
+        // Effect in the portfolio: gold +30 %, range 0 % to ...
         val z = Szenarien.rechnen(Szenario.GOLD, 30.0, listOf(posten("A")), mapOf("A" to Messung(mapOf(Faktor.GOLD to nah))))
         assertEquals(0.0, z.von, 0.0)
         assertEquals(exp(0.9 * ln(1.3)) - 1.0, z.bis, 1e-12)
-        // Gold faellt: dieselbe Steigung wirkt ins Minus, die Grenzen vertauschen sich
+        // Gold falls: the same slope acts negatively, the bounds swap
         val f = Szenarien.rechnen(Szenario.GOLD, -30.0, listOf(posten("A")), mapOf("A" to Messung(mapOf(Faktor.GOLD to nah))))
         assertEquals(exp(0.9 * ln(0.7)) - 1.0, f.von, 1e-12)
         assertEquals(0.0, f.bis, 0.0)
@@ -156,9 +156,9 @@ class SzenarienTest {
         assertEquals(0.75 * aLo + 0.25 * bLo, z.von, 1e-12)
         assertEquals(0.75 * aHi + 0.25 * bHi, z.bis, 1e-12)
         assertEquals(1.0, z.belegt, 1e-12)
-        // groesster Beitrag zuerst
+        // largest contribution first
         assertEquals("A", z.beitraege[0].posten.symbol)
-        // Gold faellt: das Vorzeichen dreht sich
+        // Gold falls: the sign flips
         val faellt = Szenarien.rechnen(Szenario.GOLD, -30.0, ps, me)
         assertTrue(faellt.bis < 0.0 || faellt.von < 0.0)
         assertTrue(faellt.von < z.von)
@@ -174,12 +174,12 @@ class SzenarienTest {
         assertEquals(0.0, z.bis, 0.0)
         assertEquals(0.0, z.belegt, 0.0)
         assertTrue(z.beitraege.isEmpty())
-        // betroffen: Position mit bisherigem Zusammenhang und Richtung
+        // affected: position with previous relationship and direction
         val b = Szenarien.betroffene(Szenario.ZINS, listOf(posten("A", 300.0), posten("B", 100.0)), me, "EUR")!!
         assertEquals(listOf("A"), b.betroffen.map { it.symbol })
         assertEquals(-1, b.betroffen[0].richtung)
         assertEquals(0.75, b.anteil, 1e-12)
-        // berechenbare Szenarien haben keine Liste ohne Zahl
+        // computable scenarios have no list without a number
         assertNull(Szenarien.betroffene(Szenario.OEL, listOf(posten("A")), me, "EUR"))
     }
 
@@ -193,11 +193,11 @@ class SzenarienTest {
         assertEquals(1.0, b.betroffen[0].dollar, 1e-12)
         assertEquals(0.5, b.betroffen[1].dollar, 1e-12)
         assertEquals(0.5, b.anteil, 1e-12)
-        // Dollar als Heimatwaehrung: der Anteil in anderen Waehrungen zaehlt
+        // Dollar as home currency: the share in other currencies counts
         assertEquals(0.0, Szenarien.dollarAnteil(usd.waehrung, "USD"), 0.0)
         assertEquals(1.0, Szenarien.dollarAnteil(eur.waehrung, "USD"), 1e-12)
         assertEquals(0.5, Szenarien.dollarAnteil(halb.waehrung, "EUR"), 1e-12)
-        // Anteile werden normiert
+        // Shares are normalized
         assertEquals(1.0, Szenarien.dollarAnteil(mapOf("USD" to 2.0), "EUR"), 1e-12)
     }
 
@@ -208,12 +208,12 @@ class SzenarienTest {
         assertEquals(0.0, leer.belegt, 0.0)
         assertTrue(leer.beitraege.isEmpty())
         assertNull(Szenarien.betroffene(Szenario.DOLLAR, emptyList(), emptyMap(), "EUR"))
-        // Bargeld und Derivate sind keine messbaren Posten
+        // Cash and derivatives are not measurable items
         val nurBar = Szenarien.rechnen(Szenario.OEL, 30.0, listOf(posten("BAR", 500.0, messbar = false)), mapOf("BAR" to messung(Faktor.OEL, 1.0, 1.0, 1.0)))
         assertEquals(0.0, nurBar.von, 0.0)
         assertEquals(0.0, nurBar.bis, 0.0)
         assertEquals(0.0, nurBar.belegt, 0.0)
-        // Nicht messbare Posten bleiben im Nenner: der belegte Anteil bezieht sich auf alle Posten
+        // Non-measurable items stay in the denominator: the evidenced share refers to all items
         val mit = Szenarien.rechnen(Szenario.OEL, 30.0, listOf(posten("A", 100.0), posten("D", 100.0, messbar = false)), mapOf("A" to messung(Faktor.OEL, 0.5, 0.5, 0.5)))
         assertEquals(0.5, mit.belegt, 1e-12)
         assertEquals(0.5 * (exp(0.5 * ln(1.3)) - 1.0), mit.von, 1e-12)
@@ -282,7 +282,7 @@ class SzenarienTest {
 
     @Test(timeout = 20_000)
     fun wechselkursNimmtDenScheinzusammenhangHeraus() {
-        // Der Wert haengt nur am Wechselkurs, Gold laeuft zur Haelfte mit dem Wechselkurs: ohne ihn wirkt Gold belegt
+        // The security depends only on the exchange rate, gold moves half with the exchange rate: without it gold appears evidenced
         val n = 2000
         val m = zufall(n, 71)
         val fx = zufall(n, 72)
@@ -308,7 +308,7 @@ class SzenarienTest {
         assertEquals(1.2, mit.steigungen[Faktor.GOLD]!!.gesamt, 0.1)
     }
 
-    // Eigener Wert (Regler): die Rechnung gilt fuer jeden Wert in den Grenzen, nicht nur fuer die Vorgaben
+    // Own value (slider): the calculation holds for any value within the bounds, not only for the presets
     @Test(timeout = 20_000)
     fun beliebigeWerteInDenGrenzen() {
         val st = Steigung(0.4, 0.1, 0.3 to 0.5)
@@ -321,7 +321,7 @@ class SzenarienTest {
             assertEquals(maxOf(exp(lo * x), exp(hi * x)) - 1.0, z.bis, 1e-12)
             assertEquals(v, z.schock, 0.0)
         }
-        // je weiter der Wert nach oben geht, desto groesser die Wirkung bei positiver Steigung
+        // the further the value goes up, the larger the effect with a positive slope
         val a = Szenarien.rechnen(Szenario.OEL, 20.0, listOf(posten("A")), m).bis
         val b = Szenarien.rechnen(Szenario.OEL, 80.0, listOf(posten("A")), m).bis
         assertTrue(b > a && a > 0.0)
@@ -336,7 +336,7 @@ class SzenarienTest {
         assertEquals(-30.0, Szenarien.begrenzen(Szenario.DOLLAR, -50.0), 0.0)
         assertEquals(30.0, Szenarien.begrenzen(Szenario.DOLLAR, 99.0), 0.0)
         assertEquals(30.0, Szenarien.begrenzen(Szenario.GOLD, Double.NaN), 0.0)
-        // alle Vorgaben liegen innerhalb der Grenzen
+        // all presets lie within the bounds
         Szenario.entries.forEach { s -> s.stufen.forEach { assertTrue(it >= s.min && it <= s.max) } }
     }
 

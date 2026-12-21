@@ -14,11 +14,11 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-// Rueckfall hinter Yahoo ohne Schluessel: Krypto (Kraken, Binance) und Wechselkurse (Frankfurter). Die Antworten
-// sind kurze, selbst geschriebene Beispiele im Format der Anbieter, ohne Netzabruf.
+// Fallback behind Yahoo without key: crypto (Kraken, Binance) and exchange rates (Frankfurter). The responses
+// are short, self-written examples in the providers' format, without network fetch.
 class Fassung081KryptoDevisenRueckfallTest {
 
-    // Kraken braucht die Zustimmung des Nutzers (Bedingungen: nur zum eigenen Nutzen), die Tests dieser Klasse gehen davon aus, dass sie vorliegt
+    // Kraken needs the user's consent (terms: for own use only), the tests of this class assume that it has been given
     @Before fun vorher() {
         app.tryfolio.engine.Quellenwahl.zustimmungSetzen(app.tryfolio.engine.Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet())
     }
@@ -33,11 +33,11 @@ class Fassung081KryptoDevisenRueckfallTest {
         val netz = Netz { 200 to krakenTicker }
         assertTrue(quelle(netz).kurse(listOf("BTC-USD")).isEmpty())
         assertEquals(0, netz.anzahl("kraken"))
-        // EUR-Paare behalten Binance
+        // EUR pairs keep Binance
         val eur = Netz { if ("kraken" in it) 200 to krakenTicker else 200 to binanceTicker }
         assertEquals("Binance", quelle(eur).kurse(listOf("BTC-EUR")).getValue("BTC-EUR").exchange)
         assertEquals(0, eur.anzahl("kraken"))
-        // mit Zustimmung fragt die Kette Kraken
+        // with consent the chain asks Kraken
         app.tryfolio.engine.Quellenwahl.zustimmen(app.tryfolio.engine.Quellenrang.Q.KRAKEN, true)
         val mit = Netz { 200 to krakenTicker }
         assertEquals("Kraken", quelle(mit).kurse(listOf("BTC-USD")).getValue("BTC-USD").exchange)
@@ -47,7 +47,7 @@ class Fassung081KryptoDevisenRueckfallTest {
     private val heute = MassiveKurse.tagAus("2026-11-14")!!
     private val jetzt = heute * tag + 12 * 3_600_000L
 
-    // Uhr, die bei jedem Aufruf 1,5 Sekunden weiterlaeuft, damit der Mindestabstand der Quellen immer erfuellt ist
+    // Clock that advances 1.5 seconds on every call, so that the minimum interval of the sources is always met
     private class Lauf(var t: Long) { fun jetzt(): Long { t += 1_500L; return t } }
 
     private val krakenTicker = """{"error":[],"result":{"XXBTZUSD":{"a":["64798.10000","1","1.000"],"b":["64798.00000","2","2.000"],"c":["64798.00000","0.00078864"],"v":["2792.9","3249.9"],"p":["64640.7","64697.7"],"t":[162615,195044],"l":["63840.00000","63840.00000"],"h":["65633.50000","65633.50000"],"o":"65314.60000"}}}"""
@@ -57,7 +57,7 @@ class Fassung081KryptoDevisenRueckfallTest {
     private val krakenKerzen = """{"error":[],"result":{"XETHZEUR":[[1732579200,"3265.14","3306.03","3107.45","3168.01","3192.06","6605.67",44774],[1732665600,"3168.01","3487.18","3149.53","3460.57","3362.56","8987.73",34198]],"last":1732665600}}"""
     private val binanceKerzen = """[[1794700800000,"64150.01","66132.01","62006.00","65351.05","29231.16",1794787199999,"1884357980.75",7395485,"13224.04","853161645.97","0"],[1794787200000,"65351.05","65696.16","63905.01","64860.00","17645.97",1794873599999,"1141950468.27",3966700,"9062.31","586559363.25","0"]]"""
 
-    // ---------------------------------------------------------------- Zuordnung und Auswahl der Stufe
+    // ---------------------------------------------------------------- Mapping and choice of the stage
 
     @Test
     fun symbolZuordnung() {
@@ -128,7 +128,7 @@ class Fassung081KryptoDevisenRueckfallTest {
         for (c in listOf(200, 400, 404, 500)) assertFalse(c.toString(), KryptoFreiKurse.sperrend(c))
     }
 
-    // ---------------------------------------------------------------- Leser
+    // ---------------------------------------------------------------- Readers
 
     @Test
     fun kurseDerBeidenAnbieter() {
@@ -158,7 +158,7 @@ class Fassung081KryptoDevisenRueckfallTest {
         assertTrue(KryptoFreiKurse.kerzenLesen(Anbieter.BINANCE, "[]")!!.isEmpty())
     }
 
-    // ---------------------------------------------------------------- Stufen und Kette
+    // ---------------------------------------------------------------- Stages and chain
 
     private fun krakenTage(n: Int): String {
         val ende = Math.floorDiv(jetzt, tag)
@@ -195,7 +195,7 @@ class Fassung081KryptoDevisenRueckfallTest {
         val q = quelle(netz).kurse(listOf("BTC-EUR"))
         assertEquals("Binance", q.getValue("BTC-EUR").exchange)
         assertEquals(1, netz.anzahl("kraken")); assertEquals(1, netz.anzahl("binance"))
-        // Ein Dollar-Paar hat hinter Kraken keine Stufe mehr
+        // A dollar pair has no stage left behind Kraken
         assertTrue(quelle(netz).kurse(listOf("BTC-USD")).isEmpty())
     }
 
@@ -237,7 +237,7 @@ class Fassung081KryptoDevisenRueckfallTest {
 
     @Test
     fun abgeschnittenerVerlaufGehtAnDieNaechsteStufe() = runBlocking {
-        // Kraken liefert 720 Tageskerzen, gefragt sind zehn Jahre: Anfang fehlt, Binance (Euro-Paar) uebernimmt
+        // Kraken delivers 720 daily candles, ten years are requested: the start is missing, Binance (euro pair) takes over
         val netz = Netz {
             when {
                 "kraken" in it -> 200 to krakenTage(720)
@@ -249,7 +249,7 @@ class Fassung081KryptoDevisenRueckfallTest {
         assertEquals(1, netz.anzahl("kraken")); assertEquals(1, netz.anzahl("binance.vision/api/v3/klines?symbol=BTCEUR"))
         val frei = Netz { if ("kraken" in it) 200 to krakenTage(720) else 404 to "" }
         assertTrue(quelle(frei).kerzenZwischen("BTC-USD", jetzt - 3_660 * tag, jetzt, "1d").candles.isEmpty())
-        // ein Zeitraum innerhalb der 720 Kerzen reicht
+        // a period within the 720 candles is enough
         val ok = Netz { if ("kraken" in it) 200 to krakenTage(720) else 404 to "" }
         assertEquals(365, quelle(ok).kerzenZwischen("BTC-USD", jetzt - 364 * tag, jetzt, "1d").candles.size)
     }
@@ -379,7 +379,7 @@ class Fassung081KryptoDevisenRueckfallTest {
 
     @Test
     fun frankfurterHintereinanderInKetteMitEzb() = runBlocking {
-        // EZB ohne Antwort, Frankfurter springt ein
+        // ECB without response, Frankfurter steps in
         val ezb = EzbQuelle({ _, _ -> MarketApi.Antwort(500, null) }, uhr = Lauf(jetzt)::jetzt)
         val netz = Netz { 200 to reihe }
         val kette = KursQuellenKette(listOf(ezb, frankfurter(netz)))
@@ -387,7 +387,7 @@ class Fassung081KryptoDevisenRueckfallTest {
         assertEquals(7, kette.kerzen("EURUSD=X", "1mo", "1d").candles.size)
     }
 
-    // ---------------------------------------------------------------- Verzeichnis und Texte
+    // ---------------------------------------------------------------- Index and texts
 
     @Test
     fun quellenverzeichnisFuehrtDieHosts() {

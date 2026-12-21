@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Glocke je Wertpapier (0.77): welche Arten es fuer einen Wert gibt, wann eine Art meldet, Merker, Zusammenfassung.
+// Bell per security (0.77): which types exist for a security, when a type reports, flags, summary.
 class Fassung077GlockeTest {
     private val heute = 20_000L
     private val tag = 86_400_000L
@@ -29,7 +29,7 @@ class Fassung077GlockeTest {
 
     private fun arten(typ: AssetType, us: Boolean, dividende: Boolean?) = Wertglocke.moeglich(typ, us, dividende).flatMap { it.arten }
 
-    // ------------------------------------------------------------ welche Arten es gibt
+    // ------------------------------------------------------------ which types exist
 
     @Test fun usAktieMitDividendeHatAlleArten() {
         val a = arten(AssetType.STOCK, us = true, dividende = true)
@@ -42,7 +42,7 @@ class Fassung077GlockeTest {
         val de = arten(AssetType.STOCK, us = false, dividende = false)
         assertFalse(Alarmarten.INSIDER in de || Alarmarten.INSIDER_VK in de || Alarmarten.ACHTK in de || Alarmarten.EXDIV in de)
         assertTrue(Alarmarten.NEWS in de && Alarmarten.QUARTAL in de && Alarmarten.ANALYST in de)
-        // Dividende unbekannt: ohne Ex-Tag
+        // Dividend unknown: without ex-date
         assertFalse(Alarmarten.EXDIV in arten(AssetType.STOCK, true, null))
         val krypto = arten(AssetType.CRYPTO, us = true, dividende = null)
         assertEquals(
@@ -63,11 +63,11 @@ class Fassung077GlockeTest {
         assertTrue(Alarmarten.INSIDER in a && Alarmarten.EXDIV in a)
         assertEquals(Wertglocke.Gruppe.INSIDER, sicht.first { Alarmarten.INSIDER in it.arten }.gruppe)
         assertEquals(sicht.map { it.gruppe.ordinal }, sicht.map { it.gruppe.ordinal }.sorted())
-        // ohne Besonderheit bleibt die Liste, wie sie ist
+        // without a special feature the list stays as it is
         assertTrue(Wertglocke.sichtbar(m, setOf(Alarmarten.NEWS)) === m)
     }
 
-    // ------------------------------------------------------------ Alle, Umlegen
+    // ------------------------------------------------------------ All, toggling
 
     @Test fun alleSchaltetAllesAusserKursmarken() {
         val m = Wertglocke.moeglich(AssetType.STOCK, true, true)
@@ -81,7 +81,7 @@ class Fassung077GlockeTest {
         val an = Wertglocke.umlegen(listOf(markeDa), "AAPL", alle, true, neu)
         assertEquals(1 + alle.size, an.size)
         assertTrue(Wertglocke.alleAn(m, an.map { Wertglocke.artVon(it) }.toSet()))
-        // aus: Kursmarke bleibt
+        // off: price mark stays
         val aus = Wertglocke.umlegen(an, "AAPL", alle, false, neu)
         assertEquals(listOf(markeDa), aus)
     }
@@ -91,7 +91,7 @@ class Fassung077GlockeTest {
         val l = Wertglocke.umlegen(listOf(da), "AAPL", listOf(Alarmarten.NEWS, Alarmarten.QUARTAL), true) { alarm(it) }
         assertEquals(2, l.size)
         assertEquals("123", l.first { it.art == Alarmarten.NEWS }.merk)
-        // anderer Wert bleibt unberuehrt
+        // another security stays untouched
         val fremd = alarm(Alarmarten.NEWS, symbol = "MSFT")
         assertEquals(listOf(fremd), Wertglocke.umlegen(listOf(fremd, da), "AAPL", listOf(Alarmarten.NEWS), false) { alarm(it) })
     }
@@ -108,7 +108,7 @@ class Fassung077GlockeTest {
         assertEquals(2.0, neu.single().tagesProzent, 0.0)
     }
 
-    // ------------------------------------------------------------ wann eine Art meldet
+    // ------------------------------------------------------------ when a type reports
 
     private fun geschaeft(kauf: Boolean, a: String, f: String = "2026-11-10", wert: Double = 250_000.0) =
         SecInsider.Geschaeft(a = a, k = "AAPL", e = "Apple", p = "Jemand", kauf = kauf, d = f, f = f, wert = wert)
@@ -120,7 +120,7 @@ class Fassung077GlockeTest {
         assertEquals("ALERT_INSIDER_SELL", e.tag)
         assertEquals(250_000.0, e.extra, 1e-9)
         assertFalse(Alarmarten.pruefen(e.neu, daten(insider = liste)).gemeldet)
-        // der Kaufalarm sieht den Verkauf nicht
+        // the buy alarm does not see the sale
         val kauf = Alarmarten.pruefen(alarm(Alarmarten.INSIDER), daten(insider = listOf(geschaeft(kauf = false, a = "0002"))))
         assertFalse(kauf.gemeldet)
         assertEquals("ALERT_INSIDER", Alarmarten.pruefen(alarm(Alarmarten.INSIDER), daten(insider = liste)).tag)
@@ -134,11 +134,11 @@ class Fassung077GlockeTest {
         assertEquals("ALERT_HIGH52", hoch.tag)
         assertEquals(120.0, hoch.extra, 1e-9)
         assertFalse(Alarmarten.pruefen(hoch.neu, daten(kurs = 120.0, hoch52 = 120.0, tagesHoch = 120.0)).gemeldet)
-        // am naechsten Handelstag wieder
+        // again on the next trading day
         assertTrue(Alarmarten.pruefen(hoch.neu, daten(kurs = 121.0, hoch52 = 121.0, tagesHoch = 121.0).copy(heute = heute + 1)).gemeldet)
         val tief = Alarmarten.pruefen(a, daten(kurs = 80.0, hoch52 = 120.0, tief52 = 80.0, tagesHoch = 82.0, tagesTief = 80.0))
         assertEquals("ALERT_LOW52", tief.tag)
-        // ohne aktuellen Kurs oder ohne Spanne nichts
+        // without a current price or without a range nothing
         assertFalse(Alarmarten.pruefen(a, daten(kurs = 120.0, hoch52 = 120.0, aktuell = false)).gemeldet)
         assertFalse(Alarmarten.pruefen(a, daten(kurs = 120.0)).gemeldet)
     }
@@ -153,9 +153,9 @@ class Fassung077GlockeTest {
         assertTrue(e.gemeldet)
         assertEquals("ALERT_NEWS", e.tag)
         assertEquals(n1.titel, e.text)
-        // dieselbe Meldung nicht noch einmal
+        // not the same notification again
         assertFalse(Alarmarten.pruefen(e.neu, daten(news = listOf(alt, n1))).gemeldet)
-        // die neueste von mehreren
+        // the newest of several
         val n2 = Alarmarten.NewsTreffer(seit + 5000, "Apple announces new chip")
         val zwei = Alarmarten.pruefen(e.neu, daten(news = listOf(n1, n2)))
         assertTrue(zwei.gemeldet)
@@ -169,7 +169,7 @@ class Fassung077GlockeTest {
         val alt = Analystenbilanz.Urteil("Alt AG", seit - 5000, "Buy", "Hold", "up")
         val hoch = Analystenbilanz.Urteil("Haus A", seit + 1000, "Buy", "Hold", "up")
         val bestaetigt = Analystenbilanz.Urteil("Haus B", seit + 2000, "Buy", "Buy", "main")
-        // nicht abgerufen: nichts, auch kein Pruefstempel
+        // not fetched: nothing, no check stamp either
         assertEquals(a, Alarmarten.pruefen(a, daten()).neu)
         val e = Alarmarten.pruefen(a, daten(analyst = listOf(alt, hoch, bestaetigt)))
         assertTrue(e.gemeldet)
@@ -183,7 +183,7 @@ class Fassung077GlockeTest {
     }
 
     @Test fun quartalszahlenMeldenAmVortagEinmal() {
-        // Termin Montag, Standardvorlauf ein Tag: gemeldet wird am Sonntag
+        // Event Monday, default lead time one day: reported on Sunday
         val montag = java.time.LocalDate.of(2026, 11, 30).toEpochDay()
         val sonntag = montag - 1
         val a = alarm(Alarmarten.QUARTAL)
@@ -194,10 +194,10 @@ class Fassung077GlockeTest {
         assertEquals("ALERT_EARNINGS", e.tag)
         assertEquals(montag.toDouble(), e.extra, 0.0)
         assertFalse(Alarmarten.pruefen(e.neu, daten(quartal = montag).copy(heute = montag)).gemeldet)
-        // schon vorbei oder unbekannt: nichts
+        // already past or unknown: nothing
         assertFalse(Alarmarten.pruefen(a, daten(quartal = montag).copy(heute = montag + 1)).gemeldet)
         assertFalse(Alarmarten.pruefen(a, daten(quartal = null)).gemeldet)
-        // naechstes Quartal meldet wieder
+        // the next quarter reports again
         assertTrue(Alarmarten.pruefen(e.neu, daten(quartal = montag + 90).copy(heute = montag + 89)).gemeldet)
     }
 
@@ -218,7 +218,7 @@ class Fassung077GlockeTest {
         assertTrue(Alarmarten.pruefen(e.neu, daten(achtK = schluessel + "$seit|0001-4")).gemeldet)
     }
 
-    // ------------------------------------------------------------ Schlagzeilen zu einem Wert
+    // ------------------------------------------------------------ Headlines on a security
 
     @Test fun nurWichtigeSchlagzeilenDesWertsZaehlen() {
         val jetzt = 1_800_000_000_000L
@@ -234,7 +234,7 @@ class Fassung077GlockeTest {
         assertTrue(Wertglocke.newsTreffer(liste, wichtig, emptyList(), jetzt).isEmpty())
     }
 
-    // ------------------------------------------------------------ Zeile der Liste
+    // ------------------------------------------------------------ Row of the list
 
     @Test fun zusammenfassungNenntAktiveArtenEinzeilig() {
         val l = listOf(alarm(Alarmarten.NEWS), alarm("", target = 180.0), alarm(Alarmarten.INSIDER))
@@ -251,7 +251,7 @@ class Fassung077GlockeTest {
         assertEquals(listOf("MSFT", "AAPL"), Wertglocke.werte(l).map { it.first })
     }
 
-    // ------------------------------------------------------------ alte Staende
+    // ------------------------------------------------------------ old states
 
     @Test fun alteGespeicherteAlarmeBleibenLadbar() {
         val json = Json { ignoreUnknownKeys = true }
@@ -271,10 +271,10 @@ class Fassung077GlockeTest {
         assertEquals(Alarmarten.INSIDER, Wertglocke.artVon(alteArt))
         assertTrue(Alarmarten.istArt(alteArt))
         assertEquals("2026-10-01|0001", alteArt.merk)
-        // die alten Arten gibt es weiter, neue sind dazugekommen, keine doppelt
+        // the old types still exist, new ones have been added, none twice
         for (art in listOf("SMA50", "VOL2", "EXDIV", "INSIDER")) assertTrue(art in Alarmarten.ALLE)
         assertEquals(Alarmarten.ALLE.size, Alarmarten.ALLE.toSet().size)
-        // neu geschriebene Alarme lesen sich wieder ein
+        // newly written alarms can be read in again
         val neu = alarm(Alarmarten.NEWS, merk = "5")
         assertEquals(neu, json.decodeFromString(PriceAlert.serializer(), json.encodeToString(PriceAlert.serializer(), neu)))
     }

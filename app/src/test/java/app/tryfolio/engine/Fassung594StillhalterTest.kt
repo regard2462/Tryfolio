@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.94: Stillhalter-Rechner fuer gedeckte Calls und Puts.
+// Version 5.94: option writer calculator for covered calls and puts.
 class Fassung594StillhalterTest {
 
     private val jetzt = 1_800_000_000L
@@ -23,7 +23,7 @@ class Fassung594StillhalterTest {
         val s = Optionsanalyse.stillhalter(100.0, l, jetzt)!!
         assertEquals(tag(35), s.verfall)
         assertEquals(35, s.tage)
-        // Nur aus dem Geld und hoechstens 15 % entfernt
+        // Only out of the money and at most 15 % away
         assertEquals(listOf(105.0, 110.0), s.calls.map { it.strike })
         assertEquals(listOf(95.0), s.puts.map { it.strike })
         val c = s.calls.first()
@@ -34,7 +34,7 @@ class Fassung594StillhalterTest {
         val p = s.puts.single()
         assertEquals(1.9 / 95, p.rendite, 1e-12)
         assertEquals(93.1, p.schwelle, 1e-12)
-        // Weiter aus dem Geld: kleinere Ausuebungs-Chance
+        // Further out of the money: smaller exercise probability
         assertTrue(s.calls[0].wahrscheinlich!! > s.calls[1].wahrscheinlich!!)
         assertTrue(c.wahrscheinlich!! in 0.2..0.5)
     }

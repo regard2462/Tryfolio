@@ -11,16 +11,16 @@ import java.time.zone.ZoneRules
 import java.time.zone.ZoneRulesException
 import java.util.Locale
 
-/** Ersatz fuer java.time.ZoneId: feste Versaetze (ZoneOffset) oder IANA-Zonen ueber NSTimeZone. */
+/** Substitute for java.time.ZoneId: fixed offsets (ZoneOffset) or IANA zones via NSTimeZone. */
 abstract class ZoneId internal constructor() {
 
     abstract val id: String
     abstract val rules: ZoneRules
 
-    /** Zone mit festem Versatz als ZoneOffset, sonst die Zone selbst. */
+    /** Zone with a fixed offset as ZoneOffset, otherwise the zone itself. */
     open fun normalized(): ZoneId = if (rules.isFixedOffset()) rules.getOffset(Instant.EPOCH) else this
 
-    /** Anzeigename; hier die Kennung (Java nutzt Zonennamen wie "Mitteleuropäische Zeit"). */
+    /** Display name; here the id (Java uses zone names such as "Mitteleuropäische Zeit"). */
     open fun getDisplayName(style: TextStyle, locale: Locale): String = id
 
     override fun equals(other: Any?): Boolean = other is ZoneId && other !is ZoneOffset && other.id == id
@@ -42,7 +42,7 @@ abstract class ZoneId internal constructor() {
             "EST" to "-05:00", "MST" to "-07:00", "HST" to "-10:00",
         )
 
-        /** Zone des Geraets (NSTimeZone.localTimeZone), einmal bestimmt. */
+        /** Zone of the device (NSTimeZone.localTimeZone), determined once. */
         fun systemDefault(): ZoneId = standard ?: run {
             val z = runCatching { of(jsStandardZone()) }.getOrElse { ZoneOffset.UTC }
             standard = z
@@ -86,10 +86,10 @@ abstract class ZoneId internal constructor() {
     }
 }
 
-/** Zone mit Kennung (Europe/Berlin, UTC, GMT+01:00). */
+/** Zone with id (Europe/Berlin, UTC, GMT+01:00). */
 internal class ZoneRegion(override val id: String, override val rules: ZoneRules) : ZoneId()
 
-/** Ersatz fuer java.time.ZoneOffset: fester Versatz zu UTC, -18:00 bis +18:00. */
+/** Substitute for java.time.ZoneOffset: fixed offset to UTC, -18:00 to +18:00. */
 class ZoneOffset private constructor(val totalSeconds: Int) : ZoneId(), TemporalAccessor, TemporalAdjuster, Comparable<ZoneOffset> {
 
     override val id: String = kennung(totalSeconds)
@@ -99,7 +99,7 @@ class ZoneOffset private constructor(val totalSeconds: Int) : ZoneId(), Temporal
 
     override fun normalized(): ZoneId = this
 
-    /** Wie Java: absteigend nach Versatz (+10:00 vor +09:00). */
+    /** Like Java: descending by offset (+10:00 before +09:00). */
     override fun compareTo(other: ZoneOffset): Int = other.totalSeconds - totalSeconds
 
     override fun equals(other: Any?): Boolean = other is ZoneOffset && other.totalSeconds == totalSeconds
@@ -159,7 +159,7 @@ class ZoneOffset private constructor(val totalSeconds: Int) : ZoneId(), Temporal
             return ofTotalSeconds(hours * 3600 + minutes * 60 + seconds)
         }
 
-        /** Z, +h, +hh, +hh:mm, +hhmm, +hh:mm:ss, +hhmmss (wie Java). */
+        /** Z, +h, +hh, +hh:mm, +hhmm, +hh:mm:ss, +hhmmss (like Java). */
         fun of(offsetId: String): ZoneOffset {
             if (offsetId == "Z") return UTC
             val ungueltig = { DateTimeException("Invalid ID for ZoneOffset, invalid format: $offsetId") }

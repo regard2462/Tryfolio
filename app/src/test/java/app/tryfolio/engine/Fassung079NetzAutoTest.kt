@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Automatische Kanten je Firma (gemeldet): Grosskunden der SEC, GLEIF, Wikidata, Anlage 21, Halter aus dem Dienst fuer
-// Eigentuemer und Rechte, Wettbewerber im Jahresbericht, Board-Mitglieder aus Form 4, Zuschuesse bei USAspending, Zwischenspeicher.
+// Automatic edges per company (filed): major customers from the SEC, GLEIF, Wikidata, Exhibit 21, holders from the service for
+// owners and rights, competitors in the annual report, board members from Form 4, grants at USAspending, cache.
 class Fassung079NetzAutoTest {
 
     private val stand = "2026-11-13"
@@ -19,7 +19,7 @@ class Fassung079NetzAutoTest {
     private val msft = Netz.Knoten("MSFT", Netz.Typ.FIRMA, "Microsoft", symbole = listOf("MSFT"), cik = "789019")
     private fun graph(vararg k: Netz.Knoten) = Netz.Graph(k.associateBy { it.id }, emptyList())
 
-    // ------------------------------------------------------------ SEC: Grosskunden
+    // ------------------------------------------------------------ SEC: major customers
 
     @Test fun kundenAlsKantenMitAnonymenSammelknoten() {
         val b = SecBericht.Auswertung(
@@ -42,11 +42,11 @@ class Fassung079NetzAutoTest {
         assertEquals(Netz.Bezug.UMSATZ, ka.umfang!!.bezug)
         assertEquals(Netz.Herkunft.GEMELDET, ka.herkunft)
         assertEquals(Netz.Guete.A, ka.guete)
-        // Link auf die Einreichung, Stand ist das Datum des Berichts
+        // Link to the filing, the state is the date of the report
         assertEquals(bericht, ka.quelle.url)
         assertTrue(Netz.einzeldokument(ka.quelle.url))
         assertEquals("2026-01-25", ka.stand)
-        // Genannte Firma wird dem bekannten Knoten zugeordnet, ohne neuen Knoten
+        // A named company is assigned to the known node, without a new node
         assertTrue(z.kanten.any { it.nach == "MSFT" })
         assertFalse(z.knoten.any { it.id == "MSFT" })
     }
@@ -57,7 +57,7 @@ class Fassung079NetzAutoTest {
         assertTrue(Netz.einzeldokument(u))
     }
 
-    // ------------------------------------------------------------ Abgleich der Knoten
+    // ------------------------------------------------------------ Matching of the nodes
 
     @Test fun abgleichZuerstUeberKennungenDannStrengUeberDenNamen() {
         val sp = Netz.Knoten("SPGI", Netz.Typ.FIRMA, "S&P Global", symbole = listOf("SPGI"), cik = "64040", lei = "LEI-SP")
@@ -65,13 +65,13 @@ class Fassung079NetzAutoTest {
         val amzn = Netz.Knoten("AMZN", Netz.Typ.FIRMA, "Amazon", symbole = listOf("AMZN"), cik = "1018724")
         val person = Netz.Knoten("ERIKA", Netz.Typ.PERSON, "Erika Beispiel", wikidata = "Q42")
         val g = graph(sp, att, amzn, person)
-        // Kennungen vor dem Namen, Nullen vorn zaehlen nicht
+        // Identifiers before the name, leading zeros do not count
         assertEquals("AMZN", g.knotenFuerKennung(cik = "0001018724")?.id)
         assertEquals("SPGI", g.knotenFuerKennung(lei = "LEI-SP")?.id)
         assertEquals("ERIKA", g.knotenFuerKennung(wikidata = "Q42")?.id)
         assertEquals("T", g.knotenFuerKennung(symbol = "T")?.id)
         assertNull(g.knotenFuerKennung(cik = "1"))
-        // Name: voll und normiert, nie ein allgemeines Wort allein
+        // Name: full and normalised, never a common word alone
         assertEquals("SPGI", g.knotenFuerName("S&P Global Inc.")?.id)
         assertNull(g.knotenFuerName("Global Holdings LLC"))
         assertNull(g.knotenFuerName("Global"))
@@ -80,7 +80,7 @@ class Fassung079NetzAutoTest {
         assertEquals("", Netz.nameVoll("Holdings"))
         assertEquals("meta platforms", Netz.nameVoll("Meta Platforms, Inc."))
         assertEquals("", Netz.nameVoll("Meta"))
-        // Personen werden nie ueber den Namen zusammengefuehrt
+        // Persons are never merged via the name
         assertNull(g.knotenFuerName("Erika Beispiel"))
     }
 
@@ -111,7 +111,7 @@ class Fassung079NetzAutoTest {
         assertEquals(3, k.size)
         val mutter = Gleif.Mutter("PARENT1", "Beispiel Holding AG", "DE")
         val z = NetzAuto.gleif(nvda, "NVDA-LEI", mutter, k, graph(nvda), stand)
-        // Die Tochter mit dem Namen der Firma selbst fehlt
+        // The subsidiary with the name of the company itself is missing
         assertEquals(setOf("lei:AAA111", "lei:CCC333", "lei:PARENT1"), z.knoten.map { it.id }.toSet())
         val m = z.kanten.first { it.nach == "NVDA" }
         assertEquals(Netz.Art.TOCHTER, m.art)
@@ -119,11 +119,11 @@ class Fassung079NetzAutoTest {
         assertEquals(2, z.kanten.count { it.von == "NVDA" })
         assertTrue(z.kanten.all { it.guete == Netz.Guete.A && it.herkunft == Netz.Herkunft.GEMELDET })
         assertTrue(z.kanten.all { Netz.einzeldokument(it.quelle.url) })
-        // Mutter mit gleichem Namen: keine Kante
+        // Parent with the same name: no edge
         val gleich = NetzAuto.gleif(nvda, null, Gleif.Mutter("X", "Nvidia Corp", "US"), emptyList(), graph(nvda), stand)
         assertTrue(gleich.leer)
         assertEquals(emptyList<NetzAuto.GleifSatz>(), NetzAuto.gleifListe("kein json"))
-        // Bekannter Knoten mit LEI wird wiederverwendet, auch bei anderem Namen
+        // A known node with an LEI is reused, even with a different name
         val bekannt = Netz.Knoten("BEISPIEL", Netz.Typ.FIRMA, "Beispiel", lei = "PARENT1")
         val z2 = NetzAuto.gleif(nvda, null, mutter, emptyList(), graph(nvda, bekannt), stand)
         assertEquals("BEISPIEL", z2.kanten.single().von)
@@ -145,14 +145,14 @@ class Fassung079NetzAutoTest {
         assertEquals(listOf("Q10"), a.eigentuemer.map { it.ziel })
         assertEquals(0.25, a.eigentuemer[0].anteil!!, 1e-9)
         assertEquals(listOf("Q11"), a.mutter.map { it.ziel })
-        // Beendete Aussagen (P582) fallen weg
+        // Ended statements (P582) are dropped
         assertEquals(listOf("Q12"), a.toechter.map { it.ziel })
         assertNull(a.besitzt[0].anteil)
         assertEquals(listOf("Q15"), a.mandate.map { it.ziel })
         assertNull(NetzAuto.wikidataLesen("{}", "Q1"))
         val namen = mapOf("Q10" to "Eigner Fonds", "Q11" to "Mutter AG", "Q12" to "Tochter GmbH", "Q14" to "Beteiligung Inc", "Q15" to "Erika Beispiel")
         val z = NetzAuto.wikidata(nvda, "Q1", a, namen, graph(nvda), stand)
-        // Eigentuemer (P127) kommen aus dem Dienst fuer Eigentuemer und Rechte, nicht von hier
+        // Owners (P127) come from the service for owners and rights, not from here
         assertFalse(z.kanten.any { it.art == Netz.Art.HAELT_ANTEIL && it.nach == "NVDA" })
         assertTrue(z.kanten.any { it.art == Netz.Art.TOCHTER && it.nach == "NVDA" })
         assertTrue(z.kanten.any { it.art == Netz.Art.TOCHTER && it.von == "NVDA" })
@@ -160,15 +160,15 @@ class Fassung079NetzAutoTest {
         val mandat = z.kanten.first { it.art == Netz.Art.MANDAT }
         assertEquals(Netz.Typ.PERSON, z.knoten.first { it.id == mandat.von }.typ)
         assertTrue(z.kanten.all { it.guete == Netz.Guete.C && !it.quelle.primaer && Netz.einzeldokument(it.quelle.url) })
-        // Eine Person mit anderer Wikidata-Kennung und gleichem Namen ist eine andere Person
+        // A person with a different Wikidata identifier and the same name is a different person
         val andere = Netz.Knoten("ERIKA", Netz.Typ.PERSON, "Erika Beispiel", wikidata = "Q99")
         val z2 = NetzAuto.wikidata(nvda, "Q1", a, namen, graph(nvda, andere), stand)
         assertEquals("wd:Q15", z2.kanten.first { it.art == Netz.Art.MANDAT }.von)
-        // Ohne Beschriftung kein Knoten, keine Kante
+        // Without a label no node, no edge
         assertTrue(NetzAuto.wikidata(nvda, "Q1", a, emptyMap(), graph(nvda), stand).leer)
     }
 
-    // ------------------------------------------------------------ Anlage 21
+    // ------------------------------------------------------------ Exhibit 21
 
     @Test fun anlage21NamenUndDatei() {
         val html = """<html><body><table><tr><td>Subsidiaries of the Registrant</td><td>Jurisdiction</td></tr>
@@ -185,16 +185,16 @@ class Fassung079NetzAutoTest {
         val z = NetzAuto.exhibit21(nvda, n, "https://www.sec.gov/Archives/edgar/data/1045810/x/nvda-ex21.htm", graph(nvda), stand)
         assertEquals(3, z.kanten.size)
         assertTrue(z.kanten.all { it.art == Netz.Art.TOCHTER && it.von == "NVDA" && it.guete == Netz.Guete.B })
-        // Die Kennung enthaelt die Mutter: gleichnamige Toechter zweier Konzerne verschmelzen nicht
+        // The identifier contains the parent: subsidiaries of the same name of two groups do not merge
         val z2 = NetzAuto.exhibit21(msft, listOf("Mellanox Technologies, Ltd."), "https://www.sec.gov/Archives/edgar/data/789019/x/msft-ex21.htm", graph(nvda, msft), stand)
         assertTrue(z2.knoten.single().id.startsWith("ex21:MSFT:"))
-        // Namen der Firma selbst und Namen an boersennotierte Knoten: nie ueber den Namen geheftet
+        // Names of the company itself and names at listed nodes: never attached via the name
         val mit = graph(nvda, Netz.Knoten("MLNX", Netz.Typ.FIRMA, "Nvidia GmbH", symbole = listOf("MLNX")))
         assertTrue(NetzAuto.exhibit21(nvda, listOf("Nvidia GmbH"), "https://www.sec.gov/x/a", mit, stand).kanten.single().nach.startsWith("ex21:NVDA:"))
         assertEquals(0, NetzAuto.exhibit21(nvda, listOf("Nvidia Corporation"), "https://www.sec.gov/x/a", graph(nvda), stand).kanten.size)
     }
 
-    // ------------------------------------------------------------ Halter aus dem Dienst fuer Eigentuemer und Rechte
+    // ------------------------------------------------------------ Holders from the service for owners and rights
 
     @Test fun halterMitBelegUndRichtigerBeschriftung() {
         val e = Struktur.Ergebnis(
@@ -213,7 +213,7 @@ class Fassung079NetzAutoTest {
             ),
         )
         val z = NetzAuto.halter(nvda, e, graph(nvda), stand)
-        // Streubesitz, Institutionen gesammelt und Halter ohne Link auf ein einzelnes Dokument fallen weg
+        // Free float, aggregated institutions and holders without a link to a single document are dropped
         val v = z.kanten.single { it.von.contains("vanguard") }
         assertEquals(Netz.Bezug.KLASSE, v.umfang!!.bezug)
         assertEquals(8.9, v.umfang!!.wert, 1e-9)
@@ -224,12 +224,12 @@ class Fassung079NetzAutoTest {
         assertEquals(Netz.Typ.PERSON, z.knoten.first { it.id == h[0].von }.typ)
         assertFalse(z.kanten.any { it.von.contains("ohne") })
         assertEquals(3, z.kanten.size)
-        // Person mit gleichem Namen wie ein Knoten des Netzes: nicht zusammengefuehrt
+        // A person with the same name as a node of the network: not merged
         val bekannt = Netz.Knoten("JH", Netz.Typ.PERSON, "Jensen Huang")
         assertTrue(NetzAuto.halter(nvda, e, graph(nvda, bekannt), stand).kanten.none { it.von == "JH" })
     }
 
-    // ------------------------------------------------------------ Wettbewerber
+    // ------------------------------------------------------------ Competitors
 
     @Test fun wettbewerberNurEindeutigeTreffer() {
         val klar = "Item 1. Business Overview Our products. Competition Our markets are intensely competitive. We compete with Intel, Advanced Micro Devices, " +
@@ -248,16 +248,16 @@ class Fassung079NetzAutoTest {
         val z = NetzAuto.wettbewerber(nvda, abschnitt, g, katalog, "https://www.sec.gov/Archives/edgar/data/1045810/x/nvda.htm", stand)
         val ids = z.kanten.flatMap { listOf(it.von, it.nach) }.toSet() - "NVDA"
         assertTrue(ids.toString(), ids.containsAll(setOf("INTC", "AMD", "AVGO", "QCOM", "GOOGL", "MSFT")))
-        // Gewoehnliche Woerter wie Target und Square fallen weg, die Firma selbst auch
+        // Common words like Target and Square are dropped, the company itself too
         assertFalse("TGT" in ids || "SQ" in ids || "NVDA" in ids)
         assertTrue(z.kanten.all { it.art == Netz.Art.KONKURRIERT && it.von < it.nach && it.guete == Netz.Guete.C })
-        // Zwei Firmen mit demselben Namen: mehrdeutig, keine Kante
+        // Two companies with the same name: ambiguous, no edge
         val doppelt = NetzAuto.wettbewerber(nvda, "Competition we compete with Acme Labs.", graph(nvda), listOf("Acme Labs Inc" to "ACM1", "Acme Labs Ltd" to "ACM2"), "https://www.sec.gov/x/a", stand)
         assertTrue(doppelt.leer)
         assertTrue(NetzAuto.wettbewerber(nvda, "", g, katalog, "https://www.sec.gov/x/a", stand).leer)
     }
 
-    // ------------------------------------------------------------ Board-Mitglieder (Form 4)
+    // ------------------------------------------------------------ Board members (Form 4)
 
     @Test fun direktorenAusForm4() {
         val suche = """{"hits":{"hits":[
@@ -284,18 +284,18 @@ class Fassung079NetzAutoTest {
         assertEquals("person:1000001", k.von)
         assertEquals("Director", k.rolle)
         assertEquals(Netz.Typ.PERSON, z.knoten.single().typ)
-        // Personen nur ueber die CIK des Meldenden: gleicher Name, andere CIK bleibt eine andere Person
+        // Persons only via the CIK of the filer: same name, different CIK remains a different person
         val gleichnamig = Netz.Knoten("ERIKA", Netz.Typ.PERSON, "Erika M Beispiel", cik = "999")
         val z2 = NetzAuto.direktoren(nvda, listOf(Triple(t[0], d, "https://www.sec.gov/x/a.xml")), graph(nvda, gleichnamig), stand)
         assertEquals("person:1000001", z2.kanten.single().von)
-        // Dieselbe CIK im Netz: wiederverwendet
+        // The same CIK in the network: reused
         val gleicheCik = Netz.Knoten("ERIKA", Netz.Typ.PERSON, "E. Beispiel", cik = "1000001")
         val z3 = NetzAuto.direktoren(nvda, listOf(Triple(t[0], d, "https://www.sec.gov/x/a.xml")), graph(nvda, gleicheCik), stand)
         assertEquals("ERIKA", z3.kanten.single().von)
         assertTrue(z3.knoten.isEmpty())
     }
 
-    // ------------------------------------------------------------ USAspending (Anfrage und Leser in Behoerden)
+    // ------------------------------------------------------------ USAspending (request and readers in Behoerden)
 
     @Test fun zuschuesseUndKrediteJeVergabe() {
         val grants = """{"results":[
@@ -317,13 +317,13 @@ class Fassung079NetzAutoTest {
         assertEquals(Netz.Typ.STAAT, z.knoten.first { it.id == c.von }.typ)
         val kredit = z.kanten.first { it.umfang!!.wert == 1.5e9 }
         assertEquals("Grants and loans", kredit.programmEn)
-        // Kleine Betraege (200.000 USD) und fremde Empfaenger fehlen
+        // Small amounts (200,000 USD) and foreign recipients are missing
         assertFalse(z.kanten.any { it.von.contains("defense") })
         val body = app.tryfolio.market.Behoerden.zuschussListeKoerper("Intel Corporation", listOf("02", "03"), "2015-10-01", stand)
         assertTrue(body.contains("\"award_type_codes\":[\"02\",\"03\"]") && body.contains("\"Intel Corporation\"") && body.contains("generated_internal_id"))
     }
 
-    // ------------------------------------------------------------ Zwischenspeicher
+    // ------------------------------------------------------------ Cache
 
     @Test fun zusatzUeberstehtSpeichernUndLesen() {
         val b = SecBericht.Auswertung(jahr = 2026, stichtag = "2026-01-25", kunden = listOf(SecBericht.Posten("Kunde A", 0.22, k = 1, nr = "A")))

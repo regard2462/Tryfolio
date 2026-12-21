@@ -8,18 +8,18 @@ import kotlin.math.ceil
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-// Rueckblick auf die Tendenz unter „Im Preis?“ (5.92): Taugte „eher long“ oder „eher short“ frueher etwas? An jedem
-// Stichtag der Vergangenheit (woechentlich) rechnet die App die Einordnung nur mit Daten bis zu diesem Tag, genau mit
-// Fruehindikatoren.einordnungAusReihen und Eingepreist.tendenz, und misst, wie das passende Instrument danach lief.
-// Gebaut wird die Bilanz mit :desktop:tendenzRueckblick, mitgeliefert als assets/indikatoren/tendenz_rueckblick.json
-// (nur Kennzahlen, keine Kurse). Ein Uebungsvorschlag mit Optionsschein erscheint nur bei belegter Tendenz.
+// Review of the tendency under „Im Preis?“ (Priced in?) (5.92): was „eher long“ (rather long) or „eher short“ (rather short) any good in the past? On every
+// past reference date (weekly) the app computes the classification only with data up to that day, exactly with
+// Fruehindikatoren.einordnungAusReihen and Eingepreist.tendenz, and measures how the matching instrument performed afterwards.
+// The record is built with :desktop:tendenzRueckblick, shipped as assets/indikatoren/tendenz_rueckblick.json
+// (only metrics, no prices). A practice suggestion with a warrant appears only for a substantiated tendency.
 object TendenzRueckblick {
 
-    // Zeitraeume der Messung in Wochen. Datierte Signale (Insider, Analysten, Kongress) ab einem Monat.
+    // Measurement periods in weeks. Dated signals (insiders, analysts, congress) from one month.
     val WOCHEN = listOf(1, 4, 13, 26, 52)
     val WOCHEN_DATIERT = listOf(4, 13, 26, 52)
 
-    // Handelstage zu einem Zeitraum in Wochen (1, 3, 6 und 12 Monate).
+    // Trading days for a period in weeks (1, 3, 6 and 12 months).
     fun handelstage(wochen: Int): Int = when (wochen) {
         4 -> 21
         13 -> 63
@@ -28,49 +28,49 @@ object TendenzRueckblick {
         else -> wochen * 5
     }
 
-    // Mindestens fuenf Jahre Lernzeit vor dem ersten Stichtag.
+    // At least five years of training time before the first reference date.
     const val LERN_TAGE = 1826
 
-    // Tage vom Datenstand bis zum Einstieg: Lager, Erstantraege und Duerre erscheinen erst Tage nach ihrem Stichtag,
-    // eine Woche deckt das sicher ab.
+    // Days from the data stand to the entry: inventories, initial claims and drought only appear days after their reference date,
+    // one week covers that safely.
     const val VERZUG = 7
 
-    // Belegt nur mit mindestens so vielen nicht ueberlappenden Faellen, einer Trefferquote mindestens so weit ueber
-    // der Grundquote und einem t-Wert ueber T_SCHWELLE. Die Schwelle ist streng: je Signal werden 5 Zeitraeume in
-    // 3 Gruppen (alle, gelb, rot) geprueft, Bonferroni fuer 15 Tests bei einseitig 5 % ergibt etwa 2,71 statt 1,65.
+    // Substantiated only with at least this many non-overlapping cases, a hit rate at least this far above
+    // the base rate and a t-value above T_SCHWELLE. The threshold is strict: per signal 5 periods in
+    // 3 groups (all, yellow, red) are tested, Bonferroni for 15 tests at one-sided 5 % gives about 2.71 instead of 1.65.
     const val MIN_UNABHAENGIG = 20
     const val VORSPRUNG = 0.05
     const val T_SCHWELLE = 2.71
 
-    // Status eines Signals in der Datei
+    // Status of a signal in the file
     const val GEPRUEFT = "GEPRUEFT"
     const val ZU_KURZ = "ZU_KURZ"
     const val OHNE_ZUGANG = "OHNE_ZUGANG"
     const val OHNE_DATEN = "OHNE_DATEN"
 
-    // Einheit der Rendite: Prozent oder bei Zinsen Prozentpunkte (fallende Rendite positiv)
+    // Unit of the return: percent or for rates percentage points (falling yield positive)
     const val PROZENT = "pct"
     const val PUNKTE = "pp"
 
-    // Schluessel der datierten Signale wie die Art in ui/ImPreis.kt
+    // Keys of the dated signals like the Art in ui/ImPreis.kt
     const val INSIDER = "INSIDER"
     const val HOCH = "HOCH"
     const val AB = "AB"
     const val MELDUNG = "MELDUNG"
 
-    // Zusatz der Erstantraege: zyklische gegen defensive Aktien
+    // Addition for initial claims: cyclical against defensive stocks
     const val ZYKLISCH = Fruehindikatoren.ERSTANTRAEGE + ":zyklisch"
 
-    // Schluessel eines fruehen Signals in der Datei; bei der Duerre je Getreide.
+    // Key of an early signal in the file; for drought per grain.
     fun schluessel(signal: String, markt: String = ""): String =
         if (signal == Fruehindikatoren.DUERRE) "$signal:${Fruehindikatoren.getreide(markt)}" else signal
 
-    // ------------------------------------------------------------ Stichtage ohne Blick in die Zukunft
+    // ------------------------------------------------------------ Reference dates without looking into the future
 
-    // Ein Stichtag: Tag des Datenstands, Tendenz (+1, -1, 0) und Ampel der Einordnung (null ohne Zusammenhang).
+    // A reference date: day of the data stand, tendency (+1, -1, 0) and traffic light of the classification (null without relationship).
     data class Fall(val tag: Long, val tendenz: Int, val ampel: Fruehwarnung.Ampel?)
 
-    // Index nach dem letzten Punkt am Tag t oder davor (obere Grenze in einer nach Tag sortierten Reihe).
+    // Index after the last point on day t or before (upper bound in a series sorted by day).
     private fun bisIndex(r: List<Pair<Long, Double>>, t: Long): Int {
         var lo = 0
         var hi = r.size
@@ -81,7 +81,7 @@ object TendenzRueckblick {
         return lo
     }
 
-    // Index des ersten Punkts am Tag t oder danach.
+    // Index of the first point on day t or after.
     private fun abIndex(r: List<Pair<Long, Double>>, t: Long): Int {
         var lo = 0
         var hi = r.size
@@ -92,10 +92,10 @@ object TendenzRueckblick {
         return lo
     }
 
-    // Walk-forward: zu jedem Tag von x die Einordnung wie in der App (Fruehindikatoren.einordnungAusReihen), aber nur
-    // mit den Punkten von x und y bis zu diesem Tag; die Schaetzung wird jede Woche neu gerechnet. Erst nach lernTage
-    // gemeinsamer Geschichte. umgekehrt wie bei den Zinsen. y wird vorab auf die Punkte verduennt, die die Paarung
-    // ueberhaupt nutzt (je Tag von x der letzte Punkt davor); das aendert das Ergebnis nicht und spart Rechenzeit.
+    // Walk-forward: for each day of x the classification as in the app (Fruehindikatoren.einordnungAusReihen), but only
+    // with the points of x and y up to that day; the estimate is recalculated every week. Only after lernTage
+    // of common history. umgekehrt as with rates. y is thinned in advance to the points that the pairing
+    // uses at all (for each day of x the last point before it); this does not change the result and saves computing time.
     fun faelle(
         x: List<Pair<Long, Double>>, y: List<Pair<Long, Double>>, vorzeichen: Int, saison: Boolean, umgekehrt: Boolean = false,
         ab: Long = Long.MIN_VALUE, toleranz: Int = 6, lernTage: Int = LERN_TAGE,
@@ -119,10 +119,10 @@ object TendenzRueckblick {
         return aus
     }
 
-    // Datiertes Signal (Insiderkauf, Hoch- oder Abstufung, Meldung eines Kaufs) an einem Stichtag nachTagen
-    // Handelstage nach dem Signal: Einordnung wie in der App (Eingepreist.gelaufen und tendenz), aber nur mit Kursen
-    // und Index bis zum Stichtag und nur mit frueheren Signalen, deren Ergebnis da schon feststand. Ergebnis: Zeitpunkt
-    // des Stichtags (ms) und Einordnung (Tendenz mit Eingepreist.tendenz); null, wenn die Kurse nicht so weit reichen.
+    // Dated signal (insider buy, upgrade or downgrade, filing of a buy) on a reference date nachTagen
+    // trading days after the signal: classification as in the app (Eingepreist.gelaufen and tendenz), but only with prices
+    // and index up to the reference date and only with earlier signals whose result was already known then. Result: time
+    // of the reference date (ms) and classification (tendency with Eingepreist.tendenz); null if the prices do not reach that far.
     fun datiert(
         kurse: List<app.tryfolio.data.Candle>, index: List<app.tryfolio.data.Candle>?, zeit: Long, richtung: Int,
         frueherZeiten: List<Long>, nachTagen: Int,
@@ -138,13 +138,13 @@ object TendenzRueckblick {
         return stichtag to g
     }
 
-    // ------------------------------------------------------------ Renditen
+    // ------------------------------------------------------------ Returns
 
     enum class Art { PROZENT, ZINS }
 
-    // Rendite ab dem ersten Kurs am Tag ab oder bis sieben Tage danach, ueber wochen Wochen (letzter Kurs bis dahin,
-    // hoechstens sieben Tage vorher). ZINS: Aenderung der Rendite mit umgekehrtem Vorzeichen in Prozentpunkten, denn
-    // faellt die Rendite, steigt der Anleihekurs. null, wenn die Kurse nicht so weit reichen.
+    // Return from the first price on day ab or up to seven days after, over wochen weeks (last price until then,
+    // at most seven days before). ZINS: change of the yield with reversed sign in percentage points, because
+    // if the yield falls, the bond price rises. null if the prices do not reach that far.
     fun rendite(kurse: List<Pair<Long, Double>>, ab: Long, wochen: Int, art: Art = Art.PROZENT): Double? {
         val i = abIndex(kurse, ab)
         if (i >= kurse.size || kurse[i].first - ab > 7) return null
@@ -159,10 +159,10 @@ object TendenzRueckblick {
         }
     }
 
-    // Hinweis, dass zwischen zwei Handelstagen der naechste Kontrakt verfiel: positiv heisst, der neue erste Kontrakt
-    // passt besser zum alten zweiten als zum alten ersten. Verglichen werden die Abstaende benachbarter Kontrakte, die
-    // sich bei einer Bewegung des ganzen Markts kaum aendern, beim Verfall aber um eine Stelle rutschen. Mit weniger als
-    // drei Kontrakten die Kurse selbst.
+    // Indication that between two trading days the next contract expired: positive means the new first contract
+    // fits the old second better than the old first. The spreads of neighbouring contracts are compared, which
+    // hardly change when the whole market moves, but slip by one position at expiry. With fewer than
+    // three contracts, the prices themselves.
     fun rollHinweis(a: DoubleArray, b: DoubleArray): Double {
         fun ok(v: DoubleArray, k: Int) = k < v.size && v[k] > 0
         var summe = 0.0
@@ -178,11 +178,11 @@ object TendenzRueckblick {
         return abs(ln(b[0] / a[0])) - abs(ln(b[0] / a[1]))
     }
 
-    // Tage mit Verfall (Index des Tags nach dem Verfall): Monatskontrakte verfallen genau einmal im Monat. Ohne mitte
-    // je Kalendermonat der Tag mit dem staerksten positiven Hinweis. Mit mitte (ueblicher Tag des Monats, an dem der
-    // naechste Kurs schon zum neuen Kontrakt gehoert, etwa 22 bei WTI, 28 bei Erdgas, 1 bei Benzin und Heizoel) je
-    // Verfallsperiode der Tag mit dem staerksten Hinweis hoechstens sechs Tage davon entfernt. Einzelne Tage mit grosser
-    // Bewegung koennen so nicht als Verfall gelten.
+    // Days with expiry (index of the day after expiry): monthly contracts expire exactly once a month. Without mitte,
+    // per calendar month the day with the strongest positive indication. With mitte (usual day of the month on which the
+    // next price already belongs to the new contract, about 22 for WTI, 28 for natural gas, 1 for gasoline and heating oil) per
+    // expiry period the day with the strongest indication at most six days away from it. Single days with a large
+    // movement thus cannot count as expiry.
     fun rolltage(r: List<Pair<Long, DoubleArray>>, mitte: Int = 0): Set<Int> {
         val best = HashMap<Long, Pair<Int, Double>>()
         for (i in 1 until r.size) {
@@ -199,7 +199,7 @@ object TendenzRueckblick {
 
     private fun sauber(tabelle: List<Pair<Long, DoubleArray>>) = tabelle.filter { it.second.isNotEmpty() && it.second[0] > 0 }.sortedBy { it.first }
 
-    // Ueblicher Tag fuer rolltage je Kontrakt (Wurzel bei der NYMEX), 0 ohne Angabe.
+    // Usual day for rolltage per contract (root at NYMEX), 0 without information.
     fun rollMitte(wurzel: String): Int = when (wurzel) {
         "CL" -> 22
         "NG" -> 28
@@ -207,10 +207,10 @@ object TendenzRueckblick {
         else -> 0
     }
 
-    // Verlauf einer Position im naechsten Kontrakt aus Tageskursen der Kontrakte 1 bis 4 (EIA), Start bei 100. Mit
-    // bereinigt wird am Verfall in den zweiten Kontrakt gerollt: die Rendite ueber den Verfall rechnet vom alten zweiten
-    // Kontrakt, sonst entstuende ein Sprung, der nie gehandelt wurde. Ohne bereinigt die einfache Reihe des ersten
-    // Kontrakts wie bei Yahoo (CL=F), zum Vergleich.
+    // History of a position in the next contract from daily prices of contracts 1 to 4 (EIA), start at 100. With
+    // bereinigt it rolls into the second contract at expiry: the return across the expiry is calculated from the old second
+    // contract, otherwise there would be a jump that was never traded. Without bereinigt the simple series of the first
+    // contract as at Yahoo (CL=F), for comparison.
     fun rollVerlauf(tabelle: List<Pair<Long, DoubleArray>>, bereinigt: Boolean = true, mitte: Int = 0): List<Pair<Long, Double>> {
         val r = sauber(tabelle)
         if (r.isEmpty()) return emptyList()
@@ -227,7 +227,7 @@ object TendenzRueckblick {
         return aus
     }
 
-    // Erkannte Verfallstage, zur Kontrolle (etwa zwoelf im Jahr bei Monatskontrakten): Zahl und Tage des Monats.
+    // Detected expiry days, for checking (about twelve a year for monthly contracts): count and days of the month.
     fun rollen(tabelle: List<Pair<Long, DoubleArray>>, mitte: Int = 0): Int = rolltage(sauber(tabelle), mitte).size
 
     fun rollTageImMonat(tabelle: List<Pair<Long, DoubleArray>>, mitte: Int = 0): List<Int> {
@@ -235,18 +235,18 @@ object TendenzRueckblick {
         return rolltage(r, mitte).map { LocalDate.ofEpochDay(r[it].first).dayOfMonth }
     }
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
-    // Ein Fall mit Folgerendite des Instruments (ohne Richtung). gruppe: Wert bei datierten Signalen, damit nicht
-    // ueberlappende Faelle je Wert gezaehlt werden.
+    // A case with subsequent return of the instrument (without direction). gruppe: security for dated signals, so that
+    // non-overlapping cases are counted per security.
     data class Messung(val tag: Long, val tendenz: Int, val rendite: Double, val gruppe: String = "")
 
-    // Kennzahlen je Zeitraum. n: Faelle mit Tendenz (ueberlappend), unabhaengig: davon nicht ueberlappende. treffer:
-    // Anteil in Tendenzrichtung, grund: Anteil bei beliebigen Stichtagen desselben Zeitraums in dieselben Richtungen.
-    // mittel: mittlere Rendite in Tendenzrichtung (Anteil bzw. Prozentpunkte), t: t-Wert mit Newey-West-Fehler,
-    // tUnabhaengig: t-Wert nur der nicht ueberlappenden Faelle. haelften: Mittel in der ersten und zweiten Haelfte der
-    // Faelle (Stabilitaet). grundMittel: was man mit denselben Richtungen an beliebigen Stichtagen im Schnitt bekommen
-    // haette (Drift des Instruments), zum Vergleich mit mittel.
+    // Metrics per period. n: cases with tendency (overlapping), unabhaengig: of these the non-overlapping ones. treffer:
+    // share in the direction of the tendency, grund: share for arbitrary reference dates of the same period in the same directions.
+    // mittel: mean return in the direction of the tendency (fraction resp. percentage points), t: t-value with Newey-West error,
+    // tUnabhaengig: t-value of only the non-overlapping cases. haelften: means in the first and second half of the
+    // cases (stability). grundMittel: what one would have got on average with the same directions on arbitrary reference dates
+    // (drift of the instrument), for comparison with mittel.
     @Serializable
     data class Zeitraum(
         val wochen: Int,
@@ -262,9 +262,9 @@ object TendenzRueckblick {
         val grundMittel: Double = 0.0,
     )
 
-    // Standardfehler des Mittels nach Newey-West mit Bartlett-Gewichten ueber den zeitlichen Abstand: Faelle, deren
-    // Zeitraeume sich ueberlappen, zaehlen gemeinsam (Gewicht 1 minus Abstand durch Laenge). Funktioniert auch bei
-    // unregelmaessigen Stichtagen und bei mehreren Werten am selben Tag.
+    // Standard error of the mean after Newey-West with Bartlett weights over the time distance: cases whose
+    // periods overlap count together (weight 1 minus distance divided by length). Also works with
+    // irregular reference dates and with several securities on the same day.
     fun neweyWest(tage: LongArray, z: DoubleArray, laenge: Int): Double {
         val n = z.size
         if (n < 2) return Double.NaN
@@ -285,7 +285,7 @@ object TendenzRueckblick {
         return sqrt(maxOf(summe, 0.0)) / n
     }
 
-    // Nicht ueberlappende Faelle: je Gruppe der Reihe nach, ein Fall zaehlt erst, wenn der vorige Zeitraum vorbei ist.
+    // Non-overlapping cases: per group in order, a case only counts once the previous period is over.
     fun unabhaengig(faelle: List<Messung>, laenge: Int): List<Messung> =
         faelle.groupBy { it.gruppe }.values.flatMap { g ->
             val aus = ArrayList<Messung>()
@@ -294,9 +294,9 @@ object TendenzRueckblick {
             aus
         }
 
-    // Kennzahlen eines Zeitraums aus allen Stichtagen (auch ohne Tendenz, fuer die Grundquote). laenge: Tage, ueber die
-    // sich die Messungen ueberlappen (in der Regel 7 mal Wochen). basis: Stichtage fuer die Grundquote, ohne Angabe
-    // dieselben (bei den Gruppen gelb und rot alle Stichtage des Signals). null ohne Faelle mit Tendenz.
+    // Metrics of a period from all reference dates (also without tendency, for the base rate). laenge: days over which
+    // the measurements overlap (usually 7 times weeks). basis: reference dates for the base rate, without information
+    // the same ones (for the yellow and red groups all reference dates of the signal). null without cases with tendency.
     fun auswerten(messungen: List<Messung>, wochen: Int, laenge: Int = 7 * wochen, basis: List<Messung> = messungen): Zeitraum? {
         val alle = basis.filter { it.rendite.isFinite() }
         val faelle = messungen.filter { it.rendite.isFinite() && it.tendenz != 0 }
@@ -323,16 +323,16 @@ object TendenzRueckblick {
         val mitte = sortiert.size / 2
         val haelften = listOf(sortiert.subList(0, mitte), sortiert.subList(mitte, sortiert.size))
             .map { h -> if (h.isEmpty()) 0.0 else h.sumOf { it.tendenz * it.rendite } / h.size }
-        // Belegt: genug Faelle, Trefferquote klar ueber der Grundquote, t ueber der strengen Schwelle, in beiden Haelften
-        // positiv und besser als die blosse Drift (sonst stammt der Ertrag nur daher, dass der Markt ohnehin stieg)
+        // Substantiated: enough cases, hit rate clearly above the base rate, t above the strict threshold, positive in both halves
+        // and better than mere drift (otherwise the return only comes from the market rising anyway)
         val belegt = frei.size >= MIN_UNABHAENGIG && treffer - grund >= VORSPRUNG && t >= T_SCHWELLE && haelften.all { it > 0 } && mittel > grundMittel
         return Zeitraum(wochen, faelle.size, frei.size, treffer, grund, mittel, t, tf, haelften, belegt, grundMittel)
     }
 
-    // ------------------------------------------------------------ Datei
+    // ------------------------------------------------------------ File
 
-    // Ein Signal: Status, Einheit, gepruefter Zeitraum (JJJJ-MM) und Kennzahlen je Gruppe: alle, gelb und rot bei
-    // fruehen Signalen, alle, teil und wenig bei datierten. instrument: woran gemessen wurde.
+    // A signal: status, unit, tested period (YYYY-MM) and metrics per group: all, yellow and red for
+    // early signals, all, partial and little for dated ones. instrument: what it was measured against.
     @Serializable
     data class Signal(
         val status: String,
@@ -352,12 +352,12 @@ object TendenzRueckblick {
 
     fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    // Bester Zeitraum: unter den belegten der mit dem hoechsten t-Wert, also dem guenstigsten Verhaeltnis von Ertrag zu
-    // Schwankung (stabil in beiden Haelften ist schon Bedingung fuer belegt).
+    // Best period: among the substantiated ones the one with the highest t-value, i.e. the most favourable ratio of return to
+    // volatility (stable in both halves is already a condition for substantiated).
     fun bester(l: List<Zeitraum>): Zeitraum? = l.filter { it.belegt }.maxByOrNull { it.t }
 
-    // Was die App unter der Tendenz zeigt. zeitraum: der beste belegte, sonst null. gruppe: „rot“, wenn heute Rot ist
-    // und die roten Faelle fuer sich belegt sind, sonst „alle“. liste: alle Zeitraeume der Gruppe fuer die Einzelheiten.
+    // What the app shows under the tendency. zeitraum: the best substantiated one, otherwise null. gruppe: „rot“ (red) if today is red
+    // and the red cases are substantiated on their own, otherwise „alle“ (all). liste: all periods of the group for the details.
     data class Bilanz(val signal: Signal, val gruppe: String, val zeitraum: Zeitraum?, val liste: List<Zeitraum>) {
         val belegt: Boolean get() = zeitraum != null
         val geprueft: Boolean get() = signal.status == GEPRUEFT
@@ -371,11 +371,11 @@ object TendenzRueckblick {
         return Bilanz(s, "alle", bester(alle), alle)
     }
 
-    // ------------------------------------------------------------ Uebungsvorschlag
+    // ------------------------------------------------------------ Practice suggestion
 
-    // Handelbarer Basiswert zu einem Signal mit Richtungsfaktor: +1 heisst in Richtung der Tendenz, -1 dagegen (zweites
-    // Bein bei zyklisch gegen defensiv). Bei den Erstantraegen gilt die Tendenz schon fuer Anleihen: kurze US-Anleihen
-    // (SHY), passend zur zweijaehrigen Rendite.
+    // Tradable underlying for a signal with direction factor: +1 means in the direction of the tendency, -1 against it (second
+    // leg for cyclical against defensive). For initial claims the tendency already applies to bonds: short US bonds
+    // (SHY), matching the two-year yield.
     fun basiswerte(signal: String): List<Pair<String, Int>> = if (signal == ZYKLISCH) {
         listOf(Fruehindikatoren.ZYKLISCH to 1, Fruehindikatoren.DEFENSIV to -1)
     } else when (signal.substringBefore(':')) {
@@ -386,14 +386,14 @@ object TendenzRueckblick {
         Fruehindikatoren.DUERRE -> listOf(Fruehindikatoren.getreide(signal.substringAfter(':', "")) to 1)
         Fruehindikatoren.FLUGGAESTE -> listOf(Fruehindikatoren.AIRLINES to 1)
         Fruehindikatoren.ERSTANTRAEGE -> listOf("SHY" to 1)
-        // Datierte Signale: der Wert selbst, das weiss nur die Seite
+        // Dated signals: the security itself, only the page knows that
         else -> emptyList()
     }
 
-    // Ein Optionsschein als Uebung: Call bei long, Put bei short, Basispreis am naechsten zum Kurs, Verfall der erste
-    // Termin der App nach dem 1,5-fachen des belegten Zeitraums. preis: Wert je Einheit des Basiswerts, hebel: wie
-    // stark der Schein heute auf den Basiswert reagiert, zeitwertWoche: Anteil des Preises, der in einer Woche ohne
-    // Kursbewegung verloren geht. verfallTag: Mitternacht UTC des Verfalltags (wie Derivatives.warrantFuer).
+    // A warrant as practice: call for long, put for short, strike closest to the price, expiry the first
+    // date of the app after 1.5 times the substantiated period. preis: value per unit of the underlying, hebel: how
+    // strongly the warrant reacts to the underlying today, zeitwertWoche: share of the price lost in one week without
+    // price movement. verfallTag: midnight UTC of the expiry day (as Derivatives.warrantFuer).
     data class Wette(
         val symbol: String, val call: Boolean, val strike: Double, val verfall: Long, val verfallTag: Long,
         val wochen: Int, val preis: Double, val hebel: Double, val zeitwertWoche: Double,

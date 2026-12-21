@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zum Crash-Test (09.12.2026): Ersatz fuer Werte, die in einer Krise noch nicht notiert waren, und die Liste je Position.
-// Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts on the crash test (09.12.2026): substitute for securities that were not yet listed in a crisis, and the list per position.
+// One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Krisen0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -16,7 +16,7 @@ internal object Krisen0912Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Erklaerung hinter dem Tipp auf die Ueberschrift: wie viele Werte ersetzt oder geschaetzt sind
+    // Explanation behind the tap on the heading: how many securities are substituted or estimated
     fun ersatzInfo(nBranche: Int, nBeta: Int, gesamt: Int): String {
         val teile = ArrayList<String>()
         teile += t("est.kopf", (nBranche + nBeta).toString(), gesamt.toString())

@@ -21,18 +21,18 @@ import org.junit.Test
 import java.io.File
 import java.util.Locale
 
-// Abrufkontingente, Nachrichten mit eigenem Schluessel (Guardian, Finnhub, Alpha Vantage), DeepL, Verlauf der Wetten,
-// Woerterbuch der Prediction Markets, Sprache nach System. Die Testdaten bilden nur den Aufbau der Antworten nach,
-// keine Inhalte der Anbieter.
+// Fetch quotas, news with own key (Guardian, Finnhub, Alpha Vantage), DeepL, history of bets,
+// dictionary of the prediction markets, language by system. The test data only reproduce the structure of the responses,
+// no contents of the providers.
 class Fassung28Test {
 
-    // Kontingent
+    // Quota
 
     @Test
     fun kontingentGleitendesFensterUndAbstand() {
         var jetzt = 1_000_000_000L
         val k = Abrufkontingent(null) { jetzt }
-        // Alpha Vantage: 22 je 24 Stunden, 4 je Minute, 15 Sekunden Abstand
+        // Alpha Vantage: 22 per 24 hours, 4 per minute, 15 seconds apart
         repeat(5) { assertTrue(k.erlaubt(Abrufkontingent.ALPHAVANTAGE)); k.buchen(Abrufkontingent.ALPHAVANTAGE); jetzt += 15_000 }
         jetzt -= 15_000
         assertFalse("Mindestabstand", k.erlaubt(Abrufkontingent.ALPHAVANTAGE))
@@ -41,7 +41,7 @@ class Fassung28Test {
         jetzt += 60_000
         assertEquals(22L to 22L, k.stand(Abrufkontingent.ALPHAVANTAGE))
         assertFalse("Tageslimit", k.erlaubt(Abrufkontingent.ALPHAVANTAGE))
-        // die ersten Abrufe fallen nach 24 Stunden aus dem Fenster
+        // the first fetches drop out of the window after 24 hours
         jetzt += 7 * 3_600_000L
         assertTrue(k.erlaubt(Abrufkontingent.ALPHAVANTAGE))
     }
@@ -55,7 +55,7 @@ class Fassung28Test {
         k.buchen(Abrufkontingent.DEEPL, 400_000)
         assertFalse(k.erlaubt(Abrufkontingent.DEEPL, 60_000))
         assertTrue(k.erlaubt(Abrufkontingent.DEEPL, 50_000))
-        // nach einem Neustart gilt derselbe Stand
+        // after a restart the same state applies
         val neu = Abrufkontingent(datei) { jetzt }
         assertEquals(400_000L, neu.stand(Abrufkontingent.DEEPL).first)
         neu.erschoepft(Abrufkontingent.GUARDIAN)
@@ -64,7 +64,7 @@ class Fassung28Test {
         assertTrue(neu.erlaubt(Abrufkontingent.DEEPL, 400_000))
     }
 
-    // Leser der Dienste
+    // Readers of the services
 
     @Test
     fun guardianListeArtikelUndFehler() {
@@ -120,7 +120,7 @@ class Fassung28Test {
         assertEquals(2, q.count { it.anbieter == Rss.Anbieter.GUARDIAN })
         assertEquals(4, q.count { it.anbieter == Rss.Anbieter.FINNHUB })
         assertEquals(1, q.count { it.anbieter == Rss.Anbieter.ALPHAVANTAGE })
-        // mit den Abstaenden passen die Abrufe eines ganzen Tages in die Kontingente
+        // with the intervals the fetches of a whole day fit into the quotas
         val tag = 86_400_000L
         assertTrue(q.filter { it.art == Rss.Art.GUARDIAN }.sumOf { tag / it.abstandMs } <= 450)
         assertTrue(q.filter { it.art == Rss.Art.ALPHAVANTAGE }.sumOf { tag / it.abstandMs } <= 24)
@@ -133,7 +133,7 @@ class Fassung28Test {
         val g2 = Rss.Eintrag("G2", "https://www.theguardian.com/b", jetzt, gemerktAm = jetzt - 3_600_000L)
         val c = Rss.Eintrag("C", "https://www.cnbc.com/c", jetzt, gemerktAm = jetzt - 30 * 86_400_000L)
         assertEquals(listOf("G2", "C"), Rss.gemerktGueltig(listOf(g, g2, c), jetzt).map { it.titel })
-        // Merkzeit bleibt beim Speichern erhalten
+        // Retention time is preserved when saving
         val zurueck = Rss.gemerktLesen(Rss.gemerktText(listOf(g2)))
         assertEquals(g2.gemerktAm, zurueck.single().gemerktAm)
     }
@@ -155,10 +155,10 @@ class Fassung28Test {
         assertEquals(mapOf("Who will win?" to "DE Who will win?", "Fed decision" to "DE Fed decision"), erst)
         assertEquals(1, gesendet.size)
         assertEquals(("Who will win?".length + "Fed decision".length).toLong(), k.stand(Abrufkontingent.DEEPL).first)
-        // bekannte Texte kosten nichts
+        // known texts cost nothing
         assertTrue(u.deutsch(listOf("Fed decision"), "abc:fx").isEmpty())
         assertEquals(1, gesendet.size)
-        // Limit des Anbieters: Kontingent erschoepft
+        // Provider limit: quota exhausted
         val voll = Uebersetzer({ _, _, _ -> MarketApi.Antwort(456, "{}") }, k, null)
         assertTrue(voll.deutsch(listOf("neu"), "abc:fx").isEmpty())
         assertFalse(k.erlaubt(Abrufkontingent.DEEPL, 10))
@@ -208,7 +208,7 @@ class Fassung28Test {
         }
     }
 
-    // Verlauf der Wetten
+    // History of bets
 
     @Test
     fun wettverlaufAusBuchungenUndKursen() {
@@ -219,10 +219,10 @@ class Fassung28Test {
         )
         val kurse = mapOf("w1" to listOf(t0 to 0.5, t0 + 1_000 to 0.6, t0 + 3_000 to 0.9))
         val v = Wetten.verlauf(tx, kurse, emptyMap(), jetzt = t0 + 4_000)
-        // Kauf: -10 Geld + 20 x 0,5 = 0; bei 0,6: +2; nach Verkauf fuer 14: +4 und danach fest
+        // Purchase: -10 cash + 20 x 0.5 = 0; at 0.6: +2; after selling for 14: +4 and then fixed
         assertEquals(listOf(t0, t0 + 1_000, t0 + 2_000, t0 + 3_000, t0 + 4_000), v.map { it.first })
         assertEquals(listOf(0.0, 2.0, 4.0, 4.0, 4.0), v.map { Math.round(it.second * 1000) / 1000.0 })
-        // offene Wette: aktueller Kurs am Ende
+        // open bet: current price at the end
         val offen = Wetten.verlauf(tx.take(1), kurse, mapOf("w1" to 0.8), jetzt = t0 + 4_000)
         assertEquals(6.0, offen.last().second, 1e-9)
         assertEquals(2, Wetten.buchungen(tx).size)

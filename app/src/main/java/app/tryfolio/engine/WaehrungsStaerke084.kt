@@ -3,8 +3,8 @@ package app.tryfolio.engine
 import app.tryfolio.data.Candle
 import kotlin.math.abs
 
-// Waehrungsstaerke der 8 Hauptwaehrungen (Majors: USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD) aus taeglichen Yahoo-FX-Kursen
-// sowie 2-Jahres-Zinsdifferenz aus vorhandenen Staatsanleihe-Zinskurven gegen die 3M-FX-Bewegung (0.84).
+// Currency strength of the 8 major currencies (majors: USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD) from daily Yahoo FX rates
+// and 2-year rate differential from existing government bond yield curves against the 3M FX movement (0.84).
 object WaehrungsStaerke084 {
 
     private const val TAG_MS = 86_400_000L
@@ -16,7 +16,7 @@ object WaehrungsStaerke084 {
         JAHR_1(365),
     }
 
-    // Definition eines USD-bezogenen FX-Paars. usdJeEinheit=true bedeutet Kurs = USD je 1 Einheit der Waehrung (z. B. EURUSD=X).
+    // Definition of a USD-based FX pair. usdJeEinheit=true means rate = USD per 1 unit of the currency (e.g. EURUSD=X).
     data class FxPaar(
         val symbol: String,
         val waehrung: String,
@@ -57,16 +57,16 @@ object WaehrungsStaerke084 {
         val gleichlauf: Boolean?,
     )
 
-    // Gleichgewichtete relative Staerke jeder der 8 Hauptwaehrungen ueber den gewaehlten Zeitraum (in Prozent), absteigend sortiert.
-    // Fuer jede Waehrung c wird zunaechst ihre Veraenderung gegen USD bestimmt (r_c), dann gegen jede andere Waehrung o als
-    // (1 + r_c) / (1 + r_o) - 1 und ueber die anderen 7 Waehrungen gemittelt.
+    // Equally weighted relative strength of each of the 8 major currencies over the chosen period (in percent), sorted descending.
+    // For each currency c first its change against USD is determined (r_c), then against every other currency o as
+    // (1 + r_c) / (1 + r_o) - 1 and averaged over the other 7 currencies.
     fun berechneStaerke(reihen: Map<String, List<Candle>>, zeitraum: Zeitraum): List<Staerke> {
         val gegenUsd = LinkedHashMap<String, Double>()
         gegenUsd["USD"] = 0.0
         for (p in PAARE) {
             val kerzen = reihen[p.symbol].orEmpty().filter { it.close.isFinite() && it.close > 0.0 }.sortedBy { it.t }
             val aenderung = aenderungFuerTage(kerzen, zeitraum.tage) ?: continue
-            // Bei EURUSD=X ist der Kurs bereits USD je EUR; bei USDJPY=X ist 1/Kurs USD je JPY.
+            // For EURUSD=X the rate is already USD per EUR; for USDJPY=X 1/rate is USD per JPY.
             val faktorUsd = if (p.usdJeEinheit) 1.0 + aenderung else 1.0 / (1.0 + aenderung)
             if (faktorUsd.isFinite() && faktorUsd > 0.0) {
                 gegenUsd[p.waehrung] = faktorUsd - 1.0
@@ -92,8 +92,8 @@ object WaehrungsStaerke084 {
         }.sortedByDescending { it.prozent }
     }
 
-    // 2-Jahres-Zinsdifferenz (Basis minus Gegenwaehrung in Prozentpunkten) gegen die 3-Monats-Bewegung des FX-Paares
-    // fuer Hauptpaare mit verfuegbaren Staatsanleiherenditen (USA, Eurozone, UK, Kanada, Japan).
+    // 2-year rate differential (base minus counter currency in percentage points) against the 3-month movement of the FX pair
+    // for major pairs with available government bond yields (USA, euro area, UK, Canada, Japan).
     fun berechneZinsDifferenzen(
         zinskurven: Marktkurven.Zinskurven?,
         reihen: Map<String, List<Candle>>,
@@ -138,8 +138,8 @@ object WaehrungsStaerke084 {
         }
     }
 
-    // Sucht 2J-Rendite (730 Tage); falls eine Notenbank (z. B. BoE) erst ab 5J meldet, wird der kuerzeste Punkt bis 5J genutzt
-    // und die tatsaechliche Laufzeit in Jahren zurueckgegeben.
+    // Looks for the 2Y yield (730 days); if a central bank (e.g. BoE) only reports from 5Y, the shortest point up to 5Y is used
+    // and the actual term in years is returned.
     private fun renditeNahe2J(kurve: Marktkurven.Kurve?): Pair<Double, Int>? {
         if (kurve == null || kurve.punkte.isEmpty()) return null
         val zweiJ = Marktkurven.jahre(2)
@@ -151,8 +151,8 @@ object WaehrungsStaerke084 {
         return nahe.wert to jahre
     }
 
-    // Prozentuale Aenderung als Dezimalwert (0.02 = +2 %) zwischen dem juengsten Schluss und dem letzten Schluss auf oder vor
-    // `tage` Kalendertagen davor (Toleranz fuer Wochenenden/Feiertage: 14 Tage).
+    // Percentage change as a decimal value (0.02 = +2 %) between the latest close and the last close on or before
+    // `tage` calendar days before (tolerance for weekends/holidays: 14 days).
     internal fun aenderungFuerTage(sortiert: List<Candle>, tage: Int): Double? {
         if (sortiert.size < 2) return null
         val aktuell = sortiert.last()

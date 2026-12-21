@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Tests fuer US-Banken-Qualitaetskennzahlen (FDIC), Waehrungsstaerke (8 Majors) und 2J-Zinsdifferenz (0.84).
+// tests for US bank quality metrics (FDIC), currency strength (8 majors) and 2Y rate differential (0.84).
 class Fassung084BankFxTest {
 
     private val tagMs = 86_400_000L
@@ -23,7 +23,7 @@ class Fassung084BankFxTest {
     private fun flacheReihe(wert: Double): List<Candle> =
         listOf(365, 90, 30, 7, 0).map { kerze(it, wert) }
 
-    // ---- FDIC US-Banken ----
+    // ---- FDIC US banks ----
 
     @Test(timeout = 20_000)
     fun fdicErkenntNurUsBanken() {
@@ -75,7 +75,7 @@ class Fassung084BankFxTest {
         assertEquals("Q1 2025", FdicApi.quartalText("20250331"))
 
         val inst = FdicApi.Institut("628", "JPMORGAN CHASE BANK", "COLUMBUS", "OH", 3_500_000_000.0)
-        // Ohne NPERFV und ohne IDT1CER -> Fallback auf NCLNLS/LNLSNET und RBC1AAJ
+        // without NPERFV and without IDT1CER -> fallback to NCLNLS/LNLSNET and RBC1AAJ
         val finJson = """
             {
               "data": [
@@ -124,17 +124,17 @@ class Fassung084BankFxTest {
         assertEquals("2024-04-26", pleiten[0].datum)
         assertEquals("FULTON BANK", pleiten[0].uebernehmer)
 
-        // Fehlerhaftes JSON liefert leise null / leer
+        // faulty JSON quietly yields null / empty
         assertTrue(FdicApi.institutionsLesen("kein json").isEmpty())
         assertNull(FdicApi.financialsLesen("{}", FdicApi.Institut("1", "X", "", "", null)))
         assertTrue(FdicApi.failuresLesen("kaputt", ab).isEmpty())
     }
 
-    // ---- Waehrungsstaerke (8 Majors) & 2J-Zinsdifferenz ----
+    // ---- currency strength (8 majors) & 2Y rate differential ----
 
     @Test(timeout = 20_000)
     fun waehrungsStaerkeSortiert8MajorsKorrekt() {
-        // EUR steigt +4 % gegen USD, JPY faellt (USDJPY steigt +10 %), alle anderen flach
+        // EUR rises +4 % against USD, JPY falls (USDJPY rises +10 %), all others flat
         val reihen = mapOf(
             "EURUSD=X" to listOf(kerze(30, 1.00), kerze(0, 1.04)),
             "USDJPY=X" to listOf(kerze(30, 150.0), kerze(0, 165.0)),
@@ -150,7 +150,7 @@ class Fassung084BankFxTest {
         assertEquals("JPY", res.last().waehrung)
         assertTrue(res.first().prozent > 4.0)
         assertTrue(res.last().prozent < -8.0)
-        // Sortierung streng absteigend
+        // sorting strictly descending
         assertEquals(res.map { it.prozent }.sortedDescending(), res.map { it.prozent })
     }
 
@@ -164,7 +164,7 @@ class Fassung084BankFxTest {
             usa = kurve(2 to 4.25, 10 to 4.40),
             euro = kurve(2 to 2.15, 10 to 2.45),
             laender = mapOf(
-                // UK ohne 2J -> prueft 5J-Fallback
+                // UK without 2Y -> checks 5Y fallback
                 "GB" to kurve(5 to 4.10, 10 to 4.35),
                 "CA" to kurve(2 to 3.10, 10 to 3.30),
                 "JP" to kurve(2 to 0.55, 10 to 1.05),
@@ -195,7 +195,7 @@ class Fassung084BankFxTest {
         assertEquals(-0.15, gbpUsd.differenzPp, 1e-6)
     }
 
-    // ---- i18n & Stilregeln ----
+    // ---- i18n & style rules ----
 
     @Test(timeout = 20_000)
     fun texteVollstaendigUndStilkonform() {

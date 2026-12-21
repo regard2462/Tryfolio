@@ -8,8 +8,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.86: Zuordnung der Nachrichten zu Branchen gegen den echten Katalog der App (Zeit und Trefferqualitaet). Die Schlagzeilen sind
-// aus Namen des Katalogs und Stichwoertern zusammengesetzt, nicht aus echten Meldungen.
+// Version 0.86: assignment of news to industries against the app's real catalog (time and hit quality). The headlines are
+// composed from names of the catalog and keywords, not from real news.
 class Fassung086NewsBranchenKatalogTest {
 
     private fun katalog(): List<Catalog.Stock> {
@@ -21,7 +21,7 @@ class Fassung086NewsBranchenKatalogTest {
 
     @Test fun genanntesUnternehmenFuehrtZurBranche() {
         val k = katalog()
-        // Je Branchenschluessel die ersten Firmen mit eindeutigem Namen: der Titel nennt nur die Firma
+        // per industry key the first companies with a unique name: the title names only the company
         val erwartet = mapOf(
             "OEL_GAS" to "oel", "BANKEN" to "banken", "VERSICHERUNG" to "versicherungen", "VERSORGER" to "versorger", "IMMOBILIEN" to "immobilien",
             "PHARMA" to "pharma", "BIOTECH" to "biotech", "BERGBAU" to "metalle", "CHEMIE" to "chemie", "FAHRZEUGE" to "autos", "BAU" to "bau",
@@ -62,7 +62,7 @@ class Fassung086NewsBranchenKatalogTest {
             "Orion constellation visible tonight",
         )
         val ungewollt = titel.map { it to NewsBranchen.themen(it, "", werte) }.filter { it.second.isNotEmpty() }
-        // Erlaubt sind nur Themen, die ein Stichwort wirklich nennt: "port" steht hier nicht in der Liste, "juice" auch nicht
+        // only topics that a keyword really names are allowed: "port" is not in the list here, "juice" neither
         assertTrue("Treffer ohne Grund: $ungewollt", ungewollt.isEmpty())
     }
 

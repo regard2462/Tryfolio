@@ -9,33 +9,33 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 import app.tryfolio.engine.findAllSparsam
 
-// Boersengaenge (5.94): angekuendigte, eingereichte, festgesetzte und zurueckgezogene Angebote. Seit 5.95 vor allem
-// aus dem Kalender der Nasdaq (NasdaqKalender.ipoLesen, schluesselfrei), mit dem Schluessel des Nutzers ergaenzt um
-// Finnhub. Finnhub erlaubt die Anzeige fuer den Nutzer selbst, nicht die Weitergabe; die App zeigt die Daten nur auf
-// dem Geraet. Ohne beides bleiben die Prospekte aus dem Tagesindex der SEC (SecIpo).
+// IPOs (5.94): announced, filed, priced and withdrawn offerings. Since 5.95 mainly
+// from the Nasdaq calendar (NasdaqKalender.ipoLesen, key-free), supplemented with the user's key by
+// Finnhub. Finnhub allows display for the user themselves, not redistribution; the app shows the data only on
+// the device. Without both, the prospectuses from the SEC's daily index remain (SecIpo).
 object IpoKalender {
 
-    // Der Schluessel geht als Kopfzeile (FinnhubKurse.kopf), nie in die Adresse
+    // The key goes as a header (FinnhubKurse.kopf), never into the address
     fun finnhubAdresse(von: LocalDate, bis: LocalDate) =
         "https://finnhub.io/api/v1/calendar/ipo?from=$von&to=$bis"
     const val SEITE = "https://finnhub.io/docs/api/ipo-calendar"
 
-    // Prospekte einer Firma bei der SEC fuer Menschen (ohne Kontaktadresse nur als Link).
+    // A company's prospectuses at the SEC for humans (without contact address only as a link).
     fun edgarSeite(cik: String) = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=$cik&type=&dateb=&owner=include&count=40"
 
-    // Volltextsuche der SEC nach dem Firmennamen in Prospekten, fuer Angebote ohne bekannte CIK.
+    // SEC full-text search for the company name in prospectuses, for offerings without a known CIK.
     fun edgarSuche(name: String) = "https://www.sec.gov/edgar/search/#/q=" +
         java.net.URLEncoder.encode("\"" + name.trim() + "\"", "UTF-8").replace("+", "%20") + "&forms=S-1,F-1,424B4"
 
-    // Firmensuche der SEC nach dem Namen (Atom), fuer Angebote ohne Kuerzel.
+    // SEC company search by name (Atom), for offerings without a ticker.
     fun firmenSuche(name: String) = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&company=" +
         java.net.URLEncoder.encode(name.trim(), "UTF-8") + "&type=&dateb=&owner=include&count=10&output=atom"
 
     private val SUCHE_CIK = Regex("<cik>\\s*(\\d+)\\s*</cik>")
     private val SUCHE_NAME = Regex("<conformed-name>([^<]+)</conformed-name>")
 
-    // CIK aus der Antwort der Firmensuche: nur wenn sie genau eine Firma nennt und deren Name passt (gleich: Vergleich
-    // zweier Firmennamen). Bei mehreren Treffern nennt die Antwort keine Namen, dann null.
+    // CIK from the company search response: only if it names exactly one company and its name matches (gleich: comparison
+    // of two company names). With several hits the response names no names, then null.
     fun cikAusSuche(atom: String, gleich: (String) -> Boolean): String? {
         val name = SUCHE_NAME.findAllSparsam(atom).map { it.groupValues[1].trim() }.toList().singleOrNull() ?: return null
         if (!gleich(name.replace("&amp;", "&"))) return null
@@ -44,8 +44,8 @@ object IpoKalender {
 
     enum class Status { ANGEKUENDIGT, EINGEREICHT, PREIS, ZURUECK }
 
-    // Ein Angebot im Kalender. deal: Schluessel aus dem Namen, preis: Text der Quelle (Einzelpreis oder Spanne
-    // „14.00-16.00“), volumen in Dollar, tag: Tag seit 1970 (erwartet, eingereicht, festgesetzt oder zurueckgezogen).
+    // An offering in the calendar. deal: key from the name, preis: text of the source (single price or range
+    // „14.00-16.00“), volumen in dollars, tag: day since 1970 (expected, filed, priced or withdrawn).
     data class Angebot(
         val deal: String,
         val symbol: String?,
@@ -57,13 +57,13 @@ object IpoKalender {
         val tag: Long?,
         val status: Status,
     ) {
-        // Mantelgesellschaft: Name mit „Acquisition“, Einheiten mit fuenfstelligem Kuerzel auf U (auch eingereicht, noch
-        // ohne Preis) oder vierstelliges Kuerzel auf U zu 10 Dollar
+        // Shell company: name with „Acquisition“, units with five-character ticker ending in U (also filed, still
+        // without price) or four-character ticker ending in U at 10 dollars
         val spac: Boolean get() = Regex("(?i)\\bacquisitions?\\b|\\bSPAC\\b|\\bblank[ -]check\\b").containsMatchIn(name) ||
             symbol?.let { it.length >= 5 && it.endsWith("U") } == true ||
             (symbol?.let { it.length == 4 && it.endsWith("U") } == true && preisZahl == 10.0)
 
-        // Mitte der Spanne oder der Einzelpreis
+        // Midpoint of the range or the single price
         val preisZahl: Double? get() = preis?.split('-', '–')?.mapNotNull { zahl(it) }?.takeIf { it.isNotEmpty() }?.average()
     }
 
@@ -82,7 +82,7 @@ object IpoKalender {
         else -> null
     }
 
-    // Antwort von /calendar/ipo; null, wenn sie nicht lesbar ist (Fehlermeldung, Sperre), leer ohne Eintraege.
+    // Response of /calendar/ipo; null if it is not readable (error message, block), empty without entries.
     fun finnhubLesen(text: String): List<Angebot>? = runCatching {
         val o = json.parseToJsonElement(text).obj() ?: return null
         if (!o.containsKey("ipoCalendar")) return null
@@ -104,7 +104,7 @@ object IpoKalender {
         })
     }.getOrNull()
 
-    // Das Volumen passt zu Aktien mal Preis (Mitte der Spanne): weicht die Quelle um mehr als fünf Prozent ab, gilt die Rechnung (873).
+    // The volume matches shares times price (midpoint of the range): if the source deviates by more than five percent, the calculation applies (873).
     fun stimmig(a: Angebot): Angebot {
         val p = a.preisZahl ?: return a
         val n = a.aktien ?: return a
@@ -113,7 +113,7 @@ object IpoKalender {
         return if (rechnung.isFinite() && rechnung > 0 && kotlin.math.abs(v / rechnung - 1.0) > 0.05) a.copy(volumen = rechnung) else a
     }
 
-    // Je Angebot der neueste Stand (festgesetzt vor zurueckgezogen vor angekuendigt vor eingereicht).
+    // Per offering the newest state (priced before withdrawn before announced before filed).
     fun zusammen(liste: List<Angebot>): List<Angebot> {
         val rang = mapOf(Status.PREIS to 3, Status.ZURUECK to 2, Status.ANGEKUENDIGT to 1, Status.EINGEREICHT to 0)
         return liste.groupBy { it.deal }.values.map { g ->
@@ -121,12 +121,12 @@ object IpoKalender {
         }
     }
 
-    // ------------------------------------------------------------ Prospekte bei der SEC
+    // ------------------------------------------------------------ Prospectuses at the SEC
 
-    // Eine Einreichung: Formular, Tag (JJJJ-MM-TT) und Link aufs Dokument.
+    // A filing: form, day (YYYY-MM-DD) and link to the document.
     data class Dokument(val formular: String, val tag: String, val link: String)
 
-    // Formulare rund um den Boersengang: Prospekt und Aenderungen, endgueltiger Prospekt, Wirksamkeit, Ruecknahme.
+    // Forms around the IPO: prospectus and amendments, final prospectus, effectiveness, withdrawal.
     val FORMULARE = setOf("S-1", "S-1/A", "F-1", "F-1/A", "424B4", "424B1", "EFFECT", "RW", "S-1MEF")
 
     fun submissions(cik: String) = "https://data.sec.gov/submissions/CIK" + cik.padStart(10, '0') + ".json"

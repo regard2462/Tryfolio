@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Einzelne korrigierte Rechnungen: Halbjahresberichte, Vorabpauschale nach Teilverkauf, Altman-Einheiten, ETF-Kosten nach Split.
+// Individual corrected calculations: half-year reports, advance lump-sum tax after a partial sale, Altman units, ETF costs after a split.
 class RechenkernKorrekturenTest {
     private val tag = 86_400_000L
 
@@ -15,10 +15,10 @@ class RechenkernKorrekturenTest {
     @Test fun zwoelfMonateAusQuartalenOderHalbjahren() {
         val quartale = listOf(0L, 91L, 182L, 274L, 365L).map { p(it) }
         assertEquals(listOf(91L, 182L, 274L, 365L), ImportFundamental.zwoelfMonate(quartale)!!.map { it.ende })
-        // Halbjahresberichte: zwei, nicht vier (sonst verdoppelter Umsatz)
+        // Half-year reports: two, not four (otherwise doubled revenue)
         val halb = listOf(0L, 182L, 365L, 547L).map { p(it) }
         assertEquals(listOf(365L, 547L), ImportFundamental.zwoelfMonate(halb)!!.map { it.ende })
-        // Luecke in den Quartalen: keine Summe
+        // Gap in the quarters: no total
         assertNull(ImportFundamental.zwoelfMonate(listOf(0L, 91L, 365L, 456L).map { p(it) }))
         assertNull(ImportFundamental.zwoelfMonate(listOf(p(0L))))
     }
@@ -44,7 +44,7 @@ class RechenkernKorrekturenTest {
             Transaction(id, t0 + t * tag, typ, "ETF", qty = qty, price = preis, symbol = "ETF", key = "ETF", via = "IMPORT", extra = extra)
         val txs = listOf(tx("1", 0, TxType.BUY, 10.0, 1000.0), tx("2", 100, TxType.SPLIT, 100.0, 0.0, 10.0), tx("3", 200, TxType.SELL, 20.0, 100.0))
         val e = Kostenverlauf.rechnen(txs, 0.0, 0.0, mapOf("ETF" to 0.2), mapOf("ETF" to 8_000.0), t0 + 365 * tag)
-        // 200 Tage mit 10.000, danach 165 Tage mit 8.000, TER 0,2 %
+        // 200 days at 10,000, then 165 days at 8,000, TER 0.2 %
         assertEquals((10_000.0 * 200 + 8_000.0 * 165) * 0.002 / 365.25, e.fonds, 1e-6)
     }
 }

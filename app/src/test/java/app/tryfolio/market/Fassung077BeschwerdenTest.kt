@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.77: Link auf die Beschwerdedatenbank der CFPB.
+// Version 0.77: link to the CFPB complaint database.
 class Fassung077BeschwerdenTest {
 
     @Test fun adresseMitGeglaettetemNamen() {

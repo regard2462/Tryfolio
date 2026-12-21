@@ -1,11 +1,11 @@
-# Sucht fuer offene Namen (Ergebnis von kuerzel.py) ein Kuerzel ueber die Suche von Yahoo Finance. Angenommen wird ein
-# Treffer nur, wenn er eine Aktie oder ein ETF an einer US-Boerse ist und jedes Wort des Namens (ohne Rechtsform) zu
-# einem Wort des Treffers passt: gleicher Anfang oder Abkuerzung (Buchstaben in Reihenfolge, gleicher erster Buchstabe,
-# etwa PRODS/PRODUCTS, CHEMS/CHEMICALS). Alles andere kommt auf die Pruefliste.
-# Abrufe langsam (2 je Sekunde), mit Browser-Kennung ohne Angaben zur Person; Ergebnisse im Zwischenspeicher.
-# Aufruf: python -I suchen.py <namen.json> <zwischenspeicher.json> <ziel.json> [--varianten-nur-sauber]
-# Mit --varianten-nur-sauber sucht die zweite Runde (Varianten) nur fuer Namen, deren Woerter alle sauber gelesen
-# aussehen (nur Buchstaben, keine OCR-Reste); das spart bei OCR-Namen viele Abrufe.
+# Looks for a ticker for open names (result of kuerzel.py) via the Yahoo Finance search. A match is only accepted
+# if it is a stock or an ETF on a US exchange and every word of the name (without legal form) fits
+# a word of the match: same beginning or abbreviation (letters in order, same first letter,
+# such as PRODS/PRODUCTS, CHEMS/CHEMICALS). Everything else goes onto the check list.
+# Fetch slowly (2 per second), with a browser user agent without personal details; results in the cache.
+# Invocation: python -I suchen.py <namen.json> <zwischenspeicher.json> <ziel.json> [--varianten-nur-sauber]
+# With --varianten-nur-sauber the second round (variants) only searches for names whose words all look cleanly read
+# (letters only, no OCR remnants); for OCR names this saves many fetches.
 
 import json
 import os
@@ -33,7 +33,7 @@ def woerter(n):
 def passt(q, c):
     if c.startswith(q) or q.startswith(c):
         return True
-    # gleicher Wortstamm (TECHNOLOGY/TECHNOLOGIES): mindestens sechs gleiche Anfangsbuchstaben
+    # same word stem (TECHNOLOGY/TECHNOLOGIES): at least six equal initial letters
     gemein = 0
     while gemein < min(len(q), len(c)) and q[gemein] == c[gemein]:
         gemein += 1
@@ -56,19 +56,19 @@ def ausgeschrieben(n):
 
 
 def annehmbar(name, kandidat):
-    """Jedes Wort des gemeldeten Namens passt zu einem Wort des Treffers, und umgekehrt deckt der Name mindestens 60
-    Prozent der Woerter des Treffers ab (sonst wurde „UNDE PLC“, ein Lesefehler fuer Linde, zu Under Armour). Ein
-    einzelnes Wort zaehlt nur mit gleichem Anfang, als Kuerzel oder als Initialen und nur bei einem Treffer ohne
-    weitere Woerter."""
+    """Every word of the reported name fits a word of the match, and conversely the name covers at least 60
+    percent of the words of the match (otherwise „UNDE PLC“, a reading error for Linde, became Under Armour). A
+    single word only counts with the same beginning, as ticker or as initials and only for a match without
+    further words."""
     q = ausgeschrieben(name)
     lang = kandidat.get("longname") or kandidat.get("shortname") or ""
     roh_q = set(re.sub(r"[^A-Z0-9]+", " ", name.upper()).split())
     roh_c = set(re.sub(r"[^A-Z0-9]+", " ", lang.upper()).split())
-    # Einzelbuchstaben des Treffers zaehlen mit („U.S. Bancorp“ ist nicht „Bancorp“)
+    # Single letters of the match count too („U.S. Bancorp“ is not „Bancorp“)
     c = [w for w in re.sub(r"[^A-Z0-9]+", " ", lang.upper()).split() if w not in ZUSATZ]
     if not q or not c:
         return False
-    # Firmennamen nur gegen Aktien (sonst wurde „DANA INC“ ein ETF), CORP nicht gegen „Inc.“ und umgekehrt
+    # Company names only against stocks (otherwise „DANA INC“ became an ETF), CORP not against „Inc.“ and vice versa
     firma = roh_q & {"INC", "CORP", "CO", "COS", "PLC", "LTD", "HLDGS", "HOLDINGS", "GROUP", "NV", "SA", "AG", "LP"}
     if firma and kandidat.get("quoteType") != "EQUITY":
         return False
@@ -76,13 +76,13 @@ def annehmbar(name, kandidat):
     inc_c = bool(roh_c & {"INC", "INCORPORATED"})
     if ("CORP" in roh_q and inc_c and not corp_c) or ("INC" in roh_q and corp_c and not inc_c):
         return False
-    # abgeschnittene letzte Woerter („PHARMACEUTICALS I“) zaehlen nicht
+    # truncated last words („PHARMACEUTICALS I“) do not count
     q = [w for i, w in enumerate(q) if not (i == len(q) - 1 and len(w) == 1)]
     if not q:
         return False
     initialen = "".join(x[0] for x in c if len(x) > 1)
 
-    # ein Wort darf auch die Initialen sein (IBM fuer International Business Machines)
+    # a word may also be the initials (IBM for International Business Machines)
     def ok(w):
         return any(passt(w, x) for x in c) or (2 <= len(w) <= 4 and w == initialen)
     if not all(ok(w) for w in q):
@@ -91,7 +91,7 @@ def annehmbar(name, kandidat):
         w = q[0]
         if 2 <= len(w) <= 4 and w == initialen:
             return True
-        # ein einzelnes Wort nur bei gleichem Namen (sonst wurde NEOGEN zu NeoGenomics)
+        # a single word only with the same name (otherwise NEOGEN became NeoGenomics)
         return len(set(c)) == 1 and (c[0] == w or (c[0].startswith(w) and len(c[0]) - len(w) <= 2)
                                      or (w.startswith(c[0]) and len(w) - len(c[0]) <= 2))
     abgedeckt = {x for x in c if any(passt(w, x) for w in q)}
@@ -99,8 +99,8 @@ def annehmbar(name, kandidat):
 
 
 def varianten(name):
-    """Weitere Suchtexte fuer Namen ohne Treffer: ausgeschrieben, erstes Wort ans Ende (umgedrehte Personennamen),
-    die ersten zwei Woerter."""
+    """Further search texts for names without matches: spelled out, first word moved to the end (reversed personal names),
+    the first two words."""
     w = ausgeschrieben(name)
     aus = []
     for v in (w, w[1:] + w[:1] if len(w) >= 2 else [], w[:2] if len(w) >= 3 else []):
@@ -150,7 +150,7 @@ def us(liste):
     return [x for x in liste if x.get("quoteType") in ("EQUITY", "ETF") and x.get("exchange") in US]
 
 
-# zweite Runde: Varianten fuer Namen ohne annehmbaren Treffer (Schluessel im Zwischenspeicher: „?“ und Suchtext)
+# second round: variants for names without an acceptable match (key in the cache: „?“ and search text)
 zweite = [n for n in offen if not any(annehmbar(n, x) for x in us(cache.get(n, [])))]
 if NUR_SAUBER:
     zweite = [n for n in zweite if re.fullmatch(r"[A-Z][A-Z .,&'()\-/]*", n) and all(len(w) >= 2 for w in woerter(n))]

@@ -13,8 +13,8 @@ import app.tryfolio.ui.SectionHeader
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: Kopf und erste Zeilen der Liste „Größte Bewegungen“ mit Beschriftung des Stands (vorbörslich, letzte Sitzung).
- * Erfundene Werte. Deutsch und Englisch, hell und dunkel, Schrift 1,0 und 2,0. Sichtprüfung der Bilder: Umbruch, nichts abgeschnitten.
+ * Tryfolio 0.86: header and first rows of the list „Größte Bewegungen“ with the label of the data status (pre-market, last session).
+ * Made-up values. German and English, light and dark, font scale 1.0 and 2.0. Visual inspection of the images: wrapping, nothing cut off.
  */
 class Fassung0112BewegungenBildTest : BildTestBasis() {
 
@@ -26,7 +26,7 @@ class Fassung0112BewegungenBildTest : BildTestBasis() {
     @Composable
     private fun Szene(v: Variante, art: BewegungenStand.Art) {
         Column {
-            // Suche, Märkte und Seite „Größte Bewegungen“: Beschriftung als kleine Zeile unter der Überschrift
+            // Search, markets and the page „Größte Bewegungen“: label as a small line below the heading
             SectionHeader(S.topMovers, chevron = true, unten = 2.dp, onClick = {})
             BewegungenStandZeile(beschriftung(v, art))
             AssetRow(symbol = "ALFA", name = "Alfa Beispiel Biotechnologie", showAvatar = false, change = -3.09, changeText = "3,09 %", onClick = {})

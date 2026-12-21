@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.78: Auswahl „Wichtigste“ der Prognosemaerkte und der grossen Wetten. Titel nach dem Muster der Boersen,
-// Zahlen erfunden; dazu die gekuerzten echten Antworten aus prognose/.
+// Version 0.78: „Wichtigste“ (most important) selection of the prediction markets and the large bets. Titles after the pattern of the exchanges,
+// numbers invented; plus the shortened real responses from prognose/.
 class Fassung078PrognoseTest {
     private val jetzt = 1_800_000_000_000L
     private val stunde = 3_600_000L
@@ -40,7 +40,7 @@ class Fassung078PrognoseTest {
     @Test fun sportFaelltRaus() {
         assertEquals(Grund.SPORT, grund("Fed decision in December?", "sports"))
         assertEquals(Grund.SPORT, grund("Team Liquid wins?", "esports"))
-        // Sportwetten unter anderem oder ohne Schlagwort: Liga, Turnier, Paarung, Spielergebnis
+        // Sports bets under another tag or without one: league, tournament, match-up, match result
         assertEquals(Grund.SPORT, grund("NBA Champion 2027"))
         assertEquals(Grund.SPORT, grund("Will Arsenal win the Premier League?", "world"))
         assertEquals(Grund.SPORT, grund("Lakers vs. Celtics"))
@@ -51,7 +51,7 @@ class Fassung078PrognoseTest {
         assertEquals(Grund.SPORT, grund("T1 to win Map 2?"))
         assertEquals(Grund.SPORT, grund("LoL: T1 - Gen.G", "other"))
         assertEquals(Grund.SPORT, grund("Who wins? nba lal bos 2026 11 12"))
-        // „vs.“ in einem Anlegerthema ist keine Spielpaarung
+        // „vs.“ in an investor topic is not a match-up
         assertNull(grund("Trump vs. Newsom: who wins the 2028 election?", "politics"))
         assertNull(grund("US opens embassy in Damascus?", "geopolitics"))
         assertNull(grund("10Y-2Y yield spread above 1% in 2027?", "economy"))
@@ -81,16 +81,16 @@ class Fassung078PrognoseTest {
         assertEquals(48.0, PrognoseAuswahl.KRYPTO_MINDESTFRIST_STUNDEN, 0.0)
         assertEquals(Grund.VOLUMEN, grund("Fed decision in December?", "economy", volumen = 49_999.0))
         assertNull(grund("Fed decision in December?", "economy", volumen = 50_000.0))
-        // Ohne Angabe der Quelle (grosse Wetten) entscheidet der Umsatz nicht
+        // Without the source stating it (large bets) volume does not decide
         assertNull(grund("Fed decision in December?", "economy", volumen = null))
         assertEquals(Grund.ENTSCHIEDEN, grund("US recession in 2026?", "economy", chance = 0.02))
         assertEquals(Grund.ENTSCHIEDEN, grund("US recession in 2026?", "economy", chance = 0.985))
         assertNull(grund("US recession in 2026?", "economy", chance = 0.03))
         assertNull(grund("US recession in 2026?", "economy", chance = 0.97))
-        // Mehrere Ausgaenge: entschieden erst, wenn keiner mehr offen ist
+        // Several outcomes: decided only when none is open any more
         assertEquals(Grund.ENTSCHIEDEN, PrognoseAuswahl.grund(Merkmale("Fed decision", setOf("fed"), listOf(0.99, 0.005, 0.005), 1e6, 500.0)))
         assertNull(PrognoseAuswahl.grund(Merkmale("Fed decision", setOf("fed"), listOf(0.99, 0.6, 0.01), 1e6, 500.0)))
-        // Krypto: ab 48 Stunden Restlaufzeit bleibt der Markt
+        // Crypto: from 48 hours of remaining time the market stays
         assertEquals(Grund.KURZFRIST, grund("Bitcoin above 150,000?", "crypto", rest = 47.9))
         assertNull(grund("Bitcoin above 150,000?", "crypto", rest = 48.0))
         assertNull(grund("Fed decision in December?", "economy", rest = 5.0))
@@ -114,7 +114,7 @@ class Fassung078PrognoseTest {
         val alle = listOf(
             ereignis("fed", "Fed decision in December?", listOf("economy", "fed"), volumen24h = 500.0),
             ereignis("wahl", "Presidential Election Winner 2028", listOf("politics"), volumen24h = 9_000.0),
-            // dasselbe Ereignis aus einer zweiten Kategorie
+            // the same event from a second category
             ereignis("wahl", "Presidential Election Winner 2028", listOf("elections"), volumen24h = 9_000.0),
             ereignis("ki", "Best AI model at the end of the year?", listOf("tech"), volumen = 80_000.0, volumen24h = 500.0),
             ereignis("nba-lal-bos-2026-11-12", "Lakers at Celtics", listOf("world")),
@@ -124,9 +124,9 @@ class Fassung078PrognoseTest {
             ereignis("btc-jahr", "Bitcoin above 150,000 by December 31?", listOf("crypto"), volumen24h = 20_000.0, endeInStunden = 900),
         )
         assertEquals(listOf("btc-jahr", "wahl", "fed", "ki"), PrognoseAuswahl.ereignisse(alle, jetzt).map { it.id })
-        // gleicher Tagesumsatz: der groessere Gesamtumsatz zuerst
+        // same daily volume: the larger total volume first
         assertEquals(1_000_000.0, PrognoseAuswahl.ereignisse(alle, jetzt)[2].volumen, 0.0)
-        // Kalshi: die Kennung zaehlt nicht zum Text
+        // Kalshi: the identifier does not count as part of the text
         assertTrue(PrognoseAuswahl.wichtig(ereignis("KXFED-T20", "Fed funds rate", listOf("economics"), quelle = Prognose.Quelle.KALSHI), jetzt))
         assertFalse(PrognoseAuswahl.wichtig(ereignis("KXGAME", "Pro football champion", listOf("sports"), quelle = Prognose.Quelle.KALSHI), jetzt))
         assertFalse(PrognoseAuswahl.wichtig(ereignis("KXTOP", "Top song on November 20", listOf("entertainment"), quelle = Prognose.Quelle.KALSHI), jetzt))
@@ -161,7 +161,7 @@ class Fassung078PrognoseTest {
             wette("Bitcoin above 150,000 by December 31?", "crypto", betrag = 20_000.0),
             wette("OpenAI IPO in 2026?", "", betrag = 15_000.0),
         )
-        // dieselbe Regel, Reihenfolge nach Einsatz bleibt
+        // the same rule, order by stake remains
         assertEquals(
             listOf("Fed decision in December?", "Presidential Election Winner 2028", "Bitcoin above 150,000 by December 31?", "OpenAI IPO in 2026?"),
             PrognoseAuswahl.grosse(alle).map { it.titel },
@@ -175,7 +175,7 @@ class Fassung078PrognoseTest {
             listOf("Economics", "Financials", "Politics", "Elections", "Science and Technology", "Crypto", "Companies", "Climate and Weather", "Health"),
             PrognoseAuswahl.sammelKategorien(Prognose.KALSHI_KATEGORIEN),
         )
-        // Die Kategorien der Boersen bleiben, wie sie waren
+        // The categories of the exchanges stay as they were
         assertEquals(10, Prognose.POLY_KATEGORIEN.size)
         assertEquals(12, Prognose.KALSHI_KATEGORIEN.size)
         assertEquals("economy", Prognose.POLY_KATEGORIEN.first().schluessel)

@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte des Abschnitts Wechselkurse im Werkzeug Boersengeschichte. Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the exchange rates section in the Boersengeschichte tool. One key per text, placeholders {0}, {1} for values.
 internal object WaehrungTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -9,7 +9,7 @@ internal object WaehrungTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

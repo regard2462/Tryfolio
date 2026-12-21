@@ -4,10 +4,10 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToLong
 
-// Seiten fuer den Export einer Aktie (Kurzuebersicht als Bild oder PDF, Bericht als PDF). Gezeichnet wird einmal mit
-// einfachen Befehlen (Rechteck, Linie, Text, Pfad, Kreis) in Punkten (A4 hoch: 595 x 842, Ursprung oben links). Daraus
-// entstehen das PDF (ExportPdf, ohne Bibliothek, reine Kotlin-Rechnung fuer alle Plattformen) und das Bild (je Plattform
-// in plattform/Seitenausgabe.kt aus denselben Befehlen). Farben sind RGB als 0xRRGGBB.
+// Pages for the export of a stock (short overview as image or PDF, report as PDF). Drawing happens once with
+// simple commands (rectangle, line, text, path, circle) in points (A4 portrait: 595 x 842, origin top left). From these
+// come the PDF (ExportPdf, without library, pure Kotlin calculation for all platforms) and the image (per platform
+// in plattform/Seitenausgabe.kt from the same commands). Colors are RGB as 0xRRGGBB.
 
 sealed interface SeitenBefehl {
     fun verschoben(dx: Float, dy: Float): SeitenBefehl
@@ -27,7 +27,7 @@ class SeitenLinie(
 
 enum class SeitenAusrichtung { LINKS, MITTE, RECHTS }
 
-// y ist die Grundlinie; x der linke Rand, die Mitte oder der rechte Rand je nach Ausrichtung. Der Text ist schon bereinigt
+// y is the baseline; x the left edge, the center or the right edge depending on alignment. The text is already cleaned
 // (ExportSchrift.bereinigen).
 class SeitenText(
     val x: Float, val y: Float, val text: String, val groesse: Float, val fett: Boolean, val farbe: Int, val aus: SeitenAusrichtung = SeitenAusrichtung.LINKS,
@@ -35,7 +35,7 @@ class SeitenText(
     override fun verschoben(dx: Float, dy: Float) = SeitenText(x + dx, y + dy, text, groesse, fett, farbe, aus)
 }
 
-// punkte: x und y abwechselnd
+// punkte: x and y alternating
 class SeitenPfad(
     val punkte: List<Float>, val geschlossen: Boolean, val fuell: Int?, val rand: Int? = null, val randBreite: Float = 0.8f, val gestrichelt: Boolean = false,
 ) : SeitenBefehl {
@@ -48,10 +48,10 @@ class SeitenKreis(val cx: Float, val cy: Float, val r: Float, val fuell: Int?, v
 
 class ExportSeite(val breite: Float, val hoehe: Float, val befehle: List<SeitenBefehl>)
 
-// ------------------------------------------------------------ Schrift
+// ------------------------------------------------------------ Font
 
-// Helvetica (Standardschrift jedes PDF-Betrachters) mit ihren Zeichenbreiten in 1/1000 der Schriftgroesse. Dieselben Breiten
-// bestimmen den Umbruch, die Ausrichtung und die Skalierung der Bildschrift, damit PDF und Bild gleich aussehen.
+// Helvetica (standard font of every PDF viewer) with its character widths in 1/1000 of the font size. The same widths
+// determine wrapping, alignment and the scaling of the screen font so that PDF and image look the same.
 object ExportSchrift {
     private val REGULAER = intArrayOf(
         278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
@@ -74,9 +74,9 @@ object ExportSchrift {
     private const val OHNE_AKZENT = "AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuCcNnYyy"
 
 
-    // Umschrift fuer Zeichen ausserhalb von Latin-1: Kyrillisch und Griechisch, lateinische Buchstaben mit Zeichen (Polnisch,
-    // Tuerkisch, Tschechisch, Ungarisch, Rumaenisch). Die App bringt keine eigene Schrift mit, die das PDF einbetten koennte;
-    // Zeichen ohne Umschrift (zum Beispiel Chinesisch, Japanisch, Koreanisch, Arabisch) entfallen.
+    // Transliteration for characters outside Latin-1: Cyrillic and Greek, Latin letters with marks (Polish,
+    // Turkish, Czech, Hungarian, Romanian). The app ships no font of its own that the PDF could embed;
+    // characters without transliteration (for example Chinese, Japanese, Korean, Arabic) are dropped.
     private val KYRILLISCH: Map<Char, String> = tabelleLesen("\u0410A|\u0411B|\u0412V|\u0413G|\u0414D|\u0415E|\u0401E|\u0416Zh|\u0417Z|\u0418I|\u0419Y|\u041AK|\u041BL|\u041CM|\u041DN|\u041EO|\u041FP|\u0420R|\u0421S|\u0422T|\u0423U|\u0424F|\u0425Kh|\u0426Ts|\u0427Ch|\u0428Sh|\u0429Shch|\u042A'|\u042BY|\u042C'|\u042DE|\u042EYu|\u042FYa|\u0406I|\u0407Yi|\u0404Ye|\u0490G|\u0408J|\u0409Lj|\u040ANj|\u040BC|\u0402Dj|\u040FDz|\u040EU")
     private val GRIECHISCH: Map<Char, String> = tabelleLesen("\u0391A|\u0392V|\u0393G|\u0394D|\u0395E|\u0396Z|\u0397I|\u0398Th|\u0399I|\u039AK|\u039BL|\u039CM|\u039DN|\u039EX|\u039FO|\u03A0P|\u03A1R|\u03A3S|\u03A4T|\u03A5Y|\u03A6F|\u03A7Ch|\u03A8Ps|\u03A9O|\u0386A|\u0388E|\u0389I|\u038AI|\u038CO|\u038EY|\u038FO|\u03AAI|\u03ABY")
     private val LATEIN_ERWEITERT: Map<Char, String> = run {
@@ -102,7 +102,7 @@ object ExportSchrift {
         return if (c.isLowerCase()) z.lowercase() else z
     }
 
-    // Zeichen, die WinAnsi nicht kennt, durch lesbare Ersatzzeichen ersetzen; Steuerzeichen werden Leerzeichen
+    // replace characters that WinAnsi does not know with readable substitutes; control characters become spaces
     fun bereinigen(t: String): String {
         val sb = StringBuilder(t.length)
         for (c in t) {
@@ -149,21 +149,21 @@ object ExportSchrift {
         }
     }
 
-    // Breite des bereinigten Textes in Punkten
+    // width of the cleaned text in points
     fun breite(t: String, groesse: Float, fett: Boolean = false): Float {
         var s = 0
         for (c in t) s += einzel(c, fett)
         return s * groesse / 1000f
     }
 
-    // [0.84] Einheiten, die bei ihrer Zahl bleiben ("1,2 Mrd. USD" bricht nicht zwischen Zahl und Einheit)
+    // [0.84] units that stay with their number ("1,2 Mrd. USD" does not break between number and unit)
     private val EINHEITEN = setOf("USD", "EUR", "CHF", "GBP", "JPY", "Mrd.", "Mio.", "Bio.", "Tsd.", "Mrd", "Mio", "bn", "tn", "mn")
 
-    // Bricht an Leerzeichen um; ein einzelnes Wort bleibt ganz, auch wenn es breiter ist als maxB (Namen werden nie getrennt)
+    // wraps at spaces; a single word stays whole even if it is wider than maxB (names are never split)
     fun umbrechen(t: String, groesse: Float, fett: Boolean, maxB: Float): List<String> {
-        // Prozent- und Euro-Zeichen bleiben bei ihrer Zahl ("(Ausschüttung 30 %)" bricht nicht vor dem "%)")
+        // percent and euro signs stay with their number ("(Ausschüttung 30 %)" does not break before the "%)")
         val worte = ArrayList<String>()
-        // Eine Luecke aus mehreren Leerzeichen (Trenner zwischen Angaben) bleibt als Luecke stehen und haengt am Wort davor
+        // a gap of several spaces (separator between statements) stays as a gap and sticks to the word before it
         val roh = t.split(' ')
         var luecke = 0
         val teile = ArrayList<String>()
@@ -182,7 +182,7 @@ object ExportSchrift {
         val zeilen = ArrayList<String>()
         var z = ""
         for ((i, w) in worte.withIndex()) {
-            // [0.84] Passt eine Klammer nicht in die Zeile, aber ganz in eine eigene, beginnt sie die neue Zeile (Wunsch 29.11.)
+            // [0.84] if a parenthesis does not fit on the line but fits entirely on its own, it starts the new line (request 29.11.)
             if (z.isNotEmpty() && w.startsWith("(")) {
                 val gruppe = klammerGruppe(worte, i)
                 if (gruppe != null && breite("$z $gruppe", groesse, fett) > maxB && breite(gruppe, groesse, fett) <= maxB) { zeilen += z.trimEnd(); z = "" }
@@ -195,7 +195,7 @@ object ExportSchrift {
         return zeilen
     }
 
-    // Die Worte ab start bis zur schliessenden Klammer (mit einem Satzzeichen dahinter), null ohne schliessende Klammer
+    // the words from start to the closing parenthesis (with a punctuation mark after it), null without closing parenthesis
     fun klammerGruppe(worte: List<String>, start: Int): String? {
         var tiefe = 0
         for (j in start until worte.size) {
@@ -206,7 +206,7 @@ object ExportSchrift {
     }
 }
 
-// ------------------------------------------------------------ Zahlen und Datum
+// ------------------------------------------------------------ Numbers and date
 
 object ExportFormat {
     private val MONATE_EN = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -227,7 +227,7 @@ object ExportFormat {
         return (if (r != 0L && v < 0) "-" else "") + sb
     }
 
-    // Das Plus steht nur, wenn der gerundete Text nicht null ist (sonst "+0,0" neben "0,0" fuer ein kleines Minus)
+    // the plus is shown only if the rounded text is not zero (otherwise "+0,0" next to "0,0" for a small minus)
     fun mitVorzeichen(v: Double, nk: Int, de: Boolean): String {
         val t = zahl(v, nk, de)
         return (if (v > 0 && t.any { it in '1'..'9' }) "+" else "") + t
@@ -236,12 +236,12 @@ object ExportFormat {
     fun prozent(v: Double, nk: Int, de: Boolean, vorzeichen: Boolean = false): String =
         (if (vorzeichen) mitVorzeichen(v, nk, de) else zahl(v, nk, de)) + (if (de) " %" else "%")
 
-    // Prozent mit einer Nachkommastelle, ganze Werte ohne (eine Rundung fuer Marge und Schwellen)
+    // percent with one decimal place, whole values without (one rounding for margin and thresholds)
     fun prozentKlug(v: Double, de: Boolean, vorzeichen: Boolean = false): String = prozent(v, if (abs(v - kotlin.math.round(v)) < 0.05) 0 else 1, de, vorzeichen)
 
     fun anteilKlug(v: Double, de: Boolean, vorzeichen: Boolean = false): String = prozentKlug(v * 100.0, de, vorzeichen)
 
-    // Anteil (0,12) als Prozent
+    // fraction (0.12) as percent
     fun anteil(v: Double, nk: Int, de: Boolean, vorzeichen: Boolean = false): String = prozent(v * 100.0, nk, de, vorzeichen)
 
     fun kompakt(v: Double, de: Boolean): String {
@@ -255,10 +255,10 @@ object ExportFormat {
         }
     }
 
-    // Kurs mit so vielen Nachkommastellen, wie der Betrag es braucht
+    // price with as many decimal places as the amount needs
     fun preis(v: Double, de: Boolean): String = zahl(v, if (abs(v) >= 1000.0) 0 else if (abs(v) >= 1.0) 2 else 4, de)
 
-    // Tag seit 1970 als Jahr, Monat, Tag
+    // day since 1970 as year, month, day
     private fun ziviltag(tage: Long): Triple<Int, Int, Int> {
         val z = tage + 719468L
         val era = z.floorDiv(146097L)
@@ -280,7 +280,7 @@ object ExportFormat {
         return if (de) "${d.toString().padStart(2, '0')}.${m.toString().padStart(2, '0')}.$y" else "$d ${MONATE_EN[m - 1]} $y"
     }
 
-    // JJJJ-MM-TT in die Anzeige; unlesbares bleibt stehen
+    // YYYY-MM-DD into the display; unreadable input stays as it is
     fun iso(t: String, de: Boolean): String {
         if (t.length < 10 || t[4] != '-' || t[7] != '-') return t
         val y = t.substring(0, 4).toIntOrNull() ?: return t
@@ -293,8 +293,8 @@ object ExportFormat {
 
 // ------------------------------------------------------------ PDF
 
-// Schreibt die Seiten als PDF 1.4: Standardschrift Helvetica (WinAnsi), Vektorbefehle, keine Kompression. Jedes Zeichen der
-// Ausgabe liegt im Bereich 0 bis 255, so entspricht die Zeichenzahl der Bytezahl und die Querverweise stimmen.
+// Writes the pages as PDF 1.4: standard font Helvetica (WinAnsi), vector commands, no compression. Every character of the
+// output is in the range 0 to 255, so the character count equals the byte count and the cross-references are correct.
 object ExportPdf {
 
     private fun dez(v: Double, nk: Int): String {
@@ -314,7 +314,7 @@ object ExportPdf {
     private fun farbe(c: Int): String =
         dez(((c shr 16) and 255) / 255.0, 3) + " " + dez(((c shr 8) and 255) / 255.0, 3) + " " + dez((c and 255) / 255.0, 3)
 
-    // WinAnsi-Byte eines bereinigten Zeichens
+    // WinAnsi byte of a cleaned character
     internal fun winAnsi(c: Char): Char = when (c) {
         '€' -> '\u0080'
         '„' -> '\u0084'
@@ -345,7 +345,7 @@ object ExportPdf {
         val h = s.hoehe
         val sb = StringBuilder()
         fun py(y: Float) = h - y
-        // Farben und Strich stehen vor dem Pfad, danach nur noch der Malbefehl
+        // colors and stroke come before the path, after that only the paint command
         fun stil(fuell: Int?, rand: Int?, breite: Float, gestrichelt: Boolean = false) {
             if (fuell != null) sb.append(farbe(fuell)).append(" rg\n")
             if (rand != null) {
@@ -448,7 +448,7 @@ object ExportPdf {
         return bytes
     }
 
-    // Seitenzahl eines erzeugten PDF (fuer Tests und Pruefungen)
+    // page count of a generated PDF (for tests and checks)
     fun seitenZahl(pdf: ByteArray): Int {
         val t = StringBuilder()
         for (b in pdf) t.append((b.toInt() and 255).toChar())

@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte des Detailblatts eines Boersengangs, 0.78. Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the detail sheet of an IPO, 0.78. One key per text, placeholders {0}, {1} for values.
 internal object IpoTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -9,16 +9,16 @@ internal object IpoTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Zeile unter dem grossen Wert im Kopf
+        // Line below the large value in the header
         "wert.KURS" to "seit Ausgabe zu {0}",
         "wert.AUSGABE" to "Ausgabepreis",
         "wert.MITTE" to "Mitte der Preisspanne",
         "wert.PREIS" to "Preis je Aktie",
-        // Abstand zum Datum der Zeitleiste
+        // Distance to the date of the timeline
         "tage.in" to "in {0} Tagen",
         "tage.morgen" to "morgen",
         "tage.heute" to "heute",
@@ -26,18 +26,18 @@ internal object IpoTexte {
         "tage.vor" to "vor {0} Tagen",
         "ersterTag" to "Erster Tag",
         "von" to "{0} von {1}",
-        // Groesse gegen die anderen Angebote
+        // Size against the other offerings
         "groesse.titel" to "Größe im Vergleich",
         "groesse.dieses" to "Dieses Angebot",
         "groesse.median" to "Median der anderen",
         "groesse.rang" to "Rang nach Volumen",
-        // Erster Handelstag der juengsten Boersengaenge
+        // First trading day of the latest IPOs
         "erste.titel" to "Erster Handelstag anderer Börsengänge",
         "erste.plus" to "Im Plus",
         "erste.median" to "Median",
         "erste.zeitraum" to "Start in den letzten {0} Tagen",
         "erste.eigen" to "Dieser Börsengang",
-        // Kurs anderer Boersengaenge nach dem Start
+        // Price of other IPOs after the start
         "verlauf.titel" to "Andere Börsengänge nach dem Start",
         "verlauf.spalte" to "Anteil unter dem Ausgabepreis",
         "verlauf.30" to "Nach 1 Monat",
@@ -53,7 +53,7 @@ internal object IpoTexte {
         "verlauf.grundlageSpac" to "US-SPACs der letzten {0} Monate, ohne solche, die nicht mehr notieren",
         "verlauf.jahr" to "Erstes Jahr gegen gleich große Firmen",
         "verlauf.gegen" to "{0} gegen {1}",
-        // Angaben aus dem Prospekt
+        // Information from the prospectus
         "eigner.titel" to "Anteilseigner vor dem Börsengang",
         "eigner.stimmrechte" to "Anteil an den Stimmrechten",
         "eigner.gruppe" to "Vorstand und Aufsichtsrat zusammen",
@@ -61,7 +61,7 @@ internal object IpoTexte {
         "sperrfrist" to "Sperrfrist der Altaktionäre",
         "sperrfrist.tage" to "{0} Tage",
         "sperrfrist.bis" to "bis {0}",
-        // Reiter Sperrfristen: Fristen, die bald enden
+        // Lock-up periods tab: periods ending soon
         "sperr.titel" to "Ende in den nächsten {0} Tagen",
         "sperr.info" to "Sperrfrist (Lock-up): Altaktionäre und Führungskräfte dürfen nach dem Börsengang eine feste Zeit nicht verkaufen. " +
             "Läuft sie ab, kann viel Angebot auf den Markt kommen.\n\n" +
@@ -73,7 +73,7 @@ internal object IpoTexte {
         "sperr.frist" to "{0} Tage Sperrfrist",
         "sperr.vor" to "{0} der Altaktien gesperrt",
         "sperr.nach" to "{0} aller Aktien gesperrt",
-        // Angebot laut Prospekt: Streubesitz, Aufteilung, Mehrzuteilung, Gattungen, Freigabe
+        // Offering according to the prospectus: free float, split, over-allotment, share classes, release
         "angebot.titel" to "Aktien im Börsengang",
         "angebot.frei" to "Frei handelbar",
         "angebot.danach" to "Aktien nach dem Börsengang",

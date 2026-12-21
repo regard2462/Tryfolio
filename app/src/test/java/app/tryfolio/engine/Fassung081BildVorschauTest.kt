@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Bildvorschau: Zustaende Vorschau, gespeichert, Fehler; Dateiname; Teilen erst nach dem Speichern; Texte in beiden Sprachen.
+// image preview: states preview, saved, error; file name; sharing only after saving; texts in both languages.
 class Fassung081BildVorschauTest {
 
     @Test

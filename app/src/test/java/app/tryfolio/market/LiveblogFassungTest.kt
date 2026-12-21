@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Zuordnung Konflikt zu Quellen je Fassung (0.89)
+// Mapping conflict to sources per version (0.89)
 class LiveblogFassungTest {
     private fun ids(kennung: String): List<String> = Liveblog.thema(kennung)?.let { t -> LiveblogFassung.quellen(t).map { it.id } }.orEmpty()
 
@@ -34,11 +34,11 @@ class LiveblogFassungTest {
     @Test
     fun offeneFassungLiestNurErlaubtes() {
         val alle = listOf(Liveblog.Thema.UKRAINE, Liveblog.Thema.NAHOST).flatMap { LiveblogFassung.quellen(it) }
-        // Kein Anriss, kein n-tv, keine FAZ; Al Jazeera und NZZ nur als fester Verweis ohne Abruf
+        // No teaser, no n-tv, no FAZ; Al Jazeera and NZZ only as a fixed link without fetch
         assertFalse(LiveblogFassung.ANRISS)
         assertTrue(alle.none { it.art == "ntv" || it.art == "faz" })
         assertTrue(alle.filter { it.name == "Al Jazeera" || it.name == "NZZ" }.all { it.art == Liveblog.ART_LINK })
-        // ZDFheute steht zuerst und laedt sofort, alles andere erst auf Antippen
+        // ZDFheute is first and loads immediately, everything else only on tap
         for (t in listOf(Liveblog.Thema.UKRAINE, Liveblog.Thema.NAHOST)) {
             val q = LiveblogFassung.quellen(t)
             assertEquals("ZDFheute", q.first().name)
@@ -53,7 +53,7 @@ class LiveblogFassungTest {
             assertEquals(k, listOf(t, "ntv-boerse", "cnbc-boerse"), ids(k))
         }
         val q = LiveblogFassung.quellen(Liveblog.Thema.BOERSE)
-        // Guardian und n-tv nur ueber den Feed, CNBC nur als Verweis
+        // Guardian and n-tv only via the feed, CNBC only as a link
         assertTrue(q.first { it.name == "The Guardian" }.adresse.endsWith("/rss"))
         assertEquals(Liveblog.ART_LINK, q.first { it.name == "CNBC" }.art)
         assertEquals(Liveblog.ART_NTV_BOERSE, q.first { it.name == "n-tv" }.art)

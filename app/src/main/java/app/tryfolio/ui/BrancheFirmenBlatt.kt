@@ -25,10 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.DamodaranFirmen
 
-// [0.86] Blatt zur Zeile „Firmen in der Branche (USA)“ der Karte KGV gegen die Branche: die Firmen der Damodaran-Branche mit
-// Name und Kuerzel, nach Name sortiert. Die angezeigte Aktie (Stelle aktuell, -1 ohne Treffer) ist hervorgehoben, die Liste steht bei ihr. Antippen oeffnet die
-// Wertpapierseite, wenn das Kuerzel an einer US-Boerse gilt; die uebrigen Zeilen bleiben ohne Pfeil.
-// Weichen die Zahl der Karte und die Laenge der Liste ab, nennt ein Hinweis beide Staende.
+// [0.86] Sheet for the row „Firmen in der Branche (USA)“ of the P/E-against-the-industry card: the companies of the Damodaran industry with
+// name and ticker, sorted by name. The displayed stock (position aktuell, -1 without a match) is highlighted, the list is positioned at it. Tapping opens the
+// security page if the ticker is valid on a US exchange; the remaining rows have no arrow.
+// If the card's number and the list's length differ, a note states both dates.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BrancheFirmenBlatt(
@@ -49,7 +49,7 @@ internal fun BrancheFirmenBlatt(
     }
 }
 
-// Inhalt des Blatts, getrennt vom Fenster, damit Bildtests ihn ohne Blatt zeigen koennen
+// Content of the sheet, separated from the window so that screenshot tests can show it without a sheet
 @Composable
 internal fun BrancheFirmenInhalt(
     branche: String,
@@ -60,8 +60,8 @@ internal fun BrancheFirmenInhalt(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Mit etwas Platz darueber, damit die hervorgehobene Zeile nicht am oberen Rand klebt. Der Kopf mit Zahl und Stand
-    // steht ueber der Liste und rollt nicht mit.
+    // With some room above so that the highlighted row does not stick to the top edge. The header with number and date
+    // is above the list and does not scroll with it.
     val liste = rememberLazyListState(initialFirstVisibleItemIndex = if (aktuell >= 0) (aktuell - 2).coerceAtLeast(0) else 0)
     RollstandHalten(liste)
     Column(modifier.fillMaxWidth()) {
@@ -97,8 +97,8 @@ private fun Kopf(branche: String, a: DamodaranFirmen.Abgleich) {
     }
 }
 
-// Name links (bricht um, wird nie abgeschnitten), Kuerzel rechts in einer Zeile, Pfeil nur bei oeffnenbarer Firma.
-// Die angezeigte Aktie traegt eine Hinterlegung in der Farbe ihrer Linie im Diagramm und halbfette Schrift.
+// Name on the left (wraps, is never cut off), ticker on the right in one line, arrow only for an openable company.
+// The displayed stock has a highlight in the color of its line in the chart and semibold text.
 @Composable
 private fun FirmaZeile(f: DamodaranFirmen.Firma, aktuell: Boolean, onClick: (() -> Unit)?) {
     Row(

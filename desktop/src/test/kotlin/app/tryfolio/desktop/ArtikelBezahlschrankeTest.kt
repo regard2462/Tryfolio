@@ -6,8 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Der Lesemodus am Rechner umgeht keine Bezahlschranke: Seiten, die sich als nicht frei zugaenglich melden, und
-// versteckter Text bleiben unberuehrt, JSON-LD wird nicht als Textquelle gelesen.
+// The reading mode on the computer circumvents no paywall: pages that declare themselves not freely accessible and
+// hidden text remain untouched, JSON-LD is not read as a text source.
 class ArtikelBezahlschrankeTest {
     private val a = "a".repeat(60)
     private val b = "b".repeat(60)

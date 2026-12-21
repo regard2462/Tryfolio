@@ -8,15 +8,15 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-// Nasdaq Nordic und Baltic (seit 5.95): Pflichtmeldungen zu Eigengeschaeften der Fuehrungskraefte (Managers
-// Transactions) ueber die Nachrichtenschnittstelle von Nasdaq. Daenemark, Finnland und Island laufen ueber
-// eine Gruppe, die baltischen Boersen ueber die andere. Nur Adressen und reine Leser, die Abrufe laufen
-// spaeter ueber MarketApi.anfrage; releaseTime gilt in Europe/Berlin, die Abfrage in CET.
+// Nasdaq Nordic and Baltic (since 5.95): ad-hoc disclosures on executives' own-account transactions (Managers
+// Transactions) via Nasdaq's news interface. Denmark, Finland and Iceland run through
+// one group, the Baltic exchanges through the other. Only addresses and pure readers, the fetches run
+// later via MarketApi.anfrage; releaseTime is in Europe/Berlin, the query in CET.
 object NasdaqNordic {
 
     val LAENDER = setOf("DK", "FI", "IS", "EE", "LV", "LT")
 
-    // Island laeuft ueber dieselbe Gruppe wie Daenemark und Finnland.
+    // Iceland runs through the same group as Denmark and Finland.
     fun gruppe(land: String): String? = when (land.trim().uppercase()) {
         "DK", "FI", "IS" -> "NordicMainMarkets"
         "EE", "LV", "LT" -> "BalticMainMarkets"
@@ -26,13 +26,13 @@ object NasdaqNordic {
     private val RECHTSFORMEN = setOf("a/s", "as", "oyj", "abp", "oy", "hf", "ab", "asa", "plc", "a", "b", "(publ)")
     private val PAARE = setOf("class a", "class b", "ser. a", "ser. b")
 
-    // Firmenname ohne Rechtsform und Aktiengattung am Ende, wiederholt entfernt und getrimmt; nie leer (dann
-    // der getrimmte Originalname).
-    // Vorangestellte Rechtsformen baltischer Firmen („AB Ignitis grupe“, „AS PRFoods“)
+    // Company name without legal form and share class at the end, removed repeatedly and trimmed; never empty (then
+    // the trimmed original name).
+    // Leading legal forms of Baltic companies („AB Ignitis grupe“, „AS PRFoods“)
     private val VORNE = setOf("ab", "as", "uab", "sia", "aas", "jsc", "akciju", "aktsiaselts")
 
     fun suchname(name: String): String {
-        // Zusaetze in Klammern („Kesko (B)“, „Lumo Kodit (Kojamo)“) gehoeren nicht zum Namen bei Nasdaq
+        // Additions in parentheses („Kesko (B)“, „Lumo Kodit (Kojamo)“) are not part of the name at Nasdaq
         val ohneKlammer = name.replace(Regex("\\([^)]*\\)"), " ")
         val worte = ohneKlammer.split(Regex("\\s+")).filter { it.isNotBlank() }.toMutableList()
         while (worte.size > 1 && worte.first().trimEnd(',', '.').lowercase() in VORNE) worte.removeAt(0)
@@ -54,7 +54,7 @@ object NasdaqNordic {
         return aus.ifEmpty { name.trim() }
     }
 
-    // Prozentkodierung UTF-8 mit Leerzeichen als %20; unreservierte Zeichen bleiben.
+    // UTF-8 percent encoding with spaces as %20; unreserved characters stay.
     private fun kodiere(s: String): String {
         val hex = "0123456789ABCDEF"
         val aus = StringBuilder()
@@ -67,7 +67,7 @@ object NasdaqNordic {
         return aus.toString()
     }
 
-    // Abfrage eines Zeitraums mit Freitextsuche nach dem Firmennamen; null, wenn das Land keine Gruppe hat.
+    // Query of a period with free-text search for the company name; null if the country has no group.
     fun adresse(land: String, name: String, von: LocalDate, bis: LocalDate, anzahl: Int = 20): String? {
         val g = gruppe(land) ?: return null
         val suche = kodiere(suchname(name))
@@ -77,11 +77,11 @@ object NasdaqNordic {
             "&dateMask=yyyy-MM-dd+HH%3Amm%3Ass&dir=DESC&limit=$anzahl&start=0&freeText=$suche&company="
     }
 
-    // Eine Meldung mit Zeit in Millisekunden und Anhaengen als Paare aus Dateiname und URL.
+    // A filing with time in milliseconds and attachments as pairs of file name and URL.
     data class Meldung(val zeit: Long, val firma: String, val titel: String, val markt: String, val link: String, val anhaenge: List<Pair<String, String>>)
 
-    // JSON der Schnittstelle: results.item[] oder eine reine Liste; null bei Parserfehler oder fehlender
-    // Liste, nur ein gueltiges leeres Array ergibt eine leere Liste. Uebernommen werden nur https-Links.
+    // JSON of the interface: results.item[] or a plain list; null for a parser error or missing
+    // list, only a valid empty array yields an empty list. Only https links are taken over.
     fun lesen(jsonText: String): List<Meldung>? = try {
         val wurzel = Json.parseToJsonElement(jsonText)
         val items = wurzel as? JsonArray
@@ -108,7 +108,7 @@ object NasdaqNordic {
         }
     } catch (_: Exception) { null }
 
-    // releaseTime wie "2026-11-03 14:30:00" gilt in Europe/Berlin; 0 bei unlesbarem Wert.
+    // releaseTime like "2026-11-03 14:30:00" is in Europe/Berlin; 0 for an unreadable value.
     private fun zeitLesen(s: String?): Long {
         val m = s?.trim()?.let { Regex("(\\d{4})-(\\d{2})-(\\d{2}) (\\d{2}):(\\d{2}):(\\d{2})").matchEntire(it) } ?: return 0L
         return runCatching {
@@ -118,9 +118,9 @@ object NasdaqNordic {
         }.getOrDefault(0L)
     }
 
-    // Gehoert die Meldung zu dieser Firma: Suchnamen gleich oder eines beginnt mit dem anderen plus Leerzeichen.
+    // Does the filing belong to this company: search names equal, or one starts with the other plus a space.
     fun passt(m: Meldung, name: String): Boolean {
-        // Ohne Akzente, sonst lesen „Ignitis grupė“ und „Ignitis grupe“ verschieden
+        // Without accents, otherwise „Ignitis grupė“ and „Ignitis grupe“ read as different
         val a = InsiderWelt.name(InsiderEuropa.ohneAkzente(suchname(m.firma)))
         val b = InsiderWelt.name(InsiderEuropa.ohneAkzente(suchname(name)))
         if (a.isBlank() || b.isBlank()) return false

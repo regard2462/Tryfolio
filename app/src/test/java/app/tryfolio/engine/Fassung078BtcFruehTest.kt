@@ -11,7 +11,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Fruehe Bitcoin-Kurse: Leser, Voranstellen vor den gewoehnlichen Kursweg, mitgelieferte Datei, Pflege und Nennung.
+// Early Bitcoin prices: reader, prepending before the ordinary price path, bundled file, maintenance and attribution.
 class Fassung078BtcFruehTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -42,13 +42,13 @@ class Fassung078BtcFruehTest {
         val d = BtcFrueh.lesen(klein)!!
         val eigene = listOf(kerze("2014-09-17", 457.3), kerze("2014-09-18", 424.4))
         val r = BtcFrueh.verlaengern("BTC-USD", eigene, d)
-        // 14. und 16. September kommen dazu, der 15. ist eine Luecke, ab dem 17. gilt der eigene Kurs
+        // 14 and 16 September are added, the 15th is a gap, from the 17th the own price applies
         assertEquals(2, r.ergaenzt)
         assertEquals(tag("2014-09-17"), r.uebernahme)
         assertEquals(listOf(477.0, 464.0, 457.3, 424.4), r.kerzen.map { it.close })
         assertEquals(listOf("2014-09-14", "2014-09-16", "2014-09-17", "2014-09-18").map { tag(it) * tagMs }, r.kerzen.map { it.t })
         assertTrue(r.kerzen.zipWithNext().all { (a, b) -> a.t < b.t })
-        // Umrechnung mit festem Faktor
+        // Conversion with a fixed factor
         val euro = BtcFrueh.verlaengern("BTC-USD", eigene, d, 0.5)
         assertEquals(238.5, euro.kerzen.first().close, 1e-9)
         assertEquals(238.5, euro.kerzen.first().open, 1e-9)
@@ -63,7 +63,7 @@ class Fassung078BtcFruehTest {
             BtcFrueh.verlaengern("ETH-USD", eigene, d), BtcFrueh.verlaengern("BTC-EUR", eigene, d),
             BtcFrueh.verlaengern("BTC-USD", eigene, null), BtcFrueh.verlaengern("BTC-USD", emptyList(), d),
             BtcFrueh.verlaengern("BTC-USD", eigene, d, 0.0), BtcFrueh.verlaengern("BTC-USD", eigene, d, Double.NaN),
-            // Die eigene Reihe beginnt schon am ersten Tag der Datei oder davor
+            // The own series already starts on the first day of the file or before
             BtcFrueh.verlaengern("BTC-USD", listOf(kerze("2014-09-14", 1.0)), d),
             BtcFrueh.verlaengern("BTC-USD", listOf(kerze("2010-01-01", 1.0)), d),
         )) {
@@ -89,13 +89,13 @@ class Fassung078BtcFruehTest {
         assertEquals(tag("2014-12-31"), d.bis)
         assertEquals(1628, d.kurse.size)
         assertTrue(d.kurse.all { it != null && it > 0 })
-        // Werte der Quelle (PriceUSD), auf 0,0001 gerundet
+        // Values of the source (PriceUSD), rounded to 0.0001
         assertEquals(0.0858, d.kurse[0]!!, 1e-9)
         assertEquals(29.0299, d.kurse[(tag("2011-06-08") - d.von).toInt()]!!, 1e-9)
         assertEquals(1128.7255, d.kurse[(tag("2013-11-29") - d.von).toInt()]!!, 1e-9)
         assertEquals(464.1778, d.kurse[(tag("2014-09-16") - d.von).toInt()]!!, 1e-9)
         assertTrue(d.lizenz.contains("CC BY-NC 4.0"))
-        // Vor einer Reihe ab dem 17.09.2014 stehen alle Tage seit dem 18.07.2010
+        // Before a series from 17.09.2014 on, all days since 18.07.2010 are present
         val r = BtcFrueh.verlaengern(BtcFrueh.SYMBOL, listOf(kerze("2014-09-17", 457.33)), d)
         assertEquals((tag("2014-09-17") - tag("2010-07-18")).toInt(), r.ergaenzt)
         assertEquals(tag("2014-09-17"), r.uebernahme)

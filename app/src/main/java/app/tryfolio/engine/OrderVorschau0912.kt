@@ -2,22 +2,22 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Vorher-Nachher-Vorschau im Orderblatt (09.12.2026): Gewicht der Position, Dividendenrendite des Depots, Branche und Land
-// mit ETF-Durchschau. Reine Rechnung ohne Oberflaeche; die Zeilen stehen im Schritt Uebersicht unter "Guthaben danach".
+// Before-after preview in the order sheet (09.12.2026): weight of the position, dividend yield of the portfolio, industry and country
+// with ETF look-through. Pure calculation without UI; the rows are in the overview step below "Guthaben danach".
 object OrderVorschau0912 {
 
-    // Ab diesem Anteil am Depot gilt eine Position als Klumpen (wie in der Durchschau)
+    // From this share of the portfolio a position counts as a cluster (as in the look-through)
     const val KLUMPEN_PCT = 15.0
 
-    // Zuwachs eines Klumpens in Prozentpunkten, ab dem er neu genannt wird
+    // Increase of a cluster in percentage points from which it is named again
     const val KLUMPEN_ZUWACHS_PP = 1.0
 
     data class VorNach(val vorher: Double, val nachher: Double) {
         val aenderung: Double get() = nachher - vorher
     }
 
-    // Anteil der Position am Depot (Wertpapiere plus Guthaben). Die Gebuehr verlaesst das Depot, der Gegenwert wechselt nur
-    // zwischen Guthaben und Position. Beim Verkauf faellt die Steuer erst bei der Ausfuehrung an und steht hier nicht.
+    // Share of the position in the portfolio (securities plus cash). The fee leaves the portfolio, the equivalent only moves
+    // between cash and position. On a sale the tax only arises at execution and is not shown here.
     fun gewicht(depot: Double, position: Double, betrag: Double, kauf: Boolean, gebuehr: Double = 1.0): VorNach? {
         if (!depot.isFinite() || depot <= 0.0 || !betrag.isFinite() || betrag <= 0.0) return null
         val pos = position.coerceAtLeast(0.0)
@@ -27,11 +27,11 @@ object OrderVorschau0912 {
         return VorNach(pos / depot * 100.0, nachPos / nachDepot * 100.0)
     }
 
-    // rendite in Prozent; null = unbekannt (zaehlt weder im Zaehler noch im Nenner)
+    // rendite in percent; null = unknown (counts neither in numerator nor denominator)
     data class Posten(val key: String, val wert: Double, val rendite: Double?)
 
-    // Dividendenrendite der Wertpapiere, gewichtet nach Wert. renditeWert: Rendite des gehandelten Werts in Prozent. Es gibt nur
-    // ein Ergebnis, wenn der Wert Dividende zahlt; ohne bekannte Rendite anderer Positionen zaehlen nur die bekannten.
+    // Dividend yield of the securities, weighted by value. renditeWert: yield of the traded security in percent. There is only
+    // a result if the security pays a dividend; without a known yield of other positions only the known ones count.
     fun depotRendite(posten: List<Posten>, key: String, renditeWert: Double, betrag: Double, kauf: Boolean): VorNach? {
         if (!renditeWert.isFinite() || renditeWert <= 0.0 || !betrag.isFinite() || betrag <= 0.0) return null
         val bekannt = posten.filter { it.rendite != null && it.wert > 0.0 && it.wert.isFinite() && it.key != key }
@@ -49,28 +49,28 @@ object OrderVorschau0912 {
 
     data class Gruppe(val name: String, val vorher: Double, val nachher: Double)
 
-    // Klumpen (Position mit ETF-Anteilen) nach der Order: name und Anteil an den Wertpapieren in Prozent
+    // Cluster (position with ETF shares) after the order: name and share of the securities in percent
     data class Klumpen(val name: String, val pct: Double)
 
-    // eigene: Gruppe des gehandelten Werts (die mit der groessten Aenderung), groesste: groesste Gruppe nach der Order, wenn es
-    // eine andere ist und sie sich aendert. Anteile am ganzen Depot (Wertpapiere plus Guthaben), wie "Anteil am Depot".
+    // eigene: group of the traded security (the one with the largest change), groesste: largest group after the order, if it is
+    // another one and it changes. Shares of the whole portfolio (securities plus cash), like "Anteil am Depot".
     data class Aufteilung(val eigene: Gruppe?, val groesste: Gruppe?)
 
     data class Durchschau(
         val branche: Aufteilung,
         val land: Aufteilung,
         val klumpen: Klumpen?,
-        // true = mindestens ein ETF im Depot ohne geladene Bestandsliste: nur Direktpositionen und bekannte Bestaende gezaehlt
+        // true = at least one ETF in the portfolio without a loaded holdings list: only direct positions and known holdings counted
         val ohneEtfBestand: Boolean,
     )
 
-    // Auf eine Nachkommastelle gleich: die Zeile bliebe unveraendert und entfaellt
+    // Equal to one decimal place: the row would stay unchanged and is omitted
     fun gleich(a: Double, b: Double, stellen: Int = 1): Boolean {
         val f = Math.pow(10.0, stellen.toDouble())
         return Math.round(a * f) == Math.round(b * f)
     }
 
-    // Anteile einer Gruppenliste (in Prozent der Wertpapiere der Durchschau) auf die Basis des ganzen Depots umrechnen
+    // Convert shares of a group list (in percent of the securities of the look-through) to the basis of the whole portfolio
     private fun umgerechnet(liste: List<DepotDurchschau085.GruppeAnteil>, wertpapiere: Double, basis: Double): List<DepotDurchschau085.GruppeAnteil> =
         if (basis <= 0.0) emptyList() else liste.map { it.copy(anteilPct = it.anteilPct / 100.0 * wertpapiere / basis * 100.0) }
 
@@ -87,7 +87,7 @@ object OrderVorschau0912 {
         return Aufteilung(eigene, groesste)
     }
 
-    // depotVorher, depotNachher: Wertpapiere plus Guthaben vor und nach der Order (nach der Gebuehr)
+    // depotVorher, depotNachher: securities plus cash before and after the order (after the fee)
     fun durchschau(vorher: DepotDurchschau085.Ergebnis, nachher: DepotDurchschau085.Ergebnis, depotVorher: Double, depotNachher: Double): Durchschau {
         val k = nachher.klumpenWarnung
         val vk = vorher.klumpenWarnung

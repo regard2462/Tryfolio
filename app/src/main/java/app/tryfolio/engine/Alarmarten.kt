@@ -7,62 +7,62 @@ import app.tryfolio.market.Wichtig
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-// Weitere Alarmarten neben Kursmarke und Tagesbewegung (0.76): Kreuzen des 50-Tage-Schnitts, doppeltes Normalvolumen,
-// Erinnerung vor dem Ex-Tag der Dividende, Insider-Kauf. Alle bleiben nach der Meldung bestehen.
+// Further alert kinds besides price mark and daily movement (0.76): crossing the 50-day average, double normal volume,
+// reminder before the ex-date of the dividend, insider purchase. All remain after the notification.
 object Alarmarten {
     const val SCHNITT = "SMA50"
     const val VOLUMEN = "VOL2"
     const val EXDIV = "EXDIV"
     const val INSIDER = "INSIDER"
-    // Seit 0.77 (Glocke je Wert): Insiderverkauf, 52-Wochen-Hoch oder -Tief, wichtige Meldungen, Analystenurteil,
-    // Quartalszahlen, 8-K-Warnzeichen.
+    // Since 0.77 (bell per security): insider sale, 52-week high or low, important news, analyst rating,
+    // quarterly results, 8-K warning signs.
     const val INSIDER_VK = "INSIDERV"
     const val WOCHEN52 = "W52"
     const val NEWS = "NEWS"
     const val ANALYST = "ANALYST"
     const val QUARTAL = "QUARTAL"
     const val ACHTK = "ACHTK"
-    // Seit 0.88: ungewoehnliche Tagesbewegung (SigmaAlarm)
+    // Since 0.88: unusual daily movement (SigmaAlarm)
     const val SIGMA = "SIGMA"
     val ALLE = listOf(SCHNITT, VOLUMEN, EXDIV, INSIDER, INSIDER_VK, WOCHEN52, NEWS, ANALYST, QUARTAL, ACHTK, SIGMA)
 
-    // Meldungen, deren Text aus der Quelle stammt (Schlagzeile, Haus und Einstufung): er steht im Untertitel der Buchung.
-    // Trenner zwischen Zeit und Titel im Merker der Meldungen
+    // Notifications whose text comes from the source (headline, house and rating): it is in the subtitle of the booking.
+    // Separator between time and title in the memory of the notifications
     private val TRENNER = 9.toChar()
     val TEXT_TAGS = setOf("ALERT_NEWS", "ALERT_ANALYST_UP", "ALERT_ANALYST_DOWN", RegelGlocke.TAG_KAUF, RegelGlocke.TAG_VERKAUF)
 
-    // Tage fuer den Schnitt der Schlusskurse; das Normalvolumen nimmt die zehn Tage aus RelativesVolumen
+    // Days for the average of the closing prices; the normal volume takes the ten days from RelativesVolumen
     const val SCHNITT_TAGE = 50
     const val VOLUMEN_FAKTOR = 2.0
 
     fun istArt(a: PriceAlert): Boolean = a.art.isNotEmpty()
 
-    // Mittel der letzten n Schlusskurse; null, wenn weniger da sind.
+    // Average of the last n closing prices; null if there are fewer.
     fun schnitt(schluesse: List<Double>, n: Int = SCHNITT_TAGE): Double? =
         if (schluesse.size < n) null else schluesse.takeLast(n).average()
 
-    // Normales Tagesvolumen: Mittel der letzten zehn abgeschlossenen Tage mit Umsatz.
+    // Normal daily volume: average of the last ten completed days with trading volume.
     fun normalVolumen(kerzen: List<Candle>): Double? = RelativesVolumen.schnitt(kerzen.map { it.volume })
 
-    // Letzter Kauftag vor dem Ex-Tag: der Handelstag davor, ohne Wochenende und Boersenfeiertage des Landes.
+    // Last day to buy before the ex-date: the trading day before it, without weekend and exchange holidays of the country.
     fun letzterKauftag(exTag: Long, land: String): Long {
         var d = LocalDate.ofEpochDay(exTag - 1)
         while (d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY || Boersenzeiten.feiertag(land, d)) d = d.minusDays(1)
         return d.toEpochDay()
     }
 
-    // Erinnerung zu Terminen (Geschaeftszahlen, Ex-Tag): Uhrzeit am Tag der Erinnerung, Ortszeit.
+    // Reminder for dates (earnings reports, ex-date): time on the day of the reminder, local time.
     const val ERINNERUNG_STUNDE = 9
 
-    // Zeitpunkt (ms), ab dem die Erinnerung zu einem Termin (Tag seit 1970) mit Vorlauf in Tagen ausloest.
-    // minute: Uhrzeit in Minuten seit Mitternacht (Einstellung der Erinnerungen, Vorgabe 9:00)
+    // Point in time (ms) from which the reminder for a date (day since 1970) with lead time in days triggers.
+    // minute: time in minutes since midnight (setting of the reminders, default 9:00)
     fun erinnerungsZeit(
         termin: Long, vorlaufTage: Int, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), minute: Int = ERINNERUNG_STUNDE * 60,
     ): Long =
         LocalDate.ofEpochDay(termin - vorlaufTage.coerceAtLeast(0)).atTime(minute / 60, minute % 60).atZone(zone).toInstant().toEpochMilli()
 
-    // Ob die Erinnerung zu dem Termin jetzt auszuloesen ist: der Termin liegt nicht hinter uns und die Erinnerungszeit ist da.
-    // Ohne Zeitpunkt (jetzt < 0) zaehlt nur der Tag. Wer die Erinnerung erst nach der Erinnerungszeit setzt, bekommt sie sofort.
+    // Whether the reminder for the date is to be triggered now: the date is not behind us and the reminder time has come.
+    // Without a point in time (jetzt < 0) only the day counts. Whoever sets the reminder only after the reminder time gets it immediately.
     fun erinnerungFaellig(
         termin: Long, vorlaufTage: Int, heute: Long, jetzt: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
         minute: Int = ERINNERUNG_STUNDE * 60,
@@ -72,7 +72,7 @@ object Alarmarten {
         return lokal <= termin && jetzt >= erinnerungsZeit(termin, vorlaufTage, zone, minute)
     }
 
-    // Boersenland fuer die Feiertage aus der Endung des Kuerzels; ohne Endung USA, unbekannt leer.
+    // Exchange country for the holidays from the suffix of the symbol; without suffix USA, unknown empty.
     fun land(symbol: String): String {
         if ('.' !in symbol) return "US"
         return when (symbol.substringAfterLast('.').uppercase()) {
@@ -87,7 +87,7 @@ object Alarmarten {
         }
     }
 
-    // Daten, mit denen ein Alarm geprueft wird. Fehlt etwas, meldet die Art nicht.
+    // Data with which an alert is checked. If something is missing, the kind does not report.
     data class Daten(
         val kurs: Double,
         val volumen: Double,
@@ -97,38 +97,38 @@ object Alarmarten {
         val insider: List<SecInsider.Geschaeft>,
         val heute: Long,
         val land: String,
-        // Der Kurs stammt vom heutigen Handelstag.
+        // The price is from today's trading day.
         val aktuell: Boolean,
-        // 52-Wochen-Spanne und Spanne des Tages (alle in derselben Waehrung wie der Kurs); 0 = unbekannt.
+        // 52-week range and range of the day (all in the same currency as the price); 0 = unknown.
         val hoch52: Double = 0.0,
         val tief52: Double = 0.0,
         val tagesHoch: Double = 0.0,
         val tagesTief: Double = 0.0,
-        // Tag der naechsten Quartalszahlen (Tage seit 1970).
+        // Day of the next quarterly results (days since 1970).
         val quartalTag: Long? = null,
-        // Urteile der Analysten; null = nicht abgerufen.
+        // Ratings of the analysts; null = not fetched.
         val analyst: List<app.tryfolio.engine.Analystenbilanz.Urteil>? = null,
-        // Schluessel (Eingang und Kennung) der zaehlenden 8-K-Warnzeichen; null = nicht abgerufen.
+        // Keys (filing and identifier) of the counting 8-K warning signs; null = not fetched.
         val achtK: List<String>? = null,
-        // Wichtige Schlagzeilen zu diesem Wert, noch nicht gemeldet oder nicht.
+        // Important headlines on this security, already reported or not.
         val news: List<NewsTreffer> = emptyList(),
-        // Lage einer Regel des Strategietests nach dem letzten Schluss; null = nicht geladen.
+        // State of a rule of the strategy test after the last close; null = not loaded.
         val regelLage: RegelGlocke.Lage? = null,
-        // Treffer der Volltextsuche der SEC fuer einen Stichwort-Alarm (Volltextwecker); null = heute nicht abgefragt.
+        // Hit of the SEC full-text search for a keyword alert (full-text alarm); null = not queried today.
         val volltext: List<app.tryfolio.market.Volltextwecker.Treffer>? = null,
-        // Zeitpunkt der Pruefung (ms); negativ = nicht angegeben, dann zaehlt nur der Tag.
+        // Time of the check (ms); negative = not given, then only the day counts.
         val jetzt: Long = -1L,
-        // Uebliche Tagesschwankung (Anteil) und Veraenderung heute (Prozent) fuer die Art SIGMA; null = nicht berechenbar.
+        // Usual daily volatility (share) and change today (percent) for the kind SIGMA; null = not calculable.
         val streuung: Double? = null,
         val aenderungPct: Double = 0.0,
-        // Uhrzeit der Erinnerungen in Minuten seit Mitternacht
+        // Time of the reminders in minutes since midnight
         val erinnerungMin: Int = ERINNERUNG_STUNDE * 60,
     )
 
     data class NewsTreffer(val zeit: Long, val titel: String)
 
-    // neu: der Alarm nach der Pruefung (Stand und Tag der Meldung), gemeldet: ob jetzt eine Meldung faellig ist,
-    // extra: der Wert zur Meldung (Schnitt, Faktor, letzter Kauftag als Tag seit 1970, Wert in Dollar).
+    // neu: the alert after the check (state and day of the notification), gemeldet: whether a notification is due now,
+    // extra: the value for the notification (average, factor, last day to buy as day since 1970, value in dollars).
     data class Ergebnis(val neu: PriceAlert, val gemeldet: Boolean, val extra: Double = 0.0, val tag: String = "", val text: String = "")
 
     fun pruefen(a: PriceAlert, d: Daten): Ergebnis {
@@ -155,7 +155,7 @@ object Alarmarten {
             }
             EXDIV -> {
                 val ex = d.exTag ?: return Ergebnis(a, false)
-                // Der Ex-Tag selbst meldet noch (Vorlauf 0); danach nicht mehr
+                // The ex-date itself still reports (lead time 0); not after it
                 if (ex < d.heute || a.merk == ex.toString()) return Ergebnis(a, false)
                 val kauftag = letzterKauftag(ex, d.land)
                 if (!erinnerungFaellig(ex, a.vorlaufTage, d.heute, d.jetzt, minute = d.erinnerungMin)) return Ergebnis(a, false)
@@ -173,7 +173,7 @@ object Alarmarten {
                 if (d.kurs <= 0 || !d.aktuell) return Ergebnis(a, false)
                 val hoch = d.hoch52 > 0 && maxOf(d.kurs, d.tagesHoch) >= d.hoch52 * (1 - 1e-6)
                 val tief = d.tief52 > 0 && minOf(d.kurs, if (d.tagesTief > 0) d.tagesTief else d.kurs) <= d.tief52 * (1 + 1e-6)
-                // Eine Meldung je Richtung und Handelstag
+                // One notification per direction and trading day
                 val (marke, tag, wert) = when {
                     hoch -> Triple("H" + d.heute, "ALERT_HIGH52", d.hoch52)
                     tief -> Triple("T" + d.heute, "ALERT_LOW52", d.tief52)
@@ -187,7 +187,7 @@ object Alarmarten {
                 val vorherTitel = a.merk.substringAfter(TRENNER, "")
                 val neuer = d.news.filter { it.zeit > maxOf(a.createdAt, letzte) }.maxByOrNull { it.zeit } ?: return Ergebnis(a, false)
                 val merk = neuer.zeit.toString() + TRENNER + neuer.titel.replace(TRENNER, ' ').replace(10.toChar(), ' ')
-                // Dieselbe Geschichte in anderer Formulierung meldet nicht noch einmal
+                // The same story in different wording does not report again
                 if (vorherTitel.isNotEmpty() && Wichtig.gleicheGeschichte(vorherTitel, neuer.titel)) return Ergebnis(a.copy(merk = merk), false)
                 return Ergebnis(a.copy(merk = merk), true, 0.0, "ALERT_NEWS", neuer.titel)
             }

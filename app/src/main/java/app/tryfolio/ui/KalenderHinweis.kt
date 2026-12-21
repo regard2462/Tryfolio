@@ -25,13 +25,13 @@ import app.tryfolio.engine.Quellenwahl
 import app.tryfolio.i18n.Runde11Texte
 import app.tryfolio.ui.umbruch.Text
 
-// Was ein Kalenderblock (Quartalszahlen, Dividenden, Wirtschaftstermine) zeigt. Die Termine kommen von Nasdaq, einer Quelle mit
-// Zustimmungspflicht: Nach der Zustimmung zu Yahoo Finance bleibt sie aus. Ohne Daten und ohne Zustimmung steht darum der
-// Hinweis mit dem Schalter da und nicht die Meldung, der Kalender sei nicht erreichbar.
+// What a calendar block (quarterly results, dividends, economic dates) shows. The dates come from Nasdaq, a source that
+// requires consent: after consenting to Yahoo Finance it stays off. Without data and without consent, therefore, the
+// note with the switch is shown and not the message that the calendar is unreachable.
 internal enum class KalenderAnsicht { LAEDT, DATEN, HINWEIS, FEHLER }
 
 internal object KalenderZustand {
-    // nasdaqAus: Nasdaq ist abgeschaltet oder ohne Zustimmung; hatDaten: mindestens ein Termin liegt vor; fehlt: der Abruf ist gescheitert
+    // nasdaqAus: Nasdaq is switched off or without consent; hatDaten: at least one date is available; fehlt: the fetch failed
     fun von(nasdaqAus: Boolean, hatDaten: Boolean, fehlt: Boolean): KalenderAnsicht = when {
         hatDaten -> KalenderAnsicht.DATEN
         nasdaqAus -> KalenderAnsicht.HINWEIS
@@ -39,27 +39,27 @@ internal object KalenderZustand {
         else -> KalenderAnsicht.LAEDT
     }
 
-    // Quellen, die der Kalender braucht
+    // Sources the calendar needs
     val QUELLE: String = Quellenrang.Q.NASDAQ
 
-    // Hoehen des Platzhalters in dp, nach den fertigen Zeilen (Terminzeile 66, Wirtschaftszeile 73, Datumszeile 24, Zeitkopf 28)
+    // Heights of the placeholder in dp, following the finished rows (date row 66, economy row 73, date line 24, time header 28)
     const val DATUM_HOEHE = 24
     const val GRUPPE_HOEHE = 28
     const val TERMIN_HOEHE = 66
     const val WIRTSCHAFT_HOEHE = 73
 
-    // Gesamthoehe des Platzhalters
+    // Total height of the placeholder
     fun platzDp(zeilen: Int, zeilenHoehe: Int, gruppen: Int): Int = DATUM_HOEHE + gruppen * GRUPPE_HOEHE + zeilen * zeilenHoehe
 }
 
-// Ist Nasdaq abgeschaltet (Zustimmung fehlt oder vom Nutzer aus)? Zeichnet neu, wenn der Schalter wechselt.
+// Is Nasdaq switched off (consent missing or turned off by the user)? Redraws when the switch changes.
 @Composable
 internal fun rememberNasdaqAus(): Boolean {
     val aus by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     return aus.contains(KalenderZustand.QUELLE) || !Quellenwahl.erlaubt(KalenderZustand.QUELLE)
 }
 
-// Hinweis mit Schalter statt der Meldung, ein Kalender sei nicht erreichbar
+// Note with a switch instead of the message that a calendar is unreachable
 @Composable
 internal fun NasdaqKalenderHinweis(oeffnen: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
@@ -71,8 +71,8 @@ internal fun NasdaqKalenderHinweis(oeffnen: (String) -> Unit, modifier: Modifier
     }
 }
 
-// Platzhalter eines Kalenderblocks beim Laden: Datumszeile, Zeitkoepfe und Terminzeilen in der Hoehe der fertigen Zeilen,
-// damit nichts darunter nach unten springt, wenn die Termine eintreffen.
+// Placeholder of a calendar block while loading: date line, time headers and date rows at the height of the finished rows,
+// so that nothing below jumps down when the dates arrive.
 @Composable
 internal fun KalenderPlatzhalter(zeilen: Int, zeilenHoehe: Int = KalenderZustand.TERMIN_HOEHE, gruppen: Int = 0, zusatzDp: Int = 0, mitLogo: Boolean = true) {
     val farbe = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)

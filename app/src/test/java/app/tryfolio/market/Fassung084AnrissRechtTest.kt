@@ -5,8 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Recht: Anrisse von Verlagsfeeds sind sehr kurz (hoechstens Rss.ANRISS_PRESSE_MAX Zeichen, am Wortende), Behoerden, Blogs
-// und Briefe behalten ihren Anriss. Gespeicherte Staende frueherer Versionen werden beim Lesen gekuerzt.
+// Legal: teasers of publisher feeds are very short (at most Rss.ANRISS_PRESSE_MAX characters, at the end of a word), authorities, blogs
+// and letters keep their teaser. Stored states of earlier versions are shortened when read.
 class Fassung084AnrissRechtTest {
     private fun eintrag(z: String, vararg quellen: String) =
         Rss.Eintrag("Titel", "https://example.com/a", 1L, z, "Verlag", "Verlag", setOf(Rss.Kategorie.MAERKTE), quellen.toSet())

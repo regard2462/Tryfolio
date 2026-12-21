@@ -16,15 +16,15 @@ import java.net.URLEncoder
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// Klagen, Urteile und Behoerdenentscheidungen zu einer Firma. Quellen:
-//  - CourtListener (Free Law Project, REST API v4, nur mit eigenem Token): Akten der US-Bundesgerichte (RECAP) und
-//    Urteile, in denen die Firma Partei ist. Rolle (Klaeger, Beklagter) aus der Reihenfolge im Aktennamen.
-//  - EU-Gerichte: Urteile des EuGH und des EuG ueber das SPARQL-Angebot des Amts fuer Veroeffentlichungen (CELLAR,
-//    Weiterverwendung nach Beschluss 2011/833/EU). Parteien stehen im Titel des Urteils.
-//  - UK: Faelle der Wettbewerbsbehoerde CMA ueber die Suche von GOV.UK (Open Government Licence).
-//  - US: Pressemitteilungen des Justizministeriums (offene Schnittstelle) mit Firmenname im Titel und Vergleichs- oder
-//    Anklagewort; Summen stehen nur, wenn der Titel sie nennt.
-// Zugeordnet wird nur ueber den Firmennamen und nur, wenn er eindeutig ist; Unsicheres bleibt weg.
+// Lawsuits, judgments and agency decisions on a company. Sources:
+//  - CourtListener (Free Law Project, REST API v4, only with one's own token): files of the US federal courts (RECAP) and
+//    judgments in which the company is a party. Role (plaintiff, defendant) from the order in the case name.
+//  - EU courts: judgments of the CJEU and the General Court via the SPARQL service of the Publications Office (CELLAR,
+//    reuse under Decision 2011/833/EU). The parties are in the title of the judgment.
+//  - UK: cases of the competition authority CMA via the search of GOV.UK (Open Government Licence).
+//  - US: press releases of the Department of Justice (open interface) with the company name in the title and a settlement or
+//    indictment word; sums are given only if the title names them.
+// Assignment is only via the company name and only if it is unambiguous; anything uncertain is left out.
 object Klagen {
     enum class Quelle { COURTLISTENER, EU, CMA, DOJ }
     enum class Art { VERFAHREN, URTEIL, BEHOERDE }
@@ -32,7 +32,7 @@ object Klagen {
     enum class Gebiet { WERTPAPIER, KARTELL, FUSION, SCHUTZRECHTE, PRODUKT, ARBEIT, UMWELT, VERBRAUCHER, BETRUG, SONSTIGE }
     enum class Stand { OFFEN, ABGESCHLOSSEN, UNBEKANNT }
 
-    // datum (ISO) leer, wo die Quelle keines nennt; betrag in Dollar nur aus dem Titel einer Pressemitteilung
+    // datum (ISO) empty where the source names none; betrag in dollars only from the title of a press release
     data class Fall(
         val quelle: Quelle, val art: Art, val titel: String, val stelle: String, val gebiet: Gebiet, val rolle: Rolle,
         val datum: String, val stand: Stand, val betrag: Double?, val link: String,
@@ -40,20 +40,20 @@ object Klagen {
         val jahr: Int get() = datum.take(4).toIntOrNull() ?: 0
     }
 
-    // mehr: Die Suche hatte weitere Seiten, die nicht gelesen wurden (Zahlen gelten als Mindestwert)
+    // mehr: the search had further pages that were not read (figures count as a minimum value)
     data class Ergebnis(val faelle: List<Fall>, val mehr: Boolean = false) {
         val leer: Boolean get() = faelle.isEmpty()
 
-        // Offene Akten der Bundesgerichte
+        // Open files of the federal courts
         val offeneBund: Int get() = faelle.count { it.quelle == Quelle.COURTLISTENER && it.art == Art.VERFAHREN && it.stand == Stand.OFFEN }
 
-        // Offene Faelle mit Rolle der Firma: wichtigste zuerst (offen, Betrag, neuestes Datum)
+        // Open cases with the company's role: the most important first (open, amount, newest date)
         val sortiert: List<Fall>
             get() = faelle.sortedWith(
                 compareBy<Fall> { if (it.stand == Stand.OFFEN) 0 else 1 }.thenByDescending { it.betrag ?: -1.0 }.thenByDescending { it.datum },
             )
 
-        // Summe der Betraege aus Pressemitteilungen der letzten fuenf Jahre
+        // Sum of the amounts from press releases of the last five years
         fun strafen(heute: LocalDate): Double {
             val ab = heute.minusYears(5).toString()
             return faelle.filter { it.quelle == Quelle.DOJ && it.datum > ab }.sumOf { it.betrag ?: 0.0 }
@@ -66,25 +66,25 @@ object Klagen {
         return Ergebnis((a.faelle + b.faelle).distinctBy { it.link.ifBlank { it.titel } }, a.mehr || b.mehr)
     }
 
-    // Neue Verfahren je Jahr: die letzten zehn Jahre bis zum laufenden, auch mit null. zusatz: Jahre weiterer Verfahren
-    // (zum Beispiel aus den SEC-Listen).
+    // New proceedings per year: the last ten years up to the current one, also with zero. zusatz: years of further proceedings
+    // (for instance from the SEC lists).
     fun neuJeJahr(faelle: List<Fall>, zusatz: List<Int>, heute: LocalDate): List<Pair<Int, Int>> {
         val jahre = faelle.filter { it.art != Art.URTEIL }.map { it.jahr } + zusatz
         return (heute.year - 9..heute.year).map { j -> j to jahre.count { it == j } }
     }
 
-    // Strafen je Jahr: Betraege mit Jahr, die letzten zehn Jahre
+    // Penalties per year: amounts with year, the last ten years
     fun strafenJeJahr(betraege: List<Pair<Int, Double>>, heute: LocalDate): List<Pair<Int, Double>> =
         (heute.year - 9..heute.year).map { j -> j to betraege.filter { it.first == j }.sumOf { it.second } }
 
-    // ------------------------------------------------------------ Namen
+    // ------------------------------------------------------------ Names
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    // Der Name muss sich selbst eindeutig zuordnen lassen (nicht zu kurz, kein allgemeines Wort)
+    // The name must be unambiguously assignable to itself (not too short, not a generic word)
     fun eindeutig(firma: String): Boolean = Verfahren.betriebPasst(firma, Verfahren.kurzname(firma))
 
-    // Suchname: Kurzname, nur Buchstaben, Ziffern, Leerzeichen, & . und -; null, wenn er nicht eindeutig ist
+    // Search name: short name, only letters, digits, spaces, & . and -; null if it is not unambiguous
     fun suchname(firma: String): String? {
         if (!eindeutig(firma)) return null
         val n = Verfahren.kurzname(firma).filter { it.isLetterOrDigit() || it == ' ' || it == '&' || it == '.' || it == '-' }.trim()
@@ -92,7 +92,7 @@ object Klagen {
         return n.takeIf { it.length >= 3 }
     }
 
-    // Woerter eines Titels in Kleinbuchstaben ohne Akzente, ohne „'s“, „&“ und „and“
+    // Words of a title in lower case without accents, without „'s“, „&“ and „and“
     internal fun woerter(s: String): List<String> {
         val ohne = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
         return ohne.lowercase().replace(Regex("[’']s\\b"), "").replace('&', ' ').split(Regex("[^a-z0-9]+"))
@@ -101,7 +101,7 @@ object Klagen {
 
     private val ZUSATZ = setOf("inc", "corp", "corporation", "co", "company", "llc", "ltd", "limited", "lp", "plc", "usa", "us", "group", "holdings", "na", "sa", "nv", "ag", "se")
 
-    // Position des Firmennamens als zusammenhaengende Wortfolge im Titel, -1 ohne Treffer. Mit Ende der Folge.
+    // Position of the company name as a contiguous word sequence in the title, -1 without a hit. With the end of the sequence.
     private fun fundstelle(firma: String, titel: List<String>): Pair<Int, Int>? {
         val f = woerter(Verfahren.kurzname(firma))
         if (f.isEmpty() || f.size > titel.size) return null
@@ -109,10 +109,10 @@ object Klagen {
         return null
     }
 
-    // Titel einer Behoerde (CMA): Name steht als Folge von Woertern darin
+    // Title of an agency (CMA): the name appears in it as a sequence of words
     fun titelNennt(firma: String, titel: String): Boolean = eindeutig(firma) && fundstelle(firma, woerter(titel)) != null
 
-    // Seite einer Akte („Boeing Co.“, „Boeing Co. and Beispiel Person“): eine der Parteien passt eindeutig zur Firma
+    // Side of a file („Boeing Co.“, „Boeing Co. and Beispiel Person“): one of the parties matches the company unambiguously
     private val PARTEIEN = Regex("\\s+and\\s+|;|\\s+et\\s+al\\.?|,\\s*et\\s+al\\.?|,\\s*individually.*")
 
     private fun seiteTrifft(firma: String, seite: String): Boolean {
@@ -128,8 +128,8 @@ object Klagen {
             "marketing|sales practices|opioid|mdl|class action|merger)\\b.*", RegexOption.IGNORE_CASE,
     )
 
-    // Rolle der Firma aus dem Aktennamen: links Klaeger, rechts Beklagter, „In re X Securities Litigation“ als Beklagte.
-    // Null, wenn die Firma nicht eindeutig vorkommt.
+    // The company's role from the case name: left plaintiff, right defendant, „In re X Securities Litigation“ as defendant.
+    // Null if the company does not appear unambiguously.
     fun rolle(firma: String, name: String): Rolle? {
         val n = name.replace(' ', ' ').trim()
         val teile = n.split(VERSUS, limit = 2)
@@ -143,7 +143,7 @@ object Klagen {
         return if (seiteTrifft(firma, rest)) Rolle.BEKLAGTER else null
     }
 
-    // Sachgebiet aus Text (Art der Klage, Aktenname, Gegenstand, Abteilung)
+    // Subject area from text (type of action, case name, subject matter, department)
     fun gebiet(text: String): Gebiet {
         val t = text.lowercase()
         fun hat(vararg w: String) = w.any { t.contains(it) }
@@ -170,19 +170,19 @@ object Klagen {
     const val CL_BASIS = "https://www.courtlistener.com"
     const val CL_SUCHE = "$CL_BASIS/api/rest/v4/search/"
 
-    // Suchadresse: Aktenname mit dem Firmennamen als Wortfolge, neueste zuerst. urteile: Urteile statt Akten. Null bei
-    // nicht eindeutigem Namen.
+    // Search address: case name with the company name as a word sequence, newest first. urteile: judgments instead of files. Null with
+    // a name that is not unambiguous.
     fun clAdresse(firma: String, urteile: Boolean): String? {
         val n = suchname(firma) ?: return null
         return CL_SUCHE + "?type=" + (if (urteile) "o" else "r") + "&q=" + u("caseName:\"$n\"") + "&order_by=" + u("dateFiled desc")
     }
 
-    // Webseite der Suche in den Gerichtsakten (ohne Token zum Oeffnen im Browser)
+    // Web page of the search in the court files (to open in the browser without a token)
     fun clWeb(firma: String): String = CL_BASIS + "/?type=r&q=" + u("caseName:\"" + Verfahren.kurzname(firma) + "\"")
 
     class ClSeite(val faelle: List<Fall>, val weiter: String?)
 
-    // Eine Seite der Suche; die Adresse der naechsten nur, wenn sie zu CourtListener gehoert
+    // One page of the search; the address of the next one only if it belongs to CourtListener
     fun clLesen(text: String, firma: String, urteile: Boolean): ClSeite = runCatching {
         val w = json.parseToJsonElement(text).jsonObject
         val weiter = w.text("next")?.takeIf { it.startsWith("$CL_BASIS/api/") }
@@ -204,11 +204,11 @@ object Klagen {
         ClSeite(faelle, weiter)
     }.getOrDefault(ClSeite(emptyList(), null))
 
-    // ------------------------------------------------------------ EU-Gerichte (CELLAR)
+    // ------------------------------------------------------------ EU courts (CELLAR)
 
     const val EU_SPARQL = "https://publications.europa.eu/webapi/rdf/sparql"
 
-    // Urteile des EuGH und des EuG (CELEX 6JJJJCJ und 6JJJJTJ) mit dem Namen im Titel, neueste zuerst
+    // Judgments of the CJEU and the General Court (CELEX 6JJJJCJ and 6JJJJTJ) with the name in the title, newest first
     fun euAdresse(firma: String, ab: LocalDate): String? {
         val n = suchname(firma)?.lowercase()?.filter { it.isLetterOrDigit() || it == ' ' || it == '&' || it == '.' || it == '-' } ?: return null
         val q = "PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>\n" +
@@ -226,8 +226,8 @@ object Klagen {
 
     private val CELEX = Regex("^6\\d{4}(CJ|TJ)\\d+$")
 
-    // Urteile, in denen die Firma Partei ist und die ein Sachgebiet der Firma betreffen (Wettbewerb, Schutzrechte, Produkte,
-    // Umwelt, Arbeit, Verbraucher). Titel: „Judgment ... .#Parteien.#Gegenstand – ...#Case ...“
+    // Judgments in which the company is a party and which concern a subject area of the company (competition, intellectual property, products,
+    // environment, labor, consumers). Title: „Judgment ... .#Parteien.#Gegenstand – ...#Case ...“
     fun euLesen(text: String, firma: String): List<Fall> = runCatching {
         json.parseToJsonElement(text).jsonObject["results"]!!.jsonObject["bindings"]!!.jsonArray.mapNotNull { e ->
             val o = e.jsonObject
@@ -258,7 +258,7 @@ object Klagen {
             listOf("title", "link", "public_timestamp", "case_state", "case_type", "outcome_type", "opened_date").joinToString("") { "&fields=$it" }
     }
 
-    // Feld als Liste (erster Eintrag) oder als einzelner Wert
+    // Field as a list (first entry) or as a single value
     private fun JsonObject.erster(k: String): String? = runCatching {
         when (val w = this[k]) {
             is JsonArray -> w.firstOrNull()?.jsonPrimitive?.contentOrNull
@@ -267,7 +267,7 @@ object Klagen {
         }
     }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
 
-    // Faelle der CMA, deren Titel den Firmennamen nennt. Fusionen mit Freigabe entfallen (keine Beanstandung).
+    // CMA cases whose title names the company name. Mergers with clearance are dropped (no objection).
     fun cmaLesen(text: String, firma: String): List<Fall> = runCatching {
         json.parseToJsonElement(text).jsonObject["results"]!!.jsonArray.mapNotNull { e ->
             val o = e.jsonObject
@@ -293,7 +293,7 @@ object Klagen {
         }.distinctBy { it.link }
     }.getOrDefault(emptyList())
 
-    // ------------------------------------------------------------ Justizministerium
+    // ------------------------------------------------------------ Department of Justice
 
     const val DOJ_BASIS = "https://www.justice.gov/api/v1/press_releases.json"
 
@@ -302,8 +302,8 @@ object Klagen {
         return DOJ_BASIS + "?parameters%5Btitle%5D=" + u(n) + "&pagesize=50&sort=date&direction=DESC&fields=title,date,url,component"
     }
 
-    // Wort nach dem Firmennamen: nur Verben und Verbindungswoerter einer Mitteilung ueber die Firma (nie „Engineer“,
-    // „Executive“, „Supplier“ und andere Rollen von Personen oder fremden Firmen)
+    // Word after the company name: only verbs and connecting words of a release about the company (never „Engineer“,
+    // „Executive“, „Supplier“ and other roles of persons or unrelated companies)
     private val NACH = setOf(
         "agrees", "agree", "agreed", "pay", "pays", "paid", "plead", "pleads", "pleaded", "admits", "admit", "settle", "settles", "settled",
         "resolve", "resolves", "charged", "indicted", "convicted", "sentenced", "fined", "sued", "sues", "ordered", "enters", "entered",
@@ -322,14 +322,14 @@ object Klagen {
 
     private fun entitaeten(s: String) = s.replace("&amp;", "&").replace("&#039;", "'").replace("&quot;", "\"").replace("&#x27;", "'").replace("&nbsp;", " ").trim()
 
-    // Mitteilung über die Firma als Beschuldigte oder Vergleichspartei: Name im Titel, danach ein Verb oder Verbindungswort
-    // (Zusaetze wie „Inc.“ dazwischen sind erlaubt), im Titel ein Wort zu Vergleich, Strafe oder Anklage
+    // Release about the company as accused or settling party: name in the title, followed by a verb or connecting word
+    // (additions such as „Inc.“ in between are allowed), in the title a word for settlement, penalty or indictment
     fun dojPasst(firma: String, titel: String): Boolean {
         if (!eindeutig(firma)) return false
         val t = woerter(titel)
         val (start, ende) = fundstelle(firma, t) ?: return false
         if (t.none { it in ANLASS }) return false
-        // „Kickbacks from X“, „Employee at X“, „Defrauding X“: die Firma ist Geschaedigte oder Arbeitgeber, nicht Partei
+        // „Kickbacks from X“, „Employee at X“, „Defrauding X“: the company is the injured party or employer, not a party
         if (start > 0 && t[start - 1] in VOR_FREMD) return false
         var i = ende
         while (i < t.size && t[i] in ZUSATZ) i++
@@ -338,7 +338,7 @@ object Klagen {
 
     private val BETRAG = Regex("""\$\s?(\d[\d,]*(?:\.\d+)?)(?:\s*(billion|million|thousand)|(bn|mn|[bmk])(?![a-z]))?""", RegexOption.IGNORE_CASE)
 
-    // Hoechster Dollarbetrag im Titel („$2.2 Billion“, „$18 Million“, „$29.5M“, „$50,000“); null ohne Betrag
+    // Highest dollar amount in the title („$2.2 Billion“, „$18 Million“, „$29.5M“, „$50,000“); null without an amount
     fun betragAusTitel(titel: String): Double? = BETRAG.findAll(titel).mapNotNull { m ->
         val zahl = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: return@mapNotNull null
         val einheit = m.groupValues[2].ifEmpty { m.groupValues[3] }.lowercase()
@@ -354,7 +354,7 @@ object Klagen {
             val sek = o.text("date")?.toLongOrNull() ?: return@mapNotNull null
             val datum = LocalDate.ofEpochDay(sek / 86_400L)
             if (datum < ab) return@mapNotNull null
-            // Dieselbe Mitteilung erscheint oft bei mehreren Staatsanwaltschaften
+            // The same release often appears at several prosecutors' offices
             if (!gesehen.add(woerter(titel).joinToString(" "))) return@mapNotNull null
             val abt = runCatching { o["component"]!!.jsonArray.joinToString(" ") { it.jsonObject.text("name").orEmpty() } }.getOrDefault("")
             val link = o.text("url") ?: return@mapNotNull null
@@ -367,8 +367,8 @@ object Klagen {
     }.getOrDefault(emptyList())
 }
 
-// Abruf: EU-Gerichte, CMA und Justizministerium ohne Schluessel, CourtListener mit Token. Ergebnisse bleiben zwoelf Stunden
-// im Speicher.
+// Fetch: EU courts, CMA and Department of Justice without a key, CourtListener with a token. Results stay in memory for
+// twelve hours.
 object KlagenAbruf {
     private val api by lazy { MarketApi() }
     private val sperre = Mutex()
@@ -380,9 +380,9 @@ object KlagenAbruf {
         return a.takeIf { it.ok }?.text
     }
 
-    // Ohne Schluessel: EU, CMA, DOJ. Leeres Ergebnis, wenn nichts gefunden wurde oder der Name nicht eindeutig ist.
-    // Die drei Stellen laufen gleichzeitig; teil meldet CMA und DOJ, sobald beide da sind, denn die EU-Abfrage braucht oft
-    // ueber eine Minute.
+    // Without a key: EU, CMA, DOJ. Empty result if nothing was found or the name is not unambiguous.
+    // The three bodies run at the same time; teil reports CMA and DOJ as soon as both are there, because the EU query often
+    // takes more than a minute.
     suspend fun laden(
         firma: String, jetzt: Long = System.currentTimeMillis(), heute: LocalDate = LocalDate.now(java.time.ZoneOffset.UTC),
         teil: (Klagen.Ergebnis) -> Unit = {},
@@ -393,7 +393,7 @@ object KlagenAbruf {
         return sperre.withLock {
             speicher[schluessel]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { return@withLock it.second }
             val ab = heute.minusYears(10)
-            // Antwortet eine Stelle nicht, gilt das Ergebnis fuer diese Anzeige, wird aber nicht gemerkt
+            // If a body does not answer, the result applies to this display but is not remembered
             val vollstaendig = java.util.concurrent.atomic.AtomicBoolean(true)
             fun ausfall(): List<Klagen.Fall> { vollstaendig.set(false); return emptyList() }
             coroutineScope {
@@ -409,8 +409,8 @@ object KlagenAbruf {
         }
     }
 
-    // Mit Token: bis zu zwei Seiten Akten und eine Seite Urteile (drei Abrufe, das Kontingent erlaubt vier je Minute).
-    // holen liefert den Text einer CourtListener-Adresse oder null (Zugang abgelehnt, Limit, Netz).
+    // With a token: up to two pages of files and one page of judgments (three fetches, the quota allows four per minute).
+    // holen delivers the text of a CourtListener address or null (access rejected, limit, network).
     suspend fun gericht(
         firma: String, token: String, holen: suspend (String) -> String?,
         jetzt: Long = System.currentTimeMillis(),

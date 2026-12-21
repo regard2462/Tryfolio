@@ -24,14 +24,14 @@ import app.tryfolio.engine.GeschaeftsBilanz
 import app.tryfolio.i18n.GeschaeftTexte
 import kotlin.math.abs
 
-// Bausteine der Zeilen zu Kaeufen und Verkaeufen von Personen (Insider, Kongress, Investoren, Copytrading): rechts der
-// Kurs seit dem Geschaeft, darunter Betrag, Anteil als Balken, Rest im Bestand und Gewinn. Alles aus den Meldungen,
-// ohne Schaetzung; was sie nicht hergeben, fehlt.
+// Building blocks of the lines on purchases and sales by persons (insiders, Congress, investors, copytrading): on the right the
+// price since the transaction, below it amount, share as a bar, remainder held and profit. All from the filings,
+// without estimation; what they do not provide is missing.
 
 private fun geld(v: Double, zeichen: String): String = ungeteilt(Fmt.mitSymbol(Fmt.compact(v), zeichen))
 
-// Rechts neben dem Namen: „seit Verkauf“, gezeichnetes Dreieck und 23 %. Dreieck und Farbe folgen dem Kurs wie in der ganzen
-// App: gefallen ist abwaerts und rot, gestiegen aufwaerts und gruen, nach Kauf wie nach Verkauf.
+// On the right next to the name: „seit Verkauf“ (since sale), drawn triangle and 23 %. Triangle and color follow the price as throughout the
+// app: fallen is downwards and red, risen upwards and green, after purchase as after sale.
 @Composable
 internal fun SeitGeschaeft(abstand: Double, verkauf: Boolean) {
     val farbe = LocalSignal.current.forChange(abstand)
@@ -47,7 +47,7 @@ internal fun SeitGeschaeft(abstand: Double, verkauf: Boolean) {
     }
 }
 
-// Zeile unter dem Namen: Bezeichnung links (bricht um), Wert rechts in einem Stueck.
+// Line below the name: label on the left (wraps), value on the right in one piece.
 @Composable
 internal fun GeschaeftZeile(links: String, rechts: String, rechtsFarbe: Color? = null) {
     val klein = MaterialTheme.typography.bodySmall
@@ -61,8 +61,8 @@ internal fun GeschaeftZeile(links: String, rechts: String, rechtsFarbe: Color? =
     }
 }
 
-// Anteil des Geschaefts am Bestand als kleiner Balken (verkauft gegen gehalten), Beschriftung rechts. Blau statt Gruen und
-// Rot: Die Farben der Signale gehoeren dem Kurs.
+// Share of the transaction in the holdings as a small bar (sold versus held), label on the right. Blue instead of green and
+// red: the signal colors belong to the price.
 @Composable
 internal fun AnteilBalken(anteil: Double, text: String) {
     val fuell = Kategorie.blau
@@ -79,7 +79,7 @@ internal fun AnteilBalken(anteil: Double, text: String) {
     }
 }
 
-// Gewinn oder Verlust beim Verkauf: Dreieck, Betrag und Prozent; nur mit belegtem Einstandspreis.
+// Profit or loss on the sale: triangle, amount and percent; only with a documented cost price.
 @Composable
 internal fun GewinnZeile(g: GeschaeftsBilanz.Gewinn, zeichen: String) {
     val klein = MaterialTheme.typography.bodySmall
@@ -93,7 +93,7 @@ internal fun GewinnZeile(g: GeschaeftsBilanz.Gewinn, zeichen: String) {
     }
 }
 
-// Rest im Bestand mit Wert zum heutigen Kurs: „Rest 15,99 Mio. Stück“ links, Wert rechts.
+// Remainder held with value at today's price: „Rest 15,99 Mio. Stück“ (Remaining 15.99 million shares) on the left, value on the right.
 @Composable
 internal fun RestZeile(stueck: Double, kurs: Double?, zeichen: String) {
     val wert = GeschaeftsBilanz.restWert(stueck, kurs)
@@ -103,7 +103,7 @@ internal fun RestZeile(stueck: Double, kurs: Double?, zeichen: String) {
     )
 }
 
-// Verkauf einer Person: Name und Kurs seit dem Verkauf, Tag und Kurs, Erloes, verkaufter Anteil, Rest, Gewinn.
+// A person's sale: name and price since the sale, day and price, proceeds, share sold, remainder, profit.
 @Composable
 internal fun VerkaufsZeile(
     name: String, zusatz: String, v: CopyUebersicht.Verkauf, erloes: String, zeichen: String, onClick: (() -> Unit)? = null,
@@ -126,8 +126,8 @@ internal fun VerkaufsZeile(
     }
 }
 
-// Nach einem Kauf ganz verkaufte Position: Kurs seit dem Verkauf (ohne Verkaufskurs der Kurs seit dem Kauf), Tag und
-// Verkaufskurs, Einstieg, Gewinn gegen den Einstieg.
+// Position sold completely after a purchase: price since the sale (without a sale price the price since the purchase), day and
+// sale price, entry, profit against the entry.
 @Composable
 internal fun AusgestiegenZeile(name: String, zusatz: String, z: CopyUebersicht.Einstand, zeichen: String, onClick: (() -> Unit)? = null) {
     Column(
@@ -148,8 +148,8 @@ internal fun AusgestiegenZeile(name: String, zusatz: String, z: CopyUebersicht.E
     }
 }
 
-// Gehaltener Kauf einer Person: Kurs seit dem Kauf, Hinweis (Tag, Einstieg), Kaufbetrag und Wert heute, bei Teilverkauf der
-// verkaufte Anteil als Balken. hint ohne den Kaufbetrag, der steht in der Zeile darunter.
+// A person's held purchase: price since the purchase, note (day, entry), purchase amount and value today, on a partial sale the
+// share sold as a bar. hint without the purchase amount, which is in the line below.
 @Composable
 internal fun KaeuferZeile(name: String, zusatz: String, hint: String, z: CopyUebersicht.Einstand, zeichen: String, onClick: (() -> Unit)? = null) {
     Column(

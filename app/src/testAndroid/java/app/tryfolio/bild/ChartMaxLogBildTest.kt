@@ -18,8 +18,8 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /*
- * Kurschart mit Zeitraum Max: lange Reihe (40 Jahre, Wochenkurse, Anstieg auf das Hundertfache) mit logarithmischer Achse
- * samt Fadenkreuz, dieselbe Reihe linear zum Vergleich und eine kurze Reihe (6 Jahre), die linear bleibt. Feste Werte, kein Netz.
+ * Price chart with period Max: long series (40 years, weekly prices, rise to a hundredfold) with a logarithmic axis
+ * including crosshair, the same series linear for comparison and a short series (6 years) that stays linear. Fixed values, no network.
  */
 class ChartMaxLogBildTest : BildTestBasis() {
 

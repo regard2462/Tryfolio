@@ -2,9 +2,9 @@ package app.tryfolio.engine
 
 import app.tryfolio.i18n.Welle3Texte
 
-// [0.88 Welle 3] "Dossier kopieren" im Exportmenue der Wertpapierseite: Kurzueberblick als Klartext fuer die Zwischenablage. Der Text kommt aus
-// denselben Daten (ExportDaten) wie die Kurzuebersicht als PDF: Kurs, Kennzahlen, Bewertung, Analysten, Insider, Fuer und Wider, Halter,
-// Nachrichten und die Quellen mit Lizenz. Leere Abschnitte fehlen. Ohne Netz, die Sprache waehlt der Aufrufer.
+// [0.88 Welle 3] "Dossier kopieren" in the export menu of the security page: short overview as plain text for the clipboard. The text comes from
+// the same data (ExportDaten) as the short overview as PDF: price, metrics, valuation, analysts, insiders, pros and cons, holders,
+// news and the sources with license. Empty sections are missing. Without network, the caller chooses the language.
 object Dossier {
     private const val MAX_INSIDER = 5
     private const val MAX_PUNKTE = 4

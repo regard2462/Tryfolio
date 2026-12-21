@@ -9,8 +9,8 @@ import java.time.temporal.TemporalField
 import java.time.temporal.nichtUnterstuetzt
 
 /**
- * Ersatz fuer java.time.ZonedDateTime: Ortszeit, Versatz und Zone. Rechnen mit Tagen, Wochen, Monaten und Jahren
- * geht ueber die Ortszeit (mit Sommerzeit-Regeln wie in Java), mit Stunden und kleineren Einheiten ueber den Zeitpunkt.
+ * Substitute for java.time.ZonedDateTime: local time, offset and zone. Arithmetic with days, weeks, months and years
+ * goes via the local time (with daylight saving rules as in Java), with hours and smaller units via the instant.
  */
 class ZonedDateTime private constructor(
     private val ortszeit: LocalDateTime,
@@ -37,7 +37,7 @@ class ZonedDateTime private constructor(
     fun toEpochSecond(): Long = ortszeit.toEpochSecond(offset)
     fun toInstant(): Instant = Instant.ofEpochSecond(toEpochSecond(), ortszeit.nano.toLong())
 
-    /** Neue Ortszeit in derselben Zone; der bisherige Versatz bleibt, wo er gueltig ist (Doppelung im Herbst). */
+    /** New local time in the same zone; the previous offset stays where it is valid (overlap in autumn). */
     private fun ortsNeu(neu: LocalDateTime): ZonedDateTime = if (neu == ortszeit) this else ofLocal(neu, zone, offset)
 
     private fun zeitpunktNeu(neu: LocalDateTime): ZonedDateTime = ofInstant(neu, offset, zone)
@@ -93,7 +93,7 @@ class ZonedDateTime private constructor(
     fun minusSeconds(seconds: Long): ZonedDateTime = plusSeconds(-seconds)
     fun minusNanos(nanos: Long): ZonedDateTime = plusNanos(-nanos)
 
-    /** Wie Java: zuerst der Zeitpunkt, dann Ortszeit, dann Zone. */
+    /** Like Java: first the instant, then local time, then zone. */
     override fun compareTo(other: ZonedDateTime): Int {
         var c = toEpochSecond().compareTo(other.toEpochSecond())
         if (c == 0) {
@@ -151,9 +151,9 @@ class ZonedDateTime private constructor(
             of(LocalDateTime.of(year, month, dayOfMonth, hour, minute, second, nanoOfSecond), zone)
 
         /**
-         * Ortszeit in [zone] wie Java: genau ein gueltiger Versatz wird genommen; in einer Luecke (Fruehjahr) rueckt
-         * die Uhrzeit um die Laenge der Luecke vor; bei Doppelung (Herbst) gilt [preferredOffset], wenn gueltig,
-         * sonst der fruehere Versatz.
+         * Local time in [zone] like Java: exactly one valid offset is taken; in a gap (spring) the clock time
+         * moves forward by the length of the gap; in an overlap (autumn) [preferredOffset] applies if valid,
+         * otherwise the earlier offset.
          */
         fun ofLocal(localDateTime: LocalDateTime, zone: ZoneId, preferredOffset: ZoneOffset?): ZonedDateTime {
             if (zone is ZoneOffset) return ZonedDateTime(localDateTime, zone, zone)
@@ -200,7 +200,7 @@ class ZonedDateTime private constructor(
     }
 }
 
-/** Ersatz fuer java.time.OffsetDateTime: Ortszeit mit festem Versatz. */
+/** Substitute for java.time.OffsetDateTime: local time with a fixed offset. */
 class OffsetDateTime private constructor(private val ortszeit: LocalDateTime, val offset: ZoneOffset) :
     Temporal, TemporalAdjuster, Comparable<OffsetDateTime> {
 
@@ -253,7 +253,7 @@ class OffsetDateTime private constructor(private val ortszeit: LocalDateTime, va
     fun minusDays(days: Long): OffsetDateTime = plusDays(-days)
     fun minusHours(hours: Long): OffsetDateTime = plusHours(-hours)
 
-    /** Wie Java: zuerst der Zeitpunkt, dann die Ortszeit. */
+    /** Like Java: first the instant, then the local time. */
     override fun compareTo(other: OffsetDateTime): Int {
         if (offset == other.offset) return ortszeit.compareTo(other.ortszeit)
         var c = toEpochSecond().compareTo(other.toEpochSecond())

@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.exp
 
-// DVOL im Krypto-Hintergrund (0.88): Leser mit Antworten von Deribit vom 07.12.2026, realisierte Schwankung nachgerechnet.
+// DVOL in the crypto background (0.88): reader with responses from Deribit of 07.12.2026, realized volatility recalculated.
 class KryptoDvolTest {
 
     private val dvolJson = """{"jsonrpc":"2.0","result":{"data":[[1796515200000,102.36,102.85,83.19,88.81],[1796601600000,88.82,91.22,74.82,77.42]],"continuation":null},"usIn":1,"usOut":2,"usDiff":1,"testnet":false}"""
@@ -29,7 +29,7 @@ class KryptoDvolTest {
         assertTrue(KryptoDvol.dvolAdresse("BTC", 1, 2).startsWith("https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC&resolution=86400"))
     }
 
-    // Renditen im Wechsel plus und minus r: Mittel null, Varianz 30 r^2 / 29, aufs Jahr mit Wurzel 365
+    // Returns alternating plus and minus r: mean zero, variance 30 r^2 / 29, annualized with root of 365
     @Test
     fun realisierteSchwankung() {
         var k = 100.0

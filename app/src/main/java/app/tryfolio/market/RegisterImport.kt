@@ -3,22 +3,22 @@ package app.tryfolio.market
 import app.tryfolio.market.EuInsider.Geschaeft
 import app.tryfolio.engine.findAllSparsam
 
-// Registerdaten, die der Nutzer selbst herunterlaedt und in die App holt. Nichts davon liegt im Programm, die Daten
-// bleiben auf dem Geraet. Erkannt werden die Gesamtliste der BSE (Indien, CSV), die Tabelle der Consob (Italien,
-// XLSX), Registerdateien im Format der App (JSON, etwa aus SEDI-Wochenberichten umgewandelt) und seit 5.91 Meldungen
-// nach Art. 19 MAR als PDF.
+// Register data that the user downloads themselves and imports into the app. None of it is in the program, the data
+// stays on the device. Recognized are the full list of the BSE (India, CSV), the table of Consob (Italy,
+// XLSX), register files in the app's format (JSON, e.g. converted from SEDI weekly reports) and since 5.91 filings
+// under Art. 19 MAR as PDF.
 object RegisterImport {
     sealed class Ergebnis {
         data class Insider(val land: String, val geschaefte: List<Geschaeft>, val stand: String) : Ergebnis()
-        // offen: nur die aktuellen Positionen einer vollstaendigen Liste (Bundesanzeiger), zum Fortschreiben des Verlaufs
+        // offen: only the current positions of a complete list (Bundesanzeiger), to extend the history
         data class Leer(val datei: Leerpositionen.Datei, val offen: Map<String, Pair<String, List<Leerpositionen.Position>>>? = null) : Ergebnis()
         data class Unbekannt(val pdf: Boolean) : Ergebnis()
-        // Summenliste der FCA (5.94), aktuell oder frueher
+        // Aggregate list of the FCA (5.94), current or earlier
         data class Fca(val text: String, val historisch: Boolean) : Ergebnis()
     }
 
     fun erkennen(daten: ByteArray, heute: java.time.LocalDate): Ergebnis {
-        // Aegypten, Nigeria, Kuwait und Appendix 3Y (seit 5.91, eigene Datei)
+        // Egypt, Nigeria, Kuwait and Appendix 3Y (since 5.91, separate file)
         RegisterImportWelt.erkennen(daten, heute)?.let { return it }
         if (daten.size > 4 && String(daten, 0, 4, Charsets.ISO_8859_1) == "%PDF") return marPdf(daten) ?: Ergebnis.Unbekannt(pdf = true)
         if (daten.size > 2 && daten[0] == 'P'.code.toByte() && daten[1] == 'K'.code.toByte()) {
@@ -33,11 +33,11 @@ object RegisterImport {
             EuInsider.lesen(text)?.takeIf { it.geschaefte.isNotEmpty() }?.let { return Ergebnis.Insider(it.land, it.geschaefte, it.stand) }
             Leerpositionen.lesen(text)?.takeIf { it.titel.isNotEmpty() }?.let { return Ergebnis.Leer(it) }
         }
-        // FCA, aggregierte Netto-Leerverkaufspositionen (selbst geladen)
+        // FCA, aggregated net short positions (self-downloaded)
         if (text.startsWith("Name of Company,International Securities Identification Number")) {
             return Ergebnis.Fca(text, historisch = text.lineSequence().first().contains("became historical", true))
         }
-        // Bundesanzeiger, Netto-Leerverkaufspositionen
+        // Bundesanzeiger, net short positions
         if (text.startsWith("\"Positionsinhaber\"")) {
             Leerpositionen.bundesanzeiger(text, heute)?.let { (d, offen) -> return Ergebnis.Leer(d, offen) }
         }
@@ -48,10 +48,10 @@ object RegisterImport {
         return Ergebnis.Unbekannt(pdf = false)
     }
 
-    // ------------------------------------------------------------ Meldungen nach Art. 19 MAR als PDF (seit 5.91)
+    // ------------------------------------------------------------ Filings under Art. 19 MAR as PDF (since 5.91)
 
-    // Formulare einer selbst heruntergeladenen PDF (etwa aus Polen, Liechtenstein, Malta oder Kroatien), auch mehrere
-    // in einer Datei. Das Land folgt der ISIN; der Stand bleibt unveraendert.
+    // Forms of a self-downloaded PDF (e.g. from Poland, Liechtenstein, Malta or Croatia), also several
+    // in one file. The country follows the ISIN; the state stays unchanged.
     fun marPdf(daten: ByteArray): Ergebnis.Insider? {
         val zeilen = MarFormular.pdfZeilen(daten)
         if (!MarFormular.istFormular(zeilen)) return null
@@ -63,7 +63,7 @@ object RegisterImport {
         return Ergebnis.Insider(land, g, "")
     }
 
-    // ------------------------------------------------------------ BSE (Indien)
+    // ------------------------------------------------------------ BSE (India)
 
     private val MONATE = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
@@ -86,7 +86,7 @@ object RegisterImport {
         }
     }
 
-    // Gesamtliste „Download All Records“ (SEBI PIT): Kauf oder Verkauf nur an der Boerse, Pfaendungen fallen weg.
+    // Full list „Download All Records“ (SEBI PIT): purchase or sale only on the exchange, pledges are dropped.
     fun bse(text: String, ab: String): List<Geschaeft> {
         val zeilen = app.tryfolio.engine.TradeRepublicImport.csv(text, ',')
         val kopf = zeilen.firstOrNull()?.map { it.trim() } ?: return emptyList()
@@ -129,9 +129,9 @@ object RegisterImport {
         return aus.values.toList()
     }
 
-    // ------------------------------------------------------------ Consob (Italien)
+    // ------------------------------------------------------------ Consob (Italy)
 
-    // Blaetter einer XLSX-Datei als Zeilen von Texten (geteilte Texte aufgeloest).
+    // Sheets of an XLSX file as rows of texts (shared strings resolved).
     fun xlsx(daten: ByteArray): Map<String, List<List<String>>> {
         val teile = HashMap<String, String>()
         java.util.zip.ZipInputStream(daten.inputStream()).use { zip ->
@@ -172,7 +172,7 @@ object RegisterImport {
         v.toDoubleOrNull()?.let { java.time.LocalDate.of(1899, 12, 30).plusDays(it.toLong()).toString() }
             ?: Regex("^(\\d{2})/(\\d{2})/(\\d{4})").find(v.trim())?.let { "${it.groupValues[3]}-${it.groupValues[2]}-${it.groupValues[1]}" }.orEmpty()
 
-    // Offene Positionen und Wochensummen des letzten Jahres wie bei Schweden (Leerpositionen.fortschreiben).
+    // Open positions and weekly totals of the last year as for Sweden (Leerpositionen.fortschreiben).
     fun consob(b: Map<String, List<List<String>>>, heute: java.time.LocalDate): Leerpositionen.Datei {
         data class Z(val h: String, val e: String, val isin: String, val r: Double, val d: String)
         fun lesen(blatt: List<List<String>>) = blatt.mapNotNull { z ->
@@ -197,7 +197,7 @@ object RegisterImport {
         val summen = HashMap<String, DoubleArray>()
         for ((paar, liste) in reihen) {
             liste.sortBy { it.first }
-            // Nicht mehr offene Positionen ohne Schlussmeldung enden nach ihrer letzten Meldung
+            // Positions no longer open without a closing report end after their last report
             if (paar !in offenePaare && liste.last().second > 0) liste.add(java.time.LocalDate.parse(liste.last().first).plusDays(1).toString() to 0.0)
             val s = summen.getOrPut(paar.first) { DoubleArray(tage.size) }
             tage.forEachIndexed { j, t -> liste.lastOrNull { it.first <= t }?.let { s[j] += it.second } }

@@ -3,20 +3,20 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Weitere Bilanz-Scores (0.90), reine Rechnung aus den Jahresabschluessen (Qualitaet.Jahr, aelteste zuerst, hoechstens vier
-// Jahre, weil Yahoo nicht mehr liefert). Fehlende Eingaben ergeben keinen Wert, nie eine Null. Banken, Versicherer und
-// andere Finanzwerte prueft der Aufrufer vorher aus (Qualitaet.ausgenommen).
+// Further balance sheet scores (0.90), pure calculation from the annual financial statements (Qualitaet.Jahr, oldest first, at most four
+// years, because Yahoo does not deliver more). Missing inputs give no value, never a zero. Banks, insurers and
+// other financial securities are excluded by the caller beforehand (Qualitaet.ausgenommen).
 //
-//  - Gross Profitability: Bruttogewinn je Bilanzsumme (Novy-Marx, "The Other Side of Value: The Gross Profitability Premium",
+//  - Gross Profitability: gross profit per total assets (Novy-Marx, "The Other Side of Value: The Gross Profitability Premium",
 //    Journal of Financial Economics 108 (2013), https://econpapers.repec.org/RePEc:eee:jfinec:v:108:y:2013:i:1:p:1-28).
-//  - Altman EM-Score: Z'' plus Konstante 3,25 (Altman, Hartzell, Peck 1995; IMF WP 2019/093,
+//  - Altman EM score: Z'' plus constant 3.25 (Altman, Hartzell, Peck 1995; IMF WP 2019/093,
 //    https://www.imf.org/-/media/files/publications/wp/2019/wpiea2019093.pdf.md).
-//  - Montier C-Score (Montier 2008, "Cooking the books"; Signale nach https://www.quant-investing.com/glossary/c-score-montier
-//    und https://www.gmtresearch.com/montiers-c-score).
-//  - Mohanram G-Score (Mohanram 2005, "Separating Winners from Losers among Lowbook-to-Market Stocks using Financial Statement
-//    Analysis", Review of Accounting Studies 10; Signale nach https://www.aaii.com/journal/article/20261-segmenting-growth-stocks-with-the-g-score).
-//  - QMJ-light: Perzentile aus Profitabilitaet, Wachstum, Sicherheit, Ausschuettung (Asness, Frazzini, Pedersen, "Quality
-//    Minus Junk", Review of Accounting Studies 24 (2019), https://papers.ssrn.com/abstract=2312432); vereinfachte Fassung.
+//  - Montier C score (Montier 2008, "Cooking the books"; signals according to https://www.quant-investing.com/glossary/c-score-montier
+//    and https://www.gmtresearch.com/montiers-c-score).
+//  - Mohanram G score (Mohanram 2005, "Separating Winners from Losers among Lowbook-to-Market Stocks using Financial Statement
+//    Analysis", Review of Accounting Studies 10; signals according to https://www.aaii.com/journal/article/20261-segmenting-growth-stocks-with-the-g-score).
+//  - QMJ light: percentiles from profitability, growth, safety, payout (Asness, Frazzini, Pedersen, "Quality
+//    Minus Junk", Review of Accounting Studies 24 (2019), https://papers.ssrn.com/abstract=2312432); simplified version.
 object Scores090 {
 
     private fun teil(a: Double?, b: Double?): Double? = if (a != null && b != null && b > 0.0 && a.isFinite() && b.isFinite()) a / b else null
@@ -24,14 +24,14 @@ object Scores090 {
 
     // ------------------------------------------------------------ Gross Profitability
 
-    // Bruttogewinn durch Bilanzsumme des Jahres als Verhaeltnis (0,2 = 20 %); null ohne Bruttogewinn (Finanzwerte fuehren keinen)
-    // oder ohne positive Bilanzsumme. Novy-Marx teilt durch die Aktiva zum Jahresende.
+    // Gross profit divided by total assets of the year as a ratio (0,2 = 20 %); null without gross profit (financials carry none)
+    // or without positive total assets. Novy-Marx divides by the assets at year end.
     fun grossProfitability(j: Qualitaet.Jahr): Double? = teil(j.bruttogewinn, j.bilanzsumme)
 
-    // ------------------------------------------------------------ Altman EM-Score
+    // ------------------------------------------------------------ Altman EM score
 
-    // Z'' plus 3,25: Altmans Fassung fuer Schwellenlaender (Altman, Hartzell, Peck 1995). Die Zonen verschieben sich um dieselbe
-    // Konstante: Z'' sicher ueber 2,6 und gefaehrdet unter 1,1 ergibt hier ueber 5,85 und unter 4,35.
+    // Z'' plus 3.25: Altman's version for emerging markets (Altman, Hartzell, Peck 1995). The zones shift by the same
+    // constant: Z'' safe above 2.6 and distressed below 1.1 gives here above 5.85 and below 4.35.
     const val EM_KONSTANTE = 3.25
     const val EM_SICHER = 2.6 + EM_KONSTANTE
     const val EM_GEFAEHRDET = 1.1 + EM_KONSTANTE
@@ -44,8 +44,8 @@ object Scores090 {
         else -> Qualitaet.Zone.GEFAEHRDET
     }
 
-    // Aus demselben Jahr wie Z'' (Buchwert statt Boersenwert, ohne Umsatz); die Buyback-Regel gilt wie bei Z''
-    // (negatives Buch-Eigenkapital durch Rueckkaeufe bei starkem Geschaeft ist kein Krisenzeichen).
+    // From the same year as Z'' (book value instead of market value, without revenue); the buyback rule applies as for Z''
+    // (negative book equity from buybacks with a strong business is not a sign of crisis).
     fun altmanEm(jRoh: Qualitaet.Jahr): AltmanEm? {
         val a = Qualitaet.altman(jRoh, null, Qualitaet.Fassung.ANDERE) ?: return null
         val z = a.z + EM_KONSTANTE
@@ -54,17 +54,17 @@ object Scores090 {
         return AltmanEm(z, if (zone == Qualitaet.Zone.GEFAEHRDET && Qualitaet.istBuybackBluechip(j)) Qualitaet.Zone.GRAU else zone)
     }
 
-    // ------------------------------------------------------------ Montier C-Score
+    // ------------------------------------------------------------ Montier C score
 
     object MontierC {
-        // Quant Investing: Werte von 4 bis 6 weisen auf moegliche Bilanzkosmetik hin. Montier selbst nannte in seiner Studie
-        // Werte ab 5 (Snippet, GMT Research); die App nimmt die niedrigere Schwelle der gelesenen Quelle.
+        // Quant Investing: values from 4 to 6 point to possible window dressing. Montier himself named in his study
+        // values from 5 (snippet, GMT Research); the app takes the lower threshold of the source read.
         const val AUFFAELLIG_AB = 4
 
-        // Hohes Wachstum der Bilanzsumme: mehr als 10 % im Jahr. Die Zahl nennt nur GMT Research (gelesen), nicht Montiers Original.
+        // High growth of total assets: more than 10 % per year. Only GMT Research (read) names the number, not Montier's original.
         const val VERMOEGENSWACHSTUM_HOCH = 0.10
 
-        // Mindestens so viele der sechs Signale muessen pruefbar sein (Firmen ohne Vorraete haben nur fuenf).
+        // At least this many of the six signals must be checkable (companies without inventories have only five).
         const val MIN_GEPRUEFT = 5
 
         enum class Signal { ERTRAG_CASHFLOW, FORDERUNGSTAGE, VORRATSTAGE, SONSTIGES_UMLAUF, ABSCHREIBUNG, VERMOEGENSWACHSTUM }
@@ -77,24 +77,24 @@ object Scores090 {
 
         private fun mehr(a: Double?, b: Double?): Boolean? = if (a != null && b != null) a > b else null
 
-        // Juengstes Jahr gegen das Vorjahr (aelteste zuerst); null mit weniger als zwei Jahren oder weniger als MIN_GEPRUEFT Signalen.
+        // Latest year against the previous year (oldest first); null with fewer than two years or fewer than MIN_GEPRUEFT signals.
         fun berechne(jahreRoh: List<Qualitaet.Jahr>): Ergebnis? {
             val jahre = Qualitaet.einheitBereinigt(jahreRoh)
             if (jahre.size < 2) return null
             val j = jahre[jahre.size - 1]
             val v = jahre[jahre.size - 2]
-            // 1. Luecke zwischen Gewinn und operativem Cashflow, je Bilanzsumme, waechst
+            // 1. Gap between earnings and operating cash flow, per total assets, grows
             fun luecke(x: Qualitaet.Jahr): Double? = if (x.nettogewinn != null && x.cashflow != null) teil(x.nettogewinn - x.cashflow, x.bilanzsumme) else null
-            // 2. Forderungstage (Forderungen durch Umsatz mal 365)
+            // 2. Days sales outstanding (receivables divided by revenue times 365)
             fun dso(x: Qualitaet.Jahr): Double? = teil(x.forderungen, x.umsatz)?.times(365.0)
-            // 3. Vorratstage (Vorraete durch Umsatzkosten mal 365; ohne Bruttogewinn gilt der Umsatz)
+            // 3. Inventory days (inventories divided by cost of goods sold times 365; without gross profit revenue applies)
             fun dsi(x: Qualitaet.Jahr): Double? {
                 val kosten = if (x.umsatz != null && x.bruttogewinn != null) x.umsatz - x.bruttogewinn else x.umsatz
                 return teil(x.vorraete, kosten)?.times(365.0)
             }
-            // 4. Sonstiges Umlaufvermoegen je Umsatz
+            // 4. Other current assets per revenue
             fun sonst(x: Qualitaet.Jahr): Double? = teil(x.sonstigesUmlauf, x.umsatz)
-            // 5. Abschreibungen je Sachanlagen vor Abschreibung: Rueckgang ist das Signal
+            // 5. Depreciation per property, plant and equipment before depreciation: a decline is the signal
             fun abschr(x: Qualitaet.Jahr): Double? = teil(x.abschreibungen?.takeIf { it >= 0.0 }, x.sachanlagenBrutto)
             val wachstum = teil(j.bilanzsumme, v.bilanzsumme)?.minus(1.0)
             val signale = linkedMapOf(
@@ -110,28 +110,28 @@ object Scores090 {
         }
     }
 
-    // ------------------------------------------------------------ Rohwerte je Aktie (Mohanram G, QMJ-light)
+    // ------------------------------------------------------------ Raw values per stock (Mohanram G, QMJ light)
 
-    // Verhaeltnisse aus den Jahresabschluessen, alle auf die Bilanzsumme des Jahresendes (Mohanram nimmt den Jahresanfang;
-    // mit den vier Jahren von Yahoo bliebe sonst zu wenig fuer die Streuung). Anteile als Verhaeltnis (0,1 = 10 %).
+    // Ratios from the annual financial statements, all on total assets at year end (Mohanram takes the start of the year;
+    // with Yahoo's four years too little would otherwise remain for the dispersion). Shares as a ratio (0,1 = 10 %).
     data class Roh(
         val roa: Double? = null,
         val cashflowRoa: Double? = null,
         val cashflowUeberGewinn: Boolean? = null,
-        // Streuung (Standardabweichung) der Gesamtkapitalrendite und des Umsatzwachstums ueber die vorhandenen Jahre
+        // Dispersion (standard deviation) of return on assets and revenue growth over the available years
         val roaStreuung: Double? = null,
         val umsatzStreuung: Double? = null,
         val forschung: Double? = null,
         val capex: Double? = null,
         val werbung: Double? = null,
         val grossProfit: Double? = null,
-        // Aenderung der Gross Profitability vom aeltesten zum juengsten Jahr, in Verhaeltnispunkten
+        // Change of gross profitability from the oldest to the latest year, in ratio points
         val grossProfitWandel: Double? = null,
         val schuldenQuote: Double? = null,
         val ausschuettung: Double? = null,
     )
 
-    // Mindestzahl der Jahre fuer die Streuung der Rendite (Mohanram: fuenf, Yahoo liefert vier) und des Wachstums (drei Aenderungen).
+    // Minimum number of years for the dispersion of return (Mohanram: five, Yahoo delivers four) and of growth (three changes).
     const val STREUUNG_MIN_JAHRE = 4
 
     private fun streuung(w: List<Double>): Double? {
@@ -165,16 +165,16 @@ object Scores090 {
         )
     }
 
-    // ------------------------------------------------------------ Felder fuer die Finder-Vorlagen
+    // ------------------------------------------------------------ Fields for the finder templates
 
-    // Nur Jahresabschluesse, die nicht aelter sind als FinderRaster.FRISCH_TAGE. mitFeldern: der Abruf hat Schulden und Kasse
-    // angefragt (wie FinderRaster.bilanzWerte). boersenwert in der Berichtswaehrung.
-    //  - EV_EBITDA: Unternehmenswert (Boersenwert plus Schulden minus Kasse) durch EBIT plus Abschreibungen, nur bei positivem EBITDA.
-    //  - SHAREHOLDER_YIELD: gezahlte Dividenden plus Rueckkaeufe des Jahres in Prozent des Boersenwerts (O'Shaughnessy: Dividenden-
-    //    und Rueckkaufrendite). Fehlt eine der beiden Angaben, zaehlt sie null, fehlen beide, fehlt der Wert.
-    //  - BAZIN_RENDITE: mittlere gezahlte Dividende der vorhandenen Jahre (Bazin nimmt fuenf, Yahoo liefert vier; mindestens drei)
-    //    in Prozent des heutigen Boersenwerts (Naeherung fuer die Dividende je Aktie durch den Kurs).
-    //  - UMSATZ_WACHSTUM: Umsatzwachstum je Jahr ueber die Spanne (Vergangenheitswachstum der Lakonishok-Vorlage).
+    // Only annual statements that are not older than FinderRaster.FRISCH_TAGE. mitFeldern: the fetch requested debt and
+    // cash (as FinderRaster.bilanzWerte). boersenwert in the reporting currency.
+    //  - EV_EBITDA: enterprise value (market cap plus debt minus cash) divided by EBIT plus depreciation and amortization, only with positive EBITDA.
+    //  - SHAREHOLDER_YIELD: dividends paid plus buybacks of the year in percent of market cap (O'Shaughnessy: dividend
+    //    and buyback yield). If one of the two items is missing, it counts as zero; if both are missing, the value is missing.
+    //  - BAZIN_RENDITE: average dividend paid of the available years (Bazin takes five, Yahoo delivers four; at least three)
+    //    in percent of today's market cap (approximation of dividend per share divided by price).
+    //  - UMSATZ_WACHSTUM: revenue growth per year over the span (past growth of the Lakonishok template).
     fun bilanzWerte(jahreRoh: List<Qualitaet.Jahr>, boersenwert: Double?, mitFeldern: Boolean, jetzt: Long = System.currentTimeMillis()): Map<FinderVorlagen.Feld, Double> {
         val jahre = Qualitaet.einheitBereinigt(jahreRoh, boersenwert)
         val j = jahre.lastOrNull() ?: return emptyMap()
@@ -207,32 +207,32 @@ object Scores090 {
         return aus
     }
 
-    // Bazin rechnet mit dem Schnitt von fuenf Jahren; Yahoo liefert vier, mindestens drei muessen eine Dividende nennen.
+    // Bazin calculates with the average of five years; Yahoo delivers four, at least three must report a dividend.
     const val BAZIN_MIN_JAHRE = 3
 
-    // ------------------------------------------------------------ Mohanram G-Score
+    // ------------------------------------------------------------ Mohanram G score
 
     object MohanramG {
-        // Anwendbar nur bei hohem Kurs-Buchwert-Verhaeltnis (niedriges Buch-/Marktwert-Verhaeltnis, Wachstumswerte): das oberste
-        // Quintil des Markts (Mohanram 2005 untersucht das unterste B/M-Drittel bis -Quintil; AAII nimmt die obersten 20 % nach KBV).
+        // Applicable only with a high price-to-book ratio (low book-to-market ratio, growth stocks): the top
+        // quintile of the market (Mohanram 2005 studies the lowest B/M third to quintile; AAII takes the top 20 % by P/B).
         const val KBV_ANTEIL = 0.20
 
-        // Ohne Vergleichsliste (weniger als KBV_LISTE_MIN Werte mit KBV) gilt diese feste Untergrenze als Naeherung.
+        // Without a comparison list (fewer than KBV_LISTE_MIN securities with P/B) this fixed lower limit applies as approximation.
         const val KBV_FEST = 4.0
         const val KBV_LISTE_MIN = 30
 
-        // Mindestens so viele der acht Signale muessen pruefbar sein (Werbung und Forschung fuehrt Yahoo oft nicht).
+        // At least this many of the eight signals must be checkable (Yahoo often does not carry advertising and research).
         const val MIN_GEPRUEFT = 6
 
-        // Vergleichsgruppe: die Branche, wenn sie mindestens so viele Werte mit der Kennzahl hat, sonst der Sektor, sonst die Liste.
+        // Comparison group: the industry if it has at least this many securities with the metric, otherwise the sector, otherwise the list.
         const val MIN_GRUPPE = 10
 
         data class Ergebnis(val punkte: Int, val geprueft: Int) {
-            // Auf acht Signale hochgerechnet, damit Werte mit unterschiedlich vielen pruefbaren Signalen vergleichbar sind
+            // Scaled up to eight signals so that securities with different numbers of checkable signals are comparable
             val hochgerechnet: Double get() = punkte * 8.0 / geprueft
         }
 
-        // Untergrenze des KBV fuer die Anwendbarkeit in dieser Liste
+        // Lower limit of P/B for applicability in this list
         fun kbvGrenze(kbvListe: List<Double>): Double {
             val s = kbvListe.filter { it.isFinite() && it > 0.0 }.sorted()
             if (s.size < KBV_LISTE_MIN) return KBV_FEST
@@ -240,7 +240,7 @@ object Scores090 {
             return s[s.size - n]
         }
 
-        // Punkte einer Aktie gegen die Mediane ihrer Gruppe. median(feld) liefert den Median der Gruppe oder null.
+        // Points of a stock against the medians of its group. median(feld) returns the median of the group or null.
         fun bewerten(r: Roh, median: (Feld) -> Double?): Ergebnis? {
             fun ueber(x: Double?, f: Feld): Boolean? { val m = median(f); return if (x != null && m != null) x > m else null }
             fun unter(x: Double?, f: Feld): Boolean? { val m = median(f); return if (x != null && m != null) x < m else null }
@@ -267,13 +267,13 @@ object Scores090 {
         }
     }
 
-    // ------------------------------------------------------------ QMJ-light
+    // ------------------------------------------------------------ QMJ light
 
     object Qmj {
-        // Mindestzahl der sieben Bausteine mit Perzentil
+        // Minimum number of the seven building blocks with a percentile
         const val MIN_BAUSTEINE = 4
 
-        // Bausteine: hoeher besser, ausser Schuldenquote und Streuung der Rendite
+        // Building blocks: higher is better, except debt ratio and dispersion of return
         enum class Baustein(val hoeherBesser: Boolean) {
             GROSS_PROFIT(true), ROA(true), CASHFLOW_ROA(true), WANDEL(true), SCHULDEN(false), STREUUNG(false), AUSSCHUETTUNG(true)
         }
@@ -288,20 +288,20 @@ object Scores090 {
             Baustein.AUSSCHUETTUNG -> r.ausschuettung
         }
 
-        // Mittel der Perzentile (0 bis 100, hoeher ist besser); perzentil(baustein, wert) liefert das Perzentil in der Gruppe der Aktie.
+        // Mean of the percentiles (0 to 100, higher is better); perzentil(baustein, wert) returns the percentile in the stock's group.
         fun mittel(r: Roh, perzentil: (Baustein, Double) -> Double?): Double? {
             val ps = Baustein.entries.mapNotNull { b -> wert(r, b)?.let { perzentil(b, it) } }
             return if (ps.size >= MIN_BAUSTEINE) ps.average() else null
         }
     }
 
-    // ------------------------------------------------------------ Listen: G-Score und QMJ-light fuer einen ganzen Markt
+    // ------------------------------------------------------------ Lists: G score and QMJ light for a whole market
 
     private fun median(sortiert: DoubleArray): Double? = if (sortiert.isEmpty()) null
     else if (sortiert.size % 2 == 1) sortiert[sortiert.size / 2] else (sortiert[sortiert.size / 2 - 1] + sortiert[sortiert.size / 2]) / 2.0
 
-    // Setzt Mohanram G-Score und QMJ-light in den Scores jeder Aktie der Liste, gemessen an Branche, Sektor und Markt der Liste.
-    // Aktien ohne Rohwerte bleiben unveraendert.
+    // Sets Mohanram G score and QMJ light in the scores of every stock of the list, measured against industry, sector and market of the list.
+    // Stocks without raw values remain unchanged.
     fun listenScores(liste: List<Aktienfinder.Daten>): List<Aktienfinder.Daten> {
         if (liste.none { it.scores.roh090 != null }) return liste
         val mitRoh = liste.filter { it.scores.roh090 != null }
@@ -310,12 +310,12 @@ object Scores090 {
             1 -> Faktornoten.sektorVon(d.branche, d.sektor)
             else -> ""
         }
-        // Sortierte Werte je (Kennzahl, Ebene, Gruppe)
+        // Sorted values per (metric, level, group)
         val cache = HashMap<Triple<String, Int, String>, DoubleArray>()
         fun sortiert(name: String, wert: (Roh) -> Double?, ebene: Int, gruppe: String): DoubleArray = cache.getOrPut(Triple(name, ebene, gruppe)) {
             mitRoh.filter { ebene == 2 || gruppeVon(it, ebene) == gruppe }.mapNotNull { wert(it.scores.roh090!!)?.takeIf { v -> v.isFinite() } }.toDoubleArray().also { it.sort() }
         }
-        // Erste Ebene mit genug Werten
+        // First level with enough values
         fun gruppe(d: Aktienfinder.Daten, name: String, wert: (Roh) -> Double?): DoubleArray {
             for (e in 0..1) {
                 val g = gruppeVon(d, e)

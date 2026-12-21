@@ -10,8 +10,8 @@ import app.tryfolio.ui.WikiArtikelInhalt
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: Blatt des Wikipedia-Artikels (eigenes Blatt statt Aufklappen in der Wertpapierseite): Artikel mit Zwischenueberschriften,
- * Quellenanhang und "Im Browser lesen", beim Laden, nach Ladefehler. Inhalt ohne Fenster, erfundener Artikel, ohne Netz.
+ * Tryfolio 0.86: sheet of the Wikipedia article (a sheet of its own instead of expanding in the security page): article with subheadings,
+ * source appendix and "Im Browser lesen" (read in browser), while loading, after a load error. Content without a window, made-up article, without network.
  */
 class WikiBlatt0112BildTest : BildTestBasis() {
 

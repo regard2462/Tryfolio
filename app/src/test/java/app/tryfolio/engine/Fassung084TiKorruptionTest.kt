@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Korruptionswahrnehmung (Transparency International, CC BY-ND 4.0) in den Ranglisten: Punkte und Rang genau wie veroeffentlicht.
+// corruption perception (Transparency International, CC BY-ND 4.0) in the rankings: score and rank exactly as published.
 class Fassung084TiKorruptionTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -28,7 +28,7 @@ class Fassung084TiKorruptionTest {
     private val hauptRang = """{"stand":"2026-11-12","i":{"hdi":{"AAA":[2023,0.9]}},"hdiAb":2021,"hdi":{}}"""
 
     @Test fun rangKommtAusDerDateiUndWirdNichtGezaehlt() {
-        // Absichtlich ein Rang, den eine eigene Zaehlung nie ergeben haette: er muss unveraendert erscheinen
+        // deliberately a rank that own counting would never have produced: it must appear unchanged
         val ti = """{"stand":"2026-02-10","i":{"korr":{"AAA":[2025,89,1],"BBB":[2025,40,7],"CCC":[2025,40,7],"DDD":[2025,8,181]}}}"""
         val d = Ranglisten.lesen(hauptRang, null, ti)!!
         val k = Ranglisten.Index.KORRUPTION
@@ -102,7 +102,7 @@ class Fassung084TiKorruptionTest {
         assertEquals(6, alle.size)
         assertEquals(89.0, alle.getValue("DNK").wert, 0.0)
         assertEquals(1, Ranglisten.platz(d, Ranglisten.Index.KORRUPTION, "DNK")!!.rang)
-        // gleiche Punkte, gleicher von der Quelle genannter Rang (kein eigenes Zaehlen)
+        // same score, same rank as stated by the source (no own counting)
         assertEquals(4, Ranglisten.platz(d, Ranglisten.Index.KORRUPTION, "NOR")!!.rang)
         assertEquals(4, Ranglisten.platz(d, Ranglisten.Index.KORRUPTION, "NZL")!!.rang)
         assertEquals(181, Ranglisten.platz(d, Ranglisten.Index.KORRUPTION, "SSD")!!.rang)
@@ -113,9 +113,9 @@ class Fassung084TiKorruptionTest {
     @Test fun laufzeitDateiVerwirftFalscheDateien() {
         val zuWenig = xlsx(kopf, listOf("Denmark", "DNK", "WE/EU", "89", "1"))
         assertNull(app.tryfolio.market.TiKorruptionAbruf.ausXlsx(zuWenig, 2025, "2026-12-01"))
-        // anderes Jahr: Blatt CPI2026 fehlt
+        // different year: sheet CPI2026 is missing
         assertNull(app.tryfolio.market.TiKorruptionAbruf.ausXlsx(zuWenig, 2026, "2026-12-01", minLaender = 1))
-        // Punkte ausserhalb 0 bis 100 oder gebrochen und Rang 0 zaehlen nicht
+        // scores outside 0 to 100 or fractional and rank 0 do not count
         val schlecht = xlsx(kopf, listOf("A", "AAA", "X", "101", "1"), listOf("B", "BBB", "X", "50.5", "2"), listOf("C", "CCC", "X", "50", "0"))
         assertNull(app.tryfolio.market.TiKorruptionAbruf.ausXlsx(schlecht, 2025, "2026-12-01", minLaender = 1))
         assertNull(app.tryfolio.market.TiKorruptionAbruf.ausXlsx(byteArrayOf(1, 2, 3), 2025, "2026-12-01", minLaender = 1))

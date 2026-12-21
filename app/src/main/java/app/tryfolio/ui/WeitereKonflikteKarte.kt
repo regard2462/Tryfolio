@@ -34,8 +34,8 @@ import kotlinx.coroutines.launch
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.Konflikte084Texte
 
-// Eigene farbige Karte fuer laufende Konflikte aus der Wikipedia-Live-Liste, die noch nicht in den
-// gebuendelten UCDP-Daten stehen. Zeigt nur Fakten und Titel (Name, Region, Beginn, Intensitaet, Link), keinen Fliesstext.
+// Own colored card for ongoing conflicts from the Wikipedia live list that are not yet in the
+// bundled UCDP data. Shows only facts and titles (name, region, start, intensity, link), no running text.
 @Composable
 internal fun WeitereKonflikteKarte(
     eintraege: List<KonfliktWiki.Eintrag>,
@@ -96,7 +96,7 @@ internal fun WeitereKonflikteKarte(
                 Modifier
                     .fillMaxWidth()
                     .clickable(role = Role.Button) {
-                        // Zeile der deutschen Liste ohne deutschen Artikel: der englische Artikel (KonfliktWikiLader.kt)
+                        // Row of the German list without a German article: the English article (KonfliktWikiLader.kt)
                         linkScope.launch {
                             val ziel = if (state != null && KonfliktWiki.ohneArtikelLink(e)) state.konfliktEintragLink(e, listeUrl) else e.url.ifBlank { listeUrl }
                             runCatching { uri.openUri(ziel) }
@@ -123,7 +123,7 @@ internal fun WeitereKonflikteKarte(
                 Spacer(Modifier.width(8.dp))
                 ChevronRight(color = grau.copy(alpha = 0.7f))
             }
-            // Aktuelle Nachrichten (0.88) zu diesem Konflikt in einem Blatt
+            // Current news (0.88) on this conflict in a sheet
             if (state != null) {
                 var nachrichten by rememberSaveable(e.name) { mutableStateOf(false) }
                 Text(

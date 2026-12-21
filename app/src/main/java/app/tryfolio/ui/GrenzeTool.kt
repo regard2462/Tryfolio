@@ -41,17 +41,17 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.hypot
 
-// Werkzeug „Effizienzgrenze“ (0.78): Schwankung gegen Rendite fuer die Werte des Depots in anderer Gewichtung, mit
-// dem heutigen Depot, der geringsten Schwankung, der hoechsten Sharpe-Quote und der Gleichgewichtung als Punkten.
-// Rechnung in engine/Effizienzgrenze.kt. Ein Rueckblick, keine Empfehlung; es gibt nichts zu uebernehmen.
+// „Effizienzgrenze“ (Efficient frontier) tool (0.78): volatility versus return for the portfolio's securities in other weightings, with
+// today's portfolio, the lowest volatility, the highest Sharpe ratio and equal weighting as points.
+// Computation in engine/Effizienzgrenze.kt. A look back, not a recommendation; there is nothing to adopt.
 
 private const val GRENZE_JAHR_MS = 365L * 86_400_000L
-// Die Kursreihe muss den Zeitraum bis auf diesen Anteil abdecken
+// The price series must cover the period up to this share
 private const val GRENZE_LUECKE = 0.1
-// Gewichte darunter stehen nicht in der Liste
+// Weights below this are not in the list
 private const val GRENZE_MIN_GEWICHT = 0.0005
 
-// Eingerechnete Werte (Symbol, Name) in der Reihenfolge der Gewichte, das Ergebnis und die Zahl aller Positionen
+// Included securities (symbol, name) in the order of the weights, the result and the number of all positions
 private class GrenzeStand(val werte: List<Pair<String, String>>, val ergebnis: Effizienzgrenze.Ergebnis?, val alle: Int, val fehlen: List<String> = emptyList())
 
 private suspend fun grenzeLaden(state: AppState, gruppen: List<Triple<String, String, Double>>, jahre: Int): GrenzeStand {
@@ -62,8 +62,8 @@ private suspend fun grenzeLaden(state: AppState, gruppen: List<Triple<String, St
         auswahl.map { g ->
             async {
                 val reihe = state.dailyGesamt(g.first)
-                // Devisenpaare: Die Tagesreihe in Euro haengt an einem Kurs mit Waehrung und am Wechselkurs; ohne beides bleibt sie
-                // leer. Fuer die Renditen genuegt die Reihe in Handelswaehrung (der Umrechnungsfaktor kuerzt sich heraus)
+                // Currency pairs: the daily series in euros depends on a price with currency and on the exchange rate; without both it stays
+                // empty. For the returns the series in trading currency suffices (the conversion factor cancels out)
                 val deckt = reihe.firstOrNull()?.let { it.t <= since + (dauer * GRENZE_LUECKE).toLong() } == true
                 if (!deckt && app.tryfolio.market.Symbols.typeOf(g.first) == app.tryfolio.data.AssetType.CURRENCY) {
                     state.kurseNativ(g.first).takeIf { it.isNotEmpty() } ?: reihe
@@ -71,7 +71,7 @@ private suspend fun grenzeLaden(state: AppState, gruppen: List<Triple<String, St
             }
         }.awaitAll()
     }
-    // Nur Werte, deren Kurse fast den ganzen Zeitraum abdecken; sonst schrumpft er fuer alle auf den juengsten Wert
+    // Only securities whose prices cover almost the whole period; otherwise it shrinks for all to the youngest security
     val mit = auswahl.indices.filter { i -> reihen[i].firstOrNull()?.let { it.t <= since + (dauer * GRENZE_LUECKE).toLong() } == true }
     val e = if (mit.size < Effizienzgrenze.MIN_WERTE) null else withContext(Dispatchers.Default) {
         Effizienzgrenze.berechnen(mit.map { auswahl[it].third }, mit.map { reihen[it] }, since)
@@ -83,21 +83,21 @@ private suspend fun grenzeLaden(state: AppState, gruppen: List<Triple<String, St
 @Composable
 internal fun GrenzeTool(state: AppState) {
     val valuation = depotBewertung(state)
-    // Je Symbol eine Zeile, die groessten zuerst; Derivate bleiben aussen vor
+    // One line per symbol, the largest first; derivatives stay out
     val gruppen = valuation.positions.filter { !it.position.isDerivative && it.value > 0 }.groupBy { it.position.symbol }
         .map { (s, l) -> Triple(s, l.first().position.name, l.sumOf { it.value }) }.sortedByDescending { it.third }
     if (gruppen.size < Effizienzgrenze.MIN_WERTE) { ToolNote(hgText("g.zuWenig")); return }
     var jahre by rememberSaveable { mutableIntStateOf(3) }
     ToolZeit(S.widgetZeitraum, listOf(1, 3, 5).map { S.toolYearsKurz(it) to it }, jahre) { jahre = it }
     var stand by remember { mutableStateOf<GrenzeStand?>(null) }
-    // Die Reihenfolge nach Wert darf wechseln, ohne dass neu gerechnet wird
+    // The order by value may change without recomputing
     val schluessel = gruppen.map { it.first }.sorted().joinToString("|")
     LaunchedEffect(schluessel, jahre) {
         stand = null
         stand = grenzeLaden(state, gruppen, jahre)
     }
     val st = stand ?: run { ToolNote(S.toolLoading); return }
-    // Der wirkliche Grund: wie viele Positionen Kurse ueber den ganzen Zeitraum haben
+    // The real reason: how many positions have prices over the whole period
     val e = st.ergebnis ?: run {
         ToolNote(
             if (st.werte.size < Effizienzgrenze.MIN_WERTE) Runde2Texte.t("g.kurz", st.werte.size.toString(), st.alle.toString(), S.toolYearsKurz(jahre), Effizienzgrenze.MIN_WERTE.toString())
@@ -109,7 +109,7 @@ internal fun GrenzeTool(state: AppState) {
     fun prozent(v: Double) = Fmt.pct(v * 100, 1)
     fun rendite(v: Double) = Fmt.signedPct(v * 100, 1)
 
-    // Kernaussage
+    // Key message
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp)) {
         Text(hgText("g.kern", prozent(e.depot.schwankung), rendite(e.depot.rendite)), style = MaterialTheme.typography.titleMedium)
         val g = e.gleicheRendite
@@ -127,15 +127,15 @@ internal fun GrenzeTool(state: AppState) {
         e.sharpe?.let { GrenzePunkt("g.sharpe", it, Kategorie.ocker) },
         GrenzePunkt("g.gleich", e.gleich, Kategorie.farbe(2)),
     )
-    // [0.81] Graue Punkte tragen Kuerzel oder Namen, keine Kennungen wie BTC-EUR
+    // [0.81] Grey points carry tickers or names, no ids like BTC-EUR
     GrenzeDiagramm(e, punkte, st.werte.map { (s, n) ->
         val typ = app.tryfolio.market.Symbols.typeOf(s)
         app.tryfolio.engine.Rest081Logik.grafikKuerzel(s, n, typ == app.tryfolio.data.AssetType.CRYPTO, typ == app.tryfolio.data.AssetType.CURRENCY)
     })
-    // Kurzer Hinweis (historisch, keine Empfehlung) in einer Zeile; Ueberanpassung und Methode hinter dem Info-Symbol
+    // Short note (historical, not a recommendation) in one line; overfitting and method behind the info icon
     InfoZeile(hgText("g.hinweis"), hgText("g.titel"), hgText("g.warnung") + "\n\n" + hgText("g.erklaerung"), Modifier.padding(top = 4.dp))
 
-    // Gewichte je Punkt, eingeklappt
+    // Weights per point, collapsed
     punkte.forEach { p ->
         var offen by rememberSaveable(p.schluessel) { mutableStateOf(false) }
         AufklappZeile(hgText(p.schluessel), hgText("g.punkt.unter", prozent(p.punkt.schwankung), rendite(p.punkt.rendite)), offen) { offen = !offen }
@@ -156,17 +156,17 @@ internal fun GrenzeTool(state: AppState) {
 
 private class GrenzePunkt(val schluessel: String, val punkt: Effizienzgrenze.Punkt, val farbe: Color)
 
-// Lage aller Elemente im Diagramm (Pixel): wo die Beschriftungen stehen und welche Linien sie zum Punkt ziehen
+// Position of all elements in the chart (pixels): where the labels are and which lines they draw to the point
 private class GrenzeLage(
     val x: (Double) -> Float, val y: (Double) -> Float, val kopf: Float, val boden: Float,
     val marken: List<RisikoDiagramme.Marke>, val plaetze: Map<Int, Pair<Float, Float>>, val verbindungen: List<Triple<Int, Offset, Offset>>,
     val grauOhneName: Boolean,
 )
 
-// Schwankung (waagerecht) gegen Rendite pro Jahr (senkrecht), beide Achsen auf dem Bereich der Punkte: die Grenze als
-// Linie, die einzelnen Werte als kleine graue Punkte mit Kuerzel (wo Platz ist, sonst eine Zeile unter dem Bild), die
-// vier Punkte farbig mit Bezeichnung am Punkt. Die vier Bezeichnungen weichen bei Bedarf weiter aus und bekommen dann
-// eine feine Linie zum Punkt.
+// Volatility (horizontal) versus return per year (vertical), both axes on the range of the points: the frontier as a
+// line, the individual securities as small grey points with ticker (where there is room, otherwise a line below the image), the
+// four points colored with a label at the point. The four labels move further out if needed and then get
+// a fine line to the point.
 @Composable
 private fun GrenzeDiagramm(e: Effizienzgrenze.Ergebnis, punkte: List<GrenzePunkt>, kuerzel: List<String>) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -207,7 +207,7 @@ private fun GrenzeDiagramm(e: Effizienzgrenze.Ergebnis, punkte: List<GrenzePunkt
                 } + e.einzeln.mapIndexed { i, p ->
                     RisikoDiagramme.Marke(x(p.schwankung), y(p.rendite), klein, kuerzelTexte[i].size.width.toFloat() to kuerzelTexte[i].size.height.toFloat())
                 }
-                // Die Linie der Grenze bleibt frei: gesperrte Felder in kurzem Abstand entlang der Linie
+                // The frontier line stays clear: blocked boxes at short intervals along the line
                 val frei = 2.dp.toPx()
                 val gesperrt = ArrayList<RisikoDiagramme.Rechteck>()
                 for (i in 1 until e.grenze.size) {
@@ -221,7 +221,7 @@ private fun GrenzeDiagramm(e: Effizienzgrenze.Ergebnis, punkte: List<GrenzePunkt
                 }
                 val flaeche = RisikoDiagramme.Rechteck(links, kopf, breite, boden)
                 val abstand = 3.dp.toPx()
-                // Erst die vier Punkte (mit Ausweichen), dann die grauen Kuerzel in den Luecken
+                // First the four points (with moving aside), then the grey tickers in the gaps
                 val farbige = RisikoDiagramme.beschriftungen(
                     marken, (0 until n).toList(), flaeche, gesperrt, abstand = abstand, fern = listOf(12.dp.toPx(), 26.dp.toPx(), 44.dp.toPx()),
                 )
@@ -267,17 +267,17 @@ private fun GrenzeDiagramm(e: Effizienzgrenze.Ergebnis, punkte: List<GrenzePunkt
                 drawText(xTitel, topLeft = Offset(size.width - xTitel.size.width, size.height - xTitel.size.height))
                 drawText(yTitel, topLeft = Offset(links, 0f))
 
-                // Einzelne Werte
+                // Individual securities
                 e.einzeln.forEach { drawCircle(grau.copy(alpha = 0.5f), 3.dp.toPx(), Offset(x(it.schwankung), y(it.rendite))) }
-                // Grenze
+                // Frontier
                 if (e.grenze.size >= 2) {
                     val pfad = Path().apply { e.grenze.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.schwankung), y(p.rendite)) else lineTo(x(p.schwankung), y(p.rendite)) } }
                     drawPath(pfad, grau, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
-                // Linien von weit gerueckten Bezeichnungen zu ihrem Punkt, in der Farbe des Punkts
+                // Lines from labels moved far away to their point, in the color of the point
                 lage.verbindungen.forEach { (i, von, bis) -> drawLine(punkte[i].farbe.copy(alpha = 0.7f), von, bis, strokeWidth = 1.dp.toPx()) }
                 val radius = 5.5.dp.toPx()
-                // Das Depot zuletzt, damit es obenauf liegt
+                // The portfolio last, so that it lies on top
                 for (i in punkte.indices.reversed()) {
                     val c = Offset(lage.marken[i].x, lage.marken[i].y)
                     drawCircle(hintergrund, radius + 1.5.dp.toPx(), c)

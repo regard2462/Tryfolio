@@ -18,9 +18,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-// Bildschirmfotos fuer die Kurzanleitung: startet die App im Emulator mit Beispieldepot und fotografiert die Seiten.
-// Laeuft im GitHub-Ablauf „Anleitungsbilder“ mit Argument sprache=de oder en. Ablage: files/anleitung/<sprache>.
-// Ein gescheiterter Schritt wird uebersprungen.
+// Screenshots for the quick guide: starts the app in the emulator with a sample portfolio and photographs the pages.
+// Runs in the GitHub workflow „Anleitungsbilder“ with argument sprache=de or en. Storage: files/anleitung/<sprache>.
+// A failed step is skipped.
 @RunWith(AndroidJUnit4::class)
 class AnleitungsBilder {
 
@@ -28,19 +28,19 @@ class AnleitungsBilder {
     private val geraet = UiDevice.getInstance(inst)
     private val app = inst.targetContext.applicationContext as TryfolioApp
     private val sprache = InstrumentationRegistry.getArguments().getString("sprache") ?: "de"
-    // Nur diese Schritte (durch Komma getrennt), etwa nur=aktie zum Nachholen einzelner Fotos; ohne Argument alle.
+    // Only these steps (separated by commas), e.g. nur=aktie to retake individual photos; without argument all.
     private val nur = InstrumentationRegistry.getArguments().getString("nur")?.split(',')?.map { it.trim() }?.toSet()
     private val ordner = File(app.getExternalFilesDir(null), "anleitung/$sprache").apply { mkdirs() }
 
     private fun warte(ms: Long) = Thread.sleep(ms)
 
-    // Ablaufnotiz, landet neben den Fotos.
+    // Run note, ends up next to the photos.
     private fun notiz(text: String) {
         println(text)
         runCatching { File(ordner, "ablauf.txt").appendText(text + "\n") }
     }
 
-    // Systemdialoge des Emulators verdecken die App und fangen Taps ab.
+    // System dialogs of the emulator cover the app and catch taps.
     private fun stoererWeg() {
         repeat(3) {
             val knopf = listOf("Wait", "Warten", "Close app", "App schließen").firstNotNullOfOrNull { geraet.findObject(By.text(it)) }
@@ -82,14 +82,14 @@ class AnleitungsBilder {
         warte(800)
     }
 
-    // Kacheln der Startseite liegen unter der Liste: hochrollen, bis die Kachel ueber der Leiste „Handeln“ steht.
+    // Tiles of the start page are below the list: scroll up until the tile is above the bar „Handeln“.
     private fun kachel(text: String): Boolean {
         var n = 0
         while (n < 6 && geraet.findObject(By.text(text)).let { it == null || it.visibleBounds.bottom > geraet.displayHeight * 4 / 5 }) { nachOben(); n++ }
         return tippe(text)
     }
 
-    // Wartet hoechstens ms Millisekunden.
+    // Waits at most ms milliseconds.
     private fun bisWeg(text: String, ms: Long = 60_000) {
         geraet.wait(Until.gone(By.text(text)), ms)
     }
@@ -103,7 +103,7 @@ class AnleitungsBilder {
 
     @Test
     fun fotos() {
-        // Instrumentierung und App teilen den Prozess: ohne fremde Logos, Personenfotos und Marktbilder aufnehmen
+        // Instrumentation and app share the process: record without third-party logos, photos of persons and market images
         Vorfuehrung.aktiv = true
         try { aufnehmen() } finally { Vorfuehrung.aktiv = false }
     }
@@ -114,7 +114,7 @@ class AnleitungsBilder {
         val state = app.container.state
         runBlocking {
             app.container.settings.update {
-                // Die Seite „Zugaenge“ sperrt Bildschirmfotos, solange sie nicht ausdruecklich erlaubt sind
+                // The page „Zugaenge“ blocks screenshots as long as they are not explicitly allowed
                 it.copy(onboarded = true, guidePending = false, ownerName = "Alex", language = lang, languageAuto = false,
                     screenshots = Bildschirmfotos.ERLAUBT)
             }
@@ -133,11 +133,11 @@ class AnleitungsBilder {
         warte(8000)
 
         schritt("start") {
-            // Ein Jahr zeigt mehr vom Verlauf als der erste Handelstag am Morgen.
+            // One year shows more of the history than the first trading day in the morning.
             tippe(S.rangeLabel(Range.Y1)); warte(4000)
             foto("start_raster")
         }
-        // Sparplaene sind ein Reiter der Seite Orders (5.93)
+        // Savings plans are a tab of the Orders page (5.93)
         schritt("sparplaene") {
             if (kachel(S.orders)) {
                 warte(2000)
@@ -145,7 +145,7 @@ class AnleitungsBilder {
                 zurueck()
             }
         }
-        // Ueberweisen liegt auf Cash
+        // Transfer is on Cash
         schritt("ueberweisung") {
             if (tippe(S.cash) && tippe(S.transfer)) { foto("ueberweisung"); zurueck() }
             tippe(S.portfolio)
@@ -158,7 +158,7 @@ class AnleitungsBilder {
                 feld?.click(); warte(500)
                 feld?.text = "Apple"
                 warte(6000)
-                // Tastatur schliessen, damit die Treffer zu sehen sind.
+                // Close the keyboard so that the hits are visible.
                 geraet.pressBack(); warte(1500)
                 foto("suche")
                 zurueck()
@@ -179,7 +179,7 @@ class AnleitungsBilder {
                 foto("indikatoren")
             }
             nachOben(2); foto("aktie_kennzahlen")
-            // Finanzen (0.68): Zeile „Finanzen“ der Bewertung oeffnet das Blatt mit Umsatz, Gewinn und Tabellen
+            // Financials (0.68): row „Finanzen“ of the valuation opens the sheet with revenue, earnings and tables
             var f = 0
             while (f < 8 && !geraet.hasObject(By.text(S.bkWachstum))) { nachOben(); f++ }
             if (tippe(S.bkWachstum)) {
@@ -191,24 +191,24 @@ class AnleitungsBilder {
             var n = 0
             while (n < 12 && !geraet.hasObject(By.text(S.toolsTitle))) { nachOben(); n++ }
             nachOben(); foto("aktie_werkzeuge")
-            // Politik und Behoerden liegt im eingeklappten Abschnitt Hintergrund unter den Werkzeugen (5.91)
+            // Politics and authorities is in the collapsed section Hintergrund below the tools (5.91)
             var m = 0
             while (m < 6 && !geraet.hasObject(By.text(S.bwHintergrund))) { nachOben(); m++ }
             if (tippe(S.bwHintergrund)) warte(8000)
             m = 0
-            // Vor den Behoerden liegen weitere Karten (Halter, Zahlen); langsam rollen, damit nichts uebersprungen wird
+            // Before the authorities there are further cards (holders, figures); scroll slowly so that nothing is skipped
             while (m < 40 && !geraet.hasObject(By.text(S.bhLobbying))) {
                 geraet.swipe(geraet.displayWidth / 2, geraet.displayHeight * 2 / 3, geraet.displayWidth / 2, geraet.displayHeight / 3, 120)
                 warte(1200); m++
             }
-            // Laedt die Karte erst, wenn das Ende schon erreicht ist, liegt das Lobbying weiter oben: langsam zurueck
+            // If the card only loads when the end is already reached, the lobbying is further up: slowly back
             m = 0
             while (m < 30 && !geraet.hasObject(By.text(S.bhLobbying))) {
                 warte(1500)
                 geraet.swipe(geraet.displayWidth / 2, geraet.displayHeight / 3, geraet.displayWidth / 2, geraet.displayHeight * 2 / 3, 120)
                 m++
             }
-            // Den Abschnitt nach oben holen, sonst steht er am unteren Rand
+            // Bring the section to the top, otherwise it is at the bottom edge
             geraet.findObject(By.text(S.bhTitel))?.let { t ->
                 val y = t.visibleBounds.centerY()
                 if (y > geraet.displayHeight / 5) geraet.swipe(geraet.displayWidth / 2, y, geraet.displayWidth / 2, geraet.displayHeight / 8, 150)
@@ -217,14 +217,14 @@ class AnleitungsBilder {
             if (tippe(S.bhLobbying)) foto("behoerden")
             zurueck()
         }
-        // Trends und Heatmap stehen auf der Seite „Maerkte“
+        // Trends and heatmap are on the page „Maerkte“
         schritt("trends") {
             if (kachel(S.maerkteTitel)) {
                 warte(2000)
-                // Die Heatmap ist der erste Reiter: vor den Trends aufnehmen, sonst rueckt die Reiterleiste weiter
+                // The heatmap is the first tab: record before the trends, otherwise the tab bar moves on
                 if (tippe(S.heatmap)) { warte(20_000); foto("heatmap") }
                 if (tippe(S.trendsTitel)) { warte(10_000); foto("trends") }
-                // Der Ausblick ist der letzte Reiter; die Reiterleiste rueckt beim Tippen mit
+                // The outlook is the last tab; the tab bar moves along when tapping
                 if (tippe(S.maerkteBewegungen)) { warte(8000); foto("bewegungen") }
                 if (tippe(S.widgetStimmung)) { warte(12_000); foto("stimmung") }
                 if (tippe(S.maerkteAusblick)) { warte(12_000); foto("ausblick") }
@@ -232,7 +232,7 @@ class AnleitungsBilder {
             }
         }
         schritt("analytics") { if (kachel(S.analytics)) { warte(6000); foto("analytics"); zurueck() } }
-        // Der Aktienfinder hat seit 5.93 eine eigene Kachel; das Einordnen laedt die Daten des ganzen Markts
+        // Since 5.93 the stock finder has its own tile; ranking loads the data of the whole market
         schritt("aktienfinder") {
             if (kachel(S.afTitel)) {
                 warte(3000)
@@ -243,11 +243,11 @@ class AnleitungsBilder {
         schritt("wissen") { if (kachel(S.knowledge)) { warte(6000); foto("wissen"); zurueck() } }
         schritt("copytrading") {
             if (kachel(S.copyTitle)) {
-                // Seit 5.94 fragt die App vor den US-Meldungen einmal nach der Bestaetigung zu 5 U.S.C. 13107
+                // Since 5.94 the app asks once before the US filings for the confirmation regarding 5 U.S.C. 13107
                 if (tippe(S.b13107Ok, 8000)) warte(2000)
                 warte(12_000); foto("copytrading")
-                // Die Rangliste laedt die Kurse aller gekauften Aktien; das dauert
-                // Die Zeile zur Rangliste steht ganz unten unter der Liste der Abgeordneten: direkt hinspringen
+                // The ranking loads the prices of all bought stocks; that takes a while
+                // The row for the ranking is at the very bottom below the list of representatives: jump there directly
                 state.springeZu(WidgetZiel.RANGLISTE)
                 if (da(S.rgTitel, 20_000)) { warte(10_000); bisWeg(S.kaLaedt, 240_000); warte(3000); foto("rangliste"); zurueck() } else notiz("nicht gefunden: ${S.rgTitel}")
                 zurueck()
@@ -260,10 +260,10 @@ class AnleitungsBilder {
                 zurueck()
             }
         }
-        // Kein Foto der Nachrichtenseite: sie zeigt echte Schlagzeilen fremder Verlage
+        // No photo of the news page: it shows real headlines of third-party publishers
         schritt("rueckblick") {
             state.springeZu("rueckblick"); warte(5000)
-            // Ohne gespeicherten Rueckblick zuerst den heutigen Tag zusammenfassen (0.68), sonst zeigt das Foto nur den Leerhinweis
+            // Without a saved review, first summarize today (0.68), otherwise the photo only shows the empty note
             if (tippe(S.rbJetzt, 8000)) { warte(5000); bisWeg(S.rbJetztLaeuft, 180_000); warte(4000) }
             foto("rueckblick"); zurueck()
         }
@@ -273,7 +273,7 @@ class AnleitungsBilder {
                 warte(2000); foto("profil")
             }
         }
-        // Langsam rollen, schnelles Wischen schiesst ueber die Zeile hinaus.
+        // Scroll slowly, fast swiping shoots past the row.
         for ((titel, name) in listOf(S.sperreTitel to "sicherheit", S.zgTitle to "zugaenge")) schritt(name) {
             starten(); warte(3000)
             if (profilOffen()) {

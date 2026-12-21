@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der vollstaendigen Durchsicht 0.79 (Teil C: Halter und Globus). Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts of the complete review 0.79 (part C: holders and globe). One key per text, placeholders {0}, {1}.
 internal object Durchsicht079CTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -11,11 +11,11 @@ internal object Durchsicht079CTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Anteilsbalken der Halter: Insider und der uebrige Streubesitz (Institutionen kommen aus kernHalter)
+        // Share bar of the holders: insiders and the remaining free float (institutions come from kernHalter)
         "hl.insider" to "Insider {0}",
         "hl.rest" to "Übrige {0}",
     )
@@ -26,5 +26,5 @@ internal object Durchsicht079CTexte {
     )
 }
 
-// Kurzzugriff in der aktuellen Sprache
+// Quick access in the current language
 internal fun dc(key: String, vararg w: String): String = Durchsicht079CTexte.text(I18n.lang == Lang.DE, key, w.toList())

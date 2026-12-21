@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.91: Zinskurven der USA und des Euroraums, VIX-Kurve.
+// Version 5.91: yield curves of the USA and the euro area, VIX curve.
 class Fassung591MarktkurvenTest {
     private val tag = 86_400_000L
 
@@ -41,7 +41,7 @@ class Fassung591MarktkurvenTest {
     @Test fun treasuryAlleLaufzeiten() {
         val k = Marktkurven.treasuryKurven(treasury)
         assertEquals(3, k.size)
-        // aelteste zuerst, leere und N/A-Felder fehlen
+        // oldest first, empty and N/A fields are missing
         assertEquals(13, k[0].punkte.size)
         assertEquals(13, k[1].punkte.size)
         val heute = k[2]
@@ -54,10 +54,10 @@ class Fassung591MarktkurvenTest {
         assertEquals(heute.tag - 31, v.monat!!.tag)
         assertEquals(heute.tag - 366, v.jahr!!.tag)
         assertEquals(Marktkurven.Form.NORMAL, Marktkurven.form(heute))
-        // 22.09.2026: kurze Laufzeiten bis 4,42 % ueber zehn Jahren mit 4,25 %
+        // 22.09.2026: short maturities up to 4.42 % above ten years at 4.25 %
         assertEquals(Marktkurven.Form.INVERS, Marktkurven.form(v.monat!!))
         assertEquals(listOf(30, 61, 91, 122, 183, 365), Marktkurven.invertiert(v.monat!!).map { it.tage })
-        // 22.10.2025: 4,22 % gegen 4,21 %
+        // 22.10.2025: 4.22 % vs. 4.21 %
         assertEquals(Marktkurven.Form.INVERS, Marktkurven.form(v.jahr!!))
         val (kurz, abstand) = Marktkurven.abstand(heute)!!
         assertEquals(91, kurz)
@@ -104,7 +104,7 @@ class Fassung591MarktkurvenTest {
         val reihen = mapOf(
             "^VIX1D" to reihe(28.0, 10.0), "^VIX9D" to reihe(26.0, 12.0), "^VIX" to reihe(24.0, 14.0),
             "^VIX3M" to reihe(22.0, 16.0), "^VIX6M" to reihe(21.0, 17.0),
-            // Ohne Kurs vor einem Monat: fehlt in der Kurve des Vormonats
+            // Without a price a month ago: missing from the previous month's curve
             "^VIX1Y" to listOf(jetzt to 20.0),
         )
         val (heute, monat) = Marktkurven.vixKurven(reihen)!!

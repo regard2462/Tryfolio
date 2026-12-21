@@ -1,4 +1,4 @@
 package java.io
 
-/** Abruf abgebrochen oder ohne Antwort in der erlaubten Zeit (Oberklasse von java.net.SocketTimeoutException). */
+/** Fetch aborted or without a response in the allowed time (superclass of java.net.SocketTimeoutException). */
 open class InterruptedIOException(message: String? = null) : IOException(message)

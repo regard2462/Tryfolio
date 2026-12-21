@@ -8,7 +8,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Preisachse des Kurscharts (0.86): Max ab etwa 10 Jahren logarithmisch, sonst linear.
+// Price axis of the price chart (0.86): Max logarithmic from about 10 years, otherwise linear.
 class PreisSkalaTest {
 
     private val jahr = 365L * 86_400_000L

@@ -1,15 +1,15 @@
 package app.tryfolio.market
 
-// Wer einen Wert handelt: Abgeordnete, Senatoren und die Regierung mit ihren gemeldeten Geschaeften der
-// letzten zwoelf Monate, die Investoren mit der Veraenderung im letzten gemeldeten Quartal (13F), je Person
-// zusammengefasst. Ob eine Person eher kauft oder verkauft, entscheidet die geschaetzte Summe (Mitte der Spannen).
+// Who trades a security: members of the House, senators and the government with their reported transactions of the
+// last twelve months, investors with the change in the last reported quarter (13F), combined per
+// person. Whether a person rather buys or sells is decided by the estimated sum (middle of the ranges).
 object Handelnde {
 
     enum class Gruppe { HAUS, SENAT, REGIERUNG, INVESTOR }
 
     enum class Richtung { KAUF, VERKAUF, GEMISCHT, HALTEN }
 
-    // Eine Person mit allen ihren Geschaeften; schluessel ist die Route ihrer Seite.
+    // A person with all their transactions; schluessel is the route of their page.
     data class Person(val gruppe: Gruppe, val schluessel: String, val name: String, val geschaefte: List<Kongress.Geschaeft>, val kennung: String = "")
 
     data class Eintrag(
@@ -21,18 +21,18 @@ object Handelnde {
         val kaufSumme: Double = 0.0,
         val verkaufSumme: Double = 0.0,
         val letzte: Long = 0L,
-        // Investoren: Veraenderung im letzten Quartal; Bestaende (Vermoegensmeldung): GLEICH.
+        // Investors: change in the last quarter; holdings (financial disclosure): GLEICH.
         val wandel: Investoren.Wandel? = null,
-        // Investoren: Anteil am gemeldeten Depot (0..1).
+        // Investors: share of the reported portfolio (0..1).
         val anteil: Double = 0.0,
-        // Investoren und Bestaende: Stichtag (ISO).
+        // Investors and holdings: reference date (ISO).
         val stichtag: String = "",
         val firma: String = "",
-        // Schluessel wie beim Folgen (k:, n:, r: oder i: mit Kennung), fuer das Profilbild.
+        // Key as with following (k:, n:, r: or i: with identifier), for the profile picture.
         val kennung: String = "",
-        // Abgeordnete, Senat, Regierung: die einzelnen Geschaefte mit dem Wert, neueste zuerst.
+        // Members of Congress, Senate, government: the individual transactions with the security, newest first.
         val geschaefte: List<Kongress.Geschaeft> = emptyList(),
-        // Investoren: Stueck und Wert (Dollar) zum Stichtag, Stueck im Quartal davor (null ohne Vorquartal).
+        // Investors: shares and value (dollars) at the reference date, shares in the quarter before (null without a previous quarter).
         val stueck: Double = 0.0,
         val stueckVorher: Double? = null,
         val wert: Double = 0.0,
@@ -49,10 +49,10 @@ object Handelnde {
         }
     }
 
-    // Arten, die fuer die Richtung zaehlen: Aktien, Fonds und Sonstiges mit Kuerzel; Optionen und Anleihen nicht.
+    // Types that count for the direction: stocks, funds and others with a ticker; options and bonds do not.
     private val ARTEN = setOf("ST", "EF", "OT")
 
-    // Geschaefte der letzten tage Tage mit passendem Kuerzel, je Person.
+    // Transactions of the last tage days with a matching ticker, per person.
     fun geschaefte(personen: List<Person>, passt: (String) -> Boolean, jetzt: Long, tage: Int = 365): List<Eintrag> {
         val grenze = jetzt - tage * 86_400_000L
         return personen.mapNotNull { p ->
@@ -69,9 +69,9 @@ object Handelnde {
         }
     }
 
-    // Investoren, die den Wert im letzten oder vorletzten Quartal hielten, mit der Veraenderung.
-    // faktor (Kuerzel, nach, bis): Splits zwischen den Stichtagen; die Stueckzahl des Vorquartals gilt dann in der Stueckelung
-    // des aktuellen Quartals.
+    // Investors who held the security in the last or second-to-last quarter, with the change.
+    // faktor (ticker, after, up to): splits between the reference dates; the share count of the previous quarter is then stated in the denomination
+    // of the current quarter.
     fun investoren(liste: List<Investoren.Investor>, passt: (String) -> Boolean): List<Eintrag> =
         investoren(liste, app.tryfolio.engine.SplitFaktoren::zwischen, passt)
 
@@ -105,13 +105,13 @@ object Handelnde {
         )
     }
 
-    // Bestand laut Vermoegensmeldung (etwa der Vizepraesident): haelt den Wert zum Stichtag.
+    // Holding according to the financial disclosure (for instance of the Vice President): holds the security at the reference date.
     fun bestand(gruppe: Gruppe, schluessel: String, name: String, b: Politik.Bestand?, passt: (String) -> Boolean, kennung: String = ""): Eintrag? {
         if (b == null || b.positionen.none { p -> Politik.kuerzel(p.k)?.let(passt) == true }) return null
         return Eintrag(gruppe, schluessel, name, wandel = Investoren.Wandel.GLEICH, stichtag = b.stichtag, kennung = kennung)
     }
 
-    // Zusammenfassung: wie viele Personen kaufen, verkaufen, halten; Tendenz nur bei klarer Mehrheit.
+    // Summary: how many persons buy, sell, hold; a tendency only with a clear majority.
     data class Bild(val kaeufer: Int, val verkaeufer: Int, val halten: Int, val gemischt: Int) {
         val tendenz: Richtung? get() = when {
             kaeufer + verkaeufer == 0 -> null

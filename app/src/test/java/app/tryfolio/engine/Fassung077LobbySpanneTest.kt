@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Lobbyarbeit in Europa (0.77): die Spanne des Aufwands steht kurz in einer Zeile neben dem Register.
+// Lobbying in Europe (0.77): the range of the spending is shown briefly on one line next to the register.
 class Fassung077LobbySpanneTest {
     @Test
     fun gleicheEinheitWirdZusammengezogen() {

@@ -17,8 +17,8 @@ import app.tryfolio.engine.Rohstoffe
 import app.tryfolio.i18n.S
 import androidx.compose.ui.semantics.Role
 
-// Erklaerung zu einem Rohstoff auf der Wertpapierseite: der erste Abschnitt steht offen, ein Tipp auf den Text
-// oder den Pfeil zeigt die weiteren und klappt sie wieder zu.
+// Explanation of a commodity on the security page: the first section is open, a tap on the text
+// or the arrow shows the further ones and collapses them again.
 @Composable
 internal fun RohstoffKarte(symbol: String, schluessel: String) {
     val abschnitte = S.rohstoffAbschnitte(schluessel, Rohstoffe.istTermin(symbol))
@@ -33,7 +33,7 @@ internal fun RohstoffKarte(symbol: String, schluessel: String) {
                 Zwischenkopf(titel, oben = if (i == 0) 0.dp else 12.dp)
                 Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 4.dp))
             }
-            // Der Pfeil zeigt an, dass es weitergeht; die Tippflaeche ist der ganze Text
+            // The arrow shows that there is more; the tap area is the whole text
             if (abschnitte.size > 1) AufklappPfeil(offen, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
     }

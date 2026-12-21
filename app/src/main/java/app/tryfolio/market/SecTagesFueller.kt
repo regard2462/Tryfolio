@@ -3,18 +3,18 @@ package app.tryfolio.market
 import app.tryfolio.engine.WeitereQuellen
 import java.time.LocalDate
 
-// Fuellt die Tage zwischen Ende des letzten Quartalsdatensatzes und gestern mit den Form-4-Meldungen aller Emittenten: je Tag das
-// Tagesverzeichnis der SEC, je Meldung das Verzeichnis und die XML-Datei. Arbeitet in Etappen mit einer Hoechstzahl an Meldungen
-// und merkt sich Tag und Stelle im Tagesverzeichnis, damit die naechste Etappe dort weitermacht. Die Abrufe laufen ueber `holen`,
-// das die Pause zwischen den Abrufen und die Kennung der App uebernimmt.
+// Fills the days between the end of the last quarterly data set and yesterday with the Form 4 filings of all issuers: per day the
+// SEC's daily index, per filing the directory and the XML file. Works in stages with a maximum number of filings
+// and remembers the day and position in the daily index so that the next stage continues there. The fetches go through `holen`,
+// which takes care of the pause between fetches and the app's identifier.
 class SecTagesFueller(
     private val holen: suspend (String) -> MarketApi.Antwort,
-    // false, wenn die Etappe enden soll (App nicht mehr sichtbar)
+    // false when the stage should end (app no longer visible)
     private val weiter: () -> Boolean = { true },
 ) {
     enum class Lage { WEITER, FERTIG, GESPERRT, FEHLER }
 
-    // geschaefte: neu gelesene; fertigBis: letzter Tag, den die Etappe ganz erfasst hat (null ohne); tag und pos: wo es weitergeht.
+    // geschaefte: newly read; fertigBis: last day that the stage covered completely (null without one); tag and pos: where it continues.
     class Ergebnis(val geschaefte: List<SecInsider.Geschaeft>, val fertigBis: String?, val tag: String, val pos: Int, val lage: Lage)
 
     private var idxTag = ""
@@ -22,13 +22,13 @@ class SecTagesFueller(
 
     private fun gesperrt(code: Int) = code == 403 || code == 429
 
-    // Tag ohne Antwort der SEC (keine Verbindung, Serverfehler)
+    // Day without a response from the SEC (no connection, server error)
     private fun ausgefallen(code: Int) = code == 0 || code >= 500
 
-    // Naechster Handelstag nach tag.
+    // Next trading day after tag.
     internal fun naechster(tag: LocalDate): LocalDate = generateSequence(tag.plusDays(1)) { it.plusDays(1) }.first { WeitereQuellen.usHandelstag(it) }
 
-    // Erster Handelstag nach dem Stand (JJJJ-MM-TT).
+    // First trading day after the stored state (JJJJ-MM-TT).
     fun beginnNach(stand: String): String? = runCatching { naechster(LocalDate.parse(stand)).toString() }.getOrNull()
 
     suspend fun etappe(tag: String, pos: Int, gestern: LocalDate, bekannt: Set<String>, maxMeldungen: Int): Ergebnis {
@@ -46,7 +46,7 @@ class SecTagesFueller(
                     a.ok -> { idxEintraege = SecInsider.tagesIndexLesen(a.text.orEmpty()); idxTag = tagNr.toString() }
                     gesperrt(a.code) -> return ende(Lage.GESPERRT)
                     ausgefallen(a.code) -> return ende(Lage.FEHLER)
-                    // Fehlt das Verzeichnis des juengsten Tages noch, wartet die App; ein aelterer Tag ohne Datei hatte keine Meldungen
+                    // If the index of the latest day is still missing, the app waits; an older day without a file had no filings
                     tagNr == gestern -> return ende(Lage.FERTIG)
                     else -> { idxEintraege = emptyList(); idxTag = tagNr.toString() }
                 }

@@ -10,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 0.78: eigene Wertungen der App beschreibend formuliert, Hinweis ohne Anlageberatung erreichbar,
-// lange Reihen unveraendert wie in der Quelle.
+// Version 0.78: the app's own assessments worded descriptively, the note about no investment advice reachable,
+// long series unchanged as in the source.
 class Fassung078WertungenTexteTest {
 
     private fun geaendert(s: Strings): Map<String, String> = buildMap {
@@ -74,7 +74,7 @@ class Fassung078WertungenTexteTest {
     fun langreihenUnveraendertWieDieQuelle() {
         val f = listOf("src/main/assets/globus/langreihen.json", "../app/src/main/assets/globus/langreihen.json").map { File(it) }.first { it.exists() }
         val datei = Langreihen.lesen(f.readText(Charsets.UTF_8))!!
-        // Norges Bank: Preisreihe mit mehr als fuenf geltenden Ziffern, Zinsen mit mehr als zwei Nachkommastellen
+        // Norges Bank: price series with more than five significant digits, interest rates with more than two decimal places
         val preise = datei.laender.getValue("NOR").reihen.getValue(Langreihen.Art.PREISE)
         assertTrue(preise.werte.filterNotNull().any { Math.abs(it * 1e4 - Math.rint(it * 1e4)) > 1e-6 })
         val zins = datei.laender.getValue("NOR").reihen.getValue(Langreihen.Art.ZINS)

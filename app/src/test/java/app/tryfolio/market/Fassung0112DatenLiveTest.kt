@@ -7,8 +7,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Kalender der Nasdaq, Optionsketten, ETF-Bestaende (Anbieter und SEC N-PORT als Ersatz) und alle eingebauten Nachrichtenfeeds. Ablauf und
-// Schalter: KettenLiveBasis (tryfolio.live=kalender,etf,rss).
+// Calendar of Nasdaq, option chains, ETF holdings (providers and SEC N-PORT as fallback) and all built-in news feeds. Procedure and
+// switches: KettenLiveBasis (tryfolio.live=kalender,etf,rss).
 class Fassung0112DatenLiveTest : KettenLiveBasis() {
 
     private val ny = ZoneId.of("America/New_York")
@@ -130,7 +130,7 @@ class Fassung0112DatenLiveTest : KettenLiveBasis() {
         }
     }
 
-    // Leerverkaufsregister der Laender (Hauptabruf je Land, kein Ersatzweg im Code)
+    // Short sale registers of the countries (main fetch per country, no fallback path in the code)
     @Test fun leerverkauf() {
         assumeTrue(aktiv("leerverkauf"))
         val heute = LocalDate.now(java.time.ZoneOffset.UTC)
@@ -155,13 +155,13 @@ class Fassung0112DatenLiveTest : KettenLiveBasis() {
         nichtPruefbar("leerverkauf", "DE Bundesanzeiger, GB FCA (Summenlisten)", "Leerpositionen.bundesanzeiger und fcaAuswerten haben keinen Abruf im Code der App (nur beigelegte Staende), nicht live prueflich")
     }
 
-    // Firmenbausteine mit Laufzeitabruf (SEC-Daten, Register, Rueckrufe, Staatsauftraege, Wirtschaftspruefer)
+    // Company modules with runtime fetch (SEC data, registers, recalls, government contracts, auditors)
     @Test fun firmen() {
         assumeTrue(aktiv("firmen"))
         val heute = LocalDate.now(java.time.ZoneOffset.UTC)
         val kennung = SecInsider.kennung(Browserkennung.secKontakt) ?: throw IllegalStateException("keine SEC-Kennung")
         einhaengen(FirmaSec, VerguetungAbruf, AchtKAbruf, PcaobAbruf, FdicApi)
-        // Die SEC-Bausteine laufen nur mit tryfolio.live=firmensec (die SEC hat das Tagesverzeichnis mit 403 abgelehnt; nicht wiederholt)
+        // The SEC modules only run with tryfolio.live=firmensec (the SEC rejected the daily index with 403; not repeated)
         if (aktiv("firmensec")) {
         probe("firmen", "SEC companyfacts: Kapitalverwendung Apple (CIK 320193)", 120) {
             val e = KapitalAbruf.laden("320193", kennung) ?: return@probe null
@@ -204,7 +204,7 @@ class Fassung0112DatenLiveTest : KettenLiveBasis() {
         }
     }
 
-    // Leitindizes der Laender, die Yahoo nicht fuehrt: je Boerse ein Direktabruf (BoersenDirekt.QUELLEN, wie IndexLader/AppState)
+    // Leading indices of the countries that Yahoo does not carry: one direct fetch per exchange (BoersenDirekt.QUELLEN, like IndexLader/AppState)
     @Test fun globus() {
         assumeTrue(aktiv("globus"))
         Browserkennung.secKontakt = ""

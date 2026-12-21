@@ -8,62 +8,62 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 import java.time.YearMonth
 
-// Ersatzquellen: freie, offen nutzbare Daten zu Bewertung, Margin-Krediten, Lieferketten, Fracht, Halbleitern und
-// Erwaehnungen im Netz. Hier stehen Adressen, Leser und Einordnung, die Abrufe in market/Ersatzabrufe.kt. Alles wird
-// nur zur Laufzeit geladen, nichts davon liegt der App bei.
+// Fallback sources: free, openly usable data on valuation, margin loans, supply chains, freight, semiconductors and
+// mentions on the web. Here are addresses, parsers and assessment, the fetches are in market/Ersatzabrufe.kt. Everything is
+// only loaded at runtime, none of it ships with the app.
 object Ersatzquellen {
 
-    // ------------------------------------------------------------ Adressen
+    // ------------------------------------------------------------ Addresses
 
-    // FRED-CSV einer Reihe ab einem Tag. Alle hier genutzten Reihen sind laut FRED gemeinfrei (Quelle nennen).
+    // FRED CSV of a series from a day on. All series used here are public domain according to FRED (name the source).
     fun fredAdresse(reihe: String, von: LocalDate) = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$reihe&cosd=$von"
 
-    // Kredite der Wertpapierhaendler an ihre Kunden (Margin-Kredite und uebrige Forderungen), Finanzierungsrechnung
-    // der Fed (Z.1), Quartale, Millionen Dollar. Ersatz fuer die Margin Debt der FINRA.
+    // Loans of securities dealers to their customers (margin loans and other receivables), Financial Accounts
+    // of the Fed (Z.1), quarters, million dollars. Fallback for FINRA's margin debt.
     const val MARGIN_REIHE = "BOGZ1FL663067003Q"
 
-    // Seite von Robert Shiller mit der laufend fortgeschriebenen Datei ie_data.xls (die alte Yale-Datei endet 2023).
+    // Robert Shiller's page with the continuously updated file ie_data.xls (the old Yale file ends in 2023).
     const val SHILLER_SEITE = "https://shillerdata.com/"
 
-    // Global Supply Chain Pressure Index der Federal Reserve Bank of New York, Monatswerte ab Januar 1998.
+    // Global Supply Chain Pressure Index of the Federal Reserve Bank of New York, monthly values from January 1998.
     const val GSCPI_DATEI = "https://www.newyorkfed.org/medialibrary/research/interactives/gscpi/downloads/gscpi_data.xlsx"
     const val GSCPI_SEITE = "https://www.newyorkfed.org/research/policy/gscpi"
     val GSCPI_START: YearMonth = YearMonth.of(1998, 1)
 
-    // Suche der Hacker-News-Beitraege (Algolia, offene Schnittstelle ohne Schluessel): Treffer seit seit (Unix-Sekunden).
+    // Search of Hacker News posts (Algolia, open interface without key): hits since seit (Unix seconds).
     fun hnAdresse(begriff: String, seit: Long) =
         "https://hn.algolia.com/api/v1/search_by_date?query=" + java.net.URLEncoder.encode("\"$begriff\"", "UTF-8") +
             "&tags=story&numericFilters=created_at_i%3E$seit&hitsPerPage=0"
 
-    // Nutzung eines Hashtags auf mastodon.social in den letzten sieben Tagen (nur Zahlen, keine Beitraege).
+    // Use of a hashtag on mastodon.social in the last seven days (only numbers, no posts).
     fun mastodonAdresse(tag: String) = "https://mastodon.social/api/v1/tags/" + java.net.URLEncoder.encode(tag, "UTF-8")
 
-    // ------------------------------------------------------------ Signale zu Fracht, Lieferketten und Halbleitern
+    // ------------------------------------------------------------ Signals on freight, supply chains and semiconductors
 
     const val LIEFERKETTEN = "lieferketten"
     const val FRACHT = "fracht"
     const val BAHN = "bahn"
     const val HALBLEITER = "halbleiter"
 
-    // Reihenfolge der Anzeige
+    // Display order
     val SIGNALE = listOf(LIEFERKETTEN, FRACHT, BAHN, HALBLEITER)
 
-    // Monatsreihen bei FRED: Frachtindex des US-Verkehrsministeriums (BTS, Lkw, Bahn, Schiff, Pipeline, Luftfracht),
-    // Gueterwagen der Bahn (BTS, saisonbereinigt) und Produktion von Halbleitern und Bauteilen (Fed).
+    // Monthly series at FRED: freight index of the US Department of Transportation (BTS, truck, rail, ship, pipeline, air freight),
+    // rail freight cars (BTS, seasonally adjusted) and production of semiconductors and components (Fed).
     val FRED_SIGNALE = mapOf(
         FRACHT to "TSIFRGHT",
         BAHN to "RAILFRTCARLOADSD11",
         HALBLEITER to "IPG3344S",
     )
 
-    // Seiten fuer Menschen
+    // Pages for humans
     fun seite(k: String): String = when (k) {
         LIEFERKETTEN -> GSCPI_SEITE
         else -> "https://fred.stlouisfed.org/series/" + (FRED_SIGNALE[k] ?: "")
     }
 
-    // Ein Signal: wert in der Einheit der Quelle, stand als Tag seit 1970 (Monatsende bzw. Monatsanfang),
-    // jahr: Veraenderung zum Vorjahresmonat in % (beim GSCPI in Punkten), vormonat ebenso zum Vormonat.
+    // A signal: wert in the unit of the source, stand as day since 1970 (month end or start of month),
+    // jahr: change against the same month of the previous year in % (for GSCPI in points), vormonat likewise against the previous month.
     data class Signal(
         val schluessel: String,
         val ampel: Ampel,
@@ -73,8 +73,8 @@ object Ersatzquellen {
         val vormonat: Double?,
     )
 
-    // Monatsreihe gegen den Vorjahresmonat. Ab 3 % weniger rot, weniger als im Vorjahr gelb. Null ohne
-    // Vorjahresmonat oder mit weniger als 13 Monaten.
+    // Monthly series against the same month of the previous year. From 3 % less red, less than in the previous year yellow. Null without
+    // a previous-year month or with fewer than 13 months.
     fun jahresvergleich(schluessel: String, reihe: List<Pair<Long, Double>>): Signal? {
         val r = reihe.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         if (r.size < 13) return null
@@ -92,8 +92,8 @@ object Ersatzquellen {
         return Signal(schluessel, ampel, letzter.second, letzter.first, jahr, vormonat?.let { (letzter.second / it - 1) * 100 })
     }
 
-    // Lieferketten: der GSCPI misst in Standardabweichungen, wie weit der Druck vom langjaehrigen Schnitt abweicht.
-    // Ab 0,5 gelb, ab 1,5 rot (2021 lag er bei gut 4). Veraenderungen in Punkten.
+    // Supply chains: the GSCPI measures in standard deviations how far the pressure deviates from the long-term average.
+    // From 0.5 yellow, from 1.5 red (in 2021 it was at a good 4). Changes in points.
     fun lieferketten(reihe: List<Pair<Long, Double>>): Signal? {
         val r = reihe.filter { it.second.isFinite() }.sortedBy { it.first }
         val letzter = r.lastOrNull() ?: return null
@@ -107,17 +107,17 @@ object Ersatzquellen {
         return Signal(LIEFERKETTEN, ampel, letzter.second, letzter.first, vorjahr?.let { letzter.second - it.second }, vormonat?.let { letzter.second - it.second })
     }
 
-    // GSCPI aus der Excel-Datei der New York Fed. Das Datum steht dort als Text, den XlsLeser nicht liest; die
-    // Monatswerte stehen aber lueckenlos untereinander ab Januar 1998. Gezaehlt wird deshalb ab dem ersten Wert. Passt
-    // der letzte Monat nicht in die Zeit (mehr als ein halbes Jahr alt oder in der Zukunft), ist die Datei anders
-    // aufgebaut und das Ergebnis leer. Ergebnis: (Monatsende als Tag seit 1970, Wert), aelteste zuerst.
+    // GSCPI from the Excel file of the New York Fed. The date there is stored as text, which XlsLeser does not read; but the
+    // monthly values are in an unbroken column from January 1998. So counting starts from the first value. If
+    // the last month does not fit the time (more than half a year old or in the future), the file is structured differently
+    // and the result is empty. Result: (month end as day since 1970, value), oldest first.
     fun gscpiAusZahlen(blaetter: List<Map<Int, Map<Int, Double>>>, heute: LocalDate = LocalDate.now()): List<Pair<Long, Double>> {
         fun werte(b: Map<Int, Map<Int, Double>>) = b.entries.filter { (_, z) -> z[1]?.let { it.isFinite() && it in -10.0..20.0 } == true && z[0] == null }
             .sortedBy { it.key }
         val blatt = blaetter.maxByOrNull { werte(it).size } ?: return emptyList()
         val zeilen = werte(blatt)
         if (zeilen.size < 24) return emptyList()
-        // Lueckenlos: jede Zeile folgt direkt auf die vorige
+        // Unbroken: every row follows directly on the previous one
         if (zeilen.zipWithNext().any { (a, b) -> b.key != a.key + 1 }) return emptyList()
         val letzter = GSCPI_START.plusMonths((zeilen.size - 1).toLong())
         val jetzt = YearMonth.from(heute)
@@ -128,24 +128,24 @@ object Ersatzquellen {
     fun gscpiLesen(datei: ByteArray, heute: LocalDate = LocalDate.now()): List<Pair<Long, Double>> =
         XlsLeser.arbeitsmappe(datei)?.let { gscpiAusZahlen(XlsLeser.zahlen(it), heute) }.orEmpty()
 
-    // ------------------------------------------------------------ Bewertung (Blasen-Detektor)
+    // ------------------------------------------------------------ Valuation (bubble detector)
 
-    // Shiller-KGV (CAPE): Kurs des S&P 500 geteilt durch den inflationsbereinigten Gewinn der letzten zehn Jahre.
-    // rang: Anteil der Monate seit 1881, in denen er niedriger stand, in %. schnitt: Mittel aller Monate. reihe: alle
-    // Monate als (erster Tag des Monats seit 1970, Wert), aelteste zuerst, fuer den Verlauf auf der Karte.
+    // Shiller P/E (CAPE): price of the S&P 500 divided by the inflation-adjusted earnings of the last ten years.
+    // rang: share of the months since 1881 in which it was lower, in %. schnitt: mean of all months. reihe: all
+    // months as (first day of the month since 1970, value), oldest first, for the history on the card.
     data class Cape(val wert: Double, val jahr: Int, val monat: Int, val rang: Double, val schnitt: Double, val reihe: List<Pair<Long, Double>> = emptyList()) {
         val stand: Long get() = YearMonth.of(jahr, monat).atDay(1).toEpochDay()
     }
 
-    // Link auf ie_data.xls in der Seite von shillerdata.com (die Datei liegt bei einem Speicherdienst, die Adresse
-    // aendert sich mit jeder neuen Fassung).
+    // Link to ie_data.xls on the page of shillerdata.com (the file is at a storage service, the address
+    // changes with every new version).
     fun shillerLink(html: String): String? =
         Regex("""href="((?:https?:)?//[^"]+/ie_data\.xls[^"]*)"""", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)
             ?.let { if (it.startsWith("//")) "https:$it" else it }
             ?.replace("&amp;", "&")
 
-    // CAPE aus ie_data.xls: Blatt „Data“, Spalte 0 das Datum als Jahr.Monat (1871.01 bis 2026.1 fuer Oktober), Spalte
-    // 12 der CAPE. Gesucht wird das Blatt mit den meisten solchen Zeilen; Werte ausserhalb von 3 bis 100 zaehlen nicht.
+    // CAPE from ie_data.xls: sheet „Data“, column 0 the date as year.month (1871.01 to 2026.1 for October), column
+    // 12 the CAPE. The sheet with the most such rows is searched for; values outside 3 to 100 do not count.
     fun capeAusZahlen(blaetter: List<Map<Int, Map<Int, Double>>>, spalte: Int = 12): Cape? {
         fun zeilen(b: Map<Int, Map<Int, Double>>) = b.values.mapNotNull { z ->
             val d = z[0]?.takeIf { it in 1871.0..2200.0 } ?: return@mapNotNull null
@@ -165,8 +165,8 @@ object Ersatzquellen {
 
     fun capeLesen(datei: ByteArray): Cape? = XlsLeser.arbeitsmappe(datei)?.let { capeAusZahlen(XlsLeser.zahlen(it)) }
 
-    // Margin-Kredite: Stand des juengsten Quartals und Wachstum gegen das Vorjahresquartal in %. verlauf: dieses
-    // Wachstum je Quartal als (Tag seit 1970, %), aelteste zuerst.
+    // Margin loans: state of the most recent quarter and growth against the same quarter of the previous year in %. verlauf: this
+    // growth per quarter as (day since 1970, %), oldest first.
     data class Margin(val stand: Long, val milliarden: Double, val wachstum: Double, val verlauf: List<Pair<Long, Double>> = emptyList())
 
     fun margin(reihe: List<Pair<Long, Double>>): Margin? {
@@ -181,14 +181,14 @@ object Ersatzquellen {
         return Margin(letzter.first, letzter.second / 1000, (letzter.second / v.second - 1) * 100, verlauf)
     }
 
-    // ------------------------------------------------------------ Erwaehnungen in offenen Netzen
+    // ------------------------------------------------------------ Mentions on open networks
 
     private val RECHTSFORM = Regex(
         "(?i)[,.]?\\s+(inc|incorporated|corp|corporation|co|company|ltd|limited|plc|ag|se|sa|s\\.a|nv|n\\.v|holdings?|group|" +
             "class [a-c]|common stock|ordinary shares|adr|the)\\.?\$",
     )
 
-    // Name eines Unternehmens ohne Rechtsform und Zusaetze, fuer die Suche („Alphabet Inc. Class A“ wird „Alphabet“).
+    // Name of a company without legal form and suffixes, for the search („Alphabet Inc. Class A“ becomes „Alphabet“).
     fun suchname(name: String): String {
         var n = name.replace(Regex("\\(.*?\\)"), " ").replace(Regex("\\s+"), " ").trim()
         while (true) {
@@ -199,16 +199,16 @@ object Ersatzquellen {
         return n
     }
 
-    // Hashtag aus dem Suchnamen: nur Buchstaben und Ziffern, klein. Null, wenn zu kurz oder zu lang.
+    // Hashtag from the search name: only letters and digits, lowercase. Null if too short or too long.
     fun hashtag(name: String): String? =
         suchname(name).lowercase().filter { it.isLetterOrDigit() }.takeIf { it.length in 3..24 }
 
-    // Zahl der Treffer in der Antwort der Hacker-News-Suche.
+    // Number of hits in the response of the Hacker News search.
     fun hnTreffer(json: String): Int? = runCatching {
         ((Json.parseToJsonElement(json) as? JsonObject)?.get("nbHits") as? JsonPrimitive)?.content?.toIntOrNull()
     }.getOrNull()
 
-    // Tag (seit 1970), Beitraege und Konten je Tag aus der Antwort von Mastodon, aelteste zuerst.
+    // Day (since 1970), posts and accounts per day from the Mastodon response, oldest first.
     data class TagNutzung(val tag: Long, val beitraege: Int, val konten: Int)
 
     fun mastodonVerlauf(json: String): List<TagNutzung> = runCatching {
@@ -221,8 +221,8 @@ object Ersatzquellen {
         }.sortedBy { it.tag }
     }.getOrDefault(emptyList())
 
-    // Beitraege auf Hacker News: letzte sieben Tage und Wochenschnitt der vier Wochen davor (aus den Treffern der
-    // letzten 35 Tage). veraenderung in %, null ohne Treffer davor.
+    // Posts on Hacker News: last seven days and weekly average of the four weeks before (from the hits of the
+    // last 35 days). veraenderung in %, null without hits before.
     data class HackerNews(val woche: Int, val schnittVorher: Double) {
         val veraenderung: Double? get() = if (schnittVorher > 0) (woche / schnittVorher - 1) * 100 else null
     }

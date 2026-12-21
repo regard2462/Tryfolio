@@ -13,7 +13,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 
-// Staatsanleihen als Position: Preis, Stueckzinsen, Kupons, Rueckzahlung, Rundung, Aufstocken, Sicherung.
+// Government bonds as a position: price, accrued interest, coupons, redemption, rounding, adding to a position, backup.
 class Fassung080AnleihenTest {
 
     @Before fun vorher() { Steuerland.setzen(null); Steuerland.einstellen("DE", -1.0) }
@@ -23,7 +23,7 @@ class Fassung080AnleihenTest {
     private fun ms(d: LocalDate, stunde: Int = 12) = d.toEpochDay() * 86_400_000L + stunde * 3_600_000L
     private fun anleihe(milli: Int = 3000, laufzeit: Int = 10, a: Anleihen.Aussteller = Anleihen.Aussteller.DE) = Anleihen.Anleihe(a, laufzeit, tag0, milli)
 
-    // Konto mit einer Anleihe: kauft am Ausgabetag zum Nennwert
+    // Account with a bond: buys on the issue day at par
     private fun kaufen(qty: Double, a: Anleihen.Anleihe): Account {
         val r = Trading.buy(Account(cash = 50_000.0), a.id, "Anleihe", a.id, qty, Anleihen.NENNWERT, now = ms(a.ausgabe))
         assertTrue(r.ok)
@@ -58,14 +58,14 @@ class Fassung080AnleihenTest {
         val a = anleihe(3000)
         val konto = kaufen(2.0, a)
         val vorher = konto.cash
-        // Vor dem Termin passiert nichts
+        // Before the date nothing happens
         assertEquals(vorher, Anleihen.fortschreiben(konto, ms(a.kupons[0], 0) - 3_600_000L, 1.0, 1000.0).cash, 1e-9)
         val nachher = Anleihen.fortschreiben(konto, ms(a.kupons[0], 13), 1.0, 1000.0)
         val kupon = nachher.transactions.single { it.tag == "COUPON" }
         assertEquals(TxType.DIVIDEND, kupon.type)
         assertEquals(60.0, kupon.amount + kupon.tax, 1e-9)
         assertEquals(vorher + kupon.amount, nachher.cash, 1e-9)
-        // Zweiter Lauf bucht nicht noch einmal
+        // A second run does not book again
         assertEquals(nachher.cash, Anleihen.fortschreiben(nachher, ms(a.kupons[0], 14), 1.0, 1000.0).cash, 1e-9)
     }
 

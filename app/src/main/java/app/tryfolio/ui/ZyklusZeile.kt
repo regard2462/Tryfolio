@@ -22,16 +22,16 @@ import app.tryfolio.engine.ZyklenEreignisse
 import app.tryfolio.engine.ZyklenKatalog
 import app.tryfolio.ui.umbruch.Text
 
-// Zeile unter dem Typ nach Lynch auf der Wertpapierseite (0.88), nur bei Zyklikern: „Zyklus: Halbleiter, Abschwung seit 7
-// Monaten (Schnitt 11)“, bei Werten, die ein Ereignis praegt, dazu „Treiber: Ukraine-Krieg seit 02/2022“. Ein Tipp oeffnet
-// die Karte im Blatt Zyklen. Keine neue Kachel: eine Zeile an der bestehenden Stelle.
+// Line below the Lynch type on the security page (0.88), only for cyclicals: „Zyklus: Halbleiter, Abschwung seit 7
+// Monaten (Schnitt 11)“, for securities shaped by an event also „Treiber: Ukraine-Krieg seit 02/2022“. A tap opens
+// the card in the Zyklen sheet. No new tile: one line at the existing place.
 @Composable
 internal fun ZyklusZeile(state: AppState, symbol: String, industrie: String, oeffnen: ((String) -> Unit)?) {
     val katalog = rememberCatalog()
     val branche = remember(katalog, symbol) { katalog?.aktien?.firstOrNull { it.s == symbol }?.i }
     val d = remember(symbol, branche, industrie) { ZyklenKatalog.zyklusFuer(symbol, branche, industrie) }
     var e by remember(d.id, symbol) { mutableStateOf<ZyklenKatalog.Ergebnis?>(null) }
-    // Land des Werts fuer den Zyklus der Laender gibt es hier nicht: Die Zuordnung nimmt nie diesen Zyklus
+    // There is no country of the security for the country cycle here: the mapping never takes this cycle
     LaunchedEffect(d.id, symbol) { e = ZyklenAbruf.rechne(state, d, null, mitAnzeichen = false) }
     val a = e?.a ?: return
     val ein = d.einheit

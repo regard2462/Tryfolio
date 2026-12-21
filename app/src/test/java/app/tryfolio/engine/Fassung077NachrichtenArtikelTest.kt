@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Erwaehnte Aktien am Artikelende (0.77).
+// Mentioned stocks at the end of the article (0.77).
 class Fassung077NachrichtenArtikelTest {
     private val katalog = listOf(
         "AAPL" to "Apple Inc.",

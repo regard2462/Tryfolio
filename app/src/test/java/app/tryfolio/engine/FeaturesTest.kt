@@ -31,14 +31,14 @@ class FeaturesTest {
     private fun at(date: String, hour: Int = 12, minute: Int = 0): Long =
         LocalDate.parse(date).atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 
-    // Mittwoch, 4. Maerz 2026, ein gewoehnlicher Handelstag
+    // Wednesday, 4 March 2026, an ordinary trading day
     private val now = at("2026-03-04")
     private fun quote(price: Double, at: Long = now, symbol: String = "SAP.DE") =
         mapOf(symbol to Quote(symbol, price = price, prevClose = 100.0, updatedAt = at))
     private fun stock(qty: Double = 10.0, avg: Double = 100.0, symbol: String = "SAP.DE") =
         Position(symbol, "Test", symbol, qty, avg, at("2026-01-10"))
 
-    // Steuern
+    // Taxes
 
     @Test fun gainIsTaxedAfterAllowance() {
         val r = Tax.apply(TaxState(year = 2026), 1_200.0, Tax.Kind.STOCK, allowance = 1_000.0, now = now)
@@ -77,17 +77,17 @@ class FeaturesTest {
         assertTrue(r.ok)
         val tx = r.account.transactions.first { it.type == TxType.SELL }
         assertEquals(500.0, tx.realized, 1e-9)
-        // Die Verkaufsgebuehr mindert den steuerpflichtigen Gewinn (seit 5.94)
+        // The sales fee reduces the taxable gain (since 5.94)
         assertEquals(Tax.steuer(500.0 - Trading.FEE), tx.tax, 1e-9)
         assertEquals(1500.0 - tx.tax - Trading.FEE, r.account.cash, 1e-9)
     }
 
-    // Auszahlung
+    // Payout
 
     @Test fun withdrawRespectsReservedOrders() {
         val open = Order("o", "SAP.DE", "SAP", "SAP.DE", Side.BUY, OrderType.LIMIT, 2.0, 100.0, createdAt = now)
         val acc = Account(cash = 300.0, orders = listOf(open))
-        assertFalse(Trading.withdraw(acc, 150.0, now).ok)       // 300 - (200 + 1) = 99 verfuegbar
+        assertFalse(Trading.withdraw(acc, 150.0, now).ok)       // 300 - (200 + 1) = 99 available
         val r = Trading.withdraw(acc, 99.0, now)
         assertTrue(r.ok)
         assertEquals(201.0, r.account.cash, 1e-9)
@@ -100,11 +100,11 @@ class FeaturesTest {
         for (bad in listOf(0.0, -5.0, Double.NaN, Double.POSITIVE_INFINITY, 100.01)) assertFalse(Trading.withdraw(acc, bad, now).ok)
     }
 
-    // Zinsen
+    // Interest
 
     @Test fun interestAccruesDailyAndIsCreditedWithTax() {
         var acc = Account(cash = 36_500.0, tax = TaxState(year = 2026))
-        acc = Trading.accrueInterest(acc, 2.0, 10)   // 36.500 * 2 % / 365 * 10 = 20 EUR
+        acc = Trading.accrueInterest(acc, 2.0, 10)   // 36,500 * 2 % / 365 * 10 = 20 EUR
         assertEquals(20.0, acc.interestAccrued, 1e-6)
         assertEquals(36_500.0, acc.cash, 1e-9)
         val credited = Trading.creditInterest(acc, 2.0, now, allowance = 0.0)
@@ -115,7 +115,7 @@ class FeaturesTest {
         assertEquals(0.0, credited.interestAccrued, 1e-9)
     }
 
-    // Sparplaene
+    // Savings plans
 
     @Test fun biweeklyPlanRunsOnSecondAndSixteenth() {
         val plan = SavingsPlan("p", "SAP.DE", "SAP", 50.0, 2, interval = PlanInterval.BIWEEKLY, createdAt = at("2026-01-01"))
@@ -164,7 +164,7 @@ class FeaturesTest {
         assertEquals(1, acc.transactions.count { it.type == TxType.PLAN })
     }
 
-    // Ordergueltigkeit und Handelszeiten
+    // Order validity and trading hours
 
     @Test fun dayOrderExpiresAtTradingClose() {
         val o = Order("o", "SAP.DE", "SAP", "SAP.DE", Side.BUY, OrderType.LIMIT, 1.0, 50.0, createdAt = now, validity = Validity.DAY)
@@ -194,11 +194,11 @@ class FeaturesTest {
         assertFalse(MarketHours.isOpen(MarketHours.STOCKS, at("2026-03-04", 7, 29)))
         assertFalse(MarketHours.isOpen(MarketHours.STOCKS, at("2026-03-04", 23, 0)))
         assertFalse(MarketHours.isOpen(MarketHours.DERIVATIVES, at("2026-03-04", 22, 30)))
-        assertFalse(MarketHours.isOpen(MarketHours.STOCKS, at("2026-03-07", 12, 0)))   // Samstag
+        assertFalse(MarketHours.isOpen(MarketHours.STOCKS, at("2026-03-07", 12, 0)))   // Saturday
         assertEquals(at("2026-03-09", 7, 30), MarketHours.nextOpen(MarketHours.STOCKS, at("2026-03-07", 12, 0)))
     }
 
-    // Dividenden
+    // Dividends
 
     @Test fun dividendIsBookedOnceWithTax() {
         val acc = Account(cash = 0.0, positions = listOf(stock(10.0)), tax = TaxState(year = 2026))
@@ -218,7 +218,7 @@ class FeaturesTest {
         assertEquals(0, Trading.bookDividends(acc, listOf(Trading.Dividend("SAP.DE", now - 86_400_000L, 2.0)), now).transactions.size)
     }
 
-    // Preisalarme
+    // Price alerts
 
     @Test fun alertFiresOnceAndStaysAsTriggered() {
         val alert = PriceAlert("a", "SAP.DE", "SAP", 120.0, above = true, createdAt = now)
@@ -227,14 +227,14 @@ class FeaturesTest {
         assertTrue(none.isEmpty()); assertEquals(1, quiet.alerts.size)
         val (fired, hits) = Trading.checkAlerts(acc, quote(125.0), now)
         assertEquals(1, hits.size)
-        // Die Marke bleibt als ausgeloest stehen und meldet nicht noch einmal
+        // The marker stays as triggered and does not report again
         assertEquals(1, fired.alerts.size)
         assertEquals(now, fired.alerts.single().ausgeloestAm)
         assertTrue(Trading.checkAlerts(fired, quote(130.0, now + 60_000L), now + 60_000L).second.isEmpty())
         assertEquals(TxType.ALERT, fired.transactions.single().type)
     }
 
-    // Export und Import
+    // Export and import
 
     @Test fun backupRoundTripKeepsAccountAndSettings() {
         val acc = Account(cash = 123.45, positions = listOf(stock(3.0)), alerts = listOf(PriceAlert("a", "SAP.DE", "SAP", 1.0, true)),
@@ -259,7 +259,7 @@ class FeaturesTest {
         val parsed = Backup.parse("{\"app\":\"troetenrepublik\",\"format\":1,\"account\":{\"cash\":10.0}}")
         assertTrue(parsed is Backup.Outcome.Ok)
         assertNotNull((parsed as Backup.Outcome.Ok).payload.account)
-        // Unbekannte Felder (hier timeTravel) werden ignoriert.
+        // Unknown fields (here timeTravel) are ignored.
         val alt = Backup.parse("{\"app\":\"troetenrepublik\",\"format\":2,\"account\":{\"cash\":5.0},\"timeTravel\":{\"startedAt\":1,\"simNow\":2,\"startCapital\":3.0,\"account\":{}}}")
         assertTrue(alt is Backup.Outcome.Ok)
         assertEquals(5.0, (alt as Backup.Outcome.Ok).payload.account.cash, 1e-9)

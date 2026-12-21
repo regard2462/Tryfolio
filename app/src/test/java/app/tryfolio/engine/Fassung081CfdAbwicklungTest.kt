@@ -8,7 +8,7 @@ import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
-// CFDs sind aus der App entfernt: offene Positionen aus alten Staenden werden beim ersten Lauf glattgestellt.
+// CFDs are removed from the app: open positions from old states are closed out on the first run.
 class Fassung081CfdAbwicklungTest {
     private val pos = CfdPosition(id = "c1", symbol = "ABC", name = "Abc", long = true, qty = 10.0, openNative = 100.0, sicherheit = 200.0)
 

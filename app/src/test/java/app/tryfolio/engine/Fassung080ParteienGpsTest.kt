@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// [Parteipositionen aus dem Global Party Survey 2019, Einparteiensysteme] Leser und Stichproben an globus/parteien.json.
+// [Party positions from the Global Party Survey 2019, one-party systems] Reader and spot checks on globus/parteien.json.
 class Fassung080ParteienGpsTest {
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
@@ -40,7 +40,7 @@ class Fassung080ParteienGpsTest {
         val gps = parteien.laender.values.flatMap { it.positionen }.filter { it.quelle == "gps" }
         assertTrue(gps.size >= 150)
         assertTrue(gps.all { it.jahr == 2019 && (it.wirtschaft != null || it.steuern != null) })
-        // Mehr Laender mit mindestens einer Position als vor dem Global Party Survey (43)
+        // More countries with at least one position than before the Global Party Survey (43)
         assertTrue(parteien.laender.values.count { it.positionen.isNotEmpty() } >= 100)
     }
 

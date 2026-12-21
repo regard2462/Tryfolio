@@ -52,15 +52,15 @@ import app.tryfolio.market.Symbols
 import app.tryfolio.plattform.LogoBild
 import app.tryfolio.plattform.Plattform
 
-// Quelle fuer Firmenzeichen: das Wikidata-Logo (Wikimedia Commons), sonst Initialen. Die Zeichen werden nur geladen,
-// nicht mitgeliefert.
+// Source for company marks: the Wikidata logo (Wikimedia Commons), otherwise initials. The marks are only loaded,
+// not shipped with the app.
 object Logos {
 
-    // Symbol zur Quelle, die tatsaechlich geladen hat, damit Listen nicht flackern.
+    // Symbol to the source that actually loaded, so lists do not flicker.
     private val resolved = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    // familie: andere Notierungen derselben Aktie (Gleichwerte). Deren schon geladene Logos kommen gleich nach dem
-    // eigenen, ihre uebrigen Quellen zuletzt.
+    // familie: other listings of the same stock (equivalents). Their already loaded logos come right after the
+    // own one, their other sources last.
     fun urlsFor(symbol: String, info: CompanyInfo?, familie: Set<String> = Gleichwerte.familien.value[symbol].orEmpty()): List<String> {
         val out = mutableListOf<String>()
         resolved[symbol]?.let { out += it }
@@ -72,15 +72,15 @@ object Logos {
         return out.distinct().filter { (fmp || !istFmp(it)) && it !in breiteQuellen }
     }
 
-    // Quellen, die sich als zu breite Wortmarke erwiesen haben (Index-Logos, siehe LogoAufloesung.zuBreit): nicht noch einmal laden
+    // Sources that turned out to be too wide a wordmark (index logos, see LogoAufloesung.zuBreit): do not load again
     private val breiteQuellen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     fun breitMerken(url: String) { if (breiteQuellen.size < 400) breiteQuellen.add(url) }
 
-    // FMP-Logos nur mit Zustimmung des Nutzers (Datenquellen), ab Werk aus
+    // FMP logos only with the user's consent (data sources), off by default
     private const val FMP_BILDER = "https://images.financialmodelingprep.com/symbol/"
-    // Kuerzel, zu denen FMP ein fremdes oder zerstoertes Bild liefert (Stichprobe an 44 Nicht-US-Werten): nicht verwenden
+    // Tickers for which FMP delivers a foreign or broken image (sample of 44 non-US securities): do not use
     private val FMP_FALSCH = setOf("SHEL.L", "VOLV-B.ST")
-    // Kuerzel mit falschem FMP-Bild, aber gleicher Aktie unter anderem Kuerzel: dessen FMP-Bild (Shell London = Shell New York)
+    // Tickers with a wrong FMP image, but the same stock under another ticker: its FMP image (Shell London = Shell New York)
     private val FMP_ERSATZ = mapOf("SHEL.L" to "SHEL")
     private fun istFmp(url: String) = url.startsWith(FMP_BILDER)
     private fun fmpErlaubt() = app.tryfolio.engine.Quellenwahl.erlaubt(app.tryfolio.engine.Quellenrang.Q.FMPLOGOS)
@@ -92,22 +92,22 @@ object Logos {
 
     private fun quellen(symbol: String, info: CompanyInfo?, out: MutableList<String>) {
         val type = Symbols.typeOf(symbol)
-        // Indizes: Zeichen des Index oder des Anbieters aus Commons (IndexLogos), ohne Datei die Flagge in InstrumentAvatar
+        // Indices: mark of the index or of the provider from Commons (IndexLogos), without a file the flag in InstrumentAvatar
         app.tryfolio.engine.IndexLogos.url(symbol)?.let { out += it }
         when (type) {
-            // Krypto: keine freie Logoquelle, es bleiben die Initialen
+            // Crypto: no free logo source, the initials remain
             AssetType.CRYPTO, AssetType.INDEX, AssetType.COMMODITY, AssetType.CURRENCY, AssetType.BOND -> {}
             else -> {
                 info?.logoUrl?.takeIf { it.isNotBlank() }?.let { out += it }
-                // Freie Zusatzquellen (Webseite der Firma, Fondsanbieter), siehe LogoSuche
+                // Free additional sources (company website, fund providers), see LogoSuche
                 extra[symbol]?.let { out += it }
             }
         }
         if (fmpErlaubt()) fmpUrl(symbol, type)?.let { out += it }
     }
 
-    // Zusaetzliche freie Quellen je Wert (Symbole der Firmenseite, Logo des Fondsanbieters), von LogoSuche gefunden und gemerkt.
-    // extraStand steigt mit jedem neuen Fund, damit sichtbare Logos ihre Quellen neu lesen.
+    // Additional free sources per security (icons of the company page, logo of the fund provider), found and remembered by LogoSuche.
+    // extraStand rises with every new find, so visible logos re-read their sources.
     private val extra = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
     var extraStand by mutableStateOf(0)
         private set
@@ -117,23 +117,23 @@ object Logos {
         extra[symbol] = urls
         extraStand += 1
     }
-    // sucher meldet, ob der Wert gesucht wird (nur Werte im Depot, auf der Merkliste oder mit geoeffneter Seite, nie Suchtreffer)
+    // sucher reports whether the security is being searched (only securities in the portfolio, on the watchlist or with an open page, never search hits)
     @Volatile var sucher: (suspend (String, String) -> Boolean)? = null
     private val seitenGefragt = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    // Werte, deren Wertpapierseite in dieser Sitzung geoeffnet wurde: ihr Logo wird im Hintergrund gesucht
+    // Securities whose security page was opened in this session: their logo is searched for in the background
     private val geoeffnet = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     fun geoeffnet(symbol: String) { if (geoeffnet.size < 400) geoeffnet.add(symbol) }
     fun istGeoeffnet(symbol: String) = symbol in geoeffnet
-    // Einmal je Sitzung nach freien Zusatzquellen suchen lassen (Aufruf aus der Oberflaeche, Ergebnis ueber extraStand).
-    // Eine Ablehnung zaehlt nicht als gefragt: oeffnet sich spaeter die Seite, wird der Wert noch gesucht.
+    // Have free additional sources searched once per session (call from the UI, result via extraStand).
+    // A refusal does not count as asked: if the page is opened later, the security is still searched.
     suspend fun seitenSuchen(symbol: String, name: String) {
         val f = sucher ?: return
         if (symbol in seitenGefragt || seitenGefragt.size >= 400) return
         if (f(symbol, name)) seitenGefragt.add(symbol)
     }
 
-    // Bildkante (lange Seite in Pixel) je Adresse, wie sie beim Laden oder Vorladen gemessen wurde. Damit wird eine zu kleine
-    // Quelle (16-Pixel-Symbol) nicht in jeder Zeile neu geladen und verworfen.
+    // Image edge (long side in pixels) per address, as measured on loading or preloading. This way a source that is too small
+    // (16-pixel icon) is not reloaded and discarded in every row.
     private val kanten = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     fun kanteMerken(url: String, kante: Int) {
@@ -143,8 +143,8 @@ object Logos {
 
     fun kante(url: String): Int? = kanten[url]
 
-    // Weitester Abstand des Inhalts vom Mittelpunkt (Bruchteil der Bildbreite), je Adresse einmal gemessen. Daraus folgt der
-    // Massstab, damit auch breite Schriftzuege mit Rand im Kreis liegen.
+    // Widest distance of the content from the centre (fraction of the image width), measured once per address. From it follows the
+    // scale, so that wide lettering also lies within the circle with a margin.
     private val radien = java.util.concurrent.ConcurrentHashMap<String, Float>()
     fun radius(url: String): Float? = radien[url]
     fun radiusMerken(url: String, wert: Float) {
@@ -152,7 +152,7 @@ object Logos {
         radien[url] = wert
     }
 
-    // Gemessene Randfarbe (ARGB) je Adresse bei Logos mit deckendem Grund
+    // Measured edge colour (ARGB) per address for logos with an opaque background
     private val raender = java.util.concurrent.ConcurrentHashMap<String, Int>()
     fun randfarbe(url: String): Int? = raender[url]
     private val saeume = java.util.concurrent.ConcurrentHashMap<String, Float>()
@@ -167,7 +167,7 @@ object Logos {
         raender[url] = wert
     }
 
-    // Fast schwarze Flaeche mit unbuntem Inhalt (weisse Schrift auf Schwarz): im dunklen Erscheinungsbild wird sie umgekehrt
+    // Almost black area with non-coloured content (white lettering on black): in dark mode it is inverted
     private val umkehr = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     fun umkehren(url: String): Boolean? = umkehr[url]
     fun umkehrenMerken(url: String, wert: Boolean) {
@@ -175,31 +175,31 @@ object Logos {
         umkehr[url] = wert
     }
 
-    // Gemerkt wird die Quelle, die gezeigt wurde. Ein schon gemerktes, groesseres Bild bleibt, damit Liste (klein) und Kopf
-    // (gross) sich nicht gegenseitig die Quelle wegnehmen.
+    // The source that was shown is remembered. An already remembered, larger image stays, so that list (small) and header
+    // (large) do not take the source away from each other.
     fun remember(symbol: String, url: String) {
         val alt = resolved[symbol]
         if (alt != null && alt != url && (kanten[alt] ?: 0) > (kanten[url] ?: 0)) return
         resolved[symbol] = url
     }
 
-    // Gespeicherte Firmendaten (Website, Wikidata-Logo) fuer alle Logos, auch in Listen.
+    // Stored company data (website, Wikidata logo) for all logos, also in lists.
     @Volatile var firmen: kotlinx.coroutines.flow.StateFlow<Map<String, CompanyInfo>> = kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
-    // Konto fuer die Bilder der Wetten in der Aktivitaetsliste (Buchungen tragen nur die Kennung der Wette)
+    // Account for the images of the bets in the activity list (bookings carry only the bet's id)
     @Volatile var konto: kotlinx.coroutines.flow.StateFlow<app.tryfolio.data.Account>? = null
 
-    // Setzt der App-Zustand, Parameter sind Symbol und Name.
+    // Set by the app state, parameters are symbol and name.
     @Volatile var familieSuchen: ((String, String) -> Unit)? = null
     private val gefragt = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    // Einmal je Sitzung andere Notierungen derselben Aktie suchen lassen.
+    // Have other listings of the same stock searched once per session.
     fun ohneLogo(symbol: String, name: String) {
         if (Symbols.typeOf(symbol) != AssetType.STOCK || name.isBlank() || name == symbol) return
         if (gefragt.size < 200 && gefragt.add(symbol)) familieSuchen?.invoke(symbol, name)
     }
 
-    // Logos der Listen im Voraus auf die Platte holen (seit 0.84), damit sie beim Scrollen und nach einem Neustart ohne Netz
-    // da sind. Je Symbol die Quellen der Reihe nach, bis eine ein Bild liefert; hoechstens drei Abrufe zugleich.
+    // Fetch the logos of the lists to disk in advance (since 0.84), so they are there when scrolling and after a restart without
+    // network. Per symbol the sources in order until one delivers an image; at most three fetches at once.
     private val vorgeladen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     suspend fun vorladen(eintraege: List<Pair<String, CompanyInfo?>>, hoechstens: Int = 150) {
@@ -211,7 +211,7 @@ object Logos {
                 launch {
                     platz.acquire()
                     try {
-                        // Quellen der Reihe nach, bis eine gross genug ist; liefert keine genug, gilt die groesste brauchbare
+                        // Sources in order until one is large enough; if none delivers enough, the largest usable one applies
                         val geladen = mutableListOf<Pair<String, Int?>>()
                         for (url in urlsFor(symbol, info)) {
                             if (!app.tryfolio.plattform.logoVorladen(url)) continue
@@ -227,13 +227,13 @@ object Logos {
         }
     }
 
-    // Bildkante eines Logos aus den Bytes der Platte (nur der Kopf der Datei wird gelesen), null ohne Platte oder bei unbekanntem Format
+    // Image edge of a logo from the bytes on disk (only the file header is read), null without disk or for an unknown format
     private suspend fun plattenKante(url: String): Int? = withContext(Dispatchers.IO) {
         LogoAblage.platte?.holen(url)?.bytes?.let { BildMasse.lesen(it) }?.let { LogoAufloesung.kante(it.first, it.second) }
     }
 
-    // Gemerkte Familien unter ~ plus erstes Kuerzel, Wert sind die Kuerzel mit Komma. Sie liegen bei den
-    // Logo-Darstellungen, weil sie nur den Logos dienen.
+    // Remembered families under ~ plus the first ticker, the value is the tickers separated by commas. They are kept with the
+    // logo representations because they only serve the logos.
     fun familienLaden() {
         runCatching {
             Plattform.logoLooksLaden().forEach { (k, v) ->
@@ -244,45 +244,45 @@ object Logos {
         Gleichwerte.ablage = { g -> runCatching { Plattform.logoLookSpeichern("~" + g.sorted().first(), g.sorted().joinToString(",")) } }
     }
 
-    // Tag der letzten erfolglosen Suche, damit nicht jeder Start erneut sucht.
+    // Day of the last unsuccessful search, so not every launch searches again.
     fun gesucht(symbol: String): Long? = runCatching { Plattform.logoLooksLaden()["~!$symbol"]?.toLongOrNull() }.getOrNull()
 
     fun gesuchtMerken(symbol: String, tag: Long) { runCatching { Plattform.logoLookSpeichern("~!$symbol", tag.toString()) } }
 }
 
-// Logos mit eigener Hintergrundflaeche werden so weit vergroessert, dass sie die abgerundete Flaeche ausfuellen, die
-// Flaeche bekommt ihre Randfarbe. Bei freistehenden Zeichen merkt background, ob das Zeichen dunkel (Weiss) oder hell ist.
+// Logos with their own background area are enlarged until they fill the rounded area, the
+// area gets their edge colour. For free-standing marks background records whether the mark is dark (white) or light.
 data class LogoLook(val fill: Boolean, val background: Color)
 
-// Darstellung der Logos nach den Einstellungen (AppState setzt die Werte): farbig oder schwarz-weiss, rund oder eckig,
-// Trennlinien zwischen Listenzeilen an oder aus.
+// Representation of the logos by the settings (AppState sets the values): colour or black-and-white, round or square,
+// divider lines between list rows on or off.
 object LogoAnzeige {
     var farbig by mutableStateOf(true)
     var rund by mutableStateOf(true)
     var trennlinien by mutableStateOf(false)
-    // Falsch: Logos mit eigener einfarbiger Flaeche bleiben, wie sie sind (Darstellung wie in 0.78).
+    // False: logos with their own single-colour area stay as they are (representation as in 0.78).
     var hintergrundEntfernen by mutableStateOf(false)
 }
 
-// Kennfarben freistehender Zeichen: Weiss = dunkles Zeichen, ZEICHEN_HELL = fast weisses Zeichen, ZEICHEN_BUNT = farbiges Zeichen.
+// Identification colours of free-standing marks: white = dark mark, ZEICHEN_HELL = almost white mark, ZEICHEN_BUNT = coloured mark.
 internal val ZEICHEN_HELL = Color(0xFF1C1C1E)
 internal val ZEICHEN_BUNT = Color(0xFF808081)
 
-// Geladenes Logo der Plattform (Android: Bitmap aus Coil, Desktop: Skia-Bild): Groesse und eine auf n mal n
-// verkleinerte Kopie als ARGB-Werte, Zeile fuer Zeile.
+// Loaded logo of the platform (Android: bitmap from Coil, desktop: Skia image): size and a copy scaled down to n times
+// n as ARGB values, row by row.
 interface LogoPixel {
     val breite: Int
     val hoehe: Int
     fun verkleinert(n: Int): IntArray?
-    // Pixel in Originalgroesse oder auf hoechstens maxKante je Seite verkleinert (Seitenverhaeltnis bleibt).
+    // Pixels at original size or scaled down to at most maxKante per side (aspect ratio kept).
     fun feld(maxKante: Int): LogoFeld?
 }
 
 class LogoFeld(val breite: Int, val hoehe: Int, val px: IntArray)
 
-// Zwischenspeicher je Bildadresse mit Speicherbudget statt fester Eintragszahl: Die Bilder sind bis zu 384 Pixel gross, das
-// am laengsten ungenutzte faellt zuerst heraus. Ein Eintrag ohne Bild (nicht berechenbar) kostet fast nichts und merkt
-// sich das Ergebnis trotzdem. Zugriff nur im Hauptthread, gerechnet wird davor abseits davon.
+// Cache per image address with a memory budget instead of a fixed number of entries: the images are up to 384 pixels large, the
+// least recently used one is dropped first. An entry without an image (not computable) costs almost nothing and still
+// remembers the result. Access only on the main thread, computation happens before that off it.
 internal class LogoLru<V : Any>(private val maxBytes: Long = 40L * 1024 * 1024, private val maxEintraege: Int = 400, private val bytes: (V) -> Long) {
     private class Eintrag<V>(val wert: V, val bytes: Long)
     private val karte = LinkedHashMap<String, Eintrag<V>>()
@@ -302,15 +302,15 @@ internal class LogoLru<V : Any>(private val maxBytes: Long = 40L * 1024 * 1024, 
     }
 }
 
-// Speicherbedarf eines Logo-Bildes in Byte (RGBA), ohne Bild ein kleiner Pauschalwert.
+// Memory requirement of a logo image in bytes (RGBA), a small flat value without an image.
 internal fun ImageBitmap?.bytes(): Long = if (this == null) 64L else width.toLong() * height * 4
 
-// Freigestelltes Logo mit der Darstellung des freistehenden Zeichens.
-// dunkleFassung: bei mehrfarbigen Zeichen mit dunklen Teilen die Fassung fuer dunkle Flaechen (dunkle Teile hell, bunte bleiben).
+// Cut-out logo with the representation of the free-standing mark.
+// dunkleFassung: for multi-colour marks with dark parts, the version for dark areas (dark parts light, coloured ones stay).
 class FreiLogo(val bild: ImageBitmap, val look: LogoLook, val dunkleFassung: ImageBitmap? = null)
 
-// Ergebnisse des Freistellens je Bildadresse (Speicherbudget, siehe LogoLru), das am laengsten ungenutzte faellt zuerst heraus.
-// Zugriff nur im Hauptthread. Ein leeres Ergebnis heisst: nicht freistellbar.
+// Results of the cut-outs per image address (memory budget, see LogoLru), the least recently used one is dropped first.
+// Access only on the main thread. An empty result means: cannot be cut out.
 object LogoFrei {
     private class Geprueft(val frei: FreiLogo?)
     private val speicher = LogoLru<Geprueft> { it.frei?.bild.bytes() + it.frei?.dunkleFassung.bytes() }
@@ -329,7 +329,7 @@ object LogoFrei {
         if (LogoFreistellen.randfarbe(feld.px, feld.breite, feld.hoehe) == null) return null
         val frei = LogoFreistellen.freistellen(feld.px, feld.breite, feld.hoehe)
         if (frei === feld.px) return null
-        // Leeren Rand abschneiden, damit das Zeichen so gross wie andere Logos erscheint
+        // Crop the empty margin so the mark appears as large as other logos
         val (zu, zb, zh) = LogoFreistellen.zuschneiden(frei, feld.breite, feld.hoehe)
         val klein = LogoFreistellen.verkleinern(zu, zb, zh, 48).first
         val look = LogoLooks.freistehend(klein) ?: return null
@@ -339,8 +339,8 @@ object LogoFrei {
     }
 }
 
-// Logos mit eigener Flaeche und kleinem Zeichen darauf, auf das Zeichen zugeschnitten (LogoFreistellen.plattenRahmen),
-// je Bildadresse. Ein leeres Ergebnis heisst: Bild bleibt, wie es ist. Zugriff nur im Hauptthread.
+// Logos with their own area and a small mark on it, cropped to the mark (LogoFreistellen.plattenRahmen),
+// per image address. An empty result means: the image stays as it is. Access only on the main thread.
 object LogoRahmen {
     private class Geprueft(val bild: ImageBitmap?)
     private val speicher = LogoLru<Geprueft> { it.bild.bytes() }
@@ -348,7 +348,7 @@ object LogoRahmen {
     fun gemerkt(url: String): ImageBitmap? = speicher.holen(url)?.bild
     fun geprueft(url: String): Boolean = speicher.holen(url) != null
 
-    // Pixel des Logos, bei kleinem Zeichen schon zugeschnitten (fuer die schwarz-weisse Fassung)
+    // Pixels of the logo, already cropped for a small mark (for the black-and-white version)
     internal fun feld(bild: LogoPixel): LogoFeld? {
         val feld = bild.feld(LogoFreistellen.AUFLOESUNG) ?: return null
         val r = LogoFreistellen.plattenRahmen(feld.px, feld.breite, feld.hoehe) ?: return feld
@@ -366,8 +366,8 @@ object LogoRahmen {
     }
 }
 
-// Schwarz-weisse Fassung von Logos mit eigener Flaeche je Bildadresse (Grund und Zeichen nach Abstand zur
-// Flaechenfarbe), hoechstens 200, Zugriff nur im Hauptthread. Ein leeres Ergebnis heisst: nicht berechenbar.
+// Black-and-white version of logos with their own area per image address (background and mark by distance to the
+// area colour), at most 200, access only on the main thread. An empty result means: not computable.
 object LogoSw {
     private class Geprueft(val bild: ImageBitmap?)
     private val speicher = LogoLru<Geprueft> { it.bild.bytes() }
@@ -378,7 +378,7 @@ object LogoSw {
         speicher.holen(url)?.let { return it.bild }
         val erg = withContext(Dispatchers.Default) {
             val feld = LogoRahmen.feld(bild) ?: return@withContext null
-            // Ohne einheitlichen Rand (Verlauf, zweifarbiger Rand) trifft keine Flaechenfarbe: Zeichen nach Helligkeitsgruppen
+            // Without a uniform edge (gradient, two-colour edge) no area colour fits: mark by brightness groups
             val rand = LogoFreistellen.randfarbe(feld.px, feld.breite, feld.hoehe)
             val sw = if (rand != null) LogoFreistellen.schwarzWeiss(feld.px, rand) else LogoFreistellen.schwarzWeissNachHelligkeit(feld.px)
             logoBildErzeugen(LogoFeld(feld.breite, feld.hoehe, sw))
@@ -388,8 +388,8 @@ object LogoSw {
     }
 }
 
-// Schwarz-weiss ohne Hintergrund: nur das Zeichen als Maske je Bildadresse, hoechstens 200, Zugriff im Hauptthread.
-// Ein leeres Ergebnis heisst: nichts Brauchbares uebrig, dann bleibt die schwarz-weisse Fassung mit Flaeche.
+// Black-and-white without background: only the mark as a mask per image address, at most 200, access on the main thread.
+// An empty result means: nothing usable left, then the black-and-white version with area remains.
 object LogoTinte {
     private class Geprueft(val bild: ImageBitmap?)
     private val speicher = LogoLru<Geprueft> { it.bild.bytes() }
@@ -404,17 +404,17 @@ object LogoTinte {
     }
 }
 
-// Schwarz-weisse Fassungen einfacher Symbole aus fremden Quellen (Prognosemaerkte, Copytrading) je Bildadresse,
-// hoechstens 200, Zugriff im Hauptthread. Ein leeres Ergebnis heisst: Foto, Flagge oder sonst kein einfaches Symbol.
+// Black-and-white versions of simple icons from external sources (prediction markets, copy trading) per image address,
+// at most 200, access on the main thread. An empty result means: photo, flag or otherwise no simple icon.
 object LogoSymbol {
-    // sw: Bild mit Grund (hell: weisser Grund), maske: nur das Zeichen zum Einfaerben
+    // sw: image with background (light: white background), maske: only the mark for tinting
     class Fassung(val sw: ImageBitmap, val hell: Boolean, val maske: ImageBitmap?)
     private class Geprueft(val f: Fassung?)
     private val speicher = LogoLru<Geprueft> { it.f?.let { f -> f.sw.bytes() + f.maske.bytes() } ?: 64L }
 
     fun gemerkt(url: String): Fassung? = speicher.holen(url)?.f
 
-    // immer: sicher ein Logo (Kennzeichen der Quelle), ohne Pruefung auf Foto oder Flagge
+    // immer: certainly a logo (the source's identifier), without checking for photo or flag
     suspend fun holen(url: String, bild: LogoPixel, immer: Boolean): Fassung? {
         speicher.holen(url)?.let { return it.f }
         val erg = withContext(Dispatchers.Default) { symbolRechnen(bild, immer) }
@@ -425,9 +425,9 @@ object LogoSymbol {
     private fun symbolRechnen(bild: LogoPixel, immer: Boolean): Fassung? {
         val feld = bild.feld(LogoFreistellen.AUFLOESUNG) ?: return null
         if (!immer && !LogoFreistellen.einfachesSymbol(feld.px, feld.breite, feld.hoehe)) return null
-        // Weich auslaufender Rand faellt weg, Grund ist die Flaeche (bei durchsichtigem Rand null)
+        // A softly fading edge is dropped, the background is the area (null for a transparent edge)
         val t = LogoFreistellen.symbolTeile(feld.px, feld.breite, feld.hoehe)
-        // Durchsichtiger Grund: auf Weiss gelegt
+        // Transparent background: placed on white
         val px = if (t.grund != null) t.px else IntArray(t.px.size) { i ->
             val p = t.px[i]
             val a = (p ushr 24) and 0xFF
@@ -437,7 +437,7 @@ object LogoSymbol {
         val grund = t.grund ?: -1
         val swPx = LogoFreistellen.schwarzWeiss(px, grund)
         val sw = logoBildErzeugen(LogoFeld(t.breite, t.hoehe, swPx)) ?: return null
-        // Nur das Zeichen: die kleinere der beiden Helligkeitsgruppen (auch bei Kacheln mit Verlauf)
+        // Only the mark: the smaller of the two brightness groups (also for tiles with a gradient)
         val m = LogoFreistellen.zeichenNachHelligkeit(t.px)
         val maske = if (m.none { (it ushr 24) > 24 }) null
             else LogoFreistellen.zuschneiden(m, t.breite, t.hoehe).let { (zu, zb, zh) -> logoBildErzeugen(LogoFeld(zb, zh, zu)) }
@@ -445,8 +445,8 @@ object LogoSymbol {
     }
 }
 
-// Bild aus fremder Quelle in einer Kachel. Fotos, Flaggen und Bilder mit Verlauf bleiben immer im Original. Nur einfache
-// Symbole (etwa Parteizeichen) folgen Schwarz-weiss: mit Hintergrund schwarz-weiss, ohne Hintergrund nur das Zeichen.
+// Image from an external source in a tile. Photos, flags and images with gradients always stay original. Only simple
+// icons (such as party symbols) follow black-and-white: with background black-and-white, without background only the mark.
 @Composable
 internal fun SymbolBild(
     url: String,
@@ -459,7 +459,7 @@ internal fun SymbolBild(
     immerSymbol: Boolean = false,
     onError: () -> Unit,
 ) {
-    // Vorfuehrung: neutrale Flaeche ohne Bild
+    // Demo mode: neutral area without an image
     if (Vorfuehrung.aktiv) {
         Box(Modifier.size(groesse).clip(form).background(grund))
         return
@@ -492,17 +492,17 @@ internal fun SymbolBild(
     }
 }
 
-// Maske des Zeichens ohne jeden Hintergrund, auf den Inhalt zugeschnitten. Bei eigener Flaeche ist die Randfarbe der
-// Grund (ohne einheitlichen Rand die gemittelte Flaechenfarbe), sonst entscheidet LogoFreistellen.tinteMaske selbst.
+// Mask of the mark without any background, cropped to the content. With its own area the edge colour is the
+// background (without a uniform edge the averaged area colour), otherwise LogoFreistellen.tinteMaske decides itself.
 internal fun tinteFeld(bild: LogoPixel, look: LogoLook?): LogoFeld? {
     val feld = bild.feld(LogoFreistellen.AUFLOESUNG) ?: return null
-    // Deckender, einheitlicher Rand heisst eigene Flaeche, auch wenn die gemerkte Darstellung noch etwas anderes sagt
+    // An opaque, uniform edge means its own area, even if the remembered representation still says otherwise
     val rand = LogoFreistellen.randfarbe(feld.px, feld.breite, feld.hoehe)
-    // Eigene Flaeche ohne einheitlichen Rand (Verlauf, zweifarbiger Rand): das Zeichen ist die kleinere Helligkeitsgruppe
+    // Own area without a uniform edge (gradient, two-colour edge): the mark is the smaller brightness group
     val maske = if (look?.fill == true && rand == null) LogoFreistellen.zeichenNachHelligkeit(feld.px)
         else LogoFreistellen.tinteMaske(feld.px, feld.breite, feld.hoehe, rand)
-    // Ergibt die Maske fast nichts (ein einfarbiges Vollzeichen faellt als Platte weg), zaehlt die Deckkraft des Bildes selbst:
-    // ein Zeichen auf durchsichtigem Grund steht dann als helles Zeichen. Ein deckendes Bild ohne Durchsicht bleibt ohne Maske.
+    // If the mask yields almost nothing (a single-colour full mark drops out as a plate), the image's own opacity counts:
+    // a mark on a transparent background then appears as a light mark. An opaque image without transparency stays without a mask.
     var m = maske
     if (LogoAufloesung.sichtbarerAnteil(m) < LogoAufloesung.MASKE_MIN) {
         val roh = IntArray(feld.px.size) { (feld.px[it] and (0xFF shl 24)) or 0xFFFFFF }
@@ -516,11 +516,11 @@ internal fun tinteFeld(bild: LogoPixel, look: LogoLook?): LogoFeld? {
 
 object LogoLooks {
     val looks = mutableStateMapOf<String, LogoLook>()
-    // Quelle (Bildadresse), aus der die Darstellung des Symbols in dieser Sitzung berechnet wurde
+    // Source (image address) from which the symbol's representation was computed in this session
     val quelle = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var geladen = false
 
-    // Gemerkte Darstellungen laden, damit Logos schon beim ersten Bild richtig sitzen.
+    // Load remembered representations so logos sit correctly from the first frame.
     fun ensure() {
         if (geladen) return
         geladen = true
@@ -540,7 +540,7 @@ object LogoLooks {
     private fun Color.toArgbInt(): Int =
         ((alpha * 255).toInt() shl 24) or ((red * 255).toInt() shl 16) or ((green * 255).toInt() shl 8) or (blue * 255).toInt()
 
-    // Rand deckend und einheitlich heisst eigene Flaeche, sonst freistehendes Zeichen.
+    // An opaque and uniform edge means own area, otherwise a free-standing mark.
     fun analyze(bild: LogoPixel?): LogoLook? {
         if (bild == null || bild.breite < 8 || bild.hoehe < 8) return null
         val n = 48
@@ -561,8 +561,8 @@ object LogoLooks {
         return freistehend(small)
     }
 
-    // Freistehendes Zeichen: helle Flaeche fuer dunkle oder bunte Zeichen, dunkle fuer helle
-    // Als hell gilt nur ein fast weisses, unbuntes Zeichen. Bunte Zeichen (gruen, orange) bleiben, wie sie sind.
+    // Free-standing mark: light area for dark or coloured marks, dark for light ones
+    // Only an almost white, non-coloured mark counts as light. Coloured marks (green, orange) stay as they are.
     fun freistehend(small: IntArray): LogoLook? {
         var lum = 0.0; var saett = 0.0; var count = 0; var weiss = 0
         for (p in small) {
@@ -577,24 +577,24 @@ object LogoLooks {
             count++
         }
         if (count == 0) return null
-        // Ein Zeichen mit grossem weissem Teil (weisses a mit orangem Bogen) braucht die dunkle Flaeche, sonst verschwindet das Weiss
+        // A mark with a large white part (white a with an orange arc) needs the dark area, otherwise the white disappears
         val hell = (lum / count >= 0.75 && saett / count < 0.2) || weiss >= count * 0.3
         val dunkel = lum / count < 0.3
         return LogoLook(false, if (hell) ZEICHEN_HELL else if (dunkel) Color.White else ZEICHEN_BUNT)
     }
 }
 
-// Markenfarbe je Symbol aus dem geladenen Logo, fuer die Akzente im Derivate-Blatt.
+// Brand colour per symbol from the loaded logo, for the accents in the derivatives sheet.
 object LogoColors {
     val colors = mutableStateMapOf<String, Color>()
 
-    // Haeufigste kraeftige Farbe: Pixel mit wenig Saettigung oder Deckkraft auslassen, Farben grob quantisieren
-    // und die groesste Gruppe mitteln.
+    // Most frequent strong colour: skip pixels with little saturation or opacity, quantise colours coarsely
+    // and average the largest group.
     fun dominant(bild: LogoPixel?): Color? {
         if (bild == null || bild.breite == 0 || bild.hoehe == 0) return null
         val n = 32
         val small = bild.verkleinert(n) ?: return null
-        val bins = HashMap<Int, IntArray>()   // key zu count, rSum, gSum, bSum
+        val bins = HashMap<Int, IntArray>()   // key to count, rSum, gSum, bSum
         for (y in 0 until n) for (x in 0 until n) {
             val p = small[y * n + x]
             val a = (p ushr 24) and 0xFF
@@ -613,11 +613,11 @@ object LogoColors {
     }
 }
 
-// Grund schwarz-weisser Logos mit eigener Flaeche: weiss bei heller Flaeche, sonst schwarz (wie LogoFreistellen.schwarzWeiss)
+// Background of black-and-white logos with their own area: white for a light area, otherwise black (as LogoFreistellen.schwarzWeiss)
 private fun swGrund(c: Color): Color =
     if (0.299f * c.red + 0.587f * c.green + 0.114f * c.blue >= 0.6f) Color.White else Color.Black
 
-// Farbe einer Flaeche nach derselben Regel wie tintenMatrix
+// Colour of an area by the same rule as tintenMatrix
 private fun tinteFarbe(c: Color, dunkel: Boolean): Color {
     val l = 0.299f * c.red + 0.587f * c.green + 0.114f * c.blue
     val v = (1f - 8f * (0.97f - l)).coerceIn(0f, 1f)
@@ -630,7 +630,7 @@ private fun grau(c: Color): Color {
     return Color(l, l, l)
 }
 
-// Laedt die Quellen der Reihe nach und zeigt zuletzt das Buchstabenfeld. Nebenbei wird die Markenfarbe bestimmt.
+// Loads the sources in order and finally shows the letter field. The brand colour is determined along the way.
 @Composable
 fun InstrumentLogo(
     symbol: String,
@@ -642,7 +642,7 @@ fun InstrumentLogo(
     ohneHintergrund: Boolean = LogoAnzeige.hintergrundEntfernen,
     onBild: ((LogoPixel?) -> Unit)? = null,
 ) {
-    // Nur Eintraege dieses Symbols beobachten, sonst baut sich beim Aktualisieren anderer Firmen jede sichtbare Zeile neu auf
+    // Observe only entries of this symbol, otherwise every visible row rebuilds when other companies are updated
     val firmaAusListe by remember(symbol, info != null) {
         if (info != null) flowOf(null) else Logos.firmen.map { it[symbol] }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = startFirma(symbol, info))
@@ -652,8 +652,8 @@ fun InstrumentLogo(
     val firma = info ?: firmaAusListe
     val extraStand = Logos.extraStand
     val urls = remember(symbol, name, firma?.logoUrl, firma?.website, familie, extraStand) { if (LogoDarstellung.logoPasst(symbol, name)) Logos.urlsFor(symbol, firma, familie) else emptyList() }
-    // Zu kleine Quellen (zum Beispiel ein 16-Pixel-Symbol) werden nicht hochgezogen: es folgt die naechste Quelle, am Ende die
-    // groesste brauchbare, sonst das Buchstabenfeld. gesehen: Bildkante je Quellen-Nummer der zu kleinen Quellen.
+    // Sources that are too small (for example a 16-pixel icon) are not upscaled: the next source follows, at the end the
+    // largest usable one, otherwise the letter field. gesehen: image edge per source number of the too-small sources.
     val noetig = LogoAufloesung.noetigePixel(size, LocalDensity.current.density)
     val gesehen = remember(symbol, urls, noetig) {
         mutableStateMapOf<Int, Int>().also { m ->
@@ -665,7 +665,7 @@ fun InstrumentLogo(
     var fest by remember(symbol, urls) { mutableStateOf(-1) }
 
     if (urls.isEmpty() || failed || index > urls.lastIndex || Vorfuehrung.aktiv) {
-        // Vielleicht hat eine andere Notierung derselben Aktie ein Logo
+        // Maybe another listing of the same stock has a logo
         androidx.compose.runtime.LaunchedEffect(symbol) {
             if (!Vorfuehrung.aktiv) {
                 Logos.ohneLogo(symbol, name)
@@ -678,7 +678,7 @@ fun InstrumentLogo(
 
     LogoLooks.ensure()
     val url = urls[index]
-    // Naechste Quelle; nach der letzten die groesste zu kleine, wenn sie als Notloesung taugt, sonst Buchstabenfeld
+    // Next source; after the last one the largest too-small one if it works as a stopgap, otherwise the letter field
     fun weiter() {
         if (index < urls.lastIndex) { index += 1; return }
         val wahl = LogoAufloesung.auswahl(gesehen.entries.sortedBy { it.key }.map { urls[it.key] to it.value }, noetig)
@@ -688,10 +688,10 @@ fun InstrumentLogo(
     var angenommen by remember(url, fest, noetig) {
         mutableStateOf(fest == index || Logos.kante(url)?.let { LogoAufloesung.eignung(it, noetig) == LogoAufloesung.Eignung.GUT } == true)
     }
-    // Wahr, wenn das geladene Bild gross genug ist (oder als beste Notloesung gewaehlt wurde); sonst geht es zur naechsten Quelle
+    // True if the loaded image is large enough (or was chosen as the best stopgap); otherwise on to the next source
     fun pruefen(bild: LogoPixel?): Boolean {
         val kante = bild?.let { LogoAufloesung.kante(it.breite, it.hoehe) } ?: return true
-        // Index mit einer sehr breiten Wortmarke (ab 3:1): in der Kachel waere sie winzig, es folgt die Flagge oder das Globus-Zeichen
+        // Index with a very wide wordmark (from 3:1): in the tile it would be tiny, the flag or the globe icon follows
         if (bild != null && app.tryfolio.engine.IndexLogos.kennt(symbol) && LogoAufloesung.zuBreit(bild.breite, bild.hoehe)) {
             Logos.breitMerken(url)
             failed = true
@@ -703,19 +703,19 @@ fun InstrumentLogo(
         weiter()
         return false
     }
-    // Freigestelltes Bild (nur bei Hintergrund entfernen): sofort aus dem Zwischenspeicher, sonst nach der Rechnung
+    // Cut-out image (only when removing background): immediately from the cache, otherwise after the computation
     var frei by remember(url, ohneHintergrund) { mutableStateOf(if (ohneHintergrund) LogoFrei.gemerkt(url) else null) }
-    // Schwarz-weisse Fassung bei Logos mit eigener Flaeche (nur ohne Farbe)
+    // Black-and-white version for logos with their own area (only without colour)
     var swBild by remember(url, farbig) { mutableStateOf(if (!farbig) LogoSw.gemerkt(url) else null) }
-    // Eigene Flaeche mit kleinem Zeichen: auf das Zeichen zugeschnitten
+    // Own area with a small mark: cropped to the mark
     var rahmen by remember(url) { mutableStateOf(LogoRahmen.gemerkt(url)) }
     val scope = rememberCoroutineScope()
     val dunkel = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    // Pixel-Analyse (Skalieren + Farbauswertung) abseits des Hauptthreads und nur, wenn fuer das Symbol noch nichts gemerkt ist
+    // Pixel analysis (scaling + colour evaluation) off the main thread and only if nothing is remembered yet for the symbol
     suspend fun analysieren(bild: LogoPixel?): LogoLook? {
         var look = LogoLooks.looks[symbol]
-        // Die gemerkte Darstellung gehoert zur Quelle, aus der sie berechnet wurde. Kommt das Logo jetzt von einer anderen
-        // Quelle (zum Beispiel nach dem Wechsel von einem 16-Pixel-Symbol zu einem grossen Bild), wird neu gerechnet.
+        // The remembered representation belongs to the source it was computed from. If the logo now comes from another
+        // source (for example after switching from a 16-pixel icon to a large image), it is recomputed.
         val brauchtLook = (look == null || LogoLooks.quelle[symbol] != url) && bild != null
         val brauchtFarbe = !LogoColors.colors.containsKey(symbol) && bild != null
         if (brauchtLook || brauchtFarbe) {
@@ -728,7 +728,7 @@ fun InstrumentLogo(
         return look
     }
 
-    // Schwarz-weiss ohne Hintergrund: nur das Zeichen, schwarz (im dunklen Modus weiss), ohne Flaeche oder Plaettchen
+    // Black-and-white without background: only the mark, black (white in dark mode), without area or plate
     val nurZeichen = ohneHintergrund && !farbig
     var maske by remember(url, nurZeichen) { mutableStateOf(if (nurZeichen) LogoTinte.gemerkt(url) else null) }
     var maskeFehlt by remember(url, nurZeichen) { mutableStateOf(false) }
@@ -741,7 +741,7 @@ fun InstrumentLogo(
             } else LogoBild(
                 url = url,
                 contentDescription = name,
-                // unsichtbar laden, bis die Maske gerechnet ist
+                // load invisibly until the mask is computed
                 modifier = zm.graphicsLayer { alpha = 0f },
                 contentScale = ContentScale.Fit,
                 onSuccess = { bild ->
@@ -773,23 +773,23 @@ fun InstrumentLogo(
     val graustufen: Boolean
     val zeichenAnteil: Float
     if (!ohneHintergrund) {
-        // Behalten: Darstellung wie in 0.78. Immer eine Flaeche (Randfarbe, bei freistehenden Zeichen hell oder dunkel),
-        // Logos mit eigener Flaeche fuellen sie aus, freistehende Zeichen sitzen mit 0.68 darauf.
+        // Keep: representation as in 0.78. Always an area (edge colour, light or dark for free-standing marks),
+        // logos with their own area fill it, free-standing marks sit on it at 0.68.
         val grund = look?.background?.let { if (it == ZEICHEN_BUNT) Color.White else it } ?: MaterialTheme.colorScheme.surfaceContainerHigh
         graustufen = !farbig
         flaeche = if (!graustufen) grund else if (look == null) grau(grund) else if (look.fill) swGrund(grund) else tinteFarbe(grund, false)
-        // Helles Zeichen auf dunklem Plaettchen: in Schwarz-weiss als ganze Form weiss
+        // Light mark on a dark plate: in black-and-white white as a whole shape
         faerbung = if (!farbig && look != null && !look.fill && look.background == ZEICHEN_HELL) Color.White else null
         zeichenAnteil = LogoDarstellung.ZEICHEN_AUF_FLAECHE
     } else {
-        // Entfernen: Zeichen ohne eigene Flaeche stehen frei auf der Seite. Nur ein dunkles Zeichen im dunklen Modus
-        // bekommt eine dezente helle Flaeche; ein helles Zeichen im hellen Modus wird dunkel eingefaerbt.
+        // Remove: marks without their own area stand free on the page. Only a dark mark in dark mode
+        // gets a subtle light area; a light mark in light mode is tinted dark.
         val freistehend = look != null && !look.fill
         val art = LogoDarstellung.art(farbig, eigeneFlaeche, freistehend)
         val zeichenDunkel = freistehend && look!!.background == Color.White
         val zeichenHell = freistehend && look!!.background == ZEICHEN_HELL
-        // Schwarz-weiss ohne Hintergrund: Graustufen, damit Aussparungen im Zeichen erhalten bleiben. Ganz eingefaerbt wird
-        // nur ein Zeichen, das sonst auf dem Grund verschwinden wuerde (hell auf hell, dunkel auf dunkel).
+        // Black-and-white without background: greyscale, so cut-outs in the mark are preserved. Fully tinted is
+        // only a mark that would otherwise disappear on the background (light on light, dark on dark).
         graustufen = art == LogoDarstellung.Art.GRAUSTUFEN || art == LogoDarstellung.Art.EINFARBIG
         flaeche = when {
             look != null && look.fill -> if (!farbig) swGrund(look.background) else look.background
@@ -797,9 +797,9 @@ fun InstrumentLogo(
         }
         faerbung = when {
             zeichenHell && (!dunkel || !farbig) -> MaterialTheme.colorScheme.onSurface
-            // Ohne Hintergrund: ein dunkles Zeichen wird im dunklen Modus hell eingefaerbt statt hinterlegt
+            // Without background: a dark mark is tinted light in dark mode instead of being backed
             zeichenDunkel && dunkel -> MaterialTheme.colorScheme.onSurface
-            // Zeichen, dessen Hauptfarbe auf dem Grund verschwände (dunkel auf dunkel, hell auf hell), nimmt die Schriftfarbe (916)
+            // A mark whose main colour would disappear on the background (dark on dark, light on light) takes the text colour (916)
             freistehend && flaeche == null -> LogoColors.colors[symbol]?.let { d ->
                 val l = d.luminance()
                 if ((dunkel && l < 0.2f) || (!dunkel && l > 0.85f)) MaterialTheme.colorScheme.onSurface else null
@@ -808,16 +808,16 @@ fun InstrumentLogo(
         }
         zeichenAnteil = LogoDarstellung.zeichenAnteil(rund, flaeche != null)
     }
-    // Schwarz-weiss: alle Logos werden Tinte. Farbige Teile schwarz, helle Aussparungen bleiben hell. Nur freistehende
-    // Zeichen ohne Hintergrund im dunklen Modus umgekehrt (weiss), Plaettchen und eigene Flaechen bleiben schwarz-weiss.
+    // Black-and-white: all logos become ink. Coloured parts black, light cut-outs stay light. Only free-standing
+    // marks without background are inverted (white) in dark mode, plates and own areas stay black-and-white.
     val tinte = !farbig && look?.fill != true
     val tinteUmgekehrt = ohneHintergrund && dunkel && look?.fill != true
-    // Dunkle Flaeche, dunkles mehrfarbiges Zeichen: dunkle Teile hell, bunte Teile bleiben, statt alles einfarbig zu faerben
+    // Dark area, dark multi-colour mark: dark parts light, coloured parts stay, instead of tinting everything one colour
     val aufgehellt = ohneHintergrund && dunkel && faerbung != null && frei?.dunkleFassung != null
-    // Fast schwarze Flaeche mit weisser Schrift: im dunklen Modus helle Flaeche mit dunklem Zeichen, sonst unsichtbarer Kreis
+    // Almost black area with white lettering: in dark mode a light area with a dark mark, otherwise an invisible circle
     val invertiert = umkehren && dunkel && farbig && !ohneHintergrund && eigeneFlaeche
-    // Deckender Grund bis an den Bildrand (nicht weiss): Randsaum abschneiden und den Kreis mit der gemessenen Randfarbe fuellen,
-    // damit das verkleinerte Bild nahtlos im Kreis liegt
+    // Opaque background up to the image edge (not white): cut off the edge fringe and fill the circle with the measured edge colour,
+    // so the scaled-down image lies seamlessly in the circle
     val nahtlos: Color? = randfarbe?.let { Color(it) }?.takeIf { eigeneFlaeche && farbig && !ohneHintergrund && !invertiert && it.luminance() < 0.9f }
     val bildFilter: Modifier = when {
         invertiert -> Modifier.graphicsLayer {
@@ -841,7 +841,7 @@ fun InstrumentLogo(
             .then(if (invertiert) Modifier.background(Color.White) else if (nahtlos != null) Modifier.background(nahtlos) else if (flaeche != null) Modifier.background(flaeche) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        // Leicht vergroessert, damit keine Ecken bleiben. Freistehende Zeichen sitzen mit Rand in der Mitte.
+        // Slightly enlarged so no corners remain. Free-standing marks sit in the middle with a margin.
         val bildModifier = (if (eigeneFlaeche) Modifier.fillMaxSize().graphicsLayer { scaleX = vergroesserung; scaleY = vergroesserung }
                 .then(if (nahtlos != null) Modifier.drawWithContent {
                     val b = this@drawWithContent.size.width
@@ -850,7 +850,7 @@ fun InstrumentLogo(
                     clipRect(d, d, b - d, h - d) { this@drawWithContent.drawContent() }
                 } else Modifier)
             else {
-                // Freistehendes Zeichen: breite Schriftzuege schrumpfen, bis der Inhalt mit Rand im Kreis liegt
+                // Free-standing mark: wide lettering shrinks until the content lies within the circle with a margin
                 val frei = LogoAufloesung.massstab(radius, zeichenAnteil, 1f)
                 Modifier.size((size * zeichenAnteil).dp).then(if (frei < 1f) Modifier.graphicsLayer { scaleX = frei; scaleY = frei } else Modifier)
             }).then(bildFilter)
@@ -867,7 +867,7 @@ fun InstrumentLogo(
         } else LogoBild(
             url = url,
             contentDescription = name,
-            // Unsichtbar, bis die Aufloesung geprueft ist (ein zu kleines Bild blitzt nie auf)
+            // Invisible until the resolution is checked (a too-small image never flashes up)
             modifier = if (angenommen) bildModifier else bildModifier.graphicsLayer { alpha = 0f },
             contentScale = if (eigeneFlaeche) ContentScale.Crop else ContentScale.Fit,
             onSuccess = { bild ->
@@ -915,7 +915,7 @@ fun InstrumentLogo(
     }
 }
 
-// Logo mit den Stammdaten aus dem Zustand (ISIN, Wikidata-Logo).
+// Logo with the master data from the state (ISIN, Wikidata logo).
 @Composable
 fun InstrumentLogo(state: AppState, symbol: String, name: String, size: Int = 36) {
     val firma by remember(state, symbol) {
@@ -924,8 +924,8 @@ fun InstrumentLogo(state: AppState, symbol: String, name: String, size: Int = 36
     InstrumentLogo(symbol, name, size, firma)
 }
 
-// Helligkeit steil auf Schwarz oder Weiss: alles unter fast Weiss wird Tinte, Weiss bleibt Grund (hell = 1 - 8 * (0.97 - L)).
-// Im dunklen Modus umgekehrt. Deckkraft bleibt, damit Kanten weich sind.
+// Brightness steeply to black or white: everything below almost white becomes ink, white stays background (hell = 1 - 8 * (0.97 - L)).
+// Inverted in dark mode. Opacity stays so edges are soft.
 internal fun tintenMatrix(dunkel: Boolean): ColorMatrix {
     val k = if (dunkel) -8f else 8f
     val e = (if (dunkel) 1f + 8f * 0.97f else 1f - 8f * 0.97f) * 255f
@@ -938,7 +938,7 @@ internal fun tintenMatrix(dunkel: Boolean): ColorMatrix {
     ))
 }
 
-// Warme Toenung fuer farbige Logos im Sepia-Modus (volle Sepia-Matrix).
+// Warm tint for coloured logos in sepia mode (full sepia matrix).
 internal fun sepiaMatrix(staerke: Float = 1f): ColorMatrix {
     val a = staerke.coerceIn(0f, 1f); val o = 1f - a
     return ColorMatrix(floatArrayOf(
@@ -949,7 +949,7 @@ internal fun sepiaMatrix(staerke: Float = 1f): ColorMatrix {
     ))
 }
 
-// Startwerte der Beobachtung; das Auslesen von .value geschieht hier ausserhalb der Komposition
+// Initial values of the observation; reading .value happens here outside the composition
 private fun startFirma(symbol: String, info: Any?) = if (info != null) null else Logos.firmen.value[symbol]
 private fun startFamilie(symbol: String) = Gleichwerte.familien.value[symbol].orEmpty()
 private fun startStamm(state: AppState, symbol: String) = state.companies.value[symbol]

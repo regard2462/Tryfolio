@@ -3,12 +3,12 @@ package app.tryfolio.engine
 import kotlin.math.max
 import kotlin.math.min
 
-// [0.82] Regeln fuer den Seitenumbruch des Berichts, rein gerechnet (ExportBericht.Bau wendet sie an):
-// - Ein Absatz bis zu KURZ_ABSATZ Zeilen wird nie zwischen zwei Seiten getrennt, laengere nur mit mindestens MIN_ZEILEN Zeilen je Seite
-//   (bevorzugt nach einem Satzende).
-// - Eine kurze Liste (Aufzaehlungspunkte, Nachrichten) bleibt zusammen, eine lange wird mit mindestens MIN_ZEILEN Eintraegen je Seite getrennt.
-// - Eine Tabelle bis TABELLE_ZUSAMMEN Punkte Hoehe bleibt auf einer Seite, eine groessere beginnt mit Kopfzeile und zwei Zeilen und wiederholt
-//   die Kopfzeile auf jeder Folgeseite.
+// [0.82] rules for the page break of the report, purely computed (ExportBericht.Bau applies them):
+// - a paragraph of up to KURZ_ABSATZ lines is never split between two pages, longer ones only with at least MIN_ZEILEN lines per page
+//   (preferably after the end of a sentence).
+// - a short list (bullet points, news) stays together, a long one is split with at least MIN_ZEILEN entries per page.
+// - a table up to TABELLE_ZUSAMMEN points high stays on one page, a larger one starts with header row and two rows and repeats
+//   the header row on every following page.
 object SeitenRegeln {
     const val KURZ_ABSATZ = 8
     const val MIN_ZEILEN = 2
@@ -17,15 +17,15 @@ object SeitenRegeln {
 
     private val SATZENDE = charArrayOf('.', '!', '?', ':', '"', '”', ')')
 
-    // Wie viele Zeilen eines Absatzes auf der laufenden Seite stehen (frei: so viele Zeilen haben dort noch Platz).
-    // Rueckgabe: alle Zeilen, wenn sie passen; 0, wenn der ganze Absatz auf die naechste Seite zieht; sonst die Zahl der Zeilen vor dem Umbruch
+    // How many lines of a paragraph are on the current page (frei: that many lines still have room there).
+    // Returns: all lines if they fit; 0 if the whole paragraph moves to the next page; otherwise the number of lines before the break
     fun absatzTeilung(zeilen: List<String>, frei: Int): Int {
         val n = zeilen.size
         if (frei >= n) return n
         if (n <= KURZ_ABSATZ) return 0
         val k = min(frei, n - MIN_ZEILEN)
         if (k < MIN_ZEILEN) return 0
-        // Satzende bevorzugen, wenn es hoechstens drei Zeilen vor dem Seitenende liegt
+        // prefer the end of a sentence if it is at most three lines before the end of the page
         for (i in k downTo max(MIN_ZEILEN, k - 3)) {
             val s = zeilen[i - 1].trimEnd()
             if (s.isNotEmpty() && s.last() in SATZENDE) return i
@@ -33,9 +33,9 @@ object SeitenRegeln {
         return k
     }
 
-    // Wie viele Eintraege einer Liste (Hoehen in Punkten) auf der laufenden Seite stehen (frei: Platz in Punkten).
-    // Rueckgabe: alle, wenn sie passen; 0, wenn die ganze Liste auf die naechste Seite zieht (sie ist hoechstens zusammen hoch); sonst die
-    // Zahl vor dem Umbruch, so dass auf beiden Seiten mindestens mindest Eintraege stehen
+    // How many entries of a list (heights in points) are on the current page (frei: room in points).
+    // Returns: all if they fit; 0 if the whole list moves to the next page (it is at most zusammen high); otherwise the
+    // number before the break, so that at least mindest entries are on both pages
     fun listeTeilung(hoehen: List<Float>, frei: Float, zusammen: Float = LISTE_ZUSAMMEN, mindest: Int = MIN_ZEILEN): Int {
         val n = hoehen.size
         val gesamt = hoehen.sum()
@@ -48,15 +48,15 @@ object SeitenRegeln {
         return if (k < mindest) 0 else k
     }
 
-    // Hoechste Hoehe von Ueberschrift samt Einleitung, die mit einer Tabelle auf die neue Seite zieht
+    // maximum height of heading with introduction that moves to the new page with a table
     const val ANKER_MAX = 150f
 
-    // Zieht die Ueberschrift samt Einleitung (Anker, ankerY bis y) mit der Tabelle auf die neue Seite? Ja, wenn es einen Anker gibt, er nicht schon
-    // oben auf der Seite steht (oben = Seitenrand) und mit der Einleitung nicht hoeher als ANKER_MAX ist
+    // Does the heading with its introduction (anker, ankerY to y) move with the table to the new page? Yes, if there is an anchor, it is not already
+    // at the top of the page (oben = page margin) and with the introduction is not taller than ANKER_MAX
     fun ankerZiehtMit(hatAnker: Boolean, ankerY: Float, y: Float, oben: Float): Boolean =
         hatAnker && ankerY > oben + 1f && y - ankerY <= ANKER_MAX
 
-    // Platz, den eine Tabelle vor ihrer ersten Zeile braucht: ganz, wenn sie klein ist (gesamt = Zeilen ohne Kopf, 0 = unbekannt), sonst Kopf und zwei Zeilen
+    // room a table needs before its first row: all of it if it is small (gesamt = rows without header, 0 = unknown), otherwise header and two rows
     fun tabellenStart(kopf: Float, zeilenGesamt: Float, zeile: Float): Float =
         if (zeilenGesamt > 0f && kopf + zeilenGesamt <= TABELLE_ZUSAMMEN) kopf + zeilenGesamt else kopf + MIN_ZEILEN * zeile
 }

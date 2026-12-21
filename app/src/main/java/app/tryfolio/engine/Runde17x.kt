@@ -1,25 +1,25 @@
 package app.tryfolio.engine
 
-// Runde 17, Umsetzer X: Pruefungen und Regeln fuer die Exporte (Kurzuebersicht, Bericht) und die Modelleingaben. Reine Rechnung,
-// ohne Netz testbar.
+// Round 17, implementer X: checks and rules for the exports (short overview, report) and the model inputs. Pure calculation,
+// testable without network.
 object Runde17x {
 
-    // ------------------------------------------------------------ Plausibilitaet der Eingaben der Modelle
+    // ------------------------------------------------------------ Plausibility of the model inputs
 
-    // Ein Branchen-KGV ausserhalb dieser Grenzen (Durchschnitt einer Branche mit Verlustfirmen und Sondereffekten) taugt nicht als Vergleichswert
+    // A sector P/E outside these limits (average of a sector with loss-making firms and special effects) is no good as a comparison value
     const val BRANCHE_KGV_MIN = 3.0
     const val BRANCHE_KGV_MAX = 60.0
 
     fun brancheKgvOk(v: Double?): Double? = v?.takeIf { it.isFinite() && it in BRANCHE_KGV_MIN..BRANCHE_KGV_MAX }
 
-    // Buchwert je Aktie mal Aktienzahl muss zum Eigenkapital passen (Faktor 2 wie bei Runde16); ohne Angaben gilt er als brauchbar
+    // Book value per share times share count must fit equity (factor 2 as in Runde16); without data it counts as usable
     fun buchwertOk(buchwertJeAktie: Double, aktien: Double?, eigenkapital: Double?): Boolean {
         if (!(buchwertJeAktie > 0.0) || aktien == null || !(aktien > 0.0) || eigenkapital == null || !(eigenkapital > 0.0)) return true
         val q = buchwertJeAktie * aktien / eigenkapital
         return q in (1.0 / Runde16.FAKTOR)..Runde16.FAKTOR
     }
 
-    // Eigenkapital der juengsten Bilanz als Bilanzsumme minus Verbindlichkeiten; null, wenn eine Angabe fehlt
+    // Equity of the latest balance sheet as total assets minus liabilities; null if one item is missing
     fun eigenkapital(jahre: List<Qualitaet.Jahr>): Double? {
         val j = jahre.maxByOrNull { it.ende } ?: return null
         val summe = j.bilanzsumme ?: return null
@@ -27,9 +27,9 @@ object Runde17x {
         return (summe - schulden).takeIf { it > 0.0 }
     }
 
-    // ------------------------------------------------------------ Urteil
+    // ------------------------------------------------------------ Verdict
 
-    // Streuung der Modellwerte: hoechster durch niedrigsten; ab diesem Faktor sind die Modelle uneinig
+    // Spread of the model values: highest divided by lowest; from this factor on the models disagree
     const val STREUUNG_WARNUNG = 3.0
 
     fun streuung(werte: List<Double>): Double? {
@@ -38,8 +38,8 @@ object Runde17x {
         return w.max() / w.min()
     }
 
-    // [0.90] Mass fuer "Uneinheitlich": ab QUARTIL_AB Werten das Verhaeltnis von oberem zu unterem Viertel (Q3/Q1, linear interpoliert),
-    // damit ein einzelner Ausreisser das Urteil nicht kippt; bei zwei oder drei Werten bleibt hoechster durch niedrigsten.
+    // [0.90] Measure for "Uneinheitlich" (inconsistent): from QUARTIL_AB values on the ratio of upper to lower quarter (Q3/Q1, linearly interpolated),
+    // so that a single outlier does not tip the verdict; with two or three values it remains highest divided by lowest.
     const val QUARTIL_AB = 4
     const val QUARTIL_UNEINHEITLICH = 3.0
     const val MAXMIN_UNEINHEITLICH = 5.0
@@ -57,10 +57,10 @@ object Runde17x {
         return q(0.75) / q(0.25)
     }
 
-    // Grenze fuer streuMass bei so vielen Werten: Q3/Q1 ueber 3, sonst Max/Min ueber 5
+    // Limit for streuMass with this many values: Q3/Q1 above 3, otherwise max/min above 5
     fun schwelleUneinheitlich(anzahl: Int): Double = if (anzahl >= QUARTIL_AB) QUARTIL_UNEINHEITLICH else MAXMIN_UNEINHEITLICH
 
-    // Lage des Kurses gegen alle Modellwerte: -1 unter allen, +1 ueber allen, 0 dazwischen (null ohne Kurs oder Werte)
+    // Position of the price against all model values: -1 below all, +1 above all, 0 in between (null without price or values)
     fun lage(kurs: Double?, werte: List<Double>): Int? {
         val k = kurs?.takeIf { it > 0.0 && it.isFinite() } ?: return null
         val w = werte.filter { it > 0.0 && it.isFinite() }
@@ -70,13 +70,13 @@ object Runde17x {
 
     fun tragfaehig(anzahlModelle: Int): Boolean = anzahlModelle >= Widerspruch.MIN_MODELLE_URTEIL
 
-    // ------------------------------------------------------------ Waage
+    // ------------------------------------------------------------ Scale
 
-    // Waage aus den Gewichten: (dafuer minus dagegen) durch die Summe, in Prozent, gerundet wie BullBear.waage
+    // Scale from the weights: (for minus against) divided by the sum, in percent, rounded like BullBear.waage
     fun waageWert(dafuer: Double, dagegen: Double): Int? =
         if (dafuer + dagegen <= 0.0) null else Math.round((dafuer - dagegen) / (dafuer + dagegen) * 100).toInt()
 
-    // ------------------------------------------------------------ Nachrichten
+    // ------------------------------------------------------------ News
 
     private val INSIDER_NEWS = listOf(
         "insider kauft", "insider kaufen", "insider-kauf", "insiderkauf", "insider verkauft", "insider verkaufen", "insiderverkauf", "insider-verkauf",
@@ -85,18 +85,18 @@ object Runde17x {
         "sells shares", "directors' dealings", "eigengeschäft", "eigengeschaeft",
     )
 
-    // Titel einer Meldung, die ein Insidergeschaeft nennt
+    // Title of a filing that names an insider transaction
     fun nenntInsiderGeschaeft(titel: String): Boolean {
         val t = titel.lowercase()
         return INSIDER_NEWS.any { t.contains(it) }
     }
 
-    // ------------------------------------------------------------ Namen von Positionen eines ETFs
+    // ------------------------------------------------------------ Names of an ETF's positions
 
     private val KLASSE = Regex("(?i)\\s+(class|series|klasse)\\s+[a-z0-9]{1,2}\\.?$")
     private val RECHTSFORM = Regex("(?i)\\s+(inc\\.?|corp\\.?|corporation|co\\.?|company|ltd\\.?|limited|plc|ag|se|sa|nv|n\\.v\\.|oyj|ab|asa|holdings?)$")
 
-    // "Alphabet Inc Class A" ergibt "Alphabet", "Eli Lilly and Co" ergibt "Eli Lilly"
+    // "Alphabet Inc Class A" gives "Alphabet", "Eli Lilly and Co" gives "Eli Lilly"
     fun firmenKurzname(name: String): String {
         var s = name.trim()
         s = KLASSE.replace(s, "")
@@ -106,16 +106,16 @@ object Runde17x {
         return s.ifBlank { name.trim() }
     }
 
-    // Positionen mit gleichem Kurznamen (Aktienklassen derselben Firma) zusammenfassen, Reihenfolge nach Anteil
+    // Merge positions with the same short name (share classes of the same company), ordered by share
     fun positionenZusammen(liste: List<Pair<String, Double>>): List<Pair<String, Double>> {
         val summen = LinkedHashMap<String, Double>()
         for ((n, a) in liste) summen.merge(firmenKurzname(n), a) { x, y -> x + y }
         return summen.entries.map { it.key to it.value }.sortedByDescending { it.second }
     }
 
-    // ------------------------------------------------------------ Halter mit gleichem Anteil (Zurechnung)
+    // ------------------------------------------------------------ Holders with the same share (attribution)
 
-    // Halter mit demselben Anteil (Abweichung unter 0,05 Prozentpunkten) sind Zurechnungen einer Gruppe, nicht mehrere Grossaktionaere
+    // Holders with the same share (difference under 0.05 percentage points) are attributions of one group, not several major shareholders
     class HalterGruppe(val erster: String, val anzahl: Int, val anteil: Double, val datum: String, val stellen: List<Int>)
 
     fun halterGruppen(namen: List<Triple<String, Double, String>>): List<HalterGruppe> {

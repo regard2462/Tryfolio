@@ -1,17 +1,17 @@
 package app.tryfolio.engine
 
-// Aktientyp nach Peter Lynch (0.78): sechs Typen, aus Gewinn- und Umsatzwachstum, Dividende, Branche, Verlustjahren
-// und Kurs-Buchwert-Verhaeltnis. Die Grenzen sind Festlegungen der App. Geprueft wird in dieser Reihenfolge, der erste
-// Treffer gilt:
-//  1. Turnaround: Verlust im letzten Geschaeftsjahr, oder Gewinn nach einem Verlust im Vorjahr.
-//  2. Zykliker: Branche schwankt mit der Konjunktur (BullBear.zyklisch).
-//  3. Substanzwert: Kurs unter dem Buchwert (KBV unter 1).
-//  4. Nach dem Wachstum pro Jahr (Gewinn, ohne brauchbare Gewinnreihe Umsatz):
-//     - schneller Wachser ab 20 %; waechst der Umsatz dabei unter 10 %, nur stetiger Wachser;
-//     - stetiger Wachser von 10 % bis unter 20 %;
-//     - von 5 % bis unter 10 %: mit mindestens 2 % Dividendenrendite langsamer, sonst stetiger Wachser;
-//     - langsamer Wachser unter 5 %.
-// Ohne Wachstumsangabe und ohne Treffer in 1 bis 3 gibt es keinen Typ. Reine Rechnung.
+// Stock type after Peter Lynch (0.78): six types, from earnings and revenue growth, dividend, industry, loss years
+// and price-to-book ratio. The limits are the app's own definitions. Checked in this order, the first
+// match applies:
+//  1. Turnaround: loss in the last fiscal year, or profit after a loss in the previous year.
+//  2. Cyclical: industry fluctuates with the economy (BullBear.zyklisch).
+//  3. Asset play: price below book value (P/B below 1).
+//  4. By growth per year (earnings, without a usable earnings series revenue):
+//     - fast grower from 20 %; if revenue grows below 10 % at the same time, only stalwart;
+//     - stalwart from 10 % to below 20 %;
+//     - from 5 % to below 10 %: with at least 2 % dividend yield slow grower, otherwise stalwart;
+//     - slow grower below 5 %.
+// Without a growth figure and without a match in 1 to 3 there is no type. Pure calculation.
 object LynchTyp {
 
     enum class Typ { LANGSAM, STETIG, SCHNELL, ZYKLIKER, TURNAROUND, SUBSTANZ }
@@ -19,19 +19,19 @@ object LynchTyp {
     const val SCHNELL_AB = 20.0
     const val STETIG_AB = 10.0
     const val LANGSAM_BIS = 5.0
-    // Schneller Wachser nur, wenn auch der Umsatz mindestens so stark waechst
+    // Fast grower only if revenue also grows at least this strongly
     const val UMSATZ_MIN = 10.0
-    // Ab dieser Dividendenrendite gilt ein Wert mit 5 bis 10 % Wachstum als langsamer Wachser
+    // From this dividend yield a stock with 5 to 10 % growth counts as a slow grower
     const val DIVIDENDE_AB = 2.0
     const val KBV_SUBSTANZ = 1.0
 
-    // Pruefliste fuer schnelle Wachser: Fremd- durch Eigenkapital hoechstens 80 %, Wachstum ueber 50 % pro Jahr haelt
-    // selten an.
+    // Checklist for fast growers: debt to equity at most 80 %, growth above 50 % per year rarely
+    // lasts.
     const val SCHULDEN_MAX = 80.0
     const val WACHSTUM_WARNUNG = 50.0
 
-    // gewinne und umsaetze: Jahreswerte, aelteste zuerst. dividende: Rendite in Prozent (0 = keine). kbv: 0 oder
-    // negativ = keine Angabe. verschuldung: Fremd- durch Eigenkapital in Prozent, null ohne Angabe.
+    // gewinne and umsaetze: annual values, oldest first. dividende: yield in percent (0 = none). kbv: 0 or
+    // negative = no value. verschuldung: debt to equity in percent, null without a value.
     data class Eingabe(
         val gewinne: List<Double>,
         val umsaetze: List<Double>,
@@ -43,22 +43,22 @@ object LynchTyp {
 
     enum class Grund { VERLUST, VERLUST_VORJAHR, BRANCHE, KBV, GEWINNWACHSTUM, UMSATZWACHSTUM }
 
-    // schuldenOk: null ohne Angabe. Beide Pruefungen nur bei schnellen Wachsern.
+    // schuldenOk: null without a value. Both checks only for fast growers.
     data class Pruefliste(val verschuldung: Double?, val schuldenOk: Boolean?, val wachstumZuHoch: Boolean)
 
-    // wachstum: Gewinn pro Jahr in Prozent, umsatzwachstum: Umsatz pro Jahr; null, wo die Reihe es nicht hergibt.
+    // wachstum: earnings per year in percent, umsatzwachstum: revenue per year; null where the series does not provide it.
     data class Ergebnis(
         val typ: Typ, val grund: Grund, val wachstum: Double?, val umsatzwachstum: Double?, val dividende: Double, val kbv: Double?,
         val pruefliste: Pruefliste?,
-        // Das Gewinnwachstum kommt aus einem niedrigen Startjahr: der Typ folgt dann dem Umsatzwachstum
+        // The earnings growth comes from a low starting year: the type then follows revenue growth
         val basiseffekt: Boolean = false,
     )
 
-    // Der erste Gewinn liegt unter diesem Anteil des Medians der uebrigen Jahre: niedriges Startjahr.
+    // The first earnings are below this share of the median of the other years: low starting year.
     const val BASIS_ANTEIL = 0.5
 
-    // [0.90] Nur die erste Haelfte des Basiseffekts: das erste Gewinnjahr liegt unter BASIS_ANTEIL des Medians der uebrigen (Salesforce 0,2 Mrd. gegen 4 bis 8 Mrd.).
-    // Fuer den Hinweis zum bisherigen Wachstum; der Lynch-Typ verlangt zusaetzlich, dass die uebrigen Jahre nicht selbst stark wachsen (basiseffekt).
+    // [0.90] Only the first half of the base effect: the first earnings year is below BASIS_ANTEIL of the median of the others (Salesforce 0.2 bn against 4 to 8 bn).
+    // For the note on past growth; the Lynch type additionally requires that the other years do not grow strongly themselves (basiseffekt).
     fun startjahrSchwach(gewinne: List<Double>): Boolean {
         if (gewinne.size < 3) return false
         val rest = gewinne.drop(1).sorted()
@@ -72,7 +72,7 @@ object LynchTyp {
         val rest = gewinne.drop(1).sorted()
         val med = if (rest.size % 2 == 1) rest[rest.size / 2] else (rest[rest.size / 2 - 1] + rest[rest.size / 2]) / 2
         if (!(erster > 0 && med > 0 && erster < BASIS_ANTEIL * med)) return false
-        // Wachsen die Gewinne auch ohne das erste Jahr stark (gleichmaessig hohes Wachstum), ist es kein Basiseffekt
+        // If earnings grow strongly even without the first year (evenly high growth), it is not a base effect
         val ohne = ReverseDcf.bisher(gewinne.drop(1))
         return ohne == null || ohne < SCHNELL_AB
     }
@@ -88,8 +88,8 @@ object LynchTyp {
         if (letzter != null && vorher != null && letzter > 0 && vorher < 0) return aus(Typ.TURNAROUND, Grund.VERLUST_VORJAHR)
         if (e.zyklisch) return aus(Typ.ZYKLIKER, Grund.BRANCHE)
         if (kbv != null && kbv < KBV_SUBSTANZ) return aus(Typ.SUBSTANZ, Grund.KBV)
-        // Basiseffekt: Ein Gewinnwachstum ab SCHNELL_AB bei schwachem Umsatz, dessen Startjahr weit unter den uebrigen Jahren liegt, sagt
-        // nichts ueber das Tempo der Firma. Dann zaehlt das Umsatzwachstum.
+        // Base effect: earnings growth from SCHNELL_AB with weak revenue, whose starting year is far below the other years, says
+        // nothing about the company's pace. Then revenue growth counts.
         val basis = gw != null && uw != null && gw >= SCHNELL_AB && uw < UMSATZ_MIN && basiseffekt(e.gewinne)
         val w = if (basis && uw != null) uw else gw ?: uw ?: return null
         val grund = if (gw != null && !basis) Grund.GEWINNWACHSTUM else Grund.UMSATZWACHSTUM

@@ -11,23 +11,23 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import app.tryfolio.engine.findAllSparsam
 
-// Insidergeschaefte weiterer europaeischer Laender (seit 5.91): Daenemark (Finanstilsynet OAM, seit 0.80), Finnland,
-// Island, Estland, Lettland, Litauen (nur Links), Tschechien (ČNB OAM), Luxemburg (LuxSE OAM), Italien (1Info), Zypern (CSE
-// Public OAM) und Ungarn (MNB). Die App holt nur die Meldungen der gerade geoeffneten
-// Aktie, auf dem Geraet und fuer den eigenen Gebrauch; nichts davon liegt im Programm. Die Meldungen
-// sind meist das EU-einheitliche Formular als PDF oder Text, gelesen von MarFormular. Abrufe sind gedrosselt und je
-// Oeffnen begrenzt. Von der MNB holt die App nur die Trefferliste; die Meldungen mit ihren PDFs oeffnet die
-// Person selbst (mnbMeldungen).
+// Insider transactions of further European countries (since 5.91): Denmark (Finanstilsynet OAM, since 0.80), Finland,
+// Iceland, Estonia, Latvia, Lithuania (links only), Czech Republic (ČNB OAM), Luxembourg (LuxSE OAM), Italy (1Info), Cyprus (CSE
+// Public OAM) and Hungary (MNB). The app only fetches the filings of the stock currently
+// open, on the device and for personal use; none of it is in the program. The filings
+// are mostly the EU-wide standard form as PDF or text, read by MarFormular. Fetches are throttled and limited per
+// opening. From the MNB the app only fetches the result list; the user opens the filings with their PDFs
+// themselves (mnbMeldungen).
 object InsiderEuropa {
-    // Laender dieser Quellen und die Yahoo-Endungen ihrer Boersen.
+    // Countries of these sources and the Yahoo suffixes of their exchanges.
     val LAENDER = listOf("DK", "FI", "IS", "EE", "LV", "LT", "CZ", "LU", "IT", "CY", "HU", "NO", "BE")
 
     private val ENDUNG = mapOf(
         ".CO" to "DK", ".HE" to "FI", ".IC" to "IS", ".TL" to "EE", ".RG" to "LV", ".VS" to "LT", ".PR" to "CZ", ".MI" to "IT", ".BD" to "HU", ".OL" to "NO", ".BR" to "BE",
     )
 
-    // Land und Kuerzel an der Heimatboerse nach der Yahoo-Endung, sonst nach dem Land der ISIN (etwa ArcelorMittal
-    // in Amsterdam mit luxemburgischer ISIN).
+    // Country and ticker on the home exchange by the Yahoo suffix, otherwise by the country of the ISIN (e.g. ArcelorMittal
+    // in Amsterdam with a Luxembourg ISIN).
     fun boerse(symbol: String, isin: String = ""): Pair<String, String>? {
         val s = symbol.uppercase()
         ENDUNG.entries.firstOrNull { s.endsWith(it.key) }?.let { return it.value to s.removeSuffix(it.key) }
@@ -43,7 +43,7 @@ object InsiderEuropa {
     private fun JsonElement.objekte(): List<JsonObject> = runCatching { jsonArray.map { it.jsonObject } }.getOrDefault(emptyList())
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
-    // Abrufe je Oeffnen zaehlen; ist das Kontingent aufgebraucht, holt die App den Rest beim naechsten Oeffnen.
+    // Count fetches per opening; once the quota is used up, the app fetches the rest at the next opening.
     private class Kontingent(var rest: Int) {
         suspend fun <T> abruf(f: suspend () -> T?): T? {
             if (rest <= 0) return null
@@ -54,23 +54,23 @@ object InsiderEuropa {
         }
     }
 
-    // ------------------------------------------------------------ Firmennamen
+    // ------------------------------------------------------------ Company names
 
     private val RECHTSFORM = setOf("oyj", "oy", "abp", "ab", "a/s", "as", "asa", "hf", "plc", "sa", "se", "ag", "nv", "spa", "sia", "uab", "ou", "oü", "aktsiaselts",
         "ltd", "limited", "nyrt", "rt", "zrt", "public", "company", "co", "corporation", "corp", "inc", "holding", "holdings", "group", "grupp", "grupa", "the",
         "akcine", "akcinė", "bendrove", "bendrovė", "nyilvánosan", "működő", "részvénytársaság", "societa", "società", "per", "azioni", "pcl")
 
-    // Kennzeichnende Woerter eines Firmennamens ohne Rechtsform („Elisa Oyj“ und „Elisa“, „Eni S.p.A.“ und „ENI“).
+    // Distinctive words of a company name without legal form („Elisa Oyj“ and „Elisa“, „Eni S.p.A.“ and „ENI“).
     fun kern(name: String): List<String> = ohneAkzente(name).lowercase().replace(Regex("[’'`´‘]"), "").replace(app.tryfolio.engine.Muster.re("[^\\p{L}\\d/& ]"), " ")
         .split(' ').filter { it.length > 1 && it !in RECHTSFORM }
 
-    // Buchstaben ohne Akzente (ė zu e, ä zu a, ø zu o, æ zu ae), damit „Orsted“ und „Ørsted“ gleich lesen
+    // Letters without accents (ė to e, ä to a, ø to o, æ to ae), so that „Orsted“ and „Ørsted“ read the same
     fun ohneAkzente(s: String): String = java.text.Normalizer.normalize(
         s.replace("ø", "o").replace("Ø", "O").replace("æ", "ae").replace("Æ", "Ae").replace("ß", "ss"), java.text.Normalizer.Form.NFD,
     ).replace(app.tryfolio.engine.Muster.re("\\p{M}+"), "")
 
-    // Wie gut zwei Firmennamen zusammenpassen: 4 gleich, 3 der kuerzere ist der Anfang des laengeren, 2 alle Woerter
-    // des kuerzeren kommen vor, 1 ein langes Wort plus ein Zusatz („AL Sydbank“ und „Sydbank“), 0 nicht.
+    // How well two company names match: 4 equal, 3 the shorter one is the beginning of the longer one, 2 all words
+    // of the shorter one occur, 1 one long word plus an addition („AL Sydbank“ and „Sydbank“), 0 not.
     fun firmaWert(a: String, b: String): Int {
         val x = kern(a); val y = kern(b)
         if (x.isEmpty() || y.isEmpty()) return 0
@@ -86,17 +86,17 @@ object InsiderEuropa {
 
     fun gleicheFirma(a: String, b: String): Boolean = firmaWert(a, b) >= 2
 
-    // Der passendste Eintrag einer Liste aus Kennung und Name: hoechster Wert, bei Gleichstand der Name mit den wenigsten
-    // Woertern. „Danske Bank“ trifft so DANSKE BANK A/S und nicht DANSKE ANDELSKASSERS BANK A/S, die zuerst in der Liste steht.
+    // The best matching entry of a list of identifier and name: highest score, on a tie the name with the fewest
+    // words. „Danske Bank“ thus hits DANSKE BANK A/S and not DANSKE ANDELSKASSERS BANK A/S, which comes first in the list.
     fun besteFirma(liste: List<Pair<String, String>>, firma: String): String? =
         liste.map { Triple(it.first, firmaWert(it.second, firma), kern(it.second).size) }.filter { it.second > 0 }
             .sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third }).firstOrNull()?.first
 
     private fun suchwort(firma: String, code: String) = kern(firma).take(2).joinToString(" ").ifBlank { code }
 
-    // ------------------------------------------------------------ Nasdaq Nordic und Baltikum
+    // ------------------------------------------------------------ Nasdaq Nordic and Baltic
 
-    // Leser fuer Mitteilungen von Nasdaq Nordic und Baltikum (JSON); der Abruf laeuft ueber NasdaqNordic.kt.
+    // Reader for Nasdaq Nordic and Baltic announcements (JSON); the fetch goes through NasdaqNordic.kt.
 
     data class NasdaqMeldung(val id: String, val tag: String, val firma: String, val titel: String, val kategorie: String, val link: String, val pdfs: List<String>,
         val zeit: String = "", val sprache: String = "")
@@ -110,7 +110,7 @@ object InsiderEuropa {
         }
     }.getOrDefault(emptyList())
 
-    // ------------------------------------------------------------ Tschechien (ČNB, Centrální úložiště regulovaných informací)
+    // ------------------------------------------------------------ Czech Republic (ČNB, Centrální úložiště regulovaných informací)
 
     private const val CNB = "https://oam.cnb.cz"
 
@@ -124,8 +124,8 @@ object InsiderEuropa {
 
     fun cnbDetail(id: String) = "$CNB/xmlpserver/OAM_CNB_CZ/R2_FXX.xdo?_xpf=&_xpt=1&_xdo=/OAM_CNB_CZ/R2_FXX.xdo&par_obf_id=$id&par_lang=cs&_xt=lay_R2&_xf=html&_xmode=0"
 
-    // Berichte entstehen im Hintergrund: die Adresse leitet auf eine Ladeseite um, deren Statusabfrage nach
-    // „Report Completed“ den fertigen Bericht liefert.
+    // Reports are generated in the background: the address redirects to a loading page whose status query delivers the
+    // finished report after „Report Completed“.
     private suspend fun cnbBericht(netz: Netz, k: Kontingent, url: String): String? {
         val laden = k.abruf { netz.text(url, mapOf("Accept" to "text/html")) } ?: return null
         val status = Regex("var url = \"(/xmlpserver/servlet/xdo\\?[^\"]+)\"").find(laden)?.groupValues?.get(1) ?: return laden.takeIf { "Detail" in it || "Emitent" in it }
@@ -140,7 +140,7 @@ object InsiderEuropa {
 
     data class CnbZeile(val id: String, val emittent: String, val person: String, val tag: String, val art: String, val isin: String, val n: Double)
 
-    // Zeilen der Ergebnisliste: Emittent / IČ, LEI, Meldender, Datum, Art, ISIN, Stueckzahl, Detail.
+    // Rows of the result list: issuer / IČ, LEI, filer, date, type, ISIN, share count, detail.
     fun cnbListeLesen(html: String): List<CnbZeile> =
         Regex("<tr[^>]*>(.*?)</tr>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).findAllSparsam(html).mapNotNull { r ->
             val roh = r.groupValues[1]
@@ -151,7 +151,7 @@ object InsiderEuropa {
             CnbZeile(id, z[0].substringBefore(" / ").trim(), z[2], MarFormular.datum(z[3]), z[4], z[5], InsiderQuellen.zahl(z[6]) ?: 0.0)
         }.toList()
 
-    // Detailseite: Bezeichnung und Wert als Zellen; je „Popis finančního nástroje“ ein Geschaeft.
+    // Detail page: label and value as cells; one transaction per „Popis finančního nástroje“.
     fun cnbDetailLesen(html: String, id: String, link: String, code: String): List<Geschaeft> {
         val z = MarFormular.htmlZeilen(html).flatMap { it.split('\t') }.map { it.trim() }.filter { it.isNotEmpty() }
         val bezeichnungen = setOf("Obchodní firma nebo název", "Identifikační číslo", "LEI", "Jméno, příjmení", "Funkce/postavení", "ID informace", "Datum přijetí", "Čas přijetí",
@@ -174,14 +174,14 @@ object InsiderEuropa {
             val natur = nach("Povaha transakce", s, e) + " " + nach("Další informace o povaze transakce", s, e)
             val tag = MarFormular.datum(nach("Datum uskutečnění transakce", s, e))
             val ort = nach("Místo transakce", s, e)
-            // Summe: Objem und Durchschnittspreis hinter „Souhrnný objem/Průměrná jednotková cena“; sonst die Zeilen der Tabelle
+            // Total: Objem and average price after „Souhrnný objem/Průměrná jednotková cena“; otherwise the rows of the table
             val iSumme = (s until e).firstOrNull { z[it].startsWith("Souhrnný objem") }
             var n = iSumme?.let { InsiderQuellen.zahl(z.getOrNull(it + 1).orEmpty()) } ?: 0.0
             var preis = iSumme?.let { InsiderQuellen.zahl(z.getOrNull(it + 2).orEmpty()) } ?: 0.0
             val iMena = (s until e).firstOrNull { z[it] == "Měna" }
             var waehrung = ""
             if (iMena != null) {
-                // Zeilen aus Nummer, Objem, Preis, Waehrung
+                // Rows of number, Objem, price, currency
                 var j = iMena + 1; var summe = 0.0; var menge = 0.0
                 while (j + 3 < (iSumme ?: e) && z[j].all { it.isDigit() }) {
                     val v = InsiderQuellen.zahl(z[j + 1]) ?: break
@@ -218,7 +218,7 @@ object InsiderEuropa {
         return aus
     }
 
-    // ------------------------------------------------------------ Luxemburg (LuxSE, Officially Appointed Mechanism)
+    // ------------------------------------------------------------ Luxembourg (LuxSE, Officially Appointed Mechanism)
 
     private const val LUXSE = "https://www.luxse.com/api/luxse-graphql"
 
@@ -227,10 +227,10 @@ object InsiderEuropa {
 
     fun luxseDetail(id: String) = "{\"query\":\"query { oamSubmissionDetail(submissionId: $id) { documents { fileName url category obsolete } } }\"}"
 
-    // Nur zum Lesen, ohne Original-Link.
+    // For reading only, without original link.
     fun luxsePdf(token: String) = "https://dl.luxse.com/dl?v=${enc(token)}"
 
-    // Meldungen: Kennung, Tag und Emittent.
+    // Filings: identifier, day and issuer.
     fun luxseSucheLesen(text: String): List<Triple<String, String, String>> = runCatching {
         json.parseToJsonElement(text).jsonObject["data"]?.jsonObject?.get("oamSubmissionsSearch")?.jsonObject?.get("submissions")?.objekte().orEmpty()
             .map { Triple(it.s("submissionId"), it.s("publicationDate").take(10), it.s("issuerName")) }.filter { it.first.isNotBlank() }
@@ -255,7 +255,7 @@ object InsiderEuropa {
         return aus
     }
 
-    // ------------------------------------------------------------ Italien (1Info, SDIR)
+    // ------------------------------------------------------------ Italy (1Info, SDIR)
 
     private const val EINS_INFO = "https://www.1info.it/PORTALE1INFO/API"
 
@@ -265,7 +265,7 @@ object InsiderEuropa {
         json.parseToJsonElement(text).objekte().map { it.s("ndg") to it.s("descrizione").trim() }.filter { it.first.isNotBlank() }
     }.getOrDefault(emptyList())
 
-    // Formular der Tabelle (DataTables); ohne die Spaltenangaben antwortet der Dienst mit einem Fehler.
+    // Form of the table (DataTables); without the column specifications the service answers with an error.
     fun einsInfoFelder(ndg: String, anzahl: Int = 100) = listOf(
         "draw" to "1", "columns[0][data]" to "0", "columns[0][name]" to "", "columns[0][searchable]" to "true", "columns[0][orderable]" to "true",
         "columns[0][search][value]" to "", "columns[0][search][regex]" to "false", "order[0][column]" to "0", "order[0][dir]" to "desc",
@@ -292,7 +292,7 @@ object InsiderEuropa {
         val firmen = einsInfoFirmen?.takeIf { System.currentTimeMillis() - it.first < 12 * 3_600_000L }?.second
             ?: (k.abruf { netz.text("$EINS_INFO/companies/comunicatistoccati", mapOf("Accept" to "application/json")) }?.let { einsInfoFirmenLesen(it) } ?: return null)
                 .also { if (it.isNotEmpty()) einsInfoFirmen = System.currentTimeMillis() to it }
-        // Nur Emittenten, die ueber 1Info veroeffentlichen; andere nutzen ein anderes SDIR
+        // Only issuers that publish via 1Info; others use a different SDIR
         val ndg = besteFirma(firmen, firma) ?: return emptyList()
         val liste = k.abruf { netz.formular("$EINS_INFO/Comunicati", einsInfoFelder(ndg), mapOf("Accept" to "application/json", "X-Requested-With" to "XMLHttpRequest")) }
             ?.let { einsInfoLesen(it) } ?: return null
@@ -304,7 +304,7 @@ object InsiderEuropa {
         return aus
     }
 
-    // ------------------------------------------------------------ Zypern (CSE, Public OAM)
+    // ------------------------------------------------------------ Cyprus (CSE, Public OAM)
 
     private const val CSE = "https://publicoam.cse.com.cy/xak-public-pages-server/api"
 
@@ -318,7 +318,7 @@ object InsiderEuropa {
 
     data class CseMeldung(val id: String, val tag: String, val englisch: Boolean, val uebersetzung: String, val firma: String)
 
-    // Meldungen der Firma; die Reihenfolge des Dienstes stimmt nicht, deshalb hier nach Datum sortiert.
+    // Filings of the company; the service's order is wrong, so sorted by date here.
     fun cseListeLesen(text: String): List<CseMeldung> = runCatching {
         json.parseToJsonElement(text).jsonObject["content"]?.objekte().orEmpty().mapNotNull { m ->
             val ms = m.s("publicationTimestamp").toLongOrNull() ?: return@mapNotNull null
@@ -327,7 +327,7 @@ object InsiderEuropa {
         }.sortedByDescending { it.tag }
     }.getOrDefault(emptyList())
 
-    // PDFs einer Meldung, im JSON als Base64.
+    // PDFs of a filing, as Base64 in the JSON.
     fun cseDateienLesen(text: String): List<ByteArray> = runCatching {
         json.parseToJsonElement(text).objekte().filter { it.s("fileType").contains("pdf") || it.s("fileName").endsWith(".pdf", true) }
             .mapNotNull { runCatching { java.util.Base64.getDecoder().decode(it.s("file")) }.getOrNull() }
@@ -341,21 +341,21 @@ object InsiderEuropa {
                 .also { if (it.isNotEmpty()) cseFirmen = System.currentTimeMillis() to it }
         val id = besteFirma(firmen, firma) ?: return emptyList()
         val liste = k.abruf { netz.text(cseListe(id), kopf) }?.let { cseListeLesen(it) } ?: return null
-        // Englische Fassungen; griechische nur, wenn es keine Uebersetzung gibt (das Formular ist dann oft zweisprachig)
+        // English versions; Greek ones only if there is no translation (the form is then often bilingual)
         val uebersetzt = liste.filter { !it.englisch && it.uebersetzung != "0" && it.uebersetzung.isNotBlank() }.map { it.uebersetzung }.toSet()
         val auswahl = liste.filter { it.tag >= von && (it.englisch || it.id !in uebersetzt && it.uebersetzung.let { u -> u == "0" || u.isBlank() }) }
             .filter { "CSE-${it.id}" !in bekannt }.take(6)
         val aus = ArrayList<Geschaeft>()
         for (m in auswahl) {
             val meldung = MarFormular.Meldung("CSE-${m.id}", "https://publicoam.cse.com.cy/", m.tag, m.firma, isin, code)
-            // Als Bytes geholt: mehrere PDFs in Base64 sind schnell einige Megabyte gross
+            // Fetched as bytes: several PDFs in Base64 quickly add up to a few megabytes
             val pdfs = k.abruf { netz.bytes("$CSE/fetch-files?listingVersionId=${m.id}") }?.let { cseDateienLesen(it.toString(Charsets.UTF_8)) } ?: break
             aus += pdfs.flatMap { MarFormular.lesen(MarFormular.pdfZeilen(it), meldung) }.ifEmpty { listOf(InsiderQuellen.leer(meldung.id)) }
         }
         return aus
     }
 
-    // ------------------------------------------------------------ Ungarn (MNB, Tőkepiaci közzétételek)
+    // ------------------------------------------------------------ Hungary (MNB, Tőkepiaci közzétételek)
 
     private const val MNB = "https://kozzetetelek.mnb.hu"
 
@@ -364,7 +364,7 @@ object InsiderEuropa {
         "pagesize" to "50", "page" to "1", "orderby" to "10",
     )
 
-    // Zeilen der Trefferliste: Kennung, Tag der Veroeffentlichung, Emittent.
+    // Rows of the result list: identifier, day of publication, issuer.
     fun mnbListeLesen(html: String): List<Triple<String, String, String>> =
         Regex("<tr>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(html).mapNotNull { r ->
             val roh = r.groupValues[1]
@@ -373,44 +373,44 @@ object InsiderEuropa {
             Triple(id, MarFormular.datum(z.firstOrNull().orEmpty()), z.getOrNull(2).orEmpty())
         }.toList()
 
-    // Meldung der MNB als Link: Kennung, Tag der Veroeffentlichung, Emittent; die Seite der Meldung fuehrt zu den PDFs.
+    // Filing of the MNB as a link: identifier, day of publication, issuer; the filing's page leads to the PDFs.
     data class MnbMeldung(val id: String, val tag: String, val emittent: String) {
         val link: String get() = "$MNB/kozzetetelek?viewid=$id"
     }
 
-    // Meldungen der Firma seit von (JJJJ-MM-TT) aus der Trefferliste, neueste zuerst, hoechstens 20; null, wenn die
-    // Suche nicht antwortet. PDFs oeffnet die Person selbst.
+    // Filings of the company since von (YYYY-MM-DD) from the result list, newest first, at most 20; null if the
+    // search does not answer. The user opens PDFs themselves.
     suspend fun mnbMeldungen(netz: Netz, firma: String, von: String): List<MnbMeldung>? {
         val wort = kern(firma).take(2).joinToString(" ").ifBlank { return emptyList() }
         val html = netz.formular("$MNB/search/advanced", mnbSuche(wort), mapOf("Accept" to "text/html")) ?: return null
         val treffer = mnbListeLesen(html).filter { it.second >= von }.map { it to firmaWert(it.third, firma) }.filter { it.second >= 2 }
-        // Nur die am besten passende Firma, nicht auch aehnlich benannte
+        // Only the best matching company, not similarly named ones too
         val bester = treffer.maxOfOrNull { it.second } ?: return emptyList()
         return treffer.filter { it.second == bester }.map { it.first }
             .sortedByDescending { it.second }.take(20).map { MnbMeldung(it.first, it.second, it.third) }
     }
 
-    // ------------------------------------------------------------ Daenemark (Finanstilsynet, OAM)
+    // ------------------------------------------------------------ Denmark (Finanstilsynet, OAM)
 
-    // Oeffentliche Schnittstelle des dänischen OAM (techinfo.dfsa.dk, ESAP_PublicAPI), ohne Anmeldung: Emittentenliste
-    // in der Konfiguration, Suche nach Emittent und Kategorie „Managers' transactions“, je Meldung die PDF der
-    // Firma (Formular nach Art. 19 MAR), gelesen von MarFormular.
+    // Public interface of the Danish OAM (techinfo.dfsa.dk, ESAP_PublicAPI), without login: issuer list
+    // in the configuration, search by issuer and category „Managers' transactions“, per filing the company's
+    // PDF (form under Art. 19 MAR), read by MarFormular.
     private const val DK_API = "https://api.finanstilsynet.dk/ESAP_PublicAPI/v1"
     private var dkFirmen: Pair<Long, List<Pair<String, String>>>? = null
 
-    // Emittenten der Konfiguration als Paare aus Kennung („DK-24256790“) und Name.
+    // Issuers of the configuration as pairs of identifier („DK-24256790“) and name.
     fun dkFirmenLesen(text: String): List<Pair<String, String>> = runCatching {
         json.parseToJsonElement(text).jsonObject["components"]?.jsonObject?.get("filters")?.objekte().orEmpty()
             .firstOrNull { it.s("key") == "IssuerFilter" }?.get("options")?.objekte().orEmpty()
             .map { it.s("id") to it.s("label") }.filter { it.first.isNotBlank() }
     }.getOrDefault(emptyList())
 
-    // Suchanfrage: eine Seite der Meldungen eines Emittenten in den Kategorien der Geschaefte der Fuehrung, neueste zuerst.
+    // Search request: one page of an issuer's filings in the categories of management transactions, newest first.
     fun dkSuche(emittent: String, seite: Int) =
         "{\"filters\":[{\"type\":\"dropdown\",\"key\":\"IssuerFilter\",\"options\":[\"$emittent\"]}," +
             "{\"type\":\"dropdown\",\"key\":\"CategoryFilter\",\"options\":[\"MANTRA\",\"FT_MANTRA\"]}],\"page\":$seite}"
 
-    // Meldungen der Trefferliste: Kennung, Tag (JJJJ-MM-TT) und Emittent; die Zeit steht als „05-11-2026 16:03:34“.
+    // Filings of the result list: identifier, day (YYYY-MM-DD) and issuer; the time is given as „05-11-2026 16:03:34“.
     fun dkListeLesen(text: String): List<Triple<String, String, String>> = runCatching {
         json.parseToJsonElement(text).jsonObject["data"]?.jsonObject?.get("rows")?.objekte().orEmpty().mapNotNull { r ->
             val t = r.s("PublicationDateColumn").take(10).split('-')
@@ -419,7 +419,7 @@ object InsiderEuropa {
         }
     }.getOrDefault(emptyList())
 
-    // Adressen der PDFs einer Meldung aus der Detailantwort, englische Fassungen zuerst; Leerzeichen kodiert.
+    // Addresses of the PDFs of a filing from the detail response, English versions first; spaces encoded.
     fun dkPdfLesen(text: String): List<String> = runCatching {
         json.parseToJsonElement(text).jsonObject["sections"]?.objekte().orEmpty().flatMap { it["elements"]?.objekte().orEmpty() }
             .mapNotNull { e -> e["value"]?.jsonObject?.takeIf { it.s("type") == "link" } }
@@ -451,23 +451,23 @@ object InsiderEuropa {
                 if (gelesen.isNotEmpty()) break
                 gelesen = k.abruf { netz.bytes(pdf) }?.let { MarFormular.lesen(MarFormular.pdfZeilen(it), m) }.orEmpty()
             }
-            // Gelesene Meldungen ohne Geschaeft merken, damit sie nicht erneut geholt werden
+            // Remember filings read without a transaction so they are not fetched again
             aus += gelesen.ifEmpty { listOf(InsiderQuellen.leer(m.id)) }
             if (k.rest <= 0) break
         }
         return aus
     }
 
-    // ------------------------------------------------------------ Norwegen (Euronext Oslo Boers, Newsweb)
+    // ------------------------------------------------------------ Norway (Euronext Oslo Boers, Newsweb)
 
-    // Meldungen der Kategorie „Managers' transactions“ (1102) aus dem Dienst hinter Newsweb, ohne Anmeldung; je Meldung
-    // die PDF mit dem Formular nach Art. 19 MAR, gelesen von MarFormular. Nur die Meldungen der geoeffneten Aktie, auf
-    // dem Geraet und gedrosselt.
+    // Filings of the category „Managers' transactions“ (1102) from the service behind Newsweb, without login; per filing
+    // the PDF with the form under Art. 19 MAR, read by MarFormular. Only the filings of the open stock, on
+    // the device and throttled.
     private const val OB = "https://api3.oslo.oslobors.no/v1/newsreader"
 
     const val OB_SEITE = "https://newsweb.oslobors.no/"
 
-    // Emittenten: Kennung, Kuerzel (wie an der Boerse, „KOG“) und Name; nur aktive.
+    // Issuers: identifier, ticker (as on the exchange, „KOG“) and name; active ones only.
     fun obEmittentenLesen(text: String): List<Triple<String, String, String>> = runCatching {
         json.parseToJsonElement(text).jsonObject["data"]?.jsonObject?.get("issuers")?.objekte().orEmpty()
             .filter { it.s("isActive") != "0" }.map { Triple(it.s("issuerId"), it.s("symbol"), it.s("name").trim()) }.filter { it.first.isNotBlank() }
@@ -477,7 +477,7 @@ object InsiderEuropa {
 
     data class ObMeldung(val id: String, val tag: String, val firma: String)
 
-    // Meldungen der Liste ohne die, die eine spaetere Meldung korrigiert; neueste zuerst.
+    // Filings of the list without those that a later filing corrects; newest first.
     fun obListeLesen(text: String): List<ObMeldung> = runCatching {
         json.parseToJsonElement(text).jsonObject["data"]?.jsonObject?.get("messages")?.objekte().orEmpty()
             .filter { it.s("correctedByMessageId").let { c -> c.isEmpty() || c == "0" } }
@@ -487,7 +487,7 @@ object InsiderEuropa {
 
     fun obMeldung(id: String) = "$OB/message?messageId=$id"
 
-    // Kennungen der PDF-Anhaenge einer Meldung
+    // Identifiers of the PDF attachments of a filing
     fun obAnhaengeLesen(text: String): List<String> = runCatching {
         json.parseToJsonElement(text).jsonObject["data"]?.jsonObject?.get("message")?.jsonObject?.get("attachments")?.objekte().orEmpty()
             .filter { it.s("name").endsWith(".pdf", true) }.map { it.s("id") }.filter { it.isNotBlank() }
@@ -503,7 +503,7 @@ object InsiderEuropa {
         val firmen = obFirmen?.takeIf { System.currentTimeMillis() - it.first < 12 * 3_600_000L }?.second
             ?: (k.abruf { netz.text("$OB/issuers", kopf, json = "{}") }?.let { obEmittentenLesen(it) } ?: return null)
                 .also { if (it.isNotEmpty()) obFirmen = System.currentTimeMillis() to it }
-        // Erst das Kuerzel an der Heimatboerse, sonst der Name
+        // First the ticker on the home exchange, otherwise the name
         val id = firmen.firstOrNull { it.second.equals(code, true) }?.first ?: besteFirma(firmen.map { it.first to it.third }, firma) ?: return emptyList()
         val liste = k.abruf { netz.text(obListe(id, von, bis), kopf) }?.let { obListeLesen(it) } ?: return null
         val aus = ArrayList<Geschaeft>()
@@ -521,17 +521,17 @@ object InsiderEuropa {
         return aus
     }
 
-    // ------------------------------------------------------------ Belgien (FSMA, Managers' transactions)
+    // ------------------------------------------------------------ Belgium (FSMA, Managers' transactions)
 
-    // Suchseite der FSMA (Creative Commons BY 4.0, Quelle wird genannt): Auswahlliste der Emittenten, Trefferliste je
-    // Emittent und Zeitraum, je Meldung eine Detailseite mit Instrument, ISIN, Art, Menge und Preis.
+    // Search page of the FSMA (Creative Commons BY 4.0, source is credited): issuer selection list, result list per
+    // issuer and period, per filing a detail page with instrument, ISIN, type, quantity and price.
     private const val FSMA = "https://www.fsma.be"
 
     fun fsmaSuche() = "$FSMA/en/transaction-search"
 
     fun fsmaListe(emittent: String, von: String, bis: String) = "${fsmaSuche()}?issuer=$emittent&date%5Bmin%5D=$von&date%5Bmax%5D=$bis"
 
-    // Emittenten der Auswahlliste: Kennung und Name
+    // Issuers of the selection list: identifier and name
     fun fsmaEmittentenLesen(html: String): List<Pair<String, String>> {
         val auswahl = Regex("<select[^>]*name=\"issuer\".*?</select>", RegexOption.DOT_MATCHES_ALL).find(html)?.value ?: return emptyList()
         return Regex("<option value=\"(\\d+)\"[^>]*>([^<]*)").findAll(auswahl).map { it.groupValues[1] to InsiderQuellen.entitaeten(it.groupValues[2]).trim() }.toList()
@@ -539,7 +539,7 @@ object InsiderEuropa {
 
     data class FsmaZeile(val pfad: String, val tag: String)
 
-    // Zeilen der Trefferliste: Pfad der Detailseite und Tag der Veroeffentlichung (TT/MM/JJJJ)
+    // Rows of the result list: path of the detail page and day of publication (DD/MM/YYYY)
     fun fsmaListeLesen(html: String): List<FsmaZeile> =
         Regex("<tr>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(html).mapNotNull { r ->
             val pfad = Regex("href=\"(/en/manager-transaction/[^\"]+)\"").find(r.groupValues[1])?.groupValues?.get(1) ?: return@mapNotNull null
@@ -547,7 +547,7 @@ object InsiderEuropa {
             FsmaZeile(pfad, tag)
         }.toList()
 
-    // Auswahl mit den Woertern des Namens: „AB INBEV“ gehoert zu „Anheuser-Busch InBev“, wenn alle kennzeichnenden Woerter vorkommen
+    // Selection with the words of the name: „AB INBEV“ belongs to „Anheuser-Busch InBev“ if all distinctive words occur
     private fun fsmaFirma(liste: List<Pair<String, String>>, firma: String): String? {
         besteFirma(liste, firma)?.let { return it }
         val worte = kern(firma).toSet()
@@ -555,7 +555,7 @@ object InsiderEuropa {
             .maxByOrNull { it.second.size }?.first
     }
 
-    // Geschaeft aus einer Detailseite; null ohne Menge
+    // Transaction from a detail page; null without quantity
     fun fsmaDetailLesen(html: String, pfad: String, code: String): Geschaeft? {
         fun roh(name: String) = Regex("field__label\">" + Regex.escape(name) + "</div>\\s*<div(?: content=\"([^\"]*)\")? class=\"field__item\"[^>]*>(.*?)</div>", RegexOption.DOT_MATCHES_ALL).find(html)
         fun feld(name: String) = roh(name)?.groupValues?.get(2)?.let { InsiderQuellen.entitaeten(it.replace(Regex("<[^>]+>"), " ")).replace(Regex("\\s+"), " ").trim() }.orEmpty()
@@ -607,27 +607,27 @@ object InsiderEuropa {
         return aus
     }
 
-    // ------------------------------------------------------------ Abruf je Aktie
+    // ------------------------------------------------------------ Fetch per stock
 
-    // Neue Meldungen einer Aktie seit ab (beim ersten Mal ein Jahr); null, wenn die Quelle nicht erreichbar war.
+    // New filings of a stock since ab (one year the first time); null if the source was not reachable.
     suspend fun holen(netz: Netz, land: String, code: String, isin: String, firma: String, heute: java.time.LocalDate, ab: java.time.LocalDate?, bekannt: Set<String>): List<Geschaeft>? {
         val von = (ab ?: heute.minusDays(365)).toString()
         val bis = heute.toString()
         val liste = when (land) {
             "DK" -> dkHolen(netz, code, isin, firma, von, bekannt)
-            // Nasdaq Nordic: die Mitteilungen laden auf Antippen (NasdaqNordic)
+            // Nasdaq Nordic: the announcements load on tap (NasdaqNordic)
             "FI", "IS", "EE", "LV", "LT" -> emptyList()
             "CZ" -> cnbHolen(netz, code, isin, firma, von, bis, bekannt)
             "LU" -> luxseHolen(netz, code, isin, von, bis, bekannt)
             "IT" -> einsInfoHolen(netz, code, isin, firma, von, bekannt)
             "CY" -> cseHolen(netz, code, isin, firma, von, bekannt)
-            // Ungarn: Meldungen nur als Links (mnbMeldungen)
+            // Hungary: filings only as links (mnbMeldungen)
             "HU" -> emptyList()
             "NO" -> obHolen(netz, code, isin, firma, von, bis, bekannt)
             "BE" -> fsmaHolen(netz, code, isin, firma, von, bis, bekannt)
             else -> emptyList()
         } ?: return null
-        // Geschaefte in anderen Wertpapieren derselben Meldung (Anleihen) bleiben, die Kennung der Aktie kommt dazu
+        // Transactions in other securities of the same filing (bonds) stay, the stock's identifier is added
         return liste.map { if (it.c.isBlank() && it.d.isNotEmpty()) it.copy(c = code) else it }
     }
 }

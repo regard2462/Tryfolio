@@ -1,21 +1,21 @@
 package app.tryfolio.engine
 
-// Gehandelte Praemie des Tages nach geschaetzter Seite (0.81). Je Kontrakt: Umsatz mal letzter Kurs mal Bezugsverhaeltnis.
-// Die Seite kommt aus Optionsanalyse.seite (letzter Kurs am Brief heisst gekauft, am Geld verkauft, dazwischen oder ohne
-// Geld und Brief unklar). Gekaufte Calls und gekaufte Puts tragen eine Richtung. Verkaufte Seiten bleiben eigene Posten:
-// ein verkaufter Call ist oft gedeckt, Teil einer Kombination oder schliesst eine Position, ein verkaufter Put kann ebenso
-// ein Schliessen sein. Es gibt deshalb bewusst keinen Nettowert ueber alle vier.
+// Traded premium of the day by estimated side (0.81). Per contract: volume times last price times ratio.
+// The side comes from Optionsanalyse.seite (last price at the ask means bought, at the bid sold, in between or without
+// bid and ask unclear). Bought calls and bought puts carry a direction. Sold sides remain separate items:
+// a sold call is often covered, part of a combination or closes a position, a sold put can likewise be
+// a closing. There is therefore deliberately no net value over all four.
 object PraemieNachSeite {
 
-    // Aktien je Kontrakt bei Aktienoptionen
+    // Shares per contract for stock options
     const val BEZUG = 100.0
 
-    // Mindestmenge fuer eine Aussage: Kontrakte wie beim Put/Call-Anteil (Optionsanalyse.MIN_UMSATZ) und gehandelte
-    // Praemie ab 10.000 Dollar. Ohne die zweite Schwelle reichen hundert Kontrakte zu einem Cent, die kaum Geld bewegen.
+    // Minimum amount for a statement: contracts as for the put/call share (Optionsanalyse.MIN_UMSATZ) and traded
+    // premium from 10,000 dollars. Without the second threshold a hundred contracts at one cent suffice, which move hardly any money.
     const val MIN_PRAEMIE = 10_000.0
 
-    // stand: Zeitpunkt des juengsten Handels in ms, 0 wenn die Quelle ihn nicht nennt. kontrakte: Zahl der Kontrakte der
-    // Kette mit Umsatz und Kurs, umsatz: deren Umsatz (Kontrakte am Tag).
+    // stand: time of the latest trade in ms, 0 if the source does not name it. kontrakte: number of contracts of the
+    // chain with volume and price, umsatz: their volume (contracts on the day).
     data class Ergebnis(
         val callsGekauft: Double,
         val putsGekauft: Double,
@@ -30,10 +30,10 @@ object PraemieNachSeite {
         val einordenbar: Double get() = callsGekauft + putsGekauft + callsVerkauft + putsVerkauft
         val gekauft: Double get() = callsGekauft + putsGekauft
 
-        // Anteil der Praemie, deren Seite sich schaetzen liess; null ohne Praemie
+        // Share of the premium whose side could be estimated; null without premium
         val anteilEinordenbar: Double? get() = if (gesamt > 0) einordenbar / gesamt else null
 
-        // Anteil der gekauften Calls an den gekauften Calls und Puts (0 bis 1); null, wenn nichts gekauft wurde
+        // Share of the bought calls in the bought calls and puts (0 to 1); null if nothing was bought
         val anteilCalls: Double? get() = if (gekauft > 0) callsGekauft / gekauft else null
 
         val genug: Boolean get() = genugHandel(umsatz, gesamt)
@@ -41,10 +41,10 @@ object PraemieNachSeite {
 
     fun genugHandel(umsatz: Long, praemie: Double): Boolean = Optionsanalyse.genugHandel(umsatz) && praemie >= MIN_PRAEMIE
 
-    // Praemie eines Kontrakts in Dollar: Umsatz des Tages mal letzter Kurs mal Bezugsverhaeltnis. Ohne letzten Kurs 0.
+    // Premium of a contract in dollars: volume of the day times last price times ratio. Without last price 0.
     fun praemie(k: Optionsanalyse.Kontrakt): Double = if (k.letzter > 0) k.umsatz * k.letzter * BEZUG else 0.0
 
-    // Nur noch nicht verfallene Kontrakte vom Tag des juengsten Handels, dieselbe Auswahl wie beim Put/Call-Anteil.
+    // Only contracts not yet expired from the day of the latest trade, the same selection as for the put/call share.
     fun berechnen(kontrakte: List<Optionsanalyse.Kontrakt>, jetztS: Long = System.currentTimeMillis() / 1000): Ergebnis {
         val gueltig = kontrakte.filter { it.verfall > jetztS - TAG_S }
         val (heute, stand) = Optionsanalyse.amJuengstenTag(gueltig, { it.umsatz }, { it.handel * 1000L })

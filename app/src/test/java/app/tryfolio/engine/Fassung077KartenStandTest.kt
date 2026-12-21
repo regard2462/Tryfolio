@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gemerkte Widget-Karten gelten nur fuer die Fassung, die sie gerechnet hat.
+// Remembered widget cards are valid only for the version that computed them.
 class Fassung077KartenStandTest {
     private val karten = mapOf("meistgekauft" to WidgetKarte("Meistgekauft", am = 5L))
 

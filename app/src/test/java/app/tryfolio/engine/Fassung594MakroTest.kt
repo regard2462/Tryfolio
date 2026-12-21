@@ -5,22 +5,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Fassung 5.94: Korrekturen an Fruehwarnung, Blasen-Detektor und Schlagzeilen aus der Fachpruefung.
+// Version 5.94: corrections to early warning, bubble detector and headlines from the expert review.
 class Fassung594MakroTest {
 
     private fun monat(j: Int, m: Int) = LocalDate.of(j, m, 1).toEpochDay() * 86_400_000L
 
     @Test fun sahmRechnetNachKalendermonaten() {
-        // Januar 2025 bis Dezember 2026, Oktober 2025 fehlt
+        // January 2025 to December 2026, October 2025 is missing
         val quote = (0 until 24).mapNotNull { i ->
             val j = 2025 + i / 12
             val m = i % 12 + 1
             if (j == 2025 && m == 10) null else monat(j, m) to (if (i < 21) 4.0 else 4.0 + (i - 20) * 0.3)
         }
         val z = Fruehwarnung.sahm(quote)!!
-        // Dezember 2026: (4,3 + 4,6 + 4,9) / 3 - 4,0
+        // December 2026: (4.3 + 4.6 + 4.9) / 3 - 4.0
         assertEquals(0.6, z.wert, 1e-9)
-        // Der Schnitt fuer November 2025 nutzt nur September und November, nicht August
+        // The average for November 2025 uses only September and November, not August
         val nov = z.verlauf.firstOrNull { it.first == monat(2025, 11) }
         assertTrue(nov == null || kotlin.math.abs(nov.second) < 1e-9)
     }

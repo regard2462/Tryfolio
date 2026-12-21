@@ -1,6 +1,6 @@
 package java.nio
 
-/* Ersatz fuer java.nio.ByteBuffer und ByteOrder, soweit der Code Zahlen aus Byte-Feldern liest (wrap, order, Get-Methoden). */
+/* Substitute for java.nio.ByteBuffer and ByteOrder, as far as the code reads numbers from byte arrays (wrap, order, get methods). */
 
 class ByteOrder private constructor(private val name: String) {
     override fun toString(): String = name
@@ -58,7 +58,7 @@ class ByteBuffer private constructor(private val feld: ByteArray, private var gr
     fun getFloat(): Float = Float.fromBits(getInt())
     fun getDouble(): Double = Double.fromBits(getLong())
 
-    // Kotlin sieht die Java-Getter als Eigenschaften (buffer.long, buffer.int ...)
+    // Kotlin sees the Java getters as properties (buffer.long, buffer.int ...)
     val short: Short get() = getShort()
     val int: Int get() = getInt()
     val long: Long get() = getLong()

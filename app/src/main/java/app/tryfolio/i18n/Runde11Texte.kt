@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Runde 11 (abgeschaltete Quellen sichtbar, Einstiegskurse nach Splits). Ein Schluessel je Text, Platzhalter {0};
-// der Test vergleicht beide Sprachen.
+// Texts of round 11 (switched-off sources visible, entry prices after splits). One key per text, placeholders {0};
+// the test compares both languages.
 internal object Runde11Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -16,7 +16,7 @@ internal object Runde11Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Namen mit "und" verbinden: "A", "A und B", "A, B und C"
+    // Join names with "und": "A", "A und B", "A, B und C"
     fun liste(namen: List<String>, deutsch: Boolean): String = when (namen.size) {
         0 -> ""
         1 -> namen[0]

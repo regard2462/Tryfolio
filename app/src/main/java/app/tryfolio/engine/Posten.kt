@@ -6,22 +6,22 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Methode zur Bestimmung der Anschaffungskosten bei Verkaeufen (Vorgabe: FIFO nach deutschem Steuerrecht).
+// Method for determining the acquisition costs on sales (default: FIFO under German tax law).
 enum class KostenbasisMethode { FIFO, LIFO, HIFO, DURCHSCHNITT }
 
-// Kaufposten einer Position (seit 5.94). Standardmaessig wird nach FIFO verkauft, die zuerst gekauften Stueck gehen zuerst
-// (§ 20 Abs. 4 Satz 7 EStG). Optional sind LIFO, HIFO und gewichteter Durchschnitt waehlbar.
+// Purchase lots of a position (since 5.94). By default sales follow FIFO, the shares bought first go first
+// (§ 20 Abs. 4 Satz 7 EStG). Optionally LIFO, HIFO and weighted average can be chosen.
 object Posten {
 
-    // Posten der Position, aelteste zuerst. Passen sie nicht zur Stueckzahl (etwa bei Positionen von vor 5.94),
-    // gilt der Einstand als ein einziger Posten.
+    // Lots of the position, oldest first. If they do not match the share count (such as for positions from before 5.94),
+    // the cost basis counts as a single lot.
     fun von(p: Position): List<Lot> {
         val l = p.lots
         if (l.isNotEmpty() && abs(l.sumOf { it.qty } - p.qty) <= 1e-6 * max(1.0, p.qty)) return l.sortedBy { it.ts }
         return listOf(Lot(p.qty, p.avgPrice, p.openedAt))
     }
 
-    // Ein Verkauf von qty Stueck: Anschaffungskosten und Kaufgebuehren der verbrauchten Teile, die Teile selbst und der Rest.
+    // A sale of qty shares: acquisition costs and purchase fees of the consumed parts, the parts themselves and the rest.
     data class Abgang(val kosten: Double, val gebuehren: Double, val teile: List<Lot>, val rest: List<Lot>)
 
     fun abgang(lots: List<Lot>, qty: Double, methode: KostenbasisMethode = KostenbasisMethode.FIFO): Abgang {
@@ -47,7 +47,7 @@ object Posten {
             return Abgang(kosten, gebuehren, teile, rest.sortedBy { it.ts })
         }
         val geordnet = when (methode) {
-            // Aelteste zuerst, auch wenn die Eingabe nicht nach Zeit geordnet ist (stabil: gleiche Zeit behaelt die Reihenfolge)
+            // Oldest first, even if the input is not ordered by time (stable: same time keeps the order)
             KostenbasisMethode.FIFO -> aktiv.sortedBy { it.ts }
             KostenbasisMethode.LIFO -> aktiv.withIndex()
                 .sortedWith(compareByDescending<IndexedValue<Lot>> { it.value.ts }.thenByDescending { it.index })
@@ -77,19 +77,19 @@ object Posten {
         return Abgang(kosten, gebuehren, teile, restGeordnet)
     }
 
-    // Schnitt je Stueck ohne Gebuehren, 0 ohne Bestand.
+    // Average per share without fees, 0 without a holding.
     fun einstand(lots: List<Lot>): Double {
         val n = lots.sumOf { it.qty }
         return if (n > 1e-12) lots.sumOf { it.qty * it.price } / n else 0.0
     }
 
-    // Ein weiterer Posten, nach Kaufzeit eingeordnet.
+    // A further lot, sorted in by purchase time.
     fun dazu(p: Position, neu: Lot): List<Lot> = (von(p) + neu).sortedBy { it.ts }
 
-    // Zwei Bestaende derselben Aktie.
+    // Two holdings of the same stock.
     fun zusammen(a: Position, b: Position): List<Lot> = (von(a) + von(b)).sortedBy { it.ts }
 
-    // Split: Posten vor dem Stichtag in neuen Einheiten.
+    // Split: lots before the reference date in new units.
     fun split(lots: List<Lot>, r: Double, stichtag: Long): List<Lot> =
         lots.map { if (it.ts < stichtag) it.copy(qty = it.qty * r, price = it.price / r) else it }
 }

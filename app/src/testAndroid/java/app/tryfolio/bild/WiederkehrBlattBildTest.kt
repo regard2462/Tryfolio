@@ -22,9 +22,9 @@ import app.tryfolio.ui.WiederkehrBlatt
 import org.junit.Test
 
 /*
- * Rueckkehr der Blaetter. Ein Blatt, aus dem eine Seite geoeffnet wird (Laenderblatt der Standorte, Kantenblatt der
- * Verflechtungen), schliesst sich und steht nach dem Zurueck wieder da. Ein Blatt, aus dem ein weiteres Blatt kommt
- * (Werkzeug und Kaufmaske, Sammelblatt und Artikel, Quellen und Feed-Editor), bleibt darunter stehen.
+ * Return of the sheets. A sheet from which a page is opened (country sheet of the locations, edge sheet of the
+ * interconnections) closes and is there again after going back. A sheet from which another sheet comes
+ * (tool and buy form, digest sheet and article, sources and feed editor) stays below it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 class WiederkehrBlattBildTest : BildTestBasis() {
@@ -56,7 +56,7 @@ class WiederkehrBlattBildTest : BildTestBasis() {
         compose.onNodeWithText("Aktie oeffnen").performClick()
         weiter()
         compose.onNodeWithText("Blattinhalt").assertDoesNotExist()
-        // Die Seite ist wieder frei: das Blatt steht da
+        // The page is free again: the sheet is there
         frei = true
         weiter()
         compose.onNodeWithText("Blattinhalt").assertIsDisplayed()

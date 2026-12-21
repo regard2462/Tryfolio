@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu den eigenen Filtern des Aktienfinders (09.12.2026): speichern, umbenennen, loeschen, Alarm. Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts on the stock finder's own filters (09.12.2026): save, rename, delete, alert. One key per text,
+// placeholders {0}, {1}; the test compares both languages.
 internal object FinderFilter0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {

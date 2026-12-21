@@ -1,14 +1,14 @@
 package app.tryfolio.engine
 
-// Gemeinsame Liste „Branchen und Themen“ im Reiter Trends: Branchen (US-Branchen-ETFs), Themenkoerbe (Aktienlisten) und
-// Themen der Durchbrueche in einer Liste. Was dasselbe meint, steht in einer Zeile und zeigt die Kennzahlen aller
-// Seiten: Kurs der Branche, Median und Breite des Korbs, Zahl neuer Durchbrueche.
+// Common list „Branchen und Themen“ (Sectors and topics) in the Trends tab: sectors (US sector ETFs), theme baskets (stock lists) and
+// topics of the breakthroughs in one list. What means the same is in one row and shows the metrics of all
+// sides: price of the sector, median and breadth of the basket, number of new breakthroughs.
 object TrendListe {
 
-    // Eine Zeile. branche: Kuerzel des Branchen-ETF, korb: Schluessel des Themenkorbs, durchbrueche: Kennungen der
-    // Themen. etf: Themen-ETF einer Zeile ohne Branche; er liefert Logo, KGV, Dividende, Kurs und Verlauf wie ein
-    // Branchen-ETF. Ohne passenden, liquiden ETF bleibt er leer (Abnehmmittel, Wasserstoff), dann steht der Median des
-    // Korbs als Kurs. de/en nur, wo keiner der Namen der Teile fuer die ganze Zeile passt.
+    // One row. branche: ticker of the sector ETF, korb: key of the theme basket, durchbrueche: IDs of the
+    // topics. etf: theme ETF of a row without sector; it supplies logo, P/E, dividend, price and history like a
+    // sector ETF. Without a matching, liquid ETF it stays empty (weight-loss drugs, hydrogen), then the median of the
+    // basket is shown as price. de/en only where none of the part names fits the whole row.
     class Eintrag(
         val id: String,
         val branche: String? = null,
@@ -18,13 +18,13 @@ object TrendListe {
         val en: String = "",
         val etf: String? = null,
     ) {
-        // Fonds der Zeile: Branchen-ETF, sonst Themen-ETF
+        // Fund of the row: sector ETF, otherwise theme ETF
         val fonds: String? get() = branche ?: etf
         val teile: Int get() = (if (branche != null) 1 else 0) + (if (korb != null) 1 else 0) + durchbrueche.size
     }
 
-    // Zuordnung Branche, Korb, Durchbruch-Thema. Jede Branche, jeder Korb und jedes Thema steht genau einmal; seit 0.79
-    // hat jede Zeile mindestens ein Thema der Durchbrueche.
+    // Mapping of sector, basket, breakthrough topic. Each sector, each basket and each topic appears exactly once; since 0.79
+    // each row has at least one breakthrough topic.
     val EINTRAEGE: List<Eintrag> = listOf(
         Eintrag("technologie", branche = "XLK", durchbrueche = listOf("technologie")),
         Eintrag("halbleiter", branche = "SMH", korb = "HALBLEITER", durchbrueche = listOf("halbleiter")),
@@ -63,27 +63,27 @@ object TrendListe {
         Eintrag("immobilien", branche = "XLRE", durchbrueche = listOf("immobilien")),
     )
 
-    // Durchschnittliches KGV eines Korbs: Median der positiven KGV seiner Aktien (wie der Median der Kursaenderung, Ausreisser
-    // und Verlustwerte ziehen ihn nicht). Null ohne eine Aktie mit positivem KGV. Zweites: Zahl der Aktien in der Rechnung.
+    // Average P/E of a basket: median of the positive P/E of its stocks (like the median of the price change, outliers
+    // and loss values do not pull it). Null without a stock with positive P/E. Second: number of stocks in the calculation.
     fun korbKgv(korb: Themenkoerbe.Korb, kgv: Map<String, Double>): Pair<Double, Int>? {
         val l = korb.symbole.distinct().mapNotNull { kgv[it]?.takeIf { v -> v.isFinite() && v > 0 } }
         return Themenkoerbe.median(l)?.let { it to l.size }
     }
 
-    // Koerbe ohne Fonds in der Zeile: ihre Aktien liefern das KGV selbst
+    // Baskets without a fund in the row: their stocks supply the P/E themselves
     val KORB_OHNE_FONDS: List<Themenkoerbe.Korb> = EINTRAEGE.filter { it.fonds == null && it.korb != null }
         .mapNotNull { e -> Themenkoerbe.KOERBE.firstOrNull { it.schluessel == e.korb } }
 
     fun eintrag(id: String): Eintrag? = EINTRAEGE.firstOrNull { it.id == id }
 
-    // Themen-ETFs der Zeilen ohne Branche, fuer den Abruf von Kursen und Kennzahlen
+    // Theme ETFs of the rows without sector, for fetching prices and metrics
     val THEMEN_ETFS: List<String> = EINTRAEGE.mapNotNull { it.etf }
 
-    // Zeile, in der ein Thema der Durchbrueche steht
+    // Row in which a breakthrough topic is
     fun zuDurchbruch(thema: String): Eintrag? = EINTRAEGE.firstOrNull { thema in it.durchbrueche }
 
-    // Name der Zeile: eigener Name, sonst Branche, sonst das erste Thema. null bei einer Zeile nur aus einem Korb, dessen
-    // Name aus den Texten der Oberflaeche kommt.
+    // Name of the row: own name, otherwise sector, otherwise the first topic. null for a row of only a basket whose
+    // name comes from the UI texts.
     fun name(e: Eintrag, deutsch: Boolean): String? {
         val eigen = if (deutsch) e.de else e.en
         if (eigen.isNotEmpty()) return eigen
@@ -91,9 +91,9 @@ object TrendListe {
         return e.durchbrueche.firstOrNull()?.let { Durchbrueche.thema(it) }?.name(deutsch)
     }
 
-    // Eine Zeile mit ihren Daten. fonds: Kuerzel des ETF der Zeile (Branche oder Thema), nur mit Kurs. kurs: seine
-    // Veraenderung im Zeitraum (Prozent), korb: Auswertung des Korbs, bloecke: Themen der Durchbrueche mit Meldungen
-    // oder gepflegtem Inhalt.
+    // A row with its data. fonds: ticker of the row's ETF (sector or topic), only with a price. kurs: its
+    // change over the period (percent), korb: evaluation of the basket, bloecke: breakthrough topics with reports
+    // or maintained content.
     class Zeile(
         val eintrag: Eintrag,
         val branche: Branchentrends.Branche?,
@@ -102,18 +102,18 @@ object TrendListe {
         val korb: Themenkoerbe.Ergebnis?,
         val bloecke: List<Durchbrueche.Block>,
     ) {
-        // Zahl rechts in der Zeile: Kurs des ETF, ohne ETF der Median des Korbs
+        // Number on the right of the row: price of the ETF, without ETF the median of the basket
         val wert: Double? get() = kurs ?: korb?.median
         val neu: Int get() = bloecke.sumOf { it.neu.size }
-        // Median des Korbs als eigene Angabe, wenn rechts schon der Kurs des ETF steht
+        // Median of the basket as a separate figure if the price of the ETF is already on the right
         val korbMedian: Double? get() = if (kurs != null) korb?.median else null
-        // Nur ein Teil: sein Inhalt steht beim Aufklappen direkt da, ohne Zwischenzeile
+        // Only one part: its content is shown directly on expanding, without an intermediate row
         val einTeil: Boolean get() = (if (fonds != null) 1 else 0) + (if (korb != null) 1 else 0) + bloecke.size == 1
     }
 
-    // Die Liste. kurs: Veraenderung je ETF (Branchen und Themen). Zeilen mit Kurs oder Median zuerst, der staerkste Wert oben; danach Zeilen ohne Zahl, die mit den
-    // meisten neuen Durchbruechen zuerst, sonst in der Reihenfolge der Tabelle. Teile ohne Daten fehlen in der Zeile,
-    // Zeilen ganz ohne Daten fehlen in der Liste.
+    // The list. kurs: change per ETF (sectors and topics). Rows with price or median first, the strongest value on top; then rows without a number, those with the
+    // most new breakthroughs first, otherwise in the order of the table. Parts without data are missing in the row,
+    // rows entirely without data are missing in the list.
     fun zeilen(kurs: Map<String, Double>, koerbe: Map<String, Themenkoerbe.Ergebnis>, bloecke: List<Durchbrueche.Block>): List<Zeile> {
         val jeThema = bloecke.associateBy { it.thema.id }
         val alle = EINTRAEGE.mapNotNull { e ->

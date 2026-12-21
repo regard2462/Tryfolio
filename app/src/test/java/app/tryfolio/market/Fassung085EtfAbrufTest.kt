@@ -14,8 +14,8 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-// Rueckwaertssuche "In welchen ETFs": Positionen werden zur Laufzeit abgerufen (mit Pause, Zwischenspeicher im App-Ordner,
-// einmal je Woche, Abbruch bei 403 und 429). Keine gebuendelten Positions- oder Kursdateien in Assets und daten/.
+// Reverse search "In which ETFs": holdings are fetched at runtime (with pause, cache in the app folder,
+// once per week, abort on 403 and 429). No bundled holdings or price files in assets and daten/.
 class Fassung085EtfAbrufTest {
 
     private val etfs = listOf("A.DE" to "Anbieter Eins", "B.DE" to "Anbieter Zwei")
@@ -60,7 +60,7 @@ class Fassung085EtfAbrufTest {
         assertEquals(9.5, t.first().gewicht, 1e-9)
         assertEquals("Anbieter Zwei", t.first().name)
         assertTrue(File(ordner, EtfRueckwaertsAbruf.DATEI).exists())
-        // Nach einem Neustart steht der gespeicherte Stand da, ohne Abruf
+        // After a restart the stored state is there, without fetch
         EtfRueckwaertsAbruf.zuruecksetzen()
         assertNull(EtfRueckwaertsAbruf.daten())
         EtfRueckwaertsAbruf.starten(ordner)
@@ -98,12 +98,12 @@ class Fassung085EtfAbrufTest {
         assertTrue(EtfRueckwaertsAbruf.zustand.value.gesperrt)
         assertEquals(0, laufen(t0 + 3_600_000L) { zaehler++; antwort(200, "AAPL" to 1.0) })
         assertEquals(1, zaehler)
-        // Die Sperre ueberlebt einen Neustart
+        // The block survives a restart
         EtfRueckwaertsAbruf.zuruecksetzen()
         EtfRueckwaertsAbruf.starten(ordner)
         assertEquals(0, laufen(t0 + 3_600_000L) { zaehler++; antwort(200, "AAPL" to 1.0) })
         assertEquals(1, zaehler)
-        // Nach einem Tag laeuft es wieder
+        // After one day it runs again
         assertEquals(2, laufen(t0 + sperreMs()) { zaehler++; antwort(200, "AAPL" to 1.0) })
     }
 
@@ -125,7 +125,7 @@ class Fassung085EtfAbrufTest {
         assertEquals(2, zaehler)
         assertEquals(2, laufen(t0 + 7 * tag, abruf = abruf))
         assertEquals(4, zaehler)
-        // Teilweise veraltet: nur der aeltere ETF
+        // Partly outdated: only the older ETF
         EtfRueckwaertsAbruf.zuruecksetzen()
         EtfRueckwaertsAbruf.starten(Files.createTempDirectory("etfwoche").toFile())
         zaehler = 0
@@ -136,13 +136,13 @@ class Fassung085EtfAbrufTest {
 
     @Test fun etfOhnePositionenWirdVermerktUndNichtGleichWiederGefragt() {
         var zaehler = 0
-        // 200 ohne Positionen und 404 sind endgueltige Antworten
+        // 200 without holdings and 404 are final answers
         val abruf: suspend (String) -> MarketApi.EtfTop = { s -> zaehler++; when (s) { "A.DE" -> antwort(404); "C.DE" -> antwort(200); else -> antwort(200, "AAPL" to 2.0) } }
         val drei = etfs + ("C.DE" to "Anbieter Drei")
         assertEquals(3, laufen(liste = drei, abruf = abruf))
         assertEquals(0, laufen(t0 + tag, liste = drei, abruf = abruf))
         assertEquals(3, zaehler)
-        // Serverfehler sind nicht endgueltig: beim naechsten Lauf wieder
+        // Server errors are not final: again on the next run
         var fehler = 0
         assertEquals(0, laufen(t0 + 30 * tag, liste = listOf("Z.DE" to "Zwei")) { fehler++; antwort(503) })
         assertEquals(0, laufen(t0 + 30 * tag, liste = listOf("Z.DE" to "Zwei")) { fehler++; antwort(503) })
@@ -171,7 +171,7 @@ class Fassung085EtfAbrufTest {
         assertNotNull(EtfRueckwaerts.zusammen(null, listOf(eigen)))
     }
 
-    // ------------------------------------------------------------ Laufzeitabruf ohne mitgelieferte Positions- oder Kursdateien
+    // ------------------------------------------------------------ Runtime fetch without shipped holdings or price files
 
     @Test fun keineKurseImRueckblickTop20() {
         for (p in listOf("src/main/assets/indikatoren/finder_top20.json", "../daten/indikatoren/finder_top20.json", "daten/indikatoren/finder_top20.json")) {
@@ -187,7 +187,7 @@ class Fassung085EtfAbrufTest {
                 text.contains("\"werte\"") || text.contains("\"vergleichEnde\"") || text.contains("\"ik\"") ||
                     text.contains("\"ks\"") || text.contains("\"km\"") || text.contains("\"qs\"") || text.contains("\"qm\""),
             )
-            // Renditen, Differenzen und Depotreihe bleiben
+            // Returns, differences and portfolio series stay
             assertTrue(d.stichtage.size > 100)
             assertTrue(d.stichtage.all { it.r.isNotEmpty() && it.qp.isNotEmpty() })
         }

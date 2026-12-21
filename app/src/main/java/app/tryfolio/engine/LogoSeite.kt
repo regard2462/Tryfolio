@@ -1,12 +1,12 @@
 package app.tryfolio.engine
 
-// Logos aus der eigenen Webseite des Unternehmens (0.86 Nachbesserung). Wikidata kennt nicht zu jeder Firma ein Logo, und
-// Fonds haben dort gar keinen Eintrag. Dann hilft die Startseite: Sie nennt in ihrem Kopf die Symbole der Seite
-// (apple-touch-icon, icon mit Groessenangabe). Rein rechnerisch, ohne Netz und Oberflaeche.
+// Logos from the company's own website (0.86 rework). Wikidata does not know a logo for every company, and
+// funds have no entry there at all. Then the home page helps: its head names the page's icons
+// (apple-touch-icon, icon with size). Purely computational, without network and UI.
 object LogoSeite {
     class Anbieter(val name: String, val seite: String, val praefixe: List<String>)
 
-    // Fondsanbieter: Katalogname (Feld "a") oder Anfang des Fondsnamens. Seite ist die Startseite des Anbieters.
+    // Fund providers: catalogue name (field "a") or beginning of the fund name. Seite is the provider's home page.
     private val ANBIETER = listOf(
         Anbieter("iShares", "https://www.ishares.com/", listOf("ishares")),
         Anbieter("Vanguard", "https://www.vanguard.com/", listOf("vanguard")),
@@ -46,7 +46,7 @@ object LogoSeite {
         Anbieter("Vontobel", "https://www.vontobel.com/", listOf("vontobel")),
     )
 
-    // Anbieter nach Katalogeintrag (zuerst) oder Anfang des Fondsnamens; null bei allen anderen
+    // Provider by catalogue entry (first) or beginning of the fund name; null for all others
     fun anbieter(fondsName: String, katalog: String = ""): Anbieter? {
         fun nach(t: String): Anbieter? {
             val s = t.trim().lowercase()
@@ -58,10 +58,10 @@ object LogoSeite {
 
     class Ikone(val url: String, val kante: Int)
 
-    // Kleinste Kante, ab der ein Symbol der Seite als Logo taugt (die Anzeige prueft ihre eigene Schwelle noch einmal)
+    // Smallest edge from which a page icon is usable as a logo (the display checks its own threshold once more)
     const val MIN_KANTE = 64
 
-    // Hoechstens so viel Text der Seite wird gelesen (Kopf und Beginn des Rumpfes), nie ganze Seiten
+    // At most this much text of the page is read (head and start of the body), never whole pages
     const val MAX_HTML = 150_000
 
     private val LINK = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
@@ -69,9 +69,9 @@ object LogoSeite {
         Regex("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", RegexOption.IGNORE_CASE).find(tag)
             ?.let { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
 
-    // Logo im Kopf der Seite als Bild (<img> mit "logo" im Dateinamen oder in der Beschreibung), wenn kein Symbol taugt. Nur von der
-    // eigenen Domain, nur https, erst das erste Bild; weisse, Fuss- und Partnerbilder zaehlen nicht. erwartet: Namensteile (Kleinschreibung),
-    // von denen einer im Bild stehen muss, damit nicht das Logo eines Partners genommen wird (leer: jedes).
+    // Logo in the page header as an image (<img> with "logo" in the file name or in the description) if no icon is usable. Only from the
+    // own domain, only https, only the first image; white, footer and partner images do not count. erwartet: name parts (lowercase),
+    // one of which must be in the image, so that a partner's logo is not taken (empty: any).
     fun kopfLogo(html: String, seite: String, erwartet: List<String> = emptyList()): Ikone? {
         val eigen = stammDomain(host(seite))
         val kopf = html.take(MAX_HTML)
@@ -92,7 +92,7 @@ object LogoSeite {
         return null
     }
 
-    // Haupt-Domain (die letzten zwei Namensteile, bei dreiteiligen Endungen wie co.uk drei)
+    // Main domain (the last two name parts, three for three-part endings like co.uk)
     internal fun stammDomain(host: String): String {
         val teile = host.lowercase().removePrefix("www.").split('.')
         if (teile.size <= 2) return teile.joinToString(".")
@@ -103,7 +103,7 @@ object LogoSeite {
 
     private fun host(url: String) = url.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore(':')
 
-    // Adresse eines href gegen die Seite aufgeloest; nur https
+    // Address of an href resolved against the page; https only
     internal fun aufloesen(href: String, seite: String): String? {
         val h = href.trim().replace("&amp;", "&")
         val url = when {
@@ -119,8 +119,8 @@ object LogoSeite {
         return url.takeIf { host(it).isNotEmpty() }
     }
 
-    // Symbole im Kopf der Seite, nur von der eigenen Domain, groesstes zuerst. Ohne Groessenangabe zaehlt ein apple-touch-icon
-    // als 180 Pixel, ein anderes Symbol als zu klein. SVG und Bilder in Base64 bleiben aussen vor.
+    // Icons in the page head, only from the own domain, largest first. Without a size an apple-touch-icon
+    // counts as 180 pixels, another icon as too small. SVG and images in Base64 are left out.
     fun ikonen(html: String, seite: String): List<Ikone> {
         val eigen = stammDomain(host(seite))
         val aus = ArrayList<Ikone>()

@@ -34,8 +34,8 @@ import app.tryfolio.engine.ImportOptionen
 import app.tryfolio.i18n.ImportTexte
 import app.tryfolio.market.EigeneImporte
 
-// Eigene historische Optionsketten (engine/ImportOptionen.kt) im Abschnitt Optionen der Wertpapierseite: eine Zeile mit
-// den Tagen der Datei, ein Tipp oeffnet das Blatt mit der Kette je Tag und Verfall. Ohne importierte Kette steht nichts da.
+// Own historical option chains (engine/ImportOptionen.kt) in the options section of the security page: one row with
+// the days of the file, a tap opens the sheet with the chain per day and expiry. Without an imported chain nothing is shown.
 private const val TAG_MS = 86_400_000L
 
 private fun datum(tag: Long) = Fmt.date(tag * TAG_MS + TAG_MS / 2)
@@ -65,7 +65,7 @@ private fun EigeneKettenBlatt(a: ImportOptionen.Archiv, onDismiss: () -> Unit) {
         kette.filter { it.verfall == verfall }.groupBy { it.strike }.toSortedMap().map { (s, l) -> Triple(s, l.firstOrNull { it.call }, l.firstOrNull { !it.call }) }
     }
     val signal = LocalSignal.current
-    // Eine gemeinsame Rollleiste, damit Kopf und Zeilen der Tabelle zusammen wandern
+    // A common scrollbar so that the table's header and rows move together
     val hs = rememberScrollState()
     val naechster = remember(zeilen, spot) { if (spot == null) null else zeilen.minByOrNull { Math.abs(it.first - spot) }?.first }
     ModalBottomSheet(

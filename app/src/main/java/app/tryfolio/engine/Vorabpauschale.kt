@@ -10,20 +10,20 @@ import java.time.ZoneId
 import kotlin.math.max
 import kotlin.math.min
 
-// Vorabpauschale nach § 18 InvStG fuer das eigene Depot (reine Rechnung, alle Eingaben werden uebergeben).
-// Je Anteil eines Fonds: Basisertrag = Kurs am Jahresanfang mal Basiszins mal 0,7. Er ist hoechstens der Mehrbetrag aus Kurs am
-// Jahresende minus Kurs am Jahresanfang plus Ausschuettungen des Jahres. Die Vorabpauschale ist der Basisertrag minus die
-// Ausschuettungen, nie unter null. Wer erst im Jahr kauft, bekommt fuer jeden vollen Kalendermonat vor dem Kaufmonat ein Zwoelftel
-// weniger (§ 18 Abs. 2). Davon bleiben nach der Teilfreistellung (§ 20 InvStG) die Besteuerungsgrundlage, die als sonstiger Ertrag
-// zuerst den Verlusttopf und den Sparer-Pauschbetrag des Folgejahres aufbraucht (Zufluss am ersten Werktag des Folgejahres, § 18 Abs. 3).
+// Advance lump-sum tax (Vorabpauschale) under § 18 InvStG for one's own portfolio (pure calculation, all inputs are passed in).
+// Per unit of a fund: base return = price at the start of the year times base interest rate times 0.7. It is at most the surplus of price at
+// the end of the year minus price at the start of the year plus distributions of the year. The Vorabpauschale is the base return minus the
+// distributions, never below zero. Whoever buys only during the year gets one twelfth less for each full calendar month before the
+// purchase month (§ 18 Abs. 2). After the partial exemption (§ 20 InvStG) what remains is the tax base, which as other income
+// first uses up the loss pot and the saver's allowance of the following year (inflow on the first working day of the following year, § 18 Abs. 3).
 object Vorabpauschale {
 
     const val FAKTOR = 0.70
 
     val ZONE: ZoneId = ZoneId.of("Europe/Berlin")
 
-    // Kaufposten einer Position, die noch im Depot liegen. Ohne Posten zaehlt die ganze Position als ein Kauf zum Zeitpunkt openedAt.
-    // Summe der Posten ueber dem Bestand (nach Verkaeufen): auf den Bestand heruntergerechnet.
+    // Purchase lots of a position that are still in the portfolio. Without lots the whole position counts as one purchase at the time openedAt.
+    // Sum of the lots above the holding (after sales): scaled down to the holding.
     fun posten(lots: List<Lot>, stueck: Double, openedAt: Long, jahr: Int, zone: ZoneId = ZONE): List<Posten> {
         if (stueck <= 0.0) return emptyList()
         val roh = if (lots.isEmpty()) listOf(Lot(stueck, 0.0, openedAt)) else lots.filter { it.qty > 0.0 }
@@ -36,8 +36,8 @@ object Vorabpauschale {
         }
     }
 
-    // Verhaeltnis Kurs am Jahresanfang zum letzten Kurs der Reihe (gleiche Waehrung, so kuerzt sich Fremdwaehrung heraus).
-    // Jahresanfang: Eroeffnung der ersten Kerze ab dem Jahresbeginn, gibt es noch keine, der letzte Schluss davor. null ohne Daten.
+    // Ratio of the price at the start of the year to the last price of the series (same currency, so foreign currency cancels out).
+    // Start of the year: open of the first candle from the beginning of the year, if there is none yet, the last close before. null without data.
     fun verhaeltnisAnfang(kerzen: List<Candle>, jahrBeginn: Long): Double? {
         val k = kerzen.filter { it.close > 0.0 }.sortedBy { it.t }
         val letzt = k.lastOrNull()?.close ?: return null
@@ -48,23 +48,23 @@ object Vorabpauschale {
 
     fun jahrBeginn(jahr: Int, zone: ZoneId = ZONE): Long = LocalDate.of(jahr, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
 
-    // Ausschuettungen des Jahres einer Position je Stueck (brutto: Betrag plus einbehaltene Steuer)
+    // Distributions of the year of a position per unit (gross: amount plus withheld tax)
     fun ausschuettungJeStueck(buchungen: List<Transaction>, schluessel: String, stueck: Double, jahr: Int, zone: ZoneId = ZONE): Double {
         if (stueck <= 0.0) return 0.0
-        // Durch die Stueckzahl der Ausschuettung selbst: danach verkaufte oder gekaufte Stuecke aendern den Betrag je Stueck nicht
+        // Divided by the unit count of the distribution itself: units sold or bought afterwards do not change the amount per unit
         val summe = buchungen.filter {
             it.type == TxType.DIVIDEND && it.posKey == schluessel && Instant.ofEpochMilli(it.ts).atZone(zone).year == jahr
         }.sumOf { (it.amount + it.tax) / (if (it.qty > 0.0) it.qty else stueck) }
         return max(0.0, summe)
     }
 
-    // Ein Kaufposten, der noch im Depot liegt. monat: Kaufmonat 1 bis 12, wenn der Kauf im Jahr der Berechnung liegt, sonst 0.
+    // A purchase lot that is still in the portfolio. monat: purchase month 1 to 12 if the purchase is in the year of the calculation, otherwise 0.
     class Posten(val stueck: Double, val monat: Int = 0)
 
-    // Anteil der Vorabpauschale, der fuer einen Posten gilt: zwoelf minus volle Monate vor dem Kaufmonat, durch zwoelf.
+    // Share of the Vorabpauschale that applies to a lot: twelve minus full months before the purchase month, divided by twelve.
     fun monatsAnteil(monat: Int): Double = if (monat !in 1..12) 1.0 else (13 - monat) / 12.0
 
-    // Ein Fonds. Alle Betraege in Euro; je Stueck sind die Werte je Anteil bei vollem Jahr.
+    // A fund. All amounts in euros; per unit are the values per share for a full year.
     data class Fonds(
         val schluessel: String,
         val name: String,
@@ -76,7 +76,7 @@ object Vorabpauschale {
         val basisertragJeStueck: Double,
         val deckelJeStueck: Double,
         val vorabJeStueck: Double,
-        // Summe ueber alle Posten mit Zeitanteil, vor Teilfreistellung
+        // Sum over all lots with time share, before partial exemption
         val vorab: Double,
         val teilfreistellung: Double,
         val gedeckelt: Boolean,
@@ -85,8 +85,8 @@ object Vorabpauschale {
         val steuerpflichtig: Double get() = vorab * (1.0 - teilfreistellung)
     }
 
-    // Rechnet einen Fonds. kursAnfang: Rueckgabepreis am Jahresanfang, kursJetzt: heutiger Kurs (naeherungsweise Jahresende),
-    // ausschuettung: Ausschuettungen des Jahres je Stueck, basiszins in Prozent.
+    // Calculates one fund. kursAnfang: redemption price at the start of the year, kursJetzt: today's price (approximately end of year),
+    // ausschuettung: distributions of the year per unit, basiszins in percent.
     fun fonds(
         schluessel: String, name: String, posten: List<Posten>, kursAnfang: Double, kursJetzt: Double, ausschuettung: Double,
         basiszins: Double, teilfreistellung: Double,
@@ -117,8 +117,8 @@ object Vorabpauschale {
         val reicht: Boolean get() = kasse + 1e-9 >= steuer
     }
 
-    // Summe ueber alle Fonds. satz: Abgeltungsteuer samt Soli als Anteil (0,26375). verlusttopf: Verlustvortrag der sonstigen
-    // Ertraege, freibetrag: Sparer-Pauschbetrag des Folgejahres (ungenutzt).
+    // Sum over all funds. satz: flat withholding tax including solidarity surcharge as a fraction (0.26375). verlusttopf: loss carry-forward of the
+    // other income, freibetrag: saver's allowance of the following year (unused).
     fun gesamt(fonds: List<Fonds>, satz: Double, verlusttopf: Double, freibetrag: Double, kasse: Double): Ergebnis {
         val vorab = fonds.sumOf { it.vorab }
         val pflicht = fonds.sumOf { it.steuerpflichtig }

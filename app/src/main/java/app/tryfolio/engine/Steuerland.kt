@@ -7,23 +7,23 @@ import kotlinx.serialization.json.Json
 import kotlin.math.max
 import kotlin.math.min
 
-// Steuer je Wohnsitzland (0.80). Deutschland rechnet weiter Tax mit steuerwerte.json, alle anderen Laender dieses Modell
-// aus steuerlaender.json (Datenbuendel, je Jahr und Land mit Quelle und Stand). Ein Land ohne Eintrag bekommt das
-// generische Modell mit 25 % und eigenem Satz.
-// Rechenweg: Ein Gewinn wird mit dem Anteil seiner Haltedauer gewichtet (Steuerbasis), zuerst mit dem Verlusttopf, dann mit
-// dem Freibetrag des Landes verrechnet, der Rest mit dem Satz des Landes belastet. Der Steuerstand bleibt der TaxState des
-// Kontos: lossPotStocks und lossPotGeneral sind der Verlustvortrag, allowanceStocks und allowanceGeneral der verbrauchte
-// Freibetrag auf Kursgewinne und auf Dividenden und Zinsen, taxedStocks und taxedGeneral die versteuerte Basis des Jahres.
+// Tax per country of residence (0.80). Germany is still calculated by Tax with steuerwerte.json, all other countries by this model
+// from steuerlaender.json (data bundle, per year and country with source and state). A country without an entry gets the
+// generic model with 25 % and its own rate.
+// Calculation: a gain is weighted with the share for its holding period (tax base), offset first against the loss pot, then against
+// the country's allowance, the rest is charged at the country's rate. The tax state remains the TaxState of the
+// account: lossPotStocks and lossPotGeneral are the loss carryforward, allowanceStocks and allowanceGeneral the used-up
+// allowance on price gains and on dividends and interest, taxedStocks and taxedGeneral the taxed base of the year.
 object Steuerland {
 
-    // Pauschalbesteuerung des Vermoegens (Box 3 in den Niederlanden): Rendite und Satz in Prozent, Freibetrag in Euro.
-    // Wird nur angezeigt, nicht gebucht.
+    // Flat taxation of wealth (Box 3 in the Netherlands): return and rate in percent, allowance in euros.
+    // Only displayed, not booked.
     @Serializable
     data class Pauschal(val rendite: Double = 0.0, val satz: Double = 0.0, val freibetrag: Double = 0.0)
 
-    // Ein Land in einem Jahr. Saetze in Prozent. kurs gilt nach der Frist (oder ohne Frist), kursKurz bis zur Frist
-    // (Monate). nachFrist: Anteil der Gewinne in Prozent, der nach der Frist noch steuerpflichtig ist. kursAnteil und
-    // ertragAnteil: Anteil, der in die Besteuerung eingeht (Kanada 50, Norwegen 172, Finnland Dividenden 85).
+    // A country in one year. Rates in percent. kurs applies after the period (or without one), kursKurz up to the period
+    // (months). nachFrist: share of the gains in percent that is still taxable after the period. kursAnteil and
+    // ertragAnteil: share that enters taxation (Canada 50, Norway 172, Finland dividends 85).
     @Serializable
     data class Eintrag(
         val kurs: Double = 0.0,
@@ -36,54 +36,54 @@ object Steuerland {
         val fbKurs: Double = 0.0,
         val fbErtrag: Double = 0.0,
         val fbW: String = "EUR",
-        // Verluste ins Folgejahr; ohne Vortrag verfallen sie zum Jahreswechsel
+        // Losses into the following year; without carryforward they lapse at the turn of the year
         val vortrag: Boolean = true,
-        // Verluste aus Kursgewinnen mindern auch Dividenden und Zinsen
+        // Losses from price gains also reduce dividends and interest
         val verlustErtrag: Boolean = false,
-        // Anteil eines Verlusts in Prozent, der abziehbar ist (Schweden 70)
+        // Share of a loss in percent that is deductible (Sweden 70)
         val verlustAnteil: Double = 100.0,
         val kryptoSatz: Double? = null,
-        // Monate, nach denen Krypto steuerfrei ist
+        // Months after which crypto is tax-free
         val kryptoFrist: Int? = null,
-        // KURS, ERTRAG oder BEIDE: welche Saetze vom Einkommen abhaengen und der Nutzer selbst eintragen kann
+        // KURS, ERTRAG or BEIDE: which rates depend on income and can be entered by the user
         val variabel: String = "",
-        // Ausländische Quellensteuer wird angerechnet
+        // Foreign withholding tax is credited
         val qst: Boolean = false,
-        // Vorabsteuer in Prozent, die spaeter zurueckkommt (Schweiz)
+        // Advance tax in percent that comes back later (Switzerland)
         val vorab: Double? = null,
-        // Der Broker oder die Auszahlstelle behaelt die Steuer ein
+        // The broker or paying agent withholds the tax
         val broker: Boolean = false,
         val begriff: String = "",
-        // [0.80] Devisen (eigene Waehrungsbestaende) und CFDs; null = nicht erfasst, es gilt das Standardmodell (wie Kursgewinne).
-        // devArt: KURS, ERTRAG oder FREI. devFrist: Monate, nach denen Gewinne steuerfrei sind. devFreigrenze: Jahresgrenze
-        // aller Devisengewinne in fbW, bis zu der nichts anfaellt. devAusnahme: Gewinn je Geschaeft in fbW, bis zu dem nichts anfaellt.
+        // [0.80] Currencies (own currency holdings) and CFDs; null = not covered, the standard model applies (like price gains).
+        // devArt: KURS, ERTRAG or FREI. devFrist: months after which gains are tax-free. devFreigrenze: annual limit
+        // of all currency gains in fbW up to which nothing is due. devAusnahme: gain per trade in fbW up to which nothing is due.
         val devArt: String? = null,
         val devFrist: Int? = null,
         val devFreigrenze: Double = 0.0,
         val devAusnahme: Double = 0.0,
-        // cfdArt: TERMIN (Termingeschaeft) oder KURS (Kursgewinn). cfdVerlustBeschraenkt: Verluste nur gegen CFD-Gewinne
-        // und ohne Erstattung (Vortrag).
+        // cfdArt: TERMIN (forward transaction) or KURS (price gain). cfdVerlustBeschraenkt: losses only against CFD gains
+        // and without refund (carryforward).
         val cfdArt: String? = null,
         val cfdVerlustBeschraenkt: Boolean = false,
-        // Eigener Satz in Prozent je Klasse, wo das Land sie anders besteuert als Kursgewinne (Korea CFDs 10 bei Kursgewinn 0);
-        // ersetzt den Kurssatz samt Frist und Anteil. null: wie oben.
+        // Own rate in percent per class where the country taxes it differently from price gains (Korea CFDs 10 with price gain 0);
+        // replaces the price rate including period and share. null: as above.
         val devSatz: Double? = null,
         val cfdSatz: Double? = null,
         val anleiheKursSatz: Double? = null,
-        // Kupon mit eigenem Satz statt des Ertragssatzes samt Anteil (Italien 12,5 fuer Staatsanleihen der weissen Liste)
+        // Coupon with its own rate instead of the income rate including share (Italy 12.5 for government bonds of the white list)
         val anleiheKuponSatz: Double? = null,
-        // Beginn des Steuerjahres
+        // Start of the tax year
         val beginnM: Int = 1,
         val beginnT: Int = 1,
         val pauschal: Pauschal? = null,
-        // Staatsanleihen (optional, ohne Angabe wie Zinsen und Kursgewinne): Kupon ERTRAG oder FREI, Kursgewinn KURS oder FREI,
-        // gezahlte Stueckzinsen als negativer Ertrag abziehbar; Aussteller (Laendercodes), deren Kupons bzw. Kursgewinne frei sind.
+        // Government bonds (optional, without it like interest and price gains): coupon ERTRAG or FREI, price gain KURS or FREI,
+        // accrued interest paid deductible as negative income; issuers (country codes) whose coupons or price gains are exempt.
         val anleiheKupon: String = "ERTRAG",
         val anleiheKurs: String = "KURS",
         val anleiheStueckzinsenAbzug: Boolean = true,
         val anleiheKuponFrei: List<String> = emptyList(),
         val anleiheKursFrei: List<String> = emptyList(),
-        // voll: Saetze und Freibetraege amtlich belegt, teil: einzelne Angaben nicht amtlich belegt, nein: generisch
+        // voll: rates and allowances officially documented, teil: individual items not officially documented, nein: generic
         val belegt: String = "nein",
         val quelle: List<String> = emptyList(),
         val stand: String = "",
@@ -98,19 +98,19 @@ object Steuerland {
 
     private val GENERISCH = Eintrag(kurs = 25.0, ertrag = 25.0, variabel = "BEIDE", belegt = "nein")
 
-    // Ein Land mit den Werten, die gerade gelten (eigener Satz eingerechnet).
+    // A country with the values that currently apply (own rate included).
     class Regel internal constructor(val code: String, val e: Eintrag, val generisch: Boolean, val eigen: Double?) {
         val istDe: Boolean get() = code == "DE"
         private val bKurs = e.variabel == "KURS" || e.variabel == "BEIDE"
         private val bErtrag = e.variabel == "ERTRAG" || e.variabel == "BEIDE"
-        // Satz der Kursgewinne in Prozent (Haltedauer nach der Frist), ohne Anteil
+        // Rate on price gains in percent (holding period after the period), without share
         val kurs: Double = if (eigen != null && bKurs) eigen else e.kurs
         val kursKurz: Double? = e.kursKurz?.let { if (eigen != null && bKurs) max(it, eigen) else it }
         val ertrag: Double = if (eigen != null && bErtrag) eigen else e.ertrag
-        // Wirksamer Satz als Bruchteil des Gewinns
+        // Effective rate as a fraction of the gain
         val kursSatz: Double get() = kurs * e.kursAnteil / 10_000.0
         val ertragSatz: Double get() = ertrag * e.ertragAnteil / 10_000.0
-        // Wirksamer Satz langfristiger Gewinne (nach der Frist), etwa fuer die Entnahmeplanung
+        // Effective rate of long-term gains (after the period), e.g. for withdrawal planning
         val kursSatzLang: Double get() = kursSatz * (if (e.frist != null) e.nachFrist / 100.0 else 1.0)
         val eigenerSatzMoeglich: Boolean get() = e.variabel.isNotEmpty() && !istDe
         fun hinweis(deutsch: Boolean): String = (if (deutsch) e.de else e.en)
@@ -119,24 +119,24 @@ object Steuerland {
 
     enum class Art { KURS, ERTRAG }
 
-    // Staatsanleihen: Kupon bzw. Kursgewinn steuerfrei? aussteller ist der Laendercode des Ausstellers (DE, US, EU).
-    // Deutschland rechnet Tax, dort ist beides steuerpflichtig.
+    // Government bonds: coupon or price gain tax-free? aussteller is the country code of the issuer (DE, US, EU).
+    // Germany is calculated by Tax, there both are taxable.
     fun anleiheKuponFrei(r: Regel, aussteller: String): Boolean = !r.istDe && (r.e.anleiheKupon == "FREI" || aussteller in r.e.anleiheKuponFrei)
     fun anleiheKursFrei(r: Regel, aussteller: String): Boolean = !r.istDe && (r.e.anleiheKurs == "FREI" || aussteller in r.e.anleiheKursFrei)
     fun anleiheStueckzinsenAbzug(r: Regel): Boolean = r.istDe || r.e.anleiheStueckzinsenAbzug
 
-    // Regel mit eigenem Satz einer Klasse statt des Kurssatzes (ohne Frist, voller Anteil); Deutschland und null unveraendert.
+    // Rule with a class's own rate instead of the price rate (without period, full share); Germany and null unchanged.
     fun mitSatz(r: Regel, satz: Double?): Regel =
         if (satz == null || r.istDe) r else Regel(r.code, r.e.copy(kurs = satz, kursKurz = null, frist = null, kursAnteil = 100.0, variabel = ""), r.generisch, null)
 
-    // Dasselbe fuer Ertraege (Zinsen)
+    // The same for income (interest)
     fun mitErtragSatz(r: Regel, satz: Double?): Regel =
         if (satz == null || r.istDe) r else Regel(r.code, r.e.copy(ertrag = satz, ertragAnteil = 100.0, variabel = ""), r.generisch, null)
 
-    // Deutschland als Regel: rechnet Tax selbst, die Werte hier sind ohne Bedeutung.
+    // Germany as a rule: Tax calculates it itself, the values here are meaningless.
     val DE: Regel = Regel("DE", Eintrag(belegt = "voll"), false, null)
 
-    // Datei und Auswahl
+    // File and selection
 
     fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
         ?.takeIf { d -> d.jahre.isNotEmpty() && d.jahre.all { (j, m) -> j.toIntOrNull() != null && m.all { (c, e) -> c.length == 2 && gueltig(e) } } }
@@ -162,16 +162,16 @@ object Steuerland {
     }
     val daten: Datei get() = datei ?: geladen
 
-    // Nur fuer Tests: Datei setzen (null: die gebuendelte)
+    // For tests only: set the file (null: the bundled one)
     internal fun setzen(d: Datei?) { datei = d; zwischen = null }
 
-    // Eintrag eines Landes: das Jahr selbst, sonst das juengste davor, sonst das aelteste mit dem Land; null ohne Eintrag.
+    // Entry of a country: the year itself, otherwise the latest before it, otherwise the oldest with the country; null without an entry.
     fun eintrag(code: String, jahr: Int, d: Datei = daten): Pair<Int, Eintrag>? {
         val mit = d.jahre.mapNotNull { (k, v) -> k.toIntOrNull()?.let { j -> v[code]?.let { j to it } } }.sortedBy { it.first }
         return mit.lastOrNull { it.first <= jahr } ?: mit.firstOrNull()
     }
 
-    // Jahr, ab dem der Eintrag des Landes fuer das laufende Jahr nur geschaetzt ist (kein Eintrag fuer genau dieses Jahr)
+    // Year from which the country's entry for the current year is only estimated (no entry for exactly this year)
     fun geschaetzt(code: String, jahr: Int, d: Datei = daten): Boolean = eintrag(code, jahr, d)?.first != jahr
 
     fun regel(code: String, eigen: Double? = null, jahr: Int = Uhr.heute().year, d: Datei = daten): Regel {
@@ -180,7 +180,7 @@ object Steuerland {
         return Regel(code, e ?: GENERISCH, e == null, eigen?.takeIf { it.isFinite() && it in 0.0..100.0 })
     }
 
-    // Land des Nutzers und eigener Satz (negativ oder NaN: kein eigener), gesetzt aus den Einstellungen.
+    // User's country and own rate (negative or NaN: none of their own), set from the settings.
     @Volatile private var land = "DE"
     @Volatile private var eigenerSatz: Double? = null
     @Volatile private var zwischen: Regel? = null
@@ -192,7 +192,7 @@ object Steuerland {
         zwischen = null
     }
 
-    // Die Regel des Nutzers; im selben Kalenderjahr zwischengespeichert.
+    // The user's rule; cached within the same calendar year.
     fun aktiv(): Regel {
         val jahr = Uhr.heute().year
         val z = zwischen
@@ -200,10 +200,10 @@ object Steuerland {
         return regel(land, eigenerSatz, jahr).also { zwischenJahr = jahr; zwischen = it }
     }
 
-    // Einheiten der Waehrung je Euro, 0 = unbekannt. Die App setzt hier die Wechselkurse ein.
+    // Units of the currency per euro, 0 = unknown. The app plugs in the exchange rates here.
     @Volatile var fx: (String) -> Double = { if (it == "EUR") 1.0 else 0.0 }
 
-    // Freibetrag in Euro; ohne Wechselkurs 0 (kein Freibetrag statt eines erfundenen Kurses).
+    // Allowance in euros; without an exchange rate 0 (no allowance instead of an invented rate).
     fun inEuro(betrag: Double, waehrung: String): Double {
         if (betrag <= 0.0) return 0.0
         if (waehrung == "EUR") return betrag
@@ -213,18 +213,18 @@ object Steuerland {
 
     fun freibetrag(r: Regel, art: Art): Double = inEuro(if (art == Art.KURS) r.e.fbKurs else r.e.fbErtrag, r.e.fbW)
 
-    // Waehrung der Devisen-Grenzen (devFreigrenze, devAusnahme): fbW, wo die Daten sie nennen, sonst die Waehrung des
-    // Landes. Ohne diese Regel galt "200" der USA, "2.000" Daenemarks und "50.000" Tschechiens als Euro.
+    // Currency of the foreign exchange limits (devFreigrenze, devAusnahme): fbW where the data names it, otherwise the currency of the
+    // country. Without this rule "200" of the USA, "2.000" of Denmark and "50.000" of Czechia counted as euros.
     fun devWaehrung(r: Regel): String = if (r.e.fbW != "EUR") r.e.fbW else Regionen.land(r.code).waehrung
 
-    // Steuerjahr: bei Beginn nach dem 1. Januar zaehlt das Kalenderjahr des Beginns (Grossbritannien: 2026 ab 6. April 2026).
+    // Tax year: if it starts after January 1, the calendar year of the start counts (United Kingdom: 2026 from April 6, 2026).
     fun jahrVon(ts: Long, r: Regel = aktiv()): Int {
         val z = java.time.Instant.ofEpochMilli(ts).atZone(java.time.ZoneId.of("Europe/Berlin"))
         val vorBeginn = z.monthValue < r.e.beginnM || (z.monthValue == r.e.beginnM && z.dayOfMonth < r.e.beginnT)
         return if (vorBeginn) z.year - 1 else z.year
     }
 
-    // Zum Jahreswechsel werden Freibetrag und Summen genullt, ohne Vortrag auch die Verlusttoepfe.
+    // At the turn of the year allowance and sums are zeroed, without carryforward also the loss pots.
     fun neuesJahr(state: TaxState, jahr: Int, r: Regel): TaxState = TaxState(
         year = jahr,
         lossPotStocks = if (r.e.vortrag) state.lossPotStocks else 0.0,
@@ -233,7 +233,7 @@ object Steuerland {
 
     private fun cent(v: Double) = kotlin.math.round(v * 100.0) / 100.0
 
-    // Verbucht einen Ertrag oder Verlust. anteil gewichtet einen Gewinn nach Haltedauer (1 = voller Satz).
+    // Books an income or loss. anteil weights a gain by holding period (1 = full rate).
     fun apply(state: TaxState, amount: Double, art: Art, now: Long, r: Regel, anteil: Double = 1.0): Tax.Result {
         var s = Tax.forYear(state, now, r)
         if (!amount.isFinite() || amount == 0.0) return Tax.Result(s, 0.0, amount)
@@ -258,8 +258,8 @@ object Steuerland {
         return Tax.Result(s, tax, amount - tax)
     }
 
-    // Ein Verlust mindert zuerst die versteuerten Gewinne des Jahres (Steuer kommt zurueck), bei Verrechnung mit Ertraegen
-    // auch diese, der Rest geht in den Topf.
+    // A loss first reduces the year's taxed gains (tax comes back), with offsetting against income
+    // those too, the rest goes into the pot.
     private fun verlust(start: TaxState, loss: Double, r: Regel): Tax.Result {
         var s = start
         var rest = loss * r.e.verlustAnteil / 100.0
@@ -276,16 +276,16 @@ object Steuerland {
         return Tax.Result(s, -erstattung, -loss + erstattung)
     }
 
-    // Laenger als monate Monate gehalten: verkauft nach dem Jahrestag des Kaufs.
+    // Held longer than monate months: sold after the anniversary of the purchase.
     internal fun haeltLaenger(kauf: Long, verkauf: Long, monate: Int): Boolean {
         val zone = java.time.ZoneId.of("Europe/Berlin")
         val ende = java.time.Instant.ofEpochMilli(kauf).atZone(zone).toLocalDate().plusMonths(monate.toLong())
         return java.time.Instant.ofEpochMilli(verkauf).atZone(zone).toLocalDate().isAfter(ende)
     }
 
-    // Gewicht eines Verkaufs nach Haltedauer: Steuerbasis geteilt durch den Gewinn. Jeder verbrauchte Posten zaehlt mit seinem
-    // Satz im Verhaeltnis zum Hauptsatz des Landes (kurs): US-Gewinne bis 12 Monate mit 37 zu 20, australische nach
-    // 12 Monaten zur Haelfte, Krypto mit eigenem Satz oder nach der Frist steuerfrei.
+    // Weight of a sale by holding period: tax base divided by the gain. Every used lot counts with its
+    // rate in proportion to the country's main rate (kurs): US gains up to 12 months at 37 to 20, Australian ones after
+    // 12 months at half, crypto with its own rate or tax-free after the period.
     fun verkaufsanteil(teile: List<Lot>, preis: Double, gebuehr: Double, gewinn: Double, krypto: Boolean, now: Long, r: Regel): Double {
         val haupt = r.kursSatz
         if (haupt <= 0.0 || gewinn <= 0.0 || teile.isEmpty()) return 1.0
@@ -309,7 +309,7 @@ object Steuerland {
         return if (summe > 0.0) max(0.0, basis / summe) else 1.0
     }
 
-    // Jaehrliche Pauschalsteuer auf das Vermoegen (Box 3) in Euro, nur zur Anzeige; 0 ohne Pauschalbesteuerung.
+    // Annual flat tax on wealth (Box 3) in euros, for display only; 0 without flat taxation.
     fun pauschalsteuer(r: Regel, vermoegen: Double): Double {
         val p = r.e.pauschal ?: return 0.0
         if (!vermoegen.isFinite()) return 0.0

@@ -10,7 +10,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Lagebild: Aussagen aus vorhandenen Daten, Aenderungen seit dem letzten Oeffnen.
+// Lagebild (situation overview): statements from existing data, changes since the last opening.
 class LagebildTest {
     private val jetzt = LocalDate.of(2026, 11, 10).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
     private val tag = jetzt / 86_400_000L
@@ -44,7 +44,7 @@ class LagebildTest {
         assertEquals(4.1, kz(a, Thema.KONJUNKTUR, "INFLATION").wert, 1e-9)
         assertEquals("globus", aussage(a, Thema.KONJUNKTUR)!!.ziel)
         assertEquals(2, aussage(a, Thema.KONJUNKTUR)!!.signale)
-        // Fehlt das laufende Jahr, gilt das letzte mit Zahl
+        // If the current year is missing, the last one with a number applies
         val alt = Imf.Datensatz(jetzt, mapOf(Imf.WACHSTUM to mapOf(Imf.WELT to mapOf(2024 to 3.0))))
         assertEquals(3.0, kz(Lagebild.aussagen(Lagebild.Eingabe(jetzt, imf = alt, jahr = 2026)), Thema.KONJUNKTUR, "WACHSTUM").wert, 1e-9)
     }
@@ -56,7 +56,7 @@ class LagebildTest {
         val a = Lagebild.aussagen(Lagebild.Eingabe(jetzt, zins = z))
         assertEquals(4.0, kz(a, Thema.ZINSEN, "ZINS_HEUTE").wert, 1e-9)
         assertEquals(-2.0, kz(a, Thema.ZINSEN, "ZINS_SCHRITTE").wert, 1e-9)
-        // Zwei Schritte oder mehr gelten als auffaellig
+        // Two steps or more count as notable
         assertTrue(kz(a, Thema.ZINSEN, "ZINS_SCHRITTE").auffaellig)
         assertEquals("maerkte/ausblick", aussage(a, Thema.ZINSEN)!!.ziel)
     }
@@ -75,7 +75,7 @@ class LagebildTest {
             "UKR" to Spannungen.Wert(jetzt, "UKR", 300, 1.0, tag.toInt()),
         )
         val a = Lagebild.aussagen(Lagebild.Eingabe(jetzt, konflikte = k, spannungen = sp))
-        // Derselbe Krieg in zwei Laendern zaehlt einmal
+        // The same war in two countries counts once
         assertEquals(1.0, kz(a, Thema.GEOPOLITIK, "KRIEGE").wert, 0.0)
         assertEquals("2025", kz(a, Thema.GEOPOLITIK, "KRIEGE").zusatz)
         val s = kz(a, Thema.GEOPOLITIK, "SPANNUNG")
@@ -93,7 +93,7 @@ class LagebildTest {
         )
         val a = Lagebild.aussagen(Lagebild.Eingabe(jetzt, engpaesse = u))
         val g = kz(a, Thema.ROHSTOFFE, "ENGPASS_GESTOERT")
-        // Zwei Engpaesse mit Rueckgang ueber 20 %; der Bosporus hat zu wenig Verkehr fuer einen Vergleich
+        // Two chokepoints with a decline of over 20 %; the Bosporus has too little traffic for a comparison
         assertEquals(2.0, g.wert, 0.0)
         assertEquals("4", g.zusatz)
         assertTrue(g.auffaellig)
@@ -120,11 +120,11 @@ class LagebildTest {
         assertEquals("EL_NINO_ADVISORY", kz(a, Thema.KLIMA, "ENSO_ZUSTAND").zusatz)
         assertEquals(0.9, kz(a, Thema.KLIMA, "ENSO_INDEX").wert, 1e-9)
         assertEquals(0.4, kz(a, Thema.KLIMA, "ENSO_INDEX").vorher!!, 1e-9)
-        // Nur Wetter (Sturm, Flut), nur die laufenden der letzten 30 Tage; Erdbeben zaehlen nicht
+        // Weather only (storm, flood), only the ongoing ones of the last 30 days; earthquakes do not count
         val k = kz(a, Thema.KLIMA, "KATASTROPHEN")
         assertEquals(2.0, k.wert, 0.0)
         assertEquals("1", k.zusatz)
-        // Unbekannter Zustand: keine ENSO-Zeile
+        // Unknown state: no ENSO row
         val u = Lagebild.aussagen(Lagebild.Eingabe(jetzt, ensoStatus = Enso.Status(jetzt, "UNBEKANNT")))
         assertNull(aussage(u, Thema.KLIMA))
     }
@@ -148,19 +148,19 @@ class LagebildTest {
         val alt = Lagebild.aussagen(Lagebild.Eingabe(jetzt, imf = imf(3.3 to 3.3, 5.8 to 4.1), jahr = 2026))
         val gemerkt = Lagebild.Gemerkt(jetzt - 86_400_000L, Lagebild.merken(alt))
         assertEquals(setOf("KONJUNKTUR.WACHSTUM", "KONJUNKTUR.INFLATION"), Lagebild.merken(alt).keys)
-        // Unveraendert: keine Aenderung
+        // Unchanged: no change
         assertTrue(Lagebild.aenderungen(gemerkt, alt).isEmpty())
-        // Wachstum 3,3 -> 3,0 (ueber der Schwelle von 0,1), Inflation 4,1 -> 4,1
+        // Growth 3.3 -> 3.0 (above the threshold of 0.1), inflation 4.1 -> 4.1
         val neu = Lagebild.aussagen(Lagebild.Eingabe(jetzt, imf = imf(3.3 to 3.0, 5.8 to 4.1), jahr = 2026))
         val a = Lagebild.aenderungen(gemerkt, neu)
         assertEquals(1, a.size)
         assertEquals("WACHSTUM", a[0].schluessel)
         assertEquals(3.3, a[0].von, 1e-9)
         assertEquals(3.0, a[0].nach, 1e-9)
-        // Kleiner als die Schwelle zaehlt nicht
+        // Smaller than the threshold does not count
         val klein = Lagebild.aussagen(Lagebild.Eingabe(jetzt, imf = imf(3.3 to 3.25, 5.8 to 4.1), jahr = 2026))
         assertTrue(Lagebild.aenderungen(gemerkt, klein).isEmpty())
-        // Erstes Oeffnen oder leerer Stand: nichts
+        // First opening or empty state: nothing
         assertTrue(Lagebild.aenderungen(null, neu).isEmpty())
         assertTrue(Lagebild.aenderungen(Lagebild.Gemerkt(), neu).isEmpty())
     }

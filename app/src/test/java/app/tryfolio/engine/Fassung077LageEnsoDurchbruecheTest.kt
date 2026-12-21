@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Lage 0.77: Verlauf des ENSO-Index, Themen der Durchbruchmeldungen, Stufen der Kennzahlen.
+// Situation 0.77: history of the ENSO index, topics of the breakthrough notifications, levels of the metrics.
 class Fassung077LageEnsoDurchbruecheTest {
     private val jetzt = 1_800_000_000_000L
 

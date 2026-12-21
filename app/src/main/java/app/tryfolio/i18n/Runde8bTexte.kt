@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 8b des Nutzertests (0.81): Widgets, Kurzanleitung, Lizenzseite und Wertpapierseite.
-// Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the corrections from round 8b of the user test (0.81): widgets, quick guide, license page and security page.
+// One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Runde8bTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -16,8 +16,8 @@ internal object Runde8bTexte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Lizenzseite: Titel und Einleitung der englischen Sammeldatei in der Sprache der App (Lizenztexte bleiben im Original).
-    // Liefert null, wenn der Text nicht uebersetzt wird oder die App englisch ist.
+    // License page: title and introduction of the English collected file in the app's language (license texts stay in the original).
+    // Returns null if the text is not translated or the app is in English.
     fun lizenzUebersetzung(deutsch: Boolean, original: String): String? {
         if (!deutsch) return null
         val key = when {
@@ -34,9 +34,9 @@ internal object Runde8bTexte {
     }
 
     private val DE = mapOf(
-        // Widget Marktphase
+        // Widget market phase
         "mp.vomTief" to "{0} vom Tief",
-        // Lizenzseite
+        // License page
         "lic.titel" to "Tryfolio: Lizenzen von Drittanbietern",
         "lic.pakete" to "Bibliotheken je Paket",
         "lic.android" to "Android-App",
@@ -44,7 +44,7 @@ internal object Runde8bTexte {
         "lic.ios" to "iOS-App",
         "lic.skiko" to "In der nativen Skiko-Bibliothek (Desktop und iOS)",
         "lic.intro" to "Tryfolio steht unter der GNU AGPL 3.0 oder später (Datei LICENSE im Quellcode). Die Pakete enthalten die unten genannten Bibliotheken, die ihre eigenen Lizenzen behalten. Diese Datei nennt sie je Paket und gibt die Lizenztexte und Urheberrechtsvermerke wieder, die diese Lizenzen verlangen. Die Lizenztexte selbst stehen im englischen Original.",
-        // Wertpapierseite
+        // Security page
         "h.heimatZu" to "{0} öffnet {1}",
         "h.oeffnetHeute" to "heute {0}",
         "h.oeffnetMorgen" to "morgen {0}",

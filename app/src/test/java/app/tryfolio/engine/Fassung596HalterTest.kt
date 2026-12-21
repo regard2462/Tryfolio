@@ -7,13 +7,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.96: Fonds als zweite Halterliste, doppelt gemeldete Namen zusammengefuehrt, Eintraege mit nur einem
-// Anteil bleiben, ohne jede Angabe faellt weg. Dazu Anzeigeanteile unter der kleinsten Stelle, Veraenderungen um
-// null und die Art der Namensliste. Die Beispiele folgen dem Aufbau der Yahoo-Antworten, Namen sind erfunden.
+// Version 5.96: funds as second holder list, duplicate reported names merged, entries with only one
+// share stay, without any data dropped. Plus display shares below the smallest digit, changes around
+// zero and the type of name list. The examples follow the structure of the Yahoo responses, names are made up.
 class Fassung596HalterTest {
 
-    // Ein 13F-Halter wie bei einer Kanada-Aktie, drei Fonds (einer doppelt mit aelterem Datum, einer nur mit
-    // Anteil), ein Fonds ohne jede Angabe, dazu die Aufteilung auf Insider und Institutionen.
+    // A 13F holder as for a Canadian stock, three funds (one duplicate with older date, one only with
+    // share), one fund without any data, plus the split into insiders and institutions.
     private val beispiel = """
         {"quoteSummary":{"result":[
           {"institutionOwnership":{"ownershipList":[
@@ -38,7 +38,7 @@ class Fassung596HalterTest {
         assertEquals(160000.0, d.halter[0].stueck, 1e-9)
         assertEquals(140700.0, d.halter[0].wert, 1e-9)
         assertEquals(0.0, d.halter[0].aenderung!!, 1e-9)
-        // Der doppelte Fonds zaehlt einmal, mit der neuesten Meldung; nur mit Anteil bleibt, ohne Angaben faellt weg.
+        // The duplicate fund counts once, with the newest report; only with share stays, without data drops out.
         assertEquals(2, d.fonds.size)
         assertEquals("Nordlicht Fonds SA", d.fonds[0].name)
         assertEquals(900000.0, d.fonds[0].stueck, 1e-9)
@@ -67,7 +67,7 @@ class Fassung596HalterTest {
         val fastNull = HalterAnzeige.anteil(0.04, 1)
         assertTrue(fastNull.unter)
         assertEquals(0.1, fastNull.wert, 1e-12)
-        // Genau an der Rundungsgrenze rundet der Wert schon auf die kleinste Stelle auf
+        // Exactly at the rounding limit the value already rounds up to the smallest digit
         assertFalse(HalterAnzeige.anteil(0.005, 2).unter)
         assertFalse(HalterAnzeige.anteil(0.05, 1).unter)
     }

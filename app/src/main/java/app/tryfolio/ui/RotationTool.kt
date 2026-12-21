@@ -54,24 +54,24 @@ import app.tryfolio.plattform.horizontalScrollMaus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Werkzeug Momentum-Rotation (0.78): Kernzahl gegen Kaufen und Halten, Verlauf mit Vergleichsindex, die heutige
-// Auswahl, darunter eingeklappt Werte, Regel und die Pruefungen des Strategietests. Rechnung in engine/Rotation.kt.
+// Momentum rotation tool (0.78): key number against buy and hold, history with benchmark index, today's
+// selection, below it collapsed securities, rule and the checks of the strategy test. Calculation in engine/Rotation.kt.
 
 private const val JAHR_MS = 365L * 86_400_000L
 
-// Wahl und geladene Kurse bleiben, solange die App laeuft.
+// Choice and loaded prices stay as long as the app runs.
 private object RotationStand {
     var werte by mutableStateOf<List<String>?>(null)
     var ausweich by mutableStateOf<String?>(null)
     var wahl by mutableStateOf(Rotation.Wahl())
-    // Jahre des Zeitraums, 0 = ganze gemeinsame Kursgeschichte
+    // Years of the period, 0 = whole common price history
     var jahre by mutableStateOf(10)
     var index by mutableStateOf(Portfolioverlauf.MASSSTAEBE.first().id)
     val offen = mutableStateMapOf<String, Boolean>()
     val kerzen = HashMap<String, List<Candle>>()
 }
 
-// symbole: Werte mit Kursen in der Reihenfolge von d.werte. ohne: Werte ohne brauchbare Kurse.
+// symbole: securities with prices in the order of d.werte. ohne: securities without usable prices.
 private class RotationKurse(val symbole: List<String>, val ausweich: String?, val d: Rotation.Daten?, val ohne: List<String>, val ohneNetz: Boolean, val kuerzeste: String?)
 
 private suspend fun rotationKerzen(state: AppState, symbol: String): Pair<List<Candle>, Boolean> {
@@ -85,7 +85,7 @@ private fun jahrText(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) }
 
 private fun monateText(m: Int): String = if (m == 1) taktikText("rot.monat1") else taktikText("rot.monate", m.toString())
 
-// Aus dem Strategietest geoeffnet: eigenes Blatt mit Titel und Unterzeile wie in der Werkzeugliste.
+// Opened from the strategy test: own sheet with title and subtitle as in the tool list.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RotationBlatt(state: AppState, onDismiss: () -> Unit) {
@@ -107,7 +107,7 @@ internal fun RotationBlatt(state: AppState, onDismiss: () -> Unit) {
     }
 }
 
-// onOpen: oeffnet einen Wert aus der Auswahl; null, wo das Blatt ueber einem anderen liegt.
+// onOpen: opens a security from the selection; null where the sheet lies above another.
 @Composable
 internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
     val stand = RotationStand
@@ -125,7 +125,7 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
     }
     val werte = stand.werte ?: eigene
     var versuch by remember { mutableStateOf(0) }
-    // 1 = Wert hinzufuegen, 2 = Ausweichwert
+    // 1 = add security, 2 = fallback security
     var suche by remember { mutableStateOf(0) }
 
     val geladen by produceState<RotationKurse?>(null, werte, stand.ausweich, versuch) {
@@ -150,7 +150,7 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
     val d = g?.d?.takeIf { it.n > 0 }
     val zeit = d?.werte?.first()?.kerzen
     val wahl = stand.wahl.copy(halten = stand.wahl.halten.coerceIn(1, (g?.symbole?.size ?: werte.size).coerceAtLeast(1)))
-    // Zeitraeume, die die gemeinsame Kursgeschichte hergibt; 0 = alles
+    // Periods that the common price history allows; 0 = all
     val zeiten = remember(zeit) {
         val vorhanden = if (zeit == null) 0.0 else (zeit.last().t - zeit.first().t) / JAHR_MS.toDouble()
         listOf(3, 5, 10, 20).filter { it <= vorhanden + 0.05 } + 0
@@ -194,9 +194,9 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
                     taktikText("rot.kern.satz", Fmt.date(rot.verlauf.first().first), Fmt.date(rot.verlauf.last().first)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                // [0.81] Was Pkt. heisst; bei so vielen Plaetzen wie Werten bleibt jeder im Depot, der Unterschied ist das Angleichen der Gewichte
+                // [0.81] What Pkt. means; with as many places as securities each stays in the portfolio, the difference is the rebalancing of the weights
                 Text(app.tryfolio.i18n.Rest081Texte.t("rot.pp"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // Rueckschau: die Auswahl der Werte steht erst heute fest
+                // Hindsight: the selection of securities is only fixed today
                 Text(app.tryfolio.i18n.Runde6Texte.t("rot.bias"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                 if (app.tryfolio.engine.Rest081Logik.rotationBleibtAlles(wahl.halten, g?.symbole?.size ?: werte.size, wahl.absolut)) Text(
                     app.tryfolio.i18n.Rest081Texte.t("rot.alle", (g?.symbole?.size ?: werte.size).toString()),
@@ -213,7 +213,7 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
                 baseline = StrategieLabor.START, scrubben = false,
                 startLabel = Fmt.date(rot.verlauf.first().first), endLabel = Fmt.date(rot.verlauf.last().first), wertText = { Fmt.compactEuro(it) },
             )
-            // Je Linie eine Zeile mit Punkt in ihrer Farbe, Endwert und Rendite pro Jahr in festen Spalten
+            // One row per line with a dot in its color, final value and return per year in fixed columns
             val messer = rememberTextMeasurer()
             val dichte = LocalDensity.current
             val stilWert = MaterialTheme.typography.titleSmall
@@ -273,7 +273,7 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
         onSelect = { stand.jahre = zeiten[it] }, modifier = Modifier.padding(horizontal = 12.dp).padding(top = 6.dp),
     )
 
-    // Werte des Universums
+    // Securities of the universe
     val werteOffen = stand.offen["werte"] == true
     EinklappKopf(taktikText("rot.werte"), taktikText("rot.werte.kurz", werte.size.toString()), werteOffen) { stand.offen["werte"] = !werteOffen }
     if (werteOffen) {
@@ -295,7 +295,7 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
         }
     }
 
-    // Regel der Rotation
+    // Rule of the rotation
     val regelOffen = stand.offen["regel"] == true
     EinklappKopf(
         taktikText("rot.regel"), taktikText("rot.regel.kurz", monateText(wahl.monate), wahl.halten.toString(), taktikText("rot." + wahl.gewichtung.name)), regelOffen,
@@ -309,10 +309,10 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
         NavRow(taktikText("rot.ausweich"), stand.ausweich?.let { wertName(it) } ?: taktikText("tk.bargeld")) { suche = 2 }
     }
 
-    // Bericht und Kurse laden getrennt: einen Frame lang kann der Bericht noch zum alten Pool gehoeren (Absturz bei Wertwechsel)
+    // Report and prices load separately: for one frame the report may still belong to the old pool (crash on security change)
     if (g != null && bericht != null && d != null && bericht.heute.size == d.alle.size && d.alle.size == g.symbole.size + (if (g.ausweich != null) 1 else 0)) RotationEinzelheiten(g, d, bericht, wahl, jahre, kosten, onOpen)
     if (g != null && g.ohne.isNotEmpty()) ToolNote(taktikText("rot.ohne", g.ohne.joinToString(", ") { wertName(it) }))
-    // Gemeinsamer Starttag und Methode in einem Hinweisblock am Ende: erste Zeile sichtbar, der Rest dahinter
+    // Common start day and method in a note block at the end: first line visible, the rest behind it
     val start = if (zeit != null && g?.kuerzeste != null) "\n" + taktikText("rot.start", Fmt.date(zeit.first().t), wertName(g.kuerzeste)) else ""
     HinweisInfo(euroAnzeigeText(taktikText("rot.methode", Fmt.pct(kosten.spreadBps / 200.0, 2))) + start)
 
@@ -328,8 +328,8 @@ internal fun RotationTool(state: AppState, onOpen: ((String) -> Unit)?) {
     }
 }
 
-// Heutige Auswahl, Vergleich mit Kaufen und Halten in Lern- und Pruefzeitraum, Aussagekraft, Handelsstil; eingeklappt
-// die Kennzahlen je Geschaeft, die Rangliste und dieselbe Rotation mit den anderen Rueckblicken.
+// Today's selection, comparison with buy and hold in the training and test period, significance, trading style; collapsed
+// the metrics per trade, the ranking and the same rotation with the other lookbacks.
 @Composable
 private fun RotationEinzelheiten(
     g: RotationKurse, d: Rotation.Daten, b: Rotation.Bericht, wahl: Rotation.Wahl, jahre: Int, kosten: StrategieLabor.Kosten, onOpen: ((String) -> Unit)?,
@@ -337,7 +337,7 @@ private fun RotationEinzelheiten(
     val signal = LocalSignal.current
     val offen = RotationStand.offen
     SectionHeader(taktikText("rot.heute", Fmt.date(b.entscheidung)))
-    // Gewichte als Balken: je Wert eine dezente eigene Farbe (feste Stelle im Universum), Ausweichwert und Bargeld grau
+    // Weights as bars: per security a subtle own color (fixed place in the universe), fallback security and cash gray
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         g.symbole.forEachIndexed { k, s ->
@@ -352,7 +352,7 @@ private fun RotationEinzelheiten(
     val rot = b.gesamt
     val halten = b.haltenGesamt
     val grenze = b.pruef.verlauf.first().first
-    // Spalten wie die Linien im Diagramm oben: Rotation blau, Kaufen und Halten grau
+    // Columns like the lines in the chart above: rotation blue, buy and hold gray
     val spalten = listOf(VergleichSpalte(taktikText("rot.name"), Kategorie.blau), VergleichSpalte(S.slHalten, Kategorie.farben.last()))
     Spacer(Modifier.height(6.dp))
     VergleichTabelle(
@@ -401,7 +401,7 @@ private fun RotationEinzelheiten(
         g.symbole.getOrNull(r.wert)?.let { s -> taktikText("vt.rang.kurz", wertName(s), Fmt.signedPct(r.rendite * 100, 0)) }
     } ?: ""
     PruefAbschnitt(taktikText("rot.rang"), taktikText("rot.rang.info"), offen, "rang", vorn) {
-        // Balken im Verhaeltnis zur groessten Bewegung, Farbe nach Vorzeichen
+        // Bar relative to the largest move, color by sign
         val groesste = b.rang.maxOfOrNull { kotlin.math.abs(it.rendite) }?.takeIf { it > 0 } ?: 1.0
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             b.rang.forEach { r ->
@@ -423,8 +423,8 @@ private fun RotationEinzelheiten(
             l == null -> ToolNote(S.toolLoading)
             l.isEmpty() -> ToolNote(taktikText("rot.zuwenig"))
             else -> {
-                // Rendite pro Jahr im ganzen Zeitraum und in der Pruefzeit, Balken fuer den ganzen Zeitraum nach Vorzeichen;
-                // der gewaehlte Rueckblick ist hervorgehoben, Kaufen und Halten steht als Vergleich darunter
+                // Return per year over the whole period and in the test period, bar for the whole period by sign;
+                // the selected lookback is highlighted, buy and hold is below it for comparison
                 val h = l.first().second
                 val groesste = (l.map { it.second.gesamt.renditeJahr } + h.haltenGesamt.renditeJahr).maxOfOrNull { kotlin.math.abs(it ?: 0.0) }?.takeIf { it > 0 } ?: 1.0
                 VergleichTabelle(

@@ -39,8 +39,8 @@ import kotlinx.coroutines.ensureActive
 import java.time.LocalDate
 import kotlin.math.abs
 
-// [Wirkungskette] Karten „Was die Zahlen bedeuten“ im Reiter Ausblick, Kurzverweis in der Terminliste und Zeile im
-// Tagesrueckblick. Die Rechnung steckt in engine/Wirkungskette.kt, hier nur Darstellung.
+// [Wirkungskette] Cards „Was die Zahlen bedeuten“ (what the figures mean) in the Outlook tab, short reference in the event list and line in the
+// daily review. The calculation is in engine/Wirkungskette.kt, only presentation here.
 
 private fun deutsch() = I18n.lang == Lang.DE
 
@@ -51,7 +51,7 @@ private fun postenText(p: Wirkungskette.Posten): String =
         (if (p.bezug == Wirkungskette.Bezug.ERWARTUNG) S.qzErwartet(wert(p.referenz)) else S.nkVorher(wert(p.referenz)))
     else S.wkWertStatt(p.art.name, wert(p.ist), wert(p.referenz))
 
-// Ueberschrift: Aussage in einer Zeile, danach der wichtigste Wert
+// Heading: statement in one line, then the most important value
 private fun kopfText(a: Aussage): String {
     val k = a.kopf
     val satz = when (a.fall) {
@@ -68,7 +68,7 @@ private fun sektorListe(liste: List<Wirkungskette.Sektor>): String {
     return if (n.size <= 1) n.joinToString("") else n.dropLast(1).joinToString(", ") + " " + S.wkUnd + " " + n.last()
 }
 
-// Glieder der Kette in Reihenfolge Zins, Rendite, Waehrung, Sektoren
+// Links of the chain in the order interest rate, yield, currency, sectors
 private fun kettenGlieder(a: Aussage): List<String> {
     val k = a.kette ?: return emptyList()
     val glieder = ArrayList<String>()
@@ -91,7 +91,7 @@ private fun zeilenWert(z: Wirkungskette.Zeile): String = if (z.bp) bpText(z.aend
 
 private fun zinsText(zp: Wirkungskette.ZinsPfad): String = S.wkZinsFutures(Fmt.num(zp.vorher, 2) + " %", Fmt.num(zp.nachher, 2) + " %")
 
-// Herleitung als Text des Info-Blatts
+// Derivation as text of the info sheet
 private fun blattText(a: Aussage, r: Reaktion?, zp: Wirkungskette.ZinsPfad?): String {
     val sb = StringBuilder()
     sb.append(S.wkBlattMeldungen).append('\n')
@@ -129,7 +129,7 @@ private fun blattText(a: Aussage, r: Reaktion?, zp: Wirkungskette.ZinsPfad?): St
     return sb.toString()
 }
 
-// Abschnitt im Ausblick; zeigt nichts, solange es keine verwertbaren Meldungen gibt
+// Section in the outlook; shows nothing while there are no usable releases
 @Composable
 internal fun WirkungAbschnitt(state: AppState) {
     var aussagen by remember { mutableStateOf<List<Aussage>>(emptyList()) }
@@ -137,7 +137,7 @@ internal fun WirkungAbschnitt(state: AppState) {
     LaunchedEffect(Unit) {
         val a = ohneAbbruch { state.wirkungAussagen() }.getOrNull().orEmpty()
         currentCoroutineContext().ensureActive()
-        // hoechstens sechs Karten, US zuerst innerhalb des Tages (Reihenfolge der Engine)
+        // at most six cards, US first within the day (order of the engine)
         aussagen = a.take(6)
         if (aussagen.isEmpty()) return@LaunchedEffect
         kurse = ohneAbbruch { state.wirkungKurse(aussagen.map { it.region }.toSet()) }.getOrNull().orEmpty()
@@ -170,7 +170,7 @@ private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: Lo
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(role = Role.Button) { info = true }.padding(16.dp),
     ) {
-        // Das Land als farbiges Etikett vorne, das Datum leise dahinter (Karten verschiedener Laender stehen untereinander)
+        // The country as a colored label at the front, the date faint behind it (cards of different countries are stacked)
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             if (land.isNotBlank()) {
                 Row(
@@ -202,13 +202,13 @@ private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: Lo
         )
         if (a.posten.size > 1) {
             Column(Modifier.padding(top = 8.dp)) {
-                // Gleiche Art mehrfach (etwa drei Einzelhandelsumsaetze): der Name der Meldung unterscheidet die Zeilen
+                // Same kind several times (for instance three retail sales): the name of the release distinguishes the rows
                 val doppelt = a.posten.take(4).groupingBy { it.art }.eachCount()
                 for (p in a.posten.take(4)) {
                     Row(Modifier.fillMaxWidth()) {
                         Text(if ((doppelt[p.art] ?: 0) > 1) (if (deutsch()) app.tryfolio.engine.WirtschaftNamen.deutsch(p.name) else p.name) else S.wkArt(p.art.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(10.dp))
-                        // Zwei Werte: der aktuelle in Textfarbe, der Bezug leise daneben
+                        // Two values: the current one in text color, the reference faint beside it
                         Text(wert(p.ist), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -219,7 +219,7 @@ private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: Lo
                 }
             }
         }
-        // Die Ueberschrift folgt den Meldungen, die ueber die Toleranz hinaus abweichen; die uebrigen liegen im Rahmen
+        // The heading follows the releases that deviate beyond the tolerance; the others are within range
         if (a.posten.size > 1) {
             val abweichend = a.posten.count { it.lage != Lage.ERWARTET }
             if (abweichend in 1 until a.posten.size) Text(
@@ -228,7 +228,7 @@ private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: Lo
             )
         }
         if (reaktion != null && reaktion.zeilen.isNotEmpty()) {
-            // [UI-22] Nur der heutige Tag heisst "heute"; sonst steht der Tag in der Ueberschrift
+            // [UI-22] Only today is called "heute" (today); otherwise the day is in the heading
             ZeilenTitel(
                 if (tag == heute) S.wkReaktion else app.tryfolio.i18n.Ui2911Texte.t("wk.reaktionAm", wochentag(tag) + " " + Fmt.dayMonthNum(mittag(tag))),
                 Modifier.padding(top = 12.dp),
@@ -247,7 +247,7 @@ private fun WirkungKarte(a: Aussage, kurse: Map<String, List<Candle>>, heute: Lo
     if (info) MarktInfoBlatt(kopfText(a), blattText(a, reaktion, zp)) { info = false }
 }
 
-// Kurzverweis unter einem veroeffentlichten Wirtschaftstermin: erstes Glied der Kette, nur bei Abweichung
+// Short reference below a published economic event: first link of the chain, only on a deviation
 @Composable
 internal fun WirkungBedeutung(t: NasdaqKalender.Wirtschaftstermin) {
     if (t.ist == null) return
@@ -259,7 +259,7 @@ internal fun WirkungBedeutung(t: NasdaqKalender.Wirtschaftstermin) {
     )
 }
 
-// Zeile im Tagesrueckblick: Gesamtaussage der Wirtschaftsdaten des Tages, wenn es eine gab
+// Line in the daily review: overall statement of the day's economic data, if there was one
 @Composable
 internal fun WirkungTageszeile(state: AppState, tag: Long) {
     var text by remember(tag, I18n.lang) { mutableStateOf<String?>(null) }

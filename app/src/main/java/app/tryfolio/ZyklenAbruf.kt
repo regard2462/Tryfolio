@@ -17,22 +17,22 @@ import kotlinx.serialization.json.doubleOrNull
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Abrufe fuer die Zyklen (0.88): die Reihen eines Zyklus bei FRED (frei, mit Quellenangabe) und die Verteidigungsquoten der
-// Weltbank (CC BY 4.0, Daten des SIPRI). FRED verbietet das Speichern: Die Reihen bleiben nur im Arbeitsspeicher der offenen
-// Ansicht (gleichzeitige Abrufe teilen sich eine Anfrage, FredAbruf), nie auf dem Geraet. Was nicht antwortet, fehlt.
+// Fetches for the cycles (0.88): the series of a cycle at FRED (free, with attribution) and the defense ratios of the
+// World Bank (CC BY 4.0, SIPRI data). FRED forbids storing: the series stay only in the working memory of the open
+// view (concurrent fetches share one request, FredAbruf), never on the device. What does not respond is missing.
 internal object ZyklenAbruf {
 
-    // Beginn der langen Reihen (FRED liefert ab dem ersten Wert)
+    // Start of the long series (FRED delivers from the first value)
     private val LANG = LocalDate.of(1945, 1, 1)
 
     const val WELTBANK_KENNZAHL = "MS.MIL.XPND.GD.ZS"
 
-    // Zeichen der Fruehwarnung und die FRED-Reihe, die ersatzweise denselben Wert gibt
+    // Signs of the early warning and the FRED series that gives the same value as a substitute
     val ERSATZ_FRED = mapOf("ZINSKURVE" to "T10Y3M", "SAHM" to "SAHMREALTIME", "HOCHZINS" to "BAMLH0A0HYM2", "STRESS" to "STLFSI4")
 
     fun weltbankAdresse(land: String) = "https://api.worldbank.org/v2/country/$land/indicator/$WELTBANK_KENNZAHL?format=json&per_page=100"
 
-    // Jahreswerte der Weltbank als (Monatszahl des Januars, Wert), aelteste zuerst; Antwort: [ {Seite}, [ {date, value}, ... ] ]
+    // Annual values of the World Bank as (month number of January, value), oldest first; response: [ {Seite}, [ {date, value}, ... ] ]
     fun weltbankLesen(text: String): List<Pair<Int, Double>> = runCatching {
         val liste = (Json.parseToJsonElement(text) as? JsonArray)?.getOrNull(1) as? JsonArray ?: return emptyList()
         liste.mapNotNull { e ->
@@ -58,7 +58,7 @@ internal object ZyklenAbruf {
         }
     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
 
-    // Rechnet einen Zyklus mit frisch geholten Reihen. land: alpha-3 beim Zyklus der Laender. null, wenn die Hauptreihe fehlt.
+    // Computes a cycle with freshly fetched series. land: alpha-3 for the cycle of the countries. null if the main series is missing.
     suspend fun rechne(state: AppState, d: ZyklenKatalog.Def, land: String? = null, mitAnzeichen: Boolean = true): ZyklenKatalog.Ergebnis? = coroutineScope {
         val heute = LocalDate.now(ZoneOffset.UTC)
         val kurz = heute.minusYears(4)
@@ -79,7 +79,7 @@ internal object ZyklenAbruf {
             if (!brauchtZeichen) emptyMap() else {
                 val m = HashMap<String, Double>()
                 runCatching { state.fruehwarnung() }.getOrDefault(emptyList()).forEach { m[it.schluessel.uppercase()] = it.wert }
-                // Fehlt ein Zeichen der Fruehwarnung (Quelle gerade nicht erreichbar), liefert FRED denselben Wert
+                // If a sign of the early warning is missing (source currently not reachable), FRED delivers the same value
                 for ((zeichen, id) in ERSATZ_FRED) {
                     if (zeichen in m || d.anzeichen.none { it.quelle == zeichen }) continue
                     fred(id, kurz).lastOrNull()?.second?.let { m[zeichen] = it }
@@ -95,7 +95,7 @@ internal object ZyklenAbruf {
         val reihen = HashMap<String, List<Pair<Int, Double>>>()
         fredAndere.forEach { (id, a) -> reihen[id] = a.await() }
         wbAndere.forEach { (id, a) -> reihen["WB:$id"] = a.await() }
-        // Die Hauptreihe dient auch den Anzeichen, die dieselbe Kennung nennen
+        // The main series also serves the indicators that name the same identifier
         if (d.quelle == ZyklenKatalog.Quelle.FRED) reihen[d.reihe] = h
         if (d.quelle == ZyklenKatalog.Quelle.WELTBANK) reihen["WB:${d.reihe}"] = h
         val daten = ZyklenKatalog.Daten(reihen, zeichen.await())

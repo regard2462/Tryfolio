@@ -16,7 +16,7 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 
-// Vorabpauschale (§ 18 InvStG), Quellensteuer nach der BZSt-Uebersicht und CSV der Buchungen mit Steuer.
+// Advance lump-sum tax (Vorabpauschale, § 18 InvStG), foreign withholding tax per the BZSt overview and CSV of bookings with tax.
 class Steuer0912Test {
 
     private val SATZ = 0.26375
@@ -43,20 +43,20 @@ class Steuer0912Test {
     }
 
     @Test fun wertzuwachsDeckeltDenBasisertrag() {
-        // Zuwachs 0,50 je Anteil liegt unter dem Basisertrag von 2,24
+        // Increase of 0.50 per share is below the base return of 2.24
         val f = fonds(voll, 100.0, 100.5)
         assertTrue(f.gedeckelt)
         assertEquals(50.0, f.vorab, 1e-9)
-        // Kurs gefallen: nichts
+        // Price fell: nothing
         assertEquals(0.0, fonds(voll, 100.0, 90.0).vorab, 1e-9)
     }
 
     @Test fun ausschuettungenMindernUndHebenDenDeckel() {
-        // 1,00 ausgeschuettet: Deckel 11, Basisertrag 2,24, Vorabpauschale 1,24
+        // 1.00 distributed: cap 11, base return 2.24, Vorabpauschale 1.24
         assertEquals(124.0, fonds(voll, 100.0, 110.0, a = 1.0).vorab, 1e-9)
-        // Ausschuettung ueber dem Basisertrag: keine Vorabpauschale
+        // Distribution above the base return: no Vorabpauschale
         assertEquals(0.0, fonds(voll, 100.0, 110.0, a = 3.0).vorab, 1e-9)
-        // Deckel mit Ausschuettung: Kurs gleich, 1,00 ausgeschuettet, Basisertrag gedeckelt auf 1,00, Vorabpauschale 0
+        // Cap with distribution: price unchanged, 1.00 distributed, base return capped at 1.00, Vorabpauschale 0
         assertEquals(0.0, fonds(voll, 100.0, 100.0, a = 1.0).vorab, 1e-9)
     }
 
@@ -68,7 +68,7 @@ class Steuer0912Test {
         val f = fonds(listOf(Vorabpauschale.Posten(100.0, 4)), 100.0, 110.0)
         assertTrue(f.unterjaehrig)
         assertEquals(168.0, f.vorab, 1e-9)
-        // Alter Posten und neuer Posten zusammen
+        // Old lot and new lot together
         val g = fonds(listOf(Vorabpauschale.Posten(50.0, 0), Vorabpauschale.Posten(50.0, 7)), 100.0, 110.0)
         assertEquals(50 * 2.24 + 50 * 2.24 * 6.0 / 12.0, g.vorab, 1e-9)
     }
@@ -79,15 +79,15 @@ class Steuer0912Test {
         val misch = fonds(voll, 100.0, 110.0, tf = 0.15)
         assertEquals(224.0 * 0.85, misch.steuerpflichtig, 1e-9)
         val f = fonds(voll, 100.0, 110.0)
-        // Freibetrag 100: 56,80 bleiben steuerpflichtig
+        // Allowance 100: 56.80 remain taxable
         val g = Vorabpauschale.gesamt(listOf(f), SATZ, 0.0, 100.0, 5.0)
         assertEquals(56.80, g.nachAbzug, 1e-9)
         assertEquals(56.80 * SATZ, g.steuer, 1e-9)
         assertFalse(g.reicht)
-        // Verlusttopf 50 zuerst, dann Freibetrag
+        // Loss pot 50 first, then allowance
         val h = Vorabpauschale.gesamt(listOf(f), SATZ, 50.0, 100.0, 100.0)
         assertEquals(6.80, h.nachAbzug, 1e-9)
-        // Freibetrag deckt alles
+        // Allowance covers everything
         assertEquals(0.0, Vorabpauschale.gesamt(listOf(f), SATZ, 0.0, 1_000.0, 0.0).steuer, 1e-9)
     }
 
@@ -99,10 +99,10 @@ class Steuer0912Test {
         assertEquals(0, p[0].monat)
         assertEquals(4, p[1].monat)
         assertEquals(15.0, p.sumOf { it.stueck }, 1e-9)
-        // Nach Teilverkauf: Bestand kleiner als die Summe der Posten, anteilig heruntergerechnet
+        // After partial sale: holding smaller than the sum of the lots, scaled down proportionally
         val q = Vorabpauschale.posten(lots, 7.5, 0L, 2026, b)
         assertEquals(7.5, q.sumOf { it.stueck }, 1e-9)
-        // Ohne Posten: ein Kauf zum Zeitpunkt openedAt
+        // Without lots: one buy at time openedAt
         val r = Vorabpauschale.posten(emptyList(), 3.0, ms("2026-12-05T10:00:00Z"), 2026, b)
         assertEquals(12, r.single().monat)
         assertTrue(Vorabpauschale.posten(emptyList(), 0.0, 0L, 2026, b).isEmpty())
@@ -116,7 +116,7 @@ class Steuer0912Test {
             Candle(beginn + 5 * 86_400_000L, 105.0, 111.0, 104.0, 110.0),
         )
         assertEquals(100.0 / 110.0, Vorabpauschale.verhaeltnisAnfang(k, beginn)!!, 1e-9)
-        // Noch keine Kerze im Jahr: Schluss davor
+        // No candle in the year yet: close before
         assertEquals(1.0, Vorabpauschale.verhaeltnisAnfang(k.take(1), beginn)!!, 1e-9)
         assertNull(Vorabpauschale.verhaeltnisAnfang(emptyList(), beginn))
     }
@@ -137,7 +137,7 @@ class Steuer0912Test {
         assertEquals(2.53, Steuerwerte.EINGEBAUT.jahre.getValue("2025").basiszins!!, 1e-9)
     }
 
-    // ------------------------------------------------------------ Quellensteuer
+    // ------------------------------------------------------------ Foreign withholding tax
 
     private val datei = Quellensteuer.lesen(asset(Quellensteuer.DATEI))!!
 
@@ -151,7 +151,7 @@ class Steuer0912Test {
         assertEquals("2026-01-01", datei.stand)
         assertTrue(datei.quelle.adresse.startsWith("https://www.bzst.de/"))
         assertEquals(datei, Quellensteuer.lesen(asset(Quellensteuer.DATEI)))
-        // Kopie in daten/ ist gleich, sobald das Manifest gebaut ist
+        // Copy in daten/ is identical once the manifest is built
         val kopie = listOf("daten/quellensteuer.json", "../daten/quellensteuer.json").map { File(it) }.firstOrNull { it.exists() }
         if (kopie != null) assertEquals(asset(Quellensteuer.DATEI), kopie.readText(Charsets.UTF_8))
         val liste = listOf("tools/daten/dateien.json", "../tools/daten/dateien.json").map { File(it) }.first { it.exists() }.readText(Charsets.UTF_8)
@@ -176,24 +176,24 @@ class Steuer0912Test {
         assertEquals(350.0, ch.einbehalten, 1e-9)
         assertEquals(150.0, ch.angerechnet, 1e-9)
         assertEquals(200.0, ch.rueckforderbar, 1e-9)
-        // Frankreich: gesetzlicher Satz entspricht dem anrechenbaren, nichts zurueckzuholen
+        // France: statutory rate equals the creditable one, nothing to reclaim
         val fr = Quellensteuer.rechnen("FR", 1_000.0, datei)
         assertEquals(128.0, fr.einbehalten, 1e-9)
         assertEquals(128.0, fr.angerechnet, 1e-9)
         assertEquals(0.0, fr.rueckforderbar, 1e-9)
-        // Norwegen: BZSt rechnet nichts an, die Erstattung greift ganz oder teilweise
+        // Norway: BZSt credits nothing, the refund applies fully or partly
         val no = Quellensteuer.rechnen("NO", 1_000.0, datei)
         assertEquals(0.0, no.angerechnet, 1e-9)
         assertEquals(250.0, no.rueckforderbar, 1e-9)
         assertTrue(datei.laender.getValue("NO").teilweise)
-        // Grossbritannien: keine Quellensteuer
+        // United Kingdom: no withholding tax
         assertEquals(0.0, Quellensteuer.rechnen("GB", 1_000.0, datei).einbehalten, 1e-9)
-        // Staat ohne Eintrag und negative Dividende
+        // Country without entry and negative dividend
         assertNull(Quellensteuer.rechnen("BR", 1_000.0, datei).land)
         assertEquals(0.0, Quellensteuer.rechnen("US", -5.0, datei).einbehalten, 1e-9)
-        // Kleinschreibung
+        // Lower case
         assertNotNull(Quellensteuer.land("us", datei))
-        // Nie mehr rueckforderbar als einbehalten
+        // Never more reclaimable than withheld
         for ((c, l) in datei.laender) assertTrue(c, l.rueckforderbar <= l.gesetzlich + 1e-9 && l.angerechnet <= l.gesetzlich + 1e-9)
     }
 
@@ -230,12 +230,12 @@ class Steuer0912Test {
         val z = csv.split("\r\n").filter { it.isNotBlank() }
         assertEquals(5, z.size)
         assertEquals("2026-02-01;Kauf;AAPL;US0378331005;Apple;10;100,5;-1005,5;1;;;EUR", z[1])
-        // Auslandsdividende aus der Uebernahme: Steuer ist Quellensteuer
+        // Foreign dividend from the takeover: tax is withholding tax
         assertEquals("2026-03-01;Dividende;AAPL;US0378331005;Apple;;;8,5;;1,5;1,5;EUR", z[2])
-        // Deutsche ISIN: keine Quellensteuer, Feld mit Semikolon in Anfuehrungszeichen
+        // German ISIN: no withholding tax, field with semicolon in quotes
         assertEquals("2026-03-02;Dividende;SAP.DE;DE0007164600;\"SAP; Dividende\";;;20;;5;;EUR", z[3])
         assertEquals("2026-03-04;Steuer;;;Steuer;;;-3;;3;;EUR", z[4])
-        // Englisch: Komma, Punkt, ohne BOM
+        // English: comma, point, without BOM
         val en = BuchungenCsv.csv(konto, isin, deutsch = false, zone = zone)
         assertTrue(en.startsWith("Date,Type,Symbol,ISIN,Description,Shares,Price,Amount,Fee,Tax,Withholding tax,Currency\r\n"))
         assertTrue(en.contains("2026-02-01,Buy,AAPL,US0378331005,Apple,10,100.5,-1005.5,1,,,EUR"))
@@ -251,7 +251,7 @@ class Steuer0912Test {
         assertNull(BuchungenCsv.quellensteuer(d.copy(type = TxType.BUY), "FR0000120271"))
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texteInBeidenSprachenGleichUndSauber() {
         assertEquals(Steuer0912Texte.schluessel(true), Steuer0912Texte.schluessel(false))

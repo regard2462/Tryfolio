@@ -9,14 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// [Globus Gesamtbild 0.73] Bereiche, Schwellen, Mindestzahl der Bereiche und Rangfolge mit festen Beispieldaten
+// [Globe overall picture 0.73] Areas, thresholds, minimum number of areas and ranking with fixed sample data
 class GlobusGesamtTest {
     private class Land(
         val code: String, val kopf: Double? = null, val wachstum: Double? = null, val inflation: Double? = null, val schulden: Double? = null,
         val saldo: Double? = null, val arbeitslos: Double? = null, val leistung: Double? = null,
     )
 
-    // Wachstum steht für 2024 bis 2028, alles andere für 2026
+    // Growth stands for 2024 to 2028, everything else for 2026
     private fun satz(vararg laender: Land): Imf.Datensatz {
         val werte = HashMap<String, HashMap<String, Map<Int, Double>>>()
         fun einzeln(kennung: String, code: String, v: Double?) { if (v != null) werte.getOrPut(kennung) { HashMap() }[code] = mapOf(2026 to v) }
@@ -48,9 +48,9 @@ class GlobusGesamtTest {
     fun wohlstandSchwellen() {
         assertEquals(0.0, punkte(Land("X", kopf = 1500.0), Bereich.WOHLSTAND)!!, 1e-9)
         assertEquals(100.0, punkte(Land("X", kopf = 100000.0), Bereich.WOHLSTAND)!!, 1e-9)
-        // logarithmische Mitte
+        // logarithmic middle
         assertEquals(50.0, punkte(Land("X", kopf = Math.sqrt(1500.0 * 100000.0)), Bereich.WOHLSTAND)!!, 1e-6)
-        // Mittel mit der Lebenserwartung: 55 Jahre 0, 85 Jahre 100
+        // Mean with life expectancy: 55 years 0, 85 years 100
         val leben = GlobusGesamt.Zusatz(lebenserwartung = 85.0)
         assertEquals(50.0, punkte(Land("X", kopf = 1500.0), Bereich.WOHLSTAND, leben)!!, 1e-9)
         assertEquals(0.0, punkte(Land("X"), Bereich.WOHLSTAND, GlobusGesamt.Zusatz(lebenserwartung = 55.0))!!, 1e-9)
@@ -65,10 +65,10 @@ class GlobusGesamtTest {
         assertEquals(100.0, punkte(mitWachstum(7.0), Bereich.WACHSTUM)!!, 1e-9)
         assertEquals(100.0, punkte(mitWachstum(20.0), Bereich.WACHSTUM)!!, 1e-9)
         assertEquals(50.0, punkte(mitWachstum(2.5), Bereich.WACHSTUM)!!, 1e-9)
-        // Mittel der fuenf Jahre von jahr-2 bis jahr+2
+        // Mean of the five years from jahr-2 to jahr+2
         val d = Imf.Datensatz(0L, mapOf(Imf.WACHSTUM to mapOf("X" to mapOf(2024 to 7.0, 2025 to 7.0, 2026 to -2.0, 2027 to -2.0, 2028 to 7.0, 2029 to -50.0))), 3)
         assertEquals((7.0 + 7.0 - 2.0 - 2.0 + 7.0) / 5, GlobusGesamt.bereiche(d, "X", 2026).single().zutaten[0].wert, 1e-9)
-        // weniger als drei Jahre: kein Bereich
+        // fewer than three years: no area
         val knapp = Imf.Datensatz(0L, mapOf(Imf.WACHSTUM to mapOf("X" to mapOf(2025 to 3.0, 2026 to 3.0))), 3)
         assertTrue(GlobusGesamt.bereiche(knapp, "X", 2026).isEmpty())
     }
@@ -76,18 +76,18 @@ class GlobusGesamtTest {
     @Test
     fun stabilitaetSchwellen() {
         fun st(l: Land) = punkte(l, Bereich.STABILITAET)
-        // Inflation: Abstand zu 2 %
+        // Inflation: distance to 2 %
         assertEquals(100.0, st(Land("X", inflation = 2.0, schulden = 30.0))!!, 1e-9)
         assertEquals(0.0, st(Land("X", inflation = 15.0, schulden = 150.0))!!, 1e-9)
         assertEquals(0.0, st(Land("X", inflation = -11.0, schulden = 150.0))!!, 1e-9)
         assertEquals(50.0, st(Land("X", inflation = 8.5, schulden = 90.0))!!, 1e-9)
-        // Schulden 30 % bis 150 %, Haushaltssaldo 0 bis -8 %
+        // Debt 30 % to 150 %, budget balance 0 to -8 %
         assertEquals(50.0, st(Land("X", schulden = 90.0, saldo = -4.0))!!, 1e-9)
-        // je Wert
+        // per value
         assertEquals(100.0, st(Land("X", saldo = 0.0, arbeitslos = 3.0))!!, 1e-9)
         assertEquals(0.0, st(Land("X", saldo = -8.0, arbeitslos = 18.0))!!, 1e-9)
         assertEquals(50.0, st(Land("X", leistung = -5.0, arbeitslos = 10.5))!!, 1e-9)
-        // nur ein Wert: kein Bereich
+        // only one value: no area
         assertNull(st(Land("X", inflation = 2.0, kopf = 1000.0)))
     }
 
@@ -110,9 +110,9 @@ class GlobusGesamtTest {
         assertEquals(85.0, si(sicher(reise = 3)), 1e-9)
         assertEquals(95.0, si(sicher(reise = 2)), 1e-9)
         assertEquals(100.0, si(sicher(reise = 1)), 1e-9)
-        // alles zusammen faellt nicht unter 0
+        // everything together does not fall below 0
         assertEquals(0.0, si(sicher(konflikt = 2, eu = 1, us = 1, reise = 4)), 1e-9)
-        // ohne geladene Quellen fehlt der Bereich
+        // without loaded sources the area is missing
         assertNull(punkte(Land("X", kopf = 10000.0, wachstum = 3.0), Bereich.SICHERHEIT, GlobusGesamt.zusatz(null, emptyMap(), null, null, null, null)))
         assertNotNull(punkte(Land("X", kopf = 10000.0, wachstum = 3.0), Bereich.SICHERHEIT, GlobusGesamt.zusatz(null, emptyMap(), 0, 0, 0, null)))
     }
@@ -120,34 +120,34 @@ class GlobusGesamtTest {
     @Test
     fun gesamtIstGewichtetUndFehlendeBereicheZaehlenHoechstensSiebzig() {
         val d = satz(Land("X", kopf = 100000.0, wachstum = 7.0, schulden = 30.0, saldo = 0.0))
-        // Wohlstand 100, Wachstum 100, Stabilitaet 25 (Krieg im Land deckelt, 0.90), Sicherheit 40; Regierungsfuehrung fehlt: Mittel der anderen 64
+        // Prosperity 100, growth 100, stability 25 (war in the country caps, 0.90), security 40; governance missing: mean of the others 64
         val e = GlobusGesamt.rechnen(d, "X", 2026, sicher(konflikt = 2))!!
         assertEquals(4, e.bereiche.size)
         assertEquals((25 * 100 + 10 * 100 + 20 * 25 + 20 * 40 + 25 * 64) / 100.0, e.punkte, 1e-9)
-        // Bei einem Mittel unter 70 gilt das Mittel selbst: wie auf die vorhandenen Bereiche umgerechnet
+        // With a mean below 70 the mean itself applies: as converted to the available areas
         val schwach = GlobusGesamt.rechnen(satz(Land("X", kopf = 1500.0, wachstum = -2.0, schulden = 150.0, saldo = -8.0)), "X", 2026, sicher(konflikt = 2))!!
         assertEquals(800.0 / 75, schwach.punkte, 1e-9)
-        // alle fuenf Bereiche: gewichtetes Mittel ohne Fuellung
+        // all five areas: weighted mean without filling
         val wgi = GlobusGesamt.Zusatz(lebenserwartung = 85.0, wgi = mapOf("PV" to 80.0, "GE" to 80.0, "RL" to 80.0), sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0))
         val voll = GlobusGesamt.rechnen(satz(Land("X", kopf = 100000.0, wachstum = 7.0, schulden = 30.0, saldo = 0.0)), "X", 2026, wgi)!!
         assertEquals(5, voll.bereiche.size)
         assertEquals((25 * 100 + 10 * 100 + 20 * 100 + 25 * 80 + 20 * 100) / 100.0, voll.punkte, 1e-9)
-        // nur Wachstum und Sicherheit: zwei Bereiche, keine Punkte
+        // only growth and security: two areas, no points
         assertNull(GlobusGesamt.rechnen(satz(Land("X", wachstum = 5.0)), "X", 2026, sicher()))
-        // nur Regierungsfuehrung und Sicherheit: kein Bereich der ersten drei, keine Punkte
+        // only governance and security: no area of the first three, no points
         val ohneErste = GlobusGesamt.Zusatz(wgi = mapOf("PV" to 50.0, "GE" to 50.0, "RL" to 50.0), sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0))
         assertNull(GlobusGesamt.rechnen(satz(Land("X")), "X", 2026, ohneErste))
-        // mit genau drei Bereichen hoechstens 70 Punkte, auch bei lauter Spitzenwerten
+        // with exactly three areas at most 70 points, even with all top values
         val spitze = GlobusGesamt.Zusatz(lebenserwartung = 85.0, wgi = mapOf("PV" to 100.0, "GE" to 100.0, "RL" to 100.0), sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0))
         assertEquals(70.0, GlobusGesamt.rechnen(satz(Land("X")), "X", 2026, spitze)!!.punkte, 1e-9)
-        // Wohlstand (nur Lebenserwartung), Regierungsfuehrung und Sicherheit reichen: Laender ganz ohne IWF-Zahlen
+        // Prosperity (only life expectancy), governance and security suffice: countries entirely without IMF figures
         val leben = GlobusGesamt.Zusatz(lebenserwartung = 72.0, wgi = mapOf("PV" to 5.0, "GE" to 5.0, "RL" to 5.0), sicherheit = GlobusGesamt.Sicherheit(2, 1, 1, 4))
         assertNotNull(GlobusGesamt.rechnen(satz(Land("X")), "X", 2026, leben))
     }
 
     @Test
     fun ohneRegierungskennzahlenSteigtEinLandNichtUeberdasMitteldazu() {
-        // gleiches Land mit und ohne Regierungsfuehrung: ohne sie nie mehr Punkte als mit 70 fuer den fehlenden Bereich
+        // same country with and without governance: without it never more points than with 70 for the missing area
         val l = Land("X", kopf = 100000.0, wachstum = 7.0, schulden = 30.0, saldo = 0.0)
         val ohne = GlobusGesamt.rechnen(satz(l), "X", 2026, sicher())!!.punkte
         val mit70 = GlobusGesamt.rechnen(satz(l), "X", 2026, GlobusGesamt.Zusatz(wgi = mapOf("PV" to 70.0, "GE" to 70.0, "RL" to 70.0), sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0)))!!.punkte
@@ -166,7 +166,7 @@ class GlobusGesamtTest {
         assertEquals(2028, e.bereich(Bereich.WACHSTUM)!!.zutaten[0].bis)
     }
 
-    // Feste Beispieldaten (gerundete Grössenordnungen echter Länder): die Rangfolge muss einleuchten
+    // Fixed sample data (rounded orders of magnitude of real countries): the ranking must be plausible
     private val beispiele = listOf(
         Land("CHE", kopf = 85000.0, wachstum = 1.6, inflation = 0.5, schulden = 38.0, saldo = 0.2, arbeitslos = 4.3, leistung = 7.0),
         Land("NOR", kopf = 95000.0, wachstum = 1.5, inflation = 2.5, schulden = 40.0, saldo = 12.0, arbeitslos = 4.0, leistung = 14.0),
@@ -219,22 +219,22 @@ class GlobusGesamtTest {
         val p = rang.associate { it.code to it.wert }
         assertEquals(beispiele.size, rang.size)
         fun vor(a: String, b: String) = assertTrue("$a ($${p[a]}) vor $b (${p[b]})", reihe.indexOf(a) < reihe.indexOf(b))
-        // stabile reiche Rechtsstaaten oben
+        // stable rich states under the rule of law at the top
         for (reich in listOf("CHE", "NOR", "DEU")) for (mittel in listOf("USA", "BRA", "TUR", "ARG", "IND", "NGA", "ZAF")) vor(reich, mittel)
         assertTrue(reihe.take(3).toSet() == setOf("CHE", "NOR", "DEU") || reihe.take(4).containsAll(listOf("CHE", "NOR")))
-        // Mittelfeld vor den Schwellenlaendern
+        // Midfield ahead of the emerging markets
         for (mittel in listOf("USA", "JPN", "POL", "GRC")) for (krise in listOf("TUR", "RUS", "NGA")) vor(mittel, krise)
         vor("BRA", "TUR")
-        // Kriegs- und Krisenlaender unten
+        // War and crisis countries at the bottom
         for (krieg in listOf("UKR", "IRN", "SDN", "YEM")) for (ok in listOf("CHE", "DEU", "USA", "JPN", "IND", "BRA", "TUR", "ARG", "POL")) vor(ok, krieg)
-        // [0.90] Krieg deckelt die Stabilitaet bei allen auf 25; RUS und UKR liegen nah beieinander, daher nur noch die Gruppen
+        // [0.90] War caps the stability at 25 for all; RUS and UKR are close together, hence only the groups
         vor("RUS", "IRN"); vor("IRN", "SDN"); vor("UKR", "SDN")
         assertTrue(reihe.takeLast(4).toSet() == setOf("UKR", "IRN", "SDN", "YEM") || reihe.takeLast(5).containsAll(listOf("SDN", "YEM")))
-        // breite Verteilung
+        // wide distribution
         assertTrue(rang.first().wert > 80.0)
         assertTrue(rang.last().wert < 30.0)
         assertTrue(rang.first().wert - rang.last().wert > 50.0)
-        // Platz
+        // Place
         assertEquals(1, GlobusGesamt.platz(rang, reihe.first()))
         assertEquals(rang.size, GlobusGesamt.platz(rang, reihe.last()))
         assertNull(GlobusGesamt.platz(rang, "XXX"))
@@ -248,7 +248,7 @@ class GlobusGesamtTest {
         assertEquals(listOf("DEU"), r.map { it.code })
     }
 
-    // Konflikte aus dem gebuendelten Datensatz: USA und Grossbritannien bekommen den Jemen-Eintrag nicht zugeschrieben
+    // Conflicts from the bundled dataset: USA and Great Britain are not attributed the Yemen entry
     @Test
     fun konflikteNurImLandOderBeiAngriff() {
         val f = listOf("src/main/assets/globus", "../app/src/main/assets/globus").map { File(it) }.first { it.exists() }
@@ -258,13 +258,13 @@ class GlobusGesamtTest {
         assertEquals(1, Konflikte.fuer(s, karte.nachA3("USA")!!).size)
         assertEquals(0, anzahl("USA"))
         assertEquals(0, anzahl("GBR"))
-        // Jemen, Russland, Ukraine, Israel und Iran bleiben betroffen, mit der schwersten Stufe
+        // Yemen, Russia, Ukraine, Israel and Iran remain affected, with the most severe level
         for (a3 in listOf("YEM", "RUS", "UKR", "ISR", "IRN", "SDN")) assertTrue(a3, anzahl(a3) > 0)
         assertEquals(Konflikte.fuer(s, karte.nachA3("YEM")!!).size, anzahl("YEM"))
         assertEquals(2, Konflikte.imLand(s, karte.nachA3("RUS")!!).maxOf { it.stufe })
     }
 
-    // Rangliste nur Staaten: 193 UN-Mitglieder plus Taiwan, Kosovo, Palaestina und Vatikan, alle auf der Karte vorhanden
+    // Ranking only states: 193 UN members plus Taiwan, Kosovo, Palestine and the Vatican, all present on the map
     @Test(timeout = 20_000)
     fun staatenZaehlenUndSindAufDerKarte() {
         assertEquals(197, GlobusGesamt.STAATEN.size)

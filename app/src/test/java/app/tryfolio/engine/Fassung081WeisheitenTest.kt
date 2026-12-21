@@ -11,7 +11,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Boersenweisheiten: Rechnungen an kuenstlichen Reihen, Leser der Datei, Texte in beiden Sprachen.
+// stock market sayings: calculations on artificial series, reader of the file, texts in both languages.
 class Fassung081WeisheitenTest {
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
@@ -37,7 +37,7 @@ class Fassung081WeisheitenTest {
 
     @Test
     fun hausseUndBaisseNachDerZwanzigProzentRegel() {
-        // Anstieg auf 200, Fall bestaetigt bei 159 (unter 160), weiter auf 120, Anstieg bestaetigt bei 146 (ueber 144), dann Hoch 160
+        // rise to 200, fall confirmed at 159 (below 160), further to 120, rise confirmed at 146 (above 144), then high 160
         val k = doubleArrayOf(100.0, 150.0, 200.0, 170.0, 159.0, 140.0, 120.0, 130.0, 146.0, 150.0, 160.0)
         val p = Weisheiten.phasen(k)
         assertEquals(1, p.baissen.size)
@@ -57,7 +57,7 @@ class Fassung081WeisheitenTest {
         assertEquals(Urteil.HAENGT_AB, Weisheiten.urteilVonT(1.5))
         assertEquals(Urteil.STIMMT_NICHT, Weisheiten.urteilVonT(0.5))
         assertEquals(Urteil.STIMMT_NICHT, Weisheiten.urteilVonT(-3.0))
-        // Einzelner Mittelwert gegen festen Wert: Mittel 2, Streuung 1, n 4, Abstand 1 Standardfehler bei Vergleich 1,5
+        // single mean against fixed value: mean 2, spread 1, n 4, distance 1 standard error at comparison 1.5
         val werte = listOf(1.0, 2.0, 2.0, 3.0)
         assertEquals(Math.sqrt(2.0 / 3.0), Weisheiten.abweichung(werte), 1e-9)
         assertEquals((2.0 - 1.5) / (Weisheiten.abweichung(werte) / 2.0), Weisheiten.tEinzel(werte, 1.5), 1e-9)
@@ -70,12 +70,12 @@ class Fassung081WeisheitenTest {
         val n = 800
         val steigt = DoubleArray(n) { 100.0 * Math.pow(1.001, it.toDouble()) }
         val l = Weisheiten.trend(tage(n), steigt)!!
-        // Ab dem ersten Signal immer investiert: ein Wechsel, Rendite wie Halten
+        // always invested from the first signal: one switch, return like holding
         assertEquals(l.halten, l.rendite, 0.5)
         assertEquals(0.0, l.rueckgang, 1e-9)
         val faellt = DoubleArray(n) { 100.0 * Math.pow(0.999, it.toDouble()) }
         val f = Weisheiten.trend(tage(n), faellt)!!
-        // Nie ueber der Linie: nie investiert, nichts verloren
+        // never above the line: never invested, nothing lost
         assertEquals(0.0, f.rendite, 1e-9)
         assertEquals(0.0, f.rueckgang, 1e-9)
         assertTrue(f.haltenRueckgang < -20.0)
@@ -84,11 +84,11 @@ class Fassung081WeisheitenTest {
 
     @Test
     fun stoppVerkauftNachZehnProzentUndKaufWiederNachAnstieg() {
-        // 100 -> 120 -> 107 (Stopp, mehr als 10 % unter 120) -> 90 -> 100 (Wiedereinstieg ueber 99) -> 110
+        // 100 -> 120 -> 107 (stop, more than 10 % below 120) -> 90 -> 100 (re-entry above 99) -> 110
         val teile = doubleArrayOf(100.0, 120.0, 107.0, 90.0, 100.0, 110.0)
         val k = DoubleArray(600) { teile[minOf(it / 100, teile.size - 1)] }
         val l = Weisheiten.stopp(tage(600), k)!!
-        // Investiert von 100 bis 107 (Faktor 1,07), dann draussen bis 100, dann bis 110 (Faktor 1,10)
+        // invested from 100 to 107 (factor 1.07), then out until 100, then to 110 (factor 1.10)
         val faktor = 1.07 * 1.10
         val jahre = 599 / 365.25
         assertEquals((Math.pow(faktor, 1.0 / jahre) - 1.0) * 100.0, l.rendite, 1e-6)
@@ -121,7 +121,7 @@ class Fassung081WeisheitenTest {
 
     @Test
     fun diversifikationAusJahresreihen() {
-        // Aktien schwanken stark, Anleihen kaum: 60/40 hat den kleineren Rueckgang
+        // stocks fluctuate strongly, bonds hardly: 60/40 has the smaller drawdown
         val aktien = LangeReihen.Jahre(1900, listOf(0.30, -0.40, 0.25, 0.20, -0.30, 0.35, 0.10, 0.15, -0.10, 0.20))
         val anleihen = LangeReihen.Jahre(1900, List(10) { 0.03 })
         val karte = Weisheiten.diversifikation(mapOf(LangeReihen.Anlage.AKTIEN_USA to aktien, LangeReihen.Anlage.ANLEIHEN to anleihen))
@@ -129,14 +129,14 @@ class Fassung081WeisheitenTest {
         assertEquals("DIVERS", karte!!.id)
         assertEquals(6, karte.z.size)
         assertEquals(6, karte.f.split(",").size)
-        // z: Rendite und Rueckgang der Aktien, dann der Mischung
+        // z: return and drawdown of the stocks, then of the mix
         assertTrue(karte.z[3] > karte.z[1])
         assertEquals(1900, karte.von)
         assertEquals(1909, karte.bis)
         assertNull(Weisheiten.diversifikation(mapOf(LangeReihen.Anlage.AKTIEN_USA to aktien)))
     }
 
-    // Reihe mit Wellen und Trend, lang genug fuer alle Karten
+    // series with waves and trend, long enough for all cards
     private fun kunstReihe(): Pair<LongArray, DoubleArray> {
         val von = LocalDate.of(1927, 12, 30)
         val tage = ArrayList<Long>()
@@ -148,7 +148,7 @@ class Fassung081WeisheitenTest {
             if (d.dayOfWeek.value <= 5) {
                 tage.add(d.toEpochDay())
                 kurs.add(p)
-                // Wellen mit Perioden von etwa vier Jahren, dazu ein leichter Anstieg
+                // waves with periods of about four years, plus a slight rise
                 p *= 1.0 + 0.0004 + 0.012 * Math.sin(i / 37.0) * Math.cos(i / 411.0)
                 i++
             }
@@ -161,21 +161,21 @@ class Fassung081WeisheitenTest {
     fun karteAusKuenstlicherReihe() {
         val (t, k) = kunstReihe()
         val karten = Weisheiten.rechnen(t, k)
-        // Jede Karte ausser der Diversifikation, Reihenfolge wie in den Gruppen
+        // every card except diversification, order as in the groups
         assertTrue(karten.size >= 15)
         assertEquals(karten.map { it.id }, Weisheiten.IDS.filter { id -> karten.any { it.id == id } })
         assertTrue(karten.none { it.id == "DIVERS" })
         karten.forEach { c ->
             assertEquals(c.id, c.z.size, if (c.f.isEmpty()) 0 else c.f.split(",").size)
             assertTrue(c.id, c.z.all { it.isFinite() })
-            // Rechenkarten und nicht pruefbare Karten haben keinen Zeitraum
+            // calculation cards and untestable cards have no period
             assertTrue(c.id, c.von == 0 && c.bis == 0 || c.von in 1927..2026 && c.bis in c.von..2027)
             if (c.art == Weisheiten.Art.KEINE) assertTrue(c.balken.isEmpty())
             else if (c.art == Weisheiten.Art.PUNKTE) assertTrue(c.reihe.isNotEmpty()) else assertTrue(c.balken.isNotEmpty())
         }
-        // Anteile in Prozent
+        // shares in percent
         karten.firstOrNull { it.id == "ZEITHEILT" }?.let { z -> assertTrue(z.z.all { it in 0.0..100.0 }) }
-        // Schreiben und Lesen ergeben dieselben Karten
+        // writing and reading give the same cards
         val datei = Weisheiten.Datei(Weisheiten.stand(t, k), karten)
         assertEquals("2026-10", datei.stand)
         assertEquals(datei, Weisheiten.lesen(Weisheiten.schreiben(datei)))
@@ -190,11 +190,11 @@ class Fassung081WeisheitenTest {
     fun leserLehntUnpassendeDateienAb() {
         assertNull(Weisheiten.lesen("kein json"))
         assertNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[]}"""))
-        // Unbekannte Karte
+        // unknown card
         assertNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[{"id":"X","urteil":"STIMMT","art":"RENDITE","z":[1.0],"f":"n0","balken":[{"k":"b0","w":1.0}]}]}"""))
-        // Kennzahlen und Formate verschieden lang
+        // metrics and formats of different length
         assertNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[{"id":"SANTA","urteil":"STIMMT","art":"RENDITE","z":[1.0,2.0],"f":"n0","balken":[{"k":"b0","w":1.0}]}]}"""))
-        // Grafik ohne Balken
+        // chart without bars
         assertNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[{"id":"SANTA","urteil":"STIMMT","art":"RENDITE","z":[1.0],"f":"n0"}]}"""))
         assertNotNull(Weisheiten.lesen("""{"stand":"2026-10","karten":[{"id":"SANTA","urteil":"STIMMT","art":"RENDITE","z":[1.0],"f":"n0","balken":[{"k":"b0","w":1.0}]}]}"""))
     }
@@ -203,7 +203,7 @@ class Fassung081WeisheitenTest {
     fun mitgelieferteDateiIstLesbarUndVollstaendig() {
         val d = Weisheiten.lesen(asset(Weisheiten.DATEI).readText(Charsets.UTF_8))
         assertNotNull(d)
-        // Alle Karten ausser der Diversifikation (die rechnet die App)
+        // all cards except diversification (the app computes it)
         assertEquals(Weisheiten.IDS.filter { it !in Weisheiten.LAUFZEIT_IDS }, d!!.karten.map { it.id })
         assertTrue(d.stand.matches(Regex("\\d{4}-\\d{2}")))
     }
@@ -214,9 +214,9 @@ class Fassung081WeisheitenTest {
         assertEquals(300.0, Weisheiten.noetigerGewinn(75.0), 1e-9)
         assertEquals(5.0, Weisheiten.median(listOf(9.0, 1.0, 5.0)), 0.0)
         assertEquals(2.5, Weisheiten.median(listOf(1.0, 2.0, 3.0, 4.0)), 0.0)
-        // Serie von mindestens einem Verlust in einem Versuch: die Verlustwahrscheinlichkeit selbst
+        // streak of at least one loss in one trial: the loss probability itself
         assertEquals(0.5, Weisheiten.serieWahrscheinlichkeit(1, 0.5, 1), 1e-12)
-        // Zwei Versuche, Serie von zwei: nur Verlust, Verlust
+        // two trials, streak of two: only loss, loss
         assertEquals(0.25, Weisheiten.serieWahrscheinlichkeit(2, 0.5, 2), 1e-12)
         val a = listOf(10.0, 11.0, 12.0, 13.0)
         val b = listOf(1.0, 2.0, 3.0, 4.0)
@@ -228,7 +228,7 @@ class Fassung081WeisheitenTest {
         val n = 1200
         val steigt = DoubleArray(n) { 100.0 * Math.pow(1.001, it.toDouble()) }
         val l = Weisheiten.gewinne(tage(n), steigt)!!
-        // Das Jahr liegt dauernd ueber 25 %: nach jeder Pause folgt ein neuer Ausstieg, die Regel bringt weniger als Halten
+        // the year is permanently above 25 %: after every pause a new exit follows, the rule yields less than holding
         assertTrue(l.rendite < l.halten)
         assertTrue(l.wechsel > 0.0)
         assertNull(Weisheiten.gewinne(tage(100), DoubleArray(100) { 100.0 }))
@@ -276,7 +276,7 @@ class Fassung081WeisheitenTest {
             for (key in s) {
                 val t = WeisheitenTexte.text(deutsch, key)
                 assertTrue(key, t.isNotBlank())
-                // Keine Gedankenstriche, Semikolons, Fragen oder Emojis
+                // no dashes, semicolons, questions or emojis
                 assertFalse(key, t.contains('—') || t.contains('–') || t.contains(';') || t.contains('?'))
             }
         }

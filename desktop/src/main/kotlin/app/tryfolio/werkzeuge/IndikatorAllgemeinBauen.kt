@@ -12,10 +12,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.time.LocalDate
 
-// Baut die allgemeine Trefferbilanz der Indikatoren (assets/indikatoren/allgemein.json): die ersten Aktien des
-// Katalogs (nach Beliebtheit sortiert) und die grossen Indizes mit ihrer ganzen Kursgeschichte, je Indikator die
-// Signale zusammengezaehlt. Aufruf: gradlew :desktop:indikatorAllgemein -Pziel=<Datei> -Panzahl=<Aktien>. Zwischen den
-// Abrufen wartet es, um Yahoo nicht zu belasten.
+// Builds the general hit record of the indicators (assets/indikatoren/allgemein.json): the first stocks of the
+// catalogue (sorted by popularity) and the large indices with their whole price history, signals added up per
+// indicator. Invocation: gradlew :desktop:indikatorAllgemein -Pziel=<file> -Panzahl=<stocks>. It waits between
+// fetches so as not to burden Yahoo.
 private val ARTEN = listOf("sma50", "sma200", "bb", "ichimoku", "sar", "rsi", "stoch", "macd", "atr", "obv")
 private val INDIZES = listOf("^GSPC", "^NDX", "^DJI", "^GDAXI", "^STOXX50E", "^FTSE", "^FCHI", "^N225", "^HSI")
 

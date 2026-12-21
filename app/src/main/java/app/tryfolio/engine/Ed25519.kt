@@ -1,9 +1,9 @@
 package app.tryfolio.engine
 
-// Ed25519-Signaturen (RFC 8032) fuer die Pruefung des Quellen-Buendels. Uebertragen aus TweetNaCl
-// (gemeinfrei, https://tweetnacl.cr.yp.to): Zahlen mod 2^255-19 in 16 Gliedern zu 16 Bit. Ohne Bibliothek, weil Android
-// Ed25519 erst ab Version 13 kennt. SHA-512 kommt von aussen (sha512), auf Android und Desktop aus der Java-Kryptografie.
-// Geprueft gegen die Testvektoren aus RFC 8032 (Ed25519Test).
+// Ed25519 signatures (RFC 8032) for checking the source bundle. Ported from TweetNaCl
+// (public domain, https://tweetnacl.cr.yp.to): numbers mod 2^255-19 in 16 limbs of 16 bits. Without a library because Android
+// only knows Ed25519 from version 13. SHA-512 comes from outside (sha512), on Android and desktop from Java cryptography.
+// Checked against the test vectors from RFC 8032 (Ed25519Test).
 object Ed25519 {
 
     private fun gf(vararg w: Long) = LongArray(16).also { w.copyInto(it) }
@@ -99,7 +99,7 @@ object Ed25519 {
         r[off + 31] = (r[off + 31].toInt() xor (par(tx) shl 7)).toByte()
     }
 
-    // Vielfaches s (32 Byte, little endian) des Punkts q; q wird dabei veraendert.
+    // Multiple s (32 bytes, little endian) of the point q; q is modified in the process.
     private fun skalar(q: Array<LongArray>, s: ByteArray): Array<LongArray> {
         val p = arrayOf(GF0.copyOf(), GF1.copyOf(), GF1.copyOf(), GF0.copyOf())
         for (i in 255 downTo 0) {
@@ -150,13 +150,13 @@ object Ed25519 {
             it[31] = ((it[31].toInt() and 127) or 64).toByte()
         }
 
-    // Oeffentlicher Schluessel (32 Byte) zum privaten Schluessel seed (32 Byte).
+    // Public key (32 bytes) for the private key seed (32 bytes).
     fun oeffentlich(seed: ByteArray, sha512: (ByteArray) -> ByteArray): ByteArray {
         require(seed.size == 32) { "seed" }
         return ByteArray(32).also { pack(it, 0, scalarbase(geklemmt(seed, sha512))) }
     }
 
-    // Signatur (64 Byte) ueber nachricht mit dem privaten Schluessel seed (32 Byte).
+    // Signature (64 bytes) over nachricht with the private key seed (32 bytes).
     fun signieren(seed: ByteArray, nachricht: ByteArray, sha512: (ByteArray) -> ByteArray): ByteArray {
         require(seed.size == 32) { "seed" }
         val d = geklemmt(seed, sha512)
@@ -174,7 +174,7 @@ object Ed25519 {
         return sig
     }
 
-    // ------------------------------------------------------------ Pruefen (seit 5.92, fuer das Quellen-Buendel)
+    // ------------------------------------------------------------ Verifying (since 5.92, for the source bundle)
 
     private val D = gf(0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070, 0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203)
     private val I = gf(0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43, 0xd7a7, 0x3dfb, 0x0099, 0x2b4d, 0xdf0b, 0x4fc1, 0x2480, 0x2b83)
@@ -199,7 +199,7 @@ object Ed25519 {
         c.copyInto(o)
     }
 
-    // Punkt aus dem gepackten oeffentlichen Schluessel, verneint; false, wenn p auf keinem Punkt der Kurve liegt.
+    // Point from the packed public key, negated; false if p lies on no point of the curve.
     private fun unpackneg(r: Array<LongArray>, p: ByteArray): Boolean {
         val t = LongArray(16); val chk = LongArray(16); val num = LongArray(16); val den = LongArray(16)
         val den2 = LongArray(16); val den4 = LongArray(16); val den6 = LongArray(16)
@@ -219,7 +219,7 @@ object Ed25519 {
         return true
     }
 
-    // S (zweite Haelfte der Signatur) muss kleiner als L sein, sonst liesse sich eine gueltige Signatur abwandeln.
+    // S (second half of the signature) must be smaller than L, otherwise a valid signature could be altered.
     private fun kleinerAlsL(s: ByteArray, off: Int): Boolean {
         for (i in 31 downTo 0) {
             val a = (s[off + i].toLong() and 0xff)
@@ -229,7 +229,7 @@ object Ed25519 {
         return false
     }
 
-    // Prueft die Signatur (64 Byte) ueber nachricht gegen den oeffentlichen Schluessel (32 Byte).
+    // Checks the signature (64 bytes) over nachricht against the public key (32 bytes).
     fun pruefen(oeffentlich: ByteArray, nachricht: ByteArray, signatur: ByteArray, sha512: (ByteArray) -> ByteArray): Boolean {
         if (oeffentlich.size != 32 || signatur.size != 64 || !kleinerAlsL(signatur, 32)) return false
         val q = Array(4) { LongArray(16) }

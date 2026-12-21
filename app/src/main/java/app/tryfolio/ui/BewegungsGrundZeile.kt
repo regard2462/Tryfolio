@@ -29,10 +29,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// [0.88] Eine Zeile unter dem Kurs der Wertpapierseite: Bei einer ungewoehnlichen Tagesbewegung steht der wahrscheinlichste Anlass
-// da (Quartalszahlen, 8-K, Analystenaenderung, Grossaktionaer, Schlagzeile); ein Tipp oeffnet die Liste mit Regel und Rang. Der
-// Sprung kommt aus den Tageskerzen (ChartEreignisse.sprunge), die Ereignisse aus derselben Sammlung wie die Marker im Chart
-// (ereignisseSammeln); sie wird erst abgerufen, wenn der letzte Handelstag wirklich ein Sprung ist. Regel in engine/BewegungsGrund.kt.
+// [0.88] One line below the price on the security page: on an unusual daily move it shows the most likely trigger
+// (quarterly results, 8-K, analyst change, major shareholder, headline); a tap opens the list with rule and rank. The
+// jump comes from the daily candles (ChartEreignisse.sprunge), the events from the same collection as the markers in the chart
+// (ereignisseSammeln); it is only fetched if the last trading day really is a jump. Rule in engine/BewegungsGrund.kt.
 
 private class BewegungsDaten(val tage: LongArray, val schluss: DoubleArray, val kandidaten: List<BewegungsGrund.Kandidat>)
 
@@ -46,7 +46,7 @@ private suspend fun bewegungsDaten(state: AppState, symbol: String, isin: String
     return BewegungsDaten(tage, schluss, BewegungsGrund.ausEreignissen(ereignisse))
 }
 
-// Schlagzeilen der Seite als Kandidaten: Tag in New York, nach 16 Uhr schon der naechste Handelstag
+// Headlines of the page as candidates: day in New York, after 4 p.m. already the next trading day
 private fun schlagzeilen(news: List<MarketApi.NewsItem>): List<BewegungsGrund.Kandidat> = news.mapNotNull { n ->
     if (n.published <= 0L) return@mapNotNull null
     val e = Rss.Eintrag(titel = n.title, link = n.link, zeit = n.published, zusammenfassung = n.summary, quelle = n.source)

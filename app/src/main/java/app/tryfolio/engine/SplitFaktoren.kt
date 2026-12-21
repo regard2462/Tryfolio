@@ -5,17 +5,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
-// Aktiensplits fuer Meldungen, die Stueckzahl und Preis in der Einheit ihres Tages nennen (13F, Form 4). Yahoo liefert
-// Kurse rueckwirkend auf die heutige Stueckelung umgerechnet; Preis und Stueckzahl einer Meldung muessen dazu passen.
-// Die Splitlisten holt die App je Kuerzel (siehe AppState.splitsHolen) und legt sie hier ab.
+// Stock splits for filings that give share count and price in the unit of their day (13F, Form 4). Yahoo delivers
+// prices retroactively converted to today's denomination; price and share count of a filing must match that.
+// The app fetches the split lists per ticker (see AppState.splitsHolen) and stores them here.
 object SplitFaktoren {
     private const val TAG = 86_400_000L
     private val liste = ConcurrentHashMap<String, List<Splits.Split>>()
 
-    // Zaehlt hoch, sobald neue Splitlisten da sind (Anzeigen rechnen dann neu).
+    // Counts up as soon as new split lists are there (displays then recalculate).
     val stand = MutableStateFlow(0)
 
-    // Aktienklassen wie BRK.B der Meldungen heissen bei Yahoo BRK-B.
+    // Share classes like BRK.B of the filings are called BRK-B at Yahoo.
     private val KLASSE = Regex("^([A-Z0-9]+)[./]([A-KM-Z])$")
     private fun schluessel(symbol: String) = symbol.trim().replace(KLASSE, "$1-$2")
 
@@ -30,9 +30,9 @@ object SplitFaktoren {
 
     fun bekannt(symbol: String) = liste.containsKey(schluessel(symbol))
 
-    // Verhaeltnis aller Splits, die nach dem Ende des Tages nach und bis zum Ende des Tages bis wirksam wurden
-    // (Splittag t zaehlt als Beginn der neuen Stueckelung: Bestand und Geschaefte dieses Tages sind schon neu).
-    // Aus 1 Stueck damals werden so viele heute. Ohne bekannte Splits 1.
+    // Ratio of all splits that took effect after the end of day nach and up to the end of day bis
+    // (split day t counts as start of the new denomination: holdings and transactions of this day are already new).
+    // 1 share back then becomes this many today. 1 without known splits.
     fun zwischen(symbol: String, nach: Long, bis: Long = Long.MAX_VALUE): Double {
         val l = liste[schluessel(symbol)] ?: return 1.0
         var f = 1.0
@@ -40,7 +40,7 @@ object SplitFaktoren {
         return f
     }
 
-    // Gaengige Splitverhaeltnisse (mehr Aktien je Stueck); Reverse-Splits sind die Kehrwerte.
+    // Common split ratios (more shares per share); reverse splits are the reciprocals.
     private val SCHONE = doubleArrayOf(1.25, 4.0 / 3, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 100.0)
 
     private fun naheSplit(r: Double, toleranz: Double): Boolean {
@@ -48,8 +48,8 @@ object SplitFaktoren {
         return SCHONE.any { abs(r / it - 1) <= toleranz || abs(r * it - 1) <= toleranz }
     }
 
-    // Kuerzel, bei denen die zwei gespeicherten Quartale einen Split nahelegen: die Stueckzahl springt auf ein
-    // gaengiges Splitverhaeltnis, oder der Preis (Wert durch Stueck) faellt um ein solches bei zugleich anderer Stueckzahl.
+    // Tickers for which the two stored quarters suggest a split: the share count jumps to a
+    // common split ratio, or the price (value divided by shares) falls by one while the share count differs too.
     fun kandidaten(liste: List<Investoren.Investor>, symbol: (String) -> String = { it }): Set<String> {
         val aus = HashSet<String>()
         for (inv in liste) {

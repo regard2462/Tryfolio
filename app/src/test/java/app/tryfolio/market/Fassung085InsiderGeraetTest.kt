@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Insidermeldungen kommen auf dem Geraet direkt von den Behoerden: Stimmrechtsexport der BaFin, Suchadressen, Felder fuer das
-// Nachholen in Etappen und die Kennung der Fuehrungsperson.
+// Insider filings come directly from the authorities on the device: BaFin voting rights export, search addresses, fields for
+// catching up in stages and the ID of the executive.
 class Fassung085InsiderGeraetTest {
 
     @Before fun salz() { Nahestehend.salzSetzen("testsalz") }
@@ -69,7 +69,7 @@ class Fassung085InsiderGeraetTest {
         assertFalse(Nahestehend.gekennzeichnet("{\"a\":1,\"namen\":3}"))
     }
 
-    // Die Fuehrungsperson und ihre Angehoerigen zaehlen als eine Entscheidung, ohne dass ein Name gespeichert ist
+    // The executive and their relatives count as one decision, without a name being stored
     @Test fun angehoerigerUndFuehrungspersonTeilenDieKennungDerEntscheidung() {
         fun g(p: String, r: String, fuer: String = "") = Nahestehend.eu(
             "SE", EuInsider.Geschaeft(e = "Bolag AB", isin = "SE0000000001", p = p, fuer = fuer, r = r, art = "K", d = "2026-11-20", n = 100.0, wert = 50_000.0, w = "SEK", i = "Aktie"),
@@ -79,10 +79,10 @@ class Fassung085InsiderGeraetTest {
         assertEquals(Nahestehend.PLATZHALTER, angehoerige.p)
         assertEquals(fuehrung.fuehrung, angehoerige.fuehrung)
         assertNotEquals(fuehrung.fuehrung, g("Karl Berg", "F").fuehrung)
-        // Trend: eine Entscheidung, nicht zwei
+        // Trend: one decision, not two
         val t = EuInsider.trend(listOf(fuehrung, angehoerige), "2026-01-01")!!
         assertEquals(1, t.kaeufer)
-        // Der Name der Fuehrungsperson steht nicht in der Meldung der Angehoerigen
+        // The executive's name is not in the relatives' filing
         assertFalse(angehoerige.toString().contains("Erik"))
         assertFalse(EuInsider.schreiben(EuInsider.Datei(land = "SE", geschaefte = listOf(angehoerige))).contains("Svensson"))
     }

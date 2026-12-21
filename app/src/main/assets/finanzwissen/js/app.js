@@ -1,16 +1,16 @@
 /* ============================================================
-   app.js - Navigation des Finanzwissen-Bereichs in Tryfolio.
-   Ein Stapel von Ansichten, keine Reiter und kein Zurück-Pfeil im Kopf.
-   Erscheinungsbild und Sprache kommen von der Depot-App (URL-Parameter,
-   spaeter ueber window.setzeTheme). Die Zurueck-Geste des Telefons geht
-   ueber window.appBack eine Ebene zurueck; am Anfang des Stapels schliesst
-   die Depot-App den Bereich.
-   Vorwaerts gleitet die neue Ebene von rechts ueber die bisherige. Von
-   links nach rechts wischen geht eine Ebene zurueck: Die Seite folgt dem
-   Finger nach rechts, die vorherige liegt darunter und kommt leicht
-   versetzt von links nach. Auf der Startseite schliesst ein Wisch nach
-   unten den Bereich; das uebernimmt die Depot-App, dafuer meldet die Seite
-   ihren Zustand ueber Tryfolio.zustand().
+   app.js - navigation of the financial knowledge area in Tryfolio.
+   A stack of views, no tabs and no back arrow in the header.
+   Appearance and language come from the portfolio app (URL parameters,
+   later via window.setzeTheme). The phone's back gesture goes back one
+   level via window.appBack; at the beginning of the stack the
+   portfolio app closes the area.
+   Forward, the new level slides from the right over the previous one.
+   Swiping from left to right goes back one level: the page follows the
+   finger to the right, the previous one lies below it and comes along
+   slightly offset from the left. On the start page a swipe down closes
+   the area; the portfolio app handles that, for which the page reports
+   its state via Tryfolio.zustand().
    ============================================================ */
 (function () {
   'use strict';
@@ -21,7 +21,7 @@
   var stapel = [];               // [{ansicht, par, scroll, knoten}]
   var buehne;
 
-  /* ---------- Parameter der Depot-App ---------- */
+  /* ---------- Parameters of the portfolio app ---------- */
   function parameter() {
     var p = {};
     String(location.search || '').replace(/^\?/, '').split('&').forEach(function (t) {
@@ -32,23 +32,23 @@
     return p;
   }
   var par0 = parameter();
-  // Unter Windows und Linux oeffnet die Depot-App den Bereich im Browser (umgebung=browser)
+  // On Windows and Linux the portfolio app opens the area in the browser (umgebung=browser)
   var imBrowser = par0.umgebung === 'browser';
   App.lang = K.lang;
 
-  // Erscheinungsbild der Depot-App: hell, sepia oder (sonst) dunkel
+  // Appearance of the portfolio app: light, sepia or (otherwise) dark
   function themaName(t) { return t === 'hell' ? 'hell' : t === 'sepia' ? 'sepia' : 'dunkel'; }
 
   window.setzeTheme = function (t) {
     fertigSofort();
     document.documentElement.setAttribute('data-theme', themaName(t));
     if (window.Viz) Viz.farbenNeu();
-    // Zwischengespeicherte tiefere Ebenen tragen noch die alten Farben: beim Zurueckgehen neu bauen
+    // Cached deeper levels still carry the old colours: rebuild when going back
     stapel.forEach(function (s) { delete s.knoten; });
     if (buehne) zeichnen(true);
   };
 
-  /* ---------- Zustand fuer die Depot-App ---------- */
+  /* ---------- State for the portfolio app ---------- */
   var gemeldet = '';
   function melden() {
     var tiefe = stapel.length, oben = (window.scrollY || 0) <= 0, blatt = !!K.blattOffen;
@@ -69,7 +69,7 @@
     fertigSofort();
     if (K.blattOffen) K.blattZu();
     var alt = buehne.firstChild;
-    // Sind Animationen ausgeschaltet, bleibt die angetippte Zeile einen Augenblick hell stehen
+    // If animations are switched off, the tapped row stays light for a moment
     if (bewegungAus() && alt && alt.querySelector && alt.querySelector('.gedrueckt')) {
       wartet = setTimeout(function () { wartet = null; wechseln(ansicht, par, ersetzen, false); }, 120);
       return;
@@ -85,21 +85,21 @@
     stapel.push({ ansicht: ansicht, par: par });
     if (imBrowser && !ersetzen) { try { history.pushState({ tiefe: stapel.length }, ''); } catch (e) {} }
     if (!altKnoten || !gleitend) { zeichnen(); return; }
-    // Die bisherige Ebene bleibt als Unterlage stehen (mit der angetippten Zeile), die neue gleitet
-    // von rechts darueber
+    // The previous level stays as the underlay (with the tapped row), the new one slides
+    // over it from the right
     unterlage = unterlageMit(altKnoten, altScroll);
     zeichnen();
     gleiten(window.innerWidth, 0, unterlageWeg);
   }
 
   /**
-   * Weiter zur naechsten Lektion: eine neue Ebene, Zurueck fuehrt in die Lektion davor, auch ueber die Themengrenze.
+   * On to the next lesson: a new level, back leads to the lesson before, also across the topic boundary.
    */
   App.weiter = function (id) {
     App.gehe('lektion', { id: id });
   };
 
-  /** true, wenn etwas geschlossen oder eine Ebene zurueckgegangen wurde. Die Seite gleitet nach rechts hinaus. */
+  /** true if something was closed or one level was gone back. The page slides out to the right. */
   App.zurueck = function () {
     if (K.blattOffen) { K.blattZu(); melden(); return true; }
     if (wartet) { clearTimeout(wartet); wartet = null; return true; }  // der angetippte Wechsel faellt aus
@@ -113,7 +113,7 @@
   };
   window.appBack = App.zurueck;
 
-  /* ---------- Im Browser: Zurueck des Browsers (auch die Maustaste) und Escape gehen eine Ebene zurueck ---------- */
+  /* ---------- In the browser: the browser's back (also the mouse button) and Escape go back one level ---------- */
   if (imBrowser) {
     window.addEventListener('popstate', function () { App.zurueck(); });
     document.addEventListener('keydown', function (ev) {
@@ -124,7 +124,7 @@
   App.neuZeichnen = function () { zeichnen(true); };
   App.scrollHoch = function () { window.scrollTo(0, 0); };
 
-  /** Baut die Ansicht eines Stapeleintrags (ohne sie einzuhaengen). */
+  /** Builds the view of a stack entry (without attaching it). */
   function bauen(s) {
     var fn = Ansichten[s.ansicht];
     try {
@@ -139,10 +139,10 @@
     var s = stapel[stapel.length - 1];
     if (!s) { stapel = [{ ansicht: 'start', par: {} }]; s = stapel[0]; }
     var y = window.scrollY;
-    // Die Ansichten tieferer Ebenen bleiben erhalten (Eingaben, aufgeklappte Kaesten, Scrollstand)
+    // The views of deeper levels are preserved (inputs, expanded boxes, scroll position)
     var alt = buehne.firstChild;
     if (alt) buehne.removeChild(alt);
-    // Euro, ausser ein Rechner folgt der Anzeigewaehrung (setzt Ansicht werkzeug beim Aufbau selbst)
+    // Euros, unless a calculator follows the display currency (the werkzeug view sets this itself when building)
     var werk = s.ansicht === 'werkzeug' && window.Werkzeuge && Werkzeuge.liste[s.par && s.par.id];
     K.wzSetzen(!!werk && Werkzeuge.folgtAnzeigewaehrung(werk));
     if (behalteScroll || !s.knoten) s.knoten = bauen(s);
@@ -153,7 +153,7 @@
     melden();
   }
 
-  /* ---------- Hilfen fuer Ansichten ---------- */
+  /* ---------- Helpers for views ---------- */
   App.modul = function (id) {
     return (window.KURS && KURS.module || []).filter(function (m) { return m.id === id; })[0];
   };
@@ -173,7 +173,7 @@
     return null;
   };
 
-  /** Glossareintrag zu einem Verweis: genau, als Teilwort, dann ueber Wortstaemme (gebeugte Formen). */
+  /** Glossary entry for a reference: exact, as part of a word, then via word stems (inflected forms). */
   App.begriffFinden = function (begriff) {
     var such = String(begriff).toLowerCase().trim();
     var gl = window.GLOSSAR || [];
@@ -185,13 +185,13 @@
     }
     function stamm(s) { return staemme(s)[0] || ''; }
     var g = gl.filter(function (x) { return x.begriff.toLowerCase() === such; })[0];
-    // Andere gaengige Schreibweisen und Kurzformen eines Eintrags (Feld alias)
+    // Other common spellings and short forms of an entry (field alias)
     if (!g) g = gl.filter(function (x) { return (x.alias || []).some(function (a) { return String(a).toLowerCase() === such; }); })[0];
     if (!g) g = gl.filter(function (x) {
       var b = x.begriff.toLowerCase();
       return b.indexOf(such) >= 0 || such.indexOf(b) >= 0;
     })[0];
-    // Gebeugte Formen („narrativen Fehlschluss“): alle Wortstaemme muessen passen
+    // Inflected forms („narrativen Fehlschluss“, narrative fallacy): all word stems must match
     if (!g) {
       var alle = staemme(such).join(' ');
       if (alle.length >= 5) g = gl.filter(function (x) { return staemme(x.begriff).join(' ') === alle; })[0];
@@ -212,7 +212,7 @@
     if (g.land === 'de' && K.fremdeRegion()) b.appendChild(el('span', { class: 'marke', style: 'margin:0 0 8px;display:inline-block', text: K.t('Deutschland') }));
     else if (g.land === 'us') b.appendChild(el('span', { class: 'marke', style: 'margin:0 0 8px;display:inline-block', text: K.t('USA') }));
     b.appendChild(el('div', { class: 'inhalt', style: 'font-size:16px', html: Mark.block(g.text) }));
-    // Siehe auch: jeder Begriff mit eigenem Eintrag ist antippbar und öffnet ihn in diesem Fenster
+    // See also: every term with its own entry is tappable and opens it in this window
     if (g.siehe) {
       var sa = el('div', { class: 'siehe-auch' });
       sa.appendChild(el('span', { class: 'still', text: K.t('Siehe auch: ').trim() }));
@@ -225,14 +225,14 @@
       });
       b.appendChild(sa);
     }
-    // Weitere Lektionen, in denen der Begriff vorkommt (ohne die gerade offene): die Erklärung dort im Zusammenhang
+    // Further lessons in which the term occurs (without the one currently open): the explanation there in context
     var gesucht = g.begriff.toLowerCase();
     var gi = gl0.indexOf(g);
     var offen = stapel.length ? stapel[stapel.length - 1] : null;
     var offeneId = offen && offen.ansicht === 'lektion' && offen.par ? offen.par.id : '';
     var weitere = (window.SUCHINDEX || []).map(function (x) {
       var n = ((x.w || '').toLowerCase().split(gesucht).length - 1) + (x.t.toLowerCase().indexOf(gesucht) >= 0 ? 3 : 0);
-      // Feld g: Glossarbegriffe, die irgendwo im vollen Lektionstext vorkommen
+      // Field g: glossary terms that occur anywhere in the full lesson text
       if (gi >= 0 && x.g && x.g.indexOf(gi) >= 0) n += 1;
       return { x: x, n: n };
     }).filter(function (r) { return r.n > 0 && r.x.id !== offeneId; }).sort(function (a, c) { return c.n - a.n; }).slice(0, 4);
@@ -253,22 +253,22 @@
     melden();
   };
 
-  /* ---------- Wischen von links nach rechts: eine Ebene zurueck ---------- */
+  /* ---------- Swiping from left to right: back one level ---------- */
   var wisch = null;          // laufende Geste
   var unterlage = null;      // die vorherige Ebene, unter der aktuellen
   var auslauf = null;        // laufende Animation nach dem Loslassen
   var VERSATZ = 0.3;         // wie weit die vorherige Ebene links versetzt beginnt (Anteil der Breite)
 
-  /** Elemente, die waagerechte Bewegungen selbst brauchen: Diagramme (Werte ablesen), Regler, breite Tabellen. */
+  /** Elements that need horizontal movements themselves: charts (reading values), sliders, wide tables. */
   function eigeneWaagerechte(ziel) {
     if (!ziel || !ziel.closest) return false;
-    // Nur was waagerecht selbst etwas tut: Diagramme mit Werteanzeige beim Ziehen, Regler, breite Tabellen
+    // Only what does something horizontally itself: charts with value display while dragging, sliders, wide tables
     if (ziel.closest('svg.zieht, input[type="range"]')) return true;
     var t = ziel.closest('.tab-huelle');
     return !!(t && t.scrollWidth > t.clientWidth + 2 && !t.classList.contains('stapel'));
   }
 
-  /** Legt [knoten] (eine Ebene, gescrollt um [scroll]) als feste Unterlage unter die Buehne. */
+  /** Places [knoten] (a level, scrolled by [scroll]) as a fixed underlay below the stage. */
   function unterlageMit(knoten, scroll) {
     var u = el('div', { class: 'unterlage' });
     var innen = el('div', { class: 'unterlage-buehne' });
@@ -277,12 +277,12 @@
     u.appendChild(innen);
     u.appendChild(el('div', { class: 'unterlage-schatten' }));
     document.body.appendChild(u);
-    // Die aktuelle Ebene liegt jetzt ueber der Unterlage und wirft einen Schatten auf sie
+    // The current level now lies above the underlay and casts a shadow on it
     document.body.classList.add('wischt');
     return u;
   }
 
-  /** Die vorherige Ebene als Unterlage, fuer den Weg zurueck. */
+  /** The previous level as an underlay, for the way back. */
   function unterlageAufbauen() {
     var vorher = stapel[stapel.length - 2];
     if (!vorher) return null;
@@ -295,13 +295,13 @@
     if (unterlage && unterlage.parentNode) unterlage.parentNode.removeChild(unterlage);
     unterlage = null;
     document.body.classList.remove('wischt');
-    // Auf der verlassenen Ebene bleibt keine Hervorhebung haengen
+    // No highlight stays stuck on the level being left
     var alt = stapel[stapel.length - 2];
     if (alt && alt.knoten) [].forEach.call(alt.knoten.querySelectorAll('.gedrueckt'), function (x) { x.classList.remove('gedrueckt'); });
     melden();
   }
 
-  /** Ende des Wegs zurueck: Die vorherige Ebene wandert aus der Unterlage zurueck auf die Buehne. */
+  /** End of the way back: the previous level moves from the underlay back onto the stage. */
   function zurueckAbschliessen() {
     buehne.style.transform = '';
     var vorher = stapel[stapel.length - 2];
@@ -318,7 +318,7 @@
     melden();
   }
 
-  /* ---------- Uebergaenge ohne Finger (Antippen, Zurueck-Taste) ---------- */
+  /* ---------- Transitions without a finger (tap, back button) ---------- */
   var DAUER = 320;                          // ms, wie die Blaetter der Depot-App
   var KURVE = 'cubic-bezier(.2,0,0,1)';     // schnell los, sanft zur Ruhe
   var uebergang = null;                     // laufender Uebergang: { ende }
@@ -327,7 +327,7 @@
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
-  /** Die Buehne gleitet von [von] nach [nach] (0 = an ihrem Platz, Breite = ganz rechts), dann [fertig]. */
+  /** The stage slides from [von] to [nach] (0 = in its place, width = all the way right), then [fertig]. */
   function gleiten(von, nach, fertig) {
     versetzen(von);
     void buehne.offsetWidth;                // Ausgangslage festschreiben, sonst gibt es keinen Uebergang
@@ -350,10 +350,10 @@
     uebergang = { ende: ende };
   }
 
-  /** Einen laufenden Uebergang sofort an sein Ziel bringen (neue Navigation, Themawechsel). */
+  /** Bring a running transition to its target immediately (new navigation, theme change). */
   function fertigSofort() { if (uebergang) uebergang.ende(); }
 
-  /** Aktuelle Ebene um dx nach rechts; die Unterlage kommt anteilig von links nach und wird heller. */
+  /** Current level by dx to the right; the underlay follows proportionally from the left and gets lighter. */
   function versetzen(dx) {
     var w = window.innerWidth;
     buehne.style.transform = dx > 0 ? 'translate3d(' + dx + 'px,0,0)' : '';
@@ -365,8 +365,8 @@
   }
 
   /**
-   * Weicher Auslauf nach dem Loslassen: beginnt mit der Fingergeschwindigkeit v0 (px/ms) und bremst
-   * ohne Nachschwingen ab (kritisch gedaempfte Feder), bis die Seite am Ziel steht.
+   * Soft run-out after release: starts with the finger velocity v0 (px/ms) and decelerates
+   * without overshoot (critically damped spring) until the page is at its target.
    */
   function auslaufen(von, nach, v0, fertig) {
     var w = window.innerWidth, om = 20;          // Eigenkreisfrequenz in 1/s
@@ -410,7 +410,7 @@
       var dx = p.clientX - wisch.x0, dy = p.clientY - wisch.y0;
       if (wisch.art === 'offen') {
         if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) { wisch = null; return; }
-        // Von rechts nach links tut nichts
+        // From right to left does nothing
         if (dx < -8) { wisch = null; return; }
         if (dx > 8 && dx > Math.abs(dy) * 1.2) {
           if (!ev.cancelable) { wisch = null; return; }
@@ -424,7 +424,7 @@
       ev.preventDefault();
       var jetzt = performance.now();
       if (jetzt > wisch.tl) {
-        // geglaettete Geschwindigkeit in px/ms
+        // smoothed velocity in px/ms
         var v = (p.clientX - wisch.xl) / (jetzt - wisch.tl);
         wisch.vx = wisch.vx * 0.4 + v * 0.6;
         wisch.tl = jetzt; wisch.xl = p.clientX;
@@ -436,7 +436,7 @@
     function loslassen() {
       if (!wisch || wisch.art !== 'zurueck') { wisch = null; return; }
       var w = window.innerWidth;
-      // Liegt die letzte Bewegung lange zurueck, zaehlt die Geschwindigkeit nicht mehr
+      // If the last movement was long ago, the velocity no longer counts
       var v = performance.now() - wisch.tl > 80 ? 0 : wisch.vx;
       var zurueck = wisch.dx > w * 0.25 || (v > 0.35 && wisch.dx > 24);
       wisch0 = wisch.dx;
@@ -449,15 +449,15 @@
     }, { passive: true });
   }
 
-  /* ---------- Rueckmeldung beim Antippen ---------- */
-  // Antippbares hellt sich auf, wie in der Depot-App: nach kurzem Halten sofort, bei schnellem Tippen
-  // fuer einen Augenblick nach dem Loslassen. Scrollen oder Wischen nimmt die Hervorhebung zurueck.
+  /* ---------- Feedback on tap ---------- */
+  // Tappable things light up, as in the portfolio app: immediately after a short hold, on a quick tap
+  // for a moment after release. Scrolling or swiping takes the highlight back.
   var TIPPBAR = 'button, a, summary, [role="button"], .zeile, .treffer, .karte.klick, .marke.klick';
   function tippAn() {
     var ziel = null, an = false, x0 = 0, y0 = 0, seit = 0, verzug = null;
     function zeigen() { if (ziel) { ziel.classList.add('gedrueckt'); an = true; seit = performance.now(); } }
-    // Liegt die Zeile nach dem Antippen auf der Unterlage (die neue Ebene gleitet gerade darueber),
-    // bleibt sie hervorgehoben, bis der Uebergang fertig ist (unterlageWeg nimmt es dann zurueck)
+    // If after the tap the row lies on the underlay (the new level is just sliding over it),
+    // it stays highlighted until the transition is finished (unterlageWeg then takes it back)
     function aus(z, nach) { setTimeout(function () { if (z.closest && z.closest('.unterlage')) return; z.classList.remove('gedrueckt'); }, nach); }
     document.addEventListener('touchstart', function (ev) {
       clearTimeout(verzug);
@@ -494,7 +494,7 @@
     }, { passive: true });
   }
 
-  /* ---------- Blatt nach unten wegwischen ---------- */
+  /* ---------- Swipe the sheet away downward ---------- */
   function blattWischAn() {
     var b = document.getElementById('blatt'), inhalt = document.getElementById('blattInhalt');
     var g = null;
@@ -555,7 +555,7 @@
     document.body.addEventListener('click', function (ev) {
       var a = ev.target.closest && ev.target.closest('a.gl');
       if (a) { ev.preventDefault(); App.begriffZeigen(a.getAttribute('data-begriff')); }
-      // Quellenlinks: App bzw. Fenster zeigt die Quelle, sonst bleibt es ein normaler Link
+      // Source links: app or window shows the source, otherwise it stays a normal link
       var q = ev.target.closest && ev.target.closest('a.quelle');
       if (q && K.quelleOeffnen(q.getAttribute('href'), q.getAttribute('data-titel') || '')) ev.preventDefault();
     });
@@ -572,9 +572,9 @@
       daten('merksaetze.json', 'MERKSAETZE'),
       daten('fehler.json', 'FEHLER'),
       daten('suchindex.json', 'SUCHINDEX'),
-      // Steuerwerte je Jahr aus der App (Rechner zeichnen erst danach, damit Tarif, Pauschbetrag und Basiszins stimmen)
+      // Tax values per year from the app (calculators only render afterwards, so that tariff, allowance and base interest rate are correct)
       R.laden(),
-      // Angepasste Lektionen je Region (fuer beide Sprachen eine Datei)
+      // Adapted lessons per region (one file for both languages)
       K.region ? K.hole('data/regional.json').then(function (d) { if (d) window.REGIONAL = d; return d; }) : Promise.resolve(null)
     ];
 

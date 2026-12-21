@@ -35,8 +35,8 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /*
- * Ersatz fuer GZIPInputStream und GZIPOutputStream ueber die zlib des Systems (Fensterbits 31 = gzip-Rahmen).
- * Beide arbeiten auf dem ganzen Inhalt im Speicher; der Code der App packt damit nur kleine Zwischenspeicher.
+ * Substitute for GZIPInputStream and GZIPOutputStream via the system's zlib (window bits 31 = gzip framing).
+ * Both work on the whole content in memory; the app's code only packs small caches with them.
  */
 
 open class GZIPOutputStream(private val ziel: OutputStream, size: Int = 512, syncFlush: Boolean = false) : OutputStream() {

@@ -4,15 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dauerregel: Karten und Blaetter reichen immer bis an den unteren Bildschirmrand, auch hinter die Gesten- oder
-// Navigationsleiste, ohne Streifen. Den Abstand zur Leiste haelt der Inhalt selbst (Innenabstand am Ende des Rollbereichs),
-// nie ein Rand um den Rollbereich, in dem die letzte Zeile abgeschnitten wird.
-// Umsetzung: ui/BlattRahmen.kt (ModalBottomSheet, BlattInhaltRahmen) und ui/BlattScroll.kt (verticalScroll, LazyColumn).
-// Jede Datei der Oberflaeche ruft diese Funktionen und fuehrt die Einfuhr der Compose-Fassungen nicht (ausser mit festem Fuss).
+// Standing rule: cards and sheets always reach to the bottom edge of the screen, also behind the gesture or
+// navigation bar, without a strip. The content itself keeps the distance to the bar (padding at the end of the scroll area),
+// never a margin around the scroll area in which the last line is cut off.
+// Implementation: ui/BlattRahmen.kt (ModalBottomSheet, BlattInhaltRahmen) and ui/BlattScroll.kt (verticalScroll, LazyColumn).
+// Every UI file calls these functions and does not carry the import of the Compose versions (except with a fixed footer).
 class DauerregelnBlattTest {
 
-    // Blatt mit festem Fuss unter dem Rollbereich: Rollbereich und Fuss stehen im Rand der Navigationsleiste, der Rollbereich
-    // nutzt die Compose-Fassung unter anderem Namen
+    // Sheet with a fixed footer below the scroll area: scroll area and footer are inside the navigation bar margin, the scroll area
+    // uses the Compose version under a different name
     private val festerFuss = setOf("ui/TradeSheet.kt", "ui/EigenesProduktBlatt.kt")
 
     private val einfuhr = Regex("""(?m)^import\s+androidx\.compose\.foundation\.(verticalScroll|lazy\.LazyColumn)\s*$""")
@@ -24,7 +24,7 @@ class DauerregelnBlattTest {
     @Test
     fun blattDateienRollenUeberBlattScroll() {
         DauerregelnHilfe.pruefeAnzahl("Blattdateien", blattDateien().size, 40)
-        // Alle Dateien der Oberflaeche: Auch ein Rollbereich, der in einer Hilfsdatei steht, kann in einem Blatt liegen
+        // All UI files: a scroll area located in a helper file can also lie in a sheet
         val funde = DauerregelnHilfe.uiDateien().filter { it !in festerFuss && it != "ui/BlattScroll.kt" }.flatMap { d ->
             val q = DauerregelnHilfe.quelle(d)
             einfuhr.findAll(q.inhalt).map { d to q.lex.zeilenNr[it.range.first] }.toList()
@@ -58,7 +58,7 @@ class DauerregelnBlattTest {
         val rumpf = q.substring(start, ende)
         assertTrue("Rollende Blaetter: unten nur die Tastatur", rumpf.contains("WindowInsets.ime.only(WindowInsetsSides.Bottom)"))
         assertTrue("Rollende Blaetter: Navigationsleiste nicht als Rand", !rumpf.contains("navigationBars") && !rumpf.contains("safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)"))
-        // Das Blatt bleibt ueber die gemeinsame Huelle: Material wird nur dort gerufen
+        // The sheet stays behind the common wrapper: Material is only called there
         assertEquals(1, Regex("""androidx\.compose\.material3\.ModalBottomSheet\(""").findAll(q).count())
     }
 

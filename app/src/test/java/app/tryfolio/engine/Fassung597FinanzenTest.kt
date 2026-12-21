@@ -8,14 +8,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kompakte Dividende unter Finanzen (5.97)
+// Compact dividend under finance (5.97)
 class Fassung597FinanzenTest {
 
     private val zone = ZoneOffset.UTC
-    // Feste Zeit: 2026-11-04 12:00 UTC
+    // Fixed time: 2026-11-04 12:00 UTC
     private val now = LocalDate.of(2026, 11, 4).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
 
-    // Zahlung mit Ex-Tag am gegebenen Tag, 00:00 UTC
+    // Payment with ex-date on the given day, 00:00 UTC
     private fun ex(tag: LocalDate, betrag: Double = 1.0) =
         MarketApi.DividendEvent(tag.atStartOfDay(zone).toInstant().toEpochMilli(), betrag)
 

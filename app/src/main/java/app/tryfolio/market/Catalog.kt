@@ -7,9 +7,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Katalog fuer die Entdecken-Seiten der Suche: Aktien grosser Indizes, ETFs, Basiswerte fuer Derivate und Boersengaenge.
-// Liegt als assets/katalog.json bei, Stand im Feld Data.stand. Kurse kommen live von Yahoo.
-// Beim Laden werden die Werte bei Symbols angemeldet, damit Suche, Namen und Gattung stimmen.
+// Catalog for the discover pages of the search: stocks of large indices, ETFs, underlyings for derivatives and IPOs.
+// Ships as assets/katalog.json, date in the field Data.stand. Prices come live from Yahoo.
+// On loading, the securities are registered with Symbols, so that search, names and category are right.
 object Catalog {
 
     @Serializable
@@ -35,7 +35,7 @@ object Catalog {
         val d: String = "",
     )
 
-    // Basiswert fuer Derivate, der keine Aktie ist.
+    // Underlying for derivatives that is not a stock.
     @Serializable
     data class Underlying(
         val s: String,
@@ -92,11 +92,11 @@ object Catalog {
 
     @Volatile private var data: Data? = null
 
-    // Beim ersten Aufruf geladen, danach im Speicher gehalten.
+    // Loaded on first call, then kept in memory.
     fun get(): Data = data ?: synchronized(this) {
         data ?: runCatching {
             json.decodeFromString<Data>(Daten.text("katalog.json")).let { d ->
-                // Bevorstehende Boersengaenge fallen nach dem Alter des Katalogs weg (Alter.IPO_BEVORSTEHEND)
+                // Upcoming IPOs are dropped according to the age of the catalog (Alter.IPO_BEVORSTEHEND)
                 val stand = d.ipos.stand.ifEmpty { d.stand }
                 if (app.tryfolio.engine.Alter.ausgeblendet(stand, app.tryfolio.engine.Alter.IPO_BEVORSTEHEND, app.tryfolio.engine.Uhr.jetzt())) d.copy(ipos = d.ipos.copy(bevorstehend = emptyList())) else d
             }
@@ -106,7 +106,7 @@ object Catalog {
         }
     }
 
-    // Fuer Tests.
+    // For tests.
     internal fun set(d: Data) {
         data = d
         register(d)
@@ -114,7 +114,7 @@ object Catalog {
 
     fun loaded(): Data? = data
 
-    // Sitzland einer Aktie laut Katalog (leer, wenn der Katalog sie nicht fuehrt oder kein Land nennt)
+    // Country of domicile of a stock according to the catalog (empty if the catalog does not carry it or names no country)
     @Volatile private var landIndex: Pair<Data, Map<String, String>>? = null
 
     fun landVon(symbol: String): String {
@@ -127,14 +127,14 @@ object Catalog {
         val list = ArrayList<Instrument>(d.aktien.size + d.etfs.size + d.basiswerte.size)
         d.aktien.forEach { list += Instrument(it.s, it.n, AssetType.STOCK, currencyOf(it.w), app.tryfolio.engine.IsinKatalog.fuer(it.s)) }
         d.etfs.forEach { list += Instrument(it.s, it.n, AssetType.ETF, "EUR", it.isin) }
-        // Weitere Indizes, Rohstoffe und Waehrungspaare der Suche; der Katalog hat Vorrang
+        // Further indices, commodities and currency pairs of the search; the catalog takes precedence
         val sg = app.tryfolio.engine.Suchgruppen
         sg.INDIZES.forEach { list += Instrument(it.symbol, it.de, AssetType.INDEX, it.waehrung) }
         sg.ROHSTOFFE.forEach { list += Instrument(it.symbol, it.de, AssetType.COMMODITY, it.waehrung) }
         sg.WAEHRUNGEN.forEach { list += Instrument(it.symbol, it.de, AssetType.CURRENCY, it.waehrung) }
         d.basiswerte.forEach { u -> list += Instrument(u.s, u.nameDe, typeOf(u.k), currencyOf(u.w)) }
         d.ipos.abgeschlossen.forEach { list += Instrument(it.s, it.name, AssetType.STOCK, currencyOf(it.waehrung), app.tryfolio.engine.IsinKatalog.fuer(it.s)) }
-        // Englische Namen: Katalog-Basiswerte vor den Suchgruppen (wie bei den deutschen Namen hat der Katalog Vorrang)
+        // English names: catalog underlyings before the search groups (as with the German names, the catalog takes precedence)
         val englisch = HashMap<String, String>()
         (sg.INDIZES + sg.ROHSTOFFE + sg.WAEHRUNGEN).forEach { englisch[it.symbol] = it.en }
         d.basiswerte.forEach { englisch[it.s] = it.nameEn }
@@ -155,7 +155,7 @@ object Catalog {
         else -> AssetType.STOCK
     }
 
-    // Schluessel wie in Industry, sonst null.
+    // Key as in Industry, otherwise null.
     fun industryOf(symbol: String): String? {
         val d = data ?: return null
         return d.aktien.firstOrNull { it.s == symbol }?.i ?: d.etfs.firstOrNull { it.s == symbol }?.i
@@ -173,7 +173,7 @@ object Catalog {
         "MSCIEM" to "MSCI Emerging Markets", "MSCIEUROPE" to "MSCI Europe",
     )
 
-    // Fuer das Flaggenzeichen im Filter, leer steht fuer Welt.
+    // For the flag symbol in the filter, empty stands for world.
     fun indexCountry(code: String): String = when (code) {
         "SP500", "NDX", "DJIA", "RUSSELL2000" -> "US"
         "DAX", "MDAX", "SDAX", "TECDAX" -> "DE"
@@ -184,7 +184,7 @@ object Catalog {
     }
 }
 
-// Branchen als feste Schluessel, die Texte stehen in der Sprachschicht.
+// Sectors as fixed keys, the texts are in the language layer.
 object Industry {
     val STOCK_KEYS = listOf(
         "ALKOHOL_TABAK", "BANKEN", "BAU", "BERGBAU", "HOLDINGS", "BIOTECH", "CHEMIE", "COMPUTER", "DIENSTLEISTUNGEN",

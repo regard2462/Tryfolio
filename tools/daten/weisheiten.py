@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Python-Fassung der Rechnung in engine/Weisheiten.kt (Boersenweisheiten), gleiche Definitionen, gleiches Dateiformat.
-Aufruf: python weisheiten.py <Datenordner> <Ziel weisheiten.json>
-Der Ordner enthaelt y_gspc, y_vix, y_irx, y_tnx, y_w5000, shiller_*, bea_bip (tools/warnrueckblick/holen.py) und ff_smb, ff_hml,
-ff_mom, cpi (tools/daten/weisheiten_holen.py); fehlende Reihen lassen die Karten weg, die sie brauchen.
-Die Datei im Bundle soll mit gradlew :desktop:weisheiten (WeisheitenBauen.kt) entstehen; dieses Skript ist der Ersatz, wenn
-Gradle nicht laeuft, und dient dem Gegencheck der Zahlen."""
+"""Python version of the computation in engine/Weisheiten.kt (stock market sayings), same definitions, same file format.
+Invocation: python weisheiten.py <Datenordner> <target weisheiten.json>
+The folder contains y_gspc, y_vix, y_irx, y_tnx, y_w5000, shiller_*, bea_bip (tools/warnrueckblick/holen.py) and ff_smb, ff_hml,
+ff_mom, cpi (tools/daten/weisheiten_holen.py); missing series leave out the cards that need them.
+The file in the bundle should be created with gradlew :desktop:weisheiten (WeisheitenBauen.kt); this script is the substitute when
+Gradle does not run, and serves as a cross-check of the numbers."""
 import bisect
 import datetime as dt
 import json
@@ -458,7 +458,7 @@ def sellmay(enden, r):
     for m, start in enden:
         if m % 12 != 9:
             continue
-        # Ende Oktober, Ende April danach (6 Monate spaeter) und Ende Oktober des Folgejahres
+        # End of October, end of April after it (6 months later) and end of October of the following year
         april, ende = kurs.get(m + 6), kurs.get(m + 12)
         if april is None or ende is None or start <= 0 or april <= 0:
             continue
@@ -480,7 +480,7 @@ def sellmay(enden, r):
     return karte("SELLMAY", u, "RENDITE", [wm, sm, vorn, len(jahre), regel, halten], "s1,s1,n0,n0,s1,s1", [("b0", wm), ("b1", sm)], von=jahre[0][0], bis=jahre[-1][0] + 1)
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Erweiterung 0.81: weitere Weisheiten, Faustregeln und Reihen neben dem S&P 500 (VIX, Zinsen, Shiller, Fama/French ...)
+# Extension 0.81: further sayings, rules of thumb and series besides the S&P 500 (VIX, interest rates, Shiller, Fama/French ...)
 
 def monat_von(t):
     d = datum(t)
@@ -494,7 +494,7 @@ def median(x):
 
 
 def t_zwei_u(a, b, k):
-    """t-Wert zweier Mittelwerte aus Zeitraeumen, die sich um das k-fache ueberlappen (wirksame Zahl: n / k)."""
+    """t value of two means from periods that overlap k-fold (effective number: n / k)."""
     return t_zwei(a, b) / math.sqrt(k)
 
 
@@ -509,12 +509,12 @@ def offen(id):
     return karte(id, "OFFEN", "KEINE", [], "")
 
 
-# Rezessionen der USA nach dem NBER (Business Cycle Dating Committee): Monat des Hochs und des Tiefs
+# US recessions according to the NBER (Business Cycle Dating Committee): month of the peak and of the trough
 NBER = [(1929, 8, 1933, 3), (1937, 5, 1938, 6), (1945, 2, 1945, 10), (1948, 11, 1949, 10), (1953, 7, 1954, 5), (1957, 8, 1958, 4),
         (1960, 4, 1961, 2), (1969, 12, 1970, 11), (1973, 11, 1975, 3), (1980, 1, 1980, 7), (1981, 7, 1982, 11), (1990, 7, 1991, 3),
         (2001, 3, 2001, 11), (2007, 12, 2009, 6), (2020, 2, 2020, 4)]
 
-# Sieger der Super Bowls I bis LIX (Jahr des Spiels, 1: NFC oder Klub der NFL vor der Fusion 1970, 0: AFC oder AFL)
+# Winners of Super Bowls I to LIX (year of the game, 1: NFC or club of the NFL before the 1970 merger, 0: AFC or AFL)
 SUPERBOWL = [(1967, 1), (1968, 1), (1969, 0), (1970, 0), (1971, 1), (1972, 1), (1973, 0), (1974, 0), (1975, 1), (1976, 1), (1977, 0),
              (1978, 1), (1979, 1), (1980, 1), (1981, 0), (1982, 1), (1983, 1), (1984, 0), (1985, 1), (1986, 1), (1987, 1), (1988, 1),
              (1989, 1), (1990, 1), (1991, 1), (1992, 1), (1993, 1), (1994, 1), (1995, 1), (1996, 1), (1997, 1), (1998, 0), (1999, 0),
@@ -524,7 +524,7 @@ SUPERBOWL = [(1967, 1), (1968, 1), (1969, 0), (1970, 0), (1971, 1), (1972, 1), (
 
 
 def tage_flags(r):
-    """Monat je Tag der Reihe."""
+    """Month per day of the series."""
     return [monat_von(t) for t in r.t]
 
 
@@ -887,7 +887,7 @@ def fed(enden, irx):
 
 
 def gesamt_index(kurs, div):
-    """Monatsreihe des Gesamtertrags nach Shiller: Kurs plus ein Zwoelftel der Jahresdividende, je Monat. Liefert {Monat: Stand}."""
+    """Monthly series of total return according to Shiller: price plus one twelfth of the annual dividend, per month. Returns {month: level}."""
     ms = sorted(kurs)
     aus = {ms[0]: 1.0}
     for a, b in zip(ms, ms[1:]):
@@ -952,7 +952,7 @@ def vixkauf(r, vix, alle12):
 
 
 def faktor_karte(id, reihe):
-    """Fama/French: Monatswerte in Prozent. Prämie pro Jahr (Monatsmittel mal zwoelf) gesamt, bis 1999 und seit 2000."""
+    """Fama/French: monthly values in percent. Premium per year (monthly average times twelve) overall, up to 1999 and since 2000."""
     tage, werte = reihe
     ms = [monat_von(t) for t in tage]
     alle = list(werte)
@@ -1205,7 +1205,7 @@ def main():
     jahre = jahresrenditen(enden)
     alle = alle_zwoelf(r)
     bis = datum(tage[-1]).year
-    # EINBAHN (Kalenderjahre des Index) rechnet die App aus der Kursreihe selbst; die Datei traegt keine Jahresrenditen eines Index
+    # EINBAHN (calendar years of the index) is computed by the app from the price series itself; the file carries no annual returns of an index
     karten = [zeitheilt(enden), zeit(r), dip(r, alle), messer(r), kanonen(r, alle), rekord(r, alle),
               regel_karte("TREND", lauf_trend(r), bis), regel_karte("STOP", lauf_stopp(r), bis), hinher(r), sellmay(enden, r),
               monat_karte("SEPTEMBER", 8, -1, monate), monat_karte("JANUAR", 0, 1, monate), barometer(enden), santa(r), montag(r),

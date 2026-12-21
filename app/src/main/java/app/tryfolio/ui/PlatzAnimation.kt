@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-// Gleitet ein Element von seinem alten Platz in der Spalte an den neuen, statt zu springen (für Zeilen in einer Column, die ihre
-// Reihenfolge ändern; in einer LazyColumn leistet das animateItem). Kurz und dezent.
+// Glides an element from its old place in the column to the new one instead of jumping (for rows in a Column that change
+// their order; in a LazyColumn animateItem does this). Short and subtle.
 fun Modifier.platzAnimation(): Modifier = composed {
     val versatz = remember { Animatable(IntOffset.Zero, IntOffset.VectorConverter) }
     var letzte by remember { mutableStateOf<IntOffset?>(null) }

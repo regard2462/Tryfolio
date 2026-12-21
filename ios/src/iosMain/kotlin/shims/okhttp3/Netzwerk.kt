@@ -46,8 +46,8 @@ import platform.darwin.dispatch_semaphore_wait
 import platform.darwin.dispatch_time
 
 /**
- * Der eigentliche Abruf ueber NSURLSession, synchron fuer Call.execute: Der Thread wartet, bis die Antwort ganz da ist.
- * Ohne Cookie-Speicher und ohne Zwischenspeicher des Systems; Cookies verwaltet der CookieJar der App.
+ * The actual fetch via NSURLSession, synchronous for Call.execute: the thread waits until the response is completely there.
+ * Without the system's cookie storage and cache; the app's CookieJar manages cookies.
  */
 internal object Netzwerk {
     private fun konfiguration(): NSURLSessionConfiguration = NSURLSessionConfiguration.ephemeralSessionConfiguration.apply {
@@ -64,7 +64,7 @@ internal object Netzwerk {
         NSURLSession.sessionWithConfiguration(konfiguration(), delegate = OhneWeiterleitung(), delegateQueue = null)
     }
 
-    // Weiterleitungen nicht folgen: Die Antwort mit 3xx geht an die App wie bei OkHttp mit followRedirects(false)
+    // Do not follow redirects: the 3xx response goes to the app as with OkHttp with followRedirects(false)
     private class OhneWeiterleitung : NSObject(), NSURLSessionTaskDelegateProtocol {
         override fun URLSession(
             session: NSURLSession,
@@ -88,7 +88,7 @@ internal object Netzwerk {
         val anfrage = NSMutableURLRequest.requestWithURL(adresse)
         anfrage.setHTTPMethod(r.method)
         anfrage.setHTTPShouldHandleCookies(false)
-        // NSURLSession kennt nur eine Wartezeit ohne Daten; sie gilt fuer Verbinden und Lesen
+        // NSURLSession only knows one timeout without data; it applies to connecting and reading
         anfrage.setTimeoutInterval(maxOf(verbinden, lesen).let { if (it <= 0) 60.0 else it / 1000.0 })
         for ((k, v) in r.headers) anfrage.addValue(v, forHTTPHeaderField = k)
         r.body?.let { koerper ->
@@ -132,7 +132,7 @@ internal object Netzwerk {
         return Response(r, http.statusCode.toInt(), nachricht, kopf, ResponseBody(inhalt, typ))
     }
 
-    // Kopfzeilen der Antwort. Mehrere Set-Cookie fasst iOS mit Kommas zusammen; NSHTTPCookie trennt sie wieder.
+    // Response headers. iOS joins several Set-Cookie with commas; NSHTTPCookie separates them again.
     private fun kopfzeilen(h: NSHTTPURLResponse): Headers {
         val b = Headers.Builder()
         var kekse = false
@@ -159,7 +159,7 @@ internal object Netzwerk {
     private fun setCookie(c: NSHTTPCookie): String = buildString {
         append(c.name).append('=').append(c.value)
         append("; Path=").append(c.path)
-        // Domain mit fuehrendem Punkt gilt auch fuer Unterdomains; ohne Punkt nur fuer den Host
+        // A domain with a leading dot also applies to subdomains; without a dot only to the host
         if (c.domain.startsWith(".")) append("; Domain=").append(c.domain.removePrefix("."))
         c.expiresDate?.let { d -> append("; Max-Age=").append(((d.timeIntervalSince1970 * 1000.0).toLong() - jetztMs()) / 1000) }
         if (c.isSecure()) append("; Secure")

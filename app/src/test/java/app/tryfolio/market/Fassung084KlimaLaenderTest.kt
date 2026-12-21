@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Reine Offline-Unit-Tests fuer B18 (Klimawandel-Laenderansicht, OFFEN-Fassung mit CCKP + Weltbank CC BY 4.0).
-// Kein Netz im Test: realistische JSON-Fixtures fuer CCKP v1 und Weltbank-Indikatoren v2.
+// Pure offline unit tests for B18 (climate change country view, OFFEN (open) version with CCKP + World Bank CC BY 4.0).
+// No network in the test: realistic JSON fixtures for CCKP v1 and World Bank indicators v2.
 class Fassung084KlimaLaenderTest {
 
     @Test
@@ -145,14 +145,14 @@ class Fassung084KlimaLaenderTest {
         assertEquals(KlimaLaenderApi.ExpositionsStufe.HOCH, expHoch!!.stufe)
         assertTrue(expHoch.punktzahl >= 70.0)
 
-        // Fehlende Faktoren duerfen nie als 0 gezaehlt werden: nur 2 hohe Faktoren -> immer noch hoch
+        // Missing factors must never be counted as 0: only 2 high factors -> still high
         val teilExp = KlimaLaenderApi.berechneExpositionsIndex(hochCckp, null)
         assertNotNull(teilExp)
         assertEquals(2, teilExp!!.genutzteFaktoren)
         assertEquals(KlimaLaenderApi.ExpositionsStufe.HOCH, teilExp.stufe)
         assertNull(teilExp.uebergang)
 
-        // Nur 1 Faktor -> zu wenig fuer einen Index
+        // Only 1 factor -> too few for an index
         val zuWenig = KlimaLaenderApi.berechneExpositionsIndex(
             KlimaLaenderApi.CckpLandStand(
                 iso3 = "DEU",

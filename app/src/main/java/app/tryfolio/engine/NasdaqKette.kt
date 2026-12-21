@@ -8,9 +8,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.roundToLong
 
-// Optionskette der Nasdaq als Ersatz (0.77): ausserhalb der US-Handelszeit fuehrt die erste Quelle offene Kontrakte,
-// Geld und Brief zeitweise mit 0 und damit eine unbrauchbare implizite Volatilitaet. Die Nasdaq nennt dann den Stand
-// des letzten Handelstags. Ein Abruf fuer alle Verfaelle der Kette, die Zeile fuehrt Call und Put eines Basispreises.
+// Nasdaq option chain as a fallback (0.77): outside US trading hours the first source reports open interest,
+// bid and ask at times as 0 and thus an unusable implied volatility. Nasdaq then gives the state
+// of the last trading day. One fetch for all expiries of the chain, the row holds call and put of one strike.
 object NasdaqKette {
 
     class Zeile(val letzter: Double, val geld: Double, val brief: Double, val umsatz: Long, val offen: Long)
@@ -23,7 +23,7 @@ object NasdaqKette {
         "https://api.nasdaq.com/api/quote/$symbol/option-chain?assetclass=${if (etf) "etf" else "stocks"}&limit=4000" +
             "&fromdate=${NasdaqGriechen.tagText(vonS)}&todate=${NasdaqGriechen.tagText(bisS)}&excode=oprac&callput=callput&money=all&type=all"
 
-    // Tage seit 1970 eines Kalendertags, ohne java.time
+    // Days since 1970 of a calendar day, without java.time
     private fun tagNr(jahr: Int, monat: Int, tag: Int): Long {
         val y = (if (monat <= 2) jahr - 1 else jahr).toLong()
         val era = y.floorDiv(400L)
@@ -36,7 +36,7 @@ object NasdaqKette {
     private fun zahl(z: JsonObject, feld: String): Double =
         (z[feld] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.replace(",", "")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: 0.0
 
-    // Null bei unlesbarer Antwort, leer, wenn die Nasdaq den Wert in dieser Anlageklasse nicht fuehrt
+    // Null for an unreadable response, empty if Nasdaq does not list the security in this asset class
     fun lesen(text: String): Map<NasdaqGriechen.Schluessel, Zeile>? {
         val wurzel = runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
         val daten = wurzel["data"] as? JsonObject ?: return emptyMap()
@@ -58,8 +58,8 @@ object NasdaqKette {
         return aus
     }
 
-    // Kette allein aus der Antwort der Nasdaq (wenn die erste Quelle ausfaellt oder abgeschaltet ist): eine Zeile je Kontrakt
-    // mit Angaben, implizite Volatilitaet aus Geld und Brief (0 = unbekannt), hoechstens die ersten verfaelle Verfallstermine ab jetzt.
+    // Chain from the Nasdaq response alone (when the first source fails or is switched off): one row per contract
+    // with data, implied volatility from bid and ask (0 = unknown), at most the first verfaelle expiry dates from now.
     fun alsKontrakte(kurs: Double, nasdaq: Map<NasdaqGriechen.Schluessel, Zeile>, jetztS: Long, verfaelle: Int = Optionsanalyse.UMSATZ_VERFAELLE): List<Kontrakt> {
         val erste = nasdaq.keys.map { it.verfall }.filter { it > jetztS - TAG_S }.distinct().sorted().take(verfaelle).toSet()
         return nasdaq.entries.filter { (k, z) -> k.verfall in erste && (z.letzter > 0 || z.geld > 0 || z.umsatz > 0 || z.offen > 0) }
@@ -70,16 +70,16 @@ object NasdaqKette {
             .sortedWith(compareBy<Kontrakt> { it.verfall }.thenBy { it.strike }.thenBy { !it.call })
     }
 
-    // Braucht die Kette Ersatz? Von den gehandelten Kontrakten hat weniger als ein Drittel offene Kontrakte oder
-    // weniger als ein Drittel Geld und Brief.
+    // Does the chain need a fallback? Of the traded contracts, fewer than one third have open interest or
+    // fewer than one third have bid and ask.
     fun luecke(kontrakte: List<Kontrakt>): Boolean {
         if (Optionsanalyse.ohneOffene(kontrakte)) return true
         val gehandelt = kontrakte.filter { it.umsatz > 0 }
         return gehandelt.isNotEmpty() && gehandelt.count { it.geld > 0 && it.brief > 0 } * 3 < gehandelt.size
     }
 
-    // Fuellt, was der Kette fehlt: offene Kontrakte, Geld und Brief, letzter Kurs, Umsatz. Wo Geld und Brief von der
-    // Nasdaq kommen, rechnet die implizite Volatilitaet aus ihrem Mittelkurs (0 = unbekannt).
+    // Fills in what the chain lacks: open interest, bid and ask, last price, volume. Where bid and ask come from
+    // Nasdaq, implied volatility is computed from their mid price (0 = unknown).
     fun ergaenzen(kurs: Double, kontrakte: List<Kontrakt>, nasdaq: Map<NasdaqGriechen.Schluessel, Zeile>, jetztS: Long): List<Kontrakt> {
         if (nasdaq.isEmpty()) return kontrakte
         return kontrakte.map { k ->
@@ -96,12 +96,12 @@ object NasdaqKette {
         }
     }
 
-    // Implizite Volatilitaet aus dem Mittelkurs nach Black-Scholes (Bisektion zwischen 1 und 500 Prozent); null ohne
-    // Geld und Brief, am Verfallstag oder wenn der Mittelkurs ausserhalb der Spanne liegt (unter dem inneren Wert).
+    // Implied volatility from the mid price per Black-Scholes (bisection between 1 and 500 percent); null without
+    // bid and ask, on the expiry day or if the mid price lies outside the range (below the intrinsic value).
     fun iv(kurs: Double, k: Kontrakt, jetztS: Long): Double? {
         if (!(k.geld > 0 && k.brief > 0) || kurs <= 0 || k.strike <= 0) return null
         val preis = (k.geld + k.brief) / 2
-        // Handelsschluss 16 Uhr New York, rund 21 Uhr UTC
+        // Market close 4 p.m. New York, around 9 p.m. UTC
         val jahre = (k.verfall + 21 * 3_600L - jetztS) / (365.0 * TAG_S)
         if (jahre < 1.0 / 365) return null
         fun wert(vol: Double) = Pricing.blackScholes(kurs, k.strike, jahre, vol, k.call).price

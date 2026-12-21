@@ -60,18 +60,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
-// Farbe der Flaeche, auf der ein Text steht (Karte, Dialog); ungesetzt gilt der Seitenhintergrund.
+// Colour of the surface on which a text stands (card, dialog); unset, the page background applies.
 val LocalFlaeche = staticCompositionLocalOf { Color.Unspecified }
 
 @Composable
 fun flaeche(): Color = LocalFlaeche.current.takeOrElse { MaterialTheme.colorScheme.background }
 
-// Zeigt zugeklappt den ersten Satz bzw. die erste Zeile; die letzte Zeile laeuft in eine Blende mit Pfeil aus (0.68).
-// Ein Tipp klappt auf und wieder zu. Aufgeklappt wird nur wirklich viel Text (0.77): Fliesstext mit hoechstens
-// GANZ_BIS_ZEILEN Zeilen steht sofort ganz da, ohne Blende und ohne Tippflaeche. Listen (nachZeile) stehen ganz da, wenn
-// sie hoechstens eine Zeile mehr brauchen als der sichtbare Anfang (UEBERHANG_MAX).
-// Die Zeilen werden vor dem Zeichnen gemessen, damit nichts von gekuerzt auf ganz springt. Listen (nachZeile) zeigen
-// zugeklappt nur ihre erste Zeile.
+// Collapsed, shows the first sentence or the first line; the last line runs out into a fade with arrow (0.68).
+// A tap expands and collapses again. Only really much text is expandable (0.77): running text with at most
+// GANZ_BIS_ZEILEN lines is shown in full right away, without fade and tap area. Lists (nachZeile) are shown in full if
+// they need at most one line more than the visible beginning (UEBERHANG_MAX).
+// The lines are measured before drawing, so that nothing jumps from shortened to full. Lists (nachZeile) show
+// only their first line when collapsed.
 @Composable
 fun AufklappText(
     text: String,
@@ -91,7 +91,7 @@ private fun AufklappTextGebunden(
     nachZeile: Boolean,
     flaeche: Color,
 ) {
-    // Hinweisblock (erste Zeile, darunter Stichpunkte): zugeklappt nur die erste Zeile, nie der erste Satz mit Stichpunkten
+    // Note block (first line, below it bullet points): collapsed only the first line, never the first sentence with bullet points
     val (kurz, rest) = remember(text, nachZeile) { if (nachZeile || istHinweisblock(text)) ersteZeile(text) else ersterSatz(text) }
     var offen by rememberSaveable(text) { mutableStateOf(false) }
     if (rest.isEmpty()) {
@@ -105,15 +105,15 @@ private fun AufklappTextGebunden(
     val luecke = erklaerLuecke(style)
     val kopf = MaterialTheme.colorScheme.onSurfaceVariant
     val ganz = remember(text, einzug, luecke, kopf) { if (mitPunkten) stichpunkte(text, einzug, luecke, kopf) else AnnotatedString(text) }
-    // Abstaende zwischen Absaetzen zaehlen nicht als Textzeilen
+    // Spacing between paragraphs does not count as text lines
     val luecken = remember(text) { if (mitPunkten) Erklaertext.zaehlen(text).luecken else 0 }
     BoxWithConstraints(modifier) {
         val breite = constraints.maxWidth
         val begrenzt = constraints.hasBoundedWidth
         val anfang = zugeklappt(kurz)
-        // Zeilen des sichtbaren Anfangs und Zeilen, die der ganze Text mehr braucht
+        // Lines of the visible beginning and lines that the whole text needs more
         val mass = remember(text, anfang, breite, begrenzt, style, einzug) {
-            // [Rollen] Zeilenzahlen je Text, Breite und Schrift gemerkt: kommt der Text beim Rollen neu ins Bild, wird er nicht noch einmal umbrochen
+            // [Scrolling] Line counts remembered per text, width and font: when the text comes back into view while scrolling, it is not wrapped again
             val schluessel = MassSchluessel(text, anfang, breite, begrenzt, style, einzug, luecke, dichte)
             val bekannt = synchronized(MASS_SPEICHER) { MASS_SPEICHER[schluessel] }
             if (bekannt != null) bekannt else {
@@ -135,7 +135,7 @@ private fun AufklappTextGebunden(
     }
 }
 
-// [Rollen] Gemessene Zeilenzahlen des AufklappText, damit ein neu entstehender Eintrag nicht noch einmal misst.
+// [Scrolling] Measured line counts of AufklappText, so that a newly created entry does not measure again.
 private data class MassSchluessel(
     val text: String, val anfang: String, val breite: Int, val begrenzt: Boolean, val stil: TextStyle, val einzug: TextUnit, val luecke: TextUnit,
     val dichte: androidx.compose.ui.unit.Density,
@@ -143,14 +143,14 @@ private data class MassSchluessel(
 
 private val MASS_SPEICHER = HashMap<MassSchluessel, Triple<Int, Int, Int>>()
 
-// So viele verborgene Zeilen darf ein Text haben, damit er noch ganz erscheint; ab einer mehr gibt es Blende und Aufklappen.
+// This many hidden lines a text may have and still appear in full; from one more there is a fade and expanding.
 const val UEBERHANG_MAX = 1
 
-// Bis zu so vielen Zeilen steht ein Fliesstext ganz da; erst darueber wird er gekuerzt und aufklappbar (0.77, 0.79: 10).
+// Up to this many lines a running text is shown in full; only above that is it shortened and expandable (0.77, 0.79: 10).
 const val GANZ_BIS_ZEILEN = 10
 
-// Zeigt den ganzen Text, aber nur so viele Zeilen, wie der sichtbare Anfang bei gleicher Breite braucht; die letzte
-// Zeile laeuft in die Blende.
+// Shows the whole text, but only as many lines as the visible beginning needs at the same width; the last
+// line runs into the fade.
 @Composable
 private fun BlendeText(ganz: AnnotatedString, zeilen: Int, style: TextStyle, color: Color, flaeche: Color) {
     val dichte = LocalDensity.current
@@ -169,8 +169,8 @@ private fun BlendeText(ganz: AnnotatedString, zeilen: Int, style: TextStyle, col
     }
 }
 
-// Waagerechter Verlauf in die Flaechenfarbe mit kleinem Pfeil nach unten; grosse Form fuer Beschreibungen, kleine
-// fuer kurze Hinweistexte.
+// Horizontal gradient into the surface colour with a small arrow downwards; large form for descriptions, small
+// for short note texts.
 @Composable
 fun Blende(flaeche: Color, modifier: Modifier = Modifier, klein: Boolean = true, hoehe: Dp = if (klein) 18.dp else 24.dp) {
     Row(
@@ -182,10 +182,10 @@ fun Blende(flaeche: Color, modifier: Modifier = Modifier, klein: Boolean = true,
     }
 }
 
-// Text mit Zeilengrenze: ist er gekuerzt, laeuft die letzte Zeile in die Blende aus (0.68), ohne Auslassungszeichen.
-// Das Verhalten beim Tippen bleibt beim Aufrufer. Mass und Grundlinie sind die des Texts, damit der
-// Aufbau wie bei einem einfachen Text bleibt (Gewicht, feste Breite, Ausrichtung). Ab zwei Zeilen Grenze steht auch
-// ein Text ganz da, der nur eine Zeile ueber der Grenze liegt (UEBERHANG_MAX); gemessen wird im Layout, vor dem Zeichnen.
+// Text with a line limit: if it is shortened, the last line runs out into the fade (0.68), without ellipsis.
+// The behaviour on tapping stays with the caller. Size and baseline are those of the text, so that the
+// layout stays as with a simple text (weight, fixed width, alignment). From a limit of two lines, a text
+// that is only one line over the limit is also shown in full (UEBERHANG_MAX); it is measured in the layout, before drawing.
 @Composable
 fun AuslaufText(
     text: String,
@@ -214,7 +214,7 @@ fun AuslaufText(
     }
     val messer = rememberTextMeasurer()
     val mass = remember(messer, text, maxLines, style, textAlign, fontWeight) {
-        // Aufrufer ohne Grenze geben Int.MAX_VALUE; die Rechnung "Grenze plus Ueberhang" darf nicht ueberlaufen
+        // Callers without a limit pass Int.MAX_VALUE; the calculation "limit plus overhang" must not overflow
         AuslaufMessMass(messer, text, maxLines.coerceAtMost(100_000), style.copy(textAlign = textAlign, fontWeight = fontWeight ?: style.fontWeight))
     }
     Layout(
@@ -227,9 +227,9 @@ fun AuslaufText(
     )
 }
 
-// Mass des AuslaufText ab zwei Zeilen: Die Zeilen bestimmt der TextMeasurer. Hat der Text hoechstens UEBERHANG_MAX
-// Zeilen mehr als erlaubt, steht er ganz; sonst ist er auf die erlaubten Zeilen begrenzt und die Blende sitzt unten
-// rechts darauf.
+// Measure of AuslaufText from two lines: the TextMeasurer determines the lines. If the text has at most UEBERHANG_MAX
+// lines more than allowed, it is shown in full; otherwise it is limited to the allowed lines and the fade sits at the bottom
+// right on it.
 private class AuslaufMessMass(
     private val messer: androidx.compose.ui.text.TextMeasurer,
     private val text: String,
@@ -271,8 +271,8 @@ private class AuslaufMessMass(
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = plan(this, layoutDirection, width).hoehe
 }
 
-// Mass des AuslaufText bis eine Zeile: Groesse und Grundlinien des Texts, die Blende sitzt unten rechts darauf. Die Eigenmasse
-// kommen vom Text, damit Zeilen mit IntrinsicSize weiter rechnen koennen.
+// Measure of AuslaufText up to one line: size and baselines of the text, the fade sits at the bottom right on it. The intrinsics
+// come from the text, so that rows with IntrinsicSize can keep computing.
 private object AuslaufMass : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val t = measurables[0].measure(constraints)
@@ -288,7 +288,7 @@ private object AuslaufMass : MeasurePolicy {
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = measurables[0].maxIntrinsicHeight(width)
 }
 
-// Ganzer Text, dessen Ende gekuerzt ist (etwa ein Auszug oder Anriss): die letzte Zeile laeuft in die Blende aus.
+// Whole text whose end is shortened (e.g. an excerpt or teaser): the last line runs out into the fade.
 @Composable
 fun MitBlende(gekuerzt: Boolean, modifier: Modifier = Modifier, flaeche: Color = flaeche(), klein: Boolean = true, inhalt: @Composable () -> Unit) {
     Box(modifier) {
@@ -297,13 +297,13 @@ fun MitBlende(gekuerzt: Boolean, modifier: Modifier = Modifier, flaeche: Color =
     }
 }
 
-// Ab so vielen Zeichen im verborgenen Teil lohnt das Aufklappen; darunter erscheint der Text ganz (etwa zwei Zeilen).
+// From this many characters in the hidden part expanding is worthwhile; below that the text appears in full (about two lines).
 const val MEHR_AB = 160
 
-// Sichtbarer Anfang eines zugeklappten Textes, ohne Zeichen am Ende; dass es weitergeht, zeigt die Blende.
+// Visible beginning of a collapsed text, without a character at the end; the fade shows that it continues.
 fun zugeklappt(kurz: String): String = kurz.trimEnd()
 
-// Pfeil zum Aufklappen (5.97): zeigt zugeklappt nach rechts und dreht sich beim Aufklappen nach unten.
+// Arrow for expanding (5.97): collapsed it points to the right and turns downwards on expanding.
 @Composable
 fun AufklappPfeil(offen: Boolean, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, hoehe: Dp = PfeilGroesse.ZEILE) {
     val dreh by animateFloatAsState(if (offen) 90f else 0f)
@@ -312,7 +312,7 @@ fun AufklappPfeil(offen: Boolean, modifier: Modifier = Modifier, color: Color = 
     }
 }
 
-// Pfeil unter einer gekuerzten Liste (5.97): ein Tipp zeigt die weiteren Eintraege, ein weiterer klappt sie wieder zu.
+// Arrow below a shortened list (5.97): one tap shows the further entries, another collapses them again.
 @Composable
 fun ListenPfeil(offen: Boolean, modifier: Modifier = Modifier, label: String? = null, onClick: () -> Unit) {
     Row(
@@ -320,8 +320,8 @@ fun ListenPfeil(offen: Boolean, modifier: Modifier = Modifier, label: String? = 
             .semantics { contentDescription = if (offen) S.less else S.more }.heightIn(min = 48.dp).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Mit Beschriftung steht der Pfeil nicht allein da, sondern hinter einem Wort
-        // [3011] Zugeklappt ohne eigene Beschriftung steht das Wort "Mehr" vor dem Pfeil
+        // With a label the arrow does not stand alone, but after a word
+        // [3011] Collapsed without its own label, the word "Mehr" stands before the arrow
         val beschriftung = label ?: if (!offen) S.more else null
         if (beschriftung != null) {
             Text(beschriftung, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
@@ -331,13 +331,13 @@ fun ListenPfeil(offen: Boolean, modifier: Modifier = Modifier, label: String? = 
     }
 }
 
-// Hinweisblock: eine Einleitungszeile, direkt darunter Stichpunkte mit „• “.
+// Note block: an introductory line, directly below it bullet points with „• “.
 fun istHinweisblock(text: String): Boolean {
     val z = text.split('\n')
     return z.size >= 2 && !z[0].startsWith(STICHPUNKT) && z[1].startsWith(STICHPUNKT)
 }
 
-// Erste Zeile und Rest, etwa fuer Aufzaehlungen mit „•“. Einzeilige Texte und kurze Reste bleiben ganz.
+// First line and rest, e.g. for enumerations with „•“. Single-line texts and short rests stay whole.
 fun ersteZeile(text: String): Pair<String, String> {
     val schnitt = text.indexOf('\n')
     if (schnitt < 0) return text to ""
@@ -347,21 +347,21 @@ fun ersteZeile(text: String): Pair<String, String> {
 
 private val SATZENDE = Regex("(?<=[a-zäöüß0-9%)“”\"]{2})[.!?](?=\\s+[A-ZÄÖÜ„\"(0-9])")
 
-// Einbuchstabige Abkuerzungen wie „z. B.“ trennen nicht. Zu kurze Texte bleiben ganz.
+// Single-letter abbreviations like „z. B.“ do not split. Texts that are too short stay whole.
 fun ersterSatz(text: String): Pair<String, String> {
-    // Ein sehr kurzer erster Satz nimmt den naechsten mit.
+    // A very short first sentence takes the next one along.
     val m = SATZENDE.findAll(text).firstOrNull { it.range.first + 1 >= 40 } ?: return text to ""
     val schnitt = m.range.first + 1
     if (text.length - schnitt < MEHR_AB) return text to ""
     return text.substring(0, schnitt) to text.substring(schnitt).trim()
 }
 
-// Zeichen am Anfang einer Stichpunktzeile.
+// Characters at the start of a bullet point line.
 const val STICHPUNKT = "• "
 
-// Erklaertext mit leichter Auszeichnung (Erklaertext): Absaetze mit Abstand, Stichpunkte mit haengendem Einzug, damit
-// eine Folgezeile unter dem Text steht und nicht unter dem Punkt, hervorgehobene Begriffe, Zwischenueberschriften und
-// Stufenskalen. Text ohne Auszeichnung bleibt, wie er ist.
+// Explanation text with light markup (Erklaertext): paragraphs with spacing, bullet points with hanging indent, so that
+// a continuation line stands under the text and not under the bullet, highlighted terms, subheadings and
+// level scales. Text without markup stays as it is.
 @Composable
 fun StichpunktText(
     text: String,
@@ -401,17 +401,17 @@ private fun StichpunktTextGebunden(
     }
 }
 
-// Abstand zwischen zwei Absaetzen: eine halbe Zeile.
+// Spacing between two paragraphs: half a line.
 fun erklaerLuecke(style: TextStyle): TextUnit = when {
     style.lineHeight.isSp -> style.lineHeight * 0.5f
     style.fontSize.isSp -> style.fontSize * 0.7f
     else -> TextUnit.Unspecified
 }
 
-// Ein Stueck Erklaertext: entweder Textbloecke oder eine Skala.
+// A piece of explanation text: either text blocks or a scale.
 class ErklaerTeil(val bloecke: List<Erklaertext.Block>, val skala: Erklaertext.Skala?)
 
-// Teilt die Bloecke an den Skalen; Abstaende direkt vor und nach einer Skala entfallen, die Skala bringt ihren eigenen mit.
+// Splits the blocks at the scales; spacings directly before and after a scale are omitted, the scale brings its own.
 fun erklaerTeile(bloecke: List<Erklaertext.Block>): List<ErklaerTeil> {
     val aus = ArrayList<ErklaerTeil>()
     var lauf = ArrayList<Erklaertext.Block>()
@@ -428,8 +428,8 @@ fun erklaerTeile(bloecke: List<Erklaertext.Block>): List<ErklaerTeil> {
     return aus
 }
 
-// Je Block ein Absatz: Stichpunkte mit Einzug ab der zweiten Zeile und hervorgehobenem Begriff, Zwischenueberschriften
-// gedaempft, Leerzeilen als halbhoher Abstand. Eine Skala steht hier nur als Zeile ihrer Stufen (zum Messen).
+// One paragraph per block: bullet points with indent from the second line and highlighted term, subheadings
+// muted, empty lines as half-height spacing. A scale appears here only as a line of its levels (for measuring).
 fun stichpunkte(text: String, einzug: TextUnit, luecke: TextUnit = TextUnit.Unspecified, kopf: Color = Color.Unspecified): AnnotatedString =
     stichpunkte(Erklaertext.zerlegen(text), einzug, luecke, kopf)
 

@@ -10,8 +10,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.83: Steckbriefe der Analysesysteme. Jedes der 29 Systeme hat Name, Entwickler, Stufe, Kernzahl oder keine, Quellen und
-// vollstaendige Texte in DE und EN. Portraits gibt es nur bei freier Lizenz. Die Zahlen der Grafiken sind an die Rechnung gebunden.
+// 0.83: profiles of the analysis systems. Each of the 29 systems has name, developer, level, key figure or none, sources and
+// complete texts in DE and EN. Portraits only with a free license. The figures of the graphics are tied to the calculation.
 class Fassung083SteckbriefTest {
 
     private val ids = listOf(
@@ -21,7 +21,7 @@ class Fassung083SteckbriefTest {
         "zinskurve", "bullbear",
     )
 
-    // Personen mit freiem Bild laut Recherche (Lizenz CC oder gemeinfrei)
+    // People with a free image according to research (CC license or public domain)
     private val mitPortrait = setOf(
         "Benjamin Graham", "John B. Neff", "James P. O'Shaughnessy", "William F. Sharpe", "Warren Buffett", "Robert J. Shiller",
         "John Y. Campbell", "Claudia Sahm", "Frederic S. Mishkin",
@@ -100,7 +100,7 @@ class Fassung083SteckbriefTest {
         assertEquals("SL", Steckbriefe.von("levermann")!!.personen.first().initialen)
     }
 
-    // Die Zahlen der Grafiken gehoeren zur Rechnung der App
+    // The figures of the graphics belong to the app's calculation
     @Test
     fun zonenDerGrafikenPassenZurRechnung() {
         val (u, o) = SB_ALTMAN_ZONEN[0]

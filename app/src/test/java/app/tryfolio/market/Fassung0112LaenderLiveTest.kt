@@ -5,8 +5,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Laufzeitabrufe der Laenderdaten (TI-CPI, JST, JODI, ND-GAIN, Comtrade) und der Laenderquellen mit Ersatzweg (Eurostat, Ember, FAO, Weltbank,
-// ClimateTrace). Ablauf und Schalter: KettenLiveBasis (tryfolio.live=laender). Beispiele: Deutschland, USA.
+// Runtime fetches of the country data (TI-CPI, JST, JODI, ND-GAIN, Comtrade) and of the country sources with fallback path (Eurostat, Ember, FAO,
+// World Bank, ClimateTrace). Procedure and switches: KettenLiveBasis (tryfolio.live=laender). Examples: Germany, USA.
 class Fassung0112LaenderLiveTest : KettenLiveBasis() {
 
     private val kopf get() = mapOf("User-Agent" to MarketApi.BROWSER_UA)
@@ -15,7 +15,7 @@ class Fassung0112LaenderLiveTest : KettenLiveBasis() {
     @Test fun laender() {
         assumeTrue(aktiv("laender"))
 
-        // ---- Transparency International: Seite der Ausgabe (Jahr), dort verlinkte Excel-Datei, sonst feste Adresse
+        // ---- Transparency International: page of the edition (year), Excel file linked there, otherwise fixed address
         probe("laender", "TI-CPI laufender Weg (Seite, Link, XLSX)", 240) {
             val t = TiKorruptionAbruf.holen(api, heute) ?: return@probe null
             val r = Ranglisten.lesen(t) ?: throw Unplausibel("Datei unlesbar")
@@ -39,7 +39,7 @@ class Fassung0112LaenderLiveTest : KettenLiveBasis() {
             "ok ${d.toString().take(100)}"
         }
 
-        // ---- JODI: jede Adresse einzeln
+        // ---- JODI: each address separately
         for (u in JodiAbruf.oelAdressen(heute.year) + JodiAbruf.oelAdressen(heute.year - 1)) {
             probe("laender", "JODI Oel ${u.substringAfterLast('/')}", 240) {
                 val b = api.datei(u, 24_000_000, kopf) ?: return@probe null
@@ -71,7 +71,7 @@ class Fassung0112LaenderLiveTest : KettenLiveBasis() {
             "ok ${h.toString().take(110)}"
         }
 
-        // ---- Eurostat (Land, sonst Euroraum als Ersatz)
+        // ---- Eurostat (country, otherwise euro area as fallback)
         probe("laender", "Eurostat HVPI und Arbeitslosigkeit DE", 120) {
             einhaengenApi()
             EurostatApi.ladeLand("DE")?.let { "ok geo ${it.geo} hvpi ${it.hvpi?.punkte?.lastOrNull()} une ${it.arbeitslosigkeit?.punkte?.lastOrNull()}" }
@@ -80,12 +80,12 @@ class Fassung0112LaenderLiveTest : KettenLiveBasis() {
             EurostatApi.ladeLand("US")?.let { "ok geo ${it.geo} Ersatz=${it.istEuroraumFallback}" }
         }
 
-        // ---- Strom (Ember) und Nahrungsmittelpreise (FAO)
+        // ---- Electricity (Ember) and food prices (FAO)
         probe("laender", "Ember Strommix DE", 180) { EmberFaoApi.ladeEmber("DE")?.let { "ok ${it.toString().take(100)}" } }
         probe("laender", "Ember Strommix US", 180) { EmberFaoApi.ladeEmber("US")?.let { "ok ${it.toString().take(100)}" } }
         probe("laender", "FAO Nahrungsmittelpreisindex", 120) { EmberFaoApi.ladeFao()?.let { "ok ${it.toString().take(100)}" } }
 
-        // ---- Klima: World Bank CCKP, World Bank Indikatoren, Climate TRACE
+        // ---- Climate: World Bank CCKP, World Bank indicators, Climate TRACE
         probe("laender", "World Bank Klimaprofil DEU", 180) { KlimaLaenderApi.ladeWeltbankProfil("DEU")?.let { "ok ${it.toString().take(100)}" } }
         probe("laender", "World Bank CCKP DEU", 180) { KlimaLaenderApi.ladeCckpLand("DEU")?.let { "ok ${it.toString().take(100)}" } }
         probe("laender", "Climate TRACE DEU", 180) { KlimaLaenderApi.ladeClimateTrace("DEU")?.let { "ok ${it.toString().take(100)}" } }

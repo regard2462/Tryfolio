@@ -5,17 +5,17 @@ import kotlinx.serialization.json.put
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-// Heutige Werte einer echten Aktie fuer die Beispielzeile unter den Kennzahl-Lektionen des Finanzwissens. Die Web-App
-// liest sie unter WEB_PFAD; solange nichts berechnet ist (kein Netz), liefert die App eine leere Antwort und die Lektion
-// zeigt keine Zeile. Je Kennzahl zaehlt die erste Aktie, die den Wert hat (Depot, dann Watchlist, dann grosse Indexwerte).
+// Today's values of a real stock for the example line below the metric lessons of the finance knowledge section. The web app
+// reads them under WEB_PFAD; as long as nothing is computed (no network), the app delivers an empty response and the lesson
+// shows no line. Per metric the first stock that has the value counts (portfolio, then watchlist, then large index stocks).
 object Lernbeispiele {
 
     const val WEB_PFAD = "finanzwissen/data/beispiele.json"
 
-    // Grosse Indexwerte, wenn Depot und Watchlist nichts hergeben
+    // Large index stocks if portfolio and watchlist yield nothing
     val ERSATZ = listOf("AAPL", "MSFT", "KO")
 
-    // Kennzahlen einer Aktie; fehlende Werte sind null. Anteile in Prozent.
+    // Metrics of a stock; missing values are null. Shares in percent.
     class Aktie(
         val name: String, val kgv: Double?, val dividende: Double?, val schwankung: Double?, val beta: Double?, val marge: Double?,
     )
@@ -24,7 +24,7 @@ object Lernbeispiele {
 
     fun setzen(b: ByteArray?) { stand = b }
 
-    // Antwort fuer die Web-Ansicht; ohne Werte ein leeres Objekt
+    // Response for the web view; without values an empty object
     fun fuerWebansicht(): ByteArray = stand ?: "{}".encodeToByteArray()
 
     private fun rund(v: Double, stellen: Int): Double {
@@ -36,7 +36,7 @@ object Lernbeispiele {
     private fun gut(v: Double?, auchNegativ: Boolean = false): Double? =
         v?.takeIf { it.isFinite() && (auchNegativ || it > 0.0) && abs(it) < 1e6 }
 
-    // JSON mit je Kennzahl {name, wert} aus der ersten Aktie der Reihenfolge, die den Wert hat; null, wenn keine Kennzahl vorliegt
+    // JSON with per metric {name, wert} from the first stock of the order that has the value; null if no metric is available
     fun zusammenstellen(aktien: List<Aktie>): ByteArray? {
         val felder = listOf(
             Triple("pe", 1) { a: Aktie -> gut(a.kgv) },

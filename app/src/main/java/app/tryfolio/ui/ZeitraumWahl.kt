@@ -49,14 +49,14 @@ fun ZeitraumKnopf(aktiv: Boolean, onClick: () -> Unit) {
     }
 }
 
-// Ein einzelner Tag steht nur mit seinem Datum.
+// A single day is shown with its date only.
 fun zeitraumText(vonTag: Long, bisTag: Long): String {
-    // Mittag UTC liegt in jeder Zeitzone am selben Kalendertag.
+    // Noon UTC falls on the same calendar day in every time zone.
     fun tag(t: Long) = Fmt.date(t * Zeitraum.TAG + Zeitraum.TAG / 2)
     return if (vonTag == bisTag) tag(vonTag) else S.toolDrawdownRange(tag(minOf(vonTag, bisTag)), tag(maxOf(vonTag, bisTag)))
 }
 
-// Beginn und Ende als Tage seit 1970, hoechstens heute. Ohne gewaehltes Ende gilt der eine Tag.
+// Start and end as days since 1970, at most today. Without a selected end the single day applies.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ZeitraumDialog(vonTag: Long, bisTag: Long, onDismiss: () -> Unit, onApply: (Long, Long) -> Unit) {
@@ -87,7 +87,7 @@ fun ZeitraumDialog(vonTag: Long, bisTag: Long, onDismiss: () -> Unit, onApply: (
             modifier = Modifier.weight(1f),
             title = { Text(S.zeitraumTitel, Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
             headline = {
-                // Eine Zeile mit "bis", Datum wie ueberall in der App; fehlendes Ende oder Start als Platzhalter
+                // One line with "bis" (to), date as everywhere in the app; missing end or start as placeholder
                 fun tag(ms: Long?) = ms?.let { Fmt.date(it / Zeitraum.TAG * Zeitraum.TAG + Zeitraum.TAG / 2) }
                 val von = tag(st.selectedStartDateMillis)
                 val bis = tag(st.selectedEndDateMillis)

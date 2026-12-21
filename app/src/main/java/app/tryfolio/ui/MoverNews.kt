@@ -34,10 +34,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
-// Mover und Schlagzeilen: Hinweise zu Zahlen und Analystenstufen, Zeile mit Grund und RVOL, Art und
-// Kursbewegung je Schlagzeile mit den Filtern dazu.
+// Movers and headlines: notes on results and analyst ratings, row with reason and RVOL, kind and
+// price move per headline with the filters for them.
 
-// Zeitraeume der Mover in Tagen: 1T, 1W, 1M, 1J, 3J, 5J
+// Periods of the movers in days: 1T, 1W, 1M, 1J, 3J, 5J
 internal val MOVER_TAGE = listOf(1, 7, 30, 365, 1095, 1825)
 
 internal class MoverEintrag(val symbol: String, val name: String, val q: Quote, val aenderung: Double)
@@ -46,8 +46,8 @@ internal class MoverHinweise(val zahlen: Set<String>, val analyst: Set<String>) 
     companion object { val LEER = MoverHinweise(emptySet(), emptySet()) }
 }
 
-// Zahlen aus dem Kalender der Nasdaq (heute und gestern, montags auch der Freitag) und aus Schlagzeilen, Analystenstufen
-// aus den Schlagzeilen der letzten zwei Tage. Genannte Werte erkennt der Katalog der Kandidaten.
+// Results from the Nasdaq calendar (today and yesterday, on Mondays also Friday) and from headlines, analyst ratings
+// from the headlines of the last two days. The candidates' catalogue recognises named securities.
 @Composable
 internal fun rememberMoverHinweise(state: AppState, kandidaten: List<Pair<String, String>>): MoverHinweise {
     val stand by state.news.stand.collectAsStateWithLifecycle()
@@ -82,10 +82,10 @@ internal fun rememberMoverHinweise(state: AppState, kandidaten: List<Pair<String
     return aus
 }
 
-// Zeile eines Movers: darunter Kurs und Grund, rechts die Aenderung mit RVOL.
+// Row of a mover: below it price and reason, on the right the change with RVOL.
 @Composable
 internal fun MoverZeile(state: AppState, e: MoverEintrag, hinweise: MoverHinweise, onOpen: (String) -> Unit) {
-    // Unter 0,1 steht kein Wert (861: "0,0" bei Auslandsnotierungen mit kleinem Handel)
+    // Below 0,1 there is no value (861: "0,0" for foreign listings with little trading)
     val rvol = MoverGrund.rvol(e.q)?.takeIf { it >= 0.1 }
     val grund = MoverGrund.grund(e.q, e.symbol in hinweise.zahlen, e.symbol in hinweise.analyst)
     AssetRow(
@@ -97,11 +97,11 @@ internal fun MoverZeile(state: AppState, e: MoverEintrag, hinweise: MoverHinweis
     )
 }
 
-// Schlagzeile mit Art und, wenn eine Aktie genannt ist, deren Symbol
+// Headline with kind and, if a stock is named, its symbol
 internal class NewsInfo(val arten: List<NachrichtArt.Art>, val symbol: String?)
 
-// Art und genannte Aktie der juengsten 1000 Schlagzeilen (NewsInfoAuswahl), dazu aller Schlagzeilen aus extra (Reiter Depot, aeltere Schlagzeilen
-// einer Art), im Hintergrund gerechnet. Schluessel ist die Kennung der Meldung; Gerechnetes bleibt erhalten.
+// Kind and named stock of the latest 1000 headlines (NewsInfoAuswahl), plus of all headlines from extra (portfolio tab, older headlines
+// of a kind), computed in the background. The key is the item's id; computed results are kept.
 @Composable
 internal fun rememberNewsInfos(eintraege: List<Rss.Eintrag>, extra: List<Rss.Eintrag> = emptyList()): Map<String, NewsInfo> {
     var aus by remember { mutableStateOf<Map<String, NewsInfo>>(emptyMap()) }
@@ -117,7 +117,7 @@ internal fun rememberNewsInfos(eintraege: List<Rss.Eintrag>, extra: List<Rss.Ein
     return aus
 }
 
-// Filter der Schlagzeilen: Art (null = alle) und Mindestbewegung der genannten Aktie in Prozent (0 = aus)
+// Headline filters: kind (null = all) and minimum move of the named stock in percent (0 = off)
 internal fun newsFilter(
     liste: List<Rss.Eintrag>, art: NachrichtArt.Art?, kursAb: Int, infos: Map<String, NewsInfo>, kurse: Map<String, Quote>,
 ): List<Rss.Eintrag> {
@@ -131,18 +131,18 @@ internal fun newsFilter(
 
 internal val NEWS_KURS_AB = listOf(1, 2, 5)
 
-// Pillen ueber der Liste: Art der Schlagzeile und Mindestbewegung
+// Pills above the list: kind of headline and minimum move
 @Composable
 internal fun NewsArtenLeiste(
     art: NachrichtArt.Art?, kursAb: Int, onArt: (NachrichtArt.Art?) -> Unit, onKurs: (Int) -> Unit,
-    // Themen-Filter (0.81): eine Pille vor den Arten, die ein Filterblatt oeffnet; ohne onThema fehlt sie
+    // Theme filter (0.81): a pill before the kinds that opens a filter sheet; without onThema it is missing
     thema: app.tryfolio.engine.NewsThemen.Thema? = null, onThema: ((app.tryfolio.engine.NewsThemen.Thema?) -> Unit)? = null,
-    // Themen mit Meldungen in der Liste (0.88), haeufigste zuerst; ohne Angabe stehen alle Themen da
+    // Themes with items in the list (0.88), most frequent first; without a specification all themes are there
     themenListe: List<app.tryfolio.engine.NewsThemen.Thema>? = null,
-    // Kategorien der Themen im Reiter Wichtigste (0.88); ohne onKat fehlen sie
+    // Categories of the themes in the Wichtigste (most important) tab (0.88); without onKat they are missing
     kategorien: List<app.tryfolio.engine.WichtigThemen.Kat> = emptyList(), kat: app.tryfolio.engine.WichtigThemen.Kat? = null,
     onKat: ((app.tryfolio.engine.WichtigThemen.Kat?) -> Unit)? = null,
-    // Branche oder Thema (0.86): eine Pille nach den Themen mit Auswahlblatt; ohne onBranche fehlt sie
+    // Industry or theme (0.86): a pill after the themes with a selection sheet; without onBranche it is missing
     branche: String? = null, brancheEintraege: List<Rss.Eintrag> = emptyList(), onBranche: ((String?) -> Unit)? = null,
 ) {
     val rollen = rememberScrollState()
@@ -159,7 +159,7 @@ internal fun NewsArtenLeiste(
     }
 }
 
-// Zeile unter der Schlagzeile: Art, genannte Aktie und deren Kursaenderung
+// Row below the headline: kind, named stock and its price change
 @Composable
 internal fun NewsArtZeile(art: NachrichtArt.Art?, symbol: String?, aenderung: Double?, modifier: Modifier = Modifier) {
     if (art == null && (symbol == null || aenderung == null)) return
@@ -167,7 +167,7 @@ internal fun NewsArtZeile(art: NachrichtArt.Art?, symbol: String?, aenderung: Do
         val grau = MaterialTheme.colorScheme.onSurfaceVariant
         if (art != null) Text(S.nwArt(art.ordinal), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
         if (art != null && symbol != null && aenderung != null) Text(PUNKT, style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
-        // Zahlenkuerzel (7203.T, 000660.KS) ersetzt der Name aus dem Katalog; ohne Namen entfaellt die Angabe
+        // The name from the catalogue replaces numeric tickers (7203.T, 000660.KS); without a name the detail is dropped
         val anzeige = symbol?.let { HeatmapBeschriftung.bezeichnung(it, app.tryfolio.market.Symbols.find(it)?.name, ohneEndung = false) }
         if (anzeige != null && aenderung != null) {
             Text(anzeige + " ", style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
@@ -176,7 +176,7 @@ internal fun NewsArtZeile(art: NachrichtArt.Art?, symbol: String?, aenderung: Do
     }
 }
 
-// Stand der Prozente in den Listen der groessten Bewegungen, wenn er nicht der heutige Handelstag ist (0.86): kleine Zeile unter der Ueberschrift
+// As-of date of the percentages in the lists of the biggest moves, if it is not today's trading day (0.86): small line below the heading
 @Composable
 internal fun BewegungenStandZeile(text: String) {
     Text(

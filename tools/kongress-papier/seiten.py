@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Rendert alle Seiten der Papiermeldungen als Graustufen-PNG (200 dpi) fuer Sichtpruefung und Gitter.
-Vorhandene Bilder bleiben. Aufruf: python -I seiten.py <meldungen.json> <pdf-ordner> <bild-ordner> [id ...]"""
+"""Renders all pages of the paper filings as grayscale PNG (200 dpi) for visual check and grid.
+Existing images remain. Invocation: python -I seiten.py <meldungen.json> <pdf-ordner> <bild-ordner> [id ...]"""
 import json
 import os
 import sys

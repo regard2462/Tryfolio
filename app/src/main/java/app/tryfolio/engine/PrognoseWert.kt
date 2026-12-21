@@ -3,27 +3,27 @@ package app.tryfolio.engine
 import app.tryfolio.market.FirmaName
 import app.tryfolio.market.Prognose
 
-// Prognosemaerkte zu einem Wert (0.88): Welche Ereignisse der offenen Suche der Boerse gehoeren zu einer Aktie? Die Zuordnung
-// laeuft nur ueber den Titel: Der Firmenname steht als ganzes Wort darin, oder das Kuerzel steht als Cashtag oder in Grossbuchstaben
-// als ganzes Wort. Kurze Kuerzel (unter vier Buchstaben) und Firmennamen, die ein Alltagswort sind, zaehlen nur zusammen mit dem
-// zweiten Hinweis. Danach gilt die Auswahl der Seite „Wichtigste“ (PrognoseAuswahl): kein Sport, genug Umsatz, nicht entschieden.
+// Prediction markets for a security (0.88): which events of the exchange's open search belong to a stock? The assignment
+// runs only via the title: the company name is in it as a whole word, or the ticker is in it as a cashtag or in capitals
+// as a whole word. Short tickers (under four letters) and company names that are an everyday word only count together with the
+// second clue. Then the selection of the page „Wichtigste“ applies (PrognoseAuswahl): no sports, enough volume, not decided.
 object PrognoseWert {
     const val MAX = 8
     const val MIN_NAME = 3
 
-    // Firmennamen, die zugleich ein gewoehnliches Wort sind: allein kein Treffer
+    // Company names that are also an ordinary word: no hit on their own
     private val ALLTAGSNAMEN = setOf(
         "target", "visa", "meta", "ford", "shell", "general", "best", "home", "block", "square", "snap", "unity", "match", "gap", "ally",
         "citizens", "discover", "dollar", "first", "key", "united", "southern", "national", "american", "international", "southwest", "delta",
     )
 
-    // Name der Firma fuer die Suche und den Vergleich: ohne Rechtsform und Zusaetze am Ende, wie geschrieben
+    // Name of the company for search and comparison: without legal form and additions at the end, as written
     fun kurzname(name: String): String = FirmaName.woerter(name).joinToString(" ")
 
-    // Kuerzel ohne Boersenendung ("SAP.DE" wird "SAP")
+    // Ticker without exchange suffix ("SAP.DE" becomes "SAP")
     fun kuerzel(symbol: String): String = symbol.substringBefore('.').substringBefore('-').uppercase()
 
-    // Begriffe fuer die Suche: Firmenname, dazu das Kuerzel, wenn es lang genug ist
+    // Terms for the search: company name, plus the ticker if it is long enough
     fun suchbegriffe(symbol: String, name: String): List<String> {
         val a = ArrayList<String>()
         val n = kurzname(name)
@@ -35,21 +35,21 @@ object PrognoseWert {
 
     private fun wortRegex(s: String): Regex = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(s) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
 
-    // Ob der Titel (mit Untertitel) zu dem Wert gehoert
+    // Whether the title (with subtitle) belongs to the security
     fun passt(titel: String, symbol: String, name: String): Boolean {
         val n = kurzname(name)
         val k = kuerzel(symbol)
         val mitName = n.length >= MIN_NAME && wortRegex(n).containsMatchIn(titel)
         val cashtag = k.isNotEmpty() && Regex("\\$" + Regex.escape(k) + "(?![A-Za-z])", RegexOption.IGNORE_CASE).containsMatchIn(titel)
         val grossWort = k.length >= 4 && k.all { it.isLetter() } && Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(k) + "(?![\\p{L}\\p{N}])").containsMatchIn(titel)
-        // Der Cashtag gilt immer. Ein Alltagsname zaehlt nur zusammen mit dem Kuerzel als Wort. Das Kuerzel allein (mindestens vier
-        // Buchstaben, Grossbuchstaben) genuegt ebenfalls.
+        // The cashtag always counts. An everyday name only counts together with the ticker as a word. The ticker alone (at least four
+        // letters, capitals) also suffices.
         if (cashtag) return true
         if (mitName && n.lowercase() in ALLTAGSNAMEN) return grossWort
         return mitName || grossWort
     }
 
-    // Auswahl aus den Treffern der Suche: passend, wichtig im Sinne der Seite, zuerst der groesste Umsatz, hoechstens MAX
+    // Selection from the search hits: matching, important in the sense of the page, largest volume first, at most MAX
     fun waehlen(alle: List<Prognose.Ereignis>, symbol: String, name: String, jetzt: Long): List<Prognose.Ereignis> =
         alle.distinctBy { it.quelle to it.id }
             .filter { it.quelle == Prognose.Quelle.POLYMARKET }

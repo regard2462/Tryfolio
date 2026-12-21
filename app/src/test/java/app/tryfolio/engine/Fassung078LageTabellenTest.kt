@@ -16,7 +16,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Lage 0.78: Tabellen zum Aufklappen unter den Karten, gepflegte Erklaerungen, Wege (Blatt ueber der Lage statt Globus).
+// Situation 0.78: expandable tables below the cards, maintained explanations, paths (sheet over the situation instead of globe).
 class Fassung078LageTabellenTest {
     private val jetzt = LocalDate.of(2026, 11, 12).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
     private val tag = jetzt / 86_400_000L
@@ -25,7 +25,7 @@ class Fassung078LageTabellenTest {
 
     private fun tabelle(a: List<Lagebild.Aussage>, t: Thema, s: String) = a.first { it.thema == t }.tabellen.first { it.schluessel == s }
 
-    // Ausschnitt aus globus/konflikte.json (UCDP 26.1): derselbe Krieg unter zwei Laendern, ein kleinerer Konflikt
+    // Excerpt from globus/konflikte.json (UCDP 26.1): the same war under two countries, a smaller conflict
     private val konflikte = Konflikte.lesen(
         """{"jahr": 2025, "v": "26.1", "k": {
         "UKR": [["Government of Russia (Soviet Union)", "Government of Ukraine", 2]],
@@ -49,13 +49,13 @@ class Fassung078LageTabellenTest {
         )
         val a = Lagebild.aussagen(Lagebild.Eingabe(jetzt, imf = d, jahr = 2026))
         val w = tabelle(a, Thema.KONJUNKTUR, "WACHSTUM_LAND")
-        // Alle Laender mit Wert (nicht nur die groessten), hoechster zuerst; ohne Zahl (NaN) fehlt das Land; Welt steht nicht drin
+        // All countries with a value (not only the largest), highest first; without a number (NaN) the country is missing; the world is not included
         assertEquals(listOf("IND", "ARG", "DEU"), w.zeilen.map { it.id })
         assertEquals(2026, w.jahr)
         assertEquals(-1.3, w.zeilen[1].vorher!!, 1e-9)
         assertNull(w.zeilen[0].vorher)
         assertEquals(listOf("ARG", "DEU"), tabelle(a, Thema.KONJUNKTUR, "INFLATION_LAND").zeilen.map { it.id })
-        // Der Stand mit Tabellen laesst sich schreiben und lesen
+        // The state with tables can be written and read
         val s = Lagebild.lesenStand(Lagebild.schreibenStand(Lagebild.Stand(jetzt, a)))!!
         assertEquals(3, s.aussagen.single().tabellen.first().zeilen.size)
     }
@@ -69,11 +69,11 @@ class Fassung078LageTabellenTest {
         assertEquals(listOf("RUS", "UKR"), kriege.zeilen[0].teile)
         assertEquals(2025, kriege.jahr)
         val weitere = tabelle(a, Thema.GEOPOLITIK, "KONFLIKTE")
-        // Der Grenzkonflikt unter zwei Laendern zaehlt einmal und steht zuerst; kein Krieg unter den weiteren Konflikten
+        // The border conflict under two countries counts once and comes first; no war among the further conflicts
         assertEquals(3, weitere.zeilen.size)
         assertEquals("Government of Cambodia (Kampuchea)|Government of Thailand", weitere.zeilen[0].id)
         assertTrue(weitere.zeilen.none { it.id.contains("Ukraine") })
-        // Die Zahl der Kriege auf der Karte passt zur Tabelle
+        // The number of wars on the map matches the table
         assertEquals(kriege.zeilen.size.toDouble(), a.first().kennzahlen.first { it.schluessel == "KRIEGE" }.wert, 0.0)
     }
 
@@ -99,28 +99,28 @@ class Fassung078LageTabellenTest {
             Durchbrueche.Meldung("fusion", "c", "u", jetzt - 20 * 86_400_000L, "q3"),
         )
         val a = Lagebild.aussagen(Lagebild.Eingabe(jetzt, spannungen = sp, engpaesse = u, katastrophen = kat, durchbrueche = m))
-        // Spannungsgebiete: staerkster Anstieg zuerst, ohne Zahl kein Eintrag, Stand des juengsten Tages
+        // Tension areas: strongest rise first, without a number no entry, state of the newest day
         val s = tabelle(a, Thema.GEOPOLITIK, "SPANNUNG")
         assertEquals(listOf("TWN", "UKR"), s.zeilen.map { it.id })
         assertEquals(tag, s.stand)
-        // Engpaesse: alle, groesster Rueckgang zuerst, ohne Vorjahreswert am Ende (mit Durchfahrten pro Tag)
+        // Chokepoints: all, largest decline first, without a previous year's value at the end (with transits per day)
         val e = tabelle(a, Thema.ROHSTOFFE, "ENGPAESSE")
         assertEquals(listOf("chokepoint6", "chokepoint1", "chokepoint26"), e.zeilen.map { it.id })
         assertNull(e.zeilen[2].wert)
         assertEquals(50, e.zeilen[2].zahl)
-        // Katastrophen je Land: Rot zuerst, Arten in fester Reihenfolge, Erdbeben zaehlen nicht
+        // Disasters per country: red first, types in a fixed order, earthquakes do not count
         val k = tabelle(a, Thema.KLIMA, "KATASTROPHEN_LAND")
         assertEquals(listOf("PHL", "VNM"), k.zeilen.map { it.id })
         assertEquals(listOf("TC", "FL"), k.zeilen[0].teile)
         assertEquals(2.0, k.zeilen[0].wert!!, 0.0)
         assertEquals(1, k.zeilen[0].zahl)
-        // Durchbrueche je Thema: neue der letzten sieben Tage, juengste Schlagzeile mit Quelle
+        // Breakthroughs per topic: new ones of the last seven days, newest headline with source
         val d = tabelle(a, Thema.TECHNIK, "DURCHBRUCH_THEMA")
         assertEquals(listOf("ki", "fusion"), d.zeilen.map { it.id })
         assertEquals(2.0, d.zeilen[0].wert!!, 0.0)
         assertEquals(listOf("a", "q1"), d.zeilen[0].teile)
         assertEquals(0.0, d.zeilen[1].wert!!, 0.0)
-        // Ohne NaN im Stand: Schreiben gelingt
+        // Without NaN in the state: writing succeeds
         assertNotNull(Lagebild.lesenStand(Lagebild.schreibenStand(Lagebild.Stand(jetzt, a))))
     }
 
@@ -128,9 +128,9 @@ class Fassung078LageTabellenTest {
     fun zinspfadUndZusammenfuehren() {
         val pfad = listOf(Zinserwartung.Monat(2026, 11, 3.88), Zinserwartung.Monat(2026, 12, 3.70), Zinserwartung.Monat(2027, 11, 3.2))
         val a = Lagebild.aussagen(Lagebild.Eingabe(jetzt, zins = Zinserwartung.erwartung(pfad)))
-        // Den Satz je Monat zeigt die Zinskarte im Ausblick, die Lage fuehrt keine eigene Monatstabelle
+        // The rate per month is shown by the interest card in the outlook, the situation keeps no monthly table of its own
         assertTrue(a.first { it.thema == Thema.ZINSEN }.tabellen.isEmpty())
-        // Ein neuer Abruf ohne Tabelle laesst die alte stehen; eine neue Tabelle ersetzt die alte
+        // A new fetch without a table leaves the old one; a new table replaces the old one
         val alt = Lagebild.aussagen(Lagebild.Eingabe(jetzt, konflikte = konflikte))
         val ohne = listOf(Lagebild.Aussage(Thema.GEOPOLITIK, alt.first().kennzahlen, "globus/engpaesse"))
         assertEquals(2, Lagebild.zusammenfuehren(alt, ohne).first().tabellen.size)
@@ -140,7 +140,7 @@ class Fassung078LageTabellenTest {
         assertEquals(2026, z.jahr)
     }
 
-    // ------------------------------------------------------------ Wege: alles bleibt in der Lage, ausser dem Weg am Ende
+    // ------------------------------------------------------------ Paths: everything stays in the situation, except the path at the end
 
     @Test(timeout = 20_000)
     fun tippsBleibenInDerLage() {
@@ -149,7 +149,7 @@ class Fassung078LageTabellenTest {
         assertEquals(LageTipp.Land("ARG"), LageWege.zeile("INFLATION_LAND", z("ARG")))
         assertEquals(LageTipp.Land("PHL"), LageWege.zeile("KATASTROPHEN_LAND", z("PHL")))
         assertEquals(LageTipp.Land("SOM"), LageWege.zeile("KRIEGE", z("Government of Somalia|Al-Shabaab", "SOM")))
-        // Mehrere Laender: jeder Name ist ein eigener Tipp, die Zeile selbst oeffnet nichts
+        // Several countries: each name is its own tap target, the row itself opens nothing
         assertNull(LageWege.zeile("KRIEGE", z("A|B", "RUS", "UKR")))
         assertEquals(LageTipp.Spannung("TWN"), LageWege.zeile("SPANNUNG", z("TWN")))
         assertEquals(LageTipp.Engpass("chokepoint6"), LageWege.zeile("ENGPAESSE", z("chokepoint6")))
@@ -159,7 +159,7 @@ class Fassung078LageTabellenTest {
             LageWege.zeile(s, z("X", "X"))?.let { assertTrue(s, LageWege.bleibtInDerLage(it)) }
         }
         assertTrue(LageWege.bleibtInDerLage(LageTipp.Abschnitt("KONJUNKTUR.WACHSTUM_LAND")))
-        // Nur der Weg am Ende der Tabelle wechselt die Seite, und zwar genau zur Ebene oder zum Abschnitt
+        // Only the path at the end of the table changes the page, and exactly to the layer or the section
         assertEquals(LageTipp.Seite("globus/wachstum"), LageWege.weg(Thema.KONJUNKTUR))
         assertEquals(LageTipp.Seite("maerkte/ausblick/zins"), LageWege.weg(Thema.ZINSEN))
         assertEquals(LageTipp.Seite("globus/engpaesse/weltlage"), LageWege.weg(Thema.GEOPOLITIK))
@@ -177,7 +177,7 @@ class Fassung078LageTabellenTest {
         assertTrue(LageOffenText.enthaelt(t, "KONJUNKTUR.WACHSTUM_LAND"))
         assertTrue(LageOffenText.enthaelt(t, "KLIMA.ENSO"))
         assertFalse(LageOffenText.enthaelt(t, "KONJUNKTUR.WACHSTUM"))
-        // Der Text ist der gemerkte Zustand: unveraendert nach dem Schliessen eines Blatts
+        // The text is the remembered state: unchanged after closing a sheet
         val gemerkt = t
         assertEquals(gemerkt, LageOffenText.oeffnen(t, "KLIMA.ENSO"))
         t = LageOffenText.wechseln(t, "KONJUNKTUR.WACHSTUM_LAND")
@@ -186,7 +186,7 @@ class Fassung078LageTabellenTest {
         assertEquals("KONJUNKTUR.WACHSTUM_LAND", LageWege.abschnitt(Thema.KONJUNKTUR, "WACHSTUM_LAND"))
     }
 
-    // ------------------------------------------------------------ Erklaerungen
+    // ------------------------------------------------------------ Explanations
 
     private val strich = Regex("[–—]| - ")
 
@@ -201,11 +201,11 @@ class Fassung078LageTabellenTest {
         assertTrue("Ohne Erklaerung: $fehlen", fehlen.isEmpty())
         for (g in Spannungen.GEBIETE) assertTrue(g.id, e.gebiete[g.id]?.let { it.satz(true) != null && it.satz(false) != null } == true)
         for (s in Engpaesse.STELLEN) assertTrue(s.id, e.engpaesse[s.id]?.let { it.satz(true) != null && it.satz(false) != null } == true)
-        // Keine Eintraege fuer Unbekanntes (Tippfehler im Schluessel)
+        // No entries for unknown things (typo in the key)
         assertTrue((e.konflikte.keys - alle).isEmpty())
         assertTrue((e.gebiete.keys - Spannungen.GEBIETE.map { it.id }.toSet()).isEmpty())
         assertTrue((e.engpaesse.keys - Engpaesse.STELLEN.map { it.id }.toSet()).isEmpty())
-        // Keine Gedankenstriche, keine Fragen, hoechstens zwei Saetze
+        // No dashes, no questions, at most two sentences
         val texte = (e.konflikte.values + e.gebiete.values + e.engpaesse.values).flatMap { listOf(it.de, it.en, it.tde, it.ten) }.filter { it.isNotEmpty() }
         for (x in texte) {
             assertFalse(x, strich.containsMatchIn(x))

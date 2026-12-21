@@ -7,18 +7,18 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Stochastik, Optionsanalyse und die Markierung der Trump-Beitraege.
+// Stochastics, options analysis and the marking of the Trump posts.
 class Fassung44Test {
 
     @Test
     fun stochastikAmHochUndTief() {
-        // Steigt stetig: Schluss am Hoch der Spanne, %K bei 100
+        // Rises steadily: close at the high of the range, %K at 100
         val schluss = (0 until 40).map { 100.0 + it }
         val s = Indikatoren.stochastik(schluss.map { it + 0.0 }, schluss.map { it - 5 }, schluss)
         assertNull(s.k[12])
         assertEquals(100.0, s.k.last()!!, 1e-9)
         assertEquals(100.0, s.d.last()!!, 1e-9)
-        // Faellt stetig: Schluss am Tief, %K bei 0, Deutung ueberverkauft
+        // Falls steadily: close at the low, %K at 0, interpretation oversold
         val fallend = (0 until 60).map { 200.0 - it }
         val f = Indikatoren.stochastik(fallend.map { it + 5 }, fallend, fallend)
         assertEquals(0.0, f.k.last()!!, 1e-9)
@@ -37,14 +37,14 @@ class Fassung44Test {
         val kette = listOf(
             k(true, 90.0, 10.5, 100, 1000), k(true, 100.0, 3.0, 300, 2000), k(true, 110.0, 0.5, 50, 4000),
             k(false, 90.0, 0.4, 80, 3000), k(false, 100.0, 2.8, 150, 1500), k(false, 110.0, 10.2, 20, 500),
-            // grosser neuer Call, zum Brief gekauft
+            // large new call, bought at the ask
             Optionsanalyse.Kontrakt(true, 105.0, verfall, 1.55, 1.45, 1.55, 6000, 300, 0.32),
         )
         val e = Optionsanalyse.auswerten(100.0, kette, jetzt)
         assertEquals(250.0 / 6450.0, e.pcrUmsatz!!, 1e-9)
         assertEquals(5.8, e.bewegung!!, 1e-9)
         assertEquals(verfall, e.bewegungVerfall)
-        // Seit 5.94 traegt nur ein Verfall mit 20 bis 45 Tagen Restlaufzeit die 30-Tage-IV
+        // Since 5.94 only an expiry with 20 to 45 days remaining carries the 30-day IV
         assertNull(e.iv30)
         val spaeter = jetzt + 30 * 86_400
         val mit30 = Optionsanalyse.auswerten(100.0, kette + listOf(
@@ -56,7 +56,7 @@ class Fassung44Test {
         val a = e.auffaellig.single()
         assertEquals(105.0, a.kontrakt.strike, 1e-9)
         assertEquals(Optionsanalyse.Seite.KAUF, a.seite)
-        // Max Pain: viele offene Calls bei 90 und Puts bei 110 ziehen zur Mitte
+        // Max pain: many open calls at 90 and puts at 110 pull toward the middle
         val schmerz = listOf(k(true, 90.0, 1.0, 0, 1000), k(true, 100.0, 1.0, 0, 10), k(false, 100.0, 1.0, 0, 10), k(false, 110.0, 1.0, 0, 1000))
         assertEquals(100.0, Optionsanalyse.maxPain(schmerz)!!, 1e-9)
     }

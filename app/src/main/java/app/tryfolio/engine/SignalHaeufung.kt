@@ -3,44 +3,44 @@ package app.tryfolio.engine
 import app.tryfolio.market.AchtK
 import java.time.LocalDate
 
-// [0.88 Welle 2] Signal-Haeufung: Zeigen in den letzten 30 Tagen mehrere unabhaengige Quellen in dieselbe Richtung, steht eine Marke
-// in der Karte "Fuer und Wider". Reine Rechnung ohne Netz.
+// [0.88 wave 2] Signal clustering: if within the last 30 days several independent sources point in the same direction, a mark
+// appears in the card "Fuer und Wider" (pros and cons). Pure calculation without network.
 //
-// Regeln (schlicht, damit sie nachvollziehbar bleiben):
-// - Eine Quelle (Gruppe) zaehlt hoechstens einmal, egal wie viele Meldungen sie hat. Mehrere Insidergeschaefte sind ein Signal.
-// - Die Richtung einer Quelle ist die der Mehrheit ihrer Meldungen im Fenster. Gleich viele in beide Richtungen: die Quelle sagt nichts.
-// - Gezaehlt wird der Tag, an dem ein Signal oeffentlich war (Meldetag), nicht der Tag des Geschaefts.
-// - Haeufung ab drei Quellen in einer Richtung, stark ab vier. Zeigt die Gegenseite gleich viele oder mehr Quellen, gibt es keine Marke.
-// - Die Waage zaehlt dieselben Fakten mit eigenem Gewicht. Die Marke ist deshalb kein Punkt der Waage und fliesst nicht in sie ein.
+// Rules (plain so that they remain traceable):
+// - A source (group) counts at most once, however many filings it has. Several insider transactions are one signal.
+// - The direction of a source is that of the majority of its filings in the window. Equally many in both directions: the source says nothing.
+// - Counted is the day on which a signal was public (filing day), not the day of the transaction.
+// - Cluster from three sources in one direction, strong from four. If the other side shows equally many or more sources, there is no mark.
+// - The scale counts the same facts with its own weight. The mark is therefore not a point of the scale and does not feed into it.
 object SignalHaeufung {
     const val FENSTER_TAGE = 30
     const val MIN_GRUPPEN = 3
     const val STARK_AB = 4
 
-    // Frist der 13F-Meldung nach Quartalsende: Ein Fall "Haus gegen eigenen Bestand" ist erst dann oeffentlich
+    // Deadline of the 13F filing after quarter end: a case "house against own holdings" is only public then
     const val MELDEFRIST_13F_TAGE = 45L
 
-    // RUECKKAUF: Rueckkaeufe des letzten Abschlusses (Stand). KAPITAL: neue Aktien (Shelf, 424B5, Privatplatzierung). WARNZEICHEN zaehlt
-    // schwere 8-K-Warnzeichen und verspaetete Berichte (NT 10-K, NT 10-Q).
+    // RUECKKAUF: buybacks of the last statement (state). KAPITAL: new shares (shelf, 424B5, private placement). WARNZEICHEN counts
+    // serious 8-K warning signs and late reports (NT 10-K, NT 10-Q).
     enum class Gruppe { INSIDER, WARNZEICHEN, ANALYSTEN, GROSSHALTER, LEERVERKAUF, HAUS_GEGENLAUF, RUECKKAUF, KAPITAL }
 
-    // tag: Tag, an dem das Signal oeffentlich war (Tage seit 1970); richtung: +1 dafuer, -1 dagegen; anzahl: Meldungen
+    // tag: day on which the signal was public (days since 1970); richtung: +1 for, -1 against; anzahl: filings
     data class Signal(val gruppe: Gruppe, val richtung: Int, val tag: Long, val anzahl: Int = 1)
 
-    // Eine Quelle im Ergebnis: Richtung, Zahl der Meldungen in dieser Richtung, juengster Tag. aktuell: Stand statt Ereignis (Leerverkauf, Stufungen)
+    // A source in the result: direction, number of filings in this direction, latest day. aktuell: state instead of event (short sales, ratings)
     data class Teil(val gruppe: Gruppe, val richtung: Int, val anzahl: Int, val juengster: Long, val aktuell: Boolean)
 
     enum class Stufe { HAEUFUNG, STARK }
 
-    // teile: Quellen in der Richtung der Haeufung (juengste zuerst); gegen: Quellen der Gegenseite
+    // teile: sources in the direction of the cluster (latest first); gegen: sources of the other side
     class Ergebnis(val richtung: Int, val stufe: Stufe, val teile: List<Teil>, val gegen: List<Teil>) {
         val quellen: Int get() = teile.size
     }
 
-    // Quellen mit Stand statt Ereignis tragen immer den heutigen Tag
+    // Sources with a state instead of an event always carry today's day
     private val STAND = setOf(Gruppe.ANALYSTEN, Gruppe.LEERVERKAUF, Gruppe.RUECKKAUF)
 
-    // Je Quelle die Mehrheitsrichtung im Fenster (heute und die 29 Tage davor)
+    // Per source the majority direction in the window (today and the 29 days before)
     fun teile(signale: List<Signal>, heute: Long, tage: Int = FENSTER_TAGE): List<Teil> {
         val ab = heute - tage + 1
         return signale.filter { it.tag in ab..heute && it.richtung != 0 && it.anzahl > 0 }.groupBy { it.gruppe }.mapNotNull { (g, l) ->
@@ -65,23 +65,23 @@ object SignalHaeufung {
         return Ergebnis(r, if (eigene.size >= STARK_AB) Stufe.STARK else Stufe.HAEUFUNG, eigene, if (r > 0) dagegen else dafuer)
     }
 
-    // Tag, ab dem ein Fall "Haus gegen eigenen Bestand" oeffentlich war: nicht vor der Einstufung und nicht vor Ablauf der Meldefrist
-    // des Quartals (Quartalsende plus 45 Tage). Ohne lesbaren Stichtag zaehlt der Tag der Einstufung.
+    // Day from which a case "house against own holdings" was public: not before the classification and not before the filing deadline
+    // of the quarter has passed (quarter end plus 45 days). Without a readable reference date the day of the classification counts.
     fun gegenlaufTag(zeitMs: Long, stichtag: String): Long {
         val einstufung = Math.floorDiv(zeitMs, 86_400_000L)
         val ende = runCatching { LocalDate.parse(stichtag).toEpochDay() }.getOrNull() ?: return einstufung
         return maxOf(einstufung, ende + MELDEFRIST_13F_TAGE)
     }
 
-    // Leerverkaeufe: Stufe wie Bewertungsblick.leerStufe (0 bis 3), trend wie Bewertungsblick.leerTrend. Sinken sie bei mindestens
-    // einigen Wetten, zaehlt das dafuer. Sonst zaehlen viele Wetten (ab Stufe 2) dagegen. Stand, deshalb der heutige Tag.
+    // Short sales: level as Bewertungsblick.leerStufe (0 to 3), trend as Bewertungsblick.leerTrend. If they fall with at least
+    // some bets, that counts in favor. Otherwise many bets (from level 2) count against. State, hence today's day.
     fun leerSignal(stufe: Int, fallend: Boolean, heute: Long): Signal? = when {
         stufe >= 1 && fallend -> Signal(Gruppe.LEERVERKAUF, 1, heute)
         stufe >= 2 -> Signal(Gruppe.LEERVERKAUF, -1, heute)
         else -> null
     }
 
-    // Rueckkaeufe der letzten zwoelf Monate mindestens so gross wie dieser Anteil am Boersenwert (0,01 = 1 %): dafuer. Stand, deshalb heute.
+    // Buybacks of the last twelve months at least as large as this share of market cap (0,01 = 1 %): in favor. State, hence today.
     const val RUECKKAUF_MIN = 0.01
 
     fun rueckkaufSignal(rendite: Double, heute: Long): Signal? =
@@ -89,8 +89,8 @@ object SignalHaeufung {
 
     private val KAPITAL = setOf(AchtK.Art.SHELF, AchtK.Art.AKTIENANGEBOT, AchtK.Art.PRIVATPLATZIERUNG)
 
-    // 8-K und verwandte Meldungen einer Firma: schwere Warnzeichen und verspaetete Berichte dagegen (Quelle WARNZEICHEN), neue Aktien dagegen
-    // (Quelle KAPITAL). Tag der Meldung; Meldungen ohne lesbaren Tag fehlen. Boersenwechsel und Entwarnung zaehlen nicht (AchtK.zaehlt).
+    // 8-K and related filings of a company: serious warning signs and late reports against (source WARNZEICHEN), new shares against
+    // (source KAPITAL). Day of the filing; filings without a readable day are missing. Exchange changes and all-clear do not count (AchtK.zaehlt).
     fun achtkSignale(w: List<AchtK.Warnzeichen>): List<Signal> = w.filter { AchtK.zaehlt(it) }.mapNotNull { z ->
         val t = runCatching { LocalDate.parse(z.tag.take(10)).toEpochDay() }.getOrNull() ?: return@mapNotNull null
         when {
@@ -100,7 +100,7 @@ object SignalHaeufung {
         }
     }
 
-    // Analystenwechsel der letzten 30 Tage (Signale.Stufen): mehr Hoch- als Abstufungen dafuer, umgekehrt dagegen, gleich viele nichts
+    // Analyst changes of the last 30 days (Signale.Stufen): more upgrades than downgrades in favor, the reverse against, equally many nothing
     fun stufenSignal(hoch: Int, ab: Int, heute: Long): Signal? = when {
         hoch > ab -> Signal(Gruppe.ANALYSTEN, 1, heute, hoch - ab)
         ab > hoch -> Signal(Gruppe.ANALYSTEN, -1, heute, ab - hoch)

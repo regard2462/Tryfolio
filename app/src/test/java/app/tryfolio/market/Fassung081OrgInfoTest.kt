@@ -17,16 +17,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Infoblatt zu Kaesten der Organigramme: Zuordnung Name zu Suchanfrage, Mehrdeutigkeit, Lizenzzeile, Lesen der Antworten der
-// Wikipedia (gekuerzte echte Antworten von search/page und page/summary, abgerufen 14.11.2026) und der Weg bis zum Profil.
+// Info sheet on the boxes of the org charts: mapping name to search query, ambiguity, license line, reading Wikipedia's
+// responses (shortened real responses from search/page and page/summary, fetched 14.11.2026) and the path to the profile.
 class Fassung081OrgInfoTest {
 
     private val enc: (String) -> String = { java.net.URLEncoder.encode(it, "UTF-8") }
 
-    // Echte Antwort (gekuerzt auf zwei Treffer): https://en.wikipedia.org/w/rest.php/v1/search/page?q=Supreme%20Court%20Japan&limit=3
+    // Real response (shortened to two hits): https://en.wikipedia.org/w/rest.php/v1/search/page?q=Supreme%20Court%20Japan&limit=3
     private val SUCHE = """{"pages":[{"id":2251732,"key":"Supreme_Court_of_Japan","title":"Supreme Court of Japan","excerpt":"The <span class=\"searchmatch\">Supreme</span> <span class=\"searchmatch\">Court</span> of <span class=\"searchmatch\">Japan</span> is the highest <span class=\"searchmatch\">court</span> in Japan","matched_title":null,"anchor":null,"description":"Highest court of Japan","thumbnail":{"mimetype":"image/jpeg","width":60,"height":27,"duration":null,"url":"//thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Supreme_Court_of_Japan_%2810357245203%29.jpg/60px-Supreme_Court_of_Japan_%2810357245203%29.jpg"}},{"id":24380307,"key":"Supreme_Court_of_Judicature_of_Japan","title":"Supreme Court of Judicature of Japan","excerpt":"The Supreme Court of Judicature was the highest judicial body in the Empire of Japan.","matched_title":null,"anchor":null,"description":"1875–1947 highest judicial body in Japan","thumbnail":null}]}"""
 
-    // Echte Antwort (gekuerzt): https://en.wikipedia.org/api/rest_v1/page/summary/Supreme_Court_of_Japan
+    // Real response (shortened): https://en.wikipedia.org/api/rest_v1/page/summary/Supreme_Court_of_Japan
     private val KURZ = """{"type":"standard","title":"Supreme Court of Japan","namespace":{"id":0,"text":""},"wikibase_item":"Q1142255","titles":{"canonical":"Supreme_Court_of_Japan","normalized":"Supreme Court of Japan"},"pageid":2251732,"thumbnail":{"source":"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Supreme_Court_of_Japan_%2810357245203%29.jpg/330px-Supreme_Court_of_Japan_%2810357245203%29.jpg","width":330,"height":150},"lang":"en","dir":"ltr","description":"Highest court of Japan","content_urls":{"desktop":{"page":"https://en.wikipedia.org/wiki/Supreme_Court_of_Japan"}},"extract":"The Supreme Court of Japan , located in Hayabusachō, Chiyoda, Tokyo, is the highest court in Japan. It has ultimate judicial authority to interpret the Japanese constitution and decide questions of national law."}"""
 
     private fun waehleT(treffer: List<OrgInfo.Treffer>, name: String, art: InfoArt, land: String, a2: String = "") =
@@ -37,7 +37,7 @@ class Fassung081OrgInfoTest {
 
     private fun t(titel: String, beschreibung: String = "") = OrgInfo.Treffer(titel, titel.replace(' ', '_'), beschreibung)
 
-    // ------------------------------------------------------------ Zuordnung Name zu Suchanfrage
+    // ------------------------------------------------------------ Mapping name to search query
 
     @Test fun fassung081SuchanfrageInstitutionMitLandZuerst() {
         val a = OrgInfo.Anfrage("Supreme Court", InfoArt.INSTITUTION, "Japan", "Japan")
@@ -59,7 +59,7 @@ class Fassung081OrgInfoTest {
     }
 
     @Test fun fassung081SuchanfrageOhneLandZusatz() {
-        // Name nennt das Land schon, Firma und Person ohne Zusatz
+        // Name already names the country, company and person without suffix
         assertEquals(listOf("Bank of Japan"), OrgInfo.suchbegriffe(OrgInfo.Anfrage("Bank of Japan", InfoArt.INSTITUTION, "Japan", "Japan"), "en"))
         assertEquals(listOf("Novo Nordisk A/S"), OrgInfo.suchbegriffe(OrgInfo.Anfrage("Novo Nordisk A/S", InfoArt.FIRMA, "Dänemark", "Denmark"), "de"))
         assertEquals(listOf("Olaf Scholz"), OrgInfo.suchbegriffe(OrgInfo.Anfrage("Olaf Scholz", InfoArt.PERSON, "Deutschland", "Germany"), "de"))
@@ -73,7 +73,7 @@ class Fassung081OrgInfoTest {
         assertTrue(a.schluessel("de") != OrgInfo.Anfrage("X", InfoArt.FIRMA, "", "", "Q2").schluessel("de"))
     }
 
-    // ------------------------------------------------------------ Mehrdeutigkeit
+    // ------------------------------------------------------------ Ambiguity
 
     @Test fun fassung081TrefferLesen() {
         val l = OrgInfo.treffer(SUCHE)!!
@@ -88,9 +88,9 @@ class Fassung081OrgInfoTest {
     @Test fun fassung081SupremeCourtMitLandIstEindeutigObwohlZweiTreffer() {
         val l = OrgInfo.treffer(SUCHE)!!
         assertEquals("Supreme Court of Japan", waehleT(l, "Supreme Court", InfoArt.INSTITUTION, "Japan")?.titel)
-        // Mit dem Land eines anderen Staats findet sich nichts
+        // With the country of another state nothing is found
         assertNull(waehleT(l, "Supreme Court", InfoArt.INSTITUTION, "Brazil"))
-        // Ohne Land ist "Supreme Court" nicht eindeutig
+        // Without a country "Supreme Court" is not unique
         assertNull(waehleT(l, "Supreme Court", InfoArt.INSTITUTION, ""))
         assertEquals(
             "Supreme Court of the United States",
@@ -101,7 +101,7 @@ class Fassung081OrgInfoTest {
     @Test fun fassung081InstitutionGleicherTitelNurMitLandesbezug() {
         val bund = listOf(t("Bundestag", "Federal parliament of Germany"), t("Bundestag (disambiguation)"))
         assertEquals("Bundestag", waehleT(bund, "Bundestag", InfoArt.INSTITUTION, "Germany")?.titel)
-        // Anderer Zusatz im Titel: nur mit Landesbezug in der Kurzbeschreibung und nur ein Treffer
+        // Other suffix in the title: only with a country reference in the short description and only one hit
         val eins = listOf(t("Deutscher Bundestag", "Gesetzgebungsorgan Deutschlands"))
         assertEquals("Deutscher Bundestag", waehleT(eins, "Bundestag", InfoArt.INSTITUTION, "Deutschland")?.titel)
         val zwei = listOf(t("Deutscher Bundestag", "Gesetzgebungsorgan Deutschlands"), t("Alter Bundestag", "Gesetzgebungsorgan Deutschlands"))
@@ -112,9 +112,9 @@ class Fassung081OrgInfoTest {
     @Test fun fassung081FirmaOhneRechtsformZaehlt() {
         assertEquals("Novo Nordisk", waehleT(listOf(t("Novo Nordisk"), t("Novo Nordisk Foundation")), "Novo Nordisk A/S", InfoArt.FIRMA, "")?.titel)
         assertNull(waehleT(listOf(t("Novo Nordisk Foundation")), "Novo Nordisk A/S", InfoArt.FIRMA, ""))
-        // Name mit Rechtsform trifft den Konzern, nicht die gleichnamige Sache
+        // Name with legal form hits the group, not the thing of the same name
         assertEquals("Apple Inc.", waehleT(listOf(t("Apple"), t("Apple Inc.")), "Apple Inc.", InfoArt.FIRMA, "")?.titel)
-        // Ohne Rechtsform ist "Apple" zweideutig
+        // Without legal form "Apple" is ambiguous
         assertNull(waehleT(listOf(t("Apple"), t("Apple Inc.")), "Apple", InfoArt.FIRMA, ""))
     }
 
@@ -126,13 +126,13 @@ class Fassung081OrgInfoTest {
 
     @Test fun fassung081LandBelegHinterBeschreibungOderText() {
         assertTrue(bestaetigtT(InfoArt.PERSON, "Germany", "Friedrich Merz", "Chancellor of Germany since 2025", ""))
-        // Adjektiv genuegt
+        // Adjective is enough
         assertTrue(bestaetigtT(InfoArt.PERSON, "Deutschland", "Olaf Scholz", "", "Olaf Scholz ist ein deutscher Politiker."))
-        // Anderes Land
+        // Other country
         assertFalse(bestaetigtT(InfoArt.PERSON, "Germany", "Friedrich Merz", "Brazilian footballer", "Friedrich Merz is a Brazilian footballer."))
-        // Titel nennt das Land
+        // Title names the country
         assertTrue(bestaetigtT(InfoArt.INSTITUTION, "Japan", "Supreme Court of Japan", "", ""))
-        // Firmen und Kasten ohne Land brauchen keinen Beleg
+        // Companies and boxes without a country need no evidence
         assertTrue(bestaetigtT(InfoArt.FIRMA, "Germany", "X", "", ""))
         assertTrue(bestaetigtT(InfoArt.PERSON, "", "X", "", ""))
     }
@@ -147,7 +147,7 @@ class Fassung081OrgInfoTest {
         assertFalse(OrgInfo.erwaehnt("Zentralbank von Oesterreich", "Deutschland"))
     }
 
-    // ------------------------------------------------------------ Lesen der Kurzfassung
+    // ------------------------------------------------------------ Reading the summary
 
     @Test fun fassung081KurzfassungAusEchterAntwort() {
         val l = OrgInfo.lesen(KURZ, "en")!!
@@ -156,7 +156,7 @@ class Fassung081OrgInfoTest {
         assertEquals("Supreme Court of Japan", l.z.titel)
         assertEquals("https://en.wikipedia.org/wiki/Supreme_Court_of_Japan", l.z.seite)
         assertTrue(l.z.auszug.startsWith("The Supreme Court of Japan"))
-        // Bild von Commons: Lizenz wird erst bei Commons geprueft
+        // Image from Commons: license is only checked at Commons
         assertTrue(l.z.bild.startsWith("https://thumb.wikimedia.org/"))
         assertEquals("https://commons.wikimedia.org/wiki/File:Supreme_Court_of_Japan_%2810357245203%29.jpg", l.z.bildSeite)
     }
@@ -167,7 +167,7 @@ class Fassung081OrgInfoTest {
         assertNull(OrgInfo.lesen("<html>gesperrt</html>", "en"))
     }
 
-    // ------------------------------------------------------------ Lizenzzeile
+    // ------------------------------------------------------------ License line
 
     @Test fun fassung081LizenzzeileNenntAutorenUndLizenz() {
         val l = OrgInfo.lesen(KURZ, "en")!!
@@ -190,11 +190,11 @@ class Fassung081OrgInfoTest {
         val ohne = OrgInfo.profil(l, NetzWiki.BildErgebnis("", "", null))
         assertFalse(ohne.bildFrei())
         assertFalse(orgInfoQuellen(ohne, false).any { it.name.startsWith("Image") })
-        // Ohne Text keine Quelle
+        // Without text no source
         assertTrue(orgInfoQuellen(null, false).isEmpty())
     }
 
-    // ------------------------------------------------------------ Weg bis zum Profil
+    // ------------------------------------------------------------ Path to the profile
 
     private fun holer(antworten: Map<String, String?>, aufrufe: MutableList<String>): suspend (String) -> String? = { url ->
         aufrufe += url
@@ -210,7 +210,7 @@ class Fassung081OrgInfoTest {
                 mapOf(
                     "https://en.wikipedia.org/w/rest.php/v1/search/page?q=Supreme+Court+Japan" to SUCHE,
                     "https://en.wikipedia.org/api/rest_v1/page/summary/Supreme_Court_of_Japan" to KURZ,
-                    // Commons: Datei ohne Lizenzangabe, kein Bild
+                    // Commons: file without license statement, no image
                     "https://commons.wikimedia.org/w/api.php" to """{"query":{"pages":{"-1":{"title":"File:X.jpg","missing":""}}}}""",
                 ),
                 aufrufe,
@@ -220,7 +220,7 @@ class Fassung081OrgInfoTest {
         assertEquals("Q1142255", p.qid)
         assertTrue(p.auszug.isNotBlank())
         assertFalse(p.bildFrei())
-        // Suche, Kurzfassung, Lizenz des Bilds: sparsam
+        // Search, summary, license of the image: sparing
         assertEquals(3, aufrufe.size)
     }
 
@@ -231,7 +231,7 @@ class Fassung081OrgInfoTest {
             holer(mapOf("https://de.wikipedia.org/w/rest.php" to """{"pages":[]}""", "https://en.wikipedia.org/w/rest.php" to """{"pages":[]}"""), aufrufe),
         )
         assertNull(p)
-        // Je Sprache hoechstens zwei Suchen, nie eine Kurzfassung ohne Treffer
+        // Per language at most two searches, never a summary without a hit
         assertTrue(aufrufe.size <= 4)
         assertTrue(aufrufe.none { it.contains("page/summary") })
     }
@@ -263,9 +263,9 @@ class Fassung081OrgInfoTest {
         )!!
         assertEquals("Supreme Court of Japan", p.titel)
         assertTrue(aufrufe.none { it.contains("search/page") })
-        // Commons nicht erreichbar: Bild bleibt vermerkt, wird beim naechsten Mal neu geprueft
+        // Commons not reachable: image stays noted, is checked again next time
         assertTrue(p.bildOffen())
-        // Eine Kurzfassung mit anderer Kennung gilt nicht
+        // A summary with a different ID does not count
         val falsch = OrgInfo.laden(
             OrgInfo.Anfrage("X", InfoArt.FIRMA, qid = "Q999"), "en", enc, { false },
             holer(mapOf("https://www.wikidata.org/w/api.php" to eintrag.replace("Q1142255", "Q999"), "https://en.wikipedia.org/api/rest_v1" to KURZ), ArrayList()),
@@ -280,9 +280,9 @@ class Fassung081OrgInfoTest {
             OrgInfo.laden(OrgInfo.Anfrage("Bundesbank", InfoArt.INSTITUTION, "Deutschland", "Germany"), "de", enc, { true }, holer(emptyMap(), aufrufe))
         } catch (e: OrgInfo.Fehlschlag) { fehlschlag = true }
         assertTrue(fehlschlag)
-        // Gesperrt: gar kein Abruf
+        // Blocked: no fetch at all
         assertEquals(0, aufrufe.size)
-        // Erste Suche ohne Antwort (kein Netz): Fehlschlag, kein "nichts gefunden"
+        // First search without response (no network): failure, not "nothing found"
         var ohneNetz = false
         try {
             OrgInfo.laden(OrgInfo.Anfrage("Bundesbank", InfoArt.INSTITUTION, "Deutschland", "Germany"), "de", enc, { false }, holer(mapOf("https://de.wikipedia.org" to null), ArrayList()))
@@ -290,7 +290,7 @@ class Fassung081OrgInfoTest {
         assertTrue(ohneNetz)
     }
 
-    // ------------------------------------------------------------ Ziele in den Modellen
+    // ------------------------------------------------------------ Targets in the models
 
     @Test fun fassung081ToechterOhneKuerzelOeffnenInfoblattMitKennungen() {
         val d = Konzern.Daten(
@@ -321,7 +321,7 @@ class Fassung081OrgInfoTest {
         assertEquals("Germany", zb.landEn)
         assertEquals("BIS", zb.verband?.first)
         assertEquals(InfoArt.INSTITUTION, zb.art)
-        // Auch ohne Webseite ein Ziel, ohne Verband
+        // A target even without website, without association
         val bo = m.knoten.first { it.titel == "Börse Frankfurt" }.ziel as OrgGrafik.Ziel.Info
         assertNull(bo.url)
         assertNull(bo.verband)
@@ -346,11 +346,11 @@ class Fassung081OrgInfoTest {
         val g = m.knoten.first { it.id == "gericht" }.ziel as OrgGrafik.Ziel.Info
         assertEquals("Bundesverfassungsgericht", g.name)
         assertEquals(InfoArt.INSTITUTION, g.art)
-        // Staatsform bleibt ohne Ziel
+        // Form of government stays without target
         assertNull(m.knoten.first { it.id == "form" }.ziel)
     }
 
-    // ------------------------------------------------------------ Landesadjektive und Bewohnernamen
+    // ------------------------------------------------------------ Country adjectives and demonyms
 
     @Test fun fassung081LandesadjektiveBelegenDasLand() {
         val faelle = listOf(
@@ -364,7 +364,7 @@ class Fassung081OrgInfoTest {
             Triple("DK", "Dänemark", "dänische Reederei"), Triple("TR", "Türkei", "türkischer Präsident"),
         )
         for ((a2, land, text) in faelle) assertTrue("$a2 $text", OrgInfo.erwaehnt(text, land, a2))
-        // Anderes Land belegt nichts
+        // Another country proves nothing
         assertFalse(OrgInfo.erwaehnt("Spanish party", "France", "FR"))
         assertFalse(OrgInfo.erwaehnt("Irish economist", "United Kingdom", "GB"))
         assertFalse(OrgInfo.erwaehnt("a user", "United States", "US"))
@@ -389,7 +389,7 @@ class Fassung081OrgInfoTest {
         assertFalse(OrgInfo.bestaetigt(fr, "de", "Senat", "Oberhaus des polnischen Parlaments", ""))
     }
 
-    // ------------------------------------------------------------ Personen im Konzern ohne Kennung
+    // ------------------------------------------------------------ Persons in the group without ID
 
     @Test fun fassung081PersonMitFirmaNurWennKurzfassungDieFirmaNennt() {
         val a = OrgInfo.Anfrage("Carla Chefin", InfoArt.PERSON, firma = "Alpha Holding AG")
@@ -398,7 +398,7 @@ class Fassung081OrgInfoTest {
         assertFalse(OrgInfo.bestaetigt(a, "de", "Carla Chefin", "Politikerin", "Carla Chefin ist Politikerin."))
         assertTrue(OrgInfo.firmaErwaehnt("CEO of Novo Nordisk since 2017", "Novo Nordisk A/S"))
         assertFalse(OrgInfo.firmaErwaehnt("Nordisk Film", "Novo Nordisk A/S"))
-        // Schluessel trennt Firmen
+        // Key separates companies
         assertTrue(a.schluessel("de") != OrgInfo.Anfrage("Carla Chefin", InfoArt.PERSON, firma = "Beta AG").schluessel("de"))
     }
 
@@ -416,7 +416,7 @@ class Fassung081OrgInfoTest {
         assertEquals("Bernd Beirat", z.name)
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun fassung081TexteInBeidenSprachen() {
         assertEquals(OrgInfoTexte.schluessel(true), OrgInfoTexte.schluessel(false))
@@ -424,7 +424,7 @@ class Fassung081OrgInfoTest {
             assertTrue(s, OrgInfoTexte.text(true, s, listOf("X")).isNotBlank())
             assertTrue(s, OrgInfoTexte.text(false, s, listOf("X")).isNotBlank())
         }
-        // Keine Gedankenstriche
+        // no dashes
         for (de in listOf(true, false)) for (s in OrgInfoTexte.schluessel(de)) assertFalse(s, OrgInfoTexte.text(de, s).contains('–') || OrgInfoTexte.text(de, s).contains('—'))
         assertNotNull(OrgInfoTexte.text(false, "quelle.wikipedia", listOf("A")))
     }

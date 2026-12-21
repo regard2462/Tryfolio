@@ -14,8 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Quartalsdatensaetze der SEC (TSV in einer ZIP-Datei): Adressen aus der Seite, Auswahl der Quartale, Lesen der Dateien mit
-// gekuerzten Beispielzeilen, gleiche Geschaefte wie aus der XML-Meldung, nahestehende Privatpersonen, Auffuellen der Tage.
+// Quarterly datasets of the SEC (TSV in a ZIP file): addresses from the page, selection of the quarters, reading the files with
+// shortened sample rows, same trades as from the XML filing, related private persons, filling in the days.
 class Fassung085SecQuartalTest {
 
     @Before fun salz() { Nahestehend.salzSetzen("testsalz") }
@@ -55,7 +55,7 @@ class Fassung085SecQuartalTest {
 
     private fun lesen(trans: ByteArray, sub: ByteArray, eigner: ByteArray) = SecQuartal.lesen(trans, { sub }, { eigner })!!
 
-    // ------------------------------------------------------------ Seite und Quartale
+    // ------------------------------------------------------------ Page and quarters
 
     @Test fun adressenKommenAusDerSeiteBeideWege() {
         val html = """
@@ -138,10 +138,10 @@ class Fassung085SecQuartalTest {
             trans("0001-26-000001", 1, "29-JUL-2026", "S", "100", "10.5", "900"),
             trans("0001-26-000001", 2, "29-JUL-2026", "S", "50", "10.7", "850"),
             trans("0001-26-000002", 3, "30-JUL-2026", "P", "1000", "2.5", "5000"),
-            // Zuteilung (A) und Steuerabzug (F) zaehlen nicht
+            // Grant (A) and tax withholding (F) do not count
             trans("0001-26-000003", 4, "30-JUL-2026", "A", "1000", "0", "9000"),
             trans("0001-26-000003", 5, "30-JUL-2026", "F", "300", "11", "8700"),
-            // Berichtigung (4/A), ohne Kuerzel und Kuerzel NONE fallen weg
+            // Amendment (4/A), without ticker and ticker NONE are dropped
             trans("0001-26-000004", 6, "30-JUL-2026", "P", "10", "1", "10"),
             trans("0001-26-000005", 7, "30-JUL-2026", "P", "10", "1", "10"),
             trans("0001-26-000006", 8, "30-JUL-2026", "P", "10", "1", "10"),
@@ -182,7 +182,7 @@ class Fassung085SecQuartalTest {
         assertFalse(k.plan)
     }
 
-    // Dieselbe Meldung als XML und als TSV-Zeilen ergibt dieselben Geschaefte
+    // The same filing as XML and as TSV rows yields the same trades
     @Test fun tsvUndXmlLiefernDieselbenGeschaefte() {
         fun tr(code: String, tag: String, n: String, p: String, nach: String, di: String) =
             "<nonDerivativeTransaction><transactionDate><value>$tag</value></transactionDate><transactionCoding><transactionCode>$code</transactionCode></transactionCoding>" +
@@ -220,7 +220,7 @@ class Fassung085SecQuartalTest {
         assertEquals("Carla Chef", g.p)
     }
 
-    // ------------------------------------------------------------ nahestehende Privatpersonen
+    // ------------------------------------------------------------ related private persons
 
     @Test fun angehoerigeStehenOhneNamenMitGesalzenerKennung() {
         val t = datei(kopfTrans, trans("0001-26-000001", 1, "29-JUL-2026", "S", "100", "10", "100"), trans("0001-26-000002", 2, "30-JUL-2026", "S", "100", "10", "100"))
@@ -237,18 +237,18 @@ class Fassung085SecQuartalTest {
             assertEquals("N", it.r)
             assertTrue(it.pk.length == 32)
         }
-        // dieselbe Person im selben Unternehmen hat dieselbe Kennung, auch ueber mehrere Meldungen
+        // the same person in the same company has the same ID, also across several filings
         assertEquals(l[0].pk, l[1].pk)
         assertEquals(l[0].person, l[1].person)
-        // ohne den Namen im Klartext
+        // without the name in plain text
         assertFalse(l.toString().contains("Muster"))
         assertFalse(SecInsider.schreiben(SecInsider.Datei(geschaefte = l)).contains("Muster"))
-        // ein anderes Unternehmen gibt eine andere Kennung
+        // another company gives a different ID
         val t2 = datei(kopfTrans, trans("0001-26-000003", 1, "29-JUL-2026", "S", "100", "10", "100"))
         val s2 = datei(kopfSub, sub("0001-26-000003", "31-JUL-2026", cik = "0000000099", name = "Andere Corp", symbol = "AND"))
         val e2 = datei(kopfEigner, eigner("0001-26-000003", "Muster Maria Anna", "Other", txt = "Spouse of CEO"))
         assertNotEquals(l[0].pk, lesen(t2, s2, e2).single().pk)
-        // das Anzeigen nennt die Rolle, nicht den Namen
+        // the display names the role, not the name
         assertEquals("Nahestehende Person", Nahestehend.anzeige(l[0].p, de = true))
     }
 
@@ -259,18 +259,18 @@ class Fassung085SecQuartalTest {
             val e = datei(kopfEigner, eigner("0001-26-000001", name, rel, titel, txt))
             return lesen(t, s, e).single()
         }
-        // Fuehrungskraefte und Aufsicht behalten ihren Namen
+        // Executives and supervisory board keep their name
         assertEquals("Anna Muster", lauf("Officer", "", "Muster Anna", "CFO").p)
         assertEquals("Anna Muster", lauf("Director", "", "Muster Anna").p)
-        // Grossaktionaer, ehemalige und Berater unter "Other" ohne Verwandtschaft ebenfalls
+        // Major shareholder, former ones and advisers under "Other" without kinship likewise
         assertEquals("Anna Muster", lauf("TenPercentOwner", "", "Muster Anna").p)
         assertEquals("Anna Muster", lauf("Other", "Former VP", "Muster Anna").p)
         assertEquals("Anna Muster", lauf("Other", "Consultant", "Muster Anna").p)
-        // wer Director oder Officer ist, bleibt sichtbar, auch mit Zusatztext
+        // whoever is Director or Officer stays visible, also with extra text
         assertEquals("Anna Muster", lauf("Director,Other", "spouse", "Muster Anna").p)
-        // Gesellschaften behalten ihren Namen
+        // Companies keep their name
         assertEquals("Muster Family Trust", lauf("Other", "Spouse trust", "Muster Family Trust").p)
-        // Verwandtschaft unter "Other": ohne Namen
+        // Kinship under "Other": without name
         assertEquals(Nahestehend.PLATZHALTER, lauf("Other", "Son of Chairman", "Muster Paul").p)
     }
 
@@ -286,7 +286,7 @@ class Fassung085SecQuartalTest {
         val t = datei(kopfTrans, trans("0001-26-000001", 1, "29-JUL-2026", "S", "100", "10", ""))
         val s = datei(kopfSub, sub("0001-26-000001", ""))
         val e = datei(kopfEigner, eigner("0001-26-000001", "Muster Maria Anna", "Other", txt = "Spouse of CEO"))
-        // beide Wege bilden dieselbe Kennung
+        // both paths form the same ID
         assertEquals(x.pk, lesen(t, s, e).single().pk)
     }
 
@@ -309,7 +309,7 @@ class Fassung085SecQuartalTest {
         }
         val l = SecQuartal.lesen(aus.toByteArray())!!
         assertEquals("Anna Muster", l.single().p)
-        // ohne eine der Dateien kein Ergebnis
+        // without one of the files no result
         val ohne = ByteArrayOutputStream()
         ZipOutputStream(ohne).use { z -> z.putNextEntry(ZipEntry("SUBMISSION.tsv")); z.write(s); z.closeEntry() }
         assertNull(SecQuartal.lesen(ohne.toByteArray()))
@@ -324,13 +324,13 @@ class Fassung085SecQuartalTest {
         val bytes = SecInsider.schreibenBytes(d)
         assertEquals(d, SecInsider.lesen(bytes))
         assertEquals(d, SecInsider.lesen(bytes.decodeToString()))
-        // ein gespeicherter Stand ohne die neuen Felder bleibt lesbar
+        // a stored state without the new fields stays readable
         val alt = SecInsider.lesen("{\"geschaefte\":[],\"stand\":\"2026-01-01\",\"namen\":1}")!!
         assertTrue(alt.quartale.isEmpty())
         assertEquals("", alt.nachholVon)
     }
 
-    // ------------------------------------------------------------ Auffuellen der Tage
+    // ------------------------------------------------------------ Filling in the days
 
     private fun idx(vararg a: Pair<String, String>) = a.joinToString("\n") { (acc, cik) -> "4  Beispiel Corp  4  $cik  20261123  edgar/data/$cik/$acc.txt" }
 
@@ -355,21 +355,21 @@ class Fassung085SecQuartalTest {
                 else -> MarketApi.Antwort(404, null)
             }
         }
-        // zweite Meldung ist schon bekannt: wird ohne Abruf uebersprungen
+        // second filing is already known: skipped without fetch
         val e1 = f.etappe("2026-11-23", 0, gestern, setOf("0000000001-26-000002"), 1)
         assertEquals(SecTagesFueller.Lage.WEITER, e1.lage)
         assertEquals("2026-11-23", e1.tag)
-        // erste Meldung gelesen, die bekannte zweite uebersprungen, die dritte kommt in der naechsten Etappe
+        // first filing read, the known second one skipped, the third comes in the next stage
         assertEquals(2, e1.pos)
         assertEquals(1, e1.geschaefte.size)
         assertEquals("2026-11-23", e1.geschaefte.single().f)
         assertNull(e1.fertigBis)
-        // zwei Abrufe je Meldung (Verzeichnis und XML) plus das Tagesverzeichnis
+        // two fetches per filing (index and XML) plus the daily index
         assertEquals(3, a.size)
         val e2 = f.etappe(e1.tag, e1.pos, gestern, setOf("0000000001-26-000002"), 10)
         assertEquals(1, e2.geschaefte.size)
         assertEquals("2026-11-23", e2.fertigBis)
-        // der Tag danach ist gestern: sein Verzeichnis fehlt noch, die App wartet ohne Fehler
+        // the day after is yesterday: its index is still missing, the app waits without error
         assertEquals(SecTagesFueller.Lage.FERTIG, e2.lage)
         assertEquals("2026-11-24", e2.tag)
         assertEquals(0, e2.pos)
@@ -405,7 +405,7 @@ class Fassung085SecQuartalTest {
         val f = fueller(ArrayList()) { MarketApi.Antwort(404, null) }
         val e = f.etappe("2026-11-20", 0, LocalDate.of(2026, 11, 24), emptySet(), 10)
         assertEquals(SecTagesFueller.Lage.FERTIG, e.lage)
-        // 20.11. Freitag, 23. Montag erfasst, 24. (gestern) fehlt noch
+        // 20.11. Friday, 23. Monday recorded, 24. (yesterday) still missing
         assertEquals("2026-11-23", e.fertigBis)
         assertEquals("2026-11-24", e.tag)
     }
@@ -413,7 +413,7 @@ class Fassung085SecQuartalTest {
     @Test fun beginnNachDemStandIstDerNaechsteHandelstag() {
         val f = fueller(ArrayList()) { MarketApi.Antwort(404, null) }
         assertEquals("2026-10-01", f.beginnNach("2026-09-30"))
-        // Freitag: der Montag
+        // Friday: the Monday
         assertEquals("2026-11-23", f.beginnNach("2026-11-20"))
         assertNotNull(f.beginnNach("2026-12-24"))
         assertNull(f.beginnNach(""))

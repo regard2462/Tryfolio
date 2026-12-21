@@ -1,5 +1,5 @@
-// Fassung 0.68: Uhrzeit des Tagesrueckblicks einstellbar. Naechste Ausfuehrung, Faelligkeit und vorlaeufiger Stand
-// je nach Uhrzeit (abends oder morgens), dazu die Gliederung der Mitteilungsarten.
+// Version 0.68: time of the daily review adjustable. Next run, due date and provisional state
+// depending on the time (evening or morning), plus the grouping of the notification types.
 package app.tryfolio.engine
 
 import app.tryfolio.data.MITTEILUNG_ALLE

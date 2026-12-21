@@ -9,7 +9,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 16, 1802: Je-Aktie-Zahlen gegen die Gesamtgroessen (Nettogewinn, Eigenkapital).
+// round 16, 1802: per-share figures against the totals (net income, equity).
 class Fassung081R16Test {
 
     private fun profil(
@@ -23,7 +23,7 @@ class Fassung081R16Test {
         mehr = MarketApi.MehrKennzahlen(aktien = aktien, buchwertJeAktie = buchwert),
     )
 
-    // Michelin-aehnlich: 712 Mio. Aktien zu 32 Euro, Nettogewinn 1,9 Mrd., Eigenkapital 11,5 Mrd.; die Quelle nennt 10,24 Euro Gewinn je Aktie
+    // Michelin-like: 712 million shares at 32 euros, net income 1.9 billion, equity 11.5 billion; the source states 10.24 euros EPS
     private fun michelin(eps: Double = 10.24, buchwert: Double = 16.15, dividende: Double = 0.0) =
         profil(eps, 3.1, 32.0, 22.8e9, 712e6, 475e6, 11.5e9, buchwert, dividende = dividende)
 
@@ -63,7 +63,7 @@ class Fassung081R16Test {
     @Test fun verlustfirmaWirdNichtGeprueft() {
         val p = profil(-2.0, 0.0, 10.0, 1e9, 100e6, -125e6, 1e9, 5.0, waehrung = "USD")
         assertSame(p, ProfilPlausibel.bereinigt(p, handelsWaehrung = "USD"))
-        // negatives Eigenkapital
+        // negative equity
         val q = profil(3.0, 10.0, 30.0, 3e9, 100e6, 75e6, -2e9, -20.0, waehrung = "USD")
         assertSame(q, ProfilPlausibel.bereinigt(q, handelsWaehrung = "USD"))
     }
@@ -76,10 +76,10 @@ class Fassung081R16Test {
     }
 
     @Test fun pencekursPasstZumBoersenwertInPfund() {
-        // Kurs 3200 Pence, Boersenwert 22,8 Mrd. Pfund, 712 Mio. Aktien, Gewinn je Aktie 2,67 Pfund, Bericht in Pfund
+        // price 3200 pence, market cap 22.8 billion pounds, 712 million shares, EPS 2.67 pounds, report in pounds
         val p = profil(2.67, 12.0, 3200.0, 22.8e9, 712e6, 475e6, 11.5e9, 16.15, waehrung = "GBP")
         assertSame(p, ProfilPlausibel.bereinigt(p, kurs = 3200.0, boersenwert = 22.8e9, handelsWaehrung = "GBp"))
-        // derselbe Wert mit falschem Gewinn je Aktie wird auch in Pence erkannt
+        // the same stock with wrong EPS is also detected in pence
         assertTrue(ProfilPlausibel.bereinigt(p.copy(eps = 10.24), kurs = 3200.0, boersenwert = 22.8e9, handelsWaehrung = "GBp").jeAktieGesperrt)
     }
 
@@ -90,7 +90,7 @@ class Fassung081R16Test {
     }
 
     @Test fun unpassenderBoersenwertLiefertKeinNeuesKgv() {
-        // Aktienzahl der Quelle 2 Mrd., Boersenwert durch Kurs nur 712 Mio.: beide Zahlen widersprechen sich
+        // share count of the source 2 billion, market cap divided by price only 712 million: both figures contradict each other
         val r = Runde16.pruefen(10.24, 16.15, 32.0, 22.8e9, 2e9, 1.9e9, 11.5e9, true)
         assertTrue(r.unbrauchbar)
         assertNull(r.kgv)
@@ -98,7 +98,7 @@ class Fassung081R16Test {
     }
 
     @Test fun faktorZweiIstDieGrenze() {
-        // Gewinn gesamt 1,9 Mrd. gegen 3,7 Mrd. (Faktor 1,95): passt; gegen 4,0 Mrd. (Faktor 2,1): unbrauchbar
+        // total earnings 1.9 billion against 3.7 billion (factor 1.95): fits; against 4.0 billion (factor 2.1): unusable
         assertFalse(Runde16.pruefen(5.2, 0.0, 32.0, 22.8e9, 712e6, 1.9e9, 0.0, true).unbrauchbar)
         assertTrue(Runde16.pruefen(5.6, 0.0, 32.0, 22.8e9, 712e6, 1.9e9, 0.0, true).unbrauchbar)
     }

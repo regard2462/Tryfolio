@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Watchlist mit optionalen Gewichten (Prozent je Symbol), Import aus Portfolios, Betrag je Wert in der Analyse.
+// watchlist with optional weights (percent per symbol), import from portfolios, amount per stock in the analysis.
 class Fassung082WatchlistGewichtTest {
 
     @Test fun positionenWerdenAufHundertNormiertUndOhneKuerzelFallenWeg() {
@@ -22,7 +22,7 @@ class Fassung082WatchlistGewichtTest {
 
     @Test fun rangUndGrenzeUndDoppelteSymbole() {
         val l = Watchlisten.ausPositionen(listOf<Pair<String?, Double>>("A" to 1.0, "B" to 5.0, "A" to 2.0, "C" to 3.0), hoechstens = 2)
-        // A zaehlt 3, B 5, C 3: B und A (Reihenfolge der ersten Nennung bei Gleichstand) bleiben
+        // A counts 3, B 5, C 3: B and A (order of first mention on a tie) remain
         assertEquals(listOf("B", "A"), l.map { it.first })
         assertEquals(100.0, l.sumOf { it.second }, 1e-9)
         assertEquals(5.0 / 8.0 * 100, l[0].second, 1e-9)
@@ -52,7 +52,7 @@ class Fassung082WatchlistGewichtTest {
     }
 
     @Test fun spaeterDazugekommenerWertZaehltMitDemMittel() {
-        // A 60, B 40, C ohne Gewicht: C bekommt das Mittel 50, Summe 150
+        // A 60, B 40, C without weight: C gets the mean 50, sum 150
         val a = Watchlisten.anteile(listOf("A", "B", "C"), mapOf("A" to 60.0, "B" to 40.0))
         assertEquals(1.0, a.values.sum(), 1e-9)
         assertEquals(60.0 / 150.0, a.getValue("A"), 1e-9)
@@ -73,18 +73,18 @@ class Fassung082WatchlistGewichtTest {
         a = Watchlisten.setzeGewichte(a, 1, mapOf("A" to 60.0, "B" to 40.0))
         assertEquals(mapOf("X" to 70.0, "Y" to 30.0), a.watchlisten[0].gewichte)
         assertEquals(mapOf("A" to 60.0, "B" to 40.0), a.watchlisten[1].gewichte)
-        // Erste Liste loeschen: die zweite rueckt samt Gewichten an ihren Platz
+        // delete the first list: the second moves up into its place with its weights
         val g = Watchlisten.loeschen(a, 0)
         assertEquals(listOf("A", "B"), g.ersteListe)
         assertEquals(mapOf("A" to 60.0, "B" to 40.0), g.ersteListeGewichte)
-        // Vereinigen: vorhandene Gewichte bleiben, neue kommen dazu
+        // merge: existing weights stay, new ones are added
         val v = Watchlisten.vereinigen(a, Account(ersteListe = listOf("X", "Z"), ersteListeGewichte = mapOf("X" to 1.0, "Z" to 9.0)))
         assertEquals(70.0, v.ersteListeGewichte.getValue("X"), 0.0)
         assertEquals(9.0, v.ersteListeGewichte.getValue("Z"), 0.0)
     }
 
     @Test fun alteSerialisierungOhneGewichteLaedt() {
-        // Stand aus 0.81: Listen ohne Gewichte
+        // state from 0.81: lists without weights
         val json = """{"app":"troetenrepublik","format":2,"account":{"cash":10.0,"watchlist":["SAP.DE","AAPL"],"weitereListen":[{"name":"Tech","symbole":["NVDA"]}]}}"""
         val a = (Backup.parse(json) as Backup.Outcome.Ok).payload.account
         assertEquals(listOf("SAP.DE", "AAPL"), a.watchlisten[0].symbole)

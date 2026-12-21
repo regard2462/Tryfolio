@@ -6,14 +6,14 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-// Kartenausschnitt um einen Engpass (Blatt „Engpass“): derselbe orthografische Blick wie im Globus, nur dicht herangezoomt.
-// Rechnet Begrenzungsrahmen, Radius, Beschriftungsanker und Platzierung der Namen ohne Oberflaeche.
+// Map section around a chokepoint (sheet „Engpass“): the same orthographic view as in the globe, only zoomed in closely.
+// Computes bounding box, radius, label anchors and placement of names without a UI.
 object EngpassAusschnitt {
-    // Breite zu Hoehe des Bildes
+    // Width to height of the image
     const val SEITENVERHAELTNIS = 1.5f
     const val STANDARD_HALB_GRAD = 5.0
 
-    // Halbe Breite des Ausschnitts in Grad Bogen (ab Mitte bis zum Rand), je nach Groesse der Meerenge
+    // Half width of the section in degrees of arc (from center to edge), depending on the size of the strait
     private val HALB_GRAD = mapOf(
         "chokepoint6" to 5.0, "chokepoint4" to 5.0, "chokepoint1" to 4.0, "chokepoint2" to 3.5, "chokepoint5" to 6.0,
         "chokepoint11" to 6.0, "chokepoint3" to 3.5, "chokepoint8" to 4.0, "chokepoint7" to 9.0, "chokepoint9" to 4.0,
@@ -25,8 +25,8 @@ object EngpassAusschnitt {
 
     fun halbGrad(id: String): Double = HALB_GRAD[id] ?: STANDARD_HALB_GRAD
 
-    // Begrenzungsrahmen in Grad: Mitte, halbe Ausdehnung in Laenge und Breite. Die Laenge wird mit der Breite des Ortes
-    // gedehnt (ein Grad Laenge ist dort kuerzer); sie springt ueber 180 Grad hinaus, damit sich der Rahmen nicht teilt.
+    // Bounding box in degrees: center, half extent in longitude and latitude. The longitude is stretched with the latitude of the
+    // place (a degree of longitude is shorter there); it runs beyond 180 degrees so that the box does not split.
     class Rahmen(val lon: Double, val lat: Double, val halbLon: Double, val halbLat: Double) {
         val minLon: Double get() = lon - halbLon
         val maxLon: Double get() = lon + halbLon
@@ -38,7 +38,7 @@ object EngpassAusschnitt {
             return lonUeberlappt(l, l)
         }
 
-        // Liegt der Bereich (von, bis) in Laenge und Breite ganz oder teilweise im Rahmen? Laengen auch um 360 Grad versetzt.
+        // Does the range (von, bis) in longitude and latitude lie wholly or partly inside the box? Longitudes also shifted by 360 degrees.
         fun schneidet(vonLon: Double, bisLon: Double, vonLat: Double, bisLat: Double): Boolean =
             bisLat >= minLat && vonLat <= maxLat && lonUeberlappt(vonLon, bisLon)
 
@@ -48,10 +48,10 @@ object EngpassAusschnitt {
         }
     }
 
-    // Breite des Bildes in Pixeln und halbe Breite in Grad Bogen: Radius der Kugel, damit der Rand genau so weit reicht.
+    // Width of the image in pixels and half width in degrees of arc: radius of the sphere so that the edge reaches exactly that far.
     fun radius(breite: Float, halbGrad: Double): Float = breite / 2f / sin(Math.toRadians(halbGrad.coerceIn(0.5, 60.0))).toFloat()
 
-    // Halbe Hoehe in Grad Bogen bei dieser Breite und diesem Seitenverhaeltnis
+    // Half height in degrees of arc at this width and aspect ratio
     fun halbHoeheGrad(halbGrad: Double, seitenverhaeltnis: Float = SEITENVERHAELTNIS): Double {
         val s = sin(Math.toRadians(halbGrad.coerceIn(0.5, 60.0))) / seitenverhaeltnis
         return Math.toDegrees(asin(s.coerceIn(0.0, 1.0)))
@@ -63,25 +63,25 @@ object EngpassAusschnitt {
         return Rahmen(s.lon, s.lat, min(halb * dehnung, 180.0), halbHoeheGrad(halb, seitenverhaeltnis))
     }
 
-    // Blick auf den Engpass: Mitte im Bild, Radius nach der Breite. Rueckgabe: der Rahmen in Grad.
+    // View of the chokepoint: center in the image, radius by width. Return value: the box in degrees.
     fun ansicht(s: Engpaesse.Stelle, breite: Float, hoehe: Float, a: GlobusAnsicht): Rahmen {
         val r = radius(breite, halbGrad(s.id))
         a.setze(s.lon, s.lat, breite / 2f, hoehe / 2f, r)
         return rahmen(s, breite / hoehe)
     }
 
-    // Beruehrt das Land den Rahmen? Grobe Auswahl ueber die Umrisskaesten der Ringe, damit nur Laender in der Naehe gezeichnet werden.
+    // Does the country touch the box? Rough selection via the outline boxes of the rings so that only nearby countries are drawn.
     fun beruehrt(l: GlobusLand, r: Rahmen): Boolean {
         for (ring in l.ringe) if (r.schneidet(ring.minLon.toDouble(), ring.maxLon.toDouble(), ring.minLat.toDouble(), ring.maxLat.toDouble())) return true
         return false
     }
 
-    // Ein Name im Bild: Mitte (x, y) und Groesse in Pixeln, vorrang fuer die Anrainer des Engpasses
+    // A name in the image: center (x, y) and size in pixels, vorrang for the states on the chokepoint
     class Name(val land: GlobusLand, val x: Float, val y: Float, val vorrang: Boolean)
 
-    // Ankerpunkt eines Landes im Bild (Pixel): Mitte des sichtbaren Teils. Die Punkte aller Ringe mit mindestens einem Punkt im
-    // Bild werden auf den Bildrand gezogen; die Mitte des Kastens darum liegt dort, wo das Land im Bild sitzt. Liegt sie
-    // nicht auf dem Land, gilt der Schwerpunkt der Umrisspunkte im Bild. null, wenn kein Punkt im Bild liegt.
+    // Anchor point of a country in the image (pixels): center of the visible part. The points of all rings with at least one point in the
+    // image are pulled to the image edge; the center of the box around them lies where the country sits in the image. If it does
+    // not lie on the country, the centroid of the outline points in the image applies. null if no point lies in the image.
     fun anker(l: GlobusLand, a: GlobusAnsicht, breite: Float, hoehe: Float): FloatArray? {
         var x0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
         var sx = 0.0; var sy = 0.0; var n = 0
@@ -116,7 +116,7 @@ object EngpassAusschnitt {
         return floatArrayOf((sx / n).toFloat(), (sy / n).toFloat())
     }
 
-    // Namen der Laender im Bild: Anrainer zuerst, danach die uebrigen nach Zahl der Umrisspunkte im Bild.
+    // Names of the countries in the image: states on the chokepoint first, then the others by number of outline points in the image.
     fun namen(karte: GlobusKarte, s: Engpaesse.Stelle, a: GlobusAnsicht, breite: Float, hoehe: Float, rahmen: Rahmen): List<Name> {
         val aus = ArrayList<Pair<Name, Int>>()
         for (l in karte.laender) {
@@ -128,12 +128,12 @@ object EngpassAusschnitt {
         return aus.sortedWith(compareByDescending<Pair<Name, Int>> { it.first.vorrang }.thenByDescending { it.second }).map { it.first }
     }
 
-    // Ein zu setzender Text: Mitte und Groesse in Pixeln
+    // A text to be placed: center and size in pixels
     class Platz(val x: Float, val y: Float, val w: Float, val h: Float, val vorrang: Boolean)
 
-    // Platziert Texte der Reihe nach im Bild (breite x hoehe) mit Abstand `luft` zu schon gesetzten und zu den Sperrflaechen
-    // (Kasten x0, y0, x1, y1). Ein Text mit Vorrang weicht senkrecht aus, bis er frei steht, die uebrigen entfallen bei
-    // Ueberdeckung. Jeder Text bleibt ganz im Bild. Ergebnis je Platz: obere linke Ecke oder null.
+    // Places texts one after the other in the image (breite x hoehe) with distance `luft` to already placed ones and to the blocked areas
+    // (box x0, y0, x1, y1). A text with priority moves vertically until it is free, the others are dropped on
+    // overlap. Every text stays completely in the image. Result per slot: upper left corner or null.
     fun platzieren(plaetze: List<Platz>, sperren: List<FloatArray>, breite: Float, hoehe: Float, luft: Float): List<FloatArray?> {
         val belegt = ArrayList<FloatArray>(sperren)
         val aus = ArrayList<FloatArray?>(plaetze.size)

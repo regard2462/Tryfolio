@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Renditemuster vor und nach ihrer Veroeffentlichung: Rechnung, mitgelieferte Datei, Texte.
+// Return patterns before and after their publication: calculation, bundled file, texts.
 class Fassung078AnomalienTest {
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
@@ -22,12 +22,12 @@ class Fassung078AnomalienTest {
         assertEquals(3, a.anzahl)
         assertEquals(0.8, a.studie, 1e-9)
         assertEquals(0.3, a.danach, 1e-9)
-        // Verhaeltnis der Mittelwerte: 1 - 0,3 / 0,8
+        // Ratio of the means: 1 - 0.3 / 0.8
         assertEquals(62.5, a.rueckgang, 1e-9)
         assertEquals(2, a.schwaecher)
         assertEquals(1, a.negativ)
         assertEquals(200.0 / 3, a.anteilSchwaecher, 1e-9)
-        // Die Zeit bis zur Veroeffentlichung zaehlt nur ueber die Signale, die solche Monate haben: 0,5 gegen 0,9
+        // The time until publication counts only over the signals that have such months: 0.5 against 0.9
         assertEquals(0.5, a.zwischen!!, 1e-9)
         assertEquals((1 - 0.5 / 0.9) * 100, a.rueckgangZwischen!!, 1e-9)
         val ohne = Anomalien.auswerten(listOf(s("b", 0.6, 0.7)))!!
@@ -45,7 +45,7 @@ class Fassung078AnomalienTest {
         assertEquals(0.0 to 1.0, Anomalien.spanne(emptyList()))
         assertEquals("c", Anomalien.naechstes(l, 0.8, -0.2)!!.k)
         assertEquals("b", Anomalien.naechstes(l, 0.0, 2.0)!!.k)
-        // Breite Flaeche: der waagerechte Abstand wiegt schwerer
+        // Wide area: the horizontal distance weighs more
         assertEquals("b", Anomalien.naechstes(l, 0.95, 1.3)!!.k)
         assertEquals("a", Anomalien.naechstes(l, 0.95, 1.3, breiteZuHoehe = 3.0)!!.k)
         assertNull(Anomalien.naechstes(emptyList(), 0.0, 0.0))
@@ -65,7 +65,7 @@ class Fassung078AnomalienTest {
             assertTrue(x.k, (x.zwischen == null) == (x.nZwischen == 0))
         }
         val a = Anomalien.auswerten(d.signale)!!
-        // Im Mittel bleibt nach der Veroeffentlichung weniger, aber mehr als null
+        // On average less remains after publication, but more than zero
         assertTrue(a.danach < a.studie && a.danach > 0)
         assertTrue(a.rueckgang > 0 && a.rueckgang < 100)
         assertTrue(a.schwaecher * 2 > a.anzahl)

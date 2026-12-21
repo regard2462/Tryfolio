@@ -5,13 +5,13 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.round
 
-// Reine Rechnung der Korrekturen aus Runde 9, Teil a (Wertpapierseite: Derivate und Hintergrund, Copytrading).
-// Ohne Oberflaeche, damit sie ohne Netz und Geraet testbar ist.
+// Pure calculation of the corrections from round 9, part a (security page: derivatives and background, copy trading).
+// Without UI, so that it is testable without network and device.
 object Runde9a {
 
-    // ------------------------------------------------------------ Zahlen
+    // ------------------------------------------------------------ Numbers
 
-    // Zahl mit echtem Minuszeichen (U+2212); was auf null rundet, steht ohne Vorzeichen (nicht „-0,00“).
+    // Number with a real minus sign (U+2212); what rounds to zero is shown without a sign (not „-0,00“).
     fun zahlMitMinus(v: Double, stellen: Int, loc: Locale): String {
         val f = 10.0.pow(stellen)
         val r = round(abs(v) * f) / f
@@ -19,23 +19,23 @@ object Runde9a {
         return if (v < 0 && r != 0.0) "−$text" else text
     }
 
-    // Rangplaetze nach Vorsprung und Trefferquote nur ab dieser Zahl an Kaeufen (drei bis fuenf Kaeufe sagen nichts aus)
+    // Rankings by edge and hit rate only from this number of purchases (three to five purchases say nothing)
     const val MIN_KAEUFE_RANG = 10
 
-    // ------------------------------------------------------------ Optionsscheine, Knock-outs, Faktoren
+    // ------------------------------------------------------------ Warrants, knock-outs, factor certificates
 
-    // „Delta ab“: Die Liste zeigt das Delta auf zwei Stellen gerundet, die Schwelle gilt fuer genau diese Anzeige
-    // (ein Schein mit 0,996 steht als „1,00“ da und gehoert zu „Delta ab 1,00“). Praktisch wertlose Scheine bleiben draussen.
+    // „Delta ab“ (delta from): the list shows delta rounded to two places, the threshold applies to exactly this display
+    // (a warrant with 0,996 shows as „1,00“ and belongs to „Delta ab 1,00“). Practically worthless warrants stay out.
     fun deltaPasst(delta: Double, ab: Double): Boolean {
         val a = abs(delta)
         return a >= 0.005 && round(a * 100.0) / 100.0 >= ab - 1e-9
     }
 
-    // Spalten, nach denen die Kopfzeile der Derivateliste sortiert.
+    // Columns by which the header of the derivatives list sorts.
     enum class Spalte { HAUPT, ZWEIT, SCHWELLE, PREIS }
 
-    // Sortierung nach einer der Zusatzspalten (Abstand oder Verfall, Basispreis oder Knock-out, Preis); Gleiches behaelt die
-    // bisherige Reihenfolge.
+    // Sorting by one of the extra columns (distance or expiry, strike or knock-out, price); equal items keep the
+    // previous order.
     fun <T> sortiere(
         liste: List<Pair<T, Double>>, spalte: Spalte, aufsteigend: Boolean,
         zweit: (T) -> Double, schwelle: (T) -> Double, preis: (T) -> Double,
@@ -49,33 +49,33 @@ object Runde9a {
         return if (aufsteigend) s else s.reversed()
     }
 
-    // Fenster der Faelligkeit: Das Ende liegt nie vor dem Start. Wer den Start hinter das Ende setzt oder das Ende vor den
-    // Start, schiebt die andere Grenze mit (0 = ohne Grenze).
+    // Maturity window: the end is never before the start. Whoever sets the start after the end or the end before the
+    // start moves the other limit along (0 = no limit).
     fun datumsGrenzen(lo: Long, hi: Long, startGesetzt: Boolean, neu: Long): Pair<Long, Long> =
         if (startGesetzt) (if (hi > 0 && neu > hi) neu to neu else neu to hi)
         else (if (lo > 0 && neu < lo) neu to neu else lo to neu)
 
-    // Plus der Faktorleiste: von „alle“ geht es auf den kleinsten Faktor der Liste (ein Schritt auf 1 haette keine Wirkung).
+    // Plus of the factor bar: from „alle“ (all) it goes to the smallest factor of the list (a step to 1 would have no effect).
     fun faktorPlus(aktuell: Int, kleinster: Int, groesster: Int): Int =
         if (aktuell < kleinster) kleinster else (aktuell + 1).coerceAtMost(groesster)
 
-    // Gamma der Rechnung gilt je Euro des Basiswerts; die Seite zeigt Kurs und Basispreis in der Handelswaehrung.
-    // fx = Euro je Einheit der Handelswaehrung.
+    // The calculation's gamma applies per euro of the underlying; the page shows price and strike in the trading currency.
+    // fx = euros per unit of the trading currency.
     fun gammaJeBasiswert(gamma: Double, fx: Double): Double = if (fx > 0.0) gamma * fx else gamma
 
-    // Eine offene Klammer am Ende eines abgeschnittenen Namens („Levoxyl (levothyroxine sodium“) wird geschlossen.
+    // An open parenthesis at the end of a truncated name („Levoxyl (levothyroxine sodium“) is closed.
     fun klammerZu(s: String): String {
         val offen = s.count { it == '(' } - s.count { it == ')' }
         return if (offen > 0) s + ")".repeat(offen) else s
     }
 
-    // ------------------------------------------------------------ Namen
+    // ------------------------------------------------------------ Names
 
     private val RECHTSFORM_GROSS = setOf("AG", "SA", "NV", "SE", "LP", "LLC", "LLP", "PLC", "ADR", "ETF", "AB", "ASA", "BV", "KG", "GMBH", "OYJ")
     private val RECHTSFORM_ENDE = setOf("INC", "CORP", "CO", "LTD", "LLC", "PLC", "LP", "AG", "SA", "NV", "SE", "ADR")
     private val ROEMISCH = Regex("^[IVXivx]{2,5}$")
 
-    // Rechtsformen und roemische Zahlen in Namen aus den Meldungen („Novartis Ag ADR“, „Reof Xxv, LLC“) in Grossschrift.
+    // Legal forms and Roman numerals in names from the filings („Novartis Ag ADR“, „Reof Xxv, LLC“) in capitals.
     fun rechtsformGross(name: String): String {
         val worte = name.split(' ')
         return worte.mapIndexed { i, w ->
@@ -96,8 +96,8 @@ object Runde9a {
     private fun firmenKern(n: String): String =
         n.lowercase().replace(Regex("[^a-z0-9 ]"), " ").split(' ').filter { it.isNotBlank() && it !in FIRMA_ZUSATZ }.joinToString("")
 
-    // Die Firma selbst steht nicht unter ihren Grossaktionaeren: Die Liste der SEC fuehrt auch Meldungen, die die Firma als
-    // Melderin ueber Beteiligungen an anderen Firmen abgegeben hat („INTEL CORP“ auf der Seite von Intel).
+    // The company itself is not listed among its major shareholders: the SEC list also contains filings that the company submitted as
+    // filer about stakes in other companies („INTEL CORP“ on Intel's page).
     fun istEigeneFirma(halter: String, firma: String): Boolean {
         val h = firmenKern(halter)
         val f = firmenKern(firma)
@@ -118,12 +118,12 @@ object Runde9a {
         "thomas" to listOf("tom", "tommy"), "daniel" to listOf("dan", "danny"), "rafael" to listOf("ted"), "john" to listOf("jack", "johnny"),
     )
 
-    // Bekannte Rufnamen einzelner Personen, deren amtlicher Vorname abweicht (Nachname, Vorname).
+    // Known nicknames of individual persons whose official first name differs (last name, first name).
     private val RUFNAMEN = mapOf(
         ("cruz" to "rafael") to "ted", ("tuberville" to "thomas") to "tommy", ("sullivan" to "daniel") to "dan", ("ricketts" to "john") to "pete",
     )
 
-    // Suche nach Namen: Teilstueck des amtlichen Namens oder des gebraeuchlichen Rufnamens („Ted Cruz“ findet „Rafael Cruz“).
+    // Search by name: part of the official name or of the common nickname („Ted Cruz“ finds „Rafael Cruz“).
     fun namePasst(name: String, suche: String): Boolean {
         val q = suche.trim().lowercase()
         if (q.isEmpty()) return true
@@ -137,26 +137,26 @@ object Runde9a {
         return alias.any { a -> q == a || (a + " " + worte.drop(1).joinToString(" ")).contains(q) }
     }
 
-    // Trefferliste der Namenssuche: Treffer im Staat oder Wahlkreis zuerst („CA“ zeigt die Kalifornier vor McCaul), sonst
-    // die bisherige Reihenfolge.
+    // Hit list of the name search: hits in the state or district first („CA“ shows the Californians before McCaul), otherwise
+    // the previous order.
     fun <T> ortZuerst(treffer: List<T>, suche: String, ort: (T) -> String): List<T> {
         val q = suche.trim()
         if (q.isEmpty()) return treffer
         return treffer.sortedByDescending { ort(it).startsWith(q, ignoreCase = true) }
     }
 
-    // Eine Person mit zwei Schreibweisen im Schluessel (Gross- und Kleinschreibung) ist eine Person.
+    // A person with two spellings in the key (upper and lower case) is one person.
     fun personenSchluessel(k: String): String = k.lowercase().replace(Regex("\\s+"), " ").trim()
 
-    // Name in ueblicher Schreibweise: komplett in Grossbuchstaben wird zu Anfangsbuchstaben gross.
+    // Name in the usual spelling: entirely in capitals becomes initial capitals.
     fun namenSchreibweise(name: String): String =
         if (name.any { it.isLowerCase() } || name.none { it.isLetter() }) name
         else name.split(' ').joinToString(" ") { w -> w.lowercase().split('-').joinToString("-") { it.replaceFirstChar { c -> c.titlecase() } } }
 
-    // Wahl zwischen zwei Schreibweisen derselben Person: die mit Kleinbuchstaben.
+    // Choice between two spellings of the same person: the one with lowercase letters.
     fun besserName(a: String, b: String): String = if (a.any { it.isLowerCase() } || b.none { it.isLowerCase() }) a else b
 
-    // Ausschuss-Namen des Kongresses auf Deutsch (nur die Hauptausschuesse; alles andere bleibt im Original).
+    // Committee names of Congress in German (only the main committees; everything else stays in the original).
     private val AUSSCHUESSE = mapOf(
         "agriculture" to "Landwirtschaft", "agriculture, nutrition, and forestry" to "Landwirtschaft, Ernährung und Forsten",
         "appropriations" to "Mittelbewilligung", "armed services" to "Streitkräfte", "banking, housing, and urban affairs" to "Banken, Wohnungswesen und Stadtentwicklung",
@@ -183,11 +183,11 @@ object Runde9a {
         return AUSSCHUESSE[kern] ?: AUSSCHUESSE[name.trim().lowercase()] ?: name
     }
 
-    // Gremien, die keine Ausschuesse sind (Caucus, Kommission, Gruppe): die Ueberschrift sagt dann „Ausschüsse und Gremien“.
+    // Bodies that are not committees (caucus, commission, group): the heading then says „Ausschüsse und Gremien“ (committees and bodies).
     fun nurAusschuesse(namen: List<String>): Boolean =
         namen.none { n -> Regex("caucus|commission|conference|group|task force", RegexOption.IGNORE_CASE).containsMatchIn(n) }
 
-    // Kuerzel der Meldedienste bei den Meldungen britischer Firmen, soweit sicher bekannt; sonst bleibt das Kuerzel.
+    // Abbreviations of the news services in the filings of British companies, as far as reliably known; otherwise the abbreviation stays.
     fun meldeDienst(kuerzel: String): String = when (kuerzel.trim().uppercase()) {
         "RNS" -> "Regulatory News Service"
         "PRN" -> "PR Newswire"
@@ -201,17 +201,17 @@ object Runde9a {
 
     fun istGesellschaft(name: String): Boolean = GESELLSCHAFT.containsMatchIn(name)
 
-    // Meldungen von Gesellschaften, die dieselben Aktien ueber eine Beteiligungskette halten, werden je Aktie nicht addiert:
-    // Personen zaehlen alle, von den Gesellschaften nur die mit dem groessten Wert.
+    // Filings of companies that hold the same shares through a chain of holdings are not added up per share:
+    // all persons count, of the companies only those with the largest value.
     fun <T> ketteBereinigt(liste: List<T>, symbol: (T) -> String, name: (T) -> String, wert: (T) -> Double): List<T> =
         liste.groupBy(symbol).flatMap { (_, l) ->
             val (ges, pers) = l.partition { istGesellschaft(name(it)) }
             pers + listOfNotNull(ges.maxByOrNull(wert))
         }
 
-    // ------------------------------------------------------------ Fusstexte und Linke
+    // ------------------------------------------------------------ Footnotes and links
 
-    // Fusstext aus Hinweis und Notiz: Hat der Hinweis Aufzaehlungspunkte, werden die Saetze der Notiz eigene Punkte.
+    // Footnote from hint and note: if the hint has bullet points, the sentences of the note become points of their own.
     fun fussText(hinweis: String, notiz: String): String {
         if (notiz.isBlank()) return hinweis
         if (!hinweis.contains('•')) return "$hinweis $notiz"
@@ -219,31 +219,31 @@ object Runde9a {
         return hinweis + "\n" + punkte
     }
 
-    // Adressen mit Leerzeichen nach „www.“ („https://www. youtube.com/...“) zusammenziehen.
+    // Join addresses with a space after „www.“ („https://www. youtube.com/...“).
     fun linkRepariert(text: String): String = text.replace(Regex("(https?://www\\.)\\s+"), "$1")
 
-    // ------------------------------------------------------------ Studien
+    // ------------------------------------------------------------ Studies
 
-    // Laufende Studien je hoechster Phase (1 bis 4, 0 = ohne Phase); Phasen ohne Studie fehlen. Die Summe ist die Gesamtzahl.
+    // Ongoing studies by highest phase (1 to 4, 0 = no phase); phases without a study are missing. The sum is the total number.
     fun phasenVerteilung(phasen: List<Int>): List<Pair<Int, Int>> =
         listOf(1, 2, 3, 4, 0).map { p -> p to phasen.count { it == p } }.filter { it.second > 0 }
 
-    // ------------------------------------------------------------ Konzern
+    // ------------------------------------------------------------ Corporate group
 
-    // Der aktuelle CEO aus den Meldungen der SEC gilt: Andere Personen verlieren die Rolle CEO (Wikidata nennt auch fruehere).
-    // Ist die Amtsbezeichnung die des Konzernchefs selbst und nicht die einer Teilfirma, eines Bereichs oder einer Interimsrolle
-    // ("CEO, Intel Products", "Interim Co-CEO")? (Runde 13, 2019)
+    // The current CEO from the SEC filings applies: other persons lose the role CEO (Wikidata also names former ones).
+    // Is the title that of the group chief himself and not that of a subsidiary, a division or an interim role
+    // ("CEO, Intel Products", "Interim Co-CEO")? (Round 13, 2019)
     private val TEIL_CEO = Regex("interim|\\bco-|co chief|division|products|\\bgroup\\b|business|\\bunit\\b|foundry|segment|region|america|international", RegexOption.IGNORE_CASE)
     fun reinerCeo(titel: String): Boolean = Regex("chief executive|\\bceo\\b", RegexOption.IGNORE_CASE).containsMatchIn(titel) && !TEIL_CEO.containsMatchIn(titel)
 
-    // Der Chef aus den Meldungen: unter den Personen mit der Rolle CEO zuerst eine mit reiner CEO-Bezeichnung, die juengste zuerst.
+    // The chief from the filings: among the persons with the role CEO first one with a pure CEO title, the latest first.
     fun sekChef(sec: List<Konzern.Person>): Konzern.Person? {
         val ceos = sec.filter { Konzern.Rolle.CEO in it.rollen }
         return ceos.firstOrNull { reinerCeo(it.titel) } ?: ceos.firstOrNull()
     }
 
-    // Hat die SEC einen Chef mit reiner Bezeichnung, verlieren die anderen Personen der Meldungen die Rolle CEO (Bereichschefs,
-    // Interimschefs, fruehere CEOs mit alter Meldung).
+    // If the SEC has a chief with a pure title, the other persons of the filings lose the role CEO (division heads,
+    // interim chiefs, former CEOs with an old filing).
     fun sekCeoBereinigt(sec: List<Konzern.Person>): List<Konzern.Person> {
         val chef = sekChef(sec) ?: return sec
         if (!reinerCeo(chef.titel)) return sec
@@ -255,8 +255,8 @@ object Runde9a {
         }
     }
 
-    // Nur ein Chef mit reiner Bezeichnung entscheidet ueber die Rolle CEO der Wikidata-Personen; ein Bereichs- oder Interimschef
-    // der Meldungen (Intel: "CEO, Intel Products") nimmt dem Konzernchef die Rolle nicht.
+    // Only a chief with a pure title decides about the CEO role of the Wikidata persons; a division or interim chief
+    // of the filings (Intel: "CEO, Intel Products") does not take the role away from the group chief.
     fun ceoAbgleich(wikidata: List<Konzern.Person>, sec: List<Konzern.Person>): List<Konzern.Person> {
         val chef = sekChef(sec)?.takeIf { it.titel.isBlank() || reinerCeo(it.titel) } ?: return wikidata
         return wikidata.mapNotNull { p ->
@@ -267,8 +267,8 @@ object Runde9a {
         }
     }
 
-    // Hat die SEC mindestens sechs aktuelle Direktoren gemeldet, behalten Wikidata-Personen nur dann die Rolle Mitglied des Boards,
-    // wenn sie dort ebenfalls vorkommen (Wikidata fuehrt auch Ehemalige ohne Enddatum). Andere Rollen bleiben.
+    // If the SEC has reported at least six current directors, Wikidata persons only keep the role member of the board
+    // if they also appear there (Wikidata also lists former ones without an end date). Other roles stay.
     fun boardAbgleich(wikidata: List<Konzern.Person>, sec: List<Konzern.Person>): List<Konzern.Person> {
         val direktoren = sec.filter { Konzern.Rolle.MITGLIED in it.rollen }
         if (direktoren.size < 6) return wikidata
@@ -280,13 +280,13 @@ object Runde9a {
         }
     }
 
-    // ausgeschieden: Personen, die die Leitung verlassen haben (KonzernQuellen.ausgeschiedene); sie fallen aus der Wikidata-Liste weg.
+    // ausgeschieden: persons who have left the management (KonzernQuellen.ausgeschiedene); they drop out of the Wikidata list.
     fun leitungAbgleich(wikidata: List<Konzern.Person>, sec: List<Konzern.Person>, ausgeschieden: List<String> = emptyList()): List<Konzern.Person> =
         boardAbgleich(ceoAbgleich(wikidata.filter { p -> ausgeschieden.none { Konzern.gleichePerson(it, p.name) } }, sec), sec)
 
-    // Genau ein CEO: Gibt es mehrere Personen mit der Rolle, behaelt die mit reiner Amtsbezeichnung aus den Meldungen (sonst die
-    // ohne Bezeichnung aus Wikidata mit dem juengsten Amtsbeginn) die Rolle, die anderen verlieren sie. Haben alle nur Teilbezeichnungen
-    // (Co-CEOs, Interim), bleibt alles, wie es ist.
+    // Exactly one CEO: if several persons have the role, the one with a pure title from the filings (otherwise the
+    // one without a title from Wikidata with the latest start of office) keeps the role, the others lose it. If all have only partial titles
+    // (co-CEOs, interim), everything stays as it is.
     fun genauEinCeo(leitung: List<Konzern.Person>): List<Konzern.Person> {
         val ceos = leitung.filter { Konzern.Rolle.CEO in it.rollen }
         if (ceos.size < 2) return leitung
@@ -306,16 +306,16 @@ object Runde9a {
         }
     }
 
-    // Amt bei der Notenbank: dort gilt keine Parteizugehoerigkeit.
+    // Office at the central bank: no party affiliation applies there.
     fun parteiunabhaengig(amt: String): Boolean = Regex("federal reserve|federal open market", RegexOption.IGNORE_CASE).containsMatchIn(amt)
 
-    // Name eines Meldenden der SEC („Siebel Thomas M“) als „Thomas M Siebel“; Gesellschaften bleiben, wie sie sind.
+    // Name of an SEC filer („Siebel Thomas M“) as „Thomas M Siebel“; companies stay as they are.
     fun personAnzeige(p: String): String =
         if (app.tryfolio.market.Nahestehend.ist(p)) app.tryfolio.market.Nahestehend.anzeige(p)
         else if (p.isBlank() || istGesellschaft(p) || p.trim().split(Regex("\\s+")).size > 4) p else Konzern.secName(p)
 
-    // ------------------------------------------------------------ Meldungszahlen
+    // ------------------------------------------------------------ Filing counts
 
-    // Meldungen einer Person in den letzten zwoelf Monaten (Tage der Meldungen in ms).
+    // Filings of a person in the last twelve months (days of the filings in ms).
     fun meldungen12(tage: List<Long>, jetzt: Long): Int = tage.count { it >= jetzt - 365L * 86_400_000L }
 }

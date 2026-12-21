@@ -13,8 +13,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gewinn je Segment (Auszuege echter Jahresberichte der SEC unter src/test/resources/sec/gewinn_*.xml), Ertragsqualitaet und Deckung
-// der Ausschuettung mit festen Zahlen.
+// earnings per segment (excerpts of real SEC annual reports under src/test/resources/sec/gewinn_*.xml), earnings quality and coverage
+// of the distribution with fixed numbers.
 class Fassung083SegmentQualitaetTest {
 
     private fun bericht(name: String): SecBericht.Auswertung {
@@ -27,7 +27,7 @@ class Fassung083SegmentQualitaetTest {
         div: Double? = null, rueck: Double? = null,
     ) = Qualitaet.Jahr(ende = ende, nettogewinn = ni, cashflow = cf, bilanzsumme = ta, freierCashflow = fcf, capex = capex, dividenden = div, rueckkauf = rueck)
 
-    // ------------------------------------------------------------ Segmente aus echten Berichten
+    // ------------------------------------------------------------ segments from real reports
 
     @Test(timeout = 20_000)
     fun appleSegmentgewinneUndZentrale() {
@@ -40,11 +40,11 @@ class Fassung083SegmentQualitaetTest {
         assertEquals(86_008_000_000.0, am.g, 1.0)
         assertEquals(198_083_000_000.0, am.u, 1.0)
         val e = SegmentQualitaet.segmente(b)!!
-        // Americas vorn, Marge 86.008 zu 198.083, Anteil am Konzerngewinn 158.063
+        // Americas ahead, margin 86,008 to 198,083, share of group earnings 158,063
         assertEquals("Americas", e.zeilen[0].name)
         assertEquals(86_008.0 / 198_083.0, e.zeilen[0].marge!!, 1e-9)
         assertEquals(86_008.0 / 158_063.0, e.zeilen[0].anteil!!, 1e-9)
-        // Die Zentrale (Forschung, Konzernkosten) steht als Unterschied da: -54.405 Mio.
+        // headquarters (research, corporate costs) appear as the difference: -54,405 million
         assertEquals(-54_405_000_000.0, e.nichtZugeordnet!!, 1.0)
         assertEquals(-54_405.0 / 158_063.0, e.nichtZugeordnetAnteil!!, 1e-9)
         assertEquals(1.0, e.zeilen.sumOf { it.anteil!! } + e.nichtZugeordnetAnteil!!, 1e-9)
@@ -66,7 +66,7 @@ class Fassung083SegmentQualitaetTest {
     @Test(timeout = 20_000)
     fun attOhneUntersegmenteUndMitZentraleAlsUnterschied() {
         val b = bericht("gewinn_att")
-        // Kommunikation und Lateinamerika; die Untersegmente (weitere Achse) und "Corporate And Other" sind keine Zeilen
+        // communication and Latin America; the sub-segments (further axis) and "Corporate And Other" are not rows
         assertEquals(2, b.segGewinne.size)
         assertEquals(27_927_000_000.0, b.segGewinne.first { it.n == "Communications" }.g, 1.0)
         assertEquals(145_000_000.0, b.segGewinne.first { it.n.startsWith("Latin America") }.g, 1.0)
@@ -96,14 +96,14 @@ class Fassung083SegmentQualitaetTest {
             override fun schreiben(name: String, text: String) {}
         }, { 0L }).formatAktuell(alt))
         val neu = SecBericht.Eintrag(bericht = bericht("gewinn_apple"))
-        // Speichern und Lesen behaelt die Segmentgewinne
+        // saving and reading keeps the segment earnings
         val zurueck = SecBericht.lesen(SecBericht.schreiben(SecBericht.Datei(mapOf("AAPL" to neu))))!!.werte.getValue("AAPL").bericht!!
         assertEquals(5, zurueck.segGewinne.size)
         assertEquals("USD", zurueck.gewinnWaehrung)
         assertEquals(SecBericht.FORMAT, zurueck.format)
     }
 
-    // ------------------------------------------------------------ Segmente, Grenzfaelle
+    // ------------------------------------------------------------ segments, edge cases
 
     @Test
     fun verlustsegmentBleibtMitNegativerMargeUndAnteil() {
@@ -113,7 +113,7 @@ class Fassung083SegmentQualitaetTest {
         assertEquals(listOf("A", "B"), e.zeilen.map { it.name })
         assertEquals(-0.2, e.zeilen[1].marge!!, 1e-12)
         assertEquals(-10.0 / 15.0, e.zeilen[1].anteil!!, 1e-12)
-        // Anteil ueber 100 %: Segment A bringt mehr als den Konzerngewinn, der Rest steht als nicht zugeordnet
+        // share above 100 %: segment A brings more than the group earnings, the rest is shown as unallocated
         assertEquals(2.0, e.zeilen[0].anteil!!, 1e-12)
         assertEquals(-5.0, e.nichtZugeordnet!!, 1e-12)
         assertEquals(-5.0 / 15.0, e.nichtZugeordnetAnteil!!, 1e-12)
@@ -141,10 +141,10 @@ class Fassung083SegmentQualitaetTest {
 
     @Test
     fun summeGehtAufInnerhalbDerToleranz() {
-        // Unterschied 0,05 bei 100 liegt unter 0,1 %: keine Zeile
+        // difference 0.05 at 100 is below 0.1 %: no row
         val e = SegmentQualitaet.segmente(listOf(SegmentGewinn("A", 10.0, 60.0), SegmentGewinn("B", 10.0, 40.05)), 100.0, 20.0)!!
         assertNull(e.nichtZugeordnet)
-        // Unterschied 0,5 bei 100 liegt darueber
+        // difference 0.5 at 100 is above it
         val f = SegmentQualitaet.segmente(listOf(SegmentGewinn("A", 10.0, 60.0), SegmentGewinn("B", 10.0, 39.5)), 100.0, 20.0)!!
         assertEquals(0.5, f.nichtZugeordnet!!, 1e-12)
     }
@@ -156,7 +156,7 @@ class Fassung083SegmentQualitaetTest {
         assertEquals(0.5, e.zeilen.first { it.name == "B" }.marge!!, 1e-12)
     }
 
-    // ------------------------------------------------------------ Ertragsqualitaet
+    // ------------------------------------------------------------ Earnings quality
 
     @Test
     fun cashConversionUndAccrualsMitFuenfJahren() {
@@ -169,12 +169,12 @@ class Fassung083SegmentQualitaetTest {
             jahr("2025-12-31", ni = 150.0, cf = 130.0, ta = 1500.0),
         )
         val e = SegmentQualitaet.ertragsqualitaet(jahre)!!
-        // Die letzten fuenf Jahre (2021 bis 2025): Cashflow 630, Gewinn 570
+        // the last five years (2021 to 2025): cash flow 630, earnings 570
         assertEquals(5, e.conversionJahre)
         assertEquals("2021-12-31", e.conversionVon)
         assertEquals("2025-12-31", e.conversionBis)
         assertEquals(630.0 / 570.0, e.conversion!!, 1e-12)
-        // Accruals 2025: (150 - 130) durch Schnitt der Bilanzsummen 1400 und 1500
+        // accruals 2025: (150 - 130) divided by the average of the total assets 1400 and 1500
         assertEquals(20.0 / 1450.0, e.accruals!!, 1e-12)
         assertEquals("2025-12-31", e.accrualsEnde)
         assertEquals(5, e.jahre.size)
@@ -186,7 +186,7 @@ class Fassung083SegmentQualitaetTest {
     fun verlustjahrOhneConversionUndFehlendesJahrOhneAccruals() {
         val jahre = listOf(
             jahr("2022-12-31", ni = -50.0, cf = 20.0, ta = 500.0),
-            // 2023 fehlt: die Bilanzsumme von 2022 darf nicht als Vorjahr von 2024 dienen
+            // 2023 is missing: the total assets of 2022 must not serve as previous year of 2024
             jahr("2024-12-31", ni = 40.0, cf = 60.0, ta = 600.0),
             jahr("2025-12-31", ni = 40.0, cf = 60.0, ta = 700.0),
         )
@@ -196,10 +196,10 @@ class Fassung083SegmentQualitaetTest {
         assertEquals(1.5, e.jahre[1].conversion!!, 1e-12)
         assertNull(e.jahre[1].accruals)
         assertEquals(-20.0 / 650.0, e.jahre[2].accruals!!, 1e-12)
-        // Summe ueber alle drei Jahre: Cashflow 140 durch Gewinn 30
+        // sum over all three years: cash flow 140 divided by earnings 30
         assertEquals(140.0 / 30.0, e.conversion!!, 1e-12)
         assertEquals(3, e.conversionJahre)
-        // Ohne ein einziges Jahr mit brauchbarem Wert gibt es kein Ergebnis
+        // without a single year with a usable value there is no result
         assertNull(SegmentQualitaet.ertragsqualitaet(jahre.take(2).let { listOf(it[0], it[1].copy(nettogewinn = -1.0)) }))
     }
 
@@ -218,7 +218,7 @@ class Fassung083SegmentQualitaetTest {
         assertEquals(-40.0 / 110.0, e.accruals!!, 1e-12)
     }
 
-    // ------------------------------------------------------------ Deckung
+    // ------------------------------------------------------------ coverage
 
     @Test
     fun stufenGrenzenSindInklusiv() {
@@ -245,7 +245,7 @@ class Fassung083SegmentQualitaetTest {
         assertEquals(0.8, d.jahre[1].quote!!, 1e-12)
         assertEquals(Stufe.KNAPP, d.jahre[1].stufe)
         assertEquals(0.3, d.jahre[2].quote!!, 1e-12)
-        // Summe 190 durch 400
+        // sum 190 divided by 400
         assertEquals(190.0 / 400.0, d.quote!!, 1e-12)
         assertEquals(Stufe.GUT, d.stufe)
         assertTrue(d.mitRueckkauf)
@@ -259,7 +259,7 @@ class Fassung083SegmentQualitaetTest {
         assertNull(d.quote)
         assertEquals(Stufe.NICHT, d.stufe)
         assertFalse(d.mitRueckkauf)
-        // Summe der Jahre negativ: ebenfalls nicht gedeckt, obwohl ein Jahr gut ist
+        // sum of the years negative: also not covered although one year is good
         val e = SegmentQualitaet.deckung(listOf(jahr("2024-12-31", fcf = 100.0, div = 10.0), jahr("2025-12-31", fcf = -200.0, div = 10.0)))!!
         assertEquals(Stufe.GUT, e.jahre[0].stufe)
         assertEquals(Stufe.NICHT, e.stufe)
@@ -275,7 +275,7 @@ class Fassung083SegmentQualitaetTest {
             jahr("2025-12-31", fcf = 100.0, div = 100.0),
         )
         val d = SegmentQualitaet.deckung(jahre)!!
-        // 2022 ohne Ausschuettung und 2024 ohne Free Cashflow zaehlen nicht
+        // 2022 without distribution and 2024 without free cash flow do not count
         assertEquals(listOf("2023-12-31", "2025-12-31"), d.jahre.map { it.ende })
         assertEquals(100.0, d.jahre[0].fcf, 1e-12)
         assertEquals(Stufe.KNAPP, d.jahre[1].stufe)
@@ -292,7 +292,7 @@ class Fassung083SegmentQualitaetTest {
         assertEquals(listOf("2021-12-31", "2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"), SegmentQualitaet.deckung(sieben)!!.jahre.map { it.ende })
     }
 
-    // ------------------------------------------------------------ Einlesen der Dividende
+    // ------------------------------------------------------------ reading in the dividend
 
     @Test
     fun dividendeAusDemAnbieterErstDieSummeDannStammaktien() {
@@ -305,12 +305,12 @@ class Fassung083SegmentQualitaetTest {
         ).joinToString(",") + "]}}"
         val j = Qualitaet.lesen(text)
         assertEquals(8208.0, j[0].dividenden!!, 1e-9)
-        // Fehlt die Summe, gilt der Wert fuer Stammaktien
+        // if the sum is missing, the value for common stock applies
         assertEquals(7000.0, j[1].dividenden!!, 1e-9)
         assertTrue("annualCashDividendsPaid" in Qualitaet.FELDER && "annualCommonStockDividendPaid" in Qualitaet.FELDER)
     }
 
-    // ------------------------------------------------------------ Bericht (PDF)
+    // ------------------------------------------------------------ report (PDF)
 
     private fun texte(d: ExportDaten, de: Boolean): List<String> =
         ExportBericht.bericht(d, de).flatMap { s -> s.befehle.filterIsInstance<SeitenText>().map { it.text } }
@@ -336,7 +336,7 @@ class Fassung083SegmentQualitaetTest {
             assertTrue(t.contains(tx("eq.titel")))
             assertTrue(t.contains(tx("eq.conv")))
             assertTrue(t.contains(tx("dk.label")))
-            // 2025: Ausschuettung 120 bei Free Cashflow 100, zusammen mit 2024 (190 zu 200) knapp
+            // 2025: distribution 120 with free cash flow 100, together with 2024 (190 to 200) tight
             assertTrue(t.contains(tx("dk.wert", if (de) "95 %" else "95%", tx("dk.stufe.KNAPP"))) || t.any { it.contains(tx("dk.stufe.KNAPP")) })
             assertTrue(t.contains(tx("dk.info")) || t.any { it.contains("Not investment advice") || it.contains("keine Anlageberatung") })
         }
@@ -347,11 +347,11 @@ class Fassung083SegmentQualitaetTest {
         val t = texte(berichtDaten(branche = "Banks - Regional", sektor = "Financial Services"), true)
         assertFalse(t.contains(Qualitaet083Texte.text(true, "eq.titel")))
         assertFalse(t.contains(Qualitaet083Texte.text(true, "dk.label")))
-        // Segmentgewinne gelten fuer jede Firma mit Bericht
+        // segment earnings apply to every company with a report
         assertTrue(t.any { it.startsWith(Qualitaet083Texte.text(true, "seg.titel")) })
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test
     fun texteDeutschUndEnglischMitGleichenSchluesseln() {

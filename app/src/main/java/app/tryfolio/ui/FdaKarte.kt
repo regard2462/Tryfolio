@@ -39,21 +39,21 @@ import app.tryfolio.market.Fda
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Politik
 
-// Zulassungen und Rueckrufe der FDA (seit 5.9) bei Pharma-, Biotech- und Medizintechnik-Aktien: die letzten zwoelf
-// Monate. Kernzeile mit den Zahlen, Zeitleiste der Zulassungen, je Marke eine Zeile; Rueckrufe je Produkt und Grund eine
-// Zeile mit Klasse als Pille, die volle Beschreibung der FDA erst nach einem Tipp (0.80).
+// Approvals and recalls of the FDA (since 5.9) for pharma, biotech and medical technology stocks: the last twelve
+// months. Core line with the numbers, timeline of approvals, one line per brand; recalls per product and reason a
+// line with class as a pill, the full FDA description only after a tap (0.80).
 @Composable
 internal fun FdaKarte(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
     val alle by state.fda.collectAsStateWithLifecycle()
     LaunchedEffect(symbol, firma) { runCatching { state.fdaLaden(symbol, firma) } }
     val e = alle[symbol]
-    // Kopf, Zulassungen, Rueckrufe und Fuss als einzelne Modelle: auf der Seite je Zeile ein Eintrag der LazyColumn
+    // Header, approvals, recalls and footer as individual models: on the page one LazyColumn item per line
     val modelle = remember(e, symbol, merker) { e?.let { fdaModelle(merker, it) } }
     ModellAusgabe(merker, "fda-kopf", modelle?.get(0))
     ModellAusgabe(merker, "fda-zul", modelle?.get(1))
     ModellAusgabe(merker, "fda-rueck", modelle?.get(2))
     ModellAusgabe(merker, "fda-fuss", modelle?.get(3))
-    // Quelle am Seitenende statt im Inhalt
+    // Source at the end of the page instead of in the content
     if (e != null && (e.zulassungen.isNotEmpty() || e.rueckrufe.isNotEmpty())) QuellenMelden(QuelleLink("openFDA (api.fda.gov)", "https://open.fda.gov"))
 }
 
@@ -67,7 +67,7 @@ internal fun LazyListScope.fdaAbschnitte(merker: SeitenMerker) {
 
 private fun fdaTag(iso: String) = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
 
-// Kleine Pille: ein kurzes Wort auf getoenter Flaeche, bricht nie um
+// Small pill: a short word on a tinted area, never wraps
 @Composable
 private fun FdaPille(text: String, flaeche: Color) {
     Box(Modifier.clip(RoundedCornerShape(50)).background(flaeche).padding(horizontal = 8.dp, vertical = 2.dp)) {
@@ -75,7 +75,7 @@ private fun FdaPille(text: String, flaeche: Color) {
     }
 }
 
-// Kernzeile: Zahl der Zulassungen und der Rueckrufe in den letzten zwoelf Monaten
+// Core line: number of approvals and recalls in the last twelve months
 @Composable
 private fun FdaKern(zulassungen: Int, rueckrufe: Int) {
     PunktText(
@@ -85,7 +85,7 @@ private fun FdaKern(zulassungen: Int, rueckrufe: Int) {
     )
 }
 
-// Zeitleiste ueber zwoelf Kalendermonate: ein Punkt je Zulassung, Punkte am selben Ort stapeln sich nach oben
+// Timeline over twelve calendar months: one dot per approval, dots at the same spot stack upwards
 @Composable
 private fun FdaZeitleiste(achse: FdaAnzeige.Achse, tage: List<String>) {
     val linie = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
@@ -109,12 +109,12 @@ private fun FdaZeitleiste(achse: FdaAnzeige.Achse, tage: List<String>) {
                 drawCircle(punkt, r, Offset(x, basis - r - 2.dp.toPx() - lage * (2 * r - 1.dp.toPx())))
             }
         }
-        // Beschriftung alle drei Monate am Monatsanfang
+        // Label every three months at the start of the month
         Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
             for (q in 0 until 4) {
                 val tag = achse.monat(q * 3).withDayOfMonth(15).atTime(12, 0).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
                 Box(Modifier.weight(1f)) {
-                    // Das Jahr steht am ersten Monat
+                    // The year is at the first month
                     Text(
                         Fmt.monthShort(tag) + if (q == 0) " " + achse.monat(0).year else "",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
@@ -125,7 +125,7 @@ private fun FdaZeitleiste(achse: FdaAnzeige.Achse, tage: List<String>) {
     }
 }
 
-// Eine Zeile je Marke: Name links, Datum rechts, darunter Wirkstoff und Pillen fuer Art und Haeufigkeit
+// One line per brand: name on the left, date on the right, below it active ingredient and pills for type and frequency
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ZulassungsZeileAnzeige(z: FdaAnzeige.ZulassungsZeile) {
@@ -146,8 +146,8 @@ private fun ZulassungsZeileAnzeige(z: FdaAnzeige.ZulassungsZeile) {
     }
 }
 
-// Eine Zeile je Produkt und Grund: Name mit Staerke links, Datum rechts, Kurzgrund, Pillen fuer Klasse, Art und Status.
-// Ein Tipp klappt die volle Beschreibung der FDA auf.
+// One line per product and reason: name with strength on the left, date on the right, short reason, pills for class, type and status.
+// A tap expands the FDA's full description.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RueckrufZeileAnzeige(r: FdaAnzeige.RueckrufZeile) {
@@ -186,7 +186,7 @@ private fun RueckrufZeileAnzeige(r: FdaAnzeige.RueckrufZeile) {
 }
 
 private fun fdaModelle(merker: SeitenMerker?, e: Fda.Ergebnis): List<ListenModell?> {
-    // Ohne Funde keine Karte
+    // Without findings no card
     if (e.zulassungen.isEmpty() && e.rueckrufe.isEmpty()) return listOf(null, null, null, null)
     val zeilenZ = FdaAnzeige.zulassungsZeilen(e.zulassungen)
     val zeilenR = FdaAnzeige.rueckrufZeilen(e.rueckrufe)

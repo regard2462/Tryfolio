@@ -26,9 +26,9 @@ import androidx.compose.ui.unit.sp
 import app.tryfolio.AppState
 import app.tryfolio.engine.PutCallRueckblick
 
-// Rueckblick in der Put/Call-Kachel (0.78): wo der heutige Wert in der Verteilung der Handelstage des Cboe-Archivs liegt.
-// Eine Zeile mit dem Rang, darunter die Verteilung als Saeulen mit dem heutigen Wert als Marke. Ohne Archiv (kein Netz)
-// steht nichts da.
+// Look back in the put/call tile (0.78): where today's value lies in the distribution of the trading days of the Cboe archive.
+// A row with the rank, below it the distribution as columns with today's value as a mark. Without an archive (no network)
+// nothing is shown.
 @Composable
 internal fun PutCallRueckblickTeil(state: AppState, heute: Double) {
     var archiv by remember { mutableStateOf<PutCallRueckblick.Archiv?>(null) }
@@ -62,7 +62,7 @@ internal fun PutCallRueckblickTeil(state: AppState, heute: Double) {
                 Offset(i * breite + luecke / 2, kopf + hoehe - h), Size(breite - luecke, h), CornerRadius(1.5.dp.toPx()),
             )
         }
-        // Heutiger Wert ueber seiner Saeule, Achse mit drei Werten darunter
+        // Today's value above its column, axis with three values below
         val t = messer.measure(heuteText, klein.copy(color = akzent), maxLines = 1, softWrap = false)
         val x = ((eigene + 0.5f) * breite - t.size.width / 2f).coerceIn(0f, size.width - t.size.width)
         drawText(t, topLeft = Offset(x, 0f))

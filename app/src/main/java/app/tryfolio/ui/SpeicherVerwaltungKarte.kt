@@ -32,8 +32,8 @@ import app.tryfolio.speicherLeeren085
 import app.tryfolio.speicherStand085
 import kotlinx.coroutines.launch
 
-// Abschnitt in Profil -> Erweitert: Speicher- und Cache-Verwaltung, Nur-WLAN-Option fuer grosse Abrufe
-// sowie Prozent-Modus (Depot-Anteile statt Geldbetraege) und Mehrere Depots.
+// Section in Profil -> Erweitert: storage and cache management, Wi-Fi-only option for large fetches
+// as well as percent mode (portfolio shares instead of money amounts) and multiple portfolios.
 @Composable
 internal fun SpeicherUndOptionenAbschnitt(
     state: AppState,
@@ -44,14 +44,14 @@ internal fun SpeicherUndOptionenAbschnitt(
     val deutsch = I18n.lang == Lang.DE
     val scope = rememberCoroutineScope()
     var staende by remember { mutableStateOf<List<SpeicherVerwaltung085.Stand>>(emptyList()) }
-    // Rueckfrage vor dem Loeschen: Kategorie (null = alle) und Groesse, die frei wird
+    // Confirmation before deleting: category (null = all) and the size that is freed
     var frage by remember { mutableStateOf<Pair<SpeicherVerwaltung085.Kategorie?, Long>?>(null) }
 
     LaunchedEffect(Unit) {
         staende = state.speicherStand085()
     }
 
-    // Mehrere Depots + Prozent-Modus
+    // Multiple portfolios + percent mode
     SectionHeader(Ausbau085Texte.t("depot.titel"))
     val aktivesName = verzeichnis.eintraege.firstOrNull { it.id == verzeichnis.aktiv }?.name
         ?: Ausbau085Texte.t("depot.haupt")
@@ -63,7 +63,7 @@ internal fun SpeicherUndOptionenAbschnitt(
         an = settings.prozentModus,
     ) { an -> scope.launch { state.settings.update { it.copy(prozentModus = an) } } }
 
-    // Speicher und Abrufe
+    // Storage and fetches
     SectionHeader(Ausbau085Texte.t("speicher.titel"))
     SchalterZeile085(
         titel = Ausbau085Texte.t("speicher.wlanTitel"),
@@ -92,7 +92,7 @@ internal fun SpeicherUndOptionenAbschnitt(
         }
     }
 
-    // Die Aufzeichnung der Tageskurse bleibt bei "alle leeren" und zählt hier nicht mit
+    // The recording of daily prices stays on "alle leeren" (clear all) and is not counted here
     val ohneSpur = staende.filter { it.kategorie != SpeicherVerwaltung085.Kategorie.AUFZEICHNUNG }.sumOf { it.bytes }
     if (ohneSpur > 0L) {
         Spacer(Modifier.height(4.dp))

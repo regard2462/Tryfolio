@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.InputStream
 
-// Runde 26: Abruf der Texte aus dem 10-K (nur oeffentliche SEC-Seiten, Zwischenspeicher je Woche, Fehler werden nicht gemerkt), ohne Netz.
+// Round 26: fetch of the texts from the 10-K (only public SEC pages, cache per week, errors are not remembered), without network.
 class Fassung081R26BerichtAbrufTest {
     private class Netz : FirmenAbruf {
         val texte = HashMap<String, String>()
@@ -54,7 +54,7 @@ class Fassung081R26BerichtAbrufTest {
     fun lestAusDemJuengstenZehnKUndMerktDasErgebnis() = runBlocking {
         val netz = Netz(); vorbereiten(netz); netz.texte[dokument] = html
         val d = dienst(netz)
-        // Ohne gespeicherten Stand der Firma (CIK) und ohne Kontakt kein Abruf
+        // Without stored state of the company (CIK) and without contact no fetch
         assertNull(d.firmentext("NVDA", true))
         assertNull(d.firmentext("NVDA", false))
         assertTrue(netz.abrufe.isEmpty())
@@ -66,11 +66,11 @@ class Fassung081R26BerichtAbrufTest {
         assertEquals("2026-02-25", f.eingang)
         assertTrue(f.geschaeft[0].startsWith("NVIDIA designs and sells chips"))
         assertEquals(2, f.risiken.size)
-        // Einreichungsliste und Dokument, nur oeffentliche Archivadressen der SEC
+        // List of submissions and document, only public archive addresses of the SEC
         assertEquals(vorher + 2, netz.abrufe.size)
         assertTrue(netz.abrufe.drop(vorher).all { it.startsWith("https://data.sec.gov/") || it.startsWith("https://www.sec.gov/Archives/") })
         assertEquals(dokument, netz.abrufe.last())
-        // Innerhalb einer Woche kein weiterer Abruf, danach wieder
+        // Within a week no further fetch, afterwards again
         d.firmentext("NVDA", true)
         assertEquals(vorher + 2, netz.abrufe.size)
         uhr += 8 * tag
@@ -83,7 +83,7 @@ class Fassung081R26BerichtAbrufTest {
         val netz = Netz(); vorbereiten(netz)
         val d = dienst(netz)
         d.laden("NVDA", "NVIDIA", true)
-        // Das Dokument fehlt (403, 429 oder Netzfehler): kein Ergebnis, nicht gemerkt
+        // The document is missing (403, 429 or network error): no result, not remembered
         assertNull(d.firmentext("NVDA", true))
         netz.texte[dokument] = html
         assertNotNull(d.firmentext("NVDA", true))
@@ -96,7 +96,7 @@ class Fassung081R26BerichtAbrufTest {
         d.laden("NVDA", "NVIDIA", true)
         val davor = netz.abrufe.count { it == dokument }
         assertNull(d.firmentext("NVDA", true))
-        // Das Dokument wird fuer andere Formen nicht noch einmal gelesen
+        // The document is not read again for other forms
         assertEquals(davor, netz.abrufe.count { it == dokument })
     }
 }

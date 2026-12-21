@@ -22,10 +22,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import java.io.File
 
-// Anbindung der Bausteine „Standorte“ und „Geschichte“ der Wertpapierseite an Netz, Einstellungen und Speicher. Je Wert
-// liegt eine kleine Datei auf dem Geraet (30 Tage gueltig, danach wird im Hintergrund erneuert). Abgerufen wird erst, wenn
-// der Hintergrund der Seite aufgeklappt ist. SEC nur mit Kontaktadresse unter Zugaenge, hoechstens zwei Abrufe je
-// Sekunde; GLEIF und Wikidata ohne Schluessel.
+// Connection of the building blocks „Standorte“ and „Geschichte“ of the security page to network, settings and storage. Per security
+// there is a small file on the device (valid for 30 days, then renewed in the background). Fetched only when
+// the background section of the page is expanded. SEC only with a contact address under Zugaenge, at most two fetches per
+// second; GLEIF and Wikidata without a key.
 
 private val firmaApi by lazy { MarketApi() }
 private val firmaSperre = Mutex()
@@ -48,7 +48,7 @@ internal suspend fun AppState.firmaAufloeser(): FirmaStandorte.Aufloeser {
     return FirmaStandorte.Aufloeser(karte?.laender.orEmpty().map { FirmaStandorte.Land(it.a2, it.en, it.de) })
 }
 
-// CIK des Werts: aus dem gemerkten 8-K-Ergebnis, den Insidermeldungen, sonst aus der Kuerzelliste der SEC
+// CIK of the security: from the remembered 8-K result, the insider filings, otherwise from the SEC's symbol list
 internal suspend fun AppState.firmaCik(symbol: String, name: String, sek: suspend (String) -> String?): String? {
     AchtKAbruf.gemerkt(symbol)?.cik?.takeIf { it.isNotBlank() }?.let { return it }
     sec.value?.geschaefte?.firstOrNull { it.k.equals(symbol, true) }?.c?.trimStart('0')?.takeIf { it.isNotBlank() }?.let { return it }
@@ -56,10 +56,10 @@ internal suspend fun AppState.firmaCik(symbol: String, name: String, sek: suspen
     return SecBericht.cikAusListe(liste, symbol, name)
 }
 
-// Wikidata: Land je Eintrag (Alpha-2). Ein Eintrag hat sein Land entweder selbst (P297), ueber P17, P495 oder ueber den Sitz
-// (P159, ein Ort mit P17); aufgeloest wird in hoechstens drei Runden.
-// vorab: Eintraege, die ein Staat sein koennen (Sitz, Land der Firma): ihre volle Aussagenliste ist riesig, darum zuerst nur der
-// Ländercode (P297) einzeln; hat der Eintrag keinen, folgt er wie die uebrigen
+// Wikidata: country per entry (alpha-2). An entry has its country either itself (P297), via P17, P495 or via the headquarters
+// (P159, a place with P17); resolved in at most three rounds.
+// vorab: entries that may be a state (headquarters, country of the company): their full statement list is huge, therefore first only the
+// country code (P297) individually; if the entry has none, it follows like the others
 internal suspend fun wikidataLaender(ids: Collection<String>, vorab: Collection<String> = emptyList()): Map<String, String> = WikidataAnspruch.sperre.withLock {
     val code = HashMap<String, String>()
     val verweis = HashMap<String, String>()
@@ -74,7 +74,7 @@ internal suspend fun wikidataLaender(ids: Collection<String>, vorab: Collection<
         val neu = offen.filter { geholt.add(it) }
         if (neu.isEmpty()) return@repeat
         val naechste = HashSet<String>()
-        // Kleine Gruppen und eine Obergrenze je Antwort: nie viele grosse Eintraege auf einmal im Speicher
+        // Small groups and an upper limit per response: never many large entries in memory at once
         for (teil in neu.chunked(10)) {
             val text = runCatching { firmaApi.anfrage(FirmaWikidata.eintraegeAdresse(teil, "claims"), max = 6_000_000).takeIf { it.ok }?.text }.getOrNull() ?: continue
             val entities = runCatching { Json.parseToJsonElement(text).jsonObject["entities"]?.jsonObject }.getOrNull() ?: continue
@@ -97,7 +97,7 @@ internal suspend fun wikidataLaender(ids: Collection<String>, vorab: Collection<
     ids.mapNotNull { id -> auf(id)?.let { id to it } }.toMap()
 }
 
-// Streift den Jahresbericht (HTML) und bricht ab, sobald Item 2 vollstaendig gelesen ist
+// Scans the annual report (HTML) and stops as soon as Item 2 has been read completely
 private fun item2Lesen(ein: java.io.InputStream): String? {
     val sb = StringBuilder()
     val puffer = ByteArray(32_768)
@@ -116,13 +116,13 @@ private fun item2Lesen(ein: java.io.InputStream): String? {
     return FirmaStandorte.item2Text(sb.toString())
 }
 
-// Was ohne Abruf bekannt ist (auch abgelaufen); null ohne gespeicherten Stand
+// What is known without a fetch (also expired); null without a stored state
 fun AppState.firmaStandorteGespeichert(symbol: String): FirmaStandorte.Daten? =
     runCatching { FirmaStandorte.lesen(firmaDatei("standorte", symbol).lesen().toString(Charsets.UTF_8)) }.getOrNull()
 
 fun firmaStandorteFrisch(d: FirmaStandorte.Daten?): Boolean = d != null && System.currentTimeMillis() - d.abgerufen < FIRMA_GUELTIG_MS
 
-// Standorte laden: Stand von der Platte, sonst SEC (Exhibit 21, Item 2), GLEIF und Wikidata
+// Load locations: state from disk, otherwise SEC (Exhibit 21, Item 2), GLEIF and Wikidata
 suspend fun AppState.firmaStandorte(symbol: String, name: String): FirmaStandorte.Daten? = withContext(Dispatchers.IO) {
     val alt = firmaStandorteGespeichert(symbol)
     if (firmaStandorteFrisch(alt)) return@withContext alt
@@ -135,7 +135,7 @@ suspend fun AppState.firmaStandorte(symbol: String, name: String): FirmaStandort
         var item2 = emptyList<String>()
         var bericht = ""; var berichtTag = ""
 
-        // SEC: Liste der Toechter und Item 2 des juengsten Jahresberichts
+        // SEC: list of subsidiaries and Item 2 of the latest annual report
         if (kennung != null) {
             val kopf = mapOf("User-Agent" to kennung, "Accept" to "*/*")
             suspend fun sek(url: String): String? {
@@ -163,7 +163,7 @@ suspend fun AppState.firmaStandorte(symbol: String, name: String): FirmaStandort
             }
         }
 
-        // GLEIF Level 2: Toechter mit Sitzland
+        // GLEIF Level 2: subsidiaries with country of domicile
         var gleif = emptyMap<String, Int>()
         var gleifGesamt = 0
         val isin = isinFor(symbol)
@@ -187,13 +187,13 @@ suspend fun AppState.firmaStandorte(symbol: String, name: String): FirmaStandort
             }
         }
 
-        // Wikidata: Sitzland und Toechter (P355) mit Land
+        // Wikidata: country of domicile and subsidiaries (P355) with country
         var sitz = ""
         var wikidata = emptyMap<String, Int>()
         val wd = runCatching { firmaWikidata(name) }.getOrNull()
         val qid = wd?.kennung?.takeIf { it.isNotBlank() }
         if (qid != null) {
-            // Nur die gebrauchten Aussagen, einzeln: nie der ganze Eintrag (bei grossen Firmen viele Megabyte)
+            // Only the needed statements, individually: never the whole entry (many megabytes for large companies)
             val claims = WikidataAnspruch.laden(qid, listOf("P159", "P17", "P355")) { u -> firmaApi.anfrage(u, max = WikidataAnspruch.MAX_BYTES).takeIf { it.ok }?.text }
             if (claims != null) {
                 netz = true
@@ -218,7 +218,7 @@ suspend fun AppState.firmaStandorte(symbol: String, name: String): FirmaStandort
 fun AppState.firmaGeschichteGespeichert(symbol: String): FirmaGeschichte.Daten? =
     runCatching { FirmaGeschichte.lesen(firmaDatei("geschichte", symbol, if (deutsch()) ".de" else ".en").lesen().toString(Charsets.UTF_8)) }.getOrNull()
 
-// Geschichte laden: Wikidata (Zeitaussagen), fruehere Namen laut SEC und Aktiensplits; die 8-K kommen aus AchtKAbruf
+// Load history: Wikidata (time statements), former names according to SEC and stock splits; the 8-K come from AchtKAbruf
 suspend fun AppState.firmaGeschichte(symbol: String, name: String): FirmaGeschichte.Daten? = withContext(Dispatchers.IO) {
     val alt = firmaGeschichteGespeichert(symbol)
     if (alt != null && System.currentTimeMillis() - alt.abgerufen < FIRMA_GUELTIG_MS) return@withContext alt

@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.floor
 
-// [0.88] Einsichten als Saetze auf der Wertpapierseite: Aus Zahlen, die die App schon rechnet, entstehen bis zu sechs kurze
-// Saetze (Lage im 52-Wochen-Bereich, KGV gegen den eigenen Median, operativer Hebel, Bilanz der Gewinnueberraschungen,
-// groesstes Segment). Reine Rechnung ohne Netz und ohne java.*; der Aufrufer reicht fertige Zahlen und einen Formatierer.
-// Jede Einsicht nennt den Fall (Schluessel des Satzes in i18n/Einsichten0812Texte), die eingesetzten Werte als Text und die
-// Rechnung dahinter, die beim Antippen erscheint. Fehlt eine Grundlage, fehlt der Satz; nichts wird geschaetzt.
+// [0.88] Insights as sentences on the security page: from numbers the app already computes, up to six short
+// sentences arise (position in the 52-week range, P/E against its own median, operating leverage, record of earnings surprises,
+// largest segment). Pure computation without network and without java.*; the caller passes finished numbers and a formatter.
+// Each insight names the case (key of the sentence in i18n/Einsichten0812Texte), the inserted values as text and the
+// calculation behind it, which appears on tapping. If a basis is missing, the sentence is missing; nothing is estimated.
 object Einsichten {
 
     enum class Art { LAGE_52, KGV_EIGEN, HEBEL, BILANZ, SEGMENT }
 
-    // Einsicht: fall zusammen mit art ergibt den Textschluessel "<art>.<fall>"; args gehen in den Satz, rechnung in die Erklaerung.
+    // Insight: fall together with art gives the text key "<art>.<fall>"; args go into the sentence, rechnung into the explanation.
     class Einsicht(val art: Art, val fall: String, val args: List<String>, val rechnung: List<String>, val werte: List<Double> = emptyList())
 
     interface Format {
@@ -22,55 +22,55 @@ object Einsichten {
         fun kompakt(v: Double): String
     }
 
-    // ------------------------------------------------------------ Schwellen
+    // ------------------------------------------------------------ Thresholds
 
-    // Bis zu diesem Abstand unter dem 52-Wochen-Hoch gilt der Kurs als nahe am Hoch
+    // Up to this distance below the 52-week high the price counts as near the high
     const val NAH_HOCH = 0.02
 
-    // Bis zu diesem Abstand ueber dem 52-Wochen-Tief gilt der Kurs als nahe am Tief
+    // Up to this distance above the 52-week low the price counts as near the low
     const val NAH_TIEF = 0.05
 
-    // Ein Kurs weiter als diesen Faktor ausserhalb der 52-Wochen-Spanne passt nicht zu ihr (andere Waehrung oder Datenfehler)
+    // A price further than this factor outside the 52-week range does not fit it (other currency or data error)
     const val KURS_TOLERANZ = 1.5
 
-    // Abstand zum eigenen Median, ab dem das KGV als ueber oder unter dem Schnitt gilt
+    // Distance to the own median from which the P/E counts as above or below average
     const val KGV_ABSTAND = 0.10
 
-    // Kleiner als dieser Umsatzwandel (Anteil) macht den Quotienten des Hebels unbrauchbar
+    // A revenue change smaller than this (fraction) makes the leverage quotient unusable
     const val MIN_UMSATZWANDEL = 0.02
 
-    // Hebel ab diesem Wert: Gewinn waechst (oder faellt) deutlich staerker als der Umsatz; unter HEBEL_GLEICH hinkt er hinterher
+    // Leverage from this value: earnings grow (or fall) considerably more strongly than revenue; below HEBEL_GLEICH they lag behind
     const val HEBEL_HOCH = 1.5
     const val HEBEL_GLEICH = 0.8
 
-    // Mindestzahl der Quartale mit Erwartung fuer die Bilanz, gewertet werden die letzten ANZAHL_QUARTALE
+    // Minimum number of quarters with an estimate for the record, the last ANZAHL_QUARTALE are evaluated
     const val MIN_QUARTALE = 3
     const val ANZAHL_QUARTALE = 4
 
-    // Ab diesem Anteil am Umsatz gilt das groesste Segment als Schwerpunkt
+    // From this share of revenue the largest segment counts as the focus
     const val SEGMENT_STARK = 0.60
 
     const val MAX_SAETZE = 6
 
-    // ------------------------------------------------------------ Eingaben
+    // ------------------------------------------------------------ Inputs
 
     class Lage(val preis: Double, val hoch: Double, val tief: Double)
 
-    // heute, median: Vielfaches (KGV); vonTag und bisTag: Tage seit 1970 der Reihe, aus der der Median stammt; n: Zahl der Stichtage
+    // heute, median: multiple (P/E); vonTag and bisTag: days since 1970 of the series the median comes from; n: number of reference dates
     class KgvSchnitt(val heute: Double, val median: Double, val vonTag: Long, val bisTag: Long, val n: Int)
 
-    // Zwei Geschaeftsjahre: neu und alt, mit Bezeichnung (z. B. "2025"), Umsatz und operativem Gewinn in der Berichtswaehrung
+    // Two fiscal years: new and old, with label (e.g. "2025"), revenue and operating profit in the reporting currency
     class JahrePaar(val labelNeu: String, val labelAlt: String, val umsatzNeu: Double, val umsatzAlt: Double, val ergNeu: Double, val ergAlt: Double)
 
-    // ist und erwartet je Quartal, aelteste zuerst
+    // actual and expected per quarter, oldest first
     class Quartale(val paare: List<Pair<Double, Double>>)
 
-    // Segmente (Name, Anteil am Umsatz als Anteil 0 bis 1) des Jahresberichts mit Geschaeftsjahr
+    // Segments (name, share of revenue as a fraction 0 to 1) of the annual report with fiscal year
     class Segmente(val anteile: List<Pair<String, Double>>, val jahr: Int)
 
-    // ------------------------------------------------------------ Rechnung
+    // ------------------------------------------------------------ Computation
 
-    // Anteil als Prozentzahl ohne Vorzeichen; unter 10 Prozent mit einer Nachkommastelle
+    // Fraction as a percentage without sign; below 10 percent with one decimal place
     internal fun prozent(f: Format, anteil: Double): String {
         val p = abs(anteil) * 100.0
         return f.pct(p, if (p < 10.0) 1 else 0)
@@ -101,7 +101,7 @@ object Einsichten {
         return Einsicht(Art.LAGE_52, fall, args, rechnung, werte)
     }
 
-    // Jahr aus Tagen seit 1970
+    // Year from days since 1970
     internal fun jahrAusTag(tag: Long): Int = 1970 + floor(tag / 365.2425).toInt()
 
     fun kgv(e: KgvSchnitt?, f: Format): Einsicht? {
@@ -175,7 +175,7 @@ object Einsichten {
         return Einsicht(Art.SEGMENT, fall, args, rechnung, listOf(vorn.second, s[1].second))
     }
 
-    // Alle Einsichten in fester Reihenfolge, hoechstens MAX_SAETZE
+    // All insights in fixed order, at most MAX_SAETZE
     fun alle(lage: Lage?, kgv: KgvSchnitt?, hebel: JahrePaar?, bilanz: Quartale?, segment: Segmente?, f: Format): List<Einsicht> =
         listOfNotNull(lage(lage, f), kgv(kgv, f), hebel(hebel, f), bilanz(bilanz, f), segment(segment, f)).take(MAX_SAETZE)
 }

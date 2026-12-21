@@ -8,14 +8,14 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-// Sitzung der US-Boersen nach Uhrzeit in New York (mit Sommerzeit): Vorboerse ab 4:00, regulaer 9:30 bis 16:00 (an verkuerzten
-// Tagen bis 13:00), Nachboerse bis 20:00 (verkuerzt bis 17:00), danach die Nacht (Overnight) bis 4:00, wenn am naechsten Tag
-// gehandelt wird. Beleg: 4:00 und 9:30 aus der Gegenanalyse, 16:00 und 20:00 sind die ueblichen Zeiten der Plaetze; Handel an
-// 23 Stunden an fuenf Tagen ist nicht eingerechnet. Feiertage und verkuerzte Tage kennt Boersenzeiten.
+// Session of the US exchanges by New York time (with daylight saving): pre-market from 4:00, regular 9:30 to 16:00 (on shortened
+// days until 13:00), after-hours until 20:00 (shortened until 17:00), then the night (overnight) until 4:00, if there is trading on the next
+// day. Source: 4:00 and 9:30 from the counter-analysis, 16:00 and 20:00 are the usual times of the venues; trading
+// 23 hours on five days is not included. Boersenzeiten knows holidays and shortened days.
 object UsSitzung {
     enum class Art { VORBOERSE, REGULAER, NACHBOERSE, OVERNIGHT, GESCHLOSSEN }
 
-    // eroeffnung: naechster Beginn der regulaeren Sitzung (null, wenn sie schon laeuft), schluss: Ende der laufenden regulaeren Sitzung
+    // eroeffnung: next start of the regular session (null if it is already running), schluss: end of the current regular session
     class Lage(val art: Art, val eroeffnung: Instant?, val schluss: Instant?)
 
     val ZONE: ZoneId = ZoneId.of("America/New_York")
@@ -52,7 +52,7 @@ object UsSitzung {
         return Lage(art, if (laufend) null else naechsteEroeffnung(jetzt), schluss)
     }
 
-    // Naechster Beginn der regulaeren Sitzung nach jetzt
+    // Next start of the regular session after jetzt
     fun naechsteEroeffnung(jetzt: Instant): Instant {
         var d = jetzt.atZone(ZONE).toLocalDate()
         repeat(14) {
@@ -62,8 +62,8 @@ object UsSitzung {
         return am(d, ERST)
     }
 
-    // Ob die laufende Kursmitteilung jetzt zu sehen ist. Ohne Auswahl immer. start: erst ab Handelsbeginn des Tages einblenden (an
-    // Tagen ohne Handel gar nicht), stopp: nach Handelsende des Tages ausblenden. erweitert: Vor- und Nachboerse zaehlen zum Handel.
+    // Whether the ongoing price notification is visible now. Without a selection always. start: only show from the start of trading of the day (not
+    // at all on days without trading), stopp: hide after the end of trading of the day. erweitert: pre-market and after-hours count as trading.
     fun sichtbar(jetzt: Instant, start: Boolean, stopp: Boolean, erweitert: Boolean): Boolean {
         if (!start && !stopp) return true
         val z = jetzt.atZone(ZONE)
@@ -79,13 +79,13 @@ object UsSitzung {
         }
     }
 
-    // Dauer in Minuten, auf ganze Minuten aufgerundet
+    // Duration in minutes, rounded up to full minutes
     fun minuten(von: Instant, bis: Instant): Long {
         val s = Duration.between(von, bis).seconds
         return if (s <= 0) 0 else (s + 59) / 60
     }
 
-    // Kurzform der Dauer: "35 min", "2 h 10 min", "1 d 3 h" (ab 24 Stunden ohne Minuten)
+    // Short form of the duration: "35 min", "2 h 10 min", "1 d 3 h" (from 24 hours without minutes)
     fun dauerText(minuten: Long): String {
         val m = minuten.coerceAtLeast(0)
         return when {

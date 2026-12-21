@@ -17,10 +17,10 @@ import app.tryfolio.engine.EnergieWelt
 import app.tryfolio.i18n.EnergieWeltTexte
 import app.tryfolio.i18n.I18n
 
-// Oel und Erdgas je Land auf den Seiten von Oel und Gas: Kernsatz zum groessten Foerderer, Balken der zehn groessten
-// Foerderer und Verbraucher, Ausfuhr und Einfuhr, Gasfackeln als Schaetzung aus Satellitenbildern. Daten aus dem Datenbuendel
-// (engine/EnergieWelt.kt), ohne Abruf. thema: "OEL" oder "GAS". Jede Zeile ist ein Eintrag der Seitenliste, Listen aller
-// Laender stehen eingeklappt.
+// Oil and natural gas per country on the oil and gas pages: core sentence on the largest producer, bars of the ten largest
+// producers and consumers, exports and imports, gas flaring as an estimate from satellite images. Data from the data bundle
+// (engine/EnergieWelt.kt), without a fetch. thema: "OEL" or "GAS". Every row is an entry of the page list, lists of all
+// countries are collapsed.
 
 private const val SPITZE = 10
 
@@ -43,7 +43,7 @@ internal fun LazyListScope.energieWeltAbschnitt(merker: SeitenMerker, thema: Str
     listenAbschnitt(merker, "energiewelt-$thema")
 }
 
-// Zahl je Thema: Oel in Millionen Barrel am Tag (Quelle in Tausend), Gas in Milliarden Kubikmetern
+// Number per topic: oil in million barrels per day (source in thousands), gas in billion cubic meters
 private fun zahl(thema: String, v: Double): String =
     if (thema == "OEL") Fmt.num(v / 1000, 2) else Fmt.num(v, if (v >= 100) 0 else 1)
 
@@ -51,8 +51,8 @@ private fun energieModell(merker: SeitenMerker, d: EnergieWelt.Datei, thema: Str
     val deutsch = I18n.lang == Lang.DE
     fun t(k: String, vararg w: String) = EnergieWeltTexte.text(deutsch, k, w.toList())
     val zustand = merker.zustand("energiewelt/$thema/offen") { emptySet<String>() }
-    // Der Lader steht oben in der Liste und ist beim Antippen weiter unten oft schon verworfen: das Modell darum hier neu
-    // setzen, sonst bliebe die Zeile zu, bis der Kopf der Karte wieder ins Bild kommt
+    // The loader is at the top of the list and is often already discarded when tapping further down: therefore set the model again
+    // here, otherwise the row would stay closed until the card's header comes back into view
     fun umschalten(k: String) {
         zustand.value = if (k in zustand.value) zustand.value - k else zustand.value + k
         merker.zustand<ListenModell?>("modell/energiewelt-$thema") { null }.value = energieModell(merker, d, thema, zustand.value, farbe, farbeNeben)
@@ -60,7 +60,7 @@ private fun energieModell(merker: SeitenMerker, d: EnergieWelt.Datei, thema: Str
     val zeilen = ArrayList<ZeilenDaten>()
     val block = if (thema == "OEL") d.oel else d.gas
 
-    // Rangfolge als Balken: die ersten zehn stehen da, alle weiteren hinter einer eingeklappten Zeile
+    // Ranking as bars: the first ten are shown, all others behind a collapsed row
     fun liste(kennung: String, kopf: String, rang: EnergieWelt.Rang, einheit: (Double) -> String, f: Color, alleTitel: String, unter: String? = null) {
         zeilen.add(ZeilenDaten("k-$kennung") { Zwischenkopf(kopf) })
         unter?.let { u -> zeilen.add(ZeilenDaten("u-$kennung") { PunktText(u, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp)) }) }
@@ -98,7 +98,7 @@ private fun energieModell(merker: SeitenMerker, d: EnergieWelt.Datei, thema: Str
         vr?.let { v ->
             liste("v", t("v.$thema", v.jahr.toString()), v, { zahl(thema, it) }, farbe, t("alleV"))
         }
-        // Ausfuhr und Einfuhr im letzten Jahr mit voller Foerderung und vollem Verbrauch, eingeklappt
+        // Exports and imports in the last year with full production and full consumption, collapsed
         if (f != null) {
             val nj = minOf(f.jahr, vr?.jahr ?: f.jahr)
             val netto = EnergieWelt.netto(b, nj)
@@ -127,7 +127,7 @@ private fun energieModell(merker: SeitenMerker, d: EnergieWelt.Datei, thema: Str
         }
     }
 
-    // Gasfackeln: Schaetzung aus Satellitenbildern, als solche gekennzeichnet
+    // Gas flaring: estimate from satellite images, marked as such
     if (EnergieWelt.hat(d.fackel)) {
         EnergieWelt.rang(d.fackel!!, mindestens = 5)?.let { x ->
             liste("x", t("fackel.titel", x.jahr.toString()), x, { Fmt.num(it, if (it >= 10) 1 else 2) }, farbeNeben, t("alleX"), unter = t("fackel.unter"))
@@ -136,6 +136,6 @@ private fun energieModell(merker: SeitenMerker, d: EnergieWelt.Datei, thema: Str
     if (zeilen.isEmpty()) return null
     val stand = Alter.tag(d.stand)?.let { Fmt.date(it * 86_400_000L + 43_200_000L) } ?: d.stand
     return ListenModell(titel = t("titel.$thema"), gross = true, kern = null, zeilen = zeilen, immerOffen = true, info = t("info.$thema", stand),
-        // Die Laenderlisten klappen selbst ein; eine Kappung der ganzen Karte wuerde die Fackeln mitten in der Liste abschneiden
+        // The country lists collapse themselves; capping the whole card would cut off the flaring in the middle of the list
         kappe = Int.MAX_VALUE)
 }

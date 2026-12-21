@@ -2,22 +2,22 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Kapitalkennzahlen aus dem letzten Geschaeftsjahr: Kurs je operativem Cashflow, Zinsdeckung, ROIC, Owner Earnings
-// (Buffett, Erhaltungs-Capex nach Greenwald) und FCF-Rendite. Reine Rechnungen ohne Abruf, Betraege in der Berichtswaehrung, Prozentwerte als Prozent
-// (5,0 = 5 %).
+// Capital metrics from the last fiscal year: price to operating cash flow, interest coverage, ROIC, owner earnings
+// (Buffett, maintenance capex after Greenwald) and FCF yield. Pure calculations without fetch, amounts in the reporting currency, percentages as percent
+// (5.0 = 5 %).
 object Kapitalkennzahlen {
 
     data class Ergebnis(val kursCashflow: Double?, val zinsdeckung: Double?, val roic: Double?, val ownerRendite: Double?, val fcfRendite: Double? = null)
 
-    // Boersenwert geteilt durch den operativen Cashflow; nur mit beiden endlichen, positiven Werten
+    // Market cap divided by operating cash flow; only with both finite, positive values
     fun kursCashflow(boersenwert: Double?, cashflow: Double?): Double? {
         if (boersenwert == null || cashflow == null || !boersenwert.isFinite() || !cashflow.isFinite()) return null
         if (!(boersenwert > 0) || !(cashflow > 0)) return null
         return boersenwert / cashflow
     }
 
-    // Gewinn vor Zinsen und Steuern geteilt durch den Zinsaufwand desselben Jahres; ohne Zinsangabe null (Apple etwa
-    // meldet den Zinsaufwand seit 2024 nicht mehr)
+    // Earnings before interest and taxes divided by the interest expense of the same year; null without interest data (Apple, for example,
+    // has not reported interest expense since 2024)
     fun zinsdeckung(j: Qualitaet.Jahr): Double? {
         val zins = j.zinsaufwand ?: return null
         val ebit = j.ebit ?: return null
@@ -25,12 +25,12 @@ object Kapitalkennzahlen {
         return ebit / zins
     }
 
-    // [Gemini-Pruefung] Die Quelle nennt den Zinsaufwand ausdruecklich mit null und der Gewinn vor Zinsen ist positiv: keine Zinsen zu decken.
-    // Fehlt die Angabe ganz (null), ist das keine Aussage.
+    // [Gemini review] The source states interest expense explicitly as zero and the earnings before interest are positive: no interest to cover.
+    // If the value is missing entirely (null), that says nothing.
     fun zinsFrei(j: Qualitaet.Jahr): Boolean = j.zinsaufwand == 0.0 && (j.ebit ?: 0.0) > 0.0
 
-    // [0.90] Investiertes Kapital: die Angabe der Quelle; ist sie nur das Eigenkapital (Nestle: 32,81 Mrd. CHF bei 57,85 Mrd. Schulden, ROIC 28,9 % statt 11 %),
-    // gilt Eigenkapital plus Nettofinanzschulden (Schulden minus Kasse, nicht unter null). Das Eigenkapital ist das der Stammaktionaere, sonst Bilanzsumme minus Verbindlichkeiten.
+    // [0.90] Invested capital: the figure of the source; if it is only the equity (Nestle: CHF 32.81 bn with 57.85 bn of debt, ROIC 28.9 % instead of 11 %),
+    // equity plus net financial debt (debt minus cash, not below zero) applies. Equity is that of the common shareholders, otherwise total assets minus liabilities.
     fun investiertesKapital(j: Qualitaet.Jahr): Double? {
         val quelle = j.investiertesKapital?.takeIf { it.isFinite() && it > 0.0 }
         val ek = j.eigenkapitalStamm?.takeIf { it.isFinite() && it > 0.0 }
@@ -43,7 +43,7 @@ object Kapitalkennzahlen {
         return quelle
     }
 
-    // Gewinn vor Zinsen nach Steuern geteilt durch das investierte Kapital, in Prozent
+    // Earnings before interest after taxes divided by invested capital, in percent
     fun roic(j: Qualitaet.Jahr): Double? {
         val ebit = j.ebit ?: return null
         val satz = j.steuersatz ?: return null
@@ -53,8 +53,8 @@ object Kapitalkennzahlen {
         return ebit * (1.0 - satz) / kapital * 100.0
     }
 
-    // Freier Cashflow: operativer Cashflow minus Investitionen in Anlagen (capex ist negativ gemeldet, das Vorzeichen egal); ohne capex
-    // der freie Cashflow der Quelle. [0.90] Frueher hiess diese Groesse "Owner Earnings", sie ist aber der FCF.
+    // Free cash flow: operating cash flow minus capital expenditure (capex is reported negative, the sign does not matter); without capex
+    // the free cash flow of the source. [0.90] Previously this quantity was called "Owner Earnings", but it is the FCF.
     fun freierCashflow(j: Qualitaet.Jahr): Double? {
         val cf = j.cashflow
         val capex = j.capex
@@ -62,12 +62,12 @@ object Kapitalkennzahlen {
         return j.freierCashflow
     }
 
-    // [0.90] Owner Earnings nach Buffett, mit Erhaltungs-Capex nach Greenwald et al., Value Investing (2001), Kapitel zum Ertragswert (EPV):
-    //   Wachstums-Capex = (Sachanlagen / Umsatz, Mittel der Jahre) × Umsatzzuwachs des Jahres
-    //   Erhaltungs-Capex = Capex − Wachstums-Capex, begrenzt auf 0 bis Capex
-    //   Owner Earnings = Nettogewinn + Abschreibungen − Erhaltungs-Capex
-    // Das ist eine Naeherung: Buffett (1986) nennt zusaetzlich Aenderungen des Umlaufvermoegens. Ohne Sachanlagen, Umsatz (zwei Jahre),
-    // Capex, Abschreibungen oder Gewinn gibt es keinen Wert. Das letzte Jahr der Liste ist das gerechnete.
+    // [0.90] Owner earnings after Buffett, with maintenance capex after Greenwald et al., Value Investing (2001), chapter on earnings power value (EPV):
+    //   growth capex = (PP&E / revenue, mean of the years) × revenue increase of the year
+    //   maintenance capex = capex − growth capex, limited to 0 to capex
+    //   owner earnings = net income + depreciation − maintenance capex
+    // This is an approximation: Buffett (1986) additionally names changes in working capital. Without PP&E, revenue (two years),
+    // capex, depreciation or earnings there is no value. The last year of the list is the calculated one.
     fun ownerEarnings(jahre: List<Qualitaet.Jahr>): Double? {
         val j = jahre.sortedBy { it.ende }
         val l = j.lastOrNull() ?: return null
@@ -88,15 +88,15 @@ object Kapitalkennzahlen {
         return gewinn + da - erhaltung
     }
 
-    // Owner Earnings (oder freier Cashflow) geteilt durch den Boersenwert, in Prozent
+    // Owner earnings (or free cash flow) divided by market cap, in percent
     fun ownerRendite(oe: Double?, boersenwert: Double?): Double? {
         if (oe == null || boersenwert == null || !boersenwert.isFinite() || !(boersenwert > 0)) return null
         return oe / boersenwert * 100.0
     }
 
-    // Alle vier Kennzahlen fuer das letzte Jahr; ohne Jahr null. Der Cashflow der letzten zwoelf Monate geht vor dem
-    // Jahreswert.
-    // [0.90] sbcModus: dieselbe Einstellung wie in den Modellen (Aktienverguetung.AUTO, IMMER, NIE): der freie Cashflow der Rendite zieht die aktienbasierte Verguetung ab
+    // All four metrics for the last year; null without a year. The cash flow of the last twelve months takes precedence over the
+    // annual value.
+    // [0.90] sbcModus: the same setting as in the models (Aktienverguetung.AUTO, IMMER, NIE): the free cash flow of the yield deducts share-based compensation
     fun berechne(jahre: List<Qualitaet.Jahr>, boersenwert: Double?, sbcModus: Int = Aktienverguetung.AUTO): Ergebnis? {
         val j = jahre.lastOrNull() ?: return null
         val kc = kursCashflow(boersenwert, j.cashflowLaufend ?: j.cashflow)

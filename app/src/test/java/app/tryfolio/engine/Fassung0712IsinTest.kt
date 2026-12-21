@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [07.12. 0.88] ISIN der Katalogaktien als Datenpaket (assets/katalog-isin.csv), Pruefziffer, Wahl unter mehreren Wikidata-Aussagen.
+// [07.12. 0.88] ISIN of the catalog stocks as a data package (assets/katalog-isin.csv), check digit, choice among several Wikidata statements.
 class Fassung0712IsinTest {
 
     @After fun zurueck() { IsinKatalog.setzen(null) }
@@ -23,7 +23,7 @@ class Fassung0712IsinTest {
     }
 
     @Test fun pruefzifferStichproben() {
-        // Apple, SAP, Umicore (neue ISIN), Nestle, Toyota, DroneShield
+        // Apple, SAP, Umicore (new ISIN), Nestle, Toyota, DroneShield
         for (i in listOf("US0378331005", "DE0007164600", "BE0974320526", "CH0038863350", "JP3633400001", "AU000000DRO2")) assertTrue(i, Wertsuche.pruefzifferOk(i))
         for (i in listOf("US0378331006", "DE0007164601", "BE0974320527", "CH003886335", "us0378331005", "")) assertFalse(i, Wertsuche.pruefzifferOk(i))
     }
@@ -52,13 +52,13 @@ class Fassung0712IsinTest {
 
     @Test fun wahlUnterMehrerenAussagen() {
         fun a(i: String, rang: Int = 1, ende: Boolean = false) = IsinKatalog.Aussage(i, rang, ende)
-        // Abgelehnte, beendete und falsche Pruefziffer fallen weg
+        // Deprecated, ended and wrong check digits are dropped
         assertEquals("BE0974320526", IsinKatalog.wahl(listOf(a("BE0003884047", 0), a("BE0003884047", 1, true), a("BE0974320527"), a("BE0974320526"))))
-        // Bevorzugter Rang vor normalem
+        // Preferred rank before normal
         assertEquals("BE0003884047", IsinKatalog.wahl(listOf(a("BE0974320526"), a("BE0003884047", 2))))
-        // Die gesuchte ISIN geht vor
+        // The searched ISIN takes precedence
         assertEquals("BE0003884047", IsinKatalog.wahl(listOf(a("BE0974320526"), a("BE0003884047")), gesucht = "be0003884047"))
-        // Nestle: Land der Boerse (.SW gibt CH) stellt die Schweizer ISIN vor die ADR-ISIN
+        // Nestle: country of the exchange (.SW gives CH) puts the Swiss ISIN before the ADR ISIN
         val nestle = listOf(a("US6410694060"), a("CH0038863350"))
         assertEquals("CH0038863350", IsinKatalog.wahl(nestle, land = IsinKatalog.landDerBoerse("NESN.SW")))
         assertEquals(listOf("CH0038863350", "US6410694060"), IsinKatalog.kandidaten(nestle, land = "CH"))
@@ -74,8 +74,8 @@ class Fassung0712IsinTest {
         assertNull(IsinKatalog.gleifTreffer("<html>"))
     }
 
-    // Das mitgelieferte Datenpaket: jede ISIN hat eine stimmende Pruefziffer, jedes Kuerzel steht im Katalog, das ISIN-Land
-    // passt zum Sitzland (Feld c) oder ist ein Sitzland-Praefix mit Holding-Land, die Stichproben stimmen.
+    // The shipped data package: every ISIN has a correct check digit, every ticker is in the catalog, the ISIN country
+    // matches the country of domicile (field c) or is a domicile prefix with holding country, the samples are correct.
     @Test fun datenpaketIstStimmig() {
         val text = File(assets(), IsinKatalog.DATEI).readText(Charsets.UTF_8)
         val b = IsinKatalog.lesen(text)

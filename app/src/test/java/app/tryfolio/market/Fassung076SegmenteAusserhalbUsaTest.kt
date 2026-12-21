@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.InputStream
 
-// Zuordnung von Boersenkuerzeln und Namen ausserhalb der USA zur SEC-Firma (Jahresberichte 20-F und 40-F), mit festen Daten.
+// Mapping of exchange tickers and names outside the USA to the SEC company (annual reports 20-F and 40-F), with fixed data.
 class Fassung076SegmenteAusserhalbUsaTest {
     private val liste = """{"0":{"cik_str":937966,"ticker":"ASML","title":"ASML HOLDING NV"},
         "1":{"cik_str":1000184,"ticker":"SAP","title":"SAP SE"},
@@ -52,10 +52,10 @@ class Fassung076SegmenteAusserhalbUsaTest {
 
     @Test(timeout = 20_000)
     fun gleichesKuerzelEinerAnderenFirmaWirdAbgelehnt() {
-        // ALV gehoert bei der SEC Autoliv, AI der C3.ai: Namen ohne gemeinsame Worte
+        // ALV belongs to Autoliv at the SEC, AI to C3.ai: names without common words
         assertNull(cik("ALV.DE", "Allianz SE"))
         assertNull(cik("AI.PA", "L'Air Liquide S.A."))
-        // Firma ohne SEC-Bericht
+        // Company without SEC report
         assertNull(cik("ROG.SW", "Roche Holding AG"))
         assertNull(cik("MC.PA", "LVMH Moet Hennessy Louis Vuitton SE"))
     }
@@ -69,7 +69,7 @@ class Fassung076SegmenteAusserhalbUsaTest {
         assertEquals("lm ericsson", SecBericht.nameKern("Telefonaktiebolaget LM Ericsson (publ)"))
     }
 
-    // ------------------------------------------------------------ Tochter ueber die Konzernmutter
+    // ------------------------------------------------------------ Subsidiary via the group parent
 
     private class Netz : FirmenAbruf {
         val texte = HashMap<String, String>()
@@ -100,7 +100,7 @@ class Fassung076SegmenteAusserhalbUsaTest {
         netz.texte["https://api.gleif.org/api/v1/lei-records/529900QBVWXMWANH7H45/ultimate-parent"] = mutter
         netz.texte[SecBericht.submissionsAdresse("99")] = """{"filings":{"recent":{"form":["6-K"],"accessionNumber":["x"],"filingDate":["2026-01-01"],"reportDate":[""],"isXBRL":[0]}}}"""
         val e = dienst(netz).laden("SHL.DE", "Siemens Healthineers AG", true, "DE000SHL1006")
-        // Die Firma wurde ueber die Mutter gefunden: ihre Einreichungen wurden abgefragt
+        // The company was found via the parent: its submissions were queried
         assertEquals(Status.KEIN_BERICHT, e.status)
         assertTrue(netz.abrufe.contains(SecBericht.submissionsAdresse("99")))
     }

@@ -34,11 +34,11 @@ import app.tryfolio.engine.KursScan.Muster
 import app.tryfolio.i18n.S
 import app.tryfolio.plattform.horizontalScrollMaus
 
-// Ansicht „Kursmuster“ im Aktienfinder (0.78): Scan der groessten liquiden Werte des gewaehlten Markts, dazu Depot und
-// Watchlist, nach fuenf Mustern auf Tagesschlusskursen. Je Muster die Treffer mit Kennzahl, Kurs und Tagesaenderung und
-// eine Zeile, wie es nach dem Muster im letzten Jahr weiterging.
+// View „Kursmuster“ (Price patterns) in the stock finder (0.78): scan of the largest liquid securities of the chosen market, plus portfolio and
+// watchlist, for five patterns on daily closing prices. Per pattern the hits with metric, price and daily change and
+// a line on how things went after the pattern in the last year.
 
-// Wahl der Ansicht; bleibt erhalten, solange die App laeuft.
+// Choice of the view; kept as long as the app runs.
 private object KursmusterWahl {
     var muster by mutableStateOf(Muster.HOCH20)
     var minKurs by mutableDoubleStateOf(KursScan.MIN_KURS)
@@ -51,7 +51,7 @@ private fun kursLabel(v: Double) = if (v <= 0) S.km("kursJeder") else S.km("kurs
 
 private fun volumenLabel(v: Double) = if (v <= 0) S.km("volumenJedes") else S.km("volumenAb", listOf(knapp(Fmt.compact(v))))
 
-// Kennzahl eines Treffers in Worten.
+// Metric of a hit in words.
 internal fun kursmusterZahl(m: Muster, t: KursScan.Treffer): String = when (m) {
     Muster.HOCH20, Muster.UEBER_SCHNITT20 -> S.km("zahl." + m.name, listOf(Fmt.pct(t.kennzahl, 1)))
     Muster.FLAGGE -> S.km("zahl." + m.name, listOf(Fmt.pct(t.kennzahl, 0), Fmt.pct(t.zusatz ?: 0.0, 1)))
@@ -66,7 +66,7 @@ internal fun FinderKursmusterAnsicht(state: AppState, universum: String, daten: 
     LaunchedEffect(universum) { KursScanLauf.lesen(state, universum) }
     val meins = lauf.universum == universum
     val stand = if (meins) lauf.stand else null
-    // Der Filter des gezeigten Ergebnisses steht in den Pillen
+    // The filter of the shown result is in the pills
     LaunchedEffect(stand?.zeit) { stand?.let { w.minKurs = it.minKurs; w.minVolumen = it.minVolumen } }
     var zeigen by remember(universum, w.muster) { mutableIntStateOf(20) }
 
@@ -118,7 +118,7 @@ internal fun FinderKursmusterAnsicht(state: AppState, universum: String, daten: 
         val m = w.muster
         Text(S.km("regel." + m.name), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp))
         stand.bilanzFuer(m)?.let { b ->
-            // Rendite nach dem Muster gegen alle Werte als zwei Balken, Maßstab der größere Betrag
+            // Return after the pattern versus all securities as two bars, scale the larger amount
             val signal = LocalSignal.current
             val hoechste = maxOf(abs(b.mittel), abs(b.markt)).takeIf { it > 0 } ?: 1.0
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp)) {
@@ -136,7 +136,7 @@ internal fun FinderKursmusterAnsicht(state: AppState, universum: String, daten: 
     HinweisInfo(S.km("erklaerung", listOf(KursScan.HOECHSTENS.toString())), kurz = hinweisText("hist"), modifier = Modifier.padding(top = 8.dp))
 }
 
-// Ein Treffer: Name und Kennzahl des Musters, rechts Kurs und Tagesaenderung. Ein Tipp oeffnet die Wertpapierseite.
+// A hit: name and metric of the pattern, on the right price and daily change. A tap opens the security page.
 @Composable
 private fun MusterZeile(t: KursScan.Treffer, m: Muster, onOpen: (String) -> Unit) {
     Row(

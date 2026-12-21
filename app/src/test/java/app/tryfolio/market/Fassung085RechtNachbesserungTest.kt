@@ -21,9 +21,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Offline-Pruefung der juristischen Nachbesserungen (0.85): Nahestehende (NL + Behoerdenlink),
-// Presse/Logos/nurSchlagzeile, GGL-Hinweis, Kraken-Futures-Zustimmung, kein 403-Retry-Wechsel,
-// Datenschutztexte, Doku und FinderTop20 ohne Indexreihen qs/qm.
+// Offline check of the legal rework (0.85): related parties (NL + authority link),
+// press/logos/nurSchlagzeile, GGL note, Kraken Futures consent, no 403 retry switching,
+// privacy texts, documentation and FinderTop20 without index series qs/qm.
 class Fassung085RechtNachbesserungTest {
 
     private fun datei(vararg pfade: String): File = pfade.map { File(it) }.first { it.exists() }
@@ -46,7 +46,7 @@ class Fassung085RechtNachbesserungTest {
         assertFalse(umgestellt.pk.contains("caron", ignoreCase = true))
         assertNull(euInsiderLink(umgestellt))
 
-        // Eigenmeldungen einer Fuehrungsperson mit echter Funktion bleiben unveraendert und anklickbar
+        // Own filings of an executive with a real function stay unchanged and clickable
         val eigen = EuInsider.Geschaeft(
             e = "Beispiel N.V.",
             isin = "NL0000000001",
@@ -95,7 +95,7 @@ class Fassung085RechtNachbesserungTest {
             assertFalse("nicht fälschlich getroffen: $ok", Rss.nurSchlagzeile(google, ok))
         }
 
-        // Keine Logos/Favicons fuer derStandard.at sowie nurSchlagzeile-Hosts
+        // No logos/favicons for derStandard.at and nurSchlagzeile hosts
         for (domain in listOf(
             "derstandard.at", "www.derstandard.at", "derstandard.de",
             "spiegel.de", "www.spiegel.de", "faz.net", "www.faz.net",

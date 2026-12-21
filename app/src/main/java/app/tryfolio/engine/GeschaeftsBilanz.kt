@@ -1,32 +1,32 @@
 package app.tryfolio.engine
 
-// Was ein Kauf oder Verkauf einer Person aus den Meldungen heute hergibt, ohne etwas zu erfinden: der Kurs seit dem Geschaeft
-// aus Sicht der Person, der Rest im Bestand mit heutigem Wert und der Gewinn nur dort, wo der Einstandspreis belegt ist
-// (Kauf am Markt in den Meldungen oder Ausuebungspreis einer Option am Tag des Verkaufs). Ein Form 4 nennt fuer frei
-// gekaufte Aktien keinen Einstandspreis; ohne Beleg gibt es keinen Gewinn.
+// What a purchase or sale by a person from the filings yields today, without inventing anything: the price since the trade
+// from the person's point of view, the remaining holding at today's value and the profit only where the cost basis is documented
+// (market purchase in the filings or exercise price of an option on the day of the sale). A Form 4 gives no cost basis for freely
+// bought stocks; without evidence there is no profit.
 object GeschaeftsBilanz {
 
-    // Gewinn (betrag, negativ bei Verlust) und Prozent (0,35 = 35 % ueber Einstand).
+    // profit (betrag, negative for a loss) and percent (0.35 = 35 % above cost basis).
     data class Gewinn(val betrag: Double, val prozent: Double)
 
-    // Kursabstand seit dem Geschaeft (heute gegen Kauf- oder Verkaufskurs, -0,23 = 23 % darunter) aus Sicht der Person:
-    // positiv ist gut fuer sie. Nach einem Verkauf ist ein gefallener Kurs gut (richtig verkauft), nach einem Kauf ein gestiegener.
+    // price distance since the trade (today against purchase or sale price, -0.23 = 23 % below) from the person's point of view:
+    // positive is good for them. After a sale a fallen price is good (sold right), after a purchase a risen one.
     fun sicht(abstand: Double, verkauf: Boolean): Double = if (verkauf) -abstand else abstand
 
-    // Wert des Rests im Bestand zum heutigen Kurs; null ohne Bestand oder Kurs.
+    // value of the remaining holding at today's price; null without holding or price.
     fun restWert(stueck: Double?, kurs: Double?): Double? =
         if (stueck == null || kurs == null || stueck <= 0 || kurs <= 0) null else stueck * kurs
 
-    // Wert eines Kaufs heute: der Kaufbetrag mal (1 + Abstand).
+    // value of a purchase today: the purchase amount times (1 + distance).
     fun kaufWertHeute(betrag: Double, abstand: Double): Double = betrag * (1 + abstand)
 
-    // Gewinn eines Verkaufs gegen einen belegten Einstandspreis je Stueck (Erloes durch Verkaufskurs ergibt die Stueckzahl).
+    // profit of a sale against a documented cost basis per share (proceeds divided by sale price gives the share count).
     fun gewinn(erloes: Double, verkaufskurs: Double, einstand: Double): Gewinn? {
         if (erloes <= 0 || verkaufskurs <= 0 || einstand <= 0) return null
         return Gewinn(erloes - erloes / verkaufskurs * einstand, verkaufskurs / einstand - 1)
     }
 
-    // Gewinn eines ganz verkauften Kaufs: kaufBetrag ist der Betrag zum Einstiegskurs, verkaufskurs der mittlere Verkaufskurs.
+    // profit of a fully sold purchase: kaufBetrag is the amount at the entry price, verkaufskurs the mean sale price.
     fun gewinnAusKauf(kaufBetrag: Double, einstieg: Double, verkaufskurs: Double?): Gewinn? {
         if (verkaufskurs == null || kaufBetrag <= 0 || einstieg <= 0 || verkaufskurs <= 0) return null
         val p = verkaufskurs / einstieg - 1

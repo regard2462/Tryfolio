@@ -2,12 +2,12 @@ package app.tryfolio.engine
 
 import app.tryfolio.engine.Boersenfeeds.Notierung
 
-// Toleranter Leser fuer Boersenseiten, die die Person selbst im Browser der App geoeffnet hat (Selbstabruf, Globus-Laenderblatt):
-// Aus dem geladenen DOM (outerHTML) liest er Tabellen, erkennt die Spalten ueber ihre Ueberschrift (Name, Kuerzel, Boersenwert,
-// Kurs, Aktienzahl) und rechnet Boersenwert = Spalte "Capitalization" oder Kurs mal Aktienzahl. Steht nur ein Gesamtwert auf der Seite
-// ("Market capitalization (FRW) 6,849,..."), liefert er den. Die App loest keine Pruefung der Seite, sie liest nur, was angezeigt wird.
+// Tolerant reader for exchange pages that the person has opened themselves in the app's browser (self-fetch, globe country sheet):
+// from the loaded DOM (outerHTML) it reads tables, recognizes the columns by their heading (name, ticker, market cap,
+// price, share count) and computes market cap = column "Capitalization" or price times share count. If only a total value is on the page
+// ("Market capitalization (FRW) 6,849,..."), it delivers that. The app solves no check of the page, it only reads what is displayed.
 object SeitenLeser {
-    // gesamt in waehrung (ISO-Code); die Firmen tragen ihre Waehrung selbst; firmen leer, wenn keine Tabelle mit Werten da ist
+    // gesamt in waehrung (ISO code); the companies carry their currency themselves; firmen empty if there is no table with values
     data class Ergebnis(val firmen: List<Notierung>, val gesamt: Double?, val waehrung: String)
 
     private val NAME = Regex("name|company|issuer|security|securities|emitent|societe|valeur|instrument|description|эмитент|nom\\b")
@@ -23,8 +23,8 @@ object SeitenLeser {
 
     private fun klar(s: String): String = BoersenfeedsMehr.entitaeten(s.replace(Regex("<[^>]*>"), " ")).replace(Regex("[\\s\\u00a0\\u202f]+"), " ").trim()
 
-    // Zahl mit Tausendertrennern: bei Punkt und Komma gilt das letzte als Dezimaltrenner; ein einzelnes Komma oder ein einzelner Punkt vor
-    // genau drei Ziffern ist ein Tausendertrenner, sonst Dezimaltrenner. Klammern und Plus/Minus bleiben unbeachtet.
+    // Number with thousands separators: with both dot and comma the last one counts as decimal separator; a single comma or a single dot before
+    // exactly three digits is a thousands separator, otherwise a decimal separator. Parentheses and plus/minus are ignored.
     fun zahl(roh: String): Double? {
         val s = roh.replace(Regex("[^0-9.,]"), "")
         if (s.isEmpty() || s.none { it.isDigit() }) return null
@@ -63,7 +63,7 @@ object SeitenLeser {
             val zeilen = Regex("(?is)<tr\\b[^>]*>(.*?)</tr>").findAllSparsam(tabelle.groupValues[1]).map { r ->
                 Regex("(?is)<t[dh]\\b[^>]*>(.*?)</t[dh]>").findAll(r.groupValues[1]).map { klar(it.groupValues[1]) }.toList()
             }.toList()
-            // Kopfzeile: unter den ersten vier Zeilen die mit den meisten erkannten Spalten
+            // Header row: among the first four rows the one with the most recognized columns
             var kopfIndex = -1
             var name = -1; var symbol = -1; var kap = -1; var kurs = -1; var aktien = -1
             for (i in 0 until minOf(4, zeilen.size)) {
@@ -98,8 +98,8 @@ object SeitenLeser {
         return Ergebnis(firmen, g?.first, g?.second ?: standardWaehrung)
     }
 
-    // Gesamtwert aus dem Seitentext: "Market capitalization (FRW) 6,849,561,071,247", "Total Stock Market Capitalization 478,389,254.30 ₾",
-    // "Capitalisation boursiere (TND) 25 000". Mindestens vier Stellen oder Tausendertrenner, damit Datumsteile nicht zaehlen.
+    // Total value from the page text: "Market capitalization (FRW) 6,849,561,071,247", "Total Stock Market Capitalization 478,389,254.30 ₾",
+    // "Capitalisation boursiere (TND) 25 000". At least four digits or thousands separators, so that parts of dates do not count.
     fun gesamtwert(seite: String, standard: String): Pair<Double, String>? {
         val text = klar(seite.replace(Regex("(?is)<(script|style|noscript)\\b.*?</\\1>"), " "))
         val rx = Regex("(?i)(?:total )?(?:stock )?(?:market capitali[sz]ation|capitalisation boursiere|capitalisation boursière|marktkapitalisierung)(?: ?\\(([^)]{1,6})\\))?[^0-9]{0,40}([0-9]{1,3}(?:[,. ][0-9]{3})+(?:[.,][0-9]+)?|[0-9]{4,}(?:[.,][0-9]+)?)\\s*(₾|€|\\$|[A-Za-z]{2,10})?")
@@ -113,7 +113,7 @@ object SeitenLeser {
         return null
     }
 
-    // Zwischenspeicher: erste Zeile "Zeitpunkt;Gesamtwert;Waehrung", danach die Notierungen wie bei den anderen Feeds
+    // Cache: first line "Zeitpunkt;Gesamtwert;Waehrung", after that the listings as in the other feeds
     fun speichern(zeit: Long, e: Ergebnis): String =
         "$zeit;${e.gesamt?.toLong() ?: 0};${e.waehrung}\n" + Boersenfeeds.speichern(e.firmen)
 

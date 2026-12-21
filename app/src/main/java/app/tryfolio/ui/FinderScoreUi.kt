@@ -45,9 +45,9 @@ import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-// Die weiteren Scores einer Aktie als Textstuecke fuer eine Zeile: Altman mit Zone, Beneish, Levermann, Abstand zum Fairwert der
-// Bewertungsmodelle. mitPiotroski: auch der F-Score (in der Trefferzeile steht er schon in der Bilanzzeile).
-// mitWaage: auch die Stufe der Waage (nur mit geladenem Profil); in der Trefferzeile steht sie schon in der Kennzeile.
+// The further scores of a stock as text pieces for one line: Altman with zone, Beneish, Levermann, distance to the fair value of the
+// valuation models. mitPiotroski: also the F-score (in the result row it is already in the balance sheet line).
+// mitWaage: also the level of the balance (only with loaded profile); in the result row it is already in the metric line.
 internal fun finderScoreWerte(d: Aktienfinder.Daten, mitPiotroski: Boolean, mitWaage: Boolean = false): List<String> {
     val sc = d.scores
     return listOfNotNull(
@@ -55,7 +55,7 @@ internal fun finderScoreWerte(d: Aktienfinder.Daten, mitPiotroski: Boolean, mitW
         sc.altmanZ?.takeIf { it.isFinite() && d.zone != null }?.let { FinderScoreTexte.t("wert.ALTMAN", Fmt.num(it, 1), S.qsZone(d.zone!!.name)) },
         sc.beneish?.takeIf { it.isFinite() && FinderScores.warnbar(d) }?.let { FinderScoreTexte.t("wert.BENEISH", Fmt.num(it, 2)) },
         sc.bewertung?.levermann?.let { FinderScoreTexte.t("wert.LEVERMANN", punkteText(it)) },
-        // [0.90] Montier C nur als Warnung (ab Schwelle), Altman EM ausserhalb der USA neben Z''
+        // [0.90] Montier C only as a warning (from threshold), Altman EM outside the USA next to Z''
         sc.cScore?.takeIf { it.auffaellig && FinderScores.warnbar(d) }?.let { FinderScoreTexte.t("wert.C_SCORE", it.punkte.toString(), it.geprueft.toString()) },
         sc.altmanEm?.let { FinderScoreTexte.t("wert.ALTMAN_EM", Fmt.num(it.z, 1), S.qsZone(it.zone.name)) },
         sc.bewertung?.marge?.takeIf { it.isFinite() }?.let { m ->
@@ -66,15 +66,15 @@ internal fun finderScoreWerte(d: Aktienfinder.Daten, mitPiotroski: Boolean, mitW
     )
 }
 
-// Stufe der Waage aus den Finder-Daten, mit denselben Stufentexten wie die Wertpapierseite; null ohne Profil.
+// Level of the balance from the finder data, with the same level texts as the security page; null without profile.
 internal fun finderWaageText(d: Aktienfinder.Daten): String? =
     BullBear.ausFinderDaten(d, System.currentTimeMillis())?.let { FinderScoreTexte.t("wert.WAAGE", S.bbStufe(it.stufe.ordinal)) }
 
-// Text der Sortierung nach einem Score fuer die Zusatzzeile einer Trefferzeile.
+// Text of the sort order by a score for the extra line of a result row.
 internal fun finderScoreSortText(d: Aktienfinder.Daten, art: FinderScores.Art): String? {
     if (FinderScores.sortWert(d, art) == null) return null
     if (art == FinderScores.Art.WAAGE) return finderWaageText(d)
-    // [0.90] Die neuen Scores nennen ihren Wert selbst (nicht ueber den Anfang des Texts)
+    // [0.90] The new scores name their value themselves (not via the start of the text)
     val sc = d.scores
     when (art) {
         FinderScores.Art.C_SCORE -> return sc.cScore?.let { FinderScoreTexte.t("wert.C_SCORE", it.punkte.toString(), it.geprueft.toString()) }
@@ -95,7 +95,7 @@ internal fun finderScoreSortText(d: Aktienfinder.Daten, art: FinderScores.Art): 
     }
 }
 
-// Dezentes Warnzeichen unter dem Namen: Zeichen der App und die Namen der warnenden Scores. Antippen klappt die Erklaerung auf.
+// Subtle warning sign below the name: the app's symbol and the names of the warning scores. Tapping expands the explanation.
 @Composable
 internal fun FinderWarnZeile(e: Aktienfinder.Ergebnis) {
     if (e.warnungen.isEmpty()) return
@@ -129,8 +129,8 @@ internal fun FinderWarnZeile(e: Aktienfinder.Ergebnis) {
     }
 }
 
-// Suche nach einer einzelnen Aktie: Name, Kuerzel oder ISIN (dieselbe Erkennung und Suche wie die Suche der App), auch ausserhalb des
-// gewaehlten Markts. Zeigt Punktzahl, Warnzeichen und Einzelscores, gemessen an der Liste des Markts (bezug).
+// Search for a single stock: name, ticker or ISIN (same recognition and search as the app's search), also outside the
+// chosen market. Shows score, warning signs and individual scores, measured against the market's list (bezug).
 @Composable
 internal fun FinderEinzelSuche(
     state: AppState, daten: List<Aktienfinder.Daten>, gewichte: Map<Aktienfinder.Bereich, Double>, bezug: String, onOpen: (String) -> Unit,
@@ -226,6 +226,6 @@ internal fun FinderEinzelSuche(
             modifier = Modifier.clickable { onOpen(d.symbol) }.heightIn(min = 48.dp).padding(vertical = 12.dp),
         )
     }
-    // Faktornoten und Dividendennoten der gesuchten Aktie im Blatt
+    // Factor grades and dividend grades of the searched stock in the sheet
     FaktornotenZeile(state, d.symbol, d.name.ifBlank { g.second })
 }

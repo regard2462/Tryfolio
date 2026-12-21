@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gezeichnete Symbole der Werkzeugliste: eines je Werkzeug, im Raster, mit Hauptform.
+// Drawn icons of the tool list: one per tool, in the grid, with main shape.
 class Fassung078SymboleTest {
     private val schluessel = WERKZEUG_SCHLUESSEL.distinct()
 
@@ -12,7 +12,7 @@ class Fassung078SymboleTest {
     fun jedesWerkzeugHatEinSymbol() {
         assertEquals(25, schluessel.size)
         schluessel.forEach { assertTrue("ohne Symbol: $it", werkzeugFormen(it).isNotEmpty()) }
-        // Kein Symbol ohne Werkzeug
+        // No icon without a tool
         assertEquals(schluessel.toSet(), WERKZEUG_SYMBOLE.keys)
     }
 
@@ -29,7 +29,7 @@ class Fassung078SymboleTest {
 
     @Test
     fun alleFormenLiegenImRaster() {
-        // Runde Enden und Endpunkte duerfen eine Rastereinheit ueberstehen
+        // Round ends and end points may protrude by one grid unit
         val rand = 1f
         schluessel.forEach { k ->
             werkzeugFormen(k).forEach { f ->
@@ -60,7 +60,7 @@ class Fassung078SymboleTest {
 
     @Test
     fun gestricheltNurBeiLinien() {
-        // Strichlinien gibt es bei Ziellinie, Szenarien, Vergleichslinie und Nulllinie der Optionen
+        // Dashed lines exist at the target line, scenarios, comparison line and zero line of the options
         val mit = schluessel.filter { k -> werkzeugFormen(k).any { it is SymbolForm.Linie && it.gestrichelt } }
         assertEquals(setOf("REBALANCE", "SCENARIO", "PERFORMANCE", "STILLHALTER", "OPTIONS"), mit.toSet())
     }

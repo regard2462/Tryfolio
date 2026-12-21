@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import TryfolioKit
 
-// Bildschirm aus Compose Multiplatform (MainViewController.kt im Modul ios/).
+// Screen from Compose Multiplatform (MainViewController.kt in the ios/ module).
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         MainViewControllerKt.MainViewController()
@@ -11,7 +11,7 @@ struct ComposeView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
 
-// Compose richtet sich selbst nach Notch, Home-Leiste und Tastatur.
+// Compose adapts to notch, home bar and keyboard by itself.
 struct ContentView: View {
     var body: some View {
         ComposeView()

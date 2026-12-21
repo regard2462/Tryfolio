@@ -50,11 +50,11 @@ import app.tryfolio.i18n.S
 import app.tryfolio.i18n.Verstaendnis081Texte
 import app.tryfolio.market.Markterwartung
 
-// [Ausblick 0.70] Gesamtaussage oben im Reiter Ausblick: Richtung fuer Aktien nach Wochen und Monaten, weitere
-// Maerkte, darunter die Waage der Signale mit den staerksten Gruenden dafuer und dagegen, je Horizont. Die Rechnung
-// steckt in engine/Ausblickgesamt.kt, hier nur das Einsammeln der Eintraege und die Darstellung.
+// [Outlook 0.70] Overall statement at the top of the Ausblick tab: direction for stocks over weeks and months, further
+// markets, below it the balance of the signals with the strongest reasons for and against, per horizon. The calculation
+// is in engine/Ausblickgesamt.kt, here only the collecting of the entries and the presentation.
 
-// Alle Eintraege des Reiters mit ihrer Tendenz. Wahlen haben keine Marktrichtung und fehlen. alter: Tage seit dem Stand.
+// All entries of the tab with their tendency. Elections have no market direction and are missing. alter: days since the date.
 internal fun ausblickBeitraege(
     zins: Zinserwartung.Erwartung?,
     erwartet: List<AppState.Erwartet>?,
@@ -65,7 +65,7 @@ internal fun ausblickBeitraege(
     nyFed: app.tryfolio.engine.RezessionNyFed.Reihe? = app.tryfolio.nyFedRezessionBekannt(),
 ): List<Beitrag> {
     val l = ArrayList<Beitrag>()
-    // wert: Messwert zur Anzeige in den staerksten Gruenden; der Zustand in Worten kommt aus der Richtung.
+    // wert: measured value for display in the strongest reasons; the state in words comes from the direction.
     fun add(k: String, name: String, t: Tendenz.Lage, stand: Long? = null, wert: String = "") {
         val zustand = if (t.richtung == Tendenz.Richtung.NEUTRAL) "" else S.agZustand(k, t.richtung == Tendenz.Richtung.BULLISH)
         l += Beitrag(k, name, t.ziel, t.richtung, if (stand == null) 0L else heute - stand, zustand, wert)
@@ -78,7 +78,7 @@ internal fun ausblickBeitraege(
         val ja = ausgaenge.singleOrNull()?.second ?: ausgaenge.maxByOrNull { it.second }?.second
         add(k, S.meThema(k), Tendenz.erwartung(k, ausgaenge, zins?.schritte), wert = ja?.let { Fmt.num(it * 100, 0) + " %" }.orEmpty())
     }
-    // Rezessionswahrscheinlichkeit der New York Fed; Stand ist das Ende des Monats der letzten Zinskurve
+    // Recession probability of the New York Fed; the date is the end of the month of the last yield curve
     nyFed?.let { r ->
         app.tryfolio.engine.RezessionNyFed.aktuell(r)?.let { (_, p) ->
             val k = app.tryfolio.engine.NyFedMessung.SCHLUESSEL
@@ -103,7 +103,7 @@ private fun urteilFarbe(u: Urteil): Color = when (u) {
     else -> MaterialTheme.colorScheme.onSurface
 }
 
-// Quellen mit Gewicht und Takt als Zeilen fuer den Infotext (die Gewichte sind gesetzt, siehe S.agInfo).
+// Sources with weight and frequency as rows for the info text (the weights are set by us, see S.agInfo).
 internal fun ausblickInfoText(): String {
     fun name(k: String): String = when {
         k == "zins" -> S.zeTitel
@@ -117,8 +117,8 @@ internal fun ausblickInfoText(): String {
     return S.agInfo + "\n" + zeilen + "\n" + S.agInfoRest(Fmt.num(Ausblickgesamt.quelle("").basis, 1)) + "\n\n" + S.agStaerkeInfo
 }
 
-// Karte mit der Aussage: Aktien nach Wochen und Monaten, darunter die weiteren Maerkte in einer Tabelle.
-// blasenLage: Blasenzeichen als eigener Risikohinweis, ohne Einfluss auf die Richtung. zumDetektor: Sprung zum Blasen-Detektor.
+// Card with the statement: stocks over weeks and months, below it the further markets in a table.
+// blasenLage: bubble signs as their own risk note, without influence on the direction. zumDetektor: jump to the bubble detector.
 @Composable
 internal fun GesamtKarte(beitraege: List<Beitrag>, blasenLage: AppState.BlasenLage?, zumDetektor: () -> Unit) {
     val blasen = blasenLage?.indikatoren.orEmpty()
@@ -129,7 +129,7 @@ internal fun GesamtKarte(beitraege: List<Beitrag>, blasenLage: AppState.BlasenLa
     val monate = erg(Markt.AKTIEN, Horizont.MITTEL)
     val wochen = erg(Markt.AKTIEN, Horizont.KURZ)
     val weitere = listOf(Markt.OEL, Markt.GAS, Markt.ANLEIHEN, Markt.GOLD, Markt.GETREIDE).filter { m -> einheiten.any { it.markt == m } }
-    // Maerkte ohne Urteil in beiden Zeitraeumen bekommen keine Zeile voller Striche: ihre Namen stehen in einer grauen Zeile darunter
+    // Markets without a verdict in both periods do not get a row full of dashes: their names are in a grey line below
     val mitUrteil = weitere.filter { m -> erg(m, Horizont.KURZ).urteil != Urteil.ZU_WENIG || erg(m, Horizont.MITTEL).urteil != Urteil.ZU_WENIG }
     val ohneUrteil = weitere - mitUrteil.toSet()
     Column(
@@ -163,8 +163,8 @@ internal fun GesamtKarte(beitraege: List<Beitrag>, blasenLage: AppState.BlasenLa
 
 private val WORT_BREITE = 84.dp
 
-// Risikohinweis zu den Blasenzeichen: nur die Zahl der roten Zeichen. Ein Tipp springt zum Blasen-Detektor weiter unten,
-// der die Zeichen einzeln zeigt.
+// Risk note on the bubble signs: only the number of red signs. A tap jumps on to the bubble detector further down,
+// which shows the signs individually.
 @Composable
 private fun BlasenHinweis(rot: Int, gesamt: Int, zumDetektor: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -180,8 +180,8 @@ private fun BlasenHinweis(rot: Int, gesamt: Int, zumDetektor: () -> Unit) {
     }
 }
 
-// Ein Zeitraum: Bezeichnung links (Staerke klein darunter), Richtung rechts in der Farbe des Urteils. Die Anteile
-// stehen in der Waage darunter.
+// One period: label on the left (strength small below), direction on the right in the colour of the verdict. The shares
+// are in the balance below.
 @Composable
 private fun ZeitBlock(monate: Boolean, e: Ausblickgesamt.Ergebnis, modifier: Modifier) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -196,12 +196,12 @@ private fun ZeitBlock(monate: Boolean, e: Ausblickgesamt.Ergebnis, modifier: Mod
     }
 }
 
-// Ein Markt: Name links, Wort fuer Wochen und Monate rechts, jeweils eine Zeile.
+// One market: name on the left, word for weeks and months on the right, one line each.
 @Composable
 private fun MarktZeile(m: Markt, kurz: Ausblickgesamt.Ergebnis, mittel: Ausblickgesamt.Ergebnis) {
     Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(S.agMarkt(m.ordinal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
-        // Ohne genug Signale steht ein grauer Strich, die Zeile unter der Tabelle nennt den Grund
+        // Without enough signals there is a grey dash, the line below the table states the reason
         for (e in listOf(kurz, mittel)) Text(
             if (e.urteil == Urteil.ZU_WENIG) "–" else S.agWort(e.urteil.ordinal), style = MaterialTheme.typography.labelLarge,
             color = if (e.urteil == Urteil.ZU_WENIG) MaterialTheme.colorScheme.onSurfaceVariant else urteilFarbe(e.urteil),
@@ -210,8 +210,8 @@ private fun MarktZeile(m: Markt, kurz: Ausblickgesamt.Ergebnis, mittel: Ausblick
     }
 }
 
-// Waage: Balken der Gewichte von positiv, neutral und negativ mit den Anteilen darunter und den staerksten Gruenden
-// je Seite, fuer Wochen oder Monate wie die Aussage darueber. Ein Tipp auf einen Grund springt zu seinem Eintrag.
+// Balance: bar of the weights of positive, neutral and negative with the shares below and the strongest reasons
+// per side, for weeks or months like the statement above. A tap on a reason jumps to its entry.
 @Composable
 internal fun WaageKarte(beitraege: List<Beitrag>, zumEintrag: (String) -> Unit) {
     var monate by remember { mutableStateOf(true) }

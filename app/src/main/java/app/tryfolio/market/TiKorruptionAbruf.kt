@@ -14,10 +14,10 @@ import java.io.File
 import java.time.LocalDate
 import app.tryfolio.engine.findAllSparsam
 
-// Corruption Perceptions Index (Transparency International, CC BY-ND 4.0), zur Laufzeit von der Seite der Quelle geladen und
-// im Ordner der App gespeichert. Die Seite des Index verlinkt die Excel-Datei der Ausgabe (CPI<Jahr>_Results.xlsx). Punkte und
-// Rang werden Zeile fuer Zeile unveraendert uebernommen, nur das Dateiformat wechselt (JSON statt Excel) in den Aufbau, den
-// Ranglisten.lesen liest. Nichts wird umgerechnet, gerundet oder neu gezaehlt.
+// Corruption Perceptions Index (Transparency International, CC BY-ND 4.0), loaded at runtime from the source's page and
+// stored in the app's folder. The index page links the Excel file of the edition (CPI<Jahr>_Results.xlsx). Scores and
+// rank are taken over unchanged row by row, only the file format changes (JSON instead of Excel) into the structure that
+// Ranglisten.lesen reads. Nothing is converted, rounded or re-counted.
 object TiKorruptionAbruf {
 
     const val SEITE = "https://www.transparency.org/en/cpi/"
@@ -26,23 +26,23 @@ object TiKorruptionAbruf {
     private const val MAX_XLSX = 10_000_000
     private const val MAX_BLATT = 40_000_000
 
-    // Erste Ausgabe, die die App kennt; weniger Laender gelten als fehlerhafte Datei
+    // First edition that the app knows; fewer countries count as a faulty file
     const val ERSTE_AUSGABE = 2025
     const val MIN_LAENDER = 100
 
-    // Neue Ausgaben erscheinen einmal im Jahr (Februar); neuer Abruf nach so vielen Tagen, nach einem Fehlschlag nach so vielen Stunden
+    // New editions appear once a year (February); new fetch after this many days, after a failure after this many hours
     const val FRISCH_TAGE = 30
     const val RETRY_STUNDEN = 12
 
     private val VERWEIS = Regex("""https?://[^\s"'<>]*CPI(\d{4})_Results\.xlsx""", RegexOption.IGNORE_CASE)
 
-    // Adresse der Excel-Datei auf der Seite der Ausgabe; null ohne Verweis
+    // Address of the Excel file on the edition's page; null without a link
     fun adresse(html: String, jahr: Int): String? =
         VERWEIS.findAllSparsam(html).firstOrNull { it.groupValues[1].toIntOrNull() == jahr }?.value
 
     private fun a3(s: String?) = s?.takeIf { it.length == 3 && it.all { c -> c in 'A'..'Z' } }
 
-    // Text der Datei im Aufbau von ranglisten-ti.json aus den Bytes der Excel-Datei; null, wenn sie nicht lesbar ist oder nicht passt
+    // Text of the file in the structure of ranglisten-ti.json from the bytes of the Excel file; null if it cannot be read or does not fit
     fun ausXlsx(xlsx: ByteArray, jahr: Int, stand: String, minLaender: Int = MIN_LAENDER): String? = runCatching {
         val e = ZipLeser.lesen(xlsx, MAX_BLATT) { n -> n == "xl/workbook.xml" || n == "xl/_rels/workbook.xml.rels" || n == "xl/sharedStrings.xml" || n.startsWith("xl/worksheets/") }
             ?: return null
@@ -51,7 +51,7 @@ object TiKorruptionAbruf {
         val pfad = pfade["CPI$jahr"] ?: return null
         val texte = GdpNowAtlanta.texte(text("xl/sharedStrings.xml") ?: return null)
         val zeilen = GdpNowAtlanta.zeilen(text(pfad) ?: return null, texte)
-        // Kopfzeile: Spalte B ISO3, Spalte D Punkte, Spalte E Rang
+        // Header row: column B ISO3, column D score, column E rank
         val kopf = zeilen.indexOfFirst { it[1].equals("ISO3", true) }.takeIf { it >= 0 } ?: return null
         val aus = LinkedHashMap<String, Triple<Int, Int, Int>>()
         for (z in zeilen.drop(kopf + 1)) {
@@ -69,9 +69,9 @@ object TiKorruptionAbruf {
             ",\"einheit\":" + JsonPrimitive(einheit) + ",\"i\":{\"korr\":{" + land + "}}}"
     }.getOrNull()?.takeIf { Ranglisten.lesen(it) != null }
 
-    // Seite und Excel-Datei nacheinander (zwei Sekunden Pause, Browserkennung, kein Konto), die neueste Ausgabe zuerst. Eine
-    // Seite ohne Antwort (nicht vorhanden, Ablehnung, zu viele Anfragen, Pruefseite) bricht die Suche nach dieser Ausgabe ab,
-    // es wird nichts umgangen; null, wenn nichts passt.
+    // Page and Excel file one after the other (two seconds pause, browser identifier, no account), the newest edition first. A
+    // page without a response (not present, rejection, too many requests, check page) aborts the search for this edition,
+    // nothing is circumvented; null if nothing fits.
     suspend fun holen(api: MarketApi, heute: LocalDate): String? {
         val kopf = mapOf("User-Agent" to MarketApi.BROWSER_UA)
         for (jahr in heute.year downTo ERSTE_AUSGABE) {
@@ -89,10 +89,10 @@ object TiKorruptionAbruf {
         return null
     }
 
-    // Der Lader der laufenden App
+    // The loader of the running app
     @Volatile var lader: Lader? = null
 
-    // Im Ordner der App gespeicherter Stand; neu geholt, wenn er fehlt oder aelter als FRISCH_TAGE ist
+    // State stored in the app's folder; fetched anew if it is missing or older than FRISCH_TAGE
     class Lader(private val ordner: File, private val api: () -> MarketApi) {
         private val sperre = Mutex()
         private val datei get() = SichereDatei(File(ordner, "ti.json"))
@@ -106,7 +106,7 @@ object TiKorruptionAbruf {
             gemerkt ?: runCatching { datei.lesen().toString(Charsets.UTF_8) }.getOrNull()
                 ?.takeIf { Ranglisten.lesen(it) != null }?.also { gemerkt = it }
 
-        // netz = false: nur der gespeicherte Stand. Ohne Daten bleibt das Ergebnis null (die Anzeige laesst die Zeile weg).
+        // netz = false: only the stored state. Without data the result stays null (the display omits the row).
         suspend fun laden(netz: Boolean = true): String? {
             if (!netz) return withContext(Dispatchers.IO) { gespeichert() }
             return geholt()

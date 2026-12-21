@@ -15,7 +15,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Import von Unternehmensanleihen (CSV) und Transkripten (TXT, Markdown, PDF) mit ihrer Wirkung in der App.
+// Import of corporate bonds (CSV) and transcripts (TXT, Markdown, PDF) with their effect in the app.
 class Import084AnleihenTranskriptTest {
     private fun datei(vararg pfade: String): File = pfade.map { File(it) }.first { it.exists() }
     private fun probe(ordner: String, name: String) =
@@ -32,13 +32,13 @@ class Import084AnleihenTranskriptTest {
         EigeneImporte.einrichten(null)
     }
 
-    // ------------------------------------------------------------ Anleihen
+    // ------------------------------------------------------------ bonds
 
     private fun anleihe(kupon: Double, freq: Int, faellig: LocalDate, kurs: Double = 100.0) =
         ImportAnleihen.Anleihe("XS1234567805", "Probe", kupon, faellig.toEpochDay(), kurs, "", "EUR", freq)
 
     @Test fun preisRechnetWieDieStaatsanleihenDerApp() {
-        // Bundesanleihe: 10 Jahre ab 15.03.2026 mit 3,0 % Kupon, jaehrlich
+        // German government bond: 10 years from 15.03.2026 with 3.0 % coupon, annual
         val gov = Anleihen.Anleihe(Anleihen.Aussteller.DE, 10, LocalDate.of(2026, 3, 15), 3000)
         val eigen = anleihe(3.0, 1, LocalDate.of(2036, 3, 15))
         for (tag in listOf(LocalDate.of(2026, 3, 15), LocalDate.of(2027, 9, 20), LocalDate.of(2031, 1, 2))) {
@@ -49,7 +49,7 @@ class Import084AnleihenTranskriptTest {
                 assertEquals("Stueckzinsen $tag $y", a.stueckzinsen, b.second, 1e-9)
             }
         }
-        // Halbjaehrlich wie die US Treasuries
+        // Semi-annual like the US Treasuries
         val us = Anleihen.Anleihe(Anleihen.Aussteller.US, 5, LocalDate.of(2026, 5, 15), 4125)
         val e2 = anleihe(4.125, 2, LocalDate.of(2031, 5, 15))
         assertEquals(Anleihen.preis(us, LocalDate.of(2027, 2, 3), 4.4).kurs, ImportAnleihen.preis(e2, LocalDate.of(2027, 2, 3).toEpochDay(), 4.4)!!.first, 1e-9)
@@ -63,10 +63,10 @@ class Import084AnleihenTranskriptTest {
             val r = ImportAnleihen.rendite(ImportAnleihen.Anleihe(a0.isin, a0.name, a0.kupon, a0.faelligkeit, kurs, "", "EUR", 1), tag)!!
             assertEquals("Rendite $y", y, r, 1e-7)
         }
-        // Kurs 100 am Ausgabetag: Rendite gleich Kupon
+        // Price 100 on the issue day: yield equals coupon
         val par = anleihe(4.0, 1, LocalDate.of(2036, 3, 15))
         assertEquals(4.0, ImportAnleihen.rendite(par, LocalDate.of(2026, 3, 15).toEpochDay())!!, 1e-9)
-        // Abgelaufen oder Kurs unsinnig: keine Rendite
+        // Expired or price nonsensical: no yield
         assertNull(ImportAnleihen.rendite(anleihe(4.0, 1, LocalDate.of(2020, 1, 1)), heute))
         assertNull(ImportAnleihen.rendite(anleihe(4.0, 1, LocalDate.of(2030, 1, 1), kurs = 0.0), heute))
         val st = ImportAnleihen.stand(anleihe(3.5, 1, LocalDate.of(2032, 6, 15), 98.0), heute)!!
@@ -123,7 +123,7 @@ class Import084AnleihenTranskriptTest {
         }
     }
 
-    // ------------------------------------------------------------ Transkripte
+    // ------------------------------------------------------------ transcripts
 
     @Test fun textDateiWirdInSprecherUndFragerundeGegliedert() {
         val text = ImportTranskript.textAus("ZZZ_2026-Q3.txt", probe("transkript", "ZZZ_2026-Q3.txt"))
@@ -157,7 +157,7 @@ class Import084AnleihenTranskriptTest {
         val abs = Transkripte.absaetze(text)
         assertTrue(abs.map { it.sprecher }.toSet().containsAll(setOf("Jane Doe", "John Roe", "Alex Moore")))
         assertTrue(abs.any { it.teil == Transkripte.Teil.FRAGEN })
-        // Kaputtes PDF: kein Text, keine Ausnahme
+        // Broken PDF: no text, no exception
         assertEquals("", ImportPdf.text("%PDF-1.4\nnichts".toByteArray()))
         assertEquals("", ImportPdf.text(ByteArray(3)))
     }
@@ -171,7 +171,7 @@ class Import084AnleihenTranskriptTest {
             assertTrue(m.bereit)
             assertEquals("ZZZ", m.parameter.first { it.id == "symbol" }.wert)
             assertEquals("2026-11-20", m.parameter.first { it.id == "datum" }.wert)
-            // Falsches Datum sperrt den Import
+            // Wrong date blocks the import
             s.parameter("datum", "20.11.2026")
             assertFalse(s.modell().bereit)
             s.parameter("datum", "2026-11-20")

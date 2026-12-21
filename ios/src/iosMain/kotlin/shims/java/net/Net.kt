@@ -3,9 +3,9 @@ package java.net
 import java.io.UnsupportedEncodingException
 import java.nio.charset.Charset
 
-/* Ersatz fuer java.net.URLEncoder, URLDecoder und URI. */
+/* Substitute for java.net.URLEncoder, URLDecoder and URI. */
 
-/** Bytes eines Texts wie String.getBytes: UTF-8 (einzelne Surrogate als '?'), ISO-8859-1/US-ASCII ('?' ausserhalb). */
+/** Bytes of a text like String.getBytes: UTF-8 (lone surrogates as '?'), ISO-8859-1/US-ASCII ('?' outside). */
 internal fun textBytes(s: String, charset: Charset): ByteArray = when (charset.name()) {
     "ISO-8859-1", "windows-1252" -> ByteArray(s.length) { i -> s[i].code.let { if (it < 256) it.toByte() else '?'.code.toByte() } }
     "US-ASCII" -> ByteArray(s.length) { i -> s[i].code.let { if (it < 128) it.toByte() else '?'.code.toByte() } }
@@ -48,7 +48,7 @@ private fun utf8(s: String): ByteArray {
     return out.toByteArray()
 }
 
-/** Bytes als Text: UTF-8 (ungueltige Folgen als U+FFFD), ISO-8859-1, US-ASCII, UTF-16. */
+/** Bytes as text: UTF-8 (invalid sequences as U+FFFD), ISO-8859-1, US-ASCII, UTF-16. */
 internal fun bytesText(b: ByteArray, charset: Charset): String = when (charset.name()) {
     "ISO-8859-1", "windows-1252" -> buildString(b.size) { for (x in b) append((x.toInt() and 0xFF).toChar()) }
     "US-ASCII" -> buildString(b.size) { for (x in b) append(if (x >= 0) x.toInt().toChar() else '�') }
@@ -83,7 +83,7 @@ object URLEncoder {
     @Deprecated("Wie in Java: besser mit Zeichensatz", ReplaceWith("encode(s, \"UTF-8\")"))
     fun encode(s: String): String = encode(s, Charset.forName("UTF-8"))
 
-    /** Wie Java: Buchstaben, Ziffern und . - * _ bleiben, Leerzeichen wird +, alles andere %XX der Bytes. */
+    /** Like Java: letters, digits and . - * _ stay, space becomes +, everything else %XX of the bytes. */
     fun encode(s: String, enc: String): String = encode(s, zeichensatz(enc))
 
     fun encode(s: String, charset: Charset): String {
@@ -114,7 +114,7 @@ object URLDecoder {
     @Deprecated("Wie in Java: besser mit Zeichensatz", ReplaceWith("decode(s, \"UTF-8\")"))
     fun decode(s: String): String = decode(s, Charset.forName("UTF-8"))
 
-    /** Wie Java: + wird Leerzeichen, %XX-Folgen werden als Bytes im Zeichensatz gelesen. */
+    /** Like Java: + becomes space, %XX sequences are read as bytes in the character set. */
     fun decode(s: String, enc: String): String {
         if (enc.isEmpty()) throw UnsupportedEncodingException("URLDecoder: empty string enc parameter")
         return decode(s, zeichensatz(enc))
@@ -152,9 +152,9 @@ open class URISyntaxException(val input: String, val reason: String, val index: 
     Exception(if (index > -1) "$reason at index $index: $input" else "$reason: $input")
 
 /**
- * Ersatz fuer java.net.URI: Zerlegen nach RFC 2396 wie im JDK (mit dessen Fehlern bei unerlaubten Zeichen).
- * Abweichung: [host] und [path] sind nie null, sondern "", wo Java null liefert (kein Rechner, undurchsichtige URI);
- * so passt der App-Code `URI(link).host.removePrefix(...)` wie auf der JVM in runCatching.
+ * Substitute for java.net.URI: parsing per RFC 2396 as in the JDK (with its errors on disallowed characters).
+ * Deviation: [host] and [path] are never null but "" where Java returns null (no host, opaque URI);
+ * this way the app code `URI(link).host.removePrefix(...)` fits into runCatching as on the JVM.
  */
 class URI(str: String) : Comparable<URI> {
 
@@ -196,7 +196,7 @@ class URI(str: String) : Comparable<URI> {
     override fun toString(): String = eingabe
     fun toASCIIString(): String = eingabe
 
-    /** Relativen Verweis gegen diese Adresse aufloesen (RFC 3986, Abschnitt 5.2). */
+    /** Resolve a relative reference against this address (RFC 3986, section 5.2). */
     fun resolve(str: String): URI = resolve(URI(str))
 
     fun resolve(ref: URI): URI {
@@ -258,14 +258,14 @@ class URI(str: String) : Comparable<URI> {
         fun fehler(grund: String, i: Int): Nothing = throw URISyntaxException(s, grund, i)
         fun erwartet(was: String, i: Int): Nothing = fehler("Expected $was", i)
 
-        /** Erstes Zeichen in [stop] ab [von] vor [bis]; sonst bis. */
+        /** First character in [stop] from [von] before [bis]; otherwise bis. */
         fun suche(von: Int, bis: Int, stop: String): Int {
             var i = von
             while (i < bis) { if (s[i] in stop) return i; i++ }
             return bis
         }
 
-        /** Laenge eines gueltigen Zeichens an [i] in der Klasse [klasse] (mit %XX und Nicht-ASCII, wenn [maskiert]), sonst 0. */
+        /** Length of a valid character at [i] in the class [klasse] (with %XX and non-ASCII if [maskiert]), otherwise 0. */
         fun zeichen(i: Int, klasse: String, maskiert: Boolean): Int {
             val c = s[i]
             if (c.code < 128) {
@@ -427,7 +427,7 @@ class URI(str: String) : Comparable<URI> {
             if (p < bis && s[p] != ':') fehler("Illegal character in hostname", p)
             if (letzteMarke < 0) erwartet("hostname", von)
             if (letzteMarke > von && s[letzteMarke] !in 'a'..'z' && s[letzteMarke] !in 'A'..'Z') {
-                // IPv4-Adresse?
+                // IPv4 address?
                 val kandidat = s.substring(von, p)
                 val teile = kandidat.split('.')
                 if (teile.size == 4 && teile.all { t -> t.isNotEmpty() && t.all { it.isDigit() } && t.toInt() <= 255 }) {
@@ -453,7 +453,7 @@ class URI(str: String) : Comparable<URI> {
 
         fun create(str: String): URI = try { URI(str) } catch (e: URISyntaxException) { throw IllegalArgumentException(e.message, e) }
 
-        /** %XX-Folgen als UTF-8 lesen (wie URI.getPath usw.). */
+        /** Read %XX sequences as UTF-8 (like URI.getPath etc.). */
         internal fun entschluesseln(s: String): String {
             if (!s.contains('%')) return s
             val sb = StringBuilder(s.length)

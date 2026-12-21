@@ -3,14 +3,14 @@ package app.tryfolio.engine
 import app.tryfolio.market.AchtK
 import java.time.LocalDate
 
-// [0.88 Welle 2] Ansteckung ueber Verflechtungen: Hat ein verflochtenes Unternehmen (Lieferant, Kunde, Beteiligung, Mutter,
-// Finanzierung) ein schweres Warnzeichen gemeldet, steht bei der Firma ein Hinweis mit Grund und Verknuepfung. Reine Rechnung.
+// [0.88 Welle 2] Contagion via interconnections: if an interconnected company (supplier, customer, holding, parent,
+// financing) has reported a severe warning sign, the company shows a note with reason and link. Pure calculation.
 //
-// Welche Verbindungen zaehlen: aktive Kanten zu Firmen mit Boersenkuerzel. Wettbewerber, Mandate und Staatsgeld zaehlen nicht (ein
-// Konkurrent in Not ist kein Risiko der Firma). Ein Halter, der die Firma haelt, zaehlt nur mit mindestens 20 Prozent: Fonds mit
-// kleinen Anteilen verbinden fast jede Aktie mit fast jeder anderen.
-// Welches Warnzeichen zaehlt: ein schweres der 8-K-Meldungen (Korrektur der Abschluesse, Delisting-Hinweis, Insolvenz, Abmeldung) in
-// den letzten 12 Monaten, ohne Boersenwechsel und Entwarnung (AchtK.schwer und AchtK.zaehlt).
+// Which connections count: active edges to companies with a ticker symbol. Competitors, mandates and state money do not count (a
+// competitor in distress is not a risk of the company). A holder that holds the company only counts with at least 20 percent: funds with
+// small stakes connect almost every stock with almost every other.
+// Which warning sign counts: a severe one of the 8-K filings (restatement of financial statements, delisting notice, insolvency, deregistration) in
+// the last 12 months, without exchange changes and all-clears (AchtK.schwer and AchtK.zaehlt).
 object Ansteckung {
     const val TAGE = 365
     const val MAX_GEPRUEFT = 4
@@ -20,14 +20,14 @@ object Ansteckung {
 
     class Partner(val id: String, val name: String, val symbol: String, val cik: String?, val bezug: Bezug, val gewicht: Double)
 
-    // tag: Tage seit 1970; art: Schluessel fuer S.achtArt
+    // tag: days since 1970; art: key for S.achtArt
     class Warnung(val tag: Long, val art: String)
 
     class Treffer(val partner: Partner, val warnungen: List<Warnung>) {
         val juengster: Long get() = warnungen.maxOf { it.tag }
     }
 
-    // Partner einer Firma mit Boersenkuerzel, das gewichtigste Band je Partner, gewichtigste zuerst
+    // Partners of a company with a ticker symbol, the weightiest tie per partner, weightiest first
     fun partner(g: Netz.Graph, id: String, heute: String): List<Partner> {
         val eigen = g.knoten[id]?.symbol?.let { Netz.symbolSchluessel(it) }
         val aus = ArrayList<Partner>()
@@ -56,20 +56,20 @@ object Ansteckung {
         else -> null
     }
 
-    // Partner, deren Meldungen zu pruefen sind: die gewichtigsten (hoechstens MAX_GEPRUEFT) mit Boersenkuerzel, die noch nicht bekannt sind
-    // zaehlen mit. bekannt: Kuerzel, zu denen schon ein Stand vorliegt (zaehlen nicht gegen die Grenze).
+    // Partners whose filings are to be checked: the weightiest (at most MAX_GEPRUEFT) with a ticker symbol that are not yet known
+    // count towards it. bekannt: symbols for which a state already exists (do not count against the limit).
     fun zuPruefen(partner: List<Partner>, bekannt: Set<String>, max: Int = MAX_GEPRUEFT): List<Partner> {
         val offen = partner.filter { it.symbol !in bekannt }
         return offen.take(max)
     }
 
-    // Schwere Warnzeichen einer Firma aus ihren 8-K-Meldungen; tag unlesbar: ohne Eintrag
+    // Severe warning signs of a company from its 8-K filings; tag unreadable: without entry
     fun warnungen(w: List<AchtK.Warnzeichen>): List<Warnung> = w.filter { AchtK.schwer(it) && AchtK.zaehlt(it) }.mapNotNull { z ->
         val t = runCatching { LocalDate.parse(z.tag.take(10)).toEpochDay() }.getOrNull() ?: return@mapNotNull null
         Warnung(t, z.detail?.unterart?.name ?: z.art.name)
     }
 
-    // Partner mit mindestens einem Warnzeichen in den letzten tage Tagen; juengstes zuerst. warnungen: je Kuerzel des Partners.
+    // Partners with at least one warning sign in the last tage days; most recent first. warnungen: per symbol of the partner.
     fun treffer(partner: List<Partner>, warnungen: Map<String, List<Warnung>>, heute: Long, tage: Int = TAGE): List<Treffer> =
         partner.mapNotNull { p ->
             val l = warnungen[p.symbol].orEmpty().filter { it.tag in (heute - tage)..heute }.sortedByDescending { it.tag }

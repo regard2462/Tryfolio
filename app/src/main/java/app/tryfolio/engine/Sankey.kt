@@ -2,9 +2,9 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.Transaction
 
-// Sankey-Diagramme (5.94) nach dem Vorbild von SankeyMATIC (ISC-Lizenz, nur als Vorbild, eigener Code): Knoten in
-// Spalten, Hoehe nach Betrag, Baender zwischen ihnen so breit wie der Fluss. Hier die Anordnung und die Daten fuer
-// Depot, Verkaeufe und Gewinnrechnung einer Aktie; gezeichnet wird in ui/SankeyDiagramm.kt.
+// Sankey diagrams (5.94) modeled on SankeyMATIC (ISC license, only as a model, own code): nodes in
+// columns, height by amount, bands between them as wide as the flow. Here the layout and the data for
+// portfolio, sales and income statement of a stock; drawing happens in ui/SankeyDiagramm.kt.
 object Sankey {
 
     enum class Art { NEUTRAL, PLUS, MINUS }
@@ -16,15 +16,15 @@ object Sankey {
         val leer: Boolean get() = fluesse.none { it.wert > 0 }
     }
 
-    // Lage eines Knotens: oben, Hoehe und Betrag; ein Band mit oberem und unterem Rand an beiden Enden.
+    // Position of a node: top, height and amount; a band with upper and lower edge at both ends.
     data class Platz(val knoten: Knoten, val x: Float, val y: Float, val h: Float, val wert: Double)
     data class Band(val fluss: Fluss, val von: Platz, val nach: Platz, val y0: Float, val y1: Float, val z0: Float, val z1: Float)
     data class Lage(val plaetze: List<Platz>, val baender: List<Band>)
 
-    // Anordnung in breite mal hoehe: Spalten gleichmaessig verteilt, Knoten je Spalte in der gegebenen Reihenfolge
-    // untereinander, mittig, mit luecke dazwischen. Ein Massstab fuer alle Spalten, damit gleiche Betraege gleich hoch
-    // sind. Ohne positiven Fluss leer.
-    // spaltenX: Abstand der Spalten von links (je Spalte in der Reihenfolge der Spalten); ohne Angabe gleichmaessig.
+    // Layout in breite by hoehe: columns evenly distributed, nodes per column stacked in the given order,
+    // centered, with luecke in between. One scale for all columns so that equal amounts are equally
+    // tall. Empty without a positive flow.
+    // spaltenX: distance of the columns from the left (per column in the order of the columns); without it evenly.
     fun anordnen(d: Diagramm, breite: Float, hoehe: Float, knotenBreite: Float, luecke: Float, spaltenX: List<Float>? = null): Lage {
         val fluesse = d.fluesse.filter { it.wert > 0 && it.wert.isFinite() }
         if (fluesse.isEmpty()) return Lage(emptyList(), emptyList())
@@ -50,7 +50,7 @@ object Sankey {
                 y += h + luecke
             }
         }
-        // Baender: am Quellknoten nach der Lage des Ziels gestapelt, am Ziel nach der Lage der Quelle
+        // Bands: stacked at the source node by the position of the target, at the target by the position of the source
         val obenAus = HashMap<String, Float>()
         val obenEin = HashMap<String, Float>()
         val roh = fluesse.mapNotNull { f -> val a = plaetze[f.von]; val b = plaetze[f.nach]; if (a == null || b == null) null else Triple(f, a, b) }
@@ -72,9 +72,9 @@ object Sankey {
         return Lage(plaetze.values.toList(), baender)
     }
 
-    // ------------------------------------------------------------ Depot
+    // ------------------------------------------------------------ Portfolio
 
-    // Kennungen der Knoten im Depot-Diagramm; die Anzeige uebersetzt sie.
+    // IDs of the nodes in the portfolio diagram; the display translates them.
     const val ANFANG = "anfang"
     const val EINLAGEN = "einlagen"
     const val KURSGEWINNE = "kursgewinne"
@@ -89,9 +89,9 @@ object Sankey {
     const val ERSTATTUNGEN = "erstattungen"
     const val KORREKTUREN = "korrekturen"
 
-    // Geldfluss im Zeitraum aus der Kapitalbilanz: links Anfangswert, Einlagen, Kursgewinne, Dividenden und Zinsen,
-    // rechts Endwert, Entnahmen, Kursverluste, Gebuehren und Steuern. Erstattete Steuern und Gebuehren stehen links,
-    // zurueckgebuchte Dividenden und Zinsen rechts, so bleiben beide Seiten gleich gross.
+    // Money flow in the period from the capital balance: on the left starting value, deposits, price gains, dividends and interest,
+    // on the right ending value, withdrawals, price losses, fees and taxes. Refunded taxes and fees are on the left,
+    // reversed dividends and interest on the right, so both sides stay the same size.
     fun depot(b: Performanceanalyse.Bilanz): Diagramm {
         val links = listOf(
             ANFANG to b.anfang, EINLAGEN to b.einlagen, KURSGEWINNE to maxOf(b.kursgewinne, 0.0), DIVIDENDEN to maxOf(b.dividenden, 0.0),
@@ -108,7 +108,7 @@ object Sankey {
         return Diagramm(knoten, fluesse)
     }
 
-    // ------------------------------------------------------------ Verkaeufe
+    // ------------------------------------------------------------ Sales
 
     const val ERGEBNIS = "ergebnis"
     const val NETTO_PLUS = "netto+"
@@ -116,9 +116,9 @@ object Sankey {
     const val WEITERE_PLUS = "weitere+"
     const val WEITERE_MINUS = "weitere-"
 
-    // Realisierte Ergebnisse je Wert im Zeitraum (von ausschliesslich, bis einschliesslich): links die Werte mit
-    // Gewinn, rechts die mit Verlust, dazwischen das Ergebnis; der Saldo gleicht die Seiten aus. Je Seite die
-    // groessten (hoechstens je), der Rest als „weitere“. Knoten der Werte heissen wie ihr Symbol.
+    // Realized results per security in the period (von exclusive, bis inclusive): on the left the securities with
+    // a gain, on the right those with a loss, the result in between; the balance evens out the sides. Per side the
+    // largest (at most je), the rest as „weitere“ (others). Nodes of securities are named like their symbol.
     fun verkaeufe(txs: List<Transaction>, von: Long, bis: Long, je: Int = 6): Diagramm {
         val proWert = txs.filter { it.ts > von && it.ts <= bis && it.schliesst && it.symbol.isNotBlank() }
             .groupBy { it.symbol }.mapValues { (_, l) -> l.sumOf { VerkaufTagKurs.realisiert(it) } }.filterValues { it != 0.0 && it.isFinite() }
@@ -140,12 +140,12 @@ object Sankey {
         return Diagramm(knoten, fluesse)
     }
 
-    // Symbol eines Werteknotens (rechts mit Endzeichen, damit ein Wert mit Gewinn und Verlust nicht kollidiert).
+    // Symbol of a security node (on the right with an end marker so that a security with gain and loss does not collide).
     fun symbol(id: String): String = id.trimEnd('\u0000')
 
-    // ------------------------------------------------------------ Gewinnrechnung einer Aktie
+    // ------------------------------------------------------------ Income statement of a stock
 
-    // Felder von ws/fundamentals-timeseries fuer die Gewinnrechnung.
+    // Fields of ws/fundamentals-timeseries for the income statement.
     val GUV_FELDER = listOf(
         "annualTotalRevenue", "annualOperatingRevenue", "annualCostOfRevenue", "annualGrossProfit", "annualResearchAndDevelopment",
         "annualSellingGeneralAndAdministration", "annualOperatingExpense", "annualOperatingIncome", "annualTaxProvision",
@@ -165,13 +165,13 @@ object Sankey {
     const val FINANZERTRAG = "finanzertrag"
     const val NETTO = "netto"
 
-    // Ein Geschaeftsjahr der Gewinnrechnung, Betraege in der Berichtswaehrung.
+    // A fiscal year of the income statement, amounts in the reporting currency.
     data class Guv(
         val ende: String, val waehrung: String, val umsatz: Double?, val herstellkosten: Double?, val brutto: Double?, val forschung: Double?,
         val verwaltung: Double?, val betriebskosten: Double?, val betrieb: Double?, val steuer: Double?, val netto: Double?,
     )
 
-    // Juengstes Geschaeftsjahr mit Umsatz aus der Antwort (Aufbau wie bei Qualitaet.lesen).
+    // Latest fiscal year with revenue from the response (structure as in Qualitaet.lesen).
     fun guvLesen(text: String): Guv? = runCatching {
         val wurzel = kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject ?: return null
         val ergebnis = ((wurzel["timeseries"] as? kotlinx.serialization.json.JsonObject)?.get("result") as? kotlinx.serialization.json.JsonArray).orEmpty()
@@ -190,7 +190,7 @@ object Sankey {
                 (po["currencyCode"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { waehrung[datum] = it }
             }
         }
-        // [08.12.] Yahoo führt bei manchen Werten (Apple, Nvidia) den Gesamtumsatz leer, den operativen Umsatz gefüllt
+        // [08.12.] For some securities (Apple, Nvidia) Yahoo leaves total revenue empty and fills operating revenue
         fun umsatzVon(m: Map<String, Double>): Double? = m["annualTotalRevenue"] ?: m["annualOperatingRevenue"]
         val d = werte.keys.filter { (umsatzVon(werte.getValue(it)) ?: 0.0) > 0 }.maxOrNull() ?: return null
         val f = werte.getValue(d)
@@ -200,16 +200,16 @@ object Sankey {
         )
     }.getOrNull()
 
-    // Vom Umsatz zum Nettogewinn: Umsatz teilt sich in Herstellkosten und Bruttogewinn, der Bruttogewinn in Forschung,
-    // Vertrieb und Verwaltung, sonstige Betriebskosten und Betriebsergebnis, das Betriebsergebnis in Steuern, Zinsen und
-    // Sonstiges und Nettogewinn. Bleibt nach den Steuern mehr als das Betriebsergebnis hergibt (Zins- und sonstige
-    // Ertraege), kommt das Plus als eigener Zufluss dazu, damit Steuern und Nettogewinn ihre echten Werte behalten.
-    // Fehlende Posten ergeben sich als Rest; ein Verlust endet die Kette an dieser Stelle.
+    // From revenue to net income: revenue splits into cost of goods sold and gross profit, gross profit into research,
+    // selling and administration, other operating expenses and operating income, operating income into taxes, interest and
+    // other items and net income. If after taxes more remains than operating income provides (interest and other
+    // income), the surplus is added as an inflow of its own, so that taxes and net income keep their real values.
+    // Missing items result as the remainder; a loss ends the chain at that point.
     fun guv(g: Guv): Diagramm {
         val umsatz = g.umsatz?.takeIf { it > 0 } ?: return Diagramm(emptyList(), emptyList())
         val brutto = (g.brutto ?: g.herstellkosten?.let { umsatz - it })?.coerceIn(0.0, umsatz) ?: umsatz
         val herstell = umsatz - brutto
-        // Ohne Herstellkosten und ohne Betriebsergebnis (Versicherer, Banken) bliebe nur ein Block Umsatz gleich Bruttogewinn: keine Grafik
+        // Without cost of goods sold and without operating income (insurers, banks) only a block revenue equals gross profit would remain: no chart
         if (herstell <= 0.0 && (g.betrieb == null || g.betrieb <= 0.0)) return Diagramm(emptyList(), emptyList())
         val knoten = mutableListOf(Knoten(UMSATZ, 0), Knoten(HERSTELLKOSTEN, 1, Art.MINUS), Knoten(BRUTTO, 1, Art.PLUS))
         val fluesse = mutableListOf(Fluss(UMSATZ, HERSTELLKOSTEN, herstell), Fluss(UMSATZ, BRUTTO, brutto))
@@ -228,7 +228,7 @@ object Sankey {
                     knoten += listOf(Knoten(STEUER, 3, Art.MINUS), Knoten(ZINSEN_SONSTIGES, 3, Art.MINUS), Knoten(NETTO, 3, Art.PLUS))
                     fluesse += listOf(Fluss(BETRIEB, STEUER, steuer), Fluss(BETRIEB, ZINSEN_SONSTIGES, rest), Fluss(BETRIEB, NETTO, netto))
                 } else {
-                    // Das Betriebsergebnis deckt zuerst die Steuern, der Zufluss den Rest
+                    // Operating income covers the taxes first, the inflow the rest
                     val ausBetrieb = minOf(steuer, betrieb)
                     knoten += listOf(Knoten(FINANZERTRAG, 2, Art.PLUS), Knoten(STEUER, 3, Art.MINUS), Knoten(NETTO, 3, Art.PLUS))
                     fluesse += listOf(
@@ -238,12 +238,12 @@ object Sankey {
                 }
             }
         } else {
-            // Betriebsverlust: die Kosten uebersteigen den Bruttogewinn, der Verlust kommt als eigener Zufluss dazu
+            // Operating loss: costs exceed gross profit, the loss is added as an inflow of its own
             knoten.add(0, Knoten(BETRIEBSVERLUST, 1, Art.MINUS))
             knoten += listOf(Knoten(FORSCHUNG, 2, Art.MINUS), Knoten(VERWALTUNG, 2, Art.MINUS), Knoten(SONSTIGE_KOSTEN, 2, Art.MINUS))
             val kosten = brutto - betrieb
             val sonst = (kosten - fe - vv).coerceAtLeast(0.0)
-            // Verlust und Bruttogewinn speisen die Kosten anteilig
+            // Loss and gross profit feed the costs proportionally
             val anteil = if (kosten > 0) brutto / kosten else 0.0
             for ((k, v) in listOf(FORSCHUNG to fe, VERWALTUNG to vv, SONSTIGE_KOSTEN to sonst)) {
                 fluesse += Fluss(BRUTTO, k, v * anteil)

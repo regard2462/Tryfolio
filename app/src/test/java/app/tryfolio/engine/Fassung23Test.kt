@@ -17,27 +17,27 @@ import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-// Depotfenster (werktags 8 bis 22 Uhr), Ausduennen des Tagescharts, Verlauf ausgeknockter Produkte
-// bis zum Knock-out, modellierter Verlauf von Faktor-Zertifikaten, sofortiges Ausbuchen, Watchlist seit dem
-// ersten Hinzufuegen und der Morgen mit einem einzigen deutschen Kurs.
+// Portfolio window (weekdays 8 to 22 o'clock), thinning of the daily chart, history of knocked-out products
+// up to the knock-out, modelled history of factor certificates, immediate write-off, watchlist since the
+// first adding and the morning with a single German price.
 class Fassung23Test {
 
     private val zone = ZoneId.of("Europe/Berlin")
     private fun ts(d: Int, h: Int, min: Int = 0) = LocalDateTime.of(2026, 10, d, h, min).atZone(zone).toInstant().toEpochMilli()
     private fun kerze(t: Long, close: Double) = Candle(t, close, close, close, close)
 
-    // ------------------------------------------------------------ Depotfenster
+    // ------------------------------------------------------------ portfolio window
 
     @Test
     fun depotWindowIsWeekdaysEightToTen() {
-        // Dienstag, 6. Oktober 2026
+        // Tuesday, 6 October 2026
         assertFalse(MarketHours.imDepotFenster(ts(6, 7, 59)))
         assertTrue(MarketHours.imDepotFenster(ts(6, 8)))
         assertTrue(MarketHours.imDepotFenster(ts(6, 15, 30)))
         assertTrue(MarketHours.imDepotFenster(ts(6, 21, 59)))
         assertFalse(MarketHours.imDepotFenster(ts(6, 22)))
         assertFalse(MarketHours.imDepotFenster(ts(6, 23, 30)))
-        // Samstag und Sonntag
+        // Saturday and Sunday
         assertFalse(MarketHours.imDepotFenster(ts(10, 12)))
         assertFalse(MarketHours.imDepotFenster(ts(11, 12)))
         val (start, ende) = MarketHours.depotFenster(ts(6, 15))
@@ -48,16 +48,16 @@ class Fassung23Test {
     @Test
     fun thinningKeepsLastPointOfEachFiveMinuteSlotAndTheLastPoint() {
         val t0 = ts(6, 8)
-        val alle = (0..10).map { kerze(t0 + it * 2 * 60_000L, 100.0 + it) }   // 8:00 bis 8:20 alle zwei Minuten
+        val alle = (0..10).map { kerze(t0 + it * 2 * 60_000L, 100.0 + it) }   // 8:00 to 8:20 every two minutes
         val raster = Ticks.ausduennen(alle, 5 * 60_000L)
         assertEquals(listOf(4, 8, 14, 18, 20).map { t0 + it * 60_000L }, raster.map { it.t })
         assertEquals(alle.last(), raster.last())
-        // Kurze Reihen bleiben unveraendert
+        // Short series stay unchanged
         val zwei = alle.take(2)
         assertSame(zwei, Ticks.ausduennen(zwei, 5 * 60_000L))
     }
 
-    // ------------------------------------------------------------ Verlauf ausgeknockter Produkte
+    // ------------------------------------------------------------ history of knocked-out products
 
     private val ko = Derivative(
         id = "ko-1", underlying = "ALV.DE", underlyingName = "Allianz", kind = DerivativeKind.KO_LONG,
@@ -73,17 +73,17 @@ class Fassung23Test {
         assertEquals(10.0, verlauf[0].close, 1e-9)
         assertEquals(7.0, verlauf[1].close, 1e-9)
         assertEquals(Pricing.KO_RESIDUAL, verlauf.last().close, 1e-12)
-        // Lebendes Produkt: jeder Kurs bewertet, am Kurs unter der Schwelle der Restwert
+        // Live product: every price valued, at a price below the threshold the residual value
         val lebend = DerivatVerlauf.bewertet(ko, kurse, 1.0, Pricing.RATE)
         assertEquals(4, lebend.size)
-        // Unter der Schwelle: Restwert zwischen Schwelle und Basispreis (seit 5.94)
+        // Below the threshold: residual value between threshold and strike (since 5.94)
         assertEquals(Pricing.restwert(ko, 94.0, 1.0), lebend[2].close, 1e-12)
         assertEquals(6.0, lebend[3].close, 1e-9)
-        // Knock-out vor dem Zeitraum: nichts zu zeigen
+        // Knock-out before the period: nothing to show
         assertTrue(DerivatVerlauf.bewertet(ko.copy(knockedOutAt = ts(6, 12)), kurse, 1.0, Pricing.RATE).isEmpty())
     }
 
-    // ------------------------------------------------------------ Faktor-Zertifikat
+    // ------------------------------------------------------------ factor certificate
 
     private val faktor3 = Derivative(
         id = "f3", underlying = "AAPL", underlyingName = "Apple", kind = DerivativeKind.FACTOR_LONG, factor = 3.0, createdAt = 0L,
@@ -91,7 +91,7 @@ class Fassung23Test {
 
     @Test
     fun factorPathAppliesDailyLeverageBackwardsFromTodaysPrice() {
-        // Tag 1: 100, 100; Tag 2: 105, 110; Tag 3: 99. Heutiger Preis 7.
+        // Day 1: 100, 100; day 2: 105, 110; day 3: 99. Today's price 7.
         val kurse = listOf(
             kerze(ts(5, 10), 100.0), kerze(ts(5, 16), 100.0),
             kerze(ts(6, 10), 105.0), kerze(ts(6, 16), 110.0),
@@ -99,28 +99,28 @@ class Fassung23Test {
         )
         val v = DerivatVerlauf.faktor(faktor3, kurse, heute = 7.0, zone = zone, rate = 0.0)
         assertEquals(kurse.map { it.t }, v.map { it.t })
-        // Tag 3: 1 + 3 * (99/110 - 1) = 0,7 -> Stand Ende Tag 2 = 10 / k; Tag 2: 1 + 3 * (110/100 - 1) = 1,3.
-        // k ist die Fortschreibung je Tageswechsel, bei Zins 0 nur die Gebuehr.
+        // Day 3: 1 + 3 * (99/110 - 1) = 0.7 -> level at end of day 2 = 10 / k; day 2: 1 + 3 * (110/100 - 1) = 1.3.
+        // k is the roll-forward per day change, at interest 0 only the fee.
         val k = Pricing.finanzierungJeTag(3.0, 0.0)
         assertEquals(7.0, v[4].close, 1e-9)
         assertEquals(10.0 / k, v[3].close, 1e-9)
-        assertEquals(10.0 / k / 1.3 * 1.15, v[2].close, 1e-9)     // 105: Rendite 5 %, mal 3
+        assertEquals(10.0 / k / 1.3 * 1.15, v[2].close, 1e-9)     // 105: return 5 %, times 3
         assertEquals(10.0 / (k * k * 1.3), v[1].close, 1e-9)
-        assertEquals(10.0 / (k * k * 1.3), v[0].close, 1e-9)       // Tag 1 ohne Vortagesschluss: ab dem ersten Kurs
-        // Mit Finanzierungskosten liegen die frueheren Staende hoeher (die Kosten gehen taeglich ab)
+        assertEquals(10.0 / (k * k * 1.3), v[0].close, 1e-9)       // Day 1 without previous close: from the first price
+        // With financing costs the earlier levels are higher (the costs are deducted daily)
         val mitKosten = DerivatVerlauf.faktor(faktor3, kurse, heute = 7.0, zone = zone, rate = 0.025)
         assertEquals(7.0, mitKosten[4].close, 1e-9)
         assertTrue(mitKosten[0].close > v[0].close)
-        // Tageschart mit Vortagesschluss: die Rendite des Tages zaehlt ab dem Vortagesschluss
+        // Daily chart with previous close: the day's return counts from the previous close
         val tag = DerivatVerlauf.faktor(faktor3, listOf(kerze(ts(7, 9), 102.0), kerze(ts(7, 12), 104.0)), heute = 1.12, zone = zone, vortagesschluss = 100.0, rate = 0.0)
-        assertEquals(1.12, tag[1].close, 1e-9)                // 1 + 3 * 4 % = 1,12 bei Vortagesstand 1
+        assertEquals(1.12, tag[1].close, 1e-9)                // 1 + 3 * 4 % = 1.12 with previous day's level 1
         assertEquals(1.06, tag[0].close, 1e-9)
-        // Kein Faktorprodukt oder keine Kurse: leer
+        // No factor product or no prices: empty
         assertTrue(DerivatVerlauf.faktor(ko, kurse, 7.0, zone).isEmpty())
         assertTrue(DerivatVerlauf.faktor(faktor3, emptyList(), 7.0, zone).isEmpty())
     }
 
-    // ------------------------------------------------------------ Sofort ausbuchen
+    // ------------------------------------------------------------ write off immediately
 
     @Test
     fun settleNowBooksTheResidualAndClosesThePositionAtTheKnockOut() {
@@ -138,13 +138,13 @@ class Fassung23Test {
         assertEquals(TxType.KNOCKOUT, tx.type)
         assertEquals(ts(7, 13, 14), tx.closedAt)
         assertEquals(2 * Pricing.KO_RESIDUAL - 8.0, tx.realized, 1e-9)
-        // Ein lebendes Produkt laesst sich nicht ausbuchen, ein fremder Schluessel auch nicht
+        // A live product cannot be written off, a foreign key neither
         val lebend = konto.copy(positions = konto.positions.map { if (it.key == "ko-1") it.copy(derivative = ko) else it })
         assertEquals(Err.NOT_TRADABLE, Trading.settle(lebend, "ko-1", quotes, now).error)
         assertEquals(Err.NOT_IN_DEPOT, Trading.settle(konto, "x", quotes, now).error)
     }
 
-    // ------------------------------------------------------------ Watchlist seit erstem Hinzufuegen
+    // ------------------------------------------------------------ watchlist since first adding
 
     @Test
     fun watchlistRemembersTheFirstAddition() {
@@ -163,7 +163,7 @@ class Fassung23Test {
         assertEquals(12.0, wieder.price, 1e-9)
         assertEquals(ts(2, 9), wieder.firstAddedAt)
         assertEquals(10.0, wieder.firstPrice, 1e-9)
-        // Aeltere Eintraege ohne die neuen Felder: erstes gleich letztes Hinzufuegen
+        // Older entries without the new fields: first equals last adding
         val alt = app.tryfolio.data.WatchMeta(ts(3, 9), 11.0)
         assertEquals(ts(3, 9), alt.ersterZeitpunkt)
         assertEquals(11.0, alt.ersterKurs, 1e-9)
@@ -181,7 +181,7 @@ class Fassung23Test {
         assertFalse(WatchMetric.SINCE_ADDED_PCT.isSinceFirst)
     }
 
-    // ------------------------------------------------------------ Morgen mit einem einzigen deutschen Kurs
+    // ------------------------------------------------------------ morning with a single German price
 
     @Test
     fun aSingleGermanMorningPriceKeepsYesterdaysChart() {

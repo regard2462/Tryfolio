@@ -21,15 +21,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Widgets Meistgekauft (13F-Gesamtbild) und Haus-Rangliste (0.77): was die Karte bei vorhandenen, leeren und
-// kaputten Daten zeigt, Ziele und Vorgaben, Zuschnitt in kleiner und breiter Groesse.
+// Widgets most bought (13F overall view) and house ranking (0.77): what the card shows with existing, empty and
+// broken data, targets and defaults, layout in small and wide size.
 class Fassung077WidgetMeistgekauftTest {
 
     @Before fun deutsch() { I18n.lang = Lang.DE }
 
-    // Gekuerzter Aufbau der Datei copytrading/gesamt13f.json: h Halter, auf/neu/ab/weg, w Wert, f Fluss in Dollar, n Name.
-    // AAPL und NVDA: viele Netto-Kaeufer mit Zufluss; TSLA: Netto-Kaeufer, aber Abfluss; SMALL: zu wenige Halter;
-    // XOM: Netto-Verkaeufer; ABBV: Name mit Leerzeichen; SPLIT: Sonderfall (Abspaltung).
+    // Shortened structure of the file copytrading/gesamt13f.json: h holders, auf/neu/ab/weg, w value, f flow in dollars, n name.
+    // AAPL and NVDA: many net buyers with inflow; TSLA: net buyers, but outflow; SMALL: too few holders;
+    // XOM: net sellers; ABBV: name with spaces; SPLIT: special case (spin-off).
     private val dateiText = """{"stichtag":"2026-06-30","vorher":"2026-03-31","bis":"2026-08-31","melder":8827,"melderVorher":8839,"gruppe":8696,"aktien":{
         "AAPL":{"h":6112,"hv":6000,"neu":300,"weg":100,"auf":2500,"ab":1700,"w":9.9e11,"s":1e10,"sg":1e10,"sv":9e9,"f":3.2e10,"t":[],"n":"Apple"},
         "NVDA":{"h":5400,"hv":5300,"neu":250,"weg":60,"auf":2300,"ab":1800,"w":7.9e11,"s":1e10,"sg":1e10,"sv":9e9,"f":2.1e10,"t":[],"n":"NVIDIA Corp"},
@@ -42,11 +42,11 @@ class Fassung077WidgetMeistgekauftTest {
 
     private fun datei() = Gesamt13f.lesen(dateiText)!!
 
-    // ------------------------------------------------------------ Meistgekauft
+    // ------------------------------------------------------------ Most bought
 
     @Test fun meistgekauftNimmtNurNettoKaeuferMitZufluss() {
         val l = widgetGekaufte(datei())
-        // TSLA (Abfluss), SMALL (zu wenige Halter), XOM (Verkaeufer) und SPLIT (Sonderfall) fehlen
+        // TSLA (outflow), SMALL (too few holders), XOM (sellers) and SPLIT (special case) are missing
         assertEquals(3, l.size)
         assertEquals(listOf(1000, 690, 400), l.map { it.netto })
         assertTrue(l.all { it.zufluss > 0 })
@@ -54,13 +54,13 @@ class Fassung077WidgetMeistgekauftTest {
 
     @Test fun bezeichnungIstKurzerNameOderKuerzel() {
         assertEquals("Apple", widgetBezeichnung("Apple", "AAPL"))
-        // mehr als neun Zeichen oder mehr als ein Wort: das Kuerzel
+        // more than nine characters or more than one word: the symbol
         assertEquals("NVDA", widgetBezeichnung("NVIDIA Corp", "NVDA"))
         assertEquals("ABBV", widgetBezeichnung("AbbVie Inc", "ABBV"))
         assertEquals("BRK-B", widgetBezeichnung("Berkshire Hathaway", "BRK-B"))
         assertEquals("XYZ", widgetBezeichnung("", "XYZ"))
         val l = widgetGekaufte(datei())
-        // "NVIDIA Corp" verliert den Zusatz und ist dann kurz genug
+        // "NVIDIA Corp" loses the suffix and is then short enough
         assertEquals(listOf("Apple", "NVIDIA"), l.map { it.bezeichnung }.take(2))
         assertTrue(l[2].bezeichnung in setOf("ABBV", "AbbVie"))
     }
@@ -70,14 +70,14 @@ class Fassung077WidgetMeistgekauftTest {
         assertEquals("Meistgekauft", k.titel)
         assertEquals(3, k.zeilen.size)
         assertEquals(5L, k.am)
-        // Zahl der Netto-Kaeufer als Wert in Kaufgruen, Zufluss darunter, Balken im Verhaeltnis zum staerksten
+        // Number of net buyers as the value in buy green, inflow below it, bar in proportion to the strongest
         assertEquals("1.000", k.zeilen[0].wert)
         assertEquals(true, k.zeilen[0].hoch)
         assertTrue(k.zeilen[0].unter.startsWith("Fonds  Zufluss "))
         assertEquals(listOf(1.0), k.zeilen[0].balken)
         assertEquals(listOf(690.0 / 1000), k.zeilen[1].balken)
         assertTrue(k.zeilen.all { it.einzeilig })
-        // Stichtag des Quartals in der Standzeile
+        // Reference date of the quarter in the status line
         assertEquals("Quartal bis 30.06.2026", k.stand)
         assertEquals("copytrading", k.ziel)
         assertEquals("copytrading", WidgetZiel.pruefen(k.ziel))
@@ -100,14 +100,14 @@ class Fassung077WidgetMeistgekauftTest {
             assertEquals("", k.stand)
             assertEquals(7L, k.am)
         }
-        // Eine Datei, in der niemand netto kauft: ebenfalls keine Zeilen
+        // A file in which nobody is a net buyer: likewise no rows
         val nurVerkauf = Gesamt13f.lesen(
             """{"stichtag":"2026-06-30","aktien":{"XOM":{"h":3000,"hv":3000,"neu":10,"weg":200,"auf":900,"ab":1500,"w":1e11,"s":1e9,"sg":1e9,"sv":1.1e9,"f":-5e9,"t":[],"n":"Exxon"}}}""",
         )
         assertTrue(widgetMeistgekauft(nurVerkauf, 1L).zeilen.isEmpty())
     }
 
-    // ------------------------------------------------------------ Haus-Rangliste
+    // ------------------------------------------------------------ House ranking
 
     private val haeuserText = """{"schema":1,"stand":"2026-11-11","von":"2011-12-08","bis":"2026-08-13","aktien":525,"urteile":28268,"minUrteile":20,
         "haeuser":[
@@ -121,7 +121,7 @@ class Fassung077WidgetMeistgekauftTest {
     @Test fun haeuserNimmtDieMitHoechstemTrefferanteil() {
         val l = widgetHaeuser(Haeuserliste.lesen(haeuserText))
         assertEquals(listOf("Cleveland Research", "Summit Insights Group", "Melius Research", "Vierter"), l.map { it.name })
-        // Ein Haus ohne Trefferanteil ist nicht in der Liste
+        // A house without a hit rate is not in the list
         assertFalse(l.any { it.name == "Ohne Anteil" })
     }
 
@@ -132,7 +132,7 @@ class Fassung077WidgetMeistgekauftTest {
         assertEquals(app.tryfolio.ui.Fmt.pct(64.96, 0), k.zeilen[0].wert)
         assertTrue(k.zeilen[0].wert.startsWith("65"))
         assertEquals("39 Urteile", k.zeilen[0].unter)
-        // Tausender mit Punkt, Wert bricht nie um
+        // Thousands with a dot, the value never wraps
         assertEquals("1.048 Urteile", k.zeilen[1].unter)
         assertEquals(listOf(0.6496), k.zeilen[0].balken)
         assertTrue(k.zeilen.all { it.einzeilig })
@@ -160,7 +160,7 @@ class Fassung077WidgetMeistgekauftTest {
         }
     }
 
-    // ------------------------------------------------------------ Ziele und Vorgaben
+    // ------------------------------------------------------------ Targets and defaults
 
     @Test fun artenSindAnlegbarMitTitelUndZiel() {
         for (a in WidgetKarten.ARTEN_AD8) {
@@ -180,12 +180,12 @@ class Fassung077WidgetMeistgekauftTest {
         assertEquals(WidgetKarten.MEISTGEKAUFT, WidgetVorgabe.meistgekauft().art)
         assertEquals(WidgetKarten.HAEUSER, WidgetVorgabe.haeuser().art)
         assertTrue(WidgetVorgabe.meistgekauft().einstellung.isEmpty())
-        // Das Werkzeug Haus-Rangliste in der Werkzeugliste von Analytics
+        // The house ranking tool in the Analytics tool list
         assertEquals(WidgetKarten.HAEUSER, WidgetVorgabe.werkzeug("HAEUSER")!!.art)
         assertEquals("meistgekauft", WidgetVorgabe.kartenSchluessel(WidgetKarten.MEISTGEKAUFT, "x"))
     }
 
-    // ------------------------------------------------------------ Zuschnitt
+    // ------------------------------------------------------------ Cropping
 
     private fun gekauftKarte() = WidgetKartenBau.meistgekauft(
         listOf(
@@ -200,7 +200,7 @@ class Fassung077WidgetMeistgekauftTest {
         assertTrue(z.titel)
         assertTrue(z.zeilen.isNotEmpty())
         assertTrue(z.zeilen.size < 5)
-        // Jede gezeigte Zeile ist einzeilig; passt der Wert nicht neben den Namen, steht er in der kleinen Zeile
+        // Every row shown is a single line; if the value does not fit next to the name, it goes in the small line
         assertTrue(z.zeilen.all { it.einzeilig })
         assertEquals("", z.hinweis)
     }
@@ -217,7 +217,7 @@ class Fassung077WidgetMeistgekauftTest {
     @Test fun langerHausnameBrichtNieUm() {
         val k = WidgetKartenBau.haeuser(widgetHaeuser(Haeuserliste.lesen(haeuserText)), 1L)
         val schmal = WidgetKarten.zuschneiden(k, 110, 200)
-        // Was in einer Zeile keinen Platz hat, fehlt, statt umzubrechen
+        // What has no room in a row is missing instead of wrapping
         assertFalse(schmal.zeilen.any { it.text == "Summit Insights Group" })
         val breit = WidgetKarten.zuschneiden(k, 320, 330)
         assertEquals(4, breit.zeilen.size)
@@ -225,7 +225,7 @@ class Fassung077WidgetMeistgekauftTest {
     }
 
     @Test fun mehrzeiligeZeilenBleibenFuerAndereWidgetsErlaubt() {
-        // Ohne einzeilig darf ein Text wie bisher bis zu drei Zeilen brechen
+        // Without single-line mode a text may wrap over up to three lines as before
         val k = WidgetKarte("T", listOf(WidgetZeile("Cleveland Research Group", "65 %")))
         assertEquals(1, WidgetKarten.zuschneiden(k, 150, 200).zeilen.size)
         val einzeilig = WidgetKarte("T", listOf(WidgetZeile("Cleveland Research Group", "65 %", einzeilig = true)))
@@ -238,7 +238,7 @@ class Fassung077WidgetMeistgekauftTest {
         val zurueck = json.decodeFromString(WidgetKarte.serializer(), json.encodeToString(WidgetKarte.serializer(), k))
         assertEquals(k, zurueck)
         assertTrue(zurueck.zeilen.all { it.einzeilig })
-        // Eine gespeicherte Karte ohne das Feld (vor diesem Stand) bleibt lesbar
+        // A stored card without the field (from before this state) remains readable
         val alt = json.decodeFromString(WidgetKarte.serializer(), """{"titel":"T","zeilen":[{"text":"A","wert":"1"}]}""")
         assertFalse(alt.zeilen[0].einzeilig)
     }

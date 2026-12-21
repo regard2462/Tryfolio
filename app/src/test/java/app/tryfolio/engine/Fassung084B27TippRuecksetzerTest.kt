@@ -21,7 +21,7 @@ class Fassung084B27TippRuecksetzerTest {
                 TippRuecksetzer.signale.first()
                 erhalten++
             }
-            // Mehrfach ausloesen darf nicht blockieren
+            // triggering multiple times must not block
             repeat(5) { TippRuecksetzer.ausloesen() }
             job.join()
             assertEquals(1, erhalten)

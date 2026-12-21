@@ -11,7 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Werkzeug „Markt schlagen“: hinterlegte Zahlen mit Quelle, Rechnungen, Texte in beiden Sprachen, Platz in der Liste.
+// Tool „Markt schlagen“ (beat the market): stored numbers with source, calculations, texts in both languages, place in the list.
 class Fassung078MarktTest {
     private val m = MarktSchlagen
 
@@ -28,7 +28,7 @@ class Fassung078MarktTest {
             assertTrue(q.name, q.jahr in 2000..2026)
             assertTrue(q.name, q.url.startsWith("https://") && !q.url.contains(' '))
             assertEquals(q.name, "${q.herausgeber}: ${q.titel} (${q.jahr})", q.name)
-            // Keine Quelle ohne Zahl, ausser sie liefert einen Datensatz
+            // No source without a number, unless it provides a data set
             assertTrue(q.name, m.ZAHLEN.any { it.quelle == q } || q in m.DATENQUELLEN || q in m.AUSSAGEQUELLEN)
         }
         assertEquals(m.QUELLEN.size, m.QUELLEN.map { it.name }.toSet().size)
@@ -75,14 +75,14 @@ class Fassung078MarktTest {
         assertEquals(m.RECHNUNG_JAHRE + 1, ohne.size)
         assertEquals(m.RECHNUNG_START, ohne.first(), 0.0)
         assertEquals(10_000 * Math.pow(1.06, 30.0), ohne.last(), 1e-6)
-        // Ein Jahr: Zuwachs, danach Kosten auf den Wert des Jahresendes
+        // One year: growth, then costs on the year-end value
         assertEquals(1000 * 1.10 * 0.99, m.kostenVerlauf(1.0, start = 1000.0, bruttoProzent = 10.0, jahre = 1).last(), 1e-9)
         assertEquals(listOf(500.0), m.kostenVerlauf(1.0, start = 500.0, jahre = 0))
         val etf = m.kostenVerlauf(m.KOSTEN_ETF.wert)
         val aktiv = m.kostenVerlauf(m.KOSTEN_AKTIV.wert)
         assertEquals(10_000 * Math.pow(1.06 * 0.9974, 30.0), etf.last(), 1e-6)
         assertEquals(10_000 * Math.pow(1.06 * 0.9861, 30.0), aktiv.last(), 1e-6)
-        // Jedes Jahr waechst der Abstand
+        // Every year the gap grows
         for (i in 1 until etf.size) assertTrue(etf[i] - aktiv[i] > etf[i - 1] - aktiv[i - 1])
         assertEquals(etf.last() - aktiv.last(), m.kostenLuecke(), 1e-9)
         assertEquals(m.kostenEndwert(m.KOSTEN_ETF.wert), etf.last(), 0.0)

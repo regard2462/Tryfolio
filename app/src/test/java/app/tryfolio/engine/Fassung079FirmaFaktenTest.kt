@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Firmenbausteine Entlassungen, Patente und Emissionen: Namensabgleich, Rechenteile, Leser mit kurzen eigenen Auszuegen.
+// Company building blocks layoffs, patents and emissions: name matching, calculation parts, readers with short own excerpts.
 class Fassung079FirmaFaktenTest {
 
     @Test
@@ -43,7 +43,7 @@ class Fassung079FirmaFaktenTest {
             e("2026-02-01", "WA", 10), e("2025-10-01", "NY", 999), e("2026-12-01", "CA", 5),
         )
         val a = FirmaEntlassungen.auswerten(liste, heute)!!
-        // Doppelte und Meldungen nach heute zaehlen nicht, die Meldung vom 01.10.2025 liegt ausserhalb der zwoelf Monate
+        // Duplicates and filings after today do not count, the filing of 01.10.2025 lies outside the twelve months
         assertEquals(3, a.meldungen)
         assertEquals(160, a.stellen)
         assertEquals(1, a.schliessungen)
@@ -64,7 +64,7 @@ class Fassung079FirmaFaktenTest {
     @Test
     fun emissionenLesenZuordnenAuswerten() {
         val d = FirmaEmissionen.lesen(emissionen)!!
-        // Gleicher Schluessel (ExxonMobil) wird addiert
+        // Same key (ExxonMobil) is added up
         assertEquals(2, d.firmen.size)
         val f = FirmaEmissionen.fuer(d, listOf("Exxon Mobil"))!!
         assertEquals(200.0, f.tonnen.last(), 0.0)
@@ -75,7 +75,7 @@ class Fassung079FirmaFaktenTest {
         assertEquals(25.0, s.aenderung!!, 0.001)
         assertEquals(3, s.reihe.size)
         assertEquals("Baytown", s.standorte.first().name)
-        // Keine Meldung im letzten Jahr: kein Stand
+        // No filing in the last year: no state
         assertNull(FirmaEmissionen.auswerten(d, FirmaEmissionen.fuer(d, listOf("Tote Firma"))!!))
         assertNull(FirmaEmissionen.lesen("""{"format":2}"""))
         assertNull(FirmaEmissionen.lesen("kaputt"))
@@ -93,7 +93,7 @@ class Fassung079FirmaFaktenTest {
     fun emissionenEuKuerzelUndGemeinsamesJahr() {
         val eu = FirmaEmissionen.lesen(emissionenEu)!!
         assertEquals("EU", eu.gebiet)
-        // Zuordnung ueber das Kuerzel, nicht ueber den Namen
+        // Assignment via the symbol, not via the name
         assertNull(FirmaEmissionen.fuer(eu, listOf("RWE")))
         val rwe = FirmaEmissionen.fuer(eu, listOf("RWE"), "RWE.DE")!!
         assertNull(FirmaEmissionen.fuer(eu, listOf("RWE"), "SIE.DE"))
@@ -104,16 +104,16 @@ class Fassung079FirmaFaktenTest {
         assertEquals(70.0, allein.standorte.first().tonnen, 0.0)
         assertEquals(2, allein.anlagen)
         assertEquals(-50.0, allein.aenderung!!, 0.001)
-        // Firma mit Kuerzel ohne Namen ist ueber das Kuerzel zu finden
+        // A company with a symbol and no name can be found via the symbol
         assertNotNull(FirmaEmissionen.fuer(eu, emptyList(), "EXAMPLE"))
-        // Kuerzel mit gleicher Firma aus der US-Datei: Namensvarianten werden addiert, beide Gebiete rechnen im gemeinsamen Jahr
+        // Symbol with the same company from the US file: name variants are added up, both areas compute in the common year
         val us = FirmaEmissionen.lesen(emissionenMitKuerzel)!!
         val shell = FirmaEmissionen.fuer(us, emptyList(), "SHEL.L")!!
         assertEquals(60.0, shell.tonnen.last(), 0.0)
         assertEquals(2, shell.standorte.size)
         val teile = listOf(FirmaEmissionen.Teil(us, shell), FirmaEmissionen.Teil(eu, rwe))
         val beide = FirmaEmissionen.auswerten(teile)!!
-        // US-Datei endet 2013, EU 2015: gerechnet wird 2013, EU-Standorte mit den Tonnen von vor zwei Jahren
+        // US file ends 2013, EU 2015: 2013 is computed, EU sites with the tonnes from two years before
         assertEquals(2013, beide.jahr)
         assertEquals(60.0 + 300.0, beide.tonnen, 0.0)
         assertEquals(listOf("US", "EU"), beide.gebiete)
@@ -121,7 +121,7 @@ class Fassung079FirmaFaktenTest {
         assertEquals("Kraftwerk A", beide.standorte.first().name)
         assertEquals(90.0, beide.standorte.first().tonnen, 0.0)
         assertEquals(listOf(2013), beide.reihe.map { it.first })
-        // Kein Vorjahr, wenn nicht alle Dateien es abdecken
+        // No previous year if not all files cover it
         assertNull(beide.aenderung)
         assertEquals(1, FirmaEmissionen.teile("RWE.DE", emptyList(), listOf(eu, us, null)).size)
     }

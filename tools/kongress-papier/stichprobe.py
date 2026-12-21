@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Zieht eine Zufallsstichprobe aus den rein automatisch gelesenen Geschaeften (ohne Handkorrektur, fester Startwert) und schreibt sie als
-Liste fuer pruefbogen.py. Die Pruefung am Seitenbild wird von Hand in <stichprobe-ergebnis.json> eingetragen:
-je Nummer die Felder, die falsch gelesen sind (leere Liste = alles richtig).
-Aufruf: python -I stichprobe.py <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json> <anzahl> <startwert>
+"""Draws a random sample from the purely automatically read transactions (without manual correction, fixed seed) and writes it as
+a list for pruefbogen.py. The check on the page image is entered by hand in <stichprobe-ergebnis.json>:
+per number the fields that were read wrongly (empty list = everything correct).
+Invocation: python -I stichprobe.py <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json> <anzahl> <startwert>
         <ziel-liste.json>"""
 import json
 import os

@@ -26,9 +26,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.pow
 
-// Behebungen am Depot, die neue Parameter oder Funktionen brauchen: Tageswechsel der Faktor-Zertifikate je Produkt,
-// Verfall und Knock-out nach Tagen ohne App, Stopp-Orders, Sparplan nach der Pause, Splits uebernommener Depots,
-// Rueckgang des Gesamtvermoegens, Wechselkurs des jeweiligen Tages und Sicherungen mit Rundungsresten.
+// Fixes to the portfolio that need new parameters or functions: day change of the factor certificates per product,
+// expiry and knock-out after days without the app, stop orders, savings plan after the pause, splits of taken-over portfolios,
+// drawdown of total assets, exchange rate of the respective day and backups with rounding remainders.
 class DepotBehebungNeuTest {
 
     private val zone: ZoneId = ZoneId.of("Europe/Berlin")
@@ -49,13 +49,13 @@ class DepotBehebungNeuTest {
         Account(positions = listOf(Position(d.id, "F", "X", 1.0, 100.0, openedAt, d)), lastMaintainDay = lastDay)
     private fun kurs(preis: Double, t: Long = now) = mapOf("X" to Quote("X", price = preis, prevClose = preis, updatedAt = t))
 
-    // M4: Tageswechsel je Produkt
+    // M4: day change per product
 
     @Test fun tageswechselGehtOhneFrischenKursNichtVerloren() {
         val d = faktor3(heute - 1)
         val a1 = Trading.maintain(konto(d), kurs(105.0, now - 3_600_000L), now, dayChanged = true)
         assertEquals(d, a1.positions.single().derivative)
-        // Spaeter am Tag mit frischem Kurs und verbrauchtem Tageshinweis: der Wechsel wird nachgeholt
+        // Later in the day with a fresh price and a used-up day hint: the change is made up
         val a2 = Trading.maintain(a1, kurs(105.0), now + 60_000L, dayChanged = false)
         val r = a2.positions.single().derivative!!
         assertEquals(100.0 * 1.15 * Pricing.finanzierungJeTag(3.0, Pricing.RATE), r.factorPrice, 1e-9)
@@ -64,7 +64,7 @@ class DepotBehebungNeuTest {
     }
 
     @Test fun verpassteTageWerdenMitDenTagesschluessenGerollt() {
-        // Montag +5 Prozent, Dienstag -5 Prozent, App zu: 3x Long rollt taeglich, 1,15 * 0,85 = 0,9775 (nicht 0,9925)
+        // Monday +5 percent, Tuesday -5 percent, app closed: 3x long rolls daily, 1.15 * 0.85 = 0.9775 (not 0.9925)
         val s = heute - 3
         val kerzen = listOf(
             Candle(s * tag + 12 * 3_600_000L, 100.0, 100.0, 100.0, 100.0),
@@ -86,7 +86,7 @@ class DepotBehebungNeuTest {
         assertTrue(Trading.schluesseNoetig(konto(faktor3(0L)), now).isEmpty())
     }
 
-    // M8: Verfall und Knock-out nach Tagen ohne App
+    // M8: expiry and knock-out after days without the app
 
     private fun schein() = Derivative(
         id = "c100", underlying = "X", underlyingName = "X", kind = DerivativeKind.CALL, strike = 100.0, ratio = 1.0,
@@ -94,7 +94,7 @@ class DepotBehebungNeuTest {
     )
 
     @Test fun optionsscheinZaehltMitDemSchlussDesVerfallstags() {
-        // Verfall Freitag, Basiswert Freitag 95, am Montag beim Oeffnen 108: der Schein verfaellt wertlos
+        // Expiry Friday, underlying Friday 95, on Monday at opening 108: the warrant expires worthless
         val montag = at("2026-03-09", 10)
         val kerzen = listOf(
             Candle(utc("2026-03-05", 8), 99.0, 99.0, 99.0, 99.0),
@@ -106,7 +106,7 @@ class DepotBehebungNeuTest {
         val tx = mitVerlauf.transactions.single()
         assertEquals("EXPIRY_WORTHLESS", tx.tag)
         assertEquals(0.0, tx.price, 1e-9)
-        // Ohne Verlauf bleibt es beim Kurs des Oeffnens
+        // Without history it stays at the price of the opening
         val ohne = Trading.maintain(acc, kurs(108.0, montag), montag)
         assertEquals(8.0, ohne.transactions.single().price, 1e-9)
     }
@@ -131,13 +131,13 @@ class DepotBehebungNeuTest {
         val d = a.positions.single().derivative!!
         assertTrue(d.isKnockedOut)
         assertEquals(mittwoch, d.knockedOutAt)
-        // Eroeffnung 95 liegt ueber der Schwelle: Restwert = innerer Wert an der Schwelle (90 - 80)
+        // Opening 95 is above the barrier: residual value = intrinsic value at the barrier (90 - 80)
         assertEquals(10.0, d.restwert, 1e-9)
-        // Ohne Verlauf bleibt das Produkt am Leben
+        // Without history the product stays alive
         assertFalse(Trading.maintain(acc, kurs(95.0, freitag), freitag).positions.single().isKnockedOut)
     }
 
-    // M12: Stopp-Orders auf der falschen Seite
+    // M12: stop orders on the wrong side
 
     private fun stopp(side: Side, preis: Double) =
         Order("o", "SAP.DE", "SAP", "SAP.DE", side, OrderType.STOP, 1.0, preis, createdAt = now)
@@ -147,7 +147,7 @@ class DepotBehebungNeuTest {
         assertNull(Trading.orderError(stopp(Side.SELL, 190.0), 200.0))
         assertEquals(Err.INVALID_STOP, Trading.orderError(stopp(Side.BUY, 190.0), 200.0))
         assertNull(Trading.orderError(stopp(Side.BUY, 210.0), 200.0))
-        // Ohne Kurs und bei Limit-Orders gibt es nichts zu pruefen
+        // Without a price and for limit orders there is nothing to check
         assertNull(Trading.orderError(stopp(Side.SELL, 210.0)))
         assertNull(Trading.orderError(stopp(Side.SELL, 210.0).copy(type = OrderType.LIMIT), 200.0))
     }
@@ -158,12 +158,12 @@ class DepotBehebungNeuTest {
         assertTrue(Trading.orderAendern(acc, "o", 1.0, 220.0, 0.0, acc.orders.single().validity, now, 200.0).ok)
     }
 
-    // M10: Sparplan nach der Pause
+    // M10: savings plan after the pause
 
     private fun plan(lastRun: Long) = SavingsPlan("p", "SAP.DE", "SAP", 100.0, 2, lastRun = lastRun, createdAt = at("2026-01-01"), paused = true)
 
     @Test fun sparplanNachPauseKauftNichtSofort() {
-        // Pause Januar bis April, Fortsetzen am 20.04.: naechster Termin ist der 02.05.
+        // Pause January to April, resume on 20.04.: next date is 02.05.
         val p = Trading.fortsetzen(plan(at("2026-01-02", 9)), at("2026-04-20"))
         assertFalse(p.paused)
         assertFalse(Trading.planDue(p, at("2026-04-20", 13)))
@@ -183,36 +183,36 @@ class DepotBehebungNeuTest {
         assertFalse(Trading.planDue(p, at("2026-04-20", 13)))
     }
 
-    // M6: Splits uebernommener Depots in der Zerlegung
+    // M6: splits of taken-over portfolios in the breakdown
 
     @Test fun zerlegungKenntFremdeSplits() {
         val d0 = LocalDate.of(2026, 5, 4).toEpochDay() * tag
         val d1 = d0 + tag
-        // Uebernommen: 10 Stueck vor dem 10:1-Split, danach 100 (Buchung des Brokers am Splittag, Preis 0)
+        // Taken over: 10 shares before the 10:1 split, then 100 (broker's booking on the split day, price 0)
         val kauf = Transaction("k", d0 + 10 * 3_600_000L, TxType.BUY, "A", qty = 10.0, price = 500.0, symbol = "AAA", key = "AAA", tag = "TRANSFER_IN", via = "IMPORT_TR")
         val split = Transaction("c", d1 + 6 * 3_600_000L, TxType.BUY, "A", qty = 90.0, price = 0.0, symbol = "AAA", key = "AAA", tag = "CORPORATE", via = "IMPORT_TR")
         val acc = Account(positions = listOf(Position("AAA", "A", "AAA", 100.0, 50.0, d0, importedAt = d1)), transactions = listOf(kauf, split))
         val extern = mapOf("AAA" to listOf(Splits.Split(d1, 10.0, 1.0)))
         assertEquals(100.0, Depotzerlegung.bestand(acc, d1 - 1, extern)["AAA"]!!, 1e-9)
         assertEquals(100.0, Depotzerlegung.bestand(acc, d1 + 20 * 3_600_000L, extern)["AAA"]!!, 1e-9)
-        // Ohne Split-Angabe wie bisher: vor dem Split zaehlen nur die 10 Stueck
+        // Without split information as before: before the split only the 10 shares count
         assertEquals(10.0, Depotzerlegung.bestand(acc, d1 - 1)["AAA"]!!, 1e-9)
     }
 
-    // M5: Rueckgang des Gesamtvermoegens bei laufenden Einzahlungen
+    // M5: drawdown of total assets with ongoing deposits
 
     @Test fun rueckgangBleibtAufDasDamaligeKapitalBezogen() {
-        // 10.000 -> 9.000 (-10 %), dann 90.000 eingezahlt (99.000), Ende 100.000: der Rueckgang bleibt -10 Prozent
+        // 10,000 -> 9,000 (-10 %), then 90,000 deposited (99,000), end 100,000: the drawdown stays -10 percent
         val verlauf = listOf(0L to 10_000.0, 1L to 9_000.0, 2L to 99_000.0, 3L to 100_000.0)
         assertEquals(-10.0, Performanceanalyse.maxRueckgangProzent(verlauf, listOf(2L to 90_000.0)), 1e-9)
         assertEquals(-25.0, Performanceanalyse.maxRueckgangProzent(listOf(0L to 100.0, 1L to 120.0, 2L to 90.0, 3L to 110.0), emptyList()), 1e-9)
         assertEquals(0.0, Performanceanalyse.maxRueckgangProzent(listOf(0L to 100.0, 1L to 110.0), emptyList()), 1e-9)
     }
 
-    // Wechselkurs des jeweiligen Tages
+    // Exchange rate of the respective day
 
     @Test fun verlaufRechnetMitDemKursDesKaufTags() {
-        // 10 MSFT zu 400 Dollar, EURUSD beim Kauf 1,05, heute 1,17, Kurs unveraendert. Heute umgerechnete Kerzen: 400 / 1,17
+        // 10 MSFT at 400 dollars, EURUSD at the buy 1.05, today 1.17, price unchanged. Candles converted at today's rate: 400 / 1.17
         val d0 = LocalDate.of(2026, 1, 5).toEpochDay() * tag
         val verlauf = listOf(Candle(d0, 1.05, 1.05, 1.05, 1.05), Candle(d0 + 30 * tag, 1.10, 1.10, 1.10, 1.10), Candle(d0 + 60 * tag, 1.17, 1.17, 1.17, 1.17))
         fun eur(t: Long) = Candle(t, 400 / 1.17, 400 / 1.17, 400 / 1.17, 400 / 1.17)
@@ -221,7 +221,7 @@ class DepotBehebungNeuTest {
         assertEquals(400 / 1.05, a[0].close, 1e-9)
         assertEquals(400 / 1.10, a[1].close, 1e-9)
         assertEquals(400 / 1.17, a[2].close, 1e-9)
-        // Einstand 3.809,52 Euro, Wert heute 3.418,80: Kurve und Position zeigen dieselben -10,3 Prozent
+        // Cost basis 3,809.52 euros, value today 3,418.80: curve and position show the same -10.3 percent
         val einstand = 10 * 400 / 1.05
         assertEquals(10 * a.last().close / einstand - 1.0, 10 * a.last().close / (10 * a.first().close) - 1.0, 1e-12)
         assertEquals(-0.1026, a.last().close / a.first().close - 1.0, 1e-4)
@@ -244,7 +244,7 @@ class DepotBehebungNeuTest {
         assertEquals("JPY", ExchangeRates.basisWaehrung("JPY"))
     }
 
-    // M9: Sicherungen mit Rundungsresten
+    // M9: backups with rounding remainders
 
     @Test fun sicherungMitKleinstemNegativemGuthabenLaesstSichLesen() {
         val text = Backup.export(Account(cash = -3.6e-12, deposited = 100.0), Settings(), now)

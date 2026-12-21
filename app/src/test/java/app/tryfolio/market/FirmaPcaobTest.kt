@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Form-AP-Index aus selbst formulierten CSV-Zeilen (erfundene Firmen und Personen, Spalten wie im Bestand des PCAOB).
+// Form AP index from self-worded CSV rows (invented companies and persons, columns as in the PCAOB dataset).
 class FirmaPcaobTest {
     private val kopf = "Form Filing ID,Latest Form AP Filing,Firm ID,Firm Name,Audit Report Type,Issuer Name,Issuer CIK,\"Issuer Ticker \n(Not Available)\",Fiscal Period End Date,Engagement Partner Last Name,Engagement Partner First Name,Engagement Partner Middle Name,Engagement Partner ID,Audit Not Divided Percent Information"
 

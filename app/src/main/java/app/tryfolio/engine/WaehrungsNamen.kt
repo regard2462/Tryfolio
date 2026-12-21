@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
-// Namen der Landeswaehrungen nach ISO 4217 (Code, deutscher und englischer Name), fuer alle Codes der Tabelle
-// LaenderMarkt.WAEHRUNG. Der Steckbrief nennt damit dieselbe Waehrung wie die Kachel im Laenderkopf.
+// Names of the national currencies according to ISO 4217 (code, German and English name), for all codes of the table
+// LaenderMarkt.WAEHRUNG. The profile thus names the same currency as the tile in the country header.
 object WaehrungsNamen {
     private const val TABELLE = """AED Dirham der Emirate|UAE dirham
 AFN Afghani|Afghan afghani
@@ -164,10 +164,10 @@ ZWG Simbabwe-Gold|Zimbabwe Gold"""
 
     val codes: Set<String> get() = NAMEN.keys
 
-    // Name der Waehrung eines Landes; null, wenn der Code unbekannt ist
+    // Name of the currency of a country; null if the code is unknown
     fun name(code: String, deutsch: Boolean): String? = NAMEN[code]?.let { if (deutsch) it.first else it.second }
 
-    // Anzeige im Steckbrief: "Namibia-Dollar (NAD)"; ohne Tabelleneintrag bleibt der Name aus der Quelle
+    // Display in the profile: "Namibia-Dollar (NAD)"; without a table entry the name from the source remains
     fun anzeige(a2: String, quelle: String?, deutsch: Boolean): String? {
         val code = LaenderMarkt.waehrungsCode(a2) ?: return quelle
         val n = name(code, deutsch) ?: return quelle

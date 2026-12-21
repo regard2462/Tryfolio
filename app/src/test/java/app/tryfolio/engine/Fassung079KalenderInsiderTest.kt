@@ -11,7 +11,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Handelskalender: Insider-Geschaefte der gehaltenen Aktien als vierte Markierung.
+// Trading calendar: insider trades of the held stocks as a fourth marking.
 class Fassung079KalenderInsiderTest {
 
     private fun sec(k: String, d: String, kauf: Boolean, wert: Double = 100_000.0, a: String = "$k$d$kauf") =

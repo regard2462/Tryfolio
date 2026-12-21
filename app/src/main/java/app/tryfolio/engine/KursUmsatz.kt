@@ -2,18 +2,18 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.Candle
 
-// [0.78] Kurs und Umsatz nach Kostolany: Richtung eines Index ueber drei Monate gegen die Richtung des Boersenumsatzes.
-//   faellt bei hohem Umsatz            Kaufzone (Verkaeufe in Eile, die Stuecke wechseln in feste Haende)
-//   steigt bei niedrigem Umsatz        frueher Aufschwung
-//   steigt seit langem, hoher Umsatz   Verkaufszone (breite Beteiligung nach langem Anstieg)
-//   faellt bei niedrigem Umsatz        frueher Abschwung
-// Kurs: Aenderung ueber KURZ Handelstage, ab SCHWELLE_KURS Prozent zaehlt eine Richtung; "seit langem" heisst zusaetzlich
-// ueber LANG Handelstage im Plus. Umsatz: Mittel der letzten KURZ Handelstage gegen das Mittel der LANG Tage davor, ab
-// SCHWELLE_UMSATZ Prozent Abstand hoch oder niedrig. Alles andere ergibt keine Zone.
+// [0.78] Price and volume after Kostolany: direction of an index over three months against the direction of the trading volume.
+//   falls on high volume                   buying zone (hasty selling, the shares move into firm hands)
+//   rises on low volume                    early upswing
+//   rises for a long time, high volume     selling zone (broad participation after a long rise)
+//   falls on low volume                    early downswing
+// Price: change over KURZ trading days, from SCHWELLE_KURS percent a direction counts; "for a long time" additionally means
+// in the plus over LANG trading days. Volume: mean of the last KURZ trading days against the mean of the LANG days before, from
+// SCHWELLE_UMSATZ percent distance high or low. Everything else yields no zone.
 object KursUmsatz {
     enum class Zone { KAUFZONE, FRUEHER_AUFSCHWUNG, VERKAUFSZONE, FRUEHER_ABSCHWUNG, KEINE }
 
-    // kurs und kursLang: Aenderung in Prozent; umsatz: Abstand zum Mittel des Jahres davor in Prozent; tag: letzter Handelstag (ms).
+    // kurs and kursLang: change in percent; umsatz: distance to the mean of the year before in percent; tag: last trading day (ms).
     data class Ergebnis(val zone: Zone, val kurs: Double, val kursLang: Double, val umsatz: Double, val tag: Long)
 
     const val KURZ = 63
@@ -35,8 +35,8 @@ object KursUmsatz {
         }
     }
 
-    // kerzen: Tageskerzen mit Umsatz, aufsteigend. heute (Tag seit 1970): der laufende Tag zaehlt nicht mit, sein Umsatz
-    // ist noch unvollstaendig. null ohne genug Tage mit Umsatz.
+    // kerzen: daily candles with volume, ascending. heute (day since 1970): the current day does not count, its volume
+    // is still incomplete. null without enough days with volume.
     fun auswerten(kerzen: List<Candle>, heute: Long): Ergebnis? {
         val k = kerzen.filter { it.close > 0 && it.close.isFinite() && it.volume > 0 && Math.floorDiv(it.t, 86_400_000L) < heute }
         if (k.size < KURZ + LANG + 1) return null

@@ -9,9 +9,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Kurzanleitung 5.93: zu jeder Seite und jedem Abschnitt des Ueberblicks gehoert ein Eintrag der Fotoliste (null: ohne
-// Foto), und jedes Foto liegt in beiden Sprachen bei. Seit 0.78 gibt es nur noch die vier Bildseiten mit gezeichneter
-// Bedienung, alles Weitere steht im Ueberblick.
+// Quick start guide 5.93: every page and every section of the overview has an entry in the photo list (null: without
+// photo), and every photo is included in both languages. Since 0.78 there are only the four picture pages with drawn
+// controls, everything else is in the overview.
 class Fassung593AnleitungTest {
     @Test fun seitenUndFotos() {
         for (s in listOf(De, En)) {

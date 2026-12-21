@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Offline-Pruefung fuer den Desktop-ArtikelLeser: nur Positivlisten-Hosts und Wikipedia duerfen direkt ausgelesen werden.
+// Offline check for the desktop ArtikelLeser: only allow-list hosts and Wikipedia may be read out directly.
 class ArtikelLeserRechtTest {
 
     @Test

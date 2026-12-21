@@ -5,10 +5,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// Abruf der Liveblogs zu Kriegen (0.89). Geladen wird erst, wenn die Zeile „Liveblog“ aufgeklappt ist (ZDFheute) oder die Quelle
-// angetippt wird (grosse Seiten); Blog-Verweise (Guardian, Al Jazeera) laden beim Aufklappen der Kachel. Zwischenspeicher im Speicher: 20 Minuten, nach einem Fehler 5 Minuten bis zum naechsten Versuch;
-// bis dahin bleibt der letzte Stand sichtbar. Leise: Fehler ergeben null, keine Meldung. Die Anfragen laufen durch MarketApi
-// (Browserkennung, Takt je Host), die Zuordnung der Quellen je Fassung steht in LiveblogFassung.
+// Fetch of the live blogs on wars (0.89). Loading only happens when the line „Liveblog“ is expanded (ZDFheute) or the source
+// is tapped (large pages); blog links (Guardian, Al Jazeera) load when the tile is expanded. Cache in memory: 20 minutes, after an error 5 minutes until the next attempt;
+// until then the last state stays visible. Quiet: errors give null, no notification. The requests run through MarketApi
+// (browser identifier, rate per host), the mapping of sources per edition is in LiveblogFassung.
 internal object LiveblogAbruf {
     private const val GUELTIG_MS = 20 * 60_000L
     private const val FEHLER_MS = 5 * 60_000L
@@ -22,7 +22,7 @@ internal object LiveblogAbruf {
     private val speicher = HashMap<String, Stand>()
     private val kanaele = HashMap<String, Pair<Long, String>>()
 
-    // Eintraege der Quelle; null, wenn nichts geladen werden konnte und nichts gespeichert ist
+    // Entries of the source; null if nothing could be loaded and nothing is stored
     suspend fun hole(q: Liveblog.Quelle, jetzt: Long = System.currentTimeMillis()): List<Liveblog.Eintrag>? = sperre.withLock {
         val alt = speicher[q.id]
         if (alt != null && jetzt - alt.am < (if (alt.fehler) FEHLER_MS else GUELTIG_MS)) return@withLock alt.liste
@@ -42,7 +42,7 @@ internal object LiveblogAbruf {
         }
     }
 
-    // Seite oder Schnittstelle laden; Status 404 mit Inhalt gilt nur, wenn bestehen (SPA-Seiten melden 404 mit voller Seite)
+    // Load page or interface; status 404 with content only counts if bestehen (SPA pages report 404 with a full page)
     suspend fun text(url: String, max: Int, accept: String, auchWennFehlt: Boolean = false): String? {
         val a = api.anfrage(url, mapOf("Accept" to accept), max = max)
         return a.text?.takeIf { a.ok || (auchWennFehlt && a.code == 404) }
@@ -53,8 +53,8 @@ internal object LiveblogAbruf {
     const val XML = "application/xml, text/xml;q=0.9, */*;q=0.8"
     const val RSS = "application/rss+xml, application/xml;q=0.9, */*;q=0.8"
 
-    // ZDFheute: die Kennung des Blogs steht im HTML der Blogseite (Themenblogs wechseln); ist die Seite nicht lesbar oder fuehrt die
-    // gemerkte Kennung ins Leere, gilt die feste Kennung der Quelle. Dann die Eintraege der JSON-Schnittstelle.
+    // ZDFheute: the blog's identifier is in the HTML of the blog page (topic blogs change); if the page is not readable or the
+    // remembered identifier leads nowhere, the fixed identifier of the source applies. Then the entries of the JSON interface.
     suspend fun zdf(q: Liveblog.Quelle, jetzt: Long = System.currentTimeMillis()): List<Liveblog.Eintrag>? {
         val gemerkt = kanaele[q.id]?.takeIf { jetzt - it.first < KANAL_MS }?.second
         val versuche = ArrayList<String>()
@@ -74,7 +74,7 @@ internal object LiveblogAbruf {
         return null
     }
 
-    // The Guardian: Themen-Feeds der Quelle, Blogs des Tages (Liveblog.guardianLesen); null, wenn kein Feed ladbar war
+    // The Guardian: topic feeds of the source, blogs of the day (Liveblog.guardianLesen); null if no feed could be loaded
     suspend fun guardian(q: Liveblog.Quelle, jetzt: Long = System.currentTimeMillis()): List<Liveblog.Eintrag>? {
         val muster = Regex(q.muster)
         val listen = (listOf(q.adresse) + q.weitere).mapNotNull { url -> text(url, 2_000_000, RSS)?.let { Liveblog.guardianLesen(it, jetzt, muster) } }

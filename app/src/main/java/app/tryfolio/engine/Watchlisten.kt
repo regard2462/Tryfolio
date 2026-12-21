@@ -8,30 +8,30 @@ import app.tryfolio.data.isKnockout
 import app.tryfolio.data.isOption
 import app.tryfolio.data.Watchliste
 
-// Mehrere benannte Watchlists (seit 0.76). Die erste Liste liegt im Konto unter ersteListe (der alte Speicherplatz
-// der einen Watchlist), alle weiteren unter weitereListen. Account.watchlist ist die Vereinigung aller Listen.
+// Several named watchlists (since 0.76). The first list is in the account under ersteListe (the old storage place
+// of the single watchlist), all others under weitereListen. Account.watchlist is the union of all lists.
 object Watchlisten {
 
     const val MAX_NAME = 30
 
     private fun gueltig(a: Account, i: Int): Boolean = i in 0 until 1 + a.weitereListen.size
 
-    // Die Liste i mit neuen Symbolen.
+    // List i with new symbols.
     fun setze(a: Account, i: Int, symbole: List<String>): Account = when {
         !gueltig(a, i) -> a
         i == 0 -> a.copy(ersteListe = symbole)
         else -> a.copy(weitereListen = a.weitereListen.mapIndexed { k, l -> if (k == i - 1) l.copy(symbole = symbole) else l })
     }
 
-    // Die Liste i mit neuen Gewichten (Prozent je Symbol); leer loescht sie.
+    // List i with new weights (percent per symbol); empty deletes them.
     fun setzeGewichte(a: Account, i: Int, gewichte: Map<String, Double>): Account = when {
         !gueltig(a, i) -> a
         i == 0 -> a.copy(ersteListeGewichte = gewichte)
         else -> a.copy(weitereListen = a.weitereListen.mapIndexed { k, l -> if (k == i - 1) l.copy(gewichte = gewichte) else l })
     }
 
-    // Gewichte fuer die Symbole einer Liste, auf 100 Prozent normiert. Nur Symbole der Liste mit Gewicht ueber null zaehlen,
-    // ohne ein solches Gewicht bleibt die Karte leer (gleich gewichtet).
+    // Weights for the symbols of a list, normalised to 100 percent. Only symbols of the list with weight above zero count,
+    // without such a weight the map stays empty (equally weighted).
     fun normiere(symbole: List<String>, gewichte: Map<String, Double>): Map<String, Double> {
         val ok = symbole.distinct().filter { s -> gewichte[s]?.let { it > 0.0 && it.isFinite() } == true }
         val summe = ok.sumOf { gewichte.getValue(it) }
@@ -39,8 +39,8 @@ object Watchlisten {
         return ok.associateWith { gewichte.getValue(it) / summe * 100.0 }
     }
 
-    // Anteile (Summe 1) aller Symbole der Liste, leer = gleich gewichtet. Ein Wert ohne Gewicht (spaeter dazugekommen)
-    // zaehlt mit dem Mittel der uebrigen.
+    // Shares (sum 1) of all symbols of the list, empty = equally weighted. A security without weight (added later)
+    // counts with the mean of the others.
     fun anteile(symbole: List<String>, gewichte: Map<String, Double>): Map<String, Double> {
         val liste = symbole.distinct()
         val n = normiere(liste, gewichte)
@@ -51,7 +51,7 @@ object Watchlisten {
         return roh.mapValues { it.value / summe }
     }
 
-    // Betrag je Symbol fuer die Analyse als Portfolio: gesamt n mal jeWert, nach Gewicht verteilt, ohne Gewichte gleich.
+    // Amount per symbol for the analysis as a portfolio: total n times jeWert, distributed by weight, equal without weights.
     fun betraege(symbole: List<String>, gewichte: Map<String, Double>, jeWert: Double = 1000.0): Map<String, Double> {
         val liste = symbole.distinct()
         if (liste.isEmpty()) return emptyMap()
@@ -59,8 +59,8 @@ object Watchlisten {
         return if (a.isEmpty()) liste.associateWith { jeWert } else a.mapValues { it.value * jeWert * liste.size }
     }
 
-    // Positionen einer fremden Person (Symbol, Wert oder Anteil) als Liste mit Gewichten in Prozent: nur Positionen mit Symbol
-    // und Wert ueber null, doppelte Symbole zusammen, groesste zuerst, hoechstens hoechstens, Summe 100.
+    // Positions of another person (symbol, value or share) as a list with weights in percent: only positions with symbol
+    // and value above zero, duplicate symbols combined, largest first, at most hoechstens, sum 100.
     fun ausPositionen(positionen: List<Pair<String?, Double>>, hoechstens: Int = 20): List<Pair<String, Double>> {
         val summen = LinkedHashMap<String, Double>()
         positionen.forEach { (s, w) ->
@@ -73,21 +73,21 @@ object Watchlisten {
         return oben.map { it.key to it.value / gesamt * 100.0 }
     }
 
-    // Indizes der Listen, auf denen das Symbol steht.
+    // Indices of the lists on which the symbol is.
     fun listenMit(a: Account, symbol: String): Set<Int> =
         a.watchlisten.mapIndexedNotNull { i, l -> if (symbol in l.symbole || l.hebel.any { it.id == symbol }) i else null }.toSet()
 
-    // Neue leere Liste am Ende; ohne Namen keine.
+    // New empty list at the end; without a name none.
     fun neu(a: Account, name: String): Account {
         val n = name.trim().take(MAX_NAME)
         if (n.isEmpty()) return a
         return a.copy(weitereListen = a.weitereListen + Watchliste(n, id = neueKennung()))
     }
 
-    // Feste Kennung einer Liste: bleibt beim Umbenennen, Verschieben und Loeschen anderer Listen gleich
+    // Fixed ID of a list: stays the same when renaming, moving and deleting other lists
     fun neueKennung(): String = Trading.newId("wl", System.currentTimeMillis())
 
-    // Jede Liste ohne Kennung bekommt eine; ohne fehlende Kennung bleibt das Konto, wie es ist
+    // Every list without an ID gets one; without a missing ID the account stays as it is
     fun kennungenVergeben(a: Account): Account {
         if (a.watchlisten.all { it.id.isNotBlank() }) return a
         return a.copy(
@@ -103,7 +103,7 @@ object Watchlisten {
         else a.copy(weitereListen = a.weitereListen.mapIndexed { k, l -> if (k == i - 1) l.copy(name = n) else l })
     }
 
-    // Die letzte Liste bleibt immer. Wird die erste geloescht, rueckt die naechste an ihren Platz.
+    // The last list always stays. If the first is deleted, the next moves into its place.
     fun loeschen(a: Account, i: Int): Account {
         if (a.weitereListen.isEmpty() || !gueltig(a, i)) return a
         if (i == 0) {
@@ -113,7 +113,7 @@ object Watchlisten {
         return a.copy(weitereListen = a.weitereListen.filterIndexed { k, _ -> k != i - 1 })
     }
 
-    // Das Symbol steht danach genau auf den Listen aus wahl. Bezugskurs wie beim einfachen Hinzufuegen.
+    // The symbol is afterwards on exactly the lists from wahl. Reference price as with simple adding.
     fun waehlen(a: Account, symbol: String, price: Double, now: Long, wahl: Set<Int>): Account {
         var r = a
         for (i in a.watchlisten.indices) {
@@ -124,7 +124,7 @@ object Watchlisten {
         return r
     }
 
-    // Zwei Staende zusammenfuehren: erste Listen vereinigt, weitere Listen gleichen Namens vereinigt, die uebrigen dazu.
+    // Merge two states: first lists united, further lists of the same name united, the rest added.
     fun vereinigen(alt: Account, neu: Account): Account {
         val weitere = alt.weitereListen.toMutableList()
         neu.weitereListen.forEach { n ->
@@ -146,9 +146,9 @@ object Watchlisten {
         )
     }
 
-    // ------------------------------------------------------------ Hebelprodukte (0.84)
-    // Calls, Puts und Knock-outs lassen sich beobachten. Faktor-Zertifikate nicht: ihr Preis haengt vom Weg ab (Tagesstand), und
-    // der wird nur fuer Produkte im Depot fortgeschrieben.
+    // ------------------------------------------------------------ Leveraged products (0.84)
+    // Calls, puts and knock-outs can be watched. Factor certificates cannot: their price depends on the path (daily state), and
+    // that is only rolled forward for products in the portfolio.
     fun beobachtbar(d: Derivative): Boolean = !d.kind.isFactor
 
     private fun hebelSetze(a: Account, i: Int, hebel: List<Derivative>): Account = when {
@@ -161,7 +161,7 @@ object Watchlisten {
 
     fun hebelFinden(a: Account, id: String): Derivative? = a.watchlisten.firstNotNullOfOrNull { l -> l.hebel.firstOrNull { it.id == id } }
 
-    // Auf Liste liste setzen. Der Bezugskurs (Preis des Produkts in Euro) steht wie bei Aktien in watchMeta, unter der Kennung.
+    // Put on list liste. The reference price (price of the product in euros) is in watchMeta as for stocks, under the ID.
     fun hebelDazu(a: Account, d: Derivative, preis: Double, now: Long, liste: Int = 0): Account {
         if (!beobachtbar(d)) return a
         val l = liste.coerceIn(0, a.weitereListen.size)
@@ -171,12 +171,12 @@ object Watchlisten {
         val meta = if (hebelBeobachtet(a, d.id)) a.watchMeta else if (preis > 0) {
             a.watchMeta + (d.id to WatchMeta(now, preis, firstAddedAt = alt?.ersterZeitpunkt ?: now, firstPrice = alt?.ersterKurs ?: preis))
         } else a.watchMeta
-        // Ein Produkt, das auf einer anderen Liste schon als ausgeknockt steht, behaelt diesen Stand
+        // A product that already stands as knocked out on another list keeps this state
         val stand = hebelFinden(a, d.id) ?: d
         return hebelSetze(a, l, ziel + stand).copy(watchMeta = meta)
     }
 
-    // Von Liste liste oder, ohne Angabe, von allen Listen entfernen. Der Eintrag in watchMeta bleibt wie bei Aktien.
+    // Remove from list liste or, without one given, from all lists. The entry in watchMeta stays as for stocks.
     fun hebelWeg(a: Account, id: String, liste: Int? = null): Account {
         var r = a
         for (i in a.watchlisten.indices) {
@@ -186,7 +186,7 @@ object Watchlisten {
         return r
     }
 
-    // Das Produkt steht danach genau auf den Listen aus wahl.
+    // The product is afterwards on exactly the lists from wahl.
     fun hebelWaehlen(a: Account, d: Derivative, preis: Double, now: Long, wahl: Set<Int>): Account {
         var r = a
         for (i in a.watchlisten.indices) {
@@ -197,9 +197,9 @@ object Watchlisten {
         return r
     }
 
-    // Knock-out beobachteter Produkte: beruehrt der aktuelle Kurs des Basiswerts die Schwelle, bleibt das Produkt ausgeknockt
-    // (mit Restwert), auch wenn der Kurs sich erholt. Gibt dasselbe Konto zurueck, wenn sich nichts aendert. Tagesextreme
-    // zaehlen hier nicht, nur der letzte frische Kurs.
+    // Knock-out of watched products: if the current price of the underlying touches the threshold, the product stays knocked out
+    // (with residual value), even if the price recovers. Returns the same account if nothing changes. Daily extremes
+    // do not count here, only the last fresh price.
     fun hebelPflegen(a: Account, quotes: Map<String, app.tryfolio.data.Quote>, now: Long): Account {
         fun neu(d: Derivative): Derivative {
             if (!d.kind.isKnockout || d.isKnockedOut) return d
@@ -215,8 +215,8 @@ object Watchlisten {
         return if (!geaendert) a else a.copy(ersteListeHebel = l0, weitereListen = weitere)
     }
 
-    // Aktiensplit des Basiswerts: Basispreis, Schwelle und Bezugsverhaeltnis laufen mit, wie bei Produkten im Depot. Gilt nur,
-    // wenn das Produkt vor dem Split beobachtet wurde. Gibt dasselbe Konto zurueck, wenn nichts betroffen ist.
+    // Stock split of the underlying: strike, threshold and ratio move along, as for products in the portfolio. Only applies
+    // if the product was watched before the split. Returns the same account if nothing is affected.
     fun hebelSplit(a: Account, symbol: String, r: Double, splitTag: Long): Account {
         fun neu(d: Derivative): Derivative =
             if (d.underlying != symbol || (a.watchMeta[d.id]?.addedAt ?: Long.MAX_VALUE) >= splitTag) d
@@ -230,8 +230,8 @@ object Watchlisten {
         return if (!geaendert) a else a.copy(ersteListeHebel = l0, weitereListen = weitere)
     }
 
-    // Kurs eines beobachteten Produkts wie ein Wertpapierkurs: Preis in Euro, Vortagspreis aus dem Vortagskurs des Basiswerts.
-    // Ausgeknockt: Restwert ohne Tagesveraenderung. Ohne Kurs des Basiswerts null.
+    // Price of a watched product like a security price: price in euros, previous-day price from the previous-day price of the underlying.
+    // Knocked out: residual value without daily change. Null without a price of the underlying.
     fun hebelQuote(d: Derivative, quotes: Map<String, app.tryfolio.data.Quote>, now: Long, rate: Double, name: String): app.tryfolio.data.Quote? {
         val u = quotes[d.underlying]
         val spot = u?.price ?: 0.0
@@ -242,12 +242,12 @@ object Watchlisten {
         return app.tryfolio.data.Quote(symbol = d.id, name = name, price = preis, prevClose = vor, updatedAt = u?.updatedAt ?: 0L)
     }
 
-    // Abgelaufener Optionsschein; er bleibt noch VERFALL_SITZUNGEN Handelstage auf der Liste (mit Hinweis) und wird dann entfernt.
+    // Expired warrant; it stays on the list for another VERFALL_SITZUNGEN trading days (with a note) and is then removed.
     fun hebelAbgelaufen(d: Derivative, now: Long): Boolean = d.kind.isOption && d.expiry in 1..now
 
     const val VERFALL_SITZUNGEN = 3
 
-    // Handelstage (Montag bis Freitag) nach dem Verfallstag bis einschliesslich heute, in der Zeit der Boerse
+    // Trading days (Monday to Friday) after the expiry day up to and including today, in the exchange's time
     fun sitzungenSeitVerfall(expiry: Long, now: Long): Int {
         val zone = app.tryfolio.engine.MarketHours.zone
         val von = java.time.Instant.ofEpochMilli(expiry).atZone(zone).toLocalDate()
@@ -261,11 +261,11 @@ object Watchlisten {
         return n
     }
 
-    // Wie viele Handelstage der abgelaufene Optionsschein noch auf der Liste bleibt; null, wenn er nicht abgelaufen ist
+    // How many trading days the expired warrant still stays on the list; null if it has not expired
     fun verfallRest(d: Derivative, now: Long): Int? =
         if (!hebelAbgelaufen(d, now)) null else (VERFALL_SITZUNGEN - sitzungenSeitVerfall(d.expiry, now)).coerceAtLeast(0)
 
-    // Entfernt abgelaufene Optionsscheine, deren Frist um ist, aus allen Listen. Gibt dasselbe Konto zurueck, wenn nichts zu tun ist.
+    // Removes expired warrants whose grace period is over from all lists. Returns the same account if there is nothing to do.
     fun abgelaufeneEntfernen(a: Account, now: Long): Account {
         val weg = a.hebelAlle.filter { verfallRest(it, now) == 0 }.map { it.id }.distinct()
         return weg.fold(a) { acc, id -> hebelWeg(acc, id) }

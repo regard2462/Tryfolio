@@ -1,6 +1,6 @@
-// Finanzwissen: Randfaelle aus der Pruefung von Paket 2. Je behobenem Befund ein Test, dazu Tests, die bewusst
-// unveraendert gebliebene Modellannahmen festhalten (Sparplan mit nominalem Monatszins, Erholung mit Vorzeichen).
-// Aufruf: node --test app/src/test/js/paket2.test.mjs  (vom Wurzelordner des Projekts)
+// Finanzwissen: edge cases from the review of package 2. One test per fixed finding, plus tests that record model
+// assumptions deliberately left unchanged (savings plan with nominal monthly interest, recovery with sign).
+// Invocation: node --test app/src/test/js/paket2.test.mjs  (from the project root folder)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -75,7 +75,7 @@ test('Kennzahlen: bei Buchwert 0 oder kleiner sind KBV und Eigenkapitalrendite n
   const gewinnNegBuch = R.kennzahlen({ kurs: 20, gewinn: 2, buch: -10, umsatz: 15, dividende: 0, wachstum: 5 });
   assert.ok(Number.isNaN(gewinnNegBuch.roe) && Number.isNaN(gewinnNegBuch.kbv));
   assert.ok(Number.isNaN(R.kennzahlen({ kurs: 20, gewinn: 2, buch: 0, umsatz: 15 }).kbv));
-  // Normalfall bleibt, ein Verlust bei positivem Buchwert hat weiter eine negative Eigenkapitalrendite
+  // The normal case stays, a loss with a positive book value still has a negative return on equity
   const normal = R.kennzahlen({ kurs: 100, gewinn: 6.5, buch: 32, umsatz: 55, dividende: 2.4, wachstum: 8 });
   assert.ok(Math.abs(normal.roe - 6.5 / 32 * 100) < 1e-9 && Math.abs(normal.kbv - 100 / 32) < 1e-9);
   assert.ok(Math.abs(R.kennzahlen({ kurs: 20, gewinn: -2, buch: 10 }).roe + 20) < 1e-9);
@@ -95,7 +95,7 @@ test('Erholung: Vorzeichenkonvention bleibt (Verlust negativ), ab -100 Prozent i
   assert.equal(R.erholung(-100), Infinity);
   assert.equal(R.erholung(-120), Infinity);
   assert.equal(R.erholung(0), 0);
-  // Ein positiver Wert ist ein Gewinn: wer 50 % gewonnen hat, braucht -33,3 % zurueck zum Start
+  // A positive value is a gain: whoever has gained 50 % needs -33.3 % to get back to the start
   assert.ok(Math.abs(R.erholung(50) + 100 / 3) < 1e-9);
 });
 
@@ -109,7 +109,7 @@ test('Kelly: ohne Gewinnchance kein Einsatz, sonst die bekannte Formel', () => {
 });
 
 test('Sparplan: effektiver Jahreszins, Monatszins (1 + p)^(1/12) - 1 (Lektion m01-l02: Anna 276.700, Ben 157.100 Euro)', () => {
-  // Rendite pro Jahr ist ein effektiver Jahreszins: zwoelf Monate ergeben genau diesen Jahreszins
+  // Return per year is an effective annual rate: twelve months yield exactly this annual rate
   const ben = R.sparplan(0, 200, 6, 27);
   assert.ok(Math.abs(ben - 157054.19) < 0.01, 'Ben ' + ben);
   const annaZwischen = R.sparplan(0, 200, 6, 15);
@@ -133,6 +133,6 @@ test('Sparplan mit Rate 0 gleich Endwert', () => {
 test('Black-Scholes: ungueltige Eingaben liefern keine erfundene endliche Zahl', () => {
   assert.ok(Number.isNaN(R.blackScholes(100, -5, 1, 20, 3, 0, 'put').preis));
   assert.ok(Number.isNaN(R.blackScholes(-1, 100, 1, 20, 3, 0, 'call').preis));
-  // Bei Schwankung 0 gilt der Grenzwert S - X * e^(-rt)
+  // At volatility 0 the limit value S - X * e^(-rt) applies
   assert.ok(Math.abs(R.blackScholes(100, 100, 1, 0, 3, 0, 'call').preis - 100 * (1 - Math.exp(-0.03))) < 1e-6);
 });

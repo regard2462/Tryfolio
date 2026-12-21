@@ -5,18 +5,18 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
-// Morgenbericht und Wochenvorschau (0.88), gebaut wie der Abendbericht (AbendBericht): reine Rechnung aus vorhandenen Daten,
-// als Mitteilung, ab Werk aus. Der Morgenbericht kommt werktags am Morgen und nennt die Futures und die Termine des Tages,
-// die Wochenvorschau montags die Termine der Woche. Beide melden je Tag oder Woche hoechstens einmal und nichts ohne Inhalt.
+// Morning report and week preview (0.88), built like the evening report (AbendBericht): pure calculation from existing data,
+// as a notification, off by default. The morning report comes on weekdays in the morning and names the futures and the day's events,
+// the week preview on Mondays the events of the week. Both report at most once per day or week and nothing without content.
 object MorgenBericht {
-    // Morgenbericht: ab 8 Uhr Ortszeit bis 12 Uhr, nur Montag bis Freitag. Wochenvorschau: montags ab 8 Uhr bis 18 Uhr.
+    // Morning report: from 8 a.m. local time until 12 noon, only Monday to Friday. Week preview: Mondays from 8 a.m. until 6 p.m.
     val MORGEN_AB: LocalTime = LocalTime.of(8, 0)
     val MORGEN_BIS: LocalTime = LocalTime.of(12, 0)
     val WOCHE_BIS: LocalTime = LocalTime.of(18, 0)
 
     private fun werktag(t: LocalDate) = t.dayOfWeek != DayOfWeek.SATURDAY && t.dayOfWeek != DayOfWeek.SUNDAY
 
-    // Gemerkte Tage aus "morgen=Tag;woche=Montag"
+    // Remembered days from "morgen=Tag;woche=Montag"
     class Zuletzt(val morgen: Long, val woche: Long) {
         fun text(): String = "morgen=$morgen;woche=$woche"
     }
@@ -26,26 +26,26 @@ object MorgenBericht {
         return Zuletzt(m["morgen"] ?: Long.MIN_VALUE, m["woche"] ?: Long.MIN_VALUE)
     }
 
-    // Ob der Morgenbericht des Tages jetzt faellig ist: Werktag, im Zeitfenster, heute noch nicht gemeldet.
+    // Whether the day's morning report is due now: weekday, within the time window, not yet reported today.
     fun morgenFaellig(jetzt: ZonedDateTime, z: Zuletzt): Boolean {
         val tag = jetzt.toLocalDate()
         val zeit = jetzt.toLocalTime()
         return werktag(tag) && !zeit.isBefore(MORGEN_AB) && zeit.isBefore(MORGEN_BIS) && z.morgen != tag.toEpochDay()
     }
 
-    // Ob die Wochenvorschau jetzt faellig ist: Montag, im Zeitfenster, diese Woche noch nicht gemeldet.
+    // Whether the week preview is due now: Monday, within the time window, not yet reported this week.
     fun wocheFaellig(jetzt: ZonedDateTime, z: Zuletzt): Boolean {
         val tag = jetzt.toLocalDate()
         val zeit = jetzt.toLocalTime()
         return tag.dayOfWeek == DayOfWeek.MONDAY && !zeit.isBefore(MORGEN_AB) && zeit.isBefore(WOCHE_BIS) && z.woche != tag.toEpochDay()
     }
 
-    // Werktage der Woche, die mit dem Montag beginnt
+    // Weekdays of the week that begins with the Monday
     fun wochentage(montag: LocalDate): List<LocalDate> = (0L..4L).map { montag.plusDays(it) }
 
     class Futures(val name: String, val prozent: Double)
 
-    // Zeilen der Mitteilung am Morgen: die Futures (hoechstens drei) und die Termine des Tages.
+    // Lines of the morning notification: the futures (at most three) and the day's events.
     fun zeilenMorgen(
         futures: List<Futures>, termine: List<AbendBericht.Termin>,
         pct: (Double) -> String, tr: (String, List<String>) -> String,
@@ -56,7 +56,7 @@ object MorgenBericht {
         return aus
     }
 
-    // Zeilen der Wochenvorschau: je Tag mit Terminen eine Zeile, Wochentag voran.
+    // Lines of the week preview: one line per day with events, weekday first.
     fun zeilenWoche(tage: List<Pair<LocalDate, List<AbendBericht.Termin>>>, wochentag: (LocalDate) -> String, tr: (String, List<String>) -> String): List<String> =
         tage.filter { it.second.isNotEmpty() }.map { (tag, termine) ->
             tr("woche.zeile", listOf(wochentag(tag), termine.joinToString(", ") { termin(it, tr) }))

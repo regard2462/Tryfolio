@@ -10,13 +10,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.77] Seltene Kaeufe gegen die verdichtete Kaufhistorie ab 2016 (tools/sec/historie.py).
+// [0.77] Rare buys against the condensed buy history from 2016 (tools/sec/historie.py).
 class Fassung077HistorieTest {
 
     private val beginn = "2025-05-12"
     private val ende = "2026-09-30"
 
-    // Auszug im Format der Datei: [Zahl der Kaeufe, Rekordkette neueste zuerst, Wochenkette neueste zuerst]
+    // Excerpt in the format of the file: [number of buys, record chain newest first, weekly chain newest first]
     private val text = """{"stand":"2025-03-31","von":"2016-01-01","bis":"2025-03-31","quelle":"SEC","firmen":{
         "ALT":[3,[[20210301,200000],[20190611,900000]],[]],
         "NUR":[0,[],[]],
@@ -53,7 +53,7 @@ class Fassung077HistorieTest {
         assertEquals("2021-03-01", f.seit)
         assertEquals(false, f.seitBeginn)
         assertEquals(5, f.monate / 12)
-        // ohne Historie die bisherige Aussage: es fehlt jede fruehere Meldung, also keine
+        // without history the previous statement: every earlier filing is missing, so none
         assertTrue(InsiderSeltenheit.fuerFirma(l, ende, beginn).isEmpty())
     }
 
@@ -70,22 +70,22 @@ class Fassung077HistorieTest {
 
     @Test(timeout = 20_000)
     fun kuerzlicherKaufInDerHistorieGibtKeineAussage() {
-        // letzter Kauf 1. März 2025, neuer Kauf im Dezember 2025: unter 365 Tage Abstand
+        // last buy 1 March 2025, new buy in December 2025: less than 365 days apart
         assertTrue(InsiderSeltenheit.fuerFirma(listOf(g("ZUL", "A", "2025-12-01", 700_000.0)), "2025-12-15", beginn, historie = h()).isEmpty())
     }
 
     @Test(timeout = 20_000)
     fun groessterKaufSeitBeginnNurGegenDieHistorie() {
         val l = listOf(g("GRO", "A", "2026-09-20", 1_700_000.0))
-        // 3,4 mal der Rekord der Historie (500.000): groesster Kauf seit 2016
+        // 3.4 times the record of the history (500,000): largest buy since 2016
         val f = InsiderSeltenheit.fuerFirma(l, ende, beginn, historie = h()).single { it.art == Art.GROESSTER }
         assertTrue(f.seitBeginn)
         assertEquals(2016, f.seitJahr)
         assertEquals(3.4, f.faktor, 1e-9)
         assertEquals("Größter Kauf, 3,4× der bisherige Rekord", De.skAussage(1, f.monate, true, 0, "3,4", 2016))
-        // nur das Doppelte des Historienrekords genuegt nicht, auch wenn es die eigenen Daten uebertrifft
+        // merely double the history record is not enough, even if it exceeds the own data
         assertTrue(InsiderSeltenheit.fuerFirma(listOf(g("GRO", "A", "2026-09-20", 1_000_000.0)), ende, beginn, historie = h()).none { it.art == Art.GROESSTER })
-        // ohne Historie fehlen die frueheren Kaeufe als Vergleich
+        // without history the earlier buys are missing as comparison
         assertTrue(InsiderSeltenheit.fuerFirma(l, ende, beginn).none { it.art == Art.GROESSTER })
     }
 
@@ -94,7 +94,7 @@ class Fassung077HistorieTest {
         val l = listOf(g("WOC", "A", "2026-09-22", 400_000.0), g("WOC", "B", "2026-09-24", 400_000.0), g("WOC", "C", "2026-09-28", 400_000.0))
         val f = InsiderSeltenheit.fuerFirma(l, ende, beginn, historie = h()).single { it.art == Art.WOCHE }
         assertEquals(3, f.zahl)
-        // letzte Woche mit mindestens drei Kaeufern: 5. März 2019
+        // last week with at least three buyers: 5 March 2019
         assertEquals("2019-03-05", f.seit)
         assertEquals(false, f.seitBeginn)
         assertTrue(f.monate >= 24)

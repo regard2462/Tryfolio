@@ -21,7 +21,7 @@ class AktienkennzahlenTest {
 
     @Test
     fun gleichmaessigesWachstum() {
-        // 8 % pro Jahr, taeglich verzinst, ueber sechs Jahre
+        // 8 % per year, compounded daily, over six years
         val r = 0.08
         val k = reihe(6 * 365 + 2) { i -> 100 * exp(kotlin.math.ln(1 + r) * i / 365.25) }
         val e = Aktienkennzahlen.berechnen(k)!!
@@ -36,7 +36,7 @@ class AktienkennzahlenTest {
 
     @Test
     fun rueckgaengeUndErholung() {
-        // 100 -> 50 (Tag 100) -> wieder 100 an Tag 300 -> 120
+        // 100 -> 50 (day 100) -> back to 100 on day 300 -> 120
         val k = reihe(400) { i ->
             when {
                 i <= 100 -> 100 - i * 0.5
@@ -61,7 +61,7 @@ class AktienkennzahlenTest {
 
     @Test
     fun betaZumIndex() {
-        // Aktie schwankt doppelt so stark wie der Index
+        // Stock fluctuates twice as strongly as the index
         val index = reihe(3 * 365) { i -> 1000 * (1 + 0.05 * sin(i / 9.0)) }
         val aktie = reihe(3 * 365) { i -> 50 * (1 + 0.10 * sin(i / 9.0)) }
         val e = Aktienkennzahlen.berechnen(aktie, index)!!

@@ -15,8 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Aufgabe B25: Copytrading-Werte bei Trump und JD Vance gegen die echten Asset-Daten,
-// sowie Calls und Puts als Unterkategorie in Investoren-Bestaenden und Depotuebersicht.
+// task B25: copy trading values for Trump and JD Vance against the real asset data,
+// and calls and puts as subcategory in investor holdings and portfolio overview.
 class Fassung084B25CopytradingTest {
 
     private fun asset(name: String): String =
@@ -41,7 +41,7 @@ class Fassung084B25CopytradingTest {
         assertEquals(5_000_000L, qqq.bis)
         assertEquals(0.296, qqq.mitte / mitteSumme, 0.001)
 
-        // Formatierung der Wertspanne in USD und EUR ohne leere Ausgabe
+        // formatting of the value range in USD and EUR without empty output
         val altBasis = Fmt.basis
         val altUsd = Fmt.usdJeEuro
         val altBasisKurs = Fmt.basisJeEuro
@@ -76,27 +76,27 @@ class Fassung084B25CopytradingTest {
         val alle = Politik.daten(trump).flatMap { it.second.orEmpty() }
         assertTrue("Trump hat zehntausende gemeldete Geschaefte", alle.size > 30_000)
 
-        // Nettowert der Aktien/ETFs/Optionen schliesst Anleihen (MB/CS/GS) sauber aus
+        // net value of stocks/ETFs/options cleanly excludes bonds (MB/CS/GS)
         val aktienNetto = Portfolioverlauf.aktienNettoUsd(alle)
         val gesamtNetto = alle.filter { it.kauf }.sumOf { it.mitte } - alle.filter { it.verkauf }.sumOf { it.mitte }
         assertTrue("Aktien-Netto ($aktienNetto) muss deutlich kleiner als Gesamt-Netto mit Anleihen ($gesamtNetto) sein", aktienNetto in 500_000_000.0..850_000_000.0)
         assertTrue("Anleihen machen bei Trump ueber die Haelfte aus", gesamtNetto > aktienNetto * 1.8)
 
-        // Bestand aus praesident.json bekommt ueber werteAusBestand reale USD/EUR-Werte je Position
+        // holding from praesident.json gets real USD/EUR values per position via werteAusBestand
         val bestand = pr!!.bestand.map { it.k to it.g }
         assertEquals(1.0, bestand.sumOf { it.second }, 1e-4)
         val werte = Portfolioverlauf.werteAusBestand(bestand, aktienNetto)
         assertEquals(bestand.size, werte.size)
         assertTrue(werte.all { it.usd > 0.0 && it.einstand == 0.0 })
 
-        // Apple ist groesste Position (~7,2 %) und liegt beim geschaetzten Wert nahe am rohen AAPL-Netto (~46 Mio. $)
+        // Apple is the largest position (~7.2 %) and its estimated value is close to the raw AAPL net (~46 million $)
         val aapl = werte.first()
         assertEquals("AAPL", aapl.kuerzel)
         val aaplAnteil = aapl.usd / werte.sumOf { it.usd }
         assertEquals(0.0722, aaplAnteil, 0.001)
         assertTrue("AAPL-Wert in sinnvoller Groessenordnung: ${aapl.usd}", aapl.usd in 40_000_000.0..60_000_000.0)
 
-        // Formatierung fuer Anzeige in USD und EUR
+        // formatting for display in USD and EUR
         val altBasis = Fmt.basis
         val altUsd = Fmt.usdJeEuro
         val altBasisKurs = Fmt.basisJeEuro
@@ -126,7 +126,7 @@ class Fassung084B25CopytradingTest {
         assertTrue(optionen.values.flatten().any { it.art == "call" })
         assertTrue(optionen.values.flatten().any { it.art == "put" })
 
-        // Innerhalb jedes Basiswerts stehen Calls vor Puts
+        // within each underlying, calls come before puts
         for ((sym, liste) in optionen) {
             if (liste.size >= 2) {
                 assertEquals("Call vor Put bei $sym", "call", liste[0].art)
@@ -135,7 +135,7 @@ class Fassung084B25CopytradingTest {
             assertTrue(liste.all { it.wert > 0.0 && it.personen > 0 && it.halter.isNotEmpty() })
         }
 
-        // CopyUebersicht.positionen haengt Calls und Puts direkt an die jeweilige Position an
+        // CopyUebersicht.positionen attaches calls and puts directly to the respective position
         val (trades, bestaende) = CopyUebersicht.ausInvestoren(investoren, CopyRouten::symbol)
         val posMitOpt = CopyUebersicht.positionen(trades, bestaende, optionen = optionen)
         assertTrue("Mindestens eine Position der Depotuebersicht traegt Calls/Puts", posMitOpt.any { it.optionen.isNotEmpty() })
@@ -143,7 +143,7 @@ class Fassung084B25CopytradingTest {
         assertEquals("call", beispiel.optionen[0].art)
         assertEquals("put", beispiel.optionen[1].art)
 
-        // InvestorScreen-Gruppierung: Aktie zuerst, dann Call, dann Put
+        // InvestorScreen grouping: stock first, then call, then put
         val citadel = investoren.first { it.id == "citadel" }
         val gruppen = investorGruppen(Investoren.zeilen(citadel).filter { it.wandel != Investoren.Wandel.VERKAUFT })
         val gemischt = gruppen.firstOrNull { g -> g.any { it.position.art == "aktie" } && g.any { it.position.art == "call" || it.position.art == "put" } }

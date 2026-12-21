@@ -6,9 +6,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// [0.88] Abruf und Speicher der Quartalszahlen je Segment und der Betriebskennzahlen (market/QuartalsXbrl.kt). Je Wert hoechstens
-// einmal pro Woche eine Nachfrage bei der SEC (Liste der Einreichungen), die Instanz nur, wenn ein neuer 10-Q vorliegt. Der Takt
-// fuer alle SEC-Abrufe steht in SecTakt; dazu liegen die Abrufe dieser Klasse mindestens PAUSE_MS auseinander.
+// [0.88] Fetch and storage of the quarterly figures per segment and of the operating metrics (market/QuartalsXbrl.kt). Per security at most
+// one query per week to the SEC (list of submissions), the instance only if there is a new 10-Q. The pacing
+// for all SEC fetches is in SecTakt; in addition the fetches of this class are at least PAUSE_MS apart.
 class QuartalsAbruf(
     private val netz: Netz,
     private val speicher: FirmenSpeicher,
@@ -16,10 +16,10 @@ class QuartalsAbruf(
     private val warte: suspend (Long) -> Unit = { delay(it) },
 ) {
     interface Netz {
-        // Antworttext der SEC; null bei Fehler
+        // Response text of the SEC; null on error
         suspend fun text(url: String): String?
 
-        // Instanz als Text, hoechstens QuartalsXbrl.MAX_BYTES entpackt; null bei Fehler oder zu gross
+        // Instance as text, at most QuartalsXbrl.MAX_BYTES unpacked; null on error or if too large
         suspend fun instanz(url: String): String?
     }
 
@@ -59,7 +59,7 @@ class QuartalsAbruf(
 
     private fun aktuell(e: Eintrag) = e.auswertung == null || e.auswertung.format >= QuartalsXbrl.FORMAT
 
-    // Gespeicherter Stand ohne Abruf; null ohne Eintrag
+    // Stored state without fetch; null without entry
     suspend fun gespeichert(symbol: String): Ergebnis? = sperre.withLock { werte()[symbol]?.let { ergebnis(it) } }
 
     suspend fun laden(symbol: String, cik: String): Ergebnis = sperre.withLock {

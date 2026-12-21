@@ -10,9 +10,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Weltbank-Zeilen im Laenderblatt (0.83): Parser und Auswahl gegen echte, gekuerzte Antworten der Weltbank-API
-// (Abruf vom 24.11.2026 mit denselben Parametern wie die App, mrnev=1; src/test/resources/laender083). Die Zahlen der
-// Stichprobe stammen aus der API und stimmen mit dem WDI-Download vom 23.11.2026 ueberein.
+// World Bank rows in the country sheet (0.83): parser and selection against real, shortened responses of the World Bank API
+// (fetch of 24.11.2026 with the same parameters as the app, mrnev=1; src/test/resources/laender083). The numbers of the
+// sample come from the API and match the WDI download of 23.11.2026.
 class Fassung083LaenderWeltbankTest {
 
     private val jetzt = 1_795_000_000_000L
@@ -48,7 +48,7 @@ class Fassung083LaenderWeltbankTest {
         val k = "FB.AST.NPER.ZS"
         prueft(k, "USA", 2025, 0.960307384017485)
         prueft(k, "DEU", 2025, 1.89057945686605)
-        // China und Suedafrika liefern 2024, die Weltbank fuehrt je Land das juengste Jahr
+        // China and South Africa deliver 2024, the World Bank keeps the latest year per country
         prueft(k, "CHN", 2024, 1.50455245481593)
         prueft(k, "BRA", 2025, 3.87755027454783)
         prueft(k, "ZAF", 2024, 4.53555112448807)
@@ -73,16 +73,16 @@ class Fassung083LaenderWeltbankTest {
 
     @Test
     fun landOhneWertBekommtKeineZeile() {
-        // USA und Deutschland melden keine Auslandsschulden (die Weltbank fuehrt die Reihe nur fuer Laender mit niedrigem und mittlerem Einkommen)
+        // USA and Germany report no external debt (the World Bank keeps the series only for low and middle income countries)
         for (a3 in listOf("USA", "DEU")) {
             val z = Laender083.zeilen(Gruppe.SCHULDEN, a3, alle, jetztJahr).map { it.kennzahl }
             assertEquals(listOf(Kennzahl.FAULE_KREDITE, Kennzahl.BANKEIGENKAPITAL, Kennzahl.PRIVATKREDITE), z)
         }
         val za = Laender083.zeilen(Gruppe.SCHULDEN, "ZAF", alle, jetztJahr).map { it.kennzahl }
         assertEquals(Kennzahl.entries.filter { it.gruppe == Gruppe.SCHULDEN }, za)
-        // Land, das in keiner Reihe vorkommt
+        // country that appears in no series
         assertTrue(Laender083.zeilen(Gruppe.STRUKTUR, "XXX", alle, jetztJahr).isEmpty())
-        // Reihe fehlt ganz (Abruf gescheitert)
+        // series missing entirely (fetch failed)
         assertTrue(Laender083.zeilen(Gruppe.STRUKTUR, "USA", mapOf("CM.MKT.LCAP.CD" to null), jetztJahr).isEmpty())
         assertTrue(Laender083.zeilen(Gruppe.STRUKTUR, "USA", emptyMap(), jetztJahr).isEmpty())
     }
@@ -90,7 +90,7 @@ class Fassung083LaenderWeltbankTest {
     @Test
     fun zusammenfassungenWieEuroraumErscheinenNie() {
         val lcap = reihe("CM.MKT.LCAP.CD")
-        // Der Parser behaelt die Zusammenfassung (Euroraum mit Jahr 2018, Welt), die Zeilen lassen sie weg
+        // the parser keeps the aggregate (euro area with year 2018, world), the rows leave it out
         assertNotNull(lcap.werte["EMU"])
         assertEquals(2018, lcap.werte.getValue("EMU").jahr)
         assertNotNull(lcap.werte["WLD"])
@@ -98,20 +98,20 @@ class Fassung083LaenderWeltbankTest {
             assertTrue(a3, Laender083.zeilen(Gruppe.STRUKTUR, a3, alle, 2019).isEmpty())
             assertTrue(a3, Laender083.zeilen(Gruppe.SCHULDEN, a3, alle, 2019).isEmpty())
         }
-        // Echte Laender stehen nicht in der Liste der Zusammenfassungen
+        // real countries are not in the list of aggregates
         for (a3 in listOf("USA", "DEU", "CHN", "BRA", "ZAF", "HKG", "XKX", "TWN", "PSE", "ERI", "CAF", "CHI")) assertFalse(a3, a3 in Laender083.AGGREGATE)
     }
 
     @Test
     fun alteJahreFallenWeg() {
-        // echte Antworten: Zentralafrikanische Republik Sparquote 1994, Eritrea Schuldendienst 2000, Afghanistan Aktienzufluss 1989
+        // real responses: Central African Republic savings rate 1994, Eritrea debt service 2000, Afghanistan equity inflow 1989
         assertEquals(1994, wert("NY.GNS.ICTR.ZS", "CAF").jahr)
         assertEquals(2000, wert("DT.TDS.DECT.EX.ZS", "ERI").jahr)
         assertEquals(1989, wert("BX.PEF.TOTL.CD.WD", "AFG").jahr)
         assertTrue(Laender083.zeilen(Gruppe.STRUKTUR, "CAF", alle, jetztJahr).none { it.kennzahl == Kennzahl.SPARQUOTE })
         assertTrue(Laender083.zeilen(Gruppe.SCHULDEN, "ERI", alle, jetztJahr).none { it.kennzahl == Kennzahl.AUSLANDSSCHULDENDIENST })
         assertTrue(Laender083.zeilen(Gruppe.STRUKTUR, "AFG", alle, jetztJahr).none { it.kennzahl == Kennzahl.AKTIENZUFLUSS })
-        // Grenze: zehn Jahre alt bleibt, elf Jahre fallen weg
+        // limit: ten years old stays, eleven years are dropped
         fun mit(jahr: Int) = mapOf("NE.TRD.GNFS.ZS" to Weltbank.Reihe("NE.TRD.GNFS.ZS", jetzt, mapOf("AAA" to Weltbank.Wert(jahr, 55.0))))
         assertEquals(1, Laender083.zeilen(Gruppe.STRUKTUR, "AAA", mit(2016), jetztJahr).size)
         assertEquals(0, Laender083.zeilen(Gruppe.STRUKTUR, "AAA", mit(2015), jetztJahr).size)
@@ -119,16 +119,16 @@ class Fassung083LaenderWeltbankTest {
 
     @Test
     fun wertNullUndKeineZahlWerdenUebersprungen() {
-        // Echte Antwort ohne mrnev (drei Jahre je Land): Deutschland und die USA liefern null, Suedafrika Werte
+        // real response without mrnev (three years per country): Germany and the USA deliver null, South Africa values
         val r = checkNotNull(Weltbank.lesen("DT.DOD.DECT.CD", fixture("DT.DOD.DECT.CD.mehrjahre"), jetzt))
         assertNull(r.werte["DEU"])
         assertNull(r.werte["USA"])
         assertEquals(2025, r.werte.getValue("ZAF").jahr)
         assertEquals(206342569071.8, r.werte.getValue("ZAF").wert, 1.0)
-        // Nicht endliche Werte erreichen keine Zeile
+        // non-finite values reach no row
         val nan = mapOf("NE.GDI.TOTL.ZS" to Weltbank.Reihe("NE.GDI.TOTL.ZS", jetzt, mapOf("AAA" to Weltbank.Wert(2025, Double.NaN))))
         assertTrue(Laender083.zeilen(Gruppe.STRUKTUR, "AAA", nan, jetztJahr).isEmpty())
-        // Null als Zahl ist ein Wert (Handelsvolumen 0 gibt es, null als fehlender Wert nicht)
+        // zero as a number is a value (trade volume 0 exists, null as missing value does not)
         val nullWert = mapOf("NE.GDI.TOTL.ZS" to Weltbank.Reihe("NE.GDI.TOTL.ZS", jetzt, mapOf("AAA" to Weltbank.Wert(2025, 0.0))))
         assertEquals(1, Laender083.zeilen(Gruppe.STRUKTUR, "AAA", nullWert, jetztJahr).size)
     }
@@ -143,11 +143,11 @@ class Fassung083LaenderWeltbankTest {
 
     @Test
     fun keineDopplungMitVorhandenenKennzahlenUndAbrufzahl() {
-        // Boersenwert zum BIP und Direktinvestitionen gibt es schon und kommen nicht noch einmal
+        // market cap to GDP and direct investment exist already and do not appear again
         val vorhanden = LaenderMarkt.Kennzahl.entries.mapNotNull { it.weltbank }.toSet()
         for (k in Kennzahl.entries) assertFalse(k.kennung, k.kennung in vorhanden)
         assertEquals(11, Kennzahl.entries.size)
-        // Je Abschnitt hoechstens sechs Abrufe, geladen erst, wenn der Abschnitt im Blatt erscheint
+        // at most six fetches per section, loaded only when the section appears in the sheet
         assertEquals(6, Laender083.kennungen(Gruppe.STRUKTUR).size)
         assertEquals(5, Laender083.kennungen(Gruppe.SCHULDEN).size)
         assertEquals(Laender083.kennungen(Gruppe.STRUKTUR).size + Laender083.kennungen(Gruppe.SCHULDEN).size, Kennzahl.entries.map { it.kennung }.toSet().size)

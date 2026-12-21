@@ -2,40 +2,40 @@ package app.tryfolio.engine
 
 import java.time.LocalDate
 
-// Luecken in Momentaufnahmen (Insidergeschaefte der SEC, der BaFin und der EU-Register): Der gespeicherte Stand reicht bis zu
-// einem Tag (stand). Holt die App spaeter nur die letzten Wochen nach, bleibt zwischen Stand und dem Beginn des nachgeholten
-// Zeitraums ein Loch. Statt es zu verschweigen, merkt sich die App die Spanne und zeigt "Daten bis TT.MM.JJJJ" samt Luecke.
+// Gaps in snapshots (insider transactions of the SEC, BaFin and the EU registers): the stored state reaches up to
+// one day (stand). If the app later only fetches the last weeks, a hole remains between the state and the start of the fetched
+// period. Instead of concealing it, the app remembers the span and shows "Daten bis TT.MM.JJJJ" including the gap.
 object Luecke {
 
-    // Spanne ohne Daten: von ist der letzte Tag mit Daten vor dem Loch, bis der erste Tag der nachgeholten Daten.
+    // Span without data: von is the last day with data before the hole, bis the first day of the fetched data.
     data class Spanne(val von: String, val bis: String) {
         val leer: Boolean get() = von.isEmpty() || bis.isEmpty()
     }
 
-    // Wie viele Tage Abstand zwischen Stand und Beginn des Abrufs als lueckenlos gelten (Wochenenden, Meldefristen).
+    // How many days between the state and the start of the fetch count as gapless (weekends, filing deadlines).
     const val TOLERANZ_TAGE = 4
 
     private fun tag(s: String): Long? = runCatching { LocalDate.parse(s).toEpochDay() }.getOrNull()
 
-    // Ergebnis eines Abrufs, der lueckenlos von abdeckungAb bis heute reicht: der neue Stand (heute) und die Luecke.
-    // Beginnt der Abruf spaeter als stand + Toleranz, entsteht (oder waechst) eine Luecke von stand bis abdeckungAb.
-    // Ein Abruf, der bis vor den Beginn der alten Luecke zurueckreicht, schliesst sie.
+    // Result of a fetch that reaches without gaps from abdeckungAb to today: the new state (today) and the gap.
+    // If the fetch starts later than stand + Toleranz, a gap from stand to abdeckungAb arises (or grows).
+    // A fetch that reaches back before the start of the old gap closes it.
     fun nachAbruf(stand: String, alt: Spanne?, abdeckungAb: String, heute: String): Pair<String, Spanne?> {
         val s = tag(stand)
         val ab = tag(abdeckungAb) ?: return heute to alt?.takeIf { !it.leer }
         var luecke: Spanne? = alt?.takeIf { !it.leer }
-        // Ohne lesbaren Stand laesst sich keine Luecke beziffern
+        // Without a readable state no gap can be quantified
         if (s != null && ab - s > TOLERANZ_TAGE) {
             luecke = if (luecke == null) Spanne(stand, abdeckungAb)
             else Spanne(minOf(luecke.von, stand), maxOf(luecke.bis, abdeckungAb))
         }
-        // Reicht der Abruf bis vor die alte Luecke, ist sie gefuellt
+        // If the fetch reaches back before the old gap, it is filled
         luecke?.let { l -> val lv = tag(l.von); if (lv != null && ab <= lv + TOLERANZ_TAGE) luecke = null }
         return heute to luecke
     }
 
-    // Beginn des Zeitraums, den ein Abruf holt: ab dem Stand (drei Tage Puffer), hoechstens maxTage zurueck; liegt der Stand
-    // weiter zurueck, beginnt der Abruf maxTage vor heute und es entsteht eine Luecke.
+    // Start of the period a fetch gets: from the state (three days buffer), at most maxTage back; if the state lies
+    // further back, the fetch starts maxTage before today and a gap arises.
     fun abrufBeginn(stand: String, heute: String, maxTage: Int, ohneStand: Int): String {
         val h = tag(heute) ?: return heute
         val s = tag(stand)
@@ -44,7 +44,7 @@ object Luecke {
         return LocalDate.ofEpochDay(von).toString()
     }
 
-    // Was die Seite zeigt: Datum der Daten und, wenn vorhanden, die Luecke (Daten bis, Luecke von bis).
+    // What the page shows: date of the data and, if present, the gap (data until, gap from to).
     class Anzeige(val bis: String, val luecke: Spanne?)
 
     fun anzeige(stand: String, luecke: Spanne?): Anzeige? =

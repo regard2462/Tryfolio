@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Runde 15 (Handel ohne aktuellen Kurs im Kaufblatt, Kennzahlen bei abgeschalteter Quelle, ETF-Bestand, Ausfall der Optionsseite).
-// Ein Schluessel je Text, Platzhalter {0}; der Test vergleicht beide Sprachen.
+// Texts of round 15 (trading without a current price in the buy sheet, metrics with a source switched off, ETF holdings, failure of the options page).
+// One key per text, placeholders {0}; the test compares both languages.
 internal object Runde15Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

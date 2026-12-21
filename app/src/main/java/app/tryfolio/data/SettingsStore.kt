@@ -17,72 +17,72 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 
-// Vorgabe ist Dunkel.
+// Default is dark.
 enum class Appearance { SYSTEM, LIGHT, DARK, SEPIA }
 
 enum class Lang(val code: String) {
     DE("de"), EN("en");
 
     companion object {
-        // Sprache des Systems: Deutsch, wenn das Geraet auf Deutsch steht, sonst Englisch.
+        // System language: German if the device is set to German, otherwise English.
         fun system(): Lang = if (java.util.Locale.getDefault().language == "de") DE else EN
     }
 }
 
-// Stufen der Mitteilungen zu neuen Schlagzeilen (Settings.newsMitteilung).
+// Levels of notifications about new headlines (Settings.newsMitteilung).
 const val MITTEILUNG_WICHTIGE = "wichtige"
 const val MITTEILUNG_ALLE = "alle"
 const val MITTEILUNG_AUS = "aus"
-// Nur Schlagzeilen der eigenen Feeds, eigene Feeds und wichtige Meldungen, nur gewaehlte Quellen (5.96).
+// Only headlines of the own feeds, own feeds and important reports, only chosen sources (5.96).
 const val MITTEILUNG_EIGENE = "eigene"
 const val MITTEILUNG_EIGENE_WICHTIGE = "eigene_wichtige"
 const val MITTEILUNG_QUELLEN = "quellen"
 
 data class Settings(
     val appearance: Appearance = Appearance.DARK,
-    // Feste Sprachwahl; gilt nur, wenn languageAuto aus ist.
+    // Fixed language choice; applies only if languageAuto is off.
     val language: Lang = Lang.DE,
-    // Sprache des Systems folgen.
+    // Follow the system language.
     val languageAuto: Boolean = true,
     val refreshSeconds: Int = 15,
-    // Eigener Zinssatz auf das Guthaben, in Hundertstelprozent (225 = 2,25 %). Gilt, wenn interestAuto aus ist.
+    // Own interest rate on cash, in hundredths of a percent (225 = 2.25 %). Applies if interestAuto is off.
     val interestBps: Int = 200,
-    // Zinssatz automatisch dem EZB-Einlagesatz folgen lassen (Vorgabe).
+    // Have the interest rate automatically follow the ECB deposit rate (default).
     val interestAuto: Boolean = true,
-    // Zuletzt geladener EZB-Einlagesatz in Hundertstelprozent, Zeitpunkt des Abrufs und Gueltigkeitsbeginn.
+    // Last loaded ECB deposit rate in hundredths of a percent, time of the fetch and start of validity.
     val ecbBps: Int = 0,
     val ecbFetchedAt: Long = 0L,
     val ecbSince: String = "",
     val lastMaintainDay: Long = 0L,
     val lastInterestDay: Long = 0L,
     val onboarded: Boolean = false,
-    // Nach der Einrichtung einer neuen Installation einmal die Kurzanleitung zeigen.
+    // After setting up a new installation show the quick guide once.
     val guidePending: Boolean = false,
     val metric: Metric = Metric.TODAY_PCT,
     val watchMetric: WatchMetric = WatchMetric.TODAY_PCT,
-    // Handelsspanne in Basispunkten (100 bp = 1 %).
+    // Trading spread in basis points (100 bp = 1 %).
     val spreadStockBps: Int = 20,
     val spreadDerivativeBps: Int = 50,
-    // Anzeigename; die Initiale steht im Avatar.
+    // Display name; the initial is in the avatar.
     val ownerName: String = "",
     val hideBalances: Boolean = false,
     val shakeToHide: Boolean = false,
     val notifications: Boolean = true,
-    // Chart in Gruen/Rot statt neutral.
+    // Chart in green/red instead of neutral.
     val coloredChart: Boolean = false,
-    // Kacheln der Startseite untereinander (zwei je Reihe) statt als Reihe zum Wischen.
+    // Tiles of the home page stacked (two per row) instead of as a row to swipe.
     val kachelRaster: Boolean = true,
-    // Firmenlogos farbig (Vorgabe) oder schwarz-weiss (0.79).
+    // Company logos in color (default) or black and white (0.79).
     val logosFarbig: Boolean = true,
-    // Logos und Buchstaben-Ersatz rund (Vorgabe) oder als abgerundetes Quadrat; Trennlinien zwischen Listenzeilen an oder aus.
+    // Logos and letter fallback round (default) or as a rounded square; separators between list rows on or off.
     val logoRund: Boolean = true,
     val trennlinien: Boolean = false,
-    // Hintergrund einfarbiger Logos entfernen (Vorgabe: behalten).
+    // Remove the background of single-color logos (default: keep).
     val logoHintergrundEntfernen: Boolean = false,
-    // Wahl „Alle“ der Dividendentermine und der Quartalszahlen (0.68); gilt auf der Seite und in der Vorschau im Reiter Bewegungen.
+    // Choice „Alle“ (all) of the dividend dates and quarterly figures (0.68); applies on the page and in the preview in the Bewegungen tab.
     val dividendenAlle: Boolean = false,
     val quartalszahlenAlle: Boolean = false,
-    // Indikatoren im Kurschart der Wertpapierseite; anfangs alle aus.
+    // Indicators in the price chart of the security page; all off at first.
     val indSma50: Boolean = false,
     val indSma200: Boolean = false,
     val indRsi: Boolean = false,
@@ -95,255 +95,255 @@ data class Settings(
     val indSar: Boolean = false,
     val indKerzen: Boolean = false,
     val indKreuz: Boolean = false,
-    // Freistellungsauftrag in EUR; 0 = nicht eingerichtet.
+    // Tax allowance (Freistellungsauftrag) in EUR; 0 = not set up.
     val allowance: Double = 0.0,
     val taxId: String = "",
-    // Selbst eingetragene Nachrichtenfeeds: je Zeile Name, Tabulator, Adresse.
+    // Self-entered news feeds: per line name, tab, address.
     val newsEigene: String = "",
-    // Abgeschaltete Nachrichtenquellen, Schluessel mit Komma getrennt.
+    // Switched-off news sources, keys separated by commas.
     val newsAus: String = "",
-    // [0.81] Abgeschaltete Datenquellen (engine/Quellenrang), Schluessel mit Komma getrennt; leer = alle an.
+    // [0.81] Switched-off data sources (engine/Quellenrang), keys separated by commas; empty = all on.
     val datenquellenAus: String = "",
-    // Quellen mit inoffizieller Schnittstelle oder eingeschraenkten Bedingungen (engine/Quellenrang, zustimmung): Schluessel mit
-    // Komma, fuer die der Nutzer den Hinweis bestaetigt hat; leer = alle aus. quellenHinweisGesehen: der einmalige Hinweis lief.
+    // Sources with an unofficial interface or restricted terms (engine/Quellenrang, zustimmung): keys separated by
+    // commas for which the user has confirmed the notice; empty = all off. quellenHinweisGesehen: the one-time notice has run.
     val quellenZustimmung: String = "",
     val quellenHinweisGesehen: Boolean = false,
-    // Im Handelskalender ausgeblendete Markierungen (TradeCalendar.Art.schluessel mit Komma getrennt); leer = alles an.
+    // Markers hidden in the trading calendar (TradeCalendar.Art.schluessel separated by commas); empty = everything on.
     val kalenderAus: String = "",
-    // Eigene Feeds als Kategorien der Nachrichtenseite (5.96), Speichertext von EigenerFeed.text.
+    // Own feeds as categories of the news page (5.96), storage text of EigenerFeed.text.
     val newsFeedKategorien: String = "",
-    // Quellen fuer Mitteilungen bei MITTEILUNG_QUELLEN (5.96): Schluessel je Zeile.
+    // Sources for notifications with MITTEILUNG_QUELLEN (5.96): one key per line.
     val newsMeldeQuellen: String = "",
-    // Bis zu diesem Zeitpunkt gelten Schlagzeilen als gelesen (letztes Oeffnen der Nachrichtenseite).
+    // Up to this time headlines count as read (last opening of the news page).
     val newsGelesenBis: Long = 0L,
-    // Mitteilungen zu neuen Schlagzeilen: „wichtige“ (nur die markierten, Vorgabe), „alle“ oder „aus“.
+    // Notifications about new headlines: „wichtige“ (only the marked ones, default), „alle“ or „aus“.
     val newsMitteilung: String = MITTEILUNG_WICHTIGE,
-    // Schlagzeilen bis zu diesem Zeitpunkt sind gemeldet oder waren schon bekannt; 0 = noch nie geprueft.
+    // Headlines up to this time have been notified or were already known; 0 = never checked yet.
     val newsGemeldetBis: Long = 0L,
-    // Werte, die schon als viel besprochen auf Reddit gemeldet wurden: „Kuerzel:Tag“ durch Komma getrennt.
+    // Securities already notified as much discussed on Reddit: „Kuerzel:Tag“ separated by commas.
     val redditGemeldet: String = "",
-    // Gemerkte Schlagzeilen: je Zeile Zeit, Link, Titel, Quelle (durch Tabulatoren getrennt).
+    // Remembered headlines: per line time, link, title, source (separated by tabs).
     val newsGemerkt: String = "",
-    // Zuletzt gemeldete Schlagzeilen (5.94): je Zeile Zeit und Titel durch Tabulator getrennt, damit dieselbe Geschichte in
-    // anderer Formulierung nicht noch einmal gemeldet wird.
+    // Most recently notified headlines (5.94): per line time and title separated by a tab, so that the same story in
+    // different wording is not notified again.
     val newsGemeldeteTitel: String = "",
-    // Schlagzeilen der letzten Sammelmitteilungen unter ihrer Marke (engine/SammelMitteilung), damit ein Tipp alle zeigt
+    // Headlines of the last summary notifications under their mark (engine/SammelMitteilung), so that a tap shows all
     val newsSammel: String = "",
-    // Copytrading: gefolgte Personen und Investoren, je Zeile „k:<Schluessel>“ oder „i:<id>“.
+    // Copytrading: followed persons and investors, per line „k:<Schluessel>“ or „i:<id>“.
     val copyGefolgt: String = "",
-    // Zuletzt gesehene Meldung je Gefolgtem: Zeilen „<Schluessel>, Tabulator, <Meldung>“.
+    // Last seen filing per followed one: lines „<Schluessel>, Tabulator, <Meldung>“.
     val copyGesehen: String = "",
-    // Mitteilungen bei Copytrading: Personen mit Glocke, je Zeile ein Schluessel wie bei copyGefolgt.
+    // Notifications in copytrading: persons with bell, per line one key as in copyGefolgt.
     val copyGlocke: String = "",
-    // Wird nur gelesen, ohne Wirkung.
+    // Only read, without effect.
     val copyGlockeUebernommen: Boolean = false,
-    // Wird nur gelesen, ohne Wirkung.
+    // Only read, without effect.
     val anzeigeUsd: Boolean = false,
-    // Stufe der Anzeige: 0 gewaehlte Waehrung, dann US-Dollar und Euro (app.tryfolio.ui.Fmt.stufen).
+    // Level of the display: 0 chosen currency, then US dollar and euro (app.tryfolio.ui.Fmt.stufen).
     val anzeigeStufe: Int = 0,
-    // Zuletzt bekannter Kurs, US-Dollar je Euro, damit die Anzeige auch ohne Netz beim Start stimmt.
+    // Last known rate, US dollars per euro, so that the display is right at startup even without network.
     val usdJeEuro: Double = 0.0,
-    // Land des Nutzers (ISO-Kuerzel, app.tryfolio.engine.Regionen); leer = Deutschland.
+    // Country of the user (ISO code, app.tryfolio.engine.Regionen); empty = Germany.
     val land: String = "",
-    // Eigener Steuersatz in Prozent fuer den Teil der Steuer, der vom Einkommen abhaengt (Steuerland); negativ = Standard des Landes.
+    // Own tax rate in percent for the part of the tax that depends on income (Steuerland); negative = default of the country.
     val steuerSatz: Double = -1.0,
-    // Waehrung der Anzeige. Gebucht wird in Euro; anzeigeUsd schaltet auf die zweite Waehrung (US-Dollar, bei
-    // US-Dollar als Waehrung auf Euro).
+    // Currency of the display. Booking is in euros; anzeigeUsd switches to the second currency (US dollar, with
+    // US dollar as currency to euro).
     val waehrung: String = "EUR",
-    // Zuletzt bekannter Kurs der waehrung je Euro, fuer den Start ohne Netz; 0 = noch keiner.
+    // Last known rate of waehrung per euro, for startup without network; 0 = none yet.
     val waehrungJeEuro: Double = 0.0,
-    // Handelszeiten: Heimatboerse des Landes, eigene oder rund um die Uhr (app.tryfolio.engine.MarketHours).
+    // Trading hours: home exchange of the country, own or around the clock (app.tryfolio.engine.MarketHours).
     val handelszeiten: String = "land",
-    // Eigene Handelszeiten werktags, Minuten nach Mitternacht Ortszeit.
+    // Own trading hours on weekdays, minutes after midnight local time.
     val handelVon: Int = 8 * 60,
     val handelBis: Int = 22 * 60,
-    // Wird beim Start geleert (AppState.tresorBereinigen).
+    // Is emptied at startup (AppState.tresorBereinigen).
     val broker: String = "",
-    // Eigene Schluessel fuer Dienste mit Anmeldung. Sie bleiben auf dem Geraet, gehen nur an den jeweiligen Anbieter
-    // und sind nicht in Sicherungen enthalten.
+    // Own keys for services with login. They stay on the device, go only to the respective provider
+    // and are not contained in backups.
     val keyGuardian: String = "",
     val keyFinnhub: String = "",
     val keyAlphaVantage: String = "",
     val keyDeepl: String = "",
     val keyFec: String = "",
     val keyUspto: String = "",
-    // Schluessel des Open Data Portal des US-Arbeitsministeriums (OSHA-Strafen), kostenlos nach Anmeldung
+    // Key of the Open Data Portal of the US Department of Labor (OSHA penalties), free after registration
     val keyDol: String = "",
-    // Schluessel fuer die EU-Gasspeicher (GIE AGSI+), kostenlos nach Anmeldung (5.92)
+    // Key for the EU gas storage (GIE AGSI+), free after registration (5.92)
     val keyAgsi: String = "",
-    // OpenDART (Suedkorea): Schluessel fuer die Insidermeldungen koreanischer Aktien
+    // OpenDART (South Korea): key for the insider filings of Korean stocks
     val keyDart: String = "",
-    // Token der ENTSO-E Transparency Platform (Strompreise Europa), kostenlos nach Anmeldung
+    // Token of the ENTSO-E Transparency Platform (European electricity prices), free after registration
     val keyEntsoe: String = "",
-    // Eigenes Token fuer Metaculus (Prognosemaerkte); ohne Token bleibt die Quelle aus
+    // Own token for Metaculus (prediction markets); without a token the source stays off
     val keyMetaculus: String = "",
-    // Oeffentliche Polymarket-Adresse (0x und 40 Zeichen); nur zum Lesen der eigenen Positionen.
+    // Public Polymarket address (0x and 40 characters); only for reading the own positions.
     val polyAdresse: String = "",
-    // Kontaktadresse fuer Abrufe bei der SEC (Form 4); die SEC verlangt sie in der Kennung. Leer: kein Abruf.
+    // Contact address for fetches at the SEC (Form 4); the SEC requires it in the identifier. Empty: no fetch.
     val secKontakt: String = "",
     val secKontaktErzeugt: Boolean = false,
-    // Reddit: Client-ID einer eigenen App bei Reddit und, bei „script“ oder „web app“, ihr Secret.
+    // Reddit: client ID of an own app at Reddit and, for „script“ or „web app“, its secret.
     val keyRedditId: String = "",
     val keyRedditSecret: String = "",
-    // 5.92 Weitere Quellen: Token von CourtListener (Finanzerklaerungen der US-Bundesrichter) und fuer die Suche bei
-    // Bluesky Handle und App-Passwort (nie das Hauptpasswort, nur die Form xxxx-xxxx-xxxx-xxxx wird gespeichert).
+    // 5.92 Further sources: token from CourtListener (financial disclosures of US federal judges) and for the search at
+    // Bluesky handle and app password (never the main password, only the form xxxx-xxxx-xxxx-xxxx is stored).
     val keyCourtListener: String = "",
-    // 5.94 FINRA: Client-ID und Secret eines eigenen API-Zugangs (Public Credential).
+    // 5.94 FINRA: client ID and secret of an own API access (Public Credential).
     val keyFinraId: String = "",
     val keyFinraSecret: String = "",
-    // 5.95 Quellen: Schluessel von EODHD fuer Nachrichten auf der Seite eines Werts.
+    // 5.95 Sources: key from EODHD for news on the page of a security.
     val keyEodhd: String = "",
     val keyFmp: String = "",
-    // Schluessel von Massive: Rueckfall fuer Kurse von US-Werten.
+    // Key from Massive: fallback for prices of US securities.
     val keyMassive: String = "",
-    // Schluessel von Tiingo und Twelve Data: weitere Rueckfaelle fuer Kurse von US-Werten.
+    // Keys from Tiingo and Twelve Data: further fallbacks for prices of US securities.
     val keyTiingo: String = "",
     val keyTwelveData: String = "",
     val bskyHandle: String = "",
     val bskyAppPasswort: String = "",
-    // [0.77] Erklaer-Assistent: Anbieter ("anthropic" oder "openai" fuer eine OpenAI-kompatible Adresse), Basisadresse (nur
-    // OpenAI-kompatibel), Modellname (leer: Vorgabe des Anbieters) und der eigene Schluessel, der im Tresor liegt.
+    // [0.77] Explainer assistant: provider ("anthropic" or "openai" for an OpenAI-compatible address), base address (only
+    // OpenAI-compatible), model name (empty: provider's default) and the own key, which is in the vault.
     val erklaererAnbieter: String = "anthropic",
     val erklaererAdresse: String = "",
     val erklaererModell: String = "",
     val keyErklaerer: String = "",
-    // [0.78] Flex-Bericht von Interactive Brokers: Token und Abfragenummer (beide im Tresor), Abgleich beim Start
-    // (Vorgabe aus) und Zeitpunkt des letzten Abrufs beim Start.
+    // [0.78] Flex report of Interactive Brokers: token and query number (both in the vault), reconciliation at startup
+    // (off by default) and time of the last fetch at startup.
     val flexToken: String = "",
     val flexAbfrage: String = "",
     val flexBeimStart: Boolean = false,
     val flexZuletzt: Long = 0L,
-    // Mitteilung bei einer neuen Fassung der App.
+    // Notification of a new version of the app.
     val updateHinweis: Boolean = true,
-    // Letzte Abfrage nach einer neuen Fassung und ob sie eine Antwort bekam.
+    // Last check for a new version and whether it got a response.
     val updateGeprueft: Long = 0L,
     val updateOk: Boolean = false,
-    // Neuere Fassung als diese App mit der Seite zum Herunterladen; leer, wenn keine bekannt ist.
+    // Newer version than this app with the download page; empty if none is known.
     val updateFassung: String = "",
     val updateLink: String = "",
-    // Zuletzt gemeldete Fassung; jede wird nur einmal gemeldet.
+    // Most recently notified version; each is notified only once.
     val updateGemeldet: String = "",
-    // Erweiterter Chart: Zeichnungen je Wert als JSON (app.tryfolio.engine.ChartZeichnungen).
+    // Advanced chart: drawings per security as JSON (app.tryfolio.engine.ChartZeichnungen).
     val chartZeichnungen: String = "",
-    // Erweiterter Chart: eingeschaltete Indikatoren, durch Komma getrennt.
+    // Advanced chart: switched-on indicators, separated by commas.
     val chartIndikatoren: String = "volumen",
-    // Erweiterter Chart: gemerkter Vergleich je Wert (app.tryfolio.engine.ChartVergleich).
+    // Advanced chart: remembered comparison per security (app.tryfolio.engine.ChartVergleich).
     val chartVergleich: String = "",
-    // Erweiterter Chart: gewaehlte Darstellung „linie“, „kerzen“ oder „heikin“; leer, solange nichts gewaehlt ist (dann
-    // Heikin-Ashi, siehe ChartLayout.art).
+    // Advanced chart: chosen representation „linie“, „kerzen“ or „heikin“; empty as long as nothing is chosen (then
+    // Heikin-Ashi, see ChartLayout.art).
     val chartArtWahl: String = "",
-    // Erweiterter Chart: Ereignisse (Quartalszahlen, 8-K, Insider, 13D/13G, Analysten, Dividende, Split) als Marker; standardmaessig aus.
+    // Advanced chart: events (quarterly figures, 8-K, insiders, 13D/13G, analysts, dividend, split) as markers; off by default.
     val chartEreignisse: Boolean = false,
-    // Yahoo-Live-Strom (WebSocket) als Kursquelle, inoffiziell; standardmaessig aus.
+    // Yahoo live stream (WebSocket) as price source, unofficial; off by default.
     val yahooStrom: Boolean = false,
-    // Reihenfolge der Haus-Rangliste (Haeuserliste.Sortierung); leer = Trefferanteil.
+    // Order of the house ranking (Haeuserliste.Sortierung); empty = hit rate.
     val haeuserSortierung: String = "",
-    // Werte im Widget „Werte“, durch Komma getrennt; leer = die ersten sechs der Watchlist.
+    // Securities in the widget „Werte“, separated by commas; empty = the first six of the watchlist.
     val widgetWerte: String = "",
-    // Testdepot des Crash-Tests (Testdepot.speichern); gilt nur dort.
+    // Test portfolio of the crash test (Testdepot.speichern); applies only there.
     val crashTestdepot: String = "",
-    // Screenshots: Bildschirmfotos.ERLAUBT, Bildschirmfotos.SCHLUESSEL (Vorgabe) oder Bildschirmfotos.GESPERRT.
+    // Screenshots: Bildschirmfotos.ERLAUBT, Bildschirmfotos.SCHLUESSEL (default) or Bildschirmfotos.GESPERRT.
     val screenshots: String = Bildschirmfotos.SCHLUESSEL,
-    // Tagesrueckblick am Abend und Wochenrueckblick am Freitag.
+    // Daily review in the evening and weekly review on Friday.
     val tagesrueckblick: Boolean = true,
-    // Seit 5.93: Mitteilung zum Tages- und Wochenrueckblick; ab Werk aus. Die Rueckblicke selbst steuert tagesrueckblick.
+    // Since 5.93: notification for the daily and weekly review; off by default. The reviews themselves are controlled by tagesrueckblick.
     val rueckblickMitteilung: Boolean = false,
-    // 0.88: Morgenbericht (werktags am Morgen) und Wochenvorschau (montags) als Mitteilung; ab Werk aus. berichtZuletzt: je Art der Tag der
-    // letzten Meldung als "morgen=Tag;woche=Montag" (Tage seit 1970), damit nichts doppelt kommt.
+    // 0.88: morning report (weekdays in the morning) and week preview (Mondays) as notification; off by default. berichtZuletzt: per kind the day of the
+    // last notification as "morgen=Tag;woche=Montag" (days since 1970), so that nothing comes twice.
     val morgenBericht: Boolean = false,
     val wochenVorschau: Boolean = false,
     val berichtZuletzt: String = "",
-    // 0.88: Promo und Werbung in den Nachrichten ausblenden (ab Werk aus), Host-Sperre der Seitenansicht fuer Werbung und Tracker (ab Werk an)
+    // 0.88: hide promo and advertising in the news (off by default), host blocking of the page view for ads and trackers (on by default)
     val newsPromoAus: Boolean = false,
     val leserWerbeSperre: Boolean = true,
-    // 0.68: Uhrzeit des Tagesrueckblicks in Minuten seit Mitternacht (Tagesrueckblick.UHRZEITEN).
+    // 0.68: time of the daily review in minutes since midnight (Tagesrueckblick.UHRZEITEN).
     val rueckblickMinute: Int = app.tryfolio.engine.Tagesrueckblick.AB_MINUTE,
-    // 0.88: Kurse in der Mitteilungsleiste (nur Android), ab Werk aus; bis zu drei Kuerzel, getrennt durch Komma (KursLeiste).
+    // 0.88: prices in the notification bar (Android only), off by default; up to three symbols, separated by commas (KursLeiste).
     val kursLeisteAn: Boolean = false,
     val kursLeisteWerte: String = "",
-    // 0.88: Radar, Ruhezeiten, Erinnerungen und zurueckgestellte Werte der Alarme als ein Text (AlarmEinstellung.lesen).
+    // 0.88: radar, quiet hours, reminders and snoozed securities of the alerts as one text (AlarmEinstellung.lesen).
     val alarmEinst: String = "",
-    // 0.88: Hintergrund der Textansicht von Artikeln (LeseHintergrund.Art.kennung), leer = Design der App
+    // 0.88: background of the text view of articles (LeseHintergrund.Art.kennung), empty = design of the app
     val leseHintergrund: String = "",
-    // 0.88: Ansicht je Watchlist (WatchAnsicht): Kennzahl und Layout
+    // 0.88: view per watchlist (WatchAnsicht): metric and layout
     val watchAnsicht: String = "",
-    // 0.68: Arten der Mitteilungen (Mitteilungsarten); ab Werk an.
+    // 0.68: kinds of notifications (Mitteilungsarten); on by default.
     val mitteilungDepot: Boolean = true,
     val mitteilungAlarme: Boolean = true,
     val mitteilungCopy: Boolean = true,
-    // 0.73: Mitteilung "Betrifft dein Depot" (WeltMeldung)
+    // 0.73: notification "Betrifft dein Depot" (WeltMeldung)
     val mitteilungWelt: Boolean = true,
-    // 0.68: Stufe der News-Mitteilungen vor dem Ausschalten, fuer das Wiedereinschalten.
+    // 0.68: level of the news notifications before switching off, for switching back on.
     val newsMitteilungZuletzt: String = MITTEILUNG_WICHTIGE,
-    // Seit 5.92: Waehrungen beim Antippen eines Betrags (app.tryfolio.engine.Waehrungsfolge), leer = Vorgabe.
+    // Since 5.92: currencies when tapping an amount (app.tryfolio.engine.Waehrungsfolge), empty = default.
     val waehrungFolge: String = "",
-    // Seit 5.92: Dividenden im Uebungsdepot automatisch wiederanlegen (je Position abweichend waehlbar).
+    // Since 5.92: automatically reinvest dividends in the practice portfolio (selectable differently per position).
     val divWiederanlage: Boolean = false,
-    // Seit 0.88: Formular W-8BEN liegt dem Broker vor (US-Quellensteuer dann 15 % statt 30 %), Vorgabe an
+    // Since 0.88: Form W-8BEN is on file with the broker (US withholding tax then 15 % instead of 30 %), default on
     val w8ben: Boolean = true,
-    // Seit 0.68: auf Englisch zeigt „Wichtigste“ nur englische Schlagzeilen (Reiter, Widget, Mitteilungen, Rueckblick).
+    // Since 0.68: in English „Wichtigste“ shows only English headlines (tab, widget, notifications, review).
     val newsWichtigEnglisch: Boolean = true,
-    // Seit 0.79: farbige Kategorie-Etiketten im Reiter „Wichtigste“; Standard aus (schlicht wie vorher)
+    // Since 0.79: colored category labels in the „Wichtigste“ tab; off by default (plain as before)
     val newsWichtigFarbig: Boolean = false,
-    // Seit 0.78: auf Englisch nur englische Nachrichtenquellen (Rss.Quelle.sprache); eigene Feeds bleiben.
+    // Since 0.78: in English only English news sources (Rss.Quelle.sprache); own feeds remain.
     val newsNurEnglisch: Boolean = true,
-    // Einmal bestaetigt (5.94): Berichte von US-Abgeordneten, Senatoren und Regierung nur privat nach 5 U.S.C. 13107.
+    // Confirmed once (5.94): reports of US representatives, senators and government only privately under 5 U.S.C. 13107.
     val ok13107: Boolean = false,
-    // Einmal bestaetigt (5.95): Investegate nur fuer Privatanleger und nur persoenliche Nutzung.
+    // Confirmed once (5.95): Investegate only for private investors and only personal use.
     val okInvestegate: Boolean = false,
-    // Suchverlauf (0.68, app.tryfolio.engine.Suchverlauf): bleibt auf dem Geraet und steht nicht in Sicherungen.
+    // Search history (0.68, app.tryfolio.engine.Suchverlauf): stays on the device and is not in backups.
     val suchverlauf: String = "",
-    // Verlauf ganz aus: es wird nichts mehr gemerkt und der Abschnitt in der Suche verschwindet.
+    // History fully off: nothing is remembered any more and the section in the search disappears.
     val suchverlaufAus: Boolean = false,
-    // [0812] Zuletzt geoeffnete Werkzeug-Buendel, juengstes zuerst, durch Komma getrennt (engine/ListenAuswahl)
+    // [0812] Most recently opened tool bundles, newest first, separated by commas (engine/ListenAuswahl)
     val werkzeugZuletzt: String = "",
-    // [0812] Auswahl im Quartalskalender: leer (Bekannte oder Alle nach quartalszahlenAlle), SP500, NDX100 oder MERKLISTE
+    // [0812] Selection in the quarterly calendar: empty (Bekannte or Alle according to quartalszahlenAlle), SP500, NDX100 or MERKLISTE
     val quartalszahlenWahl: String = "",
-    // 0.76: eigene Kategorien und Zielgewichte im Umschichten als JSON (app.tryfolio.engine.Kategorien).
+    // 0.76: own categories and target weights in rebalancing as JSON (app.tryfolio.engine.Kategorien).
     val kategorien: String = "",
-    // 0.84: Methode der Kostenbasis bei Verkaeufen (FIFO, LIFO, HIFO, DURCHSCHNITT).
+    // 0.84: method of cost basis on sales (FIFO, LIFO, HIFO, DURCHSCHNITT).
     val kostenbasis: String = app.tryfolio.engine.KostenbasisMethode.FIFO.name,
-    // [0.85] Prozent-Modus (Depot-Anteile statt Geldbetraege) und Grosse Abrufe nur im WLAN.
+    // [0.85] Percent mode (portfolio shares instead of money amounts) and large fetches only on Wi-Fi.
     val prozentModus: Boolean = false,
     val nurWlan: Boolean = false,
-    // [0.90] Aktienrisikopraemie der Bewertungsmodelle: aus = fest 5 %, an = implizite Praemie nach Damodaran (engine/Kapitalkosten.kt)
+    // [0.90] Equity risk premium of the valuation models: off = fixed 5 %, on = implied premium by Damodaran (engine/Kapitalkosten.kt)
     val erpDamodaran: Boolean = false,
-    // [0.90] Anteil der Ueberrendite, der im Residualeinkommen von Jahr zu Jahr bleibt, in Prozent: 80, 90 (Vorgabe) oder 100 (S-RIM)
+    // [0.90] Share of the excess return that remains from year to year in the residual income, in percent: 80, 90 (default) or 100 (S-RIM)
     val residualBleibtProzent: Int = 90,
-    // [0.90] Zielrendite des Bazin-Preisdachs in Prozent (5, 6 Vorgabe, 7 oder 8)
+    // [0.90] Target yield of the Bazin price ceiling in percent (5, 6 default, 7 or 8)
     val bazinZielProzent: Int = 6,
-    // [0.90] Aktienbasierte Verguetung im freien Cashflow der Bewertungsmodelle: 0 automatisch (Vorgabe), 1 immer abziehen, 2 nie (engine/Aktienverguetung.kt)
+    // [0.90] Stock-based compensation in the free cash flow of the valuation models: 0 automatic (default), 1 always deduct, 2 never (engine/Aktienverguetung.kt)
     val sbcModus: Int = 0,
 ) {
-    // Eigene Feeds als Paare Name zu Adresse.
+    // Own feeds as pairs of name to address.
     val eigeneFeeds: List<Pair<String, String>>
         get() = newsEigene.lines().mapNotNull { z ->
             val teile = z.split('\t')
             if (teile.size == 2 && teile[1].isNotBlank()) teile[0] to teile[1] else null
         }
 
-    // Wirksame Sprache der Oberflaeche.
+    // Effective language of the UI.
     val sprache: Lang get() = if (languageAuto) Lang.system() else language
 
-    // „Wichtigste“ nur mit englischen Schlagzeilen: auf Englisch, solange nicht abgeschaltet.
+    // „Wichtigste“ only with English headlines: in English, unless switched off.
     val wichtigNurEnglisch: Boolean get() = sprache == Lang.EN && newsWichtigEnglisch
 
-    // Nur englische Quellen: auf Englisch, solange nicht abgeschaltet; auf Deutsch ohne Wirkung.
+    // Only English sources: in English, unless switched off; without effect in German.
     val nurEnglischeQuellen: Boolean get() = sprache == Lang.EN && newsNurEnglisch
 
     val quellenAus: Set<String> get() = app.tryfolio.market.Rss.ausgeschaltet(newsAus)
 
-    // Wirksamer Zinssatz in Prozent.
+    // Effective interest rate in percent.
     val interestPct: Double get() = (if (interestAuto && ecbBps > 0) ecbBps else interestBps) / 100.0
 
-    // Wirksame Kostenbasis-Methode (Fallback auf FIFO).
+    // Effective cost basis method (fallback to FIFO).
     val kostenbasisMethode: app.tryfolio.engine.KostenbasisMethode
         get() = runCatching { app.tryfolio.engine.KostenbasisMethode.valueOf(kostenbasis) }
             .getOrDefault(app.tryfolio.engine.KostenbasisMethode.FIFO)
 }
 
-// Glocken lesen. Vor dem Marker fallen Glocken weg, die zugleich gefolgt werden (Schluessel k: oder i:).
-// Alle anderen bleiben.
+// Read bells. Before the marker, bells that are also followed are dropped (keys k: or i:).
+// All others stay.
 fun glockenLesen(glocke: String, gefolgt: String, marker: Boolean): String {
     if (marker) return glocke
     val gef = gefolgt.lines().map { it.trim() }.toSet()
@@ -352,11 +352,11 @@ fun glockenLesen(glocke: String, gefolgt: String, marker: Boolean): String {
         .joinToString("\n")
 }
 
-// Mitteilung zum Rueckblick: vor dem Marker immer aus, danach die gespeicherte Wahl (Vorgabe aus).
+// Notification for the review: before the marker always off, afterwards the stored choice (default off).
 fun rueckblickMitteilungLesen(gespeichert: Boolean?, marker: Boolean): Boolean =
     if (!marker) false else gespeichert ?: false
 
-// Einstellungen in einem DataStore; Android und Desktop legen ihn jeweils selbst an.
+// Settings in a DataStore; Android and desktop each create it themselves.
 class SettingsStore(
     private val dataStore: DataStore<Preferences>,
     tresor: TresorSpeicher = PlattformTresor,
@@ -467,7 +467,7 @@ class SettingsStore(
         val MITTEILUNG_COPY = booleanPreferencesKey("mitteilung_copy")
         val MITTEILUNG_WELT = booleanPreferencesKey("mitteilung_welt")
         val NEWS_MITTEILUNG_ZULETZT = stringPreferencesKey("news_mitteilung_zuletzt")
-        // Gesetzt, sobald Einstellungen gespeichert wurden: ab dann gelten Glocken und Rueckblick-Mitteilung wie gespeichert.
+        // Set as soon as settings have been saved: from then on bells and review notification apply as stored.
         val GLOCKE_593 = booleanPreferencesKey("glocke_593")
         val COPY_GLOCKE_UEBERNOMMEN = booleanPreferencesKey("copy_glocke_uebernommen")
         val ANZEIGE_USD = booleanPreferencesKey("anzeige_usd")
@@ -512,11 +512,11 @@ class SettingsStore(
         val UPDATE_FASSUNG = stringPreferencesKey("update_fassung")
         val UPDATE_LINK = stringPreferencesKey("update_link")
         val UPDATE_GEMELDET = stringPreferencesKey("update_gemeldet")
-        // Gesetzt, sobald die Sichtschutz-Schalter einmal auf aus zurueckgesetzt wurden.
+        // Set as soon as the privacy switches have been reset to off once.
         val DEFAULTS_23 = booleanPreferencesKey("defaults_23")
         val DEFAULTS_48 = booleanPreferencesKey("defaults_48")
-        // Seit 5.93 gesetzt, sobald Einstellungen gespeichert wurden: ab dann gilt die gespeicherte Stufe der
-        // News-Mitteilungen, auch „aus“.
+        // Set since 5.93 as soon as settings have been saved: from then on the stored level of the
+        // news notifications applies, also „aus“.
         val DEFAULTS_593 = booleanPreferencesKey("defaults_593")
         val WAEHRUNG_FOLGE = stringPreferencesKey("waehrung_folge")
         val DIV_WIEDERANLAGE = booleanPreferencesKey("div_wiederanlage")
@@ -540,10 +540,10 @@ class SettingsStore(
         val SBC_MODUS = intPreferencesKey("sbc_modus")
     }
 
-    // [Sicherheit 0.71] Diese Angaben sind Geheimnisse und liegen verschluesselt im Tresor der Plattform, nicht im
-    // Klartext der Einstellungsdatei: API-Schluessel, App-Passwort von Bluesky und die Steuer-ID. Oeffentliche Angaben
-    // (Client-IDs, Handle, Kontaktadresse der SEC) bleiben in der Datei. Der Tresorname je Feld steht hier; ohne
-    // verfuegbaren Tresor gilt wie bisher die Datei.
+    // [Sicherheit 0.71] These details are secrets and are stored encrypted in the platform's vault, not in
+    // plain text in the settings file: API keys, app password of Bluesky and the tax ID. Public details
+    // (client IDs, handle, SEC contact address) stay in the file. The vault name per field is here; without
+    // an available vault the file applies as before.
     private object G {
         const val GUARDIAN = "schluessel_guardian"
         const val FINNHUB = "schluessel_finnhub"
@@ -571,7 +571,7 @@ class SettingsStore(
         const val FLEX_ABFRAGE = "schluessel_flex_abfrage"
     }
 
-    // [Sicherheit 0.71] Die geheimen Felder (seit 0.78 mit Token und Abfragenummer des Flex-Berichts): Tresorname, alter Klartextschluessel, Zugriff auf Settings
+    // [Sicherheit 0.71] The secret fields (since 0.78 with token and query number of the Flex report): vault name, old plain text key, access to Settings
     private val lager = GeheimnisLager(
         tresor,
         listOf(
@@ -602,14 +602,14 @@ class SettingsStore(
         ),
     )
 
-    // Zaehler, der die Einstellungen nach einem erneuten Lesen des Tresors neu ausgibt
+    // Counter that emits the settings anew after the vault has been read again
     private val tresorStand = MutableStateFlow(0)
 
     private fun readDatei(p: Preferences): Settings {
         val d = Settings()
-        // Aeltere Installationen speichern den Zinssatz in ganzen Prozent.
+        // Older installations store the interest rate in whole percent.
         val bps = p[K.INTEREST_BPS] ?: p[K.INTEREST]?.let { it * 100 } ?: d.interestBps
-        // Aeltere Installationen: zwei Schalter statt der Dreierwahl. Ohne Eintrag gilt Dunkel.
+        // Older installations: two switches instead of the three-way choice. Without an entry dark applies.
         val appearance = p[K.APPEARANCE]?.let { v -> runCatching { Appearance.valueOf(v) }.getOrNull() }
             ?: if (p[K.FOLLOW] == false && p[K.DARK] == false) Appearance.LIGHT else Appearance.DARK
         val basis = Settings(
@@ -631,7 +631,7 @@ class SettingsStore(
             spreadStockBps = p[K.SPREAD_STOCK] ?: d.spreadStockBps,
             spreadDerivativeBps = p[K.SPREAD_DERIV] ?: d.spreadDerivativeBps,
             ownerName = p[K.OWNER] ?: d.ownerName,
-            // Einmal auf aus zurueckgesetzt; erst eine spaetere Umschaltung gilt.
+            // Reset to off once; only a later toggle applies.
             hideBalances = if (p[K.DEFAULTS_23] == true) p[K.HIDE] ?: d.hideBalances else false,
             shakeToHide = if (p[K.DEFAULTS_23] == true) p[K.SHAKE] ?: d.shakeToHide else false,
             notifications = p[K.NOTIFY] ?: d.notifications,
@@ -666,12 +666,12 @@ class SettingsStore(
             newsFeedKategorien = p[K.NEWS_FEED_KATEGORIEN] ?: d.newsFeedKategorien,
             newsMeldeQuellen = p[K.NEWS_MELDE_QUELLEN] ?: d.newsMeldeQuellen,
             newsGelesenBis = p[K.NEWS_GELESEN] ?: d.newsGelesenBis,
-            // Ohne eigene Wahl (DEFAULTS_593) wird ein gespeichertes „aus“ zu „wichtige“.
+            // Without an own choice (DEFAULTS_593) a stored „aus“ becomes „wichtige“.
             newsMitteilung = if (p[K.DEFAULTS_48] != true) d.newsMitteilung
                 else (p[K.NEWS_MITTEILUNG] ?: d.newsMitteilung).let { if (p[K.DEFAULTS_593] != true && it == MITTEILUNG_AUS) MITTEILUNG_WICHTIGE else it },
             land = p[K.LAND] ?: d.land,
             steuerSatz = p[K.STEUER_SATZ] ?: d.steuerSatz,
-            // Einstellung anzeigeUsd aus aelteren Speicherstaenden: Dollar ist die zweite Stufe
+            // Setting anzeigeUsd from older stored states: dollar is the second level
             anzeigeStufe = p[K.ANZEIGE_STUFE] ?: if (p[K.ANZEIGE_USD] == true) 1 else 0,
             waehrung = p[K.WAEHRUNG] ?: d.waehrung,
             waehrungJeEuro = p[K.WAEHRUNG_JE_EURO] ?: d.waehrungJeEuro,
@@ -690,7 +690,7 @@ class SettingsStore(
             chartZeichnungen = p[K.CHART_ZEICHNUNGEN] ?: d.chartZeichnungen,
             chartIndikatoren = p[K.CHART_INDIKATOREN] ?: d.chartIndikatoren,
             chartVergleich = p[K.CHART_VERGLEICH] ?: d.chartVergleich,
-            // Der alte Schluessel stand fuer jeden auf „kerzen“, auch ohne Wahl: nur Linie und Heikin-Ashi zaehlen als Wahl
+            // The old key was on „kerzen“ for everyone, even without a choice: only line and Heikin-Ashi count as a choice
             chartArtWahl = p[K.CHART_ART_WAHL] ?: p[K.CHART_ART]?.takeIf { it == "linie" || it == "heikin" } ?: d.chartArtWahl,
             chartEreignisse = p[K.CHART_EREIGNISSE] ?: d.chartEreignisse,
             yahooStrom = p[K.YAHOO_STROM] ?: d.yahooStrom,
@@ -783,21 +783,21 @@ class SettingsStore(
         return basis
     }
 
-    // [Sicherheit 0.71] Geheimnisse aus dem Tresor; bleibt die Datei (ohne Tresor, bis zur Uebernahme oder nach einem Lesefehler), gilt ihr Klartext
+    // [Sicherheit 0.71] Secrets from the vault; if the file remains (without vault, until the takeover or after a read error), its plain text applies
     private suspend fun read(p: Preferences): Settings = lager.einsetzen(readDatei(p))
 
     val flow: Flow<Settings> = combine(dataStore.data, tresorStand) { p, _ -> read(p) }.flowOn(Dispatchers.Default)
 
-    // Fuer den Start: Sprache und Erscheinungsbild ohne Zugriff auf den Tresor (die Schluessel fehlen hier).
+    // For startup: language and appearance without access to the vault (the keys are missing here).
     suspend fun startEinstellungen(): Settings = readDatei(dataStore.data.first())
 
-    // Liest Felder erneut, deren Tresor-Lesen scheiterte (etwa bei gesperrtem Geraet), und gibt die Einstellungen neu aus.
+    // Rereads fields whose vault read failed (e.g. with a locked device), and emits the settings anew.
     suspend fun tresorNeuLesen() {
         if (runCatching { lager.neuLesen() }.getOrDefault(false)) tresorStand.update { it + 1 }
     }
 
     suspend fun update(block: (Settings) -> Settings) {
-        // Ein Schreibfehler (voller Speicher) darf die App nicht beenden; die Einstellung gilt dann bis zum Neustart
+        // A write error (full storage) must not terminate the app; the setting then applies until restart
         runCatching { schreiben(block) }
     }
 
@@ -824,7 +824,7 @@ class SettingsStore(
             p[K.SPREAD_STOCK] = n.spreadStockBps
             p[K.SPREAD_DERIV] = n.spreadDerivativeBps
             p[K.OWNER] = n.ownerName
-            // Die Schluessel IBAN und PIN-Hash werden beim Schreiben entfernt
+            // The keys IBAN and PIN hash are removed on writing
             p.remove(K.IBAN)
             p.remove(K.PIN)
             p[K.HIDE] = n.hideBalances
@@ -909,7 +909,7 @@ class SettingsStore(
             p[K.COPY_GLOCKE_UEBERNOMMEN] = n.copyGlockeUebernommen
             p[K.ANZEIGE_USD] = n.anzeigeUsd
             p[K.USD_JE_EURO] = n.usdJeEuro
-            // [Sicherheit 0.71] Geheimnisse verschluesselt in den Tresor, Klartext aus der Datei entfernen (wie frueher IBAN und PIN)
+            // [Sicherheit 0.71] Secrets encrypted into the vault, remove plain text from the file (as previously IBAN and PIN)
             geheimGeaendert = lager.anwenden(p, alt, n)
             p[K.POLY_ADRESSE] = n.polyAdresse.trim()
             p[K.SEC_KONTAKT] = n.secKontakt.trim()
@@ -953,7 +953,7 @@ class SettingsStore(
             p[K.BAZIN_ZIEL] = n.bazinZielProzent
             p[K.SBC_MODUS] = n.sbcModus
         }
-        // Geheimnisse liegen im Tresor, die Datei meldet ihre Aenderung dann nicht
+        // Secrets are in the vault, the file then does not report their change
         if (geheimGeaendert) tresorStand.update { it + 1 }
     }
 
@@ -961,13 +961,13 @@ class SettingsStore(
     }
 }
 
-// Wann die App Screenshots und Bildschirmaufnahmen zulaesst.
+// When the app allows screenshots and screen recordings.
 object Bildschirmfotos {
-    // Ueberall erlaubt, auch auf der Seite mit den Schluesseln.
+    // Allowed everywhere, also on the page with the keys.
     const val ERLAUBT = "erlaubt"
-    // Erlaubt, nur nicht auf der Seite mit den Schluesseln (Vorgabe).
+    // Allowed, only not on the page with the keys (default).
     const val SCHLUESSEL = "broker"
-    // In der ganzen App gesperrt; die App-Uebersicht zeigt kein Bild.
+    // Blocked in the whole app; the app overview shows no image.
     const val GESPERRT = "gesperrt"
     val ALLE = listOf(ERLAUBT, SCHLUESSEL, GESPERRT)
 }

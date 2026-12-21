@@ -10,15 +10,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import app.tryfolio.engine.findAllSparsam
 
-// Insidergeschaefte ausserhalb Europas und der USA (seit 5.9). Die Schweiz (SIX Exchange Regulation) liefert alle
-// Meldungen in einem Abruf und laeuft wie die europaeischen Register ueber EuInsider. Indien kommt aus der selbst
-// geladenen Liste der BSE, Hongkong als Link (NUR_BROWSER); nichts davon liegt im Programm. Australien (ASX):
-// Appendix 3Y liest die App aus selbst gespeicherten PDFs (RegisterImportWelt).
-// Selbst heruntergeladene Listen (BSE, umgewandelte SEDI-Berichte) lassen sich importieren (RegisterImport).
+// Insider transactions outside Europe and the USA (since 5.9). Switzerland (SIX Exchange Regulation) delivers all
+// filings in one fetch and runs like the European registers via EuInsider. India comes from the list of the BSE
+// loaded by the user, Hong Kong as a link (NUR_BROWSER); none of it is in the program. Australia (ASX):
+// the app reads Appendix 3Y from PDFs saved by the user (RegisterImportWelt).
+// Lists downloaded by the user (BSE, converted SEDI reports) can be imported (RegisterImport).
 object InsiderWelt {
     private fun JsonObject.s(k: String) = this[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
 
-    // ------------------------------------------------------------ Schweiz (SIX Exchange Regulation)
+    // ------------------------------------------------------------ Switzerland (SIX Exchange Regulation)
 
     fun sixAdresse(von: String, bis: String, seite: Int) =
         "https://www.ser-ag.com/sheldon/management_transactions/v1/overview.json?pageSize=1000&pageNumber=$seite&sortAttribute=byDate" +
@@ -26,12 +26,12 @@ object InsiderWelt {
 
     const val SIX_SEITE = "https://www.ser-ag.com/en/resources/notifications-market-participants/management-transactions.html"
 
-    // Doppelt kodiertes UTF-8 („AusÃ¼bung“) zurueckwandeln.
+    // Convert doubly encoded UTF-8 („AusÃ¼bung“) back.
     private fun utf8(s: String): String =
         if (s.contains('Ã') || s.contains('Â')) runCatching { String(s.toByteArray(Charsets.ISO_8859_1), Charsets.UTF_8) }.getOrDefault(s).takeIf { !it.contains(Char(0xFFFD)) } ?: s else s
 
-    // Meldungen der SIX ohne Namen (Schweizer Meldungen sind anonym): Funktion, Kauf oder Verkauf, Menge, Betrag in CHF.
-    // Korrigierte Meldungen fallen weg.
+    // SIX filings without names (Swiss filings are anonymous): function, purchase or sale, quantity, amount in CHF.
+    // Corrected filings are dropped.
     fun sixLesen(text: String): Pair<Int, List<Geschaeft>> = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
         val liste = o["itemList"]?.jsonArray.orEmpty().map { it.jsonObject }
@@ -69,12 +69,12 @@ object InsiderWelt {
         return aus
     }
 
-    // ------------------------------------------------------------ Indien (NSE)
+    // ------------------------------------------------------------ India (NSE)
 
-    // Indien kommt aus der selbst geladenen Gesamtliste der BSE (RegisterImport); die Leser bleiben fuer
-    // gespeicherte Meldungen.
+    // India comes from the full list of the BSE loaded by the user (RegisterImport); the readers stay for
+    // saved filings.
 
-    // Meldungen eines Symbols aus der Liste: Kennung und XBRL-Datei.
+    // Filings of a symbol from the list: identifier and XBRL file.
     fun nseListeLesen(text: String, symbol: String): List<Pair<String, String>> = runCatching {
         val e = Json.parseToJsonElement(text)
         val liste = runCatching { e.jsonArray }.getOrNull() ?: e.jsonObject["data"]?.jsonArray.orEmpty()
@@ -82,7 +82,7 @@ object InsiderWelt {
             .mapNotNull { m -> m.s("xmlFileName").takeIf { it.startsWith("http") }?.let { m.s("appId").ifBlank { it } to it } }
     }.getOrDefault(emptyList())
 
-    // Geschaefte einer XBRL-Meldung (Vorlage PIT der SEBI): je Abschnitt Person, Kategorie, Art, Menge, Wert, Datum.
+    // Transactions of an XBRL filing (SEBI PIT template): per section person, category, type, quantity, value, date.
     fun nseXmlLesen(xml: String, id: String): List<Geschaeft> {
         fun feld(name: String, ctx: String) = Regex("<[a-z-]+:$name contextRef=\"$ctx\"[^>]*>([^<]*)<").find(xml)?.groupValues?.get(1)?.let { InsiderQuellen.entitaeten(it).replace(Regex("\\s+"), " ").trim() }.orEmpty()
         val isin = feld("ISINCode", "MainI")
@@ -97,7 +97,7 @@ object InsiderWelt {
             val modus = feld("ModeOfAcquisitionOrDisposal", c)
             val markt = Regex("(?i)market (purchase|sale)|open market|on market").containsMatchIn(modus)
             val person = feld("NameOfThePerson", c)
-            // Mitarbeiter- und Wohlfahrtstrusts kaufen fuer Mitarbeiterplaene, das ist keine Entscheidung der Fuehrung
+            // Employee and welfare trusts buy for employee plans, that is not a management decision
             val planTrust = Regex("(?i)trust").containsMatchIn(person) && Regex("(?i)esop|esos|employee|welfare|benefit|stock option|incentive").containsMatchIn(person)
             val art = when {
                 !markt || planTrust -> "S"
@@ -106,7 +106,7 @@ object InsiderWelt {
                 else -> "S"
             }
             val kategorie = feld("CategoryOfPerson", c)
-            // Gruender mit Vorstandsamt („Promoter and Director“) und Schluesselpersonal zaehlen zur Spitze
+            // Founders with a board seat („Promoter and Director“) and key personnel count as top
             val r = when {
                 Regex("(?i)\\bkmp\\b|key managerial|managing director|whole[- ]?time|\\bceo\\b|\\bcfo\\b").containsMatchIn(kategorie) -> "S"
                 Regex("(?i)promoter").containsMatchIn(kategorie) && Regex("(?i)director").containsMatchIn(kategorie) -> "S"
@@ -125,13 +125,13 @@ object InsiderWelt {
         }
     }
 
-    // ------------------------------------------------------------ Hongkong (HKEX, Disclosure of Interests)
+    // ------------------------------------------------------------ Hong Kong (HKEX, Disclosure of Interests)
 
-    // Hongkong: die App verlinkt die Suche (NUR_BROWSER).
+    // Hong Kong: the app links the search (NUR_BROWSER).
 
     private fun hkTag(iso: String) = iso.split('-').let { (j, m, t) -> "$t/$m/$j" }
 
-    // Zeilen der Liste: Formularnummer, Name, Grundcode, Menge, Durchschnittspreis, Bestand, Anteil, Datum.
+    // Rows of the list: form number, name, reason code, quantity, average price, holding, share, date.
     fun hkListeLesen(html: String, isin: String, firma: String, code: String = ""): List<Geschaeft> {
         val aus = mutableListOf<Geschaeft>()
         for (zeile in Regex("<tr[^>]*>(.*?)</tr>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).findAllSparsam(html)) {
@@ -141,7 +141,7 @@ object InsiderWelt {
             val code = Regex("\\d{4}").find(zellen[2])?.value.orEmpty()
             val n = InsiderQuellen.zahl(zellen[3].substringBefore('(')) ?: continue
             val preis = InsiderQuellen.zahl(zellen[4].replace(Regex("[A-Za-z]"), "")) ?: 0.0
-            // 1101 Kauf an der Boerse, 1201 Verkauf an der Boerse; alles andere (Zuteilung, Optionen, Schwellen) Sonstiges
+            // 1101 purchase on the exchange, 1201 sale on the exchange; everything else (allotment, options, thresholds) Sonstiges
             val art = when { code == "1101" && preis > 0 -> "K"; code == "1201" && preis > 0 -> "V"; else -> "S" }
             val waehrung = Regex("\\b(HKD|RMB|CNY|USD)\\b").find(zellen[4])?.value?.replace("RMB", "CNY") ?: "HKD"
             aus.add(Geschaeft(
@@ -154,22 +154,22 @@ object InsiderWelt {
         return aus
     }
 
-    // ------------------------------------------------------------ Australien (ASX, Appendix 3Y)
+    // ------------------------------------------------------------ Australia (ASX, Appendix 3Y)
 
-    // Australien (ASX, Appendix 3Y): Lesen selbst gespeicherter PDFs (RegisterImportWelt)
-    // Link zur Meldung (nur als Quellenangabe)
+    // Australia (ASX, Appendix 3Y): reading PDFs saved by the user (RegisterImportWelt)
+    // Link to the filing (only as source reference)
     fun asxPdf(schluessel: String) = "https://cdn-api.markitdigital.com/apiman-gateway/ASX/asx-research/1.0/file/$schluessel"
 
     data class AsxMeldung(val schluessel: String, val tag: String, val firma: String, val isin: String, val symbol: String = "")
 
-    // Aktienzahl in einem Abschnitt: Zahl vor „Ordinary“, „Shares“, „Fully paid“ oder „FPO“, sonst die groesste Zahl
-    // (Aufzaehlungen wie „1.“ sind kleiner als jede Menge).
+    // Share count in a section: number before „Ordinary“, „Shares“, „Fully paid“ or „FPO“, otherwise the largest number
+    // (enumerations like „1.“ are smaller than any quantity).
     private fun aktien(text: String): Double {
         val mitEinheit = Regex("(\\d[\\d,]*)\\s*(?:fully paid\\s*)?(?:ordinary|shares|fpo\\b|ord\\b)", RegexOption.IGNORE_CASE).findAllSparsam(text)
             .mapNotNull { InsiderQuellen.zahl(it.groupValues[1]) }.toList()
         val zahlen = Regex("(?<![\\d.$])\\d{1,3}(?:,\\d{3})+(?![\\d.])|(?<![\\d.,$])\\d{2,}(?![\\d.,])").findAllSparsam(text)
             .mapNotNull { InsiderQuellen.zahl(it.value) }.toList()
-        // Nummerierte Zeilen („1. 360,768 2. 13,267“, „(a) …“) sind mehrere Halter: zusammenzaehlen
+        // Numbered lines („1. 360,768 2. 13,267“, „(a) …“) are several holders: add them up
         val nummeriert = Regex("(^|\\s)(\\d\\.|\\(?[a-hA-H]\\)|[A-H]\\.)\\s").findAllSparsam(text).count() >= 2
         return when {
             nummeriert && mitEinheit.size >= 2 -> mitEinheit.sum()
@@ -181,8 +181,8 @@ object InsiderWelt {
 
     private val ZUSATZ = setOf("de", "van", "von", "der", "den", "da", "di", "du", "le", "la", "bin", "al", "dos", "del", "y", "and")
 
-    // Zerfallene Namen zusammenfuegen („M r Pete Meyers“, „Christoph er“): ein kleingeschriebenes Stueck gehoert zum
-    // Wort davor, ausser es ist ein Namenszusatz wie „de“ oder „van“.
+    // Join broken names („M r Pete Meyers“, „Christoph er“): a lowercase piece belongs to the
+    // preceding word, unless it is a name particle like „de“ or „van“.
     private fun ganz(name: String): String {
         val aus = mutableListOf<String>()
         for (w in name.split(' ').filter { it.isNotEmpty() }) {
@@ -192,27 +192,27 @@ object InsiderWelt {
         return aus.joinToString(" ")
     }
 
-    // Bezeichnung als Muster, das auch Woerter mit verirrten Leerzeichen trifft („Name o f Director“).
+    // Label as a pattern that also matches words with stray spaces („Name o f Director“).
     private fun bezeichnung(text: String) = text.split('|').joinToString("|") { alt ->
         alt.trim().map { c -> if (c == ' ') "\\s*" else Regex.escape(c.toString()) + "\\s?" }.joinToString("")
     }
 
-    // Geschaeft aus dem Formular Appendix 3Y. Der Text zerfaellt je nach Erzeuger in Woerter oder verrutschte Spalten;
-    // gelesen wird deshalb der zusammengefuegte Text abschnittsweise zwischen den Bezeichnungen. Nur eindeutige Kaeufe
-    // und Verkaeufe an der Boerse zaehlen, alles andere (Optionen, Zuteilungen, Plaene) ist Sonstiges.
+    // Transaction from the form Appendix 3Y. Depending on the producer, the text breaks into words or shifted columns;
+    // so the joined text is read section by section between the labels. Only unambiguous purchases
+    // and sales on the exchange count, everything else (options, allotments, plans) is Sonstiges.
     fun asxLesen(zeilen: List<String>, m: AsxMeldung): Geschaeft? {
-        // Erst die Fusszeilen des Formulars entfernen („+ See chapter 19 …“, „For personal use only“, „Appendix 3Y … Page 2“,
-        // Fassung 01/01/2011), auch mit zerfallenen Buchstaben; dann zerfallene Zahlen zusammenfuegen („8 0,000“, „202 6“)
+        // First remove the footers of the form („+ See chapter 19 …“, „For personal use only“, „Appendix 3Y … Page 2“,
+        // version 01/01/2011), also with broken letters; then join broken numbers („8 0,000“, „202 6“)
         val fuss = listOf("for personal use only", "see chapter 19 for defined terms").joinToString("|") { bezeichnung(it) }
-        // Typografische Bindestriche (‐ ‑ – —) wie normale behandeln
+        // Treat typographic hyphens (‐ ‑ – —) like normal ones
         val t = zeilen.joinToString(" ").replace(Char(0xA0), ' ').replace(Regex("[\u2010\u2011\u2012\u2013\u2014]"), "-").replace(Regex("\\s+"), " ")
             .replace(Regex("(?i)\\+?\\s*(?:$fuss)\\.?"), " ")
             .replace(Regex("(?i)" + bezeichnung("appendix 3y") + ".{0,70}?" + bezeichnung("page") + "\\s*\\d+"), " ")
             .replace(Regex("\\b0?1\\s?/\\s?0?1\\s?/\\s?(?:2\\s?0\\s?)?1\\s?1\\b"), " ")
             .replace(Regex("\\s+"), " ")
-            // Registernummern nach dem Firmennamen („EMC Gold Corp. 625 522 250“, „ABN 86 620 283 561“) sind keine Mengen
+            // Registration numbers after the company name („EMC Gold Corp. 625 522 250“, „ABN 86 620 283 561“) are not quantities
             .replace(Regex("(?i)\\b(abn|acn|arbn|limited|ltd|corp\\.?|inc\\.?|plc)\\s*:?\\s*\\d{2,3} \\d{3} \\d{3}(?: \\d{3})?\\b"), "$1")
-            // zerfallene Zahlen mit Nachkommastellen („$ 17 , 9 08.47“)
+            // broken numbers with decimal places („$ 17 , 9 08.47“)
             .replace(Regex("(?<=\\d) (?=\\d+\\.\\d)"), "")
             .replace(Regex("(?<=\\d) (?=\\d+(?![./)\\d]))"), "").replace(Regex("(?<=\\d) ?, ?(?=\\d{3}(?!\\d))"), ",")
         fun stelle(muster: String, ab: Int = 0) = Regex(bezeichnung(muster), RegexOption.IGNORE_CASE).find(t, ab)?.range
@@ -224,7 +224,7 @@ object InsiderWelt {
         val name = zwischen("name of director", "date of last notice|date of appointment|date of this notice|part 1|direct or indirect|date of change").take(80).trim()
             .let { ganz(it) }
         val datum = InsiderQuellen.tag(zwischen("date of change", "no. of securities held prior|no of securities held prior")).ifEmpty { m.tag }
-        // „Class“ kann auch im Bestand stehen („Class B Perf Rights“); die Zeile kommt nach dem Bestand vor der Aenderung
+        // „Class“ can also appear in the holding („Class B Perf Rights“); the line comes after the holding before the change
         val klasse = run {
             val nach = stelle("no. of securities held prior|no of securities held prior")?.last ?: 0
             val a = Regex("(?i)\\bclass\\b").findAllSparsam(t, nach).lastOrNull { k -> stelle("number acquired", nach)?.let { k.range.first < it.first } ?: true }
@@ -233,32 +233,32 @@ object InsiderWelt {
                 .substringBefore("For personal use only").trim()
         }
         val wertText = zwischen("value/consideration|value / consideration", "no. of securities held after|no of securities held after")
-        // Mengen; stehen die Spalten durcheinander, hilft der Satz unter Value/Consideration („750,000 … shares acquired at“)
+        // Quantities; if the columns are jumbled, the sentence under Value/Consideration helps („750,000 … shares acquired at“)
         fun ausSatz(verb: String) = Regex("(\\d[\\d,]*)\\s*(?:fully paid\\s*)?(?:ordinary\\s*)?shares?\\s*(?:were\\s*)?(?:$verb)", RegexOption.IGNORE_CASE)
             .find(wertText)?.groupValues?.get(1)?.let { InsiderQuellen.zahl(it) } ?: 0.0
         val gekauft = aktien(zwischen("number acquired", "number disposed")).takeIf { it > 0 } ?: ausSatz("acquired|purchased|bought|issued")
         val verkauft = aktien(zwischen("number disposed", "value/consideration|value / consideration")).takeIf { it > 0 } ?: ausSatz("disposed|sold")
-        // Betraege mit Einordnung: je Aktie („$0.0073 per share“, „average of $1.13“, „$3.99 per ordinary stapled security“),
-        // Summe („Total consideration: $32,475“, „$37,500 in total“) oder offen
+        // Amounts with classification: per share („$0.0073 per share“, „average of $1.13“, „$3.99 per ordinary stapled security“),
+        // total („Total consideration: $32,475“, „$37,500 in total“) or open
         class Betrag(val wert: Double, val je: Boolean, val gesamt: Boolean)
         val betraege = Regex("(?i)(total[^$\\d]{0,30}|average[^$\\d]{0,25}|avg\\.?[^$\\d]{0,15}|vwap[^$\\d]{0,15}|@\\s*)?(?:aud\\s*)?\\$\\s?(\\d[\\d,]*(?:\\.\\d+)?)\\s*" +
             "(per\\s+(?:[a-z]+\\s+){0,3}?(?:shares?|security|securities|units?|ord|fpo|rights?|options?)\\b|each|/\\s?share|average price|in total)?").findAll(wertText).mapNotNull { r ->
-            // Komma vor drei Ziffern trennt Tausender („$76,500“), sonst ist es ein Dezimalkomma („$ 896,70“)
+            // A comma before three digits separates thousands („$76,500“), otherwise it is a decimal comma („$ 896,70“)
             val w = r.groupValues[2].replace(Regex(",(?=\\d{3}(?!\\d))"), "").replace(",", ".").toDoubleOrNull() ?: return@mapNotNull null
             val vor = r.groupValues[1].lowercase()
             val nach = r.groupValues[3].lowercase()
             val gesamt = vor.startsWith("total") || nach == "in total"
             Betrag(w, je = !gesamt && (vor.startsWith("average") || vor.startsWith("avg") || vor.startsWith("vwap") || vor.startsWith("@") || nach.isNotEmpty()), gesamt = gesamt)
         }.filter { it.wert > 0 }.toList()
-        // Ohne Dollarzeichen („11,250“) die erste groessere Zahl als Summe
+        // Without a dollar sign („11,250“) the first larger number as total
         val ohneZeichen = Regex("(?<![\\d.,])\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?(?![\\d,])|(?<![\\d.,])\\d{3,}(?:\\.\\d+)?(?![\\d,%])").find(wertText)?.value?.let { InsiderQuellen.zahl(it) } ?: 0.0
-        // Gegenleistung aus Bezuegen oder Plaenen („funded from sacrificed directors' fees“, „issued as incentives“)
+        // Consideration from remuneration or plans („funded from sacrificed directors' fees“, „issued as incentives“)
         val bezuege = Regex("(?i)sacrific|directors'?\\s*fees|in lieu of|nil cash consideration|as incentives?|incentive (plan|scheme)").containsMatchIn(wertText)
         val natur = zwischen("nature of change", "part 2").replace(Regex("(?i)example:.*?buy\\s*-\\s*back"), "")
         val markt = Regex("(?i)on\\s*-?\\s*market|off\\s*-?\\s*market trade|market purchase|market sale").containsMatchIn(natur) &&
             !Regex("(?i)exercise|vesting|issue of|dividend reinvestment|\\bdrp\\b|placement|entitlement|share plan|conversion|takeover").containsMatchIn(natur)
         val aktie = !Regex("(?i)option|right|warrant|convertible|note|unit").containsMatchIn(klasse) || Regex("(?i)ordinary|fully paid|\\bfpo\\b").containsMatchIn(klasse)
-        // Ausdruecklicher Kauf oder Verkauf an der Boerse geht vor Planbegriffen weiter hinten in gemischten Meldungen
+        // An explicit purchase or sale on the exchange takes precedence over plan terms further back in mixed filings
         val boerseKauf = Regex("(?i)on\\s*-?\\s*market\\s*(purchase|acquisition|buy)").containsMatchIn(natur + " " + wertText)
         val boerseVerkauf = Regex("(?i)on\\s*-?\\s*market\\s*(disposal|sale|sell)").containsMatchIn(natur + " " + wertText)
         val (art, n) = when {
@@ -270,9 +270,9 @@ object InsiderWelt {
             else -> "S" to maxOf(gekauft, verkauft)
         }
         if (name.isBlank() || n <= 0) return null
-        // Bei Sonstigem (Zuteilung, Plan, Platzierung) ist der Betrag meist ein Schaetzwert und wird nicht gezeigt
-        // Betrag: die Summe, sonst Preis je Aktie mal Menge, sonst ein offener Betrag, der als Summe oder Preis je Aktie
-        // gelesen wird, je nachdem, was einen glaubwuerdigen Kurs ergibt (ASX-Werte kosten zwischen 0,001 und einigen hundert Dollar)
+        // For Sonstiges (allotment, plan, placement) the amount is usually an estimate and is not shown
+        // Amount: the total, otherwise price per share times quantity, otherwise an open amount that is read as total or price per share
+        // depending on what gives a credible price (ASX stocks cost between 0.001 and a few hundred dollars)
         fun glaubhaft(p: Double) = p in 0.0009..600.0
         val gesamt = betraege.filter { it.gesamt }
         val je = betraege.filter { it.je }
@@ -282,14 +282,14 @@ object InsiderWelt {
             betraege.isNotEmpty() -> betraege.first().wert.let { b -> if (!glaubhaft(b / n) && glaubhaft(b)) b * n else b }
             else -> ohneZeichen
         }
-        // Passt die Summe nicht zu den genannten Preisen je Aktie (mehrere Teilgeschaefte), zaehlt der mittlere Preis
+        // If the total does not fit the stated prices per share (several partial transactions), the middle price counts
         val geprueft = if (gesamt.isNotEmpty() && je.isNotEmpty() && n > 0 && (roh / n < je.minOf { it.wert } * 0.5 || roh / n > je.maxOf { it.wert } * 2))
             je.map { it.wert }.average() * n else roh
-        // Mengen ueber zwei Milliarden und Betraege ueber 500 Mio. Dollar stammen aus verrutschten Spalten
+        // Quantities above two billion and amounts above 500 million dollars come from shifted columns
         if (n > 2e9) return null
         val wert = if (art == "S" || n <= 0 || !glaubhaft(geprueft / n) || geprueft > 5e8) 0.0 else geprueft
         return Geschaeft(
-            // Gesperrte Schrift („S i t e M i n d e r“) zusammenziehen
+            // Pull together letter-spaced text („S i t e M i n d e r“)
             e = m.firma.ifBlank { zwischen("name of entity", "abn|arbn|acn|a c n|we (the entity)").take(80).trim(' ', ':', '-') }
                 .replace(app.tryfolio.engine.Muster.re("(?<!\\S)(?:\\p{L} ){3,}\\p{L}(?!\\S)")) { it.value.replace(" ", "") }, isin = m.isin, p = name, r = "A", t = "Director",
             i = if (aktie) "Aktie" else klasse.take(60), art = art, d = datum, v = m.tag,
@@ -297,11 +297,11 @@ object InsiderWelt {
         )
     }
 
-    // ------------------------------------------------------------ Sri Lanka (CSE, seit 5.91)
+    // ------------------------------------------------------------ Sri Lanka (CSE, since 5.91)
 
     const val CSE = "https://www.cse.lk/api/"
 
-    // Kennungen der Meldungen „Dealings by Directors“ aus dem Verlauf einer Aktie (getAnnouncementByCompany), mit Tag.
+    // Identifiers of the announcements „Dealings by Directors“ from a stock's history (getAnnouncementByCompany), with day.
     fun cseVerlaufLesen(text: String): List<Pair<String, String>> = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
         val liste = o["reqCompanyAnnouncement"]?.jsonArray ?: o["approvedAnnouncements"]?.jsonArray ?: return emptyList()
@@ -309,8 +309,8 @@ object InsiderWelt {
             .mapNotNull { m -> m.s("announcementId").ifBlank { return@mapNotNull null } to InsiderQuellen.tag(m.s("dateOfAnnouncement")) }
     }.getOrDefault(emptyList())
 
-    // Geschaefte einer Meldung (getAnnouncementById): Direktoren, Funktion, Konto (eigenes oder eines, an dem sie
-    // beteiligt sind) und je Zeile Erwerb oder Verkauf mit Tag, Menge und Preis in Rupien.
+    // Transactions of an announcement (getAnnouncementById): directors, function, account (own or one in which they
+    // have an interest) and per line acquisition or disposal with day, quantity and price in rupees.
     fun cseMeldungLesen(text: String, symbol: String): List<Geschaeft> = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
         val m = o["reqBaseAnnouncement"]?.jsonObject ?: return emptyList()
@@ -321,7 +321,7 @@ object InsiderWelt {
         val fremd = m.s("accTypeRelInterest") == "true" && m.s("accTypeOwnAcc") != "true"
         val doc = o["reqAnnouncementDocs"]?.jsonArray?.firstOrNull()?.jsonObject
         val link = doc?.let { it.s("baseUrl") + it.s("fileUrl").replace(" ", "%20") }.orEmpty()
-        // Vorsitz, Managing Director und CEO zur Spitze, Konten von Firmen der Direktoren als nahestehend
+        // Chair, Managing Director and CEO count as top, accounts of the directors' companies as closely associated
         val r = when {
             fremd -> "N"
             Regex("(?i)chairman|managing director|chief executive|\\bceo\\b").containsMatchIn(funktion) -> "S"
@@ -341,8 +341,8 @@ object InsiderWelt {
         }
     }.getOrDefault(emptyList())
 
-    // Meldungen einer Aktie seit von (Symbol wie „CFLB.N0000“): Verlauf, dann hoechstens 12 Meldungen einzeln,
-    // nacheinander mit Pause.
+    // Announcements of a stock since von (symbol like „CFLB.N0000“): history, then at most 12 announcements individually,
+    // one after the other with a pause.
     suspend fun cseHolen(netz: Netz, symbol: String, von: String): List<Geschaeft>? {
         val verlauf = netz.formular(CSE + "getAnnouncementByCompany", listOf("symbol" to symbol))?.let { cseVerlaufLesen(it) } ?: return null
         return verlauf.filter { it.second >= von }.take(12).flatMap { (id, _) ->
@@ -351,12 +351,12 @@ object InsiderWelt {
         }
     }
 
-    // ------------------------------------------------------------ Oman (Muscat Clearing & Depository, seit 5.91)
+    // ------------------------------------------------------------ Oman (Muscat Clearing & Depository, since 5.91)
 
     const val MCD = "https://www.mcd.om/en/Default/Statistic/MajorInvestorsTradeActivities"
 
-    // Geschaefte der Halter ab 5 % am letzten Handelstag aus der Tabelle der Seite (JSON im HTML): ISIN, Wert,
-    // Investor, Stueck, Kauf oder Verkauf, Bestand danach und Anteil. Die Seite nennt keinen Tag, es zaehlt der Abruf.
+    // Transactions of holders from 5 % on the last trading day from the table on the page (JSON in the HTML): ISIN, value,
+    // investor, shares, purchase or sale, holding afterwards and share. The page names no day, the fetch date counts.
     fun mcdLesen(html: String, isin: String, tag: String): List<Geschaeft> = runCatching {
         val roh = Regex("\"data\"\\s*:\\s*(\\[\\s*\\{\"ISIN\".*?\\}\\s*\\])", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1) ?: return emptyList()
         Json.parseToJsonElement(roh).jsonArray.map { it.jsonObject }.filter { isin.isBlank() || it.s("ISIN").equals(isin, true) }.mapNotNull { m ->
@@ -376,24 +376,24 @@ object InsiderWelt {
 
     @Volatile private var mcdCache: Pair<Long, String>? = null
 
-    // Die Seite ist fuer alle Werte gleich: einmal holen und zwoelf Stunden fuer weitere Aktien behalten.
+    // The page is the same for all stocks: fetch once and keep for twelve hours for further stocks.
     suspend fun mcdHolen(netz: Netz, isin: String, heute: String): List<Geschaeft>? {
         val html = mcdCache?.takeIf { System.currentTimeMillis() - it.first < 12 * 3_600_000L }?.second
             ?: netz.text(MCD, mapOf("Accept" to "text/html"))?.also { mcdCache = System.currentTimeMillis() to it } ?: return null
         return mcdLesen(html, isin, heute)
     }
 
-    // ------------------------------------------------------------ Kuwait (Boursa Kuwait, seit 5.92)
+    // ------------------------------------------------------------ Kuwait (Boursa Kuwait, since 5.92)
 
-    // Gelesen wird der RSS-Dienst der Boerse. Der
-    // Feed enthaelt nur die Meldungen des laufenden Tages; das Formular einer Meldung liegt als HTML auf ifsahdocs.
+    // The exchange's RSS service is read. The
+    // feed only contains the announcements of the current day; the form of an announcement is available as HTML on ifsahdocs.
     const val KW_FEED = "https://rss.boursakuwait.com.kw/rss/FeedFull.aspx"
     const val KW_SEITE = "https://rss.boursakuwait.com.kw/"
 
-    // Meldungsart 139: Formular eines Insiders nach einem Geschaeft in Aktien der Gesellschaft oder ihrer Mutter.
+    // Announcement type 139: form of an insider after a transaction in shares of the company or its parent.
     const val KW_INSIDER = 139
 
-    // Eine Meldung im Feed: Kuerzel (vor „ - “ im Titel), Art, Formular und Tag der Veroeffentlichung (JJJJ-MM-TT).
+    // An announcement in the feed: ticker (before „ - “ in the title), type, form and day of publication (YYYY-MM-DD).
     data class KwMeldung(val kuerzel: String, val art: Int, val formular: String, val tag: String)
 
     fun kwFeedLesen(xml: String): List<KwMeldung> = runCatching {
@@ -410,8 +410,8 @@ object InsiderWelt {
         }.toList()
     }.getOrDefault(emptyList())
 
-    // Formular einer Insidermeldung: Person, Funktion, Art, Tag, Stueckzahl und Preis. Der Preis steht in Fils
-    // (tausendstel Dinar), der Betrag in Dinar. Null, wenn Pflichtfelder fehlen.
+    // Form of an insider announcement: person, function, type, day, share count and price. The price is in fils
+    // (thousandth of a dinar), the amount in dinars. Null if mandatory fields are missing.
     fun kwFormularLesen(html: String, m: KwMeldung): Geschaeft? = runCatching {
         val t = html.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ").replace(Regex("<[^>]+>"), "|")
             .let { InsiderQuellen.entitaeten(it) }.replace(' ', ' ').replace(Regex("\\s+"), " ").replace(Regex("(\\| ?)+"), "|")
@@ -446,8 +446,8 @@ object InsiderWelt {
 
     @Volatile private var kwCache: Pair<Long, List<KwMeldung>>? = null
 
-    // Insidermeldungen einer Aktie aus dem Feed des Tages (Feed eine Stunde fuer weitere Aktien behalten), je Aktie
-    // hoechstens fuenf Formulare. Abrufe mit offener Kennung der App.
+    // Insider announcements of a stock from the day's feed (keep the feed for one hour for further stocks), per stock
+    // at most five forms. Fetches with the app's open identifier.
     suspend fun kwHolen(netz: Netz, kuerzel: String, kopf: Map<String, String>): List<Geschaeft>? {
         val liste = kwCache?.takeIf { System.currentTimeMillis() - it.first < 3_600_000L }?.second
             ?: netz.text(KW_FEED, kopf + ("Accept" to "application/rss+xml, application/xml"))?.let(::kwFeedLesen)?.also { kwCache = System.currentTimeMillis() to it }
@@ -457,23 +457,23 @@ object InsiderWelt {
         }
     }
 
-    // ------------------------------------------------------------ Brasilien (CVM, Dados Abertos)
+    // ------------------------------------------------------------ Brazil (CVM, Dados Abertos)
 
-    // Offene Daten der CVM (Lizenz ODbL, Quelle wird genannt): je Jahr eine ZIP-Datei mit den monatlichen Meldungen
-    // „Valores Mobiliarios negociados e detidos“ der boersennotierten Firmen. Die Daten nennen keine Personen, nur das
-    // Organ (Direktoren, Verwaltungsrat, Aufsichtsrat, Kontrolleur). Die App holt die Datei des laufenden Jahres einmal
-    // und behaelt sie zwoelf Stunden.
+    // Open data of the CVM (ODbL license, source is credited): per year a ZIP file with the monthly filings
+    // „Valores Mobiliarios negociados e detidos“ of the listed companies. The data names no persons, only the
+    // body (directors, board of directors, supervisory board, controlling shareholder). The app fetches the current year's file once
+    // and keeps it for twelve hours.
     const val CVM_SEITE = "https://dados.cvm.gov.br/dataset/cia_aberta-doc-vlmo"
 
     fun cvmAdresse(jahr: Int) = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/VLMO/DADOS/vlmo_cia_aberta_$jahr.zip"
 
-    // Eine Bewegung der Datei: Firma, Monat der Meldung (Datum des Monatsersten), Fassung, Organ, Bewegung, Wertpapier, Tag, Menge, Preis, Volumen.
+    // A movement in the file: company, month of the filing (date of the first of the month), version, body, movement, security, day, quantity, price, volume.
     data class CvmZeile(
         val cnpj: String, val firma: String, val bezug: String, val fassung: Int, val organ: String, val bewegung: String,
         val papier: String, val tag: String, val menge: Double, val preis: Double, val volumen: Double,
     )
 
-    // Datei mit den Meldungen der Firmen selbst („_con_“) aus der ZIP; die Texte sind ISO-8859-1.
+    // File with the companies' own filings („_con_“) from the ZIP; the texts are ISO-8859-1.
     fun cvmEntpacken(zip: ByteArray): String? = runCatching {
         java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(zip)).use { z ->
             var e = z.nextEntry
@@ -499,8 +499,8 @@ object InsiderWelt {
         return aus
     }
 
-    // Bewegungen in Aktien und Units der Firma selbst (Tipo_Empresa „Companhia“) mit Organ; nur die letzte Fassung je
-    // Firma und Monat zaehlt, Bestaende ohne Tag und Eigengeschaefte der Firma (ohne Organ, Rueckkaeufe) fallen weg.
+    // Movements in shares and units of the company itself (Tipo_Empresa „Companhia“) with body; only the latest version per
+    // company and month counts, holdings without a day and the company's own transactions (without body, buybacks) are dropped.
     fun cvmLesen(csv: String): List<CvmZeile> {
         val zeilen = csv.lineSequence().iterator()
         if (!zeilen.hasNext()) return emptyList()
@@ -529,8 +529,8 @@ object InsiderWelt {
         return aus.filter { it.fassung == hoechste[it.cnpj + "|" + it.bezug] }
     }
 
-    // Geschaefte der Firma ab von: je Tag, Organ und Art zusammengezaehlt. Kauf und Verkauf nur fuer Geschaefte
-    // „a vista“ (an der Boerse) oder ohne Zusatz; Termin, Zuteilung, Plaene, Leihe, Schenkung und Erbe sind Sonstiges.
+    // Transactions of the company from von: summed per day, body and type. Purchase and sale only for transactions
+    // „a vista“ (on the exchange) or without qualifier; forward, allotment, plans, lending, gift and inheritance are Sonstiges.
     fun cvmGeschaefte(zeilen: List<CvmZeile>, firma: String, von: String): List<Geschaeft> {
         val namen = zeilen.map { it.firma }.distinct()
         val name = InsiderEuropa.besteFirma(namen.map { it to it }, firma) ?: return emptyList()
@@ -561,7 +561,7 @@ object InsiderWelt {
 
     private val cvmCache = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, List<CvmZeile>>>()
 
-    // Meldungen einer Firma seit von aus den Dateien der betroffenen Jahre; null, wenn die Datei nicht kam.
+    // Filings of a company since von from the files of the years concerned; null if the file did not arrive.
     suspend fun cvmHolen(netz: Netz, firma: String, von: java.time.LocalDate, heute: java.time.LocalDate): List<Geschaeft>? {
         if (firma.isBlank()) return emptyList()
         val aus = ArrayList<Geschaeft>()
@@ -574,17 +574,17 @@ object InsiderWelt {
         return aus
     }
 
-    // ------------------------------------------------------------ Suedkorea (DART, mit eigenem Schluessel)
+    // ------------------------------------------------------------ South Korea (DART, with own key)
 
-    // Offene Schnittstelle der Finanzaufsicht (OpenDART, „Bericht ueber den Besitz von Fuehrungskraeften und Hauptaktionaeren“,
-    // elestock). Sie verlangt einen kostenlosen Schluessel der Person; ohne Schluessel bleibt es beim Link (NUR_BROWSER).
-    // Die Meldung nennt die Veraenderung der Stueckzahl und den Bestand danach, keinen Preis und keinen Grund; das Vorzeichen
-    // der Veraenderung gilt als Kauf oder Verkauf. Der Schluessel steht als Parameter in der Adresse, wie der Dienst es verlangt.
+    // Open interface of the financial supervisor (OpenDART, „report on ownership of executives and major shareholders“,
+    // elestock). It requires a free key of the user; without a key only the link remains (NUR_BROWSER).
+    // The filing states the change in share count and the holding afterwards, no price and no reason; the sign
+    // of the change counts as purchase or sale. The key is a parameter in the address, as the service requires.
     const val DART = "https://opendart.fss.or.kr/api/"
 
     const val DART_SEITE = "https://dart.fss.or.kr/"
 
-    // 40 Hexadezimalzeichen
+    // 40 hexadecimal characters
     fun dartSchluesselGueltig(s: String) = Regex("^[0-9a-fA-F]{40}$").matches(s.trim())
 
     fun dartFirmenAdresse(schluessel: String) = "${DART}corpCode.xml?crtfc_key=$schluessel"
@@ -593,12 +593,12 @@ object InsiderWelt {
 
     fun dartAnsicht(nummer: String) = "${DART_SEITE}dsaf001/main.do?rcpNo=$nummer"
 
-    // Erste Datei der ZIP als Text (UTF-8); null, wenn es keine ZIP ist (Fehlerantwort des Dienstes)
+    // First file of the ZIP as text (UTF-8); null if it is not a ZIP (error response of the service)
     fun dartEntpacken(zip: ByteArray): String? = runCatching {
         java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(zip)).use { z -> if (z.nextEntry == null) null else String(z.readBytes(), Charsets.UTF_8) }
     }.getOrNull()
 
-    // Boersenkuerzel (6 Ziffern) zur Kennung der Firma (8 Ziffern) aus corpCode.xml; Firmen ohne Notierung fallen weg
+    // Stock code (6 digits) for the company identifier (8 digits) from corpCode.xml; companies without a listing are dropped
     fun dartFirmenLesen(xml: String): Map<String, String> =
         Regex("<list>(.*?)</list>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(xml).mapNotNull { m ->
             fun feld(n: String) = Regex("<$n>\\s*([^<]*?)\\s*</$n>").find(m.groupValues[1])?.groupValues?.get(1).orEmpty()
@@ -607,13 +607,13 @@ object InsiderWelt {
             boerse to firma
         }.toMap()
 
-    // „000“ Daten, „013“ keine Daten; jeder andere Status (Schluessel, Grenze, Wartung) ist kein Ergebnis
+    // „000“ data, „013“ no data; any other status (key, limit, maintenance) is no result
     fun dartStatus(text: String): String = runCatching { Json.parseToJsonElement(text).jsonObject.s("status") }.getOrDefault("")
 
     private fun dartZahl(s: String) = s.replace(",", "").trim().toDoubleOrNull() ?: 0.0
 
-    // Meldungen der Liste: je Zeile eine Veraenderung der Stueckzahl. Rolle: Vorstandschef (Spitze), Direktoren und
-    // Aufsichtsrat (Aufsicht), Hauptaktionaer ohne Amt (nahestehend), sonstige Fuehrung.
+    // Filings of the list: per line one change in share count. Role: chief executive (top), directors and
+    // supervisory board (supervisory), major shareholders without office (closely associated), other management.
     fun dartLesen(text: String, kuerzel: String, ab: String): List<Geschaeft> = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
         o["list"]?.jsonArray.orEmpty().map { it.jsonObject }.mapIndexedNotNull { i, m ->
@@ -639,7 +639,7 @@ object InsiderWelt {
 
     @Volatile private var dartFirmen: Pair<Long, Map<String, String>>? = null
 
-    // Meldungen einer Aktie (kuerzel: sechsstelliger Boersencode) seit ab; ohne Schluessel leer, null bei Fehlern des Dienstes.
+    // Filings of a stock (kuerzel: six-digit exchange code) since ab; empty without key, null on service errors.
     suspend fun dartHolen(netz: Netz, kuerzel: String, schluessel: String, ab: String): List<Geschaeft>? {
         if (!dartSchluesselGueltig(schluessel) || kuerzel.length != 6) return emptyList()
         val key = schluessel.trim()
@@ -655,17 +655,17 @@ object InsiderWelt {
         }
     }
 
-    // ------------------------------------------------------------ Taiwan (TWSE OpenAPI, Vorab-Anmeldungen)
+    // ------------------------------------------------------------ Taiwan (TWSE OpenAPI, advance notices)
 
-    // Offene Schnittstelle der Taiwan Stock Exchange (Government Open Data License, Quelle wird genannt). Die Tagesliste
-    // „Vorab-Anmeldung der Uebertragung von Aktien durch Insider“ (t187ap12_L) nennt Direktoren, Aufsichtsraete, Manager,
-    // Grossaktionaere und Nahestehende, die Aktien verkaufen wollen, mit Stueckzahl und Bestand danach. Das sind angemeldete
-    // Verkaeufe, keine ausgefuehrten Geschaefte; die Liste enthaelt nur die Anmeldungen des Tages.
+    // Open interface of the Taiwan Stock Exchange (Government Open Data License, source is credited). The daily list
+    // „advance notice of share transfers by insiders“ (t187ap12_L) names directors, supervisors, managers,
+    // major shareholders and related parties who want to sell shares, with share count and holding afterwards. These are announced
+    // sales, not executed transactions; the list only contains the notices of the day.
     const val TWSE_SEITE = "https://openapi.twse.com.tw/"
 
     const val TWSE_VORAB = "https://openapi.twse.com.tw/v1/opendata/t187ap12_L"
 
-    // Datum im Minguo-Kalender („1151113“ ist der 13.11.2026) als JJJJ-MM-TT; leer bei ungueltiger Eingabe.
+    // Date in the Minguo calendar („1151113“ is 13.11.2026) as YYYY-MM-DD; empty for invalid input.
     fun twDatum(s: String): String {
         val z = s.trim()
         if (z.length != 7 || !z.all { it.isDigit() }) return ""
@@ -674,8 +674,8 @@ object InsiderWelt {
 
     private fun twZahl(s: String) = s.replace(",", "").trim().toDoubleOrNull() ?: 0.0
 
-    // Anmeldungen der Liste fuer eine Aktie (code: Boersencode wie „2330“). Rolle: Manager (Fuehrung), Direktoren und
-    // Aufsichtsraete (Aufsicht), Ehepartner, Kinder und fremde Namen (nahestehend), Grossaktionaer (nahestehend).
+    // Notices of the list for a stock (code: exchange code like „2330“). Role: managers (management), directors and
+    // supervisors (supervisory), spouses, children and outside names (closely associated), major shareholder (closely associated).
     fun twLesen(text: String, code: String): List<Geschaeft> = runCatching {
         Json.parseToJsonElement(text).jsonArray.map { it.jsonObject }.mapIndexedNotNull { i, m ->
             if (m.s("公司代號").trim() != code) return@mapIndexedNotNull null
@@ -698,16 +698,16 @@ object InsiderWelt {
         }
     }.getOrDefault(emptyList())
 
-    // Anmeldungen einer Aktie von heute; null, wenn der Dienst nicht antwortet.
+    // Today's notices of a stock; null if the service does not answer.
     suspend fun twHolen(netz: Netz, code: String): List<Geschaeft>? {
         if (code.isBlank()) return emptyList()
         val antwort = netz.text(TWSE_VORAB, mapOf("Accept" to "application/json")) ?: return null
         return twLesen(antwort, code)
     }
 
-    // ------------------------------------------------------------ Nur im Browser
+    // ------------------------------------------------------------ Browser only
 
-    // Boersen, deren Insidermeldungen sich im Browser ansehen lassen.
+    // Exchanges whose insider filings can be viewed in the browser.
     val NUR_BROWSER: Map<String, String> = mapOf(
         "IL" to "https://maya.tase.co.il/en/reports/companies",
         "ID" to "https://www.idx.co.id/id/berita/pengumuman/",
@@ -718,7 +718,7 @@ object InsiderWelt {
         "HK" to "https://di.hkex.com.hk/di/NSSrchCorpList.aspx?src=MAIN&lang=EN&g_lang=en",
         "KR" to DART_SEITE,
         "JP" to "https://disclosure2.edinet-fsa.go.jp/",
-        // Ohne offene, anmeldefreie Schnittstelle: Meldeseite der Behoerde oder Boerse
+        // Without an open, login-free interface: filing page of the authority or exchange
         "AT" to "https://www.fma.gv.at/en/capital-markets/supervision-of-issuers/disclosure-requirements/directorsdealings/",
         "TW" to "https://mops.twse.com.tw/",
         "SG" to "https://www.sgx.com/securities/company-announcements",
@@ -730,11 +730,11 @@ object InsiderWelt {
         "GB" to "https://data.fca.org.uk/#/nsm/nationalstoragemechanism",
     ) + listOf("DK", "FI", "IS", "EE", "LV", "LT").associateWith { "https://www.nasdaqomxnordic.com/news/companynews" }
 
-    // Land einer Aktie mit Insidermeldungen nur im Browser: Heimatboerse (auch ueber ADR), Yahoo-Endung (.TA Tel Aviv,
-    // .JK Jakarta, .KA Karachi, .L London) oder ISIN.
+    // Country of a stock with insider filings only in the browser: home exchange (also via ADR), Yahoo suffix (.TA Tel Aviv,
+    // .JK Jakarta, .KA Karachi, .L London) or ISIN.
     fun nurBrowser(symbol: String, isin: String): String? {
         val s = symbol.uppercase()
-        // Irische ISINs tragen auch US-Firmen (SEC): der Link gilt nur fuer Werte in Dublin
+        // Irish ISINs are also carried by US companies (SEC): the link only applies to stocks in Dublin
         fun ok(l: String) = l in NUR_BROWSER && (l != "IE" || s.endsWith(".IR"))
         InsiderBehoerde.sitzland(s, isin, Catalog.landVon(symbol), Gleif.land(isin))?.takeIf { ok(it) }?.let { return it }
         boerse(s, isin)?.first?.takeIf { ok(it) }?.let { return it }
@@ -756,14 +756,14 @@ object InsiderWelt {
         }
     }
 
-    // ------------------------------------------------------------ Kanada (SEDI, nur Link)
+    // ------------------------------------------------------------ Canada (SEDI, link only)
 
     const val SEDI = "https://www.sedi.ca/sedi/SVTItdController?locale=en_CA"
 
-    // ------------------------------------------------------------ Zuordnung ueber das Yahoo-Symbol
+    // ------------------------------------------------------------ Mapping via the Yahoo symbol
 
-    // Land und Kennung an der Heimatboerse fuer Aktien, die je Aktie geholt werden: IN (NSE-Symbol), HK (Code), AU (ASX-Code, nur Zuordnung, kein Abruf).
-    // ADRs und OTC-Kuerzel grosser Werte, deren Insider an der Heimatboerse melden.
+    // Country and identifier on the home exchange for stocks fetched per stock: IN (NSE symbol), HK (code), AU (ASX code, mapping only, no fetch).
+    // ADRs and OTC tickers of large stocks whose insiders file on the home exchange.
     private val ADR = mapOf(
         "TCEHY" to ("HK" to "700"), "TCTZF" to ("HK" to "700"), "BABA" to ("HK" to "9988"), "BABAF" to ("HK" to "9988"),
         "JD" to ("HK" to "9618"), "BIDU" to ("HK" to "9888"), "NTES" to ("HK" to "9999"), "BYDDY" to ("HK" to "1211"),
@@ -775,7 +775,7 @@ object InsiderWelt {
         "BHP" to ("AU" to "BHP"), "WDS" to ("AU" to "WDS"), "JHX" to ("AU" to "JHX"),
     )
 
-    // Seit 5.91 auch die europaeischen Laender aus InsiderEuropa (nach Boersenendung oder ISIN).
+    // Since 5.91 also the European countries from InsiderEuropa (by exchange suffix or ISIN).
     fun boerse(symbol: String, isin: String = ""): Pair<String, String>? {
         val s = symbol.uppercase()
         ADR[s]?.let { return it }
@@ -793,19 +793,19 @@ object InsiderWelt {
         }
     }
 
-    // Laender seit 5.91: Sri Lanka und Oman holt die App je Aktie, Aegypten, Nigeria und Kuwait kommen aus
-    // selbst importierten Dateien (RegisterImportWelt).
+    // Countries since 5.91: the app fetches Sri Lanka and Oman per stock, Egypt, Nigeria and Kuwait come from
+    // files imported by the user (RegisterImportWelt).
     val NEU = setOf("LK", "OM", "EG", "NG", "KW", "QA", "KR")
 
-    // Wie boerse, zusaetzlich mit diesen Laendern: Yahoo-Endungen .CM (Colombo, „JKH-N0000.CM“ heisst an der CSE
-    // „JKH.N0000“), .CA (Kairo), .KW, .QA, sonst die ISIN (Oman und Nigeria haben bei Yahoo keine Kurse).
-    // Der Sitzstaat des Emittenten geht vor der Boerse (InsiderBehoerde): Zweitnotierungen bekommen die Meldungen der
-    // Heimatbehoerde. Laender mit eigener Karte (US, DE) und die Landesstaende (SE, FR, NL, CH, GB) liefern null, ihre
-    // Meldungen laufen ueber die ISIN. Bei einer Zweitnotierung ist die Kennung die ISIN.
+    // Like boerse, additionally with these countries: Yahoo suffixes .CM (Colombo, „JKH-N0000.CM“ is called
+    // „JKH.N0000“ on the CSE), .CA (Cairo), .KW, .QA, otherwise the ISIN (Oman and Nigeria have no prices on Yahoo).
+    // The issuer's home state takes precedence over the exchange (InsiderBehoerde): secondary listings get the filings of the
+    // home authority. Countries with their own card (US, DE) and the country snapshots (SE, FR, NL, CH, GB) return null, their
+    // filings go via the ISIN. For a secondary listing the identifier is the ISIN.
     fun ort(symbol: String, isin: String, katalogLand: String = Catalog.landVon(symbol), gleifLand: String = Gleif.land(isin)): Pair<String, String>? {
         val nachBoerse = ortNachBoerse(symbol, isin)
         val sitz = InsiderBehoerde.sitzland(symbol, isin, katalogLand, gleifLand) ?: return nachBoerse
-        // Hinterlegungsscheine mit US-ISIN (ADR) behalten die Heimatboerse
+        // Depositary receipts with a US ISIN (ADR) keep the home exchange
         if (sitz == "US" && ADR.containsKey(symbol.uppercase())) return nachBoerse
         if (sitz in InsiderBehoerde.EIGENE_KARTEN) return null
         if (sitz !in InsiderBehoerde.JE_AKTIE) return nachBoerse
@@ -814,15 +814,15 @@ object InsiderWelt {
         return sitz to kennung
     }
 
-    // Kette der Behoerden einer Aktie: zuerst der Sitzstaat, dann die Behoerde der Boersenendung, wenn sie eine andere ist
-    // (Frontline in Oslo mit Sitz in Zypern: CY, ohne Treffer NO). Leer, wenn die Aktie ueber ein Landesregister oder
-    // die SEC laeuft.
+    // Chain of authorities of a stock: first the home state, then the authority of the exchange suffix if it is a different one
+    // (Frontline in Oslo with seat in Cyprus: CY, without a hit NO). Empty if the stock runs via a country register or
+    // the SEC.
     fun kandidaten(symbol: String, isin: String, katalogLand: String = Catalog.landVon(symbol), gleifLand: String = Gleif.land(isin)): List<Pair<String, String>> {
         val erste = ort(symbol, isin, katalogLand, gleifLand) ?: return emptyList()
         return listOfNotNull(erste, ortNachBoerse(symbol, isin)).distinctBy { it.first }
     }
 
-    // Land und Kennung nach Heimatboerse, Yahoo-Endung oder ISIN (Ersatz, wenn der Sitzstaat keine Quelle hat)
+    // Country and identifier by home exchange, Yahoo suffix or ISIN (fallback if the home state has no source)
     private fun ortNachBoerse(symbol: String, isin: String): Pair<String, String>? {
         boerse(symbol, isin)?.let { return it }
         val s = symbol.uppercase()
@@ -836,48 +836,48 @@ object InsiderWelt {
         }
     }
 
-    // Neue Meldungen einer Aktie seit ab (ohne Stand: die letzten 90 Tage, in Hongkong ein Jahr).
-    // Ein BSE-Code (Symbol mit .BO) hat keinen Abruf; dafuer gibt es nur importierte Meldungen.
+    // New filings of a stock since ab (without a previous state: the last 90 days, in Hong Kong one year).
+    // A BSE code (symbol with .BO) has no fetch; for it there are only imported filings.
     suspend fun holen(netz: Netz, symbol: String, isin: String, firma: String, heute: java.time.LocalDate, ab: java.time.LocalDate? = null): Pair<String, List<Geschaeft>>? {
         val (land, code) = ort(symbol, isin) ?: return null
         return holenLand(netz, land, code, isin, firma, heute, ab)
     }
 
-    // Wie holen, fuer ein bestimmtes Land der Kette (kandidaten)
+    // Like holen, for a specific country of the chain (kandidaten)
     suspend fun holenLand(
         netz: Netz, land: String, code: String, isin: String, firma: String, heute: java.time.LocalDate, ab: java.time.LocalDate? = null, dartSchluessel: String = "",
     ): Pair<String, List<Geschaeft>>? {
         val bis = heute.toString()
         val liste = when (land) {
-            // Indien nur aus dem Import der BSE, Hongkong nur als Link (5.94)
+            // India only from the BSE import, Hong Kong only as a link (5.94)
             "IN", "HK" -> emptyList()
-            "AU" -> emptyList() // nur Import
-            // Sri Lanka nur mit CSE-Symbol, Oman nur mit ISIN
+            "AU" -> emptyList() // import only
+            // Sri Lanka only with CSE symbol, Oman only with ISIN
             "LK" -> if (code.contains('.') && code.length < 12) cseHolen(netz, code, (ab ?: heute.minusDays(365)).toString()) else emptyList()
             "OM" -> if (isin.length == 12) mcdHolen(netz, isin.uppercase(), bis) else emptyList()
-            // Kuwait (5.92) nur mit Boersenkuerzel, ueber den RSS-Dienst
+            // Kuwait (5.92) only with exchange ticker, via the RSS service
             "KW" -> if (code.length < 12) kwHolen(netz, code, mapOf("User-Agent" to Ersatzabrufe.KENNUNG)) else emptyList()
-            // Brasilien: offene Daten der CVM, Zuordnung ueber den Firmennamen
+            // Brazil: open data of the CVM, mapping via the company name
             "BR" -> cvmHolen(netz, firma, ab ?: heute.minusDays(365), heute)
-            // Taiwan: Vorab-Anmeldungen von Verkaeufen (TWSE OpenAPI), nur Werte der Haupt-Boerse
+            // Taiwan: advance notices of sales (TWSE OpenAPI), only stocks of the main board
             "TW" -> twHolen(netz, code)
-            // Suedkorea nur mit dem Schluessel der Person
+            // South Korea only with the user's key
             "KR" -> dartHolen(netz, code, dartSchluessel, (ab ?: heute.minusDays(365)).toString())
             else -> emptyList()
         } ?: return null
         return land to liste.map { if (it.c.isBlank()) it.copy(c = code) else it }
     }
 
-    // Firmennamen vergleichbar machen („Karur Vysya Bank Ltd“ und „Karur Vysya Bank Limited“).
+    // Make company names comparable („Karur Vysya Bank Ltd“ and „Karur Vysya Bank Limited“).
     fun name(s: String): String = s.lowercase().replace("&", " and ").replace(Regex("[^a-z0-9 ]"), " ")
         .split(' ').filter { it.isNotBlank() && it !in setOf("ltd", "limited", "the", "co", "company", "corp", "corporation", "inc", "plc", "holdings", "holding", "group") }
         .joinToString(" ")
 
-    // Gehoert ein Geschaeft aus dem Landesstand zu dieser Aktie: ueber die Kennung, die ISIN oder in Indien den Namen.
+    // Whether a transaction from the country snapshot belongs to this stock: via the identifier, the ISIN or in India the name.
     fun passt(g: Geschaeft, land: String, code: String, isin: String, firma: String): Boolean = when {
         g.c.isNotBlank() && g.c.equals(code, true) -> true
         isin.length == 12 && g.isin == isin -> true
-        // Importierte Appendix 3Y (seit 5.91) nennen kein ASX-Kuerzel, nur den Namen
+        // Imported Appendix 3Y (since 5.91) name no ASX ticker, only the name
         (land == "IN" || land == "CA" || land == "AU" || land == "BR" || land in NEU) && firma.isNotBlank() -> name(g.e).let { it.isNotEmpty() && it == name(firma) }
         else -> false
     }

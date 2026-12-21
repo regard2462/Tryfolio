@@ -7,13 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
 
-// Fassung 5.93: Was-waere-wenn gegen den Weltindex. Dividenden des Werts werden am Ex-Tag zum Schlusskurs
-// wieder angelegt (Gesamtrendite), der thesaurierende Weltindex braucht keine Anpassung.
+// Version 5.93: what-if against the world index. Dividends of the security are reinvested on the ex-date at the closing price
+// (total return), the accumulating world index needs no adjustment.
 class Fassung593WasWaereWennTest {
 
     private val tag = 86_400_000L
 
-    // Kerzen aus Schlusskursen, je ein Tag Abstand.
+    // Candles from closing prices, one day apart each.
     private fun kerzen(vararg closes: Double) = closes.mapIndexed { i, c -> Candle(i * tag, c, c, c, c) }
 
     @Test fun ohneDividendenUnveraendert() {

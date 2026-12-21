@@ -32,9 +32,9 @@ import app.tryfolio.market.Politik
 import app.tryfolio.market.Produktrueckrufe
 import app.tryfolio.market.Studien
 
-// Offene US-Register je Firma im Abschnitt „Hintergrund“ der Wertpapierseite (0.77): klinische Studien
-// (ClinicalTrials.gov), Fahrzeugrueckrufe und Maengeluntersuchungen (NHTSA), Produktrueckrufe (CPSC). Die Karten laden
-// erst beim Aufklappen, der Abruf wird einen Tag gemerkt; ohne Treffer erscheint kein Abschnitt.
+// Open US registers per company in the „Hintergrund“ (background) section of the security page (0.77): clinical studies
+// (ClinicalTrials.gov), vehicle recalls and defect investigations (NHTSA), product recalls (CPSC). The cards load
+// only on expanding, the fetch is cached for one day; without hits no section appears.
 
 private fun registerDatum(iso: String): String = when {
     iso.length == 7 && app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE -> "${iso.substring(5)}.${iso.take(4)}"
@@ -42,24 +42,24 @@ private fun registerDatum(iso: String): String = when {
     else -> Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
 }
 
-// Zeile einer Liste: Haupttext, darunter optional ein Zusatz und eine Punktzeile; ein Tipp oeffnet die Seite des Eintrags.
+// Row of a list: main text, below it optionally an addition and a dot-separated line; a tap opens the entry's page.
 @Composable
 private fun RegisterZeile(link: String?, oben: String, zusatz: String? = null, unten: String, untenFarbe: Color? = null) {
     val uri = appLinks()
     val m = if (!link.isNullOrBlank()) Modifier.clickable { runCatching { uri.openUri(link) } } else Modifier
     Column(Modifier.fillMaxWidth().then(m).padding(horizontal = 20.dp, vertical = 6.dp)) {
-        // Studien-, Rückruf- und Produkttitel sind Bezeichnungen: ganz ausgeschrieben
+        // Study, recall and product titles are designations: written out in full
         Text(oben, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         if (!zusatz.isNullOrBlank()) AufklappText(zusatz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PunktText(unten, style = MaterialTheme.typography.bodySmall, color = untenFarbe ?: MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-// Ein Balken je Phase: Bezeichnung links, Balken proportional zur groessten Zahl, Zahl rechts.
+// One bar per phase: label left, bar proportional to the largest number, number right.
 @Composable
 private fun PhasenBalken(zahlen: List<Pair<String, Int>>) {
     val groesste = zahlen.maxOf { it.second }.coerceAtLeast(1)
-    // Je Phase eine eigene dezente Farbe; Namensbreite aus dem längsten Namen gemessen
+    // A separate subtle color per phase; name width measured from the longest name
     val farben = zahlen.indices.map { AnteilsFarben.folge(it) }
     val stil = MaterialTheme.typography.bodySmall
     val messer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -80,7 +80,7 @@ private fun PhasenBalken(zahlen: List<Pair<String, Int>>) {
     }
 }
 
-// ------------------------------------------------------------ Klinische Studien
+// ------------------------------------------------------------ Clinical studies
 
 @Composable
 internal fun StudienKarte(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
@@ -100,7 +100,7 @@ private fun studienModelle(e: Studien.Ergebnis): List<ListenModell?> {
     val heute = Uhr.heute().toString()
     val bald = Studien.naechste(e.laufend, heute)
     val beendet = Studien.beendet(e.fertig, heute)
-    // Phasen 1 bis 4 und „ohne Phase“: die Teile ergeben die Gesamtzahl (Runde 9a, 2025)
+    // Phases 1 to 4 and „ohne Phase“ (no phase): the parts make up the total (round 9a, 2025)
     val phasen = app.tryfolio.engine.Runde9a.phasenVerteilung(e.laufend.map { it.phase })
     val kopf = ListenModell(
         titel = "", gross = true, kern = null, zeilen = emptyList(), immerOffen = true,
@@ -152,7 +152,7 @@ private fun studienModelle(e: Studien.Ergebnis): List<ListenModell?> {
     return listOf(kopf, baldModell, fertigModell)
 }
 
-// ------------------------------------------------------------ Fahrzeugrueckrufe und Untersuchungen
+// ------------------------------------------------------------ Vehicle recalls and investigations
 
 @Composable
 internal fun FahrzeugKarte(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
@@ -195,7 +195,7 @@ private fun fahrzeugModelle(e: Fahrzeugrueckrufe.Ergebnis): List<ListenModell?> 
     return listOf(kopf, rueck, unter)
 }
 
-// ------------------------------------------------------------ Produktrueckrufe
+// ------------------------------------------------------------ Product recalls
 
 @Composable
 internal fun ProduktKarte(state: AppState, symbol: String, firma: String, merker: SeitenMerker? = null) {
@@ -218,7 +218,7 @@ private fun produktModell(r: List<Produktrueckrufe.Rueckruf>) = ListenModell(
     },
 )
 
-// ------------------------------------------------------------ Verbraucherbeschwerden (nur Link)
+// ------------------------------------------------------------ Consumer complaints (link only)
 
 @Composable
 internal fun BeschwerdenKarte(firma: String, merker: SeitenMerker? = null) {

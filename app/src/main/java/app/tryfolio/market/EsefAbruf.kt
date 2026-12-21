@@ -5,9 +5,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// [0.88 Welle 3] Abruf der ESEF-Abschluesse (Rechenteil und Leser in EsefRueckfall.kt). Je Wert hoechstens drei Abrufe bei filings.xbrl.org
-// (Liste, Datei) und einer bei GLEIF, zwischen zwei Abrufen bei filings.xbrl.org mindestens zwei Sekunden. Die Kennung ist die App-Kennung mit Projektlink
-// (Browserkennung.esefKennung), wie die Doku des Dienstes sie erbittet; es geht nichts Persoenliches mit. Bei 403 oder 429 gilt die Sperre der AbrufAblage (q:esef): Bis zu ihrem Ende ruft die App nicht mehr.
+// [0.88 wave 3] Fetch of the ESEF financial statements (computation part and readers in EsefRueckfall.kt). Per security at most three fetches from filings.xbrl.org
+// (list, file) and one from GLEIF, at least two seconds between two fetches from filings.xbrl.org. The identifier is the app identifier with project link
+// (Browserkennung.esefKennung), as the service's documentation requests; nothing personal is sent along. With 403 or 429 the block of the AbrufAblage (q:esef) applies: until it ends the app makes no more calls.
 class EsefAbruf(private val api: MarketApi, private val uhr: () -> Long = System::currentTimeMillis) {
     private val sperre = Mutex()
     private var letzter = 0L
@@ -28,8 +28,8 @@ class EsefAbruf(private val api: MarketApi, private val uhr: () -> Long = System
         return a.takeIf { it.ok }?.text
     }
 
-    // Kennzahlen des juengsten Abschlusses zu einer ISIN; Stand.leer, wenn es bei GLEIF oder filings.xbrl.org nichts gibt; null bei Sperre oder
-    // Netzfehler (dann wird nichts gemerkt, der naechste Aufruf versucht es wieder)
+    // Metrics of the latest financial statement for an ISIN; Stand.leer if there is nothing at GLEIF or filings.xbrl.org; null on a block or
+    // network error (then nothing is remembered, the next call tries again)
     suspend fun laden(isin: String): EsefRueckfall.Stand? = sperre.withLock {
         val jetzt = uhr()
         gescheitert[isin]?.let { if (jetzt - it < 6 * 3_600_000L) return@withLock null }
@@ -44,13 +44,13 @@ class EsefAbruf(private val api: MarketApi, private val uhr: () -> Long = System
             liste = EsefRueckfall.filings(t)
             if (liste.isNotEmpty()) break
         }
-        // Keine Antwort (Netz, Fehlercode): nichts merken. Antwort ohne Abschluss: leer merken.
+        // No answer (network, error code): remember nothing. Answer without a statement: remember empty.
         if (!geantwortet) { gescheitert[isin] = jetzt; return@withLock null }
         if (liste.isEmpty()) return@withLock EsefRueckfall.leer(jetzt)
         if (AbrufAblage.gesperrt(EsefRueckfall.SPERRE)) return@withLock null
         pause()
-        // Die Datei selbst: null heisst Fehler oder Ablehnung (nichts merken, fuer sechs Stunden nicht noch einmal versuchen), ein Gelesen ohne
-        // Stand heisst: gelesen, aber ohne verwertbare Kennzahlen (leer merken)
+        // The file itself: null means error or refusal (remember nothing, do not try again for six hours), a Gelesen without
+        // Stand means: read, but without usable metrics (remember empty)
         val gelesen = runCatching {
             api.strom(liste.first().jsonUrl) { ein -> Gelesen(EsefRueckfall.kennzahlen(java.io.InputStreamReader(ein, Charsets.UTF_8), jetzt)) }
         }.getOrElse { if (it is CancellationException) throw it else return@withLock null }

@@ -28,8 +28,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.S
 
-// Fassungen des Namens einer Position fuer eine Kennzahlzeile, laengste zuerst: Katalogname (Anzeigename), ohne Fonds-
-// und Rechtsformzusaetze, zuletzt das Kuerzel.
+// Versions of a position's name for a metric row, longest first: catalog name (display name), without fund
+// and legal form suffixes, finally the ticker.
 private val ZUSATZ_ENDE = Regex("\\s+(Accumulation|Distribution|Accumulating|Distributing|\\(?(Acc|Dist)\\)?)$", RegexOption.IGNORE_CASE)
 
 fun positionsKandidaten(symbol: String, name: String): List<String> {
@@ -38,8 +38,8 @@ fun positionsKandidaten(symbol: String, name: String): List<String> {
     return (namen + symbol.substringBefore('.').substringBefore('-').removePrefix("^")).filter { it.isNotBlank() }.distinct()
 }
 
-// Kennzahlzeile mit einem Namen als Wert (Regel: Groesste Position, Groesster Verlierer ...): Bezeichnung links, rechts
-// Kurzname und Zahl, immer in EINER Zeile. Es steht die laengste Fassung des Namens, die neben der Bezeichnung passt.
+// Metric row with a name as value (rule: largest position, biggest loser ...): label on the left, on the right
+// short name and number, always on ONE line. The longest version of the name that fits beside the label is used.
 @Composable
 fun NamenWertZeile(label: String, namen: List<String>, wert: String, wertFarbe: Color? = null, onClick: (() -> Unit)? = null) {
     val stil = MaterialTheme.typography.bodyMedium
@@ -69,12 +69,12 @@ fun NamenWertZeile(label: String, namen: List<String>, wert: String, wertFarbe: 
     }
 }
 
-// Kennzahlzeile mit kleinem Info-Symbol hinter der Bezeichnung; ein Tipp zeigt die Erklaerung. Wert einzeilig rechts.
+// Metric row with a small info icon after the label; a tap shows the explanation. Value on one line on the right.
 @Composable
 fun InfoWertZeile(label: String, wert: String, titel: String, info: String, wertFarbe: Color? = null, steckbrief: String? = null) {
     var offen by rememberBlattOffen("ZeilenBausteine:offen#1")
     val stil = MaterialTheme.typography.bodyMedium
-    // Passen Bezeichnung und Wert nicht nebeneinander, steht der Wert darunter: Die Bezeichnung bricht nur an Wortgrenzen, der Wert bleibt einzeilig
+    // If label and value do not fit side by side, the value goes below: the label only wraps at word boundaries, the value stays on one line
     ZeileMitUmbruch(Modifier.fillMaxWidth().clickable { offen = true }.padding(horizontal = 20.dp, vertical = 10.dp), minAbstand = 12.dp) {
         Text(KlammerUmbruch.fuerAnzeige(label), style = stil, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(wert, style = stil, color = wertFarbe ?: MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, textAlign = TextAlign.End)

@@ -9,17 +9,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// Gesamtrendite real: Inflationsbereinigung mit Verbraucherpreisen, groesster Rueckgang und rollierende 10-Jahres-Rendite.
-// Alle Werte erfunden.
+// Total return real: inflation adjustment with consumer prices, largest drawdown and rolling 10-year return.
+// All values invented.
 class Fassung0112RealRenditeTest {
     private val tag = PortfolioBacktest.TAG
     private fun ms(j: Int, m: Int, d: Int) = PortfolioBacktest.tagVon(j, m, d) * tag
     private fun k(t: Long, v: Double) = Candle(t, v, v, v, v)
 
-    // Monatsmitte in ms, wie Kaufkraft.Index sie fuer einen Monatswert annimmt
+    // Middle of the month in ms, as Kaufkraft.Index assumes it for a monthly value
     private fun mitte(j: Int, m: Int) = ms(j, m, 1) + PortfolioBacktest.monatsLaenge(j, m) * tag / 2
 
-    // Monatsindex ab 2010-01, jeden Monat mit dem festen Satz proz pro Jahr
+    // Monthly index from 2010-01, every month with the fixed rate proz per year
     private fun preise(proz: Double, monate: Int): Kaufkraft.Index {
         val f = (1.0 + proz / 100.0).pow(1.0 / 12.0)
         var w = 100.0
@@ -27,7 +27,7 @@ class Fassung0112RealRenditeTest {
         return Kaufkraft.Index(l)
     }
 
-    // Wochenpunkte ab 2010-01-01 mit festem Satz proz pro Jahr
+    // Weekly points from 2010-01-01 with a fixed rate proz per year
     private fun reihe(proz: Double, wochen: Int): List<Candle> {
         val f = (1.0 + proz / 100.0).pow(7.0 / 365.25)
         var w = 100.0
@@ -44,7 +44,7 @@ class Fassung0112RealRenditeTest {
         assertEquals(100.0, r[0].close, 1e-9)
         assertEquals(150.0 / 1.10, r[1].close, 1e-9)
         assertEquals(160.0, r[2].close, 1e-9)
-        // Hoch, Tief und Eroeffnung fallen mit dem Schluss zusammen
+        // High, low and open coincide with the close
         assertEquals(r[2].close, r[2].high, 0.0)
     }
 
@@ -57,7 +57,7 @@ class Fassung0112RealRenditeTest {
     }
 
     @Test fun rollierendeZehnJahresRenditeUndRueckgang() {
-        // 15 Jahre mit 5 % pro Jahr, gegen Ende ein Einbruch um 40 % und Erholung
+        // 15 years with 5 % per year, towards the end a crash of 40 % and recovery
         val r = reihe(5.0, 800).toMutableList()
         for (i in 700 until 730) r[i] = k(r[i].t, r[i].close * 0.6)
         val n = Gesamtrendite.kennwerte(r)
@@ -65,7 +65,7 @@ class Fassung0112RealRenditeTest {
         assertTrue("Rueckgang ${n.maxRueckgang}", n.maxRueckgang!! < -39.0 && n.maxRueckgang!! > -41.0)
         assertNotNull(n.rendite10Median)
         assertTrue(n.rendite10Schlecht!! <= n.rendite10Median!!)
-        // Fenster, die den Einbruch am Ende der 10 Jahre treffen, liegen unter 5 %
+        // Windows that hit the crash at the end of the 10 years are below 5 %
         assertTrue(n.rendite10Schlecht!! < 4.9)
     }
 
@@ -94,7 +94,7 @@ class Fassung0112RealRenditeTest {
         assertNull(Gesamtrendite.preisindex("GBp", us, eu))
         assertNull(Gesamtrendite.preisindex(null, us, eu))
         assertNull(Gesamtrendite.preisindex("USD", null, eu))
-        // Real ohne Preisindex zur Waehrung ist null, nominal bleibt
+        // Real without a price index for the currency is null, nominal stays
         assertNull(Gesamtrendite.kennwerte(reihe(5.0, 800), true, "GBp", us, eu))
         assertNotNull(Gesamtrendite.kennwerte(reihe(5.0, 800), false, "GBp", us, eu))
     }

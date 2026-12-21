@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zur Zustimmung zu Quellen mit inoffizieller Schnittstelle oder eingeschraenkten Bedingungen (Disclaimer, Hinweis beim
-// ersten Start, Seite der Kurzanleitung). Ein Schluessel je Text, Platzhalter {0}; der Test vergleicht beide Sprachen.
+// Texts on consent to sources with an unofficial interface or restricted terms (disclaimer, note at the
+// first start, page of the quick guide). One key per text, placeholders {0}; the test compares both languages.
 internal object QuellenZustimmungTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

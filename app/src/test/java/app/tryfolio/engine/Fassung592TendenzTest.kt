@@ -6,8 +6,8 @@ import org.junit.Test
 import java.time.LocalDate
 import kotlin.math.sin
 
-// Fassung 5.92: Tendenz unter „Im Preis?“. Markt hoeher als ueblich heisst eher short, tiefer eher long; bei den
-// Zinsen umgekehrt fuer Anleihen; datierte Signale zeigen ihre Richtung nur, solange erst ein Teil gelaufen ist.
+// Version 5.92: tendency under „Im Preis?“. Market higher than usual means rather short, lower rather long; for
+// interest rates the other way round for bonds; dated signals show their direction only as long as only a part has run.
 class Fassung592TendenzTest {
     private val schaetzung = Eingepreist.schaetzen(
         (0 until 600).map { i ->

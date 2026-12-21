@@ -13,9 +13,9 @@ import app.tryfolio.ui.FaktornotenInhalt
 import org.junit.Test
 
 /*
- * Blatt der Faktornoten (FaktornotenBlatt.kt) mit festen, erfundenen Ergebnissen: fuenf Faktornoten, davon eine ohne Note,
- * und vier Dividendennoten mit Hinweis auf eine moegliche Dividendenfalle. Zwei Noten sind aufgeklappt.
- * Referenzbild fuer Deutsch hell und dunkel bei Schrift 1,0 und fuer Deutsch hell bei Schrift 2,0, die uebrigen Varianten werden geprueft.
+ * Sheet of the factor grades (FaktornotenBlatt.kt) with fixed, made-up results: five factor grades, one of them without a grade,
+ * and four dividend grades with a warning of a possible dividend trap. Two grades are expanded.
+ * Reference image for German light and dark at font scale 1.0 and for German light at font scale 2.0, the other variants are checked.
  */
 class FaktornotenBildTest : BildTestBasis() {
 

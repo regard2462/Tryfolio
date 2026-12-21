@@ -1,9 +1,9 @@
 package app.tryfolio.engine
 
-// Host-Sperre der Seitenansicht fuer Werbung und Tracker (0.88): Anfragen der Artikelseite an bekannte Werbe- und Messdienste
-// bleiben ohne Antwort. Die Seite laedt schneller und gibt weniger Daten weiter. Der Artikel selbst, seine Bilder und Schriften
-// kommen von anderen Rechnern und sind nicht betroffen. Ab Werk an, abschaltbar im Quellenblatt, falls eine Seite ohne ihre
-// Skripte nicht lesbar ist. Die Liste ist eine eigene Auswahl gebraeuchlicher Dienste, kein Filter gegen Inhalte.
+// Host blocking of the page view for ads and trackers (0.88): requests of the article page to known ad and measurement services
+// stay unanswered. The page loads faster and passes on less data. The article itself, its images and fonts
+// come from other hosts and are not affected. On by default, can be switched off in the source sheet if a page is not readable
+// without its scripts. The list is an own selection of common services, not a filter against content.
 object LeserWerbeSperre {
     @Volatile
     var aktiv: Boolean = true
@@ -16,7 +16,7 @@ object LeserWerbeSperre {
         "ads-twitter.com", "adform.net", "sharethrough.com", "teads.tv", "zemanta.com", "2mdn.net", "serving-sys.com",
     )
 
-    // Ob der Rechner (oder eine Unterseite davon) gesperrt ist.
+    // Whether the host (or a subdomain of it) is blocked.
     fun gesperrt(host: String?): Boolean {
         val h = host?.lowercase()?.trimEnd('.') ?: return false
         if (h.isEmpty()) return false
@@ -29,6 +29,6 @@ object LeserWerbeSperre {
         }
     }
 
-    // Ob eine Anfrage gesperrt wird: nur bei eingeschalteter Sperre.
+    // Whether a request is blocked: only with blocking switched on.
     fun sperrtAnfrage(host: String?): Boolean = aktiv && gesperrt(host)
 }

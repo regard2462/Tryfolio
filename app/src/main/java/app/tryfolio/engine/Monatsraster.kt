@@ -4,23 +4,23 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-// Raster Jahr mal Monat: Rendite je Kalendermonat und je Jahr aus einer Kursreihe oder aus fertigen Monatswerten.
-// Reine Rechnung ohne Oberflaeche (ui/MonatsRaster.kt zeichnet sie).
+// Grid of year by month: return per calendar month and per year from a price series or from ready monthly values.
+// Pure calculation without UI (ui/MonatsRaster.kt draws it).
 object Monatsraster {
 
-    // monate: Rendite als Anteil (0,05 = 5 %), Index 0 ist der Januar, null ohne Wert; rendite: Rendite des Kalenderjahres
+    // monate: return as a fraction (0.05 = 5 %), index 0 is January, null without a value; rendite: return of the calendar year
     class Zeile(val jahr: Int, val monate: List<Double?>, val rendite: Double?)
 
-    // Zeilen mit dem neuesten Jahr zuerst
+    // Rows with the newest year first
     class Raster(val zeilen: List<Zeile>)
 
-    // Der erste Monat der Reihe zaehlt nur, wenn die Reihe in den ersten
-    // Tagen des Monats beginnt, sonst fehlt ihm der Bezugskurs.
+    // The first month of the series only counts if the series starts in the first
+    // days of the month, otherwise it lacks the reference price.
     const val ANFANGSTAGE = 5
 
-    // Monatsrenditen aus einer Reihe (Zeitpunkt in ms, Kurs): Schlusskurs des Monats gegen Schlusskurs des Vormonats. Der
-    // erste Monat vergleicht mit dem ersten Kurs, wenn der in den ersten Tagen liegt. Ein Monat ohne Vormonat in der Reihe
-    // (Luecke) bleibt leer. Jahresrendite: die Monate eines Jahres verkettet, vom Januar an ohne Luecke; sonst leer.
+    // Monthly returns from a series (time in ms, price): closing price of the month against closing price of the previous month. The
+    // first month compares with the first price if it lies in the first days. A month without a previous month in the series
+    // (gap) stays empty. Annual return: the months of a year chained, from January on without a gap; otherwise empty.
     fun aus(reihe: List<Pair<Long, Double>>, zone: ZoneId = ZoneOffset.UTC): Raster? {
         val punkte = reihe.filter { it.second.isFinite() && it.second > 0.0 }.sortedBy { it.first }
         if (punkte.size < 2) return null
@@ -45,8 +45,8 @@ object Monatsraster {
         return ausMonaten(monate, null, luecken)
     }
 
-    // Raster aus fertigen Monatswerten (Jahr zu Monat 1 bis 12 zu Anteil); jahre: fertige Jahresrenditen, sonst verkettet
-    // (nicht fuer Jahre in ohneJahr, in denen ein Monat der Reihe keinen Bezug hatte).
+    // Grid from ready monthly values (year to month 1 to 12 to fraction); jahre: ready annual returns, otherwise chained
+    // (not for years in ohneJahr, in which a month of the series had no reference).
     fun ausMonaten(monate: Map<Pair<Int, Int>, Double>, jahre: Map<Int, Double>? = null, ohneJahr: Set<Int> = emptySet()): Raster? {
         val werte = monate.filter { it.key.second in 1..12 && it.value.isFinite() }
         val alleJahre = (werte.keys.map { it.first } + (jahre?.keys ?: emptySet())).distinct().sorted()
@@ -58,7 +58,7 @@ object Monatsraster {
         return Raster(zeilen.sortedByDescending { it.jahr })
     }
 
-    // Vom Januar an ohne Luecke bis zum letzten Monat mit Wert verkettet; ohne Januar oder mit Luecke null
+    // Chained from January without a gap up to the last month with a value; without January or with a gap null
     internal fun verkettet(m: List<Double?>): Double? {
         val letzter = m.indexOfLast { it != null }
         if (letzter < 0 || m[0] == null) return null

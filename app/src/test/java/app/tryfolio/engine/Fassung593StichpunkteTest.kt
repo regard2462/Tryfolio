@@ -6,8 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: Stichpunkte eingerueckt. In Systemmitteilungen steht der Punkt am Rand, in der App als
-// haengender Einzug (restLine groesser als firstLine).
+// Version 5.93: bullet points indented. In system notifications the bullet is at the margin, in the app as a
+// hanging indent (restLine larger than firstLine).
 class Fassung593StichpunkteTest {
 
     @Test fun zeilenKennenKopfUndPunkte() {

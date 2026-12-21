@@ -43,7 +43,7 @@ import app.tryfolio.market.Politik
 import app.tryfolio.market.SecInsider
 import kotlinx.coroutines.isActive
 
-// Insidergeschaefte an US-Boersen (SEC Form 4, seit 5.6): Liste im Reiter „Vorstände“ und Karte auf der Aktienseite.
+// Insider trades on US exchanges (SEC Form 4, since 5.6): list in the „Vorstände“ (management) tab and card on the stock page.
 
 private fun dollar(v: Double): String = Fmt.mitSymbol(Fmt.compact(v), "$")
 
@@ -56,7 +56,7 @@ internal fun VorstaendeUsa(state: AppState, liste: LazyListState, oeffnen: (Stri
     var laedt by remember { mutableStateOf(daten == null) }
     LaunchedEffect(Unit) { runCatching { state.secLaden() }; laedt = false }
     katalogBereit()
-    // Filter (seit 5.92): Richtung in der Leiste, alles Weitere im Blatt hinter „Filter“
+    // Filters (since 5.92): direction in the bar, everything else in the sheet behind „Filter“
     var auswahl by remember { mutableStateOf(InsiderFilter.Auswahl()) }
     var blatt by rememberBlattOffen("SecSeiten:blatt#1")
     val alle = daten?.geschaefte.orEmpty()
@@ -67,21 +67,21 @@ internal fun VorstaendeUsa(state: AppState, liste: LazyListState, oeffnen: (Stri
     val gefiltert = remember(alle, auswahl, cluster) {
         InsiderFilter.filtern(alle, auswahl, heute, ::insiderBranche, ::insiderLand, cluster)
     }
-    // Firmen aus den gefilterten Meldungen, Richtung ausgenommen, damit Kaeufer und Verkaeufer gemeinsam stehen
+    // Companies from the filtered filings, direction excluded, so that buyers and sellers are shown together
     val firmenBasis = remember(alle, auswahl, cluster) {
         InsiderFilter.filtern(alle, auswahl.copy(richtung = InsiderFilter.Richtung.ALLE), heute, ::insiderBranche, ::insiderLand, cluster)
     }
     val firmenAlle = remember(firmenBasis) { SecInsider.firmen(firmenBasis, ab, nurLeitung = true) }
-    // Trend je Firma aus denselben Meldungen wie die Liste (0.77), damit Etikett und Summe zusammenpassen
+    // Trend per company from the same filings as the list (0.77), so that label and sum match
     val trendsGezeigt = remember(firmenBasis) { firmenBasis.filter { it.d >= ab }.groupBy { it.k }.mapValues { (_, g) -> SecInsider.trend(g, ab) } }
     val ohneKontakt = SecInsider.kennung(settings.secKontakt) == null
-    // Kurse und Marktwerte der gezeigten Firmen (0.76) fuer „seit Geschaeft“ und „vom Marktwert“
+    // Prices and market values of the shown companies (0.76) for „seit Geschaeft“ (since trade) and „vom Marktwert“ (of market value)
     val gezeigt = remember(gefiltert) { gefiltert.take(300) }
     var kurse by remember { mutableStateOf<Map<String, Quote>>(emptyMap()) }
-    // Die Firmen der Ranglisten gehoeren dazu: ihr Marktwert prueft, ob die Summe glaubhaft ist
+    // The companies of the rankings belong to it: their market value checks whether the sum is credible
     val symbole = remember(gezeigt, firmenAlle) { (gezeigt.map { it.k } + firmenAlle.take(10).map { it.kuerzel } + firmenAlle.sortedBy { it.netto }.take(5).map { it.kuerzel }).distinct() }
     LaunchedEffect(symbole) { kurse = runCatching { state.market.snapshot(symbole) }.getOrDefault(emptyMap()) }
-    // [0.81] Firmen, deren Kauf- oder Verkaufssumme ueber ihrem Marktwert liegt, stehen nicht in den Ranglisten (die Meldung selbst bleibt mit dem Hinweis in der Liste)
+    // [0.81] Companies whose purchase or sale sum is above their market value are not in the rankings (the filing itself stays in the list with the note)
     val firmen = remember(firmenAlle, kurse) {
         firmenAlle.filter { f ->
             val mw = Signale.dollar(kurse[f.kuerzel])?.marktwert
@@ -89,9 +89,9 @@ internal fun VorstaendeUsa(state: AppState, liste: LazyListState, oeffnen: (Stri
         }
     }
     val planAnteil = remember(gefiltert) { Signale.planAnteil(gefiltert) }
-    // Einmal fuer die ganze Liste statt je Zeile (5.94): neue Zeilen beim schnellen Scrollen bleiben leicht
+    // Once for the whole list instead of per row (5.94): new rows during fast scrolling stay light
     val geld = rememberInsiderGeld(state)
-    // Seltene Kaeufe der letzten 30 Tage, im Hintergrund gerechnet (0.77)
+    // Rare purchases of the last 30 days, computed in the background (0.77)
     val selten = rememberSelten(daten)
     var seltenOffen by rememberSaveable { mutableStateOf(false) }
 
@@ -125,7 +125,7 @@ internal fun VorstaendeUsa(state: AppState, liste: LazyListState, oeffnen: (Stri
         if (kaeufer.isNotEmpty()) {
             item(key = "uk-kopf") { SectionHeader(if (auswahl.tage in 1..89) app.tryfolio.i18n.Runde9aTexte.t("ins.meistTage", auswahl.tage.toString()) else S.vdMeistgekauft) }
             itemsIndexed(kaeufer, key = { _, it -> "uk-" + it.kuerzel }, contentType = { _, _ -> "firma" }) { zi, f -> MitTrenner(zi > 0) { UsFirmaZeile(state, f, trendsGezeigt[f.kuerzel]) { oeffnen("instrument/" + f.kuerzel) } } }
-            // Cluster-Kauf beim ersten Auftreten auf der Seite kurz erklaeren
+            // Briefly explain cluster buying on its first appearance on the page
             if (kaeufer.any { trendsGezeigt[it.kuerzel]?.cluster == true }) item(key = "uk-cluster", contentType = "kern-text") {
                 Row(Modifier.fillMaxWidth().clickable { oeffnen(CopyRouten.WIRKT_DAS) }.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(S.itCluster, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -155,13 +155,13 @@ internal fun VorstaendeUsa(state: AppState, liste: LazyListState, oeffnen: (Stri
     if (blatt) InsiderFilterBlatt(alle, auswahl, onChange = { auswahl = it }, onDismiss = { blatt = false })
 }
 
-// Branche und Land eines US-Kuerzels laut Katalog der App; null, wenn der Wert nicht im Katalog steht.
+// Sector and country of a US ticker per the app's catalog; null if the security is not in the catalog.
 private fun insiderBranche(k: String): String? = app.tryfolio.market.Catalog.industryOf(k)
 
 private fun insiderLand(k: String): String? =
     app.tryfolio.market.Catalog.loaded()?.aktien?.firstOrNull { it.s == k }?.c?.takeIf { it.isNotBlank() }
 
-// Gruppe von Chips im Filterblatt mit Zwischenueberschrift.
+// Group of chips in the filter sheet with subheading.
 @Composable
 private fun FilterGruppe(titel: String, inhalt: @Composable () -> Unit) {
     Zwischenkopf(titel, Modifier.padding(top = 8.dp))
@@ -171,8 +171,8 @@ private fun FilterGruppe(titel: String, inhalt: @Composable () -> Unit) {
     ) { inhalt() }
 }
 
-// Blatt mit allen Filtern ausser der Richtung: Rolle, Groesse, Zeitraum, Branche, Land, Cluster, ohne Verkaufsplaene.
-// Branchen und Laender nur, soweit sie in den Meldungen vorkommen.
+// Sheet with all filters except direction: role, size, period, sector, country, cluster, without sale plans.
+// Sectors and countries only as far as they occur in the filings.
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun InsiderFilterBlatt(alle: List<SecInsider.Geschaeft>, auswahl: InsiderFilter.Auswahl, onChange: (InsiderFilter.Auswahl) -> Unit, onDismiss: () -> Unit) {
@@ -228,7 +228,7 @@ private fun InsiderFilterBlatt(alle: List<SecInsider.Geschaeft>, auswahl: Inside
 @Composable
 private fun UsFirmaZeile(state: AppState, f: SecInsider.Firma, trend: app.tryfolio.engine.InsiderTrend.Ergebnis?, onClick: () -> Unit) {
     val signal = LocalSignal.current
-    // Betrag in der Anzeigewaehrung wie auf der Seite des Werts; ohne Wechselkurs in Dollar
+    // Amount in the display currency as on the security's page; without an exchange rate in dollars
     val geld = rememberInsiderGeld(state)
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         InstrumentLogo(state, f.kuerzel, f.name, size = 36)
@@ -237,8 +237,8 @@ private fun UsFirmaZeile(state: AppState, f: SecInsider.Firma, trend: app.tryfol
             NamenText(f.name, style = MaterialTheme.typography.titleSmall)
             PunktText(f.kuerzel + "  " + S.vdAnzahl(f.anzahlKaeufe, f.anzahlVerkaeufe), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             trend?.let { t ->
-                // Die Stufe zaehlt Personen, der Betrag rechts Dollar. Zeigen beide in verschiedene Richtungen (ein
-                // Grossaktionaer kauft, zwei Vorstaende verkaufen), stehen statt der Stufe die Personen da (0.77).
+                // The level counts people, the amount on the right dollars. If the two point in different directions (one
+                // major shareholder buys, two executives sell), the people are shown instead of the level (0.77).
                 val gegen = t.wert != 0 && f.netto != 0.0 && (t.wert > 0) != (f.netto > 0)
                 if (gegen) PunktText(S.sgInsiderWert(t.kaeufer, t.verkaeufer), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else PunktText(S.itStufe(t.stufe.ordinal) + if (t.cluster) "  " + S.itClusterKurz else "", style = MaterialTheme.typography.labelSmall, color = trendFarbe(t.wert))
@@ -248,22 +248,22 @@ private fun UsFirmaZeile(state: AppState, f: SecInsider.Firma, trend: app.tryfol
     }
 }
 
-// Eine Meldung als Tabellenzeile: Aufbau wie InsiderZeile, links Firma, Person, Rolle und Bestand, rechts Betrag und
-// Datum. Kauf oder Verkauf zeigt das Dreieck am Betrag, ein Plankauf steht bei der Rolle.
+// A filing as a table row: layout like InsiderZeile, on the left company, person, role and holdings, on the right amount and
+// date. Buy or sell is shown by the triangle at the amount, a planned purchase is with the role.
 @Composable
 private fun UsMeldungZeile(state: AppState, g: SecInsider.Geschaeft, mitFirma: Boolean, geld: InsiderGeld = rememberInsiderGeld(state), kurs: Quote? = null, onClick: (() -> Unit)? = null) {
     val (betragText, orig) = geld.text(g.wert, "USD")
-    // Bestand danach und wie stark er sich veraendert hat: macht sichtbar, ob jemand ein paar Prozent oder fast alles bewegt
+    // Holdings afterwards and how much they changed: makes visible whether someone moves a few percent or almost everything
     val bestand = g.nach?.let { nach ->
         val vor = g.vor
         val aenderung = if (vor != null && vor > 0) Fmt.signedPct((nach - vor) / vor * 100, 0) else null
         S.usBestandDanach(Fmt.num(Math.round(nach).toDouble(), 0), aenderung)
     }
-    // Kursaenderung seit dem Geschaeft und Anteil des Betrags am Marktwert (nur bei Notierung in Dollar)
+    // Price change since the trade and share of the amount in the market value (only for dollar listings)
     val dollar = Signale.dollar(kurs)
     val seit = dollar?.let { Signale.seitKauf(g.preis, it.kurs) }?.let { S.usSeitKauf(Fmt.signedPct(it * 100, 1)) }
     val anteil = dollar?.let { Signale.vomMarktwert(g.wert, it.marktwert) }?.let { S.usVomMarktwert(Fmt.pct(it * 100, if (it < 0.001) 3 else 2)) }
-    // [0.81] Betrag ueber dem Marktwert der Firma oder jenseits jeder Groessenordnung: Angabe der Meldung, keine Summe
+    // [0.81] Amount above the company's market value or beyond any order of magnitude: figure from the filing, not a sum
     val unplausibel = SecInsider.unplausibel(g.wert, dollar?.marktwert)
     InsiderZeile(
         name = if (mitFirma) g.e else app.tryfolio.engine.InsiderAnzeige.person(g.p),
@@ -284,8 +284,8 @@ private fun UsMeldungZeile(state: AppState, g: SecInsider.Geschaeft, mitFirma: B
     )
 }
 
-/// Wie viel die Insider nach ihrer letzten Meldung direkt halten, bewertet zum juengsten gemeldeten Kurs: die fuenf
-// groessten Bestaende und die Summe.
+/// How much the insiders hold directly per their last filing, valued at the latest reported price: the five
+// largest holdings and the sum.
 @Composable
 private fun BestandZeile(b: SecInsider.Bestand, kurs: Double, geld: InsiderGeld) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
@@ -305,7 +305,7 @@ private fun BestandZeile(b: SecInsider.Bestand, kurs: Double, geld: InsiderGeld)
 }
 
 private fun bestaendeModell(eigen: List<SecInsider.Geschaeft>, geld: InsiderGeld): ListenModell? {
-    // Betraege in der Anzeigewaehrung; ohne Wechselkurs in Dollar
+    // Amounts in the display currency; without an exchange rate in dollars
     fun dollar(v: Double) = geld.text(v, "USD").first
     val bestaende = SecInsider.bestaende(eigen)
     val kurs = eigen.firstOrNull { it.preis > 0 }?.preis ?: 0.0
@@ -321,17 +321,17 @@ private fun bestaendeModell(eigen: List<SecInsider.Geschaeft>, geld: InsiderGeld
     )
 }
 
-// Auf der Seite einer US-Aktie: Insider-Trend und die Geschaefte der Fuehrung aus zwoelf Monaten. Mit Kontaktadresse
-// holt die Seite neue Meldungen dieses Werts nach. Die Karte laedt und rechnet, die Zeilen kommen als Eintraege der
-// Seite (secAbschnitte).
+// On the page of a US stock: insider trend and the management's trades from twelve months. With a contact address
+// the page fetches new filings of this security afterwards. The card loads and computes, the rows come as entries of the
+// page (secAbschnitte).
 @Composable
-// zeile: Die Karte steht im Blatt hinter einer 90-Tage-Zeile und zeigt deren Trend zuerst.
+// zeile: the card sits in the sheet behind a 90-day line and shows its trend first.
 internal fun SecKarte(state: AppState, symbol: String, merker: SeitenMerker? = null, zeile: Boolean = false, onCluster: (() -> Unit)? = null) {
     val daten by state.sec.collectAsStateWithLifecycle()
     val geld = rememberInsiderGeld(state)
     var geladen by gemerkt<Boolean>(merker, "sec/$symbol/geladen") { false }
     LaunchedEffect(symbol) {
-        // Einmal je Seite: beim Zurueckscrollen nicht erneut bei der SEC nachfragen
+        // Once per page: do not ask the SEC again when scrolling back
         if (geladen) return@LaunchedEffect
         val arbeit: suspend () -> Unit = {
             try {
@@ -350,7 +350,7 @@ internal fun SecKarte(state: AppState, symbol: String, merker: SeitenMerker? = n
         if (d == null || eigen.isEmpty()) null to null else secModell(state, d, eigen, geld, kurs, zeile, onCluster) to bestaendeModell(eigen, geld)
     }
     ModellAusgabe(merker, "sec-eigen", modelle.first)
-    // Kaeufer am Markt (Code P), die laut Meldungen noch halten und unter ihrem Einstieg stehen (0.78)
+    // Open-market buyers (code P) who per filings still hold and are below their entry (0.78)
     val handel = remember(d, symbol) {
         app.tryfolio.engine.CopyUebersicht.ausInsidern(d?.geschaefte?.filter { it.k.equals(symbol, true) }.orEmpty()) { symbol }.first
     }
@@ -368,17 +368,17 @@ internal fun LazyListScope.secAbschnitte(merker: SeitenMerker) {
 private fun secModell(
     state: AppState, d: SecInsider.Datei, eigen: List<SecInsider.Geschaeft>, geld: InsiderGeld, kurs: Quote?, zeile: Boolean = false, onCluster: (() -> Unit)? = null,
 ): ListenModell {
-    // Ein Jahr Zeitraum (seit 5.93); ist darin keine Meldung, bleiben die letzten Meldungen stehen
+    // One-year period (since 5.93); if it contains no filing, the latest filings remain
     val ab = InsiderBetraege.abTag(java.time.LocalDate.now())
     val imJahr = eigen.filter { it.d >= ab }
     val liste = imJahr.ifEmpty { eigen }
     val trend = SecInsider.trend(liste, ab)
-    // Im Blatt hinter einer 90-Tage-Zeile zuerst deren Trend (gleiches Fenster, gleiche Zaehlung)
+    // In the sheet behind a 90-day row its trend first (same window, same counting)
     val kurz = if (zeile) SecInsider.trend(eigen, Signale.insiderAb(null, app.tryfolio.engine.Uhr.heute())) else null
     val kaeufe = liste.filter { it.kauf }
     val verkaeufe = liste.filter { !it.kauf }
     fun betraege(l: List<SecInsider.Geschaeft>) = l.filter { it.wert > 0 }.map { geld.umrechnen(it.wert, "USD") }
-    // Summen in der Anzeigewaehrung; ohne Wechselkurs in Dollar
+    // Sums in the display currency; without an exchange rate in dollars
     fun summe(l: List<SecInsider.Geschaeft>): String {
         val b = betraege(l)
         val s = InsiderBetraege.summe(b, geld.ziel)
@@ -386,7 +386,7 @@ private fun secModell(
         if (s > 0 || b.isEmpty()) return Fmt.mitSymbol(Fmt.compact(s), Derivatives.currencySymbol(geld.ziel)) + if (fehlt > 0) " " + S.vdOhneKurs(fehlt) else ""
         return dollar(l.sumOf { it.wert })
     }
-    // Ohne Meldung im Jahr stehen aeltere da: dann ohne Zeitraum
+    // Without a filing within the year older ones are shown: then without a period
     val zusammen = if (imJahr.isEmpty()) S.vdZusammenfassungAelter(kaeufe.size, summe(kaeufe), verkaeufe.size, summe(verkaeufe))
         else S.vdZusammenfassung(kaeufe.size, summe(kaeufe), verkaeufe.size, summe(verkaeufe))
     val plan = Signale.planAnteil(liste)
@@ -400,7 +400,7 @@ private fun secModell(
         kopf = {
             Column {
                 SectionHeader(S.vdKarteTitel)
-                // Stand dieses Werts: Tag, an dem seine Meldungen zuletzt gelesen wurden (SEC-Liste oder Nasdaq)
+                // Status of this security: day its filings were last read (SEC list or Nasdaq)
                 val (standWert, lueckeWert) = d.standFuer(eigen.firstOrNull()?.k.orEmpty())
                 InsiderStand(standWert, lueckeWert)
                 SeltenKern(selten)

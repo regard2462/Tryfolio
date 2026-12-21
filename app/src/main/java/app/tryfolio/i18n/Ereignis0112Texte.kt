@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Tryfolio 0.86: Ereigniszeilen. Ein Schluessel je Text, Platzhalter {0}.
+// Texts on Tryfolio 0.86: event lines. One key per text, placeholders {0}.
 internal object Ereignis0112Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

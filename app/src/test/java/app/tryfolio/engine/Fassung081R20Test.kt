@@ -8,11 +8,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 20: fehlender Gewinn je Aktie sperrt KGV, Modelle und Urteil (Michelin 1802, 3801), Urteil nur aus drei Modellen, Median gegen Kurs,
-// EBITDA gegen Bruttogewinn und Gewinn je Aktie gegen Aktienzahl (NVIDIA 3953).
+// round 20: missing EPS blocks P/E, models and verdict (Michelin 1802, 3801), verdict only from three models, median against price,
+// EBITDA against gross profit and EPS against share count (NVIDIA 3953).
 class Fassung081R20Test {
 
-    // Profil wie das von Michelin: Gewinn je Aktie fehlt (vom Abruf geleert), das KGV kommt nur noch aus dem Kursabruf
+    // profile like Michelin's: EPS missing (cleared by the fetch), the P/E comes only from the price fetch
     private fun ohneEps() = MarketApi.Profile(
         financialCurrency = "EUR", eps = 0.0, trailingPe = 0.0, priceToBook = 1.2,
         netIncome = 1.9e9, equity = 22.8e9, marketCap = 0.0,
@@ -23,15 +23,15 @@ class Fassung081R20Test {
         val p = ProfilPlausibel.bereinigt(ohneEps(), kurs = 33.3, boersenwert = null, handelsWaehrung = "EUR", aktie = true)
         assertTrue(p.jeAktieGesperrt)
         assertEquals(0.0, p.trailingPe, 0.0)
-        // ein gemerktes Profil mit KGV, aber ohne Gewinn je Aktie bekommt kein KGV
+        // a remembered profile with P/E but without EPS gets no P/E
         val alt = ProfilPlausibel.bereinigt(ohneEps().copy(trailingPe = 3.15), kurs = 33.3, boersenwert = null, handelsWaehrung = "EUR", aktie = true)
         assertTrue(alt.jeAktieGesperrt)
         assertEquals(0.0, alt.trailingPe, 0.0)
-        // ETF und Krypto bleiben unberuehrt
+        // ETF and crypto remain untouched
         val etf = ProfilPlausibel.bereinigt(ohneEps().copy(trailingPe = 20.0), kurs = 33.3, boersenwert = null, handelsWaehrung = "EUR", aktie = false)
         assertFalse(etf.jeAktieGesperrt)
         assertEquals(20.0, etf.trailingPe, 0.0)
-        // mit Gewinn je Aktie bleibt alles, wie es ist
+        // with EPS everything stays as it is
         val ok = ProfilPlausibel.bereinigt(ohneEps().copy(eps = 2.7, trailingPe = 12.0), kurs = 33.3, boersenwert = null, handelsWaehrung = "EUR", aktie = true)
         assertFalse(ok.jeAktieGesperrt)
         assertEquals(12.0, ok.trailingPe, 0.0)
@@ -44,19 +44,19 @@ class Fassung081R20Test {
             Bewertungsmodelle.Modell.DCF, Bewertungsmodelle.Modell.GRAHAM_ZAHL, Bewertungsmodelle.Modell.GRAHAM_FORMEL, Bewertungsmodelle.Modell.EPV,
             Bewertungsmodelle.Modell.GORDON, Bewertungsmodelle.Modell.RESIDUAL, Bewertungsmodelle.Modell.LYNCH,
         ).map { erg(it, 68.78) }
-        // Michelin: Median 68,78 bei Kurs 36,54 (1,88-fach), Kennzahlen fehlen: kein Urteil
+        // Michelin: median 68.78 at price 36.54 (1.88 times), metrics missing: no verdict
         assertNull(Bewertungsmodelle.gesamt(sieben, 36.54, null, true))
-        // dieselben Modelle mit vollen Kennzahlen: Urteil wie bisher
+        // the same models with full metrics: verdict as before
         assertTrue(Bewertungsmodelle.gesamt(sieben, 36.54, null, false) != null)
-        // weniger als das 0,45-Fache
+        // less than 0.45 times
         assertNull(Bewertungsmodelle.gesamt(sieben, 160.0, null, true))
-        // innerhalb der Grenzen trotz fehlender Kennzahlen
+        // within the limits despite missing metrics
         assertTrue(Bewertungsmodelle.gesamt(sieben, 50.0, null, true) != null)
-        // zwei Modelle: nie ein Urteil
+        // two models: never a verdict
         assertNull(Bewertungsmodelle.gesamt(sieben.take(2), 60.0, null, false))
-        // [0.90] Auch drei Modelle tragen kein Urteil (Mindestzahl vier)
+        // [0.90] even three models carry no verdict (minimum number four)
         assertNull(Bewertungsmodelle.gesamt(sieben.take(3), 60.0, null, false))
-        // [RM-35] Die Graham-Formel zaehlt nicht in die Spanne: vier Modelle ohne sie
+        // [RM-35] the Graham formula does not count toward the range: four models without it
         val ohneGraham = sieben.filter { it.modell != Bewertungsmodelle.Modell.GRAHAM_FORMEL }
         assertTrue(Bewertungsmodelle.gesamt(ohneGraham.take(4), 60.0, null, false) != null)
         assertNull(Bewertungsmodelle.gesamt(sieben.take(4), 60.0, null, false))
@@ -71,13 +71,13 @@ class Fassung081R20Test {
     }
 
     @Test fun ebitdaUeberBruttogewinnEntfaellt() {
-        // NVIDIA: EBITDA 201,27 bei Umsatz 215,94 und Bruttomarge 74,7 %, ohne Bruttogewinn im Abschluss
+        // NVIDIA: EBITDA 201.27 on revenue 215.94 and gross margin 74.7 %, without gross profit in the statements
         assertTrue(Runde20.ebitdaFalsch(201.27e9, 215.94e9, 74.7, null))
         assertTrue(Runde20.ebitdaFalsch(201.27e9, 215.94e9, 74.7, 0.0))
         assertFalse(Runde20.ebitdaFalsch(120.0e9, 215.94e9, 74.7, null))
-        // mit Bruttogewinn aus dem Abschluss
+        // with gross profit from the statements
         assertTrue(Runde20.ebitdaFalsch(180e9, 215.94e9, null, 161.0e9))
-        // ohne Angaben keine Entscheidung
+        // without data no decision
         assertFalse(Runde20.ebitdaFalsch(180e9, null, null, null))
         val p = MarketApi.Profile(
             ebitda = 201.27e9, revenue = 215.94e9, grossMargin = 74.7, mehr = MarketApi.MehrKennzahlen(ebitdaMarge = 93.2),
@@ -89,17 +89,17 @@ class Fassung081R20Test {
     }
 
     @Test fun gewinnJeAktieGegenAktienzahl() {
-        // NVIDIA: 9,31 mal 24,15 Mrd. Aktien ist 225 Mrd., der Jahresgewinn daneben 120,07 Mrd.: passt nicht, passt zu den zwoelf Monaten
+        // NVIDIA: 9.31 times 24.15 billion shares is 225 billion, the annual earnings next to it 120.07 billion: does not fit, fits the twelve months
         assertEquals(Runde20.EpsZeile.ZWOELF_MONATE, Runde20.epsZeile(9.31, 24.15e9, 120.07e9, 224.0e9, false))
-        // passt zu keinem von beiden: entfaellt
+        // fits neither of the two: dropped
         assertEquals(Runde20.EpsZeile.WEG, Runde20.epsZeile(9.31, 24.15e9, 120.07e9, 150.0e9, false))
-        // Quartalsseite nennt den Zeitraum schon: nur normal oder weg
+        // the quarter page already names the period: only normal or gone
         assertEquals(Runde20.EpsZeile.WEG, Runde20.epsZeile(9.31, 24.15e9, 120.0e9, 120.0e9, true))
         assertEquals(Runde20.EpsZeile.NORMAL, Runde20.epsZeile(4.97, 24.15e9, 120.07e9, 224.0e9, false))
-        // 35 % Abweichung sind erlaubt
+        // 35 % deviation is allowed
         assertEquals(Runde20.EpsZeile.NORMAL, Runde20.epsZeile(1.0, 100.0, 134.0, null, false))
         assertEquals(Runde20.EpsZeile.WEG, Runde20.epsZeile(1.0, 100.0, 160.0, null, false))
-        // ohne Aktienzahl oder Gewinn nichts zu pruefen
+        // without share count or earnings nothing to check
         assertEquals(Runde20.EpsZeile.NORMAL, Runde20.epsZeile(9.31, null, 120.07e9, null, false))
         assertEquals(Runde20.EpsZeile.NORMAL, Runde20.epsZeile(9.31, 24.15e9, null, null, false))
     }

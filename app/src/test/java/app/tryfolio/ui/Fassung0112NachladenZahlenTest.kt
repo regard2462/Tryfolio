@@ -15,7 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.86: Zahlen der Kopfzeilen stehen erst nach dem Laden, Abstand zu Terminen wird auf Monate gerundet, Max zeigt die ganze Geschichte.
+// 0.86: numbers of the header rows only appear after loading, distance to dates is rounded to months, Max shows the whole history.
 class Fassung0112NachladenZahlenTest {
 
     @After
@@ -77,7 +77,7 @@ class Fassung0112NachladenZahlenTest {
         datum = meldung, gemeldet = meldung, von = 1_000, bis = 15_000,
     )
 
-    // Zeile, Waage und Liste zaehlen aus denselben Geschaeften: neu gelesene Meldungen erhoehen beide Seiten gleich
+    // Row, balance and list count from the same trades: newly read filings raise both sides equally
     @Test fun kongressZeileZaehltDieselbenGeschaefteWieDieListe() {
         val tag = 86_400_000L
         val f = Signale.fenster("2026-11-06", java.time.LocalDate.of(2026, 11, 12))

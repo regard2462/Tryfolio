@@ -17,8 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// 0.90, vierte Runde: Modelle der Seite warten auf die Baender der Geschichte (kein Springen von 6 auf 10 Modelle), SEC-Abruf mit Wiederholung und Rueckoff vor dem
-// Rueckfall auf Yahoo, Quellenzeile nennt den Ausfall.
+// 0.90, fourth round: the page's models wait for the history bands (no jumping from 6 to 10 models), SEC fetch with retry and backoff before
+// falling back to Yahoo, the source line names the failure.
 private const val KUERZEL_TEST = "{\"0\":{\"cik_str\":34088,\"ticker\":\"TST\",\"title\":\"Test Corp\"}}"
 
 class Fassung090Befunde4Test {
@@ -28,7 +28,7 @@ class Fassung090Befunde4Test {
 
     private fun schnell() { Historie078Abruf.secRueckoffMs = 0L; Historie078Abruf.secPauseMs = 0L }
 
-    // ---------------------------------------------------------------- Modelle: stabiler Stand
+    // ---------------------------------------------------------------- models: stable state
 
     private fun spannen() = mapOf(Historie078.Art.KGV to Historie078.Spanne(10.0, 30.0, 20.0, 22.0, 100, 0L, 1L, 8.0, 35.0))
 
@@ -41,7 +41,7 @@ class Fassung090Befunde4Test {
         assertFalse(ModellRohSpeicher.liegtVor("AAPL"))
         ModellRohSpeicher.merken("AAPL", ModellRoh(null, emptyList(), null, null, spannen()), jetzt = 1_000_000L)
         assertTrue(ModellRohSpeicher.liegtVor("AAPL", jetzt = 1_000_000L + 9 * 60_000L))
-        // nach zehn Minuten holt die Seite den Stand neu
+        // after ten minutes the page fetches the state again
         assertFalse(ModellRohSpeicher.liegtVor("AAPL", jetzt = 1_000_000L + 11 * 60_000L))
         assertFalse(ModellRohSpeicher.liegtVor("MSFT", jetzt = 1_000_000L))
     }
@@ -53,7 +53,7 @@ class Fassung090Befunde4Test {
         assertNull(ModellRohSpeicher.holen("XYZ", jetzt = 1_000_000L + 3 * 60_000L))
     }
 
-    // ---------------------------------------------------------------- SEC: Wiederholung mit Rueckoff
+    // ---------------------------------------------------------------- SEC: retry with backoff
 
     private fun sec(
         zaehler: IntArray, kuerzelAb: Int = Int.MAX_VALUE, fehlerCode: Int = 503,
@@ -71,7 +71,7 @@ class Fassung090Befunde4Test {
         Historie078Abruf.secAnfrage = sec(z)
         val r = runBlocking { Historie078Abruf.secReihen("TST", "kennung", emptyList()) }
         assertNull(r)
-        // zwei Runden zu je zwei Versuchen
+        // two rounds of two attempts each
         assertEquals(4, z[1])
         assertTrue(Historie078Abruf.secAusgefallen("TST"))
     }
@@ -79,7 +79,7 @@ class Fassung090Befunde4Test {
     @Test fun nachEinemAusfallKommtDieZweiteRundeDurch() {
         schnell()
         val z = IntArray(2)
-        // Runde 1 (Versuche 1 und 2) scheitert, Runde 2 liest die Kuerzelliste; die Begriffe gibt es nicht (404): keine Reihe, aber kein Ausfall
+        // Round 1 (attempts 1 and 2) fails, round 2 reads the ticker list; the concepts do not exist (404): no series, but no failure
         Historie078Abruf.secAnfrage = sec(z, kuerzelAb = 3)
         val r = runBlocking { Historie078Abruf.secReihen("TST", "kennung", emptyList()) }
         assertNull(r)
@@ -117,11 +117,11 @@ class Fassung090Befunde4Test {
         assertNotEquals(app.tryfolio.i18n.Quelle086Texte.t("q.yahoo"), n)
     }
 
-    // ---------------------------------------------------------------- EV/EBIT, EV/FCF und P/FFO aus der SEC-Geschichte
+    // ---------------------------------------------------------------- EV/EBIT, EV/FCF and P/FFO from the SEC history
 
     private fun tag(iso: String) = Historie078.datum(iso)!!
 
-    // Acht Berichtsjahre bei der SEC (2018 bis 2025): Aktien 10, Kurs 100, EBIT 50, freier Cashflow 100, FFO 200, keine Schulden, keine Kasse
+    // Eight report years at the SEC (2018 to 2025): shares 10, price 100, EBIT 50, free cash flow 100, FFO 200, no debt, no cash
     private fun secBasen() = (2018..2025).map { y ->
         Historie078.Basis(tag("$y-12-31"), 5.0, 1000.0, 120.0, 150.0, 10.0, 0.0, 0.0, null, 500.0, ebit = 50.0, fcf = 100.0, ffo = 200.0)
     }
@@ -140,14 +140,14 @@ class Fassung090Befunde4Test {
     private fun jahre(r: Bewertungsmodelle085.Ergebnis) = r.annahmen.first { it.art == Bewertungsmodelle085.Art.JAHRE }.wert
 
     @Test fun evEbitNimmtDieSecGeschichteStattVierYahooJahre() {
-        // Vielfaches 100 mal 10 durch 50 gleich 20, an acht Stichtagen von 2018 bis 2025: gut sieben Jahre plus ein Bericht
+        // Multiple 100 times 10 divided by 50 equals 20, on eight reference dates from 2018 to 2025: a good seven years plus one report
         val mit = Bewertungsmodelle.evEbitHistorie(eingabe(true))
         assertTrue(mit.anwendbar)
         assertEquals(20.0, mit.annahmen.first { it.art == Bewertungsmodelle.Art.EV_EBIT }.wert, 1e-9)
         assertTrue(mit.annahmen.first { it.art == Bewertungsmodelle.Art.JAHRE }.wert >= Bewertungsrouter.HISTORIE_JAHRE_MIN)
-        // Wert: 20 mal EBIT 50 durch 10 Aktien gleich 100
+        // Value: 20 times EBIT 50 divided by 10 shares equals 100
         assertEquals(100.0, mit.wertJeAktie!!, 1e-9)
-        // ohne SEC-Reihe nur die vier Jahre von Yahoo: zu kurz fuer die Spanne
+        // without SEC series only Yahoo's four years: too short for the range
         val ohne = Bewertungsmodelle.evEbitHistorie(eingabe(false))
         assertTrue(ohne.anwendbar)
         assertTrue(ohne.annahmen.first { it.art == Bewertungsmodelle.Art.JAHRE }.wert < Bewertungsrouter.HISTORIE_JAHRE_MIN)
@@ -156,7 +156,7 @@ class Fassung090Befunde4Test {
     @Test fun evFcfNimmtDieSecGeschichte() {
         val mit = Bewertungsmodelle085.evFcfHistorie(eingabe(true))
         assertTrue(mit.anwendbar)
-        // 1000 durch 100 gleich 10, mal freier Cashflow 100 durch 10 Aktien gleich 100
+        // 1000 divided by 100 equals 10, times free cash flow 100 divided by 10 shares equals 100
         assertEquals(10.0, mit.annahmen.first { it.art == Bewertungsmodelle085.Art.EV_FCF }.wert, 1e-9)
         assertTrue(jahre(mit) >= Bewertungsrouter.HISTORIE_JAHRE_MIN)
         assertEquals(100.0, mit.wertJeAktie!!, 1e-9)
@@ -168,7 +168,7 @@ class Fassung090Befunde4Test {
         val reit = Bewertungsmodelle.Gattung.REIT
         val mit = Bewertungsmodelle085.reitPFfo(eingabe(true, reit))
         assertTrue(mit.anwendbar)
-        // 1000 durch 200 gleich 5, mal FFO je Aktie (100 plus 100) durch 10 gleich 20: 100
+        // 1000 divided by 200 equals 5, times FFO per share (100 plus 100) divided by 10 equals 20: 100
         assertEquals(5.0, mit.annahmen.first { it.art == Bewertungsmodelle085.Art.P_FFO }.wert, 1e-9)
         assertTrue(jahre(mit) >= Bewertungsrouter.HISTORIE_JAHRE_MIN)
         assertEquals(100.0, mit.wertJeAktie!!, 1e-9)
@@ -178,7 +178,7 @@ class Fassung090Befunde4Test {
     @Test fun zuWenigSecStichtageFallenAufYahooZurueck() {
         assertEquals(null, Bewertungsmodelle.secHistorie(eingabe(true, stichtage = 3), true, { it.ebit }, 100.0))
         assertTrue(Bewertungsmodelle.secHistorie(eingabe(true, stichtage = 4), true, { it.ebit }, 100.0) != null)
-        // ein Modell ohne EBIT in der SEC-Reihe (Exxon) rechnet weiter mit Yahoo
+        // a model without EBIT in the SEC series (Exxon) keeps calculating with Yahoo
         val ohneEbit = Bewertungsmodelle.secHistorie(eingabe(true), true, { null }, 100.0)
         assertEquals(null, ohneEbit)
     }

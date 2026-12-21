@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Bestandsliste aus der N-PORT-Meldung (Auszug einer echten Antwort, gekuerzt), Zuordnung der Positionen zu Kuerzeln, Kacheln der Heatmap.
+// holdings list from the N-PORT filing (excerpt of a real response, shortened), mapping of the positions to tickers, tiles of the heatmap.
 class Fassung081Runde4NportTest {
 
     private val xml = """<?xml version="1.0" encoding="UTF-8"?><edgarSubmission xmlns="http://www.sec.gov/edgar/nport">
@@ -51,7 +51,7 @@ class Fassung081Runde4NportTest {
     @Test fun nurAktienMitPositivemGewichtBekommenEineKachel() {
         val e = NportBestand.lesen(xml)!!
         assertEquals(listOf("CBRE Group, Inc.", "Brown & Brown, Inc."), NportBestand.aktien(e).map { it.name })
-        // Der Rest: 100 Prozent minus die Aktien (hier 0,09 Prozent), also fast alles
+        // the rest: 100 percent minus the stocks (here 0.09 percent), so almost everything
         assertEquals(1.0 - (0.061079735228 + 0.028957432620) / 100.0, NportBestand.restAnteil(e), 1e-12)
     }
 
@@ -67,7 +67,7 @@ class Fassung081Runde4NportTest {
         assertEquals("CBRE", k[0].symbol)
         assertEquals(1.5, k[0].aenderung!!, 1e-9)
         assertEquals(0.00061079735228, k[0].anteil, 1e-15)
-        // Nicht aufloesbar: kein Symbol, keine Aenderung, die Kachel bleibt ohne Tipp
+        // not resolvable: no symbol, no change, the tile stays without tap
         assertEquals("", k[1].symbol)
         assertNull(k[1].aenderung)
         assertEquals("Brown & Brown", k[1].name)
@@ -75,16 +75,16 @@ class Fassung081Runde4NportTest {
 
     @Test fun kachelnMitSonstigemNurFuerDenWirklichenRest() {
         val liste = (1..5).map { Komponenten.Komponente("S$it", "Firma $it", 0.1, null) }
-        // Fuenf Werte zu je 10 Prozent: bei drei Kacheln fehlen zwei davon und der unbekannte Rest von 50 Prozent
+        // five stocks of 10 percent each: with three tiles two of them and the unknown rest of 50 percent are missing
         val klein = Komponenten.kacheln(liste, true, "Sonstige", hoechstens = 3)
         assertEquals(4, klein.size)
         assertTrue(klein.last().rest)
         assertEquals(0.7, klein.last().gewicht, 1e-9)
-        // In der grossen Ansicht stehen alle fuenf einzeln, Sonstige nur noch fuer die fehlenden 50 Prozent
+        // in the large view all five stand individually, "other" only for the missing 50 percent
         val gross = Komponenten.kacheln(liste, true, "Sonstige", hoechstens = 60)
         assertEquals(6, gross.size)
         assertEquals(0.5, gross.last().gewicht, 1e-9)
-        // Ist die Summe voll, gibt es keine Restkachel
+        // if the sum is full, there is no rest tile
         val voll = Komponenten.kacheln((1..4).map { Komponenten.Komponente("S$it", "F$it", 0.25, null) }, true, "Sonstige")
         assertFalse(voll.any { it.rest })
     }
@@ -97,10 +97,10 @@ class Fassung081Runde4NportTest {
         val m = namenZuSymbolen(listOf("CBRE Group, Inc.", "Brown & Brown, Inc.", "Alpha Corp", "Unbekannt Firma"), aktien)
         assertEquals("CBRE", m["CBRE Group, Inc."])
         assertEquals("BRO", m["Brown & Brown, Inc."])
-        // Mehrdeutig oder unbekannt: kein Symbol, die Kachel bleibt ohne Tipp
+        // ambiguous or unknown: no symbol, the tile stays without tap
         assertNull(m["Alpha Corp"])
         assertNull(m["Unbekannt Firma"])
-        // Aus der Zuordnung werden die Komponenten der Heatmap: aufloesbare mit Symbol, die uebrigen ohne
+        // the mapping becomes the components of the heatmap: resolvable ones with symbol, the rest without
         val e = NportBestand.lesen(xml)!!
         val k = NportBestand.komponenten(e, m, emptyMap())
         assertEquals(listOf("CBRE", "BRO"), k.map { it.symbol })
@@ -112,7 +112,7 @@ class Fassung081Runde4NportTest {
         assertEquals("S000004310", serien["IVV"]!!.serieId)
         assertEquals("1100663", serien["IVV"]!!.cik)
         assertEquals("S000002839", NportBestand.serieZu(serien, "voo")!!.serieId)
-        // Europaeische und sonstige Kuerzel haben keine Serie
+        // European and other tickers have no series
         assertNull(NportBestand.serieZu(serien, "EUNL.DE"))
         assertNull(NportBestand.serieZu(serien, "EURUSD=X"))
         val atom = """<feed><entry><content><accession-number>0002071691-26-015790</accession-number><filing-date>2026-07-13</filing-date><filing-type>NPORT-P/A</filing-type></content></entry>

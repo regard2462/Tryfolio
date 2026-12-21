@@ -10,8 +10,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Erinnerung zu einem Termin der Ereignisse (Geschaeftszahlen, Ex-Dividende): Vorlauf gespeichert und geaendert, Zeitpunkt der
-// Mitteilung, Entfernen. Erfundene Werte, feste Zeitzone.
+// Reminder for an event date (earnings, ex-dividend): lead time saved and changed, time of the
+// notification, removal. Invented values, fixed time zone.
 class Fassung0212TerminErinnerungTest {
     private val zone = ZoneId.of("Europe/Berlin")
     private val tag = 86_400_000L
@@ -27,7 +27,7 @@ class Fassung0212TerminErinnerungTest {
 
     private fun um(datum: LocalDate, stunde: Int, minute: Int = 0) = datum.atTime(stunde, minute).atZone(zone).toInstant().toEpochMilli()
 
-    // ------------------------------------------------------------ Vorlauf gespeichert
+    // ------------------------------------------------------------ Lead time saved
 
     @Test fun stufenUndStandard() {
         assertEquals(listOf(0, 1, 3, 7), Terminerinnerung.STUFEN)
@@ -50,7 +50,7 @@ class Fassung0212TerminErinnerungTest {
         assertEquals(2, neu.size)
         assertEquals(7, Terminerinnerung.vorlauf(neu, "NVO", Alarmarten.EXDIV))
         assertEquals("", neu.first { it.symbol == "NVO" }.merk)
-        // fremde Alarme bleiben unberuehrt
+        // other alarms stay untouched
         assertEquals(alt[1], neu[1])
     }
 
@@ -64,12 +64,12 @@ class Fassung0212TerminErinnerungTest {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         val a = alarm(Alarmarten.QUARTAL, vorlauf = 7)
         assertEquals(7, json.decodeFromString(PriceAlert.serializer(), json.encodeToString(PriceAlert.serializer(), a)).vorlaufTage)
-        // alte Staende ohne das Feld: Standard ein Tag
+        // old states without the field: default one day
         val alt = """{"id":"x","symbol":"NVO","name":"Novo","target":0.0,"above":true,"art":"QUARTAL"}"""
         assertEquals(1, json.decodeFromString(PriceAlert.serializer(), alt).vorlaufTage)
     }
 
-    // ------------------------------------------------------------ Entfernen
+    // ------------------------------------------------------------ Removal
 
     @Test fun entfernenLoeschtNurDieEineErinnerung() {
         val l = listOf(alarm(Alarmarten.QUARTAL), alarm(Alarmarten.EXDIV), alarm(Alarmarten.QUARTAL, symbol = "AAPL"), alarm(Alarmarten.NEWS))
@@ -81,7 +81,7 @@ class Fassung0212TerminErinnerungTest {
         assertTrue(r.any { it.art == Alarmarten.NEWS })
     }
 
-    // ------------------------------------------------------------ Zeitpunkt der Mitteilung
+    // ------------------------------------------------------------ Time of the notification
 
     @Test fun erinnerungszeitIstNeunUhrAmTagDesVorlaufs() {
         assertEquals(um(LocalDate.of(2027, 2, 3), 9), Alarmarten.erinnerungsZeit(termin, 0, zone))
@@ -95,9 +95,9 @@ class Fassung0212TerminErinnerungTest {
         val ab = um(LocalDate.of(2027, 2, 2), 9)
         assertFalse(Alarmarten.erinnerungFaellig(termin, 1, termin - 1, davor, zone))
         assertTrue(Alarmarten.erinnerungFaellig(termin, 1, termin - 1, ab, zone))
-        // am Tag des Termins selbst (auch bei Vorlauf 1) und bis zum Ende des Tages
+        // on the day of the event itself (also with lead time 1) and until the end of the day
         assertTrue(Alarmarten.erinnerungFaellig(termin, 1, termin, um(LocalDate.of(2027, 2, 3), 23, 59), zone))
-        // nach dem Termin nie mehr
+        // never again after the event
         assertFalse(Alarmarten.erinnerungFaellig(termin, 1, termin + 1, um(LocalDate.of(2027, 2, 4), 10), zone))
     }
 
@@ -110,7 +110,7 @@ class Fassung0212TerminErinnerungTest {
     }
 
     @Test fun spaetGesetzteErinnerungMeldetSofort() {
-        // Eine Woche gewaehlt, Termin in zwei Tagen: die Zeit ist laengst vorbei, die Meldung kommt beim naechsten Pruefen
+        // One week chosen, event in two days: the time is long past, the notification comes at the next check
         assertTrue(Alarmarten.erinnerungFaellig(termin, 7, termin - 2, um(LocalDate.of(2027, 2, 1), 15), zone))
     }
 
@@ -121,7 +121,7 @@ class Fassung0212TerminErinnerungTest {
         assertFalse(Alarmarten.erinnerungFaellig(termin, 0, termin + 1, -1L, zone))
     }
 
-    // ------------------------------------------------------------ Meldung ueber den vorhandenen Weg
+    // ------------------------------------------------------------ Notification via the existing path
 
     @Test fun quartalszahlenMeldenZurErinnerungszeitUndNurEinmal() {
         val a = alarm(Alarmarten.QUARTAL, vorlauf = 3)
@@ -133,7 +133,7 @@ class Fassung0212TerminErinnerungTest {
         assertEquals("ALERT_EARNINGS", e.tag)
         assertEquals(termin.toDouble(), e.extra, 0.0)
         assertEquals(3, e.neu.vorlaufTage)
-        // schon gemeldet: kein zweites Mal, auch zwei Tage spaeter nicht
+        // already notified: no second time, not two days later either
         assertFalse(Alarmarten.pruefen(e.neu, daten(quartal = termin, heute = heute + 2, jetzt = zeit + 2 * tag)).gemeldet)
     }
 

@@ -1,15 +1,15 @@
 package app.tryfolio.engine
 
-// Schwellen fuer die Kurzaussage im Reiter Ausblick (5.93), als reine Funktionen testbar.
+// Thresholds for the short statement in the outlook tab (5.93), testable as pure functions.
 object Ausblickdeutung {
-    // Richtung der Fed-Zinsen in zwoelf Monaten: -1 Senkung, 0 kaum Aenderung, 1 Erhoehung, null ohne Daten.
+    // Direction of Fed rates in twelve months: -1 cut, 0 hardly any change, 1 hike, null without data.
     fun zinsRichtung(schritte: Double?): Int? = when {
         schritte == null -> null
         schritte <= -0.75 -> -1
         schritte >= 0.75 -> 1
         else -> 0
     }
-    // Stufe der Rezessionswahrscheinlichkeit: 0 unter 25 %, 1 von 25 bis unter 50 %, 2 ab 50 %, null ohne Wert.
+    // Level of the recession probability: 0 below 25 %, 1 from 25 to below 50 %, 2 from 50 %, null without a value.
     fun rezessionStufe(chance: Double?): Int? = when {
         chance == null || !chance.isFinite() -> null
         chance < 0.25 -> 0

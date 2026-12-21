@@ -50,11 +50,11 @@ import app.tryfolio.i18n.Steckbrief083Texte
 import app.tryfolio.market.Personenbilder
 import kotlin.math.abs
 
-// Steckbrief eines Analysesystems (0.83), steht oben im Erklaerblatt des Systems: Entwickler mit Portrait oder
-// Initialen, wozu es dient, der Aufbau als Grafik, die Aussagekraft in drei Stufen mit einer Kernzahl, die Grenzen und
-// die Quellen. Texte in i18n/Steckbrief083Texte, Daten in engine/Steckbriefe. variante: bei Altman 0 fuer die Fassung von
-// 1968, 1 fuer Z''. mitName: der Name steht aus, wo das Blatt ihn schon als Titel traegt. mitQuellen: die Quellen gehen an
-// den Anhang der Seite (LocalSeitenQuellen), ohne Anhang stehen sie unter dem Steckbrief. rand: Abstand zum Seitenrand.
+// Profile of an analysis system (0.83), at the top of the system's explainer sheet: developer with portrait or
+// initials, what it is for, the structure as a graphic, the explanatory power in three levels with one core number, the limits and
+// the sources. Texts in i18n/Steckbrief083Texte, data in engine/Steckbriefe. variante: for Altman 0 for the 1968
+// version, 1 for Z''. mitName: the name is omitted where the sheet already carries it as its title. mitQuellen: the sources go to
+// the page's appendix (LocalSeitenQuellen), without an appendix they are below the profile. rand: distance to the page edge.
 @Composable
 internal fun AnalyseSteckbrief(
     id: String, modifier: Modifier = Modifier, mitName: Boolean = true, mitQuellen: Boolean = true, variante: Int = 0, rand: Dp = 20.dp, ohneGrafik: Boolean = false,
@@ -70,14 +70,14 @@ internal fun AnalyseSteckbrief(
     if (mitQuellen) SbQuellen(e, rand)
 }
 
-// Steckbrief in einer Aufklappung, danach eine Trennlinie zum bisherigen Inhalt.
+// Profile in a collapsible section, followed by a divider to the previous content.
 @Composable
 internal fun SteckbriefMitTrenner(id: String, variante: Int = 0, mitName: Boolean = true, rand: Dp = 16.dp) {
     AnalyseSteckbrief(id, mitName = mitName, variante = variante, rand = rand)
     Trennlinie(Modifier.padding(horizontal = rand, vertical = 10.dp), thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
 }
 
-// Quellen des Steckbriefs samt Urheber und Lizenz der gezeigten Portraits, wie sie der Anhang zeigt.
+// Sources of the profile including authors and license of the portraits shown, as the appendix shows them.
 internal fun steckbriefQuellen(e: Steckbriefe.Eintrag, deutsch: Boolean): List<QuelleLink> = buildList {
     e.quellen.forEach { q -> add(QuelleLink(Steckbrief083Texte.text(deutsch, "sb.q." + q.rolle.name) + ": " + q.titel, q.url)) }
     e.personen.take(SB_PERSONEN).forEach { p -> p.portrait?.let { b -> addAll(WikiQuellen.bild(b.urheber, b.lizenz, b.lizenzUrl, b.seite, deutsch)) } }
@@ -98,7 +98,7 @@ private fun sbFoto(p: Steckbriefe.Person): Personenbilder.Foto? = p.portrait?.le
     Personenbilder.Foto(url = it.adresse, autor = it.urheber, lizenz = it.lizenz, quelle = it.seite, lokal = it.lokal)
 }
 
-// ---------------------------------------------------------------- Kopf, Zweck, Symbole
+// ---------------------------------------------------------------- Header, purpose, icons
 
 @Composable
 private fun SbKopf(e: Steckbriefe.Eintrag, mitName: Boolean) {
@@ -132,7 +132,7 @@ private fun SbWozu(e: Steckbriefe.Eintrag) {
     }
 }
 
-// Zwei kleine gezeichnete Zeichen: Zielscheibe fuer den Zweck, Kreis mit Querstrich fuer eine Grenze.
+// Two small drawn symbols: target for the purpose, circle with a horizontal stroke for a limit.
 @Composable
 private fun SbSymbol(ziel: Boolean, farbe: Color, modifier: Modifier = Modifier) {
     Canvas(modifier.padding(top = 2.dp).size(18.dp)) {
@@ -149,7 +149,7 @@ private fun SbSymbol(ziel: Boolean, farbe: Color, modifier: Modifier = Modifier)
     }
 }
 
-// ---------------------------------------------------------------- Aufbau je System
+// ---------------------------------------------------------------- Structure per system
 
 @Composable
 private fun SbAufbau(e: Steckbriefe.Eintrag, variante: Int, ohneGrafik: Boolean) {
@@ -181,7 +181,7 @@ private val SB_MIT_GRAFIK = setOf(
     "magicformula", "accruals", "sharpe_sortino",
 )
 
-// Eingaben, Rechnung, Ergebnis als drei Kaesten mit gezeichneten Pfeilen dazwischen.
+// Inputs, computation, result as three boxes with drawn arrows between them.
 @Composable
 private fun SbSchema(id: String) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -215,14 +215,14 @@ private fun SbPfeil() {
     }
 }
 
-// ---------------------------------------------------------------- Skala mit Zonen und Legende
+// ---------------------------------------------------------------- Scale with zones and legend
 
 internal class SbZone(val von: Double, val bis: Double, val farbe: Color)
 
 internal class SbLegende(val farbe: Color, val text: String, val strich: Boolean = false)
 
-// Leiste von von bis bis mit Zonen und Strichen, die Enden beschriftet, darunter die Legende. Jeder Legendeneintrag
-// rutscht als Ganzes in die naechste Zeile (FlowRow).
+// Bar from von to bis with zones and ticks, the ends labelled, below it the legend. Each legend entry
+// moves to the next line as a whole (FlowRow).
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SbSkala(
@@ -289,7 +289,7 @@ private fun SbPiotroski() {
                 }
             }
         }
-        // Punkte 0 bis 9 als zehn Felder, Stufen der App wie in Qualitaet.stufe
+        // Points 0 to 9 as ten fields, levels of the app as in Qualitaet.stufe
         SbSkala(
             0.0, 10.0,
             listOf(SbZone(0.0, 4.0, signal.down.copy(alpha = 0.4f)), SbZone(4.0, 7.0, mitte), SbZone(7.0, 10.0, signal.up.copy(alpha = 0.4f))),
@@ -310,7 +310,7 @@ private fun SbFeld(nummer: Int) {
 
 // ---------------------------------------------------------------- Altman
 
-// Zonen der App wie in Qualitaet.zone: Hersteller unter 1,81 gefaehrdet und ueber 2,99 sicher, Z'' unter 1,1 und ueber 2,6.
+// Zones of the app as in Qualitaet.zone: manufacturers below 1.81 at risk and above 2.99 safe, Z'' below 1.1 and above 2.6.
 internal val SB_ALTMAN_ZONEN = listOf(1.81 to 2.99, 1.1 to 2.6)
 
 @Composable
@@ -437,14 +437,14 @@ private fun SbLevermann() {
     }
 }
 
-// ---------------------------------------------------------------- Skalen der Marktzeichen
+// ---------------------------------------------------------------- Scales of the market signals
 
 @Composable
 private fun SbZinskurve() {
     val signal = LocalSignal.current
     val onS = MaterialTheme.colorScheme.onSurface
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Probit von Estrella und Mishkin (1996): Abstand und Wahrscheinlichkeit vier Quartale spaeter
+    // Probit of Estrella and Mishkin (1996): spread and probability four quarters later
     val punkte = listOf(0.76 to 10.0, -0.82 to 50.0, -2.40 to 90.0)
     SbSkala(
         -3.0, 3.0, listOf(SbZone(-3.0, 0.0, signal.warn.copy(alpha = 0.4f)), SbZone(0.0, 3.0, grau.copy(alpha = 0.22f))),
@@ -474,7 +474,7 @@ private fun SbLegendeStriche(kopf: String, eintraege: List<String>, strich: Colo
 @Composable
 private fun SbSahm() {
     val signal = LocalSignal.current
-    // Gelb ab 0,3 wie Fruehwarnung.sahmAmpel, Rot ab 0,5 ist die Schwelle des Originals
+    // Yellow from 0.3 as in Fruehwarnung.sahmAmpel, red from 0.5 is the threshold of the original
     SbSkala(
         0.0, 1.0,
         listOf(SbZone(0.0, 0.3, signal.up.copy(alpha = 0.4f)), SbZone(0.3, 0.5, signal.warn.copy(alpha = 0.4f)), SbZone(0.5, 1.0, signal.down.copy(alpha = 0.4f))),
@@ -515,7 +515,7 @@ private fun SbBuffett() {
     Text(t("vis.buf.fakt"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-// ---------------------------------------------------------------- Waage
+// ---------------------------------------------------------------- Balance (Waage)
 
 @Composable
 private fun SbWaage() {
@@ -523,7 +523,7 @@ private fun SbWaage() {
     val onS = MaterialTheme.colorScheme.onSurface
     val mitte = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 8 Themen und 16 Kennzahlen dafuer, 8 Themen und 22 Kennzahlen dagegen (engine/BullBear)
+        // 8 topics and 16 metrics in favor, 8 topics and 22 metrics against (engine/BullBear)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SbWaageSeite(true, t("vis.waage.dafuerKopf"), 24, Modifier.weight(1f), onS)
             SbWaageSeite(false, t("vis.waage.dagegenKopf"), 30, Modifier.weight(1f), onS)
@@ -558,9 +558,9 @@ private fun SbWaageSeite(dafuer: Boolean, kopf: String, n: Int, modifier: Modifi
     }
 }
 
-// ---------------------------------------------------------------- Kriterienzeilen (Graham, CAN SLIM)
+// ---------------------------------------------------------------- Criteria rows (Graham, CAN SLIM)
 
-// stufe: 0 prueft die App, 1 angenaehert, 2 fehlt
+// stufe: 0 checked by the app, 1 approximated, 2 missing
 private class SbKrit(val kuerzel: String, val name: String, val stufe: Int)
 
 @Composable
@@ -598,7 +598,7 @@ private fun SbCanSlim() {
     SbKriterien(null, "CANSLIM".map { c -> SbKrit(c.toString(), t("vis.can.$c"), stufen.getValue(c.toString())) })
 }
 
-// ---------------------------------------------------------------- Aussagekraft und Grenzen
+// ---------------------------------------------------------------- Explanatory power and limits
 
 @Composable
 private fun SbAussage(e: Steckbriefe.Eintrag) {

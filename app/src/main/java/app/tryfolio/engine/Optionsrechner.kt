@@ -8,18 +8,18 @@ import kotlin.math.max
 import kotlin.math.round
 import kotlin.math.sqrt
 
-// Optionsrechner: Strategien mit bis zu vier Beinen aus der Optionskette (Yahoo), Auszahlung bei Verfall und zu einem
-// Datum (Black-Scholes mit der impliziten Volatilitaet des Beins), Break-even, groesster Gewinn und Verlust, Chance auf
-// Gewinn (lognormal), Spanne von einer Standardabweichung und die Griechen der Gesamtposition.
-// Alle Betraege gelten je Kontrakt (100 Aktien). Beim Aktienbein steht menge 1 fuer 100 Aktien.
+// Options calculator: strategies with up to four legs from the option chain (Yahoo), payoff at expiry and at a
+// date (Black-Scholes with the implied volatility of the leg), break-even, maximum profit and loss, chance of
+// profit (lognormal), range of one standard deviation and the Greeks of the whole position.
+// All amounts are per contract (100 shares). For the stock leg menge 1 stands for 100 shares.
 object Optionsrechner {
 
     const val KONTRAKT = 100.0
     const val MAX_BEINE = 4
     private const val TAG_S = 86_400L
 
-    // Kleinste glaubwuerdige Volatilitaet eines Kontrakts. Yahoo liefert bei geschlossener Boerse fuer ferne Termine
-    // Werte um 0,01 bis 0,03; damit rechnete der Schutz-Put mit Delta 0, Gamma, Theta und Vega 0 und Chance 0 %.
+    // Smallest credible volatility of a contract. With a closed exchange Yahoo delivers for distant dates
+    // values around 0.01 to 0.03; with them the protective put came out with delta 0, gamma, theta and vega 0 and chance 0 %.
     const val IV_MIN = 0.05
 
     enum class Vorlage {
@@ -27,14 +27,14 @@ object Optionsrechner {
         STRADDLE, STRANGLE, IRON_CONDOR, BUTTERFLY, COLLAR, SCHUTZ_PUT, EIGENE,
     }
 
-    // Schutz-Put: Laufzeit von mindestens einem halben Jahr.
+    // Protective put: term of at least half a year.
     const val SCHUTZ_PUT_TAGE = 182
 
-    // Mindestlaufzeit einer Vorlage in Tagen, 0 ohne Vorgabe.
+    // Minimum term of a template in days, 0 without a requirement.
     fun mindestTage(v: Vorlage): Int = if (v == Vorlage.SCHUTZ_PUT) SCHUTZ_PUT_TAGE else 0
 
-    // Verfall, mit dem die Vorlage aufgestellt wird: der gewaehlte, wenn er lang genug laeuft, sonst der erste Termin
-    // mit der Mindestlaufzeit, ohne einen solchen der spaeteste.
+    // Expiry with which the template is set up: the selected one if it runs long enough, otherwise the first date
+    // with the minimum term, without one the latest.
     fun verfallFuer(v: Vorlage, termine: List<Long>, verfall: Long, jetztS: Long): Long {
         val mind = mindestTage(v)
         if (mind <= 0 || tage(verfall, jetztS) >= mind) return verfall
@@ -43,13 +43,13 @@ object Optionsrechner {
 
     enum class Art { CALL, PUT, AKTIE }
 
-    // menge: Kontrakte, negativ = verkauft. strike beim Aktienbein ohne Bedeutung (0).
+    // menge: contracts, negative = sold. strike is meaningless for the stock leg (0).
     data class Leg(val art: Art, val menge: Int, val strike: Double)
 
-    // Ein Bein mit Preis und Volatilitaet aus der Kette. preis ist je Aktie (Einstandskurs beim Aktienbein).
+    // A leg with price and volatility from the chain. preis is per share (cost basis price for the stock leg).
     data class Bein(val art: Art, val menge: Int, val strike: Double, val preis: Double, val iv: Double)
 
-    // wert null: unbegrenzt.
+    // wert null: unlimited.
     data class Grenze(val wert: Double?)
 
     data class Ergebnis(
@@ -66,15 +66,15 @@ object Optionsrechner {
 
     data class Bewegung(val verfall: Long, val tage: Int, val betrag: Double, val prozent: Double, val von: Double, val bis: Double)
 
-    // ------------------------------------------------------------ Kette
+    // ------------------------------------------------------------ Chain
 
     fun verfaelle(kontrakte: List<Kontrakt>, jetztS: Long): List<Long> =
         kontrakte.map { it.verfall }.filter { it > jetztS - TAG_S / 2 }.distinct().sorted()
 
     fun tage(verfall: Long, jetztS: Long): Int = ((verfall - jetztS) / TAG_S).toInt().coerceAtLeast(0)
 
-    // Tage nach dem Kalender (Datum des Verfalls minus heutiges Datum, UTC): Der Verfall steht auf 0 Uhr des Tages, die
-    // Zeitdifferenz abzueglich der Stunden des heutigen Tages gab einen Tag zu wenig (20. Nov. am 18. Nov. nachts "1 Tag"). Fuer die Anzeige.
+    // Days by the calendar (expiry date minus today's date, UTC): the expiry is at 0:00 of the day, the
+    // time difference minus the hours of the current day gave one day too few (Nov. 20 on Nov. 18 at night "1 day"). For display.
     fun kalenderTage(verfall: Long, jetztS: Long): Int = (verfall.floorDiv(TAG_S) - jetztS.floorDiv(TAG_S)).toInt().coerceAtLeast(0)
 
     fun strikes(kontrakte: List<Kontrakt>, verfall: Long, call: Boolean): List<Double> =
@@ -82,7 +82,7 @@ object Optionsrechner {
 
     fun naechster(liste: List<Double>, ziel: Double): Double? = liste.minByOrNull { abs(it - ziel) }
 
-    // Volatilitaet am Geld des Verfalls, Mittel aus Call und Put am Basispreis nahe dem Kurs.
+    // At-the-money volatility of the expiry, mean of call and put at the strike near the price.
     fun ivAmGeld(kurs: Double, kontrakte: List<Kontrakt>, verfall: Long): Double? {
         val am = kontrakte.filter { it.verfall == verfall }
         val s = am.map { it.strike }.distinct().minByOrNull { abs(it - kurs) } ?: return null
@@ -91,9 +91,9 @@ object Optionsrechner {
 
     private fun jahre(tage: Int) = max(tage, 0) / 365.0
 
-    // Beine mit Preisen: Mitte aus Geld und Brief, sonst letzter Preis, sonst Black-Scholes mit der Volatilitaet.
-    // null, wenn ein Basispreis im Verfall fehlt oder kein Preis zu finden ist.
-    // q: Dividendenrendite als Anteil, zins: risikoloser Zins als Anteil (nur fuer den Preis ohne Marktpreis).
+    // Legs with prices: mid of bid and ask, otherwise last price, otherwise Black-Scholes with the volatility.
+    // null if a strike is missing in the expiry or no price can be found.
+    // q: dividend yield as a fraction, zins: risk-free rate as a fraction (only for the price without market price).
     fun beine(kurs: Double, kontrakte: List<Kontrakt>, verfall: Long, legs: List<Leg>, jetztS: Long, q: Double = 0.0, zins: Double = Pricing.RATE): List<Bein>? {
         if (legs.isEmpty()) return null
         val ersatz = ivAmGeld(kurs, kontrakte, verfall) ?: 0.30
@@ -109,10 +109,10 @@ object Optionsrechner {
         }
     }
 
-    // ------------------------------------------------------------ Vorlagen
+    // ------------------------------------------------------------ Templates
 
-    // Beine einer Vorlage. Ein Schritt u ist etwa 5 % vom Kurs in Basispreisstufen. null, wenn die Kette zu wenig
-    // Basispreise hat.
+    // Legs of a template. One step u is about 5 % of the price in strike increments. null if the chain has too few
+    // strikes.
     fun vorlage(v: Vorlage, kurs: Double, kontrakte: List<Kontrakt>, verfall: Long): List<Leg>? {
         val calls = strikes(kontrakte, verfall, true)
         val puts = strikes(kontrakte, verfall, false)
@@ -146,9 +146,9 @@ object Optionsrechner {
         return liste.filterNotNull()
     }
 
-    // ------------------------------------------------------------ Auszahlung
+    // ------------------------------------------------------------ Payoff
 
-    // Gewinn oder Verlust bei Verfall, wenn der Kurs s betraegt.
+    // Profit or loss at expiry if the price is s.
     fun guvVerfall(beine: List<Bein>, s: Double): Double = beine.sumOf { b ->
         val innen = when (b.art) {
             Art.CALL -> max(0.0, s - b.strike)
@@ -158,7 +158,7 @@ object Optionsrechner {
         b.menge * (innen - b.preis) * KONTRAKT
     }
 
-    // Gewinn oder Verlust zu einem Datum mit restJahre bis zum Verfall (Black-Scholes mit der Volatilitaet des Beins).
+    // Profit or loss at a date with restJahre until expiry (Black-Scholes with the volatility of the leg).
     fun guvDatum(beine: List<Bein>, s: Double, restJahre: Double, zins: Double = Pricing.RATE, q: Double = 0.0): Double = beine.sumOf { b ->
         val wert = when (b.art) {
             Art.AKTIE -> s
@@ -177,7 +177,7 @@ object Optionsrechner {
         return Greeks(d * KONTRAKT, g * KONTRAKT, th * KONTRAKT, ve * KONTRAKT)
     }
 
-    // Nullstellen der Auszahlung bei Verfall. Sie ist zwischen den Basispreisen linear, also genau.
+    // Zeros of the payoff at expiry. It is linear between the strikes, so exact.
     fun breakEven(beine: List<Bein>): List<Double> {
         val stuetzen = (listOf(0.0) + beine.filter { it.art != Art.AKTIE }.map { it.strike }).distinct().sorted()
         val ende = (stuetzen.last().coerceAtLeast(1.0)) * 50
@@ -194,14 +194,14 @@ object Optionsrechner {
         return roots.sorted()
     }
 
-    // Auf Cent gerundet, bei positiven und negativen Betraegen gleich (Einsatz und groesster Verlust zeigen dieselbe Zahl)
+    // Rounded to cents, the same for positive and negative amounts (stake and maximum loss show the same number)
     internal fun cent(v: Double): Double = (if (v < 0) -1.0 else 1.0) * (Math.round(Math.abs(v) * 100 + 1e-6) / 100.0)
 
     fun grenzen(beine: List<Bein>): Pair<Grenze, Grenze> {
         val stuetzen = (listOf(0.0) + beine.filter { it.art != Art.AKTIE }.map { it.strike }).distinct()
         val werte = stuetzen.map { guvVerfall(beine, it) }
         val hang = beine.sumOf { b -> if (b.art == Art.PUT) 0.0 else b.menge.toDouble() }
-        // Auf Cent gerundet wie der Einsatz: sonst landet derselbe Betrag je nach Gleitkommafehler um einen Dollar daneben
+        // Rounded to cents like the stake: otherwise the same amount ends up one dollar off depending on floating point error
         val gewinn = if (hang > 0) Grenze(null) else Grenze(cent(werte.max()))
         val verlust = if (hang < 0) Grenze(null) else Grenze(cent(werte.min()))
         return gewinn to verlust
@@ -212,7 +212,7 @@ object Optionsrechner {
         return Pricing.normCdf((ln(x / kurs) - (zins - sigma * sigma / 2) * t) / (sigma * sqrt(t)))
     }
 
-    // Chance, bei Verfall im Gewinn zu liegen: Kurs lognormal mit sigma, Drift gleich dem Zins.
+    // Chance of being in profit at expiry: price lognormal with sigma, drift equal to the rate.
     fun chance(beine: List<Bein>, kurs: Double, tage: Int, sigma: Double, roots: List<Double> = breakEven(beine), zins: Double = Pricing.RATE): Double {
         val t = max(tage.toDouble(), 0.5) / 365.0
         val grenzen = listOf(0.0) + roots
@@ -236,7 +236,7 @@ object Optionsrechner {
         return kurs * exp(m - w) to kurs * exp(m + w)
     }
 
-    // zins: risikoloser Zins als Anteil, auf der Oberflaeche der aus den Einstellungen (wie die Seite eines Scheins).
+    // zins: risk-free rate as a fraction, in the UI the one from the settings (like the page of a warrant).
     fun auswerten(beine: List<Bein>, kurs: Double, kontrakte: List<Kontrakt>, verfall: Long, jetztS: Long, zins: Double = Pricing.RATE): Ergebnis {
         val tg = tage(verfall, jetztS)
         val optionen = beine.filter { it.art != Art.AKTIE }
@@ -253,7 +253,7 @@ object Optionsrechner {
         )
     }
 
-    // Darstellungsbereich des Diagramms: Spanne der Strikes und der Standardabweichung, mit Rand.
+    // Display range of the chart: span of the strikes and the standard deviation, with margin.
     fun bereich(beine: List<Bein>, kurs: Double, band: Pair<Double, Double>?): Pair<Double, Double> {
         val ks = beine.filter { it.art != Art.AKTIE }.map { it.strike } + kurs + listOfNotNull(band?.first, band?.second)
         val lo = ks.min(); val hi = ks.max()
@@ -261,9 +261,9 @@ object Optionsrechner {
         return max(0.0, lo - rand) to hi + rand
     }
 
-    // ------------------------------------------------------------ Erwartete Bewegung je Verfall
+    // ------------------------------------------------------------ Expected move per expiry
 
-    // Straddle am Geld je Verfall: Call und Put am Basispreis nahe dem Kurs, beide mit Preis.
+    // At-the-money straddle per expiry: call and put at the strike near the price, both with a price.
     fun bewegungen(kurs: Double, kontrakte: List<Kontrakt>, jetztS: Long): List<Bewegung> {
         if (kurs <= 0) return emptyList()
         return verfaelle(kontrakte, jetztS).mapNotNull { v ->
@@ -276,6 +276,6 @@ object Optionsrechner {
         }
     }
 
-    // n gleichmaessig verteilte Kurse von lo bis hi.
+    // n evenly spaced prices from lo to hi.
     fun punkte(lo: Double, hi: Double, n: Int): List<Double> = List(n) { lo + (hi - lo) * it / (n - 1).toDouble() }
 }

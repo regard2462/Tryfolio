@@ -9,18 +9,18 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
-// Selbstreparatur der Datenquellen (seit 5.92), Rechenteil: Aendert eine Bezugsquelle Adresse, Kopfzeilen oder
-// Feldnamen, kann ein signiertes Buendel (quellen.json + quellen.json.sig) die eingebauten Werte ohne neue Fassung
-// ersetzen. Angenommen wird es nur mit gueltiger Ed25519-Signatur, mit Hosts aus der festen Liste je Quelle und mit
-// hoeherer version. Fehlende Schluessel nehmen den eingebauten Wert. Dazu die Gesundheitszaehler je Quelle.
+// Self-repair of the data sources (since 5.92), calculation part: if a supply source changes address, headers or
+// field names, a signed bundle (quellen.json + quellen.json.sig) can replace the built-in values without a new
+// version. It is only accepted with a valid Ed25519 signature, with hosts from the fixed list per source and with
+// a higher version. Missing keys take the built-in value. Plus the health counters per source.
 object Quellenbuendel {
 
-    // Quelle mit den Host-Endungen, die ein Buendel fuer sie nennen darf. Die Liste steht fest im Code; ein Buendel
-    // kann keine neuen Hosts und keine neuen Quellen hinzufuegen. Eigene Schluessel-Dienste wie DeepL stehen nicht
-    // darin und laufen unveraendert.
-    // Zusatz fuer die Seite Datenquellen (zentral hier gepflegt): Lizenz in Kurzform, Links zu den Bedingungen und die
-    // Quellen, auf die die App bei Ausfall zurueckgreift (Namen, ersatzSchluessel: nur mit eigenem Schluessel des Nutzers).
-    // Ohne Rueckfall bleibt der zuletzt gespeicherte Stand sichtbar.
+    // Source with the host suffixes a bundle may name for it. The list is fixed in the code; a bundle
+    // cannot add new hosts or new sources. Own-key services such as DeepL are not in
+    // it and run unchanged.
+    // Addition for the Datenquellen page (maintained centrally here): license in short form, links to the terms and the
+    // sources the app falls back to on failure (names, ersatzSchluessel: only with the user's own key).
+    // Without a fallback the last saved state stays visible.
     data class Art(
         val id: String,
         val hosts: List<String>,
@@ -30,84 +30,84 @@ object Quellenbuendel {
         val ersatzSchluessel: Boolean = false,
     )
 
-    // Kurzform der Bedingung: ANBIETER heisst, die Nutzung richtet sich nach den Bedingungen des Anbieters, GEMISCHT, dass
-    // die Gruppe mehrere Anbieter mit eigenen Bedingungen umfasst.
+    // Short form of the condition: ANBIETER means use follows the provider's terms, GEMISCHT that
+    // the group covers several providers with their own terms.
     enum class Lizenz { GEMEINFREI, QUELLENANGABE, CC_BY_SA_CC0, ANBIETER, GEMISCHT, NUTZER }
 
     val ARTEN: List<Art> = listOf(
         Art("yahoo", listOf("yahoo.com"), Lizenz.ANBIETER, listOf("https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html"), ersatz = listOf("Finnhub", "Massive", "Tiingo", "Twelve Data"), ersatzSchluessel = true),
         Art("sec", listOf("sec.gov"), Lizenz.GEMEINFREI, listOf("https://www.sec.gov/privacy")),
-        // Konzernmutter und Toechter (Level 2) aus dem Verzeichnis der Rechtstraeger-Kennungen, CC0
+        // Parent company and subsidiaries (level 2) from the directory of legal entity identifiers, CC0
         Art("gleif", listOf("api.gleif.org", "gleif.org"), Lizenz.GEMEINFREI, listOf("https://www.gleif.org/en/meta/lei-data-terms-of-use")),
-        // ESEF-Abschluesse europaeischer Firmen (XBRL International), nur fuer leere Felder und nur bei offener Wertpapierseite [0.88]
+        // ESEF statements of European companies (XBRL International), only for empty fields and only with an open security page [0.88]
         Art("esef", listOf("filings.xbrl.org"), Lizenz.ANBIETER, listOf("https://filings.xbrl.org/docs/about")),
         Art("ezb", listOf("ecb.europa.eu"), Lizenz.QUELLENANGABE, listOf("https://www.ecb.europa.eu/services/disclaimer/html/index.en.html")),
-        // Liste nicht kooperativer Steuergebiete (Ratsschlussfolgerungen), nur als Beleglink in den Standorten
+        // List of non-cooperative tax jurisdictions (Council conclusions), only as evidence link in the locations
         Art("eurat", listOf("consilium.europa.eu"), Lizenz.QUELLENANGABE, listOf("https://www.consilium.europa.eu/en/about-site/copyright/")),
         Art("wikipedia", listOf("wikipedia.org", "wikidata.org", "wikimedia.org"), Lizenz.CC_BY_SA_CC0, listOf("https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use")),
-        // Berichtsdichte der Spannungsgebiete und Ton der Berichte je Firma (GDELT DOC API): frei nutzbar mit Zitat
+        // Report density of the tension areas and tone of the reports per company (GDELT DOC API): free to use with citation
         Art("gdelt", listOf("gdeltproject.org"), Lizenz.QUELLENANGABE, listOf("https://www.gdeltproject.org/about.html")),
         Art("polymarket", listOf("polymarket.com"), Lizenz.ANBIETER),
         Art("kalshi", listOf("kalshi.com"), Lizenz.ANBIETER),
-        // Hacker News (Algolia) und Mastodon als offene Ersatzsignale seit 5.92, Bluesky mit eigenem App-Passwort (Anmeldung
-        // bei bsky.social, Abrufe ueber den Server des Kontos)
+        // Hacker News (Algolia) and Mastodon as open substitute signals since 5.92, Bluesky with own app password (login
+        // at bsky.social, fetches via the account's server)
         Art("erwaehnungen", listOf("reddit.com", "apewisdom.io", "tradestie.com", "hn.algolia.com", "mastodon.social", "bsky.social", "bsky.network", "bsky.app"), Lizenz.GEMISCHT, listOf("https://www.redditinc.com/policies/data-api-terms"), ersatz = listOf("Hacker News", "Mastodon")),
-        // Dazu die Mitgliederliste von unitedstates/congress-legislators (beim Bauen geholt, nicht von der App)
+        // Plus the member list of unitedstates/congress-legislators (fetched at build time, not by the app)
         Art("kongress", listOf("house.gov", "senate.gov", "congress.gov"), Lizenz.GEMEINFREI, listOf("https://www.usa.gov/government-works", "https://github.com/unitedstates/congress-legislators")),
         Art("usbehoerden", listOf("usaspending.gov", "fec.gov", "uspto.gov", "oge.gov", "whitehouse.gov", "fda.gov", "finra.org", "texas.gov", "courtlistener.com"), Lizenz.GEMISCHT, listOf("https://www.usa.gov/government-works")),
-        // Ersatzquellen 5.92: Lieferketten-Index der New York Fed, Shiller-Daten (Seite und Speicherdienst der Datei)
+        // Substitute sources 5.92: supply chain index of the New York Fed, Shiller data (page and storage service of the file)
         Art("uswirtschaft", listOf("treasury.gov", "treasurydirect.gov", "bls.gov", "bea.gov", "federalreserve.gov", "stlouisfed.org", "cftc.gov", "newyorkfed.org", "financialresearch.gov", "shillerdata.com", "img1.wsimg.com"), Lizenz.GEMISCHT, listOf("https://www.usa.gov/government-works", "https://fred.stlouisfed.org/docs/api/terms_of_use.html")),
         Art("bafin", listOf("bafin.de"), Lizenz.ANBIETER, listOf("https://www.bafin.de/DE/service/impressum/impressum_node.html")),
-        // Kalender der Nasdaq seit 5.95; die laengste passende Host-Endung gewinnt, darum landen die Kalender nicht
-        // bei den europaeischen Registern unter nasdaq.com
+        // Nasdaq calendar since 5.95; the longest matching host suffix wins, so the calendars do not end up
+        // with the European registers under nasdaq.com
         Art("nasdaq", listOf("api.nasdaq.com"), Lizenz.ANBIETER, listOf("https://www.nasdaq.com/legal")),
         Art("europa", listOf(
             "amf-france.org", "afm.nl", "fca.org.uk", "fi.se", "1info.it", "cnb.cz", "mnb.hu", "luxse.com", "cse.com.cy",
             "nasdaq.com", "data.gouv.fr", "consob.it", "investegate.co.uk", "fsma.be", "oslobors.no", "ssr.finanstilsynet.no",
         ), Lizenz.GEMISCHT, listOf("https://www.afm.nl/en/over-de-afm/over-deze-website", "https://www.etalab.gouv.fr/licence-ouverte-open-licence/")),
         Art("welt", listOf("hkex.com.hk", "cse.lk", "mcd.om", "nseindia.com", "bseindia.com", "sedi.ca", "ser-ag.com", "boursakuwait.com.kw", "dados.cvm.gov.br", "openapi.twse.com.tw"), Lizenz.GEMISCHT, listOf("https://www.hkex.com.hk/Global/Exchange/Disclaimer?sc_lang=en", "https://www.ser-ag.com/en/legal.html")),
-        // Put/Call-Verhaeltnis der Cboe seit 5.92
+        // Cboe put/call ratio since 5.92
         Art("stimmung", listOf("alternative.me", "cnn.io", "cnn.com", "aaii.com", "cboe.com"), Lizenz.GEMISCHT, listOf("https://www.cboe.com/terms/", "https://www.cnn.com/terms", "https://www.aaii.com/terms", "https://alternative.me/crypto/api/")),
         Art("truth", listOf("trumpstruth.org"), Lizenz.ANBIETER, listOf("https://trumpstruth.org/")),
         Art("nachrichten", listOf("guardianapis.com", "finnhub.io", "alphavantage.co", "eodhd.com"), Lizenz.NUTZER, listOf("https://open-platform.theguardian.com/access/", "https://finnhub.io/terms-of-service")),
-        // Zweite Kursquelle mit eigenem Schluessel (frueher polygon.io)
+        // Second price source with own key (formerly polygon.io)
         Art("kursrueckfall", listOf("massive.com", "polygon.io", "tiingo.com", "twelvedata.com"), Lizenz.NUTZER, listOf("https://massive.com/legal/terms", "https://twelvedata.com/terms")),
-        // Kurse ohne Schluessel als Rueckfall hinter Yahoo: Krypto (Kraken, Binance Marktdaten), Wechselkurse
-        // (Frankfurter, EZB-Tageskurse)
+        // Prices without key as fallback behind Yahoo: crypto (Kraken, Binance market data), exchange rates
+        // (Frankfurter, ECB daily rates)
         Art("kursfrei", listOf("api.kraken.com", "data-api.binance.vision", "api.frankfurter.dev"), Lizenz.GEMISCHT, listOf("https://www.kraken.com/legal", "https://www.binance.com/en/terms", "https://frankfurter.dev")),
-        // Krypto-Suche und Coins im Trend als Rueckfall hinter Yahoo [0.81]; die Nutzungsbedingungen verlangen die Nennung "Powered by CoinGecko"
-        // Vollstaendige Bestandslisten europaeischer ETFs beim Anbieter (market/EtfAnbieterAbruf.kt); bei Ausfall die Meldung des US-Zwillings
+        // Crypto search and trending coins as fallback behind Yahoo [0.81]; the terms of use require the credit "Powered by CoinGecko"
+        // Complete holdings lists of European ETFs at the provider (market/EtfAnbieterAbruf.kt); on failure the report of the US twin
         Art("ishares", listOf("ishares.com"), Lizenz.ANBIETER, listOf("https://www.ishares.com/uk/individual/en/compliance/terms-and-conditions"), ersatz = listOf("SEC N-PORT")),
         Art("spdr", listOf("ssga.com"), Lizenz.ANBIETER, listOf("https://www.ssga.com/us/en/footer/terms-and-conditions"), ersatz = listOf("SEC N-PORT")),
         Art("invesco", listOf("invesco.com"), Lizenz.ANBIETER, listOf("https://www.invesco.com/uk/en/global-footer/terms-and-conditions.html"), ersatz = listOf("SEC N-PORT")),
         Art("amundi", listOf("amundietf.de", "amundietf.com"), Lizenz.ANBIETER, listOf("https://www.amundietf.de/de/privatanleger/rechtshinweise"), ersatz = listOf("SEC N-PORT")),
         Art("coingecko", listOf("api.coingecko.com"), Lizenz.ANBIETER, listOf("https://www.coingecko.com/en/api_terms")),
-        // Was Investoren schreiben (5.92): Briefe von den Seiten der Absender (engine/Investorenbriefe.kt)
+        // What investors write (5.92): letters from the senders' pages (engine/Investorenbriefe.kt)
         Art("investorenbriefe", listOf(
             "tweedyfunds.com", "southeasternasset.com", "weitzinvestments.com", "brownadvisory.com", "montaka.com",
             "generationim.com", "polencapital.com", "oaktreecapital.com", "fairfax.ca", "himcap.com",
         ), Lizenz.ANBIETER),
-        // GitHub: nur die Pruefung auf eine neue Fassung (market/Aktualisierung.kt), sonst ruft die App dort nichts ab
+        // GitHub: only the check for a new version (market/Aktualisierung.kt), otherwise the app fetches nothing there
         Art("github", listOf("api.github.com"), Lizenz.ANBIETER, listOf("https://docs.github.com/en/site-policy/github-terms/github-terms-of-service")),
-        // Fruehe Signale (5.92): EIA-Lager, TSA-Fluggaeste, Drought Monitor, EU-Gasspeicher (GIE AGSI+)
-        // Dazu Containerfracht (Drewry), Wochenzahlen der US-Bahnen (AAR) und Halbleiterumsaetze (WSTS) seit 5.92
-        // Strom in Europa: Day-Ahead-Preise der ENTSO-E Transparency Platform (mit Token der Person) und SMARD der Bundesnetzagentur
-        // Day-Ahead-Preise ohne Token aus Energy-Charts (Fraunhofer ISE), nur Zonen mit CC-BY-Angabe der Schnittstelle (engine/StromMarkt.kt)
+        // Early signals (5.92): EIA inventories, TSA passengers, Drought Monitor, EU gas storage (GIE AGSI+)
+        // Plus container freight (Drewry), weekly figures of US railroads (AAR) and semiconductor revenues (WSTS) since 5.92
+        // Electricity in Europe: day-ahead prices of the ENTSO-E Transparency Platform (with the person's token) and SMARD of the Federal Network Agency
+        // Day-ahead prices without token from Energy-Charts (Fraunhofer ISE), only zones with CC-BY statement of the API (engine/StromMarkt.kt)
         Art("stromec", listOf(StromMarkt.EC_HOST), Lizenz.QUELLENANGABE, listOf("https://www.energy-charts.info/", "https://api.energy-charts.info/")),
         Art("strom", listOf("web-api.tp.entsoe.eu", "smard.de"), Lizenz.GEMISCHT, listOf("https://www.smard.de/en/datennutzung", "https://www.entsoe.eu/data/transparency-platform/")),
-        // Rechtsstreit und Wirtschaftspruefer: Form-AP-Datei des PCAOB (Nutzung mit Quellenangabe) und Umweltstrafen aus EPA ECHO
+        // Litigation and auditors: Form AP file of the PCAOB (use with attribution) and environmental penalties from EPA ECHO
         Art("pcaob", listOf("assets.pcaobus.org", "pcaobus.org"), Lizenz.QUELLENANGABE, listOf("https://pcaobus.org/privacypolicy")),
         Art("epa", listOf("echodata.epa.gov", "echo.epa.gov"), Lizenz.GEMEINFREI, listOf("https://www.epa.gov/web-policies-and-procedures/epa-disclaimers")),
-        // Direkte Emissionen je Firma: gepruefte Emissionen des EU-Emissionshandels aus dem Unionsregister der EU-Kommission
-        // (Wiederverwendung nach Beschluss 2011/833/EU, CC BY 4.0), mitgeliefert als firmen/emissionen-eu.json
+        // Direct emissions per company: verified emissions of the EU Emissions Trading System from the Union Registry of the European Commission
+        // (reuse per Decision 2011/833/EU, CC BY 4.0), shipped as firmen/emissionen-eu.json
         Art("emissionshandel", listOf("climate.ec.europa.eu"), Lizenz.QUELLENANGABE, listOf("https://commission.europa.eu/legal-notice_en", "https://eur-lex.europa.eu/eli/dec/2011/833/oj")),
-        // Staatsgeld: Zuschlaege aus TED (Wiederverwendung nach Beschluss 2011/833/EU), Contracts Finder (Open Government Licence v3.0);
-        // der EU-Haushalt (Financial Transparency System, CC BY 4.0) ist mitgeliefert als firmen/staatsgeld-eu.json
+        // State money: awards from TED (reuse per Decision 2011/833/EU), Contracts Finder (Open Government Licence v3.0);
+        // the EU budget (Financial Transparency System, CC BY 4.0) is shipped as firmen/staatsgeld-eu.json
         Art("staatsgeld", listOf("api.ted.europa.eu", "ted.europa.eu", "contractsfinder.service.gov.uk"), Lizenz.QUELLENANGABE, listOf("https://ted.europa.eu/en/legal-notice", "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/", "https://eur-lex.europa.eu/eli/dec/2011/833/oj", "https://commission.europa.eu/legal-notice_en")),
-        // OSHA-Inspektionen und -Strafen ueber das Open Data Portal des Arbeitsministeriums (mit eigenem Schluessel); US-Regierungsdaten
+        // OSHA inspections and penalties via the Open Data Portal of the Department of Labor (with own key); US government data
         Art("osha", listOf("apiprod.dol.gov", "api.dol.gov", "enforcedata.dol.gov"), Lizenz.GEMEINFREI, listOf("https://www.dataportal.dol.gov/terms-of-use", "https://www.usa.gov/government-works")),
-        // Klagen, Urteile und Behoerdenentscheidungen: Justizministerium (US-Regierungsdaten), Urteile des EuGH und EuG aus CELLAR
-        // (Beschluss 2011/833/EU), CMA-Faelle ueber GOV.UK (Open Government Licence v3.0)
+        // Lawsuits, rulings and agency decisions: Department of Justice (US government data), rulings of the CJEU and General Court from CELLAR
+        // (Decision 2011/833/EU), CMA cases via GOV.UK (Open Government Licence v3.0)
         Art("klagen", listOf("justice.gov", "publications.europa.eu", "eur-lex.europa.eu", "gov.uk"), Lizenz.GEMISCHT, listOf(
             "https://www.justice.gov/legalpolicies", "https://eur-lex.europa.eu/eli/dec/2011/833/oj",
             "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
@@ -115,53 +115,53 @@ object Quellenbuendel {
         Art("fruehsignale", listOf("eia.gov", "tsa.gov", "usdmdataservices.unl.edu", "agsi.gie.eu", "drewry.co.uk", "aar.org", "wsts.org"), Lizenz.GEMISCHT, listOf("https://www.eia.gov/about/copyrights_reuse.php", "https://droughtmonitor.unl.edu/About/Permission.aspx")),
     )
 
-    // Hosts, unter denen Buendel und Projekt-Links liegen duerfen.
+    // Hosts under which bundle and project links may be located.
     val PROJEKT_HOSTS = listOf("github.com", "raw.githubusercontent.com", "github.io", "cdn.jsdelivr.net", "codeberg.org", "codeberg.page", "buymeacoffee.com")
 
-    // Namen der Projekt-Links, die ein Buendel ersetzen darf.
+    // Names of the project links a bundle may replace.
     val LINK_NAMEN = setOf("repo", "releases", "releasesApi", "issues", "spenden", "lizenz")
 
-    // Kopfzeilen, die ein Buendel nur bei Yahoo setzen darf.
+    // Headers a bundle may set only for Yahoo.
     private val FESTE_KOEPFE = setOf("user-agent", "referer", "origin")
 
-    // Kopfzeilen, die ein Buendel nie setzt (Anmeldung, Cookies, Verbindung, Schluessel).
+    // Headers a bundle never sets (login, cookies, connection, key).
     private val KOPF_GESPERRT = setOf(
         "host", "cookie", "cookie2", "authorization", "proxy-authorization", "connection", "content-length", "content-type",
         "transfer-encoding", "te", "upgrade", "x-api-key", "x-finnhub-token", "apca-api-key-id", "apca-api-secret-key",
     )
 
-    // Einstellungen je Quelle. Hosts ohne Schema, Pfade mit fuehrendem Schraegstrich.
+    // Settings per source. Hosts without scheme, paths with leading slash.
     data class Quelle(
-        // Abschalter: Abrufe enden sofort wie ohne Netz, die App zeigt den zuletzt gespeicherten Stand
+        // Kill switch: fetches end immediately as if without network, the app shows the last saved state
         val aus: Boolean = false,
-        // Ersatzhosts je Host, der Reihe nach, wenn ein Abruf scheitert
+        // Fallback hosts per host, one after the other, if a fetch fails
         val ersatz: Map<String, List<String>> = emptyMap(),
-        // Host, der immer durch einen anderen ersetzt wird (Umzug)
+        // Host that is always replaced by another one (move)
         val umzug: Map<String, String> = emptyMap(),
-        // Pfadanfang, der durch einen anderen ersetzt wird (neue Schnittstellenfassung)
+        // Path beginning that is replaced by another one (new API version)
         val pfade: Map<String, String> = emptyMap(),
-        // Kopfzeilen, die gelten, wenn der Abruf sie nicht selbst setzt
+        // Headers that apply if the fetch does not set them itself
         val kopf: Map<String, String> = emptyMap(),
-        // Feld- und Schluesselnamen fuer Leser, die das zulassen
+        // Field and key names for readers that allow this
         val felder: Map<String, String> = emptyMap(),
-        // 0: Zeitlimit des Abrufs bleibt
+        // 0: the fetch timeout stays
         val zeitlimitMs: Int = 0,
-        // Mindestabstand zwischen zwei Abrufen dieser Quelle
+        // Minimum gap between two fetches of this source
         val abstandMs: Int = 0,
-        // Pause nach 403/429, wenn die Antwort keine Wartezeit nennt
+        // Pause after 403/429 if the response names no waiting time
         val pauseMs: Int = 60_000,
     )
 
-    // Hinweis an die Nutzer; stufe „dringend“ erscheint als Dialog, sonst als Karte auf der Seite Datenquellen.
-    // minApp/maxApp: nur fuer Fassungen ab minApp bzw. bis maxApp (leer: ohne Grenze), damit eine dringende Mitteilung gezielt
-    // die betroffenen Fassungen erreicht.
+    // Note to the users; stufe „dringend“ (urgent) appears as a dialog, otherwise as a card on the Datenquellen page.
+    // minApp/maxApp: only for versions from minApp or up to maxApp (empty: no limit), so that an urgent notice reaches exactly
+    // the affected versions.
     data class Hinweis(
         val id: String, val stufe: String, val titel: String, val text: String, val link: String, val titelEn: String, val textEn: String,
         val minApp: String = "", val maxApp: String = "",
     ) {
         val dringend: Boolean get() = stufe == "dringend" || stufe == "urgent"
 
-        // Gilt der Hinweis fuer diese Fassung der App?
+        // Does the note apply to this version of the app?
         fun gilt(fassung: String): Boolean =
             (minApp.isEmpty() || !app.tryfolio.market.Aktualisierung.neuer(minApp, fassung)) &&
                 (maxApp.isEmpty() || !app.tryfolio.market.Aktualisierung.neuer(fassung, maxApp))
@@ -174,9 +174,9 @@ object Quellenbuendel {
         val quellen: Map<String, Quelle>,
         val hinweise: List<Hinweis>,
         val einstellungen: Map<String, Double>,
-        // Kleinste Fassung der App, die dieses Buendel liest; aeltere Fassungen lassen es liegen und behalten das letzte.
+        // Smallest version of the app that reads this bundle; older versions leave it and keep the last one.
         val minApp: String = "",
-        // Neuer Ausgangspunkt fuer die mitlaufende Chrome-Kennung: Hauptfassung browserChrome gilt ab dem Tag browserAb.
+        // New starting point for the advancing Chrome identifier: major version browserChrome applies from the day browserAb.
         val browserChrome: Int = 0,
         val browserAb: String = "",
     ) {
@@ -195,7 +195,7 @@ object Quellenbuendel {
             "lizenz" to "https://github.com/regard2462/Tryfolio/blob/main/LICENSE",
         ),
         quellen = mapOf(
-            // Beide Yahoo-Hosts liefern dieselben Schnittstellen
+            // Both Yahoo hosts provide the same APIs
             "yahoo" to Quelle(
                 ersatz = mapOf(
                     "query1.finance.yahoo.com" to listOf("query2.finance.yahoo.com"),
@@ -210,30 +210,30 @@ object Quellenbuendel {
 
     // ------------------------------------------------------------ Hosts
 
-    // Gehoert host zur Endung e (gleich oder Unterdomain)?
+    // Does host belong to the suffix e (equal or subdomain)?
     fun passt(host: String, e: String): Boolean {
         val h = host.lowercase().trimEnd('.')
         return h == e || h.endsWith(".$e")
     }
 
-    // Quelle eines Hosts: die laengste passende Endung gewinnt (ecb.europa.eu vor einer allgemeineren).
+    // Source of a host: the longest matching suffix wins (ecb.europa.eu before a more general one).
     fun quelleZu(host: String): String? =
         ARTEN.flatMap { a -> a.hosts.filter { passt(host, it) }.map { it.length to a.id } }.maxByOrNull { it.first }?.second
 
-    // ------------------------------------------------------------ Pause und Zaehler je Host
+    // ------------------------------------------------------------ Pause and counter per host
 
-    // Eine Gruppe mit mehreren Betreibern (etwa die fruehen Signale: EIA, TSA, AAR ...) pausiert und zaehlt je Host, damit die
-    // Ablehnung eines Hosts die anderen nicht anhaelt. Gruppen eines Betreibers mit Hosts unter verschiedenen Endungen bleiben ganz.
+    // A group with several operators (such as the early signals: EIA, TSA, AAR ...) pauses and counts per host, so that the
+    // rejection of one host does not stop the others. Groups of one operator with hosts under different suffixes stay whole.
     private val EIN_BETREIBER = setOf("wikipedia", "amundi")
 
-    // Stamm des Betreibers einer Host-Endung: die letzten zwei Namensteile, bei com.hk oder co.uk drei
+    // Stem of the operator of a host suffix: the last two name parts, for com.hk or co.uk three
     internal fun betreiber(endung: String): String {
         val t = endung.lowercase().trimEnd('.').split('.')
         val n = if (t.size >= 3 && t.last().length == 2 && t[t.size - 2] in setOf("com", "co", "org", "gov", "ac", "net")) 3 else 2
         return t.takeLast(n).joinToString(".")
     }
 
-    // Kennung des Hosts innerhalb seiner Gruppe, null bei Gruppen eines Betreibers
+    // ID of the host within its group, null for groups of one operator
     fun hostKennung(id: String, host: String): String? {
         if (id in EIN_BETREIBER) return null
         val art = ARTEN.firstOrNull { it.id == id } ?: return null
@@ -242,24 +242,24 @@ object Quellenbuendel {
         return betreiber(e)
     }
 
-    // Schluessel der Pause (AbrufAblage) fuer einen Abruf an host: je Host in Gruppen mit mehreren Betreibern, sonst je Gruppe
+    // Key of the pause (AbrufAblage) for a fetch to host: per host in groups with several operators, otherwise per group
     fun sperrSchluessel(id: String, host: String): String = hostKennung(id, host)?.let { "q:$id@$it" } ?: "q:$id"
 
-    // Schluessel des Zaehlers (Gesundheit) je Host; null, wenn die Gruppe als Ganzes zaehlt
+    // Key of the counter (health) per host; null if the group counts as a whole
     fun hostZaehler(id: String, host: String): String? = hostKennung(id, host)?.let { "$id@$it" }
 
-    // Alle Hosts einer Gruppe mit mehreren Betreibern (Kennung), sonst leer
+    // All hosts of a group with several operators (ID), otherwise empty
     fun hostKennungen(id: String): List<String> {
         val art = ARTEN.firstOrNull { it.id == id } ?: return emptyList()
         val k = art.hosts.mapNotNull { hostKennung(id, it) }.distinct()
         return if (k.size < 2) emptyList() else k
     }
 
-    // Alle Schluessel der Pause, die zu den Hosts einer Quelle gehoeren (leere Liste: die ganze Gruppe)
+    // All pause keys belonging to the hosts of a source (empty list: the whole group)
     fun sperrSchluesselFuer(id: String, hosts: List<String>): List<String> =
         hosts.mapNotNull { hostKennung(id, it) }.distinct().map { "q:$id@$it" }.ifEmpty { listOf("q:$id") }
 
-    // Ampel der Gruppe: der schlechteste Host zaehlt, ohne Hosteintraege der Zaehler der Gruppe
+    // Traffic light of the group: the worst host counts, without host entries the group's counter
     fun gruppenAmpel(id: String, gesundheit: Map<String, Gesundheit>, aus: Boolean, jetzt: Long): Ampel {
         val eigene = ampel(gesundheit[id], aus, jetzt)
         if (aus) return eigene
@@ -274,14 +274,14 @@ object Quellenbuendel {
         return HOSTNAME.matches(host) && art.hosts.any { passt(host, it) }
     }
 
-    // https-Adresse auf einem Projekt-Host?
+    // https address on a project host?
     fun projektAdresse(url: String): Boolean {
         val m = Regex("^https://([^/:?#]+)(/[^\\s]*)?$").find(url) ?: return false
         val host = m.groupValues[1].lowercase()
         return HOSTNAME.matches(host) && PROJEKT_HOSTS.any { passt(host, it) }
     }
 
-    // Alle Hosts und Adressen des Buendels auf den festen Listen?
+    // All hosts and addresses of the bundle on the fixed lists?
     fun hostsErlaubt(b: Buendel): Boolean {
         if (b.adressen.any { !projektAdresse(it) }) return false
         if (b.links.any { (k, v) -> k !in LINK_NAMEN || !projektAdresse(v) }) return false
@@ -291,11 +291,11 @@ object Quellenbuendel {
         }
     }
 
-    // ------------------------------------------------------------ Kopfzeilen und Pfade
+    // ------------------------------------------------------------ Headers and paths
 
     private val KOPF_NAME = Regex("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
 
-    // Nur druckbares ASCII, nicht leer, hoechstens 400 Zeichen, kein gesperrter Name; sonst null (Standard gilt).
+    // Only printable ASCII, not empty, at most 400 characters, no blocked name; otherwise null (default applies).
     fun kopfBereinigt(name: String, wert: String): Pair<String, String>? {
         if (!KOPF_NAME.matches(name) || name.lowercase() in KOPF_GESPERRT) return null
         val w = wert.trim()
@@ -303,11 +303,11 @@ object Quellenbuendel {
         return name to w
     }
 
-    // Pfad beginnt mit /, ohne Abfrage, Anker, Leerzeichen oder Ruecksprung.
+    // Path starts with /, without query, anchor, spaces or parent directory step.
     fun pfadErlaubt(p: String): Boolean =
         p.startsWith("/") && p.length <= 200 && !p.contains("..") && !p.contains("//") && p.none { it == '?' || it == '#' || it.code <= 0x20 || it.code > 0x7e }
 
-    // ------------------------------------------------------------ Lesen
+    // ------------------------------------------------------------ Reading
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = false }
 
@@ -322,7 +322,7 @@ object Quellenbuendel {
     private fun textListe(e: Any?): List<String>? =
         (e as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: return null }
 
-    // Eine Quelle aus dem Buendel ueber den eingebauten Werten; null bei falscher Form.
+    // A source from the bundle over the built-in values; null for a wrong form.
     private fun quelleLesen(o: JsonObject, standard: Quelle, id: String = ""): Quelle? {
         var q = standard
         o["off"]?.let { q = q.copy(aus = (it as? JsonPrimitive)?.booleanOrNull ?: return null) }
@@ -338,8 +338,8 @@ object Quellenbuendel {
         }
         o["headers"]?.let { e ->
             val m = textMap(e as? JsonObject) ?: return null
-            // Ungueltige Kopfzeilen fallen weg, der eingebaute Wert bleibt
-            // Kennung und Herkunft setzt ein Buendel nur bei Yahoo; bei den anderen Quellen bleibt die Kennung der App.
+            // Invalid headers are dropped, the built-in value stays
+            // A bundle sets identifier and origin only for Yahoo; for the other sources the app's identifier stays.
             q = q.copy(kopf = q.kopf + m.mapNotNull { (k, v) -> kopfBereinigt(k, v)?.takeIf { id == "yahoo" || k.lowercase() !in FESTE_KOEPFE } })
         }
         o["fields"]?.let { q = q.copy(felder = q.felder + (textMap(it as? JsonObject) ?: return null)) }
@@ -350,7 +350,7 @@ object Quellenbuendel {
         return q
     }
 
-    // Buendel aus dem Text, mit den eingebauten Werten fuer fehlende Schluessel; null bei falscher Form.
+    // Bundle from the text, with the built-in values for missing keys; null for a wrong form.
     fun lesen(text: String, standard: Buendel = EINGEBAUT): Buendel? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         val version = o.zahl("version")?.takeIf { it > 0 } ?: return null
@@ -358,7 +358,7 @@ object Quellenbuendel {
         val links = o["links"]?.let { standard.links + (textMap(it as? JsonObject) ?: return null) } ?: standard.links
         val quellen = standard.quellen.toMutableMap()
         (o["sources"] as? JsonObject)?.forEach { (id, e) ->
-            // Unbekannte Quellen (aus einer spaeteren Fassung) zaehlen nicht
+            // Unknown sources (from a later version) do not count
             if (ARTEN.none { it.id == id }) return@forEach
             quellen[id] = quelleLesen(e as? JsonObject ?: return null, standard.quelle(id), id) ?: return null
         }
@@ -388,7 +388,7 @@ object Quellenbuendel {
         Buendel(version, adressen, links, quellen, hinweise, einstellungen, minApp, if (ab.isEmpty()) 0 else chrome, ab)
     }.getOrNull()
 
-    // ------------------------------------------------------------ Pruefen
+    // ------------------------------------------------------------ Check
 
     enum class Grund { SIGNATUR, FORM, HOST, VERSION, FASSUNG }
 
@@ -397,7 +397,7 @@ object Quellenbuendel {
         data class Abgelehnt(val grund: Grund) : Ergebnis()
     }
 
-    // Signatur als 128 Hex-Zeichen (Leerraum egal); null bei anderer Form.
+    // Signature as 128 hex characters (whitespace does not matter); null for any other form.
     fun signaturLesen(text: String): ByteArray? {
         val h = text.filterNot { it.isWhitespace() }
         if (h.length != 128 || h.any { it !in "0123456789abcdefABCDEF" }) return null
@@ -406,14 +406,14 @@ object Quellenbuendel {
 
     fun hex(s: String): ByteArray = ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 
-    // Signatur gueltig mit einem der Schluessel (Hauptschluessel oder Ersatz-Hauptschluessel)?
+    // Signature valid with one of the keys (main key or backup main key)?
     fun signaturGueltig(bytes: ByteArray, signatur: String, schluessel: List<ByteArray>, sha512: (ByteArray) -> ByteArray): Boolean {
         val sig = signaturLesen(signatur) ?: return false
         return schluessel.any { Ed25519.pruefen(it, bytes, sig, sha512) }
     }
 
-    // Ein Buendel gilt nur mit gueltiger Signatur ueber genau diese Bytes (mit einem von mehreren Schluesseln), erlaubten
-    // Hosts, hoeherer version und, wenn es eine Mindestfassung nennt, nur fuer diese oder neuere Fassungen der App.
+    // A bundle only applies with a valid signature over exactly these bytes (with one of several keys), permitted
+    // hosts, higher version and, if it names a minimum version, only for this or newer versions of the app.
     fun pruefen(
         bytes: ByteArray, signatur: String, schluessel: List<ByteArray>, aktiveVersion: Long, sha512: (ByteArray) -> ByteArray,
         standard: Buendel = EINGEBAUT, fassung: String = app.tryfolio.market.Aktualisierung.FASSUNG,
@@ -431,35 +431,35 @@ object Quellenbuendel {
         standard: Buendel = EINGEBAUT,
     ): Ergebnis = pruefen(bytes, signatur, listOf(schluessel), aktiveVersion, sha512, standard)
 
-    // ------------------------------------------------------------ Adressen umschreiben
+    // ------------------------------------------------------------ Rewrite addresses
 
-    // Umzug und neue Pfade einer Quelle auf eine Adresse anwenden (Host ohne Schema, Pfad mit /).
+    // Apply the move and new paths of a source to an address (host without scheme, path with /).
     fun umschreiben(q: Quelle, host: String, pfad: String): Pair<String, String> {
         val h = q.umzug[host.lowercase()] ?: host
         val p = q.pfade.entries.filter { pfad.startsWith(it.key) }.maxByOrNull { it.key.length }?.let { (a, z) -> z + pfad.removePrefix(a) } ?: pfad
         return h to p
     }
 
-    // Hosts in der Reihenfolge der Versuche: zuerst der zuletzt erfolgreiche Ersatz, wenn er frisch ist.
+    // Hosts in the order of attempts: first the last successful fallback, if it is fresh.
     fun versuche(q: Quelle, host: String, umweg: String?): List<String> {
         val liste = listOf(host) + q.ersatz[host.lowercase()].orEmpty().filter { it != host }
         return if (umweg != null && umweg in liste) listOf(umweg) + (liste - umweg) else liste
     }
 
-    // ------------------------------------------------------------ Gesundheit
+    // ------------------------------------------------------------ Health
 
     enum class Fehler { LEER, FORM, GESPERRT, ZEIT, NETZ, SERVER, AUS }
 
     data class Gesundheit(
         val erfolge: Int = 0,
         val fehler: Int = 0,
-        // Fehler seit dem letzten Erfolg
+        // Errors since the last success
         val inFolge: Int = 0,
         val letzterErfolg: Long = 0,
         val letzterFehler: Long = 0,
         val art: Fehler? = null,
         val code: Int = 0,
-        // Host, ueber den der letzte Erfolg kam, wenn es ein Ersatz war
+        // Host through which the last success came, if it was a fallback
         val umweg: String = "",
     )
 
@@ -469,7 +469,7 @@ object Quellenbuendel {
     fun fehler(g: Gesundheit, jetzt: Long, art: Fehler, code: Int = 0): Gesundheit =
         g.copy(fehler = g.fehler + 1, inFolge = g.inFolge + 1, letzterFehler = jetzt, art = art, code = code)
 
-    // Ausgang einer Antwort: OK, NEUTRAL (etwa 404 fuer ein unbekanntes Kuerzel, zaehlt nicht) oder ein Fehler.
+    // Outcome of a response: OK, NEUTRAL (such as 404 for an unknown ticker, does not count) or an error.
     enum class Ausgang { OK, NEUTRAL, LEER, GESPERRT, SERVER }
 
     fun einordnen(code: Int, leer: Boolean): Ausgang = when {
@@ -481,7 +481,7 @@ object Quellenbuendel {
 
     enum class Ampel { GRAU, GRUEN, GELB, ROT }
 
-    // Grau: noch nie abgerufen oder abgeschaltet. Rot: mindestens drei Fehler in Folge und seit sechs Stunden kein Erfolg.
+    // Gray: never fetched or switched off. Red: at least three errors in a row and no success for six hours.
     fun ampel(g: Gesundheit?, aus: Boolean, jetzt: Long): Ampel = when {
         aus -> Ampel.GRAU
         g == null || (g.erfolge == 0 && g.fehler == 0) -> Ampel.GRAU
@@ -490,20 +490,20 @@ object Quellenbuendel {
         else -> Ampel.GELB
     }
 
-    // Umweg ueber den Ersatz gilt 30 Minuten nach seinem letzten Erfolg, dann wird der Haupthost wieder zuerst versucht.
+    // The detour via the fallback applies for 30 minutes after its last success, then the main host is tried first again.
     fun umwegAktiv(g: Gesundheit?, jetzt: Long): String? =
         g?.umweg?.takeIf { it.isNotEmpty() && g.inFolge == 0 && jetzt - g.letzterErfolg < 30 * 60_000L }
 
-    // Wartezeit mit Zufallsstreuung von plus/minus 25 Prozent; zufall zwischen 0 und 1.
+    // Waiting time with random spread of plus/minus 25 percent; zufall between 0 and 1.
     fun streuung(ms: Long, zufall: Double): Long = (ms * (0.75 + 0.5 * zufall.coerceIn(0.0, 1.0))).toLong()
 
-    // Pause nach 403/429: Retry-After in Sekunden, wenn genannt, sonst standard; hoechstens eine Stunde.
+    // Pause after 403/429: Retry-After in seconds if given, otherwise default; at most one hour.
     fun pause(retryAfter: String?, standardMs: Int): Long {
         val s = retryAfter?.trim()?.toLongOrNull()
         return ((s?.times(1000)) ?: standardMs.toLong()).coerceIn(0, 3_600_000)
     }
 
-    // Befund eines Gesundheitschecks: OK, BLOCKED (gesperrt, kein Netz, Serverfehler) oder DRIFT (Antwort unlesbar).
+    // Finding of a health check: OK, BLOCKED (blocked, no network, server error) or DRIFT (response unreadable).
     enum class Befund { OK, BLOCKED, DRIFT }
 
     fun befund(ok: Boolean, art: Fehler?): Befund = when {
@@ -512,9 +512,9 @@ object Quellenbuendel {
         else -> Befund.DRIFT
     }
 
-    // ------------------------------------------------------------ Inhalte
+    // ------------------------------------------------------------ Contents
 
-    // Wann ein Inhalt (Wahlen, Ratings, Datenbuendel ...) zuletzt lesbar ankam und wie oft er seitdem unlesbar war.
+    // When a content (elections, ratings, data bundles ...) last arrived readable and how often it has been unreadable since.
     data class InhaltStand(val gueltig: Long = 0, val fehler: Long = 0, val inFolge: Int = 0)
 
     fun inhaltGelesen(s: InhaltStand?, ok: Boolean, jetzt: Long): InhaltStand {
@@ -530,7 +530,7 @@ object Quellenbuendel {
         t[0] to InhaltStand(t[1].toLongOrNull() ?: return@mapNotNull null, t[2].toLongOrNull() ?: return@mapNotNull null, t[3].toIntOrNull() ?: return@mapNotNull null)
     }.toMap()
 
-    // ------------------------------------------------------------ Gesundheit speichern
+    // ------------------------------------------------------------ Save health
 
     fun gesundheitText(m: Map<String, Gesundheit>): String = JsonObject(m.mapValues { (_, g) ->
         JsonObject(buildMap {

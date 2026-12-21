@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Klagen, Urteile und Behörden: Rolle aus dem Aktennamen, Lesen der Antworten von CourtListener, EU-Gerichten, CMA und
-// Justizministerium (selbst formulierte Ausschnitte), Zuordnung nur bei eindeutigem Namen.
+// Lawsuits, judgements and authorities: role from the case name, reading the responses from CourtListener, EU courts, CMA and
+// Department of Justice (self-worded excerpts), matching only with unique name.
 class FirmaKlagenTest {
 
     @Test fun rolleAusDemAktennamen() {
@@ -88,7 +88,7 @@ class FirmaKlagenTest {
 
     @Test fun euUrteile() {
         val f = Klagen.euLesen(eu, "Intel Corp.")
-        // Doppelte Meldung, Hinweisblatt (TA) und Urteil zu Dokumentenzugang entfallen
+        // Duplicate filing, information sheet (TA) and judgement on access to documents are dropped
         assertEquals(2, f.size)
         assertEquals("EuG", f[0].stelle)
         assertEquals(Klagen.Rolle.KLAEGER, f[0].rolle)
@@ -109,7 +109,7 @@ class FirmaKlagenTest {
 
     @Test fun cmaFaelle() {
         val f = Klagen.cmaLesen(cma, "Google LLC")
-        // Freigegebene Fusion und ähnlicher Name entfallen
+        // Cleared merger and similar name are dropped
         assertEquals(listOf("Google’s mobile platform", "Online reviews: Google and others"), f.map { it.titel })
         assertEquals(Klagen.Stand.OFFEN, f[0].stand)
         assertEquals(Klagen.Gebiet.KARTELL, f[0].gebiet)
@@ -175,9 +175,9 @@ class FirmaKlagenTest {
         assertEquals(Klagen.Stand.ABGESCHLOSSEN, f[1].stand)
         assertEquals(2016, f[1].jahr)
         assertEquals(18e6, f[1].betrag!!, 1.0)
-        // Vor dem Stichtag
+        // Before the reference date
         assertEquals(1, Klagen.dojLesen(doj, "Johnson & Johnson", LocalDate.of(2016, 1, 1)).size)
-        // Summe der letzten fünf Jahre gerechnet vom Stichtag
+        // Sum of the last five years counted from the reference date
         val e = Klagen.Ergebnis(f)
         assertEquals(2.218e9, e.strafen(LocalDate.of(2017, 1, 1)), 1.0)
         assertEquals(18e6, e.strafen(LocalDate.of(2019, 1, 1)), 1.0)
@@ -202,7 +202,7 @@ class FirmaKlagenTest {
         assertEquals(2026, j.last().first)
         assertEquals(2, j.first { it.first == 2025 }.second)
         assertEquals(2, j.first { it.first == 2023 }.second)
-        // Urteile zählen nicht als neue Verfahren
+        // Judgements do not count as new proceedings
         assertEquals(0, j.first { it.first == 2022 }.second)
         val s = Klagen.strafenJeJahr(listOf(2023 to 5e6, 2023 to 1e6, 2024 to 2e6, 2005 to 7e9), heute)
         assertEquals(10, s.size)
@@ -210,9 +210,9 @@ class FirmaKlagenTest {
         assertEquals(0.0, s.first { it.first == 2025 }.second, 0.1)
         val e = Klagen.Ergebnis(f)
         assertEquals(1, e.offeneBund)
-        // Offen zuerst, dann der höchste Betrag
+        // Open first, then the highest amount
         assertEquals(listOf("T2025-02-01", "T2010-06-01", "T2023-06-01"), e.sortiert.take(3).map { it.titel })
-        // Nur die DOJ-Mitteilung von 2023 liegt in den letzten fünf Jahren
+        // Only the DOJ release of 2023 lies within the last five years
         assertEquals(5e6, e.strafen(heute), 0.1)
     }
 

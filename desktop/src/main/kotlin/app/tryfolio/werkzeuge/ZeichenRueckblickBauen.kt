@@ -6,11 +6,11 @@ import app.tryfolio.engine.ZeichenRueckblick
 import java.io.File
 import java.time.LocalDate
 
-// Baut assets/indikatoren/zeichen_rueckblick.json (Bodenzeichen an den grossen Tiefs des S&P 500, Messgroessen des
-// Blasen-Detektors an den Hochs vor Einbruechen) aus den Rohreihen, die tools/warnrueckblick/holen.py in einen Ordner
-// legt (Zeilen „JJJJ-MM-TT,Wert“). Rechnung in engine/ZeichenRueckblick.kt; die Datei traegt nur die Werte an den
-// Hochs und Tiefs und die Zaehlung der Phasen, keine Reihen.
-// Aufruf: gradlew :desktop:zeichenRueckblick -Pdaten=<Ordner> [-Pziel=<Datei>]
+// Builds assets/indikatoren/zeichen_rueckblick.json (bottom signals at the major lows of the S&P 500, measures of the
+// bubble detector at the highs before crashes) from the raw series that tools/warnrueckblick/holen.py puts into a
+// folder (lines „JJJJ-MM-TT,Wert“). Calculation in engine/ZeichenRueckblick.kt; the file carries only the values at the
+// highs and lows and the count of the phases, no series.
+// Invocation: gradlew :desktop:zeichenRueckblick -Pdaten=<folder> [-Pziel=<file>]
 
 private fun reihe(ordner: File, name: String, verzug: Int = 0, maxAlter: Int = 10): Reihe? {
     val f = File(ordner, "$name.csv")
@@ -30,7 +30,7 @@ fun main(args: Array<String>) {
     val ziel = File(args[1])
     val gspc = reihe(ordner, "y_gspc")!!
     val wilshire = reihe(ordner, "y_w5000")
-    // Dieselben Reihen, Verzuege und Hoechstalter wie im Warnzeichen-Rueckblick (WarnzeichenRueckblickBauen.kt)
+    // The same series, lags and maximum ages as in the warning signs review (WarnzeichenRueckblickBauen.kt)
     val reihen = listOf(
         WarnRueckblick.R_SP to gspc,
         WarnRueckblick.R_VIX to reihe(ordner, "y_vix"),

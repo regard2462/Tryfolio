@@ -33,18 +33,18 @@ import java.time.YearMonth
 import java.time.ZoneId
 import kotlin.math.abs
 
-// [Leitzins 0.78] Laenderblatt: Leitzins der Zentralbank aus den Daten der BIS. Die Kernzeile (Satz und seit wann) steht
-// immer da, aufgeklappt der Verlauf als Treppe und die letzten Zinsschritte.
+// [Policy rate 0.78] Country sheet: central bank policy rate from the BIS data. The core line (rate and since when) is always
+// there, expanded the history as a step chart and the latest rate moves.
 
 private fun lt(key: String, vararg w: String): String = LeitzinsTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Jahre, die der Verlauf hoechstens zurueckreicht
+// Years the history goes back at most
 private const val VERLAUF_JAHRE = 30
 
-// Zinsschritte, die die Liste zeigt
+// Rate moves the list shows
 private const val SCHRITTE_GEZEIGT = 6
 
-// Die Datei einmal gelesen, gilt fuer alle Laender
+// The file read once, applies to all countries
 internal object LeitzinsLader {
     @Volatile private var stand: Leitzins.Datei? = null
     @Volatile private var versucht = false
@@ -70,13 +70,13 @@ internal fun LaenderLeitzins(state: AppState, land: GlobusLand) {
     LaunchedEffect(Unit) { if (datei == null) datei = LeitzinsLader.laden() }
     val d = datei ?: return
     val gebuendelt = remember(d, land) { Leitzins.fuer(d, land.a2) } ?: return
-    // Neuere Tageswerte der BIS (ein Tag gespeichert); ohne Netz bleibt der gebuendelte Stand
+    // Newer daily values of the BIS (stored for one day); without network the bundled state remains
     var reihe by remember(gebuendelt) { mutableStateOf(gebuendelt) }
     LaunchedEffect(gebuendelt) {
         ohneAbbruch { state.globusLeitzinsTage(Leitzins.gebiet(land.a2), gebuendelt) }.getOrNull()?.let { reihe = Leitzins.ergaenzen(gebuendelt, it) }
     }
     val kern = remember(reihe) { Leitzins.kern(reihe) } ?: return
-    // Endet die Reihe vor mehr als zwei Jahren (Land ohne laufende Meldung), bleibt der Abschnitt weg
+    // If the series ends more than two years ago (country without ongoing reporting), the section is omitted
     val heute = remember { LocalDate.now() }
     if (reihe.bis < heute.year * 12 + heute.monthValue - 1 - 24) return
     var offen by rememberSaveable("leitzins") { mutableStateOf(false) }

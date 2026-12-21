@@ -2,29 +2,29 @@ package app.tryfolio.engine
 
 import java.time.LocalDate
 
-// VX-Terminkurve (seit 5.95): Abrechnungspreise der VIX-Futures der Cboe Futures Exchange aus der taeglichen
-// Settlement-CSV. Monatskontrakte (VX/MonatscodeJahr) ergeben die Kurve; das Verhaeltnis der ersten beiden mit
-// mehr als sieben Tagen Restlaufzeit zeigt die Stimmung des Terminmarkts: ueber 1 Backwardation (akute Angst),
-// ab 0,95 flach, sonst Contango (der Normalfall, ruhiger Markt). Nur der letzte Handelstag, nur im Speicher.
+// VX futures curve (since 5.95): settlement prices of the VIX futures of the Cboe Futures Exchange from the daily
+// settlement CSV. Monthly contracts (VX/MonatscodeJahr) form the curve; the ratio of the first two with
+// more than seven days remaining shows the mood of the futures market: above 1 backwardation (acute fear),
+// from 0.95 flat, otherwise contango (the normal case, calm market). Only the last trading day, only in memory.
 object VxKurve {
 
     const val SEITE = "https://www.cboe.com/us/futures/market_statistics/settlement/"
 
     fun adresse(tag: LocalDate): String = SEITE + "csv?dt=$tag"
 
-    // Ein Kontrakt mit Verfall und Abrechnungspreis; monat true bei Monatskontrakt (VX/X6), false etwa bei
-    // Wochenkontrakten (VX44/X6).
+    // A contract with expiry and settlement price; monat true for a monthly contract (VX/X6), false for instance for
+    // weekly contracts (VX44/X6).
     data class Kontrakt(val symbol: String, val verfall: LocalDate, val preis: Double, val monat: Boolean)
 
-    // Abrechnungen eines Tages, nach Verfall sortiert.
+    // Settlements of one day, sorted by expiry.
     data class Stand(val tag: LocalDate, val kontrakte: List<Kontrakt>)
 
-    // Monatskontrakte wie VX/X6 und VX/Z6; Wochenkontrakte beginnen mit einer Zahl.
+    // Monthly contracts such as VX/X6 and VX/Z6; weekly contracts start with a number.
     private val MONAT = Regex("VX/[A-Z][0-9]+")
 
-    // CSV der Abrechnungspreise; die Spalten werden ueber die Kopfzeile gefunden (Reihenfolge, Anfuehrungszeichen
-    // und Wagenruecklauf egal). Nur Zeilen mit Produkt VX, Preis ueber 0 und Verfall am oder nach dem Tag; ohne
-    // solche Zeile null (Feiertag, Datei noch leer).
+    // CSV of the settlement prices; the columns are found via the header row (order, quotes
+    // and carriage return do not matter). Only rows with product VX, price above 0 and expiry on or after the day; without
+    // such a row null (holiday, file still empty).
     fun lesen(csv: String, tag: LocalDate): Stand? {
         val zeilen = csv.trimStart('\uFEFF').lines()
         for ((i, z) in zeilen.withIndex()) {
@@ -49,31 +49,31 @@ object VxKurve {
         return null
     }
 
-    // Kurve aus den Monatskontrakten: Laufzeit in Tagen gegen den Abrechnungspreis.
+    // Curve from the monthly contracts: term in days against the settlement price.
     fun kurve(s: Stand): Marktkurven.Kurve = Marktkurven.Kurve(
         s.tag.toEpochDay(),
         s.kontrakte.filter { it.monat }
             .map { Marktkurven.Punkt((it.verfall.toEpochDay() - s.tag.toEpochDay()).toInt(), it.preis) })
 
-    // Verhaeltnis des ersten zum zweiten Monatskontrakt mit mehr als sieben Tagen Restlaufzeit; null, wenn es
-    // weniger als zwei solche Kontrakte gibt.
+    // Ratio of the first to the second monthly contract with more than seven days remaining; null if there are
+    // fewer than two such contracts.
     fun verhaeltnis(s: Stand): Double? {
         val monate = s.kontrakte.filter { it.monat && it.verfall.toEpochDay() - s.tag.toEpochDay() > 7 }.take(2)
         if (monate.size < 2) return null
         return monate[0].preis / monate[1].preis
     }
 
-    // Form des Terminmarkts mit denselben Schwellen wie Marktkurven.vixForm (dort fuer VIX gegen VIX3M, hier
-    // fuer das Kontraktverhaeltnis): ueber 1 faellt die Kurve (Backwardation, Angst), ab 0,95 ist sie flach,
-    // sonst steigt sie (Contango, der Normalfall).
+    // Shape of the futures market with the same thresholds as Marktkurven.vixForm (there for VIX against VIX3M, here
+    // for the contract ratio): above 1 the curve falls (backwardation, fear), from 0.95 it is flat,
+    // otherwise it rises (contango, the normal case).
     fun form(q: Double): Marktkurven.VixForm = when {
         q > 1.0 -> Marktkurven.VixForm.BACKWARDATION
         q >= 0.95 -> Marktkurven.VixForm.FLACH
         else -> Marktkurven.VixForm.CONTANGO
     }
 
-    // Eine CSV-Zeile in Felder; Anfuehrungszeichen und doppelte Anfuehrungszeichen darin beachtet,
-    // Wagenruecklauf faellt weg.
+    // A CSV line into fields; quotes and doubled quotes within them are respected,
+    // carriage return is dropped.
     private fun felder(zeile: String): List<String> {
         val aus = ArrayList<String>()
         val sb = StringBuilder()

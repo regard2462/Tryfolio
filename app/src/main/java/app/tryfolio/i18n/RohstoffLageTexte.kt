@@ -1,9 +1,9 @@
 package app.tryfolio.i18n
 
-// Texte zu Rohstoffen auf der Wertpapierseite (0.78): Fuer und Wider (engine/RohstoffWaage.kt), Signale aus dem Kurs,
-// Optionshandel ueber den passenden ETF, Terminkurve und Oel weltweit. Ein Schluessel je Text, Platzhalter {0}, {1} ...
-// fuer Werte. Schluessel der Waage: p.<Treiber>.<0 stuetzt, 1 belastet, 2 neutral> fuer die Aussage, m.<Treiber> fuer die
-// Messung, w.<Treiber> fuer den Wirkungsweg.
+// Texts on commodities on the security page (0.78): pros and cons (engine/RohstoffWaage.kt), signals from the price,
+// options trading via the matching ETF, futures curve and oil worldwide. One key per text, placeholders {0}, {1} ...
+// for values. Keys of the scale: p.<Treiber>.<0 supports, 1 burdens, 2 neutral> for the statement, m.<Treiber> for the
+// measurement, w.<Treiber> for the transmission channel.
 internal object RohstoffLageTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String>): String {
@@ -152,6 +152,6 @@ internal object RohstoffLageTexte {
         "ow.info" to "Monthly figures of the U.S. Energy Information Administration (Short-Term Energy Outlook, as of {0}).\n\n• Production: crude oil, condensate, natural gas liquids, biofuels and refinery gains\n• OPEC+ crude: crude oil only\n• Stocks: commercial inventories of the OECD at month end\n\nThe latest months are EIA estimates.",
     )
 
-    // Alle Schluessel beider Sprachen (der Test fordert, dass keine Sprache einen Schluessel auslaesst)
+    // All keys of both languages (the test requires that no language leaves out a key)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 }

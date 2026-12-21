@@ -10,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Aufgabe B6: freie Copytrading- und Behoerdendaten im Datenbuendel-Schema, Leseweg ueber Daten.text,
-// Pruefer und Fehlerdiagnose fuer Senat / Kongress.
+// task B6: free copy trading and authority data in the data bundle schema, read path via Daten.text,
+// checker and error diagnosis for Senate / Congress.
 class Fassung083CopytradingB6Test {
 
     private val freieB6 = listOf(

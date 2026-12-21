@@ -41,8 +41,8 @@ import app.tryfolio.market.MarketApi
 import app.tryfolio.market.ohneAbbruch
 import kotlinx.coroutines.launch
 
-// [Engpaesse] Spannungsgebiete in der Weltlage: Berichtsdichte der letzten sieben Tage gegen die Wochen davor (GDELT), Blatt
-// mit Konflikten (UCDP), Sanktionen, Werten und Schlagzeilen. Geladen wird erst, wenn der Abschnitt aufgeklappt ist.
+// [Engpaesse] Tension areas in the world situation: density of reporting over the last seven days against the weeks before (GDELT), sheet
+// with conflicts (UCDP), sanctions, securities and headlines. Loading only happens once the section is expanded.
 @Composable
 internal fun SpannungsAbschnitt(state: AppState, onOpen: (String) -> Unit) {
     var offen by rememberSaveable { mutableStateOf(false) }
@@ -54,10 +54,10 @@ internal fun SpannungsAbschnitt(state: AppState, onOpen: (String) -> Unit) {
     var wikiStand by remember { mutableStateOf(state.konfliktWikiBekannt(deutsch)) }
     var ucdpStand by remember { mutableStateOf<Konflikte.Stand?>(null) }
     var karte by remember { mutableStateOf(state.globusKarteBekannt()) }
-    // Im Hintergrund geladen (gespeicherter Stand zuerst), damit die höchsten Gebiete schon zugeklappt zu sehen sind
+    // Loaded in the background (stored state first), so that the highest areas are already visible while collapsed
     LaunchedEffect(Unit) {
         fertig = false
-        // GDELT erlaubt eine Anfrage je fuenf Sekunden: Gebiet fuer Gebiet, jedes erscheint, sobald es da ist
+        // GDELT allows one request every five seconds: area by area, each appears as soon as it is there
         for (g in Spannungen.GEBIETE) ohneAbbruch { state.spannungWert(g) }.getOrNull()?.let { werte = werte + (g.id to it) }
         fertig = true
     }
@@ -79,13 +79,13 @@ internal fun SpannungsAbschnitt(state: AppState, onOpen: (String) -> Unit) {
         }
         AufklappPfeil(offen)
     }
-    // Zugeklappt die drei höchsten Gebiete mit Faktor, aufgeklappt alle
+    // Collapsed, the three highest areas with factor; expanded, all
     val sortiert = Spannungen.sortiert(werte.values.toList())
-    // Balken im Verhaeltnis zum hoechsten Faktor (mindestens 3x), Marke bei 1x (wie in den Wochen davor)
+    // Bars relative to the highest factor (at least 3x), mark at 1x (as in the weeks before)
     val skala = (sortiert.maxOfOrNull { it.faktor } ?: 1.0).coerceAtLeast(3.0)
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         for (w in if (offen) sortiert else sortiert.take(3)) {
-            // Warnfarbe ab derselben Schwelle wie in der Lage
+            // Warning color from the same threshold as in the situation view
             val hoch = w.faktor >= app.tryfolio.engine.Lagebild.SPANNUNG_HOCH
             LageBalkenZeile(
                 S.spName(w.id), Fmt.num(w.faktor, 1) + "×", (w.faktor / skala).coerceIn(0.0, 1.0),
@@ -112,7 +112,7 @@ private class SpannungsDaten(
     val meldungen: List<app.tryfolio.engine.LaenderZusatz.Meldung>,
 )
 
-// Blatt zu einem Spannungsgebiet fuer andere Seiten (Lage): holt den Wert des Gebiets selbst (zwischengespeichert) und oeffnet das Blatt.
+// Sheet for a tension area for other pages (situation view): fetches the area's value itself (cached) and opens the sheet.
 @Composable
 internal fun SpannungsBlattOeffnen(state: AppState, id: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
     var wert by remember { mutableStateOf<Spannungen.Wert?>(null) }
@@ -122,7 +122,7 @@ internal fun SpannungsBlattOeffnen(state: AppState, id: String, onOpen: (String)
     SpannungsBlatt(state, id, wert, onOpen, onDismiss)
 }
 
-// Nach dem geoeffneten Wert oder dem Wirkungsnetz steht das Blatt wieder da
+// After the opened security or the impact network, the sheet is there again
 @Composable
 private fun SpannungsBlatt(state: AppState, id: String, wert: Spannungen.Wert?, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
     WiederkehrBlatt("spannung-" + id) { w -> SpannungsBlattInnen(state, id, wert, { s -> w.verlassen(); onOpen(s) }, onDismiss) }
@@ -137,7 +137,7 @@ private fun SpannungsBlattInnen(state: AppState, id: String, wert: Spannungen.We
     var info by remember(id) { mutableStateOf<Pair<String, String>?>(null) }
     var konfliktDetail by remember(id) { mutableStateOf<Pair<String, List<Konflikte.Konflikt>>?>(null) }
     var artikel by remember(id) { mutableStateOf<MarketApi.NewsItem?>(null) }
-    // Gibt der Nutzer die Zustimmung zu Google News, laden die Schlagzeilen gleich nach
+    // If the user consents to Google News, the headlines load right after
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsState()
     val quelleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { ausWahl.size }
     LaunchedEffect(id, quelleAus) {
@@ -169,7 +169,7 @@ private fun SpannungsBlattInnen(state: AppState, id: String, wert: Spannungen.We
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
-            // Konflikte der beteiligten Staaten (gebuendelte Daten von UCDP)
+            // Conflicts of the states involved (bundled UCDP data)
             val c = d?.konflikte
             val karte = d?.karte
             var konflikteGezeigt = false

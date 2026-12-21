@@ -8,9 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// Vermoegen der weiteren Regierungsmitglieder (Fassung 5.92) ohne Fenster: Liste der Regierung mit Amt in eigener
-// Zeile und „Vermoegen ueber …“, Seite einer Person mit aufgeklappter Vermoegenszeile. Daten echt aus dem Netz;
-// Bilder und Ablauf (regierungvermoegen.txt) unter build/testbilder.
+// Wealth of the further government members (version 5.92) without a window: list of the government with office on its own
+// line and „Vermoegen ueber …“ (wealth over …), page of a person with the wealth row expanded. Real data from the network;
+// images and sequence (regierungvermoegen.txt) under build/testbilder.
 @OptIn(ExperimentalTestApi::class)
 class RegierungVermoegenOberflaecheTest : RundgangBasis("regierungvermoegen.txt") {
 
@@ -26,13 +26,13 @@ class RegierungVermoegenOberflaecheTest : RundgangBasis("regierungvermoegen.txt"
         assertTrue("Copytrading", warteText(S.copyLatestTrades, ms = 60_000))
         tippe(S.copyGovernment)
         warte(120_000) { da(S.ogeTitel) }
-        // Die Liste liest die Vermoegensmeldungen nach und nach, oben zuerst; in der Zeile stehen geschuetzte Leerzeichen
+        // The list reads the asset disclosures little by little, top ones first; the row contains non-breaking spaces
         val ueber = S.rgVermoegen(S.copyOver("")).trim().replace(' ', Char(0xA0))
         val gefunden = warte(900_000) { onAllNodesWithText(ueber, substring = true).fetchSemanticsNodes().size >= 4 }
         notiere("Vermoegen in der Liste: $gefunden, Zeilen " + onAllNodesWithText(ueber, substring = true).fetchSemanticsNodes().size)
         zeit(3000)
         foto("p9-1-regierung-vermoegen")
-        // Seite der ersten Person mit Vermoegen unter dem Praesidenten
+        // Page of the first person with wealth below the President
         val name = onAllNodesWithText(ueber, substring = true).fetchSemanticsNodes().drop(1).firstNotNullOfOrNull { n ->
             listOf("Michael Kratsios", "Scott Kupor", "Kevin Warsh", "Eric Ueland", "Sean McMaster", "Stephen Miller", "Lee Zeldin", "Arjun Mody").firstOrNull { da(it) }
         } ?: "Michael Kratsios"

@@ -29,13 +29,13 @@ import app.tryfolio.plattform.horizontalScrollMaus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [Globale Institutionen 0.81] Abschnitt im Globus: Infokarten zu UN, WHO, IWF, WTO und weiteren Institutionen. Eine Auswahl
-// (Chips) zeigt die Karte: Kernaussage fuer Anleger zuerst, dann Mitglieder (auf dem Globus markierbar), Leitung, Sitz,
-// Gegruendet, Webseite, Termine. Daten: engine/Institutionen.kt, globus/institutionen.json.
+// [Globale Institutionen 0.81] Section in the globe: info cards on UN, WHO, IMF, WTO and further institutions. A selection
+// (chips) shows the card: key message for investors first, then members (can be marked on the globe), leadership, headquarters,
+// founded, website, dates. Data: engine/Institutionen.kt, globus/institutionen.json.
 
 internal fun ix(key: String, vararg w: String): String = InstitutionenTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Eine gebuendelte Datei einmal gelesen, gilt fuer alle Stellen der App
+// A bundled file read once, valid for all places in the app
 internal class BuendelLader<T : Any>(private val datei: String, private val lesen: (String) -> T?) {
     @Volatile private var stand: T? = null
     @Volatile private var versucht = false
@@ -55,7 +55,7 @@ internal val InstitutionenLader = BuendelLader(Institutionen.DATEI) { Institutio
 internal val BoersenLader = BuendelLader(LaenderBoersen.DATEI) { LaenderBoersen.lesen(it) }
 internal val ParteienLader = BuendelLader(LaenderParteien.DATEI) { LaenderParteien.lesen(it) }
 
-// Stand JJJJ-MM-TT als Monat und Jahr; unlesbar bleibt unveraendert
+// As-of date YYYY-MM-DD as month and year; unreadable stays unchanged
 internal fun datenStandText(stand: String): String = app.tryfolio.engine.Alter.marke(stand).ifEmpty { stand }
 
 @Composable
@@ -100,7 +100,7 @@ internal fun GlobusInstitutionen(markiert: String?, onMarkieren: (String?) -> Un
                     modifier = Modifier.padding(horizontal = 20.dp).textKlick(0.dp, onClick = { onMarkieren(if (an) null else karte.id) }).padding(vertical = 8.dp),
                 )
             }
-            // Ein Amt ohne Namen sagt nichts: die Zeile entfaellt
+            // An office without a name says nothing: the line is omitted
             karte.leitung?.takeIf { it.name != null }?.let { l -> KeyValueRow(ix("inst.leitung"), Institutionen.leitungText(l, deutsch)) }
             karte.sitz?.let { KeyValueRow(ix("inst.sitz"), it.je(deutsch)) }
             karte.jahr?.let { KeyValueRow(ix("inst.gegruendet"), it.toString()) }
@@ -116,7 +116,7 @@ internal fun GlobusInstitutionen(markiert: String?, onMarkieren: (String?) -> Un
     if (info) MarktInfoBlatt(ix("inst.titel"), ix("inst.info", datenStandText(d.stand))) { info = false }
 }
 
-// Hinweis unter dem Globus, solange die Mitglieder einer Institution markiert sind
+// Note below the globe while the members of an institution are marked
 @Composable
 internal fun InstitutionenMarkierung(markiert: String, onAus: () -> Unit) {
     var datei by remember { mutableStateOf(InstitutionenLader.gespeichert()) }

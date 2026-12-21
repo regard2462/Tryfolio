@@ -2,15 +2,15 @@ package app.tryfolio.market
 
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.81] Zuordnung zwischen dem Symbol, unter dem Kurse abgefragt werden (Frankfurter Alias .F), und dem kanonischen Symbol der
-// Notierung (.DE). Yahoo fragt das Symbol der Notierung, alle anderen Quellen und die eigene Kursdatei bekommen das kanonische
-// Symbol, dazu die ISIN aus dem Katalog, damit kein Rueckfall am Alias scheitert.
+// [0.81] Mapping between the symbol under which prices are queried (Frankfurt alias .F) and the canonical symbol of the
+// listing (.DE). Yahoo is asked for the listing's symbol, all other sources and the own price file get the canonical
+// symbol, plus the ISIN from the catalogue, so that no fallback fails on the alias.
 object Symbolabbild {
     private val kanon = ConcurrentHashMap<String, String>()
 
     class Abbild(val daten: String, val kanonisch: String, val isin: String)
 
-    // daten ist die Notierung, unter der der Wert kanonisch gefuehrt wird; gleiche Symbole loeschen eine fruehere Zuordnung
+    // daten is the listing under which the security is carried canonically; equal symbols delete an earlier mapping
     fun merken(daten: String, kanonisch: String) {
         if (daten == kanonisch) kanon.remove(daten) else kanon[daten] = kanonisch
     }

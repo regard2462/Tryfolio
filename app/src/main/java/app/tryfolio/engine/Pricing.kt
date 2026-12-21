@@ -12,25 +12,25 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Bewertung der Hebelprodukte aus dem Live-Kurs des Basiswerts. Knock-out: innerer Wert durch Bezugsverhaeltnis,
-// Faktor-Zertifikat: taegliche Hebelwirkung, Optionsschein: Black-Scholes mit impliziter Volatilitaet.
-// Basispreis und Schwelle in Handelswaehrung, fx ist EUR je Einheit dieser Waehrung, spot immer in EUR.
+// Valuation of the leveraged products from the live price of the underlying. Knock-out: intrinsic value divided by ratio,
+// factor certificate: daily leverage effect, warrant: Black-Scholes with implied volatility.
+// Strike and barrier in trading currency, fx is EUR per unit of this currency, spot always in EUR.
 object Pricing {
 
-    // Zinssatz fuer Finanzierung und Abzinsung, wenn kein aktueller Satz uebergeben wird.
+    // Interest rate for financing and discounting if no current rate is passed.
     const val RATE = 0.025
 
     const val MIN_PRICE = 0.001
 
-    // Restwert je Stueck nach einem Knock-out, so zahlt es der Emittent zurueck.
+    // Residual value per unit after a knock-out, as the issuer pays it back.
     const val KO_RESIDUAL = 0.001
 
     private const val DAY_MS = 86_400_000.0
     private const val YEAR_MS = 365.0 * DAY_MS
 
-    // ------------------------------------------------------------ Normalverteilung
+    // ------------------------------------------------------------ Normal distribution
 
-    // Standardnormalverteilung ueber erf nach Abramowitz/Stegun 7.1.26, Fehler fuer Phi < 7.5e-8.
+    // Standard normal distribution via erf after Abramowitz/Stegun 7.1.26, error for Phi < 7.5e-8.
     fun normCdf(x: Double): Double {
         val a1 = 0.254829592; val a2 = -0.284496736; val a3 = 1.421413741
         val a4 = -1.453152027; val a5 = 1.061405429; val p = 0.3275911
@@ -47,11 +47,11 @@ object Pricing {
 
     data class Greeks(val price: Double, val delta: Double, val gamma: Double, val vega: Double, val theta: Double)
 
-    // s Kurs des Basiswerts, k Basispreis, t Restlaufzeit in Jahren,
-    // vol Volatilitaet p. a., call true = Call, r risikoloser Zins, q Dividendenrendite als Anteil (Merton, 0 = keine).
+    // s price of the underlying, k strike, t remaining term in years,
+    // vol volatility p. a., call true = call, r risk-free rate, q dividend yield as a fraction (Merton, 0 = none).
     fun blackScholes(s: Double, k: Double, t: Double, vol: Double, call: Boolean, r: Double = RATE, q: Double = 0.0): Greeks {
         if (s <= 0 || k <= 0) return Greeks(0.0, 0.0, 0.0, 0.0, 0.0)
-        // Abgelaufen: nur noch innerer Wert
+        // Expired: only intrinsic value left
         if (t <= 0.0 || vol <= 0.0) {
             val intrinsic = if (call) max(0.0, s - k) else max(0.0, k - s)
             val delta = if (call) (if (s > k) 1.0 else 0.0) else (if (s < k) -1.0 else 0.0)
@@ -61,7 +61,7 @@ object Pricing {
         val d1 = (ln(s / k) + (r - q + vol * vol / 2.0) * t) / (vol * sqrtT)
         val d2 = d1 - vol * sqrtT
         val disc = exp(-r * t)
-        // Abschlag des Kurses um die Dividenden bis zum Verfall
+        // Deduction of the dividends up to expiry from the price
         val fq = exp(-q * t)
         val price: Double
         val delta: Double
@@ -80,8 +80,8 @@ object Pricing {
         return Greeks(max(0.0, price), delta, gamma, vega, theta)
     }
 
-    // Volatilitaetslaecheln: weit aus dem Geld liegende Basispreise werden mit etwas hoeherer
-    // Volatilitaet bewertet, Puts unterhalb des Kurses zusaetzlich (Absicherungsnachfrage).
+    // Volatility smile: strikes far out of the money are valued with slightly higher
+    // volatility, puts below the price additionally (hedging demand).
     fun smileVol(base: Double, spot: Double, strike: Double, call: Boolean): Double {
         if (spot <= 0 || strike <= 0) return base
         val m = ln(strike / spot)
@@ -89,14 +89,14 @@ object Pricing {
         return (base * (1.0 + 0.12 * abs(m)) + base * skew).coerceIn(0.05, 3.0)
     }
 
-    // ------------------------------------------------------------ Produktpreis
+    // ------------------------------------------------------------ Product price
 
     fun strikeEur(d: Derivative, fx: Double): Double = d.strike * fx
 
     fun barrierEur(d: Derivative, fx: Double): Double = d.barrier * fx
 
-    // Preis beim Basiswertkurs spot in EUR. Faktor-Zertifikate brauchen den fortgeschriebenen Stand aus d.
-    // Ein ausgeknocktes Produkt notiert zum Restwert, bis es zurueckgezahlt wird.
+    // Price at underlying price spot in EUR. Factor certificates need the carried-forward state from d.
+    // A knocked-out product quotes at the residual value until it is paid back.
     fun price(d: Derivative, spot: Double, now: Long = System.currentTimeMillis(), fx: Double = 1.0, rate: Double = RATE): Double {
         if (d.isKnockedOut) return max(KO_RESIDUAL, d.restwert)
         if (spot <= 0.0) return 0.0
@@ -131,15 +131,15 @@ object Pricing {
         else -> false
     }
 
-    // Ob Tagestief (Long) bzw. Tageshoch (Short) die Schwelle beruehrt hat, auch wenn der letzte Kurs wieder darueber liegt.
+    // Whether the day low (long) or day high (short) touched the barrier, even if the last price is above it again.
     fun tagesKnockout(d: Derivative, dayLow: Double, dayHigh: Double, fx: Double = 1.0): Boolean = when (d.kind) {
         DerivativeKind.KO_LONG -> dayLow > 0 && dayLow <= barrierEur(d, fx)
         DerivativeKind.KO_SHORT -> dayHigh > 0 && dayHigh >= barrierEur(d, fx)
         else -> false
     }
 
-    // Restwert eines Mini Futures nach dem Stop-Loss: innerer Wert zum Stop-Loss-Kurs, hoechstens zur Schwelle.
-    // Bei einer Kurslucke durch den Basispreis bleibt nur der Mindestwert.
+    // Residual value of a mini future after the stop-loss: intrinsic value at the stop-loss price, at most at the barrier.
+    // On a price gap through the strike only the minimum value remains.
     fun restwert(d: Derivative, spot: Double, fx: Double = 1.0): Double {
         val b = barrierEur(d, fx)
         val kurs = when (d.kind) {
@@ -150,8 +150,8 @@ object Pricing {
         return max(KO_RESIDUAL, intrinsic(d, kurs, fx))
     }
 
-    // Taeglich wird der Hebel auf die Tagesrendite angewendet. factorRef ist der Referenzkurs des Tages,
-    // factorPrice der Stand zu diesem Kurs.
+    // The leverage is applied daily to the daily return. factorRef is the reference price of the day,
+    // factorPrice the level at this price.
     fun factorPrice(d: Derivative, spot: Double): Double {
         val ref = if (d.factorRef > 0) d.factorRef else spot
         val base = if (d.factorPrice > 0) d.factorPrice else 1.0
@@ -159,24 +159,24 @@ object Pricing {
         return max(MIN_PRICE, base * hebel(d.factor, ret))
     }
 
-    // Restwert nach einem Reset: faellt der Stand an einem Tag um 85 % oder mehr, bleiben 15 %.
+    // Residual value after a reset: if the level falls by 85 % or more in one day, 15 % remain.
     const val RESET_REST = 0.15
 
-    // Jahresgebuehr der Faktor-Zertifikate.
+    // Annual fee of the factor certificates.
     const val FAKTOR_GEBUEHR = 0.005
 
-    // Hebel auf die Rendite seit dem Referenzkurs, mit Reset. Gilt fuer Live-Preis und Verlauf gleich.
+    // Leverage on the return since the reference price, with reset. Applies equally to live price and history.
     fun hebel(factor: Double, ret: Double): Double = max(RESET_REST, 1.0 + factor * ret)
 
-    // Fortschreibung je Tag: Long zahlt Zinsen auf den geliehenen Teil (Faktor - 1), Short erhaelt Zinsen auf Einlage
-    // und Leerverkaufserloes (Faktor + 1). Beide zahlen die Gebuehr.
+    // Carry-forward per day: long pays interest on the borrowed part (factor - 1), short receives interest on the stake
+    // and short sale proceeds (factor + 1). Both pay the fee.
     fun finanzierungJeTag(factor: Double, rate: Double): Double {
         val zins = if (factor > 0) -(factor - 1.0) * rate else (abs(factor) + 1.0) * rate
         return 1.0 + (zins - FAKTOR_GEBUEHR) / 365.0
     }
 
-    // Tageswechsel oder Intraday-Reset. Ohne Reset koennte der Wert bei starken Bewegungen negativ werden,
-    // wie bei echten Faktor-Zertifikaten loest ein Verlust von 85 % einen Reset aus.
+    // Day change or intraday reset. Without a reset the value could become negative on strong moves,
+    // as with real factor certificates a loss of 85 % triggers a reset.
     fun rollFactor(d: Derivative, spot: Double, dayChanged: Boolean, rate: Double = RATE): Derivative {
         if (!d.kind.isFactor || spot <= 0) return d
         val ref = if (d.factorRef > 0) d.factorRef else spot
@@ -190,7 +190,7 @@ object Pricing {
         return d.copy(factorPrice = p, factorRef = spot)
     }
 
-    // Effektiver Hebel (Omega) zum aktuellen Kurs.
+    // Effective leverage (omega) at the current price.
     fun leverage(d: Derivative, spot: Double, now: Long = System.currentTimeMillis(), fx: Double = 1.0, rate: Double = RATE): Double {
         if (spot <= 0 || d.isKnockedOut) return 0.0
         return when {
@@ -207,7 +207,7 @@ object Pricing {
         }
     }
 
-    // Aufgeld eines Optionsscheins in Prozent: was der Basiswert bis zur Faelligkeit laufen muss.
+    // Premium of a warrant in percent: what the underlying must move by maturity.
     fun premiumPct(d: Derivative, spot: Double, now: Long, fx: Double = 1.0, rate: Double = RATE): Double {
         if (!d.kind.isOption || spot <= 0) return 0.0
         val p = price(d, spot, now, fx, rate) * d.ratio
@@ -216,7 +216,7 @@ object Pricing {
         return (if (d.kind == DerivativeKind.CALL) breakEven / spot - 1.0 else 1.0 - breakEven / spot) * 100.0
     }
 
-    // Innerer Wert je Stueck in EUR.
+    // Intrinsic value per unit in EUR.
     fun intrinsic(d: Derivative, spot: Double, fx: Double = 1.0): Double {
         val k = strikeEur(d, fx)
         return when (d.kind) {
@@ -226,28 +226,28 @@ object Pricing {
         }
     }
 
-    // Die Spanne liegt symmetrisch um den Mittelkurs, bps ist die Gesamtspanne in Basispunkten (100 bp = 1 %).
+    // The spread lies symmetrically around the mid price, bps is the total spread in basis points (100 bp = 1 %).
     fun bid(mid: Double, bps: Double): Double = max(0.0, mid * (1.0 - bps / 20_000.0))
 
     fun ask(mid: Double, bps: Double): Double = max(0.0, mid * (1.0 + bps / 20_000.0))
 
-    // Kaufen zum Brief, Verkaufen zum Geld, sonst Mittelkurs.
+    // Buy at the ask, sell at the bid, otherwise mid price.
     fun withSpread(mid: Double, bps: Double, buying: Boolean?): Double = when (buying) {
         true -> ask(mid, bps)
         false -> bid(mid, bps)
         null -> mid
     }
 
-    // Abstand zur Knock-out-Schwelle in Prozent.
+    // Distance to the knock-out barrier in percent.
     fun distanceToBarrier(d: Derivative, spot: Double, fx: Double = 1.0): Double {
         if (!d.kind.isKnockout || spot <= 0 || d.barrier <= 0) return 0.0
         return abs(spot - barrierEur(d, fx)) / spot * 100.0
     }
 
-    // Grobe annualisierte Volatilitaet aus Schlusskursen, fallback bei zu wenigen Daten. tageProJahr: 252 Handelstage,
-    // bei Kryptowerten 365, weil sie auch am Wochenende handeln.
+    // Rough annualized volatility from closing prices, fallback with too little data. tageProJahr: 252 trading days,
+    // for crypto assets 365, because they also trade at the weekend.
     fun historicalVol(closes: List<Double>, fallback: Double = 0.30, tageProJahr: Double = 252.0): Double {
-        // Nur ungueltige Paare fallen weg, Tage ohne Kursaenderung zaehlen mit.
+        // Only invalid pairs are dropped, days without a price change count.
         val rets = closes.zipWithNext().filter { (a, b) -> a > 0 && b > 0 }.map { (a, b) -> ln(b / a) }
         if (rets.size < 20) return fallback
         val mean = rets.average()

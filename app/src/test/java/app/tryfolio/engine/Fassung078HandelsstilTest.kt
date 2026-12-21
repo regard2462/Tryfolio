@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.78: Handelsstile im Strategietest. Jede Regel gehoert zu einem Stil, das Ergebnis wird nach der mittleren
-// Haltedauer eingeordnet, Daytrading und Scalping haben keine Regel.
+// Version 0.78: trading styles in the strategy test. Every rule belongs to a style, the result is classified by the mean
+// holding period, day trading and scalping have no rule.
 class Fassung078HandelsstilTest {
 
     private fun ergebnis(vararg tage: Int) = StrategieLabor.Ergebnis(
@@ -37,20 +37,20 @@ class Fassung078HandelsstilTest {
         assertEquals(Handelsstil.POSITION, Handelsstil.nachHaltedauer(30.5))
         assertEquals(Handelsstil.POSITION, Handelsstil.nachHaltedauer(252.0))
         assertEquals(Handelsstil.BUY_AND_HOLD, Handelsstil.nachHaltedauer(253.0))
-        // Kein Ergebnis landet bei Scalping
+        // No result ends up under scalping
         assertTrue((0..2000).none { Handelsstil.nachHaltedauer(it / 4.0) == Handelsstil.SCALPING })
     }
 
     @Test fun stilAusDemErgebnis() {
-        // Mittel 4 Handelstage
+        // Mean 4 trading days
         assertEquals(Handelsstil.SWING, Handelsstil.von(Art.SMA, ergebnis(3, 4, 5)))
-        // Mittel 90 Handelstage: die gemessene Dauer zaehlt, nicht der Stil der Regel
+        // Mean 90 trading days: the measured duration counts, not the style of the rule
         assertEquals(Handelsstil.POSITION, Handelsstil.von(Art.RSI, ergebnis(60, 120)))
         assertEquals(Handelsstil.BUY_AND_HOLD, Handelsstil.von(Art.KREUZ, ergebnis(400, 600)))
-        // Ohne Geschaefte gilt der Stil der Regel
+        // Without trades the style of the rule applies
         assertEquals(Handelsstil.POSITION, Handelsstil.von(Art.MACD, ergebnis()))
         assertEquals(Handelsstil.SWING, Handelsstil.von(Art.BOLLINGER, ergebnis()))
-        // Kaufen und Halten bleibt Buy and Hold, auch in einem kurzen Zeitraum
+        // Buy and hold stays buy and hold, even in a short period
         assertEquals(Handelsstil.BUY_AND_HOLD, Handelsstil.von(Art.HALTEN, ergebnis(100)))
     }
 
@@ -74,7 +74,7 @@ class Fassung078HandelsstilTest {
             assertEquals(dauern.size, dauern.toSet().size)
             assertTrue(s.st("hs.zeile").isNotBlank())
             val e = s.st("hs.erklaerung")
-            // Ein Stichpunkt je Stil, jeder mit dem Namen des Stils
+            // One bullet point per style, each with the name of the style
             assertEquals(Handelsstil.entries.size, e.split('\n').count { it.startsWith("• ") })
             for (n in namen) assertTrue(n, e.contains("• $n: "))
             for (t in namen + dauern + e + s.st("hs.zeile")) {
@@ -84,7 +84,7 @@ class Fassung078HandelsstilTest {
         }
         assertEquals("Swing Trading  Tage bis Wochen", De.st("hs.gruppe", listOf(De.st("hs.SWING"), De.st("hs.dauer.SWING"))))
         assertEquals("Swing trading  Days to weeks", En.st("hs.gruppe", listOf(En.st("hs.SWING"), En.st("hs.dauer.SWING"))))
-        // Die Erklaerung nennt die Grenzen, mit denen gerechnet wird
+        // The explanation states the limits used in the calculation
         assertTrue(De.st("hs.erklaerung").contains("bis " + Handelsstil.SWING_BIS.toInt() + " Handelstage"))
         assertTrue(De.st("hs.erklaerung").contains("bis " + Handelsstil.POSITION_BIS.toInt() + " "))
         assertTrue(En.st("hs.erklaerung").contains("up to " + Handelsstil.SWING_BIS.toInt() + " trading days"))

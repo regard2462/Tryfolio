@@ -11,12 +11,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Welle 1 SEC [0.88]: Form 10 (10-12B, 10-12G) und S-4/F-4 als Ereigniszeile, 8-K Item 1.02 und 2.03 als Warnzeichen, 13F-HR/A NEW HOLDINGS,
-// Wertpapierleihe im N-PORT, Absicht aus Item 4 der Schedule 13D, 10b5-1 in den Fussnoten von Form 4.
-// Die Listen unter sec/welle1_*_submissions.json sind echte Antworten von data.sec.gov/submissions (HyOrc Corp, MOBIX LABS auf Zeilen ab
-// 2022-06 gekuerzt, Phoenix Asset Management Partners), abgerufen am 08.12.2026 mit der Kennung "Tryfolio/0.88". Die Dokumente bei
-// www.sec.gov (Form 4, Schedule 13D, N-PORT, primary_doc.xml der 13F) waren mit dieser Kennung nicht abrufbar (403, nichts umgangen):
-// Die XML-Ausschnitte in den Tests unten sind nach den Elementnamen der SEC nachgebaut und keine echten Dateien.
+// Wave 1 SEC [0.88]: Form 10 (10-12B, 10-12G) and S-4/F-4 as event row, 8-K Item 1.02 and 2.03 as warning signs, 13F-HR/A NEW HOLDINGS,
+// securities lending in N-PORT, intent from Item 4 of Schedule 13D, 10b5-1 in the footnotes of Form 4.
+// The lists under sec/welle1_*_submissions.json are real responses from data.sec.gov/submissions (HyOrc Corp, MOBIX LABS shortened to rows
+// from 2022-06, Phoenix Asset Management Partners), fetched on 08.12.2026 with the user agent "Tryfolio/0.88". The documents at
+// www.sec.gov (Form 4, Schedule 13D, N-PORT, primary_doc.xml of the 13F) could not be fetched with this user agent (403, nothing circumvented):
+// The XML excerpts in the tests below are reconstructed from the SEC's element names and are not real files.
 class Fassung088Welle1SecTest {
 
     private fun res(name: String): String = javaClass.getResourceAsStream("/sec/$name")!!.readBytes().toString(Charsets.UTF_8)
@@ -30,9 +30,9 @@ class Fassung088Welle1SecTest {
         val a = e.single { it.art == AchtK.EreignisArt.ABSPALTUNG }
         assertEquals("2025-09-22", a.tag)
         assertEquals("10-12G", a.form)
-        // Die Anmeldung und fuenf Aenderungen (10-12G/A bis 2026-03-23) sind ein Ereignis
+        // The registration and five amendments (10-12G/A up to 2026-03-23) are one event
         assertEquals(6, a.anzahl)
-        // Das Formular 15-12G von 2021 liegt ausserhalb von 24 Monaten und ist kein Ereignis dieser Art
+        // The form 15-12G of 2021 lies outside 24 months and is not an event of this kind
         assertEquals(1, e.size)
     }
 
@@ -41,7 +41,7 @@ class Fassung088Welle1SecTest {
         assertEquals("2023-04-10", e.tag)
         assertEquals("S-4", e.form)
         assertEquals(4, e.anzahl)
-        // Ein Jahr spaeter ist das Ereignis aus dem Fenster
+        // One year later the event is out of the window
         assertTrue(AchtK.formEreignisse(mobix, LocalDate.of(2026, 12, 8)).none { it.art == AchtK.EreignisArt.FUSIONSANMELDUNG })
     }
 
@@ -55,13 +55,13 @@ class Fassung088Welle1SecTest {
 
     @Test fun kuendigungMitNeuerVereinbarungIstErsatzUndSchuldenSindZusammengefasst() {
         val w = AchtK.warnzeichen(mobix, heute, emptyMap())
-        // 2026-05-19: 1.01 + 1.02 + 2.03 in einer Meldung: Ersatz, zaehlt nicht; 2026-10-19 und 2026-11-13: 1.02 allein
+        // 2026-05-19: 1.01 + 1.02 + 2.03 in one filing: replacement, does not count; 2026-10-19 and 2026-11-13: 1.02 alone
         val k = w.filter { it.art == Art.KUENDIGUNG }
         assertEquals(setOf("2026-11-13", "2026-10-19", "2026-05-19"), k.map { it.tag }.toSet())
         assertTrue(k.single { it.tag == "2026-05-19" }.detail!!.routine)
         assertFalse(AchtK.zaehlt(k.single { it.tag == "2026-05-19" }))
         assertTrue(AchtK.zaehlt(k.single { it.tag == "2026-10-19" }))
-        // 2.03 steht als eine Zeile mit der Zahl der Meldungen der letzten zwoelf Monate (2026-04-03, 05-19, 06-26, 08-28)
+        // 2.03 is one row with the number of filings of the last twelve months (2026-04-03, 05-19, 06-26, 08-28)
         val s = w.single { it.art == Art.NEUE_SCHULD }
         assertEquals("2026-08-28", s.tag)
         assertEquals(4, s.detail!!.anzahl)
@@ -95,7 +95,7 @@ class Fassung088Welle1SecTest {
         val liste = Edgar13f.nachtraege(res("welle1_phoenix_submissions.json"))
         assertEquals(listOf("0001685660-26-000021", "0001685660-26-000022"), liste.map { it.accession })
         assertTrue(liste.all { it.stichtag == "2024-12-31" && it.eingang == "2026-10-06" })
-        // Die erste Meldung zum Stichtag steht weiter nur in meldungen (13F-HR)
+        // The first filing for the reporting date is still only in meldungen (13F-HR)
         val hr = Edgar13f.meldungen(res("welle1_phoenix_submissions.json")).first { it.stichtag == "2024-12-31" }
         assertEquals("0001685660-26-000017", hr.accession)
         assertTrue(liste.all { it.eingang >= hr.eingang })
@@ -118,7 +118,7 @@ class Fassung088Welle1SecTest {
         assertEquals(listOf("CCC", "AAA", "BBB"), mit.map { it.cusip })
         assertTrue(mit.first { it.cusip == "CCC" }.nachgemeldet)
         assertFalse(mit.first { it.cusip == "AAA" }.nachgemeldet)
-        // eine Position, die schon in der ersten Meldung stand, wird nur aufgestockt
+        // a position that was already in the first filing is only increased
         val b = mit.first { it.cusip == "BBB" }
         assertEquals(120.0, b.wert, 0.0)
         assertEquals(12.0, b.stueck, 0.0)
@@ -136,7 +136,7 @@ class Fassung088Welle1SecTest {
         val xml = "<invstOrSecs>" + pos("A", 500.0, attr) + pos("B", 300.0, elem) + pos("C", 200.0, nein) + "</invstOrSecs><seriesName>X ETF</seriesName><seriesId>S1</seriesId><repPdDate>2026-09-30</repPdDate>"
         val e = NportBestand.lesen(xml)!!
         assertEquals(0.0755, e.verliehen!!, 1e-9)
-        // Ohne Leihe keine Angabe
+        // Without lending no value
         assertNull(NportBestand.lesen(xml.replace("loanVal=\"25.5\"", "loanVal=\"0\"").replace("<loanVal>50</loanVal>", "<loanVal>0</loanVal>"))!!.verliehen)
     }
 
@@ -162,7 +162,7 @@ class Fassung088Welle1SecTest {
         val (k, s) = SecFormen.absicht(SecFormen.item4(item4(passiv)))
         assertEquals("PASSIV", k)
         assertEquals("The shares were acquired solely for investment purposes.", s)
-        // Nur Vorbehalte: keine Einstufung
+        // Only reservations: no classification
         assertEquals("-" to "", SecFormen.absicht("The Reporting Persons may engage in discussions with the Board and reserve the right to nominate directors."))
         assertEquals("-" to "", SecFormen.absicht(""))
     }
@@ -173,7 +173,7 @@ class Fassung088Welle1SecTest {
             "<reportingPersonName>Muster Capital LP</reportingPersonName><classPercent>6.1</classPercent></edgarSubmission>"
         val h = SecFormen.schedule13(xml, "SCHEDULE 13D", "0001-26-000001", "2026-11-01").single()
         assertEquals("AKTIVISTISCH", h.absicht)
-        // 13G zeigt keine Absicht
+        // 13G shows no intent
         assertEquals("", SecFormen.schedule13(xml.replace("SCHEDULE 13D", "SCHEDULE 13G"), "SCHEDULE 13G", "0001-26-000002", "2026-11-01").single().absicht)
     }
 
@@ -190,11 +190,11 @@ class Fassung088Welle1SecTest {
     @Test fun planAusFussnoteNurOhneKaestchen() {
         val mitNotiz = kopf + "<footnotes><footnote id=\"F1\">The sales were effected pursuant to a Rule 10b5-1 trading plan adopted on January 3, 2022.</footnote></footnotes></ownershipDocument>"
         assertTrue(SecInsider.form4(mitNotiz, "0001-22-000001", "2022-03-02").single().plan)
-        // Kaestchen ausdruecklich leer: es gilt das Kaestchen
+        // Checkbox explicitly empty: the checkbox applies
         assertFalse(SecInsider.form4(mitNotiz.replace("</ownershipDocument>", "<aff10b5One>0</aff10b5One></ownershipDocument>"), "0001-22-000002", "2022-03-02").single().plan)
-        // Kaestchen gesetzt
+        // Checkbox set
         assertTrue(SecInsider.form4(kopf + "<aff10b5One>1</aff10b5One></ownershipDocument>", "0001-22-000003", "2022-03-02").single().plan)
-        // Verneinung in der Fussnote
+        // Negation in the footnote
         val nein = kopf + "<footnotes><footnote id=\"F1\">The sales were not made pursuant to a Rule 10b5-1 plan.</footnote></footnotes></ownershipDocument>"
         assertFalse(SecInsider.form4(nein, "0001-22-000004", "2022-03-02").single().plan)
     }

@@ -34,9 +34,9 @@ import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// Kurse in der Mitteilungsleiste (0.88, nur Android): ein Schalter (ab Werk aus) und die Wahl von bis zu drei Werten aus Depot und
-// Merkliste. Auf Desktop und iOS steht die Zeile nicht da (KursLeisteHaken.verfuegbar). Die Berechtigung fuer Mitteilungen
-// wird beim Einschalten angefragt; fehlt sie, fuehrt eine Zeile in die Systemeinstellungen.
+// Prices in the notification bar (0.88, Android only): a switch (off by default) and the choice of up to three securities from portfolio and
+// watchlist. On desktop and iOS the row is not there (KursLeisteHaken.verfuegbar). The notification permission
+// is requested on switching on; if it is missing, a row leads to the system settings.
 @Composable
 internal fun KursLeisteAbschnitt(state: AppState, settings: Settings, scope: CoroutineScope) {
     if (!KursLeisteHaken.verfuegbar) return
@@ -45,7 +45,7 @@ internal fun KursLeisteAbschnitt(state: AppState, settings: Settings, scope: Cor
     var abgelehnt by remember { mutableStateOf(false) }
     val konto by state.account.collectAsStateWithLifecycle()
     val auswahl = remember(settings.kursLeisteWerte) { KursLeiste.lesen(settings.kursLeisteWerte) }
-    // Kandidaten: Werte im Depot, dann die Merkliste; Name wie in der Liste
+    // Candidates: securities in the portfolio, then the watchlist; name as in the list
     val kandidaten = remember(konto.positions, konto.watchlist) {
         val depot = konto.positions.filter { !it.isDerivative && it.qty > 0 }.map { it.symbol to it.name }
         val merk = konto.watchlist.map { it to (Symbols.find(it)?.name ?: it) }

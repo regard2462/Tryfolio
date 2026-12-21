@@ -6,14 +6,14 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Saisonmuster: Rendite je Monat aus Tageskursen, Mittel und Anteil positiver Monate je Kalendermonat; die mitgelieferte
-// Auswertung fuer S&P 500 und DAX.
+// Seasonal patterns: return per month from daily prices, mean and share of positive months per calendar month; the bundled
+// evaluation for S&P 500 and DAX.
 class Fassung078SaisonTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
-    // Drei Jahre, je Monat ein Schlusskurs am letzten Tag: Januar +10 %, Februar -5 %, alle anderen Monate unveraendert;
-    // im dritten Jahr faellt auch der Januar (-10 %)
+    // Three years, one close on the last day of each month: January +10 %, February -5 %, all other months unchanged;
+    // in the third year January falls too (-10 %)
     private fun reihe(): Pair<LongArray, DoubleArray> {
         val tage = ArrayList<Long>()
         val kurs = ArrayList<Double>()
@@ -29,7 +29,7 @@ class Fassung078SaisonTest {
             val d = LocalDate.of(j, m, 1)
             tage += d.withDayOfMonth(d.lengthOfMonth()).toEpochDay(); kurs += v
         }
-        // angebrochener Januar 2023
+        // incomplete January 2023
         tage += LocalDate.of(2023, 1, 5).toEpochDay(); kurs += v * 2
         return tage.toLongArray() to kurs.toDoubleArray()
     }
@@ -40,15 +40,15 @@ class Fassung078SaisonTest {
         assertEquals(36, monate.size)
         val s = Kursmuster.saison(monate)
         assertEquals(12, s.size)
-        // Januar: +10, +10, -10
+        // January: +10, +10, -10
         assertEquals(Kursmuster.Wert(3.33, 2, 3), s[0])
         assertEquals(Kursmuster.Wert(-5.0, 0, 3), s[1])
-        // Unveraendert zaehlt nicht als Plus
+        // Unchanged does not count as positive
         for (m in 2..11) assertEquals(Kursmuster.Wert(0.0, 0, 3), s[m])
     }
 
     @Test fun lueckeImMonatsverlaufZaehltNicht() {
-        // Nach dem Maerz fehlt der April: der Mai hat keinen Vormonat
+        // April is missing after March: May has no previous month
         val enden = listOf(2020 * 12 + 1 to 100.0, 2020 * 12 + 2 to 110.0, 2020 * 12 + 4 to 121.0, 2020 * 12 + 5 to 121.0)
         val m = Kursmuster.monatsRenditen(enden)
         assertEquals(listOf(2020 * 12 + 2, 2020 * 12 + 5), m.map { it.first })
@@ -66,7 +66,7 @@ class Fassung078SaisonTest {
             assertEquals(12, x.monate.size)
             val von = x.monatVon.take(4).toInt() * 12 + x.monatVon.drop(5).toInt() - 1
             val bis = x.monatBis.take(4).toInt() * 12 + x.monatBis.drop(5).toInt() - 1
-            // Jeder Monat der Spanne zaehlt in seinem Kalendermonat, hoechstens einzelne Monate fehlen
+            // Every month of the span counts in its calendar month, at most individual months are missing
             for (m in 0..11) {
                 val erwartet = (von..bis).count { it % 12 == m }
                 assertTrue(x.id + " " + m, x.monate[m].anzahl in (erwartet - 1)..erwartet)

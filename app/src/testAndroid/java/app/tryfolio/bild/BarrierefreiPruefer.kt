@@ -11,22 +11,22 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /*
- * Eigene Pruefer ueber den Semantikbaum und die gezeichneten Pixel (Roborazzi/Robolectric, ohne Emulator). Sie ersetzen die
- * Compose-Pruefung enableAccessibilityChecks(): Deren Umsetzung steckt im Artefakt ui-test-junit4-accessibility samt Accessibility
- * Test Framework, beides fehlt im Bestand (neue Abhaengigkeit mit Pruefsummen in gradle/verification-metadata.xml).
+ * Own checkers over the semantics tree and the drawn pixels (Roborazzi/Robolectric, without an emulator). They replace the
+ * Compose check enableAccessibilityChecks(): its implementation is in the artifact ui-test-junit4-accessibility together with the
+ * Accessibility Test Framework, both are missing from the current setup (new dependency with checksums in gradle/verification-metadata.xml).
  *
- * Jeder Befund ist eine Zeile "Schluessel | Einzelheiten". Der Schluessel enthaelt Regel-ID der Designregeln, Stelle, Sprache,
- * Darstellung (hell/dunkel) und Schriftgroesse und bleibt ueber Laeufe gleich; die Einzelheiten enthalten "Schwere=hoch|mittel|niedrig".
+ * Every finding is one line "Schluessel | Einzelheiten" (key | details). The key contains the rule ID of the design rules, location,
+ * language, appearance (light/dark) and font scale and stays the same across runs; the details contain "Schwere=hoch|mittel|niedrig".
  */
 internal object BarrierefreiPruefer {
 
-    // Mindestgroesse nach WCAG 2.2 (2.5.8, Stufe AA) und Ziel der App nach Android (Material, 48 dp)
+    // Minimum size per WCAG 2.2 (2.5.8, level AA) and the app's target per Android (Material, 48 dp)
     const val WCAG_ZIEL_DP = 24f
     const val APP_ZIEL_DP = 48f
 
     class Eingabe(
         val wurzel: SemanticsNode,
-        // Alle Knoten des ungemergten Baums (Text mit Layout)
+        // All nodes of the unmerged tree (text with layout)
         val ungemergt: SemanticsNode,
         val dichte: Float,
         val pixel: IntArray,
@@ -55,7 +55,7 @@ internal object BarrierefreiPruefer {
 
     private fun deaktiviert(n: SemanticsNode) = n.config.contains(SemanticsProperties.Disabled)
 
-    // Ein Text in einem deaktivierten Bedienelement (der Knoten selbst oder ein Vorfahre ist deaktiviert) zaehlt nicht (WCAG 1.4.3)
+    // A text in a disabled control (the node itself or an ancestor is disabled) does not count (WCAG 1.4.3)
     private fun ueberDeaktiviert(n: SemanticsNode): Boolean {
         var k: SemanticsNode? = n
         while (k != null) {
@@ -65,7 +65,7 @@ internal object BarrierefreiPruefer {
         return false
     }
 
-    // Im Bild zu sehen: platziert, mit Flaeche und innerhalb der Wurzel (Seiten eines Pagers ausserhalb des Bildes, Reste ohne Mass nicht)
+    // Visible in the image: placed, with an area and inside the root (not pages of a pager outside the image, leftovers without size)
     private fun sichtbar(n: SemanticsNode, e: Eingabe): Boolean {
         if (!n.layoutInfo.isPlaced) return false
         val r = n.boundsInWindow
@@ -73,17 +73,17 @@ internal object BarrierefreiPruefer {
         return r.overlaps(e.wurzel.boundsInWindow)
     }
 
-    // ---------------------------------------------------------------- Zielgroesse (WCAG 2.5.8, Android 48 dp)
+    // ---------------------------------------------------------------- Target size (WCAG 2.5.8, Android 48 dp)
 
-    // Gemessen wird die Beruehrungsflaeche (touchBoundsInRoot): Compose vergroessert kleine Ziele selbst auf 48 dp,
-    // wenn minimumInteractiveComponentSize gilt.
+    // The touch area is measured (touchBoundsInRoot): Compose itself enlarges small targets to 48 dp
+    // when minimumInteractiveComponentSize applies.
     fun zielGroessen(e: Eingabe, wo: String, kennung: String): List<String> {
         val befunde = ArrayList<String>()
         for (n in alle(e.wurzel)) {
             if (!anklickbar(n) || deaktiviert(n) || !sichtbar(n, e)) continue
             val r: Rect = n.touchBoundsInRoot
-            // Am Fenster- oder Scrollrand angeschnitten: die gemessene Flaeche ist kleiner als die volle Flaeche des Elements
-            // (Lage der Ecken ohne Beschnitt, Skalierung eingerechnet). Dann ist das Ziel nicht zu klein, nur teilweise sichtbar.
+            // Cut off at the window or scroll edge: the measured area is smaller than the full area of the element
+            // (position of the corners without clipping, scaling included). Then the target is not too small, only partly visible.
             val k = n.layoutInfo.coordinates
             val a0 = k.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
             val a1 = k.localToRoot(androidx.compose.ui.geometry.Offset(k.size.width.toFloat(), k.size.height.toFloat()))
@@ -99,7 +99,7 @@ internal object BarrierefreiPruefer {
         return befunde.distinct()
     }
 
-    // ---------------------------------------------------------------- Beschriftung (WCAG 1.1.1, 4.1.2)
+    // ---------------------------------------------------------------- Labelling (WCAG 1.1.1, 4.1.2)
 
     fun beschriftungen(e: Eingabe, wo: String, kennung: String): List<String> {
         val befunde = ArrayList<String>()
@@ -113,7 +113,7 @@ internal object BarrierefreiPruefer {
         return befunde.distinct()
     }
 
-    // ---------------------------------------------------------------- Abschneiden, Umbruch mitten im Wort, Waisen
+    // ---------------------------------------------------------------- Clipping, break in the middle of a word, orphans
 
     private class TextKnoten(val text: String, val r: TextLayoutResult, val knoten: SemanticsNode)
 
@@ -125,7 +125,7 @@ internal object BarrierefreiPruefer {
         ergebnisse.firstOrNull()?.let { TextKnoten(text.replace(' ', ' '), it, n) }
     }.toList()
 
-    // Wert: enthaelt eine Ziffer, besteht sonst nur aus Zahlzeichen, Waehrungs- und Prozentzeichen und einer kurzen Einheit (hoechstens 5 Buchstaben)
+    // Value: contains a digit, otherwise consists only of numeric characters, currency and percent signs and a short unit (at most 5 letters)
     private val zahlZeichen = Regex("""[\d\s.,'’%+\-−–€$£/:()]""")
 
     fun istWert(text: String): Boolean {
@@ -134,7 +134,7 @@ internal object BarrierefreiPruefer {
         return zahlZeichen.replace(t, "").length <= 5
     }
 
-    // Regeln: kein Abschneiden (Ellipsis, Clip), kein Wort mitten getrennt, keine Zeile nur aus einem Zeichen (Euro-Zeichen, "Q3")
+    // Rules: no clipping (Ellipsis, Clip), no word broken in the middle, no line of only one character (euro sign, "Q3")
     fun textDarstellung(e: Eingabe, wo: String, kennung: String): List<String> {
         val befunde = ArrayList<String>()
         for (t in texte(e)) {
@@ -145,18 +145,18 @@ internal object BarrierefreiPruefer {
             val groesse = n.size
             val zeilenHoehe = r.getLineBottom(0) - r.getLineTop(0)
             val zeilen = Math.round(groesse.height / zeilenHoehe).coerceAtLeast(1)
-            // Ellipsis: Compose meldet jede Zeile, die mit Auslassung gekuerzt wurde
+            // Ellipsis: Compose reports every line that was shortened with an ellipsis
             val gekuerzt = (0 until r.lineCount).any { r.isLineEllipsized(it) }
-            // Clip: die Zeile ist breiter als ihr Feld oder der Text ist hoeher als sein Feld
+            // Clip: the line is wider than its box or the text is taller than its box
             val ueberlaufBreite = zeilen == 1 && (r.getLineRight(0) - r.getLineLeft(0)) > groesse.width + 1f
             if (gekuerzt || r.didOverflowHeight || ueberlaufBreite) {
                 befunde += "$wo D-03 $kennung: $schluesselText | Schwere=hoch, ellipsiert=$gekuerzt, Hoehe ueberlaeuft=${r.didOverflowHeight}, Breite ueberlaeuft=$ueberlaufBreite, Feld ${groesse.width} x ${groesse.height} px"
             }
-            // Wert (Zahl, Prozent, Betrag, Datum) in mehr als einer Zeile
+            // Value (number, percent, amount, date) in more than one line
             if (zeilen > 1 && istWert(t.text)) {
                 befunde += "$wo D-01 $kennung: $schluesselText | Schwere=hoch, Wert in $zeilen Zeilen"
             }
-            // Wort mitten getrennt: Umbruch zwischen zwei Buchstaben ohne Leerzeichen oder Bindestrich
+            // Word broken in the middle: break between two letters without space or hyphen
             for (i in 0 until r.lineCount - 1) {
                 val ende = r.getLineEnd(i, visibleEnd = false)
                 if (ende <= 0 || ende >= t.text.length) continue
@@ -167,7 +167,7 @@ internal object BarrierefreiPruefer {
                     break
                 }
             }
-            // Waise: letzte Zeile besteht nur aus einem oder zwei Zeichen (ein Zeichen allein in der Zeile)
+            // Orphan: last line consists of only one or two characters (one character alone in the line)
             if (r.lineCount > 1) {
                 val l = r.lineCount - 1
                 val letzte = t.text.substring(r.getLineStart(l).coerceAtMost(t.text.length), r.getLineEnd(l).coerceAtMost(t.text.length)).trim()
@@ -179,7 +179,7 @@ internal object BarrierefreiPruefer {
         return befunde.distinct()
     }
 
-    // ---------------------------------------------------------------- Kontrast aus Pixeln (WCAG 1.4.3 und 1.4.11)
+    // ---------------------------------------------------------------- Contrast from pixels (WCAG 1.4.3 and 1.4.11)
 
     private fun lin(c: Int): Double {
         val s = c / 255.0
@@ -197,8 +197,8 @@ internal object BarrierefreiPruefer {
 
     class Farben(val hintergrund: Int, val vordergrund: Int, val anteil: Double)
 
-    // Hintergrund: haeufigste Farbe im Rechteck. Vordergrund: das Pixel mit dem groessten Unterschied in der Leuchtdichte
-    // (volle Deckung der Schrift; Randpixel der Glaettung liegen dazwischen). null: Hintergrund unklar (Verlauf, Bild).
+    // Background: most frequent colour in the rectangle. Foreground: the pixel with the largest difference in luminance
+    // (full coverage of the glyphs; anti-aliasing edge pixels lie in between). null: background unclear (gradient, image).
     fun farben(e: Eingabe, r: Rect, ox: Int, oy: Int): Farben? {
         val x0 = (r.left.toInt() - ox).coerceIn(0, e.bildBreite)
         val y0 = (r.top.toInt() - oy).coerceIn(0, e.bildHoehe)
@@ -215,7 +215,7 @@ internal object BarrierefreiPruefer {
         val bg = haeufig.maxByOrNull { it.value } ?: return null
         val anteil = bg.value.toDouble() / gesamt
         val lbg = leuchtdichte(bg.key)
-        // Schriftfarbe: haeufigste Farbe unter den Pixeln mit grossem Unterschied zum Hintergrund (Randpixel liegen dazwischen)
+        // Text colour: most frequent colour among the pixels with a large difference from the background (edge pixels lie in between)
         val abstand = haeufig.keys.associateWith { Math.abs(leuchtdichte(it) - lbg) }
         val groesster = abstand.values.maxOrNull() ?: 0.0
         val fg = haeufig.entries.filter { (abstand[it.key] ?: 0.0) >= 0.6 * groesster }.maxByOrNull { it.value }?.key ?: bg.key
@@ -236,10 +236,10 @@ internal object BarrierefreiPruefer {
         for (t in texte(e)) {
             if (t.text.isBlank() || ueberDeaktiviert(t.knoten)) continue
             val f = farben(e, t.knoten.boundsInWindow, ox, oy) ?: continue
-            // Bei Verlauf oder Bild hinter der Schrift ist der Hintergrund nicht eindeutig
+            // With a gradient or image behind the text the background is not unambiguous
             if (f.anteil < 0.40) continue
             val verhaeltnis = kontrast(f.hintergrund, f.vordergrund)
-            // Kein erkennbarer Text im Feld (verdeckt oder ausserhalb des sichtbaren Bereichs): kein Kontrastbefund
+            // No recognisable text in the box (covered or outside the visible area): no contrast finding
             if (verhaeltnis < 1.15) continue
             val grenze = if (grosseSchrift(t.r)) 3.0 else 4.5
             if (verhaeltnis < grenze) {
@@ -250,7 +250,7 @@ internal object BarrierefreiPruefer {
         return befunde.distinct()
     }
 
-    // Symbole und Bedienelemente ohne Text: 3:1 gegen den Hintergrund (1.4.11)
+    // Icons and controls without text: 3:1 against the background (1.4.11)
     fun symbolKontrast(e: Eingabe, wo: String, kennung: String): List<String> {
         val befunde = ArrayList<String>()
         val ox = e.wurzel.boundsInWindow.left.toInt()

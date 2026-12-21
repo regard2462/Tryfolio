@@ -3,10 +3,10 @@ package app.tryfolio.market
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Alle Transaktionsmeldungen des Repraesentantenhauses seit 2024 als mitgelieferter Stand (copytrading/haus.json).
-// desktop/src/test/.../HausSammlung liest dafuer die Jahresverzeichnisse und PDFs des Clerk mit demselben Leser wie
-// die App. Papiermeldungen stehen nur mit ihren Angaben zur Person darin, ihre Geschaefte liegen in papier.json.
-// Grundlage fuer die Strategie „Kongress kauft“ und die Rangliste; neuere Meldungen liest die App selbst.
+// All transaction reports of the House of Representatives since 2024 as a bundled state (copytrading/haus.json).
+// desktop/src/test/.../HausSammlung reads the Clerk's annual indexes and PDFs for this with the same reader as
+// the app. Paper reports are included only with their details on the person, their transactions are in papier.json.
+// Basis for the strategy „Kongress kauft“ and the ranking; the app reads newer reports itself.
 object HausDaten {
 
     @Serializable
@@ -15,7 +15,7 @@ object HausDaten {
         val n: String,
         val v: String,
         val w: String,
-        // Tag der Einreichung JJJJ-MM-TT.
+        // Filing date YYYY-MM-DD.
         val d: String,
         val j: Int,
         val p: Boolean = false,
@@ -37,7 +37,7 @@ object HausDaten {
 
     fun iso(ms: Long): String = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
 
-    // null bei unbekanntem Format. Geschaefte ohne gueltigen Tag oder Art fallen weg.
+    // null for an unknown format. Transactions without a valid day or type are dropped.
     fun lesen(text: String): Stand? {
         val d = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull() ?: return null
         if (d.format != 1) return null

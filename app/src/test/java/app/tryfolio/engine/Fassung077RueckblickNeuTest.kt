@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 0.77: Die mitgelieferte Messung des Aktienfinder-Rueckblicks entstand mit den heutigen Gewichten,
-// der Hinweis auf fruehere Gewichtung (Bedingung in der Aktienfinder-Ansicht: passtZuGewichten) entfaellt.
+// Version 0.77: The bundled measurement of the stock finder review was created with today's weights,
+// the note about an earlier weighting (condition in the stock finder view: passtZuGewichten) is dropped.
 class Fassung077RueckblickNeuTest {
 
     private fun datei(): FinderRueckblickMessung.Datei {

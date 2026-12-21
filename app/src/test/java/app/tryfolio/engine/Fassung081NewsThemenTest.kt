@@ -14,7 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.81: Themen-Marken der Nachrichten (Schlagwoerter in Titel und Anriss, Deutsch und Englisch).
+// Version 0.81: topic tags of the news (keywords in title and teaser, German and English).
 class Fassung081NewsThemenTest {
 
     private fun pruefe(titel: String, vararg erwartet: Thema) =
@@ -74,7 +74,7 @@ class Fassung081NewsThemenTest {
         pruefe("Neuer Bitcoin-Fonds und Zinsentscheid der Fed bewegen die Märkte", ZINSEN, KRYPTO)
     }
 
-    // Gegenbeispiele: gleiche Woerter in anderem Sinn, keine Marke
+    // counterexamples: same words in a different sense, no tag
     @Test fun gegenbeispieleOhneMarke() {
         pruefe("Frito-Lay chips recipe changes after customer complaints")
         pruefe("Kernfusion: Forscher melden neuen Rekord")
@@ -94,7 +94,7 @@ class Fassung081NewsThemenTest {
         pruefe("Apple buys back shares worth \$10 billion")
     }
 
-    // Ohne Treffer im Titel entscheidet der Anriss erst bei zwei verschiedenen Merkmalen
+    // without a match in the title, the teaser decides only with two different features
     @Test fun anrissBrauchtZweiMerkmale() {
         assertEquals(
             listOf(QUARTALSZAHLEN),
@@ -105,7 +105,7 @@ class Fassung081NewsThemenTest {
             NewsThemen.themen("Tech stocks slide", "The sell-off hit chipmakers, with Nvidia and TSMC among the biggest decliners as AI worries grew."),
         )
         assertEquals(listOf(KRYPTO), NewsThemen.themen("Markets update", "Bitcoin and Ethereum rose while Coinbase gained."))
-        // Ein einzelnes Merkmal nur im Anriss reicht nicht
+        // a single feature only in the teaser is not enough
         assertEquals(emptyList<Thema>(), NewsThemen.themen("Markets update", "Gold price was flat."))
     }
 
@@ -126,7 +126,7 @@ class Fassung081NewsThemenTest {
             assertTrue(NewsThemenTexte.name(de, t).isNotBlank())
             assertTrue(!NewsThemenTexte.name(de, t).contains("—") && !NewsThemenTexte.name(de, t).contains(";"))
         }
-        // Acht Themen des Textes, dazu Banken und Analysen (Marke der Quelle)
+        // eight topics of the text, plus banks and analyses (tag of the source)
         assertEquals(11, Thema.entries.size)
     }
 }

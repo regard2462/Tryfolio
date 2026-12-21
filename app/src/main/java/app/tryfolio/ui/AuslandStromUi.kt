@@ -27,8 +27,8 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// 6-K und 20-F ausländischer Emittenten im Ereignisstrom der Warnzeichen (market/AuslandStrom.kt): Die Zeilen stehen in der Liste der
-// 8-K-Warnzeichen des Werts. Geladen wird beim Öffnen des Hintergrunds, nur mit Kontaktangabe; das Ergebnis bleibt zwölf Stunden gemerkt.
+// 6-K and 20-F of foreign issuers in the event stream of the warning signs (market/AuslandStrom.kt): the rows are in the list of the
+// 8-K warning signs of the security. Loading happens when the background is opened, only with contact details; the result stays remembered for twelve hours.
 @Composable
 internal fun auslandStromModell(state: AppState, symbol: String, merker: SeitenMerker?): ListenModell? {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -54,12 +54,12 @@ internal fun auslandStromModell(state: AppState, symbol: String, merker: SeitenM
     return remember(erg) { erg?.takeIf { it.zeilen.isNotEmpty() }?.let { auslandModell(it, uri) } }
 }
 
-// Hat der Wert auch 8-K-Warnzeichen, stehen die Zeilen der 6-K und 20-F darunter in derselben Liste.
+// If the security also has 8-K warning signs, the rows of the 6-K and 20-F are below them in the same list.
 internal fun auslandMitWarn(warn: ListenModell?, ausland: ListenModell?, warnAnzahl: Int = 0): ListenModell? = when {
     ausland == null -> warn
     warn == null -> ausland
     else -> ListenModell(
-        // Der Titel zaehlt die 6-K-Zeilen mit
+        // The title counts the 6-K rows too
         titel = app.tryfolio.i18n.S.achtWarnTitel(warnAnzahl + ausland.zeilen.size), gross = warn.gross, kern = warn.kern, zeilen = warn.zeilen + ausland.zeilen,
         info = warn.info, widgetState = warn.widgetState, widget = warn.widget, immerOffen = true,
     )

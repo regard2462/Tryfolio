@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Depot-Check (0.79): betroffene Positionen kommen einzeln, der Satz zur Regel enthaelt keinen Namen mehr.
+// Portfolio check (0.79): affected positions come individually, the sentence on the rule no longer contains a name.
 class Fassung079DepotCheckTest {
     private fun wert(name: String, w: Double, art: DepotCheck.Art, verlust: Double = 0.0, ter: Double? = null, vorher: Double? = null) =
         DepotCheck.Wert(name, w, art, "EUR", null, verlust, ter, vorher)

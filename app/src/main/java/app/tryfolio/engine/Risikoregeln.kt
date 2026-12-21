@@ -7,37 +7,37 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.floor
 
-// Eigene Risikoregeln fuer das Uebungsdepot (0.78): Hoechstverlust je Geschaeft und je Tag, Zahl neuer Geschaefte je Tag,
-// Mindestverhaeltnis von Chance zu Risiko. Sie warnen beim Kauf und verbieten nichts; Verkaeufe und Stopps prueft
-// niemand. Dazu die Positionsgroesse aus mehreren Grenzen und das Ziel als Vielfaches des Risikos.
+// Own risk rules for the practice portfolio (0.78): maximum loss per trade and per day, number of new trades per day,
+// minimum ratio of reward to risk. They warn on purchase and forbid nothing; sales and stops are checked
+// by nobody. Plus the position size from several limits and the target as a multiple of the risk.
 object Risikoregeln {
 
     enum class Regel { VERLUST_GESCHAEFT, VERLUST_TAG, GESCHAEFTE_TAG, CHANCE_RISIKO }
 
-    // ist und grenze in der Einheit der Regel: Prozent des Depots, Anzahl oder Verhaeltnis.
+    // ist and grenze in the unit of the rule: percent of the portfolio, count or ratio.
     data class Befund(val regel: Regel, val ist: Double, val grenze: Double)
 
-    // Chance zu Risiko eines Kaufs: Abstand zum Ziel durch Abstand zum Stopp; null, wenn Stopp oder Ziel fehlen oder
-    // auf der falschen Seite des Kurses liegen.
+    // Reward to risk of a purchase: distance to the target divided by distance to the stop; null if stop or target are missing or
+    // lie on the wrong side of the price.
     fun chanceRisiko(kurs: Double, stopp: Double, ziel: Double): Double? {
         if (!(kurs > 0) || !(stopp > 0) || !(stopp < kurs) || !(ziel > kurs) || !ziel.isFinite()) return null
         return (ziel - kurs) / (kurs - stopp)
     }
 
-    // Anteil der Gewinner, ab dem sich Gewinne und Verluste ausgleichen (ohne Kosten): 1 / (1 + Verhaeltnis).
+    // Share of winners from which gains and losses balance out (without costs): 1 / (1 + ratio).
     fun trefferquote(verhaeltnis: Double): Double? =
         if (verhaeltnis.isFinite() && verhaeltnis > 0) 1.0 / (1.0 + verhaeltnis) else null
 
-    // Zielkurs als Vielfaches des Risikos ueber dem Kurs.
+    // Target price as a multiple of the risk above the price.
     fun ziel(kurs: Double, stopp: Double, vielfaches: Double): Double? =
         if (kurs > 0 && stopp > 0 && stopp < kurs && vielfaches > 0) kurs + (kurs - stopp) * vielfaches else null
 
-    // Der heutige Tag aus den Buchungen: realisierter Verlust in Euro (0, wenn der Tag im Plus liegt) und neue Geschaefte.
+    // Today from the bookings: realized loss in euros (0 if the day is positive) and new trades.
     data class Tag(val verlust: Double = 0.0, val geschaefte: Int = 0)
 
-    // Neue Geschaefte sind Kaeufe von Hand oder per Order und eroeffnete Stillhalterpositionen; Sparplaene, uebernommene
-    // Positionen und Rueckkaeufe verkaufter Optionen zaehlen nicht. Der Verlust ist das realisierte Ergebnis des Tages
-    // vor Steuern, soweit es negativ ist; offene Positionen gehen nicht ein.
+    // New trades are purchases by hand or by order and opened writer positions; savings plans, transferred
+    // positions and buybacks of sold options do not count. The loss is the realized result of the day
+    // before taxes, as far as it is negative; open positions are not included.
     fun tagesStand(buchungen: List<Transaction>, jetzt: Long, zone: ZoneId = ZoneId.systemDefault()): Tag {
         val heute = Instant.ofEpochMilli(jetzt).atZone(zone).toLocalDate()
         val anfang = heute.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -46,7 +46,7 @@ object Risikoregeln {
         var geschaefte = 0
         for (t in buchungen) {
             if (t.ts < anfang || t.ts >= ende) continue
-            // Ergebnis wie angezeigt: in einer Fremdwaehrung nach den Kursen der Tage (VerkaufTagKurs), sonst gebucht in Euro
+            // Result as displayed: in a foreign currency at the rates of the days (VerkaufTagKurs), otherwise booked in euros
             VerkaufTagKurs.realisiert(t).takeIf { it.isFinite() }?.let { ergebnis += it }
             val kauf = t.type == TxType.BUY && t.tag != "BUY_CLOSE" && t.via != "PLAN" && !t.via.startsWith("IMPORT")
             if (kauf || t.tag == "SELL_OPEN") geschaefte++
@@ -54,9 +54,9 @@ object Risikoregeln {
         return Tag(verlust = if (ergebnis < 0) -ergebnis else 0.0, geschaefte = geschaefte)
     }
 
-    // Warnungen zu einem Kauf. depot: Wertpapiere plus Guthaben; stopp und ziel 0 = nicht gesetzt. Der Verlust je
-    // Geschaeft ist Stueck mal Abstand zum Stopp, ohne Gebuehren und ohne Kursluecken. Die Tagesregeln gelten fuer
-    // jeden Kauf, die beiden anderen nur mit Stopp bzw. mit Stopp und Ziel.
+    // Warnings for a purchase. depot: securities plus cash balance; stopp and ziel 0 = not set. The loss per
+    // trade is shares times distance to the stop, without fees and without price gaps. The daily rules apply to
+    // every purchase, the other two only with a stop or with stop and target respectively.
     fun kaufPruefen(regeln: DepotRegeln, depot: Double, kurs: Double, stueck: Double, stopp: Double, ziel: Double, tag: Tag): List<Befund> {
         if (!regeln.risikoAktiv || !(depot > 0) || !(kurs > 0) || !(stueck > 0)) return emptyList()
         val aus = ArrayList<Befund>()
@@ -79,29 +79,29 @@ object Risikoregeln {
         return aus
     }
 
-    // Was die Stueckzahl begrenzt.
+    // What limits the share count.
     enum class Grenze { RISIKO, ANTEIL, BARGELD }
 
     data class Groesse(
         val stueck: Double,
-        // Die Grenze mit der kleinsten Stueckzahl; bei Gleichstand die erste in der Reihenfolge Risiko, Anteil, Guthaben
+        // The limit with the smallest share count; on a tie the first in the order risk, share, cash balance
         val grenze: Grenze,
-        // Stueckzahl je Grenze vor dem Runden; fehlt eine Grenze, fehlt der Eintrag
+        // Share count per limit before rounding; if a limit is missing, the entry is missing
         val jeGrenze: Map<Grenze, Double>,
         val stoppKurs: Double,
         val verlustJeStueck: Double,
         val hoechstverlust: Double,
         val kapital: Double,
-        // Anteil des Kapitaleinsatzes am Depot in Prozent
+        // Share of the capital invested in the portfolio in percent
         val anteil: Double,
     ) {
-        // Schon ein Stueck ueberschreitet die engste Grenze
+        // Even one share exceeds the tightest limit
         val einStueckZuViel: Boolean get() = stueck <= 0.0
     }
 
-    // Stueckzahl als kleinster Wert aus drei Grenzen: Hoechstverlust durch Risiko je Stueck, hoechster Anteil der
-    // Position am Depot (maxAnteil in Prozent, 0 = ohne; position: bisheriger Wert der Position) und Guthaben nach Puffer
-    // (puffer in Prozent des Depots, dazu die Ordergebuehr). ganze rundet auf ganze Stueck ab, sonst auf vier Stellen.
+    // Share count as the smallest value from three limits: maximum loss divided by risk per share, maximum share of the
+    // position in the portfolio (maxAnteil in percent, 0 = none; position: previous value of the position) and cash balance after buffer
+    // (puffer in percent of the portfolio, plus the order fee). ganze rounds down to whole shares, otherwise to four decimals.
     fun groesse(
         depot: Double, kurs: Double, risiko: Double, stoppAbstand: Double, maxAnteil: Double, position: Double,
         bargeld: Double, puffer: Double, ganze: Boolean, gebuehr: Double = 1.0,

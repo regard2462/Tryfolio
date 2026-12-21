@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Watchlist-Reiter News: nur Schlagzeilen der Werte der jeweiligen Liste.
+// watchlist tab News: only headlines of the stocks of the respective list.
 class Fassung084W25WatchNewsTest {
     private val jetzt = 1_800_000_000_000L
     private fun e(titel: String, minuten: Int = 5) = Rss.Eintrag(titel = titel, link = "https://x.test/" + titel.hashCode(), zeit = jetzt - minuten * 60_000L, quelle = "Test")

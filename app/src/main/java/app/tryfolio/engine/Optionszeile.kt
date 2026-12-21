@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-// Aufbau der Optionszeilen in den Werkzeugen und auf der Wertpapierseite: Name eines Werts, Nachkommastellen der
-// Praemie, Warnschwelle der Geld-Brief-Spanne und die Aufteilung von Bezeichnung-Wert-Paaren auf Spalten.
+// Structure of the option rows in the tools and on the security page: name of a security, decimal places of the
+// premium, warning threshold of the bid-ask spread and the split of label-value pairs into columns.
 object Optionszeile {
 
-    // Ab dieser Spanne zwischen Geld und Brief (Anteil an der Mitte) gilt ein Kontrakt als schwer handelbar.
+    // From this spread between bid and ask (share of the mid) a contract counts as hard to trade.
     const val SPANNE_WARNUNG = 0.20
 
     fun spanneHoch(spanne: Double?): Boolean = spanne != null && spanne > SPANNE_WARNUNG
 
-    // Zwei Nachkommastellen, wenn der Preis nicht feiner notiert; sonst so viele, wie er traegt, hoechstens vier.
+    // Two decimal places if the price is not quoted more finely; otherwise as many as it carries, at most four.
     fun praemieStellen(v: Double): Int {
         var faktor = 100.0
         for (n in 2..3) {
@@ -23,14 +23,14 @@ object Optionszeile {
         return 4
     }
 
-    // Name fuer den Kopf: Katalog, sonst der Name der Position, sonst der aus dem Kurs. Das Kuerzel steht nur da,
-    // wenn kein Name bekannt ist.
+    // Name for the header: catalog, otherwise the name of the position, otherwise the one from the price. The ticker only
+    // appears if no name is known.
     fun name(symbol: String, katalog: String?, position: String?, kurs: String?): String =
         listOf(katalog, position, kurs).firstOrNull { !it.isNullOrBlank() && it != symbol } ?: symbol
 
-    // Paare je Zeile: alle nebeneinander, sonst die Haelfte, sonst zwei, sonst eines (Bezeichnung links, Wert rechts).
-    // breiten: Platzbedarf je Paar (das breitere von Bezeichnung und Wert), gesamt: Breite der Zeile, abstand:
-    // Luecke zwischen zwei Spalten. Die Spalten sind gleich breit; es passt, wenn das breiteste Paar in eine passt.
+    // Pairs per row: all side by side, otherwise half, otherwise two, otherwise one (label left, value right).
+    // breiten: space needed per pair (the wider of label and value), gesamt: width of the row, abstand:
+    // gap between two columns. The columns are equally wide; it fits if the widest pair fits into one.
     fun spalten(breiten: List<Int>, gesamt: Int, abstand: Int): Int {
         val n = breiten.size
         if (n <= 1) return 1
@@ -38,7 +38,7 @@ object Optionszeile {
         return listOf(n, (n + 1) / 2, 2).distinct().firstOrNull { k -> k > 1 && (gesamt - (k - 1) * abstand) / k >= groesste } ?: 1
     }
 
-    // Tabelle mit festen Spalten: passt, wenn alle Spalten in ihrer groessten Breite samt Luecken nebeneinander stehen.
+    // Table with fixed columns: fits if all columns at their largest width including gaps stand side by side.
     fun tabellePasst(spalten: List<Int>, gesamt: Int, abstand: Int): Boolean =
         spalten.isNotEmpty() && spalten.sum() + (spalten.size - 1) * abstand <= gesamt
 }

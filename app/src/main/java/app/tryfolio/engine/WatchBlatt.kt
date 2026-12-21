@@ -3,18 +3,18 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// Reine Logik des Watchlist-Blatts: Seite des Pagers und Watchlist gehoeren zusammen, das „+“ am Ende der Reiter
-// ist keine Seite. Alle Indizes zaehlen ab 0.
+// Pure logic of the watchlist sheet: the pager's page and the watchlist belong together, the „+“ at the end of the tabs
+// is not a page. All indices count from 0.
 object WatchBlatt {
 
-    // Aktive Liste in den Grenzen der vorhandenen Listen.
+    // Active list within the bounds of the existing lists.
     fun aktiv(gemerkt: Int, listen: Int): Int = gemerkt.coerceIn(0, (listen - 1).coerceAtLeast(0))
 
-    // Seite des Pagers zu einem Reiter; das „+“ (Index == listen) und alles darueber ist keine Seite.
+    // Pager page for a tab; the „+“ (index == listen) and everything above it is not a page.
     fun seiteFuerReiter(reiter: Int, listen: Int): Int? = reiter.takeIf { it in 0 until listen }
 
-    // Seite, auf der eine Wischgeste endet: ab der halben Seite oder bei genug Tempo (Pixel je Sekunde, positiv =
-    // nach der naechsten Seite hin) rastet sie auf der Nachbarseite ein, nie ueber die Enden hinaus.
+    // Page on which a swipe gesture ends: from half a page or with enough speed (pixels per second, positive =
+    // towards the next page) it snaps onto the neighbouring page, never beyond the ends.
     fun zielSeite(seite: Int, anteil: Float, tempo: Float, listen: Int, schnell: Float = 600f): Int {
         val letzte = (listen - 1).coerceAtLeast(0)
         val pos = seite + anteil

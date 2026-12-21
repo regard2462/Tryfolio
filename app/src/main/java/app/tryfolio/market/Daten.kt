@@ -8,16 +8,16 @@ import app.tryfolio.plattform.Plattform
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Gemeinsamer Zugriff auf gepflegte Dateien (Durchbrueche, Strukturen, Laenderdaten, Katalog ...): text(name) und bytes(name)
-// liefern die mitgelieferte Datei unter assets. Die App holt keine Daten aus dem Netz nach (kein Datenbuendel von GitHub);
-// neue Staende kommen mit einer neuen Fassung der App, die tools/aktualisieren.py beim Bauen erneuert hat. Das mitgelieferte
-// Manifest (assets/daten/manifest.json) nennt Fassung und Stand je Datei.
+// Shared access to maintained files (breakthroughs, structures, country data, catalog ...): text(name) and bytes(name)
+// deliver the bundled file under assets. The app does not fetch data from the network afterwards (no data bundle from GitHub);
+// new states come with a new version of the app that tools/aktualisieren.py refreshed during the build. The bundled
+// manifest (assets/daten/manifest.json) names version and date per file.
 object Daten {
 
-    // Antwort eines Abrufs: HTTP-Status (0 ohne Verbindung) und Text.
+    // Answer of a fetch: HTTP status (0 without a connection) and text.
     class Abruf(val code: Int, val text: String?)
 
-    // Eingebaute Dateien lesen (Tests ersetzen das).
+    // Read built-in files (tests replace this).
     @Volatile internal var assetLeser: (String) -> ByteArray = { Plattform.asset(it) }
 
     private val gestartet = AtomicBoolean(false)
@@ -26,7 +26,7 @@ object Daten {
     private val eingebaut: Map<String, Datenbuendel.Datei>
         get() = eingebautMerk ?: runCatching { Datenbuendel.manifestLesen(assetLeser("daten/manifest.json").decodeToString())?.dateien }.getOrNull().orEmpty().also { eingebautMerk = it }
 
-    // Probelesen mit dem Leser der Datei (Pruefung im Test: jede mitgelieferte Datei muss ihr Leser verstehen).
+    // Trial read with the file's reader (check in the test: every bundled file must be understood by its reader).
     internal val PRUEFER: Map<String, (String) -> Boolean> = mapOf(
         "durchbrueche/inhalt.json" to { t -> app.tryfolio.engine.Durchbrueche.lesenInhalt(t) != null },
         "globus/strukturen.json" to { t -> app.tryfolio.engine.LaenderStrukturen.lesen(t) != null },
@@ -93,44 +93,44 @@ object Daten {
         "indikatoren/finder_top20.json" to { t -> app.tryfolio.engine.FinderTop20.lesen(t) != null },
     )
 
-    // Alle uebrigen Dateien: wenigstens ein JSON-Objekt
+    // All other files: at least one JSON object
     private fun objekt(t: String): Boolean = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(t) is kotlinx.serialization.json.JsonObject }.getOrDefault(false)
 
     internal fun probeLesen(name: String, text: String): Boolean = (PRUEFER[name] ?: ::objekt)(text) && objekt(text)
 
-    // ------------------------------------------------------------ Lesen fuer Leser
+    // ------------------------------------------------------------ Reading for readers
 
-    // Die mitgelieferte Datei.
+    // The bundled file.
     fun bytes(name: String): ByteArray = assetLeser(name)
 
     fun text(name: String): String = bytes(name).decodeToString()
 
-    // Strukturprobleme, nach dem Stand der Datei gealtert (LaenderStrukturen.gealtert); null, wenn unlesbar.
+    // Structural problems, aged according to the date of the file (LaenderStrukturen.gealtert); null if unreadable.
     fun strukturen(): app.tryfolio.engine.LaenderStrukturen.Stand? {
         val n = app.tryfolio.engine.LaenderStrukturen.DATEI
         return app.tryfolio.engine.LaenderStrukturen.lesen(text(n))?.let { app.tryfolio.engine.LaenderStrukturen.gealtert(it, stand(n), Uhr.jetzt()) }
     }
 
-    // Tag der Daten (JJJJ-MM-TT) der gelieferten Datei; leer, wenn unbekannt.
+    // Day of the data (YYYY-MM-DD) of the delivered file; empty if unknown.
     fun stand(name: String): String = eingebaut[name]?.stand.orEmpty()
 
     fun fassung(name: String): Int = eingebaut[name]?.fassung ?: 0
 
-    // Alterszustand der Datei nach ihrem Profil.
+    // Age state of the file according to its profile.
     fun alter(name: String, jetzt: Long = Uhr.jetzt()): Alter.Zustand = Alter.zustand(stand(name), Alter.profilFuer(name), jetzt)
 
-    // Einmal je Prozess: ein frueher aus dem Netz geholtes Datenbuendel auf dem Geraet entfernen (es ueberlagerte die mitgelieferten Dateien).
+    // Once per process: remove a data bundle on the device that was fetched from the network earlier (it overrode the bundled files).
     fun aufraeumen(datenOrdner: File) {
         if (!gestartet.compareAndSet(false, true)) return
         runCatching { File(datenOrdner, "daten").deleteRecursively() }
-        // Stand der frueheren Abrufe bei GitHub (Senatsspiegel, Kongressliste), die die App nicht mehr macht
+        // State of the earlier fetches from GitHub (Senate mirror, Congress list) that the app no longer makes
         runCatching { for (n in listOf("senat-spiegel.json", "kongress-mitglieder.json")) File(datenOrdner, n).delete() }
     }
 
-    // Gepflegte Dateien mit Stand und Herkunft fuer die Seite Datenstand.
+    // Maintained files with date and origin for the page Datenstand.
     fun dateien(): List<Datenstand.Datei> = eingebaut.keys.sorted().map { Datenstand.Datei(it, stand(it), false) }
 
-    // Nur fuer Tests: den gemerkten Stand der Manifest-Datei vergessen.
+    // Only for tests: forget the remembered state of the manifest file.
     internal fun fuerTest() {
         eingebautMerk = null
         gestartet.set(false)

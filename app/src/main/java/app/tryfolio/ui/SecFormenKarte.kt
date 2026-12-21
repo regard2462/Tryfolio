@@ -30,21 +30,21 @@ import app.tryfolio.market.Politik
 import app.tryfolio.market.SecFormen
 import kotlinx.coroutines.isActive
 
-/// Auf der Seite einer US-Aktie (seit 5.91): angekuendigte Verkaeufe nach Form 144 und Grossaktionaere nach
-// Schedule 13D/13G. Geholt wird nur mit Kontaktadresse unter Zugaenge, wie bei Form 4. Die Karte laedt und rechnet,
-// die Zeilen kommen als Eintraege der Seite (insiderAbschnitte, grossaktionaerAbschnitte).
+/// On the page of a US stock (since 5.91): announced sales per Form 144 and major shareholders per
+// Schedule 13D/13G. Fetched only with a contact address under Zugaenge, as with Form 4. The card loads and computes,
+// the rows come as entries of the page (insiderAbschnitte, grossaktionaerAbschnitte).
 @Composable
-// mitHaltern: mit den Grossaktionaeren (auf der Seite stehen sie unter „Grosse Halter“, in den Blaettern entfallen sie).
+// mitHaltern: with the major shareholders (on the page they are under „Grosse Halter“ (large holders), in the sheets they are omitted).
 internal fun SecFormenKarte(state: AppState, symbol: String, merker: SeitenMerker? = null, mitHaltern: Boolean = true, firma: String = "") {
     val alle by state.secFormen.collectAsStateWithLifecycle()
     var geladen by gemerkt<Boolean>(merker, "secformen/$symbol/geladen") { false }
     LaunchedEffect(symbol) {
-        // Einmal je Seite: beim Zurueckscrollen nicht erneut nachfragen
+        // Once per page: do not ask again when scrolling back
         if (geladen) return@LaunchedEffect
         try { runCatching { state.secFormenLaden(symbol) } } finally { if (isActive) geladen = true }
     }
     val s = alle[symbol]
-    // Betraege in der Anzeigewaehrung wie bei den Insidermeldungen
+    // Amounts in the display currency as for the insider filings
     val geld = rememberInsiderGeld(state)
     val modelle = remember(s, geld, firma, I18n.lang) { if (s == null) Triple(null, null, null) else secFormenModelle(s, geld, firma) }
     ModellAusgabe(merker, "f144", modelle.first)
@@ -57,7 +57,7 @@ private fun npxText(de: String, en: String): String = if (I18n.lang == Lang.DE) 
 private fun secFormenModelle(s: SecFormen.Stand, geld: InsiderGeld, firma: String = ""): Triple<ListenModell?, ListenModell?, ListenModell?> {
     val ab = java.time.LocalDate.now().minusDays(90).toString()
     val verkaeufe = SecFormen.angekuendigt(s, ab)
-    // Meldungen der Firma selbst (als Melderin ueber andere Firmen) sind keine Grossaktionaere dieser Firma (Runde 9a, 2017)
+    // Filings of the company itself (as filer about other companies) are not major shareholders of this company (round 9a, 2017)
     val halter = SecFormen.grossaktionaere(s).filter { firma.isBlank() || !app.tryfolio.engine.Runde9a.istEigeneFirma(it.name, firma) }
     fun dollar(v: Double) = geld.text(v, "USD").first
     fun tag(iso: String) = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso

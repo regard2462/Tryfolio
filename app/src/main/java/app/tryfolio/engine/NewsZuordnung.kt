@@ -4,24 +4,24 @@ import app.tryfolio.market.Gleichwerte
 import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.86] Gehoert eine Meldung zu diesem Wertpapier? Nachrichten kommen ueber den Namen (Google News, Namenstreffer in Listen),
-// und viele Firmen teilen sich einen Grundnamen (Firma, Inc. in den USA, Firma AB in Schweden). Die Zuordnung nach Namen
-// allein reicht dann nicht. Drei Merkmale entscheiden, fuer jede Firma gleich:
-// 1. Rechtsform direkt hinter dem Namen ("Nordlicht AB"): passt sie nicht zum Land der Firma, gehoert die Meldung einer anderen.
-// 2. Betrag in einer Waehrung bei einer Meldung zu Kursziel, Einstufung oder Kurs: die Waehrung muss zur Handelswaehrung oder zum
-//    Land der Firma passen ("150 Kronen" gehoert nicht zu einer US-Firma in Dollar).
-// 3. Ist der Name mehrdeutig, zaehlt eine Meldung aus der Namenssuche nur mit eindeutigem Merkmal: Kuerzel oder Boerse, passende
-//    Rechtsform oder ein Betrag in der Waehrung der Firma.
-// Ein eindeutiges Merkmal (Kuerzel, passende Rechtsform) schlaegt die Waehrungsregel. Ohne bekanntes Land der Firma greifen die
-// Regeln 1 und 2 nicht, die Meldung bleibt dann stehen.
+// [0.86] Does a report belong to this security? News come via the name (Google News, name hits in lists),
+// and many companies share a base name (Firma, Inc. in the US, Firma AB in Sweden). Assignment by name
+// alone is then not enough. Three features decide, the same for every company:
+// 1. Legal form directly after the name ("Nordlicht AB"): if it does not fit the company's country, the report belongs to another.
+// 2. Amount in a currency in a report on price target, rating or price: the currency must fit the trading currency or the
+//    company's country ("150 Kronen" does not belong to a US company in dollars).
+// 3. If the name is ambiguous, a report from the name search only counts with an unambiguous feature: ticker or exchange, matching
+//    legal form or an amount in the company's currency.
+// An unambiguous feature (ticker, matching legal form) beats the currency rule. Without a known country of the company
+// rules 1 and 2 do not apply, the report then stays.
 object NewsZuordnung {
 
     class Kontext(
         val stamm: List<String>,
         val symbol: String,
-        // Zulaessige Waehrungen (ISO): Handelswaehrung, Berichtswaehrung und die der Laender der Firma
+        // Permitted currencies (ISO): trading currency, reporting currency and that of the company's countries
         val waehrungen: Set<String>,
-        // Laender (ISO-2) der Firma aus ISIN, Boersenendung und Rechtsform; leer = unbekannt
+        // Countries (ISO-2) of the company from ISIN, exchange suffix and legal form; empty = unknown
         val laender: Set<String>,
         val mehrdeutig: Boolean = false,
     ) {
@@ -45,7 +45,7 @@ object NewsZuordnung {
 
     private fun formLaender(form: String): Set<String> = FORM_LAENDER[form.replace(".", "").uppercase()].orEmpty()
 
-    // Rechtsform am Ende des eigenen Namens ("Nordlicht, Inc.", "Nordlicht AB (publ)")
+    // Legal form at the end of the own name ("Nordlicht, Inc.", "Nordlicht AB (publ)")
     private val NAMENSFORM = Regex("(?i)[,\\s](Inc|Corp|Corporation|LLC|AB|ASA|A/S|Oyj|plc|AG|N\\.?V|B\\.?V|S\\.?p\\.?A|GmbH|KGaA)\\.?(?:\\s*\\(publ\\))?\\s*$")
 
     private val BOERSE_LAND: Map<String, String> = mapOf(
@@ -64,14 +64,14 @@ object NewsZuordnung {
         "HU" to "HUF", "TR" to "TRY", "IS" to "ISK",
     )
 
-    // Handelswaehrung einheitlich: GBp (Pence), GBX und GBP sind Pfund, ILA und ZAc sind Schekel und Rand
+    // Trading currency unified: GBp (pence), GBX and GBP are pounds, ILA and ZAc are shekel and rand
     fun waehrung(w: String?): String? {
         val t = w?.trim().orEmpty()
         if (t.isEmpty()) return null
         return when (t) { "GBp", "GBX", "GBP", "GBPence" -> "GBP"; "ILA" -> "ILS"; "ZAc", "ZAC" -> "ZAR"; else -> t.uppercase() }
     }
 
-    // Laender aus ISIN, Boersenendung des Kuerzels und Rechtsform des Namens
+    // Countries from ISIN, exchange suffix of the ticker and legal form of the name
     fun laender(name: String, symbol: String, isin: String = ""): Set<String> {
         val l = LinkedHashSet<String>()
         if (isin.length == 12 && isin.take(2).all { it in 'A'..'Z' || it in 'a'..'z' }) l += isin.take(2).uppercase()
@@ -90,7 +90,7 @@ object NewsZuordnung {
         return Kontext(stamm, symbol, w, laender, mehrdeutig)
     }
 
-    // ---- Betraege in Meldungen
+    // ---- Amounts in reports
 
     private const val D = "\\$"
     private val DOLLAR = setOf("USD", "CAD", "AUD", "NZD", "HKD", "SGD")
@@ -131,7 +131,7 @@ object NewsZuordnung {
         "US$" to setOf("USD"), "NZ$" to setOf("NZD"), "HK$" to setOf("HKD"), "C$" to setOf("CAD"), "A$" to setOf("AUD"), "S$" to setOf("SGD"), "R$" to setOf("BRL"),
     )
 
-    // Je Betrag die moeglichen Waehrungen
+    // Per amount the possible currencies
     internal fun betraege(text: String): List<Set<String>> {
         val aus = ArrayList<Set<String>>()
         NACH_ZAHL.findAll(text).forEach { m -> WOERTER[m.groupValues[1].lowercase()]?.let { aus += it } }
@@ -143,7 +143,7 @@ object NewsZuordnung {
         return aus
     }
 
-    // Meldungen zu Kursziel, Einstufung und Kurs: dort steht der Betrag in der Waehrung der Notierung
+    // Reports on price target, rating and price: there the amount is in the currency of the listing
     private val KURSBEZUG = Regex(
         "(?i)kursziel|price target|target price|\\bziel\\b|fair value|fairer wert|per share|je aktie|pro aktie|share price|aktienkurs|stock price|dividend|empfehlung|" +
             "recommend|rating|upgrade|downgrade|hochgestuft|abgestuft|outperform|overweight|underweight|initiates coverage|reiterates|analyst",
@@ -151,12 +151,12 @@ object NewsZuordnung {
 
     private fun entakzentuiert(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
 
-    // Rechtsformen, die direkt hinter dem Namen der Firma stehen, je als Laenderliste
+    // Legal forms that stand directly after the company name, each with a country list
     internal fun formenNachName(text: String, k: Kontext): List<Set<String>> =
         k.formRegex?.findAll(text)?.map { formLaender(it.groupValues[1]) }?.filter { it.isNotEmpty() }?.toList().orEmpty()
 
-    // Ob die Meldung zum Wertpapier passt. ausSuche: die Meldung stammt aus einer Namenssuche (Google News), nicht von der
-    // Kennung des Wertpapiers; nur dann greift die Regel fuer mehrdeutige Namen.
+    // Whether the report fits the security. ausSuche: the report comes from a name search (Google News), not from the
+    // identifier of the security; only then does the rule for ambiguous names apply.
     fun passt(titel: String, text: String, k: Kontext, ausSuche: Boolean = false): Boolean {
         val roh = entakzentuiert(if (text.isBlank()) titel else "$titel $text")
         var eindeutig = k.kuerzelRegex?.containsMatchIn(roh) == true
@@ -174,13 +174,13 @@ object NewsZuordnung {
         return true
     }
 
-    // ---- Mehrdeutige Namen
+    // ---- Ambiguous names
 
     private val mehrdeutigGemerkt = ConcurrentHashMap.newKeySet<String>()
 
     private fun stammSchluessel(stamm: List<String>) = stamm.joinToString(" ")
 
-    // Zwei Firmen mit gleichem Grundnamen, deren Laender (Boerse, Rechtsform) sich nicht ueberschneiden
+    // Two companies with the same base name whose countries (exchange, legal form) do not overlap
     fun andereFirma(name1: String, symbol1: String, name2: String, symbol2: String): Boolean {
         val a = laender(name1, symbol1)
         val b = laender(name2, symbol2)
@@ -189,7 +189,7 @@ object NewsZuordnung {
 
     fun mehrdeutigMerken(stamm: List<String>) { if (stamm.isNotEmpty()) mehrdeutigGemerkt += stammSchluessel(stamm) }
 
-    // Ob andere Firmen des Katalogs (oder gemerkte Suchtreffer) denselben Grundnamen tragen
+    // Whether other companies of the catalog (or remembered search hits) carry the same base name
     fun mehrdeutig(name: String, symbol: String, isin: String, katalog: Iterable<app.tryfolio.data.Instrument>): Boolean {
         val stamm = Gleichwerte.stamm(name)
         if (stamm.isEmpty()) return false
@@ -202,11 +202,11 @@ object NewsZuordnung {
         }
     }
 
-    // ---- Zuordnung ueber Namensbegriffe (Wichtig.trifft): Depot und Merkliste, Wichtig-Markierung, Mitteilungen
+    // ---- Assignment via name terms (Wichtig.trifft): portfolio and watchlist, important marking, notifications
 
     private val register = ConcurrentHashMap<String, Map<String, Kontext>>()
 
-    // Namensbegriff (Wichtig.depotBegriffe) -> Firmen dieses Namens mit ihrem Land; mehrere Firmen je Begriff sind moeglich
+    // Name term (Wichtig.depotBegriffe) -> companies of this name with their country; several companies per term are possible
     fun registrieren(begriff: String, k: Kontext) {
         val schluessel = begriff.lowercase()
         register.merge(schluessel, mapOf(k.symbol to k)) { alt, neu -> alt + neu }

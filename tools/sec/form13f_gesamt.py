@@ -1,30 +1,30 @@
 # -*- coding: utf-8 -*-
-"""Gesamtbild aller 13F-Melder je Wertpapier (assets/copytrading/gesamt13f.json und daten/copytrading/gesamt13f.json).
+"""Overall picture of all 13F filers per security (assets/copytrading/gesamt13f.json and daten/copytrading/gesamt13f.json).
 
-Quelle sind die "Form 13F Data Sets" der SEC (je ein Zip fuer drei Monate Meldungen):
+The source is the SEC's "Form 13F Data Sets" (one zip each for three months of filings):
 https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets
-Das Skript laedt die zwei juengsten Zips in den Zwischenspeicher (nur wenn sie dort fehlen), rechnet je Wertpapier
-Zahl der Halter, neue und ausgestiegene Halter, Aufstocker und Abbauer, Wert, Stueckzahl und die fuenf groessten Halter
-und schreibt das Buendel.
+The script downloads the two latest zips into the cache (only if they are missing there), computes per security
+number of holders, new and exited holders, those adding and reducing, value, share count and the five largest holders
+and writes the bundle.
 
-Zaehlweise:
-- Je Melder (CIK) und Stichtag gilt die juengste Meldung 13F-HR oder deren Neufassung (RESTATEMENT), dazu spaetere
-  Nachmeldungen (NEW HOLDINGS). Meldungen ohne Bestandstabelle (13F-NT) zaehlen nicht.
-- Nur Aktienpositionen: Stueckzahlen (SH) ohne PUT/CALL, keine Anleihen (PRN), keine Fonds (Namen mit ETF, iShares,
-  SPDR, Vanguard u. a.), keine Optionsscheine, Vorzugsaktien und Anleihen nach dem Titel der Gattung.
-- Zuordnung CUSIP zu Kuerzel: zuerst die Zuordnung der Anleger in copytrading/investoren.json, sonst der Name gegen
-  katalog.json (nur eindeutige Treffer, nur Werte ohne Boersenkuerzel hinter dem Punkt). Der Rest bleibt draussen.
-- Zu- und Abgaenge (neu, weg, auf, ab, Fluss, Aenderung) rechnen nur ueber Melder, die in beiden Quartalen gemeldet
-  haben (Vergleichsgruppe); verspaetete Meldungen ausserhalb des Datensatzes verfaelschen sie so nicht. Halterzahl,
-  Stueckzahl, Wert und die groessten Halter stehen fuer alle Melder des Stichtags.
-- Aktiensplits zwischen den Stichtagen erkennt das Skript daran, dass die mittlere Aenderung der Stueckzahl der
-  fortlaufenden Halter (mindestens acht) auf ein gaengiges Splitverhaeltnis faellt; das Vorquartal wird auf die neue Stueckelung umgerechnet.
-- "cusip" am Ende des Buendels: CUSIP zu Kuerzel fuer alle Wertpapiere des Buendels.
-- "x": 1 markiert Sonderfaelle (Stueckzahl der Vergleichsgruppe aendert sich um mehr als die Haelfte oder das Wertpapier
-  war im Vorquartal bei kaum jemandem im Bestand, etwa Neunotierung); die App nimmt sie nicht in die Ranglisten.
+Counting method:
+- Per filer (CIK) and reference date the latest report 13F-HR or its restatement (RESTATEMENT) applies, plus later
+  additions (NEW HOLDINGS). Reports without a holdings table (13F-NT) do not count.
+- Stock positions only: share counts (SH) without PUT/CALL, no bonds (PRN), no funds (names with ETF, iShares,
+  SPDR, Vanguard etc.), no warrants, preferred stocks and bonds according to the title of the class.
+- Assignment CUSIP to ticker: first the assignment of the investors in copytrading/investoren.json, otherwise the name against
+  katalog.json (only unambiguous matches, only securities without an exchange code after the dot). The rest stays out.
+- Increases and decreases (new, gone, up, down, flow, change) are computed only over filers that reported in both quarters
+  (comparison group); late filings outside the dataset thus do not distort them. Number of holders,
+  share count, value and the largest holders cover all filers of the reference date.
+- The script detects stock splits between the reference dates by the median change of the share count of
+  continuing holders (at least eight) falling on a common split ratio; the previous quarter is converted to the new denomination.
+- "cusip" at the end of the bundle: CUSIP to ticker for all securities of the bundle.
+- "x": 1 marks special cases (share count of the comparison group changes by more than half or the security
+  was held by hardly anyone in the previous quarter, e.g. a new listing); the app does not include them in the rankings.
 
-Aufruf: python -I form13f_gesamt.py [<repo-wurzel>]
-Der Zwischenspeicher (Zips) liegt in der Umgebungsvariable TRYFOLIO_CACHE, sonst im Temp-Ordner unter tryfolio-cache/13f.
+Invocation: python -I form13f_gesamt.py [<repo-wurzel>]
+The cache (zips) is in the environment variable TRYFOLIO_CACHE, otherwise in the temp folder under tryfolio-cache/13f.
 """
 import csv
 import datetime as dt
@@ -78,14 +78,14 @@ def tabelle(z, name):
 
 
 def kennung():
-    """Kennung der Abrufe: Umgebungsvariable SEC_KENNUNG, sonst gewoehnlicher Chrome mit Platzhalter-Kontakt."""
+    """User agent of the fetches: environment variable SEC_KENNUNG, otherwise an ordinary Chrome with placeholder contact."""
     return os.environ.get("SEC_KENNUNG") or (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
         "Chrome/130.0 Safari/537.36 research contact@example.org")
 
 
 def holen_zips(ordner):
-    """Gibt die Pfade der zwei juengsten Zips zurueck und laedt fehlende (hoechstens 5 Abrufe je Sekunde)."""
+    """Returns the paths of the two latest zips and downloads missing ones (at most 5 fetches per second)."""
     vorhanden = sorted(f for f in os.listdir(ordner) if f.endswith("_form13f.zip"))
     if len(vorhanden) >= 2:
         return [os.path.join(ordner, f) for f in neueste(vorhanden)[:2]]
@@ -127,7 +127,7 @@ def neueste(namen):
 
 
 def schluessel_name(n):
-    """Firmenname ohne Rechtsform und Fuellwoerter, nur Grossbuchstaben und Ziffern."""
+    """Company name without legal form and filler words, only capital letters and digits."""
     n = n.upper().replace("&", " AND ")
     n = re.sub(r"\([^)]*\)", " ", n)
     woerter = [w for w in re.sub(r"[^A-Z0-9 ]", " ", n).split() if w not in FIRMENWOERTER]
@@ -148,7 +148,7 @@ def schoen(name):
 
 
 def woerter(n):
-    """Firmenname als Woerter ohne Rechtsform und Fuellwoerter."""
+    """Company name as words without legal form and filler words."""
     n = n.upper().replace("&", " AND ")
     n = re.sub(r"\([^)]*\)", " ", n)
     w = [x for x in re.sub(r"[^A-Z0-9 ]", " ", n).split() if x not in FIRMENWOERTER]
@@ -158,8 +158,8 @@ def woerter(n):
 
 
 def kurzform(kurz, lang):
-    """Ist kurz eine Abkuerzung von lang? Gleich, Wortanfang (ab drei Buchstaben) oder Buchstaben in Reihenfolge mit
-    gleichem ersten und letzten Buchstaben (SVCS, FINL, CDA); BK steht fuer BANK."""
+    """Is kurz an abbreviation of lang? Equal, beginning of the word (from three letters) or letters in order with
+    the same first and last letter (SVCS, FINL, CDA); BK stands for BANK."""
     if kurz == lang:
         return True
     if kurz == "BK":
@@ -180,8 +180,8 @@ def kurzform(kurz, lang):
 
 
 def passt(katalog_woerter, name_woerter):
-    """Gleich viele Woerter. Ein Katalogname aus einem Wort muss genau stimmen; bei mehreren stimmt das erste genau,
-    die weiteren duerfen abgekuerzt sein."""
+    """Same number of words. A catalog name of one word must match exactly; with several, the first matches exactly,
+    the others may be abbreviated."""
     if len(katalog_woerter) != len(name_woerter):
         return False
     if katalog_woerter[0] != name_woerter[0]:
@@ -190,12 +190,12 @@ def passt(katalog_woerter, name_woerter):
 
 
 def lade_zuordnung(repo):
-    """CUSIP -> Kuerzel aus den Anlegern und aus der Handliste; dazu die Katalogwerte fuer den Namensvergleich."""
+    """CUSIP -> ticker from the investors and from the manual list; plus the catalog entries for the name comparison."""
     with open(os.path.join(repo, "app/src/main/assets/copytrading/investoren.json"), encoding="utf-8") as f:
         inv = json.load(f)
     cusip = {}
-    # Zuordnung des bisherigen Buendels bleibt erhalten (niedrigste Rangfolge): Wenn die Anlegerdatei aeltere Quartale
-    # abgibt, verschwinden sonst Wertpapiere aus dem Gesamtbild.
+    # The assignment of the previous bundle is preserved (lowest precedence): when the investor file drops older quarters,
+    # securities would otherwise disappear from the overall picture.
     bisher = os.path.join(repo, "app/src/main/assets/copytrading/gesamt13f.json")
     if os.path.exists(bisher):
         with open(bisher, encoding="utf-8") as f:
@@ -229,7 +229,7 @@ def lade_zuordnung(repo):
 
 
 def meldungen(zips):
-    """Je Zip die Kopfdaten; Rueckgabe: accession -> dict(cik, periode, datum, typ, name, eintraege)."""
+    """Per zip the header data; return: accession -> dict(cik, periode, datum, typ, name, eintraege)."""
     kopf = {}
     for pfad in zips:
         z = zipfile.ZipFile(pfad)
@@ -264,7 +264,7 @@ def monat_vorher(p):
 
 
 def auswahl(kopf, periode):
-    """Je CIK die zu zaehlenden Accessions: juengste Meldung oder Neufassung plus spaetere Nachmeldungen."""
+    """Per CIK the accessions to count: latest report or restatement plus later additions."""
     je = {}
     for acc, k in kopf.items():
         if k.get("periode") != periode or k["typ"] not in ("13F-HR", "13F-HR/A"):
@@ -285,7 +285,7 @@ def auswahl(kopf, periode):
 
 
 def lesen(zips, rollen, cusip_karte, katalog, statistik):
-    """Liest die INFOTABLE beider Zips; rollen: accession -> 'jetzt' oder 'vorher'. Gibt je Rolle kuerzel -> cik -> [stueck, wert]."""
+    """Reads the INFOTABLE of both zips; rollen: accession -> 'jetzt' or 'vorher'. Returns per role ticker -> cik -> [shares, value]."""
     daten = {"jetzt": {}, "vorher": {}}
     namen = {}
     zwischen = {}
@@ -336,7 +336,7 @@ NAMENSTREFFER = []
 
 
 def entscheide(c, name, titel, cusip_karte, katalog):
-    """Kuerzel, False (Aktie ohne Zuordnung) oder None (kein Aktienwert im Sinn des Buendels: Fonds, Optionsschein usw.)."""
+    """Ticker, False (stock without assignment) or None (not a stock in the sense of the bundle: funds, warrants etc.)."""
     if FONDS.search(name.upper()) or "ETF" in titel.upper() or TITEL_SPERRE.search(titel.upper()):
         return None
     if c in cusip_karte:
@@ -425,7 +425,7 @@ def main():
     cusip_karte, katalog, katalog_namen = lade_zuordnung(repo)
     statistik = {"wert_gesamt": 0.0, "zugeordnet_wert": 0.0, "nicht_zugeordnet_wert": 0.0, "roh": {}}
     daten, namen, zuordnung = lesen(zips, rollen, cusip_karte, katalog, statistik)
-    # Melder mit mindestens einer Aktienposition im Buendel
+    # Filers with at least one stock position in the bundle
     melder_jetzt = {c for d in daten["jetzt"].values() for c in d}
     melder_vorher = {c for d in daten["vorher"].values() for c in d}
     ergebnis, splits = rechne(daten, melder_jetzt, melder_vorher)
@@ -454,7 +454,7 @@ def main():
         ausgabe = {k: v for k, v in ausgabe.items() if v["h"] >= 20}
         buendel["aktien"] = dict(sorted(ausgabe.items()))
         text = json.dumps(buendel, ensure_ascii=False, separators=(",", ":"))
-    # Zuordnung CUSIP zu Kuerzel der Wertpapiere im Buendel (fuer die Suche nach beliebigen Meldern in der App)
+    # Assignment CUSIP to ticker of the securities in the bundle (for the search for arbitrary filers in the app)
     buendel["cusip"] = {c: kz for c, kz in sorted(zuordnung.items()) if isinstance(kz, str) and kz in ausgabe}
     text = json.dumps(buendel, ensure_ascii=False, separators=(",", ":"))
     for ziel in ("app/src/main/assets/copytrading/gesamt13f.json", "daten/copytrading/gesamt13f.json"):
@@ -479,7 +479,7 @@ def main():
         print("Namenstreffer gesamt:", len(NAMENSTREFFER))
         for c, n, kz in random.sample(NAMENSTREFFER, min(60, len(NAMENSTREFFER))):
             print("  PROBE", c, n, "->", kz, "|", katalog_namen.get(kz))
-    # Quote unter den 1000 wertvollsten Aktien
+    # Ratio among the 1000 most valuable stocks
     alle = {}
     for kz, d in daten["jetzt"].items():
         alle[kz] = sum(v[1] for v in d.values())

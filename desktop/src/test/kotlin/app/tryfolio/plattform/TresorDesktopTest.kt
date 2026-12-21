@@ -16,9 +16,9 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-// Tresor: Eintragsname als AAD, alte Eintraege ohne AAD, Schluesselschutz mit Uebernahme der Klartextdatei.
+// Vault: entry name as AAD, old entries without AAD, key protection with takeover of the plaintext file.
 class TresorDesktopTest {
-    // Umkehrbarer Ersatz fuer DPAPI
+    // Reversible substitute for DPAPI
     private class Umkehr : Tresor.Schluesselschutz {
         var kaputt = false
         override fun schuetzen(klar: ByteArray): ByteArray {
@@ -46,7 +46,7 @@ class TresorDesktopTest {
 
     private fun wert(name: String) = (Tresor.lesen(name) as? TresorLesen.Wert)?.text
 
-    // Datei im Aufbau der Fassung 0.75: kein AAD
+    // File in the structure of version 0.75: no AAD
     private fun alteDatei(name: String, schluessel: ByteArray, wert: String) {
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -77,7 +77,7 @@ class TresorDesktopTest {
         assertEquals("alt-wert", wert("schluessel_alt"))
         val danach = File(tresor, "schluessel_alt.bin").readBytes()
         assertFalse(vorherBytes.contentEquals(danach))
-        // Jetzt mit AAD: unter anderem Namen nicht mehr lesbar, unter dem eigenen weiterhin
+        // Now with AAD: no longer readable under another name, still readable under its own
         assertFalse(Tresor.entschluesseln(SecretKeySpec(schluessel, "AES"), "schluessel_alt", danach).second)
         assertEquals("alt-wert", wert("schluessel_alt"))
         assertEquals("x", wert("schluessel_a"))
@@ -98,13 +98,13 @@ class TresorDesktopTest {
         Tresor.schreiben("schluessel_a", "geheim")
         val klar = File(tresor, "schluessel").readBytes()
         assertEquals(32, klar.size)
-        // Neustart mit Schutz
+        // Restart with protection
         Tresor.zuruecksetzen(Umkehr())
         assertEquals("geheim", wert("schluessel_a"))
         assertFalse(File(tresor, "schluessel").exists())
         assertTrue(File(tresor, "schluessel.dpapi").exists())
         assertFalse(File(tresor, "schluessel.dpapi").readBytes().copyOf(32).contentEquals(klar))
-        // Nochmals neu starten: Schluessel kommt aus der geschuetzten Datei
+        // Restart once more: the key comes from the protected file
         Tresor.zuruecksetzen(Umkehr())
         assertEquals("geheim", wert("schluessel_a"))
         Tresor.schreiben("schluessel_b", "zwei")

@@ -23,8 +23,8 @@ import java.time.LocalDate
 import kotlin.math.sin
 
 /*
- * Tryfolio 0.86: Bewertung gegen die eigene Geschichte mit KBV, Rang, Zeitraumwahl und einer Zeile ohne heutigen Wert. Erfundene
- * Zahlen statt der Abrufe (Ersatz des Ladewegs). Ohne Netz, Zeiten fest.
+ * Tryfolio 0.86: valuation against its own history with P/B, rank, period selection and a row without a current value. Made-up
+ * numbers instead of fetches (the loading path is replaced). Without network, fixed times.
  */
 class BewertungSpanneBildTest : BildTestBasis() {
 
@@ -35,7 +35,7 @@ class BewertungSpanneBildTest : BildTestBasis() {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
 
-    // Wochenkurse von 2014 bis Ende 2024 mit langsamer Welle um 100
+    // Weekly prices from 2014 to the end of 2024 with a slow wave around 100
     private val kurse: List<Candle> by lazy {
         val start = tag("2014-01-06")
         (0 until 570).map { i ->
@@ -44,7 +44,7 @@ class BewertungSpanneBildTest : BildTestBasis() {
         }
     }
 
-    // Vierteljahre 2013 bis 2024, Gewinn, Umsatz und Eigenkapital wachsen langsam; mit Verlust in den letzten drei Vierteljahren, wenn verlust
+    // Quarters 2013 to 2024, earnings, revenue and equity grow slowly; with a loss in the last three quarters if verlust
     private fun basen(verlust: Boolean): List<Basis> {
         val tage = (2013..2024).flatMap { j -> listOf("03-31", "06-30", "09-30", "12-31").map { tag("$j-$it") } }
         return tage.mapIndexed { i, t ->

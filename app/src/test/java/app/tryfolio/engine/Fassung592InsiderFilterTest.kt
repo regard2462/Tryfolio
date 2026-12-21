@@ -4,7 +4,7 @@ import app.tryfolio.market.SecInsider
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Fassung 5.92: Filter fuer die Liste der US-Insidergeschaefte. Firmen und Personen sind erfunden.
+// Version 5.92: filter for the list of US insider transactions. Companies and people are made up.
 class Fassung592InsiderFilterTest {
     private fun g(k: String, r: String, kauf: Boolean, d: String, wert: Double, plan: Boolean = false) =
         SecInsider.Geschaeft(a = "$k-$d-$wert", k = k, e = k, p = "Person", r = r, kauf = kauf, d = d, wert = wert, plan = plan)
@@ -33,7 +33,7 @@ class Fassung592InsiderFilterTest {
         assertEquals(listOf("AAA2000000", "DDD80000"), f(InsiderFilter.Auswahl(tage = 7)))
         assertEquals(listOf("AAA2000000", "AAA150000", "BBB50000", "DDD80000"), f(InsiderFilter.Auswahl(tage = 90)))
         assertEquals(listOf("AAA2000000", "AAA150000", "DDD80000"), f(InsiderFilter.Auswahl(branche = "SOFTWARE")))
-        // Ohne Eintrag im Katalog gilt ein US-Kuerzel als US
+        // Without an entry in the catalog a US ticker counts as US
         assertEquals(listOf("DDD80000"), f(InsiderFilter.Auswahl(land = "NL")))
         assertEquals(4, f(InsiderFilter.Auswahl(land = "US")).size)
         assertEquals(listOf("AAA2000000", "AAA150000"), f(InsiderFilter.Auswahl(nurCluster = true), setOf("AAA")))

@@ -34,8 +34,8 @@ import app.tryfolio.plattform.QuellenBrowser
 import app.tryfolio.plattform.quellenImBrowser
 import kotlinx.coroutines.launch
 
-// Quellen zum Selbstabrufen: Register, deren Daten die Person selbst laedt. Die App oeffnet die Seite und
-// uebernimmt die geladene Datei.
+// Sources for self-retrieval: registries whose data the person loads themselves. The app opens the page and
+// takes over the downloaded file.
 @Composable
 fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -43,14 +43,14 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
     val links = appLinks()
     val scope = rememberCoroutineScope()
     var offenId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Aufgeklappte Quellenzeilen, mit | getrennt (gemerkt)
+    // Expanded source rows, separated by | (remembered)
     var offene by rememberSaveable { mutableStateOf("") }
-    // [Globus Boersen 0.73] Boersenindex im Browser der App
+    // [Globus Boersen 0.73] Stock exchange index in the app's browser
     var indexId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Aufgeklappte Zeile der Liste (Typ und Kennung)
+    // Expanded row of the list (type and ID)
     var aufId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // Geoeffnete Quelle oder Ansehen-Quelle: Seite, erlaubte Endungen, Namensmuster und Titel.
+    // Opened source or view source: page, allowed extensions, name pattern and title.
     class Ziel(val url: String, val endungen: List<String>, val muster: String, val name: String)
 
     val ziel = offenId?.let { id ->
@@ -58,7 +58,7 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
             ?: NUR_ANSEHEN.firstOrNull { it.id == id }?.let { Ziel(it.url, listOf("pdf", "csv", "xlsx", "html", "htm", "json"), "", S.saAnsehenName(it.id)) }
     }
 
-    // Quellen oeffnen im Browser der App; Ansehen-Quellen nur auf Android, am Desktop bleibt der Standardbrowser.
+    // Sources open in the app's browser; view sources only on Android, on desktop the default browser remains.
     fun oeffnen(id: String, url: String, quelle: Boolean) {
         if (quellenImBrowser() || quelle) offenId = id else runCatching { links.openUri(url) }
     }
@@ -73,7 +73,7 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
         )
     }
     if (ziel != null) {
-        // Der Browser fuellt den Bildschirm; kein Wegwischen, damit es nicht mit dem Scrollen der Seite kollidiert.
+        // The browser fills the screen; no swiping away, so that it does not collide with scrolling the page.
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             ScreenHeader(ziel.name, null, onBack = { offenId = null })
             QuellenBrowser(
@@ -88,7 +88,7 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste)) {
         ScreenHeader(S.saTitel, null, onBack)
         AufklappText(S.saEinleitung, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-        // Eine Zeile je Quelle, nach Region; Beschreibung, Schritte und Oeffnen erst beim Aufklappen (eine Zeile offen)
+        // One row per source, by region; description, steps and Open only on expanding (one row open)
         val eintraege = selbstEintraege()
         REGIONEN.forEach { region ->
             val inRegion = eintraege.filter { it.region == region }
@@ -116,7 +116,7 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                                 )
                             }
-                            // Ohne Seite: kein Knopf, der Weg steht in den Schritten
+                            // Without a page: no button, the way is in the steps
                             if (e.url.isNotBlank()) SeiteOeffnen { oeffnen(e.id, e.url, quelle = true) }
                         }
                         "index" -> {
@@ -141,8 +141,8 @@ fun SelbstabrufScreen(state: AppState, onBack: () -> Unit) {
     }
 }
 
-// Quellen nur zum Ansehen (seit 5.92): Kennung fuer die Texte und Seite. Die App ruft hier nichts selbst ab.
-// extern: immer im Standardbrowser (Lager, Fracht, Margin; vorher eigene Zeilen unter „Selbst anstossen“).
+// View-only sources (since 5.92): ID for the texts and page. The app fetches nothing itself here.
+// extern: always in the default browser (inventories, freight, margin; previously own rows under „Selbst anstossen“).
 internal class AnsehQuelle(val id: String, val url: String, val extern: Boolean = false)
 
 internal val NUR_ANSEHEN = listOf(
@@ -165,15 +165,15 @@ internal val NUR_ANSEHEN = listOf(
     AnsehQuelle("finra", Anstossen.FINRA_MARGIN, extern = true),
 )
 
-// Eine Zeile der Liste: Typ ist „import“ (Datei einlesen), „index“ (Boersenindex pruefen) oder „ansehen“.
+// A row of the list: type is „import“ (read file), „index“ (check stock exchange index) or „ansehen“ (view).
 private class SelbstEintrag(val typ: String, val id: String, val region: String, val name: String, val url: String, val extern: Boolean = false, val zusatz: String = "") {
     val schluessel get() = "$typ.$id"
 }
 
-// Reihenfolge der Regionen in der Liste.
+// Order of the regions in the list.
 private val REGIONEN = listOf("AM", "EU", "AS", "AF", "WL")
 
-// Region je Quelle: AM Amerika, EU Europa, AS Asien und Ozeanien, AF Naher Osten und Afrika, WL Maerkte und Rohstoffe.
+// Region per source: AM Americas, EU Europe, AS Asia and Oceania, AF Middle East and Africa, WL markets and commodities.
 private val REGION_JE_ID = mapOf(
     "sedi" to "AM", "consob" to "EU", "bund" to "EU", "fca" to "EU", "bse" to "AS", "egx" to "AF", "kw" to "AF",
     "pl" to "EU", "li" to "EU", "mt" to "EU", "asx" to "AS",
@@ -184,7 +184,7 @@ private val REGION_JE_ID = mapOf(
 
 private fun selbstEintraege(): List<SelbstEintrag> = buildList {
     RegisterImportWelt.QUELLEN.forEach { add(SelbstEintrag("import", it.id, REGION_JE_ID[it.id] ?: "WL", S.saName(it.id), it.url)) }
-    // Einheitlich "Land: Quelle" in der Sprache der App (912)
+    // Uniformly "Land: Quelle" (country: source) in the app's language (912)
     IndexSelbst.QUELLEN.forEach { add(SelbstEintrag("index", it.id, REGION_JE_ID[it.id] ?: "WL", app.tryfolio.i18n.Runde8aTexte.t("sa." + it.id).ifBlank { it.name }, it.adresse, zusatz = it.index)) }
     NUR_ANSEHEN.forEach { add(SelbstEintrag("ansehen", it.id, REGION_JE_ID[it.id] ?: "WL", S.saAnsehenName(it.id), it.url, it.extern)) }
 }

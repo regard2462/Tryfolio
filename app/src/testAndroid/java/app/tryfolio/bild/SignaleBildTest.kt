@@ -5,8 +5,8 @@ import app.tryfolio.i18n.Runde7bTexte
 import org.junit.Test
 
 /*
- * Block „Einschaetzungen im Ueberblick“ auf der Wertpapierseite (SignaleBlock.kt): je Quelle eine Zeile mit Einstufung und
- * darunter „Keine Anlageberatung“. Die Zeilen sind fest vorgegeben (SignaleAnzeige statt SignaleBlock, ohne AppState).
+ * Block „Einschaetzungen im Ueberblick“ on the security page (SignaleBlock.kt): one row per source with a rating and
+ * below them „Keine Anlageberatung“. The rows are fixed (SignaleAnzeige instead of SignaleBlock, without AppState).
  */
 class SignaleBildTest : BildTestBasis() {
 
@@ -15,7 +15,7 @@ class SignaleBildTest : BildTestBasis() {
         aufnehmen("signale") { Szenen.Signale() }
     }
 
-    // Mit Sondersatz (Verlustjahr) und Hinweissatz darueber
+    // With special sentence (loss year) and note sentence above
     @Test
     fun einschaetzungenMitSondersatz() {
         val sonder = Widerspruch.Sonder(

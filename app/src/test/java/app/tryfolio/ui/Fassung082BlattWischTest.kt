@@ -7,12 +7,12 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 
-// [0.82 Blatt-Wisch] Alle Blaetter laufen ueber den gemeinsamen Rahmen BlattRahmen.kt, der oben einen Rand unter der
-// Statusleiste frei haelt. Rechnung und Quelltext werden hier geprueft, die Wischgeste selbst am Emulator.
+// [0.82 Blatt-Wisch] All sheets run over the common frame BlattRahmen.kt, which keeps a margin at the top below the
+// status bar free. Calculation and source code are checked here, the swipe gesture itself on the emulator.
 class Fassung082BlattWischTest {
 
-    // Dateien, die ein anderer Auftrag gerade umbaut. Dort steht noch die Einfuhr von Material, sobald der Auftrag
-    // durch ist, die Einfuhr streichen und die Datei aus der Liste nehmen.
+    // Files that another task is currently reworking. They still contain the Material import; once the task
+    // is through, delete the import and remove the file from the list.
     private val nochOffen = emptySet<String>()
 
     private fun uiDateien(): List<File> {
@@ -22,7 +22,7 @@ class Fassung082BlattWischTest {
 
     @Test
     fun griffleisteLiegtNachDemRahmenUnterDerStatusleiste() {
-        // Oberkante der Griffleiste = Innenabstand oben + Griffrand, nie unter der Mindesthoehe
+        // Top edge of the drag handle = top inner padding + handle margin, never below the minimum height
         assertEquals(BlattRahmen.GRIFF_OBEN_MIN, BlattRahmen.OBEN_MIN + BlattRahmen.GRIFF_RAND)
         assertEquals(28f, BlattRahmen.OBEN_MIN.value, 0.001f)
     }
@@ -41,7 +41,7 @@ class Fassung082BlattWischTest {
 
     @Test
     fun blattDateienMitRahmenRufenIhnAuf() {
-        // Mindestens die Blaetter, die den Rahmen heute schon nutzen: Analytics, Transaktion, Quellen
+        // At least the sheets that already use the frame today: Analytics, transaction, sources
         for (n in listOf("AnalyticsSheet.kt", "ActivityScreen.kt", "Quellen595.kt")) {
             val q = File(File(DauerregelnHilfe.quellen(), "ui"), n).readText()
             assertTrue("$n ruft ModalBottomSheet", q.contains("ModalBottomSheet("))
@@ -51,7 +51,7 @@ class Fassung082BlattWischTest {
 
     @Test
     fun werkzeugBlaetterOeffnenInVollerHoehe() {
-        // Ein fester Anteil unter 1 laesst oben die Seite durchscheinen (Hebel-Simulator mit halber Kopfzeile darueber)
+        // A fixed fraction below 1 lets the page show through at the top (leverage simulator with half a header above it)
         val q = File(File(DauerregelnHilfe.quellen(), "ui"), "Wiederkehr.kt").readText()
         val z = q.lines().first { it.contains("fun Modifier.ladeBlatt()") }
         assertTrue("ladeBlatt fuellt die volle Hoehe: $z", z.contains("fillMaxHeight(1f)"))

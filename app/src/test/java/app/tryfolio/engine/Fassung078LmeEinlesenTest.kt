@@ -21,7 +21,7 @@ class Fassung078LmeEinlesenTest {
 
     private fun excel(d: LocalDate) = d.toEpochDay() + 25_569L
 
-    // Kopfzeile und je Datum eine Zeile mit Kupfer und Zinn
+    // Header row and per date one row with copper and tin
     private fun xlsx(tage: List<Pair<LocalDate, Long>>): ByteArray {
         val zeilen = ArrayList<String>()
         zeilen += text("A1", "BusinessDate") + text("B1", "CA") + text("C1", "SN")
@@ -46,7 +46,7 @@ class Fassung078LmeEinlesenTest {
             ),
         )
         assertEquals(4, a.einlesen(daten))
-        // Neue Instanz liest von der Platte
+        // A new instance reads from disk
         val e = abruf(ordner).laden(LocalDate.of(2026, 11, 12))
         assertEquals(4, e.tage.size)
         assertEquals(setOf(9, 10), e.tage.map { LocalDate.ofEpochDay(it.tag).monthValue }.toSet())
@@ -54,12 +54,12 @@ class Fassung078LmeEinlesenTest {
         assertEquals(1_300.0, stand.metalle.first().tonnen, 1e-9)
         assertEquals(setOf("stocks-2026-09.txt", "stocks-2026-10.txt"), ordner.list()!!.toSet())
 
-        // Neue Tage kommen zum Monat hinzu, die uebrigen Tage bleiben
+        // New days are added to the month, the other days stay
         assertEquals(1, a.einlesen(xlsx(listOf(LocalDate.of(2026, 10, 15) to 5L))))
         val neu = a.laden(LocalDate.of(2026, 11, 12))
         assertEquals(5, neu.tage.size)
         assertTrue(neu.tage.any { it.bestand["CA"] == 5.0 })
-        // Gleicher Tag wird ersetzt
+        // Same day is replaced
         assertEquals(1, a.einlesen(xlsx(listOf(LocalDate.of(2026, 10, 15) to 6L))))
         val ersetzt = a.laden(LocalDate.of(2026, 11, 12))
         assertEquals(5, ersetzt.tage.size)
@@ -67,7 +67,7 @@ class Fassung078LmeEinlesenTest {
         ordner.deleteRecursively()
     }
 
-    // Eine Datei mit nur einem Tag des Vormonats loescht den Vormonat nicht
+    // A file with only one day of the previous month does not delete the previous month
     @Test fun nachbartagLoeschtMonatNicht() = runBlocking<Unit> {
         val ordner = Files.createTempDirectory("lme").toFile()
         val a = abruf(ordner)
@@ -79,7 +79,7 @@ class Fassung078LmeEinlesenTest {
         ordner.deleteRecursively()
     }
 
-    // Der laufende Monat erscheint im Verlauf
+    // The current month appears in the history
     @Test fun laufenderMonatWirdGeladen() = runBlocking<Unit> {
         val ordner = Files.createTempDirectory("lme").toFile()
         val a = abruf(ordner)

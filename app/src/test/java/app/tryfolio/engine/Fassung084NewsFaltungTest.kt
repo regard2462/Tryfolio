@@ -122,7 +122,7 @@ class Fassung084NewsFaltungTest {
         assertFalse(NewsFaltung084.aehnlich(neu, zuAlt))
         assertEquals(2, NewsFaltung084.falten(listOf(neu, zuAlt)).size)
 
-        // Nur 2 gemeinsame aussagekraeftige Woerter: nicht falten
+        // only 2 common meaningful words: do not fold
         val kurzA = eintrag("Oil prices", "https://a.example/1", t0, quelle = "Reuters")
         val kurzB = eintrag("Oil prices", "https://b.example/2", t0, quelle = "CNBC")
         assertFalse(NewsFaltung084.aehnlich(kurzA, kurzB))

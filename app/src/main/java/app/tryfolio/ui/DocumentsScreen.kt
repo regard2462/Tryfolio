@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-// Kontoauszuege je Monat, Jahressteuerbescheinigung und die Abrechnungen aller Buchungen, in der App lesbar.
+// Account statements per month, annual tax certificate and the settlements of all bookings, readable in the app.
 @Composable
 fun DocumentsScreen(state: AppState, onBack: () -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
@@ -42,7 +42,7 @@ fun DocumentsScreen(state: AppState, onBack: () -> Unit) {
 
     val months = account.transactions.map { YearMonth.from(Instant.ofEpochMilli(it.ts).atZone(zone)) }.distinct().sortedDescending()
     val years = account.transactions.map { Tax.yearOf(it.ts) }.distinct().sortedDescending().ifEmpty { listOf(Tax.yearOf(System.currentTimeMillis())) }
-    // Die Jahressteuerbescheinigung gibt es nur nach deutschem Recht
+    // The annual tax certificate exists only under German law
     val deSteuer = settings.land.ifBlank { "DE" } == "DE"
     val settlements = account.transactions.filter { Documents.hasDocument(it) }.sortedByDescending { it.ts }
 

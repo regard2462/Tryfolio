@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.86: Daten von Werten außerhalb der USA (Hauptplatz-Umsatz, Umsatzreihe, ADR-Verhältnis, Börsenzeit im Gerät).
+// 0.86: data of stocks outside the USA (main venue volume, revenue series, ADR ratio, exchange time on the device).
 class Fassung086NichtUsDatenTest {
 
     private fun quote(volume: Double, low: Double = 0.0, high: Double = 0.0, open: Double = 0.0, avg: Double = 0.0, cur: String = "EUR") =
@@ -25,7 +25,7 @@ class Fassung086NichtUsDatenTest {
         val r = Zweitnotiz.mitHauptplatz(fra, xetra)
         assertEquals(2_000_000.0, r.volume, 0.0)
         assertEquals(3_100_000.0, r.avgVolume10, 0.0)
-        // Tagesspanne der Frankfurter Notierung bleibt, wo sie vorliegt
+        // daily range of the Frankfurt listing stays where it is available
         assertEquals(98.0, r.dayLow, 0.0)
         assertEquals(101.0, r.dayHigh, 0.0)
     }
@@ -43,7 +43,7 @@ class Fassung086NichtUsDatenTest {
         val fra = quote(2_500.0)
         assertEquals(2_500.0, Zweitnotiz.mitHauptplatz(fra, null).volume, 0.0)
         assertEquals(2_500.0, Zweitnotiz.mitHauptplatz(fra, quote(9_000.0, cur = "USD")).volume, 0.0)
-        // Ohne Umsatz am Hauptplatz bleibt der Frankfurter
+        // without volume at the main venue the Frankfurt one stays
         assertEquals(2_500.0, Zweitnotiz.mitHauptplatz(fra, quote(0.0)).volume, 0.0)
     }
 
@@ -68,11 +68,11 @@ class Fassung086NichtUsDatenTest {
         val r = ProfilPlausibel.jahreAbgeglichen(p, jahre)
         assertEquals(listOf(37.0, 45.0, 48.0, 50.0), r.yearly.map { it.revenue })
         assertFalse(ProfilPlausibel.umsatzSprung(r))
-        // Gewinn bleibt, fremde Währung und fehlende Jahre ändern nichts
+        // earnings stay, foreign currency and missing years change nothing
         assertEquals(10.0, r.yearly[1].earnings, 0.0)
         assertEquals(p, ProfilPlausibel.jahreAbgeglichen(p, null))
         assertEquals(p, ProfilPlausibel.jahreAbgeglichen(p, jahre.map { it.copy(waehrung = "USD") }))
-        // Kleine Abweichung bis ein Fünftel bleibt bei den Werten der Quelle
+        // a small deviation up to one fifth stays with the values of the source
         val nah = ProfilPlausibel.jahreAbgeglichen(p, listOf(Qualitaet.Jahr("2023-03-31", "JPY", umsatz = 38.5)))
         assertEquals(37.0, nah.yearly[0].revenue, 0.0)
     }
@@ -87,21 +87,21 @@ class Fassung086NichtUsDatenTest {
     }
 
     @Test fun xetraOeffnetInDerZeitDesGeraets() {
-        // Mittwoch 18.11.2026, 22:00 UTC: Xetra geschlossen, öffnet Donnerstag 9:00 in Berlin
+        // Wednesday 18.11.2026, 22:00 UTC: Xetra closed, opens Thursday 9:00 in Berlin
         val abend = Instant.parse("2026-11-18T22:00:00Z")
         val h = Runde8bLogik.heimatStatusLs("SIE.DE", abend)
         assertNotNull(h)
         assertFalse(h!!.offen)
         assertEquals(9, h.uhr.hour)
-        // Gerät in New York: derselbe Zeitpunkt, 3:00 Uhr am selben Tag
+        // device in New York: the same moment, 3:00 on the same day
         val ny = h.amGeraet(abend, ZoneId.of("America/New_York"))
         assertEquals(3, ny.uhr.hour)
         assertEquals(java.time.DayOfWeek.THURSDAY, ny.wochentag)
         assertFalse(ny.heute)
-        // Tokio öffnet um 9:00 Ortszeit, in Berlin 1:00 Uhr (Winterzeit)
+        // Tokyo opens at 9:00 local time, in Berlin 1:00 (winter time)
         val tokio = Runde8bLogik.heimatStatusLs("7203.T", Instant.parse("2026-11-18T16:00:00Z"))!!.amGeraet(Instant.parse("2026-11-18T16:00:00Z"), ZoneId.of("Europe/Berlin"))
         assertEquals(1, tokio.uhr.hour)
-        // US-Werte behalten die Zeiten des Depots
+        // US stocks keep the times of the portfolio
         assertNull(Runde8bLogik.heimatStatusLs("AAPL", abend))
     }
 
@@ -111,7 +111,7 @@ class Fassung086NichtUsDatenTest {
         val tage = app.tryfolio.market.Quartalszahlen.finnhubTage(antwort, "ABC.DE")!!
         assertEquals(listOf(java.time.LocalDate.parse("2026-08-06").toEpochDay(), java.time.LocalDate.parse("2026-11-12").toEpochDay()), tage)
         assertEquals(emptyList<Long>(), app.tryfolio.market.Quartalszahlen.finnhubTage(antwort, "QRS.T"))
-        // Fehlermeldung statt Kalender: nicht lesbar
+        // error message instead of calendar: not readable
         assertNull(app.tryfolio.market.Quartalszahlen.finnhubTage("""{"error":"You don't have access to this resource."}""", "ABC.DE"))
     }
 }

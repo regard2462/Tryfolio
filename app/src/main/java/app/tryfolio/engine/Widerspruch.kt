@@ -4,38 +4,38 @@ import app.tryfolio.engine.Bewertungsblick.Ampel
 import kotlin.math.abs
 import kotlin.math.pow
 
-// Widersprueche auf der Wertpapierseite einer Aktie (0.81): Wo Kennzahlen auseinanderlaufen, sagt die Seite den Grund.
-// Reine Rechnung ohne Netz, die Texte stehen in i18n/Widerspruch081Texte.kt.
-//  - Sondersituation: Verlust oder Einbruch des letzten Jahresgewinns nach Gewinnjahren, auch durch hohe Abschreibungen.
-//    Kennzahlen zum letzten Jahr (Gewinn, Piotroski, Wachstum) sehen den Einbruch, Mehrjahreswerte nicht.
-//  - Wachstum in zwei Lesarten: ein einzelnes Ausreisserjahr verzerrt das Wachstum pro Jahr, dann stehen beide Zahlen da.
-//  - Urteil der Finanzen-Zeile mit genanntem Grund; ein Ausreisserjahr allein setzt kein rotes Kreuz.
-//  - Bilanz-Zeile: nennt, welche Messung sie traegt (Piotroski, Altman, Schulden), mit denselben Stufen wie die Karte darunter.
+// Contradictions on the security page of a stock (0.81): where metrics diverge, the page states the reason.
+// Pure computation without network, the texts are in i18n/Widerspruch081Texte.kt.
+//  - Special situation: loss or collapse of the last annual profit after profit years, also due to high write-downs.
+//    Metrics on the last year (profit, Piotroski, growth) see the collapse, multi-year values do not.
+//  - Growth in two readings: a single outlier year distorts the growth per year, then both figures are shown.
+//  - Verdict of the finances line with the reason named; an outlier year alone does not set a red cross.
+//  - Balance sheet line: names which measurement carries it (Piotroski, Altman, debt), with the same levels as the card below.
 object Widerspruch {
 
-    // ------------------------------------------------------------------ Sondersituation
+    // ------------------------------------------------------------------ Special situation
 
-    // Mindestens so viele Gewinnjahre vor dem letzten Jahr, hoechstens so viele Vorjahre im Vergleich.
+    // At least this many profit years before the last year, at most this many prior years in the comparison.
     const val MIN_GEWINNJAHRE = 2
     const val MAX_VORJAHRE = 4
 
-    // Der letzte Jahresgewinn liegt unter diesem Anteil des Medians der Gewinnjahre davor: Einbruch.
+    // The last annual profit is below this share of the median of the profit years before: collapse.
     const val EINBRUCH_ANTEIL = 0.5
 
-    // Abschreibungen im letzten Jahr mindestens so hoch wie das Doppelte des Schnitts davor und mindestens so hoch
-    // wie dieser Anteil der Bilanzsumme: grosser Einmalposten.
+    // Write-downs in the last year at least twice the average before and at least as high
+    // as this share of the balance sheet total: large one-off item.
     const val ABSCHREIBUNG_FAKTOR = 2.0
     const val ABSCHREIBUNG_BILANZ = 0.02
 
     enum class Art { VERLUSTJAHR, EINBRUCH, EINMALPOSTEN }
 
-    // letzter: Jahresgewinn des letzten Jahres, median: Median der Gewinnjahre davor, unterMedian: wie weit der letzte
-    // Gewinn unter dem Median liegt (Anteil, 0,62 = 62 Prozent; ueber 1 bei Verlust). abschreibungen: hohe
-    // Abschreibungen im letzten Jahr, betriebsgewinn: Verlust trotz positivem Betriebsergebnis (Sonderposten darunter).
+    // letzter: annual profit of the last year, median: median of the profit years before, unterMedian: how far the last
+    // profit lies below the median (fraction, 0.62 = 62 percent; above 1 for a loss). abschreibungen: high
+    // write-downs in the last year, betriebsgewinn: loss despite a positive operating result (special items below it).
     class Sonder(
         val arten: Set<Art>, val jahr: Int, val letzter: Double, val median: Double, val unterMedian: Double,
         val abschreibungen: Boolean, val betriebsgewinn: Boolean,
-        // Zahl der Vorjahre, aus denen der Median stammt (hoechstens MAX_VORJAHRE)
+        // Number of prior years the median is taken from (at most MAX_VORJAHRE)
         val vorjahre: Int = 0,
     ) {
         val verlust: Boolean get() = Art.VERLUSTJAHR in arten
@@ -50,7 +50,7 @@ object Widerspruch {
 
     fun jahrVon(j: Qualitaet.Jahr): Int = j.ende.take(4).toIntOrNull() ?: 0
 
-    // Sondersituation des letzten Jahres; null ohne Gewinnjahre davor oder bei normalem Jahr.
+    // Special situation of the last year; null without profit years before or for a normal year.
     fun sondersituation(jahre: List<Qualitaet.Jahr>): Sonder? {
         val mit = jahre.sortedBy { it.ende }.filter { zahl(it.nettogewinn) != null }.takeLast(MAX_VORJAHRE + 1)
         if (mit.size < MIN_GEWINNJAHRE + 1) return null
@@ -63,7 +63,7 @@ object Widerspruch {
         val arten = LinkedHashSet<Art>()
         if (l < 0) arten.add(Art.VERLUSTJAHR)
         else if (l < EINBRUCH_ANTEIL * med) arten.add(Art.EINBRUCH)
-        // Grosser Einmalposten: Abschreibungen springen, oder das Betriebsergebnis ist positiv und das Jahr trotzdem im Minus
+        // Large one-off item: write-downs jump, or the operating result is positive and the year is still in the red
         val schnittAbschr = vor.mapNotNull { zahl(it.abschreibungen)?.takeIf { a -> a > 0 } }.let { if (it.isEmpty()) null else it.average() }
         val abschr = zahl(letztes.abschreibungen)
         val bilanz = zahl(letztes.bilanzsumme)?.takeIf { it > 0 }
@@ -75,19 +75,19 @@ object Widerspruch {
         return Sonder(arten, jahrVon(letztes), l, med, (1.0 - l / med), sprung && l < med, betrieb, vor.size)
     }
 
-    // ------------------------------------------------------------------ Wachstum in zwei Lesarten
+    // ------------------------------------------------------------------ Growth in two readings
 
-    // Ein Jahr weicht vom Median der Reihe um mehr als diesen Anteil des Medians ab: Ausreisser.
+    // A year deviates from the median of the series by more than this share of the median: outlier.
     const val AUSREISSER_ABWEICHUNG = 1.0
     const val LESART_MIN_JAHRE = 4
     const val LESART_MAX_JAHRE = 6
 
-    // jahr: das Ausreisserjahr, median: Median der Reihe ohne dieses Jahr. mit und ohne: Wachstum pro Jahr in Prozent
-    // aus erstem und letztem Gewinn der ganzen Reihe bzw. der Reihe ohne das Ausreisserjahr; null, wo Anfang oder Ende
-    // nicht positiv sind.
+    // jahr: the outlier year, median: median of the series without this year. mit and ohne: growth per year in percent
+    // from the first and last profit of the whole series or of the series without the outlier year; null where start or end
+    // are not positive.
     class Lesarten(val jahr: Int, val medianOhne: Double, val mit: Double?, val ohne: Double?) {
-        // Liegt das Ausreisserjahr zwischen erstem und letztem Jahr, haben beide Reihen denselben Anfang und dasselbe Ende:
-        // das Wachstum pro Jahr aus Anfang und Ende ist dann gleich, zwei Zahlen waeren eine Scheinaussage.
+        // If the outlier year lies between the first and the last year, both series have the same start and the same end:
+        // the growth per year from start and end is then equal, two numbers would be a spurious statement.
         val gleich: Boolean get() = mit != null && ohne != null && abs(mit - ohne) < 0.05
     }
 
@@ -100,7 +100,7 @@ object Widerspruch {
         return ((b / a).pow(1.0 / n) - 1.0) * 100.0
     }
 
-    // Beide Lesarten, wenn genau ein Jahr der letzten Jahre Ausreisser ist; sonst null (dann zaehlt das gewohnte Wachstum).
+    // Both readings if exactly one year of the last years is an outlier; otherwise null (then the usual growth counts).
     fun lesarten(jahre: List<Qualitaet.Jahr>): Lesarten? {
         val reihe = jahre.sortedBy { it.ende }.mapNotNull { j -> zahl(j.nettogewinn)?.let { jahrVon(j) to it } }.takeLast(LESART_MAX_JAHRE)
         if (reihe.size < LESART_MIN_JAHRE) return null
@@ -112,14 +112,14 @@ object Widerspruch {
         return Lesarten(aus[0].first, median(ohne.map { it.second }), jahresRate(reihe), jahresRate(ohne))
     }
 
-    // ------------------------------------------------------------------ Saetze im Ueberblick der Einschaetzungen
+    // ------------------------------------------------------------------ Sentences in the overview of the assessments
 
-    // Eine Einstufung der Modelle ohne Vorbehalt braucht mindestens so viele Modelle mit Wert; ein Analystenkonsens mindestens
-    // so viele Analysten. Darunter steht der Hinweis auf die duenne Datenbasis.
+    // A classification of the models without reservation needs at least this many models with a value; an analyst consensus at least
+    // this many analysts. Below that the note on the thin data basis is shown.
     const val MIN_MODELLE_URTEIL = Bewertungsmodelle.SPANNE_MIN_MODELLE
     const val MIN_ANALYSTEN = 3
 
-    // Erholung (Turnaround): das vorletzte Jahr lag im Verlust, das letzte im Gewinn. Gibt das Verlustjahr zurueck.
+    // Recovery (turnaround): the year before last was a loss, the last one a profit. Returns the loss year.
     fun erholung(jahre: List<Qualitaet.Jahr>): Int? {
         val mit = jahre.sortedBy { it.ende }.filter { zahl(it.nettogewinn) != null }
         if (mit.size < 2) return null
@@ -130,17 +130,17 @@ object Widerspruch {
 
     enum class Zusatz { ERHOLUNG, AUSREISSER }
 
-    // zusatz und jahr: Sondersatz ausser Einbruch und Verlust des letzten Jahres (die hat Sonder); keineModelleVerlust: Verlustfirma
-    // ohne Modelle; duennModelle und duennAnalysten: Zahl, wo sie unter der Mindestzahl liegt.
+    // zusatz and jahr: special sentence other than collapse and loss of the last year (Sonder has those); keineModelleVerlust: loss-making company
+    // without models; duennModelle and duennAnalysten: number where it is below the minimum.
     class Hinweise(
         val zusatz: Zusatz?, val jahr: Int, val keineModelleVerlust: Boolean, val duennModelle: Int?, val duennAnalysten: Int?,
     ) {
         val leer: Boolean get() = zusatz == null && !keineModelleVerlust && duennModelle == null && duennAnalysten == null
     }
 
-    // Welche Saetze der Block „Einschaetzungen im Ueberblick“ ausser dem Sondersatz zeigt, damit er etwas sagt und nur dort, wo es
-    // etwas zu sagen gibt: ohne Sondersituation, Ausreisser, Verlust ohne Modelle und duenne Basis steht nichts.
-    // modelle: Zahl der Modelle mit Wert, null ohne Modellzeile; analysten: Zahl der Analysten der Zeile (0 ohne Zeile).
+    // Which sentences the block „Einschaetzungen im Ueberblick“ shows besides the special sentence, so that it says something and only where there is
+    // something to say: without special situation, outlier, loss without models and thin basis nothing is shown.
+    // modelle: number of models with a value, null without a model line; analysten: number of analysts of the line (0 without a line).
     fun hinweise(sonder: Sonder?, lesarten: Lesarten?, jahre: List<Qualitaet.Jahr>?, modelle: Int?, analysten: Int, verlust: Boolean): Hinweise {
         var zusatz: Zusatz? = null
         var jahr = 0
@@ -155,17 +155,17 @@ object Widerspruch {
         )
     }
 
-    // Der Standardsatz zu Modellen und Analysten steht nur, wo eine Sondersituation, ein Ausreisser oder eine Erholung vorliegt
+    // The standard sentence on models and analysts is shown only where there is a special situation, an outlier or a recovery
     fun modAnSatz(sonder: Sonder?, hinweise: Hinweise): Boolean = sonder != null || hinweise.zusatz != null
 
-    // ------------------------------------------------------------------ Urteil der Finanzen-Zeile mit Grund
+    // ------------------------------------------------------------------ Verdict of the finances line with reason
 
-    // Ein Jahreswert, der in den Daten fehlt, kommt als 0,0 an (nie als null). Netto-Gewinn und Umsatz sind in der Praxis
-    // nie genau 0: 0,0 heisst fehlend, dann gibt es keine Veraenderung und keine Aussage ueber den Gewinn.
+    // An annual value that is missing in the data arrives as 0.0 (never as null). Net profit and revenue are in practice
+    // never exactly 0: 0.0 means missing, then there is no change and no statement about the profit.
     fun jahreswert(v: Double?): Double? = v?.takeIf { it.isFinite() && it != 0.0 }
 
-    // Beide Jahre im Verlust: ein Verlust, der kleiner oder groesser wurde. Die Prozentzahl bezieht sich auf den Betrag des
-    // Vorjahres (von -4,75 auf -3,65 Mrd. sind +23 %), gelesen als Gewinnwachstum wuerde sie taeuschen.
+    // Both years at a loss: a loss that became smaller or larger. The percentage refers to the amount of the
+    // previous year (from -4.75 to -3.65 bn is +23 %), read as profit growth it would mislead.
     enum class VerlustLage { KEINE, KLEINER, GROESSER }
 
     fun verlustLage(jetzt: Double?, vorher: Double?): VerlustLage = when {
@@ -179,9 +179,9 @@ object Widerspruch {
 
     class Urteil(val ampel: Ampel?, val gruende: List<Grund>)
 
-    // Umsatz und Gewinn in Prozent zum Vorjahr; gewinnLetzt und gewinnVorjahr in Betraegen (fuer Verlust). sonder: das
-    // letzte Jahr ist eine Sondersituation (Sondersituation). Ist der Gewinn der einzige Grund fuer Rot und ein
-    // Ausreisserjahr, steht Gelb mit dem Grund AUSREISSER statt dem roten Kreuz. Jede Ampel ausser Gruen nennt ihren Grund.
+    // Revenue and profit in percent against the previous year; gewinnLetzt and gewinnVorjahr as amounts (for loss). sonder: the
+    // last year is a special situation (Sondersituation). If the profit is the only reason for red and it is an
+    // outlier year, yellow with the reason AUSREISSER is shown instead of the red cross. Every traffic light except green names its reason.
     fun urteil(umsatz: Double?, gewinn: Double?, gewinnLetzt: Double?, gewinnVorjahr: Double?, sonder: Boolean): Urteil? {
         val basis = Bewertungsblick.wachstum(umsatz, gewinn) ?: return null
         val verlust = gewinnLetzt != null && gewinnLetzt < 0 && gewinnVorjahr != null && gewinnVorjahr > 0
@@ -200,12 +200,12 @@ object Widerspruch {
             Ampel.GRUEN -> {}
         }
         if (basis == Ampel.ROT && sonder && gewinnFaellt && !umsatzFaellt) return Urteil(Ampel.GELB, listOf(Grund.AUSREISSER))
-        // [0.81] Weiter Verlust im Geschaeftsjahr: hoechstens Gelb, auch wenn der Verlust schrumpft und der Umsatz waechst
+        // [0.81] Still a loss in the fiscal year: at most yellow, even if the loss shrinks and revenue grows
         if (basis == Ampel.GRUEN && gewinnLetzt != null && gewinnLetzt < 0) return Urteil(Ampel.GELB, listOf(Grund.VERLUST_BLEIBT))
         return Urteil(basis, gruende)
     }
 
-    // ------------------------------------------------------------------ Bilanz-Zeile aus Piotroski, Altman, Schulden
+    // ------------------------------------------------------------------ Balance sheet line from Piotroski, Altman, debt
 
     enum class Treiber(val gut: Boolean?) {
         PIOTROSKI_STARK(true), PIOTROSKI_MITTEL(null), PIOTROSKI_SCHWACH(false),
@@ -214,8 +214,8 @@ object Widerspruch {
 
     class BilanzLage(val ampel: Ampel, val treiber: List<Treiber>)
 
-    // Dieselbe Logik wie Bewertungsblick.bilanz (Piotroski und Altman) und Stabilitaet.seitenAmpel (Schulden), dazu die
-    // Messungen, die in der Zeile stehen. Eine rote Ampel hat mindestens einen schlechten Treiber, eine gruene keinen.
+    // The same logic as Bewertungsblick.bilanz (Piotroski and Altman) and Stabilitaet.seitenAmpel (debt), plus the
+    // measurements that appear in the line. A red traffic light has at least one bad driver, a green one none.
     fun bilanzLage(f: Qualitaet.Piotroski?, z: Qualitaet.Altman?, schuldenKritisch: Boolean): BilanzLage? {
         val b = Bewertungsblick.bilanz(f, z) ?: return null
         val ampel = if (b.ampel == Ampel.GRUEN && schuldenKritisch) Ampel.GELB else b.ampel
@@ -230,11 +230,11 @@ object Widerspruch {
         return BilanzLage(ampel, t)
     }
 
-    // ------------------------------------------------------------------ Altman je Branche
+    // ------------------------------------------------------------------ Altman per industry
 
-    // Ob fuer die Branche ein Altman-Z gerechnet wird, und welche Fassung: Hersteller (Industrie) mit der Fassung von
-    // 1968, alle anderen mit Z'' (ohne Umsatz, Buchwert statt Boersenwert). Banken, Versicherer und Finanzwerte gar nicht,
-    // Immobilien ebenfalls nicht.
+    // Whether an Altman Z is computed for the industry, and which version: manufacturers (industrials) with the version of
+    // 1968, all others with Z'' (without revenue, book value instead of market value). Banks, insurers and financials not at all,
+    // real estate likewise not.
     enum class AltmanGeltung { INDUSTRIE, NICHT_INDUSTRIE, NICHT_ANWENDBAR }
 
     fun altmanGeltung(sektor: String, branche: String): AltmanGeltung = when (Qualitaet.fassung(sektor, branche)) {

@@ -14,17 +14,17 @@ import java.time.Month
 import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
 
-// Weitere Quellen: Daten, deren Bedingungen den Abruf fuer den eigenen,
-// nicht kommerziellen Gebrauch auf dem Geraet zulassen. Put/Call-Verhaeltnis der CBOE, Containerfrachtraten von Drewry,
-// Wochenzahlen der US-Bahnen (AAR), weltweite Halbleiterumsaetze (WSTS), mit eigenem Token die Finanzerklaerungen der
-// US-Bundesrichter (CourtListener) und mit eigenem App-Passwort die Suche bei Bluesky. Hier stehen Adressen und Leser,
-// die Abrufe in market/WeitereAbrufe.kt. Nichts davon liegt der App bei und nichts wird dauerhaft gespeichert.
+// More sources: data whose terms permit fetching for one's own,
+// non-commercial use on the device. CBOE put/call ratio, Drewry container freight rates,
+// weekly figures of the US railroads (AAR), worldwide semiconductor sales (WSTS), with your own token the financial disclosures of
+// US federal judges (CourtListener) and with your own app password the search on Bluesky. Addresses and readers are here,
+// the fetches in market/WeitereAbrufe.kt. None of this ships with the app and nothing is stored permanently.
 object WeitereQuellen {
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.zahl(k: String): Long? = (this[k] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
 
-    // Text einer HTML-Seite ohne Skripte, Stile und Tags, Leerraum zusammengefasst.
+    // Text of an HTML page without scripts, styles and tags, whitespace collapsed.
     fun htmlText(html: String): String =
         html.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ").replace(Regex("<[^>]+>"), " ")
             .let { app.tryfolio.market.InsiderQuellen.entitaeten(it) }
@@ -32,15 +32,15 @@ object WeitereQuellen {
 
     private fun ganzzahl(s: String): Long? = s.replace(",", "").trim().toLongOrNull()
 
-    // ------------------------------------------------------------ CBOE Put/Call
+    // ------------------------------------------------------------ CBOE put/call
 
-    // Tagesstatistik der Optionsboerse CBOE als JSON. Die Bedingungen erlauben, eine Kopie fuer den persoenlichen, nicht
-    // kommerziellen Gebrauch zu laden, aber nicht, sie in einem Datenbestand zu sammeln: deshalb nur der letzte Tag und
-    // nur im Speicher.
+    // Daily statistics of the CBOE options exchange as JSON. The terms allow loading a copy for personal, non-
+    // commercial use, but not collecting it in a data set: therefore only the last day and
+    // only in memory.
     fun cboeAdresse(tag: LocalDate) = "https://cdn.cboe.com/data/us/options/market_statistics/daily/${tag}_daily_options"
     const val CBOE_SEITE = "https://www.cboe.com/us/options/market_statistics/daily/"
 
-    // Ostersonntag nach der gregorianischen Osterformel (Meeus/Jones/Butcher).
+    // Easter Sunday by the Gregorian Easter formula (Meeus/Jones/Butcher).
     fun ostern(jahr: Int): LocalDate {
         val a = jahr % 19
         val b = jahr / 100
@@ -59,8 +59,8 @@ object WeitereQuellen {
         return LocalDate.of(jahr, monat, tag)
     }
 
-    // Feiertage der US-Boersen: am Samstag frei am Freitag davor, am Sonntag am Montag danach (Neujahr am Samstag
-    // bleibt ohne Ersatztag).
+    // Holidays of the US exchanges: on a Saturday, the Friday before is off, on a Sunday the Monday after (New Year on a Saturday
+    // gets no substitute day).
     fun usFeiertag(d: LocalDate): Boolean {
         val j = d.year
         fun nter(monat: Month, n: Int, tag: DayOfWeek) = LocalDate.of(j, monat, 1).with(TemporalAdjusters.dayOfWeekInMonth(n, tag))
@@ -89,15 +89,15 @@ object WeitereQuellen {
 
     fun usHandelstag(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && !usFeiertag(d)
 
-    // Tag, dessen Statistik sicher vorliegt: der letzte Handelstag vor heute, ab 22 Uhr New Yorker Zeit auch heute.
-    // So fragt die App keinen Tag ohne Datei ab (die CBOE antwortet dann mit 403).
+    // Day whose statistics are certainly available: the last trading day before today, from 22:00 New York time today as well.
+    // This way the app requests no day without a file (the CBOE then answers with 403).
     fun cboeTag(jetztNewYork: LocalDateTime): LocalDate {
         var d = if (jetztNewYork.hour >= 22) jetztNewYork.toLocalDate() else jetztNewYork.toLocalDate().minusDays(1)
         while (!usHandelstag(d)) d = d.minusDays(1)
         return d
     }
 
-    // Verhaeltnis gehandelter Verkaufs- zu Kaufoptionen: alle Optionen, nur Aktien, nur Indizes.
+    // Ratio of traded put to call options: all options, equities only, indices only.
     data class PutCall(val tag: Long, val gesamt: Double?, val aktien: Double?, val index: Double?)
 
     fun putCallLesen(json: String, tag: LocalDate): PutCall? = runCatching {
@@ -112,8 +112,8 @@ object WeitereQuellen {
         p.takeIf { it.gesamt != null || it.aktien != null }
     }.getOrNull()
 
-    // Einordnung des Verhaeltnisses bei Aktienoptionen: 0 sorglos (unter 0,5: viel mehr Kauf- als Verkaufsoptionen),
-    // 1 ueblich, 2 vorsichtig (ab 0,8: viele Absicherungen). Ueber die Jahre lag es meist zwischen 0,5 und 0,8.
+    // Classification of the ratio for equity options: 0 carefree (below 0.5: far more calls than puts),
+    // 1 usual, 2 cautious (from 0.8: many hedges). Over the years it mostly lay between 0.5 and 0.8.
     fun putCallLage(aktien: Double): Int = when {
         aktien < 0.5 -> 0
         aktien >= 0.8 -> 2
@@ -122,11 +122,11 @@ object WeitereQuellen {
 
     // ------------------------------------------------------------ Drewry World Container Index
 
-    // Wochenwert des Containerindex. Die Bedingungen erlauben, Auszuege fuer den eigenen Gebrauch zu laden; robots.txt
-    // verlangt zehn Sekunden Abstand, die App fragt hoechstens alle zwoelf Stunden.
+    // Weekly value of the container index. The terms allow loading excerpts for one's own use; robots.txt
+    // demands ten seconds between requests, the app asks at most every twelve hours.
     const val DREWRY_SEITE = "https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry"
 
-    // Dollar je 40-Fuss-Container und Veraenderung zur Vorwoche in %.
+    // Dollars per 40-foot container and change from the previous week in %.
     data class Wci(val tag: Long, val dollar: Double, val woche: Double)
 
     private val STEIGT = listOf("increased", "rose", "grew", "climbed", "jumped", "surged", "soared", "inched up", "edged up", "went up", "rallied", "spiked", "gained")
@@ -134,8 +134,8 @@ object WeitereQuellen {
 
     private val MONATE = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
-    // Tag der Bewertung und Wert aus dem Text der Seite („Our detailed assessment for Thursday, 22 Oct 2026 The Drewry
-    // World Container Index (WCI) ... increased 2% to $4,585 per 40ft container“). Null bei anderem Aufbau.
+    // Day of the assessment and value from the page text („Our detailed assessment for Thursday, 22 Oct 2026 The Drewry
+    // World Container Index (WCI) ... increased 2% to $4,585 per 40ft container“). Null if the layout differs.
     fun wciLesen(html: String): Wci? =
         runCatching { wciRoh(html) }.getOrNull()?.takeIf { it.dollar in 100.0..100_000.0 && kotlin.math.abs(it.woche) < 100 }
 
@@ -149,7 +149,7 @@ object WeitereQuellen {
         val index = rest.indexOf("World Container Index", ignoreCase = true).takeIf { it >= 0 } ?: return null
         val satz = rest.substring(index).take(400)
         val verben = (STEIGT + FAELLT).joinToString("|") { it.replace(" ", "\\s+") }
-        // Die erste Angabe nach dem Namen gilt (danach folgen die einzelnen Routen)
+        // The first figure after the name counts (the individual routes follow)
         val bewegt = Regex("(?i)($verben)\\s+(?:by\\s+)?(\\d+(?:\\.\\d+)?)\\s*%\\s+to\\s+(?:US)?\\$\\s?([\\d,]+(?:\\.\\d+)?)").find(satz)
         val gleich = Regex("(?i)(?:remained|was|stayed|held)\\s+(?:stable|unchanged|flat|steady)\\s+at\\s+(?:US)?\\$\\s?([\\d,]+(?:\\.\\d+)?)").find(satz)
         if (gleich != null && (bewegt == null || gleich.range.first < bewegt.range.first)) {
@@ -163,29 +163,29 @@ object WeitereQuellen {
         return null
     }
 
-    // Ampel nach der Bewegung zur Vorwoche: unter 5 % gruen, ab 5 % gelb, ab 15 % rot (starke Spruenge zeigen Engpaesse
-    // oder einbrechende Nachfrage).
+    // Traffic light by the move from the previous week: under 5 % green, from 5 % yellow, from 15 % red (strong jumps show bottlenecks
+    // or collapsing demand).
     fun wciAmpel(woche: Double): Ampel = when {
         kotlin.math.abs(woche) >= 15 -> Ampel.ROT
         kotlin.math.abs(woche) >= 5 -> Ampel.GELB
         else -> Ampel.GRUEN
     }
 
-    // ------------------------------------------------------------ AAR: Wochenzahlen der US-Bahnen
+    // ------------------------------------------------------------ AAR: weekly figures of the US railroads
 
-    // Pressemitteilungen des Bahnverbands als RSS. Keine Nutzungsbedingungen, robots.txt laesst den Feed zu.
+    // Press releases of the railroad association as RSS. No terms of use, robots.txt permits the feed.
     const val AAR_FEED = "https://www.aar.org/aar_news/weekly-rail-traffic-data/feed/"
     const val AAR_SEITE = "https://www.aar.org/data-center/rail-traffic-data/"
 
-    // Woche (Ende als Tag seit 1970), Einheiten gesamt und Veraenderung zur Vorjahreswoche in %: gesamt, Gueterwagen,
-    // Container und Auflieger.
+    // Week (end as day since 1970), total units and change from the same week of the previous year in %: total, freight cars,
+    // containers and trailers.
     data class Bahnwoche(val ende: Long, val einheiten: Long, val gesamt: Double, val wagen: Double?, val container: Double?)
 
     private fun prozent(richtung: String, wert: String): Double? = wert.toDoubleOrNull()?.let { if (richtung.equals("down", true)) -it else it }
 
     private val MONATSNAMEN = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 
-    // Juengste Woche aus dem Feed; null, wenn kein Beitrag passt.
+    // Latest week from the feed; null if no item matches.
     fun aarLesen(rss: String): Bahnwoche? = runCatching {
         Regex("(?s)<item>(.*?)</item>").findAllSparsam(rss).firstNotNullOfOrNull { item ->
             val roh = item.groupValues[1]
@@ -210,17 +210,17 @@ object WeitereQuellen {
         }
     }.getOrNull()
 
-    // Wie die Monatsreihen: ab 3 % weniger als in der Vorjahreswoche rot, weniger gelb.
+    // Like the monthly series: from 3 % less than in the same week of the previous year red, less yellow.
     fun vorjahrAmpel(pct: Double): Ampel = when {
         pct <= -3 -> Ampel.ROT
         pct < 0 -> Ampel.GELB
         else -> Ampel.GRUEN
     }
 
-    // ------------------------------------------------------------ WSTS: weltweite Halbleiterumsaetze
+    // ------------------------------------------------------------ WSTS: worldwide semiconductor sales
 
-    // Die WSTS bietet die Monatszahlen seit 1986 als freie Datei ohne Anmeldung an. Die Adresse der Datei aendert sich
-    // jeden Monat und steht auf dieser Seite.
+    // The WSTS offers the monthly figures since 1986 as a free file without registration. The address of the file changes
+    // every month and is on this page.
     const val WSTS_SEITE = "https://www.wsts.org/67/Historical-Billings-Report"
 
     fun wstsLink(html: String): String? =
@@ -228,16 +228,16 @@ object WeitereQuellen {
             ?.replace("&amp;", "&")
             ?.let { if (it.startsWith("http")) it else "https://www.wsts.org" + (if (it.startsWith("/")) it else "/$it") }
 
-    // Weltweiter Umsatz im juengsten Monat (Milliarden Dollar) und Veraenderung zum Vorjahresmonat in %.
+    // Worldwide sales in the latest month (billion dollars) and change from the same month of the previous year in %.
     data class Halbleiter(val jahr: Int, val monat: Int, val milliarden: Double, val vorjahr: Double) {
         val stand: Long get() = YearMonth.of(jahr, monat).atEndOfMonth().toEpochDay()
     }
 
-    // Groesste glaubhafte Veraenderung zum Vorjahresmonat in %; darueber gilt die Datei als falsch gelesen
+    // Largest plausible change from the same month of the previous year in %; above that the file counts as misread
     private const val MAX_AENDERUNG = 400.0
 
-    // Blatt „Monthly Data“: je Jahr eine Zeile mit der Jahreszahl, darunter Regionen und „Worldwide“ mit Januar bis
-    // Dezember in den Spalten 1 bis 12 (Tausend Dollar). Fehlende Monate sind leer.
+    // Sheet „Monthly Data“: per year a row with the year number, below it regions and „Worldwide“ with January to
+    // December in columns 1 to 12 (thousand dollars). Missing months are empty.
     fun wstsAusBlaettern(blaetter: Map<String, List<List<String>>>): Halbleiter? {
         val blatt = blaetter.entries.firstOrNull { it.key.contains("Monthly", true) }?.value ?: blaetter.values.firstOrNull() ?: return null
         val welt = HashMap<Int, List<Double?>>()
@@ -255,23 +255,23 @@ object WeitereQuellen {
         val m = monate.indexOfLast { it != null }
         val wert = monate[m] ?: return null
         val vorher = welt[letztesJahr - 1]?.getOrNull(m) ?: return null
-        // Der Umsatz lag von April bis September 2026 um 112 bis 156 % ueber dem Vorjahresmonat (Datei vom September 2026). Erst mehr als
-        // das Fuenffache oder ein Minus von ueber 80 % heisst, dass die Spalten nicht passen
+        // Sales from April to September 2026 were 112 to 156 % above the same month of the previous year (file of September 2026). Only more than
+        // fivefold or a drop of over 80 % means that the columns do not fit
         val aenderung = (wert / vorher - 1) * 100
         if (aenderung > MAX_AENDERUNG || aenderung < -80.0) return null
         return Halbleiter(letztesJahr, m + 1, wert / 1_000_000, aenderung)
     }
 
-    // ------------------------------------------------------------ CourtListener: Finanzerklaerungen der Bundesrichter
+    // ------------------------------------------------------------ CourtListener: financial disclosures of federal judges
 
-    // REST-Schnittstelle des Free Law Project. Nur mit eigenem kostenlosem Token; ohne Zahlung gelten 5 Abrufe je Minute,
-    // 50 je Stunde und 125 am Tag. Die Erklaerungen sind nach US-Recht nur nicht kommerziell nutzbar.
+    // REST interface of the Free Law Project. Only with your own free token; without payment the limits are 5 requests per minute,
+    // 50 per hour and 125 per day. Under US law the disclosures may only be used non-commercially.
     const val CL_API = "https://www.courtlistener.com/api/rest/v4/"
     const val CL_TOKEN_SEITE = "https://www.courtlistener.com/help/api/rest/"
     const val CL_SEITE = "https://www.courtlistener.com/financial-disclosures/"
     const val JEFS_SEITE = "https://pub.jefs.uscourts.gov/"
 
-    // Zuletzt erfasste Erklaerungen mit ihren Anlagen, nur die Felder, die die App braucht.
+    // Most recently recorded disclosures with their attachments, only the fields the app needs.
     fun clErklaerungenAdresse(): String = CL_API + "financial-disclosures/?order_by=-date_created&fields=" +
         listOf(
             "id", "year", "person", "investments", "investments__description", "investments__transaction_during_reporting_period",
@@ -283,8 +283,8 @@ object WeitereQuellen {
     fun clPersonId(url: String): Long? = Regex("/people/(\\d+)/?").find(url)?.groupValues?.get(1)?.toLongOrNull()
         ?: url.trim().toLongOrNull()
 
-    // Ein gemeldetes Geschaeft: Person (Kennung), Jahr der Erklaerung, Anlage im Wortlaut, Art (K Kauf, V Verkauf,
-    // S Sonstiges), Tag (JJJJ-MM-TT oder leer) und Wertcode der Spanne.
+    // A reported transaction: person (ID), year of the disclosure, attachment verbatim, type (K purchase, V sale,
+    // S other), day (JJJJ-MM-TT or empty) and value code of the range.
     data class RichterGeschaeft(val person: Long, val jahr: Int, val erklaerung: Long, val anlage: String, val art: String, val tag: String, val code: String)
 
     fun clArt(text: String): String {
@@ -309,7 +309,7 @@ object WeitereQuellen {
                 val geschaeft = x.text("transaction_during_reporting_period")?.trim().orEmpty()
                 if (geschaeft.isEmpty() || geschaeft == "-1") return@mapNotNull null
                 val anlage = x.text("description")?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                // Jahr 1750 steht bei CourtListener fuer ein unbekanntes Datum
+                // At CourtListener the year 1750 stands for an unknown date
                 val tag = x.text("transaction_date")?.takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) && !it.startsWith("1750") }.orEmpty()
                 RichterGeschaeft(person, jahr, id, anlage, clArt(geschaeft), tag, x.text("transaction_value_code")?.trim().orEmpty())
             }
@@ -322,7 +322,7 @@ object WeitereQuellen {
             .joinToString(" ").takeIf { it.isNotEmpty() }
     }.getOrNull()
 
-    // Wertspanne eines Codes in Dollar (von, bis; bis null: offen nach oben). Null bei unbekanntem Code.
+    // Value range of a code in dollars (from, to; to null: open upwards). Null for an unknown code.
     fun clSpanne(code: String): Pair<Long, Long?>? = when (code.trim().uppercase()) {
         "J" -> 1L to 15_000L
         "K" -> 15_001L to 50_000L
@@ -339,15 +339,15 @@ object WeitereQuellen {
 
     // ------------------------------------------------------------ Bluesky
 
-    // Die Suche bei Bluesky verlangt eine Anmeldung. Fuer Drittanwendungen gibt Bluesky App-Passwoerter aus (Einstellungen,
-    // Datenschutz und Sicherheit, App-Passwoerter); das Hauptpasswort nimmt die App nie an. App-Passwoerter haben immer
-    // die Form xxxx-xxxx-xxxx-xxxx.
+    // Search on Bluesky requires signing in. For third-party apps Bluesky issues app passwords (settings,
+    // privacy and security, app passwords); the app never accepts the main password. App passwords always have
+    // the form xxxx-xxxx-xxxx-xxxx.
     const val BSKY_ANMELDUNG = "https://bsky.social/xrpc/com.atproto.server.createSession"
     const val BSKY_PASSWOERTER = "https://bsky.app/settings/app-passwords"
 
     fun appPasswortGueltig(s: String): Boolean = Regex("^[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$").matches(s.trim())
 
-    // Handle („name.bsky.social“, eigene Domain) oder DID; ohne fuehrendes @, keine E-Mail-Adresse.
+    // Handle („name.bsky.social“, own domain) or DID; without leading @, no e-mail address.
     fun handleBereinigt(s: String): String? {
         val t = s.trim().removePrefix("@").lowercase()
         if (t.isEmpty() || t.contains('@') || t.length > 253) return null
@@ -357,7 +357,7 @@ object WeitereQuellen {
         }
     }
 
-    // Sitzung: Zugriffstoken, Erneuerungstoken und der Server (PDS), ueber den die Abrufe laufen.
+    // Session: access token, refresh token and the server (PDS) through which the fetches run.
     data class BskySitzung(val zugriff: String, val erneuern: String, val pds: String)
 
     fun sitzungLesen(json: String): BskySitzung? = runCatching {
@@ -374,7 +374,7 @@ object WeitereQuellen {
         "$pds/xrpc/app.bsky.feed.searchPosts?q=" + java.net.URLEncoder.encode("\"$begriff\"", "UTF-8") +
             "&sort=latest&limit=100&since=$seit&until=$bis" + (cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
 
-    // Eine Seite der Suche: Zahl der Beitraege und der Zeiger auf die naechste Seite.
+    // One page of the search: number of posts and the cursor to the next page.
     data class Suchseite(val beitraege: Int, val cursor: String?)
 
     fun suchseiteLesen(json: String): Suchseite? = runCatching {
@@ -383,8 +383,8 @@ object WeitereQuellen {
         Suchseite(posts.size, o.text("cursor")?.takeIf { it.isNotBlank() && posts.isNotEmpty() })
     }.getOrNull()
 
-    // Beitraege in den letzten sieben Tagen und in den sieben Tagen davor. gekappt: mehr als gezaehlt (die App liest
-    // hoechstens drei Seiten je Woche).
+    // Posts in the last seven days and in the seven days before. gekappt: more than counted (the app reads
+    // at most three pages per week).
     data class BlueskyWoche(val woche: Int, val vorwoche: Int, val gekappt: Boolean) {
         val veraenderung: Double? get() = if (vorwoche > 0 && !gekappt) (woche.toDouble() / vorwoche - 1) * 100 else null
     }

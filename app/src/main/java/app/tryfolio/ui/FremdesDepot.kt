@@ -51,23 +51,23 @@ import app.tryfolio.data.ValuedPosition
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Portfolioverlauf
 
-// Depot einer anderen Person fuer die Werkzeuge aus Analytics: Abgeordnete, Senatoren und der Praesident.
-// Die Werkzeuge lesen sonst das eigene Depot; innerhalb von LocalFremdesDepot rechnen sie mit diesem.
+// Another person's portfolio for the tools from Analytics: representatives, senators and the President.
+// Otherwise the tools read the user's own portfolio; inside LocalFremdesDepot they compute with this one.
 data class FremdesDepot(
     val name: String,
     val valuation: Valuation,
     val account: Account,
-    // Wert in Optionen je Symbol (Euro), Teil der Position; der Depot-Check zaehlt ihn als Hebelprodukt.
+    // Value in options per symbol (euros), part of the position; the portfolio check counts it as a leveraged product.
     val optionen: Map<String, Double> = emptyMap(),
-    // Heimwaehrung der Person (Abgeordnete, Senatoren, Praesident: US-Dollar).
+    // The person's home currency (representatives, senators, President: US dollar).
     val heim: String = "USD",
 )
 
 val LocalFremdesDepot = compositionLocalOf<FremdesDepot?> { null }
 
-// Umrechnung der gemeldeten Dollarbetraege in Stueck und Euro. nativePrice ist der Kurs in der Handelswaehrung (bei Auslandskuerzeln
-// etwa GBp), darum rechnet die Umrechnung ueber den Euro-Preis und den Dollarkurs. Ist der Dollarkurs unbekannt, gilt nur bei einer
-// Notierung in US-Dollar der Preis der Handelswaehrung; sonst null.
+// Conversion of the reported dollar amounts into shares and euros. nativePrice is the price in the trading currency (for foreign tickers
+// e.g. GBp), so the conversion computes via the euro price and the dollar rate. If the dollar rate is unknown, the price in the
+// trading currency applies only for a listing in US dollars; otherwise null.
 internal object FremdesDepotRechnung {
     private fun inEuro(usd: Double, usdJeEuro: Double): Double? = if (usdJeEuro > 0.0) usd / usdJeEuro else null
 
@@ -84,7 +84,7 @@ internal object FremdesDepotRechnung {
     }
 }
 
-// Bewertung fuer die Werkzeuge: das fremde Depot, sonst das eigene.
+// Valuation for the tools: the other person's portfolio, otherwise the user's own.
 @Composable
 internal fun depotBewertung(state: AppState): Valuation {
     val f = LocalFremdesDepot.current
@@ -93,7 +93,7 @@ internal fun depotBewertung(state: AppState): Valuation {
     return v
 }
 
-// Konto fuer die Werkzeuge: das fremde Depot (ohne Bargeld, Sparplaene und Buchungen), sonst das eigene.
+// Account for the tools: the other person's portfolio (without cash, savings plans and bookings), otherwise the user's own.
 @Composable
 internal fun depotKonto(state: AppState): Account {
     val f = LocalFremdesDepot.current
@@ -102,8 +102,8 @@ internal fun depotKonto(state: AppState): Account {
     return a
 }
 
-// Geschaetzter Bestand einer Person als Positionen in Euro: Stueckzahl aus dem Wert in US-Dollar und dem heutigen Kurs.
-// Ohne Betraege (vorberechneter Verlauf des Praesidenten) verteilt ersatzSumme die Anteile.
+// Estimated holdings of a person as positions in euros: share count from the value in US dollars and today's price.
+// Without amounts (precomputed history of the President) ersatzSumme distributes the shares.
 @Composable
 internal fun rememberFremdesDepot(state: AppState, name: String, pv: Portfolioverlauf.KongressVerlauf?, ersatzSumme: Double): FremdesDepot? {
     val werte = remember(pv, ersatzSumme) {
@@ -135,9 +135,9 @@ internal fun rememberFremdesDepot(state: AppState, name: String, pv: Portfoliove
     return FremdesDepot(name, v, Account(positions = positionen.map { it.position }), optionen)
 }
 
-// Aktuelle Positionen einer Person, geschaetzt aus den gemeldeten Geschaeften, direkt als LazyColumn-Eintraege
-// (ruckelfrei auch bei ueber 1.000 Positionen wie beim Praesidenten). Calls und Puts stehen als eingerueckte,
-// kleinere Unterkategorie (Organigramm-Linie) standardmaessig aufgeklappt darunter und lassen sich ueber das V zuklappen.
+// Current positions of a person, estimated from the reported transactions, directly as LazyColumn items
+// (stutter-free even with over 1,000 positions, as for the President). Calls and puts are shown below as an indented,
+// smaller subcategory (organization chart line), expanded by default, and can be collapsed via the V.
 internal fun LazyListScope.aktuellePositionen(
     state: AppState,
     werte: List<Portfolioverlauf.Wert>,
@@ -246,15 +246,15 @@ private fun AktuellePositionZeile(
     }
 }
 
-// Breite des V zum Aufklappen rechts in der Zeile.
+// Width of the V for expanding on the right of the line.
 internal val ZWEIG_KNOPF = 36.dp
 
-// Eine Position klappt auf, sobald sie eine Option mit Basispreis und Verfall enthaelt.
+// A position expands as soon as it contains an option with strike and expiry.
 private fun verzweigt(w: Portfolioverlauf.Wert): Boolean = w.teile.any { it.derivat != null }
 
 private fun ergebnis(usd: Double, einstand: Double): Double? = if (einstand > 0) (usd / einstand - 1) * 100 else null
 
-// Unterzweig einer geschaetzten Position: Aktien oder eine Option mit Basispreis und Verfall.
+// Sub-branch of an estimated position: shares or an option with strike and expiry.
 @Composable
 private fun Zweig(
     state: AppState, sym: String, name: String, t: Portfolioverlauf.Teil, gesamt: Double, letzter: Boolean, rechts: Dp, onClick: () -> Unit,
@@ -273,9 +273,9 @@ private fun Zweig(
     )
 }
 
-// Unterzweig einer Position (Aktuelle Positionen, Bestaende der Investoren): Linie vom Logo der Position (32 bis 36 dp),
-// kleineres Logo, Titel, Untertitel, rechts der Wert und darunter optional ein Zusatz. rechts: Abstand rechts, damit
-// die Werte unter denen der Position stehen.
+// Sub-branch of a position (current positions, investors' holdings): line from the position's logo (32 to 36 dp),
+// smaller logo, title, subtitle, on the right the value and below it optionally an addition. rechts: spacing on the right so that
+// the values are below those of the position.
 @Composable
 internal fun ZweigZeile(
     logo: @Composable () -> Unit,
@@ -285,11 +285,11 @@ internal fun ZweigZeile(
     letzter: Boolean,
     rechts: Dp,
     untertitelFarbe: Color? = null,
-    // Farbe des Titels (Calls gruen, Puts rot)
+    // Color of the title (calls green, puts red)
     titelFarbe: Color? = null,
     zusatz: String? = null,
     zusatzFarbe: Color? = null,
-    // Mit Richtung steht vor dem Zusatz das gezeichnete Dreieck (der Zusatz ist dann der Betrag ohne Vorzeichen)
+    // With a direction the drawn triangle is before the addition (the addition is then the amount without sign)
     zusatzRichtung: Double? = null,
     onClick: () -> Unit,
 ) {
@@ -299,7 +299,7 @@ internal fun ZweigZeile(
             Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).padding(start = 24.dp, end = rechts),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Organigramm-Verbindungslinie von der Position nach unten und eingerueckt zum Unterzweig
+            // Organization chart connecting line from the position down and indented to the sub-branch
             Canvas(Modifier.width(30.dp).fillMaxHeight()) {
                 val x = 12.dp.toPx()
                 val mitte = size.height / 2f
@@ -326,7 +326,7 @@ internal fun ZweigZeile(
     }
 }
 
-// Das breite V rechts in einer Zeile, das ihre Unterzweige auf- und zuklappt; ohne Zweige bleibt der Platz leer.
+// The wide V on the right of a line that expands and collapses its sub-branches; without branches the space stays empty.
 @Composable
 internal fun AufklappKnopf(auf: Boolean, aktiv: Boolean, onClick: () -> Unit) {
     Box(
@@ -338,16 +338,16 @@ internal fun AufklappKnopf(auf: Boolean, aktiv: Boolean, onClick: () -> Unit) {
     }
 }
 
-// Werkzeuge aus Analytics, die mit dem Bestand einer Person rechnen; der Vergleich mit Indizes steht im Portfolioverlauf.
-// [0.82] Gewichtung (Effizienzgrenze, Faktoren) rechnet allein aus Positionen und Werten von depotBewertung.
+// Tools from Analytics that compute with a person's holdings; the comparison with indices is in the portfolio history.
+// [0.82] Weighting (efficient frontier, factors) computes solely from positions and values of depotBewertung.
 internal val PERSONEN_WERKZEUGE = listOf(PortfolioTool.CHECK, PortfolioTool.DIVIDENDS, PortfolioTool.WEALTH, PortfolioTool.WITHDRAWAL, PortfolioTool.GRENZE, PortfolioTool.FAKTOREN)
-// Seiten, die in den Blaettern der Personen stehen: die Werkzeuge oben und alle Seiten des Depot-Checks. Die Zeilen sind Buendel
-// wie in der Werkzeugliste, mit den Seiten dieser Menge (personenZeilen).
+// Pages that are in the persons' sheets: the tools above and all pages of the portfolio check. The lines are bundles
+// as in the tool list, with the pages of this set (personenZeilen).
 internal val PERSONEN_ERLAUBT: Set<PortfolioTool> = PERSONEN_WERKZEUGE.toSet() + CHECK_SEITEN
 
-// Blatt mit den Werkzeugen fuer eine Person; ein Tipp oeffnet das Werkzeug mit ihrem geschaetzten Depot.
-// [0.75] depot null: Die Kurse des Bestands fehlen noch. Das Blatt steht trotzdem sofort da und zeigt, dass es laedt
-// (ohne Verbindung mit Knopf fuer einen neuen Versuch); die Werkzeuge erscheinen darin, sobald die Kurse da sind.
+// Sheet with the tools for a person; a tap opens the tool with their estimated portfolio.
+// [0.75] depot null: the prices of the holdings are still missing. The sheet is there immediately anyway and shows that it is loading
+// (without connection with a button for a new attempt); the tools appear in it as soon as the prices are there.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PersonWerkzeuge(
@@ -356,7 +356,7 @@ internal fun PersonWerkzeuge(
     depot: FremdesDepot?,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
-    // Offenes Werkzeug; der Aufrufer merkt es sich, damit es nach einem geoeffneten Wert wiederkommt (Wiederkehr).
+    // Open tool; the caller remembers it so that it comes back after an opened security (Wiederkehr).
     werkzeug: PortfolioTool? = null,
     onWerkzeug: (PortfolioTool?) -> Unit = {},
     sofort: Boolean = false,
@@ -383,12 +383,12 @@ internal fun PersonWerkzeuge(
     }
 }
 
-// Solange die Kurse des Bestands fehlen: "Laedt", ohne Verbindung der Hinweis mit Knopf fuer einen neuen Versuch.
-// Der Knopf fragt die Kurse erneut an; kommen sie, erscheinen die Werkzeuge im offenen Blatt.
+// While the prices of the holdings are missing: "Laedt" (Loading), without connection the note with a button for a new attempt.
+// The button requests the prices again; when they arrive, the tools appear in the open sheet.
 @Composable
 private fun WerkzeugeLaden(state: AppState) {
     var takt by remember { mutableStateOf(0) }
-    // Alle paar Sekunden nachsehen, ob die Verbindung fehlt (die Kurse kommen ueber die laufende Kursabfrage)
+    // Check every few seconds whether the connection is missing (the prices arrive via the running price query)
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(3_000); takt++ } }
     val ohneNetz = remember(takt) { state.market.ohneVerbindung() }
     val scope = rememberCoroutineScope()
@@ -396,7 +396,7 @@ private fun WerkzeugeLaden(state: AppState) {
     else ToolNote(S.toolLoading)
 }
 
-// Bild der Werkzeuge einer Person (oder des offenen Werkzeugs) unter einem geoeffneten Wert.
+// Image of a person's tools (or of the open tool) below an opened security.
 @Composable
 internal fun PersonWerkzeugeBild(state: AppState, depot: FremdesDepot, werkzeug: PortfolioTool?) {
     CompositionLocalProvider(LocalFremdesDepot provides depot) {

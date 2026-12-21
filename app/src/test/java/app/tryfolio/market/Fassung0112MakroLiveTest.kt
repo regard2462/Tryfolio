@@ -9,9 +9,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Makro-, Stimmungs-, Prognose- und Frueh-Signale (Hauptquellen und Ersatzwege). Ablauf und Schalter: KettenLiveBasis
-// (tryfolio.live=makro). Die Objekte, die ihren Client selbst anlegen (private val api by lazy), bekommen den Client des Tests
-// per Reflektion eingehaengt, damit Pause und Sperre auch fuer sie gelten.
+// Macro, sentiment, forecast and early signals (main sources and fallback paths). Procedure and switches: KettenLiveBasis
+// (tryfolio.live=makro). The objects that create their client themselves (private val api by lazy) get the test's client
+// hooked in via reflection, so that pause and block apply to them too.
 class Fassung0112MakroLiveTest : KettenLiveBasis() {
 
     private val kopf get() = mapOf("User-Agent" to MarketApi.BROWSER_UA)
@@ -21,7 +21,7 @@ class Fassung0112MakroLiveTest : KettenLiveBasis() {
         val heute = LocalDate.now(java.time.ZoneOffset.UTC)
         val ersatz = Ersatzabrufe(api)
 
-        // ---- Bewertung und Kredit (Ersatzabrufe)
+        // ---- Valuation and credit (fallback fetches)
         probe("makro", "Shiller-CAPE: Seite shillerdata.com, dann ie_data.xls", 180) {
             val c = ersatz.cape(true) ?: return@probe null
             "CAPE ${c.wert} ${c.jahr}-${c.monat}, ${c.reihe.size} Monate"
@@ -40,7 +40,7 @@ class Fassung0112MakroLiveTest : KettenLiveBasis() {
             "HN ${n.hn?.woche}, Mastodon ${n.mastodon.size} Tage"
         }
 
-        // ---- Stimmung
+        // ---- Sentiment
         probe("makro", "CNN Fear and Greed") {
             val b = api.anfrage(Stimmungsbarometer.CNN, mapOf("User-Agent" to MarketApi.BROWSER_UA)).takeIf { it.ok }?.text?.let(Stimmungsbarometer::cnnLesen)
             b?.let { "ok $it".take(120) }
@@ -66,7 +66,7 @@ class Fassung0112MakroLiveTest : KettenLiveBasis() {
         probe("makro", "Cboe VX-Terminkurve") { wa.vx(true)?.let { "ok $it".take(120) } }
         probe("makro", "Cboe Put/Call Archiv 2006 bis 2019") { wa.putCallArchiv()?.let { "ok" } }
 
-        // ---- Zinsen, Arbeitsmarkt, Stress
+        // ---- Interest rates, labour market, stress
         probe("makro", "FRED Finanzstress STLFSI4 (Ersatz: keine, nur dieser Weg)") {
             val l = Fruehindikatoren.fredLesen(api.anfrage(Fruehwarnung.stressAdresse(heute.minusYears(2)), kopf + ("Accept" to "text/csv")).takeIf { it.ok }?.text.orEmpty())
             if (l.isEmpty()) null else "${l.size} Wochen, letzter ${java.time.LocalDate.ofEpochDay(l.last().first)} ${l.last().second}"
@@ -80,14 +80,14 @@ class Fassung0112MakroLiveTest : KettenLiveBasis() {
             if (s.isEmpty() && k.isEmpty()) null else "Schulden ${s.size}, Kredit ${k.size}"
         }
 
-        // ---- Prognosemaerkte
+        // ---- Prediction markets
         val pr = PrognoseRepository(api)
         probe("makro", "Polymarket Liste") { pr.liste(Prognose.Quelle.POLYMARKET, "", null, true)?.let { "${it.ereignisse.size} Ereignisse" } }
         probe("makro", "Kalshi Liste") { pr.liste(Prognose.Quelle.KALSHI, "", null, true)?.let { "${it.ereignisse.size} Ereignisse" } }
         probe("makro", "Manifold Liste") { pr.liste(Prognose.Quelle.MANIFOLD, "", null, true)?.let { "${it.ereignisse.size} Ereignisse" } }
         probe("makro", "Polymarket grosse Wetten (data-api)") { pr.grosseWetten(Prognose.WettZeit.TAG, true)?.let { "${it.size} Wetten" } }
 
-        // ---- Sonstiges
+        // ---- Miscellaneous
         probe("makro", "ApeWisdom") { api.apeWisdom().takeIf { it.isNotEmpty() }?.let { "${it.size}, erste ${it.first()}".take(100) } }
         probe("makro", "Wikipedia Auszug Apple de") { api.wikiSummary("de", "Apple")?.take(60) }
         probe("makro", "Wikipedia Seitenaufrufe Apple en") { api.wikiAufrufe("en", "Apple_Inc.").takeIf { it.isNotEmpty() }?.let { "${it.size} Tage, letzter ${it.last()}" } }
@@ -124,11 +124,11 @@ class Fassung0112MakroLiveTest : KettenLiveBasis() {
         nichtPruefbar("makro", "CourtListener Richter, Bluesky Erwaehnungen", "brauchen Token bzw. Konto der Person")
     }
 
-    // Fruehe Signale: eine Gruppe im Quellenbuendel (fruehsignale), ein 403 einer Quelle pausiert die ganze Gruppe; darum getrennt von AAR
+    // Early signals: one group in the source bundle (fruehsignale), a 403 of one source pauses the whole group; hence separate from AAR
     @Test fun frueh() {
         assumeTrue(aktiv("frueh"))
         val wa = WeitereAbrufe(api) { Abrufkontingent(null) }
-        // ---- Fruehe Signale (EIA, TSA, Drought Monitor)
+        // ---- Early signals (EIA, TSA, Drought Monitor)
         probe("frueh", "Fruehsignale EIA, Erstantraege, TSA, Drought Monitor", 300) {
             val s = FruehSignale(api).signale(listOf(Fruehindikatoren.ROHOEL, Fruehindikatoren.BENZIN, Fruehindikatoren.DESTILLAT, Fruehindikatoren.CUSHING,
                 Fruehindikatoren.SPR, Fruehindikatoren.GAS_US, Fruehindikatoren.ERSTANTRAEGE, Fruehindikatoren.FLUGGAESTE, Fruehindikatoren.DUERRE), "", true)
@@ -139,12 +139,12 @@ class Fassung0112MakroLiveTest : KettenLiveBasis() {
         probe("frueh", "WSTS Halbleiter (Seite, dann Datei)") { wa.halbleiter(true)?.let { "ok $it".take(120) } }
     }
 
-    // AAR hat im ersten Lauf mit 403 abgelehnt: diese Kette wird nicht wiederholt (nur mit tryfolio.live=aar)
+    // AAR rejected with 403 in the first run: this chain is not repeated (only with tryfolio.live=aar)
     @Test fun aar() {
         assumeTrue(aktiv("aar"))
         val wa = WeitereAbrufe(api) { Abrufkontingent(null) }
         probe("aar", "AAR Bahn Wochenzahlen (RSS)") { wa.bahn(true)?.let { "ok $it".take(120) } }
-        // 0.86: Pause je Host. Nach der Ablehnung durch AAR laufen EIA, TSA und Drought Monitor im selben Zustand weiter.
+        // 0.86: pause per host. After the rejection by AAR, EIA, TSA and Drought Monitor continue in the same state.
         probe("aar", "Nach AAR im selben Zustand: EIA, TSA, Drought Monitor", 300) {
             val s = FruehSignale(api).signale(listOf(Fruehindikatoren.ROHOEL, Fruehindikatoren.FLUGGAESTE, Fruehindikatoren.DUERRE), "", true)
             if (s.size < 3) throw Unplausibel("nur ${s.size} von 3: ${s.keys}")
@@ -152,7 +152,7 @@ class Fassung0112MakroLiveTest : KettenLiveBasis() {
         }
     }
 
-    // Wiederholung der beiden Leser, deren erste Pruefung an der Ausgabe der Probe scheiterte (Millisekunden statt Tage)
+    // Repetition of the two readers whose first check failed on the output of the probe (milliseconds instead of days)
     @Test fun makrokorr() {
         assumeTrue(aktiv("makrokorr"))
         val heute = LocalDate.now(java.time.ZoneOffset.UTC)

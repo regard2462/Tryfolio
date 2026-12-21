@@ -20,10 +20,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// [Laenderblatt 0.70] Was das Laenderblatt zu einem Land laedt, an einer Stelle: Kopf, Wirtschaft, Markt und die Abschnitte Land,
-// Handel, Gesellschaft teilen sich dieselben Daten, jede Quelle wird einmal abgerufen (AppState speichert sie zwischen).
+// [Country sheet 0.70] What the country sheet loads for a country, in one place: header, economy, market and the sections country,
+// trade, society share the same data, each source is fetched once (AppState caches them).
 
-// Alles, was die Abschnitte Land, Handel, Gesellschaft, Staat, Energie, Feiertage und Schlagzeilen zeigen; ohne Netz sind Teile leer.
+// Everything the sections country, trade, society, state, energy, holidays and headlines show; without network parts are empty.
 internal class MehrDaten(
     val steck: LaenderZusatz.Steckbrief?,
     val reihen: Map<String, Weltbank.Reihe?>,
@@ -38,15 +38,15 @@ internal class LaenderGeladen {
     var markt by mutableStateOf<LaenderMarkt.Markt?>(null)
     var marktGeladen by mutableStateOf(false)
     var mehr by mutableStateOf<MehrDaten?>(null)
-    // [0.90] teilFertig: Steckbrief und Karte (gebuendelte Dateien) sind da, der Rest trifft nach und nach ein; mehrFertig: alles beendet
+    // [0.90] teilFertig: fact sheet and map (bundled files) are there, the rest arrives bit by bit; mehrFertig: everything finished
     var teilFertig by mutableStateOf(false)
     var mehrFertig by mutableStateOf(false)
-    // Weltbank-Reihen: noch offen, ohne Daten beendet, insgesamt; fristUm: die Frist fuer den Hinweis ist abgelaufen
+    // World Bank series: still open, finished without data, total; fristUm: the deadline for the note has passed
     var wbOffen by mutableStateOf(0)
     var wbAus by mutableStateOf(0)
     var wbGesamt by mutableStateOf(0)
     var fristUm by mutableStateOf(false)
-    // Exporte nach Waren und Abnehmern (UN Comtrade): erst der gespeicherte Stand, dann der frisch geholte; ohne Meldung null
+    // Exports by goods and buyers (UN Comtrade): first the stored state, then the freshly fetched one; null without a report
     var handel by mutableStateOf<LaenderZusatz.Handel?>(null)
 
     fun ladeStand(): LaenderLaden090.Stand = LaenderLaden090.stand(if (fristUm) LaenderLaden090.FRIST_MS else 0L, wbOffen, wbAus)
@@ -58,8 +58,8 @@ private fun MehrDaten.mit(
     meldungen: List<LaenderZusatz.Meldung> = this.meldungen,
 ) = MehrDaten(steck, reihen, karte, feiertage, meldungen)
 
-// [0.90] Alles gleichzeitig, jedes Teilergebnis sofort ins Blatt: Steckbrief und Karte kommen aus gebuendelten Dateien, Feiertage und
-// Schlagzeilen sind je ein Abruf, die 23 Weltbank-Reihen laufen einzeln (eine haengende Reihe haelt die anderen nicht auf).
+// [0.90] Everything at once, each partial result into the sheet immediately: fact sheet and map come from bundled files, holidays and
+// headlines are one fetch each, the 23 World Bank series run individually (a hanging series does not hold up the others).
 private suspend fun ladenMehr(state: AppState, land: GlobusLand, deutsch: Boolean, g: LaenderGeladen) {
     val steck = ohneAbbruch { state.globusSteckbrief() }.getOrNull()?.get(land.a2)
     val karte = ohneAbbruch { state.globusKarte() }.getOrNull()
@@ -104,7 +104,7 @@ internal fun rememberLaenderGeladen(state: AppState, land: GlobusLand): LaenderG
             }
         }
     }
-    // Gibt der Nutzer die Zustimmung zu Google News erst jetzt, holen sich die Schlagzeilen gleich nach (0.89)
+    // If the user only now consents to Google News, the headlines are fetched right away (0.89)
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsState()
     val googleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { ausWahl.size }
     LaunchedEffect(land, googleAus, g.mehrFertig) {

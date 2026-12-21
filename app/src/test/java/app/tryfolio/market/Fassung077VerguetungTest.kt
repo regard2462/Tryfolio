@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Verguetung der Fuehrung aus den ecd-Werten der Proxy-Meldung (Antwortausschnitte data.sec.gov, companyconcept).
+// Executive compensation from the ecd values of the proxy filing (response excerpts data.sec.gov, companyconcept).
 class Fassung077VerguetungTest {
     private val MSFT_CEO = """{"cik":789019,"taxonomy":"ecd","tag":"PeoTotalCompAmt","label":"","description":"","entityName":"MICROSOFT CORP","units":{"USD":[{"start":"2021-07-01","end":"2022-06-30","val":54946310,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"},{"start":"2022-07-01","end":"2023-06-30","val":48512537,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"},{"start":"2023-07-01","end":"2024-06-30","val":79106183,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"},{"start":"2024-07-01","end":"2025-06-30","val":96496790,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"},{"start":"2025-07-01","end":"2026-06-30","val":90628977,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"}]}}"""
     private val MSFT_ZUG = """{"cik":789019,"taxonomy":"ecd","tag":"PeoActuallyPaidCompAmt","label":"","description":"","entityName":"MICROSOFT CORP","units":{"USD":[{"start":"2021-07-01","end":"2022-06-30","val":56936384,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"},{"start":"2022-07-01","end":"2023-06-30","val":93155708,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"},{"start":"2023-07-01","end":"2024-06-30","val":171304590,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"},{"start":"2024-07-01","end":"2025-06-30","val":131138799,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"},{"start":"2025-07-01","end":"2026-06-30","val":30083543,"accn":"0001193125-26-427849","form":"DEF 14A","filed":"2026-10-21"}]}}"""
@@ -46,7 +46,7 @@ class Fassung077VerguetungTest {
         assertEquals(28986966.0, j.uebrige!!, 0.0)
     }
 
-    // 100 $ zu Beginn des ersten Jahres: 96, 128, 169, 190, 143
+    // 100 $ at the start of the first year: 96, 128, 169, 190, 143
     @Test fun renditeJeJahrAusDerKumulierten() {
         val r = msft()!!.jahre.map { it.rendite!! }
         assertEquals(-4.0, r[0], 1e-9)
@@ -73,7 +73,7 @@ class Fassung077VerguetungTest {
         assertNull(Verguetung.auswerten(emptyList(), Verguetung.reihe(MSFT_ZUG), Verguetung.reihe(MSFT_UEB), Verguetung.reihe(MSFT_TSR)))
     }
 
-    // Dieselbe Zahl steht in mehreren Meldungen; es gilt die endgueltige und juengste, Teiljahre fallen weg.
+    // The same number is in several filings; the final and latest one applies, partial years are dropped.
     @Test fun neuesteEndgueltigeMeldungGewinntUndTeiljahreFallenWeg() {
         val p = { beginn: String, wert: Double, form: String, eingang: String ->
             Verguetung.Punkt(beginn, "2025-12-31", wert, "x", form, eingang)

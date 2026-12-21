@@ -13,8 +13,8 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-// Quartalszahlen (5.97): Uhrzeit eines Termins in der Ortszeit des Nutzers, Erwartungen aus Yahoo und die
-// Uebersicht einer Aktie, kleine selbst gebaute Beispiele
+// Quarterly figures (5.97): time of an event in the user's local time, expectations from Yahoo and the
+// overview of a stock, small hand-built examples
 class Fassung597QuartalszahlenTest {
 
     private val berlin = ZoneId.of("Europe/Berlin")
@@ -57,7 +57,7 @@ class Fassung597QuartalszahlenTest {
 
     @Test
     fun herbstZeitumstellung() {
-        // Europa hat Winterzeit, die USA noch Sommerzeit
+        // Europe has winter time, the USA still daylight saving time
         val tag = LocalDate.of(2026, 10, 27)
         val vor = Zahlenzeit.ort(Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, tag, berlin)
         assertEquals(14, vor.stunde)
@@ -69,7 +69,7 @@ class Fassung597QuartalszahlenTest {
 
     @Test
     fun fruehjahrZeitumstellung() {
-        // die USA haben Sommerzeit, Europa erst ab dem 28.03.
+        // the USA have daylight saving time, Europe only from 28.03.
         val mitten = LocalDate.of(2027, 3, 16)
         val a = Zahlenzeit.ort(Zahlenzeit.berechnen(mitten, Quartalszahlen.Zeit.VOR, null, usPlatz).bis!!, mitten, berlin)
         assertEquals(14, a.stunde)
@@ -91,7 +91,7 @@ class Fassung597QuartalszahlenTest {
 
     @Test
     fun nutzerInTokio() {
-        // 16:00 New York am 05.11. ist 06:00 Tokio am 06.11.
+        // 16:00 New York on 05.11. is 06:00 Tokyo on 06.11.
         val tag = LocalDate.of(2026, 11, 5)
         val o = Zahlenzeit.ort(Zahlenzeit.berechnen(tag, Quartalszahlen.Zeit.NACH, null, usPlatz).von!!, tag, ZoneId.of("Asia/Tokyo"))
         assertEquals(6, o.stunde)
@@ -150,7 +150,7 @@ class Fassung597QuartalszahlenTest {
         assertEquals("07:05", Zahlenzeit.hhmm(Zahlenzeit.Ort(7, 5, 0)))
     }
 
-    // selbst gebaute Antwort im Aufbau von Yahoo quoteSummary: Zahlen als raw/fmt, ein leeres Objekt fuer high
+    // hand-built response in the structure of Yahoo quoteSummary: numbers as raw/fmt, an empty object for high
     private val yahoo = """
         {"quoteSummary":{"result":[{
         "earningsTrend":{"trend":[
@@ -183,7 +183,7 @@ class Fassung597QuartalszahlenTest {
         assertNull(d.umsatz!!.hoch)
         assertEquals(listOf("2025-09-30", "2025-10-31", "2025-11-30"), d.verlauf.map { it.ende })
         assertEquals(-5.0, d.verlauf[0].abweichung!!, 1e-9)
-        // Seit 0.78 aus gemeldet und erwartet gerechnet, die Angabe der Quelle nur als Ersatz
+        // Since 0.78 calculated from reported and expected, the source's figure only as fallback
         assertEquals(-2.44, d.verlauf[1].abweichung!!, 0.01)
         assertEquals(1797004800000L, d.termin!!)
         assertFalse(d.geschaetzt!!)
@@ -294,14 +294,14 @@ class Fassung597QuartalszahlenTest {
 
     @Test
     fun yahooNurZumPassendenTermin() {
-        // Termin am 08.12.2026; Yahoo nennt schon den naechsten Termin im Maerz: Erwartungen gehoeren nicht dazu
+        // Event on 08.12.2026; Yahoo already names the next event in March: expectations do not belong to it
         val spaeter = yahooDaten(2.0, 3.0).copy(termin = java.time.ZonedDateTime.of(2027, 3, 9, 21, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli())
         assertFalse(Quartalsueberblick.passt(termin(), spaeter))
         val u = Quartalsueberblick.erstellen(termin(), spaeter)
         assertTrue(u.gewinn.isEmpty())
         assertNull(u.revision)
         assertEquals(4, u.verlauf.size)
-        // Yahoo-Termin am selben Tag passt, ebenso ohne Termin ein Quartalsende kurz davor
+        // Yahoo event on the same day fits, likewise without event a quarter end shortly before
         val gleich = yahooDaten(2.0, 3.0).copy(termin = java.time.ZonedDateTime.of(2026, 12, 8, 21, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli())
         assertTrue(Quartalsueberblick.passt(termin(), gleich))
         assertTrue(Quartalsueberblick.passt(termin(), yahooDaten(2.0, 3.0)))

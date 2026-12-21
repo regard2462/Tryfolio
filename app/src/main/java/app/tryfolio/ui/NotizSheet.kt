@@ -39,18 +39,18 @@ import app.tryfolio.i18n.Runde2Texte
 import app.tryfolio.i18n.S
 import kotlinx.coroutines.launch
 
-// Eigene Notiz zu einem Wert (seit 5.4), etwa warum man ihn gekauft hat oder beobachtet. Leer gespeichert loescht sie.
+// Own note on a security (since 5.4), e.g. why you bought or are watching it. Saving it empty deletes it.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotizSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
     val bisher = account.notizen[symbol].orEmpty()
     var text by remember { mutableStateOf(bisher) }
-    // Am Strich nach oben gezogen nimmt das Blatt die volle Hoehe ein, das Textfeld waechst mit
+    // Dragged up by the handle, the sheet takes the full height, the text field grows with it
     var gross by rememberSaveable { mutableStateOf(false) }
     val zustand = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    // Das Feld ist sofort aktiv, die Tastatur steht beim Oeffnen da
+    // The field is active immediately, the keyboard is there on opening
     val fokus = remember { androidx.compose.ui.focus.FocusRequester() }
     val tastatur = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     androidx.compose.runtime.LaunchedEffect(Unit) {

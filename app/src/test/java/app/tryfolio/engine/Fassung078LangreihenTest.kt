@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Lange Reihen im Laenderblatt: Leser, Teuerung, Jahrhunderte, Zinsmittel, mitgelieferte Datei, Pflege und Nennung.
+// Long series in the country sheet: reader, inflation, centuries, interest means, bundled file, maintenance and attribution.
 class Fassung078LangreihenTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -44,18 +44,18 @@ class Fassung078LangreihenTest {
     @Test
     fun teuerung() {
         val p = Langreihen.lesen(klein)!!.laender.getValue("XXX").reihen.getValue(Art.PREISE)
-        // 100 auf 121 in zwei Jahren: 10 Prozent pro Jahr
+        // 100 to 121 in two years: 10 percent per year
         val t = Langreihen.teuerung(p, bis = 1900)!!
         assertEquals(10.0, t.proJahr, 1e-9)
         assertEquals(1898, t.erstes)
         assertEquals(1900, t.letztes)
         assertEquals(1.21, t.faktor, 1e-12)
-        // Ein Rand ohne Wert rueckt auf das naechste Jahr mit Wert
+        // An edge without a value moves to the next year with a value
         assertEquals(1900, Langreihen.teuerung(p, ab = 1899)!!.erstes)
         assertEquals(-50.0, Langreihen.teuerung(p, ab = 1901)!!.proJahr, 1e-9)
         assertNull(Langreihen.teuerung(p, ab = 1902))
         assertNull(Langreihen.teuerung(p, ab = 1950))
-        // Staerkster Anstieg nur zwischen aufeinanderfolgenden Jahren mit Wert
+        // Strongest rise only between consecutive years with a value
         val s = Langreihen.staerkstesJahr(p)!!
         assertEquals(1901, s.first)
         assertEquals(10.0, s.second, 1e-9)
@@ -64,7 +64,7 @@ class Fassung078LangreihenTest {
 
     @Test
     fun jahrhunderte() {
-        // 250 Jahre mit 1 Prozent im Jahr ab 1795: 1795 bis 1799 ist zu kurz, danach drei Abschnitte
+        // 250 years at 1 percent a year from 1795: 1795 to 1799 is too short, then three sections
         var v = 100.0
         val r = Langreihen.Reihe(1795, List(250) { val x = v; v *= 1.01; x })
         val j = Langreihen.jahrhunderte(r)
@@ -93,7 +93,7 @@ class Fassung078LangreihenTest {
         assertEquals(1290, p.von)
         assertEquals(2014, p.bis)
         assertTrue(p.werte.all { it != null && it > 0 })
-        // Index der Quelle (1914 = 100)
+        // Index of the source (1914 = 100)
         assertEquals(100.1, p.wert(1914)!!, 1e-9)
         val t = Langreihen.teuerung(p)!!
         assertEquals(2.50, t.proJahr, 0.005)
@@ -125,7 +125,7 @@ class Fassung078LangreihenTest {
         assertEquals(1516, p.von)
         assertEquals(2017, p.bis)
         assertTrue(p.werte.all { it != null && it > 0 })
-        // Index der Quelle (2015 = 100)
+        // Index of the source (2015 = 100)
         assertEquals(100.0, p.wert(2015)!!, 1e-9)
         assertEquals(1.91, Langreihen.teuerung(p)!!.proJahr, 0.005)
         val z = Langreihen.mittel(l.reihen.getValue(Art.ZINS))!!
@@ -157,7 +157,7 @@ class Fassung078LangreihenTest {
         assertTrue(plan.contains("\"name\": \"$n\""))
         val notice = listOf("NOTICE", "../NOTICE").map { File(it) }.first { it.exists() }.readText(Charsets.UTF_8).replace(Regex("\\s+"), " ")
         assertTrue(notice.contains("globus/langreihen.json: long annual series per country"))
-        // Jedes Land der Datei steht mit seiner Quelle in der Liste
+        // Every country of the file is in the list with its source
         for (l in datei.laender.values) assertTrue(l.a3, notice.contains(l.quelle))
         for (k in listOf("lr.titel", "lr.info", "lr.quelle", "lr.gerundet", "lr.staerkstes")) {
             for (d in listOf(true, false)) assertNotNull(k, ForschungTexte.text(d, k, listOf("1290")).takeIf { it.isNotBlank() })

@@ -9,8 +9,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Plausibilitaetsregeln des Aktualisierungs-Laufs (tools/aktualisieren.py) und Stand-Berechnung. Dieselben Testvektoren stehen
-// in tools/test_aktualisieren.py, damit Skript und App gleich rechnen.
+// plausibility rules of the update run (tools/aktualisieren.py) and status calculation. The same test vectors are
+// in tools/test_aktualisieren.py, so that script and app compute identically.
 class Fassung083DatenstandTest {
 
     private fun liste(n: Int) = (1..n).joinToString(",", "[", "]") { it.toString() }
@@ -70,7 +70,7 @@ class Fassung083DatenstandTest {
     }
 
     @Test fun groesseDarfNichtUnterDieHaelfteFallen() {
-        // Zeilen gleich, aber Bytes halbiert: "xxxxxxxx" statt kurzer Zahlen
+        // same number of rows, but bytes halved: "xxxxxxxx" instead of short numbers
         val alt = datei("2026-11-01", 10, ",\"text\":\"" + "x".repeat(1000) + "\"")
         val neu = datei("2026-11-20", 10)
         assertEquals("Groesse unter 50 Prozent", DatenPlausibel.pruefen(alt, neu))
@@ -82,13 +82,13 @@ class Fassung083DatenstandTest {
         assertNull(DatenPlausibel.pruefen(datei("2026-11-17", 10), datei("2026-11-17", 10)))
         assertNotNull(DatenPlausibel.pruefen(datei("2026-11-17", 10), datei(null, 10)))
         assertNull(DatenPlausibel.pruefen(datei(null, 10), datei(null, 10)))
-        // JJJJ-MM zaehlt als Monatserster
+        // YYYY-MM counts as the first of the month
         assertNull(DatenPlausibel.pruefen(datei("2026-10", 10), datei("2026-11", 10)))
         assertNotNull(DatenPlausibel.pruefen(datei("2026-11", 10), datei("2026-10", 10)))
     }
 
-    // Die gelieferten Dateien selbst muessen die Regeln mit sich selbst bestehen (Form, Stand lesbar). Feste Staende oder
-    // Zeilenzahlen werden hier bewusst nicht geprueft, damit ein Lauf der Aktualisierung den Test nicht bricht.
+    // the delivered files themselves must pass the rules against themselves (form, status readable). Fixed statuses or
+    // row counts are deliberately not checked here, so that a run of the update does not break the test.
     @Test fun gelieferteCopytradingDateienSindFormgerecht() {
         val ordner = listOf("app/src/main/assets/copytrading", "src/main/assets/copytrading", "../app/src/main/assets/copytrading").map { File(it) }.firstOrNull { it.isDirectory }
         assertNotNull(ordner)

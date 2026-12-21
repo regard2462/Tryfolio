@@ -1,7 +1,7 @@
 package app.tryfolio.market
 
-// Einhaengestelle fuer zusaetzliche Kursquellen: gibt zu einem Quellenschluessel aus engine/QuellenrangZusatz die
-// Quelle fuer die Kette zurueck. Es sind keine eingehaengt.
+// Hook for additional price sources: returns for a source key from engine/QuellenrangZusatz the
+// source for the chain. None are hooked in.
 object KursZusatz {
     fun quelle(schluessel: String, api: MarketApi): KursQuelle? = null
 }

@@ -5,10 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dauerregeln gegen abgeschnittene Namen und Werte: nie Ellipsis, kein "..." als Kuerzung, keine eigene Kuerzung von
-// Fliesstext mit maxLines, AuslaufText nur wo schon vorhanden, keine schrumpfende Schrift. Werte bleiben einzeilig, Namen
-// brechen um. Die Regeln gelten fuer den Quelltext in ui und die Texte. Bekannte Stellen stehen in der Basisliste.
-// Ladetexte der Form "Wird geladen ..." sind keine Kuerzung.
+// Standing rules against truncated names and values: never ellipsis, no "..." as shortening, no own shortening of
+// body text with maxLines, AuslaufText only where already present, no shrinking font. Values stay single-line, names
+// wrap. The rules apply to the source code in ui and the texts. Known places are in the baseline list.
+// Loading texts of the form "Wird geladen ..." (loading) are not a shortening.
 class DauerregelnAbschneidenTest {
 
     private val ellipsis = Regex("""\bEllipsis\b""")

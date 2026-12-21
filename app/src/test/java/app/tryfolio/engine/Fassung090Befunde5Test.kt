@@ -9,8 +9,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.90, fuenfte Runde: EV/FCF aus der SEC-Reihe mit SBC-Schalter und derselben Definition wie im Yahoo-Pfad, EBIT-Ersatz fuer Firmen ohne OperatingIncomeLoss (Exxon),
-// Finder und Seite zaehlen mit denselben Regeln. Alle Zahlen und Firmen sind erfunden.
+// 0.90, fifth round: EV/FCF from the SEC series with SBC switch and the same definition as in the Yahoo path,
+// EBIT substitute for companies without OperatingIncomeLoss (Exxon),
+// finder and page count by the same rules. All numbers and companies are made up.
 class Fassung090Befunde5Test {
     private fun tag(iso: String) = Historie078.datum(iso)!!
 
@@ -32,19 +33,19 @@ class Fassung090Befunde5Test {
     private fun evFcf(r: Bewertungsmodelle085.Ergebnis) = r.annahmen.first { it.art == Bewertungsmodelle085.Art.EV_FCF }.wert
 
     @Test fun secFcfZiehtSbcNurMitSchalterAb() {
-        // freier Cashflow 100, SBC 20 (10 Prozent des operativen Cashflows 200)
+        // free cash flow 100, SBC 20 (10 percent of the operating cash flow 200)
         assertEquals(10.0, evFcf(Bewertungsmodelle085.evFcfHistorie(eingabe(Aktienverguetung.NIE, 20.0))), 1e-9)
         assertEquals(12.5, evFcf(Bewertungsmodelle085.evFcfHistorie(eingabe(Aktienverguetung.IMMER, 20.0))), 1e-9)
-        // Auto: 10 Prozent liegen ueber der Schwelle von 5 Prozent
+        // Automatic: 10 percent is above the threshold of 5 percent
         assertEquals(12.5, evFcf(Bewertungsmodelle085.evFcfHistorie(eingabe(Aktienverguetung.AUTO, 20.0))), 1e-9)
-        // Auto bei 2 Prozent: kein Abzug
+        // Automatic at 2 percent: no deduction
         assertEquals(10.0, evFcf(Bewertungsmodelle085.evFcfHistorie(eingabe(Aktienverguetung.AUTO, 4.0))), 1e-9)
-        // ohne SBC-Angabe kein Abzug, auch bei IMMER
+        // without SBC data no deduction, even with IMMER
         assertEquals(10.0, evFcf(Bewertungsmodelle085.evFcfHistorie(eingabe(Aktienverguetung.IMMER, null))), 1e-9)
     }
 
     @Test fun secFcfNimmtDenWertDerSeiteMitDerselbenDefinition() {
-        // Seite und Reihe messen dasselbe: der aktuelle Wert (Yahoo-Jahr mit SBC-Abzug) und das Vielfache (Stichtage mit SBC-Abzug) kuerzen sich
+        // Page and series measure the same: the current value (Yahoo year with SBC deduction) and the multiple (reference dates with SBC deduction) cancel out
         val nie = Bewertungsmodelle085.evFcfHistorie(eingabe(Aktienverguetung.NIE, 20.0)).wertJeAktie!!
         val immer = Bewertungsmodelle085.evFcfHistorie(eingabe(Aktienverguetung.IMMER, 20.0)).wertJeAktie!!
         assertEquals(100.0, nie, 1e-9)
@@ -52,14 +53,14 @@ class Fassung090Befunde5Test {
     }
 
     @Test fun secFcfRechnetZinsenWieDerYahooPfadZurueck() {
-        // Zinsaufwand 20 mal (1 minus 0,25) gleich 15: Stichtag-FCF 115, Vielfaches 1000 durch 115
+        // Interest expense 20 times (1 minus 0.25) equals 15: reference-date FCF 115, multiple 1000 divided by 115
         val b = Historie078.Basis(tag("2025-12-31"), 5.0, 1000.0, 200.0, 150.0, 10.0, 0.0, 0.0, null, 500.0, fcf = 100.0, zins = 20.0, sbc = 10.0)
         assertEquals(115.0, Bewertungsmodelle085.secFcf(b, false)!!, 1e-9)
         assertEquals(105.0, Bewertungsmodelle085.secFcf(b, true)!!, 1e-9)
         assertNull(Bewertungsmodelle085.secFcf(Historie078.Basis(tag("2025-12-31"), 5.0, null, null, null, 10.0, 0.0, 0.0), true))
     }
 
-    // ---------------------------------------------------------------- EBIT-Ersatz (Exxon fuehrt kein OperatingIncomeLoss)
+    // ---------------------------------------------------------------- EBIT substitute (Exxon reports no OperatingIncomeLoss)
 
     private fun fy(j: Int, v: Double) = Fakt(tag("$j-01-01"), tag("$j-12-31"), v, tag("${j + 1}-02-20"), "10-K", "FY", "A$j")
     private fun stand(j: Int, v: Double) = Fakt(null, tag("$j-12-31"), v, tag("${j + 1}-02-20"), "10-K", "FY", "E$j")
@@ -82,9 +83,9 @@ class Fassung090Befunde5Test {
     @Test fun fehlendesEbitKommtAusErgebnisVorSteuernPlusZinsen() {
         val e = runBlocking { Historie078.secAufbauen(lesen(), emptyList()) }!!
         val l = e.basen.last()
-        // 45 Ergebnis vor Steuern plus 1 Zinsaufwand
+        // 45 pretax income plus 1 interest expense
         assertEquals(46.0, l.ebit!!, 1e-9)
-        // EBITDA: EBIT plus Abschreibungen 25
+        // EBITDA: EBIT plus depreciation 25
         assertEquals(71.0, l.ebitda!!, 1e-9)
         assertEquals(2.0, l.sbc!!, 1e-9)
         assertEquals(1.0, l.zins!!, 1e-9)
@@ -113,16 +114,16 @@ class Fassung090Befunde5Test {
         assertEquals(77.0, e.basen.last().ebit!!, 1e-9)
     }
 
-    // ---------------------------------------------------------------- Finder und Seite
+    // ---------------------------------------------------------------- finder and page
 
     @Test fun diePrueflisteDesFindersZaehltMitDenselbenRegelnWieDieSeite() {
         assertEquals(4, Bewertungsmodelle.SPANNE_MIN_MODELLE)
-        // Median, Marge und Zahl hangen nicht von der Waage ab: der Finder rechnet ohne Waage und nennt dieselbe Prozentzahl wie die Seite mit ihr
+        // Median, margin and count do not depend on the scale: the finder calculates without the scale and names the same percentage as the page with it
         val modelle = listOf(
             Bewertungsmodelle.Modell.DCF, Bewertungsmodelle.Modell.GRAHAM_ZAHL, Bewertungsmodelle.Modell.GRAHAM_FORMEL, Bewertungsmodelle.Modell.EPV, Bewertungsmodelle.Modell.KGV_HISTORIE,
         )
         val erg = modelle.mapIndexed { i, m -> Bewertungsmodelle.Ergebnis(m, 110.0 + i * 10.0, emptyList(), true, null) }
-        // die Funktion gesamt() nimmt nur Modelle mit Gesamtwertung; der Test prueft die Gleichheit bei beliebiger Waage
+        // the function gesamt() only takes models with an overall rating; the test checks equality for any scale
         val ohne = Bewertungsmodelle.gesamt(erg, 150.0, null)
         val mitPlus = Bewertungsmodelle.gesamt(erg, 150.0, 60)
         val mitMinus = Bewertungsmodelle.gesamt(erg, 150.0, -60)
@@ -131,7 +132,7 @@ class Fassung090Befunde5Test {
         assertEquals(ohne.sicherheitsmarge, mitMinus!!.sicherheitsmarge)
         assertEquals(ohne.anzahl, mitPlus.anzahl)
         assertEquals(ohne.abstandMedian, mitMinus.abstandMedian)
-        // weniger als vier Werte: auf beiden Wegen kein Urteil
+        // fewer than four values: no verdict on either path
         assertNull(Bewertungsmodelle.gesamt(erg.take(3), 150.0, null))
         assertNull(Bewertungsmodelle.gesamt(erg.take(3), 150.0, 60))
     }

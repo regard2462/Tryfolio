@@ -1,8 +1,8 @@
 package app.tryfolio.engine
 
-// Schwaerzung fuer den Fehlerbericht: nimmt aus einem Text alles heraus, was eine Person, einen Zugang oder ein Geraet
-// erkennbar machen koennte. Sie laeuft beim Schreiben eines Protokolleintrags (nur Muster) und noch einmal beim Aufbau des
-// Berichts (zusaetzlich die gespeicherten Zugaenge, Namen und Kontaktangaben der Einstellungen). Reine Funktionen, keine Ablage.
+// Redaction for the error report: removes from a text everything that could make a person, an access or a device
+// recognizable. It runs when a log entry is written (patterns only) and once more when the report is built
+// (additionally the stored credentials, names and contact details of the settings). Pure functions, no storage.
 object Schwaerzung {
     const val ENTFERNT = "[removed]"
     const val GEHEIM = "[secret]"
@@ -12,17 +12,17 @@ object Schwaerzung {
     private const val BETRAG = "[amount]"
     private const val TEXT = "[text]"
 
-    // Einstellungsfelder, deren Inhalt nie in einen Bericht darf: Zugaenge (key...), Tokens, Passwoerter, Adressen, Kontakt, Namen
+    // Settings fields whose content must never go into a report: credentials (key...), tokens, passwords, addresses, contact, names
     private val GEHEIME_FELDNAMEN = Regex("""^(key.*|.*Token|.*Passwort|.*Secret|.*Adresse|.*Kontakt|.*Handle|.*Abfrage|.*Name|taxId)$""")
 
-    // Namen aller Felder der Einstellungen, die Schwaerzung braucht (fuer Test und Aufbau)
+    // Names of all settings fields that redaction needs (for test and setup)
     fun geheimeFelder(namen: Collection<String>): List<String> = namen.filter { GEHEIME_FELDNAMEN.matches(it) }.sorted()
 
-    // Werte bereinigen, die als geheim gelten (Tresorfelder, Namen, Kontakt): zu kurze und allgemeine Vorgaben fallen weg,
-    // sonst wuerde jedes Vorkommen im Text zerstoert. Die Liste der Felder steht je Fassung in FehlerberichtFassung.
+    // Clean up values that count as secret (vault fields, names, contact): defaults that are too short and too general are dropped,
+    // otherwise every occurrence in the text would be destroyed. The list of fields is per version in FehlerberichtFassung.
     fun geheimnisse(werte: Collection<String>): List<String> {
         val roh = werte.map { it.trim() }
-        // Eigene Adressen (Server der Person): auch ihr Rechnername soll herausfallen
+        // Own addresses (the person's server): its host name should be removed too
         val rechner = roh.filter { "://" in it }.map { it.substringAfter("://").substringBefore('/').substringBefore('?').substringAfter('@').substringBefore(':') }
         return (roh + rechner).filter { it.length >= 3 && it !in ALLGEMEIN }.distinct()
     }
@@ -47,10 +47,10 @@ object Schwaerzung {
     private val BETRAG_NACH = Regex("""(?i)\b\d[\d.,']*\s?(?:EUR|USD|CHF|GBP|JPY)\b|\b\d[\d.,']*\s?[€£¥]""")
     private val ZITAT = Regex(""""[^"\n]{2,}"|'[^'\n]{2,}'""")
 
-    // Alle Muster anwenden. geheimnisse: gespeicherte Zugaenge und Namen (genaue Treffer, laengste zuerst).
+    // Apply all patterns. geheimnisse: stored credentials and names (exact hits, longest first).
     fun anwenden(text: String, geheimnisse: Collection<String> = emptyList()): String {
         var t = text
-        // Lange Werte als Teilstring, kurze (Vornamen) nur als ganzes Wort, damit "Max" nicht in "maximal" zuschlaegt
+        // Long values as substring, short ones (first names) only as whole word, so that "Max" does not strike inside "maximal"
         for (g in geheimnisse.filter { it.length >= 3 }.sortedByDescending { it.length }) {
             t = if (g.length >= 6) t.replace(g, GEHEIM, ignoreCase = true)
             else Regex("(?i)(?<![\\p{L}\\p{N}])" + Regex.escape(g) + "(?![\\p{L}\\p{N}])").replace(t, GEHEIM)
@@ -74,8 +74,8 @@ object Schwaerzung {
         return t
     }
 
-    // Meldung einer Ausnahme: zusaetzlich zu den Mustern fliegt jeder Text in Anfuehrungszeichen heraus (dort stehen
-    // Eingaben, Namen und Werte, etwa bei einem Zahlenfehler), und die Laenge ist begrenzt.
+    // Message of an exception: in addition to the patterns every text in quotation marks is removed (inputs,
+    // names and values are there, for instance with a number format error), and the length is limited.
     fun ausnahmeMeldung(meldung: String?, geheimnisse: Collection<String> = emptyList(), hoechstens: Int = 160): String {
         val m = meldung?.replace('\n', ' ')?.replace('\r', ' ').orEmpty()
         return anwenden(ZITAT.replace(m) { "\"$TEXT\"" }, geheimnisse).take(hoechstens)

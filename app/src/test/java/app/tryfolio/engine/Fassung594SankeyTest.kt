@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-// Sankey-Diagramme (5.94): Anordnung, Depot, Verkaeufe und Gewinnrechnung mit erfundenen Werten.
+// Sankey diagrams (5.94): layout, portfolio, sales and income statement with made-up values.
 class Fassung594SankeyTest {
 
     @Test
@@ -18,11 +18,11 @@ class Fassung594SankeyTest {
         )
         val l = Sankey.anordnen(d, 300f, 110f, 8f, 10f)
         val p = l.plaetze.associateBy { it.knoten.id }
-        // Spalte 0: 100 px fuer 40, also 2,5 px je Einheit
+        // Column 0: 100 px for 40, so 2.5 px per unit
         assertEquals(75f, p.getValue("a").h, 1e-3f)
         assertEquals(100f, p.getValue("m").h, 1e-3f)
         assertEquals(292f, p.getValue("x").x, 1e-3f)
-        // Baender schliessen am Ziel lueckenlos aneinander
+        // Bands join at the target without gaps
         val zu = l.baender.filter { it.nach.knoten.id == "m" }.sortedBy { it.z0 }
         assertEquals(zu[0].z1, zu[1].z0, 1e-3f)
     }
@@ -35,7 +35,7 @@ class Fassung594SankeyTest {
         val aus = d.fluesse.filter { it.von == Sankey.DEPOT }.sumOf { it.wert }
         assertEquals(ein, aus, 1e-9)
         assertEquals(50.0, d.fluesse.first { it.nach == Sankey.KURSVERLUSTE }.wert, 1e-9)
-        // Steuererstattung 15 EUR und zurueckgebuchte Dividende 30 EUR: links bzw. rechts, beide Seiten gleich
+        // Tax refund 15 EUR and reversed dividend 30 EUR: left and right respectively, both sides equal
         val e = Sankey.depot(b.copy(steuern = -15.0, dividenden = -30.0, ende = 1330.0))
         assertEquals(e.fluesse.filter { it.nach == Sankey.DEPOT }.sumOf { it.wert }, e.fluesse.filter { it.von == Sankey.DEPOT }.sumOf { it.wert }, 1e-9)
         assertEquals(15.0, e.fluesse.first { it.von == Sankey.ERSTATTUNGEN }.wert, 1e-9)
@@ -61,23 +61,23 @@ class Fassung594SankeyTest {
         assertEquals(5.0, f.getValue("brutto>sonstige"), 1e-9)
         assertEquals(5.0, f.getValue("betrieb>zinsenSonstiges"), 1e-9)
         assertEquals(20.0, f.getValue("betrieb>netto"), 1e-9)
-        // SAP 2025 (Mrd. EUR): Betriebsergebnis 9,62, Steuern 2,944, Nettogewinn 7,161, also 0,485 Zins- und sonstiger Ertrag
+        // SAP 2025 (bn EUR): operating profit 9.62, taxes 2.944, net profit 7.161, so 0.485 interest and other income
         val sap = Sankey.guv(g.copy(umsatz = 36.8, herstellkosten = 9.99, brutto = 26.81, forschung = 6.63, verwaltung = 10.51, betrieb = 9.62, steuer = 2.944, netto = 7.161))
         val s = sap.fluesse.filter { it.wert > 0 }
         assertEquals(2.944, s.filter { it.nach == Sankey.STEUER }.sumOf { it.wert }, 1e-9)
         assertEquals(7.161, s.filter { it.nach == Sankey.NETTO }.sumOf { it.wert }, 1e-9)
         assertEquals(0.485, s.filter { it.von == Sankey.FINANZERTRAG }.sumOf { it.wert }, 1e-9)
         val verlust = Sankey.guv(g.copy(betrieb = -20.0, netto = -25.0))
-        // Kosten 80 = Bruttogewinn 60 plus Verlust 20
+        // Costs 80 = gross profit 60 plus loss 20
         assertEquals(20.0, verlust.fluesse.filter { it.von == Sankey.BETRIEBSVERLUST }.sumOf { it.wert }, 1e-9)
     }
 
-    // Versicherer melden nur den Gesamtertrag: ohne Herstellkosten und Betriebsergebnis gibt es keine Grafik (sonst ein Block Umsatz gleich Brutto)
+    // Insurers report only the total revenue: without cost of goods sold and operating profit there is no chart (otherwise a block revenue equals gross)
     @Test
     fun guvOhneKostenstrukturIstLeer() {
         val g = Sankey.Guv("2025-12-31", "EUR", 13.11e9, null, null, null, null, null, null, null, 548e6)
         assertTrue(Sankey.guv(g).leer)
-        // mit Betriebsergebnis bleibt die Grafik
+        // with operating profit the chart stays
         assertFalse(Sankey.guv(g.copy(betrieb = 1.0e9)).leer)
     }
 }

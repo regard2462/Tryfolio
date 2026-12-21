@@ -20,17 +20,17 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Rueckblick Top 20 je Monat (Werkzeug, nicht Teil der App): fuer jedes Monatsende seit 2012 bis zum letzten
-// abgeschlossenen Monat die Top 20 nach der echten Engine (vier pruefbare Bereiche, siehe FinderRueckblick.IM_TEST),
-// dazu die Gesamtrendite bis heute (Dividenden wieder angelegt, Kauf am Handelstag nach dem Stichtag, gleichgewichtet)
-// gegen S&P 500 Total Return, MSCI World (URTH) und den Schnitt der gemessenen Werte. Schreibt
-// assets/indikatoren/finder_top20.json (Format und Rechnung: engine/FinderTop20.kt).
-// Aufruf: gradlew :desktop:finderTop20 [-Pcache=<Ordner>] [-Pfacts=<companyfacts.zip>]
-// Eingefroren: Stichtage, die schon in der Zieldatei stehen, behalten Liste, Punkte, Phase und Abdeckung. Neu gerechnet
-// werden nur Rendite und Reihen. Zwischenspeicher (Kurse, Dividenden, Abschluesse, Urteile) liegt dauerhaft ausserhalb von
-// build, Kursreihen werden nur verlaengert. Abrufe nacheinander mit Pause, bei 403 oder 429 bricht der Lauf ab.
-// Quellen: Yahoo (Kurse, Dividenden, Urteile), Mitgliederliste fja05680/sp500 (MIT), Wikipedia, SEC companyfacts (nur aus
-// einer lokal liegenden Datei).
+// Look back at the top 20 per month (tool, not part of the app): for every month end since 2012 up to the last
+// completed month the top 20 by the real engine (four testable areas, see FinderRueckblick.IM_TEST),
+// plus the total return to date (dividends reinvested, bought on the trading day after the reference date, equally weighted)
+// against S&P 500 Total Return, MSCI World (URTH) and the average of the measured stocks. Writes
+// assets/indikatoren/finder_top20.json (format and calculation: engine/FinderTop20.kt).
+// Invocation: gradlew :desktop:finderTop20 [-Pcache=<folder>] [-Pfacts=<companyfacts.zip>]
+// Frozen: reference dates already in the target file keep list, points, phase and coverage. Only
+// return and series are recomputed. The cache (prices, dividends, financial statements, verdicts) is kept permanently outside
+// build, price series are only extended. Fetches one after another with a pause, on 403 or 429 the run aborts.
+// Sources: Yahoo (prices, dividends, verdicts), member list fja05680/sp500 (MIT), Wikipedia, SEC companyfacts (only from
+// a locally stored file).
 
 private const val PAUSE_NEU_MS = 2000L
 private const val SPX_TR = "^SP500TR"
@@ -67,7 +67,7 @@ fun main(args: Array<String>) {
         val (aenderungen, frueher) = lesenAenderungen(wiki("Historical_components_of_the_S%26P_500", "historie.html"))
         val yahoo = FinderRueckblick.yahooJeAbschnitt(liste, aenderungen)
 
-        // Vergleiche
+        // Comparisons
         val spx = kurseAktuell(api, ordner, SPX, heute)
         val msci = kurseAktuell(api, ordner, MSCI, heute)
         var trName = SPX_TR
@@ -79,7 +79,7 @@ fun main(args: Array<String>) {
         val bis = minOf(FinderRueckblick.tag(spx.last().t), FinderRueckblick.tag(spxGesamt.last().t), FinderRueckblick.tag(msciGesamt.last().t))
         System.err.println("Datenende ${FinderRueckblick.datum(bis)}, S&P 500 Gesamtrendite aus $trName (${spxGesamt.size} Tage), URTH ${msciGesamt.size} Tage")
 
-        // Stichtage: letzter Handelstag jedes abgeschlossenen Monats seit Januar 2012, mit Handelstag danach
+        // Reference dates: last trading day of each completed month since January 2012, with a trading day after it
         val ersterMonat = LocalDate.ofEpochDay(heute).withDayOfMonth(1)
         val tage = spx.map { FinderRueckblick.tag(it.t) }.distinct()
         val stichtage = tage.filter { it >= LocalDate.parse(START).toEpochDay() && LocalDate.ofEpochDay(it).withDayOfMonth(1) < ersterMonat }
@@ -90,7 +90,7 @@ fun main(args: Array<String>) {
         val alle = ersterStichtag.keys.map { yahoo.getValue(it) }.toSortedSet()
         System.err.println("${ersterStichtag.size} Abschnitte mit ${alle.size} Kuerzeln waren in der Zeit Mitglied")
 
-        // Je Wert Kurse (nur verlaengert), Splits, Urteile, Jahreswerte
+        // Per stock prices (only extended), splits, verdicts, annual values
         val namen = heutige.associateBy { it.symbol }
         val eingaben = HashMap<String, FinderRueckblick.Eingaben>()
         val ohneKurse = ArrayList<String>()
@@ -109,7 +109,7 @@ fun main(args: Array<String>) {
         }
         System.err.println("Mit Kursen: ${eingaben.size}, ohne Kurse bei Yahoo: ${ohneKurse.size}, Kuerzel heute anders belegt: $umbenannt")
 
-        // Abschluesse: aus der lokalen companyfacts.zip (dann in den Zwischenspeicher), sonst aus dem Zwischenspeicher
+        // Financial statements: from the local companyfacts.zip (then into the cache), otherwise from the cache
         if (fakten != null) {
             val cik = HashMap<Long, String>()
             heutige.forEach { m -> if (m.cik != null && m.symbol in eingaben) cik[m.cik] = m.symbol }
@@ -134,14 +134,14 @@ fun main(args: Array<String>) {
             System.err.println("Abschluesse aus dem Zwischenspeicher: $n Werte")
         }
 
-        // Dividenden fuer alle Werte mit Kurs
+        // Dividends for all stocks with a price
         var nd = 0
         for ((i, s) in eingaben.keys.sorted().withIndex()) {
             dividenden(api, ordner, s, heute)
             if (++nd % 100 == 0) System.err.println("Dividenden $nd/${eingaben.size}")
         }
 
-        // Bewerten: neue Stichtage ganz, eingefrorene nur, wenn ihr Schnitt-Satz im Zwischenspeicher fehlt
+        // Rate: new reference dates completely, frozen ones only if their average rate is missing from the cache
         val bewertetDatei = File(ordner, "bewertet.tsv")
         val bewertetAlt = if (bewertetDatei.isFile) bewertetDatei.readLines().mapNotNull { z -> z.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1].split(' ').filter { s -> s.isNotBlank() } } }.toMap() else emptyMap()
         val eingefroren = alt?.stichtage?.associateBy { it.t }.orEmpty()
@@ -172,14 +172,14 @@ fun main(args: Array<String>) {
             )
             Bew(st, bewertet.map { it.symbol })
         }.toList().sortedBy { it.st.t }
-        // Abweichung einer eingefrorenen Liste von der neu gerechneten melden (die eingefrorene gilt)
+        // Report the deviation of a frozen list from the recomputed one (the frozen one applies)
         bew.forEach { b -> eingefroren[b.st.t]?.let { e -> if (e.k != b.st.k) System.err.println("HINWEIS ${b.st.t}: eingefrorene Liste weicht von der Neurechnung ab, es gilt die eingefrorene") } }
         val bewertetNeu = HashMap(bewertetAlt)
         bew.forEach { bewertetNeu[it.st.t] = it.bewertet }
         bewertetDatei.writeText(bewertetNeu.toSortedMap().entries.joinToString("\n") { (t, l) -> "$t\t${l.joinToString(" ")}" } + "\n")
         val frisch = bew.associateBy { it.st.t }
 
-        // Gesamtrenditereihen
+        // Total return series
         val gesamt = HashMap<String, List<Candle>>()
         fun reihe(s: String): List<Candle>? = eingaben[s]?.let { e -> gesamt.getOrPut(s) { gesamtReihe(e.kurse, dividendenLesen(ordner, s)) } }
         val kosten = FinderRueckblickMessung.SPREAD_BPS / 20_000.0
@@ -190,7 +190,7 @@ fun main(args: Array<String>) {
             FinderTop20.leistung(basis, bis, basis.k.map { reihe(it) }, spxGesamt, msciGesamt, satz.mapNotNull { reihe(it) }, kosten)
         }
         val zusammen = FinderTop20.zusammenfuehren(alt?.stichtage.orEmpty(), aus)
-        // Endwerte aller Werte in einer Liste
+        // End values of all stocks in a list
         val wert = zusammen.flatMap { it.k }.toSortedSet().associateWith { s ->
             val g = reihe(s)!!
             val roh = eingaben.getValue(s).kurse
@@ -205,7 +205,7 @@ fun main(args: Array<String>) {
             phasen = mapOf("B" to FinderTop20.PHASE_B_AB, "C" to FinderTop20.PHASE_C_AB), werte = wert,
         )
         ziel.parentFile?.mkdirs()
-        // Die Datei enthaelt keine Kurse: Endwerte und Indexwerte am Kauftag nur im Speicher
+        // The file contains no prices: end values and index values on the purchase day only in memory
         ziel.writeText(FinderTop20.schreiben(FinderTop20.ohneKurse(FinderTop20.Datei(kopf, zusammen))))
         System.err.println("Geschrieben: ${ziel.length() / 1024} KB, ${zusammen.size} Stichtage, ${wert.size} Werte")
         val z = FinderTop20.zusammenfassen(zusammen, kopf.bis)
@@ -214,9 +214,9 @@ fun main(args: Array<String>) {
     }
 }
 
-// Gesamtrenditereihe wie StrategieLabor.ertragsreihe (Wiederanlage am Ex-Tag zum Schlusskurs, Analysis.thesaurierend), aber mit
-// Obergrenze beim ganzen Kurs statt beim halben: echte Sonderdividenden (etwa 12 Dollar bei einem Kurs von 22 Dollar) zaehlen mit,
-// Ereignisse ab dem ganzen Kurs gelten als Datenfehler. Gilt fuer US-Werte, bei denen es keine Pence-Fehler gibt.
+// Total return series like StrategieLabor.ertragsreihe (reinvestment on the ex-date at the closing price, Analysis.thesaurierend), but with
+// the upper limit at the whole price instead of half: genuine special dividends (such as 12 dollars at a price of 22 dollars) count,
+// events from the whole price upwards are treated as data errors. Applies to US stocks, which have no pence errors.
 private fun gesamtReihe(kerzen: List<Candle>, ausschuettungen: List<MarketApi.DividendEvent>): List<Candle> {
     if (kerzen.isEmpty() || ausschuettungen.isEmpty()) return kerzen
     val brauchbar = ausschuettungen.filter { e ->
@@ -226,7 +226,7 @@ private fun gesamtReihe(kerzen: List<Candle>, ausschuettungen: List<MarketApi.Di
     return app.tryfolio.engine.Analysis.thesaurierend(kerzen, brauchbar)
 }
 
-// ------------------------------------------------------------ Zwischenspeicher mit Nachziehen
+// ------------------------------------------------------------ Cache with catch-up
 
 private fun speichern(f: File, text: String) {
     f.parentFile.mkdirs()
@@ -244,12 +244,12 @@ private fun kurseLesen(f: File): List<Candle> = f.readLines().mapNotNull { z ->
 
 private fun kurseText(k: List<Candle>) = k.joinToString("\n") { "${it.t};${it.close}" }
 
-// Tageskurse: neu aus Yahoo, vorhandene nur verlaengert (nie ersetzt, ausser ein Split hat die Basis verschoben). Den
-// laufenden Tag haengt es nie an. Werte ohne Kerze seit 45 Tagen gelten als ausgeschieden und bleiben unberuehrt.
+// Daily prices: new ones from Yahoo, existing ones only extended (never replaced, unless a split has shifted the basis). It never
+// appends the current day. Stocks without a candle for 45 days count as dropped out and remain untouched.
 private suspend fun kurseAktuell(api: MarketApi, ordner: File, s: String, heute: Long): List<Candle> {
     val f = File(ordner, "kurse/${dateiname(s)}.csv")
     val jetzt = System.currentTimeMillis() / 1000
-    // Direkt aus dem Chart-Endpunkt (Tageskerzen, Schluss), ein Abruf je Aufruf; Netzfehler und Fehlercodes geben leer zurueck
+    // Directly from the chart endpoint (daily candles, close), one fetch per call; network errors and error codes return empty
     suspend fun holen(von: Long): List<Candle> {
         val a = api.anfrage("$Q1/v8/finance/chart/${java.net.URLEncoder.encode(s, "UTF-8")}?interval=1d&period1=$von&period2=$jetzt")
         abbruchBeiSperre(a.code)
@@ -266,7 +266,7 @@ private suspend fun kurseAktuell(api: MarketApi, ordner: File, s: String, heute:
         val k = holen(0L)
         delay(PAUSE_NEU_MS)
         if (k.isEmpty()) {
-            // Leer nur festhalten, wenn Yahoo das Kuerzel nicht kennt (404), nicht bei Netzfehler
+            // Record empty only if Yahoo does not know the ticker (404), not on a network error
             val a = api.anfrage("$Q1/v8/finance/chart/${java.net.URLEncoder.encode(s, "UTF-8")}?interval=1mo&range=1mo")
             delay(PAUSE_NEU_MS)
             abbruchBeiSperre(a.code)
@@ -277,7 +277,7 @@ private suspend fun kurseAktuell(api: MarketApi, ordner: File, s: String, heute:
     }
     val alt = kurseLesen(f)
     if (alt.isEmpty()) {
-        // Leere Datei: der alte Lauf schrieb sie auch bei Netzfehlern. Einmal nachpruefen, das Ergebnis steht in _geprueft.tsv.
+        // Empty file: the old run also wrote it on network errors. Check once, the result is in _geprueft.tsv.
         val marke = File(ordner, "kurse/_geprueft.tsv")
         val bekannt = if (marke.isFile) marke.readLines().map { it.substringBefore('\t') }.toHashSet() else hashSetOf()
         if (s in bekannt) return alt
@@ -317,9 +317,9 @@ private suspend fun kurseAktuell(api: MarketApi, ordner: File, s: String, heute:
     return aus
 }
 
-// Dividenden (Ex-Tag in ms; Betrag je Stueck, wie die Kurse auf Splits bereinigt) aus dem Chart-Endpunkt, Monatskerzen
-// halten die Antwort klein. Dazu die angepassten Monatsschlusskurse von Yahoo (adjmonat) fuer die Gegenprobe. Bei einer
-// Datei, die aelter als 20 Tage ist, kommen nur neuere Ex-Tage dazu.
+// Dividends (ex-date in ms; amount per share, adjusted for splits like the prices) from the chart endpoint, monthly candles
+// keep the response small. Plus Yahoo's adjusted monthly closing prices (adjmonat) for the cross-check. For a
+// file older than 20 days only newer ex-dates are added.
 private suspend fun dividenden(api: MarketApi, ordner: File, s: String, heute: Long): List<MarketApi.DividendEvent> {
     val f = File(ordner, "dividenden/${dateiname(s)}.csv")
     val vorhanden = if (f.isFile) dividendenLesen(ordner, s) else null
@@ -346,11 +346,11 @@ private suspend fun dividenden(api: MarketApi, ordner: File, s: String, heute: L
         val b = (o["amount"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() } ?: return@mapNotNull null
         MarketApi.DividendEvent(t.toLong() * 1000L, b)
     }.sortedBy { it.exDate }
-    // Nur anhaengen: aeltere Ereignisse der Datei bleiben, aus der Antwort zaehlen nur neuere
+    // Append only: older events of the file stay, from the response only newer ones count
     val letzte = vorhanden?.lastOrNull()?.exDate ?: Long.MIN_VALUE
     val aus = vorhanden.orEmpty() + neu.filter { it.exDate > letzte }
     speichern(f, aus.joinToString("\n") { "${it.exDate};${it.amount}" })
-    // Angepasste Monatsschluesse zur Gegenprobe (nur beim ersten Abruf)
+    // Adjusted monthly closes for the cross-check (only at the first fetch)
     if (vorhanden == null) runCatching {
         val ts = (r!!["timestamp"] as JsonArray).map { it.jsonPrimitive.content.toLong() }
         val adj = ((r["indicators"]!!.jsonObject["adjclose"] as JsonArray).first().jsonObject["adjclose"] as JsonArray).map { it.jsonPrimitive.content.toDoubleOrNull() }
@@ -374,11 +374,11 @@ private fun dividendenLesen(ordner: File, s: String): List<MarketApi.DividendEve
     }.sortedBy { it.exDate }
 }
 
-// Urteile: der alte Zwischenspeicher bleibt, bei einer Datei ueber 25 Tage Alter wird aus Yahoo ergaenzt (Vereinigung).
+// Verdicts: the old cache stays, for a file more than 25 days old it is supplemented from Yahoo (union).
 private suspend fun urteileAktuell(api: MarketApi, ordner: File, s: String, heute: Long): List<app.tryfolio.engine.Analystenbilanz.Urteil> =
     urteile(api, ordner, s)
 
-// Abschluesse im Zwischenspeicher: ende;FELD;bekannt;wert
+// Financial statements in the cache: ende;FELD;bekannt;wert
 private fun abschluesseSpeichern(ordner: File, s: String, l: List<FinderRueckblick.Abschluss>) {
     speichern(File(ordner, "abschluesse/${dateiname(s)}.tsv"), l.joinToString("\n") { a ->
         a.felder.entries.joinToString("\n") { (f, w) -> "${a.ende};${f.name};${w.bekannt};${w.wert}" }.ifEmpty { "${a.ende};-;0;0" }

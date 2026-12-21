@@ -26,20 +26,20 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-// Levermann-Punkte und Median der Bewertungsmodelle fuer den Aktienfinder (FinderScores.Bewertung). Sie werden mit denselben
-// Funktionen und denselben Eingaben gerechnet wie auf der Wertpapierseite (modellEingabe, Levermann.berechne), deshalb steht
-// hier derselbe Wert wie dort. Der Abruf kostet je Wert Profil, Abschluesse, Kurse und Zahlentermine: er laeuft nur fuer Werte, die eine
-// Sortierung danach braucht, drei gleichzeitig, zwoelf Stunden gemerkt.
+// Levermann points and median of the valuation models for the stock finder (FinderScores.Bewertung). They are computed with the same
+// functions and the same inputs as on the security page (modellEingabe, Levermann.berechne), therefore the same value
+// is here as there. The fetch costs per security profile, statements, prices and earnings dates: it runs only for securities that a
+// sort by it needs, three at the same time, remembered for twelve hours.
 internal object FinderBewertungSpeicher {
     private const val GUELTIG_MS = 12 * 3_600_000L
     internal val eintraege = ConcurrentHashMap<String, Pair<Long, FinderScores.Bewertung>>()
-    // Werte ohne Antwort (Profil fehlt): eine Stunde nicht erneut anfragen
+    // Securities without a response (profile missing): do not request again for one hour
     internal val ohneAntwort = ConcurrentHashMap<String, Long>()
 
     fun holen(symbol: String, jetzt: Long = System.currentTimeMillis()): FinderScores.Bewertung? =
         eintraege[symbol]?.takeIf { jetzt - it.first < GUELTIG_MS }?.second
 
-    // [0.90] Ein vereinfachter Eintrag gilt nicht mehr, sobald die Seite die Baender der Geschichte geladen hat: dann rechnet der Finder neu mit ihnen
+    // [0.90] A simplified entry no longer applies as soon as the page has loaded the historical bands: then the finder recomputes with them
     fun vorhanden(symbol: String, jetzt: Long = System.currentTimeMillis()): Boolean {
         val b = holen(symbol, jetzt) ?: return false
         return !(b.vereinfacht && SpannenSpeicher.holen(symbol, jetzt) != null)
@@ -53,7 +53,7 @@ private val damodaranDatei: Damodaran.Datei? by lazy {
     runCatching { Damodaran.lesen(app.tryfolio.market.Daten.text(Damodaran.DATEI)) }.getOrNull()
 }
 
-// Rechnet beide Werte eines Titels; null, wenn das Profil nicht kam.
+// Computes both values of a title; null if the profile did not come.
 private suspend fun AppState.finderBewertungRechnen(s: String, fx: Map<String, Double>): FinderScores.Bewertung? {
     val p = runCatching { profileFor(s) }.getOrNull() ?: return null
     val jahre = jahresabschluesseOderNull(s).orEmpty()
@@ -63,18 +63,20 @@ private suspend fun AppState.finderBewertungRechnen(s: String, fx: Map<String, D
     val aktien = p.mehr.aktien.takeIf { it > 0 } ?: jahre.lastOrNull()?.aktien
     val splits = if (GewinnSchnitt.splitVerdacht(jahre, aktien)) ohneAbbruch { market.splits(s) }.getOrNull().orEmpty() else emptyList()
     val brancheKgv = damodaranDatei?.let { d -> Damodaran.branche(d, p.industry)?.werte?.lastOrNull() }
-    // Modelle: wie rememberModellStand, ohne Waage (sie verschiebt nur die Schwellen des Urteils, nicht den Median)
+    // Models: like rememberModellStand, without Waage (it only shifts the thresholds of the verdict, not the median)
     var vereinfacht = false
     val gesamt = if (jahre.isEmpty()) null else {
-        // [0.90] Dieselbe Eingabe wie Seite und Dossier, damit die Liste denselben Median nennt: liegen die Baender der Geschichte der Seite im Speicher (SpannenSpeicher),
-        // rechnet der Finder mit ihnen; sonst folgt der Median den Jahresabschluessen und der Eintrag gilt als vereinfacht
-        // [0.90] Liegt der volle Stand der Seite im Speicher (ModellRohSpeicher: Baender und SEC-Stichtage), rechnet der Finder mit ihm, ohne Abruf: dann nennt die Liste dieselbe Zahl wie die Seite
+        // [0.90] The same input as page and dossier, so that the list states the same median: if the page's historical bands are in memory
+        // (SpannenSpeicher),
+        // the finder computes with them; otherwise the median follows the annual statements and the entry counts as simplified
+        // [0.90] If the full state of the page is in memory (ModellRohSpeicher: bands and SEC reference dates), the finder computes with it,
+        // without a fetch: then the list states the same number as the page
         val daten = modellDatenLaden(this, s, quote, p, jahre, schlank = !app.tryfolio.ui.ModellRohSpeicher.liegtVor(s))
         vereinfacht = daten.vereinfacht
         val lage = modellEingabe(p, quote, jahre, seite, riskFree * 100.0, daten, brancheKgv, laenderPraemieFuer(p.country))
         Bewertungsmodelle085.auswerten(lage.eingabe, null, kennzahlenFehlen(p, quote)).gesamt
     }
-    // Levermann: wie rememberLevermann, mit den Kursgroessen aus Tageskursen und Index
+    // Levermann: like rememberLevermann, with the price figures from daily prices and index
     val lev = if (jahre.isEmpty()) null else {
         val k = levermannKurse(this, s, p)
         val handel = quote?.nativeCurrency.orEmpty()
@@ -87,7 +89,7 @@ private suspend fun AppState.finderBewertungRechnen(s: String, fx: Map<String, D
     return FinderScores.bewertung(lev, gesamt, vereinfacht) ?: FinderScores.Bewertung(null, 0, 0, null, 0)
 }
 
-// Holt Levermann und Modellmedian fuer die Titel, die sie noch nicht haben. fortschritt: 0 bis 1.
+// Fetches Levermann and model median for the titles that do not have them yet. fortschritt: 0 to 1.
 suspend fun AppState.finderBewertungHolen(symbole: List<String>, fortschritt: (Float) -> Unit) {
     if (symbole.isEmpty()) return
     val gleichzeitig = Semaphore(3)

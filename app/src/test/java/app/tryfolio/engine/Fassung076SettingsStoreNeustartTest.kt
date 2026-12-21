@@ -14,7 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// DataStore im Speicher; ein zweiter SettingsStore auf demselben Speicher entspricht dem Neustart.
+// DataStore in memory; a second SettingsStore on the same memory corresponds to a restart.
 private class SpeicherStore : DataStore<Preferences> {
     private val stand = MutableStateFlow<Preferences>(emptyPreferences())
     override val data: Flow<Preferences> = stand
@@ -58,7 +58,7 @@ class Fassung076SettingsStoreNeustartTest {
     }
 
     @Test fun krisenrechnungLaeuftMitTestdepot() {
-        // Rechenweg des Crash-Tests: Betrag mal (1 + Bewegung) je Wert
+        // Calculation path of the crash test: amount times (1 + move) per security
         val v = Testdepot.bewertung(beispiel)
         val nachher = v.positions.sumOf { it.value * (1.0 - 0.3) }
         assertEquals(1750.5 * 0.7, nachher, 1e-9)

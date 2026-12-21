@@ -2,13 +2,13 @@ package app.tryfolio.market
 
 import app.tryfolio.engine.findAllSparsam
 
-// Anriss fuer Feeds, die nur Titel liefern (EZB, SNB, Fed; deren Bedingungen erlauben die Nutzung mit Quellenangabe):
-// die ersten Absaetze nach der Ueberschrift, hoechstens 400 Zeichen, am Satzende gekuerzt. Navigation, Cookie-Hinweise
-// und die .gov-Kopfzeilen fallen weg; die Fed schreibt „For release at … Share“ vor den ersten Absatz. Seiten ohne Text
-// (Datenportal der SNB) ergeben einen leeren Anriss. Endet der Anriss mitten im Text, steht das in Ergebnis.gekuerzt;
-// die Oberflaeche laesst ihn dann in die Blende auslaufen.
+// Lead for feeds that only deliver titles (ECB, SNB, Fed; their terms permit use with attribution):
+// the first paragraphs after the heading, at most 400 characters, cut at the end of a sentence. Navigation, cookie notices
+// and the .gov header lines are dropped; the Fed writes „For release at … Share“ before the first paragraph. Pages without text
+// (the SNB's data portal) yield an empty lead. If the lead ends in the middle of the text, this is stated in Ergebnis.gekuerzt;
+// the UI then lets it fade out.
 object Anriss {
-    // Text des Anrisses; gekuerzt: er endet nicht an einem Satzende.
+    // Text of the lead; gekuerzt: it does not end at the end of a sentence.
     data class Ergebnis(val text: String, val gekuerzt: Boolean = false)
 
     private val OHNE = Regex("<(script|style|noscript|nav|header|footer|template|svg)\\b[^>]*>.*?</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -21,7 +21,7 @@ object Anriss {
     fun lesen(html: String, titel: String): Ergebnis {
         val bloecke = BLOCK.findAllSparsam(html.replace(OHNE, " ")).map { klartext(it.groupValues[2]) }.toList()
         val ganz = norm(titel)
-        // SNB: „Medienmitteilung - Zwischenbericht …“, die Seite nennt nur den Teil nach dem Strich
+        // SNB: „Medienmitteilung - Zwischenbericht …“, the page names only the part after the dash
         val teil = norm(titel.substringAfterLast(" - "))
         fun istTitel(b: String): Boolean {
             val n = norm(b)

@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.77] Beispielwerte fuer die Lektionen des Finanzwissens und Mitarbeiter-Verlauf aus Wikidata.
+// [0.77] Example values for the finance knowledge lessons, and employee history from Wikidata.
 class Fassung077LernbeispieleTest {
 
     private fun lesen(b: ByteArray?): JsonObject = Json.parseToJsonElement(b!!.decodeToString()).jsonObject

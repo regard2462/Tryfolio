@@ -42,29 +42,29 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-// [0.85] Offline-Unit-Tests fuer alle Export-Bugfixes, Layout-Korrekturen und neuen 0.84-Bloecke (E-1..E-3, R-1, R-2, L-1..L-4, D-1, D-2, F-1).
+// [0.85] Offline unit tests for all export bug fixes, layout corrections and new 0.84 blocks (E-1..E-3, R-1, R-2, L-1..L-4, D-1, D-2, F-1).
 class Fassung085ExportFixesTest {
 
     private fun texte(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>().map { it.text }
 
-    // ---- E-1: EN-Waehrungskuerzel vor und hinter Zahlen
+    // ---- E-1: EN currency codes before and after numbers
 
     @Test fun waehrungKuerzelErsetztSymboleVorUndHinterZahlen() {
-        // Englisch: Symbol vor der Zahl
+        // English: symbol before the number
         assertEquals(
             "Analysts see upside: target USD 185.00 (+12%), 32 estimates",
             ExportBauer.waehrungKuerzel("Analysts see upside: target \$185.00 (+12%), 32 estimates", "USD"),
         )
         assertEquals("target EUR 243.54 (+33%)", ExportBauer.waehrungKuerzel("target €243.54 (+33%)", "EUR"))
         assertEquals("target GBP 95.20 (+10%)", ExportBauer.waehrungKuerzel("target £95.20 (+10%)", "GBP"))
-        // Deutsch: Symbol hinter der Zahl
+        // German: symbol after the number
         assertEquals("Kursziel 185,00 USD (+12 %)", ExportBauer.waehrungKuerzel("Kursziel 185,00 \$ (+12 %)", "USD"))
         assertEquals("Kursziel 243,54 EUR (+33 %)", ExportBauer.waehrungKuerzel("Kursziel 243,54\u00A0€ (+33 %)", "EUR"))
-        // Unbekannte/kleingeschriebene Waehrung bleibt unveraendert
+        // Unknown/lowercase currency stays unchanged
         assertEquals("target 12 p", ExportBauer.waehrungKuerzel("target 12 p", "GBp"))
     }
 
-    // ---- E-2: Waage-Wert nach gefilterten Insider-Punkten konsistent neu berechnen
+    // ---- E-2: consistently recompute the scale value after filtered insider points
 
     @Test fun waageNeuberechnungStimmtNachInsiderFilter() {
         val punkte = listOf(
@@ -74,24 +74,24 @@ class Fassung085ExportFixesTest {
             BullBear.Punkt(BullBear.Seite.BEAR, kennzahl = BullBear.Kennzahl.INSIDER_VERKAUFEN, werte = listOf(5.0)),
         )
         val w = BullBear.waage(punkte)!!
-        // Mit Insider: plus = 3.0, minus = 2.0 -> (3-2)/5 * 100 = +20
+        // With insider: plus = 3.0, minus = 2.0 -> (3-2)/5 * 100 = +20
         assertEquals(20, w.wert)
         val reihe = ExportSchluss.Reihe(emptyList(), false)
         val q = Quote(symbol = "TST", price = 100.0, nativePrice = 100.0, nativeCurrency = "USD")
         val gefiltert = ExportBauer.waageDaten(w, null, q, true, reihe, hatInsider = false)!!
         assertEquals(3, gefiltert.punkte.size)
         assertFalse(gefiltert.punkte.any { it.schluessel == "INSIDER_VERKAUFEN" })
-        // Ohne Insider: plus = 3.0, minus = 1.5 -> (3.0 - 1.5) / 4.5 * 100 = +33
+        // Without insider: plus = 3.0, minus = 1.5 -> (3.0 - 1.5) / 4.5 * 100 = +33
         assertEquals(33, gefiltert.wert)
         val erwartet = Math.round((gefiltert.dafuer - gefiltert.dagegen) / (gefiltert.dafuer + gefiltert.dagegen) * 100.0).toInt()
         assertEquals(erwartet, gefiltert.wert)
 
-        // Wenn nur Insider-Punkte vorhanden sind und gefiltert werden, liefert waageDaten null
+        // If there are only insider points and they are filtered, waageDaten returns null
         val nurInsider = BullBear.waage(listOf(BullBear.Punkt(BullBear.Seite.BEAR, kennzahl = BullBear.Kennzahl.INSIDER_VERKAUFEN, werte = listOf(2.0))))!!
         assertNull(ExportBauer.waageDaten(nurInsider, null, q, true, reihe, hatInsider = false))
     }
 
-    // ---- R-1: ~nahestehend Gruppierung ueber pk, EU-N-Rolle, BaFin-Rollen, kein haengendes Komma
+    // ---- R-1: ~nahestehend grouping via pk, EU N role, BaFin roles, no dangling comma
 
     @Test fun nahestehendPersonenWerdenUeberPkGetrenntUndOhneFalscheRolleGezeigt() {
         val z1 = ExportDaten.InsiderZeile("2026-11-10", "Nahestehende Person", "", false, 200_000.0, "EUR", pk = "aaaa1111")
@@ -100,24 +100,24 @@ class Fassung085ExportFixesTest {
         val d = ExportDaten("TST.DE", "Test AG", waehrung = "EUR", insider = listOf(z1, z2, z3), insiderQuellen = listOf("bafin"))
 
         val zahlen = ExportBericht.insiderZahlen(d, true)
-        // Zwei verschiedene Personen (pk aaaa1111 = 300 Tsd., pk bbbb2222 = 350 Tsd.), nicht eine Person mit 650 Tsd.
+        // Two different people (pk aaaa1111 = 300 thousand, pk bbbb2222 = 350 thousand), not one person with 650 thousand
         assertEquals(3, zahlen.meldungenVerkauf)
         assertEquals(2, zahlen.personenVerkauf)
         assertEquals("350,0 Tsd. EUR", zahlen.groessterVerkauf)
 
         val alleTexte = ExportBericht.bericht(d, true).flatMap { texte(it) }
-        // Zwei getrennte Zeilen fuer die beiden verschiedenen nahestehenden Personen, ohne haengendes Komma
+        // Two separate lines for the two different related persons, without a dangling comma
         assertEquals(2, alleTexte.count { it == "Nahestehende Person" })
         assertFalse(alleTexte.any { it.startsWith("Nahestehende Person,") })
         assertTrue(alleTexte.any { it.contains("3 Meldungen") && it.contains("2 Personen") })
 
-        // EU-Rolle N ist Nahestehende Person, nicht Grossaktionaer (SEC)
+        // EU role N is related person, not major shareholder (SEC)
         assertEquals("Nahestehende Person", ExportBauer.euRolle("N", "", nahestehend = false, de = true))
         assertEquals("Closely associated person", ExportBauer.euRolle("N", "", nahestehend = false, de = false))
         assertEquals("", ExportBauer.euRolle("N", "", nahestehend = true, de = true))
         assertEquals("", ExportBauer.euRolle("N", "", nahestehend = true, de = false))
 
-        // BaFin-Rollen lokalisiert (DE/EN) und bei nahestehend leer (keine Redundanz)
+        // BaFin roles localized (DE/EN) and empty for related persons (no redundancy)
         assertEquals("Vorstand", ExportBauer.bafinRolle("Vorstand", nahestehend = false, de = true))
         assertEquals("Management board", ExportBauer.bafinRolle("Vorstand", nahestehend = false, de = false))
         assertEquals("Supervisory board", ExportBauer.bafinRolle("Aufsichtsrat", nahestehend = false, de = false))
@@ -125,7 +125,7 @@ class Fassung085ExportFixesTest {
         assertEquals("", ExportBauer.bafinRolle("in enger Beziehung", nahestehend = true, de = false))
     }
 
-    // ---- R-2: Quellenverzeichnis ohne hartes Yahoo + Cboe/EZB/Damodaran/FDIC
+    // ---- R-2: source list without hard-coded Yahoo + Cboe/ECB/Damodaran/FDIC
 
     @Test fun quellenOhneHartesYahooUndMitCboeEzbDamodaranFdic() {
         val basis = ExportDaten(
@@ -143,7 +143,7 @@ class Fassung085ExportFixesTest {
         assertTrue("damodaran muss bei Damodaran-Branchen-KGV enthalten sein", "damodaran" in idsOhneYahoo)
         assertTrue("fdic muss bei FDIC-Bankdaten enthalten sein", "fdic" in idsOhneYahoo)
 
-        // Aufloesung pruefen (DE und EN)
+        // Check resolution (DE and EN)
         val qDe = ExportBauer.quellenFuer(listOf("cboe", "damodaran", "fdic"), true)
         assertTrue(qDe.any { it.first.contains("Cboe") && it.second.contains("VIX®") })
         assertTrue(qDe.any { it.first.contains("Damodaran") })
@@ -151,7 +151,7 @@ class Fassung085ExportFixesTest {
         val qEn = ExportBauer.quellenFuer(listOf("cboe", "damodaran", "fdic"), false)
         assertTrue(qEn.any { it.first.contains("Cboe") && it.second.contains("registered trademark") })
 
-        // Kurzuebersicht ruft quellenAufloeser ohne yahoo auf, wenn yahooGenutzt == false
+        // Short overview calls quellenAufloeser without yahoo when yahooGenutzt == false
         var angefordert: List<String> = emptyList()
         basis.quellenAufloeser = { ids -> angefordert = ids; ExportBauer.quellenFuer(ids, true) }
         ExportBericht.kurzuebersicht(basis, true)
@@ -159,12 +159,12 @@ class Fassung085ExportFixesTest {
         assertTrue("ezb" in angefordert)
         assertTrue("damodaran" in angefordert)
 
-        // Mit yahooGenutzt = true erscheint yahoo wieder
+        // With yahooGenutzt = true yahoo appears again
         val mitYahoo = ExportDaten(symbol = "AAPL", name = "Apple", kurve = listOf(100.0, 110.0), yahooGenutzt = true)
         assertEquals(listOf("yahoo"), ExportBericht.quellenIds(mitYahoo))
     }
 
-    // ---- L-1: kurzSatz bricht lange englische SEC-Titel ohne Ueberlappung um
+    // ---- L-1: kurzSatz wraps long English SEC titles without overlap
 
     @Test fun kurzSatzKollidiertNichtBeiLangenEnglischenTiteln() {
         val l = Leinwand()
@@ -175,7 +175,7 @@ class Fassung085ExportFixesTest {
         val rechts = texte.filter { it.aus == SeitenAusrichtung.RECHTS }
         assertTrue(links.size >= 2)
         assertTrue(rechts.isNotEmpty())
-        // Keine Zeile links darf eine Zeile rechts auf derselben y-Hoehe beruehren
+        // No line on the left may touch a line on the right at the same y height
         for (a in links) {
             val aEnde = a.x + ExportSchrift.breite(a.text, a.groesse, a.fett)
             for (r in rechts) {
@@ -187,7 +187,7 @@ class Fassung085ExportFixesTest {
         }
     }
 
-    // ---- L-2: Mehrzeiliges kurz.fehlt ragt nicht in die unterste Karte
+    // ---- L-2: multi-line kurz.fehlt does not reach into the bottom card
 
     @Test fun mehrzeiligesKurzFehltRagtNichtInLetzteKarte() {
         val jahre = listOf(
@@ -226,14 +226,14 @@ class Fassung085ExportFixesTest {
         val fehltTexte = seite.befehle.filterIsInstance<SeitenText>().filter { it.y > 680f && it.y < 792f && (it.text.startsWith("Nicht auf dieser Seite:") || it.text.endsWith("Mehr im Bericht.")) }
         assertTrue("Es sollte mindestens eine kurz.fehlt-Zeile geben", fehltTexte.isNotEmpty())
         val fehltOben = fehltTexte.minOf { it.y - it.groesse * 0.82f }
-        // Alle 2-Spalten-Karten (Breite < 300 pt, Hintergrund KARTE) muessen ueber kurz.fehlt enden
+        // All 2-column cards (width < 300 pt, background KARTE) must end above kurz.fehlt
         val kartenUnten = seite.befehle.filterIsInstance<SeitenRechteck>()
             .filter { it.fuell == ExportFarbe.KARTE && it.b < 300f }
             .maxOf { it.y + it.h }
         assertTrue("Letzte Karte endet bei $kartenUnten, kurz.fehlt beginnt bei $fehltOben", kartenUnten + 3f <= fehltOben)
     }
 
-    // ---- L-3: Depot-Bildexport rechnet dynamische Zeilenhoehe fuer 3-zeilige Derivatnamen
+    // ---- L-3: portfolio image export computes dynamic row height for 3-line derivative names
 
     @Test fun depotBildexportLaesstMehrzeiligeDerivatnamenNichtInDenFussLaufen() {
         val pos = (1..6).map { i ->
@@ -258,7 +258,7 @@ class Fassung085ExportFixesTest {
         assertTrue("Positionstext bei y=$maxY ueberschreitet Fussgrenze $fussGrenze", maxY < fussGrenze)
     }
 
-    // ---- E-3 & E-4: Zeitzone in ExportFormat.datum und EN-Ausblick-Datum
+    // ---- E-3 & E-4: time zone in ExportFormat.datum and EN outlook date
 
     @Test fun datumMitAnzeigeZoneUndEnglischesAusblickDatum() {
         // 2026-11-29 00:30 UTC = 2026-11-28 19:30 EST (America/New_York)
@@ -267,7 +267,7 @@ class Fassung085ExportFixesTest {
         assertEquals("28.11.2026", ExportFormat.datum(ms, true, ZoneId.of("America/New_York")))
         assertEquals("28 Nov 2026", ExportFormat.datum(ms, false, ZoneId.of("America/New_York")))
 
-        // Ausblick-Datum im englischen Bericht als "30 Oct 2026", nicht ISO "2026-10-30"
+        // Outlook date in the English report as "30 Oct 2026", not ISO "2026-10-30"
         val d = ExportDaten(
             symbol = "AAPL", name = "Apple", sektor = "Technology",
             ausblick = Ausblick.Fund("2026-10-30", listOf("Revenue is expected to grow.")),
@@ -277,7 +277,7 @@ class Fassung085ExportFixesTest {
         assertFalse(enTexte.any { it.contains("2026-10-30") })
     }
 
-    // ---- D-2 & D-1: Vorjahres-Steuerbescheinigung ohne aktuelle Verlusttoepfe + verdeckt
+    // ---- D-2 & D-1: previous year's tax certificate without current loss pots + hidden
 
     @Test fun vorjahresSteuerbescheinigungZeigtKeineAktuellenVerlusttoepfe() {
         val ts2025 = LocalDateTime.of(2025, 6, 15, 12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
@@ -293,13 +293,13 @@ class Fassung085ExportFixesTest {
         assertTrue(aktuell.lines.any { it.first == S.docLossPotStocks })
         assertTrue(aktuell.lines.any { it.first == S.docLossPotGeneral })
 
-        // verdeckt maskiert Geldbetraege im Steuerbeleg
+        // hidden masks money amounts in the tax receipt
         val maskiert = Documents.verdeckt(aktuell, "€")
         val topfWert = maskiert.lines.first { it.first == S.docLossPotStocks }.second
         assertEquals("•••• €", topfWert)
     }
 
-    // ---- CSV UTF-8-BOM auf Deutsch
+    // ---- CSV UTF-8 BOM in German
 
     @Test fun csvExporteSetzenUtf8BomAufDeutsch() {
         val k = Account(transactions = listOf(Transaction("d1", 1_700_000_000_000L, TxType.DEPOSIT, "", amount = 500.0)))
@@ -315,10 +315,10 @@ class Fassung085ExportFixesTest {
         assertFalse(Historie078.finanzenCsv(fin, "EUR", deutsch = false).startsWith("\uFEFF"))
     }
 
-    // ---- F-1: DuPont-ROE-Zerlegung und FDIC-Bankqualitaet im PDF-Bericht
+    // ---- F-1: DuPont ROE decomposition and FDIC bank quality in the PDF report
 
     @Test fun dupontUndFdicErscheinenImPdfBericht() {
-        // Nettomarge = 20 / 100 = 20,0 %, Kapitalumschlag = 100 / 200 = 0,50x, Finanzhebel = 200 / 80 = 2,50x, ROE = 25,0 %
+        // Net margin = 20 / 100 = 20.0 %, asset turnover = 100 / 200 = 0.50x, financial leverage = 200 / 80 = 2.50x, ROE = 25.0 %
         val jahre = listOf(
             Qualitaet.Jahr("2024-12-31", "USD", umsatz = 100.0, nettogewinn = 20.0, bilanzsumme = 200.0, verbindlichkeiten = 120.0),
             Qualitaet.Jahr("2025-12-31", "USD", umsatz = 120.0, nettogewinn = 24.0, bilanzsumme = 200.0, verbindlichkeiten = 120.0),
@@ -352,7 +352,7 @@ class Fassung085ExportFixesTest {
         assertTrue("FDIC title missing (EN)", enTexte.any { it.contains("US bank quality (FDIC)") })
         assertTrue("FDIC NIM missing (EN)", enTexte.any { it == "2.85%" })
 
-        // Auch ohne jahre reicht fdic fuer Kapitel BILANZ
+        // Even without jahre, fdic is enough for chapter BILANZ
         val nurFdic = ExportDaten("JPM", "JPMorgan Chase", fdic = fdic)
         assertTrue(ExportKapitel.BILANZ in ExportBericht.kapitel(nurFdic))
         assertNotNull(ExportBericht.bericht(nurFdic, true))

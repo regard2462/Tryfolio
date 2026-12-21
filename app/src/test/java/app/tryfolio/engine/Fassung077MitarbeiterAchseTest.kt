@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.77] Mitarbeiterbalken auf echter Jahresachse: Plaetze, letzte 15 Jahre, Jahreszahlen ohne Beruehrung.
+// [0.77] Employee bars on a true year axis: slots, last 15 years, year numbers without touching.
 class Fassung077MitarbeiterAchseTest {
 
     private fun reihe(vararg jahre: Int) = jahre.map { MitarbeiterReihe.Punkt(it, 1000L) }
@@ -41,7 +41,7 @@ class Fassung077MitarbeiterAchseTest {
     }
 
     @Test fun engHatGleichmaessigenAbstandOhneBeruehrung() {
-        // 15 Plaetze je 21 Einheiten, Zahl 26 breit: mindestens jeder zweite Platz
+        // 15 slots of 21 units each, number 26 wide: at least every second slot
         val m = MitarbeiterAnsicht.marken(15, 21f, 26f)
         assertEquals(listOf(0, 2, 4, 6, 8, 10, 12, 14), m)
         assertTrue(m.zipWithNext().all { (a, b) -> (b - a) * 21f >= 26f })

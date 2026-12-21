@@ -7,10 +7,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
-// Abrufe zum Hintergrund der Kryptowerte (0.78, Rechenteil in engine/KryptoHintergrund.kt). Alles ohne Schluessel und
-// ohne Angaben zur Person;
-// Ergebnisse bleiben nur im Arbeitsspeicher. Nach einem Fehlschlag bleibt der letzte Stand sichtbar, ein neuer Versuch
-// folgt fruehestens nach zehn Minuten.
+// Fetches for the background of cryptocurrencies (0.78, computing part in engine/KryptoHintergrund.kt). All without key and
+// without details about the person;
+// results stay only in memory. After a failure the last state stays visible, a new attempt
+// follows after ten minutes at the earliest.
 class KryptoAbrufe(private val api: MarketApi) {
 
     private val kopf = mapOf("User-Agent" to MarketApi.BROWSER_UA, "Accept" to "application/json")
@@ -31,12 +31,12 @@ class KryptoAbrufe(private val api: MarketApi) {
 
     private suspend fun text(url: String, max: Int): String? = api.anfrage(url, kopf, max = max).takeIf { it.ok }?.text
 
-    // ------------------------------------------------------------ Finanzierungssatz
+    // ------------------------------------------------------------ Funding rate
 
     private val finanzierung = ConcurrentHashMap<String, Speicher<KryptoHintergrund.Finanzierung>>()
 
-    // Finanzierungssatz und offene Kontrakte zu einem Wert, eine Stunde gespeichert. Erst die erste Boerse (Stand und
-    // Verlauf, zwei Abrufe), ohne Ergebnis die zweite. Null, wenn keine der beiden den Kontrakt fuehrt.
+    // Funding rate and open interest for a security, stored for one hour. First the first exchange (state and
+    // history, two fetches), without a result the second one. Null if neither of the two lists the contract.
     suspend fun finanzierung(symbol: String): KryptoHintergrund.Finanzierung? {
         val basis = KryptoHintergrund.basis(symbol) ?: return null
         return holen(finanzierung.getOrPut(basis) { Speicher(3_600_000L) }) { kraken(basis) ?: deribit(basis) }
@@ -62,8 +62,8 @@ class KryptoAbrufe(private val api: MarketApi) {
 
     private val dvol = ConcurrentHashMap<String, Speicher<app.tryfolio.engine.KryptoDvol.Stand>>()
 
-    // Erwartete Schwankung (DVOL von Deribit) und realisierte Schwankung der letzten 30 Tage, nur fuer Bitcoin und Ether,
-    // 30 Minuten im Arbeitsspeicher. Zwei Abrufe bei Deribit; ohne Kursreihe steht der DVOL allein da.
+    // Expected volatility (DVOL of Deribit) and realized volatility of the last 30 days, only for Bitcoin and Ether,
+    // 30 minutes in memory. Two fetches at Deribit; without a price series DVOL stands alone.
     suspend fun dvol(symbol: String): app.tryfolio.engine.KryptoDvol.Stand? {
         val basis = app.tryfolio.engine.KryptoDvol.waehrung(KryptoHintergrund.basis(symbol)) ?: return null
         return holen(dvol.getOrPut(basis) { Speicher(30 * 60_000L) }) {
@@ -77,17 +77,17 @@ class KryptoAbrufe(private val api: MarketApi) {
         }
     }
 
-    // ------------------------------------------------------------ Stablecoins und gebundenes Kapital
+    // ------------------------------------------------------------ Stablecoins and locked capital
 
     private val stable = Speicher<List<Pair<Long, Double>>>(12 * 3_600_000L)
     private val tvl = ConcurrentHashMap<String, Speicher<List<Pair<Long, Double>>>>()
 
-    // Umlauf aller Stablecoins je Tag ueber ein Jahr, zwoelf Stunden gespeichert (die Quelle rechnet einmal am Tag).
+    // Circulation of all stablecoins per day over one year, stored for twelve hours (the source computes once a day).
     suspend fun stablecoins(): List<Pair<Long, Double>>? = holen(stable) {
         text(KryptoHintergrund.STABLE_ADRESSE, 6_000_000)?.let { withContext(Dispatchers.Default) { KryptoHintergrund.stableLesen(it) } }?.takeIf { it.size >= 2 }
     }
 
-    // Gebundenes Kapital je Tag ueber ein Jahr: gesamt (kette = null) oder fuer eine Kette.
+    // Locked capital per day over one year: total (kette = null) or for one chain.
     suspend fun tvl(kette: String? = null): List<Pair<Long, Double>>? = holen(tvl.getOrPut(kette.orEmpty()) { Speicher(12 * 3_600_000L) }) {
         text(kette?.let(KryptoHintergrund::tvlAdresse) ?: KryptoHintergrund.TVL_ADRESSE, 2_000_000)
             ?.let { withContext(Dispatchers.Default) { KryptoHintergrund.tvlLesen(it) } }?.takeIf { it.size >= 2 }

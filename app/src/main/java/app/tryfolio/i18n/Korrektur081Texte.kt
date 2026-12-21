@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus dem Nutzertest (0.81). Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the corrections from the user test (0.81). One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Korrektur081Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -11,34 +11,34 @@ internal object Korrektur081Texte {
         return t
     }
 
-    // In der gewaehlten Sprache
+    // In the chosen language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Die drei Waehrungsschalter in den Einstellungen: je eine Zeile, wofuer sie gelten
+        // The three currency switches in the settings: one line each on what they apply to
         "w.haupt" to "Für alle Beträge in der App",
         "w.tippen" to "Reihenfolge beim Tippen auf einen Betrag",
         "w.jetzt" to "Aktuelle Anzeige, ein Tipp auf einen Betrag wechselt",
-        // Bewertung: ein im Kurs steckendes Wachstum, Fair-Value-Rechner
+        // Valuation: growth priced in, fair value calculator
         "rd.schnitt" to "Gerechnet mit dem KGV auf den Durchschnittsgewinn: {0}",
         "keine" to "Keine Anlageberatung",
-        // Depot-Check: graue Hinweise stehen neben den bewerteten Punkten
+        // Portfolio check: grey notes are shown next to the rated points
         "dc.hinweis1" to ", dazu 1 Hinweis",
         "dc.hinweise" to ", dazu {0} Hinweise",
-        // Analysten: unter drei Einschaetzungen die Zahl vorn ({0} Zahl, {1} Stufe)
+        // Analysts: below three assessments the number comes first ({0} number, {1} level)
         "an.wenige1" to "1 Einschätzung: {1}",
         "an.wenige" to "{0} Einschätzungen: {1}",
         "an.kaufen" to "Kaufen",
         "an.halten" to "Halten",
         "an.verkaufen" to "Verkaufen",
-        // Tagesrueckblick: Zeile in Profil und Mitteilungen nennt den Stand der Mitteilung
+        // Daily review: the line in profile and notifications names the time of the notification
         "rb.mit.an" to "Mitteilung an",
         "rb.mit.aus" to "Mitteilung aus",
-        // Depot ohne Kaeufe: Guthaben unter dem Depotwert
+        // Portfolio without purchases: balance below the portfolio value
         "start.guthaben" to "Guthaben {0}",
-        // Einrichtung: Grund, wenn Weiter grau ist
+        // Setup: reason when Continue is grey
         "ob.name" to "Erst den Namen eingeben",
     )
 

@@ -11,7 +11,7 @@ import org.junit.Test
 
 class UmbruchAnnotationenTest {
 
-    // Legendenzeile wie in der Vergleichstabelle: Punkt als Inline-Inhalt, danach Name mit Klammer
+    // Legend row as in the comparison table: dot as inline content, then the name with parenthesis
     private fun legende() = buildAnnotatedString {
         appendInlineContent("punkt", "●")
         append(" ")

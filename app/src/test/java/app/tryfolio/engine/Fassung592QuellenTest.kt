@@ -21,20 +21,20 @@ import java.security.spec.EdECPrivateKeySpec
 import java.security.spec.NamedParameterSpec
 import kotlin.random.Random
 
-// Fassung 5.92: Selbstreparatur der Datenquellen, Signaturpruefung, Hostliste, Version, Zusammenfuehren, Zaehler.
+// Version 5.92: self-repair of the data sources, signature check, host list, version, merging, counter.
 class Fassung592QuellenTest {
 
     private val sha512: (ByteArray) -> ByteArray = { MessageDigest.getInstance("SHA-512").digest(it) }
     private fun hex(s: String) = Quellenbuendel.hex(s)
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
-    // Privater Testschluessel aus RFC 8032 (Test 1), nie der echte
+    // Private test key from RFC 8032 (test 1), never the real one
     private val seed = hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
     private val pk = Ed25519.oeffentlich(seed, sha512)
 
     private fun signiert(text: String) = hex(Ed25519.signieren(seed, text.toByteArray(), sha512))
 
-    // ------------------------------------------------------------ Ed25519 pruefen
+    // ------------------------------------------------------------ verify Ed25519
 
     @Test fun ed25519PruefenRfc8032() {
         val pk2 = hex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")
@@ -43,15 +43,15 @@ class Fassung592QuellenTest {
         assertFalse(Ed25519.pruefen(pk2, hex("73"), sig2, sha512))
         val kaputt = sig2.copyOf().also { it[10] = (it[10].toInt() xor 1).toByte() }
         assertFalse(Ed25519.pruefen(pk2, hex("72"), kaputt, sha512))
-        // Falscher Schluessel
+        // Wrong key
         assertFalse(Ed25519.pruefen(pk, hex("72"), sig2, sha512))
-        // S + L ist mathematisch gleichwertig, muss aber abgelehnt werden
+        // S + L is mathematically equivalent but must be rejected
         val l = hex("edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010")
         val s = sig2.copyOfRange(32, 64)
         var uebertrag = 0
         val sPlusL = ByteArray(32) { i -> val z = (s[i].toInt() and 0xff) + (l[i].toInt() and 0xff) + uebertrag; uebertrag = z shr 8; z.toByte() }
         assertFalse(Ed25519.pruefen(pk2, hex("72"), sig2.copyOfRange(0, 32) + sPlusL, sha512))
-        // Falsche Laengen
+        // Wrong lengths
         assertFalse(Ed25519.pruefen(pk2, hex("72"), sig2.copyOf(63), sha512))
         assertFalse(Ed25519.pruefen(pk2.copyOf(31), hex("72"), sig2, sha512))
     }
@@ -69,7 +69,7 @@ class Fassung592QuellenTest {
         }
     }
 
-    // Signatur aus tools/quellen/signieren.py (gleicher Testschluessel): Python und Kotlin passen zusammen
+    // Signature from tools/quellen/signieren.py (same test key): Python and Kotlin match
     @Test fun signaturAusDemWerkzeug() {
         val text = "{\"version\":2,\"sources\":{\"yahoo\":{\"off\":true}}}"
         val sig = "546e96c7a25509f6b4587ee6fd6f09ab97a3c5cc2bba877ccddf420d72d5be21c09f7758ab6e56e35e482062db16bab969f3e4584edbb8983ae4a20e2af00b00"
@@ -79,10 +79,10 @@ class Fassung592QuellenTest {
         assertTrue((e as Ergebnis.Angenommen).buendel.quelle("yahoo").aus)
     }
 
-    // ------------------------------------------------------------ Lesen und Zusammenfuehren
+    // ------------------------------------------------------------ reading and merging
 
     @Test fun fehlendeSchluesselNehmenDenEingebautenWert() {
-        // Kennung nur bei Yahoo (5.94); bei anderen Quellen faellt sie weg
+        // ID only for Yahoo (5.94); for other sources it is dropped
         val c = Quellenbuendel.lesen("{\"version\":5,\"sources\":{\"sec\":{\"headers\":{\"User-Agent\":\"Mozilla/5.0 Test\",\"X-A\":\"1\"}}}}")!!
         assertNull(c.quelle("sec").kopf["User-Agent"])
         assertEquals("1", c.quelle("sec").kopf["X-A"])
@@ -92,7 +92,7 @@ class Fassung592QuellenTest {
         assertEquals(5L, b.version)
         val y = b.quelle("yahoo")
         assertEquals("Mozilla/5.0 Test", y.kopf["User-Agent"])
-        // Ersatzhosts und Felder kommen aus dem Eingebauten
+        // Fallback hosts and fields come from the built-in one
         assertEquals(listOf("query2.finance.yahoo.com"), y.ersatz["query1.finance.yahoo.com"])
         assertTrue(y.felder["kennzahlen"]!!.contains("trailingPE"))
         assertEquals(emptyList<String>(), b.adressen)
@@ -109,7 +109,7 @@ class Fassung592QuellenTest {
         assertNull(Quellenbuendel.lesen("{\"version\":2,\"sources\":{\"yahoo\":{\"off\":\"ja\"}}}"))
         assertNull(Quellenbuendel.lesen("{\"version\":2,\"sources\":{\"yahoo\":{\"paths\":{\"/v7\":\"../x\"}}}}"))
         assertNull(Quellenbuendel.lesen("{\"version\":2,\"notices\":[{\"title\":\"ohne id\"}]}"))
-        // Unbekannte Quelle aus einer spaeteren Fassung stoert nicht
+        // Unknown source from a later version does not disturb
         assertNotNull(Quellenbuendel.lesen("{\"version\":2,\"sources\":{\"neu\":{\"off\":true}}}"))
     }
 
@@ -122,7 +122,7 @@ class Fassung592QuellenTest {
         assertEquals(0, b.quelle("sec").abstandMs)
         assertEquals(120_000, b.quelle("sec").pauseMs)
         assertTrue(b.hinweise.single().dringend)
-        // Nur https-Links
+        // Only https links
         assertEquals("", b.hinweise.single().link)
         assertEquals(2.5, b.einstellungen["x"]!!, 0.0)
     }
@@ -136,7 +136,7 @@ class Fassung592QuellenTest {
         assertNull(Quellenbuendel.kopfBereinigt("Cookie", "a=b"))
         assertNull(Quellenbuendel.kopfBereinigt("Authorization", "Bearer x"))
         assertNull(Quellenbuendel.kopfBereinigt("Kopf mit Leerzeichen", "x"))
-        // Ungueltige Kopfzeile faellt weg, gueltige bleibt
+        // Invalid header line drops out, valid one stays
         val b = Quellenbuendel.lesen("{\"version\":2,\"sources\":{\"yahoo\":{\"headers\":{\"Cookie\":\"a=b\",\"Accept\":\"text/html\"}}}}")!!
         assertEquals(mapOf("Accept" to "text/html"), b.quelle("yahoo").kopf)
     }
@@ -168,31 +168,31 @@ class Fassung592QuellenTest {
         assertFalse(mit("\"links\":{\"repo\":\"https://example.com/x\"}"))
     }
 
-    // ------------------------------------------------------------ Pruefen mit Signatur und Version
+    // ------------------------------------------------------------ check with signature and version
 
     @Test fun annehmenNurSigniertErlaubtUndNeuer() {
         val gut = "{\"version\":2,\"sources\":{\"yahoo\":{\"off\":true}}}"
         assertTrue(Quellenbuendel.pruefen(gut.toByteArray(), signiert(gut), pk, 1, sha512) is Ergebnis.Angenommen)
-        // Gleiche oder niedrigere Version
+        // Same or lower version
         assertEquals(Ergebnis.Abgelehnt(Grund.VERSION), Quellenbuendel.pruefen(gut.toByteArray(), signiert(gut), pk, 2, sha512))
-        // Inhalt nach dem Signieren geaendert
+        // Content changed after signing
         val anders = gut.replace("true", "false")
         assertEquals(Ergebnis.Abgelehnt(Grund.SIGNATUR), Quellenbuendel.pruefen(anders.toByteArray(), signiert(gut), pk, 1, sha512))
-        // Signatur in falscher Form
+        // Signature in wrong form
         assertEquals(Ergebnis.Abgelehnt(Grund.SIGNATUR), Quellenbuendel.pruefen(gut.toByteArray(), "abc", pk, 1, sha512))
-        // Richtig signiert, aber fremder Host
+        // Correctly signed, but foreign host
         val boese = "{\"version\":9,\"sources\":{\"yahoo\":{\"moves\":{\"query1.finance.yahoo.com\":\"evil.example\"}}}}"
         assertEquals(Ergebnis.Abgelehnt(Grund.HOST), Quellenbuendel.pruefen(boese.toByteArray(), signiert(boese), pk, 1, sha512))
-        // Richtig signiert, aber kein Buendel
+        // Correctly signed, but not a bundle
         val muell = "[1,2,3]"
         assertEquals(Ergebnis.Abgelehnt(Grund.FORM), Quellenbuendel.pruefen(muell.toByteArray(), signiert(muell), pk, 1, sha512))
-        // Echter Schluessel der App passt nicht zum Testschluessel
+        // The app's real key does not fit the test key
         val echt = hex(app.tryfolio.market.Quellen.SCHLUESSEL)
         assertEquals(Ergebnis.Abgelehnt(Grund.SIGNATUR), Quellenbuendel.pruefen(gut.toByteArray(), signiert(gut), echt, 1, sha512))
     }
 
-    // Die quellen.json im Repo ist lesbar, nennt nur erlaubte Hosts, hat eine hoehere Version als das Eingebaute (sonst
-    // uebernimmt die App sie nicht) und haelt dessen Werte
+    // The quellen.json in the repo is readable, names only allowed hosts, has a higher version than the built-in one (otherwise
+    // the app does not adopt it) and keeps its values
     @Test fun buendelImRepo() {
         val f = listOf(File("../quellen.json"), File("quellen.json")).first { it.exists() }
         val b = Quellenbuendel.lesen(f.readText())!!
@@ -202,7 +202,7 @@ class Fassung592QuellenTest {
         assertEquals(Quellenbuendel.EINGEBAUT.quelle("yahoo"), b.quelle("yahoo"))
     }
 
-    // ------------------------------------------------------------ Umschreiben und Ersatz
+    // ------------------------------------------------------------ rewriting and fallback
 
     @Test fun umzugPfadeUndVersuche() {
         val q = Quellenbuendel.Quelle(
@@ -213,13 +213,13 @@ class Fassung592QuellenTest {
         assertEquals("query3.finance.yahoo.com" to "/v8/finance/quote", Quellenbuendel.umschreiben(q, "query1.finance.yahoo.com", "/v7/finance/quote"))
         assertEquals("query2.finance.yahoo.com" to "/v9/finance/options/X", Quellenbuendel.umschreiben(q, "query2.finance.yahoo.com", "/v7/finance/options/X"))
         assertEquals(listOf("query3.finance.yahoo.com", "query2.finance.yahoo.com"), Quellenbuendel.versuche(q, "query3.finance.yahoo.com", null))
-        // Frischer Umweg kommt zuerst
+        // Fresh detour comes first
         assertEquals(listOf("query2.finance.yahoo.com", "query3.finance.yahoo.com"), Quellenbuendel.versuche(q, "query3.finance.yahoo.com", "query2.finance.yahoo.com"))
-        // Ohne Ersatz nur der Host selbst, ein fremder Umweg zaehlt nicht
+        // Without fallback only the host itself, a foreign detour does not count
         assertEquals(listOf("www.sec.gov"), Quellenbuendel.versuche(Quellenbuendel.Quelle(), "www.sec.gov", "query2.finance.yahoo.com"))
     }
 
-    // ------------------------------------------------------------ Gesundheit
+    // ------------------------------------------------------------ Health
 
     @Test fun zaehlerUndAmpel() {
         val t = 1_000_000_000_000L
@@ -231,7 +231,7 @@ class Fassung592QuellenTest {
         assertEquals(Ampel.GELB, Quellenbuendel.ampel(g, false, t + 1))
         g = Quellenbuendel.fehler(Quellenbuendel.fehler(g, t + 2, Fehler.NETZ), t + 3, Fehler.ZEIT)
         assertEquals(3, g.inFolge)
-        // Drei Fehler, aber der letzte Erfolg ist frisch: noch gelb
+        // Three errors, but the last success is fresh: still yellow
         assertEquals(Ampel.GELB, Quellenbuendel.ampel(g, false, t + 4))
         assertEquals(Ampel.ROT, Quellenbuendel.ampel(g, false, t + 7 * 3_600_000L))
         assertEquals(1, g.erfolge)
@@ -241,7 +241,7 @@ class Fassung592QuellenTest {
         assertEquals(0, g.inFolge)
         assertEquals("query2.finance.yahoo.com", Quellenbuendel.umwegAktiv(g, t + 60_000))
         assertNull(Quellenbuendel.umwegAktiv(g, t + 31 * 60_000L))
-        // Speichern und Laden
+        // Saving and loading
         val m = mapOf("yahoo" to g, "sec" to Quellenbuendel.fehler(Gesundheit(), t, Fehler.FORM))
         assertEquals(m, Quellenbuendel.gesundheitLesen(Quellenbuendel.gesundheitText(m)))
         assertEquals(emptyMap<String, Gesundheit>(), Quellenbuendel.gesundheitLesen("kaputt"))
@@ -254,7 +254,7 @@ class Fassung592QuellenTest {
         assertEquals(Ausgang.GESPERRT, Quellenbuendel.einordnen(429, false))
         assertEquals(Ausgang.GESPERRT, Quellenbuendel.einordnen(403, false))
         assertEquals(Ausgang.SERVER, Quellenbuendel.einordnen(503, false))
-        // 404 fuer ein unbekanntes Kuerzel macht die Quelle nicht krank
+        // 404 for an unknown ticker does not make the source sick
         assertEquals(Ausgang.NEUTRAL, Quellenbuendel.einordnen(404, false))
         assertEquals(Ausgang.NEUTRAL, Quellenbuendel.einordnen(401, false))
         assertEquals(30_000L, Quellenbuendel.pause("30", 60_000))

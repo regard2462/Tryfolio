@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Vollbild der Verflechtungen: Texte der eingeklappten Aussagenzeile und der Legende hinter dem Info-Symbol
+// Full screen of the interconnections: texts of the collapsed statement line and of the legend behind the info icon
 class Fassung080NetzAnsichtTexteTest {
 
     @Test fun neueSchluesselInBeidenSprachen() {

@@ -4,9 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// ENSO: Status aus der Diskussion des NOAA CPC und der Index RONI.
+// ENSO: status from the NOAA CPC discussion and the RONI index.
 class EnsoTest {
-    // Gekuerzter echter Ausschnitt der Seite ensodisc.shtml vom 7.11.2026
+    // Shortened real excerpt of the page ensodisc.shtml of 7.11.2026
     private val seite = """<tr><td><p align="center"><font face="verdana,arial,serif" size="3">
 <strong>ENSO Alert System Status: </font>
 <a href="./enso-alert-readme.shtml" class="homepagelinks"><font face="verdana,arial,serif" size="2">

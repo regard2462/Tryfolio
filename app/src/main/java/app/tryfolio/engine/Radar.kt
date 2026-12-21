@@ -6,14 +6,14 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.pow
 
-// Frueherkennung „Radar“ (5.92): fuehrt Hinweise zusammen, die oft auftauchen, bevor ein Wert breit beachtet wird.
-// Jede Quelle liefert Signale (Wert, Art, Tag, Staerke 0 bis 1); das Radar gewichtet sie nach Art und Alter, belohnt
-// verschiedene Arten beim selben Wert und daempft Werte, die schon im Gespraech sind. Reine Rechnung, die Abrufe
-// stehen in RadarQuellen.
+// Early detection „Radar“ (5.92): combines signals that often appear before a security gets wide attention.
+// Each source delivers signals (security, type, day, strength 0 to 1); the radar weights them by type and age, rewards
+// different types on the same security and dampens securities that are already being talked about. Pure calculation, the fetches
+// are in RadarQuellen.
 object Radar {
 
-    // Gewicht und Halbwertszeit in Tagen je Art: Insider- und Grossaktionaersmeldungen wirken laenger als ein Tag
-    // mit viel Umsatz.
+    // Weight and half-life in days per type: insider and major shareholder filings have an effect for longer than a day
+    // with high trading volume.
     enum class Art(val gewicht: Double, val halbwert: Double) {
         ERWAEHNUNGEN(1.0, 3.0),
         WIKIPEDIA(0.8, 5.0),
@@ -27,7 +27,7 @@ object Radar {
         PROGNOSE(0.8, 7.0),
     }
 
-    // tag: Tage seit 1970. zahl und zahl2 tragen die Werte fuer den Text (etwa Personen und Betrag), text einen Namen.
+    // tag: days since 1970. zahl and zahl2 carry the values for the text (such as persons and amount), text a name.
     data class Signal(
         val symbol: String,
         val art: Art,
@@ -40,26 +40,26 @@ object Radar {
 
     data class Treffer(
         val symbol: String,
-        // Staerkste zuerst
+        // Strongest first
         val signale: List<Signal>,
-        // 0 bis 100
+        // 0 to 100
         val punkte: Double,
         val neuester: Long,
         val arten: Int,
-        // Schon breit im Gespraech (gedaempft)
+        // Already widely talked about (dampened)
         val bekannt: Boolean,
     )
 
-    // Signale aelter als das zaehlen nicht mehr.
+    // Signals older than this no longer count.
     const val MAX_ALTER = 90L
 
-    // Einfluss eines Signals nach Alter: nach halbwert Tagen die Haelfte.
+    // Influence of a signal by age: half after halbwert days.
     fun neuheit(alter: Long, halbwert: Double): Double = 0.5.pow(max(0L, alter) / halbwert)
 
     fun wert(s: Signal, heute: Long): Double = s.art.gewicht * s.staerke.coerceIn(0.0, 1.0) * neuheit(heute - s.tag, s.art.halbwert)
 
-    // Je Wert: je Art das staerkste Signal voll, weitere derselben Art mit einem Drittel; mehrere Arten zusammen
-    // zaehlen je weitere Art 30 % mehr. Bekannte Werte (bekannt) zaehlen 60 %. Punkte 0 bis 100 ueber 1 - e^(-x/2).
+    // Per security: per type the strongest signal in full, further ones of the same type at one third; several types together
+    // count 30 % more per additional type. Well-known securities (bekannt) count 60 %. Points 0 to 100 via 1 - e^(-x/2).
     fun bewerten(signale: List<Signal>, heute: Long, bekannt: Set<String> = emptySet()): List<Treffer> =
         signale.filter { heute - it.tag in -1..MAX_ALTER && it.staerke > 0 }.groupBy { it.symbol }.map { (symbol, l) ->
             val jeArt = l.groupBy { it.art }.mapValues { (_, a) ->
@@ -74,8 +74,8 @@ object Radar {
             )
         }.sortedWith(compareByDescending<Treffer> { it.punkte }.thenByDescending { it.neuester }.thenBy { it.symbol })
 
-    // Erwaehnungen auf Reddit: Staerke aus dem Anstieg gegen den Vortag (ab 50 % mehr, mindestens 15 Erwaehnungen);
-    // mit Verlauf (aelteste zuerst, letzter Eintrag heute) zaehlt der Schnitt der Woche davor. null ohne Anstieg.
+    // Mentions on Reddit: strength from the increase over the previous day (from 50 % more, at least 15 mentions);
+    // with a history (oldest first, last entry today) the average of the week before counts. null without an increase.
     fun erwaehnungen(heute: Int, gestern: Int?, verlauf: List<Int> = emptyList()): Double? {
         if (heute < 15) return null
         val vorher = verlauf.dropLast(1).takeLast(7).filter { it > 0 }.takeIf { it.size >= 3 }?.average() ?: gestern?.toDouble() ?: return null
@@ -84,20 +84,20 @@ object Radar {
         return (ln(faktor) / ln(6.0)).coerceIn(0.15, 1.0)
     }
 
-    // Wikipedia-Aufrufe: ab 50 % mehr als in den vier Wochen davor, voll bei +300 %.
+    // Wikipedia page views: from 50 % more than in the four weeks before, full at +300 %.
     fun wikipedia(veraenderung: Double): Double? = if (veraenderung < 50.0) null else (veraenderung / 300.0).coerceIn(0.15, 1.0)
 
-    // Relatives Volumen (RelativesVolumen): ab dem 2,5-fachen, voll beim 8-fachen.
+    // Relative volume (RelativesVolumen): from 2.5 times, full at 8 times.
     fun volumen(heute: Double, schnitt: Double): Double? {
         val r = RelativesVolumen.wert(heute, schnitt) ?: return null
         return if (r < 2.5) null else ((r - 2.0) / 6.0).coerceIn(0.1, 1.0)
     }
 
-    // Kauf einer Person aus dem Unternehmen (Betrag in Euro, Rolle wie InsiderTrend).
+    // Purchase by a person from the company (amount in euros, role as in InsiderTrend).
     data class InsiderKauf(val person: String, val rolle: InsiderTrend.Rolle, val betrag: Double, val tag: Long)
 
-    // Insidersignale eines Werts: drei oder mehr verschiedene Kaeufer in 30 Tagen ergeben ein Gruppensignal (Staerke
-    // aus Zahl der Kaeufer und Summe), sonst zaehlen einzelne grosse Kaeufe der Spitze oder Fuehrung ab 100.000 Euro.
+    // Insider signals of a security: three or more different buyers within 30 days give a group signal (strength
+    // from the number of buyers and the sum), otherwise single large purchases by top or senior management from 100,000 euros count.
     fun insider(symbol: String, kaeufe: List<InsiderKauf>): List<Signal> {
         if (kaeufe.isEmpty()) return emptyList()
         val sortiert = kaeufe.sortedBy { it.tag }
@@ -117,8 +117,8 @@ object Radar {
             .sortedByDescending { it.tag }.take(2)
     }
 
-    // Kaeufe von Abgeordneten oder Regierungsmitgliedern (Betrag als Mitte der gemeldeten Spanne in Dollar, tag =
-    // Meldetag): ein Signal je Wert mit Zahl der Personen und Summe, datiert auf die juengste Meldung.
+    // Purchases by members of Congress or the government (amount as the middle of the reported range in dollars, tag =
+    // filing day): one signal per security with the number of persons and the sum, dated to the latest filing.
     fun politik(symbol: String, art: Art, kaeufe: List<Triple<String, Double, Long>>): Signal? {
         if (kaeufe.isEmpty()) return null
         val personen = kaeufe.map { it.first }.toSet()
@@ -127,11 +127,11 @@ object Radar {
         return Signal(symbol, art, kaeufe.maxOf { it.third }, staerke, personen.size.toDouble(), summe, personen.singleOrNull().orEmpty())
     }
 
-    // Neue Beteiligung ueber 5 % mit Absicht, Einfluss zu nehmen (Schedule 13D); Anteil in Prozent, wenn bekannt.
+    // New stake above 5 % with the intention of exerting influence (Schedule 13D); share in percent, if known.
     fun grossaktionaer(symbol: String, tag: Long, anteil: Double?, name: String): Signal =
         Signal(symbol, Art.GROSSAKTIONAER, tag, (0.6 + (anteil ?: 5.0) / 50.0).coerceIn(0.6, 1.0), anteil ?: 0.0, 0.0, name)
 
-    // Auffaellige Call-Kaeufe aus der Optionskette (Optionsanalyse): Praemie in Dollar, Umsatz gegen offene Kontrakte.
+    // Unusual call buying from the option chain (Optionsanalyse): premium in dollars, volume against open contracts.
     fun optionen(symbol: String, tag: Long, auffaellig: List<Optionsanalyse.Auffaellig>): Signal? {
         val calls = auffaellig.filter { it.kontrakt.call && it.seite == Optionsanalyse.Seite.KAUF }
         if (calls.isEmpty()) return null
@@ -140,14 +140,14 @@ object Radar {
         return Signal(symbol, Art.OPTIONEN, tag, staerke, calls.size.toDouble(), praemie)
     }
 
-    // Grosse Wette auf einem Prognosemarkt, deren Titel den Wert nennt (Einsatz in Dollar).
+    // Large bet on a prediction market whose title names the security (stake in dollars).
     fun prognose(symbol: String, tag: Long, betrag: Double, titel: String): Signal? {
         if (betrag < 10_000) return null
         return Signal(symbol, Art.PROGNOSE, tag, (0.3 + 0.25 * (log10(betrag) - 4.0)).coerceIn(0.3, 0.9), betrag, 0.0, titel)
     }
 
-    // Nennt der Titel das Unternehmen? Ganzes Wort, Gross- und Kleinschreibung egal; der Name ohne Rechtsform muss
-    // mindestens vier Zeichen haben, damit kurze Namen nicht in anderen Woertern auftauchen.
+    // Does the title name the company? Whole word, case-insensitive; the name without legal form must
+    // have at least four characters so that short names do not show up inside other words.
     fun nennt(titel: String, name: String): Boolean {
         val n = name.lowercase().replace(Regex("\\b(inc|corp|corporation|plc|ag|se|sa|nv|co|ltd|holdings?|group|the|class [a-c])\\b\\.?"), " ")
             .replace(app.tryfolio.engine.Muster.re("[^\\p{L}\\p{N} ]"), " ").trim().replace(Regex("\\s+"), " ")
@@ -155,13 +155,13 @@ object Radar {
         return Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(n) + "($|[^\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).containsMatchIn(titel)
     }
 
-    // Arten, die Aufmerksamkeit messen (nicht Insider, Politik usw.).
+    // Types that measure attention (not insiders, politics etc.).
     val GESPRAECH = setOf(Art.ERWAEHNUNGEN, Art.WIKIPEDIA)
 
-    // Im Gespraech: Hinweis der Art Erwaehnungen oder Wikipedia, oder schon breit bekannt.
+    // Being talked about: a signal of type mentions or Wikipedia, or already widely known.
     fun imGespraech(t: Treffer): Boolean = t.bekannt || t.signale.any { it.art in GESPRAECH }
 
-    // Treffer nach Arten (null = alle) und Symbolen (null = alle) filtern; Reihenfolge bleibt.
+    // Filter hits by types (null = all) and symbols (null = all); order is preserved.
     fun filtern(treffer: List<Treffer>, arten: Set<Art>?, nur: Set<String>?): List<Treffer> =
         treffer.filter { t -> (arten == null || t.signale.any { it.art in arten }) && (nur == null || t.symbol in nur) }
 }

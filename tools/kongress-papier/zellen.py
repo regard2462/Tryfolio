@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Legt die endgueltigen Tabellenzeilen fest und baut fuer die kurzen Felder (Inhaber, Datum, Benachrichtigung)
-Zellenblaetter fuer die Windows-OCR: jede Zelle einzeln ausgeschnitten, Linienreste entfernt, mit viel Abstand
-untereinander gesetzt. Das liest sich deutlich sicherer als ein durchgehender Spaltenstreifen.
-Baender ohne Zeilenlinie dazwischen (mehrere Geschaefte in einem Band) werden an den Textzeilen der Datumsspalte
-geteilt.
-Ergebnis: <cache>/blatt/<id>/zeilen.json (Zeilen je Seite samt Lage im Blatt) und
+"""Fixes the final table rows and builds cell sheets for the Windows OCR for the short fields (owner, date, notification):
+each cell cut out individually, line remnants removed, placed one below another with plenty of
+space. This reads considerably more reliably than a continuous column strip.
+Bands without a row line in between (several transactions in one band) are split at the text lines of the date
+column.
+Result: <cache>/blatt/<id>/zeilen.json (rows per page including position in the sheet) and
 <cache>/blatt/<id>/pNNN_<feld>_<blatt>_<fassung>.png.
-Aufruf: python -I zellen.py <meldungen.json> <cache-ordner> [id ...]"""
+Invocation: python -I zellen.py <meldungen.json> <cache-ordner> [id ...]"""
 import json
 import os
 import sys
@@ -18,17 +18,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tabelle as T  # noqa: E402
 
 FELDER = ("inhaber", "datum", "gemeldet", "name")
-# Fassungen: Vergroesserung und Weichzeichnen (Windows-OCR liest je nach Groesse andere Zellen sicher)
+# Versions: magnification and blurring (depending on the size, Windows OCR reads different cells reliably)
 FASSUNGEN = {"f2": (2.0, 0), "f3": (3.0, 0), "f3w": (3.0, 1.5), "f4": (4.0, 0)}
-# Namen sind lang: zwei Fassungen genuegen
+# Names are long: two versions are enough
 FELD_FASSUNGEN = {"name": ("f2", "f3")}
 MAX_FAKTOR = 4.0
-ABSTAND = 36  # Pixel zwischen den Zellen im Blatt (vor der Vergroesserung)
+ABSTAND = 36  # Pixels between the cells in the sheet (before magnification)
 RAND_X = 40
 
 
 def textzeilen(d, x0, x1, y0, y1):
-    """Senkrechte Abschnitte mit Schrift in einer Zelle (ohne Linien): Liste (von, bis) in Seitenkoordinaten."""
+    """Vertical sections with writing in a cell (without lines): list (from, to) in page coordinates."""
     z = d[int(y0):int(y1), int(x0) + 3:int(x1) - 3]
     if z.size == 0:
         return []
@@ -38,7 +38,7 @@ def textzeilen(d, x0, x1, y0, y1):
     for a, b in T.laeufe(prof):
         if b - a >= 6:
             aus.append((int(y0) + a, int(y0) + b))
-    # nahe Abschnitte (Unterlaengen, Punkte) zusammenfassen
+    # merge nearby sections (descenders, dots)
     zus = []
     for a, b in aus:
         if zus and a - zus[-1][1] < 5:
@@ -72,19 +72,19 @@ def zeilen_festlegen(d, info):
 
 
 def zelle(a, d, x0, x1, y0, y1):
-    """Zellinneres ohne Rahmen und Linienreste als Graubild. Entfernt werden nur Striche, die fast ueber die ganze
-    Zelle laufen (senkrecht ueber 85 Prozent der Hoehe, waagrecht ueber 70 Prozent der Breite), damit Schrift, die
-    den Rahmen beruehrt, erhalten bleibt."""
+    """Cell interior without frame and line remnants as a grayscale image. Only strokes running across almost the whole
+    cell are removed (vertical over 85 percent of the height, horizontal over 70 percent of the width), so that writing that
+    touches the frame is preserved."""
     x0, x1, y0, y1 = int(x0) + 1, int(x1) - 1, int(y0) - 1, int(y1) + 1
     if x1 - x0 < 5 or y1 - y0 < 5:
         return np.full((10, 10), 255, np.uint8)
     t = a[y0:y1, x0:x1].copy()
-    # Linien auch in ihren hellen Randpixeln erfassen
+    # Capture lines also in their light edge pixels
     dz = t < 215
     h, w = dz.shape
     weg = T.waagrecht_maske(dz.T, max(10, int(0.85 * h))).T
     weg |= T.waagrecht_maske(dz, max(30, int(0.7 * w)))
-    # einen Pixel um die Linien mitnehmen
+    # include one pixel around the lines
     weg[:, 1:] |= weg[:, :-1]
     weg[:, :-1] |= weg[:, 1:]
     weg[1:, :] |= weg[:-1, :]
@@ -126,7 +126,7 @@ def main():
                 if not c:
                     continue
                 breite = int(c[1] - c[0])
-                # Zellen auf Blaetter verteilen; ein Blatt bleibt nach der groessten Vergroesserung unter 9000 Pixeln
+                # Distribute cells onto sheets; after the largest magnification a sheet stays below 9000 pixels
                 blaetter, teile, y = [], [], ABSTAND
                 for z in zeilen:
                     if z["balken"]:

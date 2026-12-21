@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Signal-Haeufung als Quer-Filter im Aktienfinder (Vorlagen 44 und 45) und die Quellen Rueckkauf, neue Aktien und NT 10-K der Marke.
+// Signal clustering as a cross filter in the stock finder (templates 44 and 45) and the sources buyback, new shares and NT 10-K of the flag.
 class Fassung088W2FinderSignaleTest {
     private val jetzt = 1_800_000_000_000L
 
@@ -33,16 +33,16 @@ class Fassung088W2FinderSignaleTest {
     }
 
     @Test fun dafuerBrauchtDreiVonVierQuellen() {
-        // Vier von vier: Insiderkauf, sinkende Leerverkaeufe, Rueckkauf 1,5 % des Boersenwerts, Analysten kaufen
+        // Four of four: insider buying, falling short sales, buyback 1.5 % of market value, analysts say buy
         assertEquals(Pruefung.JA, pruefung("SIGNALE_DAFUER", daten(40, 1.8, leerTrend = -10.0, rueckkauf = 3e7)))
-        // Drei von vier reichen
+        // Three of four are enough
         assertEquals(Pruefung.JA, pruefung("SIGNALE_DAFUER", daten(40, 1.8, leerTrend = -10.0, rueckkauf = 1e6)))
-        // Zwei von vier nicht
+        // Two of four are not
         assertEquals(Pruefung.NEIN, pruefung("SIGNALE_DAFUER", daten(40, 3.5, leerTrend = -10.0, rueckkauf = 1e6)))
     }
 
     @Test fun dafuerPrueftSchwellenAnDerGrenze() {
-        // Rueckkauf genau 1 % des Boersenwerts, Insider genau 30, Note genau 2,0
+        // Buyback exactly 1 % of market value, insiders exactly 30, rating exactly 2.0
         assertEquals(Pruefung.JA, pruefung("SIGNALE_DAFUER", daten(30, 2.0, rueckkauf = 2e7)))
         assertEquals(Pruefung.NEIN, pruefung("SIGNALE_DAFUER", daten(29, 2.1, rueckkauf = 2e7)))
     }
@@ -72,7 +72,7 @@ class Fassung088W2FinderSignaleTest {
         assertNull(FinderVorlagen.wert(daten(1, 1.0), Feld.LEER_TREND))
     }
 
-    // ---- Quellen der Marke
+    // ---- sources of the flag
 
     private val heute = LocalDate.of(2026, 12, 8).toEpochDay()
 

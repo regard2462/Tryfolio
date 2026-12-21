@@ -4,7 +4,7 @@ import app.tryfolio.engine.NewsThemen.Thema
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Konjunktur- und Handelsmeldungen tragen keine Themenmarke nur wegen ihres Anrisses (08.12.2026).
+// economic and trade news carry no topic tag merely because of their teaser (08.12.2026).
 class Fassung0812ThemenMakroTest {
     @Test fun handelsdefizitOhneChipsMarke() {
         assertEquals(

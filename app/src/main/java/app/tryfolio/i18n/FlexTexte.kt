@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte zum Abgleich mit dem Flex-Bericht von Interactive Brokers, 0.78. Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts on syncing with the Flex report of Interactive Brokers, 0.78. One key per text, placeholders {0}, {1}.
 internal object FlexTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -9,11 +9,11 @@ internal object FlexTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Zugaenge
+        // Access credentials
         "name" to "Interactive Brokers (Flex-Bericht)",
         "zweck" to "Gleicht das Depot mit deinem Konto ab: offene Positionen, Geschäfte, Dividenden, Zinsen, Steuern.",
         "punkte" to "• Token und Abfragenummer liegen verschlüsselt auf dem Gerät und gehen nur an Interactive Brokers\n• Die App liest nur, handeln kann sie damit nicht\n• Grenze des Dienstes: 10 Abrufe je Minute, ein Abgleich braucht 2 bis 8 Abrufe",
@@ -22,7 +22,7 @@ internal object FlexTexte {
         "formFalsch" to "Nur Ziffern und Buchstaben",
         "beimStart" to "Beim Start abgleichen",
         "jetzt" to "Jetzt abgleichen",
-        // Anleitung hinter dem Info-Symbol
+        // Instructions behind the info symbol
         "anleitung.titel" to "Flex-Bericht einrichten",
         "anleitung" to "Im Kundenportal von Interactive Brokers:\n" +
             "• Performance & Berichte › Flex-Abfragen (Performance & Reports › Flex Queries): Aktivitäts-Flex-Abfrage anlegen\n" +
@@ -39,7 +39,7 @@ internal object FlexTexte {
         // Import
         "zeile" to "Aus Flex-Bericht übernehmen",
         "zeile.unter" to "Interactive Brokers, Abgleich mit Vorschau",
-        // Vorschau
+        // Preview
         "titel" to "Abgleich mit Flex-Bericht",
         "laedt" to "Bericht wird geholt",
         "gleich" to "Depot stimmt mit dem Bericht überein",
@@ -64,7 +64,7 @@ internal object FlexTexte {
         "depotGeaendert" to "Das Depot hat sich geändert, die Vorschau ist neu gerechnet",
         "ohneZugang" to "Token und Abfragenummer fehlen",
         "zugaenge" to "Zugänge öffnen",
-        // Fehler des Dienstes
+        // Errors of the service
         "f.WARTEN" to "Der Bericht ist noch nicht fertig. Später erneut abgleichen.",
         "f.TOKEN_ABGELAUFEN" to "Token abgelaufen. Im Kundenportal ein neues erzeugen.",
         "f.TOKEN_UNGUELTIG" to "Token ungültig",

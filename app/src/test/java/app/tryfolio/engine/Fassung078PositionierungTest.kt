@@ -8,8 +8,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Positionierung an den Terminmaerkten mit dem ganzen Archiv der CFTC: Datei lesen, neue Wochen anhaengen, Rang in der
-// Geschichte und „so stark netto long wie seit … nicht“.
+// Positioning on the futures markets with the whole CFTC archive: read the file, append new weeks, rank in
+// history and „so stark netto long wie seit … nicht“ (most net long since …).
 class Fassung078PositionierungTest {
 
     private val tag = 86_400_000L
@@ -22,7 +22,7 @@ class Fassung078PositionierungTest {
         assertTrue(Positionierung.archivLesen("kaputt").isEmpty())
     }
 
-    // Ausschnitt einer Antwort der Schnittstelle (zwei Maerkte, zwei Wochen)
+    // Excerpt of a response of the API (two markets, two weeks)
     private val antwort = """[
         {"cftc_contract_market_code":"088691","report_date_as_yyyy_mm_dd":"2026-11-03T00:00:00.000","open_interest_all":"400000","noncomm_positions_long_all":"250000","noncomm_positions_short_all":"50000"},
         {"cftc_contract_market_code":"13874A","report_date_as_yyyy_mm_dd":"2026-11-03T00:00:00.000","open_interest_all":"2000000","noncomm_positions_long_all":"300000","noncomm_positions_short_all":"500000"},
@@ -40,7 +40,7 @@ class Fassung078PositionierungTest {
         assertTrue(adresse.contains("%272026-11-03%27"))
     }
 
-    // Sechs Jahre Wochenwerte: Hoch von 40 am 03.01.2017, danach zwischen 0 und 20
+    // Six years of weekly values: high of 40 on 03.01.2017, after that between 0 and 20
     private fun archiv(): List<Pair<Long, Double>> {
         val start = LocalDate.parse("2016-01-05")
         return (0 until 300).map { i ->
@@ -60,9 +60,9 @@ class Fassung078PositionierungTest {
         assertEquals(30.0, l.anteil, 1e-9)
         assertEquals(301, l.lang.size)
         assertEquals(Positionierung.DREI_JAHRE, l.verlauf.size)
-        // In drei Jahren der hoechste Wert
+        // In three years the highest value
         assertEquals(100, l.index)
-        // In der ganzen Geschichte lag nur die Woche vom 03.01.2017 hoeher
+        // In the whole history only the week of 03.01.2017 was higher
         assertEquals(StandSeit.Ergebnis(StandSeit.Art.HOCH, ms("2017-01-03")), l.seit)
         assertEquals(Math.round(300 * 100.0 / 301).toInt(), l.rang)
         assertEquals(alt.first().first, l.ab)
@@ -75,7 +75,7 @@ class Fassung078PositionierungTest {
         val l = Positionierung.lageLang("gold", alt, hoch, ende + 10 * tag)!!
         assertEquals(StandSeit.Ergebnis(StandSeit.Art.HOCH, alt.first().first, rekord = true), l.seit)
         assertEquals(100, l.rang)
-        // Ohne Archiv (nur Wochen aus dem Netz): kein Rang, kein Rekord, keine lange Reihe
+        // Without the archive (only weeks from the network): no rank, no record, no long series
         val nurNetz = alt.map { Positionierung.Woche(it.first, 1000.0, 500.0 + it.second * 10, 500.0) } + hoch
         val o = Positionierung.lageLang("gold", emptyList(), nurNetz, ende + 10 * tag)!!
         assertNull(o.rang)
@@ -101,9 +101,9 @@ class Fassung078PositionierungTest {
             assertTrue(k, reihe.all { it.second in -100.0..100.0 })
         }
         assertEquals(1986, LocalDate.ofEpochDay(a.getValue("gold").first().first / tag).year)
-        // Der Euro beginnt mit seiner Einfuehrung
+        // The euro begins with its introduction
         assertEquals(1999, LocalDate.ofEpochDay(a.getValue("euro").first().first / tag).year)
-        // Jede Aussage „seit“ stimmt mit einer schlichten Suche ueberein
+        // Every „seit“ (since) statement agrees with a plain search
         for ((k, reihe) in a) {
             val l = Positionierung.lageLang(k, reihe, emptyList(), reihe.last().first) ?: continue
             val s = l.seit ?: continue

@@ -14,7 +14,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Einflussverzeichnis: die mitgelieferten Dateien (assets/welt) und die Umkehrabfragen.
+// Influence directory: the shipped files (assets/welt) and the reverse lookups.
 class EinflussverzeichnisTest {
     private fun datei(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
@@ -39,11 +39,11 @@ class EinflussverzeichnisTest {
             assertTrue("Stand ${k.groesse}", k.stand > 0)
             assertNotNull(i.groessen[k.groesse])
         }
-        // Gepflegte Groessen tragen Stand und Ablauf, der Ablauf liegt nach dem Stand
+        // Maintained factors carry a date and an expiry, the expiry lies after the date
         for (g in i.groessen.values.filter { it.typ !in listOf(Einflussverzeichnis.Typ.ROHSTOFF) && it.ablauf > 0 }) {
             assertTrue(g.id, g.ablauf > g.stand)
         }
-        // Programme und Groessen mit Namen haben ihn auf Deutsch und Englisch
+        // Programs and factors with names have it in German and English
         for (g in i.groessen.values.filter { it.typ == Einflussverzeichnis.Typ.PROGRAMM || it.typ == Einflussverzeichnis.Typ.ZINS }) {
             assertTrue(g.id, g.de.isNotBlank() && g.en.isNotBlank() && g.kurzDe.isNotBlank() && g.kurzEn.isNotBlank())
         }
@@ -58,7 +58,7 @@ class EinflussverzeichnisTest {
             assertTrue(r.id, r.laender.all { it.land.length == 2 })
             assertTrue(r.id, r.kapitel.isNotBlank())
         }
-        // Branchen verweisen nur auf vorhandene Rohstoffe
+        // Sectors only refer to existing commodities
         for ((b, liste) in i.branchenRohstoffe) {
             assertTrue(b, b in Industry.STOCK_KEYS)
             for (id in liste) assertNotNull("$b: $id", i.rohstoffe[id])
@@ -84,9 +84,9 @@ class EinflussverzeichnisTest {
         assertTrue(Einflussverzeichnis.werte(i, "spannung:TWN", heute).containsAll(taiwan.werte))
         assertTrue("TW" in Einflussverzeichnis.laender(i, "spannung:TWN", heute))
         assertTrue(Einflussverzeichnis.werte(i, "klima:enso", heute).containsAll(Enso.WERTE))
-        // Die Datei erweitert die Stellen um Branchen
+        // The file extends the places by sectors
         assertTrue("HALBLEITER" in Einflussverzeichnis.branchen(i, "engpass:chokepoint11", heute))
-        // Alle Durchbruchthemen sind Groessen
+        // All breakthrough topics are factors
         for (t in Durchbrueche.THEMEN) assertNotNull(t.id, i.groessen["durchbruch:" + t.id])
     }
 
@@ -99,10 +99,10 @@ class EinflussverzeichnisTest {
         assertTrue("engpass:chokepoint11" in ids)
         assertTrue("spannung:TWN" in ids)
         assertTrue("durchbruch:ki" in ids)
-        // EU-Programm trifft einen US-Wert nicht, ein EU-Wert wird getroffen
+        // An EU program does not hit a US security, an EU security is hit
         assertFalse("programm:chips-eu" in ids)
         assertTrue("programm:chips-eu" in Einflussverzeichnis.fuerWert(index, Wertbild("IFX.DE", "HALBLEITER", "DE", "DE"), heute).map { it.groesse.id })
-        // Der genannte Wert (CHIPS-Zusage) hat Vorrang vor der Branche und ist gemeldet
+        // The named security (CHIPS commitment) takes precedence over the sector and is reported
         val chips = Einflussverzeichnis.fuerWert(index, Wertbild("INTC", "HALBLEITER", "US"), heute).first { it.groesse.id == "programm:chips-us" }
         assertEquals(ZielArt.WERT, chips.kante.ziel.art)
         assertEquals(Art.GEMELDET, chips.kante.art)
@@ -119,7 +119,7 @@ class EinflussverzeichnisTest {
         val b = Einflussverzeichnis.fuerWert(index, alphamin, heute).map { it.groesse.id }
         assertTrue("dollar" in b && "china" in b)
         assertFalse("programm:co2-flotte" in b)
-        // Ein Wert ohne Branche trifft nur genannte Werte
+        // A security without a sector only hits named securities
         val ohne = Einflussverzeichnis.fuerWert(index, Wertbild("XYZ", null, null), heute)
         assertTrue(ohne.isEmpty())
     }
@@ -130,7 +130,7 @@ class EinflussverzeichnisTest {
         val ids = Einflussverzeichnis.fuerWert(index, nvidia, spaet).map { it.groesse.id }
         assertFalse("programm:chips-us" in ids)
         assertFalse("halbleiter" in ids)
-        // Handlisten ohne Ablauf bleiben (Engpass Taiwanstrasse hat in der Datei einen Ablauf, die Werteliste nicht)
+        // Hand-curated lists without expiry stay (the Taiwan Strait chokepoint has an expiry in the file, the list of securities does not)
         assertTrue(Einflussverzeichnis.werte(index, "engpass:chokepoint11", spaet).isNotEmpty())
     }
 
@@ -143,12 +143,12 @@ class EinflussverzeichnisTest {
             Bestand(Wertbild("MAERSK-B.CO", "VERKEHR", "DK", "DK"), "Maersk", 0.40),
         )
         val t = Einflussverzeichnis.imDepot(index, "engpass:chokepoint11", bestand, heute)
-        // Taiwanstrasse: Maersk, NVIDIA und TSMC (genannt), VW ueber die Branche Fahrzeuge
+        // Taiwan Strait: Maersk, NVIDIA and TSMC (named), VW via the vehicle sector
         assertEquals(listOf("MAERSK-B.CO", "VOW3.DE", "NVDA", "TSM"), t.map { it.bestand.wert.symbol })
-        // Genannte Werte vor Branchenverbindung
+        // Named securities before the sector link
         assertEquals(ZielArt.WERT, t.first { it.bestand.wert.symbol == "TSM" }.kante.ziel.art)
         assertEquals(ZielArt.BRANCHE, t.first { it.bestand.wert.symbol == "VOW3.DE" }.kante.ziel.art)
-        // Hormus trifft Maersk
+        // Hormuz hits Maersk
         val h = Einflussverzeichnis.imDepot(index, "engpass:chokepoint6", bestand, heute).map { it.bestand.wert.symbol }
         assertTrue("MAERSK-B.CO" in h && "NVDA" !in h)
     }
@@ -157,7 +157,7 @@ class EinflussverzeichnisTest {
     fun alphaDreiZuAlphaZwei() {
         assertEquals("TW", Einflussverzeichnis.alpha2("TWN"))
         assertEquals("IR", Einflussverzeichnis.alpha2("IRN"))
-        // Alle Anrainer und Laender der Listen sind zugeordnet
+        // All littoral states and countries of the lists are mapped
         for (s in Engpaesse.STELLEN) for (a in s.anrainer) assertNotNull(a, Einflussverzeichnis.alpha2(a))
         for (g in Spannungen.GEBIETE) for (a in g.laender) assertNotNull(a, Einflussverzeichnis.alpha2(a))
     }
@@ -173,12 +173,12 @@ class EinflussverzeichnisTest {
     @Test(timeout = 20_000)
     fun rohstoffbindungDerBranche() {
         val i = index
-        // Halbleiter: Gallium, Germanium, Silizium, Helium und Flussspat kommen zu mindestens 80 % aus drei Laendern
+        // Semiconductors: gallium, germanium, silicon, helium and fluorspar come at least 80 % from three countries
         assertEquals(37.5, Einflussverzeichnis.rohstoffBindung(i, "HALBLEITER")!!, 1e-9)
         assertNull(Einflussverzeichnis.rohstoffBindung(i, "BANKEN"))
         assertNull(Einflussverzeichnis.rohstoffBindung(i, null))
         assertNull(Einflussverzeichnis.rohstoffBindung(i, "GIBT_ES_NICHT"))
-        // Bau: Eisenerz 66 %, Mangan 74 %, Kupfer 48 %, Aluminium 71 %, Zink 53 %: keine hohe Konzentration
+        // Construction: iron ore 66 %, manganese 74 %, copper 48 %, aluminum 71 %, zinc 53 %: no high concentration
         assertEquals(100.0, Einflussverzeichnis.rohstoffBindung(i, "BAU")!!, 1e-9)
     }
 
@@ -188,7 +188,7 @@ class EinflussverzeichnisTest {
         val mit = Aktienfinder.bewerten(listOf(Aktienfinder.Daten("A", "A", kgv = 15.0, rohstoffPunkte = 10.0)))
         assertEquals(0, Aktienfinder.Bereich.WELT.gewicht)
         assertEquals(100, Aktienfinder.Bereich.entries.sumOf { it.gewicht })
-        // Berechnet und gezeigt, aber ohne Einfluss auf die Gesamtpunktzahl
+        // Computed and shown, but without influence on the total score
         assertEquals(10.0, mit[0].bereiche[Aktienfinder.Bereich.WELT]!!, 1e-9)
         assertEquals(ohne[0].gesamt, mit[0].gesamt, 1e-9)
         assertNull(ohne[0].bereiche[Aktienfinder.Bereich.WELT])

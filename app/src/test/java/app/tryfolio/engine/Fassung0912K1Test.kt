@@ -13,13 +13,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [0912 Agent K1] Verwaesserung an echten Wortlauten nachgeschaerft (Zahlen mit Punkt, Abkuerzungen mit Punkt, Betrag auf der Titelseite),
-// Deckblatt-Haken zur Fehlerkorrektur im Inline-XBRL, Termine im Ereignisblatt des Charts. Die Texte sind selbst formuliert, keine Kopien.
+// [0912 Agent K1] Dilution sharpened on real wordings (numbers with a period, abbreviations with a period, amount on the cover page),
+// cover page checkbox for error correction in inline XBRL, events in the chart's event sheet. The texts are our own phrasing, not copies.
 class Fassung0912K1Test {
 
     // ------------------------------------------------------------ ATM
 
-    // Aufbau einer Prospektergaenzung: Betrag auf der Titelseite, dann Programm in Anfuehrungszeichen, eine Zahl mit Punkt, Vertrag mit anderem Namen
+    // Structure of a prospectus supplement: amount on the cover page, then program in quotation marks, a number with a period, contract with another name
     private val ergaenzung = "SUPPLEMENT NO. 4 DATED JUNE 2, 2027 To Prospectus dated March 1, 2027 Filed pursuant to Rule 424(b)(5) BEISPIEL HOLDINGS, INC. " +
         "Up to \$3,250,000 Common Stock This supplement relates to our “at the market offering” program and raises the amount of shares of common " +
         "stock, par value \$0.0001 per share, that we may sell from time to time through Muster Securities & Co., LLC (the “Agent”) under our At Market " +
@@ -29,7 +29,7 @@ class Fassung0912K1Test {
     fun zahlMitPunktUnterbrichtDenSatzNicht() {
         val a = VerwaesserungText.atm(ergaenzung)
         assertNotNull(a)
-        // Betrag steht auf der Titelseite, weit vor dem Vertrag
+        // Amount is on the cover page, far ahead of the contract
         assertEquals(3_250_000.0, a!!.betrag!!, 1.0)
     }
 
@@ -54,7 +54,7 @@ class Fassung0912K1Test {
         assertNull(VerwaesserungText.atm("The bank trades its own bonds at the market. No sales agreement is involved."))
     }
 
-    // ------------------------------------------------------------ Deckblatt-Haken
+    // ------------------------------------------------------------ cover page checkbox
 
     private fun tag(name: String, format: String, inhalt: String) =
         "<ix:nonNumeric contextRef=\"c-1\" name=\"$name\" format=\"$format\" id=\"f-1\">$inhalt</ix:nonNumeric>"
@@ -74,7 +74,7 @@ class Fassung0912K1Test {
 
     @Test
     fun hakenNichtGesetztOderFehlend() {
-        // Apple, Microsoft und Super Micro tragen den ersten Haken ungesetzt
+        // Apple, Microsoft and Super Micro have the first checkbox unchecked
         assertEquals(0, BerichtKorrektur.lesen(tag("dei:DocumentFinStmtErrorCorrectionFlag", "ixt:fixed-false", "&#9744;")))
         assertEquals(0, BerichtKorrektur.lesen("<ix:nonNumeric name=\"dei:EntityRegistrantName\">Beispiel</ix:nonNumeric>"))
         assertEquals(0, BerichtKorrektur.lesen(""))
@@ -86,7 +86,7 @@ class Fassung0912K1Test {
         assertEquals(0, BerichtKorrektur.lesen("<ix:nonNumeric name='dei:DocumentFinStmtErrorCorrectionFlag' format='ixt-sec:boolballotbox'>&#9744;</ix:nonNumeric>"))
     }
 
-    // ------------------------------------------------------------ Warnzeichen aus gelesenen Berichten
+    // ------------------------------------------------------------ warning signs from reports read
 
     private val liste = listOf(
         AchtK.Meldung("0001-26-000001", "10-K/A", "2026-10-02", emptySet(), "form10ka.htm"),
@@ -99,7 +99,7 @@ class Fassung0912K1Test {
     @Test
     fun kandidatenSindDieUngelesenenJahresberichteDerLetztenZweiJahre() {
         val heute = LocalDate.of(2026, 12, 9)
-        // 10-Q tragen die Haken nicht, 8-K und alte Berichte zaehlen nicht
+        // 10-Q do not carry the checkboxes, 8-K and old reports do not count
         val k = AchtK.berichtKandidaten(liste, heute, emptySet(), 3)
         assertEquals(listOf("0001-26-000001", "0001-26-000004"), k.map { it.accession })
         val schon = setOf(AchtK.detailKey("0001-26-000001", AchtK.Art.BERICHT_KORREKTUR))
@@ -125,10 +125,10 @@ class Fassung0912K1Test {
         assertEquals("0001-26-000001", w[0].accession)
         assertEquals(2, w[0].detail!!.anzahl)
         assertTrue(AchtK.zaehlt(w[0]))
-        // mit Rueckforderungsanalyse schwer
+        // severe with a recovery analysis
         assertTrue(AchtK.schwer(w[0]))
         assertEquals(1, AchtK.anzahl(w))
-        // dieselbe Liste geht auch durch die allgemeine Warnzeichenrechnung
+        // the same list also goes through the general warning sign calculation
         assertEquals(1, AchtK.warnzeichen(liste, heute, emptyMap(), d).count { it.art == AchtK.Art.BERICHT_KORREKTUR })
     }
 
@@ -138,11 +138,11 @@ class Fassung0912K1Test {
         val mit = liste + AchtK.Meldung("0001-26-000007", "8-K", "2026-09-20", setOf("4.02"), "form8k402.htm")
         val d = mapOf(AchtK.detailKey("0001-26-000001", AchtK.Art.BERICHT_KORREKTUR) to AchtK.Detail(form = "10-K/A", ernst = true))
         val w = AchtK.berichtKorrekturen(mit, heute, d)
-        // Zeile bleibt (zeigt die Rueckforderungsanalyse), zaehlt aber nicht, weil Item 4.02 dieselbe Neufassung schon meldet
+        // Row stays (shows the recovery analysis) but does not count, because Item 4.02 already reports the same restatement
         assertEquals(1, w.size)
         assertFalse(AchtK.zaehlt(w[0]))
         assertEquals(0, AchtK.anzahl(w))
-        // eine 8-K 4.02 lange davor gehoert nicht dazu
+        // an 8-K 4.02 long before does not belong to it
         val alt = liste + AchtK.Meldung("0001-26-000008", "8-K", "2026-01-05", setOf("4.02"), "form8k402b.htm")
         assertTrue(AchtK.zaehlt(AchtK.berichtKorrekturen(alt, heute, d)[0]))
     }
@@ -159,7 +159,7 @@ class Fassung0912K1Test {
 
     @Test
     fun hakenAnDerGrenzeZweierStueckeWerdenGefunden() {
-        // Der Name liegt quer ueber der Grenze des ersten Lesestuecks (16 384 Byte)
+        // The name lies across the boundary of the first read chunk (16 384 bytes)
         val html = " ".repeat(16_384 - 30) + tag("dei:DocumentFinStmtErrorCorrectionFlag", "ixt:fixed-true", "x") + " ".repeat(100_000)
         val roh = AchtKAbruf.deckblattLesen(java.io.ByteArrayInputStream(html.toByteArray())).bytes
         assertEquals(BerichtKorrektur.KORREKTUR, BerichtKorrektur.lesen(String(roh, Charsets.UTF_8)))
@@ -171,7 +171,7 @@ class Fassung0912K1Test {
         val d = AchtKAbruf.deckblattLesen(java.io.ByteArrayInputStream(ByteArray(BerichtKorrektur.LESE_BYTES + 500_000) { 32 }))
         assertTrue(d.abgeschnitten)
         assertFalse(BerichtKorrektur.getaggt(String(d.bytes, Charsets.UTF_8)))
-        // Ende vor der Grenze ohne Haken: nicht abgeschnitten, der Bericht ist schlicht nicht getaggt
+        // End before the boundary without checkbox: not cut off, the report is simply not tagged
         assertFalse(AchtKAbruf.deckblattLesen(java.io.ByteArrayInputStream(ByteArray(300_000) { 32 })).abgeschnitten)
     }
 
@@ -201,7 +201,7 @@ class Fassung0912K1Test {
         }
     }
 
-    // ------------------------------------------------------------ Kommende Termine im Ereignisblatt
+    // ------------------------------------------------------------ upcoming events in the event sheet
 
     @Test
     fun kuenftigeTermineGehoerenNichtZumKerzendatum() {
@@ -212,7 +212,7 @@ class Fassung0912K1Test {
         assertTrue(ChartEreignisseZusatz.kommend(zahlen, kerze))
         assertFalse(ChartEreignisseZusatz.kommend(heutigerTermin, kerze))
         assertFalse(ChartEreignisseZusatz.kommend(news, kerze))
-        // ein Termin in der Zukunft anderer Art (z. B. eine Dividende) ist kein Termin dieser Art
+        // a future event of another kind (e.g. a dividend) is not an event of this kind
         assertFalse(ChartEreignisseZusatz.kommend(Ereignis(kerze + 90, Art.DIVIDENDE, "x"), kerze))
     }
 }

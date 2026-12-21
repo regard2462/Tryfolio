@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Firmenliste der Damodaran-Branchen (0.86): Lesen, Kuerzel der App, Hervorhebung der angezeigten Aktie, Abgleich der Zahl der
-// Karte mit der Liste. Ausschnitte erfunden; der Test der mitgelieferten Dateien prueft, dass Zahl und Liste je Branche passen.
+// Company list of the Damodaran sectors (0.86): reading, app tickers, highlighting of the shown stock, matching the number on the
+// card with the list. Excerpts invented; the test of the shipped files checks that number and list per sector fit.
 class Fassung0112BranchenFirmenTest {
 
     private val ausschnitt = """
@@ -38,9 +38,9 @@ class Fassung0112BranchenFirmenTest {
         val h = DamodaranFirmen.firmen(datei, "Handel Beispiel")
         assertEquals("ALPH", h[0].symbol)
         assertEquals("BETA", h[1].symbol)
-        // Zweite Aktiengattung: Punkt wird Bindestrich wie bei Yahoo
+        // Second share class: dot becomes hyphen as at Yahoo
         assertEquals("GAM-B", h[2].symbol)
-        // Andere Boerse, OTC-Kuerzel mit Zusatz und fehlendes Kuerzel haben keine sichere Entsprechung
+        // Other exchange, OTC ticker with suffix and missing ticker have no safe equivalent
         assertNull(h[3].symbol)
         assertNull(h[4].symbol)
         assertNull(h[5].symbol)
@@ -54,16 +54,16 @@ class Fassung0112BranchenFirmenTest {
         assertEquals(2, DamodaranFirmen.position(h, "GAM-B"))
         assertEquals(-1, DamodaranFirmen.position(h, "ETA"))
         assertEquals(-1, DamodaranFirmen.position(h, ""))
-        // Aktie von einer anderen Boerse: kein Treffer, die Liste bleibt ohne Hervorhebung
+        // Stock from another exchange: no hit, the list stays without highlighting
         assertEquals(-1, DamodaranFirmen.position(h, "ALPH.DE"))
     }
 
     @Test fun dieselbeFirmaUeberAndereBoerseWirdUeberDenNamenGefunden() {
         val h = DamodaranFirmen.firmen(datei, "Handel Beispiel")
-        // Kuerzel mit Endung einer anderen Boerse, Name wie Yahoo ihn liefert (andere Satzzeichen, ohne Rechtsform)
+        // Ticker with the suffix of another exchange, name as Yahoo delivers it (different punctuation, without legal form)
         assertEquals(0, DamodaranFirmen.position(h, "ALPH.DE", "Alpha Markt"))
         assertEquals(1, DamodaranFirmen.position(h, "BETA.F", "BETA LADEN CORPORATION"))
-        // Zu kurzer oder fremder Name, kein Treffer
+        // Too short or unrelated name, no hit
         assertEquals(-1, DamodaranFirmen.position(h, "XYZ.DE", "Alp"))
         assertEquals(-1, DamodaranFirmen.position(h, "XYZ.DE", "Anderer Handel Inc."))
         assertEquals("alphamarkt", DamodaranFirmen.nameNormal("Alpha Markt, Inc."))
@@ -93,7 +93,7 @@ class Fassung0112BranchenFirmenTest {
         return f.readText(Charsets.UTF_8)
     }
 
-    // Die mitgelieferten Dateien: jede Branche der Karte mit Firmenzahl hat eine Liste gleicher Laenge, im selben Stand
+    // The shipped files: every sector of the card with a company count has a list of equal length, of the same date
     @Test fun zahlDerKarteUndListeStimmenJeBranche() {
         val karte = Damodaran.lesen(asset(Damodaran.DATEI))
         val liste = DamodaranFirmen.lesen(asset(DamodaranFirmen.DATEI))
@@ -109,7 +109,7 @@ class Fassung0112BranchenFirmenTest {
         assertTrue("zu wenige Branchen geprueft: $geprueft", geprueft >= 90)
     }
 
-    // Die Branche, die ein Handelskonzern auf der Wertpapierseite zeigt (Yahoo „Internet Retail“): 23 Firmen mit dem Konzern darin
+    // The sector a retail group shows on the security page (Yahoo „Internet Retail“): 23 companies with the group among them
     @Test fun handelsbrancheMitDerAngezeigtenAktieHervorgehoben() {
         val karte = Damodaran.lesen(asset(Damodaran.DATEI))!!
         val liste = DamodaranFirmen.lesen(asset(DamodaranFirmen.DATEI))!!

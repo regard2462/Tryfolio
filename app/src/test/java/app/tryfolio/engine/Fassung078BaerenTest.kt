@@ -7,8 +7,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Baerenmaerkte: Rueckgaenge ab 20 % mit Beginn, Tiefe, Dauer bis zum Tief und bis zur Erholung, aus den Ereignissen des
-// Warnzeichen-Rueckblicks; die mitgelieferte Datei fuer den S&P 500 seit 1928.
+// Bear markets: declines of 20 % or more with start, depth, duration to the low and to recovery, from the events of the
+// warning sign review; the bundled file for the S&P 500 since 1928.
 class Fassung078BaerenTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -19,8 +19,8 @@ class Fassung078BaerenTest {
     )
 
     @Test fun nurRueckgaengeAbZwanzigProzent() {
-        // Hoch 100 an Tag 0, Tief 70 an Tag 60 (-30 %), erholt an Tag 200; Hoch 120 an Tag 300, Tief 105 an Tag 330
-        // (-12,5 %, zaehlt nicht), erholt an Tag 360; Hoch 130 an Tag 400, Tief 91 an Tag 500 (-30 %), noch nicht erholt
+        // High 100 on day 0, low 70 on day 60 (-30 %), recovered on day 200; high 120 on day 300, low 105 on day 330
+        // (-12.5 %, does not count), recovered on day 360; high 130 on day 400, low 91 on day 500 (-30 %), not yet recovered
         val punkte = listOf(0L to 100.0, 60L to 70.0, 200L to 100.0, 300L to 120.0, 330L to 105.0, 360L to 120.0, 400L to 130.0, 500L to 91.0, 520L to 100.0)
         val b = Baerenmaerkte.aus(datei(punkte.map { it.first }.toLongArray(), punkte.map { it.second }.toDoubleArray()), "sp500")!!
         assertEquals(2, b.liste.size)
@@ -30,7 +30,7 @@ class Fassung078BaerenTest {
         assertNull(b.liste[1].bisErholt)
         assertEquals(30.0, b.mittelTiefe, 1e-9)
         assertEquals(80, b.mittelBisTief)
-        // Mittel der Erholung nur aus abgeschlossenen Rueckgaengen
+        // Mean recovery only from completed declines
         assertEquals(200, b.mittelBisErholt)
         assertNull(Baerenmaerkte.aus(null, "sp500"))
         assertNull(Baerenmaerkte.aus(datei(longArrayOf(0, 10), doubleArrayOf(100.0, 95.0)), "sp500"))
@@ -45,7 +45,7 @@ class Fassung078BaerenTest {
         assertTrue(b.liste.size >= 12)
         assertTrue(b.liste.all { it.tiefe >= Baerenmaerkte.AB && it.bisTief > 0 && (it.bisErholt == null || it.bisErholt!! > it.bisTief) })
         assertTrue(b.liste.zipWithNext().all { (x, y) -> y.hoch > x.hoch })
-        // Der Rueckgang ab September 1929: mehr als 80 %, Erholung erst nach ueber 20 Jahren
+        // The decline from September 1929: more than 80 %, recovery only after over 20 years
         val erster = b.liste.first()
         assertEquals(LocalDate.of(1929, 9, 16), LocalDate.ofEpochDay(erster.hoch.toLong()))
         assertTrue(erster.tiefe > 80)

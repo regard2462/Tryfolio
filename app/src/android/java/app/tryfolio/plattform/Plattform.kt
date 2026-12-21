@@ -3,42 +3,42 @@ package app.tryfolio.plattform
 import android.annotation.SuppressLint
 import android.content.Context
 
-// Was Android und Desktop unterschiedlich erledigen. Das Gegenstueck fuer Windows und Linux liegt in
-// desktop/src/main/kotlin unter demselben Namen; beide muessen dieselben oeffentlichen Teile haben.
-@SuppressLint("StaticFieldLeak") // nur der Anwendungskontext, der so lange lebt wie die App
+// What Android and desktop handle differently. The counterpart for Windows and Linux is in
+// desktop/src/main/kotlin under the same name; both must have the same public parts.
+@SuppressLint("StaticFieldLeak") // only the application context, which lives as long as the app
 object Plattform {
     private lateinit var app: Context
 
-    // Anwendungskontext fuer andere Plattformteile (Tresor).
+    // Application context for other platform parts (Tresor).
     internal val kontext: Context get() = app
 
-    // Einmal beim Start (TryfolioApp).
+    // Once at startup (TryfolioApp).
     fun init(context: Context) {
         app = context.applicationContext
-        // Netzrueckkehr melden, damit die Kurse nach einem Ausfall von selbst wiederkommen
+        // Report network return, so that the prices come back by themselves after an outage
         NetzBeobachter.starten(app)
     }
 
-    // Seiten lassen sich in der App zeigen (Web-Ansicht); sonst nur im Browser.
+    // Pages can be shown in the app (web view); otherwise only in the browser.
     val webAnsicht: Boolean = true
 
-    // Windows oder Linux (Maus und Tastatur statt Finger).
+    // Windows or Linux (mouse and keyboard instead of fingers).
     val desktop: Boolean = false
 
-    // Bewegungssensor fuer „Schütteln blendet Beträge aus“.
+    // Motion sensor for “shake to hide amounts”.
     val schuetteln: Boolean = true
 
-    // Neue Fassungen kommen als Paket; die App fragt danach.
+    // New versions come as a package; the app asks for them.
     val aktualisierbar: Boolean = true
 
-    // Es gibt Mitteilungen (im Browser nicht).
+    // There are notifications (not in the browser).
     val mitteilungen: Boolean = true
 
-    // Kurse kommen live aus dem Netz (im Browser aus einem mitgelieferten Stand).
+    // Prices come live from the network (in the browser from a bundled snapshot).
     val kursabruf: Boolean = true
 
-    // Datei der App; in genau passender Groesse gelesen: readBytes() hielte bei grossen Dateien (sec.json, 18 MB) Puffer und Kopie
-    // gleichzeitig im Speicher.
+    // File of the app; read in exactly matching size: readBytes() would hold buffer and copy in memory at the same time for large files
+    // (sec.json, 18 MB).
     fun asset(name: String): ByteArray = app.assets.open(name).use { s ->
         val erwartet = s.available()
         if (erwartet <= 0) return@use s.readBytes()
@@ -49,12 +49,12 @@ object Plattform {
             if (r < 0) break
             o += r
         }
-        // Meldet der Strom weniger, als er liefert, kommt der Rest dazu
+        // If the stream reports less than it delivers, the rest is added
         val rest = if (o == erwartet) s.readBytes() else ByteArray(0)
         if (o < erwartet) b.copyOf(o) else if (rest.isEmpty()) b else b + rest
     }
 
-    // App-Einstellungen des Systems (dort liegen Akku-Optimierung und Hintergrundnutzung).
+    // App settings of the system (battery optimization and background usage are there).
     fun appEinstellungenOeffnen() {
         runCatching {
             app.startActivity(
@@ -66,7 +66,7 @@ object Plattform {
 
     private val logoPrefs by lazy { app.getSharedPreferences("logo_looks", Context.MODE_PRIVATE) }
 
-    // Gemerkte Darstellung der Logos (Symbol -> „F|Farbe“ oder „M|Farbe“).
+    // Remembered display of the logos (symbol -> „F|Farbe“ or „M|Farbe“).
     fun logoLooksLaden(): Map<String, String> =
         logoPrefs.all.mapNotNull { (symbol, v) -> (v as? String)?.let { symbol to it } }.toMap()
 
@@ -74,8 +74,8 @@ object Plattform {
         logoPrefs.edit().putString(symbol, wert).apply()
     }
 
-    // [0.85] Falsch nur, wenn gerade eine Verbindung besteht, die Datenvolumen kostet (Mobilfunk oder getaktet). Ohne Verbindung,
-    // ohne Auskunft des Systems oder ohne Kontext gilt wahr: es wird nichts geladen, also auch kein Volumen verbraucht.
+    // [0.85] False only when there is currently a connection that costs data volume (mobile or metered). Without a connection,
+    // without information from the system or without a context it is true: nothing is loaded, so no volume is used either.
     fun istWlan(): Boolean {
         if (!::app.isInitialized) return true
         return runCatching {

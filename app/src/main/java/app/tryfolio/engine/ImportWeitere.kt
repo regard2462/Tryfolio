@@ -1,6 +1,6 @@
 package app.tryfolio.engine
 
-// Verteilt die Formate ausser dem ETF-Bestand auf ihre Sitzungen
+// Distributes the formats other than the ETF holdings to their sessions
 object ImportWeitere {
     fun sitzung(format: String, name: String, daten: ByteArray): ImportFormate.Sitzung? = when (format) {
         ImportFormate.ANLEIHEN -> ImportAnleihen.sitzung(name, daten)

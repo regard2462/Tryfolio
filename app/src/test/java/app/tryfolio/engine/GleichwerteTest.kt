@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dieselbe Aktie an verschiedenen Plaetzen: gleicher Name und passender Euro-Kurs, sonst nicht.
+// The same stock on different venues: same name and matching euro price, otherwise not.
 class GleichwerteTest {
 
     @After fun aufraeumen() = Gleichwerte.leeren()
@@ -33,7 +33,7 @@ class GleichwerteTest {
     }
 
     @Test fun gleichnamigeFirmenMitAnderemKursBleibenGetrennt() {
-        // Castellum Inc. (Cyberabwehr, New York) und Castellum AB (Immobilien, Stockholm).
+        // Castellum Inc. (cyber defense, New York) and Castellum AB (real estate, Stockholm).
         val treffer = listOf("CTM" to "Castellum, Inc.", "CAST.ST" to "Castellum AB (publ)", "CWQ.F" to "CASTELLUM AB")
         val kurse = mapOf("CTM" to 0.95, "CAST.ST" to 10.8, "CWQ.F" to 10.7)
         assertEquals(listOf(setOf("CAST.ST", "CWQ.F")), Gleichwerte.gruppen(treffer) { kurse[it] })
@@ -52,7 +52,7 @@ class GleichwerteTest {
         assertEquals(35.0, q.price, 1e-9)
         assertEquals(34.0, q.prevClose, 1e-9)
         assertEquals("CPH", q.secondaryExchange)
-        // Kaum juenger oder ein Fehlkurs: der eigene Kurs bleibt.
+        // Hardly more recent or a wrong price: the own price stays.
         val knapp = heimat.copy(marketTime = xetra.marketTime + 60_000L)
         assertEquals(34.75, app.tryfolio.market.Zweitnotiz.frischer(xetra, listOf(knapp)).price, 1e-9)
         val falsch = heimat.copy(price = 60.0)

@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Lesen eines Jahresberichts im Strom und Auswerten: selbst formuliertes, stark verkuerztes HTML einer erfundenen Firma.
+// Reading an annual report as a stream and evaluating it: self-worded, heavily shortened HTML of an invented company.
 class FirmaJahresberichtTest {
     private fun lesen(html: String) = Jahresbericht.klartext(ByteArrayInputStream(html.toByteArray(Charsets.UTF_8)))
 

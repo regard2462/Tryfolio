@@ -2,7 +2,7 @@ package java.time
 
 import java.time.temporal.Temporal
 
-/** Ersatz fuer java.time.Duration: Sekunden und Nanosekunden (0 bis 999.999.999), wie im JDK zum kleineren Wert hin normalisiert. */
+/** Substitute for java.time.Duration: seconds and nanoseconds (0 to 999,999,999), normalised towards the smaller value as in the JDK. */
 class Duration private constructor(val seconds: Long, val nano: Int) : Comparable<Duration> {
 
     fun isZero(): Boolean = seconds == 0L && nano == 0
@@ -79,7 +79,7 @@ class Duration private constructor(val seconds: Long, val nano: Int) : Comparabl
         fun ofMillis(millis: Long): Duration = ofSekundenNanos(millis.floorDiv(1000L), millis.mod(1000L) * 1_000_000L)
         fun ofNanos(nanos: Long): Duration = ofSekundenNanos(0, nanos)
 
-        /** Instant, LocalDateTime und ZonedDateTime; bei Ortszeiten ohne Zone wie im JDK nur mit gleichem Typ auf beiden Seiten. */
+        /** Instant, LocalDateTime and ZonedDateTime; for local times without a zone, as in the JDK, only with the same type on both sides. */
         fun between(startInclusive: Temporal, endExclusive: Temporal): Duration {
             val a = zeitpunkt(startInclusive)
             val b = zeitpunkt(endExclusive)

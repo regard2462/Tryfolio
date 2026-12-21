@@ -10,8 +10,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Meldungen des US-Repraesentantenhauses lesen. Die Testdateien sind echte, oeffentliche Transaktionsmeldungen
-// aus dem Jahr 2026 (verschluesselte PDFs mit Textlayer) und ein Ausschnitt des Jahresverzeichnisses.
+// Reading filings of the US House of Representatives. The test files are real, public transaction reports
+// from the year 2026 (encrypted PDFs with a text layer) and an excerpt of the annual index.
 class KongressTest {
 
     private fun datei(name: String) = javaClass.classLoader!!.getResourceAsStream("kongress/$name")!!.readBytes()
@@ -23,10 +23,10 @@ class KongressTest {
         val z = PdfText.zeilen(datei("20034836.pdf"))
         assertTrue(z.contains("Hon. Nancy Pelosi"))
         assertTrue(z.any { it.startsWith("Filing ID #20034836") })
-        // Eingescannte Papiermeldung: kein Text, keine Geschaefte
+        // Scanned paper filing: no text, no trades
         assertTrue(PdfText.zeilen(datei("9115809.pdf")).isEmpty())
         assertTrue(geschaefte("9115809").isEmpty())
-        // Kaputte Daten werfen nicht
+        // Broken data does not throw
         assertTrue(PdfText.zeilen(ByteArray(100) { it.toByte() }).isEmpty())
     }
 
@@ -55,24 +55,24 @@ class KongressTest {
         assertEquals(Kongress.Art.VERKAUF, hern.art)
         assertEquals(tag("2025-12-23"), hern.datum)
         assertEquals(tag("2025-12-24"), hern.gemeldet)
-        // Drei Seiten, Aktien, Optionen, Teilverkaeufe und ein Tausch mit Centbetrag
+        // Three pages, stocks, options, partial sales and an exchange with a cent amount
         val pelosi = geschaefte("20033725")
         assertEquals(18, pelosi.size)
         assertTrue(pelosi.any { it.kuerzel == "GOOGL" && it.typ == "OP" && it.art == Kongress.Art.KAUF })
         assertTrue(pelosi.any { it.kuerzel == "AAPL" && it.verkauf && it.von == 5_000_001L })
         assertEquals(15L, pelosi.first { it.kuerzel == "VSNT" }.von)
-        // Zeile ueber einen Seitenumbruch geteilt: Art, Daten und Betragsanfang vor dem Seitenkopf, Kuerzel danach
+        // Row split across a page break: type, dates and start of amount before the page header, ticker after it
         val tempus = pelosi.first { it.kuerzel == "TEM" }
         assertEquals("Tempus AI, Inc. - Class A Common Stock", tempus.wert)
         assertEquals(Kongress.Art.KAUF, tempus.art)
         assertEquals(50_001L, tempus.von)
         assertEquals(100_000L, tempus.bis)
-        // Unterkonten ohne Inhaberkennung (Trust); Schnipsel der Unterkonto-Zeile gehoeren nicht zum Namen
+        // Sub-accounts without owner code (trust); snippets of the sub-account row do not belong to the name
         val taylor = geschaefte("20033845")
         assertEquals(9, taylor.size)
         assertTrue(taylor.all { it.inhaber.isEmpty() && !it.wert.contains("Taylor") })
         assertEquals("International Business Machines Corporation Common Stock", taylor.first { it.kuerzel == "IBM" }.wert)
-        // Hinterlegungsscheine und lange Namen ueber drei Zeilen
+        // Depositary receipts and long names over three lines
         val gott = geschaefte("20033756")
         assertTrue(gott.any { it.kuerzel == "SE" && it.wert.startsWith("Sea Limited American Depositary Shares") })
         assertTrue(geschaefte("20033830").all { it.art == Kongress.Art.TAUSCH })
@@ -80,10 +80,10 @@ class KongressTest {
 
     @Test
     fun readsShortNameLinesAndDatesInBondNames() {
-        // Zeilen wie aus PdfText: Zellen als ganze Zeilen, Zusatzangaben im Blocksatz als Schnipsel
+        // Rows as from PdfText: cells as whole lines, extra information in justified text as snippets
         val kopf = listOf("Filing ID #20099999", "ID", "Owner", "Asset", "Cap", ".", "G", "ai", "n", "s >", "$", "2", "0", "0", "?")
         val schnipsel = listOf("F", "S", ":", "N", "ew", "S", "O", ":", "Ex", "a", "m", "p", "le", "T", "ru", "st")
-        // Name mit kurzer letzter Zeile („Bonds“), ohne Inhaberkennung; davor Schnipsel des vorigen Geschaefts
+        // Name with a short last line („Bonds“), without owner code; before it, snippets of the previous trade
         val kurz = Kongress.geschaefte(
             kopf +
                 listOf("Lakeview Water District Revenue", "Bonds", "[GS]", "S", "09/29/2026", "10/09/2026", "$100,001 -", "$250,000") +
@@ -97,7 +97,7 @@ class KongressTest {
         assertEquals(100_001L, kurz[0].von)
         assertEquals("Hillcrest School District GO Bonds", kurz[1].wert)
         assertTrue(kurz.all { it.inhaber.isEmpty() && it.kuerzel == null && it.typ == "GS" })
-        // Anleihe mit Faelligkeitsdatum im Namen: Name und Inhaber bleiben erhalten, die Spaltendaten nicht
+        // Bond with maturity date in the name: name and owner are kept, the column data is not
         val anleihe = Kongress.geschaefte(
             kopf +
                 listOf("JT", "Ridgeway County School Finance", "AUTH 5.000% MAT 09/01/2028", "[GS]", "P", "09/21/2026", "10/02/2026", "$50,001 -", "$100,000") +
@@ -122,7 +122,7 @@ class KongressTest {
     @Test
     fun aggregatesPositionsAndWeights() {
         val posten = Kongress.posten(geschaefte("20033725"))
-        // Optionen zaehlen zum Basiswert, der Tausch und Werte ohne Kuerzel fallen weg
+        // Options count towards the underlying, the exchange and securities without ticker are dropped
         assertTrue(posten.none { it.kuerzel == "VSNT" })
         val nvda = posten.first { it.kuerzel == "NVDA" }
         assertTrue(nvda.optionen)

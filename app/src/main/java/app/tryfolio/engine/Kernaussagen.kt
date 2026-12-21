@@ -5,21 +5,21 @@ import app.tryfolio.engine.Abhaengigkeiten.Zeile
 import app.tryfolio.engine.Abhaengigkeiten.Zeilentyp
 import app.tryfolio.market.SecBericht
 
-// [0.76] Zwei bis vier Kernaussagen zu einer Aktie, abgeleitet aus den Zeilen der Karte "Abhaengigkeiten und Risiken" und
-// der Gliederung des Umsatzes (Segmente, Regionen, Grosskunden, gleiche Datenform aus jeder Quelle). Eigene Angaben der
-// Firma und eigene Messungen kommen vor den Ableitungen aus Branche und Land. Was nicht belegt ist, entfaellt; erfunden
-// wird nichts. Die Anzeige setzt die Texte; hier stehen nur Art und Zahlen.
+// [0.76] Two to four key statements on a stock, derived from the rows of the card "Abhaengigkeiten und Risiken" (dependencies and risks) and
+// the breakdown of revenue (segments, regions, major customers, same data shape from every source). The company's own
+// statements and own measurements come before the derivations from sector and country. What is not substantiated is omitted; nothing is
+// invented. The display sets the texts; here there are only type and numbers.
 object Kernaussagen {
     enum class Typ { SEGMENT, KURS, REGION, FOERDERT, ROHSTOFFE, KRITISCH, LAND, AUFFAELLIG, EINFLUESSE, KUNDE }
 
-    // Landrisiko in Stufen; die Punkte laufen von 0 (schlecht) bis 100 (gut)
+    // Country risk in levels; the points run from 0 (bad) to 100 (good)
     enum class Stufe { NIEDRIG, MITTEL, HOCH }
 
-    // schluessel: Rohstoff, Faktor oder Einflussgroesse; zahl: Anteil in Prozent bzw. Steigung
+    // schluessel: commodity, factor or influencing variable; zahl: share in percent or slope
     class Posten(val schluessel: String, val zahl: Double? = null)
 
-    // posten: Eintrag der Gliederung (Segment, Region, Kunde); liste: Rohstoffe, Faktoren oder Groessen; land: Foerderland
-    // (alpha-2) bzw. Land der Aktie; sitz: Sitzland (alpha-2) oder leer; zahl: Anteil (0 bis 1) oder Anzahl
+    // posten: entry of the breakdown (segment, region, customer); liste: commodities, factors or variables; land: producing country
+    // (alpha-2) or country of the stock; sitz: country of domicile (alpha-2) or empty; zahl: share (0 to 1) or count
     class Aussage(
         val typ: Typ,
         val posten: SecBericht.Posten? = null,
@@ -28,23 +28,23 @@ object Kernaussagen {
         val sitz: String = "",
         val stufe: Stufe? = null,
         val zahl: Double = 0.0,
-        // [0.76] Rohstoffaussagen: true, wenn sie aus Angaben zum Unternehmen stammen (nicht nur aus Industrie oder Branche)
+        // [0.76] Commodity statements: true if they come from information on the company (not only from industry or sector)
         val firma: Boolean = false,
     )
 
     const val MAX_AUSSAGEN = 4
 
-    // So viele selbst gesuchte oder gefoerderte Rohstoffe nennt die Aussage
+    // The statement names this many commodities that are sought or produced by the company itself
     const val MAX_EIGENE = 4
 
-    // Ab diesem Anteil an der Foerderung eines Landes hat die Branche eine Abhaengigkeit von diesem Land (Prozent)
+    // From this share of a country's production the sector has a dependency on that country (percent)
     const val ROHSTOFF_ANTEIL = 50
 
-    // Eine Region ab diesem Anteil am Umsatz ist eine Aussage wert, ein Grosskunde ab 20 Prozent (Anteile 0 bis 1)
+    // A region from this share of revenue is worth a statement, a major customer from 20 percent (shares 0 to 1)
     const val REGION_ANTEIL = 0.5
     const val KUNDE_ANTEIL = 0.2
 
-    // Ab so vielen kritischen Rohstoffen der Branche steht die Zahl als Aussage
+    // From this many critical commodities of the sector the number is shown as a statement
     const val MIND_KRITISCH = 2
 
     fun stufe(punkte: Double): Stufe = when {
@@ -56,11 +56,11 @@ object Kernaussagen {
     fun ableiten(i: Einflussverzeichnis.Index, zeilen: List<Zeile>, gliederung: SecBericht.Auswertung?): List<Aussage> {
         val aus = ArrayList<Aussage>()
 
-        // Eigene Angaben der Firma: groesster Posten der Gliederung
+        // The company's own data: largest item of the breakdown
         val segment = gliederung?.takeIf { it.segmenteStatus == 0 }?.segmente?.maxByOrNull { it.w }
         if (segment != null) aus += Aussage(Typ.SEGMENT, posten = segment, zahl = segment.w)
 
-        // Eigene Messung: belegte Zusammenhaenge des Kurses ausser dem Markt, die staerksten zuerst
+        // Own measurement: substantiated relationships of the price other than the market, the strongest first
         val belegt = zeilen.filter {
             it.typ == Zeilentyp.EMPF_FAKTOR && (it.aussage == Empfindlichkeit.Aussage.LAEUFT_MIT || it.aussage == Empfindlichkeit.Aussage.LAEUFT_GEGEN)
         }.sortedByDescending { kotlin.math.abs(it.zahl ?: 0.0) }.take(2)
@@ -69,9 +69,9 @@ object Kernaussagen {
         val region = gliederung?.takeIf { it.regionenStatus == 0 }?.regionen?.maxByOrNull { it.w }
         if (region != null && region.w >= REGION_ANTEIL) aus += Aussage(Typ.REGION, posten = region, zahl = region.w)
 
-        // Ableitung aus der Branche: Rohstoffe, die ein einziges Land dominiert
-        // [0.77] Eigene Erzeugnisse der Firma sind keine Abhaengigkeit von einem Foerderland, blosse Nennungen in der
-        // Beschreibung auch nicht. zahl = 1: alle genannten sucht oder foerdert die Firma (Bergbau), 2: sie haelt nur Lizenzen und Abnahmerechte, sonst 0.
+        // Derivation from the sector: commodities dominated by a single country
+        // [0.77] The company's own products are not a dependency on a producing country, nor are mere mentions in the
+        // description. zahl = 1: the company seeks or produces all named ones itself (mining), 2: it only holds licences and offtake rights, otherwise 0.
         val alleRohstoffe = zeilen.filter { it.typ == Zeilentyp.ROHSTOFF }
         val eigene = alleRohstoffe.filter { it.rohstoff?.selbst == true }.take(MAX_EIGENE)
         if (eigene.isNotEmpty()) {
@@ -95,20 +95,20 @@ object Kernaussagen {
             if (kritisch >= MIND_KRITISCH) aus += Aussage(Typ.KRITISCH, zahl = kritisch.toDouble(), firma = rohstoffe.any { it.ganz == 1 && it.schluessel in firmenIds })
         }
 
-        // Land: Landrisiko in Stufen, mit Sitz wenn bekannt
+        // Country: country risk in levels, with seat if known
         val risiko = zeilen.firstOrNull { it.typ == Zeilentyp.LANDRISIKO }
         if (risiko != null) {
             val sitz = zeilen.firstOrNull { it.typ == Zeilentyp.SITZ }?.schluessel.orEmpty()
             aus += Aussage(Typ.LAND, land = risiko.schluessel, sitz = sitz, stufe = stufe(risiko.zahl ?: 0.0), zahl = risiko.zahl ?: 0.0)
         }
 
-        // Einfluesse: auffaellige Staende, sonst die ersten Groessen der Branche
+        // Influences: conspicuous levels, otherwise the first variables of the sector
         val einfluesse = zeilen.filter { it.typ == Zeilentyp.GROESSE && it.abschnitt == Abschnitt.EINFLUESSE && i.groessen.containsKey(it.schluessel) }
         val auffaellig = einfluesse.filter { it.auffaellig }.take(2)
         if (auffaellig.isNotEmpty()) aus += Aussage(Typ.AUFFAELLIG, liste = auffaellig.map { Posten(it.schluessel) })
         else if (einfluesse.isNotEmpty()) aus += Aussage(Typ.EINFLUESSE, liste = einfluesse.take(3).map { Posten(it.schluessel) })
 
-        // Grosskunde nur bei hohem Anteil
+        // Major customer only with a high share
         val kunde = gliederung?.kunden?.filter { it.k == 1 }?.maxByOrNull { it.w }
         if (kunde != null && kunde.w >= KUNDE_ANTEIL) aus += Aussage(Typ.KUNDE, posten = kunde, zahl = kunde.w)
 

@@ -34,15 +34,15 @@ import app.tryfolio.i18n.S
 import app.tryfolio.i18n.Verstaendnis081Texte
 import app.tryfolio.ui.umbruch.Text
 
-// Faktornoten A+ bis F und Dividendennoten einer Aktie (engine/Faktornoten.kt). Die Zeile steht im Abschnitt „Bewertung und Kennzahlen“
-// neben der Levermann-Zeile und oeffnet das Blatt. Das Blatt laedt die Vergleichswerte (FaktorAbruf.kt) und zeigt nach jeder Stufe, was
-// schon gerechnet ist. Je Note eine Zeile mit Gruppe und Pille; ein Tipp klappt die Kernaussage und die Kennzahlen mit ihrem Rang auf.
-// Die Anzeige (FaktornotenInhalt) kennt keinen AppState, damit die Bildtests sie mit festen Daten zeigen.
+// Factor grades A+ to F and dividend grades of a stock (engine/Faktornoten.kt). The line is in the section „Bewertung und Kennzahlen“ (Valuation and metrics)
+// next to the Levermann line and opens the sheet. The sheet loads the comparison values (FaktorAbruf.kt) and shows after each stage what
+// has already been computed. One line per grade with group and pill; a tap expands the key message and the metrics with their rank.
+// The display (FaktornotenInhalt) knows no AppState, so that the image tests show it with fixed data.
 
 @Composable
 internal fun FaktornotenZeile(state: AppState, symbol: String, name: String) {
     var offen by remember(symbol) { mutableStateOf(false) }
-    // Die Gesamtnote steht in der Unterzeile, sobald die Noten einmal berechnet sind (Zwischenspeicher der Noten)
+    // The overall grade is in the subtitle as soon as the grades have been computed once (grade cache)
     val gesamtnote = remember(symbol, offen) { FaktorSpeicher.standFrisch(symbol, System.currentTimeMillis())?.gesamt?.gesamtnote }
     NavRow(
         FaktornotenTexte.t("zeile"),
@@ -58,7 +58,7 @@ internal fun FaktornotenBlatt(state: AppState, symbol: String, name: String, onD
     var keine by remember(symbol) { mutableStateOf(false) }
     LaunchedEffect(symbol) {
         if (fertig) return@LaunchedEffect
-        // Die Ladeanzeige endet immer, auch bei einem Fehler im Abruf; ein Abbruch (Blatt geschlossen) wird weitergereicht
+        // The loading indicator always ends, even on an error in the fetch; a cancellation (sheet closed) is passed on
         try {
             val e = state.faktorNotenHolen(symbol, name, { }, { stand = it })
             if (e != null) stand = e else if (stand == null) keine = true
@@ -75,7 +75,7 @@ internal fun FaktornotenBlatt(state: AppState, symbol: String, name: String, onD
     }
 }
 
-// Farbe der Note in den Bewertungsfarben der App: A und B gruen, C gelb, D und F rot, ohne Note grau.
+// Color of the grade in the app's rating colors: A and B green, C yellow, D and F red, without grade grey.
 @Composable
 internal fun notenFarbe(n: Faktornoten.Note?): Color {
     val signal = LocalSignal.current
@@ -98,7 +98,7 @@ private val MIT_VORZEICHEN = setOf(
     Kz.HOCH52, Kz.REV_90, Kz.REV_30, Kz.REV_BREITE, Kz.DPS_CAGR3, Kz.DPS_CAGR5,
 )
 
-// Wert einer Kennzahl so, wie die Zeile ihn zeigt. Ersatzwerte fuer Verlust und fehlenden Ueberschuss stehen als Wort.
+// Value of a metric as the line shows it. Substitute values for loss and missing surplus are written as a word.
 internal fun kennzahlText(kz: Kz, v: Double): String {
     if (kz == Kz.GEWINNRENDITE || kz == Kz.GEWINNRENDITE_ERW) if (v <= Faktornoten.VERLUST_RENDITE + 0.001) return FaktornotenTexte.t("wert.verlust")
     if (kz == Kz.GEWINN_PAYOUT && v >= Faktornoten.SCHLECHTESTER_PAYOUT - 0.001) return FaktornotenTexte.t("wert.verlust")
@@ -124,7 +124,7 @@ private fun RangBalken(p: Double, farbe: Color, modifier: Modifier = Modifier) {
     }
 }
 
-// Eine Note: Titel und Gruppe links, Pille rechts. Aufgeklappt die Kernaussage, je Kennzahl Wert und Rang, Hinweise.
+// A grade: title and group on the left, pill on the right. Expanded the key message, per metric value and rank, notes.
 @Composable
 private fun NotenBlock(e: Faktornoten.Ergebnis, offen: Boolean, onToggle: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -169,7 +169,7 @@ private fun NotenBlock(e: Faktornoten.Ergebnis, offen: Boolean, onToggle: () -> 
     }
 }
 
-// Gesamtnote ganz oben: Pille wie bei den Einzelnoten, darunter die Zahl der Faktoren. Ein Tipp erklaert die Rechnung in einem Satz.
+// Overall grade at the very top: pill as for the individual grades, below it the number of factors. A tap explains the computation in one sentence.
 @Composable
 private fun GesamtnoteBlock(g: Faktornoten.Gesamtnote) {
     var offen by remember { mutableStateOf(false) }
@@ -186,11 +186,11 @@ private fun GesamtnoteBlock(g: Faktornoten.Gesamtnote) {
     )
 }
 
-// Anzeige der Noten aus fertigen Ergebnissen. laedt: Es kommen noch Werte (Fortschrittsbalken und Hinweis oben).
+// Display of the grades from finished results. laedt: values are still coming (progress bar and note at the top).
 @Composable
 internal fun FaktornotenInhalt(
     gesamt: Faktornoten.Gesamt?, laedt: Boolean, keineDaten: Boolean = false, startOffen: Set<Baustein> = emptySet(), ladeStufe: Int = 1,
-    // Zeitpunkt der Berechnung fuer die Offenlegungszeile; 0 = jetzt (nur die Bildtests setzen einen festen Wert)
+    // Time of the computation for the disclosure line; 0 = now (only the image tests set a fixed value)
     jetzt: Long = 0L,
 ) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -221,7 +221,7 @@ internal fun FaktornotenInhalt(
             NotenBlock(e, e.baustein in offen) { umschalten(e.baustein) }
         }
     }
-    // Die Noten sind Urteile: der Hinweis steht als eigene Zeile darunter
+    // The grades are judgments: the note is on its own line below
     Text(
         Verstaendnis081Texte.t("sb.keine"), style = MaterialTheme.typography.labelMedium, color = grau,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 4.dp),

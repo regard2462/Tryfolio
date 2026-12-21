@@ -3,26 +3,26 @@ package app.tryfolio.engine
 import app.tryfolio.market.Investoren
 import java.time.LocalDate
 
-// [0.81] Pflege der Investoren-Bestaende (13F) auf dem Geraet, reine Rechnung ohne Netz: wann ein Anleger veraltet ist (Meldefrist des
-// Quartals vorbei, Stand aelter), wen die App wann abfragt (gefolgte und geoeffnete sofort, die uebrigen gestaffelt, je Anleger
-// hoechstens einmal je Tag) und welcher Stand gilt (der juengere; bei Gleichstand das signierte Buendel).
+// [0.81] Maintenance of the investor holdings (13F) on the device, pure computation without network: when an investor is outdated (filing
+// deadline of the quarter passed, state older), whom the app queries when (followed and opened ones immediately, the others staggered, each investor
+// at most once per day) and which state applies (the more recent; on a tie the signed bundle).
 object Datenstand13f {
 
-    // Meldefrist einer 13F: 45 Tage nach Quartalsende.
+    // Filing deadline of a 13F: 45 days after quarter end.
     const val MELDEFRIST_TAGE = 45L
 
-    // Hoechstens zwei Abrufe je Sekunde bei der SEC.
+    // At most two requests per second to the SEC.
     const val MIN_ABSTAND_MS = 500L
 
-    // Pause zwischen zwei Anlegern im Hintergrund
+    // Pause between two investors in the background
     const val PAUSE_ANLEGER_MS = 2_000L
 
-    // Je Anleger hoechstens so oft: gefolgte und geoeffnete einmal am Tag, die uebrigen alle drei Tage (wer nach der Frist nichts
-    // eingereicht hat, wird nicht taeglich gefragt).
+    // At most this often per investor: followed and opened ones once a day, the others every three days (whoever has filed nothing
+    // after the deadline is not asked daily).
     const val ABSTAND_GEFOLGT_TAGE = 1L
     const val ABSTAND_SONST_TAGE = 3L
 
-    // Juengster Quartalsstichtag, dessen Meldefrist vorbei ist (an dem Tag selbst zaehlt sie als vorbei, wie Runde10c.faelligeQuartale).
+    // Most recent quarter end whose filing deadline has passed (on the day itself it counts as passed, like Runde10c.faelligeQuartale).
     fun faelligerStichtag(jetzt: Long): LocalDate {
         val heute = LocalDate.ofEpochDay(Math.floorDiv(jetzt, 86_400_000L))
         var ende = LocalDate.of(heute.year, 12, 31)
@@ -30,7 +30,7 @@ object Datenstand13f {
         return ende
     }
 
-    // Ist der Stand eines Anlegers aelter als das faellige Quartal? Ohne Stand ja.
+    // Is an investor's state older than the due quarter? Without a state: yes.
     fun veraltet(stichtag: String?, faellig: LocalDate): Boolean {
         val tag = runCatching { LocalDate.parse(stichtag!!.trim()) }.getOrNull() ?: return true
         return tag < faellig
@@ -38,13 +38,13 @@ object Datenstand13f {
 
     data class Fonds(val id: String, val stichtag: String?)
 
-    // sofort: geoeffneter Anleger und gefolgte; spaeter: die uebrigen, aeltester Stand zuerst (im Hintergrund gestaffelt)
+    // sofort: opened investor and followed ones; spaeter: the others, oldest state first (staggered in the background)
     class Plan(val sofort: List<String>, val spaeter: List<String>) {
         val alle: List<String> get() = sofort + spaeter
     }
 
-    // Wer jetzt abgefragt wird. geprueft: je Anleger der Tag (JJJJ-MM-TT) der letzten Abfrage. erzwingen (Knopf „Jetzt pruefen“):
-    // die Wartezeit fuer nicht gefolgte Anleger entfaellt; ein Anleger wird an einem Tag trotzdem hoechstens einmal abgefragt.
+    // Who is queried now. geprueft: per investor the day (YYYY-MM-DD) of the last query. erzwingen (button „Jetzt pruefen“):
+    // the waiting time for investors not followed is dropped; an investor is still queried at most once a day.
     fun plan(
         fonds: List<Fonds>, gefolgt: Set<String>, geoeffnet: String?, geprueft: Map<String, String>, heute: LocalDate, faellig: LocalDate,
         erzwingen: Boolean = false,
@@ -64,8 +64,8 @@ object Datenstand13f {
         return Plan(vorn.map { it.id }, rest.map { it.id })
     }
 
-    // Welcher Stand gilt: der mit dem juengeren Stichtag; bei Gleichstand das signierte Buendel. Namen, Firma, Stil und Kennungen
-    // kommen immer aus dem Buendel.
+    // Which state applies: the one with the more recent reporting date; on a tie the signed bundle. Names, company, style and identifiers
+    // always come from the bundle.
     fun juengerer(buendel: Investoren.Investor, selbst: Investoren.Investor?): Investoren.Investor {
         if (selbst == null) return buendel
         val b = buendel.aktuell?.stichtag.orEmpty()
@@ -73,11 +73,11 @@ object Datenstand13f {
         return if (s > b) buendel.copy(quartale = selbst.quartale) else buendel
     }
 
-    // Liste fuer die App: je Anleger des Buendels der juengere Stand.
+    // List for the app: per investor of the bundle the more recent state.
     fun zusammen(buendel: List<Investoren.Investor>, selbst: Map<String, Investoren.Investor>): List<Investoren.Investor> =
         if (selbst.isEmpty()) buendel else buendel.map { juengerer(it, selbst[it.id]) }
 
-    // Selbst geholte Staende, die das Buendel inzwischen eingeholt hat, fallen weg.
+    // Self-fetched states that the bundle has meanwhile caught up with are dropped.
     fun bereinigen(buendel: List<Investoren.Investor>, selbst: Map<String, Investoren.Investor>): Map<String, Investoren.Investor> {
         val ids = buendel.associateBy { it.id }
         return selbst.filter { (id, s) ->
@@ -86,7 +86,7 @@ object Datenstand13f {
         }
     }
 
-    // Abstand zwischen Abrufen: naechster liefert, wie lange vor dem naechsten Abruf zu warten ist, und merkt ihn vor.
+    // Spacing between requests: naechster returns how long to wait before the next request and reserves it.
     class Takt(private val abstandMs: Long = MIN_ABSTAND_MS) {
         private var frei = 0L
 
@@ -98,7 +98,7 @@ object Datenstand13f {
         }
     }
 
-    // Zeilen der Datei pflege13f.txt: Kopfzeile "lauf=<ms>", dann "<id>=<JJJJ-MM-TT>" je Anleger.
+    // Lines of the file pflege13f.txt: header line "lauf=<ms>", then "<id>=<JJJJ-MM-TT>" per investor.
     data class Merk(val lauf: Long, val geprueft: Map<String, String>)
 
     fun merkLesen(text: String?): Merk {

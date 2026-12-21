@@ -22,7 +22,7 @@ class WertpapierWischTest {
         assertFalse(wischGehoertSeite(0f, 40f, oben = true, verbraucht = true))
     }
 
-    // Fehler vor dieser Aenderung: sheetDismiss hing nur an der TopAppBar, Wischen auf Name, Kurs und Liste erreichte ihn nie.
+    // Bug before this change: sheetDismiss was attached only to the TopAppBar, swiping on name, price and list never reached it.
     @Test fun wischAmGanzenBlattUndChartGesperrt() {
         val d = listOf("src/main/java/app/tryfolio/ui/InstrumentScreen.kt", "app/src/main/java/app/tryfolio/ui/InstrumentScreen.kt", "../app/src/main/java/app/tryfolio/ui/InstrumentScreen.kt").map { File(it) }.first { it.exists() }
         val q = d.readText().replace("\r\n", "\n")

@@ -8,8 +8,8 @@ import org.junit.Test
 import java.time.Instant
 import java.time.YearMonth
 
-// Konjunkturphase aus IWF-Wachstum (Trend = Median der letzten zehn Jahre ohne 2020), Vorrang des OECD-Fruehindikators,
-// Anteil der Laender im Abschwung, Handelszeiten mit Freitag und US-Sommerzeit.
+// Economic phase from IMF growth (trend = median of the last ten years without 2020), priority of the OECD leading indicator,
+// share of countries in a downturn, trading hours with Friday and US daylight saving time.
 class KonjunkturphaseTest {
     private fun daten(vararg laender: Pair<String, Map<Int, Double>>, bip: Map<String, Double> = emptyMap()) = Imf.Datensatz(
         0L, mapOf(Imf.WACHSTUM to laender.toMap(), Imf.BIP to bip.mapValues { mapOf(2026 to it.value) }),
@@ -20,19 +20,19 @@ class KonjunkturphaseTest {
     @Test
     fun trendIstMedianOhne2020() {
         val d = daten("AAA" to basis)
-        // 2021 bis 2025: 6, 3, 2, 2, 2 -> Median 2, 2020 (-8) bleibt draussen
+        // 2021 to 2025: 6, 3, 2, 2, 2 -> median 2, 2020 (-8) stays out
         assertEquals(2.0, Konjunkturphase.trend(d, "AAA", 2026)!!, 1e-9)
         assertNull(Konjunkturphase.trend(daten("AAA" to mapOf(2024 to 2.0, 2025 to 2.0)), "AAA", 2026))
     }
 
     @Test
     fun langesFensterNimmtNurZehnJahre() {
-        // 2000 bis 2025 vorhanden: nur 2016 bis 2025 zaehlen (ohne 2020), 2010 mit 9.0 liegt davor
+        // 2000 to 2025 present: only 2016 to 2025 count (without 2020), 2010 with 9.0 lies before that
         val reihe = (2000..2025).associateWith { if (it < 2016) 9.0 else if (it == 2020) -8.0 else 2.0 } + mapOf(2026 to 2.5, 2027 to 3.0)
         val d = daten("AAA" to reihe)
         assertEquals(2.0, Konjunkturphase.trend(d, "AAA", 2026)!!, 1e-9)
         assertEquals(P.AUFSCHWUNG, Konjunkturphase.ausImf(d, "AAA", 2026))
-        // fuer ein altes Jahr zaehlt dessen eigenes Fenster
+        // for an old year its own window counts
         assertEquals(9.0, Konjunkturphase.trend(d, "AAA", 2012)!!, 1e-9)
     }
 
@@ -42,7 +42,7 @@ class KonjunkturphaseTest {
         assertEquals(P.AUFSCHWUNG, Konjunkturphase.ausImf(daten("AAA" to basis + mapOf(2026 to 3.0, 2027 to 3.5)), "AAA", 2026))
         assertEquals(P.ERHOLUNG, Konjunkturphase.ausImf(daten("AAA" to basis + mapOf(2026 to 1.0, 2027 to 1.5)), "AAA", 2026))
         assertEquals(P.ABSCHWUNG, Konjunkturphase.ausImf(daten("AAA" to basis + mapOf(2026 to -1.0, 2027 to -2.0)), "AAA", 2026))
-        // ohne Prognose zaehlt das Vorjahr: 1.0 nach 2.0 faellt
+        // without a forecast the previous year counts: 1.0 after 2.0 is falling
         assertEquals(P.ABSCHWUNG, Konjunkturphase.ausImf(daten("AAA" to basis + mapOf(2026 to 1.0)), "AAA", 2026))
         assertNull(Konjunkturphase.ausImf(daten("AAA" to basis), "AAA", 2026))
         assertNull(Konjunkturphase.ausImf(null, "AAA", 2026))
@@ -81,13 +81,13 @@ class KonjunkturphaseTest {
 
     @Test
     fun handelszeitenMitFreitagUndUsSommerzeit() {
-        // B3 im Winter bis 17:55, im Sommer bis 16:55 (Ortszeit)
+        // B3 in winter until 17:55, in summer until 16:55 (local time)
         assertEquals(java.time.LocalTime.of(17, 55), Boersenzeiten.status("BR", Instant.parse("2026-11-04T14:00:00Z"))!!.wechsel.toLocalTime())
         assertEquals(java.time.LocalTime.of(16, 55), Boersenzeiten.status("BR", Instant.parse("2026-07-08T14:00:00Z"))!!.wechsel.toLocalTime())
-        // Tel Aviv: Montag bis Donnerstag 17:25, freitags 13:50
+        // Tel Aviv: Monday to Thursday 17:25, Fridays 13:50
         assertEquals(java.time.LocalTime.of(17, 25), Boersenzeiten.status("IL", Instant.parse("2026-11-04T09:00:00Z"))!!.wechsel.toLocalTime())
         assertEquals(java.time.LocalTime.of(13, 50), Boersenzeiten.status("IL", Instant.parse("2026-11-06T09:00:00Z"))!!.wechsel.toLocalTime())
-        // Indonesien freitags mit frueherer Pause
+        // Indonesia has an earlier break on Fridays
         assertEquals(java.time.LocalTime.of(11, 30), Boersenzeiten.status("ID", Instant.parse("2026-11-06T03:00:00Z"))!!.wechsel.toLocalTime())
         assertTrue(Boersenzeiten.NACH_LAND.size >= 70)
     }

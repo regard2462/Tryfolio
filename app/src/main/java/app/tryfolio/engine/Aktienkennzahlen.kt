@@ -5,25 +5,25 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Rendite und Risiko eines Werts aus Tagesschlusskursen; die App uebergibt die Gesamtrendite (mit Dividenden). Beta und Korrelation zum Index aus Wochenkursen
-// der letzten fuenf Jahre, weil Boersen verschiedener Laender an unterschiedlichen Tagen und Uhrzeiten schliessen;
-// mit Tageskursen faellt die Korrelation zu klein aus.
+// Return and risk of a security from daily closing prices; the app passes the total return (with dividends). Beta and correlation to the index from weekly prices
+// of the last five years, because exchanges of different countries close on different days and at different times;
+// with daily prices the correlation comes out too small.
 object Aktienkennzahlen {
 
     data class Ergebnis(
-        // Rendite pro Jahr ueber 1, 5 und 10 Jahre; null, wenn die Kurse nicht so weit zurueckreichen.
+        // Return per year over 1, 5 and 10 years; null if the prices do not go back that far.
         val rendite1: Double?,
         val rendite5: Double?,
         val rendite10: Double?,
-        // Schwankung pro Jahr aus den Tagesrenditen des letzten Jahres.
+        // Volatility per year from the daily returns of the last year.
         val schwankung: Double?,
-        // Groesster Rueckgang vom Hoch (negativ) und der Tag seines Tiefs.
+        // Largest drop from the high (negative) and the day of its low.
         val maxRueckgang: Double,
         val maxRueckgangTag: Long,
-        // Laengste Zeit unter einem frueheren Hoch in Tagen; laufend, wenn sie noch andauert.
+        // Longest time below an earlier high in days; ongoing if it still lasts.
         val laengsterRueckgangTage: Long,
         val laufend: Boolean,
-        // Beginn der Kurse, auf die sich die Rueckgaenge beziehen.
+        // Start of the prices the drawdowns refer to.
         val ab: Long,
         val beta: Double?,
         val korrelation: Double?,
@@ -32,7 +32,7 @@ object Aktienkennzahlen {
     private const val TAG = 86_400_000L
     private const val JAHR = 365.25 * TAG
 
-    // Kennzahlen aus kurse (aelteste zuerst) und optional den Kursen des Index index; null bei unter 60 Kursen.
+    // Metrics from kurse (oldest first) and optionally the prices of the index index; null with fewer than 60 prices.
     fun berechnen(kurse: List<Candle>, index: List<Candle>? = null): Ergebnis? {
         val k = kurse.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         if (k.size < 60) return null
@@ -40,7 +40,7 @@ object Aktienkennzahlen {
 
         fun renditeProJahr(jahre: Int): Double? {
             val ziel = ende.t - (jahre * JAHR).toLong()
-            // Die Kurse muessen fast so weit zurueckreichen (zwei Wochen Spielraum)
+            // The prices must go back almost that far (two weeks of leeway)
             if (k.first().t > ziel + 14 * TAG) return null
             val start = k.lastOrNull { it.t <= ziel } ?: k.first()
             val dauer = (ende.t - start.t) / JAHR
@@ -60,7 +60,7 @@ object Aktienkennzahlen {
         var max = 0.0
         var maxTag = k.first().t
         var laengste = 0L
-        // Zeit unter Wasser: vom Hoch bis zu dem Tag, an dem es wieder erreicht ist
+        // Time under water: from the high to the day on which it is reached again
         var unter = false
         for (c in k) {
             if (c.close >= hoch) {
@@ -86,12 +86,12 @@ object Aktienkennzahlen {
         )
     }
 
-    // Letzter Kurs jeder Kalenderwoche (Wochen ab Montag, UTC).
+    // Last price of each calendar week (weeks from Monday, UTC).
     fun woechentlich(kurse: List<Candle>): List<Pair<Long, Double>> =
         kurse.filter { it.close > 0 }.groupBy { Math.floorDiv(it.t + 3 * TAG, 7 * TAG) }.toSortedMap().values.map { w -> w.last().let { it.t to it.close } }
 
-    // Passender Vergleichsindex nach Land (Angabe von Yahoo, englisch) oder Endung des Kuerzels; sonst der MSCI World
-    // (ueber den iShares-ETF URTH). Kryptowerte und Indizes bekommen keinen.
+    // Suitable comparison index by country (value from Yahoo, English) or suffix of the symbol; otherwise the MSCI World
+    // (via the iShares ETF URTH). Cryptocurrencies and indices get none.
     fun index(symbol: String, land: String?): Pair<String, String>? {
         if (symbol.startsWith("^") || symbol.endsWith("-USD") || symbol.endsWith("-EUR")) return null
         val nachLand = when (land?.lowercase()) {

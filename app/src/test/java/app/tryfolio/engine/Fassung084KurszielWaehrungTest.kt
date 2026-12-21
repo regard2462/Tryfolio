@@ -4,9 +4,9 @@ import app.tryfolio.ui.Geldanzeige
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// B9 Befund 2: Das Kursziel der Analysten (Karte Chancen und Risiken) stand nach dem Start in Euro, die Seite in Dollar. Das Kursziel
-// hielt die Waehrung des ersten Aufbaus fest (Einstellungen und Wechselkurse laden erst danach) und rechnete nur mit den Kursen der
-// Wechselkurstabelle. Jetzt folgt es der Waehrung der Seite und rechnet bis zum Eintreffen der Tabelle mit dem Kurs der Anzeige.
+// B9 finding 2: the analysts' price target (card opportunities and risks) stood in euros after startup, the page in dollars. The price target
+// kept the currency of the first build (settings and exchange rates load only afterwards) and computed only with the rates of the
+// exchange rate table. Now it follows the currency of the page and computes with the display rate until the table arrives.
 class Fassung084KurszielWaehrungTest {
     private val folge = listOf("USD", "EUR", Waehrungsfolge.ORIGINAL)
     private val ersatz: (String) -> Double? = { w -> if (w == "USD") 1.0976 else null }

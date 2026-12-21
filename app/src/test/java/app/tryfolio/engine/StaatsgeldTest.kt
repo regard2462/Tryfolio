@@ -14,8 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Staatsgeld: Leser (USAspending, TED, Contracts Finder, EU-Haushalt), Zuordnung der Namen und Auswertung. Auszuege sind kurz
-// und selbst formuliert.
+// State money (Staatsgeld): readers (USAspending, TED, Contracts Finder, EU budget), matching of names and analysis. Excerpts are short
+// and worded ourselves.
 class StaatsgeldTest {
 
     private val lockheed = FirmaName.schluessel(listOf("Lockheed Martin"))
@@ -30,7 +30,7 @@ class StaatsgeldTest {
             {"id":"e-R","name":"LOCKHEED MARTIN CORPORATION","recipient_level":"R","amount":1.0e6}]}"""
         val liste = Staatsgeld.usaEmpfaengerLesen(text)
         assertEquals(5, liste.size)
-        // Mutter mit dem hoechsten Betrag; Toechter unter eigenem Namen und fremde Zusaetze zaehlen nicht
+        // Parent with the highest amount; subsidiaries under own name and foreign suffixes do not count
         assertEquals("b-P", Staatsgeld.usaEmpfaengerWaehlen(liste, lockheed)?.id)
         assertNull(Staatsgeld.usaEmpfaengerWaehlen(liste, FirmaName.schluessel(listOf("Sikorsky"))))
         assertNull(Staatsgeld.usaEmpfaengerWaehlen(liste, emptyList()))
@@ -39,7 +39,7 @@ class StaatsgeldTest {
 
     @Test
     fun haushaltsmonateZuKalendermonaten() {
-        // Haushaltsjahr beginnt im Oktober: Monat 1 ist der Oktober des Vorjahres, Monat 12 der September
+        // Fiscal year starts in October: month 1 is the October of the previous year, month 12 the September
         assertEquals(2025 to 10, Staatsgeld.kalender(2026, 1))
         assertEquals(2025 to 12, Staatsgeld.kalender(2026, 3))
         assertEquals(2026 to 1, Staatsgeld.kalender(2026, 4))
@@ -53,13 +53,13 @@ class StaatsgeldTest {
             {"aggregated_amount":1,"time_period":{"fiscal_year":"2026","month":"4"},"Contract_Obligations":40.0,"Direct_Obligations":2.0,"Grant_Obligations":3.0,"Idv_Obligations":0,"Loan_Obligations":900.0,"Other_Obligations":1.0},
             {"aggregated_amount":0,"time_period":{"fiscal_year":"2026","month":"2"},"Contract_Obligations":0,"Direct_Obligations":0,"Grant_Obligations":0,"Loan_Obligations":0,"Other_Obligations":0}]}"""
         val p = Staatsgeld.usaVerlaufLesen(text)
-        // Nullwerte entfallen
+        // Zero values are dropped
         assertEquals(5, p.size)
         val sep = p.filter { it.jahr == 2025 && it.monat == 9 }
         assertEquals(100.0, sep.first { it.art == Art.AUFTRAG }.betrag, 1e-9)
         assertEquals(5.0, sep.first { it.art == Art.ZUSCHUSS }.betrag, 1e-9)
         val jan = p.filter { it.jahr == 2026 && it.monat == 1 }
-        // Zuschuesse mit Direktzahlungen und sonstigen Hilfen
+        // Grants with direct payments and other aid
         assertEquals(6.0, jan.first { it.art == Art.ZUSCHUSS }.betrag, 1e-9)
         assertEquals(900.0, jan.first { it.art == Art.KREDIT }.betrag, 1e-9)
         assertTrue(p.all { it.quelle == Quelle.USA && it.waehrung == "USD" })
@@ -107,17 +107,17 @@ class StaatsgeldTest {
         assertEquals(5, s.gesamt)
         assertEquals(5, s.zuschlaege.size)
         assertEquals("Bundesamt & Co", s.zuschlaege[0].kaeufer)
-        // Doppelte Namen aus mehreren Sprachen zaehlen einmal
+        // Duplicate names from several languages count once
         assertEquals(listOf("Deutsche Telekom AG"), s.zuschlaege[3].gewinner)
         val telekom = FirmaName.schluessel(listOf("Deutsche Telekom"))
         val p = Staatsgeld.tedPosten(s.zuschlaege, telekom)
-        // Nummer 2 hat einen fremden Mitgewinner, 3 keinen Betrag, 5 keine Waehrung
+        // Number 2 has a foreign co-winner, 3 no amount, 5 no currency
         assertEquals(2, p.size)
         assertEquals(839389.0, p[0].betrag, 1e-9)
         assertEquals(3, p[0].monat)
         assertEquals("EUR", p[0].waehrung)
         assertEquals(Quelle.TED, p[0].quelle)
-        // Abgeschnittene Liste: nur Jahre ab dem Grenzjahr
+        // Truncated list: only years from the boundary year
         assertEquals(1, Staatsgeld.tedPosten(s.zuschlaege, telekom, abJahr = 2025).size)
         assertNull(Staatsgeld.tedLesen("{\"x\":1}"))
         assertEquals("https://ted.europa.eu/en/notice/-/detail/1-2025", Staatsgeld.tedAdresse("1-2025"))
@@ -136,7 +136,7 @@ class StaatsgeldTest {
         assertEquals(6, l.size)
         assertEquals("Redcar & Cleveland", l.last().kaeufer)
         val p = Staatsgeld.ukPosten(l, FirmaName.schluessel(listOf("Serco")))
-        // N1 einmal; N2 mehrere Lieferanten; N3 Platzhalterbetrag; N4 fremde Firma
+        // N1 once; N2 several suppliers; N3 placeholder amount; N4 foreign company
         assertEquals(listOf(9142634.0, 250000.0), p.map { it.betrag })
         assertEquals(12, p[0].monat)
         assertEquals(3, p[1].monat)
@@ -154,13 +154,13 @@ class StaatsgeldTest {
     fun euHaushaltLesenUndZuordnen() {
         val d = Staatsgeld.euLesen(euText)!!
         assertEquals(2022, d.jahr0)
-        // Zeile mit falscher Laenge wird verworfen
+        // Row with wrong length is discarded
         assertEquals(setOf("y:SIE.DE", "alphabetagamma"), d.firmen.keys)
         val s = Staatsgeld.euFuer(d, listOf("Siemens AG"), "SIE.DE")
         assertNotNull(s)
         assertEquals(listOf(0.0, 1000000.0, 2500000.0), s!!.betraege)
         assertEquals("Horizon Europe", s.programme.first().first)
-        // ohne Kuerzel ueber den Namen, nur wenn eindeutig
+        // without ticker via the name, only if unique
         assertNotNull(Staatsgeld.euFuer(d, listOf("Alpha Beta Gamma"), "XYZ"))
         assertNull(Staatsgeld.euFuer(d, listOf("Unbekannt Firma"), "XYZ"))
         assertNull(Staatsgeld.euFuer(null, listOf("Siemens"), "SIE.DE"))
@@ -174,11 +174,11 @@ class StaatsgeldTest {
     @Test
     fun auswertungFensterJahreUndKredite() {
         val heute = LocalDate.of(2026, 11, 14)
-        // Die letzten zwoelf vollstaendigen Monate: November 2025 bis Oktober 2026; davor November 2024 bis Oktober 2025
+        // The last twelve complete months: November 2025 to October 2026; before that November 2024 to October 2025
         val p = listOf(
             Staatsgeld.Posten(Quelle.USA, Art.AUFTRAG, 2026, 10, 600.0, "USD"),
             Staatsgeld.Posten(Quelle.USA, Art.AUFTRAG, 2025, 11, 300.0, "USD"),
-            // laufender Monat zaehlt noch nicht
+            // current month does not count yet
             Staatsgeld.Posten(Quelle.USA, Art.AUFTRAG, 2026, 11, 5000.0, "USD"),
             Staatsgeld.Posten(Quelle.USA, Art.ZUSCHUSS, 2026, 2, 100.0, "USD"),
             Staatsgeld.Posten(Quelle.USA, Art.KREDIT, 2026, 3, 7000.0, "USD"),
@@ -191,21 +191,21 @@ class StaatsgeldTest {
         )
         val kurs = { w: String -> when (w) { "USD" -> 1.0; "EUR" -> 2.0; else -> null } }
         val s = Staatsgeld.auswerten(p, heute, kurs, extraAuftraggeber = listOf("DoD" to 900.0), extraProgramme = listOf("Forschung" to 50.0), programmeEu = listOf("Horizon" to 70.0))!!
-        // Auftraege 600 + 300 + 2 * 150 = 1200, Zuschuesse 100; Kredit nicht in der Summe
+        // Contracts 600 + 300 + 2 * 150 = 1200, grants 100; loan not in the sum
         assertEquals(1300.0, s.zwoelf, 1e-9)
         assertEquals(1200.0, s.auftraege, 1e-9)
         assertEquals(100.0, s.zuschuesse, 1e-9)
         assertEquals(7000.0, s.kredite, 1e-9)
-        // Davor: 450 im Mai 2025 (Dezember 2024 liegt im Fenster davor: 200)
+        // Before: 450 in May 2025 (December 2024 lies in the window before: 200)
         assertEquals(650.0, s.vorher!!, 1e-9)
         assertEquals((1300.0 / 650.0 - 1) * 100, s.aenderung!!, 1e-9)
-        // Jahre ohne das laufende, EU-Haushalt in Euro umgerechnet: 2025 = 300 + 450 + 800, 2024 = 200
+        // Years without the current one, EU budget in euros converted: 2025 = 300 + 450 + 800, 2024 = 200
         assertEquals(listOf(2024 to 200.0, 2025 to 1550.0), s.jahre)
-        // Quelle ohne Kurs bleibt aus der Rechnung, die Zeilen nennen USA, TED und EU
+        // Source without rate stays out of the calculation, the rows name USA, TED and EU
         assertEquals(listOf(Quelle.USA, Quelle.TED, Quelle.EU), s.zeilen.map { it.quelle })
         assertEquals(2025, s.zeilen.last().jahr)
         assertEquals(800.0, s.zeilen.last().zuschuesse, 1e-9)
-        // Auftraggeber: Behoerde der USA und Besteller aus TED (zwoelf Monate), nach Betrag
+        // Contracting bodies: US agency and buyers from TED (twelve months), by amount
         assertEquals(listOf("DoD" to 900.0, "Bundesamt" to 300.0), s.auftraggeber)
         assertEquals(listOf("Horizon" to 70.0, "Forschung" to 50.0), s.programme)
     }
@@ -214,9 +214,9 @@ class StaatsgeldTest {
     fun auswertungOhneDatenIstNull() {
         val heute = LocalDate.of(2026, 11, 14)
         assertNull(Staatsgeld.auswerten(emptyList(), heute, { 1.0 }))
-        // Nur Posten ohne Kurs
+        // Only items without rate
         assertNull(Staatsgeld.auswerten(listOf(Staatsgeld.Posten(Quelle.UK, Art.AUFTRAG, 2026, 2, 5.0, "GBP")), heute, usd = { null }))
-        // Nur alte Posten: kein Betrag in zwoelf Monaten, aber ein Jahr zum Anzeigen
+        // Only old items: no amount in twelve months, but a year to display
         val alt = Staatsgeld.auswerten(listOf(Staatsgeld.Posten(Quelle.USA, Art.AUFTRAG, 2023, 5, 80.0, "USD")), heute, usd = { 1.0 })!!
         assertEquals(0.0, alt.zwoelf, 1e-9)
         assertNull(alt.aenderung)
@@ -229,7 +229,7 @@ class StaatsgeldTest {
         assertTrue(Staatsgeld.passt("Deutsche Telekom GmbH", telekom))
         assertTrue(Staatsgeld.passt("DEUTSCHE TELEKOM AG", telekom))
         assertTrue(Staatsgeld.passt("Deutsche Telekom Services GmbH & Co. KG", telekom))
-        // Eigene Unternehmen mit dem Namen als Anfang und Tochter unter fremdem Zusatz zaehlen nicht
+        // Own companies with the name as prefix and subsidiary under a foreign suffix do not count
         assertFalse(Staatsgeld.passt("Deutsche Telekom Security GmbH", telekom))
         assertFalse(Staatsgeld.passt("Telekom Austria AG", telekom))
         assertFalse(Staatsgeld.passt("Schneider und Partner Computervernetzung GmbH", telekom))
@@ -242,7 +242,7 @@ class StaatsgeldTest {
         assertNull(Staatsgeld.anteil(100.0, null))
         assertNull(Staatsgeld.anteil(100.0, 0.0))
         assertNull(Staatsgeld.anteil(0.0, 1000.0))
-        // Mehrjahresbetraege koennen den Umsatz uebersteigen, dann kein Anteil
+        // Multi-year amounts can exceed revenue, then no share
         assertNull(Staatsgeld.anteil(2000.0, 1000.0))
     }
 
@@ -266,7 +266,7 @@ class StaatsgeldTest {
                 assertFalse(k, t.contains('—') || t.contains(';'))
             }
         }
-        // Jede Quelle hat Namen und Hinweis
+        // Every source has a name and a note
         for (q in Quelle.values()) {
             assertTrue(q.name, "q.${q.name}" in StaatsgeldTexte.schluessel(true))
             assertTrue(q.name, "q.${q.name}.hinweis" in StaatsgeldTexte.schluessel(true))

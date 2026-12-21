@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 5.94: Netto-Leerverkaufspositionen aus der CSV des Bundesanzeigers, Katar ohne Quelle.
+// 5.94: net short positions from the Bundesanzeiger CSV, Qatar without source.
 class Fassung594QuellenTest {
     private val heute = java.time.LocalDate.of(2026, 11, 2)
 
@@ -24,9 +24,9 @@ class Fassung594QuellenTest {
         val cancom = e.datei.titel.getValue("DE0005419105")
         assertEquals(1.92, cancom.summe, 1e-9)
         assertEquals("Citadel Advisors LLC", cancom.positionen.first().h)
-        // Vor dem 1. September gab es keine veroeffentlichte Position
+        // Before September 1 there was no published position
         assertEquals(0.0, cancom.verlauf.first().s, 1e-9)
-        // Nur aktuelle Positionen: getrennt fuer das Fortschreiben
+        // Only current positions: separate for carrying forward
         assertNotNull(e.offen)
         assertEquals(2, e.offen!!.getValue("DE0005419105").second.size)
         assertEquals("DE", Leerpositionen.landFuerIsin("DE0005419105"))
@@ -39,11 +39,11 @@ class Fassung594QuellenTest {
             "\"Two Sigma Investments, LP\",\"PUMA SE\",\"DE0006969603\",\"0,49\",\"2026-10-01\"\n" +
             "\"Two Sigma Investments, LP\",\"PUMA SE\",\"DE0006969603\",\"0,89\",\"2026-08-03\"\n"
         val e = RegisterImport.erkennen(csv.toByteArray(), heute) as RegisterImport.Ergebnis.Leer
-        // Eine Meldung unter 0,5 % schliesst die Position: nur Citadel bleibt offen
+        // A filing below 0.5 % closes the position: only Citadel stays open
         val puma = e.datei.titel.getValue("DE0006969603")
         assertEquals(listOf("Citadel Advisors LLC"), puma.positionen.map { it.h })
         assertEquals(0.59, puma.summe, 1e-9)
-        // Im September zaehlt Two Sigma noch mit
+        // In September Two Sigma still counts
         assertEquals(0.89, puma.verlauf.first { it.t == "2026-09-07" }.s, 1e-9)
         assertNull(e.offen)
     }

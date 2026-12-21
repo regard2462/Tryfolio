@@ -12,16 +12,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Konzern und Leitung: Organe nach Rechtsform und Sitz, Zusammenfuehren der Toechter, GLEIF-Kinder, Wikidata-Leitung, Kernzeile.
+// Group and management: corporate bodies by legal form and seat, merging the subsidiaries, GLEIF children, Wikidata management, key line.
 class Fassung080KonzernTest {
 
-    // Gekuerzte echte Antwort von api.gleif.org (direct-children der Alphabet Inc., Seite 1, drei von vier Datensaetzen)
+    // Shortened real response from api.gleif.org (direct-children of Alphabet Inc., page 1, three of four records)
     private val gleifSeite = """{"meta":{"pagination":{"currentPage":1,"perPage":4,"from":1,"to":4,"total":32,"lastPage":8}},"data":[{"type":"lei-records","id":"9845003T366A4EB2EE58","attributes":{"lei":"9845003T366A4EB2EE58","entity":{"legalName":{"name":"GOOGLE CLOUD FRANCE","language":"fr"},"otherNames":[],"legalAddress":{"country":"FR"},"jurisdiction":"FR","status":"ACTIVE"}}},{"type":"lei-records","id":"6488JJ7LW4MS85G57298","attributes":{"lei":"6488JJ7LW4MS85G57298","entity":{"legalName":{"name":"Google Payment Lithuania, UAB","language":"lt"},"otherNames":[],"legalAddress":{"country":"LT"},"jurisdiction":"LT","status":"ACTIVE"}}},{"type":"lei-records","id":"98450066EDFC0Y6C2A54","attributes":{"lei":"98450066EDFC0Y6C2A54","entity":{"legalName":{"name":"GOOGLE ARGENTINA S.R.L.","language":"es"},"otherNames":[],"legalAddress":{"country":"AR"},"jurisdiction":"AR","status":"ACTIVE"}}}]}"""
 
-    // Gekuerzte echte Aussagen aus wikidata.org (Eintrag der Apple Inc.): zwei beendete CEO-Amtszeiten, aktueller Vorsitz, ein beendetes Board-Mandat
+    // Shortened real statements from wikidata.org (entry of Apple Inc.): two ended CEO terms, current chair, one ended board mandate
     private val wikidata = """{"entities":{"Q312":{"claims":{"P169":[{"mainsnak":{"datavalue":{"value":{"id":"Q926972"}}},"rank":"normal","qualifiers":{"P580":[{"datavalue":{"value":{"time":"+1977-01-01T00:00:00Z","precision":9}}}],"P582":[{"datavalue":{"value":{"time":"+1981-01-01T00:00:00Z","precision":9}}}]}},{"mainsnak":{"datavalue":{"value":{"id":"Q369783"}}},"rank":"normal","qualifiers":{"P580":[{"datavalue":{"value":{"time":"+1981-01-01T00:00:00Z","precision":9}}}],"P582":[{"datavalue":{"value":{"time":"+1983-01-01T00:00:00Z","precision":9}}}]}}],"P488":[{"mainsnak":{"datavalue":{"value":{"id":"Q709063"}}},"rank":"normal","qualifiers":{"P580":[{"datavalue":{"value":{"time":"+2011-11-15T00:00:00Z","precision":11}}}]}}],"P3320":[{"mainsnak":{"datavalue":{"value":{"id":"Q5494950"}}},"rank":"normal","qualifiers":{"P582":[{"datavalue":{"value":{"time":"+2006-10-00T00:00:00Z","precision":10}}}]}}]}}}}"""
 
-    // Selbst formuliert: aktuelle CEO-Aussage, zwei Board-Aussagen und zwei Toechter (eine beendet)
+    // Self-written: current CEO statement, two board statements and two subsidiaries (one ended)
     private val wikidataAktuell = """{"entities":{"Q1":{"claims":{"P169":[{"mainsnak":{"datavalue":{"value":{"id":"Q10"}}},"rank":"normal","qualifiers":{"P580":[{"datavalue":{"value":{"time":"+2011-08-24T00:00:00Z","precision":11}}}]}}],"P3320":[{"mainsnak":{"datavalue":{"value":{"id":"Q10"}}},"rank":"normal"},{"mainsnak":{"datavalue":{"value":{"id":"Q11"}}},"rank":"normal"}],"P355":[{"mainsnak":{"datavalue":{"value":{"id":"Q20"}}},"rank":"normal","qualifiers":{"P1107":[{"datavalue":{"value":{"amount":"+0.51"}}}]}},{"mainsnak":{"datavalue":{"value":{"id":"Q21"}}},"rank":"normal","qualifiers":{"P582":[{"datavalue":{"value":{"time":"+2015-01-01T00:00:00Z","precision":9}}}]}}]}}}}"""
 
     @Test
@@ -162,7 +162,7 @@ class Fassung080KonzernTest {
         assertEquals(listOf(Rolle.MITGLIED), p[2].rollen)
         assertEquals(listOf(Rolle.OFFICER), p[3].rollen)
         assertTrue(KonzernQuellen.fuehrungAusMeldungen(liste, "ABC").isEmpty())
-        // Die Namen der Meldungen stehen schon in Anzeigeform: kein zweites Umstellen ("D. Levinson Arthur")
+        // The names of the filings are already in display form: no second reordering ("D. Levinson Arthur")
         val l2 = listOf(g("Arthur D Levinson", "A", "", "2026-03-01"))
         assertEquals(listOf("Arthur D. Levinson"), KonzernQuellen.fuehrungAusMeldungen(l2, "xyz").map { it.name })
     }

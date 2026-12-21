@@ -12,9 +12,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /*
- * Tryfolio 0.86: Datumsfeld der Terminzeilen (Ereignisse). Zeigt alle zwoelf Monate in Deutsch und Englisch bei Schrift 1,0, 1,3 und
- * 2,0. Geprueft wird, dass jedes Kuerzel und jeder Tag in einer Zeile steht und nicht breiter ist als sein Feld. Ohne Netz, feste
- * Tage (Mittag, Zeitzone Europe/Berlin).
+ * Tryfolio 0.86: date box of the event rows (events). Shows all twelve months in German and English at font scale 1.0, 1.3 and
+ * 2.0. It is checked that every abbreviation and every day is on one line and not wider than its box. Without network, fixed
+ * days (noon, time zone Europe/Berlin).
  */
 class Fassung0112EreignisseDatumBildTest : BildTestBasis() {
 
@@ -46,13 +46,13 @@ class Fassung0112EreignisseDatumBildTest : BildTestBasis() {
 
     @Test
     fun alleMonateSindVollstaendigSichtbar() {
-        // Kuerzel und Tage stehen je Variante einzeilig und ohne Ueberlauf da
+        // Abbreviations and days appear on one line and without overflow in every variant
         val gefunden = ArrayList<String>()
         val tage = listOf("02", "28", "31", "15", "01", "30", "07", "19", "29", "09", "11", "24")
         aufnehmen("ereignisse_datumsfeld", varianten, nachher = { v ->
             gefunden += einzeilig(DatumKuerzel.alle(v.lang == Lang.DE), "Datumsfeld", v)
             gefunden += einzeilig(tage, "Datumstag", v)
-            // Der Titel bricht nie mitten im Wort: er steht in einer Zeile, auch neben dem Wert rechts
+            // The title never breaks in the middle of a word: it is on one line, even next to the value on the right
             gefunden += einzeilig(listOf(if (v.lang == Lang.DE) "Geschäftszahlen" else "Earnings"), "Ereignistitel", v)
         }) { Szene() }
         befundeAbgleichen(gefunden)

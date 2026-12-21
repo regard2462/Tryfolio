@@ -2,16 +2,16 @@ package app.tryfolio.engine
 
 import java.time.LocalDate
 
-// Zentrale Uhr: Alles, was vom Datum abhaengt und geprueft werden soll, fragt hier statt bei der Systemuhr. Im Betrieb
-// ist das die Systemuhr; Tests stellen sie vor (Zeitreise).
+// Central clock: everything that depends on the date and is to be tested asks here instead of the system clock. In operation
+// this is the system clock; tests move it forward (time travel).
 object Uhr {
     @Volatile private var versatzMs = 0L
 
     fun jetzt(): Long = System.currentTimeMillis() + versatzMs
 
-    // Heutiges Datum nach UTC.
+    // Today's date according to UTC.
     fun heute(): LocalDate = LocalDate.ofEpochDay(Math.floorDiv(jetzt(), 86_400_000L))
 
-    // Nur fuer Tests: die Uhr um tage Tage vorstellen (0: Systemuhr).
+    // Only for tests: move the clock forward by tage days (0: system clock).
     internal fun vorstellenTage(tage: Long) { versatzMs = tage * 86_400_000L }
 }

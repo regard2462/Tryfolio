@@ -10,7 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 
-// Ereignisse-Blatt: Die Ueberschrift der vergangenen Termine ist kurz, "je Aktie" steht an den Betraegen der Ex-Dividende.
+// Events sheet: the heading of the past dates is short, "je Aktie" (per share) is at the amounts of the ex-dividend.
 class Fassung0212DividendeJeAktieTest {
     @Before fun sprache() { I18n.lang = Lang.DE }
     @After fun zurueck() { I18n.lang = Lang.DE }

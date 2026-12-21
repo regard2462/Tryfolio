@@ -11,18 +11,18 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Risikofaktoren des juengsten 10-K gegen den des Vorjahres (Item 1A, 0.88): welche Risiken neu hinzukamen und welche entfallen
-// sind. Verglichen werden die Ueberschriftsaetze der Risiken (fett am Anfang jedes Risikos, BerichtText.risikoliste) im Wortlaut
-// der Firma. Eine umformulierte Ueberschrift zaehlt als dasselbe Risiko, wenn genug Woerter gleich sind. Gibt die Gliederung beider
-// Berichte keinen belastbaren Vergleich her (zu wenige Ueberschriften, ein Abschnitt abgeschnitten, kaum Uebereinstimmung), steht
-// kein Vergleich da und nichts wird als neu oder gestrichen gemeldet. Quelle: SEC EDGAR, oeffentliche Einreichungen.
+// Risk factors of the latest 10-K against those of the previous year (Item 1A, 0.88): which risks were added and which were
+// dropped. Compared are the heading sentences of the risks (bold at the start of each risk, BerichtText.risikoliste) in the company's
+// wording. A reworded heading counts as the same risk if enough words are the same. If the structure of the two
+// reports does not yield a reliable comparison (too few headings, a section cut off, hardly any match), no
+// comparison is shown and nothing is reported as new or removed. Source: SEC EDGAR, public submissions.
 object RisikoVergleich {
     const val QUELLE = "U.S. Securities and Exchange Commission (EDGAR)"
 
     enum class Status { OK, NICHT_VERGLEICHBAR, KEIN_VORJAHR, KEIN_10K, FEHLER, OHNE_KONTAKT }
 
-    // Auswertung je Wert; eingangNeu und eingangAlt sind die Einreichungsdaten (JJJJ-MM-TT) beider Berichte, accNeu der juengste
-    // Bericht (ohne Aenderung des Berichts muss nichts neu gelesen werden), abgerufen die letzte Nachfrage bei der SEC (ms)
+    // Evaluation per security; eingangNeu and eingangAlt are the submission dates (YYYY-MM-DD) of both reports, accNeu the latest
+    // report (without a change of the report nothing has to be reread), abgerufen the last query to the SEC (ms)
     @Serializable
     class Ergebnis(
         val status: Int = Status.OK.ordinal,
@@ -46,10 +46,10 @@ object RisikoVergleich {
 
     fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    // ------------------------------------------------------------ Vergleich der Ueberschriften
+    // ------------------------------------------------------------ Comparison of the headings
 
-    // Woerter ohne Fuellwoerter, Jahreszahlen und Mehrzahl-s, damit „We may be subject to ... in 2025“ und „We may be subject to ... in
-    // 2026“ gleich lesen
+    // Words without filler words, year numbers and plural s, so that „We may be subject to ... in 2025“ and „We may be subject to ... in
+    // 2026“ read the same
     private val FUELLER = setOf(
         "the", "and", "our", "for", "from", "that", "with", "this", "these", "those", "may", "might", "could", "would", "will", "can", "its", "their", "have", "has",
         "are", "was", "were", "been", "not", "any", "such", "also", "than", "into", "over", "under", "which", "who", "other", "some", "all", "more", "most", "being",
@@ -59,8 +59,8 @@ object RisikoVergleich {
         s.lowercase().replace(Regex("[^a-z ]"), " ").split(' ').filter { it.length > 2 && it !in FUELLER }
             .map { if (it.length > 4 && it.endsWith("s") && !it.endsWith("ss")) it.dropLast(1) else it }.toSet()
 
-    // Aehnlichkeit zweier Ueberschriften (0 bis 1): Dice-Mass der Wortmengen; ist die kuerzere fast ganz in der laengeren enthalten
-    // (ab fuenf Woertern), gilt mindestens 0,7
+    // Similarity of two headings (0 to 1): Dice coefficient of the word sets; if the shorter one is almost entirely contained in the longer
+    // (from five words), at least 0.7 applies
     internal fun aehnlich(a: Set<String>, b: Set<String>): Double {
         if (a.isEmpty() || b.isEmpty()) return 0.0
         val gemeinsam = a.count { it in b }
@@ -74,8 +74,8 @@ object RisikoVergleich {
 
     class Vergleich(val neu: List<String>, val gestrichen: List<String>, val gleich: Int)
 
-    // Zuordnung eins zu eins, die aehnlichsten Paare zuerst; was keinen Partner hat, ist neu (im neuen Bericht) oder gestrichen
-    // (nur im alten). Die Reihenfolge der Listen ist die des jeweiligen Berichts.
+    // One-to-one assignment, the most similar pairs first; what has no partner is new (in the new report) or removed
+    // (only in the old one). The order of the lists is that of the respective report.
     fun vergleichen(neu: List<String>, alt: List<String>): Vergleich {
         val wn = neu.map { woerter(it) }
         val wa = alt.map { woerter(it) }
@@ -95,13 +95,13 @@ object RisikoVergleich {
         return Vergleich(neu.filterIndexed { i, _ -> !neuBelegt[i] }, alt.filterIndexed { j, _ -> !altBelegt[j] }, gleich)
     }
 
-    // Mindestzahl erkannter Ueberschriften je Bericht, Grenze fuer das Verhaeltnis der Anzahlen und Anteil der zugeordneten
+    // Minimum number of recognized headings per report, limit for the ratio of the counts and share of the matched ones
     const val MIN_UEBERSCHRIFTEN = 5
     private const val MAX_VERHAELTNIS = 2.5
     private const val MIN_ANTEIL_GLEICH = 0.4
     const val MAX_LISTE = 40
 
-    // Ergebnis aus den Listen beider Berichte; ohne belastbare Grundlage NICHT_VERGLEICHBAR
+    // Result from the lists of both reports; without a reliable basis NICHT_VERGLEICHBAR
     fun auswerten(neu: BerichtText.Risikoliste?, alt: BerichtText.Risikoliste?, eingangNeu: String, eingangAlt: String, acc: String, t: Long): Ergebnis {
         fun nein() = Ergebnis(Status.NICHT_VERGLEICHBAR.ordinal, eingangNeu = eingangNeu, eingangAlt = eingangAlt, accNeu = acc, abgerufen = t)
         if (neu == null || alt == null || !neu.vollstaendig || !alt.vollstaendig) return nein()
@@ -115,11 +115,11 @@ object RisikoVergleich {
         )
     }
 
-    // ------------------------------------------------------------ Einreichungen (10-K)
+    // ------------------------------------------------------------ Submissions (10-K)
 
     class Bericht(val acc: String, val eingang: String, val datei: String)
 
-    // 10-K aus Spalten einer Einreichungsliste (nur die Form 10-K, keine Nachtraege), neueste zuerst
+    // 10-K from columns of a submission list (only form 10-K, no amendments), newest first
     private fun berichteAusSpalten(o: JsonObject): List<Bericht> {
         fun spalte(k: String) = o[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
         val formen = spalte("form"); val nummern = spalte("accessionNumber"); val tage = spalte("filingDate"); val dateien = spalte("primaryDocument")
@@ -130,22 +130,22 @@ object RisikoVergleich {
         }.sortedByDescending { it.eingang }
     }
 
-    // 10-K der letzten Einreichungen (Antwort von data.sec.gov/submissions)
+    // 10-K of the recent submissions (response of data.sec.gov/submissions)
     fun berichte(subs: String): List<Bericht> = runCatching {
         berichteAusSpalten(json.parseToJsonElement(subs).jsonObject["filings"]!!.jsonObject["recent"]!!.jsonObject)
     }.getOrDefault(emptyList())
 
-    // 10-K einer Datei mit aelteren Einreichungen (die Spalten stehen dort ohne Umschlag)
+    // 10-K of a file with older submissions (the columns are there without a wrapper)
     fun berichteAeltere(text: String): List<Bericht> = runCatching { berichteAusSpalten(json.parseToJsonElement(text).jsonObject) }.getOrDefault(emptyList())
 
-    // Namen der Dateien mit aelteren Einreichungen, die submissions nennt (neueste zuerst)
+    // Names of the files with older submissions that submissions lists (newest first)
     fun aeltereDateien(subs: String): List<String> = runCatching {
         json.parseToJsonElement(subs).jsonObject["filings"]!!.jsonObject["files"]!!.jsonArray
             .mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.filter { Regex("^[A-Za-z0-9._-]+\\.json$").matches(it) }
     }.getOrDefault(emptyList())
 
-    // Der Bericht des Vorjahres: der naechstaeltere 10-K, wenn er etwa ein Jahr vor dem neuen eingereicht wurde (250 bis 500 Tage);
-    // sonst fehlt ein Jahr oder es ist ein anderer Zeitraum und es gibt keinen Vergleich
+    // The previous year's report: the next older 10-K, if it was filed about one year before the new one (250 to 500 days);
+    // otherwise a year is missing or it is a different period and there is no comparison
     fun vorjahr(neu: Bericht, liste: List<Bericht>): Bericht? {
         val tag = runCatching { java.time.LocalDate.parse(neu.eingang).toEpochDay() }.getOrNull() ?: return null
         return liste.filter { it.eingang < neu.eingang }.maxByOrNull { it.eingang }?.takeIf {
@@ -155,15 +155,15 @@ object RisikoVergleich {
     }
 }
 
-// Netz fuer den Vergleich: Antworttext der SEC (Kennung mit Kontakt gehoert in die Umsetzung) und das Hauptdokument eines 10-K
-// (HTML) bis weit hinter den Beginn der Risikofaktoren; null bei Fehler
+// Network for the comparison: response text of the SEC (identifier with contact belongs in the implementation) and the main document of a 10-K
+// (HTML) up to well beyond the start of the risk factors; null on error
 interface RisikoAbruf {
     suspend fun sec(url: String): String?
     suspend fun bericht(url: String): String?
 }
 
-// Abruf und Speicher des Vergleichs. Gelesen wird erst, wenn die Person die Zeile aufklappt; die SEC wird je Wert hoechstens einmal
-// pro Woche gefragt, die beiden Berichte nur, wenn ein neuer 10-K vorliegt. Ein Netzfehler wird nicht gespeichert.
+// Fetch and storage of the comparison. Reading happens only when the person expands the row; the SEC is queried at most once
+// per week per security, the two reports only if there is a new 10-K. A network error is not stored.
 class RisikoVergleichAbruf(
     private val abruf: RisikoAbruf,
     private val speicher: FirmenSpeicher,
@@ -191,7 +191,7 @@ class RisikoVergleichAbruf(
         return e
     }
 
-    // Gespeicherter Stand ohne Abruf; null ohne Stand
+    // Stored state without fetch; null without state
     suspend fun gespeichert(symbol: String): RisikoVergleich.Ergebnis? = sperre.withLock { werte()[symbol] }
 
     private fun fehler(alt: RisikoVergleich.Ergebnis?) = alt ?: RisikoVergleich.Ergebnis(RisikoVergleich.Status.FEHLER.ordinal)
@@ -205,12 +205,12 @@ class RisikoVergleichAbruf(
         var liste = RisikoVergleich.berichte(subs)
         val neu = liste.maxByOrNull { it.eingang }
             ?: return@withLock ablegen(symbol, RisikoVergleich.Ergebnis(RisikoVergleich.Status.KEIN_10K.ordinal, abgerufen = t))
-        // Derselbe Bericht wie beim letzten Mal: nur die Nachfrage vermerken
+        // The same report as last time: only note the query
         if (alt != null && alt.accNeu == neu.acc && alt.art in setOf(RisikoVergleich.Status.OK, RisikoVergleich.Status.NICHT_VERGLEICHBAR, RisikoVergleich.Status.KEIN_VORJAHR)) {
             return@withLock ablegen(symbol, RisikoVergleich.Ergebnis(alt.status, alt.neu, alt.gestrichen, alt.gleich, alt.eingangNeu, alt.eingangAlt, alt.accNeu, t))
         }
         var vor = RisikoVergleich.vorjahr(neu, liste)
-        // Steht der Vorjahresbericht nicht in den letzten Einreichungen (viele Meldungen), hilft die erste Datei mit aelteren
+        // If the previous year's report is not among the recent submissions (many filings), the first file with older ones helps
         if (vor == null) {
             val datei = RisikoVergleich.aeltereDateien(subs).firstOrNull()
             if (datei != null) {

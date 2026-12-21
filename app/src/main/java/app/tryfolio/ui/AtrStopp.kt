@@ -9,7 +9,7 @@ import app.tryfolio.i18n.S
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// ATR ueber 20 Tage in Prozent des Kurses aus den zwischengespeicherten Tageskerzen; 0, solange nichts da ist.
+// ATR over 20 days in percent of the price from the cached daily candles; 0 as long as nothing is there.
 @Composable
 internal fun rememberAtrProzent(state: AppState, symbol: String): Double {
     val atr by produceState(0.0, symbol) {
@@ -19,8 +19,8 @@ internal fun rememberAtrProzent(state: AppState, symbol: String): Double {
     return atr
 }
 
-// Stoppkurs im Abstand von zwei ATR; ein Tipp uebernimmt den Abstand in die Rechnung der Positionsgroesse.
-// Ohne ATR erscheint nichts. kurs: aktueller Kurs in Euro.
+// Stop price at a distance of two ATR; a tap takes over the distance into the position size calculation.
+// Without ATR nothing appears. kurs: current price in euros.
 @Composable
 internal fun AtrStopp(state: AppState, symbol: String, kurs: Double, onWahl: (Double) -> Unit) {
     val faktor = AtrAbstand.FAKTOREN.first()

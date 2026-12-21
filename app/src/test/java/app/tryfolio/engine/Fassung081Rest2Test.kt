@@ -20,15 +20,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 0.81, zweite Restrunde: Hoch und Tief des Charts aus Hoch- und Tiefkursen, „Nahe am Kurs“ mit Mindestnaehe,
-// Pausibilitaetsgrenze der Bewertung gegen die eigene Geschichte, Minuszeichen in Fmt.num, Texte (Wettbewerbsvorteil,
-// Levermann, Zufallsdepots, Copytrading) in beiden Sprachen und die Finanzwissen-Dateien (Verweise, Einheiten, Inhaltsuebersicht).
+// Version 0.81, second remainder round: high and low of the chart from high and low prices, „Nahe am Kurs“ with minimum proximity,
+// plausibility limit of the valuation against its own history, minus sign in Fmt.num, texts (competitive advantage,
+// Levermann, random portfolios, copy trading) in both languages and the Finanzwissen files (references, units, table of contents).
 class Fassung081Rest2Test {
 
     @After
     fun zurueck() { I18n.lang = Lang.DE }
 
-    // ------------------------------------------------------------ 127, 136: Hoch und Tief aus den Kerzen
+    // ------------------------------------------------------------ 127, 136: high and low from the candles
 
     private fun kerze(t: Long, hoch: Double, tief: Double, schluss: Double) = Candle(t, schluss, hoch, tief, schluss)
 
@@ -42,14 +42,14 @@ class Fassung081Rest2Test {
     }
 
     @Test fun hochTiefOhneHochkurseFaelltAufSchlusskurseZurueck() {
-        // Spark-Kerzen und Quellen ohne Hoch und Tief: alle vier Werte gleich dem Schluss
+        // spark candles and sources without high and low: all four values equal the close
         val k = listOf(1.0, 2.0, 5.0, 3.0).mapIndexed { i, c -> Candle(i.toLong(), c, c, c, c) }
         val ht = hochTiefAusKerzen(k)!!
         assertEquals(2, ht.indexHoch)
         assertEquals(5.0, ht.hoch, 0.0)
         assertEquals(0, ht.indexTief)
         assertEquals(1.0, ht.tief, 0.0)
-        // Unsinnige Werte (Hoch unter dem Schluss, Tief ueber dem Schluss, NaN) zaehlen nicht
+        // nonsensical values (high below the close, low above the close, NaN) do not count
         val kaputt = listOf(Candle(0, 10.0, 9.0, 11.0, 10.0), Candle(1, 10.0, Double.NaN, Double.NaN, 12.0), Candle(2, 10.0, 11.0, 9.5, 10.5))
         val h2 = hochTiefAusKerzen(kaputt)!!
         assertEquals(12.0, h2.hoch, 0.0)
@@ -58,7 +58,7 @@ class Fassung081Rest2Test {
         assertNull(hochTiefAusKerzen(listOf(kerze(1, 4.0, 3.0, 3.5))))
     }
 
-    // ------------------------------------------------------------ 156: Nahe am Kurs
+    // ------------------------------------------------------------ 156: near the price
 
     private data class Schein(val id: String, val strike: Double, val verfall: Long)
 
@@ -68,7 +68,7 @@ class Fassung081Rest2Test {
             Schein("d360", 360.0, 3L) to 0.45, Schein("e150", 150.0, 3L) to 0.90,
         )
         val ids = DerivateListe.nahe(liste, 377.0, { it.strike }, { it.verfall }).map { it.first.id }
-        // 485 liegt 28,6 % ueber dem Kurs, 150 weit darunter: beide fehlen
+        // 485 lies 28.6 % above the price, 150 far below: both are missing
         assertEquals(listOf("c377", "b390", "d360"), ids)
         assertTrue(DerivateListe.istNahe(450.0, 377.0))
         assertFalse(DerivateListe.istNahe(485.0, 377.0))
@@ -88,7 +88,7 @@ class Fassung081Rest2Test {
         assertTrue(de.isNotEmpty())
     }
 
-    // ------------------------------------------------------------ 130a: Plausibilitaetsgrenze
+    // ------------------------------------------------------------ 130a: plausibility limit
 
     @Test fun vielfacheUeberDerGrenzeSindNichtAussagekraeftig() {
         assertEquals(100.0, Historie078.obergrenze(Historie078.Art.EV_EBITDA), 0.0)
@@ -104,7 +104,7 @@ class Fassung081Rest2Test {
         }
     }
 
-    // ------------------------------------------------------------ 169: Minuszeichen
+    // ------------------------------------------------------------ 169: minus sign
 
     @Test fun numTraegtDasEchteMinuszeichen() {
         I18n.lang = Lang.DE
@@ -117,7 +117,7 @@ class Fassung081Rest2Test {
         assertEquals("−1,234.5", Fmt.num(-1234.5, 1))
     }
 
-    // ------------------------------------------------------------ 171, 132: Texte
+    // ------------------------------------------------------------ 171, 132: texts
 
     @Test fun wettbewerbsvorteilStattMoat() {
         I18n.lang = Lang.DE
@@ -136,7 +136,7 @@ class Fassung081Rest2Test {
         assertEquals("", S.levKurz("KGV_SCHNITT", false))
     }
 
-    // ------------------------------------------------------------ 172, 175: Texte der Zufallsdepots und des Copytradings
+    // ------------------------------------------------------------ 172, 175: texts of the random portfolios and of copy trading
 
     @Test fun zufallsdepotsHabenEineIndexMarke() {
         for (de in listOf(true, false)) {
@@ -156,7 +156,7 @@ class Fassung081Rest2Test {
         }
     }
 
-    // ------------------------------------------------------------ Finanzwissen-Dateien
+    // ------------------------------------------------------------ Finanzwissen files
 
     private fun datei(pfad: String): File = listOf(
         File("src/main/assets/finanzwissen/$pfad"), File("app/src/main/assets/finanzwissen/$pfad"), File("../app/src/main/assets/finanzwissen/$pfad"),
@@ -186,7 +186,7 @@ class Fassung081Rest2Test {
     }
 
     @Test fun auslandssteuerStehtNurInLektionSechs() {
-        // Die Anrechnung ausländischer Steuer gehört in „Quellensteuer und ausländische Broker“, nicht mitten in „Verluste verrechnen“
+        // the crediting of foreign tax belongs in „Quellensteuer und ausländische Broker“, not in the middle of „Verluste verrechnen“
         assertFalse(text("data/us/lektionen/m16-l04.json").contains("Anrechnung ausländischer Steuer"))
         assertFalse(text("data/en/us/lektionen/m16-l04.json").contains("Foreign tax credit"))
         assertTrue(text("data/us/lektionen/m16-l06.json").contains("Foreign Tax Credit"))
@@ -195,7 +195,7 @@ class Fassung081Rest2Test {
     @Test fun sprungleisteSuchtSchluesselOhneLadeeintraege() {
         val ziele = sprungZiele()
         val struktur = ziele.first { it.thema == HintergrundThema.STRUKTUR }
-        // Die Lader ohne Hoehe stehen vor den Abschnitten: Dorthin rollen waere kein Sprung
+        // the loaders without height stand before the sections: scrolling there would not be a jump
         assertFalse(passtZuZiel(struktur, "struktur-lader"))
         assertFalse(passtZuZiel(struktur, "konzern-lader"))
         assertTrue(passtZuZiel(struktur, "struktur-kern"))
@@ -210,7 +210,7 @@ class Fassung081Rest2Test {
         assertFalse(passtZuZiel(handelnde, "hintergrund-tor"))
         assertFalse(passtZuZiel(handelnde, "hintergrund-sprung"))
         assertFalse(passtZuZiel(handelnde, 5))
-        // Jede Kennung gehoert zu genau einem Thema
+        // every identifier belongs to exactly one topic
         val ids = ziele.flatMap { it.ids }
         assertEquals(ids.size, ids.toSet().size)
         assertEquals(ziele.size, ziele.map { it.thema }.toSet().size)
@@ -228,7 +228,7 @@ class Fassung081Rest2Test {
     }
 
     @Test fun lektionDeutschlandKennzeichenBleibtFuerDieAktieAlsUnternehmensanteil() {
-        // Thema 6 Lektion 1 hat keine US-Fassung: Sie bleibt als „Beschreibt Deutschland“ gekennzeichnet
+        // topic 6 lesson 1 has no US version: it stays marked as „Beschreibt Deutschland“ (describes Germany)
         assertFalse(datei("data/us/lektionen").listFiles()!!.any { it.name == "m06-l01.json" })
         assertTrue(text("data/kurs.json").contains("\"m06-l01\""))
     }

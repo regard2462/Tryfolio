@@ -18,14 +18,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// Oberer Teil der Wertpapierseite ohne Fenster (5.92): Glocke und Notiz in der Kopfzeile, Chart ohne Chips darunter,
-// Kursspanne als Zeile, Position mit Haltedauer, alle zehn Indikatoren mit Trefferbilanz, Hebelprodukte als Karte und
-// der erweiterte Chart mit Einfuehrung. Kurse echt von Yahoo; Bilder und Ablauf (wertpapierkopf.txt) unter
+// Upper part of the security page without a window (5.92): bell and note in the header row, chart without chips below it,
+// price range as a row, position with holding period, all ten indicators with hit record, leveraged products as a card and
+// the extended chart with introduction. Real prices from Yahoo; images and sequence (wertpapierkopf.txt) under
 // build/testbilder.
 @OptIn(ExperimentalTestApi::class)
 class WertpapierKopfOberflaecheTest : RundgangBasis("wertpapierkopf.txt") {
 
-    // Rollt die Liste mit dem Anker um px Pixel weiter.
+    // Scrolls the list with the anchor on by px pixels.
     private fun DesktopComposeUiTest.rolle(px: Float, anker: String) {
         val liste = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyDescendant(hasText(anker)))
             .fetchSemanticsNodes().last().id
@@ -40,7 +40,7 @@ class WertpapierKopfOberflaecheTest : RundgangBasis("wertpapierkopf.txt") {
         c.state.springeZu(WidgetZiel.instrument("AAPL"))
         assertTrue("Seite", warteText(S.sell, ms = 30_000))
         zeit(12_000)
-        // Kopfzeile: Notiz gefuellt, Glocke leer; keine Chips mehr unter dem Chart
+        // Header row: note filled, bell empty; no more chips below the chart
         assertTrue("Notiz-Symbol", onAllNodesWithContentDescription(S.notiz).fetchSemanticsNodes().isNotEmpty())
         assertTrue("Glocke", onAllNodesWithContentDescription(S.bwPreisalarm).fetchSemanticsNodes().isNotEmpty())
         assertTrue("keine Chips", !da(S.bwPreisalarm))
@@ -49,7 +49,7 @@ class WertpapierKopfOberflaecheTest : RundgangBasis("wertpapierkopf.txt") {
         notiere("Kursspanne als Zeile: " + da("In 30 Tagen", teil = true))
         foto("40-kopf-position")
 
-        // Alle zehn Indikatoren: drei einschalten, Bilanz abwarten (seit 0.76 schiebt der Kasten Signale den Chart nach unten)
+        // All ten indicators: switch on three, wait for the record (since 0.76 the signals box pushes the chart down)
         rolle(600f, S.indButton)
         tippe("1J")
         zeit(4000)
@@ -57,7 +57,7 @@ class WertpapierKopfOberflaecheTest : RundgangBasis("wertpapierkopf.txt") {
         tippe(S.indName("sma200"))
         tippe(S.indName("rsi"))
         tippe(S.indName("macd"))
-        // Die Trefferbilanz steht seit 0.84 erst nach dem Tipp auf die Zeile des Indikators (unter den Chips, also der letzte Treffer)
+        // Since 0.84 the hit record only appears after tapping the indicator's row (below the chips, so the last match)
         assertTrue("Zeile RSI", warte(40_000) { onAllNodesWithText(S.indName("rsi")).fetchSemanticsNodes().size > 1 })
         onAllNodesWithText(S.indName("rsi")).let { it[it.fetchSemanticsNodes().size - 1].performClick() }
         zeit(600)
@@ -67,11 +67,11 @@ class WertpapierKopfOberflaecheTest : RundgangBasis("wertpapierkopf.txt") {
         rolle(700f, S.indButton)
         foto("41-indikatoren-bilanz")
 
-        // Beschreibung: Pfeil am Ende des gekuerzten Texts statt an der Ueberschrift
+        // Description: arrow at the end of the shortened text instead of at the heading
         rolleZu(S.information, anker = S.indButton)
         foto("44-informationen")
 
-        // Derivate: Long/Short-Balken, ohne Optionsdaten die Pillen als Rueckfall
+        // Derivatives: Long/Short bars, without option data the pills as fallback
         rolleZu(S.derivatives, anker = S.indButton)
         assertTrue("Derivate", da(S.long))
         notiere("Emittent sichtbar: " + da(S.issuer))

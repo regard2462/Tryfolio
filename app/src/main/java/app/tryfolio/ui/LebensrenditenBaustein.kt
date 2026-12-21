@@ -24,10 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tryfolio.engine.Lebensrenditen
 
-// Baustein in „Markt schlagen“ (0.78): Lebensrenditen der US-Aktien seit 1926 als Verteilung. Kernzahl ist der Anteil der
-// Aktien mit Verlust; darunter die Klassen als Saeulen und drei Zeilen zum geschaffenen Vermoegen je Unternehmen.
+// Building block in „Markt schlagen“ (beating the market) (0.78): lifetime returns of US stocks since 1926 as a distribution.
+// The headline number is the share of stocks with a loss; below it the classes as columns and three rows on the wealth created
+// per company.
 
-// Mitgelieferte Auszaehlung, einmal gelesen; null, wenn die Datei fehlt oder unlesbar ist (dann entfaellt der Baustein)
+// Bundled tally, read once; null if the file is missing or unreadable (then the building block is dropped)
 internal val lebensrenditenDatei: Lebensrenditen.Datei? by lazy {
     runCatching { Lebensrenditen.lesen(app.tryfolio.market.Daten.text(Lebensrenditen.DATEI)) }.getOrNull()
 }
@@ -58,15 +59,15 @@ internal fun LebensrenditenBaustein(d: Lebensrenditen.Datei) {
     }
 }
 
-// Grenze einer Klasse als Beschriftung der Achse: "−75", "0", "+500"
+// Boundary of a class as an axis label: "−75", "0", "+500"
 private fun grenzText(prozent: Int): String = when {
     prozent < 0 -> "−" + Fmt.num(-prozent.toDouble(), 0)
     prozent > 0 -> "+" + Fmt.num(prozent.toDouble(), 0)
     else -> "0"
 }
 
-// Saeulen je Klasse, Verlust und Gewinn in den Signalfarben. Ueber jeder Saeule ihr Anteil, unter den Kanten die Grenzen
-// der Klassen in Prozent (die erste Kante ist der Totalverlust, die letzte Klasse ist nach oben offen).
+// Columns per class, loss and gain in the signal colours. Above each column its share, below the edges the boundaries
+// of the classes in percent (the first edge is total loss, the last class is open upwards).
 @Composable
 private fun LebensSaeulen(d: Lebensrenditen.Datei, anteile: List<Double>, verlust: Color, gewinn: Color, beschreibung: String) {
     val messer = rememberTextMeasurer()
@@ -90,7 +91,7 @@ private fun LebensSaeulen(d: Lebensrenditen.Datei, anteile: List<Double>, verlus
             val wert = messer.measure(oben[i], klein.copy(color = farbe), maxLines = 1, softWrap = false)
             drawText(wert, topLeft = Offset(x + (breite - wert.size.width) / 2f, kopf + hoehe - h - wert.size.height - 1.dp.toPx()))
             val kante = messer.measure(kanten[i], klein, maxLines = 1, softWrap = false)
-            // Die erste Grenze steht linksbuendig, alle weiteren mittig unter ihrer Kante
+            // The first boundary is left-aligned, all others centred below their edge
             val kx = if (i == 0) 0f else x - kante.size.width / 2f
             drawText(kante, topLeft = Offset(kx, size.height - fuss + 2.dp.toPx()))
         }

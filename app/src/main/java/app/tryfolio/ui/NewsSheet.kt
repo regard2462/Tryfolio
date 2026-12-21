@@ -53,24 +53,24 @@ import app.tryfolio.plattform.WebBaustein
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Nachricht in der App lesen: Schlagzeile, Datum, Quelle und den aus der Artikelseite herausgeloesten Text.
-// Nur bei amtlichen Stellen, Notenbanken und Wikipedia (Rss.automatischLesen) liest die App eine Seite automatisch mit
-// (Lesemodus.automatisch), laedt sie unsichtbar im Hintergrund und wird nur mit „Originalseite anzeigen“ sichtbar. Ausgelesen wird dann schon waehrend des Ladens und jede halbe Sekunde, damit
-// Werbung und Nachladeteile nicht abgewartet werden muessen.
-// Klappt es auch nach dem Laden nicht, etwa wegen einer Einwilligungsseite, erscheint ein Hinweis.
-// ArtikelLeser liest auf Android in der Web-Ansicht, unter Windows und Linux direkt aus dem HTML.
-// Pressemitteilungen der EU-Kommission kommen ueber deren Schnittstelle (Sonderleser.eu). Bleibt eine Seite ohne
-// Text, wird das verlinkte Dokument gelesen (Sonderleser.dokument), sonst auch ein kurzer Text gezeigt.
-// Lesemodus: Die Originalseite fuellt das ganze Blatt, darueber bleibt nur eine schmale Leiste. „Nur Text
-// anzeigen“ erscheint nach dem Laden fuer alle Quellen. Liegt noch kein Text vor, liest der Tipp nur den sichtbaren
-// Text aus der schon geladenen Seite, ohne neuen Abruf. Alle Seiten ausser der Positivliste (Zeitungen, Sender, Agenturen,
-// Portale, eigene Feeds, unbekannte Rechner) liest die App nur auf diesen Tipp. Ohne Web-Ansicht liest die App den Text
-// erst auf den Tipp „Nur Text anzeigen“.
-// MarketWatch oeffnet am Rechner im Fenster des eingebetteten Browsers (WebBaustein); „Nur Text anzeigen“ liest nach dem
-// Laden auf Tipp aus dieser Seite.
-// Seiten aus Rss.keinLesemodus (5.95) liest die App nie aus: kein Text-Knopf und kein
-// Auslesen; zu sehen bleibt die Originalseite im eingebetteten Browser.
-// Seiten aus Rss.nurSchlagzeile (0.84) laedt die App gar nicht: nur Schlagzeile, Quelle, Zeit und „Im Browser oeffnen“.
+// Read news in the app: headline, date, source and the text extracted from the article page.
+// Only for official bodies, central banks and Wikipedia (Rss.automatischLesen) does the app read a page automatically
+// (Lesemodus.automatisch), loads it invisibly in the background and becomes visible only with „Originalseite anzeigen“ (show original page).
+// Extraction then happens already during loading and every half second, so that ads and late-loading parts need not be awaited.
+// If it still fails after loading, e.g. because of a consent page, a hint appears.
+// ArtikelLeser reads in the web view on Android, directly from the HTML on Windows and Linux.
+// Press releases of the EU Commission come via its interface (Sonderleser.eu). If a page stays without
+// text, the linked document is read (Sonderleser.dokument), otherwise even a short text is shown.
+// Reader mode: the original page fills the whole sheet, with only a narrow bar above. „Nur Text
+// anzeigen“ (show text only) appears after loading for all sources. If there is no text yet, the tap only reads the visible
+// text from the already loaded page, without a new fetch. All pages outside the allowlist (newspapers, broadcasters, agencies,
+// portals, custom feeds, unknown hosts) are read by the app only on this tap. Without a web view the app reads the text
+// only on the tap „Nur Text anzeigen“.
+// On desktop, MarketWatch opens in the window of the embedded browser (WebBaustein); „Nur Text anzeigen“ reads from this page
+// on tap after loading.
+// The app never extracts pages from Rss.keinLesemodus (5.95): no text button and no
+// extraction; only the original page in the embedded browser is visible.
+// Pages from Rss.nurSchlagzeile (0.84) are not loaded by the app at all: only headline, source, time and „Im Browser oeffnen“ (open in browser).
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewsSheet(
@@ -78,91 +78,91 @@ fun NewsSheet(
     onDismiss: () -> Unit,
     actionsTop: Boolean = false,
     wikipedia: Boolean = false,
-    // Vorhandener Text steht sofort da, die Seite laedt erst auf Wunsch.
+    // Existing text is shown at once, the page loads only on request.
     text: List<String>? = null,
-    // Der vorhandene Text kommt noch.
+    // The existing text is still coming.
     textLaedt: Boolean = false,
-    // Hinweis statt „kein Text“.
+    // Hint instead of „kein Text“ (no text).
     ohneText: String? = null,
-    // Unter dem Text.
+    // Below the text.
     fuss: (@Composable () -> Unit)? = null,
-    // Kuerzel, die die Schlagzeile schon traegt, und der Weg zur Wertpapierseite (ohne ihn keine Reihe).
+    // Tickers the headline already carries, and the way to the security page (without it no row).
     symbole: List<String> = emptyList(),
     onOpenSymbol: ((String) -> Unit)? = null,
-    // Wert, auf dessen Seite das Blatt liegt; er steht nicht in der Reihe.
+    // Security whose page the sheet is on; it is not in the row.
     ohneSymbol: String? = null,
 ) {
-    // Im Browser oeffnen geht immer nach draussen, auch wenn die App Links selbst zeigt (AppLinks)
+    // Open in browser always goes outside, even if the app shows links itself (AppLinks)
     val uriHandler = externeLinks()
     var paragraphs by remember(item.link, text) { mutableStateOf(text.orEmpty()) }
-    // Kurzer Text, der waehrend des Ladens nicht reicht, am Ende aber besser ist als keiner.
+    // Short text that is not enough during loading but in the end is better than none.
     var kurz by remember(item.link) { mutableStateOf<List<String>>(emptyList()) }
     val scope = rememberCoroutineScope()
-    // Hintergrund der Textansicht (Weiss, Papier, Grau, Schwarz); Standard folgt dem Design der App
+    // Background of the text view (white, paper, gray, black); default follows the app design
     var leseArt by remember { mutableStateOf(app.tryfolio.engine.LeseHintergrundHaken.wahl) }
     val ueberSchnittstelle = remember(item.link, text) { text == null && Sonderleser.euAdresse(item.link) != null }
-    // 0.84: Seiten aus Rss.nurSchlagzeile zeigen nur Schlagzeile, Quelle, Zeit und „Im Browser oeffnen“, ohne Anriss und ohne Seite
+    // 0.84: pages from Rss.nurSchlagzeile show only headline, source, time and „Im Browser oeffnen“, without teaser and without page
     val nurLink = remember(item.link, item.source) { Rss.nurSchlagzeile(item.link, item.source) }
-    // 5.95: Bei Seiten aus Rss.keinLesemodus bleibt jeder Ausleseversuch aus (keinText)
+    // 5.95: for pages from Rss.keinLesemodus no extraction attempt is made (keinText)
     val keinText = remember(item.link, item.source) { nurLink || Rss.keinLesemodus(item.link, item.source) }
-    // MarketWatch-Artikel oeffnen am Rechner im Fenster des eingebetteten Browsers (WebBaustein).
+    // MarketWatch articles open on desktop in the window of the embedded browser (WebBaustein).
     val mitBaustein = remember(item.link, text, item.source) { text == null && !keinText && WebBaustein.noetig(item.link) }
     val seiteZuerst = remember(item.link, text, wikipedia) {
         text == null && item.link.startsWith("http") && !wikipedia && !ueberSchnittstelle && !mitBaustein && !nurLink && !Rss.textErlaubt(item.link)
     }
-    // Automatisch gelesen wird nur bei der Positivliste (Rss.automatischLesen); sonst erst auf Tipp
+    // Automatic reading only for the allowlist (Rss.automatischLesen); otherwise only on tap
     val lesemodus = remember(item.link, item.source) { Lesemodus.automatisch(item.link, item.source) }
-    // Ohne Web-Ansicht: der Tipp „Nur Text anzeigen“ hat das Lesen gestartet
+    // Without a web view: the tap „Nur Text anzeigen“ has started the reading
     var tippGelesen by remember(item.link) { mutableStateOf(false) }
     val liesAuto = !keinText && (lesemodus || tippGelesen)
     var showOriginal by remember(item.link) { mutableStateOf(seiteZuerst && Plattform.webAnsicht) }
-    // Ohne Web-Ansicht liest die App den Text erst, wenn er gewuenscht ist
+    // Without a web view the app reads the text only when it is requested
     var textGewollt by remember(item.link) { mutableStateOf(!seiteZuerst || Plattform.webAnsicht) }
-    // Ohne Adresse oder Lesemodus gibt es nichts zu lesen
+    // Without an address or reader mode there is nothing to read
     var loading by remember(item.link, textLaedt) { mutableStateOf((text == null && item.link.startsWith("http") && lesemodus && textGewollt) || textLaedt) }
     var bausteinDa by remember { mutableStateOf(WebBaustein.installiert) }
     var bausteinFortschritt by remember { mutableStateOf<Float?>(null) }
     var bausteinFehler by remember { mutableStateOf(false) }
-    // Artikelfenster am Rechner: offen und fertig geladen.
+    // Article window on desktop: open and finished loading.
     var imFenster by remember(item.link) { mutableStateOf(false) }
     var fensterGeladen by remember(item.link) { mutableStateOf(false) }
-    // Lesemodus auf Tipp: Ladezustand der Seite, laufende und fertige Auslese des sichtbaren Textes.
+    // Reader mode on tap: loading state of the page, running and finished extraction of the visible text.
     var geladen by remember(item.link) { mutableStateOf(false) }
     var leseAnfrage by remember(item.link) { mutableStateOf(0) }
     var liest by remember(item.link) { mutableStateOf(false) }
     var gelesen by remember(item.link) { mutableStateOf(false) }
-    // Abgewiesene Seite: Status ab 400, 0 bei Ladefehler; eine neue Navigation setzt ihn zurueck.
+    // Rejected page: status 400 and up, 0 on load error; a new navigation resets it.
     var fehler by remember(item.link) { mutableStateOf<Int?>(null) }
-    // Der Text der Einwilligungsseite von Google ist nie ein Artikel: statt seiner steht ein Hinweis mit dem Weg in den Browser
+    // The text of Google's consent page is never an article: instead there is a hint with the way to the browser
     val einwilligung = remember(paragraphs) { Lesemodus.einwilligung(paragraphs) }
-    // Die Seite zeigt eine Bot-Pruefung statt des Artikels: nur melden, nie umgehen
+    // The page shows a bot check instead of the article: only report, never circumvent
     var bot by remember(item.link) { mutableStateOf(false) }
     val hasText = paragraphs.isNotEmpty() && !einwilligung
     LaunchedEffect(einwilligung) { if (einwilligung) { showOriginal = false; loading = false; liest = false } }
-    // Bei Wikipedia laedt in der App die mobile Seite, der Browser bekommt die Adresse des Artikels.
+    // For Wikipedia the app loads the mobile page, the browser gets the address of the article.
     val ladeAdresse = remember(item.link, wikipedia) { if (wikipedia) mobileWikipedia(item.link) else item.link }
-    // Google News leitet oft auf die Zustimmungsseite von Google: nach 12 Sekunden ohne Text endet der Ladezustand mit einem Hinweis
+    // Google News often redirects to Google's consent page: after 12 seconds without text the loading state ends with a hint
     var haengt by remember(item.link) { mutableStateOf(false) }
     LaunchedEffect(item.link) {
         if (!Lesemodus.zwischenseite(ladeAdresse)) return@LaunchedEffect
         delay(12_000)
         if (paragraphs.isEmpty() && text == null) { haengt = true; loading = false; liest = false }
     }
-    // Zustimmungsseite von Google: die Web-Ansicht wird ausgeblendet, Hinweis und Knopf stehen in voller Breite untereinander
+    // Google's consent page: the web view is hidden, hint and button are stacked at full width
     val zustimmung = (einwilligung || haengt || bot) && !hasText
     LaunchedEffect(haengt) { if (haengt && !hasText) showOriginal = false }
     val textScroll = rememberScrollState()
-    // Erwaehnte Aktien aus Titel, Anriss und gelesenem Text; die Suche laeuft abseits der Oberflaeche.
+    // Mentioned stocks from title, teaser and read text; the search runs off the UI thread.
     val erwaehnt by produceState(emptyList<Pair<String, String>>(), item.title, item.summary, paragraphs, symbole, onOpenSymbol == null) {
         value = if (onOpenSymbol == null) emptyList() else withContext(Dispatchers.Default) {
             NachrichtEinordnung.erwaehnt(listOf(item.title, item.summary) + paragraphs, katalogPaare, symbole).filter { it.first != ohneSymbol }
         }
     }
-    // Die Web-Ansicht gibt ihr Scrollen nicht an das Blatt weiter (ArtikelLeser), deshalb darf das Blatt auch bei
-    // sichtbarer Originalseite per Zug an der Leiste schliessen.
+    // The web view does not pass its scrolling on to the sheet (ArtikelLeser), so the sheet may also be closed
+    // by dragging on the bar while the original page is visible.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Erst uebernehmen, wenn es genug Text ist und mehr als zuvor.
+    // Accept only once it is enough text and more than before.
     fun aufnehmen(list: List<String>) {
         if (text != null || fehler != null) return
         if (Lesemodus.botPruefung(list)) { bot = true; loading = false; return }
@@ -174,11 +174,11 @@ fun NewsSheet(
         }
     }
 
-    // Seite fertig, aber zu wenig Text: verlinktes Dokument lesen, sonst den kurzen Text zeigen.
+    // Page finished but too little text: read the linked document, otherwise show the short text.
     fun seiteFertig() {
         if (paragraphs.isNotEmpty() || text != null || !liesAuto || fehler != null) { loading = false; return }
         scope.launch {
-            // Auf der Zwischenseite von Google steht kein Artikel der Zeitung.
+            // Google's intermediate page holds no article of the newspaper.
             val doku = if (Lesemodus.zwischenseite(ladeAdresse)) null
                 else runCatching { Sonderleser.dokument(ladeAdresse) }.getOrNull()
             if (paragraphs.isEmpty()) paragraphs = doku ?: kurz.takeIf { l -> l.sumOf { it.length } >= 80 }.orEmpty()
@@ -186,19 +186,19 @@ fun NewsSheet(
         }
     }
 
-    // Am Rechner oeffnet ein MarketWatch-Artikel im Fenster; gelesen wird nur auf Tipp.
+    // On desktop a MarketWatch article opens in a window; it is read only on tap.
     LaunchedEffect(item.link, mitBaustein, bausteinDa) {
         if (!mitBaustein) return@LaunchedEffect
         loading = false
         if (!bausteinDa) return@LaunchedEffect
         imFenster = runCatching { WebBaustein.artikelOeffnen(item.link, item.title) }.getOrDefault(false)
     }
-    // Ladezustand des Fensters fuer den Knopf „Nur Text anzeigen“
+    // Loading state of the window for the „Nur Text anzeigen“ button
     LaunchedEffect(item.link, imFenster) {
         if (!imFenster) return@LaunchedEffect
         while (true) {
             fensterGeladen = WebBaustein.artikelGeladen
-            // Fenster geschlossen: der Knopf „Seite im Fenster oeffnen“ oeffnet es wieder
+            // Window closed: the button „Seite im Fenster oeffnen“ (open page in window) opens it again
             if (!WebBaustein.artikelOffen) { imFenster = false; fensterGeladen = false; break }
             delay(500)
         }
@@ -213,14 +213,14 @@ fun NewsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        // Griff immer, auch ueber der ladenden Originalseite: die Web-Ansicht faengt das Wischen ab, am Griff schliesst das Blatt
+        // Drag handle always, also above the loading original page: the web view intercepts the swipe, the handle closes the sheet
         dragHandle = { BottomSheetDefaults.DragHandle() },
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        // Lesemodus-Knopf und Im Browser oeffnen, in der Leiste und bei den Aktionen gleich.
+        // Reader mode button and open in browser, the same in the bar and in the actions.
         val knoepfe: @Composable () -> Unit = {
-            // Abgewiesene Seite ohne Text: nichts zu lesen, kein Umschalten
+            // Rejected page without text: nothing to read, no toggling
             val knopfArt = if (nurLink || (fehler != null && !hasText)) Lesemodus.Knopf.KEINER
                 else Lesemodus.knopf(Plattform.webAnsicht, item.link.startsWith("http"), showOriginal, geladen, hasText, lesemodus, loading, liest, gelesen, erlaubt = !keinText)
             when (knopfArt) {
@@ -241,7 +241,7 @@ fun NewsSheet(
                     Spacer(Modifier.padding(horizontal = 10.dp))
                 }
                 Lesemodus.Knopf.LAEDT -> {
-                    // Die Seite ist zu sehen, der Text wird noch gelesen
+                    // The page is visible, the text is still being read
                     Text(S.articleLoading, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
                     Spacer(Modifier.padding(horizontal = 10.dp))
                 }
@@ -261,10 +261,10 @@ fun NewsSheet(
                 modifier = Modifier.textKlick(0.dp) { runCatching { uriHandler.openUri(item.link) } }.padding(vertical = 8.dp),
             )
         }
-        // Schmale Leiste ueber der Originalseite: Quelle und Titel (bricht um), Schliessen, darunter die Knoepfe.
+        // Narrow bar above the original page: source and title (wraps), close, buttons below.
         val leiste: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp)) {
-                // Quelle ueber dem Titel, der Titel in voller Breite neben dem Schliessen
+                // Source above the title, the title at full width next to close
                 if (item.source.isNotBlank() && item.source != item.title) {
                     Text(item.source, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -275,7 +275,7 @@ fun NewsSheet(
                     }
                 }
                 Row { knoepfe() }
-                // Erwaehnte Aktien auch ueber der Originalseite: eine Zeile zum Wischen, Logo und Name
+                // Mentioned stocks also above the original page: a swipeable row, logo and name
                 if (erwaehnt.isNotEmpty() && onOpenSymbol != null) {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         erwaehnt.forEach { (s, n) ->
@@ -292,7 +292,7 @@ fun NewsSheet(
                 }
             }
         }
-        // Unten bei Nachrichten, sonst gleich unter der Ueberschrift.
+        // At the bottom for news, otherwise right below the heading.
         val aktionen: @Composable () -> Unit = {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) { knoepfe() }
         }
@@ -329,7 +329,7 @@ fun NewsSheet(
                             Text(p, style = MaterialTheme.typography.bodyLarge, lineHeight = 26.sp, modifier = Modifier.padding(vertical = 8.dp))
                         }
                     }
-                    // Eingebetteter Browser fehlt: einmal laden.
+                    // Embedded browser missing: load once.
                     if (mitBaustein && !bausteinDa && !hasText) {
                         Spacer(Modifier.height(14.dp))
                         Text(
@@ -398,7 +398,7 @@ fun NewsSheet(
                         if (f != null) SeitenFehlerZeilen(f)
                         else Text(ohneText ?: if (!keinText) S.articleNoText else S.newsOhneLesemodus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    // MarketWatch zeigt ohne Abo nur den Anfang; der Text ist das, was die Seite im Fenster zeigt.
+                    // MarketWatch shows only the beginning without a subscription; the text is what the page shows in the window.
                     if (mitBaustein && hasText && !showOriginal && paragraphs.sumOf { it.length } < 4000) {
                         Spacer(Modifier.height(12.dp))
                         Text(S.webBausteinNurAnfang, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -410,7 +410,7 @@ fun NewsSheet(
                     if (erwaehnt.isNotEmpty() && !showOriginal && onOpenSymbol != null) {
                         Spacer(Modifier.height(18.dp))
                         ZeilenTitel(S.nwErwaehnt)
-                        // Je Aktie eine Zeile mit Logo und ganzem Namen, damit kein Name abgeschnitten wird
+                        // One row per stock with logo and full name, so that no name is cut off
                         Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                             erwaehnt.forEach { (s, n) ->
                                 Row(
@@ -427,16 +427,16 @@ fun NewsSheet(
                 }
                 if (!actionsTop) aktionen()
             } }
-            // Die Web-Ansicht bleibt an derselben Stelle der Komposition, damit die Seite beim Umschalten nicht neu laedt.
+            // The web view stays at the same place in the composition so the page does not reload when switching.
             Box(if (showOriginal) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = 0f }) {
-                // Mit vorhandenem Text laedt die Seite erst, wenn sie gezeigt werden soll.
+                // With existing text the page loads only when it is to be shown.
                 if (!nurLink && item.link.startsWith("http") && ((text == null && !ueberSchnittstelle && !mitBaustein && textGewollt) || showOriginal)) {
                     val f = fehler
                     ArtikelLeser(
                         adresse = ladeAdresse,
                         wikipedia = wikipedia,
                         auslesen = text == null && !ueberSchnittstelle && liesAuto,
-                        // Bei abgewiesener Seite tritt der ruhige Zustand an die Stelle der Ansicht; sie laedt nicht neu.
+                        // For a rejected page the calm state takes the place of the view; it does not reload.
                         modifier = if (f != null) Modifier.size(0.dp) else Modifier.fillMaxSize(),
                         textDa = { paragraphs.size >= 2 && !loading },
                         onAbsaetze = { aufnehmen(it) },
@@ -464,9 +464,9 @@ fun NewsSheet(
     }
 }
 
-// Katalog als (Kuerzel, Name), einmal gebaut; die Liste bleibt dieselbe, damit NachrichtEinordnung ihre Muster behaelt.
+// Catalog as (ticker, name), built once; the list stays the same so that NachrichtEinordnung keeps its patterns.
 private val katalogPaare: List<Pair<String, String>> by lazy { app.tryfolio.market.Catalog.get().aktien.map { it.s to it.n } }
 
-// de.wikipedia.org wird zu de.m.wikipedia.org.
+// de.wikipedia.org becomes de.m.wikipedia.org.
 internal fun mobileWikipedia(url: String): String =
     url.replaceFirst(Regex("^(https?://[a-z]{2,3})\\.wikipedia\\.org/"), "$1.m.wikipedia.org/")

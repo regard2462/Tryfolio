@@ -5,17 +5,17 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
-// Wirtschaftspolitische Unsicherheit (Economic Policy Uncertainty, Baker, Bloom und Davis, CC BY 4.0): Anteil der
-// Zeitungsartikel eines Monats, die Wirtschaft, Politik und Unsicherheit nennen. Dazu der Index der Nachrichten ueber
-// Schwankungen am Aktienmarkt (EMV). indikatoren/epu.json (tools/daten/epu.py).
+// Economic policy uncertainty (Economic Policy Uncertainty, Baker, Bloom and Davis, CC BY 4.0): share of the
+// newspaper articles of a month that mention economy, policy and uncertainty. Plus the index of news about
+// stock market volatility (EMV). indikatoren/epu.json (tools/daten/epu.py).
 //
-// Schnittstelle fuer andere Auswertungen: lesen(text) liefert us (ab 1900), gl (global, ab 1997) und emv (ab 1985).
+// Interface for other evaluations: lesen(text) returns us (from 1900), gl (global, from 1997) and emv (from 1985).
 object Epu {
 
     const val DATEI = "indikatoren/epu.json"
     const val SEITE = "https://www.policyuncertainty.com/"
 
-    // Verlauf und Rang der Anzeige beginnen im Januar 1985 (ab dann gibt es auch den Index der Aktienmarkt-Nachrichten)
+    // History and rank of the display begin in January 1985 (from then on there is also the index of stock market news)
     val AB: Int = Monatsreihe.monat(1985, 1)
 
     class Datei(val stand: String, val us: Monatsreihe, val gl: Monatsreihe, val emv: Monatsreihe, val zitat: List<String>)
@@ -31,7 +31,7 @@ object Epu {
         if (us.werte.size < 120 || gl.werte.size < 60 || emv.werte.size < 60) null else Datei(stand, us, gl, emv, zitat)
     }.getOrNull()
 
-    // Rang des letzten Werts gegen die Reihe seit `ab` (Monat); fuer die USA ab 1985, wie der Verlauf der Anzeige
+    // Rank of the last value against the series since `ab` (month); for the USA from 1985, like the history of the display
     fun lage(r: Monatsreihe, ab: Int = r.von): Gpr.Lage? {
         val (m, v) = r.letzter() ?: return null
         val p = MonatsreiheRechnung.perzentil(r, v, ab) ?: return null

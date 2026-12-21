@@ -3,9 +3,9 @@ package app.tryfolio.engine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Allgemeine Trefferbilanz der Indikatoren (seit 5.92): dieselbe Rechnung wie IndikatorTreffer, aber ueber viele Aktien
-// und Indizes mit ihrer ganzen Kursgeschichte zusammengezaehlt. Mitgeliefert als assets/indikatoren/allgemein.json
-// (nur Summen, keine Kurse), gebaut mit :desktop:indikatorAllgemein.
+// General hit record of the indicators (since 5.92): the same calculation as IndikatorTreffer, but added up over many stocks
+// and indices with their entire price history. Shipped as assets/indikatoren/allgemein.json
+// (only sums, no prices), built with :desktop:indikatorAllgemein.
 object IndikatorAllgemein {
     @Serializable
     data class Eintrag(val signale: Int, val richtig: Int, val treffer: Double, val vergleich: Double)
@@ -19,8 +19,8 @@ object IndikatorAllgemein {
 
     fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    // Bilanzen je Wert zu einer allgemeinen zusammenzaehlen: Treffer ueber alle Signale, Vergleich nach Signalen gewichtet
-    // (jeder Wert zaehlt so viel, wie er Signale beitraegt).
+    // Add up records per security into a general one: hits over all signals, comparison weighted by signals
+    // (each security counts as much as the number of signals it contributes).
     fun zusammenfassen(je: List<IndikatorTreffer.Bilanz>): Eintrag? {
         val mit = je.filter { it.signale > 0 && it.vergleich != null }
         val signale = mit.sumOf { it.signale }

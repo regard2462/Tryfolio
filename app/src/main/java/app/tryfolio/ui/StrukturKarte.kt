@@ -47,13 +47,13 @@ import app.tryfolio.i18n.StrukturTexte
 import app.tryfolio.i18n.S
 import kotlin.math.abs
 
-// Eigentuemer und Rechte (Hintergrund, nach "Grosse Halter"): Organigramm mit Haltern, Gattungen und Firma, die Gattungen mit
-// ihren Rechten, "Deine Rechte" fuer die Gattung der Seite, die Hauptversammlung (8-K Item 5.07) und Aktivisten (Schedule 13D).
-// Zugeklappt steht eine Kernzeile. Die Karte laedt und rechnet, die Zeilen kommen als Eintraege der Seite (strukturAbschnitt).
+// Owners and rights (background, after "Grosse Halter"): organization chart with holders, share classes and company, the classes with
+// their rights, "Deine Rechte" for the class of the page, the annual general meeting (8-K Item 5.07) and activists (Schedule 13D).
+// Collapsed it shows a core line. The card loads and computes, the rows come as entries of the page (strukturAbschnitt).
 
 private fun t(key: String, vararg w: String): String = StrukturTexte.t(key, *w)
 
-// Anteil in Prozent: unter zehn mit zwei Stellen, sonst mit einer
+// Share in percent: under ten with two decimal places, otherwise with one
 private fun pct(v: Double): String = Fmt.pct(v, if (abs(v) >= 10.0) 1 else 2)
 
 private fun pctOder(v: Double?): String = v?.let { pct(it) } ?: "–"
@@ -73,19 +73,19 @@ internal fun halterName(h: Struktur.Halter): String = h.name.ifBlank {
     }
 }
 
-// Halter mit eigenem Firmenblatt (Wikidata), wenn man ihn antippt
+// Holder with its own company sheet (Wikidata) when tapped
 internal fun antippbar(h: Struktur.Halter): Boolean = h.name.isNotBlank() && h.art in setOf(
     Struktur.Art.HOLDING, Struktur.Art.FONDS, Struktur.Art.STIFTUNG, Struktur.Art.STAAT, Struktur.Art.MUTTER, Struktur.Art.TRUST,
 )
 
-// Personen und Familien haben ein Infoblatt mit Wikipedia-Kurztext, aber keine Ebene darunter
+// Persons and families have an info sheet with Wikipedia short text, but no level below
 internal fun personBlatt(h: Struktur.Halter): Boolean = h.name.isNotBlank() && h.art in setOf(Struktur.Art.PERSON, Struktur.Art.FAMILIE)
 
 private const val PERSON_VORSATZ = "person:"
 
 private fun belegLink(e: Struktur.Ergebnis, i: Int): String? = e.belege.getOrNull(i)?.url
 
-// ------------------------------------------------------------ Lader
+// ------------------------------------------------------------ Loader
 
 @Composable
 internal fun StrukturKarte(state: AppState, symbol: String, name: String, isin: String, stueck: Double?, merker: SeitenMerker?) {
@@ -93,12 +93,12 @@ internal fun StrukturKarte(state: AppState, symbol: String, name: String, isin: 
     var geladen by gemerkt<Boolean>(merker, "struktur/$symbol/geladen") { false }
     var blatt by gemerkt<String?>(merker, "struktur/blatt") { null }
     var grafik by gemerkt(merker, "struktur/grafik") { false }
-    // [0.88] Aufrufe an Aktionaere (PX14A6G) aus der Liste der Meldungen bei der SEC (kein eigener Abruf, derselbe wie die 8-K-Karte)
+    // [0.88] Solicitations to shareholders (PX14A6G) from the list of filings at the SEC (no fetch of its own, the same as the 8-K card)
     var achtk by gemerkt<app.tryfolio.market.AchtKAbruf.Ergebnis?>(merker, "struktur/$symbol/achtk") { app.tryfolio.market.AchtKAbruf.gemerkt(symbol) }
     val offen = merker?.zustand<Boolean>("kern/struktur") { false }?.value ?: false
-    // Gepflegte Angaben stehen ohne Netz da. Die Abrufe (SEC, Wikidata, GLEIF) laufen erst, wenn der Abschnitt aufgeklappt wird,
-    // und zwar im Bereich der Seite: Diese Karte steckt im gemeinsamen Ladeeintrag oben im Hintergrund, der beim Scrollen zum
-    // Abschnitt aus dem Bild faellt und verworfen wird.
+    // Curated information is there without network. The fetches (SEC, Wikidata, GLEIF) only run when the section is expanded,
+    // and in the page's scope: this card sits in the shared load entry at the top in the background, which drops out of view when
+    // scrolling to the section and is discarded.
     val abruf: () -> Unit = {
         merker?.starte("struktur/$symbol/abruf") {
             daten = runCatching { state.eigentuemerStruktur(symbol, name) }.getOrNull() ?: daten
@@ -117,14 +117,14 @@ internal fun StrukturKarte(state: AppState, symbol: String, name: String, isin: 
             geladen = true
         }
     }
-    // Doppelte Halter (andere Schreibweise, zwei Meldungen) sind zusammengefuehrt, unmoegliche Anteile entfallen
+    // Duplicate holders (different spelling, two filings) are merged, impossible shares are dropped
     val d = daten?.let { StrukturRegeln.bereinigt(it) }
     if (offen && d != null) {
         val quellen = d.belege.map { b -> QuelleLink(if (b.stand.isBlank() || b.name.contains(b.stand)) b.name else b.name + " (" + b.stand + ")", b.url) }
         QuellenMelden(*quellen.toTypedArray())
     }
     val links = appLinks()
-    // Nicht gemerkt: die Zeilen lesen den Zustand der Aufklapp-Knoepfe (Merker) und werden mit jedem Aufbau neu gesetzt
+    // Not remembered: the rows read the state of the expand buttons (Merker) and are set anew on every build
     val einstellungen by state.settingsFlow.collectAsState()
     val ohneSec = app.tryfolio.market.SecInsider.kennung(einstellungen.secKontakt) == null
     LaunchedEffect(symbol, offen, einstellungen.secKontakt) {
@@ -168,7 +168,7 @@ internal fun StrukturKarte(state: AppState, symbol: String, name: String, isin: 
     }
 }
 
-// Ohne Daten: nur der Kopf zum Aufklappen. Aufgeklappt steht, ob noch geladen wird oder nichts gefunden wurde, und was geprueft ist.
+// Without data: only the header to expand. Expanded, it says whether it is still loading or nothing was found, and what has been checked.
 private fun leeresModell(geladen: Boolean, ohneSec: Boolean, d: Struktur.Ergebnis?, beimOeffnen: () -> Unit): ListenModell {
     val zeilen = listOf(
         ZeilenDaten("leer") {
@@ -185,7 +185,7 @@ private fun leeresModell(geladen: Boolean, ohneSec: Boolean, d: Struktur.Ergebni
     )
 }
 
-// Eine Zeile am Ende: welche Quellen fuer diese Aktie geprueft wurden
+// One line at the end: which sources were checked for this stock
 @Composable
 private fun Abdeckung(geprueft: List<String>) {
     if (geprueft.isEmpty()) return
@@ -196,7 +196,7 @@ internal fun LazyListScope.strukturAbschnitt(merker: SeitenMerker) {
     listenAbschnitt(merker, "struktur")
 }
 
-// ------------------------------------------------------------ Modell
+// ------------------------------------------------------------ Model
 
 private fun strukturModell(
     state: AppState, e: Struktur.Ergebnis, symbol: String, isin: String, stueck: Double?, merker: SeitenMerker?,
@@ -208,29 +208,29 @@ private fun strukturModell(
     val rechte = StrukturRegeln.rechte(e, symbol, isin, stueck)
     val zeilen = ArrayList<ZeilenDaten>()
 
-    // Organigramm
+    // Organization chart
     if (e.leer) zeilen.add(ZeilenDaten("leer") { Hinweistext(t("leer")) })
     else zeilen.add(ZeilenDaten("organigramm") { Organigramm(state, e, halter, v, merker, oeffneFirma) })
     if (halter.isNotEmpty()) zeilen.add(ZeilenDaten("institutionen") { Hinweistext(t("org.institutionenSiehe")) })
-    // Gattungen mit Rechten
+    // Share classes with rights
     if (e.gattungen.isNotEmpty()) {
         zeilen.add(ZeilenDaten("g-kopf") { Zwischenkopf(t("g.titel")) })
         e.gattungen.forEachIndexed { i, g -> zeilen.add(ZeilenDaten("g-${g.id}-$i") { MitTrenner(i > 0) { GattungsZeile(e, g, i, v) } }) }
     }
     e.notizen.forEachIndexed { i, n -> zeilen.add(ZeilenDaten("n-$i") { Hinweistext(n.je(I18n.lang == app.tryfolio.data.Lang.DE)) }) }
-    // Deine Rechte
+    // Your rights
     if (rechte != null) {
         zeilen.add(ZeilenDaten("r-kopf") { Zwischenkopf(t("r.titel")) })
         rechteZeilen(e, rechte).forEachIndexed { i, z -> zeilen.add(ZeilenDaten("r-$i", z)) }
     }
-    // Hauptversammlung
+    // Annual general meeting
     e.versammlungen.forEachIndexed { i, vs -> versammlungZeilen(vs, i, merker).forEach { zeilen.add(it) } }
-    // Aktivisten
+    // Activists
     if (e.aktivisten.isNotEmpty()) {
         zeilen.add(ZeilenDaten("a-kopf") { Zwischenkopf(t("akt.titel")) })
         e.aktivisten.forEachIndexed { i, a -> zeilen.add(ZeilenDaten("a-$i") { AktivistZeile(e, a, oeffneLink) }) }
     }
-    // [0.88] Aufrufe von Aktionaeren an andere Aktionaere (PX14A6G, zwoelf Monate): Zahl, letztes Datum, Tipp oeffnet den letzten
+    // [0.88] Solicitations from shareholders to other shareholders (PX14A6G, twelve months): number, last date, tap opens the last one
     if (px != null && px.px > 0 && px.pxLetzte != null) {
         if (e.aktivisten.isEmpty()) zeilen.add(ZeilenDaten("a-kopf") { Zwischenkopf(t("akt.titel")) })
         val z = app.tryfolio.i18n.AchtK088Texte
@@ -242,7 +242,7 @@ private fun strukturModell(
         })
     }
 
-    // Kernzeile
+    // Core line
     val kontrolle = StrukturRegeln.kontrolleVon(e.halter, v)
     val kontrollAnteil = e.halter.filter { it.name == kontrolle }.mapNotNull { StrukturRegeln.halterAnteile(it, v).second }.maxOrNull()
     val teile = ArrayList<KernTeil>()
@@ -261,7 +261,7 @@ private fun strukturModell(
         immerZu = true,
         kappe = Int.MAX_VALUE,
         beimOeffnen = beimOeffnen,
-        // Grafik nur mit Haltern, Gattungen oder Mutter: eine einzelne Firma ergibt kein Organigramm
+        // Graphic only with holders, classes or parent: a single company does not make an organization chart
         grafik = if (halter.isNotEmpty() || e.gattungen.any { it.art != Struktur.GArt.ADS } || e.mutter.isNotBlank()) beiGrafik else null,
         nachspann = {
             val stand = when {
@@ -275,7 +275,7 @@ private fun strukturModell(
     )
 }
 
-// Zeile unter der Kernzeile: Aktivist, sonst Vergütung und Anträge der letzten Hauptversammlung
+// Line below the core line: activist, otherwise compensation and proposals of the last annual general meeting
 private fun kernUnten(e: Struktur.Ergebnis): KernTeil? {
     val a = e.aktivisten.firstOrNull { StrukturAktion.aktiv(it.aktuell.absicht) }
     if (a != null) {
@@ -292,7 +292,7 @@ private fun kernUnten(e: Struktur.Ergebnis): KernTeil? {
     return teile.joinToString(", ").takeIf { it.isNotBlank() }?.let { KernTeil(it) }
 }
 
-// Halter fuers Organigramm: gepflegte und abgerufene, dazu die Sammelzeile der Institutionen und der Streubesitz
+// Holders for the organization chart: curated and fetched ones, plus the collective row of institutions and the free float
 internal fun halterListe(e: Struktur.Ergebnis, v: StrukturRegeln.Verteilung): List<Struktur.Halter> {
     val wert = { h: Struktur.Halter -> StrukturRegeln.halterAnteile(h, v).let { maxOf(it.first ?: 0.0, it.second ?: 0.0) } }
     val benannt = e.halter.filter { it.art != Struktur.Art.INSTITUTIONEN && it.art != Struktur.Art.STREUBESITZ && it.art != Struktur.Art.GRUPPE }
@@ -309,13 +309,13 @@ internal fun halterListe(e: Struktur.Ergebnis, v: StrukturRegeln.Verteilung): Li
     return aus
 }
 
-// ------------------------------------------------------------ Organigramm
+// ------------------------------------------------------------ Org chart
 
 private const val OFFEN = 5
 
 @Composable
 private fun Organigramm(state: AppState, e: Struktur.Ergebnis, halter: List<Struktur.Halter>, v: StrukturRegeln.Verteilung, merker: SeitenMerker?, oeffne: (String) -> Unit) {
-    // Aufgeklappte Halter (Namen); die Ebene darunter laedt erst beim Aufklappen
+    // Expanded holders (names); the level below only loads on expanding
     val aufgeklappt = merker?.zustand<List<String>>("struktur/ebenen") { emptyList() } ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(emptyList<String>()) }
     fun istOffen(name: String) = name in aufgeklappt.value
     fun umschalten(name: String) { aufgeklappt.value = if (istOffen(name)) aufgeklappt.value - name else aufgeklappt.value + name }
@@ -323,8 +323,8 @@ private fun Organigramm(state: AppState, e: Struktur.Ergebnis, halter: List<Stru
     val alle = merker?.zustand<Boolean>("struktur/weitere") { false } ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val sichtbar = if (alle.value) halter else halter.take(OFFEN)
     val echteGattungen = e.gattungen.filter { it.art != Struktur.GArt.ADS }
-    // Die Spalte „Stimmen“ steht nur da, wo sie etwas zusaetzlich sagt: bei einer stimmberechtigten Gattung mit gleicher Stimme je
-    // Aktie ist der Stimmenanteil gleich dem Kapitalanteil, dann entfaellt sie fuer alle Zeilen
+    // The column „Stimmen“ is only there where it says something additional: for a voting class with equal vote per
+    // share the share of votes equals the share of capital, then it is omitted for all rows
     val mitStimmen = halter.any { h -> StrukturRegeln.halterAnteile(h, v).let { (k, s) -> stimmenAnzeige(k, s) != null } } ||
         echteGattungen.any { g -> stimmenAnzeige(v.kapital[g.id], v.stimmen[g.id]) != null }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -347,7 +347,7 @@ private fun Organigramm(state: AppState, e: Struktur.Ergebnis, halter: List<Stru
                             h.klasse?.let { t("org.klasse", pct(it)) },
                             h.klassen.takeIf { it.isNotEmpty() }?.let { m -> t("org.klassen", m.entries.joinToString(", ") { it.key + " " + pct(it.value) }) },
                             if (h.aktivist) t("org.aktivist") else null,
-                            // [0.81] Quelle und Tag der Meldung an jeder Zahl: dieselbe Firma steht mit anderem Anteil auch unter den 13D/13G-Meldungen
+                            // [0.81] Source and day of the filing on every number: the same company also appears with a different share among the 13D/13G filings
                             e.belege.getOrNull(h.beleg)?.takeIf { it.stand.isNotBlank() }?.let { b -> t("org.beleg", b.name.substringBefore(","), tag(b.stand)) },
                         ).joinToString(PUNKT)
                         val ebene = antippbar(h)
@@ -380,7 +380,7 @@ private fun Organigramm(state: AppState, e: Struktur.Ergebnis, halter: List<Stru
     }
 }
 
-// Eine Zeile des Organigramms mit Anschluss an die senkrechte Linie
+// A row of the organization chart connected to the vertical line
 @Composable
 internal fun Ebene(inhalt: @Composable () -> Unit) {
     val linie = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
@@ -394,15 +394,15 @@ internal fun Ebene(inhalt: @Composable () -> Unit) {
 
 private val SPALTE: Dp = 64.dp
 
-// Stimmenanteil einer Zeile, nur wenn er vom Kapitalanteil abweicht (oder es keinen Kapitalanteil gibt)
+// Share of votes of a row, only if it differs from the share of capital (or there is no share of capital)
 private fun stimmenAnzeige(kapital: Double?, stimmen: Double?): Double? =
     if (StrukturRegeln.weichtAb(kapital, stimmen) || kapital == null) stimmen else null
 
 @Composable
 private fun SpaltenKopf(schmal: Boolean, mitStimmen: Boolean) {
     if (schmal) return
-    // Spalten genau wie in den Kaesten: aeusserer Rand 20 dp plus Innenabstand 12 dp, Spalten SPALTE breit, 12 dp Abstand;
-    // Kopf und Werte mittig in der Spalte, damit die Ueberschrift genau ueber der Zahl steht
+    // Columns exactly as in the boxes: outer margin 20 dp plus inner padding 12 dp, columns SPALTE wide, 12 dp spacing;
+    // header and values centered in the column so that the heading is exactly above the number
     Row(Modifier.fillMaxWidth().padding(start = 46.dp, end = 20.dp + 12.dp, top = 6.dp)) {
         Spacer(Modifier.weight(1f))
         Text(t("org.kapital"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.width(SPALTE))
@@ -413,7 +413,7 @@ private fun SpaltenKopf(schmal: Boolean, mitStimmen: Boolean) {
     }
 }
 
-// Knoten: Name (bricht um), darunter Art und Gattung; rechts Kapital und Stimmen nebeneinander, auf schmalen Bildschirmen darunter
+// Node: name (wraps), below it kind and share class; on the right capital and votes side by side, on narrow screens below
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Knoten(
@@ -425,7 +425,7 @@ private fun Knoten(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Text(name, style = if (hervor) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
-                    // Pfeil zum Ein- und Ausklappen der Ebene darunter (Eigentuemer, Beteiligungen, Toechter)
+                    // Arrow for expanding and collapsing the level below (owners, holdings, subsidiaries)
                     if (pfeil != null) {
                         Box(
                             Modifier.padding(start = 4.dp).size(28.dp).clip(RoundedCornerShape(14.dp))
@@ -454,7 +454,7 @@ private fun Knoten(
     }
 }
 
-// Kasten eines Knotens: abgerundet, mit Rand (Aktivisten in der Warnfarbe), die Firma etwas kraeftiger; antippbar, wo es ein Blatt gibt
+// Box of a node: rounded, with a border (activists in the warning color), the company somewhat bolder; tappable where there is a sheet
 @Composable
 internal fun KnotenRahmen(aktivist: Boolean, hervor: Boolean, tippbar: Boolean, onClick: () -> Unit, inhalt: @Composable ColumnScope.() -> Unit) {
     val signal = LocalSignal.current
@@ -468,7 +468,7 @@ internal fun KnotenRahmen(aktivist: Boolean, hervor: Boolean, tippbar: Boolean, 
     )
 }
 
-// ------------------------------------------------------------ Gattungen
+// ------------------------------------------------------------ Share classes
 
 @Composable
 private fun Hinweistext(text: String) {
@@ -503,14 +503,14 @@ private fun GattungsZeile(e: Struktur.Ergebnis, g: Struktur.Gattung, index: Int,
             g.dividende?.let { DetailZeile(t("g.dividende"), it.je(deutsch)) }
             g.board?.let { DetailZeile(t("g.board"), it.je(deutsch)) }
             g.notizen.forEach { DetailText(it.je(deutsch)) }
-            // Halter dieser Gattung mit Prozent der Gattung
+            // Holders of this class with percent of the class
             val dazu = e.halter.filter { it.gattung == g.id && it.klasse != null }
             if (dazu.isNotEmpty()) dazu.forEach { h -> DetailZeile(halterName(h), t("org.klasse", pct(h.klasse ?: 0.0))) }
         },
     )
 }
 
-// ------------------------------------------------------------ Deine Rechte
+// ------------------------------------------------------------ Your rights
 
 private fun rechteZeilen(e: Struktur.Ergebnis, r: StrukturRegeln.Rechte): List<@Composable () -> Unit> {
     val aus = ArrayList<@Composable () -> Unit>()
@@ -528,7 +528,7 @@ private fun rechteZeilen(e: Struktur.Ergebnis, r: StrukturRegeln.Rechte): List<@
         StrukturRegeln.Board.UNBEKANNT -> t("r.nichtGeprueft")
     }
     aus.add { KeyValueRow(t("r.board"), board) }
-    // Abstimmungen: worueber Halter dieser Gattung bei der letzten Hauptversammlung abstimmen durften
+    // Votes: what holders of this class were allowed to vote on at the last annual general meeting
     e.versammlungen.firstOrNull()?.let { vs ->
         val wert = if (r.stimmenJeAktie == 0.0) t("r.abstimmungNein") else t("r.abstimmungJa", vs.beschluesse.size.toString(), tag(vs.tag))
         aus.add { KeyValueRow(t("r.abstimmung"), wert) }
@@ -537,7 +537,7 @@ private fun rechteZeilen(e: Struktur.Ergebnis, r: StrukturRegeln.Rechte): List<@
     if (r.vie) aus.add { Hinweistext(t("r.vieText")) }
     if (r.vorzugOhneStimme) aus.add { Hinweistext(t("r.vorzugText")) }
     if (r.genuss) aus.add { Hinweistext(t("r.genussText")) }
-    // Hinweise aus dem Text der Unterlagen, wo die Zahl der Stimmen nicht geprueft ist
+    // Notes from the text of the documents where the number of votes is not verified
     if (r.stimmenJeAktie == null) e.flags.filter { it == Struktur.Flag.MEHRSTIMMEN || it == Struktur.Flag.OHNE_STIMME || it == Struktur.Flag.GOLDEN }.forEach { f -> aus.add { Hinweistext(t("flag.$f")) } }
     g.notizen.forEach { n -> aus.add { Hinweistext(n.je(deutsch)) } }
     r.eigen?.let { ei ->
@@ -548,7 +548,7 @@ private fun rechteZeilen(e: Struktur.Ergebnis, r: StrukturRegeln.Rechte): List<@
     return aus
 }
 
-// ------------------------------------------------------------ Hauptversammlung
+// ------------------------------------------------------------ Annual general meeting
 
 private fun versammlungZeilen(vs: Struktur.Versammlung, index: Int, merker: SeitenMerker?): List<ZeilenDaten> {
     val aus = ArrayList<ZeilenDaten>()
@@ -595,7 +595,7 @@ private fun BeschlussZeile(b: Struktur.Beschluss) {
     )
 }
 
-// ------------------------------------------------------------ Aktivisten
+// ------------------------------------------------------------ Activists
 
 @Composable
 private fun AktivistZeile(e: Struktur.Ergebnis, a: Struktur.Aktivist, oeffne: (String) -> Unit) {

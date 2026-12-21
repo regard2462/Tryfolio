@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [29.11. RM-31] Der Satz der Waage im Export nennt die Dividendenrendite des Dividendenkapitels (3,10), nicht die des Anbieters (3,2).
+// [29.11. RM-31] The scale sentence in the export states the dividend yield of the dividend chapter (3,10), not that of the provider (3,2).
 class Fassung2911RechenmodelleETest {
     @Test fun waageNenntDieRenditeDesKapitels() {
         val w = BullBear.waage(listOf(BullBear.Punkt(BullBear.Seite.BULL, kennzahl = BullBear.Kennzahl.DIVIDENDE_SOLIDE, werte = listOf(3.2, 40.0, 0.0))))!!

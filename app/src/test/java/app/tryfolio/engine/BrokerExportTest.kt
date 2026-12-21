@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Erfundene Beispielzeilen im Format der jeweiligen Datei.
+// Invented example lines in the format of the respective file.
 class BrokerExportTest {
 
     private val jetzt = 1_900_000_000_000L
@@ -62,7 +62,7 @@ class BrokerExportTest {
         val p = e.konto.positions.single()
         assertEquals("BSP.DE", p.symbol)
         assertEquals(15.0, p.qty, 1e-9)
-        // FIFO: 5 zu 50 und 10 zu 70 bleiben
+        // FIFO: 5 at 50 and 10 at 70 remain
         assertEquals((5 * 50.0 + 10 * 70.0) / 15, p.avgPrice, 1e-9)
         assertEquals(2000.0, e.konto.deposited, 1e-9)
         assertEquals(1, e.konto.transactions.count { it.type == TxType.DIVIDEND })
@@ -98,7 +98,7 @@ class BrokerExportTest {
         val a = "$kopf\nDeposit,2025-01-02 09:00:00,,,,,,,,1000.00,EUR\nMarket buy,2025-01-03 10:00:00,US0000000002,USB,Beispiel Inc,1,100,EUR,1,100.00,EUR"
         val b = "$kopf\nMarket buy,2025-01-03 10:00:00,US0000000002,USB,Beispiel Inc,1,100,EUR,1,100.00,EUR\nMarket buy,2025-02-03 10:00:00,US0000000002,USB,Beispiel Inc,1,120,EUR,1,120.00,EUR"
         val zusammen = Zusammenfuehren.konten(konto(Format.TRADING212, a).konto, konto(Format.TRADING212, b).konto)
-        // Der Kauf vom 3.1. steht in beiden Dateien und zaehlt bei den Buchungen nur einmal
+        // The buy of 3.1. is in both files and counts only once in the bookings
         assertEquals(3, zusammen.transactions.size)
     }
 

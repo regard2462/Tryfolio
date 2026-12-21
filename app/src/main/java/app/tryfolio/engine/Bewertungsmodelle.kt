@@ -4,52 +4,52 @@ import app.tryfolio.data.Candle
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Bewertung nach Modellen (0.81): was eine Aktie nach den gaengigen Modellen des Value Investing je Aktie wert ist, dazu
-// eine Gesamteinordnung als Spanne. Alle Betraege stehen in der Berichtswaehrung der Abschluesse; der Kurs muss in
-// derselben Waehrung uebergeben werden (null, wenn keine Umrechnung moeglich ist, dann gibt es keinen Abstand, aber die
-// Werte). Das Ergebnis ist eine Rechnung auf Annahmen, keine Empfehlung. Reine Rechnung, die Texte stehen in
+// Valuation by models (0.81): what a stock is worth per share according to the common models of value investing, plus
+// an overall classification as a range. All amounts are in the reporting currency of the financial statements; the price must be
+// passed in the same currency (null if no conversion is possible, then there is no distance, but there are the
+// values). The result is a calculation on assumptions, not a recommendation. Pure calculation, the texts are in
 // i18n/BewertungsmodelleTexte.kt.
 //
-// Modelle (Quelle in der Erklaerung der Anzeige):
-//  - DCF: freier Cashflow der Aktionaere, zwei Phasen (fuenf Jahre mit dem bisherigen Wachstum, fuenf Jahre abklingend zum
-//    Dauerwachstum), Eigenkapitalkosten = risikoloser Zins plus Aufschlag mal Beta; [RM-1] dazu Kasse je Aktie
-//    (Bilanzstand heute, fehlt er: der letzte Abschluss; bei REITs nur die Kasse).
-//  - Graham-Zahl: Wurzel aus 22,5 mal Gewinn mal Buchwert je Aktie (Benjamin Graham 1949/1962).
-//  - Graham-Formel: Gewinn mal (8,5 plus 2 mal Wachstum) mal 4,4 durch den Anleihezins (Graham 1962, revidiert 1974).
-//  - Ertragswert ohne Wachstum (EPV, Bruce Greenwald 2001): Ertragswert.kt.
-//  - Gordon-Modell (1959): Dividende naechstes Jahr durch Eigenkapitalkosten minus Wachstum, nur bei stabiler Dividende
-//    und einer Ausschuettungsquote von mindestens 25 % (bei bekannter Quote).
-//  - Residualeinkommen: Buchwert plus abklingende Ueberrendite ueber den Eigenkapitalkosten (Edwards/Bell/Ohlson).
-//  - Lynch (1989): faires KGV gleich Gewinnwachstum plus Dividendenrendite (PEGY gleich 1), nur bei Wachstumstypen.
-//  - Kennzahlen gegen die eigene Historie: Median von KGV, EV/EBIT und KUV zu den Bilanzstichtagen (drei bis zehn Jahre).
-//  - KGV gegen den Branchenschnitt (Damodaran, US-Branchen).
-//  - Net-Net (Graham): Umlaufvermoegen minus alle Schulden je Aktie. Eine Untergrenze, zaehlt nicht in die Spanne.
-// Banken und Versicherer: nur Modelle, die auf Buchwert, Gewinn und Dividende beruhen. REITs: nur DCF, Gordon und
-// Residualeinkommen (Gewinne und EBIT sind durch Abschreibungen verzerrt).
+// Models (source in the explanation of the display):
+//  - DCF: free cash flow to shareholders, two phases (five years with the growth so far, five years fading towards
+//    terminal growth), cost of equity = risk-free rate plus premium times beta; [RM-1] plus cash per share
+//    (balance sheet status today, if missing: the last financial statement; for REITs only the cash).
+//  - Graham number: square root of 22.5 times earnings times book value per share (Benjamin Graham 1949/1962).
+//  - Graham formula: earnings times (8.5 plus 2 times growth) times 4.4 divided by the bond rate (Graham 1962, revised 1974).
+//  - Earnings power value without growth (EPV, Bruce Greenwald 2001): Ertragswert.kt.
+//  - Gordon model (1959): next year's dividend divided by cost of equity minus growth, only for a stable dividend
+//    and a payout ratio of at least 25 % (if the ratio is known).
+//  - Residual income: book value plus fading excess return over the cost of equity (Edwards/Bell/Ohlson).
+//  - Lynch (1989): fair P/E equals earnings growth plus dividend yield (PEGY equals 1), only for growth types.
+//  - Metrics against own history: median of P/E, EV/EBIT and P/S at the balance sheet dates (three to ten years).
+//  - P/E against the industry average (Damodaran, US industries).
+//  - Net-net (Graham): current assets minus all debt per share. A lower limit, does not count towards the range.
+// Banks and insurers: only models based on book value, earnings and dividend. REITs: only DCF, Gordon and
+// residual income (earnings and EBIT are distorted by depreciation).
 object Bewertungsmodelle {
 
-    // ---------------------------------------------------------------- Annahmen der Rechnung
+    // ---------------------------------------------------------------- Assumptions of the calculation
 
-    // [0.90] Eigenkapitalkosten: eine Quelle fuer alle Modelle, siehe Kapitalkosten.kt (Zins nach Handelswaehrung, Praemie waehlbar,
-    // Laenderpraemie, Grenzen 7 bis 15 %). Die Namen bleiben fuer Tests und Texte.
+    // [0.90] Cost of equity: one source for all models, see Kapitalkosten.kt (interest rate by trading currency, premium selectable,
+    // country premium, limits 7 to 15 %). The names remain for tests and texts.
     const val AKTIENPRAEMIE = Kapitalkosten.ERP_FEST
     const val KOSTEN_MIN = Kapitalkosten.KOSTEN_MIN
     const val KOSTEN_MAX = Kapitalkosten.KOSTEN_MAX
     const val BETA_MIN = Kapitalkosten.BETA_MIN
     const val BETA_MAX = Kapitalkosten.BETA_MAX
 
-    // Wachstum aus der Historie: Gewinn (sonst Umsatz) pro Jahr, begrenzt auf 0 bis 15 Prozent.
+    // Growth from history: earnings (otherwise revenue) per year, limited to 0 to 15 percent.
     const val WACHSTUM_MAX = 15.0
     const val WACHSTUM_MIN_JAHRE = 3
     const val WACHSTUM_JAHRE = 6
 
-    // DCF: erste Phase fuenf, zweite Phase fuenf Jahre, danach Dauerwachstum in Prozent.
+    // DCF: first phase five, second phase five years, afterwards terminal growth in percent.
     const val DCF_PHASE = 5
     const val DCF_DAUERWACHSTUM = 2.5
     const val DCF_FCF_JAHRE = 3
 
-    // Graham: Aufschlag des AAA-Unternehmensanleihe-Zinses auf die Rendite zehnjaehriger Staatsanleihen (Prozentpunkte),
-    // Mindestzins der Formel und Faktoren.
+    // Graham: markup of the AAA corporate bond rate over the yield of ten-year government bonds (percentage points),
+    // minimum rate of the formula and factors.
     const val ANLEIHE_AUFSCHLAG = 1.0
     const val ANLEIHE_MIN = 1.0
     const val GRAHAM_ZAHL_FAKTOR = 22.5
@@ -57,67 +57,67 @@ object Bewertungsmodelle {
     const val GRAHAM_WACHSTUM_FAKTOR = 2.0
     const val GRAHAM_BASIS_ZINS = 4.4
 
-    // Gordon: Wachstum der Dividende hoechstens so hoch, Ausschuettungsquote hoechstens und mindestens so hoch (Prozent;
-    // eine unbekannte Quote von 0 bremst nicht), Mindestabstand der Eigenkapitalkosten zum Wachstum.
+    // Gordon: growth of the dividend at most this high, payout ratio at most and at least this high (percent;
+    // an unknown ratio of 0 does not brake), minimum distance of the cost of equity from growth.
     const val GORDON_WACHSTUM_MAX = 4.0
     const val GORDON_AUSSCHUETTUNG_MAX = 90.0
     const val GORDON_AUSSCHUETTUNG_MIN = 25.0
     const val GORDON_ABSTAND_MIN = 3.0
     const val GORDON_GEWINNJAHRE = 3
 
-    // Residualeinkommen: Anteil der Ueberrendite, der von Jahr zu Jahr bleibt (Persistenz ω); Eigenkapitalrendite hoechstens so hoch.
-    // [0.90] 0,9 statt 0,7: die koreanische S-RIM-Methode nennt 1,0 (Ueberrendite bleibt), 0,9 und 0,8 (Abklingen) als Stufen, 0,9 gilt als
-    // Standard (https://wikidocs.net/94787, Snippet); fuer 0,7 gab es keinen Beleg (Faktencheck 15.12.2026). 1,0 waere kein Abklingen mehr.
+    // Residual income: share of the excess return that remains from year to year (persistence ω); return on equity at most this high.
+    // [0.90] 0.9 instead of 0.7: the Korean S-RIM method names 1.0 (excess return stays), 0.9 and 0.8 (fading) as levels, 0.9 counts as
+    // standard (https://wikidocs.net/94787, snippet); there was no evidence for 0.7 (fact check 15.12.2026). 1.0 would no longer be fading.
     const val RESIDUAL_BLEIBT = 0.9
     const val RESIDUAL_ROE_MAX = 30.0
     const val RESIDUAL_JAHRE = 3
 
-    // Lynch: Wachstum hoechstens so hoch angesetzt (Prozent).
+    // Lynch: growth applied at most this high (percent).
     const val LYNCH_WACHSTUM_MAX = 25.0
 
-    // Kennzahlen gegen die Historie: Jahre mindestens, hoechstens; plausible Obergrenzen der Kennzahlen.
+    // Metrics against history: years at least, at most; plausible upper limits of the metrics.
     const val HISTORIE_MIN = 3
     const val HISTORIE_MAX = 10
     const val KGV_OBERGRENZE = 200.0
     const val EV_EBIT_OBERGRENZE = 100.0
     const val KUV_OBERGRENZE = 100.0
 
-    // [0.81] Ein Modellwert, der mehr als diesen Faktor ueber oder unter dem Kurs liegt, ist kein Kursziel mehr, sondern ein Zeichen, dass das
-    // Modell fuer den Wert nicht taugt. Er wird als nicht anwendbar gefuehrt und zaehlt weder in Median noch in Einstufung.
+    // [0.81] A model value that lies more than this factor above or below the price is no longer a price target but a sign that the
+    // model is not suitable for the security. It is listed as not applicable and counts neither in median nor in rating.
     const val PLAUSIBEL_FAKTOR = 5.0
 
     fun plausibel(wert: Double, kurs: Double?): Boolean =
         kurs == null || !(kurs > 0) || !kurs.isFinite() || (wert > 0 && wert <= kurs * PLAUSIBEL_FAKTOR && wert >= kurs / PLAUSIBEL_FAKTOR)
 
-    // Net-Net: Kauf gilt bei zwei Dritteln des Netto-Umlaufvermoegens (Graham) als sichere Marge.
+    // Net-net: a purchase at two thirds of net current asset value (Graham) counts as a safe margin.
     const val NETNET_SCHWELLE = 2.0 / 3.0
 
-    // Gesamtspanne: ab so vielen Modellen mit Wert gilt der Bereich zwischen oberem und unterem Viertel, darunter Minimum bis
-    // Maximum. [0.90] Mindestens vier Modelle (zuvor drei): darunter gibt es weder Spanne noch Urteil, der Median steht nur zur Information
-    // (infoMedian). Das ist die einzige Mindestzahl: Seite, Dossier, Finder und Hinweise lesen sie hier (Widerspruch.MIN_MODELLE_URTEIL zeigt auf sie).
+    // Overall range: from this many models with a value the range between upper and lower quartile applies, below that minimum to
+    // maximum. [0.90] At least four models (previously three): below that there is neither a range nor a verdict, the median is shown only for information
+    // (infoMedian). This is the only minimum number: page, dossier, finder and notes read it here (Widerspruch.MIN_MODELLE_URTEIL points to it).
     const val SPANNE_MIN_MODELLE = 4
     const val VIERTEL_AB = 4
 
-    // ---------------------------------------------------------------- Typen
+    // ---------------------------------------------------------------- Types
 
     enum class Gattung { NORMAL, BANK, REIT }
 
-    // gesamt: zaehlt der Wert in die Gesamtspanne. [RM-35] Die Graham-Formel steht als Nebenwert da (Graham riet 1974 selbst von ihr ab), wie Net-Net.
+    // gesamt: whether the value counts towards the overall range. [RM-35] The Graham formula is shown as a side value (Graham himself advised against it in 1974), like net-net.
     enum class Modell(val gesamt: Boolean = true) {
         DCF, GRAHAM_ZAHL, GRAHAM_FORMEL(false), EPV, GORDON, RESIDUAL, LYNCH, KGV_HISTORIE, EV_EBIT_HISTORIE, KUV_HISTORIE, KGV_BRANCHE,
         NETNET(false),
     }
 
-    // Warum ein Modell nicht gerechnet wird.
+    // Why a model is not calculated.
     enum class Grund {
         BANK, REIT, VERLUST, KEIN_CASHFLOW, KEIN_WACHSTUM, KEIN_ANLEIHEZINS, KEIN_BUCHWERT, KEINE_DIVIDENDE, DIVIDENDE_INSTABIL, AUSSCHUETTUNG_NIEDRIG,
         WERT_NEGATIV, LYNCH_ZYKLIKER, LYNCH_TURNAROUND, LYNCH_SUBSTANZ, KEINE_KURSHISTORIE, ZU_WENIG_JAHRE, SPLIT, KEINE_BRANCHE,
         NETTO_UMLAUF_NEGATIV, KEINE_DATEN,
-        // [0.81] Wert mehr als PLAUSIBEL_FAKTOR mal ueber oder unter dem Kurs: Das Modell passt nicht zu diesem Wert (etwa Wachstumsaktie mit KGV 200)
+        // [0.81] Value more than PLAUSIBEL_FAKTOR times above or below the price: the model does not suit this security (such as a growth stock with P/E 200)
         UNPLAUSIBEL,
-        // Ertragswert nach Abzug der Schulden nicht positiv (mittlere Marge der Jahre zu niedrig oder Schulden zu hoch)
+        // Earnings power value after deducting debt not positive (average margin of the years too low or debt too high)
         EPV_NICHT_POSITIV,
-        // [0.90] Hersteller mit Finanzsparte: die Schulden im Unternehmenswert sind zum grossen Teil Kundenkredite
+        // [0.90] Manufacturers with a finance arm: the debt in enterprise value is to a large part customer loans
         FINANZSPARTE,
     }
 
@@ -130,19 +130,19 @@ object Bewertungsmodelle {
         DIVIDENDE_JE_AKTIE(Einheit.GELD), NETTO_UMLAUF_JE_AKTIE(Einheit.GELD), NETTOKASSE_JE_AKTIE(Einheit.GELD), KASSE_JE_AKTIE(Einheit.GELD), DIVIDENDE_FORWARD(Einheit.GELD),
         KGV(Einheit.FAKTOR), EV_EBIT(Einheit.FAKTOR), KUV(Einheit.FAKTOR), FAIRES_KGV(Einheit.FAKTOR),
         JAHRE(Einheit.ZAHL), ABKLINGEN(Einheit.ZAHL), SCHWELLE(Einheit.ZAHL),
-        // [RM-12] Hinweis ohne Zahl: Der heutige Wert stammt aus dem letzten Jahresabschluss, weil Werte der letzten zwoelf Monate fehlen
+        // [RM-12] Note without a number: today's value comes from the last annual financial statement because values of the last twelve months are missing
         ABSCHLUSS_STATT_TTM(Einheit.ZAHL),
-        // [0.90] Bestandteile der Eigenkapitalkosten (Kapitalkosten.kt): sicherer Zins, Aktienrisikopraemie, Beta, Laenderpraemie, Herkunft des Zinses
+        // [0.90] Components of the cost of equity (Kapitalkosten.kt): safe rate, equity risk premium, beta, country premium, origin of the rate
         SICHERER_ZINS(Einheit.PROZENT), RISIKOPRAEMIE(Einheit.PROZENT), BETA(Einheit.ZAHL), LAENDERPRAEMIE(Einheit.PROZENT),
-        // Wert: Ordinal von Kapitalkosten.ZinsQuelle
+        // Value: ordinal of Kapitalkosten.ZinsQuelle
         ZINS_QUELLE(Einheit.ZAHL),
-        // [0.90] Hinweis ohne Zahl: die Schulden im Unternehmenswert enthalten Leasingverbindlichkeiten (Yahoo TotalDebt), bei US-GAAP ist das EBIT nach voller Miete
+        // [0.90] Note without a number: the debt in enterprise value contains lease liabilities (Yahoo TotalDebt), under US GAAP EBIT is after full rent
         LEASING(Einheit.ZAHL),
-        // [0.90] Paket 4: vom Cashflow abgezogene aktienbasierte Verguetung, in Prozent des Cashflows
+        // [0.90] Package 4: stock-based compensation deducted from cash flow, in percent of cash flow
         SBC_ABZUG(Einheit.PROZENT),
     }
 
-    // [0.90] Die Annahmen des Satzes in einheitlicher Reihenfolge (Zins, Herkunft, Praemie, Beta, Laenderpraemie): jedes Modell mit Eigenkapitalkosten haengt sie an
+    // [0.90] The assumptions of the rate in uniform order (rate, origin, premium, beta, country premium): every model with cost of equity appends them
     fun satzAnnahmen(s: Kapitalkosten.Satz): List<Annahme> = buildList {
         add(Annahme(Art.SICHERER_ZINS, s.zins))
         add(Annahme(Art.ZINS_QUELLE, s.zinsQuelle.ordinal.toDouble()))
@@ -151,87 +151,87 @@ object Bewertungsmodelle {
         if (s.laenderPraemie > 0.0) add(Annahme(Art.LAENDERPRAEMIE, s.laenderPraemie))
     }
 
-    // kurz: steht in der Zeile des Modells, alle stehen in der Erklaerung.
+    // kurz: shown in the row of the model, all are shown in the explanation.
     data class Annahme(val art: Art, val wert: Double, val kurz: Boolean = false)
 
-    // wertJeAktie null, wo das Modell nicht gerechnet wird (anwendbar false, dann steht der Grund da).
+    // wertJeAktie null where the model is not calculated (anwendbar false, then the reason is given).
     data class Ergebnis(val modell: Modell, val wertJeAktie: Double?, val annahmen: List<Annahme>, val anwendbar: Boolean, val grund: Grund?)
 
-    // Eingabe in der Berichtswaehrung der Abschluesse. Prozentwerte in Prozent (nicht als Anteil), 0 oder null heisst: keine
-    // Angabe, ausser wo das Feld es anders sagt.
+    // Input in the reporting currency of the financial statements. Percent values in percent (not as a share), 0 or null means: no
+    // information, except where the field says otherwise.
     class Eingabe(
         val gattung: Gattung,
-        // Kurs in der Berichtswaehrung; null ohne Umrechnung
+        // Price in the reporting currency; null without conversion
         val kurs: Double?,
-        // Heutiges KGV (positiv) wie es die Seite zeigt; null ohne
+        // Today's P/E (positive) as the page shows it; null without
         val kgv: Double?,
-        // Verlust im laufenden Jahr (Gewinn je Aktie unter null)
+        // Loss in the current year (earnings per share below zero)
         val verlust: Boolean,
-        // Jahresabschluesse, aelteste zuerst
+        // Annual financial statements, oldest first
         val jahre: List<Qualitaet.Jahr>,
-        // Aktien im Umlauf heute
+        // Shares outstanding today
         val aktien: Double?,
-        // Kasse und Finanzschulden heute (Ertragswert); schulden null heisst keine
+        // Cash and financial debt today (earnings power value); schulden null means none
         val kasse: Double?,
         val schulden: Double?,
-        // Eigenkapitalrendite der letzten zwoelf Monate in Prozent
+        // Return on equity of the last twelve months in percent
         val ekRendite: Double?,
-        // Buchwert je Aktie, wenn er sich nicht aus den Abschluessen ergibt
+        // Book value per share, if it does not result from the financial statements
         val buchwertJeAktie: Double?,
-        // Dividendenrendite in Prozent (0 = keine), Ausschuettungsquote in Prozent (0 = unbekannt), Rendite der letzten fuenf
-        // Jahre im Schnitt (0 = unbekannt)
+        // Dividend yield in percent (0 = none), payout ratio in percent (0 = unknown), average yield of the last five
+        // years (0 = unknown)
         val dividendenrendite: Double,
         val ausschuettung: Double,
         val dividendenrendite5J: Double,
         val beta: Double?,
-        // Risikoloser Zins und Rendite zehnjaehriger Staatsanleihen in Prozent
+        // Risk-free rate and yield of ten-year government bonds in percent
         val risikofrei: Double,
         val anleihezins: Double?,
         val lynch: LynchTyp.Ergebnis?,
-        // Tageskurse der letzten Jahre in der Berichtswaehrung (aelteste zuerst); leer ohne
+        // Daily prices of the last years in the reporting currency (oldest first); empty without
         val kursHistorie: List<Candle> = emptyList(),
         val splits: List<Splits.Split> = emptyList(),
-        // KGV der Branche, null ohne Zuordnung
+        // P/E of the industry, null without assignment
         val brancheKgv: Double? = null,
-        // Je-Aktie-Zahlen der Quelle unbrauchbar (ProfilPlausibel): kein Modell rechnet, damit auch kein Urteil
+        // Per-share figures of the source unusable (ProfilPlausibel): no model calculates, thus no verdict either
         val jeAktieGesperrt: Boolean = false,
-        // [Gemini-Pruefung] Dividende je Aktie der letzten zwoelf Monate in der Berichtswaehrung (null ohne Angabe: dann Kurs mal Rendite)
+        // [Gemini-Pruefung] Dividend per share of the last twelve months in the reporting currency (null without information: then price times yield)
         val dividendeJeAktie: Double? = null,
-        // [0.85] Sektor, Branche und Damodaran-Laenderrisikopraemie (in %) fuer WACC, EVA, Rule of 40 und Ohlson O-Score
+        // [0.85] Sector, industry and Damodaran country risk premium (in %) for WACC, EVA, Rule of 40 and Ohlson O-score
         val sektor: String = "",
         val branche: String = "",
         val laenderPraemie: Double = 0.0,
-        // [RM-12] Umsatz und EBIT der letzten zwoelf Monate (Berichtswaehrung); null ohne Angabe, dann gilt der letzte Abschluss.
-        // So rechnen EV/EBIT und KUV auf demselben Zeitraum wie das KGV (Kurs durch Gewinn der letzten zwoelf Monate).
+        // [RM-12] Revenue and EBIT of the last twelve months (reporting currency); null without information, then the last financial statement applies.
+        // This way EV/EBIT and P/S calculate over the same period as the P/E (price divided by earnings of the last twelve months).
         val umsatzTtm: Double? = null,
         val ebitTtm: Double? = null,
-        // [0.90] Herkunft des sicheren Zinses (risikofrei) und Aktienrisikopraemie in Prozent: gelten fuer alle Modelle gleich (Kapitalkosten.kt)
+        // [0.90] Origin of the safe rate (risikofrei) and equity risk premium in percent: apply equally to all models (Kapitalkosten.kt)
         val zinsQuelle: Kapitalkosten.ZinsQuelle = Kapitalkosten.ZinsQuelle.EINSTELLUNG,
         val erp: Double = Kapitalkosten.ERP_FEST,
-        // [0.90] Anteil der Ueberrendite, der im Residualeinkommen von Jahr zu Jahr bleibt (Einstellung 0,8 / 0,9 / 1,0)
+        // [0.90] Share of the excess return that remains from year to year in residual income (setting 0.8 / 0.9 / 1.0)
         val residualBleibt: Double = RESIDUAL_BLEIBT,
-        // [0.90] Zielrendite des Bazin-Preisdachs in Prozent (Einstellung, Vorgabe 6 %)
+        // [0.90] Target yield of the Bazin price ceiling in percent (setting, default 6 %)
         val bazinZiel: Double = Bewertungsmodelle090.BAZIN_ZIEL,
-        // [0.90] Stichtage fuer die EV/EBITDA-Historie des Modells: die SEC-Reihen (US-Firmen) oder leer, dann die Jahresabschluesse; ebitdaBasenSec: Herkunft SEC
+        // [0.90] Reference dates for the EV/EBITDA history of the model: the SEC series (US companies) or empty, then the annual financial statements; ebitdaBasenSec: origin SEC
         val ebitdaBasen: List<Historie078.Basis> = emptyList(),
         val ebitdaBasenSec: Boolean = false,
-        // [0.90] Paket 4: erwartetes KGV der Quelle (Kurs durch den erwarteten Gewinn je Aktie des naechsten Jahres, Yahoo forwardPE), erwartetes
-        // Gewinnwachstum des naechsten Jahres in Prozent (Analysten, Yahoo earningsTrend), Schalter "SBC abziehen" (0 automatisch, 1 immer, 2 nie, siehe
-        // Aktienverguetung.kt), Zahl der Kalenderjahre in Folge mit Dividende (Ex-Tage aus dem Chart, null ohne Angabe)
+        // [0.90] Package 4: expected P/E of the source (price divided by the expected earnings per share of next year, Yahoo forwardPE), expected
+        // earnings growth of next year in percent (analysts, Yahoo earningsTrend), switch "SBC abziehen" (0 automatic, 1 always, 2 never, see
+        // Aktienverguetung.kt), number of consecutive calendar years with a dividend (ex-dates from the chart, null without information)
         val kgvErwartet: Double? = null,
         val wachstumErwartet: Double? = null,
         val sbcModus: Int = Aktienverguetung.AUTO,
         val dividendenJahre: Int? = null,
-        // [0.90] Dividendenwachstum pro Jahr in Prozent wie im Kennzahlenblatt (Ex-Tage je Kalenderjahr): H-Modell und Chowder rechnen mit derselben Zahl wie die Seite
+        // [0.90] Dividend growth per year in percent as in the metrics sheet (ex-dates per calendar year): H-model and Chowder calculate with the same number as the page
         val dividendenWachstumSeite: Double? = null,
-        // [0.90] Die Baender der eigenen Geschichte (Blatt Finanzen, Karte "Bewertung gegen die eigene Geschichte"): dieselbe Quelle, dieselbe Wochenreihe und
-        // derselbe Median wie dort. Leer, wenn die Karte nichts lieferte; dann rechnen die Historienmodelle aus den Jahresabschluessen (Rueckfall).
+        // [0.90] The bands of the own history (finance sheet, card "Bewertung gegen die eigene Geschichte"): the same source, the same weekly series and
+        // the same median as there. Empty if the card delivered nothing; then the history models calculate from the annual financial statements (fallback).
         val historie: Map<Historie078.Art, Historie078.Spanne> = emptyMap(),
-        // [0.90] Dollar je Einheit der Berichtswaehrung (null: unbekannt, dann 1), fuer die Groesse der Firma im Ohlson O-Score
+        // [0.90] Dollars per unit of the reporting currency (null: unknown, then 1), for the size of the company in the Ohlson O-score
         val berichtInDollar: Double? = null,
     )
 
-    // ---------------------------------------------------------------- Gattung
+    // ---------------------------------------------------------------- Category
 
     fun gattung(sektor: String, branche: String): Gattung {
         val s = sektor.lowercase()
@@ -243,11 +243,11 @@ object Bewertungsmodelle {
         }
     }
 
-    // [0.90] Welches Modell zu welcher Gattung passt, steht allein in Bewertungsrouter (Tabelle im KDoc). Banken und Versicherer rechnen nur Modelle auf
-    // Buchwert, Gewinn und Dividende (ohne KGV_BRANCHE, GRAHAM_FORMEL, GRAHAM_ZAHL, EV-Modelle, Net-Net), REITs nur DCF, Gordon und Residualeinkommen.
+    // [0.90] Which model suits which category is stated solely in Bewertungsrouter (table in the KDoc). Banks and insurers only calculate models on
+    // book value, earnings and dividend (without KGV_BRANCHE, GRAHAM_FORMEL, GRAHAM_ZAHL, EV models, net-net), REITs only DCF, Gordon and residual income.
     fun passt(g: Gattung, m: Modell): Boolean = Bewertungsrouter.passt(g, m)
 
-    // ---------------------------------------------------------------- Bausteine
+    // ---------------------------------------------------------------- Building blocks
 
     internal fun ok(x: Double?): Double? = x?.takeIf { it.isFinite() }
 
@@ -259,8 +259,8 @@ object Bewertungsmodelle {
     internal fun aktienZahl(e: Eingabe): Double? =
         e.aktien?.takeIf { it > 0 && it.isFinite() } ?: e.jahre.lastOrNull()?.aktien?.takeIf { it > 0 && it.isFinite() }
 
-    // Gewinn je Aktie heute: Kurs durch KGV, sonst der Gewinn je Aktie des letzten Geschaeftsjahrs; null bei Verlust oder
-    // ohne Angabe.
+    // Earnings per share today: price divided by P/E, otherwise the earnings per share of the last fiscal year; null for a loss or
+    // without information.
     fun gewinnJeAktie(e: Eingabe): Double? {
         if (e.verlust) return null
         val k = e.kurs
@@ -270,10 +270,10 @@ object Bewertungsmodelle {
         return GewinnSchnitt.gewinnJeAktie(j)?.takeIf { it > 0 }
     }
 
-    // [0.90] Ausschuettungsquote in Prozent fuer die Dividendenmodelle. Die Quote der Quelle gilt fuer die letzten zwoelf Monate und springt mit einem
-    // schwachen Gewinn (Nestle: 107 % bei einer Dividende, die seit Jahrzehnten steigt): Liegt sie ueber der Grenze der Modelle (GORDON_AUSSCHUETTUNG_MAX),
-    // zaehlt der Median der letzten drei Abschluesse (gezahlte Dividende durch Nettogewinn), wenn er darunter liegt. Sonst bleibt die Quote der Quelle.
-    // Handrechnung: Quelle 107, Abschluesse 0,869, 0,82, 0,70 gleich Median 82: die Quote ist 82.
+    // [0.90] Payout ratio in percent for the dividend models. The source's ratio applies to the last twelve months and jumps with
+    // weak earnings (Nestle: 107 % with a dividend that has been rising for decades): if it is above the limit of the models (GORDON_AUSSCHUETTUNG_MAX),
+    // the median of the last three financial statements counts (paid dividend divided by net income), if it is below that. Otherwise the source's ratio remains.
+    // Worked example: source 107, statements 0.869, 0.82, 0.70 equals median 82: the ratio is 82.
     fun ausschuettungStabil(quelle: Double, jahre: List<Qualitaet.Jahr>): Double {
         if (!quelle.isFinite() || quelle <= GORDON_AUSSCHUETTUNG_MAX) return quelle
         val quoten = jahre.sortedBy { it.ende }.takeLast(GORDON_GEWINNJAHRE).mapNotNull { j ->
@@ -286,26 +286,27 @@ object Bewertungsmodelle {
         return if (m <= GORDON_AUSSCHUETTUNG_MAX) m else quelle
     }
 
-    // Eigenkapitalkosten in Prozent aus der Eingabe: Zins plus Praemie mal Beta plus Laenderpraemie, begrenzt (Kapitalkosten.kt).
+    // Cost of equity in percent from the input: rate plus premium times beta plus country premium, limited (Kapitalkosten.kt).
     fun eigenkapitalkosten(e: Eingabe): Double = Kapitalkosten.eigenkapital(e)
 
-    // Dieselbe Rechnung aus Zins und Beta mit fester Praemie und ohne Laenderpraemie (Tests und einfache Aufrufe)
+    // The same calculation from rate and beta with a fixed premium and without country premium (tests and simple calls)
     fun eigenkapitalkosten(risikofrei: Double, beta: Double?): Double =
         Kapitalkosten.satz(risikofrei, Kapitalkosten.ZinsQuelle.EINSTELLUNG, beta, Kapitalkosten.ERP_FEST, 0.0).eigenkapital
 
-    // Wachstum pro Jahr in Prozent aus der Historie, begrenzt auf 0 bis WACHSTUM_MAX: Jahresgewinne, ohne brauchbare Reihe
-    // Umsaetze. null ohne mindestens drei Jahre mit positivem Anfang und Ende.
+    // Growth per year in percent from history, limited to 0 to WACHSTUM_MAX: annual earnings, without a usable series
+    // revenues. null without at least three years with a positive start and end.
     fun wachstum(jahre: List<Qualitaet.Jahr>): Double? {
         val j = jahre.sortedBy { it.ende }.takeLast(WACHSTUM_JAHRE)
-        // [RM-2] Der Abstand zwischen erstem und letztem Stichtag zaehlt, nicht die Zahl der Jahre mit Wert
+        // [RM-2] The distance between the first and last reference date counts, not the number of years with a value
         fun aus(werte: List<Pair<String, Double>>): Double? = if (werte.size < WACHSTUM_MIN_JAHRE) null else ReverseDcf.bisherMitStichtag(werte)
         val g = aus(j.mapNotNull { x -> ok(x.nettogewinn)?.let { x.ende to it } }) ?: aus(j.mapNotNull { x -> ok(x.umsatz)?.let { x.ende to it } }) ?: return null
         return g.coerceIn(0.0, WACHSTUM_MAX)
     }
 
-    // [0.90] Wachstum fuer alle wachstumsabhaengigen Modelle (DCF, Graham-Formel, Gordon, H-Modell, Payback, Lao Tang, Total Payout, Lynch, Rankia, Sticker):
-    // Ist der Basiseffekt erkannt (LynchTyp.basiseffekt: das erste Gewinnjahr lag weit unter den uebrigen), traegt der Gewinn-CAGR nichts, er misst nur die Erholung
-    // vom Startjahr. Dann zaehlt das Wachstum der Analysten (naechstes Jahr, nur positiv), sonst der Median der Jahreswachstumsraten, hoechstens WACHSTUM_MAX.
+    // [0.90] Growth for all growth-dependent models (DCF, Graham formula, Gordon, H-model, payback, Lao Tang, total payout, Lynch, Rankia,
+    // Sticker): if the base effect is detected (LynchTyp.basiseffekt: the first earnings year was far below the others), the earnings CAGR
+    // contributes nothing, it only measures the recovery from the starting year. Then the analysts' growth counts (next year, only positive),
+    // otherwise the median of the annual growth rates, at most WACHSTUM_MAX.
     fun wachstum(e: Eingabe): Double? {
         val roh = wachstum(e.jahre)
         val l = e.lynch
@@ -319,7 +320,7 @@ object Bewertungsmodelle {
         return (analysten ?: med)?.coerceIn(0.0, WACHSTUM_MAX)
     }
 
-    // Median der Wachstumsraten von Jahr zu Jahr (Nettogewinn, nur Paare mit positivem Anfang und Ende), mindestens zwei Raten, null sonst
+    // Median of the year-to-year growth rates (net income, only pairs with positive start and end), at least two rates, null otherwise
     fun medianWachstum(jahre: List<Qualitaet.Jahr>): Double? {
         val j = jahre.sortedBy { it.ende }.takeLast(WACHSTUM_JAHRE + 1)
         val raten = (1 until j.size).mapNotNull { i ->
@@ -343,15 +344,15 @@ object Bewertungsmodelle {
         return sortiert[u] + (sortiert[o] - sortiert[u]) * (pos - u)
     }
 
-    // Eigenkapital eines Abschlusses: Bilanzsumme minus Verbindlichkeiten; null ohne Angabe.
+    // Equity of a financial statement: total assets minus liabilities; null without information.
     private fun eigenkapital(j: Qualitaet.Jahr): Double? {
         val s = ok(j.bilanzsumme) ?: return null
         val v = ok(j.verbindlichkeiten) ?: return null
         return s - v
     }
 
-    // Eigenkapitalrendite in Prozent: Mittel der letzten drei Abschluesse mit positivem Eigenkapital (mindestens zwei), sonst
-    // die der letzten zwoelf Monate. Begrenzt auf RESIDUAL_ROE_MAX nach oben.
+    // Return on equity in percent: average of the last three financial statements with positive equity (at least two), otherwise
+    // that of the last twelve months. Limited upwards to RESIDUAL_ROE_MAX.
     fun ekRenditeMittel(jahre: List<Qualitaet.Jahr>, laufend: Double?): Double? {
         val r = jahre.sortedBy { it.ende }.takeLast(RESIDUAL_JAHRE).mapNotNull { j ->
             val ek = eigenkapital(j)?.takeIf { it > 0 } ?: return@mapNotNull null
@@ -361,16 +362,17 @@ object Bewertungsmodelle {
         return roe?.coerceAtMost(RESIDUAL_ROE_MAX)
     }
 
-    // [0.90] Eine Eigenkapitalrendite fuer Banken und Versicherer: die der Karte "Bewertung" (Yahoo, letzte zwoelf Monate), damit Ampel und Modelle nicht
-    // zwei Renditen nennen (Deutsche Bank 9,0 % gegen 6,4 %). Alle anderen: Mittel der letzten Abschluesse wie bisher.
+    // [0.90] One return on equity for banks and insurers: that of the card "Bewertung" (Yahoo, last twelve months), so that traffic light and models do not
+    // name two returns (Deutsche Bank 9.0 % against 6.4 %). All others: average of the last financial statements as before.
     fun ekRenditeMittel(e: Eingabe): Double? {
         if (e.gattung == Gattung.BANK) ok(e.ekRendite)?.takeIf { it > 0.0 }?.let { return it.coerceAtMost(RESIDUAL_ROE_MAX) }
         return ekRenditeMittel(e.jahre, e.ekRendite)
     }
 
-    // [0.90] Buchwert je Aktie: Eigenkapital der Stammaktionaere (ohne Minderheiten und Vorzugsaktien) des juengsten Abschlusses der Quelle (Yahoo bookValue,
-    // aktuelles Quartal) hat Vorrang; sonst das Stammkapital des letzten Jahresabschlusses, zuletzt Bilanzsumme minus Verbindlichkeiten.
-    // Frueher stand die Bilanzsumme-Rechnung des Geschaeftsjahrs vorn: Allianz +9,5 % (Minderheiten), JPM +5,9 % (Vorzugsaktien), NVIDIA 6,56 gegen 11,08 $ (alter Abschluss).
+    // [0.90] Book value per share: equity of the common shareholders (without minority interests and preferred shares) of the latest statement
+    // of the source (Yahoo bookValue, current quarter) takes precedence; otherwise the common equity of the last annual financial statement,
+    // finally total assets minus liabilities. Previously the total assets calculation of the fiscal year came first: Allianz +9.5 % (minority
+    // interests), JPM +5.9 % (preferred shares), NVIDIA 6.56 against 11.08 $ (old statement).
     internal fun buchwert(e: Eingabe): Double? {
         e.buchwertJeAktie?.takeIf { it > 0 && it.isFinite() }?.let { return it }
         val a = aktienZahl(e)
@@ -379,18 +381,19 @@ object Bewertungsmodelle {
         return Ertragswert.buchwertJeAktie(e.jahre, a)?.takeIf { it > 0 }
     }
 
-    // ---------------------------------------------------------------- Modelle
+    // ---------------------------------------------------------------- Models
 
-    // [0.90] Eingaben des DCF, getrennt von der Rechnung: die Transparenz, die Matrix und das Szenario (Bewertungsmodelle090) rechnen mit denselben.
-    // basis: mittlerer freier Cashflow der letzten drei Jahre je Aktie, g: Wachstum der ersten fuenf Jahre in Prozent, kasseJeAktie: Kasse (oder 0)
-    // sbcAnteil: abgezogene aktienbasierte Verguetung in Prozent des Cashflows vor Abzug (null ohne Abzug)
+    // [0.90] Inputs of the DCF, separated from the calculation: the transparency, the matrix and the scenario (Bewertungsmodelle090) calculate with the same ones.
+    // basis: average free cash flow of the last three years per share, g: growth of the first five years in percent, kasseJeAktie: cash (or 0)
+    // sbcAnteil: deducted stock-based compensation in percent of cash flow before deduction (null without deduction)
     internal class DcfBasis(val aktien: Double, val basis: Double, val g: Double, val satz: Kapitalkosten.Satz, val kasseJeAktie: Double, val sbcAnteil: Double? = null)
 
-    // summe: Barwert der zehn Cashflows, endwertRoh: Endwert im Jahr zehn (nicht abgezinst), ende: sein Barwert, faktor: Cashflow Jahr zehn durch Basis
+    // summe: present value of the ten cash flows, endwertRoh: terminal value in year ten (not discounted), ende: its present value, faktor: cash flow of year ten divided by base
     internal class DcfKern(val summe: Double, val endwertRoh: Double, val ende: Double, val faktor: Double)
 
-    // Zwei Phasen: fuenf Jahre mit Wachstum g, fuenf Jahre linear abklingend auf gt, danach ewig mit gt (Gordon auf den Cashflow). Alle Saetze in Prozent.
-    // Handrechnung: basis 100, g 0, gt 0, r 10: Barwert der zehn Jahre 100 mal 6,1446 gleich 614,46 plus Endwert 1000 durch 1,1^10 gleich 385,54 ergibt 1000.
+    // Two phases: five years with growth g, five years fading linearly to gt, afterwards forever with gt (Gordon on the cash flow). All rates
+    // in percent. Worked example: basis 100, g 0, gt 0, r 10: present value of the ten years 100 times 6.1446 equals 614.46 plus terminal value
+    // 1000 divided by 1.1^10 equals 385.54 gives 1000.
     internal fun dcfKern(basis: Double, g: Double, r: Double, gt: Double): DcfKern {
         var cf = basis
         var summe = 0.0
@@ -403,11 +406,11 @@ object Bewertungsmodelle {
         return DcfKern(summe, roh, roh / (1.0 + r / 100.0).pow(2 * DCF_PHASE), cf / basis)
     }
 
-    // Die Eingaben des DCF oder der Grund, warum es sie nicht gibt
+    // The inputs of the DCF or the reason why there are none
     internal fun dcfBasis(e: Eingabe): Pair<DcfBasis?, Grund?> {
         val a = aktienZahl(e) ?: return null to Grund.KEINE_DATEN
         val j = e.jahre.sortedBy { it.ende }.takeLast(DCF_FCF_JAHRE)
-        // [0.90] Aktienbasierte Verguetung (Aktienverguetung.kt) vom freien Cashflow abziehen, wenn der Schalter es verlangt
+        // [0.90] Deduct stock-based compensation (Aktienverguetung.kt) from free cash flow if the switch requires it
         val sbcAbziehen = Aktienverguetung.abziehen(e.jahre, e.sbcModus)
         val fcfRoh = j.mapIndexedNotNull { i, x ->
             (if (i == j.lastIndex) x.freierCashflowLaufend ?: x.freierCashflow else x.freierCashflow)?.takeIf { it.isFinite() }?.let { x to it }
@@ -420,8 +423,8 @@ object Bewertungsmodelle {
         val basis = fcf.average() / a
         if (!(basis > 0)) return null to Grund.KEIN_CASHFLOW
         val g = wachstum(e) ?: return null to Grund.KEIN_WACHSTUM
-        // [RM-1] Kasse je Aktie (Bilanz heute, sonst letzter Abschluss) kommt zum Barwert der Cashflows dazu.
-        // Der Cashflow ist FCFE (nach Zinsen) und wird mit den Eigenkapitalkosten abgezinst: Die Schulden sind schon ueber die Zinsen im Cashflow, ein Abzug zaehlte sie doppelt.
+        // [RM-1] Cash per share (balance sheet today, otherwise last financial statement) is added to the present value of the cash flows.
+        // The cash flow is FCFE (after interest) and is discounted with the cost of equity: the debt is already in the cash flow via interest, a deduction would count it twice.
         val letztes = e.jahre.maxByOrNull { it.ende }
         val netto = Bewertungsmodelle085.kasseAktuell(e, letztes) / a
         return DcfBasis(a, basis, g, Kapitalkosten.satz(e), if (netto.isFinite()) netto else 0.0, sbcAnteil) to null
@@ -467,10 +470,10 @@ object Bewertungsmodelle {
     fun ertragswert(e: Eingabe): Ergebnis {
         val m = Modell.EPV
         val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
-        // [RM-4] Kapitalkosten aus dem WACC (Zins, Beta, Laenderpraemie, Kapitalstruktur), nicht starr 8 %
+        // [RM-4] Cost of capital from the WACC (rate, beta, country premium, capital structure), not a rigid 8 %
         val ew = Ertragswert.berechne(e.jahre, e.kasse, e.schulden, a, Bewertungsmodelle085.wacc(e).wacc) ?: return nicht(m, Grund.KEINE_DATEN)
-        // Der Ertragswert nimmt die mittlere EBIT-Marge der letzten Jahre (ein Verlustjahr zieht sie nach unten) und zieht die Schulden ab:
-        // bei hohen Schulden kann er trotz Gewinn im letzten Jahr nicht positiv sein. Das steht mit eigenem Grund da.
+        // The earnings power value takes the average EBIT margin of the last years (a loss year pulls it down) and deducts the debt:
+        // with high debt it can be not positive despite a profit in the last year. That is shown with its own reason.
         if (!(ew.jeAktie > 0)) return nicht(m, Grund.EPV_NICHT_POSITIV)
         return mit(
             m, ew.jeAktie,
@@ -492,9 +495,9 @@ object Bewertungsmodelle {
         val ausschuettungOk = e.gattung == Gattung.REIT || e.ausschuettung <= 0 || e.ausschuettung <= GORDON_AUSSCHUETTUNG_MAX
         val gewinneOk = e.gattung == Gattung.REIT || (letzte.isNotEmpty() && letzte.all { it > 0 })
         if (!ausschuettungOk || !gewinneOk || !(e.dividendenrendite5J > 0)) return nicht(m, Grund.DIVIDENDE_INSTABIL)
-        // Bei sehr kleiner Ausschuettung traegt die Dividende nur einen kleinen Teil des Werts; REITs haben keine Gewinnquote
+        // With a very small payout the dividend carries only a small part of the value; REITs have no earnings ratio
         if (e.gattung != Gattung.REIT && e.ausschuettung > 0 && e.ausschuettung < GORDON_AUSSCHUETTUNG_MIN) return nicht(m, Grund.AUSSCHUETTUNG_NIEDRIG)
-        // Die Dividende je Aktie hangt nicht am Kurs: sie ist der Wert der Quelle, nur ohne ihn gilt Kurs mal Rendite
+        // The dividend per share does not depend on the price: it is the value of the source, only without it price times yield applies
         val d0 = dRate ?: (kurs!! * y / 100.0)
         val satz = Kapitalkosten.satz(e)
         val r = satz.eigenkapital
@@ -502,12 +505,12 @@ object Bewertungsmodelle {
         val nachhaltig = if (roe != null && roe > 0 && e.ausschuettung > 0) roe * (1.0 - e.ausschuettung.coerceAtMost(100.0) / 100.0) else null
         val g = listOfNotNull(nachhaltig, wachstum(e), GORDON_WACHSTUM_MAX).min().coerceIn(0.0, minOf(GORDON_WACHSTUM_MAX, r - GORDON_ABSTAND_MIN))
         val wert = d0 * (1.0 + g / 100.0) / ((r - g) / 100.0)
-        // [RM-32] Gerechnet wird mit der Dividende des naechsten Jahres (Forward), die Zeile nennt sie mit
+        // [RM-32] The calculation uses next year's dividend (forward), the row names it
         return mit(m, wert, listOf(Annahme(Art.DIVIDENDE_JE_AKTIE, d0, true), Annahme(Art.WACHSTUM, g, true), Annahme(Art.DISKONTSATZ, r, true), Annahme(Art.DIVIDENDE_FORWARD, d0 * (1.0 + g / 100.0))) + satzAnnahmen(satz))
     }
 
-    // [0.85] Fuer Banken und Versicherer: 2-Phasen-Excess-Return mit Buchwert-Thesaurierung (Damodaran),
-    // da profitable Finanzwerte einen Teil des Gewinns einbehalten und ihr Eigenkapital je Aktie dadurch waechst.
+    // [0.85] For banks and insurers: 2-phase excess return with book value retention (Damodaran),
+    // since profitable financials retain part of the earnings and their equity per share grows as a result.
     const val RESIDUAL_BANK_JAHRE = 5
     const val RESIDUAL_BANK_AUSSCHUETTUNG_STANDARD = 0.50
     const val RESIDUAL_BANK_EINBEHALT_MAX = 0.85
@@ -518,8 +521,8 @@ object Bewertungsmodelle {
         val roe = ekRenditeMittel(e) ?: return nicht(m, Grund.KEINE_DATEN)
         val satz = Kapitalkosten.satz(e)
         val r = satz.eigenkapital
-        // [RM-3] Alle Gattungen rechnen fuenf Jahre mit Thesaurierung: der einbehaltene Gewinn erhoeht den Buchwert, danach klingt die
-        // Ueberrendite ab. Eine negative Eigenkapitalrendite zaehlt hoechstens mit minus 50 %.
+        // [RM-3] All categories calculate five years with retention: the retained earnings raise the book value, afterwards the
+        // excess return fades. A negative return on equity counts at most with minus 50 %.
         val roeBegrenzt = roe.coerceAtLeast(-50.0)
         val letztes = e.jahre.maxByOrNull { it.ende }
         val ausschuettung = if (e.gattung == Gattung.BANK) {
@@ -534,7 +537,7 @@ object Bewertungsmodelle {
                 else -> RESIDUAL_BANK_AUSSCHUETTUNG_STANDARD
             }
         } else {
-            // Dividenden und Rueckkaeufe zusammen am Gewinn des letzten Jahres; die Quote des Anbieters (nur Dividende) gilt, wenn sie hoeher ist
+            // Dividends and buybacks together relative to the earnings of the last year; the provider's ratio (dividend only) applies if it is higher
             val d = ok(letztes?.dividenden)?.takeIf { it >= 0.0 }
             val rk = ok(letztes?.rueckkauf)?.takeIf { it >= 0.0 }
             val n = ok(letztes?.nettogewinn)?.takeIf { it > 0.0 }
@@ -570,7 +573,7 @@ object Bewertungsmodelle {
         }
         if (e.verlust) return nicht(m, Grund.VERLUST)
         val eps = gewinnJeAktie(e) ?: return nicht(m, Grund.KEINE_DATEN)
-        // [0.90] Bei erkanntem Basiseffekt nicht das verzerrte Gewinnwachstum (SAP 46 %, CRM 230 % pro Jahr), sondern das bereinigte Wachstum
+        // [0.90] With a detected base effect not the distorted earnings growth (SAP 46 %, CRM 230 % per year), but the adjusted growth
         val g = (if (l.basiseffekt) wachstumOhneBasiseffekt(e) ?: l.umsatzwachstum?.takeIf { it > 0.0 }?.coerceAtMost(WACHSTUM_MAX) else l.wachstum ?: l.umsatzwachstum)
             ?.takeIf { it.isFinite() }?.coerceIn(0.0, LYNCH_WACHSTUM_MAX) ?: return nicht(m, Grund.KEIN_WACHSTUM)
         val d = l.dividende.takeIf { it.isFinite() && it > 0 } ?: 0.0
@@ -578,7 +581,7 @@ object Bewertungsmodelle {
         return mit(m, eps * fair, listOf(Annahme(Art.FAIRES_KGV, fair, true), Annahme(Art.WACHSTUM, g), Annahme(Art.DIVIDENDENRENDITE, d), Annahme(Art.GEWINN_JE_AKTIE, eps)))
     }
 
-    // Kurs am Bilanzstichtag aus den Tageskursen, null ohne Kurs in den letzten Tagen davor.
+    // Price on the balance sheet date from the daily prices, null without a price in the last days before it.
     private fun kursAm(e: Eingabe, ende: String): Double? {
         val tag = Historie078.datum(ende) ?: return null
         return FinderRueckblick.kursZum(e.kursHistorie, tag)
@@ -586,13 +589,14 @@ object Bewertungsmodelle {
 
     private fun letzteJahre(e: Eingabe): List<Qualitaet.Jahr> = e.jahre.sortedBy { it.ende }.takeLast(HISTORIE_MAX)
 
-    // [0.90] Ein Band der Seite deckt so viele Jahre ab, wie zwischen erster und letzter Woche der Reihe liegen (nicht die Zahl der Stichtage:
-    // SEC-Reihen haben vier je Jahr, Yahoo ein bis vier insgesamt)
+    // [0.90] A band of the page covers as many years as lie between the first and last week of the series (not the number of reference dates:
+    // SEC series have four per year, Yahoo one to four in total)
     internal fun bandJahre(b: Historie078.Spanne): Double = ((b.bis - b.von) / 365.25).coerceAtLeast(0.0)
 
-    // [0.90] Median einer Historie und die Zahl der Jahre, aus denen er stammt. Das Band der Seite (Wochenreihe, SEC wenn vorhanden) hat Vorrang, wenn es
-    // mindestens Bewertungsrouter.HISTORIE_JAHRE_MIN Jahre abdeckt; sonst die Jahresabschluesse, wenn sie so weit reichen; sonst das Band der Seite, ohne Band
-    // die Jahresabschluesse (das Modell steht dann als Nebenwert da, siehe Bewertungsrouter). Zwei Jahre Stichtage sind eine Laune des Marktes, kein eigener Median.
+    // [0.90] Median of a history and the number of years it comes from. The band of the page (weekly series, SEC if available) takes precedence
+    // if it covers at least Bewertungsrouter.HISTORIE_JAHRE_MIN years; otherwise the annual financial statements if they reach that far;
+    // otherwise the band of the page, without a band the annual financial statements (the model is then shown as a side value, see
+    // Bewertungsrouter). Two years of reference dates are a whim of the market, not an own median.
     private class HistorieMedian(val median: Double, val jahre: Double)
 
     private fun bandOder(band: Historie078.Spanne?, jahresReihe: List<Double>): HistorieMedian? {
@@ -602,7 +606,7 @@ object Bewertungsmodelle {
         return when {
             vomBand != null && vomBand.jahre >= min -> vomBand
             ausJahren != null && ausJahren.jahre >= min -> ausJahren
-            // Keine Reihe reicht: das Band der Seite (dieselbe Zahl wie in den Einsichten), sonst die Jahresabschluesse
+            // No series is enough: the band of the page (the same number as in the insights), otherwise the annual financial statements
             else -> vomBand ?: ausJahren
         }
     }
@@ -614,7 +618,7 @@ object Bewertungsmodelle {
         val m = Modell.KGV_HISTORIE
         if (e.verlust) return nicht(m, Grund.VERLUST)
         val eps = gewinnJeAktie(e) ?: return nicht(m, Grund.KEINE_DATEN)
-        // [0.90] Der Median der Seite (Wochenreihe der Quelle mit den meisten Wochen) hat Vorrang: eine Zahl fuer "eigener Median"
+        // [0.90] The median of the page (weekly series of the source with the most weeks) takes precedence: one number for "eigener Median"
         val band = bandGueltig(e, Historie078.Art.KGV)
         val kgvs = if (e.kursHistorie.isEmpty()) emptyList() else {
             val reihe = GewinnSchnitt.reihe(letzteJahre(e), e.splits, e.aktien)
@@ -629,17 +633,18 @@ object Bewertungsmodelle {
         return mit(m, h.median * eps, listOf(Annahme(Art.KGV, h.median, true), Annahme(Art.JAHRE, h.jahre, true), Annahme(Art.GEWINN_JE_AKTIE, eps)))
     }
 
-    // [RM-12] Schulden und Kasse von heute (Bilanz der Quelle); nur mit Kasse, damit eine fehlende Kasse nicht mit Schulden von heute
-    // und Kasse von damals gemischt wird. Fehlen Schulden bei vorhandener Kasse, gelten sie als null.
+    // [RM-12] Debt and cash of today (balance sheet of the source); only with cash, so that missing cash is not mixed with debt of today
+    // and cash of back then. If debt is missing while cash is present, it counts as zero.
     internal fun nettoHeute(e: Eingabe): Pair<Double, Double>? {
         val kasse = ok(e.kasse)?.takeIf { it >= 0.0 } ?: return null
         val schuld = ok(e.schulden)?.takeIf { it >= 0.0 } ?: 0.0
         return schuld to kasse
     }
 
-    // [0.90] Median und Jahre eines Vielfachen aus den SEC-Stichtagen (US-Firmen, Eingabe.ebitdaBasen mit ebitdaBasenSec): Kurs am Stichtag mal Aktienzahl (plus Schulden minus
-    // Kasse bei Unternehmenswert-Vielfachen) durch die Groesse der zwoelf Monate. Yahoo gibt nur vier Jahre, die SEC reicht bis zu zwanzig zurueck; so zaehlen EV/EBIT,
-    // EV/FCF und P/FFO wie KGV, KUV und EV/EBITDA mit der ganzen Geschichte. null ohne SEC-Reihe oder mit weniger als EVEBITDA_MIN_PUNKTE Stichtagen.
+    // [0.90] Median and years of a multiple from the SEC reference dates (US companies, Eingabe.ebitdaBasen with ebitdaBasenSec): price on the
+    // reference date times share count (plus debt minus cash for enterprise value multiples) divided by the quantity of the twelve months.
+    // Yahoo gives only four years, the SEC reaches back up to twenty; this way EV/EBIT, EV/FCF and P/FFO count like P/E, P/S and EV/EBITDA with
+    // the whole history. null without an SEC series or with fewer than EVEBITDA_MIN_PUNKTE reference dates.
     internal class SecHistorie(val median: Double, val jahre: Double, val n: Int)
 
     internal fun secHistorie(e: Eingabe, mitEv: Boolean, nenner: (Historie078.Basis) -> Double?, obergrenze: Double): SecHistorie? {
@@ -664,7 +669,7 @@ object Bewertungsmodelle {
         if (e.kursHistorie.isEmpty()) return nicht(m, Grund.KEINE_KURSHISTORIE)
         val sec = secHistorie(e, true, { it.ebit }, EV_EBIT_OBERGRENZE)
         if (sec == null && GewinnSchnitt.splitUngeklaert(e.jahre, e.splits, a)) return nicht(m, Grund.SPLIT)
-        // [0.90] Yahoos Schulden enthalten Leasing, bei US-GAAP vor 2019 (ASC 842) noch nicht: Stichtage davor zaehlen nicht (Bewertungsmodelle090.LEASING_AB)
+        // [0.90] Yahoo's debt contains leasing, under US GAAP before 2019 (ASC 842) not yet: reference dates before that do not count (Bewertungsmodelle090.LEASING_AB)
         val j = letzteJahre(e).filter { x -> (Historie078.datum(x.ende) ?: Long.MAX_VALUE) >= Bewertungsmodelle090.LEASING_AB }
         val mult = if (sec != null) emptyList() else j.mapNotNull { x ->
             val k = kursAm(e, x.ende) ?: return@mapNotNull null
@@ -677,7 +682,7 @@ object Bewertungsmodelle {
         if (sec == null && mult.size < HISTORIE_MIN) return nicht(m, Grund.ZU_WENIG_JAHRE)
         val med = sec?.median ?: median(mult) ?: return nicht(m, Grund.ZU_WENIG_JAHRE)
         val l = letzteJahre(e).lastOrNull() ?: return nicht(m, Grund.KEINE_DATEN)
-        // [RM-12] EBIT der letzten zwoelf Monate, Schulden und Kasse von heute; fehlen sie, die Werte des letzten Abschlusses
+        // [RM-12] EBIT of the last twelve months, debt and cash of today; if missing, the values of the last financial statement
         val ebit = ok(e.ebitTtm) ?: l.ebit?.takeIf { it.isFinite() } ?: return nicht(m, Grund.KEINE_DATEN)
         if (ebit <= 0) return nicht(m, Grund.VERLUST)
         val heute = nettoHeute(e)
@@ -691,7 +696,7 @@ object Bewertungsmodelle {
     fun kuvHistorie(e: Eingabe): Ergebnis {
         val m = Modell.KUV_HISTORIE
         val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
-        // [0.90] Median der Seite (siehe kgvHistorie)
+        // [0.90] Median of the page (see kgvHistorie)
         val band = bandGueltig(e, Historie078.Art.KUV)
         if (band == null && e.kursHistorie.isEmpty()) return nicht(m, Grund.KEINE_KURSHISTORIE)
         if (band == null && GewinnSchnitt.splitUngeklaert(e.jahre, e.splits, a)) return nicht(m, Grund.SPLIT)
@@ -703,7 +708,7 @@ object Bewertungsmodelle {
             (k * st / u).takeIf { it.isFinite() && it in 0.0..KUV_OBERGRENZE }
         }
         val h = bandOder(band, mult) ?: return nicht(m, Grund.ZU_WENIG_JAHRE)
-        // [RM-12] Umsatz der letzten zwoelf Monate, sonst der des letzten Abschlusses
+        // [RM-12] Revenue of the last twelve months, otherwise that of the last financial statement
         val umsatz = e.umsatzTtm?.takeIf { it > 0 && it.isFinite() } ?: j.lastOrNull()?.umsatz?.takeIf { it > 0 && it.isFinite() } ?: return nicht(m, Grund.KEINE_DATEN)
         val rueckfall = e.umsatzTtm?.takeIf { it > 0 && it.isFinite() } == null
         return mit(m, h.median * umsatz / a, listOf(Annahme(Art.KUV, h.median, true), Annahme(Art.JAHRE, h.jahre, true)) + (if (rueckfall) listOf(Annahme(Art.ABSCHLUSS_STATT_TTM, 1.0)) else emptyList()))
@@ -728,21 +733,21 @@ object Bewertungsmodelle {
         return mit(m, je, listOf(Annahme(Art.NETTO_UMLAUF_JE_AKTIE, je, true), Annahme(Art.SCHWELLE, NETNET_SCHWELLE)))
     }
 
-    // ---------------------------------------------------------------- Gesamtfunktion
+    // ---------------------------------------------------------------- Overall function
 
-    // Alle Modelle in der Reihenfolge von Modell: je Modell ein Ergebnis, bei unpassender Gattung (Bank, REIT) mit dem Grund
-    // BANK bzw. REIT, sonst mit Wert oder Grund. Fuer den Bericht und die Wertpapierseite.
+    // All models in the order of Modell: one result per model, for an unsuitable category (bank, REIT) with the reason
+    // BANK or REIT, otherwise with value or reason. For the report and the security page.
     fun alle(e: Eingabe): List<Ergebnis> = Modell.entries.map { m ->
         if (!Bewertungsrouter.passt(e, m)) return@map nicht(m, if (e.gattung == Gattung.BANK) Grund.BANK else Grund.REIT)
         if (m == Modell.EV_EBIT_HISTORIE && Bewertungsrouter.finanzsparte(e)) return@map nicht(m, Grund.FINANZSPARTE)
         if (e.jeAktieGesperrt) return@map nicht(m, Grund.KEINE_DATEN)
         val r = einzeln(m, e)
         val w = r.wertJeAktie
-        // Net-Net nennt nur eine Untergrenze weit unter dem Kurs und zaehlt nicht mit
+        // Net-net only names a lower limit far below the price and does not count
         if (m != Modell.NETNET && r.anwendbar && w != null && !plausibel(w, e.kurs)) nicht(m, Grund.UNPLAUSIBEL, r.annahmen) else r
     }
 
-    // [0.90] Ein Historienmodell einzeln (fuer die Pruefung der Reihenlaenge)
+    // [0.90] A history model individually (for checking the series length)
     internal fun einzelnHistorie(m: Modell, e: Eingabe): Ergebnis = einzeln(m, e)
 
     private fun einzeln(m: Modell, e: Eingabe): Ergebnis =
@@ -761,20 +766,20 @@ object Bewertungsmodelle {
             Modell.NETNET -> netNet(e)
         }
 
-    // Abstand des Modellwerts zum Kurs in Prozent, bezogen auf den Kurs (positiv: der Modellwert liegt ueber dem Kurs).
+    // Distance of the model value from the price in percent, relative to the price (positive: the model value is above the price).
     fun abstand(wert: Double, kurs: Double?): Double? =
         if (kurs != null && kurs > 0 && wert.isFinite()) (wert / kurs - 1.0) * 100.0 else null
 
-    // Sicherheitsmarge eines einzelnen Modells in Prozent des Modellwerts: wie weit der Kurs unter dem Wert liegt (positiv)
-    // oder darueber (negativ). Null ohne Kurs. Ein Wert bis null gilt als Marge von -100 (Kurs weit darueber).
+    // Margin of safety of a single model in percent of the model value: how far the price is below the value (positive)
+    // or above it (negative). Null without a price. A value up to zero counts as a margin of -100 (price far above).
     fun margeJeModell(wert: Double, kurs: Double?): Double? = when {
         kurs == null || kurs <= 0 || !wert.isFinite() -> null
         wert <= 0 -> -100.0
         else -> (wert - kurs) / wert * 100.0
     }
 
-    // Einordnung eines einzelnen Modells mit den Grundschwellen (ohne Waage); null ohne Kurs oder fuer Modelle, die nur eine
-    // Untergrenze nennen (Net-Net zaehlt nicht in die Spanne und sagt nichts ueber "teuer").
+    // Classification of a single model with the base thresholds (without scale); null without a price or for models that only name a
+    // lower limit (net-net does not count towards the range and says nothing about "expensive").
     fun ordnungJeModell(modell: Modell, wert: Double, kurs: Double?): Einordnung? {
         if (!modell.gesamt) return null
         return margeJeModell(wert, kurs)?.let { ordnungFuer(stufeFuer(it)) }
@@ -782,19 +787,19 @@ object Bewertungsmodelle {
 
     enum class Lage { UNTER_SPANNE, IN_SPANNE, UEBER_SPANNE }
 
-    // Urteil nach festen Regeln, gemessen an der Sicherheitsmarge (Abstand des Kurses unter dem Median der Modelle in Prozent
-    // des Medians): ab KAUFEN_AB Prozent Kaufen (unterbewertet), von VERKAUFEN_UNTER Prozent bis darunter Halten (fair bewertet),
-    // unter VERKAUFEN_UNTER Verkaufen (ueberbewertet). Rechnung auf Annahmen, keine Anlageberatung.
-    // Die Schwellen sind symmetrisch: Kurs 25 % unter dem Modellwert ist unterbewertet, Kurs 25 % darueber ueberbewertet
-    // (vorher -10 nach unten: ein Kurs 11 % ueber dem Wert hiess schon ueberbewertet, eine Marge von 24 % nur fair).
+    // Verdict by fixed rules, measured by the margin of safety (distance of the price below the median of the models in percent
+    // of the median): from KAUFEN_AB percent buy (undervalued), from VERKAUFEN_UNTER percent up to below that hold (fairly valued),
+    // below VERKAUFEN_UNTER sell (overvalued). Calculation on assumptions, no investment advice.
+    // The thresholds are symmetric: price 25 % below the model value is undervalued, price 25 % above it overvalued
+    // (previously -10 downwards: a price 11 % above the value was already called overvalued, a margin of 24 % only fair).
     const val KAUFEN_AB = 25.0
     const val VERKAUFEN_UNTER = -KAUFEN_AB
 
-    // Liegt der Kurs ueber allen Modellwerten und mindestens so weit ueber dem Median, steht die Einstufung nicht auf Fair bewertet:
-    // Alle Modelle sagen dasselbe, auch wenn die Marge unter der Grundschwelle bleibt.
+    // If the price is above all model values and at least this far above the median, the rating is not fairly valued:
+    // all models say the same, even if the margin stays below the base threshold.
     const val SPANNE_MARGE_MIN = 10.0
 
-    // 1: kein Modellwert liegt ueber dem Kurs, -1: alle liegen darueber, sonst 0.
+    // 1: no model value is above the price, -1: all are above it, otherwise 0.
     fun seiteFuer(ueberKurs: Int?, anzahl: Int): Int = when {
         ueberKurs == null || anzahl <= 0 -> 0
         ueberKurs == 0 -> 1
@@ -817,15 +822,15 @@ object Bewertungsmodelle {
         Einstufung.VERKAUFEN -> Einordnung.UEBERBEWERTET
     }
 
-    // [0.81] Waage (Fuer und Wider der Wertpapierseite, BullBear) im Urteil: Sie verschiebt beide Schwellen um bis zu
-    // WAAGE_SCHIEBT Prozentpunkte (Waage +100 senkt die Kaufen-Schwelle, -100 hebt beide, die Verkaufen-Schwelle sinkt nie), linear dazwischen. Bei klar dagegen (Waage hoechstens
-    // WAAGE_FALLE) gibt es kein Kaufen, hoechstens Halten: billig mit schweren Warnzeichen ist oft eine Wertfalle. Die
-    // Einordnung (unter-, fair, ueberbewertet) der Gesamtspanne folgt der Einstufung; die Zeilen der einzelnen Modelle nutzen die Grundschwellen.
+    // [0.81] Scale (pros and cons of the security page, BullBear) in the verdict: it shifts both thresholds by up to
+    // WAAGE_SCHIEBT percentage points (scale +100 lowers the buy threshold, -100 raises both, the sell threshold never drops), linear in between. If clearly against (scale at most
+    // WAAGE_FALLE) there is no buy, at most hold: cheap with severe warning signs is often a value trap. The
+    // classification (under-, fairly, overvalued) of the overall range follows the rating; the rows of the individual models use the base thresholds.
     const val WAAGE_SCHIEBT = 10.0
     const val WAAGE_FALLE = -50
 
-    // [RM-29] Hat die Waage die Schwelle verschoben, die der Begruendungssatz der Einstufung nennt? Kaufen nennt die Kaufen-Schwelle,
-    // Verkaufen die Verkaufen-Schwelle (sie sinkt nie, steigt nur bei negativer Waage), Halten beide.
+    // [RM-29] Has the scale shifted the threshold that the justification sentence of the rating names? Buy names the buy threshold,
+    // sell the sell threshold (it never drops, only rises with a negative scale), hold both.
     fun genannteSchwelleVerschoben(kaufenAb: Double, verkaufenUnter: Double, ergebnis: Einstufung): Boolean {
         val kaufen = kotlin.math.abs(kaufenAb - KAUFEN_AB) >= 0.05
         val verkaufen = kotlin.math.abs(verkaufenUnter - VERKAUFEN_UNTER) >= 0.05
@@ -836,14 +841,14 @@ object Bewertungsmodelle {
         }
     }
 
-    // Rechenweg der Einstufung: basis nach den Grundschwellen, kaufenAb und verkaufenUnter nach der Waage, schub in
-    // Prozentpunkten (positiv: Schwellen gesenkt), falle: Kaufen wegen der Waage auf Halten gesetzt.
+    // Derivation of the rating: basis by the base thresholds, kaufenAb and verkaufenUnter after the scale, schub in
+    // percentage points (positive: thresholds lowered), falle: buy set to hold because of the scale.
     class Herleitung(
         val marge: Double, val basis: Einstufung, val waage: Int?, val schub: Double,
         val kaufenAb: Double, val verkaufenUnter: Double, val falle: Boolean, val ergebnis: Einstufung,
-        // [RM-11] Bank ohne bilanzbasiertes Modell (Residualeinkommen): Unterbewertet auf Fair bewertet gesetzt
+        // [RM-11] Bank without a balance-sheet-based model (residual income): undervalued set to fairly valued
         val bankFalle: Boolean = false,
-        // 1: Kurs ueber allen Modellwerten, -1: unter allen, mit Marge ab SPANNE_MARGE_MIN statt Fair bewertet
+        // 1: price above all model values, -1: below all, with a margin from SPANNE_MARGE_MIN instead of fairly valued
         val spanne: Int = 0,
     )
 
@@ -852,31 +857,31 @@ object Bewertungsmodelle {
         val w = waage?.coerceIn(-100, 100)
         val schub = (w ?: 0) / 100.0 * WAAGE_SCHIEBT
         val kaufenAb = KAUFEN_AB - schub
-        // Eine gute Waage senkt nur die Kaufen-Schwelle. Die Verkaufen-Schwelle sinkt nie unter die Grundschwelle: ein Kurs
-        // mehr als 25 % ueber dem Median bleibt ueberbewertet (vorher hob +100 die Grenze auf -35 und Apple stand bei -32 auf fair).
+        // A good scale only lowers the buy threshold. The sell threshold never drops below the base threshold: a price
+        // more than 25 % above the median stays overvalued (previously +100 raised the limit to -35 and Apple was at -32 rated fair).
         val verkaufenUnter = VERKAUFEN_UNTER - minOf(schub, 0.0)
         val stufeRegel = when {
             sicherheitsmarge >= kaufenAb -> Einstufung.KAUFEN
             sicherheitsmarge >= verkaufenUnter -> Einstufung.HALTEN
             else -> Einstufung.VERKAUFEN
         }
-        // Nur in Richtung Ueberbewertet: Ein Kaufurteil bleibt an Grundschwelle und Waage gebunden
+        // Only towards overvalued: a buy verdict remains bound to the base threshold and scale
         val spanne = if (stufeRegel == Einstufung.HALTEN && seite > 0 && sicherheitsmarge <= -SPANNE_MARGE_MIN) 1 else 0
         val stufe = if (spanne > 0) Einstufung.VERKAUFEN else stufeRegel
         val falle = stufe == Einstufung.KAUFEN && w != null && w <= WAAGE_FALLE
-        // [RM-11] Eine Bank, deren Spanne nur aus Ertrags- und Dividendenmodellen besteht, kann als Value-Trap billig wirken
-        // (schwache Erträge, aufgeblähte oder faule Kredite): ohne Modell auf Buchwert-Basis gibt es kein Unterbewertet
+        // [RM-11] A bank whose range consists only of earnings and dividend models can look cheap as a value trap
+        // (weak earnings, bloated or bad loans): without a model on a book value basis there is no undervalued
         val bankFalle = stufe == Einstufung.KAUFEN && bankOhneBilanz && !falle
         return Herleitung(
             sicherheitsmarge, basis, w, schub, kaufenAb, verkaufenUnter, falle, if (falle || bankFalle) Einstufung.HALTEN else stufe, bankFalle, spanne,
         )
     }
 
-    // anzahl: Modelle mit Wert in der Spanne, ueberKurs: davon mit Wert ueber dem Kurs (null ohne Kurs). unten und oben:
-    // Grenzen der Spanne. streuung: Breite der Spanne in Prozent des Medians. abstandMedian: Kurs gegen Median in Prozent
-    // (negativ: Kurs unter dem Median). sicherheitsmarge: Median gegen Kurs in Prozent des Medians (Graham, positiv:
-    // Kurs liegt unter dem Median). kursziel ist der Median; die Einstufung folgt aus Sicherheitsmarge und Waage
-    // (herleitung), die Einordnung aus der Sicherheitsmarge allein (null ohne Kurs).
+    // anzahl: models with a value in the range, ueberKurs: of these with a value above the price (null without a price). unten and oben:
+    // limits of the range. streuung: width of the range in percent of the median. abstandMedian: price against median in percent
+    // (negative: price below the median). sicherheitsmarge: median against price in percent of the median (Graham, positive:
+    // price is below the median). kursziel is the median; the rating follows from margin of safety and scale
+    // (herleitung), the classification from the margin of safety alone (null without a price).
     class Gesamt(
         val anzahl: Int, val ueberKurs: Int?, val median: Double, val unten: Double, val oben: Double, val streuung: Double,
         val lage: Lage?, val abstandMedian: Double?, val sicherheitsmarge: Double?,
@@ -885,35 +890,35 @@ object Bewertungsmodelle {
         val bankOhneBilanz: Boolean = false,
         val herleitung: Herleitung? = sicherheitsmarge?.let { herleitung(it, waage, bankOhneBilanz, seiteFuer(ueberKurs, anzahl)) },
         val einstufung: Einstufung? = herleitung?.ergebnis,
-        // Die Einordnung folgt der Einstufung (mit der Waage), damit „Fair bewertet“ und „Kaufen“ nie nebeneinander stehen
+        // The classification follows the rating (with the scale), so that „Fair bewertet“ and „Kaufen“ never stand side by side
         val einordnung: Einordnung? = herleitung?.let { ordnungFuer(it.ergebnis) },
     )
 
-    // Die Werte, die in die Spanne zaehlen (anwendbare Modelle ohne Net-Net), aufsteigend.
+    // The values that count towards the range (applicable models without net-net), ascending.
     fun werte(ergebnisse: List<Ergebnis>): List<Double> =
         ergebnisse.filter { it.modell.gesamt && it.anwendbar }.mapNotNull { it.wertJeAktie?.takeIf { v -> v > 0 && v.isFinite() } }.sorted()
 
-    // Erweiterte Bewertungsmodelle (0.85: EV/FCF, Entity-FCF, EVA, REIT P/FFO & AFFO, Dividend H-Model, Rule of 40, Ohlson O-Score).
+    // Extended valuation models (0.85: EV/FCF, entity FCF, EVA, REIT P/FFO & AFFO, dividend H-model, Rule of 40, Ohlson O-score).
     fun erweitert(e: Eingabe): Bewertungsmodelle085.Stand = Bewertungsmodelle085.alle(e)
 
-    // Median der zaehlenden Modelle als blosse Information, wenn es fuer ein Urteil zu wenige sind (zwei bis SPANNE_MIN_MODELLE minus eins Werte);
-    // sonst null. Er ist kein Urteil: keine Einordnung, keine Spanne, kein Kursziel.
+    // Median of the counting models as mere information if there are too few for a verdict (two to SPANNE_MIN_MODELLE minus one values);
+    // otherwise null. It is no verdict: no classification, no range, no price target.
     fun infoMedian(werte: List<Double>): Double? {
         val w = werte.filter { it > 0 && it.isFinite() }.sorted()
         return if (w.size in 2 until SPANNE_MIN_MODELLE) median(w) else null
     }
 
-    // Gesamteinordnung aus den Modellen mit Wert, die in die Spanne zaehlen (nicht Net-Net); null mit weniger als vier (SPANNE_MIN_MODELLE).
-    // waage: Wert der Waage (-100 bis +100), null ohne Waage (dann gelten die Grundschwellen).
-    // kennzahlenFehlen: Gewinn je Aktie, Boersenwert oder KGV der Seite fehlen. Dann ist ein Median ueber dem 1,8-Fachen oder unter dem
-    // 0,45-Fachen des Kurses ein Zeichen falscher Eingaben und fuehrt zu keinem Urteil.
+    // Overall classification from the models with a value that count towards the range (not net-net); null with fewer than four (SPANNE_MIN_MODELLE).
+    // waage: value of the scale (-100 to +100), null without a scale (then the base thresholds apply).
+    // kennzahlenFehlen: earnings per share, market capitalization or P/E of the page are missing. Then a median above 1.8 times or below
+    // 0.45 times the price is a sign of wrong inputs and leads to no verdict.
     fun gesamt(
         ergebnisse: List<Ergebnis>,
         kurs: Double?,
         waage: Int? = null,
         kennzahlenFehlen: Boolean = false,
         zusatzWerte: List<Double> = emptyList(),
-        // [0.90] Wert eines bilanzbasierten Modells, das bei Banken das Residualeinkommen in der Spanne ersetzt (Excess Return): er gilt fuer die Bankfalle wie dieses
+        // [0.90] Value of a balance-sheet-based model that replaces residual income in the range for banks (excess return): it counts for the bank trap like the latter
         bilanzModell: Double? = null,
     ): Gesamt? {
         val w = (werte(ergebnisse) + zusatzWerte.filter { it > 0 && it.isFinite() }).sorted()
@@ -924,8 +929,8 @@ object Bewertungsmodelle {
         val oben = if (w.size >= VIERTEL_AB) quantil(w, 0.75) else w.last()
         val k = kurs?.takeIf { it > 0 && it.isFinite() }
         val lage = k?.let { if (it < unten) Lage.UNTER_SPANNE else if (it > oben) Lage.UEBER_SPANNE else Lage.IN_SPANNE }
-        // [RM-11] Bank erkannt am Grund BANK der ausgeschlossenen Modelle (alle()); bilanzbasiert ist das Residualeinkommen
-        // und gilt nur, wenn dieses Modell selbst ueber dem Kurs liegt (sonst widerspricht die Bilanz den Ertragsmodellen)
+        // [RM-11] Bank recognized by the reason BANK of the excluded models (alle()); residual income is balance-sheet-based
+        // and only counts if this model itself is above the price (otherwise the balance sheet contradicts the earnings models)
         val residual = ergebnisse.firstOrNull { it.modell == Modell.RESIDUAL && it.anwendbar }?.wertJeAktie ?: bilanzModell
         val bilanzSagtGuenstig = residual != null && (k == null || residual > k)
         val bankOhneBilanz = ergebnisse.any { !it.anwendbar && it.grund == Grund.BANK } && !bilanzSagtGuenstig
@@ -936,16 +941,16 @@ object Bewertungsmodelle {
         )
     }
 
-    // ---------------------------------------------------------------- Qualitaetspruefung
+    // ---------------------------------------------------------------- Quality check
 
-    // Piotroski, Altman, Beneish und Ohlson O-Score neben den Werten; Banken, Versicherer und Finanzwerte sind wie dort ausgenommen
-    // (alle null), Immobilien ohne Altman. boersenwert in der Berichtswaehrung, nur fuer Altman der Hersteller.
+    // Piotroski, Altman, Beneish and Ohlson O-score next to the values; banks, insurers and financial securities are excluded as there
+    // (all null), real estate without Altman. boersenwert in the reporting currency, only for Altman of manufacturers.
     class Pruefung(
         val piotroski: Qualitaet.Piotroski?,
         val altman: Qualitaet.Altman?,
         val beneish: Beneish.Ergebnis?,
         val ohlson: Bewertungsmodelle085.OhlsonErgebnis? = null,
-        // [0.90] Hersteller mit Finanzsparte: Altman Z entfaellt, die Anzeige nennt den Grund
+        // [0.90] Manufacturers with a finance arm: Altman Z is omitted, the display names the reason
         val finanzsparte: Boolean = false,
     )
 
@@ -953,7 +958,7 @@ object Bewertungsmodelle {
         if (Qualitaet.ausgenommen(sektor, branche)) return Pruefung(null, null, null, null)
         val j = jahre.sortedBy { it.ende }
         val letztes = j.lastOrNull()
-        // [0.90] Hersteller mit Finanzsparte: Altman Z rechnet die Kundenkredite als Industrieschulden (Toyota 1,64 "gefaehrdet"), er entfaellt
+        // [0.90] Manufacturers with a finance arm: Altman Z counts the customer loans as industrial debt (Toyota 1.64 "gefaehrdet"), it is omitted
         val finanz = Qualitaet.finanzsparte(branche, j)
         val z = letztes?.takeIf { !finanz }?.let { l -> Qualitaet.fassung(sektor, branche)?.let { Qualitaet.altman(l, boersenwert, it) } }
         return Pruefung(Qualitaet.piotroski(j), z, Beneish.berechne(j), Bewertungsmodelle085.ohlsonOScore(j, berichtInDollar), finanz)

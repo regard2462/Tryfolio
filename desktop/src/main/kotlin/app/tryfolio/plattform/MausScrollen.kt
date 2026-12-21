@@ -22,11 +22,11 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-// Waagerechte Zeile (Kacheln, Reiter, Chips), die sich auch mit der Maus bedienen laesst. Compose scrollt sie sonst
-// nur mit dem Finger oder mit waagerechtem Rad. Hier kommen dazu: Ziehen mit gedrueckter Maustaste (mit Ausgleiten
-// nach dem Loslassen) und das normale senkrechte Mausrad, solange die Zeile in diese Richtung noch Platz hat; am
-// Rand geht das Rad an die Seite zurueck. Mit senkrechtesRad = false (hohe Flaechen wie Diagramme) zaehlt nur das
-// waagerechte Rad, damit die Seite beim Scrollen nicht haengen bleibt. Gegenstueck auf Android unter demselben Namen.
+// Horizontal row (tiles, tabs, chips) that can also be operated with the mouse. Otherwise Compose scrolls it
+// only with the finger or with a horizontal wheel. Added here: dragging with the mouse button held (with coasting
+// after release) and the normal vertical mouse wheel while the row still has room in that direction; at the
+// edge the wheel goes back to the page. With senkrechtesRad = false (tall areas such as charts) only the
+// horizontal wheel counts, so that the page does not get stuck when scrolling. Counterpart on Android under the same name.
 fun Modifier.horizontalScrollMaus(state: ScrollState, senkrechtesRad: Boolean = true): Modifier = composed {
     val scope = rememberCoroutineScope()
     val slop = LocalViewConfiguration.current.touchSlop

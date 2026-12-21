@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 08.12.2026 (0.88): Analysehaus gegen den eigenen 13F-Bestand in der Waage (Punkt) und im Analystenblatt (Zeile). Zwei Tatsachen stehen
-// nebeneinander, die Erklaerung nennt die Grenze der Aussage. Ein Schluessel je Text, Platzhalter {0}; der Test vergleicht beide Sprachen.
+// Texts of 08.12.2026 (0.88): research house against its own 13F holding in the scale (point) and in the analyst sheet (line). Two facts are shown
+// side by side, the explanation names the limit of the statement. One key per text, placeholders {0}; the test compares both languages.
 internal object Gegenlauf0712Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -16,7 +16,7 @@ internal object Gegenlauf0712Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Satz des Punkts der Waage zum wichtigsten Fall; weitere: Zahl der weiteren Haeuser auf derselben Seite
+    // Sentence of the scale point on the most important case; weitere: number of further houses on the same side
     fun punkt(
         deutsch: Boolean, kauft: Boolean, ausgestiegen: Boolean, neu: Boolean, haus: String, datum: String, quartal: String, prozent: String, weitere: Int,
     ): String {
@@ -34,7 +34,7 @@ internal object Gegenlauf0712Texte {
         return text(deutsch, art, haus, datum, quartal, prozent) + rest
     }
 
-    // Erklaerung beim Antippen des Punkts
+    // Explanation on tapping the point
     fun warum(deutsch: Boolean, schluessel: String): String = when (schluessel) {
         "HAUS_GEGENLAUF_KAUFEN" -> text(deutsch, "warum.kauft")
         "HAUS_GEGENLAUF_VERKAUFEN" -> text(deutsch, "warum.verkauft")
@@ -43,7 +43,7 @@ internal object Gegenlauf0712Texte {
 
     fun warum(schluessel: String): String = warum(I18n.lang == Lang.DE, schluessel)
 
-    // Zeile im Analystenblatt unter dem Haus
+    // Line in the analyst sheet below the house
     fun zeile(deutsch: Boolean, kauft: Boolean, ausgestiegen: Boolean, neu: Boolean, quartal: String, prozent: String): String = text(
         deutsch,
         when {

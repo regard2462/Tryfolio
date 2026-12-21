@@ -4,8 +4,8 @@ import app.tryfolio.data.Quote
 import app.tryfolio.market.Handelnde
 import app.tryfolio.market.SecInsider
 
-// Signale-Kasten auf der Wertpapierseite und Kennzahlen der Insiderliste (0.76). Reine Funktionen ohne Netz:
-// Die Oberflaeche liefert die geladenen Daten und zeigt nur, was vorhanden ist.
+// Signals box on the security page and metrics of the insider list (0.76). Pure functions without network:
+// the UI delivers the loaded data and only shows what is there.
 object Signale {
 
     private const val TAG = 86_400_000L
@@ -15,34 +15,34 @@ object Signale {
 
     const val INSIDER_TAGE = 90
 
-    // Letzter Tag, den die Insider-Daten abdecken (JJJJ-MM-TT): ihr Stand, sonst die juengste Meldung, hoechstens heute.
+    // Last day covered by the insider data (JJJJ-MM-TT): its state, otherwise the latest filing, at most today.
     fun datenEnde(stand: String, juengste: String?, heute: String): String = minOf(heute, stand.ifBlank { juengste ?: heute })
 
-    // Tage, die der Stand der Daten hinter heute liegen darf (Wochenende, Meldeverzug), bevor die Zeile ihn nennt.
+    // Days the state of the data may lie behind today (weekend, filing delay) before the line names it.
     const val STAND_TOLERANZ_TAGE = 4L
 
-    // Stand der Daten (JJJJ-MM-TT), wenn er mehr als STAND_TOLERANZ_TAGE Tage vor heute liegt; sonst null. Das Fenster der
-    // Zeilen reicht immer bis heute, der Stand sagt, wie weit die Daten darin tatsaechlich reichen.
+    // State of the data (JJJJ-MM-TT) if it lies more than STAND_TOLERANZ_TAGE days before today; otherwise null. The window of
+    // the lines always reaches up to today, the state says how far the data within it actually reaches.
     fun veralteterStand(stand: String?, heute: java.time.LocalDate): String? {
         val tag = stand?.let { runCatching { java.time.LocalDate.parse(it.trim().take(10)) }.getOrNull() } ?: return null
         return tag.toString().takeIf { tag.isBefore(heute.minusDays(STAND_TOLERANZ_TAGE)) }
     }
 
-    // Fenster der Zeilen Insider und Kongress: 90 Tage bis ende, die Seiten der Wertpapiere rechnen mit ende = null, also
-    // bis heute. Ohne Ende (null oder unlesbar) oder mit einem Ende nach heute endet es heute.
+    // Window of the lines Insider and Kongress (Congress): 90 days up to ende, the security pages calculate with ende = null, i.e.
+    // up to today. Without an end (null or unreadable) or with an end after today it ends today.
     fun fenster(ende: String?, heute: java.time.LocalDate): Konvergenz.Fenster {
         val tag = ende?.let { runCatching { java.time.LocalDate.parse(it.trim().take(10)) }.getOrNull() }?.takeIf { !it.isAfter(heute) } ?: heute
         return Konvergenz.fenster(tag)
     }
 
-    // Erster Tag des Fensters der Insider-Zeile (JJJJ-MM-TT, Handelstag): 90 Tage vor secEnde, ohne Ende (null) 90 Tage
-    // vor heute. Die Seiten der Wertpapiere nehmen immer heute, damit keine Meldung aelter als 90 Tage mitzaehlt.
+    // First day of the window of the insider line (JJJJ-MM-TT, trade date): 90 days before secEnde, without an end (null) 90 days
+    // before today. The security pages always take today, so that no filing older than 90 days counts.
     fun insiderAb(secEnde: String?, heute: java.time.LocalDate): String =
         if (secEnde != null) fenster(secEnde, heute).ab else heute.minusDays(INSIDER_TAGE.toLong()).toString()
 
-    // Insider-Trend der Zeile: US-Meldungen zuerst, dann BaFin, dann die Register weiterer Laender; je Quelle nur, wenn
-    // sie Geschaefte des Werts fuehrt und im Fenster ein Kauf oder Verkauf liegt. Kasten, Waage, Widget und die
-    // Blaetter dahinter rechnen mit dieser Funktion.
+    // Insider trend of the line: US filings first, then BaFin, then the registers of further countries; per source only if
+    // it carries transactions of the security and a purchase or sale lies in the window. Box, scale, widget and the
+    // sheets behind them calculate with this function.
     fun insider(
         sec: List<SecInsider.Geschaeft>?, bafin: List<app.tryfolio.market.Bafin.Geschaeft>?,
         welt: List<app.tryfolio.market.EuInsider.Geschaeft>?, secEnde: String?, heute: java.time.LocalDate,
@@ -53,8 +53,8 @@ object Signale {
 
     data class Kongress(val kaeufe: Int, val verkaeufe: Int)
 
-    // Geschaefte von Abgeordneten und Senatoren, die im Fenster oeffentlich wurden (Tag der Meldung, wie bei der
-    // Konvergenz: bekannt wird ein Geschaeft erst mit der Meldung); null ohne Geschaeft.
+    // Transactions of representatives and senators that became public in the window (day of the filing, as for
+    // convergence: a transaction only becomes known with the filing); null without a transaction.
     fun kongress(eintraege: List<Handelnde.Eintrag>, f: Konvergenz.Fenster): Kongress? {
         val g = kongressGeschaefte(eintraege, f)
         val k = g.count { it.kauf }
@@ -62,14 +62,14 @@ object Signale {
         return if (k + v == 0) null else Kongress(k, v)
     }
 
-    // Die Geschaefte hinter der Kongress-Zeile, neueste Meldung zuerst.
+    // The transactions behind the Congress line, newest filing first.
     fun kongressGeschaefte(eintraege: List<Handelnde.Eintrag>, f: Konvergenz.Fenster): List<app.tryfolio.market.Kongress.Geschaeft> =
         eintraege.filter { it.gruppe == Handelnde.Gruppe.HAUS || it.gruppe == Handelnde.Gruppe.SENAT }
             .flatMap { it.geschaefte }.filter { (it.kauf || it.verkauf) && it.oeffentlich in f.abMs..f.bisMs }.sortedByDescending { it.oeffentlich }
 
     data class Stufen(val hoch: Int, val ab: Int)
 
-    // Hoch- und Abstufungen der letzten tage Tage; Bestaetigungen und neutrale Erstbewertungen zaehlen nicht.
+    // Upgrades and downgrades of the last tage days; reaffirmations and neutral initial ratings do not count.
     fun stufungen(urteile: List<Analystenbilanz.Urteil>, jetzt: Long, tage: Int = STUFUNG_TAGE): Stufen? {
         val ab = jetzt - tage * TAG
         val r = urteile.filter { it.zeit in ab..jetzt }.mapNotNull { Analystenbilanz.richtung(it) }
@@ -78,8 +78,8 @@ object Signale {
         return if (hoch + runter == 0) null else Stufen(hoch, runter)
     }
 
-    // Auffaellige Optionen, nur gekaufte: Zahl, Aufteilung nach Calls und Puts, Summe der Praemien (Dollar). Verkaufte und
-    // unklare Kontrakte zeigen keine Richtung und zaehlen hier nicht (die Karte Optionen weist sie einzeln aus).
+    // Unusual options, bought only: count, split into calls and puts, sum of the premiums (dollars). Sold and
+    // unclear contracts show no direction and do not count here (the card Optionen lists them separately).
     data class Optionen(val anzahl: Int, val calls: Int, val puts: Int, val praemie: Double)
 
     fun optionen(e: Optionsanalyse.Ergebnis): Optionen? {
@@ -89,10 +89,10 @@ object Signale {
         return Optionen(gekauft.size, c, gekauft.size - c, gekauft.sumOf { it.praemie })
     }
 
-    // ------------------------------------------------------------ Insiderliste
+    // ------------------------------------------------------------ Insider list
 
-    // Kurs und Marktwert in US-Dollar aus einer Kursantwort in Euro (nativePrice zu price ist der Wechselkurs);
-    // null, wenn der Wert nicht in Dollar notiert ist.
+    // Price and market value in US dollars from a price response in euros (nativePrice to price is the exchange rate);
+    // null if the security is not quoted in dollars.
     data class Dollar(val kurs: Double, val marktwert: Double)
 
     fun dollar(q: Quote?): Dollar? {
@@ -100,13 +100,13 @@ object Signale {
         return Dollar(q.nativePrice, q.marketCap * q.nativePrice / q.price)
     }
 
-    // Kursaenderung seit dem Geschaeft (0,1 = +10 %); null ohne Preis.
+    // Price change since the transaction (0,1 = +10 %); null without a price.
     fun seitKauf(preis: Double, kurs: Double): Double? = if (preis > 0 && kurs > 0) kurs / preis - 1 else null
 
-    // Wert des Geschaefts am Marktwert des Unternehmens (0,001 = 0,1 %); null ohne Marktwert.
+    // Value of the transaction relative to the company's market value (0,001 = 0,1 %); null without market value.
     fun vomMarktwert(wert: Double, marktwert: Double): Double? = if (wert > 0 && marktwert > 0) wert / marktwert else null
 
-    // Anteil der Verkaeufe aus vorab festgelegten Plaenen (Rule 10b5-1) an der Verkaufssumme; null ohne Verkauf.
+    // Share of sales from pre-arranged plans (Rule 10b5-1) in the sales sum; null without sales.
     fun planAnteil(l: List<SecInsider.Geschaeft>): Double? {
         val v = l.filter { !it.kauf && it.wert > 0 && !it.unplausibel }
         val summe = v.sumOf { it.wert }

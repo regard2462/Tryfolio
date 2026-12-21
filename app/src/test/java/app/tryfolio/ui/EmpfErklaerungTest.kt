@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Erklaerung beim Antippen der Zeilen der Kursempfindlichkeit: Werte, Vorzeichen, Dezimalzeichen je Sprache.
+// Explanation on tapping the rows of the price sensitivity: values, sign, decimal separator per language.
 class EmpfErklaerungTest {
     @After fun zurueck() { I18n.lang = Lang.DE }
 
@@ -37,7 +37,7 @@ class EmpfErklaerungTest {
         val w = EmpfErklaerung.wirkung(Faktor.KUPFER, 0.4)
         assertEquals("10${nb}%", w.eingabe)
         assertEquals("4${nb}%", w.ausgabe)
-        // Vorzeichen ist egal: der Betrag der Bewegung bleibt gleich
+        // Sign does not matter: the amount of the move stays the same
         assertEquals("4${nb}%", EmpfErklaerung.wirkung(Faktor.KUPFER, -0.4).ausgabe)
     }
 
@@ -144,7 +144,7 @@ class EmpfErklaerungTest {
     }
 
     @Test fun texteOhneDoppelpunktInStichpunkten() {
-        // Ein Doppelpunkt nach wenigen Woertern wuerde der Erklaertext als hervorgehobener Begriff lesen
+        // A colon after a few words would make the explainer text read as a highlighted term
         for (lang in listOf(Lang.DE, Lang.EN)) {
             I18n.lang = lang
             val alle = listOf(

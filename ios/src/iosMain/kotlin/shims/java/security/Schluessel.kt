@@ -1,6 +1,6 @@
 package java.security
 
-/** Schluessel mit Bytes in der ueblichen Kodierung (bei oeffentlichen Schluesseln SubjectPublicKeyInfo). */
+/** Key with bytes in the usual encoding (for public keys SubjectPublicKeyInfo). */
 interface Key {
     val algorithm: String
     val format: String?

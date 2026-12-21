@@ -1,11 +1,11 @@
-# iPhone- und iPad-App von Tryfolio auf Codemagic (Alternative zu .github/workflows/ios.yml).
-# Gleicher Ablauf: Kotlin-Framework aus ios/, Xcode-Hülle iosApp/ ohne Signatur, Payload/Tryfolio.app
-# als Tryfolio-<Fassung>-ios-unsigned.ipa. Die IPA liegt danach unter den Artefakten des Laufs.
+# iPhone and iPad app of Tryfolio on Codemagic (alternative to .github/workflows/ios.yml).
+# Same process: Kotlin framework from ios/, Xcode shell iosApp/ without signature, Payload/Tryfolio.app
+# as Tryfolio-<Fassung>-ios-unsigned.ipa. The IPA is then found among the artifacts of the run.
 #
-# Einrichten (einmal): auf codemagic.io mit GitHub anmelden, ein persönliches Konto nehmen (kein Team, sonst entfallen
-# die freien macOS-Minuten), das Repository freigeben und den Workflow „ios-unsigned“ starten. Optional hängt der Lauf
-# die IPA an das GitHub-Release v<Fassung>: dazu in Codemagic eine Umgebungsgruppe „github“ mit GITHUB_TOKEN (Zugriff
-# contents: write auf dieses Repository) anlegen und unten bei environment „groups: [github]“ ergänzen.
+# Setup (once): sign in on codemagic.io with GitHub, use a personal account (not a team, otherwise the
+# free macOS minutes are lost), grant access to the repository and start the workflow „ios-unsigned“. Optionally the run attaches
+# the IPA to the GitHub release v<Fassung>: for that, create an environment group „github“ with GITHUB_TOKEN in Codemagic (access
+# contents: write on this repository) and add „groups: [github]“ under environment below.
 workflows:
   ios-unsigned:
     name: iOS-IPA (unsigniert)
@@ -52,10 +52,10 @@ workflows:
     artifacts:
       - ausgabe/*.ipa
 
-  # Mac-Programm als Zip und DMG (Apple Silicon). Startet nur von Hand oder per API, kein triggering:. Ohne die Umgebungs-
-  # gruppe „mac-signatur“ bleiben beide unsigniert. Gruppe anlegen (in Codemagic, nicht im Repository) mit:
-  # TRYFOLIO_MAC_ZERTIFIKAT (.p12, base64), TRYFOLIO_MAC_ZERTIFIKAT_KENNWORT, TRYFOLIO_MAC_IDENTITY (Name des Zertifikats
-  # ohne „Developer ID Application:“), TRYFOLIO_NOTAR_APPLE_ID, TRYFOLIO_NOTAR_PASSWORD, TRYFOLIO_NOTAR_TEAM.
+  # Mac program as Zip and DMG (Apple Silicon). Starts only by hand or via API, no triggering:. Without the environment
+  # group „mac-signatur“ both remain unsigned. Create the group (in Codemagic, not in the repository) with:
+  # TRYFOLIO_MAC_ZERTIFIKAT (.p12, base64), TRYFOLIO_MAC_ZERTIFIKAT_KENNWORT, TRYFOLIO_MAC_IDENTITY (name of the certificate
+  # without „Developer ID Application:“), TRYFOLIO_NOTAR_APPLE_ID, TRYFOLIO_NOTAR_PASSWORD, TRYFOLIO_NOTAR_TEAM.
   mac-desktop:
     name: Mac-Programm (DMG und Zip)
     instance_type: mac_mini_m2

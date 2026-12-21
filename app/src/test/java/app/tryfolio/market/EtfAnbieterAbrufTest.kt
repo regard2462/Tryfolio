@@ -4,7 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Abruf der Anbieterlisten: ohne erkannten Anbieter oder ohne gueltige ISIN geht kein Abruf hinaus.
+// Fetch of the provider lists: without a recognized provider or without a valid ISIN no fetch goes out.
 class EtfAnbieterAbrufTest {
 
     @Test

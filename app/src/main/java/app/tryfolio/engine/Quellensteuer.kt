@@ -5,11 +5,11 @@ import kotlinx.serialization.json.Json
 import kotlin.math.max
 import kotlin.math.min
 
-// Auslaendische Quellensteuer auf Dividenden fuer Anleger mit Wohnsitz in Deutschland. quellensteuer.json uebernimmt aus der
-// Uebersicht des Bundeszentralamts fuer Steuern (Stand 1. Januar 2026) je Staat den Satz nach nationalem Recht (gesetzlich), den
-// nach DBA hoechstens anrechenbaren Satz (dba) und das Ergebnis, bis zu dem auf die Abgeltungsteuer angerechnet wird (anrechenbar).
-// Rueckforderbar ist der Teil des gesetzlichen Satzes, der ueber dem anrechenbaren liegt: Ihn holt man beim Quellenstaat zurueck,
-// sonst bleibt er ungenutzt. Alle Betraege sind eine Obergrenze, die annimmt, dass der volle gesetzliche Satz einbehalten wurde.
+// Foreign withholding tax on dividends for investors resident in Germany. quellensteuer.json takes from the overview of the Federal
+// Central Tax Office (Bundeszentralamt fuer Steuern, as of 1. January 2026), per country, the rate under national law (gesetzlich), the
+// maximum rate creditable under the double tax treaty (dba) and the result up to which it is credited against the flat tax (anrechenbar).
+// Reclaimable is the part of the statutory rate above the creditable one: you get it back from the source country,
+// otherwise it stays unused. All amounts are an upper bound assuming that the full statutory rate was withheld.
 object Quellensteuer {
 
     const val DATEI = "quellensteuer.json"
@@ -24,25 +24,25 @@ object Quellensteuer {
         val anrechenbar: Double = 0.0,
         val anrechenbarRoh: String = "",
         val seite: Int = 0,
-        // BZSt nennt eine Befreiung oder Erstattung im Quellenstaat, die ganz oder teilweise greift
+        // The BZSt names an exemption or refund in the source country that applies fully or partly
         val teilweise: Boolean = false,
         val hinweis: String = "",
         val hinweisEn: String = "",
-        // Quelle des Hinweises (Dokument, Seite, Spalte) und Adresse
+        // Source of the note (document, page, column) and address
         val hinweisQuelle: String = "",
         val hinweisAdresse: String = "",
-        // Der Staat behaelt mit einer Ansaessigkeitsbescheinigung (USA: Formular W-8BEN) nur den Abkommenssatz ein; Quelle dazu
+        // With a certificate of residence (USA: form W-8BEN) the country withholds only the treaty rate; source for this
         val w8ben: Boolean = false,
         val w8benQuelle: String = "",
         val w8benAdresse: String = "",
     ) {
-        // Satz, den der Auszahlende einbehaelt: mit Formular (nur wo es das gibt) der Abkommenssatz, sonst der gesetzliche
+        // Rate withheld by the paying party: with the form (only where it exists) the treaty rate, otherwise the statutory one
         fun einbehalt(mitFormular: Boolean): Double = if (w8ben && mitFormular) min(gesetzlich, dba) else gesetzlich
         fun rueckforderbar(mitFormular: Boolean): Double = max(0.0, einbehalt(mitFormular) - anrechenbar)
         fun angerechnet(mitFormular: Boolean): Double = min(einbehalt(mitFormular), anrechenbar)
-        // Teil des gesetzlichen Satzes in Prozentpunkten, den der Quellenstaat zurueckgibt oder der nicht angerechnet wird
+        // Part of the statutory rate in percentage points that the source country returns or that is not credited
         val rueckforderbar: Double get() = rueckforderbar(false)
-        // Satz, der auf die deutsche Steuer angerechnet wird, wenn der volle gesetzliche Satz einbehalten wurde
+        // Rate credited against German tax when the full statutory rate was withheld
         val angerechnet: Double get() = angerechnet(false)
         fun name(deutsch: Boolean): String = (if (deutsch) de else en).ifBlank { de }
         fun hinweis(deutsch: Boolean): String = if (deutsch) hinweis else hinweisEn.ifBlank { hinweis }
@@ -69,25 +69,25 @@ object Quellensteuer {
     }
     val daten: Datei get() = datei ?: geladen
 
-    // Nur fuer Tests: Datei setzen (null: die gebuendelte)
+    // For tests only: set the file (null: the bundled one)
     internal fun setzen(d: Datei?) { datei = d }
 
     fun land(code: String, d: Datei = daten): Land? = d.laender[code.uppercase()]
 
-    // Rechnung fuer eine erwartete Dividende (brutto, Euro) eines Staates
+    // Calculation for an expected dividend (gross, euros) of one country
     data class Rechnung(
         val code: String,
         val land: Land?,
         val brutto: Double,
-        // Betrag, der bei vollem gesetzlichem Satz einbehalten wird
+        // Amount withheld at the full statutory rate
         val einbehalten: Double,
-        // Davon wird auf die Abgeltungsteuer angerechnet
+        // Of this, credited against the flat withholding tax
         val angerechnet: Double,
-        // Davon beim Quellenstaat zurueckzuholen
+        // Of this, to be reclaimed from the source country
         val rueckforderbar: Double,
     )
 
-    // mitFormular: die Person hat die Ansaessigkeitsbescheinigung abgegeben (USA: W-8BEN); dann gilt dort der Abkommenssatz
+    // mitFormular: the person has submitted the certificate of residence (USA: W-8BEN); then the treaty rate applies there
     fun rechnen(code: String, brutto: Double, d: Datei = daten, mitFormular: Boolean = false): Rechnung {
         val l = land(code, d)
         val b = max(0.0, brutto)
@@ -95,7 +95,7 @@ object Quellensteuer {
         return Rechnung(code, l, b, b * l.einbehalt(mitFormular) / 100.0, b * l.angerechnet(mitFormular) / 100.0, b * l.rueckforderbar(mitFormular) / 100.0)
     }
 
-    // Staat eines Werts: Sitzland aus dem Katalog, sonst die ersten zwei Zeichen der ISIN (kein Eintrag fuer Deutschland).
+    // Country of a security: country of domicile from the catalog, otherwise the first two characters of the ISIN (no entry for Germany).
     fun staat(katalogLand: String, isin: String): String {
         val k = katalogLand.trim().uppercase()
         if (k.length == 2) return k

@@ -17,9 +17,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Pruefung aller Boersen der App auf Luecken im Tageschart (1T) und im Fuenf-Tage-Chart (1W). Laeuft nur mit der Umgebungsvariable
-// LUECKEN_LIVE=1 (sonst uebersprungen, kein Netz). LUECKEN_AUSGABE nennt die Ausgabedatei (Markdown). Je Boerse ein Wert, Abruf wie die App
-// (Chart-Schnittstelle von Yahoo, Chrome-Kennung), zwei Sekunden Pause, bei 403, 429 oder Sperrseite endet der Abruf dieser Quelle.
+// Check of all the app's exchanges for gaps in the day chart (1T) and in the five-day chart (1W). Runs only with the environment variable
+// LUECKEN_LIVE=1 (otherwise skipped, no network). LUECKEN_AUSGABE names the output file (Markdown). One security per exchange, fetch like the app
+// (Yahoo chart API, Chrome identification), two seconds pause, on 403, 429 or block page the fetch of this source ends.
 class Fassung0112BoersenLueckenLive {
     private val proben = linkedMapOf(
         "US" to "AAPL", "CA" to "RY.TO", "MX" to "WALMEX.MX", "BR" to "PETR4.SA", "AR" to "YPFD.BA", "CL" to "SQM-B.SN", "CO" to "ECOPETROL.CL",
@@ -32,7 +32,7 @@ class Fassung0112BoersenLueckenLive {
         "IS" to "MAREL.IC", "QA" to "QNBK.QA", "KW" to "NBK.KW",
     )
 
-    // Ersatzwerte, wenn der erste Wert einer Boerse bei der Quelle fehlt
+    // Substitute securities if the first security of an exchange is missing at the source
     private val ersatz = mapOf(
         "CL" to listOf("FALABELLA.SN", "COPEC.SN"), "GR" to listOf("ETE.AT", "EUROB.AT", "HTO.AT"), "PH" to listOf("BDO.PS", "ALI.PS", "TEL.PS"),
         "HR" to listOf("ZABA.ZA", "HT.ZA"), "LV" to listOf("OLF1R.RG"), "IS" to listOf("ARION.IC", "ICEAIR.IC", "BRIM.IC"), "EG" to listOf("EAST.CA", "ETEL.CA", "HRHO.CA"),
@@ -67,7 +67,7 @@ class Fassung0112BoersenLueckenLive {
 
     private fun uhr(t: Long, z: ZoneId) = Instant.ofEpochMilli(t).atZone(z).let { "%02d:%02d".format(it.hour, it.minute) }
 
-    // Luecken einer Reihe an einem Handelstag: Abstand groesser als das Dreifache des ueblichen Takts (mindestens 10 Minuten)
+    // Gaps of a series on a trading day: distance larger than three times the usual interval (at least 10 minutes)
     private fun pruefeTag(land: String, tag: LocalDate, zeiten: List<Long>, z: ZoneId, out: MutableList<String>, ausgabeTag: String) {
         val b = Boersenzeiten.NACH_LAND[land] ?: return
         val s = b.sitzungenAm(tag)
@@ -77,7 +77,7 @@ class Fassung0112BoersenLueckenLive {
         val takt = abst[abst.size / 2]
         val grenze = maxOf(3 * takt, 10 * 60_000L)
         val pausen = (1 until s.size).map { ms(s[it - 1].second) to ms(s[it].first) }
-        // Zeiten ausserhalb der Sitzungen (mehr als fuenf Minuten vor Eroeffnung oder nach Schluss) deuten auf falsche Zeiten
+        // Times outside the sessions (more than five minutes before opening or after close) indicate wrong times
         val vor = zeiten.count { it < ms(s.first().first) - 5 * 60_000L }
         val nach = zeiten.count { it > ms(s.last().second) + 5 * 60_000L }
         if (vor > 0) out += "$ausgabeTag: $vor Kurse vor Eroeffnung ${s.first().first} (erster ${uhr(zeiten.first(), z)})"
@@ -116,7 +116,7 @@ class Fassung0112BoersenLueckenLive {
                 if (code == 403 || code == 429 || body.contains("captcha", true)) { gestoppt = "HTTP $code"; a.fehler = "Abruf beendet (HTTP $code)"; break }
                 val r0 = if (code == 200) runCatching { lesen(body) }.getOrNull() else null
                 if ((r0 == null || r0.t.size < 5) && name == "1T" && ersatz[land]?.isNotEmpty() == true) {
-                    // Ersatzwert suchen
+                    // Look for a substitute
                     for (e in ersatz[land]!!) {
                         Thread.sleep(2100)
                         val (c2, b2) = hole("https://query1.finance.yahoo.com/v8/finance/chart/$e?$query&includePrePost=false", ua)

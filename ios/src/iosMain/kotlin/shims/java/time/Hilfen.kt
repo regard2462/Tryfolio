@@ -9,8 +9,8 @@ import platform.Foundation.timeZoneForSecondsFromGMT
 import platform.Foundation.timeZoneWithName
 
 /*
- * Gemeinsame Hilfen fuer den java.time-Ersatz: Ganzzahl-Arithmetik wie Math.floorDiv/floorMod, Kalenderregeln
- * und die Anbindung an NSTimeZone fuer die Zeitzonen (Versatz zu einem Zeitpunkt).
+ * Common helpers for the java.time substitute: integer arithmetic like Math.floorDiv/floorMod, calendar rules
+ * and the connection to NSTimeZone for the time zones (offset at a point in time).
  */
 
 open class DateTimeException(message: String?, cause: Throwable? = null) : RuntimeException(message, cause)
@@ -61,7 +61,7 @@ internal const val NANOS_JE_SEKUNDE = 1_000_000_000L
 internal const val NANOS_JE_TAG = SEKUNDEN_JE_TAG * NANOS_JE_SEKUNDE
 internal const val TAGE_0000_BIS_1970 = 146_097L * 5L - (30L * 365L + 7L)
 
-/** Zahl mit fuehrenden Nullen auf [breite] Stellen. */
+/** Number with leading zeros to [breite] places. */
 internal fun stellen(wert: Long, breite: Int): String {
     val s = kotlin.math.abs(wert).toString().padStart(breite, '0')
     return if (wert < 0) "-$s" else s
@@ -69,7 +69,7 @@ internal fun stellen(wert: Long, breite: Int): String {
 
 internal fun stellen(wert: Int, breite: Int): String = stellen(wert.toLong(), breite)
 
-/** Jahr wie in LocalDate.toString: vierstellig, ab 10000 mit Plus, negativ mit Minus. */
+/** Year as in LocalDate.toString: four digits, from 10000 with plus, negative with minus. */
 internal fun isoJahr(jahr: Int, plusAb10000: Boolean): String {
     val betrag = kotlin.math.abs(jahr)
     return when {
@@ -89,7 +89,7 @@ internal fun jsStandardZone(): String = platform.Foundation.NSTimeZone.localTime
 
 internal fun jsZonenListe(): String = platform.Foundation.NSTimeZone.knownTimeZoneNames.joinToString(",")
 
-/** Versatz der Zone [zone] zur UTC in Sekunden zum Zeitpunkt [ms] (Millisekunden seit 1970), aus den Zonendaten von iOS. */
+/** Offset of the zone [zone] to UTC in seconds at the point in time [ms] (milliseconds since 1970), from the iOS zone data. */
 internal fun jsVersatzSekunden(zone: String, ms: Double): Int {
     val z = zonen.getOrPut(zone) { platform.Foundation.NSTimeZone.timeZoneWithName(zone) ?: platform.Foundation.NSTimeZone.timeZoneForSecondsFromGMT(0) }
     return z.secondsFromGMTForDate(platform.Foundation.NSDate.dateWithTimeIntervalSince1970(kotlin.math.floor(ms / 1000.0))).toInt()

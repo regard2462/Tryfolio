@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Seitenstapel: Seiten oeffnen und schliessen, was gezeichnet wird, Auslauf nach dem Loslassen.
+// Page stack: opening and closing pages, what is drawn, run-out after release.
 class SeitenstapelTest {
 
     private class Takt : MonotonicFrameClock {
@@ -52,14 +52,14 @@ class SeitenstapelTest {
     @Test
     fun onlyTopPageAndTheOneBelowAreDrawn() {
         val s = stapel()
-        // Leerer Stapel: die Startseite (Index -1) ist sichtbar
+        // Empty stack: the start page (index -1) is visible
         assertTrue(s.sichtbar(-1))
         s.oeffnen("search")
         assertTrue(s.sichtbar(-1))
         assertTrue(s.sichtbar(0))
         s.oeffnen("instrument/AAPL")
         s.oeffnen("derivative/X")
-        // Oberste Seite und die direkt darunter; Startseite und die erste Seite sind ganz verdeckt
+        // Top page and the one directly below; start page and the first page are completely covered
         assertFalse(s.sichtbar(-1))
         assertFalse(s.sichtbar(0))
         assertTrue(s.sichtbar(1))
@@ -68,12 +68,12 @@ class SeitenstapelTest {
 
     @Test
     fun releaseGlideStartsAtFingerSpeed() {
-        // Schneller Finger: gleichmaessig weiter (Anfangssteigung 1), Dauer = Weg / Geschwindigkeit
+        // Fast finger: continue evenly (initial slope 1), duration = distance / velocity
         val (ms, easing) = Seitenstapel.auslauf(600f, 3000f)
         assertEquals(200, ms)
         val d = 0.001f
         assertEquals(0.5f, easing.transform(0.5f), 0.01f)
-        // Anfangsgeschwindigkeit in Pixeln pro Sekunde: Steigung am Anfang mal Weg durch Dauer
+        // Initial velocity in pixels per second: slope at the start times distance divided by duration
         val steigung = (easing.transform(d) - easing.transform(0f)) / d
         assertEquals(3000f, steigung * 600f / 0.2f, 60f)
     }
@@ -85,11 +85,11 @@ class SeitenstapelTest {
         val d = 0.001f
         val anfang = (easing.transform(d) - easing.transform(0f)) / d * 1500f / 0.32f
         val ende = (easing.transform(1f) - easing.transform(1f - d)) / d * 1500f / 0.32f
-        // Beginnt mit der Fingergeschwindigkeit und wird gleichmaessig schneller
+        // Starts at the finger's velocity and gets steadily faster
         assertEquals(500f, anfang, 20f)
         assertTrue(ende > anfang)
         assertEquals(1f, easing.transform(1f), 0.0001f)
-        // Ohne Fingergeschwindigkeit: aus dem Stand beschleunigend, ebenfalls hoechstens 320 ms
+        // Without finger velocity: accelerating from a standstill, also at most 320 ms
         assertEquals(320, Seitenstapel.auslauf(1500f, 0f).first)
     }
 
@@ -104,7 +104,7 @@ class SeitenstapelTest {
         val wieder = saver.restore(gespeichert)!!
         assertEquals(ids, wieder.eintraege.map { it.id })
         assertEquals(listOf("search", "instrument/SAP.DE"), wieder.eintraege.map { it.route })
-        // Neue Seiten bekommen danach neue Kennungen
+        // New pages get new ids afterwards
         wieder.hoehe = 2000f
         wieder.oeffnen("tax")
         assertTrue(wieder.eintraege.last().id > ids.max())

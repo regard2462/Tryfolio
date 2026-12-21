@@ -4,12 +4,12 @@ import app.tryfolio.engine.Analystenbilanz.Urteil
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// [0812, Punkte 10 und 14] Mittleres Kursziel der Haeuser zu festen Stichtagen und die Urteile je Haus. Je Haus zaehlt das
-// juengste Kursziel, das zum Stichtag hoechstens zwoelf Monate alt war. Haeuser mit verschiedenen Schreibweisen (JP Morgan,
-// JPMorgan) fallen ueber HausListe zusammen. Reine Rechnung auf den Urteilen, die Yahoo liefert (nur so weit, wie die Daten reichen).
+// [0812, points 10 and 14] Mean price target of the houses at fixed reference dates and the ratings per house. Per house the
+// most recent price target counts that was at most twelve months old on the reference date. Houses with different spellings (JP Morgan,
+// JPMorgan) are merged via HausListe. Pure calculation on the ratings Yahoo delivers (only as far as the data reaches).
 object KurszielVerlauf {
 
-    // Ein Stichtag: monateZurueck 0 = heute, mittel in der Waehrung der Ziele, anzahl = Haeuser mit Ziel
+    // One reference date: monateZurueck 0 = today, mittel in the currency of the targets, anzahl = houses with a target
     data class Stand(val monateZurueck: Int, val mittel: Double, val anzahl: Int)
 
     val VERSATZ: List<Int> = listOf(0, 3, 6, 12)
@@ -17,15 +17,15 @@ object KurszielVerlauf {
     private const val ALTER_TAGE = 365L
     private const val TAG_MS = 86_400_000L
 
-    // Schluessel eines Hauses: Eintrag der Liste, sonst der bereinigte Name
+    // Key of a house: entry of the list, otherwise the cleaned name
     fun hausSchluessel(name: String): String = HausListe.finde(name)?.name ?: AnalystenHalter.kern(name).ifBlank { name.trim().lowercase() }
 
-    // Anzeigename eines Hauses: Eintrag der Liste, sonst der Name der Quelle
+    // Display name of a house: entry of the list, otherwise the source's name
     fun hausName(name: String): String = HausListe.finde(name)?.name ?: name.trim()
 
     private fun endeMs(tag: LocalDate): Long = tag.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-    // Stichtag: heute bei 0, sonst das Ende des Monats, der so viele Monate zurueckliegt.
+    // Reference date: today at 0, otherwise the end of the month that lies this many months back.
     private fun stichtag(heute: LocalDate, m: Int): LocalDate =
         if (m == 0) heute else heute.minusMonths(m.toLong()).let { it.withDayOfMonth(it.lengthOfMonth()) }
 
@@ -42,7 +42,7 @@ object KurszielVerlauf {
         }
     }
 
-    // Urteile je Haus, das Haus mit dem juengsten Urteil zuerst, je Haus die neuesten zuerst.
+    // Ratings per house, the house with the most recent rating first, per house the newest first.
     fun nachHaus(urteile: List<Urteil>): List<Pair<String, List<Urteil>>> =
         urteile.filter { it.haus.isNotBlank() }.groupBy { hausSchluessel(it.haus) }.values
             .map { l -> hausName(l.first().haus) to l.sortedByDescending { it.zeit } }

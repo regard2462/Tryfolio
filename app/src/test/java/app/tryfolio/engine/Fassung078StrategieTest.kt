@@ -17,14 +17,14 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.random.Random
 
-// Fassung 0.78: Strategietest mit vier weiteren Regeln, Trendfilter, Monatsende, waehlbarem Ausstieg (Stopp,
-// Trailing-Stopp, Zeit, Gewinnziel) und Kennzahlen je Geschaeft.
+// Version 0.78: strategy test with four further rules, trend filter, month end, selectable exit (stop,
+// trailing stop, time, profit target) and metrics per trade.
 class Fassung078StrategieTest {
 
     private val ms = 86_400_000L
     private val ohneKosten = StrategieLabor.Kosten(0.0, 0.0)
 
-    // Werktage ab Montag, 1.1.2024
+    // Weekdays from Monday, 1.1.2024
     private fun werktage(n: Int): List<LocalDate> {
         val aus = ArrayList<LocalDate>()
         var d = LocalDate.of(2024, 1, 1)
@@ -41,7 +41,7 @@ class Fassung078StrategieTest {
         return x
     }
 
-    // Kerzen an Werktagen aus Schlusskursen; Eroeffnung = Schluss des Vortags.
+    // Candles on weekdays from closing prices; open = close of the previous day.
     private fun kerzen(schluss: List<Double>): List<Candle> {
         val tage = werktage(schluss.size)
         return schluss.mapIndexed { i, c ->
@@ -50,7 +50,7 @@ class Fassung078StrategieTest {
         }
     }
 
-    // Kerzen aus (Eroeffnung, Hoch, Tief, Schluss) an Werktagen.
+    // Candles from (open, high, low, close) on weekdays.
     private fun ohlc(vararg k: List<Double>): List<Candle> {
         val tage = werktage(k.size)
         return k.mapIndexed { i, x -> Candle(tage[i].toEpochDay() * ms, x[0], x[1], x[2], x[3]) }
@@ -69,7 +69,7 @@ class Fassung078StrategieTest {
     private fun regel(art: StrategieLabor.Art) = StrategieLabor.REGELN.last { it.art == art }
 
     @Test fun regelnUndZusatz() {
-        // Die bisherigen acht Regeln stehen unveraendert vorn, die weiteren sind anfangs ausgeblendet
+        // The previous eight rules stay unchanged at the front, the further ones are hidden at first
         val r = StrategieLabor.REGELN
         assertEquals(13, r.size)
         assertEquals(
@@ -86,7 +86,7 @@ class Fassung078StrategieTest {
         assertEquals(StrategieLabor.REGELAUSSTIEG, StrategieLabor.AUSSTIEGE.first())
     }
 
-    // Die Rechnung des Strategietests vor 0.78, zum Vergleich.
+    // The strategy test calculation before 0.78, for comparison.
     private fun alt(d: StrategieLabor.Daten, ziel: BooleanArray, von: Int, bis: Int, kosten: StrategieLabor.Kosten): Triple<Double, Int, Int> {
         var bar = StrategieLabor.START
         var stueck = 0.0
@@ -124,7 +124,7 @@ class Fassung078StrategieTest {
                 assertEquals("$r", wert, e.endwert, 0.0)
                 assertEquals("$r", trades, e.trades)
                 assertEquals("$r", if (trades > 0) gewinner.toDouble() / trades else null, e.treffer)
-                // Die Liste der Geschaefte passt zu Zahl und Trefferquote
+                // The list of trades matches number and hit rate
                 assertEquals("$r", trades, e.geschaefte.size)
                 assertEquals("$r", gewinner, e.geschaefte.count { it.ergebnis > 0 })
                 assertTrue(e.geschaefte.dropLast(1).none { it.offen })
@@ -150,7 +150,7 @@ class Fassung078StrategieTest {
             assertEquals("Tag $i ${tage[i]}", erwartet, z[i])
         }
         assertTrue(an >= 2 && ab >= 1)
-        // Vor einem Jahr Kursgeschichte bleibt die Regel draussen
+        // Before one year of price history the rule stays out
         assertTrue((0 until 252).none { z[it] })
     }
 
@@ -160,14 +160,14 @@ class Fassung078StrategieTest {
         val d = StrategieLabor.Daten(k)
         val z = StrategieLabor.ziel(d, regel(StrategieLabor.Art.MONATSWECHSEL))
         fun index(jahr: Int, monat: Int, tag: Int) = tage.indexOf(LocalDate.of(jahr, monat, tag))
-        // Dienstag, 30.1.: der naechste Handelstag ist der letzte des Monats. Montag, 5.2. ist der dritte im Februar.
+        // Tuesday, 30.1.: the next trading day is the last of the month. Monday, 5.2. is the third in February.
         assertFalse(z[index(2024, 1, 29)])
         assertTrue(z[index(2024, 1, 30)])
         assertTrue(z[index(2024, 1, 31)])
         assertTrue(z[index(2024, 2, 1)])
         assertTrue(z[index(2024, 2, 2)])
         assertFalse(z[index(2024, 2, 5)])
-        // Ab Februar gegen den Kalender: investiert, wenn der naechste Handelstag der letzte oder einer der ersten drei ist
+        // From February against the calendar: invested if the next trading day is the last or one of the first three
         for (i in index(2024, 2, 1) until 300) {
             val n = naechsterWerktag(tage[i])
             val letzter = naechsterWerktag(n).month != n.month
@@ -176,7 +176,7 @@ class Fassung078StrategieTest {
             while (x < n) { if (x.dayOfWeek != DayOfWeek.SATURDAY && x.dayOfWeek != DayOfWeek.SUNDAY) stelle++; x = x.plusDays(1) }
             assertEquals("Tag ${tage[i]}", letzter || stelle <= 3, z[i])
         }
-        // Gekauft zur Eroeffnung am 31.1., verkauft zur Eroeffnung am 6.2.: vier Handelstage
+        // Bought at the open on 31.1., sold at the open on 6.2.: four trading days
         val e = StrategieLabor.simulieren(d, z, index(2024, 1, 22), index(2024, 2, 20), ohneKosten)!!
         val g = e.geschaefte.single()
         assertEquals(tage[index(2024, 1, 31)].toEpochDay() * ms, g.einstieg)
@@ -187,7 +187,7 @@ class Fassung078StrategieTest {
 
     @Test fun kurzerRsiKauftNurImAufwaertstrend() {
         val r = regel(StrategieLabor.Art.RSI_KURZ)
-        // 220 Tage Anstieg, drei schwache Tage: RSI(2) faellt auf 33, 14 und 6,7. Danach ein starker Tag ueber die 5-Tage-Linie.
+        // 220 days of rise, three weak days: RSI(2) falls to 33, 14 and 6.7. Then a strong day above the 5-day line.
         val hoch = (0 until 220).map { 100.0 + 0.5 * it }
         val delle = listOf(hoch.last() - 1.0, hoch.last() - 2.0, hoch.last() - 3.0)
         val z = StrategieLabor.ziel(StrategieLabor.Daten(kerzen(hoch + delle + listOf(hoch.last() + 2.0, hoch.last() + 2.5))), r)
@@ -195,7 +195,7 @@ class Fassung078StrategieTest {
         assertTrue(z[222])
         assertFalse(z[223])
         assertFalse(z[224])
-        // Bleibt der Schluss unter der 5-Tage-Linie, endet das Geschaeft nach zehn Handelstagen
+        // If the close stays below the 5-day line, the trade ends after ten trading days
         val schwach = (1..14).map { delle.last() - 0.1 * it }
         val k = kerzen(hoch + delle + schwach)
         val d = StrategieLabor.Daten(k)
@@ -206,7 +206,7 @@ class Fassung078StrategieTest {
         assertEquals(k[223].t, g.einstieg)
         assertEquals(k[233].t, g.ausstieg)
         assertEquals(10, g.tage)
-        // Unter der 200-Tage-Linie kein Kauf, so tief der RSI auch steht
+        // Below the 200-day line no purchase, however low the RSI is
         val fallend = StrategieLabor.Daten(kerzen((0 until 400).map { 400.0 - 0.5 * it }))
         assertTrue(fallend.rsi(2)[300]!! < 10)
         assertTrue(StrategieLabor.ziel(fallend, r).none { it })
@@ -214,7 +214,7 @@ class Fassung078StrategieTest {
 
     @Test fun donchian55Und20() {
         fun flach(c: Double) = listOf(c, c, c, c)
-        // Spitze am Tag 10, Tag 60 schliesst ueber dem 20-Tage-Hoch, aber unter dem 55-Tage-Hoch; Tag 70 liegt darueber
+        // Peak on day 10, day 60 closes above the 20-day high but below the 55-day high; day 70 is above it
         val k = ohlc(*Array(90) { i ->
             when {
                 i == 10 -> flach(105.0)
@@ -233,7 +233,7 @@ class Fassung078StrategieTest {
         assertFalse(lang[69])
         assertTrue(lang[70])
         assertTrue(lang[79])
-        // 99 liegt unter dem Tief der 20 Tage davor (100)
+        // 99 is below the low of the 20 days before (100)
         assertFalse(lang[80])
     }
 
@@ -250,19 +250,19 @@ class Fassung078StrategieTest {
                 for (i in 1 until z.size) if (z[i] && !z[i - 1]) {
                     kaeufe++
                     assertTrue("$basis $seed $i", d.schluss[i] > d.sma(200)[i]!!)
-                    // Jeder Kauf der gefilterten Regel erfuellt auch die Bedingung der Regel selbst
+                    // Every purchase of the filtered rule also meets the condition of the rule itself
                     if (basis.art == StrategieLabor.Art.RSI) assertTrue(d.rsi(14)[i]!! < 30) else assertTrue(d.schluss[i] < d.bollinger(20, 2).unten[i]!!)
                 }
                 assertTrue(ohne.count { it } > 0)
             }
             assertTrue("$basis", kaeufe > 0)
-            // Im Abwaertstrend kauft die Regel, die gefilterte nie
+            // In a downtrend the rule buys, the filtered one never
             val fallend = StrategieLabor.Daten(zufall(9, drift = -0.002))
             assertTrue(StrategieLabor.ziel(fallend, basis).any { it })
             val zf = StrategieLabor.ziel(fallend, mit)
             assertTrue((250 until zf.size).none { zf[it] && !zf[it - 1] && fallend.schluss[it] < fallend.sma(200)[it]!! })
         }
-        // Andere Regeln kennen den Schalter nicht
+        // Other rules do not know the switch
         val macd = StrategieLabor.REGELN[4]
         assertEquals(macd, StrategieLabor.variante(macd, trendfilter = true, monatsende = true))
     }
@@ -300,13 +300,13 @@ class Fassung078StrategieTest {
             val za = StrategieLabor.ziel(da, r)
             val zb = StrategieLabor.ziel(db, r)
             for (i in 0..t) assertEquals("$r Tag $i", za[i], zb[i])
-            // Mit jedem Ausstieg: das Ergebnis bis Tag t haengt nicht an den Kerzen danach
+            // With every exit: the result up to day t does not depend on the candles after it
             for (x in StrategieLabor.AUSSTIEGE) {
                 val ea = StrategieLabor.simulieren(da, za, 50, t + 1, kosten, ausstieg = x)!!
                 val eb = StrategieLabor.simulieren(db, zb, 50, t + 1, kosten, ausstieg = x)!!
                 assertEquals("$r $x", ea.endwert, eb.endwert, 0.0)
                 assertEquals("$r $x", ea.geschaefte, eb.geschaefte)
-                // Der ganze Lauf gleicht bis Tag t dem gekuerzten
+                // The whole run matches the truncated one up to day t
                 val ganz = StrategieLabor.simulieren(db, zb, 50, b.size, kosten, ausstieg = x)!!
                 assertEquals("$r $x", eb.verlauf, ganz.verlauf.take(eb.verlauf.size))
             }
@@ -317,7 +317,7 @@ class Fassung078StrategieTest {
 
     @Test fun stoppZumStoppUndBeiLueckeZurEroeffnung() {
         val stopp = StrategieLabor.Ausstieg(A.STOPP, 10)
-        // Kauf zu 100, Stopp bei 90. Tag 2 faellt im Verlauf darunter: Verkauf zu 90.
+        // Buy at 100, stop at 90. Day 2 falls below it during the day: sale at 90.
         val k = ohlc(listOf(100.0, 100.0, 100.0, 100.0), listOf(100.0, 101.0, 95.0, 96.0), listOf(96.0, 97.0, 89.0, 92.0), listOf(92.0, 120.0, 92.0, 120.0), listOf(120.0, 130.0, 120.0, 130.0))
         val e = StrategieLabor.simulieren(StrategieLabor.Daten(k), immer(5), 0, 5, ohneKosten, ausstieg = stopp)!!
         assertEquals(9_000.0, e.endwert, 1e-9)
@@ -329,19 +329,19 @@ class Fassung078StrategieTest {
         assertEquals(k[2].t, g.ausstieg)
         assertEquals(listOf(10_000.0, 9_600.0, 9_000.0, 9_000.0, 9_000.0), e.verlauf.map { it.second })
         assertEquals(2.0 / 5, e.imMarkt, 1e-12)
-        // Eroeffnung unter dem Stopp: Verkauf zur Eroeffnung
+        // Open below the stop: sale at the open
         val luecke = ohlc(listOf(100.0, 100.0, 100.0, 100.0), listOf(100.0, 101.0, 95.0, 96.0), listOf(85.0, 88.0, 84.0, 86.0), listOf(86.0, 86.0, 86.0, 86.0))
         assertEquals(8_500.0, StrategieLabor.simulieren(StrategieLabor.Daten(luecke), immer(4), 0, 4, ohneKosten, ausstieg = stopp)!!.endwert, 1e-9)
-        // Am Kauftag selbst gilt der Stopp schon
+        // The stop already applies on the purchase day itself
         val gleich = ohlc(listOf(100.0, 100.0, 88.0, 95.0), listOf(95.0, 95.0, 95.0, 95.0), listOf(95.0, 95.0, 95.0, 95.0))
         val eg = StrategieLabor.simulieren(StrategieLabor.Daten(gleich), immer(3), 0, 3, ohneKosten, ausstieg = stopp)!!
         assertEquals(9_000.0, eg.endwert, 1e-9)
         assertEquals(0, eg.geschaefte.single().tage)
-        // Mit Kosten: Kauf zum Brief, Verkauf zum Geld des Stoppkurses, je 1 Euro Gebuehr
+        // With costs: buy at the ask, sell at the bid of the stop price, 1 euro fee each
         val kosten = StrategieLabor.Kosten(40.0)
         val stueck = (10_000.0 - 1.0) / Pricing.ask(100.0, 40.0)
         assertEquals(stueck * Pricing.bid(90.0, 40.0) - 1.0, StrategieLabor.simulieren(StrategieLabor.Daten(k), immer(5), 0, 5, kosten, ausstieg = stopp)!!.endwert, 1e-9)
-        // Ohne Ausstieg haelt dieselbe Lage bis zum Ende
+        // Without an exit the same situation holds until the end
         assertEquals(13_000.0, StrategieLabor.simulieren(StrategieLabor.Daten(k), immer(5), 0, 5, ohneKosten)!!.endwert, 1e-9)
     }
 
@@ -350,11 +350,11 @@ class Fassung078StrategieTest {
         val flach = listOf(100.0, 100.0, 100.0, 100.0)
         val k = ohlc(flach, listOf(100.0, 100.0, 89.0, 95.0), flach, flach, flach, listOf(100.0, 110.0, 100.0, 110.0), listOf(110.0, 121.0, 110.0, 121.0))
         val d = StrategieLabor.Daten(k)
-        // Die Regel meldet durchgehend investiert: nach dem Stopp am Tag 1 kein neuer Kauf
+        // The rule reports invested throughout: after the stop on day 1 no new purchase
         val durchgehend = StrategieLabor.simulieren(d, immer(7), 0, 7, ohneKosten, ausstieg = stopp)!!
         assertEquals(1, durchgehend.trades)
         assertEquals(9_000.0, durchgehend.endwert, 1e-9)
-        // Die Regel ist am Schluss von Tag 3 draussen und am Schluss von Tag 4 wieder drin: Kauf zur Eroeffnung von Tag 5
+        // The rule is out at the close of day 3 and back in at the close of day 4: purchase at the open of day 5
         val z = booleanArrayOf(true, true, true, false, true, true, true)
         val e = StrategieLabor.simulieren(d, z, 0, 7, ohneKosten, ausstieg = stopp)!!
         assertEquals(2, e.trades)
@@ -362,7 +362,7 @@ class Fassung078StrategieTest {
         assertTrue(e.geschaefte[1].offen)
         assertEquals(9_000.0 * 1.21, e.endwert, 1e-9)
         assertEquals(0.5, e.treffer!!, 0.0)
-        // Nach einem Verkauf durch die Regel selbst gibt es keine Sperre
+        // After a sale by the rule itself there is no lock
         val z2 = booleanArrayOf(true, false, true, true, true, true, true)
         val ohne = StrategieLabor.simulieren(d, z2, 0, 7, ohneKosten)!!
         assertEquals(2, ohne.trades)
@@ -370,14 +370,14 @@ class Fassung078StrategieTest {
     }
 
     @Test fun trailingStoppSteigtNur() {
-        // 25 Tage mit Spanne 2: ATR(20) = 2. Kauf am Tag 25 zu 100, Stopp 2 ATR darunter bei 96.
+        // 25 days with a range of 2: ATR(20) = 2. Purchase on day 25 at 100, stop 2 ATR below it at 96.
         val ruhig = List(25) { listOf(100.0, 101.0, 99.0, 100.0) }
         val k = ohlc(*(ruhig + listOf(
-            // Schluss 105, ATR 2,25: Stopp 100,5
+            // Close 105, ATR 2.25: stop 100.5
             listOf(100.0, 106.0, 99.0, 105.0),
-            // ATR 2,3875: 105 - 4,775 = 100,225 laege tiefer, der Stopp bleibt bei 100,5
+            // ATR 2.3875: 105 - 4.775 = 100.225 would be lower, the stop stays at 100.5
             listOf(105.0, 106.0, 101.0, 102.0),
-            // Tief 100,4 unterschreitet 100,5, nicht aber 100,225
+            // Low 100.4 falls below 100.5, but not below 100.225
             listOf(102.0, 103.0, 100.4, 101.0),
             listOf(101.0, 101.0, 101.0, 101.0),
         )).toTypedArray())
@@ -392,7 +392,7 @@ class Fassung078StrategieTest {
         assertEquals(k[27].t, g.ausstieg)
         assertEquals(0.005, g.ergebnis, 1e-12)
         assertEquals(10_050.0, e.endwert, 1e-9)
-        // Mit 4 ATR liegt der Stopp bei 105 - 9 = 96, das Tief 100,4 loest nichts aus
+        // With 4 ATR the stop is at 105 - 9 = 96, the low 100.4 triggers nothing
         assertTrue(StrategieLabor.simulieren(d, z, 0, 29, ohneKosten, ausstieg = StrategieLabor.Ausstieg(A.TRAILING, 4))!!.geschaefte.single().offen)
     }
 
@@ -403,10 +403,10 @@ class Fassung078StrategieTest {
         val g = e.geschaefte.single()
         assertEquals(5, g.tage)
         assertEquals(k[5].t, g.ausstieg)
-        // Verkauf zur Eroeffnung des fuenften Tags nach dem Kauf, danach gesperrt
+        // Sale at the open of the fifth day after the purchase, locked after that
         assertEquals(10_500.0, e.endwert, 1e-9)
         assertEquals(1, e.trades)
-        // Das Verkaufssignal der Regel gilt weiter und kommt hier frueher
+        // The rule's sell signal still applies and comes earlier here
         val z = booleanArrayOf(true, true, false) + BooleanArray(9)
         assertEquals(3, StrategieLabor.simulieren(d, z, 0, 12, ohneKosten, ausstieg = StrategieLabor.Ausstieg(A.ZEIT, 5))!!.geschaefte.single().tage)
     }
@@ -417,15 +417,15 @@ class Fassung078StrategieTest {
         val ende = listOf(100.0, 100.0, 100.0, 100.0)
         fun endwert(tag: List<Double>, a: StrategieLabor.Ausstieg = ziel2) =
             StrategieLabor.simulieren(StrategieLabor.Daten(ohlc(start, tag, ende)), immer(3), 0, 3, ohneKosten, ausstieg = a)!!.endwert
-        // Stopp 8 % bei 92, Ziel 2R bei 116
+        // Stop 8 % at 92, target 2R at 116
         assertEquals(11_600.0, endwert(listOf(100.0, 117.0, 99.0, 110.0)), 1e-9)
-        // Beides am selben Tag: der Stopp zaehlt
+        // Both on the same day: the stop counts
         assertEquals(9_200.0, endwert(listOf(100.0, 117.0, 91.0, 110.0)), 1e-9)
-        // Eroeffnung ueber dem Ziel: Verkauf zur Eroeffnung
+        // Open above the target: sale at the open
         assertEquals(12_000.0, endwert(listOf(120.0, 121.0, 119.0, 120.0)), 1e-9)
-        // Weder noch: gehalten
+        // Neither: held
         assertEquals(10_000.0, endwert(listOf(100.0, 115.0, 93.0, 110.0)), 1e-9)
-        // 3R liegt bei 124
+        // 3R is at 124
         assertEquals(12_400.0, endwert(listOf(100.0, 125.0, 99.0, 110.0), StrategieLabor.Ausstieg(A.ZIEL, 3)), 1e-9)
         assertEquals(10_000.0, endwert(listOf(100.0, 123.0, 99.0, 110.0), StrategieLabor.Ausstieg(A.ZIEL, 3)), 1e-9)
     }
@@ -442,14 +442,14 @@ class Fassung078StrategieTest {
         assertEquals(1.4, k.bilanz.gewinnfaktor!!, 1e-12)
         assertEquals(6.0, k.haltedauer, 1e-12)
         assertEquals(2, k.verlustserie)
-        // Nur Gewinne: kein Verhaeltnis und kein Gewinnfaktor
+        // Only gains: no ratio and no profit factor
         val nurPlus = StrategieLabor.kennzahlen(listOf(g(0.5, 100)))!!
         assertNull(nurPlus.verhaeltnis)
         assertNull(nurPlus.bilanz.gewinnfaktor)
         assertEquals(0, nurPlus.verlustserie)
         assertEquals(3, StrategieLabor.kennzahlen(listOf(g(-0.1, 1), g(-0.1, 1), g(-0.1, 1), g(0.1, 1), g(-0.1, 1)))!!.verlustserie)
         assertNull(StrategieLabor.kennzahlen(emptyList()))
-        // Dieselbe Rechnung wie bei den eigenen Verkaeufen; dort bleiben Schwelle und Mindestzahl
+        // The same calculation as for one's own sales; threshold and minimum number remain there
         val euro = listOf(100.0, -50.0, -20.0, 40.0, -30.0)
         val v = Risiko.verkaeufe(euro)!!
         assertEquals(Risiko.bilanz(euro, Verkaufsbilanz.SCHWELLE, Verkaufsbilanz.MIN_VERKAEUFE), v)
@@ -460,7 +460,7 @@ class Fassung078StrategieTest {
     }
 
     @Test fun kennzahlenAusDerRechnung() {
-        // Zwei Geschaefte: 100 auf 110, dann 110 auf 99
+        // Two trades: 100 to 110, then 110 to 99
         val f = { c: Double -> listOf(c, c, c, c) }
         val k = ohlc(f(100.0), f(100.0), f(110.0), f(110.0), f(110.0), f(99.0), f(99.0))
         val z = booleanArrayOf(true, false, true, true, false, false, false)
@@ -480,13 +480,13 @@ class Fassung078StrategieTest {
         val stopp = StrategieLabor.Ausstieg(A.STOPP, 5)
         val ohne = StrategieLabor.pruefen(k, 300, kosten)
         val mit = StrategieLabor.pruefen(k, 300, kosten, ausstieg = stopp)
-        // Kaufen und Halten bleibt der Massstab ohne Ausstieg
+        // Buy and hold remains the benchmark without an exit
         assertEquals(ohne[0].gesamt.endwert, mit[0].gesamt.endwert, 0.0)
         assertNotEquals(ohne[3].gesamt.endwert, mit[3].gesamt.endwert)
         assertTrue(ohne[3].gesamt.geschaefte.any { it.ergebnis < -0.09 })
-        // Kein Geschaeft verliert mit 5 % Stopp viel mehr als 5 % (Luecken und Kosten ausgenommen)
+        // No trade loses much more than 5 % with a 5 % stop (gaps and costs excepted)
         assertTrue(mit.drop(1).all { b -> b.gesamt.geschaefte.all { it.ergebnis > -0.09 } })
-        // Lotterie und Walk-Forward kennen keinen Ausstieg: ihre Varianten bleiben die der Regelfamilien
+        // Lottery and walk-forward know no exit: their variants remain those of the rule families
         assertTrue(StrategieLabor.varianten(StrategieLabor.Familie.ALLE).all { it.trend == 0 && !it.monatlich })
 
         val von = k[300].t
@@ -515,7 +515,7 @@ class Fassung078StrategieTest {
                 listOf(s.slAusstieg, s.slTrendfilter, s.slMonatsende, s.slMehrRegeln(4), s.slGv, s.slErwartung, s.slGewinnfaktor, s.slHaltedauer, s.slVerlustserie,
                     s.slKennzahlen, s.slKennzahlenText, s.slAndere, s.slAndereText, s.slAndereKern(3, 7), s.slAndereSpalte, s.slAndereKeine)
             assertTrue(alle.none { it.contains('—') || it.contains('–') || it.contains('?') })
-            // Je neuer Regel hoechstens ein Satz
+            // At most one sentence per new rule
             for (art in listOf("MOMENTUM", "RSI_KURZ", "MONATSWECHSEL")) assertEquals(1, s.slRegelInfo(art).count { it == '.' })
             assertEquals("", s.slRegelInfo("DONCHIAN"))
         }

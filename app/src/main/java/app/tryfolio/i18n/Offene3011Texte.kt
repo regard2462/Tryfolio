@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Nacharbeit vom 30.11.2026 (Offene Punkte). Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the rework of 30.11.2026 (open points). One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Offene3011Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -16,17 +16,17 @@ internal object Offene3011Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Politikerseite: Erklaerung beim Antippen der Meldeverzug-Kennzahlen
+        // Politician page: explanation on tapping the reporting delay metrics
         "mv.spaetInfo" to "Anteil der Geschäfte der letzten zwölf Monate, die später als 45 Tage nach dem Geschäft gemeldet wurden. Der STOCK Act schreibt die Meldung binnen 45 Tagen vor. Je höher der Anteil, desto älter sind die Informationen, wenn sie öffentlich werden.",
-        // Bewertungsmodelle: Rueckfall auf den Jahresabschluss statt der letzten zwoelf Monate
+        // Valuation models: fallback to the annual financial statements instead of the last twelve months
         "bm.abschlussStatt" to "letzter Jahresabschluss, Werte der letzten 12 Monate fehlen (bis zu 12 Monate älter)",
-        // Export: Depots, die sich nicht lesen liessen
+        // Export: portfolios that could not be read
         "ex.depotsFehlen" to "Achtung: Diese Depots ließen sich nicht lesen und fehlen in der Sicherung: {0}",
-        // Export ETF: Nachbildung des Index
+        // Export ETF: index replication
         "fonds.replikation" to "Nachbildung",
         "fonds.replikPhys" to "Physisch",
         "fonds.replikSwap" to "Swap (synthetisch)",
-        // Anleihenblatt: Antippen der Kennzahl
+        // Bond sheet: tapping the metric
         "an.stueckInfo" to "Der Teil des nächsten Kupons, der seit dem letzten Zahltag aufgelaufen ist. Wer die Anleihe kauft, zahlt ihn zum Kurs dazu und bekommt ihn mit dem Kupon zurück. Angegeben in Prozent des Nennwerts.",
         "an.durationInfo" to "Misst, wie stark der Kurs auf Zinsänderungen reagiert. Eine Duration von 2 Jahren heißt: Steigt die Rendite um 1 Prozentpunkt, fällt der Kurs um etwa 2 Prozent. Je länger die Laufzeit, desto höher der Wert.",
         "an.anstiegInfo" to "Gerechneter Kursverlust oder Kursgewinn, wenn die Rendite der Laufzeit sofort um 1 Prozentpunkt steigt. Der Wert folgt aus Kupon, Laufzeit und Zinskurve und ist genauer als die Duration allein.",

@@ -23,17 +23,17 @@ import app.tryfolio.ui.LocalSignal
 import org.junit.Test
 
 /*
- * Wellenzaehlung und Gewinnlinie im erweiterten Chart (0.86). Der Chart (KursFlaeche) steht allein, ohne Netz und AppState:
- * 80 Tageskerzen, die einen Impuls nachzeichnen, fest und erfunden. Szenen: Zaehlung mit vier Punkten (Hilfslinien fuer
- * Welle 4), Zaehlung mit Verstoss gegen die Regel von Welle 4 samt Text und Hinweis, Chart mit Gewinnlinie samt Legende,
- * die Zeile der Gewinnlinie in den Indikatoren in drei Zustaenden. Ohne Datum von heute.
+ * Wave count and earnings line in the extended chart (0.86). The chart (KursFlaeche) stands alone, without network and AppState:
+ * 80 daily candles that trace an impulse, fixed and made up. Scenes: count with four points (guide lines for
+ * wave 4), count violating the wave 4 rule including text and note, chart with earnings line including legend,
+ * the earnings line row in the indicators in three states. Without today's date.
  */
 class ChartZusatzBildTest : BildTestBasis() {
 
     private val tag0 = 20_300L
     private fun zeit(i: Int) = (tag0 + i) * 86_400_000L
 
-    // Wendepunkte: Index und Kurs
+    // Turning points: index and price
     private val impuls = listOf(2 to 100.0, 14 to 120.0, 24 to 108.0, 46 to 150.0, 58 to 135.0, 72 to 160.0)
 
     private fun kerzen(wende: List<Pair<Int, Double>>): List<Candle> {
@@ -49,7 +49,7 @@ class ChartZusatzBildTest : BildTestBasis() {
         return (0 until 80).map { i ->
             val c = kurs(i)
             val o = kurs(i - 1)
-            // An den Wendepunkten liegen Hoch und Tief genau auf dem Wendekurs
+            // At the turning points high and low lie exactly on the turning price
             val wp = wende.firstOrNull { it.first == i }
             val hoch = maxOf(o, c) + 1.0
             val tief = minOf(o, c) - 1.0
@@ -81,7 +81,7 @@ class ChartZusatzBildTest : BildTestBasis() {
 
     @Test
     fun zaehlungMitVerstossZeigtDenRegeltext() {
-        // Welle 4 fuehrt bis 118 und damit in den Bereich von Welle 1 (bis 120)
+        // Wave 4 goes down to 118 and thus into the range of wave 1 (up to 120)
         val wende = listOf(2 to 100.0, 14 to 120.0, 24 to 108.0, 46 to 150.0, 58 to 118.0, 72 to 160.0)
         val k = kerzen(wende)
         aufnehmen("elliott_verstoss", Varianten.seiten) {
@@ -93,7 +93,7 @@ class ChartZusatzBildTest : BildTestBasis() {
     @Test
     fun chartMitGewinnlinieUndLegende() {
         val k = kerzen(impuls)
-        // Gewinn je Aktie von 7,00 auf 10,50, mal 15 ergibt eine Linie neben dem Kurs
+        // Earnings per share from 7.00 to 10.50, times 15 gives a line next to the price
         val eps = (0..4).map { Punkt(tag0 + it * 20L, 7.0 + 0.875 * it) }
         val linie = Gewinnlinie.linie(Gewinnlinie.Daten(eps, 18.3, null), Gewinnlinie.Modus.FEST, k.map { it.t })!!
         aufnehmen("gewinnlinie_chart", Varianten.seiten) {

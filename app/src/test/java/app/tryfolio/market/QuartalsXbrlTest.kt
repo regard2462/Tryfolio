@@ -6,8 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Quartalszahlen je Segment und Betriebskennzahlen aus der XBRL-Instanz eines 10-Q (market/QuartalsXbrl.kt), mit einer
-// gekuerzten Instanz nach dem Muster eines Warenhauskonzerns (Zahlen in Millionen, von Hand summiert: 51434 + 9410 + 9683 = 70527).
+// Quarterly figures per segment and operating metrics from the XBRL instance of a 10-Q (market/QuartalsXbrl.kt), with a
+// shortened instance modelled on a department store group (numbers in millions, summed by hand: 51434 + 9410 + 9683 = 70527).
 class QuartalsXbrlTest {
 
     private fun kontext(id: String, von: String, bis: String, achsen: String = "") =
@@ -63,18 +63,18 @@ class QuartalsXbrlTest {
         assertEquals(70_527.0, a.umsatz!!, 0.0)
         assertEquals(63_205.0, a.umsatzVorjahr!!, 0.0)
         assertEquals(0, a.art)
-        // nach Umsatz absteigend, Namen aus dem Glied
+        // by revenue descending, names from the member
         assertEquals(listOf("United States", "Other International", "Canada"), a.segmente.map { it.n })
         assertEquals(51_434.0, a.segmente[0].w, 0.0)
         assertEquals(46_318.0, a.segmente[0].v!!, 0.0)
-        // Veraenderung der Zeile 1: 51434 / 46318 - 1 = 11,05 %
+        // Change of row 1: 51434 / 46318 - 1 = 11.05 %
         assertEquals(0.1105, a.segmente[0].w / a.segmente[0].v!! - 1.0, 0.0001)
     }
 
     @Test
     fun zaehlgroessenOhneAchseMitEigenerEinheit() {
         val a = QuartalsXbrl.auswerten(bericht(drei))!!
-        // Nur die Zahl ohne Achse (928), nicht die des Landes (637); Segmentzahl und Aktien zaehlen nicht
+        // Only the number without axis (928), not that of the country (637); segment count and shares do not count
         assertEquals(1, a.kennzahlen.size)
         assertEquals("Warehouses", a.kennzahlen[0].n)
         assertEquals(928.0, a.kennzahlen[0].w, 0.0)
@@ -83,10 +83,10 @@ class QuartalsXbrlTest {
 
     @Test
     fun summeAusserhalbDerGrenzeLaesstSegmenteWeg() {
-        // Konzernumsatz 100000: die Summe 70527 sind nur 70,5 %
+        // Group revenue 100000: the sum 70527 is only 70.5 %
         val a = QuartalsXbrl.auswerten(bericht(drei, gesamt = 100_000L))!!
         assertTrue(a.segmente.isEmpty())
-        // Ein einzelnes Segment reicht nicht
+        // A single segment is not enough
         assertTrue(QuartalsXbrl.auswerten(bericht(listOf(Triple("UnitedStates", 70_527L, 63_205L))))!!.segmente.isEmpty())
     }
 

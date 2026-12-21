@@ -16,12 +16,12 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-// Lizenzpflichten bei Wikipedia-Text (CC BY-SA 4.0) und Commons-Bildern: extmetadata lesen, unfreie Bilder weglassen,
-// Quellentexte mit Titel, Lizenzlink, Kuerzungshinweis, Urheber.
+// License obligations with Wikipedia text (CC BY-SA 4.0) and Commons images: read extmetadata, leave out non-free images,
+// source texts with title, license link, shortening notice, author.
 class Fassung080NetzWikiLizenzTest {
 
-    // [0.90] Die Quellentexte folgen der globalen Sprache: der Test setzt Deutsch und stellt die vorherige Sprache danach wieder her,
-    // damit er in jeder Reihenfolge der Testklassen gleich ausfaellt
+    // [0.90] The source texts follow the global language: the test sets German and restores the previous language afterwards,
+    // so that it comes out the same in any order of the test classes
     private var vorherigeSprache = I18n.lang
     @Before fun spracheDeutsch() { vorherigeSprache = I18n.lang; I18n.lang = Lang.DE }
     @After fun spracheZurueck() { I18n.lang = vorherigeSprache }
@@ -31,7 +31,7 @@ class Fassung080NetzWikiLizenzTest {
 
     private fun feld(name: String, wert: String) = """"$name":{"value":"$wert","source":"commons-desc-page"}"""
 
-    // ------------------------------------------------------------ extmetadata lesen
+    // ------------------------------------------------------------ Reading extmetadata
 
     @Test fun fassung080BildLizenzAusExtmetadataMitHtmlImUrheber() {
         val artist = """<a href=\"//commons.wikimedia.org/wiki/User:Foo\" title=\"User:Foo\">Foo&nbsp;Bar</a> &amp; <span>Baz</span><br />Fotograf O&#39;Brien"""
@@ -50,13 +50,13 @@ class Fassung080NetzWikiLizenzTest {
         assertEquals("", l.urheber)
         assertEquals("Public domain", l.lizenz)
         assertEquals("", l.lizenzUrl)
-        // Eine Lizenzadresse ausserhalb von Creative Commons wird nicht verlinkt
+        // A license address outside Creative Commons is not linked
         val f = NetzWiki.bildLizenz(antwort(feld("LicenseShortName", "CC0") + "," + feld("LicenseUrl", "https://example.org/x")))!!
         assertEquals("", f.lizenzUrl)
     }
 
     @Test fun fassung080BildLizenzFehlendeAngabenGebenKeinBild() {
-        // Ohne Lizenz, ohne Metadaten, ohne Datei, kaputte Antwort
+        // Without license, without metadata, without file, broken response
         assertNull(NetzWiki.bildLizenz(antwort(feld("Artist", "Foo"))))
         assertNull(NetzWiki.bildLizenz("""{"query":{"pages":{"-1":{"ns":6,"title":"File:X.jpg","missing":"","imagerepository":""}}}}"""))
         assertNull(NetzWiki.bildLizenz("""{"query":{"pages":{"1":{"imageinfo":[{}]}}}}"""))
@@ -69,7 +69,7 @@ class Fassung080NetzWikiLizenzTest {
         for (l in listOf("CC BY-NC 4.0", "CC BY-ND 4.0", "CC BY-NC-SA 3.0", "GFDL", "Fair use", "Copyrighted free use", "All rights reserved", "Attribution")) {
             assertNull(l, NetzWiki.bildLizenz(antwort(feld("LicenseShortName", l))))
         }
-        // Von Commons als unfrei gekennzeichnet, auch bei sonst freiem Kurznamen
+        // Marked as non-free by Commons, even with an otherwise free short name
         assertNull(NetzWiki.bildLizenz(antwort(feld("LicenseShortName", "CC BY 4.0") + "," + feld("NonFree", "true"))))
     }
 
@@ -89,7 +89,7 @@ class Fassung080NetzWikiLizenzTest {
         assertEquals("", NetzWiki.klartext("<span></span>"))
     }
 
-    // ------------------------------------------------------------ Ganzer Weg
+    // ------------------------------------------------------------ Whole path
 
     private class Falsch(val antworten: List<Pair<String, String>>) {
         val adressen = ArrayList<String>()
@@ -157,7 +157,7 @@ class Fassung080NetzWikiLizenzTest {
         )
     }
 
-    // ------------------------------------------------------------ Quellentexte
+    // ------------------------------------------------------------ Source texts
 
     @Test fun fassung080WikipediaQuelleMitTitelLizenzlinkUndKuerzung() {
         val de = WikiQuellen.artikel("https://de.wikipedia.org/wiki/Nvidia", "Nvidia", true, true)
@@ -179,7 +179,7 @@ class Fassung080NetzWikiLizenzTest {
         val ohne = WikiQuellen.artikel(null, null, true, true)
         assertEquals("Wikipedia (CC BY-SA 4.0, gekürzt)", ohne[0].name)
         assertNull(ohne[0].url)
-        // Tabellen und Listen ohne Textauszug tragen keinen Kuerzungshinweis
+        // Tables and lists without text excerpt carry no shortening notice
         assertEquals("Wikipedia, „List of x“ (CC BY-SA 4.0)", WikiQuellen.name("List of x", false, true))
     }
 

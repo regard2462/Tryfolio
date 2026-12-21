@@ -1,11 +1,11 @@
 package app.tryfolio.engine
 
-// Masse der Tippbestaetigung, getrennt vom Zeichnen. Alle Angaben in Pixeln.
+// Dimensions of the tap confirmation, separate from drawing. All values in pixels.
 object Tippmass {
-    // Flaeche eines Textknopfs als links, oben, rechts, unten. innenLinks und innenRechts sind die Abstaende, die der
-    // Knopf selbst schon zwischen Rand und Schrift hat; die Flaeche steht seitlich um rand ueber die Schrift hinaus,
-    // auch ueber die Grenzen des Knopfs. Einzeilige Knoepfe (bis einzeiligBis hoch) bekommen eine Flaeche zwischen
-    // minHoehe und maxHoehe, mittig; hoehere (mehrzeilige) werden in voller Hoehe belegt.
+    // Area of a text button as left, top, right, bottom. innenLinks and innenRechts are the spacings that the
+    // button itself already has between edge and text; the area extends sideways by rand beyond the text,
+    // even beyond the bounds of the button. Single-line buttons (up to einzeiligBis high) get an area between
+    // minHoehe and maxHoehe, centred; taller (multi-line) ones are covered in full height.
     fun textFlaeche(
         breite: Float, hoehe: Float, innenLinks: Float, innenRechts: Float,
         rand: Float, minHoehe: Float, maxHoehe: Float, einzeiligBis: Float,
@@ -18,10 +18,10 @@ object Tippmass {
         return floatArrayOf(links, (hoehe - h) / 2f, rechts, (hoehe + h) / 2f)
     }
 
-    // Kreis um die Mitte eines Symbolknopfs, nie groesser als der Knopf.
+    // Circle around the centre of an icon button, never larger than the button.
     fun kreisRadius(breite: Float, hoehe: Float, hoechstens: Float): Float = minOf(breite / 2f, hoehe / 2f, hoechstens)
 
-    // Druecken geht vor Fokus und Schweben.
+    // Pressing takes precedence over focus and hover.
     fun deckkraft(gedrueckt: Boolean, fokus: Boolean, schwebt: Boolean, beimDruecken: Float, beiFokus: Float, beimSchweben: Float): Float = when {
         gedrueckt -> beimDruecken
         fokus && schwebt -> maxOf(beiFokus, beimSchweben)

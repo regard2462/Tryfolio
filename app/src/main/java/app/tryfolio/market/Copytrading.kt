@@ -7,14 +7,14 @@ import kotlinx.serialization.json.Json
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Copytrading: bekannte Investoren mit ihren Bestandsmeldungen (Form 13F der SEC) und Anlagestrategien
-// als Musterportfolios aus ETFs. Die Abgeordneten des US-Repraesentantenhauses stehen in Kongress.
-// 13F: Verwalter mit mehr als 100 Mio. Dollar in US-Aktien melden ihre Bestaende vierteljaehrlich, spaetestens 45 Tage
-// nach Quartalsende. Die Meldungen zeigen nur US-boersennotierte Werte (keine Barmittel, keine Leerverkaeufe, keine
-// Auslandsaktien); Optionen stehen mit dem Wert der zugrunde liegenden Aktien. Die App bringt die letzten zwei
-// Quartale mit (assets/copytrading/investoren.json, aus den Meldungen bei der SEC) und prueft, ob die SEC eine
-// neuere Meldung hat; die Bestandslisten selbst gibt die SEC nur an Abrufer mit Kontaktangabe heraus, die die App
-// nicht mitschickt.
+// Copy trading: well-known investors with their holdings reports (SEC Form 13F) and investment strategies
+// as model portfolios of ETFs. The members of the US House of Representatives are in Kongress.
+// 13F: managers with more than 100 million dollars in US stocks report their holdings quarterly, at the latest 45 days
+// after the end of the quarter. The reports show only US exchange-listed securities (no cash, no short sales, no
+// foreign stocks); options are stated with the value of the underlying shares. The app ships the last two
+// quarters (assets/copytrading/investoren.json, from the filings with the SEC) and checks whether the SEC has a
+// newer filing; the SEC hands out the holdings lists themselves only to fetchers with contact details, which the app
+// does not send along.
 object Investoren {
 
     @Serializable
@@ -24,9 +24,9 @@ object Investoren {
         val cusip: String,
         val wert: Double,
         val stueck: Double,
-        // aktie, call, put, anleihe
+        // stock, call, put, bond
         val art: String = "aktie",
-        // Seit 0.88 (Welle 1): steht erst in einer Berichtigung 13F-HR/A der Art NEW HOLDINGS, fehlte in der ersten Meldung.
+        // Since 0.88 (wave 1): appears only in an amendment 13F-HR/A of type NEW HOLDINGS, was missing in the first filing.
         val nachgemeldet: Boolean = false,
     )
 
@@ -56,30 +56,30 @@ object Investoren {
 
     enum class Wandel { NEU, ERHOEHT, VERRINGERT, GLEICH, VERKAUFT }
 
-    // nennwert: Option, deren Wert (Nennwert der zugrunde liegenden Aktien) nicht im Gesamtwert der Meldung steht; sie hat
-    // keinen Anteil am Depot (anteil 0), sonst kaemen Anteile ueber 100 % heraus.
+    // nennwert: option whose value (nominal value of the underlying shares) is not included in the total value of the filing; it has
+    // no share of the portfolio (anteil 0), otherwise shares over 100 % would result.
     data class Zeile(val position: Position, val anteil: Double, val wandel: Wandel, val stueckVorher: Double, val nennwert: Boolean = false)
 
-    // Die 13F nennt hoechstens so viele Positionen je Quartal; mehr zeigt die App nicht (groesste zuerst).
+    // The 13F names at most this many positions per quarter; the app shows no more (largest first).
     const val KAPPUNG = 300
 
-    // Die Liste ist an der Grenze abgeschnitten: die Karte sagt „die 300 groessten“.
+    // The list is cut off at the limit: the card says „the 300 largest“.
     fun gekappt(q: Quartal): Boolean = q.positionen.size >= KAPPUNG
 
-    // Tag der letzten Meldung (ISO), wenn sie laenger als 150 Tage zurueckliegt (ein Quartal plus Meldefrist); sonst null.
+    // Date of the last filing (ISO) if it is more than 150 days old (one quarter plus filing deadline); otherwise null.
     fun veraltetSeit(inv: Investor, jetzt: Long): String? {
         val q = inv.aktuell ?: return null
         val t = stichtagTag(q.eingereicht)
         return if (t > 0 && jetzt - t > 150L * 86_400_000L) q.eingereicht else null
     }
 
-    // Optionen stehen nur dann im Gesamtwert, wenn die Summe aller Positionen ihn nicht uebersteigt.
+    // Options are included in the total value only if the sum of all positions does not exceed it.
     private fun optionenImGesamtwert(q: Quartal, summe: Double): Boolean = q.positionen.sumOf { it.wert } <= summe * 1.001
 
-    // Positionen des aktuellen Quartals mit Anteil am Gesamtwert und der Veraenderung gegenueber dem Vorquartal
-    // (nach Stueckzahl, gleiche CUSIP und Art); dahinter, was im Vorquartal noch da war und jetzt fehlt.
-    // faktor (Kuerzel, nach, bis): Verhaeltnis der Splits zwischen den Stichtagen; die Stueckzahl des Vorquartals gilt
-    // in der Stueckelung des aktuellen.
+    // Positions of the current quarter with share of the total value and the change compared with the previous quarter
+    // (by number of shares, same CUSIP and type); after them, what was still there in the previous quarter and is now missing.
+    // faktor (ticker, after, up to): ratio of the splits between the reference dates; the share count of the previous quarter is stated
+    // in the denomination of the current one.
     fun zeilen(inv: Investor, faktor: (String, Long, Long) -> Double = app.tryfolio.engine.SplitFaktoren::zwischen): List<Zeile> {
         val q = inv.aktuell ?: return emptyList()
         val von = stichtagTag(inv.vorher?.stichtag)
@@ -109,8 +109,8 @@ object Investoren {
 
     private fun stichtagTag(iso: String?): Long = runCatching { java.time.LocalDate.parse(iso!!.trim()).toEpochDay() * 86_400_000L }.getOrDefault(0L)
 
-    // Gewichte zum Nachbilden: Aktien mit Kuerzel, groesste zuerst, hoechstens anzahl; Summe 1.
-    // Zweite Gattung derselben Firma zaehlt beim Nachbilden mit der ersten (Alphabet C mit Alphabet A): ein Kauf, ein Kuerzel.
+    // Weights for replicating: stocks with a ticker, largest first, at most anzahl; sum 1.
+    // A second share class of the same company counts with the first one when replicating (Alphabet C with Alphabet A): one buy, one ticker.
     private val ERSTE_GATTUNG = mapOf("GOOG" to "GOOGL", "BRK-A" to "BRK-B", "BRK.A" to "BRK-B", "BRK.B" to "BRK-B", "NWS" to "NWSA", "FOX" to "FOXA", "UA" to "UAA")
 
     fun gewichte(inv: Investor, anzahl: Int): List<Pair<String, Double>> {
@@ -120,14 +120,14 @@ object Investoren {
         return if (s <= 0) emptyList() else aktien.map { it.first to it.second / s }
     }
 
-    // Aktien mit Kuerzel (je Firma eine Zeile), groesste zuerst, mit Wert in Dollar.
+    // Stocks with a ticker (one row per company), largest first, with value in dollars.
     private fun handelbareAktien(q: Quartal): List<Pair<String, Double>> =
         q.positionen.filter { it.art == "aktie" && !it.kuerzel.isNullOrBlank() }
             .groupBy { ERSTE_GATTUNG[it.kuerzel!!] ?: it.kuerzel!! }.map { (k, l) -> k to l.sumOf { it.wert } }
             .sortedByDescending { it.second }
 
-    // Aktien ohne Kuerzel (meist Fonds wie iShares Trust), die beim Nachbilden mit anzahl Werten unter den groessten
-    // stuenden, aber nicht handelbar sind: Position und Anteil am Gesamtwert, groesste zuerst.
+    // Stocks without a ticker (mostly funds such as iShares Trust) that would be among the largest anzahl securities when
+    // replicating but are not tradable: position and share of the total value, largest first.
     fun nichtHandelbar(inv: Investor, anzahl: Int): List<Pair<Position, Double>> {
         val q = inv.aktuell ?: return emptyList()
         val ein = handelbareAktien(q).take(anzahl)
@@ -138,7 +138,7 @@ object Investoren {
             .sortedByDescending { it.wert }.map { it to it.wert / summe }
     }
 
-    // Neueste 13F-HR in der Liste der Meldungen der SEC (data.sec.gov/submissions): Stichtag und Tag der Meldung.
+    // Latest 13F-HR in the SEC's list of filings (data.sec.gov/submissions): reference date and filing date.
     fun neuesteMeldung(submissionsJson: String): Pair<String, String>? = runCatching {
         val o = json.parseToJsonElement(submissionsJson) as kotlinx.serialization.json.JsonObject
         val r = (o["filings"] as kotlinx.serialization.json.JsonObject)["recent"] as kotlinx.serialization.json.JsonObject
@@ -152,9 +152,9 @@ object Investoren {
     fun secAdresse(cik: String) = "https://data.sec.gov/submissions/CIK${cik.padStart(10, '0')}.json"
 }
 
-// Anlagestrategien als Musterportfolios aus ETFs des Katalogs (Xetra, Euro). Die Kennzahlen rechnet die App aus den
-// Tagesschlusskursen von Yahoo mit jaehrlicher Umschichtung auf die Anteile, ohne Kosten
-// und Steuern. Sie beschreiben die Vergangenheit und sagen nichts ueber die Zukunft.
+// Investment strategies as model portfolios of ETFs from the catalog (Xetra, euro). The app computes the metrics from the
+// daily closing prices from Yahoo with annual rebalancing to the weights, without costs
+// and taxes. They describe the past and say nothing about the future.
 object Strategien {
 
     enum class Risiko { DEFENSIV, AUSGEWOGEN, OFFENSIV }
@@ -169,7 +169,7 @@ object Strategien {
         val anteile: List<Pair<String, Double>>,
     )
 
-    // Kleinster Monatsbetrag, bei dem jeder Anteil mindestens einen Euro bekommt (kleinere Sparplaene legt die App nicht an).
+    // Smallest monthly amount at which every share gets at least one euro (the app does not set up smaller savings plans).
     fun mindestBetrag(anteile: List<Pair<String, Double>>): Double {
         val klein = anteile.minOfOrNull { it.second }?.takeIf { it > 0 } ?: return 0.0
         var cent = 1L
@@ -254,7 +254,7 @@ object Strategien {
 
     fun finde(id: String): Strategie? = alle.firstOrNull { it.id == id }
 
-    // Kennzahlen eines Musterportfolios ueber die gemeinsame Kursgeschichte aller ETFs (hoechstens jahre Jahre).
+    // Metrics of a model portfolio over the common price history of all ETFs (at most jahre years).
     data class Kennzahlen(
         val von: Long,
         val bis: Long,
@@ -262,14 +262,14 @@ object Strategien {
         val gesamt: Double,
         val schwankungPa: Double,
         val maxVerlust: Double,
-        // Rendite je Kalenderjahr (volle Jahre und das laufende).
+        // Return per calendar year (full years and the current one).
         val jahre: List<Pair<Int, Double>>,
-        // Wertverlauf von 1,0 an, je Woche ein Punkt.
+        // Value development starting at 1.0, one point per week.
         val verlauf: List<Pair<Long, Double>>,
     )
 
-    // Wertverlauf mit jaehrlicher Umschichtung auf die Anteile (engine/PortfolioBacktest), ohne Kosten; an Tagen ohne
-    // Kurs eines ETFs gilt dessen letzter Kurs. Beginnt am ersten Tag, an dem alle ETFs Kurse haben.
+    // Value development with annual rebalancing to the weights (engine/PortfolioBacktest), without costs; on days without
+    // a price of an ETF its last price applies. Starts on the first day on which all ETFs have prices.
     fun kennzahlen(reihen: Map<String, List<Candle>>, anteile: List<Pair<String, Double>>, jetzt: Long, jahre: Int = 10): Kennzahlen? {
         if (anteile.any { reihen[it.first].isNullOrEmpty() }) return null
         val index = pb.rechnen(
@@ -314,17 +314,17 @@ object Strategien {
         )
     }
 
-    // Rangliste der Musterdepots (0.78): Kennzahlen je Zeitraum mit jaehrlicher Umschichtung, ohne Kosten.
+    // Ranking of the model portfolios (0.78): metrics per period with annual rebalancing, without costs.
 
     enum class Spalte { RENDITE, SCHWANKUNG, RUECKGANG, SHARPE }
 
-    // Zeitraeume der Rangliste in Jahren.
+    // Periods of the ranking in years.
     val RANG_JAHRE = listOf(1, 3, 5, 10)
 
-    // Beginnt die gemeinsame Kursgeschichte hoechstens so viele Tage nach dem Zeitraum, zaehlt er als gedeckt.
+    // If the common price history starts at most this many days after the period, it counts as covered.
     const val RANG_TOLERANZ_TAGE = 45L
 
-    // Alle Werte als Anteil (0,05 = 5 %), rueckgang negativ; null ohne Kennzahl.
+    // All values as a fraction (0.05 = 5 %), rueckgang negative; null without a metric.
     data class Rang(val id: String, val rendite: Double?, val schwankung: Double?, val rueckgang: Double?, val sharpe: Double?) {
         fun wert(s: Spalte): Double? = when (s) {
             Spalte.RENDITE -> rendite
@@ -334,8 +334,8 @@ object Strategien {
         }
     }
 
-    // Kennzahlen eines Musterdepots ueber die letzten jahre Jahre; null, wenn Kurse fehlen oder die gemeinsame
-    // Kursgeschichte den Zeitraum nicht deckt. zins: risikofreier Zins pro Jahr als Anteil fuer die Sharpe Ratio.
+    // Metrics of a model portfolio over the last jahre years; null if prices are missing or the common
+    // price history does not cover the period. zins: risk-free rate per year as a fraction for the Sharpe ratio.
     fun rang(s: Strategie, reihen: Map<String, List<Candle>>, jetzt: Long, jahre: Int, zins: Double): Rang? {
         if (s.anteile.any { reihen[it.first].isNullOrEmpty() }) return null
         val kurse = s.anteile.map { (sym, _) -> reihen.getValue(sym).map { it.t to it.close } }
@@ -347,12 +347,12 @@ object Strategien {
         return Rang(s.id, k.zeitgewichtet ?: k.gesamt, k.schwankung, k.rueckgang?.tiefe, k.sharpe)
     }
 
-    // Alle Musterdepots eines Zeitraums; ohne Kennzahlen steht das Muster mit leeren Werten da.
+    // All model portfolios of a period; without metrics the portfolio appears with empty values.
     fun rangliste(reihen: Map<String, List<Candle>>, jetzt: Long, jahre: Int, zins: Double): List<Rang> =
         alle.map { rang(it, reihen, jetzt, jahre, zins) ?: Rang(it.id, null, null, null, null) }
 
-    // Sortiert nach einer Spalte. besteZuerst: hoechste Rendite und Sharpe, kleinste Schwankung, kleinster Rueckgang
-    // oben; sonst umgekehrt. Muster ohne Wert stehen immer am Ende.
+    // Sorted by one column. besteZuerst: highest return and Sharpe, smallest volatility, smallest drawdown
+    // on top; otherwise reversed. Portfolios without a value are always at the end.
     fun sortiert(liste: List<Rang>, spalte: Spalte, besteZuerst: Boolean = true): List<Rang> {
         val (mit, ohne) = liste.partition { it.wert(spalte) != null }
         val aufsteigendIstBesser = spalte == Spalte.SCHWANKUNG

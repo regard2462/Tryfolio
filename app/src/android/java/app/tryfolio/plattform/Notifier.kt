@@ -22,7 +22,7 @@ import app.tryfolio.i18n.AlarmRadar0812Texte
 import app.tryfolio.i18n.S
 import java.util.concurrent.atomic.AtomicInteger
 
-// Eigene Kanaele je Art der Mitteilung, damit sie sich einzeln stummschalten lassen.
+// Own channels per kind of notification, so that they can be muted individually.
 class Notifier(private val context: Context) {
 
     companion object {
@@ -34,17 +34,17 @@ class Notifier(private val context: Context) {
         const val CHANNEL_RUECKBLICK = "rueckblick"
         const val CHANNEL_COPY = "copytrading"
         const val CHANNEL_WELT = "welt"
-        // 0.88: Alarme von Werten mit „zeitkritisch“ und Alarme in der Ruhezeit (leise)
+        // 0.88: alerts of securities with “time-critical” and alerts in the quiet period (silent)
         const val CHANNEL_ZEITKRITISCH = "alerts_zeitkritisch"
         const val CHANNEL_LEISE = "alerts_leise"
     }
 
     @Volatile var enabled: Boolean = true
 
-    // Kanaele, deren Art in den Einstellungen ausgeschaltet ist (0.68).
+    // Channels whose kind is turned off in the settings (0.68).
     @Volatile var gesperrt: Set<String> = emptySet()
 
-    // Auf dem Desktop oeffnet ein Klick auf eine Meldung damit eine Seite; auf Android traegt die Mitteilung das Ziel selbst.
+    // On the desktop a click on a notification opens a page this way; on Android the notification carries the target itself.
     @Volatile var beiZiel: (String) -> Unit = {}
 
     private val ids = AtomicInteger(0)
@@ -65,19 +65,19 @@ class Notifier(private val context: Context) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL_LEISE, AlarmRadar0812Texte.t("kanal.leise"), NotificationManager.IMPORTANCE_LOW))
     }
 
-    // Beim Sprachwechsel die Kanalnamen nachziehen.
+    // Update the channel names on a language change.
     fun refreshChannelNames() = createChannels()
 
     fun canNotify(): Boolean =
         Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    // canNotify prueft die Berechtigung; Lint erkennt das durch die Hilfsfunktion nicht. Mit link oeffnet ein Tipp
-    // die Adresse im Browser, mit ziel diese Seite der App, sonst die App.
+    // canNotify checks the permission; lint does not recognize this because of the helper function. With link a tap opens
+    // the address in the browser, with ziel this page of the app, otherwise the app.
     @SuppressLint("MissingPermission")
     fun notify(channel: String, title: String, text: String, link: String? = null, ziel: String? = null, kurz: String? = null, alarm: AlarmBezug? = null) {
         if (!enabled || channel in gesperrt || !canNotify()) return
-        // Alarme: ein Wert mit „zeitkritisch“ nutzt seinen eigenen Kanal, in der Ruhezeit laeuft der Alarm leise ein
+        // Alerts: a security with “time-critical” uses its own channel, in the quiet period the alert arrives silently
         val jetztLokal = java.time.LocalTime.now()
         val kanal = when {
             channel != CHANNEL_ALERTS -> channel
@@ -85,7 +85,7 @@ class Notifier(private val context: Context) {
             AlarmHaken.einst.inRuhe(jetztLokal.hour * 60 + jetztLokal.minute) -> CHANNEL_LEISE
             else -> channel
         }
-        // Links aus Feeds nur als Webadresse, kein intent:, market: oder anderes Schema
+        // Links from feeds only as web address, no intent:, market: or other scheme
         val launch = link?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
             ?.let { Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it)).addCategory(Intent.CATEGORY_BROWSABLE) }
             ?: ziel?.let { z ->
@@ -93,13 +93,13 @@ class Notifier(private val context: Context) {
             }
             ?: context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?: Intent(context, MainActivity::class.java)
-        // Eigene Nummer je Mitteilung: mit einer gemeinsamen ersetzte FLAG_UPDATE_CURRENT das Ziel aelterer Mitteilungen
+        // Own number per notification: with a shared one, FLAG_UPDATE_CURRENT replaced the target of older notifications
         val nummer = ids.updateAndGet { app.tryfolio.engine.Mitteilungsnummer.naechste(it, System.currentTimeMillis() / 1000L) }
         val pending = PendingIntent.getActivity(
             context, nummer, launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        // Stichpunkte: Punkt am Rand, Folgezeilen haengend eingerueckt um die Breite von „• “
+        // Bullet points: dot at the margin, following lines with a hanging indent by the width of “• ”
         val anzeige = mitEinzug(Stichpunkte.fuerMitteilung(text))
         val builder = NotificationCompat.Builder(context, kanal)
             .setSmallIcon(R.drawable.ic_stat_tryfolio)
@@ -108,13 +108,13 @@ class Notifier(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(anzeige))
             .setAutoCancel(true)
             .setContentIntent(pending)
-            // Auf dem Sperrbildschirm nur der Titel: Betraege und Schlagzeilen erst nach dem Entsperren
+            // On the lock screen only the title: amounts and headlines only after unlocking
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
                 NotificationCompat.Builder(context, kanal).setSmallIcon(R.drawable.ic_stat_tryfolio).setContentTitle(title)
                     .setAutoCancel(true).setContentIntent(pending).build(),
             )
-        // Aktionen (Android zeigt hoechstens drei)
+        // Actions (Android shows at most three)
         alarm?.aktionen?.take(3)?.forEachIndexed { i, a ->
             val beschriftung = AlarmRadar0812Texte.t(
                 when (a) {
@@ -133,7 +133,7 @@ class Notifier(private val context: Context) {
         runCatching { NotificationManagerCompat.from(context).notify(nummer, n) }
     }
 
-    // Haengender Einzug je Stichpunkt-Absatz; die Breite misst „•\u00A0“ in der Groesse des Mitteilungstexts (14 sp).
+    // Hanging indent per bullet paragraph; the width measures “•\u00A0” in the size of the notification text (14 sp).
     private fun mitEinzug(text: String): CharSequence {
         val bereiche = Stichpunkte.punktAbsaetze(text)
         if (bereiche.isEmpty()) return text
@@ -144,7 +144,7 @@ class Notifier(private val context: Context) {
         val breite = kotlin.math.ceil(stift.measureText("•\u00A0")).toInt()
         val s = android.text.SpannableString(text)
         for (b in bereiche) {
-            // Absatz-Spans reichen bis einschliesslich Zeilenumbruch oder bis zum Textende
+            // Paragraph spans reach up to and including the line break or to the end of the text
             val ende = minOf(text.length, b.last + 2)
             s.setSpan(android.text.style.LeadingMarginSpan.Standard(0, breite), b.first, ende, android.text.Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
         }

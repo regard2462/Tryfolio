@@ -3,12 +3,12 @@ package app.tryfolio.market
 import java.time.LocalDate
 import app.tryfolio.engine.findAllSparsam
 
-// [Globus Boersen 0.73] Leitindizes von Boersen und Diensten hinter einer Bot-Pruefung: Die Person oeffnet die Seite sichtbar im
-// Browser der App, loest eine Pruefung selbst und uebernimmt die geladene Seite; die App liest nur, was angezeigt wird. Nichts
-// wird automatisch geloest oder im Hintergrund geladen. Der Wert gilt wie jeder andere nur, solange sein Kursdatum nicht aelter
-// als vier Handelstage ist; Yahoo und Direktabruf gehen vor.
+// [Globus Boersen 0.73] Leading indices from exchanges and services behind a bot check: the user opens the page visibly in the app's
+// browser, solves any check themselves and takes over the loaded page; the app only reads what is displayed. Nothing
+// is solved automatically or loaded in the background. Like any other, the value only counts while its price date is not older
+// than four trading days; Yahoo and direct fetch take precedence.
 object IndexSelbst {
-    // namen: Muster fuer die Zeile des Index im Seitentext; stooq: Verlaufstabelle statt Zeilenmuster
+    // namen: patterns for the index line in the page text; stooq: history table instead of line patterns
     class Quelle(val id: String, val land: String, val name: String, val index: String, val adresse: String, val namen: Regex? = null, val stooq: Boolean = false)
 
     val QUELLEN: List<Quelle> = listOf(
@@ -22,7 +22,7 @@ object IndexSelbst {
 
     fun fuer(land: String): Quelle? = QUELLEN.firstOrNull { it.land == land }
 
-    // Zahl, dann Prozent innerhalb von 160 Zeichen nach dem Namen; das erste Paar mit Prozent gilt
+    // Number, then percent within 160 characters after the name; the first pair with percent wins
     fun zeile(html: String, namen: Regex): BoersenDirekt.Stand? {
         val t = BoersenDirekt.klartext(html)
         for (m in namen.findAllSparsam(t)) {
@@ -36,7 +36,7 @@ object IndexSelbst {
         return null
     }
 
-    // Letzter Punkt oder Komma ist Dezimaltrenner, wenn danach nicht genau drei Ziffern stehen oder der andere Trenner davor kam
+    // The last dot or comma is the decimal separator if it is not followed by exactly three digits or the other separator came before it
     internal fun zahlSchrift(s: String): Double? {
         val t = s.replace('−', '-').replace(" ", "").replace(" ", "").trimStart('+')
         val punkt = t.lastIndexOf('.'); val komma = t.lastIndexOf(',')
@@ -49,7 +49,7 @@ object IndexSelbst {
         return n.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
-    // Erstes Datum im Text (jjjj-mm-tt oder tt.mm.jjjj), sonst null
+    // First date in the text (yyyy-mm-dd or dd.mm.yyyy), otherwise null
     private fun datumIn(t: String): LocalDate? {
         Regex("(\\d{4})-(\\d{2})-(\\d{2})").find(t)?.destructured?.let { (j, m, d) -> runCatching { LocalDate.of(j.toInt(), m.toInt(), d.toInt()) }.getOrNull()?.let { return it } }
         Regex("(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})").find(t)?.destructured?.let { (d, m, j) -> runCatching { LocalDate.of(j.toInt(), m.toInt(), d.toInt()) }.getOrNull()?.let { return it } }
@@ -65,7 +65,7 @@ object IndexSelbst {
         return if (mo > 0) runCatching { LocalDate.of(m.groupValues[3].toInt(), mo, m.groupValues[1].toInt()) }.getOrNull() else null
     }
 
-    // Verlaufstabelle (Datum, Eroeffnung, Hoch, Tief, Schluss ...): aus den zwei juengsten Schlusskursen die Aenderung
+    // History table (date, open, high, low, close ...): the change from the two most recent closing prices
     fun verlauf(html: String): BoersenDirekt.Stand? {
         val seite = html.replace(Regex("(?is)<(script|style|noscript)\\b.*?</\\1>"), " ")
         for (tab in Regex("(?is)<table\\b[^>]*>(.*?)</table>").findAllSparsam(seite)) {

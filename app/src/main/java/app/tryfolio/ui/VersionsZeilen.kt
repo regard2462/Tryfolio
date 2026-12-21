@@ -13,12 +13,12 @@ import app.tryfolio.engine.Versionsstaende
 import app.tryfolio.market.VersionsSpeicher
 import app.tryfolio.i18n.Versionen0912Texte as VT
 
-// [0912, Punkt 31] Zusatzzeilen aus der lokalen Ablage der Versionsstaende. Der heutige Stand wird beim Zeigen aufgenommen,
-// der Rueckblick liest nur Staende von frueheren Tagen. Ohne passenden Stand (nicht lange genug benutzt, Wert gleich) erscheint nichts.
+// [0912, item 31] Additional lines from the local store of version states. Today's state is recorded on display,
+// the review reads only states from earlier days. Without a suitable state (not used long enough, value equal) nothing appears.
 
 internal fun versionsHeute(): Long = Versionsstaende.tagVon(System.currentTimeMillis())
 
-// Nimmt den heutigen Wert auf (einmal je Wert und Tag) und gibt die Zeile "vor n Tagen <Wert>" oder null
+// Records today's value (once per value and day) and returns the line "vor n Tagen <Wert>" or null
 @Composable
 internal fun versionsRueck(state: AppState, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Rueck? =
     versionsRueck(state.market.versionen, schluessel, jetzt, gezeigt)
@@ -31,7 +31,7 @@ internal fun versionsRueck(speicher: VersionsSpeicher, schluessel: String, jetzt
     return rueck
 }
 
-// Nimmt den Wert auf und gibt die Revision "von a auf b", wenn sich der Wert fuer denselben Zeitraum geaendert hat
+// Records the value and returns the revision "von a auf b" if the value for the same period has changed
 @Composable
 internal fun versionsRevision(state: AppState, schluessel: String, jetzt: Double?, gezeigt: (Double) -> String): Versionsstaende.Revision? =
     versionsRevision(state.market.versionen, schluessel, jetzt, gezeigt)
@@ -42,14 +42,14 @@ internal fun versionsRevision(speicher: VersionsSpeicher, schluessel: String, je
     LaunchedEffect(schluessel, jetzt, heute) { if (jetzt != null) speicher.aufnehmen(schluessel, heute, jetzt) }
     return remember(schluessel, jetzt, heute) {
         if (jetzt == null) null else {
-            // Der heutige Wert zaehlt schon mit, auch wenn er noch nicht aufgenommen ist
+            // Today's value already counts, even if it has not been recorded yet
             val l = Versionsstaende.aufnehmen(speicher.staende(schluessel), heute, jetzt)
             Versionsstaende.revision(l, heute, gezeigt)
         }
     }
 }
 
-// Eine graue Zeile unter einer bestehenden Zeile (Kursziel, Makrowert)
+// A gray line below an existing row (price target, macro value)
 @Composable
 internal fun VersionsText(text: String, modifier: Modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)

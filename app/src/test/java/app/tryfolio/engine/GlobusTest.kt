@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Globus 0.69: Projektion, Rueckprojektion, Treffertest, Zeichnen und Einlesen der Laenderdatei.
+// Globe 0.69: projection, inverse projection, hit test, drawing and reading the country file.
 class GlobusTest {
 
     private fun karte(): GlobusKarte {
@@ -55,7 +55,7 @@ class GlobusTest {
         assertTrue(a.rueck(a.px(x, y, z), a.py(x, y, z), aus))
         assertEquals(-60.0, aus[0], 0.02)
         assertEquals(35.0, aus[1], 0.02)
-        // Osten liegt rechts, Norden oben
+        // East is on the right, north on top
         a.setze(0.0, 0.0, 0f, 0f, 100f)
         assertTrue(a.px(0f, 1f, 0f) > 50f)
         assertTrue(a.py(0f, 0f, 1f) < -50f)
@@ -69,7 +69,7 @@ class GlobusTest {
         assertEquals("JP", k.landBei(138.5, 36.0)?.a2)
         assertEquals("BR", k.landBei(-52.0, -10.0)?.a2)
         assertNull(k.landBei(-30.0, 0.0))
-        // kleiner Staat per Toleranz: Singapur
+        // small state by tolerance: Singapore
         assertEquals("SG", k.landBei(103.9, 1.35, 1.0)?.a2)
     }
 
@@ -94,7 +94,7 @@ class GlobusTest {
         assertTrue(GlobusZeichner.flaeche(k.nachA3("DEU")!!, a, de, 0.5f))
         assertTrue(de.punkte > 10)
         assertTrue(de.minX > 200f - 150f && de.maxX < 200f + 150f)
-        // Australien liegt auf der Rueckseite
+        // Australia is on the back side
         assertFalse(GlobusZeichner.flaeche(k.nachA3("AUS")!!, a, Zaehler(), 0.5f))
         val z = Zaehler()
         GlobusZeichner.linien(k.linien, a, z, 0.5f)

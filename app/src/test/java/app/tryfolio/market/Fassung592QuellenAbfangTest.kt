@@ -28,7 +28,7 @@ import org.junit.Test
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-// Fassung 5.92: der Abfang in MarketApi mit Ersatzhosts, Pause nach 429, Abschalter, Umzug und Zaehlern.
+// Version 5.92: the interception in MarketApi with fallback hosts, pause after 429, off switch, move and counters.
 class Fassung592QuellenAbfangTest {
 
     private class Anruf(private val r: Request) : Call {
@@ -40,7 +40,7 @@ class Fassung592QuellenAbfangTest {
         override fun isCanceled() = false
         override fun timeout(): Timeout = Timeout.NONE
         override fun clone(): Call = this
-        // [0.71] Neu in OkHttp 5
+        // [0.71] New in OkHttp 5
         override fun addEventListener(eventListener: EventListener) = Unit
         override fun <T> tag(type: Class<out T>): T? = null
         override fun <T : Any> tag(type: kotlin.reflect.KClass<T>): T? = null
@@ -48,7 +48,7 @@ class Fassung592QuellenAbfangTest {
         override fun <T : Any> tag(type: Class<T>, computeIfAbsent: () -> T): T = computeIfAbsent()
     }
 
-    // Kette ohne Netz: antwort bestimmt je Anfrage Status und Inhalt (null wirft wie ohne Verbindung).
+    // Chain without network: antwort determines status and content per request (null throws as without connection).
     private class Kette(private val anfrage: Request, private val antwort: (Request) -> Pair<Int, String>?) : Interceptor.Chain {
         val gesehen = mutableListOf<Request>()
         override fun request() = anfrage
@@ -67,7 +67,7 @@ class Fassung592QuellenAbfangTest {
         override fun withReadTimeout(timeout: Int, unit: TimeUnit) = this
         override fun writeTimeoutMillis() = 0
         override fun withWriteTimeout(timeout: Int, unit: TimeUnit) = this
-        // [0.71] Neu in OkHttp 5
+        // [0.71] New in OkHttp 5
         override fun withDns(dns: Dns) = this
         override fun withSocketFactory(socketFactory: javax.net.SocketFactory) = this
         override fun withRetryOnConnectionFailure(retryOnConnectionFailure: Boolean) = this
@@ -108,7 +108,7 @@ class Fassung592QuellenAbfangTest {
         return k to a
     }
 
-    // Alle Quellen mit Zustimmungspflicht sind hier zugestimmt, sonst sperrt der Abfang schon vor den Tests dieser Klasse
+    // All sources requiring consent are agreed to here, otherwise the interception blocks before the tests of this class even start
     @Before fun vorher() {
         Quellen.fuerTest(null)
         app.tryfolio.engine.Quellenwahl.zustimmungSetzen(app.tryfolio.engine.Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet())
@@ -124,7 +124,7 @@ class Fassung592QuellenAbfangTest {
         }
         assertEquals(200, a!!.code)
         assertEquals(listOf("query1.finance.yahoo.com", "query2.finance.yahoo.com"), k.gesehen.map { it.url.host })
-        // Pfad und Abfrage bleiben
+        // Path and query stay
         assertEquals("/v8/finance/chart/AAPL", k.gesehen[1].url.encodedPath)
         assertEquals("5d", k.gesehen[1].url.queryParameter("range"))
         val g = Quellen.gesundheit.value["yahoo"]!!
@@ -132,7 +132,7 @@ class Fassung592QuellenAbfangTest {
         assertEquals(1, g.fehler)
         assertEquals(0, g.inFolge)
         assertEquals("query2.finance.yahoo.com", g.umweg)
-        // Der funktionierende Ersatz wird beim naechsten Mal zuerst gefragt
+        // The working fallback is asked first next time
         val (k2, _) = lauf(get("https://query1.finance.yahoo.com/v7/finance/quote?symbols=X")) { 200 to "{}" }
         assertEquals(listOf("query2.finance.yahoo.com"), k2.gesehen.map { it.url.host })
     }
@@ -152,31 +152,31 @@ class Fassung592QuellenAbfangTest {
         assertEquals(1, k.gesehen.size)
         assertEquals(Fehler.GESPERRT, Quellen.gesundheit.value["sec"]!!.art)
         assertEquals(429, Quellen.gesundheit.value["sec"]!!.code)
-        // Waehrend der Pause geht keine Anfrage hinaus
+        // During the pause no request goes out
         val (k2, a2) = lauf(get("https://www.sec.gov/cgi-bin/browse-edgar")) { 200 to "ok" }
         assertNull(a2)
         assertTrue(k2.gesehen.isEmpty())
-        // Andere Quellen laufen weiter
+        // Other sources keep running
         val (_, a3) = lauf(get("https://data-api.ecb.europa.eu/service/data")) { 200 to "ok" }
         assertEquals(200, a3!!.code)
     }
 
-    // 0.86: Pause und Zaehler je Host. Lehnt ein Host einer Gruppe mit mehreren Betreibern ab, laufen die anderen weiter.
+    // 0.86: pause and counter per host. If one host of a group with several operators rejects, the others keep running.
     @Test fun sperreGiltNurFuerDenHostDerAblehnt() {
         val (k, a) = lauf(get("https://www.aar.org/data/weekly-railroad-traffic")) { 403 to "" }
         assertEquals(403, a!!.code)
         assertEquals(1, k.gesehen.size)
-        // Derselbe Host ruht
+        // The same host rests
         val (k2, a2) = lauf(get("https://www.aar.org/data/weekly-railroad-traffic")) { 200 to "ok" }
         assertNull(a2)
         assertTrue(k2.gesehen.isEmpty())
-        // Andere Hosts derselben Gruppe fragen weiter
+        // Other hosts of the same group keep asking
         val (k3, a3) = lauf(get("https://api.eia.gov/v2/petroleum/stoc/wstk/data")) { 200 to "{\"x\":1}" }
         assertEquals(200, a3!!.code)
         assertEquals(1, k3.gesehen.size)
         val (_, a4) = lauf(get("https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry")) { 200 to "ok" }
         assertEquals(200, a4!!.code)
-        // Zaehler und Pause stehen am Host, die Gruppe zaehlt den Erfolg
+        // Counter and pause are on the host, the group counts the success
         val g = Quellen.gesundheit.value
         assertEquals(403, g["fruehsignale@aar.org"]!!.code)
         assertEquals(Fehler.GESPERRT, g["fruehsignale@aar.org"]!!.art)
@@ -187,16 +187,16 @@ class Fassung592QuellenAbfangTest {
     }
 
     @Test fun gruppeMitEinemBetreiberBleibtGanz() {
-        // Wikipedia, Wikidata und Wikimedia sind ein Betreiber: die Sperre gilt fuer alle
+        // Wikipedia, Wikidata and Wikimedia are one operator: the block applies to all
         assertEquals("q:wikipedia", Quellenbuendel.sperrSchluessel("wikipedia", "de.wikipedia.org"))
         assertEquals("q:wikipedia", Quellenbuendel.sperrSchluessel("wikipedia", "www.wikidata.org"))
         assertEquals("q:yahoo", Quellenbuendel.sperrSchluessel("yahoo", "query2.finance.yahoo.com"))
         assertEquals("q:sec", Quellenbuendel.sperrSchluessel("sec", "data.sec.gov"))
-        // Mehrere Betreiber: je Host, Unterdomains teilen die Sperre
+        // Several operators: per host, subdomains share the block
         assertEquals("q:fruehsignale@aar.org", Quellenbuendel.sperrSchluessel("fruehsignale", "www.aar.org"))
         assertEquals("q:welt@twse.com.tw", Quellenbuendel.sperrSchluessel("welt", "openapi.twse.com.tw"))
         assertEquals("q:kursfrei@kraken.com", Quellenbuendel.sperrSchluessel("kursfrei", "api.kraken.com"))
-        // Quelle der Rangfolge: nur ihre Hosts zaehlen
+        // Source of the ranking: only its hosts count
         assertEquals(listOf("q:kursfrei@kraken.com"), Quellenbuendel.sperrSchluesselFuer("kursfrei", listOf("api.kraken.com", "futures.kraken.com")))
         assertEquals(listOf("q:ezb"), Quellenbuendel.sperrSchluesselFuer("ezb", emptyList()))
     }
@@ -261,9 +261,9 @@ class Fassung592QuellenAbfangTest {
         assertEquals("/v8/finance/quote", raus.url.encodedPath)
         assertEquals("A", raus.url.queryParameter("symbols"))
         assertEquals("Mozilla/5.0 Neu", raus.header("User-Agent"))
-        // Was der Abruf selbst setzt, gewinnt
+        // What the fetch itself sets wins
         assertEquals("eigen", raus.header("X-Test"))
-        // Felder fuer Leser: aus dem Buendel oder Standard
+        // Fields for readers: from the bundle or default
         assertEquals(listOf("a"), Quellen.felder("yahoo", "unbekannt", listOf("a")))
         assertTrue("trailingPE" in Quellen.felder("yahoo", "kennzahlen", emptyList()))
     }
@@ -279,7 +279,7 @@ class Fassung592QuellenAbfangTest {
     }
 }
 
-// ProxySelector ohne Vermittler (getDefault ist auf manchen Laufzeiten null)
+// ProxySelector without proxy (getDefault is null on some runtimes)
 private fun ohneProxy(): ProxySelector = object : ProxySelector() {
     override fun select(uri: java.net.URI?) = listOf(Proxy.NO_PROXY)
     override fun connectFailed(uri: java.net.URI?, sa: SocketAddress?, ioe: IOException?) = Unit

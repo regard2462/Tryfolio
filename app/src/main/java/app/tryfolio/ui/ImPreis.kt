@@ -52,13 +52,13 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
 
-// Baustein „Im Preis?“ (5.92): eine Zeile mit Ampel und Satz, ob ein Signal schon im Preis steckt; ein Tipp zeigt
-// heute gegen ueblich, die Terminkurve, die Staerke des Zusammenhangs und den Zeitraum, das Info-Symbol die Grenzen.
-// Fuer fruehe Signale (Schaetzung aus der Geschichte, engine/Eingepreist.kt) und fuer datierte Signale wie
-// Insiderkaeufe, Hoch- und Abstufungen oder Kaeufe von Abgeordneten (Lauf seit dem Signal gegen den Heimatindex).
-// Ohne Schaetzung zeigt SeitMeldungZeile die Bewegung des Markts seit der Meldung.
+// Building block „Im Preis?“ (Priced in?) (5.92): a line with traffic light and sentence, whether a signal is already in the price; a tap shows
+// today versus usual, the futures curve, the strength of the relationship and the period, the info icon the limits.
+// For early signals (estimate from history, engine/Eingepreist.kt) and for dated signals such as
+// insider purchases, upgrades and downgrades or purchases by representatives (run since the signal versus the home index).
+// Without an estimate SeitMeldungZeile shows the market's move since the filing.
 
-// Lage des Signals fuer den Satz: -1 knapp, 0 ueblich, 1 reichlich (bei der Duerre: viel Duerre).
+// State of the signal for the sentence: -1 scarce, 0 usual, 1 plentiful (for drought: much drought).
 private fun lageZahl(l: Fruehindikatoren.Lage?): Int = when (l) {
     Fruehindikatoren.Lage.DARUNTER, Fruehindikatoren.Lage.KNAPP -> -1
     Fruehindikatoren.Lage.REICHLICH, Fruehindikatoren.Lage.DARUEBER -> 1
@@ -71,25 +71,25 @@ private fun urteilZahl(u: Eingepreist.Urteil): Int = when (u) {
     else -> 2
 }
 
-// Tendenz (Rechnung in engine/Eingepreist.kt, dort auch fuer die Rueckpruefung): +1 eher long, -1 eher short, 0 keine
-// klare Richtung; bei den Zinsen bezogen auf Anleihen.
+// Tendency (computation in engine/Eingepreist.kt, there also for the backtest): +1 rather long, -1 rather short, 0 no
+// clear direction; for interest rates relative to bonds.
 internal fun tendenz(e: Eingepreist.Einordnung, mass: Fruehindikatoren.Mass? = null): Int =
     Eingepreist.tendenz(e, umgekehrt = mass == Fruehindikatoren.Mass.ZINS)
 
-// Bei datierten Signalen: Richtung des Signals, solange erst ein Teil gelaufen ist.
+// For dated signals: direction of the signal while only part of it has run.
 internal fun tendenz(g: Eingepreist.Gelaufen): Int = Eingepreist.tendenz(g)
 
-// Worauf sich die Tendenz bezieht, wenn es nicht aus der Seite hervorgeht.
+// What the tendency refers to, if it is not clear from the page.
 private fun tendenzWas(ip: ImPreis): String? = when (ip.mass) {
     Fruehindikatoren.Mass.ZINS -> S.epWasAnleihen
     Fruehindikatoren.Mass.AIRLINES -> S.epWasAirlines
     Fruehindikatoren.Mass.PREIS -> S.epWasKorn(ip.markt)
-    // Die Terminkurve sagt etwas anderes als der Lagerstand daneben; die Zeile nennt darum ihre Grundlage (Runde 8b, 990)
+    // The futures curve says something different from the inventory level next to it; the line therefore names its basis (round 8b, 990)
     Fruehindikatoren.Mass.KURVE -> app.tryfolio.i18n.Runde8bTexte.t("ip.kurve")
     Fruehindikatoren.Mass.BRANCHE -> S.epWasBranche(ip.markt)
 }
 
-// blass: die Tendenz brachte frueher keinen belegten Vorteil, die Richtung steht nur grau da (5.92 Rueckblick).
+// blass: the tendency brought no proven advantage in the past, the direction is only shown in grey (5.92 look back).
 @Composable
 internal fun TendenzText(richtung: Int, was: String?, modifier: Modifier = Modifier, blass: Boolean = false) {
     val sig = LocalSignal.current
@@ -100,9 +100,9 @@ internal fun TendenzText(richtung: Int, was: String?, modifier: Modifier = Modif
     )
 }
 
-// ------------------------------------------------------------ Rueckblick (5.92)
+// ------------------------------------------------------------ Look back (5.92)
 
-// Mitgelieferte Bilanz der Tendenz (engine/TendenzRueckblick.kt, gebaut mit :desktop:tendenzRueckblick), einmal gelesen.
+// Bundled record of the tendency (engine/TendenzRueckblick.kt, built with :desktop:tendenzRueckblick), read once.
 internal val RUECKBLICK: TendenzRueckblick.Datei? by lazy {
     runCatching { TendenzRueckblick.lesen(app.tryfolio.plattform.Plattform.asset("indikatoren/tendenz_rueckblick.json").decodeToString()) }.getOrNull()
 }
@@ -113,7 +113,7 @@ internal fun rueckblick(schluessel: String, ampel: Fruehwarnung.Ampel? = null): 
 private fun mittelText(v: Double, einheit: String): String =
     if (einheit == TendenzRueckblick.PUNKTE) S.trPunkte((if (v > 0) "+" else "") + Fmt.num(v, 2).replace('-', '−')) else Fmt.signedPct(v * 100, 1)
 
-// Kurze Bilanz unter der Tendenz: belegt mit Trefferquote, Zeitraum, Rendite und Faellen, sonst „ohne Vorteil“.
+// Short record below the tendency: proven with hit rate, period, return and cases, otherwise „ohne Vorteil“ (no advantage).
 @Composable
 internal fun RueckblickZeile(b: TendenzRueckblick.Bilanz?) {
     b ?: return
@@ -129,7 +129,7 @@ internal fun RueckblickZeile(b: TendenzRueckblick.Bilanz?) {
     )
 }
 
-// Aufgeklappt: je Zeitraum Trefferquote, Quote ohne Signal, Rendite in Tendenzrichtung und unabhaengige Faelle.
+// Expanded: per period hit rate, rate without signal, return in the direction of the tendency and independent cases.
 @Composable
 private fun RueckblickEinzelheiten(b: TendenzRueckblick.Bilanz?) {
     if (b == null || !b.geprueft || b.liste.isEmpty()) return
@@ -144,8 +144,8 @@ private fun RueckblickEinzelheiten(b: TendenzRueckblick.Bilanz?) {
     if (b.signal.von.isNotBlank()) Text(S.trGeprueft(b.signal.von.take(4), b.signal.bis.take(4)), style = MaterialTheme.typography.labelSmall, color = grau)
 }
 
-// Uebungsvorschlag bei belegter Tendenz: Optionsschein der App (Call bei long, Put bei short), Basispreis am Geld,
-// Laufzeit etwa das 1,5-Fache des belegten Zeitraums. Ein Tipp gibt den Schein aus und oeffnet seine Seite.
+// Practice suggestion for a proven tendency: the app's warrant (call for long, put for short), strike at the money,
+// term about 1.5 times the proven period. A tap issues the warrant and opens its page.
 @Composable
 internal fun WettVorschlag(state: AppState, symbol: String, richtung: Int, wochen: Int, oeffnen: (String) -> Unit) {
     var w by remember(symbol, richtung, wochen) { mutableStateOf<TendenzRueckblick.Wette?>(null) }
@@ -173,7 +173,7 @@ internal fun WettVorschlag(state: AppState, symbol: String, richtung: Int, woche
     }
 }
 
-// Vorschlaege zu einem fruehen Signal, nur bei belegter Tendenz und mit Richtung.
+// Suggestions for an early signal, only with a proven tendency and with a direction.
 @Composable
 private fun Vorschlaege(state: AppState?, oeffnen: ((String) -> Unit)?, schluessel: String, b: TendenzRueckblick.Bilanz?, richtung: Int) {
     val z = b?.zeitraum ?: return
@@ -181,7 +181,7 @@ private fun Vorschlaege(state: AppState?, oeffnen: ((String) -> Unit)?, schluess
     TendenzRueckblick.basiswerte(schluessel).forEach { (symbol, faktor) -> WettVorschlag(state, symbol, richtung * faktor, z.wochen, oeffnen) }
 }
 
-// Satz zur Einordnung in der Sprache der Oberflaeche.
+// Sentence of classification in the UI language.
 internal fun imPreisSatz(ip: ImPreis, lage: Fruehindikatoren.Lage?): String {
     val e = ip.einordnung
     if (e.urteil == Eingepreist.Urteil.UNKLAR) return S.epKeine
@@ -195,7 +195,7 @@ internal fun imPreisSatz(ip: ImPreis, lage: Fruehindikatoren.Lage?): String {
     }
 }
 
-// Stand des Markts in Worten (heute oder ueblich).
+// State of the market in words (today or usual).
 private fun massText(ip: ImPreis, y: Double): String = when (ip.mass) {
     Fruehindikatoren.Mass.KURVE -> S.epKurve(Fmt.num(abs(y), 1) + " %", y >= 0)
     Fruehindikatoren.Mass.PREIS -> S.epPreis(Fmt.pct(abs(y), 1), y >= 0, S.epKorn(ip.markt))
@@ -210,8 +210,8 @@ private fun ImPreisAmpel(a: Fruehwarnung.Ampel?) {
     else AmpelPunkt(AmpelZeichen.HINWEIS, MaterialTheme.colorScheme.surfaceContainerHighest)
 }
 
-// Zeile unter einem fruehen Signal: Ampel, „Im Preis?“ und Satz, Tendenz mit Rueckblick und bei belegter Tendenz ein
-// Uebungsvorschlag (dafuer state und oeffnen); aufgeklappt die Einzelheiten.
+// Line below an early signal: traffic light, „Im Preis?“ and sentence, tendency with look back and for a proven tendency a
+// practice suggestion (state and oeffnen for that); expanded the details.
 @Composable
 internal fun ImPreisZeile(
     ip: ImPreis, lage: Fruehindikatoren.Lage?, modifier: Modifier = Modifier, state: AppState? = null, oeffnen: ((String) -> Unit)? = null,
@@ -279,8 +279,8 @@ internal fun ImPreisZeile(
     if (info) MarktInfoBlatt(S.epTitel, S.epInfo + "\n\n" + S.trInfo + "\n\n" + S.epRisiken(ip.mass.name)) { info = false }
 }
 
-// Ohne Schaetzung aus der Geschichte (0.68): Bewegung des passenden Marktpreises seit der Meldung und ob sie in Richtung
-// der Meldung lief (engine/SeitMeldung.kt); ohne passenden Markt oder ohne Kurse ein kurzer Satz dazu.
+// Without an estimate from history (0.68): move of the matching market price since the filing and whether it ran in the direction
+// of the filing (engine/SeitMeldung.kt); without a matching market or without prices a short sentence about it.
 @Composable
 internal fun SeitMeldungZeile(state: AppState, x: Fruehindikatoren.Signal, getreide: String? = null, modifier: Modifier = Modifier) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -330,7 +330,7 @@ internal fun SeitMeldungZeile(state: AppState, x: Fruehindikatoren.Signal, getre
 
 private fun monatText(tag: Long): String = Fmt.monthShortYear(YearMonth.from(LocalDate.ofEpochDay(tag)))
 
-// Die vier naechsten Kontrakte als kleine Linie, darunter Liefermonat und Kurs.
+// The four next contracts as a small line, below it delivery month and price.
 @Composable
 private fun KurvenLinie(kurve: List<Pair<Eingepreist.Kontrakt, Double>>) {
     val farbe = MaterialTheme.colorScheme.onSurface
@@ -362,11 +362,11 @@ private fun KurvenLinie(kurve: List<Pair<Eingepreist.Kontrakt, Double>>) {
     }
 }
 
-// ------------------------------------------------------------ Datierte Signale
+// ------------------------------------------------------------ Dated signals
 
-// Rendite seit dem Signal gegen den Heimatindex mit Einordnung. art: INSIDER, HOCH, AB, MELDUNG oder HINWEIS.
-// frueherZeiten: fruehere Signale derselben Art bei diesem Wert (ms), fuer den Vergleich nach sechs Monaten.
-// titel: Ueberschrift ueber der Zeile, null ohne. oeffnen: Routen fuer den Uebungsvorschlag, ohne keiner.
+// Return since the signal versus the home index with classification. art: INSIDER, HOCH, AB, MELDUNG or HINWEIS.
+// frueherZeiten: earlier signals of the same kind for this security (ms), for the comparison after six months.
+// titel: heading above the line, null for none. oeffnen: routes for the practice suggestion, without it none.
 @Composable
 internal fun ImPreisSeitZeile(
     state: AppState, symbol: String, zeit: Long, richtung: Int, art: String, land: String? = null,
@@ -380,7 +380,7 @@ internal fun ImPreisSeitZeile(
     GelaufenZeile(g, indexName, art, titel, modifier, symbol, state, oeffnen)
 }
 
-// Kurse und Index laden und einordnen; null ohne Kurse.
+// Load prices and index and classify; null without prices.
 internal suspend fun imPreisSeit(
     state: AppState, symbol: String, zeit: Long, richtung: Int, land: String?, frueherZeiten: List<Long>,
 ): Pair<Eingepreist.Gelaufen, String?>? {
@@ -393,7 +393,7 @@ internal suspend fun imPreisSeit(
     }
 }
 
-// Titel mit Zusatz: die erste Zeile ist der Titel, eine zweite steht klein darunter
+// Title with addition: the first line is the title, a second one is small below it
 @Composable
 private fun TitelMitZusatz(text: String, stil: TextStyle, modifier: Modifier = Modifier) {
     Column(modifier) {
@@ -403,7 +403,7 @@ private fun TitelMitZusatz(text: String, stil: TextStyle, modifier: Modifier = M
     }
 }
 
-// Mit symbol, state und oeffnen erscheint bei belegter Tendenz ein Uebungsvorschlag auf den Wert selbst.
+// With symbol, state and oeffnen a practice suggestion on the security itself appears for a proven tendency.
 @Composable
 internal fun GelaufenZeile(
     g: Eingepreist.Gelaufen, indexName: String?, art: String, titel: String?, modifier: Modifier = Modifier,
@@ -444,8 +444,8 @@ internal fun GelaufenZeile(
     if (info) MarktInfoBlatt(S.epTitel, S.epSeitInfo + "\n\n" + S.trInfo + "\n\n" + S.epRisiken("SEIT")) { info = false }
 }
 
-// Juengster Insiderkauf eines Werts aus den Meldungen auf dem Geraet (SEC, BaFin, Europa, weitere Laender), hoechstens
-// 180 Tage alt; die frueheren Kaeufe dienen als Vergleich nach sechs Monaten.
+// Most recent insider purchase of a security from the filings on the device (SEC, BaFin, Europe, further countries), at most
+// 180 days old; the earlier purchases serve as comparison after six months.
 @Composable
 internal fun InsiderImPreis(state: AppState, symbol: String, isin: String, oeffnen: ((String) -> Unit)? = null) {
     val sec by state.sec.collectAsStateWithLifecycle()
@@ -471,7 +471,7 @@ internal fun InsiderImPreis(state: AppState, symbol: String, isin: String, oeffn
 
 private const val TAG_MS = 86_400_000L
 
-// Juengste Hoch- oder Abstufung der letzten 180 Tage; fruehere Urteile derselben Richtung als Vergleich.
+// Most recent upgrade or downgrade of the last 180 days; earlier ratings in the same direction as comparison.
 @Composable
 internal fun AnalystenImPreis(state: AppState, daten: app.tryfolio.AnalystenDaten, land: String?, oeffnen: ((String) -> Unit)? = null) {
     val urteile = daten.verlauf.urteile
@@ -485,8 +485,8 @@ internal fun AnalystenImPreis(state: AppState, daten: app.tryfolio.AnalystenDate
     ImPreisSeitZeile(state, daten.quelle, letztes.zeit, richtung, if (richtung > 0) "HOCH" else "AB", land, frueher, S.epAnalystenTitel, oeffnen = oeffnen)
 }
 
-// Kaeufe einer Person aus dem Kongress oder der Regierung: je Aktie der juengste Kauf der letzten 120 Tage (hoechstens
-// fuenf Werte), Lauf seit der Meldung gegen den S&P 500.
+// Purchases by a person from Congress or the government: per stock the most recent purchase of the last 120 days (at most
+// five securities), run since the filing versus the S&P 500.
 @Composable
 internal fun KaeufeImPreis(state: AppState, geschaefte: List<app.tryfolio.market.Kongress.Geschaeft>, onOpen: (String) -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant

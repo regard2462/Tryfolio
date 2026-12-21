@@ -24,8 +24,9 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
-// [Globus Boersen 0.73] Zeile des Leitindex im Laenderblatt: Name und Tagesaenderung, bei altem Stand grau mit dem Datum,
-// bei Laendern ohne Kurs sachlich "Keine Boerse" oder "Kein frei abrufbarer Index"; Laender mit Selbstabruf bieten dort das Laden an.
+// [Globus Boersen 0.73] Line of the benchmark index in the country sheet: name and daily change, grey with the date if outdated,
+// for countries without a price factually "Keine Boerse" (No exchange) or "Kein frei abrufbarer Index" (No freely available index);
+// countries with self-fetch offer loading there.
 @Composable
 internal fun IndexZeile(state: AppState, a2: String, index: GlobusIndizes.Index?, stand: IndexStand.Wert?, onInfo: (Pair<String, String>) -> Unit) {
     val signal = LocalSignal.current
@@ -38,14 +39,14 @@ internal fun IndexZeile(state: AppState, a2: String, index: GlobusIndizes.Index?
     if (index == null && selbst == null) {
         if (a2 in IndexStand.OHNE_BOERSE) LbZeile(S.lbBoerseLabel, S.lbKeineBoerse)
         else {
-            // Hat das Land eine Boersenseite, oeffnet ein Tipp auf die Zeile sie (wie "Kurse an der ..." bei den Unternehmen)
+            // If the country has an exchange page, a tap on the line opens it (like "Kurse an der ..." (Prices at ...) for the companies)
             val link = Boersenlinks.fuer(a2)
             val uri = appLinks()
             LbZeile(S.lbKeinIndexLabel, S.lbKeinIndex, null, link?.let { l -> { runCatching { uri.openUri(l.adresse) }; Unit } })
         }
         return
     }
-    // Der Index, aus dem der gezeigte Wert stammt
+    // The index the value shown comes from
     val gewaehlt: GlobusIndizes.Index? = when {
         stand == null -> index
         stand.quelle.startsWith("yahoo") -> GlobusIndizes.NACH_LAND[a2]
@@ -78,9 +79,9 @@ internal fun IndexZeile(state: AppState, a2: String, index: GlobusIndizes.Index?
         val ms = stand.kursDatum.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         LbZeile(S.lbStandVom, Fmt.date(ms))
     }
-    // Quelle mehrfach ohne Antwort und kein frischer Wert: einmal knapp sagen, woran es liegen kann
+    // Source repeatedly without a response and no fresh value: say once briefly what the cause may be
     if (quelleStumm && !frisch) LbHinweis(S.lbIndexQuelleStumm)
-    // Selbstabruf: nur anbieten, wo kein frischer Wert aus Yahoo oder Direktabruf vorliegt
+    // Self-fetch: only offer where there is no fresh value from Yahoo or direct fetch
     if (selbst != null && (stand == null || ausSelbst || !frisch)) {
         val uri = appLinks()
         val scope = rememberCoroutineScope()

@@ -16,30 +16,30 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
-// Faktornoten und Dividendennoten einer Aktie (Faktornoten.kt): Laden der Vergleichswerte. Als Vergleich dient der ganze Katalog
-// (Sammelabruf wie im Aktienfinder, 30 Minuten gemerkt). Fuer die Branche der Aktie kommen dazu die Profile, Jahresabschluesse und
-// Dividendenreihen von bis zu FAKTOR_VERGLEICHER Werten, mit den gewohnten gedrosselten Abrufen (Profil und Abschluesse stehen danach
-// auf dem Geraet). Alles ausser dem Sammelabruf laeuft im Hintergrund; die Seite zeigt nach jeder Stufe, was schon gerechnet ist.
+// Factor grades and dividend grades of a stock (Faktornoten.kt): loading the comparison securities. The whole catalog serves as comparison
+// (batch fetch as in the stock finder, remembered for 30 minutes). For the stock's sector there are additionally the profiles, annual statements and
+// dividend series of up to FAKTOR_VERGLEICHER securities, with the usual throttled fetches (profile and statements are then
+// on the device). Everything except the batch fetch runs in the background; the page shows after each stage what has already been computed.
 
 internal const val FAKTOR_VERGLEICHER = 24
 
-// So viele Dividendenzahler mit Verlauf braucht die Gruppe der Dividendennoten (Faktornoten.MIN_GRUPPE) mit Reserve fuer Werte
-// ohne zwei volle Zahlungsjahre
+// This many dividend payers with a history the group of dividend grades needs (Faktornoten.MIN_GRUPPE), with a reserve for securities
+// without two full payment years
 internal const val FAKTOR_MIN_ZAHLER = 16
 
-// Zeitgrenzen: je Dividendenabruf, fuer die Profile und Abschluesse der Vergleichswerte, fuer alle Dividendenabrufe zusammen.
-// Danach gilt, was da ist; die Ladeanzeige endet immer.
+// Time limits: per dividend fetch, for the profiles and statements of the comparison securities, for all dividend fetches together.
+// After that, what is there applies; the loading indicator always ends.
 internal const val FAKTOR_ABRUF_MS = 12_000L
 internal const val FAKTOR_STUFE2_MS = 45_000L
 internal const val FAKTOR_STUFE3_MS = 30_000L
 
-// Gleichzeitige Dividendenabrufe (die Schleuse am Host begrenzt die Nebenabrufe zusaetzlich)
+// Concurrent dividend fetches (the gate at the host additionally limits the side fetches)
 internal const val FAKTOR_PARALLEL = 4
 
 internal object FaktorSpeicher {
     private const val GUELTIG_MS = 30 * 60_000L
     private const val DIVIDENDE_MS = 12 * 3_600_000L
-    // Ein Stand, dem Werte fehlen, gilt nur kurz; danach holt das naechste Oeffnen das Fehlende nach
+    // A state that is missing values is only valid briefly; after that the next opening fetches what is missing
     private const val LUECKE_MS = 3 * 60_000L
     @Volatile var zeit = 0L
     @Volatile var universum: List<Aktienfinder.Daten> = emptyList()
@@ -54,22 +54,22 @@ internal object FaktorSpeicher {
         stand[symbol]?.takeIf { jetzt - it.first < (if (it.second.luecken) LUECKE_MS else GUELTIG_MS) && it.second.fertig }?.second
 }
 
-// ziel: die Daten der Aktie mit allem, was geladen ist; gesamt: die Noten; vergleich: Zahl der Werte der Liste; fertig: alle Stufen geladen.
-// stufe: 1 Katalog geladen, 2 Branche geladen (die Dividendenverlaeufe fehlen noch), 3 fertig.
-// luecken: fertig, aber Abrufe sind an der Zeitgrenze oder ohne Antwort geblieben.
+// ziel: the data of the stock with everything that is loaded; gesamt: the grades; vergleich: number of securities in the list; fertig: all stages loaded.
+// stufe: 1 catalog loaded, 2 sector loaded (the dividend histories are still missing), 3 finished.
+// luecken: finished, but fetches remained at the time limit or without a response.
 internal class FaktorStand(
     val ziel: Aktienfinder.Daten, val gesamt: Faktornoten.Gesamt, val vergleich: Int, val fertig: Boolean, val stufe: Int = if (fertig) 3 else 1,
     val luecken: Boolean = false,
 )
 
-// Noten der Aktie ziel gegen die Liste. stat: Dividendenstatistik je Wert (nur fuer die geladenen).
+// Grades of the stock ziel against the list. stat: dividend statistics per security (only for the loaded ones).
 internal fun faktorRechnen(ziel: Aktienfinder.Daten, liste: List<Aktienfinder.Daten>, stat: Map<String, Faktornoten.Statistik?>): Faktornoten.Gesamt {
     fun z(d: Aktienfinder.Daten) = Faktornoten.zeile(d, d.faktorWerte + stat[d.symbol]?.werte().orEmpty())
     val zeilen = liste.filter { it.symbol != ziel.symbol }.map { z(it) } + z(ziel)
     return Faktornoten.alle(z(ziel), zeilen)
 }
 
-// Peers der Aktie: Werte derselben Branche des Katalogs, groesste zuerst; sind es weniger als zwoelf, kommen Werte desselben Sektors dazu.
+// Peers of the stock: securities of the same industry in the catalog, largest first; if there are fewer than twelve, securities of the same sector are added.
 internal fun faktorVergleicher(ziel: Aktienfinder.Daten, liste: List<Aktienfinder.Daten>, hoechstens: Int = FAKTOR_VERGLEICHER): List<Aktienfinder.Daten> {
     val andere = liste.filter { it.symbol != ziel.symbol }
     val branche = if (ziel.branche.isBlank()) emptyList() else andere.filter { it.branche == ziel.branche }
@@ -79,15 +79,15 @@ internal fun faktorVergleicher(ziel: Aktienfinder.Daten, liste: List<Aktienfinde
     return erg.sortedByDescending { it.boersenwert ?: 0.0 }.take(hoechstens)
 }
 
-// Holt Vergleichswerte und rechnet die Noten. zwischen meldet nach jeder Stufe den Stand (fertig = false), fortschritt 0 bis 1.
-// null, wenn zur Aktie keine Kennzahlen kommen.
+// Fetches comparison securities and computes the grades. zwischen reports the state after each stage (fertig = false), fortschritt 0 to 1.
+// null if no metrics come for the stock.
 internal suspend fun AppState.faktorNotenHolen(symbol: String, name: String, fortschritt: (Float) -> Unit, zwischen: (FaktorStand) -> Unit): FaktorStand? {
     val jetzt0 = System.currentTimeMillis()
     FaktorSpeicher.standFrisch(symbol, jetzt0)?.let { return it }
     val katalog = Catalog.loaded()
     val stock = katalog?.aktien?.firstOrNull { it.s == symbol } ?: Catalog.Stock(symbol, name)
 
-    // Stufe 1: der Katalog als Vergleich, Momentum, Bewertung nach Kurszahlen
+    // Stage 1: the catalog as comparison, momentum, valuation by price figures
     var basis = FaktorSpeicher.universum.takeIf { FaktorSpeicher.frisch(jetzt0) }
     if (basis == null && katalog != null) {
         basis = try {
@@ -107,9 +107,9 @@ internal suspend fun AppState.faktorNotenHolen(symbol: String, name: String, for
     }
     zwischen(berechne(false))
 
-    // Stufe 2: Profile und Jahresabschluesse der Vergleichswerte aus der Branche und der Dividendenzahler, die zur Gruppe der
-    // Dividendennoten fehlen (die Noten der Sicherheit brauchen deren Kennzahlen). Profile und Abschluesse laufen nebeneinander,
-    // zusammen hoechstens FAKTOR_STUFE2_MS.
+    // Stage 2: profiles and annual statements of the comparison securities from the sector and of the dividend payers that are missing for the group of
+    // dividend grades (the safety grades need their metrics). Profiles and statements run side by side,
+    // together at most FAKTOR_STUFE2_MS.
     var luecken = false
     val vergleicher = faktorVergleicher(ziel, liste)
     val branchenZahler = (listOf(symbol) + vergleicher.filter { (it.dividende ?: 0.0) > 0.0 }.map { it.symbol }).distinct()
@@ -136,8 +136,8 @@ internal suspend fun AppState.faktorNotenHolen(symbol: String, name: String, for
     liste = withContext(Dispatchers.Default) { aktienfinderAuffrischen(liste, speichern = false) }
     zwischen(berechne(false, 2))
 
-    // Stufe 3: Dividendenreihen von Aktie und zahlenden Vergleichswerten, gleichzeitig begrenzt, je Abruf mit Zeitgrenze und
-    // insgesamt hoechstens FAKTOR_STUFE3_MS. Eine Reihe ohne Antwort wird nicht gemerkt (sonst bliebe die Luecke zwoelf Stunden).
+    // Stage 3: dividend series of the stock and the paying comparison securities, limited concurrency, each fetch with a time limit and
+    // in total at most FAKTOR_STUFE3_MS. A series without a response is not remembered (otherwise the gap would stay for twelve hours).
     val zahler = branchenZahler + mehrZahler.map { it.symbol }
     if ((liste.first { it.symbol == symbol }.dividende ?: 0.0) > 0.0) {
         val jetzt = System.currentTimeMillis()

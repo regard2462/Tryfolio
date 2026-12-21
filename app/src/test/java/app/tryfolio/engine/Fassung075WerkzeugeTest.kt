@@ -23,14 +23,14 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.sqrt
 
-// Fassung 0.75: Werkzeuge fehlerfrei und zukunftsfest. Alle Kurse und Termine sind erfunden.
+// Version 0.75: tools error-free and future-proof. All prices and events are invented.
 class Fassung075WerkzeugeTest {
 
     private val tag = 86_400_000L
 
     private fun ms(j: Int, m: Int, t: Int): Long = LocalDate.of(j, m, t).atTime(14, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
 
-    // Werktaegliche Kerzen von bis, Kurs steigt langsam (Wert egal, es zaehlt die Abdeckung).
+    // Weekday candles from to, price rises slowly (value irrelevant, coverage counts).
     private fun reihe(von: Long, bis: Long): List<Candle> {
         val aus = ArrayList<Candle>()
         var t = von
@@ -43,10 +43,10 @@ class Fassung075WerkzeugeTest {
         return aus
     }
 
-    // ------------------------------------------------------------ A3 Crash-Test
+    // ------------------------------------------------------------ A3 crash test
 
-    // Nachgestellt fuer 2035: Tagesreihe rollend zehn Jahre, fruehe Reihe ab Dezember 1999 bis fruehesEnde. Jede Krise
-    // muss in einer der beiden ganz liegen, auch COVID, Zinswende und Zoelle.
+    // Re-enacted for 2035: daily series rolling ten years, early series from December 1999 to fruehesEnde. Every crisis
+    // must lie entirely in one of the two, including COVID, rate turnaround and tariffs.
     @Test fun crashTestDecktAlleKrisenAuch2035() {
         val jetzt = ms(2035, 6, 15)
         val taeglich = reihe(jetzt - 3652 * tag, jetzt)
@@ -55,7 +55,7 @@ class Fassung075WerkzeugeTest {
             val r = PortfolioTools.windowReturn(taeglich, k.from, k.to) ?: PortfolioTools.windowReturn(frueh, k.from, k.to)
             assertNotNull("Krise ${k.key} fehlt 2035", r)
         }
-        // Mit dem alten festen Ende (31.12.2016) fehlten COVID, Zinswende und Zoelle
+        // With the old fixed end (31.12.2016) COVID, rate turnaround and tariffs were missing
         val alt = reihe(ms(1999, 12, 1), 1_483_228_800_000L)
         val fehlend = PortfolioTools.CRASHES.filter { k ->
             PortfolioTools.windowReturn(taeglich, k.from, k.to) == null && PortfolioTools.windowReturn(alt, k.from, k.to) == null
@@ -72,12 +72,12 @@ class Fassung075WerkzeugeTest {
                 assertNotNull("${k.key} $j", PortfolioTools.windowReturn(taeglich, k.from, k.to) ?: PortfolioTools.windowReturn(frueh, k.from, k.to))
             }
         }
-        // Nie vor Ende 2016
+        // Never before the end of 2016
         assertEquals(1_483_228_800_000L, PortfolioTools.fruehesEnde(ms(2020, 1, 1)))
     }
 
     @Test fun erholungUeberBeideReihen() {
-        // Krise 2020 in der fruehen Reihe (endet 2028), Erholung erst 2029 in der Tagesreihe (beginnt 2026)
+        // Crisis 2020 in the early series (ends 2028), recovery only 2029 in the daily series (starts 2026)
         fun k(t: Long, c: Double) = Candle(t, c, c, c, c)
         val von = ms(2020, 2, 3)
         val bis = ms(2020, 6, 1)
@@ -87,11 +87,11 @@ class Fassung075WerkzeugeTest {
         val ganz = PortfolioTools.zusammengesetzt(frueh, taeglich)
         assertEquals(frueh.take(3) + taeglich, ganz)
         assertEquals((ms(2029, 3, 1) - bis) / tag, PortfolioTools.recoveryDays(ganz, von, bis))
-        // Ohne Tagesreihe bleibt die fruehe
+        // Without a daily series the early one remains
         assertEquals(frueh, PortfolioTools.zusammengesetzt(frueh, emptyList()))
     }
 
-    // ------------------------------------------------------------ A6 Dividendenprognose
+    // ------------------------------------------------------------ A6 dividend forecast
 
     private val jetzt = ms(2026, 11, 10)
 
@@ -99,7 +99,7 @@ class Fassung075WerkzeugeTest {
         PortfolioTools.DividendSource("A", "Alpha", 10.0, tageZurueck.map { jetzt - it * tag to betrag })
 
     @Test fun jahreszahlerMitSpaeteremExTagFehltNicht() {
-        // Vorjahr am 370. Tag zurueck, dieses Jahr noch nicht gezahlt (Ex-Tag rutscht ein paar Tage spaeter)
+        // Previous year on the 370th day back, not yet paid this year (ex-date slips a few days later)
         val e = PortfolioTools.expectedDividends(listOf(quelle(370, 735)), jetzt)
         assertEquals(1, e.size)
         assertEquals(jetzt + tag, e[0].date)
@@ -107,10 +107,10 @@ class Fassung075WerkzeugeTest {
     }
 
     @Test fun jahreszahlerSchonGezahltZaehltEinmal() {
-        // Vorjahr vor 370 Tagen, dieses Jahr vor 3 Tagen: nur die Zahlung dieses Jahres fortschreiben
+        // Previous year 370 days ago, this year 3 days ago: only carry forward this year's payment
         val e = PortfolioTools.expectedDividends(listOf(quelle(370, 3)), jetzt)
         assertEquals(listOf(jetzt - 3 * tag + 365 * tag), e.map { it.date })
-        // Frueher als im Vorjahr gezahlt: auch nur einmal
+        // Paid earlier than in the previous year: also only once
         val f = PortfolioTools.expectedDividends(listOf(quelle(360, 3)), jetzt)
         assertEquals(1, f.size)
     }
@@ -130,11 +130,11 @@ class Fassung075WerkzeugeTest {
         assertEquals(7 * tag + tag / 2, PortfolioTools.dividendenToleranz((0..12).map { jetzt - it * 30 * tag }, jetzt))
     }
 
-    // ------------------------------------------------------------ A4/B1 fremde Depots
+    // ------------------------------------------------------------ A4/B1 other people's portfolios
 
     @Test fun schwankungDesBestands() {
         val start = ms(2024, 1, 1)
-        // Woechentliche Kurse: A schwankt +-2 %, B gegenlaeufig +-1 %
+        // Weekly prices: A fluctuates +-2 %, B opposite +-1 %
         val a = ArrayList<Candle>()
         val b = ArrayList<Candle>()
         var ca = 100.0
@@ -151,23 +151,23 @@ class Fassung075WerkzeugeTest {
         assertEquals(sqrt(Risikobeitrag.kovarianz(r)[0][0]), einzeln, 1e-12)
         val beide = PortfolioTools.bestandsSchwankung(listOf(500.0, 500.0), listOf(a, b), start)!!
         assertEquals(Risikobeitrag.berechnen(listOf(500.0, 500.0), listOf(a, b), start)!!.schwankung, beide, 1e-12)
-        // Gegenlaeufige Werte gleichen sich aus
+        // Opposing securities offset each other
         assertTrue(beide < einzeln)
-        // Zu wenig Wochen: keine Aussage
+        // Too few weeks: no statement
         assertNull(PortfolioTools.bestandsSchwankung(listOf(1.0), listOf(a.take(10)), start))
         assertNull(PortfolioTools.bestandsSchwankung(emptyList(), emptyList(), start))
     }
 
-    // ------------------------------------------------------------ Entnahme und Umschichten
+    // ------------------------------------------------------------ Withdrawal and reallocation
 
     @Test fun entnahmeFolgtDerBewertungOhneEigeneWahl() {
-        // Beim ersten Oeffnen noch leer: Gesamtvermoegen, Rate aus 0
+        // Still empty at first opening: total assets, rate from 0
         assertEquals(1, PortfolioTools.entnahmeStart(-1, 0.0))
         assertEquals(0.0, PortfolioTools.entnahmeRate(-1.0, 0.0, 10.0), 0.0)
-        // Bewertung kommt an: Wertpapiere und 4 % im Jahr
+        // Valuation arrives: securities and 4 % per year
         assertEquals(0, PortfolioTools.entnahmeStart(-1, 120_000.0))
         assertEquals(400.0, PortfolioTools.entnahmeRate(-1.0, 120_000.0, 10.0), 1e-9)
-        // Eigene Wahl bleibt
+        // Own choice stays
         assertEquals(1, PortfolioTools.entnahmeStart(1, 120_000.0))
         assertEquals(250.0, PortfolioTools.entnahmeRate(250.0, 120_000.0, 10.0), 0.0)
         assertEquals(0.0, PortfolioTools.entnahmeRate(0.0, 120_000.0, 10.0), 0.0)
@@ -178,7 +178,7 @@ class Fassung075WerkzeugeTest {
         assertFalse(PortfolioTools.positionsMenge(listOf("A", "B")) == PortfolioTools.positionsMenge(listOf("A", "B", "C")))
     }
 
-    // ------------------------------------------------------------ C3 Positionsgroesse
+    // ------------------------------------------------------------ C3 position size
 
     @Test fun einStueckZuViel() {
         val r = Analysis.positionSize(1_000.0, 500.0, 1.0, 8.0, wholeUnits = true)!!
@@ -189,7 +189,7 @@ class Fassung075WerkzeugeTest {
         assertFalse(Analysis.positionSize(100_000.0, 500.0, 1.0, 8.0, wholeUnits = true)!!.einStueckZuViel)
     }
 
-    // ------------------------------------------------------------ Derivate: Boersenfeiertage
+    // ------------------------------------------------------------ Derivatives: exchange holidays
 
     private val berlin = ZoneId.of("Europe/Berlin")
 
@@ -205,17 +205,17 @@ class Fassung075WerkzeugeTest {
                 assertFalse("$d ist Feiertag", Boersenzeiten.feiertagDe(d))
             }
         }
-        // Weihnachten 2026: Freitag 25.12. ist Feiertag, 24.12. auch; der Verfall rutscht auf Mittwoch 23.12.
+        // Christmas 2026: Friday 25.12. is a holiday, 24.12. too; expiry slips to Wednesday 23.12.
         val dez = tage(LocalDate.of(2026, 12, 10).atTime(12, 0).atZone(berlin).toInstant().toEpochMilli())
         assertTrue(LocalDate.of(2026, 12, 23) in dez)
         assertFalse(LocalDate.of(2026, 12, 25) in dez)
-        // Karfreitag 2027 (26.03.) ist kein Verfall, dafuer der Donnerstag davor
+        // Good Friday 2027 (26.03.) is not an expiry, instead the Thursday before
         val mrz = tage(LocalDate.of(2027, 3, 12).atTime(12, 0).atZone(berlin).toInstant().toEpochMilli())
         assertFalse(LocalDate.of(2027, 3, 26) in mrz)
         assertTrue(LocalDate.of(2027, 3, 25) in mrz)
     }
 
-    // ------------------------------------------------------------ B8 Praesident
+    // ------------------------------------------------------------ B8 president
 
     @Test fun praesidentAbrufReichtBisHeute() {
         val stich = 20_696L
@@ -233,7 +233,7 @@ class Fassung075WerkzeugeTest {
         assertEquals("1d", Praesident.intervall(stich, stich + 300))
     }
 
-    // ------------------------------------------------------------ B3 Depotfinder ohne Verbindung
+    // ------------------------------------------------------------ B3 portfolio finder without connection
 
     @Test fun finderAusfallUndStand() {
         assertTrue(FinderStand.ausfall(200, 0))
@@ -246,19 +246,19 @@ class Fassung075WerkzeugeTest {
     @Test fun alarmMeldetNachAusfallNichtAllesNeu() {
         val v = FinderVorlagen.Vorlage("TEST", 1, listOf(Grenze(Feld.KGV, max = 15.0)))
         val a = FinderAlarm("US", "TEST", listOf(0), bekannt = listOf("A", "B"))
-        // Ohne Antwort des Sammelabrufs: Werte bleiben offen, die gemerkten Treffer bleiben gemerkt
+        // Without a response of the batch fetch: values stay open, the remembered hits stay remembered
         val ohne = listOf(Daten("A", "A", land = "US", mitSammel = false), Daten("B", "B", land = "US", mitSammel = false))
         val (bekannt, neu) = finderAlarmAbgleich(ohne, v, a, 0L)
         assertEquals(setOf("A", "B"), bekannt.toSet())
         assertTrue(neu.isEmpty())
-        // Wieder verbunden: nichts gilt als neu
+        // Connected again: nothing counts as new
         val mit = listOf(Daten("A", "A", land = "US", kgv = 10.0), Daten("B", "B", land = "US", kgv = 12.0))
         assertTrue(finderAlarmAbgleich(mit, v, a.copy(bekannt = bekannt), 0L).second.isEmpty())
-        // Mit Antwort, aber ohne Wert: nicht erfuellt (wie bisher)
+        // With a response but without a value: not met (as before)
         assertTrue(finderAlarmAbgleich(listOf(Daten("A", "A", land = "US")), v, a, 0L).first.isEmpty())
     }
 
-    // ------------------------------------------------------------ A7 einfluss.json nach Ablauf
+    // ------------------------------------------------------------ A7 einfluss.json after expiry
 
     private fun datei(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
@@ -270,7 +270,7 @@ class Fassung075WerkzeugeTest {
         val vorher = Abhaengigkeiten.karte(index, Eingabe(vw), LocalDate.of(2026, 11, 10).toEpochDay())
         assertTrue(vorher.any { it.typ == Zeilentyp.GROESSE })
         assertTrue(vorher.none { it.typ == Zeilentyp.LUECKE_ABGELAUFEN })
-        // Ohne neue Datei nach dem 30.06.2028: Einordnungen weg, aber als Luecke genannt (Anzahl, spaetester Ablauf)
+        // Without a new file after 30.06.2028: classifications gone, but named as a gap (count, latest expiry)
         val nachher = Abhaengigkeiten.karte(index, Eingabe(vw), LocalDate.of(2028, 7, 1).toEpochDay())
         val l = nachher.filter { it.typ == Zeilentyp.LUECKE_ABGELAUFEN }
         assertEquals(1, l.size)
@@ -282,7 +282,7 @@ class Fassung075WerkzeugeTest {
         assertNull(Einflussverzeichnis.abgelaufen(index, listOf(vw), LocalDate.of(2026, 11, 10).toEpochDay()))
     }
 
-    // A7 auch in Was waere wenn, Mitteilung und Wirkungsnetz: abgelaufene Einordnungen werden genannt, nicht still weggelassen
+    // A7 also in what-if, notification and impact network: expired classifications are named, not silently omitted
     private fun tagVon(j: Int, m: Int, t: Int) = LocalDate.of(j, m, t).toEpochDay()
 
     @Test(timeout = 20_000)
@@ -295,13 +295,13 @@ class Fassung075WerkzeugeTest {
         val vorher = Szenarien.ereignis(Szenarien.Ereignis.TAIWAN, index, bestand, tagVon(2026, 11, 10))
         assertEquals(listOf("HLX.TEST"), vorher.betroffen.map { it.symbol })
         assertNull(vorher.abgelaufen)
-        // Nach dem Ablauf: kein Treffer mehr, aber Anzahl und Ablauf der weggefallenen Einordnungen
+        // After the expiry: no more hit, but count and expiry of the dropped classifications
         val nachher = Szenarien.ereignis(Szenarien.Ereignis.TAIWAN, index, bestand, tagVon(2028, 7, 1))
         assertTrue(nachher.betroffen.isEmpty())
         val (n, bis) = nachher.abgelaufen!!
         assertEquals(3, n)
         assertEquals(tagVon(2028, 6, 30), bis)
-        // Rohstoff-Embargo haengt nicht an einfluss.json
+        // Commodity embargo does not depend on einfluss.json
         assertNull(Szenarien.ereignis(Szenarien.Ereignis.EMBARGO, index, bestand, tagVon(2028, 7, 1)).abgelaufen)
     }
 
@@ -312,7 +312,7 @@ class Fassung075WerkzeugeTest {
         val sichtbar = Wirkungsnetz.uebersicht(index, emptyList(), emptyList(), emptyMap(), tagVon(2026, 11, 10)).size
         val (n, bis) = Wirkungsnetz.ausgeblendet(index, tagVon(2028, 7, 1))!!
         val danach = Wirkungsnetz.uebersicht(index, emptyList(), emptyList(), emptyMap(), tagVon(2028, 7, 1)).size
-        // Genau die ausgeblendeten fehlen in der Uebersicht
+        // Exactly the hidden ones are missing from the overview
         assertEquals(sichtbar - danach, n)
         assertEquals(tagVon(2028, 6, 30), bis)
         assertNull(Wirkungsnetz.eintrag(index, "spannung:TWN", emptyList(), emptyList(), emptyMap(), tagVon(2028, 7, 1)))
@@ -321,7 +321,7 @@ class Fassung075WerkzeugeTest {
     }
 
     @Test fun mitteilungNenntAbgelaufeneWerte() {
-        // Erfundene Groesse: ein Engpass, der einen Wert namentlich nennt, gueltig bis 30.06.2027
+        // Invented factor: a chokepoint that names a security, valid until 30.06.2027
         val einfluss = """{"v":1,"stand":"2026-06-01","groessen":[{"id":"engpass:test","typ":"ENGPASS","de":"Test","en":"Test",""" +
             """"stand":"2026-06-01","ablauf":"2027-06-30","gruppen":[{"werte":["AAA.TEST"]}]}]}"""
         val index = Einflussverzeichnis.aufbauen(einfluss, null, emptyList(), emptyList(), emptyList(), emptyList())
@@ -331,12 +331,12 @@ class Fassung075WerkzeugeTest {
         val nachher = tagVon(2027, 7, 1)
         assertNotNull(WeltMeldung.waehlen(index, listOf(ereignis), depot, WeltMeldung.Gemerkt(), vorher))
         assertNull(WeltMeldung.ausgeblendet(index, depot, vorher))
-        // Nach dem Ablauf kommt keine Mitteilung mehr; das wird genannt
+        // After the expiry no more notification comes; that is stated
         assertNull(WeltMeldung.waehlen(index, listOf(ereignis), depot, WeltMeldung.Gemerkt(), nachher))
         assertEquals(1 to tagVon(2027, 6, 30), WeltMeldung.ausgeblendet(index, depot, nachher))
-        // Nur auf der Watchlist (Anteil 0): keine Mitteilung, also auch kein Hinweis
+        // Only on the watchlist (share 0): no notification, so also no note
         assertNull(WeltMeldung.ausgeblendet(index, depot.map { Einflussverzeichnis.Bestand(it.wert, it.name, 0.0) }, nachher))
-        // Wirkungsnetz derselben Groesse
+        // Impact network of the same factor
         assertEquals(1 to tagVon(2027, 6, 30), Wirkungsnetz.ausgeblendet(index, nachher))
     }
 }

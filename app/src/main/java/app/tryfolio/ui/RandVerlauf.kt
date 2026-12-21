@@ -11,8 +11,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Weicher Rand am rechten Ende einer Leiste, die weiter rollt: zeigt, dass dahinter mehr kommt, statt einen Eintrag hart
-// abzuschneiden. Am Ende der Leiste verschwindet der Rand (der letzte Eintrag steht dann ganz da).
+// Soft edge at the right end of a bar that scrolls further: shows that more follows instead of cutting an entry off
+// hard. At the end of the bar the edge disappears (the last entry is then shown in full).
 internal fun Modifier.randVerlauf(zustand: ScrollState, breite: Dp = 28.dp): Modifier =
     this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()

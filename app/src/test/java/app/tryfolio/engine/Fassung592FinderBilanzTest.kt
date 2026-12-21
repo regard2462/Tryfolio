@@ -9,13 +9,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.92: Bilanzqualitaet im Aktienfinder. Punkte aus F-Score und Altman-Zone, Gewichtung in der Qualitaet,
-// Ausnahme fuer Banken und Versicherer, Filter „nur solide Bilanz“, Reihenfolge halten und der Zwischenspeicher.
+// Version 5.92: balance sheet quality in the stock finder. Points from F-score and Altman zone, weighting in quality,
+// exception for banks and insurers, filter „nur solide Bilanz“ (solid balance sheet only), keeping the order and the cache.
 class Fassung592FinderBilanzTest {
 
     private val tag = 86_400_000L
 
-    // Gewinn 1 je Buchwert 10: Eigenkapitalrendite 10 %, also 65 Punkte.
+    // Earnings 1 per book value 10: return on equity 10 %, so 65 points.
     private fun firma(symbol: String, branche: String = "BAU", f: Double? = null, zone: Qualitaet.Zone? = null, ampel: Bewertungsblick.Ampel? = null) =
         Daten(symbol, symbol, branche = branche, gewinn = 1.0, buchwert = 10.0, fScore = f, zone = zone, bilanz = ampel)
 
@@ -26,7 +26,7 @@ class Fassung592FinderBilanzTest {
         assertEquals(85.0, Aktienfinder.zonePunkte(Qualitaet.Zone.SICHER), 1e-9)
         assertEquals(50.0, Aktienfinder.zonePunkte(Qualitaet.Zone.GRAU), 1e-9)
         assertEquals(10.0, Aktienfinder.zonePunkte(Qualitaet.Zone.GEFAEHRDET), 1e-9)
-        // Gewichte in der Qualitaet: F-Score doppelt, Zone einfach, die uebrigen je einfach
+        // Weights in quality: F-score double, zone single, the rest single each
         assertEquals(2.0, Kennzahl.PIOTROSKI.gewicht, 1e-9)
         assertEquals(1.0, Kennzahl.ALTMAN.gewicht, 1e-9)
         assertEquals(1.0, Kennzahl.RENDITE.gewicht, 1e-9)
@@ -43,14 +43,14 @@ class Fassung592FinderBilanzTest {
         assertEquals(85.0, e.getValue("STARK").kennzahlen.getValue(Kennzahl.ALTMAN), 1e-9)
         // (65 + 2 * 22,2 + 10) / 4
         assertEquals((65.0 + 2 * 200.0 / 9.0 + 10.0) / 4.0, e.getValue("SCHWACH").bereiche.getValue(Bereich.QUALITAET)!!, 1e-9)
-        // Ohne Bilanz zaehlen F-Score und Zone neutral: (65 + 2 * 50 + 50) / 4
+        // Without balance sheet F-score and zone count neutrally: (65 + 2 * 50 + 50) / 4
         assertEquals(53.75, e.getValue("OFFEN").bereiche.getValue(Bereich.QUALITAET)!!, 1e-9)
         assertFalse(Kennzahl.PIOTROSKI in e.getValue("OFFEN").kennzahlen)
-        // Reihenfolge nach der Gesamtpunktzahl
+        // Order by total score
         assertTrue(e.getValue("STARK").gesamt > e.getValue("OFFEN").gesamt)
         assertTrue(e.getValue("OFFEN").gesamt > e.getValue("SCHWACH").gesamt)
-        // Grund mit Beitrag: 50 Punkte Abweichung, nur die Qualitaet hat Daten (Abdeckung 15 %, Faktor 0,5 + 0,5 * 0,15 = 0,575,
-        // Schnitt ueber die Bereiche mit Daten), F-Score 2 von 4 Teilen: 50 * 2 / 4 * 0,575 = 14,375. Die Beitraege summieren sich zur Abweichung der Gesamtpunktzahl.
+        // Reason with contribution: 50 points deviation, only quality has data (coverage 15 %, factor 0.5 + 0.5 * 0.15 = 0.575,
+        // average over the areas with data), F-score 2 of 4 parts: 50 * 2 / 4 * 0.575 = 14.375. The contributions add up to the deviation of the total score.
         val g = e.getValue("STARK").gruende.first { it.kennzahl == Kennzahl.PIOTROSKI }
         assertTrue(g.gut)
         assertEquals(14.375, g.beitrag, 1e-9)
@@ -61,11 +61,11 @@ class Fassung592FinderBilanzTest {
         val e = Aktienfinder.bewerten(
             listOf(firma("MIT", f = 7.0, zone = Qualitaet.Zone.GRAU), firma("OHNE"), firma("HALB", f = 7.0)),
         ).associateBy { it.symbol }
-        // Nur die Qualitaet (15 von 100) hat Daten; ohne Bilanz zaehlen 4 von 7 Teilen
+        // Only quality (15 of 100) has data; without balance sheet 4 of 7 parts count
         assertEquals(0.15, e.getValue("MIT").abdeckung, 1e-9)
         assertEquals(0.15 * 4.0 / 7.0, e.getValue("OHNE").abdeckung, 1e-9)
         assertEquals(0.15 * 6.0 / 7.0, e.getValue("HALB").abdeckung, 1e-9)
-        // Die Ampel allein (ohne F-Score und Zone) deckt die ganze Bilanz ab
+        // The traffic light alone (without F-score and zone) covers the whole balance sheet
         val ampel = Aktienfinder.bewerten(listOf(firma("AMPEL", ampel = Bewertungsblick.Ampel.GRUEN))).single()
         assertEquals(0.15, ampel.abdeckung, 1e-9)
         assertEquals(90.0, ampel.kennzahlen.getValue(Kennzahl.BILANZ), 1e-9)
@@ -81,14 +81,14 @@ class Fassung592FinderBilanzTest {
         for (s in listOf("BANK", "VERS")) {
             assertFalse(Kennzahl.PIOTROSKI in e.getValue(s).kennzahlen)
             assertFalse(Kennzahl.ALTMAN in e.getValue(s).kennzahlen)
-            // Nur Eigenkapitalrendite, ohne neutrale Bilanz, und volle Datenlage
+            // Only return on equity, without neutral balance sheet, and full data
             assertEquals(65.0, e.getValue(s).bereiche.getValue(Bereich.QUALITAET)!!, 1e-9)
             assertEquals(0.15, e.getValue(s).abdeckung, 1e-9)
         }
         assertFalse(Aktienfinder.mitBilanz("BANKEN"))
         assertFalse(Aktienfinder.mitBilanz("VERSICHERUNG"))
         assertTrue(Aktienfinder.mitBilanz("SOFTWARE"))
-        // Abruf nur fuer Werte ausserhalb der Finanzbranche, ohne schon geladene
+        // Fetch only for securities outside the financial sector, without those already loaded
         assertEquals(listOf("BAU"), Aktienfinder.fuerBilanz(Aktienfinder.bewerten(l)) { false })
         assertTrue(Aktienfinder.fuerBilanz(Aktienfinder.bewerten(l)) { it == "BAU" }.isEmpty())
     }
@@ -114,12 +114,12 @@ class Fassung592FinderBilanzTest {
         val l = Aktienfinder.bewerten(listOf(firma("A"), firma("B"), firma("C"), firma("D"))).associateBy { it.symbol }
         fun ergebnisse(vararg s: String) = s.map { l.getValue(it) }
         assertEquals(listOf("A", "B", "C", "D"), Aktienfinder.ordnungHalten(ergebnisse("C", "A", "B", "D"), listOf("A", "B", "C")).map { it.symbol })
-        // Was nicht mehr passt, faellt heraus, Neues kommt ans Ende
+        // What no longer fits drops out, new ones go to the end
         assertEquals(listOf("A", "C", "D"), Aktienfinder.ordnungHalten(ergebnisse("D", "C", "A"), listOf("A", "B", "C")).map { it.symbol })
         assertEquals(listOf("B", "A"), Aktienfinder.ordnungHalten(ergebnisse("B", "A"), emptyList()).map { it.symbol })
     }
 
-    // Drei Jahre mit steigender Rendite, sinkenden Schulden, steigender Marge und gleich vielen Aktien: F-Score 9.
+    // Three years with rising return, falling debt, rising margin and the same number of shares: F-score 9.
     private fun jahre(): List<Qualitaet.Jahr> = listOf(
         Qualitaet.Jahr("2023-12-31", "USD", 5.0, 100.0, 8.0, 30.0, 40.0, 30.0, 10.0, 30.0, 100.0, 10.0, 20.0, 8.0, 50.0),
         Qualitaet.Jahr("2024-12-31", "USD", 8.0, 100.0, 12.0, 25.0, 45.0, 30.0, 10.0, 35.0, 110.0, 15.0, 30.0, 12.0, 50.0),
@@ -133,12 +133,12 @@ class Fassung592FinderBilanzTest {
         assertEquals(Qualitaet.Zone.SICHER, w.zone)
         assertEquals(Bewertungsblick.Ampel.GRUEN, w.bilanz!!.ampel)
         assertEquals(Bewertungsblick.Grund.PROFITABEL, w.bilanz.gruende.first())
-        // Ohne Boersenwert fehlt nur Altman
+        // Without market value only Altman is missing
         val ohne = FinderBilanz.werte(jahre(), null)!!
         assertNull(ohne.zone)
         assertEquals(9.0, ohne.fScore!!, 1e-9)
         assertNull(FinderBilanz.werte(emptyList(), 200.0))
-        // Ein einzelnes Jahr ohne Boersenwert: weder F-Score noch Zone
+        // A single year without market value: neither F-score nor zone
         assertNull(FinderBilanz.werte(jahre().takeLast(1), null))
     }
 
@@ -147,12 +147,12 @@ class Fassung592FinderBilanzTest {
         val mit = FinderBilanz.Eintrag(jetzt - 29 * tag, jahre())
         assertTrue(FinderBilanz.gueltig(mit, jetzt))
         assertFalse(FinderBilanz.gueltig(mit.copy(t = jetzt - 31 * tag), jetzt))
-        // Ohne Jahre nur sieben Tage, dann fragt die App neu
+        // Without years only seven days, then the app asks again
         assertTrue(FinderBilanz.gueltig(FinderBilanz.Eintrag(jetzt - 6 * tag), jetzt))
         assertFalse(FinderBilanz.gueltig(FinderBilanz.Eintrag(jetzt - 8 * tag), jetzt))
-        // Zeitpunkt in der Zukunft (verstellte Uhr) gilt nicht
+        // A time in the future (adjusted clock) does not apply
         assertFalse(FinderBilanz.gueltig(mit.copy(t = jetzt + tag), jetzt))
-        // Gespeichert werden die letzten vier Jahre
+        // The last four years are stored
         val fuenf = listOf(Qualitaet.Jahr("2021-12-31"), Qualitaet.Jahr("2022-12-31")) + jahre()
         assertEquals(listOf("2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"), FinderBilanz.eintrag(fuenf, jetzt).j.map { it.ende })
     }
@@ -168,11 +168,11 @@ class Fassung592FinderBilanzTest {
             jetzt,
         )
         val m = FinderBilanz.lesen(text)
-        // Abgelaufene Eintraege kommen nicht in die Datei
+        // Expired entries do not go into the file
         assertEquals(setOf("AAA", "LEER"), m.keys)
         assertEquals(jahre(), m.getValue("AAA").j)
         assertTrue(m.getValue("LEER").j.isEmpty())
-        // Fehlende Angaben stehen nicht als null in der Datei
+        // Missing data are not written as null in the file
         assertFalse(text.contains("null"))
         assertTrue(FinderBilanz.lesen("kaputt").isEmpty())
     }

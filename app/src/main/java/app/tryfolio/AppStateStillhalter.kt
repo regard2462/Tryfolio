@@ -7,13 +7,13 @@ import app.tryfolio.engine.Trading
 import app.tryfolio.i18n.S
 import app.tryfolio.ui.Fmt
 
-// Verkaufte Optionen und Strategien aus dem Optionsrechner (0.77): anlegen, Vorschau, Rueckkauf und Schliessen einer
-// Gruppe, mit denselben Pruefungen, Handelszeiten und Spreads wie ein einzelner Handel.
+// Sold options and strategies from the options calculator (0.77): opening, preview, buyback and closing of a
+// group, with the same checks, trading hours and spreads as a single trade.
 
 private fun fehlerText(code: String?, extra: Double): String? = code?.let { S.error(it, if (extra != 0.0) Fmt.euro(extra) else "") }
 
-// Strategie in einem Zug anlegen: gekaufte Teile zum Briefkurs, verkaufte Optionen zum Geldkurs. Fehlt Deckung oder
-// Guthaben, wird nichts gebucht (StillhalterDepot.eroeffnen).
+// Open a strategy in one go: bought parts at the ask price, sold options at the bid price. If cover or
+// cash is missing, nothing is booked (StillhalterDepot.eroeffnen).
 fun AppState.strategieAnlegen(teile: List<AppState.KaufTeil>, gruppe: String): Boolean {
     val jetzt = System.currentTimeMillis()
     for (t in teile) {
@@ -33,7 +33,7 @@ fun AppState.strategieAnlegen(teile: List<AppState.KaufTeil>, gruppe: String): B
     return ok
 }
 
-// Dieselbe Rechnung ohne zu buchen, fuer die Vorschau im Blatt: Bindung, gekaufte Aktien, fehlende Deckung.
+// The same calculation without booking, for the preview in the sheet: commitment, bought stocks, missing cover.
 fun AppState.strategieVorschau(teile: List<AppState.KaufTeil>, gruppe: String): TradeResult =
     strategieRechnen(account.value, teile, gruppe, System.currentTimeMillis())
 
@@ -46,7 +46,7 @@ private fun AppState.strategieRechnen(acc: Account, teile: List<AppState.KaufTei
     return StillhalterDepot.eroeffnen(acc, beine, gruppe, fx, jetzt, allowance = settingsFlow.value.allowance)
 }
 
-// Verkaufte Option ganz zurueckkaufen, zum Briefkurs und zu den Handelszeiten wie beim Kauf.
+// Buy back a sold option completely, at the ask price and at the trading hours as for a purchase.
 fun AppState.rueckkauf(key: String): Boolean {
     val pos = account.value.positions.firstOrNull { it.key == key && it.verkauft } ?: run {
         showToast(S.error("NOT_IN_DEPOT", "")); return false
@@ -68,7 +68,7 @@ fun AppState.rueckkauf(key: String): Boolean {
     return ok
 }
 
-// Alle Beine einer Gruppe in einem Zug schliessen: verkaufte zum Brief-, gekaufte zum Geldkurs.
+// Close all legs of a group in one go: sold ones at the ask price, bought ones at the bid price.
 fun AppState.gruppeSchliessen(gruppe: String): Boolean {
     val beine = StillhalterDepot.gruppe(account.value, gruppe)
     if (beine.isEmpty()) { showToast(S.error("NOT_IN_DEPOT", "")); return false }

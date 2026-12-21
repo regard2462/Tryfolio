@@ -5,24 +5,24 @@ import kotlin.math.cbrt
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-// Beschriftung und Farben der Heatmap-Kacheln; gleiche Regeln in der App und im Widget.
+// Labelling and colours of the heatmap tiles; same rules in the app and in the widget.
 object HeatmapBeschriftung {
-    // Ab dieser Aenderung (Prozent) ist eine Kachel voll eingefaerbt, je Zeitraum der Heatmap (wie
-    // Branchentrends.ZEITRAEUME): am Tag 3 %, im Jahr 30 %.
+    // From this change (percent) on a tile is fully coloured, per heatmap time range (as in
+    // Branchentrends.ZEITRAEUME): 3 % on a day, 30 % over a year.
     val VOLL_PROZENT: List<Double> = listOf(3.0, 6.0, 10.0, 15.0, 20.0, 30.0)
 
-    // Was in einer Kachel steht.
+    // What is shown in a tile.
     enum class Stufe { NICHTS, KUERZEL, KUERZEL_PROZENT, NAME_PROZENT }
 
-    // Masse eines gesetzten Texts in Pixeln.
+    // Dimensions of a set text in pixels.
     data class Text(val breite: Float, val hoehe: Float)
 
-    // kuerzelGross steht ueber der Prozentzahl, kuerzelKlein allein in kleinen Kacheln; prozent: die Fassungen der
-    // Prozentzahl, bevorzugte zuerst (zwei, dann eine Nachkommastelle); name: der volle Name umbrochen auf hoechstens
-    // drei Zeilen (null, wenn er so nicht ganz passt), nameWort: Breite seines breitesten Worts. Die Bezugsbreiten
-    // sind die eines ueblichen Kuerzels mit vier Buchstaben (BEZUG_KUERZEL) in grosser und kleiner Schrift und der
-    // ueblichen Prozentzahl in der Schrift der Prozentzeile; eine Kachel mit kuerzerem Text braucht
-    // trotzdem so viel Platz wie sie, damit gleich grosse Kacheln gleich beschriftet sind.
+    // kuerzelGross stands above the percentage, kuerzelKlein alone in small tiles; prozent: the versions of the
+    // percentage, preferred first (two, then one decimal place); name: the full name wrapped to at most
+    // three lines (null if it does not fit completely that way), nameWort: width of its widest word. The reference widths
+    // are those of a usual symbol with four letters (BEZUG_KUERZEL) in large and small font and of the
+    // usual percentage in the font of the percentage line; a tile with shorter text nevertheless
+    // needs as much space as they do, so that tiles of equal size are labelled the same way.
     data class Masse(
         val kuerzelGross: Text,
         val kuerzelKlein: Text,
@@ -34,38 +34,38 @@ object HeatmapBeschriftung {
         val bezugProzent: Float = 0f,
     )
 
-    // Ein ueblich langes Kuerzel; die ueblich lange Prozentzahl ist die bevorzugte Fassung mit Vorzeichen (Fmt.signedPct
-    // mit zwei Stellen), beide gemessen als Bezug der Beschriftung.
+    // A symbol of usual length; the percentage of usual length is the preferred version with sign (Fmt.signedPct
+    // with two places), both measured as the reference for labelling.
     const val BEZUG_KUERZEL = "AMZN"
 
-    // prozent = Index in Masse.prozent, -1 ohne Prozentzahl.
+    // prozent = index into Masse.prozent, -1 without a percentage.
     data class Wahl(val stufe: Stufe, val prozent: Int = -1)
 
-    // Kuerzel ohne Boersenendung: SAP.DE wird SAP, BTC-EUR wird BTC.
+    // Symbol without exchange suffix: SAP.DE becomes SAP, BTC-EUR becomes BTC.
     fun kuerzel(symbol: String): String = symbol.substringBefore('.').substringBefore('-').ifBlank { symbol }
 
-    // Boersenkuerzel, die nur aus Ziffern bestehen (Korea 000660.KS, Japan 7203.T, Hongkong 0700.HK, Taiwan 2330.TW,
-    // China 600519.SS), sagen nichts; dort steht der Name.
-    // Dazu zaehlen die neuen japanischen Kuerzel aus drei Ziffern und einem Buchstaben (285A.T).
+    // Exchange symbols consisting only of digits (Korea 000660.KS, Japan 7203.T, Hong Kong 0700.HK, Taiwan 2330.TW,
+    // China 600519.SS) say nothing; there the name is shown.
+    // This includes the new Japanese symbols of three digits and one letter (285A.T).
     fun nurZiffern(symbol: String): Boolean = kuerzel(symbol).let { k ->
         k.isNotEmpty() && (k.all { c -> c in '0'..'9' } || (k.length == 4 && k.take(3).all { c -> c in '0'..'9' } && k[3] in 'A'..'Z'))
     }
 
-    // Beschriftung eines Werts: das Kuerzel ohne Boersenendung (mit ohneEndung = false das Symbol, wie es ist), bei
-    // reinem Zahlenkuerzel der Name (unveraendert, nie gekuerzt). Null, wenn ein Zahlenkuerzel keinen Namen hat: dann
-    // bleibt die Stelle ohne Beschriftung.
-    // Rohe Kennungen (EURUSD=X, BOND:US:2:20261118:4875) sind kein Kuerzel: dort steht der Name.
+    // Label of a security: the symbol without exchange suffix (with ohneEndung = false the symbol as it is), for
+    // a purely numeric symbol the name (unchanged, never shortened). Null if a numeric symbol has no name: then
+    // the spot stays without a label.
+    // Raw identifiers (EURUSD=X, BOND:US:2:20261118:4875) are not a symbol: there the name is shown.
     fun rohKennung(symbol: String): Boolean = symbol.contains('=') || symbol.contains(':')
 
     fun bezeichnung(symbol: String, name: String?, ohneEndung: Boolean = true): String? =
         if (nurZiffern(symbol) || rohKennung(symbol)) name?.trim()?.takeIf { it.isNotEmpty() && !rohKennung(it) } else if (ohneEndung) kuerzel(symbol) else symbol
 
-    // Beschriftungen eines Werts in der Reihenfolge der Wahl: das Kuerzel; bei reinem Zahlenkuerzel der Name und, wenn er
-    // aus mehreren Woertern besteht, sein erstes Wort (Samsung, Toyota), sofern es mindestens drei Zeichen hat. Leer, wenn
-    // ein Zahlenkuerzel keinen Namen hat.
-    // Das erste Wort steht nur, wenn der Rest des Namens Rechtsform oder Allerweltswort ist (Toyota Motor, Samsung
-    // Electronics) und kein anderer Wert mit demselben ersten Wort in der Liste steht (mehrdeutig): "Tokyo" fuer Tokyo Electron oder
-    // "Mitsubishi" fuer eine von vielen Firmen waere falsch. Sonst bleibt der ganze Name, sonst nichts.
+    // Labels of a security in order of choice: the symbol; for a purely numeric symbol the name and, if it
+    // consists of several words, its first word (Samsung, Toyota), provided it has at least three characters. Empty if
+    // a numeric symbol has no name.
+    // The first word is only used if the rest of the name is a legal form or generic word (Toyota Motor, Samsung
+    // Electronics) and no other security with the same first word is in the list (ambiguous): "Tokyo" for Tokyo Electron or
+    // "Mitsubishi" for one of many companies would be wrong. Otherwise the whole name stays, otherwise nothing.
     private val ALLERWELT = setOf(
         "corp", "corporation", "co", "company", "ltd", "limited", "inc", "holdings", "holding", "group", "motor", "motors", "industries",
         "electric", "electronics", "plc", "sa", "ag", "nv", "kk", "international", "&",
@@ -80,14 +80,14 @@ object HeatmapBeschriftung {
         return if (woerter.size > 1 && erstes.length >= 3 && rest && erstes.lowercase() !in mehrdeutig) listOf(b, erstes) else listOf(b)
     }
 
-    // Erste Woerter, die bei mehreren Werten der Liste vorkommen
+    // First words that occur in several securities of the list
     fun mehrdeutigeErste(namen: List<String?>): Set<String> =
         namen.mapNotNull { it?.trim()?.substringBefore(' ')?.lowercase()?.takeIf { w -> w.isNotEmpty() } }.groupingBy { it }.eachCount().filter { it.value > 1 }.keys
 
-    // Was in eine Kachel von breite x hoehe passt; innen ist der Rand je Achse zusammen. Den vollen Namen gibt es nur
-    // bei gezoomter Karte, sonst Kuerzel mit Prozent, dann das kleine Kuerzel allein, sonst nichts. Kein Text wird
-    // gekuerzt oder kleiner gesetzt. Ob beschriftet wird, haengt allein an der Groesse der Kachel: Kuerzel und Prozent
-    // brauchen mindestens die Breite des ueblichen Kuerzels und der ueblichen Prozentzahl (Masse.bezug...).
+    // What fits into a tile of breite x hoehe; innen is the margin per axis combined. The full name is only shown
+    // on a zoomed map, otherwise symbol with percent, then the small symbol alone, otherwise nothing. No text is
+    // shortened or set smaller. Whether it is labelled depends solely on the size of the tile: symbol and percent
+    // need at least the width of the usual symbol and of the usual percentage (Masse.bezug...).
     fun waehlen(breite: Float, hoehe: Float, innen: Float, m: Masse, gezoomt: Boolean): Wahl {
         val pb = breite - innen
         val ph = hoehe - innen
@@ -106,17 +106,17 @@ object HeatmapBeschriftung {
         return Wahl(Stufe.NICHTS)
     }
 
-    // [0.78] Zeilen einer Firmenkachel (Unternehmens-Heatmap im Laenderblatt): oben der Name oder das Kuerzel, darunter
-    // die Aenderung, darunter das KGV.
+    // [0.78] Lines of a company tile (company heatmap in the country sheet): the name or symbol at the top, below it
+    // the change, below that the P/E.
     enum class Titel { NICHTS, NAME, KUERZEL }
 
     data class Zeilen(val titel: Titel, val prozent: Boolean = false, val kgv: Boolean = false)
 
-    // Was in eine Kachel von breite x hoehe passt (innen: Rand je Achse zusammen). name: der volle Name, umbrochen und
-    // ganz gesetzt (null, wenn er in dieser Breite nicht ganz passt), kuerzel: das Boersenkuerzel (null ohne eines).
-    // Reihenfolge bei wenig Platz: Name, sonst Kuerzel, sonst nichts; dann die Aenderung, dann das KGV. Eine Zeile steht
-    // ganz da oder entfaellt, nichts wird gekuerzt oder kleiner gesetzt. Ohne Titel bleibt die Kachel leer.
-    // bezugKuerzel und bezugProzent: Mindestbreiten, damit gleich grosse Kacheln gleich beschriftet sind.
+    // What fits into a tile of breite x hoehe (innen: margin per axis combined). name: the full name, wrapped and
+    // set completely (null if it does not fit completely in this width), kuerzel: the exchange symbol (null without one).
+    // Order when space is short: name, otherwise symbol, otherwise nothing; then the change, then the P/E. A line is shown
+    // completely or omitted, nothing is shortened or set smaller. Without a title the tile stays empty.
+    // bezugKuerzel and bezugProzent: minimum widths so that tiles of equal size are labelled the same way.
     fun firmenZeilen(
         breite: Float, hoehe: Float, innen: Float, name: Text?, kuerzel: Text?, prozent: Text?, kgv: Text?,
         bezugKuerzel: Float = 0f, bezugProzent: Float = 0f,
@@ -132,28 +132,28 @@ object HeatmapBeschriftung {
         var belegt = kopf.hoehe
         val mitProzent = prozent != null && maxOf(prozent.breite, bezugProzent) <= pb && belegt + prozent.hoehe <= ph
         if (mitProzent && prozent != null) belegt += prozent.hoehe
-        // Das KGV steht unter der Aenderung; fehlt die Aenderung (kein Kurs heute), direkt unter dem Titel
+        // The P/E stands below the change; if the change is missing (no price today), directly below the title
         val mitKgv = kgv != null && (mitProzent || prozent == null) && zusatzPasst(breite, hoehe, innen, belegt, kgv)
         return Zeilen(titel, mitProzent, mitKgv)
     }
 
-    // Eine weitere Zeile (das KGV) unter der schon gesetzten Beschriftung der Hoehe belegt: nur ganz oder gar nicht.
+    // Another line (the P/E) below the already set labelling, which occupies belegt of the height: only completely or not at all.
     fun zusatzPasst(breite: Float, hoehe: Float, innen: Float, belegt: Float, zeile: Text): Boolean =
         belegt > 0f && zeile.breite <= breite - innen && belegt + zeile.hoehe <= hoehe - innen
 
-    // KGV, das eine Kachel nennt: nur ein bekannter, positiver Wert (bei Verlust oder ohne Angabe keine Zeile).
+    // P/E that a tile states: only a known, positive value (no line for a loss or if not stated).
     fun kgvWert(kgv: Double?): Double? = kgv?.takeIf { it.isFinite() && it > 0.0 && it < 10_000.0 }
 
-    // Kuerzel einer Firmenkachel: das Boersenkuerzel ohne Endung, sonst die Kennung der Heimatboerse; null bei reinem
-    // Zahlenkuerzel (sagt nichts) oder ohne beides.
+    // Symbol of a company tile: the exchange symbol without suffix, otherwise the identifier of the home exchange; null for a purely
+    // numeric symbol (says nothing) or without both.
     fun firmenKuerzel(symbol: String, kennung: String = ""): String? = when {
         symbol.isNotBlank() && !nurZiffern(symbol.substringAfter(':')) -> kuerzel(symbol.substringAfter(':'))
         symbol.isBlank() && kennung.isNotBlank() && !kennung.contains(':') && !nurZiffern(kennung) -> kennung
         else -> null
     }
 
-    // Wie stark eine Kachel eingefaerbt ist: 0 neutral (ohne Kurs oder unter 0,05 %), sonst 0,3 bis 1, positiv fuer
-    // gestiegen, negativ fuer gefallen; ab voll Prozent ganz.
+    // How strongly a tile is coloured: 0 neutral (without a price or below 0.05 %), otherwise 0.3 to 1, positive for
+    // risen, negative for fallen; fully from voll percent on.
     fun anteil(aenderung: Double?, voll: Double): Float {
         if (aenderung == null || !aenderung.isFinite() || abs(aenderung) < 0.05) return 0f
         val v = if (voll <= 0.0) 3.0 else voll
@@ -162,20 +162,20 @@ object HeatmapBeschriftung {
         return if (aenderung > 0) a else -a
     }
 
-    // Kanal 0..255 als linearer Wert 0..1.
+    // Channel 0..255 as linear value 0..1.
     private fun linear(c: Int): Double {
         val x = c / 255.0
         return if (x <= 0.04045) x / 12.92 else ((x + 0.055) / 1.055).pow(2.4)
     }
 
-    // Linearer Wert zurueck zum Kanal 0..255.
+    // Linear value back to channel 0..255.
     private fun gamma(c: Double): Int {
         val x = c.coerceIn(0.0, 1.0)
         val g = if (x <= 0.0031308) 12.92 * x else 1.055 * x.pow(1.0 / 2.4) - 0.055
         return (g.coerceIn(0.0, 1.0) * 255.0).roundToInt()
     }
 
-    // ARGB nach Oklab (L, A, B).
+    // ARGB to Oklab (L, A, B).
     private fun zuOklab(argb: Int): DoubleArray {
         val r = linear((argb shr 16) and 255)
         val g = linear((argb shr 8) and 255)
@@ -190,7 +190,7 @@ object HeatmapBeschriftung {
         )
     }
 
-    // Zwei Farben (ARGB) mischen wie lerp in Compose: im Farbraum Oklab, Deckkraft linear. t wird auf 0..1 begrenzt.
+    // Mix two colours (ARGB) like lerp in Compose: in the Oklab colour space, alpha linear. t is clamped to 0..1.
     fun mischen(von: Int, nach: Int, t: Float): Int {
         if (t <= 0f) return von
         if (t >= 1f) return nach
@@ -212,14 +212,14 @@ object HeatmapBeschriftung {
         return (alpha shl 24) or (gamma(r) shl 16) or (gamma(g) shl 8) or gamma(bl)
     }
 
-    // Farbe einer Kachel (ARGB): neutral um null, dann zunehmend hoch oder runter.
+    // Colour of a tile (ARGB): neutral around zero, then increasingly up or down.
     fun farbe(aenderung: Double?, voll: Double, hoch: Int, runter: Int, neutral: Int): Int {
         val a = anteil(aenderung, voll)
         if (a == 0f) return neutral
         return mischen(neutral, if (a > 0) hoch else runter, abs(a))
     }
 
-    // Relative Helligkeit 0 bis 1 (wie luminance in Compose), fuer helle oder dunkle Schrift auf der Kachel.
+    // Relative luminance 0 to 1 (like luminance in Compose), for light or dark text on the tile.
     fun helligkeit(argb: Int): Double {
         val r = linear((argb shr 16) and 255)
         val g = linear((argb shr 8) and 255)
@@ -227,6 +227,6 @@ object HeatmapBeschriftung {
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
-    // Dunkle Schrift auf hellen Kacheln, wie aufFarbe in der App.
+    // Dark text on light tiles, like aufFarbe in the app.
     fun dunkleSchrift(argb: Int): Boolean = helligkeit(argb) > 0.18
 }

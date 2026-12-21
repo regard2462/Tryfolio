@@ -80,44 +80,44 @@ import java.net.URLEncoder
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 
-// Copytrading: Geschaefte von US-Politikern, Bestaende bekannter Investoren und bewaehrte Anlagestrategien. Jede Person
-// und Strategie hat eine eigene Seite mit Aufschluesselung, Portfolioverlauf und Nachbilden im Uebungsdepot.
-// Die Daten kommen aus amtlichen Meldungen (siehe Kongress, Investoren). Die App zeigt nur die ausgelesenen Angaben,
-// nie die Dokumente selbst.
+// Copytrading: trades of US politicians, holdings of well-known investors and proven investment strategies. Every person
+// and strategy has its own page with a breakdown, portfolio history and replication in the paper portfolio.
+// The data comes from official filings (see Kongress, Investoren). The app shows only the extracted details,
+// never the documents themselves.
 object CopyRouten {
     const val START = "copytrading"
     fun person(schluessel: String) = "copy-k/" + URLEncoder.encode(schluessel, "UTF-8")
     fun investor(id: String) = "copy-i/$id"
-    // Senat und Regierung.
+    // Senate and government.
     fun senator(schluessel: String) = "copy-n/" + URLEncoder.encode(schluessel, "UTF-8")
     fun regierung(id: String) = "copy-r/$id"
     fun strategie(id: String) = "copy-s/$id"
-    // Strategie aus allen gemeldeten Kaeufen und Rangliste der Abgeordneten und Senatoren.
+    // Strategy from all reported purchases and ranking of representatives and senators.
     const val KONGRESS_KAUFT = "copy-kk"
     const val RANGLISTE = "copy-rang"
     const val KONGRESS_FLOW = "copy-flow"
-    // Lernseiten „Wirkt das?“ (0.76)
+    // Learning pages „Wirkt das?“ (does it work?, 0.76)
     const val WIRKT_DAS = "copy-wd"
-    // Konvergenz: Aktien, bei denen Insider, Kongress und Fonds zugleich kaufen (0.77)
+    // Convergence: stocks where insiders, Congress and funds buy at the same time (0.77)
     const val KONVERGENZ = "copy-kv"
-    // Uebersicht einer Gruppe: groesste Positionen, Meistgehandeltes, Werte unter Einstiegskurs.
+    // Overview of a group: largest positions, most traded, securities below entry price.
     fun uebersicht(gruppe: String) = "copy-ue/$gruppe"
-    // Mitteilungen bei Copytrading.
+    // Notifications for copytrading.
     const val GLOCKEN = "copy-glocken"
-    // Truth-Social-Beitraege des Praesidenten aus dem Archiv Trump's Truth.
+    // The president's Truth Social posts from the Trump's Truth archive.
     const val TRUTH = "copy-truth"
-    // Vergleichsseite, s mit Strategien und i mit Investoren vorausgewaehlt.
+    // Comparison page, s with strategies and i with investors preselected.
     fun vergleich(vorauswahl: String) = "copy-v/$vorauswahl"
     fun schluessel(route: String) = URLDecoder.decode(route.substringAfter('/'), "UTF-8")
 
-    // Kuerzel fuer Yahoo: Aktienklassen wie BRK.B oder BF/B werden zu BRK-B, Boersenendungen wie NESN.SW bleiben.
-    // [Rollen] Muster einmal gebaut: symbol() und name() laufen je Zeile der Listen
+    // Ticker for Yahoo: share classes like BRK.B or BF/B become BRK-B, exchange suffixes like NESN.SW stay.
+    // [scrolling] Pattern built once: symbol() and name() run per row of the lists
     private val AKTIENKLASSE = Regex("^([A-Z0-9]+)[./]([A-KM-Z])$")
     private val KLASSE = Regex("Class ([A-Z])\\b")
 
     fun symbol(kuerzel: String) = kuerzel.trim().replace(AKTIENKLASSE, "$1-$2")
 
-    // Aus der Kursliste der App oder dem Katalog der Suche (O(1)-Nachschlagetabelle je Katalogstand).
+    // From the app's price list or the search catalogue (O(1) lookup table per catalogue version).
     @Volatile private var katalogRef: Any? = null
     @Volatile private var katalogIndex: Map<String, String> = emptyMap()
 
@@ -134,16 +134,16 @@ object CopyRouten {
         return katalogIndex[sym]
     }
 
-    // Zusaetze der Meldungen, die nur die Art des Papiers nennen, etwa Common Stock.
+    // Additions in filings that only name the type of security, such as Common Stock.
     private val ZUSATZ = Regex(
         "\\s*-?\\s*(Class [A-Z] )?(Common Stock|Common Shares|Ordinary Shares?|Ordinary Share|Units|Shares|American Depositary Shares.*|ADS.*|Sponsored ADR.*|Depositary Shares.*)\\s*$",
         RegexOption.IGNORE_CASE,
     )
 
-    // Aus dem Katalog, sonst der gemeldete Name ohne Zusatz zur Papierart und ohne Grossschrift.
+    // From the catalogue, otherwise the reported name without the security type addition and without all capitals.
     fun name(kuerzel: String?, gemeldet: String): String {
         kuerzel?.let { katalogName(symbol(it))?.let { n -> return n } }
-        // Papiermeldung, deren Name sich nicht lesen liess
+        // Paper filing whose name could not be read
         if (gemeldet.isBlank()) return kuerzel ?: S.copyNameUnreadable
         val klasse = KLASSE.find(gemeldet)?.groupValues?.get(1)
         val ohne = gemeldet.replace(ZUSATZ, "").trim().trimEnd('-', ',', ' ').ifBlank { gemeldet }
@@ -151,7 +151,7 @@ object CopyRouten {
         if (mitKlasse.any { it.isLowerCase() }) return app.tryfolio.engine.Runde9a.rechtsformGross(mitKlasse)
         val gemeldet = mitKlasse
         val worte = gemeldet.split(' ').filter { it.isNotBlank() }.toMutableList()
-        // Zusatz der Meldung zum Sitz („Corp Del“, „Inc New“) sagt nichts und fliegt hinter der Rechtsform raus
+        // The filing's addition on the registered seat („Corp Del“, „Inc New“) says nothing and is removed after the legal form
         if (worte.size > 2 && worte.last().uppercase() in SITZ && worte[worte.size - 2].uppercase() in RECHTSFORM) worte.removeAt(worte.size - 1)
         return app.tryfolio.engine.Runde9a.rechtsformGross(worte.joinToString(" ") { w ->
             val u = w.uppercase()
@@ -162,7 +162,7 @@ object CopyRouten {
         })
     }
 
-    // Abkuerzungen der 13F-Meldungen in Namen, die der Katalog nicht kennt („ISHARES TR“, „GLOBAL PMTS INC“).
+    // Abbreviations of the 13F filings in names the catalogue does not know („ISHARES TR“, „GLOBAL PMTS INC“).
     private val MELDUNG_KURZ = mapOf(
         "ISHARES" to "iShares", "TR" to "Trust", "PMTS" to "Payments", "HLDGS" to "Holdings", "GRP" to "Group", "INTL" to "International",
         "FINL" to "Financial", "SVCS" to "Services", "NATL" to "National", "AMER" to "American", "INDS" to "Industries", "PPTYS" to "Properties",
@@ -174,7 +174,7 @@ object CopyRouten {
     private val RECHTSFORM = setOf("INC", "CORP", "CO", "LTD", "LLC", "PLC", "CORPORATION", "LP")
 }
 
-// Reiter, den ein Widget beim Oeffnen der Seite verlangt (WidgetZiel.COPY_*): wird beim ersten Aufbau der Seite genommen.
+// Tab a widget requests when opening the page (WidgetZiel.COPY_*): taken at the first composition of the page.
 internal object CopyStart {
     @Volatile private var reiter: String? = null
     @Volatile private var politikTeil: String? = null
@@ -189,16 +189,16 @@ internal object CopyStart {
     fun teilNehmen(): String? = politikTeil.also { politikTeil = null }
 }
 
-// POLITIK fasst Repraesentantenhaus, Senat und Regierung zusammen, VORSTAENDE zeigt die Eigengeschaefte der Fuehrung
-// deutscher Emittenten (BaFin, seit 5.5).
+// POLITIK combines House, Senate and government, VORSTAENDE shows the directors' dealings of the management
+// of German issuers (BaFin, since 5.5).
 private enum class CopyReiter { POLITIK, VORSTAENDE, INVESTOREN, STRATEGIEN, GEFOLGT }
 
 private enum class PolitikTeil { KONGRESS, SENAT, REGIERUNG, WEITERE }
 
-// Bekannte Abgeordnete nach Nachnamen. Sie stehen oben, wenn sie im Verzeichnis vorkommen.
+// Well-known representatives by last name. They are at the top if they occur in the index.
 private val BEKANNT = listOf("Pelosi", "Khanna", "Gottheimer", "McCaul", "Taylor", "Hern", "Cisneros")
 
-// Katalog im Hintergrund laden, die Seite zeichnet sich neu, sobald die Namen da sind.
+// Load the catalogue in the background, the page redraws as soon as the names are there.
 @Composable
 internal fun katalogBereit(): Boolean {
     var da by remember { mutableStateOf(Catalog.loaded() != null) }
@@ -216,12 +216,12 @@ fun CopytradingScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> 
     val gefolgt = remember(settings.copyGefolgt) { state.gefolgt(settings) }
     LaunchedEffect(Unit) { runCatching { repo?.verzeichnis() } }
 
-    // Der Reiter Gefolgt traegt auch die Glocken; er bleibt da, solange jemand gefolgt ist oder eine Glocke hat
+    // The Gefolgt (followed) tab also carries the bells; it stays as long as someone is followed or has a bell
     val reiter = CopyReiter.entries.filter { it != CopyReiter.GEFOLGT || gefolgt.isNotEmpty() || state.glocken(settings).isNotEmpty() }
     var gewaehlt by rememberSaveable { mutableStateOf(CopyStart.reiterNehmen()?.takeIf { r -> CopyReiter.entries.any { it.name == r } } ?: CopyReiter.POLITIK.name) }
     val pager = rememberPagerState(initialPage = reiter.indexOfFirst { it.name == gewaehlt }.coerceAtLeast(0)) { reiter.size }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { i -> reiter.getOrNull(i)?.let { gewaehlt = it.name } } }
-    // Scrollstand je Reiter nach Namen (5.94): erscheint oder verschwindet „Gefolgt“, bleibt jede Liste, wo sie war
+    // Scroll position per tab by name (5.94): if „Gefolgt“ appears or disappears, every list stays where it was
     val listen = remember { HashMap<String, LazyListState>() }
     fun listeFuer(i: Int): LazyListState? = reiter.getOrNull(i)?.let { r -> listen.getOrPut(r.name) { LazyListState() } }
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -262,9 +262,9 @@ fun CopytradingScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> 
     }
 }
 
-// Politik
+// Politics
 
-// Oben die Wahl zwischen Repraesentantenhaus, Senat und Regierung, darunter die Liste.
+// At the top the choice between House, Senate and government, below it the list.
 @Composable
 private fun PolitikSeite(
     state: AppState,
@@ -276,7 +276,7 @@ private fun PolitikSeite(
     var teil by rememberSaveable { mutableStateOf(CopyStart.teilNehmen()?.takeIf { t -> PolitikTeil.entries.any { it.name == t } } ?: PolitikTeil.KONGRESS.name) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
-        // Der gewählte Reiter „Weitere“ rückt ganz ins Bild (Runde 9a, 2513)
+        // The selected tab „Weitere“ moves fully into view (round 9a, 2513)
         val reiterRolle = rememberScrollState()
         LaunchedEffect(teil) { if (teil == PolitikTeil.WEITERE.name) reiterRolle.animateScrollTo(reiterRolle.maxValue) }
         Row(
@@ -298,14 +298,14 @@ private fun PolitikSeite(
                 PolitikTeil.KONGRESS -> KongressListe(state, stand, gefolgt, liste, oeffnen)
                 PolitikTeil.SENAT -> SenatListe(state, gefolgt, liste, oeffnen)
                 PolitikTeil.REGIERUNG -> RegierungListe(state, gefolgt, liste, oeffnen)
-                // Bundesrichter und weitere Parlamente (5.92, ui/WeitereQuellen.kt)
+                // Federal judges and other parliaments (5.92, ui/WeitereQuellen.kt)
                 PolitikTeil.WEITERE -> WeiterePolitikListe(state, liste, oeffnen)
             }
         }
     }
 }
 
-// Kongress
+// Congress
 
 @Composable
 private fun KongressListe(
@@ -319,7 +319,7 @@ private fun KongressListe(
     val personen = remember(stand.meldungen) {
         ListenMerker.von("kongress-personen", stand.meldungen) { Kongress.personen(stand.meldungen.filter { it.datum >= System.currentTimeMillis() - 365L * 86_400_000L }) }
     }
-    // Mitglieder ohne Suche aus den letzten zwoelf Monaten, Ehemalige aus allen Meldungen; mit Suche beide aus den Treffern
+    // Members without a search from the last twelve months, former ones from all filings; with a search both from the hits
     val bestand = remember(stand.meldungen) { state.kongressMitglieder() }
     val verzeichnis = remember(stand.meldungen) { state.kongressVerzeichnis() }
     val alle = remember(stand.meldungen) { ListenMerker.von("kongress-alle", stand.meldungen) { Kongress.personen(stand.meldungen) } }
@@ -354,7 +354,7 @@ private fun KongressListe(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
             )
         }
-        // Die Verweise auf die Auswertungen stehen oben unter der Suche, nicht ganz unten: Dort fand man sie nicht (22.11.)
+        // The links to the evaluations are at the top below the search, not at the very bottom: nobody found them there (22.11.)
         if (suche.isBlank()) {
             item { NavRow(S.rgTitel, S.rgNav) { oeffnen(CopyRouten.RANGLISTE) } }
             item { NavRow(S.kaTitel, S.kaNav) { oeffnen(CopyRouten.KONGRESS_KAUFT) } }
@@ -366,7 +366,7 @@ private fun KongressListe(
         if (stand.meldungen.isEmpty()) {
             item { EmptyHint(if (stand.laedt || stand.geladenAm == 0L && !stand.fehler) S.copyLoading else S.copyUnavailable) }
         }
-        // Die Personenliste steht weit unten: ein Tipp springt hin
+        // The list of persons is far down: a tap jumps there
         if (suche.isBlank() && stand.meldungen.isNotEmpty()) {
             item(key = "zu-mitgliedern") { NavRow(S.copyMembers) { rolle.launch { liste.zuSchluessel("mitglieder-kopf") } } }
         }
@@ -374,16 +374,16 @@ private fun KongressListe(
             item { SectionHeader(S.copyLatestTrades) }
             val n = neueste
             if (n == null) item { CopyLade() }
-            // Laufnummer im Schluessel, weil eine Meldung dasselbe Geschaeft zweimal enthalten kann
+            // Running number in the key because one filing can contain the same trade twice
             else itemsIndexed(n, key = { i, (m, _) -> "n-$i-${m.docId}" }, contentType = { _, _ -> "geschaeft" }) { zi, (m, g) ->
                 MitTrenner(zi > 0) { GeschaeftZeile(state, g, untertitel = Fmt.date(g.datum), person = m.name) { oeffnen(CopyRouten.person(m.person)) } }
             }
             item(key = "mitglieder-kopf") { SectionHeader(S.copyMembers) }
         }
-        // Suche ohne Treffer: ein Satz statt leerer Fläche (Runde 9a, 2504)
+        // Search without hits: a sentence instead of an empty area (round 9a, 2504)
         if (suche.isNotBlank() && gezeigt.isEmpty() && ehemalige.isEmpty()) item(key = "keine-treffer") { EmptyHint(app.tryfolio.i18n.Runde9aTexte.t("co.keine")) }
         itemsIndexed(gezeigt, key = { _, it -> "p-" + it.schluessel }, contentType = { _, _ -> "abgeordneter" }) { zi, p -> MitTrenner(zi > 0) { AbgeordneterZeile(state, bestand, p, gefolgt, oeffnen, zwoelf = true) } }
-        // Ausgeschiedene mit ihren bisherigen Meldungen (5.96)
+        // Former members with their previous filings (5.96)
         if (ehemalige.isNotEmpty()) {
             item { SectionHeader(S.copyFormer) }
             itemsIndexed(ehemalige, key = { _, it -> "pe-" + it.schluessel }, contentType = { _, _ -> "abgeordneter" }) { zi, p -> MitTrenner(zi > 0) { AbgeordneterZeile(state, bestand, p, gefolgt, oeffnen) } }
@@ -392,7 +392,7 @@ private fun KongressListe(
     }
 }
 
-// Zeile eines Abgeordneten: Partei vorn (seit 5.92), bei Ehemaligen der Zeitraum (5.96).
+// Row of a representative: party in front (since 5.92), for former members the period (5.96).
 @Composable
 private fun AbgeordneterZeile(state: AppState, bestand: Any?, p: Kongress.Person, gefolgt: Set<String>, oeffnen: (String) -> Unit, zwoelf: Boolean = false) {
     val info = remember(bestand, p.schluessel, p.wahlkreis) { Infos.von(state, "k:${p.schluessel}", p.wahlkreis) }
@@ -400,7 +400,7 @@ private fun AbgeordneterZeile(state: AppState, bestand: Any?, p: Kongress.Person
     val unter = remember(info, p.wahlkreis, p.meldungen, p.letzte, zwoelf) {
         listOfNotNull(
             Infos.kurz(info), staat(p.wahlkreis), Infos.zeitraum(info),
-            // Mitglieder zählen die Meldungen der letzten zwölf Monate, in Suche und Liste gleich; Ehemalige alle (Runde 9a, 2502)
+            // Members count the filings of the last twelve months, the same in search and list; former members all (round 9a, 2502)
             if (zwoelf) app.tryfolio.engine.Runde9a.meldungen12(p.meldungen.map { it.datum }, System.currentTimeMillis()).let { n -> app.tryfolio.i18n.Runde9aTexte.t(if (n == 1) "co.meld12.eins" else "co.meld12", n.toString()) } else S.copyFilings(p.meldungen.size),
             S.copyLast(Fmt.date(p.letzte)),
         ).joinToString("  ")
@@ -413,7 +413,7 @@ private fun AbgeordneterZeile(state: AppState, bestand: Any?, p: Kongress.Person
     ) { oeffnen(CopyRouten.person(p.schluessel)) }
 }
 
-// CA11 wird zu CA-11.
+// CA11 becomes CA-11.
 internal fun staat(w: String) = if (w.length > 2) w.take(2) + "-" + w.drop(2).trimStart('0').ifEmpty { "0" } else w
 
 @Composable
@@ -429,27 +429,27 @@ internal fun PersonZeile(name: String, unter: String, gefolgt: Boolean, foto: ap
     }
 }
 
-// Logo, Name, Art und Betragsspanne.
+// Logo, name, type and amount range.
 @Composable
 internal fun GeschaeftZeile(state: AppState, g: Kongress.Geschaeft, untertitel: String, person: String? = null, onClick: () -> Unit) {
     val signal = LocalSignal.current
     val sym = remember(g.kuerzel) { g.kuerzel?.let { CopyRouten.symbol(it) } }
     val anzeigeName = remember(g.kuerzel, g.wert) { CopyRouten.name(g.kuerzel, g.wert) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Optionen mit eigener Zeile: Call oder Put, Basispreis, Verfall, Kontrakte
+    // Options with their own row: call or put, strike price, expiry, contracts
     val option = remember(g) { optionText(g) }
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (sym != null) InstrumentLogo(state, sym, anzeigeName, size = 36) else InstrumentAvatar(g.wert, g.wert, size = 36)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            // Mit Person: die Person groß, darunter der Wert; sonst der Wert groß
+            // With a person: the person large, below it the security; otherwise the security large
             if (person != null) NamenText(person, style = MaterialTheme.typography.titleSmall)
             NamenText(
                 anzeigeName, zusatz = g.kuerzel?.let { " ($it)" } ?: "",
                 style = if (person != null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
             )
             if (option != null) VollText(option, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-            // Darunter das volle Datum mit der Art des Papiers
+            // Below it the full date with the type of security
             val art = if (option != null) null else typText(g.typ)
             PunktText(listOfNotNull(untertitel, art).joinToString("  "), style = MaterialTheme.typography.bodySmall, color = grau)
         }
@@ -471,7 +471,7 @@ internal fun artText(a: Kongress.Art): String = when (a) {
     Kongress.Art.KAUF -> S.vdKaeufe1; Kongress.Art.VERKAUF -> S.copySell; Kongress.Art.TEILVERKAUF -> S.copyPartialSale; Kongress.Art.TAUSCH -> S.copyExchange
 }
 
-// Gehandelte Option, soweit die Meldung sie nennt. null, wenn das Geschaeft keine Option ist.
+// Traded option, as far as the filing names it. null if the trade is not an option.
 internal fun optionText(g: Kongress.Geschaeft): String? {
     if (g.typ != "OP" && app.tryfolio.market.Derivate.aus(g) == null) return null
     val d = app.tryfolio.market.Derivate.aus(g) ?: return S.copyTypeOption
@@ -488,8 +488,8 @@ private fun typText(t: String): String? = when (t) {
     else -> null
 }
 
-// Betragsspanne wie in den Meldungen. Deren Untergrenzen enden auf 1 (1.001, 15.001), gezeigt wird die runde Zahl
-// darunter. In der Anzeigewaehrung auf zwei gueltige Stellen gerundet, genauer sind die Spannen ohnehin nicht.
+// Amount range as in the filings. Their lower bounds end in 1 (1.001, 15.001), shown is the round number
+// below. Rounded to two significant digits in the display currency; the ranges are not more precise anyway.
 internal fun spanne(von: Long, bis: Long?): String {
     val unten = if (von % 1000 == 1L) von - 1 else von
     val (u, zeichen) = Fmt.ausDollar(unten.toDouble())
@@ -499,7 +499,7 @@ internal fun spanne(von: Long, bis: Long?): String {
     return Fmt.mitSymbol(k(u) + "–" + k(Fmt.ausDollar(bis.toDouble()).first), zeichen)
 }
 
-// 12.937 wird zu 13.000, 862 zu 860.
+// 12.937 becomes 13.000, 862 becomes 860.
 internal fun zweiStellen(x: Double): Double {
     if (x <= 0.0 || !x.isFinite()) return 0.0
     val stelle = kotlin.math.floor(kotlin.math.log10(x)).let { e -> (0 until (e - 1).toInt().coerceAtLeast(0)).fold(1.0) { p, _ -> p * 10 } }
@@ -514,10 +514,10 @@ internal fun CopyHinweis(text: String) {
     AufklappText(text, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
 }
 
-// Ende einer Liste: was sie zeigt und was bei den Daten zu beachten ist, damit oben gleich die Eintraege stehen.
+// End of a list: what it shows and what to note about the data, so that the entries are right at the top.
 @Composable
 internal fun CopyFuss(hinweis: String, notiz: String) {
-    // Erklaerung und Anmerkungen hinter Mehr
+    // Explanation and notes behind Mehr
     AufklappText(app.tryfolio.engine.Runde9a.fussText(hinweis, notiz), Modifier.padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 40.dp))
 }
 
@@ -537,7 +537,7 @@ internal fun CopyLade() {
     )
 }
 
-// Darstellung wie bei Senat und Regierung.
+// Rendering as for Senate and government.
 @Composable
 fun KongressPersonScreen(state: AppState, schluessel: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val repo = state.copy
@@ -548,12 +548,12 @@ fun KongressPersonScreen(state: AppState, schluessel: String, onBack: () -> Unit
     var daten by remember { mutableStateOf<List<Pair<Kongress.Meldung, List<Kongress.Geschaeft>?>>?>(null) }
     LaunchedEffect(meldungen) { if (repo != null && meldungen.isNotEmpty()) daten = repo.geschaefte(meldungen) }
     val papier = remember(daten) { daten.orEmpty().filter { (m, g) -> repo?.lesbar(m) != true || g == null } }
-    // Ausgelesene Papiermeldungen: Zahl und unsicher gelesene Zeilen
+    // Extracted paper filings: number and uncertainly read lines
     val ausPapier = remember(meldungen) { meldungen.filter { !it.elektronisch && repo?.papier?.enthaelt(it.docId) == true } }
     PolitikerSeite(
         state = state,
         titel = kopf?.name ?: schluessel.split('|').let { "${it.getOrElse(1) { "" }} ${it[0]}" },
-        // Mit Kurzinfos steht die Kammer dort (seit 5.92)
+        // With short info the chamber is there (since 5.92)
         untertitel = kopf?.takeIf { Infos.von(state, "k:$schluessel", it.wahlkreis) == null }?.let { S.copyHouseOf(staat(it.wahlkreis)) },
         folgeKey = "k:$schluessel",
         daten = daten?.map { (m, g) -> m to (if (repo?.lesbar(m) == true) g else null) },
@@ -570,12 +570,12 @@ fun KongressPersonScreen(state: AppState, schluessel: String, onBack: () -> Unit
         leer = meldungen.isEmpty() && stand.geladenAm > 0,
         zusatz = if (state.vermoegen.containsKey(schluessel)) ({ VermoegenZeile(state, schluessel) }) else null,
         info = Infos.von(state, "k:$schluessel", kopf?.wahlkreis),
-        // Original jeder Meldung als PDF beim Clerk (seit 5.92)
+        // Original of every filing as a PDF at the Clerk (since 5.92)
         pdf = { m -> if (m.docId.startsWith("o-") || m.jahr <= 0) null else app.tryfolio.market.Kongress.meldungAdresse(m.jahr, m.docId) },
     )
 }
 
-// Glocke: Mitteilungen bei neuen Meldungen dieser Person.
+// Bell: notifications on new filings by this person.
 @Composable
 internal fun GlockenKnopf(state: AppState, key: String, name: String) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -606,14 +606,14 @@ internal fun FolgenKnopf(an: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-// Kennzahlen in zwei Spalten; Beschriftungen brechen nur zwischen Woertern um, die Werte einer Reihe stehen auf gleicher Hoehe.
+// Metrics in two columns; labels wrap only between words, the values of a row are at the same height.
 @Composable
 internal fun Kennzahlen(werte: List<Pair<String, String>>, erklaerungen: Map<String, String> = emptyMap()) {
-    // Antippen einer Kennzahl mit Erklaerung oeffnet das Infoblatt (kein Info-Symbol)
+    // Tapping a metric with an explanation opens the info sheet (no info icon)
     var offeneInfo by remember { mutableStateOf<String?>(null) }
     offeneInfo?.let { k -> erklaerungen[k]?.let { MarktInfoBlatt(k, it) { offeneInfo = null } } }
     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp)) {
-        // Zwei Spalten; passt ein Wert bei grosser Systemschrift nicht in die halbe Breite, steht jede Kennzahl in eigener Zeile
+        // Two columns; if a value does not fit in half the width with a large system font, every metric is on its own line
         AdaptivRaster(2, Modifier.fillMaxWidth().padding(vertical = 4.dp), abstandX = 12.dp, abstandY = 8.dp, gleicheHoehe = true) {
             werte.forEach { (k, v) ->
                 Column(Modifier.fillMaxHeight().then(if (k in erklaerungen) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { offeneInfo = k } else Modifier)) {
@@ -626,15 +626,15 @@ internal fun Kennzahlen(werte: List<Pair<String, String>>, erklaerungen: Map<Str
     }
 }
 
-// Investoren
+// Investors
 
 @Composable
 private fun InvestorenListe(state: AppState, gefolgt: Set<String>, liste: LazyListState, oeffnen: (String) -> Unit) {
     val eigene by state.melder13f.collectAsStateWithLifecycle()
-    // Staende, die die App selbst bei der SEC geholt hat, zeichnen die Liste neu
+    // States the app fetched itself from the SEC redraw the list
     @Suppress("UNUSED_VARIABLE") val investorenStand by state.investorenFluss.collectAsStateWithLifecycle()
     val einstellungenKontakt by state.settingsFlow.collectAsStateWithLifecycle()
-    // 13F-Gesamtbild aller Melder: Ranglisten einmal berechnen
+    // 13F overall picture of all filers: calculate rankings once
     val g13 = remember { app.tryfolio.market.Gesamt13f.aktuell }
     val g13Kauf = remember(g13) { g13?.let { app.tryfolio.market.Gesamt13f.meistgekauft(it) }.orEmpty() }
     val g13Verkauf = remember(g13) { g13?.let { app.tryfolio.market.Gesamt13f.meistverkauft(it) }.orEmpty() }
@@ -642,30 +642,30 @@ private fun InvestorenListe(state: AppState, gefolgt: Set<String>, liste: LazyLi
     var g13KaufMehr by rememberSaveable { mutableStateOf(false) }
     var g13VerkaufMehr by rememberSaveable { mutableStateOf(false) }
     val g13Zustand = Gesamt13fZustand(g13Offen, g13KaufMehr, g13VerkaufMehr, { g13Offen = !g13Offen }, { g13KaufMehr = !g13KaufMehr }, { g13VerkaufMehr = !g13VerkaufMehr })
-    // Erklärung der Prozentzahl rechts in jeder Zeile (Bezug, Zeitraum, Grenzen)
+    // Explanation of the percentage on the right in each row (reference, period, limits)
     var seitInfo by rememberBlattOffen("CopytradingScreen:seitInfo#1")
     if (seitInfo) MarktInfoBlatt(app.tryfolio.i18n.Rest2Texte.t("cp.seitTitel"), app.tryfolio.i18n.Rest2Texte.t("cp.seitInfo")) { seitInfo = false }
     var ohneRenditeInfo by rememberBlattOffen("CopytradingScreen:ohneRenditeInfo#1")
     if (ohneRenditeInfo) MarktInfoBlatt(Runde7bTexte.t("c.keineRendite"), Runde7bTexte.t("c.keineRenditeInfo")) { ohneRenditeInfo = false }
-    // Anfangsbuchstaben ohne Doppelte (GAMCO, Gotham, GMO, Glenn Greenberg)
+    // Initials without duplicates (GAMCO, Gotham, GMO, Glenn Greenberg)
     val initialen = remember(state.investoren) { eindeutigeInitialen(state.investoren.map { it.name }) }
     val faellig = remember(state.investoren) { app.tryfolio.engine.Runde10c.faelligeQuartale(state.investoren.map { it.aktuell?.stichtag }, System.currentTimeMillis()) }
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         gesamt13fAbschnitt(state, g13, g13Kauf, g13Verkauf, g13Zustand, oeffnen)
-        // Ist die Meldung fuer das naechste Quartal schon faellig, aber im mitgelieferten Stand noch nicht da, sagt die Liste es
+        // If the filing for the next quarter is already due but not yet in the bundled state, the list says so
         if (faellig != null) item(key = "faellig", contentType = "faellig") {
             Column {
                 Text(
                     Runde10cTexte.t("inv.faellig", faellig.second.toString(), faellig.first), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
-                // Steht die Liste aller Melder noch im Quartal davor, sagt der Satz es
+                // If the list of all filers is still in the previous quarter, the sentence says so
                 val g13Alt = g13?.let { quartalKurz(it.stichtag) }?.takeIf { alt -> alt != faellig.first.let { q -> q.substringBefore(' ') + " " + q.substringAfter(' ').takeLast(2) } }
                 if (g13Alt != null) Text(
                     Runde10cTexte.t("inv.gesamtAlt", g13Alt), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
-                // Ohne Kontaktadresse holt die App die neuen Meldungen nicht selbst: Sprung zu Zugaenge
+                // Without a contact address the app does not fetch the new filings itself: jump to Zugaenge (access)
                 if (app.tryfolio.market.SecInsider.kennung(einstellungenKontakt.secKontakt) == null) Text(
                     app.tryfolio.i18n.DatenstandTexte.t("kontakt.kurz"), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -692,11 +692,11 @@ private fun InvestorenListe(state: AppState, gefolgt: Set<String>, liste: LazyLi
                     Text(inv.name, style = MaterialTheme.typography.titleSmall)
                     Text(inv.firma, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (q != null) PunktText(
-                        // Bei der Kappung steht, dass es die groessten Positionen sind, nicht alle
+                        // With the cap it says that these are the largest positions, not all
                         if (Investoren.gekappt(q)) Runde7bTexte.t("c.invGekappt", quartalName(stichtagMs), Fmt.date(stichtagMs), Fmt.num(q.positionen.size.toDouble(), 0), Fmt.dollarKompakt(q.summe))
                         else Runde2Texte.t("cp.invZeile", quartalName(stichtagMs), Fmt.date(stichtagMs), Fmt.num(q.positionen.size.toDouble(), 0), Fmt.dollarKompakt(q.summe)),
                     )
-                    // Letzte Meldung lange her: der Vermerk steht schon auf der Karte
+                    // Last filing long ago: the note is already on the card
                     veraltet?.let { seit ->
                         Text(
                             Runde7bTexte.t("c.keineMeldung", Fmt.monthShortYear(java.time.YearMonth.parse(seit.take(7)))),
@@ -704,14 +704,14 @@ private fun InvestorenListe(state: AppState, gefolgt: Set<String>, liste: LazyLi
                         )
                     }
                 }
-                // Entwicklung laut Verlaufsdatei in der Anzeigewaehrung; ohne Verlauf sagt die Karte, warum keine Rendite steht
+                // Performance per history file in the display currency; without history the card says why no return is shown
                 if (verlaufReihe != null) {
                     val r = verlaufReihe
                     val g = r.last().second / r.first().second - 1
                     val seitJahr = remember(r.first().first) { java.time.Instant.ofEpochMilli(r.first().first).atZone(java.time.ZoneOffset.UTC).year }
                     Column(horizontalAlignment = Alignment.End, modifier = Modifier.clickable { seitInfo = true }.padding(start = 12.dp)) {
                         Text(Fmt.signedPct(g * 100, 0), style = MaterialTheme.typography.titleSmall, color = LocalSignal.current.forChange(g), maxLines = 1, softWrap = false)
-                        // Kurz und einzeilig: „seit Sept. 2021“ mit vollem Jahr (Runde 9a, 2521); die Karte behält so ihre Breite für den Namen
+                        // Short and on one line: „seit Sept. 2021“ with the full year (round 9a, 2521); the card keeps its width for the name this way
                         Text(app.tryfolio.i18n.Runde9aTexte.t("inv.seit", Fmt.monthShort(r.first().first) + " " + seitJahr),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                     }
@@ -740,7 +740,7 @@ private fun InvestorenListe(state: AppState, gefolgt: Set<String>, liste: LazyLi
     }
 }
 
-// Suchfeld nach beliebigen 13F-Meldern bei der SEC; ein Treffer wird geladen, gespeichert und geoeffnet.
+// Search field for any 13F filer at the SEC; a hit is loaded, saved and opened.
 @Composable
 private fun MelderSuche(state: AppState, oeffnen: (String) -> Unit) {
     var eingabe by rememberSaveable { mutableStateOf("") }
@@ -749,7 +749,7 @@ private fun MelderSuche(state: AppState, oeffnen: (String) -> Unit) {
     var waehlt by remember { mutableStateOf<String?>(null) }
     var fehler by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    // Das Feld steht mitten in der Liste: Mit dem Fokus und mit jedem Ergebnis rueckt es ueber die Tastatur
+    // The field is in the middle of the list: with focus and with every result it moves above the keyboard
     val insBild = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     var fokus by remember { mutableStateOf(false) }
     val t = eingabe.trim()
@@ -785,7 +785,7 @@ private fun MelderSuche(state: AppState, oeffnen: (String) -> Unit) {
         if (meldung != null) Text(meldung, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         if (e != null && e.status == AppState.SucheStatus.OK) e.treffer.forEachIndexed { zi, m ->
-            // Ein Melder der Liste oben öffnet seine Karte statt eines zweiten Eintrags mit eigenem Stand (Runde 9a, 2520)
+            // A filer from the list above opens its card instead of a second entry with its own state (round 9a, 2520)
             val bekannt = state.investoren.firstOrNull { it.cik.trimStart('0') == m.cik.trimStart('0') }
             MitTrenner(zi > 0) { PersonZeile(bekannt?.name ?: m.name, if (m.eingang.isNotBlank()) S.copyLast(Fmt.date(iso(m.eingang))) else "", false) {
                 if (bekannt != null) oeffnen(CopyRouten.investor(bekannt.id))
@@ -810,7 +810,7 @@ fun InvestorScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (Str
     katalogBereit()
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val secNeuer by state.secNeuer.collectAsStateWithLifecycle()
-    // Ein neuerer Stand, den die App selbst geholt hat, zeichnet die Seite neu; beim Oeffnen prueft sie veraltete Staende sofort
+    // A newer state the app fetched itself redraws the page; on opening it checks outdated states immediately
     @Suppress("UNUSED_VARIABLE") val investorenStand by state.investorenFluss.collectAsStateWithLifecycle()
     LaunchedEffect(id) { state.investorOeffnen(id) }
     val inv = state.investorMit(id)
@@ -821,11 +821,11 @@ fun InvestorScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (Str
     val signal = LocalSignal.current
     val splitStand = splitStand(state)
     val zeilen = remember(inv, splitStand) { inv?.let { Investoren.zeilen(it) }.orEmpty() }
-    // Einmal gruppieren und sortieren statt bei jedem Scroll- oder Klapp-Neuaufbau
+    // Group and sort once instead of on every scroll or expand recomposition
     val gruppen = remember(zeilen) { investorGruppen(zeilen.filter { it.wandel != Investoren.Wandel.VERKAUFT }) }
     val mitZweigen = remember(gruppen) { gruppen.any { g -> g.any { it.position.art == "call" || it.position.art == "put" } } }
     val weg = remember(zeilen) { zeilen.filter { it.wandel == Investoren.Wandel.VERKAUFT } }
-    // [0.82] Aktien mit Kuerzel, groesste zuerst, Anteile auf 100 Prozent (wie beim Nachbilden)
+    // [0.82] Stocks with a ticker, largest first, shares scaled to 100 percent (as when replicating)
     val importListe = remember(inv, splitStand) {
         inv?.let { i -> app.tryfolio.engine.Watchlisten.ausPositionen(Investoren.gewichte(i, 20).map { CopyRouten.symbol(it.first) to it.second }, 20) }.orEmpty()
     }
@@ -888,7 +888,7 @@ fun InvestorScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (Str
                 }
             }
         }
-        // Calls und Puts als eingerueckte, kleinere Unterkategorie direkt unter ihrer Aktie (standardmaessig aufgeklappt)
+        // Calls and puts as an indented, smaller subcategory directly below their stock (expanded by default)
         item { SectionHeader(S.copyHoldings) }
         itemsIndexed(gruppen, key = { i, g -> "z-$i-" + g.first().position.cusip }, contentType = { _, _ -> "investor-gruppe" }) { zi, g ->
             val schluessel = g.first().position.cusip + g.first().position.name
@@ -917,7 +917,7 @@ fun InvestorScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (Str
     }
 }
 
-// Zeilen derselben CUSIP zusammen, Aktie zuerst, groesste Gruppe zuerst.
+// Rows with the same CUSIP together, stock first, largest group first.
 internal fun investorGruppen(zeilen: List<Investoren.Zeile>): List<List<Investoren.Zeile>> =
     zeilen.groupBy { it.position.cusip.ifBlank { it.position.kuerzel ?: it.position.name } }.values
         .map { g -> g.sortedWith(compareBy<Investoren.Zeile> { artRang(it.position.art) }.thenByDescending { it.position.wert }) }
@@ -946,9 +946,9 @@ private fun wandelFarbe(z: Investoren.Zeile, signal: Signal) = when (z.wandel) {
 private fun InvestorZeile(state: AppState, z: Investoren.Zeile, signal: Signal, onOpen: (String) -> Unit) =
     InvestorGruppe(state, listOf(z), signal, onOpen, mitZweigen = false, auf = false) {}
 
-// Bestand eines Investors an einem Wertpapier. Mit Calls oder Puts klappt die Zeile ueber das V rechts auf, darunter
-// stehen Aktie und Optionen mit Wert, Anteil an der Position und Veraenderung.
-// mitZweigen haelt Platz fuer das V frei, damit die Anteile aller Zeilen untereinander stehen.
+// An investor's holding in a security. With calls or puts the row expands via the V on the right, below it
+// are stock and options with value, share of the position and change.
+// mitZweigen reserves space for the V so that the shares of all rows line up.
 @Composable
 private fun InvestorGruppe(
     state: AppState, g: List<Investoren.Zeile>, signal: Signal, onOpen: (String) -> Unit, mitZweigen: Boolean, auf: Boolean, umschalten: () -> Unit,
@@ -970,7 +970,7 @@ private fun InvestorGruppe(
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             NamenText(name, zusatz = kuerzel?.let { " ($it)" } ?: "", style = MaterialTheme.typography.titleSmall)
-            // Mit Unterzweigen stehen Art und Veraenderung dort, hier nur der Wert der ganzen Position
+            // With sub-branches type and change are there, here only the value of the whole position
             PunktText(
                 if (verzweigt) Fmt.dollarKompakt(wert) else listOfNotNull(
                     Fmt.dollarKompakt(wert), artText(p.art), wandelText(z),
@@ -984,7 +984,7 @@ private fun InvestorGruppe(
             }
         }
         if (anteil > 0) Text(Fmt.pct(anteil * 100, 1), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 12.dp), maxLines = 1, softWrap = false)
-        // Optionen mit Nennwert ausserhalb des Gesamtwerts haben keinen Anteil am Depot
+        // Options with a notional value outside the total value have no share of the portfolio
         else if (g.any { it.nennwert }) Text(Runde7bTexte.t("c.nennwert"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp), maxLines = 1, softWrap = false)
         if (mitZweigen) AufklappKnopf(auf, verzweigt, umschalten)
     }
@@ -1005,7 +1005,7 @@ private fun InvestorGruppe(
     }
 }
 
-// Strategien
+// Strategies
 
 @Composable
 private fun StrategienListe(state: AppState, liste: LazyListState, oeffnen: (String) -> Unit) {
@@ -1024,7 +1024,7 @@ private fun StrategienListe(state: AppState, liste: LazyListState, oeffnen: (Str
                         (if (de) s.textDe else s.textEn).substringBefore(". ") + ".",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    // Nur der Balken, die Positionen stehen auf der Seite der Strategie
+                    // Only the bar, the positions are on the strategy's page
                     Aufteilung(s.anteile, Modifier.padding(top = 8.dp), beschriftet = false)
                 }
                 }
@@ -1041,7 +1041,7 @@ private fun risikoName(r: Strategien.Risiko) = when (r) {
     Strategien.Risiko.OFFENSIV -> S.copyOffensive
 }
 
-// Aufteilung einer Strategie: gedaempfte Anteilsfarben wie bei Streuung, darunter die groessten Anteile mit Kuerzel und Prozent
+// Allocation of a strategy: muted share colors as in diversification, below it the largest shares with ticker and percent
 @Composable
 private fun Aufteilung(anteile: List<Pair<String, Double>>, modifier: Modifier = Modifier, beschriftet: Boolean = true) {
     Column(modifier.fillMaxWidth()) {
@@ -1049,7 +1049,7 @@ private fun Aufteilung(anteile: List<Pair<String, Double>>, modifier: Modifier =
             anteile.forEachIndexed { i, (_, w) -> Box(Modifier.weight(w.toFloat()).fillMaxSize().background(AnteilsFarben.folge(i))) }
         }
         if (beschriftet) PunktZeile(
-            // [0.81] Der Name des Fonds statt der Boersenkennung, wo die App ihn kennt (die Kennungen der Xetra sagen ausserhalb Europas nichts)
+            // [0.81] The fund's name instead of the exchange symbol where the app knows it (Xetra symbols mean nothing outside Europe)
             anteile.sortedByDescending { it.second }.map { (sym, w) -> (CopyRouten.katalogName(sym) ?: sym.substringBefore('.')) + " " + Fmt.pct(w * 100, if (w * 100 % 1.0 == 0.0) 0 else 1) },
             Modifier.padding(top = 4.dp),
         )
@@ -1089,7 +1089,7 @@ fun StrategieScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (St
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(CopyRouten.katalogName(sym) ?: sym, style = MaterialTheme.typography.titleSmall)
-                    // Die Boersenkennung sagt ausserhalb Europas nichts: Handelsplatz und Waehrung, die Zeile fuehrt zum Wertpapier
+                    // The exchange symbol means nothing outside Europe: venue and currency, the row leads to the security
                     Text(if (sym.endsWith(".DE")) Runde7bTexte.t("c.xetraEuro") else sym, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(Fmt.pct(w * 100, if (w * 100 % 1.0 == 0.0) 0 else 1), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
@@ -1104,7 +1104,7 @@ fun StrategieScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (St
             laedt -> item { CopyLade() }
             k == null -> item { EmptyHint(S.copyNoHistory) }
             else -> {
-                // Der Zeitraum steht in einer eigenen Zeile und bricht nicht um; die Kennzahlen gelten für ihn, das Diagramm hat eine eigene Wahl (Runde 9a, 2524)
+                // The period is on its own line and does not wrap; the metrics apply to it, the chart has its own choice (round 9a, 2524)
                 item { KeyValueRow(S.widgetZeitraum, S.copyRange(Fmt.date(k.von), Fmt.date(k.bis)), hint = app.tryfolio.i18n.Runde9aTexte.t("st.zeitraumHint")) }
                 item {
                     Kennzahlen(
@@ -1151,7 +1151,7 @@ fun StrategieScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (St
     if (s != null && sparplan) SparplanBlatt(state, s, onDismiss = { sparplan = false })
 }
 
-// Gefolgt
+// Followed
 
 @Composable
 private fun GefolgtListe(
@@ -1178,7 +1178,7 @@ private fun GefolgtListe(
                 val foto = remember(eintrag) { Fotos.von(state, eintrag) }
                 MitTrenner(zi > 0) { PersonZeile(p.name, if (p.id == "vance") S.copyVicePresident else S.copyPresident, true, foto) { oeffnen(CopyRouten.regierung(p.id)) } }
             } else if (eintrag.startsWith("o:")) {
-                // Weitere Regierungsmitglieder (seit 5.91), soweit schon auf dem Geraet
+                // Other government members (since 5.91), as far as already on the device
                 val p = state.ogeRegierung.value?.personen?.firstOrNull { it.id == eintrag.removePrefix("o:") } ?: return@itemsIndexed
                 val foto = remember(eintrag) { Fotos.von(state, eintrag) }
                 MitTrenner(zi > 0) { PersonZeile(p.name, p.amt.ifBlank { S.copyGovernment }, true, foto) { oeffnen(ogeRoute(p.id)) } }
@@ -1199,10 +1199,10 @@ private fun GefolgtListe(
     }
 }
 
-// Nachbilden
+// Replicate
 
-// Nachbilden im Uebungsdepot: Betrag und bei Personen die Zahl der Werte waehlen, Aufteilung ansehen, kaufen.
-// Ausserhalb der Handelszeit legt die App Limit-Orders an (siehe AppState.nachbilden).
+// Replicate in the paper portfolio: choose amount and for persons the number of securities, view the allocation, buy.
+// Outside trading hours the app places limit orders (see AppState.nachbilden).
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NachbildenBlatt(
@@ -1212,23 +1212,23 @@ internal fun NachbildenBlatt(
     mitAnzahl: Boolean,
     notiz: String,
     onDismiss: () -> Unit,
-    // Name aus der Meldung fuer Werte, die der Katalog nicht kennt.
+    // Name from the filing for securities the catalogue does not know.
     namen: (String) -> String? = { null },
-    // Positionen (Name, Anteil am Depot), die unter den groessten stuenden, aber nicht handelbar sind (kein Kuerzel).
+    // Positions (name, share of the portfolio) that would be among the largest but are not tradable (no ticker).
     fehlend: (Int) -> List<Pair<String, Double>> = { emptyList() },
-    // Die Anteile sind auf die gezeigten Werte hochgerechnet (Personen: nur die groessten Aktien mit Kuerzel).
+    // The shares are scaled to the shown securities (persons: only the largest stocks with a ticker).
     hochgerechnet: Boolean = false,
 ) {
     val account by state.account.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    // Der Betrag steht in der Anzeigewaehrung; betrag ist der Euro-Betrag der Kaeufe
+    // The amount is in the display currency; betrag is the euro amount of the purchases
     var betragText by remember { mutableStateOf(Fmt.num(minOf(1000.0, Fmt.zurEingabe(account.cash)).coerceAtLeast(0.0), 0).replace(".", "").replace(",", "")) }
     var anzahl by remember { mutableStateOf(10) }
     var laeuft by remember { mutableStateOf(false) }
     val betrag = Fmt.ausEingabe(betragLesen(betragText) ?: 0.0)
     val liste = remember(anzahl) { gewichte(anzahl) }
     val gebuehren = liste.size * app.tryfolio.engine.Trading.FEE
-    // Angezeigt wird die Summe der einzeln gerundeten Gebuehren: zehn Kaeufe zu 1,10 $ sind 11,00 $, nicht 10,99 $
+    // Shown is the sum of the individually rounded fees: ten purchases at 1,10 $ are 11,00 $, not 10,99 $
     val gebuehrAnzeige = liste.size * (Math.round(Fmt.anzeige(app.tryfolio.engine.Trading.FEE) * 100) / 100.0)
     val nichtDa = remember(anzahl) { fehlend(anzahl) }
     val geht = betrag > 0 && betrag + gebuehren <= account.cash + 1e-9 && liste.isNotEmpty() && !laeuft
@@ -1291,7 +1291,7 @@ internal fun NachbildenBlatt(
 private fun SparplanBlatt(state: AppState, s: Strategien.Strategie, onDismiss: () -> Unit) {
     var betragText by remember { mutableStateOf("200") }
     var tag by remember { mutableStateOf(1) }
-    // Die Monatsrate steht in der Anzeigewaehrung; betrag ist der Euro-Betrag des Plans
+    // The monthly installment is in the display currency; betrag is the plan's euro amount
     val betrag = Fmt.ausEingabe(betragLesen(betragText) ?: 0.0)
     val de = I18n.lang == Lang.DE
     ModalBottomSheet(

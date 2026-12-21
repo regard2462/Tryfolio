@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: Regionen des Aktienfinders aus dem Katalog (Land und Region) und der Anfangszustand des Hintergrund-Auftrags.
+// Version 5.93: regions of the stock finder from the catalog (country and region) and the initial state of the background job.
 class Fassung593FinderRegionenTest {
 
     private fun a(s: String, c: String, x: List<String> = emptyList()) = Catalog.Stock(s = s, n = "Aktie $s", c = c, x = x)
@@ -23,13 +23,13 @@ class Fassung593FinderRegionenTest {
         ))
         val sym = { code: String -> finderAktienIm(code, d).map { it.s } }
 
-        // DAX1 ist ebenfalls eine deutsche Aktie und gehoert dazu
+        // DAX1 is also a German stock and belongs to it
         assertEquals(listOf("DE1", "DAX1"), sym("DEUTSCHLAND"))
         assertEquals(listOf("GB1"), sym("GROSSBRITANNIEN"))
         assertEquals(listOf("CH1"), sym("SCHWEIZ"))
         assertEquals(listOf("JP1"), sym("JAPAN"))
         assertEquals(listOf("CA1"), sym("KANADA"))
-        // Asien enthaelt Japan und Hongkong, nicht China (Schwellenland) und nicht die USA
+        // Asia contains Japan and Hong Kong, not China (emerging market) and not the USA
         val asien = sym("ASIEN")
         assertTrue(asien.containsAll(listOf("JP1", "HK1")))
         assertFalse(asien.contains("CN1"))
@@ -61,7 +61,7 @@ class Fassung593FinderRegionenTest {
         FinderLauf.uebernehmen("ALLE")
         assertEquals("ALLE", FinderLauf.zustand.value.universum)
         assertEquals(42L, FinderLauf.zustand.value.stand)
-        // Ein Markt ohne Treffer im Speicher aendert nichts, ein schon aktueller auch nicht
+        // A market without matches in memory changes nothing, an already current one neither
         FinderLauf.uebernehmen("JAPAN")
         assertEquals("ALLE", FinderLauf.zustand.value.universum)
         FinderLauf.uebernehmen("ALLE")

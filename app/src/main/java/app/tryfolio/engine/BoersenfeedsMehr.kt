@@ -11,21 +11,21 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Boersenwerte aus Zagreb, Ljubljana, Ho-Chi-Minh-Stadt, Hanoi (HNX, UPCoM), Zypern, Trinidad, Baku, Lima und Kasachstan
-// (Globus-Laenderblatt). Je Leser eine echte Antwort der Boerse. Mehrstufige Quellen (Aktienzahl und Kurs getrennt) rechnen
-// Kurs mal Aktienzahl; die Aktienzahlen speichert die App einen Monat, Kurse einen Tag. Notierung.symbol ist "<Boerse>:<Kuerzel>",
-// damit Kandidaten ueber ihre Kennung (gleiche Schreibweise) zugeordnet werden koennen.
+// Market caps from Zagreb, Ljubljana, Ho Chi Minh City, Hanoi (HNX, UPCoM), Cyprus, Trinidad, Baku, Lima and Kazakhstan
+// (globe country sheet). One real response of the exchange per reader. Multi-step sources (share count and price separately) compute
+// price times share count; the app stores share counts for a month, prices for a day. Notierung.symbol is "<Boerse>:<Kuerzel>",
+// so that candidates can be matched by their id (same spelling).
 object BoersenfeedsMehr {
-    // Aktienzahl einer Firma; name schon von Rechtsformen befreit
+    // Share count of a company; name already stripped of legal forms
     data class Aktie(val code: String, val name: String, val anzahl: Double)
 
-    // Kurs aus Hanoi mit englischem Namen, soweit die Zeile ihn nennt
+    // Price from Hanoi with English name, as far as the row states it
     data class HnxKurs(val code: String, val preis: Double, val name: String)
 
-    // Kurs eines Papiers an der Boerse Lima (waehrung ISO-Code), umsatz = Handelsumsatz des Tages als Rangmass
+    // Price of a security on the Lima exchange (waehrung ISO code), umsatz = the day's trading volume as a ranking measure
     data class PeruKurs(val firma: String, val nemonico: String, val name: String, val preis: Double, val waehrung: String, val umsatz: Double, val segment: String = "")
 
-    // Aktien eines Emittenten in Lima: Aktienzahl je Kuerzel des Papiers
+    // Shares of an issuer in Lima: share count per symbol of the security
     data class PeruEmittent(val firma: String, val name: String, val aktien: Map<String, Double>)
 
     val ZAGREB = Boersenfeeds.Quelle("zse", "Zagreb Stock Exchange", setOf("HR"), "", false, false, mehrstufig = true)
@@ -40,7 +40,7 @@ object BoersenfeedsMehr {
     val KASE = Boersenfeeds.Quelle("kase", "Kazakhstan Stock Exchange", setOf("KZ"), "https://kase.kz/en/indexes-and-indicators/shares/kase-index", false, true)
     val ALLE = listOf(ZAGREB, LJUBLJANA, HOSE, HNX, UPCOM, ZYPERN, TRINIDAD, BAKU, LIMA, KASE)
 
-    // Adressen der mehrstufigen Quellen
+    // Addresses of the multi-step sources
     private const val ZSE_PFAD = "https://rest.zse.hr/web/Bvt9fe2peQ7pwpyYqODM/"
     private const val LJSE_PFAD = "https://rest.ljse.si/web/Bvt9fe2peQ7pwpyYqODM/"
     fun zseWertpapiere() = ZSE_PFAD + "securities/XZAG/json"
@@ -56,7 +56,7 @@ object BoersenfeedsMehr {
     const val LIMA_KURSE = "https://dataondemand.bvl.com.pe/v1/stock-quote/market"
     fun limaEmittent(firma: String) = "https://dataondemand.bvl.com.pe/v1/issuers/$firma"
 
-    // Formularfelder der Emittentenliste in Hanoi; markt leer = HNX, "UC" = UPCoM
+    // Form fields of the issuer list in Hanoi; markt empty = HNX, "UC" = UPCoM
     fun hnxFormular(markt: String) = listOf(
         "p_issearch" to "0", "p_keysearch" to "", "p_market_code" to markt, "p_orderby" to "", "p_ordertype" to "",
         "p_currentpage" to "1", "p_record_on_page" to "1000",
@@ -68,7 +68,7 @@ object BoersenfeedsMehr {
 
     private fun zahl(s: String): Double? = s.replace(Regex("[\\s\\u00a0\\u202f,]"), "").toDoubleOrNull()
 
-    // Zahl mit Komma als Dezimaltrenner und Leerzeichen als Tausendertrenner ("5 410,01")
+    // Number with comma as decimal separator and spaces as thousands separator ("5 410,01")
     private fun zahlKomma(s: String): Double? = s.replace(Regex("[\\s\\u00a0\\u202f]"), "").replace(',', '.').toDoubleOrNull()
 
     private fun klartext(s: String): String = entitaeten(s.replace(Regex("<[^>]*>"), " ")).replace(Regex("[\\s\\u00a0]+"), " ").trim()
@@ -78,7 +78,7 @@ object BoersenfeedsMehr {
 
     private val RECHTSFORM = setOf("dd", "doo", "jsc", "ojsc", "cjsc", "saa", "sa", "sac", "plc", "ltd", "limited", "pcl", "ad", "public", "company")
 
-    // Name ohne Rechtsform und Anhaengsel: "INA, d.d." wird "INA", "Integratel Peru S.A.A." wird "Integratel Peru", "(CR with VR_C)" faellt weg
+    // Name without legal form and appendages: "INA, d.d." becomes "INA", "Integratel Peru S.A.A." becomes "Integratel Peru", "(CR with VR_C)" is dropped
     fun reinigen(name: String): String {
         var s = entitaeten(name).replace(Regex("\\(.*?\\)"), " ").replace("\"", "")
         s = s.replace(Regex("(?i)[,\\s]+d\\.\\s?[do]\\.?(o\\.?)?(\\s.*)?$"), "")
@@ -90,7 +90,7 @@ object BoersenfeedsMehr {
         return teile.joinToString(" ").trim(' ', ',', '-', '.')
     }
 
-    // Branche der App aus Wortteilen des Namens (mehrsprachig); leer, wenn nichts passt
+    // The app's industry from word parts of the name (multilingual); empty if nothing matches
     private val BRANCHEN = listOf(
         "VERSICHERUNG" to Regex("insur|osiguranj|zavarovaln|assur|seguro|baohiem|bao viet|bao minh|pvi\\b"),
         "BANKEN" to Regex("bank|banka|banco|securities|finance|financial"),
@@ -117,10 +117,10 @@ object BoersenfeedsMehr {
     private fun notierung(praefix: String, code: String, name: String, wert: Double, waehrung: String, land: String) =
         Notierung(name, "$praefix:$code", wert, waehrung, land, brancheAusName(name))
 
-    // ---------- Zagreb und Ljubljana ----------
+    // ---------- Zagreb and Ljubljana ----------
 
     // securities/<MIC>/json: {"securities":[{"symbol":"HT","name":"HT d.d.","listed_quantity":76550000,"segment_delisting_date":null,
-    // "security_class":"EQTY","security_type":"ORD-SHARE",...}]}. Nur Stammaktien, die nicht ausgelistet sind.
+    // "security_class":"EQTY","security_type":"ORD-SHARE",...}]}. Only ordinary shares that are not delisted.
     fun zseAktien(text: String): List<Aktie> = runCatching {
         json.parseToJsonElement(text).jsonObject["securities"]!!.jsonArray.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
@@ -133,7 +133,7 @@ object BoersenfeedsMehr {
         }
     }.getOrDefault(emptyList())
 
-    // price-list/<MIC>/<Datum>/json: Schlusskurse ("close_price":"21.9000", Euro) der Stammaktien mit Handel an dem Tag; leer an Feiertagen
+    // price-list/<MIC>/<Datum>/json: closing prices ("close_price":"21.9000", euro) of the ordinary shares traded on that day; empty on holidays
     fun zsePreise(text: String): Map<String, Double> = runCatching {
         val aus = HashMap<String, Double>()
         for (e in json.parseToJsonElement(text).jsonObject["securities"]!!.jsonArray) {
@@ -146,10 +146,11 @@ object BoersenfeedsMehr {
         aus
     }.getOrDefault(emptyMap())
 
-    // ---------- Ho-Chi-Minh-Stadt (HOSE) ----------
+    // ---------- Ho Chi Minh City (HOSE) ----------
 
-    // securities/stock?pageIndex=N: {"data":{"list":[{"code":"AAA","name":"An Phat ... Joint Stock Company","securitiesType":1,"outStanding":"393,742,730"}]}}.
-    // securitiesType 1 = Aktie
+    // securities/stock?pageIndex=N: {"data":{"list":[{"code":"AAA","name":"An Phat ... Joint Stock
+    // Company","securitiesType":1,"outStanding":"393,742,730"}]}}.
+    // securitiesType 1 = stock
     fun hoseAktien(text: String): List<Aktie> = runCatching {
         json.parseToJsonElement(text).jsonObject["data"]!!.jsonObject["list"]!!.jsonArray.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
@@ -161,11 +162,11 @@ object BoersenfeedsMehr {
         }
     }.getOrDefault(emptyList())
 
-    // Anzahl der Eintraege einer Seite der Aktienliste (auch Nicht-Aktien), um das Seitenende zu erkennen
+    // Number of entries of a page of the stock list (including non-stocks), to detect the end of pages
     fun hoseSeitenGroesse(text: String): Int = runCatching { json.parseToJsonElement(text).jsonObject["data"]!!.jsonObject["list"]!!.jsonArray.size }.getOrDefault(0)
 
-    // quote-report: {"data":[{"securitySymbol":"AAA","closePrice":"7.08","priorClosePrice":"7.17",...}]}, Preise in 1000 Dong;
-    // Ergebnis in Dong. Ohne Schlusskurs (Sitzung laeuft) gilt der Vortagesschluss.
+    // quote-report: {"data":[{"securitySymbol":"AAA","closePrice":"7.08","priorClosePrice":"7.17",...}]}, prices in 1000 dong;
+    // result in dong. Without a closing price (session running) the previous close applies.
     fun hoseKurse(text: String): Map<String, Double> = runCatching {
         val aus = HashMap<String, Double>()
         for (e in json.parseToJsonElement(text).jsonObject["data"]!!.jsonArray) {
@@ -179,10 +180,11 @@ object BoersenfeedsMehr {
         aus
     }.getOrDefault(emptyMap())
 
-    // ---------- Hanoi (HNX) und UPCoM ----------
+    // ---------- Hanoi (HNX) and UPCoM ----------
 
-    // ListSearch_Datas: {"Content":"<html>...<tr>...<td>Nr</td><td>Kuerzel</td><td>Name</td>[<td>Branche</td>]<td>Datum</td><td>KLNY</td><td>KLLH</td></tr>"}.
-    // Die letzte Zelle ist die Zahl der Aktien (Punkte als Tausendertrenner).
+    // ListSearch_Datas:
+    // {"Content":"<html>...<tr>...<td>Nr</td><td>Kuerzel</td><td>Name</td>[<td>Branche</td>]<td>Datum</td><td>KLNY</td><td>KLLH</td></tr>"}.
+    // The last cell is the number of shares (dots as thousands separator).
     fun hnxAktien(text: String): List<Aktie> = runCatching {
         val html = json.parseToJsonElement(text).jsonObject["Content"]!!.jsonPrimitive.content
         Regex("<tr[^>]*>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(html).mapNotNull { r ->
@@ -194,7 +196,7 @@ object BoersenfeedsMehr {
     }.getOrDefault(emptyList())
 
     // GetStockInBasket: {"success":1,"obj":["|ADC|ADC_stock_name*ADC|...|ADC_close_price*18.0*4|...|<Name vi>|<Name en>|NY|LIS"]}.
-    // Kurs in 1000 Dong; Ergebnis in Dong. Ohne Handel steht dort der Referenzpreis.
+    // Price in 1000 dong; result in dong. Without trades the reference price is shown there.
     fun hnxKurse(text: String): List<HnxKurs> = runCatching {
         json.parseToJsonElement(text).jsonObject["obj"]!!.jsonArray.mapNotNull { e ->
             val zeile = (e as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
@@ -207,7 +209,7 @@ object BoersenfeedsMehr {
         }
     }.getOrDefault(emptyList())
 
-    // ---------- Zusammenfuehren (Kurs mal Aktienzahl) ----------
+    // ---------- Combining (price times share count) ----------
 
     fun malAnzahl(aktien: List<Aktie>, preise: Map<String, Double>, praefix: String, waehrung: String, land: String): List<Notierung> =
         aktien.mapNotNull { a ->
@@ -225,11 +227,11 @@ object BoersenfeedsMehr {
         }
     }
 
-    // ---------- Zypern ----------
+    // ---------- Cyprus ----------
 
-    // Tabellen "Main market", "Alternative market", "Surveillance market" mit Zeilen Kuerzel, Name, Datum, Aktienzahl, Kurs, Faktor,
-    // Boersenwert in Euro (Komma als Tausendertrenner); danach folgen Anleihen. Fonds und Zweitnotierungen auslaendischer Banken
-    // ("CR with VR") fallen weg.
+    // Tables "Main market", "Alternative market", "Surveillance market" with rows symbol, name, date, share count, price, factor,
+    // market cap in euro (comma as thousands separator); bonds follow after. Funds and secondary listings of foreign banks
+    // ("CR with VR") are dropped.
     fun zypern(html: String): List<Notierung> {
         val aktien = html.substringBefore("TREASURY", html)
         val aus = ArrayList<Notierung>()
@@ -243,9 +245,9 @@ object BoersenfeedsMehr {
         return aus
     }
 
-    // ---------- Trinidad und Tobago ----------
+    // ---------- Trinidad and Tobago ----------
 
-    // Namen der groessten Werte (die Tabelle nennt nur Kuerzel)
+    // Names of the largest values (the table states only symbols)
     private val TT_NAMEN = mapOf(
         "RFHL" to "Republic Financial Holdings", "CIBC" to "CIBC Caribbean", "FCGFH" to "First Citizens Group Financial Holdings",
         "SBTT" to "Scotiabank Trinidad and Tobago", "NCBFG" to "NCB Financial Group", "AMCL" to "ANSA McAL", "MASSY" to "Massy Holdings",
@@ -255,8 +257,8 @@ object BoersenfeedsMehr {
         "OCM" to "One Caribbean Media", "GML" to "Guardian Media",
     )
 
-    // Tabellen je Sektor (values-and-index-summary): Zeilen "Kuerzel | Issued Share Capital | Capitalisation Value | ..." (TTD), jede Tabelle
-    // endet mit einer Zeile "<Sektor> Sector Totals". Summenzeilen, Fonds, Dollarwerte und Sonstiges ("NON-SECTOR") fallen weg.
+    // Tables per sector (values-and-index-summary): rows "Kuerzel | Issued Share Capital | Capitalisation Value | ..." (TTD), each table
+    // ends with a row "<Sektor> Sector Totals". Total rows, funds, dollar values and other ("NON-SECTOR") are dropped.
     fun trinidad(html: String): List<Notierung> {
         val aus = ArrayList<Notierung>()
         var offen = ArrayList<Pair<String, Double>>()
@@ -278,10 +280,10 @@ object BoersenfeedsMehr {
         return aus
     }
 
-    // ---------- Aserbaidschan ----------
+    // ---------- Azerbaijan ----------
 
-    // Tabellen "Main market" und "Standard market": <tr class="issuer ..."> mit ISIN, Name (Link), Datum, Kurs, Datum, Makler, Menge, Referenzkurs,
-    // Nennwert, Boersenwert (AZN, Leerzeichen als Tausendertrenner)
+    // Tables "Main market" and "Standard market": <tr class="issuer ..."> with ISIN, name (link), date, price, date, broker, quantity, reference price,
+    // nominal value, market cap (AZN, spaces as thousands separator)
     fun baku(html: String): List<Notierung> {
         val aus = ArrayList<Notierung>()
         for (r in Regex("<tr class=\"issuer[^\"]*\"[^>]*>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(html)) {
@@ -293,10 +295,10 @@ object BoersenfeedsMehr {
         return aus
     }
 
-    // ---------- Kasachstan ----------
+    // ---------- Kazakhstan ----------
 
-    // Tabelle "Representative list of KASE Index": Nr, Kuerzel, Name, Kurs, Trend, Schlusskurs, Gewicht, Aktienzahl, Streubesitz, Faktor
-    // (Leerzeichen als Tausendertrenner, Komma als Dezimaltrenner); Boersenwert = Kurs mal Aktienzahl in Tenge
+    // Table "Representative list of KASE Index": no., symbol, name, price, trend, closing price, weight, share count, free float, factor
+    // (spaces as thousands separator, comma as decimal separator); market cap = price times share count in tenge
     fun kase(html: String): List<Notierung> {
         val ab = html.substringAfter("Representative list of KASE Index", "")
         val tabelle = ab.substringAfter("<tbody", "").substringBefore("</tbody>")
@@ -315,7 +317,7 @@ object BoersenfeedsMehr {
     // ---------- Lima ----------
 
     // stock-quote/market: {"content":[{"companyCode":"21400","nemonico":"ALICORC1","shortName":"Alicorp","last":13.3,"previous":13.3,"currency":"S/",
-    // "negotiatedNationalAmount":85197.0}]}; companyCode "XXX" = auslaendisches Papier. Preis: letzter Kurs, sonst Vortag.
+    // "negotiatedNationalAmount":85197.0}]}; companyCode "XXX" = foreign security. Price: last price, otherwise previous day.
     fun peruKurse(text: String): List<PeruKurs> = runCatching {
         json.parseToJsonElement(text).jsonObject["content"]!!.jsonArray.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
@@ -343,7 +345,7 @@ object BoersenfeedsMehr {
         PeruEmittent(firma, reinigen(o["companyName"]?.jsonPrimitive?.contentOrNull ?: firma), aktien)
     }.getOrNull()
 
-    // Boersenwert je Emittent: Summe aus Kurs mal Aktienzahl aller Gattungen mit Kurs, in der Waehrung der Gattung mit dem groessten Wert
+    // Market cap per issuer: sum of price times share count of all share classes with a price, in the currency of the class with the largest value
     fun peruWerte(kurse: List<PeruKurs>, emittenten: Map<String, PeruEmittent>): List<Notierung> {
         val aus = ArrayList<Notierung>()
         for ((firma, liste) in kurse.groupBy { it.firma }) {
@@ -357,7 +359,7 @@ object BoersenfeedsMehr {
         return aus
     }
 
-    // Zwischenspeicher der Aktienzahlen: eine Zeile je Aktie, Felder durch Tabulator
+    // Cache of share counts: one line per stock, fields separated by tab
     fun aktienSpeichern(l: List<Aktie>): String = l.joinToString("\n") { it.code + "\t" + it.name + "\t" + it.anzahl.toLong() }
 
     fun aktienLaden(text: String): List<Aktie> = text.lines().mapNotNull { z ->
@@ -365,7 +367,7 @@ object BoersenfeedsMehr {
         Aktie(f[0], f[1], f[2].toDoubleOrNull() ?: return@mapNotNull null)
     }
 
-    // Zwischenspeicher der Emittenten in Lima: eine Zeile je Emittent "Firma TAB Name TAB Kuerzel=Anzahl;Kuerzel=Anzahl"
+    // Cache of issuers in Lima: one line per issuer "Firma TAB Name TAB Kuerzel=Anzahl;Kuerzel=Anzahl"
     fun emittentenSpeichern(m: Map<String, PeruEmittent>): String = m.values.joinToString("\n") { e ->
         e.firma + "\t" + e.name + "\t" + e.aktien.entries.joinToString(";") { it.key + "=" + it.value.toLong() }
     }

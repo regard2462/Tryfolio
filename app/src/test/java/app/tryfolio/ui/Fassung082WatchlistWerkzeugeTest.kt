@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Werkzeuge in der Analyse einer Watchlist als Portfolio.
+// Tools in the analysis of a watchlist as a portfolio.
 class Fassung082WatchlistWerkzeugeTest {
 
     private fun vp(sym: String, qty: Double, preis: Double) =
@@ -28,12 +28,12 @@ class Fassung082WatchlistWerkzeugeTest {
         assertTrue(PortfolioTool.DIVIDENDS in tools || PortfolioTool.WEALTH in tools)
         assertTrue(PortfolioTool.GRENZE in tools)
         assertTrue(PortfolioTool.FAKTOREN in PERSONEN_ERLAUBT)
-        // Nur Werkzeuge, die allein aus Positionen und Werten des fremden Depots rechnen
+        // Only tools that calculate solely from positions and values of the foreign portfolio
         assertTrue(PortfolioTool.ROTATION !in PERSONEN_ERLAUBT)
         assertTrue(PortfolioTool.BACKTEST !in PERSONEN_ERLAUBT)
     }
 
-    // Der Tipp auf ein Werkzeug meldet onWerkzeug. Ohne gemerkten Zustand im Aufrufer blieb er ohne Wirkung.
+    // The tap on a tool reports onWerkzeug. Without remembered state in the caller it had no effect.
     @Test fun dasBlattDerWatchlistAnalyseHaeltReiterUndWerkzeug() {
         val q = File(DauerregelnHilfe.quellen(), "ui/WatchlistAnalyse.kt").readText()
         assertTrue(q.contains("onWerkzeug = { werkzeug = it }"))

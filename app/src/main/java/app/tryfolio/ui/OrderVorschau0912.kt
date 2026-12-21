@@ -25,11 +25,11 @@ import app.tryfolio.orderVorschauDurchschau0912
 import app.tryfolio.orderVorschauRendite0912
 import app.tryfolio.ui.umbruch.Text
 
-// Vorher-Nachher-Zeilen in der Uebersicht des Orderblatts (09.12.2026), unter "Guthaben danach" und vor den Warnungen:
-// Anteil der Position am Depot, Dividendenrendite des Depots, Branche und Land mit ETF-Durchschau, beim Verkauf Gewinn und
-// Steuer. Die Durchschau und die Rendite laden im Hintergrund; ihre Zeilen stehen von Anfang an da (feste Hoehe, nichts springt).
+// Before-after rows in the overview of the order sheet (09.12.2026), below "Guthaben danach" (balance afterwards) and above the warnings:
+// share of the position in the portfolio, dividend yield of the portfolio, sector and country with ETF look-through, on sale profit and
+// tax. The look-through and the yield load in the background; their rows are there from the start (fixed height, nothing jumps).
 
-// Zeile mit Bezeichnung, Wert und optionaler Nebenangabe; ein Tipp zeigt darunter die Erklaerung.
+// Row with label, value and optional secondary figure; a tap shows the explanation below it.
 @Composable
 private fun VorschauZeile(schluessel: String, label: String, wert: String, farbe: Color?, info: String, hint: String? = null) {
     var offen by rememberSaveable(schluessel) { mutableStateOf(false) }
@@ -52,11 +52,11 @@ internal fun OrderVorschauZeilen(
 ) {
     if (!betrag.isFinite() || betrag <= 0.0 || menge <= 0.0) return
     val signal = LocalSignal.current
-    // Bei Limit und Stopp zaehlt die Position zum Marktkurs (Wert im Depot), wie in der Durchschau; der Kurs der Order gilt nur fuer die Steuer
+    // For limit and stop the position counts at the market price (value in the portfolio), as in the look-through; the order's price applies only to tax
     val wertBetrag = if (marktorder || marktkurs <= 0.0) betrag else menge * marktkurs
     val v = remember(key, kauf, betrag) { state.valuation.value }
 
-    // 1. Gewicht der Position: Kauf und Verkauf
+    // 1. Weight of the position: buy and sell
     val gewicht = remember(key, kauf, wertBetrag) {
         OrderVorschau0912.gewicht(v.securities + v.cash, v.positions.filter { it.key == key }.sumOf { it.value }, wertBetrag, kauf, Trading.FEE)
     }
@@ -68,8 +68,8 @@ internal fun OrderVorschauZeilen(
         )
     }
 
-    // 2. Branche und Land (Anteile am ganzen Depot wie "Anteil am Depot") nach der Durchschau mit den ETF-Bestaenden des Depots.
-    // Beim Rechnen stehen zwei Platzhalter; danach nur die Zeilen, die sich aendern.
+    // 2. Sector and country (shares of the whole portfolio like "Anteil am Depot") after the look-through with the portfolio's ETF holdings.
+    // While computing there are two placeholders; afterwards only the rows that change.
     val typ = Symbols.typeOf(symbol)
     val mitWert = !hebelprodukt && (typ == AssetType.STOCK || typ == AssetType.ETF)
     if (mitWert) {
@@ -86,7 +86,7 @@ internal fun OrderVorschauZeilen(
             VorschauZeile("land", T.t("land"), T.t("rechnet"), null, T.t("gr.info"))
         } else if (d != null) {
             val hinweis = if (d.ohneEtfBestand) T.t("gr.ohneBestand") else null
-            // Laender kommen als ISO-2-Code: Name aus der Laenderkarte (Deutsch oder Englisch), sonst Tabelle, sonst der Code
+            // Countries come as ISO-2 code: name from the country map (German or English), otherwise the table, otherwise the code
             val deutsch = app.tryfolio.i18n.I18n.locale.language == "de"
             val landName = { a2: String -> karte?.nachA2(a2)?.name(deutsch) ?: S.countryName(a2) }
             @Composable fun zeile(id: String, labelKey: String, g: OrderVorschau0912.Gruppe?, name: (String) -> String, nebenangabe: String?) {
@@ -102,7 +102,7 @@ internal fun OrderVorschauZeilen(
         }
     }
 
-    // 3. Dividendenrendite des Depots, wenn der Wert Dividende zahlt (Aktien und ETFs) und sie sich aendert
+    // 3. Dividend yield of the portfolio if the security pays a dividend (stocks and ETFs) and it changes
     if (!hebelprodukt && (typ == AssetType.STOCK || typ == AssetType.ETF)) {
         val rend by produceState<Pair<Boolean, OrderVorschau0912.VorNach?>>(false to null, key, kauf, wertBetrag) {
             value = true to state.orderVorschauRendite0912(key, symbol, wertBetrag, kauf)
@@ -112,13 +112,13 @@ internal fun OrderVorschauZeilen(
         else if (r != null && !OrderVorschau0912.gleich(r.vorher, r.nachher, 2)) VorschauZeile("div", T.t("div"), wechsel(r, 2), null, T.t("div.info"))
     }
 
-    // 4. Verkauf: geschaetzter Gewinn und Steuer, bei Limit und Stopp zum Kurs der Order
+    // 4. Sale: estimated profit and tax, for limit and stop at the order's price
     if (!kauf) {
         val vorschau = remember(key, menge, kurs, marktorder) { state.previewSell(key, menge, if (marktorder) 0.0 else kurs) }
         val info = T.t(if (marktorder) "verkauf.info" else "verkauf.infoOrder")
         vorschau?.let { tx ->
             val gewinn = tx.realized >= 0.0
-            // [0.90] In einer Fremdwaehrung mit dem Kurs der Kauftage fuer den Kaufwert (VerkaufTagKurs)
+            // [0.90] In a foreign currency with the rate of the purchase days for the cost value (VerkaufTagKurs)
             val pos = state.account.value.positions.firstOrNull { it.key == key }
             val anzeige = pos?.let { app.tryfolio.engine.VerkaufTagKurs.vorschau(it, tx, state.settingsFlow.value.kostenbasisMethode) }?.realisiert ?: tx.realized
             VorschauZeile(

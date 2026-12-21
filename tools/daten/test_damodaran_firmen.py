@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# Tests fuer damodaran_firmen.py mit erfundenen Zeilen (keine Netzabrufe).
-# Aufruf im Repo-Ordner: python -I tools/daten/test_damodaran_firmen.py
+# Tests for damodaran_firmen.py with made-up rows (no network fetches).
+# Invocation in the repo folder: python -I tools/daten/test_damodaran_firmen.py
 import io
 import os
 import sys

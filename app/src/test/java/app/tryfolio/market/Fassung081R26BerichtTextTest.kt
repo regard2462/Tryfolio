@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 26: Auszug aus dem Text eines 10-K (Geschaeftsmodell, Segmente, Wettbewerber, Risikoueberschriften) mit kleinen Textproben.
+// Round 26: excerpt from the text of a 10-K (business model, segments, competitors, risk headings) with small text samples.
 class Fassung081R26BerichtTextTest {
 
     private val fuell = "Widgets are sold through distributors and direct channels around the world. ".repeat(8)
@@ -52,7 +52,7 @@ class Fassung081R26BerichtTextTest {
         val g = f!!.geschaeft
         assertEquals(3, g.size)
         assertTrue(g[0].startsWith("Acme designs and sells widgets"))
-        // Ein Punkt hinter einer Abkuerzung beendet keinen Satz
+        // A period after an abbreviation does not end a sentence
         assertTrue(g[1].contains("Beta Inc. In 1999"))
         assertFalse(g.joinToString(" ").contains("forward-looking"))
     }
@@ -60,7 +60,7 @@ class Fassung081R26BerichtTextTest {
     @Test fun inhaltsverzeichnisUndVersteckterKopfZaehlenNicht() {
         val z = BerichtText.zeilen(bericht(drei)).map { BerichtText.Z(it) }
         assertFalse(z.any { it.klar.contains("Hidden Entity") })
-        // Das Inhaltsverzeichnis steht in einer Zeile mit Seitenzahl
+        // The table of contents is in one line with page number
         assertTrue(z.any { it.klar == "Item 1. Business 4" })
         assertTrue(z.any { it.klar == "Item 1. Business" })
     }
@@ -76,7 +76,7 @@ class Fassung081R26BerichtTextTest {
         val f = BerichtText.auszug(bericht(drei), "10-K", "2026-02-26")!!
         assertEquals(listOf("AMD", "Broadcom", "Intel", "Qualcomm"), f.wettbewerber)
         assertEquals("", f.wettbewerbSatz)
-        // Ohne Namen steht der Satz im Wortlaut
+        // Without names the sentence is verbatim
         val ohne = bericht(drei).replace("such as AMD, Broadcom, Intel, and Qualcomm", "such as other chip makers and software firms")
         val g = BerichtText.auszug(ohne, "10-K", "2026-02-26")!!
         assertTrue(g.wettbewerber.isEmpty())
@@ -84,8 +84,8 @@ class Fassung081R26BerichtTextTest {
     }
 
     @Test fun leserBrauchtTextHinterDemTreffer() {
-        // Ein Treffer ganz am Ende des gelesenen Stuecks (hier fast am Ende) beendet das Lesen nicht vorzeitig
-        // Die Ueberschrift endet etwa 120 Bytes vor der ersten Pruefstelle (196 608 Bytes): dahinter steht dort noch kaum Text
+        // A hit at the very end of the piece read (here almost at the end) does not end reading early
+        // The heading ends about 120 bytes before the first checkpoint (196 608 bytes): behind it there is hardly any text there yet
         val kopf = "<div>x</div>".repeat(16_371) + "<div>Item 1A. Risk Factors</div>"
         val roh = (kopf + "<div>y</div>".repeat(40_000)).toByteArray()
         val text = BerichtText.lesenBericht(java.io.ByteArrayInputStream(roh), max = roh.size.toLong() * 2, nachRisiko = 30_000)
@@ -96,7 +96,7 @@ class Fassung081R26BerichtTextTest {
         assertEquals(emptyList<String>(), BerichtText.wettbewerber("Competitors include cloud providers, large suppliers and many others.").namen)
         assertEquals(listOf("Amazon AWS", "Google Cloud"), BerichtText.wettbewerber("Competitors such as Amazon AWS, Google Cloud or smaller firms. Later text.").namen)
         assertEquals(emptyList<String>(), BerichtText.wettbewerber("Competitors, including Linux. That is one name only.").namen)
-        // Nur Saetze, die von Wettbewerb sprechen
+        // Only sentences that speak of competition
         assertEquals(emptyList<String>(), BerichtText.wettbewerber("We buy parts from suppliers such as Foo, Bar and Baz.").namen)
     }
 
@@ -119,7 +119,7 @@ class Fassung081R26BerichtTextTest {
     @Test fun risikoUeberschriftenAusFettemSatzAmAnfang() {
         val f = BerichtText.auszug(bericht(drei), "10-K", "2026-02-26")!!
         assertEquals(drei, f.risiken)
-        // Kategorie-Ueberschriften ohne Satzende und Verweise zaehlen nicht
+        // Category headings without sentence end and cross-references do not count
         assertFalse(f.risiken.any { it.startsWith("Risks Related") || it.startsWith("Item 1A") })
     }
 
@@ -127,7 +127,7 @@ class Fassung081R26BerichtTextTest {
         val viele = (1..7).map { "Customer concentration number $it could harm our business and our results." }
         val f = BerichtText.auszug(bericht(viele), "10-K", "2026-02-26")!!
         assertEquals(viele.take(5), f.risiken)
-        // Ohne Schluesselwort die ersten drei
+        // Without keyword the first three
         val neutral = (1..6).map { "Something unrelated happens in scenario number $it of the report." }
         val g = BerichtText.auszug(bericht(neutral), "10-K", "2026-02-26")!!
         assertEquals(neutral.take(3), g.risiken)
@@ -156,7 +156,7 @@ class Fassung081R26BerichtTextTest {
         val text = BerichtText.lesenBericht(java.io.ByteArrayInputStream(roh), max = roh.size.toLong() * 2, nachRisiko = 50_000)
         assertTrue(text.length < roh.size)
         assertTrue(text.contains("Item 1A. Risk Factors"))
-        // Ohne Risikoabschnitt wird bis zur Grenze gelesen
+        // Without risk section reading goes up to the limit
         val ohne = BerichtText.lesenBericht(java.io.ByteArrayInputStream("<p>x</p>".repeat(1000).toByteArray()), max = 2_000)
         assertEquals(2_000, ohne.length)
     }

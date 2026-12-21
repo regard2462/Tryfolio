@@ -6,8 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.84: Stellenabbau ist ein eigenes Thema (halbes Gewicht), PERSONAL meint nur den Abgang an der Spitze, und Ausbau oder
-// Neubau von Werken und Kapazitaeten zaehlt als Pluspunkt. Eine Schlagzeile kann beides ergeben (Umicore).
+// 0.84: job cuts are their own topic (half weight), PERSONAL means only the departure at the top, and expansion or
+// new construction of plants and capacities counts as a plus point. One headline can yield both (Umicore).
 class Fassung084AusbauStellenabbauTest {
     private fun themen(t: String) = BullBear.themen(t).toSet()
 
@@ -111,7 +111,7 @@ class Fassung084AusbauStellenabbauTest {
 
     @Test(timeout = 5000)
     fun unbekannterGespeicherterNameBleibtLesbar() {
-        // Gespeicherte Schluessel wie "PERSONAL" aus der Zeit vor 0.84 bleiben gueltige Themen
+        // stored keys like "PERSONAL" from the time before 0.84 remain valid topics
         assertEquals(Thema.PERSONAL, Thema.valueOf("PERSONAL"))
         assertEquals(BullBear.Seite.BEAR, Thema.STELLENABBAU.seite)
         assertEquals(BullBear.Seite.BULL, Thema.AUSBAU.seite)

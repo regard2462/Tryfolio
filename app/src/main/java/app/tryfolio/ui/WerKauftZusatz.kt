@@ -16,9 +16,9 @@ import app.tryfolio.market.Handelnde
 import app.tryfolio.market.Politik
 import app.tryfolio.ui.umbruch.Text
 
-// "Wer kauft gerade", Teil 2 (09.12.2026): unter den Zeilen zu Insidern und 13D-Meldern die bekannten Investoren der App (13F, Neu-
-// und Zukaeufe im letzten Quartal) und die Politiker mit Kaeufen in den letzten 90 Tagen. Die Daten kommen aus "Wer handelt den
-// Wert" (HandelndeLader), die Rechnung steht in engine/WerKauft0912.kt. Ohne Treffer bleibt der Platz leer.
+// "Who is buying right now", part 2 (09.12.2026): below the rows on insiders and 13D filers the app's well-known investors (13F, new
+// and additional purchases in the last quarter) and the politicians with purchases in the last 90 days. The data comes from "Wer handelt den
+// Wert" (HandelndeLader), the calculation is in engine/WerKauft0912.kt. Without hits the space stays empty.
 private const val NAMEN = 3
 
 @Composable

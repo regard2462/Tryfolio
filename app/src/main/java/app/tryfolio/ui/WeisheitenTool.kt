@@ -49,13 +49,13 @@ import app.tryfolio.i18n.WeisheitenTexte
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Seite „Börsenweisheiten“ (0.81) im Bündel „Märkte langfristig“: je Weisheit eine Zeile mit Spruch, Urteil und Kernzahl,
-// aufgeklappt Herkunft, Prüfung mit Zahlen und Grafik. Zahlen aus engine/Weisheiten.kt (mitgelieferte Auswertung der
-// Tagesreihe des S&P 500); die Diversifikation rechnet die App aus den Jahresreihen der Börsengeschichte.
+// Page „Börsenweisheiten“ (0.81) in the bundle „Märkte langfristig“: per saying a row with the saying, verdict and core number,
+// expanded origin, test with numbers and graphic. Numbers from engine/Weisheiten.kt (bundled evaluation of the
+// daily series of the S&P 500); the app computes the diversification from the annual series of the market history.
 
 internal fun weisheitText(key: String, vararg w: String): String = WeisheitenTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Wert einer Kennzahl nach dem Formatcode der Datei (n0 n1 Zahl, p0 p1 p2 Prozent, s0 s1 s2 Prozent mit Vorzeichen, y Jahr)
+// Value of a metric according to the file's format code (n0 n1 number, p0 p1 p2 percent, s0 s1 s2 percent with sign, y year)
 internal fun weisheitWert(v: Double, code: String): String = when (code) {
     "n0" -> Fmt.num(v, 0)
     "n1" -> Fmt.num(v, 1)
@@ -69,24 +69,24 @@ internal fun weisheitWert(v: Double, code: String): String = when (code) {
     else -> Fmt.num(v, 1)
 }
 
-// Kennzahlen einer Karte als Texte in der Reihenfolge der Platzhalter
+// Metrics of a card as texts in the order of the placeholders
 internal fun weisheitZahlen(k: Karte): Array<String> {
     val codes = k.f.split(",")
     return Array(k.z.size) { i -> weisheitWert(k.z[i], codes.getOrElse(i) { "n1" }) }
 }
 
-// start: Karte, die aufgeklappt ist und ins Bild gerollt wird (Link aus dem Ausblick); onBack: als eigene Seite mit Zurück-Pfeil
-// und Wegwischen nach unten (Route weisheit/<Karte>)
+// start: card that is expanded and scrolled into view (link from the outlook); onBack: as its own page with back arrow
+// and swipe down to dismiss (route weisheit/<Karte>)
 @Composable
 internal fun WeisheitenSeite(state: AppState, mitTitel: Boolean = true, start: String? = null, onBack: (() -> Unit)? = null) {
     val datei = remember { Weisheiten.datei }
-    // Karten aus den Reihen der Börsengeschichte (Diversifikation, 100 minus Alter, 4-%-Regel, 60/40, Rebalancing) erscheinen nach dem Laden
+    // Cards from the series of the market history (diversification, 100 minus age, 4 % rule, 60/40, rebalancing) appear after loading
     val laufzeit by produceState<List<Karte>>(emptyList()) {
         value = withContext(Dispatchers.Default) {
             runCatching { LangeSichtLader.laden()?.let { Weisheiten.laufzeit(it.anlagen, it.jst) } }.getOrNull().orEmpty()
         }
     }
-    // Einbahnstrasse rechnet aus der Kursreihe des S&P 500 (ab 1928); ohne Netz erscheint die Karte nicht
+    // One-way street computes from the price series of the S&P 500 (from 1928); without network the card does not appear
     val einbahn by produceState<Karte?>(null) {
         value = withContext(Dispatchers.Default) {
             runCatching {
@@ -106,7 +106,7 @@ internal fun WeisheitenSeite(state: AppState, mitTitel: Boolean = true, start: S
     val rollzustand = rememberLazyListState()
     val dismiss = rememberSwipeDownDismiss(onBack ?: {})
     var gerollt by rememberSaveable { mutableStateOf(false) }
-    // Die Karte des Links liegt weit unten: einmal dorthin rollen, sobald sie in der Liste steht
+    // The link's card is far down: scroll there once as soon as it is in the list
     LaunchedEffect(start, karten) {
         if (start == null || gerollt) return@LaunchedEffect
         val schluessel = buildList {
@@ -171,10 +171,10 @@ internal fun WeisheitenSeite(state: AppState, mitTitel: Boolean = true, start: S
     }
 }
 
-// Route auf die Seite „Börsenweisheiten“ mit aufgeklappter Karte, z. B. weisheit/SELLMAY (Link aus dem Ausblick)
+// Route to the page „Börsenweisheiten“ with an expanded card, e.g. weisheit/SELLMAY (link from the outlook)
 internal const val WEISHEIT_ROUTE = "weisheit/"
 
-// Eigene Seite zu einer Karte mit Zurück-Pfeil, geöffnet über die Route weisheit/<Karte>
+// Own page for a card with back arrow, opened via the route weisheit/<Karte>
 @Composable
 internal fun WeisheitenScreen(state: AppState, start: String?, onBack: () -> Unit) {
     WeisheitenSeite(state, mitTitel = false, start = start, onBack = onBack)
@@ -190,11 +190,11 @@ private fun urteilFarbe(u: Urteil): Color {
     }
 }
 
-// Karten mit Daten von Robert Shiller und aus der Kenneth R. French Data Library (Quellen am Seitenende)
+// Cards with data from Robert Shiller and from the Kenneth R. French Data Library (sources at the end of the page)
 private val SHILLER_KARTEN = setOf("SHILLER", "RULE20", "DIVZINS", "PESSIMISMUS")
 private val FRENCH_KARTEN = setOf("KLEIN", "WERT", "MOMENTUM")
 
-// Spruch und Urteil in einer Zeile, darunter die Kernzahl; aufgeklappt Herkunft, Satz, Grafik und Grenzen der Prüfung
+// Saying and verdict on one line, below it the core number; expanded origin, sentence, graphic and limits of the test
 @Composable
 private fun WeisheitZeile(k: Karte, auf: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -214,7 +214,7 @@ private fun WeisheitZeile(k: Karte, auf: Boolean, onClick: () -> Unit) {
             AufklappPfeil(auf)
         }
         if (auf) {
-            // [0.83] Rule of 40: Steckbrief der Regel, die Herkunftszeile steht dort
+            // [0.83] Rule of 40: profile of the rule, the origin line is there
             if (k.id == "RULE40") AnalyseSteckbrief("rule40", Modifier.padding(top = 6.dp), mitName = false, rand = 0.dp)
             Spacer(Modifier.height(6.dp))
             if (k.id != "RULE40") Text(t("herkunft"), style = MaterialTheme.typography.labelSmall, color = grau)
@@ -224,7 +224,7 @@ private fun WeisheitZeile(k: Karte, auf: Boolean, onClick: () -> Unit) {
             WeisheitGrafik(k)
             t("satz2").takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
             t("grenze").takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(top = 6.dp)) }
-            // Eigene Grundlage der Karte (andere Reihen als der S&P 500), sonst die des Index; Rechenkarten ohne Reihe haben keine
+            // Own basis of the card (other series than the S&P 500), otherwise that of the index; calculator cards without a series have none
             val eigene = weisheitText(k.id + ".grundlage", k.von.toString(), k.bis.toString())
             val grund = eigene.ifEmpty { if (k.von > 0 && k.id !in Weisheiten.LAUFZEIT_IDS) weisheitText("grundlage", k.von.toString(), k.bis.toString()) else "" }
             if (grund.isNotEmpty()) {
@@ -239,7 +239,7 @@ private fun WeisheitGrafik(k: Karte) {
     when (k.art) {
         Art.RENDITE -> {
             val werte = remember(k) { k.balken.map { Kursmuster.Wert(it.w, 0, 0) } }
-            // Wenige Balken: Wert ueber jedem Balken, damit beide Seiten ohne Tippen vergleichbar sind
+            // Few bars: value above each bar so that both sides are comparable without tapping
             val wert: ((Int) -> String)? = if (k.balken.size <= 6) { i -> weisheitWert(k.balken[i].w, k.balken[i].f) } else null
             MusterBalken(werte, 0, name = { weisheitText(k.id + "." + k.balken[it].k) }, wert = wert) { i ->
                 weisheitText(k.id + "." + k.balken[i].k) + " " + weisheitWert(k.balken[i].w, k.balken[i].f)
@@ -263,7 +263,7 @@ private fun WeisheitGrafik(k: Karte) {
     }
 }
 
-// Ein Punkt je Jahr in Reihenfolge der Jahre, grün ab null, sonst rot
+// One dot per year in the order of the years, green from zero, otherwise red
 @Composable
 private fun JahrePunkte(werte: List<Double>) {
     if (werte.isEmpty()) return

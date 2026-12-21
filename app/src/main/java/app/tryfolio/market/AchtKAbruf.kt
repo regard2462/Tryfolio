@@ -15,19 +15,19 @@ import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// Abruf der 8-K-Meldungen eines Emittenten bei der SEC [0.77]: eine Anfrage fuer die Liste, dazu je Aufruf hoechstens
-// fuenf Dokumente mit Item 5.02, fuenf mit Item 2.01 oder 1.01 und fuenf weitere fuer die Angaben zu den Warnzeichen
-// (150 ms Abstand, nacheinander, SEC-Kennung wie bei den uebrigen SEC-Abrufen). Was aus einer Meldung gelesen ist
-// (Rolle, Vereinbarung, Angaben), aendert sich nie und bleibt dauerhaft in einer Datei; ein spaeterer Aufruf liest die
-// naechsten. Antwortet die SEC mit 403 oder 429, bricht das Lesen ab. Das Ergebnis je Wert bleibt zwoelf Stunden im
-// Speicher.
+// Fetch of an issuer's 8-K filings from the SEC [0.77]: one request for the list, plus per call at most
+// five documents with item 5.02, five with item 2.01 or 1.01 and five more for the details on the warning signs
+// (150 ms apart, one after another, SEC identifier as with the other SEC fetches). What has been read from a filing
+// (role, agreement, details) never changes and stays permanently in a file; a later call reads the
+// next ones. If the SEC answers with 403 or 429, reading stops. The result per security stays in
+// memory for twelve hours.
 object AchtKAbruf {
     class Ergebnis(
         val cik: String, val warnzeichen: List<AchtK.Warnzeichen>, val vorgaenge: List<AchtK.Vorgang>, val zusatz: AchtK.Zusatz = AchtK.Zusatz(), val ereignisse: List<AchtK.FormEreignis> = emptyList(),
-        // [0912] Einreichungen, deren Text auf ATM-Programme, variable Wandlung und mehr genehmigte Aktien gelesen wird (VerwaesserungAbruf)
+        // [0912] Filings whose text is read for ATM programs, variable conversion and more authorized shares (VerwaesserungAbruf)
         val kandidaten: List<AchtK.Meldung> = emptyList(),
     ) {
-        // Warnzeichen ohne Boersenwechsel und Entwarnung (AchtK.zaehlt)
+        // Warning signs without change of exchange and all-clear (AchtK.zaehlt)
         val anzahl: Int get() = AchtK.anzahl(warnzeichen)
         val leer: Boolean get() = anzahl == 0 && vorgaenge.isEmpty() && ereignisse.isEmpty()
     }
@@ -40,7 +40,7 @@ object AchtKAbruf {
         val stand: Int = 0,
     )
 
-    // Stand der Leseregeln: Mit jeder Aenderung am Lesen der Meldungen hochzaehlen, dann wird neu gelesen.
+    // Version of the reading rules: increment with every change to how filings are read, then they are read again.
     private const val LESE_STAND = 4
 
     private const val STUNDE = 3_600_000L
@@ -59,8 +59,8 @@ object AchtKAbruf {
 
     private val _schwere = MutableStateFlow<Map<String, Int>>(emptyMap())
 
-    // Zahl der schweren Warnzeichen (Korrektur, Delisting-Hinweis, Insolvenz; ohne Boersenwechsel und Entwarnung) je
-    // Wert, sobald dessen Ergebnis geladen ist.
+    // Number of severe warning signs (restatement, delisting notice, bankruptcy; without change of exchange and all-clear) per
+    // security, as soon as its result has been loaded.
     val schwere: StateFlow<Map<String, Int>> = _schwere.asStateFlow()
 
     fun gemerkt(symbol: String): Ergebnis? = speicher[symbol]?.second
@@ -81,8 +81,8 @@ object AchtKAbruf {
         runCatching { datei.schreiben(json.encodeToString(Gelesen.serializer(), g).encodeToByteArray()) }
     }
 
-    // Ergebnis fuer das Symbol; null, wenn die Liste nicht abrufbar war (nichts gemerkt). cikHinweis: CIK aus den
-    // Insiderdaten, sonst aus der Kuerzelliste der SEC. datei: dauerhafter Speicher der gelesenen Meldungen.
+    // Result for the symbol; null if the list could not be fetched (nothing remembered). cikHinweis: CIK from the
+    // insider data, otherwise from the SEC's ticker list. datei: permanent storage of the filings read.
     suspend fun laden(symbol: String, kennung: String, cikHinweis: String?, heute: LocalDate, datei: SichereDatei? = null): Ergebnis? {
         frisch(symbol)?.let { return it }
         return sperre.withLock {
@@ -91,7 +91,7 @@ object AchtKAbruf {
             val kopf = mapOf("User-Agent" to kennung, "Accept" to "*/*")
             var gesperrt = false
             suspend fun holen(url: String): Pair<Int, String?> {
-                // Die SEC hat abgelehnt (403/429, auch in einem frueheren Lauf): kein Abruf bis zum Ende der Sperre
+                // The SEC has refused (403/429, also in an earlier run): no fetch until the block ends
                 if (AbrufAblage.gesperrt("q:sec")) { gesperrt = true; return 0 to null }
                 delay(150)
                 val a = runCatching { api.anfrage(url, kopf, max = 3_000_000) }.getOrNull() ?: return 0 to null
@@ -106,7 +106,7 @@ object AchtKAbruf {
             val emittent = AchtK.name(text).orEmpty()
             var geaendert = false
 
-            // Dokumente mit Item 5.02: Rolle des Abgangs und Angaben dazu
+            // Documents with item 5.02: role of the departure and details on it
             val lokal = HashMap<String, Rolle>()
             for (m in AchtK.fuehrungsKandidaten(liste, heute, rollen.keys, DOKUMENTE_JE_ART)) {
                 if (gesperrt) break
@@ -117,22 +117,22 @@ object AchtKAbruf {
                 if (r != Rolle.KEINE && r != Rolle.UNBEKANNT) details[AchtK.detailKey(m.accession, AchtK.Art.FUEHRUNG)] = AchtKDetail.fuehrung(html, emittent)
                 geaendert = true
             }
-            // Dokumente mit Item 2.01 oder 1.01: Vollzug und Vereinbarung
+            // Documents with item 2.01 or 1.01: completion and agreement
             for (m in AchtK.dealKandidaten(liste, heute, deals.keys, DOKUMENTE_JE_ART)) {
                 if (gesperrt) break
                 val html = holen(SecInsider.archivAdresse(cik, m.accession, m.datei)).second ?: continue
                 deals[m.accession] = AchtK.dealLesen(html, if ("2.01" in m.items) "2.01" else "1.01", emittent)
                 geaendert = true
             }
-            // Angaben zu den uebrigen Warnzeichen aus dem Text der Meldung, neueste zuerst, je Meldung einmal
+            // Details on the other warning signs from the text of the filing, newest first, each filing once
             val alle = rollen + lokal
-            // [0.88] Nur Arten mit lesbarem Dokument (die Formulare der Liste brauchen keinen Abruf)
+            // [0.88] Only types with a readable document (the forms of the list need no fetch)
             val offen = AchtK.warnzeichen(liste, heute, alle, details).filter { it.detail == null && it.art != AchtK.Art.FUEHRUNG && it.art in AchtK.LESBAR }
                 .distinctBy { it.accession }.take(DOKUMENTE_JE_ART)
             for (w in offen) {
                 if (gesperrt) break
                 val html = holen(SecInsider.archivAdresse(cik, w.accession, w.datei)).second ?: continue
-                // Alle Arten der Meldung auf einmal: ein Dokument, ein Abruf
+                // All types of the filing at once: one document, one fetch
                 liste.firstOrNull { it.accession == w.accession }?.let { m ->
                     AchtK.arten(m).filter { it != AchtK.Art.FUEHRUNG && it in AchtK.LESBAR }.forEach { art ->
                         AchtKDetail.lesen(art, html, emittent)?.let { details[AchtK.detailKey(w.accession, art)] = it }
@@ -140,7 +140,7 @@ object AchtKAbruf {
                 }
                 geaendert = true
             }
-            // [0912] Deckblatt der juengsten Jahresberichte: Haken "Fehlerkorrektur" und "Rueckforderungsanalyse" (XBRL dei), nur bis hinter die Haken
+            // [0912] Cover page of the latest annual reports: boxes "error correction" and "recovery analysis" (XBRL dei), only up to just past the boxes
             for (m in AchtK.berichtKandidaten(liste, heute, details.keys, BERICHTE_JE_AUFRUF)) {
                 if (gesperrt) break
                 val deckblatt = try {
@@ -148,7 +148,7 @@ object AchtKAbruf {
                 } catch (_: FirmaSec.Gesperrt) { gesperrt = true; null } ?: continue
                 val kopf = String(deckblatt.bytes, Charsets.UTF_8)
                 val bits = app.tryfolio.engine.BerichtKorrektur.lesen(kopf)
-                // Abgeschnitten, bevor die Haken kamen: nichts merken, sonst gilt der Bericht fuer immer als ohne Haken
+                // Cut off before the boxes appeared: remember nothing, otherwise the report would count as without boxes forever
                 if (bits == 0 && deckblatt.abgeschnitten) continue
                 details[AchtK.detailKey(m.accession, AchtK.Art.BERICHT_KORREKTUR)] =
                     if (bits == 0) Detail(form = m.form.uppercase(), routine = true)
@@ -163,10 +163,10 @@ object AchtKAbruf {
         }
     }
 
-    // [0912, 0.89] Liest den Bericht nur bis kurz hinter die Haken der Fehlerkorrektur (Deckblatt, je nach Firma bei 25 KB bis ueber 2,5 MB, weil
-    // der Kopfteil ix:header alle Kontexte traegt), hoechstens bis BerichtKorrektur.LESE_BYTES. Im Speicher bleibt nur ein Fenster: die letzten
-    // 4 KB vor dem Treffer (dort beginnt das Element) und 8 KB danach, nie der ganze Bericht. Ohne Treffer bis zum Ende bleibt das Fenster leer
-    // (nicht getaggt); ohne Treffer bis zur Grenze ist abgeschnitten gesetzt, dann wird nichts gemerkt.
+    // [0912, 0.89] Reads the report only up to shortly after the error correction boxes (cover page, depending on the company at 25 KB up to over 2.5 MB, because
+    // the header part ix:header carries all contexts), at most up to BerichtKorrektur.LESE_BYTES. Only a window stays in memory: the last
+    // 4 KB before the match (the element starts there) and 8 KB after it, never the whole report. Without a match up to the end the window stays empty
+    // (not tagged); without a match up to the limit, abgeschnitten is set, then nothing is remembered.
     class Deckblatt(val bytes: ByteArray, val abgeschnitten: Boolean)
 
     internal fun deckblattLesen(s: java.io.InputStream): Deckblatt {
@@ -184,7 +184,7 @@ object AchtKAbruf {
             if (n < 0) break
             gelesen += n
             if (!gefunden) {
-                // Mit dem Ende des vorigen Stuecks zusammen suchen: Der Name kann an der Grenze zweier Stuecke stehen
+                // Search together with the end of the previous chunk: the name may lie on the boundary between two chunks
                 val fenster = rest + buf.copyOf(n)
                 val text = String(fenster, Charsets.ISO_8859_1)
                 if (app.tryfolio.engine.BerichtKorrektur.getaggt(text)) {

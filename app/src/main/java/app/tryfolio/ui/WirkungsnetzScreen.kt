@@ -32,9 +32,9 @@ import app.tryfolio.wirkungsBestandMitDurchschau
 import app.tryfolio.wirkungsMessungen
 import java.time.LocalDate
 
-// [Grosses Ganzes 0.73] "Was heisst das fuer mich?": von einer Einflussgroesse zu Laendern, Branchen und den eigenen
-// Werten. Ohne Kennung die Uebersicht aller Groessen, die mindestens einen eigenen Wert treffen; mit Kennung (Route
-// wirkung/<id>) das Blatt einer Groesse. Eine Richtung steht nur, wo sie belegt oder gemessen ist.
+// [Grosses Ganzes 0.73] "Was heisst das fuer mich?" (what does this mean for me?): from an influencing factor to countries, sectors and the own
+// securities. Without an ID the overview of all factors that hit at least one own security; with an ID (route
+// wirkung/<id>) the sheet of one factor. A direction is only shown where it is documented or measured.
 
 private class Netz(val depot: List<Bestand>, val watch: List<Bestand>, val messungen: Map<String, Empfindlichkeit.Ergebnis>, val durchgeschaut: Double? = null)
 
@@ -44,7 +44,7 @@ fun WirkungsnetzScreen(state: AppState, id: String?, onBack: () -> Unit, onOpen:
     val heute = remember { LocalDate.now().toEpochDay() }
     var netz by remember { mutableStateOf<Netz?>(null) }
     var namen by remember { mutableStateOf<Map<String, Pair<String, String>>>(emptyMap()) }
-    // [0.88, Nr. 18] Zoelle und Beitraege des Praesidenten als zusaetzliche Groessen, dazu der Umsatz je Land (kommt nach der Liste)
+    // [0.88, no. 18] Tariffs and posts of the President as additional factors, plus the revenue per country (arrives after the list)
     var politik by remember { mutableStateOf<PolitikStand?>(null) }
     val index = remember(politik) { politik?.let { PolitikWirkung0912.erweitern(basis, it.ergebnis) } ?: basis }
     LaunchedEffect(Unit) {
@@ -53,10 +53,10 @@ fun WirkungsnetzScreen(state: AppState, id: String?, onBack: () -> Unit, onOpen:
         val d = schnell.depot
         val w = schnell.watch
         netz = Netz(d, w, emptyMap())
-        // Die Messungen kommen nach: die Liste steht schon, die Richtung ergaenzt sich
+        // The measurements arrive later: the list is already there, the direction is filled in
         val m = state.wirkungsMessungen(d + w)
         netz = Netz(d, w, m)
-        // [0.88 Welle 2] Danach die Durchschau mit vollen Bestandslisten: das Netz zeigt das wirkliche Exposure ueber ETFs
+        // [0.88 wave 2] Then the look-through with full holdings lists: the network shows the real exposure via ETFs
         val voll = state.wirkungsBestandMitDurchschau(true)
         if (voll.durchgeschaut != null) netz = Netz(voll.depot, voll.watch, m + state.wirkungsMessungen(voll.depot + voll.watch), voll.durchgeschaut)
     }
@@ -94,7 +94,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.uebersicht(
     val treffer = Wirkungsnetz.mitTreffern(alle)
     if (treffer.isEmpty()) item { EmptyHint(S.wnLeer) }
     n.durchgeschaut?.let { d -> item(key = "durchgeschaut") { Text(app.tryfolio.i18n.Welle2Texte.t("w.durch", Fmt.pct(d * 100, 0)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) } }
-    // [0.75] Abgelaufene Groessen fehlen in der Liste; das steht da (Anzahl, Ablauf)
+    // [0.75] Expired factors are missing from the list; that is stated (count, expiry)
     Wirkungsnetz.ausgeblendet(index, heute)?.let { (zahl, bis) ->
         item(key = "abgelaufen") { WeltZeile(S.abhAbgelaufen, zahl.toString(), listOf(S.abhAbgelaufenHinweis(Fmt.date(bis * 86_400_000L)))) }
     }
@@ -126,7 +126,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blatt(
 ) {
     val e = Wirkungsnetz.eintrag(index, id, n.depot, n.watch, n.messungen, heute, umsatz) { a2, de -> namen[a2]?.let { if (de) it.first else it.second } ?: a2 }
     if (e == null) {
-        // [0.75] Eine abgelaufene Groesse sagt, bis wann sie galt, statt nur "offen"
+        // [0.75] An expired factor says until when it applied, instead of only "offen" (open)
         val bis = Wirkungsnetz.abgelaufen(index, id, heute)
         item { EmptyHint(if (bis != null) S.abhAbgelaufenHinweis(Fmt.date(bis * 86_400_000L)) else S.lbOffen) }
         return
@@ -143,7 +143,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blatt(
         else -> null
     }
     if (zur.isNotEmpty() && route != null) item { NavRow(zur, "") { oeffnen(route) } }
-    // Heisst die Groesse selbst wie das Land (Taiwan), steht es nicht noch einmal unter "Laender"
+    // If the factor itself has the same name as the country (Taiwan), it is not listed again under "Laender" (countries)
     val titelName = groesseName(index, id)
     val laenderZeilen = e.laender.filter { a2 -> landName(namen, a2) != titelName }
     if (laenderZeilen.isNotEmpty() && g.typ != Einflussverzeichnis.Typ.LAND) {
@@ -170,7 +170,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.wirkungen(titel: Stri
         val richtung = when (w.richtung) { 1 -> S.abhAussage("LAEUFT_MIT"); -1 -> S.abhAussage("LAEUFT_GEGEN"); else -> S.abhBetroffen }
         val politisch = w.kante.groesse.startsWith("politik:")
         val ueber = if (w.gemessen != null || politisch) null else when (w.kante.ziel.art) { Einflussverzeichnis.ZielArt.WERT -> S.wnGenannt; Einflussverzeichnis.ZielArt.PROFIL -> S.wnUeberProfil; Einflussverzeichnis.ZielArt.LAND -> null; else -> S.wnUeberBranche }
-        // [0.88, Nr. 18] Bei Politik und Laendern steht die Grundlage dabei: Beitrag und Datum oder der Umsatz in dem Land
+        // [0.88, no. 18] For politics and countries the basis is stated: post and date or the revenue in the country
         val grundlage = if (w.gemessen == null && (politisch || w.kante.groesse.startsWith("land:"))) w.kante.beleg(istDeutsch()).takeIf { it.isNotBlank() } else null
         MitTrenner(zi > 0) {
             WeltZeile(

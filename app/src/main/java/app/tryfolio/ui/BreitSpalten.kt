@@ -12,16 +12,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Breitbild auf dem Desktop: Seiten mit vielen Abschnitten untereinander teilen sich ab ZWEI_SPALTEN_AB in zwei Spalten.
-// Auf Android bleibt LocalFensterBreite bei 0 dp, dort aendert sich nichts.
+// Wide screen on desktop: pages with many sections one below another split into two columns from ZWEI_SPALTEN_AB.
+// On Android LocalFensterBreite stays at 0 dp, nothing changes there.
 
-// Breite des Inhaltsbereichs neben der Seitenleiste, gesetzt vom Desktop-Rahmen (0 dp ohne Rahmen)
+// Width of the content area next to the sidebar, set by the desktop frame (0 dp without a frame)
 val LocalFensterBreite = staticCompositionLocalOf { 0.dp }
 
-// Ab dieser Inhaltsbreite zeigen breitenfaehige Seiten zwei Spalten
+// From this content width on, width-capable pages show two columns
 val ZWEI_SPALTEN_AB: Dp = 1200.dp
 
-// Der Rahmen haelt den Inhalt sonst auf Lesebreite. Eine Seite mit zwei Spalten meldet sich hier an, solange sie im Bild ist.
+// The frame otherwise keeps the content at reading width. A page with two columns registers here as long as it is visible.
 @Stable
 class BreitAnspruch {
     var anzahl by mutableIntStateOf(0)
@@ -29,7 +29,7 @@ class BreitAnspruch {
 
 val LocalBreitAnspruch = staticCompositionLocalOf<BreitAnspruch?> { null }
 
-// Wahr, wenn die Seite zwei Spalten zeigen soll. Meldet dabei den Breitenbedarf an den Rahmen.
+// True if the page should show two columns. Also reports the width demand to the frame.
 @Composable
 fun zweiSpaltenAktiv(): Boolean {
     val breit = LocalFensterBreite.current >= ZWEI_SPALTEN_AB
@@ -41,9 +41,9 @@ fun zweiSpaltenAktiv(): Boolean {
     return breit && anspruch != null
 }
 
-// Teilt die Eintraege einer Liste in zwei Spalten: Die Liste wird fuer jede Spalte einmal aufgebaut, die linke nimmt die Eintraege
-// bis vor den ersten Schluessel aus `ab`, die rechte alles ab dort. Die Reihenfolge bleibt lesbar (links zuerst, dann rechts).
-// Die rechte Spalte merkt sich die Schluessel ihrer Eintraege, damit Rollsprunge die richtige Spalte treffen.
+// Splits a list's entries into two columns: the list is built once for each column, the left one takes the entries
+// up to before the first key from `ab`, the right one everything from there on. The order stays readable (left first, then right).
+// The right column remembers the keys of its entries so that scroll jumps hit the right column.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal class SpaltenScope(
     private val d: LazyListScope,

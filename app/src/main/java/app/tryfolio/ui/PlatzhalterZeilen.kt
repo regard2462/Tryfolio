@@ -22,8 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 
-// Platzhalter für eine Wertzeile (Logo, Name, Kurs), solange die Liste lädt: gleiche Höhe und gleicher Aufbau wie AssetRow,
-// damit die Seite beim Eintreffen der Daten nicht springt.
+// Placeholder for a security row (logo, name, price) while the list loads: same height and same layout as AssetRow,
+// so that the page does not jump when the data arrives.
 @Composable
 fun PlatzhalterZeile(trenner: Boolean = false, mitUnterzeile: Boolean = true) {
     val farbe = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
@@ -45,9 +45,9 @@ fun PlatzhalterZeile(trenner: Boolean = false, mitUnterzeile: Boolean = true) {
     }
 }
 
-// Ladefrist eines Platzhalters, die das Verlassen der Komposition uebersteht: Die Liste der Seite entfernt Eintraege ausserhalb des
-// Bildschirms, ein einfacher remember finge beim Zurueckscrollen neu an und der Platzhalter bliebe stehen. Der erste Anblick je
-// Schluessel wird gemerkt; wer laenger als eine Minute nicht zu sehen war, beginnt wieder von vorn.
+// Loading deadline of a placeholder that survives leaving the composition: the page's list removes entries outside the
+// screen, a simple remember would start over on scrolling back and the placeholder would stay. The first sighting per
+// key is remembered; whoever was not visible for more than a minute starts over.
 private val FRIST_ZEITEN = java.util.concurrent.ConcurrentHashMap<Any, LongArray>()
 private const val FRIST_VERGESSEN = 60_000L
 
@@ -70,8 +70,8 @@ internal fun rememberFristAbgelaufen(schluessel: Any, frist: Long): Boolean {
     return abgelaufen
 }
 
-// Gerüst eines datenabhängigen Abschnitts: Solange der Inhalt nichts zeichnet, steht die Überschrift mit einer Fläche in
-// typischer Höhe da. Zeichnet der Inhalt, ersetzt er das Gerüst; kommt nach der Ladefrist nichts, entfällt es.
+// Skeleton of a data-dependent section: as long as the content draws nothing, the heading stands with a surface of
+// typical height. If the content draws, it replaces the skeleton; if nothing comes after the loading deadline, it is dropped.
 @Composable
 fun LadeGeruest(schluessel: Any, titel: String, hoehe: androidx.compose.ui.unit.Dp, frist: Long = 6_000L, leer: String? = null, inhalt: @Composable () -> Unit) {
     val fertig = rememberFristAbgelaufen(schluessel to titel, frist)
@@ -82,7 +82,7 @@ fun LadeGeruest(schluessel: Any, titel: String, hoehe: androidx.compose.ui.unit.
                 SectionHeader(titel)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height((hoehe - 56.dp).coerceAtLeast(24.dp)).clip(RoundedCornerShape(12.dp)).background(farbe))
             }
-            // Fertige Aussage, wenn nach der Ladefrist nichts kam: Ueberschrift mit einem Satz statt eines Platzhalters
+            // Finished statement if nothing came after the loading deadline: heading with one sentence instead of a placeholder
             if (leer != null) Column {
                 SectionHeader(titel)
                 app.tryfolio.ui.umbruch.Text(
@@ -113,8 +113,8 @@ fun LadeGeruest(schluessel: Any, titel: String, hoehe: androidx.compose.ui.unit.
     }
 }
 
-// Gerüst der Ergebnisliste des Aktienfinders, solange der Markt lädt: Ansichtsreiter, Feld für eine Einzelsuche, Filterreihe und
-// Platzhalterzeilen stehen an dem Platz, den die fertige Liste einnimmt, damit Gewichte und Methodik darunter nicht springen.
+// Skeleton of the result list of the stock finder while the market loads: view tabs, field for an individual search, filter row and
+// placeholder rows occupy the place the finished list takes, so that weights and methodology below do not jump.
 @Composable
 fun FinderGeruest(fortschritt: Float? = null) {
     val farbe = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
@@ -127,7 +127,7 @@ fun FinderGeruest(fortschritt: Float? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
         repeat(3) { Box(Modifier.width(120.dp).height(40.dp).clip(RoundedCornerShape(50)).background(farbe)) }
     }
-    // Ladebalken und Satz stehen dort, wo nach dem Laden die Zeile mit Anzahl und Stand kommt: kein Platzhalter danach, kein Sprung
+    // Loading bar and sentence are where the row with count and date appears after loading: no placeholder afterwards, no jump
     Column(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 20.dp).padding(top = 14.dp)) {
         if (fortschritt != null) {
             androidx.compose.material3.LinearProgressIndicator(progress = { fortschritt }, modifier = Modifier.fillMaxWidth())

@@ -16,10 +16,10 @@ import app.tryfolio.i18n.S
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Trend aus Hoch- und Tiefpunkten (0.78): Kernzeile unter dem erweiterten Chart und Stopp-Vorschlag in der
-// Positionsgroesse.
+// Trend from highs and lows (0.78): core line below the advanced chart and stop suggestion in the
+// position size.
 
-// Zustand des Trends links, die Bruchmarke rechts; gerechnet auf den gezeigten Kerzen wie die Linien im Chart.
+// State of the trend on the left, the break marker on the right; computed on the shown candles like the lines in the chart.
 @Composable
 internal fun TrendZeile(kerzen: List<Candle>) {
     if (kerzen.size < 2) return
@@ -33,14 +33,14 @@ internal fun TrendZeile(kerzen: List<Candle>) {
     } else KeyValueRow(S.mtZustand(la.zustand.name), S.mtMarke(la.zustand.name, Fmt.priceEuro(marke)))
 }
 
-// Letztes Korrekturtief eines laufenden Aufwaertstrends als Stoppkurs; ein Tipp uebernimmt den Abstand in die Rechnung.
-// Ohne Aufwaertstrend erscheint nichts. kurs: aktueller Kurs in Euro.
+// Last correction low of a running uptrend as a stop price; a tap takes the distance into the calculation.
+// Without an uptrend nothing appears. kurs: current price in euros.
 @Composable
 internal fun TrendStopp(state: AppState, symbol: String, kurs: Double, onWahl: (Double) -> Unit) {
     val stopp by produceState<Markttechnik.Stopp?>(null, symbol) {
         val l = state.dailyCloses(symbol).filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         value = withContext(Dispatchers.Default) {
-            // Fehlen Hoch und Tief, zaehlt der Schlusskurs
+            // If high and low are missing, the closing price counts
             Markttechnik.stopp(
                 l.map { if (it.high > 0 && it.high.isFinite()) maxOf(it.high, it.close) else it.close },
                 l.map { if (it.low > 0 && it.low.isFinite()) minOf(it.low, it.close) else it.close },

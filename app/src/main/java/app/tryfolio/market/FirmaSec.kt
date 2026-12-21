@@ -2,15 +2,15 @@ package app.tryfolio.market
 
 import kotlinx.coroutines.delay
 
-// Gemeinsamer Abruf bei der SEC fuer die Firmenbausteine Auftragsbestand, Pruefer und Rechtsstreit: hoechstens fuenf
-// Abrufe je Sekunde, kein Abruf waehrend einer Sperre nach 403 oder 429.
+// Shared fetch from the SEC for the company modules order backlog, auditor and litigation: at most five
+// fetches per second, no fetch during a block after 403 or 429.
 internal object FirmaSec {
     private val api by lazy { MarketApi() }
 
-    // Die SEC hat abgelehnt, dann gilt die Sperre der App
+    // The SEC has refused, then the app's block applies
     class Gesperrt : Exception()
 
-    // Kopf mit der Kennung der App (Kontakt nur bei der SEC)
+    // Header with the app's identifier (contact only at the SEC)
     fun kopf(kennung: String, accept: String = "application/json") = mapOf("User-Agent" to kennung, "Accept" to accept)
 
     suspend fun anfrage(url: String, kennung: String, max: Int = 3_000_000, accept: String = "application/json"): MarketApi.Antwort {
@@ -19,7 +19,7 @@ internal object FirmaSec {
         return api.anfrage(url, kopf(kennung, accept), max = max)
     }
 
-    // Antwort als Strom, etwa fuer das Hauptdokument eines Jahresberichts; null bei Netzfehler oder Fehlerstatus
+    // Answer as a stream, for instance for the main document of an annual report; null on a network error or error status
     suspend fun <T> strom(url: String, kennung: String, lesen: (java.io.InputStream) -> T): T? {
         if (AbrufAblage.gesperrt("q:sec")) throw Gesperrt()
         delay(200)

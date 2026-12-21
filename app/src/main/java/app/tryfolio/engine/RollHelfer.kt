@@ -3,17 +3,17 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Optionsanalyse.Kontrakt
 import kotlin.math.abs
 
-// Rollen eines verkauften Puts (0.78): Geraet der Put unter Druck (Kurs hoechstens NAHE ueber dem Basispreis oder
-// darunter), wird er zum Briefkurs zurueckgekauft und ein Put mit TAGE_MIN bis TAGE_MAX Tagen Laufzeit zum Geldkurs neu
-// verkauft, zum selben oder zu einem tieferen Basispreis. Die Nettopraemie ist die neue Praemie minus der Rueckkauf,
-// je Stueck in der Waehrung der Kette: positiv eine Gutschrift, negativ Kosten.
+// Rolling a sold put (0.78): if the put comes under pressure (price at most NAHE above the strike or
+// below), it is bought back at the ask and a put with TAGE_MIN to TAGE_MAX days to expiry is sold anew at the bid,
+// at the same or a lower strike. The net premium is the new premium minus the buyback,
+// per share in the chain's currency: positive a credit, negative a cost.
 object RollHelfer {
 
     const val NAHE = 0.03
     const val TAGE_MIN = 45
     const val TAGE_MAX = 90
 
-    // Laufzeit des gedeckten Calls nach einer Andienung.
+    // Term of the covered call after an assignment.
     const val CALL_TAGE_MIN = 20
     const val CALL_TAGE_MAX = 60
     const val CALL_TAGE_ZIEL = 45
@@ -29,9 +29,9 @@ object RollHelfer {
         else -> Druck.KEINER
     }
 
-    // Verfallstermine, die fuer die Vorschlaege gebraucht werden und in der geladenen Kette fehlen: der erste und der
-    // letzte Termin im Fenster der neuen Laufzeit nach dem bisherigen Verfall, dazu der Termin fuer den gedeckten Call.
-    // Die Kette traegt bei Werten mit Wochen- und Tagesoptionen nur die naechsten Termine. termine, vorhanden: Sekunden.
+    // Expiry dates needed for the suggestions and missing from the loaded chain: the first and the
+    // last date in the window of the new term after the previous expiry, plus the date for the covered call.
+    // For securities with weekly and daily options the chain carries only the nearest dates. termine, vorhanden: seconds.
     fun fehlendeTermine(termine: List<Long>, vorhanden: Set<Long>, verfallTag: Long, jetztS: Long): List<Long> {
         fun tage(v: Long) = ((v - jetztS) / TAG_S).toInt()
         val neu = termine.filter { it / TAG_S > verfallTag && tage(it) in TAGE_MIN..TAGE_MAX }.sorted()
@@ -39,14 +39,14 @@ object RollHelfer {
         return listOfNotNull(neu.firstOrNull(), neu.lastOrNull(), call).distinct().filter { it !in vorhanden }
     }
 
-    // tiefer: Basispreis unter dem bisherigen. praemie: Geldkurs des neuen Puts.
+    // tiefer: strike below the previous one. praemie: bid of the new put.
     data class Vorschlag(val kontrakt: Kontrakt, val tage: Int, val praemie: Double, val netto: Double, val tiefer: Boolean)
 
-    // call: gedeckter Call fuer den Fall der Andienung (nur wenn der Put im Geld liegt), Basispreis mindestens der des Puts.
+    // call: covered call for the case of assignment (only if the put is in the money), strike at least that of the put.
     class Ergebnis(val druck: Druck, val rueckkauf: Double, val vorschlaege: List<Vorschlag>, val call: Kontrakt?)
 
-    // strike und verfallTag (Tage seit 1970) des verkauften Puts. Der Rueckkauf kostet den Briefkurs desselben Kontrakts
-    // in der Kette; fehlt er dort, gilt rueckkaufErsatz. null ohne Druck oder ohne Rueckkaufpreis.
+    // strike and verfallTag (days since 1970) of the sold put. The buyback costs the ask of the same contract
+    // in the chain; if it is missing there, rueckkaufErsatz applies. null without pressure or without a buyback price.
     fun rechnen(kurs: Double, strike: Double, verfallTag: Long, kontrakte: List<Kontrakt>, jetztS: Long, rueckkaufErsatz: Double? = null): Ergebnis? {
         val d = druck(kurs, strike)
         if (d == Druck.KEINER) return null
@@ -62,7 +62,7 @@ object RollHelfer {
             val am = puts.filter { it.verfall == termin }
             val selber = am.firstOrNull { gleich(it.strike, strike) }
             val darunter = am.filter { it.strike < strike - 0.005 }
-            // Der tiefste Basispreis, der noch eine Gutschrift bringt; gibt es keinen, der naechste unter dem bisherigen
+            // The lowest strike that still brings a credit; if there is none, the next one below the previous
             val tiefer = darunter.filter { it.geld - rueckkauf >= 0 }.minByOrNull { it.strike } ?: darunter.maxByOrNull { it.strike }
             listOfNotNull(selber, tiefer).map { Vorschlag(it, tage(termin), it.geld, it.geld - rueckkauf, it.strike < strike - 0.005) }
         }

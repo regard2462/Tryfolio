@@ -11,11 +11,11 @@ class Fassung077HeatmapZoomTest {
     private val rand = 4.5f
     private val textB = 60f
     private val textH = 14f
-    private val oben = rand + textH + 2 * rand // wie anordnen: Rand plus Kopfzeile plus Rand
+    private val oben = rand + textH + 2 * rand // as arranged: margin plus header plus margin
     private val sichtB = 360f
     private val sichtH = 600f
 
-    // Gruppen im Layout der Stufe s: Spalten ueber die Breite
+    // Groups in the layout of level s: columns across the width
     private fun gruppen(s: Float) = listOf(
         Rechteck(0f, 0f, 200f * s, 300f * s), Rechteck(200f * s, 0f, 160f * s, 300f * s), Rechteck(0f, 300f * s, 360f * s, 300f * s),
     )
@@ -26,13 +26,13 @@ class Fassung077HeatmapZoomTest {
             val gz = HeatmapZoomLage.flaeche(g, k, vx, vy)
             val pos = HeatmapZoomLage.kopfPosition(gz, textB, textH, rand, 4f, sichtB, sichtH)
             if (pos != null) {
-                // Text liegt ganz im Ausschnitt und in der eigenen gezoomten Gruppe, oben
+                // Text lies entirely in the excerpt and in its own zoomed group, at the top
                 assertTrue(pos.first >= 0f && pos.first + textB <= sichtB)
                 assertTrue(pos.second >= 0f && pos.second + textH <= sichtH)
                 assertTrue(pos.first >= gz.x && pos.first + textB <= gz.x + gz.w)
                 assertEquals(gz.y + rand, pos.second, 0.001f)
             }
-            // Kacheln beginnen direkt unter der Kopfzeile, ohne Luecke und ohne Ueberdeckung
+            // Tiles start directly below the header, without gap and without overlap
             val innen = Rechteck(g.x + rand, g.y + oben, g.w - 2 * rand, g.h - oben - rand)
             val kachel = HeatmapZoomLage.kachel(innen, g, rand, oben, k, vx, vy)
             assertEquals(gz.y + oben, kachel.y, 0.001f)
@@ -57,7 +57,7 @@ class Fassung077HeatmapZoomTest {
     }
 
     @Test fun zwischenStufenWachstDieLueckeNicht() {
-        // Stufe 2, Zoom 2.99: Layout der Stufe, Kopfzeile bleibt bei gleicher Hoehe
+        // Level 2, zoom 2.99: layout of the level, header stays at the same height
         pruefe(2f, 2.99f, -100f, -50f)
         pruefe(3f, 4.5f, -300f, -200f)
     }
@@ -71,7 +71,7 @@ class Fassung077HeatmapZoomTest {
         val pos = HeatmapZoomLage.kopfPosition(gz, textB, textH, rand, 4f, sichtB, sichtH)
         assertNotNull(pos)
         assertEquals(4f, pos!!.first, 0.001f)
-        // sichtbarer Teil der Gruppe zu schmal: Name bleibt weg
+        // visible part of the group too narrow: name stays away
         assertNull(HeatmapZoomLage.kopfPosition(Rechteck(-170f, 10f, 200f, 100f), textB, textH, rand, 4f, sichtB, sichtH))
         assertNull(HeatmapZoomLage.kopfPosition(Rechteck(330f, 10f, 200f, 100f), textB, textH, rand, 4f, sichtB, sichtH))
     }

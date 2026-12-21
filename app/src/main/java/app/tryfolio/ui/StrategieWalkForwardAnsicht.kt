@@ -28,12 +28,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-// Walk-Forward im Strategietest: gerechnet wird auf Tipp ueber die ganze Kursgeschichte, im Hintergrund mit
-// Fortschritt; das Ergebnis je Wertpapier und Familie bleibt fuer die Sitzung gemerkt.
+// Walk-forward in the strategy test: computed on tap over the whole price history, in the background with
+// progress; the result per security and family stays remembered for the session.
 
 private class WfEintrag(val ergebnis: StrategieLabor.WalkForward?)
 
-// Zuletzt gerechnete Ergebnisse, aelteste zuerst; nur aus der Oberflaeche heraus (Hauptfaden) benutzt.
+// Most recently computed results, oldest first; used only from the UI (main thread).
 private val wfSpeicher = LinkedHashMap<String, WfEintrag>()
 
 private fun wfMerken(schluessel: String, e: WfEintrag) {
@@ -47,7 +47,7 @@ private const val JAHR_MS = 365.25 * 86_400_000.0
 
 private fun proJahr(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
 
-// Hoechstens max gleichmaessig verteilte Indizes von 0 bis n - 1, der letzte ist immer dabei.
+// At most max evenly distributed indices from 0 to n - 1, the last is always included.
 internal fun duennIndizes(n: Int, max: Int): List<Int> =
     if (n <= max) (0 until n).toList() else (0 until max).map { (it * (n - 1).toDouble() / (max - 1)).toInt() }
 
@@ -97,7 +97,7 @@ internal fun WalkForwardInhalt(
     wf.pruefZuLern?.let { KeyValueRow(S.slWfAbfall, Fmt.pct(it * 100.0, 0)) }
     AussageZeile(S.slAussage, wf.zusammen)
 
-    // Kapitalkurve nur aus den Pruefjahren, gegen Kaufen und Halten
+    // Equity curve only from the test years, against buy and hold
     val z = wf.zusammen.verlauf
     val h = wf.halten.verlauf
     val idx = remember(wf) { duennIndizes(minOf(z.size, h.size), 300) }
@@ -120,7 +120,7 @@ internal fun WalkForwardInhalt(
         Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
     )
 
-    // Tabelle je Fenster, neueste zuerst, in festen Spalten (Breite aus dem breitesten Eintrag)
+    // Table per window, newest first, in fixed columns (width from the widest entry)
     val zeilen = remember(wf) {
         wf.fenster.reversed().map { f ->
             val (monat, jahr) = StrategieLabor.monatJahr(k[f.pruefVon].t)

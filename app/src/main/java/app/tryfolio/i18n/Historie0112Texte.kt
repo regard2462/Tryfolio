@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Tryfolio 0.86: Ziehung aus der eigenen Historie im Vermoegensaufbau und Real-Ansicht im Kennzahlen-Vergleich.
-// Ein Schluessel je Text, Platzhalter {0}, {1}, {2}.
+// Texts on Tryfolio 0.86: draws from one's own history in wealth building and real view in the metric comparison.
+// One key per text, placeholders {0}, {1}, {2}.
 internal object Historie0112Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

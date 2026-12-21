@@ -4,8 +4,8 @@ import app.tryfolio.engine.Optionsanalyse.Kontrakt
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Volatilitaetskarte (0.76): IV30 aus den Verfaellen interpoliert, realisierte Volatilitaet der letzten 30 Tage,
-// Put-Aufschlag bei 25 Delta und Laufzeitstruktur der Volatilitaet am Geld.
+// Volatility card (0.76): IV30 interpolated from the expiries, realized volatility of the last 30 days,
+// put premium at 25 delta and term structure of at-the-money volatility.
 object OptionsVola {
 
     data class Punkt(val tage: Int, val iv: Double)
@@ -25,7 +25,7 @@ object OptionsVola {
 
     private fun gueltig(k: Kontrakt) = k.iv in IV_MIN..IV_MAX && (k.geld > 0 || k.offen > 0)
 
-    // Volatilitaet am Geld: Mittel von Call und Put am Basispreis, der dem Kurs am naechsten liegt.
+    // At-the-money volatility: mean of call and put at the strike closest to the price.
     fun ivAmGeld(am: List<Kontrakt>, kurs: Double): Double? {
         val s = am.filter { gueltig(it) }.map { it.strike }.distinct().minByOrNull { abs(it - kurs) } ?: return null
         return am.filter { it.strike == s && gueltig(it) }.map { it.iv }.average()
@@ -38,8 +38,8 @@ object OptionsVola {
             ivAmGeld(kontrakte.filter { it.verfall == v }, kurs)?.let { v to Punkt(tage, it) }
         }
 
-    // Linear in der Gesamtvarianz (iv^2 x Tage) zwischen den beiden Verfaellen um 30 Tage. Liegen alle Verfaelle auf
-    // einer Seite, gilt der naechste nur dann, wenn er hoechstens 15 Tage von 30 entfernt ist.
+    // Linear in total variance (iv^2 x days) between the two expiries around 30 days. If all expiries lie on
+    // one side, the nearest applies only if it is at most 15 days from 30.
     fun iv30(s: List<Punkt>): Double? {
         if (s.isEmpty()) return null
         val unter = s.filter { it.tage <= 30 }.maxByOrNull { it.tage }
@@ -55,14 +55,14 @@ object OptionsVola {
         return n.iv.takeIf { abs(n.tage - 30) <= 15 }
     }
 
-    // Realisierte Volatilitaet der letzten 30 Handelstage (31 Schlusskurse), auf ein Jahr gerechnet.
+    // Realized volatility of the last 30 trading days (31 closing prices), annualized.
     fun realisiert(schluesse: List<Double>): Double? {
         if (schluesse.size < 31) return null
         return Pricing.historicalVol(schluesse.takeLast(31), Double.NaN, 252.0).takeIf { it.isFinite() }
     }
 
-    // IV des Puts bei Delta -0,25 minus IV am Geld, am Verfall um 30 Tage. Das Delta kommt aus Black-Scholes mit der
-    // Volatilitaet des jeweiligen Puts; der Wert entsteht nur zwischen zwei Puts, die -0,25 einschliessen.
+    // IV of the put at delta -0.25 minus at-the-money IV, at the expiry around 30 days. The delta comes from Black-Scholes with the
+    // volatility of the respective put; the value only arises between two puts that bracket -0.25.
     fun putAufschlag(kurs: Double, am: List<Kontrakt>, atm: Double, tage: Int): Double? {
         val t = tage / 365.0
         val punkte = am.filter { !it.call && gueltig(it) && it.strike < kurs * 1.02 }.map { k ->
@@ -89,8 +89,8 @@ object OptionsVola {
     }
 }
 
-// Tageswerte der 30-Tage-Volatilitaet je Symbol, lokal gespeichert: "Tag:Wert" durch Leerzeichen getrennt, Tag als
-// Tageszahl seit 1970, Wert in Promille. Hoechstens 400 Tage; ab 20 Tagen gibt es Rang und Perzentil.
+// Daily values of the 30-day volatility per symbol, stored locally: "day:value" separated by spaces, day as
+// day number since 1970, value in per mille. At most 400 days; from 20 days there are rank and percentile.
 object IvHistorie {
     const val MAX = 400
     const val MIN_TAGE = 20
@@ -110,13 +110,13 @@ object IvHistorie {
     fun schreiben(l: List<Pair<Int, Double>>): String =
         l.joinToString(" ") { "${it.first}:${Math.round(it.second * 1000)}" }
 
-    // Ersetzt den Wert desselben Tages und behaelt nur die letzten MAX Tage.
+    // Replaces the value of the same day and keeps only the last MAX days.
     fun merken(text: String?, tag: Int, iv: Double): String {
         val neu = lesen(text).filter { it.first != tag } + (tag to iv)
         return schreiben(neu.sortedBy { it.first }.takeLast(MAX))
     }
 
-    // Lage des Werts im Fenster der letzten 252 gespeicherten Tage; Rang und Perzentil erst ab MIN_TAGE Tagen.
+    // Position of the value in the window of the last 252 stored days; rank and percentile only from MIN_TAGE days.
     fun lage(l: List<Pair<Int, Double>>, iv: Double): Lage? {
         if (l.isEmpty()) return null
         val f = l.takeLast(FENSTER).map { it.second }

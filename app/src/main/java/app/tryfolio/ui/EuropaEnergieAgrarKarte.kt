@@ -17,19 +17,19 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
-// Kompakte Makro-Karte fuer das Laenderblatt:
-// 1. Eurostat (CC BY 4.0): HVPI-Inflation und Arbeitslosenquote, nur fuer Laender der EU und der EFTA mit eigener Reihe
-//    (nie der Euroraum auf der Seite eines anderen Landes).
-// 2. Ember (CC BY 4.0): Strommix (Solar, Wind, Kernkraft, Kohle, Gas) und CO2-Intensitaet.
-// 3. FAO (CC BY 4.0): Weltweiter Lebensmittelpreisindex (Gesamt, Getreide, Oele, Milch, Fleisch, Zucker).
+// Compact macro card for the country sheet:
+// 1. Eurostat (CC BY 4.0): HICP inflation and unemployment rate, only for EU and EFTA countries with their own series
+//    (never the euro area on the page of another country).
+// 2. Ember (CC BY 4.0): electricity mix (solar, wind, nuclear, coal, gas) and CO2 intensity.
+// 3. FAO (CC BY 4.0): global food price index (total, cereals, oils, dairy, meat, sugar).
 private fun eeaText(de: String, en: String): String = if (I18n.lang == Lang.DE) de else en
 
-// "2025-12" wird zu "12/2025", wie im restlichen Laenderblatt
+// "2025-12" becomes "12/2025", as in the rest of the country sheet
 private fun eurostatMonat(periode: String): String = Alter.marke(periode).ifBlank { periode }
 
 @Composable
 internal fun EuropaEnergieAgrarKarte(land: GlobusLand) {
-    // [Ruckeln] Im Blatt gehalten: beim Zurueckrollen steht der Abschnitt gleich mit voller Hoehe da, ohne neuen Abruf
+    // [Ruckeln] Kept in the sheet: when scrolling back the section is there with full height right away, without a new fetch
     var eurostat by rememberBlatt("eea.eurostat") { null as EurostatApi.LandStand? }
     var ember by rememberBlatt("eea.ember") { null as EmberFaoApi.EmberStromMix? }
     var fao by rememberBlatt("eea.fao") { null as EmberFaoApi.FaoStand? }
@@ -80,14 +80,14 @@ internal fun EuropaEnergieAgrarKarte(land: GlobusLand) {
                     Fmt.pct(p.wert, 1),
                 )
             }
-            // Veraltete Werte tragen den Hinweis, wie sonst in der App (Stand ab der Warnschwelle der Monatsreihen)
+            // Outdated values carry the note, as elsewhere in the app (as-of date past the warning threshold of the monthly series)
             val aelter = listOfNotNull(es.hvpi?.aktuell?.periode, es.arbeitslosigkeit?.aktuell?.periode)
                 .any { Alter.zustand(it, Alter.MONATSREIHE, System.currentTimeMillis()) != Alter.Zustand.FRISCH }
             if (aelter) LbHinweis(eeaText("Letzter Wert von Eurostat, älter als vier Monate", "Latest Eurostat value, older than four months"))
         }
 
         ember?.takeIf { it.vorhanden }?.let { em ->
-            // Eigenes Land: Name aus dem Globus (deutsch oder englisch), sonst der Ember-Name (z. B. Welt als Rueckfall)
+            // Own country: name from the globe (German or English), otherwise the Ember name (e.g. World as a fallback)
             val eigen = land.a3.isNotBlank() && em.iso3.equals(land.a3, ignoreCase = true)
             val de = if (eigen) land.de else if (em.land.equals("World", ignoreCase = true)) "Welt" else em.land
             val en = if (eigen) land.en else em.land

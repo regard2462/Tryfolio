@@ -44,14 +44,14 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-// [Szenarien 0.74] "Was waere, wenn": Rechenbeispiele fuer das Depot neben dem Crash-Test. Rechenszenarien zeigen eine
-// Spanne aus gemessenen Kursempfindlichkeiten, Ereignisse nur die betroffenen Positionen. Die Rechnung steht in
-// engine/Szenarien, die Messungen in SzenarienLader.
+// [Szenarien 0.74] "What if": calculation examples for the portfolio alongside the crash test. Calculation scenarios show a
+// range from measured price sensitivities, events only the affected positions. The calculation is in
+// engine/Szenarien, the measurements in SzenarienLader.
 
 private const val SKALA_MIN = 0.05
 private const val BEITRAEGE = 5
 
-// Gewaehlte Stufen je Szenario als "OEL=60.0;ZINS=2.0" (uebersteht das Drehen des Geraets)
+// Selected levels per scenario as "OEL=60.0;ZINS=2.0" (survives rotating the device)
 private fun stufenLesen(t: String): Map<String, Double> =
     t.split(';').mapNotNull { p -> p.split('=').takeIf { it.size == 2 }?.let { v -> v[1].toDoubleOrNull()?.let { v[0] to it } } }.toMap()
 
@@ -59,10 +59,10 @@ private fun stufenSchreiben(m: Map<String, Double>): String = m.entries.joinToSt
 
 private fun schockText(s: Szenarien.Szenario, v: Double): String = if (s.punkte) S.szPunkte(v.roundToInt()) else Fmt.signedPct(v, 0)
 
-// "-2 % bis -5 %": ganze Prozent; sind beide Enden gleich gerundet, kommen Stellen dazu
+// "-2 % bis -5 %": whole percentages; if both ends round to the same, decimals are added
 private fun spanneText(von: Double, bis: Double, stellen: Int = 0): String {
     val (a, b) = Szenarien.anzeigeReihenfolge(von, bis)
-    // Unter einem Prozent mit einer Stelle: aus 0,07 bis 0,31 wurde sonst „0 % bis +1 %“
+    // Under one percent with one decimal: from 0.07 to 0.31 it otherwise became „0 % bis +1 %“
     var d = if (stellen == 0 && kotlin.math.abs(a) < 0.01 && kotlin.math.abs(b) < 0.01) 1 else stellen
     while (d < 2 && Fmt.signedPct(a * 100, d) == Fmt.signedPct(b * 100, d)) d++
     return S.szSpanne(Fmt.signedPct(a * 100, d), Fmt.signedPct(b * 100, d))
@@ -119,12 +119,12 @@ internal fun SzenarienTool(state: AppState, onOpen: (String) -> Unit, zumWaehrun
             )
         } else {
             val b = remember(posten, gemessen, heim, z.szenario) { Szenarien.betroffene(z.szenario, posten, gemessen, heim) }
-            // Beim Dollar steht die reine Umrechnung da, wie sie der Waehrungsschock im Crash-Test rechnet
+            // For the dollar the pure conversion is shown, as the currency shock in the crash test computes it
             val gewaehlt = wert(z.szenario)
             val umrechnung = if (z.szenario == Szenarien.Szenario.DOLLAR) remember(posten, heim, gewaehlt) { Szenarien.dollarUmrechnung(posten, heim, gewaehlt) } else null
             if (b != null) OhneZahlZeile(
                 S.szName(z.szenario.name, schockText(z.szenario, gewaehlt)), b, onOpen,
-                // Der gewaehlte Schock geht mit in den Waehrungsschock des Crash-Tests (bei Heimatwaehrung Dollar)
+                // The selected shock also goes into the crash test's currency shock (with home currency dollar)
                 wert = umrechnung,
                 verweis = if (umrechnung != null && zumWaehrungsschock != null) ({
                     if (Waehrungsschock.code(heim) == "USD" && gewaehlt != 0.0) waehrungWunsch = (gewaehlt > 0) to abs(gewaehlt).toFloat().coerceIn(5f, 30f)
@@ -133,18 +133,18 @@ internal fun SzenarienTool(state: AppState, onOpen: (String) -> Unit, zumWaehrun
                 steuerung = { WertWahl(z.szenario, gewaehlt) { v -> wahlText = stufenSchreiben(wahl + (z.szenario.name to v)) } },
             ) { x ->
                 listOfNotNull(
-                    // Mit dem Faktor: „lief bisher gegen den Dollar“ statt „lief bisher gegen“
+                    // With the factor: „lief bisher gegen den Dollar“ instead of „lief bisher gegen“
                     app.tryfolio.i18n.Runde9bTexte.t("rich." + z.szenario.name + "." + x.richtung).ifBlank { S.szRichtung(x.richtung) }.takeIf { it.isNotBlank() },
-                    // Ist der Dollar die Heimat, ist der Anteil der in Fremdwaehrung: dasselbe Wort wie im Crash-Test
+                    // If the dollar is home, the share is the one in foreign currency: the same word as in the crash test
                     (if (Waehrungsschock.code(heim) == "USD") S.ptFxZeile(Fmt.pct(x.dollar * 100, 0)) else S.szDollarAnteil(Fmt.pct(x.dollar * 100, 0))).takeIf { x.dollar >= 0.005 },
                 )
             }
         }
     }
 
-    // Ereignisse ohne Zahl
+    // Events without a number
     val total = items.sumOf { it.value }
-    // Katalogabgleich der Positionen abseits des Hauptthreads und nur, wenn sich der Bestand aendert (nicht bei jedem Kurstick)
+    // Catalog matching of the positions off the main thread and only when the holdings change (not on every price tick)
     val bestandSchluessel = direkt.groupBy { it.position.symbol }.entries.joinToString("|") { (s, l) ->
         s + "=" + (if (total > 0) Math.round(l.sumOf { it.value } / total * 10_000.0) else 0L)
     }
@@ -163,7 +163,7 @@ internal fun SzenarienTool(state: AppState, onOpen: (String) -> Unit, zumWaehrun
             listOf(if (b.rohstoffe.isNotEmpty()) S.szBraucht(b.rohstoffe.joinToString(", ") { it.name(istDeutsch()) }) else app.tryfolio.engine.Runde14z.listenBeleg(b.beleg, istDeutsch()) ?: b.beleg)
         }
     }
-    // Verkaufte Optionen zaehlen mit ihrem Betrag zu den nicht berechneten Derivaten
+    // Sold options count with their amount towards the derivatives not computed
     val alle = valuation.positions.sumOf { abs(it.value) }
     val derivate = if (alle > 0) valuation.positions.filter { it.position.isDerivative }.sumOf { abs(it.value) } / alle else 0.0
     if (derivate > 0.0005) LeerZustand(S.szDerivate(Fmt.pct(derivate * 100, 0)))
@@ -208,8 +208,8 @@ private fun SzenarioZeile(
                 Zwischenkopf(S.szGroessteBeitraege)
                 var alleBeitraege by rememberSaveable("szb-" + z.szenario.name) { mutableStateOf(false) }
                 (if (alleBeitraege) z.beitraege else z.beitraege.take(BEITRAEGE)).forEach { b ->
-                    // Rechts steht die Wirkung auf die Position, der gewichtete Beitrag zum Depot darunter (die Zeile oben
-                    // nennt die Summe der Beitraege)
+                    // On the right is the effect on the position, below it the weighted contribution to the portfolio (the row above
+                    // names the sum of the contributions)
                     WeltZeile(
                         b.posten.name, if (b.gewicht > 0.0) spanneText(b.von / b.gewicht, b.bis / b.gewicht, 1) else spanneText(b.von, b.bis, 1),
                         listOf(S.szAnteil(Fmt.pct(b.gewicht * 100, 1)) + "  " + app.tryfolio.i18n.Runde9bTexte.t("sz.beitrag", spanneText(b.von, b.bis, 1))),
@@ -222,14 +222,14 @@ private fun SzenarioZeile(
     }
 }
 
-// Vorgaben als Auswahl und ein Regler fuer einen eigenen Wert innerhalb der Grenzen des Szenarios
+// Presets as a selection and a slider for an own value within the limits of the scenario
 @Composable
 private fun WertWahl(s: Szenarien.Szenario, wert: Double, onWert: (Double) -> Unit) {
     if (s.stufen.size > 1) ToolChoice(null, s.stufen.map { schockText(s, it) to it }, wert, onWert)
     SliderRow(S.szEigenerWert, schockText(s, wert), wert.toFloat(), s.min.toFloat()..s.max.toFloat(), s.schritt.toFloat()) { onWert(Szenarien.begrenzen(s, it.toDouble())) }
 }
 
-// Schmaler Balken um die Nulllinie: von bis bis (Anteil des Depots) auf gemeinsamer Skala; ohne von nur die Spur
+// Narrow bar around the zero line: von to bis (share of the portfolio) on a shared scale; without von only the track
 @Composable
 private fun SpannenBalken(von: Double?, bis: Double, skala: Double, farbe: Color) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -250,9 +250,9 @@ private fun SpannenBalken(von: Double?, bis: Double, skala: Double, farbe: Color
     }
 }
 
-// Zeile ohne Zahl (Ereignis oder nicht berechenbares Szenario): rechts "nicht berechenbar", darunter der Depotanteil der
-// betroffenen Positionen; aufgeklappt die Positionen mit ihren Einzelheiten. wert: beim Dollar die reine Umrechnung
-// (Anteil des Depots) statt "nicht berechenbar", verweis fuehrt aufgeklappt zum Waehrungsschock im Crash-Test.
+// Row without a number (event or non-computable scenario): on the right "nicht berechenbar", below it the portfolio share of the
+// affected positions; expanded the positions with their details. wert: for the dollar the pure conversion
+// (share of the portfolio) instead of "nicht berechenbar", verweis leads, expanded, to the currency shock in the crash test.
 @Composable
 private fun OhneZahlZeile(
     titel: String, z: Szenarien.EreignisZeile, onOpen: (String) -> Unit, wert: Double? = null, verweis: (() -> Unit)? = null,
@@ -262,7 +262,7 @@ private fun OhneZahlZeile(
     var offen by rememberSaveable("sz-" + z.kennung) { mutableStateOf(false) }
     val sv = MaterialTheme.colorScheme.onSurfaceVariant
     val treffer = z.betroffen.isNotEmpty()
-    // Ohne Positionen, Regler und Verweis gibt es nichts aufzuklappen: kein Pfeil, kein Tipp
+    // Without positions, slider and reference there is nothing to expand: no arrow, no tap
     val aufklappbar = treffer || steuerung != null || verweis != null
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().then(if (aufklappbar) Modifier.clickable(role = Role.Button) { offen = !offen } else Modifier).padding(horizontal = 20.dp, vertical = 10.dp)) {
@@ -282,7 +282,7 @@ private fun OhneZahlZeile(
         }
         if (offen && steuerung != null) steuerung()
         if (offen && verweis != null) NavRow(S.dp("sz.crash"), S.dp("sz.crashUnter"), verweis)
-        // [0.75] Abgelaufene Einordnungen (einfluss.json ohne neue Fassung) stehen da, statt dass die Liste still kuerzer wird
+        // [0.75] Expired assessments (einfluss.json without a new version) are shown instead of the list silently getting shorter
         z.abgelaufen?.let { (n, bis) -> WeltZeile(S.abhAbgelaufen, n.toString(), listOf(S.abhAbgelaufenHinweis(Fmt.date(bis * 86_400_000L)))) }
         if (offen && treffer) {
             Zwischenkopf(S.szBetroffenePositionen)

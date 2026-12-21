@@ -27,9 +27,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Politik
 import app.tryfolio.market.ohneAbbruch
 
-// Pressemitteilung zu den Zahlen (0.78) in der Quartalskarte: aufklappbar, geholt wird erst beim Aufklappen. Zuerst die
-// erkannten Kennzahlen mit Vorquartal, dann der Text der Mitteilung. Ohne Kontaktadresse unter Zugaenge steht nur ein
-// Hinweis.
+// Press release on the figures (0.78) in the quarter card: expandable, fetched only on expanding. First the
+// recognized metrics with the previous quarter, then the text of the release. Without a contact address under access there is only a
+// note.
 @Composable
 internal fun ZahlenMitteilungKarte(state: AppState, symbol: String) {
     val einstellungen by state.settingsFlow.collectAsState()

@@ -37,7 +37,7 @@ class LivePunktTest {
         assertEquals(serie.candles, LivePunkt.anhaengen(serie, q(160.0, start + 10 * min), start + 10 * min))
     }
 
-    // Gemerkter Stand von vorher: kein flacher Strich mit Sprung bis zum Kurs von jetzt (0.77)
+    // Remembered state from before: no flat line with a jump to the price of now (0.77)
     @Test fun alteReiheBekommtKeinenPunkt() {
         val t = start + 4 * min + LivePunkt.ALT_AB_MS + min
         assertEquals(serie.candles, LivePunkt.anhaengen(serie, q(103.0, t), t))

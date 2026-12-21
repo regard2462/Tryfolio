@@ -37,8 +37,8 @@ internal fun regimeUnterzeile(l: Makroregime.Lage): String = RegimeTexte.t(
     RegimeTexte.t(if (l.inflationSteigt) "regime.inflationSteigt" else "regime.inflationFaellt"),
 )
 
-// Zeile Makro-Regime bei der Branchenphase einer Region: Regime und Richtungen, aufgeklappt die Branchen, die in frueheren Monaten
-// desselben Regimes vorn und hinten lagen (aus den Kursen der Branchen-ETFs dieser Region). Berechnet wird erst beim Aufklappen.
+// Macro regime row at the sector phase of a region: regime and directions, expanded the sectors that led and lagged in
+// earlier months of the same regime (from the prices of this region's sector ETFs). Computed only on expanding.
 @Composable
 internal fun RegimeZeile(state: AppState, region: String, liste: List<Branchenphase.Eintrag>, lage: Makroregime.Lage, englisch: Boolean) {
     var auf by androidx.compose.runtime.saveable.rememberSaveable("regime-$region") { mutableStateOf(false) }

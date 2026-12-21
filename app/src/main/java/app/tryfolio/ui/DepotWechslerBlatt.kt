@@ -38,7 +38,7 @@ import app.tryfolio.i18n.Ausbau085Texte
 import app.tryfolio.i18n.S
 import kotlinx.coroutines.launch
 
-// Verwaltung und schneller Wechsel mehrerer getrennter Depots (z. B. Echtes Depot und Uebungsdepot).
+// Management and quick switching of several separate portfolios (e.g. real portfolio and paper portfolio).
 @Composable
 fun DepotWechslerDialog(
     state: AppState,

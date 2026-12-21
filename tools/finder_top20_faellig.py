@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Prueft, ob die Datei assets/indikatoren/finder_top20.json neu gebaut werden muss (Release-Kette, datenaktuell.sh).
+"""Checks whether the file assets/indikatoren/finder_top20.json has to be rebuilt (release chain, datenaktuell.sh).
 
-  python -I tools/finder_top20_faellig.py            Ausgang 0: faellig (Monat seit dem Stand vergangen oder Datei fehlt), 1: aktuell
-  python -I tools/finder_top20_faellig.py --alter    Stand und Alter zeigen, Ausgang 1 bei Alter ueber 35 Tagen
+  python -I tools/finder_top20_faellig.py            exit 0: due (a month has passed since the data date or file missing), 1: up to date
+  python -I tools/finder_top20_faellig.py --alter    show date and age, exit 1 if older than 35 days
 
-Der Bau selbst ist das Gradle-Werkzeug :desktop:finderTop20 (alte Stichtage bleiben eingefroren, neue kommen dazu).
-Ruft nichts ab und schreibt nichts.
+The build itself is the Gradle tool :desktop:finderTop20 (old reference dates stay frozen, new ones are added).
+Fetches nothing and writes nothing.
 """
 import datetime
 import json
@@ -19,7 +19,7 @@ FRIST_TAGE = 35
 
 
 def stand():
-    """Erzeugungstag (JJJJ-MM-TT) aus dem Kopf der Datei oder ''."""
+    """Creation date (YYYY-MM-DD) from the header of the file or ''."""
     try:
         with open(DATEI, "rb") as f:
             anfang = f.read(200_000).decode("utf-8", "replace")

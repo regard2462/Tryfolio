@@ -16,11 +16,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 import java.io.File
 
-// [0.81] Wikipedia-Kurzfassung zu einem Kasten der Organigramme (Regeln der Zuordnung in market/OrgInfo.kt). Abruf erst beim Antippen,
-// Ergebnis je Kasten und Sprache sieben Tage auf dem Geraet in org_info.json, auch "kein eindeutiger Artikel". Ein Fehlschlag (kein
-// Netz, Wikipedia drosselt mit 429) wird nicht gespeichert; danach gibt es bis zur Freigabe keinen weiteren Abruf.
+// [0.81] Wikipedia short summary for a box of the organization charts (rules of assignment in market/OrgInfo.kt). Fetched only on tap,
+// result per box and language seven days on the device in org_info.json, also "no unambiguous article". A failure (no
+// network, Wikipedia throttles with 429) is not stored; after that there is no further fetch until release.
 
-// profil: null = kein eindeutiger Artikel; spaeter: Abruf misslungen oder gedrosselt, spaeter erneut versuchen
+// profil: null = no unambiguous article; spaeter: fetch failed or throttled, try again later
 class OrgInfoAntwort(val profil: NetzWiki.Profil?, val spaeter: Boolean)
 
 @Serializable
@@ -44,7 +44,7 @@ suspend fun AppState.orgInfo(a: OrgInfo.Anfrage): OrgInfoAntwort {
             val g = withContext(Dispatchers.IO) { runCatching { orgInfoDatei().lesen().toString(Charsets.UTF_8) }.getOrNull() }
             g?.let { runCatching { orgInfoJson.decodeFromString(orgInfoListe, it) }.getOrNull() }?.let { orgInfoStand.putAll(it) }
         }
-        // Ein gespeichertes Bild ohne gepruefte Lizenz (Commons nicht erreichbar) zaehlt nicht: neu laden
+        // A stored image without a checked license (Commons not reachable) does not count: load anew
         orgInfoStand[schluessel]?.takeIf { jetzt - it.z < ORG_INFO_TAGE_MS && it.p?.bildOffen() != true }?.let { return@withLock OrgInfoAntwort(it.p, false) }
         if (AbrufAblage.gesperrt(MarketApi.WIKI_SPERRE)) return@withLock OrgInfoAntwort(null, true)
         val api = MarketApi()

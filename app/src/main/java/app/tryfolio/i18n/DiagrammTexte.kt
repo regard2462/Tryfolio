@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Beschriftungen der Diagramme (Paket F, 0.81): Legenden, Namen von Baendern, Einheiten. Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Labels of the charts (package F, 0.81): legends, names of bands, units. One key per text,
+// placeholders {0}, {1}; the test compares both languages.
 internal object DiagrammTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -12,54 +12,54 @@ internal object DiagrammTexte {
         return t
     }
 
-    // In der gewaehlten Sprache
+    // In the chosen language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Rueckblick der Warnzeichen: Balken der Rueckgaenge, Kapitalkurve
+        // Review of the warning signs: bars of the drawdowns, equity curve
         "wr.ab20" to "Rückgang ab 20 %",
         "wr.monate" to "Monate vor dem Hoch",
         "wr.ab10" to "Rückgang ab 10 %",
         "wr.phase" to "Warnphase",
-        // Lage: Zinsen, Klima
+        // Situation: interest rates, climate
         "zins.verlauf" to "Erwarteter Leitzins je Monat",
         "enso.nino" to "El Niño",
         "enso.nina" to "La Niña",
-        // Unternehmens-Heatmap
+        // Company heatmap
         "tm.flaeche" to "Fläche: Börsenwert",
         "tm.heute" to "Heute {0}",
         "tm.kgv" to "Dritte Zeile: KGV",
-        // Lange Sicht
+        // Long view
         "lang.log" to "log. Skala",
         // Trends
         "bd.titel" to "Aus {0} wären",
         "tr.erw" to "Erwähnungen",
         "tr.kurs" to "Kurs",
-        // Eigentuemer und Rechte
+        // Owners and rights
         "gat.stimmen" to "Stimmenanteil",
         "hv.zust" to "Zustimmung",
-        // Entnahmeplan
+        // Withdrawal plan
         "ep.start" to "Start",
         "ep.jahr" to "Jahr {0}",
-        // Lage und Globus
+        // Situation and globe
         "lg.ruhig" to "Unauffällig",
         "lg.auff" to "Auffällig",
         "lg.stark" to "Stark auffällig",
         "gl.gesamt" to "Punkte aus fünf Bereichen: Wohlstand, Wachstum, Stabilität, Regierungsführung, Sicherheit.",
-        // Spannen und Streifen
+        // Ranges and strips
         "sp.minmax" to "Schlechtester bis bester Zeitraum",
         "sp.kasten" to "Mittlere Hälfte, Strich: Median",
         "st.band" to "5 bis 95 %",
         "st.kern" to "25 bis 75 %, Strich: Median",
         "st.echt" to "Echter Verlauf",
-        // Renditemuster, Optionsrechner
+        // Return patterns, option calculator
         "an.staerker" to "Danach stärker",
         "an.schwaecher" to "Danach schwächer",
         "gv.verfall" to "Bei Verfall",
         "gv.band" to "Erwartete Spanne",
-        // Quartalszahlen, Strategietest
+        // Quarterly results, strategy test
         "eps.titel" to "Gewinn je Aktie gegenüber Schätzung, je Quartal",
         "eps.ueber" to "Übertroffen",
         "eps.verfehlt" to "Verfehlt",

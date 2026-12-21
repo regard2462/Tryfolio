@@ -9,10 +9,10 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Abruf fuer den Volltext-Wecker (market/Volltextwecker.kt): eine Anfrage an die Volltextsuche der SEC je Stichwort-Alarm, hoechstens
-// einmal am Handelstag (AppState.alarmDaten ruft nur bei gemeldetAm != heute). null: heute nicht versucht (keine Kontaktangabe oder
-// die SEC hat abgelehnt, 403 oder 429), dann bleibt der Alarm unveraendert und der naechste Takt versucht es erneut. Leer: abgefragt
-// ohne Treffer oder ohne Antwort; der Alarm gilt fuer heute als geprueft, damit ein Fehler die SEC nicht alle halbe Stunde belastet.
+// Fetch for the full-text alarm (market/Volltextwecker.kt): one request to the SEC's full-text search per keyword alert, at most
+// once per trading day (AppState.alarmDaten only calls when gemeldetAm != today). null: not tried today (no contact details or
+// the SEC has refused, 403 or 429), then the alert stays unchanged and the next cycle tries again. Empty: queried
+// without a hit or without a response; the alert counts as checked for today, so that an error does not burden the SEC every half hour.
 private val volltextApi by lazy { MarketApi() }
 
 internal suspend fun AppState.volltextTreffer(a: PriceAlert): List<Volltextwecker.Treffer>? {

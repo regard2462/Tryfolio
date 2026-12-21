@@ -15,8 +15,8 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 
-// Aufgabe B31: Copytrading Tony Wied. Beschriftung Teilverkauf gegen Verkauf, Vollverkauf unter dem Bestand (MSFT),
-// Zeile ohne Kuerzel (Disney Co).
+// task B31: copy trading Tony Wied. Labeling partial sale versus sale, full sale below the holding (MSFT),
+// row without ticker (Disney Co).
 class Fassung084B31CopytradingTest {
 
     private var alteSprache = I18n.lang
@@ -76,7 +76,7 @@ class Fassung084B31CopytradingTest {
 
     @Test
     fun vollverkaufWeitUnterBestandRechnetAlsTeilverkauf() {
-        // MSFT: Kauf 175.000 (Mitte von 100 bis 250 Tsd.), Verkauf 32.500 als Vollverkauf gemeldet
+        // MSFT: purchase 175,000 (midpoint of 100 to 250 thousand), sale 32,500 reported as full sale
         val h = listOf(
             handel("2025-02-28", "MSFT", kauf = true, betrag = 175_000.5),
             handel("2025-04-04", "MSFT", kauf = false, betrag = 32_500.5, ganz = true),
@@ -90,7 +90,7 @@ class Fassung084B31CopytradingTest {
 
     @Test
     fun echterVollverkaufSchliesstDiePosition() {
-        // Verkauf in der Groessenordnung des Bestands: bleibt Vollverkauf, kein Zaehler
+        // sale of the order of magnitude of the holding: stays a full sale, no counter
         val h = listOf(
             handel("2025-02-28", "FIVE", kauf = true, betrag = 175_000.5),
             handel("2025-04-04", "FIVE", kauf = false, betrag = 175_000.5, ganz = true),
@@ -98,7 +98,7 @@ class Fassung084B31CopytradingTest {
         val v = Portfolioverlauf.kongress(h, kurse("FIVE", 160.0), tag("2025-06-30"))!!
         assertEquals(0, v.unstimmig)
         assertTrue(v.bestand.isEmpty())
-        // Auch bei Kursanstieg: 40 % mehr Wert, Verkauf zum Kaufbetrag liegt noch ueber der Haelfte
+        // even with a price rise: 40 % more value, sale at the purchase amount is still above half
         val steigend = (Portfolioverlauf.tag(tag("2025-02-20"))..Portfolioverlauf.tag(tag("2025-06-30"))).map {
             val p = if (it >= Portfolioverlauf.tag(tag("2025-04-01"))) 224.0 else 160.0
             Candle(Portfolioverlauf.ms(it) + 20 * 3_600_000L, p, p, p, p)
@@ -132,7 +132,7 @@ class Fassung084B31CopytradingTest {
         assertNotNull(zeile)
     }
 
-    // Wied: Zeilen am Seitenbild der Scans gelesen (Meldungen 8220698, 8220714, 8220757, 8221177, 8221297).
+    // Wied: rows read from the page image of the scans (filings 8220698, 8220714, 8220757, 8221177, 8221297).
     private fun meldung(id: String): kotlinx.serialization.json.JsonObject {
         val o = kotlinx.serialization.json.Json.parseToJsonElement(asset("copytrading/papier.json")) as kotlinx.serialization.json.JsonObject
         return ((o["meldungen"] as kotlinx.serialization.json.JsonObject)[id] as kotlinx.serialization.json.JsonObject)

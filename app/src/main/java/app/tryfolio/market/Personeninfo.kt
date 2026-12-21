@@ -3,10 +3,10 @@ package app.tryfolio.market
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Kurzinfos zu Personen bei Copytrading (seit 5.92): Partei, Kammer, Staat und Wahlkreis, seit wann in der Kammer und
-// Ausschuesse mit Funktion. Abgeordnete und Senatoren nach Bioguide-Kennung (p) aus unitedstates/congress-legislators
-// (CC0), weitere Regierungsmitglieder nach Kennung (x, nur Partei, aus Wikidata, CC0). Mitgeliefert unter
-// copytrading/personen.json, gebaut von tools/copytrading/personen.py und regierung_bilder.py.
+// Short info on persons in copytrading (since 5.92): party, chamber, state and district, since when in the chamber and
+// committees with role. Representatives and senators by Bioguide ID (p) from unitedstates/congress-legislators
+// (CC0), other members of government by ID (x, party only, from Wikidata, CC0). Shipped under
+// copytrading/personen.json, built by tools/copytrading/personen.py and regierung_bilder.py.
 @Serializable
 data class Personeninfo(
     val stand: String = "",
@@ -16,24 +16,24 @@ data class Personeninfo(
 ) {
     @Serializable
     data class Info(
-        // Partei: R, D, I (parteilos) oder L.
+        // Party: R, D, I (independent) or L.
         val pa: String = "",
-        // Kammer: rep (Repraesentantenhaus) oder sen (Senat).
+        // Chamber: rep (House of Representatives) or sen (Senate).
         val k: String = "",
-        // Bundesstaat (Kuerzel) und Wahlkreis (0 = ganzer Staat).
+        // State (abbreviation) and district (0 = whole state).
         val st: String = "",
         val d: Int? = null,
-        // Beginn der laufenden Folge von Amtszeiten in dieser Kammer (JJJJ-MM-TT).
+        // Start of the current run of terms in this chamber (YYYY-MM-DD).
         val seit: String = "",
-        // Ausschuesse: Name und Funktion (leer, Chair, Chairman, Ranking Member, Vice Chair ...).
+        // Committees: name and role (empty, Chair, Chairman, Ranking Member, Vice Chair ...).
         val a: List<List<String>> = emptyList(),
-        // Ende der Mitgliedschaft bei Ehemaligen (5.96), sonst leer.
+        // End of membership for former members (5.96), otherwise empty.
         val bis: String = "",
     ) {
         val seitJahr: Int? get() = seit.take(4).toIntOrNull()
         val bisJahr: Int? get() = bis.take(4).toIntOrNull()
 
-        // Ausschuesse mit Funktion zuerst; Funktion leer fuer einfache Mitglieder.
+        // Committees with a role first; role empty for ordinary members.
         val ausschuesse: List<Pair<String, String>> get() = a.mapNotNull { z -> z.getOrNull(0)?.let { it to z.getOrElse(1) { "" } } }
     }
 
@@ -42,7 +42,7 @@ data class Personeninfo(
 
         fun lesen(text: String): Personeninfo? = runCatching { json.decodeFromString<Personeninfo>(text) }.getOrNull()
 
-        // Namen der Bundesstaaten und Gebiete (Eigennamen, in beiden Sprachen gleich ausser Kalifornien).
+        // Names of the states and territories (proper names, the same in both languages except California).
         val STAATEN = mapOf(
             "AL" to "Alabama", "AK" to "Alaska", "AZ" to "Arizona", "AR" to "Arkansas", "CA" to "California", "CO" to "Colorado",
             "CT" to "Connecticut", "DE" to "Delaware", "FL" to "Florida", "GA" to "Georgia", "HI" to "Hawaii", "ID" to "Idaho",

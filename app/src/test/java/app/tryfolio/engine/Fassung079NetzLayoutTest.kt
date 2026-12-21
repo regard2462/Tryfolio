@@ -7,8 +7,8 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Anordnung der Knoten: keine Ueberlappung (Name nie verdeckt), fester Zufallskeim (gleiche Eingabe, gleiches Bild), bekannte
-// Plaetze bleiben beim Erweitern nahezu stehen.
+// Arrangement of the nodes: no overlap (name never covered), fixed random seed (same input, same picture), known
+// positions stay almost in place on expansion.
 class Fassung079NetzLayoutTest {
 
     private fun kaesten(n: Int) = (0 until n).map { NetzLayout.Kasten("k$it", 90f + (it * 37 % 70), 28f + (it * 13 % 30)) }
@@ -61,7 +61,7 @@ class Fassung079NetzLayoutTest {
         val a = NetzLayout.berechnen(k, ketteMitQuerkanten(9), mitte = "k0")
         val b = NetzLayout.berechnen(k, ketteMitQuerkanten(9), mitte = "k0")
         for (id in a.keys) { assertEquals(a.getValue(id).x, b.getValue(id).x, 0f); assertEquals(a.getValue(id).y, b.getValue(id).y, 0f) }
-        // Anderer Keim, anderes Bild (die Zahlen sind nicht an eine Plattform gebunden)
+        // Different seed, different picture (the numbers are not tied to a platform)
         val c = NetzLayout.berechnen(k, ketteMitQuerkanten(9), mitte = "k0", keim = 99)
         assertTrue(a.keys.any { abs(a.getValue(it).x - c.getValue(it).x) > 0.5f || abs(a.getValue(it).y - c.getValue(it).y) > 0.5f })
     }
@@ -77,7 +77,7 @@ class Fassung079NetzLayoutTest {
             val a = vorher.getValue("k$i"); val b = nachher.getValue("k$i")
             summe += sqrt(((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).toDouble())
         }
-        // Im Mittel nur um wenige Kastenmasse verschoben
+        // On average moved by only a few box sizes
         assertTrue("mittlere Verschiebung ${summe / 6}", summe / 6 < 400.0)
     }
 
@@ -87,7 +87,7 @@ class Fassung079NetzLayoutTest {
         assertTrue(keinerUeberlappt(k, p))
     }
 
-    // Kante zwischen zwei aeusseren Knoten laeuft nicht quer durch den Kasten in der Mitte
+    // An edge between two outer nodes does not run straight through the box in the middle
     @Test fun kanteZwischenAeusserenKnotenLaeuftNichtDurchDieMitte() {
         for (n in listOf(4, 5, 7)) {
             val k = kaesten(n)

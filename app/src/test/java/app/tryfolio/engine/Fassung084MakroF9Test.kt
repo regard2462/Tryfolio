@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Reine Offline-Unit-Tests fuer das F9-1 Makro-Liquiditaets- und Staatsanleihe-Paket (kein Netzwerk).
+// pure offline unit tests for the F9-1 macro liquidity and government bond package (no network).
 class Fassung084MakroF9Test {
 
     @Test
@@ -53,7 +53,7 @@ class Fassung084MakroF9Test {
         assertEquals(39.0, liste[0].volumenMrd!!, 1e-6)
         assertEquals("Bond", liste[1].typ)
 
-        // Fallback auf Bills, wenn keine Notes oder Bonds vorliegen
+        // fallback to bills if there are no notes or bonds
         val nurBills = """
             {"data":[
                 {"issue_date":"2026-10-20","security_type":"Bill","security_term":"13-Week","bid_to_cover_ratio":"2.68","high_yield":"null","high_investment_rate":"4.185","offering_amt":"95000000000"}
@@ -172,7 +172,7 @@ Grand Total                     7402.5  7314.6  7272.8  7134.4  7296.9  7509.0  
         assertNotNull(vergleich.jahr)
         assertEquals(LocalDate.of(2025, 10, 1).toEpochDay(), vergleich.jahr!!.tag)
 
-        // Integration in Marktkurven & Anleihen
+        // integration into market curves & bonds
         assertTrue("CH" in Marktkurven.TAEGLICH)
         assertEquals(Marktkurven.ALTER_MONAT, Marktkurven.maxAlter("CH", true))
         val heute = LocalDate.of(2026, 11, 20)

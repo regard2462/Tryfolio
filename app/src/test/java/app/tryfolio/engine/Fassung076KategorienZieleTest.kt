@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Eigene Kategorien mit Zielgewichten (0.76): Ziele je Kategorie, Orders, Nur zukaufen, Ziele ohne 100 %,
-// Positionen ohne Kategorie, Speichern und Laden.
+// Own categories with target weights (0.76): targets per category, orders, buy only, targets without 100 %,
+// positions without category, saving and loading.
 class Fassung076KategorienZieleTest {
 
     private val werte = listOf("a" to 500.0, "b" to 300.0, "c" to 200.0)
@@ -19,7 +19,7 @@ class Fassung076KategorienZieleTest {
 
     @Test(timeout = 5000)
     fun zieleJeKategorieUndOrders() {
-        // k1 = a und b (Wert 800), k2 = c (200); Ziel 50 zu 50
+        // k1 = a and b (value 800), k2 = c (200); target 50 to 50
         val s = stand(50.0, 50.0, zuordnung = mapOf("a" to "k1", "b" to "k1", "c" to "k2"))
         val p = Kategorien.plan(s, werte, 0.0, true)
         val k1 = p.zeilen.first { it.id == "k1" }
@@ -27,7 +27,7 @@ class Fassung076KategorienZieleTest {
         assertEquals(0.5, k1.ziel, 1e-9)
         assertEquals(300.0, k1.abweichungEuro, 1e-9)
         assertEquals(0.3, k1.abweichung, 1e-9)
-        // innerhalb k1 im Verhaeltnis 5 zu 3: Ziel 500 gesamt
+        // within k1 in the ratio 5 to 3: target 500 in total
         val o = p.orders.associateBy { it.key }
         assertEquals(500.0 * 5 / 8 - 500.0, o.getValue("a").amount, 1e-9)
         assertEquals(500.0 * 3 / 8 - 300.0, o.getValue("b").amount, 1e-9)
@@ -38,16 +38,16 @@ class Fassung076KategorienZieleTest {
     @Test(timeout = 5000)
     fun nurZukaufenVerteiltNeuesGeldDortWoDasZielFehlt() {
         val s = stand(50.0, 50.0, zuordnung = mapOf("a" to "k1", "b" to "k1", "c" to "k2"))
-        // Depot 1000 plus 1000 Neugeld: Ziel je Kategorie 1000, k1 braucht 200 (a 125, b 75), k2 braucht 800
+        // Portfolio 1000 plus 1000 new money: target per category 1000, k1 needs 200 (a 125, b 75), k2 needs 800
         val p = Kategorien.plan(s, werte, 1000.0, false)
         val o = p.orders.associateBy { it.key }
         assertEquals(125.0, o.getValue("a").amount, 1e-9)
         assertEquals(75.0, o.getValue("b").amount, 1e-9)
         assertEquals(800.0, o.getValue("c").amount, 1e-9)
         assertTrue(p.orders.none { it.amount < 0 })
-        // Reicht das Geld nicht, wird anteilig gekauft
+        // If the money is not enough, buying is proportional
         val knapp = Kategorien.plan(s, werte, 400.0, false)
-        // Ziel je Kategorie 700: k1 hat 800, k2 braucht 500, Geld 400
+        // Target per category 700: k1 has 800, k2 needs 500, money 400
         assertEquals(400.0, knapp.orders.sumOf { it.amount }, 1e-9)
         assertEquals(400.0, knapp.orders.first { it.key == "c" }.amount, 1e-9)
     }
@@ -75,7 +75,7 @@ class Fassung076KategorienZieleTest {
     fun positionOhneKategorieBleibtUnveraendert() {
         val s = stand(60.0, 40.0, zuordnung = mapOf("a" to "k1", "b" to "k2"))
         val p = Kategorien.plan(s, werte, 0.0, true, "Ohne")
-        // c (200) bleibt, a und b teilen sich 800 im Verhaeltnis 60 zu 40
+        // c (200) stays, a and b share 800 in the ratio 60 to 40
         assertEquals(0.0, p.orders.first { it.key == "c" }.amount, 1e-9)
         assertEquals(480.0 - 500.0, p.orders.first { it.key == "a" }.amount, 1e-9)
         assertEquals(320.0 - 300.0, p.orders.first { it.key == "b" }.amount, 1e-9)
@@ -83,7 +83,7 @@ class Fassung076KategorienZieleTest {
         assertEquals("Ohne", ohne.name)
         assertEquals(0.2, ohne.ist, 1e-9)
         assertEquals(0.0, ohne.abweichungEuro, 1e-9)
-        // Zuordnung zu einer geloeschten Kategorie zaehlt als ohne Kategorie
+        // Assignment to a deleted category counts as without category
         val geloescht = Kategorien.loeschen(s, "k2")
         assertNull(geloescht.zuordnung["b"])
         assertEquals(0.0, Kategorien.plan(geloescht, werte, 0.0, true).orders.first { it.key == "b" }.amount, 1e-9)
@@ -106,9 +106,9 @@ class Fassung076KategorienZieleTest {
         assertEquals(100.0, Kategorien.summeZiele(s), 1e-9)
         assertEquals(s.zuordnung["a"], s.zuordnung["b"])
         assertTrue(s.vorgeschlagen)
-        // Heutige Gewichte: der Plan verlangt nichts
+        // Today's weights: the plan demands nothing
         assertTrue(Kategorien.plan(s, werte, 0.0, true).orders.all { kotlin.math.abs(it.amount) < 1e-6 })
-        // Drei gleiche Klassen: die Summe bleibt 100,0
+        // Three equal classes: the sum stays 100.0
         val drei = Kategorien.vorschlag(listOf(Kategorien.Wert("a", 1.0, "X"), Kategorien.Wert("b", 1.0, "Y"), Kategorien.Wert("c", 1.0, "Z")))
         assertEquals(100.0, Kategorien.summeZiele(drei), 1e-9)
     }
@@ -133,7 +133,7 @@ class Fassung076KategorienZieleTest {
         s = Kategorien.loeschen(s, "k2")
         assertEquals(1, s.kategorien.size)
         assertNull(s.zuordnung["a"])
-        // neue Nummer nach dem Loeschen kollidiert nicht
+        // new number after deleting does not collide
         assertEquals("k2", Kategorien.neu(s, "Neu", 0.0).kategorien.last().id)
         assertEquals(0.0, Kategorien.zielSetzen(s, "k1", -5.0).kategorien[0].ziel, 0.0)
     }
@@ -148,7 +148,7 @@ class Fassung076KategorienZieleTest {
         assertEquals(KategorienStand(), Kategorien.lesen(""))
         assertEquals(KategorienStand(), Kategorien.lesen("kein json"))
         assertEquals("", Kategorien.schreiben(KategorienStand()))
-        // Regler starten mit den gespeicherten Zielen, sonst mit dem heutigen Anteil
+        // Sliders start with the saved targets, otherwise with today's share
         val start = Kategorien.startGewichte(s, listOf("a" to 500.0, "b" to 300.0, "c" to 200.0))
         assertEquals(60.0, start.getValue("a"), 0.0)
         assertEquals(40.0, start.getValue("b"), 0.0)
@@ -161,7 +161,7 @@ class Fassung076KategorienZieleTest {
         val text = Backup.export(Account(), Settings(kategorien = s), now = 1L)
         val ok = Backup.parse(text) as Backup.Outcome.Ok
         assertEquals(s, ok.payload.settings.kategorien)
-        // Aeltere Dateien ohne das Feld lesen sich mit Vorgabe
+        // Older files without the field are read with the default
         val alt = text.replace(Regex("\"kategorien\": \"(?:[^\"\\\\]|\\\\.)*\""), "\"fremd\": 0")
         assertEquals("", (Backup.parse(alt) as Backup.Outcome.Ok).payload.settings.kategorien)
     }

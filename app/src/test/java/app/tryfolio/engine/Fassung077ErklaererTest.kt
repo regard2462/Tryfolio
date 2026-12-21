@@ -19,8 +19,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Erklaer-Assistent: Aufbau der Anfragen je Anbieter, Auswertung der Antworten und Fehler, der Schluessel in keiner Meldung.
-// Gesendet wird nie, die Antworten kommen von einem Ersatz fuer den Sendeweg.
+// Explainer assistant: structure of the requests per provider, evaluation of the responses and errors, the key in no message.
+// Nothing is ever sent, the responses come from a substitute for the send path.
 class Fassung077ErklaererTest {
     private val schluessel = "sk-test-0123456789abcdef"
     private val anthropic = Einstellung(Erklaerer.ANTHROPIC, "", "", schluessel)

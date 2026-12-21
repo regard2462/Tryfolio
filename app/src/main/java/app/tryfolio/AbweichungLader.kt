@@ -8,9 +8,9 @@ import app.tryfolio.market.SecRueckfall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [0.88] Abweichungen zwischen dem Import mit eigenem Schluessel (FMP, EODHD) und den Zahlen der SEC zu einer US-Aktie. cik: Kennung der Firma
-// fuer den Link auf die Einreichung. Null fuer andere Werte, ohne Import dieser Anbieter, ohne Waehrung, ohne Kontaktadresse bei der SEC,
-// ohne Daten oder bei Fehlern: dann erscheint keine Marke und die SEC wird nicht abgerufen.
+// [0.88] Deviations between the import with an own key (FMP, EODHD) and the SEC figures for a US stock. cik: identifier of the company
+// for the link to the filing. Null for other securities, without an import from these providers, without currency, without a contact address at the SEC,
+// without data or on errors: then no marker appears and the SEC is not queried.
 class AbweichungsMarken(val cik: String, val liste: List<QuellenAbweichung.Abweichung>)
 
 suspend fun AppState.quellenAbweichung(symbol: String): AbweichungsMarken? = withContext(Dispatchers.IO) {

@@ -27,13 +27,13 @@ import app.tryfolio.market.SecInsider
 import app.tryfolio.ui.umbruch.Text
 import java.time.LocalDate
 
-// [0.88 Welle 2] Zeilen der Signal-Haeufung (Fuer und Wider) und der Warnzeichen bei Partnern (Verflechtungen). Die Rechnung steht in
-// engine/SignalHaeufung.kt und engine/Ansteckung.kt; hier stehen das Sammeln der Signale aus den Staenden der Seite und die Zeilen.
+// [0.88 wave 2] Rows of the signal accumulation (pros and cons) and of the warning signs at partners (interconnections). The calculation is in
+// engine/SignalHaeufung.kt and engine/Ansteckung.kt; here are the collecting of the signals from the states of the page and the rows.
 
 private fun tag(s: String?): Long? = s?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.substring(0, 10)).toEpochDay() }.getOrNull() }
 
-// Insidergeschaefte im Fenster: ein Eintrag je Person, Tag und Richtung (wie die Marker im Chart), Tag der Meldung. Quellenfolge wie die
-// Marker: SEC, dann BaFin, dann die Register weiterer Laender.
+// Insider transactions within the window: one entry per person, day and direction (like the markers in the chart), day of the filing. Source order as for the
+// markers: SEC, then BaFin, then the registers of further countries.
 internal fun haeufungInsider(
     symbol: String, isin: String, sec: SecInsider.Datei?, bafin: Bafin.Datei?, eu: Map<String, EuInsider.Datei>,
     welt: Map<String, Pair<String, List<EuInsider.Geschaeft>>>,
@@ -51,7 +51,7 @@ internal fun haeufungInsider(
     }
 }
 
-// Alle Signale der Quellen, die die Seite schon hat (kein eigener Abruf)
+// All signals of the sources that the page already has (no fetch of its own)
 internal fun haeufungSignale(
     symbol: String, isin: String, sec: SecInsider.Datei?, bafin: Bafin.Datei?, eu: Map<String, EuInsider.Datei>,
     welt: Map<String, Pair<String, List<EuInsider.Geschaeft>>>, achtk: AchtKAbruf.Ergebnis?, stufen: app.tryfolio.engine.Signale.Stufen?,
@@ -63,7 +63,7 @@ internal fun haeufungSignale(
     achtk?.warnzeichen?.let { aus += SignalHaeufung.achtkSignale(it) }
     SignalHaeufung.rueckkaufSignal(rueckkaufRendite, heute)?.let { aus += it }
     stufen?.let { SignalHaeufung.stufenSignal(it.hoch, it.ab, heute) }?.let { aus += it }
-    // 13D: Erstmeldungen von Grossaktionaeren zum Wert selbst (Aenderungsmeldungen sagen nichts ueber die Richtung)
+    // 13D: initial filings of major shareholders on the security itself (amendment filings say nothing about the direction)
     val eigeneCik = achtk?.cik?.trimStart('0')
     formen?.halter.orEmpty().filter { it.aktiv && !it.aenderung && (eigeneCik == null || it.emittentCik.isBlank() || it.emittentCik.trimStart('0') == eigeneCik) }
         .forEach { h -> (tag(h.gemeldet) ?: tag(h.tag))?.let { aus += SignalHaeufung.Signal(SignalHaeufung.Gruppe.GROSSHALTER, 1, it) } }
@@ -74,7 +74,7 @@ internal fun haeufungSignale(
     return aus
 }
 
-// Eine Zeile mit der Marke und der Auflistung der Quellen; ein Tipp zeigt oder verbirgt die Erklaerung.
+// One row with the badge and the list of sources; a tap shows or hides the explanation.
 @Composable
 internal fun HaeufungZeile(h: SignalHaeufung.Ergebnis, info: MutableState<Boolean>) {
     val signal = LocalSignal.current
@@ -105,7 +105,7 @@ internal fun HaeufungZeile(h: SignalHaeufung.Ergebnis, info: MutableState<Boolea
     }
 }
 
-// Warnzeichen bei Partnern: je Partner Name und Verknuepfung, darunter Grund und Tag der Meldung; ein Tipp oeffnet die Aktie.
+// Warning signs at partners: per partner name and link, below it reason and day of the filing; a tap opens the stock.
 @Composable
 internal fun AnsteckungZeilen(
     treffer: List<Ansteckung.Treffer>, geprueft: Int, gesamt: Int, info: MutableState<Boolean>, onOpen: (String) -> Unit,
@@ -123,7 +123,7 @@ internal fun AnsteckungZeilen(
                         Welle2Texte.t("a.zeile", t.partner.name, Welle2Texte.t("a.bezug." + t.partner.bezug.name)),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    // Jeder Grund einmal, mit dem juengsten Tag
+                    // Each reason once, with the most recent day
                     t.warnungen.groupBy { it.art }.entries.sortedByDescending { e -> e.value.maxOf { it.tag } }.forEach { (art, l) ->
                         Text(
                             Welle2Texte.t("a.grund", S.achtArt(art), Fmt.date(l.maxOf { it.tag } * 86_400_000L)),

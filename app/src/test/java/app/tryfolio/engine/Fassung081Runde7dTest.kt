@@ -11,8 +11,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Runde 7 (Maerkte, Globus, Laenderseiten): deutsche Namen, Regierungsparteien in der Sitzverteilung, Wahltermine, Waehrungsnamen,
-// Austritt der USA aus der WHO, Namen der Heatmap, Wirtschaftstermine, Konflikte, Steckbrief, Schlagzeilen, Texte beider Sprachen.
+// round 7 (markets, globe, country pages): German names, governing parties in the seat distribution, election dates, currency names,
+// USA's withdrawal from the WHO, names of the heatmap, economic dates, conflicts, profile, headlines, texts of both languages.
 class Fassung081Runde7dTest {
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
@@ -20,7 +20,7 @@ class Fassung081Runde7dTest {
     private val parteien by lazy { LaenderParteien.lesen(asset("globus/parteien.json").readText(Charsets.UTF_8))!! }
     private val institutionen by lazy { Institutionen.lesen(asset("globus/institutionen.json").readText(Charsets.UTF_8))!! }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texteHabenBeideSprachenUndKeineGedankenstriche() {
         assertEquals(Runde7dTexte.schluessel(true), Runde7dTexte.schluessel(false))
@@ -32,7 +32,7 @@ class Fassung081Runde7dTest {
         }
     }
 
-    // ------------------------------------------------------------ Namen
+    // ------------------------------------------------------------ Names
 
     @Test fun deutscheNamenFuerParteienGerichteBehoerden() {
         val de = NamenDe.land(politik.laender.getValue("DEU"), "DEU", "DE", "Germany", "Deutschland")
@@ -41,7 +41,7 @@ class Fassung081Runde7dTest {
         assertTrue("Christlich Demokratische Union (CDU)" in namen)
         assertTrue("Die Linke" in namen)
         assertEquals("Bundesverfassungsgericht", de.gericht!!.je(true))
-        // Der englische Name bleibt als zweiter Text erhalten (Suche im Infoblatt, Anzeige unter dem Namen)
+        // the English name is kept as second text (search in the info sheet, display below the name)
         assertEquals("Alternative for Germany (AfD)", de.parlament!!.parteien.first { it.name.je(true).startsWith("Alternative") }.name.en)
         assertTrue(de.behoerden.any { it.name.je(true) == "Statistisches Bundesamt" })
         val us = NamenDe.land(politik.laender.getValue("USA"), "USA", "US", "United States", "Vereinigte Staaten")
@@ -66,7 +66,7 @@ class Fassung081Runde7dTest {
             val l = NamenDe.land(politik.laender.getValue(a3), a3, "XX", "", "")
             assertTrue(a3, l.behoerden.any { it.art == LaenderPolitik.Art.FINANZMINISTERIUM })
         }
-        // Wo die Datei schon ein Finanzministerium nennt (Oesterreich in der Steuerzeile), kommt keines dazu
+        // where the file already names a finance ministry (Austria in the tax line), none is added
         val at = NamenDe.land(politik.laender.getValue("AUT"), "AUT", "AT", "Austria", "Österreich")
         assertTrue(at.behoerden.count { it.art == LaenderPolitik.Art.FINANZMINISTERIUM } <= 1)
     }
@@ -80,11 +80,11 @@ class Fassung081Runde7dTest {
             for ((alt, neu) in l.behoerden.zip(x.behoerden)) { zahl++; if (neu.name.je(true) != alt.name.je(true)) uebersetzt++ }
         }
         assertTrue(zahl > 400)
-        // Ein Teil der Behoerden hat einen deutschen Namen; der Rest bleibt, wie die Quelle ihn nennt
+        // some of the authorities have a German name; the rest stays as the source names it
         assertTrue("uebersetzt=$uebersetzt von $zahl", uebersetzt > 50)
     }
 
-    // ------------------------------------------------------------ Regierungsparteien
+    // ------------------------------------------------------------ governing parties
 
     @Test fun regierungsparteienWerdenInDerSitzverteilungMarkiert() {
         fun regierung(a3: String): List<String> {
@@ -105,7 +105,7 @@ class Fassung081Runde7dTest {
         assertTrue(NamenDe.regiert("Christian Social Union of Bavaria (CSU)", "Union (CDU, CSU)"))
         assertFalse(NamenDe.regiert("Democratic Party", "Republican Party"))
         assertFalse(NamenDe.regiert("Komeito", "X"))
-        // Auf alle Laender: nie mehr Regierungsparteien als Parteien, und die Zuordnung bricht nirgends ab
+        // across all countries: never more governing parties than parties, and the mapping breaks off nowhere
         var mit = 0
         for ((a3, p) in parteien.laender) {
             val l = politik.laender[a3]?.takeIf { it.parlament != null } ?: continue
@@ -116,7 +116,7 @@ class Fassung081Runde7dTest {
         assertTrue("Laender mit markierter Regierung: $mit", mit >= 120)
     }
 
-    // ------------------------------------------------------------ Wahltermine
+    // ------------------------------------------------------------ Election dates
 
     @Test fun usWahltagIstDerDienstagNachDemErstenMontagImNovember() {
         assertEquals(LocalDate.of(2026, 11, 3), NamenDe.usWahltag(2026))
@@ -131,17 +131,17 @@ class Fassung081Runde7dTest {
         assertEquals("2028-11-07", us.tag)
         assertEquals("2026-11-03", us.vorher)
         assertFalse(us.vorbei)
-        // Vor dem Wahltag bleibt es der naechste Termin, mit genauem Tag
+        // before election day it stays the next date, with exact day
         val vorher = NamenDe.wahl(LaenderPolitik.Wahl(name, "2026-11"), "USA", LocalDate.of(2026, 10, 20))
         assertEquals("2026-11-03", vorher.tag)
         assertNull(vorher.vorher)
-        // Andere Laender: der Termin bleibt, ist aber als vergangen gekennzeichnet
+        // other countries: the date stays but is marked as past
         val de = NamenDe.wahl(LaenderPolitik.Wahl(name, "2025-02-23"), "DEU", heute)
         assertTrue(de.vorbei)
         assertEquals("2025-02-23", de.tag)
         val spaeter = NamenDe.wahl(LaenderPolitik.Wahl(name, "2029-02"), "DEU", heute)
         assertFalse(spaeter.vorbei)
-        // Sitzverteilung: nach ihrem Tag hat eine Wahl stattgefunden
+        // seat distribution: after its day an election has taken place
         assertEquals("2026-11-03", NamenDe.neuereWahl(us, "2024-11-05"))
         assertNull(NamenDe.neuereWahl(spaeter, "2025-02-23"))
         assertEquals("2025-02-23", NamenDe.neuereWahl(de, "2021-09-26"))
@@ -153,12 +153,12 @@ class Fassung081Runde7dTest {
             val w = l.wahl ?: continue
             val neu = NamenDe.wahl(w, a3, heute)
             assertNotNull(a3, NamenDe.spaetestens(neu.tag))
-            // Ein Termin nach heute heisst nie "letzte Wahl"
+            // a date after today is never called "letzte Wahl" (last election)
             if (!neu.vorbei) assertFalse(a3, NamenDe.spaetestens(neu.tag)!!.isBefore(heute))
         }
     }
 
-    // ------------------------------------------------------------ Waehrung
+    // ------------------------------------------------------------ currency
 
     @Test fun jedeLandeswaehrungHatEinenNamen() {
         val codes = HashSet<String>()
@@ -171,11 +171,11 @@ class Fassung081Runde7dTest {
         assertEquals("Namibia-Dollar (NAD)", WaehrungsNamen.anzeige("NA", "Südafrikanischer Rand", true))
         assertEquals("Namibian dollar (NAD)", WaehrungsNamen.anzeige("NA", "Rand", false))
         assertEquals("Euro", WaehrungsNamen.anzeige("DE", "Euro", true))
-        // Unbekanntes Land: der Name der Quelle bleibt
+        // unknown country: the source's name stays
         assertEquals("Etwas", WaehrungsNamen.anzeige("ZZ", "Etwas", true))
     }
 
-    // ------------------------------------------------------------ Institutionen
+    // ------------------------------------------------------------ institutions
 
     @Test fun usaSindNichtMehrInDerWhoUndDieFedIstKeineMitgliedschaft() {
         val who = institutionen.karten.first { it.id == "who" }
@@ -186,7 +186,7 @@ class Fassung081Runde7dTest {
         assertFalse("who" in Institutionen.vonLand(institutionen, "USA").map { it.id })
     }
 
-    // ------------------------------------------------------------ Heatmap, Termine, Konflikte
+    // ------------------------------------------------------------ heatmap, dates, conflicts
 
     @Test fun heatmapNennenNurEindeutigeKurznamen() {
         assertEquals(listOf("Tokyo Electron"), HeatmapBeschriftung.kandidaten("8035.T", "Tokyo Electron"))
@@ -216,7 +216,7 @@ class Fassung081Runde7dTest {
         assertEquals("Hamas, PIJ", Konflikte.seiteAnzeige("Hamas, PIJ", null, true))
     }
 
-    // ------------------------------------------------------------ Steckbrief, Schlagzeilen, Durchbrueche
+    // ------------------------------------------------------------ profile, headlines, breakthroughs
 
     @Test fun steckbriefDerUsaNenntEnglischZuerst() {
         val s = LaenderZusatz.steckbriefLesen(asset("globus/steckbrief.json").readText(Charsets.UTF_8))

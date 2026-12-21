@@ -14,19 +14,19 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Fassung 5.96: Kongressmitglieder nach den Wahlen: Lesen der Liste von unitedstates/congress-legislators,
-// Abgleich mit Ehemaligen, Frist, Zuordnung der Namen.
+// Version 5.96: members of Congress after the elections: reading the list of unitedstates/congress-legislators,
+// reconciliation with former members, deadline, assignment of the names.
 class Fassung596KongressTest {
 
-    // Echte Ausschnitte der Quelle
+    // Real excerpts of the source
     private val legislators = ressource("legislators-current-auszug.json")
     private val mitgliedschaften = ressource("committee-membership-auszug.json")
     private val ausschuesse = ressource("committees-auszug.json")
 
-    // Mit der App gelieferte Mitglieder
+    // Members shipped with the app
     private val mitgeliefert: KongressBestand.Bestand by lazy { KongressBestand.lesen(asset("copytrading/kongress.json"))!! }
 
-    // Liest Namen, Kammer, Staat, Wahlkreis, Partei und die Folge der Amtszeiten aus dem echten Ausschnitt
+    // Reads name, chamber, state, district, party and the sequence of terms from the real excerpt
     @Test fun ausLegislatorsAuszug() {
         val liste = KongressBestand.ausLegislators(legislators, "2026-11-04")!!
         assertEquals(7, liste.size)
@@ -74,12 +74,12 @@ class Fassung596KongressTest {
         assertEquals("2019-01-03", aoc.seit)
     }
 
-    // Wahlsieger vor dem Amtsantritt: nur kuenftige Amtszeiten, also noch kein Mitglied
+    // Election winner before taking office: only future terms, so not yet a member
     @Test fun wahlsiegerVorDemAmtsantritt() {
         val array = Json.parseToJsonElement(legislators) as JsonArray
         val text = JsonArray(array.map { person ->
             val p = person as JsonObject
-            // Alle Amtszeiten durch eine einzige ab 2027 ersetzen
+            // Replace all terms with a single one from 2027
             if (bioguide(p) == "H001104") JsonObject(p + ("terms" to JsonArray(listOf(zukunftsAmtszeit("rep", "OH", 6))))) else p
         }).toString()
         val vorDemAmtsantritt = KongressBestand.ausLegislators(text, "2026-11-04")!!
@@ -94,7 +94,7 @@ class Fassung596KongressTest {
         assertEquals("2029-01-03", husted.bis)
     }
 
-    // Angehaengte kuenftige Amtszeit: bis folgt erst mit dem Amtsantritt, seit bleibt
+    // Appended future term: bis only follows with taking office, seit stays
     @Test fun kuenftigeAmtszeitAnhaengen() {
         val array = Json.parseToJsonElement(legislators) as JsonArray
         val text = JsonArray(array.map { person ->
@@ -112,7 +112,7 @@ class Fassung596KongressTest {
         assertEquals("2025-01-03", nachher.seit)
     }
 
-    // Schutz vor kaputten oder halben Dateien: Mindestzahlen je Kammer und Anteil bekannter Kennungen
+    // Protection against broken or half files: minimum numbers per chamber and share of known IDs
     @Test fun plausibilitaet() {
         val auszug = KongressBestand.ausLegislators(legislators, "2026-11-04")!!
         assertFalse(KongressBestand.plausibel(auszug, null))
@@ -129,15 +129,15 @@ class Fassung596KongressTest {
         assertFalse(KongressBestand.plausibel(neu, b))
     }
 
-    // Ausschuesse aus den Ausschnitten: ganze Ausschuesse mit gekuerztem Namen, Funktion zuerst, keine Unterausschuesse
+    // Committees from the excerpts: full committees with shortened name, role first, no subcommittees
     @Test fun ausschussZuordnung() {
         val a = KongressBestand.ausschuesse(mitgliedschaften, ausschuesse)!!
         assertEquals(listOf("Commerce, Science, and Transportation", "Ranking Member"), a["C000127"]!!.first())
-        // Gleiches Ergebnis wie die mitgelieferte personen.json (tools/copytrading/personen.py)
+        // Same result as the bundled personen.json (tools/copytrading/personen.py)
         val gebaut = app.tryfolio.market.Personeninfo.lesen(asset("copytrading/personen.json"))!!
         listOf("C000127", "S000033", "S001150", "H001104", "M001232", "O000172").forEach { id -> assertEquals(id, gebaut.p.getValue(id).a, a[id]) }
         assertEquals(6, a["C000127"]!!.size)
-        // Unterausschuesse mit sechs Zeichen Kennung entfallen
+        // Subcommittees with a six-character ID are dropped
         assertEquals(4, a["S001150"]!!.size)
         assertEquals(listOf("Agriculture, Nutrition, and Forestry", ""), a["S001150"]!!.first())
         assertTrue(a["H001104"]!!.any { it[0] == "Appropriations" })
@@ -146,7 +146,7 @@ class Fassung596KongressTest {
         assertNull(KongressBestand.ausschuesse(mitgliedschaften, "["))
     }
 
-    // Abgleich nach der Wahl: Ausgeschiedene werden ehemalig, Rueckkehrer wieder Mitglied, Kammerwechsel zaehlt
+    // Reconciliation after the election: departed become former, returnees members again, chamber change counts
     @Test fun abgleichNachDerWahl() {
         val alt = KongressBestand.Bestand(
             stand = "2026-10-28",
@@ -161,15 +161,15 @@ class Fassung596KongressTest {
         val jeId = erste.ehemalig.associateBy { it.id }
         assertEquals("2026-11-03", jeId.getValue("H001104").bis)
         assertEquals("2027-01-03", jeId.getValue("P000197").bis)
-        // Ernannter Senator: bei der letzten Pruefung noch gefuehrt, also bis dahin im Amt
+        // Appointed senator: still listed at the last check, so in office until then
         val spaeter = KongressBestand.abgleich(alt.copy(stand = "2026-12-20"), neu, "2027-01-05", null).ehemalig.associateBy { it.id }
         assertEquals("2026-12-20", spaeter.getValue("H001104").bis)
         assertEquals("2027-01-03", spaeter.getValue("P000197").bis)
-        // Rueckkehr: wieder in der Liste, damit aus den Ehemaligen entfernt
+        // Return: back in the list, therefore removed from the former members
         val zweite = KongressBestand.abgleich(erste, neu + jeId.getValue("H001104"), "2027-01-05", null)
         assertNull(zweite.ehemalig.firstOrNull { it.id == "H001104" })
         assertNotNull(zweite.ehemalig.firstOrNull { it.id == "P000197" })
-        // Wechsel in den Senat: die rep-Folge wird ehemalig
+        // Move to the Senate: the rep sequence becomes former
         val wechsel = KongressBestand.abgleich(
             alt,
             alt.aktuell.map { if (it.id == "O000172") it.copy(k = "sen", d = null) else it },
@@ -182,7 +182,7 @@ class Fassung596KongressTest {
         assertEquals("2027-01-03", aoc.bis)
     }
 
-    // Vereinigung von gespeichertem Stand und mitgebrachter Datei: Ehemalige aus beiden, geprueft vom Geraet
+    // Union of stored state and shipped file: former members from both, checked by the device
     @Test fun zusammenMitDemGelieferten() {
         val x = KongressBestand.Mitglied(id = "X000001", n = "X", k = "rep", st = "CA", seit = "2019-01-03", bis = "2026-11-10")
         val y = KongressBestand.Mitglied(id = "X000002", n = "Y", k = "sen", st = "TX", seit = "2015-01-06", bis = "2027-01-31")
@@ -197,7 +197,7 @@ class Fassung596KongressTest {
         assertNull(KongressBestand.zusammen(null, null))
     }
 
-    // 180 Tage nach dem Ausscheiden oder der letzten Meldung
+    // 180 days after leaving office or the last report
     @Test fun fristFuerEhemalige() {
         val e = KongressBestand.Mitglied(id = "X000001", n = "Ehemaliger", k = "rep", st = "CA", bis = "2027-01-03")
         assertTrue(KongressBestand.sichtbar(e, 0L, ms("2027-06-01")))
@@ -207,7 +207,7 @@ class Fassung596KongressTest {
         assertFalse(KongressBestand.sichtbar(e, ms("2027-03-01"), ms("2027-08-29")))
     }
 
-    // Reihenfolge bleibt, Unbekannte bleiben bei den Mitgliedern, hinter der Frist nur mit alle
+    // Order stays, unknown ones stay with the members, past the deadline only with alle
     @Test fun aufteilenDerListe() {
         val mitglied = KongressBestand.Mitglied(id = "A000001", n = "Aktuell", k = "rep", st = "CA")
         val inDerFrist = KongressBestand.Mitglied(id = "A000002", n = "Frist", k = "sen", st = "OH", bis = "2027-01-03")
@@ -225,7 +225,7 @@ class Fassung596KongressTest {
         assertEquals(listOf("frist", "abgelaufen"), alle.map { it.first })
     }
 
-    // Zuordnung der Namen aus den Meldungen, auch Doppelnamen und Rufnamen
+    // Assignment of the names from the reports, also double names and nicknames
     @Test fun namenZuordnen() {
         val bestand = KongressBestand.Bestand(aktuell = KongressBestand.ausLegislators(legislators, "2026-11-04")!!)
         val v = KongressBestand.Verzeichnis(bestand)
@@ -241,7 +241,7 @@ class Fassung596KongressTest {
         assertNull(v.haus("Unbekannt", "CA11"))
         assertNull(v.senat("Unbekannt", "Niemand"))
         assertNull(v.kennung("Q000000"))
-        // Nach dem Ausscheiden nur noch ehemalig
+        // After leaving office only former
         val ohne = KongressBestand.abgleich(bestand, bestand.aktuell.filter { it.id != "P000197" }, "2027-01-05", null)
         val jetzt = KongressBestand.Verzeichnis(ohne)
         val ehemalige = jetzt.haus("Pelosi", "CA11", "Nancy")!!
@@ -251,7 +251,7 @@ class Fassung596KongressTest {
         assertTrue(jetzt.kennung("P000197")!!.ehemalig)
     }
 
-    // Mitgelieferte Datei: vollstaendige Listen, gueltige Kennungen, Ehemalige ab den mitgelieferten Meldungen
+    // Bundled file: complete lists, valid IDs, former members from the shipped reports on
     @Test fun mitgelieferteDatei() {
         val b = mitgeliefert
         assertTrue(b.aktuell.count { it.k == "rep" } >= 430)
@@ -263,22 +263,22 @@ class Fassung596KongressTest {
         assertEquals(b, KongressBestand.lesen(KongressBestand.schreiben(b)))
     }
 
-    // Echter Ausschnitt der Quelle
+    // Real excerpt of the source
     private fun ressource(name: String): String =
         javaClass.classLoader!!.getResourceAsStream("kongress/$name")!!.readBytes().toString(Charsets.UTF_8)
 
-    // Mit der App gelieferte Datei, je nach Arbeitsverzeichnis der Tests
+    // File shipped with the app, depending on the working directory of the tests
     private fun asset(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
             .readText(Charsets.UTF_8)
 
-    // Anfang eines Tags in Millisekunden
+    // Start of a day in milliseconds
     private fun ms(datum: String): Long = LocalDate.parse(datum).toEpochDay() * 86_400_000L
 
     private fun bioguide(person: JsonObject): String =
         ((person["id"] as? JsonObject)?.get("bioguide") as? JsonPrimitive)?.content ?: ""
 
-    // Amtszeit ab 2027, etwa fuer einen Wahlsieger
+    // Term from 2027, for example for an election winner
     private fun zukunftsAmtszeit(kammer: String, staat: String, wahlkreis: Int): JsonObject = buildJsonObject {
         put("type", JsonPrimitive(kammer))
         put("start", JsonPrimitive("2027-01-03"))

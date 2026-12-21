@@ -4,16 +4,16 @@ import java.util.TreeMap
 import kotlin.math.max
 import kotlin.math.sqrt
 
-// Auswertungen ueber alle Abgeordneten und Senatoren: die Strategie „Kongress kauft“ und die Rangliste.
+// Evaluations across all representatives and senators: the strategy „Kongress kauft“ and the ranking.
 //
-// Kongress kauft: Jede Woche ein neues Depot aus den Aktien, deren Kauf in den letzten 30 Tagen gemeldet wurde,
-// gewichtet nach der Mitte der gemeldeten Spannen, hoechstens 10 % je Aktie. Gerechnet wird ab dem Tag der Meldung,
-// nicht ab dem Geschaeft: so haette man es tatsaechlich nachbilden koennen. Gekauft wird zum Schlusskurs des ersten
-// Handelstags nach dem Tag, an dem das Depot feststeht.
+// Kongress kauft: every week a new portfolio of the stocks whose purchase was reported in the last 30 days,
+// weighted by the midpoint of the reported ranges, at most 10 % per stock. Calculated from the day of the filing,
+// not from the trade: that is how it could actually have been replicated. Bought at the closing price of the first
+// trading day after the day on which the portfolio is fixed.
 //
-// Rangliste: Fuer jeden Kauf der letzten zwoelf Monate die Entwicklung der Aktie vom Schlusskurs am Tag des Geschaefts
-// bis zum letzten Schlusskurs gegen den S&P 500 im selben Zeitraum, gewichtet nach der Mitte der Spanne. Beide Auswertungen
-// rechnen mit Tagesschlusskursen.
+// Ranking: for every purchase of the last twelve months the stock's performance from the closing price on the trade day
+// to the latest closing price against the S&P 500 over the same period, weighted by the midpoint of the range. Both evaluations
+// use daily closing prices.
 object KongressAuswertung {
 
     const val TAG = 86_400_000L
@@ -21,26 +21,26 @@ object KongressAuswertung {
     data class Handel(
         val person: String,
         val name: String,
-        // H Repraesentantenhaus, S Senat.
+        // H House of Representatives, S Senate.
         val gruppe: Char,
         val symbol: String,
         val kauf: Boolean,
         val datum: Long,
         val gemeldet: Long,
         val betrag: Double,
-        // SP Ehepartner, JT gemeinsam, DC abhaengiges Kind, leer selbst (0.76).
+        // SP spouse, JT joint, DC dependent child, empty self (0.76).
         val inhaber: String = "",
     )
 
-    // Schlusskurse aufsteigend nach Tag (Tagesnummer seit 1970), in Feldern statt Objekten: bei ueber tausend Aktien
-    // reicht sonst der Speicher eines Telefons nicht.
+    // Closing prices ascending by day (day number since 1970), in arrays instead of objects: with over a thousand stocks
+    // a phone's memory would otherwise not suffice.
     class Kurse(private val tage: IntArray, private val werte: FloatArray) {
         val leer: Boolean get() = tage.isEmpty()
         val anzahl: Int get() = tage.size
         fun tagBei(i: Int): Int = tage[i]
         fun wertBei(i: Int): Float = werte[i]
 
-        // Kurs am Tag oder am letzten Tag davor; null vor dem ersten Kurs.
+        // Price on the day or on the last day before; null before the first price.
         fun am(ms: Long): Double? {
             val tag = Math.floorDiv(ms, TAG).toInt()
             var lo = 0
@@ -53,7 +53,7 @@ object KongressAuswertung {
             return if (treffer < 0) null else werte[treffer].toDouble()
         }
 
-        // Schlusskurs des ersten Handelstags nach dem Tag von ms; null, wenn es danach noch keinen Kurs gibt.
+        // Closing price of the first trading day after the day of ms; null if there is no price after it yet.
         fun nach(ms: Long): Double? {
             val tag = Math.floorDiv(ms, TAG).toInt()
             var lo = 0
@@ -88,15 +88,15 @@ object KongressAuswertung {
 
     const val FENSTER_TAGE = 30
 
-    // Seit Beginn: Jeder gemeldete Kauf bleibt im Depot, bis dieselbe Person verkauft.
+    // Since inception: every reported purchase stays in the portfolio until the same person sells.
     const val MAX_TAGE = 100_000
 
-    // Waehlbare Zeitraeume, aus deren Kaeufen das Depot besteht.
+    // Selectable periods from whose purchases the portfolio consists.
     val FENSTER = listOf(30, 90, 180, 365, MAX_TAGE)
     const val HOECHSTENS = 0.10
 
-    // Gewichte zum Zeitpunkt bis: je Person und Aktie die Kaeufe, deren Meldung in (bis - tage, bis] liegt, abzueglich
-    // der Verkaeufe derselben Person, die bis dahin gemeldet wurden (nie unter null); nur Aktien mit Kurs.
+    // Weights as of bis: per person and stock the purchases whose filing falls in (bis - tage, bis], minus
+    // the sales of the same person reported up to then (never below zero); only stocks with a price.
     fun gewichte(handel: List<Handel>, bis: Long, tage: Int = FENSTER_TAGE, hatKurs: (String) -> Boolean): List<Pair<String, Double>> {
         val ab = bis - tage.toLong() * TAG
         val sortiert = if ((1 until handel.size).all { handel[it - 1].gemeldet <= handel[it].gemeldet }) handel else handel.sortedBy { it.gemeldet }
@@ -112,7 +112,7 @@ object KongressAuswertung {
         return deckeln(summen)
     }
 
-    // Anteile mit Obergrenze: Was ueber 10 % liegt, wird auf die uebrigen verteilt.
+    // Shares with an upper limit: whatever exceeds 10 % is distributed over the others.
     fun deckeln(summen: Map<String, Double>, grenze: Double = HOECHSTENS): List<Pair<String, Double>> {
         val gesamt = summen.values.sum()
         if (gesamt <= 0) return emptyList()
@@ -131,12 +131,12 @@ object KongressAuswertung {
         return w.entries.sortedByDescending { it.value }.map { it.key to it.value }
     }
 
-    // Woechentlicher Verlauf ab dem ersten Tag mit vollem Meldefenster, Start bei 100.
+    // Weekly history from the first day with a full filing window, starting at 100.
     fun strategie(handel: List<Handel>, kurse: Map<String, Kurse>, index: Kurse?, jetzt: Long, tage: Int = FENSTER_TAGE): Strategie? {
-        // Kaeufe und Verkaeufe, nach Meldung sortiert
+        // Purchases and sales, sorted by filing
         val kaeufe = handel.filter { it.symbol in kurse }.sortedBy { it.gemeldet }
         val erste = kaeufe.filter { it.kauf }.minOfOrNull { it.gemeldet } ?: return null
-        // Beginn, sobald das Fenster einmal gefuellt ist, bei langen Fenstern nach 30 Tagen
+        // Start once the window has been filled once, for long windows after 30 days
         var t = Math.floorDiv(erste, TAG) * TAG + minOf(tage, FENSTER_TAGE) * TAG
         val verlauf = ArrayList<Pair<Long, Double>>()
         val vergleich = ArrayList<Pair<Long, Double>>()
@@ -147,8 +147,8 @@ object KongressAuswertung {
         val wochen = ArrayList<Double>()
         while (t + 7 * TAG <= jetzt) {
             val n = t + 7 * TAG
-            // Einstieg am ersten Handelstag nach dem Stichtag, Ausstieg am ersten nach dem naechsten (vor dem ersten
-            // Kurs danach: der letzte bekannte)
+            // Entry on the first trading day after the reference date, exit on the first after the next one (before the first
+            // price after that: the last known one)
             val w = gewichte(kaeufe, t, tage) { s -> kurse[s]?.nach(t) != null }
             val r = if (w.isEmpty()) 0.0 else w.sumOf { (s, g) ->
                 val k = kurse.getValue(s)
@@ -183,13 +183,13 @@ object KongressAuswertung {
         val name: String,
         val gruppe: Char,
         val kaeufe: Int,
-        // Gewichteter Vorsprung der Kaeufe vor dem S&P 500 (0,05 = 5 Prozentpunkte).
+        // Weighted lead of the purchases over the S&P 500 (0.05 = 5 percentage points).
         val vorsprung: Double,
-        // Anteil der Kaeufe, die besser liefen als der S&P 500.
+        // Share of the purchases that did better than the S&P 500.
         val quote: Double,
         val volumen: Double,
-        // Meldeverzug aller Geschaefte der zwoelf Monate (0.76): Median der Tage, Anteil ueber 45 Tage (0..1),
-        // Geschaefte und Summe der letzten 90 Tage. verzug null ohne auswertbare Meldung.
+        // Reporting delay of all trades of the twelve months (0.76): median of the days, share over 45 days (0..1),
+        // trades and total of the last 90 days. verzug null without an evaluable filing.
         val verzug: Int? = null,
         val spaet: Double? = null,
         val geschaefte90: Int = 0,

@@ -70,17 +70,17 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Depot-Profil in Analytics (Assets-Seite, direkt unter dem Ring): Netz mit sechs Achsen, Kernaussage, je Achse eine Zeile
-// mit sechs Punkten, die sich zu den Einzelpruefungen aufklappt, darunter drei Kacheln zu Streuung, Risiko und Dividenden.
-// Rechnung in engine/DepotProfil.kt, Laden in DepotProfilLader.kt. Die Anzeige rechnet nichts im Aufbau neu: Ergebnisse
-// kommen aus produceState, Texte werden nur aus fertigen Zahlen zusammengesetzt.
+// Portfolio profile in analytics (assets page, directly below the ring): radar with six axes, core statement, one row per axis
+// with six dots that expands into the individual checks, below it three tiles on diversification, risk and dividends.
+// Calculation in engine/DepotProfil.kt, loading in DepotProfilLader.kt. The display recalculates nothing during composition: results
+// come from produceState, texts are only assembled from finished numbers.
 
 private fun t(k: String, vararg w: String): String = DepotProfilTexte.text(I18n.lang == Lang.DE, k, w.toList())
 
-// Texte der Auswertungen (0.81): Gruende fuer „nicht geprueft“ und die Kacheln
+// Texts of the evaluations (0.81): reasons for „nicht geprueft“ (not checked) and the tiles
 private fun tA(k: String, vararg w: String): String = app.tryfolio.i18n.AuswertungTexte.text(I18n.lang == Lang.DE, k, w.toList())
 
-// Warum eine Achse oder Pruefung nicht geprueft ist: wie viel des Depots eine Angabe hat und ab wann geprueft wird
+// Why an axis or check is not checked: how much of the portfolio has data and from when it is checked
 private fun grundAchse(a: DepotProfil.AchsenErgebnis): String {
     val g = a.pruefungen.maxOfOrNull { it.geprueft } ?: 0.0
     return if (g > 0.0) tA("np.achse", Fmt.pct(g * 100.0, 0), Fmt.pct(DepotProfil.MIN_GEPRUEFT * 100.0, 0))
@@ -89,11 +89,11 @@ private fun grundAchse(a: DepotProfil.AchsenErgebnis): String {
 }
 
 
-// Breite, ab der Netz und Zeilen nebeneinander stehen (Tablet, Desktop); schmaler stehen sie untereinander
+// Width from which radar and rows are side by side (tablet, desktop); narrower they are one below the other
 private val BREIT_AB = 560.dp
 
-// Breite des ganzen Bereichs, ab der die drei Kacheln nebeneinander stehen; darunter stehen sie untereinander, damit kein
-// Wert umbricht oder abgeschnitten wird
+// Width of the whole area from which the three tiles are side by side; below that they are one below the other so that no
+// value wraps or is cut off
 private val KACHELN_NEBEN_AB = 316.dp
 
 @Composable
@@ -107,9 +107,9 @@ internal fun DepotProfilKarte(state: AppState, valuation: Valuation, account: Ac
     }
     val risiko by produceState(Teil<DepotProfil.RisikoKachel>(false, null), schluessel) { value = Teil(true, DepotProfilLader.risiko(state)) }
     val dividende by produceState(Teil<DepotProfil.DivKachel>(false, null), schluessel) { value = Teil(true, DepotProfilLader.dividenden(state, valuation, account)) }
-    // Ohne Netz oder bei abgeschaltetem Yahoo sind leere Kacheln ein Mangel an Kursen
+    // Without network or with Yahoo switched off, empty tiles are a lack of prices
     val leerGrund = app.tryfolio.engine.Runde12.grund(state.market.ohneVerbindung(), app.tryfolio.engine.Quellenwahl.hauptquelleAus())
-    // Ohne bewertbare Position gibt es nichts zu zeigen
+    // Without a ratable position there is nothing to show
     if (basisTeil.fertig && basis == null) return
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp)) {
@@ -119,7 +119,7 @@ internal fun DepotProfilKarte(state: AppState, valuation: Valuation, account: Ac
             val neben = maxWidth >= KACHELN_NEBEN_AB
             val streu = basis?.kachel
             if (neben) {
-                // Schlichte Reihe: jede Kachel so hoch wie ihr Inhalt. Zweimal messen (gleiche Hoehe) stuerzt in Compose ab (1800)
+                // Plain row: each tile as tall as its content. Measuring twice (equal height) crashes in Compose (1800)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StreuungKachel(streu, Modifier.weight(1f)) { onWerkzeug(PortfolioTool.DIVERSIFICATION.name) }
                     RisikoKachelAnzeige(risiko, Modifier.weight(1f), leerGrund) { onWerkzeug(PortfolioTool.PERFORMANCE.name) }
@@ -137,12 +137,12 @@ internal fun DepotProfilKarte(state: AppState, valuation: Valuation, account: Ac
     }
 }
 
-// ------------------------------------------------------------------------------------------------------ Karte mit Netz
+// ------------------------------------------------------------------------------------------------------ Card with radar
 
 @Composable
 private fun ProfilKarte(profil: DepotProfil.Profil?, onOpen: (String) -> Unit, onWerkzeug: (String?) -> Unit) {
     var infoOffen by rememberBlattOffen("DepotProfilKarte:infoOffen#1")
-    // Welche Achse aufgeklappt ist, bleibt beim Drehen des Geraets erhalten
+    // Which axis is expanded is preserved when rotating the device
     var offen by rememberSaveable { mutableStateOf("") }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
@@ -185,8 +185,8 @@ private fun KernUndZeilen(
     }
 }
 
-// Titel mit Info-Symbol links, rechts die Zahl der erfuellten Pruefungen; passt der lange Satz nicht neben den Titel, steht
-// die kurze Fassung da (nie kleinere Schrift)
+// Title with info icon on the left, on the right the number of passed checks; if the long sentence does not fit next to the title,
+// the short version is shown (never a smaller font)
 @Composable
 private fun KopfZeile(titel: String, zaehlt: Pair<Int, Int>?, onInfo: () -> Unit) {
     val titelStil = MaterialTheme.typography.titleMedium
@@ -211,7 +211,7 @@ private fun KopfZeile(titel: String, zaehlt: Pair<Int, Int>?, onInfo: () -> Unit
     }
 }
 
-// Kernaussage in einem Satz: Staerken, dann Schwaechen
+// Core statement in one sentence: strengths, then weaknesses
 private fun kernText(k: DepotProfil.Kern): String {
     val st = k.stark.map { t("kern.stark.${it.name}") }
     val sw = k.schwach.map { t("kern.schwach.${it.name}") }
@@ -225,7 +225,7 @@ private fun kernText(k: DepotProfil.Kern): String {
     }
 }
 
-// Sechseck mit sechs Ringen (Punktzahl 1 bis 6) und der gefuellten Form des Depots; erscheint mit sanftem Wachsen
+// Hexagon with six rings (score 1 to 6) and the filled shape of the portfolio; appears with a gentle growth
 @Composable
 private fun Netz(profil: DepotProfil.Profil, modifier: Modifier) {
     val farbe = MaterialTheme.colorScheme.primary
@@ -233,7 +233,7 @@ private fun Netz(profil: DepotProfil.Profil, modifier: Modifier) {
     val leer = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     val stil = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val messer = rememberTextMeasurer()
-    // Jede Achse hat eine Farbe aus der Palette der Anlageklassen (Ring der Assets): Sektoren, Punkte und Namen
+    // Every axis has a color from the palette of the asset classes (assets ring): sectors, dots and names
     val achsFarben = Kategorie.froh
     val etiketten = remember(I18n.lang, stil, achsFarben) {
         DepotProfil.Achse.entries.mapIndexed { i, a -> messer.measure(t("kurz.${a.name}"), stil.copy(color = achsFarben[i % achsFarben.size]), maxLines = 1, softWrap = false) }
@@ -258,7 +258,7 @@ private fun Netz(profil: DepotProfil.Profil, modifier: Modifier) {
         }
         for (i in 0 until 6) drawLine(gitter, Offset(cx, cy), punkt(i, r), strokeWidth = 1.dp.toPx())
         val spitzen = profil.achsen.mapIndexed { i, a -> punkt(i, r * (a.netz.toFloat() / 6f) * wachsen.value) }
-        // Sechs Sektoren vom Mittelpunkt zu zwei Spitzen, je in der Mischfarbe der beiden Achsen; die Kante in kraeftigerer Farbe
+        // Six sectors from the center to two tips, each in the mixed color of the two axes; the edge in a stronger color
         for (i in 0 until 6) {
             val j = (i + 1) % 6
             val misch = androidx.compose.ui.graphics.lerp(achsFarben[i % achsFarben.size], achsFarben[j % achsFarben.size], 0.5f)
@@ -285,7 +285,7 @@ private fun Netz(profil: DepotProfil.Profil, modifier: Modifier) {
     }
 }
 
-// Sechs Punkte einer Achse: gefuellt erfuellt, Ring nicht erfuellt, Strich nicht geprueft
+// Six dots of an axis: filled passed, ring not passed, dash not checked
 @Composable
 private fun PunktReihe(status: List<Boolean?>, modifier: Modifier = Modifier) {
     val signal = LocalSignal.current
@@ -308,7 +308,7 @@ private fun PunktReihe(status: List<Boolean?>, modifier: Modifier = Modifier) {
 @Composable
 private fun AchsenZeile(a: DepotProfil.AchsenErgebnis, offen: Boolean, umschalten: () -> Unit, onOpen: (String) -> Unit, onWerkzeug: (String?) -> Unit) {
     val flaeche = MaterialTheme.colorScheme.surfaceContainer
-    // Zahl und Punkte sagen alles; nur eine ungepruefte Achse bekommt eine Zeile
+    // Number and dots say it all; only an unchecked axis gets a line
     val unter = remember(a, I18n.lang) { if (a.geprueftZahl == 0) grundAchse(a) else null }
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -335,7 +335,7 @@ private fun AchsenZeile(a: DepotProfil.AchsenErgebnis, offen: Boolean, umschalte
                     if (i > 0) Trennlinie(Modifier)
                     PruefZeile(pr, flaeche, onOpen)
                 }
-                // Verweis in die vorhandene Detailseite des Depots
+                // Link to the existing detail page of the portfolio
                 val ziel = when (a.achse) {
                     DepotProfil.Achse.ENTWICKLUNG -> PortfolioTool.PERFORMANCE
                     DepotProfil.Achse.EINKOMMEN -> PortfolioTool.DIVIDENDS
@@ -357,7 +357,7 @@ private fun AchsenZeile(a: DepotProfil.AchsenErgebnis, offen: Boolean, umschalte
     }
 }
 
-// Zeichen einer Pruefung wie in der Punktreihe, etwas groesser
+// Sign of a check as in the dot row, somewhat larger
 @Composable
 private fun PruefZeichen(bestanden: Boolean?, modifier: Modifier = Modifier) {
     val signal = LocalSignal.current
@@ -377,8 +377,8 @@ private fun PruefZeichen(bestanden: Boolean?, modifier: Modifier = Modifier) {
     }
 }
 
-// Eine Pruefung: Zeichen, Titel, Info-Symbol, Anteil des geprueften Depots, der sie erfuellt. Darunter der Stand der
-// Pruefung und die Positionen, die nach unten ziehen; ein Tipp auf einen Namen oeffnet den Wert, ein Tipp auf die Zeile die Erklaerung.
+// A check: sign, title, info icon, share of the checked portfolio that passes it. Below it the state of the
+// check and the positions that drag it down; a tap on a name opens the security, a tap on the row the explanation.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PruefZeile(pr: DepotProfil.PruefErgebnis, flaeche: Color, onOpen: (String) -> Unit) {
@@ -437,7 +437,7 @@ private fun PruefZeile(pr: DepotProfil.PruefErgebnis, flaeche: Color, onOpen: (S
     }
 }
 
-// Messwert einer Pruefung des ganzen Depots fuer die Zeile darunter
+// Measured value of a whole-portfolio check for the line below
 private fun streuText(p: DepotProfil.Pruefung, d: DepotProfil.Depotweit): String? {
     val w = d.wert ?: return null
     return when (p) {
@@ -449,9 +449,9 @@ private fun streuText(p: DepotProfil.Pruefung, d: DepotProfil.Depotweit): String
     }
 }
 
-// ------------------------------------------------------------------------------------------------------ Kacheln
+// ------------------------------------------------------------------------------------------------------ Tiles
 
-// Gemeinsamer Rahmen: Titel mit Info-Symbol links oben, Inhalt mittig. Die Kachel ist tippbar und fuehrt zur Detailseite.
+// Common frame: title with info icon at the top left, content centered. The tile is tappable and leads to the detail page.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Kachel(titel: String, info: String, modifier: Modifier, onClick: () -> Unit, inhalt: @Composable ColumnScope.() -> Unit) {
@@ -461,14 +461,14 @@ private fun Kachel(titel: String, info: String, modifier: Modifier, onClick: () 
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = { infoOffen = true }).padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Alle Titel stehen einzeilig und mittig, kein Info-Zeichen mehr: Die Erklaerung oeffnet ein langer Druck auf die Kachel
+        // All titles are on one line and centered, no info sign anymore: a long press on the tile opens the explanation
         Text(titel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         inhalt()
     }
     if (infoOffen) MarktInfoBlatt(titel, info) { infoOffen = false }
 }
 
-// Zahl, die in die Breite passen muss: die erste Fassung, die passt, sonst die letzte (kuerzeste)
+// Number that must fit the width: the first version that fits, otherwise the last (shortest)
 @Composable
 private fun ZahlPassend(kandidaten: List<String>, breite: androidx.compose.ui.unit.Dp, stil: TextStyle, farbe: Color = MaterialTheme.colorScheme.onSurface) {
     val messer = rememberTextMeasurer()
@@ -491,7 +491,7 @@ private fun HalbKreis(anteil: Float, farbe: Color, modifier: Modifier = Modifier
         val ecke = Offset(strich / 2f, strich / 2f)
         drawArc(spur, 180f, 180f, false, ecke, Size(d, d), style = Stroke(strich, cap = StrokeCap.Round))
         if (a.value > 0.001f) drawArc(farbe, 180f, 180f * a.value, false, ecke, Size(d, d), style = Stroke(strich, cap = StrokeCap.Round))
-        // Zeiger wie bei einem Tacho: vom Mittelpunkt des Bogens zum aktuellen Wert, mit Nabe
+        // Pointer as on a speedometer: from the center of the arc to the current value, with hub
         val mitte = Offset(size.width / 2f, size.width / 2f)
         val winkel = Math.toRadians((180.0 + 180.0 * a.value))
         val laenge = d / 2f - strich * 1.3f
@@ -501,8 +501,8 @@ private fun HalbKreis(anteil: Float, farbe: Color, modifier: Modifier = Modifier
     }
 }
 
-// Eine einzelne Zeile, die in die Breite passt: die erste Fassung, die passt, sonst die letzte (kuerzeste). Nie umbrechen,
-// nie kleinere Schrift. So haben alle Kacheln gleich viele Zeilen und gleiche Hoehe.
+// A single line that fits the width: the first version that fits, otherwise the last (shortest). Never wrap,
+// never a smaller font. This way all tiles have the same number of lines and the same height.
 @Composable
 private fun PassendZeile(kandidaten: List<String>, farbe: Color) {
     val stil = MaterialTheme.typography.bodySmall
@@ -516,8 +516,8 @@ private fun PassendZeile(kandidaten: List<String>, farbe: Color) {
     }
 }
 
-// Gleicher Aufbau in allen drei Kacheln: Titel, Bild (gleiche Hoehe), Wert, Einordnung (farbig, eine Zeile), Bezug (grau,
-// eine Zeile)
+// Same layout in all three tiles: title, image (same height), value, assessment (colored, one line), reference (grey,
+// one line)
 private val BILD_HOEHE = 76.dp
 
 @Composable
@@ -563,7 +563,7 @@ private fun RisikoKachelAnzeige(r: Teil<DepotProfil.RisikoKachel>, modifier: Mod
         null -> grau
     }
     Kachel(t("risiko.titel"), t("risiko.info"), modifier, onClick) {
-        // Der Bogen reicht bis 40 Prozent Schwankung
+        // The arc reaches up to 40 percent volatility
         Box(Modifier.padding(top = 8.dp).height(BILD_HOEHE).fillMaxWidth(), contentAlignment = Alignment.Center) {
             HalbKreis(((k?.schwankung ?: 0.0) / 40.0).toFloat(), farbe, Modifier.widthIn(max = 92.dp).fillMaxWidth().aspectRatio(1.8f))
         }
@@ -625,7 +625,7 @@ private fun DividendenKachelAnzeige(d: Teil<DepotProfil.DivKachel>, modifier: Mo
     }
 }
 
-// Leere Kachel: kurzer Grund statt eines falschen ("Verlauf zu kurz", "keine erwartet"), wenn Kurse fehlen
+// Empty tile: short reason instead of a wrong one ("Verlauf zu kurz", "keine erwartet") when prices are missing
 private fun leerKachelText(g: app.tryfolio.engine.Runde12.Grund, standard: String): String = when (g) {
     app.tryfolio.engine.Runde12.Grund.NETZ -> app.tryfolio.i18n.Runde12Texte.t("kachel.netz")
     app.tryfolio.engine.Runde12.Grund.QUELLE_AUS -> app.tryfolio.i18n.Runde12Texte.t("kachel.aus")

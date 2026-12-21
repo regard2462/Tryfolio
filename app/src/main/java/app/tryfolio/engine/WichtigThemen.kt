@@ -3,15 +3,15 @@ package app.tryfolio.engine
 import app.tryfolio.market.Rss
 import app.tryfolio.market.Wichtig
 
-// Reiter „Wichtigste“ (0.79): Schlagzeilen zu Themen gebuendelt, jedes Thema einer Kategorie zugeordnet, die Kategorien
-// im Wechsel. Zuerst das wichtigste Thema jeder Kategorie, dann das zweitwichtigste jeder Kategorie und so fort. So
-// steht ein grosses politisches Thema oben, auch wenn Marktmeldungen zahlreicher sind. Reine Rechnung ohne Netz.
+// Tab „Wichtigste“ (0.79): headlines bundled into topics, each topic assigned to a category, the categories
+// alternating. First the most important topic of each category, then the second most important of each category and so on. This way
+// a big political topic is at the top even if market items are more numerous. Pure computation without network.
 object WichtigThemen {
 
-    // Reihenfolge der Aufzaehlung entscheidet bei gleichen Punkten und bei der Zuordnung.
+    // The order of the enumeration decides on equal points and on the assignment.
     enum class Kat { POLITIK, KRIEG, ZENTRALBANKEN, KONJUNKTUR, MAERKTE, UNTERNEHMEN, ROHSTOFFE, KRYPTO }
 
-    // kopf: die staerkste Schlagzeile des Themas, weitere: die uebrigen Schlagzeilen derselben Geschichte, neueste zuerst.
+    // kopf: the strongest headline of the topic, weitere: the other headlines of the same story, newest first.
     class Thema(val kopf: Rss.Eintrag, val weitere: List<Rss.Eintrag>, val kat: Kat, val punkte: Int)
 
     private val I = setOf(RegexOption.IGNORE_CASE)
@@ -43,12 +43,12 @@ object WichtigThemen {
             "kaffee|coffee|cocoa|kakao|zucker|\\bsugar|rohstoff|commodit|iron ore|eisenerz|rare earths?|seltene erden|energiepreis|strompreis|" +
             "benzin|diesel|spritpreis|gasoline|\\bsprit\\b|energy prices?|kohle\\b|\\bcoal\\b|fossil|erneuerbar|renewables?)", I,
     )
-    // Marktbericht und Indizes: Nennt die Schlagzeile zuerst den Markt, ist sie eine Marktmeldung.
+    // Market report and indices: if the headline names the market first, it is a market item.
     private val MARKT = Regex(
         "(marktbericht|\\bdax\\b|\\bdow\\b|s&p ?500|nasdaq|stoxx|nikkei|sensex|nifty|kospi|hang seng|aktienm[aä]rkt|" +
             "börsentag|yields?\\b|renditen|anleihen|\\bbonds?\\b|treasur|devisen|currency|forex|wechselkurs|\\bfx\\b)", I,
     )
-    // Eindeutige Konjunkturbegriffe: stehen sie vorn, geht die Meldung um Daten und nicht um Zinsen oder Politik.
+    // Unambiguous economic terms: if they come first, the item is about data and not about interest rates or politics.
     private val KONJ_KERN = Regex(
         "(inflation|konjunktur|\\bgdp\\b|\\bbip\\b|payrolls?|arbeitslos|unemployment|recession|rezession|verbraucherpreise|consumer prices|\\bcpi\\b)", I,
     )
@@ -68,14 +68,14 @@ object WichtigThemen {
             "\\bairlines?\\b|fluggesellschaft|\\bairport|-zahlen\\b|\\bzahlen\\b)", I,
     )
 
-    // Notenbank- und Behoerdenfeeds legen die Kategorie fest, wenn der Text nichts Genaueres sagt.
+    // Central bank and agency feeds set the category if the text says nothing more precise.
     private val ZB_QUELLEN = setOf("ezb", "fed", "boe", "snb", "bbk", "boc", "bis", "ezb-blog", "fed-reden")
     private val AMT_QUELLEN = setOf("destatis", "bea", "eu-kommission", "bafin")
-    // Feeds, in denen es nur um einzelne Firmen geht (die allgemeinen Wirtschaftsfeeds sagen nichts ueber die Art).
+    // Feeds that are only about individual companies (the general business feeds say nothing about the type).
     private val UNT_QUELLEN = setOf("fn-adhoc", "yahoo-unternehmen", "aktionaer", "finnhub-uebernahmen", "bafin-massnahmen")
 
-    // Beitrag des Praesidenten nach Hauptthema (TruthNews.themen): Notenbank, Krypto, genanntes Unternehmen, Energie, Boerse, dann
-    // Konjunktur (nur ohne politisches Thema), Dollar; sonst Politik (Zoelle, Handel, Gesetze, Steuern, Geopolitik).
+    // Post of the president by main topic (TruthNews.themen): central bank, crypto, named company, energy, stock market, then
+    // economy (only without a political topic), dollar; otherwise politics (tariffs, trade, laws, taxes, geopolitics).
     internal fun trumpKategorie(themen: List<String>): Kat {
         val politisch = themen.any { it == "zoelle" || it == "handel" || it == "geopolitik" || it == "gesetze" || it == "steuern" }
         return when {
@@ -90,14 +90,14 @@ object WichtigThemen {
         }
     }
 
-    // Kategorie einer Schlagzeile: Ereignisart aus der Bewertung (Krieg, Zinsentscheid) zuerst, sonst gilt das Stichwort,
-    // das am weitesten vorn steht („Gold steigt, weil die Fed ...“ ist eine Rohstoffmeldung). Ohne Stichwort der Feed.
+    // Category of a headline: event type from the rating (war, rate decision) first, otherwise the keyword
+    // that is furthest forward counts („Gold steigt, weil die Fed ...“ is a commodity item). Without a keyword the feed.
     fun kategorie(e: Rss.Eintrag, gruende: List<String>): Kat {
         val t = e.titel
         if (Rss.Kategorie.TRUMP in e.kategorien) return trumpKategorie(e.themen)
         if (Rss.Kategorie.KRIEG in e.kategorien) return Kat.KRIEG
         if ("Zinsentscheid" in gruende) return Kat.ZENTRALBANKEN
-        // Krieg (0.88): eigene Kategorie; handelt die Schlagzeile von Rohstoff- oder Marktpreisen, bleibt sie Politik
+        // War (0.88): own category; if the headline is about commodity or market prices, it stays politics
         if (KriegStichwoerter.ist(t) && !ROHSTOFFE.containsMatchIn(t) && !MARKT.containsMatchIn(t)) return Kat.KRIEG
         if ("Krieg und Konflikt" in gruende) return Kat.POLITIK
         val vorn = listOf(Kat.KRYPTO to KRYPTO, Kat.ZENTRALBANKEN to ZENTRALBANK, Kat.POLITIK to POLITIK, Kat.KONJUNKTUR to KONJ_KERN, Kat.ROHSTOFFE to ROHSTOFFE, Kat.MAERKTE to MARKT)
@@ -115,25 +115,25 @@ object WichtigThemen {
         }
     }
 
-    // Durchbrueche als Unterkategorie von „Wichtigste“ (0.79): die Meldungen der letzten 14 Tage aus den Themen der Trendliste,
-    // je Thema eine Gruppe (hoechstens fuenf Meldungen, neueste zuerst), das Thema mit der frischesten Meldung vorn.
+    // Breakthroughs as a subcategory of „Wichtigste“ (0.79): the items of the last 14 days from the topics of the trend list,
+    // one group per topic (at most five items, newest first), the topic with the freshest item first.
     class DurchbruchTeil(val gruppen: List<Durchbrueche.Gruppe>) {
         val anzahl: Int get() = gruppen.sumOf { it.meldungen.size }
         val themen: Int get() = gruppen.size
     }
 
-    // null ohne Meldung: dann steht die Unterkategorie nicht da
+    // null without an item: then the subcategory is not shown
     fun durchbrueche(meldungen: List<Durchbrueche.Meldung>?, jetzt: Long): DurchbruchTeil? =
         Durchbrueche.gruppieren(meldungen.orEmpty(), jetzt).takeIf { it.isNotEmpty() }?.let { DurchbruchTeil(it) }
 
-    // Die Meldung als Schlagzeile, damit ein Tipp den Artikel im Blatt der News oeffnet
+    // The item as a headline, so that a tap opens the article in the news sheet
     fun alsEintrag(m: Durchbrueche.Meldung): Rss.Eintrag = Rss.Eintrag(titel = m.titel, link = m.link, zeit = m.zeit, herausgeber = m.quelle, quelle = m.quelle)
 
-    // Weg zur Zeile des Themas in Maerkte, Trends
+    // Path to the topic's row in Maerkte, Trends
     fun wegZumThema(thema: String): String = "maerkte/trends/durchbrueche:$thema"
 
-    // Die Themen im Wechsel der Kategorien. Runde 1: das wichtigste Thema jeder Kategorie, nach Punkten geordnet
-    // (bei Gleichstand das neuere), Runde 2: das zweitwichtigste jeder Kategorie, und so weiter.
+    // The topics alternating between categories. Round 1: the most important topic of each category, ordered by points
+    // (on a tie the newer one), round 2: the second most important of each category, and so on.
     fun abwechselnd(themen: List<Thema>): List<Thema> {
         val vergleich = compareByDescending<Thema> { it.punkte }.thenByDescending { it.kopf.zeit }.thenBy { it.kat.ordinal }
         val jeKat = themen.groupBy { it.kat }.mapValues { (_, l) -> l.sortedWith(vergleich) }
@@ -143,8 +143,8 @@ object WichtigThemen {
         return aus
     }
 
-    // Themen aus den Schlagzeilen: dieselbe Auswahl wie Wichtig.wichtige, je Geschichte ein Thema, in der Reihenfolge von
-    // abwechselnd(). depot: Begriffe aus Depot und Merkliste (Wichtig.depotBegriffe).
+    // Topics from the headlines: the same selection as Wichtig.wichtige, one topic per story, in the order of
+    // abwechselnd(). depot: terms from portfolio and watchlist (Wichtig.depotBegriffe).
     fun themen(liste: List<Rss.Eintrag>, depot: List<String> = emptyList(), nurEnglisch: Boolean = false): List<Thema> {
         val gruppen = Wichtig.gruppen(liste, depot, nurEnglisch)
         if (gruppen.isEmpty()) return emptyList()

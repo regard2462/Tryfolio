@@ -2,20 +2,20 @@ package app.tryfolio.market
 
 import app.tryfolio.market.EuInsider.Geschaeft
 
-// Gemeinsamer Leser fuer das EU-einheitliche Formular nach Art. 19 MAR (seit 5.91): Abschnitte 1 bis 4 mit Name,
-// Funktion, Emittent, LEI, Instrument und Kennung, Art des Geschaefts, Preisen und Volumen, Summen, Datum und Ort.
-// Die Beschriftungen kommen englisch, deutsch, italienisch, tschechisch, ungarisch, daenisch oder zweisprachig. Der
-// Text stammt aus PDFs (PdfText.zeilenNachLage, Tabellenzellen durch Tabulatoren getrennt) oder aus HTML. Daneben
-// die Kurzform der nordischen und baltischen Mitteilungen („Name: …“, „Transaction date: …“, „Volume: …; Unit
-// price: …“). Kauf und Verkauf zaehlen nur ohne Plan, Option, Zuteilung oder Schenkung; alles andere ist Sonstiges.
+// Common reader for the EU-wide standard form under Art. 19 MAR (since 5.91): sections 1 to 4 with name,
+// function, issuer, LEI, instrument and identifier, type of transaction, prices and volumes, totals, date and place.
+// The labels come in English, German, Italian, Czech, Hungarian, Danish or bilingual. The
+// text comes from PDFs (PdfText.zeilenNachLage, table cells separated by tabs) or from HTML. Besides that
+// the short form of the Nordic and Baltic announcements („Name: …“, „Transaction date: …“, „Volume: …; Unit
+// price: …“). Purchase and sale only count without plan, option, allotment or gift; everything else is Sonstiges.
 object MarFormular {
-    // Meldung, aus der das Formular stammt: Kennung, Link, Tag der Veroeffentlichung und Werte fuer fehlende Felder.
+    // Filing that the form comes from: identifier, link, day of publication and values for missing fields.
     data class Meldung(val id: String, val link: String = "", val publiziert: String = "", val firma: String = "", val isin: String = "", val code: String = "")
 
-    // Zeilen einer PDF-Meldung nach Lage; liefert die Lage nichts, der Text in Stromreihenfolge.
+    // Lines of a PDF filing by position; if position yields nothing, the text in stream order.
     fun pdfZeilen(pdf: ByteArray): List<String> = PdfText.zeilenNachLage(pdf).ifEmpty { PdfText.zeilen(pdf) }
 
-    // Sichtbarer Text einer Seite als Zeilen, Tabellenzellen einer Zeile durch Tabulatoren getrennt.
+    // Visible text of a page as lines, table cells of one row separated by tabs.
     fun htmlZeilen(html: String): List<String> {
         var s = html.replace(Regex("(?is)<(script|style|head)\\b.*?</\\1>"), " ")
         s = s.replace(Regex("(?i)</t[dh]\\s*>"), "\t")
@@ -26,20 +26,20 @@ object MarFormular {
         }.filter { it.isNotEmpty() }
     }
 
-    // Ist der Text ein Formular nach Art. 19 MAR (Vorlage oder Kurzform)?
+    // Is the text a form under Art. 19 MAR (template or short form)?
     fun istFormular(zeilen: List<String>): Boolean = istKurzform(zeilen) || zeilen.count { z -> FELDER.any { (f, r) -> f in setOf("ABS1", "ABS4", "ART", "PREISE", "DATUM") && r.containsMatchIn(ohneMarke(z.substringBefore('\t'))) } } >= 3
 
-    // Geschaefte aller Formulare im Text.
+    // Transactions of all forms in the text.
     fun lesen(zeilen: List<String>, m: Meldung): List<Geschaeft> = runCatching { if (istKurzform(zeilen)) kurzform(zeilen, m) else vorlage(zeilen, m) }.getOrDefault(emptyList())
 
-    // ------------------------------------------------------------ Woerter
+    // ------------------------------------------------------------ Words
 
-    // Bezeichnung als Muster, das verirrte Leerzeichen zwischen Buchstaben duldet („Na me“, „Aggreg ated“).
+    // Label as a pattern that tolerates stray spaces between letters („Na me“, „Aggreg ated“).
     private fun muster(vararg texte: String): Regex = Regex("^(?:" + texte.joinToString("|") { t ->
         t.map { c -> if (c == ' ') "\\s*" else Regex.escape(c.toString()) + "\\s?" }.joinToString("")
     } + ")(?:\\s?\\(?\\d{1,2}\\)?(?![\\d.,/-]))?(?![\\p{L}])", RegexOption.IGNORE_CASE)
 
-    // Abschnitte und Felder der Vorlage in der Reihenfolge der Pruefung (laengere Bezeichnungen zuerst).
+    // Sections and fields of the template in the order of checking (longer labels first).
     private val FELDER: List<Pair<String, Regex>> = listOf(
         "ABS1" to muster("details of the person discharging", "details of the pdmr", "details of pdmr", "dati relativi alla persona", "angaben zu den personen", "angaben zu der person",
             "a vezetői feladatokat ellátó", "vezetői feladatokat ellátó", "údaje o osobě", "oplysninger om personen",
@@ -70,7 +70,7 @@ object MarFormular {
         "NAME" to muster("nome/first name", "first name", "full name", "name", "nome", "név", "jméno", "navn", "vorname", "pavadinimas", "vardas", "vārds, uzvārds", "vārds,uzvārds", "nosaukums", "nafn útgefanda", "nafn", "nom", "denominazione"),
     )
 
-    // Woerter, aus denen Bezeichnungen bestehen; ein Stueck nur aus solchen Woertern ist keine Angabe.
+    // Words that labels consist of; a piece made only of such words is no value.
     private val VOKABEL = ("transaction transactions transaktion transaktionen instrument instruments type of the financial identification code nature price prices volume volumes " +
         "aggregated aggregate information date place amendment initial notification details person discharging managerial responsibilities status " +
         "position issuer name description and average total la il lo del dei al alla nosaukums uzvārds vārds statuss amats statusas titill tipo di dello strumento finanziario natura operazione prezzo prezzi volumi aggregate informazioni data luogo " +
@@ -82,26 +82,26 @@ object MarFormular {
         "le che esercitano esercita funzioni funzione amministrazione controllo o direzione strettamente associate associata indicare riguarda una se applicabile " +
         "nominativo ruolo reason motivo della notifica").split(' ').filter { it.isNotEmpty() }.toSet()
 
-    // Aufzaehlungen vor einer Bezeichnung („a)“, „4.“, „c)8“, „—“) und Fussnotenziffern vor Text; Zahlen wie
-    // „10.3786“ oder „2026-10-21“ bleiben.
+    // Enumerations before a label („a)“, „4.“, „c)8“, „—“) and footnote digits before text; numbers like
+    // „10.3786“ or „2026-10-21“ stay.
     private fun ohneMarke(s: String): String =
         s.trim().replace(app.tryfolio.engine.Muster.re("^(?:(?:[a-hA-H]\\s?\\)|\\(?[a-hA-H]\\)|\\d{1,2}\\s?[.)](?!\\d)|\\d(?=\\s|$)|\\d{1,2}(?=\\s+\\p{L})|[-—–•·]+(?=\\s|\\p{L}|$))\\s*)+"), "").trim()
 
     private val KURZ = setOf("per", "le", "o", "e", "i", "a", "di", "an", "by", "s", "che", "se", "una", "for", "and", "the", "of", "ak", "ek", "az", "és")
 
-    // Rest hinter einer Bezeichnung ohne fuehrende Bezeichnungswoerter, Satzzeichen und Fussnotenziffern
-    // („/ Identification codeIT0003132476“ wird „IT0003132476“, „Qualifica/Position - Status(1) - CFO“ wird „CFO“).
+    // Rest after a label without leading label words, punctuation and footnote digits
+    // („/ Identification codeIT0003132476“ becomes „IT0003132476“, „Qualifica/Position - Status(1) - CFO“ becomes „CFO“).
     private fun ohneBezeichnung(rest: String): String {
-        // Bezeichnung der Firma Novo Nordisk: „Name of the Board member/Executive/Associated Person“
+        // Wording of the company Novo Nordisk: „Name of the Board member/Executive/Associated Person“
         var t = rest.trim().replace(Regex("(?i)^of the board member\\s*/\\s*executive\\s*/\\s*associated(?:\\s+person)?"), "").trim()
         while (true) {
             val m = app.tryfolio.engine.Muster.re("^(?:[/:;,.()\\[\\]\\-–—•]+|\\(?\\d{1,2}\\)?(?![\\d.,/-])|\\(s\\)|([\\p{L}]+))\\s*").find(t) ?: break
             val wort = m.groupValues[1]
             if (wort.isNotEmpty()) {
-                // Ein angeklebter Wert nach einem Bezeichnungswort („codeIT0003132476“): nur das Wort abtrennen
+                // A value glued to a label word („codeIT0003132476“): only split off the word
                 val klein = wort.lowercase()
                 val vokabel = VOKABEL.firstOrNull { klein.startsWith(it) && it.length >= 3 && (klein == it || t.length > it.length && t[it.length].isUpperCase()) }
-                // Kurze Woerter („Per“, „Le“, „di“) nur vor einem weiteren Bezeichnungswort, sonst koennten sie zum Namen gehoeren
+                // Short words („Per“, „Le“, „di“) only before a further label word, otherwise they could belong to the name
                 val naechstes = t.substring(m.range.last + 1).substringBefore(' ').lowercase().trim { !it.isLetter() }
                 if (klein in VOKABEL && (klein !in KURZ || (naechstes in VOKABEL && naechstes !in KURZ))) { t = t.substring(m.range.last + 1); continue }
                 if (vokabel != null) { t = t.substring(vokabel.length); continue }
@@ -120,16 +120,16 @@ object MarFormular {
         return w.all { it in VOKABEL }
     }
 
-    // ------------------------------------------------------------ Vorlage
+    // ------------------------------------------------------------ Template
 
     private class Feld(val art: String, val zeile: Int) {
-        val werte = ArrayList<Pair<Int, String>>()   // Zeile und Stueck
-        val roh = StringBuilder()                     // Bezeichnung und Werte (fuer die Reihenfolge der Spalten)
+        val werte = ArrayList<Pair<Int, String>>()   // Line and piece
+        val roh = StringBuilder()                     // Label and values (for the order of the columns)
         fun text() = werte.joinToString(" ") { it.second }.replace(Regex("\\s+"), " ").trim()
         fun zeilen(): List<List<String>> = werte.groupBy { it.first }.toSortedMap().values.map { l -> l.map { it.second } }
     }
 
-    // Felder in der Reihenfolge des Texts; Werte eines Felds sind alle Stuecke bis zur naechsten Bezeichnung.
+    // Fields in the order of the text; values of a field are all pieces up to the next label.
     private fun felder(zeilen: List<String>): List<Feld> {
         val aus = ArrayList<Feld>()
         var akt: Feld? = null
@@ -140,7 +140,7 @@ object MarFormular {
                 val ohne = ohneMarke(stueck)
                 if (ohne.isEmpty()) continue
                 val treffer = FELDER.firstNotNullOfOrNull { (f, r) -> r.find(ohne)?.let { f to it } }
-                // Eine Bezeichnung zaehlt nur am Anfang eines Stuecks; ihr Rest („Identification codeIT0003132476“) ist ein Wert
+                // A label only counts at the start of a piece; its rest („Identification codeIT0003132476“) is a value
                 if (treffer != null && !(treffer.first in setOf("NAME", "POSITION", "LEI", "NACHNAME") && akt?.art == treffer.first && akt.werte.isEmpty() && akt.zeile == i)) {
                     val f = Feld(treffer.first, i)
                     aus += f
@@ -155,8 +155,8 @@ object MarFormular {
                 if (!nurVokabel(ohne)) f.werte += i to stueck.replace(Regex("^\\(\\d\\)\\s*"), "")
             }
         }
-        // Mittig gesetzte Werte stehen manchmal eine Zeile ueber ihrer Bezeichnung: ein leeres Feld nimmt den
-        // letzten Wert des vorigen Felds, wenn dieser in der Zeile direkt davor steht und das vorige Feld noch weitere hat
+        // Centered values are sometimes one line above their label: an empty field takes the
+        // last value of the previous field if it is in the line directly before and the previous field still has others
         for (k in 1 until aus.size) {
             val f = aus[k]
             val vor = aus[k - 1]
@@ -170,14 +170,14 @@ object MarFormular {
     private val LEI_FORM = Regex("[A-Z0-9]{18}[0-9]{2}")
     private val TAUSENDER_LUECKE = Regex("(\\d) ([.,]\\d{3})(?![\\d.,])")
 
-    // Reste der ueber zwei Zeilen umbrochenen Bezeichnung „Name of the Board member/Executive/Associated Person“ (Novo
-    // Nordisk): „of the Board“ vor dem Namen und „member/Executive/Associated Person“ dahinter
+    // Remains of the label „Name of the Board member/Executive/Associated Person“ wrapped over two lines (Novo
+    // Nordisk): „of the Board“ before the name and „member/Executive/Associated Person“ after it
     private val NAME_BEZEICHNUNG_REST = Regex("(?i)^of the board\\b|\\bmember\\s*/\\s*executive\\s*/\\s*associated(?:\\s+person)?\\b")
 
-    // Angabe zur Art des Geschaefts im Text („Sale of shares“, „Purchase of shares“).
+    // Statement about the type of transaction in the text („Sale of shares“, „Purchase of shares“).
     private val NATUR_IM_TEXT = Regex("(?i)\\b(?:sale|disposal|purchase|acquisition|exercise|grant|allotment|subscription|gift|transfer)\\b[ \\p{L}-]{0,40}")
 
-    // Beginn einer Funktionsangabe im Wert des Namensfelds („Martin Holst Lange Executive Vice President, R&D“).
+    // Start of a function statement in the value of the name field („Martin Holst Lange Executive Vice President, R&D“).
     private val ROLLE_IM_NAMEN = Regex("\\s(?=(?:Executive Vice|Senior Vice|Vice President|Chief |Chair|Board |Member of|President\\b|Director\\b|CEO\\b|CFO\\b|CSO\\b|COO\\b|CTO\\b|EVP\\b|SVP\\b))")
 
     private class Block {
@@ -188,9 +188,9 @@ object MarFormular {
     }
 
     private fun vorlage(zeilen: List<String>, m: Meldung): List<Geschaeft> {
-        // Leerzeichen vor einer Tausendergruppe aus der PDF-Zerlegung („22 ,000“) wieder schliessen
+        // Close up spaces before a thousands group from PDF splitting („22 ,000“) again
         val felder = felder(zeilen.map { it.replace(Char(0xA0), ' ').replace(TAUSENDER_LUECKE, "$1$2") })
-        // Formulare: jeder Abschnitt 1 nach einem Abschnitt 4 (oder ein Name nach Geschaeftsangaben) beginnt ein neues
+        // Forms: every section 1 after a section 4 (or a name after transaction details) starts a new one
         val formulare = ArrayList<MutableList<Feld>>()
         var gesehen4 = false
         for (f in felder) {
@@ -205,7 +205,7 @@ object MarFormular {
     }
 
     private fun formular(form: List<Feld>, m: Meldung): List<Geschaeft> {
-        // Abschnitt eines Felds: der zuletzt gesehene Abschnittskopf; ohne Kopf zaehlt die Reihenfolge der Felder
+        // Section of a field: the last seen section header; without a header the order of the fields counts
         var abschnitt = 1
         var person = ""; var nachname = ""; var funktion = ""; var emittent = ""; var grund = ""
         val bloecke = ArrayList<Block>()
@@ -218,8 +218,8 @@ object MarFormular {
                 "ABS4" -> { abschnitt = 4; if (bloecke.isEmpty() || bloecke.last().art.isNotEmpty() || bloecke.last().datum.isNotEmpty()) bloecke += Block() }
                 "NAME" -> {
                     val t = NAME_BEZEICHNUNG_REST.replace(f.text(), " ").replace(Regex("\\s+"), " ").trim()
-                    // Ein Wert wie ein LEI gehoert zur Zeile darunter (versetzte Spalten), nicht zum Namen
-                    // Ohne ein gross beginnendes Wort ist es ein Rest der Bezeichnung („of the“ aus „Name of the Board member“)
+                    // A value like an LEI belongs to the line below (offset columns), not to the name
+                    // Without a word starting with a capital it is a remainder of the label („of the“ from „Name of the Board member“)
                     if (t.isEmpty() || LEI_FORM.matches(t) || !app.tryfolio.engine.Muster.re("(^|\\s)\\p{Lu}").containsMatchIn(t)) Unit
                     else if (abschnitt <= 2 && person.isEmpty()) person = t
                     else if (abschnitt == 3 || (person.isNotEmpty() && emittent.isEmpty() && abschnitt != 2)) { if (emittent.isEmpty()) emittent = t; abschnitt = 3 }
@@ -241,7 +241,7 @@ object MarFormular {
             }
             if (abschnitt == 4) block().text.append(f.roh).append(' ')
         }
-        // Versetzte Spalten (Novo Nordisk): die Funktion der Person steht hinter ihrem Namen
+        // Offset columns (Novo Nordisk): the person's function follows their name
         val gesamt = "$person $nachname".trim()
         val rolleAb = ROLLE_IM_NAMEN.find(gesamt)?.range?.first?.takeIf { it > 3 }
         if (rolleAb != null) grund = gesamt.substring(rolleAb).trim() + " " + grund
@@ -261,12 +261,12 @@ object MarFormular {
             if (isin.isNotEmpty()) isinVorher = isin
             val beschreibung = b.beschreibung.ifBlank { beschreibungVorher }
             if (beschreibung.isNotBlank()) beschreibungVorher = beschreibung
-            // Ein Datum lange vor der Veroeffentlichung (Planbeginn, Geburtstag) ist nicht das des Geschaefts
+            // A date long before publication (plan start, birthday) is not that of the transaction
             val datum = datum(b.datum).ifEmpty { datum(blockText) }
                 .takeIf { d -> m.publiziert.length != 10 || d >= java.time.LocalDate.parse(m.publiziert).minusDays(400).toString() }.orEmpty()
             val (n, preis, w) = betraege(b, isin)
             if (datum.isEmpty() || n <= 0) continue
-            // Steht die Art des Geschaefts nicht neben ihrer Bezeichnung (versetzte Spalten), gilt die erste Angabe dazu im Text des Abschnitts
+            // If the type of transaction is not next to its label (offset columns), the first statement about it in the section's text applies
             val natur = b.art.ifBlank { NATUR_IM_TEXT.find(blockText)?.value.orEmpty() }
             val aktie = istAktie(beschreibung) || (!keineAktie(beschreibung) && Regex("(?i)\\bshares?\\b|\\bazioni\\b|\\bakci[eí]\\b|részvény|\\baktie").containsMatchIn(natur))
             val art = if (!aktie) "S" else art(natur, blockText)
@@ -281,31 +281,31 @@ object MarFormular {
         return aus
     }
 
-    // ------------------------------------------------------------ Preise und Mengen
+    // ------------------------------------------------------------ Prices and quantities
 
     private val ZAHL = Regex("(?<![\\p{L}\\d])(?:[A-Z]{3}\\s?|[€$£]\\s?)?\\d[\\d.,' ]*\\d(?:\\s?(?:[A-Z]{3}|€|%))?|(?<![\\p{L}\\d.,])\\d(?![\\d.,])(?:\\s?(?:[A-Z]{3}|€))?")
     private val DATUMSMUSTER = Regex("\\b\\d{4}\\s?-\\s?\\d{1,2}\\s?-\\s?\\d{1,2}\\b|\\b\\d{1,2}\\s?[./]\\s?\\d{1,2}\\s?[./]\\s?\\d{2,4}\\b|\\b\\d{1,2}:\\d{2}(:\\d{2})?\\b|\\b\\d{4}\\.\\s?\\d{1,2}\\.\\s?\\d{1,2}\\.?")
 
-    // Zahl mit Waehrung; pence fuer Londoner Preise in Pence („512.3p“, „GBX 512.3“).
+    // Number with currency; pence for London prices in pence („512.3p“, „GBX 512.3“).
     private class Token(val roh: String, val waehrung: String, val pence: Boolean = false) {
         val ziffern = roh.replace(Regex("[^0-9.,]"), "")
         val prozent = roh.contains('%')
     }
 
-    // Zahlen eines Stuecks ohne Datumsangaben, Uhrzeiten und Fussnoten („(6)“).
+    // Numbers of a piece without dates, times and footnotes („(6)“).
     private fun tokens(s: String): List<Token> {
         val t = s.replace(Regex("\\(\\d\\)"), " ").replace(DATUMSMUSTER, " ")
-            // zerfallene Zahlen („105 .095 ,01112“)
+            // broken numbers („105 .095 ,01112“)
             .replace(Regex("(?<=\\d) ?([.,]) ?(?=\\d)"), "$1")
         return ZAHL.findAll(t).flatMap { r ->
-            // Leerzeichen trennt Spalten, ausser bei Tausendergruppen („1 000“)
+            // A space separates columns, except in thousands groups („1 000“)
             val pence = r.value.contains("GBX") || app.tryfolio.engine.Muster.re("^\\s?(?:p|pence)(?![\\p{L}])", RegexOption.IGNORE_CASE).containsMatchIn(t.substring(r.range.last + 1))
             val w = if (pence) "GBP" else Regex("[A-Z]{3}|€").find(r.value)?.value?.replace("€", "EUR").orEmpty()
             r.value.trim().split(Regex(" (?!\\d{3}(?!\\d))")).mapNotNull { x -> x.trim().takeIf { Regex("\\d").containsMatchIn(it) }?.let { Token(it, w, pence) } }
         }.toList()
     }
 
-    // Dezimalkomma im Text: „27,1500“, „1.891.898,40“, „339,23“; Punkt bei „339.23“, „1,891,898.40“.
+    // Decimal comma in the text: „27,1500“, „1.891.898,40“, „339,23“; dot with „339.23“, „1,891,898.40“.
     private fun dezimalKomma(texte: List<String>): Boolean? {
         var komma = 0; var punkt = 0
         for (t in texte) {
@@ -330,13 +330,13 @@ object MarFormular {
         return s.toDoubleOrNull()
     }
 
-    // Stueckzahl, Durchschnittspreis und Waehrung eines Geschaefts: Paare aus Preis und Menge in c), geprueft an d).
+    // Share count, average price and currency of a transaction: pairs of price and quantity in c), checked against d).
     private fun betraege(b: Block, isin: String): Triple<Double, Double, String> {
         val pv = b.preise?.zeilen().orEmpty()
         val sz = b.summen.flatMap { it.zeilen() }
         val alles = (pv + sz).flatten()
         val komma = dezimalKomma(alles)
-        // Spaltenfolge aus den Ueberschriften: Menge zuerst, wenn „Volume“ vor „Price“ steht
+        // Column order from the headings: quantity first if „Volume“ is before „Price“
         val kopf = (b.preise?.roh?.toString().orEmpty()).lowercase()
         val iv = Regex("volum|mængde|objem|menge").find(kopf)?.range?.first ?: Int.MAX_VALUE
         val ip = Regex("pri[cs]e|prezz|preis|\\bár|cena|pris").find(kopf)?.range?.first ?: Int.MAX_VALUE
@@ -360,13 +360,13 @@ object MarFormular {
                 t.size == 1 -> einzeln += t[0]
             }
         }
-        // Einzelne Zahlen untereinander: abwechselnd Preis und Menge, oder erst alle Preise, dann alle Mengen
+        // Single numbers below each other: alternating price and quantity, or first all prices, then all quantities
         if (paare.isEmpty() && einzeln.size >= 2) {
             val p = einzeln.filter { preisartig(it) }; val v = einzeln.filter { !preisartig(it) }
             if (p.size == v.size) paare += p.zip(v)
             else einzeln.chunked(2).filter { it.size == 2 }.forEach { (a, c) -> paare += if (mengeZuerst) c to a else a to c }
         }
-        // Mengen mit Tausenderpunkt („5.000“) zeigen ein Dezimalkomma bei den Preisen („10,400“), mit Tausenderkomma umgekehrt
+        // Quantities with a thousands dot („5.000“) indicate a decimal comma in the prices („10,400“), with a thousands comma the reverse
         val kommaPreis = komma ?: when {
             paare.any { Regex("\\d\\.\\d{3}(?!\\d)").containsMatchIn(it.second.ziffern) && !it.second.ziffern.contains(',') } -> true
             paare.any { Regex("\\d,\\d{3}(?!\\d)").containsMatchIn(it.second.ziffern) && !it.second.ziffern.contains('.') } -> false
@@ -379,9 +379,9 @@ object MarFormular {
             if (menge <= 0) continue
             n += menge; summe += menge * preis
         }
-        // Summenabschnitt: Menge und Betrag. Nennt er die Menge aus c), gelten die Paare; sonst gilt er, und der Betrag
-        // ist Durchschnittspreis oder Gesamtbetrag, je nachdem, was naeher am Durchschnitt der Paare liegt (ohne Paare:
-        // Gesamtbetrag, wenn er als Preis je Aktie unglaubwuerdig hoch waere)
+        // Summary section: quantity and amount. If it names the quantity from c), the pairs apply; otherwise it applies, and the amount
+        // is average price or total amount, depending on which is closer to the average of the pairs (without pairs:
+        // total amount if it would be implausibly high as price per share)
         val st = sz.flatten().flatMap { tokens(it) }.filter { !it.prozent }
         if (st.isNotEmpty()) {
             val mitN = n > 0 && st.any { t -> (wert(t.roh, komma, ganz = true) ?: -1.0).let { kotlin.math.abs(it - n) <= maxOf(0.5, n * 0.001) } }
@@ -402,14 +402,14 @@ object MarFormular {
         }
         val preis = if (n > 0) summe / n else 0.0
         val w = waehrung.ifEmpty { waehrungZurIsin(isin) }
-        // Unglaubwuerdige Preise (verrutschte Spalten) gelten als nicht lesbar
+        // Implausible prices (shifted columns) count as unreadable
         val glaubhaft = preis > 0 && preis < 1_000_000 && n * preis < 2e10
         return Triple(n, if (glaubhaft) preis else 0.0, w)
     }
 
-    // ------------------------------------------------------------ Begriffe
+    // ------------------------------------------------------------ Concepts
 
-    // Fremdsprachige Begriffe auf englische abbilden, damit die Regeln aus InsiderQuellen gelten.
+    // Map foreign-language terms to English ones so that the rules from InsiderQuellen apply.
     private val BEGRIFFE = listOf(
         "acquisto|acquisizione" to "purchase", "compravendita" to "purchase", "cessione|vendita|alienazione|cession" to "sale", "achat" to "purchase", "souscription" to "subscription", "attribution gratuite|attribution" to "grant", "sottoscrizione" to "subscription", "assegnazione|attribuzione" to "grant",
         "esercizio" to "exercise", "gratuit[aoie]" to "free", "piano" to "plan", "nákup" to "purchase", "nabytí" to "acquisition", "prodej" to "sale", "pozbytí|zcizení" to "disposal",
@@ -431,32 +431,32 @@ object MarFormular {
 
     fun englisch(s: String): String = BEGRIFFE.fold(s.lowercase()) { t, (r, e) -> r.replace(t, e) }
 
-    // Anleihen, Optionen, Fonds und Aehnliches nach der Beschreibung.
+    // Bonds, options, funds and the like by the description.
     private val KEINE_AKTIE = Regex("obbligazion|bond|kötvény|dluhopis|obligation|obligacij|obligācij|skuldabréf|võlakiri|notes\\b|warrant|opzion|opció|opce|option|diritt|derivat|certificat|fondo|fund|\\bunits?\\b|bevis|optioner|strumento di debito|debt instrument")
 
     private fun keineAktie(beschreibung: String) = KEINE_AKTIE.containsMatchIn(beschreibung.lowercase())
 
-    // Aktie nach der Beschreibung des Instruments, in allen Sprachen der Vorlage.
+    // Share by the description of the instrument, in all languages of the template.
     fun istAktie(beschreibung: String): Boolean {
         val s = beschreibung.lowercase()
         if (keineAktie(s)) return false
         return Regex("share|azion[ei]|akci[eí]|részvény|aktie|aktier|osake|stock|equity|ordinary|depositary|\\bsdr\\b|\\bgdr\\b|\\badr\\b|action|akcij|aktsia|hlutabréf").containsMatchIn(s) || InsiderQuellen.istAktie(s)
     }
 
-    // Art des Geschaefts: Kauf oder Verkauf nur ohne Plan, Option, Zuteilung, Schenkung oder Erbe; die Frage nach
-    // Art. 19 Abs. 6 Buchst. e (Zusammenhang mit Aktienoptionsprogrammen) zaehlt nur mit der Antwort Ja.
+    // Type of transaction: purchase or sale only without plan, option, allotment, gift or inheritance; the question under
+    // Art. 19(6)(e) (link to share option programmes) only counts with the answer yes.
     fun art(natur: String, umfeld: String = ""): String {
         val frage = app.tryfolio.engine.Muster.re("(?is)(a norma dell'articolo 19|pursuant to article 19\\s*\\(?6\\)?|gemäß artikel 19|az 596/2014/eu rendelet 19).{0,400}?(programme|programma|programm|program)\\b\\s*([\\p{L}]*)")
         val antwort = frage.find(umfeld)?.groupValues?.get(3)?.lowercase().orEmpty()
         if (antwort in setOf("si", "sì", "yes", "ja", "igen", "ano")) return "S"
-        // Verkauf in ein Rueckkaufprogramm der Firma bleibt ein Verkauf
+        // A sale into a buyback programme of the company remains a sale
         val t = englisch(frage.replace(natur, " ")).lowercase().replace(Regex("buy[- ]?back program\\w*|share repurchase program\\w*|tilbagekøbsprogram\\w*"), "rkp")
         if (Regex("gift|donation|dono|donazione|schenkung|ajándék|darování|\\bdar\\b|gave|inherit|eredità|successione|erbschaft|öröklés|dědictví|arv\\b|pledge|pegno|zálog|zástav|lending|prestito|conversion|conversione|split|bonus|dividend|scrip").containsMatchIn(t)) return "S"
         if (Regex("option|stock option|warrant|vesting|incentive|share-based|matching|performance|restricted|\\bplan\\b|program|exercise|grant|award|allotment|subscription|free|receipt").containsMatchIn(t)) return "S"
         return InsiderQuellen.art(t)
     }
 
-    // Pruefziffer einer ISIN (Luhn ueber die Ziffernfolge, Buchstaben A=10 bis Z=35).
+    // Check digit of an ISIN (Luhn over the digit sequence, letters A=10 to Z=35).
     fun isinGueltig(isin: String): Boolean {
         if (!Regex("^[A-Z]{2}[A-Z0-9]{9}\\d$").matches(isin)) return false
         val ziffern = isin.map { if (it.isDigit()) it.toString() else (it - 'A' + 10).toString() }.joinToString("")
@@ -469,7 +469,7 @@ object MarFormular {
         return summe % 10 == 0
     }
 
-    // Erste gueltige ISIN im Text, auch angeklebt („Identification codeIT0003132476“) oder mit Leerzeichen („XS 3503273719“).
+    // First valid ISIN in the text, also glued on („Identification codeIT0003132476“) or with spaces („XS 3503273719“).
     fun isinIn(s: String): String {
         val t = s.uppercase().replace(Regex("\\b([A-Z]{2}) (\\d{10})\\b"), "$1$2")
         for (i in 0..t.length - 12) {
@@ -480,7 +480,7 @@ object MarFormular {
         return ""
     }
 
-    // Datum als JJJJ-MM-TT; auch mit zerfallenen Ziffern („202 6 -1 0 -23“) und ungarisch („2026.10.20.“).
+    // Date as YYYY-MM-DD; also with broken digits („202 6 -1 0 -23“) and Hungarian („2026.10.20.“).
     fun datum(s: String): String {
         val t = s.replace(Char(0xA0), ' ')
         Regex("(\\d{4})\\.\\s?(\\d{1,2})\\.\\s?(\\d{1,2})").find(t)?.let { m ->
@@ -494,11 +494,11 @@ object MarFormular {
     private fun plausibel(d: String) = d.length == 10 && d >= "2000-01-01" && d <= java.time.LocalDate.now().plusDays(2).toString() &&
         runCatching { java.time.LocalDate.parse(d) }.isSuccess
 
-    // Name ohne Zusaetze („(purchase via …)“), bei Gesellschaften ohne Sitz und Register.
+    // Name without additions („(purchase via …)“), for companies without seat and register.
     private fun name(s: String): String {
         var t = s.replace(Regex("\\s+"), " ").replace(Regex("\\([^)]*\\)"), " ").replace(Regex("\\s+"), " ").trim().trim(',', ';', ':', '-')
         if (t.length > 50) t = t.substringBefore(", ").substringBefore(" having ").trim()
-        // „Nachname, Vorname“ aus der Kurzform
+        // „Last name, first name“ from the short form
         app.tryfolio.engine.Muster.re("^([\\p{L}'’-]+(?: [\\p{L}'’-]+)?), ([\\p{L}'’-]+(?: [\\p{L}'’-]+)?)$").find(t)?.let { m ->
             if (!Regex("(?i)\\b(a/s|as|ab|oy|oyj|sia|uab|ltd|plc|s\\.?p\\.?a|gmbh|ag|se|nv|bv|inc)\\b").containsMatchIn(t)) t = "${m.groupValues[2]} ${m.groupValues[1]}"
         }
@@ -507,13 +507,13 @@ object MarFormular {
 
     private fun kurz(s: String) = s.replace(Regex("\\s+"), " ").replace(Regex("\\s*\\((?:trading symbol|ticker)[^)]*\\)", RegexOption.IGNORE_CASE), "").trim().take(80)
 
-    // Waehrung nach dem Land der ISIN, wenn die Meldung keine nennt.
+    // Currency by the country of the ISIN if the filing names none.
     fun waehrungZurIsin(isin: String) = when (isin.take(2)) {
         "DK" -> "DKK"; "IS" -> "ISK"; "CZ" -> "CZK"; "HU" -> "HUF"; "SE" -> "SEK"; "NO" -> "NOK"; "PL" -> "PLN"; "GB" -> "GBP"; "CH" -> "CHF"; "LI" -> "CHF"; "RO" -> "RON"; "US" -> "USD"
         else -> "EUR"
     }
 
-    // ------------------------------------------------------------ Kurzform (Nasdaq Nordic und Baltikum)
+    // ------------------------------------------------------------ Short form (Nasdaq Nordic and Baltic)
 
     private val K_NAME = Regex("(?i)^(?:name|nimi|namn|nam|nimi/nimetus)\\s*:\\s*(.+)$")
     private val K_POSITION = Regex("(?i)^(?:position|asema|befattning|ametikoht)\\s*:\\s*(.+)$")
@@ -527,20 +527,20 @@ object MarFormular {
     private const val K_PREISWORT = "unit price|yksikköhinta|enhetspris|volume[- ]weighted average price|average price|keskihinta|volymvägt genomsnittspris|medelpris|keskmine hind|hind|price"
     private val K_SUMME = Regex("(?i)^(?:aggregated transactions|liiketoimien yhdistetyt tiedot|aggregerade transaktioner|aggregerad information)")
     private val K_TRENNER = Regex("^[-_=–—]{8,}$")
-    // Beginn einer meldenden Person; „Person … in Issuer“ (bei Nahestehenden) leitet die Fuehrungsperson dahinter ein
+    // Start of a reporting person; „Person … in Issuer“ (for closely associated persons) introduces the manager after it
     private val K_PERSON = Regex("(?i)^person subject to the notification|^ilmoitusvelvollinen|^den anmälningsskyldiga|^anmälningsskyldig|^person discharging managerial responsibilities\\s*/\\s*person closely associated")
     private val K_FUEHRUNG = Regex("(?i)person discharging managerial responsibilities|johtotehtävissä toimiva henkilö|person i ledande ställning")
 
     fun istKurzform(zeilen: List<String>): Boolean = zeilen.any { K_DATUM.containsMatchIn(it.trim()) } && zeilen.any { K_MENGE.containsMatchIn(it) }
 
-    // Abschnitte zwischen Trennlinien; Angaben zur Person und zum Emittenten gelten weiter, bis neue kommen. Ein
-    // Abschnitt mit mehreren Daten enthaelt je Datum ein Geschaeft.
+    // Sections between separator lines; details on the person and issuer remain valid until new ones come. A
+    // section with several dates contains one transaction per date.
     private fun kurzform(zeilen: List<String>, m: Meldung): List<Geschaeft> {
         val z = zeilen.flatMap { it.split('\t') }.map { it.trim() }.filter { it.isNotEmpty() }
         val abschnitte = ArrayList<MutableList<String>>().apply { add(mutableListOf()) }
         for (s in z) if (K_TRENNER.matches(s)) abschnitte += mutableListOf<String>() else abschnitte.last() += s
         val aus = ArrayList<Geschaeft>()
-        // Dezimalkomma nach der ganzen Mitteilung („7,3“ entscheidet auch ueber „7,485“)
+        // Decimal comma by the whole announcement („7,3“ also decides about „7,485“)
         val komma = dezimalKomma(z)
         var person = ""; var funktion = ""; var fuer = ""; var fuerFunktion = ""; var emittent = ""; var isinAlle = ""; var typAlle = ""
         for (a in abschnitte) {
@@ -556,7 +556,7 @@ object MarFormular {
             }
             val daten = a.indices.filter { K_DATUM.containsMatchIn(a[it]) }
             if (daten.isEmpty()) {
-                // Angaben vor dem ersten Geschaeft (Emittent, ISIN, Instrument) gelten fuer alle
+                // Details before the first transaction (issuer, ISIN, instrument) apply to all
                 a.firstNotNullOfOrNull { K_ISIN.find(it)?.groupValues?.get(1) }?.let { isinAlle = it }
                 a.firstNotNullOfOrNull { K_TYP.find(it)?.groupValues?.get(1) }?.let { typAlle = it }
                 continue
@@ -573,7 +573,7 @@ object MarFormular {
         val typ = block.firstNotNullOfOrNull { K_TYP.find(it)?.groupValues?.get(1) } ?: typAlle
         val isin = block.firstNotNullOfOrNull { K_ISIN.find(it)?.groupValues?.get(1) } ?: isinAlle.ifEmpty { m.isin }
         val natur = block.firstNotNullOfOrNull { K_ART.find(it)?.groupValues?.get(1) }.orEmpty()
-        // Einzelne Geschaefte und die Summe; die Summe gilt, wenn vorhanden
+        // Individual transactions and the total; the total applies if present
         val summeAb = block.indexOfFirst { K_SUMME.containsMatchIn(it) }
         val komma = dezimalKomma(block) ?: kommaText
         fun paare(l: List<String>): List<Pair<Double, Double?>> =
@@ -593,7 +593,7 @@ object MarFormular {
         val art = if (!aktie) "S" else art(natur)
         val nahe = Regex("(?i)closely associated|lähipiiri|närstående|lähedalt seotud|legal entity related|related to").containsMatchIn(funktion)
         if (tag.isEmpty() || n <= 0 || person.isBlank()) return null
-        // Bei Nahestehenden ohne eigenen Abschnitt steht die Fuehrungsperson in der Funktion („related to Priit Vaikmaa, board member“)
+        // For closely associated persons without an own section the manager is in the function („related to Priit Vaikmaa, board member“)
         val fuerName = fuer.ifBlank { app.tryfolio.engine.Muster.re("(?i)related to\\s+([\\p{Lu}][\\p{L}'’-]+(?:\\s+[\\p{Lu}][\\p{L}'’-]+){1,3})").find(funktion)?.groupValues?.get(1).orEmpty() }
         return Geschaeft(
             e = kurz(emittent.ifBlank { m.firma }), isin = isin, p = name(person), fuer = if (nahe) name(fuerName) else "",

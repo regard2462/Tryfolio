@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Modifier
 
-// Fassung 0.78: Auszeichnung der Erklaertexte. Die Zerlegung stimmt, jede deutsche Auszeichnung hat ihr englisches
-// Gegenstueck und kein Text traegt Gedankenstriche.
+// Version 0.78: markup of the explanatory texts. The parsing is correct, every German markup has its English
+// counterpart and no text contains dashes.
 class Fassung078ErklaertextTest {
 
     @Test fun absaetzeStichpunkteUndKoepfe() {
@@ -27,12 +27,12 @@ class Fassung078ErklaertextTest {
     }
 
     @Test fun kopfNurKurzUndMitFolgetext() {
-        // Am Textende ist eine Zeile mit Doppelpunkt ein gewoehnlicher Absatz
+        // At the end of the text a line with a colon is an ordinary paragraph
         assertEquals(listOf(Erklaertext.Absatz("Die Phasen:")), Erklaertext.zerlegen("Die Phasen:"))
         val lang = "Diese Zeile ist deutlich zu lang für eine Zwischenüberschrift:"
         assertTrue(lang.length > Erklaertext.KOPF_MAX)
         assertEquals(Erklaertext.Absatz(lang), Erklaertext.zerlegen("$lang\n• a").first())
-        // Zwei Saetze in einer Zeile sind keine Ueberschrift
+        // Two sentences on one line are not a heading
         assertEquals(Erklaertext.Absatz("Erst das. Dann das:"), Erklaertext.zerlegen("Erst das. Dann das:\n• a").first())
         assertEquals(Erklaertext.Kopf("Ablauf:"), Erklaertext.zerlegen("Ablauf:\n1. eins").first())
     }
@@ -41,7 +41,7 @@ class Fassung078ErklaertextTest {
         fun punkt(t: String) = Erklaertext.zerlegen("• $t").single() as Erklaertext.Punkt
         assertEquals("VaR 95 %", punkt("VaR 95 %: An 95 von 100 Tagen war der Verlust kleiner.").begriff)
         assertEquals("Positiv heißt", punkt("Positiv heißt: mehr Arbeitskräfte.").begriff)
-        // Uhrzeit, Satz vor dem Doppelpunkt, zu viele Woerter, nichts dahinter
+        // Time of day, a sentence before the colon, too many words, nothing after it
         assertNull(punkt("Handel ab 9:30 Uhr").begriff)
         assertNull(punkt("Erst lesen. Dann: handeln").begriff)
         assertNull(punkt("Arbeitsmarktdaten und Aktien je nach Lage: Boyd").begriff)
@@ -58,7 +58,7 @@ class Fassung078ErklaertextTest {
         val ohne = Erklaertext.zerlegen("[skala] schwach | mäßig | stark").single() as Erklaertext.Skala
         assertEquals(-1, ohne.grenze)
         assertNull(ohne.links)
-        // Unbekannte oder letzte Stufe als Grenze trennt nichts; eine einzelne Stufe ist keine Skala
+        // An unknown or last level as boundary separates nothing; a single level is not a scale
         assertEquals(-1, (Erklaertext.zerlegen("[skala] a | b ; grenze=c").single() as Erklaertext.Skala).grenze)
         assertEquals(-1, (Erklaertext.zerlegen("[skala] a | b ; grenze=b").single() as Erklaertext.Skala).grenze)
         assertTrue(Erklaertext.zerlegen("[skala] allein").single() is Erklaertext.Absatz)
@@ -71,7 +71,7 @@ class Fassung078ErklaertextTest {
         assertEquals(listOf(Erklaertext.Absatz("Ein Satz. Noch einer.")), Erklaertext.zerlegen("Ein Satz. Noch einer."))
     }
 
-    // Alle Texte einer Sprache: Eigenschaften direkt, Funktionen mit Beispielwerten (dieselben fuer beide Sprachen).
+    // All texts of one language: properties directly, functions with example values (the same for both languages).
     private fun texte(obj: Any): Map<String, List<String>> {
         val aus = LinkedHashMap<String, MutableList<String>>()
         fun sammeln(name: String, wert: Any?) {
@@ -114,7 +114,7 @@ class Fassung078ErklaertextTest {
                 gegliedert++
                 val zd = Erklaertext.zaehlen(d[i])
                 val ze = Erklaertext.zaehlen(e[i])
-                // Ob eine Zeile Zwischenueberschrift oder Absatz ist, haengt an ihrer Laenge; verglichen wird die Summe.
+                // Whether a line is a subheading or a paragraph depends on its length; the sum is compared.
                 val gleich = zd.absaetze + zd.koepfe == ze.absaetze + ze.koepfe && zd.punkte == ze.punkte && zd.skalen == ze.skalen && zd.luecken == ze.luecken
                 if (!gleich) fehler.add("$name[$i]: de $zd, en $ze")
             }
@@ -123,8 +123,8 @@ class Fassung078ErklaertextTest {
         assertTrue(fehler.joinToString("\n"), fehler.isEmpty())
     }
 
-    // Dasselbe am Quelltext, damit auch jeder Zweig einer Auswahl zaehlt: je Eintrag gleich viele Leerzeilen,
-    // Stichpunkte und Skalen in beiden Sprachen.
+    // The same on the source, so that every branch of a selection counts too: per entry the same number of blank lines,
+    // bullet points and scales in both languages.
     private fun quelle(datei: String): Map<String, List<Int>> {
         val pfad = "src/main/java/app/tryfolio/i18n/$datei"
         val f = listOf(java.io.File(pfad), java.io.File("app/$pfad"), java.io.File("../app/$pfad")).first { it.exists() }
@@ -165,7 +165,7 @@ class Fassung078ErklaertextTest {
         assertTrue("Skalen: $skalen", skalen >= 4)
     }
 
-    // Texte aus der Zeit vor 0.77 mit Strich als Bereichsangabe (wie in Fassung077TextTest).
+    // Texts from before 0.77 with a dash as a range indicator (as in Fassung077TextTest).
     private val aelter = setOf("getBankDays", "withdrawalArrives", "getWithdrawalOptionSub", "regVonBis", "sectorName", "marketHours", "getZgPolyUngueltig", "regZeitenLandHint")
 
     @Test fun gegliederteTexteOhneGedankenstriche() {

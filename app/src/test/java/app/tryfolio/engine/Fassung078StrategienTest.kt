@@ -30,8 +30,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.util.TimeZone
 
-// 0.78: Finder-Vorlagen fuer Setups, Glocke auf eine Regel des Strategietests, Stoppabstand aus der ATR, Auswertung der
-// eigenen Geschaefte und Stopp-Verkauf mit verknuepftem Ziel.
+// 0.78: finder presets for setups, bell on a rule of the strategy test, stop distance from the ATR, evaluation of one's
+// own trades and stop sale with a linked target.
 class Fassung078StrategienTest {
     private val zone = java.time.ZoneId.of("Europe/Berlin")
     private var zoneVorher: TimeZone? = null
@@ -50,7 +50,7 @@ class Fassung078StrategienTest {
         zeitenVorher?.let { MarketHours.zeiten = it }
     }
 
-    // ------------------------------------------------------------ Finder-Vorlagen
+    // ------------------------------------------------------------ Finder presets
 
     private val jetzt = 1_800_000_000_000L
 
@@ -65,12 +65,12 @@ class Fassung078StrategienTest {
         val g = v("RUECKSETZER").grenzen
         val trend = mapOf(Feld.VOLUMEN_SCHNITT to 1e6, Feld.SMA50_200 to 3.0)
         assertEquals(Pruefung.JA, FinderVorlagen.pruefen(aktie("A", linie200 = 5.0, werte = trend + (Feld.RSI to 30.0)), g, jetzt))
-        // RSI ueber 35, Kurs unter der 200-Tage-Linie, 50- unter 200-Tage-Linie, zu wenig Umsatz
+        // RSI above 35, price below the 200-day line, 50- below 200-day line, too little volume
         assertEquals(Pruefung.NEIN, FinderVorlagen.pruefen(aktie("B", linie200 = 5.0, werte = trend + (Feld.RSI to 40.0)), g, jetzt))
         assertEquals(Pruefung.NEIN, FinderVorlagen.pruefen(aktie("C", linie200 = -1.0, werte = trend + (Feld.RSI to 30.0)), g, jetzt))
         assertEquals(Pruefung.NEIN, FinderVorlagen.pruefen(aktie("D", linie200 = 5.0, werte = mapOf(Feld.VOLUMEN_SCHNITT to 1e6, Feld.SMA50_200 to -2.0, Feld.RSI to 30.0)), g, jetzt))
         assertEquals(Pruefung.NEIN, FinderVorlagen.pruefen(aktie("E", linie200 = 5.0, werte = mapOf(Feld.VOLUMEN_SCHNITT to 1e5, Feld.SMA50_200 to 3.0, Feld.RSI to 30.0)), g, jetzt))
-        // Ohne geladene Kerzen ist der RSI noch offen
+        // Without loaded candles the RSI is still open
         assertEquals(Pruefung.OFFEN, FinderVorlagen.pruefen(aktie("F", linie200 = 5.0, mitKerzen = false, werte = trend), g, jetzt))
         assertEquals(Feld.RSI, v("RUECKSETZER").sortierung)
         assertTrue(v("RUECKSETZER").aufsteigend)
@@ -91,10 +91,10 @@ class Fassung078StrategienTest {
     @Test fun staerksteZwoelfMonateIstDasObersteZehntel() {
         val vorlage = v("STAERKSTE_12_MONATE")
         val liste = (1..20).map { aktie("S$it", jahr = it * 5.0, werte = mapOf(Feld.VOLUMEN_SCHNITT to 1e6)) } +
-            // Hohe Jahresrendite, aber zu wenig Umsatz
+            // High annual return, but too little volume
             aktie("DUENN", jahr = 500.0, werte = mapOf(Feld.VOLUMEN_SCHNITT to 1e4))
         val p = FinderRaster.pruefen(liste, vorlage.grenzen, vorlage, jetzt)
-        // 21 Werte, ein Zehntel sind drei: DUENN, S20 und S19 liegen darin, DUENN scheitert am Umsatz
+        // 21 securities, a tenth are three: DUENN, S20 and S19 are in it, DUENN fails on volume
         assertEquals(setOf("S19", "S20"), p.filterValues { it == Pruefung.JA }.keys)
         assertEquals(Pruefung.NEIN, p["DUENN"])
         assertEquals(Pruefung.NEIN, p["S18"])
@@ -110,12 +110,12 @@ class Fassung078StrategienTest {
             v(id).grenzen.forEach { assertTrue(it.feld.name, s.afFeld(it.feld.name).isNotBlank()) }
             listOf(s.afVorlage(id), s.afVorlageIdee(id)).forEach { t -> assertFalse(t, t.contains("—") || t.contains("–") || t.contains("…")) }
         }
-        // Der Ruecksetzer ist nicht die schwache Woche: er verlangt den RSI
+        // The pullback is not the weak week: it requires the RSI
         assertTrue(v("RUECKSETZER").grenzen.any { it.feld == Feld.RSI })
         assertTrue(v("WOCHENTIEF").grenzen.none { it.feld == Feld.RSI })
     }
 
-    // ------------------------------------------------------------ Glocke auf eine Regel
+    // ------------------------------------------------------------ Bell on a rule
 
     private val heute = 20_500L
 
@@ -125,12 +125,12 @@ class Fassung078StrategienTest {
     private val sma = StrategieLabor.Regel(StrategieLabor.Art.SMA, 200)
     private val smaArt = RegelGlocke.art(sma)
 
-    // Kerzen mit festem Schlusskurs je Tag, ab Tag 20.000
+    // Candles with a fixed close per day, from day 20,000
     private fun reihe(schluss: List<Double>) = schluss.mapIndexed { i, c -> Candle((20_000L + i) * tagMs, c, c, c, c) }
 
     @Test fun artTraegtDieRegel() {
         val regeln = StrategieLabor.REGELN
-        // Jede Regel der oeffentlichen Liste bekommt ihre eigene Art und findet zurueck
+        // Every rule of the public list gets its own type and maps back
         assertEquals(regeln.size, regeln.map { RegelGlocke.art(it) }.toSet().size)
         for (r in regeln) {
             val art = RegelGlocke.art(r)
@@ -146,51 +146,51 @@ class Fassung078StrategienTest {
     }
 
     @Test fun lageKommtAusDemStrategietest() {
-        // 320 Tage steigend: Kurs ueber der 200-Tage-Linie
+        // 320 days rising: price above the 200-day line
         val steigend = reihe((0 until 320).map { 100.0 + it })
         val oben = RegelGlocke.lage(steigend, sma)!!
         assertTrue(oben.investiert)
         assertEquals(20_319L, oben.tag)
-        // Danach ein Absturz unter die Linie
+        // Then a crash below the line
         val gefallen = reihe((0 until 320).map { 100.0 + it } + 50.0)
         val unten = RegelGlocke.lage(gefallen, sma)!!
         assertFalse(unten.investiert)
         assertEquals(20_320L, unten.tag)
-        // Dieselbe Rechnung wie im Test, fuer jede Regel der Liste
+        // The same calculation as in the test, for every rule of the list
         for (r in StrategieLabor.REGELN) {
             assertEquals(r.toString(), StrategieLabor.ziel(StrategieLabor.Daten(gefallen), r).last(), RegelGlocke.lage(gefallen, r)!!.investiert)
         }
-        // Zu kurze Reihe
+        // Series too short
         assertNull(RegelGlocke.lage(steigend.take(RegelGlocke.MIN_KERZEN - 1), sma))
     }
 
     @Test fun wechselMeldetEinmal() {
-        // Erste Pruefung merkt nur die Lage
+        // The first check only remembers the situation
         val erst = RegelGlocke.pruefen(alarm(smaArt), RegelGlocke.Lage(true, 100), heute)
         assertFalse(erst.gemeldet)
         assertEquals(1, erst.neu.zustand)
         assertEquals("100", erst.neu.merk)
         assertEquals(heute, erst.neu.gemeldetAm)
-        // Gleiche Lage am naechsten Schluss: nichts
+        // Same situation at the next close: nothing
         val gleich = RegelGlocke.pruefen(erst.neu, RegelGlocke.Lage(true, 101), heute + 1)
         assertFalse(gleich.gemeldet)
         assertEquals("101", gleich.neu.merk)
-        // Wechsel auf nicht investiert: Verkaufssignal
+        // Change to not invested: sell signal
         val raus = RegelGlocke.pruefen(gleich.neu, RegelGlocke.Lage(false, 102), heute + 2)
         assertTrue(raus.gemeldet)
         assertEquals(RegelGlocke.TAG_VERKAUF, raus.tag)
         assertEquals(smaArt, raus.text)
         assertEquals(-1, raus.neu.zustand)
-        // Derselbe Schluss noch einmal geprueft: keine zweite Meldung
+        // The same close checked once more: no second notification
         val nochmal = RegelGlocke.pruefen(raus.neu, RegelGlocke.Lage(false, 102), heute + 2)
         assertFalse(nochmal.gemeldet)
-        // Ein aelterer Schluss mit anderer Lage (verspaetete Daten) meldet auch nicht
+        // An older close with a different situation (delayed data) does not notify either
         assertFalse(RegelGlocke.pruefen(raus.neu, RegelGlocke.Lage(true, 101), heute + 2).gemeldet)
-        // Wechsel zurueck: Kaufsignal
+        // Change back: buy signal
         val rein = RegelGlocke.pruefen(raus.neu, RegelGlocke.Lage(true, 103), heute + 3)
         assertTrue(rein.gemeldet)
         assertEquals(RegelGlocke.TAG_KAUF, rein.tag)
-        // Ohne Daten bleibt alles, wie es ist
+        // Without data everything stays as it is
         val ohne = RegelGlocke.pruefen(rein.neu, null, heute + 4)
         assertFalse(ohne.gemeldet)
         assertEquals(rein.neu, ohne.neu)
@@ -201,7 +201,7 @@ class Fassung078StrategienTest {
         val daten = Alarmarten.Daten(100.0, 1000.0, null, null, null, emptyList(), heute, "US", true, regelLage = RegelGlocke.Lage(false, 101))
         val e = Alarmarten.pruefen(a, daten)
         assertTrue(e.gemeldet)
-        // Buchung mit Text in beiden Sprachen
+        // Entry with text in both languages
         val konto = Account(cash = 0.0, alerts = listOf(a))
         val (neu, gemeldet) = Trading.artenMelden(konto, mapOf(a.id to e), mapOf("AAPL" to Quote("AAPL", price = 123.0)), 5L)
         assertEquals(1, gemeldet.size)
@@ -211,10 +211,10 @@ class Fassung078StrategienTest {
         assertTrue(tx.tag in Alarmarten.TEXT_TAGS)
         assertEquals("Verkaufssignal: 200-Tage-Linie  Kurs 123", De.alertNeuText(tx.tag, tx.subtitle, "123"))
         assertEquals("Buy signal: 200-day line  price 123", En.alertNeuText(RegelGlocke.TAG_KAUF, tx.subtitle, "123"))
-        // Ohne geladene Lage (kein Abruf in dieser Runde) meldet nichts
+        // Without a loaded situation (no fetch in this round) nothing notifies
         assertFalse(Alarmarten.pruefen(a, daten.copy(regelLage = null)).gemeldet)
 
-        // In der Glocke des Werts: Gruppe Signale, sichtbar nur wenn gesetzt, abschaltbar
+        // In the security's bell: group signals, visible only if set, can be switched off
         assertEquals(Wertglocke.Gruppe.SIGNALE, Wertglocke.gruppeVon(smaArt))
         val moeglich = Wertglocke.moeglich(AssetType.ETF, us = false, dividende = null)
         assertTrue(moeglich.none { smaArt in it.arten })
@@ -225,7 +225,7 @@ class Fassung078StrategienTest {
         assertEquals("Regel 200-Tage-Linie", Wertglocke.zusammenfassung(listOf(a), { De.glockeArtKurz(it) }, { "" }, { "" }))
         val an = Wertglocke.umlegen(emptyList(), "AAPL", listOf(smaArt), true) { art -> alarm(art) }
         assertEquals(smaArt, an.single().art)
-        // Noch einmal einschalten legt keine zweite an, abschalten entfernt sie
+        // Switching on again does not create a second one, switching off removes it
         assertEquals(1, Wertglocke.umlegen(an, "AAPL", listOf(smaArt), true) { art -> alarm(art) }.size)
         assertTrue(Wertglocke.umlegen(an, "AAPL", listOf(smaArt), false) { art -> alarm(art) }.isEmpty())
     }
@@ -233,7 +233,7 @@ class Fassung078StrategienTest {
     // ------------------------------------------------------------ ATR
 
     @Test fun atrVonHandGerechnet() {
-        // Spannen 2, 2, 4: erster Schnitt 8/3; danach Spanne 2: (8/3 * 2 + 2) / 3 = 22/9. Letzter Schluss 13
+        // Ranges 2, 2, 4: first average 8/3; then range 2: (8/3 * 2 + 2) / 3 = 22/9. Last close 13
         val k = listOf(
             Candle(1 * tagMs, 10.0, 11.0, 9.0, 10.0),
             Candle(2 * tagMs, 10.0, 12.0, 10.0, 11.0),
@@ -241,34 +241,34 @@ class Fassung078StrategienTest {
             Candle(4 * tagMs, 14.0, 14.0, 12.0, 13.0),
         )
         assertEquals(22.0 / 9.0 / 13.0 * 100.0, AtrAbstand.prozent(k, 3)!!, 1e-9)
-        // Zu wenige Kerzen fuer 20 Tage
+        // Too few candles for 20 days
         assertNull(AtrAbstand.prozent(k))
-        // 25 Tage mit Schluss 100 und Spanne 2: ATR 2 %, zwei ATR 4 %, drei ATR 6 %
+        // 25 days with close 100 and range 2: ATR 2 %, two ATR 4 %, three ATR 6 %
         val gleich = (1..25).map { Candle(it * tagMs, 100.0, 101.0, 99.0, 100.0) }
         val atr = AtrAbstand.prozent(gleich)!!
         assertEquals(2.0, atr, 1e-9)
         assertEquals(4.0, AtrAbstand.abstand(atr, 2)!!, 1e-9)
         assertEquals(6.0, AtrAbstand.abstand(atr, 3)!!, 1e-9)
-        // Positionsgroesse mit diesem Abstand: 1 % von 10.000 riskiert, 4 je Stueck, 25 Stueck, Stopp bei 96
+        // Position size with this distance: 1 % of 10,000 risked, 4 per share, 25 shares, stop at 96
         val p = Analysis.positionSize(10_000.0, 100.0, 1.0, AtrAbstand.abstand(atr, 2)!!, true)!!
         assertEquals(96.0, p.stopPrice, 1e-9)
         assertEquals(25.0, p.units, 1e-9)
-        // Trailing-Order nimmt hoechstens 50 %
+        // A trailing order takes at most 50 %
         assertNull(AtrAbstand.abstand(30.0, 2, AtrAbstand.MAX_PROZENT))
         assertEquals(50.0, AtrAbstand.abstand(25.0, 2, AtrAbstand.MAX_PROZENT)!!, 1e-9)
         assertNull(AtrAbstand.abstand(0.0, 2))
         assertNull(AtrAbstand.abstand(60.0, 2))
-        // Eingabe fuer das Ziffernfeld
+        // Input for the number field
         assertEquals("4", AtrAbstand.eingabe(4.0))
         assertEquals("4,5", AtrAbstand.eingabe(4.5))
         assertEquals("12,34", AtrAbstand.eingabe(12.344))
         assertEquals("0,05", AtrAbstand.eingabe(0.05))
-        // Eine Trailing-Order mit dem vorbelegten Abstand ist gueltig
+        // A trailing order with the prefilled distance is valid
         val o = Order("o", "T", "T", "T", Side.SELL, OrderType.TRAILING_STOP, 1.0, trailPct = AtrAbstand.abstand(atr, 3)!!)
         assertNull(Trading.orderError(Trading.trailingStop(o, 100.0)))
     }
 
-    // ------------------------------------------------------------ Auswertung der Geschaefte
+    // ------------------------------------------------------------ Evaluation of trades
 
     private fun kauf(key: String, tag: Int) = Transaction("k-$key", tag * tagMs, TxType.BUY, key, qty = 10.0, price = 100.0, symbol = key, key = key, tag = "BUY")
     private fun verkauf(key: String, tag: Int, ergebnis: Double, via: String = "", typ: TxType = TxType.SELL) =
@@ -284,15 +284,15 @@ class Fassung078StrategienTest {
             verkauf("D", 61, -10.0, via = "ORDER"),
             verkauf("E", 62, 5.0),
             verkauf("F", 63, -100.0, typ = TxType.KNOCKOUT),
-            // Ohne Kauf in den Buchungen und ohne Order in der Liste
+            // Without a purchase in the bookings and without an order in the list
             verkauf("G", 64, 7.0, via = "ORDER"),
         )
         val orders = listOf(erledigt("B", 20, OrderType.STOP), erledigt("C", 60, OrderType.LIMIT), erledigt("D", 61, OrderType.TRAILING_STOP))
         val a = Geschaeftsauswertung.auswerten(txs, orders)!!
         assertEquals(7, a.geschaefte.size)
-        // Haltedauer je Geschaeft
+        // Holding period per trade
         assertEquals(listOf(3.0, 20.0, 60.0, 61.0, 62.0, 63.0, null), a.geschaefte.map { it.tage })
-        // Klassen: unter 1 Woche, bis 1 Monat, laenger
+        // Classes: under 1 week, up to 1 month, longer
         assertEquals(Geschaeftsauswertung.Gruppe(1, 1, 50.0), a.dauer[Geschaeftsauswertung.Dauer.WOCHE])
         assertEquals(Geschaeftsauswertung.Gruppe(1, 0, -30.0), a.dauer[Geschaeftsauswertung.Dauer.MONAT])
         val lang = a.dauer.getValue(Geschaeftsauswertung.Dauer.LAENGER)
@@ -300,8 +300,8 @@ class Fassung078StrategienTest {
         assertEquals(1, lang.gewinne)
         assertEquals(-125.0, lang.summe, 1e-9)
         assertEquals(0.25, lang.trefferquote, 1e-9)
-        // Ausloeser
-        // Ausloeser in fester Reihenfolge
+        // Triggers
+        // Triggers in a fixed order
         assertEquals(Geschaeftsauswertung.Gruppe(2, 2, 55.0), a.ausloeser[Geschaeftsauswertung.Ausloeser.HAND])
         assertEquals(Geschaeftsauswertung.Gruppe(1, 0, -30.0), a.ausloeser[Geschaeftsauswertung.Ausloeser.STOPP])
         assertEquals(Geschaeftsauswertung.Gruppe(1, 0, -20.0), a.ausloeser[Geschaeftsauswertung.Ausloeser.LIMIT])
@@ -309,12 +309,12 @@ class Fassung078StrategienTest {
         assertEquals(Geschaeftsauswertung.Gruppe(1, 1, 7.0), a.ausloeser[Geschaeftsauswertung.Ausloeser.ORDER])
         assertEquals(Geschaeftsauswertung.Gruppe(1, 0, -100.0), a.ausloeser[Geschaeftsauswertung.Ausloeser.ENDE])
         assertEquals(Geschaeftsauswertung.Ausloeser.entries.toList(), a.ausloeser.keys.toList())
-        // Laengste Verlustserie: B, C, D
+        // Longest losing streak: B, C, D
         assertEquals(3, a.verlustserie)
         assertEquals((3 + 20 + 60 + 61 + 62 + 63) / 6.0, a.mittelTage!!, 1e-9)
-        // Gleiche Zaehlung wie die Verkaufsbilanz
+        // Same count as the sales record
         assertEquals(Verkaufsbilanz.auswerten(txs)!!.anzahl, a.geschaefte.size)
-        // Unter fuenf Geschaeften keine Auswertung
+        // Below five trades no evaluation
         assertNull(Geschaeftsauswertung.auswerten(txs.filter { it.key in setOf("A", "B") }, orders))
     }
 
@@ -327,12 +327,12 @@ class Fassung078StrategienTest {
         assertEquals(Geschaeftsauswertung.Dauer.LAENGER, Geschaeftsauswertung.dauerKlasse(31.01))
         assertEquals(0, Geschaeftsauswertung.verlustserie(listOf(5.0, 1.0)))
         assertEquals(2, Geschaeftsauswertung.verlustserie(listOf(-1.0, 5.0, -2.0, -3.0, 4.0, -1.0)))
-        // Ein Ergebnis von null unterbricht die Serie nicht und zaehlt nicht mit
+        // A result of zero does not break the streak and does not count
         assertEquals(3, Geschaeftsauswertung.verlustserie(listOf(-1.0, -2.0, 0.0, -3.0)))
         assertEquals(0, Geschaeftsauswertung.verlustserie(emptyList()))
     }
 
-    // ------------------------------------------------------------ Stopp mit Ziel
+    // ------------------------------------------------------------ Stop with target
 
     private fun zeit(tag: String, stunde: Int, minute: Int = 0): Long =
         LocalDate.parse(tag).atTime(stunde, minute).atZone(zone).toInstant().toEpochMilli()
@@ -359,7 +359,7 @@ class Fassung078StrategienTest {
         assertEquals("s", a.o("z").paar)
         assertEquals("z", OrderPaar.partner(a.orders, a.o("s"))!!.id)
         assertTrue(a.orders.all { it.status == OrderStatus.OPEN && it.expiresAt > 0 })
-        // Ziel unter dem Kurs oder unter dem Stopp, andere Stueckzahl, falsche Art: kein Paar
+        // Target below the price or below the stop, different share count, wrong type: no pair
         assertNull(OrderPaar.fehler(stopp, ziel, 100.0))
         assertEquals(Err.INVALID_LIMIT, OrderPaar.fehler(stopp, ziel, 120.0))
         assertEquals(Err.INVALID_STOP, OrderPaar.fehler(stopp, ziel, 80.0))
@@ -377,7 +377,7 @@ class Fassung078StrategienTest {
         assertEquals(OrderPaar.GRUND, a.o("s").reason)
         assertTrue(a.positions.isEmpty())
         assertEquals(1, a.transactions.count { it.type == TxType.SELL })
-        // Ein spaeterer Kurs unter dem Stopp loest nichts mehr aus
+        // A later price below the stop triggers nothing any more
         val b = Trading.runOrders(a, kurs(80.0, aufgabe + 120_000L), aufgabe + 120_000L, respectHours = false)
         assertEquals(a.orders, b.orders)
     }
@@ -390,7 +390,7 @@ class Fassung078StrategienTest {
         assertEquals("Verknüpfte Order ausgeführt", De.reason(a.o("z").reason))
         assertEquals("Linked order executed", En.reason(a.o("z").reason))
         assertTrue(a.positions.isEmpty())
-        // Zwischen Stopp und Ziel bleibt das Paar offen
+        // Between stop and target the pair stays open
         val offen = Trading.runOrders(paarKonto(), kurs(100.0, aufgabe + 60_000L), aufgabe + 60_000L, respectHours = false)
         assertTrue(offen.orders.all { it.status == OrderStatus.OPEN })
     }
@@ -399,7 +399,7 @@ class Fassung078StrategienTest {
 
     @Test fun nachholenStoppVorZielInDerselbenKerze() {
         val t = zeit("2026-03-02", 14, 5)
-        // Die Kerze reicht von 85 bis 115: beide Marken liegen darin, der Stopp zaehlt
+        // The candle reaches from 85 to 115: both marks lie within it, the stop counts
         val a = nachholen(paarKonto(), Candle(t, 100.0, 115.0, 85.0, 100.0))
         assertEquals(OrderStatus.FILLED, a.o("s").status)
         assertEquals(t, a.o("s").executedAt)
@@ -407,7 +407,7 @@ class Fassung078StrategienTest {
         assertEquals(OrderPaar.GRUND, a.o("z").reason)
         assertEquals(1, a.transactions.count { it.type == TxType.SELL })
         assertTrue(a.positions.isEmpty())
-        // Auch wenn das Ziel in der Liste vor dem Stopp steht
+        // Even if the target comes before the stop in the list
         val gedreht = paarKonto().let { it.copy(orders = it.orders.reversed()) }
         val b = nachholen(gedreht, Candle(t, 100.0, 115.0, 85.0, 100.0))
         assertEquals(OrderStatus.FILLED, b.o("s").status)
@@ -417,31 +417,31 @@ class Fassung078StrategienTest {
     @Test fun nachholenZielStreichtStoppUndUmgekehrt() {
         val t1 = zeit("2026-03-02", 14, 5)
         val t2 = zeit("2026-03-02", 14, 10)
-        // Erst das Ziel erreicht, danach faellt der Kurs unter den Stopp: nur das Ziel wird ausgefuehrt
+        // First the target is reached, then the price falls below the stop: only the target is executed
         val a = nachholen(paarKonto(), Candle(t1, 100.0, 112.0, 99.0, 111.0), Candle(t2, 111.0, 111.0, 80.0, 82.0))
         assertEquals(OrderStatus.FILLED, a.o("z").status)
         assertEquals(110.0, a.o("z").executedPrice, 1.0)
         assertEquals(OrderStatus.CANCELLED, a.o("s").status)
         assertEquals(t1, a.o("s").executedAt)
         assertEquals(1, a.transactions.count { it.type == TxType.SELL })
-        // Erst der Stopp, danach steigt der Kurs ueber das Ziel
+        // First the stop, then the price rises above the target
         val b = nachholen(paarKonto(), Candle(t1, 100.0, 101.0, 88.0, 89.0), Candle(t2, 89.0, 120.0, 89.0, 118.0))
         assertEquals(OrderStatus.FILLED, b.o("s").status)
         assertEquals(OrderStatus.CANCELLED, b.o("z").status)
         assertEquals(1, b.transactions.count { it.type == TxType.SELL })
-        // Keine Marke erreicht: beide bleiben offen
+        // No mark reached: both stay open
         val c = nachholen(paarKonto(), Candle(t1, 100.0, 105.0, 95.0, 100.0))
         assertTrue(c.orders.all { it.status == OrderStatus.OPEN })
     }
 
     @Test fun einzelneOrdersBleibenEinzeln() {
-        // Stopp und Limit ohne Verknuepfung: die Ausfuehrung der einen laesst die andere stehen
+        // Stop and limit without a link: executing one leaves the other in place
         val konto = Trading.placeOrder(Trading.placeOrder(Account(cash = 1_000.0, positions = listOf(bestand.copy(qty = 20.0)), letzterLauf = seit), stopp), ziel)
         assertNull(OrderPaar.partner(konto.orders, konto.o("s")))
         val a = Trading.runOrders(konto, kurs(111.0, aufgabe + 60_000L), aufgabe + 60_000L, respectHours = false)
         assertEquals(OrderStatus.FILLED, a.o("z").status)
         assertEquals(OrderStatus.OPEN, a.o("s").status)
-        // Storniert der Nutzer eine Order des Paars, bleibt die andere als einzelne Order
+        // If the user cancels one order of the pair, the other stays as a single order
         val storniert = Trading.cancelOrder(paarKonto(), "z", aufgabe + 1)
         assertNull(OrderPaar.partner(storniert.orders, storniert.o("s")))
         val b = Trading.runOrders(storniert, kurs(89.0, aufgabe + 60_000L), aufgabe + 60_000L, respectHours = false)
@@ -461,20 +461,20 @@ class Fassung078StrategienTest {
 
     @Test fun altesSpeicherformatLaedtWeiter() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
-        // Order aus einer aelteren Fassung, ohne das Feld paar
+        // Order from an older version, without the field paar
         val alt = """{"id":"o1","key":"TEST","name":"Test","symbol":"TEST","side":"SELL","type":"STOP","qty":10.0,"limitPrice":90.0,"status":"OPEN","createdAt":5,"validity":"GTC","expiresAt":9}"""
         val o = json.decodeFromString(Order.serializer(), alt)
         assertEquals("", o.paar)
         assertEquals(OrderType.STOP, o.type)
         assertNull(OrderPaar.partner(listOf(o), o))
-        // Ein Paar uebersteht Speichern und Laden
+        // A pair survives saving and loading
         val konto = paarKonto()
         val wieder = json.decodeFromString(Account.serializer(), json.encodeToString(Account.serializer(), konto))
         assertEquals(konto.orders, wieder.orders)
         assertNotNull(OrderPaar.partner(wieder.orders, wieder.o("s")))
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texteInBeidenSprachen() {
         assertEquals(StrategieTexte.schluessel(true), StrategieTexte.schluessel(false))

@@ -53,17 +53,17 @@ import app.tryfolio.data.AssetType
 import app.tryfolio.data.Quote
 import kotlin.math.abs
 
-// Reihenfolge wie im Menue (seit 5.92 mit Hinzufuegedatum).
+// Order as in the menu (since 5.92 with date added).
 private enum class WatchSort { MANUAL, CHANGE, PRICE, NAME, MARKET_CAP, ADDED, SINCE_ADDED }
 
-// Werte ohne Boersenwert einer Firma, die beim Sortieren nach Marktwert ans Ende kommen
+// Securities without a company market value, which go to the end when sorting by market value
 private fun ohneFirmenwert(symbol: String): Boolean = Symbols.typeOf(symbol).let {
     it == AssetType.ETF || it == AssetType.INDEX || it == AssetType.COMMODITY || it == AssetType.CURRENCY || it == AssetType.BOND
 }
 
-// Watchlist als Blatt von unten, mit Sortierung und Zaehler. Die Kennzahl rechts wechselt per Tipp: Tagestrend,
-// seit dem Hinzufuegen und, wenn ein Wert wieder aufgenommen wurde, seit dem ersten Hinzufuegen; je relativ
-// oder absolut.
+// Watchlist as a sheet from below, with sorting and counter. The metric on the right changes by tap: daily trend,
+// since adding and, if a security was added again, since first adding; each relative
+// or absolute.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WatchlistSheet(
@@ -72,7 +72,7 @@ fun WatchlistSheet(
     onOpen: (String) -> Unit,
     onAdd: () -> Unit = {},
     sofort: Boolean = false,
-    // Scrolllage, solange das Blatt fuer eine aus ihm geoeffnete Seite zu ist (Wiederkehr).
+    // Scroll position while the sheet is closed for a page opened from it (Wiederkehr).
     lage: WatchlistLage = remember { WatchlistLage() },
 ) {
     ModalBottomSheet(
@@ -85,13 +85,13 @@ fun WatchlistSheet(
     }
 }
 
-// Bild der Watchlist unter einer aus ihr geoeffneten Seite (siehe BlattBild), an derselben Stelle wie das Blatt.
+// Image of the watchlist under a page opened from it (see BlattBild), at the same place as the sheet.
 @Composable
 fun WatchlistBild(state: AppState, lage: WatchlistLage) =
     WatchlistInhalt(state, onOpen = {}, onAdd = {}, lage = lage, merken = false)
 
-// Wo das Watchlist-Blatt stand: die Scrolllage. Das Blatt schliesst sich, waehrend eine aus ihm geoeffnete Seite
-// offen ist; danach und im Bild darunter steht es wieder genau dort.
+// Where the watchlist sheet was: the scroll position. The sheet closes while a page opened from it
+// is open; afterwards and in the image below it is exactly there again.
 @Stable
 class WatchlistLage {
     var watchIndex by mutableIntStateOf(0)
@@ -104,23 +104,23 @@ private fun WatchlistInhalt(
     onOpen: (String) -> Unit,
     onAdd: () -> Unit,
     lage: WatchlistLage,
-    // Nur das echte Blatt schreibt seine Lage zurueck, das Bild darunter nicht.
+    // Only the real sheet writes its position back, not the image below.
     merken: Boolean,
 ) {
     val account by state.account.collectAsStateWithLifecycle()
     val frischeKurse by state.quotes.collectAsStateWithLifecycle()
-    // Kurse des letzten Starts stehen bis zum frischen Kurs mit Zeitangabe da; die Orders sehen sie nie
+    // Prices from the last start are shown with time until the fresh price; the orders never see them
     val altKurse by state.market.altKurse.collectAsStateWithLifecycle()
     val aktivRoh by state.watchAktiv.collectAsStateWithLifecycle()
     val anzahl = account.watchlisten.size
     val aktiv = WatchBlatt.aktiv(aktivRoh, anzahl)
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val metric = settings.watchMetric
-    // Jede Liste bekommt ihre feste Kennung, an der ihre Ansicht und Sortierung haengen (vor dem ersten Speichern)
+    // Every list gets its fixed ID, on which its view and sorting depend (before the first save)
     if (merken) LaunchedEffect(anzahl) { state.watchKennungenSichern() }
 
-    // Eine Seite je Liste. Pager und gemerkte Liste folgen einander: erst wenn eine Seite einrastet, wird die Liste
-    // gemerkt, ein Wechsel per Reiter oder neue Liste blaettert den Pager animiert dorthin.
+    // One page per list. Pager and remembered list follow each other: only when a page snaps in is the list
+    // remembered, a switch by tab or a new list pages the pager there with animation.
     val anfang = remember { aktiv }
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = anfang) { anzahl }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -129,16 +129,16 @@ private fun WatchlistInhalt(
     }
     LaunchedEffect(aktiv) { if (pager.currentPage != aktiv) pager.animateScrollToPage(aktiv) }
 
-    // Nur die Watchlist; Trends, Stimmung und Heatmap stehen auf der Seite „Maerkte“. Das Blatt faehrt immer auf
-    // volle Hoehe, unabhaengig von der Zahl der Eintraege. Die Pille steht unter dem Pager, damit sie keinen Eintrag
-    // verdeckt, und das Blatt zieht alles als Einheit.
-    // Beim Ziehen nach unten wuchs die Hoehe der Spalte: Die Leiste "Hinzufuegen" wanderte vor dem Blatt nach unten (Video
-    // vom 22.11., Titel steht, Leiste +45 bis +77 Pixel). Die Ruhehoehe wird gemerkt und danach fest gesetzt, so haengt die Leiste am Blatt.
+    // Only the watchlist; trends, sentiment and heatmap are on the „Maerkte“ page. The sheet always rises to
+    // full height, regardless of the number of entries. The pill is below the pager so that it does not cover any entry,
+    // and the sheet drags everything as a unit.
+    // When dragging down, the column's height grew: the "Hinzufuegen" (add) bar moved down ahead of the sheet (video
+    // of 22.11., title stays, bar +45 to +77 pixels). The rest height is remembered and then set fixed, so the bar sticks to the sheet.
     var ruhe by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val dichteRuhe = androidx.compose.ui.platform.LocalDensity.current
-    // Die Tastatur (zum Beispiel beim Umbenennen einer Liste) verkleinert das Fenster. Diese kleinere Hoehe darf nicht als Ruhehoehe
-    // gemerkt werden, sonst bleibt das Blatt nach dem Schliessen der Tastatur halb hoch (Meldung 24.11.). Solange die Tastatur
-    // offen ist, wird nichts gemerkt, nach ihrem Schliessen wird die Ruhehoehe neu gemessen.
+    // The keyboard (for example when renaming a list) shrinks the window. This smaller height must not be remembered as the
+    // rest height, otherwise the sheet stays half height after closing the keyboard (report 24.11.). While the keyboard
+    // is open nothing is remembered, after it closes the rest height is measured again.
     val tastaturHoehe = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(dichteRuhe)
     val tastaturOffen by androidx.compose.runtime.rememberUpdatedState(tastaturHoehe > 0)
     LaunchedEffect(tastaturHoehe > 0) {
@@ -176,7 +176,7 @@ private fun WatchlistInhalt(
     }
 }
 
-// Eine Liste des Pagers. Die Lage (Scrolllage fuers Wiederkehren) gilt nur fuer die Seite, die beim Oeffnen stand.
+// One list of the pager. The position (scroll position for returning) applies only to the page that was there on opening.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WatchlistSeite(
@@ -193,9 +193,9 @@ private fun WatchlistSeite(
     onOpen: (String) -> Unit,
 ) {
     val symbole = account.watchlisten.getOrNull(i)?.symbole ?: emptyList()
-    // 0.88: Ansicht dieser Liste (Kennzahl, Layout) und eigene Reihenfolge per Ziehen
+    // 0.88: view of this list (metric, layout) and own order by dragging
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
-    // Ansicht und Sortierart haengen an der festen Kennung der Liste, nicht an ihrer Stelle
+    // View and sort type depend on the fixed ID of the list, not on its position
     val listeId = account.watchlisten.getOrNull(i)?.id.orEmpty()
     val ansichtListe = remember(einstellungen.watchAnsicht, listeId) { app.tryfolio.engine.WatchAnsicht.von(einstellungen.watchAnsicht, listeId) }
     val sort = remember(ansichtListe.sortierung) { WatchSort.entries.firstOrNull { it.name == ansichtListe.sortierung } ?: WatchSort.NAME }
@@ -210,9 +210,9 @@ private fun WatchlistSeite(
     var gezogen by remember { mutableStateOf<String?>(null) }
     var zug by remember { mutableStateOf(0f) }
     val symboleListe = if (sort == WatchSort.MANUAL) (lokal ?: symbole) else symbole
-    // [0.84] Beobachtete Hebelprodukte dieser Liste: eigene Zeilen unter den Werten, nie in Analyse und Breite der Liste
+    // [0.84] Watched leveraged products of this list: own rows below the securities, never in analysis and breadth of the list
     val hebel = account.watchlisten.getOrNull(i)?.hebel ?: emptyList()
-    // [0.82] Gewichte einer importierten Liste: Anteil in Prozent je Wert
+    // [0.82] Weights of an imported list: share in percent per security
     val anteile = remember(symbole, account.watchlisten.getOrNull(i)?.gewichte) {
         app.tryfolio.engine.Watchlisten.anteile(symbole, account.watchlisten.getOrNull(i)?.gewichte.orEmpty())
     }
@@ -228,8 +228,8 @@ private fun WatchlistSeite(
             WatchSort.NAME -> list.sortedBy { (s, q) -> kurzName(s, q?.name.orEmpty()).lowercase() }
             WatchSort.CHANGE -> list.sortedByDescending { (_, q) -> q?.changePct ?: -999.0 }
             WatchSort.PRICE -> list.sortedByDescending { (_, q) -> q?.price ?: 0.0 }
-            // Groesste Firmen zuerst; ETFs, Indizes, Rohstoffe und Waehrungen haben keinen Boersenwert einer Firma und
-            // stehen immer am Ende, nach Art und Name (ein Fondsvolumen waere mit Firmenwerten nicht vergleichbar)
+            // Largest companies first; ETFs, indices, commodities and currencies have no company market value and
+            // are always at the end, by type and name (a fund volume would not be comparable with company values)
             WatchSort.MARKET_CAP -> list.sortedWith(
                 compareBy<Pair<String, Quote?>> { (s, _) -> ohneFirmenwert(s) }
                     .thenByDescending { (s, q) -> if (ohneFirmenwert(s)) 0.0 else q?.marketCap?.takeIf { it > 0 } ?: -1.0 }
@@ -239,7 +239,7 @@ private fun WatchlistSeite(
             WatchSort.SINCE_ADDED -> list.sortedByDescending { (s, q) ->
                 q?.let { watchChange(it, account.watchMeta[s], app.tryfolio.data.WatchMetric.SINCE_ADDED_PCT) } ?: -999.0
             }
-            // Zuletzt hinzugefuegt zuerst; ohne Datum ans Ende
+            // Most recently added first; without date at the end
             WatchSort.ADDED -> list.sortedByDescending { (s, _) -> account.watchMeta[s]?.addedAt ?: 0L }
         }
     }
@@ -250,7 +250,7 @@ private fun WatchlistSeite(
         WatchSort.SINCE_ADDED -> S.wlSortSeit; WatchSort.ADDED -> S.wlSortDatum
     }
     var sortMenue by remember { mutableStateOf(false) }
-    // Reiter innerhalb der Liste: 0 Werte, 1 News (Schlagzeilen der Werte dieser Liste, wie unter News im Depot-Reiter)
+    // Tab within the list: 0 securities, 1 news (headlines of this list's securities, as under News in the portfolio tab)
     var ansicht by androidx.compose.runtime.saveable.rememberSaveable(i) { mutableStateOf(0) }
     val newsAn = merken && ansicht == 1 && symbole.isNotEmpty()
     val newsStand by state.news.stand.collectAsStateWithLifecycle()
@@ -260,7 +260,7 @@ private fun WatchlistSeite(
         if (!newsAn) return@LaunchedEffect
         if (newsStand.geladenAm == 0L) runCatching { state.newsLaden() }
         listeNews = runCatching { state.watchlistNachrichten(symbole) }.getOrDefault(emptyList())
-        // Ohne eine einzige Schlagzeile (Abruf gerade gescheitert) ein zweiter Versuch nach kurzer Pause
+        // Without a single headline (fetch just failed) a second attempt after a short pause
         if (listeNews.isEmpty()) {
             kotlinx.coroutines.delay(5_000)
             listeNews = runCatching { state.watchlistNachrichten(symbole) }.getOrDefault(emptyList())
@@ -274,8 +274,8 @@ private fun WatchlistSeite(
     val gemerktIds = rememberGemerkteNachrichten(state)
     var offeneNews by remember { mutableStateOf<app.tryfolio.market.Rss.Eintrag?>(null) }
 
-    // Die Liste ohne Dehnungseffekt am Rand, sonst streckt sich ihr Inhalt gegen die Ziehgeste des Blatts. Die Lage wird
-    // nur beim ersten Aufbau gelesen; fortgeschrieben wird sie nur von der Seite, die gerade vorn steht.
+    // The list without stretch effect at the edge, otherwise its content stretches against the sheet's drag gesture. The position is
+    // read only on the first composition; it is updated only by the page currently in front.
     val liste = rememberListeAb({ if (mitLage) lage.watchIndex else 0 }, { if (mitLage) lage.watchVersatz else 0 })
     if (merken) LaunchedEffect(liste, pager) {
         snapshotFlow { Triple(pager.currentPage == i, liste.firstVisibleItemIndex, liste.firstVisibleItemScrollOffset) }
@@ -284,15 +284,15 @@ private fun WatchlistSeite(
     val analyse = LocalWatchlistAnalyse.current
     run {
         LazyColumn(Modifier.fillMaxSize(), state = liste, overscrollEffect = null, userScrollEnabled = merken) {
-            // Die Liste als gedachtes Portfolio analysieren (gleicher Betrag je Wert), mit allen Werkzeugen von Analytics
+            // Analyze the list as a hypothetical portfolio (equal amount per security), with all tools of Analytics
             if (analyse != null && symbole.size >= 2 && merken) item(key = "analyse") {
                 NavRow(app.tryfolio.i18n.Runde24Texte.t("wl.analyse")) { analyse(i) }
             }
-            // Schlagzeilen zu den Werten der Liste: eigene Zeile, die Werte bleiben die Grundansicht
+            // Headlines on the securities of the list: own row, the securities remain the basic view
             if (merken && symbole.isNotEmpty()) item(key = "news-zeile") {
                 NavRow(app.tryfolio.i18n.W25Texte.t("wn.zeile")) { ansicht = 1 }
             }
-            // Hebelprodukte zaehlen in der Analyse nicht mit (eigene Kennzahlen, Streuung und Risiko wuerden verzerrt): ein Satz sagt es
+            // Leveraged products do not count in the analysis (own metrics, diversification and risk would be distorted): one sentence says so
             if (analyse != null && symbole.size >= 2 && hebel.isNotEmpty() && merken) item(key = "analyse-hebel") {
                 Text(
                     if (hebel.size == 1) app.tryfolio.i18n.Hebel084Texte.t("hb.analyse.eins") else app.tryfolio.i18n.Hebel084Texte.t("hb.analyse.viele", hebel.size.toString()),
@@ -307,7 +307,7 @@ private fun WatchlistSeite(
                 ) {
                     Text(S.entriesCount(symbole.size + hebel.size), style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.weight(1f))
-                    // Ein Tipp oeffnet das Menue der Sortierungen, wie die Auswahl der Zeitraeume auf der Startseite; bei leerer Liste gibt es nichts zu sortieren
+                    // A tap opens the sorting menu, like the period selection on the home page; with an empty list there is nothing to sort
                     if (entries.isNotEmpty()) androidx.compose.foundation.layout.Box {
                         Row(
                             Modifier
@@ -348,9 +348,9 @@ private fun WatchlistSeite(
                         ChevronDown(width = 10.dp)
                     }
                 }
-                // Breite des Tages: wie viele Werte der Liste im Plus und im Minus stehen
-                // Zeitraum wie die gewaehlte Kennzahl der Liste (heute, seit Hinzufuegen, seit erstem Hinzufuegen), immer in Prozent
-                // Sortiert die Liste selbst nach einem Zeitraum, gilt der
+                // Breadth of the day: how many securities of the list are up and how many down
+                // Period like the selected metric of the list (today, since adding, since first adding), always in percent
+                // If the list itself is sorted by a period, that one applies
                 val breiteArt = when {
                     sort == WatchSort.CHANGE -> app.tryfolio.data.WatchMetric.TODAY_PCT
                     sort == WatchSort.SINCE_ADDED || metric.isSinceAdded -> app.tryfolio.data.WatchMetric.SINCE_ADDED_PCT
@@ -370,16 +370,16 @@ private fun WatchlistSeite(
                 if (karten) kartenZeilen(state, entries, account, metric, ansichtListe.kennzahl, onOpen) else itemsIndexed(entries, key = { _, it -> it.first }) { zi, (symbol, q) ->
                     val meta = account.watchMeta[symbol]
                     val change = q?.let { watchChange(it, meta, metric) }
-                    // Zweitzeile links der Kurs; bei „seit Hinzufuegen“ steht das Datum rechts unter dem Wert, bei „seit
-                    // erstem Hinzufuegen“ das erste Datum (5.95: neben dem Kurs brach die Zeile bei langen Kursen dreizeilig um)
+                    // Second line on the left the price; with „seit Hinzufuegen“ (since adding) the date is on the right below the value, with „seit
+                    // erstem Hinzufuegen“ (since first adding) the first date (5.95: next to the price the line wrapped to three lines for long prices)
                     val seit = when {
                         meta == null -> null
                         metric.isSinceAdded -> S.addedOn(Fmt.date(meta.addedAt))
                         metric.isSinceFirst -> S.firstAddedOn(Fmt.date(meta.ersterZeitpunkt))
                         else -> null
                     }
-                    // Nach Marktkapitalisierung sortiert: der Boersenwert in kurzer Form rechts unter dem Wert, ohne Firmenwert ein
-                    // Strich, damit die Unterzeile in dieser Sortierung ueberall dasselbe zeigt (0.68)
+                    // Sorted by market capitalization: the market value in short form on the right below the value, without a company value a
+                    // dash, so that the subline shows the same everywhere in this sorting (0.68)
                     val boersenwert = if (sort != WatchSort.MARKET_CAP && ansichtListe.kennzahl != app.tryfolio.engine.WatchAnsicht.Kennzahl.BOERSENWERT) null
                         else q?.marketCap?.takeIf { it > 0 && !ohneFirmenwert(symbol) }?.let { Fmt.mitSymbol(Fmt.compact(Fmt.anzeige(it)), Fmt.symbol) } ?: "–"
                     val assetZeile: @Composable () -> Unit = {
@@ -387,14 +387,14 @@ private fun WatchlistSeite(
                         symbol = symbol, trenner = zi > 0,
                         name = kurzName(symbol, q?.name.orEmpty()),
                         subtitle = if (q != null) Fmt.quotePreis(q) else "–",
-                        // Kleine Marke zur Sitzung: Vorboerse, Nachboerse, Nachtkurs
+                        // Small mark for the session: pre-market, after hours, night price
                         zusatz = q?.let { app.tryfolio.sitzungsMarke(it) }?.ifBlank { null },
                         rightCaption = altKurse[symbol]?.takeIf { symbol !in frischeKurse }?.let { standText(it.abgerufen) } ?: boersenwert ?: seit ?: anteile[symbol]?.let { Fmt.pct(it * 100, 0) },
                         change = change,
                         changeText = change?.let { if (metric.isAbsolute) Fmt.money(abs(it)) else Fmt.pct(abs(it)) } ?: if (q != null && (metric.isSinceAdded || metric.isSinceFirst)) "–" else null,
                         onValueClick = { state.cycleWatchMetric() },
                         onClick = { onOpen(symbol) },
-                        // Langer Druck: Menue mit Watchlist entfernen und Widget
+                        // Long press: menu with remove from watchlist and widget
                         state = state,
                     )
                     }
@@ -417,7 +417,7 @@ private fun WatchlistSeite(
                                         val von = akt.indexOf(symbol)
                                         val nach = akt.indexOf(ziel.key as String)
                                         lokal = app.tryfolio.engine.WatchAnsicht.verschieben(akt, von, nach)
-                                        // Das gezogene Feld liegt nun an der Stelle des anderen: Versatz zur neuen Lage
+                                        // The dragged field now lies at the place of the other: offset to the new position
                                         zug += if (nach > von) -ziel.size.toFloat() else (ich.offset - ziel.offset).toFloat()
                                     }
                                 }
@@ -459,8 +459,8 @@ private fun WatchlistSeite(
     }
 }
 
-// Aktionspille, wie sie unten ueber den Listen schwebt: voll abgerundet, gefuellt weiss mit
-// schwarzer Schrift oder als ruhige Variante in Dunkelgrau. accent faerbt die Pille (Derivate).
+// Action pill as it floats at the bottom over the lists: fully rounded, filled white with
+// black text or as a calm variant in dark gray. accent colors the pill (derivatives).
 @Composable
 fun FloatingPill(
     label: String,
@@ -485,13 +485,13 @@ fun FloatingPill(
     }
     val alpha = if (enabled) 1f else 0.4f
     val grund = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surface, background, alpha)
-    // Abgeschaltet: Schrift nach der gemischten Flaeche gewaehlt (hell auf dunkel, dunkel auf hell), sonst steht schwarz auf Dunkelgrau
+    // Disabled: text color chosen by the mixed surface (light on dark, dark on light), otherwise black stands on dark gray
     val content = if (enabled) contentSoll else aufFarbe(grund)
     Row(
         modifier
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(Radius.chip))
-            // Abgeschaltet: Farbe mit dem Untergrund gemischt statt durchsichtig, damit nichts durch den Knopf scheint
+            // Disabled: color mixed with the background instead of transparent, so that nothing shines through the button
             .background(grund)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -520,8 +520,8 @@ fun FloatingPill(
     }
 }
 
-// [0.84] Zeilen der beobachteten Hebelprodukte einer Liste: Kurs des Produkts in Euro, Veraenderung nach der gewaehlten
-// Kennzahl der Liste. Ein Tipp oeffnet die Produktseite (dort steht auch das Entfernen), der Basiswert gibt das Logo.
+// [0.84] Rows of a list's watched leveraged products: price of the product in euros, change per the selected
+// metric of the list. A tap opens the product page (removal is there too), the underlying provides the logo.
 private fun androidx.compose.foundation.lazy.LazyListScope.hebelZeilen(
     state: AppState,
     hebel: List<app.tryfolio.data.Derivative>,
@@ -533,7 +533,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hebelZeilen(
 ) {
     item(key = "hebel-kopf") { SectionHeader(app.tryfolio.i18n.Hebel084Texte.t("hb.kopf")) }
     itemsIndexed(hebel, key = { _, d -> "h-" + d.id }, contentType = { _, _ -> "hebel" }) { zi, d ->
-        // Kurs des Basiswerts wie bei den Werten: bis der frische da ist, der gemerkte des letzten Starts mit Zeitangabe
+        // Price of the underlying as for the securities: until the fresh one is there, the cached one of the last start with time
         val alt = altKurse[d.underlying]?.takeIf { d.underlying !in frischeKurse }
         val frisch = if (alt != null) frischeKurse + (d.underlying to alt.quote) else frischeKurse
         val name = kurzName(d.underlying, d.underlyingName) + " " + app.tryfolio.engine.Derivatives.label(d, app.tryfolio.i18n.I18n.locale)

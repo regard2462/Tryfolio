@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Zufallsstichprobe der Geschaefte mit Kuerzel (alle Herkuenfte ausser ganz von Hand gelesenen Meldungen), um die
-Kuerzel am Seitenbild zu pruefen: Liste fuer pruefbogen.py (Modus name) mit Name, Kuerzel und Herkunft des Kuerzels.
-Aufruf: python -I kuerzel_probe.py <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json> <kuerzel.json>
+"""Random sample of the transactions with ticker (all origins except filings read entirely by hand), in order to check the
+tickers on the page image: list for pruefbogen.py (mode name) with name, ticker and origin of the ticker.
+Invocation: python -I kuerzel_probe.py <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json> <kuerzel.json>
         <anzahl> <startwert> <ziel.json>"""
 import json
 import os

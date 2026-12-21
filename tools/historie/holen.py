@@ -32,7 +32,7 @@ NYFED = "https://www.newyorkfed.org/medialibrary/media/research/capital_markets/
 CFTC = "https://publicreporting.cftc.gov/resource/6dca-aqww.json"
 FNG = "https://api.alternative.me/fng/?limit=0&format=json"
 
-# Schluessel der App und CFTC-Kennung (Legacy, nur Futures), in der Reihenfolge der Anzeige
+# App keys and CFTC identifier (Legacy, futures only), in display order
 MAERKTE = [
     ("sp500", "13874A"), ("nasdaq", "209742"), ("anleihen2", "042601"), ("anleihen", "043602"), ("anleihen30", "020601"),
     ("euro", "099741"), ("yen", "097741"), ("pfund", "096742"), ("franken", "092741"), ("kanada", "090741"), ("australien", "232741"),
@@ -94,12 +94,12 @@ def rezession():
         s = z[i_s] if isinstance(z[i_s], float) else None
         zeilen.append((d, p, n, s))
     zeilen.sort()
-    # Monate ohne Luecke
+    # Months without gaps
     for a, c in zip(zeilen, zeilen[1:]):
         if (c[0].year * 12 + c[0].month) - (a[0].year * 12 + a[0].month) != 1:
             raise SystemExit("Luecke nach " + str(a[0]))
     p = [None if x[1] is None else round(x[1] * 100, 1) for x in zeilen]
-    # Rezessionsmonate als Spannen [erster, letzter] (NBER-Spalte der Datei)
+    # Recession months as spans [first, last] (NBER column of the file)
     spannen = []
     an = None
     letzter = None
@@ -150,7 +150,7 @@ def cot():
             tage.append(d)
             netto.append(n)
             offen.append(o)
-        # Vor dem Euro fuehrte die CFTC unter derselben Kennung die ECU
+        # Before the euro, the CFTC listed the ECU under the same identifier
         ab = AB.get(schluessel)
         if ab:
             behalten = [i for i, d in enumerate(tage) if d >= ab]
@@ -158,10 +158,10 @@ def cot():
         if not tage:
             print("ohne Daten:", schluessel, file=sys.stderr)
             continue
-        # Netto in Promille der offenen Kontrakte (Positionierung.Woche.anteil mal zehn, gerundet). Getrennt waeren
-        # Netto und offene Kontrakte fast dreimal so gross, die App zeigt nur den Anteil.
+        # Net in per mille of the open contracts (Positionierung.Woche.anteil times ten, rounded). Separately,
+        # net and open contracts would be almost three times as large, the app only shows the share.
         anteil = [round(n * 1000 / o) for n, o in zip(netto, offen)]
-        # Wochenabstand 7 Tage; nur Abweichungen als [Platz, Tage seit dem Vorwert]
+        # Weekly spacing 7 days; only deviations as [position, days since the previous value]
         ausnahmen = [[i, (tage[i] - tage[i - 1]).days] for i in range(1, len(tage)) if (tage[i] - tage[i - 1]).days != 7]
         maerkte[schluessel] = {"code": code, "ab": tage[0].isoformat(), "x": ausnahmen, "a": anteil}
         letzter = max(letzter, tage[-1].isoformat())

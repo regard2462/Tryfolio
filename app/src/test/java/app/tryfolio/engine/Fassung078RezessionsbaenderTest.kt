@@ -9,14 +9,14 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Rezessionsbaender: Spannen aus der NBER-Spalte der NY-Fed-Datei, Zuschnitt auf einen Chart, Schwelle zehn Jahre,
-// Leser der Zeilen aus allmonth.xls.
+// Recession bands: spans from the NBER column of the NY Fed file, fitting to a chart, threshold of ten years,
+// reader of the rows from allmonth.xls.
 class Fassung078RezessionsbaenderTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
     private fun ms(s: String) = LocalDate.parse(s).toEpochDay() * 86_400_000L
 
-    // Gekuerzter Ausschnitt der Datei in derselben Form (Monate 1959-01 bis 1961-06)
+    // Shortened excerpt of the file in the same form (months 1959-01 to 1961-06)
     private val ausschnitt = """{"stand":"1961-06","von":"1959-01","bisNber":"1961-06",
         |"p":[null,null,null,null,null,null,null,null,null,null,null,null,10.5,9.8,12.0,15.5,20.1,27.8,25.0,22.0,18.0,15.0,12.0,10.0,9.0,8.0,7.5,7.0,6.5,6.0],
         |"nber":[["1960-05","1961-02"]]}""".trimMargin()
@@ -30,11 +30,11 @@ class Fassung078RezessionsbaenderTest {
         assertNull(r.wert(RezessionNyFed.monat(1959, 12)))
         assertEquals(10.5, r.wert(RezessionNyFed.monat(1960, 1))!!, 1e-9)
         assertEquals(listOf(RezessionNyFed.monat(1960, 5) to RezessionNyFed.monat(1961, 2)), r.nber)
-        // Spanne vom 1. Mai 1960 bis vor den 1. Maerz 1961
+        // Span from 1 May 1960 to before 1 March 1961
         val s = Rezessionen.spannen(r).single()
         assertEquals(ms("1960-05-01"), s.von)
         assertEquals(ms("1961-03-01"), s.bis)
-        // Kaputtes oder leeres bleibt draussen
+        // Broken or empty stays out
         assertNull(RezessionNyFed.lesen("{}"))
         assertNull(RezessionNyFed.lesen("""{"stand":"1961-06","von":"1959-01","bisNber":"1961-06","p":[null,null],"nber":[]}"""))
     }
@@ -45,7 +45,7 @@ class Fassung078RezessionsbaenderTest {
         r!!
         assertEquals(RezessionNyFed.monat(1959, 1), r.von)
         val texte = r.nber.map { (a, b) -> "%d-%02d..%d-%02d".format(RezessionNyFed.jahr(a), RezessionNyFed.monatImJahr(a), RezessionNyFed.jahr(b), RezessionNyFed.monatImJahr(b)) }
-        // NBER: Beginn im Monat nach dem Hoch, Ende im Monat des Tiefs
+        // NBER: start in the month after the peak, end in the month of the trough
         assertEquals(
             listOf(
                 "1960-05..1961-02", "1970-01..1970-11", "1973-12..1975-03", "1980-02..1980-07", "1981-08..1982-11",
@@ -53,26 +53,26 @@ class Fassung078RezessionsbaenderTest {
             ),
             texte,
         )
-        // Die Wahrscheinlichkeit reicht zwoelf Monate ueber die letzte Zinskurve hinaus
+        // The probability reaches twelve months beyond the last yield curve
         assertEquals(r.stand + RezessionNyFed.VORLAUF, r.bis)
     }
 
     @Test fun zuschnittUndZehnJahre() {
         val spannen = listOf(Rezessionen.Spanne(ms("2008-01-01"), ms("2009-07-01")), Rezessionen.Spanne(ms("2020-03-01"), ms("2020-05-01")))
-        // Ein Chart ab 2009-01: die erste Spanne beginnt am Rand
+        // A chart from 2009-01: the first span begins at the edge
         val im = Rezessionen.imBereich(ms("2009-01-01"), ms("2026-11-01"), spannen)
         assertEquals(2, im.size)
         assertEquals(ms("2009-01-01"), im[0].von)
         assertEquals(ms("2009-07-01"), im[0].bis)
-        // Ausserhalb nichts
+        // Nothing outside
         assertTrue(Rezessionen.imBereich(ms("2010-01-01"), ms("2019-12-31"), spannen).isEmpty())
-        // Zehn Jahre (mit Spiel fuer einen Abruf „10y“, der an einem Handelstag beginnt), neun nicht
+        // Ten years (with some slack for a „10y“ fetch that begins on a trading day), nine not
         assertTrue(Rezessionen.lang(ms("2016-11-14"), ms("2026-11-12")))
         assertFalse(Rezessionen.lang(ms("2017-11-12"), ms("2026-11-12")))
     }
 
     @Test fun zeilenAusAllmonthXls() {
-        // Wie XlsLeser.tabelle sie liefert: Monatsende als Tag seit 1970, dann 10 J., 3 M., 3 M. Anleihe, Spread, Rec_prob, NBER_Rec
+        // As XlsLeser.tabelle delivers them: month end as day since 1970, then 10 y, 3 m, 3 m bond, spread, Rec_prob, NBER_Rec
         fun tag(s: String) = LocalDate.parse(s).toEpochDay()
         val nan = Double.NaN
         val zeilen = ArrayList<Pair<Long, DoubleArray>>()
@@ -83,7 +83,7 @@ class Fassung078RezessionsbaenderTest {
             zeilen += tag(d.toString()) to doubleArrayOf(4.0, 3.0, 3.1, 0.9, p, nber)
             d = d.plusMonths(1).let { it.withDayOfMonth(it.lengthOfMonth()) }
         }
-        // Die letzten Monate nur mit Prognose: Zinskurve und NBER fehlen
+        // The last months only with a forecast: yield curve and NBER are missing
         for (k in 0 until 3) zeilen[29 - k] = zeilen[29 - k].first to doubleArrayOf(nan, nan, nan, nan, 0.2, nan)
         val r = RezessionNyFed.ausTabelle(zeilen)
         assertNotNull(r)
@@ -94,9 +94,9 @@ class Fassung078RezessionsbaenderTest {
         assertEquals(RezessionNyFed.monat(1961, 3), r.stand)
         assertEquals(RezessionNyFed.monat(1961, 3), r.bisNber)
         assertEquals(listOf(RezessionNyFed.monat(1960, 5) to RezessionNyFed.monat(1961, 2)), r.nber)
-        // Eine Luecke in den Monaten macht die Tabelle unbrauchbar
+        // A gap in the months makes the table unusable
         assertNull(RezessionNyFed.ausTabelle(zeilen.filterIndexed { i, _ -> i != 10 }))
-        // Neuere Reihe gewinnt
+        // Newer series wins
         val alt = RezessionNyFed.lesen(ausschnitt)!!
         assertEquals(alt.stand, RezessionNyFed.neuere(alt, r)!!.stand)
         assertEquals(alt.stand, RezessionNyFed.neuere(r, alt)!!.stand)

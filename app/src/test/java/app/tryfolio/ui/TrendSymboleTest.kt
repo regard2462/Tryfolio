@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Jede Zeile von "Branchen und Themen" hat ein eigenes Symbol; unbekannte Kennungen bekommen keines (Buchstabenkreis).
+// Every row of "Branchen und Themen" (sectors and themes) has its own icon; unknown ids get none (letter circle).
 class TrendSymboleTest {
 
     @Test

@@ -40,9 +40,9 @@ import app.tryfolio.market.ohneAbbruch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Blatt fuer den Zwei-ETF-Vergleich (Holdings Overlap, 0.84): Auswahl eines zweiten ETFs aus dem Katalog
-// oder per Kuerzel, Laden beider Bestaende (vorrangig SEC N-PORT, sonst Yahoo-Top-Positionen) und
-// Anzeige der gewichteten Ueberschneidung, gemeinsamer Positionen und Anteile.
+// Sheet for the two-ETF comparison (Holdings Overlap, 0.84): choice of a second ETF from the catalog
+// or by ticker, loading both holdings (preferably SEC N-PORT, otherwise Yahoo top positions) and
+// display of the weighted overlap, common positions and shares.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EtfOverlapBlatt(
@@ -64,7 +64,7 @@ internal fun EtfOverlapBlatt(
     var fehler by remember { mutableStateOf(false) }
     var alleZeigen by remember { mutableStateOf(false) }
 
-    // Cache fuer Bestand A, damit Wechsel von ETF B Bestand A nicht neu laedt
+    // Cache for holdings A, so that switching ETF B does not reload holdings A
     var posA by remember(symbolA) { mutableStateOf<List<EtfOverlap084.Position>?>(null) }
     var quelleACache by remember(symbolA) { mutableStateOf<BestandQuelle?>(null) }
 
@@ -254,7 +254,7 @@ internal fun EtfOverlapBlatt(
                 } else {
                     val erg = ergebnis!!
                     Spacer(Modifier.height(10.dp))
-                    // Gewichtete Ueberschneidung als Kennzahl und Balken
+                    // Weighted overlap as metric and bar
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,

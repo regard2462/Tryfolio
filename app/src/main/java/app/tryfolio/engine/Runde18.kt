@@ -2,23 +2,23 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Runde 18: Plausibilitaet von Kennzahlen der Quelle gegen die Abschluesse, die daneben stehen (3712). Eine Zahl, die der Rechnung aus den
-// angezeigten Betraegen deutlich widerspricht, bleibt weg, statt neben ihnen zu stehen. Reine Rechnung.
+// Round 18: plausibility of the source's metrics against the financial statements shown next to them (3712). A figure that clearly
+// contradicts the calculation from the displayed amounts is left out instead of standing next to them. Pure calculation.
 object Runde18 {
-    // Erlaubte Abweichung einer Marge von der aus Umsatz und Betrag gerechneten, in Prozentpunkten
+    // Permitted deviation of a margin from the one computed from revenue and amount, in percentage points
     const val MARGE_TOLERANZ = 4.0
 
-    // Aktienzahl der Quelle gegen Boersenwert durch Kurs: hoechstens dieser Faktor Abstand
+    // Share count of the source against market cap divided by price: at most this factor apart
     const val AKTIEN_FAKTOR = 1.25
 
-    // angegeben in Prozent; betrag und umsatz aus demselben Zeitraum. Ohne Umsatz oder Betrag gilt die Marge als brauchbar.
+    // angegeben in percent; betrag and umsatz from the same period. Without revenue or amount the margin counts as usable.
     fun margeOk(angegeben: Double, betrag: Double?, umsatz: Double?): Boolean {
         if (betrag == null || umsatz == null || !(umsatz > 0.0) || !betrag.isFinite()) return true
         return abs(angegeben - betrag / umsatz * 100.0) <= MARGE_TOLERANZ
     }
 
-    // EBITDA liegt nie ueber dem Bruttogewinn (Betriebsgewinn plus Abschreibungen, die Betriebskosten sind groesser als die Abschreibungen)
-    // und nie ueber dem Umsatz. Ohne Umsatz gilt es als brauchbar.
+    // EBITDA is never above gross profit (operating profit plus depreciation and amortization, operating costs are larger than the latter)
+    // and never above revenue. Without revenue it counts as usable.
     fun ebitdaOk(ebitda: Double, umsatz: Double?, bruttogewinn: Double?): Boolean {
         if (!ebitda.isFinite()) return false
         if (umsatz != null && umsatz > 0.0 && ebitda > umsatz) return false
@@ -26,14 +26,14 @@ object Runde18 {
         return true
     }
 
-    // boersenwert und kurs in derselben Waehrung; fehlt eine Angabe, gilt die Aktienzahl als brauchbar
+    // boersenwert and kurs in the same currency; if one item is missing, the share count counts as usable
     fun aktienOk(aktien: Double, boersenwert: Double?, kurs: Double?): Boolean {
         if (boersenwert == null || kurs == null || !(boersenwert > 0.0) || !(kurs > 0.0) || !(aktien > 0.0)) return true
         val q = aktien / (boersenwert / kurs)
         return q in (1.0 / AKTIEN_FAKTOR)..AKTIEN_FAKTOR
     }
 
-    // Freier Cashflow eines Jahres: der Wert der Quelle, sonst operativer Cashflow minus Investitionen. Eine Rechnung fuer Block und Jahrestabelle (3702).
+    // Free cash flow of a year: the source's value, otherwise operating cash flow minus capital expenditure. One calculation for block and annual table (3702).
     fun freierCashflow(freier: Double?, operativ: Double?, investitionen: Double?): Double? =
         freier?.takeIf { it.isFinite() } ?: operativ?.let { c -> investitionen?.let { k -> c - abs(k) } }?.takeIf { it.isFinite() }
 }

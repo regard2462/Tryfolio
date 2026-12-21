@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Rueckwaertssuche "In welchen ETFs steckt die Aktie" aus den Positionen der ETFs (die App holt sie selbst, Fassung085EtfAbrufTest).
+// Reverse search "which ETFs hold the stock" from the positions of the ETFs (the app fetches them itself, Fassung085EtfAbrufTest).
 class Fassung077EtfRueckwaertsTest {
     private val probe = """{"stand":"2026-11-11","tiefe":10,"etfs":[["A.DE","Anbieter Eins"],["B.DE","Anbieter Zwei"],["C.DE","Anbieter Drei"]],
         |"aktien":{"AAA":[[0,5.5],[2,9.1],[1,7.0]],"BRK-B":[[1,3.2]],"LEER":[[7,1.0]]}}""".trimMargin()

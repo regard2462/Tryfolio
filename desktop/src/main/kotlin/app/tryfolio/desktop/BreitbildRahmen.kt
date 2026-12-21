@@ -43,13 +43,13 @@ import app.tryfolio.ui.LocalBreitAnspruch
 import app.tryfolio.ui.LocalFensterBreite
 import app.tryfolio.ui.LocalSeitenleiste
 
-// Responsiver Desktop-Rahmen (0.85):
-// Unter 860 dp bleibt die gewohnte kompakte Telefon-Ansicht erhalten.
-// Ab 860 dp Fensterbreite erscheint links eine feste Navigationsleiste fuer schnellen Direktwechsel
-// samt Strg+K-Suche und Depot-Wechsler neben dem Hauptbereich. Der Inhalt steht in beiden Faellen an derselben Stelle im Baum,
-// nur die Seitenleiste wird ein- oder ausgeblendet: beim Aendern der Fensterbreite bleiben Seitenstapel und Eingaben erhalten.
-// Ab 1200 dp Inhaltsbreite teilen Seiten mit vielen Abschnitten (Wertpapierseite) sich in zwei Spalten (ui/BreitSpalten.kt).
-// Die Seitenleiste ersetzt Bedienelemente der Startseite (Depot-Wechsler), die dann entfallen (LocalSeitenleiste).
+// Responsive desktop frame (0.85):
+// Below 860 dp the familiar compact phone view is kept.
+// From a window width of 860 dp a fixed navigation bar appears on the left for quick direct switching
+// with Strg+K search and portfolio switcher next to the main area. In both cases the content is at the same place in the tree,
+// only the sidebar is shown or hidden: when the window width changes, page stack and inputs are preserved.
+// From a content width of 1200 dp, pages with many sections (security page) split into two columns (ui/BreitSpalten.kt).
+// The sidebar replaces controls of the start page (portfolio switcher), which are then omitted (LocalSeitenleiste).
 private val SEITENLEISTE_BREITE = 220.dp
 
 @Composable
@@ -63,8 +63,8 @@ internal fun DesktopBreitbildRahmen(
         val verzeichnis by state.store.depotVerzeichnis.collectAsState()
         var depotsOffen by remember { mutableStateOf(false) }
         val anspruch = remember { BreitAnspruch() }
-        // Inhaltsbreite neben der Seitenleiste; Seiten mit zwei Spalten (ab 1200 dp) melden sich in `anspruch` an und
-        // bekommen dann mehr als die Lesebreite, alle anderen Seiten bleiben bei 760 dp.
+        // Content width next to the sidebar; pages with two columns (from 1200 dp) register in `anspruch` and
+        // then get more than the reading width, all other pages stay at 760 dp.
         val inhaltBreite = if (breit) maxWidth - SEITENLEISTE_BREITE - 1.dp else maxWidth
 
         Row(Modifier.fillMaxSize()) {
@@ -118,7 +118,7 @@ private fun Seitenleiste(
         Text("Tryfolio", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 8.dp))
         Spacer(Modifier.height(10.dp))
 
-        // Schnellsuche-Knopf (Strg+K)
+        // Quick search button (Strg+K)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -135,7 +135,7 @@ private fun Seitenleiste(
         }
 
         Spacer(Modifier.height(8.dp))
-        // Depot-Wechsler
+        // Portfolio switcher
         Box(
             Modifier
                 .fillMaxWidth()

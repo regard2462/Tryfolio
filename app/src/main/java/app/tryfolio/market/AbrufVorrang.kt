@@ -12,23 +12,23 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.coroutineContext
 
-// [0.81] Vorrang fuer Kurs und Chart der geoeffneten Seite. Beim Oeffnen einer Wertpapierseite starten gleichzeitig Kurs, Chart und rund
-// ein Dutzend Nebenabrufe (Kennzahlen, Nachrichten, Schwankung, Dividenden). OkHttp laesst je Host nur fuenf Anfragen gleichzeitig zu, der
-// Rest steht in der Warteschlange, ohne Vorrang. Wer mit diesem Element im Kontext laeuft, geht an der Schleuse vorbei; alle anderen
-// Abrufe an denselben Host belegen hoechstens NEBEN Plaetze. So bleiben immer Plaetze fuer Kurs und Chart frei. Die Zahl der
-// Abrufe und die Pausen je Quelle aendern sich nicht.
+// [0.81] Priority for price and chart of the opened page. When a security page is opened, price, chart and about
+// a dozen side fetches (metrics, news, volatility, dividends) start at the same time. OkHttp allows only five concurrent requests per host,
+// the rest wait in the queue, without priority. Whoever runs with this element in the context bypasses the gate; all other
+// fetches to the same host occupy at most NEBEN slots. This way slots always stay free for price and chart. The number of
+// fetches and the pauses per source do not change.
 class AbrufVorrang : AbstractCoroutineContextElement(AbrufVorrang) {
     companion object Key : CoroutineContext.Key<AbrufVorrang>
 }
 
-// Gemeinsame Marke: withContext(AbrufVorrangMarke) { ... }
+// Shared marker: withContext(AbrufVorrangMarke) { ... }
 val AbrufVorrangMarke: CoroutineContext = AbrufVorrang()
 
-// Nebenabrufe je Host begrenzt, Abrufe mit Vorrang laufen frei. Reine Kotlin-Klasse (kein OkHttp, damit auch die iOS-Fassung sie nutzt).
+// Side fetches limited per host, fetches with priority run freely. Pure Kotlin class (no OkHttp, so that the iOS version uses it too).
 internal class HostSchleuse(private val neben: Int = NEBEN) {
     private val tore = ConcurrentHashMap<String, Semaphore>()
 
-    // Hoechste Zahl gleichzeitiger Nebenabrufe je Host seit Beginn (fuer den Test)
+    // Highest number of concurrent side fetches per host since the start (for the test)
     private val laeuft = ConcurrentHashMap<String, Int>()
     private val spitzen = ConcurrentHashMap<String, Int>()
 
@@ -45,20 +45,20 @@ internal class HostSchleuse(private val neben: Int = NEBEN) {
     }
 
     companion object {
-        // Fuenf Plaetze je Host hat OkHttp; zwei bleiben fuer Kurs und Chart
+        // OkHttp has five slots per host; two stay reserved for price and chart
         const val NEBEN = 3
     }
 }
 
-// Ein Abruf je Schluessel: Wer denselben Abruf anfordert, solange er laeuft, bekommt dessen Ergebnis (zum Beispiel Schwankung und
-// historische Schwankung, die beide dieselbe Jahresreihe holen). Der Abruf laeuft im Bereich des Repositorys weiter, auch wenn ein
-// Wartender abbricht; er behaelt den Vorrang des ersten Anfordernden.
+// One fetch per key: whoever requests the same fetch while it is running gets its result (for example volatility and
+// historical volatility, which both fetch the same annual series). The fetch keeps running in the repository's scope even if one
+// waiter cancels; it keeps the priority of the first requester.
 internal class GeteilteAbrufe<K : Any, V>(private val bereich: CoroutineScope) {
     private val laufend = ConcurrentHashMap<K, Deferred<V>>()
 
     private val zaehler = java.util.concurrent.atomic.AtomicInteger()
 
-    // Zahl der tatsaechlich gestarteten Abrufe (fuer den Test)
+    // Number of fetches actually started (for the test)
     val gestartet: Int get() = zaehler.get()
 
     suspend fun holen(schluessel: K, abruf: suspend () -> V): V {

@@ -15,9 +15,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.tryfolio.ui.umbruch.Text
 
-// Eine Meldung in einer Liste (Schlagzeilen, Durchbrueche Neu und Zuletzt, aktuelle Nachrichten), gebaut wie die Eintraege des
-// Liveblogs: Ueberschrift in normaler Textfarbe, darunter das Alter oder Datum zuerst und kraeftiger (Leitangabe wie die Uhrzeit
-// im Liveblog), dahinter die Quelle gedaempft. Das Alter bricht nie um, die Quelle bricht bei Bedarf um.
+// A news item in a list (headlines, breakthroughs new and recent, current news), built like the entries of the
+// live blog: headline in normal text colour, below it the age or date first and stronger (leading detail like the time
+// in the live blog), after it the source muted. The age never wraps, the source wraps if needed.
 @Composable
 internal fun MeldungsZeile(
     titel: String, quelle: String, alter: String, onKlick: () -> Unit,

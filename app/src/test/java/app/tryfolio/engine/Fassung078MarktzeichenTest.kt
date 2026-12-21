@@ -12,13 +12,13 @@ import org.junit.Test
 import java.time.LocalDate
 import kotlin.math.pow
 
-// Marktzeichen (0.78): Vierer-Indikator, Bodenzeichen, VIX-Abstand und Squeeze.
+// Market signs (0.78): four-factor indicator, bottom signs, VIX gap and squeeze.
 class Fassung078MarktzeichenTest {
 
     private val tagMs = 86_400_000L
     private fun tag(j: Int, m: Int, d: Int = 1) = LocalDate.of(j, m, d).toEpochDay()
 
-    // ------------------------------------------------------------ Vierer-Indikator
+    // ------------------------------------------------------------ Four-factor indicator
 
     @Test fun monatsTagWieDerKalender() {
         assertEquals(0L, Vierer.monatsTag(1970, 1))
@@ -28,7 +28,7 @@ class Fassung078MarktzeichenTest {
         assertNull(Vierer.tagLesen("18.09.2019"))
     }
 
-    // Aufbau wie die CSV des Datenportals (detail=dataonly): Schluesselspalten, dann TIME_PERIOD und OBS_VALUE
+    // Structure like the CSV of the data portal (detail=dataonly): key columns, then TIME_PERIOD and OBS_VALUE
     private val zinsCsv = """
         KEY,FREQ,REF_AREA,CURRENCY,PROVIDER_FM,INSTRUMENT_FM,PROVIDER_FM_ID,DATA_TYPE_FM,TIME_PERIOD,OBS_VALUE
         FM.D.U2.EUR.4F.KR.DFR.LEV,D,U2,EUR,4F,KR,DFR,LEV,2025-06-09,2.25
@@ -54,13 +54,13 @@ class Fassung078MarktzeichenTest {
         assertEquals(2, i.size)
     }
 
-    // Dollar je Euro, jeden Tag ein Kurs, faellt stetig: der Dollar steht immer hoeher als ein Jahr zuvor
+    // Dollars per euro, a rate every day, falling steadily: the dollar is always higher than a year earlier
     private fun fallend(von: Long, bis: Long) = (von..bis).map { it to 1.30 - (it - von) * 0.0001 }
 
     @Test fun vierFragenMitWertUndStand() {
         val stufen = listOf(tag(2024, 1) to 4.0, tag(2025, 6, 11) to 2.0)
         val k = 2026 * 12 + 10
-        // Oktober 2026 gegen Oktober 2025 gegen Oktober 2024: 2 % nach 4 %
+        // October 2026 against October 2025 against October 2024: 2 % after 4 %
         val index = mapOf(k - 1 to 106.08, k - 13 to 104.0, k - 25 to 100.0)
         val kurse = fallend(tag(2025, 1), tag(2026, 11, 5))
         val f = Vierer.fragen(2026, 11, stufen, index, kurse)!!
@@ -70,14 +70,14 @@ class Fassung078MarktzeichenTest {
         assertEquals(2.0, f[1].wert, 1e-6); assertEquals(4.0, f[1].vergleich, 1e-6); assertEquals(tag(2026, 10), f[1].stand)
         assertEquals(tag(2026, 11), f[2].stand)
         assertTrue(f[2].wert < f[2].vergleich)
-        // Erhoehung statt Senkung, Sommer statt Winter
+        // Increase instead of cut, summer instead of winter
         val g = Vierer.fragen(2026, 7, listOf(tag(2024, 1) to 2.0, tag(2025, 6, 11) to 2.25), mapOf(k - 5 to 106.08, k - 17 to 104.0, k - 29 to 100.0), kurse)!!
         assertFalse(g[0].ja); assertTrue(g[1].ja); assertTrue(g[2].ja); assertFalse(g[3].ja)
-        // Fehlt eine Groesse, gibt es keine Antwort
+        // If one measure is missing, there is no answer
         assertNull(Vierer.fragen(2026, 11, stufen.take(1), index, kurse))
         assertNull(Vierer.fragen(2026, 11, stufen, emptyMap(), kurse))
         assertNull(Vierer.fragen(2026, 11, stufen, index, emptyList()))
-        // Kurs aelter als zehn Tage zaehlt nicht
+        // A price older than ten days does not count
         assertNull(Vierer.fragen(2026, 11, stufen, index, fallend(tag(2025, 1), tag(2026, 10, 15))))
     }
 
@@ -91,8 +91,8 @@ class Fassung078MarktzeichenTest {
         assertNull(Vierer.signal(2, null))
     }
 
-    // Inflation steigt jedes Jahr um einen Punkt (immer Nein), Dollar immer Ja, Zins bis Juni 2024 erhoeht, dann gesenkt.
-    // Bis Juni 2024 also 1 Ja im Sommer und 2 im Winter, danach 2 im Sommer und 3 im Winter.
+    // Inflation rises by one point every year (always No), dollar always Yes, rate raised until June 2024, then cut.
+    // So until June 2024 1 Yes in summer and 2 in winter, after that 2 in summer and 3 in winter.
     private fun lauf(heute: Long): Vierer.Ergebnis? {
         val index = HashMap<Int, Double>()
         var w = 100.0
@@ -116,17 +116,17 @@ class Fassung078MarktzeichenTest {
         assertFalse(winter.uebernommen)
         assertEquals(Vierer.Signal.INVESTIERT, winter.signal)
         assertEquals(2024, winter.seitJahr); assertEquals(11, winter.seitMonat)
-        // September 2024: Zins und Dollar Ja, das fruehere „nicht investiert“ vom August 2022 gilt weiter
+        // September 2024: rate and dollar Yes, the earlier „nicht investiert“ (not invested) of August 2022 still applies
         val vorher = lauf(tag(2024, 9, 10))!!
         assertEquals(2, vorher.ja)
         assertEquals(Vierer.Signal.NICHT_INVESTIERT, vorher.signal)
         assertEquals(2022, vorher.seitJahr); assertEquals(8, vorher.seitMonat)
-        // Vor der ersten bekannten Zinsaenderung fehlt die Antwort
+        // Before the first known rate change the answer is missing
         assertNull(lauf(tag(2022, 6, 10)))
     }
 
     @Test fun ohneFrueheresSignalBleibtEsOffen() {
-        // Nur der laufende Monat laesst sich rechnen und steht zwei zu zwei
+        // Only the current month can be computed and stands at two to two
         val k = 2026 * 12 + 6
         val e = Vierer.rechnen(
             listOf(tag(2026, 1) to 2.0, tag(2026, 6, 20) to 1.75), mapOf(k - 1 to 110.0, k - 13 to 104.0, k - 25 to 100.0),
@@ -137,7 +137,7 @@ class Fassung078MarktzeichenTest {
         assertEquals(0, e.seitJahr)
     }
 
-    // ------------------------------------------------------------ Bodenzeichen
+    // ------------------------------------------------------------ Bottom signs
 
     @Test fun bodenSchwellen() {
         assertEquals(Boden.Lage.ERFUELLT, Boden.kgv(9.9)!!.lage)
@@ -160,11 +160,11 @@ class Fassung078MarktzeichenTest {
     }
 
     @Test fun bodenVeraenderungUndGesamtbild() {
-        // Drei Jahre Tageskurse: erst flach bei 100, im letzten Jahr auf 65
+        // Three years of daily prices: first flat at 100, in the last year down to 65
         val kurse = (0..1095).map { i -> i * tagMs to if (i <= 730) 100.0 else 100.0 - (i - 730) * 35.0 / 365 }
         assertEquals(-35.0, Boden.veraenderung(kurse, 365)!!, 1e-6)
         assertEquals(-35.0, Boden.veraenderung(kurse, 730)!!, 1e-6)
-        // Reihe zu kurz fuer zwei Jahre
+        // Series too short for two years
         assertNull(Boden.veraenderung(kurse.takeLast(400), 730))
         assertNull(Boden.veraenderung(emptyList(), 365))
         val alle = Boden.zeichen(9.0, 6.0, kurse, 35.0)
@@ -176,19 +176,19 @@ class Fassung078MarktzeichenTest {
         assertEquals(Boden.Stufe.EINZELNE, Boden.gesamt(Boden.zeichen(24.0, 0.5, kurse, 14.0)))
         assertEquals(Boden.Stufe.EINZELNE, Boden.gesamt(listOfNotNull(Boden.kgv(13.0), Boden.praemie(3.5), Boden.schwankung(12.0))))
         assertEquals(Boden.Stufe.KEINE, Boden.gesamt(listOfNotNull(Boden.kgv(13.0), Boden.praemie(1.0), Boden.schwankung(12.0))))
-        // Ohne KGV fehlen zwei Zeichen, zwei reichen nicht fuer ein Gesamtbild
+        // Without P/E two signs are missing, two are not enough for an overall picture
         val wenig = Boden.zeichen(null, null, kurse, 35.0)
         assertEquals(listOf(Boden.RUECKGANG, Boden.SCHWANKUNG), wenig.map { it.schluessel })
         assertNull(Boden.gesamt(wenig))
     }
 
-    // ------------------------------------------------------------ VIX-Abstand
+    // ------------------------------------------------------------ VIX gap
 
     private fun reihe(werte: List<Double>) = werte.mapIndexed { i, w -> i * tagMs to w }
 
     @Test fun vixAbstandAlsRuecksetzerZeichen() {
         val vixHoch = reihe(List(29) { 15.0 } + 20.0)
-        // Index steigt 298 Tage und gibt an den letzten beiden nach: ueber der 200-Tage-Linie, unter dem 5-Tage-Schnitt
+        // Index rises for 298 days and gives way on the last two: above the 200-day line, below the 5-day average
         val ruecksetzer = reihe(List(298) { 100.0 + it } + listOf(394.0, 390.0))
         val z = Fruehwarnung.vixAbstand(vixHoch, ruecksetzer)!!
         assertEquals(Fruehwarnung.VIX_ABSTAND, z.schluessel)
@@ -196,26 +196,26 @@ class Fassung078MarktzeichenTest {
         assertEquals((20.0 / ((11 * 15.0 + 20.0) / 12) - 1) * 100, z.wert, 1e-9)
         assertEquals(z.wert, z.verlauf.last().second, 1e-9)
         assertEquals(30 - 11, z.verlauf.size)
-        // Index steigt weiter: kein kurzfristiger Rueckgang
+        // Index keeps rising: no short-term decline
         assertEquals(Ampel.GRUEN, Fruehwarnung.vixAbstand(vixHoch, reihe(List(300) { 100.0 + it }))!!.ampel)
-        // Index unter der 200-Tage-Linie: kein Aufwaertstrend
+        // Index below the 200-day line: no uptrend
         assertEquals(Ampel.GRUEN, Fruehwarnung.vixAbstand(vixHoch, reihe(List(300) { 500.0 - it }))!!.ampel)
-        // VIX nur 5 % ueber seinem Schnitt
+        // VIX only 5 % above its average
         val vixRuhig = reihe(List(29) { 15.0 } + 15.8)
         val ruhig = Fruehwarnung.vixAbstand(vixRuhig, ruecksetzer)!!
         assertEquals(Ampel.GRUEN, ruhig.ampel)
         assertTrue(ruhig.wert > 0 && ruhig.wert < 10)
-        // Zu kurze Reihen
+        // Series too short
         assertNull(Fruehwarnung.vixAbstand(vixHoch.take(11), ruecksetzer))
         assertNull(Fruehwarnung.vixAbstand(vixHoch, ruecksetzer.take(199)))
         assertTrue(Fruehwarnung.VIX_ABSTAND in Fruehwarnung.ALLE)
-        // Zaehlt nicht in die Gesamtstimmung
+        // Does not count towards the overall sentiment
         assertNull(Gesamtstimmung.ausZeichen(z))
     }
 
     // ------------------------------------------------------------ Squeeze
 
-    // 60 ruhige Kerzen (Schluss pendelt um 100, Tagesspanne 2), dann acht Kerzen mit je schritt.
+    // 60 quiet candles (close oscillates around 100, daily range 2), then eight candles of schritt each.
     private fun ausbruch(schritt: Double): Triple<List<Double>, List<Double>, List<Double>> {
         val ruhig = List(60) { 100.0 + if (it % 2 == 0) 0.05 else -0.05 }
         val lauf = List(8) { 100.0 + (it + 1) * schritt }
@@ -228,12 +228,12 @@ class Fassung078MarktzeichenTest {
         val r = Squeeze.rechnen(h, l, c)
         assertEquals(c.size, r.eng.size); assertEquals(c.size, r.momentum.size)
         assertNull(r.eng[5])
-        // Ruhige Phase: Baender im Kanal
+        // Quiet phase: bands inside the channel
         assertTrue((25..59).all { r.eng[it] == true })
         val ruhe = Squeeze.deutung(Squeeze.rechnen(h.take(60), l.take(60), c.take(60)))!!
         assertEquals("eng", ruhe.lage); assertEquals(0, ruhe.stufe)
         assertTrue(ruhe.wert >= 20)
-        // Ausbruch nach oben: ein Signal kurz nach dem Beginn, Richtung aufwaerts
+        // Breakout upwards: a signal shortly after the start, direction up
         val s = Squeeze.signale(r)
         assertEquals(1, s.size)
         assertTrue(s[0].index in 60..63)
@@ -242,7 +242,7 @@ class Fassung078MarktzeichenTest {
         assertEquals(Squeeze.ART, d.art); assertEquals(1, d.stufe); assertEquals("auf", d.lage)
         assertEquals((c.size - 1 - s[0].index).toDouble(), d.wert, 1e-9)
         assertEquals(Indikatoren.Tendenz.POSITIV, Indikatoren.tendenz(d))
-        // Punkte auf der Nulllinie nur in der engen Phase
+        // Dots on the zero line only in the tight phase
         val p = Squeeze.punkte(r)
         assertEquals(0.0, p[40]!!, 0.0); assertNull(p[c.size - 1])
     }
@@ -258,7 +258,7 @@ class Fassung078MarktzeichenTest {
     }
 
     @Test fun squeezeOhneEngePhaseUndZuKurz() {
-        // Stetiger Anstieg: Baender weiter als der Kanal, kein Signal, Deutung offen
+        // Steady rise: bands wider than the channel, no signal, interpretation open
         val c = List(300) { 100.0 + it }
         val r = Squeeze.rechnen(c.map { it + 1 }, c.map { it - 1 }, c)
         assertTrue(Squeeze.signale(r).isEmpty())
@@ -266,7 +266,7 @@ class Fassung078MarktzeichenTest {
         assertEquals("offen", d.lage); assertEquals(0, d.stufe)
         assertNull(Squeeze.deutung(Squeeze.rechnen(c.take(25).map { it + 1 }, c.take(25).map { it - 1 }, c.take(25))))
         assertNull(Squeeze.deutung(Squeeze.rechnen(emptyList(), emptyList(), emptyList())))
-        // Ein Austritt, der laenger als das Fenster zurueckliegt, gibt keine Richtung mehr
+        // An exit further back than the window no longer gives a direction
         val (h, l, k) = ausbruch(3.0)
         val lang = k + List(12) { k.last() + (it + 1) * 3.0 }
         val spaet = Squeeze.deutung(Squeeze.rechnen(h + lang.takeLast(12).map { it + 1 }, l + lang.takeLast(12).map { it - 1 }, lang))!!
@@ -284,7 +284,7 @@ class Fassung078MarktzeichenTest {
             assertEquals(ChartIndikatoren.Art.BALKEN, e.linien[0].art)
             assertEquals(ChartIndikatoren.Art.PUNKTE, e.linien[1].art)
         }
-        // Gesamtrichtung: der Squeeze zaehlt nur nach einem Austritt als eigenes Signal
+        // Overall direction: the squeeze counts as a signal of its own only after an exit
         val s = List(300) { 100.0 + it }
         val z = Gesamtrichtung.zusatz(s, s.map { it + 1 }, s.map { it - 1 }, List(300) { 1000.0 })
         assertEquals(Gesamtrichtung.ZUSATZ.toSet() - "squeeze", z.map { it.art }.toSet())
@@ -295,7 +295,7 @@ class Fassung078MarktzeichenTest {
         assertEquals(1, mit.stufe)
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texteDeutschUndEnglisch() {
         val schluessel = listOf(

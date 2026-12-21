@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Detailblatt eines Boersengangs (0.78), Namen und Betraege erfunden.
+// Detail sheet of an IPO (0.78), names and amounts invented.
 class Fassung078IpoDetailBlattTest {
 
     private fun a(
@@ -30,9 +30,9 @@ class Fassung078IpoDetailBlattTest {
         assertEquals(IpoBlatt.WertArt.KURS, k.art)
         assertEquals(25.0, k.wert, 1e-9)
         assertEquals(25.0, k.seit!!, 1e-9)
-        // Kurs ohne Ausgabepreis: Kurs ohne Veraenderung
+        // Price without an issue price: price without change
         assertEquals(IpoBlatt.Kopfwert(IpoBlatt.WertArt.KURS, 12.0, null), IpoBlatt.kopfwert(a("Dorn", Status.PREIS), 12.0))
-        // Der Kurs zaehlt erst nach der Erstnotiz
+        // The price counts only after the first listing
         assertEquals(IpoBlatt.WertArt.MITTE, IpoBlatt.kopfwert(spanne, 80.0)!!.art)
         assertNull(IpoBlatt.kopfwert(a("Erle", Status.EINGEREICHT, volumen = 100 * mio), null))
         assertNull(IpoBlatt.kopfwert(a("Farn", Status.PREIS), null))
@@ -62,7 +62,7 @@ class Fassung078IpoDetailBlattTest {
         assertEquals(0.5, g.anteil, 1e-9)
         assertEquals(0.25, g.anteilMedian, 1e-9)
         assertEquals(1.0, g.anteilGroesstes, 1e-9)
-        // Das groesste Angebot fuellt den Balken selbst
+        // The largest offering fills the bar itself
         val riese = ich.copy(volumen = 1600 * mio)
         val gr = IpoBlatt.groesse(riese, andere)!!
         assertEquals(1, gr.rang)
@@ -76,16 +76,16 @@ class Fassung078IpoDetailBlattTest {
         val vier = (1..4).map { a("N$it", Status.PREIS, it * 100 * mio, "5.00") }
         val fuenfter = a("N5", Status.PREIS, 900 * mio, "5.00")
         assertNull(IpoBlatt.groesse(ich, vier))
-        // Zurueckgezogene, Platzhalter des Prospekts, Mantelgesellschaften und Angebote ohne Volumen zaehlen nicht
+        // Withdrawn ones, prospectus placeholders, shell companies and offerings without volume do not count
         val unecht = listOf(
             a("Weg", Status.ZURUECK, 500 * mio, "5.00"), a("Platz", Status.EINGEREICHT, 500 * mio),
             a("Mantel Acquisition Corp", Status.PREIS, 500 * mio, "10.00"), a("Leer", Status.PREIS, null, "5.00"),
         )
         assertNull(IpoBlatt.groesse(ich, vier + unecht))
         assertEquals(6, IpoBlatt.groesse(ich, vier + unecht + fuenfter)!!.anzahl)
-        // Eigener Platzhalterbetrag: kein Vergleich
+        // Own placeholder amount: no comparison
         assertNull(IpoBlatt.groesse(a("Acme", Status.EINGEREICHT, volumen = 400 * mio), vier + fuenfter))
-        // Mantelgesellschaft nur gegen Mantelgesellschaften
+        // Shell company only against shell companies
         val maentel = (1..5).map { a("Huelle $it Acquisition Corp", Status.PREIS, it * 50 * mio, "10.00") }
         assertNull(IpoBlatt.groesse(maentel[0], vier + fuenfter))
         assertEquals(6, IpoBlatt.groesse(a("Neue Acquisition Corp", Status.ANGEKUENDIGT, 100 * mio, "10.00"), maentel + vier)!!.anzahl)
@@ -110,9 +110,9 @@ class Fassung078IpoDetailBlattTest {
         assertEquals(-1, e.eigen)
         assertEquals(-10.0, e.schwaechster, 1e-9)
         assertEquals(30.0, e.staerkster, 1e-9)
-        // Das gestartete Angebot selbst steht an seiner Stelle
+        // The started offering itself is shown in its place
         assertEquals(3, IpoBlatt.ersteTage(liste[0].first, alle, karte)!!.eigen)
-        // Zu wenige Werte
+        // Too few values
         assertNull(IpoBlatt.ersteTage(liste[0].first, alle, karte - "e"))
         assertNull(IpoBlatt.ersteTage(liste[0].first, alle, emptyMap()))
     }

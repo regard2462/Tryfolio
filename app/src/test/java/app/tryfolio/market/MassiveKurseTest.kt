@@ -12,13 +12,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Zweite Kursquelle mit eigenem Schluessel. Die Dateien in src/test/resources/massive sind nach der Dokumentation des
-// Anbieters aufgebaut (Feldnamen und Form), die Werte sind gesetzt; gegen den echten Dienst lief nichts.
+// Second price source with own key. The files in src/test/resources/massive are built following the provider's
+// documentation (field names and form), the values are set; nothing ran against the real service.
 class MassiveKurseTest {
     private fun res(name: String) = javaClass.classLoader!!.getResource("massive/$name.json")!!.readText()
 
     private val tag = 86_400_000L
-    // 12.11.2026, 12 Uhr UTC
+    // 12.11.2026, 12:00 UTC
     private val mittag = 1_794_484_800_000L
 
     @Test
@@ -52,7 +52,7 @@ class MassiveKurseTest {
         assertEquals(Candle(1_793_854_800_000L, 224.0, 226.5, 223.1, 225.9, 41_000_000.0), k.first())
         assertEquals(231.6, k.last().close, 1e-9)
         assertTrue(k.zipWithNext().all { (a, b) -> a.t < b.t })
-        // Bekannter Wert ohne Kerzen: leer. Fehlerantwort und alles andere: keine Antwort.
+        // Known security without candles: empty. Error response and everything else: no response.
         assertEquals(emptyList<Candle>(), MassiveKurse.kerzenLesen(res("kerzen_leer")))
         assertNull(MassiveKurse.kerzenLesen(res("fehler")))
         assertNull(MassiveKurse.kerzenLesen("<html>"))
@@ -69,7 +69,7 @@ class MassiveKurseTest {
         assertEquals(234.2, q.weekHigh52, 1e-9)
         assertEquals(223.1, q.weekLow52, 1e-9)
         assertEquals("USD", q.nativeCurrency)
-        // Als Schlusskurs gekennzeichnet: Markt geschlossen, Kurszeit am Handelstag, Quelle im Feld exchange
+        // Marked as closing price: market closed, price time on the trading day, source in the field exchange
         assertEquals("CLOSED", q.marketState)
         assertEquals(MassiveKurse.NAME, q.exchange)
         assertEquals(1_794_373_200_000L + 16 * 3_600_000L, q.marketTime)
@@ -80,7 +80,7 @@ class MassiveKurseTest {
     @Test
     fun dividendenLeser() {
         val d = MassiveKurse.dividendenLesen(res("dividenden"))!!
-        // Fremde Waehrung und unlesbares Datum fallen heraus; der Betrag ist auf heutige Stueckzahl gerechnet
+        // Foreign currency and unreadable date drop out; the amount is calculated to today's share count
         assertEquals(2, d.size)
         assertEquals(MarketApi.DividendEvent(20_311L * tag, 0.26), d[0])
         assertEquals(0.27, d[1].amount, 1e-9)
@@ -94,7 +94,7 @@ class MassiveKurseTest {
     fun wochenUndMonate() {
         val k = MassiveKurse.kerzenLesen(res("kerzen"))!!
         val w = MassiveKurse.verdichten(k, "1wk")
-        // Donnerstag und Freitag, dann Montag bis Mittwoch
+        // Thursday and Friday, then Monday to Wednesday
         assertEquals(2, w.size)
         assertEquals(Candle(1_793_854_800_000L, 224.0, 229.4, 223.1, 228.8, 80_500_000.0), w[0])
         assertEquals(229.0, w[1].open, 1e-9)
@@ -105,7 +105,7 @@ class MassiveKurseTest {
         assertEquals(k, MassiveKurse.verdichten(k, "1d"))
     }
 
-    // Hauptquelle der Kette im Test: liefert oder bleibt leer
+    // Main source of the chain in the test: delivers or stays empty
     private class Haupt(var liefert: Boolean) : KursQuelle {
         var aufrufe = 0
         override val praefix = ""
@@ -125,7 +125,7 @@ class MassiveKurseTest {
         override suspend fun wechselkurse(): Map<String, Double> = emptyMap()
     }
 
-    // Anbieter im Test: merkt sich Adressen und Kopfzeilen, antwortet mit festem Status
+    // Provider in the test: remembers addresses and headers, answers with a fixed status
     private inner class Netz(var code: Int = 200, var text: String? = res("kerzen")) {
         val adressen = ArrayList<String>()
         val koepfe = ArrayList<Map<String, String>>()
@@ -137,32 +137,32 @@ class MassiveKurseTest {
         val netz = Netz()
         val haupt = Haupt(true)
         val kette = KursQuellenKette(listOf(haupt, MassiveQuelle(netz.abruf, { "geheim" }, uhr = { mittag })))
-        // Die Hauptquelle liefert: kein Abruf beim Rueckfall
+        // The main source delivers: no fetch at the fallback
         assertEquals("haupt", kette.kurse(listOf("AAPL")).getValue("AAPL").name)
         assertTrue(kette.kerzen("AAPL", "1y", "1d").candles.isNotEmpty())
         assertEquals(0, netz.adressen.size)
-        // Die Hauptquelle bleibt leer: der Rueckfall liefert den Schlusskurs
+        // The main source stays empty: the fallback delivers the closing price
         haupt.liefert = false
         val q = kette.kurse(listOf("AAPL")).getValue("AAPL")
         assertEquals(231.6, q.price, 1e-9)
         assertEquals(MassiveKurse.NAME, q.exchange)
         assertEquals(1, kette.zuletztAntwortete)
-        // Der Schluessel steht nur in der Kopfzeile
+        // The key is only in the header
         assertEquals(1, netz.adressen.size)
         assertTrue(netz.adressen[0].startsWith("https://api.massive.com/v2/aggs/ticker/AAPL/range/1/day/"))
         assertFalse(netz.adressen[0].contains("geheim"))
         assertEquals("Bearer geheim", netz.koepfe[0]["Authorization"])
-        // Kerzen kommen aus derselben gemerkten Antwort
+        // Candles come from the same remembered response
         assertEquals(5, kette.kerzen("AAPL", "1y", "1d").candles.size)
         assertEquals(2, kette.kerzen("AAPL", "6mo", "1wk").candles.size)
         assertEquals(5, kette.kerzenZwischen("AAPL", mittag - 30 * tag, mittag, "1d").candles.size)
         assertEquals(1, netz.adressen.size)
-        // Kein Intraday, nichts ueber zwei Jahre, kein Fenster vor dem Verlauf des Tarifs
+        // No intraday, nothing beyond two years, no window before the plan's history
         assertTrue(kette.kerzen("AAPL", "1d", "2m").candles.isEmpty())
         assertTrue(kette.kerzen("AAPL", "1mo", "30m").candles.isEmpty())
         assertTrue(kette.kerzen("AAPL", "10y", "1wk").candles.isEmpty())
         assertTrue(kette.kerzenZwischen("AAPL", 0L, mittag, "1d").candles.isEmpty())
-        // Werte anderer Boersen: die Quelle greift nicht und fragt nicht
+        // Securities of other exchanges: the source does not apply and does not ask
         assertTrue(kette.kurse(listOf("SAP.DE")).isEmpty())
         assertTrue(kette.kerzen("^GSPC", "1y", "1d").candles.isEmpty())
         assertEquals(1, netz.adressen.size)
@@ -178,7 +178,7 @@ class MassiveKurseTest {
         assertTrue(kette.kerzen("AAPL", "1y", "1d").candles.isEmpty())
         assertTrue(quelle.dividenden("AAPL").isEmpty())
         assertEquals(0, netz.adressen.size)
-        // Mit Schluessel liefert sie, nach dem Entfernen ist auch das Gemerkte weg
+        // With key it delivers, after removal the remembered data is gone too
         schluessel = " geheim "
         assertEquals(1, kette.kurse(listOf("AAPL")).size)
         assertEquals("Bearer geheim", netz.koepfe[0]["Authorization"])
@@ -194,14 +194,14 @@ class MassiveKurseTest {
         val kontingent = Abrufkontingent(null) { jetzt }
         val quelle = MassiveQuelle(netz.abruf, { "geheim" }, { kontingent }, { jetzt })
         val werte = listOf("AAPL", "MSFT", "NVDA", "AMZN", "META", "TSLA")
-        // Sechs Werte, vier Abrufe; der Rest wartet auf die naechste Minute
+        // Six securities, four fetches; the rest waits for the next minute
         assertEquals(listOf("AAPL", "MSFT", "NVDA", "AMZN"), quelle.kurse(werte).keys.sortedBy { werte.indexOf(it) })
         assertEquals(4, netz.adressen.size)
         assertEquals(4L to 4L, kontingent.stand(Abrufkontingent.MASSIVE))
         jetzt += 61_000L
         assertEquals(6, quelle.kurse(werte).size)
         assertEquals(6, netz.adressen.size)
-        // Sechs Stunden lang kein neuer Abruf, danach wieder
+        // No new fetch for six hours, afterwards again
         jetzt += 5 * 3_600_000L
         assertEquals(6, quelle.kurse(werte).size)
         assertEquals(6, netz.adressen.size)
@@ -216,12 +216,12 @@ class MassiveKurseTest {
         var jetzt = mittag
         var schluessel = "falsch"
         val quelle = MassiveQuelle(netz.abruf, { schluessel }, uhr = { jetzt })
-        // Abgelehnter Schluessel: Meldung, kein zweiter Versuch mit demselben Schluessel
+        // Rejected key: message, no second attempt with the same key
         assertTrue(quelle.kurse(listOf("AAPL")).isEmpty())
         assertEquals(NewsRepository.SCHLUESSEL, quelle.meldung)
         quelle.kurse(listOf("AAPL", "MSFT"))
         assertEquals(1, netz.adressen.size)
-        // Limit des Anbieters: eine Minute Pause
+        // Provider's limit: one minute pause
         schluessel = "richtig"
         netz.code = 429
         assertTrue(quelle.kurse(listOf("AAPL")).isEmpty())
@@ -233,14 +233,14 @@ class MassiveKurseTest {
         netz.text = res("kerzen")
         assertEquals(1, quelle.kurse(listOf("AAPL")).size)
         assertNull(quelle.meldung)
-        // Nicht im Tarif oder unbekannt: gemerkt wie ein leeres Ergebnis, kein weiterer Abruf fuer diesen Wert
+        // Not in the plan or unknown: remembered like an empty result, no further fetch for this security
         netz.code = 403
         netz.text = res("fehler")
         assertTrue(quelle.kurse(listOf("ZZZZ")).isEmpty())
         assertTrue(quelle.kurse(listOf("ZZZZ")).isEmpty())
         assertEquals(4, netz.adressen.size)
         assertNull(quelle.meldung)
-        // Ohne Verbindung: fuenf Minuten Ruhe
+        // Without connection: five minutes of rest
         netz.code = 0
         netz.text = null
         assertTrue(quelle.kurse(listOf("NVDA")).isEmpty())

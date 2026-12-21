@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Fuehrt die gelesenen Zeilen, die Handpruefung (hand.json), die bereinigten Namen und die Kuerzel zur Ergebnisdatei
-zusammen. Zeilen mit offenem Befund, die nicht von Hand geklaert sind, zaehlen als unlesbar.
-Schritt 1: python -I zusammen.py namen <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json> <namen-liste.json>
-           (Liste aller endgueltigen Namen mit Anzahl, Eingabe fuer kuerzel_papier.py)
-Schritt 2: python -I zusammen.py bauen <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json> <kuerzel.json>
+"""Combines the read rows, the manual check (hand.json), the cleaned names and the tickers into the result file.
+Rows with an open finding that have not been resolved by hand count as unreadable.
+Step 1: python -I zusammen.py namen <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json> <namen-liste.json>
+           (list of all final names with count, input for kuerzel_papier.py)
+Step 2: python -I zusammen.py bauen <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json> <kuerzel.json>
            <stand JJJJ-MM-TT> <ziel.json> [<details.json>]"""
 import collections
 import datetime
@@ -28,8 +28,8 @@ def iso_ok(d):
 
 
 def inhaber_ergaenzen(zeilen):
-    """Inhaber „?“: Steht im Abschnitt (zwischen zwei Depot-Zwischenzeilen, ueber Seitengrenzen hinweg) oder in der
-    ganzen Meldung nur ein einziger sicher gelesener Inhaber, gilt er auch fuer diese Zeile; sonst bleibt er offen."""
+    """Owner „?“: if within the section (between two account intermediate rows, across page boundaries) or in the
+    whole filing there is only a single reliably read owner, it applies to this row too; otherwise it remains open."""
     abschnitt, nr = {}, 0
     for r in sorted(zeilen, key=lambda r: (r["s"], r["z"])):
         if r.get("befund") == "zwischenzeile":
@@ -56,14 +56,14 @@ NAMEN_GUETE = {}
 
 
 def guete_laden(pfad_bereinigt):
-    """Anteil bekannter Woerter je Name (von namen.py neben namen-bereinigt.json abgelegt)."""
+    """Share of known words per name (stored by namen.py next to namen-bereinigt.json)."""
     p = os.path.splitext(pfad_bereinigt)[0] + "-guete.json"
     if os.path.exists(p):
         NAMEN_GUETE.update(json.load(open(p, encoding="utf-8")))
 
 
 def zeilen_der_meldung(m, cache, hand, bereinigt):
-    """Liefert (geschaefte ohne Kuerzel, unlesbar, grund, details)."""
+    """Returns (transactions without ticker, unreadable, reason, details)."""
     h = hand.get(m["id"], {})
     if "ersetzen" in h:
         aus = []
@@ -82,7 +82,7 @@ def zeilen_der_meldung(m, cache, hand, bereinigt):
     inhaber_ergaenzen(zeilen)
     korr = h.get("korrekturen", {})
     aus, unlesbar, details = [], 0, []
-    # Jahreslesefehler der OCR (26 als 25): Daten weit vor dem Mittel der Meldung pruefen
+    # Year reading error of the OCR (26 as 25): check dates far before the median of the filing
     tage = sorted(r["datum"] for r in zeilen if r.get("befund") in ("geschaeft", "pruefen") and r.get("datum"))
     mitte = datetime.date.fromisoformat(tage[len(tage) // 2]) if tage else None
     for r in zeilen:
@@ -94,7 +94,7 @@ def zeilen_der_meldung(m, cache, hand, bereinigt):
             continue
         name = bereinigt.get("%s/%d/%d" % (m["id"], r["s"], r["z"]),
                              bereinigt.get(r.get("name_roh", ""), r.get("name_roh", ""))).strip()
-        # unlesbare Zeichen sichtbar als „?“
+        # unreadable characters visible as „?“
         name = " ".join(name.replace("�", "?").split())
         x = {"i": r.get("inhaber") if r.get("inhaber") in ("SP", "DC", "JT", "") else "?", "w": name,
              "a": r.get("art"), "d": r.get("datum"), "betrag": r.get("betrag"), "quelle": "ocr", "s": r["s"],
@@ -185,7 +185,7 @@ def main():
             geschaefte.append(e)
         eintrag = {"seiten": uebersicht[m["id"]]["seiten"], "unlesbar": unlesbar, "geschaefte": geschaefte}
         if not grund and not geschaefte and not unlesbar:
-            # nichts zu melden? Text der Seiten (OCR der Lageerkennung) pruefen
+            # nothing to report? check the text of the pages (OCR of the orientation detection)
             texte = []
             for s, v in lage.get(m["id"], {}).items():
                 f = os.path.join(cache, "lage", m["id"], "p%03d_r%03d.json" % (int(s), v["drehung"]))

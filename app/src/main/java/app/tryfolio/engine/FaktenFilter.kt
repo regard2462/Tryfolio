@@ -1,13 +1,13 @@
 package app.tryfolio.engine
 
-// [0.90] Auszug aus den companyfacts der SEC (eine Datei je Firma, 3 bis 8 MB): Nur die genannten Begriffe bleiben, jeder samt allen Einheiten und
-// Eintraegen unveraendert, in derselben Form {"facts":{"us-gaap":{"Begriff":{...}},"dei":{...}}}. Die Leser der Datei (Kapitalverwendung, Verwaesserung,
-// Abweichung, SEC-Rueckfall) lesen den Auszug wie die ganze Datei, bekommen aber statt eines Baums mit mehreren hundert MB Objekten einen von wenigen
-// hundert KB. Der Auszug wird ohne Baum gebildet: ein Durchlauf ueber den Text, uebersprungene Begriffe kosten nichts ausser der Zeit.
-// Reine Rechnung, nur Kotlin (kein java.*), damit sie auch auf iOS und im Desktop gilt.
+// [0.90] Extract from the SEC companyfacts (one file per company, 3 to 8 MB): only the named concepts remain, each with all units and
+// entries unchanged, in the same form {"facts":{"us-gaap":{"Begriff":{...}},"dei":{...}}}. The readers of the file (capital use, dilution,
+// deviation, SEC fallback) read the extract like the whole file, but instead of a tree with several hundred MB of objects they get one of a few
+// hundred KB. The extract is built without a tree: one pass over the text, skipped concepts cost nothing but the time.
+// Pure calculation, Kotlin only (no java.*), so that it also works on iOS and desktop.
 object FaktenFilter {
 
-    // null bei einem Text, der kein Objekt mit "facts" ist (kaputte oder abgeschnittene Antwort)
+    // null for a text that is not an object with "facts" (broken or truncated response)
     fun filtern(text: String, begriffe: Set<String>): String? = try {
         Leser(text, begriffe).auszug()
     } catch (e: IllegalStateException) {
@@ -29,7 +29,7 @@ object FaktenFilter {
             p++
         }
 
-        // Inhalt eines Strings ohne Anfuehrungszeichen, Escapes unveraendert (Schluessel der companyfacts sind einfache Namen)
+        // content of a string without quotes, escapes unchanged (companyfacts keys are simple names)
         fun text(): String {
             leer()
             if (p >= s.length || s[p] != '"') fehler()
@@ -45,7 +45,7 @@ object FaktenFilter {
             }
         }
 
-        // Geht ueber einen Wert hinweg; liefert Anfang und Ende (exklusiv)
+        // skips over a value; returns start and end (exclusive)
         fun ueberspringen(): IntRange {
             leer()
             val von = p

@@ -18,10 +18,10 @@ import platform.UserNotifications.UNUserNotificationCenter
 import platform.UserNotifications.UNUserNotificationCenterDelegateProtocol
 import platform.darwin.NSObject
 
-// Mitteilungen auf iOS ueber das Mitteilungszentrum, solange die App laeuft (Hintergrundabrufe gibt es in dieser
-// Fassung nicht). Gleiche Bausteine wie auf Android (Kanaele, enabled), damit AppState unveraendert bleibt.
-// Auch bei offener App erscheint die Meldung oben als Banner. Ein Tipp darauf oeffnet die App; Link und Ziel der
-// Meldung gehen dabei noch nicht mit.
+// Notifications on iOS via the Notification Center, while the app is running (there are no background fetches in this
+// version). Same building blocks as on Android (channels, enabled) so that AppState stays unchanged.
+// Even with the app open the notification appears at the top as a banner. A tap on it opens the app; link and target of the
+// notification are not yet passed along.
 class Notifier(private val onKlick: () -> Unit = {}) {
 
     companion object {
@@ -37,17 +37,17 @@ class Notifier(private val onKlick: () -> Unit = {}) {
 
     @kotlin.concurrent.Volatile var enabled: Boolean = true
 
-    // Kanaele, deren Art in den Einstellungen ausgeschaltet ist (0.68).
+    // Channels whose kind is turned off in the settings (0.68).
     @kotlin.concurrent.Volatile var gesperrt: Set<String> = emptySet()
 
-    // Oeffnet eine Seite der App; setzt AppState.
+    // Opens a page of the app; set by AppState.
     @kotlin.concurrent.Volatile var beiZiel: (String) -> Unit = {}
 
     @kotlin.concurrent.Volatile private var erlaubt: Boolean = false
 
     private val zentrum get() = UNUserNotificationCenter.currentNotificationCenter()
 
-    // Das Mitteilungszentrum haelt den Empfaenger nur schwach; hier bleibt er am Leben
+    // The Notification Center holds the receiver only weakly; here it stays alive
     private val empfaenger = object : NSObject(), UNUserNotificationCenterDelegateProtocol {
         override fun userNotificationCenter(
             center: UNUserNotificationCenter,
@@ -69,7 +69,7 @@ class Notifier(private val onKlick: () -> Unit = {}) {
 
     init {
         zentrum.delegate = empfaenger
-        // Beim ersten Start fragt iOS einmal nach der Erlaubnis; danach gilt die Einstellung des Systems
+        // At first start iOS asks once for permission; after that the system setting applies
         zentrum.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound or UNAuthorizationOptionBadge) { ok, _ ->
             erlaubt = ok
         }

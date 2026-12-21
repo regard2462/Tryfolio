@@ -8,22 +8,22 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Korrekturen nach der zweiten Testrunde (0.81): Limit-Warnung, Mengenrundung, Schwelle der Kennzahlen, unscharfe Suche,
-// Reihenfolge der Treffer, Anleihen in der Suche, Datumsangaben und Texte.
+// corrections after the second test round (0.81): limit warning, quantity rounding, threshold of the metrics, fuzzy search,
+// order of the hits, bonds in the search, dates and texts.
 class Fassung081Runde2Test {
 
     @Test
     fun limitWarnungNurAufDerUngünstigenSeite() {
-        // Kauf deutlich über dem Briefkurs: 8,00 bei 5,83 sind rund 37 %
+        // buy clearly above the ask: 8.00 at 5.83 is about 37 %
         val p = Runde2Logik.limitAbweichung(true, 8.0, 5.83)!!
         assertEquals(37.2, p, 0.1)
-        // knapp darüber und darunter: keine Warnung
+        // just above and below: no warning
         assertNull(Runde2Logik.limitAbweichung(true, 5.9, 5.83))
         assertNull(Runde2Logik.limitAbweichung(true, 5.0, 5.83))
-        // Verkauf deutlich unter dem Geldkurs
+        // sell clearly below the bid
         assertEquals(20.0, Runde2Logik.limitAbweichung(false, 80.0, 100.0)!!, 1e-9)
         assertNull(Runde2Logik.limitAbweichung(false, 120.0, 100.0))
-        // ungültige Eingaben
+        // invalid inputs
         assertNull(Runde2Logik.limitAbweichung(true, 0.0, 5.0))
         assertNull(Runde2Logik.limitAbweichung(true, Double.NaN, 5.0))
         assertNull(Runde2Logik.limitAbweichung(true, 5.0, 0.0))
@@ -31,14 +31,14 @@ class Fassung081Runde2Test {
 
     @Test
     fun mengeWirdGerundet() {
-        // Bitcoin: 19 Nachkommastellen werden zu vier gültigen
+        // Bitcoin: 19 decimals become four significant ones
         assertEquals("0,001685", Runde2Logik.mengeText(0.0016851976351943796))
         assertEquals("12", Runde2Logik.mengeText(12.0))
         assertEquals("12,3457", Runde2Logik.mengeText(12.34567))
         assertEquals("0,5", Runde2Logik.mengeText(0.5))
         assertEquals("", Runde2Logik.mengeText(0.0))
         assertEquals("", Runde2Logik.mengeText(Double.NaN))
-        // sehr kleine Mengen behalten vier gültige Stellen, höchstens zehn Nachkommastellen
+        // very small quantities keep four significant digits, at most ten decimals
         assertEquals(10, Runde2Logik.mengeStellen(0.00000000012))
         assertEquals(4, Runde2Logik.mengeStellen(3.0))
     }
@@ -67,10 +67,10 @@ class Fassung081Runde2Test {
     fun unscharfeSucheFindetTesla() {
         val namen = listOf("TSLA" to "Tesla", "AAPL" to "Apple", "NVDA" to "NVIDIA", "MSFT" to "Microsoft", "BMW.DE" to "BMW")
         assertEquals(listOf("Tesla"), Runde2Logik.unscharf("Teslla", namen).map { it.second })
-        // ganze Wörter, die nicht mit dem Namen enden: „Tesla Motors“ führt zu „Tesla“
+        // whole words that do not end with the name: „Tesla Motors“ leads to „Tesla“
         assertEquals("Tesla", Runde2Logik.unscharf("Tesla Motors", namen).first().second)
         assertEquals("Microsoft", Runde2Logik.unscharf("Micrsoft", namen).first().second)
-        // zu kurze Wörter und fremde Namen liefern nichts
+        // words that are too short and foreign names return nothing
         assertTrue(Runde2Logik.unscharf("tes", namen).isEmpty())
         assertTrue(Runde2Logik.unscharf("Zalando", namen).isEmpty())
         assertTrue(Runde2Logik.unscharf("", namen).isEmpty())
@@ -89,7 +89,7 @@ class Fassung081Runde2Test {
         val liste = listOf("EURAUD=X", "EURBRL=X", "EURCHF=X", "EURGBP=X", "EURUSD=X", "EURJPY=X", "AAPL")
         val geordnet = Runde2Logik.ordneWaehrungen("EUR", liste) { it }
         assertEquals(listOf("EURUSD=X", "EURGBP=X", "EURCHF=X", "EURJPY=X", "EURAUD=X", "EURBRL=X", "AAPL"), geordnet)
-        // andere Eingaben ändern nichts
+        // other inputs change nothing
         assertEquals(liste, Runde2Logik.ordneWaehrungen("EURO", liste) { it })
         assertEquals(liste, Runde2Logik.ordneWaehrungen("EU", liste) { it })
     }
@@ -106,7 +106,7 @@ class Fassung081Runde2Test {
         val bund = Runde2Logik.anleiheFrage("Bundesanleihe 30 Jahre")!!
         assertEquals(setOf("DE"), bund.aussteller)
         assertEquals(30, bund.laufzeit)
-        // Namen von Firmen sind keine Anleihefrage
+        // names of companies are not a bond question
         assertNull(Runde2Logik.anleiheFrage("Tesla"))
         assertNull(Runde2Logik.anleiheFrage("US Steel"))
         assertNull(Runde2Logik.anleiheFrage("Bond Street Capital"))

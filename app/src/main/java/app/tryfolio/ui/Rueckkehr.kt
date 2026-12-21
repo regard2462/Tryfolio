@@ -10,28 +10,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 
-// [0.86 Rueckkehr] Die zuletzt offene Karte (Blatt) kommt zurueck, wenn die App aus dem Hintergrund wieder geoeffnet wird.
+// [0.86 Rueckkehr] The last open card (sheet) comes back when the app is reopened from the background.
 //
-// 1. Ueberlebt die Activity nur eine Neuerstellung (Prozess vom System beendet, Konfigurationswechsel), stellt Android den
-//    gespeicherten Zustand wieder her. Der Seitenstapel (Seitenstapel.kt) tut das schon, die Karten taten es nicht: Ihr
-//    "offen"-Merker lag in remember. rememberBlattOffen haelt ihn in rememberSaveable.
-// 2. Fehlt der gespeicherte Zustand (Prozess beendet, App aus der Uebersicht der letzten Apps geoeffnet), liegt ein kleiner
-//    Merker auf der Platte: Seiten des Stapels und Schluessel der offenen Karten. Er gilt nur beim Oeffnen aus der Uebersicht
-//    der letzten Apps (FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) und nur bis 30 Minuten nach dem Verlassen. Ein Start vom
-//    Starter-Symbol, nach laengerer Abwesenheit oder aus einem Widget beginnt normal.
-// 3. Mit App-Sperre kommt die Karte erst nach dem Entsperren.
+// 1. If the Activity only survives a recreation (process ended by the system, configuration change), Android restores the
+//    saved state. The page stack (Seitenstapel.kt) already does that, the cards did not: their
+//    "offen" (open) flag was in remember. rememberBlattOffen keeps it in rememberSaveable.
+// 2. If the saved state is missing (process ended, app opened from the recent apps overview), there is a small
+//    marker on disk: pages of the stack and keys of the open cards. It applies only when opening from the recent
+//    apps overview (FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) and only up to 30 minutes after leaving. A start from the
+//    launcher icon, after a longer absence or from a widget begins normally.
+// 3. With app lock the card comes only after unlocking.
 object RueckkehrMemo {
-    // So lange nach dem Verlassen der App kommt die Karte noch zurueck
+    // This long after leaving the app the card still comes back
     const val FRIST_MS = 30L * 60_000L
 
-    // Zeit des letzten Stands, Seiten des Stapels (unten zuerst) und Schluessel der offenen Karten
+    // Time of the last state, pages of the stack (bottom first) and keys of the open cards
     class Stand(val zeit: Long, val routen: List<String>, val karten: Set<String>) {
         fun leer(): Boolean = routen.isEmpty() && karten.isEmpty()
     }
 
-    // Reine Entscheidung: Wird der gemerkte Stand wiederhergestellt?
-    // hatGespeichertenZustand: Android hat den Zustand der Activity selbst wiederhergestellt, dann ist der Merker unnoetig.
-    // ausWidget: Start durch ein Widget oder einen Sprung, die ihr eigenes Ziel haben.
+    // Pure decision: is the remembered state restored?
+    // hatGespeichertenZustand: Android has restored the state of the Activity itself, then the marker is unnecessary.
+    // ausWidget: start through a widget or a jump that have their own target.
     fun wiederherstellen(stand: Stand?, jetzt: Long, ausUebersicht: Boolean, hatGespeichertenZustand: Boolean, ausWidget: Boolean = false): Boolean {
         if (stand == null || stand.leer()) return false
         if (hatGespeichertenZustand || ausWidget || !ausUebersicht) return false
@@ -53,10 +53,10 @@ object RueckkehrMemo {
         return Stand(zeit, liste(1), liste(2).toSet())
     }
 
-    // Schreibt den Merker (Android: SharedPreferences). Auf dem Desktop und in iOS gibt es keinen.
+    // Writes the marker (Android: SharedPreferences). On desktop and iOS there is none.
     var speicher: ((String) -> Unit)? = null
 
-    // Karten, die nach dem Start noch zu oeffnen sind, und Seiten, die der Stapel noch aufbauen soll
+    // Cards still to be opened after the start, and pages the stack still has to build
     private var offeneKarten = LinkedHashSet<String>()
     private var wartendeKarten = LinkedHashSet<String>()
     var wartendeRouten: List<String> = emptyList()
@@ -64,10 +64,10 @@ object RueckkehrMemo {
     private var routen: List<String> = emptyList()
     private var zeit = 0L
 
-    // false, solange die App gesperrt ist (AppNav setzt es): Karten kommen erst nach dem Entsperren
+    // false while the app is locked (AppNav sets it): cards come only after unlocking
     var frei by mutableStateOf(false)
 
-    // Beim Start: Stand uebernehmen, wenn die Entscheidung es erlaubt
+    // At start: take over the state if the decision allows it
     fun laden(stand: Stand?, jetzt: Long, ausUebersicht: Boolean, hatGespeichertenZustand: Boolean, ausWidget: Boolean = false) {
         wartendeKarten.clear()
         wartendeRouten = emptyList()
@@ -76,10 +76,10 @@ object RueckkehrMemo {
         wartendeRouten = stand.routen
     }
 
-    // Die wartenden Seiten einmal abholen (der Stapel baut sie auf)
+    // Pick up the waiting pages once (the stack builds them)
     fun routenAbholen(): List<String> = wartendeRouten.also { wartendeRouten = emptyList() }
 
-    // Wartet noch eine Karte mit diesem Schluessel? Dann gehoert sie jetzt geoeffnet (einmal).
+    // Is a card with this key still waiting? Then it should be opened now (once).
     fun kartenAbholen(schluessel: String): Boolean = wartendeKarten.remove(schluessel)
 
     fun kartenMelden(schluessel: String, offen: Boolean) {
@@ -93,24 +93,24 @@ object RueckkehrMemo {
         sichern(System.currentTimeMillis())
     }
 
-    // Beim Verlassen der App die Zeit auffrischen, damit die Frist ab dem Verlassen zaehlt
+    // Refresh the time when leaving the app, so that the deadline counts from leaving
     fun beimVerlassen(jetzt: Long) = sichern(jetzt)
 
     private fun sichern(jetzt: Long) {
         zeit = jetzt
-        // Karten, die noch auf ihre Seite warten, bleiben im Merker, sonst ginge der Stand beim ersten Aufbau verloren
+        // Cards still waiting for their page stay in the marker, otherwise the state would be lost on the first composition
         speicher?.invoke(kodieren(Stand(zeit, routen.ifEmpty { wartendeRouten }, LinkedHashSet(offeneKarten).also { it.addAll(wartendeKarten) })))
     }
 
-    // Nur fuer Tests
+    // Only for tests
     internal fun zuruecksetzen() {
         offeneKarten = LinkedHashSet(); wartendeKarten = LinkedHashSet(); wartendeRouten = emptyList(); routen = emptyList(); zeit = 0L
         speicher = null; frei = false
     }
 }
 
-// Merker "Karte offen" statt remember { mutableStateOf(false) }: bleibt bei Neuerstellung der Activity erhalten und
-// kommt nach dem Entsperren aus dem Merker auf der Platte zurueck. schluessel benennt die Karte, etwa "BlasenKarte:rueckblick".
+// Marker "card open" instead of remember { mutableStateOf(false) }: survives recreation of the Activity and
+// comes back after unlocking from the marker on disk. schluessel names the card, e.g. "BlasenKarte:rueckblick".
 @Composable
 fun rememberBlattOffen(schluessel: String): MutableState<Boolean> {
     val offen = rememberSaveable { mutableStateOf(false) }

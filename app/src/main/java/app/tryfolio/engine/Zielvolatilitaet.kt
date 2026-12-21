@@ -5,24 +5,24 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Regel „Zielvolatilitaet“ des Strategietests (0.78): immer investiert, aber mit wechselnder Groesse. Der Anteil am
-// Depotwert ist Zielschwankung durch gemessene Schwankung der letzten n Handelstage (aufs Jahr gerechnet), hoechstens
-// der Deckel. Bei ruhigem Markt ist die Position gross, bei unruhigem klein. Die Idee folgt Moreira und Muir (2017,
-// „Volatility-Managed Portfolios“); dort wird bei ruhigem Markt gehebelt, hier ist bei 100 % Schluss.
-// Wie bei allen Regeln entsteht die Vorgabe am Tagesschluss, gehandelt wird zur Eroeffnung des naechsten Handelstags,
-// mit Spread je Seite und Ordergebuehr. Angepasst wird erst, wenn der Anteil um mehr als BAND von der Vorgabe abweicht;
-// sonst fraessen taegliche Kleinstorders das Ergebnis auf.
-// Parameter der Regel (StrategieLabor.Regel): a = Zielschwankung in Prozent pro Jahr, b = Deckel in Prozent,
-// n = Handelstage der Messung.
+// Rule „Zielvolatilitaet“ of the strategy test (0.78): always invested, but with a varying size. The share of the
+// portfolio value is target volatility divided by measured volatility of the last n trading days (annualized), at most
+// the cap. In a calm market the position is large, in a turbulent one small. The idea follows Moreira and Muir (2017,
+// „Volatility-Managed Portfolios“); there a calm market is leveraged, here it stops at 100 %.
+// As with all rules the target is set at the daily close, trading is at the open of the next trading day,
+// with spread per side and order fee. An adjustment is made only when the share deviates from the target by more than BAND;
+// otherwise tiny daily orders would eat up the result.
+// Parameters of the rule (StrategieLabor.Regel): a = target volatility in percent per year, b = cap in percent,
+// n = trading days of the measurement.
 object Zielvolatilitaet {
 
     const val HANDELSTAGE = 252
 
-    // Abstand zwischen Anteil und Vorgabe, ab dem gehandelt wird (0,1 = 10 Prozentpunkte)
+    // Gap between share and target from which trading occurs (0.1 = 10 percentage points)
     const val BAND = 0.10
 
-    // Schwankung der letzten n Tagesrenditen bis zum Schluss jedes Tages, aufs Jahr gerechnet (0,2 = 20 %); null, solange
-    // weniger als n Renditen vorliegen.
+    // Volatility of the last n daily returns up to each day's close, annualized (0.2 = 20 %); null as long as
+    // there are fewer than n returns.
     fun schwankung(schluss: List<Double>, n: Int): List<Double?> {
         val aus = ArrayList<Double?>(schluss.size)
         if (n < 2) return schluss.map { null }
@@ -40,24 +40,24 @@ object Zielvolatilitaet {
         return aus
     }
 
-    // Vorgabe fuer den Anteil am Depotwert (0 bis deckel) aus Zielschwankung und gemessener Schwankung; ohne Messung 0,
-    // ohne Schwankung der Deckel.
+    // Target for the share of the portfolio value (0 to deckel) from target volatility and measured volatility; 0 without a measurement,
+    // the cap without volatility.
     fun anteil(ziel: Double, gemessen: Double?, deckel: Double): Double = when {
         gemessen == null || !gemessen.isFinite() || ziel <= 0 || deckel <= 0 -> 0.0
         gemessen <= 0 -> deckel
         else -> (ziel / gemessen).coerceIn(0.0, deckel)
     }
 
-    // Vorgabe nach dem Schluss jedes Tages
+    // Target after the close of each day
     fun anteile(schluss: List<Double>, r: StrategieLabor.Regel): DoubleArray {
         val s = schwankung(schluss, r.n)
         return DoubleArray(schluss.size) { anteil(r.a / 100.0, s[it], r.b / 100.0) }
     }
 
-    // Spielt die Regel im Bereich von (einschliesslich) bis bis (ausschliesslich) mit frischem Startkapital durch. Am
-    // Tag i gilt die Vorgabe vom Schluss des Vortags. trades zaehlt die Orders (Kaeufe und Verkaeufe), imMarkt ist der
-    // mittlere Anteil am Depotwert zum Tagesschluss. Treffer und Geschaefte gibt es nicht: die Position wird nie ganz
-    // geschlossen. Mit leicht=true bleiben verlauf und renditen leer.
+    // Plays the rule through in the range von (inclusive) to bis (exclusive) with fresh starting capital. On
+    // day i the target from the previous day's close applies. trades counts the orders (purchases and sales), imMarkt is the
+    // mean share of the portfolio value at the daily close. There are no hits and trades: the position is never fully
+    // closed. With leicht=true verlauf and renditen stay empty.
     fun simulieren(
         d: StrategieLabor.Daten, r: StrategieLabor.Regel, von: Int, bis: Int, kosten: StrategieLabor.Kosten,
         start: Double = StrategieLabor.START, leicht: Boolean = false, band: Double = BAND,
@@ -83,7 +83,7 @@ object Zielvolatilitaet {
             val gesamt = bar + stueck * p
             if (p > 0 && gesamt > 0) {
                 val ist = stueck * p / gesamt
-                // Erster Kauf und voller Ausstieg ohne Band, sonst erst ab dem Abstand
+                // First purchase and full exit without a band, otherwise only from that gap
                 val handeln = abs(soll - ist) > band || (stueck == 0.0 && soll > 0) || (soll == 0.0 && stueck > 0)
                 if (handeln) {
                     val betrag = soll * gesamt - stueck * p

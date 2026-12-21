@@ -4,10 +4,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// Gemeinsamer Kern der Kursquellen mit Schluessel der Person (Tiingo, Twelve Data), im Muster von MassiveQuelle:
-// stumm ohne Schluessel, Schluessel nur als Kopfzeile, Kontingent ueber das Abrufkontingent (ist es aufgebraucht,
-// antwortet die Quelle nicht, statt zu warten), Antworten sechs Stunden im Arbeitsspeicher. 401 heisst Schluessel
-// abgelehnt, 429 Pause, 400/403/404 der Anbieter kennt den Wert nicht. abruf: Adresse und Kopfzeilen, Antwort mit Status.
+// Common core of the price sources with the person's key (Tiingo, Twelve Data), following the pattern of MassiveQuelle:
+// silent without a key, key only as a header, quota via the Abrufkontingent (if it is used up,
+// the source does not answer instead of waiting), responses six hours in memory. 401 means key
+// rejected, 429 pause, 400/403/404 the provider does not know the security. abruf: address and headers, response with status.
 abstract class RueckfallKern<D : Any>(
     private val abruf: suspend (String, Map<String, String>) -> MarketApi.Antwort,
     private val schluessel: () -> String,
@@ -24,7 +24,7 @@ abstract class RueckfallKern<D : Any>(
 
     protected class Eintrag<T>(val zeit: Long, val wert: T)
 
-    // Antwort eines Abrufs: text bei Erfolg; fest = der Anbieter hat geantwortet, aber ohne Daten fuer diese Anfrage
+    // Response of a fetch: text on success; fest = the provider has answered, but without data for this request
     protected class Ergebnis(val text: String?, val fest: Boolean)
 
     protected val sperre = Mutex()
@@ -33,25 +33,25 @@ abstract class RueckfallKern<D : Any>(
     private var gemerktFuer = ""
     private var abgelehnt = ""
     private var pauseBis = 0L
-    // Pause nach einem Fehler der Leitung, getrennt von der Pause nach 429: Meldet das System das Netz zurueck, faellt nur diese weg
+    // Pause after a line error, separate from the pause after 429: if the system reports the network back, only this one is dropped
     @Volatile private var netzPauseBis = 0L
 
     fun netzPauseAufheben() { netzPauseBis = 0L }
 
-    // Letzte Meldung fuer die Seite Zugaenge: NewsRepository.SCHLUESSEL, NewsRepository.LIMIT oder null
+    // Last message for the page Zugaenge: NewsRepository.SCHLUESSEL, NewsRepository.LIMIT or null
     @Volatile var meldung: String? = null
         protected set
 
-    // Kopfzeilen mit dem Schluessel
+    // Headers with the key
     protected abstract fun kopf(schluessel: String): Map<String, String>
 
-    // Status der Antwort; Anbieter, die Fehler in einer Antwort mit Status 200 melden, ueberschreiben das
+    // Status of the response; providers that report errors in a response with status 200 override this
     protected open fun status(a: MarketApi.Antwort): Int = a.code
 
-    // Beim Wechsel des Schluessels: weitere Zwischenspeicher der Unterklasse leeren
+    // When the key changes: clear the subclass's further caches
     protected open fun verwerfen() {}
 
-    // Gilt nur unter der Sperre. Ein anderer oder entfernter Schluessel verwirft alles Gemerkte.
+    // Only valid under the lock. A different or removed key discards everything remembered.
     protected fun schluesselJetzt(): String? {
         val s = schluessel().trim()
         if (s != gemerktFuer) {
@@ -60,8 +60,8 @@ abstract class RueckfallKern<D : Any>(
         return s.takeIf { it.isNotEmpty() && it != abgelehnt }
     }
 
-    // Gilt nur unter der Sperre. reserve: so viele Abrufe muessen im Kontingent noch frei sein (Zusatzabrufe lassen
-    // Platz fuer die Kurse). Ein Mindestabstand der Gruppe (Abrufkontingent.warten) wird abgewartet.
+    // Applies only under the lock. reserve: this many fetches must still be free in the quota (additional fetches leave
+    // room for the prices). A minimum interval of the group (Abrufkontingent.warten) is waited out.
     protected suspend fun holen(adresse: String, s: String, reserve: Long = 1): Ergebnis {
         val jetzt = uhr()
         if (jetzt < pauseBis || jetzt < netzPauseBis) return Ergebnis(null, false)
@@ -82,14 +82,14 @@ abstract class RueckfallKern<D : Any>(
         }
     }
 
-    // Ein Abruf unter der Sperre mit gueltigem Schluessel; null ohne Schluessel
+    // A fetch under the lock with a valid key; null without a key
     protected suspend fun <T> mitSchluessel(block: suspend (String) -> T?): T? = sperre.withLock {
         val s = schluesselJetzt() ?: return@withLock null
         block(s)
     }
 
-    // Die Daten zu einem Kuerzel der Quelle: aus dem Speicher, solange sie frisch sind, sonst geladen. null ohne
-    // Schluessel, ohne Kontingent oder ohne Antwort.
+    // The data for a symbol of the source: from memory as long as it is fresh, otherwise loaded. null without
+    // key, without quota or without response.
     protected suspend fun daten(ticker: String, laden: suspend (String) -> D?): D? = sperre.withLock {
         val s = schluesselJetzt() ?: return@withLock null
         val jetzt = uhr()

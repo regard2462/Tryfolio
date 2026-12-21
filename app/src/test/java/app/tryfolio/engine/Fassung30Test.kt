@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Risiko-Kennzahlen sowie Senat und Regierung. Alle Daten sind erfunden.
+// Risk metrics as well as Senate and government. All data are made up.
 class Fassung30Test {
 
     private val tag = 86_400_000L
@@ -19,14 +19,14 @@ class Fassung30Test {
 
     @Test
     fun rueckgangUndUlcer() {
-        // 100 bis 120 in 20 Tagen, Fall auf 90 in 10 Tagen, zurueck auf 120 in 30 Tagen, weiter auf 130
+        // 100 to 120 in 20 days, drop to 90 in 10 days, back to 120 in 30 days, on to 130
         val w = (0..20).map { 100.0 + it } + (1..10).map { 120.0 - 3 * it } + (1..30).map { 90.0 + it } + (1..10).map { 120.0 + it }
         val k = Risiko.kennzahlen(reihe(w))!!
         assertEquals(40L, k.rueckgangTage)
         assertFalse(k.laufend)
         assertTrue(k.ulcer > 0)
         assertNull("unter einem Jahr keine Calmar-Quote", k.calmar)
-        // eine Reihe, die am Ende unter ihrem Hoch liegt
+        // a series that ends below its high
         val k2 = Risiko.kennzahlen(reihe((0..30).map { 100.0 + it } + (1..30).map { 130.0 - it }))!!
         assertTrue(k2.laufend)
         assertEquals(30L, k2.rueckgangTage)
@@ -34,7 +34,7 @@ class Fassung30Test {
 
     @Test
     fun sharpeUndSortino() {
-        // abwechselnd +2 % und -1 %: positive Rendite, Schwankung nach unten kleiner als insgesamt
+        // alternating +2 % and -1 %: positive return, downside volatility smaller than overall
         var v = 100.0
         val w = (0..400).map { i -> if (i > 0) v *= if (i % 2 == 1) 1.02 else 0.99; v }
         val k = Risiko.kennzahlen(reihe(w))!!
@@ -69,7 +69,7 @@ class Fassung30Test {
 
     @Test
     fun verkaeufe() {
-        // Seit 0.78 ab fuenf Verkaeufen mit Ergebnis (Verkaufsbilanz.MIN_VERKAEUFE), vorher ab drei
+        // Since 0.78 from five sales with a result (Verkaufsbilanz.MIN_VERKAEUFE), before from three
         val v = Risiko.verkaeufe(listOf(100.0, -50.0, 30.0, -10.0, 0.0, 20.0, -20.0))!!
         assertEquals(6, v.anzahl)
         assertEquals(3, v.gewinne)
@@ -111,7 +111,7 @@ class Fassung30Test {
         assertEquals(listOf(Kongress.Art.KAUF, Kongress.Art.VERKAUF, Kongress.Art.TEILVERKAUF), g.map { it.art })
         assertNull(g[1].kuerzel)
         assertEquals("SP", g[0].inhaber)
-        // Kongress.posten: Anleihe ohne Kuerzel faellt weg, Aktie und Option auf ACME zaehlen zusammen
+        // Kongress.posten: bond without ticker drops out, stock and option on ACME are counted together
         val posten = Kongress.posten(g)
         assertEquals(1, posten.size)
         assertEquals("ACME", posten[0].kuerzel)
@@ -146,7 +146,7 @@ class Fassung30Test {
     }
 
     @Test fun meldungenAufWhitehouseJePerson() {
-        // Erfundene Liste im Aufbau der Seite: je Person Transaktionsmeldungen und Jahresberichte, doppelte Links einmal
+        // Made-up list in the structure of the page: per person transaction reports and annual reports, duplicate links once
         val html = """
             <a href="https://beispiel.test/uploads/2026/09/President-Donald-J.-Trump-Periodic-Transaction-Report-09.08.26.pdf">A</a>
             <a href="https://beispiel.test/uploads/2026/08/President-Donald-J.-Trump-Periodic-Transaction-Report-08.12.26.pdf">B</a>

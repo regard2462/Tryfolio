@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Pruefbogen: schneidet Tabellenzeilen aus den entzerrten Seiten und setzt sie mit laufender Nummer untereinander,
-damit sie am Bildschirm gegen die Lesung geprueft werden koennen (Stichprobe, Zeilen mit Befund „pruefen“).
-Eingabe: JSON-Liste von Eintraegen {"id", "s", "z"} (Meldung, Seite, Zeile aus <cache>/zeilen/<id>.json).
-Ausgabe: <ziel>_NN.png mit je bis zu 22 Zeilen und <ziel>.json mit der Lesung je Nummer.
-Mit „name“ als viertem Argument wird nur die Namensspalte ausgeschnitten (doppelte Groesse, 30 je Bogen), mit
-„datum“ der Anfang des Namens neben Datum und Benachrichtigung.
-Aufruf: python -I pruefbogen.py <liste.json> <cache-ordner> <ziel-praefix> [name|datum]"""
+"""Check sheet: cuts table rows from the deskewed pages and places them one below another with a running number,
+so that they can be checked on screen against the reading (sample, rows with finding „pruefen“).
+Input: JSON list of entries {"id", "s", "z"} (filing, page, row from <cache>/zeilen/<id>.json).
+Output: <ziel>_NN.png with up to 22 rows each and <ziel>.json with the reading per number.
+With „name“ as the fourth argument only the name column is cut out (double size, 30 per sheet), with
+„datum“ the beginning of the name next to date and notification.
+Invocation: python -I pruefbogen.py <liste.json> <cache-ordner> <ziel-praefix> [name|datum]"""
 import json
 import os
 import sys
@@ -40,7 +40,7 @@ def main():
         img = Image.open(os.path.join(cache, "seiten", mid, "p%03d.png" % s)).convert("L")
         y0, y1 = max(0, r["y0"] - 6), min(img.height, r["y1"] + 6)
         if nur_datum:
-            # Name (gekuerzt), Datum und Benachrichtigung nebeneinander, doppelte Groesse
+            # Name (shortened), date and notification side by side, double size
             n0, n1 = int(g["spalten"]["name"][0]), int(g["spalten"]["name"][1])
             d0, d1 = int(g["spalten"]["datum"][0]) - 3, int(g["spalten"]["gemeldet"][1]) + 3
             nb = min(n1 - n0, 260)
@@ -52,7 +52,7 @@ def main():
             teil = img.crop((x0, y0, x1, y1))
         if nur_name:
             teil = teil.resize((teil.width * 2, teil.height * 2))
-        # Kopf der Spalten (erste Zeile der Tabelle) fuer die Orientierung nicht noetig; Nummer links davor
+        # Column header (first row of the table) not needed for orientation; number to the left of it
         lesung.append({"nr": nr, "id": mid, "s": s, "z": z, "inhaber": r.get("inhaber"), "name": r.get("name_roh"),
                        "art": r.get("art"), "datum": r.get("datum"), "gemeldet": r.get("gemeldet"),
                        "betrag": r.get("betrag"), "probleme": r.get("probleme")})

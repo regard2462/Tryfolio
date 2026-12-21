@@ -36,8 +36,8 @@ import kotlinx.coroutines.withContext
 
 const val DATENSTAND = "datenstand"
 
-// Datenstand (Profil, Erweitert): je Gruppe gepflegter Daten der Stand als Datum, die Herkunft (mitgeliefert, selbst geholt)
-// und der letzte Pruefzeitpunkt, dazu der Knopf Jetzt pruefen.
+// Data status (profile, advanced): per group of maintained data the state as a date, the origin (bundled, self-fetched)
+// and the last check time, plus the button to check now.
 @Composable
 fun DatenstandScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -63,7 +63,7 @@ fun DatenstandScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> U
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste)) {
         ScreenHeader(DatenstandTexte.t("titel"), null, onBack)
-        // Was Stand und Herkunft heissen, steht hinter dem Info-Symbol
+        // What state and origin mean is behind the info icon
         HinweisInfo(DatenstandTexte.t("info"), DatenstandTexte.t("info.kurz"))
         zeilen.forEachIndexed { zi, z ->
             val pruefZeit = geprueft[z.gruppe] ?: 0L
@@ -83,7 +83,7 @@ fun DatenstandScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> U
                 }
             }
         }
-        // [0.90] Yahoo-Felder, die auch mit Ersatz leer ankamen (Umsatz, EBITDA): eine Zeile, nur wenn es sie gibt
+        // [0.90] Yahoo fields that arrived empty even with a fallback (revenue, EBITDA): one row, only if there are any
         val luecken = remember(jetzt) { app.tryfolio.engine.YahooLuecken.stand() }
         if (luecken.isNotEmpty()) Zusatzzeile(
             DatenstandTexte.t("yahoo.luecke", luecken.joinToString(", ") { it.first + " (" + it.second + ")" }), LocalSignal.current.warn,
@@ -110,6 +110,6 @@ private fun Zusatzzeile(text: String, farbe: androidx.compose.ui.graphics.Color,
     )
 }
 
-// JJJJ-MM-TT als Millisekunden (UTC) fuer Fmt.date; 0 bei unlesbarem Datum.
+// JJJJ-MM-TT (YYYY-MM-DD) as milliseconds (UTC) for Fmt.date; 0 for an unreadable date.
 private fun tagMillis(iso: String): Long =
     runCatching { java.time.LocalDate.parse(iso).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L)

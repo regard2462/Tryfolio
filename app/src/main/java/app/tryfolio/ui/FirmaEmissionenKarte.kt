@@ -12,7 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-// Tonnen in Kurzform: Millionen mit einer Stelle, Tausend, sonst Tonnen
+// Tonnes in short form: millions with one digit, thousands, otherwise tonnes
 private fun tonnen(t: Double): String = when {
     t >= 1e6 -> firmaText("t.mio", Fmt.num(t / 1e6, 1))
     t >= 1e4 -> firmaText("t.tsd", Fmt.num(t / 1e3, 0))
@@ -20,17 +20,17 @@ private fun tonnen(t: Double): String = when {
     else -> firmaText("t.t", Fmt.num(t, 0))
 }
 
-// Emissionen des letzten Jahres aus den mitgelieferten Daten; null ohne eindeutigen Treffer. Auch der Block „Unternehmen“ nutzt es,
-// um schon zugeklappt zu wissen, ob es das Thema gibt.
+// Emissions of the last year from the bundled data; null without a unique match. The „Unternehmen“ (Company) block also uses it,
+// to know while still collapsed whether the topic exists.
 internal suspend fun emissionenLesen(symbol: String, name: String, langerName: String?): FirmaEmissionen.Stand? = withContext(Dispatchers.Default) {
     FirmaEmissionen.auswerten(FirmaEmissionen.teile(symbol, FirmaName.namenDerSeite(symbol, name, langerName)))
 }
 
-// Baustein „Direkte Emissionen“ auf der Wertpapierseite einer Aktie: Kernzeile mit den Emissionen des letzten Jahres der
-// Daten (EPA-Meldungen GHGRP, EU-Emissionshandel) und der Aenderung zum Vorjahr, aufgeklappt der Verlauf je Jahr und die
-// eingeklappte Liste der groessten Standorte mit Land. Gemeldet sind nur meldepflichtige Anlagen, das Gebiet (USA, EU oder
-// beide) steht als Zusatz unter der Kernzeile. Die Daten liegen mitgeliefert vor (firmen/emissionen.json und
-// firmen/emissionen-eu.json), es gibt keinen Abruf. Ohne eindeutigen Treffer zeichnet der Baustein nichts.
+// Block „Direkte Emissionen“ (Direct emissions) on the security page of a stock: core line with the emissions of the last year of the
+// data (EPA GHGRP reports, EU emissions trading) and the change versus the previous year, expanded the history per year and the
+// collapsed list of the largest sites with country. Only facilities subject to reporting are reported, the area (USA, EU or
+// both) is stated as an addition below the core line. The data is bundled (firmen/emissionen.json and
+// firmen/emissionen-eu.json), there is no fetch. Without a unique match the block draws nothing.
 @Composable
 internal fun EmissionenKarte(symbol: String, name: String, langerName: String?, merker: SeitenMerker? = null) {
     var stand by gemerkt<FirmaEmissionen.Stand?>(merker, "fu/emi") { null }

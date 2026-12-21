@@ -8,7 +8,7 @@ import java.time.temporal.TemporalAdjuster
 import java.time.temporal.TemporalField
 import java.time.temporal.nichtUnterstuetzt
 
-/** Ersatz fuer java.time.Instant: Sekunden seit 1970-01-01T00:00Z und Nanosekunden (0 bis 999.999.999). */
+/** Substitute for java.time.Instant: seconds since 1970-01-01T00:00Z and nanoseconds (0 to 999,999,999). */
 class Instant private constructor(private val sek: Long, private val ns: Int) : Temporal, TemporalAdjuster, Comparable<Instant> {
 
     val epochSecond: Long get() = sek
@@ -48,7 +48,7 @@ class Instant private constructor(private val sek: Long, private val ns: Int) : 
     override fun equals(other: Any?): Boolean = other is Instant && other.sek == sek && other.ns == ns
     override fun hashCode(): Int = (sek xor (sek ushr 32)).toInt() + 51 * ns
 
-    /** ISO-8601 in UTC wie DateTimeFormatter.ISO_INSTANT, z. B. 2026-10-15T12:00:00Z. */
+    /** ISO-8601 in UTC like DateTimeFormatter.ISO_INSTANT, e.g. 2026-10-15T12:00:00Z. */
     override fun toString(): String = DateTimeFormatter.ISO_INSTANT.format(this)
 
     override fun isSupported(field: TemporalField): Boolean = field == ChronoField.INSTANT_SECONDS || field == ChronoField.NANO_OF_SECOND ||
@@ -86,7 +86,7 @@ class Instant private constructor(private val sek: Long, private val ns: Int) : 
         fun ofEpochMilli(epochMilli: Long): Instant =
             erzeuge(floorDiv(epochMilli, 1000L), (floorMod(epochMilli, 1000L) * 1_000_000L).toInt())
 
-        /** Jetzt, aus Date.now() (Millisekunden). */
+        /** Now, from Date.now() (milliseconds). */
         fun now(): Instant = ofEpochMilli(jsJetztMs().toLong())
 
         fun from(temporal: TemporalAccessor): Instant = when (temporal) {
@@ -98,7 +98,7 @@ class Instant private constructor(private val sek: Long, private val ns: Int) : 
             }
         }
 
-        /** ISO-8601 wie DateTimeFormatter.ISO_INSTANT: 2026-10-15T12:00:00Z, auch mit Bruchteilen oder Versatz (+02:00). */
+        /** ISO-8601 like DateTimeFormatter.ISO_INSTANT: 2026-10-15T12:00:00Z, also with fractions or offset (+02:00). */
         fun parse(text: CharSequence?): Instant = DateTimeFormatter.ISO_INSTANT.parseZu(text, "Instant") { from(it) }
     }
 }

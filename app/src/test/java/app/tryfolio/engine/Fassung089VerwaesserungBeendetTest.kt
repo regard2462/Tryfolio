@@ -10,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [0.89 Punkt 1] Beendete ATM-Programme. Die Texte sind nach dem ueblichen Wortlaut selbst formuliert (Probeabrufe bei EDGAR: bei IVDA, NNVC und
-// BIAF steht keine Beendigung, die Programme laufen; 8-K mit Item 1.02 zu einem Sales Agreement gab es in den letzten Jahren nicht).
+// [0.89 item 1] Ended ATM programs. The texts are phrased by ourselves following the usual wording (test fetches at EDGAR: IVDA, NNVC and
+// BIAF show no termination, the programs are running; there were no 8-K filings with Item 1.02 for a Sales Agreement in recent years).
 class Fassung089VerwaesserungBeendetTest {
 
     private val achtK102 = "Item 1.02 Termination of a Material Definitive Agreement. On November 12, 2026, Example Therapeutics, Inc. (the Company) delivered written notice " +
@@ -58,7 +58,7 @@ class Fassung089VerwaesserungBeendetTest {
 
     @Test
     fun beendigungOhneAtmBezugZaehltNicht() {
-        // Berichtstext ohne ATM-Programm: ein beendeter Vertriebsvertrag ist keine Beendigung eines ATM
+        // Report text without an ATM program: a terminated distribution agreement is not a termination of an ATM
         assertFalse(VerwaesserungText.atmBeendet("In 2026 we terminated the Sales Agreement with our distributor in Spain, and shares of our common stock are listed.", streng = true))
     }
 
@@ -66,19 +66,19 @@ class Fassung089VerwaesserungBeendetTest {
 
     @Test
     fun juengsteAussageZumAtmGilt() {
-        // Programm im Bericht, spaeter beendet: kein aktiver Fund
+        // Program in the report, ended later: no active finding
         val beendet = VerwaesserungAbruf.auswerten(listOf(a("2026-03-01", VerwaesserungText.ATM, 5e6), a("2026-11-12", VerwaesserungText.BEENDET)))
         assertNull(beendet.atm)
         assertEquals("2026-11-12", beendet.atmBeendet)
-        // neues Programm nach der Beendigung: wieder aktiv, mit dem Betrag des neuen
+        // new program after the termination: active again, with the amount of the new one
         val neu = VerwaesserungAbruf.auswerten(listOf(a("2026-03-01", VerwaesserungText.ATM, 5e6), a("2026-06-01", VerwaesserungText.BEENDET), a("2026-09-01", VerwaesserungText.ATM, 2e6)))
         assertEquals(2e6, neu.atm!!.betrag!!, 1.0)
         assertNull(neu.atmBeendet)
-        // Bericht nennt Programm und Beendigung zugleich, nichts Neueres: beendet
+        // Report names program and termination at once, nothing newer: ended
         assertNull(VerwaesserungAbruf.auswerten(listOf(a("2026-11-06", VerwaesserungText.ATM or VerwaesserungText.BEENDET, 5e6))).atm)
-        // ohne Beendigung bleibt der Fund
+        // without termination the finding stays
         assertNotNull(VerwaesserungAbruf.auswerten(listOf(a("2026-11-06", VerwaesserungText.ATM, 5e6))).atm)
-        // andere Funde bleiben unberuehrt
+        // other findings stay untouched
         assertTrue(VerwaesserungAbruf.auswerten(listOf(a("2026-11-12", VerwaesserungText.BEENDET or VerwaesserungText.WANDEL))).wandel)
     }
 

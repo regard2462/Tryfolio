@@ -1,12 +1,12 @@
 package app.tryfolio.market
 
-// Buchstabe oder Ziffer wie \p{L} und \p{N} in Regex.
+// Letter or digit like \p{L} and \p{N} in Regex.
 internal fun Char.istWortzeichen(): Boolean = isLetter() || when (category) {
     CharCategory.DECIMAL_DIGIT_NUMBER, CharCategory.LETTER_NUMBER, CharCategory.OTHER_NUMBER -> true
     else -> false
 }
 
-// Zusammenhaengende Folgen aus Buchstaben und Ziffern.
+// Contiguous sequences of letters and digits.
 internal fun wortfolgen(t: String): List<String> {
     val ergebnis = ArrayList<String>()
     val sb = StringBuilder()
@@ -17,7 +17,7 @@ internal fun wortfolgen(t: String): List<String> {
     return ergebnis
 }
 
-// Ob wort in t ohne Buchstabe oder Ziffer davor und dahinter vorkommt, mit oder ohne Unterschied in Gross- und Kleinschreibung.
+// Whether wort occurs in t without a letter or digit before and after it, with or without distinguishing upper and lower case.
 internal fun alsGanzesWort(t: String, wort: String, ignoreCase: Boolean = true): Boolean {
     if (wort.isEmpty()) return false
     var i = t.indexOf(wort, 0, ignoreCase = ignoreCase)

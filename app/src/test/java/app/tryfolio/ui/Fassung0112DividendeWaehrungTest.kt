@@ -9,17 +9,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// 0.86: Dividende je Aktie im Ereignisse-Blatt. Der Marktdienst liefert Euro je Stueck (Betrag in Handelswaehrung durch den Kurs
-// der Waehrung je Euro). Das Blatt darf diesen Euro-Betrag nicht noch einmal aus der Handelswaehrung umrechnen. Erfundene Werte.
+// 0.86: dividend per share in the events sheet. The market service delivers euros per share (amount in trading currency divided by the rate
+// of the currency per euro). The sheet must not convert this euro amount from the trading currency once more. Invented values.
 class Fassung0112DividendeWaehrungTest {
 
-    // Kurse: Einheiten der Waehrung je Euro
+    // Rates: units of the currency per euro
     private val fx = mapOf("JPY" to 180.0, "DKK" to 7.46, "CHF" to 0.93, "USD" to 1.08)
 
     @Before fun sprache() { I18n.lang = Lang.DE }
     @After fun zurueck() { I18n.lang = Lang.DE }
 
-    // Wie MarketRepository.dividends: Betrag je Stueck in Euro
+    // As MarketRepository.dividends: amount per share in euros
     private fun marktdienst(betrag: Double, waehrung: String): Double = betrag / ExchangeRates.rate(waehrung, fx)!!
 
     private fun wert(betragEuro: Double, ziel: String): Double = SeitenWaehrung(ziel, fx).umrechnen(betragEuro, EreignisAnzeige.DIVIDENDE_WAEHRUNG).first
@@ -27,7 +27,7 @@ class Fassung0112DividendeWaehrungTest {
     @Test fun yenWerdenEinmalUmgerechnet() {
         val euro = marktdienst(23.0, "JPY")
         assertEquals(0.1278, wert(euro, "EUR"), 1e-4)
-        // Der alte Weg (Euro-Betrag noch einmal als Yen behandeln) lag um den Kurs von rund 180 zu tief
+        // The old way (treating the euro amount once more as yen) was too low by the rate of around 180
         val doppelt = SeitenWaehrung("EUR", fx).umrechnen(euro, "JPY").first
         assertEquals(180.0, wert(euro, "EUR") / doppelt, 1e-6)
         assertTrue(EreignisAnzeige.dividendeText(euro, SeitenWaehrung("EUR", fx)).contains("0,1278"))
@@ -39,7 +39,7 @@ class Fassung0112DividendeWaehrungTest {
     }
 
     @Test fun dollarSeiteRechnetVomEuroBetrag() {
-        // Seite in Dollar: Euro-Betrag mal Dollar je Euro, also wieder der Betrag in Yen geteilt durch Yen je Dollar
+        // Page in dollars: euro amount times dollars per euro, so again the amount in yen divided by yen per dollar
         val euro = marktdienst(23.0, "JPY")
         assertEquals(23.0 / (180.0 / 1.08), wert(euro, "USD"), 1e-9)
     }
@@ -76,7 +76,7 @@ class Fassung0112DividendeWaehrungTest {
     }
 
     @Test fun ohneWechselkursBleibtDerEuroBetrag() {
-        // Seite in Yen ohne Kurstabelle: der Euro-Betrag bleibt Euro und wird nicht als Yen ausgegeben
+        // Page in yen without rate table: the euro amount stays euro and is not output as yen
         val ohne = SeitenWaehrung("JPY", emptyMap())
         val (v, w) = ohne.umrechnen(0.1278, EreignisAnzeige.DIVIDENDE_WAEHRUNG)
         assertEquals(0.1278, v, 1e-12)

@@ -4,13 +4,13 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-// Holt Schlagzeilen echter Aktien ueber die Nachrichtenwege der Wertpapierseite (Yahoo-RSS und Google News, danach derselbe Firmenbezug
-// wie in der App) und legt sie in eine lokale Datei. Nur mit -Dtryfolio.live=punkte und der Umgebungsvariable TRYFOLIO_PUNKTE_DATEI
-// (Zieldatei), sonst uebersprungen. Pause und Sperre je Domain wie in KettenLiveBasis (403 oder 429: Domain bleibt in diesem Lauf stumm).
-// Die Datei enthaelt echte Schlagzeilen und gehoert nie ins Repo.
+// Fetches headlines of real stocks via the news paths of the security page (Yahoo RSS and Google News, then the same company relation
+// as in the app) and puts them into a local file. Only with -Dtryfolio.live=punkte and the environment variable TRYFOLIO_PUNKTE_DATEI
+// (target file), otherwise skipped. Pause and block per domain as in KettenLiveBasis (403 or 429: domain stays silent in this run).
+// The file contains real headlines and never belongs in the repo.
 class Fassung0112NachrichtenPunkteLiveTest : KettenLiveBasis() {
 
-    // Kuerzel, Name im Katalog, voller Firmenname (wie ihn die Kursquelle liefert)
+    // Ticker, name in the catalogue, full company name (as the price source delivers it)
     private val werte = listOf(
         Triple("AMZN", "Amazon", "Amazon.com, Inc."), Triple("AAPL", "Apple", "Apple Inc."), Triple("TSLA", "Tesla", "Tesla, Inc."),
         Triple("NVDA", "Nvidia", "NVIDIA Corporation"), Triple("SAP.DE", "SAP", "SAP SE"), Triple("SIE.DE", "Siemens", "Siemens Aktiengesellschaft"),
@@ -31,7 +31,7 @@ class Fassung0112NachrichtenPunkteLiveTest : KettenLiveBasis() {
         Triple("INTC", "Intel", "Intel Corporation"), Triple("AMD", "AMD", "Advanced Micro Devices, Inc."), Triple("PLTR", "Palantir", "Palantir Technologies Inc."),
         Triple("MSFT", "Microsoft", "Microsoft Corporation"), Triple("GOOGL", "Alphabet", "Alphabet Inc."), Triple("HLAG.DE", "Hapag-Lloyd", "Hapag-Lloyd Aktiengesellschaft"),
         Triple("HEN3.DE", "Henkel", "Henkel AG & Co. KGaA"), Triple("SY1.DE", "Symrise", "Symrise AG"), Triple("CON.DE", "Continental", "Continental Aktiengesellschaft"),
-        // Mehrdeutige Namen (Alltagswort, Vorname, Ort, Werk)
+        // Ambiguous names (everyday word, first name, place, plant)
         Triple("9064.T", "Yamato Holdings", "Yamato Holdings Co., Ltd."), Triple("TGT", "Target", "Target Corporation"), Triple("ORCL", "Oracle", "Oracle Corporation"),
         Triple("F", "Ford Motor", "Ford Motor Company"), Triple("MRK", "Merck & Co", "Merck & Co., Inc."), Triple("LIN", "Linde", "Linde plc"),
         Triple("FRE.DE", "Fresenius", "Fresenius SE & Co. KGaA"), Triple("BOSS.DE", "Hugo Boss", "HUGO BOSS AG"), Triple("GIS", "General Mills", "General Mills, Inc."),
@@ -58,12 +58,12 @@ class Fassung0112NachrichtenPunkteLiveTest : KettenLiveBasis() {
                 }.getOrDefault(emptyList())
                 val begriffe = Wichtig.depotBegriffe(listOf(name), listOf(symbol))
                 val bez = app.tryfolio.engine.WertNachrichten
-                // VORHER: Kurzname als Suchbegriff, Filter nur bei Alltagsnamen
+                // BEFORE: short name as search term, filter only for everyday names
                 val gAlt = google("\"" + Zweitnotiz.suchbegriff(name) + "\"")
                 val yAltB = yahoo.filter { bez.bezogen(it.title, it.summary, begriffe) }
                 val gAltB = if (begriffe.any { Wichtig.istAlltagsname(it) }) gAlt.filter { bez.bezogen(it.title, it.summary, begriffe) } else gAlt
                 val alt = bez.zusammen(yAltB, gAltB, { it.title }, { it.published })
-                // NACHHER: Anfrage mit vollem Namen oder Firmenwoertern, Firmenbezug je Meldung
+                // AFTER: request with full name or company words, company relation per report
                 val gNeu = google(bez.googleAnfrage(name, deutsch))
                 val yNeuB = yahoo.filter { bez.bezogen(it.title, it.summary, begriffe) && bez.firmenmeldung(it.title, it.summary, name, symbol, false) }
                 val gNeuB = (if (begriffe.any { Wichtig.istAlltagsname(it) }) gNeu.filter { bez.bezogen(it.title, it.summary, begriffe) && bez.firmenmeldung(it.title, it.summary, name, symbol, true) }

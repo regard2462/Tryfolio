@@ -10,7 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.94: Finder-Alarme melden nur Werte, die neu alle Grenzen erfuellen.
+// Version 5.94: finder alarms report only securities that newly meet all limits.
 class Fassung594AlarmTest {
 
     private val v = FinderVorlagen.Vorlage("TEST", 1, listOf(Grenze(Feld.KGV, max = 15.0), Grenze(Feld.KBV, max = 3.0)))
@@ -39,11 +39,11 @@ class Fassung594AlarmTest {
     }
 
     @Test fun nurEingeschalteteGrenzenZaehlen() {
-        // Nur die KGV-Grenze ist an: KBV 5 stoert nicht
+        // Only the P/E limit is on: P/B 5 does not interfere
         val a = FinderAlarm("US", "TEST", listOf(0), bekannt = emptyList())
         assertEquals(1, finderAlarmGrenzen(v, a).size)
         assertEquals(listOf("A"), finderAlarmAbgleich(listOf(d("A", 10.0, 5.0)), v, a, 0L).second)
-        // Ungueltige Nummern: alle Grenzen der Vorlage
+        // Invalid numbers: all limits of the template
         assertEquals(2, finderAlarmGrenzen(v, a.copy(grenzen = listOf(9))).size)
     }
 

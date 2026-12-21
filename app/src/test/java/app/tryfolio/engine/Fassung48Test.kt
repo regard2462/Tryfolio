@@ -12,14 +12,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Kuerzen der Buchungen, erster Satz der aufklappbaren Hinweise, Zeichencodes in Feeds, Tausch und Fehlversuche.
+// Truncating the bookings, first sentence of the expandable notes, character codes in feeds, swap and failed attempts.
 class Fassung48Test {
 
     private fun tx(i: Int, typ: TxType) = Transaction("t$i", i * 1000L, typ, "Buchung $i", amount = 1.0)
 
     @Test
     fun kuerzenBehaeltDividenden() {
-        // Zwei Buchungen ueber der Grenze, die aelteste und die dritte sind Dividenden: beide bleiben, dafuer fallen die zwei aeltesten uebrigen weg
+        // Two bookings over the limit, the oldest and the third are dividends: both stay, instead the two oldest of the rest drop out
         val liste = (0 until Trading.MAX_BUCHUNGEN + 2).map { i -> tx(i, if (i == 0 || i == 2) TxType.DIVIDEND else TxType.DEPOSIT) }
         val gekuerzt = Trading.kuerzen(liste.shuffled())
         assertEquals(Trading.MAX_BUCHUNGEN, gekuerzt.size)
@@ -28,18 +28,18 @@ class Fassung48Test {
         assertFalse(gekuerzt.any { it.id == "t1" })
         assertFalse(gekuerzt.any { it.id == "t3" })
         assertEquals(gekuerzt.sortedBy { it.ts }, gekuerzt)
-        // Unter der Grenze bleibt alles, nur sortiert
+        // Under the limit everything stays, only sorted
         assertEquals(3, Trading.kuerzen(listOf(tx(2, TxType.BUY), tx(1, TxType.SELL), tx(3, TxType.DIVIDEND))).size)
     }
 
     @Test
     fun ersterSatzTrenntNurEchteSaetze() {
-        // Seit 0.68 (MEHR_AB = 160) wird erst getrennt, wenn genug Rest fuer das Aufklappen bleibt; die Beispiele sind entsprechend lang
+        // Since 0.68 (MEHR_AB = 160) it is only split when enough remains for expanding; the examples are long accordingly
         val text = "Die Gründe sind Vermutungen, die aus den Schlagzeilen des Tages entstehen. Ohne passende Schlagzeile steht da, ob der Wert mit seinem Markt lief, und der Rest des Satzes ist lang genug, damit sich das Aufklappen lohnt und der Aufwand den Platz rechtfertigt. Keine Empfehlung."
         val (kurz, rest) = ersterSatz(text)
         assertEquals("Die Gründe sind Vermutungen, die aus den Schlagzeilen des Tages entstehen.", kurz)
         assertTrue(rest.startsWith("Ohne passende"))
-        // Abkuerzungen und kurze Texte bleiben ganz
+        // Abbreviations and short texts stay whole
         assertEquals("" , ersterSatz("Zinsen von 2 % p. a. gelten ab heute.").second)
         assertEquals("", ersterSatz("Kurz. Und noch kürzer.").second)
         val lang = "Das ist z. B. ein Satz mit einer Abkürzung mitten im Text und genug Länge. Danach folgt ein zweiter Satz, der auch lang genug ist, damit der gekürzte Teil allein stehen kann und der Rest erst nach dem Aufklappen erscheint, ohne dass eine Zeile leer wirkt."

@@ -28,16 +28,16 @@ import app.tryfolio.engine.Derivatives
 import app.tryfolio.i18n.S
 import app.tryfolio.market.LobbyWelt
 
-// Lobbyarbeit in Europa (seit 5.9): je Register eine Zeile mit dem gemeldeten Jahresaufwand; ein Tipp zeigt
-// Vollzeitstellen, Themen und den Link zum Eintrag. Nur, wenn die Firma in einem der Register steht. Gibt es auf der
-// Seite das Thema „Politik und Behoerden“ (US-Aktien), steht die Lobbyarbeit dort als eine aufklappbare Zeile unter dem
-// Lobbying in den USA; sonst als eigener Abschnitt.
+// Lobbying in Europe (since 5.9): per register one row with the reported annual expenditure; a tap shows
+// full-time positions, topics and the link to the entry. Only if the company is in one of the registers. If the
+// page has the topic „Politik und Behoerden“ (politics and authorities; US stocks), the lobbying is there as one expandable row below
+// lobbying in the USA; otherwise as its own section.
 @Composable
 internal fun LobbyWeltKarte(state: AppState, symbol: String, merker: SeitenMerker? = null) {
     var eintraege by gemerkt<List<LobbyWelt.Eintrag>>(merker, "lobby/eintraege") { emptyList() }
     var geladen by gemerkt(merker, "lobby/geladen") { false }
     LaunchedEffect(symbol) {
-        // Schon gelesen (Merker der Seite): beim Zurueckscrollen nichts neu holen
+        // Already read (page's memo): fetch nothing anew when scrolling back
         if (geladen) return@LaunchedEffect
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val d = state.behoerden.lobbyWelt
@@ -70,14 +70,14 @@ internal fun LazyListScope.lobbyAbschnitt(merker: SeitenMerker) {
 
 private fun betrag(v: Long) = Fmt.mitSymbol(Fmt.compact(v.toDouble()), Derivatives.currencySymbol("EUR"))
 
-// Gemeldeter Jahresaufwand eines Registers: Spanne, Untergrenze oder Strich.
+// Reported annual expenditure of a register: range, lower bound or dash.
 private fun aufwand(e: LobbyWelt.Eintrag): String = when {
     e.von != null && e.bis != null -> LobbyWelt.spanne(betrag(e.von), betrag(e.bis)) ?: S.lwSpanne(betrag(e.von), betrag(e.bis))
     e.von != null -> S.lwAb(betrag(e.von))
     else -> "–"
 }
 
-// Einzelheiten eines Registereintrags: Name, Berichtsjahr, Vollzeitstellen, Taetigkeiten, Themen und der Link.
+// Details of a register entry: name, reporting year, full-time positions, activities, topics and the link.
 @Composable
 private fun RegisterEinzelheiten(e: LobbyWelt.Eintrag, uri: androidx.compose.ui.platform.UriHandler) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -100,8 +100,8 @@ private fun RegisterEinzelheiten(e: LobbyWelt.Eintrag, uri: androidx.compose.ui.
     }
 }
 
-// Eine Zeile im Thema „Politik und Behoerden“, gebaut wie dessen Zeilen: Bezeichnung, Jahresaufwand des ersten
-// Registers, aufgeklappt je Register der Aufwand mit den Einzelheiten.
+// A row in the „Politik und Behoerden“ topic, built like its rows: label, annual expenditure of the first
+// register, expanded per register the expenditure with the details.
 private fun lobbyZeileModell(eintraege: List<LobbyWelt.Eintrag>, offen: androidx.compose.runtime.MutableState<Set<String>>, uri: androidx.compose.ui.platform.UriHandler): ListenModell =
     ListenModell(
         titel = "", gross = true, kern = null, immerOffen = true,
@@ -137,7 +137,7 @@ private fun lobbyModell(eintraege: List<LobbyWelt.Eintrag>, offen: androidx.comp
                 val grau = MaterialTheme.colorScheme.onSurfaceVariant
                 val auf = e.l in offen.value
                 MitTrenner(zi > 0) { Column(Modifier.fillMaxWidth().clickable { offen.value = if (e.l in offen.value) offen.value - e.l else offen.value + e.l }.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    // Register links, Betrag rechts in derselben Zeile; der Betrag bricht nicht um
+                    // Register on the left, amount on the right in the same row; the amount does not wrap
                     Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(S.lwRegister(e.l), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(12.dp))

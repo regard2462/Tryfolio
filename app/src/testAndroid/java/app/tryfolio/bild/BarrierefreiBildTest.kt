@@ -6,15 +6,15 @@ import app.tryfolio.i18n.Runde7bTexte
 import org.junit.Test
 
 /*
- * Barrierefreiheit und Darstellung der kleinen Szenen ohne Referenzbild (die Bilder liegen bei den Bildtests der Szenen).
- * Geprueft wird in Deutsch und Englisch, hell und dunkel, bei Schriftgroesse 1,0 und 2,0 (WCAG 1.4.4, 200 Prozent):
- *   Zielgroesse (A11Y-ZIEL-24, A11Y-ZIEL-48), Beschriftung (A11Y-NAME), Kontrast aus Pixeln (A11Y-KONTRAST, A11Y-KONTRAST-SYMBOL),
- *   Abschneiden (TXT-ABSCHNEIDEN), Wort mitten getrennt (TXT-WORTBRUCH), einzelnes Zeichen in der letzten Zeile (TXT-WAISE).
- * Die Messungen stehen in BarrierefreiPruefer.kt, die Regeln in den Designregeln des Projekts.
+ * Accessibility and rendering of the small scenes without a reference image (the images belong to the scenes' image tests).
+ * Checked in German and English, light and dark, at font scale 1.0 and 2.0 (WCAG 1.4.4, 200 percent):
+ *   target size (A11Y-ZIEL-24, A11Y-ZIEL-48), labelling (A11Y-NAME), contrast from pixels (A11Y-KONTRAST, A11Y-KONTRAST-SYMBOL),
+ *   clipping (TXT-ABSCHNEIDEN), word broken in the middle (TXT-WORTBRUCH), single character in the last line (TXT-WAISE).
+ * The measurements are in BarrierefreiPruefer.kt, the rules in the project's design rules.
  *
- * Bekannte Befunde stehen in app/src/test/resources/barrierefrei-bekannt.txt. Der Test scheitert bei jedem neuen Befund und
- * ebenso, wenn ein bekannter behoben ist (dann die Zeile streichen). Die Bilder der Lauefe liegen unter app/build/a11y/<Szene>/,
- * die Befunde mit Einzelheiten unter app/build/a11y/befunde/<Test>.txt.
+ * Known findings are listed in app/src/test/resources/barrierefrei-bekannt.txt. The test fails on every new finding and
+ * likewise when a known one is fixed (then delete the line). The images of the runs are under app/build/a11y/<Szene>/,
+ * the findings with details under app/build/a11y/befunde/<Test>.txt.
  */
 class BarrierefreiBildTest : BildTestBasis() {
 

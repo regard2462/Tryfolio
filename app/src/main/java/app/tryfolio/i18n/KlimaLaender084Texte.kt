@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// [0.84] Zweisprachige Texte fuer die Klimawandel-Laenderansicht (B18, OFFEN-Fassung mit CCKP + Weltbank CC BY 4.0).
+// [0.84] Bilingual texts for the climate change country view (B18, OFFEN version with CCKP + World Bank CC BY 4.0).
 internal object KlimaLaender084Texte {
 
     fun text(deutsch: Boolean, schluessel: String, vararg werte: String): String {

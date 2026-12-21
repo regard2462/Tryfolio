@@ -1,7 +1,7 @@
 package app.tryfolio.plattform
 
-// Eingebetteter Browser fuer MarketWatch-Artikel und das Finanzwissen am Rechner (WebBaustein der Desktop-Fassung).
-// Auf Android uebernimmt das die Web-Ansicht, hier gibt es nichts zu laden.
+// Embedded browser for MarketWatch articles and the financial knowledge on the computer (WebBaustein of the desktop version).
+// On Android the web view does that, here there is nothing to load.
 object WebBaustein {
     val groesseMb: Int = 0
     fun noetig(link: String): Boolean = false

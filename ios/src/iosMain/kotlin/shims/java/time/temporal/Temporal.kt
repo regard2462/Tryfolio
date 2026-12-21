@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 
-/* Ersatz fuer java.time.temporal: Felder, Zugriff auf Felder und die Anpasser aus TemporalAdjusters. */
+/* Substitute for java.time.temporal: fields, access to fields and the adjusters from TemporalAdjusters. */
 
 open class UnsupportedTemporalTypeException(message: String?, cause: Throwable? = null) : DateTimeException(message, cause)
 
@@ -75,12 +75,12 @@ fun interface TemporalAdjuster {
     fun adjustInto(temporal: Temporal): Temporal
 }
 
-/** Feld nicht vorhanden: wie Java eine UnsupportedTemporalTypeException. */
+/** Field not present: like Java an UnsupportedTemporalTypeException. */
 internal fun nichtUnterstuetzt(field: TemporalField): Nothing = throw UnsupportedTemporalTypeException("Unsupported field: $field")
 
 object TemporalAdjusters {
 
-    /** Anpasser fuer Datumswerte: wendet [f] auf das Datum an und behaelt Uhrzeit und Zone. */
+    /** Adjuster for date values: applies [f] to the date and keeps time and zone. */
     private fun datum(f: (LocalDate) -> LocalDate): TemporalAdjuster = TemporalAdjuster { t ->
         when (t) {
             is LocalDate -> f(t)
@@ -103,7 +103,7 @@ object TemporalAdjusters {
     fun firstInMonth(dayOfWeek: DayOfWeek): TemporalAdjuster = dayOfWeekInMonth(1, dayOfWeek)
     fun lastInMonth(dayOfWeek: DayOfWeek): TemporalAdjuster = dayOfWeekInMonth(-1, dayOfWeek)
 
-    /** Wie Java: ordinal >= 0 zaehlt vom Monatsanfang (0 = letzter im Vormonat), < 0 vom Monatsende. */
+    /** Like Java: ordinal >= 0 counts from the start of the month (0 = last in the previous month), < 0 from the end of the month. */
     fun dayOfWeekInMonth(ordinal: Int, dayOfWeek: DayOfWeek): TemporalAdjuster {
         val dow = dayOfWeek.value
         return if (ordinal >= 0) datum { d ->

@@ -5,8 +5,8 @@ import app.tryfolio.market.Prognose
 import app.tryfolio.market.Symbols
 import java.util.concurrent.ConcurrentHashMap
 
-// Prognosemaerkte zu einem Wert (PrognoseWert): Suche bei Polymarket mit dem Firmennamen und dem Kuerzel, fuenf Minuten
-// zwischengespeichert je Wert. Nur Polymarket: die Bedingungen von Kalshi liessen sich nicht lesen.
+// Prediction markets on a security (PrognoseWert): search at Polymarket with the company name and the symbol, cached for five minutes
+// per security. Only Polymarket: the terms of Kalshi could not be read.
 private val prognoseWertSpeicher = ConcurrentHashMap<String, Pair<Long, List<Prognose.Ereignis>>>()
 
 internal suspend fun AppState.prognoseFuerWert(symbol: String): List<Prognose.Ereignis> {

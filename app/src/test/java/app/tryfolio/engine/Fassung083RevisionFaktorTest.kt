@@ -14,20 +14,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
 
-// [0.83] Schaetzungsrevisionen (Revisionen) und Kursfaktoren. Die Reihen von Apple, S&P 500, Zinsen, Dollar und Oel
-// stammen von Yahoo (Tagesschlusskurse bis 11/2026), die Sollwerte rechnete ein eigenes Python-Skript nach derselben Vorschrift
-// (gemeinsame Tage, einfache Renditen von Tag zu Tag, letzte 730 Tage, Kovarianz durch Varianz).
+// [0.83] estimate revisions (Revisionen) and price factors. The series of Apple, S&P 500, interest rates, dollar and oil
+// come from Yahoo (daily closing prices up to 11/2026), the target values were computed by a separate Python script by the same rule
+// (common days, simple day-to-day returns, last 730 days, covariance divided by variance).
 class Fassung083RevisionFaktorTest {
 
-    // ------------------------------------------------------------ Revisionen
+    // ------------------------------------------------------------ revisions
 
-    // Auszug der Antwort von quoteSummary (AAPL, 23.11.2026): Periode 0y
+    // excerpt of the quoteSummary response (AAPL, 23.11.2026): period 0y
     private val apple = """[{"period":"0y","endDate":"2027-09-30","earningsEstimate":{"numberOfAnalysts":{"raw":40,"fmt":"40"}},
         "epsTrend":{"current":{"raw":9.42944},"7daysAgo":{"raw":9.4177},"30daysAgo":{"raw":9.59083},"60daysAgo":{"raw":9.60132},"90daysAgo":{"raw":9.5528},"epsTrendCurrency":"USD"},
         "epsRevisions":{"upLast7days":{"raw":6},"upLast30days":{"raw":7},"downLast30days":{"raw":23},"downLast7Days":{"raw":21},"downLast90days":{},"epsRevisionsCurrency":"USD"}},
         {"period":"0q","endDate":"2026-12-31"}]"""
 
-    // Firma ohne Analysten (NATH): alle Felder leer
+    // company without analysts (NATH): all fields empty
     private val leer = """[{"period":"0y","endDate":"2027-04-30","earningsEstimate":{"numberOfAnalysts":{}},
         "epsTrend":{"current":{},"7daysAgo":{},"30daysAgo":{},"60daysAgo":{},"90daysAgo":{},"epsTrendCurrency":null},
         "epsRevisions":{"upLast7days":{},"upLast30days":{},"downLast30days":{},"downLast7Days":{},"downLast90days":{},"epsRevisionsCurrency":null}},
@@ -62,7 +62,7 @@ class Fassung083RevisionFaktorTest {
         val z = Revisionen.auswerten(e)!!
         assertNull(z.richtung)
         assertEquals(0, z.hoch30)
-        // nur eine Seite einer Zaehlung zaehlt nicht
+        // only one side of a count does not count
         assertNull(Revisionen.auswerten(Revisionen.Eingabe("0y", hoch30 = 4)))
     }
 
@@ -71,16 +71,16 @@ class Fassung083RevisionFaktorTest {
         assertEquals(Revisionen.Richtung.STEIGEND, Revisionen.richtung(10.6, 10.0)!!.first)
         assertEquals(Revisionen.Richtung.UNVERAENDERT, Revisionen.richtung(10.04, 10.0)!!.first)
         assertEquals(Revisionen.Richtung.FALLEND, Revisionen.richtung(9.0, 10.0)!!.first)
-        // Verlust schrumpft von -2 auf -1: plus 50 Prozent
+        // loss shrinks from -2 to -1: plus 50 percent
         val v = Revisionen.richtung(-1.0, -2.0)!!
         assertEquals(Revisionen.Richtung.STEIGEND, v.first)
         assertEquals(50.0, v.second!!, 1e-9)
-        // Basis null: nur Richtung, kein Prozent
+        // base zero: only direction, no percent
         val n = Revisionen.richtung(0.3, 0.0)!!
         assertEquals(Revisionen.Richtung.STEIGEND, n.first)
         assertNull(n.second)
         assertEquals(Revisionen.Richtung.UNVERAENDERT, Revisionen.richtung(0.0, 0.0)!!.first)
-        // fast null als Basis: Prozent ueber 999 entfaellt
+        // almost zero as base: percent above 999 is dropped
         assertNull(Revisionen.richtung(1.0, 0.0005)!!.second)
         assertNull(Revisionen.richtung(null, 1.0))
         assertNull(Revisionen.richtung(1.0, null))
@@ -102,11 +102,11 @@ class Fassung083RevisionFaktorTest {
         assertEquals(listOf("0y", "+1y"), Revisionen.alle(listOf(a, b)).map { it.periode })
     }
 
-    // ------------------------------------------------------------ Kursfaktoren
+    // ------------------------------------------------------------ price factors
 
     private val tagMs = 86_400_000L
 
-    // Tag t als Kerze mittags UTC
+    // day t as candle at noon UTC
     private fun kerze(tag: Long, c: Double) = Candle(tag * tagMs + 12 * 3_600_000L, c, c, c, c)
 
     private fun reihe(tage: List<Long>, renditen: DoubleArray, start: Double = 100.0): List<Candle> {
@@ -163,7 +163,7 @@ class Fassung083RevisionFaktorTest {
         val x = DoubleArray(199) { rnd.nextGaussian() * 0.01 }
         val w = reihe(tage, DoubleArray(199) { 0.5 * x[it] })
         assertNull(Kursfaktoren.beta(w, reihe(tage, x), Faktor.INDEX))
-        // genau 250 Renditen reichen, 249 nicht
+        // exactly 250 returns are enough, 249 are not
         val t251 = (0L until 251L).toList()
         val x250 = DoubleArray(250) { rnd.nextGaussian() * 0.01 }
         assertNotNull(Kursfaktoren.beta(reihe(t251, DoubleArray(250) { x250[it] * 2 + rnd.nextGaussian() * 0.002 }), reihe(t251, x250), Faktor.INDEX))
@@ -202,12 +202,12 @@ class Fassung083RevisionFaktorTest {
         val x = DoubleArray(699) { rnd.nextGaussian() * 0.01 }
         val faktor = reihe(alle, x)
         val wert = reihe(alle, DoubleArray(699) { 1.5 * x[it] })
-        // jeder siebte Tag fehlt beim Faktor: die Rendite des Werts laeuft ueber dieselbe Spanne, Steigung bleibt nahe 1,5
+        // every seventh day is missing for the factor: the stock's return runs over the same span, slope stays close to 1.5
         val luecke = faktor.filterIndexed { i, _ -> i % 7 != 3 }
         val b = Kursfaktoren.beta(wert, luecke, Faktor.INDEX)!!
         assertTrue(b.renditen < 600)
         assertEquals(1.5, b.beta, 0.02)
-        // Faktor ohne gemeinsame Tage
+        // factor without common days
         assertNull(Kursfaktoren.beta(wert, faktor.map { it.copy(t = it.t + 1000 * tagMs) }.take(1), Faktor.INDEX))
     }
 
@@ -218,7 +218,7 @@ class Fassung083RevisionFaktorTest {
         val dz = DoubleArray(499) { rnd.nextGaussian() * 0.05 }
         var z = 4.0
         val zins = tage.mapIndexed { i, t -> if (i > 0) z += dz[i - 1]; kerze(t, z) }
-        // Aktie verliert 2 Prozent je Prozentpunkt Zinsanstieg
+        // stock loses 2 percent per percentage point of rate increase
         val w = reihe(tage, DoubleArray(499) { -0.02 * dz[it] })
         val b = Kursfaktoren.beta(w, zins, Faktor.ZINS)!!
         assertEquals(-0.02, b.beta, 1e-9)

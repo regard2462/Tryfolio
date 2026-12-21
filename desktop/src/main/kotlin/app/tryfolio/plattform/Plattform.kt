@@ -3,17 +3,17 @@ package app.tryfolio.plattform
 import java.io.File
 import java.util.Properties
 
-// Was Windows und Linux anders erledigen als Android. Gegenstueck zu Plattform.kt im Android-Quellsatz;
-// beide haben dieselben oeffentlichen Teile.
+// What Windows and Linux do differently from Android. Counterpart to Plattform.kt in the Android source set;
+// both have the same public parts.
 object Plattform {
-    // Ordner fuer Depot, Einstellungen und Zwischenspeicher.
+    // Folder for portfolio, settings and cache.
     lateinit var daten: File
         private set
 
-    // Einmal beim Start (Main.kt).
+    // Once at start (Main.kt).
     fun init(ordner: File) {
         ordner.mkdirs()
-        // Nur der eigene Benutzer darf den Datenordner lesen: Depot, Einstellungen, Tresor
+        // Only the own user may read the data folder: portfolio, settings, vault
         runCatching {
             java.nio.file.Files.setPosixFilePermissions(ordner.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))
         }.onFailure {
@@ -24,16 +24,16 @@ object Plattform {
         daten = ordner
     }
 
-    // Datenordner nach Art des Systems: Windows %APPDATA%\Tryfolio, macOS ~/Library/Application Support/Tryfolio,
-    // Linux $XDG_DATA_HOME/tryfolio (sonst ~/.local/share/tryfolio). Gibt es nur den Ordner einer frueheren
-    // Fassung (Name in alt), wird er umbenannt; klappt das nicht, nutzt die App diesen Ordner. Die
-    // Systemeigenschaft tryfolio.daten setzt einen anderen Ordner (Tests).
+    // Data folder by type of system: Windows %APPDATA%\Tryfolio, macOS ~/Library/Application Support/Tryfolio,
+    // Linux $XDG_DATA_HOME/tryfolio (otherwise ~/.local/share/tryfolio). If only the folder of an earlier
+    // version exists (name in alt), it is renamed; if that fails, the app uses that folder. The
+    // system property tryfolio.daten sets a different folder (tests).
     fun standardOrdner(): File {
         System.getProperty("tryfolio.daten")?.takeIf { it.isNotBlank() }?.let { return File(it) }
         return ordnerFuer(System.getProperty("os.name").orEmpty(), System.getProperty("user.home"), System.getenv("APPDATA"), System.getenv("XDG_DATA_HOME"))
     }
 
-    // Die Auswahl je System, mit allen Eingaben als Parameter (pruefbar ohne das jeweilige Betriebssystem).
+    // The selection per system, with all inputs as parameters (testable without the respective operating system).
     fun ordnerFuer(os: String, home: String, appdata: String?, xdgDaten: String?): File {
         val (basis, neu, alt) = if (os.startsWith("Windows")) {
             Triple(appdata ?: "$home\\AppData\\Roaming", "Tryfolio", "Troetenrepublik")
@@ -48,29 +48,29 @@ object Plattform {
         return ordner
     }
 
-    // Seiten lassen sich nicht in die App einbetten; sie oeffnen im Browser.
+    // Pages cannot be embedded in the app; they open in the browser.
     val webAnsicht: Boolean = false
 
-    // Windows, macOS oder Linux (Maus und Tastatur statt Finger).
+    // Windows, macOS or Linux (mouse and keyboard instead of finger).
     val desktop: Boolean = true
 
-    // Kein Bewegungssensor.
+    // No motion sensor.
     val schuetteln: Boolean = false
 
-    // Neue Fassungen kommen als Paket; die App fragt danach.
+    // New versions come as a package; the app asks for them.
     val aktualisierbar: Boolean = true
 
-    // Es gibt Mitteilungen (im Browser nicht).
+    // There are notifications (not in the browser).
     val mitteilungen: Boolean = true
 
-    // Kurse kommen live aus dem Netz (im Browser aus einem mitgelieferten Stand).
+    // Prices come live from the network (in the browser from a bundled snapshot).
     val kursabruf: Boolean = true
 
-    // Datei aus assets/ der App, die hier im Klassenpfad liegt.
+    // File from assets/ of the app, which here is on the classpath.
     fun asset(name: String): ByteArray =
         (Plattform::class.java.classLoader.getResourceAsStream(name) ?: error("Ressource fehlt: $name")).use { it.readBytes() }
 
-    // Am Desktop gibt es keine Akku-Optimierung und keine Widgets.
+    // On the desktop there is no battery optimisation and there are no widgets.
     fun appEinstellungenOeffnen() {}
 
     private val logoDatei by lazy { File(daten, "logo_looks.properties") }
@@ -86,6 +86,6 @@ object Plattform {
         runCatching { SichereDatei(logoDatei).schreiben(java.io.ByteArrayOutputStream().also { logoLooks.store(it, null) }.toByteArray()) }
     }
 
-    // [0.85] Am Desktop besteht kein Mobilfunk-Datenvolumen.
+    // [0.85] On the desktop there is no mobile data volume.
     fun istWlan(): Boolean = true
 }

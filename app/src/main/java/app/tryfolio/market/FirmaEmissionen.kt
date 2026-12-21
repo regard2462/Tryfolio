@@ -7,17 +7,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
-// Direkte Treibhausgas-Emissionen je Firma aus zwei mitgelieferten Dateien: firmen/emissionen.json (Greenhouse Gas Reporting Program
-// der US-Umweltbehoerde EPA, tools/daten/emissionen.py) und firmen/emissionen-eu.json (geprueften Emissionen des EU-Emissionshandels
-// aus dem Unionsregister der EU-Kommission, tools/daten/emissionen_eu.py). Enthalten sind nur meldepflichtige Anlagen, kein
-// Gesamtfussabdruck. Zuordnung ueber das Kuerzel im Katalog (Feld y, vom Erzeuger nach dem Namen des Betreibers oder der
-// Muttergesellschaft gesetzt) oder ueber den Firmennamen, nur bei eindeutigem Treffer. Reines Lesen und Rechnen, ohne Netz.
+// Direct greenhouse gas emissions per company from two bundled files: firmen/emissionen.json (Greenhouse Gas Reporting Program
+// of the US environmental agency EPA, tools/daten/emissionen.py) and firmen/emissionen-eu.json (verified emissions of the EU Emissions Trading System
+// from the Union Registry of the European Commission, tools/daten/emissionen_eu.py). Only installations subject to reporting are included, not a
+// total footprint. Assignment via the ticker in the catalog (field y, set by the generator after the name of the operator or the
+// parent company) or via the company name, only on an unambiguous match. Pure reading and computing, without network.
 object FirmaEmissionen {
 
     const val DATEI = "firmen/emissionen.json"
     const val DATEI_EU = "firmen/emissionen-eu.json"
 
-    // gebiet: "US" oder "EU" (bei EU-Anlagen steht im Feld staat das Land); fruehere: Tonnen der Jahre vor dem letzten, neueste zuerst
+    // gebiet: "US" or "EU" (for EU installations the field staat holds the country); fruehere: tonnes of the years before the last, newest first
     class Standort(
         val name: String,
         val staat: String,
@@ -30,7 +30,7 @@ object FirmaEmissionen {
 
     class Firma(val name: String, val tonnen: List<Double>, val anlagen: List<Int>, val standorte: List<Standort>)
 
-    // firmen: Schluessel "y:KUERZEL" oder zusammengeschriebener Firmenname
+    // firmen: key "y:KUERZEL" or company name written together
     class Datei(val stand: String, val jahr0: Int, val firmen: Map<String, Firma>, val gebiet: String = "US")
 
     class Teil(val datei: Datei, val firma: Firma)
@@ -43,8 +43,8 @@ object FirmaEmissionen {
         (a.standorte + b.standorte).sortedByDescending { maxOf(it.tonnen, it.fruehere.maxOrNull() ?: 0.0) }.take(6),
     )
 
-    // Liest die Datei; null bei kaputtem JSON oder ohne Firmen. Gleiche Schluessel (ExxonMobil, Exxon Mobil) und gleiche Kuerzel
-    // werden addiert.
+    // Reads the file; null for broken JSON or without companies. Identical keys (ExxonMobil, Exxon Mobil) and identical tickers
+    // are added up.
     fun lesen(text: String): Datei? = runCatching {
         val o = Json.parseToJsonElement(text) as? JsonObject ?: return null
         if (o.ganz("format") != 1) return null
@@ -76,12 +76,12 @@ object FirmaEmissionen {
         if (aus.isEmpty()) null else Datei(o.text("stand"), o.ganz("jahr0"), aus, gebiet)
     }.getOrNull()
 
-    // Eingebaute oder geprueft nachgeladene Dateien, einmal je Prozess gelesen.
+    // Built-in or verified later-loaded files, read once per process.
     val aktuell: Datei? by lazy { runCatching { lesen(Daten.text(DATEI)) }.getOrNull() }
     val europa: Datei? by lazy { runCatching { lesen(Daten.text(DATEI_EU)) }.getOrNull() }
 
-    // Die Firma, wenn das Kuerzel im Katalog zugeordnet ist oder einer ihrer Namen genau dem einer Muttergesellschaft entspricht;
-    // sonst null.
+    // The company if the ticker is assigned in the catalog or one of its names matches exactly that of a parent company;
+    // otherwise null.
     fun fuer(d: Datei?, namen: List<String>, symbol: String? = null): Firma? {
         d ?: return null
         if (symbol != null) d.firmen["y:$symbol"]?.let { return it }
@@ -89,36 +89,36 @@ object FirmaEmissionen {
         return treffer.singleOrNull()
     }
 
-    // Treffer in allen Dateien (USA, EU)
+    // Matches in all files (USA, EU)
     fun teile(symbol: String, namen: List<String>, dateien: List<Datei?> = listOf(aktuell, europa)): List<Teil> =
         dateien.mapNotNull { d -> if (d == null) null else fuer(d, namen, symbol)?.let { f -> Teil(d, f) } }
 
-    // Jahre der Reihe ab dem ersten mit Emissionen, hoechstens die letzten zehn
+    // Years of the series from the first one with emissions, at most the last ten
     class Stand(
         val jahr: Int,
         val tonnen: Double,
-        // Aenderung gegen das Vorjahr in Prozent; null ohne Vorjahr
+        // Change against the previous year in percent; null without a previous year
         val aenderung: Double?,
         val reihe: List<Pair<Int, Double>>,
         val anlagen: Int,
         val standorte: List<Standort>,
-        // Gebiete mit Emissionen im Jahr: "US", "EU"
+        // Areas with emissions in the year: "US", "EU"
         val gebiete: List<String> = listOf("US"),
     )
 
-    // Stand einer einzelnen Datei; null, wenn die Firma im letzten Jahr nichts gemeldet hat.
+    // State of a single file; null if the company reported nothing in the last year.
     fun auswerten(d: Datei, f: Firma): Stand? = auswerten(listOf(Teil(d, f)))
 
-    // Stand aus allen Dateien der Firma. Gerechnet wird im letzten Jahr, das alle Dateien haben, damit USA und EU gleich weit
-    // reichen (die EPA-Daten kommen mit mehr Verzug als die EU-Daten). Standorte zeigen die Tonnen dieses Jahres, Standorte ohne
-    // Angabe fuer dieses Jahr entfallen. Null, wenn die Firma in diesem Jahr nichts gemeldet hat.
+    // State from all files of the company. The calculation uses the last year that all files have, so that the USA and the EU reach
+    // equally far (the EPA data arrives with more delay than the EU data). Sites show the tonnes of that year, sites without
+    // a figure for that year are dropped. Null if the company reported nothing in that year.
     fun auswerten(teile: List<Teil>): Stand? {
         if (teile.isEmpty()) return null
         val letzt = teile.minOf { it.datei.jahr0 + it.firma.tonnen.lastIndex }
         fun wert(t: Teil, jahr: Int) = t.firma.tonnen.getOrNull(jahr - t.datei.jahr0) ?: 0.0
         fun summe(jahr: Int) = teile.sumOf { wert(it, jahr) }
         val t = summe(letzt).takeIf { it > 0 } ?: return null
-        // Vorjahr nur, wenn alle Dateien es abdecken (sonst fehlt ein Gebiet in der Summe)
+        // Previous year only if all files cover it (otherwise an area is missing in the sum)
         val vor = if (teile.all { letzt - 1 >= it.datei.jahr0 }) summe(letzt - 1).takeIf { it > 0 } else null
         val erstes = maxOf(
             teile.minOf { tl -> tl.datei.jahr0 + tl.firma.tonnen.indexOfFirst { it > 0 }.let { i -> if (i < 0) Int.MAX_VALUE / 2 else i } },

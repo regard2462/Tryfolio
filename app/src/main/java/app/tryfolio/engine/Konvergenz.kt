@@ -3,40 +3,40 @@ package app.tryfolio.engine
 import app.tryfolio.market.Gesamt13f
 import app.tryfolio.market.SecInsider
 
-// Konvergenz (0.77): Aktien, bei denen im selben Zeitfenster mindestens zwei von drei Gruppen kaufen. Insider: Kaeufe
-// der letzten 90 Tage (verschiedene Personen, Meldetag). Kongress: Kaeufe der letzten 90 Tage nach Meldedatum
-// (verschiedene Abgeordnete und Senatoren). Fonds: im letzten Quartal der 13F-Melder mehr Zugaenge als Abgaenge und
-// netto Geld zugeflossen. Reine Rechnung aus Daten, die die App schon hat.
+// Convergence (0.77): stocks where at least two of three groups are buying in the same time window. Insiders: purchases
+// of the last 90 days (distinct persons, filing day). Congress: purchases of the last 90 days by filing date
+// (distinct representatives and senators). Funds: in the last quarter of the 13F filers more additions than exits and
+// net money inflow. Pure calculation from data the app already has.
 object Konvergenz {
 
     const val TAGE = 90
     private const val TAG_MS = 86_400_000L
 
-    // Je Wert: Zahl der Insider-Kaeufer, der Abgeordneten mit Kauf und der Netto-Kaeufer unter den Fonds (0: Gruppe kauft nicht).
+    // Per stock: number of insider buyers, of members of Congress with a purchase and of net buyers among the funds (0: group is not buying).
     class Zeile(val symbol: String, val name: String, val insider: Int, val kongress: Int, val fonds: Int) {
         val gruppen: Int get() = listOf(insider, kongress, fonds).count { it > 0 }
     }
 
-    // Kuerzel wie die Kurslisten der App: Aktienklassen BRK.B oder BRK/B werden zu BRK-B.
+    // Symbols as in the app's price lists: share classes BRK.B or BRK/B become BRK-B.
     fun kuerzel(k: String): String = k.trim().uppercase().replace(Regex("^([A-Z0-9]+)[./]([A-KM-Z])$"), "$1-$2")
 
-    // Verschiedene Personen mit einem Kauf (Meldetag ab bis bis, JJJJ-MM-TT), je Kuerzel, dazu der Name der Firma.
+    // Distinct persons with a purchase (filing day ab to bis, JJJJ-MM-TT), per symbol, plus the company name.
     fun insiderKaeufer(liste: List<SecInsider.Geschaeft>, ab: String, bis: String): Map<String, Pair<Int, String>> =
         liste.filter { it.kauf && it.wert > 0 && it.f.ifBlank { it.d } in ab..bis }.groupBy { kuerzel(it.k) }
             .mapValues { (_, g) -> g.map { it.person.trim().lowercase() }.toSet().size to g.first().e }
 
-    // Verschiedene Abgeordnete mit einem Kauf, gemeldet zwischen abMs und bisMs, je Kuerzel.
+    // Distinct members of Congress with a purchase, reported between abMs and bisMs, per symbol.
     fun kongressKaeufer(handel: List<KongressAuswertung.Handel>, abMs: Long, bisMs: Long): Map<String, Int> =
         handel.filter { it.kauf && it.gemeldet in abMs..bisMs }.groupBy { kuerzel(it.symbol) }.mapValues { (_, g) -> g.map { it.person }.toSet().size }
 
-    // Netto-Kaeufer je Kuerzel: mehr Zugaenge (Aufstocker und neue Halter) als Abgaenge, und netto Geld zugeflossen.
+    // Net buyers per symbol: more additions (increasers and new holders) than exits, and net money inflow.
     fun fondsKaeufer(d: Gesamt13f.Datei?): Map<String, Gesamt13f.Wert> =
         d?.werte?.values?.filter { !it.sonder && it.netto > 0 && it.fluss > 0 }?.associateBy { kuerzel(it.kuerzel) }.orEmpty()
 
-    // Erfuellt eine Gruppe: Zahl gleich 0 heisst, sie kauft nicht.
+    // Fulfils a group: count equal to 0 means it is not buying.
     fun fonds(w: Gesamt13f.Wert?): Int = w?.takeIf { !it.sonder && it.netto > 0 && it.fluss > 0 }?.netto ?: 0
 
-    // Werte mit mindestens zwei Gruppen, drei von drei zuerst, danach die meisten Kaeufer.
+    // Stocks with at least two groups, three of three first, then by the most buyers.
     fun liste(insider: Map<String, Pair<Int, String>>, kongress: Map<String, Int>, fonds: Map<String, Gesamt13f.Wert>): List<Zeile> {
         val symbole = insider.keys + kongress.keys + fonds.keys
         return symbole.map { s ->
@@ -45,7 +45,7 @@ object Konvergenz {
             .sortedWith(compareByDescending<Zeile> { it.gruppen }.thenByDescending { it.insider + it.kongress }.thenByDescending { it.fonds }.thenBy { it.symbol })
     }
 
-    // Fenster der Rechnung: Ende ist der letzte Tag der Insider-Daten (hoechstens heute); Beginn 90 Tage davor.
+    // Window of the calculation: end is the last day of the insider data (at most today); start 90 days before.
     class Fenster(val ab: String, val bis: String, val abMs: Long, val bisMs: Long)
 
     fun fenster(ende: java.time.LocalDate): Fenster {
@@ -53,7 +53,7 @@ object Konvergenz {
         return Fenster(ab.toString(), ende.toString(), ab.toEpochDay() * TAG_MS, (ende.toEpochDay() + 1) * TAG_MS - 1)
     }
 
-    // Die Zeile eines Werts, wenn er auf der Liste steht; fuer die Wertpapierseite.
+    // The row of a stock if it is on the list; for the security page.
     fun fuerWert(symbol: String, insider: List<SecInsider.Geschaeft>, kongressPersonen: Int, fonds: Gesamt13f.Wert?, f: Fenster): Zeile? {
         val k = kuerzel(symbol)
         val i = insiderKaeufer(insider.filter { kuerzel(it.k) == k }, f.ab, f.bis)[k]

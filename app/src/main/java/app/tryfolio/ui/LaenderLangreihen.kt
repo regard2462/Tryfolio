@@ -17,11 +17,11 @@ import app.tryfolio.i18n.S
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [Lange Reihen 0.78] Laenderblatt: Verbraucherpreise, kurzfristiger Zins und Staatsanleihen ueber Jahrhunderte aus den
-// historischen Statistiken der Notenbanken. Kernzeile mit Inflation und mittleren Zinsen, aufgeklappt Preisniveau
-// (logarithmisch), Zinsverlauf und die Inflation je Jahrhundert. Gilt fuer jedes Land der Datei.
+// [Long series 0.78] Country sheet: consumer prices, short-term interest rate and government bonds over centuries from the
+// historical statistics of the central banks. Core line with inflation and average interest rates, expanded price level
+// (logarithmic), interest rate history and inflation per century. Applies to every country in the file.
 
-// Datei einmal gelesen, gilt fuer alle Laender
+// File read once, applies to all countries
 private object LangreihenLader {
     @Volatile private var stand: Langreihen.Datei? = null
     @Volatile private var versucht = false
@@ -53,7 +53,7 @@ internal fun LaenderLangreihen(land: GlobusLand) {
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     val signal = LocalSignal.current
 
-    // Die Quelle verlangt die Nennung: einmal im Anhang des Blatts
+    // The source requires attribution: once in the sheet's appendix
     val sammler = LocalQuellenSammler.current
     SideEffect { if (sammler != null && sammler.none { it.name == l.quelle }) sammler.add(QuelleLink(l.quelle, l.adresse)) }
     val quelle = remember(l, d, I18n.locale) {

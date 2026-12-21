@@ -7,30 +7,30 @@ import app.tryfolio.market.Portfolioverlauf
 import java.util.TreeMap
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.90] Kaufwert in der Anzeigewaehrung mit dem Wechselkurs vom Kauftag.
-// Die App bucht in Euro: avgPrice und Posten stehen in Euro zum Kurs des Kaufs. Zeigt die App eine andere Waehrung, nahm sie
-// bisher den Kurs von heute auch fuer den Kaufwert. Dann fehlt der Waehrungseffekt im Ergebnis: Eine Euro-Aktie, gekauft bei
-// 1,05 Dollar je Euro und heute bei 1,15 Dollar je Euro, zeigte in Dollar 0 Prozent, obwohl der Dollarwert gestiegen ist.
-// Hier gilt: Kaufwert in Anzeigewaehrung = Summe (Stueck x Euro-Kaufpreis x Kurs am Kauftag). Je Kauf (Posten) getrennt, Kurs am
-// Kauftag oder letzter Handelstag davor. Ist Handels- gleich Anzeigewaehrung, ergibt das genau den Kaufpreis in dieser Waehrung.
-// Damit alle Anzeigen (Depotliste, Position, Summe, Widgets) ohne Umbau weiter in Euro rechnen und mit dem Kurs von heute umgestellt
-// werden, liefert faktor den Quotienten Kurs am Kauftag durch Kurs heute: Kaufwert in Euro mal faktor, dann mal Kurs von heute,
-// ergibt den Kaufwert in der Anzeigewaehrung. Fehlt der Verlauf (offline, noch nicht geladen), ist der Faktor 1 (Kurs von heute).
+// [0.90] Purchase value in the display currency at the exchange rate of the purchase day.
+// The app books in euros: avgPrice and lots are in euros at the rate of the purchase. If the app shows a different currency, it previously
+// used today's rate for the purchase value too. Then the currency effect is missing from the result: a euro stock, bought at
+// 1.05 dollars per euro and today at 1.15 dollars per euro, showed 0 percent in dollars, although the dollar value has risen.
+// Here: purchase value in display currency = sum (units x euro purchase price x rate on the purchase day). Separately per purchase (lot), rate on the
+// purchase day or last trading day before. If trading and display currency are the same, this gives exactly the purchase price in that currency.
+// So that all displays (portfolio list, position, sum, widgets) keep calculating in euros without rework and are converted with today's rate,
+// faktor returns the quotient of the rate on the purchase day by the rate today: purchase value in euros times faktor, then times today's rate,
+// gives the purchase value in the display currency. If the history is missing (offline, not yet loaded), the factor is 1 (today's rate).
 object KaufTagKurs {
-    // Anzeigewaehrung und ihr Kurs je Euro (heute); die Oberflaeche setzt sie. Euro und Vorgabe: kein Eingriff.
+    // Display currency and its rate per euro (today); the UI sets them. Euro and default: no intervention.
     @Volatile var anzeige: () -> Pair<String, Double> = { "EUR" to 1.0 }
 
-    // Tagesschlusskurse je Waehrung (Einheiten je Euro), Tag seit 1970 -> Kurs
+    // Daily closing rates per currency (units per euro), day since 1970 -> rate
     @Volatile private var reihen: Map<String, TreeMap<Long, Double>> = emptyMap()
     private val zwischen = ConcurrentHashMap<String, Double>()
 
-    // Stand des Verlaufs; die Oberflaeche liest ihn mit, damit Anzeigen nach dem Laden neu rechnen.
+    // State of the history; the UI reads it along so that displays recalculate after loading.
     @Volatile var stand: Int = 0
         private set
 
     fun hat(waehrung: String): Boolean = reihen[waehrung]?.isNotEmpty() == true
 
-    // Verlauf des Paars EUR<waehrung>=X merken (aufsteigend); leer oder zu kurz wird nicht gemerkt.
+    // Remember the history of the pair EUR<waehrung>=X (ascending); empty or too short is not remembered.
     fun setzen(waehrung: String, verlauf: List<Candle>) {
         val karte = handelstagKarte(verlauf)
         if (karte.isEmpty()) return
@@ -39,10 +39,10 @@ object KaufTagKurs {
         stand++
     }
 
-    // [0.90] Handelstag einer Tageskerze. Yahoo stempelt Devisen-Tageskerzen auf 00:00 Londoner Zeit, im Sommer also 23:00 UTC des
-    // Vortags (Kerze mit Stempel 20.07. 23:00 UTC = Handelstag 21.07.); im Winter 00:00 UTC. Wer einfach das UTC-Datum nimmt, ordnet
-    // im Sommer den Kurs dem Vortag zu und ein Kauf am Montag bekommt den Kurs vom Dienstag. Alles ab 21:00 UTC gehoert zum
-    // naechsten Tag (auch Boersen vor UTC wie Sydney); sonst bleibt das UTC-Datum.
+    // [0.90] Trading day of a daily candle. Yahoo stamps daily currency candles at 00:00 London time, in summer therefore 23:00 UTC of the
+    // previous day (candle stamped 20.07. 23:00 UTC = trading day 21.07.); in winter 00:00 UTC. Simply taking the UTC date assigns
+    // the rate to the previous day in summer, and a purchase on Monday gets Tuesday's rate. Everything from 21:00 UTC belongs to the
+    // next day (also exchanges ahead of UTC such as Sydney); otherwise the UTC date stays.
     private const val TAGESBEGINN_VERSCHIEBUNG_MS = 3 * 3_600_000L
     fun handelstag(t: Long): Long = Portfolioverlauf.tag(t + TAGESBEGINN_VERSCHIEBUNG_MS)
 
@@ -50,19 +50,19 @@ object KaufTagKurs {
         kerzen.sortedBy { it.t }.forEach { if (it.close.isFinite() && it.close > 0) put(handelstag(it.t), it.close) }
     }
 
-    // [0.90] Devisenkerzen mit dem Stempel auf ihren Handelstag gesetzt (00:00 UTC des Handelstags), fuer Zuordnungen nach Tag
-    // (Depotverlauf, Hebel-Umrechnung, Berichtswaehrung). Eine Kerze je Handelstag, aufsteigend.
+    // [0.90] Currency candles with the stamp set to their trading day (00:00 UTC of the trading day), for assignments by day
+    // (portfolio history, leverage conversion, reporting currency). One candle per trading day, ascending.
     fun handelstagKerzen(kerzen: List<Candle>): List<Candle> {
         val m = TreeMap<Long, Candle>()
         kerzen.sortedBy { it.t }.forEach { val t = Portfolioverlauf.ms(handelstag(it.t)); m[t] = it.copy(t = t) }
         return m.values.toList()
     }
 
-    // Zuruecksetzen (Tests)
+    // Reset (tests)
     fun leeren() { reihen = emptyMap(); zwischen.clear(); stand++; anzeige = { "EUR" to 1.0 } }
 
-    // Kurs je Euro am Zeitpunkt ts: Schluss des Tages oder des letzten Handelstags davor; vor dem Beginn der Reihe der erste.
-    // Ohne Zeitpunkt oder ohne Reihe null.
+    // Rate per euro at the time ts: close of the day or of the last trading day before; before the start of the series the first one.
+    // Null without a time or without a series.
     fun kursAm(karte: TreeMap<Long, Double>?, ts: Long): Double? {
         if (karte == null || karte.isEmpty() || ts <= 0L) return null
         return (Portfolioverlauf.kursAm(karte, Portfolioverlauf.tag(ts)) ?: karte.firstEntry().value).takeIf { it.isFinite() && it > 0 }
@@ -70,47 +70,47 @@ object KaufTagKurs {
 
     fun posten(p: Position): List<Lot> = p.lots.ifEmpty { listOf(Lot(p.qty, p.avgPrice, p.openedAt)) }
 
-    // Kaufwert der Posten in Euro mal Kurs am Kauftag (je Posten), also in der Waehrung der Karte. Posten ohne Kauftag oder
-    // ohne Kurs zaehlen mit heute.
+    // Purchase value of the lots in euros times the rate on the purchase day (per lot), i.e. in the currency of the card. Lots without a purchase day or
+    // without a rate count with today's.
     fun kaufwertInAnzeige(posten: List<Lot>, karte: TreeMap<Long, Double>?, heute: Double): Double =
         posten.sumOf { it.qty * it.price * kursFuer(karte, it.ts, heute) }
 
-    // Kurs fuer einen Kauf: der des Kauftags; ein Kauf am letzten Tag der Reihe oder danach (heute) gilt mit dem Kurs von heute.
+    // Rate for a purchase: that of the purchase day; a purchase on the last day of the series or after it (today) applies with today's rate.
     private fun kursFuer(karte: TreeMap<Long, Double>?, ts: Long, heute: Double): Double {
         if (karte == null || karte.isEmpty() || ts <= 0L || Portfolioverlauf.tag(ts) >= karte.lastKey()) return heute
         return kursAm(karte, ts) ?: heute
     }
 
-    // [0.90] Kurs je Euro, mit dem ein Kauf am Zeitpunkt ts in der Waehrung gebucht und angezeigt wird: derselbe wie fuer den Kaufwert
-    // (Tagesschluss des Kauftags oder letzter Handelstag davor; heute und ohne Verlauf der Kurs von heute).
+    // [0.90] Rate per euro at which a purchase at the time ts is booked and displayed in the currency: the same as for the purchase value
+    // (daily close of the purchase day or last trading day before; today and without a history, today's rate).
     fun kursFuerKauf(waehrung: String, ts: Long, heute: Double): Double {
         if (waehrung == "EUR" || waehrung.isEmpty() || !heute.isFinite() || heute <= 0.0) return heute
         return kursFuer(reihen[waehrung], ts, heute)
     }
 
-    // [0.90] Kurs je Euro, mit dem die Anzeige eines Werts in seiner eigenen Handelswaehrung rechnet: zeigt die App die Waehrung, in der
-    // der Wert notiert, rechnet das Positionsdetail mit dem Kurs der Notierung selbst (nativePrice durch price), nicht mit dem
-    // Kurs der Anzeigewaehrung. Buchung (Import) und Anzeige nehmen diesen einen Kurs, sonst weicht die Anzeige um den Unterschied
-    // der beiden Kursquellen von der Eingabe ab. Null: kein solcher Fall, es gilt der Kurs der Anzeigewaehrung.
+    // [0.90] Rate per euro with which the display of a security in its own trading currency calculates: if the app shows the currency in which
+    // the security is listed, the position detail calculates with the rate of the listing itself (nativePrice divided by price), not with the
+    // rate of the display currency. Booking (import) and display take this one rate, otherwise the display deviates from the input
+    // by the difference between the two price sources. Null: no such case, the rate of the display currency applies.
     fun nativKurs(anzeige: String, nativWaehrung: String, nativFaktor: Double): Double? =
         if (anzeige != "EUR" && anzeige.isNotEmpty() && anzeige == nativWaehrung && nativFaktor.isFinite() && nativFaktor > 0.0) nativFaktor else null
 
-    // Getippter Kaufpreis in der Anzeigewaehrung als Euro-Preis der Buchung: Kurs vom Kauftag, damit die Anzeige (Euro mal Kurs vom
-    // Kauftag) genau die Eingabe zeigt. Nicht gerundet, die Anzeige rundet auf Cent.
+    // Typed purchase price in the display currency as the euro price of the booking: rate of the purchase day, so that the display (euros times rate of the
+    // purchase day) shows exactly the input. Not rounded, the display rounds to cents.
     fun eingabeInEuro(eingabe: Double, waehrung: String, heute: Double, ts: Long): Double =
         Eingabegeld.inEuro(eingabe, kursFuerKauf(waehrung, ts, heute))
 
-    // Euro-Preis eines Kaufs vom Zeitpunkt ts in der Anzeigewaehrung (Vorbelegung des Eingabefelds, etwa der Schlusskurs des Tages).
+    // Euro price of a purchase at the time ts in the display currency (prefill of the input field, e.g. the closing price of the day).
     fun euroInEingabe(euro: Double, waehrung: String, heute: Double, ts: Long): Double =
         Eingabegeld.inAnzeige(euro, kursFuerKauf(waehrung, ts, heute))
 
-    // [0.90] Schlusskurs des Kauftags (Euro, Tagesverlauf der App: Notierung zum Kurs von heute umgerechnet) als Vorschlag in der
-    // Anzeigewaehrung. Notiert der Wert in der Anzeigewaehrung (nativ), ist es der echte Schlusskurs in ihr, Euro mal Kurs von heute,
-    // so wie ihn die Zeile "Schlusskurs" nennt; sonst der Euro-Preis zum Kurs vom Kauftag (Euro-Aktie in Dollar).
+    // [0.90] Closing price of the purchase day (euros, the app's daily history: listing converted at today's rate) as a suggestion in the
+    // display currency. If the security is listed in the display currency (nativ), it is the real closing price in it, euros times today's rate,
+    // as the line "Schlusskurs" (closing price) names it; otherwise the euro price at the rate of the purchase day (euro stock in dollars).
     fun vorschlag(euro: Double, waehrung: String, heute: Double, ts: Long, nativ: Boolean): Double =
         if (nativ) Eingabegeld.inAnzeige(euro, heute) else euroInEingabe(euro, waehrung, heute, ts)
 
-    // Quotient Kaufwert in Anzeigewaehrung durch (Kaufwert in Euro mal Kurs von heute); 1, wenn nichts zu tun ist.
+    // Quotient of purchase value in display currency by (purchase value in euros times today's rate); 1 if there is nothing to do.
     fun faktor(posten: List<Lot>, karte: TreeMap<Long, Double>?, heute: Double): Double {
         if (karte == null || !heute.isFinite() || heute <= 0.0) return 1.0
         val euro = posten.sumOf { it.qty * it.price }
@@ -119,7 +119,7 @@ object KaufTagKurs {
         return if (f.isFinite() && f > 0.0) f else 1.0
     }
 
-    // Faktor einer Position fuer die Waehrung (heute: ihr Kurs je Euro). Zwischengespeichert je Position und Stand des Verlaufs.
+    // Factor of a position for the currency (heute: its rate per euro). Cached per position and state of the history.
     fun faktor(p: Position, waehrung: String, heute: Double): Double {
         if (waehrung == "EUR" || waehrung.isEmpty()) return 1.0
         val karte = reihen[waehrung] ?: return 1.0
@@ -128,7 +128,7 @@ object KaufTagKurs {
         return zwischen.getOrPut(schluessel) { faktor(posten(p), karte, heute) }
     }
 
-    // Faktor einer Position fuer die gerade gezeigte Anzeigewaehrung.
+    // Factor of a position for the display currency currently shown.
     fun faktor(p: Position): Double {
         val (w, heute) = anzeige()
         return faktor(p, w, heute)

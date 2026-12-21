@@ -29,11 +29,11 @@ import app.tryfolio.i18n.S
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [0.78] Schuldentragfaehigkeit im Laenderblatt: Schulden und Zinsen gegen die Einnahmen, Zins gegen Wachstum, Reserven
-// gegen Schulden, je Kennzahl mit Ampel. Rechnung in engine/Schuldenlast.kt; Einnahmen, Zinsen, Wachstum und Reserven aus
-// der gebuendelten Datei (Weltbank), die Schuldenquote aus den Wirtschaftsdaten des Blatts (IWF).
+// [0.78] Debt sustainability in the country sheet: debt and interest against revenue, interest rate against growth, reserves
+// against debt, each metric with a traffic light. Calculation in engine/Schuldenlast.kt; revenue, interest, growth and reserves from
+// the bundled file (World Bank), the debt ratio from the sheet's economic data (IMF).
 
-// Die Datei einmal gelesen, gilt fuer alle Laender
+// The file read once, applies to all countries
 internal object SchuldenLader {
     @Volatile private var datei: Schuldenlast.Datei? = null
 
@@ -53,7 +53,7 @@ internal object SchuldenLader {
 internal fun LaenderSchulden(state: app.tryfolio.AppState, land: GlobusLand, imf: Imf.Datensatz?) {
     var datei by remember { mutableStateOf(SchuldenLader.gespeichert()) }
     LaunchedEffect(Unit) { if (datei == null) datei = SchuldenLader.laden() }
-    // [0.83] Bankensektor und Auslandsschulden der Weltbank (faule Kredite, Eigenkapital, Kredite an Private, Auslandsschulden und -dienst)
+    // [0.83] World Bank banking sector and external debt (non-performing loans, equity capital, loans to the private sector, external debt and debt service)
     val z083 = rememberLaender083(state, land, Laender083.Gruppe.SCHULDEN)
     val d = datei
     val tabelle = remember(d, imf) { if (d != null && imf != null) Schuldenlast.tabelle(d) { a3, jahr -> Imf.wert(imf, Imf.SCHULDEN, a3, jahr) } else emptyMap() }
@@ -74,7 +74,7 @@ internal fun LaenderSchulden(state: app.tryfolio.AppState, land: GlobusLand, imf
             SchuldenZeile(name, laender083Wert(z), null) { info = name to laender083Info(z) }
         }
         val alt = d != null && Alter.zustand(d.stand, Alter.profilFuer(Schuldenlast.DATEI), System.currentTimeMillis()) != Alter.Zustand.FRISCH
-        // Der Hinweis auf den Zentralstaat nur, wenn eine Zeile mit Einnahmen oder Zinsen rechnet
+        // The note on the central government only if a row calculates with revenue or interest
         val zentral = zeilen.any { it.art == Art.SCHULDEN_EINNAHMEN || it.art == Art.ZINS_EINNAHMEN || it.art == Art.ZINS_WACHSTUM }
         val hinweis = listOfNotNull(S.ml("sl.hinweis").takeIf { zentral }, S.ml("sl.stand", listOf(Alter.marke(d?.stand.orEmpty()))).takeIf { alt }).joinToString(" ")
         if (hinweis.isNotEmpty()) LbHinweis(hinweis)
@@ -88,7 +88,7 @@ private fun slWert(k: Schuldenlast.Kennzahl): String = when (k.art) {
     else -> Fmt.pct(k.wert, 0)
 }
 
-// Erklaerung mit den Groessen hinter dem Wert; bei Kennzahlen ohne feste Schwelle der Hinweis auf den Laendervergleich.
+// Explanation with the quantities behind the value; for metrics without a fixed threshold the note on the country comparison.
 private fun slInfo(k: Schuldenlast.Kennzahl): String {
     val b = k.b?.let { if (k.art == Art.ZINS_WACHSTUM) Fmt.signedPct(it, 1) else Fmt.pct(it, 1) }.orEmpty()
     val text = S.ml("sl.info." + k.art.name, listOf(k.a?.let { Fmt.pct(it, 1) }.orEmpty(), b, k.jahr.toString()))
@@ -96,7 +96,7 @@ private fun slInfo(k: Schuldenlast.Kennzahl): String {
     return if (vergleich && k.ampel != null) text + "\n\n" + S.ml("sl.ampel.drittel") else text
 }
 
-// Zeile mit Ampel: Bezeichnung links (bricht bei Platzmangel um), Wert einzeilig rechts.
+// Row with traffic light: label on the left (wraps if space is short), value on one line on the right.
 @Composable
 private fun SchuldenZeile(label: String, wert: String, ampel: Fruehwarnung.Ampel?, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

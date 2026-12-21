@@ -19,8 +19,8 @@ import org.junit.After
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: Stichwortsuche in den SEC-Meldungen im Blatt der Quartalszahlen, mit erfundenen Antworten statt des Abrufs.
- * Stichwort eintippen und Suchen antippen, dann steht das Ergebnis da. Ohne Netz.
+ * Tryfolio 0.86: keyword search in the SEC filings in the quarterly figures sheet, with made-up replies instead of the fetch.
+ * Type a keyword and tap search, then the result is there. Without network.
  */
 class Primaerquellen0112BildTest : BildTestBasis() {
 

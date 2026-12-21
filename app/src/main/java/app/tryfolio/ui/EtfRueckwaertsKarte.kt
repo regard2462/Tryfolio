@@ -34,17 +34,17 @@ import app.tryfolio.market.EtfRueckwaertsAbruf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// In welchen ETFs steckt die Aktie: Zeile je ETF mit Gewicht der Aktie und Balken, das groesste Gewicht zuerst, ab der
-// fuenften Zeile eingeklappt („Alle n“), ein Tipp oeffnet den ETF. Ohne Treffer bleibt die Karte weg. Die Zeilen kommen als
-// Eintraege der Seite (etfRueckwaertsAbschnitt).
+// Which ETFs hold the stock: one line per ETF with the stock's weight and bar, the largest weight first, collapsed
+// from the fifth line („Alle n“, All n), a tap opens the ETF. Without matches the card is omitted. The lines come as
+// items of the page (etfRueckwaertsAbschnitt).
 @Composable
 internal fun EtfRueckwaertsKarte(state: app.tryfolio.AppState, symbol: String, merker: SeitenMerker? = null, onOpenEtf: (String) -> Unit) {
     var daten by gemerkt<EtfRueckwaerts.Daten?>(merker, "etfrw/daten") { null }
-    // Neu lesen, wenn ein Import dazukommt oder geloescht wird und wenn die App weitere ETFs geladen hat
+    // Read again when an import is added or deleted and when the app has loaded further ETFs
     val importStand by app.tryfolio.market.EigeneImporte.stand.collectAsState()
     val geladen by EtfRueckwaertsAbruf.version.collectAsState()
     val lauf by EtfRueckwaertsAbruf.zustand.collectAsState()
-    // Die Positionen holt die App selbst (nur mit eingeschaltetem Yahoo Finance), im Hintergrund und hoechstens einmal je Woche
+    // The app fetches the positions itself (only with Yahoo Finance enabled), in the background and at most once a week
     LaunchedEffect(Unit) { EtfRueckwaertsAbruf.anstossen(state.market) }
     LaunchedEffect(importStand, geladen) {
         daten = withContext(Dispatchers.Default) { EtfRueckwaerts.aktuell() }
@@ -55,7 +55,7 @@ internal fun EtfRueckwaertsKarte(state: app.tryfolio.AppState, symbol: String, m
     val modell = remember(d, treffer, mehr, lauf) {
         when {
             d != null && treffer.isNotEmpty() -> etfRueckwaertsModell(d, treffer, mehr, { mehr = !mehr }, onOpenEtf)
-            // Bis die Positionen geladen sind: kurzer Ladezustand statt leerer Karte
+            // Until the positions are loaded: short loading state instead of an empty card
             lauf.laeuft -> ladeModell(lauf)
             else -> null
         }
@@ -95,7 +95,7 @@ private fun etfRueckwaertsModell(d: EtfRueckwaerts.Daten, treffer: List<EtfRueck
         zeilen.add(ZeilenDaten("e-${t.etf}") { MitTrenner(i > 0) { EtfRueckwaertsZeile(t, spitze) { if (app.tryfolio.market.Symbols.find(t.etf) != null) onOpenEtf(t.etf) } } })
     }
     if (treffer.size > SICHTBAR) zeilen.add(ZeilenDaten("mehr") { ListenPfeil(mehr, label = if (mehr) S.less else "${S.all} ${treffer.size}", onClick = umschalten) })
-    // Nur wenn die Quelle je ETF die groessten Positionen liefert, steht das als Etikett da
+    // Only if the source delivers the largest positions per ETF is that shown as a label
     val etikett = if (d.tiefe > 0) S.erEtikett(d.tiefe, Alter.tag(d.stand)?.let { Fmt.date(it * 86_400_000L) }.orEmpty()) else null
     return ListenModell(
         titel = S.erTitel(treffer.size),
@@ -114,7 +114,7 @@ private fun etfRueckwaertsModell(d: EtfRueckwaerts.Daten, treffer: List<EtfRueck
     )
 }
 
-// Name des ETF links (darf in die zweite Zeile laufen), Balken und Gewicht in festen Spalten rechts
+// Name of the ETF on the left (may run into the second line), bar and weight in fixed columns on the right
 @Composable
 private fun EtfRueckwaertsZeile(t: EtfRueckwaerts.Treffer, spitze: Double, onClick: () -> Unit) {
     Row(

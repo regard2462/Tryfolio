@@ -23,8 +23,8 @@ import app.tryfolio.market.Portfolioverlauf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Zusatz zur Rendite des Depots: Tabelle der groessten Rueckgaenge und, eingeklappt, die Kennzahlen gegen den
-// Vergleichsindex. index ist die zeitgewichtete Kurve des Depots (Start 1).
+// Addition to the portfolio's return: table of the largest drawdowns and, collapsed, the metrics against the
+// benchmark index. index is the time-weighted curve of the portfolio (start 1).
 
 internal fun dzText(key: String, vararg w: String): String = DepotZusatzTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
@@ -58,7 +58,7 @@ private fun RueckgangTabelle(index: List<Pair<Long, Double>>) {
                 )
                 Text(dzText("tage", Fmt.num(p.tageGesamt(ende).toDouble(), 0)), style = klein, color = grau, maxLines = 1, softWrap = false)
             }
-            // Tiefe im Verhaeltnis zum tiefsten Rueckgang
+            // Depth relative to the deepest drawdown
             LageBalken((p.tiefe / phasen.first().tiefe).coerceIn(0.0, 1.0), signal.down, Modifier.padding(top = 5.dp))
         }
     }
@@ -73,7 +73,7 @@ private fun IndexKennzahlen(state: AppState, index: List<Pair<Long, Double>>) {
         val kurse = runCatching { state.dailyCloses(massstab.symbol) }.getOrDefault(emptyList()).map { it.t to it.close }
         value = withContext(Dispatchers.Default) {
             val paare = Renditeprofil.monatsPaare(index, kurse)
-            // Ohne Vergleichskurse bleiben Omega und Gewinn zu Schmerz aus den Monaten des Depots allein
+            // Without benchmark prices, omega and gain to pain from the portfolio's months remain alone
             val monate = paare.map { it.first }.ifEmpty { Renditeprofil.monatsPaare(index, index).map { it.first } }
             IndexWerte(paare.takeIf { it.isNotEmpty() }?.let { Renditeprofil.anteile(it) }, Renditeprofil.omega(monate), Renditeprofil.gewinnZuSchmerz(monate))
         }
@@ -83,7 +83,7 @@ private fun IndexKennzahlen(state: AppState, index: List<Pair<Long, Double>>) {
     val a = w.anteile
     if (a?.aufwaerts == null && a?.abwaerts == null && w.omega == null && w.schmerz == null) { LeerZustand(dzText("ix.leer")); return }
     val signal = LocalSignal.current
-    // Balken bis 200 %, Marke bei 100 % (gleich stark wie der Index)
+    // Bar up to 200 %, mark at 100 % (as strong as the index)
     @Composable
     fun anteil(name: String, v: Double, farbe: androidx.compose.ui.graphics.Color, hinweis: String) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {

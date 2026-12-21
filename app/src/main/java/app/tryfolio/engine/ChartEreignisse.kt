@@ -3,27 +3,27 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Ereignisse im Kurschart (zuschaltbar, standardmaessig aus): Quartalszahlen, 8-K, Insider, 13D/13G, Analysten, Dividenden und
-// Splits als kleine Marker am Tag, dazu der Sprung-Erklaerer, der bei einer ungewoehnlichen Tagesbewegung die Ereignisse
-// desselben Tages plus minus einen Handelstag nennt. Reine Rechnung auf Tagen seit 1970 und Handelstagen der Kerzen, ohne Abruf.
+// Events in the price chart (can be switched on, off by default): quarterly figures, 8-K, insiders, 13D/13G, analysts, dividends and
+// splits as small markers on the day, plus the jump explainer, which on an unusual daily move names the events
+// of the same day plus or minus one trading day. Pure computation on days since 1970 and trading days of the candles, without fetching.
 object ChartEreignisse {
 
-    // Reihenfolge = Rang als moegliche Ursache einer Kursbewegung (vorn zuerst). anlass false: wird nie als Ursache genannt
-    // (Dividende und Split bewegen den bereinigten Kurs nicht, ein Insidergeschaeft folgt meist erst der Bewegung).
+    // Order = rank as a possible cause of a price move (first first). anlass false: is never named as a cause
+    // (dividend and split do not move the adjusted price, an insider trade mostly only follows the move).
     enum class Art(val anlass: Boolean) {
         ZAHLEN(true), WARNZEICHEN(true), UEBERNAHME(true), GROSSHALTER(true), ANALYST_RUNTER(true), ANALYST_HOCH(true),
         INSIDER_VERKAUF(true), INSIDER_KAUF(true), DIVIDENDE(false), SPLIT(false),
-        // [0.88, Nr. 13] Wichtige Schlagzeile, Beitrag des Praesidenten, der die Firma nennt, und Termine (Zahlen, Hauptversammlung,
-        // Dividende; auch kuenftige, die am letzten Handelstag stehen). Hinten angefuegt: die Reihenfolge ist der Rang.
+        // [0.88, no. 13] Important headline, post by the president that names the company, and dates (figures, annual general meeting,
+        // dividend; also future ones, which stand on the last trading day). Appended at the end: the order is the rank.
         NEWS(true), TRUMP(false), TERMIN(false),
     }
 
-    // Kuenftige Termine liegen hinter der letzten Kerze und haetten keinen Platz im Chart; sie stehen am letzten Handelstag (das Blatt
-    // nennt das Datum), hoechstens so viele Tage voraus.
+    // Future dates lie beyond the last candle and would have no place in the chart; they stand on the last trading day (the sheet
+    // names the date), at most this many days ahead.
     const val TERMIN_VORAUS_TAGE = 400L
 
-    // tag: Tag des Ereignisses (Tage seit 1970), bekannt: Tag, an dem es oeffentlich wurde (Meldetag, nie vor tag).
-    // Der Marker steht am Tag, die Zuordnung zu einer Bewegung gilt ab dem Meldetag.
+    // tag: day of the event (days since 1970), bekannt: day on which it became public (filing day, never before tag).
+    // The marker stands on the day, the assignment to a move applies from the filing day.
     data class Ereignis(
         val tag: Long, val art: Art, val titel: String, val zusatz: String = "", val quelle: String = "", val link: String? = null,
         val bekannt: Long = tag,
@@ -31,15 +31,15 @@ object ChartEreignisse {
         val wirksam: Long get() = maxOf(tag, bekannt)
     }
 
-    // Ein Marker im Chart: Kerzenindizes und Ereignisse, die zu einem Zeichen zusammenfallen.
+    // A marker in the chart: candle indices and events that coincide into one symbol.
     class Gruppe(val x: Float, val indizes: List<Int>, val ereignisse: List<Ereignis>) {
-        // Wichtigste Art der Gruppe fuer Form und Farbe des Zeichens
+        // Most important type of the group for shape and color of the symbol
         val art: Art get() = ereignisse.minByOrNull { it.art.ordinal }?.art ?: Art.DIVIDENDE
         val mehrere: Boolean get() = ereignisse.size > 1
     }
 
-    // Erste Kerze, deren Handelstag nicht vor tag liegt: ein Ereignis am Wochenende oder Feiertag steht am naechsten Handelstag.
-    // -1, wenn der Tag vor der ersten oder nach der letzten Kerze liegt. kerzenTage aufsteigend (bei Minutenkerzen mit Wiederholung).
+    // First candle whose trading day is not before tag: an event on a weekend or holiday stands on the next trading day.
+    // -1 if the day is before the first or after the last candle. kerzenTage ascending (with repetition for minute candles).
     fun handelsIndex(tag: Long, kerzenTage: LongArray): Int {
         if (kerzenTage.isEmpty() || tag < kerzenTage.first() || tag > kerzenTage.last()) return -1
         var lo = 0
@@ -51,12 +51,12 @@ object ChartEreignisse {
         return lo
     }
 
-    // Ereignisse je Kerzenindex; Ereignisse ausserhalb des gezeigten Zeitraums fallen weg, gleiche Tage stehen zusammen.
+    // Events per candle index; events outside the shown range are dropped, same days stand together.
     fun nachIndex(ereignisse: List<Ereignis>, kerzenTage: LongArray): Map<Int, List<Ereignis>> =
         ereignisse.mapNotNull { e -> markerIndex(e, kerzenTage).takeIf { it >= 0 }?.let { it to e } }
             .groupBy({ it.first }, { it.second }).toList().sortedBy { it.first }.toMap()
 
-    // Platz eines Ereignisses: sein Handelstag; ein kuenftiger Termin steht an der letzten Kerze
+    // Place of an event: its trading day; a future date stands at the last candle
     fun markerIndex(e: Ereignis, kerzenTage: LongArray): Int {
         val i = handelsIndex(e.tag, kerzenTage)
         if (i >= 0 || e.art != Art.TERMIN || kerzenTage.isEmpty()) return i
@@ -64,8 +64,8 @@ object ChartEreignisse {
         return if (e.tag > letzte && e.tag - letzte <= TERMIN_VORAUS_TAGE) kerzenTage.size - 1 else -1
     }
 
-    // Marker zusammenfassen: liegen zwei Tage weniger als minAbstand (Pixel) auseinander, gehoeren sie zu einem Zeichen. So
-    // bleiben in langen Zeitraeumen hoechstens breite / minAbstand Marker, in kurzen steht jeder Tag allein.
+    // Combine markers: if two days are less than minAbstand (pixels) apart, they belong to one symbol. This way
+    // over long ranges at most breite / minAbstand markers remain, over short ones each day stands alone.
     fun buendeln(proIndex: Map<Int, List<Ereignis>>, xVon: (Int) -> Float, minAbstand: Float): List<Gruppe> {
         val aus = ArrayList<Gruppe>()
         var indizes = ArrayList<Int>()
@@ -85,12 +85,12 @@ object ChartEreignisse {
         return aus
     }
 
-    // Zeichen der Spur, das einem Tipp bei x am naechsten liegt, hoechstens reichweite (Pixel) entfernt; sonst null (der Tipp gilt dem Chart).
+    // Symbol of the track closest to a tap at x, at most reichweite (pixels) away; otherwise null (the tap applies to the chart).
     fun naechsteGruppe(gruppen: List<Gruppe>, x: Float, reichweite: Float): Gruppe? =
         gruppen.minByOrNull { abs(it.x - x) }?.takeIf { abs(it.x - x) <= reichweite }
 
-    // Ungewoehnliche Tagesbewegung: Kerze index mit Veraenderung zum Vortag (Anteil, 0,05 = 5 %) und Vielfachem der ueblichen
-    // Schwankung (Standardabweichung der Tagesveraenderungen der bis zu fenster Tage davor).
+    // Unusual daily move: candle index with change against the previous day (fraction, 0,05 = 5 %) and multiple of the usual
+    // volatility (standard deviation of the daily changes of the up to fenster days before).
     class Sprung(val index: Int, val aenderung: Double, val vielfaches: Double)
 
     const val SPRUNG_FAKTOR = 2.5
@@ -98,17 +98,17 @@ object ChartEreignisse {
     const val MIN_HISTORIE = 20
     const val MIN_BEWEGUNG = 0.01
 
-    // Ueblichen Tagesschwankung: Standardabweichung (ueber alle Werte, nicht Stichprobe) der Tagesveraenderungen als Anteil.
-    // Gleiche Rechnung fuer den Sprung-Erklaerer und den Alarm auf ungewoehnliche Bewegung (SigmaAlarm).
+    // Usual daily volatility: standard deviation (over all values, not sample) of the daily changes as a fraction.
+    // Same computation for the jump explainer and the alert on unusual movement (SigmaAlarm).
     fun streuung(veraenderungen: List<Double>): Double {
         if (veraenderungen.isEmpty()) return 0.0
         val mittel = veraenderungen.average()
         return sqrt(veraenderungen.sumOf { (it - mittel) * (it - mittel) } / veraenderungen.size)
     }
 
-    // Nur Tageskerzen (jeder Tag einmal, Abstand im Mittel hoechstens fuenf Tage): bei Minuten- und Wochenkerzen gibt es keine
-    // Tagesschwankung. Ohne mindestens minHistorie Tagesveraenderungen vor dem Tag wird nichts gemeldet. Die Bewegung muss
-    // ausserdem mindestens mindest (Anteil) betragen, damit ein ruhiger Wert nicht schon bei einem halben Prozent auffaellt.
+    // Daily candles only (each day once, spacing on average at most five days): for minute and weekly candles there is no
+    // daily volatility. Without at least minHistorie daily changes before the day, nothing is reported. The move must
+    // also be at least mindest (fraction) so that a calm security does not already stand out at half a percent.
     fun sprunge(
         kerzenTage: LongArray, schluss: DoubleArray, faktor: Double = SPRUNG_FAKTOR, fenster: Int = FENSTER,
         minHistorie: Int = MIN_HISTORIE, mindest: Double = MIN_BEWEGUNG,
@@ -132,9 +132,9 @@ object ChartEreignisse {
         return aus
     }
 
-    // Ereignisse, die zu einem Sprung passen: Meldetag am Sprungtag oder einen Handelstag davor oder danach (ein Wochenende
-    // zaehlt nicht mit, ein Ereignis am Samstag steht am Montag). Reihenfolge: gleicher Tag, dann der Vortag (nachboerslich
-    // gemeldet), dann der Folgetag; innerhalb eines Tages nach Rang der Art. Leer, wenn nichts passt: dann wird nichts behauptet.
+    // Events that fit a jump: filing day on the jump day or one trading day before or after (a weekend
+    // does not count, an event on Saturday stands on Monday). Order: same day, then the previous day (reported after
+    // hours), then the following day; within a day by rank of the type. Empty if nothing fits: then nothing is claimed.
     fun anlass(sprung: Sprung, kerzenTage: LongArray, ereignisse: List<Ereignis>): List<Ereignis> =
         ereignisse.filter { it.art.anlass }.mapNotNull { e ->
             val h = handelsIndex(e.wirksam, kerzenTage)
@@ -143,7 +143,7 @@ object ChartEreignisse {
 
     private fun rang(abstand: Int) = when (abstand) { 0 -> 0; -1 -> 1; else -> 2 }
 
-    // Anlass je Kerzenindex fuer alle Spruenge des Zeitraums; Spruenge ohne passendes Ereignis fehlen.
+    // Occasion per candle index for all jumps of the range; jumps without a fitting event are missing.
     fun anlaesse(kerzenTage: LongArray, schluss: DoubleArray, ereignisse: List<Ereignis>): Map<Int, Pair<Sprung, List<Ereignis>>> =
         if (ereignisse.none { it.art.anlass }) emptyMap()
         else sprunge(kerzenTage, schluss).mapNotNull { s -> anlass(s, kerzenTage, ereignisse).takeIf { it.isNotEmpty() }?.let { s.index to (s to it) } }.toMap()

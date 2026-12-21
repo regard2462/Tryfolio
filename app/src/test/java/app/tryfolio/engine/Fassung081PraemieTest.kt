@@ -9,13 +9,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Praemie nach Seite: Einteilung am Brief, am Geld, in der Mitte und ohne Spanne, Summen, Mindestmenge, Stand, Texte.
+// premium by side: split into at ask, at bid, in the middle and without spread, sums, minimum quantity, status, texts.
 class Fassung081PraemieTest {
 
     private val jetzt = 1_000_000L
     private val tag = 86_400L
 
-    // Geld 1,00, Brief 1,10; letzter Kurs nach Wahl
+    // bid 1.00, ask 1.10; last price as chosen
     private fun k(
         call: Boolean, letzter: Double, umsatz: Long, geld: Double = 1.0, brief: Double = 1.1,
         handel: Long = jetzt - 3_600, verfall: Long = jetzt + 10 * tag,
@@ -71,7 +71,7 @@ class Fassung081PraemieTest {
         val einordenbar = 150 * 1.1 * 100 + 40 * 1.1 * 100 + 30 * 100.0 + 20 * 100.0
         assertEquals(einordenbar, e.einordenbar, 1e-6)
         assertEquals(einordenbar / (einordenbar + 10 * 1.05 * 100), e.anteilEinordenbar!!, 1e-9)
-        // Anteil der Calls nur an den gekauften Posten, Verkaeufe zaehlen nicht mit
+        // share of calls only of the bought items, sales do not count
         assertEquals(150.0 / 190.0, e.anteilCalls!!, 1e-9)
     }
 
@@ -89,15 +89,15 @@ class Fassung081PraemieTest {
     }
 
     @Test fun mindestmengeKontrakteUndPraemie() {
-        // 99 Kontrakte zu 1,10 Dollar: Praemie 10.890, aber unter MIN_UMSATZ
+        // 99 contracts at 1.10 dollars: premium 10,890, but below MIN_UMSATZ
         assertFalse(PraemieNachSeite.berechnen(listOf(k(true, 1.1, 99)), jetzt).genug)
-        // 100 Kontrakte zu 0,05 Dollar: Menge reicht, Praemie nur 500
+        // 100 contracts at 0.05 dollars: quantity is enough, premium only 500
         val billig = PraemieNachSeite.berechnen(listOf(k(true, 0.05, 100, geld = 0.04, brief = 0.05)), jetzt)
         assertEquals(500.0, billig.gesamt, 1e-6)
         assertFalse(billig.genug)
-        // 100 Kontrakte zu 1,10 Dollar: beides erfuellt
+        // 100 contracts at 1.10 dollars: both met
         assertTrue(PraemieNachSeite.berechnen(listOf(k(true, 1.1, 100)), jetzt).genug)
-        // Grenzwerte der Funktion
+        // limit values of the function
         assertTrue(PraemieNachSeite.genugHandel(Optionsanalyse.MIN_UMSATZ, PraemieNachSeite.MIN_PRAEMIE))
         assertFalse(PraemieNachSeite.genugHandel(Optionsanalyse.MIN_UMSATZ - 1, PraemieNachSeite.MIN_PRAEMIE))
         assertFalse(PraemieNachSeite.genugHandel(Optionsanalyse.MIN_UMSATZ, PraemieNachSeite.MIN_PRAEMIE - 1))

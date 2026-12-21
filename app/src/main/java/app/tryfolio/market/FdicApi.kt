@@ -15,9 +15,9 @@ import java.text.Normalizer
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// US-Banken-Qualitaetskennzahlen und Bankpleiten aus der oeffentlichen FDIC BankFind Suite API (US-Bundesbehoerde,
-// Public Domain, kein API-Schluessel). Alle Abrufe laufen ueber den bestehenden MarketApi-Client (saubere Timeouts,
-// keine Nutzerdaten, RAM-Cache, bei Fehler leise null).
+// US bank quality metrics and bank failures from the public FDIC BankFind Suite API (US federal agency,
+// public domain, no API key). All fetches run through the existing MarketApi client (clean timeouts,
+// no user data, RAM cache, silently null on error).
 object FdicApi {
 
     const val QUELLE_NAME = "FDIC BankFind (Public Domain)"
@@ -36,7 +36,7 @@ object FdicApi {
         val bilanzsummeTsd: Double?,
     )
 
-    // Quartalskennzahlen einer US-Bank (Betraege der FDIC in Tausend USD, Quoten in Prozent).
+    // Quarterly metrics of a US bank (FDIC amounts in thousands of USD, ratios in percent).
     data class Kennzahlen(
         val cert: String,
         val name: String,
@@ -76,7 +76,7 @@ object FdicApi {
         "USA", "US", "AND", "OF", "BANK", "BANKING",
     )
 
-    // Bekannte Konzernnamen -> Suchname der wichtigsten FDIC-versicherten US-Banktochter
+    // Known group names -> search name of the most important FDIC-insured US banking subsidiary
     private val ALIAS = mapOf(
         "JPMORGAN CHASE" to "JPMORGAN CHASE BANK",
         "JP MORGAN CHASE" to "JPMORGAN CHASE BANK",
@@ -113,7 +113,7 @@ object FdicApi {
         "WESTERN ALLIANCE" to "WESTERN ALLIANCE BANK",
     )
 
-    // Nur US-Aktien mit Bank-Gattung oder Banken-Branche abfragen.
+    // Query only US stocks with the bank category or banking industry.
     fun istUsBank(symbol: String, land: String, waehrung: String, sektor: String, branche: String): Boolean {
         val bankGattung = Bewertungsmodelle.gattung(sektor, branche) == Bewertungsmodelle.Gattung.BANK
         val bankBranche = branche.contains("bank", ignoreCase = true)
@@ -126,7 +126,7 @@ object FdicApi {
         return waehrung.equals("USD", ignoreCase = true) && !fremdBoerse
     }
 
-    // Normalisiert einen Firmen- oder Banknamen auf einen vergleichbaren Kern in Grossbuchstaben.
+    // Normalizes a company or bank name to a comparable core in upper case.
     fun normalisiereName(name: String): String {
         var s = Normalizer.normalize(name, Normalizer.Form.NFKD)
             .replace(Muster.re("\\p{M}"), "")
@@ -139,7 +139,7 @@ object FdicApi {
         return worte.joinToString(" ")
     }
 
-    // Suchbegriff fuer /api/institutions (beruecksichtigt bekannte Konzern-Tochter-Zuordnungen).
+    // Search term for /api/institutions (considers known group-subsidiary mappings).
     fun suchname(firma: String): String {
         val norm = normalisiereName(firma)
         val kurz2 = norm.split(' ').take(2).joinToString(" ")
@@ -167,7 +167,7 @@ object FdicApi {
         return "$BASIS/failures?filters=$f&fields=NAME,CERT,CITY,ST,FAILDATE,COST,QBFASSET,ACQINST&sort_by=FAILDATE&sort_order=DESC&limit=30"
     }
 
-    // Waehlt unter den FDIC-Treffern die passendste aktive Hauptbank (hoechste Bilanzsumme bei Namensuebereinstimmung).
+    // Picks among the FDIC hits the best matching active main bank (highest total assets on a name match).
     fun bestesInstitut(firma: String, treffer: List<Institut>): Institut? {
         if (treffer.isEmpty()) return null
         val ziel = normalisiereName(suchname(firma))
@@ -194,7 +194,7 @@ object FdicApi {
             .firstOrNull()?.first
     }
 
-    // Wandelt FDIC-Berichtsdatum (YYYYMMDD, z. B. 20260930) in Quartalsangabe (Q3 2026) um.
+    // Converts the FDIC report date (YYYYMMDD, e.g. 20260930) into a quarter label (Q3 2026).
     fun quartalText(repdte: String): String {
         val clean = repdte.trim().replace("-", "")
         if (clean.length < 6) return repdte.trim()
@@ -282,8 +282,8 @@ object FdicApi {
         val jetzt = System.currentTimeMillis()
         bankCache[key]?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
 
-        // Ein Abbruch (Seite verlassen, schnelles Wischen) ist kein Ergebnis: weiterreichen und nichts merken,
-        // sonst bliebe die Karte sechs Stunden leer.
+        // A cancellation (leaving the page, fast swiping) is not a result: pass it on and remember nothing,
+        // otherwise the card would stay empty for six hours.
         val ergebnis = try {
             val suche = suchname(firma)
             if (suche.isBlank()) return null

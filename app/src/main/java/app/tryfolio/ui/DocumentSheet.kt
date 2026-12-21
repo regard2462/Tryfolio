@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.docs.Documents
 import app.tryfolio.i18n.S
 
-// Dokument in der App, kein PDF und keine Datei.
+// Document in the app, no PDF and no file.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentSheet(doc: Documents.Document, onDismiss: () -> Unit) {

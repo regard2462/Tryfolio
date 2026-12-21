@@ -5,8 +5,8 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// Prediction Markets ohne Fenster: echte Listen von Polymarket und Kalshi, ein Ereignis mit Verlauf, eine
-// Uebungswette und „Meine Wetten“. Bilder und Ablauf (prognose.txt) wie beim Rundgang unter build/testbilder.
+// Prediction Markets without a window: real lists from Polymarket and Kalshi, an event with history, a
+// practice bet and „Meine Wetten“ (my bets). Images and sequence (prognose.txt) under build/testbilder as with the tour.
 @OptIn(ExperimentalTestApi::class)
 class PrognoseOberflaecheTest : RundgangBasis("prognose.txt") {
     @Test

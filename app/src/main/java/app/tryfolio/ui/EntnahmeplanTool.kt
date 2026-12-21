@@ -58,19 +58,19 @@ import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-// Werkzeug Entnahmeplan: Ansparen bis zum Zielvermoegen und Entnahme ueber historische Renditefolgen,
-// Block-Bootstrap oder parametrische Normalverteilung. Rechnung in engine/Entnahmeplan.kt und engine/Lebensdauer.kt.
+// Withdrawal plan tool: saving up to the target wealth and withdrawal over historical return sequences,
+// block bootstrap or parametric normal distribution. Calculation in engine/Entnahmeplan.kt and engine/Lebensdauer.kt.
 
 internal fun entnahmeText(schluessel: String, vararg w: String): String = EntnahmeTexte.text(I18n.lang == Lang.DE, schluessel, w.toList())
 
 private fun t(schluessel: String, vararg w: String) = entnahmeText(schluessel, *w)
 
-// Grenzen der schwankenden Regeln als Anteil des Bedarfs; 0 = keine
+// Limits of the fluctuating rules as a share of the need; 0 = none
 private val UNTERGRENZEN = listOf(0f, 0.5f, 0.75f, 0.9f)
 private val OBERGRENZEN = listOf(0f, 1.0f, 1.25f, 1.5f)
 private val KIRCHENSAETZE = listOf(0f, 0.08f, 0.09f)
 
-// Ergebnis einer Rechnung; fertig auch dann, wenn nichts herauskam
+// Result of a calculation; finished even if nothing came out
 private class Fertig<T>(val wert: T?)
 
 private class EntnahmeStand(
@@ -105,7 +105,7 @@ internal fun EntnahmeplanTool(state: AppState) {
     if (hatHistorie && land !in kennungen) land = kennungen.first()
     val reihe = remember(d, land) { d?.let { Entnahmeplan.reihe(it, land) } }
 
-    // Simulationsverfahren: bis die historischen Reihen geladen sind, rechnet die Normalverteilung; danach gilt das historische Verfahren
+    // Simulation method: until the historical series are loaded, the normal distribution calculates; after that the historical method applies
     var verfahrenName by rememberSaveable {
         mutableStateOf(if (hatHistorie) Entnahmeplan.Verfahren.HISTORISCH.name else Entnahmeplan.Verfahren.NORMALVERTEILUNG.name)
     }
@@ -129,7 +129,7 @@ internal fun EntnahmeplanTool(state: AppState) {
         korrelation = normKorr.toDouble(),
     )
 
-    // Ohne eigene Wahl (-1) folgen Aktienanteil und Kursgewinn dem Depot
+    // Without an own choice (-1) equity share and price gain follow the portfolio
     var aktienWahl by rememberSaveable { mutableFloatStateOf(-1f) }
     val aktien = if (aktienWahl >= 0f) aktienWahl else if (valuation.total > 0.0 && valuation.securities / valuation.total >= Entnahmeplan.MIN_DEPOTANTEIL) rund(valuation.securities / valuation.total * 100.0, 5.0).coerceIn(0f, 100f) else Entnahmeplan.START_AKTIENANTEIL
     var gewinnWahl by rememberSaveable { mutableFloatStateOf(-1f) }
@@ -139,7 +139,7 @@ internal fun EntnahmeplanTool(state: AppState) {
     var renditeAbschlag by rememberSaveable { mutableFloatStateOf(0f) }
     var ausgabenRueckgang by rememberSaveable { mutableFloatStateOf(0f) }
 
-    // Alter und Lebensdauer (Welle 2)
+    // Age and lifespan (wave 2)
     var startAlter by rememberSaveable { mutableIntStateOf(65) }
     var zielAlter by rememberSaveable { mutableIntStateOf(95) }
     if (zielAlter <= startAlter) zielAlter = (startAlter + 5).coerceAtMost(110)
@@ -148,11 +148,11 @@ internal fun EntnahmeplanTool(state: AppState) {
     var geschlechtName by rememberSaveable { mutableStateOf(Lebensdauer.Geschlecht.GEMISCHT.name) }
     val geschlecht = Lebensdauer.Geschlecht.valueOf(geschlechtName)
 
-    // Zielquote (Welle 1)
+    // Target ratio (wave 1)
     var zielQuote by rememberSaveable { mutableFloatStateOf(Entnahmeplan.ZIEL_ANTEIL.toFloat()) }
     val zielQuoteText = Fmt.pct(zielQuote * 100.0, 0)
 
-    // Steuer inkl. Vorabpauschale und Kirchensteuer (Welle 3)
+    // Tax including advance lump-sum tax (Vorabpauschale) and church tax (wave 3)
     val stRegel = Steuerland.aktiv()
     val steuerName = Regionen.land(stRegel.code).name(deutsch)
     var steuerAn by rememberSaveable { mutableStateOf(deutsch || !stRegel.istDe) }
@@ -161,7 +161,7 @@ internal fun EntnahmeplanTool(state: AppState) {
     var bedarf by rememberSaveable { mutableFloatStateOf(geldReglerStart(24_000.0)) }
     var annahmenOffen by rememberSaveable { mutableStateOf(false) }
 
-    // Einkuenfte im Ruhestand (Welle 2)
+    // Income in retirement (wave 2)
     var einkuenfteOffen by rememberSaveable { mutableStateOf(false) }
     var einkunftAktiv by rememberSaveable { mutableStateOf(false) }
     var einkunftBetrag by rememberSaveable { mutableFloatStateOf(geldReglerStart(12_000.0)) }
@@ -204,7 +204,7 @@ internal fun EntnahmeplanTool(state: AppState) {
     fun landName(k: String): String =
         if (k == Entnahmeplan.WELT) S.hrWeltName else a2[k]?.let { c -> Regionen.LAENDER.firstOrNull { it.code == c }?.name(deutsch) } ?: k
 
-    // Teil 1: Startwert und Sparrate
+    // Part 1: starting value and savings rate
     val plaene = remember(account.plans) {
         account.plans.filter { !it.paused }.sumOf { p ->
             p.amount * when (p.interval) {
@@ -243,7 +243,7 @@ internal fun EntnahmeplanTool(state: AppState) {
     }
     val ziel = freiheit?.wert?.ziel
 
-    // Teil 2: Vermoegen, Regel und Grenzen
+    // Part 2: wealth, rule and limits
     var vermWahl by rememberSaveable { mutableIntStateOf(-1) }
     val vermMode = if (vermWahl == 2 && ziel == null) -1 else vermWahl
     val vermEff = PortfolioTools.entnahmeVermoegen(vermMode, valuation.securities, ziel)
@@ -265,7 +265,7 @@ internal fun EntnahmeplanTool(state: AppState) {
     }
 
     val annahmen: @Composable () -> Unit = {
-        // Alter und Zielalter (Welle 2)
+        // Age and target age (wave 2)
         val zielMin = (startAlter + 5).coerceAtMost(105)
         val zielMax = (startAlter + Entnahmeplan.MAX_JAHRE).coerceAtMost(110)
         SliderRow(t("alter.start"), startAlter.toString(), startAlter.toFloat(), 30f..85f, 1f) {
@@ -287,7 +287,7 @@ internal fun EntnahmeplanTool(state: AppState) {
             zielQuote,
         ) { zielQuote = it }
 
-        // Einkuenfte im Ruhestand (Welle 2)
+        // Income in retirement (wave 2)
         AufklappZeile(
             t("einkuenfte.titel"),
             if (einkunftAktiv && einkunftBetrag > 0f) t("einkuenfte.zusammen", Fmt.compactEuro(einkunftBetrag.toDouble()), einkunftAbAlter.toString())
@@ -465,7 +465,7 @@ internal fun EntnahmeplanTool(state: AppState) {
             Entnahmeplan.Regel.entries.let { regeln ->
                 ToolFelder(t("regel"), regeln.map { t("regel." + it.name) to it }, regel, if (regeln.size == 3) 3 else 2) { regelName = it.name }
             }
-            // Schnellwahl Flexibel (75 bis 100 %)
+            // Quick selection Flexibel (75 to 100 %)
             val istFlexibel = regel == Entnahmeplan.Regel.PROZENT && untergrenze == 0.75f && obergrenze == 1.0f
             Row(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
                 Chip(t("flexibel.schnell"), istFlexibel) {
@@ -550,7 +550,7 @@ internal fun EntnahmeplanTool(state: AppState) {
         )
         ChartLegend(listOf(S.ptMedian to farbe, S.ptBandLabel to farbe.copy(alpha = 0.35f)))
 
-        // Sterbewahrscheinlichkeits-gewichtete Quote (Welle 2)
+        // Mortality-weighted ratio (wave 2)
         val gewichtet = remember(e, startAlter, geschlecht) {
             Lebensdauer.sterbegewichteteQuote(e.reichtJeJahr, startAlter, geschlecht)
         }
@@ -577,7 +577,7 @@ internal fun EntnahmeplanTool(state: AppState) {
         r.alle?.let { KeyValueRow(t("hoechste.alle"), Fmt.euro(it, 0), hint = t("hoechste.hint", Fmt.pct(it / plan.vermoegen * 100.0, 1))) }
         r.teil?.let { KeyValueRow(t("hoechste.teil", zielQuoteText), Fmt.euro(it, 0), hint = t("hoechste.hint", Fmt.pct(it / plan.vermoegen * 100.0, 1))) }
 
-        // Endvermoegen-Perzentile 25 / 50 / 75 als kompakte farbige Zeile (Welle 1)
+        // Final wealth percentiles 25 / 50 / 75 as a compact colored row (wave 1)
         EpPerzentilZeile(
             label = t("rest.perzentile"),
             p25 = e.p25[e.jahre],
@@ -588,7 +588,7 @@ internal fun EntnahmeplanTool(state: AppState) {
         )
         if (steuerAn) KeyValueRow(t("steuer.summe"), Fmt.euro(e.steuerMitte, 0))
 
-        // Vergleich Starr gegen Flexibel (Welle 1)
+        // Comparison rigid versus flexible (wave 1)
         r.starrFlex?.let { sf ->
             SectionHeader(t("flexibel.titel"))
             KeyValueRow(
@@ -603,7 +603,7 @@ internal fun EntnahmeplanTool(state: AppState) {
             )
         }
 
-        // Strategievergleich nebeneinander (Welle 2)
+        // Strategy comparison side by side (wave 2)
         if (r.vergleich.isNotEmpty()) {
             SectionHeader(t("vergleich.titel"))
             Text(
@@ -625,7 +625,7 @@ internal fun EntnahmeplanTool(state: AppState) {
             }
         }
 
-        // Verfahren im Vergleich (Welle 3)
+        // Methods compared (wave 3)
         r.verfahrenVergleich?.let { vv ->
             EpVerfahrenVergleichZeile(
                 label = t("verfahren.vergleich"),
@@ -649,7 +649,7 @@ internal fun EntnahmeplanTool(state: AppState) {
                 hint = if (verfahren == Entnahmeplan.Verfahren.HISTORISCH) t("ent.tiefHint", e.entMinStart.toString(), e.entMinJahr.toString()) else null,
             )
         } else if (plan.entnahme > 0.0 && r.vor.size >= 2 && r.rueck.size >= 2) {
-            // Renditereihenfolge: der schlechteste Start und dieselben Jahre rueckwaerts
+            // Sequence of returns: the worst start and the same years backwards
             SectionHeader(t("folge.titel"))
             Text(
                 t("folge.satz"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -682,7 +682,7 @@ internal fun EntnahmeplanTool(state: AppState) {
     QuellenAnhang(listOfNotNull(if (d != null) histQuelle() else null) + Entnahmeplan.QUELLEN.map { QuelleLink(it.name, it.url) })
 }
 
-// Kompakte farbige Zahlenzeile fuer 25., 50. und 75. Perzentil des Endvermoegens (ohne Umbruch/Abschneiden)
+// Compact colored number row for the 25th, 50th and 75th percentile of final wealth (without wrapping/cutting off)
 @Composable
 private fun EpPerzentilZeile(label: String, p25: Double, p50: Double, p75: Double, rot: Color, gruen: Color) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
@@ -714,7 +714,7 @@ private fun EpPerzentilZeile(label: String, p25: Double, p50: Double, p75: Doubl
     }
 }
 
-// Strategievergleich mit farbigen Balken; Tippen auf eine Zeile waehlt die Regel
+// Strategy comparison with colored bars; tapping a row selects the rule
 @Composable
 private fun EpStrategieVergleich(
     eintraege: List<Entnahmeplan.StrategieEintrag>,
@@ -769,7 +769,7 @@ private fun EpStrategieVergleich(
     }
 }
 
-// Kompakte Vergleichszeile der drei Simulationsverfahren
+// Compact comparison row of the three simulation methods
 @Composable
 private fun EpVerfahrenVergleichZeile(
     label: String,
@@ -811,7 +811,7 @@ private fun EpVerfahrenVergleichZeile(
     }
 }
 
-// Kernaussage: Bezeichnung, grosser Wert in einer Zeile, darunter die Einordnung
+// Core statement: label, large value on one line, below it the assessment
 @Composable
 private fun EpKopf(bezeichnung: String, wert: String, unter: String?, farbe: Color? = null) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp)) {
@@ -821,7 +821,7 @@ private fun EpKopf(bezeichnung: String, wert: String, unter: String?, farbe: Col
     }
 }
 
-// Auswahl in gleich breiten Feldern, zwei je Zeile: Bezeichnung oben (bricht um), Betrag darunter in einer Zeile.
+// Selection in equally wide fields, two per row: label at the top (wraps), amount below on one line.
 @Composable
 private fun <T> EpWahl(label: String, optionen: List<Triple<String, String?, T>>, gewaehlt: T, onSelect: (T) -> Unit) {
     Text(
@@ -849,7 +849,7 @@ private fun <T> EpWahl(label: String, optionen: List<Triple<String, String?, T>>
     }
 }
 
-// Linien ueber die Jahre auf einer Skala ab null, je mit Endpunkt; bezug als gestrichelte Waagerechte.
+// Lines over the years on a scale from zero, each with an end point; bezug as a dashed horizontal.
 @Composable
 private fun EpLinien(linien: List<Pair<DoubleArray, Color>>, bezug: Double?) {
     val n = linien.minOfOrNull { it.first.size } ?: return

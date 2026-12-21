@@ -13,8 +13,8 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.time.LocalDate
 
-// Datenbuendel: Signaturkette (Hauptschluessel, Zertifikat, Datenschluessel, Manifest) als Rechenteil, die mitgelieferten Dateien als
-// einzige Quelle (kein Abruf aus dem Netz) und die Zeitreise um ein, drei und fuenf Jahre.
+// Data bundle: signature chain (main key, certificate, data key, manifest) as a computing part, the shipped files as the
+// only source (no fetch from the network) and the time travel by one, three and five years.
 class AlterungDatenTest {
 
     private val sha512: (ByteArray) -> ByteArray = { MessageDigest.getInstance("SHA-512").digest(it) }
@@ -22,7 +22,7 @@ class AlterungDatenTest {
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
     private fun sig(seed: ByteArray, text: String) = hex(Ed25519.signieren(seed, text.toByteArray(), sha512))
 
-    // Testschluessel: nie die echten
+    // Test keys: never the real ones
     private val hauptSeed = ByteArray(32) { 1 }
     private val datenSeed = ByteArray(32) { 2 }
     private val datenSeed2 = ByteArray(32) { 3 }
@@ -61,14 +61,14 @@ class AlterungDatenTest {
     private fun zertText(version: Long, seed: ByteArray, bis: String) =
         """{"zertifikat":1,"version":$version,"schluessel":"${hex(Ed25519.oeffentlich(seed, sha512))}","ausgestellt":"2026-11-10","gueltigBis":"$bis"}"""
 
-    // ------------------------------------------------------------ Kette
+    // ------------------------------------------------------------ Chain
 
     @Test fun datenschluesselSigniertNieDasQuellenbuendel() {
         val buendel = """{"version":9,"notices":[{"id":"x","title":"T"}]}"""
         val pk = listOf(hauptPub)
         assertTrue(Quellenbuendel.pruefen(buendel.toByteArray(), sig(hauptSeed, buendel), pk, 1, sha512) is Quellenbuendel.Ergebnis.Angenommen)
         assertEquals(Quellenbuendel.Ergebnis.Abgelehnt(Quellenbuendel.Grund.SIGNATUR), Quellenbuendel.pruefen(buendel.toByteArray(), sig(datenSeed, buendel), pk, 1, sha512))
-        // Auch nicht mit den echten Schluesseln der App
+        // Also not with the app's real keys
         assertEquals(Quellenbuendel.Ergebnis.Abgelehnt(Quellenbuendel.Grund.SIGNATUR), Quellenbuendel.pruefen(buendel.toByteArray(), sig(datenSeed, buendel), Quellen.schluessel, 1, sha512))
     }
 
@@ -81,7 +81,7 @@ class AlterungDatenTest {
         assertFalse(Datenbuendel.nameSicher("x.exe"))
     }
 
-    // ------------------------------------------------------------ Mitgelieferte Dateien
+    // ------------------------------------------------------------ Shipped files
 
     @Test fun nurDieMitgelieferteDateiGilt() {
         assertEquals(ALT, Daten.text(NAME))
@@ -109,21 +109,21 @@ class AlterungDatenTest {
         assertTrue(zert.abgelaufen("2030-11-11"))
         val abgelaufen = Datenbuendel.zertifikatPruefen(z.toByteArray(), sig(hauptSeed, z), listOf(hauptPub), 0, "2031-01-01", sha512)
         assertEquals(Datenbuendel.Grund.ABGELAUFEN, (abgelaufen as Datenbuendel.Ergebnis.Nein).grund)
-        // Ohne Ablaufpruefung (Laden vom Geraet) gilt es
+        // Without expiry check (loading from the device) it applies
         assertTrue(Datenbuendel.zertifikatPruefen(z.toByteArray(), sig(hauptSeed, z), listOf(hauptPub), 0, "2031-01-01", sha512, ablaufPruefen = false) is Datenbuendel.Ergebnis.Ok)
-        // Form
+        // Format
         val kaputt = """{"zertifikat":1,"version":1}"""
         assertEquals(Datenbuendel.Grund.FORM, (Datenbuendel.zertifikatPruefen(kaputt.toByteArray(), sig(hauptSeed, kaputt), listOf(hauptPub), 0, "2026-11-10", sha512) as Datenbuendel.Ergebnis.Nein).grund)
     }
 
-    // ------------------------------------------------------------ Zeitreise
+    // ------------------------------------------------------------ Time travel
 
     @Test fun zeitreiseUmEinDreiUndFuenfJahre() {
         val namen = Datenbuendel.manifestLesen(String(assets["daten/manifest.json"]!!))!!.dateien.keys
         for (jahre in listOf(1, 3, 5)) {
             Uhr.vorstellenTage(365L * jahre)
             for (n in namen) {
-                // Nichts stuerzt ab, der Zustand ist immer bestimmt
+                // Nothing crashes, the state is always determined
                 val z = Daten.alter(n)
                 assertTrue(z in Alter.Zustand.values())
                 assertTrue(Daten.stand(n).isNotEmpty())

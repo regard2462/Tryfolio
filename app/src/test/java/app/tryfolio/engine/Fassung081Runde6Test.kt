@@ -10,46 +10,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Korrekturen aus Runde 6 des Nutzertests: Devisenpaare, Faktor-Zertifikate, Insider-Rangliste, Vergleichsreihen, vorgemerkte 13F-Melder.
+// corrections from round 6 of the user test: forex pairs, factor certificates, insider ranking, comparison series, noted 13F filers.
 class Fassung081Runde6Test {
 
     private fun nahe(soll: Double, ist: Double) = assertEquals(soll, ist, 1e-9)
 
-    // ------------------------------------------------------------ 403 und 404: Devisenbestand ist Fremdwaehrung gegen Euro
+    // ------------------------------------------------------------ 403 and 404: currency holding is foreign currency against euro
 
     @Test
     fun devisenBestandSteigtMitFallendemPaarkurs() {
-        // Paar EUR/USD faellt von 1,10 auf 1,00: der Bestand (Dollar, in Euro bewertet) gewinnt 10 %
+        // pair EUR/USD falls from 1.10 to 1.00: the holding (dollars, valued in euros) gains 10 %
         val k = listOf(Candle(1L, 1.10, 1.12, 1.08, 1.10), Candle(2L, 1.0, 1.02, 0.98, 1.0))
         val g = Devisen.gekehrt(k)
         nahe(1.0 / 1.10, g[0].close)
         nahe(0.10, g[1].close / g[0].close - 1.0)
-        // hoch und tief tauschen
+        // high and low swap
         nahe(1.0 / 1.08, g[0].high)
         nahe(1.0 / 1.12, g[0].low)
-        // ungueltige Kerzen fallen weg
+        // invalid candles are dropped
         assertEquals(1, Devisen.gekehrt(listOf(Candle(1L, 1.0, 1.0, 1.0, 1.0), Candle(2L, 0.0, 0.0, 0.0, 0.0))).size)
     }
 
     @Test
     fun devisenBestandIstDollarGegenEuroBeiFremdwaehrung() {
-        // Der Bestand wird in Dollar gehalten: fuer Heimat Dollar heimisch, fuer Heimat Euro ganz fremd
+        // the holding is kept in dollars: for home dollar domestic, for home euro entirely foreign
         val v = Waehrungsschock.verteilung("EURUSD=X", "USD") { null }
         nahe(1.0, v.getValue("USD"))
         nahe(0.0, Waehrungsschock.fremdanteil(v, "USD"))
         nahe(1.0, Waehrungsschock.fremdanteil(v, "EUR"))
     }
 
-    // ------------------------------------------------------------ 435: Faktor-Zertifikate bewegen sich mit dem Basiswert
+    // ------------------------------------------------------------ 435: factor certificates move with the underlying
 
     @Test
     fun faktorZertifikateStehenNachTagesbewegungUnterschiedlich() {
         val l = Derivatives.factors("TSLA", "Tesla", spot = 101.0, vortag = 100.0).filter { it.factor > 0 }.associateBy { it.factor }
-        // Basiswert +1 % seit dem Vortag: 2x steht bei 102, 9x bei 109
+        // underlying +1 % since the previous day: 2x stands at 102, 9x at 109
         nahe(102.0, Pricing.price(l.getValue(2.0), 101.0))
         nahe(109.0, Pricing.price(l.getValue(9.0), 101.0))
         assertTrue(Pricing.price(l.getValue(9.0), 101.0) > Pricing.price(l.getValue(2.0), 101.0))
-        // ohne Vortag wie bisher zu 100
+        // without previous day at 100 as before
         nahe(100.0, Derivatives.factors("TSLA", "Tesla", 101.0).first().factorPrice)
     }
 
@@ -59,7 +59,7 @@ class Fassung081Runde6Test {
         nahe(103.0, Pricing.price(s, 99.0))
     }
 
-    // ------------------------------------------------------------ 441: Rangliste der Fuehrung ohne Grossaktionaere
+    // ------------------------------------------------------------ 441: ranking of the management without major shareholders
 
     private fun meldung(rolle: String, wert: Double, person: String) = SecInsider.Geschaeft(
         a = "x-" + person, k = "RSG", e = "Republic Services", p = person, r = rolle, kauf = true, d = "2026-10-01", n = 1000.0, preis = wert / 1000.0, wert = wert,
@@ -75,7 +75,7 @@ class Fassung081Runde6Test {
         assertEquals(2, leitung.anzahlKaeufe)
     }
 
-    // ------------------------------------------------------------ 400: feine Kerzen bleiben fein
+    // ------------------------------------------------------------ 400: fine candles stay fine
 
     @Test
     fun vergleichsreiheBehaeltMinutenkerzen() {
@@ -86,26 +86,26 @@ class Fassung081Runde6Test {
         assertTrue(Portfolioverlauf.ausKerzen(kerzen + Candle(tag + 7_200_000L, -1.0, -1.0, -1.0, -1.0)).size == 6)
     }
 
-    // ------------------------------------------------------------ Politiker: Handelstag gegen Meldetag
+    // ------------------------------------------------------------ politicians: trade date against reporting date
 
     @Test
     fun meldeAbstandVergleichtImGemeinsamenZeitraum() {
         val t = 86_400_000L
         val handel = listOf(0L to 100.0, 10 * t to 110.0, 20 * t to 132.0)
-        // Meldetag: zehn Tage spaeter eingestiegen, Beginn bei 110 und Ende 132 = +20 %
+        // reporting date: entered ten days later, start at 110 and end 132 = +20 %
         val melde = listOf(10 * t to 100.0, 20 * t to 120.0)
         val a = Portfolioverlauf.meldeAbstand(handel, melde)!!
         assertEquals(10 * t, a.ab)
         nahe(0.2, a.handelstag)
         nahe(0.2, a.meldetag)
         nahe(0.0, a.abstandPunkte)
-        // Spaetere Reihe schwaecher: Abstand in Prozentpunkten
+        // later series weaker: difference in percentage points
         val schwach = listOf(10 * t to 100.0, 20 * t to 110.0)
         nahe(10.0, Portfolioverlauf.meldeAbstand(handel, schwach)!!.abstandPunkte)
         assertEquals(null, Portfolioverlauf.meldeAbstand(handel, emptyList()))
     }
 
-    // ------------------------------------------------------------ 414: Startwert des Aktienanteils
+    // ------------------------------------------------------------ 414: initial value of the stock share
 
     @Test
     fun entnahmeplanStartetNichtMitFuenfProzent() {
@@ -113,7 +113,7 @@ class Fassung081Runde6Test {
         assertTrue(Entnahmeplan.MIN_DEPOTANTEIL > 0.05)
     }
 
-    // ------------------------------------------------------------ neue 13F-Investoren in der normalen Liste
+    // ------------------------------------------------------------ new 13F investors in the normal list
 
     private val neueIds = listOf("thiel", "renaissance", "citadel", "point72", "tudor", "coatue", "harris", "gamco", "gotham", "gmo", "nvidia", "norges", "pif", "dailyjournal", "scion")
 
@@ -159,7 +159,7 @@ class Fassung081Runde6Test {
         assertEquals(633048.0, p.wert, 0.0)
     }
 
-    // ------------------------------------------------------------ Links bei Ereignissen einer Aktie
+    // ------------------------------------------------------------ links on events of a stock
 
     @Test
     fun ereignisLinkNimmtZuerstDieInvestorRelationsSeite() {
@@ -186,7 +186,7 @@ class Fassung081Runde6Test {
         assertEquals(null, EreignisLink.adresse("keine adresse"))
         assertEquals(null, EreignisLink.adresse("localhost"))
         assertEquals("https://example.com/ir", EreignisLink.adresse(" http://example.com/ir "))
-        // eine CIK mit Buchstaben gibt keinen SEC-Link
+        // a CIK with letters gives no SEC link
         assertTrue(EreignisLink.links(null, null, "12ab").isEmpty())
     }
 
@@ -197,7 +197,7 @@ class Fassung081Runde6Test {
         }
     }
 
-    // ------------------------------------------------------------ zweiter Durchgang
+    // ------------------------------------------------------------ second pass
 
     @Test
     fun haeuserMitWenigUrteilenStehenAmEndeOhneRang() {

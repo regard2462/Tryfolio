@@ -13,63 +13,63 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import java.time.LocalDate
 
-// Kongressmitglieder fuer Copytrading: Abgeordnete und Senatoren aus unitedstates/congress-legislators (CC0) mit
-// Partei, Staat, Wahlkreis, Amtszeit und Ausschuessen. Die App ruft die Quelle nicht ab: tools/aktualisieren.py holt die Listen
-// beim Bauen und legt sie als mitgelieferte Dateien ab. Die Rechenfunktionen unten (Auswertung der Listen, Abgleich) gelten fuer
-// das Format der Dateien und fuer die Pruefung im Test. Beim Abgleich zweier Staende: Ausgeschiedene Mitglieder wandern mit Zeitraum nach "Ehemalig" und verschwinden nach
-// einer Frist. Reine Rechenfunktionen ohne Abruf und ohne Oberflaeche.
+// Members of Congress for copy trading: representatives and senators from unitedstates/congress-legislators (CC0) with
+// party, state, district, term and committees. The app does not fetch the source: tools/aktualisieren.py gets the lists
+// at build time and stores them as bundled files. The calculation functions below (evaluating the lists, reconciliation) apply to
+// the format of the files and to the check in the test. When reconciling two states: departed members move with their period to "Ehemalig" and disappear after
+// a grace period. Pure calculation functions without fetch and without UI.
 object KongressBestand {
 
     @Serializable
     data class Mitglied(
-        val id: String,        // Bioguide-Kennung, etwa "P000197"
-        val n: String,         // Nachname
-        val v: String = "",    // Vorname
-        val r: String = "",    // Rufname, leer wenn keiner
-        val k: String,         // "rep" oder "sen"
-        val st: String,        // Bundesstaat
-        val d: Int? = null,    // Wahlkreis (nur rep, 0 = ganzer Staat)
+        val id: String,        // Bioguide ID, e.g. "P000197"
+        val n: String,         // Last name
+        val v: String = "",    // First name
+        val r: String = "",    // Nickname, empty if none
+        val k: String,         // "rep" or "sen"
+        val st: String,        // State
+        val d: Int? = null,    // Congressional district (rep only, 0 = whole state)
         val pa: String = "",   // R, D, I, L
-        val seit: String = "", // Beginn der laufenden Folge von Amtszeiten in dieser Kammer
-        val bis: String = "",  // Ende der laufenden Amtszeit, bei Ehemaligen Ende der Mitgliedschaft
+        val seit: String = "", // Start of the current run of terms in this chamber
+        val bis: String = "",  // End of the current term, for former members end of the membership
     )
 
     @Serializable
     data class Bestand(
         val format: Int = 1,
-        val stand: String = "",  // Tag der Daten
-        val geprueft: Long = 0L, // letzte erfolgreiche Pruefung (ms), 0 = nie
+        val stand: String = "",  // Date of the data
+        val geprueft: Long = 0L, // last successful check (ms), 0 = never
         val aktuell: List<Mitglied> = emptyList(),
         val ehemalig: List<Mitglied> = emptyList(),
-        // Ausschuesse je Kennung: [Name, Funktion]; leer = mitgelieferte personen.json gilt
+        // Committees per ID: [name, role]; empty = the bundled personen.json applies
         val a: Map<String, List<List<String>>> = emptyMap(),
     )
 
-    // Treffer im Verzeichnis; ehemalig bei beendeter Folge in dieser Kammer
+    // Match in the directory; ehemalig with a finished run in this chamber
     data class Treffer(val mitglied: Mitglied, val ehemalig: Boolean)
 
-    // Nach dem Ausscheiden kommen noch Meldungen: Transaktionsmeldungen bis 45 Tage nach dem Geschaeft, der
-    // Abschlussbericht 30 Tage nach dem Ausscheiden (mit Verlaengerung bis 90 Tage mehr), bei Ausscheiden im Januar
-    // der Jahresbericht bis 15. Mai. 180 Tage nach dem Ausscheiden und nach der letzten Meldung decken das ab.
+    // Filings still arrive after leaving: transaction reports up to 45 days after the trade, the
+    // termination report 30 days after leaving (with extension up to 90 days more), for departures in January
+    // the annual report by May 15. 180 days after leaving and after the last filing cover this.
     const val FRIST_TAGE = 180
 
-    // Plausibilitaet einer geladenen Liste: Mindestzahl der Mitglieder je Kammer
+    // Plausibility of a loaded list: minimum number of members per chamber
     const val MIN_HAUS = 400
     const val MIN_SENAT = 90
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Bioguide-Kennung im Format der Bildadresse
+    // Bioguide ID in the format of the image address
     private val KENNUNG = Regex("^[A-Z][0-9]{6}$")
 
-    // Gespeicherter Bestand; null bei kaputtem Text oder anderem Format
+    // Stored data set; null for broken text or a different format
     fun lesen(text: String): Bestand? =
         runCatching { json.decodeFromString<Bestand>(text) }.getOrNull()?.takeIf { it.format == 1 }
 
     fun schreiben(b: Bestand): String = json.encodeToString(b)
 
-    // Aktuelle Mitglieder aus legislators-current.json, Reihenfolge wie in der Datei; null wenn kein JSON-Array.
-    // Wahlsieger vor dem Amtsantritt (nur kuenftige Amtszeiten) fehlen noch, einzelne kaputte Personen entfallen.
+    // Current members from legislators-current.json, order as in the file; null if not a JSON array.
+    // Election winners before taking office (only future terms) are still missing, individual broken persons are dropped.
     fun ausLegislators(text: String, heute: String): List<Mitglied>? {
         val personen = runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonArray ?: return null
         val ergebnis = mutableListOf<Mitglied>()
@@ -95,7 +95,7 @@ object KongressBestand {
                 if (vorige["type"].text != k) break
                 val seitTag = tag(seit) ?: break
                 val endTag = tag(vorige["end"].text) ?: break
-                // Andere Kammer oder Luecke von mehr als 31 Tagen beendet die Folge
+                // A different chamber or a gap of more than 31 days ends the run
                 if (seitTag - endTag > 31) break
                 seit = vorige["start"].text ?: break
             }
@@ -120,8 +120,8 @@ object KongressBestand {
         return ergebnis
     }
 
-    // Schutz vor kaputten oder halben Dateien: genug Mitglieder je Kammer und, bei vorhandenem Bestand, mindestens
-    // die Haelfte der bekannten Kennungen wieder dabei
+    // Protection against broken or half files: enough members per chamber and, with an existing data set, at least
+    // half of the known IDs present again
     fun plausibel(neu: List<Mitglied>, alt: Bestand?): Boolean {
         if (neu.count { it.k == "rep" } < MIN_HAUS || neu.count { it.k == "sen" } < MIN_SENAT) return false
         val bekannt = alt?.aktuell?.mapTo(HashSet()) { it.id } ?: return true
@@ -130,8 +130,8 @@ object KongressBestand {
         return bekannt.count { it in ids } * 2 >= bekannt.size
     }
 
-    // Ausschuesse je Kennung aus den beiden Ausschussdateien; nur ganze Ausschuesse mit vier Zeichen Kennung, keine
-    // Unterausschuesse. null bei kaputtem JSON oder leerem Ergebnis.
+    // Committees per ID from the two committee files; only full committees with a four-character ID, no
+    // subcommittees. null for broken JSON or an empty result.
     fun ausschuesse(mitgliedschaften: String, ausschuesse: String): Map<String, List<List<String>>>? {
         val jeAusschuss = runCatching { json.parseToJsonElement(mitgliedschaften) }.getOrNull() as? JsonObject ?: return null
         val liste = runCatching { json.parseToJsonElement(ausschuesse) }.getOrNull() as? JsonArray ?: return null
@@ -153,15 +153,15 @@ object KongressBestand {
             }
         }
         if (jePerson.isEmpty()) return null
-        // Mit Funktion zuerst, dann nach Name
+        // With role first, then by name
         return jePerson.mapValues { it.value.sortedWith(compareBy({ it[1].isEmpty() }, { it[0] })) }
     }
 
-    // Gleicht einen Bestand mit einer frisch geladenen Liste ab: Folgen, die in der neuen Liste fehlen, werden mit Ende
-    // ehemalig, zurueckgekehrte Mitglieder verlassen die Ehemaligen. Ausschuesse nur bei neu geladenen.
-    // Ende einer Folge: das Ende der Amtszeit, hoechstens heute, aber mindestens der Tag der letzten Pruefung. Ernannte
-    // Senatoren haben in der Quelle ein Ende am Tag der Nachwahl und bleiben bis zur Vereidigung der Nachfolge im Amt.
-    // Bei langer Pause zwischen zwei Pruefungen ist das Ende nur eine Naeherung.
+    // Reconciles a data set with a freshly loaded list: runs missing from the new list become former with an end
+    // date, returning members leave the former ones. Committees only for newly loaded ones.
+    // End of a run: the end of the term, at most today, but at least the day of the last check. Appointed
+    // senators have an end on the day of the special election in the source and stay in office until the successor is sworn in.
+    // With a long pause between two checks the end is only an approximation.
     fun abgleich(alt: Bestand, neu: List<Mitglied>, heute: String, ausschuesse: Map<String, List<List<String>>>?): Bestand {
         val aktiv = aktivSet(neu)
         val neueEhemalige = alt.aktuell.filter { (it.id to it.k) !in aktiv }.map { it.copy(bis = kleineres(groesseres(kleineres(it.bis, heute), alt.stand), heute)) }
@@ -174,8 +174,8 @@ object KongressBestand {
         )
     }
 
-    // Vereinigt den gespeicherten Stand auf dem Geraet mit dem mit der App gelieferten; der neuere Stand gewinnt,
-    // bei gleichem Datum der gespeicherte. Die Ehemaligen aus beiden bleiben erhalten.
+    // Merges the state stored on the device with the one shipped with the app; the newer state wins,
+    // with equal date the stored one. The former members from both are kept.
     fun zusammen(gespeichert: Bestand?, mitgebracht: Bestand?): Bestand? {
         val g = gespeichert ?: return mitgebracht
         val m = mitgebracht ?: return g
@@ -188,12 +188,12 @@ object KongressBestand {
         )
     }
 
-    // Ehemalige bleiben sichtbar, bis die Frist nach dem Ende der Mitgliedschaft oder der letzten Meldung ablaeuft
+    // Former members stay visible until the grace period after the end of membership or the last filing expires
     fun sichtbar(e: Mitglied, letzteMeldung: Long, jetzt: Long): Boolean =
         jetzt <= maxOf((tag(e.bis) ?: 0L) * 86_400_000L, letzteMeldung) + FRIST_TAGE * 86_400_000L
 
-    // Trennt eine Anzeigeliste in Mitglieder (Unbekannte bleiben dabei) und sichtbare Ehemalige; die Reihenfolge
-    // bleibt. Ehemalige hinter der Frist entfallen, ausser alle (Suche ueber alles).
+    // Splits a display list into members (unknown ones stay there) and visible former members; the order
+    // stays. Former members beyond the grace period are dropped, except with alle (search across everything).
     fun <T> aufteilen(
         liste: List<T>,
         treffer: (T) -> Treffer?,
@@ -213,15 +213,15 @@ object KongressBestand {
         return mitglieder to ehemalige
     }
 
-    // Erstes und letztes Jahr der Folge, null wenn eines fehlt
+    // First and last year of the run, null if one is missing
     fun jahre(e: Mitglied): Pair<Int, Int>? {
         val von = e.seit.take(4).toIntOrNull() ?: return null
         val bis = e.bis.take(4).toIntOrNull() ?: return null
         return von to bis
     }
 
-    // Zuordnung der Namen aus den Wertpapiermeldungen zu Mitgliedern eines Bestands, getrennt nach Kammer sowie
-    // aktuell und ehemalig. Die Schluessel sind die aus bilder.json ("CA11|pelosi", "sanders|bernie").
+    // Mapping of the names from the securities filings to members of a data set, separated by chamber as well as
+    // current and former. The keys are those from bilder.json ("CA11|pelosi", "sanders|bernie").
     class Verzeichnis(b: Bestand) {
         private val hausAktuell = hausSchluessel(b.aktuell.filter { it.k == "rep" })
         private val hausEhemalig = hausSchluessel(b.ehemalig.filter { it.k == "rep" })
@@ -238,7 +238,7 @@ object KongressBestand {
             }
         }
 
-        // Abgeordnete nach Nachname und Wahlkreis ("CA11"; ohne Zahl nur der Staat), Namensvarianten wie Personenbilder
+        // Representatives by last name and district ("CA11"; without a number only the state), name variants as with person images
         fun haus(nachname: String, wahlkreis: String, vorname: String = ""): Treffer? {
             val st = wahlkreis.take(2).uppercase()
             if (st.length < 2 || Personenbilder.norm(Personenbilder.ohneZusatz(nachname)).isEmpty()) return null
@@ -258,7 +258,7 @@ object KongressBestand {
             return null
         }
 
-        // Senatoren nach Nachname und Vorname (Rufname oder erster Vorname), sonst nach eindeutigem Nachnamen
+        // Senators by last name and first name (nickname or first given name), otherwise by unambiguous last name
         fun senat(nachname: String, vorname: String): Treffer? {
             val n = Personenbilder.norm(Personenbilder.ohneZusatz(nachname))
             if (n.isEmpty()) return null
@@ -270,16 +270,16 @@ object KongressBestand {
             return null
         }
 
-        // Nach Bioguide-Kennung, aktuell zuerst, sonst die Ehemalige mit spaetestem Ende
+        // By Bioguide ID, current first, otherwise the former one with the latest end
         fun kennung(id: String): Treffer? =
             aktuellJeId[id]?.let { Treffer(it, false) } ?: ehemaligJeId[id]?.let { Treffer(it, true) }
     }
 
-    // Aktuell gefuehrte Folgen als Paare aus Kennung und Kammer
+    // Currently listed runs as pairs of ID and chamber
     private fun aktivSet(liste: List<Mitglied>): HashSet<Pair<String, String>> =
         liste.mapTo(HashSet()) { it.id to it.k }
 
-    // Ehemalige ohne aktuell gefuehrte und ohne Doppelte (Schluessel aus Kennung, Kammer und seit), juengstes Ende zuerst
+    // Former members without currently listed ones and without duplicates (key of ID, chamber and seit), most recent end first
     private fun vereinigt(liste: List<Mitglied>, aktiv: Set<Pair<String, String>>): List<Mitglied> {
         val gesehen = HashSet<String>()
         return liste
@@ -288,33 +288,33 @@ object KongressBestand {
             .sortedByDescending { it.bis }
     }
 
-    // Text eines JSON-Werts, null bei fehlendem Wert oder Objekt
+    // Text of a JSON value, null for a missing value or an object
     private val JsonElement?.text: String? get() = (this as? JsonPrimitive)?.contentOrNull
 
-    // Tag in Tagen seit 1970, null bei leeren und ungueltigen Daten
+    // Day in days since 1970, null for empty and invalid data
     private fun tag(s: String?): Long? = s?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() }
 
-    // Das groessere der beiden Daten; ein ungueltiges b zaehlt nicht
+    // The greater of the two dates; an invalid b does not count
     private fun groesseres(a: String, b: String): String {
         val x = runCatching { LocalDate.parse(a) }.getOrNull() ?: return a
         val y = runCatching { LocalDate.parse(b) }.getOrNull() ?: return a
         return if (y > x) b else a
     }
 
-    // Das kleinere der beiden Daten; leere und ungueltige Angaben zaehlen wie heute
+    // The smaller of the two dates; empty and invalid values count as today
     private fun kleineres(bis: String, heute: String): String {
         val ende = runCatching { LocalDate.parse(bis) }.getOrNull() ?: return heute
         val tag = runCatching { LocalDate.parse(heute) }.getOrNull() ?: return heute
         return if (ende < tag) bis else heute
     }
 
-    // Moegliche Vorsaetze der Ausschussnamen, in der Reihenfolge der Pruefung
+    // Possible prefixes of the committee names, in the order of the check
     private val VORSAETZE = listOf(
         "House Committee on ", "Senate Committee on ", "Senate Special Committee on ", "Senate Select Committee on ",
         "House Permanent Select Committee on ", "Joint Committee on ", "Committee on ", "Senate ", "House ",
     )
 
-    // "House Committee on Financial Services" wird zu "Financial Services"
+    // "House Committee on Financial Services" becomes "Financial Services"
     private fun kurz(name: String): String {
         var n = name
         for (vorn in VORSAETZE) if (n.startsWith(vorn)) {
@@ -324,7 +324,7 @@ object KongressBestand {
         return if (n.startsWith("the ")) n.removePrefix("the ") else n
     }
 
-    // Schluessel der Abgeordneten einer Gruppe: Wahlkreis, dazu der Staat allein bei eindeutigem Nachnamen im Staat
+    // Keys of the representatives of a group: district, plus the state alone if the last name is unambiguous in the state
     private fun hausSchluessel(liste: List<Mitglied>): Map<String, Mitglied> {
         val map = HashMap<String, Mitglied>()
         val jeStaat = HashMap<String, MutableSet<String>>()
@@ -343,7 +343,7 @@ object KongressBestand {
         return map
     }
 
-    // Schluessel der Senatoren einer Gruppe: Vorname und Rufname, dazu der Nachname allein bei Eindeutigkeit
+    // Keys of the senators of a group: first name and nickname, plus the last name alone if unambiguous
     private fun senatSchluessel(liste: List<Mitglied>): Map<String, Mitglied> {
         val map = HashMap<String, Mitglied>()
         val jeName = HashMap<String, MutableSet<String>>()
@@ -361,13 +361,13 @@ object KongressBestand {
         return map
     }
 
-    // Bei mehreren Folgen unter einem Schluessel gewinnt die mit dem spaetesten Ende
+    // With several runs under one key, the one with the latest end wins
     private fun tragen(map: MutableMap<String, Mitglied>, schluessel: String, m: Mitglied) {
         val bisher = map[schluessel]
         if (bisher == null || bisher.bis < m.bis) map[schluessel] = m
     }
 
-    // Namensvarianten wie Personenbilder.hausId: Nachname, Doppelname aus Vorname und Nachname, letzter Namensteil
+    // Name variants as in Personenbilder.hausId: last name, double name of first and last name, last name part
     private fun hausNamen(nachname: String, vorname: String): List<String> {
         val ohne = Personenbilder.ohneZusatz(nachname)
         return listOf(

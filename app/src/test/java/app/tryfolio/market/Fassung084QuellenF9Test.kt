@@ -7,8 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Reine Offline-Unit-Tests fuer das F9-2-Quellenpaket (kein Netz):
-// mempool.space, SEC EDGAR Form N-PX, Eurostat JSON-stat 2.0, Ember Energy CSV und FAO Food Price Index CSV.
+// Pure offline unit tests for the F9-2 source package (no network):
+// mempool.space, SEC EDGAR Form N-PX, Eurostat JSON-stat 2.0, Ember Energy CSV and FAO Food Price Index CSV.
 class Fassung084QuellenF9Test {
 
     // ------------------------------------------------------------ 1. mempool.space
@@ -152,7 +152,7 @@ class Fassung084QuellenF9Test {
             npx.eintraege[1].link,
         )
 
-        // Ohne N-PX-Meldungen wird sauber null geliefert
+        // Without N-PX filings null is returned cleanly
         val ohneNpx = """{"cik":"0000320193","filings":{"recent":{"accessionNumber":["0000320193-25-000010"],"filingDate":["2025-11-01"],"form":["10-K"],"primaryDocument":["aapl.htm"]}}}"""
         assertNull(SecFormen.npxAusSubmissions(ohneNpx))
     }
@@ -194,7 +194,7 @@ class Fassung084QuellenF9Test {
         assertNotNull(de)
         assertEquals(2.5, de!!.aktuell!!.wert, 0.001)
 
-        // value als Array + category.index als Array testen (Arbeitslosigkeit une_rt_m)
+        // test value as array + category.index as array (unemployment une_rt_m)
         val uneJsonStat = """
             {
               "version": "2.0",

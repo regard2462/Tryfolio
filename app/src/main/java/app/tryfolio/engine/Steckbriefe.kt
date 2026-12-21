@@ -1,23 +1,23 @@
 package app.tryfolio.engine
 
-// Daten der Steckbriefe von Analysesystemen (0.83): Entwickler mit freiem Portrait (nur wo die Lizenz es erlaubt), Jahr,
-// Stufe der Aussagekraft und Quellen. Die Texte stehen in i18n/Steckbrief083Texte. Grundlage ist die Recherche vom 23.11.2026,
-// nichts davon ist aus Wikipedia kopiert.
+// Data of the profiles of analysis systems (0.83): developers with a free portrait (only where the license permits it), year,
+// level of significance and sources. The texts are in i18n/Steckbrief083Texte. The basis is the research of 23.11.2026,
+// nothing of it is copied from Wikipedia.
 internal object Steckbriefe {
 
-    // Aussagekraft in drei Stufen
+    // Significance in three levels
     enum class Stufe { GUT, TEILWEISE, KAUM }
 
     enum class Rolle { ORIGINAL, WIKI_DE, WIKI_EN, PRUEFUNG }
 
-    // Freies Portrait von Wikimedia Commons mit Urheber und Lizenz. lokal: mitgelieferte Fassung im Paket (nur Buffett).
+    // Free portrait from Wikimedia Commons with author and license. lokal: version shipped in the package (only Buffett).
     class Portrait(val datei: String, val urheber: String, val lizenz: String, val lizenzUrl: String, val lokal: String = "") {
         val seite: String get() = "https://commons.wikimedia.org/wiki/File:$datei"
         val adresse: String get() = "https://commons.wikimedia.org/wiki/Special:FilePath/$datei?width=240"
     }
 
     class Person(val name: String, val portrait: Portrait? = null) {
-        // Anfangsbuchstaben von Vor- und Nachname fuer den Farbkreis ohne Foto
+        // Initials of first and last name for the color circle without a photo
         val initialen: String get() {
             val t = name.split(' ').filter { it.isNotBlank() }
             return (t.firstOrNull()?.take(1).orEmpty() + (if (t.size > 1) t.last().take(1) else "")).uppercase()

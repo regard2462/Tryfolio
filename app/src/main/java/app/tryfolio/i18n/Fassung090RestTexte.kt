@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Restpunkte 0.90 (Ladehinweis im Laenderblatt). Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts of the remaining points of 0.90 (loading note in the country sheet). One key per text, placeholders {0}, {1}.
 internal object Fassung090RestTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -13,8 +13,8 @@ internal object Fassung090RestTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    // [0.90] Laender mit geteilter Herrschaft im Krieg: Der Abschnitt Politisches System nennt es, weil Staatsform, Amtsinhaber und
-    // Parlament dort nur eine Seite oder den Stand vor dem Krieg zeigen.
+    // [0.90] Countries with divided rule in war: the section Politisches System says so, because form of government, office holder and
+    // parliament there show only one side or the state before the war.
     val GETEILT: Set<String> = setOf("YEM", "LBY", "SDN", "MMR")
 
     fun geteiltNotiz(a3: String): String? = if (a3 in GETEILT) t("geteilt.$a3").ifEmpty { null } else null

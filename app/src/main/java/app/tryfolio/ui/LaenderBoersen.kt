@@ -33,11 +33,11 @@ import app.tryfolio.engine.LaenderBoersen.Stufe
 import app.tryfolio.engine.LaenderParteien
 import app.tryfolio.i18n.I18n
 
-// [Boerse und Institutionen 0.81] Zwei Abschnitte im Laenderblatt. "Boerse und Institutionen": Marktklasse, Boersensystem
-// (Hauptboerse, Zeiten, Abwicklung, Aufsicht, Leerverkauf, Zugang fuer Auslaender) und Unabhaengigkeit als Skalen (Rechtsstaat,
-// Freiheit von Korruption, liberale Demokratie, Meinungsfreiheit, Zentralbank) mit Marke der Mitte aller Laender; dazu die
-// Institutionen, in denen das Land Mitglied ist. "Regierung und Agenda": Regierungsparteien mit Position in Wirtschaftsfragen
-// aus Expertenumfragen, Opposition aufklappbar. Daten: engine/LaenderBoersen.kt (boersen.json, parteien.json).
+// [Exchange and institutions 0.81] Two sections in the country sheet. "Boerse und Institutionen": market class, exchange system
+// (main exchange, hours, settlement, supervision, short selling, access for foreigners) and independence as scales (rule of law,
+// freedom from corruption, liberal democracy, freedom of expression, central bank) with a mark of the middle of all countries; plus the
+// institutions the country is a member of. "Regierung und Agenda": governing parties with position on economic issues
+// from expert surveys, opposition expandable. Data: engine/LaenderBoersen.kt (boersen.json, parteien.json).
 
 private const val WIKI_REGIERUNG = "https://en.wikipedia.org/wiki/List_of_ruling_political_parties_by_country"
 
@@ -78,7 +78,7 @@ internal fun LaenderBoerseInstitutionen(land: GlobusLand) {
     }
     if (kern.isEmpty() && l.boerse == null && l.vdem == null && l.zentralbank == null && l.markt == null && l.klasseFtse == null) return
     if (l.vdem != null) LandQuellenMelden(QuelleLink("V-Dem v16 (CC BY-SA 4.0)", "https://v-dem.net/"))
-    // Quellen der Felder dieses Landes (Schluessel in den Daten); Wikipedia und Weltbank mit festem Namen und Lizenz, V-Dem steht schon oben
+    // Sources of this country's fields (keys in the data); Wikipedia and World Bank with fixed name and licence, V-Dem is already at the top
     for (q in remember(d, l) { LaenderBoersen.quellenVon(d, l).filter { it.schluessel != "vdem" } }) {
         val url = q.url
         if (url != null && pflichtQuelle(q.name, url) != null) QuellenLeiste(listOf(q.name to url)) else LandQuellenMelden(QuelleLink(q.name, url))
@@ -157,7 +157,7 @@ internal fun LaenderBoerseInstitutionen(land: GlobusLand) {
     }
 }
 
-// Skala von 0 bis 1 als Balken mit Wert und Marke der Mitte aller Laender
+// Scale from 0 to 1 as a bar with value and mark of the middle of all countries
 @Composable
 private fun SkalenZeile(name: String, wert: Double, farbe: Color, mitte: Double?) {
     Box(Modifier.padding(horizontal = 20.dp)) {
@@ -168,7 +168,7 @@ private fun SkalenZeile(name: String, wert: Double, farbe: Color, mitte: Double?
 private fun InstitutionenTexte(deutsch: Boolean, key: String, w: List<String>): String =
     app.tryfolio.i18n.InstitutionenTexte.text(deutsch, key, w)
 
-// ------------------------------------------------------------ Regierung und Agenda
+// ------------------------------------------------------------ Government and agenda
 
 @Composable
 internal fun LaenderRegierung(land: GlobusLand) {
@@ -195,7 +195,7 @@ internal fun LaenderRegierung(land: GlobusLand) {
     val quellen = remember(l) { l.positionen.map { p -> p.quelle }.toSet() }
     if ("c24" in quellen || "cla" in quellen) LandQuellenMelden(QuelleLink("Chapel Hill Expert Survey", "https://www.chesdata.eu/"))
     if ("gps" in quellen) LandQuellenMelden(QuelleLink("Global Party Survey 2019 (CC0)", "https://www.globalpartysurvey.org/"))
-    // Regierungsparteien: Wikipedia (CC BY-SA 4.0), Artikel und Lizenz im QuellenAnhang
+    // Governing parties: Wikipedia (CC BY-SA 4.0), article and licence in the QuellenAnhang
     QuellenLeiste(listOf("Wikipedia" to WIKI_REGIERUNG))
 
     HistorieKopf(ix("regierung.titel"), offen) { offen = !offen }
@@ -215,7 +215,7 @@ internal fun LaenderRegierung(land: GlobusLand) {
     }
 }
 
-// Kernzeile: Ein Buendnis mit vielen Parteien steht kurz da ("NDA (BJP und 15 weitere)"), die ganze Liste in der Karte darunter
+// Core line: an alliance with many parties is shown in short ("NDA (BJP und 15 weitere)"), the whole list in the card below
 private fun buendnisKurz(name: String, a3: String, deutsch: Boolean): String {
     val m = Regex("^(.+?)\\s*\\((.+)\\)$").find(name) ?: return parteiName(name, a3, deutsch)
     val teile = m.groupValues[2].split(", ")
@@ -223,7 +223,7 @@ private fun buendnisKurz(name: String, a3: String, deutsch: Boolean): String {
     return if (teile.size <= 3) parteiName(name, a3, deutsch) else ix("kern.buendnis", kopf, teile.first(), (teile.size - 1).toString())
 }
 
-// Deutscher Name der Partei, wo bekannt; sonst der Name aus der Quelle
+// German name of the party where known; otherwise the name from the source
 private fun parteiName(name: String, a3: String, deutsch: Boolean): String = if (deutsch) app.tryfolio.engine.NamenDe.partei(name, a3) ?: name else name
 
 @Composable
@@ -254,7 +254,7 @@ private fun ParteiKarte(name: String, p: LaenderParteien.Position?, deutsch: Boo
     }
 }
 
-// Skala von 0 bis 10 mit Punkt an der Position der Partei und den Enden darunter
+// Scale from 0 to 10 with a dot at the party's position and the ends below it
 @Composable
 private fun PositionsSkala(wert: Double, links: String, rechts: String) {
     val bahn = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)

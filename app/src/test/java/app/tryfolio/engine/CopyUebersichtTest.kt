@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Uebersicht je Gruppe: Positionen, Meistgehandeltes, Einstiegskurs und Abschlag mit kleinen festen Daten.
+// Overview per group: positions, most traded, entry price and discount with small fixed data.
 class CopyUebersichtTest {
 
     private val T = CopyUebersicht.TAG
@@ -31,7 +31,7 @@ class CopyUebersichtTest {
         assertEquals(listOf("X", "Y"), p.map { it.symbol })
         assertEquals(8_000.0, p[0].wert, 1e-9)
         assertEquals(2, p[0].personen)
-        // groesster Halter zuerst
+        // largest holder first
         assertEquals("a", p[0].halter[0].person)
         assertEquals(6_000.0, p[0].halter[0].wert, 1e-9)
         assertEquals(5_000.0, p[1].wert, 1e-9)
@@ -39,10 +39,10 @@ class CopyUebersichtTest {
 
     @Test
     fun verkaufOhneVorherigenKaufDrueckNichtInsMinus() {
-        // Verkauf vor den Daten: spaeterer Kauf zaehlt voll
+        // Sell before the data: a later buy counts in full
         val l = listOf(g("a", "X", false, 60, 9_000.0), g("a", "X", true, 30, 3_000.0))
         assertEquals(3_000.0, CopyUebersicht.positionen(l).single().wert, 1e-9)
-        // vollstaendig verkauft: keine Position
+        // sold completely: no position
         val weg = listOf(g("a", "X", true, 60, 3_000.0), g("a", "X", false, 30, 5_000.0))
         assertTrue(CopyUebersicht.positionen(weg).isEmpty())
     }
@@ -79,11 +79,11 @@ class CopyUebersichtTest {
         assertEquals(4_000.0, x.kaufVolumen, 1e-9)
         assertEquals(500.0, x.verkaufVolumen, 1e-9)
         assertEquals(2, x.personen)
-        // nach Volumen vorn: Y mit 7.000 vor X mit 4.500
+        // ahead by volume: Y with 7,000 before X with 4,500
         assertEquals("Y", CopyUebersicht.meistgehandelt(l, jetzt, 30, CopyUebersicht.Ordnung.VOLUMEN)[0].symbol)
-        // grosser Zeitraum nimmt das alte Geschaeft mit
+        // a long period includes the old transaction
         assertEquals(3, CopyUebersicht.meistgehandelt(l, jetzt, 365).first { it.symbol == "X" }.kaeufe)
-        // leerer Zeitraum
+        // empty period
         assertTrue(CopyUebersicht.meistgehandelt(l, jetzt, 1).isEmpty())
     }
 
@@ -93,14 +93,14 @@ class CopyUebersichtTest {
         assertEquals(1, CopyUebersicht.meistgehandelt(l, jetzt, 30).size)
     }
 
-    // Kurse: Tag 900 = 10, Tag 950 = 20, heute (Tag 1000) = 15
+    // Prices: day 900 = 10, day 950 = 20, today (day 1000) = 15
     private val kurse = mapOf("X" to mapOf(900L to 10.0, 950L to 20.0, 1000L to 15.0), "Y" to mapOf(900L to 10.0, 1000L to 12.0))
     private fun kurs(s: String, t: Long): Double? = kurse[s]?.let { KongressAuswertung.Kurse.aus(it).am(t) }
     private fun heute(s: String): Double? = kurse[s]?.let { KongressAuswertung.Kurse.aus(it).letzter }
 
     @Test
     fun einstiegskursGewichtetNachBetrag() {
-        // Kaeufe an Tag 900 (Kurs 10, Betrag 3.000) und Tag 950 (Kurs 20, Betrag 1.000): (3000*10 + 1000*20) / 4000 = 12,5
+        // Buys on day 900 (price 10, amount 3,000) and day 950 (price 20, amount 1,000): (3000*10 + 1000*20) / 4000 = 12.5
         val l = listOf(g("a", "X", true, 100, 3_000.0), g("a", "X", true, 50, 1_000.0))
         val e = CopyUebersicht.einstaende(l, ::kurs, ::heute).single()
         assertEquals(12.5, e.einstieg, 1e-9)
@@ -110,13 +110,13 @@ class CopyUebersichtTest {
         assertEquals(4_000.0, e.betrag, 1e-9)
         assertEquals(jetzt - 100 * T, e.erstes)
         assertEquals(jetzt - 50 * T, e.letztes)
-        // ueber dem Einstieg: nicht in der Liste „unter“
+        // above the entry: not in the list „unter“ (below)
         assertTrue(CopyUebersicht.unterEinstieg(listOf(e)).isEmpty())
     }
 
     @Test
     fun unterEinstiegNurDarunterGroessterAbschlagZuerst() {
-        // X: Einstieg an Tag 950 bei 20, heute 15 (-25 %); Y: Einstieg bei 10, heute 12 (+20 %)
+        // X: entry on day 950 at 20, today 15 (-25 %); Y: entry at 10, today 12 (+20 %)
         val l = listOf(g("a", "X", true, 50, 1_000.0), g("a", "Y", true, 100, 1_000.0), g("b", "Y", true, 100, 500.0))
         val u = CopyUebersicht.unterEinstieg(CopyUebersicht.einstaende(l, ::kurs, ::heute))
         assertEquals(listOf("X"), u.map { it.symbol })
@@ -127,18 +127,18 @@ class CopyUebersichtTest {
     fun verkaufteWerteZaehlenNichtMehr() {
         val l = listOf(g("a", "X", true, 50, 1_000.0), g("a", "X", false, 10, 1_000.0))
         assertTrue(CopyUebersicht.einstaende(l, ::kurs, ::heute).isEmpty())
-        // teilweise verkauft: bleibt
+        // partly sold: stays
         val teil = listOf(g("a", "X", true, 50, 1_000.0), g("a", "X", false, 10, 400.0))
         assertEquals(1, CopyUebersicht.einstaende(teil, ::kurs, ::heute).size)
     }
 
     @Test
     fun ohneKursOderMitEigenemPreis() {
-        // Kauf vor dem ersten Kurs: ohne Einstieg
+        // Buy before the first price: without entry
         assertTrue(CopyUebersicht.einstaende(listOf(g("a", "X", true, 500, 1_000.0)), ::kurs, ::heute).isEmpty())
-        // unbekannte Aktie
+        // unknown stock
         assertTrue(CopyUebersicht.einstaende(listOf(g("a", "Z", true, 50, 1_000.0)), ::kurs, ::heute).isEmpty())
-        // eigener Preis geht vor dem Schlusskurs: 24 statt 20
+        // own price takes precedence over the closing price: 24 instead of 20
         val e = CopyUebersicht.einstaende(listOf(g("a", "X", true, 50, 1_000.0, preis = 24.0)), ::kurs, ::heute).single()
         assertEquals(24.0, e.einstieg, 1e-9)
         assertEquals(15.0 / 24.0 - 1, e.abstand, 1e-9)
@@ -146,9 +146,9 @@ class CopyUebersichtTest {
 
     @Test
     fun abschlagDerGruppeMitKaeufern() {
-        // X: a kaufte bei 10 (Betrag 1.000), b bei 20 (Betrag 1.000): Schnitt 15, heute 15 -> kein Abschlag
-        // Y: a kaufte bei 10 (3.000), b bei 10 (1.000), c bei 10 (1.000): heute 12 -> kein Abschlag
-        // Z: drei Kaeufer, Einstieg 20 (Betrag 1.000) und 20 (1.000) und 10 (2.000): Schnitt 15, heute 12 -> -20 %
+        // X: a bought at 10 (amount 1,000), b at 20 (amount 1,000): average 15, today 15 -> no discount
+        // Y: a bought at 10 (3,000), b at 10 (1,000), c at 10 (1,000): today 12 -> no discount
+        // Z: three buyers, entry 20 (amount 1,000) and 20 (1,000) and 10 (2,000): average 15, today 12 -> -20 %
         val k = mapOf(
             "X" to KongressAuswertung.Kurse.aus(mapOf(900L to 10.0, 950L to 20.0, 1000L to 15.0)),
             "Z" to KongressAuswertung.Kurse.aus(mapOf(900L to 10.0, 950L to 20.0, 1000L to 12.0)),
@@ -185,10 +185,10 @@ class CopyUebersichtTest {
         val alt = Investoren.Quartal("2026-03-31", "2026-05-15", 0.0, listOf(pos("A", 100.0, 1_500.0), pos("B", 100.0, 900.0), pos("D", 40.0, 800.0)))
         val inv = Investoren.Investor("x", "Xaver", "X Inc", "0000000001", "", "", listOf(neu, alt))
         val (trades, bestand) = CopyUebersicht.ausInvestoren(listOf(inv))
-        // Bestand: Aktien des letzten Quartals, keine Optionen
+        // Holdings: stocks of the last quarter, no options
         assertEquals(setOf("A", "B", "C"), bestand.map { it.symbol }.toSet())
         assertEquals(4_000.0, bestand.first { it.symbol == "A" }.wert, 1e-9)
-        // A aufgestockt um 100 Stueck zu 20, C neu mit 50 zu 10, D verkauft (40 Stueck zu 20); B unveraendert
+        // A increased by 100 shares at 20, C new with 50 at 10, D sold (40 shares at 20); B unchanged
         val a = trades.first { it.symbol == "A" }
         assertTrue(a.kauf)
         assertEquals(2_000.0, a.betrag, 1e-9)
@@ -219,9 +219,9 @@ class CopyUebersichtTest {
         assertEquals(3, trades.size)
         assertEquals(10.0, trades[0].preis!!, 1e-9)
         assertEquals("s:Meier", trades[0].person)
-        // Bestand nach dem letzten Geschaeft: 640 Stueck zu 15
+        // Holdings after the last transaction: 640 shares at 15
         assertEquals(9_600.0, bestand.single().wert, 1e-9)
-        // Einstieg aus dem gemeldeten Preis: (1000 * 10 + 600 * 12) / 1600 = 10,75; Kurs heute 9
+        // Entry from the reported price: (1000 * 10 + 600 * 12) / 1600 = 10.75; price today 9
         val e = CopyUebersicht.einstaende(trades, { _, _ -> null }, { 9.0 }).single()
         assertEquals(10.75, e.einstieg, 1e-9)
         assertTrue(e.abstand < 0)
@@ -250,9 +250,9 @@ class CopyUebersichtTest {
         assertEquals("5y" to 1825, KurseSpeicher.bereich(1500))
         val e = KurseSpeicher.Eintrag("A", 1_000_000L, 365, KongressAuswertung.Kurse(IntArray(0), FloatArray(0)))
         assertTrue(KurseSpeicher.frisch(e, 1_000_000L + 3_600_000L, 180))
-        // zu alt
+        // too old
         assertFalse(KurseSpeicher.frisch(e, 1_000_000L + 7 * 3_600_000L, 180))
-        // reicht nicht weit genug zurueck
+        // does not reach back far enough
         assertFalse(KurseSpeicher.frisch(e, 1_000_000L + 3_600_000L, 730))
         assertFalse(KurseSpeicher.frisch(null, 0L, 1))
     }

@@ -3,15 +3,15 @@ package app.tryfolio.engine
 import app.tryfolio.data.Candle
 import app.tryfolio.data.Quote
 
-// Einen nicht umgerechneten Preis in fremder Waehrung nie als EUR ausgeben.
+// Never output a non-converted price in a foreign currency as EUR.
 object ExchangeRates {
     fun rate(currency: String, rates: Map<String, Double>): Double? {
         val value = when (currency) {
             "EUR" -> 1.0
             "GBp", "GBX" -> rates["GBP"]?.times(100)
-            // US-Cent: Yahoo notiert einige Agrar-Futures in USX
+            // US cents: Yahoo quotes some agricultural futures in USX
             "USd", "USX" -> rates["USD"]?.times(100)
-            // Tel Aviv notiert in Agorot, Johannesburg in Cent
+            // Tel Aviv quotes in agorot, Johannesburg in cents
             "ILA" -> rates["ILS"]?.times(100)
             "ZAc", "ZAC" -> rates["ZAR"]?.times(100)
             else -> rates[currency]
@@ -19,8 +19,8 @@ object ExchangeRates {
         return value?.takeIf { it.isFinite() && it > 0 }
     }
 
-    // Hauptwaehrung einer Pence-Notierung. Yahoo nennt den Boersenwert in der Hauptwaehrung (Pfund, Schekel, Rand),
-    // auch wenn der Kurs in Pence, Agorot oder Cent steht (SHEL.L: Kurs 3701 GBp, Boersenwert 209,6 Mrd GBP bei 5,66 Mrd Aktien).
+    // Main currency of a pence listing. Yahoo gives the market capitalization in the main currency (pound, shekel, rand),
+    // even if the price is in pence, agorot or cents (SHEL.L: price 3701 GBp, market cap 209.6 bn GBP at 5.66 bn shares).
     fun hauptwaehrung(currency: String): String = when (currency) {
         "GBp", "GBX" -> "GBP"
         "USd", "USX" -> "USD"
@@ -29,13 +29,13 @@ object ExchangeRates {
         else -> currency
     }
 
-    // Waehrung, deren Paar EUR<Waehrung>=X den Kurs fuehrt: Pence und US-Cent zaehlen als Pfund und Dollar; null fuer EUR.
+    // Currency whose pair EUR<Waehrung>=X carries the rate: pence and US cents count as pound and dollar; null for EUR.
     fun basisWaehrung(currency: String): String? = if (currency.isEmpty() || currency == "EUR") null else hauptwaehrung(currency)
 
-    // Kerzen, die mit dem heutigen Kurs (Einheiten je Euro: heute) in Euro umgerechnet sind, auf den Wechselkurs des jeweiligen
-    // Tages bringen. verlauf: Tagesschlusskurse des Paars EUR<Waehrung>=X, aufsteigend. Eine Kerze nimmt den Schluss der
-    // letzten Tageskerze bis zu ihrem Zeitpunkt (vor dem Beginn der Reihe den ersten); ab dem Beginn der letzten gilt der
-    // heutige Kurs. Ohne Verlauf bleiben die Kerzen unveraendert.
+    // Bring candles that were converted to euros at today's rate (units per euro: heute) to the exchange rate of the respective
+    // day. verlauf: daily closing prices of the pair EUR<Waehrung>=X, ascending. A candle takes the close of the
+    // last daily candle up to its time (before the start of the series the first one); from the start of the last one the
+    // current rate applies. Without history the candles stay unchanged.
     fun mitTageskurs(kerzen: List<Candle>, heute: Double, verlauf: List<Candle>): List<Candle> {
         if (kerzen.isEmpty() || verlauf.size < 2 || !heute.isFinite() || heute <= 0.0) return kerzen
         var i = 0
@@ -47,11 +47,11 @@ object ExchangeRates {
         }
     }
 
-    // Wechselkurs fuer Betraege, die Yahoo in der Hauptwaehrung meldet (Boersenwert), nicht in der Kurseinheit.
+    // Exchange rate for amounts that Yahoo reports in the main currency (market capitalization), not in the price unit.
     fun rateHaupt(currency: String, rates: Map<String, Double>): Double? = rate(hauptwaehrung(currency), rates)
 
-    // Boersenwert einer schon in EUR umgerechneten Notierung zurueck in die Hauptwaehrung der Notierung (Kurs und Abschluesse stehen dort);
-    // ohne Wechselkurs null, damit er nicht gegen den Kurs in anderer Waehrung geprueft wird (Novo B: 165 Mrd EUR gegen 281 DKK)
+    // Market capitalization of a listing already converted to EUR back into the listing's main currency (price and financial statements are there);
+    // without an exchange rate null, so that it is not checked against the price in another currency (Novo B: 165 bn EUR against 281 DKK)
     fun boersenwertNativ(q: Quote?, rates: Map<String, Double>): Double? {
         val mc = q?.marketCap?.takeIf { it.isFinite() && it > 0 } ?: return null
         val r = rateHaupt(q.nativeCurrency, rates) ?: return null

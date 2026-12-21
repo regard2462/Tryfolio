@@ -7,25 +7,25 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: Dateien des Selbstabrufs. passt/stabil fuer die Ordner-Beobachtung des Desktops, dateiname und
-// dataUrl fuer den Download des App-Browsers, downloadOrdnerAusXdg fuer den lokalisieren Downloads-Ordner und
-// die Quellenliste ohne NGX.
+// Version 5.93: files of the self-fetch. passt/stabil for the folder watching on the desktop, dateiname and
+// dataUrl for the download of the app browser, downloadOrdnerAusXdg for the localized downloads folder and
+// the source list without NGX.
 class Fassung593SelbstabrufTest {
 
     @Test fun dateiPasstZurQuelle() {
         assertTrue(SelbstabrufDatei.passt("PncPubbl.xlsx", listOf("xlsx"), "pncpubbl"))
         assertTrue(SelbstabrufDatei.passt("pncpubbl20261026.xlsx", listOf("xlsx"), "pncpubbl"))
         assertFalse(SelbstabrufDatei.passt("bericht.pdf", listOf("xlsx"), "pncpubbl"))
-        // Teildateien des Browsers und versteckte Dateien zaehlen nie
+        // Partial files of the browser and hidden files never count
         assertFalse(SelbstabrufDatei.passt("x.pdf.crdownload", listOf("pdf"), ""))
         assertFalse(SelbstabrufDatei.passt("x.pdf.part", listOf("pdf"), ""))
         assertFalse(SelbstabrufDatei.passt("a.tmp", listOf("pdf", "tmp"), ""))
         assertFalse(SelbstabrufDatei.passt(".hidden.pdf", listOf("pdf"), ""))
         assertFalse(SelbstabrufDatei.passt("ohnepunkt", listOf("pdf"), ""))
-        // Leeres Muster nimmt jeden Namen mit passender Endung, Grossbuchstaben zaehlen mit
+        // An empty pattern takes every name with a matching extension, capitals count too
         assertTrue(SelbstabrufDatei.passt("Bericht.PDF", listOf("pdf"), ""))
         assertTrue(SelbstabrufDatei.passt("seite.html", listOf("html", "htm"), ""))
-        // Muster muss im Namen stecken
+        // Pattern must be contained in the name
         assertFalse(SelbstabrufDatei.passt("andere.xlsx", listOf("xlsx"), "pncpubbl"))
     }
 
@@ -40,7 +40,7 @@ class Fassung593SelbstabrufTest {
         assertEquals("PncPubbl.xlsx", SelbstabrufDatei.dateiname("attachment; filename=\"PncPubbl.xlsx\"", "https://x.y/f"))
         assertEquals("Bericht ä.pdf", SelbstabrufDatei.dateiname("attachment; filename*=UTF-8''Bericht%20%C3%A4.pdf", "https://x.y/f"))
         assertEquals("Bericht ä.pdf", SelbstabrufDatei.dateiname("attachment; filename*=utf-8''Bericht%20%C3%A4.pdf", "https://x.y/f"))
-        // Der einfache filename= endet vor Semikolon und Anfuehrungszeichen
+        // The simple filename= ends before semicolon and quotation marks
         assertEquals("a", SelbstabrufDatei.dateiname("attachment; filename=\"a;b.pdf\"", "https://x.y/f"))
         assertEquals("datei.pdf", SelbstabrufDatei.dateiname(null, "https://x.y/a/b/datei.pdf?x=1"))
         assertEquals("datei.pdf", SelbstabrufDatei.dateiname(null, "https://x.y/a/b/datei.pdf#anker"))
@@ -48,14 +48,14 @@ class Fassung593SelbstabrufTest {
         assertEquals("download", SelbstabrufDatei.dateiname(null, "data:text/plain,x"))
         assertEquals("download", SelbstabrufDatei.dateiname("attachment", "https://x.y/"))
         assertEquals("download", SelbstabrufDatei.dateiname("   ", "https://x.y/"))
-        // Lange Namen werden auf 120 Zeichen begrenzt
+        // Long names are limited to 120 characters
         assertEquals(120, SelbstabrufDatei.dateiname("attachment; filename=\"" + "l".repeat(200) + ".pdf\"", "https://x.y/").length)
     }
 
     @Test fun dataAdresseDekodieren() {
         assertEquals("Hallo", String(SelbstabrufDatei.dataUrl("data:text/plain;base64,SGFsbG8=")!!))
         assertEquals("a,b", String(SelbstabrufDatei.dataUrl("data:text/csv,a%2Cb")!!))
-        // Ein Plus im nicht-base64-Teil bleibt Plus
+        // A plus in the non-base64 part stays a plus
         assertEquals("a+b", String(SelbstabrufDatei.dataUrl("data:text/csv,a+b")!!))
         assertNull(SelbstabrufDatei.dataUrl("data:text/plain"))
         assertNull(SelbstabrufDatei.dataUrl("data:text/plain;base64,!!!"))

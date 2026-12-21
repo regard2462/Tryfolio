@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Strom in Europa (Länderblatt und Zugang für den ENTSO-E-Token). Ein Schlüssel je Text, Platzhalter {0} für Werte.
+// Texts on electricity in Europe (country sheet and access for the ENTSO-E token). One key per text, placeholders {0} for values.
 object StromTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -11,10 +11,10 @@ object StromTexte {
         return t
     }
 
-    // In der Sprache der App.
+    // In the app's language.
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schlüssel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

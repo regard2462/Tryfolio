@@ -2,9 +2,9 @@ package app.tryfolio.engine
 
 import app.tryfolio.i18n.ImportTexte
 
-// Gemeinsame Form aller Importformate: Eine Sitzung haelt die eingelesene Datei, liefert das Modell fuer die Vorschau
-// (erkannter Anbieter, Spaltenzuordnung, Parameter, erste Zeilen, Fehler je Zeile) und speichert am Ende. Die Oberflaeche
-// (ui/ImportBereich.kt) kennt nur diese Form, jedes Format steckt hinter seiner Sitzung.
+// Common form of all import formats: a session holds the read file, provides the model for the preview
+// (detected provider, column mapping, parameters, first rows, errors per line) and saves at the end. The UI
+// (ui/ImportBereich.kt) only knows this form, every format sits behind its session.
 object ImportFormate {
     const val ETF = "etf"
     const val ANLEIHEN = "anleihen"
@@ -14,26 +14,26 @@ object ImportFormate {
     const val INTRADAY = "intraday"
     val ALLE = listOf(ETF, ANLEIHEN, TRANSKRIPT, FUNDAMENTAL, OPTIONEN, INTRADAY)
 
-    // Hoechste Dateigroesse eines Imports
+    // Maximum file size of an import
     const val MAX_BYTES = 200L * 1024 * 1024
 
-    // spalte: Index in der Tabelle, -1 ohne Zuordnung
+    // spalte: index in the table, -1 without a mapping
     class FeldZeile(val id: String, val pflicht: Boolean, val spalte: Int)
 
     class Param(val id: String, val wert: String, val pflicht: Boolean)
 
     class Modell(
         val format: String,
-        // Name der erkannten Voreinstellung (iShares, Databento ...), leer ohne
+        // Name of the detected preset (iShares, Databento ...), empty without
         val erkannt: String,
-        // Kopfnamen der Tabelle fuer die Auswahl je Feld; leer bei Formaten ohne Tabelle
+        // Header names of the table for the selection per field; empty for formats without a table
         val spalten: List<String>,
         val felder: List<FeldZeile>,
         val parameter: List<Param>,
-        // Vorschau: Kopf und erste Zeilen der zugeordneten Spalten (oder erste Textzeilen)
+        // Preview: header and first rows of the mapped columns (or first text lines)
         val kopf: List<String>,
         val zeilen: List<List<String>>,
-        // Kurze Aussagen ueber das Ergebnis (Zahl der Positionen, Zeitraum), schon in der Sprache der App
+        // Short statements about the result (number of positions, period), already in the app's language
         val summe: List<String>,
         val fehler: List<ImportKern.Fehler>,
         val fehlerGesamt: Int,
@@ -46,14 +46,14 @@ object ImportFormate {
         fun spalte(feld: String, spalte: Int?)
         fun parameter(id: String, wert: String)
 
-        // Zahl der gespeicherten Zeilen oder Eintraege, 0 wenn nichts gespeichert wurde
+        // Number of saved rows or entries, 0 if nothing was saved
         fun speichern(): Int
     }
 
-    // Grund, warum die letzte Datei nicht geoeffnet wurde (Schluessel der Texte und Einzelheit), fuer die Meldung; null ohne
+    // Reason why the last file was not opened (key of the texts and detail), for the message; null without
     @Volatile var fehlerGrund: Pair<String, String>? = null
 
-    // Oeffnet eine Datei fuer ein Format; format null: Format am Namen und Inhalt erkennen. null, wenn nichts passt.
+    // Opens a file for a format; format null: detect the format from name and content. null if nothing fits.
     fun oeffnen(format: String?, name: String, daten: ByteArray): Sitzung? {
         fehlerGrund = null
         if (daten.isEmpty() || daten.size > MAX_BYTES) return null
@@ -64,7 +64,7 @@ object ImportFormate {
         }
     }
 
-    // Erkennt das Format: Endung und Kennzeichen (PAR1, %PDF), sonst passt die Kopfzeile einer CSV auf ein Schema
+    // Detects the format: extension and markers (PAR1, %PDF), otherwise the header line of a CSV matches a schema
     fun erkennen(name: String, daten: ByteArray): String? {
         val ende = name.substringAfterLast('.', "").lowercase()
         if (ende == "parquet" || (daten.size > 8 && String(daten, 0, 4, Charsets.ISO_8859_1) == "PAR1")) return OPTIONEN
@@ -74,18 +74,18 @@ object ImportFormate {
         if (ende == "json" || kopf.startsWith("{") || kopf.startsWith("[")) return FUNDAMENTAL
         if (ende == "txt" && !kopf.contains(',') && !kopf.contains(';') && !kopf.contains('\t')) return TRANSKRIPT
         val t = runCatching { ImportKern.tabelle(daten) }.getOrNull() ?: return if (ende == "txt") TRANSKRIPT else null
-        // Reihenfolge: das spezifischste Schema zuerst
+        // Order: the most specific schema first
         for (f in listOf(OPTIONEN, ANLEIHEN, ETF, FUNDAMENTAL)) {
             if (runCatching { ImportKern.zuordnen(t, ImportKern.schema(f)) }.getOrNull() != null) return f
         }
-        // Intraday auch ohne Kopfzeile (FirstRate)
+        // Intraday also without a header line (FirstRate)
         if (runCatching { ImportIntraday.vorschau(t) }.getOrNull() != null) return INTRADAY
         return if (ende == "txt") TRANSKRIPT else null
     }
 
-    // Hilfen fuer die Sitzungen
+    // Helpers for the sessions
 
-    // Name ohne Pfad
+    // Name without path
     fun dateiname(n: String): String = n.substringAfterLast('/').substringAfterLast('\\')
 
     fun modellMitTabelle(

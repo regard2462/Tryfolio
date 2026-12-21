@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Die Wischsperre gilt nur fuer die Seite, auf der die Flaeche liegt, und nur solange sie aktiv ist.
+// The swipe lock applies only to the page the area is on, and only while it is active.
 class WischSperreTest {
     private val angemeldet = ArrayList<WischSperre.Flaeche>()
     private val seiteA = Any()
@@ -30,14 +30,14 @@ class WischSperreTest {
 
     @Test
     fun seiteDarueberIstNichtGesperrt() {
-        // Globus auf Seite A (Maerkte), darueber liegt Seite B (Aktie): deren Wisch gilt dort wie ueberall
+        // Globe on page A (markets), page B (stock) lies above it: B's swipe works there as everywhere
         melden(seiteA)
         assertFalse(WischSperre.enthaelt(Offset(100f, 300f), seiteB))
     }
 
     @Test
     fun inaktiveFlaecheSperrtNicht() {
-        // Heatmap ungezoomt
+        // Heatmap not zoomed
         var gezoomt = false
         melden(seiteA, { gezoomt })
         assertFalse(WischSperre.enthaelt(Offset(100f, 300f), seiteA))

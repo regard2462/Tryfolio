@@ -5,10 +5,10 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [0.86] Aeltere Schlagzeilen zu einer Branche oder einem Thema: eine Suche in Google News (die Quelle der App fuer Namens- und
-// Stichwortsuchen) mit den Suchbegriffen des Themas, 30 Tage zurueck, in der App-Sprache. Einmal je Thema und Sprache,
-// eine Stunde gemerkt; ein Fehlschlag wird zehn Minuten lang nicht wiederholt, bei 403 oder 429 sechs Stunden lang gar nicht.
-// Es geht keine Angabe zur Person mit. Die Zuordnung zum Thema prueft danach NewsBranchen, nicht die Suche.
+// [0.86] Older headlines on a sector or topic: a search in Google News (the app's source for name and
+// keyword searches) with the topic's search terms, 30 days back, in the app language. Once per topic and language,
+// remembered for one hour; a failure is not repeated for ten minutes, with 403 or 429 not at all for six hours.
+// No information about the person is sent along. The assignment to the topic is checked afterwards by NewsBranchen, not by the search.
 object BrancheNachrichten {
     private class Stand(val am: Long, val liste: List<Rss.Eintrag>)
 
@@ -29,7 +29,7 @@ object BrancheNachrichten {
         return Rss.googleSuche("(" + t.suche(deutsch) + ") when:30d", deutsch)
     }
 
-    // Ob ein neuer Abruf erlaubt ist (rein, fuer den Test)
+    // Whether a new fetch is allowed (pure, for the test)
     internal fun darfHolen(jetzt: Long, letzterFehler: Long?, gesperrtBis: Long): Boolean =
         jetzt >= gesperrtBis && (letzterFehler == null || jetzt - letzterFehler >= FEHLER_PAUSE_MS)
 

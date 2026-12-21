@@ -13,11 +13,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-// Echte Probe fuer den Abgleich Haus gegen eigenen Bestand. Laeuft nur mit HAUS_LIVE=1 (sonst uebersprungen, kein Netz).
-// Urteile und Halter kommen live von Yahoo (Abruf der App, zwei Sekunden Pause, bei fehlender Antwort endet die Probe der Aktie).
-// Die Bestaende der Haeuser fuer Q1 und Q2 2026 stammen aus den Form 13F Data Sets der SEC (HAUS_PROBE, vorab ausgezogen, nur fuer
-// die Probe). HAUS_AUSGABE nennt die Ausgabedatei. HAUS_REPLAY: Stichtag der Rueckschau (JJJJ-MM-TT), an dem die 13F fuer Q2 schon
-// vorlagen; ohne Angabe nur die Halterlisten von heute.
+// Real probe for the reconciliation of the house against its own holdings. Runs only with HAUS_LIVE=1 (otherwise skipped, no network).
+// Verdicts and holders come live from Yahoo (the app's fetch, two seconds pause, on a missing response the probe of the stock ends).
+// The houses' holdings for Q1 and Q2 2026 come from the SEC's Form 13F Data Sets (HAUS_PROBE, extracted beforehand, only for
+// the probe). HAUS_AUSGABE names the output file. HAUS_REPLAY: reference date of the look back (YYYY-MM-DD) on which the 13F for Q2 was already
+// available; without it only today's holder lists.
 class Fassung0712HausGegenlaufLive {
     private val symbole = (System.getenv("HAUS_SYMBOLE") ?: "AAPL,NVDA,TSLA,INTC,AAMI").split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -34,7 +34,7 @@ class Fassung0712HausGegenlaufLive {
         val heute = System.currentTimeMillis()
         for (sym in symbole) {
             aus.appendLine("== $sym")
-            // Rohantworten von Yahoo (vorab abgerufen, quoteSummary mit upgradeDowngradeHistory und institutionOwnership)
+            // Raw responses from Yahoo (fetched beforehand, quoteSummary with upgradeDowngradeHistory and institutionOwnership)
             val roh = File(System.getenv("HAUS_YAHOO") ?: ".", "yahoo-$sym.json").takeIf { it.exists() }?.readText()
             if (roh == null) { aus.appendLine("keine Antwort von Yahoo"); continue }
             val h = app.tryfolio.market.Halter.parse(roh)
@@ -58,13 +58,13 @@ class Fassung0712HausGegenlaufLive {
                         "${it.prozent?.let { p -> "%.1f %%".format(p) } ?: "neu"}, Betrag ${"%.0f".format(it.betrag / 1e6)} Mio. Dollar, Quelle ${it.quelle}")
                 }
             }
-            // Halterlisten von Yahoo (letztes gemeldetes Quartal, Top 10)
+            // Holder lists from Yahoo (last reported quarter, top 10)
             val yahoo = h?.halter.orEmpty().mapNotNull { HausGegenlauf.ausHalter(it.name, it.stichtag, it.stueck, it.wert, it.aenderung, HausGegenlauf.Quelle.YAHOO) }
             aus.appendLine("Yahoo-Halter: ${h?.halter?.size ?: 0}, davon mit Aenderung ${yahoo.size}, Stichtag ${h?.halter?.maxOfOrNull { it.stichtag }?.let { tag(it) }}")
             aus.appendLine("  Haeuser unter den Top 10 mit Eintrag der Liste: " + h?.halter.orEmpty().filter { HausListe.finde(it.name) != null }
                 .joinToString { it.name + " " + (it.aenderung?.let { a -> "%.1f %%".format(a) } ?: "-") })
             zeige("Heute, nur Yahoo-Halter", heute, yahoo)
-            // Rueckschau mit den 13F-Bestaenden der Haeuser fuer Q1 und Q2
+            // Look back with the houses' 13F holdings for Q1 and Q2
             if (probe != null && replay != null) {
                 val kurs = { stichtag: String -> (probe["kurs"] as? JsonObject)?.get("$stichtag|$sym")?.jsonPrimitive?.doubleOrNull ?: 0.0 }
                 val bestaende = ArrayList<HausGegenlauf.Bestand>()

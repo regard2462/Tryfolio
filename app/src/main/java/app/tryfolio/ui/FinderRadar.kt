@@ -36,9 +36,9 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Radar-Ansicht im Aktienfinder (5.93): Hinweise des Radars, im Kreis die Punkte des Aktienfinders. Drei Seiten per
-// Pille: alle Hinweise, Erwaehnungen, Wikipedia. Aufmerksamkeit aendert die Punkte nicht, sie wird nur angezeigt;
-// Erklaerung und Hinweis zum Kreis eingeklappt (0.68).
+// Radar view in the stock finder (5.93): the radar's hints, in the circle the stock finder's points. Three pages via
+// pill: all hints, mentions, Wikipedia. Attention does not change the points, it is only shown;
+// explanation and note on the circle collapsed (0.68).
 @Composable
 internal fun FinderRadarAnsicht(
     state: AppState, ergebnisse: List<Aktienfinder.Ergebnis>, nur: Set<String>?,
@@ -81,7 +81,7 @@ internal fun FinderRadarAnsicht(
         )
     }
 
-    // Drei Seiten per Pille: alle Hinweise, Erwaehnungen, Wikipedia. Beim Seitenwechsel zuklappen und weiter vorn anfangen.
+    // Three pages via pill: all hints, mentions, Wikipedia. On page change collapse and start further up.
     val pager = rememberPagerState { 3 }
     MitlaufendeReiter(3, pager, titel = { i -> when (i) { 0 -> S.afRadarAlle; 1 -> S.afRadarErwaehnungen; else -> S.afRadarWikipedia } }) { i ->
         scope.launch { pager.animateScrollToPage(i) }
@@ -93,7 +93,7 @@ internal fun FinderRadarAnsicht(
             val arten = when (seite) { 1 -> setOf(Radar.Art.ERWAEHNUNGEN); 2 -> setOf(Radar.Art.WIKIPEDIA); else -> null }
             val liste = Radar.filtern(st.treffer, arten, nur)
             if (liste.isEmpty() && laedt == null) EmptyHint(S.radKeine)
-            // Zahl der Hinweise: wie viele gezeigt sind und wie viele es gibt
+            // Number of hints: how many are shown and how many there are
             if (liste.size > 20) Text(
                 app.tryfolio.i18n.Runde8cTexte.t("radar.zaehler", minOf(zeigen, liste.size).toString(), liste.size.toString()),
                 style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp),
@@ -106,6 +106,6 @@ internal fun FinderRadarAnsicht(
         }
     }
 
-    // [UI-21] Der Fussbereich folgt erst, wenn der Radar geladen ist
+    // [UI-21] The footer follows only once the radar is loaded
     if (stand != null) ErklaerungAufklappen(S.afRadarHinweis + "\n\n" + S.radErklaerung, Modifier.padding(top = 16.dp), titel = S.radSoRechnet)
 }

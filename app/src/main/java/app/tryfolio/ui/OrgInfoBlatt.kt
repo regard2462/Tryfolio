@@ -34,12 +34,12 @@ import app.tryfolio.market.OrgInfo
 import app.tryfolio.market.ohneAbbruch
 import app.tryfolio.orgInfo
 
-// [0.81] Infoblatt zu einem Kasten eines Organigramms, in Liste und Grafik derselbe Weg: Kurztext aus Wikipedia (Zuordnung und
-// Lizenz in market/OrgInfo.kt), darunter Verweise auf Artikel, Webseite, Verband, GLEIF und Wikidata. Abgerufen wird erst hier.
+// [0.81] Info sheet for a box of an org chart, same path in list and graphic: short text from Wikipedia (assignment and
+// license in market/OrgInfo.kt), below it links to article, website, association, GLEIF and Wikidata. Fetched only here.
 
 private fun host(url: String): String = url.substringAfter("://").removePrefix("www.").substringBefore('/')
 
-// Quellen des Blatts fuer den Anhang: nur was zur Anzeige beitrug (Text der Wikipedia, Bild)
+// Sources of the sheet for the appendix: only what contributed to the display (Wikipedia text, image)
 internal fun orgInfoQuellen(p: app.tryfolio.market.NetzWiki.Profil?, deutsch: Boolean): List<QuelleLink> {
     if (p == null || p.auszug.isBlank()) return emptyList()
     val l = ArrayList<QuelleLink>()
@@ -66,7 +66,7 @@ internal fun OrgInfoBlatt(state: AppState, z: OrgGrafik.Ziel.Info, onDismiss: ()
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
-        // Eigener Griff mit deutscher Beschriftung: die Vorgabe der Bibliothek heisst fuer ein Blatt "Tabelle schliessen"
+        // Own drag handle with German label: the library default calls it "Tabelle schliessen" (close table) for a sheet
         dragHandle = {
             val zu = app.tryfolio.i18n.Runde7eTexte.t("blatt.zu")
             androidx.compose.foundation.layout.Box(

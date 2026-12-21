@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Kategorie Krieg der Nachrichten und aktuelle Nachrichten je Thema und Konflikt in Maerkte (0.88)
+// Category war (Krieg) of the news and current news per topic and conflict in Märkte (0.88)
 class Krieg0912Test {
 
     private val verboten = listOf("—", "–", "·", "…", ";")
@@ -32,7 +32,7 @@ class Krieg0912Test {
         return WichtigThemen.kategorie(e, Wichtig.bewerten(e).gruende)
     }
 
-    // Reiter Krieg: Feeds mit Quellen, in beiden Sprachen gleich, ab Werk an, je Haus eine Unterkategorie
+    // Tab Krieg: feeds with sources, same in both languages, on by default, one subcategory per publisher
     @Test
     fun kategorieKriegHatQuellen() {
         for (deutsch in listOf(true, false)) {
@@ -50,19 +50,19 @@ class Krieg0912Test {
                 assertFalse(q.schluessel, q.browserKennung)
                 assertFalse(q.schluessel, q.google)
                 assertFalse(q.schluessel, q.volltext)
-                // ab Werk an
+                // on by default
                 assertFalse(q.schluessel, q.schluessel in Rss.ausgeschaltet(""))
-                // tagesschau.de erlaubt hoechstens 60 Abrufe je Stunde (die Feeds der Wirtschaft laufen schon mit)
+                // tagesschau.de allows at most 60 fetches per hour (the business feeds already run as well)
                 if (q.adresse.contains("tagesschau.de")) assertTrue(q.abstandMs >= 5 * 60_000L)
             }
             assertTrue(liste.map { it.gruppe }.toSet().size >= 5)
-            // Mischfeeds behalten nur Konfliktmeldungen
+            // Mixed feeds keep only conflict reports
             assertTrue(liste.first { it.schluessel == "krieg-bbc-welt" }.nurKonflikt)
             assertTrue(Rss.verlagsfeed(liste.first()))
         }
-        // Al Jazeera steht schon als eigener Feed und wird nicht doppelt angelegt
+        // Al Jazeera is already present as its own feed and is not added twice
         assertTrue(RssQuellenKrieg.quellen().none { it.adresse.contains("aljazeera") })
-        // Die Anbieter-Namen stehen in beiden Sprachen
+        // The provider names are present in both languages
         assertEquals("Krieg", app.tryfolio.i18n.De.newsAnbieter(Rss.Anbieter.KRIEG))
         assertEquals("War", app.tryfolio.i18n.En.newsAnbieter(Rss.Anbieter.KRIEG))
         assertEquals("Krieg", app.tryfolio.i18n.De.newsCategory(Rss.Kategorie.KRIEG))
@@ -102,7 +102,7 @@ class Krieg0912Test {
             "Weltkrieg: Gedenken an die Opfer",
         )
         for (t in nein) assertFalse(t, KriegStichwoerter.ist(t))
-        // Anriss allein genuegt fuer die Erkennung, wenn er von Krieg handelt
+        // A teaser alone is enough for detection if it is about war
         assertTrue(KriegStichwoerter.ist("Lage im Osten", "Russische Truppen setzen die Offensive fort und beschiessen die Stadt."))
     }
 
@@ -114,9 +114,9 @@ class Krieg0912Test {
         assertFalse(Thema.KRIEG in NewsThemen.themen("Das war ein starkes Quartal für den Konzern"))
         assertEquals(Kat.KRIEG, kat("Israel and Hamas agree ceasefire after talks in Cairo"))
         assertEquals(Kat.KRIEG, kat("Ukraine war: Russian drone attack on Kyiv kills five"))
-        // Meldung aus einem Feed der Kategorie Krieg
+        // Item from a feed of the category war
         assertEquals(Kat.KRIEG, kat("Gender-based violence rises in conflict zones", Rss.Kategorie.KRIEG))
-        // Preise und Maerkte bleiben Politik oder Rohstoffe, wie bisher
+        // Prices and markets stay politics or commodities, as before
         assertEquals(Kat.POLITIK, kat("Oil prices surge 9% after attack on tanker near Hormuz"))
         assertEquals(Kat.POLITIK, kat("US imposes new tariffs on chip imports"))
         assertEquals(Kat.POLITIK, kat("Trump says we don't need a deal with Iran"))
@@ -136,7 +136,7 @@ class Krieg0912Test {
             val q = ThemaNachrichten.anfrage(s.en, ThemaNachrichten.TAGE_THEMA)
             assertTrue(q, q.endsWith(" when:7d"))
             for (z in verboten) assertFalse(t.name + z, s.de.contains(z) || s.en.contains(z))
-            // Klammern und Anfuehrungszeichen stimmen
+            // Parentheses and quotes are correct
             for (x in listOf(s.de, s.en)) {
                 assertEquals(x, x.count { it == '(' }, x.count { it == ')' })
                 assertEquals(x, 0, x.count { it == '"' } % 2)
@@ -159,7 +159,7 @@ class Krieg0912Test {
             assertTrue(qde, qde.endsWith(" when:14d") && qde.contains("Krieg OR Angriff"))
             assertTrue(qen, qen.endsWith(" when:14d") && qen.contains("war OR attack"))
             assertTrue(id, ThemaNachrichten.konfliktKern(de).length >= 3 && ThemaNachrichten.konfliktKern(en).length >= 3)
-            // Verbindungswoerter bleiben draussen, die Seiten des Konflikts stehen drin
+            // Connecting words stay out, the sides of the conflict are in it
             assertFalse(qde, qde.contains(" gegen ") || qen.contains(" vs"))
             assertTrue(id, abl.add(ThemaNachrichten.ablage(id)))
             for (z in verboten) assertFalse(id + z, qde.contains(z) || qen.contains(z))
@@ -167,7 +167,7 @@ class Krieg0912Test {
         assertEquals("Russland Ukraine", ThemaNachrichten.konfliktKern("Russland gegen Ukraine"))
         assertEquals("Israel Hamas", ThemaNachrichten.konfliktKern("Israel vs. Hamas and other groups"))
         assertEquals("DR Congo AFC M23 CRP", ThemaNachrichten.konfliktKern("DR Congo vs. AFC/M23 and CRP"))
-        // Ohne Titel eine allgemeine Suche, mit Namen aus der Wikipedia-Liste die Suche nach dem Namen
+        // Without a title a general search, with a name from the Wikipedia list a search for the name
         assertTrue(ThemaNachrichten.konflikt("", true).startsWith("bewaffneter Konflikt"))
         assertTrue(ThemaNachrichten.konflikt("", false).startsWith("armed conflict"))
         assertTrue(ThemaNachrichten.konflikt("Kivu conflict", false).startsWith("Kivu conflict (war OR"))

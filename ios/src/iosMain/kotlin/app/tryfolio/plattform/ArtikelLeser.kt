@@ -8,9 +8,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.withContext
 
-// Laedt die Artikelseite und liest die Absaetze aus dem HTML, nach denselben Regeln wie am Desktop (dort mit Jsoup),
-// hier vereinfacht ueber Muster. Seiten, die ihren Text per Skript nachladen oder erst eine Einwilligung verlangen,
-// liefern nichts, dann bleibt Im Browser oeffnen.
+// Loads the article page and reads the paragraphs from the HTML, by the same rules as on the desktop (there with Jsoup),
+// here simplified via patterns. Pages that load their text by script or first require consent
+// deliver nothing, then open in browser remains.
 @Composable
 fun ArtikelLeser(
     adresse: String,
@@ -20,12 +20,12 @@ fun ArtikelLeser(
     textDa: () -> Boolean,
     onAbsaetze: (List<String>) -> Unit,
     onEnde: () -> Unit,
-    // Ohne Web-Ansicht gibt es keine geladene Seite, aus der sich lesen liesse.
+    // Without a web view there is no loaded page to read from.
     onGeladen: (Boolean) -> Unit = {},
     leseAnfrage: Int = 0,
     onLesemodus: (List<String>) -> Unit = {},
-    // Hauptdokument abgewiesen oder nicht geladen: HTTP-Status ab 400, 0 bei Ladefehler (kein Netz, Zeitueberschreitung,
-    // Zertifikat). Hier ohne Web-Ansicht unbenutzt.
+    // Main document rejected or not loaded: HTTP status from 400, 0 on a load error (no network, timeout,
+    // certificate). Unused here without a web view.
     onFehler: (Int) -> Unit = {},
 ) {
     val aufnehmen by rememberUpdatedState(onAbsaetze)
@@ -52,13 +52,13 @@ internal object Artikel {
     fun lesen(adresse: String, wikipedia: Boolean): List<String>? {
         val bytes = Netz.bytes(adresse, kennung = Netz.BROWSER) ?: return null
         val html = OHNE.replace(bytes.decodeToString(), " ")
-        // Zeigt die Seite eine Bot-Pruefung, meldet die App nur das (Lesemodus.botSeite), sie umgeht nichts
+        // If the page shows a bot check, the app only reports that (Lesemodus.botSeite), it circumvents nothing
         val seitenTitel = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)?.groupValues?.get(1).orEmpty()
         if (!wikipedia && app.tryfolio.engine.Lesemodus.botSeite(seitenTitel, text(html))) return listOf(app.tryfolio.engine.Lesemodus.BOT_MARKER)
         return if (wikipedia) wikipedia(html) else absaetze(html)
     }
 
-    // Zuerst der Artikelbereich, sonst die ganze Seite.
+    // First the article area, otherwise the whole page.
     fun absaetze(html: String): List<String> {
         val start = listOf("<article", "caas-body", "article-body", "articleBody", "<main").map { html.indexOf(it, ignoreCase = true) }
             .firstOrNull { it >= 0 } ?: 0
@@ -66,7 +66,7 @@ internal object Artikel {
         return absaetzeIn(bereich).filter { it.length > 50 && !STOP.containsMatchIn(it) }.distinct().take(60)
     }
 
-    // Artikeltext ohne Fussnoten, wie am Desktop.
+    // Article text without footnotes, as on the desktop.
     fun wikipedia(html: String): List<String> {
         val start = html.indexOf("mw-content-text").takeIf { it >= 0 } ?: 0
         return absaetzeIn(SUP.replace(html.substring(start), "")).map { it.replace("­", "").replace(FUSSNOTE, "").trim() }

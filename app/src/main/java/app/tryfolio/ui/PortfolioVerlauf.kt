@@ -60,32 +60,32 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 
-// Zeitraeume des Portfoliographen in Tagen; 0 = alles, YTD = Jahr bis heute.
+// Time ranges of the portfolio graph in days; 0 = all, YTD = year to date.
 enum class VerlaufZeitraum(val tage: Int) { M1(30), M3(91), M6(182), YTD(-1), J1(365), J3(1096), J5(1826), MAX(0) }
 
-// Zeitraum in Tagen zum Datum heute; bei YTD die Tage seit dem Jahresanfang.
+// Range in days as of today; for YTD the days since the start of the year.
 fun VerlaufZeitraum.tageAktuell(heute: java.time.LocalDate = java.time.LocalDate.now()): Int =
     if (this == VerlaufZeitraum.YTD) ytdTage(heute) else tage
 
-// Vergangene Tage seit dem 1. Januar, mindestens 1, weil 0 „alles“ bedeutet.
+// Days elapsed since January 1st, at least 1, because 0 means „alles“ (all).
 internal fun ytdTage(heute: java.time.LocalDate): Int = heute.dayOfYear
 
-// Laedt Portfolioverlaeufe fuer den Graphen und den Vergleich. Schluessel wie beim Folgen: „m:“ Massstab
-// (Index oder Welt-ETF), „i:“ Investor, „s:“ Strategie, „k:“ Abgeordnete(r). Ergebnisse bleiben drei Stunden im
-// Speicher; die Auswahl der Vergleiche gilt fuer alle Seiten, bis man sie aendert.
+// Loads portfolio histories for the graph and the comparison. Keys as when following: „m:“ benchmark
+// (index or world ETF), „i:“ investor, „s:“ strategy, „k:“ representative. Results stay in memory for three hours;
+// the selection of comparisons applies to all pages until it is changed.
 object VerlaufLader {
 
     private val cache = ConcurrentHashMap<String, Pair<Long, Pair<Reihe, Waehrung>>>()
     private val kongressCache = ConcurrentHashMap<String, Pair<Long, Portfolioverlauf.KongressVerlauf>>()
     private val gleichzeitig = Semaphore(4)
     private const val HALTBAR = 3 * 3_600_000L
-    // Hoechstens so viele Werte mit Kursen im Verlauf einer Person.
+    // At most this many securities with prices in a person's history.
     private const val MAX_WERTE = 80
     private val PRAESIDENT: String get() = "r:" + app.tryfolio.market.RegierungOge.amt.praesidentId
 
-    // Praesident: vorberechneter Verlauf aus allen gemeldeten Geschaeften, vom Stichtag bis heute mit den
-    // Kursen des Bestands fortgeschrieben (je 20 Werte eine Abfrage, die Werte mit 95 Prozent des Bestands).
-    // Null ohne mitgelieferte Datei; dann rechnet die App wie bei den Abgeordneten.
+    // President: precomputed history from all reported trades, carried forward from the reference date to today with
+    // the prices of the holdings (one query per 20 securities, the securities with 95 percent of the holdings).
+    // Null without a bundled file; then the app computes as for the representatives.
     private suspend fun praesident(state: AppState): Portfolioverlauf.KongressVerlauf? {
         val d = state.praesident ?: return null
         val werte = app.tryfolio.market.Praesident.fortschreibWerte(d)
@@ -114,12 +114,12 @@ object VerlaufLader {
         return v
     }
 
-    // Zuletzt gewaehlte Vergleiche (fuer die naechste Seite).
+    // Last selected comparisons (for the next page).
     var zuletzt: List<String> = listOf("m:msci")
 
     data class Wahl(val schluessel: String, val name: String, val unter: String)
 
-    // Was sich vergleichen laesst, in Gruppen: Massstaebe, Investoren, Strategien, gefolgte Abgeordnete.
+    // What can be compared, in groups: benchmarks, investors, strategies, followed representatives.
     fun kandidaten(state: AppState, gefolgt: Set<String>): List<Pair<String, List<Wahl>>> {
         val de = I18n.lang == Lang.DE
         val personen = gefolgt.filter { it.startsWith("k:") || it.startsWith("n:") || it.startsWith("r:") }.map { Wahl(it, name(state, it), "") }
@@ -134,7 +134,7 @@ object VerlaufLader {
         )
     }
 
-    // Schluessel des eigenen Depots.
+    // Key of your own portfolio.
     const val DEPOT = "d:depot"
 
     fun name(state: AppState, schluessel: String): String {
@@ -154,29 +154,29 @@ object VerlaufLader {
         } ?: id
     }
 
-    // Zahl der eingerechneten Geschaefte einer Person aus dem Verlaufscache (k-Schluessel ohne Praefix gespeichert).
+    // Number of a person's trades included, from the history cache (stored under the k key without prefix).
     fun geschaefte(schluessel: String): Int? =
         kongressCache[if (schluessel.startsWith("k:")) schluessel.substringAfter(':') else schluessel]?.second?.handel?.size
 
-    // Wie reihe, Massstaebe aber in der Aufloesung der Depotkurve: bei einem jungen Depot Kurse alle 30
-    // Minuten statt einmal am Tag, damit der Vergleich so fein ist wie das Depot.
+    // Like reihe, but benchmarks at the resolution of the portfolio curve: for a young portfolio prices every 30
+    // minutes instead of once a day, so that the comparison is as fine as the portfolio.
     suspend fun reiheWieDepot(state: AppState, schluessel: String): Pair<Reihe, Waehrung>? {
         if (!schluessel.startsWith("m:")) return reihe(state, schluessel)
-        // Ab einem Jahr kaeme die Depotaufloesung als Wochenkerzen mit Sonntagsdatum, die auf der Handelszeit-Achse
-        // wegfallen; dann die Tageskurse wie bei den anderen Vergleichen.
+        // From one year on the portfolio resolution would come as weekly candles with Sunday dates, which drop out on the
+        // trading-time axis; then the daily prices as for the other comparisons.
         val ersterKauf = app.tryfolio.engine.Trading.firstPurchase(state.account.value)
         if (ersterKauf <= 0L || System.currentTimeMillis() - ersterKauf > 370L * 86_400_000L) return reihe(state, schluessel)
         val k = "$schluessel#depot"
         val m = Portfolioverlauf.MASSSTAEBE.firstOrNull { it.id == schluessel.substringAfter(':') } ?: return null
         cache[k]?.takeIf { System.currentTimeMillis() - it.first < 15 * 60_000L }?.let { return mitLivePunkt(state, m.symbol, it.second) }
         val kerzen = state.benchmarkSeries(m.symbol, app.tryfolio.data.Range.MAX)
-        // Feine Kerzen bleiben fein (kein Zusammenfassen je Tag), sonst hat ein junges Depot keine Vergleichslinie
+        // Fine candles stay fine (no merging per day), otherwise a young portfolio has no comparison line
         val r = Portfolioverlauf.ausKerzen(kerzen).takeIf { it.size >= 2 }?.let { it to Waehrung.EUR } ?: return reihe(state, schluessel)
         cache[k] = System.currentTimeMillis() to r
         return mitLivePunkt(state, m.symbol, r)
     }
 
-    // Die Vergleichslinie reicht wie die Depotlinie bis zum laufenden Kurs (gemerkte Reihen sind bis zu 15 Minuten alt)
+    // The comparison line reaches the current price like the portfolio line (cached series are up to 15 minutes old)
     private suspend fun mitLivePunkt(state: AppState, symbol: String, r: Pair<Reihe, Waehrung>): Pair<Reihe, Waehrung> {
         val q = state.quotes.value[symbol] ?: runCatching { state.market.refreshOne(symbol) }.getOrNull() ?: return r
         val jetzt = System.currentTimeMillis()
@@ -187,13 +187,13 @@ object VerlaufLader {
     }
 
     suspend fun reihe(state: AppState, schluessel: String): Pair<Reihe, Waehrung>? {
-        // das eigene Depot aendert sich mit jedem Kauf: nur fuenf Minuten merken
+        // your own portfolio changes with every purchase: cache for only five minutes
         val haltbar = if (schluessel == DEPOT) 5 * 60_000L else HALTBAR
         cache[schluessel]?.takeIf { System.currentTimeMillis() - it.first < haltbar }?.let { return it.second }
         val id = schluessel.substringAfter(':')
         val r: Pair<Reihe, Waehrung>? = when (schluessel.substringBefore(':')) {
             "m" -> Portfolioverlauf.MASSSTAEBE.firstOrNull { it.id == id }?.let { m ->
-                // Euro-Kurse; die Tageskurse der Kursliste (zum heutigen Kurs umgerechnet) haben dieselben Veraenderungen
+                // Euro prices; the daily prices of the price list (converted at today's rate) have the same changes
                 val kurse = state.kurseNativ(m.symbol).ifEmpty { state.dailyCloses(m.symbol) }
                 Portfolioverlauf.ausKursen(kurse).takeIf { it.size >= 2 }?.let { it to Waehrung.EUR }
             }
@@ -214,7 +214,7 @@ object VerlaufLader {
         return r
     }
 
-    // Mitgelieferte Reihe in Dollar, danach mit den zehn groessten Aktien des letzten Quartals fortgeschrieben.
+    // Bundled series in dollars, then carried forward with the ten largest stocks of the last quarter.
     suspend fun investor(state: AppState, id: String): Reihe? {
         val v = state.verlaeufe.investoren[id] ?: return null
         val reihe = v.usd.takeIf { it.size >= 2 } ?: return null
@@ -226,8 +226,8 @@ object VerlaufLader {
         return Portfolioverlauf.fortschreiben(reihe, Portfolioverlauf.iso(q.stichtag), gewichte, kurse)
     }
 
-    // Zeitgewichteter Verlauf des eigenen Depots ueber seine ganze Zeit: Wertpapiere zu echten Kursen,
-    // Kaeufe und Verkaeufe veraendern den Verlauf nicht; in Euro, von 100 an.
+    // Time-weighted history of your own portfolio over its whole time: securities at real prices,
+    // purchases and sales do not change the history; in euros, starting from 100.
     suspend fun depot(state: AppState): Reihe? {
         val parts = state.portfolioParts(app.tryfolio.data.Range.MAX) ?: return null
         val v = state.valuation.value
@@ -245,8 +245,8 @@ object VerlaufLader {
         return Strategien.kennzahlen(reihen, s.anteile, System.currentTimeMillis())?.verlauf?.map { it.first to it.second * 100 }
     }
 
-    // Aktie oder ETF als Vergleichsreihe: in Dollar aus den nativen Kursen, sonst aus den Euro-Tageskursen
-    // zum heutigen Kurs, deren Veraenderungen denen der Handelswaehrung folgen.
+    // Stock or ETF as a comparison series: in dollars from the native prices, otherwise from the euro daily prices
+    // at today's rate, whose changes follow those of the trading currency.
     suspend fun aktie(state: AppState, symbol: String): Pair<Reihe, Waehrung>? {
         val waehrung = runCatching { state.market.refreshOne(symbol)?.nativeCurrency }.getOrNull()
         val (kerzen, w) = when (waehrung) {
@@ -257,16 +257,16 @@ object VerlaufLader {
         return Portfolioverlauf.ausKursen(kerzen).takeIf { it.size >= 2 }?.let { it to w }
     }
 
-    // Verlauf aus allen gemeldeten Geschaeften einer Person (Verzeichnis des laufenden und des Vorjahres).
+    // History from all reported trades of a person (index of the current and the previous year).
     suspend fun kongress(state: AppState, schluessel: String, geschaefte: List<Kongress.Geschaeft>? = null): Portfolioverlauf.KongressVerlauf? {
         kongressCache[schluessel]?.takeIf { System.currentTimeMillis() - it.first < HALTBAR }?.let { return it.second }
         if (schluessel == PRAESIDENT) praesident(state)?.let { return it }
         val meldungen: List<List<Kongress.Geschaeft>> = if (geschaefte != null) listOf(geschaefte) else run {
             val repo = state.copy ?: return null
             if (repo.stand.value.meldungen.isEmpty()) runCatching { repo.verzeichnis() }
-            // Meldetag ist der Tag der Einreichung; das Notification Date der Zeile liegt meist beim Handelstag (Runde 13, 2514)
-            // Das Verzeichnis des Netzes reicht nur auf das laufende und das Vorjahr zurueck: aeltere Meldungen im Fenster
-            // (Jahr davor, Papiermeldungen von Wied aus dem Dezember 2024) kommen aus der mitgelieferten Datei.
+            // The reporting day is the filing day; the Notification Date of the line is usually near the trade date (round 13, 2514)
+            // The network index only reaches back to the current and the previous year: older filings in the window
+            // (the year before, paper filings by Wied from December 2024) come from the bundled file.
             val imVerzeichnis = repo.meldungenVon(schluessel, tage = 800)
             val bekannt = imVerzeichnis.map { it.docId }.toSet()
             val schwelle = System.currentTimeMillis() - 800L * 86_400_000L
@@ -277,17 +277,17 @@ object VerlaufLader {
         }
         val roh = meldungen.map { m -> m.flatMap { Portfolioverlauf.handelAlle(it) } }
         val handel = Portfolioverlauf.ohneDoppelte(roh)
-        // Gemeldete Geschaefte ohne doppelt eingereichte; die Option einer Ausuebung ist kein eigenes Geschaeft
+        // Reported trades without those filed twice; the option of an exercise is not a trade of its own
         val gemeldet = meldungen.sumOf { it.size } - (roh.sumOf { m -> m.count { !it.ausuebung } } - handel.count { !it.ausuebung })
         if (handel.isEmpty()) return null
-        // Bei sehr vielen Werten nur die meistgehandelten mit Kursen, der Rest zaehlt als ohne Kurs
+        // With very many securities only the most traded ones with prices, the rest counts as without a price
         val werte = handel.groupBy { it.kuerzel }.map { (k, l) -> k to l.sumOf { it.betrag } }.sortedByDescending { it.second }.take(MAX_WERTE).map { it.first }
         val kurse = coroutineScope {
             werte.map { k -> async { gleichzeitig.withPermit { k to state.kurseNativ(CopyRouten.symbol(k)) } } }.awaitAll()
         }.toMap()
         val jetztMs = System.currentTimeMillis()
         val v0 = (Portfolioverlauf.kongress(handel, kurse, jetztMs) ?: return null).copy(gemeldet = gemeldet)
-        // Dasselbe Depot, wenn man erst am Tag der Meldung kauft und verkauft
+        // The same portfolio if you buy and sell only on the day of the filing
         val spaet = handel.map { h -> if (h.gemeldet > h.t) h.copy(t = h.gemeldet) else h }
         val v = if (spaet == handel) v0.copy(abMeldung = v0.reihe) else v0.copy(abMeldung = Portfolioverlauf.kongress(spaet, kurse, jetztMs)?.reihe.orEmpty())
         kongressCache[schluessel] = System.currentTimeMillis() to v
@@ -296,8 +296,8 @@ object VerlaufLader {
     }
 }
 
-// Kauf- und Verkaufsmarken aus den Geschaeften eines Abgeordneten: je Tag und Richtung eine Marke, Teilverkaeufe
-// (Meldungsart Partial Sale) getrennt von Verkaeufen. Beide zaehlen als Verkauf (Dreieck nach unten, rot).
+// Buy and sell marks from a representative's trades: one mark per day and direction, partial sales
+// (filing type Partial Sale) separate from sales. Both count as sales (triangle pointing down, red).
 fun kongressMarken(v: Portfolioverlauf.KongressVerlauf): List<Marke> =
     v.handel.groupBy { Triple(Portfolioverlauf.tag(it.t), it.kauf, !it.kauf && it.teil) }.map { (k, l) ->
         val (tag, kauf, teil) = k
@@ -307,7 +307,7 @@ fun kongressMarken(v: Portfolioverlauf.KongressVerlauf): List<Marke> =
         Marke(Portfolioverlauf.ms(tag), if (kauf) S.pvMarkBuys(datum, werte) else if (teil) S.pvMarkPartial(datum, werte) else S.pvMarkSells(datum, werte), kauf, teil = teil)
     }.sortedWith(compareBy({ it.t }, { it.kauf }, { it.text }))
 
-// Kurzform einer Quartalsbewegung: „AAPL neu“, „OXY +12 %“, „HPQ raus“.
+// Short form of a quarterly move: „AAPL neu“ (new), „OXY +12 %“, „HPQ raus“ (out).
 private fun bewegungKurz(b: Portfolioverlauf.Bewegung): String = when (b.art) {
     "neu" -> "${b.kuerzel} ${S.copyNew}"
     "raus" -> "${b.kuerzel} ${S.pvMoveOut}"
@@ -319,17 +319,17 @@ fun quartalName(stichtag: Long): String {
     return S.pvQuarter((d.monthValue - 1) / 3 + 1, d.year)
 }
 
-// Marken je Quartal am Stichtag: Kaeufe und Verkaeufe gegenueber dem Vorquartal.
+// Marks per quarter at the reference date: purchases and sales compared with the previous quarter.
 fun investorMarken(inv: Portfolioverlauf.Investor): List<Marke> =
     Portfolioverlauf.quartalsMarken(inv) { q, b, kauf ->
         val werte = b.joinToString(", ") { bewegungKurz(it) }
         if (kauf) S.pvMarkQBuys(quartalName(q.stichtag), werte) else S.pvMarkQSells(quartalName(q.stichtag), werte)
     }.map { (t, text, kauf) -> Marke(t, text, kauf) }
 
-// Portfoliograph: Verlauf des Portfolios haupt mit Kauf- und Verkaufsmarken und Vergleichslinien.
-// Alle Linien beginnen am Anfang des Zeitraums bei null Prozent; Waehrung wie die Anzeige der App (Euro oder
-// US-Dollar), mit dem Kurs des jeweiligen Tages umgerechnet. Ohne haupt (Vergleichsseite) sind alle Linien
-// Vergleiche. Darunter je Linie Gesamtrendite, Rendite pro Jahr, Schwankung und groesster Rueckgang.
+// Portfolio graph: history of the portfolio haupt with buy and sell marks and comparison lines.
+// All lines start at zero percent at the beginning of the range; currency as the app's display (euros or
+// US dollars), converted at the rate of the respective day. Without haupt (comparison page) all lines are
+// comparisons. Below, per line, total return, return per year, volatility and maximum drawdown.
 @Composable
 fun PortfolioKarte(
     state: AppState,
@@ -342,20 +342,20 @@ fun PortfolioKarte(
     standardZeitraum: VerlaufZeitraum = VerlaufZeitraum.J3,
     leerText: String = S.pvNone,
     vorauswahl: List<String>? = null,
-    // Beginn des gewaehlten Zeitraums in ms.
+    // Start of the selected range in ms.
     onZeitraum: ((Long) -> Unit)? = null,
-    // Erklaerung zum Tag unter dem Fadenkreuz statt der Markentexte.
+    // Explanation for the day under the crosshair instead of the mark texts.
     erklaerung: (@Composable (Long) -> Unit)? = null,
-    // Kalender statt des Graphen, umschaltbar neben den Zeitraeumen.
+    // Calendar instead of the graph, switchable next to the time ranges.
     kalender: (@Composable () -> Unit)? = null,
-    // Eigener Zeitraum ueber die Zeitraumwahl neben den Zeitraeumen (seit 5.93).
+    // Custom range via the range selection next to the time ranges (since 5.93).
     eigenerZeitraum: Boolean = false,
-    // Ende des gewaehlten Zeitraums in ms, gesetzt bei eigener Auswahl.
+    // End of the selected range in ms, set for a custom selection.
     onEnde: ((Long) -> Unit)? = null,
-    // Tipp auf die Zeile „Pro Jahr“ der Kennzahlen; die Zeile heisst dann „zeitgewichtet“ (Depotverlauf, 0.78).
+    // Tap on the „Pro Jahr“ (per year) row of the metrics; the row is then called „zeitgewichtet“ (time-weighted) (portfolio history, 0.78).
     onJahr: (() -> Unit)? = null,
-    // Die Hauptreihe steht schon in der Rechnung der Kennzahlen darueber (Musterdepot): kein zweites Mal mit dem Wechselkurs
-    // der Tage umrechnen, sonst weichen Schwankung und groesster Rueckgang vom Kopf ab.
+    // The main series is already in the calculation of the metrics above (paper portfolio): do not convert a second time with the
+    // daily exchange rate, otherwise volatility and maximum drawdown differ from the header.
     hauptOhneFx: Boolean = false,
 ) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -377,7 +377,7 @@ fun PortfolioKarte(
         gewaehlt.filter { it !in geladen && inArbeit[it] != true }.forEach { k ->
             inArbeit[k] = true
             scope.launch {
-                // bis zu drei Versuche, falls ein Kursabruf ausfaellt (etwa bei vielen gleichzeitigen Abrufen)
+                // up to three attempts in case a price fetch fails (e.g. with many simultaneous fetches)
                 var r: Pair<Reihe, Waehrung>? = null
                 for (versuch in 0..2) {
                     r = runCatching { if (eigener == VerlaufLader.DEPOT) VerlaufLader.reiheWieDepot(state, k) else VerlaufLader.reihe(state, k) }.getOrNull()
@@ -399,11 +399,11 @@ fun PortfolioKarte(
     var auswahl by remember { mutableStateOf(false) }
     val farbeHaupt = MaterialTheme.colorScheme.onSurface
     val fxStand = fx
-    // Linien im Zeitraum, umgerechnet und auf 100 gesetzt
+    // Lines in the range, converted and set to 100
     val roh: List<Triple<String, Pair<Reihe, Waehrung>, Boolean>> =
         listOfNotNull(if (titel != null && haupt != null) Triple(titel, if (hauptOhneFx) haupt.first to ziel else haupt, true) else null) +
             gewaehlt.mapNotNull { k ->
-                // Vergleichsseite: zu wenige eingerechnete Geschaefte ergeben keinen sinnvollen Verlauf
+                // Comparison page: too few included trades give no meaningful history
                 if (titel == null && (VerlaufLader.geschaefte(k) ?: Vergleichsrechnung.MIN_GESCHAEFTE) < Vergleichsrechnung.MIN_GESCHAEFTE) null
                 else geladen[k]?.let { Triple(VerlaufLader.name(state, k), if (k.startsWith("s:")) it.first to ziel else it, false) }
             }
@@ -412,7 +412,7 @@ fun PortfolioKarte(
     val angeboten = VerlaufZeitraum.entries.filter { it == VerlaufZeitraum.MAX || it.tageAktuell() < spanneTage - 5 }
     val zr = if (zeitraum in angeboten) zeitraum else VerlaufZeitraum.MAX
     val hauptBeginn = haupt?.first?.firstOrNull()?.first ?: 0L
-    // Ende des eigenen Zeitraums (Schluss des letzten gewaehlten Tages)
+    // End of the custom range (end of the last selected day)
     val ende = if (eigenAn) eigenBis * Zeitraum.TAG + Zeitraum.TAG - 1 else Long.MAX_VALUE
     LaunchedEffect(zr, hauptBeginn, eigenAn, eigenVon, eigenBis) {
         val start = if (eigenAn) maxOf(hauptBeginn, eigenVon * Zeitraum.TAG)
@@ -441,7 +441,7 @@ fun PortfolioKarte(
 
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         val kal = kalenderAn && kalender != null
-        // Zeitleiste wie beim Chart statt Pillen; der Kalender rechts daneben
+        // Timeline as in the chart instead of pills; the calendar to its right
         ZeitLeiste(
             angeboten.map { if (it == VerlaufZeitraum.YTD) S.pvYtd else S.pvRange(it.tageAktuell()) }, selected = if (kal || eigenAn) -1 else angeboten.indexOf(zr),
             onSelect = { i -> zeitraum = angeboten[i]; eigenAn = false; kalenderAn = false },
@@ -474,8 +474,8 @@ fun PortfolioKarte(
                     erklaerung = if (titel != null) erklaerung else null,
                 )
             }
-            // Vergleiche: gewaehlte zum Entfernen, dazu „Vergleichen“
-            // Pillen rutschen als Ganzes in die naechste Zeile, jeder Name steht ganz da (Runde 13, 2522)
+            // Comparisons: selected ones for removal, plus „Vergleichen“ (compare)
+            // Pills move as a whole into the next line, every name is shown in full (round 13, 2522)
             ChipFluss(vertical = 10.dp) {
                 gewaehlt.forEach { k ->
                     val l = linien.firstOrNull { it.name == VerlaufLader.name(state, k) }
@@ -492,7 +492,7 @@ fun PortfolioKarte(
                             VerlaufLader.name(state, k) + when { laeuft -> " …"; fehlt -> " (–)"; else -> "" },
                             style = MaterialTheme.typography.labelMedium,
                         )
-                        // Entfernen als gezeichnetes Kreuz
+                        // Remove as a drawn cross
                         Spacer(Modifier.width(6.dp))
                         androidx.compose.material3.Icon(
                             androidx.compose.material.icons.Icons.Filled.Close, S.delete, tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -502,10 +502,10 @@ fun PortfolioKarte(
                 }
                 Chip("+ " + S.pvCompare, active = false) { auswahl = true }
             }
-            // Kennzahlen je Linie im Zeitraum als Tabelle
+            // Metrics per line in the range as a table
             KennzahlTabelle(linien, if (titel != null) linien.firstOrNull { it.farbe == farbeHaupt } else null,
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp), zins = state.riskFree, nurWertpapiere = eigener == VerlaufLader.DEPOT, onJahr = onJahr)
-            // Vergleichsseite (5.96): gemeinsamer Zeitraum und Hinweise auf fehlende oder duenne Verlaeufe
+            // Comparison page (5.96): common range and notes on missing or thin histories
             if (titel == null) {
                 val vergleichsReihen = remember(roh, fxStand, ziel) {
                     roh.mapNotNull { (n, r, _) ->
@@ -525,7 +525,7 @@ fun PortfolioKarte(
                         Fmt.date(erste),
                         if (letzte > System.currentTimeMillis() - Vergleichsrechnung.AKTUELL_TAGE * Vergleichsrechnung.TAG) S.vgHeute else Fmt.date(letzte),
                     )
-                    // kuerzer als gewaehlt, wenn die spaeteste Reihe erst nach dem gewuenschten Beginn einsetzt
+                    // shorter than selected if the latest series only starts after the desired beginning
                     if (eigenAn || zr != VerlaufZeitraum.MAX) {
                         val gewuenscht = if (eigenAn) eigenVon * Zeitraum.TAG else System.currentTimeMillis() - zr.tageAktuell() * 86_400_000L
                         Vergleichsrechnung.begrenzer(vergleichsReihen.map { it.second }, gewuenscht)?.let { b ->
@@ -541,7 +541,7 @@ fun PortfolioKarte(
                     modifier = Modifier.padding(horizontal = 20.dp).padding(top = 6.dp),
                 )
             }
-            // Ein Satz unter dem Chart, der Rest hinter Mehr
+            // One sentence below the chart, the rest behind Mehr (more)
             AufklappText(
                 hinweis + " " + S.pvCurrencyNote(if (ziel == Waehrung.USD) "US-Dollar" else "Euro"),
                 Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -555,19 +555,19 @@ fun PortfolioKarte(
         }
     }
 
-    // Eigener Zeitraum ueber die Datumsauswahl
+    // Custom range via the date picker
     if (dialog) ZeitraumDialog(eigenVon, eigenBis, onDismiss = { dialog = false }) { v, b ->
         eigenVon = minOf(v, b); eigenBis = maxOf(v, b); eigenAn = true; dialog = false
     }
 }
 
-// Auswahlblatt der Vergleiche, derselbe Baustein wie in „Was waere, wenn“ (5.96).
+// Selection sheet of the comparisons, the same component as in „Was waere, wenn“ (what if) (5.96).
 @Composable
 private fun VergleichAuswahl(state: AppState, gewaehlt: List<String>, eigener: String?, onDismiss: () -> Unit, onToggle: (String) -> Unit) {
     VergleichZielBlatt(state, gewaehlt, setOfNotNull(eigener), max = 6, laborSymbol = null, onDismiss = onDismiss, onToggle = onToggle)
 }
 
-// Kaeufe und Verkaeufe eines Investors je Quartal (neueste zuerst), aus der Verlaufsdatei.
+// Purchases and sales of an investor per quarter (newest first), from the history file.
 @Composable
 fun QuartalsBewegungen(state: AppState, inv: Portfolioverlauf.Investor, onOpen: (String) -> Unit) {
     var alle by rememberSaveable { mutableStateOf(false) }
@@ -611,8 +611,8 @@ fun QuartalsBewegungen(state: AppState, inv: Portfolioverlauf.Investor, onOpen: 
     if (quartale.size > 3 || quartale.any { it.bewegungen.size > 8 }) ActionLine(if (alle) S.pvFewerQuarters else if (quartale.size > 3) S.pvAllQuarters(quartale.size) else S.more) { alle = !alle }
 }
 
-// Vergleichsseite: mehrere Portfolios nebeneinander, ohne eigenes Hauptportfolio. vorauswahl „s“ fuer
-// Strategien, „i“ fuer Investoren.
+// Comparison page: several portfolios side by side, without an own main portfolio. vorauswahl „s“ for
+// strategies, „i“ for investors.
 @Composable
 fun PortfolioVergleichScreen(state: AppState, vorauswahl: String, onBack: () -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)

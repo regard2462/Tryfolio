@@ -10,9 +10,9 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Ablage der Sperren nach abgelehnten Abrufen auf dem Geraet (Regeln in engine/Abrufgedaechtnis.kt). Gilt fuer die ganze
-// App: Quellen mit Bundel (Wikipedia, SEC, FRED, Nasdaq ...), Hosts ohne Quelle (Nachrichtenfeeds) und einzelne Werte.
-// Geschrieben wird gebuendelt und im Hintergrund, nie im Aufruf; ohne Ordner (Tests, vor dem Start) bleibt es im Speicher.
+// Storage of the locks after rejected fetches on the device (rules in engine/Abrufgedaechtnis.kt). Applies to the whole
+// app: sources with a bundle (Wikipedia, SEC, FRED, Nasdaq ...), hosts without a source (news feeds) and individual securities.
+// Written in batches and in the background, never within the call; without a folder (tests, before start) it stays in memory.
 object AbrufAblage : Abrufgedaechtnis.Dienst {
     val speicher = Abrufgedaechtnis.Speicher()
     @Volatile private var datei: StandDatei? = null
@@ -20,13 +20,13 @@ object AbrufAblage : Abrufgedaechtnis.Dienst {
     private val geplant = AtomicBoolean(false)
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // Einmal je Prozess: die abgelegten Sperren des letzten Laufs lesen
+    // Once per process: read the stored locks of the last run
     fun starten(ordner: File) {
         if (!gestartet.compareAndSet(false, true)) return
         val d = SichereStandDatei(File(ordner, "abrufsperren.txt"))
         datei = d
         runCatching { speicher.laden(d.lesen(), Uhr.jetzt()) }
-        // Sperren durch Wikimedia galten der frueheren Kennung. Wechselt die Kennung, faellt dieser Teil einmal weg.
+        // Locks by Wikimedia applied to the earlier identifier. If the identifier changes, this part is dropped once.
         runCatching {
             val merk = File(ordner, "abrufsperren.kennung")
             val kennung = Browserkennung.appKennung()
@@ -37,7 +37,7 @@ object AbrufAblage : Abrufgedaechtnis.Dienst {
         }
     }
 
-    // Sperren, die Wikimedia betreffen: die Quelle Wikipedia, ihre Hosts und die Firmendaten je Wert
+    // Locks concerning Wikimedia: the Wikipedia source, its hosts and the company data per security
     internal fun wikimediaSperre(schluessel: String): Boolean =
         schluessel == MarketApi.WIKI_SPERRE || schluessel.startsWith("firma:") ||
             (schluessel.startsWith("h:") || schluessel.startsWith("u:")) && Browserkennung.istWikimedia(schluessel.substring(2).substringBefore('/'))
@@ -56,13 +56,13 @@ object AbrufAblage : Abrufgedaechtnis.Dienst {
         if (speicher.erfolg(schluessel)) ablegen()
     }
 
-    // Alle Sperren aufheben (Zaehler der Datenquellen zuruecksetzen)
+    // Lift all locks (reset the counters of the data sources)
     fun zuruecksetzen() {
         speicher.zuruecksetzen()
         ablegen()
     }
 
-    // Schreiben nach kurzer Pause, mehrere Aenderungen in einem Schritt
+    // Write after a short pause, several changes in one step
     private fun ablegen() {
         if (datei == null || !geplant.compareAndSet(false, true)) return
         bereich.launch {

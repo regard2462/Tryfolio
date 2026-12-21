@@ -11,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Pruefung auf neue Fassungen: Antwort von GitHub, Vergleich, wann gefragt und wann gemeldet wird. Dazu der
-// Kalender der gemeldeten Geschaefte einer Person. Alle Geschaefte sind erfunden.
+// Check for new versions: response from GitHub, comparison, when asked and when reported. Plus the
+// calendar of a person's reported transactions. All transactions are made up.
 class Fassung39Test {
 
     private fun antwort(tag: String, draft: Boolean = false, pre: Boolean = false) = """
@@ -32,7 +32,7 @@ class Fassung39Test {
         assertNull(Aktualisierung.lesen(antwort("neu")))
         assertNull(Aktualisierung.lesen("""{"message":"Not Found","documentation_url":"https://docs.github.com"}"""))
         assertNull(Aktualisierung.lesen("kein json"))
-        // Fremde Links landen nicht in der Mitteilung
+        // Foreign links do not end up in the notification
         assertNull(Aktualisierung.lesen(antwort("v3.10").replace("https://github.com/", "https://example.org/")))
     }
 
@@ -56,10 +56,10 @@ class Fassung39Test {
         assertTrue(Aktualisierung.faellig(t, 0L, false))
         assertFalse(Aktualisierung.faellig(t, t - 23 * h, true))
         assertTrue(Aktualisierung.faellig(t, t - 24 * h, true))
-        // ohne Netz nach einer Stunde wieder
+        // without network again after an hour
         assertFalse(Aktualisierung.faellig(t, t - h / 2, false))
         assertTrue(Aktualisierung.faellig(t, t - h, false))
-        // Uhr zurueckgestellt
+        // Clock set back
         assertTrue(Aktualisierung.faellig(t, t + 5 * h, true))
     }
 
@@ -70,11 +70,11 @@ class Fassung39Test {
         assertEquals("3.10", erst.fassung)
         assertTrue(erst.melden)
         assertFalse(Aktualisierung.auswerten(neu, "3.9", "3.10", hinweis = true).melden)
-        // Ausgeschaltet: im Profil sichtbar, aber keine Mitteilung
+        // Switched off: visible in the profile, but no notification
         val aus = Aktualisierung.auswerten(neu, "3.9", "", hinweis = false)
         assertEquals("3.10", aus.fassung)
         assertFalse(aus.melden)
-        // Gleiche oder aeltere Fassung und keine Antwort ergeben nichts
+        // Same or older version and no response give nothing
         assertEquals("", Aktualisierung.auswerten(Aktualisierung.Neu("3.9", neu.link), "3.9", "", true).fassung)
         assertEquals("", Aktualisierung.auswerten(null, "3.9", "", true).fassung)
     }
@@ -104,7 +104,7 @@ class Fassung39Test {
         val tage = Handelstage.tage(liste)
         assertEquals(3, tage.size)
         val erster = tage.getValue(java.time.LocalDate.parse("2026-07-01"))
-        // Kaeufe vor Verkaeufen, die groessten zuerst
+        // Purchases before sales, the largest first
         assertEquals(listOf("BBB", "CCC", "AAA"), erster.geschaefte.map { it.kuerzel })
         assertEquals(2, erster.kaeufe)
         assertEquals(1, erster.verkaeufe)
@@ -112,7 +112,7 @@ class Fassung39Test {
         assertTrue(erster.netto > 0)
         val letzter = tage.getValue(java.time.LocalDate.parse("2026-07-31"))
         assertTrue(letzter.netto < 0)
-        // Tausch zaehlt als Geschaeft, aber weder als Kauf noch als Verkauf
+        // Exchange counts as a transaction, but neither as purchase nor as sale
         assertEquals(2, letzter.geschaefte.size)
         assertEquals(1, letzter.verkaeufe)
         val juli = Handelstage.monat(tage, java.time.YearMonth.of(2026, 7))
@@ -120,7 +120,7 @@ class Fassung39Test {
         assertEquals(2, juli.tage)
         assertEquals(2, juli.kaeufe)
         assertEquals(2, juli.verkaeufe)
-        // Ueber 5 Mio. zaehlt mit der Untergrenze
+        // Over 5 million counts with the lower bound
         assertEquals(5_000_001.0, Handelstage.monat(tage, java.time.YearMonth.of(2025, 3)).kaufSumme, 1e-6)
         assertEquals(java.time.YearMonth.of(2025, 3)..java.time.YearMonth.of(2026, 7), Handelstage.spanne(tage, java.time.YearMonth.of(2026, 10)))
         assertEquals(java.time.YearMonth.of(2026, 10)..java.time.YearMonth.of(2026, 10), Handelstage.spanne(emptyMap(), java.time.YearMonth.of(2026, 10)))

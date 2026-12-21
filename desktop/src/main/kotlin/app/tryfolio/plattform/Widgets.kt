@@ -2,7 +2,7 @@ package app.tryfolio.plattform
 
 import app.tryfolio.data.WidgetDaten
 
-// Widgets auf dem Startbildschirm gibt es nur unter Android; hier ohne Wirkung.
+// Home screen widgets exist only on Android; no effect here.
 object Widgets {
     val verfuegbar: Boolean = false
 
@@ -14,7 +14,7 @@ object Widgets {
 
     fun einzelAnheften(symbol: String): Boolean = false
 
-    // Widget zu einer Kategorie der App anlegen; ohne Widgets nie.
+    // Create a widget for a category of the app; never without widgets.
     fun anheften(art: String, einstellung: Map<String, String> = emptyMap()): Boolean = false
 
     fun kartenSchluessel(): Set<String> = emptySet()
@@ -33,7 +33,7 @@ object Widgets {
 
     fun listenSymbole(): List<String> = emptyList()
 
-    // Sparlinien der Werte-Widgets gibt es nur unter Android.
+    // Sparklines of the securities widgets exist only on Android.
     fun sparlinieAn(): Boolean = false
 
     fun newsArten(): Set<String> = emptySet()

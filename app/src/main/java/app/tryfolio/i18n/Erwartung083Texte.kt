@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte 0.83: Schätzungsrevisionen der Analysten (Analysten-Blatt, Bericht) und Kursfaktoren (Rendite und Risiko, Bericht).
-// Ein Schlüssel je Text, Platzhalter {0}, {1}.
+// Texts 0.83: estimate revisions of the analysts (analyst sheet, report) and price factors (return and risk, report).
+// One key per text, placeholders {0}, {1}.
 internal object Erwartung083Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

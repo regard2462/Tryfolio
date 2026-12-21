@@ -22,7 +22,7 @@ import app.tryfolio.i18n.Runde24Texte
 import app.tryfolio.market.Politik
 import app.tryfolio.market.Transkripte
 
-// [0.82] Zeile "Protokoll der Telefonkonferenz" im Quartalszahlen-Blatt: Titel weiss, darunter grau Quelle und Datum
+// [0.82] Row "Protokoll der Telefonkonferenz" in the earnings sheet: title white, below it source and date in gray
 @Composable
 internal fun TranskriptZeile(p: Transkripte.Protokoll, onClick: () -> Unit) {
     NavRow(Runde24Texte.t("tp.zeile"), transkriptQuelle(p) + PUNKT + transkriptDatum(p.datum), onClick)
@@ -33,8 +33,8 @@ private fun transkriptQuelle(p: Transkripte.Protokoll): String = Runde24Texte.t(
 private fun transkriptDatum(datum: String): String =
     Politik.tag(datum).takeIf { it > 0 }?.let { Fmt.date(it) } ?: datum
 
-// Blatt mit dem Protokoll im englischen Wortlaut: je Sprecher ein Absatz, bis 40 Absaetze, dann "Mehr" als Zeile.
-// Kein Kommentar, keine Zusammenfassung. Quelle am Blattende.
+// Sheet with the transcript in the English wording: one paragraph per speaker, up to 40 paragraphs, then "Mehr" as a row.
+// No comment, no summary. Source at the end of the sheet.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TranskriptBlatt(p: Transkripte.Protokoll, state: app.tryfolio.AppState? = null, titel: String = "", symbol: String? = null, onDismiss: () -> Unit) {
@@ -57,7 +57,7 @@ internal fun TranskriptBlatt(p: Transkripte.Protokoll, state: app.tryfolio.AppSt
             }
             itemsIndexed(sichtbar, key = { i, _ -> "absatz-$i" }, contentType = { _, _ -> "absatz" }) { i, a ->
                 Column(Modifier.fillMaxWidth()) {
-                    // Abschnittskopf beim ersten Absatz und beim Wechsel zur Fragerunde
+                    // Section header at the first paragraph and on the change to the Q&A session
                     if (i == 0 || sichtbar[i - 1].teil != a.teil) {
                         Zwischenkopf(Runde24Texte.t(if (a.teil == Transkripte.Teil.FRAGEN) "tp.fragen" else "tp.vorbereitet"), oben = 16.dp)
                     }

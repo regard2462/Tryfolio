@@ -7,14 +7,14 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 
-// Datei, die beim Schreiben nie halb fertig liegen bleibt: erst in eine Nachbardatei schreiben, auf die Platte
-// bringen und dann in einem Schritt umbenennen. [0.71] Wie auf dem Desktop mit den Java-Mitteln statt AtomicFile,
-// damit derselbe Code auch in den Einheiten-Test laeuft.
+// File that is never left half written: first write into a neighbor file, flush to
+// disk and then rename in one step. [0.71] As on the desktop with the Java means instead of AtomicFile,
+// so that the same code also runs in the unit tests.
 class SichereDatei(private val datei: File) {
     private val neu = File(datei.parentFile, datei.name + ".neu")
 
-    // Sperre je Dateipfad (nicht je Instanz): Aufrufer legen fuer dieselbe Datei laufend neue Instanzen an und
-    // duerfen sich die Nachbardatei trotzdem nicht teilen.
+    // Lock per file path (not per instance): callers keep creating new instances for the same file and
+    // still must not share the neighbor file.
     private val sperre: Any = sperren.computeIfAbsent(pfad(datei)) { Any() }
 
     fun lesen(): ByteArray = synchronized(sperre) { datei.readBytes() }

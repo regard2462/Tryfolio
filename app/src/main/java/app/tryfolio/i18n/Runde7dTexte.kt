@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 7 (Maerkte, Globus, Laenderseiten). Ein Schluessel je Text, Platzhalter {0}, {1};
-// der Test vergleicht beide Sprachen.
+// Texts of the corrections from round 7 (markets, globe, country pages). One key per text, placeholders {0}, {1};
+// the test compares both languages.
 internal object Runde7dTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,7 +17,7 @@ internal object Runde7dTexte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Globus-Gesamtbild
+        // Globe overall picture
         "gl.gesamt" to "Punkte von 0 (schwach) bis 100 (stark): Wohlstand, Wachstum, Stabilität, Regierungsführung und Sicherheit eines Landes zusammen.",
         "gg.hinweis" to "Gesamtpunkte: 0 ist der schwächste, 100 der stärkste Wert. Jeder Bereich rechnet seine Zahlen auf diese Skala um (Maßstab beim Aufklappen).",
         "gg.mass.BIP_KOPF" to "Maßstab: 0 Punkte bei 1.500 $, 100 bei 100.000 $ (logarithmisch)",

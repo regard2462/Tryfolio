@@ -1,14 +1,14 @@
 package app.tryfolio.engine
 
-// Runde 10, Teil c: Verhalten ohne Netz und Rest der Nachtests. Reine Rechnung, ohne Netz testbar.
+// Round 10, part c: behavior without network and remainder of the retests. Pure calculation, testable without network.
 object Runde10c {
 
     private val MONAT_ENDE = Regex("""\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{2}\b""")
     private val KLAMMER_ENDE = Regex("""\s*\([A-Z0-9.=^-]{1,12}\)\s*$""")
     private val RECHTSFORM_ENDE = Regex(""",?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Co\.|Ltd\.?|Limited|plc)\s*$""", RegexOption.IGNORE_CASE)
 
-    // Name einer Zeile aus der Trendliste der Kursquelle in Alltagsform (2540f): Das Kuerzel in Klammern, der Liefermonat eines
-    // Terminkontrakts ("Gold Dec 26") und Rechtsform und "The" am Anfang entfallen.
+    // Name of a row from the price source's trending list in everyday form (2540f): the ticker in parentheses, the delivery month of a
+    // futures contract ("Gold Dec 26"), the legal form and "The" at the start are dropped.
     fun yahooKurzname(name: String): String {
         var n = name.trim()
         n = n.replace(KLAMMER_ENDE, "").replace(MONAT_ENDE, "").trim()
@@ -17,14 +17,14 @@ object Runde10c {
         return n.ifBlank { name.trim() }
     }
 
-    // Ausschuettungsrendite in Prozent aus den Zahlungen der letzten zwölf Monate und dem Kurs in der Zahlungswaehrung
-    // (2540b: Branchen-ETFs ohne Rendite in der Kursantwort stehen sonst mit "k. A." da, obwohl sie ausschuetten).
+    // Distribution yield in percent from the payments of the last twelve months and the price in the payment currency
+    // (2540b: sector ETFs without a yield in the price response otherwise show "k. A." (n/a) although they distribute).
     fun renditeAusZahlungen(summe12Monate: Double, kurs: Double): Double? =
         if (summe12Monate.isFinite() && kurs.isFinite() && summe12Monate > 0 && kurs > 0) summe12Monate / kurs * 100.0 else null
 
-    // Dividendenrendite in Prozent fuer die Liste (1605): Die fertige Rendite der Quelle und die der letzten zwoelf Monate muessen
-    // zusammenpassen. Weichen sie um mehr als ein Drittel voneinander ab, steht in der Liste der kleinere Wert: so rutscht
-    // keine Aktie wegen einer falschen Quellenzahl an die Spitze der Sortierung (Michelin, SK hynix). Sonst wie
+    // Dividend yield in percent for the list (1605): the source's ready-made yield and that of the last twelve months must
+    // fit together. If they differ by more than a third, the list shows the smaller value: that way
+    // no stock slides to the top of the sorting because of a wrong source figure (Michelin, SK hynix). Otherwise as
     // Runde8cLogik.dividendeProzent.
     fun dividendeStimmig(trailingAnteil: Double?, renditeProzent: Double?): Double? {
         val fertig = renditeProzent?.takeIf { it.isFinite() && it >= 0.0 }
@@ -36,9 +36,9 @@ object Runde10c {
         return wert.takeIf { it <= Runde8cLogik.MAX_DIVIDENDE }
     }
 
-    // Kurs-Buchwert-Verhaeltnis ausserhalb der USA (1211): Es gilt KBV = KGV mal Eigenkapitalrendite. Weicht die Zahl der Quelle
-    // um mehr als das Doppelte davon ab (Hinterlegungsschein: Kurs in Dollar gegen Buchwert in Landeswaehrung), gilt der Wert
-    // aus KGV und Rendite. Fehlt eine der drei Zahlen oder ist es ein US-Wert, bleibt die Zahl der Quelle.
+    // Price-to-book ratio outside the USA (1211): P/B = P/E times return on equity applies. If the source's figure differs
+    // by more than double from it (depositary receipt: price in dollars against book value in local currency), the value
+    // from P/E and return applies. If one of the three figures is missing or it is a US security, the source's figure stays.
     fun kbvStimmig(kbv: Double, kgv: Double, ekRenditeProzent: Double, land: String): Double {
         if (land.isBlank() || land == "US" || land == "United States") return kbv
         if (!(kbv > 0.0) || !(kgv > 0.0) || !(ekRenditeProzent > 0.0)) return kbv
@@ -47,10 +47,10 @@ object Runde10c {
         return if (kbv > gerechnet * 2.0 || kbv < gerechnet / 2.0) gerechnet else kbv
     }
 
-    // Juengstes Quartal, dessen Meldefrist (45 Tage nach Quartalsende) vorbei ist, und die Zahl der Stichtage in stichtage (ISO),
-    // die davor liegen (2520). Null, wenn alle Meldungen schon so aktuell sind oder keine Angabe da ist.
+    // Latest quarter whose filing deadline (45 days after quarter end) has passed, and the number of reference dates in stichtage (ISO)
+    // that lie before it (2520). Null if all filings are already that current or no information is there.
     fun faelligeQuartale(stichtage: List<String?>, jetzt: Long): Pair<String, Int>? {
-        // Dieselbe Regel nutzt die Pflege der Bestaende (Datenstand13f.faelligerStichtag)
+        // The maintenance of the data sets uses the same rule (Datenstand13f.faelligerStichtag)
         val ende = Datenstand13f.faelligerStichtag(jetzt)
         val tage = stichtage.mapNotNull { s -> runCatching { java.time.LocalDate.parse(s!!.trim()) }.getOrNull() }
         val davor = tage.count { it < ende }
@@ -58,21 +58,21 @@ object Runde10c {
         return ("Q" + ((ende.monthValue - 1) / 3 + 1) + " " + ende.year) to davor
     }
 
-    // Hat die Kursantwort eine Rendite (Prozent oder Anteil)?
+    // Does the price response have a yield (percent or fraction)?
     fun hatRendite(k: Map<String, Double>?): Boolean =
         (k?.get("yield") ?: 0.0) > 0 || (k?.get("trailingAnnualDividendYield") ?: 0.0) > 0
 
-    // Aeltester Abrufzeitpunkt der gemerkten Kurse, die in einen Wert eingehen, solange fuer das Symbol kein frischer Kurs da ist;
-    // null, wenn alle Kurse frisch sind (2545: Depotwert auf der Startseite ohne Stand).
+    // Oldest fetch time of the remembered prices that go into a value, as long as there is no fresh price for the symbol;
+    // null if all prices are fresh (2545: portfolio value on the start page without state).
     fun aeltesterStand(symbole: List<String>, frisch: (String) -> Boolean, alt: (String) -> Long?): Long? =
         symbole.filter { !frisch(it) }.mapNotNull { alt(it)?.takeIf { t -> t > 0 } }.minOrNull()
 
-    // Verbindungswaechter (2546): Ohne Netz laeuft jeder Abruf einzeln in seine Zeitgrenze, und Seiten mit hundert Abrufen
-    // wirken minutenlang eingefroren. Der Waechter erkennt den Ausfall daran, dass seit der letzten Antwort drei Abrufe
-    // an mindestens drei verschiedenen Hosts scheiterten. Dann scheitern weitere Abrufe sofort; alle fuenf Sekunden darf
-    // einer als Probe durch. Ein einzelner toter Host loest das nie aus, denn andere Hosts antworten dazwischen.
-    // Betreiber eines Hosts fuer den Waechter: die letzten zwei Namensteile (query1.finance.yahoo.com und fc.yahoo.com
-    // gehoeren beide zu yahoo.com), bei Endungen wie co.uk drei. Ohne Namensliste, damit es ueberall gleich laeuft.
+    // Connection watchdog (2546): without network every fetch runs into its time limit one by one, and pages with a hundred fetches
+    // appear frozen for minutes. The watchdog recognizes the outage by the fact that since the last response three fetches
+    // to at least three different hosts have failed. Then further fetches fail immediately; every five seconds
+    // one may pass as a probe. A single dead host never triggers this, because other hosts respond in between.
+    // Operator of a host for the watchdog: the last two name parts (query1.finance.yahoo.com and fc.yahoo.com
+    // both belong to yahoo.com), with endings like co.uk three. Without a name list, so that it runs the same everywhere.
     fun betreiber(host: String): String {
         val teile = host.lowercase().trimEnd('.').split('.').filter { it.isNotEmpty() }
         if (teile.size <= 2 || teile.all { it.all { c -> c.isDigit() } }) return host.lowercase()
@@ -92,7 +92,7 @@ object Runde10c {
         private var probeLaeuft = false
         private var letzteAntwort = 0L
 
-        // Melder: Ausfall erkannt, Antwort nach einem Ausfall (Netz zurueck). Laufen ausserhalb der Sperre.
+        // Reporters: outage detected, response after an outage (network back). Run outside the lock.
         @Volatile var beiAusfall: (() -> Unit)? = null
         @Volatile var beiRueckkehr: (() -> Unit)? = null
 
@@ -118,7 +118,7 @@ object Runde10c {
             if (neu) beiAusfall?.invoke()
         }
 
-        // Nach einer Meldung "Netz zurueck": Fehlerstand und Probensperre weg, der naechste Abruf geht sofort durch
+        // After a "network back" report: error state and probe lock cleared, the next fetch goes through immediately
         @Synchronized fun zuruecksetzen(jetzt: Long) {
             letzteAntwort = jetzt
             fehler.clear()
@@ -126,13 +126,13 @@ object Runde10c {
             probeAm = 0L
         }
 
-        // Verdacht auf fehlendes Netz: genug Fehlschlaege an verschiedenen Hosts ohne Antwort dazwischen
+        // Suspicion of a missing network: enough failures at different hosts without a response in between
         @Synchronized fun ohneNetz(jetzt: Long): Boolean {
             fehler.removeAll { jetzt - it.first > fensterMs }
             return fehler.size >= fehlerBis && fehler.map { it.second }.distinct().size >= hostsBis
         }
 
-        // true: der Abruf scheitert sofort. Alle probeMs darf ein Abruf als Probe durch; solange er laeuft, scheitern die anderen.
+        // true: the fetch fails immediately. Every probeMs one fetch may pass as a probe; while it runs, the others fail.
         @Synchronized fun sperren(jetzt: Long): Boolean {
             if (!ohneNetz(jetzt)) return false
             val letzter = fehler.maxOf { it.first }
@@ -144,7 +144,7 @@ object Runde10c {
             return true
         }
 
-        // Eine Probe, die nicht zurueckkam (abgebrochen), blockiert nicht ewig
+        // A probe that did not come back (cancelled) does not block forever
         @Synchronized fun probeBeendet() { probeLaeuft = false }
     }
 }

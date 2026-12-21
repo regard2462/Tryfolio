@@ -29,14 +29,14 @@ import app.tryfolio.market.Symbols
 import app.tryfolio.widgetStillhalterMerken
 import kotlinx.coroutines.delay
 
-// Zwischenspeicher der Optionsketten fuer die Liste: gleiche Ketten werden 15 Minuten wiederverwendet.
+// Cache of option chains for the list: identical chains are reused for 15 minutes.
 internal object StillhalterKetten {
     val karte = HashMap<String, Pair<Long, Pair<Double, List<Optionsanalyse.Kontrakt>>>>()
     const val FRIST_MS = 15 * 60_000L
 }
 
-// Bester Covered Call und Cash-Secured Put je Wert aus Depot und Watchlist (0.76), nach Abstand und Laufzeit waehlbar.
-// Die Ketten werden nacheinander mit Pause abgerufen.
+// Best covered call and cash-secured put per security from portfolio and watchlist (0.76), selectable by distance and term.
+// The chains are fetched one after another with a pause.
 @Composable
 internal fun StillhalterTool(state: AppState, onOpen: (String) -> Unit) {
     val konto by state.account.collectAsState()
@@ -63,7 +63,7 @@ internal fun StillhalterTool(state: AppState, onOpen: (String) -> Unit) {
                 runCatching { state.market.optionskette(s) }.getOrNull()?.also { StillhalterKetten.karte[s] = System.currentTimeMillis() to it }
             }
             if (kette != null) {
-                // Reicht die Kette nicht bis zur gewaehlten Laufzeit, den passenden Termin nachladen und mit merken
+                // If the chain does not reach the chosen term, load the matching date and remember it too
                 val termine = runCatching { state.market.optionsTermine(s) }.getOrNull().orEmpty()
                 val fehlt = StillhalterListe.fehlenderTermin(termine, kette.second.mapTo(HashSet()) { it.verfall }, StillhalterListe.LAUFZEITEN[laufzeit], jetztS)
                 val dazu = fehlt?.let { t -> runCatching { state.market.optionsTermin(s, t) }.getOrNull() }.orEmpty()
@@ -104,9 +104,9 @@ internal fun StillhalterTool(state: AppState, onOpen: (String) -> Unit) {
         Text(S.slLeer, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
     }
     fun preis(v: Double) = Fmt.price(v, "$")
-    // Name aus Katalog, Position oder Kurs; das Kuerzel nur, wenn keiner bekannt ist
+    // Name from catalog, position or price; the ticker only if none is known
     fun name(s: String) = Optionszeile.name(s, Symbols.find(s)?.name, konto.positions.firstOrNull { it.symbol == s && !it.isDerivative }?.name, quotes[s]?.name)
-    // Das Widget zeigt den zuletzt hier gerechneten Stand: die besten Werte nach Rendite, sobald alle Ketten da sind
+    // The widget shows the state last computed here: the best securities by return, once all chains are there
     LaunchedEffect(fertig, abstand, laufzeit) {
         if (symbole.isEmpty() || fertig < symbole.size) return@LaunchedEffect
         val werte = zeilen.flatMap { (s, _, e) ->
@@ -129,7 +129,7 @@ internal fun StillhalterTool(state: AppState, onOpen: (String) -> Unit) {
                 }
                 WertePaare(
                     listOf(
-                        // Der echte Abstand des Basispreises: gibt es den gewaehlten nicht, steht der naechste passende da
+                        // The actual distance of the strike: if the chosen one does not exist, the next matching one is shown
                         WertPaar(S.ozAbstandKurs, Fmt.pct(abs(v.strike / kurs - 1) * 100, 1)),
                         WertPaar(S.slPraemie, Fmt.priceStellen(v.praemie, "$", Optionszeile.praemieStellen(v.praemie))),
                         WertPaar(S.ozErtragJahr, Fmt.pct(v.renditeJahr * 100, 1)),

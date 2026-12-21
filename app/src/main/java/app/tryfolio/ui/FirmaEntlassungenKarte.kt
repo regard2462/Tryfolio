@@ -14,19 +14,19 @@ import app.tryfolio.market.Politik
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// So viele Meldungen der Liste stehen zuerst da, der Rest hinter „Alle“
+// This many notices of the list are shown first, the rest behind „Alle“ (All)
 private const val LISTE_KURZ = 12
 
-// Meldungen der letzten zwoelf Monate aus den mitgelieferten Daten; null ohne Meldung. Auch der Block „Unternehmen“ nutzt es,
-// um schon zugeklappt zu wissen, ob es das Thema gibt.
+// Notices of the last twelve months from the bundled data; null without a notice. The „Unternehmen“ block also uses it,
+// to know while still collapsed whether the topic exists.
 internal suspend fun entlassungenLesen(state: AppState, symbol: String): FirmaEntlassungen.Auswertung? = withContext(Dispatchers.Default) {
     FirmaEntlassungen.auswerten(state.behoerden.entlassungen?.firmen?.get(symbol).orEmpty(), Uhr.heute())
 }
 
-// Baustein „Entlassungen“ auf der Wertpapierseite einer Aktie: Kernzeile mit Zahl der Meldungen und Stellen der letzten zwoelf
-// Monate (WARN Act), aufgeklappt der Verlauf je Quartal und die eingeklappte Liste der Meldungen mit Link zur Seite des Staates.
-// Die Daten liegen mitgeliefert vor (behoerden/entlassungen.json), es gibt keinen Abruf. Ohne Meldung in zwoelf Monaten
-// zeichnet der Baustein nichts.
+// Block „Entlassungen“ (Layoffs) on the security page of a stock: core line with number of notices and jobs of the last twelve
+// months (WARN Act), expanded the history per quarter and the collapsed list of notices with link to the state's page.
+// The data is bundled (behoerden/entlassungen.json), there is no fetch. Without a notice in twelve months
+// the block draws nothing.
 @Composable
 internal fun EntlassungenKarte(state: AppState, symbol: String, merker: SeitenMerker? = null) {
     var auswertung by gemerkt<FirmaEntlassungen.Auswertung?>(merker, "fu/entl") { null }
@@ -63,11 +63,11 @@ internal fun EntlassungenKarte(state: AppState, symbol: String, merker: SeitenMe
     }
 }
 
-// "1 Stelle" gegen "12 Stellen"
+// "1 Stelle" versus "12 Stellen" (1 job versus 12 jobs)
 private fun stellenText(n: Int): String =
     if (n == 1) app.tryfolio.i18n.Runde10aTexte.t("entl.stelle") else firmaText("entl.stellen", Fmt.num(n.toDouble(), 0))
 
-// Eine Meldung: Datum, Staat und Ort links, Stellen rechts, darunter die Art; ein Tipp oeffnet die Seite des Staates.
+// A notice: date, state and place on the left, jobs on the right, below it the type; a tap opens the state's page.
 @Composable
 private fun MeldungZeile(e: Behoerden.Entlassung, oeffnen: (String) -> Unit) {
     val link = Behoerden.warnSeite(e.s)

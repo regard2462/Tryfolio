@@ -9,7 +9,7 @@ import org.junit.Test
 import java.io.File
 import app.tryfolio.DauerregelnHilfe
 
-// [0.86 Rueckkehr] Die zuletzt offene Karte kommt zurueck, wenn die App aus der Uebersicht der letzten Apps geoeffnet wird.
+// [0.86 Rueckkehr] The last open card comes back when the app is opened from the recent apps overview.
 class Fassung086RueckkehrTest {
 
     private val minute = 60_000L
@@ -49,7 +49,7 @@ class Fassung086RueckkehrTest {
     fun ohneStandOderLeerNichts() {
         assertFalse(RueckkehrMemo.wiederherstellen(null, 5L, ausUebersicht = true, hatGespeichertenZustand = false))
         assertFalse(RueckkehrMemo.wiederherstellen(RueckkehrMemo.Stand(5L, emptyList(), emptySet()), 6L, ausUebersicht = true, hatGespeichertenZustand = false))
-        // Uhr zurueckgestellt: kein Stand aus der Zukunft
+        // Clock set back: no state from the future
         assertFalse(RueckkehrMemo.wiederherstellen(stand, stand.zeit - 1, ausUebersicht = true, hatGespeichertenZustand = false))
     }
 
@@ -86,14 +86,14 @@ class Fassung086RueckkehrTest {
         val geschrieben = ArrayList<String>()
         RueckkehrMemo.speicher = { geschrieben += it }
         RueckkehrMemo.laden(stand, stand.zeit + minute, ausUebersicht = true, hatGespeichertenZustand = false)
-        // Erste Meldung des Stapels ist noch leer: Merker darf Seite und Karte nicht verlieren
+        // The first report of the stack is still empty: the marker must not lose page and card
         RueckkehrMemo.routenMelden(emptyList())
         RueckkehrMemo.routenMelden(listOf("x"))
         RueckkehrMemo.routenMelden(emptyList())
         val z = RueckkehrMemo.dekodieren(geschrieben.last())!!
         assertTrue(z.karten.contains("BlasenKarte:rueckblick#1"))
         assertEquals(listOf("markets"), z.routen)
-        // Karte geoeffnet und wieder geschlossen: Merker enthaelt sie nicht mehr
+        // Card opened and closed again: the marker no longer contains it
         assertTrue(RueckkehrMemo.kartenAbholen("BlasenKarte:rueckblick#1"))
         RueckkehrMemo.kartenMelden("BlasenKarte:rueckblick#1", true)
         RueckkehrMemo.kartenMelden("BlasenKarte:rueckblick#1", false)
@@ -111,7 +111,7 @@ class Fassung086RueckkehrTest {
 
     @Test
     fun karteMerktIhrenZustandUeberRememberSaveable() {
-        // Kein Merker in remember: Blatt-Merker der Seiten laufen ueber rememberBlattOffen (Quelltextpruefung)
+        // No marker in remember: the sheet markers of the pages run via rememberBlattOffen (source code check)
         val ui = File(DauerregelnHilfe.quellen(), "ui")
         val q = File(ui, "BlasenKarte.kt").readText()
         assertTrue(q.contains("var rueckblick by rememberBlattOffen("))

@@ -27,11 +27,11 @@ import app.tryfolio.engine.Zeichnung
 import app.tryfolio.i18n.ChartZusatzTexte
 import app.tryfolio.ui.umbruch.Text
 
-// Wellenzaehlung im erweiterten Chart (Rechnung in engine/ElliottWellen.kt): Linienzug durch die gesetzten Punkte mit ihren
-// Namen, dazu die Hilfslinien der naechsten Welle. Gezaehlt wird nicht automatisch, die Punkte setzt der Nutzer.
+// Wave count in the advanced chart (calculation in engine/ElliottWellen.kt): polyline through the set points with their
+// names, plus the guide lines of the next wave. Counting is not automatic, the user sets the points.
 
-// Linienzug, Punkte und Namen. Der Name steht ueber einem Hoch und unter einem Tief. Die Hilfslinien der naechsten Welle
-// laufen vom letzten Punkt nach rechts, gestrichelt und blass, mit Name der Welle, Anteil und Kurs am rechten Rand.
+// Polyline, points and names. The name is above a high and below a low. The guide lines of the next wave
+// run from the last point to the right, dashed and pale, with the wave's name, ratio and price at the right edge.
 internal fun DrawScope.elliottZeichnen(
     z: Zeichnung,
     xVon: (Long) -> Float,
@@ -48,7 +48,7 @@ internal fun DrawScope.elliottZeichnen(
     val pkt = alle.map { Offset(xVon(it.t), yVon(it.p)) }
     val stil = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
 
-    // Hilfslinien unter dem Linienzug
+    // Guide lines below the polyline
     val linien = ElliottWellen.hilfslinien(alle.map { it.p })
     val start = pkt.last().x
     linien.forEach { h ->
@@ -63,7 +63,7 @@ internal fun DrawScope.elliottZeichnen(
         val ys = ChartLayout.markenMitten(sichtbar.map { yVon(it.kurs) }, boxH, hoehe)
         texte.forEachIndexed { i, t ->
             val boxX = breite - t.size.width - 2 * pad - 2 * d
-            // Kein Platz rechts vom letzten Punkt: die Linie bleibt ohne Beschriftung
+            // No room to the right of the last point: the line stays without a label
             if (boxX < start + 4 * d) return@forEachIndexed
             val oben = ys[i] - boxH / 2f
             drawRoundRect(grund.copy(alpha = 0.88f), Offset(boxX, oben), Size(t.size.width + 2 * pad, boxH), CornerRadius(3 * d))
@@ -71,14 +71,14 @@ internal fun DrawScope.elliottZeichnen(
         }
     }
 
-    // Linienzug
+    // Polyline
     if (pkt.size >= 2) {
         val pfad = Path().apply { pkt.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
         drawPath(pfad, farbe, style = Stroke(width = 2f * d, join = StrokeJoin.Round))
     }
     pkt.forEach { drawCircle(farbe, 3f * d, it) }
 
-    // Namen der Punkte
+    // Names of the points
     pkt.forEachIndexed { i, p ->
         val t = messer.measure(ElliottWellen.marke(i), stil)
         val hoch = (i == 0 || alle[i].p >= alle[i - 1].p) && (i == alle.lastIndex || alle[i].p >= alle[i + 1].p)
@@ -90,7 +90,7 @@ internal fun DrawScope.elliottZeichnen(
     }
 }
 
-// Verstoesse gegen die drei Grundregeln als kleiner Text unter dem Chart, ohne Symbol. Ohne Verstoss steht nichts da.
+// Violations of the three basic rules as small text below the chart, without an icon. Without a violation nothing is shown.
 @Composable
 internal fun ElliottRegelText(z: Zeichnung?) {
     val verstoesse = if (z == null) emptyList() else ElliottWellen.pruefen(ElliottWellen.punkte(z).map { it.p })
@@ -108,7 +108,7 @@ internal fun ElliottRegelText(z: Zeichnung?) {
     }
 }
 
-// Kurzer Hinweis beim Werkzeug: eigene Deutung, kein Signal.
+// Short note on the tool: own interpretation, not a signal.
 @Composable
 internal fun ElliottHinweis() {
     Text(

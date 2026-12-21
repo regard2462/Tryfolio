@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.77] Beschaeftigten-Reihe aus Wikidata: nur Eintraege, deren Boersenkuerzel zum Symbol passt.
+// [0.77] Employee series from Wikidata: only entries whose stock symbol matches the symbol.
 class Fassung077MitarbeiterTest {
 
     private fun ma(menge: Long, zeit: String) =

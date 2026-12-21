@@ -13,8 +13,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Zeitbomben im Code: Regierung und Praesident aus Daten, Steuerwerte je Jahr, Ordnungszahlen. Nach einem, drei und fuenf
-// Jahren fuer alle Teile.
+// Time bombs in the code: government and president from data, tax values per year, ordinal numbers. After one, three and five
+// years for all parts.
 class AlterungZeitbombenTest {
 
     @After fun zurueck() {
@@ -31,7 +31,7 @@ class AlterungZeitbombenTest {
             """{"type":"<a href='https://x.gov/${name.take(3)}.pdf'>Transaction</a>","name":"$name","docDate":"${tag}T00:00:00","agency":"A","title":"T"}"""
         } + "]}"
 
-    // ------------------------------------------------------------ Regierung aus Daten
+    // ------------------------------------------------------------ Government from data
 
     @Test fun amtDateiPasstZumEingebauten() {
         val a = RegierungOge.amtLesen(asset(RegierungOge.AMT_DATEI))
@@ -49,10 +49,10 @@ class AlterungZeitbombenTest {
 
     @Test fun ogeFilterAusDenDaten() {
         val seite = ogeSeite("Trump, Donald J" to "2027-03-02", "Kupor, Scott A" to "2027-03-03", "Neu, Nora" to "2029-03-04", "Alt, Alex" to "2024-12-01")
-        // Heutige Amtszeit: der Praesident und alles vor dem Amtsbeginn fehlen
+        // Current term: the president and everything before the start of office are missing
         val jetzt = RegierungOge.ogeListeLesen(seite).second.map { it.name }
         assertEquals(listOf("Kupor, Scott A", "Neu, Nora"), jetzt)
-        // Amtswechsel Januar 2029: neuer Praesident, neuer Beginn, kein fester Name
+        // Change of office January 2029: new president, new start, no fixed name
         RegierungOge.amtSetzen(RegierungOge.Amt(seit = "2029-01-20", bis = "2033-01-20", praesidentId = "neu", nachname = "Neu", vorname = "Nora", vizeId = "v", vize = "Vize"))
         val danach = RegierungOge.ogeListeLesen(seite).second.map { it.name }
         assertEquals(emptyList<String>(), danach)
@@ -65,7 +65,7 @@ class AlterungZeitbombenTest {
         assertEquals(listOf("Annual (2025)</a>", "Annual (2026)</a>", "Annual (2027)</a>", "Nominee 278</a>", "Termination</a>"), RegierungOge.ogeVermoegenSuchen(2026))
         RegierungOge.amtSetzen(RegierungOge.Amt(seit = "2029-01-20"))
         assertEquals(listOf("Annual (2029)</a>", "Annual (2030)</a>", "Annual (2031)</a>", "Annual (2032)</a>", "Nominee 278</a>", "Termination</a>"), RegierungOge.ogeVermoegenSuchen(2031))
-        // Jahr vor dem Amtsbeginn: keine Rueckwaerts-Schleife
+        // Year before the start of office: no backwards loop
         assertEquals(listOf("Annual (2029)</a>", "Annual (2030)</a>", "Nominee 278</a>", "Termination</a>"), RegierungOge.ogeVermoegenSuchen(2027))
     }
 
@@ -85,7 +85,7 @@ class AlterungZeitbombenTest {
         assertFalse(RegierungOge.Amt(bis = "").vorbei("2040-01-01"))
     }
 
-    // ------------------------------------------------------------ Ordnungszahlen
+    // ------------------------------------------------------------ Ordinal numbers
 
     @Test fun kongressLinksNachEinemDreiUndFuenfJahren() {
         listOf(1, 3, 5).forEach { j ->
@@ -100,7 +100,7 @@ class AlterungZeitbombenTest {
         assertEquals(124, Behoerden.kongressNummer(2035))
     }
 
-    // ------------------------------------------------------------ Steuerwerte
+    // ------------------------------------------------------------ Tax values
 
     @Test fun steuerwerteDateiPasstZumEingebauten() {
         val d = Steuerwerte.lesen(asset(Steuerwerte.DATEI))
@@ -114,7 +114,7 @@ class AlterungZeitbombenTest {
         assertTrue(Steuerwerte.geschaetzt(2029))
         assertEquals(Steuerwerte.fuer(2026), Steuerwerte.fuer(2029))
         assertEquals(2.55, Steuerwerte.fuer(2023).basiszins!!, 0.0)
-        // Vor dem aeltesten Eintrag gilt der aelteste
+        // Before the oldest entry the oldest applies
         assertEquals(Steuerwerte.fuer(2023), Steuerwerte.fuer(2010))
         assertEquals(2026, Steuerwerte.letztesJahr())
     }
@@ -125,10 +125,10 @@ class AlterungZeitbombenTest {
         val d = Steuerwerte.lesen("""{"v":1,"stand":"2028-01-01","jahre":{"2026":{"pauschbetrag":1000,"pauschbetragPaar":2000},"2028":{"pauschbetrag":1500,"pauschbetragPaar":3000,"abgeltung":26.0,"soli":0.0,"basiszins":2.0,"neu":1}}}""")!!
         Steuerwerte.setzen(d)
         assertEquals(0.26, Steuerwerte.fuer(2028).satz, 1e-12)
-        // 2027 hat keinen Eintrag: gilt 2026; 2029 gilt 2028
+        // 2027 has no entry: 2026 applies; for 2029, 2028 applies
         assertEquals(1000.0, Steuerwerte.fuer(2027).pauschbetrag, 0.0)
         assertEquals(1500.0, Steuerwerte.fuer(2029).pauschbetrag, 0.0)
-        // Die Steuer im Jahr 2028: 5.000 Ertrag, Pauschbetrag 1.500 (Auftrag 3.000, gedeckelt auf 3.000 Paar, genutzt bis 3.000)
+        // The tax in 2028: 5,000 income, allowance 1,500 (order 3,000, capped at 3,000 for couples, used up to 3,000)
         val r = Tax.apply(TaxState(2028), 5_000.0, Tax.Kind.GENERAL, 3_000.0, tag("2028-06-01"))
         assertEquals(Tax.steuer(2_000.0, Steuerwerte.fuer(2028)), r.tax, 1e-9)
         assertEquals(520.0, r.tax, 1e-9)
@@ -146,7 +146,7 @@ class AlterungZeitbombenTest {
             Uhr.vorstellenTage(365L * j)
             val jahr = Uhr.heute().year
             val r = Tax.apply(TaxState(jahr), 2_000.0, Tax.Kind.STOCK, 1_000.0, Uhr.jetzt())
-            // Mit den Werten des juengsten bekannten Jahres: 1.000 steuerfrei, 1.000 zu 26,375 %
+            // With the values of the latest known year: 1,000 tax-free, 1,000 at 26.375 %
             assertEquals(263.75, r.tax, 1e-9)
             assertTrue(Steuerwerte.geschaetzt(jahr))
             assertEquals(0.26375, Tax.RATE, 1e-12)

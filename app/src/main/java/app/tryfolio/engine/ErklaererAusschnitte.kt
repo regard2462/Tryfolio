@@ -3,21 +3,21 @@ package app.tryfolio.engine
 import app.tryfolio.market.BerichtText
 import app.tryfolio.market.Transkripte
 
-// Ausschnitte aus dem Jahresbericht (10-K) und dem Protokoll der Telefonkonferenz, die der Erklaerer zu einer Frage mitschickt.
-// Gewaehlt wird lokal ueber Stichwoerter: Woerter der Frage (deutsche Fragen ueber eine kleine Wortliste auch englisch) gegen
-// die Woerter jeder Stelle, ohne Bibliothek und ohne Netz. Jede Stelle traegt eine Marke mit Quelle und Teil, damit die Antwort
-// sagen kann, woher sie stammt. Der Bericht liegt nur als Auszug vor (Geschaeft, Segmente, Wettbewerb, Risikoueberschriften).
+// Excerpts from the annual report (10-K) and the transcript of the conference call that the explainer sends along with a question.
+// Selection is local via keywords: words of the question (German questions also in English via a small word list) against
+// the words of each passage, without a library and without network. Each passage carries a mark with source and part so that the answer
+// can say where it comes from. The report is only available as an extract (business, segments, competition, risk headings).
 object ErklaererAusschnitte {
-    // Hoechstzahl Zeichen aller Ausschnitte einer Nachricht und je Stelle; die erste Nachricht teilt sich MAX_KONTEXT mit den Zahlen
+    // Maximum number of characters of all excerpts of a message and per passage; the first message shares MAX_KONTEXT with the numbers
     const val MAX_AUSSCHNITTE = 4_500
     const val MAX_JE_STELLE = 900
 
-    // Ohne passende Stelle und ohne Frage (erste Runde) steht nur der Anfang der Beschreibung da
+    // Without a matching passage and without a question (first round) only the start of the description is there
     private const val MAX_UEBERBLICK = 1_200
 
     class Stelle(val marke: String, val text: String)
 
-    // Alle Stellen in Lesereihenfolge: Bericht (Geschaeft, Segmente, Wettbewerb, Risiken), dann das Protokoll
+    // All passages in reading order: report (business, segments, competition, risks), then the transcript
     fun stellen(firma: BerichtText.Firmentext?, protokoll: Transkripte.Protokoll?): List<Stelle> {
         val aus = ArrayList<Stelle>()
         if (firma != null) {
@@ -39,8 +39,8 @@ object ErklaererAusschnitte {
         return aus
     }
 
-    // Die zur Frage passendsten Stellen als Text, je Zeile "[Marke] Wortlaut", hoechstens grenze Zeichen. Leer ohne Treffer;
-    // bei leerer Frage (erste Runde) der Anfang der Beschreibung.
+    // The passages best matching the question as text, per line "[Marke] Wortlaut", at most grenze characters. Empty without a hit;
+    // for an empty question (first round) the start of the description.
     fun waehlen(frage: String, stellen: List<Stelle>, grenze: Int = MAX_AUSSCHNITTE): String {
         if (stellen.isEmpty() || grenze <= 0) return ""
         val suche = suchStaemme(frage)
@@ -48,7 +48,7 @@ object ErklaererAusschnitte {
             if (frage.isNotBlank()) return ""
             return zeilen(stellen.take(3), minOf(grenze, MAX_UEBERBLICK))
         }
-        // Ein Treffer im Wortlaut zaehlt doppelt, einer nur in der Marke (Quelle und Teil) einfach
+        // A hit in the wording counts double, one only in the mark (source and part) single
         val bewertet = stellen.mapIndexedNotNull { i, s ->
             val imText = staemme(s.text)
             val inMarke = staemme(s.marke)
@@ -56,7 +56,7 @@ object ErklaererAusschnitte {
             if (punkte == 0) null else Triple(i, punkte, s)
         }
         if (bewertet.isEmpty()) return ""
-        // Nur die Stellen mit der besten Wertung, bei Gleichstand die frueheren zuerst; ausgegeben wird in Lesereihenfolge
+        // Only the passages with the best score, on a tie the earlier ones first; output is in reading order
         val beste = bewertet.maxOf { it.second }
         val gewaehlt = ArrayList<Triple<Int, Int, Stelle>>()
         var rest = grenze
@@ -73,7 +73,7 @@ object ErklaererAusschnitte {
 
     private fun zeilen(l: List<Stelle>, grenze: Int): String = l.joinToString("\n") { zeile(it) }.take(grenze)
 
-    // ------------------------------------------------------------ Woerter
+    // ------------------------------------------------------------ Words
 
     private val FUELL = setOf(
         "der", "die", "das", "den", "dem", "des", "ein", "eine", "einer", "einen", "und", "oder", "ist", "sind", "was", "wie", "wer",
@@ -83,7 +83,7 @@ object ErklaererAusschnitte {
         "this", "that", "these", "those", "its", "their", "they", "company", "firma", "unternehmen", "aktie",
     )
 
-    // Deutsche Wortanfaenge (ohne Umlaute) auf englische Begriffe der Berichte
+    // German word starts (without umlauts) to English terms of the reports
     private val UEBERSETZUNG: List<Pair<String, List<String>>> = listOf(
         "risik" to listOf("risk"), "gefahr" to listOf("risk", "threat"), "wettbewerb" to listOf("competition", "competitor", "compete"),
         "konkurr" to listOf("competition", "competitor"), "umsatz" to listOf("revenue", "sales"), "erloes" to listOf("revenue"),
@@ -108,7 +108,7 @@ object ErklaererAusschnitte {
     private fun woerter(t: String): List<String> =
         Regex("[a-z0-9]{3,}").findAll(normal(t)).map { it.value }.filter { it !in FUELL }.toList()
 
-    // Wortstamm: Mehrzahl-s ab und auf sechs Zeichen gekuerzt, damit risk, risks und competitor, competition zusammenfinden
+    // Word stem: plural s removed and shortened to six characters so that risk, risks and competitor, competition find each other
     private fun stamm(w: String): String = (if (w.length > 3 && w.endsWith("s")) w.dropLast(1) else w).take(6)
 
     private fun staemme(t: String): Set<String> = woerter(t).map(::stamm).toSet()

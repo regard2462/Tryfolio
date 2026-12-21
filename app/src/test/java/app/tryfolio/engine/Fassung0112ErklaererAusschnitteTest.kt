@@ -13,8 +13,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Erklaerer mit Berichtstext: Auswahl der Stellen aus 10-K-Auszug und Protokoll per Stichwort, Marken, Grenzen, Anhang nur an der
-// letzten Frage. Alle Texte erfunden.
+// Explainer with report text: selection of passages from 10-K excerpt and transcript by keyword, markers, limits, appendix only on the
+// last question. All texts invented.
 class Fassung0112ErklaererAusschnitteTest {
     private val firma = BerichtText.Firmentext(
         form = "10-K", eingang = "2026-02-14",
@@ -77,7 +77,7 @@ class Fassung0112ErklaererAusschnitteTest {
         assertTrue(a.length <= ErklaererAusschnitte.MAX_AUSSCHNITTE)
         assertTrue(a.lines().all { it.length <= ErklaererAusschnitte.MAX_JE_STELLE + 60 })
         assertTrue(a.isNotEmpty())
-        // Erste Nachricht: Zahlen und Ausschnitte teilen sich MAX_KONTEXT
+        // First message: figures and excerpts share MAX_KONTEXT
         val kontext = "z".repeat(20_000)
         val n = Erklaerer.ersteNachricht(true, kontext, a)
         assertTrue(n.length <= Erklaerer.MAX_KONTEXT + 80)
@@ -100,7 +100,7 @@ class Fassung0112ErklaererAusschnitteTest {
         assertEquals("Antwort.", inhalt[1])
         assertTrue(inhalt[2].startsWith("Was ist mit Zöllen?"))
         assertTrue(inhalt[2].contains("[10-K 2026-02-14, Risk factors]"))
-        // Der sichtbare Text bleibt die Frage
+        // The visible text stays the question
         assertEquals("Was ist mit Zöllen?", verlauf[2].text)
     }
 

@@ -4,7 +4,7 @@ import app.tryfolio.engine.Investorenbriefe.Fundstelle
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Investorenbriefe (0.77): Anzahl je Richtung und Auswahl durch Tipp auf einen Abschnitt der Uebersicht.
+// Investor letters (0.77): count per direction and selection by tapping a section of the overview.
 class Fassung077InvestorenbriefeZaehlungTest {
 
     private fun f(name: String, r: Int) = Fundstelle(absender = "a", name = name, link = "https://x/$name", auszug = "Text", richtung = r)

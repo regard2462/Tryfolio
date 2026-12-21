@@ -3,15 +3,15 @@ package app.tryfolio.engine
 import java.time.Instant
 import java.time.ZoneOffset
 
-// Vorlagen und harte Grenzwerte im Aktienfinder (5.94). Jede Grenze
-// prueft ein Feld gegen Unter- und Obergrenze (beide eingeschlossen). Die Felder kommen aus drei Stufen: dem
-// Sammelabruf fuer den ganzen Markt, dem Einzelabruf (Profil) und den Tagesschlusskursen eines Jahres. Fehlt ein Wert
-// einer Stufe, die fuer die Aktie noch nicht geladen ist, gilt die Aktie als ungeprueft statt als ausgeschieden; so
-// laedt die Oberflaeche die zweite und dritte Stufe nur fuer Werte, die die erste schon bestanden haben.
-// Grenzen in Euro (Kurs, Boersenwert) entsprechen den Dollargrenzen der Vorlagen ohne Umrechnung.
+// Presets and hard limits in the stock finder (5.94). Each limit
+// checks a field against lower and upper bound (both inclusive). The fields come from three stages: the
+// bulk fetch for the whole market, the individual fetch (profile) and the daily closing prices of one year. If a value is missing
+// from a stage not yet loaded for the stock, the stock counts as unchecked instead of eliminated; this way
+// the UI loads the second and third stage only for securities that have already passed the first.
+// Limits in euros (price, market value) correspond to the dollar limits of the presets without conversion.
 object FinderVorlagen {
 
-    // BILANZ (0.78): Jahresabschluesse; sie laedt der Finder fuer den ganzen Markt von selbst nach
+    // BILANZ (0.78): annual financial statements; the finder loads them for the whole market on its own
     enum class Stufe { SAMMEL, EINZEL, KERZEN, BILANZ }
 
     enum class Einheit { PROZENT, FAKTOR, EURO, STUECK, TAGE, PUNKTE, JA }
@@ -21,59 +21,59 @@ object FinderVorlagen {
         KGV(Stufe.SAMMEL, Einheit.FAKTOR), KGV_ERWARTET(Stufe.SAMMEL, Einheit.FAKTOR), KBV(Stufe.SAMMEL, Einheit.FAKTOR),
         DIVIDENDE(Stufe.SAMMEL, Einheit.PROZENT), NOTE(Stufe.SAMMEL, Einheit.PUNKTE),
         JAHR(Stufe.SAMMEL, Einheit.PROZENT), LINIE200(Stufe.SAMMEL, Einheit.PROZENT), LINIE50(Stufe.SAMMEL, Einheit.PROZENT),
-        // 50-Tage-Linie gegen 200-Tage-Linie in Prozent
+        // 50-day line against 200-day line in percent
         SMA50_200(Stufe.SAMMEL, Einheit.PROZENT),
         TAG(Stufe.SAMMEL, Einheit.PROZENT),
-        // Eroeffnung gegen Vortagesschluss
+        // open against the previous day's close
         LUECKE(Stufe.SAMMEL, Einheit.PROZENT),
         VOLUMEN(Stufe.SAMMEL, Einheit.STUECK), VOLUMEN_SCHNITT(Stufe.SAMMEL, Einheit.STUECK),
-        // heutiges Volumen durch den Schnitt der letzten zehn Handelstage (RelativesVolumen), aus dem Sammelabruf
+        // today's volume divided by the average of the last ten trading days (RelativesVolumen), from the bulk fetch
         REL_VOLUMEN(Stufe.SAMMEL, Einheit.FAKTOR),
-        // Abstand zum 52-Wochen-Hoch (0 oder negativ) und zum 52-Wochen-Tief (0 oder positiv)
+        // distance to the 52-week high (0 or negative) and to the 52-week low (0 or positive)
         HOCH52(Stufe.SAMMEL, Einheit.PROZENT), TIEF52(Stufe.SAMMEL, Einheit.PROZENT),
-        // Tage bis zum naechsten Zahlentermin
+        // days until the next earnings date
         ZAHLEN_TAGE(Stufe.SAMMEL, Einheit.TAGE),
         PEG(Stufe.EINZEL, Einheit.FAKTOR), ROE(Stufe.EINZEL, Einheit.PROZENT), ROA(Stufe.EINZEL, Einheit.PROZENT),
         VERSCHULDUNG(Stufe.EINZEL, Einheit.FAKTOR), LEER(Stufe.EINZEL, Einheit.PROZENT), BRUTTOMARGE(Stufe.EINZEL, Einheit.PROZENT),
-        // Gewinn und Umsatz des letzten Quartals gegen das Vorjahresquartal, erwartetes Gewinnwachstum im laufenden und
-        // im folgenden Geschaeftsjahr und je Jahr ueber fuenf Jahre (aus KGV durch PEG, wo Yahoo es nicht nennt)
+        // profit and revenue of the last quarter against the same quarter of the previous year, expected earnings growth in the current and
+        // in the following fiscal year and per year over five years (from P/E divided by PEG where Yahoo does not give it)
         GEWINN_QUARTAL(Stufe.EINZEL, Einheit.PROZENT), UMSATZ_QUARTAL(Stufe.EINZEL, Einheit.PROZENT),
         GEWINN_JAHR(Stufe.EINZEL, Einheit.PROZENT), GEWINN_FOLGEJAHR(Stufe.EINZEL, Einheit.PROZENT), GEWINN_FUENF(Stufe.EINZEL, Einheit.PROZENT),
         INSTITUTIONEN(Stufe.EINZEL, Einheit.PROZENT), BETA(Stufe.EINZEL, Einheit.FAKTOR),
         LIQUIDITAET(Stufe.EINZEL, Einheit.FAKTOR), LIQUIDITAET_SCHNELL(Stufe.EINZEL, Einheit.FAKTOR), AUSSCHUETTUNG(Stufe.EINZEL, Einheit.PROZENT),
         RSI(Stufe.KERZEN, Einheit.PUNKTE), LINIE20(Stufe.KERZEN, Einheit.PROZENT), WOCHE(Stufe.KERZEN, Einheit.PROZENT),
         JAHRESANFANG(Stufe.KERZEN, Einheit.PROZENT),
-        // Abstand des Schlusskurses zum hoechsten Schluss der letzten 20 bzw. 50 Handelstage (0 = neues Hoch)
+        // distance of the closing price from the highest close of the last 20 or 50 trading days (0 = new high)
         HOCH20(Stufe.KERZEN, Einheit.PROZENT), HOCH50(Stufe.KERZEN, Einheit.PROZENT),
-        // 1, wenn die 20-Tage-Linie in den letzten fuenf Handelstagen die 50-Tage-Linie nach oben gekreuzt hat
+        // 1 if the 20-day line has crossed above the 50-day line in the last five trading days
         KREUZUNG(Stufe.KERZEN, Einheit.JA),
-        // [0.72] Waage der Kennzahlen aus BullBear, -100 bis +100
+        // [0.72] scale of the metrics from BullBear, -100 to +100
         WAAGE(Stufe.EINZEL, Einheit.PUNKTE),
-        // [0.76] Aus dem Profil: Kasse minus Schulden, freier Cashflow und Rueckkaeufe der letzten zwoelf Monate je in
-        // Prozent des Boersenwerts. RUECKKAUF_BETRAG ist der Rueckkauf in Euro (Abruf), die Rendite wird daraus gerechnet.
+        // [0.76] from the profile: cash minus debt, free cash flow and buybacks of the last twelve months, each in
+        // percent of market value. RUECKKAUF_BETRAG is the buyback in euros (fetch), the yield is computed from it.
         NETTOKASSE(Stufe.EINZEL, Einheit.PROZENT), FCF_RENDITE(Stufe.EINZEL, Einheit.PROZENT),
         RUECKKAUF_RENDITE(Stufe.EINZEL, Einheit.PROZENT), RUECKKAUF_BETRAG(Stufe.EINZEL, Einheit.EURO),
-        // [0.78] Insider-Trend der letzten 180 Tage aus den Meldungen auf dem Geraet, -100 bis +100
+        // [0.78] insider trend of the last 180 days from the filings on the device, -100 to +100
         INSIDER(Stufe.SAMMEL, Einheit.PUNKTE),
-        // [0.88 Welle 2] Aenderung der leer verkauften Aktien gegen den Vormonat in Prozent (Yahoo, nur US-Werte), negativ: sinkend
+        // [0.88 wave 2] change in shares sold short against the previous month in percent (Yahoo, US securities only), negative: falling
         LEER_TREND(Stufe.EINZEL, Einheit.PROZENT),
-        // [0.78] Aus den Jahresabschluessen (FinderRaster.bilanzWerte): Umsatz des letzten Geschaeftsjahrs in Euro, KGV auf
-        // den mittleren Gewinn dreier Jahre und sein Produkt mit dem KBV, Umlaufvermoegen minus alle Verbindlichkeiten in
-        // Prozent des Boersenwerts, EBIT durch Unternehmenswert und durch Nettoumlaufvermoegen plus Sachanlagen,
-        // Boersenwert durch Umsatz, durch operativen und durch freien Cashflow, Nettogewinn durch Umsatz
+        // [0.78] from the annual financial statements (FinderRaster.bilanzWerte): revenue of the last fiscal year in euros, P/E on
+        // the mean earnings of three years and its product with the P/B, current assets minus all liabilities in
+        // percent of market value, EBIT divided by enterprise value and by net working capital plus property, plant and equipment,
+        // market value divided by revenue, by operating and by free cash flow, net income divided by revenue
         UMSATZ(Stufe.BILANZ, Einheit.EURO), KGV_SCHNITT3(Stufe.BILANZ, Einheit.FAKTOR), GRAHAM_PRODUKT(Stufe.BILANZ, Einheit.FAKTOR),
         NETTO_UMLAUF(Stufe.BILANZ, Einheit.PROZENT), GEWINNRENDITE(Stufe.BILANZ, Einheit.PROZENT), KAPITALRENDITE(Stufe.BILANZ, Einheit.PROZENT),
         KUV(Stufe.BILANZ, Einheit.FAKTOR), KCF(Stufe.BILANZ, Einheit.FAKTOR), KFCF(Stufe.BILANZ, Einheit.FAKTOR), MARGE(Stufe.BILANZ, Einheit.PROZENT),
-        // [0.90] Aus den Jahresabschluessen (Scores090.bilanzWerte): Bruttogewinn durch Bilanzsumme, Unternehmenswert durch EBITDA,
-        // Dividenden plus Rueckkaeufe in Prozent des Boersenwerts, mittlere Dividende in Prozent des Boersenwerts (Bazin),
-        // Umsatzwachstum je Jahr ueber die vorhandenen Jahre
+        // [0.90] from the annual financial statements (Scores090.bilanzWerte): gross profit divided by total assets, enterprise value divided by EBITDA,
+        // dividends plus buybacks in percent of market value, mean dividend in percent of market value (Bazin),
+        // revenue growth per year over the available years
         GP_BILANZ(Stufe.BILANZ, Einheit.PROZENT), EV_EBITDA(Stufe.BILANZ, Einheit.FAKTOR), SHAREHOLDER_YIELD(Stufe.BILANZ, Einheit.PROZENT),
         BAZIN_RENDITE(Stufe.BILANZ, Einheit.PROZENT), UMSATZ_WACHSTUM(Stufe.BILANZ, Einheit.PROZENT),
     }
 
-    // [0.78] anteil: zusaetzlich nur der guenstigste Teil des Markts (0 bis 1, die niedrigsten Werte, mit oben die
-    // hoechsten). spitze: nur die n niedrigsten (mit oben hoechsten) der Werte, die alles andere erfuellen. wahl: zaehlt
-    // mit den anderen Grenzen mit wahl als „mindestens n von m“ (Vorlage.mindestens). Auswertung in FinderRaster.pruefen.
+    // [0.78] anteil: additionally only the cheapest part of the market (0 to 1, the lowest values, with oben the
+    // highest). spitze: only the n lowest (with oben highest) of the securities that meet everything else. wahl: counts
+    // together with the other limits with wahl as „mindestens n von m“ (at least n of m) (Vorlage.mindestens). Evaluation in FinderRaster.pruefen.
     data class Grenze(
         val feld: Feld, val min: Double? = null, val max: Double? = null,
         val anteil: Double? = null, val spitze: Int = 0, val oben: Boolean = false, val wahl: Boolean = false,
@@ -83,7 +83,7 @@ object FinderVorlagen {
 
     private const val TAG_MS = 86_400_000L
 
-    // Wert eines Felds; null, wenn er fehlt.
+    // value of a field; null if it is missing.
     fun wert(d: Aktienfinder.Daten, f: Feld, jetzt: Long = System.currentTimeMillis()): Double? = when (f) {
         Feld.BOERSENWERT -> d.boersenwert
         Feld.KGV -> d.kgv
@@ -116,11 +116,11 @@ object FinderVorlagen {
         else -> d.werte[f]
     }
 
-    // Felder von ws/fundamentals-timeseries fuer den Rueckkauf (Jahreswert und die letzten zwoelf Monate).
+    // fields of ws/fundamentals-timeseries for the buyback (annual value and the last twelve months).
     val RUECKKAUF_FELDER = listOf("trailingRepurchaseOfCapitalStock", "annualRepurchaseOfCapitalStock")
 
-    // Rueckkauf eigener Aktien in der Berichtswaehrung, positiv: der juengste Wert der letzten zwoelf Monate, sonst das
-    // juengste Geschaeftsjahr. null, wenn Yahoo keinen Rueckkauf fuehrt oder der Wert nicht positiv ist.
+    // buyback of own shares in the reporting currency, positive: the latest value of the last twelve months, otherwise the
+    // latest fiscal year. null if Yahoo lists no buyback or the value is not positive.
     fun rueckkaufLesen(text: String): Double? {
         val wurzel = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
         val ergebnis = ((wurzel["timeseries"] as? kotlinx.serialization.json.JsonObject)?.get("result") as? kotlinx.serialization.json.JsonArray).orEmpty()
@@ -139,36 +139,36 @@ object FinderVorlagen {
                 else if (jahr == null || datum > jahr.first) jahr = datum to roh
             }
         }
-        // Yahoo fuehrt Auszahlungen im Cashflow negativ
+        // Yahoo lists payments in the cash flow as negative
         val v = (laufend ?: jahr)?.second ?: return null
         return (-v).takeIf { it > 0 }
     }
 
-    // Betrag in Euro in Prozent des Boersenwerts; null ohne Betrag oder Boersenwert.
+    // amount in euros in percent of market value; null without amount or market value.
     private fun prozentVomWert(d: Aktienfinder.Daten, betrag: Double?): Double? {
         val b = d.boersenwert ?: return null
         return if (betrag != null && b > 0 && betrag.isFinite()) betrag / b * 100.0 else null
     }
 
-    // Ob die Stufe eines Felds fuer diese Aktie schon geladen ist.
+    // whether the stage of a field is already loaded for this stock.
     fun geladen(d: Aktienfinder.Daten, s: Stufe): Boolean = when (s) {
         Stufe.SAMMEL -> d.mitSammel
         Stufe.EINZEL -> d.mitDetails
         Stufe.KERZEN -> d.mitKerzen
-        // Banken und Versicherungen haben im Finder keine Jahresabschluesse: dort gibt es nichts zu laden
+        // banks and insurers have no annual financial statements in the finder: there is nothing to load there
         Stufe.BILANZ -> d.mitAbschluss || !Aktienfinder.mitBilanz(d.branche)
     }
 
     enum class Pruefung { JA, NEIN, OFFEN }
 
-    // JA, wenn alle Grenzen passen; NEIN, sobald eine nicht passt oder ein Wert trotz geladener Stufe fehlt; sonst OFFEN.
+    // JA if all limits are met; NEIN as soon as one is not met or a value is missing although its stage is loaded; otherwise OFFEN.
     fun pruefen(d: Aktienfinder.Daten, grenzen: List<Grenze>, jetzt: Long = System.currentTimeMillis()): Pruefung {
         var offen = false
         for (g in grenzen) {
             val v = wert(d, g.feld, jetzt)
             if (v == null) {
-                // Ohne gemeldeten Leerverkauf gilt eine reine Obergrenze als erfuellt: ausserhalb der USA melden die
-                // Register nur Positionen ab 0,5 %, keine Meldung heisst wenig Leerverkauf
+                // without a reported short position a pure upper limit counts as met: outside the US the
+                // registers report only positions from 0.5 %, no report means little short selling
                 if (g.feld == Feld.LEER && g.min == null && geladen(d, g.feld.stufe)) continue
                 if (geladen(d, g.feld.stufe)) return Pruefung.NEIN
                 offen = true
@@ -177,11 +177,11 @@ object FinderVorlagen {
         return if (offen) Pruefung.OFFEN else Pruefung.JA
     }
 
-    // Welche spaeteren Stufen eine Auswahl braucht (Grenzen und Sortierfeld).
+    // which later stages a selection needs (limits and sort field).
     fun stufen(grenzen: List<Grenze>, sortierfeld: Feld? = null): Set<Stufe> =
         (grenzen.map { it.feld.stufe } + listOfNotNull(sortierfeld?.stufe)).toSet() - Stufe.SAMMEL
 
-    // Felder der dritten Stufe aus Tagesschlusskursen (Zeit in ms, aufsteigend); leer bei weniger als 60 Kursen.
+    // fields of the third stage from daily closing prices (time in ms, ascending); empty with fewer than 60 prices.
     fun kerzenWerte(zeiten: List<Long>, schluss: List<Double>): Map<Feld, Double> {
         val n = minOf(zeiten.size, schluss.size)
         if (n < 60) return emptyMap()
@@ -195,7 +195,7 @@ object FinderVorlagen {
         val sma50 = Indikatoren.sma(c, 50)
         sma20.last()?.takeIf { it > 0 }?.let { aus[Feld.LINIE20] = (letzter / it - 1) * 100 }
         c[n - 6].takeIf { it > 0 }?.let { aus[Feld.WOCHE] = (letzter / it - 1) * 100 }
-        // Letzter Schluss des Vorjahrs als Basis fuer die Rendite seit Jahresanfang
+        // last close of the previous year as basis for the year-to-date return
         val jahr = Instant.ofEpochMilli(t.last()).atZone(ZoneOffset.UTC).year
         val anfang = java.time.LocalDate.of(jahr, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         val basis = t.indexOfLast { it < anfang }
@@ -211,14 +211,14 @@ object FinderVorlagen {
         return aus
     }
 
-    // Eine Vorlage: Nummer der Vorlage, Grenzen, Sortierung (null = Gesamtpunktzahl), nur US-Werte und ob
-    // Bedingungen fehlen oder angenaehert sind (Text in der Oberflaeche).
+    // a preset: preset number, limits, sorting (null = total score), US securities only, and whether
+    // conditions are missing or approximated (text in the UI).
     data class Vorlage(
         val id: String, val nummer: Int, val grenzen: List<Grenze>,
         val sortierung: Feld? = null, val aufsteigend: Boolean = false,
         val nurUs: Boolean = false, val unvollstaendig: Boolean = false,
-        // [0.78] Von den Grenzen mit wahl muessen so viele passen; Branchen des Katalogs, die nicht mitmachen; Felder der
-        // Rangsumme, nach der die Vorlage ordnet (kleinste Summe zuerst, geht der Sortierung nach einem Feld vor)
+        // [0.78] at least this many of the limits with wahl must be met; catalog industries that do not take part; fields of the
+        // rank sum by which the preset orders (smallest sum first, takes precedence over sorting by a field)
         val mindestens: Int = 0, val ohneBranchen: Set<String> = emptySet(), val rang: List<FinderRaster.Rangfeld> = emptyList(),
     )
 
@@ -226,8 +226,8 @@ object FinderVorlagen {
     private const val MIO = 1e6
     private const val MRD = 1e9
 
-    // 22 Vorlagen, seit 0.76 dazu 8 weitere (Nummer 24 bis 31), seit 0.78 neun Auswahlraster (32 bis 40) und drei Setups (41 bis 43); Nummer 20 entspricht 10 „Ausbruch“ und steht nur einmal.
-    // Dazu seit 5.94 der Gap-Scanner als 22 und 23: Eroeffnung mindestens 3 % ueber bzw. unter dem Vortagesschluss.
+    // 22 presets, since 0.76 plus 8 more (numbers 24 to 31), since 0.78 nine selection grids (32 to 40) and three setups (41 to 43); number 20 equals 10 „Ausbruch“ and appears only once.
+    // Also since 5.94 the gap scanner as 22 and 23: open at least 3 % above or below the previous day's close.
     val VORLAGEN: List<Vorlage> = listOf(
         Vorlage("LEERVERKAUFT", 1, listOf(
             g(Feld.BOERSENWERT, 300 * MIO), g(Feld.VOLUMEN_SCHNITT, 500_000.0), g(Feld.VOLUMEN, 500_000.0),
@@ -309,7 +309,7 @@ object FinderVorlagen {
         Vorlage("LUECKE_AB", 23, listOf(
             g(Feld.BOERSENWERT, 300 * MIO), g(Feld.VOLUMEN_SCHNITT, 200_000.0), g(Feld.KURS, 2.0), g(Feld.LUECKE, max = -3.0),
         ), Feld.LUECKE, aufsteigend = true),
-        // [0.76] Weitere Vorlagen nach den Qualitaets- und Value-Listen von stocknear (nur die Idee, die Grenzen sind eigene).
+        // [0.76] further presets after the quality and value lists of stocknear (only the idea, the limits are our own).
         Vorlage("NETTOKASSE", 24, listOf(g(Feld.BOERSENWERT, 300 * MIO), g(Feld.NETTOKASSE, 10.0)), Feld.NETTOKASSE),
         Vorlage("RUECKKAEUFE", 25, listOf(g(Feld.BOERSENWERT, 1 * MRD), g(Feld.RUECKKAUF_RENDITE, 2.0)), Feld.RUECKKAUF_RENDITE),
         Vorlage("FCF_RENDITE", 26, listOf(g(Feld.BOERSENWERT, 1 * MRD), g(Feld.FCF_RENDITE, 5.0)), Feld.FCF_RENDITE),
@@ -326,8 +326,8 @@ object FinderVorlagen {
         Vorlage("MEISTGESHORTET", 31, listOf(
             g(Feld.BOERSENWERT, 300 * MIO), g(Feld.VOLUMEN_SCHNITT, 400_000.0), g(Feld.LEER, 10.0),
         ), Feld.LEER, nurUs = true),
-        // [0.78] Auswahlraster bekannter Anleger. Regeln in eigenen Worten; wo das Raster nur „niedrig“ sagt, ist die
-        // Grenze der guenstigste Teil des gewaehlten Markts.
+        // [0.78] selection grids of well-known investors. Rules in our own words; where the grid only says „niedrig“ (low), the
+        // limit is the cheapest part of the chosen market.
         Vorlage("GRAHAM", 32, listOf(
             g(Feld.KGV_SCHNITT3, max = 15.0), g(Feld.KBV, 0.001, 1.5), g(Feld.GRAHAM_PRODUKT, max = 22.5), g(Feld.UMSATZ, 1 * MRD),
         ), Feld.GRAHAM_PRODUKT, aufsteigend = true, unvollstaendig = true),
@@ -353,8 +353,8 @@ object FinderVorlagen {
         Vorlage("DIVIDENDEN_HUNDE", 40, listOf(
             Grenze(Feld.DIVIDENDE, 0.01, spitze = 10, oben = true), Grenze(Feld.KURS, spitze = 5),
         ), Feld.KURS, aufsteigend = true),
-        // [0.78] Setups aus Trend und Kursstaerke. Der Ruecksetzer verlangt einen RSI bis 35; die schwache Woche im
-        // Aufwaertstrend steht schon als WOCHENTIEF da.
+        // [0.78] setups from trend and price strength. The pullback requires an RSI up to 35; the weak week in an
+        // uptrend already exists as WOCHENTIEF.
         Vorlage("RUECKSETZER", 41, listOf(
             g(Feld.VOLUMEN_SCHNITT, 400_000.0), g(Feld.LINIE200, 0.0), g(Feld.SMA50_200, 0.0), g(Feld.RSI, max = 35.0),
         ), Feld.RSI, aufsteigend = true),
@@ -364,8 +364,8 @@ object FinderVorlagen {
         Vorlage("STAERKSTE_12_MONATE", 43, listOf(
             g(Feld.BOERSENWERT, 300 * MIO), g(Feld.VOLUMEN_SCHNITT, 400_000.0), Grenze(Feld.JAHR, anteil = 0.1, oben = true),
         ), Feld.JAHR),
-        // [0.90] Raster nach Greenblatts Gewinnrendite und O'Shaughnessys Value Composite, Lakonishok/Shleifer/Vishny und Bazin.
-        // Alle ohne Banken und Versicherungen (der Finder laedt fuer sie keine Jahresabschluesse). Die Grenzen legt die App fest.
+        // [0.90] grids after Greenblatt's earnings yield and O'Shaughnessy's Value Composite, Lakonishok/Shleifer/Vishny and Bazin.
+        // All without banks and insurers (the finder loads no annual financial statements for them). The app sets the limits.
         Vorlage("EBIT_EV", 46, listOf(Grenze(Feld.GEWINNRENDITE, 0.01, anteil = 0.1, oben = true)), Feld.GEWINNRENDITE,
             ohneBranchen = setOf("BANKEN", "VERSICHERUNG"), unvollstaendig = true),
         Vorlage("VALUE_COMPOSITE", 47, listOf(
@@ -381,8 +381,8 @@ object FinderVorlagen {
         ), Feld.KCF, aufsteigend = true, ohneBranchen = setOf("BANKEN", "VERSICHERUNG"), unvollstaendig = true),
         Vorlage("BAZIN", 49, listOf(g(Feld.BOERSENWERT, 300 * MIO), g(Feld.BAZIN_RENDITE, 6.0)), Feld.BAZIN_RENDITE,
             ohneBranchen = setOf("BANKEN", "VERSICHERUNG"), unvollstaendig = true),
-        // [0.88 Welle 2] Signal-Haeufung als Quer-Filter ueber Quellen, die der Finder hat: Insider (Geraet), Leerverkaeufe (Einzelabruf),
-        // Rueckkauf (Einzelabruf) und Analystennote (Sammelabruf). 8-K, 13D, Aktienangebote und Going Concern gibt es nur je Aktie.
+        // [0.88 wave 2] signal clustering as a cross filter over sources the finder has: insiders (device), short sales (individual fetch),
+        // buyback (individual fetch) and analyst grade (bulk fetch). 8-K, 13D, share offerings and going concern exist only per stock.
         Vorlage("SIGNALE_DAFUER", 44, listOf(
             g(Feld.BOERSENWERT, 300 * MIO), Grenze(Feld.INSIDER, 30.0, wahl = true), Grenze(Feld.LEER_TREND, max = -5.0, wahl = true),
             Grenze(Feld.RUECKKAUF_RENDITE, 1.0, wahl = true), Grenze(Feld.NOTE, max = 2.0, wahl = true),

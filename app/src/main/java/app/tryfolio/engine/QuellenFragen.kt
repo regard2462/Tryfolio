@@ -1,8 +1,8 @@
 package app.tryfolio.engine
 
-// Reihenfolge der einmaligen Fragen nach der Einrichtung (0.87): erst Yahoo Finance, danach die Logoquelle, nie beide zugleich.
-// Auch wer die Kurzanleitung ueberspringt, bekommt die Yahoo-Frage: nur eine Antwort (Einschalten oder Spaeter) merkt sie als
-// gesehen, ein Tippen daneben oder die Zurueck-Taste nicht. Rein rechnerisch, ohne Oberflaeche.
+// Order of the one-time questions after setup (0.87): first Yahoo Finance, then the logo source, never both at once.
+// Whoever skips the quick guide also gets the Yahoo question: only an answer (switch on or later) marks it as
+// seen, a tap outside or the back button does not. Purely computational, without UI.
 object QuellenFragen {
     enum class Frage { KEINE, YAHOO, LOGOS }
 

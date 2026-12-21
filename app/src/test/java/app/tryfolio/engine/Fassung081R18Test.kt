@@ -9,17 +9,17 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 18: Absturz der Praesidialdokumente (3800), gesperrte Je-Aktie-Zahlen (3801), Plausibilitaet der Kennzahlen (3712), Namen (3713),
-// freier Cashflow (3702), Heatmap-Namen (3807).
+// round 18: crash of the presidential documents (3800), blocked per-share figures (3801), plausibility of the metrics (3712), names (3713),
+// free cash flow (3702), heatmap names (3807).
 class Fassung081R18Test {
 
     @Test fun normOhneRegexUndBegrenzt() {
         assertEquals(" eli lilly and company ", Praesidialdokumente.norm("Eli Lilly, and Company!"))
         assertEquals(" a b ", Praesidialdokumente.norm("  A -- B  "))
         assertEquals(" ", Praesidialdokumente.norm("..."))
-        // Umlaute und Ziffern bleiben
+        // umlauts and digits stay
         assertEquals(" müller 2026 ", Praesidialdokumente.norm("Müller (2026)"))
-        // sehr lange Eingabe wird begrenzt
+        // very long input is limited
         assertTrue(Praesidialdokumente.norm("x".repeat(100_000)).length <= 4_002)
     }
 
@@ -39,12 +39,12 @@ class Fassung081R18Test {
     )
 
     @Test fun gesperrtesProfilOhneLaufendenBoersenwertHatKeinKgv() {
-        // Boersenwert nur aus dem gemerkten Profil: gesperrt, aber kein KGV und kein KBV
+        // market cap only from the remembered profile: blocked, but no P/E and no P/B
         val p = ProfilPlausibel.bereinigt(profil(22.8e9), kurs = 32.0, boersenwert = null, handelsWaehrung = "EUR")
         assertTrue(p.jeAktieGesperrt)
         assertEquals(0.0, p.trailingPe, 0.0)
         assertEquals(0.0, p.priceToBook, 0.0)
-        // mit laufendem Boersenwert wie bisher aus den Gesamtgroessen
+        // with current market cap from the totals as before
         val q = ProfilPlausibel.bereinigt(profil(22.8e9), kurs = 32.0, boersenwert = 22.8e9, handelsWaehrung = "EUR")
         assertEquals(22.8e9 / 1.9e9, q.trailingPe, 1e-9)
     }
@@ -68,20 +68,20 @@ class Fassung081R18Test {
     }
 
     @Test fun margenUndEbitdaGegenDieAbschluesse() {
-        // NVIDIA: Nettogewinn 120,07 bei Umsatz 215,94 ist 55,6 %, angegeben 63,7 %
+        // NVIDIA: net income 120.07 on revenue 215.94 is 55.6 %, stated 63.7 %
         assertFalse(Runde18.margeOk(63.7, 120.07, 215.94))
         assertTrue(Runde18.margeOk(55.9, 120.07, 215.94))
-        // ohne Umsatz oder Betrag gilt die Marge als brauchbar
+        // without revenue or amount the margin counts as usable
         assertTrue(Runde18.margeOk(63.7, null, 215.94))
         assertTrue(Runde18.margeOk(63.7, 120.07, 0.0))
-        // EBITDA 201,27 bei Bruttogewinn 161,3 und Umsatz 215,94 ist unmoeglich, 120 ist moeglich
+        // EBITDA 201.27 with gross profit 161.3 and revenue 215.94 is impossible, 120 is possible
         assertFalse(Runde18.ebitdaOk(201.27, 215.94, 161.3))
         assertTrue(Runde18.ebitdaOk(120.0, 215.94, 161.3))
         assertFalse(Runde18.ebitdaOk(300.0, 215.94, null))
     }
 
     @Test fun aktienzahlGegenBoersenwertDurchKurs() {
-        // 3.648,8 Mrd. durch 152,11 sind 24,0 Mrd. Aktien; 15,6 Mrd. passen nicht, 24,3 Mrd. schon
+        // 3,648.8 billion divided by 152.11 are 24.0 billion shares; 15.6 billion do not fit, 24.3 billion do
         assertFalse(Runde18.aktienOk(15.6e9, 3_648.8e9, 152.11))
         assertTrue(Runde18.aktienOk(24.3e9, 3_648.8e9, 152.11))
         assertTrue(Runde18.aktienOk(15.6e9, null, 152.11))

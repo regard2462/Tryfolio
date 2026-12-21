@@ -9,10 +9,10 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Hebel-Simulator: Regler von -3 bis 5 in Schritten von 0,25 statt acht Stufen.
+// Leverage simulator: slider from -3 to 5 in steps of 0.25 instead of eight levels.
 class Fassung078HebelReglerTest {
 
-    // Alle Positionen der Spur und ihre Hebel
+    // All positions of the track and their leverages
     private val hebelAllePositionen = (0..HEBEL_POS_SCHRITTE).map { posHebel(it * HEBEL_SCHRITT) }
 
     @Test
@@ -21,7 +21,7 @@ class Fassung078HebelReglerTest {
         assertEquals(-3.0, hebelAllePositionen.first(), 0.0)
         assertEquals(5.0, hebelAllePositionen.last(), 0.0)
         assertTrue(hebelAllePositionen.none { it == 0.0 })
-        // Zwischen -1 und 1 liegt nichts, sonst steigt die Spur in Schritten von 0,25
+        // Between -1 and 1 there is nothing, otherwise the track rises in steps of 0.25
         assertTrue(hebelAllePositionen.none { it > -1.0 && it < 1.0 })
         assertEquals(hebelAllePositionen.size, hebelAllePositionen.toSet().size)
         hebelAllePositionen.zipWithNext().forEach { (a, b) ->
@@ -76,8 +76,8 @@ class Fassung078HebelReglerTest {
 
     @Test
     fun rechnungBeiKommahebelLiegtZwischenDenNachbarn() {
-        // Ein Jahr Tageskurse mit kleinem Auf und Ab bei steigendem Trend; bei so geringer Schwankung steigt die Rendite
-        // im Bereich 2 bis 2,5 mit dem Hebel (bei starker Schwankung liegt der Gipfel der Kurve schon darunter)
+        // One year of daily prices with small ups and downs on a rising trend; with such low volatility the return rises
+        // in the range 2 to 2.5 with the leverage (with strong volatility the peak of the curve lies below that already)
         val tag = 86_400_000L
         val reihe = (0..400).map { i -> i * tag to 100.0 * (1.0 + 0.0006 * i) * (1.0 + 0.002 * if (i % 2 == 0) 1 else -1) }
         val a = HebelSimulator.Annahmen(aufschlag = 0.5, kosten = 0.75, zinsFest = 3.0)
@@ -89,7 +89,7 @@ class Fassung078HebelReglerTest {
         assertTrue(mitte.endMit > zwei.endMit && mitte.endMit < zweiFuenf.endMit)
         assertNotEquals(zwei.rueckgangMit, mitte.rueckgangMit, 0.0)
         assertTrue(mitte.rueckgangMit > zwei.rueckgangMit && mitte.rueckgangMit < zweiFuenf.rueckgangMit)
-        // Negative Kommahebel rechnen ebenfalls: Ein Short auf einen steigenden Kurs verliert
+        // Negative fractional leverages calculate too: a short on a rising price loses
         assertTrue(HebelSimulator.rechnen(reihe, -1.5, a)!!.renditeMit < 0)
     }
 
@@ -107,7 +107,7 @@ class Fassung078HebelReglerTest {
             val p = k.first { it.first == h }
             assertEquals(HebelSimulator.rechnen(reihe, h, a)!!.renditeMit, p.second, 1e-12)
         }
-        // Hebel 0 bringt nur den Zins abzueglich Kosten, das ist weniger als Hebel 0,5 bei steigendem Kurs
+        // Leverage 0 only yields the interest minus costs, which is less than leverage 0.5 with a rising price
         assertTrue(k.first { it.first == 0.5 }.second > k.first { it.first == 0.0 }.second)
     }
 }

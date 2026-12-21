@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte fuer ETF-Ueberschneidung und Options-Volatilitaetskegel (0.84).
-// Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts for ETF overlap and options volatility cone (0.84).
+// One key per text, placeholders {0}, {1} for values.
 internal object EtfVola084Texte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -17,7 +17,7 @@ internal object EtfVola084Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // ETF-Ueberschneidung
+        // ETF overlap
         "ov.einstieg" to "Mit anderem ETF vergleichen",
         "ov.titel" to "ETF-Überschneidung",
         "ov.basis" to "Vergleich mit {0}",
@@ -42,7 +42,7 @@ internal object EtfVola084Texte {
         "ov.alle" to "Alle {0} zeigen",
         "ov.weniger" to "Weniger zeigen",
 
-        // Options-Volatilitaetskegel
+        // Options volatility cone
         "vk.titel" to "Volatilitätskegel",
         "vk.lage.NIEDRIG" to "IV günstig",
         "vk.lage.NORMAL" to "IV normal",

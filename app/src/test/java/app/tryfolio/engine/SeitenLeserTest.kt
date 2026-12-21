@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Toleranter Seitenleser fuer Selbstabrufe mit gekuerzten echten Seiten (06./07.11.2026).
+// Tolerant page reader for self-fetches with shortened real pages (06./07.11.2026).
 class SeitenLeserTest {
     @Test
     fun tabelleMitBoersenwertSpalte() {
@@ -41,7 +41,7 @@ class SeitenLeserTest {
 
     @Test
     fun seitenOhneWerteLiefernNichts() {
-        // Zeitreihe ohne Firmennamen (Ghana) und Tabelle mit gehandeltem Betrag statt Boersenwert (Tunis)
+        // Time series without company names (Ghana) and table with traded amount instead of market capitalization (Tunis)
         val gh = SeitenLeser.lesen("""<table><tr> <th class=" wdtheader sort numdata integer " style="">wdt_ID</th> <th data-class="expand" class=" wdtheader sort " style="">Day</th> <th class=" wdtheader sort " style="">Date</th> <th class=" wdtheader sort numdata float " style="">Volume</th> <th class=" wdtheader sort numdata float " style="">GSE Composite Index(GSE-CI)</th> <th class=" wdtheader sort numdata float " style="">Market Capitalization GH¢ million</th> <th class=" wdtheader sort numdata float " style="">Financial Stock Index</th> </tr><tr id="table_47_row_0"> <td style="">1</td> <td style="">Wed</td> <td style="">30/08/2023</td> <td style="">129,663.00</td> <td style="">3,099.49</td> <td style="">73,410.00</td> <td style="">1,745.04</td> </tr><tr id="table_47_row_1"> <td style="">2</td> <td style="">Tue</td> <td style="">29/08/2023</td> <td style="">111,315.00</td> <td style="">3,074.26</td> <td style="">73,135.60</td> <td style="">1,697.42</td> </tr></table>""", "GH", "GHS", "SELBST")
         assertTrue(gh.firmen.isEmpty())
         val tn = SeitenLeser.lesen("""<table><tr><th class="l hp-kpi-col-0">VALEUR</th><th class="r hp-kpi-col-1">DERNIER</th><th class="c hp-kpi-col-2"></th><th class="r hp-kpi-col-3">VARIATION</th><th class="r hp-kpi-col-4">CAPITAUX</th></tr></table>""", "TN", "TND", "SELBST")

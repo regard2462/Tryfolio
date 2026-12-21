@@ -30,11 +30,11 @@ import androidx.compose.ui.unit.sp
 import app.tryfolio.engine.Sankey
 import app.tryfolio.plattform.horizontalScrollMaus
 
-// Sankey-Diagramm (5.94): Knoten als schmale Balken, Baender halb durchsichtig in der Farbe ihres Ziels (Gewinne
-// gruen, Kosten und Verluste rot, sonst grau). Beschriftung aussen: die erste Spalte links, die letzte rechts, die
-// Spalten dazwischen rechts neben dem Knoten. Die Raender richten sich nach den Beschriftungen, die Spalten stehen so
-// weit auseinander, dass jeder Name ganz neben seinen Knoten passt. Reicht die Breite dafuer nicht, laesst sich das
-// Diagramm waagerecht schieben; Namen werden weder gekuerzt noch kleiner.
+// Sankey diagram (5.94): nodes as narrow bars, bands semi-transparent in the color of their target (gains
+// green, costs and losses red, otherwise gray). Labels outside: the first column on the left, the last on the right, the
+// columns in between to the right of the node. The margins follow the labels, the columns are spaced far
+// enough apart that every name fits completely next to its node. If the width is not enough for that, the
+// diagram can be panned horizontally; names are neither shortened nor made smaller.
 @Composable
 internal fun SankeyDiagramm(
     d: Sankey.Diagramm, name: (Sankey.Knoten) -> String, betrag: (Double) -> String,
@@ -59,11 +59,11 @@ internal fun SankeyDiagramm(
         val luecke = with(dichte) { 10.dp.toPx() }
         val namensStil = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = schrift)
         val zahlStil = TextStyle(fontSize = 10.sp, color = neutral)
-        // Spalten und Werte haengen nicht von der Breite ab: einmal anordnen, Namen und Betraege ungekuerzt messen
+        // Columns and values do not depend on the width: arrange once, measure names and amounts unshortened
         val vorab = remember(d, h) { Sankey.anordnen(d, 1_000f, h, knotenBreite, luecke) }
         val namen = vorab.plaetze.map { name(it.knoten) }
         val betraege = vorab.plaetze.map { betrag(it.wert) }
-        // Namen brechen an Wortgrenzen um (nie mitten im Wort, nie gekuerzt); ein einzelnes Wort bleibt ganz
+        // Names wrap at word boundaries (never in the middle of a word, never shortened); a single word stays whole
         val kappe = remember(namen, namensStil, messer, dichte) {
             val wort = namen.flatMap { it.split(' ') }.maxOfOrNull { w -> messer.measure(w, namensStil, maxLines = 1).size.width } ?: 0
             kotlin.math.ceil(maxOf(wort.toFloat(), 84f * dichte.density)).toInt()
@@ -82,8 +82,8 @@ internal fun SankeyDiagramm(
         val links = spaltenText(erste) + abstand + 2 * dichte.density
         val rechts = (if (letzte != erste) spaltenText(letzte) else 0f) + abstand + 2 * dichte.density
         val n = spalten.size
-        // Abstand der Spalten: Zwischen zwei Spalten steht nur der Name der linken (ausser der ersten, deren Name links
-        // steht). So braucht jede Luecke genau die Breite ihres eigenen Namens, nicht die des breitesten Namens.
+        // Column spacing: between two columns there is only the name of the left one (except the first, whose name is on the
+        // left). So each gap needs exactly the width of its own name, not that of the widest name.
         val luecken = spalten.dropLast(1).mapIndexed { i, sp ->
             if (n < 3) 60 * dichte.density
             else if (i == 0) 20 * dichte.density
@@ -94,12 +94,12 @@ internal fun SankeyDiagramm(
         val innenMin = if (n >= 2) xMin[n - 1] + knotenBreite else knotenBreite
         val gesamt = maxOf(verfuegbar, 2 * aussen + links + rechts + innenMin)
         val innen = gesamt - 2 * aussen - links - rechts
-        // Freier Platz verteilt sich gleichmaessig auf die Luecken
+        // Free space is distributed evenly over the gaps
         val extra = if (n >= 2) (innen - innenMin) / (n - 1) else 0f
         val spaltenX = List(n) { xMin[it] + it * extra }
         val lage = remember(d, innen, h, spaltenX) { Sankey.anordnen(d, innen, h, knotenBreite, luecke, spaltenX) }
-        // Rechter Rand der am weitesten rechts stehenden Beschriftung; ragt eine ueber die Breite hinaus, wird das Diagramm
-        // so breit, dass sie ganz drauf steht, und laesst sich schieben (nie rechts abgeschnitten)
+        // Right edge of the rightmost label; if one extends beyond the width, the diagram becomes
+        // wide enough for it to fit completely and can be panned (never cut off on the right)
         val rechterRand = lage.plaetze.maxOfOrNull { p ->
             val kante = aussen + links + p.x + knotenBreite
             if (p.knoten.spalte == erste) kante else kante + abstand + textBreite(p.knoten.id)
@@ -108,7 +108,7 @@ internal fun SankeyDiagramm(
         val schieben = breite > verfuegbar + 0.5f
         val breiteDp = with(dichte) { breite.toDp() }
         val scroll = rememberScrollState()
-        // Das senkrechte Mausrad bleibt bei der Seite, geschoben wird mit Ziehen oder waagerechtem Rad
+        // The vertical mouse wheel stays with the page, panning is done by dragging or with the horizontal wheel
         Box(if (schieben) Modifier.fillMaxWidth().rechtsAusblenden(scroll).nestedScroll(WischenBehalten).horizontalScrollMaus(scroll, senkrechtesRad = false) else Modifier) {
             Canvas(Modifier.width(breiteDp).height(hoehe)) {
                 val x0 = aussen + links
@@ -126,7 +126,7 @@ internal fun SankeyDiagramm(
                     }
                     drawPath(pfad, farbe(ziel).copy(alpha = 0.28f))
                 }
-                // Beschriftungen je Spalte von oben nach unten, ohne Ueberlappung
+                // Labels per column from top to bottom, without overlap
                 val unten = HashMap<Int, Float>()
                 for (p in lage.plaetze) {
                     drawRoundRect(farbe(p.knoten.art), Offset(x0 + p.x, p.y), Size(knotenBreite, p.h.coerceAtLeast(1.5f)), CornerRadius(2 * density))
@@ -136,7 +136,7 @@ internal fun SankeyDiagramm(
                     if (ty + th > size.height) ty = size.height - th
                     if (ty < (unten[p.knoten.spalte] ?: 0f) - 1f) continue
                     unten[p.knoten.spalte] = ty + th + 2 * density
-                    // Linke Spalte rechtsbuendig an den Knoten, alle anderen rechts daneben
+                    // Left column right-aligned at the nodes, all others to their right
                     val linksBuendig = p.knoten.spalte == erste
                     val nx = if (linksBuendig) x0 + p.x - abstand - zeilenBreite(nt) else x0 + p.x + knotenBreite + abstand
                     val zx = if (linksBuendig) x0 + p.x - abstand - zt.size.width else nx

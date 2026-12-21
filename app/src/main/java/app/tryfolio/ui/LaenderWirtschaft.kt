@@ -32,14 +32,14 @@ import kotlin.math.abs
 private fun p1(v: Double?) = if (v == null) null else Fmt.pct(v, 1)
 private fun sp1(v: Double?) = if (v == null) null else Fmt.signedPct(v, 1)
 
-// [0.78] Dollarbetrag der Quelle (IWF) in der Anzeigewaehrung, ohne Nachkommastellen; ohne Wechselkurs bleibt er in Dollar.
+// [0.78] Dollar amount of the source (IMF) in the display currency, without decimal places; without an exchange rate it stays in dollars.
 private fun ausDollar(v: Double): String = Fmt.ausDollar(v).let { (x, zeichen) -> Fmt.moneyIn(x, zeichen, 0) }
 
-// Zusatz zur Erklaerung eines umgerechneten Dollarbetrags; null, solange in Dollar angezeigt wird.
+// Addition to the explanation of a converted dollar amount; null as long as it is shown in dollars.
 private fun umgerechnetHinweis(): String? =
     if (Fmt.anzeigeWaehrung != "USD" && Fmt.usdJeEuro > 0) S.lbUmgerechnet(S.waehrungName(Fmt.anzeigeWaehrung)) else null
 
-// Texte der Waehrungsangaben zur Vergleichswaehrung (Heimatwaehrung des Nutzers); zum Euro die bisherigen Texte
+// Texts of the currency details for the comparison currency (the user's home currency); for the euro the previous texts
 private fun waehrungZu(code: String, gegen: String): String = if (gegen == "EUR") S.lbKopfZumEuro(code) else S.ml("vw.zu", listOf(code, gegen))
 
 private fun waehrungJahrLabel(code: String, gegen: String): String =
@@ -53,17 +53,17 @@ private fun waehrungKurs(code: String, gegen: String, kurs: Double): String {
 private fun waehrungKursInfo(gegen: String, a3: String? = null): String =
     (if (gegen == "EUR") S.globusWirtInfo(Kennzahl.WAEHRUNG) else S.ml("vw.info.kurs", listOf(gegen))) + amtlichHinweis(a3)
 
-// [0.90] Zusatz zur Erklaerung des Kurses fuer Laender mit amtlichem Kurs weit unter dem Marktkurs
+// [0.90] Addition to the explanation of the rate for countries with an official rate far below the market rate
 private fun amtlichHinweis(a3: String?): String = if (app.tryfolio.engine.AmtlicherKurs.gilt(a3)) "\n\n" + S.ml("vw.amtlich", emptyList()) else ""
 
 private fun waehrungJahrInfo(gegen: String): String = if (gegen == "EUR") S.globusWirtInfo(Kennzahl.WAEHRUNG_JAHR) else S.ml("vw.info.jahr", listOf(gegen))
 
-// [Laenderblatt 0.70] Kopf des Blatts: die wichtigsten Kennzahlen als Kacheln (IWF, Markt, Weltbank), ohne Umbruch.
-// Jede Kachel oeffnet beim Antippen die Erklaerung samt Vorjahr.
+// [Country sheet 0.70] Header of the sheet: the most important metrics as tiles (IMF, market, World Bank), without wrapping.
+// Each tile opens the explanation including the previous year when tapped.
 @Composable
 internal fun LaenderKopf(land: GlobusLand, z: Imf.Land?, imf: Imf.Datensatz?, jahr: Int, g: LaenderGeladen) {
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
-    // Die Kachel der Währung kommt mit dem Marktabruf: bis dahin steht sie mit Strich da, damit der Kopf nicht wächst
+    // The currency tile comes with the market fetch: until then it is there with a dash, so the header does not grow
     var wartefrist by remember(land.a2) { mutableStateOf(true) }
     LaunchedEffect(land.a2) { kotlinx.coroutines.delay(6_000L); wartefrist = false }
     val signal = LocalSignal.current
@@ -71,7 +71,7 @@ internal fun LaenderKopf(land: GlobusLand, z: Imf.Land?, imf: Imf.Datensatz?, ja
     fun zeigen(k: Kennzahl, titel: String = S.globusWirtLabel(k), vorjahr: String? = null, davor: String? = null) {
         info = titel to ((davor?.let { "$it\n\n" } ?: "") + S.globusWirtInfo(k) + (vorjahr?.let { "\n\n$it" } ?: ""))
     }
-    // Jahr unter dem Wert: das gewaehlte Jahr, bei einem Ersatzwert (Weltbank, UN, Factbook) das Jahr des Werts
+    // Year below the value: the chosen year, for a substitute value (World Bank, UN, Factbook) the value's year
     fun jz(kennung: String): String = (imf?.let { Imf.herkunft(it, kennung, land.a3, jahr)?.jahr } ?: jahr).toString()
     val kacheln = ArrayList<KachelDaten>()
     if (z != null && !z.leer) {
@@ -108,13 +108,13 @@ internal fun LaenderKopf(land: GlobusLand, z: Imf.Land?, imf: Imf.Datensatz?, ja
             }
         }
     }
-    // Waehrung zur Heimatwaehrung des Nutzers, wie im Abschnitt "Wert der Waehrung"; mit der Heimatwaehrung selbst nur der Name
+    // Currency against the user's home currency, as in the "Wert der Waehrung" (value of the currency) section; for the home currency itself only the name
     val code = LaenderMarkt.waehrungsCode(land.a2)
     val gegen = LaenderMarkt.vergleichsCode(code, LaenderMarkt.waehrungsCode(app.tryfolio.engine.Regionen.aktuell))
     val m = g.markt
-    // [0.90] Sind die Jahresschnitte der Weltbank (Tabelle unter Waehrung und Kaufkraft) mehr als ein Jahr alt, steht dieselbe Zahl im Kopf:
-    // Der Marktkurs von Yahoo und die Tabelle sagten sonst Gegensaetzliches (Sudan: +8,7 % gegen -23,8 %), weil sie verschiedene Zeitraeume und
-    // Quellen meinen. Sonst bleibt der Kurs der letzten zwoelf Monate.
+    // [0.90] If the World Bank's annual averages (table under currency and purchasing power) are more than a year old, the header shows the same number:
+    // Yahoo's market rate and the table would otherwise say contradictory things (Sudan: +8,7 % vs -23,8 %), because they refer to different periods and
+    // sources. Otherwise the rate of the last twelve months remains.
     var wstand by remember { mutableStateOf(WaehrungLader.gespeichert()) }
     LaunchedEffect(Unit) { if (wstand == null) wstand = WaehrungLader.laden() }
     val tabelle = remember(wstand, land.a3, code, gegen) {
@@ -135,7 +135,7 @@ internal fun LaenderKopf(land: GlobusLand, z: Imf.Land?, imf: Imf.Datensatz?, ja
         else kacheln += KachelDaten(S.lbKopfWaehrung, code, null)
     } else if (code != null && gegen != null && m?.kurs != null && m.kursJahr != null && m.gegen == gegen) {
         val v = m.kursJahr
-        // Der Zeitraum steht an der Zahl (Kurs gegen ein Jahr zuvor)
+        // The period is on the number (rate versus a year earlier)
         kacheln += KachelDaten(S.lbKopfWaehrung, Fmt.signedPct(v, 1), waehrungZu(code, gegen) + PUNKT + S.globusEinJahr, if (v >= 0) signal.up else signal.down) {
             info = waehrungJahrLabel(code, gegen) to (waehrungKurs(code, gegen, m.kurs) + "\n\n" + waehrungJahrInfo(gegen) + amtlichHinweis(land.a3))
         }
@@ -157,7 +157,7 @@ internal fun LaenderKopf(land: GlobusLand, z: Imf.Land?, imf: Imf.Datensatz?, ja
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Abschnitt Wirtschaft: Verlauf von Wachstum und Inflation als Balken, dazu die uebrigen Zahlen des IWF und die Einordnung.
+// Economy section: history of growth and inflation as bars, plus the other IMF figures and the assessment.
 @Composable
 internal fun LaenderWirtschaft(land: GlobusLand, z: Imf.Land?, imf: Imf.Datensatz?, jahr: Int) {
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -178,7 +178,7 @@ internal fun LaenderWirtschaft(land: GlobusLand, z: Imf.Land?, imf: Imf.Datensat
             onClick = { zeigen(Kennzahl.WACHSTUM) },
         )
         JahresBalken(S.lbVerlaufInflation, inflation, jahr, { Kategorie.ocker }, { Fmt.pct(it, 1) }, onClick = { zeigen(Kennzahl.INFLATION) })
-        // Arbeitslosigkeit je Jahr wie Wachstum und Inflation
+        // Unemployment per year like growth and inflation
         JahresBalken(app.tryfolio.i18n.Runde7dTexte.t("lb.arbeitslos"), arbeitslos, jahr, { Kategorie.blau }, { Fmt.pct(it, 1) }, onClick = { zeigen(Kennzahl.ARBEITSLOS) })
         if (z != null && imfZeigen) {
             sp1(z.haushalt)?.let { v ->
@@ -204,11 +204,11 @@ internal fun LaenderWirtschaft(land: GlobusLand, z: Imf.Land?, imf: Imf.Datensat
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Abschnitt Wirtschaftsstruktur (Weltbank): Ring der drei Sektoren, darunter selteneres aufklappbar.
+// Economic structure section (World Bank): ring of the three sectors, below it rarer items expandable.
 @Composable
 internal fun LaenderStruktur(state: app.tryfolio.AppState, land: GlobusLand, jahr: Int, g: LaenderGeladen) {
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
-    // [0.83] weitere Weltbank-Zeilen (Boersenwert in Dollar, Aktienhandel, Handelsoffenheit, Spar- und Investitionsquote ...)
+    // [0.83] further World Bank rows (market capitalisation in dollars, stock trading, trade openness, saving and investment ratio ...)
     val z083 = rememberLaender083(state, land, app.tryfolio.engine.Laender083.Gruppe.STRUKTUR)
     val s = g.struktur ?: LaenderMarkt.Struktur(emptyMap(), emptyMap())
     if (!g.struktGeladen) {
@@ -224,7 +224,7 @@ internal fun LaenderStruktur(state: app.tryfolio.AppState, land: GlobusLand, jah
     }
     fun zeigen(k: Kennzahl) { info = S.globusWirtLabel(k) to S.globusWirtInfo(k) }
     val zweige = listOf(Kennzahl.AGRAR, Kennzahl.INDUSTRIE, Kennzahl.DIENSTE).filter { it in s.werte }
-    // Der Gini-Index steht im Abschnitt Ranglisten; nur ohne Platz dort bleibt er hier
+    // The Gini index is in the rankings section; only without room there does it stay here
     var rang by remember { mutableStateOf(WaehrungLader.gespeichert()?.rang) }
     LaunchedEffect(Unit) {
         if (WaehrungLader.gespeichert() == null) rang = WaehrungLader.laden().rang
@@ -235,7 +235,7 @@ internal fun LaenderStruktur(state: app.tryfolio.AppState, land: GlobusLand, jah
         .filter { it in s.werte && !(it == Kennzahl.GINI && giniInRangliste) }
     LaenderAbschnitt(S.globusStruktur, "struktur") {
         if (zweige.isNotEmpty()) {
-            // Gilt fuer alle Zeilen des Rings dasselbe Jahr, steht es einmal darunter statt in jeder Zeile
+            // If the same year applies to all rows of the ring, it is stated once below instead of in every row
             val imRing = zweige + listOfNotNull(Kennzahl.VERARBEITUNG.takeIf { it in s.werte })
             val gemeinsam = app.tryfolio.engine.Blattaufbau.gemeinsamesJahr(
                 imRing.map { k -> s.werte[k]!!.let { w -> w.jahr.takeIf { LaenderMarkt.jahrZeigen(w, s.ueblich[k], jahr) } } },
@@ -252,7 +252,7 @@ internal fun LaenderStruktur(state: app.tryfolio.AppState, land: GlobusLand, jah
             s.werte[Kennzahl.VERARBEITUNG]?.let { w -> LbZeile(S.globusWirtLabel(Kennzahl.VERARBEITUNG), text(Kennzahl.VERARBEITUNG, w, jeZeile) { Fmt.pct(it, 1) }) { zeigen(Kennzahl.VERARBEITUNG) } }
             gemeinsam?.let { LbHinweis(S.lbStandJahr(it)) }
         }
-        // Ohne Branchenanteile stehen die Kennzahlen gleich im Abschnitt (kein leerer Kopf mit eingeklapptem Unterabschnitt)
+        // Without industry shares the metrics are directly in the section (no empty header with a collapsed subsection)
         val weitereZeilen: @Composable () -> Unit = {
             for (k in weitere) {
                 val w = s.werte[k] ?: continue
@@ -272,7 +272,7 @@ internal fun LaenderStruktur(state: app.tryfolio.AppState, land: GlobusLand, jah
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Abschnitt Markt: Zinsen, Rendite, Wechselkurs und Laender-ETF. Leitzins und Waehrung ueber ein Jahr stehen nur als Kachel im Kopf.
+// Market section: interest rates, yield, exchange rate and country ETF. Policy rate and currency over a year are only tiles in the header.
 @Composable
 internal fun LaenderMarktAbschnitt(land: GlobusLand, jahr: Int, onOpen: (String) -> Unit, g: LaenderGeladen) {
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -292,7 +292,7 @@ internal fun LaenderMarktAbschnitt(land: GlobusLand, jahr: Int, onOpen: (String)
     val kurs = m?.kurs?.takeIf { gegen != null && m.gegen == gegen }
     val etwas = zinsWb.isNotEmpty() || (m != null && (m.rendite != null || kurs != null || m.etfs.isNotEmpty())) || (code == "EUR" && gegen == null)
     if (!etwas) {
-        // Der Leitzins steht dann nur als Kachel; seine Quelle bleibt im Anhang
+        // The policy rate is then only a tile; its source stays in the appendix
         if (m?.zins != null) QuellenLeiste(listOf(LaenderQuellen.bis()))
         return
     }
@@ -331,8 +331,8 @@ internal fun LaenderMarktAbschnitt(land: GlobusLand, jahr: Int, onOpen: (String)
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Zeile eines Laender-ETF: Name und Kuerzel links (der Name steht ganz da und bricht bei Platzmangel um), Aenderung heute
-// und ueber ein Jahr rechts auf Hoehe der ersten Zeile.
+// Row of a country ETF: name and ticker on the left (the name is shown in full and wraps if space is short), change today
+// and over a year on the right at the height of the first line.
 @Composable
 private fun EtfZeile(e: LaenderMarkt.EtfStand, up: Color, down: Color, onClick: () -> Unit) {
     Row(
@@ -356,13 +356,13 @@ private fun Aenderung(label: String, v: Double, up: Color, down: Color, stellen:
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         Text(
             Fmt.signedPct(v, stellen), style = MaterialTheme.typography.bodyMedium,
-            // Keine Aenderung (0,00 %) ist grau, nicht gruen
+            // No change (0,00 %) is grey, not green
             color = if (abs(v) < 0.5 / Math.pow(10.0, stellen.toDouble())) MaterialTheme.colorScheme.onSurfaceVariant else if (v >= 0) up else down,
             maxLines = 1, softWrap = false,
         )
     }
 }
 
-// Zahl im Satz der Einordnung: Bilanzen ohne Vorzeichen (der Satz sagt Ueberschuss oder Defizit), sonst wie berechnet.
+// Number in the assessment sentence: balances without sign (the sentence says surplus or deficit), otherwise as computed.
 private fun hinweisZahl(art: Imf.Art, v: Double): String =
     if (art == Imf.Art.UEBERSCHUSS || art == Imf.Art.DEFIZIT) Fmt.pct(abs(v), 1) else Fmt.pct(v, 1)

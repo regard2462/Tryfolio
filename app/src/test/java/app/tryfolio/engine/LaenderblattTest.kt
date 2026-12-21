@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import org.junit.Test
 import org.junit.Assert.assertEquals
 
-// [Laenderblatt 0.70] Konfliktseiten in der App-Sprache
+// [Laenderblatt 0.70] Conflict sides in the app language
 class LaenderblattTest {
     private fun land(a2: String, a3: String, en: String, de: String) = GlobusLand(a2, a3, de, en, emptyArray(), IntArray(0))
     private val karte = GlobusKarte(

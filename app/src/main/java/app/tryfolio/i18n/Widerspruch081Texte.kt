@@ -3,9 +3,9 @@ package app.tryfolio.i18n
 import app.tryfolio.data.Lang
 import app.tryfolio.engine.Widerspruch
 
-// Texte zu Widerspruechen auf der Wertpapierseite (0.81): Sondersituation, Wachstum in zwei Lesarten, Gruende der
-// Finanzen-Zeile, Bilanz-Zeile, Trennung von Modellen und Analysten, Zeitraeume, Altman, Optionshandel. Ein Schluessel je
-// Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts on contradictions on the security page (0.81): special situation, growth in two readings, reasons of the
+// finances line, balance sheet line, separation of models and analysts, periods, Altman, options trading. One key per
+// text, placeholders {0}, {1}; the test compares both languages.
 internal object Widerspruch081Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -18,7 +18,7 @@ internal object Widerspruch081Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Satz zur Sondersituation oben im Block der Einschaetzungen; unterMedian als fertig formatierter Prozentwert.
+    // Sentence on the special situation at the top of the assessments block; unterMedian as a fully formatted percentage.
     fun sondersatz(deutsch: Boolean, s: Widerspruch.Sonder, unterMedian: String): String {
         val grund = when {
             s.abschreibungen -> text(deutsch, "s.abschr")
@@ -33,14 +33,14 @@ internal object Widerspruch081Texte {
     }
 
     private val DE = mapOf(
-        // Sondersituation
+        // Special situation
         "s.verlust" to "Nach Gewinnjahren gab es {0} einen Verlust{1}. Darum gehen die Urteile auseinander:\n• Kennzahlen auf Basis des letzten Jahres werten den Verlust streng\n• Mehrjahres-Modelle und Analysten mit Blick nach vorn sehen ihn kaum",
         "s.einbruch" to "Gewinn {0} um {2} unter dem Median {3}{1}. Darum gehen die Urteile auseinander:\n• Kennzahlen und Modelle mit dem letzten Jahr sehen den Einbruch und urteilen streng\n• Mehrjahres-Modelle und Analysten mit Blick nach vorn sehen ihn kaum",
         "s.vorjahre" to "der {0} Vorjahre",
         "s.vorjahre.alle" to "der Vorjahre",
         "s.abschr" to " (hohe Abschreibungen)",
         "s.betrieb" to " (Betriebsergebnis positiv, Sonderposten darunter)",
-        // Modelle und Analysten getrennt, mit Quelle
+        // Models and analysts separate, with source
         "w.modelle" to "Bewertungsmodelle",
         "w.modelle.n" to "{0} Modelle, Median {1}",
         "w.analysten" to "Analystenkonsens",
@@ -50,7 +50,7 @@ internal object Widerspruch081Texte {
         "w.kern.modelle" to "Eigene Modelle: {0}",
         "w.kern.analysten" to "Analysten: {0}",
         "w.stufe" to "Einstufung (Modelle und Waage)",
-        // Finanzen-Zeile: Grund der Ampel
+        // Finances line: reason of the traffic light
         "g.grund" to "Grund: {0}",
         "g.umsatz.faellt" to "Umsatz fällt um {0}",
         "g.umsatz.flach" to "Umsatz wächst kaum ({0})",
@@ -63,7 +63,7 @@ internal object Widerspruch081Texte {
         "g.na" to "nicht berechenbar",
         "g.titel" to "Finanzen\n(Jahreswerte)",
         "g.titelJahr" to "Finanzen\n(Geschäftsjahr {0}, zum Vorjahr)",
-        // Bilanz-Zeile: was gemessen wird
+        // Balance sheet line: what is measured
         "b.titel" to "Bilanz (Geschäftsjahr {0})",
         "b.pio" to "Entwicklung: Piotroski {0} von {1}, {2}",
         "b.pio.ohne" to "Entwicklung: Piotroski {0} von {1}",
@@ -75,12 +75,12 @@ internal object Widerspruch081Texte {
         "b.zone.SICHER" to "sicher",
         "b.zone.GRAU" to "Grauzone",
         "b.zone.GEFAEHRDET" to "gefährdet",
-        // Zeitraeume
+        // Periods
         "z.bewertung" to "Bewertung (letzte 12 Monate)",
         "z.bewertung.schnitt" to "Bewertung (Gewinn Ø bis 5 Jahre)",
         // Altman
         "a.nichtAnw" to "Altman-Z gilt für Immobilienfirmen nicht und wird nicht berechnet.",
-        // Optionshandel
+        // Options trading
         "o.zuWenig" to "Zu wenig Handel für eine Aussage",
     )
 

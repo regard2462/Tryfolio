@@ -22,13 +22,13 @@ import app.tryfolio.i18n.DatenschutzTexte
 import app.tryfolio.i18n.I18n
 import app.tryfolio.market.Quellen
 
-// Route der Datenschutzseite
+// Route of the privacy page
 const val DATENSCHUTZ = "datenschutz"
 
 private fun t(k: String): String = DatenschutzTexte.text(I18n.lang == Lang.DE, k)
 
-// Datenschutz: Kernaussage oben, vier Abschnitte eingeklappt (auf dem Geraet, Abrufe, mitgelieferte Personendaten,
-// Widerspruch und Loeschung). Texte in i18n/DatenschutzTexte.kt, Adressen aus dem Quellen-Buendel.
+// Privacy: core statement at the top, four sections collapsed (on the device, fetches, bundled personal data,
+// objection and deletion). Texts in i18n/DatenschutzTexte.kt, addresses from the source bundle.
 @Composable
 fun DatenschutzScreen(onBack: () -> Unit, oeffnen: (String) -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)

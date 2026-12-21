@@ -31,7 +31,7 @@ import kotlinx.serialization.json.jsonObject
 // 450 -> "7:30", 1440 -> "24:00"
 internal fun uhrzeit(minuten: Int): String = "${minuten / 60}:${"%02d".format(minuten % 60)}"
 
-// Der Vorschlag nach der Zeitzone zuerst, dann alle uebrigen nach Namen.
+// The suggestion by time zone first, then all others by name.
 @Composable
 internal fun LandAuswahl(gewaehlt: String, onWahl: (String) -> Unit) {
     val deutsch = I18n.lang == Lang.DE
@@ -55,7 +55,7 @@ private fun Hinweiszeile(text: String) {
         modifier = Modifier.padding(horizontal = 12.dp).padding(top = 14.dp, bottom = 4.dp))
 }
 
-// Die Waehrung des Landes zuerst.
+// The country's currency first.
 @Composable
 internal fun WaehrungAuswahl(gewaehlt: String, land: String, onWahl: (String) -> Unit) {
     val eigene = Regionen.land(land).waehrung
@@ -66,7 +66,7 @@ internal fun WaehrungAuswahl(gewaehlt: String, land: String, onWahl: (String) ->
     }
 }
 
-// Wie an der Heimatboerse des Landes, eigene Zeiten oder rund um die Uhr.
+// As on the country's home exchange, own times or around the clock.
 @Composable
 internal fun ZeitenAuswahl(land: String, modus: String, von: Int, bis: Int, onAendern: (modus: String, von: Int, bis: Int) -> Unit) {
     val l = Regionen.land(land)
@@ -79,7 +79,7 @@ internal fun ZeitenAuswahl(land: String, modus: String, von: Int, bis: Int, onAe
         OptionRow(S.regZeitenEigene, "", modus == MarketHours.EIGENE) { onAendern(MarketHours.EIGENE, von, bis) }
         if (modus == MarketHours.EIGENE) {
             Text(S.regVonBis(uhrzeit(von), uhrzeit(bis)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-            // Viertelstunden von 0:00 bis 24:00, mindestens eine Stunde offen.
+            // Quarter hours from 0:00 to 24:00, open for at least one hour.
             RangeSlider(
                 value = von.toFloat()..bis.toFloat(),
                 onValueChange = { r ->
@@ -96,14 +96,14 @@ internal fun ZeitenAuswahl(land: String, modus: String, von: Int, bis: Int, onAe
     }
 }
 
-// Quelle: data/regional.json, 0 ohne Datei.
+// Source: data/regional.json, 0 without a file.
 internal fun angepassteLektionen(land: String): Int = runCatching {
     val text = Plattform.asset("finanzwissen/data/regional.json").decodeToString()
     Json.parseToJsonElement(text).jsonObject[land.lowercase()]?.jsonObject?.get("lektionen")?.jsonObject?.size ?: 0
 }.getOrDefault(0)
 
-// Abschnitt im Profil: Land, Waehrung und Handelszeiten. Dazu, was die Wahl nicht aendert (Steuern nach deutschem
-// Recht) und was sie im Finanzwissen anpasst.
+// Section in the profile: country, currency and trading hours. In addition, what the choice does not change (taxes under German
+// law) and what it adjusts in the financial knowledge section.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RegionAbschnitt(state: AppState) {
@@ -111,14 +111,14 @@ internal fun RegionAbschnitt(state: AppState) {
     val deutsch = I18n.lang == Lang.DE
     val land = Regionen.land(settings.land.ifBlank { Regionen.DE.code })
     var blatt by remember { mutableStateOf<String?>(null) }
-    // Aus den Einstellungen gerechnet, nicht aus dem globalen Stand, der erst nach dem Wechsel nachzieht
+    // Computed from the settings, not from the global state, which only catches up after the change
     val z = MarketHours.zeitenFuer(land.code, settings.handelszeiten, settings.handelVon, settings.handelBis)
     SectionHeader(S.regionTitel)
-    // Das Land legt Börsenzeiten, Währung und Steuer fest; die Steuerwerte stehen unter Steuerübersicht
+    // The country sets exchange hours, currency and tax; the tax values are under Steuerübersicht (tax overview)
     NavRow(S.country, land.name(deutsch)) { blatt = "land" }
     NavRow(S.currency, "${S.waehrungName(settings.waehrung)} (${settings.waehrung})  ${Korrektur081Texte.t("w.haupt")}") { blatt = "waehrung" }
     NavRow(S.regZeitenTitel, S.tradingHoursFor(z.aktien?.label, z.derivate?.label, z.wochenende, land.code != Regionen.DE.code).substringBefore("\n")) { blatt = "zeiten" }
-    // 5.92: zwischen welchen Waehrungen ein Tipp auf einen Betrag wechselt
+    // 5.92: between which currencies a tap on an amount switches
     NavRow(S.wfTitel, Korrektur081Texte.t("w.tippen") + "  " + waehrungsFolgeText(Fmt.folge, settings.waehrung)) { blatt = "folge" }
     if (Fmt.stufen.size > 1) {
         InfoZeile(S.regAnzeige, S.regAnzeige, S.regAnzeigeHint, Modifier.padding(top = 4.dp))

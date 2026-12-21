@@ -18,8 +18,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 
-// Eigentuemer und Rechte: Anbindung der Abrufe (SEC, Wikidata), des gepflegten Buendels, der Konzernmutter (GLEIF), der
-// britischen Stimmrechtsmeldungen (Investegate) an Netz, Einstellungen und Speicher der App.
+// Owners and rights: connection of the fetches (SEC, Wikidata), the maintained bundle, the parent company (GLEIF), the
+// British voting rights notifications (Investegate) to network, settings and storage of the app.
 
 private class StrukturNetzAbruf(private val api: MarketApi, private val kennung: () -> String?) : StrukturNetz {
     override suspend fun sec(url: String): String? {
@@ -35,7 +35,7 @@ private class StrukturNetzAbruf(private val api: MarketApi, private val kennung:
     override suspend fun wiki(url: String): String? =
         runCatching { api.anfrage(url, mapOf("Accept" to "application/json")).takeIf { it.ok }?.text }.getOrNull()
 
-    // Liest, bis genug gilt (geprueft in Schritten) oder max entpackte Bytes erreicht sind; der Rest wird nicht abgenommen
+    // Reads until genug is true (checked in steps) or max unpacked bytes are reached; the rest is not taken
     private fun lesenBis(ein: InputStream, max: Long, genug: (String) -> Boolean): String {
         val aus = ByteArrayOutputStream()
         val puffer = ByteArray(16_384)
@@ -76,15 +76,15 @@ private object StrukturDienst {
         ).also { abruf = it }
     }
 
-    // Gepflegte Faelle aus den Assets, einmal gelesen
+    // Maintained cases from the assets, read once
     val buendel: Struktur.Buendel? by lazy { runCatching { Struktur.buendelLesen(Daten.text("struktur/sonderfaelle.json")) }.getOrNull() }
 }
 
-// Gepflegter Fall zum Wert, ohne Netz; null ohne Eintrag
+// Maintained case for the security, without network; null without an entry
 internal fun gepflegteStruktur(symbol: String, isin: String): Struktur.Sonderfall? = StrukturRegeln.gepflegt(StrukturDienst.buendel, symbol, isin, "")
 
-// Eigentuemer und Rechte eines Werts: gepflegter Fall, Abrufe (SEC, Wikidata), Konzernmutter, Institutionen und britische
-// Stimmrechtsmeldungen. Jede Quelle fehlt still, wenn sie nichts liefert; null, wenn nichts zu zeigen ist.
+// Owners and rights of a security: maintained case, fetches (SEC, Wikidata), parent company, institutions and British
+// voting rights notifications. Each source is silently missing if it delivers nothing; null if there is nothing to show.
 internal suspend fun AppState.eigentuemerStruktur(symbol: String, name: String): Struktur.Ergebnis? = withContext(Dispatchers.IO) {
     val isin = isinFor(symbol)
     val mitSec = SecInsider.kennung(settingsFlow.value.secKontakt) != null
@@ -98,7 +98,7 @@ internal suspend fun AppState.eigentuemerStruktur(symbol: String, name: String):
     fun beleg(n: String, url: String?): Int { belege += Struktur.Beleg(n, url, ""); return belege.size - 1 }
     val einzeln = (e?.gattungen?.count { it.art != Struktur.GArt.ADS } ?: 1) <= 1
 
-    // Britische Firmen: Stimmrechtsmeldungen (TR-1) ueber Investegate, nur mit der Bestaetigung unter Zugaenge
+    // British companies: voting rights notifications (TR-1) via Investegate, only with the confirmation under Zugaenge
     val kuerzel = Investegate.ticker(symbol)
     if (kuerzel != null && settingsFlow.value.okInvestegate && halter.none { it.art != Struktur.Art.STREUBESITZ }) {
         val liste = runCatching { investegateStimmrechte(kuerzel) }.getOrNull().orEmpty().take(8)
@@ -111,7 +111,7 @@ internal suspend fun AppState.eigentuemerStruktur(symbol: String, name: String):
             if (halter.size >= 8) break
         }
     }
-    // Konzernmutter laut GLEIF
+    // Parent company according to GLEIF
     val geprueft = LinkedHashSet<String>(e?.geprueft.orEmpty())
     if (kuerzel != null && settingsFlow.value.okInvestegate) geprueft += "INVESTEGATE"
     var mutter = e?.mutter.orEmpty()
@@ -128,15 +128,15 @@ internal suspend fun AppState.eigentuemerStruktur(symbol: String, name: String):
     e
 }
 
-// Halter einer Aktie fuer andere Teile der App (zum Beispiel das Netz der Verflechtungen): ein Aufruf, ein Zwischenspeicher,
-// ein Satz Abrufe. Anteile sind fertig gerechnet (Prozent aller Aktien und aller Stimmen, soweit ableitbar), dazu Art, Gattung,
-// ob der Halter ein Aktivist ist, und die Quelle mit Link und Stand des Dokuments.
+// Holders of a stock for other parts of the app (for example the network of interconnections): one call, one cache,
+// one set of fetches. Stakes are fully computed (percent of all shares and all votes, as far as derivable), plus type, share class,
+// whether the holder is an activist, and the source with link and date of the document.
 class StrukturHalter(
     val name: String,
     val art: String,
     val kapital: Double?,
     val stimmen: Double?,
-    // Prozent der Gattung, wenn so gemeldet (Schedule 13G und 13D nennen den Anteil an der Gattung)
+    // Percent of the share class, if reported that way (Schedule 13G and 13D state the share of the class)
     val gattung: String?,
     val klasse: Double?,
     val aktivist: Boolean,
@@ -148,9 +148,9 @@ internal suspend fun AppState.halterEinerAktie(symbol: String, name: String): Li
     return halterAusErgebnis(e)
 }
 
-// Reiner Teil von halterEinerAktie: Halter mit gerechneten Anteilen (ohne die Sammelzeile des Streubesitzes)
+// Pure part of halterEinerAktie: holders with computed stakes (without the summary line of the free float)
 fun halterAusErgebnis(roh: Struktur.Ergebnis): List<StrukturHalter> {
-    // Doppelte Halter sind zusammengefuehrt, unmoegliche Anteile entfallen
+    // Duplicate holders are merged, impossible stakes are dropped
     val e = StrukturRegeln.bereinigt(roh)
     val v = StrukturRegeln.verteilung(e.gattungen)
     return e.halter.filter { it.art != Struktur.Art.STREUBESITZ }.map { h ->
@@ -159,8 +159,8 @@ fun halterAusErgebnis(roh: Struktur.Ergebnis): List<StrukturHalter> {
     }
 }
 
-// [0.81] Grosse Halter aus den Meldungen nach 13D und 13G, wenn Yahoo keine Halter liefert. Nutzt dasselbe, einmal geladene Ergebnis
-// wie der Abschnitt "Eigentuemer und Rechte" (nichts wird doppelt abgerufen). Nur US-Kuerzel und nur mit der Kontaktadresse bei der SEC.
+// [0.81] Large holders from the filings under 13D and 13G if Yahoo delivers no holders. Uses the same result, loaded once,
+// as the section "Eigentuemer und Rechte" (nothing is fetched twice). Only US symbols and only with the contact address at the SEC.
 internal suspend fun AppState.halterAusMeldungen(symbol: String): app.tryfolio.market.Halter.Daten? {
     if (!app.tryfolio.market.SecRueckfall.US_KUERZEL.matches(symbol)) return null
     if (SecInsider.kennung(settingsFlow.value.secKontakt) == null) return null
@@ -169,7 +169,7 @@ internal suspend fun AppState.halterAusMeldungen(symbol: String): app.tryfolio.m
     return app.tryfolio.market.Halter.ausMeldungen(e)
 }
 
-// [0.81] Ebene unter einem Halter des Organigramms (Eigentuemer, Beteiligungen, Toechter aus Wikidata), geladen beim Aufklappen
+// [0.81] Level below a holder of the organization chart (owners, holdings, subsidiaries from Wikidata), loaded when expanding
 internal suspend fun AppState.halterEbene(name: String, qid: String): app.tryfolio.market.HalterEbene? = withContext(Dispatchers.IO) {
     val sprache = if (I18n.lang == Lang.DE) "de" else "en"
     runCatching { StrukturDienst.holen(this@halterEbene).ebene(name, qid, sprache) }.getOrNull()

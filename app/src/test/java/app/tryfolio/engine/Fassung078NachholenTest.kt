@@ -26,8 +26,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.util.TimeZone
 
-// Orders und Sparplaene, die in einer Pause der App faellig waren, werden mit Kerzen nachgeholt. Der 2. Maerz 2026 ist
-// ein Montag; gehandelt wird werktags von 7:30 bis 23 Uhr Berliner Zeit.
+// Orders and savings plans that were due during a pause of the app are caught up with candles. 2 March 2026 is
+// a Monday; trading is on weekdays from 7:30 to 23:00 Berlin time.
 class Fassung078NachholenTest {
     private val zone = java.time.ZoneId.of("Europe/Berlin")
     private var zoneVorher: TimeZone? = null
@@ -79,7 +79,7 @@ class Fassung078NachholenTest {
         ))
         val o = a.orders.single()
         assertEquals(OrderStatus.FILLED, o.status)
-        // Zeitstempel der Kerze an Order, Buchung, Position und Kaufposten
+        // Timestamp of the candle on order, booking, position and purchase lot
         assertEquals(t, o.executedAt)
         assertEquals(95.0, o.executedPrice, 1e-9)
         val p = a.positions.single()
@@ -92,13 +92,13 @@ class Fassung078NachholenTest {
         assertEquals(Trading.VIA_ORDER, kauf.via)
         assertTrue(a.transactions.all { it.ts == t })
         assertEquals(10_000.0 - 950.0 - Trading.FEE, a.cash, 1e-9)
-        // Der laufende Takt haette beim Oeffnen nichts getan: der Kurs steht wieder ueber dem Limit
+        // The running cycle would have done nothing on opening: the price is above the limit again
         val live = Trading.runOrders(konto(10_000.0, order(Side.BUY, OrderType.LIMIT, 95.0)), mapOf("TEST" to Quote("TEST", price = 100.0, updatedAt = jetzt)), jetzt)
         assertEquals(OrderStatus.OPEN, live.orders.single().status)
     }
 
     @Test fun limitKaufNichtErreichtBleibtOffen() {
-        // Der Briefkurs zaehlt: 95,00 im Tief liegt mit Spanne ueber dem Limit
+        // The ask price counts: 95.00 at the low is above the limit with the spread
         val a = lauf(konto(10_000.0, order(Side.BUY, OrderType.LIMIT, 95.0)), reihe(kerze(zeit("2026-03-02", 14), 100.0, 101.0, 95.0, 100.0)))
         assertEquals(OrderStatus.OPEN, a.orders.single().status)
         assertTrue(a.positions.isEmpty())
@@ -106,7 +106,7 @@ class Fassung078NachholenTest {
 
     @Test fun kurslueckeUnterDasLimit() {
         val a = lauf(konto(10_000.0, order(Side.BUY, OrderType.LIMIT, 95.0)), reihe(kerze(zeit("2026-03-03", 9), 90.0, 93.0, 89.0, 92.0)))
-        // Eroeffnung unter dem Limit: zur Eroeffnung, mit Spanne
+        // Open below the limit: at the open, with spread
         assertEquals(Pricing.ask(90.0, 20.0), a.orders.single().executedPrice, 1e-9)
         assertEquals(zeit("2026-03-03", 9), a.orders.single().executedAt)
     }
@@ -121,19 +121,19 @@ class Fassung078NachholenTest {
         assertEquals(Pricing.bid(110.0, 20.0), b.orders.single().executedPrice, 1e-9)
     }
 
-    // ------------------------------------------------------------ Stopp
+    // ------------------------------------------------------------ Stop
 
     @Test fun stoppVerkaufMitLuecke() {
         val start = konto(10.0, order(Side.SELL, OrderType.STOP, 95.0), positionen = listOf(bestand()))
-        // Im Handel durchlaufen: zum Stopp, mit Spanne
+        // Passed during trading: at the stop, with spread
         val a = lauf(start, reihe(kerze(zeit("2026-03-02", 15), 96.0, 97.0, 94.0, 96.5)))
         assertEquals(Pricing.bid(95.0, 20.0), a.orders.single().executedPrice, 1e-9)
-        // Eroeffnung unter dem Stopp: die Luecke geht zu Lasten des Nutzers
+        // Open below the stop: the gap is at the user's expense
         val b = lauf(start, reihe(kerze(zeit("2026-03-03", 9), 90.0, 92.0, 88.0, 91.0)))
         assertEquals(OrderStatus.FILLED, b.orders.single().status)
         assertEquals(Pricing.bid(90.0, 20.0), b.orders.single().executedPrice, 1e-9)
         assertEquals(zeit("2026-03-03", 9), b.transactions.single { it.type == TxType.SELL }.ts)
-        // Nicht erreicht
+        // Not reached
         val c = lauf(start, reihe(kerze(zeit("2026-03-02", 15), 96.0, 99.0, 95.5, 98.0)))
         assertEquals(OrderStatus.OPEN, c.orders.single().status)
     }
@@ -146,20 +146,20 @@ class Fassung078NachholenTest {
         assertEquals(Pricing.ask(110.0, 20.0), b.orders.single().executedPrice, 1e-9)
     }
 
-    // ------------------------------------------------------------ Trailing-Stopp
+    // ------------------------------------------------------------ Trailing stop
 
     @Test fun trailingStoppLoestNichtDurchDasEigeneHochAus() {
         val trailing = Trading.trailingStop(order(Side.SELL, OrderType.TRAILING_STOP, 0.0).copy(trailPct = 5.0), 100.0)
         assertEquals(95.0, trailing.limitPrice, 1e-9)
         val start = konto(10.0, trailing, positionen = listOf(bestand()))
-        // Hoch 110 zoege den Stopp auf 104,50, das Tief 96 laege darunter: ausgeloest wird trotzdem nicht, denn der
-        // bisherige Stopp bei 95 wurde nicht erreicht
+        // High 110 would pull the stop to 104.50, the low 96 would be below it: still not triggered, because the
+        // previous stop at 95 was not reached
         val erste = kerze(zeit("2026-03-02", 15), 100.0, 110.0, 96.0, 108.0)
         val a = lauf(start, reihe(erste))
         assertEquals(OrderStatus.OPEN, a.orders.single().status)
         assertEquals(110.0, a.orders.single().trailRef, 1e-9)
         assertEquals(104.5, a.orders.single().limitPrice, 1e-9)
-        // Die naechste Kerze erreicht den nachgezogenen Stopp
+        // The next candle reaches the trailed stop
         val t2 = zeit("2026-03-02", 15, 5)
         val b = lauf(start, reihe(erste, kerze(t2, 108.0, 109.0, 104.0, 105.0)))
         assertEquals(OrderStatus.FILLED, b.orders.single().status)
@@ -170,46 +170,46 @@ class Fassung078NachholenTest {
     @Test fun trailingStoppBisherigerStoppZuerst() {
         val trailing = Trading.trailingStop(order(Side.SELL, OrderType.TRAILING_STOP, 0.0).copy(trailPct = 5.0), 100.0)
         val start = konto(10.0, trailing, positionen = listOf(bestand()))
-        // Tief 94 erreicht den bisherigen Stopp 95, auch wenn die Kerze danach hoeher schliesst
+        // Low 94 reaches the previous stop 95, even if the candle then closes higher
         val a = lauf(start, reihe(kerze(zeit("2026-03-02", 15), 99.0, 112.0, 94.0, 111.0)))
         assertEquals(OrderStatus.FILLED, a.orders.single().status)
         assertEquals(Pricing.bid(95.0, 20.0), a.orders.single().executedPrice, 1e-9)
     }
 
-    // ------------------------------------------------------------ Gueltigkeit, Handelszeiten
+    // ------------------------------------------------------------ Validity, trading hours
 
     @Test fun tagesorderVerfaellt() {
         val tagesorder = order(Side.BUY, OrderType.LIMIT, 95.0, gueltig = Validity.DAY)
         val start = konto(10_000.0, tagesorder)
         val ablauf = start.orders.single().expiresAt
         assertEquals(zeit("2026-03-02", 23), ablauf)
-        // Am Tag der Aufgabe nicht erreicht, am naechsten Tag schon: die Order ist dann verfallen
+        // Not reached on the day of placement, but the next day: the order has then expired
         val morgen = reihe(kerze(zeit("2026-03-02", 16), 100.0, 101.0, 99.0, 100.0), kerze(zeit("2026-03-03", 10), 96.0, 96.0, 90.0, 91.0))
         val a = lauf(start, morgen)
         assertEquals(OrderStatus.EXPIRED, a.orders.single().status)
         assertEquals(ablauf, a.orders.single().executedAt)
         assertTrue(a.positions.isEmpty())
         assertEquals(10_000.0, a.cash, 1e-9)
-        // Dieselben Kerzen mit einer unbefristeten Order
+        // The same candles with an order without time limit
         assertEquals(OrderStatus.FILLED, lauf(konto(10_000.0, order(Side.BUY, OrderType.LIMIT, 95.0)), morgen).orders.single().status)
-        // Am Tag der Aufgabe erreicht: ausgefuehrt
+        // Reached on the day of placement: executed
         val heute = lauf(start, reihe(kerze(zeit("2026-03-02", 16), 96.0, 96.0, 90.0, 91.0)))
         assertEquals(OrderStatus.FILLED, heute.orders.single().status)
     }
 
     @Test fun ausserhalbDerHandelszeitenUndVorDerAufgabe() {
         val start = konto(10_000.0, order(Side.BUY, OrderType.LIMIT, 95.0))
-        // Samstag und nachts um 3 Uhr wird nicht gehandelt
+        // No trading on Saturday and at 3 a.m.
         val a = lauf(start, reihe(kerze(zeit("2026-03-03", 3), 90.0, 91.0, 89.0, 90.0)), bis = zeit("2026-03-09", 12))
         assertEquals(OrderStatus.OPEN, a.orders.single().status)
         val b = lauf(start, reihe(kerze(zeit("2026-03-07", 12), 90.0, 91.0, 89.0, 90.0)), bis = zeit("2026-03-09", 12))
         assertEquals(OrderStatus.OPEN, b.orders.single().status)
-        // Kerzen vor dem letzten Lauf zaehlen nicht
+        // Candles before the last run do not count
         val c = lauf(start, reihe(kerze(zeit("2026-03-02", 9, 55), 90.0, 91.0, 89.0, 90.0), kerze(zeit("2026-03-02", 10), 90.0, 91.0, 89.0, 90.0)))
         assertEquals(OrderStatus.OPEN, c.orders.single().status)
     }
 
-    // ------------------------------------------------------------ Reihenfolge und Guthaben
+    // ------------------------------------------------------------ Order of execution and cash
 
     @Test fun verkaufBezahltSpaeterenKaufNichtUmgekehrt() {
         fun start() = konto(
@@ -222,12 +222,12 @@ class Fassung078NachholenTest {
         val spaet = zeit("2026-03-02", 14)
         val hochA = { t: Long -> kerze(t, 109.0, 112.0, 109.0, 111.0) }
         val tiefB = { t: Long -> kerze(t, 51.0, 51.0, 48.0, 49.0) }
-        // Verkauf um 11 Uhr, Kauf um 14 Uhr: der Erloes reicht
+        // Sale at 11:00, purchase at 14:00: the proceeds are enough
         val a = lauf(start(), mapOf("BBB" to Nachholen.Reihe(listOf(tiefB(spaet))), "AAA" to Nachholen.Reihe(listOf(hochA(frueh)))))
         assertEquals(OrderStatus.FILLED, a.orders.first { it.id == "vk" }.status)
         assertEquals(OrderStatus.FILLED, a.orders.first { it.id == "kf" }.status)
         assertEquals(spaet, a.positions.single().openedAt)
-        // Kauf um 11 Uhr, Verkauf um 14 Uhr: abgelehnt mit dem Zeitstempel der Kerze
+        // Purchase at 11:00, sale at 14:00: rejected with the timestamp of the candle
         val b = lauf(start(), mapOf("AAA" to Nachholen.Reihe(listOf(hochA(spaet))), "BBB" to Nachholen.Reihe(listOf(tiefB(frueh)))))
         val kauf = b.orders.first { it.id == "kf" }
         assertEquals(OrderStatus.REJECTED, kauf.status)
@@ -235,7 +235,7 @@ class Fassung078NachholenTest {
         assertEquals(frueh, kauf.executedAt)
         assertEquals(OrderStatus.FILLED, b.orders.first { it.id == "vk" }.status)
         assertTrue(b.positions.isEmpty())
-        // Dieselbe Kerze: der Verkauf bezahlt den Kauf nicht
+        // Same candle: the sale does not pay for the purchase
         val c = lauf(start(), mapOf("AAA" to Nachholen.Reihe(listOf(hochA(frueh))), "BBB" to Nachholen.Reihe(listOf(tiefB(frueh)))))
         assertEquals(OrderStatus.REJECTED, c.orders.first { it.id == "kf" }.status)
         assertEquals(OrderStatus.FILLED, c.orders.first { it.id == "vk" }.status)
@@ -254,7 +254,7 @@ class Fassung078NachholenTest {
         assertEquals(Err.NOT_IN_DEPOT, b.orders.single().reason)
     }
 
-    // ------------------------------------------------------------ Sparplaene
+    // ------------------------------------------------------------ Savings plans
 
     private fun plan(uhrzeit: Int = -1) = SavingsPlan(
         "p1", "TEST", "Test", 100.0, 2, lastRun = zeit("2026-02-02", 10), createdAt = zeit("2026-01-10", 10),
@@ -262,7 +262,7 @@ class Fassung078NachholenTest {
     )
     private val planSeit = zeit("2026-02-03", 12)
     private val planJetzt = zeit("2026-05-20", 12)
-    // Termine am 2. Maerz (Montag), 2. April (Donnerstag) und 2. Mai (Samstag, also Montag, 4. Mai)
+    // Dates on 2 March (Monday), 2 April (Thursday) and 2 May (Saturday, so Monday, 4 May)
     private val planKerzen = listOf(
         kerze(zeit("2026-02-20", 9), 45.0, 46.0, 44.0, 45.0),
         kerze(zeit("2026-03-02", 9), 50.0, 51.0, 49.0, 50.5),
@@ -282,7 +282,7 @@ class Fassung078NachholenTest {
         val a = planLauf(Account(cash = 1_000.0, plans = listOf(plan())))
         val kaeufe = a.transactions.filter { it.type == TxType.BUY }
         assertEquals(listOf(zeit("2026-03-02", 9), zeit("2026-04-02", 9), zeit("2026-05-04", 9)), kaeufe.map { it.ts })
-        // Briefkurs der ersten Kerze ab dem Termin
+        // Ask price of the first candle from the date on
         assertEquals(listOf(50.0, 40.0, 80.0).map { Pricing.ask(it, 20.0) }, kaeufe.map { it.price })
         assertTrue(kaeufe.all { it.via == "PLAN" && kotlin.math.abs(it.qty * it.price - 100.0) < 1e-9 })
         val p = a.plans.single()
@@ -290,28 +290,28 @@ class Fassung078NachholenTest {
         assertEquals(400.0, p.invested, 1e-9)
         assertEquals(zeit("2026-05-04", 9), p.lastRun)
         assertEquals(700.0, a.cash, 1e-9)
-        // Jeder Kauf ein eigener Posten mit seinem Zeitpunkt
+        // Every purchase its own lot with its time
         assertEquals(kaeufe.map { it.ts }, a.positions.single().lots.map { it.ts })
-        // Kein Vermerk ueber uebersprungene Termine, und der laufende Takt hat danach nichts mehr zu tun
+        // No note about skipped dates, and the running cycle has nothing left to do afterwards
         assertTrue(a.transactions.none { it.tag == "PLAN_SKIPPED" })
         val danach = Trading.runPlans(a, mapOf("TEST" to Quote("TEST", price = 85.0, updatedAt = planJetzt)), planJetzt)
         assertSame(a, danach)
     }
 
     @Test fun terminAmWochenendeUndMitUhrzeit() {
-        // 2. Mai 2026 ist ein Samstag
+        // 2 May 2026 is a Saturday
         assertEquals(java.time.DayOfWeek.SATURDAY, LocalDate.parse("2026-05-02").dayOfWeek)
         val a = planLauf(Account(cash = 1_000.0, plans = listOf(plan(uhrzeit = 14 * 60))))
         val kaeufe = a.transactions.filter { it.type == TxType.BUY }
-        // Mit Uhrzeit 14 Uhr: am 2. Maerz gibt es danach keine Kerze mehr, also die naechste (10. Maerz); am 2. April die
-        // Kerze um 15 Uhr; der Samstagstermin faellt auf Montag frueh
+        // With time 14:00: on 2 March there is no candle after it, so the next one (10 March); on 2 April the
+        // candle at 15:00; the Saturday date falls on Monday morning
         assertEquals(listOf(zeit("2026-03-10", 9), zeit("2026-04-02", 15), zeit("2026-05-04", 9)), kaeufe.map { it.ts })
         assertEquals(listOf(55.0, 42.0, 80.0).map { Pricing.ask(it, 20.0) }, kaeufe.map { it.price })
     }
 
     @Test fun sparplanOhneGuthabenJeTerminEinVermerk() {
         val a = planLauf(Account(cash = 150.0, plans = listOf(plan())))
-        // Erster Termin gekauft, zweiter und dritter scheitern; je Termin ein Vermerk, auch wenn weitere Kerzen folgen
+        // First date bought, second and third fail; one note per date, even if further candles follow
         assertEquals(listOf(zeit("2026-03-02", 9)), a.transactions.filter { it.type == TxType.BUY }.map { it.ts })
         val fehl = a.transactions.filter { it.tag == "PLAN_FAILED" }
         assertEquals(listOf(zeit("2026-04-02", 9), zeit("2026-05-04", 9)), fehl.map { it.ts })
@@ -325,7 +325,7 @@ class Fassung078NachholenTest {
         val ez = Einzahlplan(betrag = 500.0, tag = 2, letzterMonat = Einzahlplaene.monat(zeit("2026-02-02", 10)), erstellt = zeit("2026-01-10", 10))
         val a = planLauf(Account(cash = 0.0, plans = listOf(plan()), einzahlplan = ez))
         val einzahlungen = a.transactions.filter { it.type == TxType.DEPOSIT }
-        // Drei Monate, jeder zum Beginn seines Tages
+        // Three months, each at the start of its day
         assertEquals(listOf(zeit("2026-03-02", 0), zeit("2026-04-02", 0), zeit("2026-05-02", 0)), einzahlungen.map { it.ts })
         assertTrue(einzahlungen.all { it.via == "PLAN" && it.amount == 500.0 })
         assertEquals(3, a.transactions.count { it.type == TxType.BUY })
@@ -333,12 +333,12 @@ class Fassung078NachholenTest {
         assertEquals(Einzahlplaene.monat(zeit("2026-05-02", 10)), a.einzahlplan!!.letzterMonat)
         assertEquals(3, a.einzahlplan!!.ausfuehrungen)
         assertEquals(1_200.0, a.cash, 1e-9)
-        // Der laufende Takt bucht danach keinen Monat doppelt
+        // The running cycle does not book any month twice afterwards
         assertSame(a, Einzahlplaene.ausfuehren(a, planJetzt))
     }
 
     @Test fun sparplanHoltNachSobaldDieEinzahlungDaIst() {
-        // Einzahlung am 5., Sparplan am 2.: der Kauf scheitert am 2. und gelingt mit der ersten Kerze nach der Einzahlung
+        // Deposit on the 5th, savings plan on the 2nd: the purchase fails on the 2nd and succeeds with the first candle after the deposit
         val ez = Einzahlplan(betrag = 500.0, tag = 5, letzterMonat = Einzahlplaene.monat(zeit("2026-02-05", 10)), erstellt = zeit("2026-01-10", 10))
         val a = planLauf(Account(cash = 0.0, plans = listOf(plan()), einzahlplan = ez))
         val kaeufe = a.transactions.filter { it.type == TxType.BUY }
@@ -355,15 +355,15 @@ class Fassung078NachholenTest {
         assertEquals(zeit("2026-02-09", 0), Trading.planTermin(woche, planJetzt))
     }
 
-    // ------------------------------------------------------------ Nichts zu tun
+    // ------------------------------------------------------------ Nothing to do
 
     @Test fun fehlendeKerzenLassenAllesWieEsIst() {
         val start = konto(10_000.0, order(Side.BUY, OrderType.LIMIT, 95.0)).copy(plans = listOf(plan()))
         assertSame(start, lauf(start, emptyMap()))
         assertSame(start, lauf(start, mapOf("TEST" to Nachholen.Reihe(emptyList()))))
-        // Kerzen nur fuer einen anderen Wert
+        // Candles only for another security
         assertSame(start, lauf(start, reihe(kerze(zeit("2026-03-02", 14), 90.0, 91.0, 89.0, 90.0), symbol = "XYZ")))
-        // Der laufende Takt holt dann wie bisher einen Termin nach und vermerkt die uebrigen
+        // The running cycle then catches up one date as before and notes the others
         val live = Trading.runPlans(start.copy(cash = 1_000.0, orders = emptyList()), mapOf("TEST" to Quote("TEST", price = 85.0, updatedAt = planJetzt)), planJetzt)
         assertEquals(1, live.transactions.count { it.type == TxType.BUY })
         assertEquals(2.0, live.transactions.single { it.tag == "PLAN_SKIPPED" }.extra, 1e-9)
@@ -377,7 +377,7 @@ class Fassung078NachholenTest {
         assertFalse(Nachholen.noetig(start.copy(letzterLauf = 0L), jetzt))
         assertFalse(Nachholen.noetig(start, seit + 10 * 60_000L))
         assertTrue(Nachholen.noetig(start, seit + 20 * 60_000L))
-        // Ohne offene Order und ohne laufenden Sparplan
+        // Without an open order and without a running savings plan
         assertFalse(Nachholen.noetig(Account(cash = 5.0, letzterLauf = seit), jetzt))
         assertFalse(Nachholen.noetig(Account(letzterLauf = seit, plans = listOf(plan().copy(paused = true))), jetzt))
         assertTrue(Nachholen.noetig(Account(letzterLauf = seit, plans = listOf(plan())), jetzt))
@@ -390,18 +390,18 @@ class Fassung078NachholenTest {
         assertEquals(20_000L, a.lastMaintainDay)
     }
 
-    // ------------------------------------------------------------ Tageskerzen, Abstand
+    // ------------------------------------------------------------ Daily candles, gap
 
     @Test fun tageskerzenMitTageshochUndTief() {
         val start = konto(10_000.0, order(Side.BUY, OrderType.LIMIT, 95.0))
         val bis = zeit("2026-03-06", 12)
         fun tage(vararg k: Candle) = mapOf("TEST" to Nachholen.Reihe(k.toList(), tage = true))
-        // Dienstag erreicht: Zeitstempel ist der Handelsschluss
+        // Reached on Tuesday: the timestamp is the market close
         val a = Nachholen.ausfuehren(start, seit, bis, tage(kerze(zeit("2026-03-03", 9), 100.0, 101.0, 94.0, 99.0)))
         assertEquals(OrderStatus.FILLED, a.orders.single().status)
         assertEquals(zeit("2026-03-03", 23) - 1, a.orders.single().executedAt)
         assertEquals(95.0, a.orders.single().executedPrice, 1e-9)
-        // Der Tag des letzten Laufs und der heutige zaehlen nicht
+        // The day of the last run and today do not count
         val b = Nachholen.ausfuehren(start, seit, bis, tage(kerze(zeit("2026-03-02", 9), 100.0, 101.0, 90.0, 99.0), kerze(zeit("2026-03-06", 9), 100.0, 101.0, 90.0, 99.0)))
         assertSame(start, b)
     }
@@ -421,25 +421,25 @@ class Fassung078NachholenTest {
         assertFalse(Nachholen.tageskerzen(emptyList(), "1h"))
     }
 
-    // ------------------------------------------------------------ Hebelprodukte
+    // ------------------------------------------------------------ Leveraged products
 
     private val turbo = Derivative("KO1", "TEST", "Test", DerivativeKind.KO_LONG, strike = 80.0, barrier = 85.0, ratio = 1.0, createdAt = aufgabe - 86_400_000L)
     private fun turboKonto(o: Order) = konto(10.0, o, positionen = listOf(Position("KO1", "Turbo", "TEST", 10.0, 20.0, aufgabe - 86_400_000L, turbo)))
 
     @Test fun knockOutProduktOhneBeruehrungDerSchwelle() {
-        // Kurs des Produkts: Basiswert minus Basispreis. Limit 30 ist bei 111 im Basiswert mit Spanne erreicht
+        // Price of the product: underlying minus strike. Limit 30 is reached at 111 in the underlying with spread
         val a = lauf(turboKonto(order(Side.SELL, OrderType.LIMIT, 30.0, key = "KO1", produkt = turbo)), reihe(kerze(zeit("2026-03-02", 15), 105.0, 111.0, 104.0, 110.0)))
         assertEquals(OrderStatus.FILLED, a.orders.single().status)
         assertEquals(30.0, a.orders.single().executedPrice, 1e-9)
         assertTrue(a.positions.isEmpty())
-        // Stopp bei 12: Basiswert 91 unterschreitet ihn, die Schwelle 85 bleibt unberuehrt
+        // Stop at 12: underlying 91 falls below it, the barrier 85 stays untouched
         val b = lauf(turboKonto(order(Side.SELL, OrderType.STOP, 12.0, key = "KO1", produkt = turbo)), reihe(kerze(zeit("2026-03-02", 15), 95.0, 96.0, 91.0, 92.0)))
         assertEquals(Pricing.bid(12.0, 50.0), b.orders.single().executedPrice, 1e-9)
     }
 
     @Test fun knockOutInDerPauseBleibtBeimHeutigenVerhalten() {
         val start = turboKonto(order(Side.SELL, OrderType.LIMIT, 30.0, key = "KO1", produkt = turbo))
-        // Die erste Kerze beruehrt die Schwelle: ab da wird fuer das Produkt nichts mehr nachgeholt
+        // The first candle touches the barrier: from then on nothing more is caught up for the product
         val a = lauf(start, reihe(kerze(zeit("2026-03-02", 15), 90.0, 91.0, 84.0, 90.0), kerze(zeit("2026-03-02", 16), 105.0, 115.0, 104.0, 110.0)))
         assertSame(start, a)
     }
@@ -448,12 +448,12 @@ class Fassung078NachholenTest {
         val tagNr = seit / 86_400_000L
         fun faktor(refTag: Long) = Derivative("F1", "TEST", "Test", DerivativeKind.FACTOR_LONG, factor = 3.0, factorPrice = 10.0, factorRef = 100.0, factorRefTag = refTag, createdAt = aufgabe - 86_400_000L)
         fun start(d: Derivative) = konto(10.0, order(Side.SELL, OrderType.STOP, 9.0, key = "F1", produkt = d), positionen = listOf(Position("F1", "Faktor", "TEST", 10.0, 10.0, aufgabe - 86_400_000L, d)))
-        // Basiswert faellt um 4 %: Stand 10 * (1 - 0,12) = 8,80, der Stopp bei 9 ist erreicht
+        // Underlying falls by 4 %: level 10 * (1 - 0.12) = 8.80, the stop at 9 is reached
         val k = kerze(zeit("2026-03-02", 15), 99.0, 99.0, 96.0, 97.0)
         val a = lauf(start(faktor(tagNr)), reihe(k))
         assertEquals(OrderStatus.FILLED, a.orders.single().status)
         assertEquals(Pricing.bid(9.0, 50.0), a.orders.single().executedPrice, 1e-9)
-        // Stand von einem frueheren Tag: der Tageswechsel fehlt, die Order bleibt offen
+        // State from an earlier day: the change of day is missing, the order stays open
         val alt = start(faktor(tagNr - 1))
         assertSame(alt, lauf(alt, reihe(k)))
     }

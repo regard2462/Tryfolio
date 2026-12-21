@@ -10,10 +10,10 @@ import org.junit.Test
 import app.tryfolio.market.JodiAbruf
 import java.time.LocalDate
 
-// JODI: Lager und Foerderung je Land und Monat: Datei lesen, Rangfolge, Summe gegen Vorjahr, Texte, Abruf und Auswertung der CSV.
+// JODI: stocks and production per country and month: read file, ranking, sum against previous year, texts, fetch and evaluation of the CSV.
 class Fassung094JodiWeltTest {
 
-    // 14 Monate von 2025-01 bis 2026-02; A und B melden alles, C erst im letzten Monat Lager
+    // 14 months from 2025-01 to 2026-02; A and B report everything, C stocks only in the last month
     private val text = """
         {"stand":"2026-04-10","quelle":"Test","ab":"2025-01","ist":"2026-02",
          "oel":{"laender":[
@@ -34,9 +34,9 @@ class Fassung094JodiWeltTest {
 
     @Test fun unpassendeDateienWerdenAbgelehnt() {
         assertNull(JodiWelt.lesen("kaputt"))
-        // Reihe kuerzer als die Monate
+        // Series shorter than the months
         assertNull(JodiWelt.lesen(text.replace("\"f\":[10,10,10,10,10,10,10,10,10,10,10,10,10,10]", "\"f\":[10,10]")))
-        // Ende vor dem Anfang
+        // End before start
         assertNull(JodiWelt.lesen(text.replace("\"ist\":\"2026-02\"", "\"ist\":\"2024-02\"")))
         assertNull(JodiWelt.lesen(text.replace("\"stand\":\"2026-04-10\"", "\"stand\":\"x\"")))
     }
@@ -49,7 +49,7 @@ class Fassung094JodiWeltTest {
 
     @Test fun rangfolgeMitAnteilUndVorjahr() {
         val d = JodiWelt.lesen(text)!!
-        // Lager: im letzten Monat melden alle drei
+        // Stocks: all three report in the last month
         val l = JodiWelt.rang(d, d.oel!!, lager = true, mindestens = 3)!!
         assertEquals(OelWelt.monat("2026-02"), l.monat)
         assertEquals(1600.0, l.summe, 1e-9)
@@ -58,11 +58,11 @@ class Fassung094JodiWeltTest {
         assertEquals(20.0, l.eintraege[0].aenderung!!, 1e-9)
         assertEquals(-40.0, l.eintraege[1].aenderung!!, 1e-9)
         assertNull(l.eintraege[2].aenderung)
-        // Foerderung: BB fehlt im letzten Monat, mit zwei Laendern gilt der letzte Monat
+        // Production: BB is missing in the last month, with two countries the last month applies
         val f2 = JodiWelt.rang(d, d.oel!!, lager = false, mindestens = 2)!!
         assertEquals(OelWelt.monat("2026-02"), f2.monat)
         assertEquals(listOf("AA", "CC"), f2.eintraege.map { it.land.c })
-        // mit drei verlangten Laendern gilt der Monat davor, dort mit BB
+        // with three required countries the month before applies, there with BB
         val f3 = JodiWelt.rang(d, d.oel!!, lager = false, mindestens = 3)!!
         assertEquals(OelWelt.monat("2026-01"), f3.monat)
         assertEquals(listOf("AA", "BB", "CC"), f3.eintraege.map { it.land.c })
@@ -76,7 +76,7 @@ class Fassung094JodiWeltTest {
         assertEquals(14, r.eintraege.size)
         assertEquals(4, r.weitere(10).size)
         assertEquals(r.eintraege.size, 10 + r.weitere(10).size)
-        // die Zeile der weiteren Laender sagt "Weitere", nicht "Alle", damit sie der Kopfzahl nicht widerspricht
+        // the row of the further countries says "Weitere" (further), not "Alle" (all), so that it does not contradict the head count
         assertTrue(JodiWeltTexte.text(true, "alleL").startsWith("Weitere"))
         assertTrue(JodiWeltTexte.text(false, "alleF").startsWith("More"))
     }
@@ -84,13 +84,13 @@ class Fassung094JodiWeltTest {
     @Test fun summeNurAusLaendernMitBeidenMonaten() {
         val d = JodiWelt.lesen(text)!!
         val m = OelWelt.monat("2026-02")!!
-        // CC hatte vor einem Jahr kein Lager und zaehlt nicht: jetzt 1200 + 300, vor einem Jahr 1000 + 500
+        // CC had no stocks a year ago and does not count: now 1200 + 300, a year ago 1000 + 500
         val s = JodiWelt.summeGegenVorjahr(d, d.oel!!, true, m)!!
         assertEquals(1500.0, s.jetzt, 1e-9)
         assertEquals(1500.0, s.vorjahr, 1e-9)
         assertEquals(2, s.laender)
         assertEquals(0.0, s.aenderung, 1e-9)
-        // weniger als zwoelf Monate Vorlauf: keine Summe
+        // fewer than twelve months of lead: no sum
         assertNull(JodiWelt.summeGegenVorjahr(d, d.oel!!, true, OelWelt.monat("2025-06")!!))
     }
 
@@ -109,12 +109,12 @@ class Fassung094JodiWeltTest {
         assertEquals("Gas stocks of 12 countries, bcm", JodiWeltTexte.text(false, "kern.GAS", listOf("12")))
     }
 
-    // ------------------------------------------------------------ Abruf und Auswertung der CSV
+    // ------------------------------------------------------------ fetch and evaluation of the CSV
 
     private val kopf = "REF_AREA,TIME_PERIOD,ENERGY_PRODUCT,FLOW_BREAKDOWN,UNIT_MEASURE,OBS_VALUE,ASSESSMENT_CODE"
     private val codes = listOf("US", "SA", "CA", "CN", "MX", "BR", "AR", "CO", "VE", "EC", "PE", "GB", "DE", "FR", "IT", "ES", "NL", "NO", "DK", "PL", "AT", "CH")
 
-    // Oel-CSV: je Land und Monat Foerderung (KBD) und Lager (KBBL); wert(code, monatIndex) gibt die Foerderung
+    // Oil CSV: per country and month production (KBD) and stocks (KBBL); wert(code, monatIndex) gives the production
     private fun oelCsv(monate: List<String>, wert: (String, Int) -> String = { _, _ -> "100.0" }): String {
         val z = StringBuilder(kopf).append('\n')
         for (c in codes) monate.forEachIndexed { i, m ->
@@ -137,11 +137,11 @@ class Fassung094JodiWeltTest {
         assertEquals(3, us.getValue("f").size)
         assertEquals(100.0, us.getValue("f")[OelWelt.monat("2025-02")!!]!!, 0.0)
         assertEquals(1001.0, us.getValue("l")[OelWelt.monat("2025-02")!!]!!, 0.0)
-        // Fehlwerte und fremde Produkte fehlen
+        // Missing values and other products are absent
         val leer = JodiAbruf.Roh()
         JodiAbruf.lesen("$kopf\nUS,2025-01,CRUDEOIL,INDPROD,KBD,x,1\nUS,2025-02,NGL,INDPROD,KBD,5,1\n", "oel", leer)
         assertTrue(leer.laender.isEmpty())
-        // Ohne die Spalten der Kopfzeile bleibt nichts
+        // Without the columns of the header nothing remains
         val falsch = JodiAbruf.Roh()
         JodiAbruf.lesen("a,b,c\n1,2,3\n", "oel", falsch)
         assertTrue(falsch.laender.isEmpty())
@@ -166,7 +166,7 @@ class Fassung094JodiWeltTest {
     @Test fun dateiHatFensterUndNamenUndWirdAlsDateiGelesen() {
         val roh = JodiAbruf.Roh()
         JodiAbruf.lesen(oelCsv(monate2025), "oel", roh)
-        // Ein Gebiet ohne Namen (Gruppe) kommt nicht in die Datei
+        // An area without a name (group) does not go into the file
         JodiAbruf.lesen("$kopf\nOECD,2025-12,CRUDEOIL,INDPROD,KBD,500,1\n", "oel", roh)
         val d = JodiAbruf.datei(roh, null, LocalDate.of(2026, 1, 20))!!
         assertEquals("2026-01-20", d.stand)
@@ -183,7 +183,7 @@ class Fassung094JodiWeltTest {
         assertEquals(JodiAbruf.MONATE, us.l.size)
         assertNull(us.f.first())
         assertEquals(100.0, us.f.last()!!, 0.0)
-        // Die Schnittstelle: aus der Datei geschrieben und wieder gelesen
+        // The interface: written from the file and read again
         val z = JodiWelt.lesen(JodiWelt.schreiben(d))!!
         assertEquals(d.ab, z.ab)
         assertEquals(laender.size, z.oel!!.laender.size)
@@ -199,7 +199,7 @@ class Fassung094JodiWeltTest {
 
     @Test fun plausibilitaetVerwirftAusreisserNegativeUndUnpassendeEinheiten() {
         val roh = JodiAbruf.Roh()
-        // US: ein einzelner Monat auf das Zehnfache; SA: negativer Wert; CA: echter Einbruch ueber zwei Monate bleibt
+        // US: a single month at ten times; SA: negative value; CA: real slump over two months stays
         val wert = { c: String, i: Int ->
             when {
                 c == "US" && i == 5 -> "1000.0"
@@ -217,7 +217,7 @@ class Fassung094JodiWeltTest {
         assertEquals(20.0, roh.laender.getValue("CA").getValue("f")[m(5)]!!, 0.0)
         assertEquals(20.0, roh.laender.getValue("CA").getValue("f")[m(6)]!!, 0.0)
 
-        // Foerderung je Monat (KBBL) gegen Tagesmittel (KBD): passt nicht -> verworfen; fehlt KBD -> aus KBBL
+        // Production per month (KBBL) against daily average (KBD): does not fit -> discarded; if KBD is missing -> from KBBL
         val e = JodiAbruf.Roh()
         JodiAbruf.lesen(
             "$kopf\nUS,2025-01,CRUDEOIL,INDPROD,KBD,100,1\nUS,2025-01,CRUDEOIL,INDPROD,KBBL,3100,1\n" +
@@ -242,13 +242,13 @@ class Fassung094JodiWeltTest {
         assertEquals("2024-03", z.ab)
         assertEquals("2026-03-05", z.stand)
         val us = z.oel!!.laender.first { it.c == "US" }
-        // Dezember 2025 aus dem gespeicherten Stand, Januar und Februar aus den neuen Dateien
+        // December 2025 from the stored state, January and February from the new files
         assertEquals(100.0, us.f[us.f.size - 3]!!, 0.0)
         assertEquals(150.0, us.f[us.f.size - 2]!!, 0.0)
-        // Im Februar meldet US nichts: Wert bleibt leer
+        // US reports nothing in February: value stays empty
         assertNull(us.f.last())
         assertEquals(150.0, z.oel!!.laender.first { it.c == "DE" }.f.last()!!, 0.0)
-        // Ohne gespeicherten Stand gilt die neue Datei
+        // Without stored state the new file applies
         assertEquals(neu, JodiAbruf.zusammen(null, neu))
     }
 

@@ -9,18 +9,18 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.abs
 
-// CSV aller Buchungen des Kontos mit Steuer (Datum, Art, Wert, ISIN, Bezeichnung, Stueck, Kurs, Betrag, Gebuehr, Steuer,
-// einbehaltene Quellensteuer, Waehrung). Muster wie Historie078.finanzenCsv: Semikolon, Dezimalkomma und BOM auf Deutsch, sonst Komma
-// und Punkt. Betrag traegt das Vorzeichen der Wirkung auf das Verrechnungskonto, Gebuehr und Steuer stehen als positive Betraege.
-// Quellensteuer: Uebernommene Dividenden tragen die einbehaltene Steuer der Datei. Nur bei einer ausländischen ISIN zaehlt sie als
-// Quellensteuer (die Dateien trennen sie nicht von der deutschen Steuer), sonst bleibt die Spalte leer. Das Uebungsdepot rechnet
-// keine Quellensteuer.
+// CSV of all bookings of the account with tax (date, type, value, ISIN, name, shares, price, amount, fee, tax,
+// withheld withholding tax, currency). Pattern as Historie078.finanzenCsv: semicolon, decimal comma and BOM in German, otherwise comma
+// and dot. Amount carries the sign of the effect on the settlement account, fee and tax are positive amounts.
+// Withholding tax: imported dividends carry the withheld tax of the file. Only for a foreign ISIN does it count as
+// foreign withholding tax (the files do not separate it from German tax), otherwise the column stays empty. The practice portfolio computes
+// no foreign withholding tax.
 object BuchungenCsv {
 
     private val DE = listOf("Datum", "Art", "Wert", "ISIN", "Bezeichnung", "Stück", "Kurs", "Betrag", "Gebühr", "Steuer", "Quellensteuer", "Währung")
     private val EN = listOf("Date", "Type", "Symbol", "ISIN", "Description", "Shares", "Price", "Amount", "Fee", "Tax", "Withholding tax", "Currency")
 
-    // Buchungen ohne Geldwirkung (Alarme) stehen nicht in der Datei.
+    // Bookings without a money effect (alerts) are not in the file.
     private fun zaehlt(t: Transaction): Boolean = t.type != TxType.ALERT
 
     fun anzahl(account: Account): Int = account.transactions.count(::zaehlt)
@@ -43,7 +43,7 @@ object BuchungenCsv {
         TxType.CFD -> "CFD"
     }
 
-    // Einbehaltene Quellensteuer einer Buchung, soweit bekannt (sonst null)
+    // Withholding tax retained for a booking, if known (otherwise null)
     fun quellensteuer(t: Transaction, isin: String): Double? {
         if (t.type != TxType.DIVIDEND || !t.via.startsWith("IMPORT") || t.tax == 0.0) return null
         val land = isin.trim().uppercase().take(2)
@@ -60,7 +60,7 @@ object BuchungenCsv {
         return if (deutsch) s.replace('.', ',') else s
     }
 
-    // Die Datei, aelteste Buchung zuerst. isin liefert die ISIN eines Symbols (leer, wenn unbekannt).
+    // The file, oldest booking first. isin returns the ISIN of a symbol (empty if unknown).
     fun csv(account: Account, isin: (String) -> String, deutsch: Boolean, zone: ZoneId = ZoneId.systemDefault(), bom: Boolean = deutsch): String {
         val t = if (deutsch) ';' else ','
         val sb = StringBuilder()

@@ -1,11 +1,11 @@
 package app.tryfolio.engine
 
-// Runde 13, Teil b: Zahlen, die sich widersprechen, und Rest der Nachtests. Reine Rechnung, ohne Netz testbar.
+// Round 13, part b: figures that contradict each other, and remainder of the retests. Pure calculation, testable without network.
 object Runde13b {
 
-    // Gewinn je Aktie der letzten zwoelf Monate gegen den erwarteten (1605): Liegt er mehr als 2,4 mal ueber der Erwartung und
-    // ergibt ein KGV unter 5, ist die Zahl der Quelle nicht belastbar (Stueckelung, Einmalposten, falsche Aktienzahl). KGV,
-    // Kurs-Buchwert und Gewinn je Aktie bleiben dann leer, statt einen Wert wie KGV 3 zu zeigen.
+    // EPS of the last twelve months against the expected one (1605): if it is more than 2.4 times above the expectation and
+    // gives a P/E under 5, the source's figure is not reliable (denomination, one-off item, wrong share count). P/E,
+    // price-to-book and EPS then stay empty instead of showing a value such as P/E 3.
     fun trailingUnbrauchbar(epsLetzte: Double?, epsErwartet: Double?, kgv: Double?): Boolean {
         val l = epsLetzte ?: return false
         val e = epsErwartet ?: return false
@@ -13,8 +13,8 @@ object Runde13b {
         return l.isFinite() && e.isFinite() && k.isFinite() && l > 0.0 && e > 0.0 && k > 0.0 && k < 5.0 && l >= e * 2.4
     }
 
-    // Sammelkennzahlen eines Werts ohne die unbrauchbaren Felder. Eine Dividende ueber dem erwarteten Gewinn je Aktie fliegt mit
-    // raus, wenn der Gewinn der letzten zwoelf Monate schon unbrauchbar ist (sonst stuende der Wert ganz oben in der Dividenden-Sortierung).
+    // Bulk metrics of a security without the unusable fields. A dividend above the expected EPS is thrown out
+    // too if the earnings of the last twelve months are already unusable (otherwise the security would be at the very top of the dividend sorting).
     fun kennzahlenBereinigt(k: Map<String, Double>): Map<String, Double> {
         if (!trailingUnbrauchbar(k["epsTrailingTwelveMonths"], k["epsForward"], k["trailingPE"])) return k
         val m = k.toMutableMap()
@@ -25,18 +25,18 @@ object Runde13b {
         return m
     }
 
-    // Faktorzerlegung nicht belastbar (1520): Das Modell erklaert weniger als ein Viertel der Schwankung, eine Ladung liegt ueber 3
-    // (die USA-Werte liegen zwischen -1 und +1) oder eine Spanne ist weiter als 6 Einheiten. Dann zeigt die Seite keine Zahlen.
+    // Factor decomposition not reliable (1520): the model explains less than a quarter of the volatility, a loading is above 3
+    // (the USA values are between -1 and +1) or a range is wider than 6 units. Then the page shows no figures.
     fun faktorUnbrauchbar(r2: Double, ladungen: List<Double>, breiten: List<Double>): Boolean =
         !r2.isFinite() || r2 < 0.25 || ladungen.any { !it.isFinite() || kotlin.math.abs(it) > 3.0 } || breiten.any { !it.isFinite() || it > 6.0 }
 
-    // Wert der heutigen Mischung, zurueckgerechnet (1501): Stueckzahl je Position aus ihrem heutigen Wert und dem letzten Kurs,
-    // gehalten ueber den ganzen Zeitraum. Ein Tag zaehlt, wenn mindestens die Haelfte der Positionen dort einen Kurs hat (Krypto am
-    // Wochenende allein macht keinen Handelstag); fehlt ein Kurs, gilt der letzte davor. Beginn: der spaeteste erste Kurs.
+    // Value of today's mix, calculated back (1501): share count per position from its value today and the last price,
+    // held over the whole period. A day counts if at least half of the positions have a price there (crypto alone on the
+    // weekend does not make a trading day); if a price is missing, the last one before applies. Start: the latest first price.
     fun mischungReihe(reihen: List<List<Pair<Long, Double>>>, werte: List<Double>, von: Long): List<Pair<Long, Double>> {
         class Teil(val t: LongArray, val kurs: DoubleArray, val stueck: Double)
         val teile = reihen.indices.mapNotNull { i ->
-            // je Tag der letzte Kurs (Boersen schliessen zu verschiedenen Uhrzeiten)
+            // per day the last price (exchanges close at different times)
             val s = reihen[i].filter { it.second.isFinite() && it.second > 0.0 }.sortedBy { it.first }
                 .groupBy { Math.floorDiv(it.first, 86_400_000L) }.map { (d, l) -> d to l.last().second }.sortedBy { it.first }
             val wert = werte.getOrNull(i) ?: return@mapNotNull null

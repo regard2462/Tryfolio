@@ -20,9 +20,9 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-// Live-Abruf laufender Konflikte direkt von den erlaubten Wikipedia-HTML-Seiten (/wiki/...):
-// Chrome-User-Agent, 2 s Pause zwischen Requests, 24 h Zwischenspeicher auf dem Geraet, vollstaendig fehlertolerant
-// (bei Offline/Fehler bleibt die bestehende UCDP-Ansicht unberuehrt).
+// Live fetch of ongoing conflicts directly from the permitted Wikipedia HTML pages (/wiki/...):
+// Chrome user agent, 2 s pause between requests, 24 h cache on the device, fully fault-tolerant
+// (when offline/on error the existing UCDP view stays untouched).
 
 private val konfliktWikiJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 private val konfliktWikiSperre = Mutex()
@@ -34,7 +34,7 @@ private const val KONFLIKT_WIKI_FEHLER_PAUSE_MS = 3_600_000L
 private fun AppState.konfliktWikiDatei(sprache: String): SichereDatei =
     SichereDatei(File(File(store.ordner, "risiken").apply { mkdirs() }, "konflikte-wiki-$sprache.json"))
 
-// Sofort bekannter Speicherstand ohne I/O (fuer ruckelfreien Erstaufbau)
+// Immediately known stored state without I/O (for a stutter-free first build)
 internal fun AppState.konfliktWikiBekannt(deutsch: Boolean = settingsFlow.value.sprache == Lang.DE): KonfliktWiki.Stand? =
     konfliktWikiStand[if (deutsch) "de" else "en"] ?: konfliktWikiStand["en"]
 
@@ -52,8 +52,8 @@ private suspend fun abrufMitPause(api: MarketApi, url: String): String? {
         .getOrNull()
 }
 
-// Laedt die laufenden Konflikte von Wikipedia (24 h Zwischenspeicher). Bei Offline/Fehler kommt der letzte gespeicherte
-// Stand oder null zurueck; die bestehende UCDP-Ansicht bleibt immer unberuehrt.
+// Loads the ongoing conflicts from Wikipedia (24 h cache). When offline/on error the last stored
+// state or null is returned; the existing UCDP view always stays untouched.
 internal suspend fun AppState.konfliktWikiLive(deutsch: Boolean = settingsFlow.value.sprache == Lang.DE): KonfliktWiki.Stand? {
     val sprache = if (deutsch) "de" else "en"
     val jetzt = System.currentTimeMillis()
@@ -79,7 +79,7 @@ internal suspend fun AppState.konfliktWikiLive(deutsch: Boolean = settingsFlow.v
         }
 
         val api = MarketApi()
-        // Englisch ist die umfassendste strukturierte Liste; bei Deutsch zunaechst de-Liste, bei Luecken/Fehler en-Liste (mit 2 s Pause)
+        // English is the most comprehensive structured list; with German first the de list, on gaps/error the en list (with a 2 s pause)
         var neu: KonfliktWiki.Stand? = null
         if (deutsch) {
             val deHtml = abrufMitPause(api, KonfliktWiki.DE_LISTE_URL)
@@ -102,11 +102,11 @@ internal suspend fun AppState.konfliktWikiLive(deutsch: Boolean = settingsFlow.v
     }
 }
 
-// ------------------------------------------------------------ [0.85] Artikel und Einleitung zu einem Konflikt
-// Nur ueber die MediaWiki-API (action=query): ein Link entsteht erst, wenn die API den Artikel bestaetigt. Deutsch zuerst, englisch
-// wenn die API den deutschen als fehlend meldet. Neue Konflikte: Treffer in der Liste laufender Konflikte, sonst hoechstens zwei
-// Suchen. Abruf erst beim Oeffnen des Konfliktblatts, gleicher Abstand (2 s) und gleiche Sperre wie der Listenabruf, Ergebnis
-// 24 Stunden auf dem Geraet. Ohne Antwort (kein Netz, Sperre) wird nichts gespeichert und es gilt der feste Link.
+// ------------------------------------------------------------ [0.85] Article and introduction for a conflict
+// Only via the MediaWiki API (action=query): a link is only created once the API confirms the article. German first, English
+// if the API reports the German one as missing. New conflicts: hit in the list of ongoing conflicts, otherwise at most two
+// searches. Fetched only when the conflict sheet is opened, same spacing (2 s) and same lock as the list fetch, result
+// 24 hours on the device. Without a response (no network, block) nothing is stored and the fixed link applies.
 
 private val konfliktArtikelListe = MapSerializer(serializer<String>(), KonfliktArtikel.Ergebnis.serializer())
 private val konfliktArtikelFehlerAm = ConcurrentHashMap<String, Long>()
@@ -126,7 +126,7 @@ private suspend fun abstandHalten() {
 private suspend fun artikelPruefen(hole: suspend (String) -> String?, sprache: String, titel: String): KonfliktArtikel.Pruefung =
     KonfliktArtikel.pruefung(sprache, hole(KonfliktArtikel.titelUrl(sprache, titel))?.let { KonfliktArtikel.parseSeiten(it) })
 
-// Kuratierte Konflikte: die gepflegten Titel zur Laufzeit pruefen, englisch nur wenn der deutsche fehlt
+// Curated conflicts: check the maintained titles at runtime, English only if the German one is missing
 private suspend fun kuratiertWaehlen(hole: suspend (String) -> String?, schluessel: String, deutsch: Boolean): KonfliktArtikel.Wahl {
     val deTitel = KonfliktWiki.kuratiertDe(schluessel)
     val enTitel = KonfliktWiki.kuratiertEn(schluessel)
@@ -137,7 +137,7 @@ private suspend fun kuratiertWaehlen(hole: suspend (String) -> String?, schluess
     return if (deutsch) KonfliktArtikel.waehle(true, erste, zweite) else KonfliktArtikel.waehle(false, zweite, erste)
 }
 
-// Neue Konflikte: Treffer der Liste (ohne Suche) oder Suche im englischen Wikipedia; der deutsche Artikel kommt ueber den Sprachlink
+// New conflicts: hit in the list (without search) or search in the English Wikipedia; the German article comes via the language link
 private suspend fun neuWaehlen(
     hole: suspend (String) -> String?, schluessel: String, deutsch: Boolean, liste: List<KonfliktWiki.Eintrag>,
 ): KonfliktArtikel.Wahl {
@@ -169,7 +169,7 @@ private suspend fun neuWaehlen(
     return KonfliktArtikel.waehle(deutsch, deP, eigener)
 }
 
-// Bestaetigter Artikel mit Einleitung zu einem UCDP-Konflikt ("SeiteA|SeiteB"); null ohne Bestaetigung oder Antwort
+// Confirmed article with introduction for a UCDP conflict ("SeiteA|SeiteB"); null without confirmation or response
 internal suspend fun AppState.konfliktArtikel(schluessel: String, deutsch: Boolean = settingsFlow.value.sprache == Lang.DE): KonfliktArtikel.Artikel? {
     KonfliktArtikel.gemerkt(schluessel, deutsch)?.let { return it.artikel }
     return konfliktWikiSperre.withLock {
@@ -208,8 +208,8 @@ internal suspend fun AppState.konfliktArtikel(schluessel: String, deutsch: Boole
     }
 }
 
-// Adresse fuer den Tipp auf "Artikel auf Wikipedia" ausserhalb des Konfliktblatts: bestaetigter Artikel, sonst der feste Link.
-// Kuratierte Konflikte oeffnen sofort; fuer neue wird hoechstens 8 Sekunden gesucht.
+// Address for tapping "Artikel auf Wikipedia" outside the conflict sheet: confirmed article, otherwise the fixed link.
+// Curated conflicts open immediately; for new ones the search lasts at most 8 seconds.
 internal suspend fun AppState.konfliktLink(schluessel: String, deutsch: Boolean): String {
     val fest = KonfliktWiki.wikiLink(schluessel, deutsch)
     KonfliktArtikel.gemerkt(schluessel, deutsch)?.let { return it.artikel?.url ?: fest }
@@ -217,10 +217,10 @@ internal suspend fun AppState.konfliktLink(schluessel: String, deutsch: Boolean)
     return withTimeoutOrNull(8_000L) { konfliktArtikel(schluessel, deutsch) }?.url ?: fest
 }
 
-// [0.88] Tipp auf eine Zeile der Liste "Weitere Konflikte". Eine Zeile der deutschen Liste ohne deutschen Artikel (Rotlink oder Text
-// ohne Link) bekommt den englischen Artikel, den die Suche im englischen Wikipedia bestaetigt (Titel nennt einen Konflikt und alle
-// unterscheidenden Woerter der Zeile); sonst die englische Suchseite. Alles andere oeffnet die Adresse der Zeile. Ergebnis 24 Stunden
-// auf dem Geraet, ohne Antwort (kein Netz, Sperre) gilt die Adresse der Zeile und nichts wird gemerkt.
+// [0.88] Tap on a row of the list "Weitere Konflikte". A row of the German list without a German article (red link or text
+// without a link) gets the English article that the search in the English Wikipedia confirms (title names a conflict and all
+// distinguishing words of the row); otherwise the English search page. Everything else opens the row's address. Result 24 hours
+// on the device, without a response (no network, block) the row's address applies and nothing is remembered.
 internal suspend fun AppState.konfliktEintragLink(e: KonfliktWiki.Eintrag, listeUrl: String): String {
     val fest = e.url.ifBlank { listeUrl }
     if (!KonfliktWiki.ohneArtikelLink(e)) return fest
@@ -256,7 +256,7 @@ internal suspend fun AppState.konfliktEintragLink(e: KonfliktWiki.Eintrag, liste
                             KonfliktArtikel.Stand.UNBEKANNT -> app.tryfolio.market.WikiRueckfall.Versuch.unbekannt
                         }
                     } else {
-                        // Ohne unterscheidendes Wort (nur "Konflikt") ist keine Suche sinnvoll
+                        // Without a distinguishing word (only "Konflikt") no search makes sense
                         val seiten = if (KonfliktArtikel.kernListe(e.name).isEmpty()) emptyList()
                         else hole(KonfliktArtikel.suchUrl(KonfliktArtikel.listenSuchbegriff(e.name)))?.let { KonfliktArtikel.parseSeiten(it) }
                         if (seiten == null) app.tryfolio.market.WikiRueckfall.Versuch.unbekannt

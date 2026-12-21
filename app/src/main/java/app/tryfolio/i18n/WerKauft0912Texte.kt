@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu "Wer kauft gerade", Teil 2 (09.12.2026): bekannte Investoren aus der 13F und Politiker. Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts on "Wer kauft gerade", part 2 (09.12.2026): well-known investors from the 13F and politicians. One key per text,
+// placeholders {0}, {1}; the test compares both languages.
 internal object WerKauft0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {

@@ -41,14 +41,14 @@ import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import kotlin.math.abs
 
-// Auswertungen in Analytics (0.81), die zu vorhandenen Seiten kommen: Rueckgangsphase unter dem Unterwasser-Diagramm,
-// Kosten je Jahr und Wiederanlage am Ende der Performance. Rechnung in engine/DepotAuswertung.kt, Kostenverlauf.kt und
-// Wiederanlage.kt, Texte in i18n/AuswertungTexte.kt.
+// Evaluations in Analytics (0.81) that are added to existing pages: drawdown phase below the underwater chart,
+// costs per year and reinvestment at the end of the performance. Calculation in engine/DepotAuswertung.kt, Kostenverlauf.kt and
+// Wiederanlage.kt, texts in i18n/AuswertungTexte.kt.
 
 internal fun auswText(k: String, vararg w: String): String =
     AuswertungTexte.text(I18n.lang == app.tryfolio.data.Lang.DE, k, w.toList())
 
-// Groesster Rueckgang mit Rueckgang in Prozent, Beginn am Hoch, Tief und Erholung
+// Largest drawdown with drawdown in percent, start at the high, low and recovery
 @Composable
 internal fun RueckgangPhaseZeilen(reihe: List<Pair<Long, Double>>) {
     val p = remember(reihe) { RueckgangPhase.groesster(reihe) } ?: return
@@ -59,10 +59,10 @@ internal fun RueckgangPhaseZeilen(reihe: List<Pair<Long, Double>>) {
     KeyValueRow(auswText("rg.erholt"), p.erholt?.let { Fmt.date(it) } ?: auswText("rg.nochNicht"), valueColor = if (p.erholt == null) signal.warn else signal.up)
 }
 
-// ------------------------------------------------------------------------------------------------ Kosten je Jahr
+// ------------------------------------------------------------------------------------------------ Costs per year
 
-// Eingeklappt unter der Performance: je Jahr ein gestapelter Balken aus Ordergebuehren, Spread und ETF-Kosten, rechts die
-// Summe. Spread und ETF-Kosten sind geschaetzt (siehe Kostenverlauf).
+// Collapsed below the performance: per year a stacked bar of order fees, spread and ETF costs, on the right the
+// total. Spread and ETF costs are estimated (see Kostenverlauf).
 @Composable
 internal fun KostenJahreAbschnitt(state: AppState, txs: List<Transaction>) {
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
@@ -92,7 +92,7 @@ internal fun KostenJahreAbschnitt(state: AppState, txs: List<Transaction>) {
             }
         }
         Spacer(Modifier.height(4.dp))
-        // Legende mit Summen je Art, Name links, Betrag rechts
+        // Legend with totals per type, name on the left, amount on the right
         listOf("ko.order" to e.order, "ko.spread" to e.spread, "ko.fonds" to e.fonds).forEachIndexed { i, (k, v) ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(10.dp).height(10.dp).balken(farben[i]))
@@ -107,7 +107,7 @@ internal fun KostenJahreAbschnitt(state: AppState, txs: List<Transaction>) {
     }
 }
 
-// Ein Balken aus mehreren Teilen im Massstab von maximal; runde Enden ueber balkenRect
+// A bar of several parts in the scale of maximal; round ends via balkenRect
 @Composable
 private fun GestapelterBalken(teile: List<Double>, farben: List<Color>, maximal: Double) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -122,10 +122,10 @@ private fun GestapelterBalken(teile: List<Double>, farben: List<Color>, maximal:
     }
 }
 
-// ------------------------------------------------------------------------------------------------ Wiederanlage
+// ------------------------------------------------------------------------------------------------ Reinvestment
 
-// Eingeklappt unter der Performance: Unterschied zwischen wieder angelegten Dividenden und Dividenden als Guthaben, als
-// Verlauf in Euro. Rueckblick, hypothetisch.
+// Collapsed below the performance: difference between reinvested dividends and dividends as cash balance, as a
+// course in euros. Retrospective, hypothetical.
 @Composable
 internal fun WiederanlageAbschnitt(state: AppState, txs: List<Transaction>) {
     val bewertung = depotBewertung(state)

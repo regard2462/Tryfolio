@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Export einer Aktie: Seitenaufbau je nach Daten, Hinweis "Keine Anlageberatung" auf jeder Seite und neben jedem Urteil, PDF.
+// export of a stock: page layout depending on the data, note "Keine Anlageberatung" (no investment advice) on every page and next to every verdict, PDF.
 class Fassung081ExportTest {
 
     private fun jahr(ende: String, f: Double) = Qualitaet.Jahr(
@@ -62,7 +62,7 @@ class Fassung081ExportTest {
         val k = ExportBericht.kapitel(voll())
         for (e in ExportKapitel.entries) if (e != ExportKapitel.QUELLEN) assertTrue(e.name, e in k)
         assertEquals(ExportKapitel.QUELLEN, k.last())
-        // ohne Modelle und Urteil entfaellt das Kapitel
+        // without models and verdict the chapter is omitted
         val ohne = ExportDaten("TST", "T", jahre = listOf(jahr("2024-12-31", 1.0)))
         assertEquals(listOf(ExportKapitel.BILANZ, ExportKapitel.QUELLEN), ExportBericht.kapitel(ohne))
         assertFalse(ExportKapitel.MODELLE in ExportBericht.kapitel(voll().let { v -> ExportDaten(v.symbol, v.name, jahre = v.jahre) }))
@@ -86,13 +86,13 @@ class Fassung081ExportTest {
             val hinweis = ExportTexte.text(de, "urteil.hinweis")
             assertTrue(hinweis.contains(if (de) "Keine Anlageberatung" else "Not investment advice"))
             val kurz = ExportBericht.kurzuebersicht(voll(), de).first()
-            // Fusszeile und Urteilskasten: mindestens zwei Hinweise auf der Seite, einer direkt unter der Einstufung
+            // footer and verdict box: at least two notes on the page, one directly below the rating
             assertTrue(texte(kurz).count { it == hinweis } >= 1)
             val einstufung = kurz.befehle.filterIsInstance<SeitenText>().first { it.text == "Halten" }
             val dicht = kurz.befehle.filterIsInstance<SeitenText>().first { it.text == hinweis }
             assertTrue(dicht.y > einstufung.y && dicht.y - einstufung.y < 120f)
             val bericht = ExportBericht.bericht(voll(), de)
-            // Kapitel Bewertungsmodelle: Urteil mit Hinweis auf derselben Seite
+            // chapter valuation models: verdict with note on the same page
             val seite = bericht.drop(1).first { s -> texte(s).contains("Halten") }
             assertTrue(texte(seite).contains(hinweis))
         }
@@ -112,10 +112,10 @@ class Fassung081ExportTest {
         assertEquals(seiten.size, ExportPdf.seitenZahl(pdf))
         val start = s.substringAfter("startxref\n").substringBefore("\n").trim().toInt()
         assertTrue(s.startsWith("xref", start))
-        // jeder Querverweis zeigt auf "<n> 0 obj"
+        // every cross-reference points to "<n> 0 obj"
         val eintraege = s.substring(start).lines().filter { it.endsWith(" 00000 n ") }
         eintraege.forEachIndexed { i, z -> assertTrue(s.startsWith("${i + 1} 0 obj", z.substring(0, 10).toInt())) }
-        // Umlaute und Euro stehen als WinAnsi-Byte, nicht als Fragezeichen
+        // umlauts and euro are stored as WinAnsi bytes, not as question marks
         val u = ExportPdf.schreiben(listOf(ExportSeite(595f, 842f, listOf(SeitenText(10f, 20f, ExportSchrift.bereinigen("Größe 5 € – ok"), 9f, false, 0)))), "t")
         val us = u.map { (it.toInt() and 255).toChar() }.joinToString("")
         assertTrue(us.contains("Größe 5 \u0080 \u0096 ok"))
@@ -164,13 +164,13 @@ class Fassung081ExportTest {
             assertTrue(k, ExportTexte.text(true, k).isNotBlank())
             assertTrue(k, ExportTexte.text(false, k).isNotBlank())
         }
-        // Platzhalter in beiden Sprachen gleich
+        // placeholders identical in both languages
         for (k in ExportTexte.schluessel(true)) {
             val a = Regex("\\{\\d\\}").findAll(ExportTexte.alle(true).getValue(k)).map { it.value }.toSet()
             val b = Regex("\\{\\d\\}").findAll(ExportTexte.alle(false).getValue(k)).map { it.value }.toSet()
             assertEquals(k, a, b)
         }
-        // Texte ohne Gedankenstrich
+        // texts without dashes
         for (de in listOf(true, false)) for ((k, v) in ExportTexte.alle(de)) assertFalse(k, v.contains('—') || v.contains('–'))
     }
 
@@ -182,9 +182,9 @@ class Fassung081ExportTest {
         val alle = bericht.flatMap { texte(it) }
         assertTrue(alle.contains("Weltbank") && alle.contains("CC BY 4.0 (mit Namensnennung)"))
         assertTrue(alle.contains("Strom"))
-        // Ohne Quellen steht keine Quellenzeile am Fuss
+        // without sources there is no source line in the footer
         assertFalse(texte(ExportBericht.kurzuebersicht(voll(), true).first()).any { it.startsWith("Quellen:") })
-        // Kennungen: Insiderquellen und Kapitel bestimmen die Liste; Yahoo nur bei aktiviertem Yahoo-Opt-in
+        // identifiers: insider sources and chapters determine the list; Yahoo only with Yahoo opt-in enabled
         val ids = ExportBericht.quellenIds(voll())
         for (e in listOf("sec", "bafin", "gleif", "wikipedia", "land:worldbank", "news", "modelle", "cboe")) assertTrue(e, e in ids)
         assertFalse("yahoo", "yahoo" in ids)
@@ -203,9 +203,9 @@ class Fassung081ExportTest {
         assertEquals(listOf(ExportKapitel.INSIDER, ExportKapitel.QUELLEN), ExportBericht.kapitel(d))
         val seiten = ExportBericht.bericht(d, true)
         val alle = seiten.flatMap { texte(it) }
-        // gemischte Waehrungen: kein Gesamtbetrag, die Zeile ohne Betrag steht mit Strich
+        // mixed currencies: no total amount, the row without amount shows a dash
         assertTrue(alle.count { it == "–" } >= 3)
-        // nur grosse Halter reichen fuer das Kapitel
+        // only large holders are enough for the chapter
         assertEquals(ExportKapitel.INSIDER, ExportBericht.kapitel(ExportDaten("TST", "T", halter = listOf(ExportDaten.Halter("X", 3.0, "")))).first())
     }
 
@@ -216,7 +216,7 @@ class Fassung081ExportTest {
         assertTrue(alle.contains(ExportTexte.text(true, "sz.ereignisse")))
         assertTrue(alle.contains(ExportTexte.text(true, "sz.betroffen")))
         assertTrue(alle.contains("5,2 %"))
-        // Nur die Historie reicht fuer das Bewertungskapitel
+        // the history alone is enough for the valuation chapter
         val k = ExportBericht.kapitel(ExportDaten("TST", "T", historie = listOf(ExportDaten.Historie("KGV", List(8) { 10.0 + it }, 12.0, 15.0))))
         assertTrue(ExportKapitel.BEWERTUNG in k)
     }
@@ -231,7 +231,7 @@ class Fassung081ExportTest {
         assertFalse(ExportSchrift.bereinigen("Яндекс Łukasiewicz").contains('?'))
     }
 
-    // ---------------------------------------------------------------- Auf einen Blick (Pro und Kontra)
+    // ---------------------------------------------------------------- at a glance (pros and cons)
 
     private fun pro(de: Boolean, key: String, vararg w: String) = ExportTexte.text(de, key, w.toList())
 
@@ -244,14 +244,14 @@ class Fassung081ExportTest {
         )
         val s = ExportSchnellblick.berechnen(gut, true)
         assertTrue(s.kontra.isEmpty())
-        // Hoechstens vier, jeder mit seiner Zahl
+        // at most four, each with its number
         assertEquals(ExportSchnellblick.MAX_PUNKTE, s.pro.size)
         assertTrue(s.pro.contains(pro(true, "pk.kgvPro", "15,0", "22,0")))
         assertTrue(s.pro.contains(pro(true, "pk.modellePro", "20 %")))
         assertTrue(s.pro.contains(pro(true, "pk.zielPro", "35 %")))
-        // Englisch mit englischer Zahl
+        // English with English number
         assertTrue(ExportSchnellblick.berechnen(gut, false).pro.contains(pro(false, "pk.kgvPro", "15.0", "22.0")))
-        // Insider und Dividende, mit mehr als vier Punkten zaehlen die staerksten
+        // insiders and dividend, with more than four points the strongest count
         val mehr = ExportDaten(
             symbol = "TST", name = "T", kurs = 100.0,
             insider = listOf(ExportDaten.InsiderZeile("2026-10-01", "A", "CEO", true, 1.0), ExportDaten.InsiderZeile("2026-10-02", "B", "CFO", true, 1.0)),
@@ -274,7 +274,7 @@ class Fassung081ExportTest {
         assertTrue(k.kontra.contains(pro(true, "pk.krisenKontra", "50 %")))
         val verkaeufer = ExportDaten(symbol = "TST", name = "T", insider = List(4) { ExportDaten.InsiderZeile("2026-10-0" + (it + 1), "P" + it, "CEO", false, 1.0) })
         ExportSchnellblick.berechnen(verkaeufer, true).kontra.let { k -> assertEquals(1, k.size); assertTrue(k[0].startsWith("Insider verkaufen: 4 Meldungen, 1 Person, größter Verkäufer 4 USD")) }
-        // Ohne Grundlage kein Punkt
+        // without a basis no point
         assertTrue(ExportSchnellblick.berechnen(nurKurs(), true).leer)
     }
 
@@ -290,13 +290,13 @@ class Fassung081ExportTest {
             val titel = t.first { it.text == ExportTexte.text(de, "pk.titel") }
             val einstufung = t.first { it.text == "Kaufen" }
             val hinweis = t.first { it.text == ExportTexte.text(de, "urteil.hinweis") }
-            // Der Kasten steht vor dem Chart, die Einstufung in seiner Kopfzeile, der Hinweis direkt darunter
+            // the box stands before the chart, the rating in its header row, the note directly below
             assertTrue(titel.y < t.first { it.text == ExportTexte.text(de, "kurz.chartSchluss") }.y)
             assertTrue(hinweis.y > einstufung.y && hinweis.y - einstufung.y < 30f)
             assertTrue(t.any { it.text == ExportTexte.text(de, "pk.pro") } && t.any { it.text == ExportTexte.text(de, "pk.kontra") })
             assertTrue(t.any { it.text == ExportTexte.text(de, "pk.keine") })
         }
-        // Ohne Urteil und ohne Punkte kein Kasten
+        // without verdict and without points no box
         val leer = ExportBericht.kurzuebersicht(nurKurs(), true).first().befehle.filterIsInstance<SeitenText>()
         assertFalse(leer.any { it.text == ExportTexte.text(true, "pk.titel") })
     }

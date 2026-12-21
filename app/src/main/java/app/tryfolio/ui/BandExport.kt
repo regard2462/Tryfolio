@@ -4,10 +4,10 @@ import app.tryfolio.engine.ExportDaten
 import app.tryfolio.engine.ExportFormat
 import app.tryfolio.engine.Historie078
 
-// Zahlen der Karte "Bewertung gegen die eigene Geschichte" fuer den Bericht: dieselbe Rechnung (Historie078.bandAnsicht) mit der Ansicht
-// der Karte beim Oeffnen (ganze Reihe, nichts ausgeblendet), dazu die kuerzeren Zeitraeume, die die Karte zur Wahl anbietet.
-// kapitelWert: das Vielfache im Kapitel Bewertung, es steht nur da, wenn es um mehr als ein Viertel vom heutigen Wert abweicht (wie auf der Karte).
-// Null, wenn die Karte keinen Wert zeigt (heutiger Wert ueber der Plausibilitaetsgrenze) oder keine Wochenreihe vorliegt.
+// Numbers of the card "Bewertung gegen die eigene Geschichte" for the report: the same calculation (Historie078.bandAnsicht) with the card's
+// view on opening (whole series, nothing hidden), plus the shorter periods the card offers for selection.
+// kapitelWert: the multiple in the valuation chapter, it is only there if it differs by more than a quarter from today's value (as on the card).
+// Null if the card shows no value (today's value above the plausibility limit) or no weekly series is available.
 internal fun bandDaten(q: SpannenQuelle, kapitelWert: Double?): ExportDaten.Historie? {
     val ansicht = Historie078.bandAnsicht(q.art, q.basen, q.kurse, q.faktor, q.kurs, q.heute, q.spanne)
     if (!ansicht.plausibel) return null

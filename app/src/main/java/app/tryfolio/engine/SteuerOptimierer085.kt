@@ -8,12 +8,12 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-// Steuer- und Freibetrag-Verkaufs-Simulator fuer deutsche Depots (0.85):
-// Rechnet je Position im Plus anhand der echten Kaufposten (FIFO/LIFO/HIFO/DURCHSCHNITT) und der Teilfreistellung des Fonds
-// (Trading.teilfreistellung: Aktienfonds 30 %, Mischfonds 15 %, Renten- und Rohstofffonds 0 %) aus, wie viele Anteile ohne
-// 1 Cent Steuer verkauft werden koennen. Offener Sparer-Pauschbetrag und Verlusttoepfe werden der Reihe nach auf die Vorschlaege
-// verteilt: Was ein Vorschlag verbraucht, steht dem naechsten nicht mehr zur Verfuegung. Nicht berücksichtigt sind Vorabpauschale
-// und Kirchensteuer. In Deutschland gilt FIFO; die anderen Methoden sind eine Modellrechnung.
+// Tax and allowance sales simulator for German portfolios (0.85):
+// calculates for each position in profit, from the real purchase lots (FIFO/LIFO/HIFO/DURCHSCHNITT) and the fund's partial exemption
+// (Trading.teilfreistellung: equity funds 30 %, mixed funds 15 %, bond and commodity funds 0 %), how many units can be sold without
+// 1 cent of tax. The open saver's allowance and loss pots are distributed among the suggestions one after
+// another: what one suggestion uses up is no longer available to the next. Not considered are Vorabpauschale
+// and church tax. In Germany FIFO applies; the other methods are a model calculation.
 object SteuerOptimierer085 {
 
     data class Vorschlag(
@@ -27,7 +27,7 @@ object SteuerOptimierer085 {
         val steuerpflichtigerGewinnEur: Double,
         val teilfreistellungAktiv: Boolean,
         val nutztAktientopf: Boolean,
-        // Teilfreistellung des Fonds in Prozent (0, 15 oder 30)
+        // Partial exemption of the fund in percent (0, 15 or 30)
         val teilfreistellungPct: Int = 0,
     )
 
@@ -52,11 +52,11 @@ object SteuerOptimierer085 {
     private fun assetTyp(vp: ValuedPosition): AssetType =
         vp.position.artOderNull ?: Symbols.typeOf(vp.position.symbol)
 
-    // Anteil der Gewinne, der steuerpflichtig ist: 1 minus Teilfreistellung des Fonds
+    // Share of the gains that is taxable: 1 minus the fund's partial exemption
     private fun steuerpflichtFaktor(vp: ValuedPosition, typ: AssetType): Double =
         1.0 - Trading.teilfreistellung(vp.position.symbol, vp.position.name, typ)
 
-    // Berechnet den steuerpflichtigen Gewinn bei Verkauf von `qty` Stueck einer Position zum aktuellen Stueckpreis `price`.
+    // Calculates the taxable gain when selling `qty` units of a position at the current unit price `price`.
     fun steuerpflichtigerGewinn(
         vp: ValuedPosition,
         qty: Double,
@@ -71,8 +71,8 @@ object SteuerOptimierer085 {
         return roh to (roh * faktor)
     }
 
-    // Bestimmt per Bisektion die maximale Stueckzahl (0..position.qty), deren steuerpflichtiger Gewinn
-    // <= zielGewinnEur liegt (und > 0). Funktioniert exakt fuer FIFO, LIFO, HIFO und DURCHSCHNITT.
+    // Determines by bisection the maximum number of units (0..position.qty) whose taxable gain
+    // is <= zielGewinnEur (and > 0). Works exactly for FIFO, LIFO, HIFO and DURCHSCHNITT.
     internal fun stueckFuerZielgewinn(
         vp: ValuedPosition,
         zielGewinnEur: Double,
@@ -84,8 +84,8 @@ object SteuerOptimierer085 {
         if (vollSteuerpflichtig <= 0.01) return 0.0
         if (vollSteuerpflichtig <= zielGewinnEur) return maxQty
 
-        // Bei FIFO/LIFO/HIFO kann die Gewinnfunktion nicht streng monoton sein, wenn einzelne Posten im Minus liegen.
-        // Wir tasten zuerst in 64 Schritten den hoechsten Punkt <= zielGewinnEur ab und verfeinern danach per Bisektion.
+        // With FIFO/LIFO/HIFO the gain function may not be strictly monotonic if individual lots are at a loss.
+        // We first probe in 64 steps for the highest point <= zielGewinnEur and then refine by bisection.
         var bestQty = 0.0
         val schritte = 64
         for (i in 1..schritte) {
@@ -103,8 +103,8 @@ object SteuerOptimierer085 {
         return lo
     }
 
-    // Aktien nur in ganzen Stuecken: abrunden (mit kleiner Toleranz gegen die Rundung der Bisektion) und nachrechnen, dass der Gewinn
-    // noch ins Ziel passt; sonst ein Stueck weniger.
+    // Stocks only in whole shares: round down (with a small tolerance against the rounding of the bisection) and recheck that the gain
+    // still fits the target; otherwise one share less.
     private fun ganzeStuecke(vp: ValuedPosition, qty: Double, ziel: Double, methode: KostenbasisMethode): Double {
         var q = floor(qty + 1e-6)
         var versuche = 0
@@ -136,13 +136,13 @@ object SteuerOptimierer085 {
 
         val verluste = ArrayList<VerlustKandidat>()
         var hatAktienImPlus = false
-        // Positionen im Plus: Aktien zuerst (nur sie koennen den Aktientopf nutzen), danach die uebrigen; je Gruppe der groesste Gewinn zuerst
+        // Positions in profit: stocks first (only they can use the stock pot), then the others; per group the largest gain first
         class Kandidat(val vp: ValuedPosition, val typ: AssetType, val istAktie: Boolean, val stVoll: Double)
         val kandidaten = ArrayList<Kandidat>()
 
         for (vp in aktiv) {
             val typ = assetTyp(vp)
-            // Devisen und Krypto folgen eigenen Spekulationsfristen, nicht dem normalen Abgeltungsteuer-Topf
+            // Currencies and crypto follow their own speculation periods, not the normal flat tax pot
             if (typ == AssetType.CRYPTO || typ == AssetType.CURRENCY) continue
             val istAktie = typ == AssetType.STOCK
             val (rohVoll, stVoll) = steuerpflichtigerGewinn(vp, vp.position.qty, methode)
@@ -160,7 +160,7 @@ object SteuerOptimierer085 {
             }
         }
 
-        // Die Toepfe werden der Reihe nach verbraucht: Aktientopf (nur Aktien), allgemeiner Topf, Freibetrag
+        // The pots are used up one after another: stock pot (stocks only), general pot, allowance
         var restAktien = offenAktien
         var restAllg = offenAllg
         var restFrei = offenFreibetrag
@@ -174,7 +174,7 @@ object SteuerOptimierer085 {
             if (qty <= 1e-6) continue
             val (roh, st) = steuerpflichtigerGewinn(k.vp, qty, methode)
             if (st <= 0.5) continue
-            // Verbrauch: erst Aktientopf (nur Aktien), dann allgemeiner Topf, dann Freibetrag
+            // Consumption: first stock pot (stocks only), then general pot, then allowance
             var offen = st
             var ausAktien = 0.0
             if (k.istAktie) { ausAktien = min(restAktien, offen); restAktien -= ausAktien; offen -= ausAktien }

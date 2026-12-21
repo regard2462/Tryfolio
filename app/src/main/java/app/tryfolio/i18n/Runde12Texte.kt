@@ -3,8 +3,8 @@ package app.tryfolio.i18n
 import app.tryfolio.data.Lang
 import app.tryfolio.engine.Quellenrang
 
-// Texte der Runde 12 (Ausfall ohne Netz und mit abgeschaltetem Yahoo: Handelssperre, Gruende statt leerer Anzeigen, unvollstaendige
-// Wertungen). Ein Schluessel je Text, Platzhalter {0}; der Test vergleicht beide Sprachen.
+// Texts of round 12 (outage without network and with Yahoo switched off: trading lock, reasons instead of empty displays, incomplete
+// ratings). One key per text, placeholders {0}; the test compares both languages.
 internal object Runde12Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,7 +17,7 @@ internal object Runde12Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Anzeigename einer Quelle in der gewaehlten Sprache
+    // Display name of a source in the chosen language
     fun quelleName(schluessel: String): String = Quellenrang.name(schluessel, I18n.lang == Lang.DE)
 
     private val DE = mapOf(

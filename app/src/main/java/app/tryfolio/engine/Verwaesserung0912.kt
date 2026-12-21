@@ -6,74 +6,74 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-// [0912, IDEEN-088 Punkt 1] Verwaesserung durch Vertraege, die neue Aktien nach sich ziehen koennen, aus Meldungen und Berichten bei der SEC:
-//  - ATM-Programm ("at the market", Sales Agreement, Equity Distribution Agreement) in 424B5, 8-K und dem Bericht der Firma
-//  - Wandelanleihen und Warrants mit variablem Wandlungspreis (Abschlag auf Kurse der letzten Tage) im Anhang von 10-Q und 10-K
-//  - genehmigte gegen ausstehende Aktien (XBRL CommonStockSharesAuthorized und CommonStockSharesOutstanding aus den companyfacts)
-//    und ein Antrag auf mehr genehmigte Aktien (DEF 14A)
-// Reine Textregeln und Rechnung ohne Netz. Die Regeln brauchen jeweils mehrere Merkmale im selben Satz oder Umfeld, damit Buchhaltungs-
-// Vokabular ("conversion price" in jeder Wandelanleihe, "market" in jedem Bericht) allein nichts meldet. Treffer sind Hinweise aus dem
-// Wortlaut, kein Befund: Der Text eines Berichts kann ein beendetes Programm nennen.
+// [0912, IDEEN-088 item 1] Dilution through contracts that can entail new shares, from filings and reports with the SEC:
+//  - ATM program ("at the market", Sales Agreement, Equity Distribution Agreement) in 424B5, 8-K and the company's report
+//  - convertible bonds and warrants with a variable conversion price (discount to prices of the last days) in the notes of 10-Q and 10-K
+//  - authorised versus outstanding shares (XBRL CommonStockSharesAuthorized and CommonStockSharesOutstanding from the companyfacts)
+//    and a proposal for more authorised shares (DEF 14A)
+// Pure text rules and calculation without network. The rules each need several features in the same sentence or context, so that accounting
+// vocabulary ("conversion price" in every convertible bond, "market" in every report) alone reports nothing. Hits are indications from the
+// wording, not a finding: the text of a report may name a terminated program.
 object VerwaesserungText {
 
-    // [0.90] Begriffe, die genehmigt() aus den companyfacts liest (FaktenFilter)
+    // [0.90] Terms that genehmigt() reads from the companyfacts (FaktenFilter)
     val BEGRIFFE: Set<String> = setOf("CommonStockSharesAuthorized", "CommonStockSharesOutstanding", "EntityCommonStockSharesOutstanding")
 
-    // Bitmaske der Funde
+    // Bit mask of the findings
     const val ATM = 1
     const val WANDEL = 2
     const val GENEHMIGT = 4
     const val ERHOEHUNG = 8
 
-    // Nur im gelesenen Dokument (nie in der Maske der Vertraege): der Text meldet das ATM-Programm als beendet
+    // Only in the document read (never in the mask of the contracts): the text reports the ATM program as terminated
     const val BEENDET = 16
 
-    // Anteil der genehmigten Aktien, ab dem der Fund gilt (ausgegeben durch genehmigt)
+    // Share of the authorised shares from which the finding applies (issued divided by authorised)
     const val GENEHMIGT_AB = 0.90
 
     // ------------------------------------------------------------ Text
 
-    // Text in einer Zeile mit geraden Anfuehrungszeichen und Bindestrichen, Kleinschreibung (die Regeln sind klein geschrieben)
+    // Text on one line with straight quotes and hyphens, lower case (the rules are written in lower case)
     internal fun glatt(text: String): String = text.lowercase()
         .replace(Regex("[\\u2010-\\u2015\\u2212]"), "-").replace(Regex("[\\u201C\\u201D\\u201E\\u00AB\\u00BB]"), "\"").replace(Regex("[\\u2018\\u2019]"), "'")
         .replace(Char(0xA0), ' ').replace(Regex("\\s+"), " ")
-        // Punkte in Abkuerzungen und Anfangsbuchstaben ("Co.,", "H.C. Wainwright", "U.S.") enden keinen Satz; die Regeln suchen innerhalb eines Satzes
+        // Periods in abbreviations and initials ("Co.,", "H.C. Wainwright", "U.S.") end no sentence; the rules search within a sentence
         .replace(Regex("\\b(co|inc|corp|ltd|llc|lp|no|nos)\\."), "\$1").replace(Regex("\\b([a-z])\\.(?=[ a-z])"), "\$1")
 
     private const val IM_MARKT = "at[- ]the[- ]market"
     private const val VERTRAG = "(?:sales|equity distribution|open market sale|controlled equity offering|at market issuance sales|equity offering sales|capital on demand(?:\\(tm\\))? sales|sales agency|equity sales|at-the-market issuance sales)(?: agency)? agreement"
 
-    // Luecke innerhalb eines Satzes: kein Punkt, ausser in Zahlen ("$0.00001 per share" steht oft zwischen Programm und Vertrag)
+    // Gap within a sentence: no period, except in numbers ("$0.00001 per share" often stands between program and contract)
     private const val LUECKE = "(?:[^.]|\\.(?=\\d))"
 
     private val ATM_MIT_VERTRAG = Regex("$IM_MARKT$LUECKE{0,400}$VERTRAG|$VERTRAG$LUECKE{0,400}$IM_MARKT")
     private val ATM_ABKUERZUNG = Regex("\\batm (?:program|offering|facility|agreement|sales agreement|equity program)\\b")
     private val ATM_VERTRAG_ALLEIN = Regex("\\b(?:open market sale agreement|equity distribution agreement|controlled equity offering(?:\\(sm\\))? sales agreement)\\b")
     private val ATM_VERKAUFSSTELLE = Regex("$IM_MARKT (?:offering|offerings|issuance|program)$LUECKE{0,300}(?:sales agent|placement agent|agent)")
-    // Titelseite einer Prospektergaenzung: der Betrag steht vor der Aktiengattung ("Up to $8,000,000 Common Stock"); ein Kreditrahmen in einer 8-K zaehlt nicht
+    // Cover page of a prospectus supplement: the amount stands before the share class ("Up to $8,000,000 Common Stock"); a credit line in an 8-K does not count
     private val KREDIT = Regex("credit|revolv|loan|borrow|drawn")
     private val BETRAG_TITEL = Regex("up to (?:an aggregate (?:offering price|amount) of )?\\$\\s?([\\d.,]+)\\s*(million|billion)?\\s*(?:of )?(?:our )?(?:shares of )?(?:common stock|ordinary shares|american depositary|class a)")
     private val BETRAG = Regex("up to (?:an aggregate (?:offering price|amount) of )?\\$\\s?([\\d.,]+)\\s*(million|billion)?")
 
-    // ATM-Programm im Text einer Einreichung. betrag: Hoechstbetrag in Dollar, wenn genannt (null sonst). Gesucht wird in den ersten
-    // 60 000 Zeichen (bei 424B5 und 8-K steht es auf der Titelseite oder im ersten Abschnitt, im Bericht in Liquiditaet und Anhang).
+    // ATM program in the text of a filing. betrag: maximum amount in dollars, if stated (null otherwise). Searched in the first
+    // 60 000 characters (for 424B5 and 8-K it is on the cover page or in the first section, in the report in liquidity and notes).
     class Atm(val betrag: Double?)
 
     fun atm(text: String): Atm? {
         val t = glatt(text.take(1_500_000))
-        // Ein Satz, der "at the market" und einen Vertragsnamen verbindet, oder ein Vertragsname, der nur fuer ATM-Programme steht,
-        // oder die Abkuerzung ATM mit Programm; ein bloßes "at the market" (etwa "Aufträge zum Marktpreis") zaehlt nicht
+        // A sentence that connects "at the market" and a contract name, or a contract name that stands only for ATM programs,
+        // or the abbreviation ATM with program; a bare "at the market" (e.g. "Aufträge zum Marktpreis" (orders at market price)) does not count
         val treffer = ATM_MIT_VERTRAG.find(t) ?: ATM_ABKUERZUNG.find(t) ?: ATM_VERTRAG_ALLEIN.find(t) ?: ATM_VERKAUFSSTELLE.find(t) ?: return null
-        // Boersenhandel mit eigenen Aktien einer Bank oder Kurs "am Markt" ohne Verkauf neuer Aktien: Der Treffer braucht Aktien in der Naehe
+        // Exchange trading in a bank's own shares or price "at the market" without a sale of new shares: the hit needs shares nearby
         val umfeld = t.substring(maxOf(0, treffer.range.first - 600), minOf(t.length, treffer.range.last + 1200))
         if (!Regex("\\b(?:shares|common stock|ordinary shares|american depositary|ads)\\b").containsMatchIn(umfeld)) return null
         val b = BETRAG.find(umfeld)?.let { m ->
-            // Ein Kreditrahmen ("up to $20 million may be drawn under the credit facility") ist kein Programm ueber neue Aktien
+            // A credit line ("up to $20 million may be drawn under the credit facility") is not a program about new shares
             if (KREDIT.containsMatchIn(umfeld.substring(m.range.last + 1).take(100))) return@let null
             val zahl = m.groupValues[1].trimEnd('.', ',').replace(",", "").toDoubleOrNull() ?: return@let null
             zahl * when (m.groupValues[2]) { "million" -> 1e6; "billion" -> 1e9; else -> 1.0 }
         }?.takeIf { it >= 1_000_000.0 }
-        // Prospektergaenzung: der Hoechstbetrag steht auf der Titelseite ("Up to $5,000,000 Common Stock"), weit vor der Stelle des Vertrags
+        // Prospectus supplement: the maximum amount is on the cover page ("Up to $5,000,000 Common Stock"), far before the position of the contract
         ?: if (treffer.range.first < 12_000) BETRAG_TITEL.find(t.take(3_000))?.let { m ->
             val zahl = m.groupValues[1].trimEnd('.', ',').replace(",", "").toDoubleOrNull() ?: return@let null
             zahl * when (m.groupValues[2]) { "million" -> 1e6; "billion" -> 1e9; else -> 1.0 }
@@ -81,10 +81,10 @@ object VerwaesserungText {
         return Atm(b)
     }
 
-    // ------------------------------------------------------------ Beendetes ATM-Programm
-    // Beendigung steht in der 8-K (Item 1.02), im Bericht oder in einer Prospektergaenzung als Aussage in der Vergangenheit ("terminated the
-    // Sales Agreement"). Vertragsklauseln ("may be terminated by either party", "until terminated") und Verneinungen zaehlen nicht, ebenso
-    // nicht der Ersatz durch einen neuen Vertrag in derselben Meldung.
+    // ------------------------------------------------------------ Terminated ATM program
+    // Termination stands in the 8-K (Item 1.02), in the report or in a prospectus supplement as a statement in the past tense ("terminated the
+    // Sales Agreement"). Contract clauses ("may be terminated by either party", "until terminated") and negations do not count, nor
+    // does replacement by a new contract in the same filing.
     private val BEENDET_VERB = Regex(
         "\\b(?:we|us|company|parties|issuer|registrant|agent|(?:[a-z.&,-]+ ){1,4}(?:and|&) (?:[a-z.&,-]+ ){0,3}[a-z.&,-]+) (?:have |has |had |hereby |mutually |each |both |voluntarily |also |subsequently |then )*terminated\\b" +
             "|\\b(?:was|were|been|hereby|now) (?:mutually |voluntarily |effectively |subsequently |duly )?terminated\\b" +
@@ -95,8 +95,8 @@ object VerwaesserungText {
     private val BEENDET_ERSATZ = Regex("\\b(?:replac\\w+|supersed\\w+|in lieu|in place of|amended and restated|new (?:sales|equity distribution|at[- ]the[- ]market|open market|controlled equity|atm)|simultaneously|concurrently|successor)\\b")
     private val ATM_BEZUG = Regex("sales agreement|equity distribution|at[- ]the[- ]market|\\batm\\b|open market sale|controlled equity|sales agency|equity offering|offering agreement")
 
-    // streng: der Text muss auch sonst ein ATM-Programm nennen (Bericht, Prospektergaenzung). Eine 8-K mit Item 1.02 steht fuer sich:
-    // der Satz nennt den Vertrag, Aktien oder ein Verkaufsstelle muessen im Text vorkommen.
+    // streng: the text must also name an ATM program otherwise (report, prospectus supplement). An 8-K with Item 1.02 stands on its own:
+    // the sentence names the contract, shares or a sales agent must occur in the text.
     fun atmBeendet(text: String, streng: Boolean = true): Boolean {
         val t = glatt(text.take(6_000_000))
         if (streng && atm(t) == null) return false
@@ -106,7 +106,7 @@ object VerwaesserungText {
             val r = satzUm(t, m.range.first)
             val satz = t.substring(r.first, minOf(t.length, r.last + 1))
             if (!ATM_BEZUG.containsMatchIn(satz)) continue
-            // Verneinung oder Bedingung unmittelbar vor dem Verb ("has not terminated", "if the agreement is terminated")
+            // Negation or condition directly before the verb ("has not terminated", "if the agreement is terminated")
             val vor = t.substring(maxOf(r.first, m.range.first - 40), m.range.first + m.value.indexOf("terminated").coerceAtLeast(0))
             if (BEENDET_VERNEINT.containsMatchIn(vor) || Regex("\\b(?:be|may|can|shall|will|would|could) (?:\\w+ ){0,2}$").containsMatchIn(vor)) continue
             val naechster = t.indexOf(". ", r.last + 1).let { e -> if (e < 0) t.length else minOf(t.length, e + 1) }
@@ -116,14 +116,14 @@ object VerwaesserungText {
         return false
     }
 
-    // Wandelanleihen oder Warrants mit variablem Preis: der Satz nennt eine Wandlung oder Ausuebung und einen Preis, der aus Kursen der
-    // letzten Tage mit Abschlag folgt, oder ausdruecklich einen variablen Wandlungspreis oder Full-Ratchet-Schutz bei Warrants.
+    // Convertible bonds or warrants with a variable price: the sentence names a conversion or exercise and a price that follows from prices of the
+    // last days with a discount, or explicitly a variable conversion price or full ratchet protection for warrants.
     private val VARIABEL_AUSDRUECKLICH = Regex("\\bvariable (?:conversion|exercise) (?:price|rate)\\b|\\bfull[- ]ratchet\\b[^.]{0,200}(?:warrant|convertible|conversion)|(?:warrant|convertible)[^.]{0,200}\\bfull[- ]ratchet\\b")
     private val NUR_BEISPIEL = Regex("\\b(?:may|could|would|might) (?:also )?(?:be|become) convertible\\b|\\bnon-convertible\\b")
     private val ABSCHLAG = Regex("\\bdiscount\\b[^.]{0,60}\\b(?:to|of|from)\\b[^.]{0,40}\\b(?:lowest|volume[- ]weighted|vwap|average|closing|trading price|market price)|\\d{2,3}(?:\\.\\d+)?% of (?:the )?(?:lowest|average|volume[- ]weighted|vwap|closing|market|trading)")
     private val SCHULDTITEL = Regex("\\b(?:notes?|debentures?|preferred|convertible|warrants?)\\b")
 
-    // Satz um die Stelle i: bis zum naechsten Punkt mit Leerzeichen davor und danach, hoechstens 500 Zeichen je Seite
+    // Sentence around position i: up to the next period with space before and after, at most 500 characters per side
     private fun satzUm(t: String, i: Int): IntRange {
         var von = maxOf(0, i - 500)
         val vp = t.lastIndexOf(". ", i)
@@ -147,7 +147,7 @@ object VerwaesserungText {
         return false
     }
 
-    // Antrag auf mehr genehmigte Aktien in einer Einladung zur Hauptversammlung (DEF 14A, PRE 14A)
+    // Proposal for more authorised shares in an invitation to the annual general meeting (DEF 14A, PRE 14A)
     private val ERHOEHUNG_ANTRAG = Regex(
         "(?:proposal|amend\\w*|vote)[^.]{0,300}\\bincrease (?:the )?(?:total |aggregate )?(?:number of )?(?:our )?(?:authorized|authorised)(?: number of)? shares(?: of (?:our )?common stock)?" +
             "|\\bincrease (?:the )?(?:total |aggregate )?(?:number of )?(?:our )?(?:authorized|authorised)(?: number of)? shares of (?:our )?common stock (?:from|by|to)\\b",
@@ -155,9 +155,9 @@ object VerwaesserungText {
 
     fun erhoehungGenehmigt(text: String): Boolean = ERHOEHUNG_ANTRAG.containsMatchIn(glatt(text))
 
-    // ------------------------------------------------------------ Genehmigte gegen ausstehende Aktien (companyfacts)
+    // ------------------------------------------------------------ Authorised versus outstanding shares (companyfacts)
 
-    // anteil: ausgegebene durch genehmigte Aktien (0 bis 1); ende: Stichtag der Angabe
+    // anteil: issued divided by authorised shares (0 to 1); ende: reference date of the figure
     class Genehmigt(val genehmigt: Double, val ausgegeben: Double, val anteil: Double, val ende: String)
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -174,9 +174,9 @@ object VerwaesserungText {
         }
     }
 
-    // Juengste Bilanz, in der genehmigte und ausgegebene Aktien derselben Einreichung stehen. Ausgegeben: CommonStockSharesOutstanding,
-    // sonst das Deckblatt (dei). Ein Anteil ueber 1,05 widerspricht sich (mehrere Gattungen, nur eine genannt) und gilt nicht. Stichtag
-    // hoechstens 18 Monate vor heute (JJJJ-MM-TT).
+    // Latest balance sheet in which authorised and issued shares of the same filing stand. Issued: CommonStockSharesOutstanding,
+    // otherwise the cover page (dei). A ratio above 1.05 contradicts itself (several share classes, only one named) and does not apply. Reference date
+    // at most 18 months before today (YYYY-MM-DD).
     fun genehmigt(factsText: String, heute: String): Genehmigt? = runCatching {
         val facts = (json.parseToJsonElement(factsText) as? JsonObject)?.get("facts") as? JsonObject ?: return@runCatching null
         val gaap = facts["us-gaap"] as? JsonObject ?: return@runCatching null
@@ -197,10 +197,10 @@ object VerwaesserungText {
         null
     }.getOrNull()
 
-    // ------------------------------------------------------------ Ergebnis
+    // ------------------------------------------------------------ Result
 
-    // Funde einer Firma: maske (ATM, WANDEL, GENEHMIGT, ERHOEHUNG), Hoechstbetrag des ATM-Programms (0 unbekannt) und Anteil der
-    // genehmigten Aktien (0 unbekannt)
+    // Findings of a company: maske (ATM, WANDEL, GENEHMIGT, ERHOEHUNG), maximum amount of the ATM program (0 unknown) and share of
+    // authorised shares (0 unknown)
     data class Vertraege(val maske: Int = 0, val atmBetrag: Double = 0.0, val genehmigtAnteil: Double = 0.0) {
         val leer: Boolean get() = maske == 0
     }
@@ -211,7 +211,7 @@ object VerwaesserungText {
         if (wandel) m = m or WANDEL
         val voll = genehmigt != null && genehmigt.anteil >= GENEHMIGT_AB
         if (voll) m = m or GENEHMIGT
-        // Ein Antrag auf mehr genehmigte Aktien zaehlt mit dem Stand der genehmigten Aktien, auch wenn er noch unter 90 % liegt
+        // A proposal for more authorised shares counts together with the level of authorised shares, even if it is still below 90 %
         if (erhoehung) m = m or ERHOEHUNG
         return Vertraege(m, atm?.betrag ?: 0.0, if (genehmigt != null && (voll || erhoehung)) genehmigt.anteil else 0.0)
     }

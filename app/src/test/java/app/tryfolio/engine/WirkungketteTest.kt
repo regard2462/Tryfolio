@@ -18,10 +18,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Wirkungskette: Einordnung der Nasdaq-Ereignisnamen, Ueberraschung mit Vorzeichen, Kettenwahl und Gegenprobe.
+// Chain of effects: classification of the Nasdaq event names, surprise with sign, chain choice and counter-check.
 class WirkungketteTest {
 
-    // gekuerzte Antwort der Nasdaq (economicevents, Termine des 6.11.2026, Arbeitsmarktbericht)
+    // shortened response from Nasdaq (economicevents, events of 6.11.2026, jobs report)
     private val antwort = """{"data":{"rows":[{"gmt":"08:30","country":"United States","eventName":"Average Hourly Earnings","actual":"0.4%","consensus":"0.3%","previous":"0.3%","description":""},{"gmt":"08:30","country":"United States","eventName":"Average Hourly Earnings (YoY)","actual":"3.1%","consensus":"2.9%","previous":"3.2%","description":""},{"gmt":"08:30","country":"United States","eventName":"Nonfarm Payrolls","actual":"165K","consensus":"65K","previous":"60K","description":""},{"gmt":"08:30","country":"United States","eventName":"Unemployment Rate","actual":"4.1%","consensus":"4.2%","previous":"4.2%","description":""}]},"status":{"rCode":200}}"""
 
     private val tag = LocalDate.of(2026, 11, 6)
@@ -57,7 +57,7 @@ class WirkungketteTest {
         assertEquals(Art.ZINSENTSCHEID, Wirkungskette.art("Fed Interest Rate Decision"))
         assertEquals(Art.ZINSENTSCHEID, Wirkungskette.art("ECB Interest Rate Decision"))
         assertEquals(Art.ZINSENTSCHEID, Wirkungskette.art("BoJ Interest Rate Decision"))
-        // zaehlen nicht
+        // do not count
         assertNull(Wirkungskette.art("Bavaria CPI"))
         assertNull(Wirkungskette.art("CPI Index, n.s.a."))
         assertNull(Wirkungskette.art("Unemployment Rate n.s.a."))
@@ -85,24 +85,24 @@ class WirkungketteTest {
         val p = liste.mapNotNull { Wirkungskette.ueberraschung(it) }.associateBy { it.name }
         assertEquals(Lage.STAERKER, p.getValue("Nonfarm Payrolls").lage)
         assertEquals(Bezug.ERWARTUNG, p.getValue("Nonfarm Payrolls").bezug)
-        // niedrigere Arbeitslosenquote heisst staerker
+        // lower unemployment rate means stronger
         assertEquals(Lage.STAERKER, p.getValue("Unemployment Rate").lage)
-        // Loehne hoeher: staerker im Sinne von hoeheren Preisen
+        // wages higher: stronger in the sense of higher prices
         assertEquals(Lage.STAERKER, p.getValue("Average Hourly Earnings").lage)
-        // hoehere Quote waere schwaecher
+        // higher rate would be weaker
         val schwach = Wirkungskette.ueberraschung(t(us, "Unemployment Rate", "4.5%", "4.2%"))!!
         assertEquals(Lage.SCHWAECHER, schwach.lage)
     }
 
     @Test
     fun imRahmenDerErwartung() {
-        // Erstantraege 194K gegen 198K: im Rahmen
+        // Initial claims 194K versus 198K: in line
         assertEquals(Lage.ERWARTET, Wirkungskette.ueberraschung(t(us, "Initial Jobless Claims", "194K", "198K", "195K"))!!.lage)
         assertEquals(Lage.ERWARTET, Wirkungskette.ueberraschung(t(us, "CPI", "0.6%", "0.6%", "0.4%"))!!.lage)
         assertEquals(Lage.ERWARTET, Wirkungskette.ueberraschung(t("Euro Zone", "ECB Interest Rate Decision", "2.65%", "2.65%", "2.65%"))!!.lage)
-        // Core CPI 0,3 gegen 0,2: hoeher
+        // Core CPI 0.3 versus 0.2: higher
         assertEquals(Lage.STAERKER, Wirkungskette.ueberraschung(t(us, "Core CPI", "0.3%", "0.2%", "0.3%"))!!.lage)
-        // chinesischer Einkaufsmanagerindex 49,3 gegen 49,9: schwaecher
+        // Chinese purchasing managers' index 49.3 versus 49.9: weaker
         assertEquals(Lage.SCHWAECHER, Wirkungskette.ueberraschung(t("China", "Manufacturing PMI", "49.3", "49.9", "50.1"))!!.lage)
     }
 
@@ -114,7 +114,7 @@ class WirkungketteTest {
         val z = Wirkungskette.ueberraschung(t("Japan", "BoJ Interest Rate Decision", "1.50%", null, "1.25%"))!!
         assertEquals(Bezug.VORWERT, z.bezug)
         assertEquals(Lage.STAERKER, z.lage)
-        // ohne Istwert oder ohne jeden Vergleich keine Ueberraschung
+        // without actual value or without any comparison no surprise
         assertNull(Wirkungskette.ueberraschung(t(us, "Nonfarm Payrolls", null, "65K", "60K")))
         assertNull(Wirkungskette.ueberraschung(t(us, "Nonfarm Payrolls", "165K", null, null)))
         assertNull(Wirkungskette.ueberraschung(t("Brazil", "GDP", "1.0%", "0.9%")))
@@ -124,14 +124,14 @@ class WirkungketteTest {
     fun arbeitsmarktberichtIstHeiss() {
         val liste = NasdaqKalender.wirtschaftLesen(antwort, tag)!!
         val a = Wirkungskette.aussage(tag.toEpochDay(), Region.US, liste)!!
-        // Arbeitsmarkt stark und Loehne hoeher
+        // Labour market strong and wages higher
         assertEquals(Fall.HEISS, a.fall)
         assertEquals("Nonfarm Payrolls", a.kopf!!.name)
         val k = a.kette!!
         assertEquals(ZinsFolge.ERHOEHUNG_MEHR, k.zins)
         assertTrue(Sektor.TECH in k.belastet && Sektor.IMMOBILIEN in k.belastet)
         assertTrue(Sektor.BANKEN in k.gestuetzt)
-        // staerkere Waehrung: Exporteure belastet
+        // stronger currency: exporters burdened
         assertTrue(Sektor.EXPORTEURE in k.belastet)
     }
 
@@ -150,9 +150,9 @@ class WirkungketteTest {
         assertEquals(Fall.INFLATION_HOCH, fall(cpiHoch))
         assertEquals(Fall.INFLATION_NIEDRIG, fall(cpiNiedrig))
         assertEquals(Fall.ERWARTET, fall(t(us, "Initial Jobless Claims", "194K", "198K", "195K"), t(us, "CPI", "0.6%", "0.6%", "0.4%")))
-        // gegenlaeufig ohne Mehrheit: Beschaeftigung stark (2), Quote schlechter (2)
+        // opposing without majority: employment strong (2), rate worse (2)
         assertEquals(Fall.GEMISCHT, fall(stark, t(us, "Unemployment Rate", "4.6%", "4.2%")))
-        // Zinsentscheide
+        // Rate decisions
         assertEquals(Fall.ZINS_ERWARTET, fall(t(us, "Fed Interest Rate Decision", "4.00%", "4.00%", "4.00%")))
         assertEquals(Fall.ZINS_LOCKERER, fall(t(us, "Fed Interest Rate Decision", "3.75%", "4.00%", "4.00%")))
         assertEquals(Fall.ZINS_STRAFFER, fall(t(us, "Fed Interest Rate Decision", "4.25%", "4.00%", "4.00%")))
@@ -164,16 +164,16 @@ class WirkungketteTest {
         assertEquals(ZinsFolge.SENKUNG_MEHR, schwach.zins)
         assertTrue(Sektor.TECH in schwach.gestuetzt && Sektor.IMMOBILIEN in schwach.gestuetzt && Sektor.VERSORGER in schwach.gestuetzt)
         assertTrue(Sektor.BANKEN in schwach.belastet && Sektor.ZYKLIKER in schwach.belastet)
-        // Japan: staerkerer Yen belastet Exporteure
+        // Japan: stronger yen burdens exporters
         val jp = Wirkungskette.kette(Fall.STARK, Region.JP)!!
         assertTrue(Sektor.EXPORTEURE in jp.belastet)
-        // China: Rohstoffe, Luxus
+        // China: commodities, luxury
         val cn = Wirkungskette.kette(Fall.STARK, Region.CN)!!
         assertTrue(Sektor.ROHSTOFFE in cn.gestuetzt && Sektor.LUXUS in cn.gestuetzt)
         assertEquals(ZinsFolge.LOCKERUNG_WENIGER, cn.zins)
         val cnSchwach = Wirkungskette.kette(Fall.SCHWACH, Region.CN)!!
         assertTrue(Sektor.ROHSTOFFE in cnSchwach.belastet)
-        // Zinsueberraschung: keine Banken
+        // Rate surprise: no banks
         assertTrue(Sektor.BANKEN !in Wirkungskette.kette(Fall.ZINS_STRAFFER, Region.EURO)!!.gestuetzt)
         assertNull(Wirkungskette.kette(Fall.ERWARTET, Region.US))
         assertNull(Wirkungskette.kette(Fall.GEMISCHT, Region.US))
@@ -194,7 +194,7 @@ class WirkungketteTest {
         assertNull(Wirkungskette.einzel(t(us, "Nonfarm Payrolls", null, "65K", "60K")))
     }
 
-    // ------------------------------------------------------------ Gegenprobe
+    // ------------------------------------------------------------ Counter-check
 
     private fun kerzen(tg: LocalDate, davor: Double, danach: Double): List<Candle> {
         val ms = tg.toEpochDay() * 86_400_000L + 14 * 3_600_000L
@@ -221,7 +221,7 @@ class WirkungketteTest {
         val rendite = r.zeilen.first { it.art == Wirkungskette.ZeilenArt.RENDITE }
         assertEquals(6.0, rendite.aenderung, 1e-6)
         assertEquals(true, rendite.passt)
-        // Tech faellt 1,5 % bei Index minus 0,5 %: belastet, passt
+        // Tech falls 1.5 % with index at minus 0.5 %: burdened, fits
         val tech = r.sektoren.first { it.schluessel == "TECH" }
         assertEquals(-1.5, tech.aenderung, 0.01)
         assertEquals(true, tech.passt)
@@ -248,8 +248,8 @@ class WirkungketteTest {
     fun yenInvertiertUndZinspfad() {
         val a = Wirkungskette.aussage(tag.toEpochDay(), Region.JP, listOf(t("Japan", "Unemployment Rate", "2.4%", "2.5%", "2.5%"), t("Japan", "Retail Sales", "4.0%", "3.3%", "2.9%")))!!
         assertEquals(Fall.STARK, a.fall)
-        // Dollar je Yen faellt: der Yen wird staerker, wie die Kette sagt
-        // Der Termin liegt nach Handelsschluss in Tokio am Freitag: Die Reaktion zaehlt am Montag
+        // Dollar per yen falls: the yen gets stronger, as the chain says
+        // The event is after the close in Tokyo on Friday: the reaction counts on Monday
         assertEquals(LocalDate.of(2026, 11, 9).toEpochDay(), a.handelstag)
         val r = Wirkungskette.reaktion(a, kurse(LocalDate.ofEpochDay(a.handelstag), mapOf("JPY=X" to (158.0 to 157.0), "^N225" to (60000.0 to 60300.0))))
         val yen = r.zeilen.first { it.art == Wirkungskette.ZeilenArt.WAEHRUNG }

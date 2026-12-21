@@ -11,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// 0.86 Zuordnung von Meldungen zu gleichnamigen Firmen in verschiedenen Laendern. Erfundene Firmen: Nordlicht, Inc. (USA, Dollar,
-// Kuerzel NRDL) und Nordlicht AB (Schweden, Kronen, Kuerzel NRDL.ST). Eine Meldung in Kronen gehoert nur der schwedischen.
+// 0.86 assignment of news to same-named companies in different countries. Invented companies: Nordlicht, Inc. (USA, dollar,
+// ticker NRDL) and Nordlicht AB (Sweden, kronor, ticker NRDL.ST). A news item in kronor belongs only to the Swedish one.
 class Fassung086NewsZuordnungTest {
 
     private val usFirma = NewsZuordnung.kontext("Nordlicht, Inc.", "NRDL", "", listOf("USD"))!!
@@ -25,7 +25,7 @@ class Fassung086NewsZuordnungTest {
     @Before @After
     fun aufraeumen() = NewsZuordnung.leeren()
 
-    // ---- Waehrung
+    // ---- currency
 
     @Test(timeout = 10000)
     fun kurszielInKronenGehoertDerSchwedischenFirma() {
@@ -68,9 +68,9 @@ class Fassung086NewsZuordnungTest {
 
     @Test(timeout = 10000)
     fun betragOhneKursbezugOderOhneBekanntesLandBleibt() {
-        // Ein Auftrag in Kronen sagt nichts darueber, welche Firma gemeint ist
+        // an order in kronor says nothing about which company is meant
         assertTrue(NewsZuordnung.passt("Nordlicht erhält Auftrag über 500 Mio. Kronen", "", usFirma))
-        // Ohne bekanntes Land (kein Suffix, keine ISIN, keine Rechtsform) prueft nichts
+        // without a known country (no suffix, no ISIN, no legal form) nothing is checked
         val unbekannt = NewsZuordnung.kontext("Nordlicht", "NRDL", "", listOf("USD"))!!
         assertTrue(unbekannt.laender.isEmpty())
         assertTrue(NewsZuordnung.passt(kronenZiel, "", unbekannt))
@@ -91,7 +91,7 @@ class Fassung086NewsZuordnungTest {
         assertTrue(NewsZuordnung.betraege("Quartal 3 mit 12 Prozent Wachstum").isEmpty())
     }
 
-    // ---- Rechtsform
+    // ---- legal form
 
     @Test(timeout = 10000)
     fun rechtsformHinterDemNamenEntscheidet() {
@@ -100,9 +100,9 @@ class Fassung086NewsZuordnungTest {
         assertTrue(NewsZuordnung.passt("Nordlicht, Inc. wins federal contract", "", usFirma))
         assertFalse(NewsZuordnung.passt("Nordlicht, Inc. wins federal contract", "", seFirma))
         assertFalse(NewsZuordnung.passt("Nordlicht ASA raises guidance", "", seFirma))
-        // Das Wort "as" hinter dem Namen ist keine Rechtsform
+        // the word "as" after the name is not a legal form
         assertTrue(NewsZuordnung.passt("Nordlicht as a supplier gains share", "", usFirma))
-        // Beide Formen im Titel: die passende genuegt
+        // both forms in the title: the matching one is enough
         assertTrue(NewsZuordnung.passt("Nordlicht Inc. and Nordlicht AB announce talks", "", usFirma))
     }
 
@@ -118,19 +118,19 @@ class Fassung086NewsZuordnungTest {
         assertTrue(NewsZuordnung.passt("Nordlicht, Inc. Kursziel 150 Kronen", "", usFirma))
     }
 
-    // ---- Mehrdeutige Namen
+    // ---- Ambiguous names
 
     @Test(timeout = 10000)
     fun mehrdeutigerNameBrauchtEinMerkmal() {
-        // Aus der Namenssuche ohne Betrag und ohne Merkmal: verworfen
+        // from the name search without amount and without feature: discarded
         assertFalse(NewsZuordnung.passt("Nordlicht erhält neuen Großauftrag", "", usMehrdeutig, ausSuche = true))
         assertFalse(NewsZuordnung.passt("Nordlicht erhält neuen Großauftrag", "", seMehrdeutig, ausSuche = true))
-        // Mit Kuerzel, Rechtsform oder Betrag in der passenden Waehrung: angenommen
+        // with ticker, legal form or amount in the matching currency: accepted
         assertTrue(NewsZuordnung.passt("Nordlicht (NASDAQ: NRDL) erhält neuen Großauftrag", "", usMehrdeutig, ausSuche = true))
         assertTrue(NewsZuordnung.passt("Nordlicht, Inc. erhält neuen Großauftrag", "", usMehrdeutig, ausSuche = true))
         assertTrue(NewsZuordnung.passt("Nordlicht erhält Auftrag über 500 Mio. Kronen", "", seMehrdeutig, ausSuche = true))
         assertFalse(NewsZuordnung.passt("Nordlicht erhält Auftrag über 500 Mio. Kronen", "", usMehrdeutig, ausSuche = true))
-        // Meldungen der Kennung des Wertpapiers (Yahoo) und eindeutige Namen bleiben
+        // news of the security's identifier (Yahoo) and unique names stay
         assertTrue(NewsZuordnung.passt("Nordlicht erhält neuen Großauftrag", "", usMehrdeutig, ausSuche = false))
         assertTrue(NewsZuordnung.passt("Nordlicht erhält neuen Großauftrag", "", usFirma, ausSuche = true))
     }
@@ -142,17 +142,17 @@ class Fassung086NewsZuordnungTest {
             Instrument("SAP.DE", "SAP", AssetType.STOCK, "EUR", "DE0007164600"),
         )
         assertTrue(NewsZuordnung.mehrdeutig("Nordlicht, Inc.", "NRDL", "", katalog))
-        // Dieselbe Firma an anderer Boerse (gleiche ISIN) ist nicht mehrdeutig
+        // the same company on another exchange (same ISIN) is not ambiguous
         assertFalse(NewsZuordnung.mehrdeutig("Nordlicht AB (publ)", "NRDL.F", "SE0000000001", katalog))
         assertFalse(NewsZuordnung.mehrdeutig("SAP", "SAP", "US8030542042", katalog.take(1)))
-        // Gemerkter Suchtreffer: Firma gleichen Namens in anderem Land
+        // remembered search hit: company of the same name in another country
         assertTrue(NewsZuordnung.andereFirma("Nordlicht, Inc.", "NRDL", "Nordlicht AB (publ)", "NRDL.ST"))
         assertFalse(NewsZuordnung.andereFirma("Nordlicht, Inc.", "NRDL", "Nordlicht Inc", "NRDL.NE"))
         NewsZuordnung.mehrdeutigMerken(app.tryfolio.market.Gleichwerte.stamm("Beispiel Holding, Inc."))
         assertTrue(NewsZuordnung.mehrdeutig("Beispiel Holding, Inc.", "BSPL", "", emptyList()))
     }
 
-    // ---- Waage
+    // ---- Scale
 
     private fun waageThemen(titel: String, k: NewsZuordnung.Kontext) =
         BullBear.auswerten(
@@ -163,11 +163,11 @@ class Fassung086NewsZuordnungTest {
     fun waageZaehltDieMeldungDerAnderenFirmaNicht() {
         assertFalse(Thema.AUFSTUFUNG in waageThemen(kronenZiel, usFirma))
         assertTrue(Thema.AUFSTUFUNG in waageThemen(kronenZiel, seFirma))
-        // Ohne Zuordnung bleibt es wie bisher
+        // without assignment it stays as before
         assertTrue(Thema.AUFSTUFUNG in BullBear.auswerten(BullBear.Fakten(stamm = usFirma.stamm), listOf(BullBear.Schlagzeile(kronenZiel, 0L, "x")), System.currentTimeMillis()).mapNotNull { it.thema })
     }
 
-    // ---- Namensbegriffe (Wichtig-Markierung, Depot-Liste, Mitteilungen)
+    // ---- name terms (important marking, portfolio list, notifications)
 
     @Test(timeout = 10000)
     fun namensbegriffeOrdnenNachLandZu() {
@@ -175,15 +175,15 @@ class Fassung086NewsZuordnungTest {
         assertFalse(Wichtig.trifft("Nordlicht AB hebt die Prognose", "Nordlicht"))
         assertTrue(Wichtig.trifft("Nordlicht, Inc. hebt die Prognose", "Nordlicht"))
         assertFalse(Wichtig.trifft(kronenZiel, "Nordlicht"))
-        // Liegt auch die schwedische Firma im Depot, gelten ihre Meldungen ebenfalls
+        // if the Swedish company is also in the portfolio, its news count too
         NewsZuordnung.registrieren("Nordlicht", seFirma)
         assertTrue(Wichtig.trifft("Nordlicht AB hebt die Prognose", "Nordlicht"))
         assertTrue(Wichtig.trifft(kronenZiel, "Nordlicht"))
-        // Begriffe ohne Eintrag bleiben unveraendert
+        // terms without entry stay unchanged
         assertTrue(Wichtig.trifft("Beispielwerk hebt die Prognose", "Beispielwerk"))
     }
 
-    // ---- Namensvergleich der Notierungen
+    // ---- name comparison of the listings
 
     @Test(timeout = 10000)
     fun incGegenAuslaendischeFormIstGesperrt() {

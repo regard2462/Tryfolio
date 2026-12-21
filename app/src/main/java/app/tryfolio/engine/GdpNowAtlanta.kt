@@ -5,9 +5,9 @@ import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.util.zip.ZipInputStream
 
-// GDPNow direkt von der Federal Reserve Bank of Atlanta: Die Seite der Quelle verlinkt eine Excel-Datei ohne Schluessel
-// (gut zehn Megabyte). Gelesen werden nur zwei Blaetter: CurrentQtrEvolution (Datum, Anlass, Schaetzung fuer das
-// laufende Quartal) und TrackRecord (letzte Schaetzung je abgeschlossenem Quartal). Die Datei bleibt nur im Speicher.
+// GDPNow directly from the Federal Reserve Bank of Atlanta: the source's page links an Excel file without a key
+// (a good ten megabytes). Only two sheets are read: CurrentQtrEvolution (date, occasion, estimate for the
+// current quarter) and TrackRecord (last estimate per completed quarter). The file stays only in memory.
 object GdpNowAtlanta {
 
     const val SEITE = "https://www.atlantafed.org/research-and-data/data/gdpnow"
@@ -57,7 +57,7 @@ object GdpNowAtlanta {
 
     private fun entschluesseln(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
 
-    // Pfad des Blatts in der Datei je Name, aus workbook.xml und den Beziehungen
+    // path of the sheet in the file per name, from workbook.xml and the relationships
     internal fun blattPfade(arbeitsmappe: String, beziehungen: String): Map<String, String> {
         val ziele = HashMap<String, String>()
         for (b in BEZIEHUNG.findAll(beziehungen)) {
@@ -71,7 +71,7 @@ object GdpNowAtlanta {
     internal fun texte(xml: String): List<String> =
         EINTRAG.findAllSparsam(xml).map { e -> TEXT.findAllSparsam(e.groupValues[1]).joinToString("") { entschluesseln(it.groupValues[1]) } }.toList()
 
-    // Je Zeile: Spalte -> Text oder Zahl als Text
+    // per row: column -> text or number as text
     internal fun zeilen(xml: String, texte: List<String>): List<Map<Int, String>> {
         val aus = ArrayList<Map<Int, String>>()
         for (r in ZEILE.findAllSparsam(xml)) {
@@ -92,7 +92,7 @@ object GdpNowAtlanta {
 
     private fun prozent(s: String?): Double? = s?.toDoubleOrNull()?.takeIf { it.isFinite() && it > -100 && it < 100 }
 
-    // Der Stand aus den beiden Blaettern; null, wenn die Datei nicht den erwarteten Aufbau hat.
+    // the state from the two sheets; null if the file does not have the expected structure.
     fun lesen(xlsx: ByteArray): GdpNow.Stand? = runCatching {
         val kopf = eintraege(xlsx, setOf("xl/workbook.xml", "xl/_rels/workbook.xml.rels"))
         val pfade = blattPfade(kopf["xl/workbook.xml"] ?: return null, kopf["xl/_rels/workbook.xml.rels"] ?: return null)
@@ -103,8 +103,8 @@ object GdpNowAtlanta {
         auswerten(zeilen(teile[verlaufPfad] ?: return null, texte), bilanzPfad?.let { teile[it] }?.let { zeilen(it, texte) }.orEmpty())
     }.getOrNull()
 
-    // verlauf: Zeilen von CurrentQtrEvolution (Spalte A Datum, B Anlass, C Schaetzung), die erste Zeile ist die Kopfzeile;
-    // bilanz: Zeilen von TrackRecord (Spalte A Quartalsende, B letzte Schaetzung vor der ersten Meldung des BEA).
+    // verlauf: rows of CurrentQtrEvolution (column A date, B occasion, C estimate), the first row is the header row;
+    // bilanz: rows of TrackRecord (column A quarter end, B last estimate before the first BEA release).
     internal fun auswerten(verlauf: List<Map<Int, String>>, bilanz: List<Map<Int, String>>): GdpNow.Stand? {
         val reihe = LinkedHashMap<Long, Double>()
         var quartalStart: Long? = null
@@ -112,7 +112,7 @@ object GdpNowAtlanta {
             val t = tag(z[0]) ?: continue
             val w = prozent(z[2]) ?: continue
             if (quartalStart == null) {
-                // Das Quartal steht im Anlass der ersten Zeile („Initial GDPNow 26:Q4 forecast“)
+                // the quarter is in the occasion of the first row („Initial GDPNow 26:Q4 forecast“)
                 QUARTAL.find(z[1].orEmpty())?.let { m ->
                     quartalStart = LocalDate.of(2000 + m.groupValues[1].toInt(), (m.groupValues[2].toInt() - 1) * 3 + 1, 1).toEpochDay()
                 }

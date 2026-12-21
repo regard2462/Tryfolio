@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import app.tryfolio.data.Candle
 import kotlin.math.roundToLong
 
-// Stoppabstand aus der mittleren Tagesspanne (0.78): ATR ueber 20 Tage in Prozent des letzten Schlusskurses, fuer den
-// Stoppvorschlag in der Positionsgroesse und den Abstand eines Trailing-Stopps. Orders bleiben in Prozent.
+// Stop distance from the average daily range (0.78): ATR over 20 days in percent of the last closing price, for the
+// stop suggestion in the position size and the distance of a trailing stop. Orders stay in percent.
 object AtrAbstand {
     const val TAGE = 20
     val FAKTOREN = listOf(2, 3)
 
-    // Obergrenze des Abstands einer Trailing-Order in Prozent (Trading.orderError).
+    // Upper limit of the distance of a trailing order in percent (Trading.orderError).
     const val MAX_PROZENT = 50.0
 
-    // ATR in Prozent des letzten Schlusskurses; null bei zu wenigen Tageskerzen. Fehlen Hoch und Tief, zaehlt der Schluss.
+    // ATR in percent of the last closing price; null with too few daily candles. If high and low are missing, the close counts.
     fun prozent(kerzen: List<Candle>, n: Int = TAGE): Double? {
         val l = kerzen.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         if (l.size <= n) return null
@@ -22,13 +22,13 @@ object AtrAbstand {
         return (atr / l.last().close * 100.0).takeIf { it.isFinite() && it > 0 }
     }
 
-    // Abstand in Prozent fuer ein Vielfaches der ATR, auf zwei Stellen; null, wenn er als Stopp nicht taugt.
+    // Distance in percent for a multiple of the ATR, to two decimals; null if it is not suitable as a stop.
     fun abstand(atrProzent: Double, faktor: Int, max: Double = 100.0): Double? {
         val v = (atrProzent * faktor * 100.0).roundToLong() / 100.0
         return v.takeIf { it > 0 && it < 100.0 && it <= max }
     }
 
-    // Abstand als Eingabe des Ziffernfelds der Ordermaske (Komma, hoechstens zwei Stellen, ohne Nullen am Ende).
+    // Distance as input of the number field of the order form (comma, at most two decimals, without trailing zeros).
     fun eingabe(prozent: Double): String {
         val c = (prozent * 100.0).roundToLong()
         val nach = (c % 100).toString().padStart(2, '0').trimEnd('0')

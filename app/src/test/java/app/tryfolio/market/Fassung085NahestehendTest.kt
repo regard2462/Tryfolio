@@ -11,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Angehoerige von Fuehrungskraeften erscheinen ohne Namen (Nahestehend): in gespeicherten Staenden beim Lesen und in neu
-// geholten Meldungen. Die Kennung ist gesalzen. Gesellschaften behalten ihren Namen.
+// Relatives of executives appear without names (related party): in stored states when read and in newly
+// fetched filings. The ID is salted. Companies keep their name.
 class Fassung085NahestehendTest {
 
     @Before fun salz() { Nahestehend.salzSetzen("testsalz") }
@@ -21,7 +21,7 @@ class Fassung085NahestehendTest {
         EuInsider.Geschaeft(e = "Emittent", isin = isin, p = p, fuer = fuer, r = r, t = t, art = "K", d = "2026-11-20", n = 10.0, wert = 1000.0, w = "SEK", i = "Aktie")
             .let { Nahestehend.eu(land, it) }
 
-    // ------------------------------------------------------------ Regeln
+    // ------------------------------------------------------------ Rules
 
     @Test fun bafinPersonInEngerBeziehungWirdPlatzhalterGesellschaftBleibt() {
         fun g(p: String, r: String, isin: String = "DE0000000001") = Nahestehend.bafin(Bafin.Geschaeft(id = "1", isin = isin, e = "Firma AG", p = p, r = r, d = "2026-11-01"))
@@ -38,13 +38,13 @@ class Fassung085NahestehendTest {
     @Test fun schwedenNaerstaendePersonWirdPlatzhalterFirmaBleibt() {
         val person = eu("SE", "Anna Svensson", "N", fuer = "Erik Svensson")
         assertEquals(Nahestehend.PLATZHALTER, person.p)
-        // Die Fuehrungsperson steht nur als Kennung da
+        // The executive is only there as an ID
         assertEquals("", person.fuer)
         assertEquals(Nahestehend.fuehrungsKennung("Erik Svensson"), person.fk)
         assertEquals("Svensson Invest AB", eu("SE", "Svensson Invest AB", "N", fuer = "Erik Svensson").p)
         assertEquals("Svensson Aktiebolaget", eu("SE", "Svensson Aktiebolaget", "N").p)
         assertEquals("Stiftelsen Harriet och Olof", eu("SE", "Stiftelsen Harriet och Olof", "N").p)
-        // Nur nahestehende Personen, nicht die Fuehrung selbst
+        // Only related persons, not the management itself
         assertEquals("Erik Svensson", eu("SE", "Erik Svensson", "S").p)
     }
 
@@ -55,16 +55,16 @@ class Fassung085NahestehendTest {
         assertEquals(Nahestehend.fuehrungsKennung("CLAIRE testova"), p.fk)
         assertEquals("PDG", p.t)
         assertEquals("ALPHAFIRMA  personne morale liée à CLAIRE TESTOVA", eu("FR", "ALPHAFIRMA  personne morale liée à CLAIRE TESTOVA", "", fuer = "CLAIRE TESTOVA").p)
-        // Fuehrungsperson selbst bleibt (Eigenmeldung)
+        // The executive themselves stays (own filing)
         assertEquals("Anna Beispiel personne liée à Anna Beispiel", eu("FR", "Anna Beispiel personne liée à Anna Beispiel", "", fuer = "Anna Beispiel").p)
-        // Person, die zu einer Gesellschaft der Fuehrungsperson gemeldet wird, ist eine Privatperson; die Gesellschaft bleibt als Bezug
+        // A person reported with respect to a company of the executive is a private person; the company stays as the reference
         val zuHolding = eu("FR", "Denis Probe personne liée à Probe Investment Holding", "", fuer = "Probe Investment Holding", t = "Représentant légal")
         assertEquals(Nahestehend.PLATZHALTER, zuHolding.p)
         assertEquals("", zuHolding.fuer)
         assertEquals("Nahestehende Person zu Führungskraft von Emittent", Nahestehend.anzeige(zuHolding.p, zuHolding.e, de = true))
-        // Der Bezug nur in der Funktion bleibt bei einer Gesellschaft als Bezug unveraendert
+        // The reference only in the function stays unchanged as reference for a company
         assertEquals("Denis Probe", eu("FR", "Denis Probe", "", fuer = "Probe Investment Holding", t = "personne liée à Probe Investment Holding").p)
-        // Der Bezug in der Funktion (Meldung der AMF) genuegt
+        // The reference in the function (AMF filing) is enough
         val b = eu("FR", "Jean Beispiel", "", fuer = "Marie Testfall", t = "personne liée à Marie Testfall, PDG")
         assertEquals(Nahestehend.PLATZHALTER, b.p)
     }
@@ -80,7 +80,7 @@ class Fassung085NahestehendTest {
         assertEquals(Nahestehend.PLATZHALTER, eu("NL", "Testmann J.", "", fuer = "Testmann P.", t = "Chief Legal Officer").p)
         assertEquals(Nahestehend.PLATZHALTER, eu("NL", "Brink, van den D.", "", fuer = "Brink, van den A.").p)
         assertEquals("Testmann P.", eu("NL", "Testmann P.", "", fuer = "Testmann P.").p)
-        // Ohne erkennbare Rechtsform und nicht die Fuehrungsperson selbst: Konto oder Kuerzel eines Angehoerigen
+        // Without recognizable legal form and not the executive themselves: account or code of a relative
         assertEquals(Nahestehend.PLATZHALTER, eu("NL", "Bankkonto re Anna und Karl Beispiel", "", fuer = "Beispiel K.").p)
         assertEquals(Nahestehend.PLATZHALTER, eu("NL", "ZX9", "", fuer = "Probe R.").p)
         assertEquals("", eu("NL", "Mevrouw Testfrau", "", fuer = "Beispiel K.", t = "Testfrau, adviseur").t)
@@ -91,25 +91,25 @@ class Fassung085NahestehendTest {
     }
 
     @Test fun niederlandeGesellschaftenBleibenSichtbar() {
-        // SPC ist eine Rechtsform (Segregated Portfolio Company); YB6 ist eine bekannte Zweckgesellschaft ohne Rechtsform im Namen
+        // SPC is a legal form (Segregated Portfolio Company); YB6 is a known special purpose vehicle without legal form in the name
         assertEquals("Zeta Fonds SPC", eu("NL", "Zeta Fonds SPC", "", fuer = "Probe R.").p)
         assertEquals("QX SPC", eu("NL", "QX SPC", "", fuer = "Probe R.").p)
         assertEquals("YB6", eu("NL", "YB6", "", fuer = "Muster Y.").p)
         assertEquals("yb6", eu("NL", "yb6", "", fuer = "Muster Y.").p)
-        // Andere Kuerzel ohne Rechtsform und Konten von Angehoerigen bleiben Platzhalter
+        // Other codes without legal form and accounts of relatives remain placeholders
         assertEquals(Nahestehend.PLATZHALTER, eu("NL", "ZX9", "", fuer = "Probe R.").p)
         assertEquals(Nahestehend.PLATZHALTER, eu("NL", "Bankkonto re Anna und Karl Beispiel", "", fuer = "Beispiel K.").p)
     }
 
     @Test fun altstandMitStufeEinsWirdMitDerErweitertenRegelNeuGelesen() {
-        // Stand der ersten Fassung (Kennzeichen 1): Personen waren noch nicht alle umgestellt
+        // State of the first version (marker 1): persons were not all converted yet
         val alt = """{"land":"NL","geschaefte":[
             |{"e":"X","isin":"NL0000000001","p":"Testmann J.","fuer":"Testmann P.","art":"K","d":"2026-11-20","id":"B1"},
             |{"e":"X","isin":"NL0000000001","p":"Zeta Fonds SPC","fuer":"Testmann P.","art":"K","d":"2026-11-20","id":"B2"}],"namen":1}""".trimMargin()
         assertFalse(Nahestehend.gekennzeichnet(alt))
         val d = EuInsider.lesen(alt)!!
         assertEquals(listOf(Nahestehend.PLATZHALTER, "Zeta Fonds SPC"), d.geschaefte.map { it.p })
-        // Geschrieben tragen sie die aktuelle Stufe; ein zweites Lesen aendert nichts
+        // Written they carry the current stage; a second read changes nothing
         val neu = EuInsider.schreiben(d)
         assertTrue(Nahestehend.gekennzeichnet(neu))
         assertTrue(neu.contains("\"namen\":${Nahestehend.STUFE}"))
@@ -134,13 +134,13 @@ class Fassung085NahestehendTest {
         assertNotEquals(a, Nahestehend.schluessel("Anders Svensson", "SE0000000001"))
         assertEquals(32, a.length)
         assertTrue(a.all { it in "0123456789abcdef" })
-        // Mit einem anderen Salz entsteht eine andere Kennung: ohne das Salz des Geraets laesst sich der Name nicht pruefen
+        // With another salt a different ID results: without the device's salt the name cannot be checked
         Nahestehend.salzSetzen("anderes salz")
         assertNotEquals(a, Nahestehend.schluessel("Anna Svensson", "SE0000000001"))
         assertNotEquals(Nahestehend.fuehrungsKennung("Erik Svensson"), Nahestehend.schluessel("Erik Svensson", ""))
         Nahestehend.salzSetzen("testsalz")
         assertEquals(a, Nahestehend.schluessel("Anna Svensson", "SE0000000001"))
-        // Die Fuehrungsperson und ihre Angehoerigen tragen dieselbe Kennung der Fuehrungsperson
+        // The executive and their relatives carry the same executive ID
         assertEquals(Nahestehend.fuehrungsKennung("Erik Svensson"), Nahestehend.fuehrungsKennung("ERIK  svensson"))
     }
 
@@ -149,8 +149,8 @@ class Fassung085NahestehendTest {
         assertNotEquals(Nahestehend.neuesSalz(), Nahestehend.neuesSalz())
     }
 
-    // Stand der Stufe 3: Angehoerige tragen den Platzhalter und die ungesalzene Kennung. Beim Lesen wird sie gesalzen, immer gleich
-    // (derselbe Altstand kann mehrmals gelesen werden, bevor er geschrieben wird), und der Name der Fuehrungsperson faellt weg.
+    // State of stage 3: relatives carry the placeholder and the unsalted ID. When read it is salted, always the same
+    // (the same old state can be read several times before it is written), and the executive's name is dropped.
     @Test fun altstandStufeDreiBekommtGesalzeneKennungen() {
         val alt = """{"land":"SE","geschaefte":[
             |{"e":"Bolag AB","isin":"SE0000000001","p":"~nahestehend","pk":"0123456789abcdef","fuer":"Erik Svensson","r":"N","art":"K","d":"2026-11-20","id":"1"},
@@ -162,15 +162,15 @@ class Fassung085NahestehendTest {
         assertTrue(d.geschaefte.all { it.fuer.isEmpty() && it.fk == Nahestehend.fuehrungsKennung("Erik Svensson") })
         assertTrue(d.geschaefte.none { it.pk == "0123456789abcdef" || it.pk == "fedcba9876543210" })
         assertTrue(d.geschaefte.all { it.pk.length == 32 })
-        // Dieselbe Person bleibt eine Person, die andere eine andere
+        // The same person stays one person, the other another
         assertEquals(d.geschaefte[0].pk, d.geschaefte[1].pk)
         assertNotEquals(d.geschaefte[0].pk, d.geschaefte[2].pk)
         assertEquals(d, EuInsider.lesen(alt))
-        // Ein Schluessel, der danach aus dem Namen entsteht, gleicht einer umgestellten Kennung nicht, ausser sie stammt aus derselben Rechnung
+        // A key that is later derived from the name does not equal a converted ID, unless it comes from the same calculation
         val neu = EuInsider.schreiben(d)
         assertTrue(Nahestehend.gekennzeichnet(neu))
         assertEquals(d, EuInsider.lesen(neu))
-        // Alle drei zaehlen als Kaeufer und Verkaeufer einer Fuehrungsperson und ihrer Angehoerigen: eine Entscheidung je Kennung
+        // All three count as buyers and sellers of an executive and their relatives: one decision per ID
         assertEquals(setOf(d.geschaefte[0].fuehrung), d.geschaefte.map { it.fuehrung }.toSet())
         val ba = """{"stand":"2026-10-28","eigengeschaefte":[{"id":"1","pid":"9","e":"Firma AG","isin":"DE0000000001","p":"~nahestehend","pk":"0123456789abcdef","r":"in enger Beziehung","i":"Aktie","art":"Kauf","d":"2026-10-27"}],"namen":3}"""
         val b = Bafin.lesen(ba)!!.eigengeschaefte[0]
@@ -179,10 +179,10 @@ class Fassung085NahestehendTest {
         assertEquals(b.pk, Bafin.lesen(ba)!!.eigengeschaefte[0].pk)
     }
 
-    // Eine neu geholte Meldung und der gespeicherte Altstand derselben Person tragen dieselbe Kennung
+    // A newly fetched filing and the stored old state of the same person carry the same ID
     @Test fun neueMeldungUndAltstandDerselbenPersonGruppierenZusammen() {
         val neu = eu("SE", "Anna Svensson", "N", fuer = "Erik Svensson")
-        // Altstand: ungesalzene Kennung, wie sie die Stufe 3 aus Name und Emittent bildete (FNV-1a ueber "name|emittent")
+        // Old state: unsalted ID, as stage 3 formed it from name and issuer (FNV-1a over "name|emittent")
         val z = "annasvensson|xx0000000001"
         var h = 0xCBF29CE484222325UL.toLong()
         for (b in z.toByteArray(Charsets.UTF_8)) { h = h xor (b.toLong() and 0xFF); h *= 0x100000001B3L }
@@ -191,7 +191,7 @@ class Fassung085NahestehendTest {
         assertEquals(neu.pk, EuInsider.lesen(alt)!!.geschaefte[0].pk)
     }
 
-    // ------------------------------------------------------------ Gruppierung
+    // ------------------------------------------------------------ Grouping
 
     @Test fun verschiedeneAngehoerigeVerschmelzenNichtZuEinerPerson() {
         fun e(name: String) = Nahestehend.eu("SE", EuInsider.Geschaeft(e = "Emittent", isin = "SE0000000001", p = name, r = "N", art = "K", d = "2026-11-20", n = 10.0, wert = 50_000.0, w = "SEK", i = "Aktie"))
@@ -199,11 +199,11 @@ class Fassung085NahestehendTest {
         val b = e("Berit Svensson")
         assertEquals(Nahestehend.PLATZHALTER, a.p)
         assertEquals(Nahestehend.PLATZHALTER, b.p)
-        // gleicher Emittent, Tag und Art: der Schluessel bleibt je Person verschieden
+        // same issuer, day and type: the key stays different per person
         assertNotEquals(a.schluessel, b.schluessel)
         assertEquals(2, EuInsider.vereinen(listOf(a), listOf(b), "2026-01-01").size)
         assertEquals(1, EuInsider.vereinen(listOf(a), listOf(a.copy(n = 11.0)), "2026-01-01").size)
-        // Trend: zwei Personen, nicht eine
+        // Trend: two persons, not one
         val t = EuInsider.trend(listOf(a, b), "2026-01-01")
         assertNotNull(t)
         assertEquals(2, t!!.kaeufer)
@@ -219,7 +219,7 @@ class Fassung085NahestehendTest {
         assertEquals(InsiderTrend.Rolle.NAHE, t.nachRolle.keys.single())
     }
 
-    // ------------------------------------------------------------ Anzeige
+    // ------------------------------------------------------------ Display
 
     @Test fun anzeigeNenntNahestehendePersonMitRolleUndEmittent() {
         assertEquals("Nahestehende Person", Nahestehend.anzeige(Nahestehend.PLATZHALTER, "", de = true))
@@ -238,7 +238,7 @@ class Fassung085NahestehendTest {
         }
     }
 
-    // ------------------------------------------------------------ Altstaende werden beim Lesen umgestellt
+    // ------------------------------------------------------------ Old states are converted when read
 
     @Test fun bafinAltstandOhneKennzeichenWirdBeimLesenUmgestellt() {
         val alt = """{"stand":"2026-10-28","eigengeschaefte":[
@@ -249,11 +249,11 @@ class Fassung085NahestehendTest {
         assertEquals(listOf(Nahestehend.PLATZHALTER, "Muster Holding GmbH", "Vorstand, Vera"), d.eigengeschaefte.map { it.p })
         assertTrue(d.eigengeschaefte[0].pk.isNotBlank())
         assertFalse(Bafin.schreiben(d).contains("Erika"))
-        // Geschrieben tragen sie das Kennzeichen; ein zweites Lesen aendert nichts mehr
+        // Written they carry the marker; a second read changes nothing more
         val neu = Bafin.schreiben(d)
         assertTrue(neu.contains("\"namen\""))
         assertEquals(d, Bafin.lesen(neu))
-        // Mit Kennzeichen wird nichts umgestellt
+        // With marker nothing is converted
         val mit = Nahestehend.kennzeichnen(alt)
         assertEquals("Muster, Erika", Bafin.lesen(mit)!!.eigengeschaefte[0].p)
     }
@@ -271,7 +271,7 @@ class Fassung085NahestehendTest {
         assertEquals(Nahestehend.PLATZHALTER, EuInsider.lesen(fr)!!.geschaefte[0].p)
         val nl = """{"land":"NL","geschaefte":[{"e":"X","isin":"NL0000000001","p":"Testmann J.","fuer":"Testmann P.","art":"K","d":"2026-11-20","id":"B1"}]}"""
         assertEquals(Nahestehend.PLATZHALTER, EuInsider.lesen(nl)!!.geschaefte[0].p)
-        // Land ohne Regel (GB): unveraendert
+        // Country without rule (GB): unchanged
         val gb = """{"land":"GB","geschaefte":[{"e":"X","isin":"GB0000000001","p":"Anna Svensson","fuer":"Erik","r":"N","art":"K","d":"2026-11-20"}]}"""
         assertEquals("Anna Svensson", EuInsider.lesen(gb)!!.geschaefte[0].p)
     }

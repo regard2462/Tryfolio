@@ -26,7 +26,7 @@ import app.tryfolio.market.MarketApi
 import app.tryfolio.market.ohneAbbruch
 import kotlinx.coroutines.launch
 
-// Anfang der Adresse bis zum Ende des Hosts, fuer die Quellenzeile der Boersen mit eigenem Abruf
+// Start of the address up to the end of the host, for the source line of exchanges with their own fetch
 private fun herkunft(adresse: String): String {
     val i = adresse.indexOf("://")
     if (i < 0) return adresse
@@ -34,17 +34,17 @@ private fun herkunft(adresse: String): String {
     return (if (j < 0) adresse else adresse.substring(0, j)) + "/"
 }
 
-// Abschnitte Unternehmen (Treemap, Liste, Branchen) und Wikipedia im Laenderblatt. Die Landesdaten stehen im Abschnitt Land.
+// Sections companies (treemap, list, industries) and Wikipedia in the country sheet. The country data is in the country section.
 @Composable
 internal fun LaenderUnternehmen(state: AppState, land: GlobusLand, onOpen: (String) -> Unit) {
     val a2 = land.a2
     if (a2.isEmpty()) return
-    // [0.78] Der gemerkte Stand steht sofort da: Kommt das Blatt nach einer Aktienseite wieder, hat der Abschnitt gleich seine
-    // volle Hoehe und die Seite bleibt an ihrer Stelle
+    // [0.78] The remembered state is there immediately: when the sheet comes back after a stock page, the section has its
+    // full height right away and the page stays in place
     var wiki by remember(land) { mutableStateOf(state.globusWikiGemerkt(a2)) }
     var firmen by remember(land) { mutableStateOf(state.globusFirmenGemerkt(a2)) }
     var firmenGeladen by remember(land) { mutableStateOf(firmen != null) }
-    // Zaehler: nach einer uebernommenen Seite (Selbstabruf) werden die Firmen neu gelesen
+    // Counter: after a taken-over page (self-fetch) the companies are read anew
     var neuLaden by remember(land) { mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(land) {
         ohneAbbruch { state.globusWiki(a2) }.getOrNull()?.let { wiki = it }
@@ -58,7 +58,7 @@ internal fun LaenderUnternehmen(state: AppState, land: GlobusLand, onOpen: (Stri
     WikiBlock(wiki)
 }
 
-// Auszug aus dem Wikipedia-Artikel zur Wirtschaft, aufklappbar; dazu Weiterlesen und der Laenderartikel. Wikipedia verlangt die Lizenzangabe.
+// Extract from the Wikipedia article on the economy, expandable; plus read more and the country article. Wikipedia requires the licence statement.
 @Composable
 private fun WikiBlock(w: AppState.GlobusWiki?) {
     if (w == null) return
@@ -66,7 +66,7 @@ private fun WikiBlock(w: AppState.GlobusWiki?) {
     val mitText = w.text.isNotBlank() && w.artikel.isNotBlank()
     val mitLand = w.landArtikel.isNotBlank() && w.landTitel.isNotBlank()
     if (!mitText && !mitLand) return
-    // [0.78] Ohne Wirtschaftsartikel und ohne Abschnitt Wirtschaft steht nur der Verweis auf den Laenderartikel
+    // [0.78] Without an economy article and without an economy section there is only the link to the country article
     LaenderAbschnitt(S.globusWikiTitel, "wiki", startOffen = false) {
         if (mitText) {
             LbAbsatz(w.text)
@@ -79,7 +79,7 @@ private fun WikiBlock(w: AppState.GlobusWiki?) {
             S.globusLaenderartikel(w.landTitel), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.fillMaxWidth().clickable { artikel = w.landTitel to w.landArtikel }.padding(horizontal = 20.dp, vertical = 8.dp),
         )
-        // Der Auszug ist gekuerzt: Titel, Lizenz mit Link und Hinweis auf die Kuerzung
+        // The extract is abridged: title, licence with link and note on the abridgement
         if (mitText) WikiQuellenMelden(w.artikel, w.titel)
     }
     artikel?.let { (titel, adresse) ->
@@ -90,8 +90,8 @@ private fun WikiBlock(w: AppState.GlobusWiki?) {
     }
 }
 
-// Groesste Unternehmen: Treemap der gelisteten (Flaeche Boersenwert, Farbe Tagesaenderung), darunter die Liste und die Branchen
-// als Ring; die nicht gelisteten und weiteren Firmen sind aufklappbar.
+// Largest companies: treemap of the listed ones (area market capitalisation, colour daily change), below it the list and the industries
+// as a ring; the unlisted and further companies are expandable.
 @Composable
 private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFirmen?, geladen: Boolean, onOpen: (String) -> Unit, onSelbst: () -> Unit) {
     val a2 = land.a2
@@ -104,8 +104,8 @@ private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFir
     var info by remember(a2) { mutableStateOf<Pair<String, String>?>(null) }
     var firma by remember(a2) { mutableStateOf<FirmaDaten?>(null) }
     var mehr by rememberBlatt("firmen.mehr") { false }
-    // [0.73] Firma ohne Aktienseite: Blatt mit den Angaben; russische Firmen zeigen Kurs und Verlauf der Moskauer Boerse.
-    // Mit Yahoo-Kuerzel bleibt der Tipp auf der Aktienseite.
+    // [0.73] Company without a stock page: sheet with the details; Russian companies show price and history of the Moscow Exchange.
+    // With a Yahoo ticker the tap stays on the stock page.
     fun firmaBlatt(name: String, branche: String, boerse: String, staat: Boolean, wert: Double?, jahr: Int?, kontext: String) {
         firma = FirmaDaten(name, branche, boerse, staat, wert, jahr, land, kontext)
     }
@@ -119,7 +119,7 @@ private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFir
             if (zeilen.isEmpty()) Text(S.loading, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             val mitWert = zeilen.filter { (it.boersenwert ?: 0.0) > 0.0 }
             if (mitWert.size >= 3 && f?.ohneWerte != true) {
-                // Jede Firma einmal (LaenderFirmen.rangliste); die Kachel nennt den vollen Name oder das Kuerzel, nie einen Teil davon
+                // Each company once (LaenderFirmen.rangliste); the tile gives the full name or the ticker, never a part of it
                 val oeffnen by androidx.compose.runtime.rememberUpdatedState(onOpen)
                 val kacheln = remember(mitWert) {
                     mitWert.map { z ->
@@ -132,11 +132,11 @@ private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFir
                     }
                 }
                 FirmenTreemap(kacheln)
-                // Fläche und Farbe nennt die Legende der Heatmap selbst; nur die dritte Zeile (KGV) braucht einen Satz
+                // The heatmap's legend itself names area and colour; only the third line (P/E) needs a sentence
                 if (mitWert.any { HeatmapBeschriftung.kgvWert(it.kgv) != null }) LbHinweis(app.tryfolio.i18n.DiagrammTexte.t("tm.kgv"))
             }
             val sichtbar = if (mehr) zeilen else zeilen.take(5)
-            // Das gemeinsame Jahr der Boersenwerte steht einmal darueber, an der Zeile nur ein abweichendes
+            // The common year of the market values is stated once above, on the row only a differing one
             val hauptJahr = remember(zeilen) { zeilen.filter { it.boersenwert != null }.mapNotNull { it.jahr }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key }
             if (hauptJahr != null) LbHinweis(S.globusBoersenwertJahr(hauptJahr))
             for ((zi, z) in sichtbar.withIndex()) {
@@ -150,10 +150,10 @@ private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFir
             if (zeilen.size > 5) ListenPfeil(mehr, label = if (mehr) S.less else S.bbAlle(zeilen.size)) { mehr = !mehr }
             if (f?.ohneWerte == true) LbHinweis(S.globusFirmenOhneWerte)
         }
-        // Selbst geladene Seite mit nur einem Gesamtwert
+        // Self-loaded page with only one total value
         f?.gesamt?.let { (wert, quelle) -> LbAbsatz(S.globusBoersenwertGesamt(Fmt.compactMoney(wert), quelle)) }
-        // Boersen ohne eigenen Abruf: die Kurs- oder Marktseite fuer Menschen im eingebauten Browser, wie die Zeile des Auswaertigen Amts
-        // Mit Selbstabruf (nur wo die App einen eigenen Browser hat) oeffnet die Seite im Browser der App, die Person uebernimmt sie danach.
+        // Exchanges without their own fetch: the price or market page for humans in the built-in browser, like the row of the Federal Foreign Office
+        // With self-fetch (only where the app has its own browser) the page opens in the app's browser, the person then takes it over.
         app.tryfolio.engine.Boersenlinks.fuer(a2)?.let { l ->
             val uri = appLinks()
             val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -175,7 +175,7 @@ private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFir
                 },
             )
         }
-        // Branchen: Anteil der groessten Branchen am Boersenwert der erfassten Firmen als Ring
+        // Industries: share of the largest industries in the market capitalisation of the covered companies as a ring
         f?.branchen?.takeIf { it.isNotEmpty() }?.let { b ->
             LaenderAbschnitt(S.globusBranchenTitel, "branchen", tief = true) {
                 val rest = 100.0 - b.sumOf { it.anteil * 100 }
@@ -216,13 +216,13 @@ private fun FirmenBlock(state: AppState, land: GlobusLand, f: AppState.GlobusFir
     firma?.let { FirmaBlatt(state, it) { firma = null } }
 }
 
-// Eine Firma: Name, darunter Boerse, Branche und Staatsfirma; rechts Boersenwert und Tagesaenderung auf Hoehe der ersten
-// Zeile. Name und Zusatz stehen ganz da und brechen bei Platzmangel um. Ohne onClick nicht antippbar.
+// One company: name, below it exchange, industry and state company; on the right market capitalisation and daily change at the height of the first
+// line. Name and addition are shown in full and wrap if space is short. Without onClick not tappable.
 @Composable
 private fun FirmaZeile(name: String, branche: String, staat: Boolean, wert: Double?, aenderung: Double?, onClick: (() -> Unit)?, boerse: String = "", jahr: Int? = null, trenner: Boolean = false) {
     val signal = LocalSignal.current
     val zusatz = listOfNotNull(boerse.takeIf { it.isNotBlank() }, branche.takeIf { it.isNotBlank() }?.let { S.industryName(it) }, S.globusStaatsfirma.takeIf { staat }).joinToString(", ")
-    // Name und Zusatz stehen ganz da und brechen bei Bedarf um; der Wert bleibt rechts auf Hoehe der ersten Zeile
+    // Name and addition are shown in full and wrap as needed; the value stays on the right at the height of the first line
     MitTrenner(trenner) { Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top,
@@ -244,8 +244,8 @@ private fun FirmaZeile(name: String, branche: String, staat: Boolean, wert: Doub
     } }
 }
 
-// Seite einer Boerse im Browser der App (Selbstabruf): Die Person bedient die Seite selbst, auch eine Pruefung der Seite, und tippt dann
-// "Seite uebernehmen"; die App liest das geladene HTML. Nichts wird automatisch geloest oder im Hintergrund geladen.
+// Page of an exchange in the app's browser (self-fetch): the person operates the page themselves, including any check by the page, and then taps
+// "Seite uebernehmen" (take over page); the app reads the loaded HTML. Nothing is solved automatically or loaded in the background.
 @Composable
 internal fun SelbstSeite(l: app.tryfolio.engine.Boersenlinks.Link, onZu: () -> Unit, onSeite: (String) -> Unit) {
     androidx.compose.ui.window.Dialog(

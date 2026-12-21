@@ -11,12 +11,12 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.85] Wikipedia-Artikel zu einem Konflikt der Lage: Artikel nur mit Bestaetigung der MediaWiki-API (action=query), Sprache
-// deutsch zuerst, englisch nur ohne deutschen Artikel, dazu die Einleitung des Artikels (CC BY-SA 4.0, nur gekuerzt).
-// Reine Logik ohne Netz: URLs, Auswerten der Antworten, Sprachwahl, Zuordnung neuer Konflikte zu Treffern, Zwischenspeicher.
+// [0.85] Wikipedia article on a conflict of the situation: article only with confirmation by the MediaWiki API (action=query), language
+// German first, English only without a German article, plus the article's introduction (CC BY-SA 4.0, only shortened).
+// Pure logic without network: URLs, evaluating the responses, language choice, assigning new conflicts to hits, cache.
 object KonfliktArtikel {
     const val GUELTIG_MS = KonfliktWiki.GUELTIG_MS
-    // Suchen nach Artikeln neuer Konflikte je Sitzung (je Suche hoechstens zwei Abrufe, 2 s Abstand)
+    // Searches for articles of new conflicts per session (at most two fetches per search, 2 s apart)
     const val MAX_SUCHEN = 8
     const val MAX_ZEICHEN = 900
     const val MAX_EINTRAEGE = 300
@@ -24,16 +24,16 @@ object KonfliktArtikel {
     @Serializable
     data class Artikel(val sprache: String, val titel: String, val url: String, val auszug: String = "")
 
-    // artikel null: bestaetigt, dass es keinen Artikel gibt (auch das gilt 24 Stunden)
+    // artikel null: confirmed that there is no article (this too is valid for 24 hours)
     @Serializable
     data class Ergebnis(val z: Long = 0L, val artikel: Artikel? = null)
 
-    // Antwort der API zu einer Sprache: DA (Artikel vorhanden), FEHLT (API meldet missing), UNBEKANNT (keine brauchbare Antwort)
+    // API response for one language: DA (article exists), FEHLT (API reports missing), UNBEKANNT (no usable response)
     enum class Stand { DA, FEHLT, UNBEKANNT }
 
     class Pruefung(val stand: Stand, val artikel: Artikel? = null)
 
-    // endgueltig: darf gespeichert werden (alle noetigen Antworten lagen vor)
+    // endgueltig: may be stored (all necessary responses were available)
     class Wahl(val artikel: Artikel?, val endgueltig: Boolean)
 
     class Seite(
@@ -48,7 +48,7 @@ object KonfliktArtikel {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // ------------------------------------------------------------ Adressen
+    // ------------------------------------------------------------ Addresses
 
     private const val ABFRAGE = "/w/api.php?action=query&format=json&formatversion=2"
     private const val FELDER = "&prop=extracts|info|pageprops|langlinks&exintro=1&explaintext=1&exlimit=max&inprop=url" +
@@ -56,26 +56,26 @@ object KonfliktArtikel {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    // Titel aus einem Adressanhang der kuratierten Tabelle ("B%C3%BCrgerkrieg_in_Myanmar" -> "Bürgerkrieg in Myanmar")
+    // Title from an address suffix of the curated table ("B%C3%BCrgerkrieg_in_Myanmar" -> "Bürgerkrieg in Myanmar")
     internal fun titelAusSlug(slug: String): String =
         URLDecoder.decode(slug.replace("+", "%2B"), "UTF-8").replace('_', ' ').trim()
 
-    // Ein Artikel mit Umleitungen: bestaetigt Vorhandensein (missing), liefert Einleitung, Adresse und den deutschen Titel
+    // An article with redirects: confirms existence (missing), delivers introduction, address and the German title
     fun titelUrl(sprache: String, titel: String): String =
         "https://$sprache.wikipedia.org$ABFRAGE&redirects=1$FELDER&titles=" + enc(titel)
 
-    // Suche im englischen Wikipedia, fuenf Treffer mit Einleitung und deutschem Sprachlink in einer Antwort
+    // Search in the English Wikipedia, five hits with introduction and German language link in one response
     fun suchUrl(begriff: String): String =
         "https://en.wikipedia.org$ABFRAGE$FELDER&generator=search&gsrsearch=" + enc(begriff) + "&gsrnamespace=0&gsrlimit=5"
 
     fun adresse(sprache: String, titel: String): String =
         "https://$sprache.wikipedia.org/wiki/" + enc(titel.replace(' ', '_'))
 
-    // ------------------------------------------------------------ Antworten auswerten
+    // ------------------------------------------------------------ Evaluating responses
 
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    // Seiten der Antwort, nach Rang der Suche sortiert; null ohne brauchbare Antwort (kein JSON, Fehlerobjekt)
+    // Pages of the response, sorted by search rank; null without a usable response (no JSON, error object)
     fun parseSeiten(antwort: String): List<Seite>? {
         val wurzel = runCatching { json.parseToJsonElement(antwort).jsonObject }.getOrNull() ?: return null
         val seiten = (wurzel["query"] as? JsonObject)?.get("pages") as? JsonArray ?: return null
@@ -97,8 +97,8 @@ object KonfliktArtikel {
         }.sortedBy { it.rang }
     }
 
-    // Einleitung auf hoechstens MAX_ZEICHEN: ganze Absaetze, ein zu langer erster Absatz endet am letzten Satzende davor.
-    // Sonst bleibt der Text, wie Wikipedia ihn liefert.
+    // Introduction up to at most MAX_ZEICHEN: whole paragraphs, a too long first paragraph ends at the last sentence end before that.
+    // Otherwise the text stays as Wikipedia delivers it.
     fun kuerzeEinleitung(text: String): String {
         val absaetze = text.replace("\r", "").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         if (absaetze.isEmpty()) return ""
@@ -123,17 +123,17 @@ object KonfliktArtikel {
         if (s.mehrdeutig) "" else kuerzeEinleitung(s.auszug),
     )
 
-    // Antwort zu einem einzelnen Titel: keine Seite oder keine Antwort heisst UNBEKANNT, nie FEHLT
+    // Response for a single title: no page or no response means UNBEKANNT, never FEHLT
     fun pruefung(sprache: String, seiten: List<Seite>?): Pruefung {
         val s = seiten?.firstOrNull() ?: return Pruefung(Stand.UNBEKANNT)
-        // Begriffsklaerungen zaehlen wie ein fehlender Artikel, dann greift die andere Sprache oder die Suche
+        // Disambiguation pages count like a missing article, then the other language or the search takes over
         return if (s.vorhanden && !s.mehrdeutig) Pruefung(Stand.DA, artikelAus(sprache, s)) else Pruefung(Stand.FEHLT)
     }
 
-    // ------------------------------------------------------------ Sprachwahl
+    // ------------------------------------------------------------ Language choice
 
-    // Deutsch zuerst, englisch nur wenn der deutsche Artikel fehlt (die API meldet missing); Systemsprache Englisch: englisch.
-    // Ohne Antwort zur bevorzugten Sprache wird nicht auf die andere zurueckgefallen und nichts gespeichert.
+    // German first, English only if the German article is missing (the API reports missing); system language English: English.
+    // Without a response for the preferred language there is no fallback to the other and nothing is stored.
     fun waehle(deutsch: Boolean, de: Pruefung?, en: Pruefung?): Wahl {
         val erste = (if (deutsch) de else en) ?: Pruefung(Stand.UNBEKANNT)
         val zweite = (if (deutsch) en else de) ?: Pruefung(Stand.UNBEKANNT)
@@ -148,16 +148,16 @@ object KonfliktArtikel {
         }
     }
 
-    // ------------------------------------------------------------ Zuordnung neuer Konflikte
+    // ------------------------------------------------------------ Assigning new conflicts
 
     private val REGIERUNG = Regex("""Government of ([^,(|]+)""")
     private val ALIAS = mapOf("is" to "Islamic State")
-    // Allgemeine Woerter in Gruppennamen, die allein nichts belegen
+    // General words in group names that prove nothing on their own
     private val ALLGEMEIN = setOf(
         "movement", "front", "forces", "force", "army", "liberation", "party", "national", "people", "armed", "group",
         "militia", "council", "union", "alliance", "revolutionary", "democratic", "united", "popular", "organization",
     )
-    // Listen, Zeitleisten und Einzelereignisse (Schlacht, Anschlag, Offensive eines Jahres) sind nicht der Artikel zum Konflikt
+    // Lists, timelines and single events (battle, attack, offensive of a year) are not the article on the conflict
     private val TITEL_AUS = listOf("list of", "timeline", "liste ", "chronik", "category", "kategorie", "outline of", "battle of", "siege of", "attack", "massacre", "schlacht")
     private val JAHR_ANFANG = Regex("""^\d{4}""")
     private val KONFLIKT_GENAU = setOf("war", "wars", "crisis", "clashes", "skirmishes", "uprising", "dispute", "intifada")
@@ -165,7 +165,7 @@ object KonfliktArtikel {
         "conflict", "insurg", "rebel", "campaign", "interven", "invasion", "krieg", "konflikt", "aufstand", "krise", "kaempf", "unruhen",
     )
 
-    // Seiten eines Schluessels "SeiteA|SeiteB": Laender je Seite mit Regierung, alle anderen Namen als Gruppen
+    // Sides of a key "SideA|SideB": countries per side with government, all other names as groups
     class Zerlegt(val laender: List<List<String>>, val gruppen: List<String>) {
         val laenderTokens: List<Set<String>> = laender.map { l -> l.flatMap { KonfliktWiki.kernwoerter(it) }.toSet() }
         val gruppenTokens: List<Set<String>> = gruppen.map { g -> KonfliktWiki.kernwoerter(g).filter { it !in ALLGEMEIN }.toSet() }
@@ -182,7 +182,7 @@ object KonfliktArtikel {
         return Zerlegt(laender, gruppen)
     }
 
-    // Suchbegriffe fuer einen neuen Konflikt, hoechstens zwei: Laender und erste Gruppen, dann nur die Laender
+    // Search terms for a new conflict, at most two: countries and first groups, then only the countries
     fun suchbegriffe(schluessel: String): List<String> {
         val z = zerlege(schluessel)
         val laender = z.laender.map { it.first() }
@@ -199,9 +199,9 @@ object KonfliktArtikel {
             w in KONFLIKT_GENAU || KONFLIKT_ANFANG.any { w.startsWith(it) } || (w.length > 6 && w.contains("krieg"))
         }
 
-    // Punktzahl, mit der ein Titel (und die Einleitung) zum Konflikt passt; null: nicht passend. Regeln: der Titel nennt einen
-    // Konflikt (Krieg, Konflikt, Aufstand ...); jedes Land mit Regierung kommt vor (zwei Staaten: im Titel; Staat gegen Gruppe:
-    // im Titel oder in der Einleitung); jede Gruppe wird in Titel oder Einleitung genannt. Listen und Zeitleisten zaehlen nicht.
+    // Score with which a title (and the introduction) matches the conflict; null: not matching. Rules: the title names a
+    // conflict (war, conflict, uprising ...); every country with a government occurs (two states: in the title; state against group:
+    // in the title or the introduction); every group is named in title or introduction. Lists and timelines do not count.
     fun bewerte(z: Zerlegt, titel: String, auszug: String = ""): Int? {
         val t = titel.lowercase()
         if (TITEL_AUS.any { t.startsWith(it) } || JAHR_ANFANG.containsMatchIn(titel)) return null
@@ -223,7 +223,7 @@ object KonfliktArtikel {
         return imTitel * 2 + (imText - imTitel) + gruppenTreffer * 3 + 1
     }
 
-    // Bester Treffer einer Suche: nur vorhandene Seiten ohne Begriffsklaerung, hoechste Punktzahl, bei Gleichstand der bessere Rang
+    // Best hit of a search: only existing pages without disambiguation, highest score, on a tie the better rank
     fun besterTreffer(schluessel: String, seiten: List<Seite>): Seite? {
         val z = zerlege(schluessel)
         return seiten.filter { it.vorhanden && !it.mehrdeutig }
@@ -232,32 +232,32 @@ object KonfliktArtikel {
             .firstOrNull()?.first
     }
 
-    // [0.88] Zeile der deutschen Liste ohne deutschen Artikel: der englische Artikel ueber die Suche im englischen Wikipedia.
-    // Name ohne Klammerzusatz und Bindestriche
+    // [0.88] Row of the German list without a German article: the English article via the search in the English Wikipedia.
+    // Name without parenthetical addition and hyphens
     fun listenName(name: String): String =
         name.replace(Regex("""\s*\([^)]*\)"""), " ").replace('-', ' ').replace(Regex("""\s+"""), " ").trim()
 
-    // Suchbegriff: nur die unterscheidenden Woerter der Zeile (Ort, Gruppe) mit "conflict"; deutsche Konfliktwoerter wie "Aufstand"
-    // fuehren im englischen Wikipedia zu keinem Treffer
+    // Search term: only the distinguishing words of the row (place, group) with "conflict"; German conflict words like "Aufstand"
+    // lead to no hit in the English Wikipedia
     fun listenSuchbegriff(name: String): String {
         val kern = kernListe(name)
         val teile = listenName(name).split(' ').filter { t -> KonfliktWiki.kernwoerter(t).any { it in kern } }
         return (teile + "conflict").joinToString(" ")
     }
 
-    // Woerter der Zeile, die sie von anderen Konflikten unterscheiden (Ort, Gruppe): ohne allgemeine Konfliktwoerter in beiden Sprachen
+    // Words of the row that distinguish it from other conflicts (place, group): without general conflict words in both languages
     private val ALLGEMEIN_LISTE = setOf(
         "konflikt", "aufstand", "unruhen", "krise", "kampfe", "kaempfe", "rebellion", "revolte", "bewaffnete", "bewaffneter",
         "war", "wars", "conflict", "insurgency", "uprising", "crisis", "clashes", "civil", "armed", "unrest",
-        // Stammformen, wie kernwoerter sie bildet (Endung s faellt weg)
+        // Stem forms as kernwoerter builds them (ending s is dropped)
         "crisi", "clashe", "insurgencie", "unruhe",
     )
 
     fun kernListe(name: String): Set<String> =
         KonfliktWiki.kernwoerter(listenName(name)).filter { it !in ALLGEMEIN_LISTE && !it.contains("krieg") }.toSet()
 
-    // Bester englischer Treffer fuer eine Zeile: vorhandene Seite ohne Begriffsklaerung, Titel nennt einen Konflikt (kein Listen- oder
-    // Einzelereignistitel), und jedes unterscheidende Wort der Zeile steht im Titel. Sonst null (dann die Suchseite).
+    // Best English hit for a row: existing page without disambiguation, title names a conflict (not a list or
+    // single-event title), and every distinguishing word of the row is in the title. Otherwise null (then the search page).
     fun besterListenTreffer(name: String, seiten: List<Seite>): Seite? {
         val kern = kernListe(name)
         if (kern.isEmpty()) return null
@@ -269,19 +269,19 @@ object KonfliktArtikel {
         }
     }
 
-    // Bester Eintrag der Wikipedia-Liste laufender Konflikte (ohne Netz): Titel des Eintrags gegen den Schluessel
+    // Best entry of the Wikipedia list of ongoing conflicts (without network): title of the entry against the key
     fun besterEintrag(schluessel: String, eintraege: List<KonfliktWiki.Eintrag>): KonfliktWiki.Eintrag? {
         val z = zerlege(schluessel)
         return eintraege.mapNotNull { e -> bewerte(z, e.name)?.let { e to it } }.maxByOrNull { it.second }?.first
     }
 
-    // Titel eines Artikels aus seiner Adresse (.../wiki/Nvidia_Corporation -> "Nvidia Corporation"); null ohne Titel
+    // Title of an article from its address (.../wiki/Nvidia_Corporation -> "Nvidia Corporation"); null without a title
     fun titelAusAdresse(url: String): String? {
         val roh = url.substringAfter("/wiki/", "").substringBefore('#').substringBefore('?')
         return runCatching { titelAusSlug(roh) }.getOrNull()?.takeIf { it.isNotBlank() && ':' !in it }
     }
 
-    // ------------------------------------------------------------ Zwischenspeicher (Arbeitsspeicher, vom Lader auf dem Geraet gesichert)
+    // ------------------------------------------------------------ Cache (memory, persisted on the device by the loader)
 
     private val speicher = ConcurrentHashMap<String, Ergebnis>()
 
@@ -302,6 +302,6 @@ object KonfliktArtikel {
 
     fun einlesen(daten: Map<String, Ergebnis>) { for ((k, v) in daten) speicher.putIfAbsent(k, v) }
 
-    // Adresse fuer den Link: bestaetigter Artikel aus dem Zwischenspeicher, sonst null (dann gilt der feste Link)
+    // Address for the link: confirmed article from the cache, else null (then the fixed link applies)
     fun gemerkteAdresse(schluessel: String, deutsch: Boolean): String? = gemerkt(schluessel, deutsch)?.artikel?.url
 }

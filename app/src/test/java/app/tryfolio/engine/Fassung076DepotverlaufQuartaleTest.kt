@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Depotverlauf nach Quartal und Jahr, Zielgewichte fuers Diversifizieren.
+// Portfolio history by quarter and year, target weights for diversifying.
 class Fassung076DepotverlaufQuartaleTest {
 
     private val tag = Depotzerlegung.TAG
@@ -13,7 +13,7 @@ class Fassung076DepotverlaufQuartaleTest {
     private fun summe(m: Map<String, Double>) = m.values.sum()
 
     @Test fun quartaleUndJahre() {
-        // 15.3.2025 (Q1), 15.5.2025 und 20.6.2025 (Q2), 5.1.2026 (Q1 2026)
+        // 15.3.2025 (Q1), 15.5.2025 and 20.6.2025 (Q2), 5.1.2026 (Q1 2026)
         val daten = listOf(
             java.time.LocalDate.of(2025, 3, 15) to 1.0, java.time.LocalDate.of(2025, 5, 15) to 2.0,
             java.time.LocalDate.of(2025, 6, 20) to 3.0, java.time.LocalDate.of(2026, 1, 5) to 4.0,
@@ -24,7 +24,7 @@ class Fassung076DepotverlaufQuartaleTest {
         val j = Depotzerlegung.abschnitte(tage, Depotzerlegung.Raster.JAHR)
         assertEquals(listOf(6.0, 4.0), j.map { it.summe })
         assertEquals(java.time.LocalDate.of(2025, 3, 15).toEpochDay() * tag, j[0].beginn)
-        // Quartalsgrenze: 31.12. und 1.1. liegen in verschiedenen Quartalen und Jahren
+        // Quarter boundary: 31.12. and 1.1. are in different quarters and years
         val grenze = listOf(java.time.LocalDate.of(2025, 12, 31), java.time.LocalDate.of(2026, 1, 1))
             .map { Depotzerlegung.Tag(it.toEpochDay() * tag, mapOf("A" to 1.0), 100.0) }
         assertEquals(2, Depotzerlegung.abschnitte(grenze, Depotzerlegung.Raster.QUARTAL).size)
@@ -45,7 +45,7 @@ class Fassung076DepotverlaufQuartaleTest {
         )
         val g = Diversifizieren.branchen(w)
         assertEquals(1.0, summe(g), 1e-12)
-        // drei Gruppen mit je einem Drittel
+        // three groups with one third each
         assertEquals(1.0 / 3 * 0.75, g.getValue("a"), 1e-12)
         assertEquals(1.0 / 3 * 0.25, g.getValue("b"), 1e-12)
         assertEquals(1.0 / 3, g.getValue("c"), 1e-12)
@@ -57,13 +57,13 @@ class Fassung076DepotverlaufQuartaleTest {
         val g = Diversifizieren.hoechstens(w, 0.40)
         assertEquals(1.0, summe(g), 1e-9)
         assertEquals(0.40, g.getValue("a"), 1e-9)
-        // b, c, d teilen 60 % im Verhaeltnis 25 : 10 : 5, dabei darf b nicht ueber 40 % steigen
+        // b, c, d split 60 % in the ratio 25 : 10 : 5, b must not rise above 40 %
         assertEquals(0.60 * 25 / 40, g.getValue("b"), 1e-9)
         assertTrue(g.values.all { it <= 0.40 + 1e-9 })
     }
 
     @Test fun hoechstensKettenreaktion() {
-        // Nach dem Kappen von a rutscht b ueber die Grenze und wird ebenfalls gekappt
+        // After capping a, b slips over the limit and is capped as well
         val w = listOf(Wert("a", 70.0), Wert("b", 20.0), Wert("c", 5.0), Wert("d", 5.0))
         val g = Diversifizieren.hoechstens(w, 0.30)
         assertEquals(1.0, summe(g), 1e-9)
@@ -77,13 +77,13 @@ class Fassung076DepotverlaufQuartaleTest {
         val g = Diversifizieren.hoechstens(listOf(Wert("a", 80.0), Wert("b", 20.0)), 0.20)
         assertEquals(0.5, g.getValue("a"), 1e-12)
         assertEquals(1.0, summe(g), 1e-12)
-        // Grenze ueber dem Maximum aendert nichts
+        // A limit above the maximum changes nothing
         val h = Diversifizieren.hoechstens(listOf(Wert("a", 80.0), Wert("b", 20.0)), 0.90)
         assertEquals(0.8, h.getValue("a"), 1e-12)
     }
 
     @Test fun laenderNachBip() {
-        // USA 60 %, Deutschland 20 %, Japan 20 % des Depots; BIP-Anteile 50 : 30 : 20, Frankreich ohne Position
+        // USA 60 %, Germany 20 %, Japan 20 % of the portfolio; GDP shares 50 : 30 : 20, France without a position
         val bip = mapOf("US" to 0.25, "DE" to 0.05, "JP" to 0.04, "FR" to 0.04)
         val w = listOf(
             Wert("u1", 40.0, mapOf("US" to 1.0)), Wert("u2", 20.0, mapOf("US" to 1.0)),
@@ -95,7 +95,7 @@ class Fassung076DepotverlaufQuartaleTest {
         assertEquals((0.25 / ziel), g.getValue("u1") + g.getValue("u2"), 1e-6)
         assertEquals(0.05 / ziel, g.getValue("d"), 1e-6)
         assertEquals(0.04 / ziel, g.getValue("j"), 1e-6)
-        // innerhalb eines Landes im heutigen Verhaeltnis
+        // within a country in the current ratio
         assertEquals(2.0, g.getValue("u1") / g.getValue("u2"), 1e-6)
     }
 
@@ -109,7 +109,7 @@ class Fassung076DepotverlaufQuartaleTest {
         )
         val g = Diversifizieren.laenderBip(w, bip)!!
         assertEquals(1.0, summe(g), 1e-9)
-        // Position ohne Land behaelt ihren Anteil
+        // Position without a country keeps its share
         assertEquals(0.10, g.getValue("krypto"), 1e-12)
         val vorher = Diversifizieren.laenderAbstand(w.filter { it.key != "krypto" }, mapOf("us" to 0.5, "welt" to 0.3, "de" to 0.1), bip)
         val nachher = Diversifizieren.laenderAbstand(w, g, bip)

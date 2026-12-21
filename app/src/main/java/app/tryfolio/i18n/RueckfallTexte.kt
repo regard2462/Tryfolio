@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Rueckfaelle hinter Yahoo (SEC-Kennzahlen, Halter aus 13D und 13G, geschaetztes KGV). Ein
-// Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the fallbacks behind Yahoo (SEC metrics, holders from 13D and 13G, estimated P/E). One
+// key per text, placeholders {0}, {1} for values.
 object RueckfallTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -12,16 +12,16 @@ object RueckfallTexte {
         return t
     }
 
-    // In der Sprache der App
+    // In the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     fun alle(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
 
     private val DE = mapOf(
-        // Kennzahlen aus den SEC-Abschlüssen
+        // Metrics from the SEC financial statements
         "herkunft" to "Ergänzte Werte",
         "herkunft.wert" to "SEC, eigene Rechnung",
         "herkunft.erklaerung" to "Yahoo hat diese Zahlen nicht geliefert. Die App hat sie aus den Abschlüssen der US-Börsenaufsicht SEC selbst gerechnet.\n\n" +
@@ -31,7 +31,7 @@ object RueckfallTexte {
             "• Margen: Gewinn geteilt durch Umsatz\n" +
             "• Gerechnet sind nur Felder, die bei Yahoo leer sind",
         "halter.meldungen" to "Anteile laut Meldungen bei der SEC (Schedule 13D und 13G), weil Yahoo keine Halter nennt. Gemeldet wird ab 5 Prozent.",
-        // Geschätztes erwartetes KGV
+        // Estimated forward P/E
         "kgvS.zusatz" to "geschätzt",
         "kgvS.kopf" to "Eigene Schätzung der App, kein Wert von Yahoo und keine Prognose der Analysten für das KGV. Yahoo nennt für diese Aktie kein erwartetes KGV.",
         "kgvS.ANALYSTENGEWINN" to "• Erwarteter Gewinn je Aktie laut Analysten: {0}\n• Kurs {1} geteilt durch {0}: KGV {2}",

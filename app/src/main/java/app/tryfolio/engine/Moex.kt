@@ -8,8 +8,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Boersenwerte der Moskauer Boerse ueber die oeffentliche ISS-Schnittstelle (iss.moex.com, ohne Anmeldung, 15 Minuten
-// verzoegert): Marktdaten des Handelsplatzes TQBR mit ISSUECAPITALIZATION in Rubel. Ein Abruf liefert alle Aktien.
+// Market values of the Moscow Exchange via the public ISS API (iss.moex.com, without login, delayed by
+// 15 minutes): market data of the board TQBR with ISSUECAPITALIZATION in rubles. One fetch returns all stocks.
 object Moex {
     const val ADRESSE = "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities.json?iss.meta=off&iss.only=marketdata&marketdata.columns=SECID,ISSUECAPITALIZATION"
     const val WAEHRUNG = "RUB"
@@ -17,17 +17,17 @@ object Moex {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // [0.73] Tageskerzen eines Werts (Handelsplatz TQBR): Schlusskurs je Handelstag in Rubel, aelteste zuerst.
-    // tag: Tag seit 1970 (Epochentag).
+    // [0.73] Daily candles of a security (board TQBR): closing price per trading day in rubles, oldest first.
+    // tag: day since 1970 (epoch day).
     class Kerze(val tag: Long, val schluss: Double)
 
     const val KERZEN_GUELTIG_MS = 3_600_000L
 
-    // von im Format JJJJ-MM-TT; interval=24 sind Tageskerzen
+    // von in the format YYYY-MM-DD; interval=24 are daily candles
     fun kerzenAdresse(kennung: String, von: String): String =
         "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/$kennung/candles.json?iss.meta=off&interval=24&from=$von"
 
-    // Antwort: {"candles":{"columns":["open","close","high","low","value","volume","begin","end"],"data":[[..,"2025-11-10 00:00:00",..]]}}
+    // Response: {"candles":{"columns":["open","close","high","low","value","volume","begin","end"],"data":[[..,"2025-11-10 00:00:00",..]]}}
     fun kerzen(text: String): List<Kerze> = runCatching {
         val k = json.parseToJsonElement(text).jsonObject["candles"]!!.jsonObject
         val spalten = k["columns"]!!.jsonArray.map { it.jsonPrimitive.content }
@@ -43,7 +43,7 @@ object Moex {
         }.sortedBy { it.tag }
     }.getOrDefault(emptyList())
 
-    // Antwort: {"marketdata":{"columns":["SECID","ISSUECAPITALIZATION"],"data":[["GAZP",3.1E12], ...]}}; Werte ohne Zahl fehlen.
+    // Response: {"marketdata":{"columns":["SECID","ISSUECAPITALIZATION"],"data":[["GAZP",3.1E12], ...]}}; securities without a number are missing.
     fun lesen(text: String): Map<String, Double> = runCatching {
         val daten = json.parseToJsonElement(text).jsonObject["marketdata"]!!.jsonObject["data"]!!.jsonArray
         val aus = HashMap<String, Double>()

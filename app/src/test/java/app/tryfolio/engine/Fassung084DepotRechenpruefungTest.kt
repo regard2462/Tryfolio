@@ -8,16 +8,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Handgerechnete Gegenproben zu den Formeln der Depot-Analyse. Erwartete Werte stehen als Zahlen da und stammen aus einer
-// unabhaengigen Rechnung (Python), nicht aus derselben Formel wie im Code.
+// hand-computed counter-checks of the formulas of the portfolio analysis. Expected values are written as numbers and come from an
+// independent calculation (Python), not from the same formula as in the code.
 class Fassung084DepotRechenpruefungTest {
 
     private val tag = 86_400_000L
     private val jahr = (365.25 * tag).toLong()
 
-    // ------------------------------------------------------------ Sharpe und Sortino
+    // ------------------------------------------------------------ Sharpe and Sortino
 
-    // 40 Renditen im Wechsel +2 % und -1 %, je Kalendertag eine. Mittel 0,5 %, Stichprobenabweichung mit n-1.
+    // 40 returns alternating +2 % and -1 %, one per calendar day. Mean 0.5 %, sample deviation with n-1.
     private fun wechselReihe(): List<Pair<Long, Double>> {
         var v = 100.0
         val aus = ArrayList<Pair<Long, Double>>()
@@ -33,7 +33,7 @@ class Fassung084DepotRechenpruefungTest {
         val k = Risiko.kennzahlen(wechselReihe(), 0.0)!!
         assertEquals(365.25, k.proJahr, 1e-6)
         assertEquals(6.290369623480005, k.sharpe!!, 1e-6)
-        // Abwaertsabweichung geteilt durch ALLE 40 Renditen: 13,5139. Durch die 20 Verlustperioden waere es 9,5558.
+        // downside deviation divided by ALL 40 returns: 13.5139. Divided by the 20 loss periods it would be 9.5558.
         assertEquals(13.513881751739568, k.sortino!!, 1e-6)
         assertTrue(Math.abs(k.sortino!! - 9.55575742680819) > 1.0)
     }
@@ -51,30 +51,30 @@ class Fassung084DepotRechenpruefungTest {
         assertNull(k.sortino)
     }
 
-    // ------------------------------------------------------------ Zeitgewichtet, Rueckgang
+    // ------------------------------------------------------------ time-weighted, drawdown
 
     @Test fun rueckgangIstZeitgewichtetUndNichtNachEinzahlungen() {
         val werte = listOf(0L to 100.0, tag to 50.0, 2 * tag to 200.0, 3 * tag to 100.0)
-        // 150 Euro am dritten Punkt eingezahlt: Kurve 1, 0,5, 0,5, 0,25
+        // 150 euros deposited at the third point: curve 1, 0.5, 0.5, 0.25
         val kurve = PortfolioTools.timeWeighted(werte, listOf(2 * tag to 150.0))
         assertEquals(listOf(0.0, -50.0, -50.0, -75.0), kurve.map { it.second })
         assertEquals(-75.0, Performanceanalyse.maxRueckgangProzent(werte, listOf(2 * tag to 150.0)), 1e-9)
     }
 
     @Test fun zeitgewichtetMitEinlageNachHandrechnung() {
-        // 100, dann 110, dann 215,5 nach 100 Einzahlung: 1,1 mal 215,5 / 210
+        // 100, then 110, then 215.5 after 100 deposit: 1.1 times 215.5 / 210
         val kurve = PortfolioTools.timeWeighted(listOf(0L to 100.0, tag to 110.0, 2 * tag to 215.5), listOf(2 * tag to 100.0))
         assertEquals((1.1 * 215.5 / 210.0 - 1) * 100, kurve.last().second, 1e-9)
     }
 
-    // ------------------------------------------------------------ Zinsfuss
+    // ------------------------------------------------------------ internal rate
 
     @Test fun zinsfussMitMehrerenFluessen() {
         val flows = listOf(
             PortfolioTools.Flow(0L, 1000.0, ""), PortfolioTools.Flow(jahr, 500.0, ""),
             PortfolioTools.Flow(jahr + jahr / 2, -300.0, ""),
         )
-        // Endwert bei 7 % im Jahr: 1000 * 1,07^2 + 500 * 1,07 - 300 * 1,07^0,5
+        // final value at 7 % a year: 1000 * 1.07^2 + 500 * 1.07 - 300 * 1.07^0.5
         val endwert = 1000 * 1.07 * 1.07 + 500 * 1.07 - 300 * Math.sqrt(1.07)
         assertEquals(0.07, PortfolioTools.moneyWeighted(flows, endwert, 2 * jahr)!!, 1e-9)
         assertEquals(0.10, PortfolioTools.moneyWeighted(
@@ -82,12 +82,12 @@ class Fassung084DepotRechenpruefungTest {
     }
 
     @Test fun zinsfussMitZweiLoesungenLiefertNullStattEinerBeliebigen() {
-        // +1000, -2300 nach einem Jahr, +1320 nach zwei Jahren, Endwert 0: Loesungen 10 % und 20 %
+        // +1000, -2300 after one year, +1320 after two years, final value 0: solutions 10 % and 20 %
         val flows = listOf(PortfolioTools.Flow(0L, 1000.0, ""), PortfolioTools.Flow(jahr, -2300.0, ""), PortfolioTools.Flow(2 * jahr, 1320.0, ""))
         assertNull(PortfolioTools.moneyWeighted(flows, 0.0, 2 * jahr))
     }
 
-    // ------------------------------------------------------------ Steuer
+    // ------------------------------------------------------------ Tax
 
     private fun t(d: String) = java.time.LocalDate.parse(d).atTime(12, 0).atZone(java.time.ZoneId.of("Europe/Berlin")).toInstant().toEpochMilli()
 
@@ -95,12 +95,12 @@ class Fassung084DepotRechenpruefungTest {
         val s0 = TaxState(year = 2026)
         val v = Tax.apply(s0, -1000.0, Tax.Kind.STOCK, 1000.0, t("2026-02-01"))
         assertEquals(1000.0, v.state.lossPotStocks, 1e-9)
-        // Aktiengewinn 1500: Topf 1000 weg, Rest 500 liegt im Freibetrag, keine Steuer
+        // stock gain 1500: pot 1000 gone, rest 500 lies within the allowance, no tax
         val g = Tax.apply(v.state, 1500.0, Tax.Kind.STOCK, 1000.0, t("2026-03-01"))
         assertEquals(0.0, g.tax, 1e-9)
         assertEquals(0.0, g.state.lossPotStocks, 1e-9)
         assertEquals(500.0, g.state.allowanceUsed, 1e-9)
-        // Dividende 700: Freibetrag hat noch 500, 200 sind steuerpflichtig: 50,00 plus 2,75 Soli
+        // dividend 700: allowance still has 500, 200 are taxable: 50.00 plus 2.75 solidarity surcharge
         val d = Tax.apply(g.state, 700.0, Tax.Kind.GENERAL, 1000.0, t("2026-04-01"))
         assertEquals(52.75, d.tax, 1e-9)
     }
@@ -122,12 +122,12 @@ class Fassung084DepotRechenpruefungTest {
     @Test fun verlustTopfWandertInsNaechsteJahrMitAbrundungDesSoli() {
         val v = Tax.apply(TaxState(year = 2026), -500.0, Tax.Kind.STOCK, 0.0, t("2026-12-01"))
         val g = Tax.apply(v.state, 800.0, Tax.Kind.STOCK, 0.0, t("2027-02-01"))
-        // 300 steuerpflichtig: 75,00 und Soli 4,125 abgerundet auf 4,12
+        // 300 taxable: 75.00 and solidarity surcharge 4.125 rounded down to 4.12
         assertEquals(79.12, g.tax, 1e-9)
         assertEquals(2027, g.state.year)
     }
 
-    // ------------------------------------------------------------ Posten, Umschichten
+    // ------------------------------------------------------------ lots, reallocation
 
     @Test fun fifoKostenUeberZweiPosten() {
         val lots = listOf(app.tryfolio.data.Lot(10.0, 100.0, 1L), app.tryfolio.data.Lot(10.0, 120.0, 2L))
@@ -141,13 +141,13 @@ class Fassung084DepotRechenpruefungTest {
         val werte = listOf("A" to 600.0, "B" to 400.0)
         val mit = PortfolioTools.rebalance(werte, listOf(50.0, 50.0), 0.0, true)
         assertEquals(listOf(-100.0, 100.0), mit.map { it.amount })
-        // Nur zukaufen mit 100 Euro: Ziel je 550, nur B fehlt (150), das Geld reicht fuer 100
+        // only buying more with 100 euros: target 550 each, only B is missing (150), the money is enough for 100
         val ohne = PortfolioTools.rebalance(werte, listOf(50.0, 50.0), 100.0, false)
         assertEquals(listOf(0.0, 100.0), ohne.map { it.amount })
         assertEquals(0.1, PortfolioTools.deviation(listOf(600.0, 400.0), listOf(50.0, 50.0)), 1e-12)
     }
 
-    // ------------------------------------------------------------ Hebel
+    // ------------------------------------------------------------ leverage
 
     private fun reihe(vararg faktoren: Double): List<Pair<Long, Double>> {
         var p = 100.0
@@ -161,7 +161,7 @@ class Fassung084DepotRechenpruefungTest {
         val f = DoubleArray(20) { if (it % 2 == 0) 1.1 else 0.9 }
         val ohneKosten = HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsFest = 0.0)
         val e = HebelSimulator.rechnen(reihe(*f), 3.0, ohneKosten)!!
-        // 10 Paare: Index 0,99^10, Hebel 3 je Paar 1,3 * 0,7 = 0,91
+        // 10 pairs: index 0.99^10, leverage 3 per pair 1.3 * 0.7 = 0.91
         assertEquals(0.9043820750088044, e.endOhne, 1e-12)
         assertEquals(0.3894161181181076, e.endMit, 1e-12)
         assertEquals(0.3237301069083056, e.zerlegung.pfad, 1e-12)
@@ -181,7 +181,7 @@ class Fassung084DepotRechenpruefungTest {
         assertTrue(zwei.endMit > 0.0)
     }
 
-    // ------------------------------------------------------------ Risikobeitrag, Durchschau, Ueberschneidung
+    // ------------------------------------------------------------ risk contribution, look-through, overlap
 
     @Test fun risikobeitragUndParitaetNachHandrechnung() {
         val cov = arrayOf(doubleArrayOf(0.04, 0.0), doubleArrayOf(0.0, 0.01))
@@ -209,7 +209,7 @@ class Fassung084DepotRechenpruefungTest {
         assertEquals(1, e.gemeinsamAnzahl)
     }
 
-    // ------------------------------------------------------------ Kuerzel aus dem Namen (Senat, Haus)
+    // ------------------------------------------------------------ tickers from the name (Senate, House)
 
     @Test fun kuerzelAusDemNamenNurBeiAktien() {
         val k = app.tryfolio.market.Politik::kuerzelAusName
@@ -218,7 +218,7 @@ class Fassung084DepotRechenpruefungTest {
         assertEquals("BRK-B", k("BRK-B - Berkshire Hathaway Inc Class B", "ST"))
         assertEquals("SDZNY", k("SDZNY- Sandoz Group AG ADR", "ST"))
         assertEquals("SMCI", k("SMCI", "ST"))
-        // Optionen, Anleihen, Fonds und Namen ohne Kuerzel bleiben ohne
+        // options, bonds, funds and names without ticker stay without one
         assertNull(k("SMCI CALL", "ST"))
         assertNull(k("SMCI (SMCI)", "OP"))
         assertNull(k("Illinois St General Obligation Bond Rate/Coupon: 5", "MB"))
@@ -229,7 +229,7 @@ class Fassung084DepotRechenpruefungTest {
         assertNull(k("Meta Platforms Inc", "ST"))
     }
 
-    // ------------------------------------------------------------ Inflationsbereinigung mit Luecke
+    // ------------------------------------------------------------ inflation adjustment with gap
 
     private fun preise(dezember: Double?): LangeReihen.Monatsreihe {
         val w = listOf<Double?>(100.0, 100.0, 101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, null, 111.0, dezember)
@@ -244,7 +244,7 @@ class Fassung084DepotRechenpruefungTest {
         assertNull(r.werte[11])
         assertEquals(50.0, r.werte[13]!!, 1e-12)
         assertTrue(r.werte.filterNotNull().none { it.isNaN() })
-        // Dezember gegen Dezember: 50 / 56
+        // December against December: 50 / 56
         assertEquals(50.0 / 56.0 - 1.0, LangeReihen.jahresrenditen(r).getValue(2025), 1e-12)
     }
 
@@ -264,7 +264,7 @@ class Fassung084DepotRechenpruefungTest {
         assertTrue(gold.werte.filterNotNull().none { it.isNaN() || it.isInfinite() })
         val je = LangeReihen.jahresrenditen(gold)
         assertTrue(je.values.none { it.isNaN() || it.isInfinite() })
-        // Die Lage der Luecke (Oktober 2025) beruehrt keinen Dezember
+        // the position of the gap (October 2025) touches no December
         assertTrue(je.containsKey(2025))
     }
 }

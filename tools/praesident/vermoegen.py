@@ -1,10 +1,10 @@
-# Vermoegensspanne des Praesidenten aus der Jahresmeldung (OGE Form 278e), gerechnet wie bei den Abgeordneten
-# (market/Vermoegen.kt): Summe der Wertspannen aller Vermoegenswerte minus Summe der Verbindlichkeiten.
-# Vermoegen: Teil 2 (Schedule 1, eigene Firmen und Rechte), Teil 5 (Ehepartnerin) und Teil 6 (Anlagen, aus
-# jahresmeldung.json von jahresmeldung.py). Werte ohne Spanne („Value not readily ascertainable“) zaehlen nicht.
-# Verbindlichkeiten: Teil 8; im Jahr abbezahlte Kredite („Paid Off“) zaehlen nicht.
-# Aufruf: python -I vermoegen.py <278e.pdf> <jahresmeldung.json> <regierung.json>
-# Ergebnis: regierung.json bekommt bei trump das Feld vermoegen im Format von Vermoegen.E.
+# Net worth range of the President from the annual report (OGE Form 278e), computed as for the representatives
+# (market/Vermoegen.kt): sum of the value ranges of all assets minus sum of the liabilities.
+# Assets: Part 2 (Schedule 1, own companies and rights), Part 5 (spouse) and Part 6 (investments, from
+# jahresmeldung.json by jahresmeldung.py). Values without range („Value not readily ascertainable“) do not count.
+# Liabilities: Part 8; loans paid off during the year („Paid Off“) do not count.
+# Invocation: python -I vermoegen.py <278e.pdf> <jahresmeldung.json> <regierung.json>
+# Result: regierung.json gets for trump the field vermoegen in the format of Vermoegen.E.
 
 import json
 import re
@@ -23,7 +23,7 @@ def zahl(s):
 
 
 def spanne(m):
-    """(von, bis, offen) einer Fundstelle."""
+    """(from, to, open) of one occurrence."""
     if m.group(1):
         return zahl(m.group(1)), zahl(m.group(2)), False
     if m.group(3):
@@ -33,7 +33,7 @@ def spanne(m):
 
 
 def spalte(seite, kopf, rechts):
-    """Text der Spalte kopf (bis zur Spalte rechts) unterhalb der Kopfzeile."""
+    """Text of the column kopf (up to the column to the right) below the header row."""
     w = seite.get_text("words")
     k = [x for x in w if x[4] == kopf]
     if not k:
@@ -57,7 +57,7 @@ jahr = int(re.search(r"Year \(Annual Report only\):\s*(\d{4})", d[0].get_text())
 
 av = ab = z = 0
 ao = False
-# Teil 2 (nur die Schedule-Seiten mit Werten) und Teil 5
+# Part 2 (only the schedule pages with values) and Part 5
 for i in teile.get(2, []) + teile.get(5, []):
     text = spalte(d[i], "Value", "Income")
     if text is None:
@@ -86,7 +86,7 @@ for i in teile.get(8, []):
         m = SPANNE.fullmatch(s)
         if not m or not (m.group(1) or m.group(3)):
             continue
-        # Hinter dem Betrag: Jahr, Zins, Laufzeit
+        # After the amount: year, interest, term
         if any("paid off" in x.lower() for x in zeilen[n + 1:n + 4]):
             continue
         v, b, o = spanne(m)

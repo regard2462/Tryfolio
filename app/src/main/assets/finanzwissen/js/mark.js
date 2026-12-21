@@ -1,8 +1,8 @@
 /* ============================================================
-   mark.js - sehr kleiner Markdown-Satz fuer Lektionstexte
-   Unterstuetzt: **fett**, *kursiv*, `code`, ~~durch~~,
-   Absaetze (Leerzeile), - Listen, 1. Listen, > Zitat,
-   ## Zwischenueberschrift, [[Begriff]] -> Glossar-Verweis.
+   mark.js - very small Markdown renderer for lesson texts
+   Supported: **bold**, *italic*, `code`, ~~strikethrough~~,
+   paragraphs (blank line), - lists, 1. lists, > quote,
+   ## subheading, [[term]] -> glossary link.
    ============================================================ */
 (function () {
   'use strict';

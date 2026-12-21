@@ -17,23 +17,23 @@ import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-// 0.83: Der 1T-Chart zeigt den neuesten Handelstag, auch in Vor- und Nachbörse. Feste Zeiten nach den Yahoo-Antworten für NVDA
-// vom 23.11.2026 (Montag): Vorbörse ab 10:00 MEZ (Fenster 10:00 bis 02:00), Freitagsschluss 125,53, Donnerstagsschluss 145,98.
+// 0.83: the 1T chart shows the newest trading day, also in pre-market and after-hours. Fixed times according to the Yahoo responses for NVDA
+// of 23.11.2026 (Monday): pre-market from 10:00 CET (window 10:00 to 02:00), Friday close 125.53, Thursday close 145.98.
 class Fassung083ChartTagTest {
     private val berlin = ZoneId.of("Europe/Berlin")
     private fun ms(tag: Int, std: Int, min: Int = 0): Long = ZonedDateTime.of(2026, 11, tag, std, min, 0, 0, berlin).toInstant().toEpochMilli()
     private fun kerzen(von: Long, bis: Long, schritt: Long = 120_000L): List<Candle> =
         generateSequence(von) { it + schritt }.takeWhile { it <= bis }.map { Candle(it, 130.0, 131.0, 129.0, 130.0) }.toList()
 
-    // Freitag 20.11.: Fenster Vorbörse 10:00 bis Nachbörse Samstag 02:00
+    // Friday 20.11.: window pre-market 10:00 to after-hours Saturday 02:00
     private val freitag = Series(kerzen(ms(20, 10), ms(21, 1, 58)), ms(20, 10), ms(21, 2))
-    // Montag 23.11. Vorbörse: 29 Kerzen von 10:00 bis 10:56
+    // Monday 23.11. pre-market: 29 candles from 10:00 to 10:56
     private val montag = Series(kerzen(ms(23, 10), ms(23, 10, 56)), ms(23, 10), ms(24, 2))
 
     @Test fun freitagBleibtStandAmWochenende() {
         assertFalse(ChartTag.neuerTagMoeglich(freitag, ms(21, 9), berlin))
         assertFalse(ChartTag.neuerTagMoeglich(freitag, ms(22, 20), berlin))
-        // Montag früh vor der Vorbörse (mit Vorlauf der deutschen Plätze)
+        // Monday early before pre-market (with lead time of the German venues)
         assertFalse(ChartTag.neuerTagMoeglich(freitag, ms(23, 7), berlin))
     }
 
@@ -54,15 +54,15 @@ class Fassung083ChartTagTest {
     }
 
     @Test fun rundUmDieUhrBeginntJedenTagNeu() {
-        // Bitcoin: Fenster 24 Stunden (Samstag 00:00 bis Sonntag 00:00), am Sonntag Vormittag beginnt der nächste Tag
+        // Bitcoin: window 24 hours (Saturday 00:00 to Sunday 00:00), on Sunday morning the next day begins
         val bitcoin = Series(kerzen(ms(21, 0), ms(21, 23, 58), 300_000L), ms(21, 0), ms(22, 0))
         assertTrue(ChartTag.neuerTagMoeglich(bitcoin, ms(22, 9), berlin))
         assertFalse(ChartTag.neuerTagMoeglich(bitcoin, ms(21, 23), berlin))
     }
 
     @Test fun feiertagTokioLaedtNachUndZeigtDenAltenTagMitDatum() {
-        // Tokio Freitag 20.11., Fenster 01:00 bis 07:00 MEZ. Montag 23.11. ist Feiertag, dort gilt der neue Tag als möglich;
-        // der Abruf bringt dieselben Kurse des Freitags und ersetzt den Platzhalter (kein falscher neuer Tag).
+        // Tokyo Friday 20.11., window 01:00 to 07:00 CET. Monday 23.11. is a holiday, there the new day counts as possible;
+        // the fetch brings the same Friday prices and replaces the placeholder (no false new day).
         val tokio = Series(kerzen(ms(20, 1), ms(20, 6, 58), 300_000L), ms(20, 1), ms(20, 7))
         assertFalse(ChartTag.neuerTagMoeglich(tokio, ms(22, 12), berlin))
         assertTrue(ChartTag.neuerTagMoeglich(tokio, ms(23, 2), berlin))
@@ -82,7 +82,7 @@ class Fassung083ChartTagTest {
     }
 
     @Test fun tagesrahmenBeiVorboerseBeginntGanzLinksUndReichtBisZumEnde() {
-        // Alle 29 Kerzen liegen vor der regulären Zeit (15:30), das Fenster reicht von der Vorbörse bis zur Nachbörse
+        // All 29 candles lie before regular hours (15:30), the window reaches from pre-market to after-hours
         val rahmen = dayAxis(Range.D1, montag.dayStart, montag.dayEnd, montag.candles)
         assertNotNull(rahmen)
         assertEquals(ms(23, 10), rahmen!!.first)
@@ -92,7 +92,7 @@ class Fassung083ChartTagTest {
     @Test fun tagesrahmenOhneKerzenOderMitAltemFensterIstNull() {
         assertNull(dayAxis(Range.D1, montag.dayStart, montag.dayEnd, emptyList()))
         assertNull(dayAxis(Range.D1, montag.dayStart, montag.dayEnd, montag.candles.take(1)))
-        // Kerzen von Freitag mit dem Fenster von Montag: nicht dieselbe Achse
+        // Candles of Friday with the window of Monday: not the same axis
         assertNull(dayAxis(Range.D1, montag.dayStart, montag.dayEnd, freitag.candles))
         assertNull(dayAxis(Range.W1, montag.dayStart, montag.dayEnd, montag.candles))
     }
@@ -103,7 +103,7 @@ class Fassung083ChartTagTest {
     )
 
     @Test fun bezugBeiVorboerseIstDerFreitagsschlussNichtDerDonnerstag() {
-        // Kurs von einem deutschen Platz (09:11) ersetzt den Freitagsschluss, noch ohne vorbörslichen Kurs in New York
+        // Price from a German venue (09:11) replaces the Friday close, still without a pre-market price in New York
         val eigen = vorboerse(letzteSitzung = true)
         val deutsch = Quote(symbol = "NVD.F", price = 134.76 * 0.9, marketTime = ms(23, 9, 11), marketState = "REGULAR", exchange = "Frankfurt")
         val neu = Zweitnotiz.frischer(eigen, listOf(deutsch))
@@ -116,17 +116,17 @@ class Fassung083ChartTagTest {
     }
 
     @Test fun bezugBleibtOhneLetzteSitzungUndOhneErsatz() {
-        // Nachbörse am Abend: Bezug ist der Schluss des Tages, nichts ändert sich
+        // After-hours in the evening: the reference is the day's close, nothing changes
         val nach = vorboerse(letzteSitzung = false).copy(marketState = "POST", prevClose = 130.0)
         val spaeter = Quote(symbol = "NVD.F", price = 120.0, marketTime = ms(20, 23), marketState = "CLOSED", exchange = "Frankfurt")
         assertEquals(130.0, Zweitnotiz.frischer(nach, listOf(spaeter)).prevClose, 1e-9)
-        // Ohne neueren Kurs bleibt die Anzeige der letzten Sitzung unverändert (Freitag gegen Donnerstag)
+        // Without a newer price the display of the last session stays unchanged (Friday against Thursday)
         val eigen = vorboerse(letzteSitzung = true)
         val aeltere = Quote(symbol = "NVD.F", price = 125.0, marketTime = ms(20, 21), exchange = "Frankfurt")
         val gleich = Zweitnotiz.frischer(eigen, listOf(aeltere))
         assertEquals(eigen.prevClose, gleich.prevClose, 1e-9)
         assertTrue(gleich.letzteSitzung)
-        // Werte mit 24 Stunden Handel (letzteSitzung nie gesetzt): unverändert
+        // Securities with 24-hour trading (letzteSitzung never set): unchanged
         val btc = Quote(symbol = "BTC-USD", price = 90_000.0, prevClose = 88_000.0, regularPrice = 90_000.0)
         assertEquals(88_000.0, btc.mitBezugDesNeuenTags(btc).prevClose, 1e-9)
     }

@@ -1,10 +1,10 @@
 package app.tryfolio.i18n
 
-// Sprachhinweis unter einem Wikipedia-Auszug (0.88): Steht in der deutschen App ein englischer Auszug, weil es keinen deutschen Artikel gibt,
-// nennt eine graue Zeile die Sprache. In der englischen App bleibt der Hinweis weg.
+// Language note below a Wikipedia excerpt (0.88): if the German app shows an English excerpt because there is no German article,
+// a grey line names the language. In the English app the note is left out.
 internal object WikiSprache0812Texte {
 
-    // Hinweistext; null, wenn keiner noetig ist (englische App, deutscher oder unbekannter Auszug)
+    // Note text; null if none is needed (English app, German or unknown excerpt)
     fun hinweis(deutsch: Boolean, sprache: String?): String? = when {
         !deutsch -> null
         sprache.equals("en", ignoreCase = true) -> "Englische Wikipedia"

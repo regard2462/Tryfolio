@@ -10,10 +10,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.6: Insider-Trend mit Gewichtung nach Beziehung zum Unternehmen.
+// Version 5.6: insider trend weighted by relationship to the company.
 class Fassung56Test {
     @Test fun gewichtungNachRolle() {
-        // Vorstand kauft (3), zwei Nahestehende verkaufen (je 1): (3 - 2) / 5 = +20
+        // Executive board buys (3), two related persons sell (1 each): (3 - 2) / 5 = +20
         val t = InsiderTrend.auswerten(listOf(
             Geschaeft("Anna", Rolle.SPITZE, true, 50_000.0, "2026-10-01"),
             Geschaeft("Holding A", Rolle.NAHE, false, 20_000.0, "2026-10-02"),
@@ -39,7 +39,7 @@ class Fassung56Test {
     }
 
     @Test fun planverkaeufeZaehlenHalb() {
-        // Spitze verkauft nur ueber Plan (3 x 0,5 = 1,5), Aufsicht kauft (1,5): ausgeglichen
+        // Top management sells only under a plan (3 x 0.5 = 1.5), supervisory board buys (1.5): balanced
         val t = InsiderTrend.auswerten(listOf(
             Geschaeft("CEO", Rolle.SPITZE, false, 1_000_000.0, "2026-10-01", plan = true),
             Geschaeft("Direktor", Rolle.AUFSICHT, true, 100_000.0, "2026-10-02"),

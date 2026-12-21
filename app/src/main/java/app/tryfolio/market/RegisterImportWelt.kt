@@ -2,18 +2,18 @@ package app.tryfolio.market
 
 import app.tryfolio.market.EuInsider.Geschaeft
 
-// Selbst heruntergeladene Insidermeldungen weiterer Laender: Aegypten (EGX, Tagesbericht als PDF), Kuwait (Boursa
-// Kuwait, Formular als HTML gespeichert) und Australien (ASX,
-// Appendix 3Y als PDF). Die App liest nur, was der Nutzer selbst gespeichert hat. Australien (ASX) nur ueber diesen
-// Import. Aufgerufen aus RegisterImport.erkennen; null heisst: kein Format dieses Teils.
-// Die App oeffnet die Seite selbst und uebernimmt die Datei (Android: eigener Browser, Desktop: Downloads-Ordner).
-// Gespeicherte NGX-Meldungen liest der Import. Ein Speichern als MHTML (Handy) wird entpackt. Consob direkt ueber die Datei-Adresse, der
-// Bundesanzeiger ueber den CSV-Knopf der Seite; beides laedt der Nutzer selbst.
+// Self-downloaded insider filings of further countries: Egypt (EGX, daily report as PDF), Kuwait (Boursa
+// Kuwait, form saved as HTML) and Australia (ASX,
+// Appendix 3Y as PDF). The app reads only what the user has saved themselves. Australia (ASX) only via this
+// import. Called from RegisterImport.erkennen; null means: no format of this part.
+// The app opens the page itself and takes over the file (Android: own browser, desktop: Downloads folder).
+// The import reads saved NGX filings. Saving as MHTML (phone) is unpacked. Consob directly via the file address, the
+// Bundesanzeiger via the CSV button of the page; the user downloads both themselves.
 object RegisterImportWelt {
 
-    // Quellen zum Selbstabrufen fuer die Uebersicht im Profil: Kennung (fuer die Texte), Land und Seite (leer: die App
-    // oeffnet keine Seite, die Texte beschreiben den Weg). endungen und
-    // muster bestimmen am Desktop, welche neue Datei im Downloads-Ordner zur Quelle passt.
+    // Sources for self-retrieval for the overview in the profile: ID (for the texts), country and page (empty: the app
+    // opens no page, the texts describe the way). endungen and
+    // muster determine on desktop which new file in the Downloads folder matches the source.
     data class Quelle(
         val id: String, val land: String, val url: String,
         val endungen: List<String> = listOf("pdf", "csv", "xlsx", "html", "htm", "json"), val muster: String = "",
@@ -33,10 +33,10 @@ object RegisterImportWelt {
         Quelle("asx", "AU", "https://www.asx.com.au/markets/trade-our-cash-market/announcements", endungen = listOf("pdf")),
     )
 
-    // Consob-Liste der Netto-Leerverkaufspositionen als Datei (die Seite fuehrt per Link genau dorthin)
+    // Consob list of net short positions as a file (the page links exactly there)
     const val CONSOB_DATEI = "https://www.consob.it/documents/11973/395154/PncPubbl.xlsx"
 
-    // Bundesanzeiger, Netto-Leerverkaufspositionen; die CSV gibt es nur ueber den Knopf der Seite (Sitzung)
+    // Bundesanzeiger, net short positions; the CSV is available only via the button of the page (session)
     const val BUNDESANZEIGER = "https://www.bundesanzeiger.de/pub/de/nlp"
 
     fun erkennen(daten: ByteArray, heute: java.time.LocalDate): RegisterImport.Ergebnis? {
@@ -62,18 +62,18 @@ object RegisterImportWelt {
         }
     }
 
-    // Ohne erkannte Geschaefte bleibt es beim Hinweis, dass die Datei unbekannt ist.
+    // Without recognized transactions it stays at the notice that the file is unknown.
     private fun ergebnis(land: String, g: List<Geschaeft>): RegisterImport.Ergebnis? =
         if (g.isEmpty()) null else RegisterImport.Ergebnis.Insider(land, g, g.maxOf { it.v.ifBlank { it.d } })
 
-    // Zerfallene Zahlen aus PDF-Text zusammenfuegen („16 8 . 9 0“, „2 5 ,000“, „23 / 0 9 /202 6“).
+    // Join fragmented numbers from PDF text („16 8 . 9 0“, „2 5 ,000“, „23 / 0 9 /202 6“).
     private fun zahlen(t: String) = t.replace(Regex("(?<=\\d) (?=\\d)"), "").replace(Regex("(?<=\\d) ?\\. ?(?=\\d)"), ".")
         .replace(Regex("(?<=\\d) ?, ?(?=\\d{3}(?!\\d))"), ",").replace(Regex("(?<=\\d) ?/ ?(?=\\d)"), "/")
 
     // ------------------------------------------------------------ Nigeria (NGX)
 
-    // Formular nach dem Muster der EU-Marktmissbrauchsverordnung: Name, Position, Emittent, ISIN, Art, Menge, Preis,
-    // Tag. Die Felder werden zwischen den Bezeichnungen gelesen; zerfallene Woerter („Purcha s e“) zaehlen zusammengezogen.
+    // Form modeled on the EU Market Abuse Regulation: name, position, issuer, ISIN, type, volume, price,
+    // day. The fields are read between the labels; fragmented words („Purcha s e“) count when joined together.
     fun ngx(text: String, id: String): Geschaeft? {
         val t = zahlen(text.replace(Char(0xA0), ' ').replace(Regex("[‐-—]"), "-").replace(Regex("\\s+"), " "))
         fun feld(von: String, bis: String) = Regex("(?i)$von\\s*(.+?)\\s*(?:$bis)").find(t)?.groupValues?.get(1)?.trim(' ', ':', '-').orEmpty()
@@ -108,11 +108,11 @@ object RegisterImportWelt {
         )
     }
 
-    // ------------------------------------------------------------ Aegypten (EGX)
+    // ------------------------------------------------------------ Egypt (EGX)
 
-    // Tagesbericht „Trading of Insiders, Major Shareholders & Their Related Parties“: je Geschaeft Firma, Person,
-    // Beziehung, Art (Buy/Sell), Menge und Preis. Eine Zeile wird an ihrer Art erkannt; die Texte davor sind Firma,
-    // Person und Beziehung, die Zahlen danach Menge und Preis.
+    // Daily report „Trading of Insiders, Major Shareholders & Their Related Parties“: per transaction company, person,
+    // relationship, type (Buy/Sell), volume and price. A row is recognized by its type; the texts before are company,
+    // person and relationship, the numbers after are volume and price.
     fun egx(zeilen: List<String>, heute: String): List<Geschaeft> {
         val z = zeilen.map { zahlen(it.replace(Regex("\\s+"), " ").trim()) }.filter { it.isNotEmpty() }
         val stand = z.take(30).firstNotNullOfOrNull { InsiderQuellen.tag(it).ifEmpty { null } } ?: heute
@@ -141,7 +141,7 @@ object RegisterImportWelt {
         return aus
     }
 
-    // Als MHTML gespeicherte Seite (Browser am Handy): quoted-printable entpacken, sonst unveraendert.
+    // Page saved as MHTML (browser on the phone): decode quoted-printable, otherwise unchanged.
     fun mhtml(text: String): String {
         if (!text.contains("Content-Transfer-Encoding: quoted-printable", true)) return text
         val roh = text.replace(Regex("=\r?\n"), "")
@@ -157,8 +157,8 @@ object RegisterImportWelt {
 
     // ------------------------------------------------------------ Kuwait (Boursa Kuwait)
 
-    // Bezeichnung und Wert eines Formulars: Tabellenzeilen und Felder werden zu Zeilen, eine bekannte Bezeichnung
-    // nimmt den Text dahinter (in derselben Zeile nach dem Doppelpunkt oder die naechste Zeile).
+    // Label and value of a form: table rows and fields become lines, a known label
+    // takes the text after it (in the same line after the colon or the next line).
     fun formular(html: String): Map<String, String> {
         val muster = listOf(
             "firma" to "company name|issuer|listed company|company",
@@ -185,8 +185,8 @@ object RegisterImportWelt {
         return aus
     }
 
-    // Einzelnes Formular „Insider Disclosures“, im Browser als HTML gespeichert. Preise in Kuwait stehen oft in Fils
-    // (1/1000 Dinar): ein Preis ueber 20 gilt als Fils.
+    // Single form „Insider Disclosures“, saved in the browser as HTML. Prices in Kuwait are often in fils
+    // (1/1000 dinar): a price over 20 counts as fils.
     fun kuwait(html: String, id: String): List<Geschaeft> {
         val f = formular(html)
         val name = f["name"]?.takeIf { it.isNotBlank() } ?: return emptyList()

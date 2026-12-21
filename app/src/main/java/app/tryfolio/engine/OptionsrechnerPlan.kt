@@ -10,20 +10,20 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
-// Reine Rechnung rund um den Optionsrechner: Erwartung je Vorlage, freies Verfallsdatum (Kontrakte aus den
-// Nachbarterminen), Gewinnbereich fuer die Kernaussage und der Plan fuers Depot (Optionsschein je gekaufter Option,
-// verkaufte Option je verkaufter, Aktienbein).
+// Pure calculation around the options calculator: expectation per template, free expiry date (contracts from the
+// neighboring dates), profit range for the key statement and the plan for the portfolio (warrant per bought option,
+// sold option per sold one, stock leg).
 object OptionsrechnerPlan {
 
     private const val TAG_S = 86_400L
     private const val JAHR_S = 365.0 * TAG_S
     private val zone = java.time.ZoneId.of("Europe/Berlin")
 
-    // ------------------------------------------------------------ Erwartung
+    // ------------------------------------------------------------ Expectation
 
     enum class Erwartung { STEIGT, FAELLT, SEITWAERTS, BEWEGUNG, ABSICHERN }
 
-    // Jede Vorlage gehoert genau einer Erwartung, EIGENE keiner.
+    // Each template belongs to exactly one expectation, EIGENE to none.
     fun erwartung(v: Vorlage): Erwartung? = when (v) {
         Vorlage.LONG_CALL, Vorlage.BULL_CALL_SPREAD, Vorlage.CASH_SECURED_PUT -> Erwartung.STEIGT
         Vorlage.LONG_PUT, Vorlage.BEAR_PUT_SPREAD -> Erwartung.FAELLT
@@ -35,10 +35,10 @@ object OptionsrechnerPlan {
 
     fun vorlagen(e: Erwartung): List<Vorlage> = Vorlage.entries.filter { erwartung(it) == e }
 
-    // ------------------------------------------------------------ Start mit einer verkauften Option
+    // ------------------------------------------------------------ Start with a sold option
 
-    // Vorbelegung aus einer Zeile „Optionen verkaufen“: der Call auf gehaltene Aktien oder der Put mit bereitgehaltenem
-    // Geld zu diesem Basispreis und Verfall (Sekunden).
+    // Prefill from a row „Optionen verkaufen“: the call on held shares or the put with money set aside
+    // for this strike and expiry (seconds).
     data class Start(val call: Boolean, val strike: Double, val verfall: Long)
 
     fun startVorlage(s: Start): Vorlage = if (s.call) Vorlage.COVERED_CALL else Vorlage.CASH_SECURED_PUT
@@ -47,19 +47,19 @@ object OptionsrechnerPlan {
         if (s.call) listOf(Optionsrechner.Leg(Art.AKTIE, 1, 0.0), Optionsrechner.Leg(Art.CALL, -1, s.strike))
         else listOf(Optionsrechner.Leg(Art.PUT, -1, s.strike))
 
-    // Der Start gilt nur, wenn die Kette den Kontrakt fuehrt.
+    // The start only applies if the chain carries the contract.
     fun startPasst(s: Start?, kontrakte: List<Kontrakt>): Boolean =
         s != null && kontrakte.any { it.verfall == s.verfall && it.call == s.call && it.strike == s.strike }
 
-    // ------------------------------------------------------------ Freies Verfallsdatum
+    // ------------------------------------------------------------ Free expiry date
 
-    // Verfallstermine, die noch nicht vorbei sind (Sekunden, aufsteigend).
+    // Expiry dates that are not over yet (seconds, ascending).
     fun termine(kontrakte: List<Kontrakt>, gelistet: List<Long>, jetztS: Long): List<Long> =
         (kontrakte.map { it.verfall } + gelistet).filter { it > jetztS - TAG_S / 2 }.distinct().sorted()
 
-    // Implizite Volatilitaet eines Basispreises zu einem Datum zwischen zwei Terminen: die Varianz (Volatilitaet im
-    // Quadrat mal Laufzeit) wird ueber die Zeit linear verbunden. Ausserhalb der Termine gilt der naechste.
-    // null, wenn der Basispreis in keinem Termin eine Volatilitaet hat.
+    // Implied volatility of a strike for a date between two dates: the variance (volatility
+    // squared times term) is connected linearly over time. Outside the dates the nearest applies.
+    // null if the strike has no volatility in any date.
     fun ivFrei(kontrakte: List<Kontrakt>, call: Boolean, strike: Double, verfall: Long, jetztS: Long): Double? {
         val ks = kontrakte.filter { it.call == call && it.strike == strike && it.iv in Optionsrechner.IV_MIN..5.0 && it.verfall > jetztS }
             .groupBy { it.verfall }.map { (v, l) -> v to l.map { it.iv }.average() }
@@ -78,8 +78,8 @@ object OptionsrechnerPlan {
         return (unten ?: oben ?: ks.minBy { abs(it.first - verfall) }).second
     }
 
-    // Kontrakte fuer ein Datum ohne Boersentermin: Basispreise vom naechstgelegenen Termin, Volatilitaet je Basispreis
-    // aus ivFrei, Preis nach Black-Scholes (letzter Preis). Leer ohne Termine.
+    // Contracts for a date without an exchange date: strikes from the nearest date, volatility per strike
+    // from ivFrei, price per Black-Scholes (last price). Empty without dates.
     fun frei(kurs: Double, kontrakte: List<Kontrakt>, verfall: Long, jetztS: Long): List<Kontrakt> {
         val gelistet = kontrakte.map { it.verfall }.filter { it > jetztS }.distinct()
         val nah = gelistet.minByOrNull { abs(it - verfall) } ?: return emptyList()
@@ -93,15 +93,15 @@ object OptionsrechnerPlan {
         }
     }
 
-    // Frueheste und spaeteste waehlbare Tage fuer ein eigenes Datum (Sekunden, Mitternacht UTC): ab morgen bis zum
-    // spaetesten gelisteten Termin plus zwei Jahre.
+    // Earliest and latest selectable days for an own date (seconds, midnight UTC): from tomorrow to the
+    // latest listed date plus two years.
     fun datumsgrenzen(termine: List<Long>, jetztS: Long): Pair<Long, Long> {
         val morgen = (jetztS / TAG_S + 1) * TAG_S
         val letzter = termine.maxOrNull() ?: jetztS
         return morgen to (letzter / TAG_S + 730) * TAG_S
     }
 
-    // ------------------------------------------------------------ Kernaussage
+    // ------------------------------------------------------------ Key statement
 
     sealed interface Gewinn {
         data class Ueber(val a: Double) : Gewinn
@@ -112,7 +112,7 @@ object OptionsrechnerPlan {
         data object Nie : Gewinn
     }
 
-    // Kursbereiche bei Verfall, in denen die Strategie im Gewinn liegt.
+    // Price ranges at expiry in which the strategy is in profit.
     fun gewinnbereich(beine: List<Bein>, roots: List<Double> = Optionsrechner.breakEven(beine)): Gewinn {
         val punkte = listOf(0.0) + roots
         val positiv = ArrayList<Pair<Double, Double?>>()
@@ -144,28 +144,28 @@ object OptionsrechnerPlan {
         }
     }
 
-    // ------------------------------------------------------------ Kauf
+    // ------------------------------------------------------------ Purchase
 
-    // Ein Teil der Strategie fuers Depot: stueck sind Aktien bzw. Optionen (Kontrakte mal 100), verkauft negativ.
+    // One part of the strategy for the portfolio: stueck are shares or options (contracts times 100), sold negative.
     data class Teil(val art: Art, val stueck: Int, val strike: Double, val verfall: Long, val iv: Double, val preis: Double) {
         val verkauft: Boolean get() = stueck < 0
     }
 
     sealed interface Plan {
         data object Keiner : Plan
-        // Verkaufte Aktien: Leerverkauf fuehrt das Depot nicht.
+        // Sold shares: the portfolio does not handle short sales.
         data object Leerverkauf : Plan
         data class Kaufbar(val teile: List<Teil>) : Plan
     }
 
     const val STUECK_JE_KONTRAKT = 100
 
-    // Zeitpunkt (ms), bis zu dem der Schein gehandelt wird: 17:30 Uhr am Verfallstag.
+    // Time (ms) until which the warrant is traded: 17:30 on the expiry day.
     fun ablauf(verfall: Long): Long =
         java.time.LocalDate.ofEpochDay(verfall / TAG_S).atTime(17, 30).atZone(zone).toInstant().toEpochMilli()
 
-    // Volatilitaet, bei der die Formel den Preis des Kontrakts trifft (Halbierung). null, wenn Kurs, Preis oder
-    // Restlaufzeit fehlen oder der Preis unter dem inneren Wert oder ueber dem Kurs liegt.
+    // Volatility at which the formula hits the price of the contract (bisection). null if price of the underlying, price or
+    // remaining term are missing or the price is below the intrinsic value or above the underlying price.
     internal fun passendeVola(teil: Teil, spot: Double, jahre: Double): Double? {
         if (!(spot > 0.0) || !(teil.preis > 0.0) || !(jahre > 0.0)) return null
         val call = teil.art == Art.CALL
@@ -180,9 +180,9 @@ object OptionsrechnerPlan {
         return (lo + hi) / 2
     }
 
-    // Plan der Strategie. Keiner: kein Preis, kein Kontrakt, Verfall vorbei oder Waehrung nicht passend.
-    // Leerverkauf: verkauft Aktien. Verkaufte Optionen legt das Depot als Stillhalterposition an (Deckung prueft
-    // StillhalterDepot beim Anlegen).
+    // Plan of the strategy. None: no price, no contract, expiry past or currency not matching.
+    // Short sale: sold shares. Sold options are created by the portfolio as writer positions (StillhalterDepot
+    // checks the cover on creation).
     fun plan(beine: List<Bein>?, verfall: Long, jetztMs: Long, waehrungPasst: Boolean): Plan {
         if (beine.isNullOrEmpty() || !waehrungPasst) return Plan.Keiner
         if (ablauf(verfall) <= jetztMs) return Plan.Keiner
@@ -191,19 +191,19 @@ object OptionsrechnerPlan {
         return Plan.Kaufbar(beine.map { Teil(it.art, it.menge * STUECK_JE_KONTRAKT, it.strike, verfall, it.iv, it.preis) })
     }
 
-    // Gruppe fuer die zusammen angelegten Beine: kurz und eindeutig je Zeitpunkt.
+    // Group for the legs created together: short and unique per point in time.
     fun gruppe(jetztMs: Long): String = "G" + jetztMs.toString(36).uppercase()
 
-    // Teile, die eine Gruppe bilden: mehr als eine Option oder eine verkaufte. Eine einzelne gekaufte Option geht ueber
-    // die Kaufseite des Scheins.
+    // Parts that form a group: more than one option or a sold one. A single bought option goes through
+    // the buy side of the warrant.
     fun gruppiert(teile: List<Teil>): Boolean = teile.count { it.art != Art.AKTIE } > 1 || teile.any { it.art != Art.AKTIE && it.verkauft }
 
-    // Optionsschein zu einer gekauften Option bzw. verkaufte Option: gleicher Basiswert, Basispreis und Verfall,
-    // Volatilitaet des Kontrakts, Bezugsverhaeltnis 1 (ein Stueck je Aktie, 100 je Kontrakt).
-    // spot: Kurs des Basiswerts, zu dem der Rechner gerechnet hat. Mit ihm wird die Volatilitaet so gewaehlt, dass der
-    // Schein zum Preis des Kontrakts startet und die Kaufseite denselben Einsatz zeigt wie der Rechner.
-    // gruppe: Beine einer zusammen angelegten Strategie tragen sie in Produkt und Kennung, damit sie als eigene Positionen
-    // erkennbar bleiben; verkaufte Optionen haben zusaetzlich eine eigene Kennung.
+    // Warrant for a bought option or sold option: same underlying, strike and expiry,
+    // volatility of the contract, ratio 1 (one unit per share, 100 per contract).
+    // spot: price of the underlying at which the calculator computed. With it the volatility is chosen so that the
+    // warrant starts at the price of the contract and the buy side shows the same stake as the calculator.
+    // gruppe: legs of a strategy created together carry it in product and ID, so that they stay recognizable as their own
+    // positions; sold options additionally have their own ID.
     fun optionsschein(symbol: String, name: String, ccy: String, teil: Teil, jetztMs: Long, spot: Double = 0.0, gruppe: String = ""): Derivative {
         val kind = if (teil.art == Art.CALL) DerivativeKind.CALL else DerivativeKind.PUT
         val expiry = ablauf(teil.verfall)

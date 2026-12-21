@@ -13,12 +13,12 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Was Investoren schreiben (5.92), Abrufe (Rechenteil in engine/Investorenbriefe.kt): Briefe der Absender von ihren
-// eigenen Seiten und, nur mit Kontaktadresse unter Zugaenge, Fondsberichte aus der Volltextsuche der SEC. Alles bleibt
-// auf dem Geraet. Die Seiten der Absender fragen sich mit der ueblichen Browserkennung ab, ohne etwas ueber die
-// Person; die Kontaktadresse geht nur an sec.gov.
-// Sparsam: Uebersicht je Absender hoechstens alle drei Tage, ein gelesener Brief wird nicht neu geholt (feste Adressen,
-// die immer den neuesten Brief zeigen, alle sieben Tage). SEC je Aktie hoechstens alle sieben Tage, drei Berichte.
+// What investors write (5.92), fetches (computation part in engine/Investorenbriefe.kt): letters of the senders from their
+// own pages and, only with a contact address under Zugaenge, fund reports from the SEC's full-text search. Everything stays
+// on the device. The senders' pages are queried with the usual browser identifier, without anything about the
+// person; the contact address goes only to sec.gov.
+// Frugal: overview per sender at most every three days, a letter that has been read is not fetched again (fixed addresses
+// that always show the latest letter, every seven days). SEC per stock at most every seven days, three reports.
 class Briefabrufe(private val api: MarketApi, ordner: File) {
 
     companion object {
@@ -26,7 +26,7 @@ class Briefabrufe(private val api: MarketApi, ordner: File) {
         private const val TAG = 86_400_000L
         private const val MAX_TEXT = 400_000
 
-        // Nur Adressen bei der SEC bekommen die Kontaktadresse.
+        // Only addresses at the SEC receive the contact address.
         fun beiSec(url: String): Boolean {
             val host = Regex("^https://([^/:?#]+)").find(url)?.groupValues?.get(1)?.lowercase() ?: return false
             return host == "sec.gov" || host.endsWith(".sec.gov")
@@ -53,11 +53,11 @@ class Briefabrufe(private val api: MarketApi, ordner: File) {
 
     private fun geladen(): Stand = stand ?: (runCatching { json.decodeFromString(Stand.serializer(), datei.lesen().toString(Charsets.UTF_8)) }.getOrNull() ?: Stand()).also { stand = it }
 
-    // Briefe auf dem Geraet, ohne Abruf.
+    // Letters on the device, without a fetch.
     suspend fun gespeichert(): List<Investorenbriefe.Brief> = withContext(Dispatchers.IO) { sperre.withLock { geladen().briefe } }
 
-    // Text eines Dokuments: PDF ueber den PDF-Leser, sonst die Seite als Text; mit pdf-Muster des Absenders das PDF,
-    // auf das die Seite verweist.
+    // Text of a document: PDF via the PDF reader, otherwise the page as text; with the sender's pdf pattern the PDF
+    // that the page points to.
     private suspend fun dokument(link: String, a: Investorenbriefe.Absender): String? {
         val roh = api.datei(link, 15_000_000, kopf) ?: return null
         if (istPdf(roh)) return Investorenbriefe.pdfText(PdfText.zeilen(roh))
@@ -73,8 +73,8 @@ class Briefabrufe(private val api: MarketApi, ordner: File) {
 
     private fun istPdf(b: ByteArray) = b.size > 4 && b[0] == '%'.code.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'D'.code.toByte() && b[3] == 'F'.code.toByte()
 
-    // Briefe aller Absender, faellige nachgeholt. Scheitert eine Uebersicht, bleibt der alte Stand; neuer Versuch nach
-    // sechs Stunden.
+    // Letters of all senders, due ones caught up. If an overview fails, the old state remains; new attempt after
+    // six hours.
     suspend fun briefe(jetzt: Long = System.currentTimeMillis()): List<Investorenbriefe.Brief> = withContext(Dispatchers.IO) {
         sperre.withLock {
             val alt = geladen()
@@ -93,7 +93,7 @@ class Briefabrufe(private val api: MarketApi, ordner: File) {
                 for (link in links) {
                     val vorher = briefe.firstOrNull { it.absender == a.id && it.link == link }
                     if (vorher != null && (a.fest.isEmpty() || jetzt - vorher.abgerufen < 7 * TAG)) { neu += vorher; continue }
-                    // Weitz verlangt in der robots.txt fuenf Sekunden Abstand
+                    // Weitz requires five seconds between requests in its robots.txt
                     delay(if (a.id == "weitz") 5_000L else 300L)
                     val text = runCatching { dokument(link, a) }.getOrNull()?.takeIf { it.length >= 200 }
                     if (text == null) { vorher?.let { neu += it }; continue }
@@ -104,7 +104,7 @@ class Briefabrufe(private val api: MarketApi, ordner: File) {
                 briefe += neu
                 geprueft[a.id] = jetzt
             }
-            // Absender, die es nicht mehr gibt, fallen weg
+            // Senders that no longer exist are dropped
             val ids = Investorenbriefe.ABSENDER.map { it.id }.toSet()
             val n = Stand(briefe.filter { it.absender in ids }, geprueft.filterKeys { it in ids })
             stand = n
@@ -115,12 +115,12 @@ class Briefabrufe(private val api: MarketApi, ordner: File) {
 
     private fun secGeladen(): SecStand = secStand ?: (runCatching { json.decodeFromString(SecStand.serializer(), secDatei.lesen().toString(Charsets.UTF_8)) }.getOrNull() ?: SecStand()).also { secStand = it }
 
-    // Gespeicherte SEC-Fundstellen einer Aktie, ohne Abruf.
+    // Stored SEC passages for a stock, without a fetch.
     suspend fun secGespeichert(symbol: String): List<Investorenbriefe.Fundstelle> =
         withContext(Dispatchers.IO) { secSperre.withLock { secGeladen().je[symbol]?.fundstellen.orEmpty() } }
 
-    // Fondsberichte der letzten 200 Tage, die die Aktie nahe bei „performance“ oder „position“ nennen; die ersten drei
-    // gelesen. kennung: User-Agent mit der Kontaktadresse aus Zugaenge (SecInsider.kennung).
+    // Fund reports of the last 200 days that mention the stock close to „performance“ or „position“; the first three
+    // read. kennung: User-Agent with the contact address from Zugaenge (SecInsider.kennung).
     suspend fun sec(symbol: String, name: String, kennung: String, jetzt: Long = System.currentTimeMillis()): List<Investorenbriefe.Fundstelle> =
         withContext(Dispatchers.IO) {
             secSperre.withLock {
@@ -153,7 +153,7 @@ class Briefabrufe(private val api: MarketApi, ordner: File) {
                     withContext(Investorenbriefe.rechnen) { Investorenbriefe.fundstelle(brief, suche, t.name) }?.let { aus += it }
                 }
                 val n = SecStand(alt.je + (symbol to SecEintrag(jetzt, aus)))
-                // Hoechstens 200 Aktien merken, die aeltesten fallen weg
+                // Remember at most 200 stocks, the oldest are dropped
                 val gekuerzt = if (n.je.size > 200) SecStand(n.je.entries.sortedByDescending { it.value.abgerufen }.take(200).associate { it.key to it.value }) else n
                 secStand = gekuerzt
                 runCatching { secDatei.schreiben(json.encodeToString(SecStand.serializer(), gekuerzt).toByteArray(Charsets.UTF_8)) }

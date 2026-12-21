@@ -26,17 +26,17 @@ import app.tryfolio.plattform.horizontalScrollMaus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Insider-Simulator auf „Wirkt das?“ (0.77): eine Zeile mit den Stellschrauben als Auswahlfelder. Die Standardregel zeigt die
-// mitgelieferte Rueckschau, jede andere Regel rechnet im Hintergrund aus den Form-4-Kaeufen (Person, Rolle, Betrag,
-// Meldetag) und den Tagesschlusskursen (CopyKurse, auf dem Geraet zwischengespeichert).
+// Insider simulator on „Wirkt das?“ (Does it work?) (0.77): one line with the adjustment knobs as selection boxes. The standard rule shows the
+// bundled backtest, every other rule computes in the background from the Form 4 purchases (person, role, amount,
+// filing day) and the daily closing prices (CopyKurse, cached on the device).
 internal class SimZustand(
     val regeln: Regeln,
     val setzen: (Regeln) -> Unit,
-    // Ergebnis zu den aktuellen Regeln, null waehrend der Rechnung oder ohne auswertbare Cluster
+    // Result for the current rules, null during the computation or without evaluable clusters
     val ergebnis: WirktDas.Cluster?,
-    // Fortschritt beim Laden der Kurse; null, wenn nichts laeuft
+    // Progress while loading the prices; null if nothing is running
     val laedt: Float?,
-    // erster Tag der Meldungen (JJJJ-MM-TT), leer, solange nicht gerechnet
+    // first day of the filings (YYYY-MM-DD), empty until computed
     val beginn: String,
 )
 
@@ -64,9 +64,9 @@ internal fun rememberInsiderSimulator(state: AppState): SimZustand {
     return SimZustand(regeln, { regeln = it }, fertig?.takeIf { it.first == regeln }?.second, laedt, beginn)
 }
 
-// Die Rechnung mit den Daten der App: Kaeufe aus dem Stand der Insidergeschaefte, Kurse aus CopyKurse.
+// The computation with the app's data: purchases from the state of the insider transactions, prices from CopyKurse.
 internal object SimulatorLauf {
-    // Ergebnis und erster Tag der Meldungen; null ohne Meldungen oder Kurse des Index
+    // Result and first day of the filings; null without filings or prices of the index
     suspend fun rechnen(state: AppState, r: Regeln, fortschritt: (Float) -> Unit): Pair<WirktDas.Cluster?, String>? {
         val d = state.sec.value ?: run { state.secOhneNetz(); state.sec.value } ?: return null
         val beginn = InsiderSeltenheit.beginn(d.geschaefte) ?: return null
@@ -88,7 +88,7 @@ private fun betragText(b: InsiderSimulator.Betrag): String = S.wsBetrag(if (b.ke
 
 private fun simKostenText(x: Double): String = Fmt.num(x, if (x % 1.0 == 0.0) 0 else if ((x * 10) % 1.0 == 0.0) 1 else 2)
 
-// Eine Zeile Auswahlfelder, nach rechts wischbar; eine geaenderte Regel faerbt ihr Feld, „Standardregel“ setzt zurueck.
+// A line of selection boxes, swipeable to the right; a changed rule colors its box, „Standardregel“ (Standard rule) resets.
 @Composable
 internal fun SimulatorZeile(z: SimZustand) {
     val r = z.regeln

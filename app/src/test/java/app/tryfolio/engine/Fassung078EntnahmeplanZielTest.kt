@@ -9,14 +9,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Entnahmeplan: Zielvermoegen als Vorgabe, Achse bei frueh aufgebrauchtem Geld, Auswahlreihen; Levermann-Schwelle beschreibend.
+// Withdrawal plan: target assets as input, axis when the money is used up early, selection rows; Levermann threshold descriptive.
 class Fassung078EntnahmeplanZielTest {
     @Test fun zielvermoegenIstVorgabe() {
         assertEquals(2, PortfolioTools.entnahmeVermoegen(-1, 24_900.0, 800_000.0))
-        // Ohne Ziel wie bisher
+        // Without a target as before
         assertEquals(0, PortfolioTools.entnahmeVermoegen(-1, 24_900.0, null))
         assertEquals(1, PortfolioTools.entnahmeVermoegen(-1, 500.0, 0.0))
-        // Eigene Wahl bleibt
+        // Own choice stays
         assertEquals(0, PortfolioTools.entnahmeVermoegen(0, 24_900.0, 800_000.0))
         assertEquals(3, PortfolioTools.entnahmeVermoegen(3, 24_900.0, 800_000.0))
     }
@@ -25,7 +25,7 @@ class Fassung078EntnahmeplanZielTest {
         val median = doubleArrayOf(24_900.0, 900.0, 0.0, 0.0, 0.0, 0.0)
         val oben = doubleArrayOf(24_900.0, 3_000.0, 1_200.0, 0.0, 0.0, 0.0)
         assertEquals(3_000.0, PortfolioTools.entnahmeAchsenMax(median, oben)!!, 0.0)
-        // Geld reicht lange: normale Achse
+        // Money lasts long: normal axis
         assertNull(PortfolioTools.entnahmeAchsenMax(doubleArrayOf(100.0, 90.0, 80.0, 70.0), doubleArrayOf(100.0, 120.0, 140.0, 150.0)))
         assertNull(PortfolioTools.entnahmeAchsenMax(doubleArrayOf(0.0, 0.0, 0.0, 0.0), doubleArrayOf(0.0, 0.0, 0.0, 0.0)))
     }
@@ -33,7 +33,7 @@ class Fassung078EntnahmeplanZielTest {
     @Test fun auswahlReiheBrichtUmWennZuBreit() {
         assertTrue(PortfolioTools.auswahlZuBreit(listOf("Fester Betrag", "Fester Prozentsatz", "Leitplanken", "Nach Restlaufzeit")))
         assertFalse(PortfolioTools.auswahlZuBreit(listOf("15J", "20J", "25J")))
-        // Lange Listen (Laender, Jahre) bleiben waagerecht blaetterbar
+        // Long lists (countries, years) stay horizontally scrollable
         assertFalse(PortfolioTools.auswahlZuBreit((1..20).map { "Land $it lang" }))
     }
 

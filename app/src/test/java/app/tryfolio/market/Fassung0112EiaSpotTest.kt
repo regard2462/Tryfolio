@@ -14,11 +14,11 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.LocalDate
 
-// Spotpreise der EIA als Ersatz hinter Yahoo: Zuordnung, Adressen, Tageswerte, Kurs, Wochen und Monate, Zwischenspeicher
-// und Platz in der Rangfolge. Die Excel-Datei ist erfunden und im Test aufgebaut, kein Netz.
+// EIA spot prices as fallback behind Yahoo: mapping, addresses, daily values, price, weeks and months, cache
+// and place in the ranking. The Excel file is invented and built in the test, no network.
 class Fassung0112EiaSpotTest {
 
-    // ------------------------------------------------------------ Excel-Datei (BIFF8 in OLE2) aufbauen
+    // ------------------------------------------------------------ Building an Excel file (BIFF8 in OLE2)
 
     private fun satz(typ: Int, daten: ByteArray): ByteArray =
         ByteBuffer.allocate(4 + daten.size).order(ByteOrder.LITTLE_ENDIAN).putShort(typ.toShort()).putShort(daten.size.toShort()).put(daten).array()
@@ -54,7 +54,7 @@ class Fassung0112EiaSpotTest {
 
     private fun excel(tag: String) = LocalDate.parse(tag).toEpochDay() + 25_569L
 
-    // Datei mit einem Inhaltsblatt und dem Datenblatt (Datum in Spalte 0, Preis in Spalte 1); Zeilen als Tag und Preis
+    // File with one contents sheet and the data sheet (date in column 0, price in column 1); rows as day and price
     private fun datei(zeilen: List<Pair<String, Double>>): ByteArray {
         var buch = bof(0x0005) + eof() + bof(0x0010) + zahl(3, 1, 7.0) + eof() + bof(0x0010)
         zeilen.forEachIndexed { i, (t, p) -> buch += zahl(3 + i, 0, excel(t).toDouble()) + zahl(3 + i, 1, p) }
@@ -69,7 +69,7 @@ class Fassung0112EiaSpotTest {
 
     private fun tag(t: String) = LocalDate.parse(t).toEpochDay()
 
-    // ------------------------------------------------------------ Zuordnung, Adressen, Tageswerte
+    // ------------------------------------------------------------ Mapping, addresses, daily values
 
     @Test fun reihenZuKuerzeln() {
         assertEquals("RWTCd", EiaSpotKurse.reihe("CL=F")?.datei)
@@ -100,12 +100,12 @@ class Fassung0112EiaSpotTest {
         assertEquals("EIA Spot", q.exchange)
         assertEquals("CLOSED", q.marketState)
         assertEquals("USD", q.nativeCurrency)
-        // Zeit des Kurses ist der Tag des Werts, nicht der Abruf
+        // Time of the price is the day of the value, not the fetch
         assertEquals(tag("2026-12-01") * 86_400_000L, q.marketTime)
         assertNull(EiaSpotKurse.quote("CL=F", emptyList(), jetzt))
     }
 
-    // ------------------------------------------------------------ Quelle
+    // ------------------------------------------------------------ Source
 
     private class Netz(var bytes: ByteArray?) {
         var abrufe = 0
@@ -119,7 +119,7 @@ class Fassung0112EiaSpotTest {
         val m = q.kurse(listOf("CL=F", "AAPL", "GC=F", "NG=F"))
         assertEquals(setOf("CL=F", "NG=F"), m.keys)
         assertEquals(90.0, m.getValue("CL=F").price, 1e-9)
-        // Zwei Dateien, je eine Anfrage; AAPL und GC=F rufen nichts ab
+        // Two files, one request each; AAPL and GC=F fetch nothing
         assertEquals(listOf("RWTCd", "RNGWHHDd"), netz.adressen.map { it.substringAfterLast('/').removeSuffix(".xls") })
         assertTrue(q.kurse(listOf("AAPL")).isEmpty())
         assertEquals(2, netz.abrufe)
@@ -160,7 +160,7 @@ class Fassung0112EiaSpotTest {
 
     @Test fun kerzenTageWochenMonate() = runBlocking {
         val q = EiaQuelle(Netz(datei(ZEILEN))::holen) { tag("2026-12-03") * 86_400_000L }
-        // Der negative Wert vom 19.11. fehlt, sieben Tageswerte bleiben
+        // The negative value of 19.11. is missing, seven daily values remain
         assertEquals(7, q.kerzen("BZ=F", "max", "1d").candles.size)
         val wochen = q.kerzen("BZ=F", "max", "1wk").candles
         assertEquals(3, wochen.size)
@@ -169,18 +169,18 @@ class Fassung0112EiaSpotTest {
         assertEquals(listOf(86.0, 90.0), monate.map { it.close })
         val zwischen = q.kerzenZwischen("BZ=F", tag("2026-11-20") * 86_400_000L, tag("2026-11-24") * 86_400_000L, "1d").candles
         assertEquals(listOf(83.0, 84.0, 86.0), zwischen.map { it.close })
-        // Kein Tagesablauf
+        // No intraday course
         assertTrue(q.kerzen("BZ=F", "1d", "5m").candles.isEmpty())
         assertTrue(q.kerzen("AAPL", "1y", "1d").candles.isEmpty())
     }
 
-    // ------------------------------------------------------------ Rangfolge
+    // ------------------------------------------------------------ Ranking
 
     @Test fun platzInDerRangfolge() {
         val kurs = Quellenrang.rangfolge(Datenart.KURS, Klasse.ROHSTOFF).map { it.quelle }
         assertEquals(listOf("yahoo", "eia", "eigene"), kurs)
         assertEquals(listOf("yahoo", "eia", "pinksheet", "eigene"), Quellenrang.rangfolge(Datenart.HISTORIE_TAGE, Klasse.ROHSTOFF).map { it.quelle })
-        // Andere Klassen und das Tagesband bleiben ohne EIA
+        // Other classes and the intraday band stay without EIA
         for (k in Klasse.values().filter { it != Klasse.ROHSTOFF }) {
             assertTrue(k.name, Quellenrang.rangfolge(Datenart.KURS, k).none { it.quelle == "eia" })
         }

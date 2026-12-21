@@ -9,7 +9,7 @@ import org.junit.Test
 import app.tryfolio.engine.Fruehindikator.Phase as P
 import java.time.YearMonth
 
-// Globus Trend: Phase nach OECD, Lesen der DBnomics-, FRED- und Eurostat-Antworten (gekuerzt), Zusammenfuehren, Anteil im Abschwung.
+// Globe trend: phase according to OECD, reading the DBnomics, FRED and Eurostat responses (shortened), merging, share in downturn.
 class FruehindikatorTest {
 
     @Test
@@ -31,7 +31,7 @@ class FruehindikatorTest {
     fun dbnomicsLesen() {
         val r = Fruehindikator.lesenDbnomics(dbnomics, setOf("DEU", "CHN", "USA"))!!
         assertEquals(setOf("DEU", "CHN"), r.keys)
-        // "NA" fehlt, Reihe aufsteigend
+        // "NA" is missing, series ascending
         assertEquals(listOf("2026-02", "2026-03", "2026-05"), r["DEU"]!!.map { it.monat })
         assertEquals(100.8381, r["DEU"]!!.last().wert, 1e-9)
         assertEquals(P.ABSCHWUNG, Fruehindikator.phase(r["CHN"]))
@@ -61,7 +61,7 @@ class FruehindikatorTest {
         assertEquals(YearMonth.of(2026, 9), Fruehindikator.neuesterMonat(z))
         assertFalse(Fruehindikator.frisch(db, YearMonth.of(2026, 11)))
         assertTrue(Fruehindikator.frisch(z, YearMonth.of(2026, 11)))
-        // Land nur in einer Quelle bleibt erhalten
+        // Country in only one source is kept
         assertNotNull(Fruehindikator.zusammen(mapOf("JPN" to listOf(Fruehindikator.Punkt("2026-05", 100.0))), fr)["JPN"])
     }
 
@@ -77,7 +77,7 @@ class FruehindikatorTest {
         assertEquals(2, a.mitDaten)
     }
 
-    // Gekuerzt aus ei_bssi_m_r2 (JSON-stat 2.0): Dimensionen freq, indic, s_adj, geo, time
+    // Shortened from ei_bssi_m_r2 (JSON-stat 2.0): dimensions freq, indic, s_adj, geo, time
     private val esi = """{"version":"2.0","class":"dataset","id":["freq","indic","s_adj","geo","time"],"size":[1,1,1,3,3],
       "value":{"0":95.7,"1":97.2,"2":98.1,"3":91.7,"4":92.9,"5":94.2,"6":107.7,"7":107.1,"8":106.8},
       "dimension":{"geo":{"category":{"index":{"EA20":0,"DE":1,"EL":2}}},"time":{"category":{"index":{"2026-08":0,"2026-09":1,"2026-10":2}}}}}"""

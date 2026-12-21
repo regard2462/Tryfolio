@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Aufgabe B28 Teil 2: Fehler aus der Pruefung der Befunde zu Verflechtungen, Copytrading und Export.
+// task B28 part 2: errors from the check of the findings on interconnections, copy trading and export.
 class Fassung084B28bTest {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -121,7 +121,7 @@ class Fassung084B28bTest {
         )
         val l = CopyUebersicht.positionen(emptyList(), bestaende, optionen = opt)
         assertEquals(listOf("QQQ", "XLE"), l.map { it.symbol })
-        // Zwei reine Optionswerte ordnen sich untereinander nach Wert
+        // two pure option stocks are ordered among themselves by value
         val l2 = CopyUebersicht.positionen(
             emptyList(), bestaende,
             optionen = opt + ("XLK" to listOf(CopyUebersicht.OptionsBestand("XLK", "put", 5.0e9, 1, emptyList()))),
@@ -140,12 +140,12 @@ class Fassung084B28bTest {
     @Test
     fun c4VerkaufAusAltbestandVorKaufDruecktDenKaufNichtinsMinus() {
         val g = listOf(kongress(true, 200, 1_000_000), kongress(false, 100, 1_000_000))
-        // Chronologisch: Verkauf (auf null geklemmt), danach Kauf, bleibt 1 Mio.
+        // chronological: sale (clamped to zero), then purchase, remains 1 million
         assertEquals(1_000_000.0, app.tryfolio.market.Portfolioverlauf.aktienNettoUsd(g), 1e-6)
-        // Kauf, dann Verkauf: null
+        // purchase, then sale: zero
         val h = listOf(kongress(true, 100, 1_000_000), kongress(false, 200, 1_000_000))
         assertEquals(0.0, app.tryfolio.market.Portfolioverlauf.aktienNettoUsd(h), 1e-6)
-        // Am selben Tag zaehlt der Kauf zuerst
+        // on the same day the purchase counts first
         val i = listOf(kongress(false, 100, 400_000), kongress(true, 100, 1_000_000), kongress(true, 50, 100_000, "QQQ"))
         assertEquals(700_000.0, app.tryfolio.market.Portfolioverlauf.aktienNettoUsd(i), 1e-6)
     }
@@ -218,7 +218,7 @@ class Fassung084B28bTest {
         assertTrue(bereinigt.sichtbar.all { it in g1.knoten })
         assertEquals(setOf("F", "A"), bereinigt.sichtbar)
         assertTrue(bereinigt.schritte.isEmpty())
-        // Nichts fehlt: derselbe Ausschnitt
+        // nothing missing: the same excerpt
         assertTrue(start.ohneFehlende(g0) === start)
     }
 
@@ -245,15 +245,15 @@ class Fassung084B28bTest {
 
     @Test
     fun c3FremdesDepotRechnetUeberEuroPreisUndDollarkurs() {
-        // 10.000 USD, Kurs in London 500 GBp (nativePrice), 5,90 EUR, 1,08 USD je EUR
+        // 10,000 USD, price in London 500 GBp (nativePrice), 5.90 EUR, 1.08 USD per EUR
         val stueck = app.tryfolio.ui.FremdesDepotRechnung.stueck(10_000.0, 5.90, 500.0, "GBp", 1.08)!!
         assertEquals(10_000.0 / 1.08 / 5.90, stueck, 1e-9)
         assertEquals(1569.4, stueck, 0.1)
         assertEquals(5_000.0 / 1.08, app.tryfolio.ui.FremdesDepotRechnung.optionEur(5_000.0, 5.90, 500.0, "GBp", 1.08)!!, 1e-9)
-        // US-Wert: gleiches Ergebnis wie ueber den Dollarkurs (Preis 100 USD = 92,59 EUR bei 1,08)
+        // US stock: same result as via the dollar rate (price 100 USD = 92.59 EUR at 1.08)
         val us = app.tryfolio.ui.FremdesDepotRechnung.stueck(10_000.0, 100.0 / 1.08, 100.0, "USD", 1.08)!!
         assertEquals(100.0, us, 1e-9)
-        // Dollarkurs unbekannt: nur bei Dollar-Notierung der Preis der Handelswaehrung, sonst keine Zahl
+        // dollar rate unknown: only with dollar listing the price of the trading currency, otherwise no number
         assertEquals(100.0, app.tryfolio.ui.FremdesDepotRechnung.stueck(10_000.0, 92.59, 100.0, "USD", 0.0)!!, 1e-9)
         assertNull(app.tryfolio.ui.FremdesDepotRechnung.stueck(10_000.0, 5.90, 500.0, "GBp", 0.0))
         assertNull(app.tryfolio.ui.FremdesDepotRechnung.optionEur(5_000.0, 5.90, 500.0, "GBp", 0.0))

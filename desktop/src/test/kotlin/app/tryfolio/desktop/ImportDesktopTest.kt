@@ -16,8 +16,8 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 
-// Import am Desktop: Dateien, die auf das Fenster fallen, gehen ueber dieselbe Kette wie der Dateidialog (ImportAblage, Sitzung,
-// Speicher) und wirken in der App. Die Schema-Dateien kommen aus den mitgelieferten Assets im Klassenpfad, nicht aus einem Ersatz.
+// Import on the desktop: files that drop onto the window go through the same chain as the file dialog (ImportAblage, session,
+// storage) and take effect in the app. The schema files come from the bundled assets on the classpath, not from a substitute.
 class ImportDesktopTest {
     private lateinit var ordner: File
 
@@ -50,7 +50,7 @@ class ImportDesktopTest {
         val d = EtfRueckwaerts.aktuell()!!
         assertTrue(EtfRueckwaerts.finden(d, "ASML", "ASML Holding").any { it.etf == "ZZETF" && it.eigen })
         EigeneImporte.loeschen(EigeneImporte.Art.ETF, "ZZETF")
-        // Ohne heruntergeladene ETF-Positionen ist nach dem Loeschen nichts mehr da
+        // Without downloaded ETF positions nothing is left after deleting
         assertTrue(EtfRueckwaerts.aktuell()?.let { EtfRueckwaerts.finden(it, "ASML", "ASML Holding") }.orEmpty().none { it.etf == "ZZETF" })
     }
 
@@ -63,7 +63,7 @@ class ImportDesktopTest {
 
     @Test fun parquetMitZstdLiestAmDesktopMitDerBibliothek() {
         val b = probe("import/optionen/databento_AAPL_zstd.parquet")
-        // Ohne Haken meldet der Import, was fehlt
+        // Without the checkmark the import reports what is missing
         assertEquals(null, ImportFormate.oeffnen(ImportFormate.OPTIONEN, "x.parquet", b))
         assertEquals("pq.kompression" to "ZSTD", ImportFormate.fehlerGrund)
         ImportDesktop.zstdInstallieren()

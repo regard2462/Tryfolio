@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.MitarbeiterAnsicht
 import app.tryfolio.engine.MitarbeiterReihe
 
-// Mitarbeiterzahl je Jahr als Balken auf einer Skala ab null und einer echten Jahresachse (ein Platz je Jahr, fehlende
-// Jahre bleiben Luecke, hoechstens die letzten 15 Jahre): erstes und letztes Jahr unter den Balken, dazwischen so viele
-// Jahreszahlen, wie ohne Beruehrung passen; erster und letzter Wert am Balken, der juengste Balken in der Akzentfarbe.
-// Ein Tipp oder Ziehen zeigt Jahr und Wert des Balkens unter dem Finger, wie bei den Verlaeufen der Nachbarkarten.
+// Employee count per year as bars on a scale from zero and a true year axis (one slot per year, missing
+// years remain a gap, at most the last 15 years): first and last year below the bars, in between as many
+// year numbers as fit without touching; first and last value on the bar, the latest bar in the accent colour.
+// A tap or drag shows year and value of the bar under the finger, as in the histories of the neighbouring cards.
 @Composable
 internal fun MitarbeiterBalken(alle: List<MitarbeiterReihe.Punkt>) {
     val reihe = remember(alle) { MitarbeiterAnsicht.letzte(alle) }
@@ -85,7 +85,7 @@ internal fun MitarbeiterBalken(alle: List<MitarbeiterReihe.Punkt>) {
     }
 }
 
-// Text um die Mitte herum, nie ueber den Rand der Zeichenflaeche hinaus
+// Text around the center, never beyond the edge of the drawing area
 private fun DrawScope.beschriften(messer: TextMeasurer, text: String, stil: TextStyle, mitteX: Float, oben: Float) {
     val m = messer.measure(text, stil)
     drawText(m, topLeft = Offset((mitteX - m.size.width / 2).coerceIn(0f, (size.width - m.size.width).coerceAtLeast(0f)), oben))

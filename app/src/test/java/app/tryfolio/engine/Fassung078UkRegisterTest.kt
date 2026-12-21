@@ -7,8 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Register der Interessen des britischen Unterhauses (0.78). Der Ausschnitt unter resources/ukregister hat den Aufbau
-// der Schnittstelle; Personen und Firmen sind erfunden.
+// Register of interests of the British House of Commons (0.78). The excerpt under resources/ukregister has the structure
+// of the API; persons and companies are invented.
 class Fassung078UkRegisterTest {
 
     private val seite: UkRegister.Seite by lazy {
@@ -19,7 +19,7 @@ class Fassung078UkRegisterTest {
     fun seiteLesen() {
         assertEquals(46, seite.gesamt)
         assertEquals(6, seite.gelesen)
-        // Der Eintrag ohne Namen der Person faellt weg
+        // The entry without the person's name is dropped
         assertEquals(listOf(9001L, 9002L, 9003L, 9004L, 9005L), seite.eintraege.map { it.id })
         val a = seite.eintraege[0]
         assertEquals("Ada Beispiel", a.person)
@@ -34,12 +34,12 @@ class Fassung078UkRegisterTest {
         val b = seite.eintraege[1]
         assertEquals(15, b.schwelleProzent)
         assertNull(b.schwellePfund)
-        // Leerraum im Namen zusammengefasst, Ende gesetzt
+        // Whitespace in the name collapsed, end set
         val c = seite.eintraege[2]
         assertEquals("Nordlicht Energy PLC", c.firma)
         assertEquals("2026-09-30", c.ende)
         assertFalse(c.aktuell)
-        // Ohne Meldedatum gilt der Tag der Veroeffentlichung, ohne Firmenfeld die Zusammenfassung
+        // Without a filing date the day of publication applies, without a company field the summary
         assertEquals("2026-05-02", seite.eintraege[3].gemeldet)
         val e = seite.eintraege[4]
         assertEquals("Kiesel & Sohn Limited", e.firma)
@@ -67,7 +67,7 @@ class Fassung078UkRegisterTest {
         assertEquals(listOf(9002L, 9004L), UkRegister.suche(l, "bruno nordlicht").map { it.id })
         assertEquals(listOf(9005L), UkRegister.suche(l, "KIESEL").map { it.id })
         assertTrue(UkRegister.suche(l, "gibtesnicht").isEmpty())
-        // Drei Personen mit bestehender Beteiligung (eine mit zwei Eintraegen, eine nur mit beendeter)
+        // Three persons with an existing holding (one with two entries, one only with an ended one)
         assertEquals(3, UkRegister.personen(l))
         assertEquals(listOf(9001L, 9002L, 9003L, 9004L, 9005L), UkRegister.sortiert(l.reversed()).map { it.id })
     }
@@ -79,7 +79,7 @@ class Fassung078UkRegisterTest {
         assertEquals("muster holdings" to "ltd", UkRegister.firmenSchluessel("Muster Holdings Co. Ltd"))
         assertEquals("kiesel and sohn" to "ltd", UkRegister.firmenSchluessel("Kiesel & Sohn Limited"))
         assertEquals("muster group" to "plc", UkRegister.firmenSchluessel("Muster Group Public Limited Company"))
-        // Ohne Rechtsform oder mit zu kurzem Kern keine Zuordnung
+        // Without legal form or with a core that is too short no assignment
         assertNull(UkRegister.firmenSchluessel("Nordlicht Energy"))
         assertNull(UkRegister.firmenSchluessel("AB plc"))
         assertNull(UkRegister.firmenSchluessel(""))
@@ -88,7 +88,7 @@ class Fassung078UkRegisterTest {
     @Test
     fun zuordnungZurAktie() {
         val l = seite.eintraege
-        // Gleicher Name und gleiche Rechtsform; die Ltd gleichen Namens und die beendete Beteiligung zaehlen nicht
+        // Same name and same legal form; the Ltd of the same name and the ended holding do not count
         assertEquals(listOf(9001L, 9004L), UkRegister.zuFirma(l, "Nordlicht Energy PLC").map { it.id })
         assertEquals(listOf(9002L), UkRegister.zuFirma(l, "Nordlicht Energy Limited").map { it.id })
         assertEquals(listOf(9005L), UkRegister.zuFirma(l, "Kiesel and Sohn Ltd.").map { it.id })

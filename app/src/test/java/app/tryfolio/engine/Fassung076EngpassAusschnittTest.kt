@@ -11,7 +11,7 @@ import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sin
 
-// 0.76 Engpass-Ausschnitt: Begrenzungsrahmen, Radius, Projektion, Anker und Platzierung der Namen.
+// 0.76 chokepoint excerpt: bounding box, radius, projection, anchors and placement of the names.
 class Fassung076EngpassAusschnittTest {
 
     private val karte: GlobusKarte by lazy {
@@ -68,14 +68,14 @@ class Fassung076EngpassAusschnittTest {
         val hoch = EngpassAusschnitt.rahmen(stelle("chokepoint26"))
         assertTrue(aeq.halbLon < hoch.halbLon)
         assertTrue(hoch.halbLon > EngpassAusschnitt.halbGrad("chokepoint26"))
-        // Der Rand des Bildes liegt im Rahmen
+        // The edge of the image lies within the box
         val s = stelle("chokepoint26")
         val a = GlobusAnsicht()
         val r = EngpassAusschnitt.ansicht(s, 600f, 400f, a)
         val aus = DoubleArray(2)
         for ((x, y) in listOf(0f to 200f, 600f to 200f, 300f to 0f, 300f to 400f)) {
             assertTrue(a.rueck(x, y, aus))
-            // knapp vom Rand nach innen, wegen der Rundung der Randpunkte
+            // slightly inward from the edge, because of the rounding of the edge points
             val b = aus[1] + (if (y == 0f) -0.01 else if (y == 400f) 0.01 else 0.0)
             assertTrue("$x $y ${aus[0]} $b", r.enthaelt(aus[0], b) || r.enthaelt(aus[0] + 360.0, b) || r.enthaelt(aus[0] - 360.0, b))
         }
@@ -84,7 +84,7 @@ class Fassung076EngpassAusschnittTest {
     @Test
     fun rahmenKenntDenSprungUeberDieDatumsgrenze() {
         val r = EngpassAusschnitt.rahmen(stelle("chokepoint26"))
-        // Beringstrasse bei -165,5 Grad: der Rahmen reicht ueber -180 hinaus, Chukotka bei +178 liegt darin
+        // Bering Strait at -165.5 degrees: the box reaches beyond -180, Chukotka at +178 lies within it
         assertTrue(r.minLon < -180.0)
         assertTrue(r.enthaelt(178.0, 66.0))
         assertFalse(r.enthaelt(100.0, 66.0))
@@ -114,7 +114,7 @@ class Fassung076EngpassAusschnittTest {
         val aus = DoubleArray(2)
         assertTrue(a.rueck(an[0], an[1], aus))
         assertTrue(iran.enthaelt(aus[0], aus[1]))
-        // Iran liegt nördlich der Strasse, also oberhalb der Bildmitte
+        // Iran is north of the strait, i.e. above the middle of the image
         assertTrue(an[1] < 200f)
         assertNull(EngpassAusschnitt.anker(karte.nachA3("BRA")!!, a, 600f, 400f))
     }
@@ -126,7 +126,7 @@ class Fassung076EngpassAusschnittTest {
             val r = EngpassAusschnitt.ansicht(s, 600f, 400f, a)
             val namen = EngpassAusschnitt.namen(karte, s, a, 600f, 400f, r)
             assertTrue(s.id, namen.any { it.vorrang })
-            // Anrainer stehen vor den uebrigen
+            // Littoral states come before the others
             val erster = namen.indexOfFirst { !it.vorrang }
             if (erster >= 0) assertTrue(s.id, namen.drop(erster).none { it.vorrang })
         }
@@ -142,17 +142,17 @@ class Fassung076EngpassAusschnittTest {
             EngpassAusschnitt.Platz(100f, 50f, 400f, 14f, true),
         )
         val g = EngpassAusschnitt.platzieren(p, sperre, 200f, 100f, 3f)
-        // Mit Vorrang: weicht der Sperre aus
+        // With priority: evades the blocked area
         val e = g[0]!!
         assertFalse(e[0] - 3f < 110f && e[0] + 60f + 3f > 90f && e[1] - 3f < 60f && e[1] + 14f + 3f > 40f)
-        // Ohne Vorrang auf demselben Platz: entfaellt
+        // Without priority at the same spot: dropped
         assertNull(g[1])
-        // Am Rand: bleibt ganz im Bild
+        // At the edge: stays entirely in the image
         val r = g[2]!!
         assertTrue(r[0] >= 3f && r[1] >= 3f)
-        // Breiter als das Bild: entfaellt
+        // Wider than the image: dropped
         assertNull(g[3])
-        // Alle gesetzten Texte bleiben im Bild
+        // All placed texts stay in the image
         for (k in g.filterNotNull()) assertTrue(k[0] + 60f <= 200f && k[1] + 14f <= 100f)
     }
 }

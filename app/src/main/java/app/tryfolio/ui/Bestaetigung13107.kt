@@ -23,8 +23,8 @@ import app.tryfolio.i18n.S
 import app.tryfolio.i18n.Verstaendnis081Texte
 import kotlinx.coroutines.launch
 
-// Seiten mit Berichten von US-Abgeordneten, Senatoren und Regierungsmitgliedern (seit 5.94): Nach 5 U.S.C. 13107
-// duerfen sie nicht kommerziell genutzt werden. Vor dem ersten Abruf bestaetigt der Nutzer das einmal.
+// Pages with reports by US representatives, senators and government members (since 5.94): under 5 U.S.C. 13107
+// they must not be used commercially. Before the first fetch the user confirms this once.
 internal fun braucht13107(route: String): Boolean =
     route == CopyRouten.START || route == CopyRouten.KONGRESS_KAUFT || route == CopyRouten.RANGLISTE || route == CopyRouten.KONGRESS_FLOW || route == CopyRouten.WIRKT_DAS || route == CopyRouten.KONVERGENZ ||
         listOf("copy-k/", "copy-n/", "copy-r/", "copy-o/").any { route.startsWith(it) }
@@ -34,13 +34,13 @@ internal fun Bestaetigung13107(state: AppState, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         ScreenHeader(S.b13107Titel, null, onBack)
-        // Die Knöpfe stehen unten am Rand, der Text rollt darüber (Runde 9a, E1 2001)
+        // The buttons are at the bottom edge, the text scrolls above them (round 9a, E1 2001)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        // Zuerst was Copytrading ist, dann der Hinweis kurz; der Gesetzestext steht hinter "Mehr"
+        // First what copytrading is, then the notice briefly; the legal text is behind "Mehr"
         Text(Verstaendnis081Texte.t("cp.was"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         Text(Verstaendnis081Texte.t("cp.hinweis"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         var gesetz by remember { mutableStateOf(false) }
-        // Der Schlusssatz steht schon oben im Hinweis und wiederholt sich unter „Mehr“ nicht
+        // The closing sentence is already in the notice above and is not repeated under „Mehr“
         if (gesetz) Text(S.b13107Text.substringBefore("\n\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         TextButton(onClick = { gesetz = !gesetz }, modifier = Modifier.padding(horizontal = 12.dp)) { Text(if (gesetz) S.less else S.more) }
         }

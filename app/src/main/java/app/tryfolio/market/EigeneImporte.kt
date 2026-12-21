@@ -5,9 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
-// Speicher der importierten Dateien (ETF-Bestaende, Anleihen, Transkripte, Fundamentaldaten, Optionsketten,
-// Intraday-Reihen). Je Import eine Datei im Ordner importe/<art>/ der App, dazu die Liste der Eintraege. Alles bleibt auf dem
-// Geraet, Loeschen entfernt die Datei. stand zaehlt bei jeder Aenderung hoch, damit Zwischenspeicher der Leser verfallen.
+// Storage of the imported files (ETF holdings, bonds, transcripts, fundamentals, option chains,
+// intraday series). One file per import in the app's folder importe/<art>/, plus the list of entries. Everything stays on the
+// device, deleting removes the file. stand counts up with every change, so that the readers' caches expire.
 object EigeneImporte {
     object Art {
         const val ETF = "etf"
@@ -19,7 +19,7 @@ object EigeneImporte {
         val alle = listOf(ETF, ANLEIHEN, TRANSKRIPT, FUNDAMENTAL, OPTIONEN, INTRADAY)
     }
 
-    // name: Anzeigename, kennung: Symbol oder Kuerzel, zu dem der Import gehoert, anzahl: Zeilen, zeitraum: Text wie "2026-11-20" oder "von bis"
+    // name: display name, kennung: symbol or ticker to which the import belongs, anzahl: rows, zeitraum: text like "2026-11-20" or "von bis"
     class Eintrag(val art: String, val id: String, val name: String, val kennung: String, val anzahl: Int, val zeitraum: String)
 
     private val sperre = Any()
@@ -30,7 +30,7 @@ object EigeneImporte {
 
     val eintraege: StateFlow<List<Eintrag>> = _eintraege
 
-    // Zaehler, der sich bei jedem Speichern und Loeschen erhoeht
+    // Counter that increases with every save and delete
     val stand: StateFlow<Int> = _stand
 
     private const val INDEX = "liste.txt"
@@ -74,7 +74,7 @@ object EigeneImporte {
 
     private fun sauber(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
-    // Speichert oder ersetzt einen Import; false, wenn kein Ordner da ist oder das Schreiben scheitert
+    // Saves or replaces an import; false if there is no folder or writing fails
     fun speichern(art: String, id: String, name: String, kennung: String, anzahl: Int, zeitraum: String, nutzlast: String): Boolean {
         synchronized(sperre) {
             val dir = ordner ?: return false

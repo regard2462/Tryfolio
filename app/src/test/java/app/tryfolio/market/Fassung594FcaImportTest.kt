@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Summenlisten der FCA als selbst geladene CSV (5.94): aktuelle und fruehere Liste werden erkannt, erfundene Werte.
+// FCA aggregate lists as self-loaded CSV (5.94): current and earlier list are recognized, invented values.
 class Fassung594FcaImportTest {
 
     private val heute = java.time.LocalDate.of(2026, 11, 3)
@@ -31,7 +31,7 @@ class Fassung594FcaImportTest {
         assertEquals("SAP", Zweitnotiz.usNotierung("SAP", k))
     }
 
-    // Namen wie sie die Yahoo-Suche am 03.11.2026 lieferte
+    // Names as the Yahoo search delivered them on 03.11.2026
     @Test
     fun usNamenMitZusatz() {
         fun us(begriff: String, vararg t: Pair<String, String>) = Zweitnotiz.usNotierung(begriff, t.map { Zweitnotiz.Kandidat(it.first, "NYQ", 10.0, it.second) })

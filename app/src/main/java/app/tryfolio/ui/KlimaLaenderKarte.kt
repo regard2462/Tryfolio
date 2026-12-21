@@ -38,9 +38,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-// [0.84] B18: Farbige Klimawandel-Laenderansicht im Laenderblatt (OFFEN-Fassung, nur CC BY 4.0:
-// Weltbank CCKP + Weltbank-Indikatoren). Szenario- und Zeitraumwahl, farbiger Expositions-Balken/Badge,
-// Erwaermung, heisse Tage, Niederschlag, Struktur/Uebergang sowie globale BIP-Spannen ohne Landeszahl.
+// [0.84] B18: coloured climate change country view in the country sheet (OFFEN version, CC BY 4.0 only:
+// World Bank CCKP + World Bank indicators). Scenario and period selection, coloured exposure bar/badge,
+// warming, hot days, precipitation, structure/transition and global GDP ranges without a country figure.
 @Composable
 internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
     if (land.a3.length != 3) return
@@ -50,7 +50,7 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
     val szenario = KlimaLaenderApi.Szenario.entries[szenarioIndex.coerceIn(0, KlimaLaenderApi.Szenario.entries.lastIndex)]
     val zeitraum = KlimaLaenderApi.Zeitraum.entries[zeitraumIndex.coerceIn(0, KlimaLaenderApi.Zeitraum.entries.lastIndex)]
 
-    // [Ruckeln] Im Blatt gehalten: beim Zurueckrollen steht der Abschnitt gleich mit voller Hoehe da, ohne neuen Abruf
+    // [Ruckeln] Kept in the sheet: when scrolling back the section is there with full height right away, without a new fetch
     var daten by rememberBlatt("klima.daten.$szenario.$zeitraum") { null as KlimaLaenderApi.KlimaLandDaten? }
     var laedt by rememberBlatt("klima.laedt.$szenario.$zeitraum") { true }
     var erkOffen by rememberSaveable(land.a3) { mutableStateOf(false) }
@@ -72,7 +72,7 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
         schluessel = "klima-laender-" + land.a3,
         startOffen = false,
     ) {
-        // Szenario-Auswahl (SSP1-2.6 bis SSP5-8.5)
+        // Scenario selection (SSP1-2.6 to SSP5-8.5)
         LbUnterkopf(KlimaLaender084Texte.t("szenario"))
         Row(
             Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
@@ -83,7 +83,7 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
             }
         }
 
-        // Zeitraum-Auswahl (2040 bis 2059 vs. 2080 bis 2099)
+        // Period selection (2040 to 2059 vs. 2080 to 2099)
         LbUnterkopf(KlimaLaender084Texte.t("zeitraum"))
         Row(
             Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
@@ -105,7 +105,7 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
             return@LaenderAbschnitt
         }
 
-        // Farbiger Expositions-Balken und Badge (eigene Rechnung aus CCKP + Weltbank)
+        // Coloured exposure bar and badge (own calculation from CCKP + World Bank)
         stand.exposition?.let { exp ->
             val stufeFarbe = expositionsFarbe(exp.stufe, signal)
             Column(
@@ -163,7 +163,7 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
             }
         }
 
-        // CCKP-Klimaprojektion (farbig nach Belastung)
+        // CCKP climate projection (coloured by burden)
         stand.cckp?.takeIf { it.vorhanden }?.let { cckp ->
             LbUnterkopf(
                 KlimaLaender084Texte.t(
@@ -218,7 +218,7 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
             }
         }
 
-        // Weltbank-Struktur und Uebergangsrisiko
+        // World Bank structure and transition risk
         stand.weltbank?.takeIf { it.vorhanden }?.let { wb ->
             LbUnterkopf(KlimaLaender084Texte.t("wb.kopf"))
             wb.kuesteUnter5mPct?.let { w ->
@@ -271,7 +271,7 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
             }
         }
 
-        // Emissionen laut Climate TRACE (Satelliten und Sensoren, unabhaengig von den Meldungen der Staaten)
+        // Emissions per Climate TRACE (satellites and sensors, independent of the reports of the states)
         stand.climateTrace?.let { ct ->
             LbUnterkopf(KlimaLaender084Texte.t("ct.kopf", ct.jahr.toString()))
             LbZeile(KlimaLaender084Texte.t("ct.co2e"), Fmt.num(ct.co2eMegatonnen, if (ct.co2eMegatonnen >= 100.0) 0 else 1) + " " + KlimaLaender084Texte.t("ct.einheit"))
@@ -280,10 +280,10 @@ internal fun KlimaLaenderKarte(state: AppState, land: GlobusLand) {
             LbHinweis(KlimaLaender084Texte.t("ct.hinweis"))
         }
 
-        // ND-GAIN: Verwundbarkeit und Bereitschaft laut Universitaet Notre Dame
+        // ND-GAIN: vulnerability and readiness per University of Notre Dame
         KlimaNdGainZeilen(state, land)
 
-        // Globale BIP-Spannen (explizit ohne Landeszahl, mit Ruecknahmehinweis Kotz et al. 2024)
+        // Global GDP ranges (explicitly without a country figure, with a note on the retraction of Kotz et al. 2024)
         LbUnterkopf(KlimaLaender084Texte.t("bip.kopf"))
         LbHinweis(KlimaLaender084Texte.t("bip.hinweis"))
         LbStichpunkt(KlimaLaender084Texte.t("bip.kalkuhl"))

@@ -9,9 +9,9 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
-// SVG-Export des Netzes. netzSvg bildet zeichneNetz Schritt fuer Schritt nach (Kanten, Kaesten, Beschriftungen) und schreibt
-// die Formen in derselben Reihenfolge. Der Text kommt zeilenweise aus dem TextLayoutResult an derselben Stelle wie auf dem
-// Bildschirm. Die Formen sind einfache Daten (SvgNetz), svgSchreiben macht daraus den Text und laesst sich ohne Compose-Messung testen.
+// SVG export of the network. netzSvg replicates zeichneNetz step by step (edges, boxes, labels) and writes
+// the shapes in the same order. The text comes line by line from the TextLayoutResult at the same place as on the
+// screen. The shapes are plain data (SvgNetz), svgSchreiben turns them into the text and can be tested without Compose measurement.
 
 internal class SvgStrich(val an: Float, val aus: Float)
 
@@ -33,20 +33,20 @@ internal class SvgDreieck(val x1: Float, val y1: Float, val x2: Float, val y2: F
 
 internal class SvgZeile(val text: String, val x: Float, val basis: Float)
 
-// mitte: x ist die Mitte der Zeile (Buchstaben im Kreis), sonst der Anfang
+// mitte: x is the middle of the line (letters in the circle), otherwise the start
 internal class SvgText(
     val zeilen: List<SvgZeile>, val groesse: Float, val gewicht: Int, val farbe: Color, val mitte: Boolean = false, val klasse: String? = null,
 ) : SvgForm
 
-// Bild im Kreis um (cx, cy); daten ist die data:-Adresse eines PNG
+// Image in the circle around (cx, cy); daten is the data: address of a PNG
 internal class SvgBild(val cx: Float, val cy: Float, val r: Float, val daten: String, val deckkraft: Float = 1f) : SvgForm
 
 internal class SvgNetz(
     val links: Float, val oben: Float, val rechts: Float, val unten: Float, val dichte: Float, val hintergrund: Color, val formen: List<SvgForm>,
 )
 
-// Bereits berechnete Logos der Knoten (data:-Adresse eines PNG, je Knoten-ID). Gefuellt von NetzLogos, sobald ein Logo geladen ist;
-// ein Knoten ohne Eintrag bekommt im SVG das Buchstabenfeld. Kein Netzabruf.
+// Already computed logos of the nodes (data: address of a PNG, per node ID). Filled by NetzLogos as soon as a logo is loaded;
+// a node without an entry gets the letter field in the SVG. No network fetch.
 internal class NetzLogoSpeicher {
     private val karte = ConcurrentHashMap<String, String>()
     private val geerbt = ConcurrentHashMap.newKeySet<String>()
@@ -59,10 +59,10 @@ internal class NetzLogoSpeicher {
     fun alle(): Map<String, String> = HashMap(karte)
 }
 
-// Dateiname: tryfolio-netz-<Startname>-<Datum>.svg, der Name klein und nur mit Buchstaben, Ziffern und Bindestrichen
+// File name: tryfolio-netz-<Startname>-<Datum>.svg, the name in lowercase and only with letters, digits and hyphens
 internal fun netzSvgDateiname(start: String, datum: String): String = svgDateiname("tryfolio-netz", start, datum, "netz")
 
-// Dateiname: <Praefix>-<Name>-<Datum>.svg, der Name klein und nur mit Buchstaben, Ziffern und Bindestrichen; ohne Namen gilt leer
+// File name: <Praefix>-<Name>-<Datum>.svg, the name in lowercase and only with letters, digits and hyphens; without a name, leer applies
 internal fun svgDateiname(praefix: String, start: String, datum: String, leer: String): String {
     val sb = StringBuilder()
     for (c in start.lowercase()) {
@@ -79,7 +79,7 @@ internal fun svgDateiname(praefix: String, start: String, datum: String, leer: S
     return "$praefix-$name-$datum.svg"
 }
 
-// ---- Netz zu Formen ----
+// ---- Network to shapes ----
 
 internal fun textBlock(r: TextLayoutResult, ox: Float, oy: Float, farbe: Color, klasse: String?): SvgText? {
     val s = r.layoutInput.text.text
@@ -103,7 +103,7 @@ internal fun pfeilForm(zuX: Float, zuY: Float, vonX: Float, vonY: Float, farbe: 
     return SvgDreieck(zuX, zuY, bx - uy * halb, by + ux * halb, bx + uy * halb, by - ux * halb, farbe, "pfeil")
 }
 
-// logos: data:-Adresse eines PNG je Knoten-ID. logoFarbig: Farbe der Buchstabenfelder wie in InstrumentAvatar.
+// logos: data: address of a PNG per node ID. logoFarbig: colour of the letter fields as in InstrumentAvatar.
 internal fun netzSvgFormen(
     z: ZNetz, f: ZFarben, dichte: Float, mitBeschriftung: Boolean, logos: Map<String, String>, logoFarbig: Boolean, geerbt: Set<String> = emptySet(),
 ): SvgNetz {
@@ -139,7 +139,7 @@ internal fun netzSvgFormen(
             val bild = logos[n.id]
             if (bild != null) formen += SvgBild(cx, n.y, n.logoD / 2f, bild, if (n.id in geerbt) NETZ_ERBE_ALPHA else 1f)
             else {
-                // Buchstabenfeld wie InstrumentAvatar: Kreis mit Anfangsbuchstaben
+                // Letter field like InstrumentAvatar: circle with the initial letter
                 val kennung = n.symbol ?: n.id
                 val grund = if (logoFarbig) colorFor(kennung) else f.text
                 val schrift = if (logoFarbig) aufFarbe(grund) else f.flaeche
@@ -179,12 +179,12 @@ internal fun netzSvgFormen(
     return SvgNetz(z.links, z.oben, z.rechts, z.unten, dichte, f.ring, formen)
 }
 
-// Das ganze Netz mit Beschriftungen als SVG-Text, unabhaengig vom Zoom
+// The whole network with labels as SVG text, independent of zoom
 internal fun netzSvg(
     z: ZNetz, f: ZFarben, dichte: Float, mitBeschriftung: Boolean, logos: Map<String, String>, logoFarbig: Boolean, rahmen: SvgRahmen? = null, geerbt: Set<String> = emptySet(),
 ): String = netzSvgFormen(z, f, dichte, mitBeschriftung, logos, logoFarbig, geerbt).let { svgSchreiben(if (rahmen == null) it else svgMitRahmen(it, rahmen)) }
 
-// ---- Formen zu Text ----
+// ---- Shapes to text ----
 
 private fun zahl(v: Float, stellen: Int = 2): String {
     if (v.isNaN() || v.isInfinite()) return "0"
@@ -220,7 +220,7 @@ private fun hex(c: Color): String = "#" + (c.toArgb() and 0xFFFFFF).toString(16)
 
 private fun deckkraft(c: Color): Float = ((c.toArgb() ushr 24) and 0xFF) / 255f
 
-// fill="#rrggbb" fill-opacity="a" (oder stroke)
+// fill="#rrggbb" fill-opacity="a" (or stroke)
 private fun farbAttr(name: String, c: Color?): String {
     if (c == null) return " $name=\"none\""
     val a = deckkraft(c)
@@ -278,7 +278,7 @@ internal fun svgSchreiben(n: SvgNetz): String {
     return sb.toString()
 }
 
-// ---- Logo als PNG (ohne Plattformklassen) ----
+// ---- Logo as PNG (without platform classes) ----
 
 private class Bytes(kapazitaet: Int) {
     var a = ByteArray(maxOf(kapazitaet, 16))
@@ -310,7 +310,7 @@ private fun chunk(aus: Bytes, art: String, daten: ByteArray) {
     aus.add4(crc32(listOf(k, daten)))
 }
 
-// PNG mit unkomprimierten Deflate-Bloecken; ohne durchscheinende Pixel als RGB, sonst als RGBA
+// PNG with uncompressed deflate blocks; without translucent pixels as RGB, otherwise as RGBA
 internal fun pngBytes(breite: Int, hoehe: Int, px: IntArray): ByteArray {
     val alpha = px.any { (it ushr 24) != 0xFF }
     val kanaele = if (alpha) 4 else 3
@@ -366,5 +366,5 @@ internal fun base64(b: ByteArray): String {
     return sb.toString()
 }
 
-// Logo als data:-Adresse eines PNG
+// Logo as the data: address of a PNG
 internal fun logoDatenAdresse(feld: LogoFeld): String = "data:image/png;base64," + base64(pngBytes(feld.breite, feld.hoehe, feld.px))

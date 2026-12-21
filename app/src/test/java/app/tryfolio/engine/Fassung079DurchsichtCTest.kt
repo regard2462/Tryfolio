@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Durchsicht 0.79, Teil C: Texte in beiden Sprachen, ohne Platzhalterreste.
+// Review 0.79, part C: texts in both languages, without leftover placeholders.
 class Fassung079DurchsichtCTest {
 
     @Test

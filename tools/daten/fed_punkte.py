@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-# Baut indikatoren/fed_punkte.json (app/src/main/assets/): Zinsprojektionen der Mitglieder des Offenmarktausschusses der
-# Federal Reserve (Punktdiagramm), je Sitzung mit Projektionen.
+# Builds indikatoren/fed_punkte.json (app/src/main/assets/): interest rate projections of the members of the Federal Open Market Committee of the
+# Federal Reserve (dot plot), per meeting with projections.
 #
-# Quelle: Board of Governors of the Federal Reserve System, Summary of Economic Projections, Figure 2
+# Source: Board of Governors of the Federal Reserve System, Summary of Economic Projections, Figure 2
 # ("FOMC participants' assessments of appropriate monetary policy: Midpoint of target range or target level for the
-# federal funds rate"), als Tabelle auf den Seiten
+# federal funds rate"), as a table on the pages
 #   https://www.federalreserve.gov/monetarypolicy/fomcprojtablJJJJMMTT.htm
-# Die Seiten stehen im Sitzungskalender https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm (gemeinfrei).
+# The pages are listed in the meeting calendar https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm (public domain).
 #
-# Je Sitzung: die Spalten (Jahre und "L" fuer den laengerfristigen Satz) und je Zinssatz mit mindestens einer Stimme die
-# Zahl der Teilnehmer je Spalte. Saetze in Tausendstel Prozent.
+# Per meeting: the columns (years and "L" for the longer-run rate) and for each interest rate with at least one vote the
+# number of participants per column. Rates in thousandths of a percent.
 #
-# Aufruf:
-#   python tools/daten/fed_punkte.py holen <Ordner>            Kalender und fehlende Seiten laden (eine Seite je Sekunde)
-#   python tools/daten/fed_punkte.py bauen <Ordner> [Stand]    Datei aus den Seiten im Ordner bauen
+# Invocation:
+#   python tools/daten/fed_punkte.py holen <Ordner>            load calendar and missing pages (one page per second)
+#   python tools/daten/fed_punkte.py bauen <Ordner> [Stand]    build the file from the pages in the folder
 #   python tools/daten/fed_punkte.py vergleichen <Ordner> <dotplot.csv>
-#                                                             Gegenprobe mit einer CSV der Form date,midpoint,<Jahre>,longer_run
-# Danach: python tools/daten/manifest.py bauen --signieren
-# Pflege: nach den Sitzungen im Maerz, Juni, September und Dezember; die App holt eine neue Seite auch selbst.
+#                                                             cross-check with a CSV of the form date,midpoint,<Jahre>,longer_run
+# Then: python tools/daten/manifest.py bauen --signieren
+# Maintenance: after the meetings in March, June, September and December; the app also fetches a new page itself.
 
 import csv
 import datetime
@@ -65,7 +65,7 @@ def zelle(s):
 
 
 def tabelle(text):
-    """Figure 2 einer Seite: (Spalten, {Satz in Tausendstel: [Stimmen je Spalte]}); None ohne Tabelle"""
+    """Figure 2 of a page: (columns, {rate in thousandths: [votes per column]}); None without table"""
     i = text.find("Midpoint of target range or target level for the federal funds rate")
     if i < 0:
         return None

@@ -12,7 +12,7 @@ import org.junit.Test
 import java.security.MessageDigest
 import java.time.LocalDate
 
-// Haupt- und Ersatzschluessel, Mindestfassung, gezielte Hinweise, mitlaufende Browser-Kennung.
+// Main and replacement key, minimum version, targeted notes, browser identifier that moves along.
 class AlterungSchluesselTest {
 
     private val sha512: (ByteArray) -> ByteArray = { MessageDigest.getInstance("SHA-512").digest(it) }
@@ -20,7 +20,7 @@ class AlterungSchluesselTest {
 
     @After fun zurueck() { Quellen.fuerTest(null); Uhr.vorstellenTage(0) }
 
-    // Signaturen aus tools/quellen/signieren.py ueber diesen Text: einmal mit dem Hauptschluessel, einmal mit dem Ersatz
+    // Signatures from tools/quellen/signieren.py over this text: once with the main key, once with the replacement
     private val text = """{"version":9,"notices":[{"id":"ersatz-test","title":"T"}]}"""
     private val sigHaupt = "4b7e27ab1ba8e5f2fe7d80697941c08fe87f4805be962bde3c4d8c7718c71d2e181c18ec0bad577bec6dc3ec0d64ae8686b888e94a39b7a20bacf8f254fb930d"
     private val sigErsatz = "d563c01f6b99df66ac0ce1e617b4d6d6a9f9ce186e69fd735283f2c0aa9a9092e60c059962aaa5e8e6ae918acf7eb17f84fd8f02215df73996e62b358948d309"
@@ -29,13 +29,13 @@ class AlterungSchluesselTest {
         assertEquals(2, Quellen.schluessel.size)
         assertTrue(Quellenbuendel.pruefen(text.toByteArray(), sigHaupt, Quellen.schluessel, 1, sha512) is Ergebnis.Angenommen)
         assertTrue(Quellenbuendel.pruefen(text.toByteArray(), sigErsatz, Quellen.schluessel, 1, sha512) is Ergebnis.Angenommen)
-        // Mit nur dem Ersatzschluessel: die Signatur des Hauptschluessels gilt nicht und umgekehrt
+        // With only the replacement key: the main key's signature is not valid and vice versa
         val nurErsatz = listOf(Quellen.schluessel[1])
         assertEquals(Ergebnis.Abgelehnt(Grund.SIGNATUR), Quellenbuendel.pruefen(text.toByteArray(), sigHaupt, nurErsatz, 1, sha512))
         assertTrue(Quellenbuendel.pruefen(text.toByteArray(), sigErsatz, nurErsatz, 1, sha512) is Ergebnis.Angenommen)
-        // Anderer Text, gleiche Signatur
+        // Different text, same signature
         assertEquals(Ergebnis.Abgelehnt(Grund.SIGNATUR), Quellenbuendel.pruefen((text + " ").toByteArray(), sigErsatz, Quellen.schluessel, 1, sha512))
-        // Unbekannter Schluessel
+        // Unknown key
         val fremd = Ed25519.oeffentlich(ByteArray(32) { 7 }, sha512)
         assertEquals(Ergebnis.Abgelehnt(Grund.SIGNATUR), Quellenbuendel.pruefen(text.toByteArray(), sigErsatz, listOf(fremd), 1, sha512))
     }
@@ -48,7 +48,7 @@ class AlterungSchluesselTest {
     @Test fun mindestfassungDesBuendels() {
         val b = Quellenbuendel.lesen("""{"version":3,"minApp":"1.0"}""")!!
         assertEquals("1.0", b.minApp)
-        // Die Signatur wird zuerst geprueft; hier eine Pruefung ohne Signaturteil ueber lesen + Vergleich
+        // The signature is checked first; here a check without the signature part via lesen + comparison
         assertTrue(app.tryfolio.market.Aktualisierung.neuer(b.minApp, "0.73"))
         assertFalse(app.tryfolio.market.Aktualisierung.neuer("0.73", "0.73"))
         assertEquals("", Quellenbuendel.lesen("""{"version":3}""")!!.minApp)
@@ -68,12 +68,12 @@ class AlterungSchluesselTest {
         assertEquals(154, Browserkennung.hauptAb(154, "2026-11-09", tag("2026-11-09")))
         assertEquals(154, Browserkennung.hauptAb(154, "2026-11-09", tag("2026-12-06")))
         assertEquals(155, Browserkennung.hauptAb(154, "2026-11-09", tag("2026-12-07")))
-        // nach einem, drei und fuenf Jahren
+        // after one, three and five years
         assertEquals(154 + 13, Browserkennung.hauptAb(154, "2026-11-09", tag("2027-11-09")))
         assertEquals(154 + 39, Browserkennung.hauptAb(154, "2026-11-09", tag("2029-11-09")))
         assertEquals(154 + 65, Browserkennung.hauptAb(154, "2026-11-09", tag("2031-11-09")))
         assertEquals(154 + 65, Browserkennung.hauptAb(154, "2026-11-09", tag("2040-01-01")))
-        // Uhr vor dem Ausgangspunkt oder kaputtes Datum
+        // Clock before the starting point or broken date
         assertEquals(154, Browserkennung.hauptAb(154, "2026-11-09", tag("2020-01-01")))
         assertEquals(0, Browserkennung.hauptAb(154, "kaputt", tag("2027-01-01")))
         assertTrue(Browserkennung.windows(tag("2029-11-09")).contains("Chrome/193.0.0.0"))
@@ -85,7 +85,7 @@ class AlterungSchluesselTest {
     }
 
     @Test fun chromeKennungAusDemBuendel() {
-        // Neuerer Ausgangspunkt aus dem Buendel gewinnt, ein aelterer nicht
+        // A newer starting point from the bundle wins, an older one does not
         val neu = Quellenbuendel.lesen("""{"version":2,"browser":{"chrome":200,"ab":"2028-01-01"}}""")!!
         assertEquals(200, neu.browserChrome)
         Quellen.fuerTest(neu)
@@ -94,7 +94,7 @@ class AlterungSchluesselTest {
         val alt = Quellenbuendel.lesen("""{"version":3,"browser":{"chrome":120,"ab":"2024-12-01"}}""")!!
         Quellen.fuerTest(alt)
         assertEquals(154, Browserkennung.chromeHaupt(tag("2026-11-09")))
-        // Unsinn im Buendel wird ignoriert
+        // Nonsense in the bundle is ignored
         val kaputt = Quellenbuendel.lesen("""{"version":4,"browser":{"chrome":5,"ab":"gestern"}}""")!!
         assertEquals(0, kaputt.browserChrome)
         Quellen.fuerTest(kaputt)

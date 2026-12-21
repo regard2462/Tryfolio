@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zum verschluesselten Export und zum Abgleich ueber einen Ordner (09.12.2026). Ein Schluessel je Text, Platzhalter {0};
-// der Test vergleicht beide Sprachen.
+// Texts on the encrypted export and on syncing via a folder (09.12.2026). One key per text, placeholders {0};
+// the test compares both languages.
 internal object Abgleich0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -37,7 +37,7 @@ internal object Abgleich0912Texte {
         "imp.beschaedigt" to "Die Datei ist beschädigt oder stammt aus einer neueren Fassung.",
         "imp.ios" to "Verschlüsselte Dateien lassen sich auf iOS noch nicht öffnen.",
         "imp.rechnet" to "Wird entschlüsselt",
-        // Abgleich
+        // Sync
         "ab.zeile" to "Abgleich über Ordner",
         "ab.zeile.aus" to "Geräte über einen gemeinsamen Ordner abgleichen",
         "ab.zeile.an" to "Letzter Abgleich {0}",
@@ -68,7 +68,7 @@ internal object Abgleich0912Texte {
         "ab.schliessen" to "Schließen",
         "ab.tresor.fehler" to "Das Passwort konnte nicht im Tresor gespeichert werden.",
         "ab.ordnerTitel" to "Ordner für den Abgleich wählen",
-        // Fehler im Status
+        // Errors in the status
         "ab.f.passwort" to "Falsches Passwort für die Datei von Gerät {0}. Auf allen Geräten dasselbe Passwort einrichten.",
         "ab.f.ordner" to "Der Ordner ist nicht erreichbar. Ordner neu wählen.",
         "ab.f.konflikt" to "Nicht zusammengeführt: {0}. Beide Seiten haben eigene Buchungen ohne gemeinsame Buchung. Auf einem Gerät die Sicherung des anderen importieren und das Depot ersetzen.",

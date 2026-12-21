@@ -4,8 +4,8 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-// Baut aus einer Tabelle (Spalte zu Text, wie GdpNowAtlanta.zeilen sie liefert) eine kleine Excel-Datei mit einem Blatt: Texte als
-// gemeinsame Zeichenketten, Zahlen als Zahlen. Nur fuer Tests; ersetzt den frueheren Auszug der Originaldatei.
+// Builds from a table (column to text, as GdpNowAtlanta.zeilen delivers it) a small Excel file with one sheet: texts as
+// shared strings, numbers as numbers. Only for tests; replaces the earlier excerpt of the original file.
 internal object JstXlsxBau {
 
     private fun spaltenName(i: Int): String {

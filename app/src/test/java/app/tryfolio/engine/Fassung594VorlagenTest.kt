@@ -11,7 +11,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Vorlagen und harte Grenzen im Aktienfinder (5.94) mit erfundenen Werten.
+// Templates and hard limits in the stock finder (5.94) with made-up values.
 class Fassung594VorlagenTest {
 
     private fun daten(symbol: String, mitDetails: Boolean = false, leer: Double? = null, kurs: Double = 10.0) =
@@ -23,7 +23,7 @@ class Fassung594VorlagenTest {
         assertEquals(Pruefung.OFFEN, FinderVorlagen.pruefen(daten("A"), g))
         assertEquals(Pruefung.NEIN, FinderVorlagen.pruefen(daten("A", mitDetails = true), g))
         assertEquals(Pruefung.JA, FinderVorlagen.pruefen(daten("A", mitDetails = true, leer = 25.0), g))
-        // Eine Grenze des Sammelabrufs scheidet sofort aus, auch wenn anderes noch fehlt
+        // A limit of the bulk fetch excludes immediately, even if other things are still missing
         assertEquals(Pruefung.NEIN, FinderVorlagen.pruefen(daten("A", kurs = 3.0), g))
     }
 
@@ -43,7 +43,7 @@ class Fassung594VorlagenTest {
     fun relativesVolumenUndFuenfJahresWachstum() {
         val d = Aktienfinder.Daten("A", "A", kgv = 20.0, peg = 2.0, werte = mapOf(Feld.REL_VOLUMEN to 3.0, Feld.VOLUMEN_SCHNITT to 1e6))
         assertEquals(3.0, FinderVorlagen.wert(d, Feld.REL_VOLUMEN)!!, 1e-9)
-        // Ohne Angabe von Yahoo: KGV durch PEG
+        // Without data from Yahoo: P/E divided by PEG
         assertEquals(10.0, FinderVorlagen.wert(d, Feld.GEWINN_FUENF)!!, 1e-9)
     }
 
@@ -51,21 +51,21 @@ class Fassung594VorlagenTest {
     fun kerzenwerte() {
         val start = LocalDate.of(2025, 9, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         val t = List(200) { start + it * 86_400_000L }
-        // Steigt gleichmaessig: neues Hoch, Kurs ueber der 20-Tage-Linie, RSI hoch
+        // Rises evenly: new high, price above the 20-day line, RSI high
         val c = List(200) { 100.0 + it }
         val w = FinderVorlagen.kerzenWerte(t, c)
         assertEquals(0.0, w.getValue(Feld.HOCH20), 1e-9)
         assertTrue(w.getValue(Feld.LINIE20) > 0)
         assertTrue(w.getValue(Feld.RSI) > 90)
         assertEquals((299.0 / 294.0 - 1) * 100, w.getValue(Feld.WOCHE), 1e-9)
-        // Letzter Schluss 2025 ist Tag 121 (31.12.)
+        // Last close of 2025 is day 121 (31.12.)
         assertEquals((299.0 / 221.0 - 1) * 100, w.getValue(Feld.JAHRESANFANG), 1e-9)
         assertTrue(FinderVorlagen.kerzenWerte(t.take(40), c.take(40)).isEmpty())
     }
 
     @Test
     fun kreuzungNurFrisch() {
-        // Faellt 80 Tage, dann steil hoch: die 20-Tage-Linie kreuzt die 50-Tage-Linie nach oben
+        // Falls for 80 days, then steeply up: the 20-day line crosses the 50-day line upward
         val c = List(80) { 200.0 - it } + List(60) { 120.0 + 4.0 * it }
         val t = List(c.size) { it * 86_400_000L }
         val s20 = Indikatoren.sma(c, 20)
@@ -81,11 +81,11 @@ class Fassung594VorlagenTest {
         val k = mapOf(
             "regularMarketPrice" to 250.0, "regularMarketOpen" to 102.0, "regularMarketPreviousClose" to 100.0,
             "fiftyTwoWeekHigh" to 500.0, "fiftyDayAverage" to 110.0, "twoHundredDayAverage" to 100.0,
-            // Ein Termin liegt eine Woche zurueck, der andere in drei Tagen
+            // One event is a week ago, the other in three days
             "earningsTimestamp" to (jetzt / 1000 - 7 * 86_400).toDouble(), "earningsTimestampStart" to (jetzt / 1000 + 3 * 86_400).toDouble(),
         )
         val (w, termin) = sammelWerte(k, 0.5, "GBp", jetzt)
-        // 250 Pence = 2,50 Pfund, bei 0,5 Pfund je Euro 5 Euro
+        // 250 pence = 2.50 pounds, at 0.5 pounds per euro 5 euros
         assertEquals(5.0, w.getValue(Feld.KURS), 1e-9)
         assertEquals(2.0, w.getValue(Feld.LUECKE), 1e-9)
         assertEquals(-50.0, w.getValue(Feld.HOCH52), 1e-9)
@@ -98,12 +98,12 @@ class Fassung594VorlagenTest {
     fun vorlagenEindeutig() {
         val v = FinderVorlagen.VORLAGEN
         assertEquals(48, v.size)
-        // Gap-Scanner: Luecke nach oben absteigend, nach unten aufsteigend sortiert
+        // Gap scanner: gaps up sorted descending, down ascending
         assertEquals(Feld.LUECKE, FinderVorlagen.vorlage("LUECKE_AUF")!!.sortierung)
         assertTrue(FinderVorlagen.vorlage("LUECKE_AB")!!.aufsteigend)
         assertEquals(v.size, v.map { it.id }.toSet().size)
         assertEquals(v.size, v.map { it.nummer }.toSet().size)
-        // Vorlage 20 ist dieselbe wie 10 und steht nicht doppelt
+        // Template 20 is the same as 10 and is not listed twice
         assertTrue(v.none { it.nummer == 20 })
         assertTrue(v.all { it.grenzen.isNotEmpty() })
     }

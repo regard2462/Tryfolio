@@ -11,15 +11,15 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Rechenwerk der Werkzeuge auf der Wertpapierseite. Alle Funktionen arbeiten auf Tagesschluss-
-// kursen in Euro und sind ohne Kosten, Steuern und Dividenden gerechnet, sofern nicht anders
-// vermerkt. Ergebnisse in Prozent sind Prozentwerte (12,5 = 12,5 %).
+// Calculation engine of the tools on the security page. All functions work on daily closing
+// prices in euros and are calculated without costs, taxes and dividends, unless noted
+// otherwise. Results in percent are percent values (12.5 = 12.5 %).
 object Analysis {
 
     private const val DAY = 86_400_000L
     private const val YEAR_DAYS = 365.25
 
-    // Erster Tagesschluss am oder nach ts.
+    // First daily close on or after ts.
     fun closeFrom(daily: List<Candle>, ts: Long): Candle? {
         var lo = 0; var hi = daily.size - 1; var best = -1
         while (lo <= hi) {
@@ -29,16 +29,16 @@ object Analysis {
         return if (best >= 0) daily[best] else null
     }
 
-    // Gesamtrendite-Reihe: Dividenden werden am ersten Handelstag ab dem Ex-Tag zum Schlusskurs wieder
-    // angelegt. Ergebnis sind Kerzen mit angepasstem close (open/high/low mit demselben Faktor).
-    // Ex-Tage vor der ersten Kerze zaehlen nicht.
+    // Total return series: dividends are reinvested at the closing price on the first trading day from the ex-date.
+    // The result is candles with adjusted close (open/high/low with the same factor).
+    // Ex-dates before the first candle do not count.
     fun thesaurierend(daily: List<Candle>, events: List<MarketApi.DividendEvent>): List<Candle> {
         if (daily.isEmpty() || events.isEmpty()) return daily
         val sorted = events.filter { it.amount > 0 && it.amount.isFinite() }.sortedBy { it.exDate }
         var next = 0
         var faktor = 1.0
         return daily.map { c ->
-            // mehrere Ex-Tage bis zu dieser Kerze nacheinander anlegen
+            // invest several ex-dates up to this candle one after another
             while (next < sorted.size && sorted[next].exDate <= c.t) {
                 if (c.close > 0 && sorted[next].exDate >= daily.first().t) faktor *= 1.0 + sorted[next].amount / c.close
                 next++
@@ -47,7 +47,7 @@ object Analysis {
         }
     }
 
-    // Groesster Rueckgang vom jeweiligen Hoch in Prozent (negativ oder 0).
+    // Largest drop from the respective high in percent (negative or 0).
     fun maxDrawdown(values: List<Double>): Double {
         var peak = Double.NEGATIVE_INFINITY
         var worst = 0.0
@@ -58,7 +58,7 @@ object Analysis {
         return worst
     }
 
-    // Einmalanlage
+    // Lump-sum investment
 
     data class LumpSum(
         val start: Candle,
@@ -66,7 +66,7 @@ object Analysis {
         val value: Double,
         val gain: Double,
         val pct: Double,
-        // Rendite pro Jahr in Prozent; null bei weniger als einem Jahr.
+        // Return per year in percent; null for less than one year.
         val perYear: Double?,
         val maxDrawdown: Double,
         val path: List<Pair<Long, Double>>,
@@ -90,7 +90,7 @@ object Analysis {
         )
     }
 
-    // Sparplan
+    // Savings plan
 
     data class Plan(
         val invested: Double,
@@ -100,15 +100,15 @@ object Analysis {
         val pct: Double,
         val averageCost: Double,
         val executions: Int,
-        // Geldgewichtete Rendite pro Jahr in Prozent; null bei weniger als einem Jahr.
+        // Money-weighted return per year in percent; null for less than one year.
         val perYear: Double?,
         val path: List<Pair<Long, Double>>,
         val investedPath: List<Pair<Long, Double>>,
-        // Beim Kauf erworbene Stuecke zu den echten Schlusskursen (ohne wieder angelegte Dividenden), 0 ohne Rohkurse
+        // Units acquired on purchase at the real closing prices (without reinvested dividends), 0 without raw prices
         val kaufStueck: Double = 0.0,
     )
 
-    // Monatliche Ausfuehrung am ersten Handelstag jedes Monats ab from.
+    // Monthly execution on the first trading day of each month from from.
     fun savingsPlan(
         daily: List<Candle>,
         monthly: Double,
@@ -116,7 +116,7 @@ object Analysis {
         priceNow: Double? = null,
         now: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
-        // Reihe der echten Schlusskurse, wenn daily die Gesamtrendite-Reihe ist: der durchschnittliche Kaufkurs rechnet damit
+        // Series of the real closing prices if daily is the total return series: the average purchase price is calculated with it
         roh: List<Candle>? = null,
     ): Plan? {
         if (monthly <= 0 || daily.isEmpty()) return null
@@ -163,10 +163,10 @@ object Analysis {
         )
     }
 
-    // Sparplan mit wieder angelegten Ausschuettungen (0.78), fuer den Sparplan-Rueckblick des Depots dieselbe Rechnung
-    // wie der Sparplan im Vergleich je Wertpapier: Gesamtrendite-Reihe (thesaurierend), Kauf am ersten Handelstag des
-    // Monats (savingsPlan). live: aktueller Kurs, er bekommt den Faktor der letzten Kerze. beginn: erster Kauftag, auch
-    // wenn die Reihe spaeter beginnt als from. einmal: der ganze eingezahlte Betrag am ersten Kauftag angelegt.
+    // Savings plan with reinvested distributions (0.78), the same calculation for the savings plan review of the portfolio
+    // as for the savings plan in the comparison per security: total return series (accumulating), purchase on the first trading day of the
+    // month (savingsPlan). live: current price, it gets the factor of the last candle. beginn: first purchase day, also
+    // if the series starts later than from. einmal: the whole paid-in amount invested on the first purchase day.
     data class PlanMitErtraegen(val plan: Plan, val beginn: Long, val einmal: Double)
 
     fun sparplanMitErtraegen(
@@ -188,8 +188,8 @@ object Analysis {
         return PlanMitErtraegen(plan, erster.t, plan.invested / erster.close * (kurs ?: ang.last().close))
     }
 
-    // Geldgewichtete Rendite pro Jahr in Prozent: der Zinssatz, zu dem die Einzahlungen flows
-    // bis at genau auf value anwachsen. Bisektion zwischen -99 % und +1000 %.
+    // Money-weighted return per year in percent: the interest rate at which the deposits flows
+    // up to at grow exactly to value. Bisection between -99 % and +1000 %.
     fun irr(flows: List<Pair<Long, Double>>, value: Double, at: Long): Double? {
         if (flows.isEmpty() || value <= 0) return null
         fun fv(r: Double) = flows.sumOf { (t, a) -> a * (1.0 + r).pow((at - t) / (YEAR_DAYS * DAY)) }
@@ -202,19 +202,19 @@ object Analysis {
         return (lo + hi) / 2 * 100.0
     }
 
-    // Schwankung und Rueckgaenge
+    // Volatility and drawdowns
 
     data class Risk(
-        // Schwankung pro Jahr (annualisierte Standardabweichung der Tagesrenditen) in Prozent.
+        // Volatility per year (annualized standard deviation of the daily returns) in percent.
         val volatility: Double,
         val maxDrawdown: Double,
         val peakAt: Long,
         val troughAt: Long,
-        // Tag, an dem das alte Hoch wieder erreicht wurde; null = noch nicht erholt.
+        // Day on which the old high was reached again; null = not yet recovered.
         val recoveredAt: Long?,
         val worstDay: Pair<Long, Double>?,
         val bestDay: Pair<Long, Double>?,
-        // Anteil der Tage mit Kursplus in Prozent.
+        // Share of days with a price gain in percent.
         val upDays: Double,
         val drawdownPath: List<Pair<Long, Double>>,
     )
@@ -247,16 +247,16 @@ object Analysis {
         )
     }
 
-    // Dividenden
+    // Dividends
 
     data class Dividends(
-        // Summe je Aktie der letzten 12 Monate in EUR.
+        // Sum per share of the last 12 months in EUR.
         val trailing: Double,
-        // Anzahl Zahlungen der letzten 12 Monate.
+        // Number of payments of the last 12 months.
         val payments: Int,
-        // Summe je Kalenderjahr, aufsteigend.
+        // Sum per calendar year, ascending.
         val byYear: List<Pair<Int, Double>>,
-        // Wachstum pro Jahr der vollen Jahressummen ueber bis zu fuenf Jahre in Prozent.
+        // Growth per year of the full annual sums over up to five years in percent.
         val growth: Double?,
     )
 
@@ -275,29 +275,29 @@ object Analysis {
         return Dividends(trailing.sumOf { it.amount }, trailing.size, byYear, growth)
     }
 
-    // Steuer auf Kapitalertraege fuer gross, soweit er den verbleibenden Freibetrag uebersteigt.
+    // Tax on capital income for gross, as far as it exceeds the remaining allowance.
     fun taxOn(gross: Double, allowanceLeft: Double): Double =
         (gross - allowanceLeft.coerceAtLeast(0.0)).coerceAtLeast(0.0) * Tax.RATE
 
-    // Fairer Wert
+    // Fair value
 
     data class FairValue(
         val peNow: Double,
         val epsFuture: Double,
         val priceFuture: Double,
-        // Heutiger Wert: Kurs in years Jahren, abgezinst mit dem Renditeanspruch.
+        // Today's value: price in years years, discounted with the required return.
         val fair: Double,
-        // Abstand des aktuellen Kurses zum fairen Wert in Prozent (positiv = Kurs liegt darueber).
+        // Distance of the current price from the fair value in percent (positive = price is above it).
         val premium: Double,
-        // Rendite pro Jahr bei Kauf zum aktuellen Kurs, wenn die Annahmen eintreffen.
+        // Return per year when buying at the current price, if the assumptions come true.
         val impliedReturn: Double,
-        // Summe der erwarteten Dividenden je Aktie ueber den Zeitraum (0 ohne Dividendenrendite)
+        // Sum of the expected dividends per share over the period (0 without dividend yield)
         val dividenden: Double = 0.0,
     )
 
-    // Alle Werte in derselben Waehrung; growth, required und dividendYield (heutige Dividende durch Kurs) in Prozent.
-    // [Gemini-Pruefung] Die Dividende waechst mit dem Gewinn (gleiche Ausschuettungsquote) und wird am Jahresende gezahlt: d_t = Kurs * Rendite * (1 + g)^t.
-    // Fairer Wert = abgezinster Kurs am Ende plus abgezinste Dividenden, die Rendite loest Kurs = Summe d_t / (1 + i)^t + Endkurs / (1 + i)^n.
+    // All values in the same currency; growth, required and dividendYield (today's dividend divided by price) in percent.
+    // [Gemini-Pruefung] The dividend grows with the earnings (same payout ratio) and is paid at the end of the year: d_t = price * yield * (1 + g)^t.
+    // Fair value = discounted price at the end plus discounted dividends, the return solves price = sum d_t / (1 + i)^t + final price / (1 + i)^n.
     fun fairValue(eps: Double, price: Double, growth: Double, years: Int, exitPe: Double, required: Double, dividendYield: Double = 0.0): FairValue? {
         if (eps <= 0 || price <= 0 || years <= 0 || exitPe <= 0) return null
         val epsFuture = eps * (1.0 + growth / 100.0).pow(years)
@@ -321,7 +321,7 @@ object Analysis {
         )
     }
 
-    // Positionsgroesse
+    // Position size
 
     data class PositionSize(
         val stopPrice: Double,
@@ -329,14 +329,14 @@ object Analysis {
         val maxLoss: Double,
         val units: Double,
         val capital: Double,
-        // Anteil des Kapitaleinsatzes am Depotwert in Prozent.
+        // Share of the invested capital in the portfolio value in percent.
         val shareOfDepot: Double,
     ) {
-        // [0.75] Schon ein Stueck riskiert mehr als erlaubt (lossPerUnit ueber maxLoss): Ergebnis 0 Stueck.
+        // [0.75] Even one unit risks more than allowed (lossPerUnit above maxLoss): result 0 units.
         val einStueckZuViel: Boolean get() = units <= 0.0
     }
 
-    // riskPct und stopPct in Prozent; wholeUnits rundet auf ganze Stueck ab.
+    // riskPct and stopPct in percent; wholeUnits rounds down to whole units.
     fun positionSize(depot: Double, price: Double, riskPct: Double, stopPct: Double, wholeUnits: Boolean): PositionSize? {
         if (depot <= 0 || price <= 0 || riskPct <= 0 || stopPct <= 0 || stopPct >= 100) return null
         val stop = price * (1.0 - stopPct / 100.0)
@@ -348,6 +348,6 @@ object Analysis {
         return PositionSize(stop, lossPerUnit, maxLoss, units, capital, capital / depot * 100.0)
     }
 
-    // Veraenderung von from zu to in Prozent.
+    // Change from from to to in percent.
     fun change(from: Double, to: Double): Double = if (abs(from) < 1e-12) 0.0 else (to / from - 1.0) * 100.0
 }

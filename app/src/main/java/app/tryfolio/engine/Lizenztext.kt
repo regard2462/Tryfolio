@@ -1,15 +1,15 @@
 package app.tryfolio.engine
 
-// Bereitet die Lizenzsammlung fuer die Anzeige auf: Titel werden erkannt,
-// harte Umbrueche der fest umbrochenen Texte werden gelockert.
+// Prepares the collection of licences for display: titles are recognised,
+// hard line breaks of the fixed-wrapped texts are loosened.
 object Lizenztext {
 
     data class Absatz(val text: String, val titel: Boolean)
 
-    // Pfad unter assets
+    // Path under assets
     const val DATEI = "lizenzen/THIRD_PARTY_LICENSES.txt"
 
-    // Aufzaehlungen und Copyright-Zeilen beginnen eine eigene Zeile
+    // Bullet lists and copyright lines start a line of their own
     private val neuZeile = Regex("^(?:[-*+] |[0-9]+[.)] |[A-Za-z][.)] |\\([0-9A-Za-z]{1,3}\\) )")
 
     fun absaetze(roh: String): List<Absatz> {
@@ -27,7 +27,7 @@ object Lizenztext {
         return ergebnis
     }
 
-    // Wandelt einen Block ohne Leerzeilen in Absaetze; Linien ergeben Titel
+    // Turns a block without blank lines into paragraphs; rules yield titles
     private fun verarbeiteBlock(zeilen: List<String>): List<Absatz> {
         if (zeilen.isEmpty()) return emptyList()
         if (zeilen.size >= 3 && istGleichlinie(zeilen.first()) && istGleichlinie(zeilen.last())) {
@@ -69,7 +69,7 @@ object Lizenztext {
         return t.length >= 3 && t.all { it == '-' }
     }
 
-    // Fuehrt umbrochene Zeilen zusammen, solange es fortlaufender Text ist
+    // Joins wrapped lines as long as it is running text
     private fun zusammenfuehren(zeilen: List<String>): String {
         val ergebnis = mutableListOf<String>()
         var aktuell = zeilen.first().trim()
@@ -86,9 +86,9 @@ object Lizenztext {
         return ergebnis.joinToString("\n")
     }
 
-    // Markdown-Reste der Quelltexte (fett, Verweise, Zeilenumbruch) werden als Text gesetzt (Runde 8b, 946): "**Origin**" wird
-    // "Origin", "[README.ijg](README.ijg)" "README.ijg", "[Name](https://...)" "Name (https://...)", "<br>" faellt weg.
-    // Sternenreihen und Zeilen wie "pngj/**" bleiben, weil nur ein Wort zwischen zwei Doppelsternen als fett gilt.
+    // Markdown leftovers of the source texts (bold, links, line break) are set as text (round 8b, 946): "**Origin**" becomes
+    // "Origin", "[README.ijg](README.ijg)" "README.ijg", "[Name](https://...)" "Name (https://...)", "<br>" is dropped.
+    // Rows of asterisks and lines like "pngj/**" stay, because only a word between two double asterisks counts as bold.
     private val fett = Regex("\\*\\*([A-Za-z][^*\\n]*?)\\*\\*")
     private val verweis = Regex("\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\)")
     private val umbruch = Regex("<br\\s*/?>")
@@ -109,8 +109,8 @@ object Lizenztext {
     private const val TITEL_IOS = "iOS app"
     private const val TITEL_SKIKO = "Inside the Skiko native library (desktop and iOS)"
 
-    // Die Bibliotheken je Paket: das Paket zeigt nur seine eigene Liste (Android ohne Desktop, iOS und Skiko), die Lizenztexte bleiben
-    // vollstaendig. uebersetzen liefert fuer einen Absatz oder Titel den Text der Anzeigesprache oder null (Runde 8b, 945).
+    // The libraries per package: the package only shows its own list (Android without desktop, iOS and Skiko), the licence texts stay
+    // complete. uebersetzen delivers the text in the display language for a paragraph or title, or null (round 8b, 945).
     fun fuerPaket(absaetze: List<Absatz>, paket: Paket, uebersetzen: (String) -> String? = { null }): List<Absatz> {
         val aus = ArrayList<Absatz>(absaetze.size)
         var weg = false

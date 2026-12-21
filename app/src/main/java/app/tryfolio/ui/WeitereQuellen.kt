@@ -46,17 +46,17 @@ import kotlinx.coroutines.withContext
 import app.tryfolio.market.InsiderWelt
 import kotlin.math.abs
 
-// Weitere Quellen in der Oberflaeche (seit 5.92): Containerfracht, US-Bahnen
-// und Halbleiterumsaetze bei „Fracht, Lieferketten, Halbleiter“, Bundesrichter, britisches Unterhaus und weitere Parlamente bei Politik,
-// Bluesky bei den Trends eines Werts und Links fuer Quellen, die sich nur im Browser ansehen lassen.
+// Further sources in the UI (since 5.92): container freight, US railroads
+// and semiconductor sales under „Fracht, Lieferketten, Halbleiter“, federal judges, British House of Commons and further parliaments under Politics,
+// Bluesky in the trends of a security and links for sources that can only be viewed in the browser.
 
 private const val TAG_MS = 86_400_000L
 
 private fun oeffne(uri: androidx.compose.ui.platform.UriHandler, url: String) { runCatching { uri.openUri(url) } }
 
-// ------------------------------------------------------------ Fracht, Bahn, Halbleiter
+// ------------------------------------------------------------ Freight, rail, semiconductors
 
-// Zeilen unter den Monatsreihen von FRED: Containerfracht (Woche), US-Bahnen (Woche), Halbleiterumsatz (Monat).
+// Rows below the monthly series from FRED: container freight (week), US railroads (week), semiconductor sales (month).
 @Composable
 internal fun WeitereSignalZeilen(w: AppState.WeitereSignale) {
     var offen by remember { mutableStateOf<String?>(null) }
@@ -109,7 +109,7 @@ private fun WeitereZeile(k: String, ampel: Ampel, steigt: Boolean, wert: String,
     }
 }
 
-// Frachtindizes, deren Daten sich nur im Browser ansehen lassen.
+// Freight indices whose data can only be viewed in the browser.
 @Composable
 internal fun FrachtBrowserLinks() {
     val uri = appLinks()
@@ -117,9 +117,9 @@ internal fun FrachtBrowserLinks() {
     QuellenZeile(S.wqBalticLink, onClick = { oeffne(uri, Anstossen.BALTIC) })
 }
 
-// Lager der Metallboersen: die LME mit Bestaenden je Metall aus den Monatsdateien (market/LmeLagerAbruf.kt) und die COMEX
-// aus den Dateien je Metall (market/ComexLagerAbruf.kt). Beide Dateiarten laedt die Person selbst im Browser und oeffnet
-// sie mit der App; eine Auswahl erkennt die Art am Inhalt.
+// Warehouses of the metal exchanges: the LME with stocks per metal from the monthly files (market/LmeLagerAbruf.kt) and the COMEX
+// from the files per metal (market/ComexLagerAbruf.kt). The person downloads both kinds of files in the browser themselves and opens
+// them with the app; a selection recognizes the kind by the content.
 @Composable
 internal fun MetallLagerLinks(state: AppState) {
     val uri = appLinks()
@@ -158,13 +158,13 @@ private fun lmeTonnen(v: Double) = S.lmeTonnen(Fmt.num(v, 0))
 
 private fun comexMenge(v: Double, einheit: String) = S.comexMenge(Fmt.num(v, 0), einheit)
 
-// Eine Zeile der Lagerkarte: Name, Veraenderung, Verlauf, Wert, dazu beim Antippen Einzelwerte und der Verlauf gross.
+// One row of the warehouse card: name, change, history, value, plus, on tapping, individual values and the history large.
 private class LagerZeile(
     val schluessel: String, val name: String, val aenderung: Double?, val verlauf: List<Pair<Long, Double>>, val wert: String,
     val format: (Double) -> String, val einzel: List<Pair<String, String>>, val verlaufText: String,
 )
 
-// Kernaussage zuerst (Kernmetall, Bestand, Veraenderung, Stand), die Liste aller Metalle eingeklappt.
+// Key statement first (core metal, stock, change, date), the list of all metals collapsed.
 @Composable
 private fun LagerKarte(titel: String, kern: LagerZeile, stand: String, vergleich: String, zeilen: List<LagerZeile>) {
     var offen by rememberSaveable { mutableStateOf(false) }
@@ -189,7 +189,7 @@ private fun LagerKarte(titel: String, kern: LagerZeile, stand: String, vergleich
         AufklappPfeil(offen)
     }
     if (offen) {
-        // Die Vergleichszeile nur, wenn es eine Veraenderung zu zeigen gibt
+        // The comparison row only if there is a change to show
         if (zeilen.any { it.aenderung != null }) Text(vergleich, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 2.dp))
         for (z in zeilen) {
             LagerZeileAnsicht(z, gewaehlt == z.schluessel) { gewaehlt = if (gewaehlt == z.schluessel) null else z.schluessel }
@@ -197,8 +197,8 @@ private fun LagerKarte(titel: String, kern: LagerZeile, stand: String, vergleich
     }
 }
 
-// Eine Zeile je Metall: Name mit Veraenderung, kleine Verlaufslinie (ab zwei Werten), Bestand rechts. Ein Tipp zeigt
-// darunter die Einzelwerte und, ab zwei Werten, den Verlauf gross.
+// One row per metal: name with change, small history line (from two values), stock on the right. A tap shows
+// below it the individual values and, from two values, the history large.
 @Composable
 private fun LagerZeileAnsicht(z: LagerZeile, gross: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -256,7 +256,7 @@ private fun ComexLagerKarte(stand: ComexLager.Stand) {
     LagerKarte(S.comexTitel, zeilen.first(), S.lmeStand(Fmt.date(stand.tag * TAG_MS)), S.comexVorigerTag, zeilen)
 }
 
-// Duenne Linie ueber alle Werte, ohne Achsen; nur der Verlauf, ohne Bewertung.
+// Thin line over all values, without axes; only the history, without assessment.
 @Composable
 private fun Verlaufslinie(werte: List<Double>, farbe: androidx.compose.ui.graphics.Color, modifier: Modifier) {
     if (werte.size < 2) { Spacer(modifier); return }
@@ -274,14 +274,14 @@ private fun Verlaufslinie(werte: List<Double>, farbe: androidx.compose.ui.graphi
     }
 }
 
-// Margin-Statistik der FINRA, im Blasen-Detektor bei den Margin-Krediten.
+// FINRA margin statistics, in the bubble detector at the margin loans.
 @Composable
 internal fun FinraLink() {
     val uri = appLinks()
     QuellenZeile(S.wqFinraLink, Modifier.padding(start = 8.dp), onClick = { oeffne(uri, Anstossen.FINRA_MARGIN) })
 }
 
-// ------------------------------------------------------------ Insider: nur im Browser
+// ------------------------------------------------------------ Insiders: only in the browser
 
 @Composable
 internal fun InsiderBrowserHinweis(land: String) {
@@ -297,9 +297,9 @@ internal fun InsiderBrowserHinweis(land: String) {
     }
 }
 
-// ------------------------------------------------------------ Politik: Bundesrichter und weitere Parlamente
+// ------------------------------------------------------------ Politics: federal judges and further parliaments
 
-// Betrag einer Wertspanne in Dollar, kurz.
+// Amount of a value range in dollars, short.
 private fun dollar(v: Long) = Fmt.mitSymbol(Fmt.compact(v.toDouble()), "$")
 
 @Composable
@@ -317,14 +317,14 @@ internal fun WeiterePolitikListe(state: AppState, liste: LazyListState, oeffnen:
     val signal = LocalSignal.current
     val r = richter
     val geschaefte = remember(r) { r?.geschaefte.orEmpty().sortedByDescending { it.tag }.take(40) }
-    // Zehn Zeilen zuerst, ein Pfeil zeigt alle; die Register im Browser sind in einer Zeile gebuendelt
+    // Ten rows first, an arrow shows all; the registers in the browser are bundled in one row
     var alleRichter by rememberSaveable { mutableStateOf(false) }
     var registerAuf by rememberSaveable { mutableStateOf(false) }
-    // Gemeldete Beteiligungen britischer Abgeordneter (0.78, ui/UkRegisterUi.kt)
+    // Reported holdings of British MPs (0.78, ui/UkRegisterUi.kt)
     val uk = rememberUkRegister(state)
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         ukRegisterAbschnitt(uk)
-        // Die Beschreibung steht hinter dem Info-Symbol an der Ueberschrift
+        // The description is behind the info icon at the heading
         item { MarktInfoKopf(S.wqRichterTitel, S.wqRichterIntro) }
         when {
             !token -> item {
@@ -377,7 +377,7 @@ internal fun WeiterePolitikListe(state: AppState, liste: LazyListState, oeffnen:
             item { ParlamentLink(S.wqAusHausLink) { oeffne(uri, "https://www.aph.gov.au/Senators_and_Members/Members/Register") } }
             item { ParlamentLink(S.wqAusSenatLink) { oeffne(uri, "https://www.aph.gov.au/Parliamentary_Business/Committees/Senate/Senators_Interests") } }
         }
-        // Alle Quellen in einem Anhang am Seitenende; das UK-Register nach der Open Parliament Licence, sobald Daten zu sehen sind
+        // All sources in one appendix at the end of the page; the UK register under the Open Parliament Licence, as soon as data is visible
         item(key = "quellen") {
             QuellenAnhang(
                 listOfNotNull(
@@ -398,9 +398,9 @@ private fun ParlamentLink(text: String, onClick: () -> Unit) {
     )
 }
 
-// ------------------------------------------------------------ Trends: Bluesky und Links zu X und Stocktwits
+// ------------------------------------------------------------ Trends: Bluesky and links to X and Stocktwits
 
-// Kuerzel, unter dem X und Stocktwits einen Wert fuehren: nur einfache US-Kuerzel ohne Boersenendung.
+// Ticker under which X and Stocktwits list a security: only simple US tickers without exchange suffix.
 private val CASHTAG = Regex("^[A-Z]{1,5}$")
 
 internal fun cashtag(symbol: String): String? = symbol.uppercase().takeIf { CASHTAG.matches(it) }
@@ -413,5 +413,5 @@ internal fun SozialeLinks(symbol: String) {
     QuellenZeile(S.wqStocktwitsLink, onClick = { oeffne(uri, "https://stocktwits.com/symbol/$tag") })
 }
 
-// Veraenderung zur Vorwoche in % fuer die Anzeige rechts, null wenn sie nichts aussagt.
+// Change versus the previous week in % for the display on the right, null if it says nothing.
 internal fun bskyVeraenderung(b: WeitereQuellen.BlueskyWoche): Double? = b.veraenderung?.takeIf { abs(it) < 10_000 }

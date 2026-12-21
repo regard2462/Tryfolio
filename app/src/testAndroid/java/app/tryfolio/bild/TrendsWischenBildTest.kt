@@ -32,12 +32,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Maerkte, Reiter Trends: aeussere Reiter (Pager), darin eine senkrechte Liste mit der inneren Ansicht der Reddit-Seiten
- * (Pager). Gleicher Aufbau und gleiche Bausteine wie in der App (WischRichtung, innenPagerBegrenzen).
- *  - Die innere Ansicht rastet nach jedem Wischen ganz ein.
- *  - Am Rand geht eine laufende Geste nie an die aeusseren Reiter weiter, erst eine neue Geste.
- *  - Zittern oder eine schraege, eher senkrechte Bewegung verschiebt weder die innere noch die aeussere Seite.
- *  - Jede innere Seite hat ihre eigene Hoehe.
+ * Markets, trends tab: outer tabs (pager), inside them a vertical list with the inner view of the Reddit pages
+ * (pager). Same structure and same building blocks as in the app (WischRichtung, innenPagerBegrenzen).
+ *  - The inner view snaps in completely after every swipe.
+ *  - At the edge a running gesture is never passed on to the outer tabs, only a new gesture is.
+ *  - Jitter or a slanted, mostly vertical movement moves neither the inner nor the outer page.
+ *  - Every inner page has its own height.
  */
 class TrendsWischenBildTest : BildTestBasis() {
 
@@ -62,7 +62,7 @@ class TrendsWischenBildTest : BildTestBasis() {
                                         state = innen, verticalAlignment = Alignment.Top, userScrollEnabled = !richtung.senkrecht,
                                         modifier = Modifier.fillMaxWidth().innenPagerBegrenzen().testTag("innen"),
                                     ) { q ->
-                                        // Seite 0: drei niedrige Zeilen, Seite 1: sechs hohe
+                                        // Page 0: three short rows, page 1: six tall ones
                                         Column(Modifier.fillMaxWidth()) {
                                             repeat(if (q == 0) 3 else 6) { Box(Modifier.fillMaxWidth().height(if (q == 0) 40.dp else 60.dp)) }
                                         }
@@ -86,7 +86,7 @@ class TrendsWischenBildTest : BildTestBasis() {
 
     private fun dp(wert: Float): Float = wert * compose.density.density
 
-    // Ruhige Geste: der Finger bewegt sich in zehn Schritten, steht still und hebt dann ab (Tempo null beim Loslassen)
+    // Calm gesture: the finger moves in ten steps, stays still and then lifts (velocity zero on release)
     private fun TouchInjectionScope.ziehen(von: Offset, dx: Float, dy: Float) {
         down(von)
         repeat(10) { moveBy(Offset(dx / 10f, dy / 10f), delayMillis = 16) }
@@ -104,14 +104,14 @@ class TrendsWischenBildTest : BildTestBasis() {
     fun innereAnsichtRastetGanzEin() {
         zeigen()
         val breite = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
-        // Kurzer Zug: zurueck auf Seite 0, ganz eingerastet
+        // Short drag: back to page 0, fully snapped in
         waagerecht(-dp(breite * 0.15f))
         warten()
         assertEquals(0, innen.currentPage)
         assertEquals(0f, innen.currentPageOffsetFraction, 0.001f)
         assertFalse(innen.isScrollInProgress)
         assertEquals(0, aussen.currentPage)
-        // Langer Zug: weiter auf Seite 1, ganz eingerastet
+        // Long drag: on to page 1, fully snapped in
         waagerecht(-dp(breite * 0.6f))
         warten()
         assertEquals(1, innen.currentPage)
@@ -140,14 +140,14 @@ class TrendsWischenBildTest : BildTestBasis() {
     fun amRandGehtEineLaufendeGesteNichtAnDieAeusserenReiterWeiter() {
         zeigen()
         val breite = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
-        // Eine Geste, die weit ueber die letzte innere Seite hinausgeht
+        // A gesture that goes far beyond the last inner page
         waagerecht(-dp(breite * 1.6f))
         warten()
         assertEquals(1, innen.currentPage)
         assertEquals(0f, innen.currentPageOffsetFraction, 0.001f)
         assertEquals("aeussere Reiter bleiben", 0, aussen.currentPage)
         assertEquals(0f, aussen.currentPageOffsetFraction, 0.001f)
-        // Eine neue Geste am Rand blaettert die aeusseren Reiter
+        // A new gesture at the edge pages the outer tabs
         waagerecht(-dp(breite * 0.6f))
         warten()
         assertEquals(1, aussen.currentPage)
@@ -158,7 +158,7 @@ class TrendsWischenBildTest : BildTestBasis() {
     @Test
     fun amErstenRandBlaettertEineNeueGesteDieAeusserenReiter() {
         zeigen(innenStart = 0)
-        // Nach rechts am ersten inneren Rand: es gibt links keinen aeusseren Reiter, nichts bewegt sich
+        // To the right at the first inner edge: there is no outer tab on the left, nothing moves
         val breite = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
         waagerecht(dp(breite * 0.6f))
         warten()
@@ -170,7 +170,7 @@ class TrendsWischenBildTest : BildTestBasis() {
     @Test
     fun zitternBeimSenkrechtenScrollenVerschiebtNichts() {
         zeigen()
-        // Eher senkrecht (etwa 73 Grad), dazu seitliches Zittern: 60 Pixel nach links, 200 nach oben
+        // Mostly vertical (about 73 degrees), plus sideways jitter: 60 pixels to the left, 200 up
         compose.onNodeWithTag("innen", useUnmergedTree = true).performTouchInput {
             ziehen(Offset(width * 0.5f, height * 0.5f), dx = -60f, dy = -200f)
         }
@@ -179,7 +179,7 @@ class TrendsWischenBildTest : BildTestBasis() {
         assertEquals(0f, innen.currentPageOffsetFraction, 0.001f)
         assertEquals(0, aussen.currentPage)
         assertEquals(0f, aussen.currentPageOffsetFraction, 0.001f)
-        // Hin und her zittern bei senkrechtem Zug
+        // Jittering back and forth during a vertical drag
         compose.onNodeWithTag("innen", useUnmergedTree = true).performTouchInput {
             down(Offset(width * 0.5f, height * 0.5f))
             repeat(12) { i -> moveBy(Offset(if (i % 2 == 0) -30f else 30f, -20f), delayMillis = 16) }
@@ -191,7 +191,7 @@ class TrendsWischenBildTest : BildTestBasis() {
         assertEquals(0f, innen.currentPageOffsetFraction, 0.001f)
         assertEquals(0, aussen.currentPage)
         assertEquals(0f, aussen.currentPageOffsetFraction, 0.001f)
-        // Danach geht Waagerechtes wieder
+        // Afterwards horizontal movement works again
         val breite = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
         waagerecht(-dp(breite * 0.6f))
         warten()

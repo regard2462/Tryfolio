@@ -3,9 +3,9 @@ package app.tryfolio.data
 import app.tryfolio.i18n.S
 import app.tryfolio.ui.Fmt
 
-// Karten der Widgets zu den Abschnitten von 0.77 (Konvergenz, seltene Insiderkaeufe, Insider-Simulator, Vorschlagsdepot, Branche,
-// Warnzeichen, Praesidialdokumente). Wie WidgetKartenBau: kein Netz, nur Aufbau aus fertigen Werten. Namen stehen in einer Zeile;
-// passt der Name nicht, steht das Kuerzel (WidgetZeile.ersatz), passt auch das nicht, fehlt die Zeile.
+// Cards of the widgets for the sections of 0.77 (convergence, rare insider purchases, insider simulator, suggested portfolio, industry,
+// warning signs, presidential documents). Like WidgetKartenBau: no network, only construction from finished values. Names are on one line;
+// if the name does not fit, the symbol is shown (WidgetZeile.ersatz), if that does not fit either, the row is left out.
 object WidgetKartenBauAbschnitte {
 
     private fun richtung(v: Double): Boolean? = if (v > 0.0) true else if (v < 0.0) false else null
@@ -14,17 +14,17 @@ object WidgetKartenBauAbschnitte {
 
     private fun kuerzel(symbol: String): String = symbol.trim().substringBefore('.').removePrefix("^").ifBlank { symbol.trim() }
 
-    // ------------------------------------------------------------ Konvergenz
+    // ------------------------------------------------------------ Convergence
 
-    // Wert, bei dem mindestens zwei von drei Gruppen kaufen: Zahl der Insider, der Abgeordneten und der Netto-Kaeufer unter den
-    // Fonds (0: die Gruppe kauft nicht).
+    // Security that at least two of three groups are buying: number of insiders, of members of Congress and of net buyers among the
+    // funds (0: the group is not buying).
     class Konv(val name: String, val symbol: String, val insider: Int, val kongress: Int, val fonds: Int) {
         val gruppen: Int get() = listOf(insider, kongress, fonds).count { it > 0 }
     }
 
-    // Konvergenz: so viele Werte wie in die Hoehe passen (bis acht), die Liste steht schon nach Zahl der Gruppen geordnet. Unter dem
-    // Namen die Zahlen je kaufender Gruppe wie auf der Seite ("Insider 11 · Kongress 2 · Fonds 5"). Rechts steht die Zahl der Gruppen
-    // nur, wenn die Liste auch Werte mit zwei Gruppen enthaelt. bis ist das letzte Datum des Fensters in ms (0: unbekannt).
+    // Convergence: as many securities as fit in the height (up to eight), the list is already sorted by number of groups. Below the
+    // name the numbers per buying group as on the page ("Insider 11 · Kongress 2 · Fonds 5"). The number of groups is on the right
+    // only if the list also contains securities with two groups. bis is the last date of the window in ms (0: unknown).
     fun konvergenz(l: List<Konv>, bis: Long, am: Long): WidgetKarte {
         val mitZwei = l.any { it.gruppen < 3 }
         val zeilen = l.take(8).map { k ->
@@ -45,17 +45,17 @@ object WidgetKartenBauAbschnitte {
         )
     }
 
-    // ------------------------------------------------------------ Seltene Insiderkaeufe
+    // ------------------------------------------------------------ Rare insider purchases
 
-    // Seltener Kauf: art wie InsiderSeltenheit.Art (0 Woche, 1 groesster, 2 erster), tag des Kaufs in ms, monate der Luecke,
-    // zahl der Kaeufer und faktor (fertig formatiert) zum bisher groessten Kauf wie in der Aussage der App.
+    // Rare purchase: art as in InsiderSeltenheit.Art (0 week, 1 largest, 2 first), tag of the purchase in ms, monate of the gap,
+    // zahl of buyers and faktor (fully formatted) relative to the largest purchase so far, as in the app's statement.
     class Selten(
         val name: String, val symbol: String, val art: Int, val tag: Long, val betrag: Double, val monate: Int, val seitBeginn: Boolean, val zahl: Int, val faktor: String, val jahr: Int = 0,
     )
 
-    // Seltene Kaeufe: die juengsten, so viele wie in die Hoehe passen (bis acht). Der Betrag steht immer rechts in der Zeile des
-    // Namens, ein zu langer Name wird abgeschnitten; darunter dieselbe kurze Aussage wie in der App. bis ist das Ende der Daten
-    // in ms (0: unbekannt).
+    // Rare purchases: the most recent, as many as fit in the height (up to eight). The amount is always on the right in the line of the
+    // name, a name that is too long is cut off; below it the same short statement as in the app. bis is the end of the data
+    // in ms (0: unknown).
     fun selten(l: List<Selten>, bis: Long, am: Long): WidgetKarte {
         val zeilen = l.sortedByDescending { it.tag }.take(8).map { s ->
             WidgetZeile(s.name, Fmt.dollarKompakt(s.betrag), unter = S.skAussage(s.art, s.monate, s.seitBeginn, s.zahl, s.faktor, s.jahr), klemmen = 1)
@@ -67,17 +67,17 @@ object WidgetKartenBauAbschnitte {
         )
     }
 
-    // ------------------------------------------------------------ Insider-Simulator
+    // ------------------------------------------------------------ Insider simulator
 
-    // Ergebnis der Rueckschau mit den Standardregeln: Renditen als Anteil (0,05 = 5 %), Trefferanteil 0 bis 1.
+    // Result of the backtest with the standard rules: returns as a share (0.05 = 5 %), hit rate 0 to 1.
     class Sim(
         val rendite: Double, val index: Double, val treffer: Double, val halten: Int, val cluster: Int, val jahr: String,
         val median: Double = 0.0, val schlechtester: Double = 0.0, val schlechtesterWert: String = "",
     )
 
-    // Insider-Simulator: die mittlere Rendite der Cluster-Kaeufe gross (neutral), darunter die Haltedauer, dann was die Seite
-    // "Wirkt das?" zeigt: der S&P 500 im selben Zeitraum, der Vorsprung gegen ihn in Prozentpunkten (gruen oder rot), der Anteil der
-    // Cluster, die ihn geschlagen haben, die Zahl der Faelle mit Beginn, der Median und der schlechteste Cluster.
+    // Insider simulator: the average return of the cluster purchases large (neutral), below it the holding period, then what the page
+    // "Wirkt das?" shows: the S&P 500 over the same period, the lead over it in percentage points (green or red), the share of
+    // clusters that beat it, the number of cases with a start, the median and the worst cluster.
     fun insiderSim(s: Sim?, am: Long): WidgetKarte {
         if (s == null) return WidgetKarte(S.wdClusterTitel, hinweis = S.widgetSimLeer, ziel = WidgetKarten.ziel(WidgetKarten.INSIDERSIM), am = am)
         val vorsprung = (s.rendite - s.index) * 100
@@ -98,14 +98,14 @@ object WidgetKartenBauAbschnitte {
         )
     }
 
-    // ------------------------------------------------------------ Vorschlagsdepot
+    // ------------------------------------------------------------ Suggested portfolio
 
-    // Position des Depots: Gewicht als Anteil (0,08 = 8 %) und Sektor fertig benannt.
+    // Position of the portfolio: weight as a share (0.08 = 8 %) and sector already named.
     class Position(val name: String, val symbol: String, val gewicht: Double, val sektor: String = "")
 
-    // Vorschlagsdepot: die groessten Positionen, so viele wie in die Hoehe passen (bis acht), je Zeile Name und Gewicht, klein darunter
-    // der Sektor; kein Balken (die Gewichte liegen nah beieinander). Standzeile: Zahl der Werte und der Sektoren. geladen: der
-    // Aktienfinder hat Daten (sonst steht ein Hinweis, dass er nicht geladen ist).
+    // Suggested portfolio: the largest positions, as many as fit in the height (up to eight), per row name and weight, the sector small
+    // below; no bar (the weights are close to each other). Status line: number of securities and of sectors. geladen: the
+    // stock finder has data (otherwise a note says that it is not loaded).
     fun vorschlag(l: List<Position>, anzahl: Int, sektoren: Int, geladen: Boolean, am: Long): WidgetKarte {
         val oben = l.sortedByDescending { it.gewicht }.take(8)
         return WidgetKarte(
@@ -117,12 +117,12 @@ object WidgetKartenBauAbschnitte {
         )
     }
 
-    // ------------------------------------------------------------ Branche
+    // ------------------------------------------------------------ Industry
 
-    // Aktie einer Branche mit ihrer Gesamtpunktzahl (0 bis 100).
+    // Stock of an industry with its total score (0 to 100).
     class BrancheWert(val name: String, val symbol: String, val punkte: Double)
 
-    // Branche: die fuenf besten Aktien der Branche mit Punkten und Balken; der Titel ist der Name der Branche.
+    // Industry: the five best stocks of the industry with scores and bars; the title is the name of the industry.
     fun branche(titel: String, l: List<BrancheWert>, anzahl: Int, geladen: Boolean, am: Long): WidgetKarte {
         val oben = l.sortedByDescending { it.punkte }.take(8)
         return WidgetKarte(
@@ -137,13 +137,13 @@ object WidgetKartenBauAbschnitte {
         )
     }
 
-    // ------------------------------------------------------------ Warnzeichen
+    // ------------------------------------------------------------ Warning signs
 
-    // Warnzeichen aus einer 8-K: Bezeichnung fertig, Tag der Meldung in ms, schwer (Korrektur, Delisting, Insolvenz).
+    // Warning sign from an 8-K: label ready, day of the filing in ms, severe (restatement, delisting, insolvency).
     class Warn(val titel: String, val tag: Long, val schwer: Boolean)
 
-    // Warnzeichen eines Werts: die Zahl der letzten 24 Monate gross (gelb, bei einem schweren Zeichen rot), darunter das juengste
-    // mit Datum. Ohne Warnzeichen steht eine ruhige Zeile.
+    // Warning signs of a security: the number of the last 24 months large (yellow, red for a severe sign), below it the most recent
+    // with date. Without warning signs there is a calm row.
     fun warnzeichen(symbol: String, l: List<Warn>, stand: String, am: Long): WidgetKarte {
         val titel = S.widgetWarnTitel + "  " + kuerzel(symbol)
         val ziel = WidgetZiel.instrument(symbol)
@@ -155,17 +155,17 @@ object WidgetKartenBauAbschnitte {
         )
     }
 
-    // Karte mit einem Hinweis statt der Zahl (kein Kontakt unter Zugaenge, kein US-Wert, Meldungen nicht abrufbar).
+    // Card with a note instead of the number (no contact under Zugaenge, not a US security, filings not retrievable).
     fun warnzeichenHinweis(symbol: String, hinweis: String, am: Long): WidgetKarte =
         WidgetKarte(S.widgetWarnTitel + "  " + kuerzel(symbol), hinweis = hinweis, ziel = WidgetZiel.instrument(symbol), am = am)
 
-    // ------------------------------------------------------------ Praesidialdokumente
+    // ------------------------------------------------------------ Presidential documents
 
-    // Dokument: Titel, Bezeichnung der Art (Executive Order, Proklamation, Memorandum) und Tag in ms.
+    // Document: title, label of the kind (Executive Order, Proclamation, Memorandum) and day in ms.
     class Dok(val titel: String, val art: String, val tag: Long)
 
-    // Praesidialdokumente: die juengsten, so viele wie in die Hoehe passen (bis acht). Der Titel steht ueber bis zu zwei Zeilen,
-    // darunter klein Datum und Art ("05.11. · Proklamation").
+    // Presidential documents: the most recent, as many as fit in the height (up to eight). The title spans up to two lines,
+    // below it in small type date and kind ("05.11. · Proklamation").
     fun praesidial(l: List<Dok>, stand: String, am: Long): WidgetKarte {
         val drei = l.sortedByDescending { it.tag }.take(8)
         return WidgetKarte(

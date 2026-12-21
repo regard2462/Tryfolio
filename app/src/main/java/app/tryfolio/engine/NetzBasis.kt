@@ -12,10 +12,10 @@ import app.tryfolio.market.Gesamt13f
 import app.tryfolio.market.NetzAuto
 import app.tryfolio.market.Symbols
 
-// Basisnetz fuer Aktien ohne oder mit zu wenigen direkten Verflechtungskanten (0.84, B22):
-// Nutzt lokal vorhandene Strukturdaten (Branche/Sektor, Indexzugehoerigkeit, Wettbewerber/Peers aus dem Katalog,
-// bekannte Grossaktionaere aus 13F und ETF-Bestaende), damit jede Aktie ein Verflechtungsnetz oeffnen kann.
-// Nur wenn keinerlei Strukturdaten vorliegen, wird ein klarer Grund zurueckgegeben. Reines Rechnen, ohne Netzabruf.
+// Base network for stocks without or with too few direct interconnection edges (0.84, B22):
+// uses locally available structural data (industry/sector, index membership, competitors/peers from the catalog,
+// known major shareholders from 13F and ETF holdings), so that every stock can open an interconnection network.
+// Only if no structural data exists at all, a clear reason is returned. Pure computation, without network fetch.
 object NetzBasis {
 
     const val PRAEFIX = "basis:"
@@ -41,13 +41,13 @@ object NetzBasis {
 
     fun istBasisKante(k: Netz.Kante): Boolean = k.id.startsWith(PRAEFIX)
 
-    // Interne Quellen (Katalog, ETF-Daten) haben keine Webadresse und werden nicht als Link gezeigt
+    // Internal sources (catalog, ETF data) have no web address and are not shown as a link
     fun istIntern(url: String): Boolean = url.startsWith("intern:")
 
     const val ROLLE_INDEX = "Index"
     const val ROLLE_BRANCHE = "Branche"
 
-    // Index- und Branchenkanten des Basisnetzes sind Zugehoerigkeit, keine Beteiligung (der Sammelknoten haelt keinen Anteil)
+    // Index and industry edges of the base network are membership, not a stake (the aggregate node holds no share)
     fun istZugehoerigkeit(k: Netz.Kante): Boolean = istBasisKante(k) && (k.rolle == ROLLE_INDEX || k.rolle == ROLLE_BRANCHE)
 
     private val ZWECK_TRUST = Regex("(?i)\\b(auto|lease|leasing|loan|receivables?|master|owner|note|notes|funding|securiti[sz]ation)\\b.*\\btrust\\b")
@@ -55,12 +55,12 @@ object NetzBasis {
     private val ZWECK_NUMMER = Regex("(?i)\\b(UK|Italy|Spain|Germany|France|Netherlands|Ireland|Belgium|Australia|Canada|Japan)\\s+\\d+\\s+(plc|S\\.?r\\.?l\\.?|B\\.?V\\.?|GmbH|DAC|Ltd|Limited)\\b")
     private val ZWECK_FORDERUNG = Regex("(?i)\\breceivables\\b")
 
-    // Zweckgesellschaft fuer Anleihen (Verbriefung von Auto- und Leasingforderungen): "Auto Loan Extended Note Trust 2026-1",
-    // "Koromo UK 2 plc". Sie stehen in der Liste der Beteiligungen nach den Firmen mit eigener Geschaeftstaetigkeit.
+    // Special purpose vehicle for bonds (securitization of auto and leasing receivables): "Auto Loan Extended Note Trust 2026-1",
+    // "Koromo UK 2 plc". In the list of holdings they come after the companies with their own business operations.
     fun istZweckgesellschaft(name: String): Boolean =
         ZWECK_TRUST.containsMatchIn(name) || ZWECK_JAHR.containsMatchIn(name) || ZWECK_NUMMER.containsMatchIn(name) || ZWECK_FORDERUNG.containsMatchIn(name)
 
-    // Kanten ohne Zugehoerigkeit, fuer die Zahl der Beteiligungen
+    // Edges without membership, for the number of holdings
     fun ohneZugehoerigkeit(kanten: List<Netz.Kante>): List<Netz.Kante> = kanten.filterNot { istZugehoerigkeit(it) }
 
     private fun basisKante(
@@ -98,7 +98,7 @@ object NetzBasis {
         programmEn = null,
     )
 
-    // Prueft, ob eine Aktie genug direkte Kanten hat, oder ergaenzt ein Basisnetz aus Katalog, 13F und ETF-Daten.
+    // Checks whether a stock has enough direct edges, or adds a base network from catalog, 13F and ETF data.
     fun ergaenzen(
         firma: Netz.Knoten,
         graph: Netz.Graph,
@@ -129,14 +129,14 @@ object NetzBasis {
         val q13f = Netz.Quelle(NetzTexte.text(true, "basis.quelle.13f"), "https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets", true)
         val qEtf = Netz.Quelle(NetzTexte.text(true, "basis.quelle.etf"), "intern:etf-rueckwaerts", false)
 
-        // 1. Bekannte Grossaktionaere aus 13F
+        // 1. Known major shareholders from 13F
         var halterZahl = 0
         Gesamt13f.fuer(gesamt13f, symbol)?.top?.take(MAX_HALTER)?.forEach { h ->
             val lesbar = Edgar13f.lesbar(h.name).trim()
             if (lesbar.isNotEmpty()) {
                 val n = g0.knotenFuerHalter(lesbar) ?: Netz.Knoten("${PRAEFIX}halter:${NetzAuto.slug(lesbar)}", Netz.Typ.FONDS, lesbar)
                 if (n.id != firma.id) {
-                    // Der Halter steht schon mit einer Beteiligungskante im Netz (etwa 13G): keine zweite Kante zum selben Knoten
+                    // The holder is already in the network with a stake edge (such as 13G): no second edge to the same node
                     if (g0.kanten(firma.id).any { it.von == n.id && it.art == Netz.Art.HAELT_ANTEIL }) {
                         halterZahl++
                         return@forEach
@@ -149,19 +149,19 @@ object NetzBasis {
             }
         }
 
-        // 2. ETF-Bestaende (besonders hilfreich fuer europaeische und asiatische Aktien ohne US-13F)
+        // 2. ETF holdings (especially helpful for European and Asian stocks without US 13F)
         if (halterZahl < 2 && etfRueckwaerts != null) {
             EtfRueckwaerts.finden(etfRueckwaerts, symbol, firma.name).take(MAX_ETFS).forEach { t ->
                 val n = g0.knotenFuerSymbol(t.etf) ?: Netz.Knoten("${PRAEFIX}etf:${t.etf}", Netz.Typ.FONDS, t.name, symbole = listOf(t.etf))
                 if (n.id != firma.id) {
                     knotenMerken(n)
-                    // t.gewicht ist das Gewicht der Aktie im ETF, nicht der Kapitalanteil des ETF an der Firma: kein Umfang
+                    // t.gewicht is the weight of the stock in the ETF, not the ETF's capital share in the company: no scope
                     neueKanten += basisKante("${PRAEFIX}etf:${n.id}:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qEtf, stand, rolle = "ETF", hinweisKey = "basis.hinweis.etf")
                 }
             }
         }
 
-        // 3. Wettbewerber / Peers derselben Branche aus dem Katalog
+        // 3. Competitors / peers of the same industry from the catalog
         var peerZahl = 0
         if (stock != null && stock.i.isNotBlank()) {
             val indizes = stock.x.toSet()
@@ -191,7 +191,7 @@ object NetzBasis {
             }
         }
 
-        // 4. Indexzugehoerigkeit aus dem Katalog
+        // 4. Index membership from the catalog
         val indexCodes = stock?.x.orEmpty().take(MAX_INDIZES)
         for (code in indexCodes) {
             val idxName = Catalog.indexName(code)
@@ -200,7 +200,7 @@ object NetzBasis {
             neueKanten += basisKante("${PRAEFIX}idx:$code:${firma.id}", n.id, firma.id, Netz.Art.HAELT_ANTEIL, null, qKatalog, stand, rolle = ROLLE_INDEX, hinweisKey = "basis.hinweis.index")
         }
 
-        // 5. Branche/Sektor als Sammelknoten, wenn wenige Peers oder kein Index vorliegen
+        // 5. Industry/sector as aggregate node, if there are few peers or no index
         if (stock != null && stock.i.isNotBlank() && (peerZahl < 2 || indexCodes.isEmpty())) {
             val n = Netz.Knoten("${PRAEFIX}branche:${stock.i}", Netz.Typ.SAMMEL, De.industryName(stock.i), En.industryName(stock.i))
             knotenMerken(n)

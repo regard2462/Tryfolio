@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte fuer die US-Dollar-Liquiditaets- und Staatsanleihe-Karte (F9-1).
-// Ein Schluessel je Text, Platzhalter {0}, {1} ... fuer Werte.
+// Texts for the US dollar liquidity and Treasury card (F9-1).
+// One key per text, placeholders {0}, {1} ... for values.
 internal object UsLiquiditaetTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -14,8 +14,8 @@ internal object UsLiquiditaetTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Auktionsbezeichnung aus Laufzeit ("9-Year 10-Month", Zusatz " TIPS") und Typ ("Note") der Fiscal-Data-API.
-    // Deutsch: "TIPS-Note 9 Jahre 10 Monate", "T-Bill 13 Wochen". Englisch bleibt die Schreibweise des Treasury.
+    // Auction label from term ("9-Year 10-Month", suffix " TIPS") and type ("Note") of the Fiscal Data API.
+    // German: "TIPS-Note 9 Jahre 10 Monate", "T-Bill 13 Wochen". English keeps the Treasury's spelling.
     fun auktionName(laufzeit: String, typ: String, deutsch: Boolean): String {
         if (!deutsch) return "$laufzeit $typ".trim()
         val tips = laufzeit.contains("TIPS")
@@ -33,8 +33,8 @@ internal object UsLiquiditaetTexte {
         return if (teile.isEmpty()) "$laufzeit $typ".trim() else name + " " + teile.joinToString(" ")
     }
 
-    // Ländername aus der TIC-Tabelle ("China, Mainland", "United Kingdom") in der Sprache der App.
-    // Unbekannte Namen (Sammelzeilen) bleiben, wie die Quelle sie schreibt.
+    // Country name from the TIC table ("China, Mainland", "United Kingdom") in the app's language.
+    // Unknown names (collective rows) stay as the source writes them.
     fun glaeubigerLand(name: String, deutsch: Boolean): String {
         val n = name.trim()
         val iso = TIC_ISO[n.lowercase()] ?: ENGLISCH_ISO[n.lowercase()] ?: return n

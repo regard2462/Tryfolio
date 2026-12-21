@@ -13,23 +13,23 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Europaeische (und weitere) Fundamentaldaten ueber Financial Modeling Prep oder EODHD, mit dem eigenen Schluessel der
-// Person, oder als Import eines CSV- oder JSON-Exports. Die Adapter stehen deklarativ in assets/import/adapter-*.json (Adresse,
-// Parameter, Pfade der Felder), derselbe Feldvorrat liest auch die Exportdateien. Das Ergebnis ergaenzt das Profil des Werts
-// (Finanzen, Kennzahlen), eigene Daten haben Vorrang vor der Kursquelle. Der Schluessel liegt nur im Tresor des Geraets, steht nur
-// in der Adresse des einen Anbieters und in keiner Meldung.
+// European (and further) fundamental data via Financial Modeling Prep or EODHD, with the person's own
+// key, or as an import of a CSV or JSON export. The adapters are declared in assets/import/adapter-*.json (address,
+// parameters, paths of the fields), the same set of fields also reads the export files. The result complements the security's profile
+// (financials, metrics), own data take precedence over the price source. The key lies only in the device's vault, appears only
+// in the address of the one provider and in no message.
 object ImportFundamental {
     const val FORMAT = "fundamental"
     private const val TAG_MS = 86_400_000L
 
     val FELDER = listOf("umsatz", "brutto", "betrieb", "gewinn", "ebitda", "eps", "aktiva", "schulden", "eigenkapital", "kasse", "cfbetrieb", "fcf")
 
-    // ende in Tagen seit 1970, jahr: Geschaeftsjahr (sonst Quartal), w: Wert je Feld in der Berichtswaehrung
+    // ende in days since 1970, jahr: fiscal year (otherwise quarter), w: value per field in the reporting currency
     class Periode(val ende: Long, val jahr: Boolean, val w: Map<String, Double>)
 
     class Fund(val symbol: String, val waehrung: String, val quelle: String, val perioden: List<Periode>)
 
-    // ------------------------------------------------------------ Adapter
+    // ------------------------------------------------------------ Adapters
 
     class Ausgabe(val jahr: Boolean, val wert: String, val wurzel: String)
 
@@ -57,7 +57,7 @@ object ImportFundamental {
 
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
-    // Alle Namen eines Felds in allen Adaptern (FMP und EODHD benennen es verschieden)
+    // All names of a field in all adapters (FMP and EODHD name it differently)
     private fun feldNamen(): Map<String, List<String>> {
         val m = HashMap<String, MutableList<String>>()
         for (id in ADAPTER) for (ep in adapter(id).endpunkte) for ((k, v) in ep.felder) m.getOrPut(k) { ArrayList() }.add(v)
@@ -73,7 +73,7 @@ object ImportFundamental {
         return e
     }
 
-    // Ein Objekt der Antwort: Berichtstag und die Felder aus dem Feldvorrat; null ohne Datum oder ohne jeden Wert
+    // One object of the response: report day and the fields from the set of fields; null without a date or without any value
     private fun periodeAus(o: JsonObject, schluessel: String?, felder: Map<String, List<String>>, jahr: Boolean): Pair<Periode, String>? {
         val d = listOf("date", "fiscalDateEnding", "endDate", "datum").firstNotNullOfOrNull { (o[it] as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() && s != "null" } } ?: schluessel
         val tag = d?.let { ImportKern.tag(it, false) } ?: return null
@@ -84,7 +84,7 @@ object ImportFundamental {
         return Periode(tag, jahr, w) to waehrung
     }
 
-    // Abstand der Berichtstage: ab 270 Tagen im Schnitt ein Geschaeftsjahr
+    // Spacing of the report days: from 270 days on average a fiscal year
     private fun jahrAusAbstand(tage: List<Long>): Boolean {
         val s = tage.sorted()
         if (s.size < 2) return false
@@ -94,7 +94,7 @@ object ImportFundamental {
 
     class Gelesen(val perioden: List<Periode>, val waehrung: String, val quelle: String)
 
-    // JSON aus einer Exportdatei oder einer Antwort: Liste (FMP), Financials (EODHD gesamt), yearly und quarterly (EODHD gefiltert)
+    // JSON from an export file or a response: list (FMP), Financials (EODHD complete), yearly and quarterly (EODHD filtered)
     fun ausJson(text: String): Gelesen? {
         val root = runCatching { ImportKern.json.parseToJsonElement(text) }.getOrNull() ?: return null
         val felder = feldNamen()
@@ -120,7 +120,7 @@ object ImportFundamental {
                     if (waehrung.isEmpty()) waehrung = p.second
                     items += p.first to jahr
                 }
-                // Ohne Angabe je Zeile entscheidet der Abstand der Berichtstage
+                // Without a statement per line the spacing of the report days decides
                 val istJahr = jahrAusAbstand(items.filter { it.second == null }.map { it.first.ende })
                 for ((p, j) in items) roh += if (j == null) Periode(p.ende, istJahr, p.w) else p
             }
@@ -139,7 +139,7 @@ object ImportFundamental {
         return if (z.isEmpty()) null else Gelesen(z, waehrung, quelle)
     }
 
-    // Gleiche Berichtsperiode aus mehreren Teilen (Gewinn, Bilanz, Cashflow) zu einer vereinen
+    // Unite the same reporting period from several parts (income, balance sheet, cash flow) into one
     fun zusammenfuehren(l: List<Periode>): List<Periode> {
         val m = LinkedHashMap<Pair<Boolean, Long>, MutableMap<String, Double>>()
         for (p in l) m.getOrPut(p.jahr to p.ende) { LinkedHashMap() }.putAll(p.w)
@@ -189,7 +189,7 @@ object ImportFundamental {
         return ImportKern.Ergebnis(Gelesen(zusammenfuehren(perioden), "", z.voreinstellung?.name.orEmpty()), fehler, zeilen.size)
     }
 
-    // ------------------------------------------------------------ Abruf mit eigenem Schluessel
+    // ------------------------------------------------------------ Fetch with own key
 
     class Antwort(val code: Int, val text: String?)
 
@@ -201,7 +201,7 @@ object ImportFundamental {
         class Fehler(val art: String) : Abruf
     }
 
-    // Adresse eines Endpunkts mit dem Schluessel; die Textform des Aufrufs zeigt ihn nie
+    // Address of an endpoint with the key; the text form of the call never shows it
     fun adresse(a: Adapter, ep: Endpunkt, aus: Ausgabe, symbol: String, schluessel: String): String {
         val u = ep.url.replace("{basis}", a.basis).replace("{symbol}", enc(symbol)).replace("{periode}", aus.wert)
         return u + (if ('?' in u) "&" else "?") + a.authName + "=" + enc(schluessel)
@@ -219,7 +219,7 @@ object ImportFundamental {
         val geholt = HashMap<String, JsonElement?>()
         for (ep in a.endpunkte) for (aus in ep.ausgaben) {
             val url = adresse(a, ep, aus, s, schluessel)
-            // Gleiche Adresse (ohne Schluessel) nur einmal holen: EODHD liefert Jahre und Quartale in einer Antwort
+            // Fetch the same address (without key) only once: EODHD delivers years and quarters in one response
             val ohneSchluessel = url.substringBefore(a.authName + "=")
             if (ohneSchluessel !in geholt) {
                 val r = hole.hole(url)
@@ -249,7 +249,7 @@ object ImportFundamental {
         return Abruf.Ok(Fund(symbol.uppercase(), waehrung, a.name, z))
     }
 
-    // ------------------------------------------------------------ Speicherform
+    // ------------------------------------------------------------ Storage form
 
     fun kodieren(f: Fund): String {
         val b = StringBuilder("v1;").append(f.symbol).append(';').append(f.waehrung).append(';').append(f.quelle.replace(';', ' ')).append('\n')
@@ -300,12 +300,12 @@ object ImportFundamental {
 
     fun hat(symbol: String): Boolean = EigeneImporte.eintraegeDer(EigeneImporte.Art.FUNDAMENTAL).any { it.kennung == symbol.uppercase() }
 
-    // ------------------------------------------------------------ Wirkung auf das Profil
+    // ------------------------------------------------------------ Effect on the profile
 
     private fun ms(tag: Long) = tag * TAG_MS + TAG_MS / 2
 
-    // Die letzten Berichte, die zusammen zwoelf Monate ergeben: vier Quartale, bei Halbjahresberichten zwei. null, wenn dazwischen
-    // etwas fehlt oder die Abstaende nicht passen (dann gilt das letzte Geschaeftsjahr).
+    // The latest reports that together make twelve months: four quarters, for half-year reports two. null if something is missing
+    // in between or the spacings do not fit (then the last fiscal year applies).
     internal fun zwoelfMonate(berichte: List<Periode>): List<Periode>? {
         fun spanne(n: Int) = berichte.takeLast(n).takeIf { it.size == n }?.let { it.last().ende - it.first().ende }
         val halb = spanne(2)
@@ -316,8 +316,8 @@ object ImportFundamental {
         }
     }
 
-    // Das Profil mit den eigenen Zahlen: Jahres- und Quartalsreihen, Umsatz, Gewinn, EBITDA, Gewinn je Aktie und Bilanzposten.
-    // Ohne Profil der Kursquelle entsteht ein Profil nur aus diesen Zahlen. Ohne eigene Daten bleibt p, wie es ist.
+    // The profile with the own figures: annual and quarterly series, revenue, earnings, EBITDA, EPS and balance sheet items.
+    // Without a profile of the price source a profile is created from these figures only. Without own data p stays as it is.
     fun anwenden(symbol: String, p: MarketApi.Profile?): MarketApi.Profile? {
         val f = laden(symbol) ?: return p
         val jahre = f.perioden.filter { it.jahr }.sortedBy { it.ende }
@@ -326,7 +326,7 @@ object ImportFundamental {
         fun fin(x: Periode, label: String) = MarketApi.FinPeriod(label, ms(x.ende), x.w["umsatz"] ?: 0.0, x.w["gewinn"] ?: 0.0, x.w["brutto"] ?: 0.0, x.w["betrieb"] ?: 0.0)
         val y = jahre.filter { it.w.containsKey("umsatz") || it.w.containsKey("gewinn") }.map { fin(it, ImportKern.tagText(it.ende).take(4)) }
         val q = quartale.filter { it.w.containsKey("umsatz") || it.w.containsKey("gewinn") }.map { fin(it, ImportKern.tagText(it.ende)) }
-        // Letzte vier Quartale als laufende zwoelf Monate, sonst das letzte Geschaeftsjahr
+        // Last four quarters as trailing twelve months, otherwise the last fiscal year
         val ttm = zwoelfMonate(quartale)
         fun summe(k: String): Double? = ttm?.let { l -> if (l.all { it.w.containsKey(k) }) l.sumOf { it.w[k]!! } else null } ?: jahre.lastOrNull()?.w?.get(k)
         fun letzter(k: String): Double? = f.perioden.sortedBy { it.ende }.lastOrNull { it.w.containsKey(k) }?.w?.get(k)
@@ -348,7 +348,7 @@ object ImportFundamental {
         )
     }
 
-    // ------------------------------------------------------------ Sitzung
+    // ------------------------------------------------------------ Session
 
     fun sitzung(dateiname: String, daten: ByteArray): ImportFormate.Sitzung? {
         val kopf = String(daten, 0, minOf(daten.size, 64), Charsets.ISO_8859_1).trimStart('\uFEFF', 'ï', '»', '¿', ' ', '\n', '\r', '\t')

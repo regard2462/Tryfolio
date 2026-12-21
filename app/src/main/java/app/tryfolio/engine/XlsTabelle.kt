@@ -1,9 +1,9 @@
 package app.tryfolio.engine
 
-// Tabellenleser fuer das alte Excel-Format (.xls): Der Strom "Workbook" kommt aus XlsLeser.arbeitsmappe (OLE2, FAT,
-// Mini-Stream), hier folgen die BIFF8-Saetze des ersten Arbeitsblatts. Ergebnis ist eine Tabelle aus Text (String) und
-// Zahl (Double), leere Zellen sind null. Bei jedem Formatfehler ist das Ergebnis leer, es wird nie eine Ausnahme
-// weitergegeben. Keine Bibliothek.
+// Table reader for the old Excel format (.xls): the "Workbook" stream comes from XlsLeser.arbeitsmappe (OLE2, FAT,
+// mini stream), here follow the BIFF8 records of the first worksheet. The result is a table of text (String) and
+// number (Double), empty cells are null. On any format error the result is empty, an exception is never
+// passed on. No library.
 object XlsTabelle {
 
     const val DATEI_MAX = 2_000_000
@@ -11,7 +11,7 @@ object XlsTabelle {
     private const val SPALTEN_MAX = 256
     private const val ZELLEN_MAX = 400_000
 
-    // Erkennung am Inhalt: Signatur der Verbunddatei
+    // Detection by content: signature of the compound file
     fun istVerbunddatei(b: ByteArray): Boolean =
         b.size >= 512 && (b[0].toInt() and 0xFF) == 0xD0 && (b[1].toInt() and 0xFF) == 0xCF && (b[2].toInt() and 0xFF) == 0x11 && (b[3].toInt() and 0xFF) == 0xE0
 
@@ -25,7 +25,7 @@ object XlsTabelle {
         }
     }
 
-    // ------------------------------------------------------------ kleine Lesehelfer (little endian)
+    // ------------------------------------------------------------ small reading helpers (little endian)
 
     private fun u8(b: ByteArray, p: Int): Int = b[p].toInt() and 0xFF
     private fun u16(b: ByteArray, p: Int): Int = u8(b, p) or (u8(b, p + 1) shl 8)
@@ -55,7 +55,7 @@ object XlsTabelle {
             var blatt = -1
             var i = 0
             var tiefe = 0
-            // Globale Daten bis zum EOF des Arbeitsmappenteils: Blattliste und Textvorrat
+            // Global data up to the EOF of the workbook part: sheet list and shared strings
             while (i < saetze.size) {
                 val r = saetze[i]
                 when (r.art) {
@@ -77,8 +77,8 @@ object XlsTabelle {
             return blattLesen(von)
         }
 
-        // Textvorrat (SST mit CONTINUE): Zeichenketten koennen an den Satzgrenzen geteilt sein, die Fortsetzung beginnt
-        // dann mit einem eigenen Byte fuer die Zeichenbreite.
+        // Shared strings (SST with CONTINUE): strings can be split at record boundaries, the continuation then
+        // begins with its own byte for the character width.
         private fun vorrat(teile: List<Satz>) {
             var t = 0
             var p = teile[0].pos + 8
@@ -135,7 +135,7 @@ object XlsTabelle {
             }
         }
 
-        // Zeichenkette mit eigener Laengenangabe (LABEL, STRING): Laenge u16, Flags u8, Zeichen
+        // String with its own length field (LABEL, STRING): length u16, flags u8, characters
         private fun zeichenkette(p0: Int, ende: Int): String {
             var p = p0
             val zeichen = u16(s, p)
@@ -206,7 +206,7 @@ object XlsTabelle {
                         val z = u16(s, p)
                         val sp = u16(s, p + 2)
                         if (u8(s, p + 12) == 0xFF && u8(s, p + 13) == 0xFF) {
-                            // Sonderergebnis: Typ 0 ist ein Text, der im folgenden STRING-Satz steht
+                            // Special result: type 0 is a text that is in the following STRING record
                             if (u8(s, p + 6) == 0) { formelZ = z; formelS = sp }
                         } else setze(z, sp, f64(s, p + 6))
                     }

@@ -6,22 +6,22 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-// Rechenregeln fuer den erweiterten Chart [0.77]: Darstellung, Marken in der Achsenspalte, Ausweichen der Achsenzahlen,
-// Kerzengeometrie in ganzen Pixeln. Reine Funktionen ohne Zeichnen.
+// Computation rules for the extended chart [0.77]: display type, marks in the axis column, avoidance of the axis numbers,
+// candle geometry in whole pixels. Pure functions without drawing.
 object ChartLayout {
 
     val ARTEN = listOf("kerzen", "linie", "heikin")
 
-    // Gespeicherte Wahl oder, solange keine getroffen ist, Heikin-Ashi.
+    // Saved choice or, as long as none has been made, Heikin-Ashi.
     fun art(wahl: String): String = if (wahl in ARTEN) wahl else "heikin"
 
-    // Linke Kante eines Achsentexts: rechts neben dem Zeichenbereich, bei Platzmangel nach links geschoben, damit der
-    // Text innerhalb der Gesamtbreite bleibt.
+    // Left edge of an axis text: to the right of the drawing area, shifted left when space is short so that the
+    // text stays within the total width.
     fun achsenTextX(zeichenBreite: Float, gesamt: Float, textBreite: Float, abstand: Float, rand: Float): Float =
         min(zeichenBreite + abstand, gesamt - textBreite - rand).coerceAtLeast(0f)
 
-    // Senkrechte Mitten von Marken, die sich nicht ueberdecken: sortiert nach Soll, mit mindestens hoehe Abstand,
-    // innerhalb von 0 bis gesamt. Rueckgabe in der Reihenfolge der Eingabe.
+    // Vertical centers of marks that do not overlap: sorted by target, with at least hoehe spacing,
+    // within 0 to gesamt. Returned in the order of the input.
     fun markenMitten(soll: List<Float>, hoehe: Float, gesamt: Float): List<Float> {
         if (soll.isEmpty()) return emptyList()
         val ordnung = soll.indices.sortedBy { soll[it] }
@@ -34,7 +34,7 @@ object ChartLayout {
             if (k > 0) y = max(y, vorher + hoehe)
             ys[k] = y; vorher = y
         }
-        // Reicht der Platz unten nicht, rueckwaerts nach oben schieben
+        // If there is not enough room at the bottom, push backwards upwards
         var grenze = unten
         for (k in ordnung.indices.reversed()) {
             if (ys[k] > grenze) ys[k] = grenze
@@ -45,24 +45,24 @@ object ChartLayout {
         return ergebnis.toList()
     }
 
-    // Welche Achsenzahlen sichtbar bleiben: eine Zahl weicht, sobald ihre Zeile eine Marke beruehrt.
+    // Which axis numbers stay visible: a number gives way as soon as its row touches a mark.
     fun achsenSichtbar(achsenY: List<Float>, achsenHoehe: Float, markenY: List<Float>, markenHoehe: Float): List<Boolean> =
         achsenY.map { y -> markenY.none { abs(it - y) < (achsenHoehe + markenHoehe) / 2f } }
 
-    // Ob eine Bezeichnung samt Wert noch in die Achsenspalte passt; sonst steht sie in der Kopfzeile.
+    // Whether a label with its value still fits in the axis column; otherwise it is in the header line.
     fun bezeichnungPasst(spalte: Float, wertBreite: Float, bezeichnungBreite: Float, abstand: Float): Boolean =
         wertBreite + bezeichnungBreite + abstand <= spalte
 
-    // Kaufkurs fuer die Ringmarke: der gebuchte Kurs, in die Spanne der Kerze gezogen; ohne Kurs der Schluss.
+    // Buy price for the ring mark: the booked price, pulled into the range of the candle; without a price, the close.
     fun markenKurs(kurs: Double, tief: Double, hoch: Double, schluss: Double): Double =
         if (kurs.isFinite() && kurs > 0) kurs.coerceIn(min(tief, hoch), max(tief, hoch)) else schluss
 
-    // Waagerechte Lage einer Kerzenspalte in ganzen Pixeln. links und breite gelten fuer den Koerper, dochtLinks und
-    // dochtBreite fuer den Docht, mittig im Koerper.
+    // Horizontal position of a candle column in whole pixels. links and breite apply to the body, dochtLinks and
+    // dochtBreite to the wick, centered in the body.
     class Spalte(val links: Float, val breite: Float, val dochtLinks: Float, val dochtBreite: Float)
 
-    // mitte: Mitte der Kerze, schritt: Abstand zweier Kerzen, dp: ein dp in Pixeln. Koerper etwa 70 % des Abstands,
-    // Docht 1 dp. Unter 3 px Abstand fuellt der Koerper die Zelle, Nachbarn grenzen ohne Luecke aneinander.
+    // mitte: center of the candle, schritt: spacing of two candles, dp: one dp in pixels. Body about 70 % of the spacing,
+    // wick 1 dp. Below 3 px spacing the body fills the cell, neighbors adjoin without a gap.
     fun spalte(mitte: Float, schritt: Float, dp: Float): Spalte {
         val eins = max(1, dp.roundToInt()).toFloat()
         if (schritt < 3f) {
@@ -79,6 +79,6 @@ object ChartLayout {
         return Spalte(l, b, l + (b - d) / 2f, d)
     }
 
-    // Hoehe eines Kerzenkoerpers: mindestens 1 dp, damit ein Doji als Strich bleibt.
+    // Height of a candle body: at least 1 dp so that a doji remains as a line.
     fun koerperHoehe(oben: Float, unten: Float, dp: Float): Float = max(unten - oben, max(1f, dp))
 }

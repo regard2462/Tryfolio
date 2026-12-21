@@ -9,9 +9,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
-// [0.83] Kursfaktoren eines Werts aus den Tageskursen, die die App ohnehin laedt (kurseNativ, sechs Jahre, gemerkt):
-// Leitindex der Boerse (wie im Bericht), Zinsen (^TNX), Dollar-Index, Oelpreis (WTI-Future). Aktien alle vier,
-// ETFs und Krypto nur Index und Dollar, andere Arten nichts. Null ohne Ergebnis (zu kurze Reihe, keine Kurse).
+// [0.83] Price factors of a security from the daily prices the app loads anyway (kurseNativ, six years, remembered):
+// benchmark index of the exchange (as in the report), interest rates (^TNX), dollar index, oil price (WTI future). Stocks all four,
+// ETFs and crypto only index and dollar, other types nothing. Null without a result (series too short, no prices).
 suspend fun AppState.kursfaktoren(symbol: String): Kursfaktoren.Ergebnis? = coroutineScope {
     val art = Symbols.typeOf(symbol)
     if (art != AssetType.STOCK && art != AssetType.ETF && art != AssetType.CRYPTO) return@coroutineScope null
@@ -19,7 +19,7 @@ suspend fun AppState.kursfaktoren(symbol: String): Kursfaktoren.Ergebnis? = coro
     val wertJob = async { kurseNativ(symbol) }
     val (indexSymbol, indexName) = ExportBauer.marktIndex(symbol)
     val indexJob = async { kurseNativ(indexSymbol).takeIf { it.size >= 2 } }
-    // Ohne Kurse des Landesindex gilt der S&P 500, wie im Bericht
+    // Without prices of the country index the S&P 500 applies, as in the report
     val ersatzJob = if (indexSymbol != "^GSPC") async { kurseNativ("^GSPC") } else null
     val andere = faktoren.filter { it != Kursfaktoren.Faktor.INDEX }.map { f -> f to async { kurseNativ(f.symbol!!) } }
     val wert = wertJob.await()

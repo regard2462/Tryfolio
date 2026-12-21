@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.84: Fondsplattformen und Privatbanken (ebase, Quirin Bank, FFB, Fondsdepot Bank). Alle Texte sind selbst geschrieben, die Zahlen
-// erfunden; sie bilden nur die Form der Belege nach.
+// 0.84: fund platforms and private banks (ebase, Quirin Bank, FFB, Fondsdepot Bank). All texts are self-written, the numbers
+// invented; they only mimic the form of the receipts.
 class BrokerPdfFondsTest {
 
     private fun lies(vararg zeilen: String) = BrokerPdfImport.parseText(zeilen.joinToString("\n"))
@@ -72,7 +72,7 @@ class BrokerPdfFondsTest {
 
     @Test
     fun ebaseBetragOhneAbgleichWirdNichtGelesen() {
-        // Zahlungsbetrag passt nicht zu Kurswert und Entgelt
+        // Payment amount does not match market value and fee
         assertNull(lies(*ebaseKopf, *ebaseKauf("1.000,00", "05.03.2024", "06.03.2024", "10,000000", "99,000000", "990,00", "10,00", "1.000,50")))
     }
 
@@ -101,7 +101,7 @@ class BrokerPdfFondsTest {
 
     @Test
     fun ebaseWortInAnderenWoertern() {
-        // "database" enthaelt "ebase", ist aber kein ebase-Beleg
+        // "database" contains "ebase" but is not an ebase receipt
         assertNull(BrokerPdfImport.erkenneBroker("Eine database wurde geprueft, Kauf 10 Stueck"))
     }
 
@@ -237,7 +237,7 @@ class BrokerPdfFondsTest {
             "Girosammelverwahrung, Deutschland 10,0000 EUR", "Abrechnungsbetrag 100,00 EUR", "Ausgabeaufschlag / Provision (0,00 %) 0,00 EUR",
             "Kauf Beispiel B 100,00 EUR 20,0000 EUR 5,000", "2000000002 ABC124 / DE0000000012 02.01.2019 20,000", "Beispiel AG 0,0000 EUR 25,000",
             "Girosammelverwahrung, Deutschland 20,0000 EUR", "Abrechnungsbetrag 100,00 EUR", "Ausgabeaufschlag / Provision (0,00 %) 0,00 EUR",
-            // Anteile passen nicht zum Betrag: nicht gelesen
+            // Fund units do not match the amount: not read
             "Kauf Beispiel C 100,00 EUR 20,0000 EUR 9,000", "2000000003 ABC125 / DE0000000013 02.01.2019 20,000", "Beispiel AG 0,0000 EUR 25,000",
             "Girosammelverwahrung, Deutschland 20,0000 EUR", "Abrechnungsbetrag 100,00 EUR", "Ausgabeaufschlag / Provision (0,00 %) 0,00 EUR",
         )

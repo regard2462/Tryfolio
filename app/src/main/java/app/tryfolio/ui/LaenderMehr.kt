@@ -30,7 +30,7 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 
-// Text eines Werts ohne Jahr; das Jahr steht in der Zusatzzeile der Kachel.
+// Text of a value without a year; the year is in the tile's extra line.
 private fun wertText(z: LaenderZusatz.Zeile): String {
     val k = z.kennzahl
     val v = z.wert
@@ -42,14 +42,14 @@ private fun wertText(z: LaenderZusatz.Zeile): String {
     }
 }
 
-// Abschnitt Land: Landesdaten (Wikidata) und Steckbrief (Flaeche, Zeitzonen, Amtssprachen) als Felder.
+// Country section: country data (Wikidata) and fact sheet (area, time zones, official languages) as fields.
 @Composable
 internal fun LaenderSteckbrief(state: AppState, land: GlobusLand, g: LaenderGeladen) {
     val deutsch = I18n.locale.language == "de"
     val daten = remember(land.a2, S) { state.globusLandesdaten(land.a2) }?.second
     var info by remember(land) { mutableStateOf<Pair<String, String>?>(null) }
     val steck = g.mehr?.steck
-    // [Politik je Land 0.80] Staatsform und Amtsinhaber stehen im Abschnitt Politisches System, sobald es fuer das Land da ist
+    // [Politics per country 0.80] Form of government and office holders are in the political system section as soon as it exists for the country
     var politik by remember { mutableStateOf(PolitikLader.gespeichert()) }
     LaunchedEffect(Unit) { if (politik == null) politik = PolitikLader.laden() }
     val imPolitikAbschnitt = politik?.let { LaenderPolitik.fuer(it, land) }?.let { systemSichtbar(it, daten) } == true
@@ -60,7 +60,7 @@ internal fun LaenderSteckbrief(state: AppState, land: GlobusLand, g: LaenderGela
         if (!imPolitikAbschnitt) daten.form?.let { f -> val t = S.globusRegierungsform; felder += FeldDaten(t, S.globusFormName(f, daten.bundesstaat), onClick = { info = t to S.globusInfoRegierungsform }) }
     }
     val flaeche = steck?.flaeche?.takeIf { it > 0 }
-    // Solange der Steckbrief laedt, stehen die drei Felder (Flaeche, Zeitzonen, Amtssprachen) als Platzhalter da; sonst springt der Inhalt darunter
+    // While the fact sheet is loading, the three fields (area, time zones, official languages) are placeholders; otherwise the content below jumps
     val ladePlatz = !g.teilFertig
     if (ladePlatz) {
         felder += FeldDaten(S.globusMehrFlaeche, "…")
@@ -77,7 +77,7 @@ internal fun LaenderSteckbrief(state: AppState, land: GlobusLand, g: LaenderGela
             daten.regierungschef?.let { w -> val t = S.globusRegierungschef; felder += FeldDaten(t, w, onClick = { info = t to S.globusInfoRegierungschef }) }
         }
     }
-    // [Ruckeln] Zeitzonen und Sommerzeit nur neu rechnen, wenn sich der Steckbrief aendert
+    // [Jank] Recompute time zones and daylight saving time only when the fact sheet changes
     val versaetze = remember(steck) { steck?.let { LaenderZusatz.versaetze(it.zonen, System.currentTimeMillis()) }.orEmpty() }
     if (versaetze.isNotEmpty()) {
         val text = if (versaetze.size <= 3) versaetze.joinToString(", ") { LaenderZusatz.utcText(it) }
@@ -103,8 +103,8 @@ internal fun LaenderSteckbrief(state: AppState, land: GlobusLand, g: LaenderGela
     info?.let { (t, x) -> MarktInfoBlatt(t, x) { info = null } }
 }
 
-// Abschnitt Handel: Exportgueter und Abnehmer als Balken (UN Comtrade, vom Geraet geholt). Die Balken zeigen
-// den Anteil im Massstab 0 bis 100 %.
+// Trade section: export goods and buyers as bars (UN Comtrade, fetched by the device). The bars show
+// the share on a scale of 0 to 100 %.
 @Composable
 internal fun LaenderHandel(land: GlobusLand, g: LaenderGeladen) {
     val deutsch = I18n.locale.language == "de"
@@ -138,7 +138,7 @@ internal fun LaenderHandel(land: GlobusLand, g: LaenderGeladen) {
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Abschnitte Gesellschaft, Staat, Energie und Klima als Kacheln, dazu Feiertage (aufklappbar) und Schlagzeilen.
+// Sections society, state, energy and climate as tiles, plus holidays (expandable) and headlines.
 @Composable
 internal fun LaenderMehr(land: GlobusLand, g: LaenderGeladen) {
     val deutsch = I18n.locale.language == "de"
@@ -146,7 +146,7 @@ internal fun LaenderMehr(land: GlobusLand, g: LaenderGeladen) {
     var artikel by remember(land) { mutableStateOf<MarketApi.NewsItem?>(null) }
     val jahr = remember { java.time.LocalDate.now().year }
     if (!g.teilFertig) {
-        // Hoehe der spaeteren Kacheln wird freigehalten, damit der Inhalt darunter nicht springt
+        // Height of the later tiles is reserved, so the content below does not jump
         Box(Modifier.fillMaxWidth().heightIn(min = 320.dp)) {
             Text(S.loading, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
         }
@@ -154,7 +154,7 @@ internal fun LaenderMehr(land: GlobusLand, g: LaenderGeladen) {
     }
     val d = g.mehr ?: return
     val steck = d.steck
-    // [0.90] Teilergebnisse stehen sofort da; eine langsame oder ausgefallene Quelle ist gekennzeichnet
+    // [0.90] Partial results are shown immediately; a slow or failed source is marked
     when (g.ladeStand()) {
         app.tryfolio.engine.LaenderLaden090.Stand.LANGSAM ->
             LbHinweis(app.tryfolio.i18n.Fassung090RestTexte.t("lb.langsam", g.wbOffen.toString(), g.wbGesamt.toString()))
@@ -165,10 +165,10 @@ internal fun LaenderMehr(land: GlobusLand, g: LaenderGeladen) {
     fun zeilen(gr: Gruppe) = LaenderZusatz.zeilen(gr, land.a3, d.reihen, steck?.medianalter, jahr)
     fun kachel(z: LaenderZusatz.Zeile): KachelDaten {
         val titel = S.globusMehrLabel(z.kennzahl)
-        // Bezug und Jahr stehen an jeder Zahl ("des BIP · 2023")
+        // Basis and year are on every number ("des BIP · 2023", of GDP)
         val einheit = app.tryfolio.i18n.Runde7dTexte.t("einheit." + z.kennzahl.name).ifEmpty { null }
         val zusatz = listOfNotNull(einheit, z.jahr.takeIf { it > 0 }?.toString()).joinToString(PUNKT).ifEmpty { null }
-        // [0.83] Militaerausgaben: Die Weltbank gibt die SIPRI-Zahl unter den SIPRI-Bedingungen weiter, der Hinweis steht beim Tipp auf die Zahl
+        // [0.83] Military spending: the World Bank passes on the SIPRI figure under the SIPRI terms, the note appears on tapping the number
         val sipri = if (z.kennzahl == LaenderZusatz.Kennzahl.MILITAER) "\n\n" + app.tryfolio.i18n.Laender083Texte.t("sipri.hinweis") else ""
         return KachelDaten(titel, wertText(z), zusatz) { info = titel to (S.globusMehrInfo(z.kennzahl) + sipri) }
     }
@@ -201,7 +201,7 @@ internal fun LaenderMehr(land: GlobusLand, g: LaenderGeladen) {
         QuellenLeiste(listOf(wb))
     }
 
-    // Feiertage
+    // Holidays
     if (d.feiertage.isNotEmpty()) LaenderAbschnitt(S.globusMehrFeiertage, "feiertage", startOffen = false) {
         for (f in d.feiertage) {
             val titel = LaenderZusatz.feiertagName(f, land.a2, deutsch)
@@ -213,14 +213,14 @@ internal fun LaenderMehr(land: GlobusLand, g: LaenderGeladen) {
         else QuellenLeiste(listOf(LaenderQuellen.nager()))
     }
 
-    // Ohne Zustimmung zu Google News (oder bei abgeschalteter Quelle) steht der Hinweis mit Schalter statt der Leere (0.89)
+    // Without consent to Google News (or with the source switched off) the note with a switch is shown instead of emptiness (0.89)
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahl.size
     if (d.meldungen.isEmpty() && app.tryfolio.engine.QuelleLeer.googleNewsAus()) LaenderAbschnitt(S.globusMehrSchlagzeilen, "schlagzeilen") {
         GoogleNewsAusHinweis(null, Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
     }
 
-    // Schlagzeilen: antippen oeffnet den Artikel wie in den News
+    // Headlines: tapping opens the article as in the news
     if (d.meldungen.isNotEmpty()) LaenderAbschnitt(S.globusMehrSchlagzeilen, "schlagzeilen") {
         d.meldungen.forEachIndexed { i, m ->
             if (i > 0) Trennlinie()

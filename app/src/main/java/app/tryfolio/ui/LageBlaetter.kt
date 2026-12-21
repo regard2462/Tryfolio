@@ -31,11 +31,11 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.ohneAbbruch
 
-// [0.78] Blaetter, die sich aus der Lage ueber der Lage oeffnen: Laenderblatt und Thema der Durchbrueche. Schliessen oder
-// Zurueck fuehrt wieder in die Lage an dieselbe Stelle; aus dem Blatt geht es nur durch einen ausdruecklichen Tipp weiter.
+// [0.78] Sheets that open from the situation on top of the situation: country sheet and breakthrough topic. Closing or
+// back leads into the situation again at the same place; from the sheet you only get further by an explicit tap.
 
-// Laenderblatt eines Landes (alpha-3) ueber der Lage. Oeffnet ein Tipp im Blatt eine Seite (Aktie, Wirkungsnetz), schliesst
-// sich das Blatt und kommt nach dem Zurueck an derselben Stelle wieder (wie im Globus).
+// Country sheet of a country (alpha-3) over the situation. If a tap in the sheet opens a page (stock, impact network), the
+// sheet closes and comes back at the same place after returning (as in the globe).
 @Composable
 internal fun LaenderBlattUeberLage(state: AppState, a3: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
     var karte by remember { mutableStateOf(state.globusKarteBekannt()) }
@@ -49,7 +49,7 @@ internal fun LaenderBlattUeberLage(state: AppState, a3: String, onOpen: (String)
     }
     val land = karte?.nachA3(a3)
     if (land == null) {
-        // Land ohne Umriss auf der Karte: nichts zu zeigen, die Lage bleibt ohne Blatt
+        // Country without an outline on the map: nothing to show, the situation stays without a sheet
         if (karte != null) LaunchedEffect(a3) { onDismiss() }
         return
     }
@@ -68,10 +68,10 @@ internal fun LaenderBlattUeberLage(state: AppState, a3: String, onOpen: (String)
     BlattBild(rueck, schluessel) { LaenderBlattInhalt(state, land, staende, imf, jahr, scroll, {}) }
 }
 
-// Thema der Durchbrueche ueber der Lage: dieselbe Tabelle wie im Reiter Trends (Neu offen), mit Fonds und Weg zur Wirkung
+// Breakthrough topic over the situation: the same table as in the trends tab (newly open), with funds and path to the impact
 @Composable
 internal fun DurchbruchBlattOeffnen(state: AppState, id: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
-    // Nach dem geoeffneten Papier steht das Blatt wieder da, mit Rollstand und aufgeklapptem Abschnitt
+    // After the opened paper the sheet is there again, with scroll position and expanded section
     WiederkehrBlatt("durchbruch-$id") { w -> DurchbruchBlattInnen(state, id, { s -> w.verlassen(); onOpen(s) }, onDismiss) }
 }
 
@@ -81,7 +81,7 @@ private fun DurchbruchBlattInnen(state: AppState, id: String, onOpen: (String) -
     val thema = Durchbrueche.thema(id) ?: return
     val deutsch = I18n.lang == Lang.DE
     var meldungen by remember { mutableStateOf(state.durchbruecheStand()) }
-    // Gibt der Nutzer die Zustimmung zu Google News, laden die Durchbrueche gleich neu
+    // If the user consents to Google News, the breakthroughs reload right away
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsState()
     val googleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { ausWahl.size }
     LaunchedEffect(googleAus) { if (!googleAus) ohneAbbruch { state.durchbrueche() }.getOrNull()?.let { meldungen = it } }

@@ -39,23 +39,23 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
-// Bewertungsverfahren je Aktie (0.78): Levermann-Punkte und Typ nach Lynch als Zeilen im Abschnitt „Bewertung und
-// Kennzahlen“, faires KGV und Ertragswert ohne Wachstum im Blatt der Bewertung. Die Rechnungen stehen in engine/
-// (Levermann, LynchTyp, FairesKgv, Ertragswert), hier nur das Zusammentragen der Angaben und die Anzeige.
+// Valuation methods per stock (0.78): Levermann score and Lynch type as rows in the section „Bewertung und
+// Kennzahlen“, fair P/E and earnings power value without growth in the valuation sheet. The calculations are in engine/
+// (Levermann, LynchTyp, FairesKgv, Ertragswert), here only the gathering of the data and the display.
 
 private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
 
-// Was die Levermann-Punkte aus den Tageskursen brauchen.
+// What the Levermann score needs from the daily prices.
 internal class LevermannKurse(val kurs6: Double?, val kurs12: Double?, val umkehr: List<Double>?, val zahlen: Double?)
 {
-    // Ohne jede Kursgroesse (Kerzen nicht da, etwa weil beim Start noch kein Wechselkurs vorlag): der Abruf wird wiederholt, nicht gemerkt
+    // Without any price metric (candles not there, e.g. because no exchange rate was available at startup): the fetch is repeated, not memoized
     fun ohneKursdaten(): Boolean = kurs6 == null && kurs12 == null && umkehr == null && zahlen == null
 }
 
-// Tageskurse der Aktie und ihres Vergleichsindex, daraus Kurs gegen 6 und 12 Monate, die drei Monate gegen den Index
-// und die Reaktion auf die letzten Quartalszahlen gegen den Index.
+// Daily prices of the stock and its benchmark index, from them the price against 6 and 12 months, the three months against the index
+// and the reaction to the last quarterly results against the index.
 internal suspend fun levermannKurse(state: AppState, symbol: String, p: MarketApi.Profile): LevermannKurse {
-    // [0.81] Kurse des Werts, Kurse des Index und Zahlentermine gleichzeitig holen, nicht nacheinander
+    // [0.81] Fetch the security's prices, the index prices and earnings dates concurrently, not one after another
     val (kerzen, index, termine) = kotlinx.coroutines.coroutineScope {
         val k = async { state.zahlenKerzen(symbol) }
         val i = async { Aktienkennzahlen.index(symbol, p.country)?.let { state.zahlenKerzen(it.first) }.orEmpty() }
@@ -73,7 +73,7 @@ internal suspend fun levermannKurse(state: AppState, symbol: String, p: MarketAp
     )
 }
 
-// Boersenwert in Euro: der des Kurses, sonst der des Profils aus der Handelswaehrung umgerechnet.
+// Market capitalization in euros: that of the quote, otherwise that of the profile converted from the trading currency.
 private fun boersenwertEuro(p: MarketApi.Profile, quote: Quote?, fx: Map<String, Double>): Double? =
     quote?.marketCap?.takeIf { it > 0 }
         ?: p.marketCap.takeIf { it > 0 }?.let { mc -> ExchangeRates.rateHaupt(quote?.nativeCurrency.orEmpty(), fx)?.takeIf { it > 0 }?.let { mc / it } }
@@ -106,10 +106,10 @@ internal fun levermannEingabe(
     )
 }
 
-// Gewinnwachstum pro Jahr, ab dem ein Wert oft von einem schwachen Basisjahr kommt (dieselbe Grenze wie im Bericht)
+// Annual earnings growth from which a value often comes from a weak base year (the same limit as in the report)
 private const val LYNCH_AUSREISSER = 30.0
 
-// Hinweis unter dem Typ, wenn das Gewinnwachstum aus einem niedrigen Startjahr stammt
+// Note below the type if the earnings growth stems from a low starting year
 private fun basisHinweis(l: LynchTyp.Ergebnis): String? {
     if (!l.basiseffekt) return null
     val g = l.wachstum ?: return null
@@ -128,8 +128,8 @@ internal fun lynchEingabe(p: MarketApi.Profile): LynchTyp.Eingabe = LynchTyp.Ein
 
 internal fun punkteText(v: Int): String = if (v > 0) "+$v" else if (v < 0) "−${abs(v)}" else "0"
 
-// Levermann-Ergebnis: holt die Kursgroessen einmal (Merker der Seite) und rechnet erst mit den Kursen und den Abschluessen, damit
-// die Punktzahl nicht nachtraeglich springt. Die Zeile im Abschnitt und der Block „Signale“ rufen dieselbe Funktion auf.
+// Levermann result: fetches the price metrics once (page memo) and calculates only with the prices and the statements, so that
+// the score does not jump afterwards. The row in the section and the „Signale“ block call the same function.
 @Composable
 internal fun rememberLevermann(
     state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile,
@@ -137,7 +137,7 @@ internal fun rememberLevermann(
 ): Levermann.Ergebnis? {
     val fx by state.market.fxKurse.collectAsStateWithLifecycle()
     var kurse by gemerkt<LevermannKurse?>(merker, "lev/kurse") { null }
-    // [0.81] Signale oben und Zeile unten rufen dies beide auf: die Kursgroessen werden einmal je Seite geholt, die Punkte einmal gerechnet
+    // [0.81] Signals at the top and row at the bottom both call this: the price metrics are fetched once per page, the score calculated once
     LaunchedEffect(symbol) {
         if (kurse != null) return@LaunchedEffect
         val laden: suspend () -> Unit = {
@@ -157,8 +157,8 @@ internal fun rememberLevermann(
     else remember(p, quote?.marketCap, quote?.peRatio, jahre, schnitt, k, fx) { rechne() }
 }
 
-// Zeilen im Abschnitt „Bewertung und Kennzahlen“: Levermann-Punkte (ein Tipp oeffnet die Kriterien) und der Typ nach
-// Lynch. jahre und schnitt kommen vom Abschnitt, die Kursgroessen werden hier einmal geholt und gemerkt.
+// Rows in the section „Bewertung und Kennzahlen“: Levermann score (a tap opens the criteria) and the Lynch
+// type. jahre and schnitt come from the section, the price metrics are fetched here once and memoized.
 @Composable
 internal fun BewertungMethodenZeilen(
     state: AppState, symbol: String, name: String, quote: Quote?, p: MarketApi.Profile,
@@ -170,7 +170,7 @@ internal fun BewertungMethodenZeilen(
     val lev = rememberLevermann(state, symbol, quote, p, jahre, schnitt, merker)
     if (lev != null && lev.bewertet > 0) {
         val unter = listOfNotNull(
-            // Fehlen Kriterien, steht es da
+            // If criteria are missing, it says so
             levUnvollstaendigText(lev),
             lev.kaufAb?.let { S.levKaufAbKurz(it) },
         ).joinToString(PUNKT).ifEmpty { null }
@@ -185,7 +185,7 @@ internal fun BewertungMethodenZeilen(
             else -> null
         }.orEmpty()
         val liste = lynch.pruefliste
-        // In der Zeile nur der Grund in Kurzform; Dividende und Pruefliste darunter, kurze Texte stehen ganz da
+        // In the row only the reason in short form; dividend and checklist below, short texts are shown in full
         val einzelheiten = listOfNotNull(
             lynch.dividende.takeIf { it > 0 && (lynch.typ == LynchTyp.Typ.LANGSAM || lynch.typ == LynchTyp.Typ.STETIG) }?.let { S.lyDividende(Fmt.pct(it, 1)) },
             liste?.verschuldung?.let { S.lySchulden(Fmt.pct(it, 0), liste.schuldenOk == true) },
@@ -193,16 +193,16 @@ internal fun BewertungMethodenZeilen(
         ).joinToString("\n")
         val warnt = liste != null && (liste.schuldenOk == false || liste.wachstumZuHoch)
         KeyValueRow(S.lyTitel, S.lyTyp(lynch.typ.name), valueColor = if (warnt) LocalSignal.current.warn else null, onClick = { lynchBlatt = true }, titel = true, hint = basisHinweis(lynch) ?: app.tryfolio.engine.Runde8bLogik.lynchUmsatzBremst(lynch)?.let { (g, u) ->
-                    // Ab 30 % pro Jahr nennt die Seite wie der Bericht das Basisjahr als moegliche Ursache
+                    // From 30 % per year the page, like the report, names the base year as a possible cause
                     app.tryfolio.i18n.Runde8bTexte.t(if (g > LYNCH_AUSREISSER) "ly.umsatzBasis" else "ly.umsatz", Fmt.signedPct(g, 0), Fmt.signedPct(u, 0))
                 } ?: S.lyGrund(lynch.grund.name, wert))
         if (einzelheiten.isNotEmpty()) AufklappText(einzelheiten, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp))
-        // [0.88] Zykliker: eine Zeile mit dem Zyklus der Branche, ein Tipp oeffnet seine Karte im Blatt Zyklen
+        // [0.88] Cyclicals: a row with the industry's cycle, a tap opens its card in the Zyklen (cycles) sheet
         if (lynch.typ == LynchTyp.Typ.ZYKLIKER) ZyklusZeile(state, symbol, p.industry, oeffnen)
-        // [R26] Was der Typ bedeutet, steht hinter dem Antippen der Zeile
+        // [R26] What the type means is behind tapping the row
         if (lynchBlatt) MarktInfoBlatt(S.lyTitel, Verstaendnis081Texte.t("v.lynch") + if (einzelheiten.isNotEmpty()) "\n\n" + einzelheiten else "") { lynchBlatt = false }
     }
-    // Faktornoten A+ bis F und Dividendennoten im Blatt (laedt die Vergleichswerte erst beim Oeffnen)
+    // Factor grades A+ to F and dividend grades in the sheet (loads the comparison values only on opening)
     FaktornotenZeile(state, symbol, name)
     if (blatt && lev != null) LevermannBlatt(name, lev, p.analystCount) { blatt = false }
 }
@@ -210,15 +210,15 @@ internal fun BewertungMethodenZeilen(
 internal val FAIR_PLATZ = 480.dp
 internal const val FAIR_PLATZ_TAG = "fair-platzhalter"
 
-// Faires KGV und Ertragswert ohne Wachstum im Blatt der Bewertung. Ohne Grundlage bleibt der jeweilige Teil weg.
+// Fair P/E and earnings power value without growth in the valuation sheet. Without a basis the respective part is left out.
 @Composable
 internal fun FairesKgvUndErtragswert(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?) {
     val p = profile ?: return
-    // Bei Verlust rechnet das Blatt weder ein faires KGV noch einen Ertragswert: nur der Hinweis darunter (Runde 8b, 988)
+    // In case of a loss the sheet calculates neither a fair P/E nor an earnings power value: only the note below (round 8b, 988)
     if (p.eps <= 0.0) return
     val fx by state.market.fxKurse.collectAsStateWithLifecycle()
     var jahre by remember(symbol) { mutableStateOf<List<Qualitaet.Jahr>?>(null) }
-    // Punktzahl der Marktmacht, nur wenn sie eine Stufe hat (ab zwei Bausteinen)
+    // Market power score, only if it has a level (from two components)
     var marktmacht by remember(symbol) { mutableStateOf<Double?>(null) }
     var geholt by remember(symbol) { mutableStateOf(false) }
     LaunchedEffect(symbol) {
@@ -226,7 +226,7 @@ internal fun FairesKgvUndErtragswert(state: AppState, symbol: String, quote: Quo
         marktmacht = ohneAbbruch { state.marktmachtFuer(symbol) }.getOrNull()?.takeIf { it.stufe != null }?.punkte
         geholt = true
     }
-    // Bis die Abschluesse da sind, haelt eine leere Flaeche fester Hoehe den Platz: der Selbstrechner darunter rueckt nicht nach unten
+    // Until the statements are there, an empty area of fixed height holds the place: the self-calculator below does not move down
     if (!geholt) {
         androidx.compose.foundation.layout.Spacer(Modifier.fillMaxWidth().height(FAIR_PLATZ).testTag(FAIR_PLATZ_TAG))
         return
@@ -234,7 +234,7 @@ internal fun FairesKgvUndErtragswert(state: AppState, symbol: String, quote: Quo
     val j = jahre ?: return
     val handel = quote?.nativeCurrency.orEmpty()
     val kurs = quote?.nativePrice ?: 0.0
-    // Betraege in der Waehrung, in der die Seite Kurse zeigt
+    // Amounts in the currency in which the page shows prices
     val ziel = Fmt.anzeigeWaehrung
     val seite = remember(ziel, fx) { SeitenWaehrung(ziel, fx) }
 
@@ -251,7 +251,7 @@ internal fun FairesKgvUndErtragswert(state: AppState, symbol: String, quote: Quo
             S.levName(Levermann.Kriterium.KGV.name), FairesKgv.ampel(abstand), S.fkSatz("${Fmt.num(fair.fair, 1)}×", kgv?.let { "${Fmt.num(it, 2)}×" }),
             abstand?.let { S.fkAbstand(Fmt.pct(abs(it), 0), it >= 0) }, null,
         )
-        // Jede Zeile erklaert sich hinter dem Info-Symbol, mit den Werten, aus denen sie entsteht
+        // Each row explains itself behind the info icon, with the values it is derived from
         InfoWertZeile(S.fkSockel, Fmt.num(FairesKgv.SOCKEL, 1), S.fkSockel, S.fkSockelInfo)
         InfoWertZeile(
             S.fkStabil, "+${Fmt.num(fair.stabil, 1)}", S.fkStabil,
@@ -269,7 +269,7 @@ internal fun FairesKgvUndErtragswert(state: AppState, symbol: String, quote: Quo
 
     if (Qualitaet.ausgenommen(p.sector, p.industry)) return
     val aktien = p.mehr.aktien.takeIf { it > 0 } ?: j.lastOrNull()?.aktien
-    // [RM-4] Kapitalkosten wie in der Modellliste: WACC aus Zins, Beta, Laenderpraemie und Kapitalstruktur
+    // [RM-4] Cost of capital as in the model list: WACC from interest rate, beta, country premium and capital structure
     val umfeld = rememberKapitalUmfeld(state, quote?.nativeCurrency.orEmpty())
     val kapitalkosten = remember(j, p, quote, seite, umfeld) {
         val daten = ModellDaten(null, emptyList(), emptyList(), umfeld?.zins, umfeld?.erp ?: app.tryfolio.engine.Kapitalkosten.ERP_FEST)
@@ -277,8 +277,8 @@ internal fun FairesKgvUndErtragswert(state: AppState, symbol: String, quote: Quo
     }
     val ew = remember(j, p, aktien, kapitalkosten) { Ertragswert.berechne(j, p.totalCash.takeIf { it > 0 }, p.totalDebt.takeIf { it > 0 }, aktien, kapitalkosten) } ?: return
     val bericht = j.lastOrNull()?.waehrung?.ifBlank { null } ?: p.financialCurrency.ifBlank { handel }
-    // Ertragswert und Kurs in der Waehrung der Seite; ohne Wechselkurs bleibt jeder in seiner Waehrung und der Vergleich
-    // entfaellt, wenn beide dann verschieden sind
+    // Earnings power value and price in the page's currency; without an exchange rate each stays in its currency and the comparison
+    // is omitted if the two then differ
     val (wert, waehrung) = seite.umrechnen(ew.jeAktie, bericht)
     val (kursSeite, kursWaehrung) = seite.umrechnen(kurs, handel)
     val vergleichbar = waehrung == kursWaehrung && kurs > 0
@@ -300,7 +300,7 @@ internal fun FairesKgvUndErtragswert(state: AppState, symbol: String, quote: Quo
     }
 }
 
-// "Unvollstaendig: x von y Kriterien" (mit Zusatz, wenn dadurch kein festes Urteil steht); null bei vollstaendiger Wertung.
+// "Unvollstaendig: x von y Kriterien" (incomplete: x of y criteria; with an addition if this leaves no firm verdict); null for a complete scoring.
 internal fun levUnvollstaendigText(e: Levermann.Ergebnis): String? {
     if (e.vollstaendig) return null
     return app.tryfolio.i18n.Runde12Texte.t(if (Levermann.ampel(e) == null) "lev.unvollKein" else "lev.unvoll", e.bewertet.toString(), e.moeglich.toString())

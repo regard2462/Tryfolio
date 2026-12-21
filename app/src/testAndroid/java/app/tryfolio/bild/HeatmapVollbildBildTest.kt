@@ -12,8 +12,8 @@ import org.junit.Before
 import org.junit.Test
 
 /*
- * Heatmap im Reiter der Seite Maerkte: Neben dem Bild-Export steht das Zeichen "Vollbild". Ein Tipp oeffnet die Heatmap auf dem
- * ganzen Bildschirm, der Pfeil zurueck fuehrt auf denselben Reiter. Ohne Netz, die Kacheln selbst sind nicht Gegenstand.
+ * Heatmap in the tab of the markets page: next to the image export there is the "Vollbild" (full screen) icon. A tap opens the heatmap on
+ * the whole screen, the back arrow leads back to the same tab. Without network, the tiles themselves are not the subject.
  */
 class HeatmapVollbildBildTest : BildTestBasis() {
 
@@ -32,7 +32,7 @@ class HeatmapVollbildBildTest : BildTestBasis() {
         compose.onNodeWithContentDescription("Vollbild").assertIsDisplayed()
         compose.onNodeWithContentDescription("Vollbild").performClick()
         compose.waitForIdle()
-        // Im Vollbild steht die Titelzeile mit Pfeil zurueck, der Knopf des Reiters liegt darunter
+        // In full screen there is the title bar with back arrow, the tab's button lies below it
         assertTrue(compose.onAllNodesWithContentDescription("Zurück").fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithContentDescription("Zurück").performClick()
         compose.waitForIdle()

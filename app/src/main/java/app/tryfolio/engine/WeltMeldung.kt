@@ -5,21 +5,21 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// [Grosses Ganzes 0.73] Mitteilung "Betrifft dein Depot": ein Ereignis aus dem Einflussverzeichnis (ein Engpass mit Rueckgang
-// gegen das Vorjahr, ein Spannungsgebiet mit deutlich mehr Berichten), das Werte im Depot trifft. Hoechstens eine am Tag,
-// jedes Ereignis hoechstens einmal in 30 Tagen, und nur bei belegter Verbindung: Der Wert muss in der Liste der Groesse
-// genannt sein (nicht nur ueber seine Branche betroffen) und im Depot liegen.
+// [Grosses Ganzes 0.73] Notification "Betrifft dein Depot": an event from the influence directory (a bottleneck with a decline
+// against the previous year, an area of tension with significantly more reports) that hits securities in the portfolio. At most one a day,
+// each event at most once in 30 days, and only with a documented connection: the security must be named in the list of the
+// entity (not only affected through its industry) and be in the portfolio.
 object WeltMeldung {
     const val SPANNUNG_MIN = 2.0
     const val SPERRE_TAGE = 30L
     const val MAX_NAMEN = 3
 
-    // staerke: Vergleichszahl der Ereignisse (1 = gerade auffaellig); wert: Abweichung in Prozent bzw. Faktor
+    // staerke: comparison number of the events (1 = just noticeable); wert: deviation in percent or factor
     class Ereignis(val groesse: String, val typ: Einflussverzeichnis.Typ, val wert: Double, val staerke: Double)
 
     class Meldung(val ereignis: Ereignis, val namen: List<String>, val rest: Int)
 
-    // tag: Tag der letzten Mitteilung; ids: Tag der letzten Mitteilung je Ereignis
+    // tag: day of the last notification; ids: day of the last notification per event
     @Serializable
     class Gemerkt(@SerialName("tag") val tag: Long = 0L, @SerialName("ids") val ids: Map<String, Long> = emptyMap())
 
@@ -27,7 +27,7 @@ object WeltMeldung {
     fun schreiben(g: Gemerkt): String = json.encodeToString(Gemerkt.serializer(), g)
     fun lesen(text: String): Gemerkt? = runCatching { json.decodeFromString(Gemerkt.serializer(), text) }.getOrNull()
 
-    // Auffaellige Ereignisse, die staerksten zuerst
+    // Notable events, strongest first
     fun ereignisse(u: Engpaesse.Uebersicht?, spannungen: Map<String, Spannungen.Wert>): List<Ereignis> {
         val aus = ArrayList<Ereignis>()
         if (u != null) for ((stelle, lage) in Engpaesse.sortiert(u)) {
@@ -42,7 +42,7 @@ object WeltMeldung {
         return aus.sortedByDescending { it.staerke }
     }
 
-    // Die Meldung des Tages oder null (heute schon gemeldet, Ereignis zu frisch gemeldet, kein genannter Wert im Depot)
+    // The alert of the day or null (already notified today, event notified too recently, no named security in the portfolio)
     fun waehlen(i: Einflussverzeichnis.Index, ereignisse: List<Ereignis>, depot: List<Bestand>, gemerkt: Gemerkt, heute: Long): Meldung? {
         if (gemerkt.tag == heute) return null
         for (e in ereignisse) {
@@ -56,15 +56,15 @@ object WeltMeldung {
         return null
     }
 
-    // [0.75] Einordnungen, ueber die Engpaesse und Spannungsgebiete genannte Werte im Depot nur noch abgelaufen treffen
-    // (Anzahl, spaetester Ablauf in Tagen seit 1970). Fuer sie kommt keine Mitteilung mehr; die Einstellungen sagen das.
+    // [0.75] Assessments through which bottlenecks and areas of tension now reach named securities in the portfolio only as expired
+    // (count, latest expiry in days since 1970). No notification comes for them anymore; the settings say so.
     fun ausgeblendet(i: Einflussverzeichnis.Index, depot: List<Bestand>, heute: Long): Pair<Int, Long>? =
         Einflussverzeichnis.abgelaufen(i, depot.filter { it.gewicht > 0 }.map { it.wert }, heute) { k ->
             k.ziel.art == Einflussverzeichnis.ZielArt.WERT &&
                 i.groessen[k.groesse]?.typ.let { it == Einflussverzeichnis.Typ.ENGPASS || it == Einflussverzeichnis.Typ.SPANNUNG }
         }
 
-    // Stand nach einer Meldung; alte Eintraege (aelter als die Sperre) fallen heraus
+    // State after an alert; old entries (older than the lock) drop out
     fun merken(g: Gemerkt, m: Meldung, heute: Long): Gemerkt =
         Gemerkt(heute, g.ids.filterValues { heute - it < SPERRE_TAGE } + (m.ereignis.groesse to heute))
 }

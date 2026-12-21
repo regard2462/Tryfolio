@@ -11,14 +11,14 @@ import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// [0912, IDEEN-088 Punkt 1] Abruf der Texte, aus denen VerwaesserungText ATM-Programme, variable Wandlungspreise und Antraege auf mehr
-// genehmigte Aktien liest: der juengste Bericht (10-Q oder 10-K), die juengsten Prospektergaenzungen (424B5), 8-K mit Item 1.01 und die
-// juengste Einladung zur Hauptversammlung (DEF 14A). Hoechstens sechs Dokumente je Aufruf, nacheinander, SEC-Kennung wie bei den uebrigen
-// SEC-Abrufen (FirmaSec: 200 ms Abstand, nichts waehrend einer Sperre nach 403 oder 429). Was aus einem Dokument gelesen ist, aendert sich
-// nie und bleibt dauerhaft in einer kleinen Datei (je Einreichungsnummer ein Eintrag). Die genehmigten Aktien kommen aus den companyfacts,
-// die KapitalAbruf ohnehin holt (ausFacts).
+// [0912, IDEEN-088 item 1] Fetch of the texts from which VerwaesserungText reads ATM programmes, variable conversion prices and proposals for more
+// authorised shares: the latest report (10-Q or 10-K), the latest prospectus supplements (424B5), 8-K with Item 1.01 and the
+// latest invitation to the annual meeting (DEF 14A). At most six documents per call, one after the other, SEC identifier as for the other
+// SEC fetches (FirmaSec: 200 ms spacing, nothing during a block after 403 or 429). What has been read from a document never
+// changes and stays permanently in a small file (one entry per filing number). The authorised shares come from the companyfacts,
+// which KapitalAbruf fetches anyway (ausFacts).
 object VerwaesserungAbruf {
-    // atmBeendet: Eingang der Meldung, die das ATM-Programm als beendet nennt, wenn sie die juengste Aussage zum ATM ist (atm ist dann null)
+    // atmBeendet: receipt of the filing that states the ATM programme has been terminated, if it is the latest statement on the ATM (atm is then null)
     class Ergebnis(val atm: VerwaesserungText.Atm?, val wandel: Boolean, val erhoehung: Boolean, val gelesen: Int, val atmBeendet: String? = null)
 
     @Serializable
@@ -27,7 +27,7 @@ object VerwaesserungAbruf {
     @Serializable
     private class Datei(val dok: Map<String, Dok> = emptyMap(), val stand: Int = 0)
 
-    // Mit jeder Aenderung an den Leseregeln hochzaehlen, dann wird neu gelesen
+    // Increment with every change to the reading rules, then it is read anew
     private const val LESE_STAND = 3
     private const val MAX_DOKUMENTE = 6
     private const val MAX_GESPEICHERT = 600
@@ -44,7 +44,7 @@ object VerwaesserungAbruf {
     private val PERIODISCH = setOf("10-Q", "10-K", "10-KT")
     private val EINLADUNG = setOf("DEF 14A", "PRE 14A")
 
-    // Die Einreichungen, die gelesen werden (neueste zuerst je Art): Bericht, zwei Prospektergaenzungen, Einladung, zwei 8-K mit Item 1.02 (Beendigung eines Vertrags), zwei 8-K mit Item 1.01
+    // The filings that are read (newest first per type): report, two prospectus supplements, invitation, two 8-K with Item 1.02 (termination of an agreement), two 8-K with Item 1.01
     fun kandidaten(liste: List<AchtK.Meldung>, heute: LocalDate): List<AchtK.Meldung> {
         val ab12 = heute.minusMonths(12).toString()
         val ab15 = heute.minusMonths(15).toString()
@@ -72,7 +72,7 @@ object VerwaesserungAbruf {
         runCatching { datei.schreiben(json.encodeToString(Datei.serializer(), Datei(gelesen.toMap(), LESE_STAND)).encodeToByteArray()) }
     }
 
-    // Ein Dokument lesen und auswerten; null bei Netzfehler (spaeter erneut), ein leerer Fund bei zu grossem oder unlesbarem Dokument
+    // Read and evaluate a document; null on network error (later again), an empty finding for a too large or unreadable document
     private suspend fun lesenDok(form: String, url: String, kennung: String, achtKBeendigung: Boolean = false): Dok? {
         val f = form.uppercase()
         val text: String = if (f in PERIODISCH) {
@@ -103,9 +103,9 @@ object VerwaesserungAbruf {
 
     class Auswahl(val eingang: String, val bits: Int, val betrag: Double)
 
-    // Funde aus den gelesenen Dokumenten (Eingang, Bits, Betrag). Die juengste Aussage zum ATM-Programm gilt: nennt das neueste Dokument
-    // mit ATM-Bezug das Programm als beendet, ist es kein aktiver Fund; ein neueres Programm nach der Beendigung zaehlt wieder.
-    // Bei gleichem Eingang gewinnt die Beendigung (eine Meldung, die beides nennt, hat das Programm nicht ersetzt).
+    // Findings from the documents read (receipt, bits, amount). The latest statement on the ATM programme applies: if the newest document
+    // referring to the ATM states the programme is terminated, it is not an active finding; a newer programme after the termination counts again.
+    // On equal receipt the termination wins (a filing that states both has not replaced the programme).
     internal fun auswerten(docs: List<Auswahl>): Ergebnis {
         val atmDocs = docs.filter { it.bits and (VerwaesserungText.ATM or VerwaesserungText.BEENDET) != 0 }
         val juengster = atmDocs.maxWithOrNull(compareBy<Auswahl> { it.eingang }.thenBy { it.bits and VerwaesserungText.BEENDET })
@@ -120,7 +120,7 @@ object VerwaesserungAbruf {
         )
     }
 
-    // Funde der Dokumente der Liste, soweit gelesen. null, wenn kein Dokument zu lesen war oder die SEC sperrt und nichts Gemerktes da ist.
+    // Findings of the documents in the list, as far as read. null if no document could be read or the SEC is blocking and nothing remembered exists.
     suspend fun laden(symbol: String, kennung: String, cik: String, kandidaten: List<AchtK.Meldung>, datei: SichereDatei? = null): Ergebnis? {
         gemerkt(symbol)?.let { return it }
         if (kandidaten.isEmpty()) return null
@@ -148,17 +148,17 @@ object VerwaesserungAbruf {
             val docs = kandidaten.mapNotNull { m -> gelesen[m.accession]?.let { m to it } }
             if (docs.isEmpty()) return@withLock null
             val erg = auswerten(docs.map { (m, d) -> Auswahl(m.eingang, d.bits, d.betrag) })
-            // Fehlt ein Dokument (Sperre, Netz), kann gerade die Beendigung eines Programms ungelesen sein: anzeigen, nicht merken
+            // If a document is missing (block, network), the very termination of a programme may be unread: show, do not remember
             if (!luecke) speicher[symbol] = System.currentTimeMillis() to erg
             erg
         }
     }
 
-    // ------------------------------------------------------------ Genehmigte Aktien aus den companyfacts
+    // ------------------------------------------------------------ Authorised shares from the companyfacts
 
     private fun cikSchluessel(cik: String) = cik.trimStart('0')
 
-    // Von KapitalAbruf aufgerufen, sobald die companyfacts einer Firma geladen sind: kein eigener Abruf
+    // Called by KapitalAbruf as soon as a company's companyfacts are loaded: no fetch of its own
     fun ausFacts(cik: String, text: String, jetzt: Long = System.currentTimeMillis()) {
         val heute = LocalDate.ofEpochDay(Math.floorDiv(jetzt, 86_400_000L)).toString()
         genehmigtSpeicher[cikSchluessel(cik)] = jetzt to VerwaesserungText.genehmigt(text, heute)

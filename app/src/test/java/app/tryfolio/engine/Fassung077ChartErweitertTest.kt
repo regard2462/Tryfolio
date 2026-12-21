@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import org.junit.Assert.*
 import org.junit.Test
 
-// Tests fuer den erweiterten Chart (0.77): Darstellung, Marken und Achsenzahlen, Kerzengeometrie.
+// Tests for the extended chart (0.77): presentation, marks and axis numbers, candle geometry.
 class Fassung077ChartErweitertTest {
 
     @Test
@@ -16,11 +16,11 @@ class Fassung077ChartErweitertTest {
 
     @Test
     fun achsentextBleibtImBild() {
-        // Platz da: direkt rechts neben dem Zeichenbereich
+        // Room there: directly to the right of the drawing area
         assertEquals(304f, ChartLayout.achsenTextX(300f, 360f, 40f, 4f, 2f), 0.001f)
-        // Zu breit: nach links geschoben, rechter Rand bleibt frei
+        // Too wide: pushed to the left, right edge stays free
         assertEquals(360f - 70f - 2f, ChartLayout.achsenTextX(300f, 360f, 70f, 4f, 2f), 0.001f)
-        // Nie links aus dem Bild
+        // Never out of the image on the left
         assertEquals(0f, ChartLayout.achsenTextX(10f, 20f, 80f, 4f, 2f), 0.001f)
     }
 
@@ -30,7 +30,7 @@ class Fassung077ChartErweitertTest {
         val s = m.sorted()
         assertTrue(s[1] - s[0] >= 14f - 1e-3f)
         assertTrue(s[2] - s[1] >= 14f - 1e-3f)
-        // Reihenfolge der Eingabe bleibt: die mittlere Soll-Lage bleibt die mittlere
+        // Input order stays: the middle target position stays the middle one
         assertTrue(m[0] < m[1] && m[1] < m[2])
     }
 
@@ -77,7 +77,7 @@ class Fassung077ChartErweitertTest {
         val schritt = 10f
         val s = ChartLayout.spalte(5f, schritt, dp)
         assertEquals(7f, s.breite, 0.001f)
-        // Docht ganze Pixel, mittig im Koerper
+        // Wick in whole pixels, centered in the body
         assertEquals(s.links + s.breite / 2f, s.dochtLinks + s.dochtBreite / 2f, 0.001f)
         assertEquals(s.links, Math.rint(s.links.toDouble()).toFloat(), 0.0001f)
         assertEquals(s.dochtLinks, Math.rint(s.dochtLinks.toDouble()).toFloat(), 0.0001f)

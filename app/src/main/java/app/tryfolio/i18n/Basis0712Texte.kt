@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 07.12.2026 (0.88): EIA-Lager nach Kalenderwoche, Hinweis im Erklaer-Blatt, Abweichungsmarke zwischen eigenem Import (FMP, EODHD)
-// und SEC. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht die Schluessel beider Sprachen.
+// Texts of 07.12.2026 (0.88): EIA stocks by calendar week, note in the explainer sheet, deviation mark between own import (FMP, EODHD)
+// and SEC. One key per text, placeholders {0}, {1}; the test compares the keys of both languages.
 internal object Basis0712Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,12 +17,12 @@ internal object Basis0712Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Lager der EIA: Stand und Schnitt mit Kalenderwoche
+        // EIA stocks: as-of date and average with calendar week
         "lager.stand" to "Stand {0}, KW {1}: {2}",
         "lager.schnitt" to "Schnitt der Vorjahre, gleiche KW: {0}",
-        // Erklaer-Blatt
+        // Explainer sheet
         "erk.hinweis" to "Erklärt die gezeigten Zahlen. Keine Anlageberatung.",
-        // Abweichungsmarke
+        // Deviation mark
         "abw.marke" to "SEC weicht ab",
         "abw.eigen" to "Eigener Import",
         "abw.sec" to "SEC",

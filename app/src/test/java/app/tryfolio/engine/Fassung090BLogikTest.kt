@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Logikrunde 0.90 Teil B: deutsche Feiertagsnamen, feste Feiertage fuer Indien und Myanmar, Bereinigung des Boersenwerts von Indien,
-// Plausibilitaet der Kursreihen.
+// Logic round 0.90 part B: German holiday names, fixed holidays for India and Myanmar, cleanup of India's market value,
+// plausibility of the price series.
 class Fassung090BLogikTest {
 
     private fun feiertag(name: String) = LaenderZusatz.Feiertag(LocalDate.of(2026, 12, 25), name, name)
@@ -21,10 +21,10 @@ class Fassung090BLogikTest {
         assertEquals("Neujahr", LaenderZusatz.feiertagName(feiertag("New Year's Day"), "BR", true))
         assertEquals("Neujahr", LaenderZusatz.feiertagName(feiertag("New Year’s Day"), "BR", true))
         assertEquals("Karfreitag", LaenderZusatz.feiertagName(feiertag("Good Friday"), "AR", true))
-        // Unbekannter Name bleibt englisch, englische Sprache bleibt englisch
+        // Unknown name stays English, English language stays English
         assertEquals("Day of Something Rare", LaenderZusatz.feiertagName(feiertag("Day of Something Rare"), "AR", true))
         assertEquals("Christmas Day", LaenderZusatz.feiertagName(feiertag("Christmas Day"), "US", false))
-        // Lokaler Name bei deutschsprachigen Laendern
+        // Local name for German-speaking countries
         assertEquals("Weihnachten", LaenderZusatz.feiertagName(LaenderZusatz.Feiertag(LocalDate.of(2026, 12, 25), "Christmas Day", "Weihnachten"), "CH", true))
     }
 
@@ -36,7 +36,7 @@ class Fassung090BLogikTest {
     }
 
     @Test fun festeFeiertageFuerIndienUndMyanmar() {
-        // 2026 ohne amtliche Liste: nur feste Termine, 2027 mit amtlicher Liste (Indien: Personalministerium, Myanmar: Staatsanzeiger)
+        // 2026 without an official list: only fixed dates, 2027 with official list (India: Ministry of Personnel, Myanmar: state gazette)
         val indien = FeiertagNamen.naechsteFeste("IN", LocalDate.of(2026, 12, 15))
         assertEquals(listOf(LocalDate.of(2026, 12, 25), LocalDate.of(2027, 1, 26), LocalDate.of(2027, 3, 10)), indien.map { it.datum })
         assertTrue(indien[0].fest && !indien[0].amtlich && indien[1].amtlich && !indien[1].fest)
@@ -44,11 +44,11 @@ class Fassung090BLogikTest {
         assertEquals("Fest des Fastenbrechens", LaenderZusatz.feiertagName(indien[2], "IN", true))
         val myanmar = FeiertagNamen.naechsteFeste("MM", LocalDate.of(2026, 12, 26))
         assertEquals(listOf(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 4), LocalDate.of(2027, 1, 8)), myanmar.map { it.datum })
-        // Heute zaehlt mit, Laender ohne Liste bleiben leer
+        // Today counts, countries without a list stay empty
         assertEquals(LocalDate.of(2026, 12, 25), FeiertagNamen.naechsteFeste("IN", LocalDate.of(2026, 12, 25)).first().datum)
         assertTrue(FeiertagNamen.naechsteFeste("DE", LocalDate.of(2026, 12, 15)).isEmpty())
         assertTrue(FeiertagNamen.hatFeste("MM") && !FeiertagNamen.hatFeste("US"))
-        // Ab 2028 gelten wieder nur feste Termine
+        // From 2028 only fixed dates apply again
         assertTrue(FeiertagNamen.naechsteFeste("IN", LocalDate.of(2028, 1, 2)).all { it.fest })
     }
 

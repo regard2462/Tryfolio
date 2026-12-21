@@ -6,11 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Rueckblick des Put/Call-Verhaeltnisses: Leser der Archivdatei (erfundene Zeilen im Format der Quelle), Rang, Median,
-// Verteilung. Die Datei der Quelle liegt der App nicht bei.
+// Review of the put/call ratio: reader of the archive file (invented rows in the source's format), rank, median,
+// distribution. The source's file is not included with the app.
 class Fassung078PutCallRueckblickTest {
 
-    // 300 Handelstage: Werte 0,40 bis 0,99 je fuenfmal, in zwei Schreibweisen des Datums und der Zahlen
+    // 300 trading days: values 0.40 to 0.99 five times each, in two notations of the date and the numbers
     private fun csv(): String = buildString {
         append("Hinweistext der Quelle, mit Kommas, ueber dem Kopf,,,,\n")
         append(", PRODUCT: EQUITY,,EXCHANGE: Cboe,\n")
@@ -46,7 +46,7 @@ class Fassung078PutCallRueckblickTest {
         assertEquals(0.0, PutCallRueckblick.rang(a, 0.30), 1e-9)
         assertEquals(0.0, PutCallRueckblick.rang(a, 0.40), 1e-9)
         assertEquals(100.0, PutCallRueckblick.rang(a, 1.50), 1e-9)
-        // Unter 0,70 liegen die 30 Werte 0,40 bis 0,69, also die Haelfte
+        // Below 0.70 lie the 30 values 0.40 to 0.69, so half
         assertEquals(50.0, PutCallRueckblick.rang(a, 0.695), 1e-9)
         assertEquals(25.0, PutCallRueckblick.rang(a, 0.545), 1e-9)
         assertEquals(0.695, PutCallRueckblick.median(a), 1e-9)
@@ -67,7 +67,7 @@ class Fassung078PutCallRueckblickTest {
         assertEquals(15, v.size)
         assertEquals(100.0, v.sum(), 1e-9)
         assertEquals(0.0, v[0], 0.0)
-        // Je Klasse fuenf Werte (0,40 bis 0,44 und so weiter) von 60
+        // Five values per class (0.40 to 0.44 and so on) of 60
         for (i in 1..12) assertEquals(100.0 / 12, v[i], 1e-9)
         assertEquals(0.0, v[14], 0.0)
     }

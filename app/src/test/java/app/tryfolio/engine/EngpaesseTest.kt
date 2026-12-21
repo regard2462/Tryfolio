@@ -6,9 +6,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Engpaesse: Antwort des Dienstes Daily_Chokepoints_Data (IWF PortWatch), Lage gegen das Vorjahr, Verlauf.
+// Chokepoints: response of the service Daily_Chokepoints_Data (IMF PortWatch), situation against the previous year, history.
 class EngpaesseTest {
-    // Gekuerzte echte Antwort vom 7.11.2026 (drei von 588 Zeilen)
+    // Shortened real response of 7.11.2026 (three of 588 lines)
     private val antwort = """{"objectIdFieldName":"ObjectId","fields":[{"name":"portid","type":"esriFieldTypeString"},{"name":"date","type":"esriFieldTypeDateOnly"}],"features":[
         {"attributes":{"portid":"chokepoint1","date":"2026-10-05","n_total":36,"n_tanker":17,"n_container":11}},
         {"attributes":{"portid":"chokepoint1","date":"2026-10-06","n_total":48,"n_tanker":18,"n_container":12}},
@@ -37,14 +37,14 @@ class EngpaesseTest {
     @Test
     fun adressenEnthaltenFensterUndCacheHinweis() {
         val a = Engpaesse.adresseVorjahr(java.time.LocalDate.of(2026, 10, 25).toEpochDay().toInt())
-        // 25.10.2025 plus minus 14 Tage
+        // 25.10.2025 plus or minus 14 days
         assertTrue(a.contains("2025-10-11"))
         assertTrue(a.contains("2025-11-08"))
         assertTrue(a.contains("cacheHint=true"))
         assertTrue(Engpaesse.adresseVerlauf("chokepoint6", java.time.LocalDate.of(2026, 11, 7)).contains("chokepoint6"))
     }
 
-    // Straße von Hormus: letzte sieben Tage bis 25.10.2026 und das Vorjahresfenster 11.10. bis 8.11.2025 (echte Werte)
+    // Strait of Hormuz: last seven days to 25.10.2026 and the previous year's window 11.10. to 8.11.2025 (real values)
     private val hormusNeu = listOf(4, 3, 3, 4, 5, 2, 2)
     private val hormusVorjahr = listOf(69, 55, 71, 120, 62, 51, 58, 72, 82, 82, 103, 116, 109, 104, 101, 99, 106, 103, 114, 95, 80, 74, 60, 51, 74, 78, 69, 77, 107)
 
@@ -62,7 +62,7 @@ class EngpaesseTest {
         assertEquals(hormusVorjahr.sum() / 29.0, h.vn!!, 1e-9)
         assertTrue(h.abw!! < -95.0)
         assertEquals(-2.4, u.lage["chokepoint1"]!!.abw!!, 0.1)
-        // Rangfolge: Hormus zuerst, und als schwaechster Engpass mit genug Vorjahresverkehr
+        // Ranking: Hormuz first, and as the weakest chokepoint with enough previous-year traffic
         assertEquals("chokepoint6", Engpaesse.sortiert(u).first().first.id)
         assertEquals("chokepoint6", Engpaesse.schlechtester(u)!!.first.id)
     }
@@ -99,7 +99,7 @@ class EngpaesseTest {
     fun farbeNachAbweichung() {
         val up = 0xFF00FF00.toInt(); val down = 0xFFFF0000.toInt()
         assertEquals(GlobusFarbe.PUNKT_OHNE, GlobusFarbe.engpass(null, up, down))
-        // bei null grau, bei minus 40 Prozent und weniger voll rot
+        // gray at zero, full red at minus 40 percent and less
         assertEquals(GlobusFarbe.mischen(GlobusFarbe.PUNKT_OHNE, down, 1f), GlobusFarbe.engpass(-96.0, up, down))
         assertEquals(GlobusFarbe.mischen(GlobusFarbe.PUNKT_OHNE, up, 1f), GlobusFarbe.engpass(40.0, up, down))
     }

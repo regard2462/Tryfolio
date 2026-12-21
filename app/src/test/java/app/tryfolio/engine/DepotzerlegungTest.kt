@@ -13,11 +13,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Depotverlauf: Ergebnis je Tag und Position ohne die Geldfluesse von Kauf und Verkauf.
+// Portfolio history: result per day and position without the cash flows of buy and sell.
 class DepotzerlegungTest {
 
     private val tag = Depotzerlegung.TAG
-    // Montag, 5. Oktober 2026, 00:00 UTC.
+    // Monday, 5 October 2026, 00:00 UTC.
     private val montag = java.time.LocalDate.of(2026, 10, 5).toEpochDay() * tag
 
     private fun kauf(id: String, k: String, ts: Long, qty: Double, preis: Double, sym: String = k, d: Derivative? = null) =
@@ -27,7 +27,7 @@ class DepotzerlegungTest {
         Transaction(id, ts, TxType.SELL, k, qty = qty, price = preis, symbol = sym, key = k, tag = "SELL", derivative = d)
 
     @Test fun kaufUndVerkaufVerfaelschenDasErgebnisNicht() {
-        // 10 Stueck zu 100 am Montag, Schluss 110 am Dienstag, Verkauf zu 120 am Mittwoch: 200 Gewinn
+        // 10 shares at 100 on Monday, close 110 on Tuesday, sale at 120 on Wednesday: 200 profit
         val acc = Account(transactions = listOf(kauf("a", "AAA", montag + 9 * 3_600_000L, 10.0, 100.0), verkauf("b", "AAA", montag + 2 * tag + 10 * 3_600_000L, 10.0, 120.0)))
         val schluss = mapOf(montag to 100.0, montag + tag to 110.0)
         val tage = Depotzerlegung.tage(montag, montag + 2 * tag, listOf("AAA"), Depotzerlegung.zufluesse(acc)) { k, t ->
@@ -61,7 +61,7 @@ class DepotzerlegungTest {
     }
 
     @Test fun wochenUndMonate() {
-        // Montag 5.10. bis Sonntag 18.10.2026: zwei Kalenderwochen; dazu der 1.11. in einem neuen Monat
+        // Monday 5.10. to Sunday 18.10.2026: two calendar weeks; plus 1.11. in a new month
         val tage = (0 until 14).map { Depotzerlegung.Tag(montag + it * tag, mapOf("A" to 1.0), 100.0) } +
             Depotzerlegung.Tag(java.time.LocalDate.of(2026, 11, 1).toEpochDay() * tag, mapOf("A" to 5.0), 100.0)
         val wochen = Depotzerlegung.abschnitte(tage, Depotzerlegung.Raster.WOCHE)
@@ -95,7 +95,7 @@ class DepotzerlegungTest {
         acc = Trading.sell(acc, d.id, 100.0, 4.0, now = jetzt).account
         assertEquals(d, acc.transactions.last { it.type == TxType.SELL }.derivative)
         assertTrue("verkauft", acc.positions.none { it.key == d.id })
-        // Fuer die Zeit, in der es im Depot lag, ist das Produkt wieder da
+        // For the time it was in the portfolio, the product is there again
         val damals = Trading.holdingsAt(acc, montag + tag)[d.id]
         assertNotNull(damals)
         assertEquals(d, damals!!.derivative)
@@ -109,7 +109,7 @@ class DepotzerlegungTest {
             verkauf("b", "alt", montag + 2 * tag, 10.0, 7.0, sym = "NVDA"),
         ))
         assertNull(Trading.holdingsAt(acc, montag + tag)["alt"])
-        // Die Zerlegung bewertet sie zum Handelspreis: das Ergebnis faellt am Verkaufstag an
+        // The breakdown values them at the trade price: the result arises on the sale day
         val preise = Depotzerlegung.handelspreise(acc)
         val tage = Depotzerlegung.tage(montag, montag + 2 * tag, listOf("alt"), Depotzerlegung.zufluesse(acc)) { k, t ->
             val stueck = Depotzerlegung.bestand(acc, t + tag - 1)[k] ?: return@tage 0.0
@@ -119,8 +119,8 @@ class DepotzerlegungTest {
     }
 
     @Test fun depotkurveBehaeltVerkaufteHebelOhneProdukt() {
-        // Wie die Depotkurve sie bewertet: Turbo ohne gespeichertes Produkt zu 2 gekauft und zu 5 verkauft,
-        // daneben eine Aktie, die bei 100 bleibt. Der Turbo muss mit seinen 300 Gewinn in der Kurve stehen.
+        // As the portfolio curve values them: turbo without a stored product bought at 2 and sold at 5,
+        // next to it a stock that stays at 100. The turbo must appear in the curve with its 300 profit.
         val acc = Account(
             positions = listOf(Position("AAA", "AAA", "AAA", 10.0, 100.0, montag)),
             transactions = listOf(
@@ -138,7 +138,7 @@ class DepotzerlegungTest {
         val fluesse = acc.transactions.filter { Depotzerlegung.imDepot(it.type) }.map { it.ts to Depotzerlegung.fluss(it) }
         val neutral = Trading.flowNeutral(kurve, fluesse)
         assertEquals(300.0, neutral.last().close - neutral.first().close, 1e-9)
-        // Der Verkauf laesst die Kurve nicht fallen: das Ergebnis steht am Verkaufstag, davor bleibt sie flach
+        // The sale does not make the curve drop: the result is on the sale day, before that it stays flat
         assertEquals(neutral[0].close, neutral[1].close, 1e-9)
         assertEquals(300.0, neutral[2].close - neutral[1].close, 1e-9)
         assertEquals(-500.0, Depotzerlegung.fluss(acc.transactions[2]), 1e-9)

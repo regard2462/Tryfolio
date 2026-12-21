@@ -23,16 +23,16 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Leerpositionen
 import app.tryfolio.market.Politik
 
-// Offene Leerverkaufspositionen einer Aktie (seit 5.8, Paris; seit 5.9 auch Stockholm und London): Summe, Veraenderung zu
-// vor vier Wochen, Verlauf ueber ein Jahr und, wo die Liste sie nennt, die Halter. Erscheint nur, wenn eine Liste die
-// Aktie fuehrt.
+// Open short positions of a stock (since 5.8, Paris; since 5.9 also Stockholm and London): sum, change versus
+// four weeks ago, history over one year and, where the list names them, the holders. Appears only if a list carries the
+// stock.
 @Composable
 internal fun LeerpositionenKarte(state: AppState, isin: String, kopf: Boolean = true) {
     val daten by state.leerpositionen.collectAsStateWithLifecycle()
     LaunchedEffect(isin) {
         for (land in Leerpositionen.LAENDER) {
             val d = runCatching { state.lpLaden(land, netz = false) }.getOrNull() ?: continue
-            // Nur fuer Aktien, die die Liste fuehrt oder fuehren koennte, die Liste neu holen
+            // Only for stocks that the list carries or could carry, fetch the list anew
             if (isin in d.titel || Leerpositionen.landFuerIsin(isin) == land) runCatching { state.lpLaden(land) }
         }
     }
@@ -41,7 +41,7 @@ internal fun LeerpositionenKarte(state: AppState, isin: String, kopf: Boolean = 
     val signal = LocalSignal.current
     fun tag(iso: String) = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
     fun pct(v: Double) = Fmt.pct(v, 2)
-    // Norwegen: die Aufsicht fuer Leerverkaeufe ist nicht die Boerse, deren Meldungen aufsicht("NO") nennt
+    // Norway: the supervisor for short sales is not the exchange whose filings aufsicht("NO") names
     (if (d.land == "NO") NennQuellen.FINANSTILSYNET_SSR else NennQuellen.aufsicht(d.land))?.let { QuellenMelden(it) }
     Column {
         if (kopf) SectionHeader(S.lpTitel)

@@ -10,12 +10,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.78: Angleichungen der Wertpapierseite (Geschaeftszahlen, Optionen, Bewertung, Indikatoren).
+// 0.78: harmonisation of the security page (financials, options, valuation, indicators).
 class Fassung078WertpapierseiteTest {
     private val jetzt = 1_800_000_000L
     private val tag = 86_400L
 
-    // ------------------------------------------------------------ Gewinnueberraschung
+    // ------------------------------------------------------------ Earnings surprise
 
     @Test fun abweichungBeziehtSichAufDenBetragDerErwartung() {
         assertEquals(10.0, Gewinnueberraschung.abweichung(1.10, 1.00)!!, 1e-9)
@@ -40,7 +40,7 @@ class Fassung078WertpapierseiteTest {
     }
 
     @Test fun bilanzZaehltNurDieLetztenVier() {
-        // aelteste zuerst: das erste Paar faellt heraus, ein Cent ueber der Erwartung zaehlt nicht
+        // oldest first: the first pair drops out, one cent above the expectation does not count
         val b = Gewinnueberraschung.bilanz(listOf(0.5 to 1.0, 1.2 to 1.0, 1.01 to 1.0, 0.9 to 1.0, 1.5 to 1.0))
         assertEquals(2, b.uebertroffen)
         assertEquals(1, b.verfehlt)
@@ -55,7 +55,7 @@ class Fassung078WertpapierseiteTest {
         assertEquals(listOf("2026-06-30"), Gewinnueberraschung.vollstaendig(q).map { it.ende })
     }
 
-    // ------------------------------------------------------------ Zahlentermine
+    // ------------------------------------------------------------ Earnings dates
 
     @Test fun vergangenerTerminStehtNichtUnterAnstehend() {
         val ms = 86_400_000L
@@ -70,7 +70,7 @@ class Fassung078WertpapierseiteTest {
         assertNull(Zahlentermine.veroeffentlicht(20_000L, listOf(20_000L, 20_121L)))
     }
 
-    // ------------------------------------------------------------ Optionsumsatz
+    // ------------------------------------------------------------ Options volume
 
     private fun k(call: Boolean, strike: Double, umsatz: Long, offen: Long, mitte: Double = 2.0, tage: Int = 20, handel: Long = 0L) =
         Kontrakt(call, strike, jetzt + tage * tag, mitte, mitte - 0.05, mitte + 0.05, umsatz, offen, 0.3, handel)
@@ -79,7 +79,7 @@ class Fassung078WertpapierseiteTest {
         val heute = jetzt - 3_600
         val kette = listOf(
             k(true, 100.0, 300, 10, handel = heute), k(false, 95.0, 100, 10, handel = heute - 1_800),
-            k(false, 90.0, 5_000, 10, handel = heute - 3 * tag), // Umsatz eines frueheren Tages
+            k(false, 90.0, 5_000, 10, handel = heute - 3 * tag), // Volume of an earlier day
         )
         val u = Optionsanalyse.umsatz(kette, jetzt)
         assertEquals(300L, u.calls)
@@ -95,7 +95,7 @@ class Fassung078WertpapierseiteTest {
         val balken = Optionsanalyse.tagesUmsatz(posten)
         assertEquals(u.calls, balken.calls)
         assertEquals(u.puts, balken.puts)
-        // 75 % Calls im Balken, Put/Call 0,33
+        // 75 % calls in the bar, put/call 0.33
         assertEquals(0.75, balken.calls.toDouble() / balken.gesamt, 1e-9)
     }
 
@@ -103,10 +103,10 @@ class Fassung078WertpapierseiteTest {
         assertNull(Optionsanalyse.tagesUmsatz(listOf(Triple(false, 10L, 0L))).putCall)
     }
 
-    // ------------------------------------------------------------ Auffaellige Optionen
+    // ------------------------------------------------------------ Unusual options
 
     @Test fun grundregelDerAuffaelligenOptionen() {
-        // Umsatz gleich den offenen Kontrakten, Praemie genau 50.000 $, Verfall in 60 Tagen
+        // Volume equal to open contracts, premium exactly 50,000 $, expiry in 60 days
         assertTrue(Optionsanalyse.auffaellig(k(true, 100.0, 250, 250, tage = 60), jetzt))
         assertFalse(Optionsanalyse.auffaellig(k(true, 100.0, 249, 250, tage = 60), jetzt))
         assertFalse(Optionsanalyse.auffaellig(k(true, 100.0, 250, 250, tage = 61), jetzt))
@@ -117,15 +117,15 @@ class Fassung078WertpapierseiteTest {
     @Test fun werkzeugFolgtDerGrundregel() {
         val kette = listOf(
             k(true, 105.0, 3_000, 500), k(true, 100.0, 5_000, 4_000),
-            k(false, 90.0, 400, 100), // unter dem gewaehlten Mindestvolumen
-            k(false, 95.0, 2_000, 4_000), // weniger Umsatz als offene Kontrakte
+            k(false, 90.0, 400, 100), // below the selected minimum volume
+            k(false, 95.0, 2_000, 4_000), // less volume than open contracts
         )
         val w = AuffaelligeKontrakte.auswerten(100.0, kette, 500, AuffaelligeKontrakte.Art.ALLE, jetzt)!!
         assertEquals(setOf(105.0, 100.0), w.zeilen.map { it.kontrakt.strike }.toSet())
         assertTrue(w.zeilen.all { Optionsanalyse.auffaellig(it.kontrakt, jetzt) })
     }
 
-    // ------------------------------------------------------------ Stillhalter und Rechner
+    // ------------------------------------------------------------ Option writer and calculator
 
     @Test fun stillhalterZeileOeffnetDenRechnerMitDemKontrakt() {
         val kette = listOf(k(true, 110.0, 10, 10), k(false, 90.0, 10, 10))
@@ -140,14 +140,14 @@ class Fassung078WertpapierseiteTest {
         assertEquals(90.0, OptionsrechnerPlan.startBeine(put).single().strike, 1e-9)
     }
 
-    // ------------------------------------------------------------ Scheinseite
+    // ------------------------------------------------------------ Warrant page
 
     private fun schein(kind: DerivativeKind, strike: Double, ivKontrakt: Boolean = false) = Derivative(
         id = "T1", underlying = "AAA", underlyingName = "AAA", kind = kind, strike = strike, ratio = 10.0, expiry = jetzt * 1000, ivKontrakt = ivKontrakt,
     )
 
     @Test fun gewinnschwelleAusDemEinstand() {
-        // 0,50 EUR je Schein, zehn Scheine je Aktie, 1 USD = 0,80 EUR: 6,25 USD je Aktie
+        // 0.50 EUR per warrant, ten warrants per share, 1 USD = 0.80 EUR: 6.25 USD per share
         assertEquals(106.25, Derivatives.gewinnschwelle(schein(DerivativeKind.CALL, 100.0), 0.50, 0.80), 1e-9)
         assertEquals(93.75, Derivatives.gewinnschwelle(schein(DerivativeKind.PUT, 100.0), 0.50, 0.80), 1e-9)
     }
@@ -157,11 +157,11 @@ class Fassung078WertpapierseiteTest {
         assertFalse(Derivatives.modellVol(schein(DerivativeKind.CALL, 100.0, ivKontrakt = true)))
     }
 
-    // ------------------------------------------------------------ Gesamtrichtung und Bilanz
+    // ------------------------------------------------------------ Overall direction and balance sheet
 
     @Test fun trendZaehltAlsEigeneFamilie() {
         assertNull(Gesamtrichtung.trend(List(10) { 1.0 }, List(10) { 1.0 }, List(10) { 1.0 }))
-        // Treppe nach oben: hoehere Hochs und hoehere Tiefs
+        // Staircase upwards: higher highs and higher lows
         val schluss = ArrayList<Double>()
         var v = 100.0
         repeat(12) { repeat(8) { v += 2.0; schluss += v }; repeat(4) { v -= 1.5; schluss += v } }
@@ -171,7 +171,7 @@ class Fassung078WertpapierseiteTest {
         assertEquals(Gesamtrichtung.TREND, d!!.art)
         assertEquals(Gesamtrichtung.TREND, Gesamtrichtung.familie(d.art))
         assertEquals(if (zustand == Markttechnik.Zustand.AUF) 1 else if (zustand == Markttechnik.Zustand.AB) -1 else 0, d.stufe)
-        // Ohne erkennbaren Trend kein Signal: eine gerade Linie hat keine Hoch- und Tiefpunkte
+        // Without a recognisable trend no signal: a straight line has no highs and lows
         val linie = List(60) { 100.0 + it }
         if (Markttechnik.lage(linie, linie, linie).zustand == Markttechnik.Zustand.KEINER) assertNull(Gesamtrichtung.trend(linie, linie, linie))
     }
@@ -186,7 +186,7 @@ class Fassung078WertpapierseiteTest {
         assertNull(Stabilitaet.kritisch(listOf(gelb)))
     }
 
-    // ------------------------------------------------------------ Bewertung
+    // ------------------------------------------------------------ Valuation
 
     @Test fun einKgvProfilVorKursabruf() {
         assertEquals(18.0, Bewertungsblick.kgv(18.0, 21.0)!!, 1e-9)
@@ -200,7 +200,7 @@ class Fassung078WertpapierseiteTest {
         assertEquals(20.0, Bewertungsblick.zielKgv(22.6), 1e-9)
         assertEquals(20.0, Bewertungsblick.zielKgv(80.0), 1e-9)
         assertEquals(8.0, Bewertungsblick.zielKgv(3.0), 1e-9)
-        // Gleiche Vorgaben, gleicher fairer Wert: Kurs 120, KGV 20, 12 % Wachstum, Ziel-KGV 23
+        // Same inputs, same fair value: price 120, P/E 20, 12 % growth, target P/E 23
         val zeile = Bewertungsblick.fairerWert(120.0, 20.0, 12.0, 23.0)!!
         val selbst = Analysis.fairValue(120.0 / 20.0, 120.0, 12.0, Bewertungsblick.JAHRE, 23.0, Bewertungsblick.RENDITE)!!
         assertEquals(zeile, selbst.fair, 1e-6)

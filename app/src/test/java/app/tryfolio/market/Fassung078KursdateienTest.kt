@@ -16,8 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
 
-// 0.78: Eigene Kursdateien einlesen (Stooq-Textdateien, Yahoo-CSV, deutsches Semikolon-CSV, ZIP) und als Rueckfall und
-// Ergaenzung der Kursreihen einhaengen.
+// 0.78: reading own price files (Stooq text files, Yahoo CSV, German semicolon CSV, ZIP) and hooking them in as fallback and
+// supplement of the price series.
 class Fassung078KursdateienTest {
     private val tag = 86_400_000L
 
@@ -134,7 +134,7 @@ class Fassung078KursdateienTest {
         assertEquals("USD", KursDatei.waehrung("AAPL"))
     }
 
-    // ------------------------------------------------------------ Speicher und Einhaengen
+    // ------------------------------------------------------------ Storage and hooking in
 
     private fun reihe(symbol: String, vararg tage: Pair<Int, Double>) =
         KursDatei.Reihe(symbol, tage.map { (d, c) -> Candle(d * tag, c, c, c, c, 10.0) }, "USD")
@@ -152,14 +152,14 @@ class Fassung078KursdateienTest {
             assertEquals(tageSeit(1984, 12, 7), a.vonTag)
             assertEquals(tageSeit(1984, 12, 11), a.bisTag)
             assertEquals(3, EigeneKurse.reihe("aapl").size)
-            // Neuer Start aus der Liste und aus den Dateien (Liste fehlt)
+            // New start from the list and from the files (list is missing)
             EigeneKurse.einrichten(ordner)
             assertEquals(2, EigeneKurse.eintraege.value.size)
             java.io.File(ordner, "liste.txt").delete()
             EigeneKurse.einrichten(ordner)
             assertEquals(listOf("AAPL", "SAP.DE"), EigeneKurse.eintraege.value.map { it.symbol })
             assertEquals("EUR", EigeneKurse.waehrung("SAP.DE"))
-            // Umbenennen bei einer Reihe, Zusammenfuehren mit vorhandenen Tagen
+            // Renaming for one series, merging with existing days
             assertEquals(1, EigeneKurse.speichern(listOf(reihe("X", 20_000 to 5.0)), "aapl"))
             assertEquals(4, EigeneKurse.reihe("AAPL").size)
             EigeneKurse.loeschen("AAPL")
@@ -198,7 +198,7 @@ class Fassung078KursdateienTest {
             assertEquals("EUR", q.nativeCurrency)
             assertEquals(2, kette.kerzen("SAP.DE", "max", "1d").candles.size)
             assertEquals(1, kette.kerzenZwischen("SAP.DE", tageSeit(2020, 1, 3) * tag, tageSeit(2020, 2, 1) * tag, "1d").candles.size)
-            // Untertaegige Kerzen und unbekannte Symbole: nichts
+            // Intraday candles and unknown symbols: nothing
             assertTrue(kette.kerzen("SAP.DE", "1d", "2m").candles.isEmpty())
             assertTrue(kette.kurse(listOf("NIX")).isEmpty())
             assertTrue(kette.kerzen("NIX", "max", "1d").candles.isEmpty())
@@ -217,7 +217,7 @@ class Fassung078KursdateienTest {
         val tageNeu = neu.map { it.t / tag }
         assertEquals((30_000L..30_030L).toList(), tageNeu)
         assertTrue(neu.zipWithNext().all { (a, b) -> a.t < b.t })
-        // Fenster begrenzt die Ergaenzung
+        // Window limits the supplement
         val fenster = KursDatei.ergaenzen(basis, eigen, 30_005 * tag, 30_012 * tag)
         assertEquals(30_005L, fenster.first().t / tag)
         assertEquals(30_020L, fenster.last().t / tag)
@@ -226,7 +226,7 @@ class Fassung078KursdateienTest {
     @Test fun handelstagEinenTagFruehereintragungWirdAusgeglichen() {
         fun kurs(d: Int) = 100.0 + (d % 7) * 3
         val eigen = (30_000..30_030).map { Candle(it * tag, kurs(it), kurs(it), kurs(it), kurs(it), 1.0) }
-        // Der Anbieter traegt den Tag um 23 Uhr des Vortags ein
+        // The provider records the day at 23:00 of the previous day
         val basis = (30_010..30_030).map { Candle((it - 1) * tag + 23 * 3_600_000L, kurs(it), kurs(it), kurs(it), kurs(it), 1.0) }
         assertEquals(-1, KursDatei.verschiebung(basis, eigen))
         val neu = KursDatei.ergaenzen(basis, eigen, 0L)
@@ -237,18 +237,18 @@ class Fassung078KursdateienTest {
 
     @Test fun massstabPasstSonstKommtNichtsDazu() {
         val basis = tage(30_010, 30_020, 100.0)
-        // Andere Waehrung oder Splits: alle gemeinsamen Tage im selben Verhaeltnis, die Ergaenzung wird umgerechnet
+        // Other currency or splits: all common days in the same ratio, the supplement is converted
         val doppelt = tage(30_000, 30_020, 200.0)
         val skaliert = KursDatei.ergaenzen(basis, doppelt, 0L)
         assertEquals(21, skaliert.size)
         assertEquals(100.0, skaliert.first().close, 1e-9)
-        // Ungleichmaessige Verhaeltnisse: Basis bleibt, wie sie ist
+        // Uneven ratios: base stays as it is
         val wirr = tage(30_000, 30_009, 100.0) + (30_010..30_020).map { Candle(it * tag, 100.0 + (it % 5) * 40, 1.0, 1.0, 100.0 + (it % 5) * 40, 1.0) }
         assertSame(basis, KursDatei.ergaenzen(basis, wirr, 0L))
-        // Ohne gemeinsame Tage und ohne Anschluss
+        // Without common days and without connection
         val fern = tage(30_000, 30_005, 1000.0)
         assertSame(basis, KursDatei.ergaenzen(basis, fern, 0L))
-        // Ohne gemeinsame Tage mit Anschluss
+        // Without common days with connection
         assertEquals(17, KursDatei.ergaenzen(basis, tage(30_000, 30_005, 98.0), 0L).size)
     }
 
@@ -261,11 +261,11 @@ class Fassung078KursdateienTest {
             val tag1 = EigeneKurse.ergaenzt("ABC", basis, 0L, Long.MAX_VALUE, "1d")
             assertEquals(31, tag1.candles.size)
             assertEquals(1L, tag1.dayStart)
-            // Wochenkerzen: nur vor der ersten Kerze, ohne deren Woche
+            // Weekly candles: only before the first candle, without its week
             val woche = EigeneKurse.ergaenzt("ABC", Series(KursDatei.verdichten(tage(30_015, 30_030), "1wk")), 0L, Long.MAX_VALUE, "1wk")
             assertTrue(woche.candles.size > 3)
             assertTrue(woche.candles.zipWithNext().all { (a, b) -> a.t < b.t })
-            // Untertaegig, anderes Symbol, Moskauer Boerse: unveraendert
+            // Intraday, other symbol, Moscow Exchange: unchanged
             assertSame(basis, EigeneKurse.ergaenzt("ABC", basis, 0L, Long.MAX_VALUE, "5m"))
             assertSame(basis, EigeneKurse.ergaenzt("XYZ", basis, 0L, Long.MAX_VALUE, "1d"))
             assertSame(basis, EigeneKurse.ergaenzt("MOEX:ABC", basis, 0L, Long.MAX_VALUE, "1d"))

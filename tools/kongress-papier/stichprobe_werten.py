@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Vergleicht die Stichprobe (Meldung, Seite, Zeile) mit den am Seitenbild gelesenen Werten und schreibt je Zeile die
-falschen Felder. Grundlage ist der aktuelle Stand der Kette (zusammen.zeilen_der_meldung) und, fuer das Kuerzel,
-die Ergebnisdatei. Namen gelten als richtig, wenn Buchstaben und Ziffern gleich sind (Gross- und Kleinschreibung,
-Leer- und Satzzeichen zaehlen nicht). Eine fehlende Benachrichtigung zaehlt nicht als Fehler, eine falsche schon.
-Aufruf: python -I stichprobe_werten.py <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json>
+"""Compares the sample (filing, page, row) with the values read on the page image and writes the wrong fields per
+row. The basis is the current state of the chain (zusammen.zeilen_der_meldung) and, for the ticker,
+the result file. Names count as correct if letters and digits are equal (upper and lower case,
+spaces and punctuation do not count). A missing notification does not count as an error, a wrong one does.
+Invocation: python -I stichprobe_werten.py <meldungen.json> <cache-ordner> <hand.json> <namen-bereinigt.json>
         <stichprobe.json> <stichprobe-wahr.json> <ziel.json>"""
 import json
 import os

@@ -29,8 +29,8 @@ import app.tryfolio.i18n.BankFx084Texte
 import app.tryfolio.market.FdicApi
 import app.tryfolio.market.MarketApi
 
-// US-Banken-Qualitaetskennzahlen und Bankpleiten aus der oeffentlichen FDIC BankFind Suite API (0.84).
-// Erscheint nur auf Wertpapierseiten von US-Banken, bleibt bei fehlenden Daten oder Netzfehlern leise unsichtbar.
+// US bank quality metrics and bank failures from the public FDIC BankFind Suite API (0.84).
+// Appears only on security pages of US banks, stays quietly invisible with missing data or network errors.
 @Composable
 internal fun FdicBankKarte(
     symbol: String,
@@ -143,7 +143,7 @@ internal fun FdicBankKarte(
             )
         }
 
-        // Optionale Liste der US-Bankpleiten der letzten 5 Jahre (aufklappbar)
+        // Optional list of US bank failures of the last 5 years (expandable)
         Spacer(Modifier.height(4.dp))
         Row(
             Modifier

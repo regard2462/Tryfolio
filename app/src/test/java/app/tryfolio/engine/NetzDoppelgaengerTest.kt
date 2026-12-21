@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dieselbe nicht boersennotierte Firma aus zwei Quellen steht nur einmal im Netz (Vistra: Public Power, LLC).
+// The same unlisted company from two sources appears only once in the network (Vistra: Public Power, LLC).
 class NetzDoppelgaengerTest {
     private val stand = "2026-11-26"
     private val vst = Netz.Knoten("VST", Netz.Typ.FIRMA, "Vistra", symbole = listOf("VST"))

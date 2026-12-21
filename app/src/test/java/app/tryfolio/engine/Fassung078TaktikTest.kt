@@ -19,7 +19,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
-// Fassung 0.78: Signal auf einem anderen Wert, Ausweichwert statt Bargeld und Momentum-Rotation ueber mehrere Werte.
+// Version 0.78: signal on another security, alternative security instead of cash and momentum rotation across several securities.
 class Fassung078TaktikTest {
 
     private val ms = 86_400_000L
@@ -36,7 +36,7 @@ class Fassung078TaktikTest {
         return aus
     }
 
-    // Kerzen an Werktagen aus Schlusskursen; Eroeffnung = Schluss des Vortags.
+    // Candles on weekdays from closing prices; open = close of the previous day.
     private fun kerzen(schluss: List<Double>, tage: List<LocalDate> = werktage(schluss.size)): List<Candle> = schluss.mapIndexed { i, c ->
         val o = if (i == 0) c else schluss[i - 1]
         Candle(tage[i].toEpochDay() * ms, o, maxOf(o, c), minOf(o, c), c)
@@ -52,12 +52,12 @@ class Fassung078TaktikTest {
 
     private fun nah(erwartet: Double, ist: Double) = assertEquals(erwartet, ist, erwartet * 1e-9)
 
-    // Gemeinsame Handelstage
+    // Common trading days
 
     @Test fun gemeinsameHandelstage() {
         val tage = werktage(40)
         val a = kerzen((0 until 40).map { 100.0 + it }, tage)
-        // b fehlt an jedem fuenften Tag und liegt spaeter am Tag
+        // b is missing every fifth day and lies later in the day
         val b = a.filterIndexed { i, _ -> i % 5 != 0 }.map { it.copy(t = it.t + 6 * 3_600_000L, close = it.close * 2) }
         val g = Taktik.gemeinsam(listOf(a, b))
         assertEquals(2, g.size)
@@ -73,13 +73,13 @@ class Fassung078TaktikTest {
         assertNull(r.signal)
         assertEquals(32, r.handel.size)
         assertEquals(32, r.ausweich!!.size)
-        // Ein kuerzerer Zeitraum schneidet alle Reihen gleich
+        // A shorter period cuts all series alike
         val d = r.daten(20)
         assertEquals(20, d.kerzen.size)
         assertEquals(20, d.ausweich!!.kerzen.size)
     }
 
-    // Ohne Signalwert und Ausweichwert bleibt der Test, wie er war
+    // Without a signal security and alternative security the test stays as it was
 
     @Test fun ohneWahlUnveraendert() {
         val k = zufall(3)
@@ -93,19 +93,19 @@ class Fassung078TaktikTest {
         }
     }
 
-    // Ausweichwert
+    // Alternative security
 
     @Test fun ausweichwertStattBargeld() {
         val n = 60
         val handel = wachstum(n, 0.01)
         val aus = wachstum(n, 0.005, 50.0)
         val d = StrategieLabor.Daten(handel, ausweich = StrategieLabor.Daten(aus))
-        // Signal immer aus: das Geld liegt ab der ersten Eroeffnung im Ausweichwert
+        // Signal always off: from the first open the money is in the alternative security
         val nie = StrategieLabor.simulieren(d, BooleanArray(n), 1, n, ohneKosten)!!
         nah(StrategieLabor.START / aus[1].open * aus[n - 1].close, nie.endwert)
         assertEquals(0, nie.trades)
         assertEquals(0.0, nie.imMarkt, 0.0)
-        // Signal an nach dem Schluss der Tage 10 bis 19: Kauf zur Eroeffnung von Tag 11, Verkauf zur Eroeffnung von Tag 21
+        // Signal on after the close of days 10 to 19: buy at the open of day 11, sell at the open of day 21
         val z = BooleanArray(n) { it in 10..19 }
         val e = StrategieLabor.simulieren(d, z, 1, n, ohneKosten)!!
         nah(StrategieLabor.START / aus[1].open * aus[11].open / handel[11].open * handel[21].open / aus[21].open * aus[n - 1].close, e.endwert)
@@ -114,7 +114,7 @@ class Fassung078TaktikTest {
         assertEquals(10, e.geschaefte[0].tage)
         nah(handel[21].open / handel[11].open, e.geschaefte[0].ergebnis + 1.0)
         assertEquals(10.0 / (n - 1), e.imMarkt, 1e-12)
-        // Ohne Ausweichwert bleibt in denselben Tagen Bargeld
+        // Without an alternative security it is cash on the same days
         val bar = StrategieLabor.simulieren(StrategieLabor.Daten(handel), z, 1, n, ohneKosten)!!
         nah(StrategieLabor.START / handel[11].open * handel[21].open, bar.endwert)
     }
@@ -150,12 +150,12 @@ class Fassung078TaktikTest {
         val aus = wachstum(n, 0.01)
         val d = StrategieLabor.Daten(handel, ausweich = StrategieLabor.Daten(aus))
         val e = StrategieLabor.simulieren(d, BooleanArray(n) { true }, 1, n, ohneKosten, ausstieg = StrategieLabor.Ausstieg(StrategieLabor.AusstiegArt.STOPP, 5))!!
-        // Kauf zu 100, Stopp bei 95 im Verlauf von Tag 5, Ausweichwert zur Eroeffnung von Tag 6
+        // Buy at 100, stop at 95 during day 5, alternative security at the open of day 6
         nah(StrategieLabor.START / 100.0 * 95.0 / aus[6].open * aus[n - 1].close, e.endwert)
         assertEquals(1, e.trades)
     }
 
-    // Signal auf einem anderen Wert
+    // Signal on another security
 
     @Test fun signalVomAnderenWert() {
         val n = 400
@@ -166,18 +166,18 @@ class Fassung078TaktikTest {
         val regel = StrategieLabor.Regel(StrategieLabor.Art.SMA, 20)
         val z = StrategieLabor.ziel(d, regel)
         assertArrayEquals(StrategieLabor.ziel(StrategieLabor.Daten(signal), regel), z)
-        // Der gehandelte Wert selbst gaebe nie ein Signal (Kurs nie ueber dem Durchschnitt)
+        // The traded security itself would never give a signal (price never above the average)
         assertTrue(StrategieLabor.ziel(StrategieLabor.Daten(handel), regel).none { it })
         assertTrue(z.any { it } && z.any { !it })
         val b = StrategieLabor.pruefen(d, 30, ohneKosten, listOf(StrategieLabor.Regel(StrategieLabor.Art.HALTEN), regel))
         assertEquals(2, b.size)
-        // Gehandelt wird der flache Wert: ohne Kosten bleibt das Kapital, mit Kosten sinkt es je Geschaeft
+        // The flat security is traded: without costs the capital stays, with costs it falls per trade
         nah(StrategieLabor.START, b[1].gesamt.endwert)
         assertTrue(b[1].gesamt.trades >= 3)
         assertTrue(b[1].gesamt.imMarkt > 0.2 && b[1].gesamt.imMarkt < 0.8)
         val teuer = StrategieLabor.pruefen(d, 30, mitKosten, listOf(regel)).first().gesamt
         assertTrue(teuer.endwert < StrategieLabor.START)
-        // Kaufen und Halten haelt immer den gehandelten Wert
+        // Buy and hold always holds the traded security
         assertEquals(1.0, b[0].gesamt.imMarkt, 0.0)
     }
 
@@ -189,15 +189,15 @@ class Fassung078TaktikTest {
         val ohne = StrategieLabor.pruefen(handel, 300, mitKosten)
         val mit = StrategieLabor.pruefen(t.daten(), 300, mitKosten)
         assertEquals(ohne.size, mit.size)
-        // Kaufen und Halten bleibt gleich, die Regeln aendern sich
+        // Buy and hold stays the same, the rules change
         assertEquals(ohne[0].gesamt.endwert, mit[0].gesamt.endwert, 1e-9)
         assertTrue(ohne.indices.any { it > 0 && ohne[it].gesamt.endwert != mit[it].gesamt.endwert })
-        // Lern- und Pruefzeitraum, Kennzahlen und Aussagekraft wie ohne Taktik
+        // Training and test period, metrics and significance as without tactics
         val sma = mit[1]
         assertEquals(StrategieLabor.teilung(300, handel.size), handel.indexOfFirst { it.t == sma.pruef.verlauf.first().first })
         assertNotNull(StrategieLabor.kennzahlen(sma.gesamt.geschaefte))
         assertNotNull(StrategieLabor.aussage(sma.gesamt))
-        // Zufallstest, Lotterie und Walk-Forward laufen auf denselben Daten
+        // Random test, lottery and walk-forward run on the same data
         val l = StrategieLabor.lotterie(t.daten(), 300, mitKosten, StrategieLabor.Familie.DURCHSCHNITT)!!
         assertEquals(50, l.anzahl)
         val d = t.daten()
@@ -220,9 +220,9 @@ class Fassung078TaktikTest {
         nah(d.werte[0].schluss[d.monatsenden[3]] / d.werte[0].schluss[d.monatsenden[0]], rang[0].rendite + 1.0)
         assertArrayEquals(doubleArrayOf(1.0, 0.0, 0.0), Rotation.gewichte(d, 3, w), 1e-12)
         assertArrayEquals(doubleArrayOf(0.5, 0.5, 0.0), Rotation.gewichte(d, 3, w.copy(halten = 2)), 1e-12)
-        // Mehr Plaetze als Werte: alle gleich
+        // More slots than securities: all equal
         assertArrayEquals(doubleArrayOf(1.0 / 3, 1.0 / 3, 1.0 / 3), Rotation.gewichte(d, 3, w.copy(halten = 9)), 1e-12)
-        // Absolutes Momentum ohne Ausweichwert: nur Werte mit Rendite ueber null, der Rest ist Bargeld
+        // Absolute momentum without an alternative security: only securities with a return above zero, the rest is cash
         assertArrayEquals(doubleArrayOf(1.0 / 3, 1.0 / 3, 0.0), Rotation.gewichte(d, 3, w.copy(halten = 3, absolut = true)), 1e-12)
         assertEquals(d.monatsenden[3] + 1, Rotation.ersterTag(d, w))
         assertEquals(d.monatsenden[12] + 1, Rotation.ersterTag(d, w.copy(monate = 12)))
@@ -233,14 +233,14 @@ class Fassung078TaktikTest {
         val d = Rotation.daten(listOf(wachstum(n, 0.001), wachstum(n, 0.0002), wachstum(n, -0.0005)), wachstum(n, 0.0005))
         assertEquals(3, d.werte.size)
         assertEquals(4, d.alle.size)
-        // Nur der erste Wert liegt ueber dem Ausweichwert; der freie Platz geht in den Ausweichwert
+        // Only the first security is above the alternative security; the free slot goes into the alternative security
         assertArrayEquals(doubleArrayOf(0.5, 0.0, 0.0, 0.5), Rotation.gewichte(d, 6, Rotation.Wahl(6, 2, absolut = true)), 1e-12)
-        // Ohne die Schwelle bleiben die besten zwei
+        // Without the threshold the best two remain
         assertArrayEquals(doubleArrayOf(0.5, 0.5, 0.0, 0.0), Rotation.gewichte(d, 6, Rotation.Wahl(6, 2)), 1e-12)
         val fallend = Rotation.daten(listOf(wachstum(n, -0.001), wachstum(n, -0.0002)), wachstum(n, 0.0001))
         assertArrayEquals(doubleArrayOf(0.0, 0.0, 1.0), Rotation.gewichte(fallend, 6, Rotation.Wahl(6, 1, absolut = true)), 1e-12)
         val b = Rotation.pruefen(fallend, 0, ohneKosten, Rotation.Wahl(6, 1, absolut = true))!!
-        // Nie ein Wert des Universums im Depot: kein Geschaeft, das Geld waechst mit dem Ausweichwert
+        // Never a security of the universe in the portfolio: no trade, the money grows with the alternative security
         assertEquals(0, b.gesamt.trades)
         assertEquals(0.0, b.gesamt.imMarkt, 0.0)
         val aus = fallend.ausweich!!
@@ -260,7 +260,7 @@ class Fassung078TaktikTest {
         val sr = Rotation.schwankung(d.werte[0], d.monatsenden[j])!!
         val sw = Rotation.schwankung(d.werte[1], d.monatsenden[j])!!
         nah((1 / sr) / (1 / sr + 1 / sw), g[0])
-        // Zu Beginn fehlen die Tage fuer die Schwankung: gleich gewichtet
+        // At the start the days for the volatility are missing: equal weighting
         assertNull(Rotation.schwankung(d.werte[0], Rotation.SCHWANKUNG_TAGE - 1))
     }
 
@@ -279,26 +279,26 @@ class Fassung078TaktikTest {
         assertEquals(n - 1 - b.von, b.gesamt.geschaefte[0].tage)
         assertEquals(1.0, b.gesamt.imMarkt, 0.0)
         assertEquals(Handelsstil.BUY_AND_HOLD, Handelsstil.rotation(b.gesamt))
-        // Kaufen und Halten: alle Werte am ersten Tag zu gleichen Teilen
+        // Buy and hold: all securities in equal parts on the first day
         val mittel = d.werte.map { it.schluss[n - 1] / it.eroeffnung(b.von) }.average()
         nah(StrategieLabor.START * mittel, b.haltenGesamt.endwert)
         assertEquals(3, b.haltenGesamt.trades)
         assertTrue(b.gesamt.endwert > b.haltenGesamt.endwert)
-        // Lern- und Pruefzeitraum je mit frischem Kapital
+        // Training and test period each with fresh capital
         nah(StrategieLabor.START / a.eroeffnung(b.grenze) * a.schluss[n - 1], b.pruef.endwert)
         nah(StrategieLabor.START / a.eroeffnung(b.von) * a.schluss[b.grenze - 1], b.lern.endwert)
         assertEquals(d.werte[0].kerzen[b.grenze].t, b.pruef.verlauf.first().first)
         assertArrayEquals(doubleArrayOf(1.0, 0.0, 0.0), b.heute, 1e-12)
         assertEquals(0, b.rang.first().wert)
-        // Mit Kosten weniger
+        // With costs less
         assertTrue(Rotation.pruefen(d, 0, mitKosten, w)!!.gesamt.endwert < b.gesamt.endwert)
-        // Spaeterer Beginn zaehlt
+        // A later start counts
         assertEquals(500, Rotation.pruefen(d, 500, ohneKosten, w)!!.von)
         assertNull(Rotation.pruefen(d, n - 50, ohneKosten, w))
         assertNull(Rotation.pruefen(Rotation.daten(listOf(wachstum(700, 0.001)), null), 0, ohneKosten, w))
     }
 
-    // Zwei Werte, die sich an der Spitze abwechseln
+    // Two securities that alternate at the top
     private fun wechsel(n: Int = 1500): Rotation.Daten {
         val a = kerzen((0 until n).map { 100.0 * 1.0003.pow(it) * (1.0 + 0.25 * sin(it * 2 * PI / 250)) })
         val b = kerzen((0 until n).map { 100.0 * 1.0003.pow(it) * (1.0 - 0.25 * sin(it * 2 * PI / 250)) })
@@ -312,7 +312,7 @@ class Fassung078TaktikTest {
         val e = b.gesamt
         assertTrue(e.trades >= 8)
         assertEquals(e.trades, e.geschaefte.size)
-        // Gehalten wird mindestens bis zum naechsten Monatsende
+        // Held at least until the next month end
         assertTrue(e.geschaefte.all { it.tage >= 15 })
         assertTrue(e.geschaefte.zipWithNext().all { (x, y) -> x.ausstieg <= y.ausstieg })
         assertTrue(e.imMarkt > 0.99)
@@ -325,7 +325,7 @@ class Fassung078TaktikTest {
         assertEquals(e.verlauf.size, e.renditen.size)
         assertEquals(StrategieLabor.sharpe(e.renditen), e.sharpe, 0.0)
         assertTrue(e.maxRueckgang > 0 && e.maxRueckgang < 1)
-        // Der Depotwert ist an jedem Tag die Summe aus Bargeld und Bestand: kein Sprung ueber die Tagesbewegung der Werte hinaus
+        // The portfolio value is on every day the sum of cash and holdings: no jump beyond the daily move of the securities
         assertTrue(e.renditen.all { it > -0.1 && it < 0.1 })
         assertEquals(2, b.haltenGesamt.trades)
     }
@@ -347,7 +347,7 @@ class Fassung078TaktikTest {
             if (z1[i] == null) assertNull(z2[i]) else { assertArrayEquals(z1[i], z2[i], 0.0); entscheidungen++ }
         }
         assertTrue(entscheidungen > 10)
-        // Entscheidungen fallen nur am letzten Handelstag eines Monats, gehandelt wird am Tag danach
+        // Decisions fall only on the last trading day of a month, trading happens the day after
         for (i in 0 until n) if (z1[i] != null) assertTrue(d1.werte[0].monatsende(i))
         val von = Rotation.ersterTag(d1, w)
         val e1 = Rotation.simulieren(d1, z1, von, schnitt + 1, mitKosten)!!
@@ -365,7 +365,7 @@ class Fassung078TaktikTest {
         assertEquals(1, liste.map { it.second.von }.distinct().size)
         assertEquals(Rotation.ersterTag(d, w.copy(monate = 12)), liste.first().second.von)
         assertEquals(1, liste.map { it.second.haltenGesamt.endwert }.distinct().size)
-        // Vergleichsindex: Kaufen und Halten im selben Zeitraum
+        // Benchmark index: buy and hold over the same period
         val zeit = d.werte[0].kerzen
         val index = zufall(21, 1500)
         val von = liste.first().second.von
@@ -374,7 +374,7 @@ class Fassung078TaktikTest {
         assertNull(Rotation.index(index, zeit.last().t + 10 * ms, zeit.last().t + 20 * ms, ohneKosten))
     }
 
-    // Vorschlaege aus dem Katalog
+    // Suggestions from the catalogue
 
     @Test fun vorschlaegeAusDemKatalog() {
         fun etf(s: String, n: String, i: String, r: String) = Catalog.Etf(s = s, n = n, i = i, r = r)
@@ -389,7 +389,7 @@ class Fassung078TaktikTest {
         assertEquals(listOf("GELD", "BUND", "UST", "CORP", "GOLD"), Taktik.ausweichVorschlaege(etfs))
         assertEquals(listOf("USA1", "EUR1", "EM1", "JP1", "BUND", "GOLD"), Taktik.rotationAuswahl(etfs))
         assertTrue(Taktik.ausweichVorschlaege(emptyList()).isEmpty())
-        // Der mitgelieferte Katalog fuellt beide Listen
+        // The bundled catalogue fills both lists
         val datei = listOf("src/main/assets/katalog.json", "../app/src/main/assets/katalog.json").map { java.io.File(it) }.first { it.exists() }
         val echt = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<Catalog.Data>(datei.readText(Charsets.UTF_8)).etfs
         assertEquals(5, Taktik.ausweichVorschlaege(echt).size)
@@ -400,14 +400,14 @@ class Fassung078TaktikTest {
         assertEquals(Rotation.MAX_WERTE, Taktik.vorbelegung((1..30).map { "S$it" }, emptyList(), auswahl).size)
     }
 
-    // Texte
+    // Texts
 
     @Test fun texteInBeidenSprachen() {
         assertEquals(TaktikTexte.schluessel(true), TaktikTexte.schluessel(false))
         for (deutsch in listOf(true, false)) for (k in TaktikTexte.schluessel(deutsch)) {
             val t = TaktikTexte.text(deutsch, k, emptyList())
             assertTrue(k, t.isNotBlank())
-            // Keine Gedankenstriche, keine Fragen
+            // No dashes, no questions
             assertFalse(k, t.contains('–') || t.contains('—') || t.contains('?'))
         }
         assertEquals("3 Monate  beste 2  gleich gewichtet", TaktikTexte.text(true, "rot.regel.kurz", listOf("3 Monate", "2", "gleich gewichtet")))

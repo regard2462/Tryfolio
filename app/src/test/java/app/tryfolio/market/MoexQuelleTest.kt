@@ -11,9 +11,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Weitere Kursquelle Moskauer Boerse. Die Dateien in src/test/resources/moex sind echte, gekuerzte Antworten von iss.moex.com
-// (09.11.2026): Kurse des Handelsplatzes TQBR, Kurs GAZP, Kerzen zu 10 und 60 Minuten und zum Tag, Splits, Suche, Fixing der Zentralbank.
-// Dividenden fuehrt die Schnittstelle nicht (der Pfad .../dividends.json liefert nur die Stammdaten), deshalb gibt es keinen Leser.
+// Further price source Moscow Exchange. The files in src/test/resources/moex are real, shortened responses from iss.moex.com
+// (09.11.2026): prices of the trading board TQBR, price GAZP, candles of 10 and 60 minutes and daily, splits, search, central bank fixing.
+// The interface does not carry dividends (the path .../dividends.json only delivers the master data), so there is no reader.
 class MoexQuelleTest {
     private fun datei(name: String): String =
         checkNotNull(javaClass.getResourceAsStream("/moex/$name")) { "Testdatei fehlt: $name" }.readBytes().toString(Charsets.UTF_8)
@@ -26,16 +26,16 @@ class MoexQuelleTest {
         assertEquals("RUB", g.nativeCurrency)
         assertEquals(g.price, g.nativePrice, 1e-9)
         assertTrue(g.name.isNotBlank())
-        // Handelszeit des letzten Kurses liegt am 9. November 2026
+        // Trading time of the last price is 9 November 2026
         assertEquals(java.time.LocalDate.of(2026, 11, 9), java.time.LocalDate.ofEpochDay(Iss.tagMsk(g.marketTime)))
-        // Werte ohne Kurs (Handel hat noch nicht begonnen) gelten mit dem Vortagsschluss, sonst fehlen sie
+        // Securities without price (trading has not started yet) count with the previous day's close, otherwise they are missing
         for ((_, q) in m) assertTrue(q.price > 0)
         assertTrue("SBER" in m)
     }
 
     @Test
     fun einzelKursHatDieSpaltenDerEchtenAntwort() {
-        // kurs.json ist der Block marketdata einer Einzelabfrage; die Spalten heissen wie im Sammelabruf
+        // kurs.json is the block marketdata of a single query; the columns are named as in the bulk fetch
         val z = Iss.tabelle(datei("kurs.json"), "marketdata").single()
         assertEquals("GAZP", z["SECID"].toString().trim('"'))
         for (spalte in listOf("LAST", "OPEN", "HIGH", "LOW", "VOLTODAY", "LASTCHANGEPRCNT", "ISSUECAPITALIZATION", "SYSTIME", "TRADINGSTATUS")) {
@@ -52,7 +52,7 @@ class MoexQuelleTest {
             assertTrue(k.zipWithNext().all { (a, b) -> b.t - a.t >= minDauer })
             assertTrue(k.all { it.close > 0 && it.high >= it.low && it.volume >= 0 })
         }
-        // Stundenkerzen am 6.11.2026 beginnen um 6:00 Moskauer Zeit
+        // Hourly candles on 6.11.2026 begin at 6:00 Moscow time
         val erste = Iss.kerzen(datei("candles_60.json")).first()
         assertEquals(java.time.LocalDate.of(2026, 11, 6).toEpochDay() * 86_400_000L + 3 * 3_600_000L, erste.t)
         assertTrue(Iss.kerzen("kein json").isEmpty())
@@ -62,7 +62,7 @@ class MoexQuelleTest {
     fun splitsVomSammelabruf() {
         val sp = Iss.splits(datei("splits.json"), "VTBB")
         assertTrue(sp.isNotEmpty())
-        // before 1, after 10: aus einer Aktie werden zehn
+        // before 1, after 10: one share becomes ten
         assertEquals(10.0, sp[0].verhaeltnis, 1e-9)
         assertEquals(java.time.LocalDate.of(2021, 4, 12).toEpochDay() * 86_400_000L, sp[0].t)
         assertEquals(0.1, Iss.splits(datei("splits.json"), "FXRU").first().verhaeltnis, 1e-9)
@@ -75,7 +75,7 @@ class MoexQuelleTest {
         assertTrue(h.isNotEmpty())
         assertTrue(h.all { it.symbol.startsWith("MOEX:") && it.type == "EQUITY" })
         assertTrue("MOEX:SBER" in h.map { it.symbol })
-        // Fixing-Indizes (Gruppe stock_index) kommen nicht vor
+        // Fixing indices (group stock_index) do not occur
         assertFalse(h.any { it.symbol.startsWith("MOEX:FIX") })
     }
 
@@ -110,7 +110,7 @@ class MoexQuelleTest {
 
     @Test
     fun dividendenFuehrtDieSchnittstelleNicht() {
-        // Der Pfad securities/SBER/dividends.json liefert nur Stammdaten und Handelsplaetze, keinen Block dividends
+        // The path securities/SBER/dividends.json only delivers master data and trading venues, no block dividends
         val t = datei("stammdaten_sber.json")
         assertTrue(Iss.tabelle(t, "dividends").isEmpty())
         assertTrue(Iss.tabelle(t, "description").isNotEmpty() && Iss.tabelle(t, "boards").isNotEmpty())
@@ -125,7 +125,7 @@ class MoexQuelleTest {
         assertTrue(mit.size >= 20)
         val fehlt = mit.filter { it.kennung !in tqbr }.map { it.name + ":" + it.kennung }
         assertTrue("Nicht an TQBR: $fehlt", fehlt.isEmpty())
-        // Kennungen ohne Handel an TQBR bleiben leer, damit sie die Info-Seite oeffnen
+        // IDs without trading on TQBR stay empty, so that they open the info page
         assertTrue(ru.filter { it.kennung.isBlank() }.all { KursQuellen.symbolFuerLand("RU", it.kennung) == null })
     }
 
@@ -159,25 +159,25 @@ class MoexQuelleTest {
         val k = q.kurse(listOf("GAZP", "FEHLT"))
         assertEquals(setOf("MOEX:GAZP"), k.keys)
         assertEquals("MOEX:GAZP", k.getValue("MOEX:GAZP").symbol)
-        // Zweiter Abruf kommt aus dem Speicher
+        // Second fetch comes from storage
         q.kurse(listOf("SBER"))
         assertEquals(1, aufrufe.count { "boards/TQBR/securities.json" in it })
         val s = q.kerzen("GAZP", "5d", "15m")
         assertTrue(s.candles.size >= 10)
         assertTrue(s.dayStart > 0 && s.dayEnd > s.dayStart)
-        // Morgensitzung ab 6:50: Fenster beginnt dort
+        // Morning session from 6:50: window starts there
         assertEquals(java.time.LocalDate.of(2026, 11, 9).toEpochDay() * 86_400_000L - 3 * 3_600_000L + (6 * 60 + 50) * 60_000L, s.dayStart)
-        // Ohne Netz: drei Versuche je Abruf, dann der letzte bekannte Stand statt einer leeren Reihe
+        // Without network: three attempts per fetch, then the last known state instead of an empty series
         netz = false
         aufrufe.clear()
         val spaeter = q.kerzen("GAZP", "5d", "15m")
         assertEquals(s.candles.size, spaeter.candles.size)
         assertEquals(3, aufrufe.count { "candles.json" in it })
-        // Fuer einen Zeitraum ohne bekannten Stand bleibt es leer, nichts wird zwischengespeichert
+        // For a period without a known state it stays empty, nothing is cached
         assertTrue(q.kerzen("GAZP", "1y", "1d").candles.isEmpty())
         netz = true
         assertTrue(q.kerzen("GAZP", "1y", "1d").candles.isNotEmpty())
-        // Dividenden fuehrt die Schnittstelle nicht
+        // The interface does not carry dividends
         assertTrue(q.dividenden("GAZP").isEmpty())
     }
 
@@ -191,7 +191,7 @@ class MoexQuelleTest {
         assertTrue(aus.wechselkurse().isEmpty())
     }
 
-    // Kette weiterer Kursquellen: die naechste Quelle antwortet, wenn die vorige nichts liefert oder abbricht
+    // Chain of further price sources: the next source answers if the previous one delivers nothing or aborts
     private class Fake(val name: String, var ok: Boolean, var wirft: Boolean = false) : KursQuelle {
         override val praefix = "MOEX"
         override val waehrung = "RUB"

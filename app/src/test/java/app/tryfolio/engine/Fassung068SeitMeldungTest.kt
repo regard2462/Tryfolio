@@ -1,4 +1,4 @@
-// Tests zur Bewegung seit der Meldung (0.68): Markt, Meldetag, Einordnung und Rechnung.
+// Tests on the move since the filing (0.68): market, filing day, classification and calculation.
 package app.tryfolio.engine
 
 import app.tryfolio.data.Candle

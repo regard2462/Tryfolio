@@ -8,14 +8,14 @@ import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-// 07.12.2026: EIA-Lager gegen den Fuenfjahresschnitt der gleichen Kalenderwoche (ISO-Woche), auch ueber den Jahreswechsel und
-// in Jahren mit 53 Wochen.
+// 07.12.2026: EIA inventories against the five-year average of the same calendar week (ISO week), also across the turn of the year and
+// in years with 53 weeks.
 class Fassung0712LagerWocheTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
     private fun w(jahr: Int, nr: Int) = Fruehindikatoren.Woche(jahr, nr)
 
-    // Freitagsreihe wie bei der EIA: Wert je Woche aus (Wochenjahr, Nummer)
+    // Friday series as at the EIA: value per week from (week year, number)
     private fun freitage(von: String, bis: String, wert: (Fruehindikatoren.Woche) -> Double?): List<Pair<Long, Double>> {
         var d = LocalDate.parse(von).with(DayOfWeek.FRIDAY)
         val ende = LocalDate.parse(bis)
@@ -40,12 +40,12 @@ class Fassung0712LagerWocheTest {
     }
 
     @Test fun dreiundfuenfzigsteWoche() {
-        // Wochenjahre mit 53 Wochen: 2015, 2020, 2026; die anderen haben 52
+        // Week years with 53 weeks: 2015, 2020, 2026; the others have 52
         assertEquals(53, Fruehindikatoren.wochenImJahr(2015))
         assertEquals(53, Fruehindikatoren.wochenImJahr(2020))
         assertEquals(53, Fruehindikatoren.wochenImJahr(2026))
         for (j in listOf(2016, 2017, 2018, 2019, 2021, 2022, 2023, 2024, 2025)) assertEquals("Jahr $j", 52, Fruehindikatoren.wochenImJahr(j))
-        // Woche 53 gegen Jahre ohne Woche 53: deren Woche 52; gegen Jahre mit Woche 53: Woche 53
+        // Week 53 against years without week 53: their week 52; against years with week 53: week 53
         assertEquals(w(2025, 52), Fruehindikatoren.vorjahrWoche(w(2026, 53), 1))
         assertEquals(w(2021, 52), Fruehindikatoren.vorjahrWoche(w(2026, 53), 5))
         assertEquals(w(2020, 53), Fruehindikatoren.vorjahrWoche(w(2026, 53), 6))
@@ -54,7 +54,7 @@ class Fassung0712LagerWocheTest {
     }
 
     @Test fun bandAmJahresende_woche53() {
-        // 2027-01-01 liegt in Woche 53 von 2026; 2021 bis 2025 haben keine, dort zaehlt Woche 52
+        // 2027-01-01 is in week 53 of 2026; 2021 to 2025 have none, there week 52 counts
         val r = freitage("2014-01-01", "2027-01-01") { kodiert(it) }
         assertEquals(tag("2027-01-01"), r.last().first)
         val b = Fruehindikatoren.bandWoche(r)!!
@@ -68,7 +68,7 @@ class Fassung0712LagerWocheTest {
     }
 
     @Test fun bandNachJahreswechsel_woche1() {
-        // 2025-01-03 ist Woche 1 von 2025; verglichen werden Woche 1 von 2024 bis 2020 (2020-01-03 gehoert zu Woche 1 von 2020)
+        // 2025-01-03 is week 1 of 2025; compared are week 1 of 2024 to 2020 (2020-01-03 belongs to week 1 of 2020)
         val r = freitage("2014-01-01", "2025-01-03") { kodiert(it) }
         val b = Fruehindikatoren.bandWoche(r)!!
         assertEquals(listOf(2024, 2023, 2022, 2021, 2020).map { (it - 2000) * 100.0 + 1 }.average(), b.schnitt, 1e-9)
@@ -77,7 +77,7 @@ class Fassung0712LagerWocheTest {
     }
 
     @Test fun bandMitLueckeUndZuWenigJahren() {
-        // Fehlt eine Woche in einem Vorjahr, zaehlt das Jahr nicht; vier Jahre reichen, zwei nicht
+        // If a week is missing in a previous year, the year does not count; four years are enough, two are not
         val r = freitage("2014-01-01", "2026-12-04") { x -> if (x.nummer == 49 && x.jahr == 2024) null else kodiert(x) }
         assertEquals(4, Fruehindikatoren.bandWoche(r)!!.jahre)
         val kurz = freitage("2024-01-01", "2026-12-04") { kodiert(it) }
@@ -91,14 +91,14 @@ class Fassung0712LagerWocheTest {
         val a = Eingepreist.abweichungen(r, nachWoche = true)
         assertNotNull(a.lastOrNull())
         assertEquals(Fruehindikatoren.lager(Fruehindikatoren.ROHOEL, r, nachWoche = true)!!.abweichung!!, a.last().second, 1e-9)
-        // Die ersten drei Jahre haben keine drei Vorjahre
+        // The first three years do not have three previous years
         assertTrue(a.first().first >= tag("2013-01-01"))
         val p = Eingepreist.abweichungen(r, punkte = true, nachWoche = true)
         assertEquals(30.0, p.last().second, 1e-9)
     }
 
     @Test fun ohneWocheBleibtDerKalendertag() {
-        // Standardverhalten (Duerre, Gasspeicher der EU) unveraendert
+        // Default behavior (drought, EU gas storage) unchanged
         val r = freitage("2014-01-01", "2026-10-23") { 400.0 }
         val tagBand = Fruehindikatoren.band(r)!!
         val a = Fruehindikatoren.lager(Fruehindikatoren.DUERRE, r, punkte = true)!!
@@ -107,7 +107,7 @@ class Fassung0712LagerWocheTest {
     }
 
     @Test fun handgerechneteWocheStimmtMitIsoFieldsUeberein() {
-        // Die App rechnet die Woche ohne IsoFields (iOS-Ersatz kennt es nicht); die JVM dient als Gegenprobe fuer jeden Tag von 1995 bis 2045
+        // The app computes the week without IsoFields (the iOS substitute does not know it); the JVM serves as cross-check for every day from 1995 to 2045
         var d = LocalDate.of(1995, 1, 1)
         val ende = LocalDate.of(2045, 12, 31)
         var geprueft = 0

@@ -35,14 +35,14 @@ import app.tryfolio.market.RegierungOge
 import app.tryfolio.engine.VermoegenAnzeige
 import app.tryfolio.market.Vermoegen
 
-// Weitere Mitglieder der Regierung (seit 5.91): Minister, Gouverneure der Fed und Spitzenbeamte mit Transaktions-
-// meldungen (OGE 278-T) bei der OGE oder auf whitehouse.gov. Liste und Meldungen holt die App auf dem Geraet, fuer den
-// eigenen Gebrauch; die Seite des Praesidenten bleibt, wie sie ist.
+// Further members of the government (since 5.91): secretaries, Fed governors and senior officials with transaction
+// reports (OGE 278-T) at the OGE or on whitehouse.gov. The app fetches list and filings on the device, for
+// personal use; the president's page stays as it is.
 
-// Route der Seite einer Person.
+// Route of a person's page.
 internal fun ogeRoute(id: String) = "copy-o/$id"
 
-// Personen unter dem Praesidenten in der Liste der Regierung, juengste Meldung zuerst.
+// People below the president in the government list, newest filing first.
 internal fun LazyListScope.ogePersonen(state: AppState, d: RegierungOge.Datei?, laedt: Boolean, gefolgt: Set<String>, oeffnen: (String) -> Unit) {
     item(key = "oge-kopf") { SectionHeader(S.ogeTitel) }
     val personen = d?.personen.orEmpty()
@@ -50,12 +50,12 @@ internal fun LazyListScope.ogePersonen(state: AppState, d: RegierungOge.Datei?, 
         item(key = "oge-leer") { if (laedt) CopyLade() else CopyHinweis(S.ogeLeer) }
         return
     }
-    // Solange die Meldungen noch gelesen werden, steigen die Zahlen vor den Augen: bis dahin nur Name und Amt (Runde 9a, 2509)
+    // While the filings are still being read, the numbers rise before your eyes: until then only name and office (round 9a, 2509)
     if (laedt) item(key = "oge-laedt") { CopyLade() }
     itemsIndexed(personen, key = { _, it -> "oge-" + it.id }, contentType = { _, _ -> "oge-person" }) { zi, p ->
         val foto = remember(p.id) { Fotos.von(state, "o:${p.id}") }
         val anzahl = remember(p) { p.meldungen.sumOf { it.geschaefte.size } }
-        // Amt in eigener Zeile, darunter Vermoegen (seit 5.92), Geschaefte und letzte Meldung
+        // Office on its own line, below it wealth (since 5.92), trades and latest filing
         val punkte = if (laedt) emptyList() else listOfNotNull(
             RegierungOge.vermoegenAktuell(p)?.let { v -> vermoegenUeber(RegierungOge.alsSpanne(p, v))?.let { S.rgVermoegen(it) } },
             if (anzahl > 0) S.copyTradesCount(anzahl) else S.ogeMeldungen(p.meldungen.size),
@@ -66,11 +66,11 @@ internal fun LazyListScope.ogePersonen(state: AppState, d: RegierungOge.Datei?, 
     }
 }
 
-// Punkte einer Zeile mit „ · “ verbunden; umgebrochen wird nur zwischen den Punkten (geschuetzte Leerzeichen innen).
+// Items of a line joined with „ · “; wrapping only between the items (non-breaking spaces inside).
 internal fun punkteZeile(punkte: List<String>): String =
     punkte.filter { it.isNotBlank() }.joinToString("\u00A0 ") { it.trim().replace(' ', '\u00A0') }
 
-// Person der Regierung in der Liste (seit 5.92): Name, Amt in hoechstens zwei Zeilen, darunter die Punkte.
+// Government person in the list (since 5.92): name, office in at most two lines, below it the items.
 @Composable
 internal fun RegierungZeile(
     name: String, amt: String?, punkte: List<String>, gefolgt: Boolean,
@@ -89,10 +89,10 @@ internal fun RegierungZeile(
     }
 }
 
-// Untergrenze des Nettovermoegens als „ueber X“ fuer die Liste; null, wenn die Kredite sie unter null druecken koennen.
+// Lower bound of net worth as „ueber X“ (over X) for the list; null if the loans can push it below zero.
 internal fun vermoegenUeber(v: Vermoegen.E): String? = VermoegenAnzeige.teile(v).nettoVon?.takeIf { it > 0 }?.let { S.copyOver(vmEinzel(it)) }
 
-// Vermoegen laut neuester Vermoegensmeldung (seit 5.92), aufklappbar mit Teilen, kurzem Hinweis und dem PDF.
+// Wealth per the newest financial disclosure (since 5.92), expandable with parts, short note and the PDF.
 @Composable
 internal fun OgeVermoegenZeile(p: RegierungOge.Person, m: RegierungOge.VMeldung, laden: (String) -> Unit) {
     var offen by remember(m.pdf) { mutableStateOf(false) }
@@ -107,7 +107,7 @@ internal fun OgeVermoegenZeile(p: RegierungOge.Person, m: RegierungOge.VMeldung,
         }
     }
     if (offen) {
-        // Original der Meldung in den Download-Ordner
+        // Original of the filing into the download folder
         Row(
             Modifier.fillMaxWidth().clickable { laden(m.pdf) }.padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +135,7 @@ fun OgePersonScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (St
     PolitikerSeite(
         state = state, titel = p?.name ?: id, untertitel = p?.let { listOf(it.amt, it.behoerde).filter { s -> s.isNotBlank() }.distinct().joinToString(", ") }?.ifBlank { null },
         folgeKey = "o:$id",
-        // Solange noch PDFs gelesen werden, gilt die Seite als ladend
+        // While PDFs are still being read, the page counts as loading
         daten = if (laedt && offen > 0 && gelesen.isEmpty()) null else gelesen,
         meldungenText = S.copyFilingsAll, papier = emptyList(),
         verlaufBereit = !laedt, verlauf = { g -> VerlaufLader.kongress(state, "o:$id", g) },
@@ -148,9 +148,9 @@ fun OgePersonScreen(state: AppState, id: String, onBack: () -> Unit, onOpen: (St
                 NavRow(S.ogePdf(Fmt.date(Politik.tag(m.tag))), S.pdfLaden) { laden(m.pdf) }
             }
         },
-        // Bild, Partei und PDF jeder Meldung (seit 5.92); Meldungs-Kopf o-<id>-<Nummer> wie in RegierungOge.daten
+        // Picture, party and PDF of each filing (since 5.92); filing header o-<id>-<number> as in RegierungOge.daten
         foto = Fotos.von(state, "o:$id"),
-        // Die Fed ist parteiunabhängig: keine Parteizeile beim Vorsitz und den Mitgliedern des Board of Governors (Runde 9a, 2511)
+        // The Fed is non-partisan: no party line for the chair and the members of the Board of Governors (round 9a, 2511)
         info = Infos.von(state, "o:$id")?.let { i -> if (app.tryfolio.engine.Runde9a.parteiunabhaengig(p?.amt.orEmpty() + " " + p?.behoerde.orEmpty())) i.copy(pa = "") else i },
         pdf = { k -> k.docId.substringAfterLast('-').toIntOrNull()?.let { p?.meldungen?.getOrNull(it)?.pdf } },
     )

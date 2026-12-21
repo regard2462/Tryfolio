@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
 
-// Fassung 5.93: Depotverlauf. Jahr bis heute in Tagen und der Abstand zum Vergleich in Prozentpunkten.
+// Version 5.93: portfolio history. Year to date in days and the gap to the benchmark in percentage points.
 class Fassung593DepotverlaufTest {
 
     @Test fun jahrBisHeuteInTagen() {
@@ -24,7 +24,7 @@ class Fassung593DepotverlaufTest {
     }
 
     @Test fun abstandMitVorzeichen() {
-        // Fmt.num folgt der Sprache der Oberflaeche, daher der Vergleich mit derselben Quelle
+        // Fmt.num follows the UI language, hence the comparison with the same source
         assertEquals("+" + Fmt.num(1.8, 1), punkteVorzeichen(1.84))
         assertEquals("−" + Fmt.num(0.3, 1), punkteVorzeichen(-0.3))
         assertEquals(Fmt.num(0.0, 1), punkteVorzeichen(0.01))

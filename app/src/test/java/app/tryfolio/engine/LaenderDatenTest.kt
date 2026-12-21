@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Landesdaten, Wikipedia-Titel, Auszug der REST-Zusammenfassung und Kuerzen am Satzende.
+// Country data, Wikipedia titles, excerpt of the REST summary and truncating at the end of a sentence.
 class LaenderDatenTest {
     private val daten = """{"stand":"2026-11-06","l":{
         "DE":{"h":"Berlin","w":"Euro","s":"Frank-Walter Steinmeier","r":"Friedrich Merz","f":"PARL_REP+B","m":"EU,EURO,NATO,G7,G20,OECD,XYZ"},
@@ -23,7 +23,7 @@ class LaenderDatenTest {
         val d = de.laender["DE"]!!
         assertEquals("PARL_REP", d.form)
         assertTrue(d.bundesstaat)
-        // unbekannte Mitgliedschaften fallen weg
+        // unknown memberships are dropped
         assertEquals(listOf("EU", "EURO", "NATO", "G7", "G20", "OECD"), d.mitglieder)
         assertFalse(de.laender["JP"]!!.bundesstaat)
         assertNull(de.laender["US"]!!.hauptstadt)
@@ -61,7 +61,7 @@ class LaenderDatenTest {
         assertEquals("Erster Satz mit 5 Mrd. Euro Umsatz. Zweiter Satz folgt hier.", g)
         assertTrue(g.length <= 60)
         assertTrue(g.endsWith("."))
-        // erster Satz schon zu lang: am Wortende kuerzen
+        // first sentence already too long: truncate at the end of a word
         val lang = "Ein einziger sehr langer Satz ohne Ende der immer weiter geht und geht"
         val k = LaenderDaten.kuerzen(lang, 30)
         assertTrue(k.length <= 31)

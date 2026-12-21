@@ -1,6 +1,6 @@
-// Fassung 5.93: weniger Mitteilungen ab Werk. Vor dem Marker fallen Glocken weg, die zugleich gefolgt werden
-// (Schluessel k: oder i:); die Mitteilung zum Rueckblick ist vor dem ersten Speichern immer aus, danach gilt
-// die eigene Wahl.
+// Version 5.93: fewer notifications by default. Before the marker bells drop out that are also followed
+// (key k: or i:); the notification on the review is always off before the first save, after that
+// the own choice applies.
 package app.tryfolio.engine
 
 import app.tryfolio.data.MITTEILUNG_WICHTIGE

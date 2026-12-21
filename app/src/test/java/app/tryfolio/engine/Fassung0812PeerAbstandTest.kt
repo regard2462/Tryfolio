@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Peer-Band: der Satz "Aktie x % darueber" rechnet mit dem Vielfachen, das die Karte zeigt (Apple KCV 35,1 gegen Median 17,7: rund 98 %, nicht 158 %).
+// peer band: the sentence "stock x % above" computes with the multiple the card shows (Apple P/CF 35.1 against median 17.7: about 98 %, not 158 %).
 class Fassung0812PeerAbstandTest {
 
     @Test fun appleKcvGegenMedian() {

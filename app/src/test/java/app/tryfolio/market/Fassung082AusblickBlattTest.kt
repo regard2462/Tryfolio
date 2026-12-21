@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.InputStream
 
-// Fassung 0.82: Ausblick im Quartalszahlen-Blatt. Auswahl der Saetze und Verhalten ohne SEC-Zugang.
+// Version 0.82: outlook in the quarterly figures sheet. Selection of the sentences and behaviour without SEC access.
 class Fassung082AusblickBlattTest {
     @Test
     fun hoechstensVierSaetzeSichtbar() {
@@ -15,7 +15,7 @@ class Fassung082AusblickBlattTest {
         assertEquals(s.take(4), AusblickBlatt.sichtbar(s))
         assertEquals(2, AusblickBlatt.sichtbar(listOf("A is expected to be 1%.", " ", "A is expected to be 1%.", "B is expected to be 2%.")).size)
         assertTrue(AusblickBlatt.sichtbar(emptyList()).isEmpty())
-        // Wortlaut bleibt unveraendert, nichts wird abgeschnitten
+        // Wording stays unchanged, nothing is cut off
         val lang = "Revenue is expected to be \$130.0 billion, plus or minus 3%. ".repeat(5).trim()
         assertEquals(lang, AusblickBlatt.sichtbar(listOf(lang)).single())
     }
@@ -37,7 +37,7 @@ class Fassung082AusblickBlattTest {
         val netz = Netz()
         val d = Firmenberichte(netz, Platte(), { 1_000_000_000_000L }, { })
         assertNull(d.ausblick("NVDA", false))
-        // auch mit Kontakt, aber ohne gespeicherten Stand der Firma (CIK): kein Abruf, kein Abschnitt
+        // even with contact but without stored state of the company (CIK): no fetch, no section
         assertNull(d.ausblick("MSFT", true))
         assertEquals(0, netz.abrufe)
     }

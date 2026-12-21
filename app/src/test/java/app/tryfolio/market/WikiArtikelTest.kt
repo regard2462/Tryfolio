@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Ganzer Wikipedia-Artikel: Aufbereitung des Textes der Schnittstelle (erfundener Artikel), Abruf mit Merken und Fehlern.
+// Whole Wikipedia article: processing of the interface's text (invented article), fetch with remembering and errors.
 class WikiArtikelTest {
 
     private val lang = "Die Beispiel AG ist ein erfundenes Unternehmen mit Sitz in Musterstadt. Sie stellt Werkzeuge her und beschäftigt etwa 4000 Mitarbeiter."
@@ -54,7 +54,7 @@ Das Unternehmen blickt auf ein langes Jahrhundert zurück und plant weitere Werk
         val a = WikiArtikel.aufbereiten(text)
         assertEquals(listOf("", "Geschichte", "Nachkriegszeit", "Produkte", "Werkzeuge", "Rückblick"), a.map { it.titel })
         assertEquals(listOf(0, 1, 2, 1, 2, 1), a.map { it.ebene })
-        // Einleitung: zwei Absaetze, leere Klammer und Lautschrift fallen weg
+        // Introduction: two paragraphs, empty parentheses and phonetic spelling are dropped
         assertEquals(2, a[0].absaetze.size)
         assertFalse(a[0].absaetze[0].contains("("))
         assertEquals("Zweiter Absatz der Einleitung mit als Lautschrift im Text.", a[0].absaetze[1])
@@ -65,7 +65,7 @@ Das Unternehmen blickt auf ein langes Jahrhundert zurück und plant weitere Werk
         assertFalse("Weblinks" in titel)
         assertFalse("Unterpunkt der Weblinks" in titel)
         assertFalse("Einzelnachweise" in titel)
-        // Ueberschrift ohne Text und ohne tieferen Abschnitt faellt weg, Elternabschnitt ohne Text mit Kind bleibt
+        // A heading without text and without a deeper section is dropped, a parent section without text but with a child stays
         assertFalse("Leer" in titel)
         assertTrue("Produkte" in titel)
         assertEquals(listOf("Hämmer", "Zangen", "Schraubenzieher"), WikiArtikel.aufbereiten(text).first { it.titel == "Werkzeuge" }.absaetze)
@@ -74,7 +74,7 @@ Das Unternehmen blickt auf ein langes Jahrhundert zurück und plant weitere Werk
     @Test fun englischeBelegabschnitte() {
         val en = "Lead paragraph of a made up article.\n\n== History ==\nSome history text.\n\n== References ==\nRef one\n\n=== Notes ===\nNote\n\n== External links ==\nLink"
         assertEquals(listOf("", "History"), WikiArtikel.aufbereiten(en).map { it.titel })
-        // Verweislisten mit eigenem Titel und Titel mit Zusatz
+        // Reference lists with own title and titles with addition
         val de = "Einleitung eines erfundenen Artikels.\n\n== Auszeichnungen ==\nPreis 2001\n\n== Dokumentation und Rundfunkberichte ==\nBericht (Video, 8 min)\n\n== Literatur und Quellen ==\nBuch\n\n== Weblinks und mehr ==\nLink"
         assertEquals(listOf("", "Auszeichnungen"), WikiArtikel.aufbereiten(de).map { it.titel })
     }
@@ -88,7 +88,7 @@ Das Unternehmen blickt auf ein langes Jahrhundert zurück und plant weitere Werk
     }
 
     @Test fun unbrauchbareAntworten() {
-        // Seite fehlt, Begriffsklaerung mit zu wenig Text, kein JSON, keine Seiten
+        // Page missing, disambiguation with too little text, no JSON, no pages
         assertNull(WikiArtikel.lesen("""{"query":{"pages":[{"title":"X","missing":true}]}}""", "de"))
         assertNull(WikiArtikel.lesen(antwort("Kurz.\n\n== A ==\nNur wenig."), "de"))
         assertNull(WikiArtikel.lesen("<html>Fehler</html>", "de"))
@@ -115,14 +115,14 @@ Das Unternehmen blickt auf ein langes Jahrhundert zurück und plant weitere Werk
         val r1 = WikiArtikel.laden("de", "Beispiel AG", enc, { false }, gut)
         assertEquals(WikiArtikel.Fehler.KEINER, r1.fehler)
         assertNotNull(r1.artikel)
-        // Zweiter Aufruf kommt aus dem Speicher
+        // Second call comes from storage
         WikiArtikel.laden("de", "Beispiel AG", enc, { false }, gut)
         assertEquals(1, abrufe)
-        // Gesperrt: kein Abruf
+        // Blocked: no fetch
         val g = WikiArtikel.laden("de", "Andere AG", enc, { true }, gut)
         assertEquals(WikiArtikel.Fehler.GESPERRT, g.fehler)
         assertEquals(1, abrufe)
-        // 429, kein Netz, Unlesbares, ungueltige Sprache
+        // 429, no network, unreadable, invalid language
         assertEquals(WikiArtikel.Fehler.GESPERRT, WikiArtikel.laden("de", "A1", enc, { false }, { MarketApi.Antwort(429, null) }).fehler)
         assertEquals(WikiArtikel.Fehler.NETZ, WikiArtikel.laden("de", "A2", enc, { false }, { MarketApi.Antwort(0, null) }).fehler)
         assertEquals(WikiArtikel.Fehler.LEER, WikiArtikel.laden("de", "A3", enc, { false }, { MarketApi.Antwort(200, "<html/>") }).fehler)
@@ -134,7 +134,7 @@ Das Unternehmen blickt auf ein langes Jahrhundert zurück und plant weitere Werk
         val roh = "Beispiel AG [ˈbaɪʃpiːl] (kurz Beispiel, deutsche Aussprache, englisch) ist ein erfundenes Unternehmen aus Musterstadt. " +
             "Die Firma (englisch Example Inc.) baut Werkzeuge. Der Gründer (auch: Erika [ˈɛʁɪka]) kam 1901 (anhören)."
         val a = WikiArtikel.aufbereiten(roh).first().absaetze.first()
-        // Aussprache- und Sprachklammern weg, sonstige Klammern bleiben, keine doppelten Leerzeichen und kein Leerzeichen vor Satzzeichen
+        // Pronunciation and language parentheses removed, other parentheses stay, no double spaces and no space before punctuation
         assertEquals("Beispiel AG ist ein erfundenes Unternehmen aus Musterstadt. Die Firma (englisch Example Inc.) baut Werkzeuge. Der Gründer (auch: Erika) kam 1901.", a)
         assertFalse(a.contains("  "))
         assertEquals("Beispiel AG ist ein Unternehmen.", WikiArtikel.aufbereiten("Beispiel AG (englisch, deutsch) ist ein Unternehmen.").first().absaetze.first())

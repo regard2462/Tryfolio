@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Korrekturen aus dem Nutzertest (0.81): Bewertung aus einer Rechnung, Depot-Check-Zaehlung, Analysten, Nachrichten,
-// Heatmap nach Land, Stimmung.
+// corrections from the user test (0.81): valuation from one calculation, portfolio check count, analysts, news,
+// heatmap by country, sentiment.
 class Fassung081KorrekturTest {
 
     private fun schnitt(lage: GewinnSchnitt.Lage, stetig: Boolean, kgv: Double = 40.0) =
@@ -18,9 +18,9 @@ class Fassung081KorrekturTest {
 
     @Test
     fun spitzenKgvNurBeiGewinnspitze() {
-        // Spitze ohne stetiges Wachstum: das KGV auf den Schnittgewinn gilt
+        // peak without steady growth: the P/E on the average earnings applies
         assertEquals(40.0, GewinnSchnitt.spitzenKgv(schnitt(GewinnSchnitt.Lage.UEBER, false), zyklisch = false)!!, 0.0)
-        // Stetiges Wachstum behaelt seine Bewertung, ausser in zyklischen Branchen
+        // steady growth keeps its valuation, except in cyclical sectors
         assertNull(GewinnSchnitt.spitzenKgv(schnitt(GewinnSchnitt.Lage.UEBER, true), zyklisch = false))
         assertEquals(40.0, GewinnSchnitt.spitzenKgv(schnitt(GewinnSchnitt.Lage.UEBER, true), zyklisch = true)!!, 0.0)
         assertNull(GewinnSchnitt.spitzenKgv(schnitt(GewinnSchnitt.Lage.GLEICH, false), zyklisch = true))
@@ -31,12 +31,12 @@ class Fassung081KorrekturTest {
 
     @Test
     fun startWachstumLiegtBeimKurs() {
-        // Mit dem Startwert liegt der faire Wert nahe am Kurs: Wachstum 8 % bei KGV 15 und Ziel 15 und 8 % Rendite
+        // with the start value the fair value lies close to the price: growth 8 % at P/E 15 and target 15 and 8 % return
         assertEquals(8, ReverseDcf.startWachstum(15.0, 15.0))
         val g = ReverseDcf.startWachstum(30.0, 20.0)!!
         val fair = ReverseDcf.wertHeute(g.toDouble(), 10, 20.0, 8.0)
         assertTrue(kotlin.math.abs(fair / 30.0 - 1.0) < 0.06)
-        // Ausserhalb des Reglers (0 bis 25)
+        // outside the slider (0 to 25)
         assertEquals(25, ReverseDcf.startWachstum(400.0, 15.0))
         assertEquals(0, ReverseDcf.startWachstum(3.0, 30.0))
         assertNull(ReverseDcf.startWachstum(-5.0, 15.0))
@@ -81,7 +81,7 @@ class Fassung081KorrekturTest {
         assertTrue(WertNachrichten.bezogen("Chip stocks rally", "Led by NVDA and AMD", begriffe))
         assertFalse(WertNachrichten.bezogen("Where Will SCHD Be in 2036?", "A dividend ETF", begriffe))
         assertFalse(WertNachrichten.bezogen("Is Merck's Stock Still a Good Buy at \$150?", "", begriffe))
-        // Ohne Begriffe (Index, Krypto, ETF) gilt jede Meldung
+        // without terms (index, crypto, ETF) every item counts
         assertTrue(WertNachrichten.bezogen("Irgendeine Meldung", "", emptyList()))
     }
 
@@ -91,27 +91,27 @@ class Fassung081KorrekturTest {
         assertEquals(listOf("SP500", "NDX", "DJIA"), HeatmapLand.ordnen(alle, "US").take(3))
         assertEquals(listOf("DAX", "MDAX", "TECDAX", "SDAX", "ESTX50"), HeatmapLand.ordnen(alle, "DE").take(5))
         assertEquals("FTSE100", HeatmapLand.ordnen(alle, "GB").first())
-        // Nichts geht verloren, ohne Heimatindex bleibt die Reihenfolge
+        // nothing gets lost, without a home index the order stays
         assertEquals(alle, HeatmapLand.ordnen(alle, "BR"))
         assertEquals(alle.sorted(), HeatmapLand.ordnen(alle, "US").sorted())
-        // Ein Index, den der Katalog nicht kennt, taucht nicht auf
+        // an index the catalog does not know does not appear
         assertFalse("SP500" in HeatmapLand.ordnen(listOf("DAX", "MDAX"), "US"))
     }
 
     @Test
     fun vixStufeAuchInAbsoluterHoehe() {
         val s = Stimmungsbarometer.Stufe.values()
-        // VIX 23,5 im oberen Viertel des Jahres: Angst, nicht extreme Angst
+        // VIX 23.5 in the upper quarter of the year: fear, not extreme fear
         assertEquals(Stimmungsbarometer.Stufe.ANGST, Stimmungsbarometer.vixStufe(10.0, 23.5))
-        // Unter VIX 20 keine Angst
+        // below VIX 20 no fear
         assertEquals(Stimmungsbarometer.Stufe.NEUTRAL, Stimmungsbarometer.vixStufe(10.0, 18.0))
         assertEquals(Stimmungsbarometer.Stufe.NEUTRAL, Stimmungsbarometer.vixStufe(35.0, 19.0))
-        // Ab VIX 30 gilt der Rang
+        // from VIX 30 the rank applies
         assertEquals(Stimmungsbarometer.Stufe.EXTREME_ANGST, Stimmungsbarometer.vixStufe(5.0, 35.0))
-        // Gier bleibt, wie sie ist
+        // greed stays as it is
         assertEquals(Stimmungsbarometer.Stufe.EXTREME_GIER, Stimmungsbarometer.vixStufe(95.0, 12.0))
         assertEquals(5, s.size)
-        // Das Barometer selbst: ein ruhiges Jahr und ein Anstieg auf 23,5 ist Angst
+        // the barometer itself: a calm year and a rise to 23.5 is fear
         val kurse = (0 until 200).map { it.toLong() to (if (it < 199) 13.0 + (it % 3) * 0.2 else 23.5) }
         val b = Stimmungsbarometer.vixBarometer(kurse)!!
         assertTrue(b.wert < 25)

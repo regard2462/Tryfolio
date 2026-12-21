@@ -31,8 +31,8 @@ import app.tryfolio.plattform.rememberOeffnen
 import app.tryfolio.plattform.rememberOeffnenMehrere
 import kotlinx.coroutines.launch
 
-// Liest eine Portfolio-Datei (JSON aus „Portfolio exportieren“) oder CSV-Exporte von Brokern, siehe BrokerExport.
-// Gibt die Funktion zurueck, die die Auswahl oeffnet, die Dialoge zeichnet sie selbst.
+// Reads a portfolio file (JSON from „Portfolio exportieren“ (export portfolio)) or CSV exports of brokers, see BrokerExport.
+// Returns the function that opens the picker, it draws the dialogs itself.
 @Composable
 fun rememberPortfolioImport(state: AppState): () -> Unit {
     val scope = rememberCoroutineScope()
@@ -42,10 +42,10 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
     var trVorschau by remember { mutableStateOf<TradeRepublicImport.Ergebnis?>(null) }
     var wahl by remember { mutableStateOf(false) }
     var verschluesselt by remember { mutableStateOf<String?>(null) }
-    // Text der Datei weiterverarbeiten (nach dem Entschluesseln mit dem Klartext)
+    // Process the text of the file further (after decrypting with the plain text)
     val verarbeiten: (String?) -> Unit = verarbeiten@{ text ->
         if (text == null) { fehler = S.importNotReadable; return@verarbeiten }
-        // Export eines Brokers: Werte zuordnen, dann Vorschau
+        // Export of a broker: assign securities, then preview
         if (BrokerExport.erkennen(text) != null) {
             trLaeuft = true
             scope.launch {
@@ -56,21 +56,21 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
             return@verarbeiten
         }
         when (val parsed = Backup.parse(text)) {
-            // Keine Sicherung und kein bekannter Export: sagen, welche Exporte die App liest
+            // Neither a backup nor a known export: say which exports the app reads
             is Backup.Outcome.Error -> fehler = if (text.trimStart('\uFEFF').trimStart().startsWith("{")) S.importError(parsed.code, parsed.extra)
                 else S.importUnbekannt(BrokerExport.namen.joinToString(", "))
             is Backup.Outcome.Ok -> vorschau = text to parsed.payload
         }
     }
     val oeffnen = rememberOeffnen { text ->
-        // Verschluesselte Sicherung: erst nach dem Passwort weiter (auf iOS gibt es das noch nicht)
+        // Encrypted backup: continue only after the password (not yet available on iOS)
         if (text != null && app.tryfolio.data.BackupHuelle.istVerschluesselt(text)) {
             if (app.tryfolio.data.BackupHuelle.verfuegbar) verschluesselt = text else fehler = app.tryfolio.i18n.Abgleich0912Texte.t("imp.ios")
         } else verarbeiten(text)
     }
     verschluesselt?.let { roh -> ImportPasswortDialog(roh, onKlar = { klar -> verschluesselt = null; verarbeiten(klar) }, onZu = { verschluesselt = null }) }
 
-    // Mehrere PDFs auf Android und Desktop, auf iOS eine
+    // Several PDFs on Android and desktop, on iOS one
     val pdfOeffnen = rememberOeffnenMehrere { dateien ->
         val lesbar = dateien.mapNotNull { it.second?.takeIf { d -> d.isNotEmpty() } }
         if (lesbar.isEmpty()) { fehler = S.importNotReadable; return@rememberOeffnenMehrere }
@@ -119,7 +119,7 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
 
     trVorschau?.let { e ->
         val k = e.konto
-        // Kein negatives Guthaben buchen: fehlen Einzahlungen, bleibt die jeweilige Uebernahme gesperrt
+        // Do not book a negative balance: if deposits are missing, the respective takeover stays blocked
         val guthabenNachErsetzen = k.cash
         val guthabenNachZusammen = (e.ergaenzung ?: app.tryfolio.engine.Zusammenfuehren.konten(state.account.value, k)).cash
         AlertDialog(
@@ -167,7 +167,7 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
                         Spacer(Modifier.height(8.dp))
                         Text(S.trImportGuthabenNegativ(Fmt.euro(minOf(guthabenNachZusammen, guthabenNachErsetzen)), e.quelle == BrokerExport.Format.DEGIRO.anzeige), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     } else if (guthabenNachErsetzen < -0.005) {
-                        // Nur Ersetzen ist gesperrt: Zusammenfuehren geht, das Guthaben des Depots deckt die Buchung
+                        // Only Replace is blocked: merging works, the portfolio's balance covers the booking
                         Spacer(Modifier.height(8.dp))
                         Text(S.trImportErsetzenGesperrt(Fmt.euro(guthabenNachErsetzen)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -210,7 +210,7 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
                     Text(S.importChoice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            // Ersetzen oder zum aktuellen Depot dazunehmen
+            // Replace or add to the current portfolio
             confirmButton = {
                 androidx.compose.foundation.layout.Row {
                     TextButton(onClick = { scope.launch { state.importJson(text, zusammenfuehren = true)?.let { fehler = it } }; vorschau = null }) { Text(S.importMerge) }
@@ -235,7 +235,7 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
                         if (deutsch) "Broker-PDF (Abrechnung)" else "Broker PDF (statement)",
                         app.tryfolio.engine.BrokerPdfImport.unterstuetzteBroker + if (deutsch) " (Datei lokal gelesen, unbekannte ISIN online zugeordnet)" else " (file read locally, unknown ISINs matched online)",
                     ) { wahl = false; pdfOeffnen() }
-                    // [0.78] Abgleich mit dem Flex-Bericht; Ablauf und Vorschau in ui/FlexAbgleich.kt
+                    // [0.78] Reconciliation with the Flex report; flow and preview in ui/FlexAbgleich.kt
                     if (app.tryfolio.plattform.Plattform.kursabruf) ImportWahlZeile(S.flex("zeile"), S.flex("zeile.unter")) { wahl = false; state.flex.starten() }
                     Spacer(Modifier.height(8.dp))
                     AufklappText(S.importWahlAnleitung, nachZeile = true, flaeche = MaterialTheme.colorScheme.surfaceContainer)
@@ -248,7 +248,7 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
     return { wahl = true }
 }
 
-// Zahlen einer Datei als Zeilen mit dem Wert rechts statt einer Zeile mit Trennpunkten.
+// Numbers of a file as rows with the value on the right instead of one line with dot separators.
 @Composable
 private fun ImportZahlen(guthaben: Double, positionen: Int, plaene: Int, buchungen: Int) {
     val zeilen = listOfNotNull(

@@ -18,20 +18,20 @@ import org.junit.Test
 import java.io.File
 
 /*
- * Logos (InstrumentLogo) in allen Darstellungsarten: farbig oder schwarz-weiss, mit oder ohne Hintergrund, hell und dunkel.
- * Die Bilder sind selbst gezeichnete Testlogos unter app/src/test/resources/bild/logos (keine fremden Marken), jedes ueber
- * file:// geladen, damit nichts aus dem Netz kommt. Sie stellen die Problemfaelle nach:
- *  1 schriftzug_flaeche: weisser Schriftzug auf eigener gruener Flaeche
- *  2 rahmen_balken: dunkelgruener Sechseckrahmen mit waagerechtem Balken auf weissem Grund
- *  3 zeichen_klein_flaeche: kleines dunkles Zeichen auf grosser heller Flaeche
- *  4 frei_bunt: freistehendes buntes Zeichen auf durchsichtigem Grund
- *  5 frei_hell: freistehendes weisses Zeichen (im hellen Modus ohne Umfaerben unsichtbar)
- *  6 frei_dunkel: freistehendes fast schwarzes Zeichen (im dunklen Modus ohne Umfaerben unsichtbar)
- *  7 rahmen_mehrfarbig: dunkelblauer Rahmen mit gelber und oranger Kante auf weissem Grund (im dunklen Modus werden nur die
- *     dunklen Teile hell, die bunten bleiben)
- * Reihenfolge der Zeilen im Bild: farbig mit Hintergrund, farbig ohne Hintergrund, schwarz-weiss mit Hintergrund,
- * schwarz-weiss ohne Hintergrund. Spalten wie oben. Das Bild wird erst gespeichert, wenn es sich nicht mehr aendert,
- * weil die Logos asynchron geladen und ausgewertet werden.
+ * Logos (InstrumentLogo) in all display modes: colour or black and white, with or without background, light and dark.
+ * The images are self-drawn test logos under app/src/test/resources/bild/logos (no third-party brands), each loaded via
+ * file:// so that nothing comes from the network. They reproduce the problem cases:
+ *  1 schriftzug_flaeche: white lettering on its own green area
+ *  2 rahmen_balken: dark green hexagon frame with a horizontal bar on white ground
+ *  3 zeichen_klein_flaeche: small dark mark on a large light area
+ *  4 frei_bunt: free-standing multicoloured mark on transparent ground
+ *  5 frei_hell: free-standing white mark (invisible in light mode without recolouring)
+ *  6 frei_dunkel: free-standing almost black mark (invisible in dark mode without recolouring)
+ *  7 rahmen_mehrfarbig: dark blue frame with yellow and orange edge on white ground (in dark mode only the
+ *     dark parts become light, the coloured ones stay)
+ * Order of the rows in the image: colour with background, colour without background, black and white with background,
+ * black and white without background. Columns as above. The image is only saved once it no longer changes,
+ * because the logos are loaded and evaluated asynchronously.
  */
 class LogoBildTest : BildTestBasis() {
 
@@ -43,9 +43,9 @@ class LogoBildTest : BildTestBasis() {
         Plattform.init(ApplicationProvider.getApplicationContext<Application>())
     }
 
-    // kennung: je Logo eine eigene Adresse und ein eigenes Symbol (Ausfuehrung R oder E, Zeile 1 bis 4). Die Zwischenspeicher der Logos (Coil, Darstellung, Freistellen)
-    // sind im ganzen Testlauf gemeinsam und nach Adresse und Symbol geordnet: Mit eigenen Schluesseln faengt jedes Logo kalt an,
-    // unabhaengig davon, welcher Test vorher lief und welche Zeile zuerst fertig wird. Die Abfrage hinter dem Dateinamen liest Coil nicht mit.
+    // kennung: per logo its own address and its own symbol (run R or E, row 1 to 4). The logo caches (Coil, appearance, cut-out)
+    // are shared throughout the test run and keyed by address and symbol: with its own keys every logo starts cold,
+    // regardless of which test ran before and which row finishes first. Coil does not read the query after the file name.
     private fun adresse(name: String, kennung: String): String {
         val res = checkNotNull(javaClass.classLoader?.getResource("bild/logos/$name.png")) { "Testlogo fehlt: $name" }
         return File(res.toURI()).toURI().toString() + "?test=" + kennung
@@ -74,8 +74,8 @@ class LogoBildTest : BildTestBasis() {
         }
     }
 
-    // Die Logos werden asynchron in wechselnder Aufloesung geladen; die Kanten weichen je Lauf um ein Pixel ab (etwa 2 % der
-    // Pixel). Ein ganzes falsch dargestelltes Logo sind etwa 2 % je Logo, mehrere Logos oder Zeilen liegen darueber.
+    // The logos are loaded asynchronously at varying resolution; the edges differ by one pixel from run to run (about 2 % of the
+    // pixels). One whole wrongly rendered logo is about 2 % per logo, several logos or rows are above that.
     private val LOGO_TOLERANZ = 0.035f
 
     private val hellUndDunkel = listOf(Variante(Lang.DE, false, 1.0f), Variante(Lang.DE, true, 1.0f))

@@ -1,15 +1,15 @@
 package app.tryfolio.engine
 
-// Kurznamen fuer die Zellen von „Beliebt“: jede Fassung ist ein ganzer Name, es wird nichts angeschnitten.
+// Short names for the cells of „Beliebt“: every version is a whole name, nothing is cut off.
 object PopulaerKurzname {
-    // Allgemeine Endwoerter, ohne die der Name derselbe bleibt („Micron Technology“ wird „Micron“).
+    // General end words without which the name remains the same („Micron Technology“ becomes „Micron“).
     private val ALLGEMEIN = setOf(
         "technology", "technologies", "computer", "computers", "platforms", "systems", "holdings", "holding",
         "group", "company", "corporation", "incorporated", "inc", "corp", "international", "industries",
     )
 
-    // Fassungen eines Namens, laengste zuerst: die uebergebenen Fassungen (ganzer Name, ohne Rechtsform) und danach
-    // die letzte ohne allgemeine Endwoerter. Ein Name aus einem Wort bleibt, wie er ist.
+    // Versions of a name, longest first: the passed versions (full name, without legal form) and then
+    // the last one without general end words. A one-word name stays as it is.
     fun kandidaten(fassungen: List<String>): List<String> {
         val aus = LinkedHashSet<String>()
         fassungen.map { it.trim() }.filter { it.isNotEmpty() }.forEach { aus += it }
@@ -24,10 +24,10 @@ object PopulaerKurzname {
         return aus.toList()
     }
 
-    // Die laengste Fassung, die passt; null, wenn keine passt.
+    // The longest version that fits; null if none fits.
     fun waehlen(kandidaten: List<String>, passt: (String) -> Boolean): String? = kandidaten.firstOrNull(passt)
 
-    // Raster nur, wenn jeder Wert eine passende Fassung hat; sonst steht „Beliebt“ als Liste mit einer Zeile je Wert.
+    // Grid only if every security has a fitting version; otherwise „Beliebt“ is shown as a list with one row per security.
     fun alsRaster(namen: List<List<String>>, passt: (String) -> Boolean): Boolean =
         namen.isNotEmpty() && namen.all { waehlen(it, passt) != null }
 }

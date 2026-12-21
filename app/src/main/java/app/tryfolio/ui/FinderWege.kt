@@ -33,9 +33,9 @@ import app.tryfolio.engine.Vorschlagsdepot
 import app.tryfolio.i18n.S
 import kotlin.math.abs
 
-// Marktmacht, Entdecken je Branche und Vorschlagsdepot im Aktienfinder (0.77).
+// Market power, discovery per sector and suggested portfolio in the stock finder (0.77).
 
-// Gruende der Marktmacht in Stichworten, die staerksten zuerst; nur Bausteine, die klar von 50 abweichen.
+// Reasons for market power in keywords, strongest first; only components that clearly deviate from 50.
 internal fun marktmachtTexte(bg: Marktmacht.Ergebnis): List<Pair<Boolean, String>> {
     val a = bg.angaben
     return bg.teile.entries.sortedByDescending { abs(it.value - 50.0) }.filter { abs(it.value - 50.0) >= MARKTMACHT_MINDEST }.mapNotNull { (teil, p) ->
@@ -58,7 +58,7 @@ internal fun marktmachtTexte(bg: Marktmacht.Ergebnis): List<Pair<Boolean, String
 
 private const val MARKTMACHT_MINDEST = 12.0
 
-// Farbe der Stufe: hoch gruen, mittel in Schriftfarbe, gering gedaempft (geringe Marktmacht ist kein Verlustsignal).
+// Color of the level: high green, medium in text color, low muted (low market power is not a loss signal).
 @Composable
 private fun stufeFarbe(s: Marktmacht.Stufe) = when (s) {
     Marktmacht.Stufe.HOCH -> LocalSignal.current.up
@@ -66,12 +66,12 @@ private fun stufeFarbe(s: Marktmacht.Stufe) = when (s) {
     Marktmacht.Stufe.GERING -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-// Zeile auf der Wertpapierseite bei den Chancen und Risiken: Stufe, Gruende in Stichworten, ein Satz zum Begriff.
+// Line on the security page under opportunities and risks: level, reasons in keywords, one sentence on the term.
 @Composable
 internal fun MarktmachtZeile(bg: Marktmacht.Ergebnis) {
     val stufe = bg.stufe ?: return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Die Erklärung des Begriffs steht hinter dem Info-Symbol, ein Tipp auf die Zeile zeigt sie
+    // The explanation of the term is behind the info icon, a tap on the line shows it
     var info by rememberBlattOffen("FinderWege:info#1")
     Column(Modifier.fillMaxWidth().clickable { info = true }.padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -84,7 +84,7 @@ internal fun MarktmachtZeile(bg: Marktmacht.Ergebnis) {
     if (info) MarktInfoBlatt(S.mmTitel, S.mmErklaerung) { info = false }
 }
 
-// Block in der aufgeklappten Zeile des Aktienfinders: Stufe und Gruende wie die uebrigen Gruende.
+// Block in the expanded line of the stock finder: level and reasons like the other reasons.
 @Composable
 internal fun MarktmachtBlock(bg: Marktmacht.Ergebnis) {
     val stufe = bg.stufe ?: return
@@ -102,8 +102,8 @@ internal fun MarktmachtBlock(bg: Marktmacht.Ergebnis) {
     }
 }
 
-// Ein Wert in den Wegen Branchen und Vorschlagsdepot: Punktzahl, Name, Marktmacht und Einordnung, der staerkste Grund;
-// rechts optional eine Angabe (Gewicht). Ein Tipp oeffnet die Wertpapierseite.
+// A security in the paths Sectors and Suggested portfolio: score, name, market power and classification, the strongest reason;
+// on the right optionally a figure (weight). A tap opens the security page.
 @Composable
 private fun WertZeile(e: Aktienfinder.Ergebnis, onOpen: (String) -> Unit, grund: List<String>, rechts: String? = null, mitLand: Boolean = true, waage: Int? = null, depot: Boolean = false, mitBranche: Boolean = true) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -117,7 +117,7 @@ private fun WertZeile(e: Aktienfinder.Ergebnis, onOpen: (String) -> Unit, grund:
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(d.name, style = MaterialTheme.typography.titleSmall)
-            // Im Depot zwei kurze graue Zeilen, die Gruende stehen auf der Wertpapierseite
+            // In the portfolio two short grey lines, the reasons are on the security page
             if (depot) {
                 PunktZeile(listOfNotNull(d.marktmacht?.stufe?.let { S.mmKurz(S.mmStufe(it.name)) }, S.industryName(d.branche)), color = grau)
                 val zweite = listOfNotNull(S.countryLabel(d.land).takeIf { mitLand }, waage?.let { S.afWaage(it) })
@@ -138,7 +138,7 @@ private fun WertZeile(e: Aktienfinder.Ergebnis, onOpen: (String) -> Unit, grund:
     }
 }
 
-// Weg „Branchen“: je Branche die besten Werte nach Gesamtpunktzahl; ein Tipp auf die Branche zeigt ihre Rangliste.
+// Path „Branchen“ (Sectors): per sector the best securities by total score; a tap on the sector shows its ranking.
 @Composable
 internal fun FinderBranchenAnsicht(state: AppState, ergebnisse: List<Aktienfinder.Ergebnis>, onOpen: (String) -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -150,7 +150,7 @@ internal fun FinderBranchenAnsicht(state: AppState, ergebnisse: List<Aktienfinde
     val g = gewaehlt?.let { k -> gruppen.firstOrNull { it.branche == k } }
     if (g == null) {
         PunktText(S.fbrZahl(gruppen.size), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 0.dp))
-        // [UI-18] Sortierlogik der Liste
+        // [UI-18] Sorting logic of the list
         Text(app.tryfolio.i18n.Ui2911Texte.t("fbr.sortierung"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp))
         gruppen.take(branchen).forEach { gr ->
             WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.branche(gr.branche), Modifier.fillMaxWidth()) {
@@ -178,7 +178,7 @@ internal fun FinderBranchenAnsicht(state: AppState, ergebnisse: List<Aktienfinde
     }
 }
 
-// Weg „Vorschlagsdepot“: Kernaussage, Aufteilung nach Sektor und Land, darunter die Werte mit Gewicht und Gruenden.
+// Path „Vorschlagsdepot“ (Suggested portfolio): key message, split by sector and country, below it the securities with weight and reasons.
 @Composable
 internal fun FinderVorschlagAnsicht(state: AppState, ergebnisse: List<Aktienfinder.Ergebnis>, onOpen: (String) -> Unit, stand: Long = 0L) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -195,16 +195,16 @@ internal fun FinderVorschlagAnsicht(state: AppState, ergebnisse: List<Aktienfind
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp),
         )
     }
-    // Feste Farbe je Sektor, die Laender in einer ruhigen Einheitsfarbe
+    // Fixed color per sector, the countries in a calm uniform color
     val einheitsFarbe = AnteilsFarben.folge(0)
     Zwischenkopf(S.vsdSektorKopf, Modifier.padding(top = 8.dp))
-    // [0.81] Ganze Prozent, die zusammen 100 ergeben (vorher stand dort 101 % durch Rundung)
+    // [0.81] Whole percentages that add up to 100 (previously 101 % was shown there because of rounding)
     val sektorProzent = app.tryfolio.engine.Runde4Logik.auf100(depot.sektoren.map { it.second })
     BalkenListe(depot.sektoren.mapIndexed { i, (s, a) -> BalkenZeile(S.vsdSektor(s.name), a.toFloat(), Fmt.pct(sektorProzent[i].toDouble(), 0), AnteilsFarben.folge(s.ordinal)) })
     Zwischenkopf(S.vsdLandKopf, Modifier.padding(top = 4.dp))
     val laenderProzent = app.tryfolio.engine.Runde4Logik.auf100(depot.laender.map { it.second })
     BalkenListe(depot.laender.mapIndexed { i, (c, a) -> BalkenZeile(S.countryLabel(c), a.toFloat(), Fmt.pct(laenderProzent[i].toDouble(), 0), einheitsFarbe) })
-    // Liste der Positionen, rechts die Beschriftung der Gewichtsspalte
+    // List of positions, on the right the label of the weight column
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
         Zwischenkopf(S.vsdPositionen, Modifier.weight(1f))
         Text(
@@ -215,7 +215,7 @@ internal fun FinderVorschlagAnsicht(state: AppState, ergebnisse: List<Aktienfind
     depot.eintraege.forEachIndexed { i, z -> if (i > 0) Trennlinie(); WertZeile(z.ergebnis, onOpen, emptyList(), rechts = Fmt.pct(z.gewicht * 100.0, 1), mitLand = depot.laender.size > 1, waage = z.waage, depot = true) }
     ActionLineWide(S.vsdNachbilden) { nachbilden = true }
     StuecklisteGewichte(state, depot.eintraege.map { Triple(it.ergebnis.symbol, it.ergebnis.daten.name, it.gewicht) }, onOpen)
-    // Auswahlregeln hinter dem Info-Symbol
+    // Selection rules behind the info icon
     InfoZeile(
         S.vsdAuswahlKopf, S.vsdAuswahlKopf,
         S.vsdAuswahl(

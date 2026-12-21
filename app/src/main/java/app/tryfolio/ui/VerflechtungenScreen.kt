@@ -72,20 +72,20 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 
-// [0.79] Vollbildansicht der Verflechtungen: die Firma in der Mitte, Nachbarn ringsum, Pfeile in Richtung der Kante, Art und Betrag
-// an der Kante, Guete-Marke daneben. Ein Tipp auf einen Knoten laedt dessen Meldungen (SEC, GLEIF, Wikidata) und erweitert das Netz um
-// seine Nachbarn, so weit man will; ist alles sichtbar, oeffnet der Tipp die Wertpapierseite (ohne Aktienseite das Firmenblatt), ebenso
-// ein langes Druecken. Ein Tipp auf eine Kante zeigt Einzelheiten und Quelle. Verschieben und Zoomen mit Gesten, Filter nach Art der
-// Kante, Kreislaeufe lassen sich hervorheben, Zurueck nimmt die letzte Erweiterung zurueck. Ein Doppeltipp wechselt zwischen dem
-// ganzen Netz und der lesbaren Groesse.
+// [0.79] Full-screen view of the interconnections: the company in the middle, neighbors around it, arrows in the direction of the edge, kind and amount
+// on the edge, quality mark next to it. A tap on a node loads its filings (SEC, GLEIF, Wikidata) and extends the network by
+// its neighbors, as far as you like; once everything is visible, the tap opens the security page (without a stock page the company sheet), as does
+// a long press. A tap on an edge shows details and source. Panning and zooming with gestures, filter by kind of
+// edge, cycles can be highlighted, back undoes the last extension. A double tap switches between the
+// whole network and the readable size.
 
-// Kleinste Skala der ersten Anordnung, bei der Namen und Beschriftungen lesbar bleiben
+// Smallest scale of the first layout at which names and labels stay readable
 private const val LESBAR_SKALA = 0.8f
 
-// Unter dieser Skala sind die Beschriftungen der Kanten zu klein zum Lesen und werden nicht gezeichnet (Kanten bleiben antippbar)
+// Below this scale the edge labels are too small to read and are not drawn (edges stay tappable)
 private const val BESCHRIFTUNG_AB_SKALA = 0.4f
 
-// Zustand der Vollbildansicht ueber das Verlassen der Seite hinaus (solange die App laeuft): Aussagenkasten, Standard eingeklappt
+// State of the full-screen view beyond leaving the page (as long as the app is running): statements box, collapsed by default
 internal object NetzAnsicht {
     var aussagenOffen by mutableStateOf(false)
 }
@@ -137,7 +137,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
     val groessen = remember(sprache, schrift) { HashMap<String, ZGroesse>() }
     val farben = netzFarben()
 
-    // Meldungen zum Startknoten (SEC, GLEIF, Wikidata), danach der Ausschnitt mit den neuen Nachbarn oder Basisnetz
+    // Filings on the start node (SEC, GLEIF, Wikidata), after that the section with the new neighbors or base network
     LaunchedEffect(schluessel) {
         if (ki) return@LaunchedEffect
         laden = laden + startKnoten.id
@@ -145,7 +145,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
         val zus = runCatching { state.netzAuto(startKnoten, rohBasis) }.getOrNull()
         val mitDirekt = if (zus != null && !zus.leer) rohBasis.mit(zus.knoten, zus.kanten) else rohBasis
         val erg = NetzBasis.ergaenzen(startKnoten, mitDirekt, heute)
-        // Mit dem aktuellen Stand verschmelzen: Kanten, die ein Tipp waehrend des Abrufs geladen hat, gehen nicht verloren
+        // Merge with the current state: edges that a tap loaded during the fetch are not lost
         val stand = graph
         graph = erg.graph.mit(
             stand.knoten.values.filter { !it.id.startsWith(NetzBasis.PRAEFIX) },
@@ -163,13 +163,13 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
     val ids = remember(sichtbar) { sichtbar.toList() }
     val kanten = remember(graph, sichtbar, filter) { graph.kanten.filter { it.von in sichtbar && it.nach in sichtbar && it.art.gruppe in filter } }
 
-    // Anordnung: bei jeder Aenderung des Ausschnitts, der Kanten oder des Filters; bekannte Plaetze bleiben nahezu stehen
+    // Layout: on every change of the section, the edges or the filter; known positions stay nearly in place
     LaunchedEffect(ids, kanten, sprache) {
         for (id in ids) if (id !in groessen) groessen[id] = messeKnoten(schrift, graph, id)
         val kaesten = ids.map { NetzLayout.Kasten(it, groessen.getValue(it).b, groessen.getValue(it).h) }
         val paare = kanten.map { it.von to it.nach }
         val alt = positionen
-        // Sollabstand wachsen lassen, damit die Beschriftungen zwischen den Knoten Platz haben
+        // Let the target distance grow so that the labels have room between the nodes
         val beschriftung = kanten.filter { NetzAnzeige.beschriftet(it) }.maxOfOrNull { schrift.messer.measure(NetzAnzeige.kantenText(it), schrift.kante).size.width.toFloat() } ?: 0f
         val neu = withContext(Dispatchers.Default) { NetzLayout.berechnen(kaesten, paare, fest = alt, mitte = startKnoten.id, kantenBreite = minOf(beschriftung, 240f * dichte) * 0.8f) }
         positionen = neu
@@ -186,8 +186,8 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
         baueNetz(schrift, graph, ids.filter { it in positionen && it in groessen }, kanten, positionen, groessen, startKnoten.id, mehr, kreisKanten, heute, true)
     }
 
-    // Erste Anordnung: ganz einpassen, solange die Schrift lesbar bleibt. Ist das Netz groesser, steht die Ausgangsfirma in der
-    // Mitte in lesbarer Groesse und der Rest liegt per Wischen und Zoomen bereit.
+    // First layout: fit entirely as long as the font stays readable. If the network is larger, the starting company is in the
+    // middle at a readable size and the rest is available by swiping and zooming.
     LaunchedEffect(positionen, flaeche) {
         if (eingepasst || positionen.isEmpty() || flaeche.width == 0 || znetz.knoten.isEmpty()) return@LaunchedEffect
         val rand = 24f * dichte
@@ -203,7 +203,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
         eingepasst = true
     }
 
-    // Doppeltipp: aus der lesbaren Groesse ins ganze Netz, aus der Uebersicht an der getippten Stelle zurueck in Lesegroesse
+    // Double tap: from the readable size to the whole network, from the overview back to reading size at the tapped position
     fun doppeltipp(p: Offset) {
         val z = znetz
         if (z.knoten.isEmpty() || flaeche.width == 0) return
@@ -219,7 +219,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
         }
     }
 
-    // Ganzes Netz: Skala so, dass alles in die Flaeche passt (Knoten am Rand sind sonst abgeschnitten); der Knopf steht, solange hineingezoomt ist
+    // Whole network: scale so that everything fits into the area (nodes at the edge are otherwise cut off); the button is shown as long as zoomed in
     val ganzSkala = if (znetz.knoten.isEmpty() || flaeche.width == 0) 1f else {
         val rand = 24f * dichte
         minOf(1f, flaeche.width / (znetz.rechts - znetz.links + 2 * rand), flaeche.height / (znetz.unten - znetz.oben + 2 * rand))
@@ -240,7 +240,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
         }
     }
 
-    // Tipp: Meldungen laden, erweitern; ist nichts mehr zu erweitern, die Seite des Knotens oeffnen
+    // Tap: load filings, extend; if nothing is left to extend, open the node's page
     fun tippe(id: String) {
         val k = graph.knoten[id] ?: return
         scope.launch {
@@ -264,10 +264,10 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
 
     val aktuell = rememberUpdatedState(znetz)
     val skalaJetzt = rememberUpdatedState(skala)
-    // SVG-Export: immer das ganze Netz mit Beschriftungen in hellen Farben, Buchstabenfelder ohne Farbe (sie bedeuten nichts), unabhaengig vom Zoom
+    // SVG export: always the whole network with labels in light colors, letter fields without color (they mean nothing), independent of zoom
     val logoBilder = remember(schluessel) { NetzLogoSpeicher() }
     val startName = if (ki) NetzTexte.t("start.ki") else NetzAnzeige.name(graph, startKnoten.id)
-    // Ablage (Herunterladen, danach Teilen) mit dem Dateinamen, solange sie offen ist; das sichtbare Netz ist die Vorschau
+    // Storage (download, then share) with the file name, as long as it is open; the visible network is the preview
     var svgAblage by remember { mutableStateOf<String?>(null) }
     svgAblage?.let { n -> GrafikAblage({ helleExportFarben().let { hell -> netzSvg(aktuell.value, hell, dichte, true, logoBilder.alle(), false, netzRahmen(aktuell.value, hell, startName, heute, NetzAnzeige.deutsch()), logoBilder.geerbte()) }.encodeToByteArray() }, n, "image/svg+xml") { svgAblage = null } }
     val versatzJetzt = rememberUpdatedState(versatz)
@@ -279,7 +279,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                 if (ki) NetzTexte.t("start.ki") else NetzAnzeige.name(graph, startKnoten.id),
                 style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            // Lade-Hinweis an fester Stelle ausserhalb der Zeichenflaeche: kleiner Fortschritt, weg wenn fertig
+            // Loading note at a fixed position outside the drawing area: small progress, gone when finished
             if (laden.isNotEmpty()) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp).semantics { contentDescription = NetzTexte.t("laedt") }, strokeWidth = 2.dp,
@@ -302,7 +302,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                 modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { legendeOffen = true }.padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
-        // Filter nach Art der Kante und Hervorhebung der Kreislaeufe
+        // Filter by kind of edge and highlighting of the cycles
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Netz.Gruppe.entries.forEach { g ->
                 FilterChip(
@@ -326,8 +326,8 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
-        // Aussagenkasten: eingeklappt eine Zeile (Kernaussage kurz, Zahl der Aussagen, Pfeil), aufgeklappt alle mit vollem Text.
-        // Standard eingeklappt, damit das Netz die Hoehe bekommt; der Zustand bleibt gemerkt.
+        // Statements box: collapsed one line (key statement short, number of statements, arrow), expanded all with full text.
+        // Collapsed by default so that the network gets the height; the state stays remembered.
         if (aussagen.isNotEmpty()) {
             val sv = MaterialTheme.colorScheme.onSurfaceVariant
             val offen = NetzAnsicht.aussagenOffen
@@ -368,7 +368,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                         )
                     }
                     .pointerInput(Unit) {
-                        // Mausrad (Windows, Linux): zur Mausposition hin zoomen, nach unten heraus
+                        // Mouse wheel (Windows, Linux): zoom in toward the mouse position, downward zooms out
                         awaitPointerEventScope {
                             while (true) {
                                 val ev = awaitPointerEvent()
@@ -399,9 +399,9 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
                     scale(skala, skala, pivot = Offset.Zero)
                 }) { zeichneNetz(znetz, farben, dichte, skala >= BESCHRIFTUNG_AB_SKALA) }
             }
-            // Logos aller Knoten des Netzes, dauerhaft komponiert (stabiler key je Knoten-ID); Verschieben und Zoomen bewegen nur die
-            // Ebene (graphicsLayer, derselbe Versatz und dieselbe Skala wie der Canvas). Die Ebene selbst clippt, was ausserhalb liegt.
-            // Wuerde nur der sichtbare Ausschnitt komponiert, liefen die Logos beim Hereinkommen neu und bliebe kurz der Platzhalter.
+            // Logos of all nodes of the network, permanently composed (stable key per node ID); panning and zooming only move the
+            // layer (graphicsLayer, the same offset and the same scale as the canvas). The layer itself clips what is outside.
+            // If only the visible section were composed, the logos would reload when coming into view and the placeholder would remain briefly.
             NetzLogos(znetz.knoten, logoBilder) {
                 translationX = versatz.x
                 translationY = versatz.y
@@ -425,7 +425,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
         QuellenAnhang(quellen)
     }
 
-    // [UI-34] Die Legende nennt nur, was im gezeigten Netz vorkommt
+    // [UI-34] The legend names only what occurs in the shown network
     if (legendeOffen) {
         val legendeText = remember(znetz) {
             val stufen = znetz.kanten.filter { it.gut != null }.map { it.kante.guete }.toSet()
@@ -443,7 +443,7 @@ fun VerflechtungenScreen(state: AppState, schluessel: String?, onBack: () -> Uni
         MarktInfoBlatt(NetzTexte.t("legende.titel"), legendeText) { legendeOffen = false }
     }
     gewaehlt?.let { k ->
-        // Aus dem Kantenblatt etwas oeffnen: das Blatt wartet unter der Seite und steht nach dem Zurueck wieder da
+        // Open something from the edge sheet: the sheet waits under the page and is there again after going back
         WiederkehrBlatt("netz-kante") { w ->
             NetzKantenBlatt(
                 graph, k, heute, kreislaeufeMit(graph, sichtbar, k, heute), onAndere = { gewaehlt = it },

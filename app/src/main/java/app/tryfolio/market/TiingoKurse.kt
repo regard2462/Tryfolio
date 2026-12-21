@@ -10,10 +10,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.abs
 
-// Rueckfallquelle fuer Kurse von US-Werten: Tiingo mit dem eigenen Schluessel der Person. Der kostenlose Tarif (Starter)
-// liefert Tageskerzen mit rund 30 Jahren Verlauf, Splits und Dividenden in derselben Antwort; 50 Abrufe je Stunde und
-// 1.000 am Tag. Laufende Kurse und Intraday-Kerzen holt die App dort nicht. Der Schluessel geht nur als Kopfzeile an den
-// Anbieter, nie in eine Adresse. Hier stehen Adressen und Leser als reine Funktionen, darunter die Quelle.
+// Fallback source for prices of US securities: Tiingo with the person's own key. The free plan (Starter)
+// delivers daily candles with around 30 years of history, splits and dividends in the same response; 50 fetches per hour and
+// 1,000 per day. The app does not get live prices and intraday candles there. The key is sent only as a header to the
+// provider, never in an address. Here are addresses and readers as pure functions, below them the source.
 object TiingoKurse {
     const val NAME = "Tiingo"
     const val SEITE = "https://www.tiingo.com"
@@ -21,11 +21,11 @@ object TiingoKurse {
     const val BASIS = "https://api.tiingo.com"
     const val WAEHRUNG = "USD"
 
-    // Verlauf je Abruf: zwanzig Jahre (rund ein Megabyte je Wert; der Tarif begrenzt die Datenmenge im Monat)
+    // History per fetch: twenty years (around one megabyte per security; the plan limits the data volume per month)
     const val VERLAUF_TAGE = 7_300L
     private const val TAG = 86_400_000L
 
-    // Beginn der Kerze: New Yorker Mitternacht (05:00 UTC), damit das Datum in jeder Zeitzone stimmt
+    // Start of the candle: New York midnight (05:00 UTC), so that the date is right in every time zone
     private const val KERZE_VERSATZ = 5 * 3_600_000L
 
     val ABSTAENDE = MassiveKurse.ABSTAENDE
@@ -33,30 +33,30 @@ object TiingoKurse {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val US = Regex("[A-Z]{1,5}(-[A-Z])?")
 
-    // Kuerzel beim Anbieter; null fuer alles ausser US-Werten ohne Boersenzusatz. Tiingo schreibt Gattungen mit
-    // Bindestrich wie die App (BRK-B).
+    // Ticker at the provider; null for everything except US securities without an exchange suffix. Tiingo writes share classes with
+    // a hyphen like the app (BRK-B).
     fun ticker(symbol: String): String? = symbol.takeIf { US.matches(it) }
 
     fun kopf(schluessel: String): Map<String, String> = mapOf("Authorization" to "Token $schluessel")
 
     private fun tag(epochTag: Long): String = java.time.LocalDate.ofEpochDay(epochTag).toString()
 
-    // Tageskerzen mit Splits und Dividenden zwischen zwei Tagen (Tage seit 1970), aelteste zuerst
+    // Daily candles with splits and dividends between two days (days since 1970), oldest first
     fun kerzenAdresse(ticker: String, vonTag: Long, bisTag: Long): String =
         "$BASIS/tiingo/daily/$ticker/prices?startDate=${tag(vonTag)}&endDate=${tag(bisTag)}"
 
-    // Eine Zeile der Antwort
+    // One row of the response
     class Zeile(val tag: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double, val dividende: Double, val split: Double)
 
-    // Alles aus einer Antwort: Kerzen um Splits bereinigt (Kurse durch das Splitverhaeltnis spaeterer Splits, Stueckzahl
-    // mal), Ausschuettungen auf heutige Stueckzahl gerechnet, Splits mit Zaehler und Nenner
+    // Everything from one response: candles adjusted for splits (prices divided by the split ratio of later splits, share count
+    // multiplied), distributions calculated to today's share count, splits with numerator and denominator
     class Reihe(val kerzen: List<Candle>, val dividenden: List<MarketApi.DividendEvent>, val splits: List<Splits.Split>)
 
     private fun JsonObject.zahl(k: String): Double? = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    // null, wenn die Antwort keine Liste ist (Fehlermeldung als Objekt, Seite); leere Reihe, wenn der Anbieter den Wert
-    // kennt, aber nichts liefert
+    // null if the response is not a list (error message as an object, page); empty series if the provider knows the
+    // security but delivers nothing
     fun lesen(text: String): Reihe? {
         val a = runCatching { json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return null
         val zeilen = a.mapNotNull { e ->
@@ -68,7 +68,7 @@ object TiingoKurse {
                 o.zahl("divCash")?.takeIf { it > 0 } ?: 0.0, o.zahl("splitFactor")?.takeIf { it > 0 } ?: 1.0,
             )
         }.sortedBy { it.tag }
-        // Faktor aller Splits nach dem Tag der Zeile: Tiingo liefert unbereinigte Kurse
+        // Factor of all splits after the day of the row: Tiingo delivers unadjusted prices
         val danach = DoubleArray(zeilen.size)
         var f = 1.0
         for (i in zeilen.indices.reversed()) { danach[i] = f; f *= zeilen[i].split }
@@ -90,20 +90,20 @@ object TiingoKurse {
         return Reihe(kerzen, dividenden, splits)
     }
 
-    // Kurs aus den Tageskerzen wie bei Massive (Schluss des letzten Handelstags), Herkunft Tiingo
+    // Price from the daily candles as with Massive (close of the last trading day), origin Tiingo
     fun kursAus(symbol: String, kerzen: List<Candle>, jetzt: Long): Quote? =
         MassiveKurse.kursAus(symbol, kerzen, jetzt)?.copy(exchange = NAME)
 
-    // Tage, die ein Zeitraum der App zurueckreicht, wenn die Quelle ihn ganz abdeckt; null fuer Tages- und Wochenchart
-    // und fuer alles ueber den Verlauf eines Abrufs
+    // Days that a period of the app reaches back if the source covers it completely; null for the day and week charts
+    // and for everything beyond the history of one fetch
     fun zeitraumTage(range: String): Long? = when (range) {
         "5y" -> 1_830L; "10y" -> 3_660L
         else -> MassiveKurse.zeitraumTage(range)
     }
 }
 
-// Die Quelle selbst. Je Wert ein Abruf der Tageskerzen von zwanzig Jahren; daraus entstehen Kurs, alle Zeitraeume, Splits
-// und Dividenden. Kontingent 50 je Stunde und 1.000 am Tag; ist es aufgebraucht, antwortet die Quelle nicht.
+// The source itself. One fetch of the daily candles of twenty years per security; price, all periods, splits
+// and dividends are derived from it. Quota 50 per hour and 1,000 per day; once used up, the source does not respond.
 class TiingoQuelle(
     abruf: suspend (String, Map<String, String>) -> MarketApi.Antwort,
     schluessel: () -> String,
@@ -115,8 +115,8 @@ class TiingoQuelle(
 
     override fun kopf(schluessel: String): Map<String, String> = TiingoKurse.kopf(schluessel)
 
-    // Reihe der letzten zwanzig Jahre; null ohne Schluessel, ohne Entsprechung, ohne Kontingent oder ohne Antwort.
-    // Leere Reihe: der Anbieter kennt den Wert nicht.
+    // Series of the last twenty years; null without a key, without an equivalent, without quota or without a response.
+    // Empty series: the provider does not know the security.
     private suspend fun reihe(symbol: String): TiingoKurse.Reihe? {
         val t = TiingoKurse.ticker(symbol) ?: return null
         return daten(t) { s ->
@@ -139,7 +139,7 @@ class TiingoQuelle(
         return Series(MassiveKurse.verdichten(reihe.filter { it.t >= ab }, interval))
     }
 
-    // Nur Fenster, die ganz im Verlauf eines Abrufs liegen
+    // Only windows that lie entirely within the history of one fetch
     override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
         if (interval !in TiingoKurse.ABSTAENDE || vonMs < uhr() - TiingoKurse.VERLAUF_TAGE * TAG || bisMs < vonMs) return Series(emptyList())
         return Series(MassiveKurse.verdichten(reihe(kennung)?.kerzen.orEmpty().filter { it.t in vonMs..bisMs }, interval))
@@ -149,10 +149,10 @@ class TiingoQuelle(
 
     override suspend fun splits(kennung: String): List<Splits.Split> = reihe(kennung)?.splits.orEmpty()
 
-    // Wie splits, aber null ohne Schluessel oder Antwort (fuer den Rueckfall, wenn die Hauptquelle nichts liefert)
+    // Like splits, but null without a key or response (for the fallback when the main source delivers nothing)
     suspend fun splitsOderNull(kennung: String): List<Splits.Split>? = reihe(kennung)?.splits
 
-    // Die Suche bleibt bei der Hauptquelle, sie wuerde das Kontingent der Kurse aufbrauchen
+    // Search stays with the main source, it would use up the price quota
     override suspend fun suche(text: String): List<MarketApi.SearchHit> = emptyList()
 
     override suspend fun wechselkurse(): Map<String, Double> = emptyMap()

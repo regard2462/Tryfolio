@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Widgets (5.94): frei belegbarer Schnellzugriff und Ziel einer wichtigen Schlagzeile.
+// Widgets (5.94): freely assignable quick access and target of an important headline.
 class Fassung594WidgetTest {
 
     @Test

@@ -10,19 +10,19 @@ import org.junit.Test
 import kotlin.math.PI
 import kotlin.random.Random
 
-// Fassung 5.93: leichte Simulation, abbrechbare Lotterie und eigener Zeitraum im Strategie-Labor.
+// Version 5.93: light simulation, cancellable lottery and own period in the strategy lab.
 class Fassung593StrategieLaborTest {
 
     private val tag = 86_400_000L
     private val beginn = 1_500_000_000_000L
 
-    // Kerzen aus Schlusskursen; Eroeffnung = Schluss des Vortags.
+    // Candles from closing prices; open = close of the previous day.
     private fun kerzen(schluss: List<Double>): List<Candle> = schluss.mapIndexed { i, c ->
         val o = if (i == 0) c else schluss[i - 1]
         Candle(beginn + i * tag, o, maxOf(o, c) * 1.002, minOf(o, c) * 0.998, c)
     }
 
-    // Zufallsbewegung mit festem Seed, t in Millisekunden im Tagesabstand
+    // Random walk with fixed seed, t in milliseconds at daily spacing
     private fun zufall(seed: Int, n: Int = 1500): List<Candle> {
         val r = Random(seed)
         var p = 100.0

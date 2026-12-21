@@ -20,8 +20,8 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Regionen
 
-// Flache, ruhige Flagge eines Landes als kleine Vektorgrafik (kein Emoji), gedaempft und mit feinem Rand.
-// Sie ist bewusst einfach gezeichnet: Streifen, Kreuze und wenige Formen, ohne Wappen und Sterne im Detail.
+// Flat, calm flag of a country as a small vector graphic (no emoji), muted and with a fine edge.
+// It is deliberately drawn simply: stripes, crosses and few shapes, without coats of arms and stars in detail.
 
 private val ROT = Color(0xFFC8102E)
 private val BLAU = Color(0xFF1F3F8F)
@@ -32,7 +32,7 @@ private val SCHWARZ = Color(0xFF1B1B1B)
 private val ORANGE = Color(0xFFE8782A)
 private val HELLBLAU = Color(0xFF4FA3D8)
 
-// Laendername (englisch, wie in der Wirkungskette) oder Kuerzel zum Flaggenkuerzel
+// Country name (English, as in the impact chain) or code to the flag code
 private val ZUSATZ = setOf("BG", "CY", "EE", "GR", "HR", "LT", "LV", "MT", "SK", "SI", "RO", "UA", "TR", "AR", "CL", "CO", "ID", "TH", "MY", "VN", "PH", "SA", "AE", "QA", "KW", "EG", "NG", "KE", "MA", "IS", "RS", "RU", "JO", "OM")
 
 internal fun flaggenCode(land: String): String? = when {
@@ -49,13 +49,13 @@ internal fun LandFlagge(land: String, modifier: Modifier = Modifier) {
     Canvas(modifier.width(20.dp).height(14.dp).alpha(0.9f).clip(form).border(0.5.dp, rand, form)) { zeichneFlagge(code); glanz() }
 }
 
-// Runde Flagge fuer Avatare und Filter: die Flagge fuellt die Hoehe, die Seiten werden aus der Mitte beschnitten
+// Round flag for avatars and filters: the flag fills the height, the sides are cropped from the middle
 @Composable
 internal fun LandFlaggeRund(land: String, groesse: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val code = flaggenCode(land) ?: return
     val rand = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
     Canvas(modifier.androidx_size(groesse).clip(androidx.compose.foundation.shape.CircleShape).border(0.5.dp, rand, androidx.compose.foundation.shape.CircleShape)) {
-        // Quadratische oder in der Mitte breite Flaggen (Schweiz, Kanada) nicht seitlich beschneiden, sonst fehlen Kreuz oder Seitenbalken
+        // Do not crop square flags or flags wide in the middle (Switzerland, Canada) at the sides, otherwise the cross or side bars are missing
         val breite = if (code in RUND_QUADRATISCH) size.height else size.height * 1.5f
         val seite = (size.width - breite) / 2f
         inset(left = seite, top = 0f, right = seite, bottom = 0f) { zeichneFlagge(code); glanz() }
@@ -64,7 +64,7 @@ internal fun LandFlaggeRund(land: String, groesse: androidx.compose.ui.unit.Dp, 
 
 private fun Modifier.androidx_size(d: androidx.compose.ui.unit.Dp): Modifier = this.then(Modifier.width(d).height(d))
 
-// Dezenter Glanz von oben nach unten, damit die Flaeche nicht flach wirkt
+// Subtle gloss from top to bottom, so the area does not look flat
 private fun DrawScope.glanz() {
     drawRect(
         androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.Transparent, Color.Black.copy(alpha = 0.12f))),
@@ -94,17 +94,17 @@ private fun DrawScope.streifenV(farben: List<Color>, anteile: FloatArray? = null
 
 private fun DrawScope.punkt(farbe: Color, mx: Float, my: Float, r: Float) = drawCircle(farbe, r, Offset(mx, my))
 
-// Kreuz mit Mittelpunkt bei (kx, ky) in Anteilen der Breite und Hoehe, Balkenstaerke in Anteilen der Hoehe
+// Cross with centre at (kx, ky) as fractions of width and height, bar thickness as a fraction of the height
 private fun DrawScope.kreuz(farbe: Color, kx: Float, staerke: Float) {
     val d = size.height * staerke
     drawRect(farbe, Offset(0f, size.height / 2 - d / 2), Size(size.width, d))
     drawRect(farbe, Offset(size.width * kx - d / 2, 0f), Size(d, size.height))
 }
 
-// In der runden Flagge quadratisch gezeichnet, damit das Wesentliche sichtbar bleibt
+// Drawn square in the round flag, so the essentials stay visible
 private val RUND_QUADRATISCH = setOf("CH", "CA")
 
-// Schweizer Kreuz nach Vorgabe: Arme 6/32 breit, Gesamtlaenge 20/32 der Seite, freistehend
+// Swiss cross per specification: arms 6/32 wide, total length 20/32 of the side, free-standing
 private fun DrawScope.schweizerKreuz(farbe: Color, mx: Float, my: Float, seite: Float) {
     val lang = seite * 20f / 32f
     val dick = seite * 6f / 32f
@@ -112,7 +112,7 @@ private fun DrawScope.schweizerKreuz(farbe: Color, mx: Float, my: Float, seite: 
     drawRect(farbe, Offset(mx - dick / 2, my - lang / 2), Size(dick, lang))
 }
 
-// Vereinfachtes Ahornblatt, Mittelpunkt (mx, my), r = halbe Hoehe
+// Simplified maple leaf, centre (mx, my), r = half the height
 private val AHORN = floatArrayOf(
     0f, -1f, 0.18f, -0.62f, 0.38f, -0.72f, 0.32f, -0.22f, 0.62f, -0.5f, 0.7f, -0.32f, 0.95f, -0.38f, 0.82f, -0.08f,
     0.92f, 0f, 0.5f, 0.32f, 0.58f, 0.5f, 0.06f, 0.44f, 0.06f, 0.9f,

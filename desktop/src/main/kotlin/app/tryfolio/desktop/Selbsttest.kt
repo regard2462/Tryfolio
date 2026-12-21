@@ -16,9 +16,9 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.net.URI
 
-// Prueft im fertigen Paket ohne Fenster, ob die mitgelieferte Java-Laufzeit alles kann, was die App braucht.
-// Aufruf: Tryfolio --selbsttest <Ergebnisdatei>. Arbeitet in einem eigenen Ordner neben der Ergebnisdatei,
-// nie im Datenordner der App.
+// Checks in the finished package, without a window, whether the bundled Java runtime can do everything the app needs.
+// Invocation: Tryfolio --selbsttest <result file>. Works in its own folder next to the result file,
+// never in the app's data folder.
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 internal object Selbsttest {
     fun laufen(ziel: String?): Int {
@@ -29,7 +29,7 @@ internal object Selbsttest {
         var fehler = 0
         var netzFehler = 0
         var netzOk = 0
-        // Abrufe aus dem Netz koennen am Anbieter scheitern; sie zaehlen nur, wenn keiner gelingt. Alles andere muss im Paket klappen.
+        // Fetches from the network can fail on the provider's side; they only count if none succeeds. Everything else must work in the package.
         fun pruefe(name: String, netz: Boolean = false, block: () -> String) {
             val r = runCatching(block)
             when {

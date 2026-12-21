@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 6 des Nutzertests (0.81). Ein Schluessel je Text, Platzhalter {0}, {1};
-// der Test vergleicht beide Sprachen.
+// Texts of the corrections from round 6 of the user test (0.81). One key per text, placeholders {0}, {1};
+// the test compares both languages.
 internal object Runde6Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -21,14 +21,14 @@ internal object Runde6Texte {
         "steuer.ohneFrei" to "{0} auf langfristige Gewinne, kein Freibetrag",
         "steuer.ohneFreiUS" to "{0} auf langfristige Gewinne, der Höchstsatz (je nach Einkommen 0, 15 oder 20 %), kein Freibetrag",
         "sort.nach" to "Sortiert nach {0}",
-        // Politiker: Handelstag gegen Meldetag
+        // Politicians: trading day against filing day
         "mt.titel" to "Nachbilden nach der Meldung",
         "mt.handel" to "Ab Handelstag",
         "mt.melde" to "Ab Meldetag",
         "mt.abstand" to "Abstand",
         "mt.punkte" to "{0} Pkt.",
         "mt.erkl" to "Seit {0}. Ab Meldetag heißt: Kauf und Verkauf erst am Tag der Meldung. Je kleiner der Abstand, desto besser lässt sich das Depot nach der Meldung nachbilden.",
-        // Betrag in Euro gebucht, in der Anzeige umgerechnet
+        // Amount booked in euros, converted in the display
         "rot.bias" to "Rückschau: Die Werte stehen erst heute fest, das Ergebnis fällt dadurch zu gut aus. Kein Plan für die Zukunft.",
         "stufen.neu" to "Neue Einträge geladen, antippen zum Anzeigen",
         "haus.duenn" to "unter {0}, ohne Rang",
@@ -40,12 +40,12 @@ internal object Runde6Texte {
         "nach.gebuehr" to "Die Gebühren sind {0} des Betrags. Bei kleinen Beträgen fressen feste Gebühren viel auf. Weniger Werte oder ein größerer Betrag helfen.",
         "steuer.topf" to "Nur Aktien. Der Handelskalender zählt alle Geschäfte. Derivate und Devisen stehen in anderen Töpfen.",
         "steuer.hinweise" to "Hinweise zur Steuerberechnung",
-        // Links bei Ereignissen einer Aktie
+        // Links on events of a stock
         "ev.ir" to "Zur Übertragung (Investor-Relations-Seite)",
         "ev.firma" to "Zur Firmenwebseite, dort die Übertragung suchen",
         "ev.sec" to "Meldungen der Firma bei der SEC",
         "gebucht" to "In Euro gebucht: {0}, umgerechnet zum Kurs des Buchungstags",
-        // 402: Renditezahlen messen Verschiedenes
+        // 402: return figures measure different things
         "rendite.unter" to "Die Renditen im Depot messen Verschiedenes: Startseite die Bewegung von heute, Analytics das Ergebnis gegen den Kaufpreis der offenen Positionen, Depotverlauf und Rendite die zeitgewichteten Kurse der Wertpapiere ohne Cash.",
         "ergebnis.einstand" to "gegen den Kaufpreis",
     )

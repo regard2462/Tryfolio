@@ -3,8 +3,8 @@ package app.tryfolio.engine
 import app.tryfolio.market.Rss
 import kotlin.math.abs
 
-// Faltet inhaltsgleiche oder stark aehnliche Schlagzeilen aus mehreren Feeds innerhalb eines
-// Zeitfensters zu einer Hauptmeldung plus Liste weiterer Quellen zusammen.
+// Folds identical or very similar headlines from several feeds within a
+// time window into one main report plus a list of further sources.
 object NewsFaltung084 {
 
     const val FENSTER_MS = 48L * 3_600_000L
@@ -19,10 +19,10 @@ object NewsFaltung084 {
     private val POSSESSIV = Regex("['\u2019]s\\b")
     private val TRENNER = Regex("[^\\p{L}\\p{Nd}]+")
 
-    // Kurze Fuellwoerter auf Deutsch und Englisch, die keinen eigenstaendigen Themenkern tragen.
-    // Laender- und Themenkuerzel wie "us", "eu", "uk", "ki", "ai" bleiben bewusst erhalten.
+    // Short filler words in German and English that carry no independent topic core.
+    // Country and topic abbreviations like "us", "eu", "uk", "ki", "ai" are deliberately kept.
     private val STOPPWOERTER = setOf(
-        // Deutsch
+        // German
         "ab", "aber", "alle", "alles", "als", "am", "an", "ans", "auch", "auf", "aus",
         "bei", "beim", "berichtet", "bis", "da", "das", "dem", "den", "der", "des",
         "diese", "dieser", "dieses", "durch", "ein", "eine", "einem", "einen", "einer", "eines",
@@ -34,7 +34,7 @@ object NewsFaltung084 {
         "so", "soll", "sollen", "trotz", "ueber", "um", "und", "unter", "vom", "von", "vor",
         "waehrend", "war", "waren", "was", "wegen", "wer", "werden", "wie", "wieder", "will", "wir", "wird",
         "wo", "wollen", "wurde", "wurden", "zu", "zum", "zur", "zwischen",
-        // Englisch
+        // English
         "about", "above", "after", "against", "ahead", "all", "also", "amid", "an", "and", "any", "are", "as", "at",
         "be", "been", "before", "being", "below", "between", "both", "but", "by",
         "can", "could", "do", "during", "each", "few", "for", "from",
@@ -50,7 +50,7 @@ object NewsFaltung084 {
         "yet", "you", "your",
     )
 
-    // Generische Finanz-, Termin- und Vorlagenwoerter, die allein keine inhaltliche Dublette begruenden.
+    // Generic finance, date and template words that alone do not justify a content duplicate.
     private val VORLAGEN_WOERTER = setOf(
         "q1", "q2", "q3", "q4", "fy", "ytd", "yoy", "qoq", "mom",
         "am", "pm", "et", "est", "edt", "pt", "pst", "pdt", "ct", "cst", "gmt", "utc", "cet", "cest", "mez", "mesz",
@@ -67,7 +67,7 @@ object NewsFaltung084 {
         "ergebnisse", "zahlen", "quartalszahlen", "bericht", "telefonkonferenz", "hauptversammlung",
     )
 
-    // Zerlegt eine Schlagzeile in normalisierte, aussagekraeftige Wort-Tokens.
+    // Splits a headline into normalized, meaningful word tokens.
     fun tokens(titel: String): Set<String> {
         val klein = titel.lowercase()
             .replace("\u00E4", "ae")
@@ -85,7 +85,7 @@ object NewsFaltung084 {
         return ergebnis
     }
 
-    // Jaccard-Aehnlichkeit zweier Token-Mengen.
+    // Jaccard similarity of two token sets.
     fun jaccard(a: Set<String>, b: Set<String>): Double {
         if (a.isEmpty() || b.isEmpty()) return 0.0
         var schnitt = 0
@@ -96,7 +96,7 @@ object NewsFaltung084 {
         return if (vereinigung == 0) 0.0 else schnitt.toDouble() / vereinigung.toDouble()
     }
 
-    // Prueft, ob zwei Schlagzeilen als Dubletten derselben Meldung gelten.
+    // Checks whether two headlines count as duplicates of the same report.
     fun aehnlich(
         a: Rss.Eintrag,
         b: Rss.Eintrag,
@@ -162,8 +162,8 @@ object NewsFaltung084 {
         val mitglieder: MutableList<Rss.Eintrag>,
     )
 
-    // Faltet Dubletten in einer Nachrichtenliste zusammen. Die Reihenfolge der Hauptmeldungen folgt
-    // der Eingabeliste (neueste zuerst).
+    // Folds duplicates in a news list. The order of the main reports follows
+    // the input list (newest first).
     fun falten(
         liste: List<Rss.Eintrag>,
         fensterMs: Long = FENSTER_MS,
@@ -210,7 +210,7 @@ object NewsFaltung084 {
     private fun istWeiterleitung(link: String): Boolean =
         link.contains("://news.google.com/", ignoreCase = true)
 
-    // Bevorzugt direkte Links vor Google-Weiterleitungen, dann neueste Zeit, dann Anriss vorhanden.
+    // Prefers direct links over Google redirects, then newest time, then teaser present.
     private val HAUPT_VERGLEICH = Comparator<Rss.Eintrag> { a, b ->
         val aDirekt = if (istWeiterleitung(a.link)) 1 else 0
         val bDirekt = if (istWeiterleitung(b.link)) 1 else 0

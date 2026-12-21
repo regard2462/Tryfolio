@@ -3,11 +3,11 @@ package app.tryfolio.engine
 import org.junit.Assert.*
 import org.junit.Test
 
-// Erklaerung der Trends je sichtbarer Quelle und Hacker News nur bei Technikwerten (5.97)
+// Explanation of the trends per visible source and Hacker News only for tech stocks (5.97)
 class Fassung597TrendsTest {
     @Test
     fun nurWikipediaOhneReddit() {
-        // Novo Nordisk: keine Reddit-Zeile, also kein Reddit-Satz
+        // Novo Nordisk: no Reddit row, so no Reddit sentence
         assertEquals(listOf(TrendsErklaerung.Teil.WIKIPEDIA), TrendsErklaerung.teile(TrendsErklaerung.Sichtbar(wikipedia = true)))
     }
 
@@ -78,7 +78,7 @@ class Fassung597TrendsTest {
     @Test
     fun hackerNewsNurBeiTechnik() {
         assertFalse(TrendsErklaerung.hackerNewsZeigen("Healthcare", 10, 5.0))
-        // 0 Beitraege, vorher 0,3 pro Woche: zu wenig fuer eine Zeile
+        // 0 posts, previously 0.3 per week: too few for a row
         assertFalse(TrendsErklaerung.hackerNewsZeigen("Technology", 0, 0.3))
         assertTrue(TrendsErklaerung.hackerNewsZeigen("Technology", 2, 1.0))
         assertTrue(TrendsErklaerung.hackerNewsZeigen("Communication Services", 3, 0.0))

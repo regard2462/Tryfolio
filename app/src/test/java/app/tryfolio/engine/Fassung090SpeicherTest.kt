@@ -7,10 +7,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.90, siebte Runde: Regex ohne Speicherspitze bei grossen Texten. Kotlins findAll und replace mit Umformung legen je Treffer einen
-// Matcher an, und auf Android kopiert jeder Matcher den ganzen Text. Die Stellen mit grossen Texten nutzen findAllSparsam und
-// replaceSparsam (ein Matcher ab REGEX_GROSSER_TEXT Zeichen). Jeder Test rechnet dieselbe Eingabe mit dem alten Weg (Grenze unendlich,
-// also Regex.findAll) und dem neuen Weg (Grenze null, also immer ein Matcher) und vergleicht. Alle Texte und Zahlen sind erfunden.
+// 0.90, seventh round: regex without memory peak on large texts. Kotlin's findAll and replace with transformation create one
+// Matcher per match, and on Android every Matcher copies the whole text. The places with large texts use findAllSparsam and
+// replaceSparsam (one Matcher from REGEX_GROSSER_TEXT characters on). Every test runs the same input the old way (limit infinite,
+// i.e. Regex.findAll) and the new way (limit zero, i.e. always one Matcher) and compares. All texts and numbers are made up.
 class Fassung090SpeicherTest {
     private fun <T> beide(f: () -> T): Pair<T, T> {
         val vorher = regexGrosserText
@@ -45,7 +45,7 @@ class Fassung090SpeicherTest {
 
     private fun treffer(m: MatchResult) = listOf(m.value, m.range, m.groupValues, m.groups.map { it?.value to it?.range })
 
-    // ---------------------------------------------------------------- die Hilfsfunktionen selbst
+    // ---------------------------------------------------------------- the helper functions themselves
 
     private val muster = listOf(
         Regex("<tr[^>]*>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL),
@@ -80,17 +80,17 @@ class Fassung090SpeicherTest {
         val folge = re.findAllSparsam(text)
         assertEquals(folge.count(), folge.count())
         assertEquals(folge.toList().size, re.findAll(text).count())
-        // next() liefert den Nachfolger wie bei findAll
+        // next() returns the successor as with findAll
         val a = re.findAll(text).first().next()!!
         val b = folge.first().next()!!
         assertEquals(treffer(a), treffer(b))
-        // die Treffer bleiben lesbar, auch wenn die Folge schon weiter ist
+        // the matches stay readable even when the sequence has moved on
         val alle = folge.toList()
         assertEquals(alle.map { it.groupValues[1] }, re.findAll(text).map { it.groupValues[1] }.toList())
-        // ausserhalb des Textes: derselbe Fehler
+        // outside the text: the same error
         val fehler = runCatching { re.findAllSparsam(text, text.length + 1).toList() }.exceptionOrNull()
         assertTrue(fehler is IndexOutOfBoundsException)
-        // ein anderer Textstrom (StringBuilder) liefert dasselbe
+        // a different character stream (StringBuilder) gives the same
         assertEquals(re.findAll(text).count(), re.findAllSparsam(StringBuilder(text)).count())
     }
 
@@ -107,7 +107,7 @@ class Fassung090SpeicherTest {
             assertEquals(re.pattern, soll, re.replaceSparsam(text) { "<" + it.value.length + ">" })
             assertEquals(re.pattern, soll, text.replaceSparsam(re) { "<" + it.value.length + ">" })
         }
-        // kein Treffer, Treffer am Ende, ganzer Text ein Treffer
+        // no match, match at the end, whole text one match
         val re = Regex("zzz")
         assertEquals(text, re.replaceSparsam(text) { "x" })
         assertEquals("xx", Regex(".+").replaceSparsam("a".repeat(50_000)) { "xx" })
@@ -116,7 +116,7 @@ class Fassung090SpeicherTest {
         assertEquals(Regex("b*").replace(ende) { "|" }, Regex("b*").replaceSparsam(ende) { "|" })
     }
 
-    // ---------------------------------------------------------------- umgestellte Stellen: alter und neuer Weg
+    // ---------------------------------------------------------------- converted places: old and new way
 
     private val zeilenXml = (1..40).joinToString("") { i ->
         "<tr class=\"x\"><td>Wert $i</td><td>${i * 1.5}</td><td><a href=\"/f/$i.pdf\">Datei</a></td></tr>\n"

@@ -1,32 +1,32 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/globus/langreihen.json: sehr lange Jahresreihen einzelner Laender fuer das Laenderblatt
-# (Verbraucherpreise, kurzfristiger Zins, Rendite von Staatsanleihen), aus den historischen Statistiken der Notenbanken.
+# Builds app/src/main/assets/globus/langreihen.json: very long annual series of individual countries for the country sheet
+# (consumer prices, short-term interest rate, government bond yield), from the historical statistics of the central banks.
 #
-# Quellen und Bedingungen (am 12.11.2026 an den Quellen gelesen):
+# Sources and terms (read at the sources on 12.11.2026):
 #   - Sveriges Riksbank, Historical Monetary Statistics of Sweden
 #     https://www.riksbank.se/en-gb/statistics/historical-monetary-statistics-of-sweden/
-#     Bedingungen https://www.riksbank.se/en-gb/about-the-riksbank/about-the-website/open-data--information-available-for-re-use/ :
-#     veroeffentlichtes Material der Riksbank ist "freely available and may be further used without any special consent
-#     or agreement being required", mit Quelle "Sveriges riksbank" und Datum. Bearbeitete Werte duerfen nicht als Angabe
-#     der Riksbank erscheinen: die Datei gibt die Werte deshalb unveraendert wieder.
+#     Terms https://www.riksbank.se/en-gb/about-the-riksbank/about-the-website/open-data--information-available-for-re-use/ :
+#     published material of the Riksbank is "freely available and may be further used without any special consent
+#     or agreement being required", with source "Sveriges riksbank" and date. Processed values must not appear as a statement
+#     of the Riksbank: the file therefore reproduces the values unchanged.
 #   - Norges Bank, Historical Monetary Statistics for Norway
 #     https://www.norges-bank.no/en/topics/Statistics/Historical-monetary-statistics/
-#     Bedingungen https://www.norges-bank.no/en/Disclaimer/ : Kopien des Materials sind erlaubt, "provided that Norges Bank
-#     is quoted as the source"; der Inhalt darf nicht veraendert werden. Die Werte stehen deshalb wie in der Quelle
-#     (gleiche Basis, gleiche Einheit, keine Rundung). Gerundet wird erst bei der Anzeige in der App.
-#   Beide Quellen bitten um das Zitat der Autoren; es steht je Land in der Datei (Feld "zitat") und wird aus den Tabellen
-#   selbst gelesen.
+#     Terms https://www.norges-bank.no/en/Disclaimer/ : copies of the material are permitted, "provided that Norges Bank
+#     is quoted as the source"; the content must not be altered. The values are therefore as in the source
+#     (same base, same unit, no rounding). Rounding happens only on display in the app.
+#   Both sources ask for citation of the authors; it is in the file per country (field "zitat") and is read from the tables
+#   themselves.
 #
-# Aufruf:
-#   python tools/daten/langreihen.py holen <Ordner>                      laedt die Tabellen nach <Ordner>/riksbank und <Ordner>/norges
-#   python tools/daten/langreihen.py bauen <Ordner> --stand=JJJJ-MM-TT   liest die vorhandenen Unterordner
-# Die Tabellen der Riksbank sind .xls: dafuer braucht "bauen" das Paket xlrd. Danach: python tools/daten/manifest.py bauen
+# Invocation:
+#   python tools/daten/langreihen.py holen <Ordner>                      downloads the tables into <Ordner>/riksbank and <Ordner>/norges
+#   python tools/daten/langreihen.py bauen <Ordner> --stand=JJJJ-MM-TT   reads the existing subfolders
+# The Riksbank tables are .xls: for that, "bauen" needs the package xlrd. Then: python tools/daten/manifest.py bauen
 #
-# Pflege: Die Quellen ergaenzen die Reihen unregelmaessig (Norwegen zuletzt bis 2017, Schweden bis 2012). Einmal im Jahr
-# "holen" und "bauen"; aendern sich Blattnamen oder Spalten, bricht "bauen" mit einer Meldung ab.
+# Maintenance: the sources extend the series irregularly (Norway last up to 2017, Sweden up to 2012). Once a year
+# "holen" and "bauen"; if sheet names or columns change, "bauen" aborts with a message.
 #
-# Schnittstelle der Datei: l.<ISO3>.<art> = {"a": erstes Jahr, "w": [Wert je Jahr, null bei Luecke]} mit art preise
-# (Index der Verbraucherpreise in der Basis der Quelle), zins und anleihe (Prozent im Jahresmittel).
+# Interface of the file: l.<ISO3>.<art> = {"a": first year, "w": [value per year, null for gaps]} with art preise
+# (consumer price index in the base of the source), zins and anleihe (percent as annual average).
 
 import json
 import os
@@ -56,7 +56,7 @@ def repo():
 
 
 def reihe(je_jahr):
-    # {Jahr: Wert} zu {"a": erstes Jahr, "w": [...]} ohne Luecken am Rand
+    # {year: value} to {"a": first year, "w": [...]} without gaps at the edges
     jahre = sorted(j for j, v in je_jahr.items() if v is not None)
     if len(jahre) < 30:
         raise SystemExit("Reihe zu kurz")
@@ -68,7 +68,7 @@ def zahl(v):
 
 
 def schweden(ordner):
-    import xlrd  # nur fuer die .xls der Riksbank
+    import xlrd  # only for the Riksbank .xls
 
     def blatt(wb, name):
         sh = wb.sheet_by_name(name)

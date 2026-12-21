@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// MarketWatch am Rechner: ohne offenes Fenster liest die App nichts; der Text kommt nur aus dem Artikelfenster.
+// MarketWatch on the computer: without an open window the app reads nothing; the text comes only from the article window.
 class WebBausteinTest {
     @Test
     fun ohneFensterKeinText() {

@@ -9,11 +9,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.86: „Größte Bewegungen“ zeigt dieselben Prozente wie Merkliste und Wertpapierseite und nennt den Stand, wenn er nicht heute ist.
-// Erfundene Werte.
+// 0.86: „Größte Bewegungen“ (biggest movers) shows the same percentages as watchlist and security page and states the date when it is not today.
+// Invented values.
 class Fassung0112BewegungenTest {
     private val std = 3_600_000L
-    // Dienstag, 15:00 UTC, also vor Handelsbeginn in New York
+    // Tuesday, 15:00 UTC, i.e. before trading starts in New York
     private val jetzt = 1_796_000_000_000L - (1_796_000_000_000L % 86_400_000L) + 15 * std
 
     private val stocks = listOf(
@@ -21,7 +21,7 @@ class Fassung0112BewegungenTest {
         Catalog.Stock("BETA", "Beta Beispiel", "US", "SOFTWARE", emptyList()),
     )
 
-    // Gestern +92 % gegen den Schluss davor, heute vorbörslich minus 3 %
+    // Yesterday +92 % against the close before, today pre-market minus 3 %
     private fun vorboerslich() = Quote(
         "ALFA", price = 9.7, prevClose = 10.0, regularPrice = 10.0, schlussDavor = 5.2, volume = 5e6,
         marketState = "PRE", marketTime = jetzt - 30 * 60_000L, updatedAt = jetzt,
@@ -51,7 +51,7 @@ class Fassung0112BewegungenTest {
 
     @Test(timeout = 20_000)
     fun ohneVorboerslichenKursBleibtDieLetzteSitzung() {
-        // Yahoo-Antwort vor Handelsbeginn ohne vorbörslichen Kurs: Bezug ist der Schluss davor, die Änderung die der letzten Sitzung
+        // Yahoo response before trading starts without a pre-market price: the reference is the close before, the change that of the last session
         val q = Quote("BETA", price = 20.41, prevClose = 10.63, regularPrice = 20.41, schlussDavor = 10.63, volume = 5e6, marketState = "PRE", letzteSitzung = true, marketTime = jetzt - 17 * std)
         assertEquals(q.changePct, q.sitzungPct, 1e-9)
         assertEquals(BewegungenStand.Art.LETZTE_SITZUNG, BewegungenStand.art(q, jetzt))
@@ -63,7 +63,7 @@ class Fassung0112BewegungenTest {
         assertFalse(BewegungenStand.frisch(alt, jetzt))
         assertTrue(BewegungenStand.frisch(vorboerslich(), jetzt))
         assertTrue(movers(mapOf("ALFA" to alt), stocks, jetzt).isEmpty())
-        // Wochenende und Feiertag: vier Tage alter Schluss bleibt gültig
+        // Weekend and holiday: a four days old close stays valid
         assertTrue(BewegungenStand.frisch(vorboerslich().copy(marketTime = jetzt - 4 * 24 * std), jetzt))
     }
 

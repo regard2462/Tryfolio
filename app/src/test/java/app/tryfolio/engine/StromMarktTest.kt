@@ -10,14 +10,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Strom in Europa: Leser der ENTSO-E-Antworten (XML) und der SMARD-Antworten (JSON), Tageswerte, Einordnung und Ablage,
-// ohne Netz mit kleinen selbst geschriebenen Beispielen.
+// Electricity in Europe: readers of the ENTSO-E responses (XML) and SMARD responses (JSON), daily values, classification and storage,
+// without network using small self-written examples.
 class StromMarktTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
     private fun ms(s: String) = tag(s.substring(0, 10)) * 86_400_000L + s.substring(11, 13).toLong() * 3_600_000L + s.substring(14, 16).toLong() * 60_000L
 
-    // Publication_MarketDocument mit einer Zeitreihe je Eintrag: (Beginn, Ende, Aufloesung, Punkte als Position zu Preis)
+    // Publication_MarketDocument with one time series per entry: (start, end, resolution, points as position to price)
     private class Reihe(val start: String, val ende: String, val aufloesung: String, val punkte: Map<Int, Double>)
 
     private fun dokument(vararg reihen: Reihe): String {
@@ -40,7 +40,7 @@ class StromMarktTest {
         val xml = dokument(Reihe("2026-11-12T23:00Z", "2026-11-13T23:00Z", "PT60M", stunden(preise)))
         val tage = StromMarkt.preiseLesen(xml)
         assertEquals(1, tage.size)
-        // Beginn 23:00 UTC ist Mitternacht in Mitteleuropa: Liefertag ist der 13.
+        // Start 23:00 UTC is midnight in Central Europe: delivery day is the 13th
         assertEquals(tag("2026-11-13"), tage[0].tag)
         assertEquals(75.0, tage[0].mittel, 1e-9)
         assertEquals(50.0, tage[0].min, 1e-9)
@@ -57,14 +57,14 @@ class StromMarktTest {
     }
 
     @Test fun fehlendePositionenWiederholenDenVorigenPreis() {
-        // Kurventyp A03: Position 2 und 3 fehlen und gelten wie Position 1, Position 5 bis 24 wie 4
+        // Curve type A03: positions 2 and 3 are missing and count like position 1, positions 5 to 24 like 4
         val xml = dokument(Reihe("2026-11-12T23:00Z", "2026-11-13T23:00Z", "PT60M", mapOf(1 to 10.0, 4 to 30.0)))
         val t = StromMarkt.preiseLesen(xml).single()
         assertEquals((3 * 10.0 + 21 * 30.0) / 24, t.mittel, 1e-9)
     }
 
     @Test fun zeitumstellungTagHatNurEinenLiefertag() {
-        // 25 Stunden am 26.10.2025 (Mitternacht MESZ = 22:00 UTC am 25.)
+        // 25 hours on 26.10.2025 (midnight CEST = 22:00 UTC on the 25th)
         val xml = dokument(Reihe("2025-10-25T22:00Z", "2025-10-26T23:00Z", "PT60M", stunden(List(25) { 40.0 })))
         val tage = StromMarkt.preiseLesen(xml)
         assertEquals(1, tage.size)
@@ -82,7 +82,7 @@ class StromMarktTest {
     @Test fun mehrereTageUndFeinereAufloesungGewinnt() {
         val a = Reihe("2026-11-11T23:00Z", "2026-11-12T23:00Z", "PT60M", stunden(List(24) { 10.0 }))
         val b = Reihe("2026-11-12T23:00Z", "2026-11-13T23:00Z", "PT60M", stunden(List(24) { 20.0 }))
-        // Derselbe Tag nochmals viertelstuendlich mit anderem Mittel: die feinere Reihe gilt
+        // The same day again quarter-hourly with a different mean: the finer series applies
         val c = Reihe("2026-11-12T23:00Z", "2026-11-13T23:00Z", "PT15M", stunden(List(96) { 25.0 }))
         val tage = StromMarkt.preiseLesen(dokument(a, b, c))
         assertEquals(2, tage.size)
@@ -100,7 +100,7 @@ class StromMarktTest {
         assertNull(StromMarkt.absage(dokument(Reihe("2026-11-12T23:00Z", "2026-11-13T23:00Z", "PT60M", stunden(List(24) { 1.0 })))))
         assertTrue(StromMarkt.preiseLesen("<html>Bot</html>").isEmpty())
         assertTrue(StromMarkt.preiseLesen("").isEmpty())
-        // Zeitreihe ohne Aufloesung oder ohne Punkte
+        // Time series without resolution or without points
         assertTrue(StromMarkt.preiseLesen(dokument(Reihe("2026-11-12T23:00Z", "2026-11-13T23:00Z", "P1Y", stunden(List(24) { 1.0 })))).isEmpty())
         assertTrue(StromMarkt.preiseLesen(dokument(Reihe("2026-11-12T23:00Z", "2026-11-13T23:00Z", "PT60M", emptyMap()))).isEmpty())
     }
@@ -143,7 +143,7 @@ class StromMarktTest {
         assertNull(StromMarkt.zone("US"))
     }
 
-    // ------------------------------------------------------------ Einordnung und Ablage
+    // ------------------------------------------------------------ Classification and storage
 
     private fun t(tag: Long, mittel: Double) = StromMarkt.Tag(tag, mittel, mittel - 5, mittel + 5)
 
@@ -184,7 +184,7 @@ class StromMarktTest {
         assertEquals(99.0, neu[1].mittel, 1e-9)
         assertEquals(3, StromMarkt.zusammenfuehren(neu, emptyList(), behalten = 3).size)
         assertEquals(listOf(101L, 102L), StromMarkt.zusammenfuehren(neu, emptyList(), behalten = 2).map { it.tag })
-        // Beschaedigte Zeilen fallen allein weg
+        // Damaged lines are dropped individually
         assertEquals(1, StromMarkt.tageLaden("kaputt\n5;1.0;0.0;2.0\n6;x;1;2").size)
     }
 
@@ -204,7 +204,7 @@ class StromMarktTest {
         assertEquals("https://www.smard.de/app/chart_data/410/DE/410_DE_hour_1794178800000.json", StromMarkt.smardBlockAdresse(410, 1794178800000L))
     }
 
-    // 48 Stunden; jede Quelle liefert einen festen Wert
+    // 48 hours; every source delivers a fixed value
     private fun reihen(werte: Map<String, Double>, stunden: Int = 48, bis: Int = stunden): Map<String, List<Pair<Long, Double>>> =
         werte.mapValues { (_, w) -> (0 until bis).map { it * 3_600_000L to w } }
 
@@ -224,7 +224,7 @@ class StromMarktTest {
     }
 
     @Test fun mixEndetBeiDerJuengstenStundeMitAllenQuellen() {
-        // Eine Quelle ist zwei Stunden weiter als die anderen: das Fenster endet bei der gemeinsamen Stunde
+        // One source is two hours ahead of the others: the window ends at the common hour
         val r = reihen(BASIS).toMutableMap()
         r["pv"] = r.getValue("pv") + listOf(48 * 3_600_000L to 10_000.0, 49 * 3_600_000L to 10_000.0)
         assertEquals(47 * 3_600_000L, StromMarkt.mix(r)!!.bis)
@@ -259,7 +259,7 @@ class StromMarktTest {
         assertTrue(StromMarkt.smardLaden("").isEmpty())
     }
 
-    // ------------------------------------------------------------ Texte und Kontingent
+    // ------------------------------------------------------------ Texts and quota
 
     @Test fun beideSprachenHabenDieselbenSchluessel() {
         assertEquals(StromTexte.schluessel(true), StromTexte.schluessel(false))

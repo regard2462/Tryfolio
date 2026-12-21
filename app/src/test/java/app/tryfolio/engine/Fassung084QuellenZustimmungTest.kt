@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// B29: Quellen mit inoffizieller Schnittstelle oder eingeschraenkten Bedingungen sind ohne Zustimmung aus. Zustimmen schaltet
-// genau diese Quelle ein, Entziehen schaltet sie wieder aus, andere Quellen bleiben unberuehrt.
+// B29: sources with unofficial interface or restricted terms are off without consent. Consenting switches on
+// exactly this source, withdrawing switches it off again, other sources remain untouched.
 class Fassung084QuellenZustimmungTest {
 
     @Before fun vorher() { zuruecksetzen() }
@@ -60,7 +60,7 @@ class Fassung084QuellenZustimmungTest {
     }
 
     @Test fun abrufHostsLandenBeiDerSperre() {
-        // Der Abfang bricht ab, wenn die Quelle des Hosts nutzerAus ist
+        // the interception aborts if the source of the host is nutzerAus
         val hosts = mapOf(
             "query1.finance.yahoo.com" to Q.YAHOO, "query2.finance.yahoo.com" to Q.YAHOO, "feeds.finance.yahoo.com" to Q.YAHOO,
             "api.nasdaq.com" to Q.NASDAQ, "news.google.com" to Q.GOOGLENEWS, "production.dataviz.cnn.io" to Q.CNNFG,

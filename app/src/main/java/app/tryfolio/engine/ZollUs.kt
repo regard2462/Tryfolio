@@ -7,14 +7,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 
-// Effektiver US-Zollsatz auf Einfuhren je Herkunftsland nach ETRX (CC BY 4.0, Zahlen des US Census Bureau): berechneter Zoll
-// geteilt durch Zollwert, ohne Anti-Dumping- und Ausgleichszoelle. globus/zoll-us.json (tools/daten/etrx_zoll.py) traegt je
-// Land den Satz der letzten drei Monate und den der drei Monate ein Jahr davor, in Prozent.
+// Effective US tariff rate on imports per country of origin according to ETRX (CC BY 4.0, figures of the US Census Bureau): calculated duty
+// divided by customs value, without anti-dumping and countervailing duties. globus/zoll-us.json (tools/daten/etrx_zoll.py) carries per
+// country the rate of the last three months and that of the three months one year before, in percent.
 object ZollUs {
 
     const val DATEI = "globus/zoll-us.json"
     const val SEITE = "https://etrxindex.com"
-    // Zahl der Monate, ueber die der Satz gemittelt ist
+    // Number of months over which the rate is averaged
     const val MONATE = 3
 
     class Eintrag(val jetzt: Double, val davor: Double)

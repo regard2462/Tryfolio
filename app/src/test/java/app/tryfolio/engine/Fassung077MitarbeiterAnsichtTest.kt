@@ -4,12 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// [0.77] Mitarbeiterbalken: aktueller Wert als letzter Balken, Veraenderung, Veraenderung.
+// [0.77] Employee bars: current value as the last bar, change, change.
 class Fassung077MitarbeiterAnsichtTest {
 
     private fun reihe(vararg p: Pair<Int, Long>) = p.map { MitarbeiterReihe.Punkt(it.first, it.second) }
 
-    // Wikidata fuehrt fuer Apple 147.000 (2017), 132.000 (2018) und 164.000 (2022); die Zeile darueber nennt den neueren Wert aus dem Bericht
+    // For Apple, Wikidata lists 147,000 (2017), 132,000 (2018) and 164,000 (2022); the row above states the newer value from the report
     private val apple = reihe(2017 to 147_000L, 2018 to 132_000L, 2022 to 164_000L)
 
     private fun jahre(r: List<MitarbeiterReihe.Punkt>) = r.map { it.jahr }

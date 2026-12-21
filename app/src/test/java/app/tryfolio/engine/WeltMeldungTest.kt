@@ -12,7 +12,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Mitteilung "Betrifft dein Depot": sparsam und nur bei genannten Werten im Depot.
+// Notification "Betrifft dein Depot" (affects your portfolio): sparing and only for named securities in the portfolio.
 class WeltMeldungTest {
     private fun datei(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
@@ -33,7 +33,7 @@ class WeltMeldungTest {
         val u = uebersicht("chokepoint11" to lage(-35.0), "chokepoint6" to lage(-60.0), "chokepoint1" to lage(-10.0), "chokepoint3" to lage(-80.0, vn = 3.0))
         val sp = mapOf("TWN" to Spannungen.Wert(0L, "TWN", 100, 3.0, 20_000), "UKR" to Spannungen.Wert(0L, "UKR", 100, 1.4, 20_000))
         val e = WeltMeldung.ereignisse(u, sp)
-        // Rueckgang unter 20 % zaehlt nicht, ebenso wenig zu wenig Verkehr im Vorjahr oder ein Faktor unter 2
+        // A decline below 20 % does not count, nor does too little traffic in the previous year or a factor below 2
         assertEquals(listOf("engpass:chokepoint6", "engpass:chokepoint11", "spannung:TWN"), e.map { it.groesse })
         assertTrue(e.zipWithNext().all { (a, b) -> a.staerke >= b.staerke })
         assertTrue(WeltMeldung.ereignisse(null, emptyMap()).isEmpty())
@@ -44,12 +44,12 @@ class WeltMeldungTest {
         val e = WeltMeldung.ereignisse(uebersicht("chokepoint11" to lage(-35.0)), emptyMap())
         val m = WeltMeldung.waehlen(index, e, listOf(nvidia, tsm, vw), WeltMeldung.Gemerkt(), heute)!!
         assertEquals("engpass:chokepoint11", m.ereignis.groesse)
-        // NVIDIA und TSMC sind in der Liste der Route genannt, Volkswagen nur ueber die Branche
+        // NVIDIA and TSMC are named in the route's list, Volkswagen only via the sector
         assertEquals(listOf("NVIDIA", "TSMC"), m.namen)
         assertEquals(0, m.rest)
-        // Nur Volkswagen im Depot: betroffen, aber nicht genannt, also keine Mitteilung
+        // Only Volkswagen in the portfolio: affected but not named, so no notification
         assertNull(WeltMeldung.waehlen(index, e, listOf(vw), WeltMeldung.Gemerkt(), heute))
-        // Werte nur auf der Watchlist (Anteil 0) zaehlen nicht
+        // Securities only on the watchlist (share 0) do not count
         assertNull(WeltMeldung.waehlen(index, e, listOf(Bestand(nvidia.wert, "NVIDIA", 0.0)), WeltMeldung.Gemerkt(), heute))
     }
 
@@ -74,13 +74,13 @@ class WeltMeldungTest {
         val depot = listOf(nvidia, tsm, Bestand(Wertbild("MAERSK-B.CO", "VERKEHR", "DK", "DK"), "Maersk", 0.1))
         val m = WeltMeldung.waehlen(index, e, depot, WeltMeldung.Gemerkt(), heute)!!
         val gemerkt = WeltMeldung.merken(WeltMeldung.Gemerkt(), m, heute)
-        // Am selben Tag nichts mehr
+        // Nothing more on the same day
         assertNull(WeltMeldung.waehlen(index, e, depot, gemerkt, heute))
-        // Am naechsten Tag das andere Ereignis, nicht dasselbe wieder
+        // The next day the other event, not the same again
         val zweite = WeltMeldung.waehlen(index, e, depot, gemerkt, heute + 1)
         assertNotNull(zweite)
         assertTrue(zweite!!.ereignis.groesse != m.ereignis.groesse)
-        // Nach 30 Tagen darf dasselbe Ereignis wieder kommen
+        // After 30 days the same event may come again
         val spaeter = WeltMeldung.waehlen(index, e, depot, gemerkt, heute + 31)!!
         assertEquals(m.ereignis.groesse, spaeter.ereignis.groesse)
     }
@@ -103,7 +103,7 @@ class WeltMeldungTest {
         val sp = mapOf("TWN" to Spannungen.Wert(0L, "TWN", 100, 2.5, 20_000))
         val e = WeltMeldung.ereignisse(null, sp)
         val m = WeltMeldung.waehlen(index, e, listOf(intel, tsm, vw), WeltMeldung.Gemerkt(), heute)
-        // Die Liste des Gebiets Taiwan nennt TSMC, Intel nur ueber die Branche
+        // The list of the Taiwan area names TSMC, Intel only via the sector
         assertNotNull(m)
         assertEquals(listOf("TSMC"), m!!.namen)
         assertEquals(Einflussverzeichnis.Typ.SPANNUNG, m.ereignis.typ)

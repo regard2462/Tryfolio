@@ -12,8 +12,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Abhaengigkeiten (0.77): Ein Rohstoff, den eine Firma selbst sucht oder foerdert, ist keine Abhaengigkeit vom groessten
-// Foerderland. Dazu die kurzen Laendernamen fuer Werte in Zeilen.
+// Dependencies (0.77): a commodity that a company itself explores or produces is not a dependency on the largest
+// producing country. Plus the short country names for values in rows.
 class Fassung077ErkunderTest {
     private fun datei(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
@@ -29,7 +29,7 @@ class Fassung077ErkunderTest {
 
     @Test(timeout = 20_000)
     fun erkunderHaengtNichtAmFoerderland() {
-        // Unabhaengig davon, wie der Katalog die Branche nennt
+        // Independent of what the catalog calls the sector
         for (w in listOf(
             Wertbild("GZD.V", "ROHSTOFFE", "CA", "CA", industrie = "Other Industrial Metals & Mining", beschreibung = erkunder),
             Wertbild("GZD.V", "BERGBAU", "CA", "CA", beschreibung = erkunder),
@@ -44,7 +44,7 @@ class Fassung077ErkunderTest {
             val eigen = a.single { it.typ == Typ.FOERDERT }
             assertTrue("KOBALT" in eigen.liste.map { it.schluessel })
             assertTrue(eigen.liste.size <= Kernaussagen.MAX_EIGENE)
-            // Keine Aussage ueber den Kongo und keine Zaehlung als kritischer Rohstoff
+            // No statement about the Congo and no counting as a critical commodity
             assertTrue(a.none { it.typ == Typ.ROHSTOFFE && it.land == "CD" })
             assertTrue(a.none { it.typ == Typ.KRITISCH })
         }
@@ -61,24 +61,24 @@ class Fassung077ErkunderTest {
             val t = treffer(Wertbild("X.V", null, "CA", "CA", beschreibung = text))
             assertTrue(text, t.getValue("KOBALT").selbst)
         }
-        // Foerderer mit eigenem Profil galten schon als Foerderung und zaehlen genauso
+        // Producers with their own profile already counted as production and count the same
         assertTrue(treffer(Wertbild("X.PROBE", "BERGBAU", "CA", "CA", beschreibung = "Operates a cobalt mine and a cobalt refinery.")).getValue("KOBALT").selbst)
     }
 
     @Test(timeout = 20_000)
     fun abnehmerBleibenAbhaengig() {
-        // Ein Akkuhersteller kauft Kobalt ein: Die Abhaengigkeit vom Kongo bleibt
+        // A battery manufacturer buys cobalt: the dependency on the Congo remains
         val akku = Wertbild("AKKU", null, "US", "US", beschreibung = "The company makes cathode powders that contain cobalt.")
         val t = treffer(akku)
         assertFalse(t.getValue("KOBALT").selbst)
         val a = aussagen(akku)
         assertTrue(a.none { it.typ == Typ.FOERDERT })
         assertTrue(a.any { it.typ == Typ.ROHSTOFFE && it.land == "CD" && it.liste.any { p -> p.schluessel == "KOBALT" } })
-        // Ein Autobauer ebenso
+        // A car maker likewise
         val auto = Wertbild("AUTO", "FAHRZEUGE", "DE", "DE")
         assertTrue(treffer(auto).values.none { it.selbst })
         assertTrue(aussagen(auto).none { it.typ == Typ.FOERDERT })
-        // Zulieferer des Bergbaus sind keine Foerderer
+        // Mining suppliers are not producers
         val bagger = Wertbild("BAGGER", "MASCHINEN", "US", "US", beschreibung = "Manufactures excavators and haul trucks for mining companies and uses cobalt alloys.")
         assertFalse(treffer(bagger).getValue("KOBALT").selbst)
     }
@@ -91,21 +91,21 @@ class Fassung077ErkunderTest {
         assertTrue(z.first { it.schluessel == "KOBALT" }.rohstoff!!.selbst)
     }
 
-    // ---------------------------------------------------------------- jede Branche: Rolle des Rohstoffs
+    // ---------------------------------------------------------------- every sector: role of the commodity
     private fun rolle(w: Wertbild, id: String) = treffer(w)[id]?.rolle
 
     @Test(timeout = 20_000)
     fun eigenesErzeugnisInJederBranche() {
         val faelle = listOf(
-            // Chemie: stellt Kobalt- und Nickelsalze her
+            // Chemicals: makes cobalt and nickel salts
             Wertbild("CHEM", "CHEMIE", "FI", "FI", beschreibung = "The company produces nickel, cobalt and copper chemicals for industrial customers.") to "KOBALT",
-            // Rueckgewinnung
+            // Recovery
             Wertbild("RECY", "UMWELT", "US", "US", beschreibung = "It operates plants for the recycling of lithium, cobalt and nickel from spent batteries.") to "KOBALT",
-            // Lizenzgesellschaft
+            // Royalty company
             Wertbild("ROY", "FINANZEN", "CA", "CA", beschreibung = "The company holds a portfolio of cobalt and nickel royalties and streams.") to "KOBALT",
-            // Mischkonzern mit eigener Raffinerie
+            // Conglomerate with its own refinery
             Wertbild("KONZ", "MASCHINEN", "JP", "JP", beschreibung = "Its metals segment operates a cobalt refinery and sells electrolytic cobalt.") to "KOBALT",
-            // Handelshaus mit eigener Gewinnung
+            // Trading house with its own extraction
             Wertbild("HANDEL", null, "CH", "CH", beschreibung = "The group engages in the production and marketing of copper, cobalt, zinc and nickel.") to "KOBALT",
         )
         for ((w, id) in faelle) {
@@ -113,21 +113,21 @@ class Fassung077ErkunderTest {
             val a = aussagen(w)
             assertTrue(w.symbol, a.any { it.typ == Typ.FOERDERT && it.liste.any { p -> p.schluessel == id } })
             assertTrue(w.symbol, a.none { it.typ == Typ.ROHSTOFFE && it.land == "CD" })
-            // Kein Bedarf: zaehlt weder im Embargo-Szenario noch in der Rohstoffbindung
+            // No demand: counts neither in the embargo scenario nor in the commodity tie
             assertTrue(w.symbol, Einflussverzeichnis.rohstoffeFuerWert(index, w).none { it.id == id })
         }
-        // Aluminiumhuette: Die Zahlen messen die Huettenerzeugung, die Firma ist selbst Erzeuger
+        // Aluminum smelter: the figures measure smelter production, the company is itself a producer
         val alu = Wertbild("ALU", "ROHSTOFFE", "NO", "NO", industrie = "Aluminum")
         assertEquals(Rohstoffprofil.Rolle.SELBST, rolle(alu, "ALUMINIUM"))
         assertTrue(aussagen(alu).none { it.typ == Typ.ROHSTOFFE && it.liste.any { p -> p.schluessel == "ALUMINIUM" } })
-        // Kupferhuette: Die Zahlen messen die Minen, die Huette kauft Konzentrat und bleibt abhaengig
+        // Copper smelter: the figures measure the mines, the smelter buys concentrate and stays dependent
         val huette = treffer(Wertbild("X.PROBE", null, "DE", "DE", beschreibung = "Operates blast furnaces and a steel mill."))
         assertEquals(Rohstoffprofil.Rolle.EINSATZ, huette.getValue("EISENERZ").rolle)
     }
 
     @Test(timeout = 20_000)
     fun blosseNennungIstKeineAbhaengigkeit() {
-        // Bank, Fonds, Berater: Der Rohstoff kommt nur vor
+        // Bank, fund, adviser: the commodity only occurs
         val texte = listOf(
             "The bank finances infrastructure and advises clients in the cobalt market.",
             "The fund invests in companies exposed to battery metals such as cobalt.",
@@ -144,16 +144,16 @@ class Fassung077ErkunderTest {
 
     @Test(timeout = 20_000)
     fun einsatzstoffBleibtAbhaengigkeit() {
-        // Verwendung aus der Beschreibung bekannt
+        // Use known from the description
         val zelle = Wertbild("ZELLE", null, "KR", "KR", beschreibung = "The company manufactures lithium-ion battery cells for electric vehicles.")
         assertEquals(Rohstoffprofil.Rolle.EINSATZ, rolle(zelle, "LITHIUM"))
-        // Verwendung aus der Branche bekannt, in der Beschreibung genannt
+        // Use known from the sector, named in the description
         val auto = Wertbild("AUTO2", "FAHRZEUGE", "DE", "DE", beschreibung = "The group builds cars; battery materials include cobalt.")
         assertEquals(Rohstoffprofil.Rolle.EINSATZ, rolle(auto, "KOBALT"))
-        // Bei der SEC im Rohstoffabschnitt genannt
+        // Named at the SEC in the commodity section
         val sec = Rohstoffprofil.fuer(index, Wertbild("SECX", "FINANZEN", "US", "US"), Rohstoffprofil.SecAngaben("", listOf("KOBALT"))).treffer.single()
         assertEquals(Rohstoffprofil.Rolle.EINSATZ, sec.rolle)
-        // Ein anderes Erzeugnis hinter dem Rohstoff ist kein eigenes Erzeugnis
+        // A different product behind the commodity is not an own product
         assertFalse(Rohstoffprofil.erzeugt("the company produces cobalt alloys.", 21..26))
         assertTrue(Rohstoffprofil.eingesetzt("the company produces cobalt alloys.", 21..26))
         assertTrue(Rohstoffprofil.eingesetzt("its raw materials include steel; it purchases nickel, cobalt and chromium.", 54..59))
@@ -166,72 +166,72 @@ class Fassung077ErkunderTest {
         assertTrue(Rohstoffprofil.erzeugt("designs tools with steel and mines cobalt in ontario.", 35..40))
     }
 
-    // ---------------------------------------------------------------- Befunde der Stichprobe (274 Aktien, 11.11.2026)
+    // ---------------------------------------------------------------- Findings of the sample (274 stocks, 11.11.2026)
     private val BERGBAU_INDUSTRIE = "Other Industrial Metals & Mining"
 
     @Test(timeout = 20_000)
     fun foerdererMitProduktwoertern() {
-        // Foerderer Seltener Erden, der auch Magnete baut
+        // Rare earth producer that also builds magnets
         val erden = treffer(Wertbild("SE.PROBE", "BERGBAU", "US", "US", industrie = BERGBAU_INDUSTRIE, beschreibung = "Produces rare earth materials. It owns and operates a rare earth mine and manufactures NdFeB permanent magnets."))
         assertEquals(setOf("SELTENE_ERDEN"), erden.keys)
         assertTrue(erden.getValue("SELTENE_ERDEN").selbst)
-        // Lithiumfoerderer, der seine Abnehmer nennt
+        // Lithium producer that names its buyers
         val lithium = treffer(Wertbild("LI.PROBE", null, "BR", "BR", industrie = BERGBAU_INDUSTRIE, beschreibung = "Engages in the exploration and development of lithium deposits in Brazil. It serves lithium-ion battery supply chain for electric vehicle industries."))
         assertEquals(setOf("LITHIUM"), lithium.keys)
         assertTrue(lithium.getValue("LITHIUM").selbst)
-        // Erkunder mit Raffinerie: keine Rohstoffe aus der Lieferkette der Abnehmer
+        // Explorer with a refinery: no commodities from the buyers' supply chain
         val raffinerie = treffer(Wertbild("RA.PROBE", null, "CA", "CA", industrie = BERGBAU_INDUSTRIE, beschreibung = "Engages in the acquisition and exploration of resource properties. The company explores cobalt, copper, and silver deposits. It also operates a hydrometallurgical cobalt refinery for producing battery materials for the electric vehicle supply chain."))
         assertEquals(setOf("KOBALT", "KUPFER", "SILBER"), raffinerie.keys)
         assertTrue(raffinerie.values.all { it.selbst })
-        // Mineralsande: Titandioxid ist das eigene Erzeugnis
+        // Mineral sands: titanium dioxide is its own product
         val sande = treffer(Wertbild("MS.PROBE", null, "AU", "AU", industrie = BERGBAU_INDUSTRIE, beschreibung = "Engages in the mining and processing of mineral sands. It produces zircon and titanium dioxide products of rutile and ilmenite."))
         assertTrue(sande.getValue("TITAN").selbst)
-        // Kupferfoerderer, der die Verwendung seines Metalls beschreibt
+        // Copper producer that describes the use of its metal
         val kupfer = treffer(Wertbild("CU.PROBE", null, "CL", "CL", industrie = "Copper", beschreibung = "Mines copper, which is used in wind turbines, solar panels and electric motors."))
         assertEquals(setOf("KUPFER"), kupfer.keys)
-        // Ein Stahlwerk steht im Katalog unter Bergbau, kauft Zink aber ein
+        // A steel works is listed under mining in the catalog, but buys zinc
         val stahl = treffer(Wertbild("ST.PROBE", "BERGBAU", "DE", "DE", industrie = "Steel", beschreibung = "Operates blast furnaces and produces galvanized sheet using zinc."))
         assertEquals(Rohstoffprofil.Rolle.EINSATZ, stahl.getValue("ZINK").rolle)
         assertEquals(Rohstoffprofil.Rolle.EINSATZ, stahl.getValue("EISENERZ").rolle)
-        // Rechenzentren fuer Kryptowaehrungen sind kein Bergbau
+        // Data centers for cryptocurrencies are not mining
         assertFalse(Rohstoffprofil.bergbau(Wertbild("BT.PROBE", null, "US", "US"), "", "is a bitcoin mining company with copper busbars in its data centers."))
-        // Phosphat aus eigenen Minen
+        // Phosphate from own mines
         assertTrue(treffer(Wertbild("PH.PROBE", "CHEMIE", "US", "US", beschreibung = "Owns and operates phosphate rock mines and produces phosphate fertilizers.")).getValue("PHOSPHAT").selbst)
     }
 
     @Test(timeout = 20_000)
     fun produktwoerterOhneHersteller() {
         fun ids(text: String, industrie: String? = null) = treffer(Wertbild("X.PROBE", null, "US", "US", industrie = industrie, beschreibung = text)).keys
-        // Batteriehersteller ist kein Fahrzeugbauer
+        // A battery manufacturer is not a vehicle maker
         val zellen = ids("The company offers automotive batteries, which include lithium-ion battery cells and packs for use in electric vehicle batteries.")
         assertTrue("LITHIUM" in zellen)
         assertFalse("SELTENE_ERDEN" in zellen)
-        // Fahrzeugbauer bleibt
+        // A vehicle maker stays
         assertTrue("SELTENE_ERDEN" in ids("Designs, manufactures and sells electric vehicles."))
-        // Lichtleiter-Sensoren in Medizingeraeten sind keine Glasfaserfertigung
+        // Fiber-optic sensors in medical devices are not fiber-optic manufacturing
         assertFalse("GERMANIUM" in ids("Offers a pressure guidewire and fiber optic sensor solutions used in medical devices."))
         assertTrue("GERMANIUM" in ids("Manufactures optical fiber and fiber optic cables for telecom networks."))
-        // Netzbetreiber
+        // Grid operator
         assertFalse("GOLD" in ids("The wholesale segment provides interconnection services and broadband access."))
         assertFalse("GOLD" in ids("Provides mobile connectivity solutions to communications service providers."))
         assertTrue("GOLD" in ids("Designs and manufactures electronic connectors and sensors."))
-        // Karbonat- und Festoxidzellen brauchen kein Platin
+        // Carbonate and solid oxide cells need no platinum
         assertFalse("PLATIN" in ids("Engages in the production of high temperature fuel cells based on carbonate fuel cell technology."))
         assertTrue("PLATIN" in ids("Develops hydrogen fuel cells for heavy trucks."))
-        // Vermieter und Fluggesellschaften bauen nichts
+        // Lessors and airlines build nothing
         val vermieter = ids("The leasing segment owns, leases, manages, and sells aircraft and aircraft engines, including 47 commercial aircraft.")
         assertFalse("TITAN" in vermieter)
         assertFalse("NICKEL" in vermieter)
         assertFalse("TITAN" in ids("Operates a fleet of 300 commercial aircraft."))
         assertTrue("NICKEL" in ids("Designs and produces commercial and defense aircraft engines."))
         assertFalse("NICKEL" in ids("Sells tooling systems used in the manufacture of airframes, aero engines, trucks and automobiles."))
-        // Farbenhersteller: Die Laenderzahlen fuer Titan messen Titanschwamm und gelten fuer Pigment nicht
+        // Paint manufacturer: the country figures for titanium measure titanium sponge and do not apply to pigment
         assertFalse("TITAN" in ids("Manufactures paints and coatings based on titanium dioxide pigments."))
     }
 
     @Test(timeout = 20_000)
     fun unternehmenNurBeiEigenenAngaben() {
-        // Die Aussage nennt Aluminium aus der Industrie; die Firmenangabe (Lithium) steht nicht in der Liste
+        // The statement names aluminum from the industry; the company's figure (lithium) is not in the list
         val w = Wertbild("QX.PROBE", "FAHRZEUGE", "US", "US", industrie = "Auto Parts", beschreibung = "Develops solid-state lithium-metal battery technology.")
         val a = aussagen(w).firstOrNull { it.typ == Typ.ROHSTOFFE }
         if (a != null && a.liste.none { it.schluessel == "LITHIUM" }) assertFalse(a.firma)
@@ -247,7 +247,7 @@ class Fassung077ErkunderTest {
         val t = mit("Agricultural Inputs", integriert).getValue("PHOSPHAT")
         assertTrue(t.selbst)
         assertEquals(Rohstoffprofil.ERZEUGUNG, t.verwendung)
-        // Ohne eigenen Bergbau bleibt Phosphat ein Einsatzstoff
+        // Without own mining phosphate remains an input material
         val kauf = "Beta ASA produces nitrogen fertilizers and NPK compounds. The company sells phosphate fertilizers and crop nutrition products to farmers."
         assertFalse(mit("Agricultural Inputs", kauf).getValue("PHOSPHAT").selbst)
     }
@@ -260,7 +260,7 @@ class Fassung077ErkunderTest {
         assertFalse("Antimon aus Zukauf", t.getValue("ANTIMON").selbst)
         assertTrue(t.getValue("ANTIMON").einsatz)
         assertTrue(t.getValue("LITHIUM").selbst)
-        // Wer das Metall selbst abbaut, bleibt Erzeuger
+        // Whoever mines the metal itself remains a producer
         val grube = "Gamma Corp. operates an antimony mine and produces antimony metal. It also makes antimony trioxide from antimony metal."
         assertTrue(mit("Other Industrial Metals & Mining", grube).getValue("ANTIMON").selbst)
     }
@@ -276,7 +276,7 @@ class Fassung077ErkunderTest {
         assertTrue(mit("Auto Parts", haendler).isEmpty())
         assertTrue(mit("Auto Parts", software).isEmpty())
         assertTrue("KUPFER" in mit("Auto Parts", bauteile))
-        // Ohne Beschreibung gilt die Industrie wie bisher
+        // Without a description the industry applies as before
         assertTrue("KUPFER" in mit("Auto Parts", ""))
     }
 
@@ -296,9 +296,9 @@ class Fassung077ErkunderTest {
             assertEquals(text, 2.0, a.single { it.typ == Typ.FOERDERT }.zahl, 0.0)
             assertTrue(a.none { it.typ == Typ.ROHSTOFFE })
         }
-        // Nur genannte Metalle: Die Industrie "Gold" liefert keine Zeile dazu
+        // Only named metals: the industry "Gold" delivers no line for it
         assertTrue("PLATIN" !in treffer(Wertbild("L.PROBE", null, "CA", "CA", industrie = "Gold", beschreibung = texte[0])))
-        // Eine Mine mit Abgaben an Lizenzgeber ist keine Lizenzfirma, "Upstream Corporation" ebenso nicht
+        // A mine paying royalties to licensors is not a royalty company, nor is "Upstream Corporation"
         val mine = Wertbild("M.PROBE", null, "CA", "CA", industrie = "Gold", beschreibung = "Digger Inc. operates a gold mine in Ontario and pays royalties to the land owner.")
         assertEquals(Rohstoffprofil.FOERDERUNG, treffer(mine).getValue("GOLD").verwendung)
         val alu = Wertbild("U.PROBE", null, "US", "US", industrie = "Aluminum", beschreibung = "Smelt Inc. produces aluminum. It was formerly known as Smelt Upstream Corporation.")

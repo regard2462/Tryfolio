@@ -2,23 +2,23 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.Candle
 
-// [0.83] Was bewegt den Kurs: Beta eines Werts gegen Leitindex, Zinsen (10-jaehrige Rendite), Dollar und Ölpreis aus den
-// Tagesrenditen der letzten zwei Jahre. Je Faktor eine eigene einfache Regression (kleinste Quadrate mit
-// Achsenabschnitt), R² dazu als Aussagekraft. Gleiche Boersentage: Beide Reihen werden auf die gemeinsamen Tage
-// gelegt, die Rendite laeuft von gemeinsamem Tag zu gemeinsamem Tag. Ohne mindestens MIN_TAGE gemeinsame Renditen oder bei
-// einer konstanten Reihe gibt es kein Ergebnis. Rechenergebnis aus der Vergangenheit, keine Vorhersage.
-// Grenze: Schliessen Boerse und Faktor zu verschiedenen Zeiten (Europa gegen US-Zinsen), faellt das Beta eher zu klein
-// aus (siehe Aktienkennzahlen, dort deshalb Wochenkurse).
+// [0.83] What moves the price: beta of an asset against the benchmark index, interest rates (10-year yield), dollar and oil price from the
+// daily returns of the last two years. Per factor its own simple regression (least squares with
+// intercept), R² with it as explanatory power. Same trading days: both series are laid on the common
+// days, the return runs from common day to common day. Without at least MIN_TAGE common returns or with
+// a constant series there is no result. Calculated result from the past, not a forecast.
+// Limitation: if exchange and factor close at different times (Europe against US rates), the beta tends to come out too
+// small (see Aktienkennzahlen, which therefore uses weekly prices).
 object Kursfaktoren {
     enum class Faktor(val differenz: Boolean) {
-        // differenz: Aenderung in Prozentpunkten statt Rendite (Zinsen)
+        // differenz: change in percentage points instead of return (interest rates)
         INDEX(false), ZINS(true), DOLLAR(false), OEL(false);
 
-        // Reihe bei Yahoo; INDEX hat je Boerse ein eigenes Kuerzel
+        // Series at Yahoo; INDEX has its own symbol per exchange
         val symbol: String? get() = when (this) { INDEX -> null; ZINS -> "^TNX"; DOLLAR -> "DX-Y.NYB"; OEL -> "CL=F" }
     }
 
-    // beta: Steigung der Rendite des Werts je Rendite des Faktors (Zinsen: je Prozentpunkt, als Anteil)
+    // beta: slope of the asset's return per return of the factor (interest rates: per percentage point, as a fraction)
     class Beta(val faktor: Faktor, val beta: Double, val r2: Double, val renditen: Int, val von: Long, val bis: Long)
 
     class Ergebnis(val betas: List<Beta>, val index: String) {
@@ -28,7 +28,7 @@ object Kursfaktoren {
     const val MIN_TAGE = 250
     const val FENSTER_TAGE = 730
 
-    // Welche Faktoren fuer eine Art sinnvoll sind: Aktien alle vier, ETFs und Krypto nur Index und Dollar
+    // Which factors make sense for a type: stocks all four, ETFs and crypto only index and dollar
     fun faktorenFuer(aktie: Boolean): List<Faktor> = if (aktie) Faktor.entries else listOf(Faktor.INDEX, Faktor.DOLLAR)
 
     private fun tage(k: List<Candle>, nurPositiv: Boolean): Map<Long, Double> {
@@ -40,7 +40,7 @@ object Kursfaktoren {
         return m
     }
 
-    // Einzelne Regression; null bei zu wenig gemeinsamen Tagen oder konstanter Reihe
+    // Single regression; null with too few common days or a constant series
     fun beta(wert: List<Candle>, reihe: List<Candle>, faktor: Faktor): Beta? {
         val w = tage(wert, true)
         val f = tage(reihe, !faktor.differenz)
@@ -64,13 +64,13 @@ object Kursfaktoren {
         return Beta(faktor, b, r2, n, tg.first(), tg.last())
     }
 
-    // Alle Faktoren mit Reihe; null, wenn keiner ein Ergebnis hat
+    // All factors with a series; null if none has a result
     fun rechnen(wert: List<Candle>, reihen: Map<Faktor, List<Candle>>, indexName: String): Ergebnis? {
         val liste = Faktor.entries.mapNotNull { f -> reihen[f]?.let { beta(wert, it, f) } }
         return if (liste.isEmpty()) null else Ergebnis(liste, indexName)
     }
 
-    // Aussagekraft in Worten: unter 0,10 schwach, ab 0,30 deutlich
+    // Explanatory power in words: below 0.10 weak, from 0.30 clear
     enum class Kraft { SCHWACH, MITTEL, DEUTLICH }
 
     fun kraft(r2: Double): Kraft = when {
@@ -79,6 +79,6 @@ object Kursfaktoren {
         else -> Kraft.SCHWACH
     }
 
-    // Wirkung als Prozent je 1 Prozent Bewegung des Faktors (Zinsen: je Prozentpunkt)
+    // Effect as percent per 1 percent movement of the factor (interest rates: per percentage point)
     fun wirkungProzent(b: Beta): Double = if (b.faktor.differenz) b.beta * 100.0 else b.beta
 }

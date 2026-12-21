@@ -10,11 +10,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 15: ETF-Bestand mit Kuerzel fuer jede Position (Gattungen), Abgaenge und Fuehrung (Intel-aehnlicher Datensatz),
-// Einstiegskurse ohne pruefbaren Preis, Rest in Prozent, Namen aus Meldungen.
+// round 15: ETF holdings with ticker for every position (share classes), departures and leadership (Intel-like data set),
+// entry prices without checkable price, rest in percent, names from filings.
 class Fassung081R15Test {
 
-    // ------------------------------------------------------------ N-PORT: Kuerzel je Position
+    // ------------------------------------------------------------ N-PORT: ticker per position
 
     private fun pos(name: String, titel: String, cusip: String, anteil: Double, isin: String = "") =
         NportBestand.Position(name, titel, isin, cusip, anteil, "EC", 1_000.0)
@@ -29,13 +29,13 @@ class Fassung081R15Test {
     }
 
     @Test fun alleGattungenBekommenEinKuerzelOhneIsinInDerMeldung() {
-        // Meldung ohne ISIN: CUSIP oder Klasse im Titel entscheiden, der Name allein trifft in der App nichts Eindeutiges
+        // filing without ISIN: CUSIP or class in the title decide, the name alone matches nothing unambiguous in the app
         val e = NportBestand.Ergebnis(
             "Test Fund", "S1", "2026-06-30",
             listOf(
                 pos("ALPHABET INC", "ALPHABET INC-CL A", "02079K305", 4.0),
                 pos("ALPHABET INC", "ALPHABET INC-CL C", "02079K107", 3.0),
-                // ohne CUSIP: Name und Klasse
+                // without CUSIP: name and class
                 pos("BERKSHIRE HATHAWAY INC", "BERKSHIRE HATHAWAY INC-CL B", "", 2.0),
                 pos("FOX CORP", "FOX CORP-CLASS A", "", 0.2),
                 pos("FOX CORP", "FOX CORP-CLASS B", "", 0.1),
@@ -44,7 +44,7 @@ class Fassung081R15Test {
                 pos("APPLE INC", "APPLE INC", "037833100", 6.0),
             ),
         )
-        // Der Name allein ergibt fuer die Gattungen dasselbe Kuerzel: es darf nicht fuer beide gelten
+        // the name alone yields the same ticker for the share classes: it must not apply to both
         val symbole = mapOf("ALPHABET INC" to "GOOGL", "BERKSHIRE HATHAWAY INC" to "BRK-B", "FOX CORP" to "FOXA", "NEWS CORP" to "NWSA", "APPLE INC" to "AAPL")
         val k = NportBestand.komponenten(e, symbole, emptyMap())
         assertEquals(8, k.size)
@@ -58,9 +58,9 @@ class Fassung081R15Test {
         assertEquals("NWSA", s("NEWS CORP-CLASS A"))
         assertEquals("NWS", s("NEWS CORP-CLASS B"))
         assertEquals("AAPL", s("APPLE INC"))
-        // Jede Position hat ein Kuerzel
+        // every position has a ticker
         assertTrue(k.all { it.symbol.isNotBlank() })
-        // Die ISIN aus der CUSIP geht an die Komponente (spaetere Aufloesung ueber die ISIN)
+        // the ISIN from the CUSIP goes to the component (later resolution via the ISIN)
         assertEquals("US02079K3059", k.first { it.name.endsWith("A") }.isin)
     }
 
@@ -81,16 +81,16 @@ class Fassung081R15Test {
         assertFalse(NportBestand.anleihenListe(listOf("Apple", "Microsoft", "Nvidia", "Alphabet A")))
     }
 
-    // ------------------------------------------------------------ Rest in Prozent
+    // ------------------------------------------------------------ rest in percent
 
     @Test fun restRundetSoDassDieGezeigteSummeHundertErgibt() {
         val p = (1..10).map { Durchschau.Position("S$it", "Name $it", 0.00115) }
         val k = EtfStreuung.kennzahlen(p)!!
-        // 10 mal 0,115 Prozent = 1,15 Prozent: gerundet 1,2; der Rest 98,8, nicht 98,9
+        // 10 times 0.115 percent = 1.15 percent: rounded 1.2; the rest 98.8, not 98.9
         assertEquals(98.8, EtfStreuung.restProzent(k), 1e-9)
     }
 
-    // ------------------------------------------------------------ Warnzeichen: Interims-Doppelspitze endet, die Person bleibt
+    // ------------------------------------------------------------ warning signs: interim dual leadership ends, the person stays
 
     private fun html(vararg absaetze: String) = "<html><head><title>8-K</title></head><body>" + absaetze.joinToString("") { "<p>$it</p>" } + "</body></html>"
 
@@ -101,12 +101,12 @@ class Fassung081R15Test {
             "<b>Item 9.01</b> Financial Statements and Exhibits",
         )
         assertEquals(AchtK.Rolle.KEINE, AchtK.rolleLesen(d, "Example Corp"))
-        // Ein echter Abgang des Finanzchefs im selben Dokument bleibt ein Abgang
+        // a real departure of the CFO in the same document stays a departure
         val echt = html("<b>Item 5.02</b> Departure", "On May 1, 2025, Fred Finanz resigned as Chief Financial Officer of the Company.", "<b>Item 9.01</b>")
         assertEquals(AchtK.Rolle.CFO, AchtK.rolleLesen(echt, "Example Corp"))
     }
 
-    // ------------------------------------------------------------ Fuehrung eines Intel-aehnlichen Werts
+    // ------------------------------------------------------------ leadership of an Intel-like stock
 
     private fun g(p: String, r: String, t: String, d: String) =
         SecInsider.Geschaeft(a = "0001-$p-$d", k = "XYZ", e = "Xyz Corp", p = p, r = r, t = t, kauf = false, d = d)
@@ -119,11 +119,11 @@ class Fassung081R15Test {
 
     @Test fun ausgeschiedeneNachAltemUndNachAbgangsmeldung() {
         val aus = KonzernQuellen.ausgeschiedene(meldungen, "XYZ", listOf("Gus Gone" to "2025-03-01", "Nina Neu" to "2026-01-01", "Ede Eins" to "2025-01-01"))
-        // Alt Anton: juengste Meldung mehr als 18 Monate vor der juengsten des Werts
+        // Alt Anton: latest filing more than 18 months before the stock's latest
         assertTrue(aus.any { Konzern.gleichePerson(it, "Anton Alt") })
-        // Gus Gone: Abgangsmeldung, nie ein Form 4
+        // Gus Gone: departure filing, never a Form 4
         assertTrue(aus.any { Konzern.gleichePerson(it, "Gus Gone") })
-        // Nina Neu und Ede Eins haben nach dem Tag der Abgangsmeldung noch gemeldet: sie bleiben
+        // Nina Neu and Ede Eins have still filed after the day of the departure notice: they stay
         assertFalse(aus.any { Konzern.gleichePerson(it, "Nina Neu") })
         assertFalse(aus.any { Konzern.gleichePerson(it, "Ede Eins") })
     }
@@ -131,7 +131,7 @@ class Fassung081R15Test {
     @Test fun nachWikidataUndMeldungenGibtEsGenauEinenCeoUndKeinenAusgeschiedenen() {
         val sec = Runde9a.sekCeoBereinigt(KonzernQuellen.fuehrungAusMeldungen(meldungen, "XYZ"))
         val aus = KonzernQuellen.ausgeschiedene(meldungen, "XYZ")
-        // Wikidata fuehrt den frueheren Chef als CEO und Mitglied ohne Enddatum, dazu die neue Chefin
+        // Wikidata lists the former chief as CEO and member without end date, plus the new chief
         val wd = listOf(
             Konzern.Person("Anton Alt", rollen = listOf(Konzern.Rolle.CEO, Konzern.Rolle.MITGLIED), seit = "2021"),
             Konzern.Person("Nina Neu", rollen = listOf(Konzern.Rolle.CEO, Konzern.Rolle.MITGLIED), seit = "2022"),
@@ -139,9 +139,9 @@ class Fassung081R15Test {
         val leitung = Runde9a.genauEinCeo(Konzern.personenZusammen(Runde9a.leitungAbgleich(wd, sec, aus), sec))
         assertEquals(listOf("Nina Neu"), leitung.filter { Konzern.Rolle.CEO in it.rollen }.map { it.name })
         assertTrue(leitung.none { Konzern.gleichePerson(it.name, "Anton Alt") })
-        // Bea Bereich bleibt als Mitglied der Fuehrung, nicht als CEO
+        // Bea Bereich stays as a member of the leadership, not as CEO
         assertTrue(leitung.any { Konzern.gleichePerson(it.name, "Bea Bereich") && Konzern.Rolle.CEO !in it.rollen })
-        // Der Kopf nennt die Chefin
+        // the header names the female chief
         assertEquals("Nina Neu", Konzern.ceo(leitung)?.name)
     }
 
@@ -150,7 +150,7 @@ class Fassung081R15Test {
         val wd = listOf(Konzern.Person("Tia Tester", rollen = listOf(Konzern.Rolle.CEO, Konzern.Rolle.MITGLIED), seit = "2025"))
         val leitung = Runde9a.genauEinCeo(Konzern.personenZusammen(Runde9a.leitungAbgleich(wd, sec), sec))
         assertEquals(listOf("Tia Tester"), leitung.filter { Konzern.Rolle.CEO in it.rollen }.map { it.name })
-        // Co-CEOs (alle nur mit Teilbezeichnung) bleiben beide
+        // co-CEOs (all only with partial title) both stay
         val co = listOf(
             Konzern.Person("Ann Alpha", rollen = listOf(Konzern.Rolle.CEO), titel = "Co-CEO"),
             Konzern.Person("Ben Beta", rollen = listOf(Konzern.Rolle.CEO), titel = "Co-CEO"),
@@ -158,15 +158,15 @@ class Fassung081R15Test {
         assertEquals(2, Runde9a.genauEinCeo(co).count { Konzern.Rolle.CEO in it.rollen })
     }
 
-    // ------------------------------------------------------------ Einstiegskurse: nichts verschwindet
+    // ------------------------------------------------------------ entry prices: nothing disappears
 
     @Test fun preisOhnePruefungStehtUnterKursNichtVergleichbarStattZuVerschwinden() {
         val tag = 20_000L
         fun kauf(person: String, symbol: String, preis: Double) = CopyUebersicht.Geschaeft(person, symbol, symbol, true, tag, 10_000.0, preis)
         val geschaefte = listOf(
-            kauf("p1", "NOSPLIT", 10_000.0),   // kein Schlusskurs, keine Splitdaten, Preis gegen heute minus 99 Prozent
-            kauf("p1", "PRUEFBAR", 100.0),     // Schlusskurs da und gleich dem Preis
-            kauf("p1", "NURLEICHT", 130.0),    // kein Schlusskurs, keine Splitdaten, nur 23 Prozent im Minus
+            kauf("p1", "NOSPLIT", 10_000.0),   // no closing price, no split data, price against today minus 99 percent
+            kauf("p1", "PRUEFBAR", 100.0),     // closing price there and equal to the price
+            kauf("p1", "NURLEICHT", 130.0),    // no closing price, no split data, only 23 percent down
         )
         val e = CopyUebersicht.einstiege(
             geschaefte, kurs = { s, _ -> if (s == "PRUEFBAR") 100.0 else null }, aktuell = { 100.0 },
@@ -174,10 +174,10 @@ class Fassung081R15Test {
         )
         val ab = CopyUebersicht.abschlaege(e.gehalten)
         val aufteilung = Runde11.aufteilen(ab)
-        // Nichts verschwindet: jeder Wert steht in der Rangliste oder im Abschnitt "nicht vergleichbar"
+        // nothing disappears: every stock is in the ranking or in the section "nicht vergleichbar" (not comparable)
         assertEquals(setOf("NOSPLIT", "NURLEICHT"), aufteilung.nichtVergleichbar.map { it.symbol }.toSet())
         assertTrue(aufteilung.rangliste.none { it.ungeprueft })
-        // PRUEFBAR: Preis gleich Kurs, kein Abschlag, steht in keiner Liste (kein Verlust gegen den Einstieg)
+        // PRUEFBAR: price equals quote, no discount, is in no list (no loss against the entry)
         assertTrue(ab.none { it.symbol == "PRUEFBAR" })
     }
 
@@ -186,7 +186,7 @@ class Fassung081R15Test {
         assertEquals("2 Werte", app.tryfolio.i18n.Runde11Texte.t("nv.anzahl", "2"))
     }
 
-    // ------------------------------------------------------------ Order: der getippte Preis bleibt
+    // ------------------------------------------------------------ order: the typed price stays
 
     @Test fun orderBehaeltDenGetipptenPreisBeiMengenAenderungUndVerliertIhnBeiNeuemPreis() {
         val now = 1_772_600_000_000L
@@ -203,14 +203,14 @@ class Fassung081R15Test {
         assertEquals("", neu.limitWaehrung)
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texteDerRunde15SindInBeidenSprachenVorhanden() {
         assertEquals(Runde15Texte.schluessel(true), Runde15Texte.schluessel(false))
         assertEquals(app.tryfolio.i18n.Runde11Texte.schluessel(true), app.tryfolio.i18n.Runde11Texte.schluessel(false))
     }
 
-    // ------------------------------------------------------------ Kette der Nasdaq allein
+    // ------------------------------------------------------------ Nasdaq chain alone
 
     @Test fun nasdaqKetteAlsErsatzFuerDieErsteQuelle() {
         val jetzt = 1_800_000_000L

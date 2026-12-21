@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 8, Teil a (Handeln, Orders, Profil, Zugänge, Erscheinungsbild). Ein Schlüssel je Text,
-// Platzhalter {0}, {1}, {2}; der Test vergleicht beide Sprachen.
+// Texts of the corrections from round 8, part a (trading, orders, profile, access credentials, appearance). One key per text,
+// placeholders {0}, {1}, {2}; the test compares both languages.
 internal object Runde8aTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

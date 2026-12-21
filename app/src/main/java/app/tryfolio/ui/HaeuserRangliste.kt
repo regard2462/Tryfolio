@@ -41,11 +41,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-// [0.77] Rangliste der Analystenhaeuser nach Trefferanteil (Datei analysten/haeuser.json): als Werkzeug und als
-// aufklappbarer Abschnitt im Analystenblatt einer Aktie. Das Mass ist sachlich: Anteil der Urteile, nach denen die Aktie
-// in Richtung des Urteils gegen ihren Index lief, und der mittlere Vorsprung.
+// [0.77] Ranking of analyst firms by hit rate (file analysten/haeuser.json): as a tool and as an
+// expandable section in a stock's analyst sheet. The measure is factual: share of ratings after which the stock
+// moved in the direction of the rating against its index, and the mean lead.
 
-// Gelesene Datei, einmal je Programmlauf.
+// File read, once per program run.
 internal object HaeuserBestand {
     private var gelesen = false
     private var liste: Haeuserliste.Liste? = null
@@ -63,7 +63,7 @@ internal object HaeuserBestand {
     fun bereit(): Pair<Boolean, Haeuserliste.Liste?> = gelesen to liste
 }
 
-// Liste im Hintergrund lesen; erstes Glied: Lesen abgeschlossen.
+// Read the list in the background; first element: reading finished.
 @Composable
 internal fun haeuserliste(): Pair<Boolean, Haeuserliste.Liste?> {
     val stand by produceState(HaeuserBestand.bereit()) {
@@ -72,11 +72,11 @@ internal fun haeuserliste(): Pair<Boolean, Haeuserliste.Liste?> {
     return stand
 }
 
-// Zeile eines Hauses: Rang und Name, Trefferanteil, Balken (Strich bei 50 %), Zahl der Urteile und Vorsprung.
+// Line of a firm: rank and name, hit rate, bar (stroke at 50 %), number of ratings and lead.
 @Composable
 internal fun HausRangZeile(rang: Int, h: Haeuserliste.Haus, sortierung: Haeuserliste.Sortierung = Haeuserliste.Sortierung.TREFFER) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Sortiert nach "Gesichert": der gesicherte Wert ist die Hauptzahl, der Trefferanteil steht klein bei den Urteilen
+    // Sorted by "Gesichert" (Secured): the secured value is the main number, the hit rate is small next to the ratings
     val gesichert = sortierung == Haeuserliste.Sortierung.GESICHERT
     val haupt = if (gesichert) Haeuserliste.gesichert(h) else h.quote
     Column(Modifier.fillMaxWidth().alpha(if (rang == 0) 0.55f else 1f).padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -88,7 +88,7 @@ internal fun HausRangZeile(rang: Int, h: Haeuserliste.Haus, sortierung: Haeuserl
         }
         Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-            // Über der Zufallsmarke von 50 % dezent grün, darunter dezent rot
+            // Above the chance mark of 50 % subtly green, below it subtly red
             val signal = LocalSignal.current
             Box(Modifier.fillMaxWidth(haupt.toFloat().coerceIn(0f, 1f)).fillMaxHeight().balken((if (haupt >= 0.5) signal.up else signal.down).copy(alpha = 0.8f)))
             Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.background))
@@ -104,7 +104,7 @@ internal fun HausRangZeile(rang: Int, h: Haeuserliste.Haus, sortierung: Haeuserl
     }
 }
 
-// Zeile mit Stand und Zeitraum der Daten.
+// Line with as-of date and period of the data.
 @Composable
 private fun StandZeile(l: Haeuserliste.Liste) {
     val von = Haeuserliste.zeit(l.von)?.let { Fmt.date(it) }
@@ -116,7 +116,7 @@ private fun StandZeile(l: Haeuserliste.Liste) {
     )
 }
 
-// Zeilen der Rangliste, ab der Grenze eingeklappt.
+// Lines of the ranking, collapsed from the limit.
 @Composable
 private fun HaeuserZeilen(l: Haeuserliste.Liste, zuerst: Int, schluessel: String, sortierung: Haeuserliste.Sortierung = Haeuserliste.Sortierung.TREFFER) {
     var alle by rememberSaveable(schluessel) { mutableStateOf(false) }
@@ -126,7 +126,7 @@ private fun HaeuserZeilen(l: Haeuserliste.Liste, zuerst: Int, schluessel: String
     val sichtbar = if (alle) geordnet else geordnet.take(zuerst)
     sichtbar.forEachIndexed { i, h ->
         if (i > 0) Trennlinie()
-        // Ohne genug Urteile kein Rang: die Zeile steht grau am Ende
+        // Without enough ratings no rank: the line is grey at the end
         HausRangZeile(if (h.urteile >= Haeuserliste.MIN_BELASTBAR) i + 1 else 0, h, sortierung)
     }
     if (l.haeuser.size > zuerst) {
@@ -137,7 +137,7 @@ private fun HaeuserZeilen(l: Haeuserliste.Liste, zuerst: Int, schluessel: String
     }
 }
 
-// Werkzeug: alle Haeuser ab der Mindestzahl an Urteilen.
+// Tool: all firms from the minimum number of ratings.
 @Composable
 internal fun HaeuserRanglisteTool(state: AppState) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -151,7 +151,7 @@ internal fun HaeuserRanglisteTool(state: AppState) {
     MarktInfoKopf(S.hrTrefferTitel, S.hrInfo(l.minUrteile))
     val sortierung = Haeuserliste.Sortierung.von(settings.haeuserSortierung)
     StandZeile(l)
-    // Zahl der Haeuser links, rechts der Sortierwaehler wie in der Watchlist: ein Tipp oeffnet das Menue
+    // Number of firms on the left, on the right the sort selector as in the watchlist: a tap opens the menu
     var sortMenue by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(S.hrAnzahl(l.haeuser.size), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
@@ -184,7 +184,7 @@ internal fun HaeuserRanglisteTool(state: AppState) {
     HaeuserZeilen(l, 10, "hr-tool", sortierung)
 }
 
-// Abschnitt im Analystenblatt: zugeklappt eine Zeile mit Zahl der Haeuser und Spanne des Trefferanteils.
+// Section in the analyst sheet: collapsed one line with number of firms and range of the hit rate.
 @Composable
 internal fun HaeuserRanglisteAbschnitt(l: Haeuserliste.Liste) {
     var offen by rememberSaveable { mutableStateOf(false) }

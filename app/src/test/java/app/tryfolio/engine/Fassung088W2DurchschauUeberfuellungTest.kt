@@ -11,16 +11,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Depot-Durchschau im Wirkungsnetz und 13F-Ueberfuellung (0.88 Welle 2).
+// Portfolio look-through in the impact network and 13F crowding (0.88 wave 2).
 class Fassung088W2DurchschauUeberfuellungTest {
 
-    // ---- Wirkungsnetz: Durchschau
+    // ---- impact network: look-through
 
     private fun wb(s: String, n: String?) = Wertbild(s, "TECH", "DE", "DE")
     private fun direkt(s: String, g: Double) = Bestand(Wertbild(s, "TECH", "DE", "DE"), s, g)
 
     @Test fun direkteAktieMitBoersenendungUndEtfAnteilZaehlenEinmal() {
-        // SAP.DE direkt mit 5 Prozent, dieselbe Firma als SAP in einem ETF mit 2 Prozent des Depots: eine Position mit 7 Prozent
+        // SAP.DE directly with 5 percent, the same company as SAP in an ETF with 2 percent of the portfolio: one position with 7 percent
         val r = WirkungsDurchschau.zusammenfuehren(listOf(direkt("SAP.DE", 0.05)), listOf(EtfAnteil("SAP", "SAP SE", 0.02)), wertbild = ::wb)
         assertEquals(1, r.size)
         assertEquals("SAP.DE", r.single().wert.symbol)
@@ -49,7 +49,7 @@ class Fassung088W2DurchschauUeberfuellungTest {
         val r = WirkungsDurchschau.zusammenfuehren(
             listOf(direkt("SAP.DE", 0.05), direkt("SAP", 0.01)), listOf(EtfAnteil("SAP", "SAP SE", 0.02)), wertbild = ::wb,
         )
-        // Summe aller Positionen: 0,05 + 0,01 + 0,02, der ETF-Anteil liegt bei der groesseren
+        // Sum of all positions: 0.05 + 0.01 + 0.02, the ETF share is counted with the larger one
         assertEquals(0.08, r.sumOf { it.gewicht }, 1e-9)
         assertEquals(0.02, r.sumOf { it.ueberEtf }, 1e-9)
         assertEquals(0.02, r.first { it.wert.symbol == "SAP.DE" }.ueberEtf, 1e-9)
@@ -78,7 +78,7 @@ class Fassung088W2DurchschauUeberfuellungTest {
         assertEquals(0.02, a.first().ueberEtf, 1e-9)
     }
 
-    // ---- 13F-Ueberfuellung
+    // ---- 13F crowding
 
     private fun wert(k: String, h: Int, hv: Int, w: Double = 1e9, top: List<Double> = emptyList(), sonder: Boolean = false) = Gesamt13f.Wert(
         k, k, h, hv, 0, 0, 0, 0, w, 1.0, 1.0, 1.0, 0.0,
@@ -99,20 +99,20 @@ class Fassung088W2DurchschauUeberfuellungTest {
     }
 
     @Test fun rangUndStufeNachAnteilDerWerte() {
-        // 100 vergleichbare Werte mit 50 bis 149 Haltern
+        // 100 comparable securities with 50 to 149 holders
         val alle = (0 until 100).map { wert("W$it", 50 + it, 50 + it) }
         val d = datei(*alle.toTypedArray(), melder = 1000)
         val spitze = Ueberfuellung13f.rechnen(d, alle.last())!!
         assertEquals(1, spitze.rang)
         assertEquals(100, spitze.von)
         assertEquals(Ueberfuellung13f.Stufe.SEHR_DICHT, spitze.stufe)
-        // Rang 10 von 100: obere 10 Prozent
+        // Rank 10 of 100: top 10 percent
         val zehnter = Ueberfuellung13f.rechnen(d, alle[90])!!
         assertEquals(10, zehnter.rang)
         assertEquals(Ueberfuellung13f.Stufe.DICHT, zehnter.stufe)
-        // Rang 11: normal
+        // Rank 11: normal
         assertEquals(Ueberfuellung13f.Stufe.NORMAL, Ueberfuellung13f.rechnen(d, alle[89])!!.stufe)
-        // Der letzte
+        // The last one
         assertEquals(100, Ueberfuellung13f.rechnen(d, alle.first())!!.rang)
     }
 
@@ -135,7 +135,7 @@ class Fassung088W2DurchschauUeberfuellungTest {
         assertNull(k.rang)
         assertEquals(Ueberfuellung13f.Stufe.NORMAL, k.stufe)
         assertNull(Ueberfuellung13f.rechnen(d, sonder))
-        // Sonderfaelle und kleine Werte zaehlen nicht in den Vergleich
+        // Special cases and small values are not counted in the comparison
         assertEquals(1, Ueberfuellung13f.rechnen(d, gross)!!.von)
     }
 
@@ -162,7 +162,7 @@ class Fassung088W2DurchschauUeberfuellungTest {
         assertTrue(u.rang!! <= 20)
         assertEquals(Ueberfuellung13f.Stufe.SEHR_DICHT, u.stufe)
         assertTrue(u.konzentration!! in 0.05..0.9)
-        // Ein selten gehaltener Wert liegt unten
+        // A rarely held security is at the bottom
         val klein = d!!.werte.values.filter { it.halter in 50..80 && !it.sonder }.first()
         assertEquals(Ueberfuellung13f.Stufe.NORMAL, Ueberfuellung13f.rechnen(d, klein)!!.stufe)
     }

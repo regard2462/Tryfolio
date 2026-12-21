@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.77: Kette ohne offene Kontrakte und ohne Geld und Brief wird aus der Kette der Nasdaq gefuellt; ohne Ersatz
-// meldet sie nichts als auffaellig.
+// 0.77: A chain without open contracts and without bid and ask is filled from the Nasdaq chain; without a fallback
+// it reports nothing as unusual.
 class Fassung077KetteTest {
 
     private val antwort = """{"data":{"totalRecord":2,"lastTrade":"LAST TRADE: $348.51 (AS OF NOV 10, 2026)","table":{"rows":[
@@ -40,10 +40,10 @@ class Fassung077KetteTest {
         assertEquals(1843L, c.umsatz); assertEquals(6974L, c.offen)
         val p = m[NasdaqGriechen.schluessel(verfall, 345.0, false)]!!
         assertEquals(2.01, p.geld, 1e-9); assertEquals(4670L, p.offen)
-        // Striche heissen: nichts genannt
+        // Dashes mean: nothing stated
         val leer = m[NasdaqGriechen.schluessel(verfall, 347.5, true)]!!
         assertEquals(0.0, leer.geld, 0.0); assertEquals(0L, leer.offen)
-        // Falsche Anlageklasse: lesbar, aber leer; Unlesbares null
+        // Wrong asset class: readable, but empty; unreadable input gives null
         assertEquals(0, NasdaqKette.lesen("""{"data":null,"status":{"rCode":400}}""")!!.size)
         assertNull(NasdaqKette.lesen("<html>"))
     }
@@ -59,7 +59,7 @@ class Fassung077KetteTest {
         val voll = listOf(k(true, 345.0, 2000, 900, 5.4, 5.7), k(false, 345.0, 8000, 4000, 2.0, 2.1), k(true, 350.0, 9000, 0, 2.5, 2.7))
         assertFalse(Optionsanalyse.ohneOffene(voll))
         assertFalse(NasdaqKette.luecke(voll))
-        // Offene Kontrakte da, Geld und Brief fehlen (Wochenende)
+        // Open contracts present, bid and ask missing (weekend)
         assertTrue(NasdaqKette.luecke(voll.map { it.copy(geld = 0.0, brief = 0.0) }))
         assertFalse(NasdaqKette.luecke(emptyList()))
     }
@@ -69,7 +69,7 @@ class Fassung077KetteTest {
         val leer = listOf(k(true, 345.0, 20_000, 0), k(false, 345.0, 80_000, 0), k(true, 350.0, 90_000, 0))
         assertTrue(Optionsanalyse.auswerten(348.5, leer, jetzt).auffaellig.isEmpty())
         assertNull(AuffaelligeKontrakte.auswerten(348.5, leer, 100, AuffaelligeKontrakte.Art.ALLE, jetzt))
-        // Mit offenen Kontrakten zaehlt ein neuer Kontrakt ohne Bestand weiter
+        // With open contracts, a new contract without open interest still counts
         val voll = listOf(k(true, 345.0, 20_000, 9000, 5.4, 5.7), k(false, 345.0, 80_000, 40_000, 2.0, 2.1), k(true, 350.0, 90_000, 0, 2.5, 2.7))
         assertNotNull(AuffaelligeKontrakte.auswerten(348.5, voll, 100, AuffaelligeKontrakte.Art.ALLE, jetzt))
     }
@@ -79,18 +79,18 @@ class Fassung077KetteTest {
         val kette = listOf(k(true, 345.0, 2000, 0), k(false, 345.0, 8000, 0), k(true, 400.0, 10, 0))
         val neu = NasdaqKette.ergaenzen(348.51, kette, NasdaqKette.lesen(antwort)!!, jetzt)
         assertEquals(6974L, neu[0].offen); assertEquals(5.40, neu[0].geld, 1e-9); assertEquals(5.70, neu[0].brief, 1e-9)
-        // Umsatz und letzter Kurs der Kette bleiben
+        // Volume and last price of the chain are kept
         assertEquals(2000L, neu[0].umsatz); assertEquals(5.0, neu[0].letzter, 1e-9)
         assertTrue(neu[0].iv in 0.1..0.8)
         assertTrue(neu[1].iv in 0.1..0.8)
-        // Ohne Gegenstueck bleibt der Kontrakt
+        // Without a counterpart the contract stays
         assertEquals(0L, neu[2].offen); assertEquals(1e-5, neu[2].iv, 0.0)
         assertFalse(NasdaqKette.luecke(neu))
-        // Eigene Rechnung trifft die Volatilitaet, aus der der Preis stammt
+        // Own calculation hits the volatility the price comes from
         val jahre = (verfall + 21 * 3_600L - jetzt) / (365.0 * 86_400L)
         val preis = Pricing.blackScholes(348.51, 350.0, jahre, 0.32, true).price
         assertEquals(0.32, NasdaqKette.iv(348.51, k(true, 350.0, 1, 1, preis - 0.01, preis + 0.01), jetzt)!!, 0.002)
-        // Unter dem inneren Wert und ohne Kurse keine Zahl
+        // No figure below intrinsic value and without quotes
         assertNull(NasdaqKette.iv(348.51, k(true, 300.0, 1, 1, 40.0, 41.0), jetzt))
         assertNull(NasdaqKette.iv(348.51, k(true, 350.0, 1, 1), jetzt))
     }

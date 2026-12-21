@@ -8,8 +8,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Praesidentschaftszyklus: Jahr im Zyklus als feste Regel, Jahresrenditen aus Tageskursen, Mittel und Anteil positiver
-// Jahre je Zyklusjahr; die mitgelieferte Auswertung.
+// Presidential cycle: year in the cycle as a fixed rule, annual returns from daily prices, mean and share of positive
+// years per cycle year; the bundled evaluation.
 class Fassung078KursmusterTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -23,8 +23,8 @@ class Fassung078KursmusterTest {
         assertEquals(4, Kursmuster.zyklusJahr(2028))
     }
 
-    // Tagesreihe: je Monat zwei Handelstage (10. und letzter Tag); der Schluss am Monatsende folgt der Liste jahresEnden
-    // (Dezember des Jahres), dazwischen gleichmaessig. Beginn im Dezember vor dem ersten Jahr.
+    // Daily series: two trading days per month (10th and last day); the close at month end follows the list jahresEnden
+    // (December of the year), evenly in between. Start in the December before the first year.
     private fun reihe(erstesJahr: Int, start: Double, jahresEnden: List<Double>, bisMonat: Int = 12): Pair<LongArray, DoubleArray> {
         val tage = ArrayList<Long>()
         val kurs = ArrayList<Double>()
@@ -44,10 +44,10 @@ class Fassung078KursmusterTest {
     }
 
     @Test fun jahresrenditenNurAusVollenJahren() {
-        // 2021 +10 %, 2022 -20 %, 2023 +50 %, 2024 laeuft bis Juni
+        // 2021 +10 %, 2022 -20 %, 2023 +50 %, 2024 running until June
         val (t, k) = reihe(2021, 100.0, listOf(110.0, 88.0, 132.0, 150.0), bisMonat = 6)
         val enden = Kursmuster.monatsEnden(t, k)
-        // Der Juni 2024 ist der letzte Monat der Reihe und gilt als angebrochen
+        // June 2024 is the last month of the series and counts as incomplete
         assertEquals(2024 * 12 + 4, enden.last().first)
         val jahre = Kursmuster.jahresRenditen(enden)
         assertEquals(listOf(2021, 2022, 2023), jahre.map { it.first })
@@ -57,9 +57,9 @@ class Fassung078KursmusterTest {
     }
 
     @Test fun mittelUndPositiveJahreJeZyklusjahr() {
-        // 2017 bis 2024: Zyklusjahre 1,2,3,4,1,2,3,4
+        // 2017 to 2024: cycle years 1,2,3,4,1,2,3,4
         val (t, k) = reihe(2017, 100.0, listOf(120.0, 108.0, 129.6, 129.6, 142.56, 114.048, 136.8576, 150.54336), bisMonat = 12)
-        // Ein weiterer Tag im Januar 2025, damit der Dezember 2024 als voller Monat zaehlt
+        // One more day in January 2025, so that December 2024 counts as a full month
         val t2 = t + LocalDate.of(2025, 1, 2).toEpochDay()
         val k2 = k + 151.0
         val x = Kursmuster.rechnen("sp500", t2, k2, mitZyklus = true)
@@ -67,7 +67,7 @@ class Fassung078KursmusterTest {
         x!!
         assertEquals(2017, x.vonJahr)
         assertEquals(2024, x.bisJahr)
-        // Jahr 1: +20 % und +10 %; Jahr 2: -10 % und -20 %; Jahr 3: +20 % und +20 %; Jahr 4: 0 % und +10 %
+        // Year 1: +20 % and +10 %; year 2: -10 % and -20 %; year 3: +20 % and +20 %; year 4: 0 % and +10 %
         assertEquals(Kursmuster.Wert(15.0, 2, 2), x.zyklus[0])
         assertEquals(Kursmuster.Wert(-15.0, 0, 2), x.zyklus[1])
         assertEquals(Kursmuster.Wert(20.0, 2, 2), x.zyklus[2])
@@ -75,7 +75,7 @@ class Fassung078KursmusterTest {
         assertEquals("2017-01", x.monatVon)
         assertEquals("2024-12", x.monatBis)
         assertTrue(Kursmuster.rechnen("dax", t2, k2, mitZyklus = false)!!.zyklus.isEmpty())
-        // Kein volles Jahr: keine Auswertung
+        // No full year: no evaluation
         val (kt, kk) = reihe(2024, 100.0, listOf(110.0), bisMonat = 6)
         assertNull(Kursmuster.rechnen("sp500", kt, kk, mitZyklus = true))
     }
@@ -87,7 +87,7 @@ class Fassung078KursmusterTest {
         assertEquals(1928, sp.vonJahr)
         assertTrue(sp.bisJahr >= 2025)
         assertEquals(4, sp.zyklus.size)
-        // Jedes volle Jahr zaehlt in genau einem Zyklusjahr
+        // Every full year counts in exactly one cycle year
         assertEquals(sp.bisJahr - sp.vonJahr + 1, sp.zyklus.sumOf { it.anzahl })
         for (z in 1..4) assertEquals((sp.vonJahr..sp.bisJahr).count { Kursmuster.zyklusJahr(it) == z }, sp.zyklus[z - 1].anzahl)
         assertTrue(sp.zyklus.all { it.positiv in 0..it.anzahl && it.mittel in -30.0..30.0 })

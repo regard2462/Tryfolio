@@ -1,23 +1,24 @@
 package app.tryfolio.engine
 
-// [0912, Gemini Welle 1 Rest: XBRL ecd Clawback] Das Deckblatt eines 10-K (Inline-XBRL; ein 10-Q hat die Haken nicht, an drei echten 10-Q geprueft) traegt zwei Haken, die die SEC seit 2023
-// verlangt: "Abschluss enthaelt die Korrektur eines Fehlers" (dei:DocumentFinStmtErrorCorrectionFlag) und "eine dieser Korrekturen ist eine
-// Neufassung, die eine Rueckforderungsanalyse der Vorstandsverguetung verlangt" (dei:DocumentFinStmtRestatementRecoveryAnalysisFlag).
-// Am echten Bestand geprueft (Probeabrufe 09.12.2026): Apple, Microsoft und Super Micro tragen nur den ersten Haken, ungesetzt; ein 10-K/A
-// mit gesetzten Haken (Enviri) traegt beide als ix:nonNumeric mit format="ixt:fixed-true". Die ecd-Elemente zur Rueckforderung selbst
-// (Clawback-Politik, Betraege) stehen in keinem der geprueften Berichte; sie gehoeren in Teil III und stehen meist in der Einladung zur
-// Hauptversammlung. Gelesen werden deshalb nur die beiden Haken. Reine Textsuche ohne Netz.
+// [0912, Gemini Welle 1 Rest: XBRL ecd Clawback] The cover page of a 10-K (inline XBRL; a 10-Q does not have the check boxes, checked on
+// three real 10-Qs) carries two check boxes that the SEC has required since 2023: "financial statements include the correction of an error"
+// (dei:DocumentFinStmtErrorCorrectionFlag) and "one of these corrections is a restatement that requires a recovery analysis of executive
+// compensation" (dei:DocumentFinStmtRestatementRecoveryAnalysisFlag). Checked on the real stock (test fetches 09.12.2026): Apple, Microsoft
+// and Super Micro carry only the first check box, unchecked; a 10-K/A with checked boxes (Enviri) carries both as ix:nonNumeric with
+// format="ixt:fixed-true". The ecd elements on the recovery itself (clawback policy, amounts) are in none of the checked reports; they
+// belong in Part III and are usually in the invitation to the annual general meeting. Therefore only the two check boxes are read. Pure
+// text search without network.
 object BerichtKorrektur {
-    // Bitmaske
+    // Bit mask
     const val KORREKTUR = 1
     const val RUECKFORDERUNG = 2
 
-    // Die Haken stehen auf dem Deckblatt, hinter dem Kopfteil (ix:header): bei Enviri nach 25 KB, Apple 118 KB, Microsoft 282 KB, Super Micro 368 KB,
-    // JPMorgan 1,25 MB (Probeabrufe 09.12.2026). Bei Firmen mit sehr grossem Kopfteil kann das Deckblatt weiter hinten stehen; gelesen wird deshalb als
-    // Strom bis 12 MB, im Speicher bleibt nur ein kleines Fenster um den Treffer.
+    // The check boxes are on the cover page, behind the header part (ix:header): for Enviri after 25 KB, Apple 118 KB, Microsoft 282 KB, Super Micro 368 KB,
+    // JPMorgan 1.25 MB (test fetches 09.12.2026). For companies with a very large header part the cover page can be further back; therefore it is read as
+    // a stream up to 12 MB, only a small window around the hit stays in memory.
     const val LESE_BYTES = 12_000_000
 
-    // Ob der Text die Haken ueberhaupt traegt (auch ungesetzt); fehlen sie bei einem abgeschnittenen Lesen, ist nichts gelesen
+    // Whether the text carries the check boxes at all (also unchecked); if they are missing in a truncated read, nothing has been read
     fun getaggt(html: String): Boolean = html.contains("DocumentFinStmtErrorCorrectionFlag")
 
     private val TAG = Regex("<ix:nonNumeric\\b[^>]*>", RegexOption.IGNORE_CASE)
@@ -30,7 +31,7 @@ object BerichtKorrektur {
         return when {
             f.endsWith("true") -> true
             f.endsWith("false") -> false
-            // Haekchenfeld als Zeichen: gesetzt, wenn ein angekreuztes Zeichen im Inhalt steht
+            // Check box field as characters: checked if a ticked character is in the content
             f.contains("ballotbox") || f.isEmpty() -> {
                 val inhalt = text.substring(ende, minOf(text.length, ende + 120)).substringBefore("</ix:nonNumeric")
                 GESETZT.any { inhalt.contains(it, ignoreCase = true) } || inhalt.trim().equals("true", ignoreCase = true)
@@ -39,7 +40,7 @@ object BerichtKorrektur {
         }
     }
 
-    // Gesetzte Haken des Deckblatts als Bitmaske; 0, wenn keiner gesetzt oder nicht getaggt ist
+    // Checked boxes of the cover page as a bit mask; 0 if none is checked or not tagged
     fun lesen(html: String): Int {
         var m = 0
         for (t in TAG.findAllSparsam(html)) {
@@ -51,10 +52,10 @@ object BerichtKorrektur {
             }
             if (wahr(t.value, html, t.range.last + 1)) m = m or bit
         }
-        // Rueckforderungsanalyse setzt eine Korrektur voraus
+        // Recovery analysis presupposes a correction
         return if (m and RUECKFORDERUNG != 0) m or KORREKTUR else m
     }
 
-    // Formulare, deren Deckblatt die Haken traegt
+    // Forms whose cover page carries the check boxes
     val FORMEN = setOf("10-K", "10-K/A", "10-KT", "10-KT/A")
 }

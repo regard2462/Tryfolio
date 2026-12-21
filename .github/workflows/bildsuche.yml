@@ -1,5 +1,5 @@
-# Sucht freie Fotos auf Wikimedia Commons für Personen ohne Bild (Copytrading). Läuft nur von Hand.
-# Legt Bericht und Vorschaubilder auf dem Branch bildsuche ab; in die App kommt nichts ohne Prüfung.
+# Searches for free photos on Wikimedia Commons for people without a picture (copytrading). Runs only manually.
+# Puts report and thumbnails on the branch bildsuche; nothing goes into the app without review.
 name: Bildsuche
 
 on:

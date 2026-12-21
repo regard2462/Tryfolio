@@ -5,9 +5,9 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-// Platz fuer Beschriftungen in einem Verlaufsdiagramm (VerlaufFrei): Die Huelle merkt sich je Pixelspalte, von wo bis wo die
-// Linie (oder ein Balken) dort Farbe hat. Eine Beschriftung steht nur dort, wo ihr Rechteck die Huelle nirgends beruehrt.
-// Rein rechnerisch, ohne Compose.
+// Room for labels in a history chart (VerlaufFrei): the envelope remembers per pixel column from where to where the
+// line (or a bar) has color there. A label is placed only where its rectangle touches the envelope nowhere.
+// Purely computational, without Compose.
 internal class VerlaufHuelle(val breite: Int) {
     private val obenSp = FloatArray(breite) { Float.POSITIVE_INFINITY }
     private val untenSp = FloatArray(breite) { Float.NEGATIVE_INFINITY }
@@ -18,7 +18,7 @@ internal class VerlaufHuelle(val breite: Int) {
         untenSp[c] = max(untenSp[c], max(y0, y1))
     }
 
-    // Linienzug aus Punkten (x aufsteigend oder beliebig), jede Pixelspalte bekommt die senkrechte Ausdehnung der Strecken dort
+    // Polyline of points (x ascending or arbitrary), every pixel column gets the vertical extent of the segments there
     fun linie(xs: FloatArray, ys: FloatArray) {
         if (xs.size == 1) spalte(floor(xs[0]).toInt(), ys[0], ys[0])
         for (i in 1 until xs.size) {
@@ -40,7 +40,7 @@ internal class VerlaufHuelle(val breite: Int) {
         for (c in c0..c1) spalte(c, t, b)
     }
 
-    // Beruehrt das Rechteck die Huelle, auch nur im Abstand rand (Halbdicke der Linie plus Luft)?
+    // Does the rectangle touch the envelope, even only within distance rand (half thickness of the line plus room)?
     fun beruehrt(l: Float, t: Float, r: Float, b: Float, rand: Float): Boolean {
         val c0 = floor(l - rand).toInt().coerceAtLeast(0)
         val c1 = ceil(r + rand).toInt().coerceAtMost(breite - 1)
@@ -54,10 +54,10 @@ internal class VerlaufHuelle(val breite: Int) {
 internal object VerlaufPlatz {
     class Stelle(val x: Float, val y: Float, val ausserhalb: Boolean)
 
-    // Stelle (linke obere Ecke) fuer ein Rechteck der Groesse w mal h an der waagerechten Linie bei ys:
-    // am liebsten ganz links, ueber oder unter der Linie (bevorzugt wie angegeben), nie auf Linie oder Balken.
-    // Findet sich keine freie Stelle neben der Linie, steht das Rechteck links im freien Band oben (ausserhalb = true).
-    // maxY: unterste erlaubte Kante. Das Band oben (Hoehe der Beschriftung) bleibt der Linie verwehrt, siehe VerlaufFrei.
+    // Position (top left corner) for a rectangle of size w by h on the horizontal line at ys:
+    // preferably far left, above or below the line (preferred as specified), never on a line or bar.
+    // If no free position next to the line is found, the rectangle is on the left in the free band at the top (ausserhalb = true).
+    // maxY: lowest allowed edge. The band at the top (height of the label) is denied to the line, see VerlaufFrei.
     fun stelle(
         huelle: VerlaufHuelle, breite: Float, w: Float, h: Float, ys: Float, abstand: Float,
         untenBevorzugt: Boolean, maxY: Float, rand: Float, schritt: Float,

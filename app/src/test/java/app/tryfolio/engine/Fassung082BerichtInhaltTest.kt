@@ -10,22 +10,22 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// r29c (Prueferbefunde zu NVIDIA, Apple, ASR): Inhalt und Rechnung als reine Funktionen.
+// r29c (reviewer findings on NVIDIA, Apple, ASR): content and calculation as pure functions.
 class Fassung082BerichtInhaltTest {
 
     private val jetzt = 1_795_000_000_000L // 18.11.2026
 
-    // ------------------------------------------------------------ Veraltetes Quartal
+    // ------------------------------------------------------------ outdated quarter
 
     @Test fun quartalEndeAusBezeichnung() {
-        // 4Q2017: letzter Tag 31.12.2017
+        // 4Q2017: last day 31.12.2017
         assertEquals(ExportAktuell.tagAusIso("2017-12-31"), QuartalFrische.endeTag("4Q2017"))
         assertEquals(ExportAktuell.tagAusIso("2026-09-30"), QuartalFrische.endeTag("3Q2026"))
         assertEquals(ExportAktuell.tagAusIso("2026-09-30"), QuartalFrische.endeTag("2026-09-30"))
         assertEquals(ExportAktuell.tagAusIso("2026-09-30"), QuartalFrische.endeTag("2026-09"))
         assertNull(QuartalFrische.endeTag("Q3 irgendwas"))
         assertNull(QuartalFrische.endeTag("5Q2026"))
-        // Ende laut Anbieter geht vor der Bezeichnung
+        // end according to the provider takes precedence over the label
         assertEquals(1_700_000_000_000L / 86_400_000L, QuartalFrische.endeTag("4Q2017", 1_700_000_000_000L))
     }
 
@@ -33,13 +33,13 @@ class Fassung082BerichtInhaltTest {
         val asr = MarketApi.FinPeriod("4Q2017", 0L, 824e6, 100e6)
         assertTrue(QuartalFrische.veraltet(asr, jetzt))
         assertTrue(QuartalFrische.veraltetReihe(listOf(MarketApi.FinPeriod("3Q2017", 0L, 800e6, 90e6), asr), jetzt))
-        // 3. Quartal 2026 endet am 30.09.2026, 49 Tage vor dem Stichtag
+        // 3rd quarter 2026 ends on 30.09.2026, 49 days before the reference date
         assertFalse(QuartalFrische.veraltet(MarketApi.FinPeriod("3Q2026", 0L, 1e9, 1e8), jetzt))
-        // Grenze: 200 Tage nach Quartalsende zaehlt noch, 201 nicht
+        // limit: 200 days after quarter end still counts, 201 does not
         val ende = ExportAktuell.tagAusIso("2026-03-31")!!
         assertFalse(QuartalFrische.veraltet(MarketApi.FinPeriod("1Q2026", 0L, 1.0, 1.0), (ende + 200) * 86_400_000L))
         assertTrue(QuartalFrische.veraltet(MarketApi.FinPeriod("1Q2026", 0L, 1.0, 1.0), (ende + 201) * 86_400_000L))
-        // unlesbar oder leer: kein Beleg, nicht veraltet
+        // unreadable or empty: no proof, not outdated
         assertFalse(QuartalFrische.veraltet(MarketApi.FinPeriod("???", 0L, 1.0, 1.0), jetzt))
         assertFalse(QuartalFrische.veraltetReihe(emptyList(), jetzt))
     }
@@ -52,7 +52,7 @@ class Fassung082BerichtInhaltTest {
     @Test fun blockZeigtKeinVeraltetesQuartal() {
         for (de in listOf(true, false)) {
             val alt = ExportAktuell.berechnen(eingabe(MarketApi.FinPeriod("4Q2017", 0L, 824e6, 100e6)), de)!!
-            // keine Betraege von 2017, nur die Veraenderung des Anbieters ohne Quartalsname, dazu der Hinweis
+            // no amounts from 2017, only the provider's change without quarter name, plus the note
             assertEquals(2, alt.zeilen.size)
             assertTrue(alt.zeilen.none { it.first.contains("2017") || it.second.contains("824") })
             assertEquals(1, alt.absaetze.size)
@@ -66,13 +66,13 @@ class Fassung082BerichtInhaltTest {
     }
 
     @Test fun veraltetNachEndeLautAnbieter() {
-        // ASR: Quartal laut Anbieter 30.06.2026, Grafik bis 4Q2017: die Veraenderung bleibt (141 Tage)
+        // ASR: quarter according to the provider 30.06.2026, chart up to 4Q2017: the change stays (141 days)
         assertFalse(QuartalFrische.veraltetMs(1_782_777_600_000L, jetzt))
         assertTrue(QuartalFrische.veraltetMs(1_700_000_000_000L - 300L * 86_400_000L, jetzt))
         assertFalse(QuartalFrische.veraltetMs(0L, jetzt))
     }
 
-    // ------------------------------------------------------------ Urteil Uneinheitlich
+    // ------------------------------------------------------------ verdict Uneinheitlich (mixed)
 
     private fun uneinheitlichDaten(): ExportDaten {
         val m = listOf(36.94, 100.0, 200.0, 454.33).mapIndexed { i, v -> ExportDaten.ModellZeile("M$i", "$v USD", "", "", v) }
@@ -91,19 +91,19 @@ class Fassung082BerichtInhaltTest {
             assertTrue(ExportBericht.uneinheitlich(d))
             val kurz = ExportBericht.kurzuebersicht(d, de).first().befehle.filterIsInstance<SeitenText>().map { it.text }
             val kein = if (de) "Unterbewertet" else "Undervalued"
-            // Kopf und Einordnung sagen Uneinheitlich, die Einordnung des Medians steht nicht als Urteil da
+            // header and classification say Uneinheitlich, the classification of the median is not shown as verdict
             assertTrue(kurz.contains(ExportTexte.text(de, "urteil.uneinheitlich")))
             assertFalse(kurz.any { it.trim() == "Unterbewertet" })
             assertFalse(kurz.any { it.contains("Kaufen") && it.contains("Warum") })
             assertTrue(kein.isNotBlank())
-            // der Satz zum Median steht genau einmal im Grund
+            // the sentence on the median appears exactly once in the reason
             val grund = ExportBericht.grundAnzeige(d, de)
             assertTrue(grund.contains("Kaufen/Unterbewertet"))
             assertEquals(1, Regex("Kaufen/Unterbewertet").findAll(grund).count())
         }
     }
 
-    // ------------------------------------------------------------ Zahlen
+    // ------------------------------------------------------------ Numbers
 
     private fun kerzen(vararg c: Double) = c.mapIndexed { i, v -> Candle(1_700_000_000_000L + i * 86_400_000L, v, v, v, v) }
 
@@ -111,7 +111,7 @@ class Fassung082BerichtInhaltTest {
         val k = kerzen(268.56, 300.0, 342.56)
         val r = ExportRechnung.renditeReihe(k)!!
         assertEquals(342.56 / 268.56 - 1.0, r, 1e-12)
-        // Grafik "Start = 100" endet bei 100 mal (1 plus Rendite)
+        // chart "Start = 100" ends at 100 times (1 plus return)
         assertEquals(100.0 * (1.0 + r), ExportRechnung.indexiert(k.map { it.close }, 3).last(), 1e-9)
         assertNull(ExportRechnung.renditeReihe(kerzen(1.0)))
         assertNull(ExportRechnung.renditeReihe(kerzen(0.0, 5.0)))
@@ -128,16 +128,16 @@ class Fassung082BerichtInhaltTest {
         fun daten(summe: Double, verb: Double, rueck: Double?) = ExportDaten(
             symbol = "X", name = "X", jahre = listOf(Qualitaet.Jahr("2026-01-31", bilanzsumme = summe, verbindlichkeiten = verb, rueckkauf = rueck)),
         )
-        // NVIDIA: Eigenkapitalquote 76 %
+        // NVIDIA: equity ratio 76 %
         assertFalse(ExportBericht.rueckkaufErklaerung(daten(100.0, 24.0, 40.0)))
-        // Apple: Quote 28 %, hohe Rueckkaeufe
+        // Apple: ratio 28 %, high buybacks
         assertTrue(ExportBericht.rueckkaufErklaerung(daten(100.0, 72.0, 21.0)))
         assertFalse(ExportBericht.rueckkaufErklaerung(daten(100.0, 72.0, null)))
         assertFalse(ExportBericht.rueckkaufErklaerung(daten(100.0, 72.0, 0.0)))
     }
 
     @Test fun buchwertHinweisNurBeiAbweichung() {
-        // NVIDIA: Buchwert 6,51 USD, KBV 11,3 bei Kurs 125,53: 11,11 USD je Aktie
+        // NVIDIA: book value 6.51 USD, P/B 11.3 at price 125.53: 11.11 USD per share
         val h = ExportHilfen.buchwertHinweis(6.51, 125.53, 11.3, "2026", "USD", true)
         assertNotNull(h)
         assertTrue(h!!.contains("2026"))
@@ -148,7 +148,7 @@ class Fassung082BerichtInhaltTest {
         assertNotNull(ExportHilfen.buchwertHinweis(6.51, 125.53, 11.3, "2026", "USD", false))
     }
 
-    // ------------------------------------------------------------ Banken und Versicherer im Bericht
+    // ------------------------------------------------------------ banks and insurers in the report
 
     private fun alleTexte(d: ExportDaten, de: Boolean = true) =
         ExportBericht.bericht(d, de).flatMap { it.befehle }.filterIsInstance<SeitenText>().map { it.text }
@@ -167,7 +167,7 @@ class Fassung082BerichtInhaltTest {
         assertFalse(t.contains(ExportTexte.text(true, "bilanz.cashflow")))
         assertFalse(t.contains(ExportTexte.text(true, "bilanz.zinsen")))
         assertFalse(t.any { it.contains("Mehr Barmittel als Schulden") })
-        // gleiche Zahlen bei einer Industriefirma stehen als Tabelle da
+        // the same numbers for an industrial company appear as a table
         val i = alleTexte(ExportDaten(symbol = "X", name = "X", waehrung = "EUR", jahre = jahre(), sektor = "Industrials", branche = "Machinery"))
         assertTrue(i.contains(ExportTexte.text(true, "bilanz.cashflow")))
         assertFalse(i.contains(ExportTexte.text(true, "finanz.wenig")))
@@ -178,7 +178,7 @@ class Fassung082BerichtInhaltTest {
         val g = OrgGrafik.Knoten("b", "Niederlande, 19 Töchter", art = OrgGrafik.KnotenArt.GRUPPE)
         assertFalse(ExportBericht.orgBrauchbar(OrgGrafik.Modell(listOf(k, g), emptyList())))
         assertFalse(ExportBericht.orgBrauchbar(OrgGrafik.Modell(listOf(k, g, OrgGrafik.Knoten("c", "Weitere 5", art = OrgGrafik.KnotenArt.WEITERE)), emptyList())))
-        // zwei benannte Kaesten genuegen
+        // two named boxes are enough
         assertTrue(ExportBericht.orgBrauchbar(OrgGrafik.Modell(listOf(k, OrgGrafik.Knoten("c", "ASR Vitality")), emptyList())))
         assertFalse(ExportBericht.orgBrauchbar(OrgGrafik.Modell(emptyList(), emptyList())))
     }
@@ -192,10 +192,10 @@ class Fassung082BerichtInhaltTest {
     }
 
     @Test fun geschaeftsjahrEndeLautAnbieter() {
-        // Apple: Tabelle 30.09.2026 (Monatsende), Anbieter 26.09.2026
+        // Apple: table 30.09.2026 (month end), provider 26.09.2026
         assertEquals("2026-09-26", ExportBericht.jahrEndeAnzeige("2026-09-26", "2026-09-30"))
         assertEquals("2026-09-30", ExportBericht.jahrEndeAnzeige("", "2026-09-30"))
-        // weit entfernte Angabe (anderes Jahr) gilt nicht
+        // data far away (different year) does not apply
         assertEquals("2026-09-30", ExportBericht.jahrEndeAnzeige("2025-09-26", "2026-09-30"))
     }
 

@@ -1,17 +1,17 @@
 package app.tryfolio.engine
 
-// Ansicht je Watchlist (0.88): welche Kennzahl rechts steht, wie die Werte angeordnet sind und nach welcher Art sie sortiert sind.
-// Gespeichert als ein Text in den Einstellungen: je Liste "kennung:kennzahl:layout:sortierung", getrennt durch Strichpunkt.
-// Die Kennung ist die feste Kennung der Liste (Watchliste.id), nicht ihre Stelle: so haengt die Ansicht an der Liste, wenn eine
-// andere Liste geloescht wird. Aeltere Staende tragen die Stelle (nur Ziffern), sie wandern mit migrieren auf die Kennung.
-// Die Reihenfolge selbst steht in der Liste (Watchlisten.setze).
+// View per watchlist (0.88): which metric is on the right, how the securities are arranged and by which kind they are sorted.
+// Stored as one text in the settings: per list "kennung:kennzahl:layout:sortierung", separated by semicolons.
+// The ID is the fixed ID of the list (Watchliste.id), not its position: so the view sticks to the list when another
+// list is deleted. Older states carry the position (digits only), they move to the ID with migrieren.
+// The order itself is in the list (Watchlisten.setze).
 object WatchAnsicht {
-    // STANDARD folgt dem Umschalter der Kennzahl in der Liste; die anderen setzen die Kennzahl fest.
+    // STANDARD follows the metric switch in the list; the others fix the metric.
     enum class Kennzahl { STANDARD, TAG_PROZENT, TAG_BETRAG, BOERSENWERT }
 
     enum class Layout { LISTE, KARTEN }
 
-    // sortierung: Name der Sortierart der Oberflaeche (zum Beispiel MANUAL fuer „Eigene Reihenfolge“); leer = Standard
+    // sortierung: name of the sort mode of the UI (for example MANUAL for „Eigene Reihenfolge“ (own order)); empty = default
     data class Eintrag(val kennzahl: Kennzahl = Kennzahl.STANDARD, val layout: Layout = Layout.LISTE, val sortierung: String = "") {
         val vorgabe: Boolean get() = kennzahl == Kennzahl.STANDARD && layout == Layout.LISTE && sortierung.isEmpty()
     }
@@ -30,20 +30,20 @@ object WatchAnsicht {
             it.key + ":" + it.value.kennzahl.ordinal + ":" + it.value.layout.ordinal + (if (it.value.sortierung.isEmpty()) "" else ":" + it.value.sortierung)
         }
 
-    // Ansicht der Liste mit dieser Kennung; ohne Kennung oder ohne Eintrag die Vorgabe
+    // View of the list with this ID; without ID or without entry the default
     fun von(text: String, kennung: String): Eintrag = if (kennung.isBlank()) Eintrag() else lesen(text)[kennung] ?: Eintrag()
 
     fun setzen(text: String, kennung: String, neu: Eintrag): String =
         if (kennung.isBlank()) text else kodieren(lesen(text) + (kennung to neu))
 
-    // Eintrag einer geloeschten Liste entfernen; die anderen bleiben unveraendert
+    // Remove the entry of a deleted list; the others stay unchanged
     fun entfernen(text: String, kennung: String): String = kodieren(lesen(text) - kennung)
 
-    // Ob der Text noch Eintraege mit der Stelle statt der Kennung traegt
+    // Whether the text still carries entries with the position instead of the ID
     fun hatAlte(text: String): Boolean = lesen(text).keys.any { k -> k.all { it.isDigit() } }
 
-    // Eintraege mit der Stelle der Liste auf deren Kennung umstellen (kennungen in der Reihenfolge der Listen); Stellen ohne Liste
-    // oder ohne Kennung fallen weg, ein schon vorhandener Eintrag mit Kennung gewinnt
+    // Switch entries with the list's position to its ID (kennungen in the order of the lists); positions without a list
+    // or without ID are dropped, an already existing entry with ID wins
     fun migrieren(text: String, kennungen: List<String>): String {
         val alle = lesen(text)
         val neu = LinkedHashMap<String, Eintrag>()
@@ -54,7 +54,7 @@ object WatchAnsicht {
         return kodieren(neu)
     }
 
-    // Neue Reihenfolge nach dem Ziehen: das Symbol von vonIndex rutscht an die Stelle nachIndex (beide in der Liste), sonst unveraendert
+    // New order after dragging: the symbol at vonIndex moves to position nachIndex (both in the list), otherwise unchanged
     fun verschieben(liste: List<String>, von: Int, nach: Int): List<String> {
         if (von !in liste.indices || nach !in liste.indices || von == nach) return liste
         val m = liste.toMutableList()

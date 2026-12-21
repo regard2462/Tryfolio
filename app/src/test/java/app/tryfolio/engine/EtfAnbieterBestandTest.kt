@@ -9,14 +9,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Bestandslisten der Anbieter und Zwillingstabelle: Leser an gekuerzten Proben der echten Antworten (iShares, SPDR, Invesco, Amundi),
-// Einheiten der Gewichte (Prozent), Abweisung von Swap-Listen, Anleihelisten und Teillisten, Namen und Gattungen, Zwillinge, Texte.
+// Providers' holdings lists and twin table: readers on shortened samples of the real responses (iShares, SPDR, Invesco, Amundi),
+// units of the weights (percent), rejection of swap lists, bond lists and partial lists, names and classes, twins, texts.
 class EtfAnbieterBestandTest {
 
     private fun bytes(name: String): ByteArray = javaClass.classLoader!!.getResourceAsStream("etfanbieter/$name")!!.readBytes()
     private fun text(name: String): String = bytes(name).decodeToString()
 
-    // ------------------------------------------------------------ Anbieter erkennen
+    // ------------------------------------------------------------ Detecting the provider
 
     @Test
     fun anbieterNachNameOderKatalog() {
@@ -78,12 +78,12 @@ class EtfAnbieterBestandTest {
     fun isharesAnlageklasseInJederSpracheUndSchwelle() {
         val n = listOf("AAA INC", "BBB INC", "CCC INC")
         val i = listOf("US0000000001", "US0000000019", "US0000000027")
-        // Englische und deutsche Anlageklasse gelten gleich, Summe 60 Prozent genuegt
+        // English and German asset class count alike, a sum of 60 percent is enough
         assertNotNull(EtfAnbieterBestand.isharesLesen(isharesJson("Equity", n, i, listOf(30.0, 20.0, 10.0))))
         assertNotNull(EtfAnbieterBestand.isharesLesen(isharesJson("Aktien", n, i, listOf(30.0, 20.0, 10.0))))
-        // Teilliste unter 50 Prozent: kein Bestand
+        // Partial list below 50 percent: no holdings
         assertNull(EtfAnbieterBestand.isharesLesen(isharesJson("Equity", n, i, listOf(10.0, 5.0, 5.0))))
-        // Anleihen: kein Bestand
+        // Bonds: no holdings
         assertNull(EtfAnbieterBestand.isharesLesen(isharesJson("Fixed Income", n, i, listOf(30.0, 20.0, 10.0))))
         assertNull(EtfAnbieterBestand.isharesLesen("{}"))
         assertNull(EtfAnbieterBestand.isharesLesen("kein json"))
@@ -136,7 +136,7 @@ class EtfAnbieterBestandTest {
         assertTrue(EtfAnbieterBestand.invescoSynthetisch("IE0000000001", "Invesco Example UCITS ETF (Swap)"))
         assertTrue(EtfAnbieterBestand.invescoSynthetisch("IE0000000001", "Invesco Synthetic Example"))
         assertFalse(EtfAnbieterBestand.invescoSynthetisch("IE0032077012", "Invesco EQQQ NASDAQ-100 UCITS ETF"))
-        // Liste mit Summe ueber 100 Prozent (Indexliste statt Fondsbestand): kein Bestand
+        // List with a sum above 100 percent (index list instead of fund holdings): no holdings
         val zeilen = (1..20).joinToString(",") { """{"name":"FIRMA $it ORD","isin":"US00000000${"%02d".format(it)}","weight":6.0}""" }
         assertNull(EtfAnbieterBestand.invescoLesen("""{"effectiveDate":"2026-10-14","holdings":[$zeilen]}"""))
         val ok = (1..20).joinToString(",") { """{"name":"FIRMA $it ORD","isin":"US00000000${"%02d".format(it)}","weight":5.0}""" }
@@ -178,7 +178,7 @@ class EtfAnbieterBestandTest {
         assertTrue(a.contains("REPLICATION_METHODOLOGY") && a.contains("compositionFields"))
     }
 
-    // ------------------------------------------------------------ Namen, Tage, Ablage
+    // ------------------------------------------------------------ Names, days, storage
 
     @Test
     fun namenOhneNennwertUndMitGattung() {
@@ -209,11 +209,11 @@ class EtfAnbieterBestandTest {
         assertTrue(EtfAnbieterBestand.karteAusText("Unsinn\nIE00B4L5Y983\t\n").isEmpty())
     }
 
-    // ------------------------------------------------------------ Zwillinge
+    // ------------------------------------------------------------ Twins
 
     @Test
     fun zwillingeNachIsin() {
-        // Ticker XDEW, EWSP und SPEQ gehoeren zu RSP; EQWS ist kein Eintrag
+        // Tickers XDEW, EWSP and SPEQ belong to RSP; EQWS is not an entry
         for (isin in listOf("IE00BLNMYC90", "IE000MLMNYS0", "IE00BNGJJT35")) {
             val z = EtfZwillinge.finde(isin, "X.DE")!!
             assertEquals("RSP", z.ticker)
@@ -222,7 +222,7 @@ class EtfAnbieterBestandTest {
         assertTrue(EtfZwillinge.zeilen().none { it.second == "EQWS" })
         assertEquals("SCHE", EtfZwillinge.finde("IE00B3VVMM84", "VFEM.L")!!.ticker)
         assertTrue(EtfZwillinge.finde("IE00B3VVMM84", "VFEM.L")!!.gleicherIndex)
-        // Nur als Naeherung: Korea, Vanguard-Weltindizes, Europa, Sektoren
+        // Only as an approximation: Korea, Vanguard world indices, Europe, sectors
         val aehnlich = mapOf(
             "IE00B0M63391" to "EWY", "IE00B3RBWM25" to "VT", "IE00BK5BQT80" to "VT", "IE00B1YZSC51" to "IEUR",
             "IE00B3WJKG14" to "XLK", "IE00B43HR379" to "XLV", "IE00B4JNQZ49" to "XLF", "IE00B42NKQ00" to "XLE",
@@ -242,7 +242,7 @@ class EtfAnbieterBestandTest {
         assertEquals("VT", EtfZwillinge.finde("", "VWCE.DE")!!.ticker)
         assertEquals("RSP", EtfZwillinge.finde("", "XDEW.DE")!!.ticker)
         assertEquals("EWY", EtfZwillinge.finde("", "ikor.L")!!.ticker)
-        // Ohne Endung gilt das Kuerzel eines US-Fonds, kein Zwilling; mit fremder ISIN zaehlt das Kuerzel nicht
+        // Without a suffix the ticker of a US fund applies, no twin; with a foreign ISIN the ticker does not count
         assertNull(EtfZwillinge.finde("", "VT"))
         assertNull(EtfZwillinge.finde("IE00B945VV12", "VWCE.DE"))
     }
@@ -254,7 +254,7 @@ class EtfAnbieterBestandTest {
         assertTrue(z.all { EtfAnbieterBestand.istIsin(it.first) && it.second.matches(Regex("[A-Z]{2,5}")) })
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test
     fun texteInBeidenSprachen() {

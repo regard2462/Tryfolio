@@ -7,76 +7,76 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
-// Rueckblick fuer Bodenzeichen und Blasen-Detektor (0.78): Wie standen die Zeichen an den grossen Tiefs des S&P 500, wie
-// die Messgroessen des Detektors an den Hochs vor seinen Einbruechen? Gerechnet wird mit den Reihen und dem
-// Veroeffentlichungsverzug des Warnzeichen-Rueckblicks (WarnRueckblick.Reihe). Die Datei
-// assets/indikatoren/zeichen_rueckblick.json traegt nur die damaligen Werte; die Einordnung (erfuellt, nahe,
-// angeschlagen) rechnet die App beim Lesen mit den Schwellen aus engine/Boden.kt und engine/Blasen.kt.
-// Gebaut wird die Datei mit :desktop:zeichenRueckblick. Alle Tage sind Tage seit 1970.
+// Review for bottom signs and bubble detector (0.78): how did the signs look at the big lows of the S&P 500, how
+// the detector's measures at the highs before its crashes? Computed with the series and the
+// publication delay of the warning sign review (WarnRueckblick.Reihe). The file
+// assets/indikatoren/zeichen_rueckblick.json carries only the values of that time; the app computes the assessment (met, near,
+// struck) on reading with the thresholds from engine/Boden.kt and engine/Blasen.kt.
+// The file is built with :desktop:zeichenRueckblick. All days are days since 1970.
 object ZeichenRueckblick {
 
     const val DATEI = "indikatoren/zeichen_rueckblick.json"
 
-    // Grosser Boden: Tief nach einem Rueckgang ab 20 % vom Hoch, von dem aus der Index um mindestens 50 % stieg, ohne
-    // vorher tiefer zu fallen. Die zweite Bedingung trennt Zwischentiefs (November 1929) vom Tief des Baerenmarkts.
+    // Major bottom: low after a decline of 20 % or more from the high, from which the index rose by at least 50 % without
+    // falling lower first. The second condition separates interim lows (November 1929) from the low of the bear market.
     const val RUECKGANG_AB = 20.0
     const val ERHOLUNG_AB = 50.0
 
-    // Messgroessen des Detektors: Hoechststand in diesem Fenster vor dem Hoch (Tage)
+    // Detector measures: high in this window before the peak (days)
     const val FENSTER = 365
 
-    // Phasen eines Bodenzeichens: Pausen bis RUHE Tage zaehlen mit; ein Boden gehoert zur Phase, wenn er hoechstens
-    // NAEHE Tage vor ihrem Beginn oder nach ihrem Ende liegt.
+    // Phases of a bottom sign: breaks of up to RUHE days count in; a bottom belongs to the phase if it is at most
+    // NAEHE days before its start or after its end.
     const val RUHE = 183
     const val NAEHE = 183
 
-    // Zusaetzliche Eingangsreihen neben denen des Warnzeichen-Rueckblicks: lange Zinsreihe (Monatswerte) fuer die Jahre
-    // vor den Tageswerten, S&P 500 nach Boersenwert und gleichgewichtet, Boersengaenge
+    // Additional input series besides those of the warning sign review: long interest rate series (monthly values) for the years
+    // before the daily values, S&P 500 by market value and equal-weighted, IPOs
     const val R_ZINS_LANG = "zinslang"
     const val R_SPY = "spy"
     const val R_RSP = "rsp"
     const val R_IPO = "ipo"
     const val VERZUG_ZINS_LANG = 30
 
-    // Shiller-KGV: Fehlt der Monat des Tages in der Quelle noch, gilt der Monat davor (Tage seit dessen Monatsbeginn)
+    // Shiller P/E: if the month of the day is still missing in the source, the month before applies (days since its start of month)
     const val CAPE_ALTER = 62
 
-    // Kennung der Zaehlung „viele Bodenzeichen“ (Boden.Stufe.VIELE) neben den einzelnen Zeichen
+    // ID of the count „viele Bodenzeichen“ (Boden.Stufe.VIELE) alongside the individual signs
     const val VIELE = "viele"
 
-    // Messgroessen des Detektors mit historischer Reihe, in der Reihenfolge der Anzeige
+    // Detector measures with a historical series, in display order
     val BLASEN_MIT_REIHE = (Blasen.DAFUER + Blasen.DAGEGEN).filter {
         it in setOf(Blasen.CAPE, Blasen.KGV, Blasen.BUFFETT, Blasen.MARGIN, Blasen.TREND, Blasen.PRAEMIE, Blasen.BREITE, Blasen.IPO)
     }
     val BLASEN_OHNE_REIHE = (Blasen.DAFUER + Blasen.DAGEGEN) - BLASEN_MIT_REIHE.toSet()
 
-    // Schwellen der Bodenzeichen in fester Reihenfolge; die Datei traegt sie mit, damit die Zaehlung der Phasen nur gilt,
-    // solange sie zu engine/Boden.kt passt.
+    // Thresholds of the bottom signs in fixed order; the file carries them along so that the phase count applies only
+    // as long as it matches engine/Boden.kt.
     fun bodenSchwellen(): List<Double> = listOf(
         Boden.KGV_ERFUELLT, Boden.KGV_NAHE, Boden.PRAEMIE_ERFUELLT, Boden.PRAEMIE_NAHE, Boden.JAHR_ERFUELLT,
         Boden.ZWEI_JAHRE_ERFUELLT, Boden.RUECKGANG_NAHE, Boden.VIX_ERFUELLT, Boden.VIX_NAHE,
     )
 
-    // ------------------------------------------------------------ Datei
+    // ------------------------------------------------------------ File
 
-    // Damaliger Wert eines Zeichens. zusatz: beim Kursrueckgang die Veraenderung ueber zwei Jahre, bei den Messgroessen
-    // des Detektors der staerkste Wert im Jahr vor dem Hoch.
+    // Value of a sign at that time. zusatz: for the price decline the change over two years, for the detector's
+    // measures the strongest value in the year before the high.
     @Serializable
     data class Wert(val id: String, val wert: Double, val zusatz: Double? = null)
 
-    // Ein grosser Boden: Tag des Hochs davor und des Tiefs, Rueckgang in Prozent, Veraenderung zwoelf Monate nach dem
-    // Tief in Prozent (null: noch kein Jahr her), Werte der Zeichen am Tief (ohne Daten fehlt das Zeichen).
+    // A major bottom: day of the preceding high and of the low, decline in percent, change twelve months after the
+    // low in percent (null: less than a year ago), values of the signs at the low (without data the sign is missing).
     @Serializable
     data class Tief(val hoch: Int, val tief: Int, val rueckgang: Double, val danach: Double? = null, val werte: List<Wert> = emptyList())
 
-    // Ein Hoch vor einem Einbruch ab 20 %: Tag des Hochs und des Tiefs danach, Rueckgang in Prozent, Werte der
-    // Messgroessen am Hoch.
+    // A high before a crash of 20 % or more: day of the high and of the low after it, decline in percent, values of the
+    // measures at the high.
     @Serializable
     data class Hoch(val hoch: Int, val tief: Int, val rueckgang: Double, val werte: List<Wert> = emptyList())
 
-    // Wie oft ein Bodenzeichen erfuellt war: ab (erster Tag mit Daten), Phasen insgesamt, mit einem grossen Boden in der
-    // Naehe, ohne (Fehlalarme) und noch offene; boeden: grosse Boeden mit Daten, erfuellt: an wie vielen davon das Zeichen
-    // am Tief erfuellt war; zeit: Anteil der Tage mit erfuelltem Zeichen.
+    // How often a bottom sign was met: ab (first day with data), phases in total, with a major bottom
+    // nearby, without (false alarms) and still open; boeden: major bottoms with data, erfuellt: at how many of them the sign
+    // was met at the low; zeit: share of days with the sign met.
     @Serializable
     data class Alarm(
         val id: String, val ab: Int, val phasen: Int = 0, val mitBoden: Int = 0, val fehlalarme: Int = 0, val offen: Int = 0,
@@ -98,9 +98,9 @@ object ZeichenRueckblick {
 
     val datei: Datei? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
-    // ------------------------------------------------------------ Einordnung mit den Schwellen der App
+    // ------------------------------------------------------------ Assessment with the app's thresholds
 
-    // Lage eines Bodenzeichens aus seinem damaligen Wert, mit den Regeln aus engine/Boden.kt
+    // State of a bottom sign from its value at that time, with the rules from engine/Boden.kt
     fun lage(w: Wert): Boden.Lage? = when (w.id) {
         Boden.KGV -> Boden.kgv(w.wert)?.lage
         Boden.PRAEMIE -> Boden.praemie(w.wert)?.lage
@@ -109,46 +109,46 @@ object ZeichenRueckblick {
         else -> null
     }
 
-    // Erfuellte Zeichen und Zeichen mit Daten an einem Boden
+    // Met signs and signs with data at a bottom
     fun zaehlung(t: Tief): Pair<Int, Int> {
         val l = t.werte.mapNotNull { lage(it) }
         return l.count { it == Boden.Lage.ERFUELLT } to l.size
     }
 
-    // Ampel einer Messgroesse des Detektors: der staerkere Stand aus dem Wert am Hoch und dem staerksten Wert im Jahr davor
+    // Traffic light of a detector measure: the stronger state from the value at the high and the strongest value in the year before
     fun ampel(w: Wert): Ampel {
         val a = Blasen.ampel(w.id, w.wert)
         val b = w.zusatz?.let { Blasen.ampel(w.id, it) } ?: a
         return if (b.ordinal > a.ordinal) b else a
     }
 
-    // Kam die Ampel nur aus dem Jahr vor dem Hoch (am Hoch selbst stand die Messgroesse schwaecher)?
+    // Did the traffic light come only from the year before the high (at the high itself the measure was weaker)?
     fun nurDavor(w: Wert): Boolean = w.zusatz != null && Blasen.ampel(w.id, w.zusatz).ordinal > Blasen.ampel(w.id, w.wert).ordinal
 
-    // Angeschlagene (rote) Messgroessen und Messgroessen mit Daten an einem Hoch
+    // Struck (red) measures and measures with data at a high
     fun zaehlung(h: Hoch): Pair<Int, Int> {
         val l = h.werte.filter { it.id in BLASEN_MIT_REIHE }
         return l.count { ampel(it) == Ampel.ROT } to l.size
     }
 
-    // Messgroessen mit Reihe, fuer die an diesem Hoch noch keine Daten vorlagen
+    // Measures with a series for which no data were yet available at this high
     fun ohneDaten(h: Hoch): List<String> = BLASEN_MIT_REIHE.filter { k -> h.werte.none { it.id == k } }
 
-    // Bodenzeichen ohne Daten an diesem Boden
+    // Bottom signs without data at this bottom
     fun ohneDaten(t: Tief): List<String> = Boden.ALLE.filter { k -> t.werte.none { it.id == k } }
 
-    // Die Zaehlung der Phasen gilt nur, wenn die Datei mit den heutigen Schwellen gerechnet wurde
+    // The phase count applies only if the file was computed with today's thresholds
     fun alarme(d: Datei): List<Alarm> = if (d.schwellen == bodenSchwellen()) d.alarme.filter { it.phasen > 0 || it.boeden > 0 } else emptyList()
 
     fun jahrMonat(tag: Int): Pair<Int, Int> = LocalDate.ofEpochDay(tag.toLong()).let { it.year to it.monthValue }
 
-    // ------------------------------------------------------------ Boeden und Hochs aus der Tagesreihe
+    // ------------------------------------------------------------ Bottoms and highs from the daily series
 
-    // Ein Abschwung vom Hoch zum Tief als Plaetze in der Reihe
+    // A downswing from high to low as positions in the series
     class Schwung(val hoch: Int, val tief: Int)
 
-    // boeden: bestaetigte grosse Boeden, aelteste zuerst. offenAb: Platz des Hochs eines laufenden Rueckgangs ab 20 %,
-    // dessen Tief noch nicht bestaetigt ist (sonst null).
+    // boeden: confirmed major bottoms, oldest first. offenAb: position of the high of an ongoing decline of 20 % or more
+    // whose low is not yet confirmed (otherwise null).
     class Wenden(val boeden: List<Schwung>, val offenAb: Int?)
 
     fun wenden(kurs: DoubleArray, ab: Double = RUECKGANG_AB, auf: Double = ERHOLUNG_AB): Wenden {
@@ -169,8 +169,8 @@ object ZeichenRueckblick {
         return Wenden(aus, if (faellt) hoch else null)
     }
 
-    // Veraenderung in Prozent vom Tag am Platz i bis zum letzten Handelstag hoechstens `tage` Tage spaeter; null, wenn die
-    // Reihe nicht so weit reicht.
+    // Change in percent from the day at position i to the last trading day at most `tage` days later; null if the
+    // series does not reach that far.
     fun danach(tage: LongArray, kurs: DoubleArray, i: Int, spanne: Int = 365): Double? {
         val ziel = tage[i] + spanne
         if (tage.last() < ziel) return null
@@ -178,24 +178,24 @@ object ZeichenRueckblick {
         return if (j <= i || kurs[i] <= 0) null else (kurs[j] / kurs[i] - 1) * 100
     }
 
-    // ------------------------------------------------------------ Werte der Zeichen an einem Tag
+    // ------------------------------------------------------------ Values of the signs on a day
 
-    // Rendite zehnjaehriger US-Anleihen: Tageswert, davor der Monatswert der langen Reihe
+    // Yield of ten-year US bonds: daily value, before that the monthly value of the long series
     private fun zins(q: Quellen, t: Long): Double? =
         WarnRueckblick.letzterWert(q.reihen[WarnRueckblick.R_ZINS10], t) ?: WarnRueckblick.letzterWert(q.reihen[R_ZINS_LANG], t)
 
     private fun praemie(q: Quellen, t: Long): Double? = Blasen.praemie(WarnRueckblick.kgvWert(q, t), zins(q, t))?.wert
 
-    // Shiller-KGV im Monat des Tages t: der Monatswert der Quelle, unveraendert. Das ist die Groesse, die der Blasen-Detektor
-    // zeigt und mit der der Warnzeichen-Rueckblick rechnet. Der Wert traegt den ersten Tag seines Monats; er gilt hier fuer
-    // den ganzen Monat, auch wenn er erst danach erschien.
+    // Shiller P/E in the month of day t: the monthly value of the source, unchanged. This is the figure the bubble detector
+    // shows and the warning sign review computes with. The value carries the first day of its month; here it applies to
+    // the whole month, even though it was published only afterwards.
     fun cape(q: Quellen, t: Long): Double? {
         val r = q.reihen[WarnRueckblick.R_CAPE] ?: return null
         val n = WarnRueckblick.lowerBound(r.tage, t + 1)
         return if (n == 0 || t - r.tage[n - 1] > CAPE_ALTER) null else r.werte[n - 1]
     }
 
-    // Veraenderung einer Tagesreihe ueber `spanne` Tage bis zum Tag t, mit der Regel der Bodenzeichen (Boden.veraenderung)
+    // Change of a daily series over `spanne` days up to day t, with the rule of the bottom signs (Boden.veraenderung)
     private fun veraenderung(r: Reihe?, t: Long, spanne: Int): Double? {
         val x = r ?: return null
         val n = x.aktuell(t) ?: return null
@@ -203,7 +203,7 @@ object ZeichenRueckblick {
         return Boden.veraenderung(x.paare(n, n - von), spanne)
     }
 
-    // Die Bodenzeichen am Tag t in der Reihenfolge der Anzeige; was keine Daten hat, fehlt.
+    // The bottom signs on day t in display order; whatever has no data is missing.
     fun bodenZeichen(q: Quellen, t: Long): List<Boden.Zeichen> {
         val sp = q.reihen[WarnRueckblick.R_SP]
         return listOfNotNull(
@@ -213,7 +213,7 @@ object ZeichenRueckblick {
         )
     }
 
-    // Die Messgroessen des Detektors am Tag t, soweit Reihen vorliegen: Kennung zu Wert
+    // The detector's measures on day t, as far as series exist: ID to value
     fun blasenWerte(q: Quellen, t: Long): Map<String, Double> {
         val aus = LinkedHashMap<String, Double>()
         fun setze(k: String, v: Double?) { if (v != null && v.isFinite()) aus[k] = v }
@@ -228,15 +228,15 @@ object ZeichenRueckblick {
         return aus
     }
 
-    // Der staerkere zweier Werte einer Messgroesse (weiter in Richtung Rot)
+    // The stronger of two values of a measure (further towards red)
     private fun staerker(k: String, a: Double, b: Double): Double =
         if (Blasen.SCHWELLEN[k]?.richtung == Blasen.Richtung.FAELLT) minOf(a, b) else maxOf(a, b)
 
     private fun runden(v: Double, stellen: Int = 2): Double = WarnRueckblick.runden(v, stellen)
 
-    // ------------------------------------------------------------ Gesamte Rechnung
+    // ------------------------------------------------------------ Overall computation
 
-    // tage, kurs: Tagesreihe des S&P 500; q: Reihen des Warnzeichen-Rueckblicks und die zusaetzlichen von oben
+    // tage, kurs: daily series of the S&P 500; q: series of the warning sign review and the additional ones from above
     fun rechnen(tage: LongArray, kurs: DoubleArray, q: Quellen, stand: String): Datei {
         val w = wenden(kurs)
         val boeden = w.boeden.map { s ->
@@ -268,12 +268,12 @@ object ZeichenRueckblick {
         )
     }
 
-    // Phasen aus Tagen mit erfuelltem Zeichen: Paare Beginn, Ende; Pausen bis RUHE Tage zaehlen mit
+    // Phases from days with the sign met: pairs of start, end; breaks of up to RUHE days count in
     fun phasen(tage: LongArray, erfuellt: BooleanArray): List<LongArray> = WarnRueckblick.phasen(tage, erfuellt, RUHE)
 
-    // Zaehlung eines Zeichens. zustand je Handelstag: 0 keine Daten, 1 nicht erfuellt, 2 erfuellt. tiefs: Tage der grossen
-    // Boeden; offenAb: Beginn eines laufenden Rueckgangs ohne bestaetigtes Tief. Eine Phase ohne Boden in der Naehe ist ein
-    // Fehlalarm; reicht sie in den laufenden Rueckgang oder bis kurz vor das Ende der Reihe, bleibt sie offen.
+    // Count of a sign. zustand per trading day: 0 no data, 1 not met, 2 met. tiefs: days of the major
+    // bottoms; offenAb: start of an ongoing decline without a confirmed low. A phase without a bottom nearby is a
+    // false alarm; if it extends into the ongoing decline or to shortly before the end of the series, it stays open.
     fun alarm(id: String, tage: LongArray, zustand: IntArray, tiefs: List<Long>, offenAb: Long?): Alarm? {
         val i0 = zustand.indexOfFirst { it != 0 }
         if (i0 < 0) return null

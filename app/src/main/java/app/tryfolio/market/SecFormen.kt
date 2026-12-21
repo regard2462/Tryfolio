@@ -8,18 +8,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import app.tryfolio.engine.findAllSparsam
 
-// Weitere Meldungen bei der SEC (seit 5.91): Form 144 kuendigt den Verkauf von Aktien aus Beteiligungen der Fuehrung
-// oder grosser Aktionaere an (meist kurz vor dem Verkauf), Schedule 13D und 13G melden Anteile ab 5 %. 13D heisst:
-// der Halter will Einfluss nehmen (Aktivist), 13G: er haelt die Aktien nur als Anlage. Beide gibt es seit dem
-// 18.12.2024 als XML. Abgerufen wird wie bei Form 4 nur mit Kontaktadresse unter Zugaenge, je geoeffneter Aktie.
+// Further filings at the SEC (since 5.91): Form 144 announces the sale of shares from holdings of management
+// or major shareholders (usually shortly before the sale), Schedule 13D and 13G report stakes from 5 %. 13D means:
+// the holder wants to exert influence (activist), 13G: they hold the shares only as an investment. Both have existed as XML
+// since 18.12.2024. As with Form 4 they are fetched only with a contact address under „Zugaenge“, per opened stock.
 object SecFormen {
     @Serializable
     data class Verkauf(
-        // Kennung der Meldung, Person, Beziehung zum Emittenten.
+        // ID of the filing, person, relationship to the issuer.
         val a: String,
         val p: String,
         val rolle: String = "",
-        // Stueck, geschaetzter Marktwert in Dollar, geplanter Tag und Tag der Meldung (JJJJ-MM-TT).
+        // Units, estimated market value in dollars, planned day and day of the filing (YYYY-MM-DD).
         val n: Double = 0.0,
         val wert: Double = 0.0,
         val tag: String = "",
@@ -31,27 +31,27 @@ object SecFormen {
     data class Halter(
         val a: String,
         val name: String,
-        // Anteil in Prozent und Stueck laut Meldung.
+        // Share in percent and units according to the filing.
         val anteil: Double = 0.0,
         val n: Double = 0.0,
-        // 13D (aktiv) oder 13G (passiv), Aenderungsmeldung, Tag des Ereignisses und der Meldung.
+        // 13D (active) or 13G (passive), amendment filing, day of the event and of the filing.
         val aktiv: Boolean = false,
         val aenderung: Boolean = false,
         val tag: String = "",
         val gemeldet: String = "",
-        // Seit 0.88: Firma, an der die Meldung die Anteile ausweist (Name und CIK des Emittenten laut Meldung). Bei der Meldung einer
-        // Firma ueber eine andere ist das die Beteiligung (Nvidia an CoreWeave).
+        // Since 0.88: company in which the filing shows the stakes (name and CIK of the issuer according to the filing). For a filing by one
+        // company on another this is the holding (Nvidia in CoreWeave).
         val emittent: String = "",
         val emittentCik: String = "",
-        // Seit 0.88 (Welle 1): Absicht des Halters laut Item 4 einer Schedule 13D (AKTIVISTISCH, UEBERNAHME, PASSIV; "-" ohne lesbare Aussage,
-        // leer bei 13G und bei Staenden vor Welle 1) und ein kurzer Satz daraus.
+        // Since 0.88 (Welle 1): intention of the holder according to Item 4 of a Schedule 13D (AKTIVISTISCH, UEBERNAHME, PASSIV; "-" without a readable statement,
+        // empty for 13G and for states before Welle 1) and a short sentence from it.
         val absicht: String = "",
         val absichtText: String = "",
     )
 
-    // Erstmeldung eines Insiders nach Form 3 (seit 0.88): wer wann als Director, Officer oder Eigner ueber 10 % neu gemeldet wurde.
-    // rolle: S Spitze, F Fuehrung, A Aufsicht, N 10-Prozent-Eigner oder anderes (wie SecInsider.Geschaeft.r); firma: Melder ist eine
-    // Gesellschaft; n: Stueck laut Meldung (direkt gehalten), 0 ohne Wertpapiere.
+    // Initial statement of an insider under Form 3 (since 0.88): who was newly reported when as director, officer or owner over 10 %.
+    // rolle: S top, F management, A supervision, N 10 percent owner or other (like SecInsider.Geschaeft.r); firma: filer is a
+    // company; n: units according to the filing (held directly), 0 without securities.
     @Serializable
     data class Erst(
         val a: String,
@@ -102,17 +102,17 @@ object SecFormen {
 
     fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    // ------------------------------------------------------------ Liste der Meldungen eines Emittenten
+    // ------------------------------------------------------------ List of filings of an issuer
 
     fun submissionsAdresse(cik: String) = "https://data.sec.gov/submissions/CIK" + cik.trimStart('0').padStart(10, '0') + ".json"
 
-    // Zuordnung Kuerzel zu CIK fuer Werte ohne Form-4-Meldung im Stand.
+    // Mapping symbol to CIK for securities without a Form 4 filing in the state.
     const val KUERZEL = "https://www.sec.gov/files/company_tickers.json"
 
-    // [0.90] Kuerzel, deren Firma bei der SEC eine neue Holding hat: das Kuerzel fuehrt dort zur Holding mit kurzer Geschichte, die Zahlen davor stehen unter der
-    // Vorgaengerin. Exxon: XOM gehoert in der Kuerzelliste seit 2026 zu ExxonMobil Holdings Corp (CIK 2115436, nur die jungen Berichte), Exxon Mobil Corp (CIK 34088)
-    // hat die Berichte seit 2007. Ohne die Vorgaengerin gab es fuer Exxon keine SEC-Reihe, und die Baender nahmen die vier Jahre aus Yahoo ("seit 2023").
-    // Weitere Faelle (Holding-Gruendungen nach Paragraph 251(g)) tragen sich hier ein, wenn die Kuerzelliste ihre Holding fuehrt.
+    // [0.90] Symbols whose company has a new holding company at the SEC: the symbol there leads to the holding with a short history, the figures before are under the
+    // predecessor. Exxon: in the symbol list XOM has belonged to ExxonMobil Holdings Corp since 2026 (CIK 2115436, only the recent reports), Exxon Mobil Corp (CIK 34088)
+    // has the reports since 2007. Without the predecessor there was no SEC series for Exxon, and the bands took the four years from Yahoo ("seit 2023").
+    // Further cases (holding formations under section 251(g)) are entered here when the symbol list carries their holding.
     val VORGAENGER: Map<String, List<String>> = mapOf("XOM" to listOf("34088"))
 
     fun cikAusKuerzeln(text: String, symbol: String): String? =
@@ -121,8 +121,8 @@ object SecFormen {
 
     data class Eintrag(val accession: String, val form: String, val eingang: String, val datei: String)
 
-    // Form 144 und Schedule 13D/13G im XML-Format aus der Liste data.sec.gov/submissions; die Hauptdatei steht dort
-    // mit Darstellungsordner („xslF144X01/primary_doc.xml“), das XML selbst ohne.
+    // Form 144 and Schedule 13D/13G in XML format from the list data.sec.gov/submissions; the main file is listed there
+    // with a rendering folder („xslF144X01/primary_doc.xml“), the XML itself without.
     fun eintraege(text: String): List<Eintrag> = runCatching {
         val r = json.parseToJsonElement(text).jsonObject["filings"]?.jsonObject?.get("recent")?.jsonObject ?: return emptyList()
         fun spalte(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
@@ -136,13 +136,13 @@ object SecFormen {
         }
     }.getOrDefault(emptyList())
 
-    // Prueft, ob eine SEC-Formularbezeichnung ein Form N-PX (Fonds-Abstimmungsverhalten / Proxy Voting) ist.
+    // Checks whether an SEC form designation is a Form N-PX (fund voting behavior / proxy voting).
     fun istNpxForm(form: String): Boolean {
         val f = form.trim().uppercase()
         return f == "N-PX" || f.startsWith("N-PX/") || f.startsWith("N-PX-")
     }
 
-    // Direkter SEC-EDGAR-Archivlink zu einem N-PX-Filing.
+    // Direct SEC EDGAR archive link to an N-PX filing.
     fun npxLink(cik: String, accession: String, datei: String = ""): String {
         val cikKurz = cik.trim().trimStart('0').ifEmpty { return "" }
         val accClean = accession.trim()
@@ -156,7 +156,7 @@ object SecFormen {
         }
     }
 
-    // Wertet Form N-PX (Proxy Voting Filings von Fonds, ETFs und Gesellschaften) aus data.sec.gov/submissions JSON aus.
+    // Evaluates Form N-PX (proxy voting filings of funds, ETFs and companies) from data.sec.gov/submissions JSON.
     fun npxAusSubmissions(text: String, cik: String = ""): NpxUebersicht? = runCatching {
         val root = json.parseToJsonElement(text).jsonObject
         val effCik = cik.trim().ifEmpty { root["cik"]?.jsonPrimitive?.contentOrNull.orEmpty().trim() }
@@ -197,9 +197,9 @@ object SecFormen {
         )
     }.getOrNull()
 
-    // ------------------------------------------------------------ XML lesen
+    // ------------------------------------------------------------ Reading XML
 
-    // Inhalt des ersten Elements mit diesem Namen, auch mit Namensraum-Vorsatz („ns1:issuerName“).
+    // Content of the first element with this name, also with namespace prefix („ns1:issuerName“).
     private fun feld(xml: String, name: String): String =
         Regex("<(?:[A-Za-z0-9]+:)?$name(?:\\s[^>]*)?>\\s*([^<]*?)\\s*</(?:[A-Za-z0-9]+:)?$name>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
             ?.let { InsiderQuellen.entitaeten(it).replace(Regex("\\s+"), " ").trim() }.orEmpty()
@@ -207,7 +207,7 @@ object SecFormen {
     private fun bloecke(xml: String, name: String): List<String> =
         Regex("<(?:[A-Za-z0-9]+:)?$name(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?$name>", RegexOption.DOT_MATCHES_ALL).findAllSparsam(xml).map { it.groupValues[1] }.toList()
 
-    // Datum MM/TT/JJJJ oder JJJJ-MM-TT als JJJJ-MM-TT.
+    // Date MM/DD/YYYY or YYYY-MM-DD as YYYY-MM-DD.
     fun tag(s: String): String {
         Regex("(\\d{4})-(\\d{2})-(\\d{2})").find(s)?.let { return it.value }
         return Regex("(\\d{1,2})/(\\d{1,2})/(\\d{4})").find(s)?.destructured?.let { (m, d, j) -> "$j-${m.padStart(2, '0')}-${d.padStart(2, '0')}" }.orEmpty()
@@ -215,8 +215,8 @@ object SecFormen {
 
     private fun zahl(s: String) = s.replace(",", "").replace("$", "").trim().toDoubleOrNull() ?: 0.0
 
-    // Form 144: Person, fuer deren Konto verkauft wird, Beziehung, je Wertpapierklasse Stueck, Marktwert und
-    // ungefaehrer Verkaufstag.
+    // Form 144: person for whose account the sale is made, relationship, per securities class units, market value and
+    // approximate day of sale.
     fun form144(xml: String, accession: String, eingang: String = ""): List<Verkauf> {
         val person = feld(xml, "nameOfPersonForWhoseAccountTheSecuritiesAreToBeSold")
         if (person.isBlank()) return emptyList()
@@ -230,13 +230,13 @@ object SecFormen {
         }
     }
 
-    // Schedule 13D/13G: je meldender Person Name, Anteil in Prozent und Stueck. Die Bloecke heissen je nach Formular
-    // verschieden, deshalb wird ab jedem Namen bis zum naechsten gelesen.
+    // Schedule 13D/13G: per reporting person name, share in percent and units. The blocks are named differently depending on the
+    // form, so it reads from each name up to the next.
     fun schedule13(xml: String, form: String, accession: String, eingang: String = ""): List<Halter> {
         val aktiv = form.contains("13D", true) || Regex("<(?:[A-Za-z0-9]+:)?submissionType>\\s*SCHEDULE 13D").containsMatchIn(xml)
         val aenderung = form.endsWith("/A") || Regex("<(?:[A-Za-z0-9]+:)?submissionType>[^<]*/A").containsMatchIn(xml) || feld(xml, "amendmentNo").isNotBlank()
         val tag = tag(feld(xml, "dateOfEvent").ifBlank { feld(xml, "eventDateRequiresFilingThisStatement") })
-        // "-": Meldung ohne lesbare Angabe des Emittenten (unterscheidet sie von Staenden, die vor 0.88 gelesen wurden)
+        // "-": filing without a readable statement of the issuer (distinguishes it from states read before 0.88)
         val emittentCik = feld(xml, "issuerCik").ifBlank { feld(xml, "issuerCIK") }.trimStart('0').ifBlank { "-" }
         val emittent = feld(xml, "issuerName")
         val namen = Regex("<(?:[A-Za-z0-9]+:)?reportingPersonName>\\s*([^<]+?)\\s*</").findAllSparsam(xml).toList()
@@ -250,11 +250,11 @@ object SecFormen {
         }
     }
 
-    // ------------------------------------------------------------ [0.88 Welle 1] Item 4 der Schedule 13D (Absicht des Halters)
+    // ------------------------------------------------------------ [0.88 Welle 1] Item 4 of Schedule 13D (intention of the holder)
 
-    // Text des Items 4 aus dem XML der Meldung ("item4", darin "transactionPurpose"); der Elementname ist nach der Beschreibung der SEC gewaehlt
-    // und nicht an einer echten Datei geprueft, deshalb wird nur nach dem Namen des Elements gesucht und sein ganzer Text genommen.
-    // Leer, wenn es das Element nicht gibt.
+    // Text of Item 4 from the XML of the filing ("item4", containing "transactionPurpose"); the element name was chosen according to the SEC's description
+    // and not verified against a real file, therefore only the name of the element is searched for and its whole text taken.
+    // Empty if the element does not exist.
     fun item4(xml: String): String {
         val block = Regex("<(?:[A-Za-z0-9]+:)?item4(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?item4>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
             ?: Regex("<(?:[A-Za-z0-9]+:)?transactionPurpose(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?transactionPurpose>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
@@ -262,7 +262,7 @@ object SecFormen {
         return InsiderQuellen.entitaeten(block.replace(Regex("<[^>]+>"), " ")).replace(Regex("\\s+"), " ").trim()
     }
 
-    // Vorbehalte, die eine Aussage nur als Moeglichkeit zeigen (fast jede 13D enthaelt sie als Standardsatz)
+    // Reservations that show a statement only as a possibility (almost every 13D contains them as a boilerplate sentence)
     private val VORBEHALT = Regex("(?i)\\b(?:may|might|could|would|should|reserves?|reserved|from time to time|in the future|depending on|depends on|whether|potentially|possibly|possible)\\b")
     private val UEBERNAHME_MUSTER = Regex(
         "(?i)\\b(?:going|take)[- ]private\\b|\\bmerger agreement\\b|\\btender offer\\b|" +
@@ -278,9 +278,9 @@ object SecFormen {
     )
     private val PASSIV_MUSTER = Regex("(?i)\\b(?:solely )?for investment purposes?\\b|\\bas an investment\\b|\\bno (?:present )?plans? or proposals?\\b")
 
-    // Einstufung der Absicht aus dem Text von Item 4 und ein kurzer Satz daraus: AKTIVISTISCH, UEBERNAHME oder PASSIV nur aus festen
-    // Aussagen (Saetze ohne Vorbehalt wie "may" oder "reserves the right"); Uebernahme vor aktivistisch vor passiv. Ohne Treffer ("-", "").
-    // Der Satz ist ein ganzer Satz bis 240 Zeichen, ohne Kuerzung.
+    // Classification of the intention from the text of Item 4 and a short sentence from it: AKTIVISTISCH, UEBERNAHME or PASSIV only from firm
+    // statements (sentences without reservation such as "may" or "reserves the right"); takeover before activist before passive. Without a hit ("-", "").
+    // The sentence is a whole sentence of up to 240 characters, without shortening.
     fun absicht(item4: String): Pair<String, String> {
         if (item4.isBlank()) return "-" to ""
         val saetze = AchtK.saetze(item4, beiSemikolon = true).filter { it.length >= 20 }
@@ -295,16 +295,16 @@ object SecFormen {
         }
     }
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
-    // Angekuendigte Verkaeufe der letzten tage Tage, neueste zuerst.
+    // Announced sales of the last tage days, newest first.
     fun angekuendigt(s: Stand, abTag: String): List<Verkauf> =
         s.verkaeufe.filter { it.gemeldet >= abTag || it.tag >= abTag }.distinctBy { "${it.a}|${it.klasse}|${it.n}" }
             .sortedWith(compareByDescending<Verkauf> { it.gemeldet }.thenByDescending { it.tag })
 
-    // Je Halter die juengste Meldung; Halter unter 5 % (nach einem Verkauf) bleiben mit ihrem letzten Stand drin,
-    // groesste zuerst. Eine juengste Meldung mit 0 % (13G/A nach dem Ausstieg unter die Schwelle) zeigt keinen Halter mehr:
-    // der Melder steht dann nicht in der Liste, auch nicht mit seiner aelteren Meldung.
+    // Per holder the latest filing; holders under 5 % (after a sale) stay in with their last state,
+    // largest first. A latest filing with 0 % (13G/A after dropping below the threshold) shows no holder anymore:
+    // the filer is then not in the list, not even with their older filing.
     fun grossaktionaere(s: Stand): List<Halter> =
         s.halter.groupBy { it.name.lowercase().replace(Regex("[^a-z0-9]"), "") }
             .mapNotNull { (_, l) -> l.maxWithOrNull(compareBy<Halter> { it.gemeldet }.thenBy { it.tag }.thenBy { it.a }) }

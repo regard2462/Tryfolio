@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Tests fuer die Auswertung einer 13F-Meldung (python -m unittest tools/sec/test_investoren_holen.py).
+"""Tests for the evaluation of a 13F report (python -m unittest tools/sec/test_investoren_holen.py).
 
-Dieselben Faelle und dieselben erwarteten Zahlen prueft in der App Fassung081DatenstandTest gegen Edgar13f.tabelle und
-Edgar13f.quartalGekappt (app/src/test/resources/sec13f): eine Rechenregel, zwei Wege, gleiche Ergebnisse. Die erwartete Datei
-wird mit `python -I tools/sec/test_investoren_holen.py --erzeugen` neu geschrieben und dann von Hand gegengeprueft.
+The same cases and the same expected numbers are checked in the app by Fassung081DatenstandTest against Edgar13f.tabelle and
+Edgar13f.quartalGekappt (app/src/test/resources/sec13f): one calculation rule, two paths, same results. The expected file
+is rewritten with `python -I tools/sec/test_investoren_holen.py --erzeugen` and then checked by hand.
 """
 import json
 import os
@@ -40,7 +40,7 @@ class Auswertung(unittest.TestCase):
     def test_kappung_rechnet_summe_vor_dem_kappen(self):
         q = {f["name"]: f["quartal"] for f in rechnen()}["dollar_mit_bezug"]
         self.assertEqual(len(q["positionen"]), 3)
-        self.assertEqual(q["summe"], 9_400_000.0)  # Aktien und Anleihen der ganzen Tabelle, Optionen nicht
+        self.assertEqual(q["summe"], 9_400_000.0)  # Stocks and bonds of the whole table, not options
 
     def test_tausend_dollar_werden_erkannt(self):
         q = {f["name"]: f["quartal"] for f in rechnen()}

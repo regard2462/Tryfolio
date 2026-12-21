@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Fassung 5.94: Korrekturen an Bewertung, Bilanzqualitaet und Analysten aus der Fachpruefung.
+// Version 5.94: corrections to valuation, balance sheet quality and analysts from the expert review.
 class Fassung594BewertungTest {
 
     @Test fun veraenderungBeiNegativemVorjahr() {

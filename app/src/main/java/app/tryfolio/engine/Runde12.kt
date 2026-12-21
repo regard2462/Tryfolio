@@ -3,63 +3,63 @@ package app.tryfolio.engine
 import app.tryfolio.data.AssetType
 import app.tryfolio.data.Quote
 
-// Runde 12: Ausfalltest ohne Netz und mit abgeschaltetem Yahoo. Eine Regel fuer jeden Handel, Gruende statt leerer Anzeigen,
-// Urteile nie aus fehlenden Daten guenstiger. Reine Rechnung, ohne Netz testbar.
+// Round 12: outage test without network and with Yahoo switched off. One rule for every trade, reasons instead of empty displays,
+// never more favorable verdicts from missing data. Pure calculation, testable without network.
 object Runde12 {
 
-    // ------------------------------------------------------------ Handelskurs (2150)
+    // ------------------------------------------------------------ Trading price (2150)
 
-    // Wie alt ein Kurs hoechstens sein darf, damit zu ihm gehandelt wird. Die einzige Stelle: Trading.isQuoteFresh nimmt diesen Wert,
-    // und jeder Orderweg (Aktie, ETF, Krypto, Devisen, Derivat, Option, Anleihe, Sparplan, Limit, Stopp, Rollen, Stillhalter) fragt dort.
+    // Maximum age of a price for trading at it. The only place: Trading.isQuoteFresh takes this value,
+    // and every order path (stock, ETF, crypto, currencies, derivative, option, bond, savings plan, limit, stop, rolling, writer) asks there.
     const val HANDEL_MAX_ALTER_MS = 300_000L
 
-    // Gilt dieser Kurs fuer einen Handel? Gemerkte Kurse des letzten Starts stehen nie in der Kursliste der App und zaehlen nicht.
-    // Bei Derivaten ist der Kurs der des Basiswerts (der Preis des Produkts wird daraus gerechnet).
-    // Die Uhr der Seite (rememberHandelJetzt) tickt nur alle paar Sekunden und geht dem Abruf damit nach: Ein Kurs, der nach dem letzten
-    // Tick eintraf, hat ein Abrufdatum nach dieser Uhr. Sein Alter zaehlt dann als null, nicht als ungueltig (Runde 13, 2563: Kaufen war
-    // bei laufendem Abruf grau, weil Kursschleife und Seitenuhr im selben 15-Sekunden-Takt liefen).
+    // Is this price valid for a trade? Remembered prices from the last start are never in the app's price list and do not count.
+    // For derivatives the price is that of the underlying (the product's price is computed from it).
+    // The page's clock (rememberHandelJetzt) only ticks every few seconds and thus lags behind the fetch: a price that arrived after the last
+    // tick has a fetch date later than this clock. Its age then counts as zero, not as invalid (round 13, 2563: buy was
+    // greyed out while a fetch was running, because price loop and page clock ran on the same 15-second cycle).
     fun handelbar(quote: Quote?, jetzt: Long): Boolean = Trading.isQuoteFresh(quote, maxOf(jetzt, quote?.updatedAt ?: 0L))
 
-    // Preis fuer ein Ticket: der gerechnete Preis nur mit aktuellem Kurs des Basiswerts, sonst 0 (Ticket sagt dann "ohne Kurs").
+    // Price for a ticket: the computed price only with a current price of the underlying, otherwise 0 (the ticket then says "ohne Kurs" (no price)).
     fun ticketPreis(quote: Quote?, jetzt: Long, preis: Double): Double = if (handelbar(quote, jetzt)) preis else 0.0
 
-    // ------------------------------------------------------------ Gruende fuer leere Anzeigen (2152, 2157)
+    // ------------------------------------------------------------ Reasons for empty displays (2152, 2157)
 
     enum class Grund { NETZ, QUELLE_AUS, UNBEKANNT }
 
-    // Warum fehlt ein Kurs, Verlauf oder eine Liste? Ohne Verbindung zuerst das Netz; sonst eine abgeschaltete Hauptquelle.
+    // Why is a price, history or list missing? Without a connection first the network; otherwise a switched-off main source.
     fun grund(ohneVerbindung: Boolean, hauptquelleAus: Boolean): Grund = when {
         ohneVerbindung -> Grund.NETZ
         hauptquelleAus -> Grund.QUELLE_AUS
         else -> Grund.UNBEKANNT
     }
 
-    // ------------------------------------------------------------ Kennzahlenabruf (Aktienfinder, 2155)
+    // ------------------------------------------------------------ Metrics fetch (stock finder, 2155)
 
-    // Bei grossen Listen (mehr als die Ergaenzung je Aufruf schafft) lohnt weder ohne Netz noch bei abgeschaltetem Yahoo die Ergaenzung
-    // je Wert, wenn der Sammelabruf nichts brachte: sofort zurueck, die Seite meldet den Ausfall statt endlos zu laden.
+    // For large lists (more than the enrichment per call manages), neither without network nor with Yahoo switched off is the per-security
+    // enrichment worthwhile if the bulk fetch returned nothing: return immediately, the page reports the outage instead of loading endlessly.
     fun kennzahlenAbbrechen(sammelLeer: Boolean, ohneVerbindung: Boolean, yahooAus: Boolean, anzahl: Int, ergaenzungMax: Int): Boolean =
         sammelLeer && (ohneVerbindung || (yahooAus && anzahl > ergaenzungMax))
 
-    // ------------------------------------------------------------ Ladefrist (2155)
+    // ------------------------------------------------------------ Loading deadline (2155)
 
-    // Eine Ladeanzeige haelt nicht ewig: nach der Frist steht der Grund da.
+    // A loading indicator does not last forever: after the deadline the reason is shown.
     const val LADEFRIST_MS = 20_000L
 
     fun fristAbgelaufen(seitMs: Long, jetzt: Long, frist: Long = LADEFRIST_MS): Boolean = jetzt - seitMs >= frist || jetzt < seitMs
 
     // ------------------------------------------------------------ Heatmap (2156, 2158)
 
-    // Wie viele Kacheln haben keinen Bezugskurs (grau wie 0 %)? Bei Depot und Watchlist ohne Netz ist das ein Teil oder alle.
+    // How many tiles have no reference price (grey like 0 %)? For portfolio and watchlist without network that is some or all.
     fun ohneAenderung(aenderungen: List<Double?>): Int = aenderungen.count { it == null }
 
-    // ------------------------------------------------------------ Gattung aus gemerkten Stammdaten (2162)
+    // ------------------------------------------------------------ Asset class from remembered master data (2162)
 
     const val ART_PRAEFIX = "art|"
 
     fun artSchluessel(symbol: String): String = ART_PRAEFIX + symbol
 
-    // Eintrag der Kursablage: Schluessel "art|SYMBOL", Wert der Name der Gattung.
+    // Entry of the price store: key "art|SYMBOL", value the name of the asset class.
     fun artLesen(schluessel: String, wert: String): Pair<String, AssetType>? {
         if (!schluessel.startsWith(ART_PRAEFIX)) return null
         val symbol = schluessel.removePrefix(ART_PRAEFIX).takeIf { it.isNotBlank() } ?: return null
@@ -67,16 +67,16 @@ object Runde12 {
         return symbol to art
     }
 
-    // ------------------------------------------------------------ Quellen in der Kopfzeile (2166)
+    // ------------------------------------------------------------ Sources in the header (2166)
 
-    // Bleibt nach dem Abschalten einer Quelle eine als Hauptquelle uebrig? Sonst steht kein Name da.
+    // Does one remain as main source after switching off a source? Otherwise no name is shown.
     fun hauptquelle(stufen: List<String>, erlaubt: (String) -> Boolean): String? = stufen.firstOrNull(erlaubt)
 
-    // ------------------------------------------------------------ Bewertung mit fehlenden Angaben (2159)
+    // ------------------------------------------------------------ Valuation with missing data (2159)
 
-    // Ein Urteil aus x von y Punkten: fest nur, wenn es sich nicht aendert, egal wie die fehlenden Kriterien ausfielen. Jedes fehlende
-    // Kriterium kann zwischen -1 und +1 liegen. Ergibt sich dasselbe Urteil im schlechtesten wie im besten Fall, gilt es; sonst gibt es keins.
-    // stufe: ordnet eine Punktsumme einem Urteil zu.
+    // A verdict from x of y points: firm only if it does not change however the missing criteria turned out. Every missing
+    // criterion can be between -1 and +1. If the same verdict results in the worst as in the best case, it applies; otherwise there is none.
+    // stufe: maps a point sum to a verdict.
     fun <T> festesUrteil(punkte: Int, fehlend: Int, stufe: (Int) -> T): T? {
         if (fehlend <= 0) return stufe(punkte)
         val schlecht = stufe(punkte - fehlend)

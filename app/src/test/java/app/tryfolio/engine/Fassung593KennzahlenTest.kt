@@ -4,11 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Fassung 5.93: neue Kennzahlen aus den Jahresabschluessen (Kurs/Cashflow, Zinsdeckung, ROIC, Owner Earnings) und
-// die dazugehoerigen Zeilen des Kennzahlenvergleichs.
+// Version 5.93: new metrics from the annual statements (price/cash flow, interest coverage, ROIC, Owner Earnings) and
+// the corresponding rows of the metric comparison.
 class Fassung593KennzahlenTest {
 
-    // Antwort im Aufbau von ws/fundamentals-timeseries; Werte direkt als raw
+    // Response in the structure of ws/fundamentals-timeseries; values directly as raw
     private fun eintrag(typ: String, werte: List<Pair<String, Double?>>): String =
         "{\"meta\":{\"symbol\":[\"TEST\"],\"type\":[\"$typ\"]},\"timestamp\":[1],\"$typ\":[" +
             werte.joinToString(",") { (d, v) ->
@@ -26,7 +26,7 @@ class Fassung593KennzahlenTest {
             eintrag("annualCapitalExpenditure", listOf("2025-09-30" to -12715e6)),
         ).joinToString(",") + "],\"error\":null}}"
         val jahre = Qualitaet.lesen(antwort)
-        // Der Stichtag des trailing-Werts darf kein zusaetzliches Jahr erzeugen
+        // The reference date of the trailing value must not create an additional year
         assertEquals(listOf("2023-09-30", "2025-09-30"), jahre.map { it.ende })
         val letzte = jahre.last()
         assertEquals(146724e6, letzte.cashflowLaufend!!, 1.0)
@@ -45,7 +45,7 @@ class Fassung593KennzahlenTest {
 
     @Test fun zinsdeckung() {
         assertEquals(25.0, Kapitalkennzahlen.zinsdeckung(Qualitaet.Jahr("2025", ebit = 100.0, zinsaufwand = 4.0))!!, 1e-9)
-        // Ohne Zinsangabe im letzten Jahr (Apple) und bei Zins 0 bleibt die Kennzahl leer
+        // Without interest data in the last year (Apple) and at interest 0 the metric stays empty
         assertNull(Kapitalkennzahlen.zinsdeckung(Qualitaet.Jahr("2025", ebit = 100.0)))
         assertNull(Kapitalkennzahlen.zinsdeckung(Qualitaet.Jahr("2025", ebit = 100.0, zinsaufwand = 0.0)))
     }
@@ -58,10 +58,10 @@ class Fassung593KennzahlenTest {
     }
 
     @Test fun ownerEarnings() {
-        // CapEx ist negativ gemeldet, das Vorzeichen darf keine Rolle spielen
+        // CapEx is reported negative, the sign must not matter
         assertEquals(98767e6, Kapitalkennzahlen.freierCashflow(Qualitaet.Jahr("2025", cashflow = 111482e6, capex = -12715e6))!!, 1.0)
         assertEquals(98767e6, Kapitalkennzahlen.freierCashflow(Qualitaet.Jahr("2025", cashflow = 111482e6, capex = 12715e6))!!, 1.0)
-        // Ohne capex: freier Cashflow
+        // Without capex: free cash flow
         assertEquals(90e9, Kapitalkennzahlen.freierCashflow(Qualitaet.Jahr("2025", cashflow = 111482e6, freierCashflow = 90e9))!!, 1.0)
         assertEquals(3.29, Kapitalkennzahlen.ownerRendite(98767e6, 3e12)!!, 0.01)
         assertNull(Kapitalkennzahlen.ownerRendite(null, 3e12))
@@ -72,7 +72,7 @@ class Fassung593KennzahlenTest {
     @Test fun berechneNimmtLaufendenCashflow() {
         val jahre = listOf(Qualitaet.Jahr("2024", cashflow = 100e9), Qualitaet.Jahr("2025", cashflow = 100e9, cashflowLaufend = 150e9))
         assertEquals(20.0, Kapitalkennzahlen.berechne(jahre, 3e12)!!.kursCashflow!!, 1e-9)
-        // Ohne trailing-Wert gilt der Jahreswert
+        // Without trailing value the annual value applies
         assertEquals(30.0, Kapitalkennzahlen.berechne(listOf(Qualitaet.Jahr("2025", cashflow = 100e9)), 3e12)!!.kursCashflow!!, 1e-9)
         assertNull(Kapitalkennzahlen.berechne(emptyList(), 3e12))
     }

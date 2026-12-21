@@ -18,7 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.88: eigene Filter des Aktienfinders. Speichern und Laden, Abwaertskompatibilitaet der Alarm-Datei, Abgleich meldet nur neue Treffer.
+// 0.88: custom filters of the stock finder. Saving and loading, backward compatibility of the alarm file, sync reports only new matches.
 class Fassung088FinderFilterTest {
 
     private fun d(symbol: String, kgv: Double?, land: String = "US", branche: String = "") = Daten(symbol, "Firma $symbol", land = land, branche = branche, kgv = kgv)
@@ -29,12 +29,12 @@ class Fassung088FinderFilterTest {
         grenzen = listOf(Grenze(Feld.KGV, max = 15.0), Grenze(Feld.KBV, min = 0.5, max = 3.0, anteil = 0.3)), vorlage = null,
     )
 
-    // ------------------------------------------------------------ Speichern und Laden
+    // ------------------------------------------------------------ saving and loading
 
     @Test fun auswahlUeberlebtSpeichernUndLesen() {
         val gewichte = Bereich.entries.associateWith { it.gewicht.toDouble() }.toMutableMap().also { it[Bereich.TREND] = 30.0 }
         val daten = FinderFilterUmsetzung.daten(auswahl, Aktienfinder.Sortierung.Teil(Bereich.QUALITAET), gewichte)
-        // Nur das abweichende Gewicht steht in der Datei
+        // Only the differing weight is in the file
         assertEquals(mapOf("TREND" to 30.0), daten.gewichte)
         val g = GespeicherterFilter("a1", "Meine Dividenden", "US", daten, erstellt = 5L)
         val zurueck = FinderFilterJson.lesen(FinderFilterJson.schreiben(listOf(g))).single()
@@ -84,14 +84,14 @@ class Fassung088FinderFilterTest {
     }
 
     @Test fun screenerEintragBleibtBeimSchreibenErhalten() {
-        // Die offene Fassung zeigt Eintraege ohne filter nicht, schreibt sie aber unveraendert zurueck
+        // The open version does not show entries without filter, but writes them back unchanged
         val s = GespeicherterFilter("s1", "Dividenden USA", "SCREENER", screener = mapOf("markt" to "america", "renditeMin" to "3.0"))
         val l = FinderFilterJson.lesen(FinderFilterJson.schreiben(listOf(s)))
         assertEquals(s, l.single())
         assertNull(l.single().filter)
     }
 
-    // ------------------------------------------------------------ Liste
+    // ------------------------------------------------------------ List
 
     @Test fun speichernErsetztGleichenNamenMitGleicherKennung() {
         val daten = FinderFilterDaten(land = "US")
@@ -120,7 +120,7 @@ class Fassung088FinderFilterTest {
         assertEquals(FinderFilterListe.MAX_NAME, FinderFilterListe.bereinigt("x".repeat(100)).length)
     }
 
-    // ------------------------------------------------------------ Alarm-Datei bleibt lesbar
+    // ------------------------------------------------------------ alarm file stays readable
 
     @Test fun alteAlarmDateiOhneNeueFelderBleibtLesbar() {
         val alt = """[{"universum":"US","vorlage":"GRAHAM","grenzen":[0,2],"bekannt":["A","B"]},{"universum":"ALLE","vorlage":"X","grenzen":[1]}]"""
@@ -132,13 +132,13 @@ class Fassung088FinderFilterTest {
         assertNull(l[0].name)
         assertNull(l[0].screener)
         assertNull(l[1].bekannt)
-        // Neue Datei mit eingebettetem Filter: rund
+        // New file with embedded filter: round trip
         val neu = FinderAlarm("US", "f:k1", emptyList(), listOf("A"), name = "Meine Werte", filter = FinderFilterDaten(land = "US", grenzen = listOf(FinderGrenzeDaten("KGV", max = 15.0))))
         val text = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(FinderAlarm.serializer()), listOf(neu))
         assertEquals(neu, json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(FinderAlarm.serializer()), text).single())
     }
 
-    // ------------------------------------------------------------ Abgleich
+    // ------------------------------------------------------------ sync
 
     private val kgvFilter = FinderFilterDaten(land = "US", grenzen = listOf(FinderGrenzeDaten("KGV", max = 15.0)))
 
@@ -154,7 +154,7 @@ class Fassung088FinderFilterTest {
         val (bekannt, neu) = FinderFilterAbgleich.abgleich(st, listOf("A"))
         assertEquals(listOf("B"), neu)
         assertEquals(setOf("A", "B"), bekannt.toSet())
-        // Zweiter Lauf mit unveraendertem Stand: nichts Neues
+        // Second run with unchanged state: nothing new
         val (_, nochmal) = FinderFilterAbgleich.abgleich(st, bekannt)
         assertTrue(nochmal.isEmpty())
     }
@@ -168,7 +168,7 @@ class Fassung088FinderFilterTest {
     }
 
     @Test fun ohneGrenzenZaehlenDieEinfachenFilter() {
-        // Ohne Grenzen ist die Pruefung leer: Treffer sind alle, die Land und Branche erfuellen, und nichts wird vergessen
+        // Without limits the check is empty: matches are all that satisfy country and sector, and nothing is forgotten
         val f = FinderFilterDaten(land = "US", branche = "Software")
         val st = FinderFilterAbgleich.status(listOf(d("A", 10.0, branche = "Software"), d("B", 10.0, branche = "Oel"), d("C", 10.0, land = "DE", branche = "Software")), f, 0L)
         val (bekannt, neu) = FinderFilterAbgleich.abgleich(st, emptyList())
@@ -178,7 +178,7 @@ class Fassung088FinderFilterTest {
     }
 
     @Test fun werteOhneDatenBleibenGemerktUndWerdenNichtDoppeltGemeldet() {
-        // KGV fehlt bei A noch ganz (Sammelabruf unvollstaendig): gilt als nicht passend, bleibt aber nicht gemerkt
+        // P/E still completely missing for A (bulk fetch incomplete): counts as not matching, but is not remembered
         val st = FinderFilterAbgleich.status(listOf(d("A", null), d("B", 10.0)), kgvFilter, 0L)
         assertEquals(FinderVorlagen.Pruefung.NEIN, st["A"])
         assertEquals(FinderVorlagen.Pruefung.JA, st["B"])
@@ -188,7 +188,7 @@ class Fassung088FinderFilterTest {
     }
 
     @Test fun gespeicherteGewichteBestimmenDieMindestpunktzahl() {
-        // Dieselbe Auswahl liefert mit denselben gespeicherten Gewichten dieselben Treffer, egal wo gerechnet wird
+        // The same selection with the same stored weights gives the same matches, no matter where it is computed
         val f = FinderFilterDaten(land = "US", mindest = 1.0, gewichte = mapOf("BEWERTUNG" to 50.0))
         val a = FinderFilterAbgleich.status(listOf(d("A", 10.0), d("B", 40.0)), f, 0L)
         val b = FinderFilterAbgleich.status(listOf(d("A", 10.0), d("B", 40.0)), f, 0L)

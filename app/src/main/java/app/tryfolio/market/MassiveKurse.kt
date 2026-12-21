@@ -12,39 +12,39 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Rueckfallquelle fuer Kurse von US-Werten: Massive (frueher Polygon.io) mit dem eigenen Schluessel des Nutzers. Der
-// kostenlose Tarif liefert Tageskerzen nach Handelsende, zwei Jahre Verlauf und fuenf Abrufe je Minute; laufende Kurse
-// und Intraday-Kerzen gibt es dort nicht. Der Schluessel geht nur als Kopfzeile an den Anbieter, nie in eine Adresse.
-// Hier stehen Adressen und Leser als reine Funktionen, darunter die Quelle mit Kontingent und Zwischenspeicher.
+// Fallback source for prices of US stocks: Massive (formerly Polygon.io) with the user's own key. The
+// free plan delivers daily candles after market close, two years of history and five fetches per minute; current prices
+// and intraday candles are not available there. The key only goes as a header to the provider, never into an address.
+// Here are addresses and readers as pure functions, below them the source with quota and cache.
 object MassiveKurse {
     const val NAME = "Massive"
     const val SEITE = "https://massive.com"
     const val BASIS = "https://api.massive.com"
     const val WAEHRUNG = "USD"
 
-    // Verlauf im kostenlosen Tarif: zwei Jahre. Die App fragt einen Tag weniger ab.
+    // History in the free plan: two years. The app asks for one day less.
     const val VERLAUF_TAGE = 729L
     private const val TAG = 86_400_000L
 
-    // Abstaende, die sich aus Tageskerzen bilden lassen; Intraday-Kerzen hat der Tarif nicht
+    // Intervals that can be built from daily candles; the plan has no intraday candles
     val ABSTAENDE = setOf("1d", "1wk", "1mo")
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val US = Regex("[A-Z]{1,5}(-[A-Z])?")
 
-    // Kuerzel beim Anbieter fuer ein Kuerzel der App; null fuer alles ausser US-Werten ohne Boersenzusatz (Indizes,
-    // Waehrungen, Krypto, Terminkontrakte, Werte anderer Boersen). Aktiengattungen: BRK-B wird BRK.B.
+    // Provider ticker for an app ticker; null for everything except US stocks without exchange suffix (indices,
+    // currencies, crypto, futures contracts, securities of other exchanges). Share classes: BRK-B becomes BRK.B.
     fun ticker(symbol: String): String? = symbol.takeIf { US.matches(it) }?.replace('-', '.')
 
     fun kopf(schluessel: String): Map<String, String> = mapOf("Authorization" to "Bearer $schluessel")
 
     private fun tag(epochTag: Long): String = java.time.LocalDate.ofEpochDay(epochTag).toString()
 
-    // Tageskerzen zwischen zwei Tagen (Tage seit 1970), um Splits bereinigt, aelteste zuerst
+    // Daily candles between two days (days since 1970), split-adjusted, oldest first
     fun kerzenAdresse(ticker: String, vonTag: Long, bisTag: Long): String =
         "$BASIS/v2/aggs/ticker/$ticker/range/1/day/${tag(vonTag)}/${tag(bisTag)}?adjusted=true&sort=asc&limit=5000"
 
-    // Ausschuettungen ab einem Ex-Tag, aelteste zuerst
+    // Distributions from an ex date, oldest first
     fun dividendenAdresse(ticker: String, abTag: Long): String =
         "$BASIS/stocks/v1/dividends?ticker=$ticker&ex_dividend_date.gte=${tag(abTag)}&limit=1000&sort=ex_dividend_date.asc"
 
@@ -53,13 +53,13 @@ object MassiveKurse {
 
     private fun wurzel(text: String): JsonObject? {
         val o = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
-        // OK und DELAYED sind Antworten mit Daten; alles andere (ERROR, NOT_AUTHORIZED) ist keine
+        // OK and DELAYED are responses with data; everything else (ERROR, NOT_AUTHORIZED) is none
         val status = o.text("status")
         return o.takeIf { status == null || status == "OK" || status == "DELAYED" }
     }
 
-    // Tageskerzen aus der Antwort (results mit t, o, h, l, c, v), aelteste zuerst; null, wenn die Antwort keine der
-    // erwarteten Form ist, leer, wenn der Anbieter den Wert kennt, aber keine Kerzen hat.
+    // Daily candles from the response (results with t, o, h, l, c, v), oldest first; null if the response does not have the
+    // expected shape, empty if the provider knows the security but has no candles.
     fun kerzenLesen(text: String): List<Candle>? {
         val o = wurzel(text) ?: return null
         val r = o["results"] ?: return emptyList()
@@ -72,7 +72,7 @@ object MassiveKurse {
         }.sortedBy { it.t }
     }
 
-    // Ausschuettungen in US-Dollar (Ex-Tag, Betrag je Stueck auf heutige Stueckzahl gerechnet); null bei unerwarteter Form
+    // Distributions in US dollars (ex date, amount per share converted to today's share count); null on unexpected shape
     fun dividendenLesen(text: String): List<MarketApi.DividendEvent>? {
         val o = wurzel(text) ?: return null
         val r = o["results"] ?: return emptyList()
@@ -86,16 +86,16 @@ object MassiveKurse {
         }.sortedBy { it.exDate }
     }
 
-    // Tage seit 1970 aus JJJJ-MM-TT; null bei anderer Form
+    // Days since 1970 from YYYY-MM-DD; null on other shape
     internal fun tagAus(s: String): Long? {
         val t = s.split('-').mapNotNull { it.toIntOrNull() }
         if (t.size != 3 || s.length != 10) return null
         return runCatching { java.time.LocalDate.of(t[0], t[1], t[2]).toEpochDay() }.getOrNull()
     }
 
-    // Kurs aus den Tageskerzen: Schluss des letzten Handelstags, Vortag aus der Kerze davor, Jahresspanne aus den
-    // letzten 365 Tagen. Der Markt gilt als geschlossen, die Kurszeit ist der Handelsschluss dieses Tags (16 Uhr nach
-    // dem Tagesbeginn der Kerze). exchange nennt die Quelle, daran erkennt die Wertpapierseite den Schlusskurs.
+    // Price from the daily candles: close of the last trading day, previous day from the candle before, yearly range from the
+    // last 365 days. The market counts as closed, the price time is the trading close of that day (16 o'clock after
+    // the start of the candle's day). exchange names the source, by which the security page recognizes the closing price.
     fun kursAus(symbol: String, kerzen: List<Candle>, jetzt: Long): Quote? {
         val l = kerzen.lastOrNull()?.takeIf { it.close > 0 } ?: return null
         val vor = kerzen.getOrNull(kerzen.size - 2)?.close?.takeIf { it > 0 } ?: l.close
@@ -108,7 +108,7 @@ object MassiveKurse {
         )
     }
 
-    // Tageskerzen zu Wochen (Montag bis Sonntag) oder Monaten verdichtet; jeder andere Abstand bleibt bei Tagen.
+    // Daily candles condensed into weeks (Monday to Sunday) or months; any other interval stays with days.
     fun verdichten(kerzen: List<Candle>, interval: String): List<Candle> {
         val schluessel: (Candle) -> Long = when (interval) {
             "1wk" -> { c -> Math.floorDiv(Math.floorDiv(c.t, TAG) + 3, 7L) }
@@ -120,18 +120,18 @@ object MassiveKurse {
         }.sortedBy { it.t }
     }
 
-    // Tage, die ein Zeitraum der App zurueckreicht, wenn die Quelle ihn ganz abdeckt; null fuer Tages- und Wochenchart
-    // und fuer alles ueber zwei Jahre (abgeschnittene Reihen verfaelschen Rechnungen).
+    // Days that a range of the app reaches back if the source covers it completely; null for day and week chart
+    // and for everything over two years (truncated series distort calculations).
     fun zeitraumTage(range: String): Long? = when (range) {
         "1mo" -> 31L; "3mo" -> 92L; "6mo" -> 183L; "ytd", "1y" -> 366L; "2y" -> VERLAUF_TAGE
         else -> null
     }
 }
 
-// Die Quelle selbst. Stumm ohne Schluessel und fuer jedes Kuerzel, das kein US-Wert ist. Je Wert ein Abruf der Tageskerzen
-// von zwei Jahren; daraus entstehen Kurs und alle Zeitraeume, die Antwort bleibt sechs Stunden im Arbeitsspeicher (die
-// Daten aendern sich einmal am Tag). Gezaehlt wird ueber das Abrufkontingent (vier je Minute, erlaubt sind fuenf); ist
-// es aufgebraucht, antwortet die Quelle nicht, statt zu warten. abruf: Adresse und Kopfzeilen, Antwort mit Status.
+// The source itself. Silent without key and for every ticker that is not a US stock. Per security one fetch of the daily candles
+// of two years; from them price and all ranges arise, the response stays in memory for six hours (the
+// data changes once a day). Counting is via the fetch quota (four per minute, five are allowed); if it
+// is used up, the source does not answer instead of waiting. abruf: address and headers, response with status.
 class MassiveQuelle(
     private val abruf: suspend (String, Map<String, String>) -> MarketApi.Antwort,
     private val schluessel: () -> String,
@@ -153,7 +153,7 @@ class MassiveQuelle(
     private val sperre = Mutex()
     private val eigenes by lazy { Abrufkontingent(null, uhr) }
     private val reihen = HashMap<String, Eintrag<List<Candle>>>()
-    // Abrufzeit je Kuerzel: der Schlusskurs aus dem Zwischenspeicher traegt sie, nicht die Zeit des Zugriffs
+    // Fetch time per ticker: the closing price from the cache carries it, not the time of access
     private val abrufZeit = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val ausschuettungen = HashMap<String, Eintrag<List<MarketApi.DividendEvent>>>()
     private var gemerktFuer = ""
@@ -161,18 +161,18 @@ class MassiveQuelle(
     private var pauseBis = 0L
     @Volatile private var netzPauseBis = 0L
 
-    // Netz zurueck: nur die Pause nach einem Fehler der Leitung faellt weg, die nach 429 bleibt
+    // Network back: only the pause after a line error is dropped, the one after 429 stays
     fun netzPauseAufheben() { netzPauseBis = 0L }
 
-    // Letzte Meldung fuer die Seite Zugaenge: NewsRepository.SCHLUESSEL, NewsRepository.LIMIT oder null
+    // Last message for the page Zugaenge: NewsRepository.SCHLUESSEL, NewsRepository.LIMIT or null
     @Volatile var meldung: String? = null
         private set
 
-    // Antwort eines Abrufs: text bei Erfolg; fest = der Anbieter hat geantwortet, aber ohne Daten fuer diese Anfrage
-    // (unbekannter Wert, nicht im Tarif), das wird wie ein leeres Ergebnis gemerkt
+    // Response of a fetch: text on success; fest = the provider has answered, but without data for this request
+    // (unknown security, not in the plan), this is remembered like an empty result
     private class Ergebnis(val text: String?, val fest: Boolean)
 
-    // Gilt nur unter der Sperre. Ein anderer oder entfernter Schluessel verwirft alles Gemerkte.
+    // Only valid under the lock. A different or removed key discards everything remembered.
     private fun schluesselJetzt(): String? {
         val s = schluessel().trim()
         if (s != gemerktFuer) {
@@ -198,8 +198,8 @@ class MassiveQuelle(
         }
     }
 
-    // Tageskerzen der letzten zwei Jahre zu einem Kuerzel der App; null ohne Schluessel, ohne Entsprechung, ohne
-    // Kontingent oder ohne Antwort. Eine leere Liste heisst: der Anbieter hat fuer diesen Wert nichts.
+    // Daily candles of the last two years for an app ticker; null without key, without equivalent, without
+    // quota or without response. An empty list means: the provider has nothing for this security.
     private suspend fun tagesreihe(symbol: String): List<Candle>? {
         val t = MassiveKurse.ticker(symbol) ?: return null
         return sperre.withLock {
@@ -226,13 +226,13 @@ class MassiveQuelle(
         return Series(MassiveKurse.verdichten(reihe.filter { it.t >= ab }, interval))
     }
 
-    // Nur Fenster, die ganz im Verlauf des Tarifs liegen; sonst antwortet die Quelle nicht
+    // Only windows that lie completely within the plan's history; otherwise the source does not answer
     override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series {
         if (interval !in MassiveKurse.ABSTAENDE || vonMs < uhr() - MassiveKurse.VERLAUF_TAGE * TAG || bisMs < vonMs) return Series(emptyList())
         return Series(MassiveKurse.verdichten(tagesreihe(kennung).orEmpty().filter { it.t in vonMs..bisMs }, interval))
     }
 
-    // Ausschuettungen der letzten zwei Jahre
+    // Distributions of the last two years
     override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> {
         val t = MassiveKurse.ticker(kennung) ?: return emptyList()
         return sperre.withLock {
@@ -245,10 +245,10 @@ class MassiveQuelle(
         }
     }
 
-    // Splits reichen im Tarif nur zwei Jahre zurueck; eine unvollstaendige Liste wuerde aeltere Kaeufe falsch umrechnen
+    // In the plan splits only reach back two years; an incomplete list would convert older purchases wrongly
     override suspend fun splits(kennung: String): List<Splits.Split> = emptyList()
 
-    // Die Suche bleibt bei der Hauptquelle, sie wuerde das Kontingent der Kurse aufbrauchen
+    // Search stays with the main source, it would use up the price quota
     override suspend fun suche(text: String): List<MarketApi.SearchHit> = emptyList()
 
     override suspend fun wechselkurse(): Map<String, Double> = emptyMap()

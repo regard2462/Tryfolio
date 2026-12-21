@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-// Beitraege zur Indexbewegung stehen in Punkten, nicht in Prozent.
+// Contributions to the index move are given in points, not in percent.
 class Fassung077PunkteTest {
     @After
     fun zurueck() {

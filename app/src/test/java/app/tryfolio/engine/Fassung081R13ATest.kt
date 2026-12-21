@@ -11,15 +11,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 13, Umsetzer A: Handelsregel mit nachgehender Seitenuhr (2563), Zahl der Geschaefte im Verlauf einer Person (2560),
-// Aktiensplit nur bei belegtem Split (2518).
+// round 13, implementer A: trading rule with trailing page clock (2563), number of transactions in a person's history (2560),
+// stock split only with a documented split (2518).
 class Fassung081R13ATest {
 
     private fun kurs(updatedAt: Long) = Quote(symbol = "AAPL", price = 350.0, updatedAt = updatedAt)
 
     @Test fun kursNachDerSeitenuhrGiltAlsFrisch() {
         val jetzt = 1_000_000_000L
-        // Abruf drei Sekunden nach dem letzten Tick der Seitenuhr: Alter null, nicht ungueltig
+        // fetch three seconds after the last tick of the page clock: age null, not invalid
         assertTrue(Runde12.handelbar(kurs(jetzt + 3_000L), jetzt))
         assertTrue(Runde12.handelbar(kurs(jetzt), jetzt))
     }
@@ -43,7 +43,7 @@ class Fassung081R13ATest {
         val kerzen = (0..40).map { Candle(it * tag, 10.0, 10.0, 10.0, 10.0 + it * 0.1) }
         val v = Portfolioverlauf.kongress(handel, mapOf("AAA" to kerzen), tag * 40)!!
         assertEquals(3, v.handel.size)
-        // Zwei gemeldete Geschaefte: der Eintrag der Ausuebung ist kein eigenes
+        // two reported transactions: the entry of the exercise is not a separate one
         assertEquals(2, v.imVerlauf)
         assertEquals(0, v.ohneKurs)
     }
@@ -53,7 +53,7 @@ class Fassung081R13ATest {
         assertFalse(Runde11.splitBelegt("CABO"))
         SplitFaktoren.setzen("NVDA", listOf(Splits.Split(86_400_000L * 100, 10.0, 1.0)))
         assertTrue(Runde11.splitBelegt("NVDA"))
-        // Bekannt, aber ohne Split
+        // known, but without split
         SplitFaktoren.setzen("CABO", emptyList())
         assertFalse(Runde11.splitBelegt("CABO"))
         SplitFaktoren.loeschen()
@@ -137,7 +137,7 @@ class Fassung081R13ATest {
         assertEquals(-5.0, mit.depotAenderung, 1e-9)
     }
 
-    // Wartende Orders und Sparplaene laufen nie gegen einen gemerkten (Abrufzeit 0) oder zu alten Kurs, nur gegen einen frischen
+    // pending orders and savings plans never run against a remembered (fetch time 0) or too old price, only against a fresh one
     @Test fun wartendeOrdersUndSparplaeneNurMitFrischemKurs() {
         val jetzt = 1_794_607_200_000L
         fun o(art: app.tryfolio.data.OrderType, seite: app.tryfolio.data.Side, limit: Double) =

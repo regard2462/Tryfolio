@@ -8,20 +8,20 @@ import kotlinx.serialization.json.contentOrNull
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-// DVOL (0.88): Volatilitaetsindex der Boerse Deribit fuer Bitcoin und Ether, die aus Optionspreisen abgeleitete erwartete
-// Schwankung der naechsten 30 Tage aufs Jahr gerechnet (in %). Dazu die realisierte Schwankung der letzten 30 Tage aus den
-// Tagesschlusskursen des unbefristeten Kontrakts. Die Bedingungen von Deribit erlauben Marktdaten nur zum persoenlichen
-// Gebrauch: Die App ruft auf dem Geraet ab, zeigt an und speichert nichts (market/KryptoAbrufe.kt, nur Arbeitsspeicher).
+// DVOL (0.88): volatility index of the Deribit exchange for Bitcoin and Ether, the expected fluctuation of the next 30 days
+// derived from option prices, annualised (in %). Plus the realised fluctuation of the last 30 days from the
+// daily closing prices of the perpetual contract. Deribit's terms allow market data only for personal
+// use: the app fetches on the device, displays and stores nothing (market/KryptoAbrufe.kt, memory only).
 object KryptoDvol {
 
     private const val API = "https://www.deribit.com/api/v2/public"
     const val TAGE = 30
     private const val JAHRESTAGE = 365.0
 
-    // DVOL gibt es nur fuer diese beiden Werte
+    // DVOL exists only for these two assets
     fun waehrung(basis: String?): String? = basis?.takeIf { it == "BTC" || it == "ETH" }
 
-    // Erwartete (DVOL) und realisierte Schwankung in % p. a.; realisiert fehlt bei zu kurzer Kursreihe
+    // Expected (DVOL) and realised fluctuation in % p. a.; realised is missing with too short a price series
     data class Stand(val dvol: Double, val realisiert: Double?)
 
     fun dvolAdresse(basis: String, von: Long, bis: Long) =
@@ -34,7 +34,7 @@ object KryptoDvol {
 
     private fun zahl(e: kotlinx.serialization.json.JsonElement?): Double? = (e as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
-    // Tageskerzen [Zeit, Eroeffnung, Hoch, Tief, Schluss] des Index: Schluss je Tag (Zeit in ms), aelteste zuerst
+    // Daily candles [time, open, high, low, close] of the index: close per day (time in ms), oldest first
     fun dvolLesen(json: String): List<Pair<Long, Double>> {
         val daten = ((objekt(json)?.get("result") as? JsonObject)?.get("data") as? JsonArray).orEmpty()
         return daten.mapNotNull { e ->
@@ -45,7 +45,7 @@ object KryptoDvol {
         }.sortedBy { it.first }
     }
 
-    // Schlusskurse je Tag (Zeit in ms), aelteste zuerst
+    // Closing prices per day (time in ms), oldest first
     fun kurseLesen(json: String): List<Pair<Long, Double>> {
         val r = objekt(json)?.get("result") as? JsonObject ?: return emptyList()
         val zeiten = (r["ticks"] as? JsonArray).orEmpty()
@@ -58,8 +58,8 @@ object KryptoDvol {
         }.sortedBy { it.first }
     }
 
-    // Realisierte Schwankung: Standardabweichung der taeglichen logarithmischen Renditen der letzten tage Tage, aufs Jahr
-    // gerechnet (Wurzel aus 365) in %. Mindestens 20 Renditen, sonst null.
+    // Realised fluctuation: standard deviation of the daily logarithmic returns of the last tage days, annualised
+    // (square root of 365) in %. At least 20 returns, else null.
     fun realisiert(kurse: List<Pair<Long, Double>>, tage: Int = TAGE): Double? {
         val k = kurse.takeLast(tage + 1)
         if (k.size < 21) return null

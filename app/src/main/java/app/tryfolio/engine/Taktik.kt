@@ -3,15 +3,15 @@ package app.tryfolio.engine
 import app.tryfolio.data.Candle
 import app.tryfolio.market.Catalog
 
-// Taktische Regeln im Strategietest (0.78): das Signal einer Regel auf einem anderen Wert als dem gehandelten und ein
-// Ausweichwert, der bei „Signal aus“ statt Bargeld gehalten wird. Die Rechnung selbst steht in StrategieLabor
-// (Daten.signal, Daten.ausweich); hier werden die Kursreihen auf gemeinsame Handelstage gebracht.
+// Tactical rules in the strategy test (0.78): the signal of a rule on a security other than the traded one, and a
+// fallback security that is held instead of cash on „Signal aus“ (signal off). The calculation itself is in StrategieLabor
+// (Daten.signal, Daten.ausweich); here the price series are brought onto common trading days.
 object Taktik {
 
     private const val TAG_MS = 86_400_000L
 
-    // Die Reihen auf die Handelstage gekuerzt, die alle haben (Kalendertag in UTC), in zeitlicher Folge. Je Reihe und
-    // Tag zaehlt die letzte Kerze. Alle Ergebnisse sind gleich lang; Index i meint in jeder denselben Tag.
+    // The series cut down to the trading days that all have (calendar day in UTC), in chronological order. Per series and
+    // day the last candle counts. All results have the same length; index i means the same day in each.
     fun gemeinsam(reihen: List<List<Candle>>): List<List<Candle>> {
         if (reihen.isEmpty()) return emptyList()
         val jeTag = reihen.map { r -> HashMap<Long, Candle>(r.size * 2).also { m -> r.forEach { c -> m[c.t.floorDiv(TAG_MS)] = c } } }
@@ -20,9 +20,9 @@ object Taktik {
         return jeTag.map { m -> tage.map { m.getValue(it) } }
     }
 
-    // Gehandelter Wert, Signalwert und Ausweichwert auf gemeinsamen Handelstagen; signal und ausweich null ohne Wahl.
+    // Traded security, signal security and fallback security on common trading days; signal and ausweich null without a choice.
     class Reihen(val handel: List<Candle>, val signal: List<Candle>?, val ausweich: List<Candle>?) {
-        // Daten fuer die ersten n gemeinsamen Tage (ein eigener Zeitraum endet vor der letzten Kerze).
+        // Data for the first n common days (a custom period ends before the last candle).
         fun daten(n: Int = handel.size): StrategieLabor.Daten = StrategieLabor.Daten(
             handel.subList(0, n),
             signal = signal?.let { StrategieLabor.Daten(it.subList(0, n)) },
@@ -39,8 +39,8 @@ object Taktik {
     private fun erster(etfs: List<Catalog.Etf>, art: String, region: String? = null, wort: String? = null): String? =
         etfs.firstOrNull { it.i == art && (region == null || it.r == region) && (wort == null || it.n.contains(wort, ignoreCase = true)) }?.s
 
-    // Vorschlaege fuer den Ausweichwert aus dem Katalog: Geldmarkt, Staatsanleihen Europa und Nordamerika,
-    // Unternehmensanleihen, Gold; je Gruppe der erste Eintrag.
+    // Suggestions for the fallback security from the catalogue: money market, government bonds Europe and North America,
+    // corporate bonds, gold; per group the first entry.
     fun ausweichVorschlaege(etfs: List<Catalog.Etf>): List<String> = listOfNotNull(
         erster(etfs, "GELDMARKT"),
         erster(etfs, "STAATSANLEIHEN", "EUROPA"),
@@ -49,13 +49,13 @@ object Taktik {
         erster(etfs, "ROHSTOFFE", wort = "Gold"),
     ).distinct()
 
-    // Kleine ETF-Auswahl fuer die Rotation: je Region der erste breite Aktien-ETF, dazu Staatsanleihen und Gold.
+    // Small ETF selection for the rotation: per region the first broad equity ETF, plus government bonds and gold.
     fun rotationAuswahl(etfs: List<Catalog.Etf>): List<String> = (
         listOf("NORDAMERIKA", "EUROPA", "SCHWELLENLAENDER", "ASIEN_PAZIFIK").mapNotNull { erster(etfs, "SEKTORUEBERGREIFEND", it) } +
             listOfNotNull(erster(etfs, "STAATSANLEIHEN", "EUROPA"), erster(etfs, "ROHSTOFFE", wort = "Gold"))
         ).distinct()
 
-    // Vorbelegung der Rotation: Depot, dann Watchlist, ohne Doppelte; mit weniger als zwei Werten die ETF-Auswahl.
+    // Prefill of the rotation: portfolio, then watchlist, without duplicates; with fewer than two securities the ETF selection.
     fun vorbelegung(depot: List<String>, watchlist: List<String>, auswahl: List<String>): List<String> =
         (depot + watchlist).distinct().take(Rotation.MAX_WERTE).takeIf { it.size >= Rotation.MIN_WERTE } ?: auswahl.take(Rotation.MAX_WERTE)
 }

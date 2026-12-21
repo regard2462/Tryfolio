@@ -45,7 +45,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-// Alles, was der Abschnitt zeigt; Teile kommen nacheinander an, fehlende bleiben leer.
+// Everything the section shows; parts arrive one after another, missing ones stay empty.
 private data class Daten(
     val wgi: List<Pair<String, Laenderrisiken.Rang>> = emptyList(),
     val us: Int? = null,
@@ -71,7 +71,7 @@ private fun datumText(d: Wahlen.Datum): String = when {
     else -> LocalDate.of(d.jahr, d.monat, d.tag).format(DateTimeFormatter.ofPattern(if (deutsch()) "dd.MM.yyyy" else "d MMM yyyy", I18n.locale))
 }
 
-// Mit Jahr, wenn es nicht das laufende ist ("Duerre: Orange (21.12.2025)")
+// With year if it is not the current one ("Duerre: Orange (21.12.2025)")
 private fun tagText(iso: String): String =
     runCatching {
         val d = LocalDate.parse(iso)
@@ -81,9 +81,9 @@ private fun tagText(iso: String): String =
 
 private fun mitJahr(wert: String, jahr: Int?) = if (jahr == null) wert else "$wert ($jahr)"
 
-// Abschnitt Risiken im Laenderblatt: Regierungsfuehrung als Balken, Konflikte, Kreditratings, Reisehinweise und Sanktionen;
-// Naturkatastrophen und Wahlen aufklappbar. Jede Quelle laedt fuer sich, die Zeilen erscheinen nach und nach. Die
-// strukturellen Hinweise stehen im Abschnitt "Strukturelle Probleme" (LaenderStrukturen.kt).
+// Risks section in the country sheet: governance as bars, conflicts, credit ratings, travel advice and sanctions;
+// natural disasters and elections expandable. Each source loads on its own, the rows appear bit by bit. The
+// structural notes are in the "Strukturelle Probleme" (structural problems) section (LaenderStrukturen.kt).
 @Composable
 internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
     var d by rememberBlatt("risiken.daten") { Daten() }
@@ -92,7 +92,7 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
     val uri = appLinks()
 
     LaunchedEffect(land) {
-        // [Ruckeln] Schon Geholtes bleibt beim Zurueckrollen stehen: kein Leeren, kein zweiter Abruf
+        // [Jank] What was already fetched stays when scrolling back: no clearing, no second fetch
         if (geholt) return@LaunchedEffect
         val heute = LocalDate.now()
         coroutineScope {
@@ -160,7 +160,7 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
             quellen += LaenderQuellen.wgi()
         }
 
-        // [Ruckeln] Jede der gut zehn Teilladungen baut den Abschnitt neu auf: Gefiltertes nicht jedes Mal neu rechnen
+        // [Jank] Each of the ten-plus partial loads rebuilds the section: do not recompute the filtered data every time
         val konflikte = remember(d.konflikte, land) { d.konflikte?.let { Konflikte.fuer(it, land) }.orEmpty() }
         if (konflikte.isNotEmpty()) {
             val jahr = d.konflikte?.jahr ?: 0
@@ -227,8 +227,8 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
         }
         if (d.us != null || land.a2 != "DE") LbUnterkopf(S.rkReise)
         d.us?.let { zeile(S.rkUsLabel, S.rkUsStufe(it), S.rkUsInfo); quellen += LaenderQuellen.usReise() }
-        // Das Auswaertige Amt oeffnet in der Ansicht der App (AppLinks), ohne Info-Blatt; Warnstufe nur, wenn die Schnittstelle sie liefert.
-        // Fuer Deutschland selbst gibt es keine Reise- und Sicherheitshinweise.
+        // The Federal Foreign Office opens in the app's view (AppLinks), without an info sheet; warning level only if the interface delivers it.
+        // For Germany itself there is no travel and security advice.
         if (land.a2 != "DE") { LbZeile(S.rkAaLabel, aaWert) { runCatching { uri.openUri(Reisehinweise.AA_SEITE) } }; quellen += LaenderQuellen.auswaertiges() }
 
         val eu = d.liste?.eu?.get(land.a2).orEmpty()
@@ -255,7 +255,7 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
             }
         }
 
-        // Nur Laender auf der grauen oder schwarzen Liste der FATF bekommen eine Zeile
+        // Only countries on the FATF grey or black list get a row
         d.fatf?.let { (datei, stufe) ->
             val tag = runCatching {
                 java.time.LocalDate.parse(datei.stand).format(DateTimeFormatter.ofPattern(if (deutsch) "dd.MM.yyyy" else "d MMM yyyy", I18n.locale))
@@ -280,7 +280,7 @@ internal fun LaenderRisiken(state: AppState, land: GlobusLand) {
                 if (d.katastrophen.size > 5) ListenPfeil(alleKat, label = if (alleKat) S.less else S.bbAlle(d.katastrophen.size)) { alleKat = !alleKat }
             }
             d.wahl?.let { w ->
-                // Die Parlamentswahl steht schon im Politischen System: dort nur ein Termin, hier die Wahl des Staatsoberhaupts
+                // The parliamentary election is already in the political system section: there only one date, here the election of the head of state
                 val politikHatWahl = PolitikLader.gespeichert()?.let { app.tryfolio.engine.LaenderPolitik.fuer(it, land)?.wahl } != null
                 val pw = w.parlament
                 val rw = w.praesident

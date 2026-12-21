@@ -38,15 +38,15 @@ import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// Ergaenzungen im Glockenblatt eines Werts (ungewoehnliche Bewegung, Trefferschaetzung, Abkuehlzeit, Pausen, zeitkritisch)
-// und in der Seite Mitteilungen (Radar, Ruhezeit, Erinnerungen). Keine eigenen Kacheln: Zeilen in den vorhandenen Blaettern.
+// Additions in the bell sheet of a security (unusual movement, hit estimate, cooldown, pauses, time-critical)
+// and in the Mitteilungen page (radar, quiet time, reminders). No tiles of their own: rows in the existing sheets.
 
 private fun t(key: String, vararg w: String) = AlarmRadar0812Texte.t(key, *w)
 private fun zahl(wert: Double) = AlarmRadar0812Texte.zahl(I18n.lang == app.tryfolio.data.Lang.DE, String.format(java.util.Locale.ROOT, "%.1f", wert))
 private fun uhr(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60)
 private fun stufenName(s: SigmaAlarm.Stufe) = t("stufe." + s.name.lowercase())
 
-// Zeile „Ungewoehnliche Bewegung“ mit Schalter; eingeschaltet die Voreinstellungen, die Trefferschaetzung und die Wiederholung.
+// Row „Ungewoehnliche Bewegung“ with switch; when on, the presets, the hit estimate and the repetition.
 @Composable
 internal fun SigmaGlocke(state: AppState, symbol: String, name: String, aktuell: PriceAlert?, schluesse: List<Double>?) {
     SchalterZeile(
@@ -63,7 +63,7 @@ internal fun SigmaGlocke(state: AppState, symbol: String, name: String, aktuell:
     AbkuehlZeile(state, symbol, Alarmarten.SIGMA, aktuell.abkuehlMin)
 }
 
-// Zusatz unter der Tagesbewegung: Trefferschaetzung und Wiederholung
+// Addition below the daily movement: hit estimate and repetition
 @Composable
 internal fun BewegungZusatz(state: AppState, symbol: String, aktuell: PriceAlert, schluesse: List<Double>?) {
     TrefferZeile(schluesse, aktuell.tagesProzent, null)
@@ -78,7 +78,7 @@ private fun Hinweis(text: String) {
     )
 }
 
-// „In den letzten 250 Handelstagen haette das 7 mal ausgeloest“: Rueckrechnung aus den Schlusskursen
+// „In den letzten 250 Handelstagen haette das 7 mal ausgeloest“: back-calculation from the closing prices
 @Composable
 internal fun TrefferZeile(schluesse: List<Double>?, prozent: Double, sigma: Double?) {
     val treffer = remember(schluesse, prozent, sigma) { schluesse?.let { SigmaAlarm.treffer(it, prozent, sigma) } }
@@ -102,7 +102,7 @@ private fun AbkuehlZeile(state: AppState, symbol: String, art: String, aktuell: 
     if (aktuell > 0) Hinweis(t("abkuehl.hinweis"))
 }
 
-// Zeilen am Fuss des Glockenblatts: zurueckgestellt oder stumm, pausierte Arten, „auch in der Ruhezeit melden“
+// Rows at the foot of the bell sheet: deferred or muted, paused types, „auch in der Ruhezeit melden“
 @Composable
 internal fun AlarmRuheBlock(state: AppState, symbol: String, alarme: List<PriceAlert>) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -124,7 +124,7 @@ internal fun AlarmRuheBlock(state: AppState, symbol: String, alarme: List<PriceA
     if (zk) Hinweis(t("zk.hinweis"))
 }
 
-// Zeile mit Text links und einem Knopf rechts (wie die Zeile einer Kursmarke)
+// Row with text on the left and a button on the right (like the row of a price mark)
 @Composable
 private fun AktionsZeile(text: String, knopf: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -141,7 +141,7 @@ private fun aendern(state: AppState, scope: CoroutineScope, f: (AlarmEinstellung
     scope.launch { state.settings.update { it.copy(alarmEinst = f(AlarmEinstellung.lesen(it.alarmEinst)).kodieren()) } }
 }
 
-// Unter der Art „Alarme“ der Seite Mitteilungen: Radar der Merkliste, Ruhezeit, Erinnerungen
+// Under the type „Alarme“ of the Mitteilungen page: watchlist radar, quiet time, reminders
 @Composable
 internal fun AlarmZusatzAbschnitt(state: AppState) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -182,7 +182,7 @@ internal fun AlarmZusatzAbschnitt(state: AppState) {
     }
 }
 
-// Auto-Start und Auto-Stopp der laufenden Kursmitteilung (nur Android, mit eingeschalteter Mitteilung)
+// Auto start and auto stop of the ongoing price notification (Android only, with the notification switched on)
 @Composable
 internal fun KursLeisteZeitUi(state: AppState) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()

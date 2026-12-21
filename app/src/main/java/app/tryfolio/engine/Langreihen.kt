@@ -10,17 +10,17 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlin.math.pow
 
-// Sehr lange Jahresreihen im Laenderblatt [0.78]: Verbraucherpreise, kurzfristiger Zins und Rendite von Staatsanleihen
-// aus den historischen Statistiken der Notenbanken (Schweden ab 1290, Norwegen ab 1516). Die Datei globus/langreihen.json
-// (tools/daten/langreihen.py) traegt die Werte der Quellen; alle Aussagen der Anzeige werden hier gerechnet.
+// Very long annual series in the country sheet [0.78]: consumer prices, short-term interest rate and government bond yield
+// from the historical statistics of the central banks (Sweden from 1290, Norway from 1516). The file globus/langreihen.json
+// (tools/daten/langreihen.py) carries the values of the sources; all statements of the display are computed here.
 //
-// Schnittstelle fuer andere Auswertungen: lesen(text).laender[ISO3].reihen[Art] liefert die Reihe mit erstem Jahr und
-// einem Wert je Jahr (null bei Luecke); punkte(reihe) die Paare aus Jahr und Wert.
+// Interface for other evaluations: lesen(text).laender[ISO3].reihen[Art] delivers the series with first year and
+// one value per year (null for a gap); punkte(reihe) the pairs of year and value.
 object Langreihen {
 
     const val DATEI = "globus/langreihen.json"
 
-    // PREISE: Index der Verbraucherpreise in der Basis der Quelle. ZINS, ANLEIHE: Prozent im Jahresmittel.
+    // PREISE: consumer price index in the source's base. ZINS, ANLEIHE: percent, annual average.
     enum class Art(val schluessel: String) { PREISE("preise"), ZINS("zins"), ANLEIHE("anleihe") }
 
     class Reihe(val von: Int, val werte: List<Double?>) {
@@ -47,7 +47,7 @@ object Langreihen {
                 val r = o[a.schluessel] as? JsonObject ?: continue
                 val von = (r["a"] as? JsonPrimitive)?.intOrNull ?: return null
                 val werte = (r["w"] as? JsonArray)?.map { x -> if (x is JsonNull) null else ((x as? JsonPrimitive)?.doubleOrNull ?: return null) } ?: return null
-                // Preise muessen positiv sein (Verhaeltnisse und logarithmische Achse)
+                // Prices must be positive (ratios and logarithmic axis)
                 if (werte.isEmpty() || (a == Art.PREISE && werte.any { it != null && it <= 0.0 })) return null
                 reihen[a] = Reihe(von, werte)
             }
@@ -57,11 +57,11 @@ object Langreihen {
         if (aus.isEmpty()) null else Datei(stand, aus)
     }.getOrNull()
 
-    // Jahr und Wert aller Jahre mit Wert
+    // Year and value of all years with a value
     fun punkte(r: Reihe): List<Pair<Int, Double>> = r.werte.mapIndexedNotNull { i, v -> v?.let { (r.von + i) to it } }
 
-    // Teuerung zwischen dem ersten und letzten Jahr mit Wert in [ab, bis]: proJahr als geometrisches Mittel in Prozent,
-    // faktor = Preis am Ende durch Preis am Anfang.
+    // Price increase between the first and last year with a value in [ab, bis]: proJahr as geometric mean in percent,
+    // faktor = price at the end divided by price at the start.
     class Teuerung(val proJahr: Double, val erstes: Int, val letztes: Int, val faktor: Double)
 
     fun teuerung(r: Reihe, ab: Int = Int.MIN_VALUE, bis: Int = Int.MAX_VALUE): Teuerung? {
@@ -74,8 +74,8 @@ object Langreihen {
         return Teuerung((faktor.pow(1.0 / (j1 - j0)) - 1.0) * 100.0, j0, j1, faktor)
     }
 
-    // Teuerung je Jahrhundert: vom letzten Jahr des vorigen Jahrhunderts (oder dem ersten Jahr der Reihe) bis zum letzten
-    // Jahr des Jahrhunderts (oder der Reihe). Abschnitte mit weniger als mindestJahre Jahren entfallen.
+    // Price increase per century: from the last year of the previous century (or the first year of the series) to the last
+    // year of the century (or the series). Sections with fewer than mindestJahre years are dropped.
     fun jahrhunderte(r: Reihe, mindestJahre: Int = 10): List<Teuerung> {
         val aus = ArrayList<Teuerung>()
         var anfang = Math.floorDiv(r.von, 100) * 100
@@ -87,7 +87,7 @@ object Langreihen {
         return aus
     }
 
-    // Jahr mit dem staerksten Preisanstieg gegen das Vorjahr, Prozent
+    // Year with the strongest price rise against the previous year, percent
     fun staerkstesJahr(r: Reihe): Pair<Int, Double>? {
         var best: Pair<Int, Double>? = null
         for (i in 1 until r.werte.size) {
@@ -100,7 +100,7 @@ object Langreihen {
         return best
     }
 
-    // Mittel einer Zinsreihe ueber alle Jahre mit Wert, dazu hoechster und tiefster Jahreswert
+    // Mean of an interest rate series over all years with a value, plus the highest and lowest annual value
     class Mittel(val wert: Double, val erstes: Int, val letztes: Int, val jahre: Int, val hoch: Pair<Int, Double>, val tief: Pair<Int, Double>)
 
     fun mittel(r: Reihe): Mittel? {
@@ -109,7 +109,7 @@ object Langreihen {
         return Mittel(p.sumOf { it.second } / p.size, p.first().first, p.last().first, p.size, p.maxByOrNull { it.second }!!, p.minByOrNull { it.second }!!)
     }
 
-    // Preisverlauf auf 1 im ersten Jahr bezogen, fuer die logarithmische Achse
+    // Price history indexed to 1 in the first year, for the logarithmic axis
     fun preisVerlauf(r: Reihe): List<Pair<Int, Double>> {
         val p = punkte(r)
         val basis = p.firstOrNull()?.second?.takeIf { it > 0.0 } ?: return emptyList()

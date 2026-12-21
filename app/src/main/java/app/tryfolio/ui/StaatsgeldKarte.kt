@@ -38,13 +38,13 @@ import app.tryfolio.market.StaatsgeldAbruf
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.abs
 
-// Baustein „Staatsgeld“ im Block „Unternehmen“ einer Aktie: was die Firma als Auftragnehmer und als Empfaenger von
-// Zuschuessen, Zahlungen und Krediten vom Staat bekommt. Kernzeile: Summe der letzten zwoelf Monate, Veraenderung zu den
-// zwoelf davor, Anteil am Umsatz. Aufgeklappt: Verlauf je Jahr, Aufteilung in Auftraege und Zuschuesse, die Quellen
-// (USA, EU, Grossbritannien, EU-Haushalt) und eingeklappt die groessten Auftraggeber, Programme und Auftraege. Die Abrufe
-// laufen im Bereich der Seite, das Modell liegt im Merker (listenAbschnitt).
+// Building block „Staatsgeld“ in the „Unternehmen“ block of a stock: what the company receives from the state as a contractor and as a
+// recipient of grants, payments and loans. Core line: total of the last twelve months, change versus the
+// twelve before, share of revenue. Expanded: history per year, split into contracts and grants, the sources
+// (USA, EU, United Kingdom, EU budget) and, collapsed, the largest clients, programs and contracts. The fetches
+// run in the page's scope, the model lives in the Merker (listenAbschnitt).
 
-// Dollar je Einheit einer Waehrung aus den Wechselkursen (Einheiten je Euro); null ohne Kurs
+// Dollars per unit of a currency from the exchange rates (units per euro); null without a rate
 internal fun staatsgeldUsdJe(waehrung: String, fx: Map<String, Double>): Double? {
     if (waehrung == "USD") return 1.0
     val usd = ExchangeRates.rate("USD", fx) ?: return null
@@ -61,7 +61,7 @@ internal fun StaatsgeldKarte(state: AppState, symbol: String, name: String, lang
         if (geladen) return@LaunchedEffect
         val lade: suspend CoroutineScope.() -> Unit = {
             erg = runCatching { state.behoerden.staatsgeld(symbol, FirmaName.namenDerSeite(symbol, name, langerName)) }.getOrNull()
-            // Ohne jede Antwort bleibt der Abruf offen und startet beim naechsten Aufruf neu
+            // Without any response the fetch stays open and restarts on the next call
             if (erg != null) geladen = true
         }
         if (merker != null) merker.abrufBisFertig("fa-sg/$symbol", { geladen }, lade) else lade()
@@ -97,7 +97,7 @@ internal fun staatsgeldModell(e: StaatsgeldAbruf.Ergebnis, fx: Map<String, Doubl
             add(KernTeil(app.tryfolio.i18n.Runde10aTexte.t("sg.aenderung", Fmt.pct(abs(a), 0)), if (rund == 0L) 0.0 else if (a > 0) 1.0 else -1.0))
         }
     }
-    // Nichts in den letzten zwoelf Monaten, aber frueher: das letzte Jahr mit Betrag steht in der zweiten Zeile
+    // Nothing in the last twelve months, but earlier: the last year with an amount is in the second line
     val letztesJahr = st.jahre.lastOrNull { it.second > 0 }
     val unten = when {
         st.zwoelf <= 0 && letztesJahr != null -> KernTeil(app.tryfolio.i18n.Runde10aTexte.t("sg.zuletzt", letztesJahr.first.toString(), Fmt.dollarKompakt(letztesJahr.second)))
@@ -132,7 +132,7 @@ internal fun staatsgeldModell(e: StaatsgeldAbruf.Ergebnis, fx: Map<String, Doubl
     )
 }
 
-// Anteile von Auftraegen und Zuschuessen an der Summe als zweifarbiger Balken
+// Shares of contracts and grants in the total as a two-color bar
 @Composable
 private fun AuftragZuschussBalken(auftraege: Double, zuschuesse: Double) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp))) {
@@ -141,7 +141,7 @@ private fun AuftragZuschussBalken(auftraege: Double, zuschuesse: Double) {
     }
 }
 
-// Zeile mit Farbpunkt der Balkenfarbe, Bezeichnung links, Wert rechts in einer Zeile
+// Row with a color dot in the bar color, label left, value right on one line
 @Composable
 private fun FarbZeile(farbe: Color, bezeichnung: String, wert: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -153,7 +153,7 @@ private fun FarbZeile(farbe: Color, bezeichnung: String, wert: String) {
     }
 }
 
-// Eingeklappte Liste: Titel mit dem groessten Eintrag als Zusatz, aufgeklappt Name und Betrag je Zeile
+// Collapsed list: title with the largest entry as an addition, expanded name and amount per row
 @Composable
 private fun EinklappListe(titel: String, liste: List<Pair<String, Double>>, schluessel: String, merker: SeitenMerker?) {
     val offen = gemerkt(merker, schluessel) { false }
@@ -163,7 +163,7 @@ private fun EinklappListe(titel: String, liste: List<Pair<String, Double>>, schl
     }
 }
 
-// Groesste Auftraege der letzten zwoelf Monate (Betrag der ganzen Vergabe) mit Link auf die Vergabe
+// Largest contracts of the last twelve months (amount of the whole award) with a link to the award
 @Composable
 private fun GroessteAuftraege(liste: List<Behoerden.Auftrag>, schluessel: String, merker: SeitenMerker?) {
     val offen = gemerkt(merker, schluessel) { false }

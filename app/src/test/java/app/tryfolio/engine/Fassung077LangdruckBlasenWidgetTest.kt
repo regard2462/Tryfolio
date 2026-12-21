@@ -14,8 +14,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Langdruck auf Kategorien und Widget Blasen-Gefahr (0.77): Abbildung Leiste -> Art und Voreinstellung, Blasen-Stufe im
-// Widget-Modell, Auswahl der Termine, Zuschnitt mit Hauptaussage und Grafik.
+// Long press on categories and the bubble risk widget (0.77): mapping of bar -> type and default, bubble level in the
+// widget model, selection of dates, layout with main statement and graphic.
 class Fassung077LangdruckBlasenWidgetTest {
 
     @Test fun maerktReiterAufArten() {
@@ -96,7 +96,7 @@ class Fassung077LangdruckBlasenWidgetTest {
         assertEquals(WidgetKarten.DIVIDENDEN, WidgetVorgabe.werkzeug("DIVIDENDS")!!.art)
         assertEquals(WidgetVorgabe.ORDERS_PLAENE, WidgetVorgabe.werkzeug("SPARPLAN")!!.einstellung[WidgetVorgabe.VARIANTE])
         assertEquals(WidgetKarten.AKTIENFINDER, WidgetVorgabe.werkzeug("FINDER")!!.art)
-        // Rechner und Szenarien haben kein Widget
+        // Calculator and scenarios have no widget
         assertNull(WidgetVorgabe.werkzeug("WEALTH"))
         assertNull(WidgetVorgabe.werkzeug("WITHDRAWAL"))
         assertNull(WidgetVorgabe.werkzeug("SCENARIO"))
@@ -130,7 +130,7 @@ class Fassung077LangdruckBlasenWidgetTest {
         assertTrue(WidgetKarten.DEPOT in WidgetKarten.ANLEGBAR && WidgetKarten.DIVIDENDEN in WidgetKarten.ANLEGBAR)
     }
 
-    // ------------------------------------------------------------ Blasen-Gefahr
+    // ------------------------------------------------------------ Bubble risk
 
     private fun ind(k: String, w: Double, a: Ampel) = Blasen.Indikator(k, w, a)
 
@@ -158,7 +158,7 @@ class Fassung077LangdruckBlasenWidgetTest {
     }
 
     @Test fun blasenAnteilUndZeigerLiegenInDerStufe() {
-        // Der Zeiger steht im Abschnitt der Stufe: Anteil gegen die Grenzen
+        // The pointer sits in the section of the level: share against the thresholds
         val hoch = listOf(ind(Blasen.CAPE, 38.0, Ampel.ROT), ind(Blasen.KGV, 30.0, Ampel.ROT), ind(Blasen.TREND, 20.0, Ampel.ROT))
         assertTrue(Blasen.anteil(hoch)!! >= Blasen.GRENZE_HOCH)
         assertNull(Blasen.anteil(hoch.take(2)))
@@ -171,16 +171,16 @@ class Fassung077LangdruckBlasenWidgetTest {
             ind(Blasen.TREND, 3.0, Ampel.GRUEN), ind(Blasen.MARGIN, 50.0, Ampel.ROT), ind(Blasen.PRAEMIE, 3.0, Ampel.GRUEN),
         )
         val st = Blasen.staerkste(liste, 3).map { it.schluessel }
-        // Buffett 200/150 = 1,33, Margin 50/40 = 1,25, CAPE 33/30 = 1,1
+        // Buffett 200/150 = 1.33, margin 50/40 = 1.25, CAPE 33/30 = 1.1
         assertEquals(listOf(Blasen.BUFFETT, Blasen.MARGIN, Blasen.CAPE), st)
-        // Weniger als drei rote: Gelb fuellt auf
+        // Fewer than three red: yellow fills up
         val zwei = listOf(ind(Blasen.CAPE, 33.0, Ampel.ROT), ind(Blasen.KGV, 22.0, Ampel.GELB), ind(Blasen.TREND, 3.0, Ampel.GRUEN))
         assertEquals(listOf(Blasen.CAPE, Blasen.KGV), Blasen.staerkste(zwei, 3).map { it.schluessel })
-        // Weder rot noch gelb: nichts
+        // Neither red nor yellow: nothing
         assertTrue(Blasen.staerkste(listOf(ind(Blasen.CAPE, 15.0, Ampel.GRUEN), ind(Blasen.KGV, 14.0, Ampel.GRUEN), ind(Blasen.TREND, 1.0, Ampel.GRUEN)), 3).isEmpty())
     }
 
-    // ------------------------------------------------------------ Termine
+    // ------------------------------------------------------------ Dates
 
     @Test fun termineNaechsteEigeneZuerstBeiGleichemTag() {
         val l = listOf(
@@ -198,7 +198,7 @@ class Fassung077LangdruckBlasenWidgetTest {
         assertEquals("discover/earnings", WidgetKartenBau.termine(WidgetVorgabe.TERMIN_QUARTALE, emptyList(), "", 1L).ziel)
     }
 
-    // ------------------------------------------------------------ Zuschnitt mit Hauptaussage und Grafik
+    // ------------------------------------------------------------ Layout with main statement and graphic
 
     private fun blasenKarte() = WidgetKartenBau.blasen(
         1, 4, 12, 0.5,
@@ -217,7 +217,7 @@ class Fassung077LangdruckBlasenWidgetTest {
         val z = app.tryfolio.data.WidgetKarten.zuschneiden(blasenKarte(), 146, 146)
         assertTrue(z.haupt)
         assertEquals(0, z.grafikHoehe)
-        // Nichts wird abgeschnitten: was gezeigt wird, passt
+        // Nothing is cut off: what is shown fits
         assertTrue(z.zeilen.size <= 1)
         assertFalse(z.hinweis.isNotBlank() && z.haupt)
     }
@@ -240,7 +240,7 @@ class Fassung077LangdruckBlasenWidgetTest {
 
     @Test fun umschichtenUndCrashtestAufbau() {
         val u = WidgetKartenBau.umschichten(listOf(WidgetKartenBau.Abweichung("Aktien", 70.0, 60.0), WidgetKartenBau.Abweichung("Anleihen", 20.0, 30.0)), 1L)
-        // zu viel Aktien: Minus und rot; zu wenig Anleihen: Plus und gruen
+        // too much in stocks: minus and red; too few bonds: plus and green
         assertEquals(false, u.zeilen.first { it.text == "Aktien" }.hoch)
         assertEquals(true, u.zeilen.first { it.text == "Anleihen" }.hoch)
         val c = WidgetKartenBau.crashtest(listOf(WidgetKartenBau.Krise("A", -0.2), WidgetKartenBau.Krise("B", -0.4)), 1L)

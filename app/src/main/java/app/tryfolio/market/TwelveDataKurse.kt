@@ -9,11 +9,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Zweiter Rueckfall fuer Kurse von US-Werten: Twelve Data mit dem eigenen Schluessel der Person. Der kostenlose Tarif
-// (Basic) erlaubt 8 Abrufe je Minute und 800 am Tag; ob er Werte ausserhalb der USA liefert, ist offen, deshalb fragt
-// die App dort nur US-Symbole ab. Der Schluessel geht nur als Kopfzeile an den Anbieter. Fehler kommen oft als Antwort
-// mit Status 200 und status "error" im Text; sie werden wie ein HTTP-Fehler behandelt. Dividenden und Splits gehoeren
-// nicht zu dieser Quelle.
+// Second fallback for prices of US securities: Twelve Data with the person's own key. The free plan
+// (Basic) allows 8 fetches per minute and 800 per day; whether it delivers securities outside the USA is open, so
+// the app requests only US symbols there. The key is sent only as a header to the provider. Errors often come as a response
+// with status 200 and status "error" in the text; they are treated like an HTTP error. Dividends and splits are not
+// part of this source.
 object TwelveDataKurse {
     const val NAME = "Twelve Data"
     const val SEITE = "https://twelvedata.com"
@@ -21,7 +21,7 @@ object TwelveDataKurse {
     const val BASIS = "https://api.twelvedata.com"
     const val WAEHRUNG = "USD"
 
-    // 5.000 Tageskerzen je Abruf (rund zwanzig Jahre), ein Abruf zaehlt einen Credit
+    // 5,000 daily candles per fetch (around twenty years), one fetch counts one credit
     const val AUSGABE = 5_000
     const val VERLAUF_TAGE = 7_300L
     private const val TAG = 86_400_000L
@@ -32,7 +32,7 @@ object TwelveDataKurse {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val US = Regex("[A-Z]{1,5}(-[A-Z])?")
 
-    // Kuerzel beim Anbieter; null fuer alles ausser US-Werten ohne Boersenzusatz. BRK-B wird BRK.B.
+    // Ticker at the provider; null for everything except US securities without an exchange suffix. BRK-B becomes BRK.B.
     fun ticker(symbol: String): String? = symbol.takeIf { US.matches(it) }?.replace('-', '.')
 
     fun kopf(schluessel: String): Map<String, String> = mapOf("Authorization" to "apikey $schluessel")
@@ -47,16 +47,16 @@ object TwelveDataKurse {
 
     private fun objekt(text: String?): JsonObject? = text?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
 
-    // Fehlercode aus einer Antwort mit Status 200: {"code":401,"message":"...","status":"error"}; null, wenn kein Fehler.
-    // Fehlt der Code, gilt 500 (Stoerung).
+    // Error code from a response with status 200: {"code":401,"message":"...","status":"error"}; null if there is no error.
+    // If the code is missing, 500 applies (outage).
     fun fehlerCode(text: String?): Int? {
         val o = objekt(text) ?: return null
         if (o.text("status") != "error") return null
         return o.zahl("code")?.toInt() ?: 500
     }
 
-    // Tageskerzen aus der Antwort von time_series (values mit datetime, open, high, low, close, volume; Zahlen als
-    // Text), aelteste zuerst; null bei Fehler oder anderer Form, leer, wenn der Anbieter den Wert kennt, aber nichts liefert
+    // Daily candles from the response of time_series (values with datetime, open, high, low, close, volume; numbers as
+    // text), oldest first; null on error or another form, empty if the provider knows the security but delivers nothing
     fun kerzenLesen(text: String): List<Candle>? {
         val o = objekt(text) ?: return null
         if (fehlerCode(text) != null) return null
@@ -70,8 +70,8 @@ object TwelveDataKurse {
         }.sortedBy { it.t }
     }
 
-    // Kurs aus der Antwort von quote; null bei Fehler, ohne Kurs oder bei anderer Form. Kurszeit: timestamp, sonst
-    // der Handelsschluss des Tags in datetime.
+    // Price from the response of quote; null on error, without a price or with another form. Price time: timestamp, otherwise
+    // the market close of the day in datetime.
     fun quoteLesen(symbol: String, text: String, jetzt: Long): Quote? {
         val o = objekt(text) ?: return null
         if (fehlerCode(text) != null) return null
@@ -96,8 +96,8 @@ object TwelveDataKurse {
     fun zeitraumTage(range: String): Long? = TiingoKurse.zeitraumTage(range)
 }
 
-// Die Quelle selbst: Kurs ueber quote (ein Credit, fuenf Minuten im Speicher), Kerzen ueber einen Abruf von time_series
-// je Wert. Kontingent 8 je Minute und 800 am Tag; ist es aufgebraucht, antwortet die Quelle nicht.
+// The source itself: price via quote (one credit, five minutes in memory), candles via one fetch of time_series
+// per security. Quota 8 per minute and 800 per day; once used up, the source does not respond.
 class TwelveDataQuelle(
     abruf: suspend (String, Map<String, String>) -> MarketApi.Antwort,
     schluessel: () -> String,
@@ -115,7 +115,7 @@ class TwelveDataQuelle(
 
     override fun kopf(schluessel: String): Map<String, String> = TwelveDataKurse.kopf(schluessel)
 
-    // Fehler in einer Antwort mit Status 200 zaehlen wie der HTTP-Status im Text
+    // Errors in a response with status 200 count like the HTTP status in the text
     override fun status(a: MarketApi.Antwort): Int = (if (a.code in 200..299) TwelveDataKurse.fehlerCode(a.text) else null) ?: a.code
 
     override fun verwerfen() { quotes.clear() }
@@ -138,7 +138,7 @@ class TwelveDataQuelle(
         }
     }
 
-    // Der laufende Kurs aus quote; ohne ihn der Schluss aus den Tageskerzen
+    // The current price from quote; without it the close from the daily candles
     override suspend fun kurse(kennungen: List<String>): Map<String, Quote> {
         val aus = HashMap<String, Quote>()
         for (k in kennungen) {

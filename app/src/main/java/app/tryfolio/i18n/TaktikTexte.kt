@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zu Signalwert und Ausweichwert im Strategietest und zur Momentum-Rotation, 0.78. Ein Schluessel je Text,
-// Platzhalter {0}, {1} ... fuer Werte.
+// Texts on signal security and alternative security in the strategy test and on momentum rotation, 0.78. One key per text,
+// placeholders {0}, {1} ... for values.
 internal object TaktikTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String>): String {
@@ -10,11 +10,11 @@ internal object TaktikTexte {
         return HinweisTexte.einsetzen(deutsch, t)
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Strategietest
+        // Strategy test
         "tk.titel" to "Signalwert und Ausweichwert",
         "tk.kurz" to "Signal: {0}  Signal aus: {1}",
         "tk.signal" to "Signal von",
@@ -69,7 +69,7 @@ internal object TaktikTexte {
             "• Kaufen und Halten kauft alle Werte am ersten Tag zu gleichen Teilen.\n" +
             "• Tageskurse in Euro, Ausschüttungen wieder angelegt (soweit abrufbar), ohne Steuern. Ein Geschäft läuft vom ersten Kauf bis zum vollständigen Verkauf eines Werts.\n" +
             "• Es zählen nur Werte, die heute noch gehandelt werden. Pleiten und Delistings fehlen, die Rendite fällt dadurch zu hoch aus (Überlebensfehler).",
-        // Vergleichstabelle, Aussagekraft und Abschnittszeilen (Strategietest und Rotation)
+        // Comparison table, informative value and section lines (strategy test and rotation)
         "vt.info.titel" to "Lernzeit und Prüfzeit",
         "vt.lern" to "Rendite p. a. Lernzeit",
         "vt.lern.hint" to "bis {0}",

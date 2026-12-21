@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Indexzugehoerigkeit: Aufnahme und Streichung aus den gebuendelten Listen und aus Wikidata (P361 mit Beginn und Ende).
+// index membership: addition and removal from the bundled lists and from Wikidata (P361 with start and end).
 class Fassung083ZusatzTest {
 
     private val liste = """{"stand":"2026-01-01","tage":"seit 1970-01-01","a":[["AAA",9497],["BBB",9497],["CCC",12000],["DDD",12000,13000],["DDD",14000],["META",19000]],"seit":{"AAA":4716,"META":16000}}"""
@@ -27,7 +27,7 @@ class Fassung083ZusatzTest {
 
     @Test
     fun listeOhneBelegtenTagKeinEreignis() {
-        // BBB steht seit Beginn der Liste, ein frueherer Tag ist nicht belegt
+        // BBB has been in since the start of the list, an earlier day is not documented
         assertNull(IndexZugehoerigkeit.ausListe(liste, "S&P 500", "BBB", "q"))
     }
 
@@ -102,7 +102,7 @@ class Fassung083ZusatzTest {
         assertEquals("1982-11-30", e!!.tag)
         val ndx = java.io.File(dir, "ndx100_mitglieder.json").readText()
         assertNotNull(IndexZugehoerigkeit.ausListe(ndx, "Nasdaq-100", "SHOP", IndexZugehoerigkeit.QUELLE_NASDAQ100))
-        // Apple steht im Nasdaq-100 seit Beginn der Liste, ohne belegten Tag
+        // Apple has been in the Nasdaq-100 since the start of the list, without documented day
         assertNull(IndexZugehoerigkeit.ausListe(ndx, "Nasdaq-100", "AAPL", IndexZugehoerigkeit.QUELLE_NASDAQ100))
     }
 }

@@ -14,13 +14,13 @@ class DurchbruecheTest {
     private val jetzt = Rss.zeit("Sat, 07 Nov 2026 00:00:00 GMT")
     private val gestern = Rss.zeit("Fri, 06 Nov 2026 12:00:00 GMT")
 
-    // Stichprobe: realistische Schlagzeilen, wie Google News sie je Thema liefert (Titel ohne Herausgeber, Herausgeber
-    // getrennt). thema = Thema der Suche, die den Treffer liefern wuerde; null = Feed. bericht = Beispiel aus dem
-    // Pruefbericht. Die Stichprobe wurde vor den Regeln geschrieben und danach nicht mehr an sie angepasst.
+    // Sample: realistic headlines as Google News delivers them per topic (titles without publisher, publisher
+    // separate). thema = topic of the search that would deliver the hit; null = feed. bericht = example from the
+    // review report. The sample was written before the rules and not adapted to them afterwards.
     private class K(val thema: String?, val titel: String, val quelle: String, val bericht: Boolean = false)
 
-    // Eingetretene Ereignisse: Zulassung, erste Anwendung, bestaetigter Rekord, erfolgreiche Phase-3-Studie, Erstflug,
-    // erster kommerzieller Betrieb, Fachjournal mit messbarem Ergebnis
+    // Events that have occurred: approval, first use, confirmed record, successful phase 3 study, first flight,
+    // first commercial operation, journal with a measurable result
     private val echtEn = listOf(
         K("genetik", "FDA approves first gene therapy that could be one-time cure for hemophilia", "Reuters", true),
         K("genetik", "FDA approves \$4.25 million gene therapy for rare childhood disease", "STAT", true),
@@ -58,7 +58,7 @@ class DurchbruecheTest {
         K("kommunikation", "T-Mobile and Starlink launch satellite texting service for unmodified phones", "The Verge"),
     )
 
-    // Alles andere: Ankuendigungen, Plaene, Meinungen, Kurse, Finanzierung, Produktwerbung, Statusvergaben, Tarif, Verfahrensschritte
+    // Everything else: announcements, plans, opinions, prices, financing, product advertising, status awards, tariff, procedural steps
     private val unechtEn = listOf(
         K("krebs", "Biotech X receives FDA Breakthrough Therapy Designation for lung cancer drug", "GlobeNewswire", true),
         K("krebs", "2026 Breakthrough Prize winners announced for cancer research", "Reuters", true),
@@ -175,7 +175,7 @@ class DurchbruecheTest {
         K("medizin", "Pharmakonzern kündigt Phase-3-Studie für Alzheimer-Mittel an", "Handelsblatt"),
     )
 
-    // Zweite, getrennte Stichprobe: nach der ersten Fassung der Regeln geschrieben, an den Regeln nicht mehr verändert
+    // Second, separate sample: written after the first version of the rules, no longer changed to fit the rules
     private val echtEnNeu = listOf(
         K("medizin", "FDA approves first oral GLP-1 pill for weight loss", "Reuters"),
         K("fusion", "German fusion experiment sets new record for sustained high-performance plasma", "Phys.org"),
@@ -218,7 +218,7 @@ class DurchbruecheTest {
     private fun roh(liste: List<K>, zeit: Long = gestern) =
         liste.mapIndexed { i, k -> Durchbrueche.Roh(k.thema, k.titel, "https://example.org/a$i", zeit - i * 60_000L, k.quelle) }
 
-    // Anteil richtig eingeordneter Titel; der Ablauf ist der der App (durchbruch() und danach filtern())
+    // Share of correctly classified titles; the flow is that of the app (durchbruch() and then filtern())
     private fun trefferquote(echt: List<K>, unecht: List<K>): Triple<Int, Int, List<String>> {
         val fehler = ArrayList<String>()
         val durch = Durchbrueche.filtern(roh(echt + unecht), jetzt).map { it.titel }.toSet()
@@ -268,11 +268,11 @@ class DurchbruecheTest {
 
     @Test
     fun keineEchtenSindNurWegenEinesZeichensDrin() {
-        // Teilmenge der Gegenfaelle einzeln ohne Thema der Suche: die Funktion allein entscheidet schon
+        // Subset of the counter-cases individually without the search topic: the function alone already decides
         for (k in unechtEn + unechtDe) assertFalse(k.titel, Durchbrueche.durchbruch(k.titel, k.quelle))
     }
 
-    // Ganzer Weg: Google-News-Rohtext (Herausgeber im Titel und in <source>) bis zum Filter
+    // Whole path: Google News raw text (publisher in the title and in <source>) up to the filter
     private fun googleXml(liste: List<K>, zeit: String): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>Google News</title>")
         liste.forEachIndexed { i, k ->
@@ -293,14 +293,14 @@ class DurchbruecheTest {
             val alle = echt + unecht
             val eintraege = Rss.lesen(googleXml(alle, "Fri, 06 Nov 2026 12:00:00 GMT"), "Google News", Rss.Kategorie.UNTERNEHMEN, google = true)
             assertEquals(alle.size, eintraege.size)
-            // Herausgeber aus <source>, Titel ohne Anhang
+            // Publisher from <source>, title without suffix
             assertEquals(alle[0].titel, eintraege[0].titel)
             assertEquals(alle[0].quelle, eintraege[0].herausgeber)
             val rohe = eintraege.mapIndexed { i, e -> Durchbrueche.Roh(alle[i].thema, e.titel, e.link, e.zeit, e.herausgeber) }
             val durch = Durchbrueche.filtern(rohe, jetzt).map { it.titel }.toSet()
             val richtig = echt.count { it.titel in durch } + unecht.count { it.titel !in durch }
             assertTrue("$richtig von ${alle.size}", richtig.toDouble() / alle.size >= 0.9)
-            // dieselbe Entscheidung wie ohne Umweg ueber den Rohtext
+            // the same decision as without the detour via the raw text
             val direkt = Durchbrueche.filtern(roh(alle), jetzt).map { it.titel }.toSet()
             assertEquals(direkt, durch)
         }
@@ -316,7 +316,7 @@ class DurchbruecheTest {
 
     @Test
     fun suchtreffernMussDasThemaPassen() {
-        // Zeichen vorhanden, aber der Titel nennt das Thema nicht
+        // Marker present, but the title does not name the topic
         val k = listOf(K("quanten", "Company opens world's first flagship store in Paris", "Le Monde"))
         assertTrue(Durchbrueche.filtern(roh(k), jetzt).isEmpty())
     }
@@ -356,14 +356,14 @@ class DurchbruecheTest {
         val meldungen = Durchbrueche.filtern(roh(echtEn), jetzt)
         val blocks = Durchbrueche.ansicht(inhalt, meldungen, jetzt)
         val ids = blocks.map { it.thema.id }
-        // Themen mit Neuem zuerst
+        // Topics with new items first
         assertTrue(ids.indexOf("quanten") < ids.indexOf("klima"))
         assertTrue("klima" in ids)
         assertEquals("2027", blocks.first { it.thema.id == "krebs" }.inhalt!!.e[0].marke(true))
-        // Nach 20 Tagen ist alles Neue zu alt, nur Inhalt bleibt
+        // After 20 days everything new is too old, only content remains
         val spaet = Durchbrueche.ansicht(inhalt, meldungen, jetzt + 20 * 86_400_000L)
         assertTrue(spaet.all { it.neu.isEmpty() })
-        // Seit 0.79 (u68) bleiben Themen mit aelteren Meldungen unter „Zuletzt“ stehen; die uebrigen nur mit Inhalt
+        // Since 0.79 (u68) topics with older items stay under „Zuletzt“ (recently); the others only with content
         assertTrue(spaet.map { it.thema.id }.containsAll(setOf("krebs", "klima")))
         assertTrue(spaet.filter { it.thema.id !in setOf("krebs", "klima") }.all { it.zuletzt.isNotEmpty() })
     }
@@ -382,7 +382,7 @@ class DurchbruecheTest {
         val februar = Rss.zeit("Mon, 01 Feb 2027 00:00:00 GMT")
         assertEquals(listOf("spaet"), b.erwartet(februar).map { it.de })
         assertTrue(b.erwartet(Rss.zeit("Sat, 03 Apr 2027 00:00:00 GMT")).isEmpty())
-        // Eintrag ohne Datum zaehlt als nicht abgelaufen nicht: er faellt weg, damit nichts Altes stehen bleibt
+        // An entry without a date does not count as not expired: it is dropped so that nothing old remains
         val ohne = Durchbrueche.Eintrag(j = "2027", de = "x", en = "x")
         assertFalse(Durchbrueche.erwartetNoch(ohne, jetzt))
     }
@@ -407,7 +407,7 @@ class DurchbruecheTest {
         inhalt!!
         assertTrue(inhalt.stand.matches(Regex("\\d{4}-\\d{2}(-\\d{2})?")))
         val standMonat = inhalt.stand.take(7)
-        // Gepflegten Inhalt haben die Themen der ersten Fassung; die Themen der uebrigen Trend-Zeilen leben von Meldungen
+        // The topics of the first version have maintained content; the topics of the other trend rows live on news items
         val gepflegt = inhalt.themen.map { it.id }.toSet()
         assertTrue(Durchbrueche.THEMEN.map { it.id }.toSet().containsAll(gepflegt))
         assertTrue(Durchbrueche.THEMEN.take(14).all { it.id in gepflegt })
@@ -425,7 +425,7 @@ class DurchbruecheTest {
             }
             val arten = setOf("angekuendigt", "hersteller", "betreiber", "register")
             for (e in t.e) assertTrue("${t.id} Art: ${e.de}", e.art in arten)
-            // angekündigte zuerst, danach nach Datum
+            // announced ones first, then by date
             assertEquals("${t.id} Reihenfolge", t.e.sortedWith(compareBy({ it.art != "angekuendigt" }, { it.bis })).map { it.de }, t.e.map { it.de })
             if (t.id != "halbleiter" && t.id != "materialien") assertTrue("${t.id} ohne angekündigten Termin", t.e.any { it.art == "angekuendigt" })
             for (e in t.e.filter { it.art == "register" }) assertTrue("${t.id} Register: ${e.de}", e.de.contains("Phase") && e.de.lowercase().contains("erwartet"))
@@ -462,12 +462,12 @@ class DurchbruecheTest {
 
     @Test
     fun verdopplungszeitWirdAusDenDatenGerechnet() {
-        // Alle zwei Jahre halbiert
+        // Halved every two years
         val fall = Durchbrueche.Reihe("a", "a", "a", p = (0..8).map { listOf(2000.0 + it * 2, 1024.0 / Math.pow(2.0, it.toDouble())) })
         val f = fall.verdopplung()!!
         assertTrue(f.faellt)
         assertEquals(2.0, f.jahre, 0.01)
-        // Alle sechs Monate verdoppelt
+        // Doubled every six months
         val steigt = Durchbrueche.Reihe("b", "b", "b", p = (0..9).map { listOf(2020.0 + it * 0.5, Math.pow(2.0, it.toDouble())) })
         val s = steigt.verdopplung()!!
         assertFalse(s.faellt)
@@ -502,10 +502,10 @@ class DurchbruecheTest {
         val alt = Durchbrueche.filtern(roh(echtEn.filter { it.thema == "krebs" }), jetzt)
         val neu = Durchbrueche.filtern(roh(echtEn.filter { it.thema == "krebs" }.take(1), gestern + 3_600_000L), jetzt)
         assertTrue(alt.size > neu.size)
-        // Eine Suche des Themas scheiterte: die alten Meldungen bleiben, neue kommen hinzu, keine doppelt
+        // One search of the topic failed: the old items stay, new ones are added, none twice
         val vereint = Durchbrueche.zusammenfuehren(neu, alt, setOf("krebs"), jetzt)
         assertEquals(alt.map { it.titel }.toSet(), vereint.map { it.titel }.toSet())
-        // Ohne Ausfall zaehlt nur die neue Abfrage
+        // Without an outage only the new query counts
         assertEquals(neu.map { it.titel }, Durchbrueche.zusammenfuehren(neu, alt, emptySet(), jetzt).map { it.titel })
     }
 

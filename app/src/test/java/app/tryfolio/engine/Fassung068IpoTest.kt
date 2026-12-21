@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Rechenteile der Boersengaenge (0.68): Spanne, Lage, Zeitleiste, Entwicklung seit Ausgabe, Verlauf ab Erstnotiz.
+// Computing parts of the IPOs (0.68): range, position, timeline, performance since issue, history since first listing.
 class Fassung068IpoTest {
 
     private val tagMs = 86_400_000L

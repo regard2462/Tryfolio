@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Regelpruefung 0.79, Teil 4: Quellenlogos der Nachrichten und neue Texte
+// Rule check 0.79, part 4: source logos of the news and new texts
 class Fassung079QuellenlogosTexteTest {
 
     @Test

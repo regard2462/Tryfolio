@@ -84,7 +84,7 @@
     <string name="widget_haeuser_beschreibung">The three analyst houses with the highest hit rate</string>
     <string name="widget_globus_west">Rotate west</string>
     <string name="widget_globus_ost">Rotate east</string>
-    <!-- Namen und Beschreibungen der Widgets zu den Abschnitten (0.77) -->
+    <!-- Names and descriptions of the widgets for the sections (0.77) -->
     <string name="widget_konvergenz_name">Convergence</string>
     <string name="widget_konvergenz_beschreibung">Stocks that insiders, Congress and funds are buying at the same time</string>
     <string name="widget_insiderselten_name">Rare insider buys</string>

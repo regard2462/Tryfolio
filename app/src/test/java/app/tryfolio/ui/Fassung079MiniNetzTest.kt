@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kleines Netzbild: viele Toechter verdraengen die wenigen Zulieferer nicht.
+// Small network image: many subsidiaries do not crowd out the few suppliers.
 class Fassung079MiniNetzTest {
 
     @Test fun zuliefererBleibenNebenVielenToechtern() {

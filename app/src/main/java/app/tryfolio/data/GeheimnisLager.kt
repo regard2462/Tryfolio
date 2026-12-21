@@ -5,25 +5,25 @@ import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// Ergebnis eines Lesezugriffs auf den Tresor der Plattform: Wert vorhanden, kein Eintrag oder Fehler (gesperrtes
-// Geraet, ungueltiger Schluessel, beschaedigte Datei). Ein Fehler ist nie dasselbe wie "leer".
+// Result of a read access to the platform's vault: value present, no entry or error (locked
+// device, invalid key, damaged file). An error is never the same as "empty".
 sealed interface TresorLesen {
     data class Wert(val text: String) : TresorLesen
     data object Leer : TresorLesen
     data object Fehler : TresorLesen
 }
 
-// Schnittstelle zum Tresor der Plattform, damit die Einstellungen auch mit einem Ersatz laufen (Einheiten-Tests).
+// Interface to the platform's vault, so that the settings also run with a substitute (unit tests).
 interface TresorSpeicher {
     val verfuegbar: Boolean
 
     fun lesen(name: String): TresorLesen
 
-    // null loescht den Eintrag. Wirft, wenn das Schreiben oder Loeschen misslingt.
+    // null deletes the entry. Throws if writing or deleting fails.
     fun schreiben(name: String, wert: String?)
 }
 
-// Der Tresor der jeweiligen Plattform (Keystore, Datei, Schluesselbund).
+// The vault of the respective platform (Keystore, file, keychain).
 object PlattformTresor : TresorSpeicher {
     override val verfuegbar: Boolean get() = app.tryfolio.plattform.Tresor.verfuegbar
 
@@ -32,8 +32,8 @@ object PlattformTresor : TresorSpeicher {
     override fun schreiben(name: String, wert: String?) = app.tryfolio.plattform.Tresor.schreiben(name, wert)
 }
 
-// Ein geheimes Feld der Einstellungen: Name im Tresor, Schluessel des alten Klartexteintrags in der Datei und der
-// Zugriff auf das Feld in Settings.
+// A secret field of the settings: name in the vault, key of the old plain text entry in the file and the
+// access to the field in Settings.
 internal class GeheimFeld(
     val name: String,
     val klartext: Preferences.Key<String>,
@@ -41,18 +41,18 @@ internal class GeheimFeld(
     val setzen: (Settings, String) -> Settings,
 )
 
-// Haelt die geheimen Felder im Speicher und gleicht sie mit dem Tresor ab. Regeln:
-// - Der Tresor wird je Feld einmal gelesen (bei einem Fehler beim naechsten Zugriff erneut).
-// - Nach einem Lesefehler wird fuer das Feld nichts in den Tresor geschrieben und nichts geloescht.
-// - Geloescht wird nur, wenn das Feld ausdruecklich geleert wurde und sicher gelesen war.
-// - Alte Klartexteintraege werden erst entfernt, wenn der Wert aus dem Tresor zurueckgelesen identisch ist.
+// Keeps the secret fields in memory and syncs them with the vault. Rules:
+// - The vault is read once per field (on an error again on the next access).
+// - After a read error nothing is written to the vault and nothing deleted for the field.
+// - Deletion only happens if the field was explicitly emptied and had been read successfully.
+// - Old plain text entries are removed only when the value read back from the vault is identical.
 internal class GeheimnisLager(private val tresor: TresorSpeicher, private val felder: List<GeheimFeld>) {
     private val sperre = Mutex()
 
     private class Stand {
-        // null: noch nicht gelesen
+        // null: not read yet
         var tresor: TresorLesen? = null
-        // Wert, der in dieser Sitzung gilt, obwohl der Tresor ihn nicht aufnehmen konnte
+        // Value that applies in this session, although the vault could not take it
         var lokal: String? = null
     }
 
@@ -62,7 +62,7 @@ internal class GeheimnisLager(private val tresor: TresorSpeicher, private val fe
 
     private fun lesbar(s: Stand) = s.tresor is TresorLesen.Wert || s.tresor is TresorLesen.Leer
 
-    // Liest alle Felder, die noch nicht oder mit Fehler gelesen sind. Gibt zurueck, ob sich ein Stand geaendert hat.
+    // Reads all fields that are not yet read or read with an error. Returns whether a state has changed.
     private fun laden(): Boolean {
         var geaendert = false
         for (f in felder) {
@@ -76,7 +76,7 @@ internal class GeheimnisLager(private val tresor: TresorSpeicher, private val fe
         return geaendert
     }
 
-    // Setzt die geheimen Felder in die aus der Datei gelesenen Einstellungen ein. Ohne Tresor bleibt der Klartext.
+    // Puts the secret fields into the settings read from the file. Without a vault the plain text stays.
     suspend fun einsetzen(basis: Settings): Settings {
         if (!tresor.verfuegbar) return basis
         return sperre.withLock {
@@ -89,14 +89,14 @@ internal class GeheimnisLager(private val tresor: TresorSpeicher, private val fe
         }
     }
 
-    // Versucht Felder mit Lesefehler erneut zu lesen; true, wenn sich dadurch etwas geaendert hat.
+    // Tries to reread fields with a read error; true if something changed as a result.
     suspend fun neuLesen(): Boolean {
         if (!tresor.verfuegbar) return false
         return sperre.withLock { laden() }
     }
 
-    // Uebertraegt die Aenderungen von alt (so angezeigt) auf neu in Tresor und Datei. true, wenn sich ein geheimes Feld
-    // geaendert hat: Die Datei bleibt dann oft gleich und meldet keine neuen Einstellungen.
+    // Transfers the changes from alt (as displayed) to neu into vault and file. true if a secret field has
+    // changed: the file then often stays the same and reports no new settings.
     suspend fun anwenden(p: MutablePreferences, alt: Settings, neu: Settings): Boolean {
         val geaendert = felder.any { f -> f.holen(alt).trim() != f.holen(neu).trim() }
         if (!tresor.verfuegbar) {
@@ -115,7 +115,7 @@ internal class GeheimnisLager(private val tresor: TresorSpeicher, private val fe
         val klartext = p[f.klartext]
         if (neu != alt) {
             when {
-                // Tresor nicht lesbar: nichts dort anfassen, der neue Wert bleibt in der Datei
+                // Vault not readable: touch nothing there, the new value stays in the file
                 !lesbar(s) -> {
                     s.lokal = neu
                     if (neu.isBlank()) p.remove(f.klartext) else p[f.klartext] = neu
@@ -141,7 +141,7 @@ internal class GeheimnisLager(private val tresor: TresorSpeicher, private val fe
         }
     }
 
-    // Alter Klartext aus der Datei: in den Tresor, zurueckgelesen und verglichen, dann erst aus der Datei entfernt.
+    // Old plain text from the file: into the vault, read back and compared, only then removed from the file.
     private fun uebernehmen(p: MutablePreferences, f: GeheimFeld, s: Stand, klartext: String) {
         if (klartext.isBlank()) {
             p.remove(f.klartext)
@@ -152,7 +152,7 @@ internal class GeheimnisLager(private val tresor: TresorSpeicher, private val fe
                 s.lokal = null
                 p.remove(f.klartext)
             }
-            // Ein anderer Wert im Tresor wird nie ueberschrieben
+            // A different value in the vault is never overwritten
             TresorLesen.Leer -> if (schreibenUndPruefen(f, s, klartext)) {
                 s.lokal = null
                 p.remove(f.klartext)

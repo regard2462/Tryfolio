@@ -10,12 +10,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 import kotlin.math.abs
 
-// [0.84] Klima ueber ENSO hinaus: weitere Indizes und Messreihen aus freien Quellen (NOAA, US Drought Monitor, PEGELONLINE),
-// je Signal eine belegte Wirkungskette auf Maerkte (Staerke der Belege, Quelle, Verzug) und eine Messung der historischen
-// Reaktion aus den Kursreihen. Alle Zahlen stammen aus den Abrufen, nichts wird geschaetzt.
+// [0.84] Climate beyond ENSO: further indices and measurement series from free sources (NOAA, US Drought Monitor, PEGELONLINE),
+// per signal a documented chain of effects on markets (strength of evidence, source, lag) and a measurement of the historical
+// reaction from the price series. All numbers come from the fetches, nothing is estimated.
 object Klima084 {
 
-    // t: Tag seit 1970 (bei Monatswerten der 15. des Monats), wert: Messwert
+    // t: day since 1970 (for monthly values the 15th of the month), wert: measured value
     @Serializable
     class Punkt(val t: Int, val wert: Double)
 
@@ -26,7 +26,7 @@ object Klima084 {
     private const val AB_JAHR = 1970
     private const val FEHLT = 90.0
 
-    // Quelle eines Abrufs: Schluessel (auch Name der Speicherdatei), Adresse, Gueltigkeit, Lesefunktion
+    // Source of a fetch: key (also name of the cache file), address, validity, read function
     class Quelle(val schluessel: String, val gueltigMs: Long, val max: Int, val adresse: (LocalDate) -> String, val lesen: (String, Long) -> Reihe?)
 
     private const val CPC = "https://www.cpc.ncep.noaa.gov/"
@@ -44,9 +44,9 @@ object Klima084 {
 
     fun tag(jahr: Int, monat: Int): Int = LocalDate.of(jahr, monat, 15).toEpochDay().toInt()
 
-    // ---- Lesen -------------------------------------------------------------------------------------------------
+    // ---- Reading -----------------------------------------------------------------------------------------------
 
-    // Tabelle "Jahr, zwoelf Monatswerte" (NAO, AO, PDO): Zeilen mit weniger Werten (laufendes Jahr) sind erlaubt, Fehlwerte (99,99 und aehnlich) fallen weg
+    // Table "year, twelve monthly values" (NAO, AO, PDO): rows with fewer values (current year) are allowed, missing values (99.99 and similar) are dropped
     fun tabelleLesen(text: String, jetzt: Long): Reihe? = runCatching {
         val aus = ArrayList<Punkt>()
         for (z in text.lineSequence()) {
@@ -61,7 +61,7 @@ object Klima084 {
         if (aus.isEmpty()) null else Reihe(jetzt, aus)
     }.getOrNull()
 
-    // Tabelle "YR MON" mit Spalten (CPC sstoi): der Wert steht in Spalte `spalte`; Fehlwerte fallen weg
+    // Table "YR MON" with columns (CPC sstoi): the value is in column `spalte`; missing values are dropped
     fun spaltenLesen(text: String, jetzt: Long, spalte: Int): Reihe? = runCatching {
         val aus = ArrayList<Punkt>()
         for (z in text.lineSequence()) {
@@ -81,8 +81,8 @@ object Klima084 {
             f(heute.minusDays(400)) + "&enddate=" + f(heute) + "&statisticsType=1"
     }
 
-    // US Drought Monitor: Kopfzeile MapDate,AreaOfInterest,None,D0..D4; kumulativ (D1 enthaelt D2 bis D4). Wert: Anteil der
-    // Flaeche der 48 Staaten (CONUS) mit Duerre ab D1, neueste Zeile zuletzt.
+    // US Drought Monitor: header MapDate,AreaOfInterest,None,D0..D4; cumulative (D1 contains D2 to D4). Value: share of the
+    // area of the 48 states (CONUS) with drought from D1, newest row last.
     fun usdmLesen(text: String, jetzt: Long): Reihe? = runCatching {
         val zeilen = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopf = zeilen.firstOrNull()?.split(',') ?: return null
@@ -101,7 +101,7 @@ object Klima084 {
         if (aus.isEmpty()) null else Reihe(jetzt, aus.sortedBy { it.t })
     }.getOrNull()
 
-    // PEGELONLINE Kaub: JSON-Liste {timestamp, value} (cm, Viertelstunden), je Tag ein Mittel, letzte 30 Tage
+    // PEGELONLINE Kaub: JSON list {timestamp, value} (cm, quarter hours), one mean per day, last 30 days
     fun pegelLesen(text: String, jetzt: Long): Reihe? = runCatching {
         val liste = Laenderrisiken.json.parseToJsonElement(text) as? JsonArray ?: return null
         val je = java.util.TreeMap<Int, MutableList<Double>>()
@@ -115,16 +115,16 @@ object Klima084 {
         if (je.isEmpty()) null else Reihe(jetzt, je.entries.map { Punkt(it.key, it.value.average()) }.takeLast(30))
     }.getOrNull()
 
-    // NHC: {"activeStorms":[...]}; eine leere Liste ist ein gueltiger Stand (keine aktiven Stuerme)
+    // NHC: {"activeStorms":[...]}; an empty list is a valid state (no active storms)
     fun sturmLesen(text: String, jetzt: Long): Reihe? = runCatching {
         val l = Laenderrisiken.json.parseToJsonElement(text).jsonObject["activeStorms"] as? JsonArray ?: return null
         Reihe(jetzt, listOf(Punkt((jetzt / TAG).toInt(), l.size.toDouble())))
     }.getOrNull()
 
-    // ---- Kennzahlen --------------------------------------------------------------------------------------------
+    // ---- Metrics -----------------------------------------------------------------------------------------------
 
-    // Skala und Schwelle je Kennzahl. schwelle: ab diesem Betrag auffaellig (null: nur Anzeige); amtlich: die Schwelle stammt
-    // von einer Behoerde, sonst ist sie eine Schwelle der App (die Erklaerung sagt es)
+    // Scale and threshold per metric. schwelle: notable from this magnitude (null: display only); amtlich: the threshold comes
+    // from a government agency, otherwise it is a threshold of the app (the explanation says so)
     class Art(val schluessel: String, val kennzahl: String, val skala: Double, val schwelle: Double?, val amtlich: Boolean, val monatlich: Boolean = true)
 
     val ARTEN = listOf(
@@ -138,15 +138,15 @@ object Klima084 {
         Art("STURM", "K_STURM", 0.0, null, true, false),
     )
 
-    // Anteil der Flaeche der 48 Staaten ab Duerrestufe D1, ab dem die App die Lage als auffaellig zeigt
+    // Share of the area of the 48 states from drought level D1 at which the app shows the situation as notable
     const val SCHWELLE_DUERRE = 40.0
 
-    // Pegel Kaub in cm: Auslastung eines Grossmotorschiffs bei 135 cm etwa die Haelfte, bei 75 cm etwa ein Viertel
-    // (Wikipedia und Contargo, Suchauszug); darunter wird die Fahrt fuer die meisten Schiffe unwirtschaftlich
+    // Kaub water level in cm: load factor of a large motor vessel about half at 135 cm, about a quarter at 75 cm
+    // (Wikipedia and Contargo, search excerpt); below that the trip becomes uneconomical for most vessels
     const val KAUB_HALB = 135.0
     const val KAUB_VIERTEL = 75.0
 
-    // Monate der Saison, in denen ein Signal gilt (1 bis 12)
+    // Months of the season in which a signal applies (1 to 12)
     val WINTER = setOf(11, 12, 1, 2, 3)
     val HURRIKAN = setOf(6, 7, 8, 9, 10, 11)
     val ANBAU_USA = setOf(5, 6, 7, 8, 9)
@@ -154,8 +154,8 @@ object Klima084 {
     private fun name(t: Int): String = LocalDate.ofEpochDay(t.toLong()).let { "%04d-%02d".format(it.year, it.monthValue) }
     private fun nameTag(t: Int): String = LocalDate.ofEpochDay(t.toLong()).toString()
 
-    // Kennzahlen der Reihen: jeweils der letzte Wert, der davor (Monat, Woche, Tag) oder derselbe Zeitpunkt vor einem Jahr
-    // als Vergleich, bis zu zwoelf Werte als Verlauf
+    // Metrics of the series: in each case the latest value, the one before (month, week, day) or the same point in time a year ago
+    // as comparison, up to twelve values as history
     fun kennzahlen(reihen: Map<String, Reihe>): List<Lagebild.Kennzahl> {
         val aus = ArrayList<Lagebild.Kennzahl>()
         for (a in ARTEN) {
@@ -178,13 +178,13 @@ object Klima084 {
         return aus
     }
 
-    // ---- Signale und Wirkungsketten -----------------------------------------------------------------------------
+    // ---- Signals and chains of effects --------------------------------------------------------------------------
 
     enum class Evidenz { STARK, MAESSIG, SCHWACH, UMSTRITTEN }
 
-    // markt: Schluessel des Marktes (Text), richtung: +1 steigt, -1 faellt, 0 gemischt; evidenz: Staerke der Belege fuer genau
-    // diese Aussage; quelle: Schluessel in QUELLEN_TEXT; verzug: Schluessel der Verzugszeit; symbol: Kursreihe fuer die
-    // Messung (null: keine); laender: Laender mit Wirkung (alpha-3), laenderRichtung +1 Gewinner, -1 Verlierer
+    // markt: key of the market (text), richtung: +1 rises, -1 falls, 0 mixed; evidenz: strength of the evidence for exactly
+    // this statement; quelle: key in QUELLEN_TEXT; verzug: key of the lag time; symbol: price series for the
+    // measurement (null: none); laender: affected countries (alpha-3), laenderRichtung +1 winners, -1 losers
     class Kette(
         val signal: String, val markt: String, val richtung: Int, val evidenz: Evidenz, val quelle: String, val verzug: String,
         val symbol: String? = null,
@@ -192,14 +192,14 @@ object Klima084 {
 
     class Laender(val signal: String, val gewinner: List<String>, val verlierer: List<String>, val quelle: String)
 
-    // Zuordnung zu den Wirkungslisten von Enso: dort stehen Rohstoff und Richtung, hier kommen Staerke und Beleg dazu
+    // Mapping to Enso's effect lists: those hold commodity and direction, here strength and evidence are added
     private fun enso(signal: String, liste: List<Enso.Wirkung>, ev: Map<String, Triple<Evidenz, String, String>>, richtung: Map<String, Int> = emptyMap()): List<Kette> =
         liste.map { w ->
             val (e, q, v) = ev[w.schluessel] ?: Triple(Evidenz.SCHWACH, "ohne", "unklar")
             Kette(signal, w.schluessel, richtung[w.schluessel] ?: w.richtung, e, q, v, ENSO_SYMBOLE[w.schluessel])
         }
 
-    // Kursreihen fuer die Messung (Yahoo-Fortsetzungsreihen, seit 2000 vorhanden, am 24.11.2026 abgerufen)
+    // Price series for the measurement (Yahoo continuous series, available since 2000, fetched on 24.11.2026)
     val ENSO_SYMBOLE = mapOf(
         "weizen" to "ZW=F", "mais" to "ZC=F", "soja" to "ZS=F", "zucker" to "SB=F", "kaffee" to "KC=F", "kakao" to "CC=F",
         "erdgas" to "NG=F", "kupfer" to "HG=F",
@@ -250,19 +250,19 @@ object Klima084 {
             Kette("KAUB_NIEDRIG", "basf", -1, Evidenz.MAESSIG, "basf18", "wochen", "BAS.DE"),
         )
 
-    // Laender mit Wirkung je Signal (IWF F&D 2016 fuer ENSO: kurzfristiger Output-Verlust bzw. Gewinn)
+    // Affected countries per signal (IMF F&D 2016 for ENSO: short-term output loss or gain)
     val LAENDER = listOf(
         Laender("ENSO_NINO", listOf("USA", "ARG", "CAN", "MEX"), listOf("AUS", "CHL", "IND", "IDN", "JPN", "NZL", "ZAF", "PER"), "iwf16"),
         Laender("ENSO_NINA", emptyList(), listOf("ARG"), "dialogue23"),
     )
 
-    // Reihenfolge der Signale in der Uebersicht
+    // Order of the signals in the overview
     val SIGNALE = listOf("ENSO_NINO", "ENSO_NINA", "NAO_NEG", "NAO_POS", "ATL_WARM", "DUERRE_US", "KAUB_NIEDRIG")
 
     fun ketten(signal: String): List<Kette> = KETTEN.filter { it.signal == signal }
 
-    // Aktive Signale aus den Kennzahlen der Klimaaussage. ensoPhase: +1 El Nino, -1 La Nina (laeuft oder moeglich), monat: 1 bis 12.
-    // Ein Signal ausserhalb seiner Saison gilt nicht als aktiv.
+    // Active signals from the metrics of the climate statement. ensoPhase: +1 El Nino, -1 La Nina (ongoing or possible), monat: 1 to 12.
+    // A signal outside its season does not count as active.
     fun aktive(k: List<Lagebild.Kennzahl>, ensoPhase: Int, monat: Int): List<String> {
         fun w(s: String) = k.firstOrNull { it.schluessel == s }?.wert
         val aus = ArrayList<String>()
@@ -281,10 +281,10 @@ object Klima084 {
         return SIGNALE.filter { it in aus }
     }
 
-    // ---- Messung der historischen Reaktion ----------------------------------------------------------------------
+    // ---- Measurement of the historical reaction -----------------------------------------------------------------
 
-    // Ereignismonate eines Index: Monatsnummer (Jahr * 12 + Monat - 1) des ersten Monats jeder Folge von mindestens `mind`
-    // Monaten mit Wert ab `schwelle` (richtung +1) bzw. bis -schwelle (richtung -1). Fehlende Monate beenden die Folge.
+    // Event months of an index: month number (year * 12 + month - 1) of the first month of every run of at least `mind`
+    // months with a value from `schwelle` (richtung +1) or down to -schwelle (richtung -1). Missing months end the run.
     fun ereignisse(index: List<Pair<Int, Double>>, richtung: Int, schwelle: Double, mind: Int): List<Int> {
         val aus = ArrayList<Int>()
         var start = -1
@@ -300,8 +300,8 @@ object Klima084 {
         return aus
     }
 
-    // n Ereignisse, mittel/median/min/max: Rendite in Prozent ueber `horizont` Monate ab dem Ende des Startmonats; positiv:
-    // Zahl der Ereignisse im Plus; basis: mittlere Rendite ueber denselben Zeitraum aus allen Monaten der Reihe
+    // n events, mittel/median/min/max: return in percent over `horizont` months from the end of the start month; positiv:
+    // number of events in the plus; basis: mean return over the same period from all months of the series
     class Messung(
         val n: Int, val mittel: Double, val median: Double, val min: Double, val max: Double, val positiv: Int, val basis: Double,
         val horizont: Int, val vonJahr: Int,
@@ -326,7 +326,7 @@ object Klima084 {
 
     const val MIND_FAELLE = 5
 
-    // Passt die Messung zur Richtung der Kette? Gegen die Basis gemessen, und die Mehrheit der Ereignisse muss mitlaufen.
+    // Does the measurement match the direction of the chain? Measured against the base, and the majority of events must move along.
     fun urteil(m: Messung?, richtung: Int): Urteil {
         if (m == null || m.n < MIND_FAELLE) return Urteil.ZU_WENIG
         if (richtung == 0) return Urteil.UNKLAR
@@ -340,20 +340,20 @@ object Klima084 {
         }
     }
 
-    // Monatsnummer und Wert der Dreimonatsreihe RONI (Saison DJF gehoert zum Januar, NDJ zum Dezember)
+    // Month number and value of the three-month series RONI (season DJF belongs to January, NDJ to December)
     private val SAISONEN = listOf("DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ")
     fun ensoMonate(punkte: List<Enso.Punkt>): List<Pair<Int, Double>> =
         punkte.mapNotNull { p -> SAISONEN.indexOf(p.saison).takeIf { it >= 0 }?.let { (p.jahr * 12 + it) to p.wert } }
 
-    // Monatsnummer und Wert einer Reihe der Klimadaten
+    // Month number and value of a series of the climate data
     fun monate(r: Reihe): List<Pair<Int, Double>> = r.punkte.map { p -> LocalDate.ofEpochDay(p.t.toLong()).let { (it.year * 12 + it.monthValue - 1) to p.wert } }
 
-    // Letzter Kurs je Monat (ohne den angebrochenen) aus Tagen seit 1970 und Kursen
+    // Last price per month (without the incomplete one) from days since 1970 and prices
     fun monatsEnden(tage: LongArray, kurs: DoubleArray): List<Pair<Int, Double>> = Kursmuster.monatsEnden(tage, kurs)
 
     const val RONI_MIND = 5
 
-    // Belege der Ketten: Schluessel zu Name und Adresse (null: keine Adresse); der Name steht in der Sprache der Quelle
+    // Evidence for the chains: key to name and address (null: no address); the name is in the language of the source
     val BELEGE: Map<String, Pair<String, String?>> = mapOf(
         "iwf16" to ("IWF Finance & Development 2016" to "https://www.imf.org/external/pubs/ft/fandd/2016/03/cashin.htm"),
         "ezb23" to ("EZB Wirtschaftsbericht 6/2023" to "https://www.ecb.europa.eu/press/economic-bulletin/focus/2023/html/ecb.ebbox202306_01~36e78cc75e.en.html"),
@@ -373,7 +373,7 @@ object Klima084 {
         "ohne" to ("" to null),
     )
 
-    // Quellen der Zahlen (Anhang am Seitenende): Name und Adresse
+    // Sources of the numbers (appendix at the end of the page): name and address
     val DATEN_QUELLEN: List<Pair<String, String>> = listOf(
         "NOAA CPC" to "https://www.cpc.ncep.noaa.gov/",
         "NOAA NCEI" to "https://www.ncei.noaa.gov/",

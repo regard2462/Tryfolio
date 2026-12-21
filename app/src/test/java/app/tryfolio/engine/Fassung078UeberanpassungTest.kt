@@ -14,8 +14,8 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.sqrt
 
-// Fassung 0.78: Wahrscheinlichkeit der Ueberanpassung, Mindestlaufzeit und SPA-Test im Strategietest, an kleinen
-// nachrechenbaren Beispielen.
+// Version 0.78: probability of overfitting, minimum track record length and SPA test in the strategy test, on small
+// examples that can be checked.
 class Fassung078UeberanpassungTest {
 
     // ------------------------------------------------------------ PBO
@@ -23,16 +23,16 @@ class Fassung078UeberanpassungTest {
     private fun bw(r: DoubleArray, s: Int) = Ueberanpassung.blockwerte(r, s)
 
     @Test fun pboZweiVariantenVonHand() {
-        // Variante a gewinnt im ersten Abschnitt und verliert im zweiten, b umgekehrt: jede Auswahl kippt
+        // Variant a wins in the first section and loses in the second, b the other way round: every selection flips
         val a = doubleArrayOf(0.01, 0.02, 0.01, 0.02, -0.01, -0.02, -0.01, -0.02)
         val b = doubleArrayOf(0.0, 0.001, 0.0, 0.001, 0.01, 0.02, 0.01, 0.02)
         val p = Ueberanpassung.pbo(listOf(bw(a, 2), bw(b, 2)))!!
         assertEquals(2, p.kombinationen)
         assertEquals(2, p.varianten)
         assertEquals(1.0, p.wahrscheinlichkeit, 0.0)
-        // Rang 1 von 2: w = 1/3, Logit ln(1/2)
+        // Rank 1 of 2: w = 1/3, logit ln(1/2)
         for (l in p.logits) assertEquals(-ln(2.0), l, 1e-12)
-        // Eine Variante ist in beiden Abschnitten besser: keine Ueberanpassung, Rang 2 von 2, Logit ln 2
+        // One variant is better in both sections: no overfitting, rank 2 of 2, logit ln 2
         val gut = doubleArrayOf(0.01, 0.02, 0.01, 0.02, 0.01, 0.02, 0.01, 0.02)
         val schwach = doubleArrayOf(0.0, 0.001, 0.0, 0.001, 0.0, 0.001, 0.0, 0.001)
         val q = Ueberanpassung.pbo(listOf(schwach, gut).map { bw(it, 2) })!!
@@ -43,12 +43,12 @@ class Fassung078UeberanpassungTest {
     @Test fun blockwerteUndKombinationen() {
         val r = doubleArrayOf(0.01, 0.02, 0.01, 0.02, 0.03, 0.0, 0.03)
         val w = bw(r, 2)
-        // Grenzen bei 7 / 2 = 3
+        // Bounds at 7 / 2 = 3
         assertEquals(listOf(3, 4), w.anzahl.toList())
         assertEquals(0.04, w.summe[0], 1e-12)
         assertEquals(0.08, w.summe[1], 1e-12)
         assertEquals(0.0006, w.quadrate[0], 1e-12)
-        // C(4, 2) = 6 Kombinationen bei vier Abschnitten
+        // C(4, 2) = 6 combinations with four sections
         val x = DoubleArray(40) { (it % 5) * 0.001 }
         val y = DoubleArray(40) { (it % 3) * 0.001 }
         val z = DoubleArray(40) { (it % 7) * 0.001 - 0.002 }
@@ -57,7 +57,7 @@ class Fassung078UeberanpassungTest {
         assertEquals(6, p.logits.size)
         assertTrue(p.wahrscheinlichkeit in 0.0..1.0)
         assertEquals(p.logits.count { it <= 0.0 } / 6.0, p.wahrscheinlichkeit, 1e-12)
-        // Ungerade Abschnittszahl, eine Variante oder unterschiedliche Abschnitte: kein Ergebnis
+        // Odd number of sections, one variant or unequal sections: no result
         assertNull(Ueberanpassung.pbo(listOf(x, y).map { bw(it, 3) }))
         assertNull(Ueberanpassung.pbo(listOf(bw(x, 4))))
         assertNull(Ueberanpassung.pbo(listOf(bw(x, 4), bw(y, 2))))
@@ -74,16 +74,16 @@ class Fassung078UeberanpassungTest {
         assertEquals(Ueberanpassung.Stufe.HOCH, Ueberanpassung.stufe(0.51))
     }
 
-    // ------------------------------------------------------------ Mindestlaufzeit
+    // ------------------------------------------------------------ Minimum track record length
 
     @Test fun mindestlaufzeitNachFormel() {
-        // Normalverteilt, Sharpe 0,1 je Tag: 1 + (1 + 2/4 x 0,01) x (1,6449 / 0,1)^2 = 272,9
+        // Normally distributed, Sharpe 0.1 per day: 1 + (1 + 2/4 x 0.01) x (1.6449 / 0.1)^2 = 272.9
         val z = StrategieLabor.normInv(0.95)
         assertEquals(1.0 + 1.005 * (z / 0.1) * (z / 0.1), Ueberanpassung.mindestlaufzeit(0.1, 0.0, 3.0)!!, 1e-9)
         assertEquals(272.91, Ueberanpassung.mindestlaufzeit(0.1, 0.0, 3.0)!!, 0.01)
-        // Gegen eine Schwelle sr0
+        // Against a threshold sr0
         assertEquals(1.0 + 1.005 * (z / 0.05) * (z / 0.05), Ueberanpassung.mindestlaufzeit(0.1, 0.0, 3.0, sr0 = 0.05)!!, 1e-9)
-        // Linksschiefe und dicke Raender verlaengern
+        // Left skew and fat tails lengthen it
         assertTrue(Ueberanpassung.mindestlaufzeit(0.1, -1.0, 3.0)!! > Ueberanpassung.mindestlaufzeit(0.1, 0.0, 3.0)!!)
         assertTrue(Ueberanpassung.mindestlaufzeit(0.1, 0.0, 10.0)!! > Ueberanpassung.mindestlaufzeit(0.1, 0.0, 3.0)!!)
         assertNull(Ueberanpassung.mindestlaufzeit(0.0, 0.0, 3.0))
@@ -102,7 +102,7 @@ class Fassung078UeberanpassungTest {
         val n = Ueberanpassung.mindestlaufzeit(sharpe, StrategieLabor.schiefe(r), StrategieLabor.woelbung(r))!!
         assertEquals(n / 252.0, l.noetigJahre!!, 1e-12)
         assertEquals(sharpe * sqrt(252.0), l.sharpeJahr, 1e-12)
-        // Ohne Rendite keine Laufzeit
+        // Without return no track record length
         assertNull(Ueberanpassung.laufzeit(e.copy(sharpe = -0.1))!!.noetigJahre)
         assertNull(Ueberanpassung.laufzeit(e.copy(renditen = r.take(10))))
     }
@@ -118,7 +118,7 @@ class Fassung078UeberanpassungTest {
         val mittel = z.laenge.flatMap { it.toList() }.average()
         assertTrue("mittel $mittel", mittel in 17.0..22.0)
         assertTrue(z.anfang[7].contentEquals(Ueberanpassung.ziehungen(5000, 50, 20, 3L).anfang[7]))
-        // Mittlere Laenge 1: jeder Tag einzeln
+        // Mean length 1: every day individually
         assertTrue(Ueberanpassung.ziehungen(100, 3, 1, 3L).laenge.all { l -> l.all { it == 1 } })
     }
 
@@ -129,7 +129,7 @@ class Fassung078UeberanpassungTest {
         val zeile = Ueberanpassung.spaZeile(d, z)
         assertEquals(d.average(), zeile.mittel, 1e-12)
         for (b in 0 until 20) assertEquals(Ueberanpassung.indizes(z, b).map { d[it] }.average(), zeile.ziehung[b], 1e-12)
-        // Bloecke laufen im Kreis ueber das Ende hinaus
+        // Blocks wrap around past the end
         assertTrue((0 until 20).any { b -> Ueberanpassung.indizes(z, b).toList().zipWithNext().any { (x, y) -> x == 299 && y == 0 } })
     }
 
@@ -149,7 +149,7 @@ class Fassung078UeberanpassungTest {
         assertEquals(3, s.varianten)
         assertEquals(200, s.ziehungen)
         assertTrue(s.p in 0.0..1.0)
-        // Ohne Streuung kein Test
+        // Without variance no test
         assertNull(Ueberanpassung.spa(listOf(Ueberanpassung.spaZeile(DoubleArray(n) { 0.001 }, z)), n))
     }
 
@@ -157,19 +157,19 @@ class Fassung078UeberanpassungTest {
         val rng = PortfolioTools.Rng(6L)
         val n = 2000
         val z = Ueberanpassung.ziehungen(n, 300, 20, 9L)
-        // t-Wert der guten Variante rund 9, die anderen klar schlechter als Halten
+        // t-value of the good variant about 9, the others clearly worse than holding
         val gut = DoubleArray(n) { 0.002 + 0.01 * rng.gaussian() }
         val schlecht = List(10) { DoubleArray(n) { -0.001 + 0.01 * rng.gaussian() } }
         val s = Ueberanpassung.spa((schlecht + listOf(gut)).map { Ueberanpassung.spaZeile(it, z) }, n)!!
         assertTrue("statistik ${s.statistik}", s.statistik > 5.0)
         assertTrue("p ${s.p}", s.p < 0.01)
-        // Alle Varianten schlechter als Halten: Statistik null, p = 1
+        // All variants worse than holding: statistic zero, p = 1
         val t = Ueberanpassung.spa(schlecht.map { Ueberanpassung.spaZeile(it, z) }, n)!!
         assertEquals(0.0, t.statistik, 0.0)
         assertEquals(1.0, t.p, 0.0)
     }
 
-    // ------------------------------------------------------------ Strategietest
+    // ------------------------------------------------------------ Strategy test
 
     private fun zufall(seed: Long, n: Int): List<Candle> {
         val rng = PortfolioTools.Rng(seed)
@@ -192,7 +192,7 @@ class Fassung078UeberanpassungTest {
         val spa = p.spa!!
         assertEquals(varianten, spa.varianten)
         assertEquals(Ueberanpassung.ZIEHUNGEN, spa.ziehungen)
-        // Wiederholbar
+        // Repeatable
         val nochmal = Ueberanpassung.pruefen(k, 300, Kosten(10.0), StrategieLabor.Familie.DURCHSCHNITT)!!
         assertEquals(pbo.wahrscheinlichkeit, nochmal.pbo!!.wahrscheinlichkeit, 0.0)
         assertEquals(spa.p, nochmal.spa!!.p, 0.0)

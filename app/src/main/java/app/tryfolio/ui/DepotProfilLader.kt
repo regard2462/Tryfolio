@@ -39,10 +39,10 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
-// Laden und Rechnen fuer das Depot-Profil in Analytics (engine/DepotProfil.kt). Je Wert werden Profil, Jahresabschluesse,
-// Kurskennzahlen und Dividenden aus den Abrufen der App geholt (sie halten ihre eigenen Zwischenspeicher) und zu den
-// Eingaben der Einzelpruefungen zusammengesetzt; die Eingaben ohne das Ergebnis der Position bleiben sechs Stunden hier.
-// Alles laeuft abseits des Hauptfadens.
+// Loading and calculating for the portfolio profile in analytics (engine/DepotProfil.kt). Per security profile, annual statements,
+// price metrics and dividends are fetched from the app's fetches (they keep their own caches) and assembled into the
+// inputs of the individual checks; the inputs without the position's result stay here for six hours.
+// Everything runs off the main thread.
 
 internal class Teil<T>(val fertig: Boolean, val wert: T?)
 
@@ -52,13 +52,13 @@ internal object DepotProfilLader {
     private const val DAY = 86_400_000L
     private val eingaben = ConcurrentHashMap<String, Pair<Long, DepotProfil.Eingabe>>()
 
-    // Depotweite Angaben: die Werte fuer den Depot-Check, die Positionen dazu in gleicher Reihenfolge und die Streuung
+    // Portfolio-wide data: the values for the portfolio check, the positions for it in the same order and the diversification
     internal class Basis(
         val positionen: List<ValuedPosition>, val werte: List<DepotCheck.Wert>,
         val streuung: Map<Pruefung, DepotProfil.Depotweit>, val kachel: DepotProfil.StreuKachel?,
     )
 
-    // Streuung des Depots ohne Abruf der Kennzahlen: Depot-Check-Befunde, effektive Laenderzahl und die Kachel
+    // Portfolio diversification without fetching the metrics: portfolio check findings, effective number of countries and the tile
     suspend fun basis(state: AppState, valuation: Valuation): Basis? {
         val positionen = valuation.positions.filter { it.value > 0 || it.position.verkauft }
         if (positionen.isEmpty()) return null
@@ -88,13 +88,13 @@ internal object DepotProfilLader {
         val befunde = DepotCheck.pruefen(
             werte, 0.0, 0.0, 0.0, 0, 0, heim = Regionen.heimWaehrung(), mitKonto = false, etf = { s -> etfLand[s] },
         )
-        // Effektive Laenderzahl wie auf der Seite Streuung (Aktien nach Taetigkeitsland, ETFs nach den Laendern ihres Index)
+        // Effective number of countries as on the diversification page (stocks by country of operation, ETFs by the countries of their index)
         val effektiv = laenderBilanz(state, items, etfAlles?.first)?.effektiv
         return Basis(positionen, werte, DepotProfil.streuung(werte, befunde, effektiv), DepotProfil.streuKachel(werte))
     }
 
-    // Laenderverteilung des Depots wie auf der Seite Streuung (Aktien nach Taetigkeitsland, ETFs nach den Laendern ihres
-    // Index); null ohne Positionen oder ohne Laenderdaten. Gemeinsam fuer das Profil und die Laenderregel des Depot-Checks.
+    // Country distribution of the portfolio as on the diversification page (stocks by country of operation, ETFs by the countries of their
+    // index); null without positions or without country data. Shared by the profile and the country rule of the portfolio check.
     suspend fun laenderBilanz(state: AppState, items: List<ValuedPosition>, etfLaender: Map<String, Map<String, Double>>?): DepotStreuung.Bilanz? {
         if (items.isEmpty()) return null
         val katalog = withContext(Dispatchers.IO) { Catalog.get() }
@@ -111,7 +111,7 @@ internal object DepotProfilLader {
         }
     }
 
-    // Das Profil: Eingaben je Wert holen (hoechstens vier gleichzeitig), nach Depotanteil gewichten und auswerten
+    // The profile: fetch inputs per security (at most four at a time), weight by portfolio share and evaluate
     suspend fun profil(state: AppState, valuation: Valuation, basis: Basis): DepotProfil.Profil {
         val symbole = basis.positionen.filter { !it.position.isDerivative && it.value > 0 }.map { it.position.symbol }.distinct()
             .filter { Symbols.typeOf(it).let { t -> t == AssetType.STOCK || t == AssetType.ETF || t == AssetType.CRYPTO || t == AssetType.INDEX } }
@@ -146,20 +146,20 @@ internal object DepotProfilLader {
         val kz = ohneAbbruch { state.aktienkennzahlen(symbol, p?.country?.takeIf { it.isNotBlank() }) }.getOrNull()?.first
         val div = if (mitProfil && p != null) ohneAbbruch { state.dividendenVerlauf(symbol) }.getOrNull() else null
         val branche = if (aktie && p != null) ohneAbbruch { branchenKgv(state, symbol) }.getOrNull() else null
-        // [0.90] Kapitalkosten der Bank-Ampel aus dem zentralen Satz (Zins nach Handelswaehrung, Praemie, Beta, Laenderpraemie)
+        // [0.90] Cost of capital of the bank traffic light from the central rate (interest by trading currency, premium, beta, country premium)
         val bankKosten = if (aktie && p != null && Bewertungsblick.bilanzgeschaeft(p.industry)) {
             ohneAbbruch { state.kapitalUmfeld(quote?.nativeCurrency.orEmpty()) }.getOrNull()?.let { u ->
                 app.tryfolio.engine.Kapitalkosten.satz(u.zins.wert, u.zins.quelle, p.beta.takeIf { it != 0.0 }, u.erp, laenderPraemieFuer(p.country)).eigenkapital
             }
         } else null
         val e = withContext(Dispatchers.Default) { profilEingabe(typ, p, jahre, kz, div, quote, fx, branche, bankKosten) }
-        // Ohne jeden Abruf nicht merken, damit der naechste Aufruf es noch einmal versucht
+        // Do not memoize without any fetch so that the next call tries again
         if (p != null || kz != null) eingaben[symbol] = jetzt to e
         return e
     }
 
-    // Eingaben der Einzelpruefungen aus den Daten eines Werts; reine Rechnung. Was zur Art des Werts nicht passt (Bilanz
-    // bei einem ETF) oder fehlt, bleibt null und gilt als nicht geprueft.
+    // Inputs of the individual checks from a security's data; pure calculation. What does not fit the security type (balance sheet
+    // for an ETF) or is missing stays null and counts as not checked.
     internal fun profilEingabe(
         typ: AssetType, p: MarketApi.Profile?, jahre: List<Qualitaet.Jahr>, kz: Aktienkennzahlen.Ergebnis?,
         div: List<MarketApi.DividendEvent>?, quote: Quote?, fx: Map<String, Double>, brancheKgv: Double?, bankKosten: Double? = null,
@@ -170,7 +170,7 @@ internal object DepotProfilLader {
         )
         if (p == null) return e
         val aktie = typ == AssetType.STOCK
-        // Einkommen: Aktien und ETFs
+        // Income: stocks and ETFs
         run {
             val dw = DividendenUeberblick.werte(div.orEmpty(), p.dividendYield, p.payoutRatio, p.exDividendDate, p.dividendDate, quote?.price ?: 0.0)
             val zahlt: Boolean? = when {
@@ -226,7 +226,7 @@ internal object DepotProfilLader {
         return e
     }
 
-    // Schwankung und Abstand vom Hoechststand aus der einflussbereinigten Depotkurve (ohne Ein- und Auszahlungen)
+    // Volatility and distance from the peak from the flow-adjusted portfolio curve (without deposits and withdrawals)
     suspend fun risiko(state: AppState): DepotProfil.RisikoKachel? {
         val jahr = ohneAbbruch { state.portfolioSeries(Range.Y1) }.getOrNull()?.candles?.map { it.t to it.close }.orEmpty()
         if (jahr.size < 2) return null
@@ -234,8 +234,8 @@ internal object DepotProfilLader {
         return withContext(Dispatchers.Default) { DepotProfil.risikoKachel(jahr, gesamt.ifEmpty { jahr }) }
     }
 
-    // Erwartete Dividenden der naechsten zwoelf Monate (brutto) wie im Dividendenkalender, dazu die erhaltenen der letzten
-    // zwoelf Monate (brutto), wenn das Depot so alt ist
+    // Expected dividends of the next twelve months (gross) as in the dividend calendar, plus those received in the last
+    // twelve months (gross) if the portfolio is that old
     suspend fun dividenden(state: AppState, valuation: Valuation, account: Account): DepotProfil.DivKachel? {
         val bestand = valuation.positions.filter {
             !it.position.isDerivative && Symbols.typeOf(it.position.symbol).let { t -> t == AssetType.STOCK || t == AssetType.ETF }

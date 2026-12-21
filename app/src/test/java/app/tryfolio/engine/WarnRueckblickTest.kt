@@ -9,28 +9,28 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.sin
 
-// [0.73] Rueckblick „Haette man es sehen koennen?“: Ereignisse, Auswertung, Gegenrechnung und vor allem: kein Blick in die
-// Zukunft. Alles mit erfundenen Reihen, ohne Netz.
+// [0.73] Review „Hätte man es sehen können?“ (could one have seen it?): events, analysis, counter-calculation and above all: no look into
+// the future. All with invented series, without network.
 class WarnRueckblickTest {
 
     private val T0 = 10_000L
 
-    // Taegliche erfundene Reihe: Messtage T0 bis T0+n, Wert aus f
+    // Daily invented series: measurement days T0 to T0+n, value from f
     private fun taeglich(n: Int, verzug: Int = 0, maxAlter: Int = 10, f: (Int) -> Double) =
         Reihe(LongArray(n) { T0 + it }, DoubleArray(n) { f(it) }, verzug, maxAlter)
 
-    // Monatsreihe (alle 30 Tage)
+    // Monthly series (every 30 days)
     private fun monatlich(n: Int, verzug: Int, maxAlter: Int, f: (Int) -> Double) =
         Reihe(LongArray(n) { T0 + it * 30L }, DoubleArray(n) { f(it) }, verzug, maxAlter)
 
-    // Quartalsreihe (alle 91 Tage) und Wochenreihe
+    // Quarterly series (every 91 days) and weekly series
     private fun quartal(n: Int, verzug: Int, maxAlter: Int, f: (Int) -> Double) =
         Reihe(LongArray(n) { T0 + it * 91L }, DoubleArray(n) { f(it) }, verzug, maxAlter)
 
     private fun woche(n: Int, verzug: Int, maxAlter: Int, f: (Int) -> Double) =
         Reihe(LongArray(n) { T0 + it * 7L }, DoubleArray(n) { f(it) }, verzug, maxAlter)
 
-    // Alle Eingangsreihen mit Schwankungen, die manche Zeichen ausloesen
+    // All input series with fluctuations that trigger some signals
     private fun alle(n: Int, garbageAb: Long? = null): Map<String, Reihe> {
         fun g(r: Reihe, ab: Long?): Reihe = if (ab == null) r else Reihe(
             r.tage, DoubleArray(r.werte.size) { i -> if (r.tage[i] + r.verzug > ab) 1e9 * (1 + i % 3) - 5e8 else r.werte[i] }, r.verzug, r.maxAlter,
@@ -59,7 +59,7 @@ class WarnRueckblickTest {
         ).mapValues { (_, r) -> g(r, garbageAb) }
     }
 
-    // ------------------------------------------------------------ kein Vorausschau-Fehler
+    // ------------------------------------------------------------ no look-ahead bias
 
     @Test(timeout = 20_000)
     fun reiheZeigtWertErstNachVerzug() {
@@ -74,20 +74,20 @@ class WarnRueckblickTest {
 
     @Test(timeout = 20_000)
     fun verzugsAnnahmenDerReihen() {
-        // Monatswerte tragen den ersten Tag; bekannt erst nach Monatsende plus Veroeffentlichung
+        // Monthly values carry the first day; known only after month end plus publication
         assertTrue(WarnRueckblick.VERZUG_ARBEIT >= 35)
         assertTrue(WarnRueckblick.VERZUG_CAPE >= 60)
         assertTrue(WarnRueckblick.VERZUG_CLI >= 60)
         assertTrue(WarnRueckblick.VERZUG_GEWINN >= 90)
         assertTrue(WarnRueckblick.VERZUG_NFCI >= 3)
-        // Jedes Zeichen nennt den Verzug seiner Reihe
+        // Every signal states the delay of its series
         val z = WarnRueckblick.zeichenListe().associateBy { it.id }
         assertEquals(WarnRueckblick.VERZUG_ARBEIT, z.getValue(WarnRueckblick.SAHM).verzug)
         assertEquals(WarnRueckblick.VERZUG_CAPE, z.getValue(WarnRueckblick.CAPE).verzug)
         assertEquals(WarnRueckblick.VERZUG_CLI, z.getValue(WarnRueckblick.FRUEHINDIKATOR).verzug)
     }
 
-    // Jedes Zeichen: Werte, die an einem Tag noch nicht veroeffentlicht waren, aendern seinen Stand an diesem Tag nicht.
+    // Every signal: values not yet published on a day do not change its state on that day.
     @Test(timeout = 20_000)
     fun keinZeichenSiehtDieZukunft() {
         val n = 3000
@@ -101,7 +101,7 @@ class WarnRueckblickTest {
         }
     }
 
-    // Auch das Abschneiden aller Reihen am Stichtag aendert nichts
+    // Truncating all series at the reference date also changes nothing
     @Test(timeout = 20_000)
     fun abgeschnittenGleichVollstaendig() {
         val n = 2600
@@ -116,7 +116,7 @@ class WarnRueckblickTest {
         }
     }
 
-    // Die Zeichen liefern an mehreren Tagen mehr als nur einen Wert (die Regeln greifen)
+    // The signals deliver more than just one value on several days (the rules take effect)
     @Test(timeout = 20_000)
     fun zeichenSindNichtImmerGleich() {
         val q = WarnRueckblick.Quellen(alle(3000))
@@ -128,7 +128,7 @@ class WarnRueckblickTest {
         }
     }
 
-    // ------------------------------------------------------------ Regeln der App
+    // ------------------------------------------------------------ Rules of the app
 
     @Test(timeout = 20_000)
     fun zinskurveGleichDerAppRegel() {
@@ -160,11 +160,11 @@ class WarnRueckblickTest {
         }
     }
 
-    // ------------------------------------------------------------ Ereignisse
+    // ------------------------------------------------------------ Events
 
     @Test(timeout = 20_000)
     fun einbruchUndRueckgangWerdenGetrennt() {
-        // Anstieg bis 100, Fall auf 75 (25 %), Anstieg auf 110, Fall auf 96,8 (12 %), Anstieg auf 120
+        // Rise to 100, fall to 75 (25 %), rise to 110, fall to 96.8 (12 %), rise to 120
         val k = ArrayList<Double>()
         for (i in 0..100) k += 50 + i * 0.5
         for (i in 1..50) k += 100 - i * 0.5
@@ -192,7 +192,7 @@ class WarnRueckblickTest {
         assertEquals(27.27, e[0].tiefe, 0.01)
     }
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
     @Test(timeout = 20_000)
     fun wilsonWieImKonzept() {
@@ -202,7 +202,7 @@ class WarnRueckblickTest {
 
     private val tage = LongArray(2400) { 30_000L + it }
 
-    // Kurs mit einem Einbruch ab Tag 1500 und Hoch bei Tag 1500
+    // Price with a slump from day 1500 and high at day 1500
     private val kurs = DoubleArray(2400) { i -> if (i <= 1500) 100.0 + i * 0.1 else (250.0 - (i - 1500) * 0.15).coerceAtLeast(150.0) }
 
     @Test(timeout = 20_000)
@@ -217,7 +217,7 @@ class WarnRueckblickTest {
         assertEquals(2, b.phasen)
         assertEquals(1, b.phasenTreffer)
         assertEquals(1, b.fehlalarme)
-        // Erste Warnung 200 Tage vor dem Hoch: 200 / 30,4375 Monate
+        // First warning 200 days before the high: 200 / 30.4375 months
         assertEquals(200 / 30.4375, b.vorlaufMittel!!, 0.01)
         assertEquals(b.vorlaufMittel, b.vorlaufMin)
         assertEquals(152.0 / 2400, b.zeitAnteil, 1e-9)
@@ -225,7 +225,7 @@ class WarnRueckblickTest {
 
     @Test(timeout = 20_000)
     fun phasenOhneEinbruchSindNurOffen() {
-        // Warnung in den letzten 100 Tagen: weder Treffer noch Fehlalarm, solange kein Jahr vergangen ist
+        // Warning in the last 100 days: neither hit nor false alarm as long as no year has passed
         val zu = IntArray(2400) { i -> if (i >= 2300) 3 else 1 }
         val b = WarnRueckblick.bilanz("x", tage, zu, 3, emptyList())
         assertEquals(1, b.phasen)
@@ -236,13 +236,13 @@ class WarnRueckblickTest {
     @Test(timeout = 20_000)
     fun standMatrixZeigtWarnungRuheUndKeineDaten() {
         val hoch = tage[1500].toInt()
-        // Daten ab Tag 1200, Warnung ab Tag 1400
+        // Data from day 1200, warning from day 1400
         val zu = IntArray(2400) { i -> if (i < 1200) 0 else if (i >= 1400) 3 else 1 }
-        // 12 Monate vor dem Hoch: Tag ~1135 (keine Daten); 6: ~1317 (ruhig); 3: ~1408 (Warnung); 1: ~1469 (Warnung)
+        // 12 months before the high: day ~1135 (no data); 6: ~1317 (quiet); 3: ~1408 (warning); 1: ~1469 (warning)
         assertEquals("-rww", WarnRueckblick.stand(tage, zu, 3, hoch))
     }
 
-    // ------------------------------------------------------------ Gegenrechnung
+    // ------------------------------------------------------------ Counter-calculation
 
     @Test(timeout = 20_000)
     fun laufOhneWarnungGleichHalten() {
@@ -261,14 +261,14 @@ class WarnRueckblickTest {
         val t = LongArray(366) { it.toLong() }
         val z = DoubleArray(366) { 3.65 }
         val l = WarnRueckblick.lauf(t, k, z, null, IntArray(366) { 3 }, 3, 0)
-        // Ein Wechsel am ersten Tag, danach 365 Tage zu 0,01 % je Tag
+        // One switch on the first day, then 365 days at 0.01 % per day
         assertEquals(1, l.wechsel)
         assertEquals(100 * (1 - WarnRueckblick.KOSTEN_WECHSEL) * Math.pow(1.0001, 365.0), l.ende, 0.001)
     }
 
     @Test(timeout = 20_000)
     fun warnungWirktErstAmFolgetag() {
-        // Warnung nur an Tag 5; der Kurs faellt an Tag 5 um 10 %: wer erst nach dem Schluss reagiert, erleidet den Verlust.
+        // Warning only on day 5; the price falls 10 % on day 5: whoever reacts only after the close suffers the loss.
         val k = DoubleArray(10) { if (it < 5) 100.0 else 90.0 }
         val t = LongArray(10) { it.toLong() }
         val l = WarnRueckblick.lauf(t, k, DoubleArray(10), null, IntArray(10) { if (it == 5) 3 else 1 }, 3, 0)
@@ -276,7 +276,7 @@ class WarnRueckblickTest {
         assertEquals(100 * 0.9 * (1 - WarnRueckblick.KOSTEN_WECHSEL) * (1 - WarnRueckblick.KOSTEN_WECHSEL), l.ende, 0.01)
     }
 
-    // ------------------------------------------------------------ Ganze Messung und Datei
+    // ------------------------------------------------------------ Whole measurement and file
 
     @Test(timeout = 20_000)
     fun gesamtmessungSchreibtUndLiestDieDatei() {
@@ -297,7 +297,7 @@ class WarnRueckblickTest {
         assertNull(WarnRueckblick.lesen("kaputt"))
     }
 
-    // Die mitgelieferte Datei (falls gebaut): Einbrueche des S&P 500 und die Probe der Zinskurve
+    // The bundled file (if built): slumps of the S&P 500 and the check of the yield curve
     @Test(timeout = 20_000)
     fun mitgelieferteDateiIstPlausibel() {
         val f = File("src/main/assets/indikatoren/warnzeichen_rueckblick.json")
@@ -310,33 +310,33 @@ class WarnRueckblickTest {
         assertTrue(kurve.auswertbar >= 8)
         assertTrue(kurve.treffer in 0..kurve.auswertbar)
         assertTrue(kurve.fehlalarme >= 0)
-        // Warnphasen liegen geordnet vor
+        // Warning phases are in order
         for (z in sp.zeichen) for (i in 0 until z.phasenListe.size - 1) assertTrue(z.phasenListe[i] <= z.phasenListe[i + 1])
-        // Kein Zeichen beginnt vor dem ersten Kurs
+        // No signal starts before the first price
         for (z in sp.zeichen) assertTrue(z.id, z.ab == 0 || z.ab >= sp.von)
     }
 
-    // ------------------------------------------------------------ Zeichen, die die App ueber FRED laedt
+    // ------------------------------------------------------------ Signals the app loads via FRED
 
     @Test(timeout = 20_000)
     fun hochzinsMitUmgerechnetemKreditaufschlag() {
         val z = WarnRueckblick.zeichenListe().first { it.id == WarnRueckblick.HOCHZINS }
         assertTrue(z.ersatz)
-        // ein Jahr 1,6 (umgerechnet 4,0: gruen), dann 2,0 (5,0 und 1 Punkt ueber dem Tief: gelb), dann 2,6 (6,5: rot)
+        // one year 1.6 (converted 4.0: green), then 2.0 (5.0 and 1 point above the low: yellow), then 2.6 (6.5: red)
         val r = monatlich(16, WarnRueckblick.VERZUG_KREDIT, 45) { if (it < 13) 1.6 else if (it < 14) 2.0 else 2.6 }
         val q = WarnRueckblick.Quellen(mapOf(WarnRueckblick.R_KREDIT to r))
         val bekannt = { i: Int -> T0 + i * 30L + WarnRueckblick.VERZUG_KREDIT }
         assertEquals(1, z.regel(q, bekannt(12)))
         assertEquals(2, z.regel(q, bekannt(13)))
         assertEquals(3, z.regel(q, bekannt(14)))
-        // vor der Veroeffentlichung gilt noch der alte Stand
+        // before publication the old state still applies
         assertEquals(1, z.regel(q, bekannt(13) - 1))
     }
 
     @Test(timeout = 20_000)
     fun marginWachstumGegenVorjahr() {
         val z = WarnRueckblick.zeichenListe().first { it.id == WarnRueckblick.MARGIN }
-        // vier Quartale 100, dann 125 (+25 %: gelb), dann 150 (+50 %: rot)
+        // four quarters 100, then 125 (+25 %: yellow), then 150 (+50 %: red)
         val r = Reihe(longArrayOf(T0, T0 + 91, T0 + 182, T0 + 273, T0 + 365, T0 + 456), doubleArrayOf(100.0, 100.0, 100.0, 100.0, 125.0, 150.0), WarnRueckblick.VERZUG_Z1, 120)
         val q = WarnRueckblick.Quellen(mapOf(WarnRueckblick.R_MARGIN to r))
         assertEquals(0, z.regel(q, T0 + 273 + WarnRueckblick.VERZUG_Z1))
@@ -347,7 +347,7 @@ class WarnRueckblickTest {
     @Test(timeout = 20_000)
     fun buffettMitDemIndexFortgeschrieben() {
         val z = WarnRueckblick.zeichenListe().first { it.id == WarnRueckblick.BUFFETT }
-        // Boersenwert 20 Billionen, BIP 16 Billionen (Millionen Dollar): 125 % gelb; verdoppelt sich der Index danach, 250 % rot
+        // Market capitalization 20 trillion, GDP 16 trillion (millions of dollars): 125 % yellow; if the index doubles afterwards, 250 % red
         val aktien = Reihe(longArrayOf(T0 + 100), doubleArrayOf(2e7), WarnRueckblick.VERZUG_Z1, 120)
         val bip = Reihe(longArrayOf(T0 + 100), doubleArrayOf(1.6e7), WarnRueckblick.VERZUG_BIP, 120)
         val sp = taeglich(300) { if (it < 250) 1000.0 else 2000.0 }
@@ -355,7 +355,7 @@ class WarnRueckblickTest {
         assertEquals(0, z.regel(q, T0 + 100 + WarnRueckblick.VERZUG_Z1 - 1))
         assertEquals(2, z.regel(q, T0 + 100 + WarnRueckblick.VERZUG_Z1))
         assertEquals(3, z.regel(q, T0 + 250))
-        // ein BIP aelter als vier Monate (nach Veroeffentlichung) gilt nicht mehr
+        // a GDP older than four months (after publication) no longer applies
         assertEquals(0, z.regel(q, T0 + 260))
     }
 

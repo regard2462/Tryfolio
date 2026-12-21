@@ -48,13 +48,13 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// [Globus Gesten 0.70] Weltwirtschaft neu: Weltwachstum je Jahr als Balken (Prognose abgesetzt), Treiber laut IWF,
-// Verschiebung der Anteile am Welt-BIP und Aufsteiger.
-// [0.71] Balken farbig nach Vorzeichen, Zahlen mittig ueber dem Balken, Treiber mit haengendem Einzug, Anteile je
-// Wirtschaftsraum farbig, ausgeschriebene Namen und Laender antippbar.
+// [Globus Gesten 0.70] World economy new: world growth per year as bars (forecast set apart), drivers according to the IMF,
+// shift of the shares of world GDP and risers.
+// [0.71] Bars colored by sign, numbers centered above the bar, drivers with hanging indent, shares per
+// economic area in color, names written out and countries tappable.
 private const val WEO_ADRESSE = "https://www.imf.org/en/Publications/WEO"
 
-// Quelle fuer den Anhang am Ende des Globus-Reiters
+// Source for the appendix at the end of the globe tab
 internal fun weltAusblickQuelle() = QuelleLink(S.wwQuelle, WEO_ADRESSE)
 
 @Composable
@@ -69,7 +69,7 @@ internal fun WeltAusblickKasten(d: Imf.Datensatz, karte: GlobusKarte, jahr: Int,
 
     Zwischenkopf(S.wwBalkenTitel)
     WachstumsBalken(balken, signal.up, signal.down, Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(170.dp))
-    // [0912] Revision der IWF-Prognose fuer das laufende und das naechste Jahr gegen den frueher gesehenen Stand (lokale Ablage)
+    // [0912] Revision of the IMF forecast for the current and the next year against the state seen earlier (local store)
     app.tryfolio.market.VersionsHalter.aktuell?.let { sp ->
         for (j in listOf(jahr, jahr + 1)) {
             val w = Imf.wert(d, Imf.WACHSTUM, Imf.WELT, j) ?: continue
@@ -85,7 +85,7 @@ internal fun WeltAusblickKasten(d: Imf.Datensatz, karte: GlobusKarte, jahr: Int,
         KeyValueRow(S.wwGesamtLabel(z.bis), Fmt.signedPct(z.gesamt, 0), onClick = { info = S.wwGesamtLabel(z.bis) to S.wwGesamtInfo(z.von, z.bis) })
     }
 
-    // Wer das Wachstum traegt: Beitrag der groessten Raeume zum Weltwachstum, dazu wo es sich beschleunigt oder abschwaecht
+    // Who carries the growth: contribution of the largest areas to world growth, plus where it is accelerating or slowing
     val tragen = remember(d, jahr, letzt) { WeltAusblick.beitraege(d, jahr, letzt) }
     if (tragen != null && z != null) {
         val (liste, rest) = tragen
@@ -126,7 +126,7 @@ internal fun WeltAusblickKasten(d: Imf.Datensatz, karte: GlobusKarte, jahr: Int,
         )
     }
 
-    // Aufsteiger: schnellstes Wachstum und Platzgewinne in der Rangliste nach Wirtschaftsleistung
+    // Risers: fastest growth and places gained in the ranking by economic output
     val schnell = remember(d, jahr, letzt) { WeltAusblick.schnellste(d, jahr, letzt) }
     val plaetze = remember(d, jahr, letzt) { WeltAusblick.platzgewinner(d, jahr, letzt) }
     if (schnell.isNotEmpty() || plaetze.isNotEmpty()) Zwischenkopf(S.wwAufsteigerTitel)
@@ -139,7 +139,7 @@ internal fun WeltAusblickKasten(d: Imf.Datensatz, karte: GlobusKarte, jahr: Int,
         for (p in plaetze) LbZeile(name(p.code), S.wwPlatz(p.von, p.bis), signal.up, antippen(p.code, karte, onLand))
     }
 
-    // Fester Begruendungstext des IWF: nur mit sichtbarem Stand und solange der Ausblick aktuell ist
+    // Fixed reasoning text of the IMF: only with a visible date and as long as the outlook is current
     if (WeltAusblick.begruendungGilt(java.time.LocalDate.now(), letzt)) {
         Zwischenkopf(S.wwTreiberTitel)
         Text(S.wwStand, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
@@ -150,18 +150,18 @@ internal fun WeltAusblickKasten(d: Imf.Datensatz, karte: GlobusKarte, jahr: Int,
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Ab diesem Unterschied (Prozentpunkte) gegenueber den letzten fuenf Jahren steht eine Zeile zu Beschleunigung oder Abschwaechung
+// From this difference (percentage points) compared with the last five years a line on acceleration or slowdown appears
 private const val TEMPO_SCHWELLE = 0.3
 
-// Feste Farbzuordnung je Wirtschaftsraum, unabhaengig von der Sortierung der jeweiligen Grafik
+// Fixed color assignment per economic area, independent of the sorting of the respective graphic
 internal fun weltRaumFarbIndex(raum: String, fallback: Int = 0): Int =
     WeltAusblick.RAEUME.indexOf(raum).takeIf { it >= 0 } ?: fallback
 
-// Antippen eines Raums: das Laenderblatt, ausser beim Euroraum
+// Tapping an area: the country sheet, except for the euro area
 private fun antippen(code: String, karte: GlobusKarte, onLand: (GlobusLand) -> Unit): (() -> Unit)? =
     if (code == WeltAusblick.EURO) null else karte.nachA3(code)?.let { l -> { onLand(l) } }
 
-// Zwischenueberschrift, die ihren Infotext beim Antippen zeigt
+// Subheading that shows its info text on tapping
 @Composable
 private fun KopfMitInfo(text: String, onInfo: () -> Unit) {
     Row(
@@ -172,8 +172,8 @@ private fun KopfMitInfo(text: String, onInfo: () -> Unit) {
     }
 }
 
-// Balken je Jahr mit Wert und Jahr mittig ueber dem Balken; vergangene Jahre farbig nach Vorzeichen, Prognosejahre als
-// Umriss mit leichter Fuellung, getrennt durch eine gestrichelte Linie und mit Aufschrift.
+// Bar per year with value and year centered above the bar; past years colored by sign, forecast years as an
+// outline with a light fill, separated by a dashed line and with a caption.
 @Composable
 private fun WachstumsBalken(balken: List<WeltAusblick.Balken>, auf: Color, ab: Color, modifier: Modifier) {
     val messer = rememberTextMeasurer()
@@ -225,13 +225,13 @@ private fun WachstumsBalken(balken: List<WeltAusblick.Balken>, auf: Color, ab: C
 
 private fun DrawScope.text(messer: TextMeasurer, t: String, pos: Offset, stil: TextStyle, breite: Float, zentriert: Boolean = false) {
     val l = messer.measure(t, stil, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
-    // Eigenes Zentrieren: textAlign im measure zentriert nur innerhalb der gemessenen Breite, nicht im Feld
+    // Own centering: textAlign in measure centers only within the measured width, not in the field
     val x = if (zentriert) pos.x + (breite - l.size.width) / 2f else pos.x
     drawText(l, topLeft = Offset(x, pos.y))
 }
 
-// Eine Zeile je Raum: Name, dann Balken fuer die Jahre mit Jahreszahl davor und Anteil dahinter. Laender sind
-// antippbar und oeffnen das Laenderblatt; der Euroraum hat kein Blatt.
+// One row per area: name, then bars for the years with the year number before and the share after. Countries are
+// tappable and open the country sheet; the euro area has no sheet.
 @Composable
 private fun AnteilZeile(name: String, anteile: List<Pair<Int, Double>>, hoechst: Double, farbe: Color, onClick: (() -> Unit)?, modifier: Modifier) {
     val messer = rememberTextMeasurer()

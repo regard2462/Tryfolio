@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu den Versionsstaenden (09.12.2026): frueherer Stand von Kurszielen, Prognosemarkt-Wahrscheinlichkeiten und Makrowerten.
-// Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts on the version states (09.12.2026): earlier state of price targets, prediction market probabilities and macro values.
+// One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Versionen0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -16,7 +16,7 @@ internal object Versionen0912Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // "vor 27 Tagen 1,92 $"; bei einem Tag die Einzahl
+    // "vor 27 Tagen 1,92 $"; singular for one day
     fun vor(tage: Long, wert: String): String = if (tage == 1L) t("vor.eins", wert) else t("vor.tage", tage.toString(), wert)
 
     private val DE = mapOf(

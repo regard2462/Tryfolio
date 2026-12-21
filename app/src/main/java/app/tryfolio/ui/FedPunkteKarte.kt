@@ -49,14 +49,14 @@ import java.time.ZoneId
 import kotlin.math.ceil
 import kotlin.math.floor
 
-// [Fed-Projektionen 0.78] Ausblick: Punktdiagramm der Fed neben der Zinserwartung des Markts. Kernzeile mit dem Median
-// zum Jahresende, darunter je Jahr die Punkte der Teilnehmer mit Median und, soweit die Futures reichen, der Markt.
+// [Fed-Projektionen 0.78] Outlook: the Fed's dot plot next to the market's rate expectation. Core line with the median
+// at year end, below it per year the participants' dots with median and, as far as the futures reach, the market.
 
 private fun ft(key: String, vararg w: String): String = FedPunkteTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
 private fun datum(tag: LocalDate): String = Fmt.date(tag.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
 
-// Die Datei einmal gelesen; eine nachgeholte Sitzung bleibt fuer die Laufzeit gemerkt
+// The file read once; a meeting fetched later stays remembered for the runtime
 internal object FedPunkteLader {
     @Volatile private var stand: FedPunkte.Datei? = null
     @Volatile private var versucht = false
@@ -76,14 +76,14 @@ internal object FedPunkteLader {
     fun merken(d: FedPunkte.Datei) { stand = d }
 }
 
-// zins: Erwartung des Markts aus den Fed-Funds-Futures, null solange sie fehlt. Ohne Datei bleibt die Karte weg.
+// zins: market expectation from the Fed funds futures, null as long as it is missing. Without the file the card is omitted.
 @Composable
 internal fun FedPunkteKarte(state: AppState, zins: Zinserwartung.Erwartung?) {
     var datei by remember { mutableStateOf(FedPunkteLader.gespeichert()) }
     LaunchedEffect(Unit) {
         val d = datei ?: FedPunkteLader.laden() ?: return@LaunchedEffect
         datei = d
-        // Neue Sitzung seit dem Stand der Datei: Seite der Federal Reserve nachholen (ein Tag gespeichert)
+        // New meeting since the file's as-of date: fetch the Federal Reserve page (cached for one day)
         ohneAbbruch { state.fedPunkteNeu(d.sitzungen.last().tag) }.getOrNull()?.let { neu ->
             val mit = FedPunkte.mit(d, neu)
             FedPunkteLader.merken(mit)
@@ -105,7 +105,7 @@ internal fun FedPunkteKarte(state: AppState, zins: Zinserwartung.Erwartung?) {
             Text(ft("titel"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         }
         Text(ft("kern", kern.jahr.toString(), Fmt.pct(kern.median, 2)), style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)
-        // Einordnung gegen den heutigen Leitzins: Abstand des Medians in Prozentpunkten mit Dreieck
+        // Classification against today's policy rate: distance of the median in percentage points with triangle
         zins?.heute?.zins?.let { heute ->
             val abstand = kern.median - heute
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,7 +125,7 @@ internal fun FedPunkteKarte(state: AppState, zins: Zinserwartung.Erwartung?) {
     }
 }
 
-// Bezeichnung links (bricht um), Wert rechts einzeilig
+// Label on the left (wraps), value on the right on one line
 @Composable
 private fun FedZeile(label: String, wert: String) {
     androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -135,8 +135,8 @@ private fun FedZeile(label: String, wert: String) {
     }
 }
 
-// Je Spalte (Jahr, langfristig) die Punkte der Teilnehmer auf der Hoehe ihres Satzes, nebeneinander um die Spaltenmitte.
-// Der Median als Strich mit Zahl ueber der Spalte, der Markt als Raute am rechten Spaltenrand.
+// Per column (year, longer run) the participants' dots at the height of their rate, side by side around the column center.
+// The median as a stroke with number above the column, the market as a diamond at the right column edge.
 @Composable
 private fun PunkteBild(s: FedPunkte.Sitzung, markt: Map<String, Double>) {
     val messer = rememberTextMeasurer()
@@ -172,7 +172,7 @@ private fun PunkteBild(s: FedPunkte.Sitzung, markt: Map<String, Double>) {
         val n = s.spalten.size
         val breite = b / n
         val meiste = s.zeilen.maxOf { z -> z.stimmen.max() }
-        // Achtelschritte sollen sich nicht ueberdecken
+        // Eighth steps must not overlap
         val radius = minOf(breite * 0.78f / (2f * meiste), h / ((hi - lo) / 0.125).toFloat() * 0.5f, 3.5f * d).coerceAtLeast(1.2f * d)
         for ((i, spalte) in s.spalten.withIndex()) {
             val mitte = links + breite * (i + 0.5f)
@@ -196,7 +196,7 @@ private fun PunkteBild(s: FedPunkte.Sitzung, markt: Map<String, Double>) {
             drawText(name, topLeft = Offset((mitte - name.size.width / 2f).coerceIn(links, size.width - name.size.width), size.height - unten + 3f * d))
         }
     }
-    // Die Raute des Marktes steht in einer Legende unter der Grafik, nie zwischen den Punkten
+    // The market's diamond is in a legend below the chart, never between the dots
     LegendeLeiste(
         listOfNotNull(
             LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("fed.punkt"), punktFarbe),

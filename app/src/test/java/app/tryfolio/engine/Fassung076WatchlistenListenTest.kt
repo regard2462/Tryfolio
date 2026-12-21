@@ -17,7 +17,7 @@ class Fassung076WatchlistenListenTest {
         assertEquals(1, a.watchlisten.size)
         assertEquals(listOf("SAP.DE", "AAPL"), a.watchlist)
         assertTrue(a.weitereListen.isEmpty())
-        // Rundlauf mit weiteren Listen
+        // Round trip with further lists
         val b = Watchlisten.neu(a, "Tech")
         val c = (Backup.parse(Backup.export(b, app.tryfolio.data.Settings())) as Backup.Outcome.Ok).payload.account
         assertEquals(b.watchlisten, c.watchlisten)
@@ -28,18 +28,18 @@ class Fassung076WatchlistenListenTest {
         a = Trading.watch(a, "NVDA", 100.0, t, 1)
         assertEquals(listOf("SAP.DE"), a.watchlisten[0].symbole)
         assertEquals(listOf("NVDA"), a.watchlisten[1].symbole)
-        // Auf beiden Listen: Bezugspunkt bleibt vom ersten Hinzufuegen
+        // On both lists: the reference point stays that of the first addition
         a = Trading.watch(a, "NVDA", 200.0, t + 1, 0)
         assertEquals(setOf(0, 1), Watchlisten.listenMit(a, "NVDA"))
         assertEquals(100.0, a.watchMeta["NVDA"]!!.price, 0.0)
-        // Entfernen nur von einer Liste
+        // Remove from one list only
         a = Trading.unwatch(a, "NVDA", 1)
         assertEquals(setOf(0), Watchlisten.listenMit(a, "NVDA"))
         assertTrue("NVDA" in a.watchlist)
-        // Von allen
+        // From all
         a = Trading.unwatch(a, "NVDA")
         assertTrue("NVDA" !in a.watchlist)
-        // Auswahl setzt genau die gewaehlten Listen
+        // Selection sets exactly the chosen lists
         a = Watchlisten.waehlen(a, "AAPL", 50.0, t, setOf(1))
         assertEquals(setOf(1), Watchlisten.listenMit(a, "AAPL"))
         a = Watchlisten.waehlen(a, "AAPL", 50.0, t, setOf(0))
@@ -57,7 +57,7 @@ class Fassung076WatchlistenListenTest {
         assertEquals(listOf("A", "B", "C"), a.watchlist)
         a = Watchlisten.umbenennen(a, 0, "Eins")
         assertEquals("Eins", a.watchlisten[0].name)
-        // Erste loeschen: die zweite rueckt nach, letzte nicht loeschbar
+        // Delete the first: the second moves up, the last cannot be deleted
         a = Watchlisten.loeschen(a, 0)
         assertEquals(listOf("B", "C"), a.ersteListe)
         assertEquals("Zwei", a.ersteListeName)

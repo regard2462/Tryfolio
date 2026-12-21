@@ -37,12 +37,12 @@ import app.tryfolio.engine.Optionsanalyse.Kontrakt
 import app.tryfolio.i18n.S
 import kotlin.math.abs
 
-// Optionsebenen und Volatilitaetskarte unter der Optionenkarte der Wertpapierseite (0.76).
+// Option levels and volatility map below the options card of the security page (0.76).
 
 @Composable
 private fun WertZeile(
     titel: String, wert: String, schluessel: String? = null, farbe: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
-    // Anteil von 0 bis 1 als Balken unter der Zeile (Rang und Perzentil)
+    // Share from 0 to 1 as a bar below the row (rank and percentile)
     anteil: Float? = null,
 ) {
     var auf by remember { mutableStateOf(false) }
@@ -65,8 +65,8 @@ private fun WertZeile(
     }
 }
 
-// Put/Call-Verhaeltnis als geteilter Balken: Puts rot links, Calls gruen rechts, die Anteile an den Enden, das Verhaeltnis
-// rechts neben der Bezeichnung.
+// Put/call ratio as a split bar: puts red on the left, calls green on the right, the shares at the ends, the ratio
+// to the right of the label.
 @Composable
 internal fun PcrBalken(titel: String, verhaeltnis: Double) {
     val signal = LocalSignal.current
@@ -96,8 +96,8 @@ private fun Untertitel(text: String, rechts: String? = null) {
     }
 }
 
-// Offene Kontrakte je Basispreis als gespiegelte Balken, Puts links, Calls rechts; Put- und Call-Wand, Max Pain und
-// die Naeherung des Gamma-Exposures mit kumulierter Netto-Linie und Nullpunkt.
+// Open interest per strike as mirrored bars, puts left, calls right; put and call wall, max pain and
+// the gamma exposure approximation with cumulative net line and zero point.
 @Composable
 internal fun OptionsEbenenBlock(
     kurs: Double, kontrakte: List<Kontrakt>, maxPain: Double?, waehrung: String,
@@ -160,8 +160,8 @@ internal fun OptionsEbenenBlock(
     }
 }
 
-// IV30 gegen realisierte Volatilitaet, Put-Aufschlag, Laufzeitstruktur sowie Rang und Perzentil aus den lokal
-// gespeicherten Tageswerten.
+// IV30 against realized volatility, put skew, term structure as well as rank and percentile from the locally
+// stored daily values.
 @Composable
 internal fun OptionsVolaBlock(state: AppState, symbol: String, kurs: Double, kontrakte: List<Kontrakt>) {
     val jetztS = remember(kontrakte) { System.currentTimeMillis() / 1000 }
@@ -209,7 +209,7 @@ internal fun OptionsVolaBlock(state: AppState, symbol: String, kurs: Double, kon
         LinesChart(
             listOf(v.struktur.map { it.iv } to MaterialTheme.colorScheme.primary),
             Modifier.fillMaxWidth().height(90.dp).padding(horizontal = 20.dp, vertical = 6.dp),
-            // Skala ab null: kleine Unterschiede zwischen den Laufzeiten sehen nicht wie Spruenge aus
+            // Scale from zero: small differences between the terms do not look like jumps
             scrubben = false, baseline = 0.0,
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {

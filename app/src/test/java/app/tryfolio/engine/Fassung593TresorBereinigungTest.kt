@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Namen der Tresoreintraege, die beim Start geloescht werden.
+// Names of the vault entries that are deleted at start.
 class Fassung593TresorBereinigungTest {
     @Test fun tresorNamenJeArt() {
         val alpaca = TresorBereinigung.tresorNamen("ALPACA")

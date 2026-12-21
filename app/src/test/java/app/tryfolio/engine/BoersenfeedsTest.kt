@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Leser der Boersenseiten mit gekuerzten echten Antworten (06.11.2026) und die Zuordnung ueber den Namen.
+// Readers of the exchange pages with shortened real responses (06.11.2026) and the mapping via the name.
 class BoersenfeedsTest {
     @Test
     fun colomboNurStammaktien() {

@@ -7,15 +7,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Laenderblatt 0.78: Wirtschaftsteil aus Wikipedia (eigener Artikel, sonst Abschnitt des Laenderartikels), Massstab der
-// Anteilsbalken, Verteilung der Felder, Beschriftung der Kacheln und gemeinsame Jahreszahl.
+// Country sheet 0.78: economy section from Wikipedia (own article, otherwise the section of the country article), scale of the
+// share bars, distribution of the fields, labelling of the tiles and common year.
 class Fassung078LaenderblattTest {
     private val titel = """{"stand":"x","t":{
         "BW":["Wirtschaft Botswanas","Economy of Botswana","Botswana","Botswana"],
         "AD":["","Economy of Andorra","Andorra","Andorra"],
         "XX":["","","","Somewhere"]}}"""
 
-    // Gekuerzte Antworten der Wikimedia-Schnittstelle: Zusammenfassung nach Weiterleitung auf den Laenderartikel
+    // Shortened responses of the Wikimedia API: summary after a redirect to the country article
     private val zusammenfassungLand = """{"type":"standard","title":"Botswana","titles":{"canonical":"Botswana","normalized":"Botswana"},
         "extract":"Botswana, nach amtlicher deutscher Schreibweise Republik Botsuana, ist ein Binnenstaat im südlichen Afrika.",
         "content_urls":{"desktop":{"page":"https://de.wikipedia.org/wiki/Botswana"}}}"""
@@ -23,7 +23,7 @@ class Fassung078LaenderblattTest {
         "extract":"The economy of Botswana is currently one of the world's fastest growing economies.",
         "content_urls":{"desktop":{"page":"https://en.wikipedia.org/wiki/Economy_of_Botswana"}}}"""
 
-    // Ganzer Text des Laenderartikels mit Weiterleitung auf den Abschnitt
+    // Full text of the country article with a redirect to the section
     private val seite = """{"batchcomplete":true,"query":{
         "normalized":[{"fromencoded":false,"from":"Wirtschaft_Botswanas","to":"Wirtschaft Botswanas"}],
         "redirects":[{"from":"Wirtschaft Botswanas","to":"Botswana","tofragment":"Wirtschaft"}],
@@ -35,26 +35,26 @@ class Fassung078LaenderblattTest {
         assertEquals(LaenderDaten.Artikel("de", "Wirtschaft Botswanas"), de.wirtschaft)
         assertEquals(LaenderDaten.Artikel("de", "Botswana"), de.land)
         assertEquals(LaenderDaten.Artikel("en", "Economy of Botswana"), LaenderDaten.wikiTitelEigen(titel, "BW", false)!!.wirtschaft)
-        // Ohne deutschen Wirtschaftsartikel kein englischer Ersatz: dann zaehlt der Abschnitt des deutschen Laenderartikels
+        // Without a German economy article there is no English substitute: then the section of the German country article counts
         val ad = LaenderDaten.wikiTitelEigen(titel, "AD", true)!!
         assertNull(ad.wirtschaft)
         assertEquals(LaenderDaten.Artikel("de", "Andorra"), ad.land)
-        // Fehlt der Laenderartikel in der eigenen Sprache, der in der anderen
+        // If the country article is missing in the own language, the one in the other
         assertEquals(LaenderDaten.Artikel("en", "Somewhere"), LaenderDaten.wikiTitelEigen(titel, "XX", true)!!.land)
         assertNull(LaenderDaten.wikiTitelEigen(titel, "ZZ", true))
     }
 
     @Test
     fun weiterleitungAufDenLaenderartikelZaehltNicht() {
-        // "Wirtschaft Botswanas" leitet auf "Botswana" weiter: die Einleitung des Landes ist kein Wirtschaftstext
+        // "Wirtschaft Botswanas" redirects to "Botswana": the introduction of the country is not an economy text
         assertEquals("Botswana", LaenderDaten.auszugTitel(zusammenfassungLand))
         assertFalse(LaenderDaten.istWirtschaftsartikel("Botswana", "Wirtschaft Botswanas", "Botswana"))
         assertTrue(LaenderDaten.istWirtschaftsartikel(LaenderDaten.auszugTitel(zusammenfassungWirtschaft), "Economy of Botswana", "Botswana"))
-        // Unterstriche und Schreibung des angefragten Titels
+        // Underscores and spelling of the requested title
         assertTrue(LaenderDaten.istWirtschaftsartikel("Wirtschaft Islands", "Wirtschaft_Islands", "Island"))
-        // Weiterleitung auf einen anders benannten Wirtschaftsartikel bleibt gueltig
+        // A redirect to a differently named economy article stays valid
         assertTrue(LaenderDaten.istWirtschaftsartikel("Economy of the Republic of Ireland", "Economy of Ireland", "Republic of Ireland"))
-        // Weiterleitung auf einen anders benannten Laenderartikel zaehlt nicht
+        // A redirect to a differently named country article does not count
         assertFalse(LaenderDaten.istWirtschaftsartikel("Timor-Leste", "Wirtschaft Osttimors", "Osttimor"))
         assertFalse(LaenderDaten.istWirtschaftsartikel(null, "Wirtschaft Botswanas", "Botswana"))
         assertNull(LaenderDaten.auszugTitel("""{"type":"disambiguation","title":"Wirtschaft"}"""))
@@ -68,7 +68,7 @@ class Fassung078LaenderblattTest {
         val a = LaenderDaten.abschnitt(s.text, listOfNotNull(s.abschnitt) + LaenderDaten.wirtschaftsNamen("de"))!!
         assertEquals("Wirtschaft", a.kopf)
         assertTrue(a.text.startsWith("Das Bruttoinlandsprodukt (BIP) Botswanas betrug im Jahr 2023 19,4 Milliarden US-Dollar."))
-        // Zwischenueberschriften stehen nicht im Text, der naechste Hauptabschnitt gehoert nicht dazu
+        // Subheadings are not part of the text, the next main section does not belong to it
         assertFalse("==" in a.text)
         assertFalse("Allgemeines" in a.text)
         assertTrue("Diamanten" in a.text)
@@ -84,13 +84,13 @@ class Fassung078LaenderblattTest {
         assertEquals("Economy and infrastructure", a.kopf)
         assertEquals("Mining dominates.", a.text)
         assertEquals("https://en.wikipedia.org/wiki/Some_Land#Economy_and_infrastructure", LaenderDaten.abschnittAdresse("en", "Some Land", a.kopf))
-        // Die genaue Ueberschrift geht einer mit Zusatz vor
+        // The exact heading takes precedence over one with a suffix
         val beide = "== Economy and trade ==\nA.\n\n== Economy ==\nB."
         assertEquals("B.", LaenderDaten.abschnitt(beide, listOf("Economy"))!!.text)
-        // Ohne Abschnitt oder mit leerem Abschnitt kein Text: dann bleibt nur der Verweis auf den Laenderartikel
+        // Without a section or with an empty section no text: then only the reference to the country article remains
         assertNull(LaenderDaten.abschnitt("Einleitung.\n\n== Geschichte ==\nAlt.", LaenderDaten.wirtschaftsNamen("de")))
         assertNull(LaenderDaten.abschnitt("== Wirtschaft ==\n\n== Kultur ==\nMusik.", LaenderDaten.wirtschaftsNamen("de")))
-        // Eine Unterueberschrift "Wirtschaft" in einem anderen Abschnitt zaehlt nicht
+        // A subheading "Wirtschaft" in another section does not count
         assertNull(LaenderDaten.abschnitt("== Geschichte ==\n=== Wirtschaft ===\nFrueher.", LaenderDaten.wirtschaftsNamen("de")))
         assertNull(LaenderDaten.seite("""{"query":{"pages":[{"title":"X","missing":true}]}}"""))
         assertNull(LaenderDaten.seite("kaputt"))
@@ -99,7 +99,7 @@ class Fassung078LaenderblattTest {
 
     @Test
     fun anteilsbalkenImMassstabNullBisHundert() {
-        // 63,9 % fuellt knapp zwei Drittel, auch als groesster Eintrag der Liste
+        // 63.9 % fills almost two thirds, even as the largest entry of the list
         assertEquals(0.639f, Blattaufbau.balkenAnteil(63.9), 1e-6f)
         assertEquals(0.269f, Blattaufbau.balkenAnteil(26.9), 1e-6f)
         assertEquals(1f, Blattaufbau.balkenAnteil(100.0), 0f)
@@ -110,16 +110,16 @@ class Fassung078LaenderblattTest {
 
     @Test
     fun felderGleichmaessigAufZweiSpalten() {
-        // Neun schmale Felder: vier Paare und ein letztes Feld, nicht sieben links und zwei rechts
+        // Nine narrow fields: four pairs and a last field, not seven left and two right
         val neun = Blattaufbau.feldZeilen(List(9) { false })
         assertEquals(listOf(listOf(0, 1), listOf(2, 3), listOf(4, 5), listOf(6, 7), listOf(8)), neun)
-        // Ein breites Feld steht allein; folgt es auf ein offenes schmales Feld, wartet es auf dessen Nachbarn
+        // A wide field stands alone; if it follows an open narrow field, it waits for that field's neighbour
         assertEquals(listOf(listOf(0, 1), listOf(2), listOf(3, 4)), Blattaufbau.feldZeilen(listOf(false, false, true, false, false)))
         assertEquals(listOf(listOf(0, 2), listOf(1), listOf(3)), Blattaufbau.feldZeilen(listOf(false, true, false, false)))
-        // Japan: Hauptstadt, Waehrung, Regierungsform (breit), Flaeche, Staatsoberhaupt, Regierungschef, Zeitzone, Amtssprache, Mitgliedschaften
+        // Japan: capital, currency, form of government (wide), area, head of state, head of government, time zone, official language, memberships
         val japan = Blattaufbau.feldZeilen(listOf(false, false, true, false, false, false, false, false, false))
         assertEquals(listOf(listOf(0, 1), listOf(2), listOf(3, 4), listOf(5, 6), listOf(7, 8)), japan)
-        // Fehlende Felder: jedes Feld kommt genau einmal vor, hoechstens eine Zeile mit einem einzelnen schmalen Feld
+        // Missing fields: every field appears exactly once, at most one row with a single narrow field
         for (n in 0..9) for (maske in 0 until (1 shl n)) {
             val breit = List(n) { (maske shr it) and 1 == 1 }
             val z = Blattaufbau.feldZeilen(breit)
@@ -132,11 +132,11 @@ class Fassung078LaenderblattTest {
 
     @Test
     fun kachelZeigtNurGanzeNamen() {
-        // Breiten: ganzer Name, Kuerzel. Passt der Name, steht er; sonst das Kuerzel; sonst nichts
+        // Widths: full name, symbol. If the name fits, it is shown; otherwise the symbol; otherwise nothing
         assertEquals(0, Blattaufbau.kachelName(listOf(80, 40), 100))
         assertEquals(1, Blattaufbau.kachelName(listOf(120, 40), 100))
         assertEquals(-1, Blattaufbau.kachelName(listOf(120, 110), 100))
-        // Ohne Kuerzel (Breite 0) bleibt die Kachel leer, statt den Namen anzuschneiden
+        // Without a symbol (width 0) the tile stays empty instead of cutting off the name
         assertEquals(-1, Blattaufbau.kachelName(listOf(120, 0), 100))
         assertEquals(0, Blattaufbau.kachelName(listOf(100, 0), 100))
     }
@@ -144,7 +144,7 @@ class Fassung078LaenderblattTest {
     @Test
     fun jahrEinmalStattInJederZeile() {
         assertEquals(2024, Blattaufbau.gemeinsamesJahr(listOf(2024, 2024, 2024, 2024)))
-        // Unterschiedliche Jahre oder Zeilen ohne Jahr: das Jahr bleibt an der Zeile
+        // Different years or rows without a year: the year stays on the row
         assertNull(Blattaufbau.gemeinsamesJahr(listOf(2024, 2023, 2024)))
         assertNull(Blattaufbau.gemeinsamesJahr(listOf(2024, null, 2024)))
         assertNull(Blattaufbau.gemeinsamesJahr(listOf(null, null)))

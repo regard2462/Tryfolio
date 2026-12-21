@@ -5,8 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Erwaehnte Aktien (0.78): ein Kuerzel zaehlt nicht, wenn es als gewoehnliches Wort, als Behoerde oder in einem
-// durchgehend gross geschriebenen Satz steht.
+// Mentioned stocks (0.78): a symbol does not count if it appears as an ordinary word, as an authority or in a
+// sentence written entirely in capitals.
 class Fassung078KuerzelTest {
     private val katalog = listOf("ICE" to "Intercontinental Exchange", "NOW" to "ServiceNow", "NVDA" to "NVIDIA", "MSFT" to "Microsoft", "AMD" to "Advanced Micro Devices")
 

@@ -2,18 +2,18 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Chartformationen aus den Hoch- und Tiefpunkten der Markttechnik (0.78): Doppeltop und Doppelboden,
-// Schulter-Kopf-Schulter (auch umgekehrt) und Dreiecke. Eine Formation zaehlt erst, wenn ein Schlusskurs die Nackenlinie
-// bzw. die Dreieckslinie durchbricht. Toleranzen:
-// - Doppeltop/Doppelboden: die beiden Hochs (Tiefs) liegen hoechstens TOL_DOPPEL auseinander, davor lief der Kurs von
-//   unterhalb (oberhalb) der Nackenlinie heran. Nackenlinie: das Tief (Hoch) dazwischen.
-// - Schulter-Kopf-Schulter: der Kopf ueberragt beide Schultern um mindestens KOPF_MIN, die Schultern liegen hoechstens
-//   TOL_SCHULTER auseinander. Nackenlinie: die Gerade durch die beiden Tiefs (Hochs) neben dem Kopf.
-// - Dreieck: zwei Hochs und zwei Tiefs in Folge. Eine Linie gilt als waagerecht, wenn ihre Punkte hoechstens TOL_FLACH
-//   auseinanderliegen. Symmetrisch: Hochs fallen, Tiefs steigen. Aufsteigend: Hochs waagerecht, Tiefs steigen.
-//   Absteigend: Tiefs waagerecht, Hochs fallen. Der Ausbruch muss vor DREIECK_ANTEIL des Wegs bis zur Spitze kommen.
-// - Der Durchbruch muss spaetestens so viele Kerzen nach dem letzten Punkt kommen, wie die Formation lang ist. Steigt
-//   der Kurs vorher ueber das hoehere Hoch (die rechte Schulter) bzw. faellt er darunter, verfaellt sie.
+// Chart patterns from the highs and lows of technical analysis (0.78): double top and double bottom,
+// head and shoulders (also inverted) and triangles. A pattern only counts once a closing price breaks the neckline
+// or the triangle line. Tolerances:
+// - Double top/bottom: the two highs (lows) are at most TOL_DOPPEL apart, before that the price came up from
+//   below (above) the neckline. Neckline: the low (high) in between.
+// - Head and shoulders: the head exceeds both shoulders by at least KOPF_MIN, the shoulders are at most
+//   TOL_SCHULTER apart. Neckline: the straight line through the two lows (highs) next to the head.
+// - Triangle: two highs and two lows in sequence. A line counts as horizontal if its points are at most TOL_FLACH
+//   apart. Symmetrical: highs fall, lows rise. Ascending: highs horizontal, lows rise.
+//   Descending: lows horizontal, highs fall. The breakout must come before DREIECK_ANTEIL of the way to the apex.
+// - The breakout must come at most as many candles after the last point as the pattern is long. If the price
+//   first rises above the higher high (the right shoulder) or falls below it, the pattern lapses.
 object Chartformationen {
 
     const val TOL_DOPPEL = 0.03
@@ -22,17 +22,17 @@ object Chartformationen {
     const val TOL_FLACH = 0.015
     const val DREIECK_ANTEIL = 0.8
 
-    // Wie viele Handelstage zurueck eine bestaetigte Formation in der Deutung noch genannt wird.
+    // How many trading days back a confirmed pattern is still mentioned in the interpretation.
     const val FENSTER = 10
 
     val ARTEN = listOf("sks", "sks_umgekehrt", "doppeltop", "doppelboden", "dreieck_sym", "dreieck_auf", "dreieck_ab")
 
-    // richtung: 1 = Durchbruch nach oben, -1 = nach unten. von: Kerze des ersten Punkts, bis: Kerze des Durchbruchs.
-    // linie: Wert der durchbrochenen Linie an dieser Kerze.
+    // richtung: 1 = breakout upward, -1 = downward. von: candle of the first point, bis: candle of the breakout.
+    // linie: value of the broken line at this candle.
     data class Treffer(val art: String, val richtung: Int, val von: Int, val bis: Int, val linie: Double)
 
-    // Erste Kerze nach ab, deren Kurs unter der Linie schliesst; null, wenn er vorher ueber grenze steigt oder bis
-    // zur Kerze ende nichts geschieht.
+    // First candle after ab whose price closes below the line; null if before that it rises above grenze or nothing
+    // happens up to candle ende.
     private inline fun bruch(ab: Int, ende: Int, grenze: Double, kurs: (Int) -> Double, linie: (Int) -> Double): Int? {
         for (j in ab + 1..ende) {
             if (kurs(j) > grenze) return null
@@ -41,7 +41,7 @@ object Chartformationen {
         return null
     }
 
-    // Umkehrformationen an einem Hoch. Mit s = -1 und gespiegelten Punkten findet dieselbe Regel die Gegenstuecke am Tief.
+    // Reversal patterns at a high. With s = -1 and mirrored points the same rule finds the counterparts at the low.
     private fun umkehr(p: List<Markttechnik.Punkt>, c: List<Double>, s: Int): List<Treffer> {
         val aus = ArrayList<Treffer>()
         val n = c.size
@@ -99,7 +99,7 @@ object Chartformationen {
             if (st - sh <= 1e-12) continue
             val erste = vier.first().index
             val letzte = vier.last().index
-            // Kerze, an der sich die Linien treffen
+            // Candle at which the lines meet
             val spitze = erste + (oben(erste) - unten(erste)) / (st - sh)
             val ende = minOf(n - 1, (erste + DREIECK_ANTEIL * (spitze - erste)).toInt())
             for (j in letzte + 1..ende) {
@@ -110,8 +110,8 @@ object Chartformationen {
         return aus
     }
 
-    // Alle bestaetigten Formationen, nach der Kerze des Durchbruchs geordnet; bei gleicher Kerze steht die Umkehrformation
-    // nach dem Dreieck (ARTEN nennt die Rangfolge), damit sie als juengste gilt.
+    // All confirmed patterns, ordered by breakout candle; for the same candle the reversal pattern comes
+    // after the triangle (ARTEN gives the ranking), so that it counts as the most recent.
     fun erkennen(h: List<Double>, l: List<Double>, c: List<Double>): List<Treffer> {
         val p = Markttechnik.zerlegen(h, l, c).punkte
         if (p.size < 4) return emptyList()
@@ -120,8 +120,8 @@ object Chartformationen {
             .sortedWith(compareBy<Treffer> { it.bis }.thenByDescending { ARTEN.indexOf(it.art) })
     }
 
-    // Deutung zum letzten Kurs: die juengste Formation, deren Durchbruch hoechstens FENSTER Handelstage zurueckliegt.
-    // wert: Handelstage seit dem Durchbruch, kreuzTag: sein Tag. null ohne solche Formation.
+    // Interpretation for the last price: the most recent pattern whose breakout is at most FENSTER trading days back.
+    // wert: trading days since the breakout, kreuzTag: its day. null without such a pattern.
     fun deutung(tage: List<Long>, h: List<Double>, l: List<Double>, c: List<Double>): Indikatoren.Deutung? {
         val n = c.size
         if (n < 60 || tage.size != n) return null
@@ -129,6 +129,6 @@ object Chartformationen {
         return Indikatoren.Deutung(ART, t.richtung, t.art, (n - 1 - t.bis).toDouble(), tage[t.bis], t.richtung > 0)
     }
 
-    // Schluessel der Deutung neben den Kerzenmustern.
+    // Key of the interpretation next to the candlestick patterns.
     const val ART = "formation"
 }

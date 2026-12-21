@@ -1,8 +1,8 @@
 package app.tryfolio.engine
 
-// [0.86] Namen, die aus einer Kleinschreibung oder einem Web-Pfad zu Anfangsbuchstaben gemacht wurden, tragen "Iii" statt "III".
-// Nur die Schreibweise mit grossem ersten und kleinen weiteren Buchstaben wird zu Grossbuchstaben ("Partners Iii Fund" wird
-// "Partners III Fund"). Gilt fuer jeden Namen, der durch NamenText laeuft (Fonds, Firmen, Absender).
+// [0.86] Names that were turned into initial capitals from lowercase or from a web path carry "Iii" instead of "III".
+// Only the spelling with a capital first and lowercase further letters is turned into capitals ("Partners Iii Fund" becomes
+// "Partners III Fund"). Applies to every name that passes through NamenText (funds, companies, senders).
 object RoemischeZiffern {
     private val WORT = Regex("(?<![\\p{L}\\d])(Ii|Iii|Iv|Vii|Viii)(?![\\p{L}\\d])")
 

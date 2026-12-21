@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Stichwortsuche in den SEC-Meldungen und Webseite der Firma aus Wikidata (0.86). Alle Antworten sind erfunden.
+// Keyword search in the SEC filings and company website from Wikidata (0.86). All responses are invented.
 class Fassung0112PrimaerquellenTest {
 
     private val enc: (String) -> String = { it.replace("\"", "%22").replace(" ", "+") }
@@ -63,7 +63,7 @@ class Fassung0112PrimaerquellenTest {
         )
         assertNotNull(s)
         assertEquals(2, s!!.gesamt)
-        // neueste zuerst
+        // newest first
         assertEquals(listOf("8-K", "10-K"), s.treffer.map { it.formular })
         val t = s.treffer[1]
         assertEquals("2025-02-14", t.datum)
@@ -100,7 +100,7 @@ class Fassung0112PrimaerquellenTest {
         assertNull(Primaerquellen.treffer("""{"hits":[]}""", "1234567"))
         assertNull(Primaerquellen.treffer("<html>Zugriff verweigert</html>", "1234567"))
         assertNull(Primaerquellen.treffer("", "1234567"))
-        // Eintraege in anderer Form fallen einzeln weg, die Liste bleibt leer
+        // Entries in a different form are dropped individually, the list stays empty
         val s = Primaerquellen.treffer("""{"hits":{"hits":[1,"x",{"_id":"a"},{"_source":{"form":"8-K"}}]}}""", "1234567")
         assertNotNull(s)
         assertTrue(s!!.treffer.isEmpty())
@@ -125,7 +125,7 @@ class Fassung0112PrimaerquellenTest {
         assertEquals(s.treffer.size, s.treffer.map { it.adresse }.toSet().size)
     }
 
-    // ---------------------------------------------------------------- Webseite aus Wikidata (P856)
+    // ---------------------------------------------------------------- Website from Wikidata (P856)
 
     private fun p856(url: String, rang: String = "normal", quali: String = "") =
         """{"mainsnak":{"datavalue":{"value":"$url"}},"rank":"$rang"$quali}"""
@@ -175,11 +175,11 @@ class Fassung0112PrimaerquellenTest {
     fun quelleDerFirmaHatVorrangVorWikidata() {
         val l = EreignisLink.links("https://investor.quelle.example/", "https://www.quelle.example/", null, "https://investor.wiki.example/")
         assertEquals("investor.quelle.example", l.single().host)
-        // Firmenseite der Quelle, IR-Adresse aus Wikidata: die IR-Adresse gewinnt
+        // Company page of the source, IR address from Wikidata: the IR address wins
         val m = EreignisLink.links(null, "https://www.quelle.example/", null, "https://investor.wiki.example/")
         assertEquals(EreignisLink.Art.IR, m.single().art)
         assertEquals("investor.wiki.example", m.single().host)
-        // veralteter IR-Rechner aus Wikidata zaehlt nicht als IR
+        // outdated IR host from Wikidata does not count as IR
         assertFalse(EreignisLink.links(null, null, null, "https://phx.corporate-ir.net/").any { it.art == EreignisLink.Art.IR })
     }
 

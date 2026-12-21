@@ -13,31 +13,31 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Nachbesserungen vom 08.12.2026 im Bereich Daten und Rechner: Reaktionstag nach Zahlen, Sektorwoche, Umsatz gegen Vorjahresquartal,
-// deutsche Segmentnamen, Zeitgrenzen und Datei der Rechner-Reihen, Umsatz aus Yahoo-Zeitreihen. Die Zahlen sind echte Schlusskurse.
+// Rework of 08.12.2026 in the area of data and calculators: reaction day after figures, sector week, revenue against the same quarter of the previous year,
+// German segment names, time limits and file of the calculator series, revenue from Yahoo time series. The numbers are real closing prices.
 class DatenNachbesserungTest {
 
     private val NY: ZoneId = ZoneId.of("America/New_York")
 
-    // Tag seit 1970 und 14:30 UTC (Eröffnung in New York)
+    // Day since 1970 and 14:30 UTC (opening in New York)
     private fun k(tag: Long, open: Double, close: Double, volumen: Double) = Candle(tag * 86_400_000L + 52_200_000L, open, maxOf(open, close), minOf(open, close), close, volumen)
 
-    // Apple, 29.10. bis 5.11.2026 (Tag 20755 ist der 29.10.): Nasdaq meldet den 2.11., Apple meldet nach Börsenschluss.
+    // Apple, 29.10. to 5.11.2026 (day 20755 is 29.10.): Nasdaq reports 2.11., Apple reports after market close.
     private fun apple(): List<Candle> {
         val a = 20755L
         val vorher = (1..30).map { k(a - 31 + it, 340.0, 340.0, 40_000_000.0) }
         return vorher + listOf(
             k(a, 348.0, 348.91, 42_582_100.0),          // 29.10.
             k(a + 1, 346.72, 344.63, 67_841_600.0),     // 30.10.
-            k(a + 4, 342.67, 338.32, 64_757_700.0),     // 2.11. Termin
-            k(a + 5, 325.58, 331.90, 63_160_000.0),     // 3.11. Reaktion: Lücke abwärts
+            k(a + 4, 342.67, 338.32, 64_757_700.0),     // 2.11. event
+            k(a + 5, 325.58, 331.90, 63_160_000.0),     // 3.11. reaction: gap down
             k(a + 6, 341.57, 349.51, 89_637_700.0),     // 4.11.
         )
     }
 
     @Test
     fun reaktionNachBoersenschlussAuchBeiAehnlichemUmsatz() {
-        // Umsatz am 3.11. nur 2,5 % unter dem 2.11., die Öffnungslücke am 3.11. (−3,8 %) ist aber weit größer als die am 2.11. (−0,6 %)
+        // Volume on 3.11. only 2.5 % below 2.11., but the opening gap on 3.11. (−3.8 %) is far larger than the one on 2.11. (−0.6 %)
         val r = Zahlenreaktion.reaktion(apple(), 20755L + 4, NY)!!
         assertEquals(20755L + 5, r.tag)
         assertEquals((331.90 / 338.32 - 1.0) * 100.0, r.schritt, 1e-9)
@@ -54,7 +54,7 @@ class DatenNachbesserungTest {
 
     @Test
     fun folgeNachBoersenschlussHatEigeneWerte() {
-        // Reaktionstag 3.11.: Basis Schluss 2.11. (338,32). 7 Tage: 10.11. (348,51 in der echten Reihe) gibt es hier nicht, also nur die Lücke
+        // Reaction day 3.11.: base close 2.11. (338.32). 7 days: 10.11. (348.51 in the real series) does not exist here, so only the gap
         val f = KursNachZahlen.folge(apple(), 20755L + 5, 20755L + 6, NY)!!
         assertEquals((325.58 / 338.32 - 1.0) * 100.0, f.luecke!!, 1e-9)
     }
@@ -63,18 +63,18 @@ class DatenNachbesserungTest {
 
     @Test
     fun umsatzVorjahrAusDemBerichtDerSec() {
-        // Yahoo-Quartale tragen nur die Beschriftung nach dem Kalenderquartal ihres Endes, kein Datum (Apple, Quartal bis 27.06.2026 = „2Q2026“)
+        // Yahoo quarters carry only the label by the calendar quarter of their end, no date (Apple, quarter to 27.06.2026 = „2Q2026“)
         val yahoo = listOf(periode("3Q2025", 0, 102.0e9), periode("4Q2025", 0, 143.7e9), periode("1Q2026", 0, 111.2e9), periode("2Q2026", 0, 109.4e9))
         val sec = QuartalsXbrl.Auswertung(form = "10-Q", stichtag = "2026-06-27", periode = "Q3", jahr = 2026, waehrung = "USD", umsatz = 109.4e9, umsatzVorjahr = 94.0e9)
         assertEquals((109.4 / 94.0 - 1.0) * 100.0, UmsatzVorjahr.prozent(yahoo, sec)!!, 1e-9)
-        // Bericht eines anderen Quartals gilt nicht
+        // A report of another quarter does not apply
         val anderes = QuartalsXbrl.Auswertung(form = "10-Q", stichtag = "2026-03-28", umsatz = 111.2e9, umsatzVorjahr = 95.0e9)
         assertNull(UmsatzVorjahr.prozent(yahoo, anderes))
-        // Gleiches Quartal, aber anderer Umsatz (alter Stand im Speicher): keine Zahl
+        // Same quarter but different revenue (old state in the cache): no figure
         val alt = QuartalsXbrl.Auswertung(form = "10-Q", stichtag = "2026-06-27", umsatz = 90.0e9, umsatzVorjahr = 80.0e9)
         assertNull(UmsatzVorjahr.prozent(yahoo, alt))
         assertNull(UmsatzVorjahr.prozent(yahoo, null))
-        // Mit Datum: Quartalsende und Stichtag nah beieinander
+        // With date: quarter end and reporting date close together
         val tag = 86_400_000L
         val juni = java.time.LocalDate.of(2026, 6, 27).toEpochDay() * tag
         val mitDatum = listOf(periode("2025-12-27", juni - 182 * tag, 143.0e9), periode("2026-03-28", juni - 91 * tag, 111.0e9), periode("2026-06-27", juni, 109.4e9))
@@ -109,7 +109,7 @@ class DatenNachbesserungTest {
         assertTrue(Zeitgrenzen.frisch(0L, 6 * h, 5 * h))
         assertFalse(Zeitgrenzen.frisch(0L, 6 * h, 7 * h))
         assertFalse(Zeitgrenzen.frisch(10 * h, 6 * h, 5 * h))
-        // abgelaufen: nur bei erlaubtem veraltetem Stand, und nicht über 30 Tage
+        // expired: only when stale data is allowed, and not older than 30 days
         assertFalse(Zeitgrenzen.gilt(0L, 6 * h, 7 * h, false))
         assertTrue(Zeitgrenzen.gilt(0L, 6 * h, 7 * h, true))
         assertFalse(Zeitgrenzen.gilt(0L, 6 * h, 31 * 24 * h, true))
@@ -126,9 +126,9 @@ class DatenNachbesserungTest {
             val s = d.lesen("AAPL|GESAMT")!!
             assertEquals(1234L, s.abgerufen)
             assertEquals(kerzen, s.kerzen)
-            // anderer Schlüssel gleicher Datei oder ohne Eintrag liefert nichts
+            // another key of the same file or without an entry returns nothing
             assertNull(d.lesen("MSFT|GESAMT"))
-            // zu kurze Reihen werden nicht abgelegt
+            // series that are too short are not stored
             d.schreiben("X|GESAMT", 1L, kerzen.take(1))
             assertNull(d.lesen("X|GESAMT"))
         } finally { ordner.deleteRecursively() }
@@ -136,7 +136,7 @@ class DatenNachbesserungTest {
 
     @Test
     fun umsatzAusDemOperativenUmsatzWennGesamtumsatzFehlt() {
-        // Yahoo führt bei Apple und Nvidia annualTotalRevenue leer, annualOperatingRevenue gefüllt
+        // Yahoo leaves annualTotalRevenue empty for Apple and Nvidia, annualOperatingRevenue filled
         fun reihe(typ: String, a: Double, b: Double) =
             """{"meta":{"type":["$typ"]},"$typ":[{"asOfDate":"2025-09-30","reportedValue":{"raw":$a}},{"asOfDate":"2026-09-30","reportedValue":{"raw":$b}}]}"""
         val text = """{"timeseries":{"result":[""" + listOf(
@@ -182,19 +182,19 @@ class DatenNachbesserungTest {
 
     @Test
     fun viertesQuartalAusJahresumsatzMinusNeunMonate() {
-        // Echte Yahoo-Beschriftung: 4Q2025 bis 3Q2026, Jahre als „2025“ und „2026“. Jahr 2026: 478.000, neun Monate 380.000, also Q4 = 98.000.
-        // Jahr 2025: 416.000, neun Monate 325.000, also Q4 = 91.000.
+        // Real Yahoo labels: 4Q2025 to 3Q2026, years as „2025“ and „2026“. Year 2026: 478,000, nine months 380,000, so Q4 = 98,000.
+        // Year 2025: 416,000, nine months 325,000, so Q4 = 91,000.
         val jahre = listOf(periode("2025", 0, 416_000.0), periode("2026", 0, 478_000.0))
         val quartale = listOf(periode("4Q2025", 0, 140_000.0), periode("1Q2026", 0, 110_000.0), periode("2Q2026", 0, 94_000.0), periode("3Q2026", 0, 98_100.0))
         val sec = QuartalsXbrl.Auswertung(form = "10-Q", stichtag = "2026-06-27", periode = "Q3", jahr = 2026, umsatz = 94_000.0, umsatzVorjahr = 85_000.0, umsatzYtd = 380_000.0, umsatzYtdVorjahr = 325_000.0)
         assertEquals((98_000.0 / 91_000.0 - 1.0) * 100.0, UmsatzVorjahr.prozent(quartale, sec, jahre)!!, 1e-9)
-        // Quartal der Liste weicht mehr als 3 % von der Rechnung ab: keine Zahl
+        // A quarter of the list deviates more than 3 % from the calculation: no figure
         val falsch = quartale.dropLast(1) + periode("3Q2026", 0, 120_000.0)
         assertNull(UmsatzVorjahr.prozent(falsch, sec, jahre))
-        // Das letzte Quartal der Liste ist nicht das auf den Bericht folgende: keine Zahl
+        // The last quarter of the list is not the one following the report: no figure
         val zuFrueh = listOf(periode("1Q2026", 0, 110_000.0), periode("2Q2026", 0, 94_000.0), periode("4Q2026", 0, 98_100.0))
         assertNull(UmsatzVorjahr.prozent(zuFrueh, sec, jahre))
-        // ohne Jahresumsätze keine Zahl
+        // without annual revenues no figure
         assertNull(UmsatzVorjahr.prozent(quartale, sec, emptyList()))
         assertEquals("3Q2026", UmsatzVorjahr.kalenderQuartal(java.time.LocalDate.of(2026, 9, 26).toEpochDay()))
         assertEquals("2Q2026", UmsatzVorjahr.kalenderQuartal(java.time.LocalDate.of(2026, 5, 10).toEpochDay()))

@@ -8,8 +8,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Weitere Nachrichtenfeeds (RssQuellen): ab Werk aus, keine Duplikate, keine GitHub-Hosts, keine Browser-Kennung, Lesemodus,
-// Eigenheiten der Feeds.
+// Further news feeds (RssQuellen): off by default, no duplicates, no GitHub hosts, no browser user agent, reading mode,
+// peculiarities of the feeds.
 class Fassung084WeitereFeedsTest {
 
     private fun neu(deutsch: Boolean) = RssQuellen.alle(deutsch)
@@ -23,7 +23,7 @@ class Fassung084WeitereFeedsTest {
             assertTrue(liste.size > 100)
             val aus = Rss.ausgeschaltet("")
             assertTrue(liste.all { it.schluessel in aus })
-            // Auch eine bestehende Auswahl laesst sie aus
+            // An existing selection leaves them off too
             assertTrue(liste.all { it.schluessel in Rss.ausgeschaltet("bbc,ezb") })
             for (q in liste) {
                 assertEquals(q.schluessel, Rss.Art.RSS, q.art)
@@ -32,7 +32,7 @@ class Fassung084WeitereFeedsTest {
                 assertTrue(q.schluessel, q.sprache == "en" || q.sprache == "de" || q.sprache.isEmpty())
             }
         }
-        // Einschalten gilt nur fuer die gewaehlte Quelle
+        // Switching on applies only to the chosen source
         val an = Rss.schalten("", "ft-home", true)
         assertFalse("ft-home" in Rss.ausgeschaltet(an))
         assertTrue("ft-maerkte" in Rss.ausgeschaltet(an))
@@ -46,7 +46,7 @@ class Fassung084WeitereFeedsTest {
             assertEquals(alle.size, alle.map { it.schluessel }.toSet().size)
             assertEquals(alle.size, alle.map { it.adresse }.toSet().size)
         }
-        // Vorhandene Feeds bleiben einmal
+        // Existing feeds stay once
         val alle = Rss.eingebaut(true)
         for (s in listOf("derstandard", "aktionaer", "cbc", "cna", "hindustan-times", "boc", "sec-presse", "cftc-presse", "eia-presse", "doe", "nasdaq-maerkte", "reuters")) {
             assertEquals(s, 1, alle.count { it.schluessel == s })
@@ -60,9 +60,9 @@ class Fassung084WeitereFeedsTest {
             assertFalse(q.schluessel, OhneGithub.gesperrtHost(host(q.adresse)))
             assertFalse(q.schluessel, q.browserKennung)
         }
-        // Die vorhandene Quelle mit Browser-Kennung bleibt unveraendert
+        // The existing source with browser user agent stays unchanged
         assertTrue(Rss.eingebaut(true).first { it.schluessel == "nasdaq-maerkte" }.browserKennung)
-        // Ausgelassen: Investing.com, Nasdaq-Aktien, Mining.com, Boerse Frankfurt und die Quellen aus Paket 3
+        // Left out: Investing.com, Nasdaq stocks, Mining.com, Boerse Frankfurt and the sources from package 3
         val adressen = neu(true).joinToString(" ") { it.adresse }
         assertFalse(adressen.contains("investing.com"))
         assertFalse(adressen.contains("mining.com"))
@@ -83,17 +83,17 @@ class Fassung084WeitereFeedsTest {
         val vorhanden = (Rss.eingebaut(true) - RssQuellen.alle(true).toSet()).map { host(it.adresse).removePrefix("www.") }
         for (q in neu(true)) {
             if (q.google || host(q.adresse) == "bsky.app" || q.anbieter == Rss.Anbieter.BRIEFE) continue
-            // Rechner, die ein vorhandener Feed schon nutzt, behalten dessen Verhalten
+            // Hosts that an existing feed already uses keep its behaviour
             if (vorhanden.any { host(q.adresse).removePrefix("www.").endsWith(it) }) continue
             val h = host(q.adresse)
             val link = "https://$h/artikel/1"
-            // Gleiche Rechner wie vorhandene Feeds (bank of canada, bafin, europa) behalten ihr Verhalten
+            // Same hosts as existing feeds (bank of canada, bafin, europa) keep their behaviour
             if (Rss.textErlaubt(link)) continue
             assertTrue(q.schluessel + " " + h, Rss.ohneLesemodus(link))
         }
         assertTrue(Rss.ohneLesemodus("https://news.google.com/rss/articles/abc", "Zacks"))
         assertTrue(Rss.ohneLesemodus("https://news.google.com/rss/articles/abc", "AP News"))
-        // Seit 0.84 lesen alle Google-News-Treffer erst auf Tipp, auch ohne Namen in einer Liste
+        // Since 0.84 all Google News hits read only on tap, even without names in a list
         assertTrue(Rss.ohneLesemodus("https://news.google.com/rss/articles/abc", "Apple Insider"))
     }
 
@@ -105,7 +105,7 @@ class Fassung084WeitereFeedsTest {
         assertFalse(neu(true).first { it.schluessel == "blog-zerohedge" }.volltext)
         assertFalse(neu(true).first { it.schluessel == "blog-abnormal" }.volltext)
         assertFalse(neu(true).first { it.schluessel == "fortune" }.volltext)
-        // Presse, Sender, Portale und Agenturen bekommen den kurzen Anriss
+        // Press, broadcasters, portals and agencies get the short teaser
         assertTrue(Rss.verlagsfeed(neu(true).first { it.schluessel == "fortune" }))
         assertTrue(Rss.verlagsfeed(neu(true).first { it.schluessel == "dlf-wirtschaft" }))
     }

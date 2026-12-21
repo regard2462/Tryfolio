@@ -1,8 +1,8 @@
-# Windows-, Linux- und Mac-Pakete von Tryfolio.
-# Läuft von Hand. Baut auf echten Windows-, Linux- und Mac-Rechnern (Mac je für Apple Silicon und Intel),
-# prüft dort die Tests, das fertige Paket per Selbsttest (ohne Fenster) und hängt die Dateien an das Release.
-# Von Hand mit „veröffentlichen“ legt der Lauf das Release v<versionName> selbst an (Text aus .github/release-text.md),
-# falls es noch fehlt; ohne den Haken entstehen die Pakete nur als Artefakte am Lauf.
+# Windows, Linux and Mac packages of Tryfolio.
+# Runs manually. Builds on real Windows, Linux and Mac machines (Mac each for Apple Silicon and Intel),
+# checks the tests there, the finished package via self-test (without a window) and attaches the files to the release.
+# Run manually with „veröffentlichen“ (publish), the run creates the release v<versionName> itself (text from .github/release-text.md)
+# if it is still missing; without the checkbox the packages are only produced as artifacts of the run.
 name: Desktop-Pakete
 
 on:
@@ -38,7 +38,7 @@ jobs:
         id: f
         env:
           GH_TOKEN: ${{ github.token }}
-          # Eingaben nur ueber Umgebungsvariablen, nie als Text im Skript
+          # Inputs only via environment variables, never as text in the script
           REF_ART: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           EIN_VEROEFFENTLICHEN: ${{ inputs.veroeffentlichen }}
@@ -55,7 +55,7 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "veroeffentlichen=$aus" >> "$GITHUB_OUTPUT"
-          # Nur die gewählten Systeme bauen (beim Tag alle)
+          # Build only the selected systems (all for a tag)
           wahl="$EIN_SYSTEME"
           [ -n "$wahl" ] || wahl="windows,linux,mac,mac-intel"
           matrix=$(python3 -c 'import json,sys; alle=[{"os":"windows-2022","name":"windows"},{"os":"ubuntu-22.04","name":"linux"},{"os":"macos-15","name":"mac"},{"os":"macos-15-intel","name":"mac-intel"}]; w=[s.strip() for s in sys.argv[1].split(",")]; print(json.dumps({"include":[a for a in alle if a["name"] in w]}))' "$wahl")
@@ -89,7 +89,7 @@ jobs:
         run: |
           v=$(sed -n 's/^val tryfolioVersion = "\(.*\)"/\1/p' desktop/build.gradle.kts)
           echo "VERSION=$v" >> "$GITHUB_ENV"
-          # Architektur im Dateinamen der Mac-Pakete: macos-15 ist Apple Silicon, macos-15-intel ist Intel
+          # Architecture in the file name of the Mac packages: macos-15 is Apple Silicon, macos-15-intel is Intel
           if [ "${{ matrix.name }}" = mac-intel ]; then echo "ARCH=x64" >> "$GITHUB_ENV"; else echo "ARCH=arm64" >> "$GITHUB_ENV"; fi
           mkdir -p ausgabe
 
@@ -97,8 +97,8 @@ jobs:
         env:
           NUR: ${{ inputs.tests }}
         run: |
-          # Windows ohne die Oberflächen-Rundgänge: GitHubs Windows-Rechner zeichnen ohne Grafikkarte so langsam, dass ein
-          # Rundgang dort über 40 Minuten braucht. Sie laufen hier auf Linux und Mac und in jedem Prüflauf.
+          # Windows without the UI tours: GitHub's Windows machines render so slowly without a graphics card that a
+          # tour there takes more than 40 minutes. They run here on Linux and Mac and in every check run.
           extra=""
           [ "${{ matrix.name }}" = windows ] && extra="-Ptryfolio.ohneRundgang"
           if [ -n "$NUR" ]; then ./gradlew --no-daemon :desktop:test $extra --tests "$NUR"; else ./gradlew --no-daemon :desktop:test $extra; fi
@@ -129,10 +129,10 @@ jobs:
           ditto -c -k --keepParent desktop/build/compose/binaries/main/app/Tryfolio.app "ausgabe/Tryfolio-$VERSION-mac-$ARCH.zip"
 
       - name: Mac-DMG (Apple Silicon und Intel)
-        # Laeuft bei jedem Mac-Lauf. Ohne hinterlegte Secrets bleibt das DMG unsigniert (Gatekeeper-Hinweis siehe release-text.md).
-        # Secrets (nur Namen, die Werte werden im Repository angelegt): TRYFOLIO_MAC_ZERTIFIKAT (.p12, base64),
-        # TRYFOLIO_MAC_ZERTIFIKAT_KENNWORT, TRYFOLIO_MAC_IDENTITY (Name des Zertifikats ohne "Developer ID Application:"),
-        # TRYFOLIO_NOTAR_APPLE_ID, TRYFOLIO_NOTAR_PASSWORD (App-spezifisches Kennwort), TRYFOLIO_NOTAR_TEAM.
+        # Runs on every Mac run. Without stored secrets the DMG stays unsigned (for the Gatekeeper notice see release-text.md).
+        # Secrets (names only, the values are created in the repository): TRYFOLIO_MAC_ZERTIFIKAT (.p12, base64),
+        # TRYFOLIO_MAC_ZERTIFIKAT_KENNWORT, TRYFOLIO_MAC_IDENTITY (name of the certificate without "Developer ID Application:"),
+        # TRYFOLIO_NOTAR_APPLE_ID, TRYFOLIO_NOTAR_PASSWORD (app-specific password), TRYFOLIO_NOTAR_TEAM.
         if: startsWith(matrix.name, 'mac')
         env:
           MAC_ZERTIFIKAT: ${{ secrets.TRYFOLIO_MAC_ZERTIFIKAT }}
@@ -169,7 +169,7 @@ jobs:
         run: |
           set +e
           if [ "${{ matrix.name }}" = windows ]; then
-            # Windows-Pfad fuer das Programm (Git Bash kennt ihn ueber pwd -W)
+            # Windows path for the program (Git Bash knows it via pwd -W)
             ziel="$(pwd -W)/selbsttest.txt"
             pwsh -Command "\$p = Start-Process -Wait -PassThru -FilePath 'desktop/build/compose/binaries/main/app/Tryfolio/Tryfolio.exe' -ArgumentList '--selbsttest','$ziel'; exit \$p.ExitCode"
           elif [[ "${{ matrix.name }}" == mac* ]]; then
@@ -183,7 +183,7 @@ jobs:
 
       - name: Prüfsummen
         run: |
-          # macOS kennt sha256sum nicht, nur shasum
+          # macOS does not know sha256sum, only shasum
           if command -v sha256sum >/dev/null; then summe="sha256sum"; else summe="shasum -a 256"; fi
           (cd ausgabe && $summe * > "SHA256-${{ matrix.name }}.txt" && cat "SHA256-${{ matrix.name }}.txt")
 

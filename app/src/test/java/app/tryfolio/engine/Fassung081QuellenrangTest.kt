@@ -33,8 +33,8 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 
-// Rangfolge der Datenquellen: Liste vollstaendig, Ketten im Code folgen der Liste, abgeschaltete Quellen werden uebersprungen,
-// Frankfurter Alias, Sperre des Quellenbuendels schlaegt den Schalter des Nutzers.
+// ranking of the data sources: list complete, chains in the code follow the list, disabled sources are skipped,
+// Frankfurt alias, lock of the source bundle overrides the user's switch.
 class Fassung081QuellenrangTest {
 
     @Before
@@ -45,7 +45,7 @@ class Fassung081QuellenrangTest {
 
     private fun zuruecksetzen() {
         Quellenwahl.setzen(emptySet())
-        // Quellen mit Zustimmungspflicht: hier sind alle zugestimmt, die Sperre ohne Zustimmung prueft Fassung084QuellenZustimmungTest
+        // sources requiring consent: here all are consented, the lock without consent is tested by Fassung084QuellenZustimmungTest
         Quellenwahl.zustimmungSetzen(Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet())
         Quellen.fuerTest(null)
         Symbolabbild.leeren()
@@ -54,7 +54,7 @@ class Fassung081QuellenrangTest {
         QuellenrangZusatz.testQuellen = null
     }
 
-    // Quelle mit Aufzeichnung der Abrufe
+    // source with recording of the fetches
     private class Fake(val antwort: Map<String, Quote> = emptyMap()) : KursQuelle {
         val gefragt = ArrayList<String>()
         override val praefix = ""
@@ -70,9 +70,9 @@ class Fassung081QuellenrangTest {
 
     private fun quote(s: String, preis: Double = 10.0, boerse: String = "") = Quote(symbol = s, price = preis, exchange = boerse)
 
-    // ------------------------------------------------------------ Liste vollstaendig
+    // ------------------------------------------------------------ list complete
 
-    // Wo eine Datenart gilt (alles andere ist leer)
+    // where a data type applies (everything else is empty)
     private val GILT: Map<Datenart, Set<Klasse>> = mapOf(
         Datenart.KURS to Klasse.values().toSet(),
         Datenart.HISTORIE_TAGE to Klasse.values().toSet() - Klasse.ANLEIHE,
@@ -103,7 +103,7 @@ class Fassung081QuellenrangTest {
             val liste = Quellenrang.rangfolge(art, k)
             for (st in liste) assertNotNull("$art $k ${st.quelle}", Quellenrang.quelle(st.quelle))
             if (liste.isEmpty() || k == Klasse.ANLEIHE) continue
-            // Vor der Hauptquelle stehen hoechstens der Katalog der App (Suche) und der Sonderabruf einer Boerse
+            // before the main source there are at most the app's catalog (search) and the special fetch of an exchange
             val vorn = liste.first { it.quelle != Q.LOKAL && it.bedingung != Bedingung.SONDERQUELLE }
             assertEquals("$art $k", Q.YAHOO, vorn.quelle)
         }
@@ -127,7 +127,7 @@ class Fassung081QuellenrangTest {
             }
             val kette = Quellenrang.kette(art, strikt = true)
             assertEquals(art.name, kette.size, kette.distinct().size)
-            // Die Reihenfolge jeder Klasse bleibt in der gemeinsamen Kette erhalten
+            // the order of each class is preserved in the shared chain
             for (k in Klasse.values()) {
                 val l = Quellenrang.rangfolge(art, k).filter { it.bedingung.inKette }.map { it.quelle }
                 assertEquals("$art $k", l, kette.filter { it in l })
@@ -160,20 +160,20 @@ class Fassung081QuellenrangTest {
         assertEquals(Klasse.ANLEIHE, Quellenrang.klasse("BOND:US:10Y", AssetType.BOND))
     }
 
-    // ------------------------------------------------------------ Ketten im Code folgen der Liste
+    // ------------------------------------------------------------ chains in the code follow the list
 
     @Test
     fun ketteImCodeFolgtDerListe() {
         val api = MarketApi()
         assertEquals(Quellenrang.kette(Datenart.KURS), api.ketteSchluessel(Datenart.KURS))
         assertEquals(Quellenrang.kette(Datenart.HISTORIE_TAGE), api.ketteSchluessel(Datenart.HISTORIE_TAGE))
-        // Intraday nutzt dieselbe Kette: seine Quellen stehen in derselben Reihenfolge darin
+        // intraday uses the same chain: its sources are in it in the same order
         val tage = api.ketteSchluessel(Datenart.HISTORIE_INTRADAY)
         assertEquals(Quellenrang.kette(Datenart.HISTORIE_INTRADAY), tage.filter { it in Quellenrang.kette(Datenart.HISTORIE_INTRADAY) })
-        // Hauptquelle zuerst, eigene Kursdatei zuletzt
+        // main source first, own price file last
         assertEquals(Q.YAHOO, api.ketteSchluessel(Datenart.KURS).first())
         assertEquals(Q.EIGENE, api.ketteSchluessel(Datenart.KURS).last())
-        // Jede Klasse sieht die Quellen in der Reihenfolge ihrer Liste
+        // each class sees the sources in the order of its list
         for (art in listOf(Datenart.KURS, Datenart.HISTORIE_TAGE)) for (k in Klasse.values()) {
             val soll = Quellenrang.rangfolge(art, k).filter { it.bedingung.inKette }.map { it.quelle }
             val kette = api.ketteSchluessel(art)
@@ -186,7 +186,7 @@ class Fassung081QuellenrangTest {
 
     private val MARKE = Regex("// rang:([a-z_]+):([a-z]+)")
 
-    // Reihenfolge der Markierungen im Code (nach den Dateien, in denen eine Datenart steht)
+    // order of the markers in the code (by the files in which a data type is located)
     private fun marken(art: Datenart, dateien: List<String>): List<String> =
         dateien.flatMap { f ->
             File(wurzel(), f).readLines().mapNotNull { z -> MARKE.find(z)?.takeIf { it.groupValues[1] == art.name.lowercase() }?.groupValues?.get(2) }
@@ -206,7 +206,7 @@ class Fassung081QuellenrangTest {
             Datenart.ANALYSTEN to listOf("AnalystenAbruf.kt"),
             Datenart.NACHRICHTEN to listOf("AppState.kt"),
         )
-        // Der Katalog der App steht in der Oberflaeche, nicht in diesen Dateien
+        // the app's catalog is in the UI, not in these files
         val ohneMarke = setOf(Q.LOKAL)
         for ((art, f) in dateien) {
             assertEquals(art.name, Quellenrang.kette(art).filter { it !in ohneMarke }, marken(art, f))
@@ -215,14 +215,14 @@ class Fassung081QuellenrangTest {
 
     @Test
     fun optionsdatenLaufUeberEineKette() {
-        // Alle Stellen mit Optionsdaten rufen market.optionskette; nur dort fragt der Code die Kette von Yahoo
+        // all places with option data call market.optionskette; only there does the code ask Yahoo's chain
         val treffer = wurzel().walkTopDown().filter { it.extension == "kt" }
             .filter { f -> f.readLines().any { it.contains("api.optionskette(") && !it.trimStart().startsWith("//") } }
             .map { it.name }.toList()
         assertEquals(listOf("MarketRepository.kt"), treffer)
     }
 
-    // ------------------------------------------------------------ Abschalter
+    // ------------------------------------------------------------ disable switches
 
     @Test
     fun abgeschalteteQuelleWirdUebergangen() = runBlocking {
@@ -230,12 +230,12 @@ class Fassung081QuellenrangTest {
         val b = Fake(mapOf("AAPL" to quote("AAPL", 11.0, "Finnhub")))
         val kette = KursQuellenKette(listOf(Schaltbar(listOf(Q.YAHOO), a, false), Schaltbar(listOf(Q.FINNHUB), b)), listOf(listOf(Q.YAHOO), listOf(Q.FINNHUB)), Datenart.KURS)
         Quellenwahl.setzen(setOf(Q.YAHOO))
-        // Auch die Hauptquelle wird uebersprungen, ohne zu fragen
+        // the main source is skipped too, without asking
         assertEquals(11.0, kette.kurse(listOf("AAPL")).getValue("AAPL").price, 0.0)
         assertTrue(a.gefragt.isEmpty())
         assertEquals(listOf("AAPL"), b.gefragt)
         assertEquals(Q.FINNHUB, kette.zuletztSchluessel)
-        // Wieder an: die Hauptquelle antwortet zuerst
+        // on again: the main source answers first
         Quellenwahl.setzen(emptySet())
         assertEquals(10.0, kette.kurse(listOf("AAPL")).getValue("AAPL").price, 0.0)
         assertEquals(Q.YAHOO, kette.zuletztSchluessel)
@@ -253,7 +253,7 @@ class Fassung081QuellenrangTest {
 
     @Test
     fun echteKetteMitAbgeschalteterHauptquelleFragtNichtImNetz() = runBlocking {
-        // Ohne Schluessel sind alle Ersatzquellen fuer eine US-Aktie still; mit Yahoo aus bleibt nichts uebrig
+        // without keys all fallback sources for a US stock are silent; with Yahoo off nothing remains
         Quellenwahl.setzen(setOf(Q.YAHOO))
         assertTrue(MarketApi().quotes(listOf("AAPL")).isEmpty())
     }
@@ -264,7 +264,7 @@ class Fassung081QuellenrangTest {
         assertFalse(Quellenwahl.erlaubt(Q.BINANCE))
         assertTrue(Quellenwahl.erlaubt(Q.FRANKFURTER))
         assertTrue(Quellenwahl.erlaubt(Q.YAHOO))
-        // Der Katalog der App ist nicht abschaltbar
+        // the app's catalog cannot be disabled
         Quellenwahl.setzen(setOf(Q.LOKAL))
         assertTrue(Quellenwahl.erlaubt(Q.LOKAL))
         assertEquals(setOf(Q.BINANCE), Quellenwahl.umgeschaltet(emptySet(), Q.BINANCE, an = false))
@@ -279,7 +279,7 @@ class Fassung081QuellenrangTest {
         assertEquals(Q.FINNHUB, Quellenwahl.quelleZuHost("finnhub.io"))
         assertEquals(Q.KRAKEN, Quellenwahl.quelleZuHost("api.kraken.com"))
         assertNull(Quellenwahl.quelleZuHost("example.org"))
-        // Die EZB hat keinen Host-Schalter: ihre Zinsdaten laufen weiter, nur die Kursstufe wird uebersprungen
+        // the ECB has no host switch: its rate data keeps running, only the price tier is skipped
         assertNull(Quellenwahl.quelleZuHost("data-api.ecb.europa.eu"))
     }
 
@@ -287,18 +287,18 @@ class Fassung081QuellenrangTest {
     fun sperreDesBuendelsSchlaegtDenSchalterDesNutzers() {
         val gesperrt = Quellenbuendel.EINGEBAUT.copy(quellen = Quellenbuendel.EINGEBAUT.quellen + ("kursfrei" to Quellenbuendel.Quelle(aus = true)))
         Quellen.fuerTest(gesperrt)
-        // Der Nutzer hat nichts abgeschaltet, trotzdem wird Binance nicht gefragt
+        // the user has disabled nothing, still Binance is not asked
         assertTrue(Quellenwahl.vomBuendelGesperrt(Q.BINANCE))
         assertFalse(Quellenwahl.erlaubt(Q.BINANCE))
         assertFalse(Quellenwahl.einschaltbar(Q.BINANCE))
-        // Auch Frankfurter gehoert zu diesem Eintrag, Yahoo nicht
+        // Frankfurter also belongs to this entry, Yahoo does not
         assertFalse(Quellenwahl.erlaubt(Q.FRANKFURTER))
         assertTrue(Quellenwahl.erlaubt(Q.YAHOO))
         assertTrue(Quellenwahl.einschaltbar(Q.YAHOO))
-        // Die Schalterzeile zeigt den Zustand "vom Herausgeber gesperrt"
+        // the switch row shows the state "locked by the publisher"
         val z = Quellenrang.zustand(Quellenrang.quelle(Q.BINANCE)!!, aus = false, buendelAus = Quellenwahl.vomBuendelGesperrt(Q.BINANCE), hatZugang = true, pausiertBis = 0, letzte = 0, jetzt = 1_000)
         assertEquals(Quellenrang.Zustand.AusBuendel, z)
-        // Ein Schalter des Nutzers allein ergibt nach Aufheben der Sperre wieder die Wahl des Nutzers
+        // a user switch alone gives back the user's choice after the lock is lifted
         Quellen.fuerTest(null)
         assertTrue(Quellenwahl.erlaubt(Q.BINANCE))
     }
@@ -312,11 +312,11 @@ class Fassung081QuellenrangTest {
         assertTrue(f.gefragt.isEmpty())
     }
 
-    // ------------------------------------------------------------ Frankfurter Alias
+    // ------------------------------------------------------------ Frankfurt alias
 
     @Test
     fun aliasBekommtDasKanonischeSymbol() = runBlocking {
-        // Xetra-Wert unter dem Frankfurter Alias: Yahoo fragt SAP.F, die Rueckfallquellen SAP.DE
+        // Xetra stock under the Frankfurt alias: Yahoo asks SAP.F, the fallback sources SAP.DE
         Symbolabbild.merken("SAP.F", "SAP.DE")
         val yahoo = Fake()
         val ersatz = Fake(mapOf("SAP.DE" to quote("SAP.DE", 150.0, "Finnhub")))
@@ -324,10 +324,10 @@ class Fassung081QuellenrangTest {
         val r = kette.kurse(listOf("SAP.F"))
         assertEquals(listOf("SAP.F"), yahoo.gefragt)
         assertEquals(listOf("SAP.DE"), ersatz.gefragt)
-        // Die Antwort laeuft unter dem angefragten Symbol zurueck
+        // the response returns under the requested symbol
         assertEquals(150.0, r.getValue("SAP.F").price, 0.0)
         assertEquals("SAP.F", r.getValue("SAP.F").symbol)
-        // Kerzen: ebenfalls kanonisch
+        // candles: canonical too
         kette.kerzen("SAP.F", "1y", "1d")
         assertEquals(listOf("SAP.DE", "SAP.DE"), ersatz.gefragt)
     }
@@ -338,16 +338,16 @@ class Fassung081QuellenrangTest {
         val a = Symbolabbild.von("SAP.F")
         assertEquals("SAP.F", a.daten)
         assertEquals("SAP.DE", a.kanonisch)
-        // Ohne Zuordnung ist das Symbol sein eigenes kanonisches
+        // without mapping the symbol is its own canonical one
         assertEquals("AAPL", Symbolabbild.kanonisch("AAPL"))
-        // Wird der Alias verworfen (Frankfurt nicht mehr aktiv), fragt jede Quelle wieder das Symbol selbst
+        // if the alias is discarded (Frankfurt no longer active), every source asks the symbol itself again
         Symbolabbild.vergessen("SAP.F")
         assertEquals("SAP.F", Symbolabbild.kanonisch("SAP.F"))
         Symbolabbild.merken("SAP.F", "SAP.F")
         assertEquals("SAP.F", Symbolabbild.kanonisch("SAP.F"))
     }
 
-    // ------------------------------------------------------------ Stand und Quelle
+    // ------------------------------------------------------------ status and source
 
     @Test
     fun zuletztAntwortetWirdGefuehrt() = runBlocking {
@@ -388,7 +388,7 @@ class Fassung081QuellenrangTest {
         assertEquals(Quellenrang.Zustand.Ruht(jetzt + 1), Quellenrang.zustand(yahoo, false, false, true, jetzt + 1, jetzt - 5, jetzt))
         assertEquals(Quellenrang.Zustand.Antwortet(120_000), Quellenrang.zustand(yahoo, false, false, true, 0, jetzt - 120_000, jetzt))
         assertEquals(Quellenrang.Zustand.NochNicht, Quellenrang.zustand(yahoo, false, false, true, 0, 0, jetzt))
-        // Eine abgelaufene Pause zaehlt nicht mehr
+        // an expired pause no longer counts
         assertEquals(Quellenrang.Zustand.Antwortet(10), Quellenrang.zustand(yahoo, false, false, true, jetzt - 1, jetzt - 10, jetzt))
     }
 
@@ -401,7 +401,7 @@ class Fassung081QuellenrangTest {
         assertNull(Quellenrang.quelleZuAnzeige("NasdaqGS"))
         assertEquals(Q.EZB, Quellenrang.quelleZuAnzeige(EzbKurse.NAME)!!.schluessel)
         assertEquals(Q.EIGENE, Quellenrang.quelleZuAnzeige(EigeneKurse.NAME)!!.schluessel)
-        // Nur Schlusskurse bekommen den Hinweis im Ticket
+        // only closing prices get the note in the ticket
         assertNotNull(Quellenrang.schlusskursQuelle(MassiveKurse.NAME))
         assertNotNull(Quellenrang.schlusskursQuelle(EigeneKurse.NAME))
         assertNotNull(Quellenrang.schlusskursQuelle(EzbKurse.NAME))
@@ -410,7 +410,7 @@ class Fassung081QuellenrangTest {
         assertNull(Quellenrang.schlusskursQuelle("NasdaqGS"))
     }
 
-    // ------------------------------------------------------------ Zusatzquellen
+    // ------------------------------------------------------------ additional sources
 
     @Test
     fun zusatzquellenHaengenOhneEingriffInDieListeEin() {
@@ -421,18 +421,18 @@ class Fassung081QuellenrangTest {
             QuellenrangZusatz.Einhang(Datenart.KURS, setOf(Klasse.EU_AKTIE), Quellenrang.Stufe("test")),
         )
         assertEquals(listOf(Q.YAHOO, "test", Q.FINNHUB), Quellenrang.rangfolge(Datenart.KURS, Klasse.US_AKTIE).map { it.quelle }.take(3))
-        // Ohne Angabe steht die Zusatzquelle vor der eigenen Kursdatei
+        // without a value the additional source comes before the own price file
         assertEquals(listOf(Q.YAHOO, "test", Q.EIGENE), Quellenrang.rangfolge(Datenart.KURS, Klasse.EU_AKTIE).map { it.quelle })
         assertTrue(Quellenrang.kette(Datenart.KURS, strikt = true).contains("test"))
         assertEquals(Q.YAHOO, Quellenrang.kette(Datenart.KURS).first())
-        // Keine Doppelung bei erneutem Einhaengen
+        // no duplication on repeated registration
         assertEquals(1, Quellenrang.rangfolge(Datenart.KURS, Klasse.US_AKTIE).count { it.quelle == "test" })
         QuellenrangZusatz.testEinhaenge = null
         QuellenrangZusatz.testQuellen = null
         assertEquals(vorher, Quellenrang.kette(Datenart.KURS))
     }
 
-    // ------------------------------------------------------------ Kennzahlen aus derselben Fuellung
+    // ------------------------------------------------------------ metrics from the same fill
 
     @Test
     fun kennzahlenLueckenWerdenGefuellt() {
@@ -440,18 +440,18 @@ class Fassung081QuellenrangTest {
         assertTrue(k.luecke(null))
         assertTrue(k.luecke(mapOf("trailingPE" to 20.0)))
         assertFalse(k.luecke(mapOf("trailingPE" to 20.0, "priceToBook" to 3.0)))
-        // Vorhandene Werte bleiben, leere kommen aus dem Profil
+        // existing values stay, empty ones come from the profile
         val m = k.ergaenzt(mapOf("trailingPE" to 20.0), 99.0, 3.0, 4.5, 2.0)
         assertEquals(20.0, m.getValue("trailingPE"), 0.0)
         assertEquals(3.0, m.getValue("priceToBook"), 0.0)
         assertEquals(4.5, m.getValue("epsTrailingTwelveMonths"), 0.0)
         assertEquals(0.02, m.getValue("trailingAnnualDividendYield"), 1e-12)
-        // Leere Profilwerte erzeugen keine Felder
+        // empty profile values create no fields
         assertTrue(k.ergaenzt(null, 0.0, 0.0, 0.0, 0.0).isEmpty())
         assertEquals(20, k.HOECHSTENS)
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test
     fun texteInBeidenSprachen() {

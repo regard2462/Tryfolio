@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/welt/damodaran-firmen.json: die US-Firmen je Branche von Damodaran (Name und Boersenkuerzel).
+# Builds app/src/main/assets/welt/damodaran-firmen.json: the US firms per industry from Damodaran (name and ticker symbol).
 #
-# Quelle und Bedingungen (am 01.12.2026 auf https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datahistory.html gelesen,
-# Abschnitt "Usage Rules"): Aswath Damodaran (NYU Stern) schreibt, er habe "very few" Regeln fuer die Nutzung seiner Daten,
-# eine Nennung ist freiwillig ("If not, I will not lose any sleep"). Die Datei "Companies in each industry" veroeffentlicht und
-# verlinkt er selbst (Seite databreakdown.html, Industry Breakdown: "a spreadsheet that includes the listing of industries and
-# the companies in each one"). Dieselbe Seite nennt zwei Vorbehalte: Er will keine Einzelfirmendaten der Datenanbieter
-# wiedergeben ("Data access") und hat die Firmendatei mit Kennzahlen seit 2018 wegen Einspruchs der Anbieter eingestellt
-# ("Company-specific data"). Die Branchendatei traegt keine Kennzahlen und keine Einteilung eines Anbieters, sondern seine
-# eigene Gruppierung. Dieses Werkzeug uebernimmt davon nur Firmenname, Boerse:Kuerzel und Branche der Firmen mit Land United States.
-# Die Branchenwerte (tools/daten/damodaran.py) kommen aus derselben Veroeffentlichung vom selben Tag.
+# Source and terms (read on 01.12.2026 on https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datahistory.html,
+# section "Usage Rules"): Aswath Damodaran (NYU Stern) writes that he has "very few" rules for the use of his data,
+# mentioning him is voluntary ("If not, I will not lose any sleep"). He publishes and links the file "Companies in each industry"
+# himself (page databreakdown.html, Industry Breakdown: "a spreadsheet that includes the listing of industries and
+# the companies in each one"). The same page names two reservations: he does not want to reproduce individual company data of the
+# data providers ("Data access") and has discontinued the company file with metrics since 2018 because of the providers' objection
+# ("Company-specific data"). The industry file carries no metrics and no classification of a provider, but his
+# own grouping. This tool takes from it only company name, exchange:ticker and industry of the firms with country United States.
+# The industry values (tools/daten/damodaran.py) come from the same publication of the same day.
 #
-# Aufruf (mit -I, nur Standardbibliothek):
-#   python -I tools/daten/damodaran_firmen.py holen <Ordner>                      laedt indname.xlsx (etwa 8 MB, ein Abruf)
-#   python -I tools/daten/damodaran_firmen.py bauen <Ordner> [--stand=JJJJ-MM-TT] liest sie und schreibt die Datei
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation (with -I, standard library only):
+#   python -I tools/daten/damodaran_firmen.py holen <Ordner>                      downloads indname.xlsx (about 8 MB, one fetch)
+#   python -I tools/daten/damodaran_firmen.py bauen <Ordner> [--stand=JJJJ-MM-TT] reads it and writes the file
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 #
-# Pflege: Anfang Januar erscheint die neue Datei, zusammen mit pedata.xls. Beide im selben Lauf erneuern
-# (damodaran.py und dieses Werkzeug), damit Zahl und Liste in der App zusammenpassen. "bauen" vergleicht je Branche die
-# Zahl der Firmen mit welt/damodaran.json und meldet Abweichungen.
+# Maintenance: the new file appears at the beginning of January, together with pedata.xls. Renew both in the same run
+# (damodaran.py and this tool) so that the number and the list in the app match. "bauen" compares per industry the
+# number of firms with welt/damodaran.json and reports deviations.
 #
-# Schnittstelle der Datei:
-#   stand = Datum des Abrufs, ausgabe = Datum der Datei laut Server (Last-Modified), jahr = Jahr des Datenstands am Jahresende
-#   b = {Branchenname: [[Firmenname, "Boerse:Kuerzel"], ...]} nach Name sortiert, nur Land United States
+# Interface of the file:
+#   stand = date of the fetch, ausgabe = date of the file according to the server (Last-Modified), jahr = year of the data as of year-end
+#   b = {industry name: [[company name, "exchange:ticker"], ...]} sorted by name, only country United States
 
 import datetime
 import email.utils
@@ -43,7 +43,7 @@ KOPF_DATEI = "indname.kopf.json"
 BLATT = "By industry"
 LAND = "United States"
 SPALTEN = ["Company Name", "Exchange:Ticker", "Industry Group", "Primary Sector", "SIC Code", "Country"]
-# Grenzen der Plausibilitaet: Damodaran fuehrt rund 6.000 US-Firmen in rund 95 Branchen
+# Plausibility limits: Damodaran lists around 6,000 US firms in around 95 industries
 MIN_FIRMEN = 4000
 MIN_BRANCHEN = 80
 
@@ -77,7 +77,7 @@ def holen(ordner):
 
 
 def kuerzel_ohne_suffix(name, code):
-    # "Amazon.com, Inc. (NasdaqGS:AMZN)" mit Code "NasdaqGS:AMZN" wird zu "Amazon.com, Inc."
+    # "Amazon.com, Inc. (NasdaqGS:AMZN)" with code "NasdaqGS:AMZN" becomes "Amazon.com, Inc."
     name = re.sub(r"\s+", " ", name).strip()
     suffix = " (" + code + ")"
     if code and name.endswith(suffix):
@@ -86,7 +86,7 @@ def kuerzel_ohne_suffix(name, code):
 
 
 def firmen_aus_zeilen(zeilen):
-    """Zeilen des Blatts (erste Zeile mit den Spaltennamen) zu {Branche: [[Name, Code], ...]}; nur Land United States."""
+    """Rows of the sheet (first row with the column names) to {industry: [[name, code], ...]}; only country United States."""
     if not zeilen or [z.strip() for z in zeilen[0][: len(SPALTEN)]] != SPALTEN:
         raise SystemExit("Spaltenkopf verschoben: %s" % (zeilen[0] if zeilen else "leer"))
     je = {}
@@ -105,13 +105,13 @@ def firmen_aus_zeilen(zeilen):
 
 
 def jahr_der_ausgabe(ausgabe):
-    # Die Datei erscheint im Januar mit dem Stand vom Jahresende davor
+    # The file appears in January with the data as of the preceding year-end
     d = datetime.date.fromisoformat(ausgabe)
     return d.year - 1 if d.month <= 6 else d.year
 
 
 def abgleich(je, branchen_n):
-    """Branchen, deren Firmenzahl von welt/damodaran.json abweicht: [(Branche, Zahl der Karte, Zahl der Liste)]."""
+    """Industries whose number of firms deviates from welt/damodaran.json: [(industry, number on the card, number in the list)]."""
     return [(n, branchen_n[n], len(je.get(n, []))) for n in sorted(branchen_n) if branchen_n[n] != len(je.get(n, []))]
 
 

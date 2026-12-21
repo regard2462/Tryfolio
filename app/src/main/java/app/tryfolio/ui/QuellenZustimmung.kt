@@ -28,11 +28,11 @@ import app.tryfolio.engine.Quellenwahl
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.QuellenZustimmungTexte as T
 
-// Quellen mit inoffizieller Schnittstelle oder eingeschraenkten Bedingungen sind nach der Installation aus. Einschalten
-// zeigt den Hinweis zum Bestaetigen; ausschalten geht jederzeit. Alle Stellen (Datenquellen, Kurzanleitung, Hinweis ohne Kurse,
-// einmaliger Hinweis) benutzen dieselbe Einstellung (Quellenwahl.zustimmen, gespeichert in Settings.quellenZustimmung).
+// Sources with an unofficial interface or restricted terms are off after installation. Turning on
+// shows the notice to confirm; turning off is possible at any time. All places (data sources, quick guide, hint without prices,
+// one-time notice) use the same setting (Quellenwahl.zustimmen, stored in Settings.quellenZustimmung).
 
-// Hinweis zum Bestaetigen. onOk: Zustimmung wird gespeichert, danach schliesst der Dialog.
+// Notice to confirm. onOk: consent is stored, then the dialog closes.
 @Composable
 fun ZustimmungsDialog(quelle: Quellenrang.Quelle, onDismiss: () -> Unit) {
     val deutsch = I18n.lang == Lang.DE
@@ -53,19 +53,19 @@ fun ZustimmungsDialog(quelle: Quellenrang.Quelle, onDismiss: () -> Unit) {
     )
 }
 
-// Kennung der einmaligen Frage nach den Firmenlogos (seit 0.87)
+// ID of the one-time question about company logos (since 0.87)
 internal const val LOGOS_HINWEIS = "fmplogos-087"
 
-// Einmalige Frage "Firmenlogos von FMP laden?" beim Start (Neuinstallation nach der Einrichtung und dem Datenquellen-Hinweis,
-// bestehende Installationen beim naechsten Start). Zwei gleichwertige Knoepfe, nichts vorausgewaehlt; die Antwort wird gemerkt
-// und die Frage kommt nicht wieder. Die Wahl bleibt unter Profil > Datenquellen aenderbar.
+// One-time question "Firmenlogos von FMP laden?" (load company logos from FMP?) at start (new installation after setup and the data source notice,
+// existing installations at the next start). Two equal buttons, nothing preselected; the answer is remembered
+// and the question does not come back. The choice can still be changed under Profile > Data sources.
 @Composable
 fun LogosZustimmungHinweis(state: app.tryfolio.AppState) {
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
     val gesehen by app.tryfolio.market.Quellen.gesehen.collectAsStateWithLifecycle()
     val zugestimmt by Quellenwahl.zugestimmtFlow.collectAsStateWithLifecycle()
     if (Quellenrang.quelle(Quellenrang.Q.FMPLOGOS) == null) return
-    // Erst nach der Einrichtung und der Yahoo-Frage, damit nie zwei Fragen uebereinander stehen
+    // Only after setup and the Yahoo question, so that two questions never stack
     if (app.tryfolio.engine.QuellenFragen.naechste(einstellungen.onboarded, einstellungen.quellenHinweisGesehen, LOGOS_HINWEIS in gesehen, Quellenrang.Q.FMPLOGOS in zugestimmt) != app.tryfolio.engine.QuellenFragen.Frage.LOGOS) return
     AlertDialog(
         onDismissRequest = {},
@@ -96,7 +96,7 @@ fun QuellenSwitch(an: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = t
     )
 }
 
-// Zeile mit Name und Schalter fuer eine Quelle mit Zustimmung. Einschalten fragt erst den Hinweis ab.
+// Row with name and switch for a source with consent. Turning on first asks for the notice.
 @Composable
 fun ZustimmungsZeile(quelle: Quellenrang.Quelle, modifier: Modifier = Modifier) {
     val zugestimmt by Quellenwahl.zugestimmtFlow.collectAsStateWithLifecycle()
@@ -113,8 +113,8 @@ fun ZustimmungsZeile(quelle: Quellenrang.Quelle, modifier: Modifier = Modifier) 
     if (dialog) ZustimmungsDialog(quelle) { dialog = false }
 }
 
-// Zeile im Hinweis ohne Kurse: Satz "Quelle ist aus" und Schalter. Einschalten fragt erst den Hinweis ab, wenn die Zustimmung
-// fehlt; sonst schaltet es die Quelle wie die Seite Datenquellen ein (auch wenn der Nutzer sie dort abgeschaltet hatte).
+// Row in the hint without prices: sentence "Quelle ist aus" (source is off) and switch. Turning on first asks for the notice if consent
+// is missing; otherwise it turns the source on like the data sources page (even if the user had turned it off there).
 @Composable
 fun ZustimmungsHinweisZeile(quelle: Quellenrang.Quelle) {
     val deutsch = I18n.lang == Lang.DE
@@ -132,7 +132,7 @@ fun ZustimmungsHinweisZeile(quelle: Quellenrang.Quelle) {
     if (dialog) ZustimmungsDialog(quelle) { dialog = false }
 }
 
-// Einmaliger Hinweis beim ersten Start nach dem Update oder nach der Einrichtung ohne Besuch der Anleitungsseite zu den Datenquellen.
+// One-time notice at the first start after the update or after setup without visiting the guide page on data sources.
 @Composable
 fun QuellenZustimmungHinweis(state: app.tryfolio.AppState) {
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
@@ -141,7 +141,7 @@ fun QuellenZustimmungHinweis(state: app.tryfolio.AppState) {
     if (dialog) { ZustimmungsDialog(yahoo) { dialog = false; state.quellenHinweisGesehen() }; return }
     if (app.tryfolio.engine.QuellenFragen.naechste(einstellungen.onboarded, einstellungen.quellenHinweisGesehen, true, true) != app.tryfolio.engine.QuellenFragen.Frage.YAHOO) return
     AlertDialog(
-        // Nur eine Antwort (Einschalten oder Spaeter) merkt die Frage; Tippen daneben oder Zurueck lassen sie stehen
+        // Only an answer (turn on or later) remembers the question; tapping outside or back leave it open
         onDismissRequest = {},
         title = { Text(T.t("hinweis.titel")) },
         text = { Text(T.t("hinweis.text"), style = MaterialTheme.typography.bodyMedium) },

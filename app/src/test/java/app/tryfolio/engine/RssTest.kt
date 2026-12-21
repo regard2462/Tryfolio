@@ -11,7 +11,7 @@ class RssTest {
 
     private fun ts(s: String) = ZonedDateTime.parse(s).toInstant().toEpochMilli()
 
-    // Aufbau wie der Feed der Federal Reserve: Link in CDATA, einstellige Tageszahl, „GMT“, Beschreibung gleich Titel.
+    // Layout like the Federal Reserve's feed: link in CDATA, single-digit day number, „GMT“, description equal to title.
     private val fed = """<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>FRB: Press Releases</title>
 <item><title>Minutes of the Federal Open Market Committee, September 15-16, 2026</title>
 <link><![CDATA[https://www.federalreserve.gov/newsevents/pressreleases/monetary20261007a.htm]]></link>
@@ -25,7 +25,7 @@ class RssTest {
         assertEquals("Minutes of the Federal Open Market Committee, September 15-16, 2026", e.titel)
         assertEquals("https://www.federalreserve.gov/newsevents/pressreleases/monetary20261007a.htm", e.link)
         assertEquals(ts("2026-10-07T18:00:00Z"), e.zeit)
-        assertEquals("", e.zusammenfassung)          // gleich dem Titel: weggelassen
+        assertEquals("", e.zusammenfassung)          // equal to the title: omitted
         assertEquals("Federal Reserve", e.quellenText)
         assertEquals(setOf(Rss.Kategorie.ZENTRALBANKEN), e.kategorien)
     }
@@ -50,7 +50,7 @@ class RssTest {
         val e = Rss.lesen(text, "Destatis", Rss.Kategorie.KONJUNKTUR).single()
         assertEquals("Auftragseingang gestiegen: Öl, Süßwaren", e.titel)
         assertEquals(ts("2026-10-07T06:00:00Z"), e.zeit)
-        // Ohne Angabe gilt UTF-8, eine BOM wird entfernt.
+        // Without a declaration UTF-8 applies, a BOM is removed.
         val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "<rss>ä</rss>".toByteArray(Charsets.UTF_8)
         assertEquals("<rss>ä</rss>", Rss.text(bom))
     }
@@ -117,10 +117,10 @@ class RssTest {
 
     @Test
     fun usZoneAbbreviationsRdfItemsAndDatePrefixes() {
-        // BEA: Zeit mit „EDT“
+        // BEA: time with „EDT“
         assertEquals(ts("2026-10-06T12:30:00Z"), Rss.zeit("Tue, 06 Oct 2026 08:30:00 EDT"))
         assertEquals(ts("2026-10-06T13:30:00Z"), Rss.zeit("Tue, 06 Oct 2026 08:30:00 EST"))
-        // SNB: RDF-Eintraege mit Attribut, Zeit in dc:date, Datum vor dem Titel
+        // SNB: RDF entries with attribute, time in dc:date, date before the title
         val snb = """<rdf:RDF><item rdf:about="https://www.snb.ch/x"><title>2026-10-07 - Antoine Martin: The SNB and its monetary policy</title>
 <link>https://www.snb.ch/de/x</link><dc:date>2026-10-07T12:15:00Z</dc:date></item></rdf:RDF>"""
         val e = Rss.lesen(snb, "Schweizerische Nationalbank", Rss.Kategorie.ZENTRALBANKEN).single()
@@ -140,7 +140,7 @@ class RssTest {
         assertEquals("x.com  Yahoo Finance", zurueck[1].quellenText)
         assertEquals(1000L, zurueck[1].zeit)
         assertEquals(setOf(Rss.Kategorie.GEMERKT), zurueck[1].kategorien)
-        // Noch einmal umschalten entfernt.
+        // Toggling once more removes.
         assertEquals(listOf("https://x.com/b"), Rss.umschalten(zurueck, a).map { it.link })
         assertTrue(Rss.gemerktLesen("kaputt\nnoch\tkaputt").isEmpty())
     }
@@ -148,18 +148,18 @@ class RssTest {
     @Test
     fun everyProviderHasSourcesAndSubcategories() {
         val q = Rss.eingebaut(deutsch = true)
-        // Dienste mit eigenem Schluessel kommen erst mit dem Schluessel dazu.
+        // Services with own key are only added with the key.
         val mitSchluessel = setOf(Rss.Anbieter.GUARDIAN, Rss.Anbieter.FINNHUB, Rss.Anbieter.ALPHAVANTAGE)
         val feste = Rss.Anbieter.entries - setOf(Rss.Anbieter.ALLE, Rss.Anbieter.WICHTIG, Rss.Anbieter.DEPOT, Rss.Anbieter.EIGENE, Rss.Anbieter.GEMERKT) - mitSchluessel
         for (a in feste) assertTrue(a.name, q.any { it.anbieter == a })
         for (a in mitSchluessel) assertTrue(a.name, Rss.mitSchluessel("g", "f", "a").any { it.anbieter == a })
-        // Themen bei Yahoo, Haeuser bei den Notenbanken, keine bei MarketWatch.
+        // Topics at Yahoo, houses at the central banks, none at MarketWatch.
         assertEquals(listOf("MAERKTE", "UNTERNEHMEN", "ROHSTOFFE_DEVISEN", "KRYPTO"), Rss.unterkategorien(Rss.Anbieter.YAHOO, q).map { it.unter })
         assertEquals(listOf("EZB", "Fed", "Bank of England", "Bundesbank", "SNB", "BIZ", "BoC", "EZB-Blog", "Fed Reden", "BoJ", "RBNZ", "Riksbank", "BIS Research", "RBI"), Rss.unterkategorien(Rss.Anbieter.NOTENBANKEN, q).map { it.kurz })
         assertEquals(1, Rss.unterkategorien(Rss.Anbieter.MARKETWATCH, q).size)
         assertEquals(1, Rss.unterkategorien(Rss.Anbieter.REUTERS, q).size)
         assertEquals("ECB", Rss.eingebaut(deutsch = false).first { it.schluessel == "ezb" }.kurz)
-        // Eigene Feeds bilden je eine Unterkategorie.
+        // Own feeds each form a subcategory.
         val eigen = Rss.eigene("", "https://example.org/feed.xml")
         assertEquals(Rss.Anbieter.EIGENE, eigen.anbieter)
         assertEquals("example.org", eigen.kurz)
@@ -173,7 +173,7 @@ class RssTest {
         for (k in fest) assertTrue(k.name, de.any { it.kategorie == k })
         assertEquals(de.size, de.map { it.schluessel }.toSet().size)
         assertTrue(de.all { it.adresse.startsWith("https://") })
-        // tagesschau.de erlaubt hoechstens 60 Abrufe je Stunde: zwei Feeds mit je fuenf Minuten Abstand.
+        // tagesschau.de allows at most 60 fetches per hour: two feeds with five minutes spacing each.
         assertTrue(de.filter { it.adresse.contains("tagesschau.de") }.all { it.abstandMs >= 5 * 60_000L })
     }
 }

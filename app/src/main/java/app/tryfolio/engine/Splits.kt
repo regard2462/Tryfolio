@@ -7,17 +7,17 @@ import app.tryfolio.data.Transaction
 import app.tryfolio.data.TxType
 import kotlin.math.abs
 
-// Aktiensplits im Uebungsdepot. Yahoo rechnet alte Kurse und Dividenden rueckwirkend auf die neue Stueckzahl um;
-// damit Depotwert, Einstand, Auftraege und Alarme dazu passen, geht ein Split auf alles, was am Wert haengt:
-// Stueckzahl mal Verhaeltnis, Einstand, Limit- und Stoppkurse, Alarmmarken und Watchlist-Kurse durch das Verhaeltnis.
-// Derivate auf den Wert bekommen wie bei echten Emittenten angepasste Basispreise, Schwellen und
-// Bezugsverhaeltnisse, ihr Preis bleibt gleich. Es zaehlt nur, was vor dem Split bestand; uebernommene Positionen
-// erst ab der Uebernahme, weil der Broker den Split dort schon gebucht hat. Jeder Split wird einmal gebucht
-// (Buchung SPLIT am Splittag), ein zweiter Aufruf aendert nichts.
+// Stock splits in the practice portfolio. Yahoo retroactively converts old prices and dividends to the new share count;
+// so that portfolio value, cost basis, orders and alerts match, a split is applied to everything attached to the security:
+// share count times ratio, cost basis, limit and stop prices, alert marks and watchlist prices divided by the ratio.
+// Derivatives on the security get, as with real issuers, adjusted strikes, thresholds and
+// subscription ratios, their price stays the same. Only what existed before the split counts; transferred positions
+// only from the transfer on, because the broker has already booked the split there. Each split is booked once
+// (booking SPLIT on the split day), a second call changes nothing.
 object Splits {
     private const val TAG = 86_400_000L
 
-    // t Beginn des Splittags; zaehler:nenner wie bei Yahoo, 10:1 heisst aus einer Aktie werden zehn.
+    // t start of the split day; zaehler:nenner as at Yahoo, 10:1 means one share becomes ten.
     data class Split(val t: Long, val zaehler: Double, val nenner: Double) {
         val verhaeltnis: Double get() = zaehler / nenner
         val text: String get() = "${zahl(zaehler)}:${zahl(nenner)}"
@@ -37,8 +37,8 @@ object Splits {
             val d = p.derivative
             when {
                 d == null && p.key == symbol && p.openedAt < s.t && (p.importedAt < s.t || account.transactions.any { it.posKey == symbol && it.importedAt > 0 }) -> {
-                    // Stueck, die erst nach dem Split dazukamen, sind schon in neuen Einheiten; ebenso Uebernahmen nach dem
-                    // Split, deren Buchung das alte Kaufdatum traegt (importedAt)
+                    // Shares that were added only after the split are already in new units; likewise transfers after the
+                    // split whose booking carries the old purchase date (importedAt)
                     val nachSplitUebernommen = account.transactions
                         .filter { it.posKey == symbol && it.type == TxType.BUY && it.importedAt >= s.t && it.ts < s.t }.sumOf { it.qty }
                     val danach = account.transactions.filter { it.posKey == symbol && it.ts >= s.t }
@@ -46,7 +46,7 @@ object Splits {
                     val alt = (p.qty - danach).coerceAtLeast(0.0)
                     val qty = alt * r + (p.qty - alt)
                     betroffen = true
-                    // Posten tragen die Uebernahmezeit nicht: bei gemischtem Bestand gilt der Einstand als ein Posten
+                    // Lots do not carry the transfer time: with a mixed holding the cost basis counts as one lot
                     val posten = if (p.lots.isEmpty() || nachSplitUebernommen > 0) emptyList() else Posten.split(p.lots, r, s.t)
                     if (qty > 0) p.copy(qty = qty, avgPrice = p.invested / qty, lots = posten) else p
                 }
@@ -84,14 +84,14 @@ object Splits {
             id = txId, ts = s.t, type = TxType.SPLIT, title = name, subtitle = s.text, qty = pos?.qty ?: 0.0,
             symbol = symbol, key = symbol, tag = "SPLIT", extra = r,
         )
-        // Aktien, die verkaufte Calls decken, in neuen Einheiten
+        // Shares that cover sold calls, in new units
         return StillhalterDepot.split(
             hebelWatch.copy(positions = positionen, orders = orders, alerts = alarme, watchMeta = watch, transactions = account.transactions + tx), symbol, r,
         )
     }
 
-    // Wert eines Derivats bleibt gleich: Basispreis und Schwelle durch r, Bezugsverhaeltnis durch r (ein Zertifikat
-    // bezieht sich danach auf r-mal so viele neue Aktien), Referenzkurs der Faktor-Zertifikate durch r.
+    // The value of a derivative stays the same: strike and threshold divided by r, subscription ratio divided by r (a certificate
+    // then refers to r times as many new shares), reference price of factor certificates divided by r.
     private fun derivat(d: Derivative, r: Double): Derivative =
         d.copy(strike = d.strike / r, barrier = d.barrier / r, ratio = d.ratio / r, factorRef = d.factorRef / r)
 }

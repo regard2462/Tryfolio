@@ -2,25 +2,25 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.Candle
 
-// [0.83] Kursreihe des Exports: Schlusskurse bis zum letzten abgeschlossenen Handelstag, dahinter (wenn der Handel noch laeuft oder der
-// Handelstag nicht abgeschlossen ist) der aktuelle Kurs als eigener Punkt. Der aktuelle Kurs ist kein Schlusskurs: er zaehlt nicht in
-// "hoechster" und "tiefster Schlusskurs" und nicht als Hoch fuer den Abstand zum Jahreshoch.
+// [0.83] price series of the export: closing prices up to the last completed trading day, after that (if trading is still running or the
+// trading day is not finished) the current price as its own point. The current price is not a closing price: it does not count in
+// "hoechster" and "tiefster Schlusskurs" and not as the high for the distance to the 52-week high.
 object ExportSchluss {
     private const val TAG_MS = 86_400_000L
 
-    // So lange gilt ein Kurs hoechstens als laufend: aelter kann er nicht der Stand eines noch nicht abgeschlossenen Handelstags sein
+    // a price counts as running for at most this long: if older, it cannot be the state of a trading day that is not yet finished
     private const val LAUFEND_MS = 18 * 3_600_000L
 
-    // kerzen: alle Punkte der Reihe (der letzte ist der aktuelle Kurs, wenn letzterAktuell gilt)
+    // kerzen: all points of the series (the last is the current price if letzterAktuell applies)
     class Reihe(val kerzen: List<Candle>, val letzterAktuell: Boolean) {
-        // Nur Schlusskurse: ohne den aktuellen Kurs
+        // closing prices only: without the current price
         val schluss: List<Candle> get() = if (letzterAktuell && kerzen.size > 1) kerzen.dropLast(1) else kerzen
     }
 
-    // k: Tageskerzen (aelteste zuerst), kurs: aktueller Kurs in Handelswaehrung, ms: Boersenzeit des Kurses, zustand: Sitzungszustand der
-    // Quelle (REGULAR, PRE, POST, CLOSED ...; leer = unbekannt), jetzt: Zeitpunkt des Exports.
-    // Handelstag abgeschlossen (Schlusskurs): die Boerse meldet CLOSED oder POSTPOST, oder der Kurs ist aelter als 18 Stunden.
-    // Nachboerse (POST): die regulaere Sitzung ist vorbei, ihr Schluss bleibt, der Nachboersenkurs kommt als aktueller Punkt dahinter.
+    // k: daily candles (oldest first), kurs: current price in trading currency, ms: exchange time of the price, zustand: session state of the
+    // source (REGULAR, PRE, POST, CLOSED ...; empty = unknown), jetzt: time of the export.
+    // Trading day finished (closing price): the exchange reports CLOSED or POSTPOST, or the price is older than 18 hours.
+    // After hours (POST): the regular session is over, its close remains, the after-hours price follows as the current point.
     fun reihe(k: List<Candle>, kurs: Double?, ms: Long, zustand: String, jetzt: Long): Reihe {
         val letzte = k.lastOrNull() ?: return Reihe(k, false)
         if (kurs == null || !(kurs > 0.0) || ms <= 0L) return Reihe(k, false)
@@ -37,7 +37,7 @@ object ExportSchluss {
         return Reihe(kerzen, !geschlossen)
     }
 
-    // Hoechster und tiefster Schlusskurs mit Index in der Liste der Schlusskurse; null ohne Kurse
+    // highest and lowest closing price with index in the list of closing prices; null without prices
     class Spanne(val hoch: Double, val iHoch: Int, val tief: Double, val iTief: Int)
 
     fun spanne(schluss: List<Double>): Spanne? {
@@ -47,7 +47,7 @@ object ExportSchluss {
         return Spanne(hoch, schluss.indexOf(hoch), tief, schluss.indexOf(tief))
     }
 
-    // Abstand des aktuellen Kurses zum hoechsten Schlusskurs als Anteil (negativ = darunter); null ohne Kurse
+    // distance of the current price from the highest closing price as a fraction (negative = below); null without prices
     fun abstandZumHoch(schluss: List<Double>, aktuell: Double): Double? {
         val hoch = schluss.maxOrNull()?.takeIf { it > 0.0 } ?: return null
         return if (aktuell > 0.0) aktuell / hoch - 1.0 else null

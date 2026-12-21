@@ -9,23 +9,23 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Export einer Aktie: Kurzuebersicht (eine Seite) und Bericht (mehrere Seiten). Alle Daten kommen fertig in ExportDaten
-// (ui/ExportAktie.kt laedt und rechnet); hier entsteht nur der Seitenaufbau. Ein Kapitel erscheint nur, wenn es Daten hat.
-// Keine Empfehlungssprache: Zahlen und neutrale Einordnung. Jede Seite traegt die Fussnote "Keine Anlageberatung".
+// Export of a stock: short overview (one page) and report (several pages). All data arrives ready in ExportDaten
+// (ui/ExportAktie.kt loads and computes); only the page layout is built here. A chapter appears only if it has data.
+// No recommendation language: numbers and neutral assessment. Every page carries the footnote "Keine Anlageberatung".
 
-// ------------------------------------------------------------ Daten
+// ------------------------------------------------------------ Data
 
 class ExportDaten(
     val symbol: String,
     val name: String,
-    // Handelswaehrung des Kurses
+    // trading currency of the price
     val waehrung: String = "",
     val kurs: Double? = null,
-    // Veraenderung zum Vortag in Prozent
+    // change from the previous day in percent
     val aenderung: Double? = null,
-    // Datum und Uhrzeit der Erstellung, schon als Text
+    // date and time of creation, already as text
     val stand: String = "",
-    // Schlusskurse eines Jahres, aelteste zuerst, mit Anfangs- und Enddatum als Text
+    // closing prices of one year, oldest first, with start and end date as text
     val kurve: List<Double> = emptyList(),
     val kurveVon: String = "",
     val kurveBis: String = "",
@@ -34,32 +34,32 @@ class ExportDaten(
     val land: String = "",
     val mitarbeiter: Int = 0,
     val beschreibung: String = "",
-    // Beschreibung stammt aus Wikipedia (CC BY-SA, Quellenangabe)
+    // description comes from Wikipedia (CC BY-SA, source attribution)
     val beschreibungWikipedia: Boolean = false,
     val segmente: List<Konzern.Segment> = emptyList(),
-    // Umsatz nach Segment, Region und Grosskunde aus dem Jahresbericht der SEC (null ohne Auswertung)
+    // revenue by segment, region and major customer from the SEC annual report (null without analysis)
     val umsatzBericht: app.tryfolio.market.SecBericht.Auswertung? = null,
-    // Ausblick des Managements im Wortlaut der Firma aus der juengsten Quartalsmeldung (null ohne)
+    // management outlook in the company's own wording from the latest quarterly release (null if none)
     val ausblick: app.tryfolio.market.Ausblick.Fund? = null,
-    // Jahresabschluesse, aelteste zuerst; jahreWaehrung ist die Berichtswaehrung
+    // annual financial statements, oldest first; jahreWaehrung is the reporting currency
     val jahre: List<Qualitaet.Jahr> = emptyList(),
     val jahreWaehrung: String = "",
-    // Bilanzsumme und Verbindlichkeiten aus dem Profil, wenn es keine Jahresabschluesse gibt
+    // total assets and liabilities from the profile when there are no annual financial statements
     val bilanzProfil: Pair<Double, Double>? = null,
     val piotroski: Qualitaet.Piotroski? = null,
     val altman: Qualitaet.Altman? = null,
     val multiplikatoren: Multiplikatoren? = null,
     val modelle: List<ModellZeile> = emptyList(),
-    // Gesamturteil aus den Bewertungsmodellen (Anschluss q81b)
+    // overall verdict from the valuation models (connection q81b)
     val urteil: Urteil? = null,
-    // [0.86] Eingepreistes und bisheriges Wachstum aus derselben Rechnung wie die Seite (null: Rechnung aus den Jahresabschluessen)
+    // [0.86] priced-in and past growth from the same calculation as the page (null: calculation from the annual financial statements)
     val wachstum: Wachstum? = null,
     val analysten: Analysten? = null,
-    // [0.83] Schaetzungsrevisionen der Analysten (laufendes und naechstes Jahr), leer ohne Daten
+    // [0.83] analyst estimate revisions (current and next year), empty without data
     val revisionen: List<Revisionen.Zeile> = emptyList(),
     val dividende: DividendenUeberblick.Werte? = null,
     val insider: List<InsiderZeile> = emptyList(),
-    // Kennungen der Insiderquellen (Quellenbuendel: sec, bafin, europa, welt, nasdaq)
+    // IDs of the insider sources (source bundles: sec, bafin, europa, welt, nasdaq)
     val insiderQuellen: List<String> = emptyList(),
     val halter: List<Halter> = emptyList(),
     val historie: List<Historie> = emptyList(),
@@ -68,124 +68,124 @@ class ExportDaten(
     val szenarien: SzenarienDaten? = null,
     val markt: MarktDaten? = null,
     val nachrichten: List<Nachricht> = emptyList(),
-    // Kurszeit der Quelle als fertiger Text (leer, wenn unbekannt)
+    // price time of the source as finished text (empty if unknown)
     val kursStand: String = "",
-    // Zeitpunkte der Kurve in ms (gleich lang wie kurve, leer ohne Angabe), fuer Datum von Hoch und Tief
+    // times of the curve points in ms (same length as kurve, empty if not given), for the date of high and low
     val kurveZeit: List<Long> = emptyList(),
-    // [0.83] Der letzte Punkt der Kurve ist der aktuelle Kurs, kein Schlusskurs (Handel laeuft oder Handelstag nicht abgeschlossen)
+    // [0.83] the last point of the curve is the current price, not a closing price (trading is running or trading day not finished)
     val kurveAktuell: Boolean = false,
-    // Grund, warum es keine Einstufung gibt (leer, wenn es eine gibt oder nichts zu sagen ist)
+    // reason why there is no rating (empty if there is one or there is nothing to say)
     val keineEinstufung: String = "",
-    // Wert einer Einheit der Handelswaehrung in Euro (0 = unbekannt); die Dividenden werden damit in die Handelswaehrung gerechnet
+    // value of one unit of the trading currency in euros (0 = unknown); used to convert the dividends into the trading currency
     val eurJeEinheit: Double = 0.0,
-    // Anzahl der Nachrichten vor dem Aussortieren
+    // number of news items before filtering out
     val nachrichtenGesamt: Int = 0,
-    // ETF und Kryptowerte: Kennzahlen als fertige Zeilen (Bezeichnung, Wert) und Listen mit Balken (groesste Positionen, Branchen, Laender)
+    // ETFs and crypto: metrics as finished rows (label, value) and lists with bars (largest positions, sectors, countries)
     val kennzahlen: List<Pair<String, String>> = emptyList(),
     val kennzahlenTitel: String = "",
     val balkenListen: List<BalkenListe> = emptyList(),
-    // ETF und Kryptowerte: Hinweise unter den Kennzahlen (Schwankung erklaert, Risiko)
+    // ETFs and crypto: notes below the metrics (volatility explained, risk)
     val kennzahlenHinweise: List<String> = emptyList(),
-    // Waage (Fuer und Wider) der Wertpapierseite mit ihren Punkten und Gewichten
+    // scale (pros and cons) of the security page with its points and weights
     val waage: WaageDaten? = null,
-    // Ende des letzten Geschaeftsjahrs laut Anbieter (JJJJ-MM-TT), wenn es vom Monatsende der Jahrestabelle abweicht (Apple: letzter Samstag im September)
+    // end of the last fiscal year per provider (YYYY-MM-DD) when it differs from the month end of the annual table (Apple: last Saturday of September)
     val letztesJahrEnde: String = "",
-    // Texte aus dem 10-K im Wortlaut der Firma (Geschaeftsmodell, Segmente, Wettbewerber, Risiken); null ohne
+    // texts from the 10-K in the company's own wording (business model, segments, competitors, risks); null if none
     val firmentext: app.tryfolio.market.BerichtText.Firmentext? = null,
-    // [0.82] Umsatzanteil unter den groessten boersennotierten Firmen der Branche (Naeherung, kein Marktanteil); null ohne mindestens drei Firmen
+    // [0.82] revenue share among the largest listed companies of the industry (approximation, not a market share); null without at least three companies
     val umsatzAnteil: app.tryfolio.market.UmsatzAnteil.Ergebnis? = null,
-    // Block "Was zuletzt passiert ist" (Quartal, Ausblick gegen Erwartung, Kursreaktion, wichtigste Nachrichten); null ohne
+    // block "Was zuletzt passiert ist" (quarter, outlook vs. expectation, price reaction, most important news); null if none
     val aktuell: Aktuell? = null,
-    // Laender der groessten Umsatzregionen mit ihrer Laenderwertung (nur mit Regionsdaten aus dem Jahresbericht)
+    // countries of the largest revenue regions with their country score (only with region data from the annual report)
     val umsatzLaender: List<UmsatzLand> = emptyList(),
-    // Rechenwege zu Modellen (etwa Ertragswert), fertige Saetze
+    // calculation steps for models (e.g. earnings value), finished sentences
     val modellNotizen: List<String> = emptyList(),
-    // Schlagzeile, die einen Fuehrungswechsel meldet (leer ohne); der Bericht setzt dann den Hinweis, die Besetzung zu pruefen
+    // headline reporting a leadership change (empty if none); the report then adds the note to check who holds the positions
     val fuehrungswechsel: String = "",
-    // [0.83] Kapitalverwendung und Schuldenfaelligkeiten aus den SEC-Jahresberichten (US-Firmen in Dollar); null ohne
+    // [0.83] capital use and debt maturities from the SEC annual reports (US companies in dollars); null if none
     val kapital: Kapitalverwendung.Ergebnis? = null,
-    // [0.85] US-Bankqualitaet der FDIC (BankFind Suite, Public Domain); null ausserhalb US-Banken
+    // [0.85] US bank quality from the FDIC (BankFind Suite, public domain); null outside US banks
     val fdic: app.tryfolio.market.FdicApi.Kennzahlen? = null,
-    // [0.85] Yahoo Finance wurde fuer diesen Export aktiviert/genutzt (Quellenverzeichnis nennt Yahoo nur dann)
+    // [0.85] Yahoo Finance was activated/used for this export (the source directory names Yahoo only then)
     val yahooGenutzt: Boolean = false,
-    // [0.85] IANA-Zeitzone fuer Kurs- und Nachrichtendaten (leer = UTC)
+    // [0.85] IANA time zone for price and news data (empty = UTC)
     val zeitZone: String = "",
-    // [0.84] Form 144 (angekuendigte Verkaeufe), Schedule 13D/13G (grosse Halter) und Form N-PX der SEC; leer ohne Daten
+    // [0.84] Form 144 (announced sales), Schedule 13D/13G (large holders) and Form N-PX of the SEC; empty without data
     val secVerkaeufe: List<app.tryfolio.market.SecFormen.Verkauf> = emptyList(),
     val secHalter: List<app.tryfolio.market.SecFormen.Halter> = emptyList(),
     val npx: app.tryfolio.market.SecFormen.NpxUebersicht? = null,
-    // [0.84] Basisnetz (Branche, Index, Vergleichsfirmen, bekannte Halter), wenn es kein brauchbares Organigramm gibt: Rolle, Name, Wert
+    // [0.84] base network (industry, index, peers, known holders) when there is no usable org chart: role, name, value
     val basisNetz: List<Triple<String, String, String>> = emptyList(),
-    // [0.84] Volatilitaetskegel aus den Tagesschlusskursen (ohne Optionsdaten)
+    // [0.84] volatility cone from the daily closing prices (without options data)
     val kegel: VolaKegel084.Ergebnis? = null,
-    // [0.84] Bitcoin-On-Chain-Kennzahlen stehen in den Kennzahlen (mempool.space als Quelle)
+    // [0.84] Bitcoin on-chain metrics are in the metrics (mempool.space as source)
     val onChainGenutzt: Boolean = false,
 ) {
-    // Quellen mit Lizenz oder Bedingung (Name, Lizenz), aus der Quellenliste der App; ExportBauer setzt sie nach den Kapiteln
+    // sources with license or condition (name, license), from the app's source list; ExportBauer places them after the chapters
     var quellen: List<Pair<String, String>> = emptyList()
 
-    // Kapitel ohne Daten mit dem Grund als fertigem Text (Schluessel ist der Name des Kapitels); ExportBauer setzt sie
+    // chapters without data with the reason as finished text (key is the name of the chapter); ExportBauer places them
     var luecken: List<Pair<String, String>> = emptyList()
 
-    // Quellen zu Kennungen (Name, Lizenz); ExportBauer setzt sie, die Kurzuebersicht nennt nur die Quellen der gezeigten Karten
+    // sources for IDs (name, license); ExportBauer sets them, the short overview names only the sources of the cards shown
     var quellenAufloeser: ((List<String>) -> List<Pair<String, String>>)? = null
 
-    // noetig: im Kurs steckendes Wachstum (Prozent pro Jahr), ziel: KGV am Ende der zehn Jahre, bisher: Gewinnwachstum pro Jahr aus den
-    // Jahresgewinnen von von bis bis (Geschaeftsjahre), erwartet: Wachstum laut Gewinnschaetzung
+    // noetig: growth contained in the price (percent per year), ziel: P/E at the end of the ten years, bisher: earnings growth per year from the
+    // annual earnings from von to bis (fiscal years), erwartet: growth according to the earnings estimate
     class Wachstum(val noetig: ReverseDcf.Ergebnis, val ziel: Double, val bisher: Double?, val von: String?, val bis: String?, val erwartet: Double?)
 
     class Multiplikatoren(
         val kgv: Double? = null, val kgvErwartet: Double? = null, val kbv: Double? = null, val kuv: Double? = null, val evEbitda: Double? = null,
         val boersenwert: Double? = null, val unternehmenswert: Double? = null, val gewinnJeAktie: Double? = null, val brancheKgv: Double? = null,
-        // brancheKgv ist der US-Branchendurchschnitt (sonst der Median der Vergleichsaktien)
+        // brancheKgv is the US industry average (otherwise the median of the peer stocks)
         val brancheDamodaran: Boolean = false,
-        // Erwartetes KGV, das nicht gezeigt wird, weil die Gewinnschaetzung stark vom aktuellen Gewinn abweicht (Wert der Quelle)
+        // forward P/E that is not shown because the earnings estimate differs strongly from current earnings (the source's value)
         val kgvErwartetAus: Double? = null,
-        // Das erwartete KGV nennt der Anbieter nicht, es ist die Schaetzung der App (wie auf der Wertpapierseite)
+        // the provider does not give the forward P/E, it is the app's estimate (as on the security page)
         val kgvErwartetGeschaetzt: Boolean = false,
     ) {
         val leer: Boolean get() = listOf(kgv, kgvErwartet, kbv, kuv, evEbitda, boersenwert, unternehmenswert).all { it == null }
     }
 
-    // Anschluss fuer die Bewertungsmodelle (engine/Bewertungsmodelle.kt, Auftrag q81b): eine Zeile je Modell. wert und
-    // annahmen sind fertige Texte in der Sprache der App.
-    // abstand: Abstand des Werts zum Kurs als Text (leer ohne Angabe)
-    // zahl: der Wert als Zahl (fuer die Auswahl niedrigster, mittlerer, hoechster), null ohne Angabe
+    // Connection for the valuation models (engine/Bewertungsmodelle.kt, task q81b): one row per model. wert and
+    // annahmen are finished texts in the app's language.
+    // abstand: distance of the value from the price as text (empty if not given)
+    // zahl: the value as a number (for picking lowest, middle, highest), null if not given
     class ModellZeile(val modell: String, val wert: String, val annahmen: String, val abstand: String = "", val zahl: Double? = null)
 
-    // Gesamturteil: einstufung (Unterbewertet, Fair bewertet, Überbewertet) und einordnung als fertige Texte, kursziel in Handelswaehrung,
-    // sicherheitsmarge als Anteil, methode in einer Zeile (Verfahren und Annahmen)
-    // spanne: Spanne der Modellwerte als Text (leer ohne Angabe)
-    // stufe: Einstufung nach Marge und Waage (Farbe), herleitung: Rechenweg als Zeilen, grenzen: Grenzen der Methode als
-    // Zeilen, grenzeKurz: was die Einordnung nicht bedeutet (alles fertige Texte)
-    // spanneAlle: niedrigster bis hoechster Wert aller gelisteten Modelle als Text; grund: ein Satz, warum diese Einstufung
-    // (Marge gegen die Schwellen); anzahl: Zahl der Modellwerte in der Spanne
+    // Overall verdict: einstufung (Unterbewertet, Fair bewertet, Überbewertet) and einordnung as finished texts, kursziel in trading currency,
+    // sicherheitsmarge as a fraction, methode in one line (method and assumptions)
+    // spanne: range of the model values as text (empty if not given)
+    // stufe: rating by margin and scale (color), herleitung: calculation steps as lines, grenzen: limits of the method as
+    // lines, grenzeKurz: what the assessment does not mean (all finished texts)
+    // spanneAlle: lowest to highest value of all listed models as text; grund: one sentence on why this rating
+    // (margin against the thresholds); anzahl: number of model values in the range
     class Urteil(
         val einstufung: String, val kursziel: Double?, val sicherheitsmarge: Double?, val einordnung: String, val methode: String,
         val spanne: String = "", val waehrung: String = "",
         val stufe: Bewertungsmodelle.Einstufung? = null, val herleitung: List<String> = emptyList(), val grenzen: List<String> = emptyList(),
         val grenzeKurz: String = "", val spanneAlle: String = "", val grund: String = "", val anzahl: Int = 0,
-        // Warnung zur Belastbarkeit (zu wenige Modelle, uneinige Modelle), leer ohne
+        // warning about reliability (too few models, models disagree), empty if none
         val warnung: String = "",
-        // Was der Median der Modelle allein ergaeben haette (Einstufung/Einordnung), fuer das Urteil "Uneinheitlich"
+        // what the median of the models alone would have yielded (einstufung/einordnung), for the verdict "Uneinheitlich"
         val medianAussage: String = "",
     )
 
-    // note: Mittelwert der Analystenurteile (1 bis 5, 1 = beste Note); Ziele in Handelswaehrung
-    // waehrung: Waehrung der Ziele, wenn sie von der Handelswaehrung abweicht und nicht umgerechnet werden konnte (sonst leer)
+    // note: average of the analyst verdicts (1 to 5, 1 = best grade); targets in trading currency
+    // waehrung: currency of the targets if it differs from the trading currency and could not be converted (otherwise empty)
     class Analysten(val anzahl: Int, val note: Double?, val zielTief: Double?, val zielMittel: Double?, val zielHoch: Double?, val waehrung: String = "")
 
-    // datum: JJJJ-MM-TT; wert null, wenn die Meldung keinen Betrag nennt; waehrung des Werts
-    // pk: Personenkennung anonymisierter nahestehender Personen (leer bei benannten Personen), haelt Personen getrennt
+    // datum: YYYY-MM-DD; wert null if the filing gives no amount; waehrung of the value
+    // pk: person ID of anonymized related persons (empty for named persons), keeps persons apart
     class InsiderZeile(val datum: String, val person: String, val rolle: String, val kauf: Boolean, val wert: Double?, val waehrung: String = "USD", val pk: String = "")
 
-    // anteil in Prozent der Stimmrechte (Meldungen nach WpHG)
-    // anzahl: Zahl der Meldungen mit demselben Anteil, die zu dieser Zeile zusammengefasst sind (Zurechnungen)
-    // alt: die Meldung ist aelter als zwei Jahre
+    // anteil in percent of voting rights (notifications under the WpHG)
+    // anzahl: number of notifications with the same share that are combined into this row (attributions)
+    // alt: the notification is older than two years
     class Halter(val name: String, val anteil: Double, val datum: String, val anzahl: Int = 1, val alt: Boolean = false)
 
-    // Ein Punkt der Waage: Seite, Gewicht und Text in der Sprache des Exports
-    // schluessel: Kennung der Aussage in der Waage (BullBear.Punkt.schluessel), leer ohne Angabe
+    // one point of the scale: side, weight and text in the language of the export
+    // schluessel: ID of the statement in the scale (BullBear.Punkt.schluessel), empty if not given
     class WaagePunkt(val dafuer: Boolean, val gewicht: Double, val text: String, val schluessel: String = "")
 
     class WaageDaten(val wert: Int, val punkte: List<WaagePunkt>) {
@@ -193,72 +193,72 @@ class ExportDaten(
         val dagegen: Double get() = punkte.filter { !it.dafuer }.sumOf { it.gewicht }
     }
 
-    // Bewertung gegen die eigene Geschichte, dieselbe Rechnung wie die Karte der App (Historie078.bandAnsicht): ein Vielfaches
-    // (art: KGV, KUV, KCV, EV_EBITDA, KBV) mit den Wochenwerten der ganzen Reihe, aelteste zuerst. von und bis: Jahre der ersten und letzten
-    // Woche als Text. unten und oben: 10. und 90. Perzentil. rang: Anteil der Wochen mit gleich hohem oder niedrigerem Vielfachen als heute
-    // (null ohne heutigen Wert). berichte: Zahl der Stichtage, aus denen die Reihe stammt. zeitraeume: die kuerzeren Zeitraeume (3, 5, 10 Jahre).
-    // kapitelWert: das Vielfache im Kapitel Bewertung, wenn es von heute deutlich abweicht.
+    // Valuation against its own history, the same calculation as the app's card (Historie078.bandAnsicht): one multiple
+    // (art: KGV, KUV, KCV, EV_EBITDA, KBV) with the weekly values of the whole series, oldest first. von and bis: years of the first and last
+    // week as text. unten and oben: 10th and 90th percentile. rang: share of weeks with a multiple equal to or lower than today's
+    // (null without a current value). berichte: number of reporting dates the series comes from. zeitraeume: the shorter periods (3, 5, 10 years).
+    // kapitelWert: the multiple in the valuation chapter if it differs clearly from today's.
     class Historie(
         val art: String, val werte: List<Double>, val median: Double?, val heute: Double?, val von: String = "", val bis: String = "",
         val unten: Double? = null, val oben: Double? = null, val rang: Double? = null, val berichte: Int = 0,
         val zeitraeume: List<Zeitraum> = emptyList(), val kapitelWert: Double? = null,
     )
 
-    // Spanne eines kuerzeren Zeitraums (jahre) desselben Vielfachen
+    // range of a shorter period (jahre) of the same multiple
     class Zeitraum(val jahre: Int, val median: Double, val unten: Double, val oben: Double, val rang: Double?)
 
-    // Ereignis ohne Zahl (Taiwan, Hormus, Embargo): ob die Aktie im Einflussverzeichnis betroffen ist, mit Beleg
+    // event without a number (Taiwan, Hormuz, embargo): whether the stock is affected according to the influence directory, with evidence
     class Ereignis(val name: String, val betroffen: Boolean, val detail: String)
 
-    // bausteine: Schluessel aus LandRisikoBausteine (BASIS, SANKTIONEN_EU ...) mit Punkten; system: Zeilen zum politischen System
+    // bausteine: keys from LandRisikoBausteine (BASIS, SANKTIONEN_EU ...) with points; system: lines on the political system
     class LandDaten(val name: String, val punkte: Double?, val bausteine: List<Pair<String, Double>> = emptyList(), val system: List<String> = emptyList())
 
-    // ohneLand: Toechter ohne Landesangabe (zaehlen nicht in laender)
-    // stand: Datum der Abfrage, auf der die Besetzung der Leitung beruht (Wikidata), als Text; leer ohne Angabe
-    // quelle: Namen der Quellen, die Personen der Leitung liefern (Wikidata, SEC), leer ohne Angabe
+    // ohneLand: subsidiaries without a country (do not count in laender)
+    // stand: date of the query on which the leadership line-up is based (Wikidata), as text; empty if not given
+    // quelle: names of the sources that supply the leadership persons (Wikidata, SEC), empty if not given
     class KonzernDaten(val mutter: String, val leitung: List<Pair<String, String>>, val toechter: Int, val laender: Int, val modell: OrgGrafik.Modell?, val ohneLand: Int = 0, val stand: String = "", val quelle: String = "")
 
-    // zeilen: Bezeichnung und Wert (Quartalszahlen), absaetze: fertige Saetze (Ausblick gegen Erwartung, Kursreaktion), nachrichten: die wichtigsten
-    // der letzten 30 Tage, quellen: ein Satz zu Quelle und Stand
+    // zeilen: label and value (quarterly figures), absaetze: finished sentences (outlook vs. expectation, price reaction), nachrichten: the most
+    // important of the last 30 days, quellen: one sentence on source and data date
     class Aktuell(val zeilen: List<Pair<String, String>>, val absaetze: List<String>, val nachrichten: List<Nachricht>, val quellen: String)
 
-    // Region des Umsatzes mit Land: anteil als Bruch, punkte die Laenderwertung (0 bis 100)
+    // revenue region with country: anteil as a fraction, punkte the country score (0 to 100)
     class UmsatzLand(val name: String, val anteil: Double, val punkte: Double?, val jahr: Int)
 
-    // von und bis: Aenderung der Aktie als Anteil bei dem genannten Schock; richtung nur bei Szenarien ohne Zahl (+1 mit, -1 gegen)
+    // von and bis: change of the stock as a fraction for the named shock; richtung only for scenarios without a number (+1 with, -1 against)
     class SzenarioZeile(val bezeichnung: String, val von: Double?, val bis: Double?, val richtung: Int = 0)
 
-    // aktie und markt: Rueckgang vom Beginn bis zum Tief des Zeitraums als Anteil (negativ)
+    // aktie and markt: decline from the start to the low of the period as a fraction (negative)
     class Krise(val name: String, val zeitraum: String, val aktie: Double?, val markt: Double?)
 
     class SzenarienDaten(val zeilen: List<SzenarioZeile>, val krisen: List<Krise>, val beta: Double?, val ereignisse: List<Ereignis> = emptyList())
 
-    // Anteile als Bruch (0,12 = 12 %); verlauf: auf 100 bezogen, gleich lang
+    // shares as fractions (0.12 = 12 %); verlauf: indexed to 100, same length
     class MarktDaten(
         val index: String, val indexRendite: Double?, val abstand200: Double?, val vix: Double?, val zins: Double?, val aktieRendite: Double?,
         val verlaufAktie: List<Double> = emptyList(), val verlaufIndex: List<Double> = emptyList(),
-        // Datum des letzten Schlusskurses des Index als Text
+        // date of the last closing price of the index as text
         val stand: String = "",
-        // Startdatum der Renditen als Text (erster Kurs der Reihe, die auch die Grafik zeigt)
+        // start date of the returns as text (first price of the series that the chart also shows)
         val aktieVon: String = "", val indexVon: String = "",
-        // [0.83] Beta gegen Index, Zinsen, Dollar und Oel aus Tagesrenditen (null ohne Ergebnis)
+        // [0.83] beta against index, interest rates, dollar and oil from daily returns (null without result)
         val kursfaktoren: Kursfaktoren.Ergebnis? = null,
     )
 
     class Nachricht(val titel: String, val quelle: String, val datum: String)
 
-    // Liste mit Anteilen (als Bruch) zu Namen, etwa die groessten Positionen eines ETFs; hinweis: eine Zeile darunter (leer: keine)
+    // list with shares (as fractions) per name, e.g. the largest positions of an ETF; hinweis: a line below it (empty: none)
     class BalkenListe(val titel: String, val zeilen: List<Pair<String, Double>>, val hinweis: String = "")
 }
 
 enum class ExportKapitel { GESCHAEFT, BILANZ, BEWERTUNG, MODELLE, DIVIDENDE, SZENARIEN, MARKT, LAND, KONZERN, INSIDER, NACHRICHTEN, QUELLEN }
 
-// Farben (RGB), hell fuer Druck und Teilen
+// colors (RGB), light for printing and sharing
 internal object ExportFarbe {
     const val HINTERGRUND = 0xFFFFFF
     const val TEXT = 0x1B1F24
     const val GRAU = 0x6B7280
-    // Fussnoten, Quellen und Hinweise: dunkler als GRAU (Kontrast etwa 7,6 zu 1 statt 4,8 zu 1)
+    // footnotes, sources and notes: darker than GRAU (contrast about 7.6 to 1 instead of 4.8 to 1)
     const val NOTIZ = 0x4B5563
     const val LINIE = 0xD5DAE1
     const val KARTE = 0xF3F5F8
@@ -272,7 +272,7 @@ internal object ExportFarbe {
     const val GRAU_HELL = 0xE3E6EB
 }
 
-// ------------------------------------------------------------ Leinwand
+// ------------------------------------------------------------ Canvas
 
 internal class Leinwand {
     val befehle = ArrayList<SeitenBefehl>()
@@ -285,14 +285,14 @@ internal class Leinwand {
         befehle += SeitenLinie(x1, y1, x2, y2, farbe, breite, gestrichelt)
     }
 
-    // oben: Oberkante der Zeile; liefert die Breite
+    // oben: top edge of the line; returns the width
     fun text(x: Float, oben: Float, t: String, groesse: Float, farbe: Int = ExportFarbe.TEXT, fett: Boolean = false, aus: SeitenAusrichtung = SeitenAusrichtung.LINKS): Float {
         val s = ExportSchrift.bereinigen(t)
         befehle += SeitenText(x, oben + groesse * 0.82f, s, groesse, fett, farbe, aus)
         return ExportSchrift.breite(s, groesse, fett)
     }
 
-    // Absatz mit Umbruch an Wortgrenzen; liefert die Hoehe
+    // paragraph wrapped at word boundaries; returns the height
     fun absatz(x: Float, oben: Float, breite: Float, t: String, groesse: Float, farbe: Int = ExportFarbe.TEXT, fett: Boolean = false): Float {
         val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(t), groesse, fett, breite)
         val z = groesse * 1.3f
@@ -308,7 +308,7 @@ internal class Leinwand {
         befehle += SeitenKreis(cx, cy, r, fuell, rand)
     }
 
-    // Gezeichnetes Dreieck fuer die Richtung, Mitte (cx, cy)
+    // drawn triangle for the direction, center (cx, cy)
     fun dreieck(cx: Float, cy: Float, g: Float, hoch: Boolean, farbe: Int) {
         val h = g * 0.5f
         befehle += if (hoch) SeitenPfad(listOf(cx - g / 2f, cy + h, cx + g / 2f, cy + h, cx, cy - h), true, farbe)
@@ -325,12 +325,12 @@ object ExportBericht {
     const val HOEHE = 842f
     internal const val RAND = 34f
     internal const val INNEN = BREITE - 2 * RAND
-    // [3011] 66 statt 76: Der Offenlegungstext steht dichter unter der Fusszeile, damit die letzte Karte der Kurzuebersicht (Dividende) wieder auf die Seite passt
+    // [3011] 66 instead of 76: the disclosure text sits closer below the footer so that the last card of the short overview (dividend) fits on the page again
     private const val FUSS_OBEN = HOEHE - 66f
 
     private fun t(de: Boolean, key: String, vararg w: String): String = ExportTexte.text(de, key, w.toList())
 
-    // ------------------------------------------------------------ Kapitel
+    // ------------------------------------------------------------ Chapters
 
     fun kapitel(d: ExportDaten): List<ExportKapitel> {
         val k = ArrayList<ExportKapitel>()
@@ -349,8 +349,8 @@ object ExportBericht {
         return k
     }
 
-    // Kennungen der Quellen der enthaltenen Kapitel. Normale Kennungen sind die der Quellenliste der App (Quellenbuendel.ARTEN);
-    // "land:..." sind die Quellen des Laenderrisikos, "news" und "modelle" stehen fuer Nachrichten und eigene Rechnung.
+    // IDs of the sources of the included chapters. Normal IDs are those of the app's source list (Quellenbuendel.ARTEN);
+    // "land:..." are the sources of the country risk, "news" and "modelle" stand for news and the app's own calculation.
     fun quellenIds(d: ExportDaten): List<String> {
         val k = kapitel(d).toSet()
         val ids = LinkedHashSet<String>()
@@ -370,7 +370,7 @@ object ExportBericht {
         if (ExportKapitel.NACHRICHTEN in k) ids += "news"
         if (ExportKapitel.MODELLE in k) ids += "modelle"
         if (d.beschreibungWikipedia && ExportKapitel.GESCHAEFT in k) ids += "wikipedia"
-        // Texte aus dem 10-K und die Pressemitteilung kommen von der SEC, die Nachrichten des Blocks Aktuell aus den Meldungen
+        // the texts from the 10-K and the press release come from the SEC, the news of the Aktuell block from the filings
         if (ExportKapitel.GESCHAEFT in k && (d.firmentext != null || (d.aktuell != null && d.ausblick != null))) ids += "sec"
         if (ExportKapitel.GESCHAEFT in k && d.aktuell?.nachrichten?.isNotEmpty() == true) ids += "news"
         return ids.toList()
@@ -378,7 +378,7 @@ object ExportBericht {
 
     private fun quellenText(q: List<Pair<String, String>>): String = q.joinToString(", ") { if (it.second.isBlank()) it.first else it.first + " (" + it.second + ")" }
 
-    // ------------------------------------------------------------ Seitenrahmen
+    // ------------------------------------------------------------ Page frame
 
     private fun fuss(l: Leinwand, nr: Int, von: Int, d: ExportDaten, de: Boolean) {
         l.linie(RAND, FUSS_OBEN, BREITE - RAND, FUSS_OBEN, ExportFarbe.LINIE, 0.7f)
@@ -387,8 +387,8 @@ object ExportBericht {
         l.text(RAND, FUSS_OBEN + 15f, stand, 7.6f, ExportFarbe.NOTIZ)
         if (von > 1) l.text(BREITE - RAND, FUSS_OBEN + 6f, t(de, "fuss.seite", nr.toString(), von.toString()), 7.6f, ExportFarbe.NOTIZ, false, SeitenAusrichtung.RECHTS)
         l.text(BREITE - RAND, FUSS_OBEN + 15f, d.symbol, 7.6f, ExportFarbe.NOTIZ, true, SeitenAusrichtung.RECHTS)
-        // Offenlegung unter Modellwerten und Einstufungen: Ersteller, Fakt und Modellannahme, Kursstand und Berechnung, Interessenkonflikte
-        // Der Zeilenabstand schrumpft nur so weit, dass der Text auf der Seite bleibt (Schrift unveraendert, mindestens 1,1 fach)
+        // disclosure below model values and ratings: creator, fact and model assumption, price date and calculation, conflicts of interest
+        // The line spacing shrinks only as far as needed for the text to stay on the page (font unchanged, at least 1.1 times)
         if (hatOffenlegung(d)) {
             val g = 6.6f
             val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(OffenlegungTexte.ganz(de, d.kursStand, d.stand)), g, false, INNEN)
@@ -398,7 +398,7 @@ object ExportBericht {
         }
     }
 
-    // Seiten mit Modellwert, Einstufung oder Punktzahl tragen die Offenlegung im Fuss
+    // pages with a model value, rating or score carry the disclosure in the footer
     internal fun hatOffenlegung(d: ExportDaten): Boolean = hatEinstufung(d) || d.modelle.isNotEmpty() || d.urteil != null
 
     private fun fertig(blaetter: List<Leinwand>, d: ExportDaten, de: Boolean): List<ExportSeite> =
@@ -410,9 +410,9 @@ object ExportBericht {
             ExportSeite(BREITE, HOEHE, seite.befehle)
         }
 
-    // ------------------------------------------------------------ Bausteine zum Zeichnen
+    // ------------------------------------------------------------ Drawing building blocks
 
-    // Datum aus dem Stand ("18.11.2026 19:14 (UTC+1)" oder "18 Nov 2026 19:14 (UTC+1)"): alles vor der Uhrzeit
+    // date from the data date ("18.11.2026 19:14 (UTC+1)" or "18 Nov 2026 19:14 (UTC+1)"): everything before the time
     internal fun datumTeil(stand: String): String {
         val ohneZone = stand.substringBefore(" (").trim()
         val i = ohneZone.lastIndexOf(' ')
@@ -423,25 +423,25 @@ object ExportBericht {
 
     private fun farbeVorzeichen(v: Double) = if (v > 0) ExportFarbe.GRUEN else if (v < 0) ExportFarbe.ROT else ExportFarbe.GRAU
 
-    // ------------------------------------------------------------ [Runde 26] Anzeigeregeln (Pruefer-Befunde), rein gerechnet
+    // ------------------------------------------------------------ [round 26] display rules (reviewer findings), purely computed
 
-    // Streut die Modellspanne ueber diese Grenze (groesster durch kleinsten Wert), zeigt der Bericht das Urteil abgeschwaecht
+    // if the model range spreads beyond this limit (largest divided by smallest value), the report shows the verdict weakened
     internal const val STREUUNG_UNEINHEITLICH = Bewertungsmodelle085.STREUUNG_UNEINHEITLICH
 
-    // Kursrueckgang in 12 Monaten gegen das Hoch, ab dem er als Gegenargument steht
+    // price decline in 12 months against the high from which it counts as a counterargument
     internal const val RUECKGANG_STARK = -0.25
 
-    // Rueckgang der letzten 30 Tage, ab dem Analystenziele als moeglicherweise veraltet gelten
+    // decline over the last 30 days from which analyst targets count as possibly outdated
     internal const val ZIELE_ALT_RUECKGANG = -0.15
 
-    // Abstand zum 200-Tage-Schnitt unter 0,05 % (Anteil 0,0005): gerundet 0,0 %, kein Darueber oder Darunter
+    // distance to the 200-day average below 0.05 % (fraction 0.0005): rounded 0.0 %, no above or below
     internal fun amSchnitt(abstand: Double): Boolean = abs(abstand) < 0.0005
 
     internal fun streuung(d: ExportDaten): Double? = Runde17x.streuMass(d.modelle.mapNotNull { it.zahl })
 
     internal fun uneinheitlich(d: ExportDaten): Boolean = d.urteil?.einstufung?.isNotBlank() == true && (streuung(d) ?: 0.0) > Runde17x.schwelleUneinheitlich(d.modelle.count { it.zahl != null })
 
-    // Einstufung, wie sie der Bericht zeigt: bei zu breiter Streuung "Uneinheitlich" statt der Einstufung der Regeln
+    // rating as the report shows it: with too wide a spread "Uneinheitlich" instead of the rating of the rules
     internal fun einstufungAnzeige(d: ExportDaten, de: Boolean): String {
         val u = d.urteil ?: return ""
         return if (uneinheitlich(d)) t(de, "urteil.uneinheitlich") else u.einstufung
@@ -449,7 +449,7 @@ object ExportBericht {
 
     internal fun einstufungFarbe(d: ExportDaten): Int = if (uneinheitlich(d)) ExportFarbe.TEXT else urteilFarbe(d.urteil?.stufe)
 
-    // Begruendung dazu: bei Uneinheitlich der Halbsatz mit der Streuung, sonst der Satz der Regeln
+    // reason for it: for Uneinheitlich the half sentence with the spread, otherwise the sentence of the rules
     internal fun grundAnzeige(d: ExportDaten, de: Boolean): String {
         val u = d.urteil ?: return ""
         val f = streuung(d)
@@ -458,7 +458,7 @@ object ExportBericht {
         } else u.grund
     }
 
-    // Kursaenderung der letzten 30 Tage als Anteil (negativ = gefallen); null ohne genug Kurse
+    // price change of the last 30 days as a fraction (negative = fallen); null without enough prices
     internal fun monatsRueckgang(d: ExportDaten): Double? {
         val k = d.kurve
         if (k.size < 2) return null
@@ -472,37 +472,37 @@ object ExportBericht {
         return if (ref > 0.0 && letzt > 0.0) letzt / ref - 1.0 else null
     }
 
-    // Rueckgang gegen das Hoch der Kurve (ein Jahr) als Anteil (negativ); null ohne Kurse
-    // [0.83] Bezug ist der hoechste Schlusskurs der Kurve (ohne den aktuellen Kurs), derselbe Wert wie "Hoechster Schlusskurs" im Chart
+    // decline against the high of the curve (one year) as a fraction (negative); null without prices
+    // [0.83] the reference is the highest closing price of the curve (without the current price), the same value as "Hoechster Schlusskurs" in the chart
     internal fun rueckgangVomHoch(d: ExportDaten): Double? {
         if (d.kurve.size < 2) return null
         return ExportSchluss.abstandZumHoch(schlussKurve(d), d.kurve.last())
     }
 
-    // Schlusskurse der Kurve: ohne den aktuellen Kurs am Ende, wenn er kein Schlusskurs ist
+    // closing prices of the curve: without the current price at the end if it is not a closing price
     internal fun schlussKurve(d: ExportDaten): List<Double> = if (d.kurveAktuell && d.kurve.size > 1) d.kurve.dropLast(1) else d.kurve
 
-    // [0.85] Zeitzone der Seite (IANA-Kennung aus ExportDaten.zeitZone, leer = UTC)
+    // [0.85] time zone of the page (IANA ID from ExportDaten.zeitZone, empty = UTC)
     internal fun anzeigeZone(d: ExportDaten): java.time.ZoneId =
         d.zeitZone.takeIf { it.isNotBlank() }?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneOffset.UTC
 
-    // Datum des letzten Schlusskurses als Text (der Tag des aktuellen Kurses zaehlt nicht mit)
+    // date of the last closing price as text (the day of the current price does not count)
     internal fun schlussBis(d: ExportDaten, de: Boolean): String =
         if (d.kurveAktuell && d.kurveZeit.size == d.kurve.size && d.kurve.size > 1) ExportFormat.datum(d.kurveZeit[d.kurve.size - 2], de, anzeigeZone(d)) else d.kurveBis
 
-    // [0.83] Singular und Plural der Zahl von Modellen und Analysten ("Alle 3 Modelle", "Das einzige Modell")
+    // [0.83] singular and plural of the number of models and analysts ("Alle 3 Modelle", "Das einzige Modell")
     internal fun modelleAlleText(n: Int, de: Boolean): String = if (n == 1) t(de, "urteil.modellEins") else t(de, "urteil.modelleAlle", n.toString())
 
-    // Text mit der Zahl {0} und weiteren Werten: bei genau einem steht der Schluessel mit Endung 1 (gleiche Platzhalter)
+    // text with the number {0} and further values: for exactly one, the key with suffix 1 is used (same placeholders)
     internal fun einzahl(de: Boolean, key: String, n: Int, vararg w: String): String =
         t(de, if (n == 1) key + "1" else key, n.toString(), *w)
 
-    // [0.83] Gibt es eine Einstufung nach festen Regeln auf den Seiten (Urteil der Modelle, Waage, Bilanzqualitaet, Laenderwertung)?
-    // Ohne eine (Kryptowerte, ETFs) nennt die Fusszeile nur "Keine Anlageberatung."
+    // [0.83] Is there a rating by fixed rules on the pages (model verdict, scale, balance sheet quality, country score)?
+    // Without one (crypto, ETFs) the footer only says "Keine Anlageberatung."
     internal fun hatEinstufung(d: ExportDaten): Boolean =
         d.urteil?.einstufung?.isNotBlank() == true || d.waage?.punkte?.isNotEmpty() == true || d.piotroski != null || d.altman != null || d.landRisiko != null
 
-    // Analystenziele koennen veraltet sein: der Kurs liegt unter dem niedrigsten Ziel oder fiel im letzten Monat um mehr als 15 %
+    // analyst targets may be outdated: the price is below the lowest target or fell by more than 15 % in the last month
     internal fun zieleVeraltet(d: ExportDaten): Boolean {
         val a = d.analysten ?: return false
         if ((a.zielMittel ?: 0.0) <= 0.0) return false
@@ -512,8 +512,8 @@ object ExportBericht {
         return unterTief || fall
     }
 
-    // Dividende aus einer Zahl: je Aktie der letzten 12 Monate in der Waehrung des Kurses; Rendite aus ihr und dem Kurs, Quote aus ihr und dem
-    // Gewinn je Aktie (beide in derselben Waehrung), sonst die Werte der Quelle. laufend: Summe des laufenden Jahres bis heute.
+    // Dividend from a single number: per share of the last 12 months in the price's currency; yield from it and the price, payout ratio from it
+    // and the EPS (both in the same currency), otherwise the source's values. laufend: sum of the current year to date.
     internal class DivAnzeige(
         val waehrung: String, val faktor: Double, val jeAktie: Double?, val rendite: Double?, val quote: Double?, val laufend: Pair<Int, Double>?, val sprung: Boolean,
     )
@@ -532,10 +532,10 @@ object ExportBericht {
         return DivAnzeige(dw, faktor, je, rendite, quote, v.laufend, sprung)
     }
 
-    // Nachkommastellen einer Dividende je Aktie: kleine Betraege mit drei
+    // decimal places of a dividend per share: small amounts with three
     internal fun divNk(v: Double): Int = if (kotlin.math.abs(v) < 0.1) 3 else 2
 
-    // Euro-Wert und Wechselkurs: nur wenn die Handelswaehrung nicht der Euro ist und der Kurs der App einen Wechselkurs liefert
+    // euro value and exchange rate: only if the trading currency is not the euro and the app's price supplies an exchange rate
     internal fun eurAktiv(d: ExportDaten): Boolean = d.kurs != null && d.waehrung.isNotBlank() && d.waehrung != "EUR" && d.eurJeEinheit > 0.0 && d.eurJeEinheit.isFinite()
 
     internal fun eurWert(d: ExportDaten, v: Double, de: Boolean): String? =
@@ -543,17 +543,17 @@ object ExportBericht {
 
     internal fun fxText(d: ExportDaten, de: Boolean): String = t(de, "fx.kurs", d.waehrung, ExportFormat.zahl(d.eurJeEinheit, if (d.eurJeEinheit >= 10.0) 2 else 4, de))
 
-    // Geschaeftsjahre, aus denen das bisherige Gewinnwachstum gerechnet ist (erstes und letztes mit Nettogewinn)
+    // fiscal years from which the past earnings growth is computed (first and last with net income)
     internal fun bisherJahre(d: ExportDaten): Pair<String, String>? {
         d.wachstum?.let { w -> return if (w.von != null && w.bis != null) w.von to w.bis else null }
         val j = d.jahre.filter { it.nettogewinn != null }
         return if (j.size >= 2) j.first().ende.take(4) to j.last().ende.take(4) else null
     }
 
-    // Margen eines Modells unter -100 % (Kurs mehr als doppelt so hoch wie der Modellwert) stehen als Klartext
+    // margins of a model below -100 % (price more than twice as high as the model value) are shown in plain words
     internal fun margeText(marge: Double, de: Boolean): String = if (marge < -100.0) t(de, "modelle.margeUeber100") else ExportFormat.prozentKlug(marge, de, true)
 
-    // [0.84] Englische Namen von Weltregionen und Sammelposten (Deutsch, Englisch)
+    // [0.84] English names of world regions and collective items (German, English)
     private val REGIONEN = mapOf(
         "other countries" to ("Übrige Länder" to "Other countries"), "other" to ("Übrige" to "Other"), "rest of world" to ("Übrige Welt" to "Rest of world"),
         "all other countries" to ("Übrige Länder" to "Other countries"), "united states" to ("USA" to "United States"), "uk" to ("Vereinigtes Königreich" to "United Kingdom"),
@@ -566,14 +566,14 @@ object ExportBericht {
     )
     private val WELTREGIONEN = setOf("americas", "europe", "greater china", "japan", "rest of asia pacific", "asia pacific", "north america", "latin america", "middle east", "africa", "asia", "emea", "international", "rest of world", "other countries", "all other countries", "united states")
 
-    // Sind die Segmente Weltregionen (Apple: Amerika, Europa, Greater China ...), passt "Geschaeftsbereich" nicht
+    // if the segments are world regions (Apple: America, Europe, Greater China ...), "Geschaeftsbereich" does not fit
     internal fun segmenteSindRegionen(namen: List<String>): Boolean =
         namen.size >= 2 && namen.count { it.trim().lowercase().removeSuffix(" segment").removeSuffix(" reportable segment").trim() in WELTREGIONEN } * 2 > namen.size
 
-    // Regionsname ausgeschrieben: Laenderkuerzel (TW) und englische Sammelbegriffe
+    // region name written out: country codes (TW) and English collective terms
     internal fun regionName(roh: String, de: Boolean): String {
         val n = roh.trim()
-        // [0.84] Bei Segmenten steht oft "Americas Segment": das Wort Segment faellt fuer den Abgleich weg
+        // [0.84] segments often read "Americas Segment": the word Segment is dropped for matching
         val schluessel = n.lowercase().removeSuffix(" segment").removeSuffix(" reportable segment").trim()
         REGIONEN[schluessel]?.let { return if (de) it.first else it.second }
         if (n.length == 2 && n.all { it in 'A'..'Z' }) {
@@ -583,10 +583,10 @@ object ExportBericht {
         return n
     }
 
-    // Insider: Personen und Meldungen getrennt gezaehlt, dazu die groesste Summe einer verkaufenden Person als Text (leer ohne Betrag)
+    // insiders: persons and filings counted separately, plus the largest sum of one selling person as text (empty without amount)
     internal class InsiderZahlen(val meldungenKauf: Int, val meldungenVerkauf: Int, val personenKauf: Int, val personenVerkauf: Int, val groessterVerkauf: String)
 
-    // Gruppierungsschluessel einer Insider-Zeile: bei anonymisierten nahestehenden Personen der Schluessel pk, sonst der bereinigte Name
+    // grouping key of an insider row: for anonymized related persons the key pk, otherwise the cleaned name
     internal fun insiderPersonSchluessel(z: ExportDaten.InsiderZeile): String =
         if (z.pk.isNotBlank()) "~pk#" + z.pk else z.person.lowercase().filter { it.isLetter() }.ifBlank { z.person.lowercase() }
 
@@ -602,7 +602,7 @@ object ExportBericht {
 
     internal fun personenText(n: Int, de: Boolean): String = t(de, if (n == 1) "ins.person1" else "ins.personenN", n.toString())
 
-    // Linie mit leicht gefuellter Flaeche; werte aelteste zuerst
+    // line with a lightly filled area; werte oldest first
     private fun linienchart(
         l: Leinwand, x: Float, y: Float, b: Float, h: Float, reihen: List<Pair<List<Double>, Int>>, mitFlaeche: Boolean,
         referenz: Double? = null, referenzText: String = "",
@@ -615,13 +615,13 @@ object ExportBericht {
         if (hi - lo < 1e-9) { lo -= 1.0; hi += 1.0 }
         val pad = (hi - lo) * 0.06
         lo -= pad; hi += pad
-        // [0.84] Drei Hilfslinien mit ihrem Wert links neben dem Chart (nie ueber den Daten)
+        // [0.84] three guide lines with their value to the left of the chart (never over the data)
         if (achse != null) for (f in listOf(0.25, 0.5, 0.75)) {
             val ly = y + h - (f * h).toFloat()
             l.linie(x, ly, x + b, ly, ExportFarbe.GRAU_HELL, 0.4f, true)
             l.text(x - 3f, ly - 3f, achse(lo + (hi - lo) * f), 6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
         }
-        // [0.84] Monatsmarken unter dem Chart: ein Strich am Monatsanfang, der Monatsname dahinter, wenn Platz ist
+        // [0.84] month marks below the chart: a tick at the start of the month, the month name after it if there is room
         val ersteReihe = reihen.firstOrNull()?.first
         if (zeiten.size >= 2 && ersteReihe != null && zeiten.size == ersteReihe.size) {
             val monate = if (de) listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez") else listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -678,7 +678,7 @@ object ExportBericht {
         return 16f
     }
 
-    // ------------------------------------------------------------ Waage und Qualitaet
+    // ------------------------------------------------------------ Scale and quality
 
     internal class Waage(val summe: Double, val verbindlichkeiten: Double, val umlauf: Double?, val kurzfristig: Double?, val ende: String = "") {
         val fremd: Double get() = (verbindlichkeiten / summe).coerceIn(0.0, 1.0)
@@ -695,10 +695,10 @@ object ExportBericht {
         return if (p.first > 0.0 && p.second >= 0.0) Waage(p.first, p.second, null, null) else null
     }
 
-    // Zeile oben: die Bilanzsumme als 100 %; darunter die Schalen (links Vermoegen, rechts Kapital) und die Legende mit Anteilen an der Bilanzsumme
+    // top row: total assets as 100 %; below it the pans (assets left, capital right) and the legend with shares of total assets
     private fun zeichneWaage(l: Leinwand, x: Float, y0: Float, w: Waage, b: Float, de: Boolean, waehrung: String = "", finanz: Boolean = false): Float {
         val summeText = ExportFormat.kompakt(w.summe, de) + (if (waehrung.isBlank()) "" else " $waehrung")
-        // [0.83] Der Stichtag der Bilanz steht dabei (Ende des Geschaeftsjahrs der Jahrestabelle)
+        // [0.83] the balance sheet date is shown with it (end of the fiscal year of the annual table)
         l.text(x, y0, if (w.ende.length >= 10) t(de, "waage.summeStand", summeText, ExportFormat.iso(w.ende, de)) else t(de, "waage.summe", summeText), 7.6f, ExportFarbe.GRAU)
         val y = y0 + 13f
         val hoehe = 62f
@@ -706,16 +706,16 @@ object ExportBericht {
         val links = x + 6f
         val rechts = x + 6f + breite + 20f
         val grund = y + hoehe
-        // linke Schale: Vermoegen, unten Umlaufvermoegen
+        // left pan: assets, current assets at the bottom
         val umlaufAnteil = w.umlauf?.let { (it / w.summe).coerceIn(0.0, 1.0) }
         if (umlaufAnteil != null) {
             val hu = (hoehe * umlaufAnteil).toFloat()
             l.rechteck(links, y, breite, hoehe - hu, ExportFarbe.BLAU)
             l.rechteck(links, y + hoehe - hu, breite, hu, 0x8FB3F0)
         } else l.rechteck(links, y, breite, hoehe, ExportFarbe.BLAU)
-        // rechte Schale: Eigenkapital unten, Verbindlichkeiten oben
+        // right pan: equity at the bottom, liabilities on top
         val hf = (hoehe * w.fremd).toFloat()
-        // Banken und Versicherer: Verbindlichkeiten sind das Geschaeft (Versicherungsverträge), grau statt rot, ohne Aufteilung nach Fristen
+        // banks and insurers: liabilities are the business (insurance contracts), gray instead of red, without a split by maturity
         val kurzAnteil = if (finanz) null else w.kurzfristig?.let { (it / w.summe).coerceIn(0.0, w.fremd) }
         val fremdFarbe = if (finanz) ExportFarbe.GRAU else ExportFarbe.ROT
         if (kurzAnteil != null && kurzAnteil > 0.0) {
@@ -724,13 +724,13 @@ object ExportBericht {
             l.rechteck(rechts, y + hf - hk, breite, hk, ExportFarbe.AMBER)
         } else l.rechteck(rechts, y, breite, hf, fremdFarbe)
         l.rechteck(rechts, y + hf, breite, hoehe - hf, ExportFarbe.GRUEN)
-        // Balken und Drehpunkt
+        // beam and pivot
         l.linie(x, grund + 1.5f, rechts + breite + 6f, grund + 1.5f, ExportFarbe.TEXT, 1.6f)
         val mitte = (x + rechts + breite + 6f) / 2f
         l.pfad(listOf(mitte - 6f, grund + 12f, mitte + 6f, grund + 12f, mitte, grund + 2f), true, ExportFarbe.TEXT)
         l.text(links + breite / 2f, grund + 14f, t(de, "waage.vermoegen"), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
         l.text(rechts + breite / 2f, grund + 14f, t(de, "waage.kapital"), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
-        // Legende rechts neben der Waage: Kapital (Eigenkapital, Schulden) und Vermoegen, die Anteile ergeben je 100 %
+        // legend to the right of the scale: capital (equity, debt) and assets, the shares each add up to 100 %
         val lx = rechts + breite + 12f
         val textB = (x + b - (lx + 10f)).coerceAtLeast(60f)
         var ly = y + 1f
@@ -767,16 +767,16 @@ object ExportBericht {
     }
 
     private fun pruefFarbe(e: Boolean?) = when (e) { true -> ExportFarbe.GRUEN; false -> ExportFarbe.ROT; null -> ExportFarbe.GRAU_HELL }
-    // Farbe der Einstufung (nach Sicherheitsmarge und Waage)
+    // color of the rating (by margin of safety and scale)
     private fun urteilFarbe(stufe: Bewertungsmodelle.Einstufung?) = when (stufe) {
         Bewertungsmodelle.Einstufung.KAUFEN -> ExportFarbe.GRUEN
         Bewertungsmodelle.Einstufung.VERKAUFEN -> ExportFarbe.ROT
         else -> ExportFarbe.TEXT
     }
 
-    // ------------------------------------------------------------ Karten der Kurzuebersicht
+    // ------------------------------------------------------------ Cards of the short overview
 
-    // quellen: Kennungen der Quellen, die diese Karte nennt (siehe quellenIds); name: fuer den Hinweis, was nicht auf die Seite passte
+    // quellen: IDs of the sources this card names (see quellenIds); name: for the note on what did not fit on the page
     private class Karte(val name: String, val quellen: List<String>, val zeichne: (Leinwand, Float) -> Float)
 
     private fun hinweis(l: Leinwand, y: Float, b: Float, text: String, groesse: Float = 7.2f): Float =
@@ -784,7 +784,7 @@ object ExportBericht {
 
     private val LAND_QUELLEN = listOf("land:worldbank", "land:ucdp", "land:opensanctions", "land:sanktionen", "land:reise")
 
-    // Ganze Prozente, die sich zu 100 ergaenzen (groesster Rest zuerst)
+    // whole percentages that add up to 100 (largest remainder first)
     internal fun ganzeProzente(anteile: List<Double>): List<Int> {
         val roh = anteile.map { it.coerceIn(0.0, 1.0) * 100.0 }
         val unten = roh.map { kotlin.math.floor(it).toInt() }.toMutableList()
@@ -793,14 +793,14 @@ object ExportBericht {
         return unten
     }
 
-    // Urteilskasten. kompakt (Kurzuebersicht): ohne Einstufung und Hinweis, beides steht oben im Kasten "Auf einen Blick"; sonst mit
-    // Satz zur Begruendung und dem Hinweis direkt darunter. Liefert die Hoehe.
+    // Verdict box. kompakt (short overview): without rating and note, both are at the top in the box "Auf einen Blick"; otherwise with
+    // a sentence giving the reason and the note directly below. Returns the height.
     private fun urteilZeichnen(l: Leinwand, x: Float, y0: Float, b: Float, u: ExportDaten.Urteil, d: ExportDaten, de: Boolean, kompakt: Boolean = false, knapp: Boolean = false): Float {
         var y = y0
         l.text(x, y, t(de, "urteil.titel"), 9.5f, ExportFarbe.TEXT, true)
         if (!kompakt && u.einstufung.isNotBlank()) l.text(x + b, y, einstufungAnzeige(d, de), 12f, einstufungFarbe(d), true, SeitenAusrichtung.RECHTS)
         y += 17f
-        // knapp (Bericht, wenn die Kurzfassung den Kasten schon zeigt): keine Wiederholung der Zahlen von Seite 1
+        // knapp (report, when the short version already shows the box): no repetition of the numbers from page 1
         if (!knapp) {
             if (u.spanne.isNotBlank()) y += satz(l, x, y, b, t(de, "urteil.spanne"), u.spanne)
             if (u.spanneAlle.isNotBlank()) y += satz(l, x, y, b, t(de, "urteil.alle", u.anzahl.toString()), u.spanneAlle)
@@ -809,7 +809,7 @@ object ExportBericht {
                 y += satz(l, x, y, b, t(de, "urteil.marge"), ExportFormat.anteilKlug(it, de, true), farbeVorzeichen(it))
                 y += l.absatz(x, y, b, t(de, "urteil.margeHinweis"), 7.2f, ExportFarbe.NOTIZ) + 2f
             }
-            // Bei Uneinheitlich steht auch hier Uneinheitlich, nicht die Einordnung des Medians
+            // for Uneinheitlich it also says Uneinheitlich here, not the assessment of the median
             val ordnung = if (uneinheitlich(d)) t(de, "urteil.uneinheitlich") else u.einordnung
             if (ordnung.isNotBlank()) y += satz(l, x, y, b, t(de, "urteil.einordnung"), ordnung)
         }
@@ -823,7 +823,7 @@ object ExportBericht {
         return y + 12f - y0
     }
 
-    // Niedrigster, mittlerer und hoechster Modellwert; ohne Zahlen die ersten drei
+    // lowest, middle and highest model value; without numbers the first three
     private fun modellAuswahl(m: List<ExportDaten.ModellZeile>): List<ExportDaten.ModellZeile> {
         val mitZahl = m.filter { it.zahl != null }.sortedBy { it.zahl }
         if (mitZahl.size < m.size || mitZahl.size <= 3) return m.take(3)
@@ -832,11 +832,11 @@ object ExportBericht {
         return listOfNotNull(mitZahl.first(), mitte, mitZahl.last()).distinct()
     }
 
-    // Umrechnung der Dividende (in Euro gemeldet) in die Handelswaehrung der Aktie, wenn der Kurs bekannt ist: Waehrung und Faktor
+    // conversion of the dividend (reported in euros) into the stock's trading currency, if the price is known: currency and factor
     private fun divUmrechnung(d: ExportDaten): Pair<String, Double> =
         if (d.eurJeEinheit > 0.0 && d.waehrung.isNotBlank() && d.waehrung != "EUR") d.waehrung to (1.0 / d.eurJeEinheit) else "EUR" to 1.0
 
-    // Wachstum der Dividende: sind beide Angaben gleich, steht nur die mit dem klaren Zeitraum
+    // dividend growth: if both figures are equal, only the one with the clear period is shown
     private fun wachstumZeilen(v: DividendenUeberblick.Werte): List<Pair<String, Double>> {
         val a = v.wachstum
         val c = v.wachstum5
@@ -844,7 +844,7 @@ object ExportBericht {
         else listOfNotNull(a?.let { "div.wachstum" to it }, c?.let { "div.wachstum5" to it })
     }
 
-    // Abzuege des Laenderrisikos je Gruppe; Gruppen ohne Abzug stehen mit 0, wenn mitNull gesetzt ist
+    // deductions of the country risk per group; groups without deduction are listed with 0 if mitNull is set
     private val LAND_GRUPPEN = listOf(
         "GR_SANKTIONEN" to listOf("SANKTIONEN_EU", "SANKTIONEN_US", "REGISTER"), "GR_KONFLIKT" to listOf("KONFLIKT", "KRIEG"),
         "GR_REISE" to listOf("REISE"), "GR_STRUKTUR" to listOf("STRUKTUR"),
@@ -860,7 +860,7 @@ object ExportBericht {
         return aus
     }
 
-    // Bewertungskennzahlen, die fehlen, obwohl andere da sind (Kurzbezeichnung, in beiden Sprachen gleich)
+    // valuation metrics that are missing although others exist (short label, identical in both languages)
     private fun fehlendeKennzahlen(m: ExportDaten.Multiplikatoren, de: Boolean): List<String> {
         val aus = ArrayList<String>()
         if (m.kgv == null && (m.gewinnJeAktie ?: 0.0) >= 0.0) aus += "KGV"
@@ -871,7 +871,7 @@ object ExportBericht {
         return aus
     }
 
-    // "38 in 18 Ländern"; bei Toechtern ohne Landesangabe mit ihrer Zahl, damit die Laender (und das Organigramm) nachzurechnen sind
+    // "38 in 18 Ländern"; for subsidiaries without a country with their number, so that the countries (and the org chart) can be checked
     private fun toechterText(k: ExportDaten.KonzernDaten, t: (String, Array<String>) -> String): String = when {
         k.laender > 0 && k.ohneLand > 0 -> t(if (k.laender == 1) "konzern.ohneLand1" else "konzern.ohneLand", arrayOf(k.toechter.toString(), k.laender.toString(), k.ohneLand.toString()))
         k.laender > 0 -> t(if (k.laender == 1) "konzern.inLand1" else "konzern.inLaendern", arrayOf(k.toechter.toString(), k.laender.toString()))
@@ -945,9 +945,9 @@ object ExportBericht {
                 mal(mult.evEbitda)?.let { y += satz(l, 0f, y, b, t(de, "bew.evEbitda"), it) }
                 eingepreist(d)?.let { (e, _) ->
                     y += satz(l, 0f, y, b, t(de, "bew.dcf"), ExportFormat.prozent(e.wachstum, 1, de) + t(de, "bew.paSuffix"))
-                    // Das eingepreiste Wachstum steht neben dem bisherigen, sonst sagt die Zahl allein nichts
+                    // the priced-in growth stands next to the past one, otherwise the number alone says nothing
                     bisherWert(d)?.let { g ->
-                        // Der Zeitraum steht in der Bezeichnung (kurz genug fuer die Karte), sonst die Bezeichnung ohne Jahre
+                        // the period is in the label (short enough for the card), otherwise the label without years
                         val wertText = ExportFormat.prozent(g, 1, de, true) + t(de, "bew.paSuffix")
                         val mitJahren = bisherJahre(d)?.let { (von, bis) -> t(de, "bew.bisherJahre", von, bis) }
                         val bez = if (mitJahren != null && ExportSchrift.breite(ExportSchrift.bereinigen(mitJahren), 8.3f) + ExportSchrift.breite(ExportSchrift.bereinigen(wertText), 8.3f, true) + 8f <= b) mitJahren else t(de, "bew.bisher")
@@ -959,7 +959,7 @@ object ExportBericht {
                 val fehlen = fehlendeKennzahlen(mult, de)
                 if (fehlen.isNotEmpty()) y += hinweis(l, y, b, t(de, "bew.nichtDa", fehlen.joinToString(", ")))
             }
-            // [0.84] Modellwerte als eigener Abschnitt: Trennlinie, Ueberschrift, Werte, kurzer Hinweis darunter (Wunsch 29.11.)
+            // [0.84] model values as their own section: divider, heading, values, short note below (request 29.11.)
             if (auswahl.isNotEmpty()) {
                 if (mult != null) { y += 3f; l.linie(0f, y, b, y, ExportFarbe.LINIE); y += 7f }
                 l.text(0f, y, t(de, "bew.modelleTitel"), 8.3f, ExportFarbe.TEXT, true)
@@ -1009,7 +1009,7 @@ object ExportBericht {
         return aus
     }
 
-    // Bezeichnung links, Name rechts; lange Bezeichnungen (z. B. englische SEC-Titel) brechen links um, damit nichts in den Namen ragt
+    // label left, name right; long labels (e.g. English SEC titles) wrap on the left so nothing runs into the names
     internal fun kurzSatz(l: Leinwand, y: Float, b: Float, label: String, wert: String, groesse: Float = 8.3f): Float {
         val cleanLabel = ExportSchrift.bereinigen(label)
         val cleanWert = ExportSchrift.bereinigen(wert)
@@ -1046,12 +1046,12 @@ object ExportBericht {
 
     private fun analystenKarte(l: Leinwand, b: Float, a: ExportDaten.Analysten, d: ExportDaten, de: Boolean): Float {
         var y = kartenTitel(l, b, t(de, "card.analysten"))
-        // Waehrung der Ziele: die Handelswaehrung, oder die genannte, wenn nicht umgerechnet werden konnte
+        // currency of the targets: the trading currency, or the named one if conversion was not possible
         val w = a.waehrung.ifBlank { d.waehrung }
         if (a.anzahl > 0) y += satz(l, 0f, y, b, t(de, "an.anzahl"), a.anzahl.toString())
         a.note?.takeIf { it in 1.0..5.0 }?.let { n ->
             y += satz(l, 0f, y, b, t(de, "an.note"), t(de, "an.noteWert", ExportFormat.zahl(n, 1, de)) + ", " + t(de, "an.wort." + noteStufe(n)))
-            // Skala 1 bis 5 mit Marke, die Enden sind beschriftet (1 steht rechts)
+            // scale 1 to 5 with marker, the ends are labeled (1 is on the right)
             l.rechteck(0f, y + 5f, b, 5f, ExportFarbe.GRAU_HELL, radius = 2.5f)
             val x = ((5.0 - n) / 4.0 * b).toFloat()
             l.dreieck(x, y + 2.5f, 6f, false, ExportFarbe.BLAU)
@@ -1064,7 +1064,7 @@ object ExportBericht {
         val kurs = d.kurs.takeIf { a.waehrung.isBlank() }
         if (mittel != null && mittel > 0) {
             val abstand = kurs?.takeIf { it > 0 }?.let { (mittel / it - 1.0) }
-            // Euro-Wert des Ziels in derselben Zeile (wenn er neben die Bezeichnung passt); der Wechselkurs steht oben auf der Seite, hier nur wenn dort kein Euro-Kurs steht
+            // euro value of the target on the same line (if it fits next to the label); the exchange rate is at the top of the page, here only if no euro price is shown there
             val zielText = ExportFormat.preis(mittel, de) + " " + w
             val eur = if (a.waehrung.isBlank()) eurWert(d, mittel, de) else null
             val mitEuro = eur?.let { "$zielText ($it)" }
@@ -1082,7 +1082,7 @@ object ExportBericht {
                 l.linie(px(mittel), y + 0f, px(mittel), y + 10f, ExportFarbe.BLAU, 1.4f)
                 if (kurs != null && kurs > 0) l.linie(px(kurs), y - 1f, px(kurs), y + 11f, ExportFarbe.TEXT, 1.2f)
                 y += 13f
-                // Spanne in einer Zeile, damit sich keine Beschriftungen ueberlagern
+                // range on one line so that no labels overlap
                 y += satz(l, 0f, y, b, t(de, "an.spanne"), ExportFormat.preis(tief, de) + (if (de) " bis " else " to ") + ExportFormat.preis(hoch, de) + " " + w)
                 l.text(0f, y, t(de, "an.legende", (kurs?.let { ExportFormat.preis(it, de) + " " + w } ?: "")), 6.8f, ExportFarbe.GRAU)
                 y += 9f
@@ -1094,7 +1094,7 @@ object ExportBericht {
         return y
     }
 
-    // Stufe 1 bis 5 aus der Note (1 = beste): bis 1,5 Kaufen, bis 2,5 eher Kaufen, bis 3,5 Halten, bis 4,5 eher Verkaufen, sonst Verkaufen
+    // level 1 to 5 from the grade (1 = best): up to 1.5 Kaufen, up to 2.5 eher Kaufen, up to 3.5 Halten, up to 4.5 eher Verkaufen, otherwise Verkaufen
     private fun noteStufe(n: Double): Int = if (n < 1.5) 1 else if (n < 2.5) 2 else if (n < 3.5) 3 else if (n < 4.5) 4 else 5
 
     private fun landKarte(l: Leinwand, b: Float, lr: ExportDaten.LandDaten, de: Boolean): Float {
@@ -1113,7 +1113,7 @@ object ExportBericht {
 
     private fun landFarbe(p: Double) = if (p >= 60.0) ExportFarbe.GRUEN else if (p >= 40.0) ExportFarbe.AMBER else ExportFarbe.ROT
 
-    // Skala 0 bis 100 in drei Abschnitten mit Marke
+    // scale 0 to 100 in three sections with marker
     private fun landSkala(l: Leinwand, x: Float, y: Float, b: Float, p: Double): Float {
         val dritte = b / 5f
         l.rechteck(x, y + 4f, dritte * 2f, 5f, 0xF0B4B4)
@@ -1125,7 +1125,7 @@ object ExportBericht {
 
     private class InsiderSumme(val nK: Int, val nV: Int, val tK: String, val tV: String, val aK: Double, val aV: Double)
 
-    // Summen nur, wenn alle Betraege dieselbe Waehrung haben; sonst zaehlen die Meldungen (Balken) und der Betrag steht als Strich
+    // sums only if all amounts have the same currency; otherwise the filings are counted (bars) and the amount is shown as a dash
     private fun insiderSumme(d: ExportDaten, de: Boolean): InsiderSumme {
         val k = d.insider.filter { it.kauf }
         val v = d.insider.filter { !it.kauf }
@@ -1163,12 +1163,12 @@ object ExportBericht {
         return y
     }
 
-    // Balken je Kalenderjahr mit Wert darueber (wenn er ueber den Balken passt) und vierstelliger Jahreszahl darunter; faktor rechnet die Werte um
-    // laufend: das laufende Jahr bis heute als letzter, hellerer Balken mit Stern
+    // bars per calendar year with the value above (if it fits above the bar) and a four-digit year below; faktor converts the values
+    // laufend: the current year to date as the last, lighter bar with an asterisk
     private fun jahresBalken(l: Leinwand, x: Float, y: Float, b: Float, h: Float, jahre: List<Pair<Int, Double>>, de: Boolean, faktor: Double = 1.0, laufend: Pair<Int, Double>? = null): Float {
         val alle = if (laufend != null) jahre + laufend else jahre
         val gross = alle.maxOf { it.second }.coerceAtLeast(1e-9)
-        // Eine Zahl Nachkommastellen fuer alle Balken: nach dem groessten Wert, kleine Betraege mit drei
+        // one number of decimal places for all bars: based on the largest value, small amounts with three
         val nk = if (gross * faktor >= 100.0) 0 else if (gross * faktor >= 10.0) 1 else if (gross * faktor >= 1.0) 2 else 3
         val breite = b / alle.size
         val kopf = 8f
@@ -1183,16 +1183,16 @@ object ExportBericht {
         return h + 11f
     }
 
-    // ------------------------------------------------------------ Eingepreistes Wachstum
+    // ------------------------------------------------------------ Priced-in growth
 
-    // Zinsaufwand durch Gesamtschulden (Prozent) nennt der Bericht nur als Zinssatz, wenn der Wert zu echten Krediten passt. Ein Wert unter
-    // 0,5 % kommt von Nettozinsen (Zinsertraege abgezogen) oder Schulden einer Finanzsparte und waere als Satz irrefuehrend.
+    // The report states interest expense divided by total debt (percent) as an interest rate only if the value fits real loans. A value below
+    // 0.5 % comes from net interest (interest income deducted) or debt of a finance arm and would be misleading as a sentence.
     internal const val ZINSSATZ_MIN = 0.5
     internal const val ZINSSATZ_MAX = 30.0
 
     internal fun zinssatzPlausibel(satz: Double): Boolean = satz.isFinite() && satz in ZINSSATZ_MIN..ZINSSATZ_MAX
 
-    // Bisheriges Gewinnwachstum pro Jahr: dieselbe Rechnung wie die Seite (Jahresgewinne des Profils), ohne sie aus den Jahresabschluessen
+    // past earnings growth per year: the same calculation as the page (annual earnings of the profile), without them from the annual financial statements
     internal fun bisherWert(d: ExportDaten): Double? =
         if (d.wachstum != null) d.wachstum.bisher else ReverseDcf.bisher(d.jahre.mapNotNull { it.nettogewinn }.takeIf { it.size >= 3 } ?: emptyList())
 
@@ -1201,25 +1201,25 @@ object ExportBericht {
         val m = d.multiplikatoren ?: return null
         val kgv = m.kgv?.takeIf { it > 0.0 && it.isFinite() } ?: return null
         val ziel = Bewertungsblick.zielKgv(m.brancheKgv)
-        // [RM-5] Mit der Dividendenrendite wie die Wertpapierseite (die Dividenden der zehn Jahre zaehlen mit)
+        // [RM-5] with the dividend yield as on the security page (the dividends of the ten years count)
         val e = ReverseDcf.wachstum(kgv, 8.0, ziel, dividendenrendite = d.dividende?.rendite ?: 0.0)?.takeIf { !it.ausserhalb } ?: return null
         return e to ziel
     }
 
-    // ------------------------------------------------------------ Kurzuebersicht
+    // ------------------------------------------------------------ Short overview
 
-    // Zeile "Nicht auf dieser Seite: ...", an der Breite des Blatts umbrochen
+    // line "Nicht auf dieser Seite: ...", wrapped to the width of the sheet
     internal fun kurzFehlt(text: String): List<String> = ExportSchrift.umbrechen(ExportSchrift.bereinigen(text), 7.2f, false, INNEN)
 
-    // Mindestabstand zwischen dem linken Hinweis und der rechten Kursspalte im Kopf
+    // minimum distance between the left note and the right price column in the header
     internal const val KOPF_ABSTAND = 10f
 
     private fun kurzBlatt(d: ExportDaten, de: Boolean, imBericht: Boolean = false): Pair<Leinwand, Set<String>> {
         val l = Leinwand()
-        // Kopf
+        // header
         val nameH = l.absatz(RAND, RAND, 345f, d.name, 18f, ExportFarbe.TEXT, true)
         val untertitel = listOf(d.symbol, d.sektor.ifBlank { d.branche }).filter { it.isNotBlank() }.joinToString(", ")
-        // [0.84] Der Untertitel bricht auf 345 pt um; die Kurzfassung-Marke folgt der letzten Zeile
+        // [0.84] the subtitle wraps at 345 pt; the short-version mark follows the last line
         val utZeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(untertitel), 8.8f, false, 345f)
         var uw = 0f
         utZeilen.forEachIndexed { i, s -> uw = l.text(RAND, RAND + nameH + 2f + i * 11.5f, s, 8.8f, ExportFarbe.GRAU) }
@@ -1238,7 +1238,7 @@ object ExportBericht {
             }
         }
         var ky = RAND
-        // Zeilen der rechten Kursspalte: Grundlinie und linke Kante, damit kein Hinweis links in sie hineinlaeuft
+        // lines of the right price column: baseline and left edge, so that no note on the left runs into it
         val rechts = ArrayList<Pair<Float, Float>>()
         d.kurs?.let { k ->
             val kt = ExportFormat.preis(k, de) + " " + d.waehrung
@@ -1251,10 +1251,10 @@ object ExportBericht {
             val bw = ExportSchrift.breite(ExportSchrift.bereinigen(s), 9.5f, true)
             l.text(BREITE - RAND, ky, s, 9.5f, farbeVorzeichen(a), true, SeitenAusrichtung.RECHTS)
             if (a != 0.0) l.dreieck(BREITE - RAND - bw - 8f, ky + 5.2f, 7f, a > 0, farbeVorzeichen(a))
-            // Kurs in Euro auf derselben Zeile links der Veraenderung (ohne die Hoehe der Spalte zu aendern)
+            // price in euros on the same line to the left of the change (without changing the column height)
             val eur = d.kurs?.takeIf { d.waehrung.isNotBlank() && d.waehrung != "EUR" && d.eurJeEinheit > 0.0 && d.eurJeEinheit.isFinite() }
                 ?.let { "≈ " + ExportFormat.preis(it * d.eurJeEinheit, de) + " EUR" }
-            // Der Zeitraum der Aenderung steht dabei, links vom Pfeil; der Euro-Kurs rueckt nach links
+            // the period of the change is shown with it, left of the arrow; the euro price moves to the left
             val vt = t(de, "kurz.aenderungVortag")
             val vtB = ExportSchrift.breite(ExportSchrift.bereinigen(vt), 6.8f)
             l.text(BREITE - RAND - bw - 18f, ky + 1.6f, vt, 6.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
@@ -1271,9 +1271,9 @@ object ExportBericht {
         l.text(BREITE - RAND, ky, standText, 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
         rechts += ky to (BREITE - RAND - ExportSchrift.breite(ExportSchrift.bereinigen(standText), 7f))
         ky += 11f
-        // Die Kurzuebersicht steht in der Handelswaehrung des Werts, nicht in der Anzeigewaehrung der App: eine Zeile
-        // unter dem Namen sagt es, links neben der Kursspalte (kostet keine Hoehe, solange die Kursspalte hoeher ist)
-        // Laeuft eine rechte Zeile (etwa der Kursstand mit langem Boersennamen) in die Hinweiszeile hinein, steht der Hinweis darunter
+        // The short overview is in the security's trading currency, not in the app's display currency: one line
+        // below the name says so, left of the price column (costs no height as long as the price column is taller)
+        // If a right line (e.g. the price date with a long exchange name) runs into the note line, the note goes below it
         fun hinweisKopf(text: String) {
             val w = ExportSchrift.breite(ExportSchrift.bereinigen(text), 7.2f)
             if (rechts.any { kotlin.math.abs(it.first - (links - 1f)) < 9f && RAND + w + KOPF_ABSTAND > it.second }) links = max(links, ky + 1f)
@@ -1282,20 +1282,20 @@ object ExportBericht {
         }
         if (d.waehrung.isNotBlank()) {
             hinweisKopf(app.tryfolio.i18n.Runde19Texte.text(de, if (d.analysten?.let { it.zielTief != null || it.zielMittel != null || it.zielHoch != null } == true) "sb.waehrung" else "sb.waehrungOhneZiele", listOf(d.waehrung)))
-            // Steht ein Euro-Wert da, nennt eine Zeile den Wechselkurs (einmal im Bericht)
+            // if there is a euro value, one line states the exchange rate (once in the report)
             if (d.aenderung != null && eurAktiv(d)) {
                 hinweisKopf(fxText(d, de))
             }
         }
         var y = max(links, ky + 4f)
-        // Auf einen Blick: Einstufung der Modelle, Pro und Kontra
+        // at a glance: rating of the models, pros and cons
         y = schnellblick(l, y, d, de)
-        // Kurschart ein Jahr, Hoch und Tief mit Datum und Waehrung
+        // price chart of one year, high and low with date and currency
         if (d.kurve.size >= 2) {
             val h = 90f
             l.rechteck(RAND, y, INNEN, h, ExportFarbe.KARTE, null, 6f)
             l.text(RAND + 10f, y + 7f, t(de, "kurz.chartSchluss"), 8f, ExportFarbe.GRAU, true)
-            // [0.83] Hoch und Tief zaehlen nur Schlusskurse: der aktuelle Kurs am Ende ist keiner, wenn der Handelstag nicht abgeschlossen ist
+            // [0.83] high and low count only closing prices: the current price at the end is not one if the trading day is not finished
             val sp = ExportSchluss.spanne(schlussKurve(d)) ?: ExportSchluss.spanne(d.kurve)!!
             val hoch = sp.hoch; val tief = sp.tief
             val iHoch = sp.iHoch; val iTief = sp.iTief
@@ -1321,14 +1321,14 @@ object ExportBericht {
                 punkt(iHoch, ExportFarbe.GRUEN)
                 punkt(iTief, ExportFarbe.ROT)
             }
-            // Anfangs- und Endkurs stehen mit Datum an der Linie (eine Preisachse hat das Bild nicht)
+            // start and end price are shown with date on the line (the image has no price axis)
             l.text(RAND + 10f, y + h - 11f, d.kurveVon + (if (d.kurveVon.isBlank()) "" else ": ") + ExportFormat.preis(d.kurve.first(), de) + wz, 6.8f, ExportFarbe.GRAU)
-            // [0.83] Ist der letzte Punkt kein Schlusskurs, steht "aktuell" dabei ("23.11.2026, aktuell: 183,40 EUR")
+            // [0.83] if the last point is not a closing price, "aktuell" is added ("23.11.2026, aktuell: 183,40 EUR")
             val bisKopf = if (d.kurveAktuell) listOf(d.kurveBis, t(de, "kurz.aktuell")).filter { it.isNotBlank() }.joinToString(", ") else d.kurveBis
             l.text(BREITE - RAND - 10f, y + h - 11f, bisKopf + (if (bisKopf.isBlank()) "" else ": ") + ExportFormat.preis(d.kurve.last(), de) + wz, 6.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
             y += h + 10f
         }
-        // Karten in zwei Spalten, die kuerzere zuerst; was nicht passt, wird am Ende genannt
+        // cards in two columns, the shorter one first; what does not fit is listed at the end
         val basisQuellen = buildList {
             if (d.yahooGenutzt) add("yahoo")
             if (eurAktiv(d)) add("ezb")
@@ -1344,7 +1344,7 @@ object ExportBericht {
             Triple(k, h, inhalt)
         }
         fun fehltName(k: Karte) = if (k.name == t(de, "card.insider")) t(de, "kurz.insiderEinzel") else k.name
-        // [0.85 L-2] Grenze dynamisch an die tatsaechliche Zeilenzahl von kurz.fehlt und den Quellenblock anpassen
+        // [0.85 L-2] adjust the limit dynamically to the actual number of lines of kurz.fehlt and the source block
         var reserviertFehlt = 0f
         var platziert: List<Pair<Int, Triple<Karte, Float, Leinwand>>> = emptyList()
         var fehlt = emptyList<String>()
@@ -1387,18 +1387,18 @@ object ExportBericht {
             spaltenDraw[s] += h + 10f
             gezeigt += k
         }
-        // Quellen am Fuss: nur die der gezeigten Karten
+        // sources at the foot: only those of the cards shown
         qz.forEachIndexed { i, s -> l.text(RAND, FUSS_OBEN - quellenH + i * 9f, s, 7.2f, ExportFarbe.NOTIZ) }
         if (fehlt.isNotEmpty()) {
-            // Die Zeile bricht um, wenn viele Karten fehlen; die erste Zeile rueckt hoch, die letzte bleibt an ihrem Platz
+            // the line wraps when many cards are missing; the first line moves up, the last stays in place
             val fz = kurzFehlt(t(de, if (imBericht) "kurz.fehltBericht" else "kurz.fehlt", fehlt.joinToString(", ")))
             fz.forEachIndexed { i, s -> l.text(RAND, FUSS_OBEN - quellenH - 2f - 9f * (fz.size - i), s, 7.2f, ExportFarbe.NOTIZ) }
         }
         return l to gezeigt.map { it.name }.toSet()
     }
 
-    // Kasten "Auf einen Blick" (engine/ExportSchnellblick.kt): oben die Einstufung der Bewertungsmodelle mit dem Hinweis direkt daneben
-    // und einem Satz zur Begruendung, darunter links, was dafuer, rechts, was dagegen spricht. Liefert die neue Hoehe; ohne Inhalt bleibt y.
+    // Box "Auf einen Blick" (engine/ExportSchnellblick.kt): at the top the rating of the valuation models with the note right next to it
+    // and a sentence giving the reason, below on the left what speaks for, on the right what speaks against. Returns the new height; y stays without content.
     private fun schnellblick(l: Leinwand, y0: Float, d: ExportDaten, de: Boolean): Float {
         val sb = ExportSchnellblick.berechnen(d, de)
         val u = d.urteil?.takeIf { it.einstufung.isNotBlank() }
@@ -1414,7 +1414,7 @@ object ExportBericht {
         val pro = umbruch(sb.pro)
         val kontra = umbruch(sb.kontra)
         fun hoehe(z: List<List<String>>) = if (z.isEmpty()) zeile * 1.6f else z.sumOf { it.size } * zeile + z.size * 3f
-        // Satz unter der Kopfzeile: Begruendung der Einstufung oder, ohne Einstufung, der Grund
+        // sentence below the header line: reason for the rating or, without a rating, the reason
         val kopfText = if (u != null) grundAnzeige(d, de).ifBlank { t(de, "pk.einstufung") } else if (keine) t(de, "kurz.keineEinstufung", d.keineEinstufung) else ""
         val kopfBreite = if (u != null) INNEN - 2 * pad - 118f else INNEN - 2 * pad
         val kopfZeilen = if (kopfText.isBlank()) emptyList() else ExportSchrift.umbrechen(ExportSchrift.bereinigen(kopfText), 7.6f, false, kopfBreite)
@@ -1448,24 +1448,24 @@ object ExportBericht {
 
     fun kurzuebersicht(d: ExportDaten, de: Boolean): List<ExportSeite> = fertig(listOf(kurzBlatt(d, de).first), d, de)
 
-    // ------------------------------------------------------------ Bericht
+    // ------------------------------------------------------------ Report
 
     private class Bau(val d: ExportDaten, val de: Boolean) {
         val blaetter = ArrayList<Leinwand>()
         var l = Leinwand()
         var y = RAND
-        // Kapitel mit der Seite, auf der sie beginnen (Seite 1 ist die Kurzfassung)
+        // chapters with the page on which they start (page 1 is the short version)
         val inhalt = ArrayList<Pair<String, Int>>()
-        // Karten, die die Kurzfassung auf Seite 1 schon zeigt (Namen); der Bericht wiederholt sie nicht
+        // cards that the short version already shows on page 1 (names); the report does not repeat them
         var kurzGezeigt: Set<String> = emptySet()
 
-        // Ueberschrift, unter der noch kein Inhalt steht: Beginn ihrer Befehle, ihre Lage und die Zahl der Eintraege des Verzeichnisses davor
+        // heading with no content below yet: start of its commands, its position and the number of directory entries before it
         private var kopfBefehl = -1
         private var kopfY = 0f
         private var kopfInhalt = 0
 
-        // Ueberschrift samt Einleitungsabsaetzen (Notizen), die vor einer Tabelle stehen: Beginn der Befehle, Lage, Verzeichnisstand.
-        // Gilt, bis Tabellen- oder Zeileninhalt folgt; beginnt die Tabelle auf einer neuen Seite, zieht der Anker mit
+        // Heading including introductory paragraphs (notes) preceding a table: start of the commands, position, directory state.
+        // Applies until table or row content follows; if the table starts on a new page, the anchor moves along
         private var ankerBefehl = -1
         private var ankerY = 0f
         private var ankerInhalt = 0
@@ -1474,8 +1474,8 @@ object ExportBericht {
 
         fun neu() { if (l.befehle.isNotEmpty()) blaetter += l; l = Leinwand(); y = RAND; kopfBefehl = -1; ankerBefehl = -1 }
 
-        // Eine Ueberschrift ohne Inhalt darunter bleibt nie allein am Seitenende: sie zieht mit dem Inhalt auf die neue Seite
-        // (auch das Verzeichnis nennt dann die Seite, auf der der Inhalt steht)
+        // a heading with no content below never stays alone at the end of a page: it moves with the content to the new page
+        // (the directory then also names the page on which the content is)
         private fun umziehen(von: Int = kopfBefehl, vonY: Float = kopfY, ab: Int = kopfInhalt) {
             val mit = l.befehle.subList(von, l.befehle.size).toList()
             repeat(mit.size) { l.befehle.removeAt(l.befehle.size - 1) }
@@ -1487,7 +1487,7 @@ object ExportBericht {
             for (i in ab until inhalt.size) inhalt[i] = inhalt[i].first to (blaetter.size + 1)
         }
 
-        // [0.82] Kopfzeile der laufenden Tabelle: steht oben auf jeder Folgeseite (null ausserhalb einer Tabelle)
+        // [0.82] header row of the running table: repeated at the top of every following page (null outside a table)
         var tabKopf: Pair<Float, (Leinwand, Float) -> Unit>? = null
 
         fun platz(h: Float, ueberschrift: Boolean = false, tabelle: Boolean = false) {
@@ -1499,12 +1499,12 @@ object ExportBericht {
             if (!ueberschrift) kopfBefehl = -1
         }
 
-        // [0.82] Kopfzeile einer Tabelle: bleibt mit den ersten zwei Zeilen zusammen (eine kleine Tabelle ganz, zeilenGesamt = Hoehe aller Zeilen,
-        // 0 = unbekannt); die folgenden block-Aufrufe wiederholen sie oben auf jeder Folgeseite, bis ende() aufgerufen wird
+        // [0.82] header row of a table: stays together with the first two rows (a small table entirely, zeilenGesamt = height of all rows,
+        // 0 = unknown); the following block calls repeat it at the top of every following page until ende() is called
         fun kopf(h: Float, zeilenGesamt: Float = 0f, zeile: Float = 13.5f, zeichne: (Leinwand, Float) -> Unit) {
             tabKopf = null
             val noetig = SeitenRegeln.tabellenStart(h, zeilenGesamt, zeile)
-            // Reicht der Platz nicht, zieht die Ueberschrift mit ihrer Einleitung auf die neue Seite (nur, wenn sie nicht schon oben steht und nicht zu hoch ist)
+            // if there is not enough room, the heading moves with its introduction to the new page (only if it is not already at the top and not too tall)
             if (y + noetig > FUSS_OBEN - 6f && SeitenRegeln.ankerZiehtMit(ankerBefehl in 0 until l.befehle.size, ankerY, y, RAND)) {
                 umziehen(ankerBefehl, ankerY, ankerInhalt)
             }
@@ -1517,9 +1517,9 @@ object ExportBericht {
 
         fun ende() { tabKopf = null }
 
-        // [0.82] Liste aus Eintraegen mit bekannter Hoehe: eine kurze bleibt zusammen, eine lange bricht mit mindestens zwei Eintraegen je Seite
+        // [0.82] list of entries with known height: a short one stays together, a long one breaks with at least two entries per page
         fun liste(hs: List<Float>, zusammen: Float = SeitenRegeln.LISTE_ZUSAMMEN, zeichne: (Int) -> Unit) {
-            // [0.84] Die Teilung gilt fuer jede Folgeseite: nach jedem Umbruch werden die restlichen Eintraege neu geteilt, so dass nie ein einzelner Punkt allein steht
+            // [0.84] the split applies to every following page: after each break the remaining entries are divided again, so that a single item is never alone
             var i = 0
             var umgebrochen = false
             while (i < hs.size) {
@@ -1534,7 +1534,7 @@ object ExportBericht {
             }
         }
 
-        // Aufzaehlung aus Absaetzen (jeder mit "• " davor), als Liste gesetzt
+        // bulleted list of paragraphs (each with "• " in front), set as a list
         fun absatzListe(texte: List<String>, groesse: Float, farbe: Int = ExportFarbe.TEXT) {
             val hs = texte.map { ExportSchrift.umbrechen(ExportSchrift.bereinigen(it), groesse, false, INNEN).size * groesse * 1.35f + 5f }
             liste(hs) { i -> absatz(texte[i], groesse, farbe) }
@@ -1567,7 +1567,7 @@ object ExportBericht {
         fun absatz(text: String, groesse: Float = 8.6f, farbe: Int = ExportFarbe.TEXT) {
             val zeilen = ExportSchrift.umbrechen(ExportSchrift.bereinigen(text), groesse, false, INNEN)
             val z = groesse * 1.35f
-            // [0.82] Kurze Absaetze bleiben ganz auf einer Seite, lange brechen mit mindestens zwei Zeilen je Seite (SeitenRegeln)
+            // [0.82] short paragraphs stay entirely on one page, long ones break with at least two lines per page (SeitenRegeln)
             var i = 0
             var erzwungen = false
             while (i < zeilen.size) {
@@ -1604,7 +1604,7 @@ object ExportBericht {
         }
     }
 
-    // Inhaltsverzeichnis oben auf Seite 2: Kurzfassung und die vorhandenen Kapitel mit ihrer Seite
+    // table of contents at the top of page 2: short version and the existing chapters with their page
     private fun inhaltZeichnen(b: Bau, toc: List<Pair<String, Int>>) {
         b.platz(30f + (toc.size + 1) * 12.5f)
         b.l.text(RAND, b.y, b.t("kap.inhalt"), 9.5f, ExportFarbe.TEXT, true)
@@ -1619,10 +1619,10 @@ object ExportBericht {
         b.y += 6f
     }
 
-    // Baut die Blaetter des Berichts; mit toc steht das Inhaltsverzeichnis auf Seite 2 (die Seitenzahlen kommen aus einem Durchlauf davor)
+    // builds the sheets of the report; with toc the table of contents is on page 2 (the page numbers come from a preceding pass)
     private fun bauen(d: ExportDaten, de: Boolean, toc: List<Pair<String, Int>>?): Pair<List<Leinwand>, List<Pair<String, Int>>> {
         val b = Bau(d, de)
-        // Erste Seite ist die Kurzuebersicht, danach die Kapitel mit Daten
+        // the first page is the short overview, then the chapters with data
         val kurz = kurzBlatt(d, de, true)
         b.blaetter += kurz.first
         b.kurzGezeigt = kurz.second
@@ -1648,8 +1648,8 @@ object ExportBericht {
         return b.blaetter to b.inhalt
     }
 
-    // Das Verzeichnis verschiebt die Seiten, darum zwei Durchlaeufe mit Verzeichnis: der zweite traegt die Seitenzahlen des ersten
-    // (das Verzeichnis ist in beiden gleich hoch, die Seiten stimmen dann)
+    // The directory shifts the pages, hence two passes with directory: the second carries the page numbers of the first
+    // (the directory is the same height in both, so the pages are then correct)
     fun bericht(d: ExportDaten, de: Boolean): List<ExportSeite> {
         val ohne = bauen(d, de, null)
         if (ohne.second.size < 2) return fertig(ohne.first, d, de)
@@ -1658,19 +1658,19 @@ object ExportBericht {
         return fertig(zweit.first, d, de)
     }
 
-    // ---- Geschaeft
+    // ---- Business
 
     private val ENGLISCH = setOf("the", "and", "of", "through", "its", "which", "that", "with", "for", "operates", "company", "provides", "is", "in", "as", "an", "to")
 
-    // Ob ein Beschreibungstext erkennbar englisch ist (in der deutschen Fassung kennzeichnen wir den Originaltext)
+    // whether a description text is recognizably English (in the German version we mark the original text)
     internal fun istEnglisch(text: String): Boolean {
         val w = text.lowercase().split(Regex("[^a-zäöüß]+")).filter { it.length >= 2 }.take(60)
         if (w.size < 12) return false
         return w.count { it in ENGLISCH } * 100 / w.size >= 22
     }
 
-    // Eine Nachricht mit Datum, Titel und Quelle
-    // [0.82] Die Titel stehen ganz da (Umbruch, nie abgeschnitten); eine kurze Liste bleibt auf einer Seite, eine lange bricht mit mindestens zwei Meldungen je Seite
+    // a news item with date, title and source
+    // [0.82] titles are shown in full (wrapped, never cut off); a short list stays on one page, a long one breaks with at least two items per page
     private fun nachrichtHoehen(liste: List<ExportDaten.Nachricht>): List<Float> =
         liste.map { ExportSchrift.umbrechen(ExportSchrift.bereinigen(it.titel), 8.4f, true, INNEN - 78f).size * 11f + 12f }
 
@@ -1688,7 +1688,7 @@ object ExportBericht {
         }
     }
 
-    // [0.83] Spalten Gewinn, Marge, Anteil am Konzerngewinn; Verlust rot. Die Zeile "nicht zugeordnet" steht immer da, wenn die Summe nicht aufgeht.
+    // [0.83] columns profit, margin, share of group profit; loss in red. The row "nicht zugeordnet" is always there if the sum does not add up.
     private fun segmentGewinnZeilen(b: Bau, u: app.tryfolio.market.SecBericht.Auswertung, g: SegmentQualitaet.SegmentErgebnis) {
         val de = b.de
         fun tx(k: String, vararg w: String) = Qualitaet083Texte.text(de, k, *w)
@@ -1721,7 +1721,7 @@ object ExportBericht {
         b.notiz(tx("seg.info"))
     }
 
-    // [0.83] Cash-Conversion und Accruals-Verhaeltnis (nicht fuer Banken und Versicherer, der Aufrufer prueft)
+    // [0.83] cash conversion and accruals ratio (not for banks and insurers, the caller checks)
     private fun ertragsqualitaetZeilen(b: Bau, e: SegmentQualitaet.Ertragsqualitaet) {
         val de = b.de
         fun tx(k: String, vararg w: String) = Qualitaet083Texte.text(de, k, *w)
@@ -1735,7 +1735,7 @@ object ExportBericht {
         b.notiz(tx("eq.info"))
     }
 
-    // [0.83] Deckung von Dividende und Rueckkaeufen durch den Free Cashflow
+    // [0.83] coverage of dividend and buybacks by free cash flow
     private fun deckungZeilen(b: Bau, dk: SegmentQualitaet.Deckung) {
         val de = b.de
         fun tx(k: String, vararg w: String) = Qualitaet083Texte.text(de, k, *w)
@@ -1754,7 +1754,7 @@ object ExportBericht {
     private fun geschaeft(b: Bau) {
         val d = b.d
         b.kapitel(b.t(if (d.segmente.isEmpty()) "kap.geschaeftOhne" else "kap.geschaeft"))
-        // Was zuletzt passiert ist: Quartalszahlen, Ausblick gegen Erwartung, Kursreaktion, wichtigste Nachrichten (jeweils mit Quelle und Datum)
+        // what happened recently: quarterly figures, outlook vs. expectation, price reaction, most important news (each with source and date)
         d.aktuell?.let { a ->
             b.unter(b.t("akt.titel"))
             for ((k, v) in a.zeilen) b.zeile(k, v)
@@ -1765,7 +1765,7 @@ object ExportBericht {
             }
             if (a.quellen.isNotBlank()) b.notiz(a.quellen)
         }
-        // Die Tabelle steht bei jedem Wert gleich da, eine Luecke heisst "nicht verfuegbar"
+        // the table is the same for every value, a gap reads "nicht verfuegbar"
         b.zeile(b.t("geschaeft.sektor"), d.sektor.ifBlank { b.t("nichtDa") }, if (d.sektor.isBlank()) ExportFarbe.GRAU else ExportFarbe.TEXT)
         b.zeile(b.t("geschaeft.branche"), d.branche.ifBlank { b.t("nichtDa") }, if (d.branche.isBlank()) ExportFarbe.GRAU else ExportFarbe.TEXT)
         b.zeile(b.t("geschaeft.land"), d.land.ifBlank { b.t("nichtDa") }, if (d.land.isBlank()) ExportFarbe.GRAU else ExportFarbe.TEXT)
@@ -1779,7 +1779,7 @@ object ExportBericht {
             if (b.de && istEnglisch(d.beschreibung)) b.notiz(b.t("geschaeft.englisch"))
             if (d.beschreibungWikipedia) b.notiz(b.t("geschaeft.beschreibungQuelle", abruf))
         }
-        // Geschaeftsmodell und Kunden aus dem Jahresbericht: die ersten Saetze von Item 1 im Wortlaut, die Kundenkonzentration als Satz
+        // business model and customers from the annual report: the first sentences of Item 1 verbatim, the customer concentration as a sentence
         val ft = d.firmentext
         val kundenSatz = d.umsatzBericht?.let { ExportAktuell.kundenSatz(it, b.de) }
         if ((ft != null && ft.geschaeft.isNotEmpty()) || kundenSatz != null) {
@@ -1790,7 +1790,7 @@ object ExportBericht {
             }
             kundenSatz?.let { b.absatz(it, 8.4f) }
         }
-        // Zeigt der Jahresbericht die Segmente, steht der Block nicht noch einmal aus den Profildaten da
+        // if the annual report shows the segments, the block does not appear a second time from the profile data
         if (d.segmente.isNotEmpty() && d.umsatzBericht?.segmente.isNullOrEmpty()) {
             b.unter(b.t("geschaeft.segmente"))
             for (s in d.segmente) {
@@ -1806,13 +1806,13 @@ object ExportBericht {
                 }
             }
         }
-        // Ausblick des Managements im Wortlaut der Firma (kurz, mit Datum der Meldung)
+        // management outlook in the company's own wording (short, with date of the release)
         d.ausblick?.takeIf { it.saetze.isNotEmpty() }?.let { a ->
             b.unter(b.t("ub.ausblick", ExportFormat.iso(a.datum, b.de)))
             for (s in a.saetze) b.absatz(s.replace("::", ":"), 8.2f)
             b.notiz(b.t("ub.ausblickHinweis"))
         }
-        // Umsatz nach Segment, Region und Grosskunde aus dem Jahresbericht (Anteile an der Summe der Gruppe, Grosskunden am Umsatz)
+        // revenue by segment, region and major customer from the annual report (shares of the group total, major customers of revenue)
         d.umsatzBericht?.let { u ->
             fun name(p: app.tryfolio.market.SecBericht.Posten): String = when (p.k) {
                 1 -> b.t("ub.kunde", p.nr)
@@ -1839,19 +1839,19 @@ object ExportBericht {
                 }
             }
             gruppe(if (segmenteSindRegionen(u.segmente.map { it.n })) "ub.segmenteRegion" else "ub.segmente", u.segmente, u.segmenteStatus)
-            // [0.83] Gewinn, Marge und Anteil je Segment, dazu die Differenz zum Konzerngewinn
+            // [0.83] profit, margin and share per segment, plus the difference to group profit
             if (u.segmente.isNotEmpty()) SegmentQualitaet.segmente(u)?.let { g -> segmentGewinnZeilen(b, u, g) }
-            // Was die Bereiche umfassen: der beschreibende Satz aus Item 1, im Wortlaut
+            // what the business areas cover: the descriptive sentence from Item 1, verbatim
             if (u.segmente.isNotEmpty() && ft != null && ft.segmente.isNotEmpty()) {
                 b.unter(b.t("gm.segmente"))
                 b.absatzListe(ft.segmente.map { (_, satz) -> "• " + satz }, 8.2f)
             }
             gruppe("ub.regionen", u.regionen, u.regionenStatus, true)
-            // Die Grosskunden stehen als Satz im Geschaeftsmodell; die Balken nur ohne diesen Satz
+            // the major customers are a sentence in the business model; the bars only without this sentence
             if (kundenSatz == null) gruppe("ub.kunden", u.kunden, if (u.kunden.isEmpty()) 2 else 0)
             if (u.segmente.isNotEmpty() || u.regionen.isNotEmpty() || u.kunden.isNotEmpty()) b.notiz(b.t(if (u.kunden.isNotEmpty()) "ub.quelle" else "ub.quelleOhneKunden"))
         }
-        // Risiken der Firma: Ueberschriftsaetze der Risikofaktoren im Wortlaut, dazu die wichtigsten Wettbewerber
+        // company risks: heading sentences of the risk factors verbatim, plus the most important competitors
         if (ft != null && (ft.risiken.isNotEmpty() || ft.wettbewerber.isNotEmpty() || ft.wettbewerbSatz.isNotEmpty())) {
             b.unter(b.t("ri.titel"))
             b.absatzListe(ft.risiken.map { "• " + it }, 8.2f)
@@ -1864,7 +1864,7 @@ object ExportBericht {
                 b.notiz(b.t("ri.wettbewerbQuelle"))
             }
         }
-        // [0.82] Umsatzanteil unter boersennotierten Firmen der Branche: Balken je Firma (die Firma selbst blau), klar als Naeherung beschriftet
+        // [0.82] revenue share among listed companies of the industry: one bar per company (the company itself blue), clearly labeled as an approximation
         d.umsatzAnteil?.let { u ->
             b.unter(b.t("ua.titel"))
             fun zeile(namen: String, anteil: Double, selbst: Boolean) {
@@ -1886,7 +1886,7 @@ object ExportBericht {
         }
     }
 
-    // ---- Bilanz und Qualitaet
+    // ---- Balance sheet and quality
 
     private fun gruppenBalken(
         l: Leinwand, x: Float, y: Float, b: Float, h: Float, namen: List<String>, reihen: List<Pair<String, List<Double?>>>, farben: List<Int>, de: Boolean,
@@ -1897,10 +1897,10 @@ object ExportBericht {
         val hi = max(alle.max(), 0.0)
         val lo = min(alle.min(), 0.0)
         val span = (hi - lo).coerceAtLeast(1e-9)
-        // Platz ueber den Balken fuer die Wertbeschriftung, getrennt von der Legende
+        // space above the bars for the value label, separate from the legend
         val oben = y + 22f
         val nullY = oben + (hi / span * h).toFloat()
-        // Reihennamen am Element: farbig links oben
+        // series names on the element: colored, top left
         var lx = x
         reihen.forEachIndexed { i, (name, _) ->
             l.rechteck(lx, y + 1.5f, 6f, 6f, farben[i])
@@ -1920,7 +1920,7 @@ object ExportBericht {
                 val by = if (v >= 0) nullY - bh else nullY
                 l.rechteck(bx, by, sb * 0.92f, max(bh, 0.8f), if (v >= 0) farben[ri] else ExportFarbe.ROT)
                 val label = format(v)
-                // Beschriftung nur, wenn sie ueber die Saeule passt, sonst stoessen Nachbarn aneinander; die Werte stehen in der Tabelle darueber
+                // label only if it fits above the column, otherwise neighbors collide; the values are in the table above
                 if (ExportSchrift.breite(label, 5.8f, false) > sb * 0.92f) return@forEachIndexed
                 if (v >= 0) l.text(bx + sb * 0.46f, by - 8f, label, 5.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
                 else l.text(bx + sb * 0.46f, by + bh + 1.5f, label, 5.8f, ExportFarbe.GRAU, false, SeitenAusrichtung.MITTE)
@@ -1933,7 +1933,7 @@ object ExportBericht {
 
     private fun jahr(ende: String): String = ende.take(4)
 
-    // Einheit fuer alle Betraege einer Tabelle: Teiler und Name (Mrd., Mio., Tsd.), so stehen nie zwei Einheiten nebeneinander
+    // unit for all amounts of a table: divisor and name (bn, M, k), so two units never stand side by side
     private fun einheit(maxBetrag: Double, de: Boolean): Pair<Double, String> = when {
         maxBetrag >= 1e12 -> 1e9 to (if (de) "Mrd." else "B")
         maxBetrag >= 1e9 -> 1e9 to (if (de) "Mrd." else "B")
@@ -1947,7 +1947,7 @@ object ExportBericht {
         val de = b.de
         b.kapitel(b.t("kap.bilanz"))
         val finanz = Qualitaet.ausgenommen(d.sektor, d.branche)
-        // Jahre ganz ohne Werte (z. B. ein leeres erstes Jahr) entfallen
+        // years entirely without values (e.g. an empty first year) are dropped
         val jahre = d.jahre.filter { it.umsatz != null || it.nettogewinn != null || it.bilanzsumme != null || it.freierCashflow != null }.takeLast(5)
         if (jahre.isNotEmpty()) {
             val maxB = jahre.flatMap { listOf(it.umsatz, it.nettogewinn, it.cashflow, it.freierCashflow, it.bilanzsumme, it.verbindlichkeiten ?: it.gesamtschulden) }.filterNotNull().maxOfOrNull { abs(it) } ?: 0.0
@@ -1956,12 +1956,12 @@ object ExportBericht {
             fun geld(v: Double) = ExportFormat.zahl(v / teiler, nk, de)
             val waehrung = d.jahreWaehrung.ifBlank { d.waehrung }
             b.notiz(b.t("bilanz.hinweis", (einheitName + " " + waehrung).trim()))
-            // Die Jahrestabelle gilt fuer Geschaeftsjahre, die Kennzahlen im Kapitel Bewertung fuer die letzten 12 Monate
+            // the annual table applies to fiscal years, the metrics in the valuation chapter to the last 12 months
             jahre.lastOrNull()?.let { b.notiz(b.t("bilanz.zeitraum", ExportFormat.iso(jahrEndeAnzeige(d.letztesJahrEnde, it.ende), de))) }
             val namen = jahre.map { jahr(it.ende) }
             val spalte = (INNEN - 150f) / jahre.size
-            // Kopfzeile
-            // [0.82] Die Kopfzeile steht auf jeder Seite, auf die die Tabelle laeuft (meist neun bis dreizehn Zeilen)
+            // header row
+            // [0.82] the header row is on every page the table runs onto (usually nine to thirteen rows)
             b.kopf(14f, 13.5f * 11f) { l, y -> namen.forEachIndexed { i, n -> l.text(RAND + 150f + (i + 1) * spalte, y, n, 8f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS) } }
             fun tabelle(key: String, wert: (Qualitaet.Jahr) -> Double?, prozent: Boolean = false) {
                 val werte = jahre.map(wert)
@@ -1977,22 +1977,22 @@ object ExportBericht {
             }
             tabelle("bilanz.umsatz", { it.umsatz })
             tabelle("bilanz.gewinn", { it.nettogewinn })
-            // Banken und Versicherer: Cashflow, Investitionen und Zinsaufwand sind dort keine Masse fuer Qualitaet oder Verschuldung
+            // banks and insurers: cash flow, capital expenditure and interest expense are no measures of quality or debt there
             if (finanz) b.zeile(b.t("bilanz.cashflowGruppe"), b.t("finanz.wenig"), ExportFarbe.GRAU)
             if (!finanz) tabelle("bilanz.cashflow", { it.cashflow })
             if (!finanz) tabelle("bilanz.fcf", { it.freierCashflow })
-            // Wohin das Geld geht: Investitionen, Forschung, Aktienrueckkaeufe (Betraege positiv)
+            // where the money goes: capital expenditure, research, share buybacks (amounts positive)
             if (!finanz) tabelle("bilanz.capex", { it.capex?.let { c -> kotlin.math.abs(c) } })
             tabelle("bilanz.forschung", { it.forschung })
             tabelle("bilanz.rueckkauf", { it.rueckkauf })
             tabelle("bilanz.summe", { it.bilanzsumme })
             tabelle("bilanz.schulden", { it.verbindlichkeiten ?: it.gesamtschulden })
-            // Schuldenstruktur: was binnen eines Jahres faellig ist, was langfristig, was die Schulden kosten
+            // debt structure: what is due within a year, what is long-term, what the debt costs
             tabelle("bilanz.kurzSchulden", { it.kurzfristFinanzschulden })
             tabelle("bilanz.langSchulden", { it.langfristSchulden })
             if (!finanz) tabelle("bilanz.zinsen", { it.zinsaufwand?.let { z -> kotlin.math.abs(z) } })
             tabelle("bilanz.quote", { j -> val ta = j.bilanzsumme; val tl = j.verbindlichkeiten ?: j.gesamtschulden; if (ta != null && ta > 0 && tl != null) 1.0 - tl / ta else null }, true)
-            // [0.84] Prozent vom Umsatz (Common-Size) und Veraenderung zum Vorjahr (YoY), Werte schon in Prozent
+            // [0.84] percent of revenue (common-size) and change from the previous year (YoY), values already in percent
             val alleJahre = d.jahre.filter { it.umsatz != null || it.nettogewinn != null || it.bilanzsumme != null || it.freierCashflow != null }
             fun vorjahr(j: Qualitaet.Jahr): Qualitaet.Jahr? = alleJahre.indexOf(j).let { i -> if (i > 0) alleJahre[i - 1] else null }
             fun tabelleProzent(key: String, mitVorzeichen: Boolean, wert: (Qualitaet.Jahr) -> Double?) {
@@ -2015,10 +2015,10 @@ object ExportBericht {
             if (!finanz) jahre.lastOrNull { j -> (j.zinsaufwand ?: 0.0) != 0.0 && (j.gesamtschulden ?: 0.0) > 0.0 }?.let { j ->
                 val satz = kotlin.math.abs(j.zinsaufwand ?: 0.0) / (j.gesamtschulden ?: 1.0) * 100.0
                 if (zinssatzPlausibel(satz)) {
-                    // Meldet der Anbieter fuer das juengste Jahr keinen Zinsaufwand (Apple ab 2024), gilt der Satz fuer das Jahr, in dem er ihn meldet, und das steht dabei
+                    // if the provider reports no interest expense for the latest year (Apple from 2024), the rate applies to the year in which it does report it, and that is stated
                     jahre.lastOrNull()?.takeIf { it.ende != j.ende }?.let { neu -> b.notiz(b.t("bilanz.zinsAelter", jahr(neu.ende), jahr(j.ende))) }
                     b.notiz(b.t("bilanz.zinssatz", ExportFormat.zahl(satz, 1, de), jahr(j.ende)))
-                    // Welche Schulden im Zins stehen: die Gesamtschulden laut Anbieter, mit Aufteilung, soweit sie aufgeht
+                    // which debt is in the rate: total debt per provider, with breakdown as far as it adds up
                     val gesamt = j.gesamtschulden ?: 0.0
                     fun mitEinheit(v: Double) = geld(v) + " " + (einheitName + " " + waehrung).trim()
                     val kz = j.kurzfristFinanzschulden
@@ -2029,7 +2029,7 @@ object ExportBericht {
             }
             b.y += 6f
             if (jahre.any { it.umsatz != null || it.nettogewinn != null }) {
-                // [0.84] Liegen Gewinn und Cashflow unter der Haelfte des Umsatzes, stehen sie in einem zweiten Diagramm mit eigener Skala
+                // [0.84] if profit and cash flow are below half of revenue, they are in a second chart with its own scale
                 val umsatzMax = jahre.mapNotNull { it.umsatz }.maxOfOrNull { abs(it) } ?: 0.0
                 val andereMax = (jahre.mapNotNull { it.nettogewinn } + (if (finanz) emptyList() else jahre.mapNotNull { it.freierCashflow })).maxOfOrNull { abs(it) } ?: 0.0
                 val getrennt = umsatzMax > 0.0 && andereMax > 0.0 && andereMax < 0.5 * umsatzMax
@@ -2055,7 +2055,7 @@ object ExportBericht {
         if (finanz && d.jahre.isNotEmpty()) b.zeile(b.t("bilanz.pioAltmanGruppe"), b.t("finanz.wenig"), ExportFarbe.GRAU)
         d.fdic?.let { fdicBericht(b, it) }
         d.piotroski?.let { p ->
-            // Die neun Pruefungen stehen zusammen auf einer Seite
+            // the nine checks stand together on one page
             b.platz(52f + 13f * p.pruefungen.size)
             b.unter(b.t("bilanz.piotroski", p.score.toString(), p.pruefungen.size.toString(), jahr(p.jahr)))
             b.notiz(b.t("pt.erklaerung"))
@@ -2081,7 +2081,7 @@ object ExportBericht {
         if (!finanz) SegmentQualitaet.ertragsqualitaet(d.jahre)?.let { ertragsqualitaetZeilen(b, it) }
     }
 
-    // [0.85 F-1] Kompakte DuPont-ROE-Zerlegung (Nettomarge x Kapitalumschlag x Finanzhebel = ROE), lokal aus d.jahre gerechnet
+    // [0.85 F-1] compact DuPont ROE decomposition (net margin x asset turnover x financial leverage = ROE), computed locally from d.jahre
     private fun dupontZeilen(b: Bau, jahre: List<FinanzAnalyse084.DupontJahr>) {
         val de = b.de
         fun fx(key: String) = app.tryfolio.i18n.Finanz084Texte.text(de, key)
@@ -2116,7 +2116,7 @@ object ExportBericht {
         b.notiz(b.t("dupont.hinweis"))
     }
 
-    // [0.85 F-1] Kompakte US-Bankqualitaet der FDIC im Banken-Abschnitt (wo Piotroski/Altman/Cashflow entfallen)
+    // [0.85 F-1] compact FDIC US bank quality in the banks section (where Piotroski/Altman/cash flow are omitted)
     private fun fdicBericht(b: Bau, k: app.tryfolio.market.FdicApi.Kennzahlen) {
         val de = b.de
         fun tx(key: String, vararg w: String) = app.tryfolio.i18n.BankFx084Texte.text(de, key, *w)
@@ -2151,8 +2151,8 @@ object ExportBericht {
         b.notiz(tx("fdic.info"))
     }
 
-    // [0.83] Kapitalverwendung und Schuldenfaelligkeiten als Zeilen im Kapitel Bilanz (SEC, US-Dollar). Der Free Cashflow der Jahrestabelle
-    // gilt als Vergleich: weicht der der SEC um mehr als fuenf Prozent ab, entfallen die Zeilen mit Free Cashflow.
+    // [0.83] capital use and debt maturities as rows in the balance sheet chapter (SEC, US dollars). The free cash flow of the annual table
+    // serves as a cross-check: if the SEC one differs from it by more than five percent, the rows with free cash flow are dropped.
     private fun kapitalBericht(b: Bau, roh: Kapitalverwendung.Ergebnis, finanz: Boolean) {
         val de = b.de
         val w = b.d.jahreWaehrung.ifBlank { b.d.waehrung }
@@ -2194,7 +2194,7 @@ object ExportBericht {
             f.danach?.let { b.zeile(tx("p.faellig.danach"), geld(it)) }
             f.kasse?.let { b.zeile(tx("p.faellig.kasse"), geld(it)) }
             f.fcf?.let { b.zeile(tx("p.faellig.fcf"), geld(it)) }
-            // Die beiden Zahlen der Deckung stehen davor, damit sie sich nachrechnen laesst (Mittel durch Faelligkeiten in zwei Jahren)
+            // the two numbers of the coverage come first so that it can be recalculated (funds divided by maturities within two years)
             f.mittel?.takeIf { f.faellig2 > 0.0 }?.let { m ->
                 b.zeile(tx("p.faellig.mittel"), geld(m))
                 b.zeile(tx("p.faellig.zwei"), geld(f.faellig2))
@@ -2205,7 +2205,7 @@ object ExportBericht {
         }
     }
 
-    // ---- Bewertung
+    // ---- Valuation
 
     private fun bewertung(b: Bau) {
         bewertungZahlen(b)
@@ -2234,10 +2234,10 @@ object ExportBericht {
         m.unternehmenswert?.let {
             b.zeile(b.t("bew.ev"), ExportFormat.kompakt(it, de) + " " + d.waehrung)
             if (d.jahreWaehrung.isNotBlank() && d.jahreWaehrung != d.waehrung) b.notiz(b.t("bew.evStand"))
-            // [RM-32] Einlagen und Kredite gehoeren bei Banken und Versicherern zum Geschaeft: der Unternehmenswert sagt dort wenig
+            // [RM-32] deposits and loans are part of the business for banks and insurers: the enterprise value says little there
             if (Qualitaet.ausgenommen(d.sektor, d.branche)) b.notiz(b.t("bew.evBank"))
         }
-        // Der US-Branchendurchschnitt sagt bei Banken und Versicherern nichts: statt der Zahl der Hinweis
+        // the US industry average says nothing for banks and insurers: instead of the number, the note
         m.brancheKgv?.let {
             val label = b.t(if (m.brancheDamodaran) "modelle.brancheDamodaran" else "bew.brancheQuelle")
             if (Qualitaet.ausgenommen(d.sektor, d.branche)) b.zeile(label, b.t("finanz.wenig"), ExportFarbe.GRAU) else b.zeile(label, ExportFormat.zahl(it, 1, de) + "×")
@@ -2250,14 +2250,14 @@ object ExportBericht {
             b.unter(b.t("bew.dcfTitel"))
             b.zeile(b.t("bew.dcf"), ExportFormat.prozent(e.wachstum, 1, de) + b.t("bew.paSuffix"))
             bisherWert(d)?.let { g ->
-                // Ein Ausreisser nach oben (ueber 30 % pro Jahr) kommt oft von einem schwachen Basisjahr: ohne Farbe, mit Hinweis
+                // an upward outlier (above 30 % per year) often comes from a weak base year: no color, with note
                 b.zeile(bisherJahre(d)?.let { (von, bis) -> b.t("bew.bisherZeit", von, bis) } ?: b.t("bew.bisher"), ExportFormat.prozent(g, 1, de, true) + b.t("bew.paSuffix"), if (g > 30.0) ExportFarbe.TEXT else farbeVorzeichen(g))
                 if (g > 30.0) b.notiz(b.t("bew.bisherAusreisser"))
                 bisherJahre(d)?.let { (von, bis) -> b.notiz(b.t("bew.bisherHinweis", von, bis)) }
             }
             b.notiz(b.t("bew.dcfAnnahmen", ExportFormat.zahl(ziel, 0, de)))
         }
-        // Die Kurzfassung auf Seite 1 zeigt den Kasten Analysten mit allen Zahlen schon: keine Wiederholung
+        // the short version on page 1 already shows the Analysten box with all numbers: no repetition
         d.analysten?.takeIf { b.t("card.analysten") !in b.kurzGezeigt }?.let { a ->
             b.unter(b.t("card.analysten"))
             if (a.anzahl > 0) b.zeile(b.t("an.anzahl"), a.anzahl.toString())
@@ -2277,7 +2277,7 @@ object ExportBericht {
         revisionenZeilen(b)
     }
 
-    // [0.83] Schaetzungsrevisionen als Zeilen unter den Analysten (steht auch, wenn die Kurzfassung den Kasten Analysten zeigt)
+    // [0.83] estimate revisions as rows below the analysts (also shown when the short version shows the Analysten box)
     private fun revisionenZeilen(b: Bau) {
         val zeilen = b.d.revisionen
         if (zeilen.isEmpty()) return
@@ -2301,11 +2301,11 @@ object ExportBericht {
         b.notiz(tx("rev.berichtHinweis"))
     }
 
-    // [0.83] Kursfaktoren im Kapitel Markt: je Faktor eine Zeile mit Beta und R²
+    // [0.83] price factors in the market chapter: one row per factor with beta and R²
     private fun kursfaktorZeilen(b: Bau, kf: Kursfaktoren.Ergebnis) {
         val de = b.de
         fun tx(k: String, vararg w: String) = Erwartung083Texte.text(de, k, *w)
-        // Das Beta zum Index steht im Bericht schon bei den Szenarien, hier nur Zinsen, Dollar und Oel
+        // the beta to the index is already in the report under the scenarios, here only interest rates, dollar and oil
         val rest = kf.betas.filter { it.faktor != Kursfaktoren.Faktor.INDEX }
         if (rest.isEmpty()) return
         b.unter(tx("kf.titel"))
@@ -2334,7 +2334,7 @@ object ExportBericht {
         if (d.modelle.isEmpty()) return
         val c1 = 150f
         val c2 = 105f
-        // Zeilen vorab umbrechen: die Tabelle bleibt zusammen auf einer Seite, wenn sie passt
+        // wrap the lines in advance: the table stays together on one page if it fits
         class Zeile(val z1: List<String>, val z2: List<String>, val zA: List<String>, val z3: List<String>, val h: Float)
         val zeilen = d.modelle.map { m ->
             val z1 = ExportSchrift.umbrechen(ExportSchrift.bereinigen(m.modell), 8.4f, true, c1 - 8f)
@@ -2343,7 +2343,7 @@ object ExportBericht {
             val z3 = ExportSchrift.umbrechen(ExportSchrift.bereinigen(m.annahmen), 7.6f, false, INNEN - c1 - c2)
             Zeile(z1, z2, zA, z3, max(max(z1.size * 11f, z2.size * 11f + zA.size * 9.5f), z3.size * 10f) + 6f)
         }
-        // [0.82] Eine kleine Tabelle bleibt ganz auf einer Seite, eine grosse beginnt mit Kopf und zwei Zeilen und wiederholt den Kopf auf der Folgeseite
+        // [0.82] a small table stays entirely on one page, a large one starts with header and two rows and repeats the header on the next page
         b.kopf(14f, zeilen.sumOf { it.h.toDouble() }.toFloat(), zeilen.firstOrNull()?.h ?: 30f) { l, y ->
             l.text(RAND, y, b.t("modelle.modell"), 8f, ExportFarbe.GRAU, true)
             l.text(RAND + c1, y, b.t("modelle.wert"), 8f, ExportFarbe.GRAU, true)
@@ -2366,7 +2366,7 @@ object ExportBericht {
         val epsWerte = d.modelle.mapNotNull { m -> val i = m.annahmen.indexOf(epsText); if (i < 0) null else m.annahmen.substring(i + epsText.length).trim().substringBefore(' ').trimEnd(',') }.toSet() +
             listOfNotNull(d.multiplikatoren?.gewinnJeAktie?.let { ExportFormat.zahl(it, 2, b.de) })
         if (epsWerte.size >= 2) b.notiz(b.t("modelle.epsHinweis"))
-        // Rechenweg der Einstufung und Grenzen der Methode
+        // calculation of the rating and limits of the method
         d.urteil?.let { u ->
             if (u.herleitung.isNotEmpty()) {
                 b.unter(BewertungsmodelleTexte.text(b.de, "herl.titel"))
@@ -2379,23 +2379,23 @@ object ExportBericht {
         }
     }
 
-    // ---- Waage mit ihren Punkten
+    // ---- Scale with its points
 
-    // Gewicht oder Summe mit einer Nachkommastelle, wenn die zweite null ist
+    // weight or sum with one decimal place if the second is zero
     private fun gewicht(v: Double, de: Boolean): String = ExportFormat.zahl(v, if (Math.round(v * 100.0) % 10L == 0L) 1 else 2, de)
 
-    // Die Waage, die die Schwellen der Einstufung verschiebt, mit jedem Punkt und seinem Gewicht, damit die Summe nachrechenbar ist
+    // the scale that shifts the rating thresholds, with every point and its weight so the sum can be recalculated
     private fun waageAbschnitt(b: Bau) {
         val w = b.d.waage ?: return
         if (w.punkte.isEmpty()) return
         val de = b.de
-        // Titel, Erklaerung, Spaltenkopf und die ersten Punkte bleiben zusammen
+        // title, explanation, column header and the first points stay together
         b.platz(110f)
         b.unter(b.t("waage.titel"))
         b.notiz(b.t("waage.erklaerung"))
         val sortiert = w.punkte.sortedWith(compareByDescending<ExportDaten.WaagePunkt> { it.dafuer }.thenByDescending { it.gewicht })
         fun zeilenVon(p: ExportDaten.WaagePunkt) = ExportSchrift.umbrechen(ExportSchrift.bereinigen(p.text), 8.2f, false, INNEN - 60f)
-        // Kopfzeile "Gewicht" wiederholt sich auf jeder Seite, auf die die Tabelle laeuft
+        // header row "Gewicht" repeats on every page the table runs onto
         b.kopf(13f, sortiert.sumOf { (max(1, zeilenVon(it).size) * 10.8f + 4f).toDouble() }.toFloat(), 14.8f) { l, y -> l.text(BREITE - RAND, y, b.t("waage.gewicht"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS) }
         for (p in sortiert) {
             val zeilen = zeilenVon(p)
@@ -2413,14 +2413,14 @@ object ExportBericht {
         b.absatz(b.t("waage.rechnung", gewicht(w.dafuer, de), gewicht(w.dagegen, de), ExportFormat.mitVorzeichen(w.wert.toDouble(), 0, de), w.punkte.size.toString()), 8.2f)
     }
 
-    // ---- Dividende
+    // ---- Dividend
 
     private fun dividende(b: Bau) {
         val v = b.d.dividende ?: return
         val a = divAnzeige(b.d) ?: return
         val de = b.de
         val dw = a.waehrung
-        // Tabelle, Ueberschrift und Diagramm bleiben zusammen auf einer Seite (das Kapitel beginnt sonst auf der naechsten)
+        // table, heading and chart stay together on one page (otherwise the chapter starts on the next one)
         if (v.jahre.size >= 2) {
             val zeilen = listOf(a.rendite, a.jeAktie, a.quote).count { it != null } + wachstumZeilen(v).size + (if (v.jahreErhoeht > 0) 1 else 0) + (if (v.naechsterExTag != null) 1 else 0)
             b.platz(30f + zeilen * 13.5f + 19f + 70f + 40f)
@@ -2442,12 +2442,12 @@ object ExportBericht {
                 b.notiz(b.t("div.sprung", ExportFormat.zahl(a.jeAktie, divNk(a.jeAktie), de) + " " + dw, ExportFormat.zahl(letztes, divNk(letztes), de) + " " + dw))
             }
             b.notiz(b.t("div.zeitraum"))
-            // Ein Jahr weit ueber den anderen (Sonderdividende?) wird genannt
+            // a year far above the others (special dividend?) is named
             DividendenUeberblick.spitzenJahr(v.jahre.takeLast(8))?.let { b.notiz(b.t("div.ausreisser", it.toString())) }
         }
     }
 
-    // ---- Szenarien
+    // ---- Scenarios
 
     private fun szenarien(b: Bau) {
         szenarienZahlen(b)
@@ -2530,7 +2530,7 @@ object ExportBericht {
         }
     }
 
-    // ---- Marktumfeld
+    // ---- Market environment
 
     private fun markt(b: Bau) {
         val m = b.d.markt
@@ -2539,7 +2539,7 @@ object ExportBericht {
         kegel(b)
     }
 
-    // [0.84] Volatilitaetskegel: je Fenster (Handelstage) Min bis Max als Strich, 25. bis 75. Perzentil als Kasten, Median als Querstrich, aktueller Wert als Punkt
+    // [0.84] volatility cone: per window (trading days) min to max as a line, 25th to 75th percentile as a box, median as a crossbar, current value as a dot
     private fun kegel(b: Bau) {
         val k = b.d.kegel ?: return
         val de = b.de
@@ -2585,7 +2585,7 @@ object ExportBericht {
         m.indexRendite?.let { b.zeile(b.t("markt.index", m.index, m.indexVon), ExportFormat.anteil(it, 1, de, true), farbeVorzeichen(it)) }
         m.aktieRendite?.let { b.zeile(b.t("markt.aktie", m.aktieVon), ExportFormat.anteil(it, 1, de, true), farbeVorzeichen(it)) }
         m.abstand200?.let {
-            // Unter 0,05 % Abstand steht "am Schnitt" in neutraler Farbe, nicht "0,0 % darunter" in Rot
+            // below a distance of 0.05 % it says "am Schnitt" in a neutral color, not "0,0 % darunter" in red
             if (amSchnitt(it)) b.zeile(b.t("markt.phase", m.index), b.t("markt.amSchnitt"), ExportFarbe.TEXT)
             else b.zeile(b.t("markt.phase", m.index), b.t(if (it >= 0) "markt.ueber" else "markt.unter", ExportFormat.anteil(abs(it), 1, de)), if (it >= 0) ExportFarbe.GRUEN else ExportFarbe.ROT)
         }
@@ -2596,7 +2596,7 @@ object ExportBericht {
         if (m.index != "S&P 500") b.notiz(b.t("markt.indexHinweis"))
         if (m.verlaufAktie.size >= 2 && m.verlaufIndex.size >= 2) {
             b.unter(b.t("markt.vergleich", m.index))
-            // [0.84] Legende: jeder Eintrag bleibt ganz, passt der zweite nicht mehr in die Zeile, steht er darunter und der Chart rueckt nach unten
+            // [0.84] legend: every entry stays whole, if the second no longer fits on the line it goes below and the chart moves down
             val legende = listOf(ExportFarbe.BLAU to b.d.name, ExportFarbe.AMBER to m.index)
             val legendeMaxX = BREITE - RAND - 12f
             val legendeZeile = IntArray(legende.size)
@@ -2619,7 +2619,7 @@ object ExportBericht {
                     l, RAND + 12f + 26f, y + 18f + legendeExtra, INNEN - 24f - 26f, 66f, listOf(m.verlaufIndex to ExportFarbe.AMBER, m.verlaufAktie to ExportFarbe.BLAU), false,
                     achse = { v -> ExportFormat.zahl(v, 0, de) },
                 )
-                // Namen am Element
+                // names on the element
                 legende.forEachIndexed { i, (farbe, name) ->
                     val ly = y + 5f + legendeZeile[i] * 10f
                     l.rechteck(legendeX[i], ly + 1.5f, 6f, 6f, farbe)
@@ -2633,7 +2633,7 @@ object ExportBericht {
         }
     }
 
-    // ---- Land
+    // ---- Country
 
     private fun land(b: Bau) {
         val lr = b.d.landRisiko
@@ -2653,7 +2653,7 @@ object ExportBericht {
                 for (s in lr.system) b.absatz(s, 8.6f)
             }
         }
-        // Laender der groessten Umsatzregionen (Jahresbericht) mit ihrer Laenderwertung
+        // countries of the largest revenue regions (annual report) with their country score
         val ul = b.d.umsatzLaender
         if (ul.isNotEmpty()) {
             b.unter(b.t("land.umsatz"))
@@ -2668,13 +2668,13 @@ object ExportBericht {
         }
     }
 
-    // ---- Konzern
+    // ---- Group
 
     private fun konzern(b: Bau) {
         val k = b.d.konzern
         if (k == null && b.d.basisNetz.isEmpty()) return
         if (k != null) konzernKern(b, k) else b.kapitel(b.t("kap.konzern"))
-        // [0.84] Ohne brauchbares Organigramm steht das Basisnetz da
+        // [0.84] without a usable org chart the base network is shown
         if (b.d.basisNetz.isNotEmpty() && k?.modell?.let { orgBrauchbar(it) } != true) {
             b.unter(b.t("konzern.basis"))
             b.notiz(b.t("konzern.basisHinweis"))
@@ -2685,33 +2685,33 @@ object ExportBericht {
     private fun konzernKern(b: Bau, k: ExportDaten.KonzernDaten) {
         val de = b.de
         b.kapitel(b.t("kap.konzern"))
-        // Die Liste der Leitung bleibt zusammen auf einer Seite
+        // the leadership list stays together on one page
         b.platz(minOf(13.5f * ((if (k.mutter.isNotBlank()) 1 else 0) + (if (k.toechter > 0) 1 else 0) + k.leitung.size) + 40f, 560f))
         if (k.mutter.isNotBlank()) b.zeile(b.t("konzern.mutter"), k.mutter)
         if (k.toechter > 0) b.zeile(b.t("konzern.toechter"), toechterText(k) { key, w -> b.t(key, *w) })
         if (k.toechter > 0) b.notiz(b.t("konzern.hinweisGleif"))
         k.leitung.forEach { (n, r) -> b.zeile(r, n) }
-        // Stand der Besetzung (Datum der Quelle) und Hinweis bei einem Fuehrungswechsel in den Nachrichten
+        // date of the line-up (date of the source) and note in case of a leadership change in the news
         if (k.stand.isNotBlank() && k.leitung.isNotEmpty()) b.notiz(b.t("konzern.leitungStand", k.stand, k.quelle.ifBlank { b.t("konzern.quelleNeutral") }))
         if (b.d.fuehrungswechsel.isNotBlank()) b.absatz(b.t("konzern.wechsel", b.d.fuehrungswechsel), 8.4f, ExportFarbe.ROT)
         k.modell?.takeIf { orgBrauchbar(it) }?.let { m -> orgZeichnen(b, m) }
     }
 
-    // Ein Organigramm mit nur einem Kasten und einer Sammelzeile ("Niederlande, 19 Toechter") sagt nichts: erst ab drei Kaesten
+    // an org chart with only one box and one collective line ("Niederlande, 19 Toechter") says nothing: only from three boxes on
     internal fun orgBrauchbar(m: OrgGrafik.Modell): Boolean {
         val k = m.knoten.distinctBy { it.id }
-        // Mindestens zwei benannte Kaesten (Firma, Toechter, Segmente), die Sammelzeilen (GRUPPE, WEITERE) zaehlen nicht
+        // at least two named boxes (company, subsidiaries, segments), the collective lines (GRUPPE, WEITERE) do not count
         return k.count { it.art == OrgGrafik.KnotenArt.NORMAL || it.art == OrgGrafik.KnotenArt.HERVOR } >= 2
     }
 
-    // Die Jahrestabelle des Anbieters endet am Monatsende; nennt er das genaue Ende (innerhalb einer Woche), steht dieses da
+    // the provider's annual table ends at month end; if it gives the exact end (within a week), that one is shown
     internal fun jahrEndeAnzeige(laut: String, tabelle: String): String {
         val a = ExportAktuell.tagAusIso(laut) ?: return tabelle
         val b = ExportAktuell.tagAusIso(tabelle) ?: return tabelle
         return if (abs(a - b) <= 7L) laut else tabelle
     }
 
-    // Kleinster Massstab, auf den das Organigramm schrumpfen darf, um noch auf die laufende Seite zu passen (1: nie, sonst beginnt eine neue Seite)
+    // smallest scale to which the org chart may shrink to still fit on the current page (1: never, otherwise a new page starts)
     private const val ORG_MIN = 1f
 
     private fun orgZeichnen(b: Bau, m: OrgGrafik.Modell) {
@@ -2750,8 +2750,8 @@ object ExportBericht {
         val gb = max(1f, a.rechts - a.links)
         val gh = max(1f, a.unten - a.oben)
         val skala0 = min(1f, min(INNEN / gb, 690f / gh))
-        // Ueberschrift und Grafik gehoeren auf dieselbe Seite. Die Grafik rueckt in ihrer Groesse auf die laufende Seite, wenn sie dort ganz
-        // Platz hat (sonst bliebe die Seite halb leer), sonst beginnt sie oben auf der naechsten.
+        // Heading and graphic belong on the same page. The graphic moves at its size onto the current page if it fits there
+        // entirely (otherwise the page would stay half empty), otherwise it starts at the top of the next one.
         b.platz(gh * skala0 * ORG_MIN + 6f + 24f)
         b.unter(b.t("konzern.organigramm"))
         val frei = FUSS_OBEN - 6f - b.y - 6.5f
@@ -2804,7 +2804,7 @@ object ExportBericht {
         }
     }
 
-    // ---- Insider und grosse Halter
+    // ---- Insiders and large holders
 
     private fun insider(b: Bau) {
         val d = b.d
@@ -2819,13 +2819,13 @@ object ExportBericht {
             b.notiz(b.t("ins.zeitraum"))
             if (s.nV > 0) b.notiz(b.t("ins.einordnung"))
             b.unter(b.t("ins.liste"))
-            // Mehrfachverkaeufe einer Person stehen als eine Zeile mit Zahl und Summe: so ist der Rest der Meldungen nicht verborgen
+            // multiple sales by one person are one row with count and sum: this way the rest of the filings is not hidden
             class Gruppe(val datum: String, val person: String, val rolle: String, val kauf: Boolean, val anzahl: Int, val summe: Double?, val waehrung: String, val ab: String = "")
             val gruppen = d.insider.groupBy { insiderPersonSchluessel(it) + "|" + it.kauf }.values.map { g ->
                 val neuste = g.maxByOrNull { it.datum }!!
                 val werte = g.mapNotNull { it.wert }
                 val einheitlich = g.map { it.waehrung }.distinct().size == 1
-                // Liegen die Meldungen einer Zeile an verschiedenen Tagen, steht der ganze Zeitraum da (aeltestes bis neuestes Datum)
+                // if the filings of a row are on different days, the whole period is shown (oldest to newest date)
                 val aeltestes = g.minByOrNull { it.datum }!!.datum
                 Gruppe(neuste.datum, neuste.person, neuste.rolle, neuste.kauf, g.size, if (werte.size == g.size && einheitlich) werte.sum() else null, neuste.waehrung, aeltestes.takeIf { it != neuste.datum }.orEmpty())
             }.sortedByDescending { it.datum }
@@ -2862,7 +2862,7 @@ object ExportBericht {
                 l.text(BREITE - RAND - 60f, y, b.t("halter.kopfDatum"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
                 l.text(BREITE - RAND, y, b.t("halter.kopfAnteil"), 7.6f, ExportFarbe.GRAU, true, SeitenAusrichtung.RECHTS)
             }
-            // eigene Aktien der Firma: der Name der Firma kommt im Halter vor
+            // the company's own shares: the company name appears in the holder
             val firma = d.name.lowercase().substringBefore(' ').trim()
             for (h in d.halter.take(10)) {
                 val kl = h.name.lowercase()
@@ -2883,7 +2883,7 @@ object ExportBericht {
         secFormenBlock(b)
     }
 
-    // [0.84] SEC-Formulare: angekuendigte Verkaeufe (Form 144), grosse Halter (Schedule 13D/13G) und das Abstimmungsverhalten (Form N-PX)
+    // [0.84] SEC forms: announced sales (Form 144), large holders (Schedule 13D/13G) and voting behavior (Form N-PX)
     private fun secFormenBlock(b: Bau) {
         val d = b.d
         val de = b.de
@@ -2935,15 +2935,15 @@ object ExportBericht {
         }
     }
 
-    // ---- Bewertung gegen die eigene Geschichte
+    // ---- Valuation against its own history
 
-    // Je Vielfaches eine Karte mit dem Wochenverlauf der ganzen Reihe (blau die mittleren 80 %, gestrichelt der Median) und darunter die
-    // Zeitraeume 3, 5 und 10 Jahre, wo die Reihe lang genug ist. Die Zahlen kommen aus derselben Rechnung wie die Karte der App.
+    // One card per multiple with the weekly curve of the whole series (blue the middle 80 %, dashed the median) and below it the
+    // periods 3, 5 and 10 years where the series is long enough. The numbers come from the same calculation as the app's card.
     private fun historie(b: Bau) {
         val liste = b.d.historie.filter { it.werte.size >= 2 }
         if (liste.isEmpty()) return
         val de = b.de
-        // Ueberschrift, erste Kartenzeile und Grafik stehen auf einer Seite
+        // heading, first card row and graphic are on one page
         b.platz(60f + 128f)
         b.unter(b.t("hist.titel"))
         val lueck = 10f
@@ -2972,7 +2972,7 @@ object ExportBericht {
                     val oben = h.oben
                     if (unten != null && oben != null) l.text(x + 8f, y + 25f, b.t("hist.meist", mal(unten), mal(oben)), 7f, ExportFarbe.GRAU)
                     if (h.berichte > 0 && h.von.isNotBlank()) l.text(x + breite - 8f, y + 25f, b.t("hist.seit", h.von, h.berichte.toString()), 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-                    // Grafik: Wochenwerte, blau hinterlegt das 10. bis 90. Perzentil, gestrichelt der Median
+                    // graphic: weekly values, the 10th to 90th percentile shaded blue, the median dashed
                     val achse = 30f
                     val cx = x + 8f + achse
                     val cb = breite - 16f - achse
@@ -3000,7 +3000,7 @@ object ExportBericht {
                     l.text(cx - 3f, py(h.werte.min()) - 5f, mal(h.werte.min()), 6f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
                     if (h.von.isNotBlank()) l.text(x + 8f, y + 84f, h.von, 7f, ExportFarbe.GRAU)
                     if (h.bis.isNotBlank()) l.text(x + breite - 8f, y + 84f, h.bis, 7f, ExportFarbe.GRAU, false, SeitenAusrichtung.RECHTS)
-                    // Kuerzere Zeitraeume als eine Zeile je Zeitraum
+                    // shorter periods as one line per period
                     h.zeitraeume.forEachIndexed { n, z ->
                         val rang = rangKurz(z.rang)
                         val text = b.t(if (rang != null) "hist.fenster" else "hist.fenster.ohne", b.t("hist.jahre", z.jahre.toString()), mal(z.median), mal(z.unten), mal(z.oben), rang.orEmpty())
@@ -3021,7 +3021,7 @@ object ExportBericht {
         }
     }
 
-    // ---- Ereignisse ohne Zahl
+    // ---- Events without a number
 
     private fun ereignisse(b: Bau) {
         val liste = b.d.szenarien?.ereignisse.orEmpty()
@@ -3039,11 +3039,11 @@ object ExportBericht {
         }
     }
 
-    // ---- Nachrichten
+    // ---- News
 
     private fun nachrichten(b: Bau) {
         val d = b.d
-        // [0.82] Ueberschrift, Hinweise und die Meldungen stehen zusammen: eine kurze Liste ganz, eine lange mit den ersten zwei Meldungen
+        // [0.82] heading, notes and the items stay together: a short list entirely, a long one with the first two items
         val hs = nachrichtHoehen(d.nachrichten.take(12))
         b.platz(110f + (if (hs.sum() <= SeitenRegeln.LISTE_ZUSAMMEN) hs.sum() else hs.take(SeitenRegeln.MIN_ZEILEN).sum()))
         b.kapitel(b.t("kap.nachrichten"))
@@ -3053,7 +3053,7 @@ object ExportBericht {
         nachrichtListe(b, d.nachrichten.take(12))
     }
 
-    // ---- Kapitel ohne Daten
+    // ---- Chapters without data
 
     private fun luecken(b: Bau) {
         val liste = b.d.luecken
@@ -3063,9 +3063,9 @@ object ExportBericht {
         b.absatzListe(liste.map { (_, text) -> "• " + text }, 8.4f)
     }
 
-    // ---- Begriffe
+    // ---- Terms
 
-    // Die Erklaerung "nach Rueckkaeufen ist das Eigenkapital klein" nur, wenn es stimmt: Eigenkapitalquote unter 30 % und Rueckkaeufe im juengsten Jahr
+    // the explanation "nach Rueckkaeufen ist das Eigenkapital klein" (after buybacks equity is small) only if true: equity ratio below 30 % and buybacks in the latest year
     internal fun rueckkaufErklaerung(d: ExportDaten): Boolean {
         val quote = waage(d)?.eigen ?: return false
         val rueck = d.jahre.lastOrNull { it.rueckkauf != null }?.rueckkauf ?: return false
@@ -3090,7 +3090,7 @@ object ExportBericht {
         if (namen.contains("residual")) ids += "Residual"
         if (namen.contains("gordon")) ids += "Gordon"
         if (d.urteil != null) { ids += "Sicherheitsmarge"; ids += "Waage" }
-        // Begriffe der Waage und der Karten, die sonst unerklaert stehen
+        // terms of the scale and the cards that would otherwise be unexplained
         val waageTexte = d.waage?.punkte.orEmpty().joinToString(" ") { it.text }.lowercase()
         if (waageTexte.contains("beneish")) ids += "Beneish"
         if (waageTexte.contains("eigenkapitalrendite") || waageTexte.contains("return on equity") || FinanzAnalyse084.dupont(d.jahre).isNotEmpty()) ids += "Eigenkapitalrendite"
@@ -3119,10 +3119,10 @@ object ExportBericht {
         )
     }
 
-    // ---- Quellenverzeichnis
+    // ---- Source directory
 
     private fun quellenKapitel(b: Bau) {
-        // Das Verzeichnis bleibt auf einer Seite, wenn es auf eine passt (sonst beginnt das Kapitel auf der naechsten)
+        // the directory stays on one page if it fits on one (otherwise the chapter starts on the next one)
         class Q(val z0: List<String>, val z: List<String>, val h: Float)
         val zeilenQ = b.d.quellen.map { (name0, lizenz0) ->
             val name = name0 + ExportHilfen.quelleKlartext(name0, b.de)

@@ -45,8 +45,8 @@ import app.tryfolio.plattform.horizontalScrollMaus
 private enum class TransferStep { CHOOSE, AMOUNT, REVIEW, DONE, PLAN }
 private enum class TransferKind { DEPOSIT, WITHDRAW }
 
-// Blatt „Überweisung“: Einzahlen oder Auszahlen, Betrag ueber das Ziffernfeld, Uebersicht zum Pruefen,
-// bei Auszahlungen die PIN.
+// Sheet „Überweisung“: deposit or withdraw, amount via the number pad, overview to check,
+// for withdrawals the PIN.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = null) {
@@ -56,11 +56,11 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
     var step by rememberSaveable { mutableStateOf(if (kind == null) TransferStep.CHOOSE else TransferStep.AMOUNT) }
     var input by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    // Monatliche Einzahlung (seit 5.91): Tag im Monat und ob gerade bearbeitet wird
+    // Monthly deposit (since 5.91): day of the month and whether it is currently being edited
     var ezTag by rememberSaveable { mutableStateOf(account.einzahlplan?.tag ?: 1) }
     var ezBearbeiten by rememberSaveable { mutableStateOf(false) }
 
-    // Der Betrag wird in der Anzeigewaehrung getippt; amount ist der Euro-Betrag der Buchung
+    // The amount is typed in the display currency; amount is the euro amount of the booking
     val amount = Fmt.ausEingabe(parseAmount(input))
     val withdrawable = state.withdrawable()
     val valid = amount > 0 && amount.isFinite() && (kind == TransferKind.DEPOSIT || amount <= withdrawable + 1e-9)
@@ -187,7 +187,7 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                     }
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Schnellwahl in runden Zahlen der Anzeigewaehrung; „Alles“ ist das ganze Guthaben, abgerundet
+                        // Quick selection in round numbers of the display currency; „Alles“ is the whole balance, rounded down
                         val alles = Fmt.zurEingabe(withdrawable)
                         val presets = if (k == TransferKind.DEPOSIT) listOf(100.0, 500.0, 1_000.0, 5_000.0)
                         else listOf(50.0, 100.0, 500.0, alles)
@@ -207,7 +207,7 @@ fun TransferSheet(state: AppState, onDismiss: () -> Unit, initial: String? = nul
                     Keypad(allowDecimal = true, onDigit = { input = appendDigit(input, it) }, onBackspace = { input = input.dropLast(1) })
                     Spacer(Modifier.height(18.dp))
                     FloatingPill(label = S.next, enabled = valid, modifier = Modifier.fillMaxWidth()) { step = TransferStep.REVIEW }
-                    // Weg zur monatlichen Einzahlung, auch wenn das Blatt direkt beim Betrag beginnt
+                    // Way to the monthly deposit, even if the sheet starts directly at the amount
                     if (k == TransferKind.DEPOSIT) {
                         Text(
                             S.ezTitel, style = MaterialTheme.typography.titleSmall, color = LocalSignal.current.link,

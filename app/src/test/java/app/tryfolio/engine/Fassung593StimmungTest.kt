@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Stimmung auf r/wallstreetbets mit klarer Richtung und Anlass sowie das VIX-Barometer (5.93), erfundene Werte.
+// Sentiment on r/wallstreetbets with clear direction and trigger as well as the VIX barometer (5.93), made-up values.
 class Fassung593StimmungTest {
 
     private fun w(ticker: String, punkte: Double, kommentare: Int) =
@@ -39,7 +39,7 @@ class Fassung593StimmungTest {
         val r = Stimmungsbarometer.wsbMitLage(werte, mapOf("A" to -25.0, "B" to 4.0), 1L)!!
         assertEquals("A", r.lage!!.anlass!!.ticker)
         assertEquals(-25.0, r.lage.anlass!!.aenderung, 1e-9)
-        // Ein Wert mit +4 % ist kein Anlass
+        // A security with +4 % is no trigger
         val ohne = Stimmungsbarometer.wsbMitLage(werte, mapOf("B" to 4.0), 1L)!!
         assertNull(ohne.lage!!.anlass)
     }

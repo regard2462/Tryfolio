@@ -49,10 +49,10 @@ import app.tryfolio.i18n.BildVorschauTexte
 import app.tryfolio.plattform.pngBild
 import app.tryfolio.plattform.rememberBildAblage
 
-// Gemeinsame Vorschau fuer jeden Bildexport: das fertige Bild ganz sichtbar (einpassen, mit zwei Fingern
-// vergroessern, Doppeltipp setzt zurueck), darunter Herunterladen und Abbrechen. Nach dem Speichern steht an derselben Stelle
-// Teilen (Desktop: Im Ordner zeigen) mit einer Zeile, wo die Datei liegt. Das Bild wird vom Export einmal erzeugt; die Vorschau
-// liest nur diese Bytes, die Datei bekommt dieselben Bytes.
+// Common preview for every image export: the finished image fully visible (fit, zoom with two fingers,
+// double tap resets), below it download and cancel. After saving, the same place shows
+// share (desktop: show in folder) with a line saying where the file is. The image is generated once by the export; the preview
+// only reads these bytes, the file gets the same bytes.
 @Composable
 fun BildVorschau(bytes: ByteArray, dateiname: String, onZu: () -> Unit, mime: String = "image/png", unten: (@Composable () -> Unit)? = null) {
     var zustand by remember(bytes, dateiname) { mutableStateOf(BildVorschauLogik.anfang) }
@@ -65,7 +65,7 @@ fun BildVorschau(bytes: ByteArray, dateiname: String, onZu: () -> Unit, mime: St
                 ZoomFlaeche(Modifier.weight(1f).fillMaxWidth()) { m ->
                     if (bild != null) Image(bild, BildVorschauTexte.t("bild"), m, contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
                 }
-                // Platz für einen Schalter über den Knöpfen (Depot: Beträge verbergen)
+                // Space for a switch above the buttons (portfolio: hide amounts)
                 unten?.invoke()
                 AblageBereich(zustand, ablage, dateiname, bild != null, onZu)
             }
@@ -73,8 +73,8 @@ fun BildVorschau(bytes: ByteArray, dateiname: String, onZu: () -> Unit, mime: St
     }
 }
 
-// Für Grafiken, die schon sichtbar auf dem Blatt stehen (SVG-Exporte von Organigramm und Verflechtungen): kleines Fenster mit
-// derselben Ablage, die Grafik dahinter ist die Vorschau. inhalt wird erst nach der Wahl des Ziels erzeugt.
+// For graphics already visible on the sheet (SVG exports of the organization chart and interconnections): small window with
+// the same storage, the graphic behind it is the preview. inhalt is only generated after the destination is chosen.
 @Composable
 fun GrafikAblage(inhalt: () -> ByteArray?, dateiname: String, mime: String, onZu: () -> Unit) {
     var zustand by remember(dateiname) { mutableStateOf(BildVorschauLogik.anfang) }
@@ -86,8 +86,8 @@ fun GrafikAblage(inhalt: () -> ByteArray?, dateiname: String, mime: String, onZu
     }
 }
 
-// Zeile mit Dateiname oder Ort und die Knöpfe: Herunterladen und Abbrechen, nach dem Speichern an derselben Stelle Teilen
-// (Desktop: Im Ordner zeigen) und Schließen
+// Line with file name or location and the buttons: download and cancel, after saving, in the same place, share
+// (desktop: show in folder) and close
 @Composable
 private fun AblageBereich(z: BildVorschauZustand, ablage: BildAblage, dateiname: String, bereit: Boolean, onZu: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -103,7 +103,7 @@ private fun AblageBereich(z: BildVorschauZustand, ablage: BildAblage, dateiname:
                     Text(BildVorschauTexte.t(if (ablage.art == BildWeiter.TEILEN) "teilen" else "imOrdner"))
                 }
             }
-            // [0.84] Teilen direkt neben Herunterladen, ohne vorher zu speichern (Wunsch 29.11.)
+            // [0.84] Share directly next to download, without saving first (request of 29.11.)
             val direkt = ablage.teilen
             if (direkt != null && BildVorschauLogik.herunterladenSichtbar(z)) {
                 OutlinedIconButton(onClick = { direkt(dateiname) }, enabled = bereit, modifier = Modifier.size(48.dp)) {
@@ -120,7 +120,7 @@ private fun AblageBereich(z: BildVorschauZustand, ablage: BildAblage, dateiname:
     }
 }
 
-// Fläche mit Zoom (1 bis 6 fach) und Verschieben; bei Faktor 1 liegt das Bild mittig und ganz. Doppeltipp setzt zurück.
+// Area with zoom (1 to 6 times) and panning; at factor 1 the image is centered and whole. Double tap resets.
 @Composable
 private fun ZoomFlaeche(modifier: Modifier, inhalt: @Composable (Modifier) -> Unit) {
     var skala by remember { mutableStateOf(1f) }
@@ -133,10 +133,10 @@ private fun ZoomFlaeche(modifier: Modifier, inhalt: @Composable (Modifier) -> Un
                 detectTransformGestures { mitte, pan, zoom, _ ->
                     val neu = (skala * zoom).coerceIn(1f, 6f)
                     val faktor = neu / skala
-                    // Zoom um den Fingerpunkt (Mitte der Flaeche als Ursprung der Ebene)
+                    // Zoom around the finger point (center of the area as the origin of the layer)
                     val m = mitte - Offset(groesse.width / 2f, groesse.height / 2f)
                     var v = (versatz - m) * faktor + m + pan
-                    // Das Bild bleibt im Rahmen: höchstens so weit verschieben, wie es über den Rand hinausragt
+                    // The image stays in the frame: pan at most as far as it extends beyond the edge
                     val mx = groesse.width * (neu - 1f) / 2f
                     val my = groesse.height * (neu - 1f) / 2f
                     v = Offset(v.x.coerceIn(-mx, mx), v.y.coerceIn(-my, my))

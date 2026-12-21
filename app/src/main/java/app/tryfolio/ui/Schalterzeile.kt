@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-// Zeile mit Schalter; die Bezeichnung steht ganz da und bricht bei Platzmangel um. Farben wie ToggleRow.
+// Row with switch; the label is shown in full and wraps if space is short. Colors like ToggleRow.
 @Composable
 fun SchalterZeile(label: String, an: Boolean, onChange: (Boolean) -> Unit) {
     Row(

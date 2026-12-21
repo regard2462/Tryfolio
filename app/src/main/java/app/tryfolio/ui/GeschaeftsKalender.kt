@@ -52,15 +52,15 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-// Kalender der gemeldeten Geschaefte einer Person: gruen bei mehr Kaeufen, rot bei mehr Verkaeufen, kraeftiger
-// bei groesseren Betraegen, darin die Zahl der Geschaefte. Ein Tipp auf einen Tag zeigt jedes Geschaeft.
+// Calendar of a person's reported transactions: green with more purchases, red with more sales, stronger
+// for larger amounts, inside it the number of transactions. A tap on a day shows each transaction.
 @Composable
 fun GeschaeftsKalender(state: AppState, geschaefte: List<Kongress.Geschaeft>, onOpen: (String) -> Unit) {
     val signal = LocalSignal.current
     val tage = remember(geschaefte) { Handelstage.tage(geschaefte) }
     val heute = remember { LocalDate.now(ZoneId.systemDefault()) }
     val spanne = remember(tage) { Handelstage.spanne(tage, YearMonth.from(heute)) }
-    // Beginn im letzten Monat mit Geschaeften; dort steht das Neueste
+    // Starts in the last month with transactions; that is where the newest is
     var monatText by rememberSaveable(spanne.endInclusive.toString()) { mutableStateOf(spanne.endInclusive.toString()) }
     val monat = runCatching { YearMonth.parse(monatText) }.getOrDefault(spanne.endInclusive).let { minOf(maxOf(it, spanne.start), spanne.endInclusive) }
     var offen by remember { mutableStateOf<LocalDate?>(null) }
@@ -112,7 +112,7 @@ fun GeschaeftsKalender(state: AppState, geschaefte: List<Kongress.Geschaeft>, on
         InfoZeile(if (summe.geschaefte == 0) S.ctcEmpty else null, S.infoErklaerung, S.ctcHint, Modifier.padding(top = 8.dp))
     }
 
-    // Nach der Rueckkehr von einem geoeffneten Wert ist der Tag wieder offen
+    // After returning from an opened security the day is open again
     val rueck = rememberWiederkehr()
     offen?.let { d ->
         tage[d]?.let { tag ->
@@ -127,7 +127,7 @@ private fun GeschaeftsRaster(ym: YearMonth, tage: Map<LocalDate, Handelstage.Tag
     val erster = ym.atDay(1)
     val start = erster.minusDays((erster.dayOfWeek.value - DayOfWeek.MONDAY.value).toLong())
     val wochen = ((erster.dayOfWeek.value - 1) + ym.lengthOfMonth() + 6) / 7
-    // Faerbung relativ zum groessten Tagesbetrag des Monats
+    // Coloring relative to the month's largest daily amount
     val groesster = tage.values.filter { YearMonth.from(it.datum) == ym }.maxOfOrNull { it.volumen } ?: 0.0
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(wochen) { w ->
@@ -197,7 +197,7 @@ private fun GeschaeftsRaster(ym: YearMonth, tage: Map<LocalDate, Handelstage.Tag
     }
 }
 
-// Alle Geschaefte eines Tags: Zahl, Kaeufe und Verkaeufe mit geschaetzten Betraegen, darunter jedes einzelne.
+// All transactions of a day: number, purchases and sales with estimated amounts, below each individual one.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TagesGeschaefte(state: AppState, tag: Handelstage.Tag, onDismiss: () -> Unit, onOpen: (String) -> Unit, sofort: Boolean = false) {

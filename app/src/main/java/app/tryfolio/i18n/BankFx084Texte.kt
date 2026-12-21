@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte fuer US-Banken-Qualitaetskennzahlen (FDIC BankFind) sowie Waehrungsstaerke (8 Majors) und 2J-Zinsdifferenz (0.84).
-// Kein (i)-Symbol, keine Gedankenstriche, keine Semikolons.
+// Texts for US bank quality metrics (FDIC BankFind) as well as currency strength (8 majors) and 2Y yield spread (0.84).
+// No (i) symbol, no dashes, no semicolons.
 internal object BankFx084Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,7 +17,7 @@ internal object BankFx084Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // FDIC US-Banken
+        // FDIC US banks
         "fdic.titel" to "US-Bankqualität (FDIC)",
         "fdic.unter" to "{0}  {1}",
         "fdic.nim" to "Nettozinsmarge (NIM)",
@@ -33,7 +33,7 @@ internal object BankFx084Texte {
         "fdic.pleitenBilanz" to "Bilanz {0}",
         "fdic.pleitenUebernehmer" to "Übernommen von {0}",
         "fdic.info" to "Quartalszahlen der US-Einlagensicherung FDIC (BankFind Suite, Public Domain). Die Daten beziehen sich auf die größte zugeordnete US-Banktochter des Konzerns. Nettozinsmarge (NIM): Zinsüberschuss im Verhältnis zu verzinslichen Aktiva. Notleidende Kredite (NPL): Anteil der Kredite mit Zahlungsverzug über 90 Tage oder ohne Zinsabgrenzung. Netto-Abschreibungen: endgültig abgeschriebene Kredite abzüglich Eingängen. Tier-1-Leverage: Kernkapital im Verhältnis zur durchschnittlichen Bilanzsumme.",
-        // Waehrungsstaerke (8 Majors) und 2J-Zinsdifferenz
+        // Currency strength (8 majors) and 2Y yield spread
         "fx.titel" to "Währungsstärke (8 Majors)",
         "fx.unter" to "Relative Stärke gegen die 7 übrigen Majors",
         "fx.z.WOCHE_1" to "1W",

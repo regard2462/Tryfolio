@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kurszeile im Reiter Wichtigste: Auch ältere Köpfe bekommen Art und Aktie.
+// Price line in tab Wichtigste (most important): older headlines also get type and stock.
 class NewsInfoAuswahlTest {
 
     private fun e(i: Int, zeit: Long, titel: String = "Meldung $i") = Rss.Eintrag(titel, "https://x.example/$i", zeit)
@@ -14,15 +14,15 @@ class NewsInfoAuswahlTest {
     @Test
     fun aeltereWichtigeKoepfeKommenDazu() {
         val jetzt = 1_000_000_000_000L
-        // 3000 Meldungen, eine Meldung pro Minute rückwärts; der Tesla-Kopf ist 48 Minuten alt, liegt aber nach 200 jüngeren
+        // 3000 items, one item per minute going back; the Tesla headline is 48 minutes old but lies behind 200 younger ones
         val alle = (0 until 3000).map { e(it, jetzt - it * 20_000L) }
         val tesla = e(9000, jetzt - 180 * 60_000L, "Wall Street: US-Börsen finden neuen Halt, Tesla-Aktie verliert weiter")
         val liste = alle + tesla
-        // Die alte Regel (200) ließ ihn aus
+        // The old rule (200) left it out
         assertFalse(NewsInfoAuswahl.auswaehlen(liste, emptyList(), 200).any { it.id == tesla.id })
-        // Über extra (Köpfe der Wichtigsten) ist er immer dabei
+        // Via extra (headlines of the most important) it is always included
         assertTrue(NewsInfoAuswahl.auswaehlen(liste, listOf(tesla), 200).any { it.id == tesla.id })
-        // Und die neue Grenze deckt ihn auch ohne extra ab
+        // And the new limit covers it even without extra
         assertTrue(NewsInfoAuswahl.auswaehlen(liste, emptyList()).any { it.id == tesla.id })
     }
 

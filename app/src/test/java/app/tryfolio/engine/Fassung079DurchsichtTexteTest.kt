@@ -8,8 +8,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.79, Durchsicht von Performance, Depot-Werkzeugen, Plan und Politik: neue Textschluessel in beiden Sprachen, Kernzeile
-// und Erklaerung der Verkaufsbilanz und der Phasenzaehler-Regel.
+// 0.79, review of performance, portfolio tools, plan and politics: new text keys in both languages, key line
+// and explanation of the sales record and of the phase counter rule.
 class Fassung079DurchsichtTexteTest {
 
     @Test

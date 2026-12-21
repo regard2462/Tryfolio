@@ -7,15 +7,15 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 
-// Billige statische Pruefung der Designregeln gegen den Quelltext. Ergaenzt die vorhandenen Dauerregel-Tests
-// (Ellipsis, Info-Symbol, Blatt-Rahmen, maxLines ab 2) um Regeln der Barrierefreiheit und der Bedienung, die sich im Code zeigen.
-// Wie dort: Bekannte Stellen stehen in dauerregeln-basis.txt, nur neue Verstoesse machen den Test rot.
-// Was sich nur im gezeichneten Bild zeigt (Kontrast, Zielgroesse, Abschneiden), pruefen die Bildtests unter app.tryfolio.bild
-// und ein Emulator-Durchlauf außerhalb des Repos.
+// Cheap static check of the design rules against the source code. Supplements the existing standing rule tests
+// (ellipsis, info icon, sheet frame, maxLines from 2) with accessibility and usability rules that show in the code.
+// As there: known places are in dauerregeln-basis.txt, only new violations turn the test red.
+// What only shows in the drawn image (contrast, target size, clipping) is checked by the screenshot tests under app.tryfolio.bild
+// and an emulator run outside the repo.
 class DauerregelnDesignTest {
 
-    // Solange die Basisliste noch keine Zeilen fuer diese Regeln hat (Einrichtung), laeuft der Test nur mit TRYFOLIO_A11Y_NEU=1;
-    // dann gibt der Lauf die Zeilen fuer dauerregeln-basis.txt aus. Mit dem Marker designregeln-eingerichtet in der Basisliste laeuft er immer.
+    // As long as the baseline list has no lines for these rules yet (setup), the test only runs with TRYFOLIO_A11Y_NEU=1;
+    // then the run prints the lines for dauerregeln-basis.txt. With the marker designregeln-eingerichtet in the baseline list it always runs.
     @Before
     fun eingerichtet() {
         val text = DauerregelnHilfe::class.java.classLoader!!.getResourceAsStream("dauerregeln-basis.txt")?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
@@ -33,7 +33,7 @@ class DauerregelnDesignTest {
     private val andereBeschreibung = Regex("""contentDescription\s*=\s*(?!null\b)\S""")
     private val klickZiel = Regex("""\.size\(\s*(\d+)\.dp\s*\)""")
 
-    // Aufruf ab Klammer: Text bis zur passenden schliessenden Klammer, samt nachgestelltem Lambda { ... } (hoechstens 2500 Zeichen)
+    // Call from the parenthesis: text up to the matching closing parenthesis, including a trailing lambda { ... } (at most 2500 characters)
     private fun aufruf(code: String, von: Int): String {
         var tiefe = 0
         var i = code.indexOf('(', von)
@@ -49,7 +49,7 @@ class DauerregelnDesignTest {
         return code.substring(start, minOf(code.length, i))
     }
 
-    // Folgt hinter dem Index (nach Leerraum) ein { ... }, ist das Ende die passende Klammer, sonst der Index selbst
+    // If a { ... } follows after the index (after whitespace), the end is the matching brace, otherwise the index itself
     private fun lambdaEnde(code: String, ab: Int): Int {
         var k = ab
         while (k < code.length && code[k].isWhitespace()) k++
@@ -68,7 +68,7 @@ class DauerregelnDesignTest {
 
     private fun zeile(q: DauerregelnHilfe.Quelle, index: Int) = q.lex.zeilenNr[index]
 
-    // A11Y-NAME im Code: Symbol als Bedienelement (IconButton oder Icon mit clickable) mit contentDescription = null
+    // A11Y-NAME in the code: icon as control (IconButton or Icon with clickable) with contentDescription = null
     private fun iconOhneBeschreibung(code: String): List<Int> {
         val treffer = ArrayList<Int>()
         for (m in iconKnopf.findAll(code)) {
@@ -123,7 +123,7 @@ class DauerregelnDesignTest {
 
     @Test
     fun klickbaresMitFesterGroesseUnter48dpNurInDerBasisliste() {
-        // Eine Zeile mit clickable und einer festen Groesse unter 48 dp, ohne vergroesserte Beruehrungsflaeche
+        // A line with clickable and a fixed size below 48 dp, without an enlarged touch area
         val funde = DauerregelnHilfe.uiDateien().flatMap { d ->
             val q = DauerregelnHilfe.quelle(d)
             val zeilen = q.lex.code.lines()

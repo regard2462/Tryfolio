@@ -1,33 +1,33 @@
 package app.tryfolio.engine
 
-// Runde 11: Erholung nach einem Netzausfall, abgeschaltete Quellen sichtbar, Einstiegskurse nach Splits. Reine Rechnung, ohne Netz testbar.
+// Round 11: recovery after a network outage, switched-off sources visible, entry prices after splits. Pure calculation, testable without network.
 object Runde11 {
 
-    // ------------------------------------------------------------ Wechselkurse (2548, 2549)
+    // ------------------------------------------------------------ Exchange rates (2548, 2549)
 
-    // Mindestabstand zwischen zwei Abrufen der Wechselkurse, solange der Kurs einer gebrauchten Waehrung fehlt (Dauerbetrieb
-    // bleibt bei einem Abruf je Stunde, sobald alle da sind).
+    // Minimum interval between two fetches of the exchange rates as long as the rate of a needed currency is missing (continuous operation
+    // stays at one fetch per hour once all are there).
     const val FX_LUECKE_MS = 60_000L
     const val FX_FEHLT_MS = 600_000L
     const val FX_FRISCH_MS = 3_600_000L
 
-    // Muss der Wechselkurs neu geholt werden? Der Dollar gehoert immer dazu (Gold, Devisenpaare, US-Aktien rechnen damit); dazu
-    // jede Waehrung, die ein Kurs der App gerade vermisst hat (fehlt). Vorher galt jede Tabelle mit mehr als einem Eintrag
-    // als vollstaendig: Fehlte der Dollar, blieben alle Kurse in Dollar eine Stunde lang ohne Umrechnung und damit weg.
+    // Does the exchange rate have to be fetched again? The dollar always belongs to it (gold, currency pairs, US stocks calculate with it); plus
+    // every currency that a price in the app just found missing (fehlt). Before, every table with more than one entry counted
+    // as complete: if the dollar was missing, all prices in dollars stayed without conversion for an hour and thus were gone.
     fun fxNeuHolen(fx: Map<String, Double>, fehlt: Set<String>, letzterErfolg: Long, letzterVersuch: Long, jetzt: Long): Boolean {
-        // Fehlt der Dollar, geht es nach einer Minute wieder los; fehlt nur eine seltene Waehrung, nach zehn Minuten
+        // If the dollar is missing, it retries after one minute; if only a rare currency is missing, after ten minutes
         if ("USD" !in fx) return jetzt - letzterVersuch >= FX_LUECKE_MS || jetzt < letzterVersuch
         if (fehlt.any { it != "EUR" && it !in fx }) return jetzt - letzterVersuch >= FX_FEHLT_MS || jetzt < letzterVersuch
         return fx.size <= 1 || jetzt - letzterErfolg >= FX_FRISCH_MS || jetzt < letzterErfolg
     }
 
-    // Gilt die Tabelle als vollstaendig genug, um den Zeitpunkt des Erfolgs zu merken?
+    // Is the table considered complete enough to remember the time of success?
     fun fxVollstaendig(fx: Map<String, Double>): Boolean = "USD" in fx && fx.size > 1
 
-    // ------------------------------------------------------------ Netzrueckkehr (2548)
+    // ------------------------------------------------------------ Network return (2548)
 
-    // Entscheidet, ob eine Meldung "Netz ist da" einen Abruf ausloesen soll: nur nach einem Ausfall (verloren gemeldet, Waechter
-    // oder Fehlerstand) und hoechstens alle drei Sekunden, damit ein Wackeln des Netzes keine Abrufwelle macht.
+    // Decides whether a "network is there" report should trigger a fetch: only after an outage (reported lost, watchdog
+    // or error state) and at most every three seconds, so that a flickering network does not cause a wave of fetches.
     class Rueckkehr(private val abstandMs: Long = 3_000L) {
         @Volatile private var ausfall = false
         @Volatile private var zuletzt = 0L
@@ -36,7 +36,7 @@ object Runde11 {
 
         val imAusfall: Boolean get() = ausfall
 
-        // true: jetzt handeln (Verbindungen erneuern, Fehlerzustaende zuruecksetzen, Abruf anstossen)
+        // true: act now (renew connections, reset error states, trigger fetch)
         @Synchronized fun melden(jetzt: Long, fehlerstand: Boolean): Boolean {
             if (!ausfall && !fehlerstand) return false
             if (jetzt - zuletzt in 0 until abstandMs) return false
@@ -46,10 +46,10 @@ object Runde11 {
         }
     }
 
-    // ------------------------------------------------------------ Datenquellen (2550, Teil 3)
+    // ------------------------------------------------------------ Data sources (2550, part 3)
 
-    // Welche abgeschalteten Quellen betreffen die Seite eines Werts? typ: Name des AssetType.
-    // gemerkt: Der Kurs der Seite stammt aus dem Speicher, nicht aus dieser Sitzung.
+    // Which switched-off sources affect a security's page? typ: name of the AssetType.
+    // gemerkt: the page's price comes from storage, not from this session.
     fun betroffeneQuellen(typ: String, gemerkt: Boolean, erlaubt: (String) -> Boolean): List<String> {
         val aus = ArrayList<String>()
         if (typ == "CRYPTO" && !erlaubt(Quellenrang.Q.KRAKEN)) aus += Quellenrang.Q.KRAKEN
@@ -58,21 +58,21 @@ object Runde11 {
         return aus
     }
 
-    // Erste Stufe der Rangfolge, die gefragt wird, und die Zahl der weiteren gefragten Stufen. Abgeschaltete Quellen zaehlen nicht.
+    // First level of the ranking that is queried, and the number of further levels queried. Switched-off sources do not count.
     fun hauptUndRest(stufen: List<String>, erlaubt: (String) -> Boolean): Pair<String?, Int> {
         val an = stufen.filter(erlaubt)
         return an.firstOrNull() to maxOf(0, an.size - 1)
     }
 
-    // ------------------------------------------------------------ Einstiegskurse (2518)
+    // ------------------------------------------------------------ Entry prices (2518)
 
-    // Ein Abstand von mehr als 95 Prozent unter dem Einstieg bei Werten, die Insider gekauft haben, ist fast immer ein Split, den die
-    // Kurse nicht abbilden. Solche Zeilen stehen nicht in der Rangliste, sondern gekennzeichnet darunter.
+    // A distance of more than 95 percent below the entry for securities that insiders bought is almost always a split that the
+    // prices do not reflect. Such rows are not in the ranking but marked below it.
     const val NICHT_VERGLEICHBAR = -0.95
 
     fun nichtVergleichbar(abstand: Double): Boolean = !abstand.isFinite() || abstand <= NICHT_VERGLEICHBAR
 
-    // Ist fuer das Kuerzel ein Aktiensplit belegt? Nur dann darf die Zeile „Aktiensplit“ nennen; sonst bleibt sie neutral.
+    // Is a stock split documented for the ticker? Only then may the row say „Aktiensplit“; otherwise it stays neutral.
     fun splitBelegt(symbol: String): Boolean = SplitFaktoren.bekannt(symbol) && SplitFaktoren.zwischen(symbol, 0L) != 1.0
 
     class Aufteilung(val rangliste: List<CopyUebersicht.Abschlag>, val nichtVergleichbar: List<CopyUebersicht.Abschlag>)

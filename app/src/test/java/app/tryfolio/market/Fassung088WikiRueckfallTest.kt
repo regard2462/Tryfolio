@@ -10,11 +10,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.88] Offline-Test (kein Netz) fuer den Sprachrueckfall bei Wikipedia: Reihenfolge, Sitelinks, Wahl mit gefaelschten Antworten
-// (deutsch fehlt, deutsch da, beide fehlen, keine Antwort), Kodierung der Titel, Status der Kurzfassung.
+// [0.88] Offline test (no network) for the language fallback at Wikipedia: order, sitelinks, choice with faked responses
+// (German missing, German present, both missing, no response), encoding of the titles, status of the summary.
 class Fassung088WikiRueckfallTest {
 
-    // Gefaelschter Abruf: je Sprache ein Versuch; zaehlt, welche Sprachen wirklich gefragt wurden
+    // Faked fetch: one attempt per language; counts which languages were really asked
     private class Quelle(val antworten: Map<String, Versuch<String>>) {
         val gefragt = ArrayList<String>()
         suspend fun hole(l: String): Versuch<String> { gefragt += l; return antworten[l] ?: Versuch.unbekannt }
@@ -23,7 +23,7 @@ class Fassung088WikiRueckfallTest {
     private fun wahl(deutsch: Boolean, q: Quelle, gegen: Boolean = false): Wahl<String> =
         runBlocking { WikiRueckfall.waehle(WikiRueckfall.reihe(deutsch, gegen)) { q.hole(it) } }
 
-    // ------------------------------------------------------------ Reihenfolge
+    // ------------------------------------------------------------ Order
 
     @Test
     fun reihe_deutsch_dann_englisch_englisch_nur_englisch() {
@@ -33,7 +33,7 @@ class Fassung088WikiRueckfallTest {
         assertEquals(listOf("de", "en"), WikiRueckfall.reihe(true, gegenrichtung = true))
     }
 
-    // ------------------------------------------------------------ Wahl
+    // ------------------------------------------------------------ Choice
 
     @Test
     fun deutscher_artikel_da_dann_kein_englischer_abruf() {
@@ -64,7 +64,7 @@ class Fassung088WikiRueckfallTest {
 
     @Test
     fun keine_antwort_zu_deutsch_kein_zweiter_abruf_und_nichts_bestaetigt() {
-        // 403, 429, kein Netz, Serverfehler: nicht auf Englisch ausweichen, nicht wiederholen
+        // 403, 429, no network, server error: do not switch to English, do not repeat
         val q = Quelle(mapOf("de" to Versuch.unbekannt, "en" to Versuch.da("Text en")))
         assertTrue(wahl(true, q) is Wahl.Unbekannt)
         assertEquals(listOf("de"), q.gefragt)
@@ -120,17 +120,17 @@ class Fassung088WikiRueckfallTest {
     fun sitelinks_leer_oder_ohne_passende_sprache_ist_null() {
         assertNull(WikiRueckfall.ausSitelinks(emptyMap(), WikiRueckfall.reihe(true)))
         assertNull(WikiRueckfall.ausSitelinks(mapOf("dewiki" to "  ", "enwiki" to ""), WikiRueckfall.reihe(true)))
-        // Englische App ohne enwiki: kein deutscher Titel
+        // English app without enwiki: no German title
         assertNull(WikiRueckfall.ausSitelinks(mapOf("dewiki" to "Nur deutsch"), WikiRueckfall.reihe(false)))
     }
 
-    // ------------------------------------------------------------ Adressen und Kodierung
+    // ------------------------------------------------------------ Addresses and encoding
 
     @Test
     fun titel_mit_leerzeichen_und_umlauten_werden_einmal_kodiert() {
         assertEquals("https://de.wikipedia.org/wiki/B%C3%BCrgerkrieg_im_S%C3%BCdsudan", WikiRueckfall.artikelAdresse("de", "Bürgerkrieg im Südsudan"))
         assertEquals("https://en.wikipedia.org/wiki/Moc%C3%ADmboa_da_Praia", WikiRueckfall.artikelAdresse("en", "Mocímboa da Praia"))
-        // schon mit Unterstrichen und mit Randleerzeichen
+        // already with underscores and with surrounding spaces
         assertEquals("Ituri-Konflikt", WikiRueckfall.kodiert("  Ituri-Konflikt "))
         assertEquals("Krieg_im_Sudan_%28seit_2023%29", WikiRueckfall.kodiert("Krieg im Sudan (seit 2023)"))
     }
@@ -161,7 +161,7 @@ class Fassung088WikiRueckfallTest {
         assertFalse(a.contains("/Users/"))
     }
 
-    // ------------------------------------------------------------ Status der Kurzfassung
+    // ------------------------------------------------------------ Status of the summary
 
     @Test
     fun status_404_ist_fehlt_alles_andere_ohne_text_ist_unbekannt() {
@@ -184,11 +184,11 @@ class Fassung088WikiRueckfallTest {
         assertNull(WikiRueckfall.kurzfassung("""{"type":"standard","title":"X"}"""))
         assertNull(WikiRueckfall.kurzfassung("<html>Fehlerseite</html>"))
         assertNull(WikiRueckfall.kurzfassung(""))
-        // ohne Zeitpunkt: Text bleibt, Stand 0
+        // without timestamp: text stays, state 0
         assertEquals(0L, WikiRueckfall.kurzfassung("""{"type":"standard","extract":"Text ohne Zeit."}""")!!.second)
     }
 
-    // ------------------------------------------------------------ Ganzer Artikel: englischer Titel ueber den Sprachlink
+    // ------------------------------------------------------------ Whole article: English title via the language link
 
     @Test
     fun englischer_titel_aus_dem_sprachlink() {

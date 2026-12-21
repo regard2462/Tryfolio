@@ -18,9 +18,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-// Prueflauf fuer alle fest eingebauten Nachrichtenquellen: jede Adresse einmal ueber den Abrufweg der App (MarketApi,
-// Kennung wie im Betrieb), dann mit demselben Leser wie die Nachrichtenseite gelesen. Ergebnis je Quelle als Zeile mit
-// HTTP-Status, Zeit, Zahl der Eintraege und Dateianfang in feedpruefung.tsv im Datenordner der App.
+// Check run for all built-in news sources: every address once via the app's fetch path (MarketApi,
+// identifier as in operation), then read with the same reader as the news page. Result per source as a row with
+// HTTP status, time, number of entries and start of the file in feedpruefung.tsv in the app's data folder.
 @RunWith(AndroidJUnit4::class)
 class FeedPruefung {
 

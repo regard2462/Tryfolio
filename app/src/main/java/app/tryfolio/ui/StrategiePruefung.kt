@@ -22,13 +22,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-// Strategietest 0.78: Wahrscheinlichkeit der Ueberanpassung, Test der besten von vielen Varianten und Mindestlaufzeit.
+// Strategy test 0.78: probability of overfitting, test of the best of many variants and minimum run length.
 
 private class Schluessel(val k: List<Candle>, val ab: Int, val kosten: StrategieLabor.Kosten, val familie: StrategieLabor.Familie) {
     fun gleich(o: Schluessel) = k === o.k && ab == o.ab && kosten == o.kosten && familie == o.familie
 }
 
-// Zuletzt gerechnete Pruefungen, damit Wischen zwischen den Familien nicht neu rechnet. Nur im UI-Thread benutzt.
+// Most recently computed checks, so that swiping between families does not recompute. Used only in the UI thread.
 private val pruefSpeicher = ArrayList<Pair<Schluessel, Ueberanpassung.Pruefung?>>()
 
 private fun gespeichert(s: Schluessel): Pair<Schluessel, Ueberanpassung.Pruefung?>? = pruefSpeicher.firstOrNull { it.first.gleich(s) }
@@ -39,8 +39,8 @@ private fun merken(s: Schluessel, p: Ueberanpassung.Pruefung?) {
     while (pruefSpeicher.size > 8) pruefSpeicher.removeAt(pruefSpeicher.size - 1)
 }
 
-// Kernzeile Ueberanpassung und Satz zum Test der besten Variante, je mit Erklaerung auf Tipp. Gerechnet wird erst,
-// wenn die Seite des Zufallstests ihr Ergebnis hat.
+// Core line overfitting and sentence on the test of the best variant, each with an explanation on tap. Computation only happens
+// once the random test's page has its result.
 @Composable
 internal fun UeberanpassungZeilen(k: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, familie: StrategieLabor.Familie) {
     val signal = LocalSignal.current
@@ -49,7 +49,7 @@ internal fun UeberanpassungZeilen(k: List<Candle>, ab: Int, kosten: StrategieLab
         val alt = gespeichert(s)
         if (alt != null) { value = true to alt.second; return@produceState }
         value = false to null
-        // Kurz warten: schnelles Wischen startet keine Berechnung
+        // Wait briefly: quick swiping does not start a computation
         delay(300)
         val p = withContext(Dispatchers.Default) { Ueberanpassung.pruefen(k, ab, kosten, familie) { ensureActive() } }
         merken(s, p)
@@ -86,7 +86,7 @@ internal fun UeberanpassungZeilen(k: List<Candle>, ab: Int, kosten: StrategieLab
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Satz zur Mindestlaufzeit einer Regel; ein Tipp erklaert ihn.
+// Sentence on the minimum run length of a rule; a tap explains it.
 @Composable
 internal fun MindestlaufzeitZeile(e: StrategieLabor.Ergebnis) {
     val signal = LocalSignal.current
@@ -107,7 +107,7 @@ internal fun MindestlaufzeitZeile(e: StrategieLabor.Ergebnis) {
     if (info) MarktInfoBlatt(S.st("mt.titel"), S.st("mt.text", listOf(Fmt.num(l.sharpeJahr, 2)))) { info = false }
 }
 
-// Papiere hinter den Pruefungen des Strategietests, am Ende des Blatts.
+// Papers behind the checks of the strategy test, at the end of the sheet.
 @Composable
 internal fun StrategieQuellen() {
     QuellenAnhang(

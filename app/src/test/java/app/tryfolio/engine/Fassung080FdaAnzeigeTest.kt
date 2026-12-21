@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.80: Kuerzung und Zusammenfassung der FDA-Daten fuer die Anzeige.
+// 0.80: shortening and summary of the FDA data for display.
 class Fassung080FdaAnzeigeTest {
     private val wegovy1 = "Wegovy (semaglutide) Injection, 1 mg/0.5 mL, 4 Single-Dose Prefilled Pens, Manufactured by: Novo Nordisk A/S, NDC 0169-4524-14"
     private val wegovy05 = "Wegovy (semaglutide) Injection, 0.5 mg/0.5 mL, 4 Single-Dose Prefilled Pens, Manufactured by: Novo Nordisk A/S, NDC 0169-4505-14"
@@ -23,7 +23,7 @@ class Fassung080FdaAnzeigeTest {
         assertEquals("Wegovy", FdaAnzeige.markenName("WEGOVY"))
         assertEquals("Mounjaro KwikPen", FdaAnzeige.markenName("MOUNJARO KWIKPEN"))
         assertEquals("Zepbound XR", FdaAnzeige.markenName("ZEPBOUND XR"))
-        // Gemischte Schreibung bleibt
+        // Mixed case stays
         assertEquals("iPhone Pen", FdaAnzeige.markenName("iPhone Pen"))
     }
 

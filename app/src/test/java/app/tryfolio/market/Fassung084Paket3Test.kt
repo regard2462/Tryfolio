@@ -7,11 +7,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Paket 3 (tryfolio_erweiterung_paket3), reine Offline-Tests. Die Beispielantworten sind verkuerzte Abrufe vom 26.11.2026
-// (Aufbau und Feldnamen wie geliefert), dazu eigene Randfaelle.
+// Package 3 (tryfolio_erweiterung_paket3), pure offline tests. The sample responses are shortened fetches of 26.11.2026
+// (layout and field names as delivered), plus own edge cases.
 class Fassung084Paket3Test {
 
-    // ------------------------------------------------------------ Nachrichtenquellen
+    // ------------------------------------------------------------ News sources
 
     private val neu = NachrichtenZusatz.PAKET3
 
@@ -31,9 +31,9 @@ class Fassung084Paket3Test {
         }
         val aus = Rss.ausgeschaltet("")
         assertTrue(neu.all { it in aus })
-        // Eine bestehende Auswahl waechst nicht still
+        // An existing selection does not grow silently
         assertTrue(neu.all { it in Rss.ausgeschaltet("bbc,ezb") })
-        // Einschalten gilt nur fuer die gewaehlte Quelle
+        // Switching on applies only to the chosen source
         val an = Rss.schalten("", "loadstar", true)
         assertFalse("loadstar" in Rss.ausgeschaltet(an))
         assertTrue("cleantechnica" in Rss.ausgeschaltet(an))
@@ -42,18 +42,18 @@ class Fassung084Paket3Test {
     @Test
     fun keineDoppeltenSchluesselOderAdressenUndEzbBisBleibenEinmal() {
         val alle = Rss.eingebaut(true)
-        // Die eigenen Feeds tragen weder einen Schluessel noch eine Adresse, die eine andere Quelle schon hat
+        // The own feeds carry neither a key nor an address that another source already has
         for (q in alle.filter { it.schluessel in neu }) {
             assertEquals(q.schluessel, 1, alle.count { it.schluessel == q.schluessel })
             assertEquals(q.adresse, 1, alle.count { it.adresse == q.adresse })
         }
-        // EZB-Pressemitteilungen und BIZ-Reden gibt es schon: kein zweiter Eintrag aus dem Paket
+        // ECB press releases and BIS speeches already exist: no second entry from the package
         assertEquals(1, alle.count { it.adresse == "https://www.ecb.europa.eu/rss/press.html" })
         assertEquals(1, alle.count { it.adresse == "https://www.bis.org/doclist/cbspeeches.rss" })
-        // Die CNBC-Asien-Adresse des Pakets (19833572) liefert 404, die Kennung 19832390 ist der Asien-Feed
+        // The package's CNBC Asia address (19833572) returns 404, the ID 19832390 is the Asia feed
         assertTrue(alle.none { it.adresse.contains("19833572") })
         assertTrue(alle.any { it.adresse.contains("19832390") })
-        // Der Feedburner-Feed von Carbon Brief liefert inzwischen fremde Werbung, der eigene Feed der Seite ist der richtige
+        // The Feedburner feed of Carbon Brief now delivers foreign advertising, the site's own feed is the right one
         assertTrue(alle.none { it.adresse.contains("feedburner.com/carbonbrief") })
         assertEquals("https://www.carbonbrief.org/feed/", alle.first { it.schluessel == "carbon-brief" }.adresse)
     }
@@ -82,9 +82,9 @@ class Fassung084Paket3Test {
         assertTrue(MakroKreditApi.parseSchulden("{}").isEmpty())
     }
 
-    // ------------------------------------------------------------ BIS Kredit-zu-BIP
+    // ------------------------------------------------------------ BIS credit-to-GDP
 
-    // Aufbau wie von stats.bis.org geliefert: data.structure (Einzahl), CG_DTYPE mit den Arten B (Trend), C (Luecke), A (Quote).
+    // Layout as delivered by stats.bis.org: data.structure (singular), CG_DTYPE with the types B (trend), C (gap), A (ratio).
     private val bisBeispiel = """
         {"meta":{"id":"x"},"data":{
           "dataSets":[{"series":{
@@ -111,19 +111,19 @@ class Fassung084Paket3Test {
     @Test
     fun kreditLueckeFuehrtQuoteTrendUndLueckeJeLandUndQuartalZusammen() {
         val l = MakroKreditApi.parseKreditluecke(bisBeispiel)
-        // Zwei Laender mal zwei Quartale, nicht sechs Punkte mit doppelter Kennung
+        // Two countries times two quarters, not six points with duplicate ID
         assertEquals(4, l.size)
         assertEquals(listOf("DE" to "2025-Q4", "DE" to "2026-Q1", "US" to "2025-Q4", "US" to "2026-Q1"), l.map { it.land to it.periode })
         val us = l.first { it.land == "US" && it.periode == "2026-Q1" }
         assertEquals(139.6781, us.quotePct!!, 1e-9)
         assertEquals(150.9985, us.trendPct!!, 1e-9)
         assertEquals(-11.3204, us.lueckePct!!, 1e-9)
-        // Luecke = Quote minus Trend
+        // Gap = ratio minus trend
         assertEquals(us.quotePct!! - us.trendPct!!, us.lueckePct!!, 0.01)
         val jung = MakroKreditApi.juengsteJeLand(l)
         assertEquals(2, jung.size)
         assertTrue(jung.all { it.periode == "2026-Q1" })
-        // absteigend nach Luecke: DE (-4,5) vor US (-11,3)
+        // descending by gap: DE (-4.5) before US (-11.3)
         assertEquals(listOf("DE", "US"), jung.map { it.land })
         assertFalse(MakroKreditApi.warnung(us))
     }
@@ -141,7 +141,7 @@ class Fassung084Paket3Test {
         assertTrue(MakroKreditApi.parseKreditluecke("").isEmpty())
         assertTrue(MakroKreditApi.parseKreditluecke("{}").isEmpty())
         assertTrue(MakroKreditApi.parseKreditluecke("{\"data\":{\"structure\":{\"dimensions\":{\"series\":[],\"observation\":[]}}}}").isEmpty())
-        // Aeltere Form mit „structures“ (Liste) wird ebenfalls gelesen
+        // Older form with „structures“ (list) is read too
         val liste = """
             {"data":{"dataSets":[{"series":{"0:0:0:0:0":{"observations":{"0":["1.5",0,0,null]}}}}],
              "structures":[{"dimensions":{"series":[{"id":"FREQ","values":[{"id":"Q"}]},{"id":"BORROWERS_CTY","values":[{"id":"FR"}]},
@@ -186,7 +186,7 @@ class Fassung084Paket3Test {
 
     @Test
     fun naturereignisseVertragenPunkteUndFlaechen() {
-        // Ein Punkt ([lon, lat]) und ein Polygon (verschachtelt): die Paketfassung verlor mit dem Polygon die ganze Liste
+        // A point ([lon, lat]) and a polygon (nested): the package version lost the whole list with the polygon
         val text = """
             {"title":"EONET Events","events":[
               {"id":"EONET_26661","title":"Wildfire Little Ridge, Highland, Virginia","categories":[{"id":"wildfires","title":"Wildfires"}],
@@ -244,7 +244,7 @@ class Fassung084Paket3Test {
         assertEquals(listOf("CVE-2026-1", "CVE-2026-3"), cisco.map { it.cve })
         assertEquals(listOf("CVE-2026-103406"), TechSicherheitApi.filterKev(kev, "juniper").map { it.cve })
         assertEquals(listOf("CVE-2026-2"), TechSicherheitApi.filterKev(kev, "WINDOWS").map { it.cve })
-        // Zu kurze Suche trifft nicht alles
+        // Too short a search does not match everything
         assertTrue(TechSicherheitApi.filterKev(kev, "co").isEmpty())
         assertTrue(TechSicherheitApi.filterKev("kein json", "cisco").isEmpty())
         assertEquals(1805, TechSicherheitApi.anzahlKev(kev))
@@ -340,7 +340,7 @@ class Fassung084Paket3Test {
         assertTrue(body, body.contains("\"raum\":\"aavedao.eth\""))
         assertTrue(body, body.contains("\"n\":5"))
         assertFalse(body.contains("space_in: [\"aavedao"))
-        // Anfuehrungszeichen und Klammern im Raumnamen werden abgelehnt, nicht entschaerft
+        // Quotes and parentheses in the space name are rejected, not defused
         assertNull(GesundheitKryptoApi.snapshotAnfrage("a\"]) { x }"))
         assertNull(GesundheitKryptoApi.snapshotAnfrage("ab"))
         val antwort = """

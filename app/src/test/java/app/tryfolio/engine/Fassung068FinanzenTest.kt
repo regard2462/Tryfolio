@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Finanzen (0.68): Quartalsbeschriftung und Tabellenaufbau
+// Financials (0.68): quarter labels and table layout
 class Fassung068FinanzenTest {
 
     @Test

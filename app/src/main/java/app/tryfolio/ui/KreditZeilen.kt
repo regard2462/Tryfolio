@@ -12,14 +12,14 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.Ideen0712Texte
 import app.tryfolio.i18n.S
 
-// Aufschlag je Ratingklasse (0.88) im aufgeklappten Hochzins-Spread der Fruehwarnung: eine Zeile je Klasse,
-// Antippen erklaert die Klasse (kein Info-Symbol).
+// Spread per rating class (0.88) in the expanded high-yield spread of the early warning: one row per class,
+// tapping explains the class (no info icon).
 @Composable
 internal fun KreditZeilen(zeilen: List<Pair<String, Double>>) {
     var info by remember { mutableStateOf<String?>(null) }
     info?.let { k -> MarktInfoBlatt(Ideen0712Texte.t("kr.$k"), Ideen0712Texte.t("kr.info.$k")) { info = null } }
     for ((k, w) in zeilen) {
-        // Die Zeile bringt ihren eigenen Seitenrand mit, der Zeichenblock hat schon einen: auf die Blockbreite aufziehen
+        // The row brings its own side margin, the drawing block already has one: widen to the block width
         Box(
             Modifier.layout { m, c ->
                 val extra = 40.dp.roundToPx()

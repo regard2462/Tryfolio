@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Maske fuer Schwarz-weiss ohne Hintergrund mit erfundenen Bildern: ein Logo darf nie unsichtbar enden.
+// mask for black-and-white without background with invented images: a logo must never end up invisible.
 class Fassung086LogoMaskeTest {
     private fun bild(w: Int, h: Int, f: (Int, Int) -> Int): LogoPixel {
         val px = IntArray(w * h) { f(it % w, it / w) }
@@ -28,7 +28,7 @@ class Fassung086LogoMaskeTest {
     private fun deckung(m: LogoFeld) = LogoAufloesung.sichtbarerAnteil(m.px)
 
     @Test fun fassung086SchwarzesVollzeichenAufDurchsichtigemGrund() {
-        // Dicker schwarzer Block mit kleiner Kerbe, durchsichtig ringsum
+        // thick black block with small notch, transparent all around
         val b = bild(100, 100) { x, y -> if (x in 20..79 && y in 15..84 && !(x in 50..59 && y in 15..30)) schwarz else 0 }
         val m = tinteFeld(b, LogoLooks.analyze(b))
         assertNotNull(m)
@@ -55,7 +55,7 @@ class Fassung086LogoMaskeTest {
     }
 
     @Test fun fassung086MaskeNieNahezuLeer() {
-        // Egal welche Maske herauskommt: entweder keine oder eine mit sichtbarem Anteil
+        // whichever mask comes out: either none or one with a visible share
         val bilder = listOf(
             bild(100, 100) { x, y -> if (x in 10..89 && y in 10..89) 0xFF1428A0.toInt() else 0 },
             bild(100, 100) { x, y -> if (x in 10..89 && y in 10..89) (if (x in 40..60 && y in 40..60) weiss else schwarz) else 0 },

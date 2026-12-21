@@ -35,11 +35,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
-// Zusatz aus der Runde vom 08.12.2026: Sortierung im Sektor der Heatmap,
-// Entdeckungsgruppen in der leeren Suche.
+// Addition from the round of 08.12.2026: sorting within a sector of the heatmap,
+// discovery groups in the empty search.
 
-// Sortierung der Werte eines angetippten Sektors in der Heatmap: Boersenwert, Gewinner, Verlierer, Beitrag (die ersten drei).
-// Kompakt, damit die Flaeche der Heatmap darueber ihren Platz behaelt; die Erklaerung des Beitrags steht hinter einem Tipp.
+// Sorting of the securities of a tapped sector in the heatmap: market capitalisation, winners, losers, contribution (the first three).
+// Compact, so the heatmap area above keeps its space; the explanation of the contribution is behind a tap.
 @Composable
 internal fun SektorSortierung(werte: List<HeatmapSortierung.Wert>, onOpen: (String) -> Unit) {
     if (werte.isEmpty()) return
@@ -67,7 +67,7 @@ internal fun SektorSortierung(werte: List<HeatmapSortierung.Wert>, onOpen: (Stri
     }
 }
 
-// Entdeckungsgruppen in der leeren Suche: ein Tipp auf eine Gruppe klappt ihre Werte mit Kurs auf
+// Discovery groups in the empty search: a tap on a group expands its securities with price
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EntdeckenBlock(state: AppState, onOpen: (String) -> Unit) {

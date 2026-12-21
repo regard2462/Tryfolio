@@ -2,8 +2,8 @@ package app.tryfolio.engine
 
 import java.util.concurrent.ConcurrentHashMap
 
-// Feste Suchmuster einmal uebersetzt. Auf Android uebersetzt ICU jedes Regex neu; Muster mit Unicode-Klassen wie \p{L}
-// kosten dabei viel Rechenzeit und nativen Speicher, wenn sie in Schleifen je Zeile oder Name entstehen.
+// Fixed search patterns compiled once. On Android ICU compiles every regex anew; patterns with Unicode classes like \p{L}
+// cost a lot of CPU time and native memory if they are created in loops per line or name.
 object Muster {
     private val cache = ConcurrentHashMap<String, Regex>()
 

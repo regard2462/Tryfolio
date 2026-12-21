@@ -3,44 +3,44 @@ package app.tryfolio.engine
 import app.tryfolio.data.WidgetDaten
 import app.tryfolio.data.WidgetStimmung
 
-// Reine Logik der Widgets: Standardwahl des Stimmungs-Widgets, Drehung des Globus und Kachelzahl des Schnellzugriffs.
+// Pure logic of the widgets: default choice of the sentiment widget, rotation of the globe and tile count of the quick access.
 object WidgetWahl {
-    // Ein neues Stimmungs-Widget zeigt die Gesamtstimmung; eine gespeicherte, bekannte Wahl bleibt.
+    // A new sentiment widget shows the overall sentiment; a saved, known choice stays.
     fun stimmung(gespeichert: String?): String =
         gespeichert?.takeIf { it == WidgetDaten.STIMMUNG_ALLE || it in WidgetDaten.STIMMUNG_REIHE } ?: WidgetDaten.STIMMUNG_GESAMT
 
-    // Einmalige Korrektur beim ersten Start von 0.77: die Fassung 0.76 hat Stimmungs-Widgets ohne gespeicherte Wahl fest auf
-    // Aktien USA gestellt. Liefert die neue Wahl, die zu speichern ist, oder null, wenn alles bleibt.
+    // One-time correction on the first start of 0.77: version 0.76 fixed sentiment widgets without a saved choice to
+    // US stocks. Returns the new choice to be saved, or null if everything stays.
     fun uebernahme077(gespeichert: String?): String? =
         if (gespeichert == WidgetDaten.STIMMUNG_AKTIEN) WidgetDaten.STIMMUNG_GESAMT else null
 
-    // Auswahl in der Widget-Einstellung: alle Barometer in der Reihenfolge der App, zuletzt "Alle".
+    // Options in the widget settings: all barometers in the order of the app, "Alle" last.
     val STIMMUNG_WAHL: List<String> = WidgetDaten.STIMMUNG_REIHE + WidgetDaten.STIMMUNG_ALLE
 
-    // Hoechstens so viele Zeilen hat die Ansicht "Alle".
+    // The "Alle" view has at most this many rows.
     const val ALLE_MAX = 9
 
-    // Zeilen der Ansicht "Alle" bei dieser Hoehe in dp: Rand 28 dp, je Zeile 28 dp, mit Untertitel 18 dp fuer den Stand; mindestens eine.
+    // Rows of the "Alle" view at this height in dp: margin 28 dp, 28 dp per row, with subtitle 18 dp for the as-of state; at least one.
     fun alleAnzahl(hoeheDp: Int, mitStand: Boolean): Int = ((hoeheDp - 28 - if (mitStand) 18 else 0) / 28).coerceIn(1, ALLE_MAX)
 
-    // Die Stufe steht neben Name und Wert nur, wenn die Breite in dp reicht; sonst bleibt der Name ganz.
+    // The level is shown next to name and value only if the width in dp is sufficient; otherwise the name stays whole.
     fun alleMitStufe(breiteDp: Int): Boolean = breiteDp >= 250
 
-    // Zeilen der Ansicht "Alle": vorhandene Barometer in der Reihenfolge der App (Gesamtstimmung zuerst), ein Name nur einmal,
-    // so viele wie in die Hoehe passen.
+    // Rows of the "Alle" view: available barometers in the order of the app (overall sentiment first), a name only once,
+    // as many as fit into the height.
     fun alleZeilen(daten: Map<String, WidgetStimmung>, hoeheDp: Int, mitStand: Boolean): List<WidgetStimmung> =
         WidgetDaten.STIMMUNG_REIHE.mapNotNull { daten[it] }.distinctBy { it.titel }.take(alleAnzahl(hoeheDp, mitStand))
 
-    // Schritt der Globusdrehung je Tipp in Grad.
+    // Step of the globe rotation per tap in degrees.
     const val DREH_SCHRITT = 30
 
-    // Gespeicherte Drehung in Grad, auf ein Vielfaches des Schritts zwischen -150 und 180 gebracht; ohne Wert 0.
+    // Saved rotation in degrees, brought to a multiple of the step between -150 and 180; 0 without a value.
     fun dreh(gespeichert: String?): Int = normal((gespeichert?.toIntOrNull() ?: 0) / DREH_SCHRITT * DREH_SCHRITT)
 
-    // Nach dem Tipp: richtung -1 dreht nach Westen, +1 nach Osten.
+    // After the tap: richtung -1 rotates west, +1 east.
     fun weiterdrehen(aktuell: Int, richtung: Int): Int = normal(aktuell + richtung.coerceIn(-1, 1) * DREH_SCHRITT)
 
-    // Blicklaenge in Grad aus der Mitte der Wahl und der Drehung, zwischen -180 und 180.
+    // View longitude in degrees from the center of the choice and the rotation, between -180 and 180.
     fun laenge(mitte: Double, dreh: Int): Double {
         var l = (mitte + dreh) % 360.0
         if (l > 180.0) l -= 360.0
@@ -55,21 +55,21 @@ object WidgetWahl {
         return g
     }
 
-    // Tippraster des Globus-Widgets: Spalten und Zeilen zwischen den Raendern (je 15 Prozent der Breite), die die Kugel drehen.
+    // Tap grid of the globe widget: columns and rows between the edges (15 percent of the width each) that rotate the sphere.
     const val GLOBUS_SPALTEN = 6
     const val GLOBUS_ZEILEN = 8
     const val GLOBUS_RAND = 0.15
 
-    // Mitte der Zelle als Anteil an Breite und Hoehe des ganzen Widgets (x, y).
+    // Center of the cell as a fraction of width and height of the whole widget (x, y).
     fun zellenMitte(spalte: Int, zeile: Int): Pair<Double, Double> =
         (GLOBUS_RAND + (1 - 2 * GLOBUS_RAND) * (spalte + 0.5) / GLOBUS_SPALTEN) to ((zeile + 0.5) / GLOBUS_ZEILEN)
 
-    // Kacheln je Zeile des Schnellzugriffs nach der Breite in dp: mindestens 60 dp je Kachel, hoechstens vier.
+    // Tiles per row of the quick access by width in dp: at least 60 dp per tile, at most four.
     fun spalten(breiteDp: Int): Int = ((breiteDp - 8) / 60).coerceIn(1, 4)
 
-    // Zeilen, die bei dieser Hoehe in dp Platz haben (mindestens 44 dp je Zeile), hoechstens zwei; mindestens eine.
+    // Rows that fit at this height in dp (at least 44 dp per row), at most two; at least one.
     fun zeilen(hoeheDp: Int): Int = ((hoeheDp - 12) / 44).coerceIn(1, 2)
 
-    // Wie viele der vier Kacheln sichtbar sind.
+    // How many of the four tiles are visible.
     fun kacheln(breiteDp: Int, hoeheDp: Int): Int = minOf(4, spalten(breiteDp) * zeilen(hoeheDp))
 }

@@ -5,8 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Piotroski-Punkt „Keine neuen Aktien ausgegeben“ (0.77): gezaehlt werden die ausgegebenen Aktien. Gibt die Firma eigene
-// Aktien aus dem Bestand ab, steigen die Aktien im Umlauf, ohne dass neue Aktien entstehen.
+// Piotroski point „Keine neuen Aktien ausgegeben“ (no new shares issued) (0.77): the issued shares are counted. If the company
+// gives own shares out of treasury, the outstanding shares rise without new shares being created.
 class Fassung077AktienzahlTest {
     private fun jahr(ende: String, umlauf: Double?, ausgegeben: Double?) = Qualitaet.Jahr(
         ende, nettogewinn = 10.0, bilanzsumme = 100.0, cashflow = 12.0, aktien = umlauf, aktienAusgegeben = ausgegeben,
@@ -16,7 +16,7 @@ class Fassung077AktienzahlTest {
 
     @Test
     fun eigeneAktienAbgegebenIstKeineAusgabe() {
-        // Umlauf 4.441,3 Mio. auf 4.443,5 Mio., ausgegeben unveraendert 4.465 Mio.
+        // Outstanding 4,441.3 million to 4,443.5 million, issued unchanged 4,465 million
         val p = punkt(jahr("2024-12-31", 4_441_340_468.0, 4_465_000_000.0), jahr("2025-12-31", 4_443_479_341.0, 4_465_000_000.0))
         assertEquals(true, p.erfuellt)
         assertEquals(4_465_000_000.0, p.jetzt!!, 0.0)
@@ -33,7 +33,7 @@ class Fassung077AktienzahlTest {
     fun ohneAngabeZaehlenDieAktienImUmlauf() {
         assertEquals(false, punkt(jahr("2024-12-31", 100.0, null), jahr("2025-12-31", 110.0, null)).erfuellt)
         assertEquals(true, punkt(jahr("2024-12-31", 100.0, null), jahr("2025-12-31", 100.0, null)).erfuellt)
-        // Angabe nur in einem Jahr: nicht mischen, Umlauf gegen Umlauf
+        // Figure in only one year: do not mix, outstanding against outstanding
         val p = punkt(jahr("2024-12-31", 100.0, null), jahr("2025-12-31", 99.0, 120.0))
         assertEquals(true, p.erfuellt)
         assertEquals(99.0, p.jetzt!!, 0.0)
@@ -42,7 +42,7 @@ class Fassung077AktienzahlTest {
 
     @Test
     fun kleinerAnstiegZaehltAlsUnveraendert() {
-        // 4.441,3 Mio. auf 4.443,5 Mio. sind 0,05 %
+        // 4,441.3 million to 4,443.5 million is 0.05 %
         assertEquals(true, punkt(jahr("2024-12-31", 4_441_340_468.0, null), jahr("2025-12-31", 4_443_479_341.0, null)).erfuellt)
         assertEquals(true, punkt(jahr("2024-12-31", 90.0, 1000.0), jahr("2025-12-31", 90.0, 1004.0)).erfuellt)
         assertEquals(false, punkt(jahr("2024-12-31", 90.0, 1000.0), jahr("2025-12-31", 90.0, 1006.0)).erfuellt)

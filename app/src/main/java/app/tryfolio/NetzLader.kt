@@ -25,12 +25,12 @@ import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.79] Automatische Kanten je Firma fuer die Verflechtungen. Erst beim Aufklappen der Karte und beim Erweitern eines Knotens
-// geladen, nie beim Oeffnen der Seite: SEC (Grosskunden aus dem vorhandenen Firmenbericht, Anlage 21, Form 4, Wettbewerber im
-// Jahresbericht), Halter aus dem Dienst fuer Eigentuemer und Rechte, GLEIF (Mutter, Toechter), Wikidata (Mutter, Toechter,
-// Beteiligungen, Board) und USAspending (Zuschuesse, Kredite; Anfrage und Leser in Behoerden). Ergebnisse anderer Bausteine
-// (Firmenbericht, Konzernmutter, Struktur) werden wiederverwendet. Je Knoten 14 Tage auf dem Geraet; ist eine Quelle gescheitert,
-// gilt der Stand nur einen Tag. Die SEC bekommt hoechstens zwei Abrufe je Sekunde.
+// [0.79] Automatic edges per company for the interconnections. Loaded only when the card is expanded and when a node is extended,
+// never when the page is opened: SEC (major customers from the existing company report, Exhibit 21, Form 4, competitors in the
+// annual report), holders from the service for owners and rights, GLEIF (parent, subsidiaries), Wikidata (parent, subsidiaries,
+// holdings, board) and USAspending (grants, loans; request and reader in Behoerden). Results of other building blocks
+// (company report, parent company, structure) are reused. Per node 14 days on the device; if a source has failed,
+// the state is valid for only one day. The SEC gets at most two fetches per second.
 
 @Serializable
 private class NetzEintrag(val t: Long = 0L, val j: String = "", val v: Int = 0)
@@ -48,8 +48,8 @@ private const val NETZ_MAX = 150
 private const val NETZ_SEC_PAUSE_MS = 500L
 private const val NETZ_DIREKTOREN = 5
 
-// Stand ab 0.80: Namen in fremder Schrift sind schon ersetzt. Aeltere Eintraege mit solchen Namen werden neu abgerufen.
-// Stand 3 (0.88): Beteiligungen der Firma aus Schedule 13D und 13G sind dabei; aeltere Eintraege werden sofort neu abgerufen.
+// State since 0.80: names in foreign script are already replaced. Older entries with such names are fetched anew.
+// State 3 (0.88): the company's holdings from Schedule 13D and 13G are included; older entries are fetched anew immediately.
 private const val NETZ_STAND = 3
 
 private fun NetzEintrag.frisch(jetzt: Long): Boolean =
@@ -67,19 +67,19 @@ private suspend fun AppState.netzSpeichern(k: String, e: NetzEintrag) = netzDate
     runCatching { netzDatei().schreiben(netzJson.encodeToString(NetzDatei.serializer(), NetzDatei(m)).toByteArray(Charsets.UTF_8)) }
 }
 
-// Gespeicherter Stand eines Knotens (ohne Abruf, ohne Sperre); null ohne Eintrag
+// Stored state of a node (without fetch, without lock); null without an entry
 suspend fun AppState.netzGespeichert(k: Netz.Knoten, graph: Netz.Graph): NetzAuto.Zusatz? = withContext(Dispatchers.IO) {
     netzLesen()[k.id]?.let { (NetzAuto.lesen(it.j, graph) ?: NetzAuto.LEER) + netzZulieferer(k, graph) }
 }
 
-// Zulieferer rueckwaerts und genannte Kunden aus der mitgelieferten Datei (Jahresberichte der SEC); ohne Abruf, nie im Zwischenspeicher
+// Suppliers backwards and named customers from the shipped file (SEC annual reports); without a fetch, never in the cache
 private fun netzZulieferer(k: Netz.Knoten, graph: Netz.Graph): NetzAuto.Zusatz {
     val katalog = Symbols.alle().filter { it.type == AssetType.STOCK }.map { it.name to it.symbol }
     val xbrl = NetzZulieferer.eingebaut?.let { d -> runCatching { NetzAuto.zulieferer(k, d, katalog, graph) }.getOrDefault(NetzAuto.LEER) } ?: NetzAuto.LEER
     return xbrl + netzLieferketten(k, graph, katalog)
 }
 
-// Kunden und Lieferanten laut 10-K (mitgelieferte Datei, SAMPOQ), eigene Nennungen und Nennungen durch andere Firmen
+// Customers and suppliers according to 10-K (shipped file, SAMPOQ), own mentions and mentions by other companies
 private fun netzLieferketten(k: Netz.Knoten, graph: Netz.Graph, katalog: List<Pair<String, String>>): NetzAuto.Zusatz {
     val d = Lieferketten.eingebaut ?: return NetzAuto.LEER
     val namen = HashMap<String, String>()
@@ -87,8 +87,8 @@ private fun netzLieferketten(k: Netz.Knoten, graph: Netz.Graph, katalog: List<Pa
     return runCatching { Lieferketten.zusatz(k, d, graph, namen) }.getOrDefault(NetzAuto.LEER)
 }
 
-// Ohne Netz: Grosskunden aus dem schon gespeicherten Firmenbericht (der Abschnitt Umsatzquellen laedt ihn). Damit erscheint die
-// Karte bei Aktien mit Angaben zu Grosskunden, ohne dass die Seite etwas abruft.
+// Without network: major customers from the already stored company report (the section Umsatzquellen loads it). This way the
+// card appears for stocks with details on major customers without the page fetching anything.
 suspend fun AppState.netzLeicht(k: Netz.Knoten, graph: Netz.Graph): NetzAuto.Zusatz = withContext(Dispatchers.IO) {
     val lokal = netzZulieferer(k, graph)
     val symbol = k.symbol ?: return@withContext lokal
@@ -98,8 +98,8 @@ suspend fun AppState.netzLeicht(k: Netz.Knoten, graph: Netz.Graph): NetzAuto.Zus
     NetzAuto.kunden(k, b, graph, NetzAuto.einreichungsseite(ein.first, ein.second), LocalDate.now().toString()) + lokal
 }
 
-// Meldungen zu einem Knoten; frischer gespeicherter Stand zuerst, sonst Abruf (je Knoten gesperrt, andere Knoten warten nicht).
-// Fehlschlag ohne gespeicherten Stand gibt leer zurueck und speichert nichts.
+// Filings for a node; fresh stored state first, otherwise fetch (locked per node, other nodes do not wait).
+// Failure without a stored state returns empty and stores nothing.
 suspend fun AppState.netzAuto(k: Netz.Knoten, graph: Netz.Graph): NetzAuto.Zusatz = withContext(Dispatchers.IO) {
     netzAbgerufen(k, graph) + netzZulieferer(k, graph)
 }
@@ -116,7 +116,7 @@ private suspend fun AppState.netzAbgerufen(k: Netz.Knoten, graph: Netz.Graph): N
         if (neu == null) return@withLock alt?.let { NetzAuto.lesen(it.j, graph) } ?: NetzAuto.LEER
         val ids = neu.kanten.flatMap { listOf(it.von, it.nach) }.toSet()
         val noetig = graph.knoten.values.filter { it.id in ids } + k
-        // Eine gescheiterte Quelle gilt nur einen Tag als erledigt
+        // A failed source counts as done for only one day
         val t = if (z.fehler > 0) jetzt - NETZ_TAGE_MS + NETZ_TAG_MS else jetzt
         netzSpeichern(k.id, NetzEintrag(t, if (neu.leer) "" else NetzAuto.schreiben(neu, noetig), NETZ_STAND))
         neu
@@ -153,21 +153,21 @@ private suspend fun AppState.netzAbrufen(k: Netz.Knoten, graph: Netz.Graph, z: Z
     var mandate = NetzAuto.LEER
     var staat = NetzAuto.LEER
 
-    // Halter: derselbe Dienst wie "Eigentuemer und Rechte", kein eigener Abruf der Meldungen ueber 5 %
+    // Holders: the same service as "Eigentuemer und Rechte", no own fetch of the filings above 5 %
     if (symbol != null && k.typ == Netz.Typ.FIRMA) {
         val e = runCatching { eigentuemerStruktur(symbol, k.name) }.getOrNull()
         if (e != null) halter = NetzAuto.halter(k, e, graph, stand)
     }
 
-    // [0.88] Beteiligungen der Firma an anderen Firmen laut ihren eigenen Meldungen (Schedule 13D und 13G), aus demselben Abruf
-    // wie die Seite der Aktie (Karte der Form 144 und Schedule 13)
+    // [0.88] Holdings of the company in other companies according to its own filings (Schedule 13D and 13G), from the same fetch
+    // as the stock's page (card of Form 144 and Schedule 13)
     var beteiligt = NetzAuto.LEER
     if (symbol != null && k.typ == Netz.Typ.FIRMA && kontakt != null) {
         runCatching { secFormenLaden(symbol) }
         beteiligt = NetzAuto.beteiligungen(k, secFormen.value[symbol], graph, stand)
     }
 
-    // SEC: Firmenbericht (vorhanden, Zwischenspeicher einer Woche), Anlage 21, Form 4, Wettbewerber
+    // SEC: company report (existing, cache of one week), Exhibit 21, Form 4, competitors
     if (secKopf != null && symbol != null && k.typ == Netz.Typ.FIRMA) {
         val agent = secKopf.getValue("User-Agent")
         val xmlKopf = mapOf("User-Agent" to agent, "Accept" to "application/xml, text/xml, */*")
@@ -180,7 +180,7 @@ private suspend fun AppState.netzAbrufen(k: Netz.Knoten, graph: Netz.Graph, z: Z
             kunden = NetzAuto.kunden(k, b, graph, NetzAuto.einreichungsseite(ein.first, ein.second), stand)
         }
         if (cik != null) {
-            // Board-Mitglieder (Form 4, Rolle Director), hoechstens fuenf Meldende
+            // Board members (Form 4, role Director), at most five reporting persons
             val f4 = api.holen(z, NetzAuto.form4Adresse(cik, heute.minusYears(1).toString(), stand), secKopf, true)
             if (f4 != null) {
                 val liste = ArrayList<Triple<NetzAuto.Form4Treffer, NetzAuto.Direktor, String>>()
@@ -193,7 +193,7 @@ private suspend fun AppState.netzAbrufen(k: Netz.Knoten, graph: Netz.Graph, z: Z
             }
         }
         if (cik != null && acc != null) {
-            // Jahresbericht: Anlage 21 (Tochterliste) und Abschnitt Competition
+            // Annual report: Exhibit 21 (subsidiary list) and section Competition
             val subs = api.holen(z, SecBericht.submissionsAdresse(cik), secKopf, true)
             if (subs != null) {
                 val index = api.holen(z, SecBericht.verzeichnisAdresse(cik, acc), secKopf, true)
@@ -218,7 +218,7 @@ private suspend fun AppState.netzAbrufen(k: Netz.Knoten, graph: Netz.Graph, z: Z
                 }
             }
         }
-        // Zuschuesse und Kredite des Bundes (USAspending, ohne Schluessel): Anfrage und Leser wie die Regierungsauftraege
+        // Federal grants and loans (USAspending, without a key): request and reader like the government contracts
         if (cik != null) {
             val antworten = ArrayList<String>()
             for (codes in Behoerden.ZUSCHUSS_GRUPPEN) {
@@ -231,7 +231,7 @@ private suspend fun AppState.netzAbrufen(k: Netz.Knoten, graph: Netz.Graph, z: Z
         }
     }
 
-    // GLEIF: Mutter aus dem vorhandenen Baustein (Zwischenspeicher eines Monats), Toechter neu
+    // GLEIF: parent from the existing building block (cache of one month), subsidiaries new
     val isin = symbol?.let { isinFor(it) }.orEmpty()
     if (isin.length == 12 && k.typ == Netz.Typ.FIRMA) {
         val kopf = mapOf("Accept" to "application/vnd.api+json")
@@ -243,7 +243,7 @@ private suspend fun AppState.netzAbrufen(k: Netz.Knoten, graph: Netz.Graph, z: Z
         }
     }
 
-    // Wikidata (CC0): Mutter, Toechter, Beteiligungen, Board; Eigentuemer liefert der Dienst fuer Eigentuemer und Rechte
+    // Wikidata (CC0): parent, subsidiaries, holdings, board; owners are delivered by the service for owners and rights
     if (k.typ == Netz.Typ.FIRMA) {
         val kopfWd = mapOf("Accept" to "application/json")
         val kandidaten = k.wikidata?.let { listOf(it) }
@@ -262,7 +262,7 @@ private suspend fun AppState.netzAbrufen(k: Netz.Knoten, graph: Netz.Graph, z: Z
         }
     }
 
-    // Dieselbe Tochter aus mehreren Quellen: GLEIF vor Anlage 21 vor Wikidata, je Name einmal
+    // The same subsidiary from several sources: GLEIF before Exhibit 21 before Wikidata, each name once
     val bekannt = HashSet<String>()
     fun ohneBekannte(zu: NetzAuto.Zusatz): NetzAuto.Zusatz {
         val ausNamen = zu.knoten.filter { Netz.nameVoll(it.name).let { n -> n.isNotEmpty() && n in bekannt } }.map { it.id }.toSet()
@@ -277,7 +277,7 @@ private suspend fun AppState.netzAbrufen(k: Netz.Knoten, graph: Netz.Graph, z: Z
     val ex21Neu = ohneBekannte(ex21)
     val wikidataNeu = ohneBekannte(NetzAuto.ohneDoppelteMandate(k, mandate, wikidata, graph))
     val alle = halter + kunden + gleif + ex21Neu + wettbewerb + mandate + staat + wikidataNeu + beteiligt
-    // Nichts erreicht und nur Fehler: kein gespeicherter Stand (der naechste Aufruf versucht es erneut)
+    // Nothing reached and only errors: no stored state (the next call tries again)
     if (alle.leer && z.fehler > 0 && z.fehler >= z.abrufe) return null
     return alle
 }

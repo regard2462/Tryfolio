@@ -5,8 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// [0.83] Hintergrund darf nach Oeffnen des Tors nicht durch eine langsame Einzelquelle blockiert bleiben;
-// Lader laufen ueber SeitenMerker.starte mit Zeitgrenze, damit Scrollen den Abruf nicht abbricht.
+// [0.83] background must not stay blocked by a slow single source after the gate opens;
+// loaders run via SeitenMerker.starte with a time limit so that scrolling does not abort the fetch.
 class Fassung083HintergrundLadenTest {
 
     private fun uiDatei(name: String): String {

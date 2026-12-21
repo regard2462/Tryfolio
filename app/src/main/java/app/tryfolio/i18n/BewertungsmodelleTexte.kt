@@ -1,8 +1,8 @@
 package app.tryfolio.i18n
 
-// Texte zur Bewertung nach Modellen (engine/Bewertungsmodelle.kt), 0.81. Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
-// Schluessel: m.<MODELL> Name, e.<MODELL> ein Satz, r.<MODELL> Rechnung, q.<MODELL> Quelle, a.<ART> Name einer Annahme,
-// g.<GRUND> was fehlt.
+// Texts on valuation by models (engine/Bewertungsmodelle.kt), 0.81. One key per text, placeholders {0}, {1} for values.
+// Keys: m.<MODELL> name, e.<MODELL> one sentence, r.<MODELL> calculation, q.<MODELL> source, a.<ART> name of an assumption,
+// g.<GRUND> what is missing.
 internal object BewertungsmodelleTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -11,20 +11,20 @@ internal object BewertungsmodelleTexte {
         return t
     }
 
-    // Waage als Zahl mit Vorzeichen (echtes Minuszeichen)
+    // Scale as a number with sign (true minus sign)
     fun waageZahl(w: Int): String = when {
         w > 0 -> "+$w"
         w < 0 -> "−${-w}"
         else -> "0"
     }
 
-    // Rechenweg der Einstufung als Zeilen fuer Blatt und Bericht. median und kurs: fertige Geldtexte; waageStufe: Wort der
-    // Waage; pct: Prozent ohne, vz: mit Vorzeichen; num: Zahl mit einer Nachkommastelle.
+    // Calculation steps of the classification as lines for sheet and report. median and kurs: finished money texts; waageStufe: word of the
+    // scale; pct: percent without, vz: with sign; num: number with one decimal place.
     fun herleitung(
         deutsch: Boolean, g: app.tryfolio.engine.Bewertungsmodelle.Gesamt, median: String, kurs: String, waageStufe: String?,
         pct: (Double) -> String, vz: (Double) -> String, num: (Double) -> String,
-        // Streuung der Modellwerte (Faktor) und was der Median allein ergaebe, wenn der Bericht "Uneinheitlich" zeigt: dann endet die
-        // Herleitung darauf und nennt keine Einstufung (Unterbewertet, Fair bewertet, Überbewertet) als Ergebnis
+        // Spread of the model values (factor) and what the median alone would give if the report shows "Uneinheitlich": then the
+        // derivation ends there and names no classification (Unterbewertet, Fair bewertet, Überbewertet) as the result
         uneinheitlich: Pair<Double, String>? = null,
     ): List<String> {
         val h = g.herleitung ?: return emptyList()
@@ -58,13 +58,13 @@ internal object BewertungsmodelleTexte {
         return aus
     }
 
-    // Kurze Zeile unter dem Titel der Herleitung
+    // Short line below the title of the derivation
     fun herleitungKurz(deutsch: Boolean, g: app.tryfolio.engine.Bewertungsmodelle.Gesamt, vz: (Double) -> String): String? {
         val h = g.herleitung ?: return null
         return h.waage?.let { text(deutsch, "herl.kurz", listOf(vz(h.marge), waageZahl(it))) } ?: text(deutsch, "herl.kurzOhne", listOf(vz(h.marge)))
     }
 
-    // Grenzen der Methode als Zeilen; pct formatiert die Obergrenze des Wachstums
+    // Limits of the method as lines; pct formats the upper limit of growth
     fun grenzen(deutsch: Boolean, pct: (Double) -> String): List<String> =
         (1..10).map {
             text(
@@ -73,7 +73,7 @@ internal object BewertungsmodelleTexte {
             )
         }
 
-    // Satz zur Einordnung: was sie nicht bedeutet
+    // Sentence for context: what it does not mean
     fun grenzeKurz(deutsch: Boolean, e: app.tryfolio.engine.Bewertungsmodelle.Einordnung?): String = text(
         deutsch,
         when (e) {
@@ -83,7 +83,7 @@ internal object BewertungsmodelleTexte {
         },
     )
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

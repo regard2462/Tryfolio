@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Widgets 0.76: Standardwahl der Stimmung, Drehung des Globus, Kachelzahl des Schnellzugriffs.
+// Widgets 0.76: default choice of the mood, rotation of the globe, tile count of the quick access.
 class Fassung076WidgetStimmungGlobusTest {
     @Test fun stimmungStandardIstGesamt() {
         assertEquals(WidgetDaten.STIMMUNG_GESAMT, WidgetWahl.stimmung(null))
@@ -29,7 +29,7 @@ class Fassung076WidgetStimmungGlobusTest {
         assertEquals(30, d)
         d = WidgetWahl.weiterdrehen(d, 1)
         assertEquals(60, d)
-        // Gespeichert und wieder gelesen
+        // Saved and read again
         assertEquals(60, WidgetWahl.dreh(d.toString()))
         d = WidgetWahl.weiterdrehen(d, -1)
         assertEquals(30, d)
@@ -39,7 +39,7 @@ class Fassung076WidgetStimmungGlobusTest {
     }
 
     @Test fun drehungUmlauf() {
-        // Einmal um die Kugel: nach zwoelf Schritten wieder am Anfang
+        // Once around the globe: after twelve steps back at the start
         var d = 0
         repeat(12) { d = WidgetWahl.weiterdrehen(d, 1) }
         assertEquals(0, d)
@@ -49,7 +49,7 @@ class Fassung076WidgetStimmungGlobusTest {
         w = WidgetWahl.weiterdrehen(w, 1)
         assertEquals(-150, w)
         assertEquals(180, WidgetWahl.weiterdrehen(-150, -1))
-        // Ungueltige Richtung zaehlt als einfacher Schritt
+        // An invalid direction counts as a simple step
         assertEquals(30, WidgetWahl.weiterdrehen(0, 5))
     }
 
@@ -57,7 +57,7 @@ class Fassung076WidgetStimmungGlobusTest {
         assertEquals(12.0, WidgetWahl.laenge(12.0, 0), 1e-9)
         assertEquals(-18.0, WidgetWahl.laenge(12.0, -30), 1e-9)
         assertEquals(42.0, WidgetWahl.laenge(12.0, 30), 1e-9)
-        // Asien (95) nach Osten ueber die Datumsgrenze
+        // Asia (95) eastward across the date line
         assertEquals(-175.0, WidgetWahl.laenge(95.0, 90), 1e-9)
         assertEquals(175.0, WidgetWahl.laenge(-95.0, -90), 1e-9)
         assertTrue(WidgetWahl.laenge(-80.0, -150) in -180.0..180.0)
@@ -72,7 +72,7 @@ class Fassung076WidgetStimmungGlobusTest {
         assertEquals(1, WidgetWahl.spalten(0))
         assertEquals(1, WidgetWahl.zeilen(60))
         assertEquals(2, WidgetWahl.zeilen(120))
-        // Vier Kacheln in einer Zeile bei breitem Widget, zwei Zeilen bei schmalem und hohem
+        // Four tiles in one row for a wide widget, two rows for a narrow and tall one
         assertEquals(4, WidgetWahl.kacheln(300, 70))
         assertEquals(4, WidgetWahl.kacheln(180, 120))
         assertEquals(2, WidgetWahl.kacheln(110, 120))
@@ -84,7 +84,7 @@ class Fassung076WidgetStimmungGlobusTest {
         assertEquals(null, WidgetZiel.pruefen("land/de"))
         assertEquals(null, WidgetZiel.pruefen("land/DEU"))
         assertEquals(null, WidgetZiel.pruefen("land/"))
-        // Raster liegt zwischen den Raendern und deckt die Hoehe ganz ab
+        // The grid lies between the margins and covers the height completely
         val (x0, y0) = WidgetWahl.zellenMitte(0, 0)
         val (x1, y1) = WidgetWahl.zellenMitte(WidgetWahl.GLOBUS_SPALTEN - 1, WidgetWahl.GLOBUS_ZEILEN - 1)
         assertTrue(x0 > WidgetWahl.GLOBUS_RAND && x1 < 1 - WidgetWahl.GLOBUS_RAND)

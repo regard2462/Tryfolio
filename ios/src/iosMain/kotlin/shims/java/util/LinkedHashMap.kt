@@ -1,9 +1,9 @@
 package java.util
 
 /**
- * Ersatz fuer java.util.LinkedHashMap mit Zugriffsreihenfolge und removeEldestEntry (Kotlin/Native hat nur eine
- * geschlossene Fassung ohne beides). Wie in Java rueckt bei accessOrder jeder Zugriff per get, put und getOrDefault
- * den Eintrag ans Ende; nach dem Einfuegen eines neuen Schluessels entscheidet removeEldestEntry ueber das Entfernen des aeltesten.
+ * Substitute for java.util.LinkedHashMap with access order and removeEldestEntry (Kotlin/Native only has a
+ * closed version without either). As in Java, with accessOrder every access via get, put and getOrDefault moves
+ * the entry to the end; after inserting a new key, removeEldestEntry decides about removing the eldest.
  */
 open class LinkedHashMap<K, V>(@Suppress("UNUSED_PARAMETER") initialCapacity: Int, @Suppress("UNUSED_PARAMETER") loadFactor: Float, private val accessOrder: Boolean) :
     MutableMap<K, V> {

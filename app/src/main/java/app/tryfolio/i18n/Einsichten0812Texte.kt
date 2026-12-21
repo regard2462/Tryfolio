@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 08.12.2026 (0.88): Einsichten als Saetze auf der Wertpapierseite (engine/Einsichten.kt). Schluessel "<art>.<fall>" fuer den
-// Satz, "<art>.rechnung" und "<art>.titel" fuer das Blatt beim Antippen. Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of 08.12.2026 (0.88): insights as sentences on the security page (engine/Einsichten.kt). Key "<art>.<fall>" for the
+// sentence, "<art>.rechnung" and "<art>.titel" for the sheet on tapping. Placeholders {0}, {1}; the test compares both languages.
 internal object Einsichten0812Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -18,7 +18,7 @@ internal object Einsichten0812Texte {
 
     private val DE = mapOf(
         "kopf" to "Einsichten",
-        // Lage im 52-Wochen-Bereich
+        // Position in the 52-week range
         "lage.titel" to "Lage im 52-Wochen-Bereich",
         "lage.amHoch" to "Der Kurs steht auf dem 52-Wochen-Hoch.",
         "lage.hoch" to "Der Kurs liegt {0} unter dem 52-Wochen-Hoch.",
@@ -28,13 +28,13 @@ internal object Einsichten0812Texte {
         "lage.mitteM" to "Der Kurs liegt {0} unter dem 52-Wochen-Hoch, im mittleren Drittel der Spanne.",
         "lage.mitteU" to "Der Kurs liegt {0} unter dem 52-Wochen-Hoch, im unteren Drittel der Spanne.",
         "lage.rechnung" to "Kurs {0}, 52-Wochen-Hoch {1}, 52-Wochen-Tief {2}.\n\nAbstand zum Hoch: Kurs geteilt durch Hoch minus 1 ergibt {3}.\nAbstand zum Tief: Kurs geteilt durch Tief minus 1 ergibt {4}.\nLage in der Spanne: (Kurs minus Tief) geteilt durch (Hoch minus Tief) ergibt {5}.\n\nBis 2 % unter dem Hoch gilt der Kurs als nahe am Hoch, bis 5 % über dem Tief als nahe am Tief. Dazwischen zählt die Lage in der Spanne: ab 67 % oberes Drittel, bis 33 % unteres Drittel.",
-        // KGV gegen den eigenen Median
+        // P/E against the own median
         "kgv.titel" to "KGV gegen den eigenen Median",
         "kgv.ueber" to "Das KGV von {0} liegt {1} über dem eigenen Median von {2} seit {3}.",
         "kgv.unter" to "Das KGV von {0} liegt {1} unter dem eigenen Median von {2} seit {3}.",
         "kgv.gleich" to "Das KGV von {0} liegt nahe am eigenen Median von {2} seit {3}.",
         "kgv.rechnung" to "KGV heute {0}. Median der Stichtage seit {3}: {2} aus {4} Stichtagen.\n\nAbstand: KGV heute geteilt durch Median minus 1 ergibt {1}.\n\nAb 10 % Abstand gilt das KGV als über oder unter dem eigenen Median, darunter als nahe daran. Das Verhältnis zum eigenen Schnitt sagt nichts darüber, ob der Schnitt angemessen war.",
-        // Operativer Hebel
+        // Operating leverage
         "hebel.titel" to "Operativer Hebel",
         "hebel.hoch" to "Der Umsatz stieg um {0}, der operative Gewinn um {1}. Der operative Hebel liegt bei {2}.",
         "hebel.gleich" to "Der Umsatz stieg um {0}, der operative Gewinn um {1}, also im Gleichschritt.",
@@ -44,14 +44,14 @@ internal object Einsichten0812Texte {
         "hebel.abwaertsMild" to "Der Umsatz sank um {0}, der operative Gewinn um {1}.",
         "hebel.abwaertsPlus" to "Der Umsatz sank um {0}, der operative Gewinn stieg um {1}.",
         "hebel.rechnung" to "Geschäftsjahr {0} gegen {1}.\nUmsatz {2} gegen {3}, operativer Gewinn {4} gegen {5}.\n\nWachstum: neuer Wert geteilt durch alten Wert minus 1. Umsatz {6}, operativer Gewinn {7}.\nOperativer Hebel: Gewinnwachstum geteilt durch Umsatzwachstum ergibt {8}.\n\nIst der Hebel größer als 1, wächst der Gewinn schneller als der Umsatz, weil ein Teil der Kosten fest bleibt. Bei sinkendem Umsatz wirkt dasselbe nach unten. Unter 2 % Umsatzänderung sagt der Quotient nichts, dann steht kein Satz da.",
-        // Bilanz der Gewinnueberraschungen
+        // Track record of earnings surprises
         "bilanz.titel" to "Gewinn gegen Erwartung",
         "bilanz.alle" to "Der Gewinn je Aktie übertraf in den letzten {0} Quartalen jedes Mal die Erwartung.",
         "bilanz.keine" to "Der Gewinn je Aktie verfehlte in den letzten {0} Quartalen jedes Mal die Erwartung.",
         "bilanz.rahmen" to "Der Gewinn je Aktie lag in den letzten {0} Quartalen jedes Mal im Rahmen der Erwartung.",
         "bilanz.gemischt" to "In den letzten {0} Quartalen übertraf der Gewinn je Aktie die Erwartung {1} Mal und verfehlte sie {2} Mal.",
         "bilanz.rechnung" to "Je Quartal: gemeldeter Gewinn je Aktie gegen die Erwartung der Analysten. Abweichung: (gemeldet minus erwartet) geteilt durch den Betrag der Erwartung.\n\nMehr als {0} über der Erwartung zählt als übertroffen, mehr als {0} darunter als verfehlt, dazwischen als im Rahmen.\n\nGewertet werden die letzten {1} Quartale mit Erwartung: {2} übertroffen, {3} verfehlt, {4} im Rahmen.",
-        // Groesstes Segment
+        // Largest segment
         "segment.titel" to "Umsatz nach Segment",
         "segment.vorn" to "Das größte Segment, {0}, macht {1} des Umsatzes aus.",
         "segment.stark" to "Das größte Segment, {0}, macht {1} des Umsatzes aus. Der Umsatz konzentriert sich auf dieses Geschäft.",

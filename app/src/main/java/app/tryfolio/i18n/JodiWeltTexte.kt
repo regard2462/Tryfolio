@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zu Lager und Foerderung je Land aus der JODI World Database (ui/JodiWeltKarte.kt, engine/JodiWelt.kt). Ein Schluessel
-// je Text, Platzhalter {0}, {1} ... fuer Werte. Endung .OEL oder .GAS je nach Seite.
+// Texts on stocks and production per country from the JODI World Database (ui/JodiWeltKarte.kt, engine/JodiWelt.kt). One key
+// per text, placeholders {0}, {1} ... for values. Suffix .OEL or .GAS depending on the side.
 internal object JodiWeltTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

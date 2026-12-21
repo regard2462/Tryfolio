@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
-# Baut die Monatsreihen fuer die lange Sicht:
+# Builds the monthly series for the long view:
 #
-#   app/src/main/assets/indikatoren/lange_reihen.json   Verbraucherpreise, Zinsen und Goldpreis der USA, monatlich
+#   app/src/main/assets/indikatoren/lange_reihen.json   consumer prices, interest rates and gold price of the USA, monthly
 #
-# Quellen und Bedingungen (am 12.11.2026 auf den Seiten der Quellen gelesen):
-#   - U.S. Bureau of Labor Statistics, Verbraucherpreisindex CPI-U (CUUR0000SA0, alle Posten, Schnitt der US-Staedte, nicht
-#     saisonbereinigt, 1982-84 = 100), ab Januar 1913. https://www.bls.gov/bls/linksite.htm: Veroeffentlichungen der Behoerde
-#     sind gemeinfrei, Nutzung ohne besondere Erlaubnis, die Behoerde bittet um Nennung als Quelle.
-#   - Board of Governors of the Federal Reserve System, H.15 Selected Interest Rates: Schatzwechsel mit drei Monaten Laufzeit
-#     am Sekundaermarkt (RIFSGFSM03_N.M, Diskontsatz, ab Januar 1934) und Renditen von Staatsanleihen konstanter Laufzeit
-#     mit 5 und 10 Jahren (RIFLGFCY05_N.M, RIFLGFCY10_N.M, ab April 1953), Monatsmittel in Prozent.
-#     https://www.federalreserve.gov/disclaimer.htm: gemeinfrei, darf ohne Erlaubnis kopiert und verbreitet werden, der Board
-#     bittet um Nennung als Quelle.
-#   - World Bank, Commodity Price Data (The Pink Sheet): Gold in US-Dollar je Feinunze, Monatsmittel ab Januar 1960.
-#     Lizenz CC BY 4.0 (https://datacatalog.worldbank.org/search/dataset/0037712/).
-#     Dieselbe Tabelle (Blatt Monthly Indices): Gesamtindex der Rohstoffpreise (Total Index, 2010 = 100, nominal, Spotpreise).
-#   - Board of Governors of the Federal Reserve System, H.10 Foreign Exchange Rates: Monatsmittel der Wechselkurse (Datei
-#     H10.zip, Reihen RXI_N.M.JA Yen, SZ Franken, CA kanadischer Dollar je US-Dollar, RXI$US_N.M.UK Dollar je Pfund, EU Dollar
-#     je Euro) ab Januar 1971, Euro ab Januar 1999. Fuer die D-Mark (Mark je US-Dollar, Januar 1971 bis Dezember 1998) stehen
-#     auf den Seiten des H.10 die Tageskurse (dat89_ge.htm bis 1989, dat96_ge.htm 1990 bis 1998); daraus wird das Monatsmittel
-#     gebildet (Tage ohne Kurs, "ND", zaehlen nicht). Nutzung wie bei H.15: gemeinfrei, Nennung als Quelle.
-# Die Werte stehen unveraendert in der Datei (Zahl wie in der Quelle); Renditen und Verlaeufe rechnet die App
-# (engine/LangeReihen.kt). Fehlt ein Monat in der Quelle, steht null.
+# Sources and terms (read on the sources' pages on 12.11.2026):
+#   - U.S. Bureau of Labor Statistics, consumer price index CPI-U (CUUR0000SA0, all items, US city average, not
+#     seasonally adjusted, 1982-84 = 100), from January 1913. https://www.bls.gov/bls/linksite.htm: publications of the agency
+#     are public domain, use without special permission, the agency asks to be named as the source.
+#   - Board of Governors of the Federal Reserve System, H.15 Selected Interest Rates: Treasury bills with three months maturity
+#     on the secondary market (RIFSGFSM03_N.M, discount rate, from January 1934) and yields of constant maturity Treasury securities
+#     with 5 and 10 years (RIFLGFCY05_N.M, RIFLGFCY10_N.M, from April 1953), monthly averages in percent.
+#     https://www.federalreserve.gov/disclaimer.htm: public domain, may be copied and distributed without permission, the Board
+#     asks to be named as the source.
+#   - World Bank, Commodity Price Data (The Pink Sheet): gold in US dollars per troy ounce, monthly averages from January 1960.
+#     License CC BY 4.0 (https://datacatalog.worldbank.org/search/dataset/0037712/).
+#     The same table (sheet Monthly Indices): overall index of commodity prices (Total Index, 2010 = 100, nominal, spot prices).
+#   - Board of Governors of the Federal Reserve System, H.10 Foreign Exchange Rates: monthly averages of exchange rates (file
+#     H10.zip, series RXI_N.M.JA yen, SZ franc, CA Canadian dollar per US dollar, RXI$US_N.M.UK dollar per pound, EU dollar
+#     per euro) from January 1971, euro from January 1999. For the D-Mark (marks per US dollar, January 1971 to December 1998) the
+#     H.10 pages contain the daily rates (dat89_ge.htm up to 1989, dat96_ge.htm 1990 to 1998); the monthly average is
+#     formed from them (days without a rate, "ND", do not count). Use as for H.15: public domain, naming as the source.
+# The values are in the file unchanged (number as in the source); returns and histories are computed by the app
+# (engine/LangeReihen.kt). If a month is missing in the source, the entry is null.
 #
-# Aufruf:
-#   python tools/daten/lange_reihen.py holen <Ordner>                      laedt die drei Dateien (Browserkennung, kein Konto)
-#   python tools/daten/lange_reihen.py bauen <Ordner> --stand=JJJJ-MM-TT   liest H15.zip, cpi.html und die Preistabelle
-#   python tools/daten/lange_reihen.py zeigen <Ordner> JJJJ-MM             Werte eines Monats aus den Quelldateien (Stichprobe)
-#   python tools/daten/lange_reihen.py waehrung <Ordner>                   holt H10.zip und die D-Mark-Seiten, haengt die Wechselkurse
-#                                                                          an die vorhandene lange_reihen.json (Stand bleibt)
+# Invocation:
+#   python tools/daten/lange_reihen.py holen <Ordner>                      downloads the three files (browser user agent, no account)
+#   python tools/daten/lange_reihen.py bauen <Ordner> --stand=JJJJ-MM-TT   reads H15.zip, cpi.html and the price table
+#   python tools/daten/lange_reihen.py zeigen <Ordner> JJJJ-MM             values of a month from the source files (spot check)
+#   python tools/daten/lange_reihen.py waehrung <Ordner>                   fetches H10.zip and the D-Mark pages, appends the exchange rates
+#                                                                          to the existing lange_reihen.json (date remains)
 
 import io
 import json
@@ -118,13 +118,13 @@ def holen_fx(ordner):
 
 
 def zahl(text):
-    # Zahl wie in der Quelle: ganze Zahlen ohne Komma, sonst mit den Stellen der Quelle
+    # Number as in the source: whole numbers without decimal point, otherwise with the digits of the source
     x = float(text)
     return int(x) if x == int(x) else x
 
 
 def h15_lesen(pfad):
-    # {Kuerzel: {(Jahr, Monat): Wert}}; Werte ohne Beobachtung (Status ungleich A) fehlen
+    # {code: {(year, month): value}}; values without observation (status other than A) are missing
     gesucht = {v: k for k, v in H15_REIHEN.items()}
     aus = {k: {} for k in H15_REIHEN}
     with zipfile.ZipFile(pfad) as z:
@@ -145,7 +145,7 @@ def h15_lesen(pfad):
 
 
 def h10_lesen(pfad):
-    # {Kuerzel: {(Jahr, Monat): Wert}}, Monatsmittel; Werte ohne Beobachtung (Status ungleich A) fehlen
+    # {code: {(year, month): value}}, monthly average; values without observation (status other than A) are missing
     gesucht = {v: k for k, v in H10_REIHEN.items()}
     aus = {k: {} for k in H10_REIHEN}
     with zipfile.ZipFile(pfad) as z:
@@ -169,7 +169,7 @@ MONATE_EN = {n: i + 1 for i, n in enumerate(("Jan", "Feb", "Mar", "Apr", "May", 
 
 
 def dm_lesen(ordner):
-    # Mark je US-Dollar: Monatsmittel der Tageskurse 1971 bis 1998 aus den beiden Seiten des H.10
+    # Marks per US dollar: monthly average of the daily rates 1971 to 1998 from the two H.10 pages
     tage = {}
     for name in DM_DATEIEN:
         with open(os.path.join(ordner, name), encoding="utf-8", errors="replace") as f:
@@ -198,7 +198,7 @@ def fx_lesen(ordner):
 
 
 def waehrung(ordner):
-    # Haengt die Wechselkursreihen an die vorhandene Datei; Stand und die uebrigen Reihen bleiben
+    # Appends the exchange rate series to the existing file; date and the other series remain
     ziel = os.path.join(repo(), "app", "src", "main", "assets", "indikatoren", "lange_reihen.json")
     with open(ziel, encoding="utf-8") as f:
         datei = json.load(f)
@@ -259,7 +259,7 @@ def rohstoffe_lesen(pfad):
 
 
 def reihe(werte):
-    # Vom ersten bis zum letzten Monat mit Wert, Luecken als null
+    # From the first to the last month with a value, gaps as null
     monate = sorted(j * 12 + m - 1 for j, m in werte)
     a, b = monate[0], monate[-1]
     return {"ab": "%04d-%02d" % (a // 12, a % 12 + 1), "w": [werte.get((k // 12, k % 12 + 1)) for k in range(a, b + 1)]}

@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Textdurchgang 0.78: Hinweise zeigen eine Kernzeile, die Methode steht hinter dem Info-Symbol.
+// Text pass 0.78: notes show one key line, the method is behind the info icon.
 class Fassung078HinweisTest {
 
     @Test

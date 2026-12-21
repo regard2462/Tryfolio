@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// 07.12.2026: Abweichungsmarke, wenn ein Import von FMP oder EODHD vom SEC-Wert derselben Periode abweicht. Ohne Netz mit erfundenen Zahlen.
+// 07.12.2026: deviation mark when an import from FMP or EODHD deviates from the SEC value of the same period. Without network with invented figures.
 class Fassung0712AbweichungTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
@@ -29,7 +29,7 @@ class Fassung0712AbweichungTest {
     private val secJahr = fluss("umsatz", 100.0, "2023-01-01", "2023-12-31", "2024-02-10")
 
     @Test fun schwelleFuenfProzent() {
-        // Genau 5 % abweichend: keine Marke; ab 5,1 % ja, in beide Richtungen
+        // Deviating by exactly 5 %: no mark; from 5.1 % yes, in both directions
         assertTrue(QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 105.0)), listOf(secJahr)).isEmpty())
         assertTrue(QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 95.0)), listOf(secJahr)).isEmpty())
         val hoch = QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 105.1)), listOf(secJahr)).single()
@@ -45,26 +45,26 @@ class Fassung0712AbweichungTest {
     @Test fun vorzeichenUndNull() {
         val dreh = QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to -50.0)), listOf(secJahr)).single()
         assertEquals(-150.0, dreh.prozent, 1e-9)
-        // SEC-Wert 0: kein Verhaeltnis, keine Marke
+        // SEC value 0: no ratio, no mark
         val null0 = fluss("umsatz", 0.0, "2023-01-01", "2023-12-31", "2024-02-10")
         assertTrue(QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 10.0)), listOf(null0)).isEmpty())
-        // Verlust gegen Verlust: Prozent bezieht sich auf den Betrag
+        // Loss against loss: percent refers to the absolute value
         val verlust = fluss("gewinn", -200.0, "2023-01-01", "2023-12-31", "2024-02-10")
         val v = QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "gewinn" to -150.0)), listOf(verlust)).single()
         assertEquals(25.0, v.prozent, 1e-9)
     }
 
     @Test fun quartalGegenZeitraumSeitJahresbeginn() {
-        // Die SEC meldet zum 30.06. nur 181 Tage (Halbjahr): kein Partner fuer ein Quartal, keine Marke
+        // The SEC reports only 181 days (half year) for 30.06.: no partner for a quarter, no mark
         val halbjahr = fluss("umsatz", 250.0, "2024-01-01", "2024-06-30", "2024-08-01", "10-Q")
         assertTrue(QuellenAbweichung.vergleichen(fund(quartal("2024-06-30", "umsatz" to 100.0)), listOf(halbjahr)).isEmpty())
-        // Mit dem Quartal (91 Tage) daneben gilt dieses
+        // With the quarter (91 days) alongside, the latter applies
         val q2 = fluss("umsatz", 120.0, "2024-04-01", "2024-06-30", "2024-08-01", "10-Q")
         val a = QuellenAbweichung.vergleichen(fund(quartal("2024-06-30", "umsatz" to 100.0)), listOf(halbjahr, q2)).single()
         assertFalse(a.jahr)
         assertEquals(120.0, a.sec, 0.0)
         assertEquals(-100.0 / 6, a.prozent, 1e-9)
-        // Ein Jahresimport findet keinen Partner in einem Quartal
+        // An annual import finds no partner in a quarter
         assertTrue(QuellenAbweichung.vergleichen(fund(jahr("2024-06-30", "umsatz" to 100.0)), listOf(q2)).isEmpty())
     }
 
@@ -73,7 +73,7 @@ class Fassung0712AbweichungTest {
         assertEquals(1, QuellenAbweichung.vergleichen(fund(abw), listOf(secJahr)).size)
         assertTrue(QuellenAbweichung.vergleichen(fund(abw, waehrung = "EUR"), listOf(secJahr)).isEmpty())
         assertTrue(QuellenAbweichung.vergleichen(fund(abw, waehrung = ""), listOf(secJahr)).isEmpty())
-        // SEC-Wert in anderer Einheit zaehlt nicht
+        // SEC value in another unit does not count
         val euro = SecWert("umsatz", 100.0, "EUR", secJahr.q)
         assertTrue(QuellenAbweichung.vergleichen(fund(abw), listOf(euro)).isEmpty())
         assertEquals(1, QuellenAbweichung.vergleichen(fund(abw, waehrung = "usd"), listOf(secJahr)).size)
@@ -87,27 +87,27 @@ class Fassung0712AbweichungTest {
     }
 
     @Test fun neufassungDerPeriode() {
-        // Erst 100 gemeldet, ein Jahr spaeter als Vergleichswert 110 (Neufassung). Der Import trifft die neue Fassung: keine Marke
+        // First 100 reported, one year later 110 as comparative value (restatement). The import matches the new version: no mark
         val neu = fluss("umsatz", 110.0, "2023-01-01", "2023-12-31", "2025-02-12", accn = "0000000000-25-000001")
         assertTrue(QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 110.0)), listOf(secJahr, neu)).isEmpty())
         assertTrue(QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 100.0)), listOf(neu, secJahr)).isEmpty())
-        // Der Import trifft keine: verglichen wird mit der zuerst eingereichten Fassung, der Hinweis auf die Neufassung steht dabei
+        // The import matches neither: compared with the version filed first, the note on the restatement is included
         val a = QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 130.0)), listOf(neu, secJahr)).single()
         assertEquals(100.0, a.sec, 0.0)
         assertTrue(a.neugefasst)
         assertEquals("0000000000-24-000001", a.q.accn)
         assertEquals(QuellenAbweichung.FASSUNG, XbrlFassung.Regel.ZUERST)
-        // Ohne Neufassung kein Hinweis
+        // Without a restatement no note
         assertFalse(QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 130.0)), listOf(secJahr)).single().neugefasst)
     }
 
     @Test fun fehlendePeriodeOhneMarke() {
         val a = jahr("2023-12-31", "umsatz" to 150.0)
-        // Keine SEC-Zahl zu diesem Feld oder dieser Periode
+        // No SEC figure for this field or this period
         assertTrue(QuellenAbweichung.vergleichen(fund(a), emptyList()).isEmpty())
         assertTrue(QuellenAbweichung.vergleichen(fund(a), listOf(fluss("umsatz", 100.0, "2022-01-01", "2022-12-31", "2023-02-10"))).isEmpty())
         assertTrue(QuellenAbweichung.vergleichen(fund(a), listOf(fluss("gewinn", 100.0, "2023-01-01", "2023-12-31", "2024-02-10"))).isEmpty())
-        // Berichtstag bis fuenf Tage neben dem Ende der SEC-Periode zaehlt (EODHD nennt den Monatsletzten), sechs nicht
+        // Report date up to five days beside the end of the SEC period counts (EODHD names the last of the month), six does not
         val sep = fluss("umsatz", 100.0, "2023-09-24", "2024-09-28", "2024-11-01")
         assertEquals(1, QuellenAbweichung.vergleichen(fund(jahr("2024-09-30", "umsatz" to 150.0)), listOf(sep)).size)
         assertEquals(1, QuellenAbweichung.vergleichen(fund(jahr("2024-10-03", "umsatz" to 150.0)), listOf(sep)).size)
@@ -115,11 +115,11 @@ class Fassung0712AbweichungTest {
     }
 
     @Test fun juengstePeriodeMitPartnerEntscheidet() {
-        // Die neueste Periode des Imports hat keinen Partner (noch nicht bei der SEC): die davor wird verglichen
+        // The newest period of the import has no partner (not yet at the SEC): the one before is compared
         val f = fund(jahr("2024-12-31", "umsatz" to 500.0), jahr("2023-12-31", "umsatz" to 150.0))
         val a = QuellenAbweichung.vergleichen(f, listOf(secJahr)).single()
         assertEquals(tag("2023-12-31"), a.ende)
-        // Ist die juengste Periode mit Partner in Ordnung, steht keine Marke, auch wenn eine aeltere abwich
+        // If the latest period with a partner is fine, there is no mark, even if an older one deviated
         val sec24 = fluss("umsatz", 500.0, "2024-01-01", "2024-12-31", "2025-02-10")
         assertTrue(QuellenAbweichung.vergleichen(f, listOf(secJahr, sec24)).isEmpty())
     }
@@ -131,12 +131,12 @@ class Fassung0712AbweichungTest {
         assertEquals(1, a.size)
         assertEquals("aktiva", a.single().feld)
         assertEquals(30.0, a.single().prozent, 1e-9)
-        // Ein Fluss ohne Anfangstag taugt nicht fuer einen Bestand und ein Bestand nicht fuer einen Fluss
+        // A flow without a start day is no good for a balance item and a balance item not for a flow
         assertTrue(QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 150.0)), listOf(bestand("umsatz", 100.0, "2023-12-31", "2024-02-10"))).isEmpty())
     }
 
     @Test fun felderOhneEindeutigenBegriffBleibenWeg() {
-        // EBITDA, Schulden und freier Cashflow stehen nicht in der Liste
+        // EBITDA, debt and free cash flow are not in the list
         val schluessel = QuellenAbweichung.FELDER.map { it.schluessel }
         for (x in listOf("ebitda", "schulden", "fcf", "eps")) assertFalse(x, x in schluessel)
         assertTrue(schluessel.all { it in ImportFundamental.FELDER })
@@ -144,7 +144,7 @@ class Fassung0712AbweichungTest {
         assertTrue(QuellenAbweichung.vergleichen(f, listOf(fluss("ebitda", 100.0, "2023-01-01", "2023-12-31", "2024-02-10"))).isEmpty())
     }
 
-    // ------------------------------------------------------------ companyfacts lesen
+    // ------------------------------------------------------------ Reading companyfacts
 
     private val facts = """
         {"cik":1,"facts":{"us-gaap":{
@@ -165,13 +165,13 @@ class Fassung0712AbweichungTest {
     @Test fun secLesenNimmtBerichteUndVorrangDerBegriffe() {
         val l = QuellenAbweichung.secLesen(facts)
         val umsatz = l.filter { it.feld == "umsatz" }
-        // 8-K zaehlt nicht; der zweite Begriff liefert nur Perioden, die der erste nicht kennt (nicht die 999 fuer 2023)
+        // 8-K does not count; the second concept only delivers periods the first does not know (not the 999 for 2023)
         assertEquals(setOf(100.0, 80.0, 27.0), umsatz.map { it.wert }.toSet())
         assertEquals(3, umsatz.size)
         assertEquals("10-Q", umsatz.single { it.wert == 27.0 }.q.form)
         assertEquals(1, l.count { it.feld == "aktiva" })
         assertNull(l.firstOrNull { it.feld == "aktiva" }?.q?.beginn)
-        // Einheit EUR wird nicht gelesen
+        // Unit EUR is not read
         assertEquals(0, l.count { it.feld == "eigenkapital" })
         assertTrue(QuellenAbweichung.secLesen("kein json").isEmpty())
         assertTrue(QuellenAbweichung.secLesen("{\"facts\":{}}").isEmpty())
@@ -201,12 +201,12 @@ class Fassung0712AbweichungTest {
         val sec = QuellenAbweichung.secLesen(facts)
         val liste = QuellenAbweichung.vergleichen(fund(jahr("2023-12-31", "umsatz" to 120.0)), sec)
         val ende = tag("2023-12-31")
-        // Zeile zeigt den Wert des Imports, Jahresseite, richtiger Berichtstag: Marke
+        // Line shows the value of the import, annual page, correct report date: mark
         assertNotNull(QuellenAbweichung.fuerAnzeige(liste, "umsatz", true, ende, 120.0))
         assertNotNull(QuellenAbweichung.fuerAnzeige(liste, "umsatz", true, ende + 3, 120.4))
-        // Die Seite hat den Wert mit dem Jahresabschluss abgeglichen und zeigt eine andere Zahl: keine Marke
+        // The page reconciled the value with the annual statement and shows a different figure: no mark
         assertNull(QuellenAbweichung.fuerAnzeige(liste, "umsatz", true, ende, 101.0))
-        // Quartalsseite, anderes Feld, anderer Berichtstag: keine Marke
+        // Quarterly page, other field, other report date: no mark
         assertNull(QuellenAbweichung.fuerAnzeige(liste, "umsatz", false, ende, 120.0))
         assertNull(QuellenAbweichung.fuerAnzeige(liste, "gewinn", true, ende, 120.0))
         assertNull(QuellenAbweichung.fuerAnzeige(liste, "umsatz", true, ende - 40, 120.0))

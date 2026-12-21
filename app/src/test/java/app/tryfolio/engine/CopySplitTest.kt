@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Aktiensplits bei Meldungen mit Stueckzahl und Preis in der Einheit ihres Tages (13F, Form 4).
+// Stock splits for filings with share count and price in the unit of their day (13F, Form 4).
 class CopySplitTest {
     private fun tag(iso: String) = CopyUebersicht.tag(iso)
     private val nvda = listOf(Splits.Split(tag("2024-06-10"), 10.0, 1.0))
@@ -36,14 +36,14 @@ class CopySplitTest {
 
     @Test(timeout = 20_000)
     fun splitSprungIstKeinKauf() {
-        // 100 Stueck zu 903 (31.03.2024), 1000 Stueck zu 123,54 (30.06.2024): gleiche Menge nach dem Split
+        // 100 shares at 903 (31.03.2024), 1000 shares at 123.54 (30.06.2024): same amount after the split
         val inv = investor(pos("NVDA", 100.0, 90_300.0), pos("NVDA", 1_000.0, 123_540.0))
         val ohne = CopyUebersicht.ausInvestoren(listOf(inv), { it }, { _, _, _ -> 1.0 }).first
         assertEquals(1, ohne.size)
         assertTrue(ohne.single().kauf)
         val mit = CopyUebersicht.ausInvestoren(listOf(inv), { it }, ::faktor).first
         assertTrue(mit.isEmpty())
-        // Zusaetzlich 10 % gekauft: nur diese 100 Stueck zaehlen, zum Preis des Stichtags
+        // 10 % bought additionally: only these 100 shares count, at the price of the reporting date
         val mehr = investor(pos("NVDA", 100.0, 90_300.0), pos("NVDA", 1_100.0, 135_894.0))
         val t = CopyUebersicht.ausInvestoren(listOf(mehr), { it }, ::faktor).first.single()
         assertTrue(t.kauf)
@@ -61,7 +61,7 @@ class CopySplitTest {
 
     @Test(timeout = 20_000)
     fun einstiegskursMitSplitBereinigt() {
-        // Einstieg 903 (31.03.2024, Einheit damals), heute 140: bereinigt 90,3, also +55 %
+        // Entry 903 (31.03.2024, unit of that time), today 140: adjusted 90.3, i.e. +55 %
         val kaeufe = CopyUebersicht.ausInvestoren(listOf(Investoren.Investor("x", "X", "X", "1", "", "", listOf(
             Investoren.Quartal("2024-03-31", "2024-05-15", 0.0, listOf(pos("NVDA", 200.0, 180_600.0))),
             Investoren.Quartal("2023-12-31", "2024-02-14", 0.0, listOf(pos("NVDA", 100.0, 50_000.0)))))), { it }, { _, _, _ -> 1.0 }).first

@@ -27,7 +27,7 @@ class Fassung591SparplanTest {
     }
 
     @Test fun tagNachIntervallwechsel() {
-        // Der 9. ist vierteljaehrlich nicht waehlbar, der 16. schon
+        // The 9th is not selectable for quarterly, the 16th is
         assertEquals(2, SparplanVorgabe.tagFuer(PlanInterval.QUARTERLY, 9))
         assertEquals(16, SparplanVorgabe.tagFuer(PlanInterval.QUARTERLY, 16))
         assertEquals(23, SparplanVorgabe.tagFuer(PlanInterval.MONTHLY, 23))

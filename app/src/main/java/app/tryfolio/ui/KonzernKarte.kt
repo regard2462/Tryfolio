@@ -40,10 +40,10 @@ import app.tryfolio.market.SecInsider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Konzern und Leitung (Hintergrund, unter "Eigentuemer und Rechte"): Organigramm in derselben Optik wie dort. Oben die
-// Konzernmutter, dann die Organe der Firma (Hauptversammlung, Aufsichtsrat und Vorstand oder Board und Executive Officers) mit
-// ihren Personen, die Firma, ihre Segmente mit Umsatzanteil und die Toechter nach Land. Zugeklappt steht eine Kernzeile. Die
-// Karte laedt und rechnet, die Zeilen kommen als einzelne Eintraege der Seite (konzernAbschnitt).
+// Group and management (background, under "Eigentuemer und Rechte"): org chart in the same look as there. At the top the
+// parent company, then the company's bodies (general meeting, supervisory board and management board or board and executive officers) with
+// their people, the company, its segments with revenue share and the subsidiaries by country. When closed there is a core line. The
+// card loads and computes, the rows come as individual entries of the page (konzernAbschnitt).
 
 private fun t(key: String, vararg w: String): String = KonzernTexte.t(key, *w)
 
@@ -51,7 +51,7 @@ private const val OFFEN_LAENDER = 5
 private const val OFFEN_PERSONEN = 5
 private const val OFFEN_TOECHTER = 10
 
-// ------------------------------------------------------------ Lader
+// ------------------------------------------------------------ Loader
 
 @Composable
 internal fun KonzernKarte(state: AppState, symbol: String, name: String, onOpenRoute: (String) -> Unit, merker: SeitenMerker?) {
@@ -64,8 +64,8 @@ internal fun KonzernKarte(state: AppState, symbol: String, name: String, onOpenR
     var grafik by gemerkt(merker, "konzern/grafik") { false }
     var infoBlatt by gemerkt<OrgGrafik.Ziel.Info?>(merker, "konzern/info") { null }
     val offen = merker?.zustand<Boolean>("kern/konzern") { false }?.value ?: false
-    // Die Abrufe (GLEIF, Wikidata, SEC) laufen erst, wenn der Abschnitt aufgeklappt wird, und zwar im Bereich der Seite: Diese
-    // Karte steckt im Ladeeintrag direkt vor dem Abschnitt, der beim Scrollen aus dem Bild faellt und verworfen wird.
+    // The fetches (GLEIF, Wikidata, SEC) only run when the section is expanded, and within the page's scope: this
+    // card sits in the loader entry directly before the section, which falls out of view while scrolling and is discarded.
     val abrufen: suspend () -> Unit = {
         daten = runCatching { state.konzernLaden(symbol, name) }.getOrNull() ?: daten
         segmente = runCatching { state.konzernSegmente(symbol) }.getOrDefault(emptyList())
@@ -78,13 +78,13 @@ internal fun KonzernKarte(state: AppState, symbol: String, name: String, onOpenR
         if (!offen || geladen) return@LaunchedEffect
         if (merker != null) abruf() else abrufen()
     }
-    // Die Grafik braucht die Laendernamen: ohne geladene Karte stuenden Kuerzel wie "DE" im Bild
+    // The graphic needs the country names: without a loaded map, codes like "DE" would appear in the picture
     LaunchedEffect(grafik) { if (grafik && karte == null) karte = runCatching { state.globusKarte() }.getOrNull() }
     val d = daten
     if (offen && d != null) QuellenMelden(*quellenListe(d, segmente.isNotEmpty()).toTypedArray())
     val einstellungen by state.settingsFlow.collectAsState()
     val ohneSec = SecInsider.kennung(einstellungen.secKontakt) == null
-    // Kuerzel boersennotierter Toechter: einmal je Stand der Daten gerechnet, nicht bei jedem Aufbau
+    // Tickers of listed subsidiaries: computed once per state of the data, not on every build
     val kuerzel: Map<String, String> = if (d == null) emptyMap()
     else merker?.gerechnet("konzern/$symbol/kuerzel", listOf(Ident(d))) { konzernKuerzel(d.toechter + Konzern.Tochter(d.mutter), symbol) }
         ?: konzernKuerzel(d.toechter + Konzern.Tochter(d.mutter), symbol)
@@ -110,7 +110,7 @@ internal fun KonzernKarte(state: AppState, symbol: String, name: String, onOpenR
                 val n = d.toechter.size
                 val zahl = if (n == 0) "" else GrafikRahmenTexte.text(deutsch, if (n == 1 && gruppen.size == 1) "org.konzern.zahl1" else "org.konzern.zahl", listOf(n.toString(), gruppen.size.toString()))
                 OrgRahmenAngaben(
-                    // Ohne Organe und Leitung (die Quellen nennen keine) verspricht der Titel nur, was das Bild zeigt: die Toechter nach Laendern
+                    // Without bodies and management (the sources name none) the title only promises what the picture shows: the subsidiaries by country
                     titel = GrafikRahmenTexte.text(deutsch, if (d.leitung.isEmpty()) "org.konzernOhne" else "org.konzern", listOf(name)),
                     untertitel = listOf(GrafikRahmenTexte.text(deutsch, if (d.leitung.isEmpty()) "org.konzern.unterOhne" else "org.konzern.unter"), zahl).filter { it.isNotEmpty() }.joinToString("  "),
                     stand = Fmt.date(d.abgerufen), erstellt = Fmt.date(System.currentTimeMillis()),
@@ -138,7 +138,7 @@ internal fun KonzernKarte(state: AppState, symbol: String, name: String, onOpenR
     }
 }
 
-// Landesname fuer ein Alpha-2-Kuerzel: Karte der App, sonst die eingebaute Liste, zuletzt das Kuerzel selbst
+// Country name for an alpha-2 code: the app's map, otherwise the built-in list, finally the code itself
 internal fun landAnzeige(karte: GlobusKarte?, a2: String, deutsch: Boolean): String =
     karte?.nachA2(a2)?.name(deutsch)?.let { landKurz(it) }
         ?: app.tryfolio.engine.Regionen.LAENDER.firstOrNull { it.code.equals(a2, true) }?.let { if (deutsch) it.de else it.en }
@@ -152,7 +152,7 @@ private fun quellenListe(d: Konzern.Daten, mitSegmenten: Boolean): List<QuelleLi
     if ("SEC" in q || mitSegmenten) add(QuelleLink(t("quelle.sec"), "https://www.sec.gov/edgar/search/"))
 }
 
-// Ohne Daten: nur der Kopf zum Aufklappen. Aufgeklappt steht, ob noch geladen wird oder nichts gefunden wurde, und was geprueft ist.
+// Without data: only the header to expand. Expanded, it says whether it is still loading or nothing was found, and what has been checked.
 private fun leeresModell(geladen: Boolean, ohneSec: Boolean, d: Konzern.Daten?, beimOeffnen: () -> Unit): ListenModell {
     val zeilen = listOf(
         ZeilenDaten("leer") {
@@ -184,10 +184,10 @@ internal fun LazyListScope.konzernAbschnitt(merker: SeitenMerker) {
     listenAbschnitt(merker, "konzern")
 }
 
-// ------------------------------------------------------------ Modell
+// ------------------------------------------------------------ Model
 
-// Aufbau einer Zeile des Organigramms: KASTEN mit Anschluss an die Linie, KIND eingerueckt ohne Anschluss (Toechter eines Landes),
-// FREI volle Breite (Ueberschriften, "Weitere n")
+// Structure of one row of the org chart: KASTEN with a connection to the line, KIND indented without a connection (subsidiaries of a country),
+// FREI full width (headings, "Weitere n" (n more))
 private enum class KonzernArt { KASTEN, KIND, FREI }
 
 private class KonzernZeile(val key: String, val art: KonzernArt, val inhalt: @Composable () -> Unit)
@@ -203,10 +203,10 @@ private fun konzernModell(
     val z = ArrayList<KonzernZeile>()
     fun oeffne(name: String) { val k = kuerzel[name]; if (k != null) oeffneWert(k) else oeffneFirma(name) }
 
-    // Konzernmutter oben
+    // Parent company at the top
     if (d.mutter.isNotBlank()) z += KonzernZeile("mutter", KonzernArt.KASTEN) { ZahlKnoten(d.mutter, t("org.mutter"), null, tippbar = true, onClick = { oeffne(d.mutter) }) }
 
-    // Leitung
+    // Management
     if (d.leitung.isNotEmpty()) {
         z += KonzernZeile("hv", KonzernArt.KASTEN) { ZahlKnoten(t("org.hv"), t(if (zwei) "org.hv.zwei" else "org.hv.ein"), null, tippbar = false) }
         for (o in Konzern.organe(d.leitung, organe.modell)) {
@@ -220,7 +220,7 @@ private fun konzernModell(
         }
     }
 
-    // Firma, Segmente
+    // Company, segments
     z += KonzernZeile("firma", KonzernArt.KASTEN) { ZahlKnoten(firma, t("org.firma"), null, tippbar = false, hervor = true) }
     if (segmente.isNotEmpty()) {
         z += KonzernZeile("seg-kopf", KonzernArt.FREI) { Zwischenkopf(t("seg.kopf")) }
@@ -233,7 +233,7 @@ private fun konzernModell(
         }
     }
 
-    // Toechter nach Land
+    // Subsidiaries by country
     val gruppen = Konzern.nachLand(d.toechter)
     if (gruppen.isNotEmpty()) {
         z += KonzernZeile("t-kopf", KonzernArt.FREI) { Zwischenkopf(t("tochter.kopf")) }
@@ -252,7 +252,7 @@ private fun konzernModell(
                 z += KonzernZeile("t-$schluessel-$i", KonzernArt.KIND) {
                     val k = kuerzel[tc.name]
                     val unter = listOfNotNull(k, tc.anteil?.let { t("tochter.anteil", Fmt.pct(it, if (it >= 10.0) 1 else 2)) }).joinToString(PUNKT)
-                    // Boersennotiert: ihre Seite; sonst das Infoblatt (wie in der Grafik)
+                    // Listed: its page; otherwise the info sheet (as in the graphic)
                     ZahlKnoten(
                         tc.name, unter.ifBlank { null }, null, tippbar = true,
                         onClick = { if (k != null) oeffneWert(k) else oeffneInfo(OrgGrafik.Ziel.Info(tc.name, OrgGrafik.InfoArt.FIRMA, lei = tc.lei, qid = tc.qid)) },
@@ -276,10 +276,10 @@ private fun konzernModell(
     )
 }
 
-// ------------------------------------------------------------ Organigramm
+// ------------------------------------------------------------ Org chart
 
-// Eine Zeile mit ihrem Stueck der senkrechten Linie: Die Eintraege der Seite stehen lueckenlos untereinander, so ergeben die
-// Stuecke dieselbe Linie wie im Organigramm der Halter (1,5 dp, 30 dp vom Rand, oben und unten 6 dp frei).
+// One row with its piece of the vertical line: the page's entries stack without gaps, so the pieces form
+// the same line as in the holders' org chart (1,5 dp, 30 dp from the edge, 6 dp free at top and bottom).
 @Composable
 private fun OrgZeile(erste: Boolean, letzte: Boolean, art: KonzernArt, inhalt: @Composable () -> Unit) {
     val linie = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
@@ -297,7 +297,7 @@ private fun OrgZeile(erste: Boolean, letzte: Boolean, art: KonzernArt, inhalt: @
     }
 }
 
-// Kasten wie im Organigramm der Halter: Name (bricht um), darunter Art; rechts ein Wert in einer Zeile. inhalt steht unter dem Kopf.
+// Box as in the holders' org chart: name (wraps), below it type; on the right a value on one line. inhalt is below the header.
 @Composable
 private fun ZahlKnoten(
     name: String, unter: String?, wert: String?, tippbar: Boolean, hervor: Boolean = false, onClick: () -> Unit = {}, inhalt: (@Composable ColumnScope.() -> Unit)? = null,
@@ -330,7 +330,7 @@ private fun LandKnoten(name: String, anzahl: Int, offen: Boolean, onClick: () ->
     }
 }
 
-// Kasten eines Organs mit seinen Personen; ein Tipp auf eine Person mit Wikidata-Eintrag oeffnet ihr Blatt
+// Box of a body with its people; a tap on a person with a Wikidata entry opens their sheet
 @Composable
 private fun OrganKasten(
     o: Konzern.Organ, sichtbar: List<Konzern.Person>, gesamt: Int, alle: Boolean, oeffnePerson: (Konzern.Person) -> Unit, umschalten: () -> Unit,
@@ -341,7 +341,7 @@ private fun OrganKasten(
             Text(t("org.keine"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
         for (p in sichtbar) LeitungsPerson(p, o.art) { oeffnePerson(p) }
-        // Aufsichtsrat oder Board mit nur einer Person (meist der Vorsitz): die Quellen nennen sonst niemanden
+        // Supervisory board or board with only one person (mostly the chair): otherwise the sources name no one
         if (o.personen.size == 1 && (o.art == Konzern.OrgArt.AUFSICHTSRAT || o.art == Konzern.OrgArt.BOARD)) {
             Text(t("org.nurEiner"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
@@ -369,8 +369,8 @@ private fun LeitungsPerson(p: Konzern.Person, art: Konzern.OrgArt, onClick: () -
 
 private val FUEHRUNGSROLLEN = setOf(Konzern.Rolle.CEO, Konzern.Rolle.CFO, Konzern.Rolle.OFFICER, Konzern.Rolle.LEITUNG)
 
-// Rollen und Amtsantritt einer Person im Kasten ihres Organs. Das Jahr stammt aus Wikidata und gilt der ersten Rolle der Person:
-// Im Kasten der Fuehrung zaehlt es nur bei CEO oder Leitung, im Kasten von Aufsichtsrat oder Board nur ohne Rolle in der Fuehrung.
+// Roles and start of office of a person in the box of their body. The year comes from Wikidata and applies to the person's first role:
+// in the leadership box it only counts for CEO or head, in the supervisory board or board box only without a leadership role.
 internal fun rollenText(p: Konzern.Person, art: Konzern.OrgArt): String {
     val fuehrung = art == Konzern.OrgArt.VORSTAND || art == Konzern.OrgArt.OFFICERS
     val teile = ArrayList<String>()

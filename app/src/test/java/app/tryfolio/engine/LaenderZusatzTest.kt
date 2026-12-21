@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Laenderblatt, Abschnitt Mehr: Lesen der gebuendelten Dateien, Feiertage, Zeilen und Texte.
+// Country sheet, section More (Mehr): reading the bundled files, holidays, rows and texts.
 class LaenderZusatzTest {
     private fun reihe(kennung: String, vararg w: Triple<String, Int, Double>) =
         Weltbank.Reihe(kennung, 0L, w.associate { it.first to Weltbank.Wert(it.second, it.third) })
@@ -49,7 +49,7 @@ class LaenderZusatzTest {
 
     @Test
     fun zeitzonen() {
-        // Januar 2026: Zuerich UTC+1, Indien UTC+5:30, New York UTC-5
+        // January 2026: Zurich UTC+1, India UTC+5:30, New York UTC-5
         val jan = java.time.Instant.parse("2026-01-15T12:00:00Z").toEpochMilli()
         val v = LaenderZusatz.versaetze(listOf("Europe/Zurich", "Asia/Kolkata", "America/New_York", "Gibt/Es/Nicht", "Europe/Berlin"), jan)
         assertEquals(listOf(-18000, 3600, 19800), v)
@@ -94,11 +94,11 @@ class LaenderZusatzTest {
         assertNull(nach[Kennzahl.ERWERB])
         assertFalse(nach.getValue(Kennzahl.MEDIANALTER).mitJahr)
         assertEquals(Kennzahl.LEBENSERWARTUNG, z.first().kennzahl)
-        // Deutschland: Wachstum aus 2022 liegt hinter dem juengsten Jahr der Reihe (2025)
+        // Germany: growth from 2022 lies behind the latest year of the series (2025)
         assertTrue(LaenderZusatz.zeilen(Gruppe.GESELLSCHAFT, "DEU", reihen, null, 2026).first { it.kennzahl == Kennzahl.WACHSTUM }.mitJahr)
         val staat = LaenderZusatz.zeilen(Gruppe.STAAT, "CHE", reihen, null, 2026)
         assertEquals(5.0, staat.single { it.kennzahl == Kennzahl.TOURISMUS }.wert, 1e-9)
-        // Jahre verschieden: keine Tourismusquote
+        // Years differ: no tourism ratio
         val schief = reihen + (LaenderZusatz.GESAMT_EXPORT to reihe(LaenderZusatz.GESAMT_EXPORT, Triple("CHE", 2024, 400.0)))
         assertNull(LaenderZusatz.tourismus("CHE", schief))
     }

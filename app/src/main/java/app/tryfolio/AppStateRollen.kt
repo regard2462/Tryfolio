@@ -10,9 +10,9 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 import app.tryfolio.ui.Fmt
 
-// Verkauften Put rollen (0.78): die Position ganz zurueckkaufen (Briefkurs) und dieselbe Stueckzahl des Kontrakts neu
-// zur Eroeffnung verkaufen (Geldkurs), mit denselben Pruefungen wie Rueckkauf und Anlegen einzeln. Scheitert ein
-// Schritt, wird nichts gebucht. spot: Kurs des Basiswerts aus der Optionskette, zu dem der neue Preis gilt.
+// Roll a sold put (0.78): buy back the position completely (ask price) and sell the same number of the contract anew
+// to open (bid price), with the same checks as buyback and opening individually. If a
+// step fails, nothing is booked. spot: price of the underlying from the option chain at which the new price applies.
 fun AppState.rollen(key: String, neu: Optionsanalyse.Kontrakt, spot: Double): Boolean {
     val pos = account.value.positions.firstOrNull { it.key == key && it.verkauft }
     val alt = pos?.derivative

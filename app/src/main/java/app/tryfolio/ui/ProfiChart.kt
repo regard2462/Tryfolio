@@ -111,14 +111,14 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 
-// Farben der Indikatorlinien (Platz wie in ChartIndikatoren.Linie.farbe), in beiden Designs mit mindestens 3:1.
-// Platz 9 und 10 sind Auf- und Abwaertslinien (+DI/-DI, Aroon) und stehen in den Signalfarben.
+// Colors of the indicator lines (slot as in ChartIndikatoren.Linie.farbe), at least 3:1 in both designs.
+// Slots 9 and 10 are up and down lines (+DI/-DI, Aroon) and use the signal colors.
 private val LINIEN_GRUND = listOf(
     Color(0xFFB7791F), Color(0xFF2F7DE1), Color(0xFF9F57E8), Color(0xFF0E8A8A), Color(0xFFD9468F), Color(0xFF0891B2),
     Color(0xFF7C8A00), Color(0xFFD97706), Color(0xFF6B7280),
 )
 
-// Farbe eines Ereignismarkers nach seiner Art (erweiterter Chart und kleiner Chart der Wertpapierseite)
+// Color of an event marker by its type (extended chart and small chart of the security page)
 internal fun ereignisFarbe(art: ChartEreignisse.Art, signal: Signal, zahlen: Color, achsen: Color): Color = when (art) {
     ChartEreignisse.Art.ZAHLEN -> zahlen
     ChartEreignisse.Art.WARNZEICHEN, ChartEreignisse.Art.UEBERNAHME -> signal.warn
@@ -136,11 +136,11 @@ private fun linienFarbe(i: Int, signal: Signal): Color = when (i) {
     else -> LINIEN_GRUND.getOrElse(i) { LINIEN_GRUND[0] }
 }
 
-// Farben der Vergleichswerte nach dem eigenen, der in der Farbe der Kurslinie steht.
+// Colors of the comparison securities after your own, which is in the color of the price line.
 private val VERGLEICH_FARBEN = Kategorie.farben
 
-// Marken, die man auf den Chart setzen kann (gezeichnet, auf jedem Gerät gleich). Gespeicherte Zeichnungen aus früheren
-// Fassungen tragen noch ein Zeichen und werden einer Marke zugeordnet.
+// Marks that can be placed on the chart (drawn, the same on every device). Stored drawings from earlier
+// versions still carry a character and are assigned to a mark.
 private val MARKEN = listOf("hoch", "runter", "stern", "flagge", "ring")
 private val MARKEN_ALT = mapOf(
     "\uD83D\uDE80" to "hoch", "\uD83D\uDCC8" to "hoch", "\uD83D\uDC02" to "hoch", "\u2705" to "hoch", "\uD83C\uDFAF" to "hoch",
@@ -157,7 +157,7 @@ private fun markenFarbe(id: String, signal: Signal, gelb: Color): Color = when (
     else -> gelb
 }
 
-// Zeichnet eine Marke um den Mittelpunkt c mit dem Halbmaß r.
+// Draws a mark around the center c with half size r.
 private fun DrawScope.markeZeichnen(id: String, c: Offset, r: Float, farbe: Color) {
     when (id) {
         "hoch", "runter" -> {
@@ -185,19 +185,19 @@ private fun DrawScope.markeZeichnen(id: String, c: Offset, r: Float, farbe: Colo
     }
 }
 
-// Breite der Achsenspalte rechts von Kurs und Indikatorfeldern, damit alle Felder dieselbe Zeitachse haben.
+// Width of the axis column to the right of price and indicator panels, so that all panels have the same time axis.
 private val ACHSENSPALTE = 60.dp
 
-// Hoechstens so viele Werte im Vergleich, der eigene eingeschlossen.
+// At most this many securities in the comparison, your own included.
 private const val VERGLEICH_MAX = 8
 
 private enum class Werkzeug(val key: String) { KEINES(""), LINIE(ChartZeichnungen.LINIE), WAAGERECHT(ChartZeichnungen.WAAGERECHT), NOTIZ(ChartZeichnungen.NOTIZ), EMOJI(ChartZeichnungen.EMOJI), FIBONACCI(ChartZeichnungen.FIBONACCI), ELLIOTT(ChartZeichnungen.ELLIOTT) }
 
-// Farbe der Gewinnlinie (Platz in der Farbtabelle der Linien)
+// Color of the earnings line (slot in the color table of the lines)
 private const val GEWINN_FARBE = 7
 
-// Erweiterter Chart: Linie, Kerzen oder Heikin-Ashi an jedem Handelsplatz, den Yahoo fuer den Wert kennt.
-// Vergleich in Prozent seit Beginn des Zeitraums, Zeichnungen werden je Wert gemerkt.
+// Extended chart: line, candles or Heikin-Ashi on every trading venue Yahoo knows for the security.
+// Comparison in percent since the start of the range, drawings are remembered per security.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung: ChartSprung.Muster? = null) {
@@ -206,23 +206,23 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
     val account by state.account.collectAsStateWithLifecycle()
     val fxKurse by state.market.fxKurse.collectAsStateWithLifecycle()
     val markenAn by state.chartEigeneMarken.collectAsStateWithLifecycle()
-    // Ereignisse im Chart: Schalter, standardmaessig aus und gespeichert
+    // Events in the chart: switch, off by default and stored
     val ereignisseAn = settings.chartEreignisse
     val scope = rememberCoroutineScope()
     val signal = LocalSignal.current
     val name = kurzName(symbol, quotes[symbol]?.name.orEmpty())
 
     var range by rememberSaveable { mutableStateOf(Range.M3) }
-    // Mit einem Kerzenmuster (Sprung aus der Indikator-Ansicht) startet der Chart auf dessen Zeitraum in Kerzen
+    // With a candle pattern (jump from the indicator view) the chart starts on its range in candles
     var eigenVon by rememberSaveable { mutableLongStateOf(sprung?.let { ChartSprung.zeitraum(it).first } ?: 0L) }
     var eigenBis by rememberSaveable { mutableLongStateOf(sprung?.let { ChartSprung.zeitraum(it).second } ?: 0L) }
     var kerzenSprung by rememberSaveable { mutableStateOf(sprung != null) }
     var zeitraumWahl by remember { mutableStateOf(false) }
     val eigen = eigenVon > 0
-    // Handelsplatz: das Symbol der gewaehlten Notierung; Vergleich: weitere Symbole, durch Komma getrennt
+    // Trading venue: the symbol of the selected listing; comparison: further symbols, separated by comma
     var platz by rememberSaveable(symbol) { mutableStateOf(symbol) }
     var platzName by rememberSaveable(symbol) { mutableStateOf("") }
-    // Der Vergleich wird wie die Indikatoren gemerkt (je Wert), auch nach dem Verlassen der Seite
+    // The comparison is remembered like the indicators (per security), even after leaving the page
     val vergleich = remember(settings.chartVergleich, symbol) { ChartVergleich.lesen(settings.chartVergleich, symbol) }
     val vergleichText = vergleich.joinToString(",")
     fun vergleichSetzen(neu: List<String>) {
@@ -235,10 +235,10 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
 
     var werkzeug by remember { mutableStateOf(Werkzeug.KEINES) }
     var linienStart by remember { mutableStateOf<Pair<Long, Double>?>(null) }
-    // Wellenzaehlung: die bisher gesetzten Punkte und der Platz der gespeicherten Zeichnung in der Liste
+    // Wave count: the points placed so far and the slot of the stored drawing in the list
     var ewPunkte by remember { mutableStateOf<List<ZeichenPunkt>>(emptyList()) }
     var ewIndex by remember { mutableStateOf<Int?>(null) }
-    // Angetippte Zeichnung (Index in der Liste), solange kein Werkzeug aktiv ist
+    // Tapped drawing (index in the list) while no tool is active
     var gewaehlt by remember(platz) { mutableStateOf<Int?>(null) }
     var emoji by remember { mutableStateOf(MARKEN.first()) }
     var notizOrt by remember { mutableStateOf<Pair<Long, Double>?>(null) }
@@ -247,13 +247,13 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
     var scrub by remember { mutableStateOf<Int?>(null) }
 
     var reihe by remember(platz) { mutableStateOf<Series?>(null) }
-    // Zuerst der gespeicherte Stand (mit Zeitangabe, wenn er aelter als die Frist ist), dann der Abruf; „Keine
-    // Kursdaten“ erst nach einem Abruf ohne Daten
+    // First the stored state (with time if it is older than the deadline), then the fetch; „Keine
+    // Kursdaten“ (no price data) only after a fetch without data
     var reiheStand by remember(platz) { mutableStateOf<Long?>(null) }
     LaunchedEffect(platz, range, eigenVon, eigenBis) {
         reihe = null; scrub = null; reiheStand = null
         val gespeichert = if (eigenVon > 0) null else state.market.serieGespeichert(platz, range)
-        // Ein gespeicherter Tageschart steht nur da, wenn Platz und Tag zur erwarteten Antwort passen (ChartStart.zeigbar), sonst der Platzhalter
+        // A stored daily chart is shown only if venue and day match the expected answer (ChartStart.zeigbar), otherwise the placeholder
         val verborgen = range == Range.D1 && gespeichert != null &&
             !app.tryfolio.engine.ChartStart.zeigbar(gespeichert.wert, gespeichert.frisch, state.market.erwarteterPlatz(platz, range), true, System.currentTimeMillis(), MarketHours.zone)
         StandRegel.laden(gespeichert, { System.currentTimeMillis() }, {
@@ -264,8 +264,8 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             reiheStand = if (a.alt) a.abgerufen else null
         }
     }
-    // Tages- und Wochenchart laufen mit wie auf der Wertpapierseite (60 s bzw. 5 min, nur im Vordergrund und solange
-    // der Platz handelt); dazwischen fuehrt der Kurs des Platzes die letzte Kerze fort
+    // Daily and weekly charts update as on the security page (60 s or 5 min, only in the foreground and while
+    // the venue is trading); in between, the venue's price continues the last candle
     val platzKurs = quotes[platz]
     val reiheLaeuft by rememberUpdatedState(state.marketOpen(platz, null) || System.currentTimeMillis() - (platzKurs?.marketTime ?: 0L) < 20 * 60_000L)
     LaunchedEffect(platz, range, eigenVon) {
@@ -286,19 +286,19 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
     }
 
     val alleZeichnungen = remember(settings.chartZeichnungen) { ChartZeichnungen.lesen(settings.chartZeichnungen) }
-    // Zeichnungen gehoeren zum genauen Kuerzel der Notierung (Preisachse und Waehrung des Handelsplatzes)
+    // Drawings belong to the exact ticker of the listing (price axis and currency of the trading venue)
     val zeichnungen = alleZeichnungen[platz].orEmpty()
     fun zeichnungenSetzen(neu: List<Zeichnung>) {
         gewaehlt = null
         val text = ChartZeichnungen.schreiben(ChartZeichnungen.setzen(alleZeichnungen, platz, neu))
         scope.launch { state.settings.update { it.copy(chartZeichnungen = text) } }
     }
-    // Wellenzaehlung beenden: gesetzte Punkte bleiben als Zeichnung, das Werkzeug ist danach aus
+    // End the wave count: placed points remain as a drawing, the tool is then off
     fun ewBeenden() {
         ewPunkte = emptyList(); ewIndex = null
         if (werkzeug == Werkzeug.ELLIOTT) werkzeug = Werkzeug.KEINES
     }
-    // Ab zwei Punkten steht die Zaehlung als Zeichnung in der Liste und waechst mit jedem Punkt; nach dem neunten Punkt (C) endet sie
+    // From two points on the count is in the list as a drawing and grows with every point; after the ninth point (C) it ends
     fun elliottSetzen(neu: List<ZeichenPunkt>) {
         ewPunkte = neu
         if (neu.size >= 2) {
@@ -319,25 +319,25 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
         scope.launch { state.settings.update { it.copy(chartIndikatoren = text) } }
     }
 
-    // Kerzen brauchen Platz (5.93): in Zeitraeumen mit Minutenkerzen wird mehr als eine Kerze je 5 dp Breite zu
-    // breiteren Kerzen zusammengefasst, sonst bleiben nur haarduenne Striche. Tageskerzen bleiben, damit lange
-    // Indikatoren wie der 200-Tage-Schnitt stimmen. Die Linie zeigt weiter jeden Kurs.
+    // Candles need space (5.93): in ranges with minute candles, more than one candle per 5 dp of width is merged into
+    // wider candles, otherwise only hairline strokes remain. Daily candles stay, so that long
+    // indicators like the 200-day average are correct. The line still shows every price.
     var chartBreitePx by remember { mutableStateOf(0) }
     val chartBreiteDp = with(LocalDensity.current) { chartBreitePx.toDp().value }.takeIf { it > 0f } ?: 360f
     val kerzenMax = ((chartBreiteDp - 60f) / 5f).toInt().coerceAtLeast(40)
-    // [0.81] Der laufende Kurs haengt wie auf der Wertpapierseite auch bei 5 Tagen und einem Monat als letzter Punkt an, nur bei offener Boerse
+    // [0.81] The current price is appended as the last point also for 5 days and one month as on the security page, only while the market is open
     val platzOffen = state.marketOpen(platz, null)
     val kerzen = remember(reihe, platzKurs, art, kerzenMax, range, eigen, platzOffen) {
         val roh = reihe?.let { r -> if (range.intraday && !eigen) LivePunkt.anhaengen(r, platzKurs, System.currentTimeMillis(), offen = platzOffen, mehrtaegig = range != Range.D1) else r.candles }.orEmpty()
         if (art == "linie" || !range.intraday || eigen) roh else kerzenBuendeln(roh, kerzenMax)
     }
-    // Der laufende Kurs haengt nur hinten an: das Fadenkreuz bleibt stehen, solange es eine Kerze trifft
+    // The current price is only appended at the end: the crosshair stays as long as it hits a candle
     LaunchedEffect(art, kerzenMax) { scrub = null }
     LaunchedEffect(kerzen.size) { if ((scrub ?: -1) >= kerzen.size) scrub = null }
     val anzeige = remember(kerzen, art) { if (art == "heikin") Indikatoren.heikinAshi(kerzen) else kerzen }
     val tagVon = remember { { t: Long -> java.time.Instant.ofEpochMilli(t).atZone(MarketHours.zone).toLocalDate().toEpochDay() } }
-    // Eigene Geschaefte als Marken, Einstand, Orders, Alarme und KO-Schwellen als Linien (seit 5.91); die Linien nur am
-    // Heimatplatz des Werts, an anderen Plaetzen gelten andere Kurse
+    // Own trades as marks, cost basis, orders, alerts and KO thresholds as lines (since 5.91); the lines only at the
+    // home venue of the security, other venues have other prices
     val eigene = remember(account, symbol, fxKurse) { EigeneMarken.fuer(account, symbol, fxKurse, tagVon) }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val eigeneLinien = if (!markenAn || platz != symbol) emptyList() else eigene.linien.map { l ->
@@ -356,17 +356,17 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             EigeneMarken.Art.DIVIDENDE -> KursMarke(m.t, grau, 0)
         }
     }
-    // Ereignisse im Chart (Schalter, standardmaessig aus): ohne Schalter wird nichts geladen und nichts gerechnet
+    // Events in the chart (switch, off by default): without the switch nothing is loaded and nothing computed
     val ereignisListe = rememberChartEreignisse(state, symbol, quotes[symbol]?.nativeCurrency, ereignisseAn)
     val kerzenTage = remember(kerzen, ereignisseAn) { if (!ereignisseAn) LongArray(0) else LongArray(kerzen.size) { tagVon(kerzen[it].t) } }
     val ereignisIndex = remember(ereignisListe, kerzenTage, ereignisseAn) { if (!ereignisseAn) null else ChartEreignisse.nachIndex(ereignisListe, kerzenTage) }
-    // Sprung-Erklaerer: Tage mit ungewoehnlicher Bewegung und dem Anlass aus den Ereignissen desselben Tages plus minus einen Handelstag
+    // Jump explainer: days with an unusual move and the trigger from the events of the same day plus minus one trading day
     val anlaesse = remember(ereignisListe, kerzenTage, kerzen, ereignisseAn) {
         if (!ereignisseAn || kerzen.size < 2) emptyMap() else ChartEreignisse.anlaesse(kerzenTage, DoubleArray(kerzen.size) { kerzen[it].close }, ereignisListe)
     }
     var ereignisBlatt by remember { mutableStateOf<EreignisAuswahl?>(null) }
     val ergebnisse = remember(kerzen, aktiv) { aktiv.associateWith { ChartIndikatoren.rechnen(it, kerzen, tagVon) } }
-    // Golden und Death Cross als Raute auf dem Kurs, sobald beide Durchschnitte eingeblendet sind
+    // Golden and death cross as a diamond on the price as soon as both averages are shown
     val kreuzMarken = remember(kerzen, ergebnisse) {
         val a = ergebnisse[ChartIndikatoren.Indikator.SMA50]?.linien?.firstOrNull()?.werte
         val b = ergebnisse[ChartIndikatoren.Indikator.SMA200]?.linien?.firstOrNull()?.werte
@@ -374,7 +374,7 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             kerzen.getOrNull(i)?.let { KursMarke(it.t, if (auf) signal.up else signal.down, KursMarke.KREUZ) }
         }
     }
-    // Rahmen um die Kerzen des Musters aus dem Sprung, nur am Heimatplatz des Werts
+    // Frame around the candles of the pattern from the jump, only at the home venue of the security
     val musterRahmen = if (sprung == null || platz != symbol) null else MusterRahmen(S.kzName(sprung.name), sprung.vonTag, sprung.bisTag)
     val vergleichAn = vergleich.isNotEmpty()
     val prozent = remember(kerzen, vergleichsReihen, vergleichText) {
@@ -384,7 +384,7 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
         }
     }
 
-    // Gewinndaten nur laden, wenn die Linie an ist oder das Blatt der Indikatoren offen steht
+    // Load earnings data only if the line is on or the indicator sheet is open
     val gewinnBraucht = gewinnModus != null || blatt == "indikatoren"
     var gewinnDaten by remember(symbol) { mutableStateOf<Gewinnlinie.Daten?>(null) }
     LaunchedEffect(symbol, gewinnBraucht, settings.secKontakt) {
@@ -392,7 +392,7 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             gewinnDaten = runCatching { gewinnDatenLaden(state, symbol, settings.secKontakt) }.getOrNull() ?: Gewinnlinie.leer(Gewinnlinie.Grund.KEINE_DATEN)
         }
     }
-    // Die Linie gilt am Heimatplatz in Euro wie die Kerzen, im Vergleich (Prozentachse) entfaellt sie
+    // The line applies at the home venue in euros like the candles, in the comparison (percent axis) it is dropped
     val gewinn = remember(gewinnDaten, gewinnModus, kerzen, platz, vergleichAn) {
         val d = gewinnDaten
         if (d == null || gewinnModus == null || platz != symbol || vergleichAn) null else Gewinnlinie.linie(d, gewinnModus, kerzen.map { it.t })
@@ -407,13 +407,13 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
     ) {
         var bildOffen by remember { mutableStateOf(false) }
         ScreenHeader(name, listOfNotNull(S.chartProfi, platzName.ifBlank { null }).joinToString("  "), onBack, trailing = {
-            // Chart als Bild: sichtbarer Chart mit Indikatoren und Zeichnungen, Vorschau vor dem Speichern
+            // Chart as an image: visible chart with indicators and drawings, preview before saving
             BildExportKnopf(app.tryfolio.i18n.BildVorschauTexte.t("chart.knopf"), aktiv = kerzen.size >= 2) { bildOffen = true }
         })
         if (bildOffen) BildExportDialog(
             schluessel = null, onZu = { bildOffen = false }, onFehler = { state.showToast(S.exportFailed) },
             erzeugen = {
-                // Die Quelle, die den Verlauf geliefert hat: gemerkte Stufe der Kette, sonst die des Kurses (siehe Wertpapierseite)
+                // The source that delivered the history: remembered level of the chain, otherwise that of the price (see security page)
                 val quelle = app.tryfolio.engine.Runde9bLogik.chartQuelle(
                     app.tryfolio.engine.Runde9bLogik.verlaufQuelle(platz, range.intraday && !eigen),
                     quotes[platz]?.exchange, platz, app.tryfolio.market.EigeneKurse.hat(platz), app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE,
@@ -422,16 +422,16 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             },
         )
 
-        // Kurs am Fadenkreuz oder zuletzt: Eroeffnung, Hoch, Tief, Schluss und Veraenderung im Zeitraum
+        // Price at the crosshair or the latest: open, high, low, close and change in the range
         val gezeigt = scrub?.let { anzeige.getOrNull(it) } ?: anzeige.lastOrNull()
-        // Tagesansicht am Heimatplatz: Veraenderung zum Vortagesschluss wie auf der Wertpapierseite, sonst zur ersten Kerze
+        // Day view at the home venue: change from the previous close as on the security page, otherwise from the first candle
         val vortag = if (range == Range.D1 && !eigen && platz == symbol) quotes[symbol]?.prevClose?.takeIf { it > 0 } else null
         val erste = vortag ?: kerzen.firstOrNull()?.close ?: 0.0
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (gezeigt != null) {
                 val roh = scrub?.let { kerzen.getOrNull(it) } ?: kerzen.last()
-                // Ohne Fadenkreuz steht oben derselbe Kurs wie auf der Wertpapierseite (juengster Kurs des Platzes, auch nach dem
-                // Schluss oder von der deutschen Zweitnotiz); die letzte Tageskerze ist der Schluss des Heimatplatzes und kann abweichen
+                // Without a crosshair the same price as on the security page is at the top (latest price of the venue, also after the
+                // close or from the German secondary listing); the last daily candle is the close of the home venue and may differ
                 val kopfKurs = if (scrub == null && !eigen) KopfKurs.waehle(platzKurs, roh.t, roh.close) else null
                 val kopfPreis = kopfKurs?.preis ?: roh.close
                 val kopfZeit = if (kopfKurs != null && !range.intraday) kopfKurs.zeit else roh.t
@@ -451,13 +451,13 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             }
         }
 
-        // Anfang, Hoch, Tief, Ende in vier gleich breiten Spalten, nichts bricht um; im Vergleich (Prozentlinien) gibt es keine Kerze.
-        // Beim Entlangfahren an einem Tag mit Anlass liegt dessen Zeile ueber diesem Kopfbereich, ohne Platz zu belegen: der Chart springt nicht
+        // Start, high, low, end in four equally wide columns, nothing wraps; in the comparison (percent lines) there is no candle.
+        // When sliding over a day with a trigger, its line lies over this header area without taking space: the chart does not jump
         Box(Modifier.fillMaxWidth()) {
         if (gezeigt != null && prozent == null) {
             val roh = scrub?.let { kerzen.getOrNull(it) } ?: kerzen.last()
-            // Ohne Fadenkreuz gelten die vier Werte fuer den ganzen gezeigten Zeitraum (Anfang, hoechster, niedrigster, Ende), wie die
-            // Veraenderung oben; sonst stuende neben -48 % die Kerze des letzten Tags (Runde 8b, 967)
+            // Without a crosshair the four values apply to the whole shown range (start, highest, lowest, end), like the
+            // change above; otherwise next to -48 % the candle of the last day would be shown (round 8b, 967)
             val zeitraum = if (scrub == null) hochTiefAusKerzen(kerzen) else null
             val ende = (if (scrub == null && !eigen) KopfKurs.waehle(platzKurs, roh.t, roh.close)?.preis else null) ?: roh.close
             val vier = if (zeitraum != null) listOf(erste.takeIf { it > 0 } ?: kerzen.first().open, maxOf(zeitraum.hoch, ende), minOf(zeitraum.tief, ende), ende)
@@ -474,8 +474,8 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
         val anlassZeile = if (ereignisseAn) scrub?.let { anlaesse[it] }?.let { anlassText(it.second, 1) } else null
         if (anlassZeile != null) AnlassUeberlagerung(anlassZeile, Modifier.matchParentSize())
         }
-        // Eigene Geschaefte des Tags und die Linien mit ihren Namen beim Entlangfahren liegen ueber der Zeitraumleiste und belegen
-        // keinen Platz: ohne Finger auf dem Chart steht dort nichts, mit Finger verdecken sie die Leiste. Der Chart springt nie.
+        // Own trades of the day and the lines with their names while sliding lie over the time range bar and take
+        // no space: without a finger on the chart nothing is there, with a finger they cover the bar. The chart never jumps.
         val tagMarken = scrub?.takeIf { markenAn && kerzen.size >= 2 }?.let { i ->
             val luecke = kerzen[1].t - kerzen[0].t
             eigene.marken.filter { m -> m.t >= kerzen.first().t - luecke && m.t <= kerzen.last().t + luecke && nearestIndex(kerzen, m.t) == i }
@@ -491,11 +491,11 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             )
             if (tagMarken.isNotEmpty() || linienNamen.isNotEmpty()) {
                 Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background))
-                // Hoehe nach Inhalt, ragt bei vielen Zeilen ueber die Leiste hinaus (liegt ueber dem Chart), die Leiste selbst gibt die Hoehe vor
+                // Height by content, with many rows it extends beyond the bar (lies over the chart), the bar itself sets the height
                 Column(Modifier.matchParentSize().wrapContentHeight(Alignment.Top, unbounded = true).background(MaterialTheme.colorScheme.background).padding(vertical = 4.dp)) {
-                    // Jedes Geschaeft in eigener Zeile, damit nichts umbricht oder gekuerzt wird
+                    // Each trade on its own line, so that nothing wraps or gets truncated
                     tagMarken.forEach {
-                        // Zahl und Einheit bleiben zusammen, umgebrochen wird nur zwischen den Wörtern
+                        // Number and unit stay together, wrapping only between the words
                         Text(
                             S.kcMarke(it.art.name, Fmt.qty(it.stueck).replace(' ', '\u00A0'), Fmt.priceEuro(it.betrag).replace(' ', '\u00A0'), Fmt.priceEuro(it.kurs).replace(' ', '\u00A0')),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -522,7 +522,7 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
                     onEreignisTipp = { idx -> ereignisBlatt = ereignisAuswahl(idx, kerzen.map { it.t }, ereignisIndex.orEmpty(), anlaesse) },
                     scrub = scrub, onScrub = { scrub = it },
                     onTipp = { t, pAchse ->
-                        // Im Vergleich steht die Achse in Prozent: der angetippte Wert wird auf den Kurs zurueckgerechnet, Zeichnungen bleiben Kurse
+                        // In the comparison the axis is in percent: the tapped value is converted back to the price, drawings remain prices
                         val p = if (vergleichAn) ChartVergleich.ausProzent(pAchse, kerzen.firstOrNull()?.close ?: 0.0) else pAchse
                         when (werkzeug) {
                             Werkzeug.KEINES -> scrub = null
@@ -537,7 +537,7 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
                             Werkzeug.NOTIZ -> notizOrt = t to p
                             Werkzeug.EMOJI -> { zeichnungenSetzen(zeichnungen + Zeichnung(ChartZeichnungen.EMOJI, t, p, text = emoji)); werkzeug = Werkzeug.KEINES }
                             Werkzeug.ELLIOTT -> {
-                                // Der Punkt rastet auf Hoch oder Tief der Kerze ein, bei der Linie und im Vergleich auf den Schluss
+                                // The point snaps to the high or low of the candle, for the line and in the comparison to the close
                                 val c = anzeige.getOrNull(nearestIndex(kerzen, t).coerceAtLeast(0))
                                 if (c != null) {
                                     val kurs = ElliottWellen.einrasten(c.high, c.low, c.close, p, art == "linie" || vergleichAn)
@@ -556,7 +556,7 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
                 Text(standText(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.TopStart).padding(start = 20.dp))
             }
-            // Was als Nächstes zu tun ist, steht am Chart (das Zeichnen geschieht durch Tippen, nicht durch Ziehen), nicht unter den Knöpfen
+            // What to do next is shown at the chart (drawing is done by tapping, not by dragging), not below the buttons
             if (werkzeug != Werkzeug.KEINES && kerzen.size >= 2) Text(
                 if (werkzeug == Werkzeug.ELLIOTT) ChartZusatzTexte.t(if (ewPunkte.size >= ElliottWellen.IMPULS_PUNKTE) "ew.punktOpt" else "ew.punkt", ElliottWellen.marke(ewPunkte.size))
                 else app.tryfolio.i18n.Runde10aTexte.t(
@@ -566,12 +566,12 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
                     },
                 ),
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp) // ueber der Datumsachse
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp) // above the date axis
                     .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
 
-        // Legende der Linien auf dem Kurschart: jede eingeschaltete Überlagerung mit ihrer Farbe (Ichimoku mit vier Linien einzeln)
+        // Legend of the lines on the price chart: each enabled overlay with its color (Ichimoku with its four lines individually)
         if (kerzen.size >= 2) {
             val ueber = ChartIndikatoren.Indikator.entries.filter { it.ort == ChartIndikatoren.Ort.KURS && it in aktiv }.flatMap { i ->
                 val e = ergebnisse[i] ?: return@flatMap emptyList<Pair<String, Color>>()
@@ -579,7 +579,7 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
                 if (teile != null) teile.mapNotNull { (k, t) -> e.linien.getOrNull(k)?.let { app.tryfolio.i18n.Runde10aTexte.t(t) to linienFarbe(it.farbe, signal) } }
                 else e.linien.firstOrNull()?.let { listOf(S.chartIndikatorName(i.key) to linienFarbe(it.farbe, signal)) }.orEmpty()
             }
-            // Gewinnlinie mit dem KGV, das sie benutzt
+            // Earnings line with the P/E it uses
             val gewinnName = gewinn?.let { g ->
                 ChartZusatzTexte.t(if (gewinnModus == Gewinnlinie.Modus.MEDIAN) "gl.legendeMedian" else "gl.legende", Fmt.num(g.kgv, if (g.kgv % 1.0 == 0.0) 0 else 1)) to linienFarbe(GEWINN_FARBE, signal)
             }
@@ -587,13 +587,13 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             if (alleUeber.isNotEmpty()) Box(Modifier.padding(top = 4.dp)) { LinienNamen(alleUeber) }
         }
         if (prozent == null && ChartIndikatoren.Indikator.TREND in aktiv) TrendZeile(kerzen)
-        // Verstoesse der Wellenzaehlung: die gewaehlte, sonst die, an der gerade gezaehlt wird, sonst die letzte
+        // Violations of the wave count: the selected one, otherwise the one being counted, otherwise the last
         ElliottRegelText(
             listOfNotNull(gewaehlt?.let { zeichnungen.getOrNull(it) }, ewIndex?.let { zeichnungen.getOrNull(it) }, zeichnungen.lastOrNull { it.art == ChartZeichnungen.ELLIOTT })
                 .firstOrNull { it.art == ChartZeichnungen.ELLIOTT },
         )
 
-        // Vergleich: Legende mit der Veraenderung jedes Werts
+        // Comparison: legend with the change of each security
         if (prozent != null) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
                 (listOf(platz) + vergleich).forEachIndexed { i, s ->
@@ -627,10 +627,10 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             }
         }
 
-        // Die Knoepfe in drei beschrifteten Gruppen: Darstellung, Einblenden, Zeichnen (5.92)
+        // The buttons in three labeled groups: display, show, draw (5.92)
         Zwischenkopf(S.pcDarstellung, Modifier.padding(top = 6.dp))
         ChipFluss {
-            // Im Vergleich zeigt der Chart Linien (Prozent seit Beginn): die Pille Linie ist gewaehlt, die anderen erklaeren es
+            // In the comparison the chart shows lines (percent since start): the Linie (line) pill is selected, the others explain it
             listOf("kerzen", "linie", "heikin").forEach { a ->
                 FilterPill(S.chartArt(a), active = (if (vergleichAn) "linie" else art) == a) {
                     if (vergleichAn) { if (a != "linie") state.showToast(Runde7bTexte.t("b.chart.vergleichLinie")) }
@@ -643,9 +643,9 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
             FilterPill(S.indButton, trailing = aktiv.size.takeIf { it > 0 }?.toString(), chevron = true) { blatt = "indikatoren" }
             FilterPill(S.venue, trailing = platzName.ifBlank { null }, chevron = true) { blatt = "platz" }
             FilterPill(S.chartVergleich, trailing = vergleich.size.takeIf { it > 0 }?.let { (it + 1).toString() }, chevron = true) { blatt = "vergleich" }
-            // Eigene Käufe, Verkäufe, Einstand und Orders ein- und ausschalten
+            // Turn own purchases, sales, cost basis and orders on and off
             if (eigene.marken.isNotEmpty() || eigene.linien.isNotEmpty()) FilterPill(app.tryfolio.i18n.Runde10aTexte.t("ch.eigene"), active = markenAn) { state.chartEigeneMarken.value = !markenAn }
-            // Ereignisse im Chart: Quartalszahlen, 8-K, Insider, 13D/13G, Analysten, Dividende und Split als Marker (Zustand gespeichert)
+            // Events in the chart: quarterly figures, 8-K, insiders, 13D/13G, analysts, dividend and split as markers (state stored)
             FilterPill(ChartEreignisTexte.t("pille"), active = ereignisseAn) { scope.launch { state.settings.update { it.copy(chartEreignisse = !ereignisseAn) } } }
         }
 
@@ -656,7 +656,7 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
                 hatZeichnungen = zeichnungen.isNotEmpty(),
                 hatAuswahl = gewaehlt?.let { it in zeichnungen.indices } == true,
                 onWerkzeug = { key ->
-                    // Eine gewaehlte, unvollendete Zaehlung setzt das Werkzeug fort, sonst beginnt eine neue
+                    // A selected, unfinished count resumes the tool, otherwise a new one starts
                     val fortsetzen = gewaehlt?.takeIf { key == ChartZeichnungen.ELLIOTT && werkzeug != Werkzeug.ELLIOTT }
                         ?.let { i -> zeichnungen.getOrNull(i)?.takeIf { it.art == ChartZeichnungen.ELLIOTT && ElliottWellen.punkte(it).size < ElliottWellen.PUNKTE_MAX }?.let { i to it } }
                     gewaehlt = null
@@ -671,7 +671,7 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
                     val letzte = zeichnungen.lastOrNull()
                     val idx = ewIndex
                     if (werkzeug == Werkzeug.ELLIOTT && ewPunkte.isNotEmpty()) {
-                        // Mitten in der Zaehlung nimmt Rueckgaengig den letzten Punkt zurueck
+                        // In the middle of the count, undo takes back the last point
                         val rest = ewPunkte.dropLast(1)
                         ewPunkte = rest
                         if (idx != null && idx in zeichnungen.indices) {
@@ -744,8 +744,8 @@ fun ProfiChartScreen(state: AppState, symbol: String, onBack: () -> Unit, sprung
     }
 }
 
-// Werte einer anderen Reihe auf die Zeitpunkte von kerzen gelegt, in Prozent seit ihrem ersten Wert im Zeitraum.
-// Namen der eigenen Linien mit Farbpunkt; jeder Name rutscht als Ganzes in die nächste Zeile.
+// Values of another series placed on the times of kerzen, in percent since its first value in the range.
+// Names of own lines with color dot; each name moves as a whole into the next line.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun LinienNamen(namen: List<Pair<String, Color>>) {
@@ -771,17 +771,17 @@ private fun prozentAuf(kerzen: List<Candle>, andere: Series?): List<Double?> {
     return werte.map { v -> v?.let { (it / basis - 1) * 100 } }
 }
 
-// Kurs fuer die Achse und die Kopfzeile: mehr Stellen bei kleinen Kursen.
-// Die Kerzen stehen in Euro (Kurse der App), die Anzeige in der gewaehlten Waehrung: Achse, Linien und Fadenkreuz zeigen dieselbe Zahl wie der Kopf.
+// Price for the axis and the header: more digits for small prices.
+// The candles are in euros (app prices), the display in the selected currency: axis, lines and crosshair show the same number as the header.
 private fun preisText(v: Double): String {
     val a = Fmt.anzeige(v)
     return Fmt.num(a, when { abs(a) >= 1000 -> 0; abs(a) >= 1 -> 2; else -> 4 })
 }
 
-// Kurs mit dem Zeichen der Anzeigewaehrung (Einstandslinie, waagerechte Linie, Fibonacci-Stufen, Anfang bis Ende in der Kopfzeile)
+// Price with the symbol of the display currency (cost basis line, horizontal line, Fibonacci levels, start to end in the header)
 private fun preisMitZeichen(v: Double): String = Fmt.anzeige(v).let { a -> if (abs(a) >= 1000) Fmt.moneyIn(a, Fmt.symbol, 0) else Fmt.price(v) }
 
-// Runde Schrittweite fuer etwa anzahl Hilfslinien zwischen lo und hi.
+// Round step size for about anzahl grid lines between lo and hi.
 private fun schritt(lo: Double, hi: Double, anzahl: Int = 4): Double {
     val roh = (hi - lo) / anzahl
     if (!(roh > 0)) return 1.0
@@ -790,8 +790,8 @@ private fun schritt(lo: Double, hi: Double, anzahl: Int = 4): Double {
     return zehner * when { f < 1.5 -> 1.0; f < 2.25 -> 2.0; f < 3.5 -> 2.5; f < 7.5 -> 5.0; else -> 10.0 }
 }
 
-// Je g aufeinanderfolgende Kerzen werden eine: Eroeffnung der ersten, Schluss der letzten, Hoch und Tief aller, Umsatz
-// zusammen, Zeit der ersten. g so, dass hoechstens max Kerzen bleiben.
+// Every g consecutive candles become one: open of the first, close of the last, high and low of all, volume
+// summed, time of the first. g such that at most max candles remain.
 internal fun kerzenBuendeln(kerzen: List<Candle>, max: Int): List<Candle> {
     if (max < 1 || kerzen.size <= max) return kerzen
     val g = (kerzen.size + max - 1) / max
@@ -800,7 +800,7 @@ internal fun kerzenBuendeln(kerzen: List<Candle>, max: Int): List<Candle> {
     }
 }
 
-// Kerzen in gleichem Abstand, Luecken wie Nacht und Wochenende fallen weg, die Zeit dazwischen gleitet.
+// Candles at equal spacing, gaps like night and weekend are dropped, the time in between glides.
 private class Achse(val kerzen: List<Candle>, val breite: Float) {
     val n = kerzen.size
     val schritt = if (n > 0) breite / n else breite
@@ -814,7 +814,7 @@ private class Skala(val lo: Double, val hi: Double, val oben: Float, val hoehe: 
     fun wert(y: Float): Double = hi - (y - oben) / hoehe * (hi - lo)
 }
 
-// Spanne aller Werte mit etwas Luft oben und unten.
+// Range of all values with some room at the top and bottom.
 private fun spanne(werte: Sequence<Double>, luft: Double = 0.06): Pair<Double, Double> {
     var lo = Double.MAX_VALUE
     var hi = -Double.MAX_VALUE
@@ -836,8 +836,8 @@ private fun DrawScope.linie(werte: List<Double?>, achse: Achse, skala: Skala, fa
     drawPath(pfad, farbe, style = Stroke(width = breite))
 }
 
-// Hilfslinien mit Achsenzahlen rechts. Eine Zahl weicht, wenn eine Marke (ausweichY, Hoehe ausweichH) ihre Zeile
-// beruehrt, und bleibt innerhalb der Gesamtbreite.
+// Grid lines with axis numbers on the right. A number gives way if a mark (ausweichY, height ausweichH) touches its
+// line, and stays within the total width.
 private fun DrawScope.hilfslinien(skala: Skala, breite: Float, messer: TextMeasurer, farbe: Color, ausweichY: List<Float>, ausweichH: Float, text: (Double) -> String) {
     val st = schritt(skala.lo, skala.hi)
     var v = kotlin.math.ceil(skala.lo / st) * st
@@ -856,8 +856,8 @@ private fun DrawScope.hilfslinien(skala: Skala, breite: Float, messer: TextMeasu
     }
 }
 
-// Marke in der Achsenspalte auf Hoehe einer waagerechten Linie: Wert (und Name, wenn er daneben passt) auf Flaechenfarbe.
-// pfeil: 1 = Linie liegt oberhalb der Skala, -1 = unterhalb, 0 = im Bild.
+// Mark in the axis column level with a horizontal line: value (and name, if it fits beside it) on a surface color.
+// pfeil: 1 = line is above the scale, -1 = below, 0 = in view.
 private class AchsenMarke(val y: Float, val wert: String, val name: String, val farbe: Color, val pfeil: Int)
 
 @Composable
@@ -883,7 +883,7 @@ internal fun KursFlaeche(
     modifier: Modifier,
     prozentBasis: Double = 0.0,
     gewinnLinie: List<Double?>? = null,
-    // Ereignisse je Kerzenindex; null = Schalter aus (keine Spur, alles wie zuvor). sprungTage: Kerzen mit Anlass (Antippen oeffnet das Blatt)
+    // Events per candle index; null = switch off (no track, everything as before). sprungTage: candles with a trigger (tap opens the sheet)
     ereignisse: Map<Int, List<ChartEreignisse.Ereignis>>? = null,
     sprungTage: Set<Int> = emptySet(),
     onEreignisTipp: (List<Int>) -> Unit = {},
@@ -899,19 +899,19 @@ internal fun KursFlaeche(
     val lang by rememberUpdatedState(onLang)
     val auswahl by rememberUpdatedState(onAuswahl)
     val wisch by rememberUpdatedState(onScrub)
-    // Im Vergleich steht die Achse in Prozent seit Beginn: die Zeichnungen (Kurs in Euro) werden auf dieselbe Achse umgerechnet und bleiben sichtbar
+    // In the comparison the axis is in percent since start: the drawings (price in euros) are converted to the same axis and remain visible
     val zz = remember(zeichnungen, prozent != null, prozentBasis) { ChartVergleich.inProzent(zeichnungen, if (prozent != null) prozentBasis else 0.0) }
     val aktuelleZeichnungen by rememberUpdatedState(zz)
     BoxWithConstraints(modifier) {
         val rechts = with(dichte) { ACHSENSPALTE.toPx() }
         val unten = with(dichte) { 18.dp.toPx() }
         val breite = (constraints.maxWidth - rechts).coerceAtLeast(1f)
-        // Ereignisspur: eigene Zeile zwischen Chart und Datumsachse, damit kein Marker auf dem Kurs liegt
+        // Event track: own row between chart and date axis, so that no marker lies on the price
         val spur = if (ereignisse != null) with(dichte) { 14.dp.toPx() } else 0f
         val hoehe = (constraints.maxHeight - unten - spur).coerceAtLeast(1f)
         val achse = remember(kerzen, breite) { Achse(kerzen, breite) }
         val minAbstand = with(dichte) { 16.dp.toPx() }
-        // Zeichen der Spur: nahe Tage fallen bei langen Zeitraeumen zu einem Zeichen zusammen
+        // Symbols of the track: close days merge into one symbol over long ranges
         val gruppen = remember(ereignisse, achse) { if (ereignisse == null) emptyList() else ChartEreignisse.buendeln(ereignisse, achse::x, minAbstand) }
         val gruppenJetzt by rememberUpdatedState(gruppen)
         val sprungJetzt by rememberUpdatedState(sprungTage)
@@ -921,9 +921,9 @@ internal fun KursFlaeche(
             else (if (art == "linie") anzeige.asSequence().map { it.close } else anzeige.asSequence().flatMap { sequenceOf(it.high, it.low) }) +
                 ueberlagerung.asSequence().flatMap { it.werte.asSequence() }.filterNotNull()
             val (lo, hi) = spanne(werte)
-            // Eigene Linien bis einen Kursbereich ausserhalb ziehen die Skala mit, weitere stehen als Hinweis am Rand
+            // Own lines up to one price range outside pull the scale along, further ones are shown as a note at the edge
             val weite = hi - lo
-            // Die Gewinnlinie zieht die Skala nur mit, solange sie nicht weit vom Kurs liegt (sonst werden die Kerzen flach)
+            // The earnings line pulls the scale along only while it is not far from the price (otherwise the candles become flat)
             val nah = if (prozent != null) emptyList() else eigeneLinien.map { it.preis }.filter { it >= lo - weite && it <= hi + weite } +
                 gewinnLinie.orEmpty().filterNotNull().filter { it >= lo - weite && it <= hi + weite }
             val (lo2, hi2) = if (nah.isEmpty()) lo to hi else spanne(sequenceOf(lo, hi) + nah.asSequence(), 0.03)
@@ -934,7 +934,7 @@ internal fun KursFlaeche(
                 .pointerInput(achse, skala, zeichnen) {
                     detectTapGestures(
                         onTap = { p ->
-                            // Ereignisse: Tipp auf ein Zeichen der Spur oder auf einen Tag mit Anlass oeffnet das Blatt
+                            // Events: a tap on a symbol of the track or on a day with a trigger opens the sheet
                             val treffer = if (zeichnen || ereignisse == null || p.x > breite) null
                                 else if (p.y > hoehe - 6 * density && p.y <= hoehe + spur + 8 * density)
                                     gruppenJetzt.minByOrNull { abs(it.x - p.x) }?.takeIf { abs(it.x - p.x) <= 20 * density }?.indizes
@@ -942,13 +942,13 @@ internal fun KursFlaeche(
                                 else null
                             if (treffer != null) { ereignisTipp(treffer); return@detectTapGestures }
                             if (p.x <= breite && p.y <= hoehe) {
-                                // Ohne Werkzeug waehlt ein Tipp auf eine Zeichnung sie aus, sonst nichts Neues
+                                // Without a tool a tap on a drawing selects it, otherwise nothing new
                                 if (!zeichnen) auswahl(ZeichenGeometrie.treffer(aktuelleZeichnungen, achse::xVon, skala::y, p.x, p.y, 22 * density).takeIf { it >= 0 })
                                 tipp(kerzen[achse.index(p.x)].t, skala.wert(p.y))
                             }
                         },
                         onLongPress = { p ->
-                            // Naechste Zeichnung im Umkreis von 28 dp entfernen
+                            // Remove the nearest drawing within 28 dp
                             val beste = ZeichenGeometrie.treffer(aktuelleZeichnungen, achse::xVon, skala::y, p.x, p.y, 28 * density)
                             if (beste >= 0) lang(beste)
                         },
@@ -966,7 +966,7 @@ internal fun KursFlaeche(
             val gelb = LINIEN_GRUND[0]
             val markenStil = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             val markenListe = ArrayList<AchsenMarke>()
-            // Beschriftung von Linien und Stufen: Kurs mit Waehrungszeichen der Anzeige, im Vergleich Prozent seit Beginn
+            // Labels of lines and levels: price with the display currency symbol, in the comparison percent since start
             val wertText: (Double) -> String = { v -> if (prozent != null) Fmt.signedPct(v, 1) else preisMitZeichen(v) }
             if (prozent == null) {
                 eigeneLinien.forEach { l ->
@@ -981,7 +981,7 @@ internal fun KursFlaeche(
             val markenH = (markenTexte.maxOfOrNull { it.size.height } ?: 0) + 4 * density
             val markenY = ChartLayout.markenMitten(markenListe.map { it.y }, markenH, hoehe)
             hilfslinien(skala, breite, messer, achsenFarbe, markenY, markenH) { v -> if (prozent != null) Fmt.signedPct(v, if (abs(skala.hi - skala.lo) < 10) 1 else 0) else preisText(v) }
-            // Zeichnungen (im Vergleich auf die Prozentachse umgerechnet); im Vergleich tragen Fibonacci-Stufen und Marken Prozentwerte
+            // Drawings (converted to the percent axis in the comparison); in the comparison Fibonacci levels and marks carry percent values
             fun zeichnungenMalen() {
                     zz.forEach { z ->
                         when (z.art) {
@@ -1036,7 +1036,7 @@ internal fun KursFlaeche(
                             val o = skala.y(maxOf(c.open, c.close))
                             val u = o + ChartLayout.koerperHoehe(o, skala.y(minOf(c.open, c.close)), density)
                             val docht = sp.dochtBreite
-                            // Steigende Kerzen hohl, sobald der Koerper breit genug ist: Richtung auch ohne Farbunterscheidung
+                            // Rising candles hollow as soon as the body is wide enough: direction even without color distinction
                             if (c.close > c.open && sp.breite >= 4f * density && u - o >= 2f * docht) {
                                 drawRect(farbe, Offset(sp.dochtLinks, skala.y(c.high)), Size(docht, o - skala.y(c.high)))
                                 drawRect(farbe, Offset(sp.dochtLinks, u), Size(docht, skala.y(c.low) - u))
@@ -1060,7 +1060,7 @@ internal fun KursFlaeche(
                         val y = skala.y(l.preis)
                         drawLine(l.farbe.copy(alpha = 0.8f), Offset(0f, y), Offset(breite, y), strokeWidth = 1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * density, 4 * density)))
                     }
-                    // Marken eigener Geschaefte an der Kerze ihres Zeitpunkts: Kauf unter dem Tief, Verkauf ueber dem Hoch
+                    // Marks of own trades at the candle of their time: purchase below the low, sale above the high
                     if (kerzen.size >= 2) eigeneMarken.forEach { m ->
                         val luecke = kerzen[1].t - kerzen[0].t
                         if (m.t < kerzen.first().t - luecke || m.t > kerzen.last().t + luecke) return@forEach
@@ -1070,14 +1070,14 @@ internal fun KursFlaeche(
                         val s = 4.5f * density
                         if (m.richtung == KursMarke.KREUZ) { val y = skala.y(c.close); val r = s * 1.3f; drawPath(Path().apply { moveTo(x, y - r); lineTo(x + r, y); lineTo(x, y + r); lineTo(x - r, y); close() }, m.farbe) }
                         else {
-                            // Ring genau auf dem gebuchten Kurs, in der Spanne der Kerze; Dividenden ohne Kurs auf dem Schluss
+                            // Ring exactly on the booked price, within the range of the candle; dividends without a price on the close
                             val roh = kerzen[i]
                             val y = skala.y(ChartLayout.markenKurs(m.kurs, roh.low, roh.high, roh.close))
                             drawCircle(flaechenFarbe, radius = s, center = Offset(x, y))
                             drawCircle(m.farbe, radius = s * 0.8f, center = Offset(x, y), style = Stroke(width = 1.6f * density))
                         }
                     }
-                    // Rahmen um die Kerzen des Musters mit seinem Namen
+                    // Frame around the candles of the pattern with its name
                     musterRahmen?.let { r ->
                         val tag = { c: Candle -> Math.floorDiv(c.t, 86_400_000L) }
                         val i0 = kerzen.indexOfFirst { tag(it) >= r.vonTag }
@@ -1094,7 +1094,7 @@ internal fun KursFlaeche(
                         val t = messer.measure(r.name, TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
                         val tx = ((x0 + x1) / 2f - t.size.width / 2f).coerceIn(0f, (breite - t.size.width).coerceAtLeast(0f))
                         val ty = if (oben - t.size.height - 2 * density >= 0f) oben - t.size.height - 2 * density else unten + 2 * density
-                        // Hintergrund unter dem Namen, damit er ueber den Kerzen lesbar bleibt
+                        // Background below the name so that it stays readable over the candles
                         val rand = 4 * density
                         drawRoundRect(notizGrund.copy(alpha = 0.92f), Offset(tx - rand, ty - rand / 2), Size(t.size.width + 2 * rand, t.size.height + rand), androidx.compose.ui.geometry.CornerRadius(rand))
                         drawText(t, color = achsenFarbe, topLeft = Offset(tx, ty))
@@ -1109,7 +1109,7 @@ internal fun KursFlaeche(
                     }
                 }
             }
-            // Marken der waagerechten Linien in der Achsenspalte, nie ueber den Kerzen
+            // Marks of the horizontal lines in the axis column, never over the candles
             val rand = 3 * density
             val gesamt = size.width
             markenListe.forEachIndexed { k, m ->
@@ -1134,7 +1134,7 @@ internal fun KursFlaeche(
                 if (mitName) { drawText(name!!, color = m.farbe, topLeft = Offset(x, markenY[k] - name.size.height / 2f)); x += name.size.width + 4 * density }
                 drawText(wert, color = m.farbe, topLeft = Offset(x, markenY[k] - wert.size.height / 2f))
             }
-            // Spur der Ereignisse: kleine ruhige Punkte am Datum, ein groesserer mit Hof, wenn mehrere zusammenfallen
+            // Track of the events: small quiet dots on the date, a larger one with a halo if several coincide
             if (ereignisse != null) {
                 val my = hoehe + spur / 2f
                 gruppen.forEach { g ->
@@ -1150,7 +1150,7 @@ internal fun KursFlaeche(
     }
 }
 
-// Vier Zeitpunkte unter dem Chart: Uhrzeit bei Tagescharts, sonst Tag und Monat oder mit Jahr.
+// Four times below the chart: time of day for day charts, otherwise day and month or with year.
 private fun DrawScope.datumsAchse(kerzen: List<Candle>, achse: Achse, oben: Float, messer: TextMeasurer, farbe: Color) {
     if (kerzen.size < 2) return
     val dauer = kerzen.last().t - kerzen.first().t
@@ -1168,10 +1168,10 @@ private fun DrawScope.datumsAchse(kerzen: List<Candle>, achse: Achse, oben: Floa
     }
 }
 
-// Rahmen um die Kerzen eines Musters: Name und erster und letzter Tag (Tage seit 1970).
+// Frame around the candles of a pattern: name and first and last day (days since 1970).
 internal class MusterRahmen(val name: String, val vonTag: Long, val bisTag: Long)
 
-// Indikator in eigenem Feld unter dem Chart mit Namen und dem Wert am Fadenkreuz oder dem letzten.
+// Indicator in its own panel below the chart with name and the value at the crosshair or the last one.
 @Composable
 private fun UnterFeld(titel: String, key: String, e: ChartIndikatoren.Ergebnis, kerzen: List<Candle>, scrub: Int?, modifier: Modifier) {
     val signal = LocalSignal.current
@@ -1194,7 +1194,7 @@ private fun UnterFeld(titel: String, key: String, e: ChartIndikatoren.Ergebnis, 
             val kopfText = titel + (wert?.let { "  " + kompakt(it) } ?: "")
             val kopfMass = messer.measure(kopfText, TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
             drawText(kopfMass, color = achsenFarbe, topLeft = Offset(0f, 0f))
-            // Namen der Linien in ihrer Farbe hinter dem Titel (ADX mit +DI und -DI, Aroon auf und ab, MACD und Signal, Stochastik)
+            // Names of the lines in their color after the title (ADX with +DI and -DI, Aroon up and down, MACD and signal, stochastic)
             var namenX = kopfMass.size.width + 12 * density
             app.tryfolio.engine.Runde10a.untenNamen(key).orEmpty().forEach { (k, t) ->
                 val l = e.linien.getOrNull(k) ?: return@forEach
@@ -1241,7 +1241,7 @@ private fun UnterFeld(titel: String, key: String, e: ChartIndikatoren.Ergebnis, 
     }
 }
 
-// Kurze Zahl fuer Indikatorwerte: Tausender, Millionen und Milliarden abgekuerzt.
+// Short number for indicator values: thousands, millions and billions abbreviated.
 private fun kompakt(v: Double): String = when {
     abs(v) >= 1e9 -> Fmt.num(v / 1e9, 1) + (if (deutsch()) " Mrd." else " bn")
     abs(v) >= 1e6 -> Fmt.num(v / 1e6, 1) + (if (deutsch()) " Mio." else " m")
@@ -1252,7 +1252,7 @@ private fun kompakt(v: Double): String = when {
     else -> Fmt.num(v, 3)
 }
 
-// Indikatoren, mit denen Einsteiger am leichtesten anfangen (5.92): Trend, Umsatz, Schwung.
+// Indicators that are easiest for beginners to start with (5.92): trend, volume, momentum.
 private val EINSTIEG = setOf("sma200", "volumen", "rsi", "macd")
 
 @Composable
@@ -1312,7 +1312,7 @@ private fun PlatzWahl(state: AppState, symbol: String, gewaehlt: String, onWahl:
     }
 }
 
-// Vorschlaege im Vergleich: wichtige Indizes und ein Weltindex-ETF.
+// Suggestions in the comparison: major indices and a world index ETF.
 private val VERGLEICH_VORSCHLAEGE = listOf("^GDAXI" to "DAX", "^GSPC" to "S&P 500", "^IXIC" to "Nasdaq", "^STOXX50E" to "Euro Stoxx 50", "EUNL.DE" to "MSCI World", "BTC-EUR" to "Bitcoin")
 
 @Composable
@@ -1371,8 +1371,8 @@ private fun EmojiWahl(onWahl: (String) -> Unit) {
 private fun deutsch(): Boolean = app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE
 
 
-// Sprung-Erklaerer: Zeile mit dem wahrscheinlichen Anlass, deckt den Kopfbereich (Anfang, Hoch, Tief, Ende) des Tags ab. Die Zeile misst
-// ihre eigene Hoehe, meldet aber hoechstens die Hoehe des Kopfbereichs (matchParentSize), damit nichts darunter verrutscht.
+// Jump explainer: row with the likely trigger, covers the header area (start, high, low, end) of the day. The row measures
+// its own height but reports at most the height of the header area (matchParentSize), so that nothing below shifts.
 @Composable
 private fun AnlassUeberlagerung(text: String, modifier: Modifier) {
     Text(

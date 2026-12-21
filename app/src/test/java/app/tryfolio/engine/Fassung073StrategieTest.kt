@@ -9,13 +9,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// 0.73: Rechenkern des Strategietests mit von Hand nachgerechneten Reihen, Aussagekraft und Ertragsreihe.
+// 0.73: computing core of the strategy test with series recalculated by hand, significance and return series.
 class Fassung073StrategieTest {
 
     private val tag = 86_400_000L
     private val beginn = 1_500_000_000_000L
 
-    // Kerzen aus Schlusskursen; Eroeffnung = Schluss des Vortags, am ersten Tag der Schluss.
+    // Candles from closing prices; open = previous day's close, on the first day the close.
     private fun kerzen(schluss: List<Double>, abstandTage: Int = 1): List<Candle> = schluss.mapIndexed { i, c ->
         val o = if (i == 0) c else schluss[i - 1]
         Candle(beginn + i * abstandTage * tag, o, maxOf(o, c) * 1.001, minOf(o, c) * 0.999, c)
@@ -26,45 +26,45 @@ class Fassung073StrategieTest {
     private fun sim(k: List<Candle>, ziel: BooleanArray, kosten: StrategieLabor.Kosten = ohneKosten, von: Int = 0, bis: Int = k.size) =
         StrategieLabor.simulieren(StrategieLabor.Daten(k), ziel, von, bis, kosten)
 
-    // Fuenf Tage: Signal nach Tag 1 (kaufen) und nach Tag 3 (verkaufen), Handel jeweils zur Eroeffnung des Folgetags.
+    // Five days: signal after day 1 (buy) and after day 3 (sell), trade each at the open of the following day.
     private val handKurse = listOf(100.0, 110.0, 99.0, 108.9, 108.9)
     private val handZiel = booleanArrayOf(false, true, true, false, false)
 
     @Test fun handrechnungOhneKosten() {
         val e = sim(kerzen(handKurse), handZiel)!!
-        // Kauf zur Eroeffnung von Tag 2 (110), Verkauf zur Eroeffnung von Tag 4 (108,9): 10000 / 110 * 108,9
+        // Buy at the open of day 2 (110), sale at the open of day 4 (108.9): 10000 / 110 * 108.9
         assertEquals(9_900.0, e.endwert, 1e-9)
         assertEquals(1, e.trades)
         assertEquals(0.0, e.treffer!!, 0.0)
-        // Tage 2 und 3 im Markt, von fuenf
+        // Days 2 and 3 in the market, of five
         assertEquals(0.4, e.imMarkt, 1e-12)
-        // Werte 10000, 10000, 9000, 9900, 9900: groesster Rueckgang 10 %
+        // Values 10000, 10000, 9000, 9900, 9900: largest drawdown 10 %
         assertEquals(0.1, e.maxRueckgang, 1e-12)
         assertEquals(listOf(10_000.0, 10_000.0, 9_000.0, 9_900.0, 9_900.0), e.verlauf.map { it.second })
     }
 
     @Test fun handrechnungMitGebuehr() {
-        // Je Order 10: gekauft wird mit 9990, verkauft 9990 / 110 * 108,9 = 9890,1, davon 10 Gebuehr
+        // 10 per order: bought with 9990, sold 9990 / 110 * 108.9 = 9890.1, of which 10 fee
         val e = sim(kerzen(handKurse), handZiel, StrategieLabor.Kosten(0.0, 10.0))!!
         assertEquals(9_880.1, e.endwert, 1e-9)
     }
 
     @Test fun handrechnungMitSpread() {
-        // 200 Basispunkte Spanne: Kauf zu 110 mal 1,01, Verkauf zu 108,9 mal 0,99
+        // 200 basis points spread: buy at 110 times 1.01, sale at 108.9 times 0.99
         val e = sim(kerzen(handKurse), handZiel, StrategieLabor.Kosten(200.0, 0.0))!!
         assertEquals(10_000.0 / (110.0 * 1.01) * 108.9 * 0.99, e.endwert, 1e-9)
     }
 
     @Test fun signalVomSchlussWirdFruehestensAmNaechstenTagGehandelt() {
-        // Signal nach Tag 1; am Tag 1 selbst ist noch nichts gekauft
+        // Signal after day 1; on day 1 itself nothing is bought yet
         val e = sim(kerzen(handKurse), handZiel)!!
         assertEquals(10_000.0, e.verlauf[1].second, 1e-9)
-        // Springt der Kurs von Tag 1 auf Tag 2, gilt fuer den Kauf die Eroeffnung von Tag 2, nicht der Schluss von Tag 1
+        // If the price jumps from day 1 to day 2, the open of day 2 applies to the buy, not the close of day 1
         val k = kerzen(listOf(100.0, 100.0, 100.0, 100.0)).toMutableList()
         k[2] = k[2].copy(open = 150.0, close = 150.0)
         k[3] = k[3].copy(open = 150.0, close = 150.0)
         val e2 = sim(k, booleanArrayOf(false, true, true, true))!!
-        // gekauft zu 150 (Eroeffnung Tag 2), nicht zu 100: kein Gewinn
+        // bought at 150 (open of day 2), not at 100: no profit
         assertEquals(10_000.0, e2.endwert, 1e-9)
     }
 
@@ -72,7 +72,7 @@ class Fassung073StrategieTest {
         val schluss = (0 until 60).map { 100.0 * 0.99.pow(it) }
         val k = kerzen(schluss)
         val e = sim(k, BooleanArray(60) { true })!!
-        // Halten ab Tag 0 zur Eroeffnung 100
+        // Holding from day 0 at the open 100
         assertEquals(StrategieLabor.START * schluss.last() / 100.0, e.endwert, 1e-6)
         assertEquals(1.0 - 0.99.pow(59), e.maxRueckgang, 1e-9)
         assertTrue(e.renditeJahr == null || e.renditeJahr!! < 0)
@@ -92,7 +92,7 @@ class Fassung073StrategieTest {
     @Test fun seitwaertsReiheKostetNurGebuehr() {
         val k = kerzen(List(100) { 100.0 })
         val e = sim(k, BooleanArray(100) { true }, StrategieLabor.Kosten(0.0, 1.0))!!
-        // eine Order, 9999 im Markt zum Schluss
+        // one order, 9999 in the market at the close
         assertEquals(9_999.0, e.endwert, 1e-9)
         val ohne = sim(k, BooleanArray(100) { true })!!
         assertEquals(StrategieLabor.START, ohne.endwert, 1e-9)
@@ -105,10 +105,10 @@ class Fassung073StrategieTest {
         val k = kerzen(schluss)
         val halten = sim(k, BooleanArray(120) { true })!!
         assertEquals(20_000.0, halten.endwert, 1e-9)
-        // Eine Regel, die erst nach dem Sprung (Signal am Tag 70) einsteigt, verpasst ihn und gewinnt nichts
+        // A rule that only gets in after the jump (signal on day 70) misses it and gains nothing
         val spaet = sim(k, BooleanArray(120) { it >= 70 })!!
         assertEquals(10_000.0, spaet.endwert, 1e-9)
-        // Eine Regel, die vor dem Sprung aussteigt (Signal Tag 59), hat nichts vom Sprung
+        // A rule that gets out before the jump (signal day 59) has nothing from the jump
         val raus = sim(k, BooleanArray(120) { it < 59 })!!
         assertEquals(10_000.0, raus.endwert, 1e-9)
     }
@@ -119,13 +119,13 @@ class Fassung073StrategieTest {
         assertNotNull(sim(k, BooleanArray(3) { true }, von = 0, bis = 2))
         assertNull(sim(k, BooleanArray(3) { true }, von = -1, bis = 3))
         assertNull(sim(k, BooleanArray(3) { true }, von = 0, bis = 4))
-        // unter einem Vierteljahr keine Rendite pro Jahr
+        // below a quarter year no annual return
         assertNull(sim(k, BooleanArray(3) { true })!!.renditeJahr)
         assertTrue(StrategieLabor.pruefen(kerzen(List(15) { 100.0 }), 0, ohneKosten).isEmpty())
     }
 
     @Test fun reiheMitLuecken() {
-        // 25 Kerzen im Abstand von 30 Tagen: 720 Tage, also knapp zwei Jahre, nicht 24 Handelstage
+        // 25 candles 30 days apart: 720 days, i.e. almost two years, not 24 trading days
         val schluss = List(25) { if (it < 12) 100.0 else 200.0 }
         val k = kerzen(schluss, abstandTage = 30)
         val e = sim(k, BooleanArray(25) { true })!!
@@ -144,11 +144,11 @@ class Fassung073StrategieTest {
         assertEquals(voll.endwert, leicht.endwert, 0.0)
         assertEquals(voll.maxRueckgang, leicht.maxRueckgang, 0.0)
         assertEquals(voll.sharpe, leicht.sharpe, 0.0)
-        // die laufende Rechnung stimmt mit der Formel ueber die Liste ueberein
+        // the running calculation matches the formula over the list
         assertEquals(StrategieLabor.sharpe(voll.renditen), voll.sharpe, 1e-12)
     }
 
-    // Aussagekraft
+    // Significance
 
     @Test fun aussageStufen() {
         assertEquals(StrategieLabor.Aussage.ZU_WENIG, StrategieLabor.aussage(9, 10.0))
@@ -163,11 +163,11 @@ class Fassung073StrategieTest {
     @Test fun aussageEinesErgebnisses() {
         val k = kerzen(handKurse)
         val e = sim(k, handZiel)!!
-        // ein Geschaeft in vier Tagen
+        // one transaction in four days
         assertEquals(StrategieLabor.Aussage.ZU_WENIG, StrategieLabor.aussage(e))
     }
 
-    // Ertragsreihe
+    // Return series
 
     private fun ereignis(tagIndex: Int, betrag: Double) = MarketApi.DividendEvent(beginn + tagIndex * tag, betrag)
 
@@ -181,14 +181,14 @@ class Fassung073StrategieTest {
     @Test fun dividendWirdWiederAngelegtUndNurHaltenBekommtSie() {
         val k = kerzen(List(40) { 100.0 })
         val tr = StrategieLabor.ertragsreihe(k, listOf(ereignis(10, 5.0)))
-        // ab dem Ex-Tag 5 % mehr, davor unveraendert
+        // from the ex-date on 5 % more, before unchanged
         assertEquals(100.0, tr[9].close, 1e-12)
         assertEquals(105.0, tr[10].close, 1e-12)
         assertEquals(105.0, tr.last().close, 1e-12)
         assertEquals(105.0, tr[10].open, 1e-12)
         val halten = sim(tr, BooleanArray(40) { true })!!
         assertEquals(10_500.0, halten.endwert, 1e-9)
-        // Eine Regel, die ueber den Ex-Tag ausserhalb des Marktes ist, bekommt sie nicht
+        // A rule that is out of the market over the ex-date does not get it
         val draussen = sim(tr, BooleanArray(40) { it < 4 || it > 15 })!!
         assertEquals(10_000.0 * 105.0 / 105.0, draussen.endwert, 1e-9)
         assertTrue(halten.endwert > draussen.endwert)
@@ -203,11 +203,11 @@ class Fassung073StrategieTest {
 
     @Test fun unplausibleAusschuettungenZaehlenNicht() {
         val k = kerzen(List(40) { 100.0 })
-        // 80 bei einem Kurs von 100 ist ein Einheitenfehler und wird verworfen, 3 bleibt
+        // 80 at a price of 100 is a unit error and is discarded, 3 stays
         val tr = StrategieLabor.ertragsreihe(k, listOf(ereignis(10, 80.0), ereignis(20, 3.0)))
         assertEquals(100.0, tr[15].close, 1e-12)
         assertEquals(103.0, tr[25].close, 1e-12)
-        // Null, negativ und nicht endlich
+        // Zero, negative and not finite
         val leer = StrategieLabor.ertragsreihe(k, listOf(ereignis(10, 0.0), ereignis(11, -1.0), ereignis(12, Double.NaN)))
         assertEquals(100.0, leer.last().close, 1e-12)
     }
@@ -218,7 +218,7 @@ class Fassung073StrategieTest {
         assertEquals(100.0, tr.last().close, 1e-12)
     }
 
-    // Parameter-Landschaft
+    // Parameter landscape
 
     private fun zufallsReihe(seed: Int, n: Int = 2000): List<Candle> {
         val r = kotlin.random.Random(seed)
@@ -239,8 +239,8 @@ class Fassung073StrategieTest {
             val z = l.zellen.first { it.regel == l.beste }
             assertEquals(l.besteLern.renditeJahr!!, z.lernJahr!!, 1e-12)
             assertEquals(l.bestePruef.renditeJahr!!, z.pruefJahr!!, 1e-12)
-            // Die gewaehlte Variante hat die hoechste Sharpe-Quote im Lernzeitraum, also auch die beste Rendite
-            // unter den Zellen nur dann, wenn beide zusammenfallen; mindestens muss sie in der Menge liegen
+            // The chosen variant has the highest Sharpe ratio in the learning period, so also the best return
+            // among the cells only if both coincide; at least it must be in the set
             assertTrue(l.zellen.all { it.lernJahr != null })
         }
     }
@@ -263,12 +263,12 @@ class Fassung073StrategieTest {
         val zellen = StrategieLabor.varianten(StrategieLabor.Familie.KREUZ).map { StrategieLabor.Zelle(it, 0.0, 0.0) }
         fun kreuz(a: Int, b: Int) = StrategieLabor.Regel(StrategieLabor.Art.KREUZ, a, b)
         assertEquals(8, StrategieLabor.nachbarn(zellen, kreuz(50, 100)).size)
-        // Ecke links oben im Raster: nur (5,30), (10,20), (10,30)
+        // Top left corner of the grid: only (5,30), (10,20), (10,30)
         val ecke = StrategieLabor.nachbarn(zellen, kreuz(5, 20)).map { it.regel }.toSet()
         assertEquals(setOf(kreuz(5, 30), kreuz(10, 20), kreuz(10, 30)), ecke)
-        // Rand: a = 5, b mittendrin
+        // Edge: a = 5, b in the middle
         assertEquals(5, StrategieLabor.nachbarn(zellen, kreuz(5, 100)).size)
-        // Die Variante selbst ist nie ihr Nachbar
+        // The variant itself is never its own neighbor
         assertTrue(StrategieLabor.nachbarn(zellen, kreuz(50, 100)).none { it.regel == kreuz(50, 100) })
     }
 
@@ -282,10 +282,10 @@ class Fassung073StrategieTest {
         fun r(n: Int, a: Int, b: Int) = StrategieLabor.Regel(StrategieLabor.Art.RSI, a, b, n)
         val innen = StrategieLabor.nachbarn(rsi, r(14, 25, 75))
         assertEquals(8, innen.size)
-        // gleiche Laenge n, nie eine andere
+        // same length n, never a different one
         assertTrue(innen.all { it.regel.n == 14 })
         assertEquals(3, StrategieLabor.nachbarn(rsi, r(7, 10, 60)).size)
-        // eine Regel ohne Raster hat keine Nachbarn
+        // a rule without a grid has no neighbors
         assertTrue(StrategieLabor.nachbarn(sma, StrategieLabor.Regel(StrategieLabor.Art.MACD)).isEmpty())
     }
 
@@ -305,16 +305,16 @@ class Fassung073StrategieTest {
             3, s(50), ergebnisMit(0.2), ergebnisMit(0.01), ergebnisMit(0.08), ergebnisMit(0.03), 0.5, 0.0, zellen,
         )
         val (lern, pruef) = StrategieLabor.nachbarVorsprung(l)
-        // Lernen: ((0,10 - 0,08) + (0,14 - 0,08)) / 2, Pruefen: nur 45 hat einen Wert, 0,02 - 0,03
+        // Learning: ((0.10 - 0.08) + (0.14 - 0.08)) / 2, testing: only 45 has a value, 0.02 - 0.03
         assertEquals(0.04, lern!!, 1e-12)
         assertEquals(-0.01, pruef!!, 1e-12)
-        // ohne Halten-Rendite keine Aussage
+        // without a holding return no statement
         val ohne = StrategieLabor.Lotterie(3, s(50), ergebnisMit(0.2), ergebnisMit(0.01), ergebnisMit(null), ergebnisMit(null), 0.5, 0.0, zellen)
         assertNull(StrategieLabor.nachbarVorsprung(ohne).first)
         assertNull(StrategieLabor.nachbarVorsprung(ohne).second)
     }
 
-    // Zufallsvergleich
+    // Random comparison
 
     private fun mitWechseln(n: Int = 2000, seed: Int = 11): List<Candle> {
         val r = kotlin.random.Random(seed)
@@ -352,10 +352,10 @@ class Fassung073StrategieTest {
         for (v in listOf(1, 80, 399, 400, 799)) {
             StrategieLabor.verschieben(ziel, puffer, start, bis, v)
             assertEquals("Marktzeit bei $v", imMarkt, (start - 1 until bis - 1).count { puffer[it] })
-            // Am Schnitt kann hoechstens ein Wechsel dazukommen oder wegfallen
+            // At the cut at most one switch can be added or dropped
             assertTrue("Wechsel bei $v", kotlin.math.abs(wechsel(puffer, start - 1, bis - 1) - wechsel) <= 1)
         }
-        // eine Verschiebung um v schiebt das Muster genau um v Tage
+        // a shift by v moves the pattern by exactly v days
         StrategieLabor.verschieben(ziel, puffer, start, bis, 10)
         assertEquals(ziel[start - 1 + 10], puffer[start - 1])
         assertEquals(ziel[start - 1], puffer[bis - 1 - 10])
@@ -372,7 +372,7 @@ class Fassung073StrategieTest {
         assertEquals(a.anteilBesser, b.anteilBesser, 0.0)
         val c = StrategieLabor.zufallsvergleich(d, z, 0, k.size, kosten, laeufe = 200, seed = 6L)!!
         assertTrue(!a.verteilung.contentEquals(c.verteilung))
-        // aufsteigend sortiert, Zahl der Laeufe stimmt
+        // sorted ascending, number of runs is correct
         assertEquals(200, a.laeufe)
         assertEquals(200, a.verteilung.size)
         for (i in 1 until a.verteilung.size) assertTrue(a.verteilung[i] >= a.verteilung[i - 1])
@@ -383,7 +383,7 @@ class Fassung073StrategieTest {
         val d = StrategieLabor.Daten(k)
         val z = StrategieLabor.ziel(d, StrategieLabor.Regel(StrategieLabor.Art.SMA, 20))
         val v = StrategieLabor.zufallsvergleich(d, z, 0, k.size, StrategieLabor.Kosten(20.0), laeufe = 300)!!
-        // Das Muster passt zu den Kursen, verschoben verliert es den Bezug
+        // The pattern fits the prices, shifted it loses the relation
         assertTrue("Anteil ${v.anteilBesser}", v.anteilBesser < 0.25)
         assertTrue(v.verteilung[v.verteilung.size / 2] < v.regelJahr)
         assertTrue(v.imMarkt > 0.2 && v.imMarkt < 0.9)
@@ -396,7 +396,7 @@ class Fassung073StrategieTest {
         val d = StrategieLabor.Daten(k)
         val z = BooleanArray(1200) { (it / 50) % 2 == 0 }
         val v = StrategieLabor.zufallsvergleich(d, z, 0, k.size, ohneKosten, laeufe = 100)!!
-        // Alles bleibt bei null: kein Muster ist besser
+        // Everything stays at zero: no pattern is better
         assertEquals(0.0, v.regelJahr, 0.0)
         assertEquals(1.0, v.anteilBesser, 0.0)
     }
@@ -436,9 +436,9 @@ class Fassung073StrategieTest {
         }
     }
 
-    // Walk-Forward
+    // Walk-forward
 
-    // Rund 14 Jahre Kalendertage (365 Kerzen je Jahr) mit wechselnden Trends und Rauschen.
+    // About 14 years of calendar days (365 candles per year) with changing trends and noise.
     private fun langeReihe(n: Int = 5200, seed: Int = 21): List<Candle> {
         val r = kotlin.random.Random(seed)
         var p = 100.0
@@ -458,18 +458,18 @@ class Fassung073StrategieTest {
         val wf = StrategieLabor.walkForward(k, 0, wfKosten, StrategieLabor.Familie.DURCHSCHNITT)!!
         val t0 = k[StrategieLabor.EINSCHWINGEN].t
         val jahrMs = 365.25 * 86_400_000.0
-        // 5200 Tage: erstes Pruefjahr nach 250 + 5 Jahren, danach 8 volle Jahre und ein Rest von gut 200 Tagen
+        // 5200 days: first test year after 250 + 5 years, then 8 full years and a remainder of a good 200 days
         assertEquals(StrategieLabor.abIndex(k, t0 + (5 * jahrMs).toLong()), wf.fenster.first().pruefVon)
         assertEquals(k.size, wf.fenster.last().pruefBis)
         for (i in 1 until wf.fenster.size) assertEquals(wf.fenster[i - 1].pruefBis, wf.fenster[i].pruefVon)
-        // Lernfenster rollierend: je fuenf Jahre, jedes ein Jahr spaeter
+        // Learning window rolling: five years each, each one year later
         for ((i, f) in wf.fenster.withIndex()) {
             assertEquals(StrategieLabor.abIndex(k, t0 + (i * jahrMs).toLong()), f.lernVon)
             assertTrue(f.pruefVon > f.lernVon)
             val lernTage = (k[f.pruefVon].t - k[f.lernVon].t) / 86_400_000.0
             assertEquals(5 * 365.25, lernTage, 2.0)
         }
-        // volle Pruefjahre sind ein Jahr lang, nur das letzte ist kuerzer (mindestens 126 Tage)
+        // full test years are one year long, only the last is shorter (at least 126 days)
         for (f in wf.fenster.dropLast(1)) assertEquals(365.25, (k[f.pruefBis].t - k[f.pruefVon].t) / 86_400_000.0, 2.0)
         assertTrue(wf.fenster.last().pruefBis - wf.fenster.last().pruefVon >= 126)
         assertEquals(StrategieLabor.varianten(StrategieLabor.Familie.DURCHSCHNITT).size, wf.varianten)
@@ -480,14 +480,14 @@ class Fassung073StrategieTest {
         val ref = StrategieLabor.walkForward(a, 0, wfKosten, StrategieLabor.Familie.KREUZ)!!
         assertTrue(ref.fenster.size >= 4)
         val s = ref.fenster[2].pruefVon
-        // Ab dem dritten Pruefjahr voellig andere Kurse: Wahl und Lernergebnis der Fenster 0 bis 2 bleiben gleich
+        // Completely different prices from the third test year on: choice and learning result of windows 0 to 2 stay the same
         val b = a.take(s) + a.drop(s).map { it.copy(open = it.open * 3, high = it.high * 3, low = it.low * 3, close = it.close * 3) }
         val neu = StrategieLabor.walkForward(b, 0, wfKosten, StrategieLabor.Familie.KREUZ)!!
         for (i in 0..2) {
             assertEquals("Wahl $i", ref.fenster[i].regel, neu.fenster[i].regel)
             assertEquals("Lernen $i", ref.fenster[i].lern.endwert, neu.fenster[i].lern.endwert, 0.0)
         }
-        // Auch die durchgehende Rechnung bis zum Fenster 2 ist unveraendert
+        // Also the continuous calculation up to window 2 is unchanged
         val zr = ref.zusammen.verlauf
         val zn = neu.zusammen.verlauf
         val bis = ref.fenster[2].pruefVon - ref.fenster[0].pruefVon
@@ -515,7 +515,7 @@ class Fassung073StrategieTest {
         assertEquals(letzter - erster, wf.halten.verlauf.size)
         assertEquals(k[erster].t, wf.zusammen.verlauf.first().first)
         for (i in 1 until wf.zusammen.verlauf.size) assertTrue(wf.zusammen.verlauf[i].first > wf.zusammen.verlauf[i - 1].first)
-        // Nachrechnung: die Lagen der gewaehlten Regeln aneinandergehaengt, eine Rechnung
+        // Recalculation: the positions of the chosen rules strung together, one calculation
         val d = StrategieLabor.Daten(k)
         val z = BooleanArray(k.size)
         for (f in wf.fenster) {
@@ -525,10 +525,10 @@ class Fassung073StrategieTest {
         val nach = StrategieLabor.simulieren(d, z, erster, letzter, wfKosten)!!
         assertEquals(nach.endwert, wf.zusammen.endwert, 1e-9)
         assertEquals(nach.trades, wf.zusammen.trades)
-        // Kaufen und Halten im selben Zeitraum
+        // Buy and hold in the same period
         val halten = StrategieLabor.simulieren(d, BooleanArray(k.size) { true }, erster, letzter, wfKosten)!!
         assertEquals(halten.endwert, wf.halten.endwert, 1e-9)
-        // Die Jahre je Fenster haben frisches Kapital, besserJahre zaehlt Endwert gegen Halten
+        // The years per window have fresh capital, besserJahre counts end value against holding
         assertEquals(wf.fenster.count { it.pruef.endwert > it.halten.endwert }, wf.besserJahre)
     }
 
@@ -543,20 +543,20 @@ class Fassung073StrategieTest {
         val k = langeReihe()
         val wf = StrategieLabor.walkForward(k, 0, wfKosten, StrategieLabor.Familie.DURCHSCHNITT, verankert = true)!!
         for (f in wf.fenster) assertEquals(StrategieLabor.EINSCHWINGEN, f.lernVon)
-        // Das Lernfenster waechst
+        // The learning window grows
         assertTrue(wf.fenster.last().pruefVon - wf.fenster.last().lernVon > wf.fenster.first().pruefVon - wf.fenster.first().lernVon)
     }
 
     @Test fun walkForwardZuWenigKerzen() {
         assertNull(StrategieLabor.walkForward(langeReihe(n = 1500), 0, wfKosten, StrategieLabor.Familie.DURCHSCHNITT))
-        // ein volles Lernfenster, aber kein Pruefjahr mit 126 Tagen mehr
+        // one full learning window, but no test year with 126 days left
         val knapp = langeReihe(n = StrategieLabor.EINSCHWINGEN + (5 * 365.25).toInt() + 100)
         assertNull(StrategieLabor.walkForward(knapp, 0, wfKosten, StrategieLabor.Familie.DURCHSCHNITT))
         assertNull(StrategieLabor.walkForward(langeReihe(), -1, wfKosten, StrategieLabor.Familie.DURCHSCHNITT))
     }
 
     @Test fun walkForwardMitLueckenRichtetSichNachDerZeit() {
-        // Jede dritte Kerze fehlt: die Fenster bleiben ein Kalenderjahr lang
+        // Every third candle is missing: the windows stay one calendar year long
         val voll = langeReihe(n = 6000)
         val k = voll.filterIndexed { i, _ -> i % 3 != 2 }
         val wf = StrategieLabor.walkForward(k, 0, wfKosten, StrategieLabor.Familie.DURCHSCHNITT)!!
@@ -595,7 +595,7 @@ class Fassung073StrategieTest {
     }
 
     @Test fun walkForwardAlleVariantenUeberDreissigJahre() {
-        // 30 Jahre (rund 11000 Kalendertage), 587 Varianten: Dauer als Anhaltspunkt fuer den Rechenaufwand
+        // 30 years (about 11000 calendar days), 587 variants: duration as an indication of the computing effort
         val k = langeReihe(n = 11_000, seed = 5)
         val von = System.nanoTime()
         val wf = StrategieLabor.walkForward(k, 0, wfKosten, StrategieLabor.Familie.ALLE)!!

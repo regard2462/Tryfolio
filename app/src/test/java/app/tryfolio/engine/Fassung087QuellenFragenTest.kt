@@ -4,10 +4,10 @@ import app.tryfolio.engine.QuellenFragen.Frage
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Reihenfolge der einmaligen Fragen, auch nach dem Ueberspringen der Kurzanleitung
+// Order of the one-time questions, also after skipping the quick start guide
 class Fassung087QuellenFragenTest {
     @Test fun nachDemUeberspringenKommtErstYahoo() {
-        // Kurzanleitung uebersprungen: eingerichtet, keine Frage beantwortet
+        // Quick start guide skipped: set up, no question answered
         assertEquals(Frage.YAHOO, QuellenFragen.naechste(true, false, false, false))
     }
 

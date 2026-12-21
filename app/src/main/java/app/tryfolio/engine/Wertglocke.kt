@@ -5,30 +5,30 @@ import app.tryfolio.data.PriceAlert
 import app.tryfolio.market.Rss
 import app.tryfolio.market.Wichtig
 
-// Glocke je Wertpapier (0.77): welche Mitteilungsarten es fuer einen Wert gibt, welche davon an sind und die
-// Zusammenfassung fuer die Liste der Glocken. Jede Art ist ein PriceAlert mit art; Kursmarken und Tagesbewegung
-// bleiben, was sie waren.
+// Bell per security (0.77): which notification types exist for a security, which of them are on and the
+// summary for the list of bells. Each type is a PriceAlert with art; price marks and daily movement
+// remain what they were.
 object Wertglocke {
     enum class Gruppe { KURS, NACHRICHTEN, INSIDER, SIGNALE, TERMINE, WARNZEICHEN }
 
     const val MARKE = "MARKE"
     const val BEWEGUNG = "MOVE"
 
-    // Vorgabe der Tagesbewegung beim Einschalten, Auswahl der Schwellen.
+    // Default of the daily movement when switching it on, choice of thresholds.
     const val BEWEGUNG_STANDARD = 5.0
     val BEWEGUNG_STUFEN = listOf(2.0, 3.0, 5.0, 10.0)
 
     class Eintrag(val gruppe: Gruppe, val arten: List<String>)
 
-    // Art eines Alarms im Sinne der Glocke.
+    // Type of an alert in the sense of the bell.
     fun artVon(a: PriceAlert): String = when {
         a.art.isNotEmpty() -> a.art
         a.tagesProzent > 0 -> BEWEGUNG
         else -> MARKE
     }
 
-    // Arten, die fuer den Wert moeglich sind, in der Reihenfolge der Anzeige; leere Gruppen fehlen.
-    // dividende: ob der Wert Dividende zahlt (null = unbekannt, dann ohne Ex-Tag). us: US-Aktie.
+    // Types possible for the security, in display order; empty groups are missing.
+    // dividende: whether the security pays a dividend (null = unknown, then without ex-date). us: US stock.
     fun moeglich(typ: AssetType, us: Boolean, dividende: Boolean?): List<Eintrag> {
         val aktie = typ == AssetType.STOCK
         val handelbar = typ == AssetType.STOCK || typ == AssetType.ETF || typ == AssetType.CRYPTO
@@ -50,8 +50,8 @@ object Wertglocke {
         return liste
     }
 
-    // Moegliche Arten ergaenzt um Arten, die der Nutzer schon gesetzt hat (ein bestehender Alarm bleibt sichtbar und
-    // abschaltbar, auch wenn die Art inzwischen nicht mehr moeglich scheint).
+    // Possible types supplemented with types the user has already set (an existing alert stays visible and
+    // can be switched off, even if the type no longer seems possible in the meantime).
     fun sichtbar(moeglich: List<Eintrag>, vorhanden: Set<String>): List<Eintrag> {
         val bekannt = moeglich.flatMap { it.arten }.toSet()
         val fehlend = (Alarmarten.ALLE + BEWEGUNG).filter { it in vorhanden && it !in bekannt } + regelArten(vorhanden)
@@ -62,8 +62,8 @@ object Wertglocke {
         }
     }
 
-    // Glocken auf Regeln des Strategietests (RegelGlocke) entstehen dort und stehen hier nur, wenn sie gesetzt sind.
-    // Dazu die Stichwort-Alarme des Volltext-Weckers (Gruppe Warnzeichen).
+    // Bells on rules of the strategy test (RegelGlocke) are created there and appear here only if they are set.
+    // In addition the keyword alerts of the full-text waker (group Warnzeichen).
     fun regelArten(vorhanden: Collection<String>): List<String> =
         vorhanden.filter { RegelGlocke.istArt(it) || app.tryfolio.market.Volltextwecker.istArt(it) }.distinct().sorted()
 
@@ -76,34 +76,34 @@ object Wertglocke {
         else -> Gruppe.WARNZEICHEN
     }
 
-    // Arten, die der Schalter "Alle" betrifft: alle moeglichen ausser den Kursmarken.
-    // Stichwort-Alarme des Volltext-Weckers bleiben aussen vor: der Schalter setzt oder loescht sie nicht.
+    // Types affected by the "Alle" switch: all possible ones except the price marks.
+    // Keyword alerts of the full-text waker are left out: the switch neither sets nor deletes them.
     fun fuerAlle(moeglich: List<Eintrag>): List<String> = moeglich.flatMap { it.arten }.filter { it != MARKE && !app.tryfolio.market.Volltextwecker.istArt(it) }
 
-    // Ob "Alle" an ist: jede dieser Arten ist gesetzt.
+    // Whether "Alle" is on: each of these types is set.
     fun alleAn(moeglich: List<Eintrag>, vorhanden: Set<String>): Boolean {
         val arten = fuerAlle(moeglich)
         return arten.isNotEmpty() && arten.all { it in vorhanden }
     }
 
-    // Alarme eines Werts nach dem Umlegen von Schaltern. an: Arten einschalten (fehlende kommen neu hinzu, schon
-    // vorhandene bleiben mit ihrem Merker), sonst alle Alarme dieser Arten loeschen; Kursmarken nur mit MARKE in arten.
-    // neu liefert den Alarm fuer eine fehlende Art (Kennung und Zeitpunkt vergibt der Aufrufer).
+    // Alerts of a security after flipping switches. an: switch types on (missing ones are added, existing ones
+    // stay with their marker), otherwise delete all alerts of these types; price marks only with MARKE in arten.
+    // neu supplies the alert for a missing type (the caller assigns ID and time).
     fun umlegen(alarme: List<PriceAlert>, symbol: String, arten: Collection<String>, an: Boolean, neu: (String) -> PriceAlert): List<PriceAlert> {
         if (!an) return alarme.filterNot { it.symbol == symbol && artVon(it) in arten }
         val da = alarme.filter { it.symbol == symbol }.map { artVon(it) }.toSet()
         return alarme + arten.filter { it != MARKE && it !in da }.map(neu)
     }
 
-    // Bewegungsalarm auf eine Schwelle setzen: ein vorhandener behaelt Kennung und Meldetag, weitere entfallen.
+    // Set a movement alert to a threshold: an existing one keeps ID and notification day, further ones are removed.
     fun bewegungSetzen(alarme: List<PriceAlert>, symbol: String, prozent: Double, neu: () -> PriceAlert): List<PriceAlert> {
         val vorhanden = alarme.firstOrNull { it.symbol == symbol && artVon(it) == BEWEGUNG }
         val rest = alarme.filterNot { it.symbol == symbol && artVon(it) == BEWEGUNG }
         return rest + (vorhanden?.copy(tagesProzent = prozent) ?: neu().copy(tagesProzent = prozent))
     }
 
-    // Wichtige Schlagzeilen zu einem Wert: von der Nachrichtenseite als wichtig eingestuft, den Wert nennend, hoechstens
-    // zwoelf Stunden alt (wie die Mitteilungen zu Schlagzeilen). Welche schon gemeldet sind, entscheidet der Alarm.
+    // Important headlines on a security: classified as important by the news page, naming the security, at most
+    // twelve hours old (like the notifications for headlines). The alert decides which ones have already been notified.
     fun newsTreffer(eintraege: List<Rss.Eintrag>, wichtige: Set<String>, begriffe: List<String>, jetzt: Long): List<Alarmarten.NewsTreffer> {
         if (begriffe.isEmpty()) return emptyList()
         return eintraege.filter {
@@ -112,13 +112,13 @@ object Wertglocke {
         }.map { Alarmarten.NewsTreffer(it.zeit, it.titel) }
     }
 
-    // Schlagzeilen fuer den News-Kanal ohne die, die in derselben Runde eine Glocke „wichtige Meldungen“ meldet (gleicher
-    // Titel oder dieselbe Geschichte in anderer Formulierung): eine Nachricht loest so nur eine Mitteilung aus.
+    // Headlines for the news channel without those that a „wichtige Meldungen“ bell reports in the same round (same
+    // title or the same story in different wording): a news item thus triggers only one notification.
     fun ohneGlockenNews(melden: List<Rss.Eintrag>, glockenTitel: Collection<String>): List<Rss.Eintrag> =
         if (glockenTitel.isEmpty()) melden
         else melden.filterNot { e -> glockenTitel.any { it == e.titel || Wichtig.gleicheGeschichte(it, e.titel) } }
 
-    // Zeile fuer die Liste der Glocken: aktive Arten in fester Reihenfolge, getrennt durch Mittelpunkte.
+    // Line for the list of bells: active types in fixed order, separated by middle dots.
     fun zusammenfassung(
         alarme: List<PriceAlert>, artName: (String) -> String, marken: (List<Double>) -> String, bewegung: (Double) -> String,
         weitere: ((Int) -> String)? = null, ausgeloest: ((Int) -> String)? = null,
@@ -131,12 +131,12 @@ object Wertglocke {
         alarme.firstOrNull { artVon(it) == BEWEGUNG }?.let { teile += bewegung(it.tagesProzent) }
         val vorhanden = alarme.map { it.art }.toSet()
         for (art in Alarmarten.ALLE + regelArten(vorhanden)) if (art in vorhanden) teile += artName(art)
-        // Mehr als drei Arten: die ersten zwei und die Zahl der uebrigen, damit die Zeile nie abgeschnitten wird
+        // More than three types: the first two and the number of the others, so that the line is never cut off
         val gezeigt = if (teile.size > 3 && weitere != null) teile.take(2) + weitere(teile.size - 2) else teile
         return gezeigt.joinToString("  ")
     }
 
-    // Werte mit mindestens einem Alarm, in der Reihenfolge des ersten Alarms.
+    // Securities with at least one alert, in the order of the first alert.
     fun werte(alarme: List<PriceAlert>): List<Pair<String, String>> =
         alarme.filter { it.symbol.isNotBlank() }.distinctBy { it.symbol }.map { it.symbol to it.name }
 }

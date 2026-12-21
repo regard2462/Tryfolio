@@ -4,17 +4,17 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import java.text.Normalizer
 
-// Gemeinsames fuer den Abschnitt Risiken im Laenderblatt: Laendernamen der Quellen, Zwischenspeicher-Format,
-// Governance-Rang und strukturelle Hinweise aus Weltbank-Zahlen.
+// Shared things for the section Risks in the country sheet: country names of the sources, cache format,
+// governance rank and structural notes from World Bank figures.
 object Laenderrisiken {
-    // Namen ohne Akzente, Satzzeichen und fuehrendes "The", fuer den Vergleich mit Namen aus Wikipedia, US-Hinweisen usw.
+    // Names without accents, punctuation and leading "The", for comparison with names from Wikipedia, US advisories etc.
     fun norm(name: String): String {
         val ohne = Normalizer.normalize(name, Normalizer.Form.NFKD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
         val klein = ohne.lowercase().trim().removePrefix("the ")
         return klein.filter { it in 'a'..'z' || it in '0'..'9' }
     }
 
-    // Weitere Schreibweisen je ISO-alpha-3-Kennung (nach norm), wo die Quellen vom Namen im Globus abweichen.
+    // Further spellings per ISO alpha-3 code (after norm) where the sources differ from the name on the globe.
     private val ALIAS: Map<String, List<String>> = mapOf(
         "BRN" to listOf("Brunei Darussalam"), "CPV" to listOf("Cabo Verde"), "CHN" to listOf("China"),
         "COG" to listOf("Congo", "Republic of Congo", "Republic of the Congo"), "COD" to listOf("DR Congo", "Congo Democratic Republic"),
@@ -26,7 +26,7 @@ object Laenderrisiken {
         "SWZ" to listOf("Eswatini", "Swaziland"), "ESH" to listOf("Sahrawi Arab Democratic Republic"), "RUS" to listOf("Russian Federation"),
     )
 
-    // Alle Schluessel (norm), unter denen ein Land in den Namenstabellen der Quellen stehen kann.
+    // All keys (norm) under which a country can appear in the name tables of the sources.
     fun schluessel(land: GlobusLand): List<String> =
         (listOf(land.en, land.de) + (ALIAS[land.a3] ?: emptyList())).map(::norm).distinct()
 
@@ -35,15 +35,15 @@ object Laenderrisiken {
     fun <T> schreiben(ser: KSerializer<T>, x: T): String = json.encodeToString(ser, x)
     fun <T> lesen(ser: KSerializer<T>, text: String): T? = runCatching { json.decodeFromString(ser, text) }.getOrNull()
 
-    // ---- Governance (Weltbank WGI) ----
+    // ---- Governance (World Bank WGI) ----
 
-    // Kuerzel der sechs Dimensionen; Kennung "GOV_WGI_<kuerzel>.SC" in Quelle 3, Wert 0 bis 100.
+    // Abbreviations of the six dimensions; ID "GOV_WGI_<kuerzel>.SC" in source 3, value 0 to 100.
     val WGI = listOf("PV", "GE", "RQ", "RL", "CC", "VA")
     fun wgiKennung(k: String) = "GOV_WGI_$k.SC"
 
     class Rang(val perzentil: Int, val jahr: Int?)
 
-    // Anteil der uebrigen Laender (0 bis 100), die schlechter abschneiden; jahr nur, wenn nicht das juengste der Reihe.
+    // Share of the other countries (0 to 100) that do worse; jahr only if not the most recent of the series.
     fun perzentil(r: Weltbank.Reihe, a3: String): Rang? {
         val w = r.werte[a3] ?: return null
         val alle = r.werte.values
@@ -56,11 +56,11 @@ object Laenderrisiken {
     fun jahrWennAlt(r: Weltbank.Reihe, w: Weltbank.Wert): Int? =
         if (w.jahr < (r.werte.values.maxOfOrNull { it.jahr } ?: w.jahr)) w.jahr else null
 
-    // ---- Strukturelle Hinweise ----
+    // ---- Structural notes ----
 
     enum class Art { RESERVEN, ROHSTOFF, JUGEND, ALTER, AUSLAND }
 
-    // a und b je nach Art: Rohstoff = Brennstoffe und Erze/Metalle in Prozent der Warenausfuhr; Jugend: b = Weltwert.
+    // a and b depending on the kind: commodities = fuels and ores/metals in percent of goods exports; youth: b = world value.
     class Hinweis(val art: Art, val wert: Double, val jahr: Int?, val a: Double? = null, val b: Double? = null)
 
     const val KENN_RESERVEN = "FI.RES.TOTL.MO"
@@ -70,9 +70,9 @@ object Laenderrisiken {
     const val KENN_ALTER = "SP.POP.65UP.TO.ZS"
     const val KENN_AUSLAND = "DT.DOD.DECT.GN.ZS"
 
-    // Schwellen mit Beleg: Reserven unter drei Monaten Importe (IWF-Faustregel), Rohstoffe ab 20 % der Exporte (IWF-Definition
-    // rohstoffreich), Anteil 65+ ab 14 % (gaengige Einteilung "aged society"). Jugendarbeitslosigkeit und Auslandsschulden
-    // haben keine belegte Schwelle und stehen als Zahl da.
+    // Thresholds with evidence: reserves below three months of imports (IMF rule of thumb), commodities from 20 % of exports (IMF definition
+    // of resource-rich), share of 65+ from 14 % (common classification "aged society"). Youth unemployment and external debt
+    // have no documented threshold and are shown as a number.
     const val SCHWELLE_RESERVEN = 3.0
     const val SCHWELLE_ROHSTOFF = 20.0
     const val SCHWELLE_ALTER = 14.0

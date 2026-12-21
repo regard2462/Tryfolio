@@ -9,18 +9,18 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.92: Ampeln fuer Bewertung, Bilanz und Wachstum, Richtung der Leerverkaeufe, Zahlen gegen die Erwartung.
+// Version 5.92: traffic lights for valuation, balance sheet and growth, direction of short sales, figures against expectation.
 class Fassung592BewertungTest {
 
     @Test fun bewertungsampel() {
         assertEquals(Ampel.GRUEN, Bewertungsblick.bewertung(12.0, 15.0, null).ampel)
         assertEquals(Ampel.GELB, Bewertungsblick.bewertung(12.0, 9.0, null).ampel)
         assertEquals(Ampel.ROT, Bewertungsblick.bewertung(12.0, 2.0, 20.0).ampel)
-        // Ohne bisheriges Wachstum zaehlt das erwartete
+        // Without previous growth the expected one counts
         val e = Bewertungsblick.bewertung(12.0, null, 13.0)
         assertEquals(Ampel.GRUEN, e.ampel)
         assertEquals(13.0, e.vergleich!!, 1e-9)
-        // Ohne Vergleich nur das noetige Wachstum
+        // Without comparison only the required growth
         assertEquals(Ampel.GRUEN, Bewertungsblick.bewertung(2.0, null, null).ampel)
         assertEquals(Ampel.GELB, Bewertungsblick.bewertung(8.0, null, null).ampel)
         assertEquals(Ampel.ROT, Bewertungsblick.bewertung(15.0, null, null).ampel)
@@ -29,15 +29,15 @@ class Fassung592BewertungTest {
     @Test fun fairerWertPasstZumEingepreistenWachstum() {
         val kgv = 30.0
         val noetig = ReverseDcf.wachstum(kgv, Bewertungsblick.RENDITE, Bewertungsblick.ZIEL_KGV, Bewertungsblick.JAHRE)!!.wachstum
-        // Beim eingepreisten Wachstum ist der faire Wert der Kurs
+        // At the priced-in growth the fair value is the price
         assertEquals(150.0, Bewertungsblick.fairerWert(150.0, kgv, noetig)!!, 1e-6)
         assertTrue(Bewertungsblick.fairerWert(150.0, kgv, noetig + 5)!! > 150.0)
         assertTrue(Bewertungsblick.fairerWert(150.0, kgv, noetig - 5)!! < 150.0)
-        // Gleich dem fairen Wert der Werkzeuge bei gleichen Annahmen
+        // Equals the fair value of the tools with the same assumptions
         val f = Analysis.fairValue(eps = 5.0, price = 150.0, growth = 9.0, years = 10, exitPe = 15.0, required = 8.0)!!
         assertEquals(f.fair, Bewertungsblick.fairerWert(150.0, kgv, 9.0)!!, 1e-6)
         assertNull(Bewertungsblick.fairerWert(150.0, -3.0, 9.0))
-        // Annahme begrenzt
+        // Assumption capped
         assertEquals(25.0, Bewertungsblick.annahme(60.0)!!, 1e-9)
         assertEquals(0.0, Bewertungsblick.annahme(-8.0)!!, 1e-9)
         assertNull(Bewertungsblick.annahme(null))
@@ -53,11 +53,11 @@ class Fassung592BewertungTest {
     )
 
     @Test fun bilanzampel() {
-        // Neun von neun, sichere Zone: gruen, gute Gruende zuerst, hoechstens drei
+        // Nine of nine, safe zone: green, good reasons first, at most three
         val stark = Bewertungsblick.bilanz(piotroski(), altman(Qualitaet.Zone.SICHER))!!
         assertEquals(Ampel.GRUEN, stark.ampel)
         assertEquals(listOf(Grund.PROFITABEL, Grund.SCHULDEN_SINKEN, Grund.GEWINNE_STEIGEN), stark.gruende)
-        // Schwach (drei von neun): rot, schlechte Gruende zuerst
+        // Weak (three of nine): red, bad reasons first
         val schwach = Bewertungsblick.bilanz(
             piotroski(Punkt.RENDITE to false, Punkt.CASHFLOW to false, Punkt.RENDITE_STEIGT to false, Punkt.SCHULDEN_SINKEN to false,
                 Punkt.LIQUIDITAET_STEIGT to false, Punkt.KEINE_NEUEN_AKTIEN to false),
@@ -65,18 +65,18 @@ class Fassung592BewertungTest {
         )!!
         assertEquals(Ampel.ROT, schwach.ampel)
         assertEquals(listOf(Grund.VERLUST, Grund.SCHULDEN_STEIGEN, Grund.GEWINNE_SINKEN), schwach.gruende)
-        // Gefaehrdete Zone macht rot, auch bei gutem F-Score
+        // Distress zone makes red, even with a good F-score
         val gefaehrdet = Bewertungsblick.bilanz(piotroski(), altman(Qualitaet.Zone.GEFAEHRDET))!!
         assertEquals(Ampel.ROT, gefaehrdet.ampel)
         assertEquals(Grund.PLEITE_RISIKO, gefaehrdet.gruende.first())
-        // Mittel: gelb, ein guter Punkt, dann die schlechten
+        // Medium: yellow, one good point, then the bad ones
         val mittel = Bewertungsblick.bilanz(
             piotroski(Punkt.SCHULDEN_SINKEN to false, Punkt.RENDITE_STEIGT to false, Punkt.LIQUIDITAET_STEIGT to false, Punkt.MARGE_STEIGT to false),
             altman(Qualitaet.Zone.GRAU),
         )!!
         assertEquals(Ampel.GELB, mittel.ampel)
         assertEquals(listOf(Grund.PROFITABEL, Grund.SCHULDEN_STEIGEN, Grund.GEWINNE_SINKEN), mittel.gruende)
-        // Nur Altman
+        // Only Altman
         assertEquals(Ampel.GRUEN, Bewertungsblick.bilanz(null, altman(Qualitaet.Zone.SICHER))!!.ampel)
         assertEquals(Ampel.GELB, Bewertungsblick.bilanz(null, altman(Qualitaet.Zone.GRAU))!!.ampel)
         assertNull(Bewertungsblick.bilanz(null, null))
@@ -111,7 +111,7 @@ class Fassung592BewertungTest {
         val schlechter = Bewertungsblick.ueberraschung(0.9, 1.0)!!
         assertEquals(Ampel.ROT, schlechter.ampel)
         assertEquals(-10.0, schlechter.abweichung, 1e-9)
-        // Erwarteter Verlust, kleinerer Verlust eingetreten: besser
+        // Loss expected, smaller loss occurred: better
         val verlust = Bewertungsblick.ueberraschung(-0.4, -0.5)!!
         assertEquals(Ampel.GRUEN, verlust.ampel)
         assertEquals(20.0, verlust.abweichung, 1e-9)

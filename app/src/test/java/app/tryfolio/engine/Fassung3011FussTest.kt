@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [30.11.] Fusszeile mit Offenlegungstext (nur offene Fassung): Der Text bleibt auf der Seite, auch mit langem Kursstand und in beiden Sprachen.
+// [30.11.] Footer with disclosure text (open version only): the text stays on the page, even with a long price state and in both languages.
 class Fassung3011FussTest {
 
     private fun daten(kursStand: String) = ExportDaten(

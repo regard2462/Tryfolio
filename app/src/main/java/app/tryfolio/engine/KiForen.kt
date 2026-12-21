@@ -3,29 +3,29 @@ package app.tryfolio.engine
 import app.tryfolio.engine.RedditAuswertung.Beitrag
 import app.tryfolio.engine.Stimmungsbarometer.Barometer
 
-// KI-Foren: Stimmung in acht Reddit-Foren zu KI, gerechnet auf dem Geraet aus den neuesten Beitraegen (eigener Reddit-Zugang
-// ueber die Schnittstelle von Reddit oder das Archiv Arctic Shift, market/KiForenAbruf.kt). Drei Messgroessen, alle mit Wortregeln ohne Modell:
-// 1. Aktivitaet je Forum: Beitraege der letzten 24 Stunden gegen den Schnitt je 24 Stunden der bis zu 13 Tage davor.
-// 2. Nennungen boersennotierter KI-Werte in Titel und Text (Name, Kuerzel, uebliche Schreibweisen).
-// 3. Ton: Woerter der Zuversicht gegen Woerter der Sorge, nur in Beitraegen mit Boersenbezug. Grob, keine Empfehlung.
+// AI forums: sentiment in eight Reddit forums on AI, computed on the device from the newest posts (own Reddit access
+// via Reddit's API or the Arctic Shift archive, market/KiForenAbruf.kt). Three measures, all with word rules without a model:
+// 1. Activity per forum: posts of the last 24 hours against the average per 24 hours of the up to 13 days before.
+// 2. Mentions of listed AI stocks in title and text (name, symbol, usual spellings).
+// 3. Tone: words of confidence against words of concern, only in posts with a market connection. Rough, no recommendation.
 object KiForen {
 
     const val TAG = 86_400_000L
 
-    // Foren, die geprueft und fuer oeffentlich befunden wurden (Archiv kennt sie alle, Probeabruf 17.11.2026).
+    // Forums that were checked and found to be public (the archive knows them all, test fetch 17.11.2026).
     val SUBS = listOf("LocalLLaMA", "artificial", "AI_Agents", "MachineLearning", "ChatGPT", "singularity", "OpenAI", "NVDA_Stock")
 
-    // In diesen Foren hat jeder Beitrag Boersenbezug.
+    // In these forums every post has a market connection.
     private val BOERSEN_SUBS = setOf("nvda_stock")
 
-    // Wie weit der Abruf zurueckreichen soll: 24 Stunden plus 13 Tage Vergleich.
+    // How far back the fetch should reach: 24 hours plus 13 days of comparison.
     const val TAGE = 14
 
-    // Mindestzahl Beitraege mit klarem Ton fuer den Wert (sieben Tage) und fuer einen Punkt im Verlauf (ein Tag).
+    // Minimum number of posts with a clear tone for the value (seven days) and for a point in the history (one day).
     const val MIN_RICHTUNG = 20
     const val MIN_TAG = 8
 
-    // Zeitpunkt als ISO-Text (UTC), fuer den Parameter before der Abfrage; ohne java.time.
+    // Point in time as ISO text (UTC), for the query's before parameter; without java.time.
     fun iso(ms: Long): String {
         val s = ms.floorDiv(1000L)
         val tage = s.floorDiv(86_400L)
@@ -43,14 +43,14 @@ object KiForen {
         return "${y.toString().padStart(4, '0')}-${z2(m)}-${z2(d)}T${z2(rest / 3600)}:${z2(rest % 3600 / 60)}:${z2(rest % 60)}Z"
     }
 
-    // ---- Werte ----
+    // ---- Stocks ----
 
-    // sicher: Namen und Schreibweisen, die in jeder Schreibung den Wert meinen (Gross- und Kleinschreibung egal).
-    // gross: Namen, die nur gross geschrieben zaehlen (sonst gewoehnliches Wort).
-    // kontext: Namen, die nur mit Wertpapierwort dahinter zaehlen (Meta, Arm, Oracle, Apple).
-    // folge: weitere Woerter hinter einem Kontextnamen, die ihn als Firma ausweisen.
-    // kuerzel: Kuerzel in Grossbuchstaben ab drei Buchstaben. Mit Dollarzeichen zaehlt jedes Kuerzel (symbol, kuerzel, nurDollar).
-    // nicht: Woerter direkt hinter einem Namen, die ihn ausschliessen (Amazon Regenwald). davor: Woerter direkt davor.
+    // sicher: names and spellings that mean the stock however they are written (case does not matter).
+    // gross: names that only count when capitalised (otherwise an ordinary word).
+    // kontext: names that only count with a security word after them (Meta, Arm, Oracle, Apple).
+    // folge: further words after a context name that identify it as a company.
+    // kuerzel: symbols in capital letters of three letters or more. With a dollar sign every symbol counts (symbol, kuerzel, nurDollar).
+    // nicht: words directly after a name that rule it out (Amazon Regenwald). davor: words directly before.
     class Wert(
         val symbol: String, val name: String,
         sicher: List<String> = emptyList(), gross: List<String> = emptyList(), kontext: List<String> = emptyList(),
@@ -72,7 +72,7 @@ object KiForen {
             RegexOption.IGNORE_CASE,
         )
 
-        // Woerter direkt hinter dem Treffer (ein „'s“ davor zaehlt nicht) und direkt davor.
+        // Words directly after the match (a „'s“ before them does not count) and directly before.
         private fun nach(text: String, m: MatchResult): List<String> {
             val ende = m.range.last + 1
             val roh = text.substring(ende, minOf(text.length, ende + 40))
@@ -100,7 +100,7 @@ object KiForen {
 
     private val WORT = Regex("[\\p{L}\\p{N}]+")
 
-    // Woerter hinter einem Kontextnamen, die ihn als Wertpapier ausweisen.
+    // Words after a context name that identify it as a security.
     private val KONTEXT_NACH = setOf(
         "stock", "stocks", "shares", "share", "earnings", "ticker", "capex", "revenue", "guidance", "valuation", "calls", "puts", "price",
     )
@@ -134,12 +134,12 @@ object KiForen {
         Wert("SOUN", "SoundHound", sicher = listOf("soundhound", "soun")),
     )
 
-    // Werte, die ein Text nennt (Titel und Text zusammen).
+    // Stocks that a text names (title and text together).
     fun erkennen(text: String): Set<String> = WERTE.filter { it.nennt(text) }.map { it.symbol }.toSet()
 
-    // ---- Ton ----
+    // ---- Tone ----
 
-    // Boersenbegriffe: ohne einen genannten Wert zaehlt ein Beitrag nur mit einem davon fuer den Ton.
+    // Market terms: without a named stock a post only counts for the tone if it has one of these.
     private val BOERSE_WOERTER = setOf(
         "stock", "stocks", "shares", "invest", "investor", "investors", "investing", "investment", "valuation", "earnings", "nasdaq",
         "ipo", "etf", "portfolio", "dividend", "wallstreet", "bubble", "overvalued", "undervalued",
@@ -161,12 +161,12 @@ object KiForen {
 
     private fun woerter(text: String): Set<String> = WORT.findAll(text.lowercase()).map { it.value }.toSet()
 
-    // 1 eher zuversichtlich, -1 eher besorgt, 0 ohne klaren Ton oder ohne Boersenbezug.
+    // 1 rather confident, -1 rather concerned, 0 without a clear tone or without a market connection.
     fun ton(b: Beitrag): Int {
         val text = b.titel + "\n" + b.text
         val klein = text.lowercase()
         val w = woerter(text)
-        // Ein genannter Wert allein reicht nicht (Nvidia-Treiber, Grafikkarten): es braucht ein Boersenwort
+        // A named stock alone is not enough (Nvidia drivers, graphics cards): it needs a market word
         val boerse = b.sub.lowercase() in BOERSEN_SUBS || w.any { it in BOERSE_WOERTER } || BOERSE_PHRASEN.any { klein.contains(it) }
         if (!boerse) return 0
         val auf = w.count { it in ZUVERSICHT } + ZUVERSICHT_PHRASEN.count { klein.contains(it) }
@@ -178,14 +178,14 @@ object KiForen {
         }
     }
 
-    // ---- Auswertung ----
+    // ---- Evaluation ----
 
-    // Beitraege eines Forums aus dem Abruf; gekappt: der Abruf endete vor dem gewuenschten Zeitraum (Obergrenze der Seiten).
+    // A forum's posts from the fetch; gekappt: the fetch ended before the desired period (page limit).
     class SubAbruf(val sub: String, val beitraege: List<Beitrag>, val gekappt: Boolean)
 
-    // Zahlen eines Forums. schnitt: Beitraege je 24 Stunden aus den vollstaendig abgedeckten frueheren Tagen, null bei weniger
-    // als zwei solchen Tagen. tag24Voll / tage7Voll: der Abruf deckt die 24 Stunden / sieben Tage ganz ab, sonst sind die Zahlen
-    // Untergrenzen. aktivitaet: Abweichung der 24 Stunden vom Schnitt als Bruch (0,4 = 40 % mehr), null ohne Vergleich.
+    // Numbers of one forum. schnitt: posts per 24 hours from the fully covered earlier days, null with fewer
+    // than two such days. tag24Voll / tage7Voll: the fetch covers the 24 hours / seven days completely, otherwise the numbers are
+    // lower bounds. aktivitaet: deviation of the 24 hours from the average as a fraction (0.4 = 40 % more), null without comparison.
     class SubLage(
         val sub: String, val beitraege24: Int, val beitraege7: Int, val kommentare24: Int, val kommentare7: Int,
         val schnitt: Double?, val tag24Voll: Boolean, val tage7Voll: Boolean,
@@ -195,7 +195,7 @@ object KiForen {
 
     class Nennung(val symbol: String, val name: String, val h24: Int, val t7: Int)
 
-    // aktivitaet: alle Foren mit Vergleich zusammen, als Bruch; null ohne Vergleich.
+    // aktivitaet: all forums with a comparison together, as a fraction; null without comparison.
     class Ergebnis(
         val barometer: Barometer?, val subs: List<SubLage>, val nennungen: List<Nennung>,
         val beitraege24: Int, val beitraege7: Int, val aktivitaet: Double?, val mitTon: Int, val tage7Voll: Boolean,
@@ -203,20 +203,20 @@ object KiForen {
 
     private fun tonStufe(wert: Double) = Stimmungsbarometer.stufe(wert)
 
-    // Null ohne Beitraege.
+    // Null without posts.
     fun auswerten(abrufe: List<SubAbruf>, jetzt: Long): Ergebnis? {
         if (abrufe.all { it.beitraege.isEmpty() }) return null
         val subs = ArrayList<SubLage>()
         val h24 = HashMap<String, Int>()
         val t7 = HashMap<String, Int>()
         val gesehen = HashSet<String>()
-        // Ton je Tag (0 = letzte 24 Stunden) ueber Foren, die diesen Tag ganz abdecken
+        // Tone per day (0 = last 24 hours) over forums that fully cover that day
         val auf = IntArray(TAGE)
         val ab = IntArray(TAGE)
         for (a in abrufe) {
             val liste = a.beitraege.distinctBy { it.id }
             val aelteste = liste.minOfOrNull { it.zeit.takeIf { z -> z > 0 } ?: Long.MAX_VALUE } ?: Long.MAX_VALUE
-            // Tag i ist ganz abgedeckt, wenn der Abruf mindestens bis zu seinem Beginn reicht
+            // Day i is fully covered if the fetch reaches at least to its beginning
             fun voll(i: Int) = !a.gekappt || aelteste <= jetzt - (i + 1) * TAG
             val n = IntArray(TAGE)
             val k = IntArray(TAGE)
@@ -226,7 +226,7 @@ object KiForen {
                 if (i >= TAGE) continue
                 n[i]++
                 k[i] += b.kommentare.coerceAtLeast(0)
-                // Nennungen zaehlen je Beitrag und Wert einmal, auch wenn ein Beitrag in zwei Foren steht
+                // Mentions count once per post and stock, even if a post appears in two forums
                 if (i < 7 && gesehen.add(b.id)) {
                     for (s in erkennen(b.titel + "\n" + b.text)) {
                         t7[s] = (t7[s] ?: 0) + 1
@@ -247,7 +247,7 @@ object KiForen {
         else mitVergleich.sumOf { it.beitraege24 } / mitVergleich.sumOf { it.schnitt!! } - 1.0
         val nennungen = WERTE.mapNotNull { w -> t7[w.symbol]?.let { Nennung(w.symbol, w.name, h24[w.symbol] ?: 0, it) } }
             .sortedWith(compareByDescending<Nennung> { it.t7 }.thenByDescending { it.h24 }.thenBy { it.name })
-        // Wert: Ton der letzten sieben Tage; Verlauf: ein Punkt je Tag mit genug Beitraegen
+        // Stock: tone of the last seven days; history: one point per day with enough posts
         val auf7 = auf.take(7).sum()
         val ab7 = ab.take(7).sum()
         val mitTon = auf7 + ab7

@@ -19,9 +19,9 @@ import app.tryfolio.i18n.Basis0712Texte
 import app.tryfolio.i18n.Quelle086Texte
 import app.tryfolio.ui.umbruch.Text
 
-// [0.88] Abweichungsmarke an einer Kennzahl der Finanzen: Weicht der Import mit eigenem Schluessel (FMP, EODHD) deutlich vom Wert der SEC
-// ab (engine/QuellenAbweichung.kt), steht unter der Bezeichnung ein kleiner Punkt mit "SEC weicht ab". Ein Tipp auf die Zeile zeigt beide
-// Werte mit Quelle: der Import mit Anbieter, die SEC mit Formular, Periode und Einreichung samt Link ins EDGAR-Archiv.
+// [0.88] Deviation mark on a metric of the financials: if the import with own key (FMP, EODHD) deviates clearly from the SEC value
+// (engine/QuellenAbweichung.kt), a small dot with "SEC weicht ab" appears under the label. A tap on the row shows both
+// values with source: the import with provider, the SEC with form, period and filing including a link into the EDGAR archive.
 
 @Composable
 internal fun AbweichungMarke(modifier: Modifier = Modifier) {
@@ -33,7 +33,7 @@ internal fun AbweichungMarke(modifier: Modifier = Modifier) {
     }
 }
 
-// betrag: Zahl in der Waehrung der Seite (SeitenWaehrung.kompakt); Werte stehen je in einer Zeile mit der Bezeichnung links
+// betrag: number in the page's currency (SeitenWaehrung.kompakt); values are each on one line with the label on the left
 @Composable
 internal fun AbweichungDetail(a: QuellenAbweichung.Abweichung, cik: String, betrag: (Double) -> String, modifier: Modifier = Modifier) {
     val de = istDeutsch()
@@ -58,5 +58,5 @@ internal fun AbweichungDetail(a: QuellenAbweichung.Abweichung, cik: String, betr
     }
 }
 
-// Ladeweg der Marken; die Bildtests setzen einen Ersatz ohne Netz
+// Loading path of the marks; the screenshot tests set a substitute without network
 internal var abweichungLader: suspend (app.tryfolio.AppState, String) -> app.tryfolio.AbweichungsMarken? = { s, sym -> s.quellenAbweichung(sym) }

@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Ansteckung ueber Verflechtungen (0.88 Welle 2): welche Verbindungen zaehlen, welche Warnzeichen zaehlen, Frist von 12 Monaten.
+// Contagion through interconnections (0.88 wave 2): which links count, which warning signs count, a period of 12 months.
 class Fassung088W2AnsteckungTest {
     private val stand = "2026-11-26"
     private val heuteIso = "2026-12-08"
@@ -52,7 +52,7 @@ class Fassung088W2AnsteckungTest {
         assertEquals(Bezug.ZULIEFERER, nachId["LIEF"])
         assertEquals(Bezug.KUNDE, nachId["KUNDE"])
         assertEquals(Bezug.GROSSAKTIONAER, nachId["GROSS"])
-        // Konkurrent, Fonds mit 7 Prozent, Firma ohne Kuerzel und Person zaehlen nicht
+        // Competitor, fund with 7 percent, company without ticker and person do not count
         assertEquals(setOf("LIEF", "KUNDE", "GROSS"), nachId.keys)
     }
 
@@ -86,7 +86,7 @@ class Fassung088W2AnsteckungTest {
         val t = Ansteckung.treffer(
             p, mapOf("LIEF" to listOf(w(400), w(30, "KORREKTUR")), "KND" to listOf(w(400)), "GRS" to emptyList()), heute,
         )
-        // KND nur mit einem Warnzeichen vor mehr als 365 Tagen: kein Treffer. LIEF mit dem juengeren.
+        // KND only with a warning sign more than 365 days ago: no match. LIEF with the more recent one.
         assertEquals(listOf("LIEF"), t.map { it.partner.id })
         assertEquals(listOf("KORREKTUR"), t.single().warnungen.map { it.art })
         assertEquals(heute - 30, t.single().juengster)

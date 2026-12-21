@@ -13,30 +13,30 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-// Tor fuer aufgeklappte Bloecke mit mehreren ladenden Karten (Unternehmen, Hintergrund, 0.81). Karten, die spaeter fertig
-// werden, schoeben sonst die frueheren kurz nach unten. Wie in AbhaengigkeitenKarte: Aufgeklappt steht zuerst eine
-// Zeile "wird geladen", dann kommt alles auf einmal in fester Reihenfolge. Nach TOR_FRIST_MS steht, was da ist; was
-// danach noch kommt, ordnet sich an seinem Platz in derselben Reihenfolge ein.
-// Die Karten selbst laden weiter ueber ihre Ladeeintraege (leere Eintraege), die vor dem Tor stehen und immer
-// aufgebaut sind; nur ihre Zeilen und die einzeiligen Karten stehen hinter dem Tor.
+// Gate for expanded blocks with several loading cards (company, background, 0.81). Cards that finish
+// later would otherwise briefly push the earlier ones down. As in AbhaengigkeitenKarte: when expanded there is first a
+// line "wird geladen" (loading), then everything comes at once in a fixed order. After TOR_FRIST_MS what is there is shown; what
+// still comes after that fits into its place in the same order.
+// The cards themselves keep loading via their loading entries (empty entries), which come before the gate and are always
+// composed; only their rows and the one-line cards are behind the gate.
 
 internal const val TOR_FRIST_MS = 3_000L
 
-// Kurze Pause, in der alle Karten ihren Ladezustand anlegen (sie bauen im selben Durchgang auf).
+// Short pause in which all cards create their loading state (they compose in the same pass).
 private const val TOR_ANLAUF_MS = 250L
 
-// Ob das Tor des Blocks offen ist. Liest den Zustand der Seite, daher in der Liste und im Aufbau lesbar.
+// Whether the block's gate is open. Reads the page state, therefore readable in the list and during composition.
 internal fun SeitenMerker.torOffen(id: String): Boolean = zustand("tor/$id") { false }.value
 
-// Lade-Eintrag des Tors: zeigt die Zeile "wird geladen", bis das Tor offen ist. Das Warten laeuft im Bereich der Seite
-// und endet, sobald alle genannten Ladezustaende (Schluessel "…/geladen") fertig sind, spaetestens nach der Frist.
-// Ladezustaende, die es in diesem Block nicht gibt (Karte nicht aufgebaut), zaehlen als fertig.
+// Loading entry of the gate: shows the line "wird geladen" until the gate is open. The waiting runs in the page scope
+// and ends as soon as all named loading states (keys "…/geladen") are done, at the latest after the deadline.
+// Loading states that do not exist in this block (card not composed) count as done.
 @Composable
 internal fun BlockTorLader(merker: SeitenMerker, id: String, geladen: List<String>) {
     val tor = merker.zustand("tor/$id") { false }
     if (tor.value) return
     LaunchedEffect(merker, id) {
-        // Ohne Bereich der Seite (Vorschau, Test) gibt es nichts abzuwarten
+        // Without a page scope (preview, test) there is nothing to wait for
         if (merker.bereich == null) { tor.value = true; return@LaunchedEffect }
         merker.starte("tor/$id") {
             delay(TOR_ANLAUF_MS)

@@ -10,9 +10,9 @@ import app.tryfolio.ui.SignaleAnzeige
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: Zustand "Wertpapierseite lädt". Einschätzungen mit Beschriftung und Platzhalter-Chips, darunter die Gerüste
- * der datenabhängigen Abschnitte und die Platzhalterzeilen einer Liste. Das Gegenstück "geladen" zeigt SignaleBildTest.
- * Erfundene Texte, ohne Netz, Deutsch und Englisch, hell und dunkel, Schrift 1,0 und 1,3.
+ * Tryfolio 0.86: state "security page loading". Assessments with label and placeholder chips, below them the skeletons
+ * of the data-dependent sections and the placeholder rows of a list. SignaleBildTest shows the counterpart "loaded".
+ * Made-up texts, without network, German and English, light and dark, font scale 1.0 and 1.3.
  */
 class Fassung0112LaedtBildTest : BildTestBasis() {
 

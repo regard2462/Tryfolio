@@ -14,9 +14,9 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.round
 
-// [0.77] Erklaer-Assistent mit eigenem Schluessel. Die App schickt die gerade sichtbaren Zahlen als Text an den Anbieter, den
-// die Person unter Zugaenge gewaehlt hat (Anthropic oder eine OpenAI-kompatible Adresse), und zeigt die Antwort. Der
-// Schluessel geht nur in die Kopfzeile dieses einen Anbieters. Kein Depotbestand und keine persoenliche Angabe im Kontext.
+// [0.77] Explanation assistant with one's own key. The app sends the currently visible numbers as text to the provider the
+// person has chosen under access credentials (Anthropic or an OpenAI-compatible address), and shows the answer. The
+// key only goes into the header of this one provider. No portfolio holdings and no personal data in the context.
 object Erklaerer {
     const val ANTHROPIC = "anthropic"
     const val OPENAI = "openai"
@@ -26,31 +26,31 @@ object Erklaerer {
     val ANTHROPIC_MODELLE = listOf("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5")
     const val MAX_TOKEN = 1024
 
-    // Hoechstzahl der Zeichen, die als Kontext mitgehen, und der Nachrichten, die ein Gespraech im Speicher haelt
+    // Maximum number of characters sent as context, and of messages a conversation keeps in memory
     const val MAX_KONTEXT = 9_000
     const val MAX_NACHRICHTEN = 12
 
-    // Eine Nachricht des Gespraechs; rolle ist "user" oder "assistant"
-    // anhang: Ausschnitte aus Bericht oder Protokoll zu dieser Frage (ErklaererAusschnitte); sie gehen nur mit der letzten
-    // Nachricht an den Anbieter und stehen nicht im sichtbaren Text
+    // A message of the conversation; rolle is "user" or "assistant"
+    // anhang: excerpts from report or transcript for this question (ErklaererAusschnitte); they only go to the provider with the last
+    // message and are not in the visible text
     data class Nachricht(val rolle: String, val text: String, val anhang: String = "")
 
-    // Wahl der Person: Anbieter, Basisadresse (nur OpenAI-kompatibel), Modell (leer: Vorgabe) und Schluessel
+    // The person's choice: provider, base address (OpenAI-compatible only), model (empty: default) and key
     data class Einstellung(val anbieter: String, val adresse: String, val modell: String, val schluessel: String) {
         val bereit: Boolean get() = schluessel.isNotBlank() && (anbieter != OPENAI || basisadresse(adresse) != null)
         val modellName: String get() = modell.trim().ifEmpty { if (anbieter == OPENAI) "" else VORGABE_MODELL }
     }
 
-    // Fertige Anfrage: Adresse, Kopfzeilen und JSON-Rumpf
+    // Finished request: address, headers and JSON body
     class Anfrage(val url: String, val kopf: Map<String, String>, val json: String) {
-        // Der Schluessel steht nie in der Textform
+        // The key is never in the text form
         override fun toString() = "Anfrage($url)"
     }
 
-    // Rohe Antwort des Anbieters; code 0: keine Verbindung
+    // Raw response of the provider; code 0: no connection
     class Roh(val code: Int, val text: String?)
 
-    // Sendeweg, in der App ueber den HTTP-Client, im Test ein Ersatz
+    // Send path, in the app via the HTTP client, in the test a substitute
     fun interface Transport {
         suspend fun post(a: Anfrage): Roh
     }
@@ -64,12 +64,12 @@ object Erklaerer {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    // Hoechstzahl der Woerter einer Antwort; mit Dafuer, Dagegen und Zusammenfassung reichen 150 nicht
+    // Maximum number of words of an answer; with pro, contra and summary 150 are not enough
     const val MAX_WOERTER = 200
 
-    // Dafuer und Dagegen getrennt, dann die Zusammenfassung (Bull/Bear-Debatte). Gilt bei der Erklaerung von Zahlen und bei
-    // Fragen nach einer Einschaetzung; eine reine Begriffs- oder Rechenfrage und eine Nachfrage zu einem Detail bekommen sie nicht.
-    // Die Zusammenfassung bleibt ohne Empfehlung, die Sperre fuer Kauf, Verkauf, Kursziel und Prognose gilt unveraendert.
+    // Pro and contra separately, then the summary (bull/bear debate). Applies to the explanation of numbers and to
+    // questions asking for an assessment; a pure term or calculation question and a follow-up on a detail do not get it.
+    // The summary stays without a recommendation, the block on buy, sell, price target and forecast applies unchanged.
     fun debatteAnweisung(deutsch: Boolean): String {
         val marken = if (deutsch) "\"Dafür:\", \"Dagegen:\" und \"Zusammenfassung:\"" else "\"For:\", \"Against:\" and \"Summary:\""
         return "Erklärst du Zahlen zu einem Wert oder wird nach einer Einschätzung gefragt, lege zuerst die Argumente dafür dar, " +
@@ -78,7 +78,7 @@ object Erklaerer {
             "Bei einer reinen Begriffs- oder Rechenfrage und bei einer Nachfrage zu einem Detail entfällt die Gliederung. "
     }
 
-    // Systemanweisung: erklaert wird, was die Zahlen bedeuten; keine Empfehlung, kein Kursziel, keine Prognose.
+    // System instruction: what is explained is what the numbers mean; no recommendation, no price target, no forecast.
     fun systemAnweisung(deutsch: Boolean): String =
         "Du erklärst einer Privatperson in einer Börsen-App, was die mitgeschickten Zahlen bedeuten. " +
             "Nutze nur diese Zahlen, die mitgeschickten Ausschnitte und allgemein bekanntes Fachwissen. " +
@@ -94,16 +94,16 @@ object Erklaerer {
             "Schreibe reinen Text ohne Markdown-Zeichen, Listen als kurze Zeilen. " +
             if (deutsch) "Antworte auf Deutsch." else "Antworte auf Englisch."
 
-    // Einleitende Nachricht des Gespraechs: Aufforderung und Kontext
-    // ausschnitte (ErklaererAusschnitte.waehlen): der Platz dafuer geht vom Kontext ab, die Summe bleibt bei MAX_KONTEXT
+    // Introductory message of the conversation: prompt and context
+    // ausschnitte (ErklaererAusschnitte.waehlen): the space for them is taken from the context, the sum stays at MAX_KONTEXT
     fun ersteNachricht(deutsch: Boolean, kontext: String, ausschnitte: String = ""): String {
         val anh = ausschnitte.take(ErklaererAusschnitte.MAX_AUSSCHNITTE)
         return (if (deutsch) "Erkläre mir diese Angaben aus der App.\n\n" else "Explain these figures from the app.\n\n") +
             kontext.take(MAX_KONTEXT - anh.length) + if (anh.isEmpty()) "" else "\n\n" + anh
     }
 
-    // Basisadresse einer OpenAI-kompatiblen Schnittstelle ohne abschliessenden Schraegstrich und ohne "/v1"; null, wenn sie
-    // nicht taugt. https immer, http nur zum eigenen Rechner (Ollama, LM Studio). Keine Zugangsdaten und keine E-Mail-Adresse.
+    // Base address of an OpenAI-compatible interface without trailing slash and without "/v1"; null if it
+    // is not usable. https always, http only to one's own computer (Ollama, LM Studio). No credentials and no e-mail address.
     fun basisadresse(roh: String): String? {
         val t = roh.trim().trimEnd('/')
         val https = t.startsWith("https://", ignoreCase = true)
@@ -118,11 +118,11 @@ object Erklaerer {
         return t.removeSuffix("/v1").trimEnd('/').takeIf { it.substringAfter("://").isNotEmpty() }
     }
 
-    // Text einer Nachricht an den Anbieter: mit Ausschnitten nur bei der letzten
+    // Text of a message to the provider: with excerpts only for the last one
     private fun inhalt(n: Nachricht, letzte: Boolean): String =
         if (letzte && n.rolle == "user" && n.anhang.isNotEmpty()) n.text + "\n\n" + n.anhang.take(ErklaererAusschnitte.MAX_AUSSCHNITTE) else n.text
 
-    // Anfrage an den gewaehlten Anbieter; null, wenn die Wahl nicht vollstaendig ist
+    // Request to the chosen provider; null if the choice is not complete
     fun anfrage(e: Einstellung, system: String, nachrichten: List<Nachricht>): Anfrage? {
         if (!e.bereit || nachrichten.isEmpty()) return null
         val key = e.schluessel.trim()
@@ -156,7 +156,7 @@ object Erklaerer {
         )
     }
 
-    // Antwort auswerten. Der Schluessel wird aus jeder Meldung des Anbieters entfernt, bevor sie angezeigt wird.
+    // Evaluate the response. The key is removed from every message of the provider before it is shown.
     fun auswerten(e: Einstellung, r: Roh): Ergebnis {
         if (r.code == 0) return Ergebnis.Fehler(Fehlerart.NETZ)
         val wurzel = runCatching { json.parseToJsonElement(r.text.orEmpty()) as? JsonObject }.getOrNull()
@@ -181,7 +181,7 @@ object Erklaerer {
         return Ergebnis.Fehler(art, if (art == Fehlerart.ANBIETER) ohneSchluessel(meldung, e.schluessel).take(200) else "")
     }
 
-    // Entfernt den Schluessel (auch gekuerzt ab 8 Zeichen) aus einem Text
+    // Removes the key (also shortened from 8 characters) from a text
     fun ohneSchluessel(text: String, schluessel: String): String {
         val k = schluessel.trim()
         if (k.length < 8) return text
@@ -191,18 +191,18 @@ object Erklaerer {
         return t.trim()
     }
 
-    // Eine Runde: Anfrage bauen, senden, auswerten. Ein Fehler beim Senden wird zur Meldung ohne Einzelheiten.
+    // One round: build request, send, evaluate. An error while sending becomes a message without details.
     suspend fun fragen(transport: Transport, e: Einstellung, deutsch: Boolean, nachrichten: List<Nachricht>): Ergebnis {
         val a = anfrage(e, systemAnweisung(deutsch), begrenzen(nachrichten)) ?: return Ergebnis.Fehler(Fehlerart.SCHLUESSEL)
         val roh = runCatching { transport.post(a) }.getOrElse { Roh(0, null) }
         return auswerten(e, roh)
     }
 
-    // Erste Nachricht (mit dem Kontext) bleibt, von den folgenden die juengsten
+    // The first message (with the context) stays, of the following ones the most recent
     fun begrenzen(n: List<Nachricht>): List<Nachricht> =
         if (n.size <= MAX_NACHRICHTEN) n else listOf(n.first()) + n.takeLast(MAX_NACHRICHTEN - 1).let { rest -> if (rest.first().rolle == "user") rest.drop(1) else rest }
 
-    // ---------------------------------------------------------------- Kontext je Bildschirm (nur sichtbare Zahlen)
+    // ---------------------------------------------------------------- Context per screen (only visible numbers)
 
     private fun zahl(v: Double, nk: Int = 2): String {
         val f = 10.0.pow(nk)
@@ -224,7 +224,7 @@ object Erklaerer {
         if (v != 0.0) add("$name: ${text(v)}")
     }
 
-    // Wertpapierseite: Kennzahlen, wie die Seite sie zeigt. Ohne Bestand, Einstandskurs und Orders.
+    // Security page: metrics as the page shows them. Without holdings, cost basis price and orders.
     fun kontextWertpapier(name: String, symbol: String, art: String, preis: Double, waehrung: String, tagPct: Double?, p: MarketApi.Profile?): String {
         val z = ArrayList<String>()
         z += "Security: $name ($symbol), $art"
@@ -259,7 +259,7 @@ object Erklaerer {
         return z.joinToString("\n")
     }
 
-    // Bilanzblatt: die Seite (Jahre oder Quartale) mit Umsatz, Gewinn, Margen, Bilanz, Cashflow und Gewinn je Aktie
+    // Balance sheet view: the page (years or quarters) with revenue, profit, margins, balance sheet, cash flow and EPS
     fun kontextFinanzen(name: String, p: MarketApi.Profile, quartale: Boolean): String {
         val c = p.financialCurrency
         val z = ArrayList<String>()
@@ -290,7 +290,7 @@ object Erklaerer {
         return z.joinToString("\n")
     }
 
-    // Pressemitteilung zu den Zahlen: erkannte Kennzahlen mit Vorquartal, Ausblick und Absaetze der Mitteilung
+    // Press release on the figures: detected metrics with previous quarter, outlook and paragraphs of the release
     fun kontextMitteilung(symbol: String, tag: String, jetzt: Zahlenmitteilung.Mitteilung, vorher: Zahlenmitteilung.Mitteilung?): String {
         val z = ArrayList<String>()
         z += "Earnings press release of $symbol" + if (tag.isNotBlank()) ", dated $tag" else ""
@@ -312,7 +312,7 @@ object Erklaerer {
         return z.joinToString("\n")
     }
 
-    // Transkript einer Telefonkonferenz: Kopf und Auszug (vorbereitete Aussagen zuerst, dann der Anfang der Fragerunde)
+    // Transcript of a conference call: header and excerpt (prepared remarks first, then the start of the Q&A)
     fun kontextTranskript(titel: String, p: Transkripte.Protokoll): String {
         val z = ArrayList<String>()
         z += "Earnings call transcript: $titel" + if (p.datum.isNotBlank()) ", dated ${p.datum}" else ""
@@ -334,7 +334,7 @@ object Erklaerer {
         return z.joinToString("\n")
     }
 
-    // Abhaengigkeiten und Risiken: die Aussagen der Karte und die Namen der angezeigten Abschnitte
+    // Dependencies and risks: the statements of the card and the names of the displayed sections
     fun kontextAbhaengigkeiten(name: String, symbol: String, saetze: List<String>, abschnitte: List<Pair<String, List<String>>>): String {
         val z = ArrayList<String>()
         z += "Dependencies and risks of $name ($symbol), as shown in the app"

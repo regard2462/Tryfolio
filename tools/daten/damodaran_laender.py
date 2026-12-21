@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/globus/laenderpraemie.json: Laenderrisikopraemie und Aktienrisikopraemie je Land von Damodaran.
+# Builds app/src/main/assets/globus/laenderpraemie.json: country risk premium and equity risk premium per country from Damodaran.
 #
-# Quelle und Bedingungen (am 26.11.2026 auf https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datahistory.html gelesen,
-# Abschnitt "Usage Rules"): Aswath Damodaran (NYU Stern) stellt die Daten ohne Auflagen bereit ("there are no strings
-# attached"), eine Nennung ist erwuenscht und wird mit Dank erwartet. Dieselbe Stellung wie die schon genutzten Branchen-
-# und Risikopraemiendaten (tools/daten/damodaran.py). Die Datei traegt nur Damodarans eigene Rechenwerte (Laenderrisiko-
-# praemie, gesamte Aktienrisikopraemie, Ausfallaufschlag), nicht die Moody's-Noten der Spalte "Moody's rating"; die
-# Noten der Ratingagenturen zeigt die App im Laenderblatt ohnehin aus anderer Quelle.
-#   Quelle: https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctryprem.xlsx, Blatt "ERPs by country" (Stand Januar 2026,
-#   Ratings am 16.02.2026 aktualisiert).
-#   Block 1 (Laender mit Staatsrating): Country, Region, Moody's rating, Rating-based Default Spread, Total Equity Risk
-#     Premium, Country Risk Premium (Spalten 0 bis 5).
-#   Block 2 ("Frontier Markets (no sovereign ratings)"): Country, PRS Composite Risk Score, ERP, CRP, Default Spread. Das sind
-#     Schaetzungen aus einem Risikowert eines Datenanbieters; die Datei traegt nur ERP, CRP und Aufschlag und markiert sie.
+# Source and terms (read on 26.11.2026 on https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datahistory.html,
+# section "Usage Rules"): Aswath Damodaran (NYU Stern) provides the data without conditions ("there are no strings
+# attached"), a mention is welcome and is expected with thanks. The same standing as the already used industry
+# and risk premium data (tools/daten/damodaran.py). The file carries only Damodaran's own calculated values (country risk
+# premium, total equity risk premium, default spread), not the Moody's ratings of the column "Moody's rating"; the app
+# shows the ratings of the rating agencies in the country sheet from another source anyway.
+#   Source: https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctryprem.xlsx, sheet "ERPs by country" (as of January 2026,
+#   ratings updated on 16.02.2026).
+#   Block 1 (countries with sovereign rating): Country, Region, Moody's rating, Rating-based Default Spread, Total Equity Risk
+#     Premium, Country Risk Premium (columns 0 to 5).
+#   Block 2 ("Frontier Markets (no sovereign ratings)"): Country, PRS Composite Risk Score, ERP, CRP, Default Spread. These are
+#     estimates from a risk score of a data provider; the file carries only ERP, CRP and spread and marks them.
 #
-# Aufruf:
-#   python -I tools/daten/damodaran_laender.py holen <Ordner>                      laedt die Tabelle (Browserkennung, kein Konto)
-#   python -I tools/daten/damodaran_laender.py bauen <Ordner> --stand=JJJJ-MM-TT   liest sie aus dem Ordner und schreibt die Datei
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation:
+#   python -I tools/daten/damodaran_laender.py holen <Ordner>                      downloads the table (browser user agent, no account)
+#   python -I tools/daten/damodaran_laender.py bauen <Ordner> --stand=JJJJ-MM-TT   reads it from the folder and writes the file
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 #
-# Pflege: Damodaran aktualisiert im Januar und im Juli. Aendern sich Blatt- oder Spaltennamen, bricht "bauen" ab.
+# Maintenance: Damodaran updates in January and in July. If sheet or column names change, "bauen" aborts.
 #
-# Schnittstelle der Datei:
-#   bezug = "JJJJ-MM" (Monat der Aktualisierung), reife = Aktienrisikopraemie reifer Maerkte in Prozent, us = die der USA
-#   l = {alpha-3: [Laenderrisikopraemie %, gesamte Aktienrisikopraemie %, Ausfallaufschlag %, Art]}, Art 0 = aus dem
-#   Staatsrating gerechnet, 1 = geschaetzt ohne Rating
+# Interface of the file:
+#   bezug = "JJJJ-MM" (month of the update), reife = equity risk premium of mature markets in percent, us = that of the USA
+#   l = {alpha-3: [country risk premium %, total equity risk premium %, default spread %, type]}, type 0 = computed from the
+#   sovereign rating, 1 = estimated without rating
 
 import json
 import os
@@ -73,7 +73,7 @@ def prozent(s):
 
 
 def lesen(pfad):
-    """(reife, us, {alpha-3: [crp, erp, aufschlag, art]}) in Prozent."""
+    """(reife, us, {alpha-3: [crp, erp, spread, type]}) in percent."""
     blatt = xlsx_lesen.blaetter(pfad).get(BLATT)
     if not blatt:
         raise SystemExit("Blatt %s fehlt" % BLATT)

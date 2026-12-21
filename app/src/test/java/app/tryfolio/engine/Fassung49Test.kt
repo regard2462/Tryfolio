@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.TreeMap
 
-// Kongress kauft, Rangliste, Vermoegen laut Jahresmeldung, Behoerdendaten und grosse Wetten.
+// Congress buys, ranking, wealth according to the annual report, government data and large bets.
 class Fassung49Test {
 
     private val tag = KongressAuswertung.TAG
@@ -26,7 +26,7 @@ class Fassung49Test {
         val w = KongressAuswertung.deckeln(summen)
         assertEquals(1.0, w.sumOf { it.second }, 1e-9)
         assertTrue(w.all { it.second <= 0.1 + 1e-9 })
-        // Mit weniger als zehn Werten laesst sich nicht deckeln: Anteile bleiben verhaeltnisgleich
+        // With fewer than ten securities capping is not possible: shares stay proportional
         val wenige = KongressAuswertung.deckeln(mapOf("A" to 3.0, "B" to 1.0))
         assertEquals(0.75, wenige.first().second, 1e-9)
     }
@@ -47,16 +47,16 @@ class Fassung49Test {
         val jetzt = start + 300 * tag
         val s = KongressAuswertung.strategie(handel, k, index, jetzt)
         assertNotNull(s)
-        // Ab Tag 50 (erstes volles Fenster) gleiche Gewichte, danach nur noch Meldungen bis Tag 80
+        // From day 50 (first full window) equal weights, after that only reports up to day 80
         assertEquals(100.0, s!!.verlauf.first().second, 1e-9)
         assertTrue(s.verlauf.size > 30)
         assertEquals(100.0, s.vergleich.last().second, 1e-6)
-        // Rangliste: Kaeufe von UP liegen vorn, DOWN dahinter
+        // Ranking: purchases of UP are ahead, DOWN behind
         val r = KongressAuswertung.rangliste(handel, k, index, jetzt)
         assertEquals(listOf("k:A", "n:B"), r.map { it.person })
         assertTrue(r[0].vorsprung > 0 && r[1].vorsprung < 0)
         assertEquals(1.0, r[0].quote, 1e-9)
-        // Unter drei Kaeufen keine Wertung
+        // Under three purchases no rating
         assertTrue(KongressAuswertung.rangliste(handel.take(2), k, index, jetzt).isEmpty())
     }
 
@@ -101,7 +101,7 @@ class Fassung49Test {
         assertEquals(1_000_000L, l.firmen.getValue("KO").letztesJahr)
         assertEquals("https://www.congress.gov/bill/119th-congress/senate-bill/351", Behoerden.gesetzAdresse("S. 351", 2026))
         assertEquals("https://www.congress.gov/bill/119th-congress/house-bill/4016", Behoerden.gesetzAdresse("H.R. 4016", 2025))
-        // Ordnungszahlen nach dem 119. Kongress: 120., 121., 122., 123., 131.
+        // Ordinal numbers after the 119th Congress: 120th, 121st, 122nd, 123rd, 131st.
         assertEquals("https://www.congress.gov/bill/120th-congress/senate-bill/1", Behoerden.gesetzAdresse("S. 1", 2027))
         assertEquals("https://www.congress.gov/bill/121st-congress/senate-bill/1", Behoerden.gesetzAdresse("S. 1", 2029))
         assertEquals("https://www.congress.gov/bill/122nd-congress/house-bill/7", Behoerden.gesetzAdresse("H.R. 7", 2031))

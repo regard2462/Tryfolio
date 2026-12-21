@@ -10,13 +10,13 @@ import app.tryfolio.data.Transaction
 import app.tryfolio.data.TxType
 import kotlin.math.abs
 
-// Transaktionsexport von Trade Republic als CSV (App > Profil > Abrechnungen > Transaktionsexport).
-// Spalten unter anderem: category, type, symbol (ISIN, bei Krypto das Kuerzel), shares mit Vorzeichen, price,
-// amount (Geldwirkung ohne Gebuehr und Steuer), fee, tax (negativ = gezahlt), currency.
-// Gerechnet wird mit Durchschnittskosten wie im Uebungsdepot. Die Datei verlaesst das Geraet nicht.
+// Transaction export of Trade Republic as CSV (app > Profil (profile) > Abrechnungen (statements) > Transaktionsexport (transaction export)).
+// Columns include: category, type, symbol (ISIN, for crypto the ticker), shares with sign, price,
+// amount (money effect without fee and tax), fee, tax (negative = paid), currency.
+// Calculation with average cost as in the practice portfolio. The file does not leave the device.
 object TradeRepublicImport {
 
-    // Vorsilbe fuer Werte ohne Kurs bei Yahoo, etwa echte Derivate. Sie werden zum Handelspreis bewertet.
+    // Prefix for securities without a price at Yahoo, e.g. real derivatives. They are valued at the trade price.
     const val OHNE_KURS = "~"
 
     data class Zeile(
@@ -37,30 +37,30 @@ object TradeRepublicImport {
 
     data class Ergebnis(
         val konto: Account,
-        // Name des Brokers.
+        // Name of the broker.
         val quelle: String = "Trade Republic",
-        // Nicht ins Depot uebernommen: Name und Stueck.
+        // Not adopted into the portfolio: name and units.
         val ohneKurs: List<Pair<String, Double>>,
-        // Namen der Verkaeufe ohne vorherigen Kauf in der Datei, dann ist der Export unvollstaendig.
+        // Names of sales without a preceding buy in the file, then the export is incomplete.
         val ohneKauf: Set<String>,
         val zeilen: Int,
         val von: Long,
         val bis: Long,
-        // Zeilen, die nicht gelesen werden konnten (unbekannte Buchungsart, kein Datum), mit einigen Beispielen.
+        // Rows that could not be read (unknown transaction type, no date), with some examples.
         val ungelesen: Int = 0,
         val ungelesenBeispiele: List<String> = emptyList(),
-        // Zeilen in Fremdwaehrung ohne Wechselkurs, deren Betrag unveraendert uebernommen ist.
+        // Rows in foreign currency without exchange rate whose amount is adopted unchanged.
         val ohneWechselkurs: Int = 0,
-        // Zeilen der Datei, die als Buchung schon im Depot stehen (derselbe Export ein zweites Mal oder ein laengerer Zeitraum).
+        // Rows of the file that are already in the portfolio as transactions (the same export a second time or a longer period).
         val bekannt: Int = 0,
-        // Das Depot nach dem Zusammenfuehren, wenn schon Zeilen der Datei im Depot stehen: nur die neuen Zeilen kommen dazu,
-        // Verkaeufe rechnen gegen den Bestand des Depots. Sonst null, dann fuehrt Zusammenfuehren.konten die Konten zusammen.
+        // The portfolio after merging, if rows of the file are already in the portfolio: only the new rows are added,
+        // sales are offset against the holdings of the portfolio. Otherwise null, then Zusammenfuehren.konten merges the accounts.
         val ergaenzung: Account? = null,
-        // Buchungen ueber der Hoechstzahl, die die App haelt; die aeltesten entfielen bei der naechsten Buchung.
+        // Transactions beyond the maximum number the app holds; the oldest would be dropped at the next transaction.
         val ueberGrenze: Int = 0,
-        // Der Aufbau dieser Datei ist nicht an einem echten Export belegt.
+        // The structure of this file is not substantiated against a real export.
         val ungeprueft: Boolean = false,
-        // Rechnet die Vorschau fuer einen spaeteren Stand des Depots neu (zwischen Vorschau und Bestaetigung kann gebucht worden sein).
+        // Recalculates the preview for a later state of the portfolio (between preview and confirmation something may have been booked).
         val neuRechnen: ((Account) -> Ergebnis)? = null,
     )
 
@@ -69,7 +69,7 @@ object TradeRepublicImport {
         return "datetime" in kopf && "category" in kopf && "asset_class" in kopf && "shares" in kopf && "amount" in kopf
     }
 
-    // Felder koennen doppelte Anfuehrungszeichen, Kommas und Zeilenumbrueche enthalten.
+    // Fields may contain double quotes, commas and line breaks.
     fun csv(text: String, trenner: Char = ','): List<List<String>> {
         val zeilen = ArrayList<List<String>>()
         var feld = StringBuilder()
@@ -101,7 +101,7 @@ object TradeRepublicImport {
         runCatching { java.time.Instant.parse(s).toEpochMilli() }.getOrNull()
             ?: runCatching { java.time.LocalDate.parse(datum).toEpochDay() * 86_400_000L + 12 * 3_600_000L }.getOrDefault(0L)
 
-    // Aelteste zuerst.
+    // Oldest first.
     fun lesen(text: String): List<Zeile> {
         val alle = csv(text)
         if (alle.isEmpty()) return emptyList()
@@ -124,33 +124,33 @@ object TradeRepublicImport {
         }.sortedBy { it.zeit }
     }
 
-    // „ETH“ bleibt, „XF000ETH0019“ wird „ETH“, „XF00MELANIA2“ wird „MELANIA“.
+    // „ETH“ stays, „XF000ETH0019“ becomes „ETH“, „XF00MELANIA2“ becomes „MELANIA“.
     fun kryptoKuerzel(symbol: String): String =
         Regex("^XF0*([A-Z]+)\\d*$").matchEntire(symbol.uppercase())?.groupValues?.get(1) ?: symbol.uppercase()
 
-    // ISIN von Aktien und Fonds, Kuerzel von Krypto.
+    // ISIN of stocks and funds, ticker of crypto.
     fun zuzuordnen(zeilen: List<Zeile>): Map<String, String> =
         zeilen.filter { it.symbol.isNotBlank() && (it.klasse == "STOCK" || it.klasse == "FUND" || it.klasse == "CRYPTO") }
             .associate { (if (it.klasse == "CRYPTO") kryptoKuerzel(it.symbol) else it.symbol) to it.klasse }
 
-    // Vorschau fuer das Depot konto: das Ergebnis der ganzen Datei und, wenn Zeilen der Datei als Buchung schon im Depot
-    // stehen, das Depot mit nur den neuen Zeilen (ergaenzung).
+    // Preview for the portfolio konto: the result of the whole file and, if rows of the file are already in the portfolio
+    // as transactions, the portfolio with only the new rows (ergaenzung).
     fun vorschau(zeilen: List<Zeile>, kuerzel: Map<String, String>, depot: Account, jetzt: Long, quelle: String = "Trade Republic", praefix: String = "tr"): Ergebnis {
         val voll = konto(zeilen, kuerzel, depot, jetzt, quelle, praefix)
         val ids = depot.transactions.mapTo(HashSet()) { it.id }
         fun bekannt(z: Zeile) = "$praefix-${z.id}" in ids || "$praefix-${z.id}-g" in ids
         val schon = zeilen.count { bekannt(it) }
         val ergaenzung = if (schon == 0) null else konto(zeilen.filterNot { bekannt(it) }, kuerzel, depot, jetzt, quelle, praefix, vorhanden = depot).konto
-        // Groesste Buchungszahl, die entstehen kann: das ersetzte oder das zusammengefuehrte Depot
+        // Largest number of transactions that can arise: the replaced or the merged portfolio
         val groesste = maxOf(voll.konto.transactions.size, ergaenzung?.transactions?.size ?: (depot.transactions.size + voll.konto.transactions.size))
         return voll.copy(neuRechnen = { d -> vorschau(zeilen, kuerzel, d, System.currentTimeMillis(), quelle, praefix) }, bekannt = schon, ergaenzung = ergaenzung, ueberGrenze = (groesste - Trading.MAX_BUCHUNGEN).coerceAtLeast(0))
     }
 
-    // Steuertoepfe aus den uebernommenen Vorgaengen: Gewinne und Verluste der Verkaeufe (nach FIFO, nach Gebuehren und
-    // Teilfreistellung) und Ertraege laufen in der Reihenfolge ihrer Zeit durch die Verrechnung der App (Aktienverluste
-    // nur gegen Aktiengewinne, alles andere in den allgemeinen Topf). Der Freistellungsauftrag ist aus der Datei nicht
-    // bekannt und bleibt unberuehrt. Die einbehaltenen Steuern des laufenden Jahres stammen aus den Buchungen selbst.
-    // ereignisse: ((Zeit, Betrag, Art), Krypto-Gewinn innerhalb eines Jahres oder null)
+    // Tax pots from the adopted operations: gains and losses of the sales (FIFO, after fees and
+    // partial exemption) and income run in the order of their time through the app's offsetting (stock losses
+    // only against stock gains, everything else into the general pot). The tax allowance is not known from the file
+    // and remains untouched. The withheld taxes of the current year come from the transactions themselves.
+    // ereignisse: ((time, amount, kind), crypto gain within one year or null)
     internal fun steuertoepfe(ereignisse: List<Pair<Triple<Long, Double, AssetType?>, Double?>>, tx: List<Transaction>, jetzt: Long): TaxState {
         var st = TaxState(year = Tax.yearOf(ereignisse.firstOrNull()?.first?.first ?: jetzt))
         for ((e, privat) in ereignisse) {
@@ -165,15 +165,15 @@ object TradeRepublicImport {
         }
         st = Tax.forYear(st, jetzt)
         val jahr = Tax.yearOf(jetzt)
-        // Einbehaltene Steuern: bei Verkaeufen, Dividenden und Zinsen im Feld tax, sonst als Steuerbuchung
+        // Withheld taxes: for sales, dividends and interest in the field tax, otherwise as a tax transaction
         val gezahlt = tx.filter { Tax.yearOf(it.ts) == jahr }.sumOf { if (it.type == TxType.TAX) -it.amount else it.tax }
         return st.copy(taxPaid = maxOf(0.0, gezahlt))
     }
 
-    // kuerzel: Yahoo-Kuerzel je ISIN bzw. Kryptokuerzel, ohne Eintrag gilt der Wert als ohne Kurs.
-    // behalten: Watchlist, Alarme und Merkwerte des aktuellen Depots.
-    // vorhanden: das Depot, zu dem die Zeilen kommen; dann ist das Ergebnis das fertig zusammengefuehrte Depot (Bestand,
-    // Guthaben und Buchungen des Depots plus die Zeilen).
+    // kuerzel: Yahoo ticker per ISIN or crypto ticker, without an entry the security counts as without price.
+    // behalten: watchlist, alarms and saved items of the current portfolio.
+    // vorhanden: the portfolio the rows are added to; then the result is the finished merged portfolio (holdings,
+    // balance and transactions of the portfolio plus the rows).
     fun konto(zeilen: List<Zeile>, kuerzel: Map<String, String>, behalten: Account, jetzt: Long, quelle: String = "Trade Republic", praefix: String = "tr", vorhanden: Account? = null): Ergebnis {
         val via = "IMPORT_" + praefix.uppercase()
         data class Bestand(var stueck: Double = 0.0, var kosten: Double = 0.0, var name: String = "", var symbol: String = "", var seit: Long = 0L, val lots: MutableList<Lot> = ArrayList())
@@ -183,7 +183,7 @@ object TradeRepublicImport {
         var eingezahlt = 0.0
         var ausgezahlt = 0.0
         val ohneKauf = LinkedHashSet<String>()
-        // Ausuebung (Stueck raus) und Rueckzahlung (Geld rein) eines Derivats stehen in zwei Zeilen.
+        // Exercise (units out) and redemption (money in) of a derivative are in two rows.
         val ausuebung = HashMap<String, Int>()
 
         fun appSymbol(z: Zeile): String {
@@ -193,7 +193,7 @@ object TradeRepublicImport {
         }
         fun schluessel(z: Zeile) = z.symbol.ifBlank { z.name }
 
-        // Bestand des Depots als Ausgangspunkt, damit Verkaeufe gegen den echten Einstand rechnen.
+        // Holdings of the portfolio as the starting point, so that sales are calculated against the real cost basis.
         val vorBestand = HashSet<String>()
         if (vorhanden != null) {
             val schluesselJeSymbol = zeilen.filter { it.symbol.isNotBlank() }.associate { appSymbol(it) to schluessel(it) }
@@ -205,7 +205,7 @@ object TradeRepublicImport {
             }
         }
 
-        // Ereignisse fuer die Steuertoepfe: Zeit, Betrag nach Gebuehren, Art des Topfes, Teilfreistellung; Krypto gesondert.
+        // Events for the tax pots: time, amount after fees, kind of pot, partial exemption; crypto separately.
         class Ereignis(val ts: Long, val betrag: Double, val art: AssetType?, val quote: Double, val privat: Double? = null)
         val ereignisse = ArrayList<Ereignis>()
         fun artVon(z: Zeile): AssetType? {
@@ -229,10 +229,10 @@ object TradeRepublicImport {
             )
         }
 
-        // zumEinstand: Uebertrag und Tausch, die Stuecke gehen zum Einstand der aeltesten Posten ohne Gewinn oder Verlust.
+        // zumEinstand: transfer and exchange, the units leave at the cost basis of the oldest lots without gain or loss.
         fun verkauf(z: Zeile, stueck: Double, preis0: Double, betrag: Double, typ: TxType, tag: String, zumEinstand: Boolean = false) {
             val b = bestand.getOrPut(schluessel(z)) { Bestand(name = z.name, symbol = appSymbol(z), seit = z.zeit) }
-            // Fehlt der Kauf in der Datei, gilt der fehlende Teil als zum Verkaufspreis eingebucht.
+            // If the buy is missing in the file, the missing part counts as booked in at the sale price.
             if (stueck > b.stueck + 1e-9) {
                 ohneKauf += z.name.ifBlank { z.symbol }
                 val fehlt = stueck - b.stueck
@@ -240,7 +240,7 @@ object TradeRepublicImport {
                 b.lots += Lot(fehlt, preis0, 0L)
                 b.lots.sortBy { it.ts }
             }
-            // Verkauf nach FIFO: die zuerst gekauften Stuecke gehen zuerst (wichtig fuer die Steuer)
+            // Sale by FIFO: the units bought first leave first (important for tax)
             val ab = Posten.abgang(b.lots, stueck)
             val preis = if (zumEinstand) (if (stueck > 0) ab.kosten / stueck else 0.0) else preis0
             b.stueck -= stueck; b.kosten -= ab.kosten
@@ -270,8 +270,8 @@ object TradeRepublicImport {
             tx += Transaction(id = "$praefix-" + z.id + "-g", ts = z.zeit, type = TxType.FEE, title = z.name.ifBlank { z.typ }, amount = z.gebuehr, tag = "FEE", note = z.symbol, via = via)
         }
 
-        // Tausch (EXCHANGE): Einstand der abgehenden auf die neuen Stuecke uebertragen. Die neuen Stuecke kommen nach
-        // allen abgehenden desselben Tages an die Reihe, auch wenn sie in der Datei weiter oben stehen.
+        // Exchange (EXCHANGE): transfer the cost basis of the outgoing units to the new ones. The new units are processed after
+        // all outgoing ones of the same day, even if they are further up in the file.
         val tausch = zeilen.filter { it.typ == "EXCHANGE" }.groupBy { it.zeit / 86_400_000L }
         val tauschEnde = tausch.mapValues { (_, g) -> g.filter { (it.stueck ?: 0.0) < 0 }.maxOfOrNull { it.zeit } ?: 0L }
         val geordnet = zeilen.sortedWith(compareBy({ z ->
@@ -280,15 +280,15 @@ object TradeRepublicImport {
 
         for (z in geordnet) {
             cash += z.betrag + z.gebuehr + z.steuer
-            // Dividenden, Ausschuettungen und Buchungen der Kategorie CASH nennen die Stueckzahl, auf die sie sich beziehen,
-            // bewegen aber keine Stuecke.
+            // Dividends, distributions and transactions of category CASH state the share count they refer to,
+            // but move no units.
             val ertrag = "DIVIDEND" in z.typ || "DISTRIBUTION" in z.typ || z.kategorie == "DIVIDEND" || z.kategorie == "CASH"
             val s = if (ertrag) 0.0 else z.stueck ?: 0.0
             when {
-                // Auch Sparplan und Saveback.
+                // Also savings plan and Saveback.
                 s > 0 && z.preis != null && z.betrag < 0 -> { kauf(z, s, z.preis, z.betrag, "BUY"); gebuehr(z) }
                 s < 0 && z.preis != null && z.betrag >= 0 -> { verkauf(z, -s, z.preis, z.betrag, TxType.SELL, "SELL"); gebuehr(z) }
-                // Ausuebung bzw. Faelligkeit eines Derivats: Stueck raus, das Geld folgt mit TILG.
+                // Exercise or maturity of a derivative: units out, the money follows with TILG.
                 z.typ == "WARRANT_EXERCISE" && s < 0 -> {
                     verkauf(z, -s, 0.0, 0.0, TxType.EXPIRY, "EXPIRY_WORTHLESS")
                     ausuebung[schluessel(z)] = tx.lastIndex
@@ -308,34 +308,34 @@ object TradeRepublicImport {
                     if (s < 0) {
                         verkauf(z, -s, 0.0, 0.0, TxType.SELL, "EXCHANGE_OUT", zumEinstand = true)
                     } else {
-                        // Einstand der abgehenden Stuecke derselben Gruppe, verteilt auf die eingehenden.
+                        // Cost basis of the outgoing units of the same group, distributed over the incoming ones.
                         val ab = gruppe.filter { (it.stueck ?: 0.0) < 0 }
                         val kosten = tx.filter { t -> t.tag == "EXCHANGE_OUT" && ab.any { "$praefix-" + it.id == t.id } }.sumOf { it.qty * it.price }
                         val zu = gruppe.filter { (it.stueck ?: 0.0) > 0 }.sumOf { it.stueck ?: 0.0 }
                         val preis = if (zu > 0) kosten * (s / zu) / s else 0.0
-                        // Die Kaufposten der abgehenden Stuecke gehen mit ihrem Datum auf die neuen Stuecke ueber
+                        // The purchase lots of the outgoing units pass with their date to the new units
                         val teile = ab.flatMap { tauschTeile[it.id].orEmpty() }
                         val abMenge = teile.sumOf { it.qty }
                         val lots = if (abMenge > 0 && zu > 0) teile.map { Lot(it.qty * s / abMenge, it.price * abMenge / zu, it.ts, it.fee * s / zu) } else null
                         kauf(z, s, preis, 0.0, "EXCHANGE_IN", lots)
                     }
                 }
-                // Einlieferung mit Einstandskurs (Portfolio Performance, Parqet, Vorlage): Stueck ohne Geldbewegung zum genannten Kurs.
+                // Delivery with cost price (Portfolio Performance, Parqet, template): units without money movement at the stated price.
                 z.typ == "EINLIEFERUNG" && s > 0 -> { kauf(z, s, z.preis ?: 0.0, 0.0, "CORPORATE"); gebuehr(z) }
-                // Uebertrag in ein anderes Depot: Stueck gehen zum Einstand, ohne Gewinn oder Verlust.
+                // Transfer to another portfolio: units leave at cost basis, without gain or loss.
                 z.typ == "TRANSFER_OUT" && s < 0 -> {
                     verkauf(z, -s, 0.0, 0.0, TxType.SELL, "TRANSFER_OUT", zumEinstand = true)
                 }
-                // Andere Kapitalmassnahmen wie Split oder Bonusaktien: Stueck ohne Geld.
+                // Other corporate actions such as split or bonus shares: units without money.
                 s > 0 -> kauf(z, s, if (z.betrag < 0) -z.betrag / s else 0.0, z.betrag, "CORPORATE")
                 s < 0 -> verkauf(z, -s, if (z.betrag > 0) z.betrag / -s else 0.0, z.betrag, TxType.SELL, "CORPORATE")
                 else -> {
                     val typ = when {
                         "DIVIDEND" in z.typ || "DISTRIBUTION" in z.typ || z.kategorie == "DIVIDEND" -> TxType.DIVIDEND
-                        // Cashback und Praemien sind Ertrag, keine Einzahlung des Nutzers
+                        // Cashback and bonuses are income, not a deposit by the user
                         "INTEREST" in z.typ || "CASHBACK" in z.typ || "REFERRAL" in z.typ -> TxType.INTEREST
                         "TAX" in z.typ -> TxType.TAX
-                        // Nur Steuer ohne Betrag (Vorabpauschale): das Geld ist schon abgebucht, die Buchung muss dazu stehen
+                        // Only tax without amount (Vorabpauschale): the money has already been debited, the transaction must be there for it
                         z.betrag == 0.0 && z.steuer != 0.0 && "FEE" !in z.typ -> TxType.TAX
                         "FEE" in z.typ && z.betrag == 0.0 -> null
                         "FEE" in z.typ -> TxType.FEE
@@ -370,7 +370,7 @@ object TradeRepublicImport {
         for ((k, b) in bestand) {
             if (b.stueck <= 1e-9) continue
             if (b.symbol.isBlank() || b.symbol.startsWith(OHNE_KURS)) { ohneKurs += b.name.ifBlank { k } to b.stueck; continue }
-            // Nach einem Tausch koennen mehrere ISIN auf dasselbe Kuerzel fallen.
+            // After an exchange several ISINs can fall on the same ticker.
             val schonDa = positionen.indexOfFirst { it.key == b.symbol }
             if (schonDa >= 0) {
                 val p = positionen[schonDa]
@@ -379,7 +379,7 @@ object TradeRepublicImport {
                     lots = (p.lots + b.lots).sortedBy { it.ts })
             } else positionen += Position(b.symbol, b.name, b.symbol, b.stueck, b.kosten / b.stueck, b.seit, importedAt = jetzt, lots = b.lots.toList())
         }
-        // Ohne Kurs bleibt die ISIN der Schluessel.
+        // Without a price the ISIN remains the key.
         val buchungen = tx.map { t -> if (t.symbol.isNotBlank() && !t.symbol.startsWith(OHNE_KURS)) t.copy(key = t.symbol) else t }
         val konto = Account(
             cash = Math.round(cash * 100) / 100.0, deposited = eingezahlt, withdrawn = ausgezahlt, positions = positionen,
@@ -390,7 +390,7 @@ object TradeRepublicImport {
         )
         val ergebnis = Ergebnis(konto, quelle, ohneKurs, ohneKauf, zeilen.size, zeilen.minOfOrNull { it.zeit } ?: 0L, zeilen.maxOfOrNull { it.zeit } ?: 0L)
         if (vorhanden == null) return ergebnis
-        // Zum Depot dazu: Positionen, deren Bestand die Zeilen veraendern, ersetzen den alten Stand; sonst bleibt alles stehen.
+        // Add to the portfolio: positions whose holdings the rows change replace the old state; otherwise everything stays.
         val pos = ArrayList(vorhanden.positions)
         for (np in positionen) {
             val i = pos.indexOfFirst { it.key == np.key }
@@ -399,7 +399,7 @@ object TradeRepublicImport {
             if (abs(alt.qty - np.qty) < 1e-9 && abs(alt.avgPrice - np.avgPrice) < 1e-9) continue
             pos[i] = alt.copy(qty = np.qty, avgPrice = np.avgPrice, openedAt = minOf(alt.openedAt, np.openedAt), lots = np.lots)
         }
-        // Ganz verkaufte Positionen des Depots verschwinden
+        // Fully sold positions of the portfolio disappear
         for (k in vorBestand) {
             val b = bestand[k] ?: continue
             if (b.stueck <= 1e-9) pos.removeAll { it.key == b.symbol && it.derivative == null }

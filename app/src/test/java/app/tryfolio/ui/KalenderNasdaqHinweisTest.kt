@@ -10,9 +10,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Maerkte, Bewegungen und Ausblick: Quartalszahlen, Dividendentermine und Wirtschaftstermine kommen von Nasdaq. Nasdaq hat eine
-// eigene Zustimmung; wer nur den Hinweis zu Yahoo Finance bestaetigt, hat sie nicht. Die Bloecke sagten dann "nicht erreichbar"
-// und liessen Platz fuer eine Zeile, nach der Antwort sprang alles darunter.
+// Markets, movements and outlook: quarterly figures, dividend dates and economic events come from Nasdaq. Nasdaq has its own
+// consent; whoever has only confirmed the notice on Yahoo Finance does not have it. The blocks then said "nicht erreichbar" (not reachable)
+// and left room for one row, after the response everything below jumped.
 class KalenderNasdaqHinweisTest {
 
     private val vorher = Quellenwahl.zugestimmtFlow.value
@@ -50,18 +50,18 @@ class KalenderNasdaqHinweisTest {
     }
 
     @Test fun vorhandeneTerminebleibenAuchOhneZustimmungSichtbar() {
-        // zum Beispiel die Termine der eigenen Werte aus Yahoo
+        // for example the dates of the own securities from Yahoo
         assertEquals(KalenderAnsicht.DATEN, KalenderZustand.von(nasdaqAus = true, hatDaten = true, fehlt = false))
     }
 
     @Test fun platzhalterHatDieHoeheDerFertigenZeilen() {
-        // Quartalszahlen: Datumszeile, zwei Zeitkoepfe, fuenf Terminzeilen
+        // Quarterly figures: date row, two time headers, five date rows
         assertEquals(24 + 2 * 28 + 5 * 66, KalenderZustand.platzDp(zeilen = 5, zeilenHoehe = KalenderZustand.TERMIN_HOEHE, gruppen = 2))
-        // Dividenden: Datumszeile und fuenf Zeilen
+        // Dividends: date row and five rows
         assertEquals(24 + 5 * 66, KalenderZustand.platzDp(zeilen = 5, zeilenHoehe = KalenderZustand.TERMIN_HOEHE, gruppen = 0))
     }
 
-    // Die Vollseiten (Quartalszahlen, Dividenden, Wirtschaft ueber discover/...) zeigen denselben Hinweis wie die Maerkte-Seite
+    // The full pages (quarterly figures, dividends, economy via discover/...) show the same notice as the markets page
     @Test fun vollseitenZeigenDenHinweisMitSchalter() {
         val ui = listOf("src", "app/src", "../app/src").map { java.io.File("$it/main/java/app/tryfolio/ui") }.first { it.isDirectory }
         for (datei in listOf("NasdaqSeiten.kt", "QuartalszahlenSeite.kt")) {

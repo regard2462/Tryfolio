@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// r/wallstreetbets 0.84: mehrere Tage zusammen, Mindeststichprobe, Wert aus dem mittleren Ton, erfundene Werte.
+// r/wallstreetbets 0.84: several days together, minimum sample, value from the average tone, invented values.
 class Fassung084WsbStichprobeTest {
 
     private val sb = Stimmungsbarometer
@@ -24,35 +24,35 @@ class Fassung084WsbStichprobeTest {
         assertEquals(listOf("SPY", "QQQ"), z.map { it.ticker })
         val spy = z.first()
         assertEquals(40, spy.kommentare)
-        // gewichtet: (0,3 * 10 + 0 * 30) / 40
+        // weighted: (0.3 * 10 + 0 * 30) / 40
         assertEquals(0.075, spy.punkte, 1e-9)
         assertTrue(spy.steigend)
         assertTrue(sb.wsbZusammen(emptyList()).isEmpty())
     }
 
     @Test fun zuWenigKommentareGebenKeinenWert() {
-        // 99 Kommentare mit sehr positivem Ton: knapp unter der Grenze
+        // 99 comments with very positive tone: just below the limit
         val r = sb.wsbStimmung(listOf(w("SPY", 0.5, 99)), emptyMap(), 3, 1L)!!
         assertTrue(r.lage!!.unklar)
         assertEquals(99, r.lage!!.stichprobe)
         assertEquals(3, r.lage!!.tage)
-        // der Wert bleibt neutral, damit nichts Geratenes im Umlauf ist
+        // the value stays neutral so that nothing guessed is in circulation
         assertEquals(50.0, r.barometer.wert, 1e-9)
     }
 
     @Test fun abMindestzahlGiltDerMittlereTon() {
         val r = sb.wsbStimmung(listOf(w("SPY", 0.125, 100)), emptyMap(), 3, 1L)!!
         assertFalse(r.lage!!.unklar)
-        // halbe Skalenbreite: 50 + 50 * 0,125 / 0,25
+        // half scale width: 50 + 50 * 0.125 / 0.25
         assertEquals(75.0, r.barometer.wert, 1e-9)
-        // Enden der Skala, auch bei grossem Ausschlag
+        // ends of the scale, even with a large deflection
         assertEquals(100.0, sb.wsbStimmung(listOf(w("A", 0.9, 200)), emptyMap(), 3, 1L)!!.barometer.wert, 1e-9)
         assertEquals(0.0, sb.wsbStimmung(listOf(w("A", -0.9, 200)), emptyMap(), 3, 1L)!!.barometer.wert, 1e-9)
         assertEquals(50.0, sb.wsbStimmung(listOf(w("A", 0.2, 50), w("B", -0.2, 50)), emptyMap(), 3, 1L)!!.barometer.wert, 1e-9)
     }
 
     @Test fun grosseWerteWiegenMehrAlsKleine() {
-        // 150 Kommentare leicht positiv, 5 Kommentare stark negativ: der Ton bleibt positiv
+        // 150 comments slightly positive, 5 comments strongly negative: the tone stays positive
         val r = sb.wsbStimmung(listOf(w("SPY", 0.1, 150), w("X", -0.8, 5)), emptyMap(), 3, 1L)!!
         assertTrue(r.barometer.wert > 50.0)
         assertEquals("SPY", r.werte.first().ticker)
@@ -104,7 +104,7 @@ class Fassung084WsbStichprobeTest {
     }
 
     @Test fun kachelzeileBleibtKurz() {
-        // Halbe Kachel bei 360 dp: rund 140 dp Platz, bodySmall (12 sp) braucht je Zeichen etwa 6,5 dp
+        // half tile at 360 dp: about 140 dp of space, bodySmall (12 sp) needs about 6.5 dp per character
         for (de in listOf(true, false)) {
             val z = Runde7eTexte.text(de, "wsb.zuwenig")
             assertTrue(z, z.length <= 16)

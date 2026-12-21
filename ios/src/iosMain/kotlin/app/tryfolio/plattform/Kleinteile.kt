@@ -15,9 +15,9 @@ import app.tryfolio.ios.Dateien
 import java.io.File
 import java.io.IOException
 
-// Kleine Plattformteile fuer iPhone und iPad. Gleiche Namen und oeffentliche Teile wie unter Android und am Desktop.
+// Small platform parts for iPhone and iPad. Same names and public parts as on Android and on the desktop.
 
-// Datei, die beim Schreiben nie halb fertig liegen bleibt: iOS schreibt in eine Nachbardatei und benennt dann um.
+// File that is never left half finished while being written: iOS writes to a neighbouring file and then renames it.
 class SichereDatei(private val datei: File) {
     fun lesen(): ByteArray = datei.readBytes()
 
@@ -27,7 +27,7 @@ class SichereDatei(private val datei: File) {
     }
 }
 
-// Auf iOS ohne Widgets.
+// On iOS without widgets.
 object Widgets {
     val verfuegbar: Boolean = false
 
@@ -39,7 +39,7 @@ object Widgets {
 
     fun einzelAnheften(symbol: String): Boolean = false
 
-    // Widget zu einer Kategorie der App anlegen; ohne Widgets nie.
+    // Create a widget for a category of the app; never without widgets.
     fun anheften(art: String, einstellung: Map<String, String> = emptyMap()): Boolean = false
 
     fun kartenSchluessel(): Set<String> = emptySet()
@@ -58,7 +58,7 @@ object Widgets {
 
     fun listenSymbole(): List<String> = emptyList()
 
-    // Sparlinien der Werte-Widgets gibt es nur unter Android.
+    // Sparklines of the securities widgets exist only on Android.
     fun sparlinieAn(): Boolean = false
 
     fun newsArten(): Set<String> = emptySet()
@@ -72,32 +72,32 @@ object Widgets {
     fun globusModi(): Set<String> = emptySet()
 }
 
-// Die Einstellung „Screenshots“ gibt es nur unter Android.
+// The setting „Screenshots“ exists only on Android.
 val bildschutzMoeglich: Boolean = false
 
 @Composable
 fun Bildschutz(aktiv: Boolean) {}
 
-// Unter Android: kein Bild in der App-Uebersicht, solange aktiv. Hier ohne Wirkung.
+// On Android: no image in the app overview while active. No effect here.
 @Composable
 fun VorschauSchutz(aktiv: Boolean) {}
 
-// PNG- oder JPEG-Daten als Bild; null, wenn sie sich nicht lesen lassen.
+// PNG or JPEG data as an image; null if it cannot be read.
 fun pngBild(daten: ByteArray): ImageBitmap? = runCatching { org.jetbrains.skia.Image.makeFromEncoded(daten).toComposeImageBitmap() }.getOrNull()
 
-// Auf dem Telefon wischt der Finger. Gegenstuecke fuer die Maus: MausScrollen.kt im Desktop-Modul.
-// Reste am Rand bleiben in der Zeile (ZeileBehaelt), damit eine Wischseite dahinter nicht mitwandert.
+// On the phone the finger swipes. Counterparts for the mouse: MausScrollen.kt in the desktop module.
+// Leftovers at the edge stay in the row (ZeileBehaelt), so that a swipe page behind it does not move along.
 fun Modifier.horizontalScrollMaus(state: ScrollState, senkrechtesRad: Boolean = true): Modifier = composed {
     val behaelt = remember(state) { app.tryfolio.ui.ZeileBehaelt(state) }
     this.nestedScroll(behaelt).horizontalScroll(state)
 }
 
-// Auf dem Telefon wischt der Finger, das kann der Pager selbst. Die Mausvariante liegt im Desktop-Modul.
+// On the phone the finger swipes, the pager can do that itself. The mouse variant is in the desktop module.
 @Suppress("UnusedReceiverParameter", "UNUSED_PARAMETER")
 fun Modifier.mausWischen(pager: PagerState): Modifier = this
 
-// Eingebetteter Browser fuer MarketWatch (am Rechner). Auf iOS oeffnen solche Seiten in Safari; hier gibt es
-// nichts zu laden.
+// Embedded browser for MarketWatch (on the computer). On iOS such pages open in Safari; there is
+// nothing to download here.
 object WebBaustein {
     val groesseMb: Int = 0
     fun noetig(link: String): Boolean = false

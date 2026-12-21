@@ -39,9 +39,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.Symbols
 
-// Glocke eines Werts (0.77): alle Mitteilungsarten dieses Werts als Schalter an einem Ort, in wenigen Gruppen. Moeglich
-// sind nur die Arten, die es fuer den Wert gibt (Wertglocke.moeglich). Kursmarken werden wie bisher ueber das
-// Ziffernfeld angelegt; ob eine Marke ueber oder unter gilt, ergibt sich aus der Marke im Vergleich zum aktuellen Kurs.
+// Bell of a security (0.77): all notification types of this security as switches in one place, in a few groups. Only
+// the types that exist for the security are possible (Wertglocke.moeglich). Price marks are created as before via the
+// number pad; whether a mark applies above or below results from the mark compared with the current price.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Unit, direktAlarm: Boolean = false) {
@@ -51,12 +51,12 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
     val price = quote?.price ?: 0.0
     val mine = account.alerts.filter { it.symbol == symbol }
     val vorhanden = remember(mine) { mine.map { Wertglocke.artVon(it) }.toSet() }
-    // Die Glocke der Wertpapierseite oeffnet gleich den neuen Kursalarm; „Weitere Mitteilungen“ fuehrt zur ganzen Liste
+    // The bell of the security page opens the new price alert right away; „Weitere Mitteilungen“ leads to the whole list
     var anlegen by remember { mutableStateOf(direktAlarm) }
-    // Hinweis unter den Kursmarken, wenn eine ausgeloeste Marke nicht wieder scharf wird (Kurs schon jenseits der Marke)
+    // Note below the price marks if a triggered mark is not re-armed (price already beyond the mark)
     var scharfHinweis by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
-    // Die Marke wird in der Anzeigewaehrung getippt, gespeichert und verglichen wird in Euro
+    // The mark is typed in the display currency, stored and compared in euros
     val target = Fmt.ausEingabe(parseAmount(input))
     val gleichKurs = price > 0 && kotlin.math.abs(target - price) <= price * 1e-9
     val profil by produceState<MarketApi.Profile?>(null, symbol) { value = runCatching { state.profileFor(symbol) }.getOrNull() }
@@ -66,7 +66,7 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
     val moeglich = remember(typ, us, dividende) { Wertglocke.moeglich(typ, us, dividende) }
     val gruppen = remember(moeglich, vorhanden) { Wertglocke.sichtbar(moeglich, vorhanden) }
     val alleArten = remember(gruppen) { Wertglocke.fuerAlle(gruppen) }
-    // Schlusskurse der abgeschlossenen Tage fuer die Trefferschaetzung („haette in 250 Tagen n mal ausgeloest“)
+    // Closing prices of the completed days for the hit estimate („haette in 250 Tagen n mal ausgeloest“)
     val schluesse by produceState<List<Double>?>(null, symbol) {
         value = withContext(kotlinx.coroutines.Dispatchers.Default) {
             val heute = app.tryfolio.engine.Trading.handelstag(System.currentTimeMillis())
@@ -168,7 +168,7 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
                             Box(
                                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                     .clickable { val ziel = Fmt.zurEingabe(price * (1 + pct / 100.0))
-                                        // Bei kleinen Kursen mehr Stellen, sonst wird aus +5 % eine ganz andere Marke
+                                        // More decimals for small prices, otherwise +5 % becomes a completely different mark
                                         input = toInput(ziel, if (ziel >= 10) 2 else if (ziel >= 0.01) 4 else 8) }.padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -191,7 +191,7 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
     }
 }
 
-// Eine gesetzte Kursmarke mit Loeschen. Eine ausgeloeste Marke steht mit Datum da und laesst sich wieder scharf stellen.
+// A set price mark with delete. A triggered mark is shown with date and can be re-armed.
 @Composable
 private fun MarkenZeile(a: PriceAlert, onDelete: () -> Unit, onScharf: () -> Unit) {
     val ausgeloest = a.ausgeloestAm > 0L

@@ -52,9 +52,9 @@ import app.tryfolio.market.Catalog
 import app.tryfolio.market.Symbols
 
 
-// Depot-Check: die Regeln aus DepotCheck mit Ampel, Kennzahl und Begruendung. Gezaehlt wird das Depot
-// ohne Wetten; Gebuehren und Ordervolumen aus den Kaeufen und Verkaeufen der letzten zwoelf Monate.
-// onSeite wechselt auf eine andere Seite des Depot-Checks, onOpen oeffnet eine Seite der App.
+// Portfolio check: the rules from DepotCheck with traffic light, metric and reasoning. Counted is the portfolio
+// without bets; fees and order volume from the purchases and sales of the last twelve months.
+// onSeite switches to another page of the portfolio check, onOpen opens a page of the app.
 @Composable
 internal fun DepotCheckTool(state: AppState, onOpen: (String) -> Unit = {}, onSeite: (PortfolioTool) -> Unit = {}) {
     val valuation = depotBewertung(state)
@@ -62,15 +62,15 @@ internal fun DepotCheckTool(state: AppState, onOpen: (String) -> Unit = {}, onSe
     val quotes by state.quotes.collectAsStateWithLifecycle()
     val signal = LocalSignal.current
     val fremd = LocalFremdesDepot.current
-    // Laufende Kosten der ETFs (5.94) aus der Durchschau, je Fonds einmal am Tag abgefragt
+    // Ongoing costs of the ETFs (5.94) from the look-through, queried once a day per fund
     val etfs = valuation.positions.filter { !it.position.isDerivative && it.value > 0 && Symbols.typeOf(it.position.symbol) == AssetType.ETF }
         .map { it.position.symbol }.distinct()
     val ter by produceState(emptyMap<String, Double>(), etfs) { value = etfKosten(state, etfs) }
-    // Laender der Fonds fuer die Fremdwaehrung, wie die Waehrungen auf der Seite Streuung
+    // Countries of the funds for the foreign currency, like the currencies on the diversification page
     val etfLaender by produceState<Map<String, Map<String, Double>>>(emptyMap(), etfs) {
         value = app.tryfolio.market.ohneAbbruch { state.etfLaender(valuation.positions) }.getOrNull()?.first ?: emptyMap()
     }
-    // Laenderverteilung (0.81) erst, wenn die Laender der Fonds da sind, sonst stuende kurz eine falsche Ampel da
+    // Country distribution (0.81) only once the funds' countries are there, otherwise a wrong traffic light would briefly show
     val laenderBereit = etfs.isEmpty() || etfLaender.isNotEmpty()
     val laenderSchluessel = valuation.positions.joinToString("|") { "${it.key}:${it.qty}" }
     val laender by produceState<app.tryfolio.engine.DepotStreuung.Bilanz?>(null, laenderBereit, laenderSchluessel, etfLaender) {
@@ -81,7 +81,7 @@ internal fun DepotCheckTool(state: AppState, onOpen: (String) -> Unit = {}, onSe
         val deutsch = app.tryfolio.i18n.I18n.locale.language == "de"
         value = if (a2 == null) "" else app.tryfolio.market.ohneAbbruch { state.globusKarte() }.getOrNull()?.nachA2(a2)?.name(deutsch) ?: a2
     }
-    // Verkaufte Optionen zaehlen mit dem Betrag ihrer Verbindlichkeit zu den Hebelprodukten
+    // Sold options count with the amount of their liability among the leveraged products
     val werte = valuation.positions.filter { it.value > 0 || it.position.verkauft }.flatMap { vp ->
         val s = vp.position.symbol
         val typ = Symbols.typeOf(s)
@@ -103,28 +103,28 @@ internal fun DepotCheckTool(state: AppState, onOpen: (String) -> Unit = {}, onSe
             symbol = if (vp.position.isDerivative) "" else s,
             verkauft = vp.position.verkauft,
         )
-        // Bei Personen: Optionen auf einen Wert als eigenes Hebelprodukt
+        // For persons: options on a security as their own leveraged product
         val opt = fremd?.optionen?.get(vp.position.symbol) ?: 0.0
         if (opt <= 0 || opt >= w.wert) listOf(w)
         else listOf(w.copy(wert = w.wert - opt), w.copy(wert = opt, art = DepotCheck.Art.DERIVAT))
     }
-    // Eigene Regeln und Auswertung der Thesen (seit 5.91) auch bei leerem Depot
+    // Own rules and evaluation of the theses (since 5.91) also with an empty portfolio
     if (werte.isEmpty()) {
         ToolNote(S.ptNoPositions)
         if (fremd == null) { EigeneRegeln(state); AnlegerprofilTeil(account.transactions, onOpen); Selbstcheck() }
         return
     }
     val seit = System.currentTimeMillis() - 365L * 86_400_000L
-    // Uebernommene Positionen sind keine Orders der App und kosten nichts
+    // Taken-over positions are not orders of the app and cost nothing
     val orders = account.transactions.filter { (it.type == TxType.BUY || it.type == TxType.SELL) && it.ts >= seit && !it.via.startsWith("IMPORT") }
     val befunde = DepotCheck.pruefen(
-        // Reserve ist nur das Guthaben, das verkaufte Optionen nicht binden
+        // Reserve is only the balance that sold options do not tie up
         werte, account.cash - account.gebunden, orders.sumOf { it.fee }, orders.sumOf { it.qty * it.price }, orders.size, account.plans.size,
         heim = fremd?.heim ?: app.tryfolio.engine.Regionen.heimWaehrung(), mitKonto = fremd == null, etf = { s -> etfLaender[s] }, laender = laender,
     )
-    // Punkte mit Ampel zaehlen in der Summe, graue Hinweise stehen dahinter: Zeilen = bewertet + Hinweise
+    // Points with a traffic light count in the total, grey notes come after them: rows = rated + notes
     val zaehlung = DepotCheck.zaehlung(befunde)
-    // [7b] Die Kopfzeile nennt alle Ampeln: grün von bewertet, dazu kritisch, Achtung und Hinweise (jede Zahl aus den Zeilen)
+    // [7b] The header line names all lights: green of rated, plus critical, caution and notes (every number from the rows)
     val kopf = S.dcSummary(zaehlung.gut, zaehlung.bewertet) + listOfNotNull(
         zaehlung.kritisch.takeIf { it > 0 }?.let { Runde7bTexte.t("d.dcKritisch", it.toString()) },
         zaehlung.achtung.takeIf { it > 0 }?.let { Runde7bTexte.t("d.dcAchtung", it.toString()) },
@@ -138,7 +138,7 @@ internal fun DepotCheckTool(state: AppState, onOpen: (String) -> Unit = {}, onSe
         kopf, style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 4.dp),
     )
-    // Verteilung der Ampeln als ein Balken
+    // Distribution of the traffic lights as one bar
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 6.dp).height(6.dp).clip(RoundedCornerShape(3.dp))) {
         listOf(
             DepotCheck.Stufe.GUT to signal.up, DepotCheck.Stufe.ACHTUNG to signal.warn,
@@ -150,10 +150,10 @@ internal fun DepotCheckTool(state: AppState, onOpen: (String) -> Unit = {}, onSe
     }
     befunde.forEach { b ->
         val farbe = ampelFarbe(b.stufe, signal, MaterialTheme.colorScheme.onSurfaceVariant)
-        // Die groesste Einzelposition steht mit allen Anteilen auf der Seite Streuung
+        // The largest single position is listed with all shares on the diversification page
         val zurStreuung = b.regel == DepotCheck.Regel.GROESSTE
         val prozent = Fmt.pct(b.anteil * 100, if (b.regel == DepotCheck.Regel.KOSTEN || b.regel == DepotCheck.Regel.FONDSKOSTEN || b.regel == DepotCheck.Regel.TER_GESTIEGEN) 2 else 0)
-        // Position, Branche: Kurzname und Zahl rechts in der Kopfzeile, wie bei den anderen Kennzahlzeilen
+        // Position, industry: short name and number on the right in the header line, as with the other metric rows
         val imKopf = b.regel == DepotCheck.Regel.GROESSTE || b.regel == DepotCheck.Regel.BRANCHE
         val land = b.regel == DepotCheck.Regel.LAND
         CheckZeile(
@@ -166,7 +166,7 @@ internal fun DepotCheckTool(state: AppState, onOpen: (String) -> Unit = {}, onSe
             grenzeText(b.regel)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (b.regel == DepotCheck.Regel.GROESSTE && b.anzahl > 1) Text(S.dcEinzelwerte(b.anzahl), style = MaterialTheme.typography.bodySmall, color = farbe)
             if (b.regel == DepotCheck.Regel.FONDSKOSTEN && b.name.isNotBlank()) NamenZusatz(S.dcTeuersten, namenKandidaten(b.name))
-            // Mehrere betroffene Positionen: Namen in einem Satz, bricht an den Wortgrenzen um
+            // Several affected positions: names in one sentence, wraps at word boundaries
             if (b.namenListe.isNotEmpty()) Text(b.namenListe.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -177,7 +177,7 @@ internal fun DepotCheckTool(state: AppState, onOpen: (String) -> Unit = {}, onSe
 private fun tA(k: String, vararg w: String): String =
     app.tryfolio.i18n.AuswertungTexte.text(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, k, w.toList())
 
-// Grenze der Regel neben dem Messwert, aus denselben Konstanten wie die Rechnung (DepotCheck). Ohne Zeile: Regeln ohne Zahlengrenze.
+// Limit of the rule next to the measured value, from the same constants as the calculation (DepotCheck). Without a line: rules without a numeric limit.
 private fun grenzeText(r: DepotCheck.Regel): String? {
     fun p(a: Double, stellen: Int = 0) = Fmt.pct(a * 100, stellen)
     return when (r) {
@@ -203,7 +203,7 @@ private fun ampelFarbe(s: DepotCheck.Stufe, signal: Signal, grau: Color): Color 
     DepotCheck.Stufe.HINWEIS -> grau
 }
 
-// Fassungen eines Anzeigenamens, laengste zuerst, ohne Fonds- und Rechtsformzusaetze
+// Versions of a display name, longest first, without fund and legal form additions
 private fun namenKandidaten(name: String): List<String> = namensKuerzungen(name).sortedByDescending { it.length }
 
 private fun ampelZeichen(s: DepotCheck.Stufe): String = when (s) {
@@ -213,8 +213,8 @@ private fun ampelZeichen(s: DepotCheck.Stufe): String = when (s) {
     DepotCheck.Stufe.HINWEIS -> AmpelZeichen.HINWEIS
 }
 
-// Zeile des Checks: Ampel, Titel (mit Kurzname und Zahl rechts, wenn kopfWert gesetzt ist), darunter der Befund. Die
-// Erklaerung steht hinter dem Info-Symbol und oeffnet auch per Tipp auf die Zeile; weiter fuehrt zu einer Seite der App.
+// Row of the check: traffic light, title (with short name and number on the right if kopfWert is set), below it the finding. The
+// explanation is behind the info icon and also opens on tapping the row; weiter leads to a page of the app.
 @Composable
 private fun CheckZeile(
     stufe: DepotCheck.Stufe, farbe: Color, titel: String, erklaerung: String,
@@ -239,7 +239,7 @@ private fun CheckZeile(
     if (offen) MarktInfoBlatt(titel, erklaerung) { offen = false }
 }
 
-// Titel links (darf umbrechen), rechts in einer Zeile der laengste Name, der neben den Titel passt, und die Zahl
+// Title left (may wrap), on the right in one line the longest name that fits next to the title, and the number
 @Composable
 private fun KopfNamenWert(titel: String, namen: List<String>, wert: String, farbe: Color) {
     val titelStil = MaterialTheme.typography.titleSmall
@@ -248,8 +248,8 @@ private fun KopfNamenWert(titel: String, namen: List<String>, wert: String, farb
     val abstand = with(LocalDensity.current) { 12.dp.roundToPx() }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val breite = constraints.maxWidth
-        // Der Titel behaelt mindestens sein laengstes Wort neben dem Wert. Reicht der Platz dafuer nicht (grosse Systemschrift),
-        // steht Name und Zahl rechtsbuendig unter dem Titel, nie ein Wort mitten getrennt.
+        // The title keeps at least its longest word next to the value. If the space is not enough (large system font),
+        // name and number are right-aligned below the title, never a word split in the middle.
         val (rechts, darunter) = remember(titel, namen, wert, breite, stil, titelStil) {
             fun w(t: String, s: androidx.compose.ui.text.TextStyle) = messer.measure(t, s, softWrap = false).size.width
             val titelB = w(titel, titelStil)
@@ -285,7 +285,7 @@ private fun KopfNamenWert(titel: String, namen: List<String>, wert: String, farb
     }
 }
 
-// Zeile unter dem Titel: Bezeichnung links, rechts der Kurzname in einer Zeile
+// Line below the title: label left, on the right the short name on one line
 @Composable
 private fun NamenZusatz(label: String, namen: List<String>) {
     val stil = MaterialTheme.typography.bodySmall
@@ -305,7 +305,7 @@ private fun NamenZusatz(label: String, namen: List<String>) {
     }
 }
 
-// Anlegerprofil aus den eigenen Trades (5.94), mit Ampel wie die Regeln oben.
+// Investor profile from the own trades (5.94), with a traffic light like the rules above.
 @Composable
 private fun AnlegerprofilTeil(txs: List<app.tryfolio.data.Transaction>, onOpen: (String) -> Unit) {
     val signal = LocalSignal.current
@@ -323,7 +323,7 @@ private fun AnlegerprofilTeil(txs: List<app.tryfolio.data.Transaction>, onOpen: 
             Anlegerprofil.Merkmal.NACHKAUF -> "" to ""
         }
         CheckZeile(b.stufe, farbe, S.apTitel(b.merkmal.name), S.apErklaerung(b.merkmal.name), emptyList(), null, null) {
-            // Unter einem Monat Verlauf steht die Zahl der Orders seit dem ersten Geschaeft statt einer Rate pro Monat
+            // Under one month of history the number of orders since the first trade is shown instead of a rate per month
             val kurz = b.merkmal == Anlegerprofil.Merkmal.HAEUFIGKEIT && b.wert2 < 1.0
             val haltKurz = b.merkmal == Anlegerprofil.Merkmal.HALTEDAUER && app.tryfolio.engine.Runde9bLogik.unterEinemTag(b.wert)
             Text(
@@ -335,13 +335,13 @@ private fun AnlegerprofilTeil(txs: List<app.tryfolio.data.Transaction>, onOpen: 
                 style = MaterialTheme.typography.bodyMedium, color = farbe,
             )
         }
-        // Gewinnfaktor und Schnitt derselben Verkaeufe stehen im Depotverlauf
+        // Profit factor and average of the same sales are in the portfolio history
         if (b.merkmal == Anlegerprofil.Merkmal.TREFFER) NavRow(S.ptClosedSales, S.dp("ap.zuVerkaeufenUnter")) { onOpen(SEITEN_PRAEFIX + DEPOTVERLAUF_VERKAEUFE) }
     }
     HinweisInfo(S.apHinweis)
 }
 
-// Selbstcheck (5.94): Aussagen zum Abhaken, die keine Zahl der App pruefen kann. Nur fuer diese Seite gemerkt.
+// Self-check (5.94): statements to tick off that no number of the app can verify. Remembered only for this page.
 @Composable
 private fun Selbstcheck() {
     val fragen = S.scFragen

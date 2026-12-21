@@ -9,24 +9,24 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-// Abstand zum Index [0.78]: US-Indexfonds melden der SEC im Jahresbericht Form N-CEN (Item C.3.b), um wie viel ihre
-// Rendite im Geschaeftsjahr von der des Index abwich, vor und nach den Kosten des Fonds. Die Datei etf-abstand.json
-// (tools/daten/index_abstand.py) traegt die Werte je Fonds mit Boersenkuerzel und je Jahr die Verteilung ueber alle
-// Indexfonds. Alle Abstaende in Prozentpunkten (Fonds minus Index); die Datei speichert Hundertstel.
-// Den Namen des Index nennt das Formular nicht. Die Zahlen sind Angaben der Fonds und ungeprueft.
+// Tracking difference to the index [0.78]: US index funds report to the SEC in the annual report Form N-CEN (Item C.3.b) by how much their
+// return in the fiscal year deviated from that of the index, before and after the fund's costs. The file etf-abstand.json
+// (tools/daten/index_abstand.py) carries the values per fund with exchange symbol and per year the distribution over all
+// index funds. All differences in percentage points (fund minus index); the file stores hundredths.
+// The form does not name the index. The figures are statements of the funds and unverified.
 object IndexAbstand {
 
     const val DATEI = "etf-abstand.json"
     const val ADRESSE = "https://www.sec.gov/data-research/sec-markets-data/form-n-cen-data-sets"
 
-    // jahr: Kalenderjahr, in dem das Geschaeftsjahr endet. vor: vor Kosten (kann fehlen), nach: nach Kosten.
+    // jahr: calendar year in which the fiscal year ends. vor: before costs (may be missing), nach: after costs.
     class Jahr(val jahr: Int, val vor: Double?, val nach: Double)
 
-    // monat: Monat des Geschaeftsjahresendes (1 bis 12)
+    // monat: month of the fiscal year end (1 to 12)
     class Fonds(val kuerzel: List<String>, val name: String, val monat: Int, val jahre: List<Jahr>)
 
-    // klassen: Zahl der Fonds je Klasse des Abstands nach Kosten; Klasse i reicht bis grenzen[i] (ausschliesslich), die
-    // letzte liegt darueber. median und medianVor in Prozentpunkten.
+    // klassen: number of funds per class of the difference after costs; class i extends up to grenzen[i] (exclusive), the
+    // last one lies above. median and medianVor in percentage points.
     class Verteilung(val jahr: Int, val anzahl: Int, val median: Double, val medianVor: Double?, val klassen: List<Int>)
 
     class Datei(val stand: String, val grenzen: List<Double>, val verteilung: List<Verteilung>, val fonds: Map<String, Fonds>)
@@ -61,14 +61,14 @@ object IndexAbstand {
         if (fonds.isEmpty() || verteilung.isEmpty()) null else Datei(stand, grenzen, verteilung, fonds)
     }.getOrNull()
 
-    // Fonds zu einem Kuerzel der App. Nur Kuerzel ohne Boersenzusatz (US-Notierung) passen: "VOO", nicht "VUSA.L".
+    // Fund for a symbol of the app. Only symbols without an exchange suffix (US listing) match: "VOO", not "VUSA.L".
     fun fuer(d: Datei, symbol: String): Fonds? {
         val s = symbol.trim().uppercase()
         return if (s.isEmpty() || '.' in s || '=' in s || '^' in s) null else d.fonds[s]
     }
 
-    // mittel: Mittelwert des Abstands nach Kosten ueber die gemeldeten Jahre. mittelVor und kosten nur aus den Jahren,
-    // die beide Werte nennen; kosten = vor minus nach, also was die Kosten des Fonds im Schnitt wegnahmen.
+    // mittel: mean of the difference after costs over the reported years. mittelVor and kosten only from the years
+    // that state both values; kosten = vor minus nach, i.e. what the fund's costs took away on average.
     class Kern(val mittel: Double, val mittelVor: Double?, val kosten: Double?, val von: Int, val bis: Int, val jahre: Int)
 
     fun kern(f: Fonds): Kern {
@@ -81,19 +81,19 @@ object IndexAbstand {
         )
     }
 
-    // Juengstes Jahr, in dem fast alle Fonds gemeldet haben: das letzte mit mindestens drei Vierteln der groessten Zahl.
-    // Das laufende Jahr ist bis zum Fruehjahr des Folgejahres unvollstaendig.
+    // Most recent year in which almost all funds have reported: the last one with at least three quarters of the largest number.
+    // The current year is incomplete until the spring of the following year.
     fun vollesJahr(d: Datei): Verteilung {
         val max = d.verteilung.maxOf { it.anzahl }
         return d.verteilung.last { it.anzahl * 4 >= max * 3 }
     }
 
-    // Anteil der Fonds (0 bis 1), die nach Kosten hinter ihrem Index lagen (Abstand unter null)
+    // Share of the funds (0 to 1) that lagged their index after costs (difference below zero)
     fun anteilDahinter(d: Datei, v: Verteilung): Double {
         val bis = d.grenzen.indexOfFirst { it >= 0.0 }.let { if (it < 0) d.grenzen.size else if (d.grenzen[it] == 0.0) it else it - 1 }
         return v.klassen.take(bis + 1).sum().toDouble() / v.anzahl
     }
 
-    // Klasse eines Abstands in der Verteilung (0 bis grenzen.size)
+    // Class of a difference in the distribution (0 to grenzen.size)
     fun klasse(d: Datei, abstand: Double): Int = d.grenzen.indexOfFirst { abstand < it }.let { if (it < 0) d.grenzen.size else it }
 }

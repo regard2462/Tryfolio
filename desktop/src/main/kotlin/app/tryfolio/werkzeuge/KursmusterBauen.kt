@@ -5,11 +5,11 @@ import app.tryfolio.engine.Kursmuster
 import java.io.File
 import java.time.LocalDate
 
-// Baut assets/indikatoren/kursmuster.json (Praesidentschaftszyklus und Saisonmuster) aus den Tagesreihen, die
-// tools/warnrueckblick/holen.py in einen Ordner legt (y_gspc.csv, y_gdaxi.csv, Zeilen „JJJJ-MM-TT,Wert“).
-// Rechnung in engine/Kursmuster.kt; die Datei traegt nur die Ergebnisse, keine Kurse.
-// Aufruf: gradlew :desktop:kursmuster -Pdaten=<Ordner> [-Pziel=<Datei>] [-Phalbjahr=<Datei>]
-// Aus denselben Reihen entsteht assets/indikatoren/halbjahr.json (Winter- gegen Sommerhalbjahr, engine/Halbjahr.kt).
+// Builds assets/indikatoren/kursmuster.json (presidential cycle and seasonal patterns) from the daily series that
+// tools/warnrueckblick/holen.py puts into a folder (y_gspc.csv, y_gdaxi.csv, lines „JJJJ-MM-TT,Wert“).
+// Calculation in engine/Kursmuster.kt; the file carries only the results, no prices.
+// Invocation: gradlew :desktop:kursmuster -Pdaten=<folder> [-Pziel=<file>] [-Phalbjahr=<file>]
+// The same series produce assets/indikatoren/halbjahr.json (winter against summer half-year, engine/Halbjahr.kt).
 
 private fun tagesreihe(ordner: File, name: String): Pair<LongArray, DoubleArray> {
     val z = File(ordner, "$name.csv").readLines().mapNotNull { l ->
@@ -32,7 +32,7 @@ fun main(args: Array<String>) {
         Kursmuster.rechnen("dax", daxTage, daxKurs, mitZyklus = false),
     )
     require(indizes.size == 2) { "Reihen zu kurz" }
-    // Stand: letzter voller Monat der kuerzeren Auswertung
+    // As of: last full month of the shorter evaluation
     val stand = indizes.minOf { it.monatBis }
     ziel.writeText(Kursmuster.schreiben(Kursmuster.Datei(stand, indizes)))
     for (i in indizes) {

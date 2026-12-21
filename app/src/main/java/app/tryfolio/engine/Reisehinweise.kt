@@ -8,13 +8,13 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-// Reisehinweise: Stufen des US-Aussenministeriums (Travel Advisories) und, falls die Schnittstelle ohne Pruefung antwortet,
-// die Reisewarnungen des Auswaertigen Amts. Die US-Eintraege tragen Landeskuerzel, die nicht durchgehend ISO oder FIPS sind
-// (etwa SR fuer die Schweiz); deshalb wird ueber den Landesnamen im Titel zugeordnet.
+// Travel advice: levels of the US Department of State (Travel Advisories) and, if the API answers without a check,
+// the travel warnings of the German Federal Foreign Office. The US entries carry country codes that are not consistently ISO or FIPS
+// (such as SR for Switzerland); therefore matching is done by the country name in the title.
 object Reisehinweise {
     const val US_ADRESSE = "https://cadataapi.state.gov/api/TravelAdvisories"
     const val AA_ADRESSE = "https://www.auswaertiges-amt.de/opendata/travelwarning"
-    // Uebersicht der Reise- und Sicherheitshinweise; ein stabiles Muster je Land gibt es nicht.
+    // Overview of travel and security advice; there is no stable pattern per country.
     const val AA_SEITE = "https://www.auswaertiges-amt.de/de/service/laender"
     const val US_GUELTIG_MS = 24 * 3_600_000L
 
@@ -23,7 +23,7 @@ object Reisehinweise {
 
     private val STUFE = Regex("""Level\s+(\d)""")
 
-    // Titel: "Iran - Level 4: Do Not Travel", "Mexico Travel Advisory - Level 2: ..."
+    // Title: "Iran - Level 4: Do Not Travel", "Mexico Travel Advisory - Level 2: ..."
     fun usLesen(text: String, jetzt: Long): UsStand? = runCatching {
         val liste = Laenderrisiken.json.parseToJsonElement(text) as? JsonArray ?: return null
         val aus = HashMap<String, Int>()
@@ -38,14 +38,14 @@ object Reisehinweise {
         if (aus.isEmpty()) null else UsStand(jetzt, aus)
     }.getOrNull()
 
-    // Hoechste Stufe unter allen Schreibweisen des Landes (Palaestina: Gaza und Westjordanland).
+    // Highest level across all spellings of the country (Palestine: Gaza and West Bank).
     fun usStufe(s: UsStand, land: GlobusLand): Int? = Laenderrisiken.schluessel(land).mapNotNull { s.stufen[it] }.maxOrNull()
 
     @Serializable
     class AaStand(val abgerufen: Long, val warnung: Set<String>, val teilwarnung: Set<String>)
 
-    // Antwort der OpenData-Schnittstelle: {"response": {"contentList": [...], "<id>": {"countryCode": "AF", "warning": true,
-    // "partialWarning": false, ...}}}. Eine Pruefungsseite (HTML) ergibt null.
+    // Response of the OpenData API: {"response": {"contentList": [...], "<id>": {"countryCode": "AF", "warning": true,
+    // "partialWarning": false, ...}}}. A check page (HTML) gives null.
     fun aaLesen(text: String, jetzt: Long): AaStand? = runCatching {
         val antwort = (Laenderrisiken.json.parseToJsonElement(text) as? JsonObject)?.get("response") as? JsonObject ?: return null
         val voll = HashSet<String>()

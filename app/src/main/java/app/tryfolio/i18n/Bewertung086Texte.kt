@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Durchsicht 0.86 zu Bewertung und Kennzahlen: Zeile Bewertung der Wertpapierseite, Spanne der Modelle,
-// Lynch-Typ bei Basiseffekt, Branchen-KGV ohne Urteil, Hinweise zu Kennzahlen mit zwei Quellen. Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the 0.86 review on valuation and metrics: valuation line of the security page, range of the models,
+// Lynch type with base effect, industry P/E without verdict, notes on metrics with two sources. One key per text,
+// placeholders {0}, {1}; the test compares both languages.
 internal object Bewertung086Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -18,14 +18,14 @@ internal object Bewertung086Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Zeile Bewertung: dieselben zwei Zahlen wie im Blatt (im Kurs steckendes Wachstum, bisheriges oder erwartetes)
+        // Valuation line: the same two numbers as in the sheet (growth priced in, past or expected)
         "z.wachstum.bisher" to "Im Kurs stecken {0} Gewinnwachstum pro Jahr, bisher {1}",
         "z.wachstum.bisherJahre" to "Im Kurs stecken {0} Gewinnwachstum pro Jahr, bisher {1} ({2} bis {3})",
         "z.wachstum.erwartet" to "Im Kurs stecken {0} Gewinnwachstum pro Jahr, erwartet {1}",
         "z.wachstum.nur" to "Im Kurs stecken {0} Gewinnwachstum pro Jahr",
         "z.ueber" to "über {0}",
         "z.unter" to "unter {0}",
-        // Spanne der Modelle: Band der mittleren Hälfte, Enden des Balkens
+        // Range of the models: band of the middle half, ends of the bar
         "kern.haelfte" to "Mittlere Hälfte {0} bis {1}",
         "lage.UNTER_SPANNE" to "Kurs unter der mittleren Hälfte",
         "lage.IN_SPANNE" to "Kurs in der mittleren Hälfte",
@@ -46,14 +46,14 @@ internal object Bewertung086Texte {
         "unsicher.ERHOEHT" to "Unsicherheit erhöht, {0} Modelle",
         "grenze.uneinheitlich" to "Uneinheitlich heißt: die Modelle widersprechen sich",
         "regel.uneinheitlich" to "Liegen die Modellwerte weit auseinander, zeigt die App Uneinheitlich. Es zählt das Verhältnis von oberem zu unterem Viertel (mehr als {1}-mal). So kippt ein einzelner Ausreißer das Urteil nicht. Ein Median allein wäre dann irreführend.",
-        // Lynch-Typ: das Gewinnwachstum kommt aus einem niedrigen Startjahr
+        // Lynch type: the earnings growth comes from a low starting year
         "ly.basis" to "Gewinn {0} pro Jahr nach einem niedrigen Startjahr, Umsatz {1}",
-        // Branchen-KGV ohne Urteil
+        // Industry P/E without verdict
         "b.neutral.ausreisser" to "Ausreißerwert, kein Vergleich",
         "b.neutral.land" to "Branche in den USA, kein Vergleich",
-        // Bewertungsband: wenige Berichte
+        // Valuation band: few reports
         "d3.duenn" to "Wenige Berichte, der Median trägt nur begrenzt",
-        // Kennzahlen mit zweitem Wert in einem Blatt
+        // Metrics with a second value in one sheet
         "kz.leerTage.hint" to "Wert der Quelle, das Blatt Leerverkäufe nennt ihn je Meldetag",
         "kz.evEbitda.hint" to "Aus Daten der Quelle (12 Monate), das Blatt Bewertung rechnet aus den Abschlüssen",
         "kz.forwardPe.hint" to "geschätzt",

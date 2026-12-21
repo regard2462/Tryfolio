@@ -7,8 +7,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93, Nacharbeit: Rangaenderung bei Reddit als ganzer Satz in beiden Sprachen und die
-// ueberarbeiteten englischen Hinweise zu Mitteilungen und Glocken.
+// Version 5.93, rework: rank change on Reddit as a whole sentence in both languages and the
+// revised English notes on notifications and bells.
 class Fassung593NacharbeitTest {
 
     @Test

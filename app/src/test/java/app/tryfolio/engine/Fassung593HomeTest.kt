@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Startseite und Werkzeuge (seit 5.93): Dividenden stehen kompakt unter Finanzen, kein eigenes Werkzeug.
+// Home page and tools (since 5.93): dividends are compactly under finance, not an own tool.
 class Fassung593HomeTest {
 
     @Test
@@ -26,7 +26,7 @@ class Fassung593HomeTest {
     fun aktienMitPositionBeginnenMitSteuerrechner() {
         val tools = toolsFor(AssetType.STOCK, true, null)
         assertEquals(StockTool.SELL_TAX, tools.first())
-        // Der Rueckblick klappt seit 0.77 unter dem Chart auf
+        // The review has opened below the chart since 0.77
         assertTrue(tools.none { it == StockTool.LUMP_SUM })
     }
 }

@@ -10,13 +10,13 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
-// Fassung 5.91: Strategie-Labor und Backtest-Lotterie mit kuenstlichen Kursreihen (steigend, seitwaerts, Crash, Zufall).
+// Version 5.91: strategy lab and backtest lottery with artificial price series (rising, sideways, crash, random).
 class Fassung591StrategieTest {
 
     private val tag = 86_400_000L
     private val beginn = 1_500_000_000_000L
 
-    // Kerzen aus Schlusskursen; Eroeffnung = Schluss des Vortags.
+    // Candles from closing prices; open = close of the previous day.
     private fun kerzen(schluss: List<Double>): List<Candle> = schluss.mapIndexed { i, c ->
         val o = if (i == 0) c else schluss[i - 1]
         Candle(beginn + i * tag, o, maxOf(o, c) * 1.002, minOf(o, c) * 0.998, c)
@@ -24,13 +24,13 @@ class Fassung591StrategieTest {
 
     private fun steigend(n: Int = 2520) = kerzen((0 until n).map { 100.0 * 1.0004.pow(it) })
 
-    // Schwingung um 100 mit etwas Rauschen.
+    // Oscillation around 100 with some noise.
     private fun seitwaerts(n: Int = 2520): List<Candle> {
         val r = Random(3)
         return kerzen((0 until n).map { 100.0 + 10.0 * sin(2 * PI * it / 40.0) + 1.5 * r.nextGaussian() })
     }
 
-    // 1000 Tage Anstieg, 120 Tage Absturz um 55 %, danach langsame Erholung.
+    // 1000 days of rise, 120 days of crash by 55 %, then slow recovery.
     private fun crash(): List<Candle> {
         val k = ArrayList<Double>()
         var p = 100.0
@@ -64,7 +64,7 @@ class Fassung591StrategieTest {
         assertEquals(1.0, b.gesamt.imMarkt, 1e-12)
         assertEquals(0.0, b.gesamt.maxRueckgang, 1e-12)
         assertEquals(1.0, b.gesamt.treffer!!, 1e-12)
-        // 0,04 % je Handelstag, auf 365,25 Kalendertage gerechnet
+        // 0.04 % per trading day, calculated on 365.25 calendar days
         assertTrue(b.gesamt.renditeJahr!! > 0.10)
     }
 
@@ -75,7 +75,7 @@ class Fassung591StrategieTest {
         berichte.filter { it.regel.art != StrategieLabor.Art.HALTEN }.forEach {
             assertTrue("${it.regel} schlaegt Halten", it.gesamt.endwert < halten.gesamt.endwert)
         }
-        // RSI unter 30 kommt in einem glatten Anstieg nie vor: kein Trade, Startkapital bleibt
+        // RSI below 30 never occurs in a smooth rise: no trade, starting capital stays
         val rsi = berichte.first { it.regel.art == StrategieLabor.Art.RSI }
         assertEquals(0, rsi.gesamt.trades)
         assertEquals(StrategieLabor.START, rsi.gesamt.endwert, 1e-9)
@@ -113,7 +113,7 @@ class Fassung591StrategieTest {
         assertEquals(b.gesamt.verlauf.size, b.lern.verlauf.size + b.pruef.verlauf.size)
         assertEquals(StrategieLabor.teilung(0, k.size), b.lern.verlauf.size)
         assertEquals(k[StrategieLabor.teilung(0, k.size)].t, b.pruef.verlauf.first().first)
-        // ab verschiebt den Beginn
+        // ab moves the start
         val ab = StrategieLabor.abIndex(k, k[500].t)
         assertEquals(500, ab)
         val spaet = StrategieLabor.pruefen(k, ab, StrategieLabor.Kosten(20.0)).first()
@@ -122,7 +122,7 @@ class Fassung591StrategieTest {
 
     @Test fun keinBlickInDieZukunft() {
         val a = crash()
-        // Ab Kerze 1500 voellig andere Kurse: die Lage bis 1499 darf sich nicht aendern
+        // From candle 1500 completely different prices: the state up to 1499 must not change
         val b = a.take(1500) + a.drop(1500).map { it.copy(open = it.open * 3, high = it.high * 3, low = it.low * 3, close = it.close * 3) }
         for (r in StrategieLabor.REGELN) {
             val za = StrategieLabor.ziel(StrategieLabor.Daten(a), r)
@@ -135,17 +135,17 @@ class Fassung591StrategieTest {
         assertEquals(1.959964, StrategieLabor.normInv(0.975), 1e-5)
         assertEquals(0.0, StrategieLabor.normInv(0.5), 1e-9)
         assertEquals(-2.326348, StrategieLabor.normInv(0.01), 1e-5)
-        // Das erwartete Maximum waechst mit der Zahl der Versuche
+        // The expected maximum grows with the number of trials
         val v = 0.0004
         assertTrue(StrategieLabor.erwartetesMaximum(10, v) < StrategieLabor.erwartetesMaximum(100, v))
         assertTrue(StrategieLabor.erwartetesMaximum(100, v) < StrategieLabor.erwartetesMaximum(1000, v))
         assertEquals(0.0, StrategieLabor.erwartetesMaximum(1, v), 0.0)
-        // Normalverteilte Renditen: Schiefe 0, Woelbung 3
+        // Normally distributed returns: skew 0, kurtosis 3
         val r = Random(7)
         val x = (0 until 20_000).map { r.nextGaussian() }
         assertEquals(0.0, StrategieLabor.schiefe(x), 0.06)
         assertEquals(3.0, StrategieLabor.woelbung(x), 0.12)
-        // Sharpe gleich sr0 ergibt 50 %
+        // Sharpe equal to sr0 gives 50 %
         assertEquals(0.5, StrategieLabor.deflatedSharpe(0.05, 0.05, 1000, 0.0, 3.0), 1e-6)
     }
 
@@ -154,7 +154,7 @@ class Fassung591StrategieTest {
             val l = StrategieLabor.lotterie(zufall(seed), 0, StrategieLabor.Kosten(20.0), StrategieLabor.Familie.ALLE)!!
             assertEquals(StrategieLabor.varianten(StrategieLabor.Familie.ALLE).size, l.anzahl)
             assertTrue(l.sr0 > 0)
-            // Ohne Abschlag fuer die vielen Versuche (Vergleich mit Sharpe 0)
+            // Without discount for the many trials (comparison with Sharpe 0)
             val naiv = StrategieLabor.deflatedSharpe(
                 l.besteLern.sharpe, 0.0, l.besteLern.renditen.size,
                 StrategieLabor.schiefe(l.besteLern.renditen), StrategieLabor.woelbung(l.besteLern.renditen),
@@ -163,14 +163,14 @@ class Fassung591StrategieTest {
         }
         val dsr = werte.map { it.first }
         val naiv = werte.map { it.second }
-        // Die beste Variante sieht ohne Abschlag fast immer echt aus, mit Abschlag nur selten
+        // The best variant almost always looks real without the discount, with it only rarely
         assertTrue("naiv $naiv", naiv.count { it > 0.95 } >= 10)
         assertTrue("DSR $dsr", dsr.count { it > 0.95 } <= 2)
         assertTrue("Mittel ${dsr.average()}", dsr.average() < 0.65)
         assertTrue(naiv.average() > dsr.average() + 0.25)
     }
 
-    // Lange Trends mit Wechsel alle 120 Tage: Durchschnittsregeln koennen hier wirklich etwas.
+    // Long trends changing every 120 days: average rules can really do something here.
     @Test fun trendreiheDeflatedSharpeHoch() {
         val r = Random(11)
         var p = 100.0

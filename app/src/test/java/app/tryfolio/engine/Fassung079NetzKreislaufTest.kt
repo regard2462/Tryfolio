@@ -10,7 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kreislaeufe (Laenge 2 bis 4, zurueck zur Ausgangsfirma, mit Kapital- und Geschaeftskante) und der Ausschnitt des Netzes.
+// Cycles (length 2 to 4, back to the starting company, with a capital and a business edge) and the excerpt of the network.
 class Fassung079NetzKreislaufTest {
 
     @Test fun nvidiaOpenAiNvidia() {
@@ -23,15 +23,15 @@ class Fassung079NetzKreislaufTest {
         assertEquals(listOf("N", "O"), k[0].knoten)
         assertEquals(30e9, k[0].kapitalUsd, 1.0)
         assertEquals(10.0, k[0].handelGw, 1e-9)
-        // Von der anderen Seite derselbe Kreis, ueber alle Knoten einmal
+        // From the other side the same circle, over all nodes once
         assertEquals(1, NetzKreislauf.alle(g, setOf("N", "O"), HEUTE).size)
     }
 
     @Test fun liefertRichtungZaehlt() {
-        // Lieferung: der Abnehmer zahlt dem Lieferanten. N beteiligt sich an O, N liefert an O: Geld fliesst zu O und zurueck
+        // Delivery: the buyer pays the supplier. N invests in O, N supplies O: money flows to O and back
         val g = netz(kante("N", Netz.Art.HAELT_ANTEIL, "O"), kante("N", Netz.Art.LIEFERT, "O"))
         assertEquals(1, NetzKreislauf.suche(g, "N", HEUTE).size)
-        // Umgekehrt: O liefert an N, N beteiligt sich an O: das Geld fliesst beide Male von N zu O, kein Kreis
+        // Reversed: O supplies N, N invests in O: the money flows from N to O both times, no circle
         val h = netz(kante("N", Netz.Art.HAELT_ANTEIL, "O"), kante("O", Netz.Art.LIEFERT, "N"))
         assertEquals(0, NetzKreislauf.suche(h, "N", HEUTE).size)
     }
@@ -57,7 +57,7 @@ class Fassung079NetzKreislaufTest {
     @Test fun beendeteTochterWettbewerbMandatUndStaatsgeldZaehlenNicht() {
         val beendet = netz(kante("A", Netz.Art.HAELT_ANTEIL, "B"), kante("B", Netz.Art.KAUFT, "A", status = Netz.Status.BEENDET))
         assertEquals(0, NetzKreislauf.suche(beendet, "A", HEUTE).size)
-        // Ein ueberfaelliger Pflegetermin ist kein Vertragsende: der Kreislauf bleibt
+        // An overdue maintenance date is not an end of contract: the cycle stays
         val ueberfaellig = netz(kante("A", Netz.Art.HAELT_ANTEIL, "B"), kante("B", Netz.Art.KAUFT, "A", ablauf = "2026-01-01"))
         assertEquals(1, NetzKreislauf.suche(ueberfaellig, "A", HEUTE).size)
         val sonst = netz(
@@ -91,7 +91,7 @@ class Fassung079NetzKreislaufTest {
         assertEquals(0.0, k.kapitalUsd, 0.0)
         assertEquals(100e9, k.kapitalBedingtUsd, 1.0)
         assertEquals(10.0, k.handelGw, 1e-9)
-        // Feste Beteiligung, aber die Gegenrichtung nur angekuendigt: ebenfalls angekuendigt
+        // Firm stake, but the opposite direction only announced: also announced
         val h = netz(kante("N", Netz.Art.HAELT_ANTEIL, "O", usd(30.0)), kante("O", Netz.Art.KAUFT, "N", gw(10.0), Netz.Status.ABSICHT))
         assertTrue(NetzKreislauf.suche(h, "N", HEUTE).single().angekuendigt)
         assertEquals(30e9, NetzKreislauf.suche(h, "N", HEUTE).single().kapitalUsd, 1.0)
@@ -107,7 +107,7 @@ class Fassung079NetzKreislaufTest {
         assertTrue(NetzKreislauf.alle(g, g.knoten.keys, HEUTE).size >= 5)
     }
 
-    // ------------------------------------------------------------ Ausschnitt
+    // ------------------------------------------------------------ Excerpt
 
     private val stern = netz(
         kante("M", Netz.Art.LIEFERT, "A", usd(1.0)), kante("M", Netz.Art.LIEFERT, "B", usd(5.0)), kante("M", Netz.Art.KONKURRIERT, "C"),
@@ -130,11 +130,11 @@ class Fassung079NetzKreislaufTest {
         assertEquals(1, b.schritte.size)
         val c = b.erweitern(stern, "B", NetzAusschnitt.ALLE, HEUTE)
         assertEquals(setOf("M", "A", "B", "C", "X", "Y", "Z"), c.sichtbar)
-        // Nichts Neues: derselbe Ausschnitt
+        // Nothing new: the same excerpt
         assertTrue(c.erweitern(stern, "B", NetzAusschnitt.ALLE, HEUTE) === c)
-        // Unsichtbarer Knoten erweitert nicht
+        // An invisible node does not expand
         assertTrue(a.erweitern(stern, "X", NetzAusschnitt.ALLE, HEUTE) === a)
-        // Zurueck nimmt die letzte Erweiterung zurueck, dann die davor, dann ist Schluss
+        // Back undoes the last expansion, then the one before, then it is over
         val z1 = c.zurueck()!!
         assertEquals(b.sichtbar, z1.sichtbar)
         val z2 = z1.zurueck()!!
@@ -150,7 +150,7 @@ class Fassung079NetzKreislaufTest {
         val b = a.erweitern(g, "M", NetzAusschnitt.ALLE, HEUTE, maxNeu = 5)
         assertEquals(11, b.sichtbar.size)
         assertEquals(10, b.rest(g, "M", NetzAusschnitt.ALLE, HEUTE).size)
-        // Die wichtigsten (groesster Betrag) kamen zuerst
+        // The most important ones (largest amount) came first
         assertTrue("N20" in a.sichtbar && "N16" in a.sichtbar && "N15" !in a.sichtbar)
     }
 

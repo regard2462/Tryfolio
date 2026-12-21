@@ -5,10 +5,10 @@ import app.tryfolio.market.Symbols
 import org.junit.Assert.*
 import org.junit.Test
 
-// Suche 0.90: Ein genauer Tickertreffer steht immer oben (GLD fand nur den Xetra-Gold-ETC GLDA.DE, SPDR Gold Shares stand erst nach bis zu 60 Katalogtreffern)
+// Search 0.90: an exact ticker match is always on top (GLD only found the Xetra-Gold ETC GLDA.DE, SPDR Gold Shares only came after up to 60 catalog matches)
 class Fassung090GenauerTickerTest {
 
-    // Auszug der echten Yahoo-Antwort auf q=GLD (16.12.2026)
+    // Extract of the real Yahoo response to q=GLD (16.12.2026)
     private val yahooGld = """{"quotes":[{"exchange":"PCX","shortname":"SPDR Gold Shares","quoteType":"ETF","symbol":"GLD","longname":"SPDR Gold Shares","exchDisp":"NYSEArca"},{"exchange":"PCX","shortname":"SPDR Gold MiniShares Trust","quoteType":"ETF","symbol":"GLDM","longname":"SPDR Gold MiniShares","exchDisp":"NYSEArca"},{"exchange":"ASE","shortname":"GoldMining Inc.","quoteType":"EQUITY","symbol":"GLDG","longname":"GoldMining Inc.","exchDisp":"NYSE MKT"},{"exchange":"SES","shortname":"GLD SG$","quoteType":"ETF","symbol":"GSD.SI","longname":"SPDR Gold Shares","exchDisp":"Singapore"}]}"""
 
     private fun vorschlag(s: String, n: String) = Wertsuche.Vorschlag(s, n, Wertsuche.Herkunft.KATALOG, 0)
@@ -22,7 +22,7 @@ class Fassung090GenauerTickerTest {
 
     @Test
     fun genauerNetzTrefferStehtVorDemKatalog() {
-        // Katalog liefert Namens- und Praefixtreffer (GLDA.DE), das Netz den genauen Treffer weit hinten
+        // Catalog supplies name and prefix matches (GLDA.DE), the network the exact match far down
         val lokal = listOf(vorschlag("GLDA.DE", "Physical Gold USD (Acc)"), vorschlag("GOLD", "Barrick"))
         val remote = MarketApi.suchtreffer(yahooGld).reversed()
         val a = Wertsuche.trefferAnsicht("GLD", lokal, remote)

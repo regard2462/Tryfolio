@@ -1,19 +1,19 @@
 package app.tryfolio.engine
 
-// Kleine Rechnungen der Korrekturen nach der vierten Testrunde (0.81), ohne Netz und Oberflaeche.
+// Small calculations of the corrections after the fourth test round (0.81), without network and UI.
 object Runde4Logik {
 
-    // Zeile unter dem Kurs: Handelszeiten und Kennzeichnung "Live" oder "verzoegert", getrennt durch einen Punkt. Ohne Handelszeiten (Krypto
-    // handelt rund um die Uhr) steht die Kennzeichnung allein, nie mit fuehrendem Trennpunkt.
+    // Line below the price: trading hours and marking "Live" or "verzoegert" (delayed), separated by a dot. Without trading hours (crypto
+    // trades around the clock) the marking stands alone, never with a leading separator dot.
     fun mitLive(zeiten: String, kennzeichnung: String): String =
         listOf(zeiten, kennzeichnung).filter { it.isNotBlank() }.joinToString("  ")
 
-    // Kurs in Pence (GBX, GBp) als Pfund; alles andere bleibt, wie es ist.
+    // Price in pence (GBX, GBp) as pounds; everything else stays as it is.
     fun pfund(kurs: Double, waehrung: String): Pair<Double, String> =
         if (waehrung == "GBX" || waehrung == "GBp") kurs / 100.0 to "GBP" else kurs to waehrung
 
-    // Prozente eines Satzes von Anteilen, die zusammen genau 100 ergeben (Rundung nach dem groessten Rest). Ganzzahlen, in der
-    // Reihenfolge der Eingabe; leere Eingabe oder Summe null ergibt lauter Nullen.
+    // Percentages of a set of shares that add up to exactly 100 (largest remainder rounding). Integers, in the
+    // order of the input; empty input or zero sum gives all zeros.
     fun auf100(anteile: List<Double>): List<Int> {
         val summe = anteile.sumOf { it.coerceAtLeast(0.0) }
         if (anteile.isEmpty() || !(summe > 0.0)) return anteile.map { 0 }

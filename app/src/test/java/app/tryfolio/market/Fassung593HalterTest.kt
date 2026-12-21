@@ -6,11 +6,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Fassung 5.93: groesste institutionelle Halter aus der quoteSummary und die Abweichung von Zahlen zur Erwartung.
-// Die Beispiele folgen dem Aufbau der Yahoo-Antworten, Namen und Werte sind erfunden.
+// Version 5.93: largest institutional holders from quoteSummary and the deviation of figures from expectation.
+// The examples follow the layout of Yahoo's responses, names and values are invented.
 class Fassung593HalterTest {
 
-    // Drei Eintraege, unsortiert, einer ohne organization; dazu die Aufteilung auf Insider und Institutionen.
+    // Three entries, unsorted, one without organization; plus the split between insiders and institutions.
     private val beispiel = """
         {"quoteSummary":{"result":[{"institutionOwnership":{"ownershipList":[
           {"organization":"Fond Eins","pctHeld":{"raw":0.0912,"fmt":"9.12%"},"position":{"raw":1000000},
@@ -79,7 +79,7 @@ class Fassung593HalterTest {
         assertNull(Bewertungsblick.ueberraschung(1.0, 0.0))
     }
 
-    // Quartalsbeschriftung der Gewinnueberraschungen: Quartalsende wird zu Qn JJ, sonst gekuerzt (stuerzte in 5.93 ab).
+    // Quarter labelling of the earnings surprises: quarter end becomes Qn JJ, otherwise shortened (crashed in 5.93).
     @Test fun quartalsbeschriftung() {
         assertEquals("Q3 25", app.tryfolio.ui.quartalKurz("2025-09-30"))
         assertEquals("Q4 24", app.tryfolio.ui.quartalKurz("bis 2024-12-31"))

@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// Portfolioverlaeufe im Copytrading: zeitgewichteter Verlauf aus Geschaeften, Waehrung, Zeitraum, Kennzahlen.
+// Portfolio histories in copy trading: time-weighted history from trades, currency, period, metrics.
 class PortfolioverlaufTest {
 
     private val d0 = 20_000L
@@ -38,9 +38,9 @@ class PortfolioverlaufTest {
         assertEquals(4, v.reihe.size)
         assertEquals(100.0, v.reihe[0].second, 1e-9)
         assertEquals(110.0, v.reihe[1].second, 1e-9)
-        // Tag 2: 10 A zu 12 und 10 B zu 10 = 220 gegen 310 nach dem Kauf von B
+        // Day 2: 10 A at 12 and 10 B at 10 = 220 versus 310 after the buy of B
         assertEquals(110.0 * 220.0 / 310.0, v.reihe[2].second, 1e-9)
-        // nach dem Verkauf von A bleibt nur B, das sich nicht bewegt
+        // after the sale of A only B remains, which does not move
         assertEquals(v.reihe[2].second, v.reihe[3].second, 1e-9)
         assertEquals(1, v.ohneKurs)
         assertEquals(1, v.ohneBestand)
@@ -64,7 +64,7 @@ class PortfolioverlaufTest {
         assertEquals(100.0, eur[1].second, 1e-9)
         val zurueck = Portfolioverlauf.umrechnen(eur, Waehrung.EUR, Waehrung.USD, fx)
         assertEquals(110.0, zurueck[1].second, 1e-9)
-        // ohne Kurse unveraendert
+        // unchanged without prices
         assertEquals(usd, Portfolioverlauf.umrechnen(usd, Waehrung.USD, Waehrung.EUR, emptyList()))
     }
 
@@ -72,7 +72,7 @@ class PortfolioverlaufTest {
     fun tagespunkteAusTageskursen() {
         val k = kerzen(*(0L until 30L).map { (d0 + it) to (100.0 + it) }.toTypedArray())
         val r = Portfolioverlauf.ausKursen(k)
-        // jeder Handelstag ein Punkt
+        // every trading day one point
         assertEquals((0L until 30L).map { ms(d0 + it) }, r.map { it.first })
         assertEquals(129.0, r.last().second, 1e-9)
     }
@@ -82,7 +82,7 @@ class PortfolioverlaufTest {
         val r = listOf(ms(d0) to 50.0, ms(d0 + 10) to 100.0, ms(d0 + 20) to 150.0)
         val f = Portfolioverlauf.fenster(r, ms(d0 + 5))
         assertEquals(listOf(ms(d0 + 5) to 100.0, ms(d0 + 10) to 200.0, ms(d0 + 20) to 300.0), f)
-        // Zeitraum vor der Reihe: ab ihrem Anfang
+        // period before the series: from its start
         assertEquals(100.0, Portfolioverlauf.fenster(r, ms(d0 - 100)).first().second, 1e-9)
     }
 
@@ -94,7 +94,7 @@ class PortfolioverlaufTest {
         assertEquals(-0.25, k.maxVerlust, 1e-9)
         assertEquals(1.35.pow(365.25 / 730) - 1, k.proJahr!!, 1e-9)
         assertNull(k.schwankung)
-        // unter einem Jahr keine Rendite pro Jahr
+        // no annual return below one year
         assertNull(Portfolioverlauf.kennzahlen(listOf(ms(d0) to 100.0, ms(d0 + 100) to 110.0))!!.proJahr)
     }
 
@@ -108,41 +108,41 @@ class PortfolioverlaufTest {
         val f = Portfolioverlauf.fortschreiben(reihe, ms(d0), listOf("A" to 0.5, "B" to 0.5), kurse)
         assertEquals(3, f.size)
         assertEquals(165.0, f.last().second, 1e-9)
-        // ohne Kurse bleibt die Reihe
+        // without prices the series stays
         assertEquals(reihe, Portfolioverlauf.fortschreiben(reihe, ms(d0), listOf("X" to 1.0), emptyMap()))
     }
 
-    // Mitgelieferte Verlaufsdatei: alle Investoren, lueckenlose Quartale, Reihen passend zu den Stichtagen.
+    // Bundled history file: all investors, gapless quarters, series matching the reporting dates.
     @Test
     fun mitgelieferteVerlaeufe() {
         fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { java.io.File(it) }.first { it.exists() }.readText()
         val d = Portfolioverlauf.lesen(asset("copytrading/verlauf.json"))
         val investoren = app.tryfolio.market.Investoren.lesen(asset("copytrading/investoren.json"))
-        // Ohne Verlauf: Investoren, deren Meldungen in einem Quartal weniger als die Haelfte mit Kursen erfassen (watsa, soros,
-        // renaissance, citadel, tudor, gamco), dazu solche ohne lueckenlose Quartalsfolge (norges meldet nur halbjaehrlich,
-        // thiel und scion haben leere oder fehlende Quartale). Gebaut mit tools/sec/verlauf_bauen.py.
+        // Without history: investors whose filings cover less than half with prices in some quarter (watsa, soros,
+        // renaissance, citadel, tudor, gamco), plus those without a gapless sequence of quarters (norges reports only half-yearly,
+        // thiel and scion have empty or missing quarters). Built with tools/sec/verlauf_bauen.py.
         assertEquals(
             investoren.map { it.id }.toSet() - setOf("watsa", "soros", "renaissance", "citadel", "tudor", "gamco", "thiel", "norges", "scion"),
             d.investoren.keys,
         )
         for (inv in investoren.filter { it.id in d.investoren }) {
             val v = d.investoren.getValue(inv.id)
-            // nvidia meldet erst seit dem Quartal 2023-12-31
+            // nvidia has only reported since quarter 2023-12-31
             assertTrue(inv.id, v.quartale.size >= if (inv.id == "nvidia") 12 else 16)
-            // Quartale im Abstand von drei Monaten, das letzte wie in investoren.json
+            // Quarters three months apart, the last one as in investoren.json
             v.quartale.zipWithNext().forEach { (a, b) -> assertTrue(inv.id, (b.stichtag - a.stichtag) / 86_400_000L in 89L..93L) }
             assertEquals(inv.id, Portfolioverlauf.iso(inv.aktuell!!.stichtag), v.quartale.last().stichtag)
             assertTrue(inv.id, v.quartale.all { it.abgedeckt in 0.5..1.0 })
             assertTrue(inv.id, v.quartale.drop(1).all { q -> q.bewegungen.all { it.art in setOf("neu", "mehr", "weniger", "raus") } })
-            // Wochenreihe ab dem ersten Stichtag bei 100, aufsteigend, in beiden Waehrungen gleich lang
+            // Weekly series from the first reporting date at 100, ascending, same length in both currencies
             assertEquals(v.usd.size, v.eur.size)
             assertTrue(inv.id, v.usd.size >= if (inv.id == "nvidia") 150 else 200)
             assertEquals(v.quartale.first().stichtag, v.usd.first().first)
             assertEquals(100.0, v.usd.first().second, 1e-6)
             assertTrue(inv.id, v.usd.zipWithNext().all { (a, b) -> b.first > a.first } && v.usd.all { it.second > 0 })
-            // keine Spruenge ueber 40 % von Woche zu Woche (Hinweis auf falsche Kurse oder Splits). Ausnahmen mit einer Hauptposition,
-            // an den Kursen nachgeprueft: nvidia (Arm plus 62 % in der Woche bis 09.02.2024, CoreWeave plus 56 % bis 16.05.2025)
-            // und pif (Lucid plus 53 % und plus 65 % in einer Woche). Dort gilt die Grenze 1,7, ein ungeregelter Split waere mehr.
+            // no jumps over 40 % from week to week (sign of wrong prices or splits). Exceptions with a main position,
+            // verified against the prices: nvidia (Arm plus 62 % in the week to 09.02.2024, CoreWeave plus 56 % to 16.05.2025)
+            // and pif (Lucid plus 53 % and plus 65 % in one week). There the limit is 1.7, an unadjusted split would be more.
             val grenze = if (inv.id == "nvidia" || inv.id == "pif") 1.7 else 1.4
             assertTrue(inv.id, v.usd.zipWithNext().all { (a, b) -> b.second / a.second in 0.6..grenze })
         }
@@ -164,7 +164,7 @@ class PortfolioverlaufTest {
         val marken = Portfolioverlauf.quartalsMarken(inv) { _, b, kauf -> (if (kauf) "K:" else "V:") + b.joinToString(",") { it.kuerzel } }
         assertEquals(listOf("K:AAPL,OXY", "V:HPQ"), marken.map { it.second })
         assertTrue(marken.all { it.first == Portfolioverlauf.iso("2026-06-30") })
-        // kaputte Datei
+        // broken file
         assertTrue(Portfolioverlauf.lesen("{").investoren.isEmpty())
     }
 }

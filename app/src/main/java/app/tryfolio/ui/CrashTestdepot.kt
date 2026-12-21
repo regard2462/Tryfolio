@@ -36,13 +36,13 @@ import kotlin.math.roundToLong
 
 private const val START_BETRAG = 1000.0
 
-// Betrag fuer das Eingabefeld: ganze Euro ohne Nachkommastellen, sonst mit zwei, ohne Tausendertrennung.
-// Mit dem Dezimaltrennzeichen der Sprache (1059,01 statt 1059.01).
+// Amount for the input field: whole euros without decimals, otherwise with two, without thousands separator.
+// With the decimal separator of the language (1059,01 instead of 1059.01).
 internal fun testBetragText(b: Double): String = app.tryfolio.engine.Runde9bLogik.betragText(b, Fmt.decimalSep)
 
 internal fun testBetragLesen(text: String): Double? = betragLesen(text)?.takeIf { it > 0 }
 
-// Bearbeiten des Testdepots im Crash-Test: Suche, Betrag je Wert, Entfernen per Antippen, Start aus dem echten Depot.
+// Editing the test portfolio in the crash test: search, amount per security, removal by tapping, start from the real portfolio.
 @Composable
 internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>, eigenes: List<ValuedPosition>, onChange: (List<Testdepot.Eintrag>) -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -81,14 +81,14 @@ internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>
         Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) {
             Chip(S.ptTestUebernehmen, active = false) { onChange(uebernehmbar) }
         }
-        // Derivate und verkaufte Optionen gehen nicht ins Testdepot: ein Satz sagt es
+        // Derivatives and sold options do not go into the test portfolio: a sentence says so
         if (eigenes.any { it.position.derivative != null }) Text(
             app.tryfolio.i18n.Runde9bTexte.t("test.ohneDerivate"), style = MaterialTheme.typography.bodySmall, color = grau,
             modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp),
         )
     }
     eintraege.forEach { e ->
-        // Das Feld zeigt den Betrag in der Anzeigewaehrung; gespeichert wird in Euro
+        // The field shows the amount in the display currency; it is stored in euros
         var text by remember(e.symbol) { mutableStateOf(testBetragText(Fmt.zurEingabe(e.betrag))) }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
@@ -105,7 +105,7 @@ internal fun TestdepotEditor(state: AppState, eintraege: List<Testdepot.Eintrag>
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(Radius.field), modifier = Modifier.width(140.dp).semantics { contentDescription = S.ptTestBetrag },
             )
-            // Gezeichnetes Kreuz statt Textzeichen
+            // Drawn cross instead of a text character
             androidx.compose.foundation.Canvas(
                 Modifier.textKlick(14.dp) { onChange(eintraege.filter { it.symbol != e.symbol }) }.padding(horizontal = 14.dp, vertical = 12.dp)
                     .size(14.dp).semantics { contentDescription = S.ptTestEntfernen },

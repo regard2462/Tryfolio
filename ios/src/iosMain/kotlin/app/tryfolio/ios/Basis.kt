@@ -9,20 +9,20 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.timeIntervalSince1970
 
-// Kleine Bausteine, die die Ersatzklassen fuer java.* und die erzeugten Jvm.kt-Dateien auf iOS brauchen.
+// Small building blocks that the substitute classes for java.* and the generated Jvm.kt files need on iOS.
 
-/** Jetzt in Millisekunden seit 1970. */
+/** Now in milliseconds since 1970. */
 fun jetztMs(): Long = (NSDate().timeIntervalSince1970 * 1000.0).toLong()
 
-/** Monotone Uhr in Nanosekunden (fuer Zeitmessungen, wie System.nanoTime). */
+/** Monotonic clock in nanoseconds (for time measurements, like System.nanoTime). */
 fun uhrNs(): Long = (NSProcessInfo.processInfo.systemUptime * 1_000_000_000.0).toLong()
 
-/** Dispatchers.IO aus kotlinx.coroutines; auf Kotlin/Native nur ueber den Import erreichbar. */
+/** Dispatchers.IO from kotlinx.coroutines; on Kotlin/Native reachable only via the import. */
 val ioDispatcher: CoroutineDispatcher get() = Dispatchers.IO
 
 /**
- * Sperre fuer synchronized-Bloecke des gemeinsamen Codes. Auf der JVM sperrt jeder Block sein eigenes Objekt; hier gibt
- * es eine gemeinsame, wiedereintrittsfaehige Sperre. Das ist grober, kann aber keine neue Verklemmung erzeugen.
+ * Lock for synchronized blocks of the shared code. On the JVM each block locks its own object; here there
+ * is one common, reentrant lock. That is coarser, but cannot produce a new deadlock.
  */
 object Sperre {
     @PublishedApi

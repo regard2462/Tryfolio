@@ -23,13 +23,13 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Optionszeile
 import app.tryfolio.i18n.S
 
-// Gemeinsame Zeilen der Optionslisten (Optionen verkaufen, auffaellige Kontrakte, Optionen der Wertpapierseite): Kopf
-// eines Werts, Titel eines Kontrakts und Bezeichnung-Wert-Paare in festen Spalten. Bezeichnungen duerfen umbrechen,
-// Werte nie; passt etwas nicht nebeneinander, aendert sich der Aufbau, nicht die Schrift.
+// Shared rows of the option lists (sell options, unusual contracts, options of the security page): header
+// of a security, title of a contract and label-value pairs in fixed columns. Labels may wrap,
+// values never; if something does not fit side by side, the layout changes, not the font.
 
 internal data class WertPaar(val titel: String, val wert: String, val warnung: Boolean = false)
 
-// Name des Werts ganz, der Kurs rechts auf Hoehe der ersten Namenszeile.
+// Name of the security in full, the price on the right level with the first name line.
 @Composable
 internal fun OptionsKopf(name: String, kurs: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -38,8 +38,8 @@ internal fun OptionsKopf(name: String, kurs: String) {
     }
 }
 
-// Call oder Put mit Basispreis in der Farbe der Art, daneben die Faelligkeit und ein kurzer Zusatz. Die Teile bleiben
-// je fuer sich ganz und ruecken bei wenig Platz als Ganzes in die naechste Zeile.
+// Call or put with strike in the color of the type, next to it the expiry and a short addition. The parts each stay
+// whole and move as a whole to the next line when space is short.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun KontraktTitel(call: Boolean, basis: String, verfallMs: Long, modifier: Modifier = Modifier, zusatz: String? = null, zusatz2: String? = null) {
@@ -55,14 +55,14 @@ internal fun KontraktTitel(call: Boolean, basis: String, verfallMs: Long, modifi
             maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline(),
         )
         if (zusatz != null) Text(zusatz, style = MaterialTheme.typography.labelLarge, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
-        // Weiterer Zusatz als eigenes Teil der Flusszeile: passt er nicht daneben, steht er ganz in der Zeile darunter
+        // Further addition as its own part of the flow row: if it does not fit next to it, it goes whole into the line below
         if (zusatz2 != null) Text(zusatz2, style = MaterialTheme.typography.labelLarge, color = grau, modifier = Modifier.alignByBaseline())
     }
 }
 
-// Paare in gleich breiten Spalten, Bezeichnung ueber dem Wert. Wie viele nebeneinander stehen, richtet sich nach dem
-// breitesten Paar in der eingestellten Schriftgroesse; passt auch die Haelfte nicht, steht je Paar eine Zeile mit der
-// Bezeichnung links und dem Wert rechts.
+// Pairs in columns of equal width, label above the value. How many stand side by side depends on the
+// widest pair at the set font size; if even half does not fit, there is one row per pair with the
+// label on the left and the value on the right.
 @Composable
 internal fun WertePaare(paare: List<WertPaar>, modifier: Modifier = Modifier) {
     if (paare.isEmpty()) return
@@ -109,9 +109,9 @@ internal fun WertePaare(paare: List<WertPaar>, modifier: Modifier = Modifier) {
     }
 }
 
-// Kleine Tabelle mit festen Spalten: jede Spalte so breit wie ihr breitester Eintrag, die erste links, die uebrigen
-// rechtsbuendig. Passen die Spalten nicht nebeneinander, steht je Zeile der erste Eintrag als Titel und darunter
-// jede weitere Angabe mit Bezeichnung links und Wert rechts.
+// Small table with fixed columns: each column as wide as its widest entry, the first left, the others
+// right-aligned. If the columns do not fit side by side, per row the first entry is the title and below it
+// every further item with label on the left and value on the right.
 @Composable
 internal fun FesteTabelle(kopf: List<String>, zeilen: List<List<String>>, modifier: Modifier = Modifier, onZeile: ((Int) -> Unit)? = null) {
     if (zeilen.isEmpty()) return

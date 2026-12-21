@@ -9,9 +9,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// „Im Preis?“ ohne Fenster (5.92): die Zeile unter den Lagern auf der Seite von Rohoel (WTI), aufgeklappt mit
-// Terminkurve, und die Zeilen im Abschnitt „Fruehe Signale“ des Ausblicks. Daten echt aus dem Netz; Bilder und Ablauf
-// (eingepreist.txt) unter build/testbilder.
+// „Im Preis?“ without a window (5.92): the row below the stocks on the page of crude oil (WTI), expanded with the
+// futures curve, and the rows in the section „Fruehe Signale“ (early signals) of the outlook. Real data from the network; images and sequence
+// (eingepreist.txt) under build/testbilder.
 @OptIn(ExperimentalTestApi::class)
 class EingepreistOberflaecheTest : RundgangBasis("eingepreist.txt") {
 
@@ -19,7 +19,7 @@ class EingepreistOberflaecheTest : RundgangBasis("eingepreist.txt") {
     fun imPreis() = runDesktopComposeUiTest(width = 840, height = 1800, testTimeout = 30.minutes) {
         val c = starteMitDepot("eingepreist")
 
-        // Rohoel: Lager mit „Im Preis?“, die erste Zeile aufgeklappt
+        // Crude oil: stocks with „Im Preis?“, the first row expanded
         c.state.springeZu(WidgetZiel.instrument("CL=F"))
         assertTrue("Seite Rohoel", warteText(S.indButton, ms = 30_000))
         zeit(4000)
@@ -30,7 +30,7 @@ class EingepreistOberflaecheTest : RundgangBasis("eingepreist.txt") {
         if (imPreis) {
             tippe(S.epTitel)
             zeit(1500)
-            // Rueckblick (5.92): Bilanz unter der Tendenz, aufgeklappt die Zeitraeume
+            // Review (5.92): track record below the trend, expanded the periods
             notiere("Rueckblick: ohne Vorteil " + da(S.trOhneVorteil) + ", belegt " + da("Früher:", teil = true) + ", Einzelheiten " + da(S.trDetailTitel) +
                 ", Vorschlag " + da("Übungsidee", teil = true))
         }
@@ -39,7 +39,7 @@ class EingepreistOberflaecheTest : RundgangBasis("eingepreist.txt") {
         foto("90-rohoel-im-preis")
         escape()
 
-        // Ausblick der Maerkte: Lager und Wirtschaftsdaten mit „Im Preis?“
+        // Outlook of the markets: stocks and economic data with „Im Preis?“
         kachelZeigen(S.maerkteTitel)
         tippe(S.maerkteTitel)
         assertTrue("Maerkte", warteText(S.maerkteAusblick, ms = 10_000))

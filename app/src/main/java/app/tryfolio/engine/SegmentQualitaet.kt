@@ -2,30 +2,30 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// [0.83] Gewinn je Segment, Ertragsqualitaet und Deckung der Ausschuettung. Reine Rechnung ohne Netz und ohne java.*.
-// Nichts wird geschaetzt: fehlt eine Angabe, fehlt der Wert. Banken und Versicherer rechnet der Aufrufer nicht
-// (Qualitaet.ausgenommen), der Cashflow sagt dort nichts.
+// [0.83] Profit per segment, earnings quality and coverage of the distribution. Pure calculation without network and without java.*.
+// Nothing is estimated: if an item is missing, the value is missing. Banks and insurers are not calculated by the caller
+// (Qualitaet.ausgenommen), cash flow says nothing there.
 object SegmentQualitaet {
 
-    // ------------------------------------------------------------ Gewinn je Segment
+    // ------------------------------------------------------------ Profit per segment
 
     class SegmentGewinn(val name: String, val umsatz: Double, val gewinn: Double)
 
-    // marge: Gewinn durch Umsatz des Segments (null ohne Umsatz). anteil: Gewinn durch operativen Gewinn des Konzerns
-    // (null, wenn der nicht positiv ist). Ein Verlust ergibt eine negative Marge und einen negativen Anteil.
+    // marge: profit divided by revenue of the segment (null without revenue). anteil: profit divided by operating profit of the group
+    // (null if that is not positive). A loss gives a negative margin and a negative share.
     class SegmentZeile(val name: String, val umsatz: Double, val gewinn: Double, val marge: Double?, val anteil: Double?)
 
-    // zeilen: nach Gewinn absteigend. nichtZugeordnet: Konzerngewinn minus Summe der Segmente (Konzernkosten, Eliminierungen),
-    // null, wenn die Summe aufgeht. Mit den Anteilen der Zeilen ergibt der Anteil von nichtZugeordnet 100 %.
+    // zeilen: by profit descending. nichtZugeordnet: group profit minus sum of the segments (corporate costs, eliminations),
+    // null if the sum works out. With the shares of the rows the share of nichtZugeordnet adds up to 100 %.
     class SegmentErgebnis(
         val zeilen: List<SegmentZeile>, val konzernGewinn: Double, val konzernMarge: Double?,
         val nichtZugeordnet: Double?, val nichtZugeordnetAnteil: Double?,
     )
 
-    // Unterschied bis zu 0,1 % des Konzerngewinns gilt als aufgegangen (Rundung der Berichtszahlen)
+    // A difference of up to 0.1 % of group profit counts as working out (rounding of the reported figures)
     const val TOLERANZ = 0.001
 
-    // Mindestens zwei Segmente: mit einem einzigen steht nur die Konzernmarge doppelt da. konzernUmsatz: Umsatz des Konzerns.
+    // At least two segments: with a single one only the group margin appears twice. konzernUmsatz: revenue of the group.
     fun segmente(segmente: List<SegmentGewinn>, konzernGewinn: Double?, konzernUmsatz: Double?): SegmentErgebnis? {
         if (konzernGewinn == null || !konzernGewinn.isFinite()) return null
         val gueltig = segmente.filter { it.gewinn.isFinite() && it.umsatz.isFinite() }
@@ -42,18 +42,18 @@ object SegmentQualitaet {
         )
     }
 
-    // Aus der Auswertung des Jahresberichts (leer ohne Segmentgewinne)
+    // From the analysis of the annual report (empty without segment profits)
     fun segmente(b: app.tryfolio.market.SecBericht.Auswertung): SegmentErgebnis? =
         if (b.segGewinne.isEmpty()) null else segmente(b.segGewinne.map { SegmentGewinn(it.n, it.u, it.g) }, b.gewinnGesamt, b.gesamt)
 
-    // ------------------------------------------------------------ Ertragsqualitaet
+    // ------------------------------------------------------------ Earnings quality
 
-    // conversion: operativer Cashflow durch Nettogewinn (nur bei positivem Gewinn). accruals: (Nettogewinn minus operativer
-    // Cashflow) durch durchschnittliche Bilanzsumme aus Jahresende und Vorjahresende (nur mit unmittelbarem Vorjahr).
+    // conversion: operating cash flow divided by net income (only with positive earnings). accruals: (net income minus operating
+    // cash flow) divided by average total assets of year end and previous year end (only with an immediately preceding year).
     class EqJahr(val ende: String, val conversion: Double?, val accruals: Double?)
 
-    // conversion: Summe operativer Cashflow durch Summe Nettogewinn der Jahre mit beiden Angaben (null bei Summe bis null).
-    // accruals: Wert des juengsten Jahres, fuer das er sich rechnen laesst, mit seinem Jahresende (accrualsEnde).
+    // conversion: sum of operating cash flow divided by sum of net income of the years with both items (null for a sum up to zero).
+    // accruals: value of the latest year for which it can be computed, with its year end (accrualsEnde).
     class Ertragsqualitaet(
         val jahre: List<EqJahr>, val conversion: Double?, val conversionJahre: Int, val conversionVon: String, val conversionBis: String,
         val accruals: Double?, val accrualsEnde: String,
@@ -62,14 +62,14 @@ object SegmentQualitaet {
     const val MAX_JAHRE = 5
     const val CONVERSION_MAX = 10.0
 
-    // Monate seit Jahr 0 aus "JJJJ-MM-TT"; -1 bei unlesbarer Angabe
+    // Months since year 0 from "JJJJ-MM-TT"; -1 for an unreadable value
     private fun monate(ende: String): Int {
         val j = ende.take(4).toIntOrNull() ?: return -1
         val m = ende.drop(5).take(2).toIntOrNull() ?: return -1
         return j * 12 + m
     }
 
-    // Ist b das Geschaeftsjahr unmittelbar nach a (zehn bis vierzehn Monate Abstand)?
+    // Is b the fiscal year immediately after a (ten to fourteen months apart)?
     private fun folgt(a: String, b: String): Boolean {
         val x = monate(a); val y = monate(b)
         return x >= 0 && y >= 0 && (y - x) in 10..14
@@ -91,7 +91,7 @@ object SegmentQualitaet {
         val paare = fenster.filter { it.nettogewinn != null && it.cashflow != null }
         val sumNi = paare.sumOf { it.nettogewinn!! }
         val sumCf = paare.sumOf { it.cashflow!! }
-        // [0.90] Eine Gewinnsumme nahe null (BASF: 2,5 Mrd. gegen 28,4 Mrd. Cashflow, 1.128 %) sagt nichts ueber die Umwandlung: ab dem Zehnfachen keine Zahl
+        // [0.90] A sum of earnings near zero (BASF: 2.5 bn against 28.4 bn cash flow, 1,128 %) says nothing about the conversion: from tenfold on no figure
         val conv = if (paare.isNotEmpty() && sumNi > 0.0 && sumCf / sumNi <= CONVERSION_MAX) sumCf / sumNi else null
         val acc = jahre.lastOrNull { it.accruals != null }
         if (conv == null && acc == null) return null
@@ -101,11 +101,11 @@ object SegmentQualitaet {
         )
     }
 
-    // ------------------------------------------------------------ Deckung der Ausschuettung
+    // ------------------------------------------------------------ Coverage of the distribution
 
     enum class Stufe { GUT, KNAPP, NICHT }
 
-    // Grenzen der Quote (Ausschuettung durch Free Cashflow): bis GUT_BIS gut gedeckt, bis KNAPP_BIS knapp, darueber nicht gedeckt
+    // Limits of the ratio (distribution divided by free cash flow): up to GUT_BIS well covered, up to KNAPP_BIS tight, above that not covered
     const val GUT_BIS = 0.60
     const val KNAPP_BIS = 1.00
 
@@ -115,17 +115,17 @@ object SegmentQualitaet {
         return if (q <= GUT_BIS + 1e-12) Stufe.GUT else if (q <= KNAPP_BIS + 1e-12) Stufe.KNAPP else Stufe.NICHT
     }
 
-    // quote: null bei Free Cashflow bis null
+    // quote: null for free cash flow up to zero
     class DeckungJahr(val ende: String, val dividenden: Double, val rueckkauf: Double, val fcf: Double, val quote: Double?, val stufe: Stufe) {
         val ausschuettung: Double get() = dividenden + rueckkauf
     }
 
-    // jahre: Jahre mit Ausschuettung und Free Cashflow, aelteste zuerst (hoechstens fuenf). quote und stufe: Summe der Ausschuettung
-    // durch Summe des Free Cashflow dieser Jahre.
+    // jahre: years with distribution and free cash flow, oldest first (at most five). quote and stufe: sum of the distribution
+    // divided by sum of the free cash flow of these years.
     class Deckung(val jahre: List<DeckungJahr>, val quote: Double?, val stufe: Stufe, val mitRueckkauf: Boolean)
 
-    // Ein Jahr zaehlt, wenn Free Cashflow (Wert der Quelle, sonst operativer Cashflow minus Investitionen) und mindestens eine
-    // Ausschuettungsangabe vorliegen und die Ausschuettung positiv ist. Fehlt eine der beiden Angaben, zaehlt sie als null.
+    // A year counts if free cash flow (the source's value, otherwise operating cash flow minus capital expenditure) and at least one
+    // distribution item are available and the distribution is positive. If one of the two items is missing, it counts as zero.
     fun deckung(alle: List<Qualitaet.Jahr>): Deckung? {
         val jahre = alle.sortedBy { it.ende }.takeLast(MAX_JAHRE).mapNotNull { j ->
             if (j.dividenden == null && j.rueckkauf == null) return@mapNotNull null

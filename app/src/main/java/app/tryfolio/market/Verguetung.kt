@@ -7,20 +7,20 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Verguetung der Fuehrung aus der Proxy-Meldung (DEF 14A) [0.77]: Die Tabelle „Pay versus Performance“ steht seit 2022
-// als XBRL (Taxonomie ecd) in der Meldung und kommt ueber die Einzelabfrage je Begriff bei data.sec.gov
-// (api/xbrl/companyconcept), rund 1 KB je Begriff statt der 5 MB grossen Gesamtdatei. Werte, die eine Firma wegen
-// mehrerer Vorstandschefs im Jahr nach Personen aufteilt, liefert die Schnittstelle nicht; solche Jahre fehlen.
+// Executive compensation from the proxy filing (DEF 14A) [0.77]: the table „Pay versus Performance“ has since 2022 been
+// in the filing as XBRL (taxonomy ecd) and comes via the individual query per concept at data.sec.gov
+// (api/xbrl/companyconcept), around 1 KB per concept instead of the 5 MB complete file. Values that a company splits by person
+// because of several CEOs in the year are not delivered by the API; such years are missing.
 object Verguetung {
     const val CEO = "PeoTotalCompAmt"
     const val ZUGEFLOSSEN = "PeoActuallyPaidCompAmt"
     const val UEBRIGE = "NonPeoNeoAvgTotalCompAmt"
     const val RENDITE = "TotalShareholderRtnAmt"
 
-    // Ein Wert der Reihe: Geschaeftsjahr von beginn bis ende (JJJJ-MM-TT), Meldung und Tag ihres Eingangs.
+    // One value of the series: fiscal year from beginn to ende (JJJJ-MM-TT), filing and day of its receipt.
     data class Punkt(val beginn: String, val ende: String, val wert: Double, val accn: String, val form: String, val eingang: String)
 
-    // Ein Geschaeftsjahr; rendite in Prozent (Aktie mit Dividenden), null ohne Angabe.
+    // One fiscal year; rendite in percent (stock with dividends), null without a statement.
     data class Jahr(val jahr: Int, val ceo: Double?, val zugeflossen: Double?, val uebrige: Double?, val rendite: Double?)
 
     data class Ergebnis(val jahre: List<Jahr>) {
@@ -32,7 +32,7 @@ object Verguetung {
     fun adresse(cik: String, begriff: String): String =
         "https://data.sec.gov/api/xbrl/companyconcept/CIK" + cik.trimStart('0').padStart(10, '0') + "/ecd/$begriff.json"
 
-    // Werte der Antwort (Einheit USD), leer bei Fehlern.
+    // Values of the response (unit USD), empty on errors.
     fun reihe(text: String): List<Punkt> = runCatching {
         val einheiten = json.parseToJsonElement(text).jsonObject["units"]!!.jsonObject.values.first().jsonArray
         einheiten.mapNotNull { e ->
@@ -48,7 +48,7 @@ object Verguetung {
         }
     }.getOrDefault(emptyList())
 
-    // Nur Geschaeftsjahre von etwa einem Jahr (Teiljahre und Quartalswerte fallen weg).
+    // Only fiscal years of about one year (partial years and quarterly values are dropped).
     private fun jahreslang(p: Punkt): Boolean = runCatching {
         if (p.beginn.isBlank()) return true
         val tage = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(p.beginn), java.time.LocalDate.parse(p.ende))
@@ -57,14 +57,14 @@ object Verguetung {
 
     private fun endgueltig(p: Punkt) = if (p.form.startsWith("DEF")) 1 else 0
 
-    // Je Geschaeftsjahr (Ende) ein Wert: dieselbe Zahl steht in mehreren Meldungen, es gilt die endgueltige und juengste.
+    // One value per fiscal year (end): the same number appears in several filings, the final and latest applies.
     fun jahresreihe(punkte: List<Punkt>): Map<String, Double> =
         punkte.filter(::jahreslang).groupBy { it.ende }
             .mapValues { (_, g) -> g.maxWith(compareBy<Punkt> { endgueltig(it) }.thenBy { it.eingang }).wert }
 
-    // Rendite je Geschaeftsjahr in Prozent. Die Reihe ist der Wert von 100 $, die zu Beginn des ersten Jahres einer
-    // Meldung angelegt wurden; sie gilt nur innerhalb einer Meldung. Es zaehlt die juengste endgueltige Meldung, das
-    // erste Jahr rechnet gegen 100.
+    // Return per fiscal year in percent. The series is the value of $100 invested at the beginning of the first year of a
+    // filing; it is valid only within one filing. The latest final filing counts, the
+    // first year is calculated against 100.
     fun renditen(punkte: List<Punkt>): Map<String, Double> {
         val gueltig = punkte.filter(::jahreslang)
         val meldung = gueltig.maxWithOrNull(compareBy<Punkt> { endgueltig(it) }.thenBy { it.eingang }.thenBy { it.accn })?.accn ?: return emptyMap()
@@ -78,7 +78,7 @@ object Verguetung {
         return aus
     }
 
-    // Jahre mit Verguetung des Vorstandschefs, die letzten hoechstens fuenf, aelteste zuerst. Ohne CEO-Werte null.
+    // Years with CEO compensation, the last five at most, oldest first. Without CEO values null.
     fun auswerten(ceo: List<Punkt>, zugeflossen: List<Punkt>, uebrige: List<Punkt>, rendite: List<Punkt>, hoechstens: Int = 5): Ergebnis? {
         val c = jahresreihe(ceo)
         if (c.isEmpty()) return null

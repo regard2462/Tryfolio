@@ -1,13 +1,13 @@
 package app.tryfolio.engine
 
-// Deutsche Namen gaengiger Wirtschaftstermine (die Quelle liefert englische Bezeichnungen). Nur klar erkennbare
-// Kennzahlen werden uebersetzt, jede andere Bezeichnung bleibt, wie die Quelle sie nennt.
+// German names of common economic events (the source delivers English labels). Only clearly recognizable
+// metrics are translated, every other label stays as the source names it.
 object WirtschaftNamen {
     private class Regel(val muster: Regex, val deutsch: String)
 
     private fun r(m: String, d: String) = Regel(Regex("""\b$m\b""", RegexOption.IGNORE_CASE), d)
 
-    // Reihenfolge: spezielle Namen vor allgemeinen ("Core CPI" vor "CPI")
+    // Order: specific names before general ones ("Core CPI" before "CPI")
     private val REGELN: List<Regel> = listOf(
         r("Average Earnings ex Bonus", "Durchschnittsverdienst ohne Boni"), r("Average Earnings incl Bonus", "Durchschnittsverdienst mit Boni"),
         r("Average Hourly Earnings", "Durchschnittlicher Stundenlohn"), r("Claimant Count Change", "Änderung der Arbeitslosenanträge"),
@@ -38,7 +38,7 @@ object WirtschaftNamen {
         Regex("""\bFlash\b""", RegexOption.IGNORE_CASE) to "Erstschätzung",
     )
 
-    // Deutscher Name; unbekannte Namen bleiben unveraendert
+    // German name; unknown names remain unchanged
     fun deutsch(name: String): String {
         val treffer = REGELN.firstOrNull { it.muster.containsMatchIn(name) } ?: return name
         var t = treffer.muster.replace(name, treffer.deutsch)

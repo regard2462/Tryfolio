@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Angleichungen zwischen Maerkte, Globus und Laenderblatt: eine Regel fuer gestoerte Engpaesse, eine Schwelle der
-// Rezessionswahrscheinlichkeit, eine Faerbung der Rezessionszeichen, ein relatives Volumen, Waehrung gegen die Heimatwaehrung.
+// Harmonisation between markets, globe and country sheet: one rule for disrupted chokepoints, one threshold of the
+// recession probability, one colouring of the recession signs, one relative volume, currency against the home currency.
 class Fassung078MaerkteVerweiseTest {
     private val tag = 86_400_000L
 
@@ -46,7 +46,7 @@ class Fassung078MaerkteVerweiseTest {
         assertNull(RelativesVolumen.wert(5e6, 0.0))
         assertNull(RelativesVolumen.wert(0.0, 2e6))
         assertNull(RelativesVolumen.schnitt(List(9) { 10.0 }))
-        // nur die letzten zehn Tage mit Umsatz zaehlen
+        // only the last ten days with volume count
         assertEquals(20.0, RelativesVolumen.schnitt(List(40) { 100.0 } + List(10) { 20.0 } + 0.0)!!, 1e-9)
         val kerzen = List(40) { Candle(it * tag, 1.0, 1.0, 1.0, 1.0, 100.0) } + List(10) { Candle((40 + it) * tag, 1.0, 1.0, 1.0, 1.0, 20.0) }
         assertEquals(20.0, Alarmarten.normalVolumen(kerzen)!!, 1e-9)
@@ -61,11 +61,11 @@ class Fassung078MaerkteVerweiseTest {
         assertNull(LaenderMarkt.vergleichsCode("CHF", "CHF"))
         assertNull(LaenderMarkt.vergleichsCode(null, "CHF"))
         fun reihe(a: Double, b: Double) = listOf(Candle(0L, a, a, a, a), Candle(365 * tag, b, b, b, b))
-        // Land 1,0 -> 1,2 je Euro, Heimat 1,0 -> 0,96 je Euro: Kurs 1,0 -> 1,25 je Heimatwaehrung, das Land verliert 20 %
+        // Country 1.0 -> 1.2 per euro, home 1.0 -> 0.96 per euro: rate 1.0 -> 1.25 per home currency, the country loses 20 %
         val kreuz = LaenderMarkt.kreuzkurs(reihe(1.0, 1.2), reihe(1.0, 0.96))
         assertEquals(1.25, kreuz.last().second, 1e-9)
         assertEquals(-20.0, LaenderMarkt.kreuzVeraenderung(kreuz)!!, 1e-9)
-        // Land ist der Euro: Kehrwert der Heimatreihe
+        // Country is the euro: reciprocal of the home series
         assertEquals(1 / 0.96, LaenderMarkt.kreuzkurs(null, reihe(1.0, 0.96)).last().second, 1e-9)
         assertNull(LaenderMarkt.kreuzVeraenderung(kreuz.take(1)))
     }

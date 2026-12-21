@@ -38,7 +38,7 @@ import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
-// Weisses Liniensymbol je Durchbruchthema (Kennung aus Durchbrueche.THEMEN); unbekannte Themen bekommen die Gluehbirne
+// White line icon per breakthrough topic (identifier from Durchbrueche.THEMEN); unknown topics get the light bulb
 internal fun durchbruchSymbol(id: String): ImageVector = when (id) {
     "krebs" -> Icons.Outlined.Biotech
     "genetik" -> Icons.Outlined.Science
@@ -76,7 +76,7 @@ internal fun durchbruchSymbol(id: String): ImageVector = when (id) {
     else -> Icons.Outlined.Lightbulb
 }
 
-// Gedaempfte Farben fuer Balken je Thema: unterscheidbar, aber nicht bunt
+// Muted colors for bars per topic: distinguishable but not garish
 internal val DURCHBRUCH_FARBEN = listOf(
     Color(0xFF7E9DB9), Color(0xFF7FAF9F), Color(0xFFA197BC), Color(0xFFC2A47C),
     Color(0xFFB98FA2), Color(0xFF93AD86), Color(0xFF86A9B8), Color(0xFFB8AC80),

@@ -13,8 +13,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Uebersetzung ganzer Texte mit DeepL (Richtung, Merken, ohne Schluessel nichts), Lynch-Typen mit den etablierten
-// englischen Namen, Skalen der Levermann-Kriterien.
+// Translation of whole texts with DeepL (direction, remembering, nothing without key), Lynch types with the established
+// English names, scales of the Levermann criteria.
 class Fassung079UebersetzerLynchTest {
     @Test fun uebersetzerMerktJedenTextUndKenntDieRichtung() = runBlocking {
         val k = Abrufkontingent(null)
@@ -29,11 +29,11 @@ class Fassung079UebersetzerLynchTest {
         assertEquals("EN", formulare.single().first { it.first == "source_lang" }.second)
         assertEquals("DE", formulare.single().first { it.first == "target_lang" }.second)
         assertEquals("Hello world".length.toLong(), k.stand(Abrufkontingent.DEEPL).first)
-        // Derselbe Text kostet nichts und fragt nicht erneut
+        // The same text costs nothing and does not ask again
         assertEquals("Übersetzt", u.uebersetzen("Hello world", "DE", "abc:fx"))
         assertEquals("Übersetzt", u.gemerkt("Hello world", "DE"))
         assertEquals(1, formulare.size)
-        // Andere Richtung: deutscher Text ins Englische
+        // Other direction: German text into English
         assertEquals("Übersetzt", u.uebersetzen("Hallo Welt", "EN-US", "abc:fx"))
         assertEquals("DE", formulare.last().first { it.first == "source_lang" }.second)
         assertEquals("EN-US", formulare.last().first { it.first == "target_lang" }.second)
@@ -53,7 +53,7 @@ class Fassung079UebersetzerLynchTest {
             "ZYKLIKER" to "Cyclical", "TURNAROUND" to "Turnaround", "SUBSTANZ" to "Asset Play",
         )
         LynchTyp.Typ.entries.forEach {
-            // Im Deutschen heisst der zyklische Typ Zykliker (gaengiges Wort), sonst bleiben die englischen Namen
+            // In German the cyclical type is called Zykliker (common word), otherwise the English names stay
             assertEquals(if (it.name == "ZYKLIKER") "Zykliker" else erwartet.getValue(it.name), De.lyTyp(it.name))
             assertEquals(erwartet.getValue(it.name), En.lyTyp(it.name))
         }
@@ -64,14 +64,14 @@ class Fassung079UebersetzerLynchTest {
         assertEquals(Levermann.EK_RENDITE_SCHLECHT, rendite.schlecht, 0.0)
         assertEquals(Levermann.EK_RENDITE_GUT, rendite.gut, 0.0)
         assertTrue(rendite.gutOben)
-        // KGV: niedrig ist gut
+        // P/E: low is good
         assertFalse(levSkala(Levermann.Kriterium.KGV, false)!!.gutOben)
-        // Analystenmeinung: Gegenzeichen, bei wenigen Analysten umgekehrt
+        // Analyst opinion: contrarian sign, reversed with few analysts
         assertTrue(levSkala(Levermann.Kriterium.ANALYSTEN, false)!!.gutOben)
         assertFalse(levSkala(Levermann.Kriterium.ANALYSTEN, true)!!.gutOben)
-        // Finanzwerte haben niedrigere Grenzen der Eigenkapitalquote
+        // Financial stocks have lower limits for the equity ratio
         assertEquals(Levermann.EK_QUOTE_FINANZ_GUT, levSkala(Levermann.Kriterium.EK_QUOTE, true)!!.gut, 0.0)
-        // Momentum und Umkehr haben keine Skala, aber eine Kurzbeschreibung
+        // Momentum and reversal have no scale, but a short description
         listOf(Levermann.Kriterium.MOMENTUM, Levermann.Kriterium.UMKEHR).forEach {
             assertNull(levSkala(it, false))
             assertTrue(De.levKurz(it.name, false).isNotBlank())
@@ -79,10 +79,10 @@ class Fassung079UebersetzerLynchTest {
         }
         Levermann.Kriterium.entries.filter { it != Levermann.Kriterium.MOMENTUM && it != Levermann.Kriterium.UMKEHR }.forEach {
             assertNotNull(it.name, levSkala(it, false))
-            // Die Analysten-Zeile erklaert das Gegenzeichen (schlechte Note gibt den Punkt), alle anderen Skalen brauchen keinen Zusatz
+            // The analyst row explains the contrarian sign (a bad grade gives the point), all other scales need no addition
             if (it == Levermann.Kriterium.ANALYSTEN) assertTrue(De.levKurz(it.name, false).isNotBlank()) else assertEquals("", De.levKurz(it.name, false))
         }
-        // Die alte Textzeile steht nicht mehr
+        // The old text row is no longer there
         assertFalse(De.levKurz("MOMENTUM", false).contains("Halbjahr gut und Jahr nicht"))
     }
 }

@@ -19,8 +19,8 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 import app.tryfolio.ui.umbruch.Text
 
-// [0.90] Weitere Zeilen der Bilanzqualitaet: Gross Profitability, Altman EM (nur ausserhalb der USA, neben Z'') und Montier C-Score.
-// Mohanram G gibt es nur im Aktienfinder, weil es die Mediane der Branche eines ganzen Markts braucht. Rechnung in engine/Scores090.kt.
+// [0.90] Further rows of balance sheet quality: gross profitability, Altman EM (only outside the USA, next to Z'') and Montier C-score.
+// Mohanram G exists only in the stock finder, because it needs the sector medians of a whole market. Calculation in engine/Scores090.kt.
 private val US_NAMEN = setOf("united states", "usa", "us", "united states of america")
 
 @Composable
@@ -41,7 +41,7 @@ internal fun Scores090Zeilen(symbol: String, jahre: List<Qualitaet.Jahr>, p: Mar
             hint = Scores090Texte.t("k.em.hint", jahr), titel = true,
         )
     }
-    // [0.90] Fehlt ein Score, sagt die Zeile warum (kein stilles Verschwinden): Montier C mit weniger als fuenf pruefbaren Signalen, Beneish ohne Abschreibungen
+    // [0.90] If a score is missing, the row says why (no silent disappearance): Montier C with fewer than five checkable signals, Beneish without depreciation
     if (c == null) KeyValueRow(Scores090Texte.t("k.c.titel"), "–", hint = Scores090Texte.t("k.c.fehlt"), titel = true)
     if (remember(jahre) { app.tryfolio.engine.Beneish.berechne(jahre) } == null) KeyValueRow(Scores090Texte.t("k.m.titel"), "–", hint = Scores090Texte.t("k.m.fehlt"), titel = true)
     c?.let { r ->

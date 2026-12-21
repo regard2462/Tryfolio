@@ -9,11 +9,11 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.max
 
-// Kursverlauf eines Hebelprodukts aus der Historie des Basiswerts, auch fuer ausgeknockte Produkte und Faktoren.
+// Price history of a leveraged product from the history of the underlying, also for knocked-out products and factor products.
 object DerivatVerlauf {
 
-    // Knock-out oder Optionsschein. Bei einem ausgeknockten Produkt endet die Linie mit einem Punkt zum Knock-out
-    // mit dem Restwert, spaetere Kurse fallen weg.
+    // Knock-out or warrant. For a knocked-out product the line ends with a point at the knock-out
+    // with the residual value, later prices are dropped.
     fun bewertet(d: Derivative, candles: List<Candle>, fx: Double, rate: Double): List<Candle> {
         if (!d.isKnockedOut) return candles.map { c -> punkt(c.t, Pricing.price(d, c.close, c.t, fx, rate)) }
         val lebend = d.copy(knockedOutAt = 0L)
@@ -22,10 +22,10 @@ object DerivatVerlauf {
         return davor + punkt(d.knockedOutAt, kotlin.math.max(Pricing.KO_RESIDUAL, d.restwert))
     }
 
-    // Faktor-Zertifikat, rueckwaerts vom heutigen Preis gerechnet. Der Faktor wirkt auf die Rendite des Basiswerts
-    // seit dem Vortagesschluss, bei jedem Tageswechsel wirkt die Finanzierung wie in Pricing.rollFactor.
-    // Ein Tagesverlust von 85 % oder mehr zaehlt als Reset mit 15 % Restwert. Fehlt vortagesschluss, beginnt der
-    // erste Tag an seinem ersten Kurs. Bei Tages- und Wochenkerzen zaehlt jede Kerze als ein Tag.
+    // Factor certificate, computed backwards from today's price. The factor acts on the return of the underlying
+    // since the previous day's close, at every day change the financing acts as in Pricing.rollFactor.
+    // A daily loss of 85 % or more counts as a reset with 15 % residual value. If vortagesschluss is missing, the
+    // first day starts at its first price. With daily and weekly candles each candle counts as one day.
     fun faktor(d: Derivative, candles: List<Candle>, heute: Double, zone: ZoneId, vortagesschluss: Double = 0.0, rate: Double = Pricing.RATE): List<Candle> {
         if (!d.kind.isFactor || candles.isEmpty() || d.factor == 0.0) return emptyList()
         val f = d.factor
@@ -41,21 +41,21 @@ object DerivatVerlauf {
             aktuell += c
         }
         tage += aktuell
-        // Bezug ist der Schluss des Vortags, fuer den ersten Tag vortagesschluss.
+        // The reference is the previous day's close, for the first day vortagesschluss.
         val bezug = DoubleArray(tage.size) { k ->
             if (k > 0) tage[k - 1].last().close else if (vortagesschluss > 0) vortagesschluss else tage[0].first().close
         }
         fun hebel(kurs: Double, ref: Double): Double = Pricing.hebel(f, kurs / ref - 1.0)
-        // Stand am Ende jedes Tages: V_end(k) = V_end(k-1) * Kosten * Hebel(Schluss_k)
+        // State at the end of each day: V_end(k) = V_end(k-1) * Kosten * Hebel(Schluss_k)
         val ende = DoubleArray(tage.size)
         val letzterTag = tage.lastIndex
         val startWert = heute.takeIf { it > 0 } ?: 1.0
-        // Startwert so, dass der letzte Kurs genau den heutigen Preis ergibt.
+        // Start value such that the last price gives exactly today's price.
         var vorher = startWert / ((if (letzterTag > 0) kosten else 1.0) * hebel(tage[letzterTag].last().close, bezug[letzterTag]))
         ende[letzterTag] = startWert
         for (k in letzterTag - 1 downTo 0) {
             ende[k] = vorher
-            // Am ersten Tag wirkt nur der Hebel auf seine Bewegung, keine Finanzierung.
+            // On the first day only the leverage acts on its movement, no financing.
             vorher = if (k > 0) vorher / (kosten * hebel(tage[k].last().close, bezug[k])) else vorher / hebel(tage[0].last().close, bezug[0])
         }
         val out = ArrayList<Candle>(candles.size)

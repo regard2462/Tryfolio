@@ -4,10 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Waehrungsschock: nur die Umrechnung, ETFs nach der Waehrung ihrer Laender aufgeloest.
+// Currency shock: only the conversion, ETFs resolved by the currency of their countries.
 class Fassung073WaehrungsschockTest {
 
-    // Welt-ETF in Euro: 60 % USA, 10 % Japan, 30 % Deutschland
+    // World ETF in euros: 60 % USA, 10 % Japan, 30 % Germany
     private val welt = mapOf("US" to 0.6, "JP" to 0.1, "DE" to 0.3)
     private val etf: (String) -> Map<String, Double>? = { s -> if (s == "WELT") welt else null }
 
@@ -34,10 +34,10 @@ class Fassung073WaehrungsschockTest {
 
     @Test
     fun verteilungLaesstUnbekannteLaenderBeiDerHandelswaehrung() {
-        // 50 % USA, 50 % ohne bekannte Waehrung: der Rest bleibt in Euro
+        // 50 % USA, 50 % without known currency: the rest stays in euros
         val v = Waehrungsschock.verteilung("TEIL", "EUR") { mapOf("US" to 0.5, "ZZ" to 0.5) }
         nahe(0.5, v.getValue("USD")); nahe(0.5, v.getValue("EUR"))
-        // Laenderanteile ueber 100 % werden auf 100 % gebracht
+        // Country shares above 100 % are brought to 100 %
         val ueber = Waehrungsschock.verteilung("UEBER", "EUR") { mapOf("US" to 0.75, "JP" to 0.75) }
         nahe(0.5, ueber.getValue("USD")); nahe(0.5, ueber.getValue("JPY"))
     }
@@ -56,7 +56,7 @@ class Fassung073WaehrungsschockTest {
         nahe(-1.0 / 11.0, Waehrungsschock.umrechnung(0.10))
         nahe(1.0 / 0.9 - 1.0, Waehrungsschock.umrechnung(-0.10))
         nahe(0.0, Waehrungsschock.umrechnung(0.0))
-        // der Schock bleibt vor der Null: -200 % zaehlt wie -95 %
+        // the shock stays short of zero: -200 % counts like -95 %
         nahe(19.0, Waehrungsschock.umrechnung(-2.0))
     }
 
@@ -70,13 +70,13 @@ class Fassung073WaehrungsschockTest {
     @Test
     fun euroSteigtUmZehnProzentMitGemischtenWaehrungen() {
         val e = Waehrungsschock.rechnen(werte, verteilungen, "EUR", 0.10)
-        // Euro-Aktie bleibt, Dollar-Aktie -1/11, der Fonds zu 70 % in Fremdwaehrung: -0,7/11
+        // Euro stock stays, dollar stock -1/11, the fund 70 % in foreign currency: -0.7/11
         nahe(0.0, e.bewegung[0])
         nahe(-1.0 / 11.0, e.bewegung[1])
         nahe(-0.7 / 11.0, e.bewegung[2])
-        // Fremdwaehrung: (0 + 1000 + 1400) / 4000
+        // Foreign currency: (0 + 1000 + 1400) / 4000
         nahe(0.6, e.fremdanteil)
-        // Depot: 1000 * 0 + 1000 * (-1/11) + 2000 * (-0,7/11) = -2400/11 von 4000
+        // Portfolio: 1000 * 0 + 1000 * (-1/11) + 2000 * (-0.7/11) = -2400/11 of 4000
         val depot = werte.indices.sumOf { werte[it] * e.bewegung[it] } / werte.sum()
         nahe(-0.6 / 11.0, depot)
         nahe(-2400.0 / 11.0 / 4000.0, depot)
@@ -93,7 +93,7 @@ class Fassung073WaehrungsschockTest {
 
     @Test
     fun heimatwaehrungIstNichtFestDerEuro() {
-        // Heimat US-Dollar: Euro-Aktie ganz fremd, Dollar-Aktie nicht, der Fonds nur zu 40 % (Yen und Euro)
+        // Home US dollar: euro stock entirely foreign, dollar stock not, the fund only 40 % (yen and euro)
         val e = Waehrungsschock.rechnen(werte, verteilungen, "USD", 0.10)
         nahe(-1.0 / 11.0, e.bewegung[0])
         nahe(0.0, e.bewegung[1])
@@ -114,7 +114,7 @@ class Fassung073WaehrungsschockTest {
         val leer = Waehrungsschock.rechnen(emptyList(), emptyList(), "EUR", 0.10)
         assertTrue(leer.bewegung.isEmpty())
         nahe(0.0, leer.fremdanteil)
-        // Pence-Notierung zaehlt als Pfund: Heimat GBP, Wert in GBp ist keine Fremdwaehrung
+        // Pence quotation counts as pounds: home GBP, value in GBp is not a foreign currency
         val e = Waehrungsschock.rechnen(listOf(100.0), listOf(Waehrungsschock.verteilung("X.L", "GBp") { null }), "GBP", 0.10)
         nahe(0.0, e.bewegung[0])
     }

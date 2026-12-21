@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-// Indikatoren des erweiterten Charts.
+// Indicators of the extended chart.
 class ChartIndikatorenTest {
     private val tag = 86_400_000L
 
@@ -48,13 +48,13 @@ class ChartIndikatorenTest {
     @Test fun steigenderKursErgibtDieErwartetenWerte() {
         val k = reihe(80)
         val h = k.map { it.high }; val l = k.map { it.low }; val c = k.map { it.close }; val v = k.map { it.volume }
-        // Neues Hoch an jeder Kerze
+        // New high on every candle
         assertEquals(100.0, Indikatoren.aroon(h, l).auf.last()!!, 1e-9)
         assertEquals(0.0, Indikatoren.aroon(h, l).ab.last()!!, 1e-9)
         assertEquals(100.0, Indikatoren.mfi(h, l, c, v).last()!!, 1e-9)
         Indikatoren.adx(h, l, c).let { a -> assertTrue(a.plus.last()!! > a.minus.last()!!); assertTrue(a.adx.last()!! > 25) }
         assertTrue(Indikatoren.cci(h, l, c).last()!! > 0)
-        // ROC: 12 Kerzen zurueck
+        // ROC: 12 candles back
         assertEquals((c.last() / c[c.size - 13] - 1) * 100, Indikatoren.roc(c).last()!!, 1e-9)
         assertNull(Indikatoren.roc(c)[11])
     }

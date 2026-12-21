@@ -9,8 +9,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-// Weltbank-API v2 (CC BY 4.0): je Kennzahl der juengste Wert jedes Landes (mrnev=1), Schluessel ISO alpha-3.
-// Ein Abruf je Kennzahl liefert alle Laender (30 bis 65 KB). Gespeichert wird eine Woche.
+// World Bank API v2 (CC BY 4.0): per metric the latest value of each country (mrnev=1), key ISO alpha-3.
+// One fetch per metric returns all countries (30 to 65 KB). Stored for one week.
 object Weltbank {
     @Serializable
     data class Wert(val jahr: Int, val wert: Double)
@@ -28,15 +28,15 @@ object Weltbank {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Antwort: [ {seite}, [ {countryiso3code, date, value}, ... ] ]. Aggregate (Regionen) haben ebenfalls einen Code,
-    // sie bleiben drin; die Oberflaeche fragt nur Laender ab.
+    // Response: [ {seite}, [ {countryiso3code, date, value}, ... ] ]. Aggregates (regions) also have a code,
+    // they stay in; the UI only queries countries.
     fun lesen(kennung: String, text: String, jetzt: Long): Reihe? = runCatching {
         val wurzel = json.parseToJsonElement(text) as? JsonArray ?: return null
         val liste = wurzel.getOrNull(1) as? JsonArray ?: return null
         val aus = HashMap<String, Wert>()
         for (e in liste) {
             val o = e as? JsonObject ?: continue
-            // Taiwan fuehrt die Weltbank in den Governance-Daten unter dem Kuerzel von Syrien (SYR) und ohne eigene Laenderkennung
+            // In the governance data the World Bank lists Taiwan under the code of Syria (SYR) and without its own country ID
             val taiwan = (o["country"] as? JsonObject)?.get("value")?.jsonPrimitive?.contentOrNull == "Taiwan, China"
             val code = (if (taiwan) "TWN" else o["countryiso3code"]?.jsonPrimitive?.contentOrNull)?.takeIf { it.length == 3 } ?: continue
             val v = o["value"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.doubleOrNull ?: continue
@@ -47,10 +47,10 @@ object Weltbank {
         if (aus.isEmpty()) null else Reihe(kennung, jetzt, aus)
     }.getOrNull()
 
-    // Eine Reihe frisch holen. holen liefert den Text der Antwort (null ohne Antwort oder bei Fehlerstatus), lesen macht daraus die
-    // Reihe. Ohne lesbare Antwort merkt sich fehlerAm den Zeitpunkt (eine Stunde keine neuen Abrufe, Weltbank.veraltet kennt ihn nicht).
-    // Ein Abbruch der Coroutine (Abschnitt aus dem Bild gerollt, Blatt geschlossen) ist kein Fehler: er geht weiter nach oben und
-    // sperrt die Reihe nicht. Vorher sperrte der Abbruch beim Rollen die Reihe fuer eine Stunde, die Zeilen blieben aus.
+    // Fetch a series fresh. holen returns the response text (null without a response or on an error status), lesen turns it into the
+    // series. Without a readable response fehlerAm remembers the time (no new fetches for an hour, Weltbank.veraltet does not know it).
+    // A cancelled coroutine (section scrolled out of view, sheet closed) is not an error: it propagates upwards and
+    // does not lock the series. Before, the cancellation while scrolling locked the series for an hour, the rows stayed missing.
     suspend fun frisch(
         kennung: String, jetzt: Long, fehlerAm: MutableMap<String, Long>,
         holen: suspend () -> String?, lesen: suspend (String) -> Reihe?,
@@ -61,9 +61,9 @@ object Weltbank {
         return neu
     }
 
-    // Indien: Die Weltbank addiert NSE und BSE. Fast alle Firmen der NSE sind auch an der BSE notiert, darum steht der Börsenwert
-    // (in Dollar und zum BIP) doppelt so hoch wie der Markt (rund 5,3 statt 10,6 Bio. $) und die Zahl der Firmen ebenso zu hoch.
-    // Der Börsenwert wird halbiert, die Firmenzahl entfällt (eine Zahl ohne Doppelzählung liefert die Reihe nicht).
+    // India: the World Bank adds up NSE and BSE. Almost all NSE companies are also listed on the BSE, so the market cap
+    // (in dollars and relative to GDP) is twice as high as the market (about 5.3 instead of 10.6 tn $) and the number of companies is too high as well.
+    // The market cap is halved, the company count is omitted (the series provides no figure without double counting).
     private const val DOPPELT_INDIEN = "IND"
     fun bereinigt(r: Reihe): Reihe {
         if (DOPPELT_INDIEN !in r.werte) return r

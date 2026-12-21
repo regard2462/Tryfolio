@@ -3,8 +3,8 @@ package app.tryfolio.engine
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// 0.84: Eine WKN aus einem Commerzbank-Beleg wird mit Heimatland DE abgebildet, damit SAP (716460) an Xetra landet
-// und nicht am US-Freiverkehr (SAPGF), auch wenn der Nutzer in den USA steuerpflichtig ist.
+// 0.84: A WKN from a Commerzbank receipt is mapped with home country DE, so that SAP (716460) lands on Xetra
+// and not on the US over-the-counter market (SAPGF), even if the user is tax-resident in the USA.
 class WknHandelsplatzTest {
 
     private val antwort = """[{"data":[

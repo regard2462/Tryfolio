@@ -11,9 +11,9 @@ class ZeitraumTest {
 
     @Test fun grenzenUmfassenGanzeTageUndEndenJetzt() {
         assertEquals((heute - 10) * tag to (heute - 4) * tag, Zeitraum.grenzen(heute - 10, heute - 5, jetzt))
-        // vertauscht gewaehlt
+        // chosen swapped
         assertEquals((heute - 10) * tag to (heute - 4) * tag, Zeitraum.grenzen(heute - 5, heute - 10, jetzt))
-        // bis heute: das Ende ist jetzt, nicht Mitternacht
+        // until today: the end is now, not midnight
         assertEquals((heute - 3) * tag to jetzt, Zeitraum.grenzen(heute - 3, heute, jetzt))
     }
 
@@ -24,11 +24,11 @@ class ZeitraumTest {
         }
         assertEquals("15m", iv(heute - 3, heute))
         assertEquals("30m", iv(heute - 30, heute))
-        // 15 und 30 Minuten gibt es bei Yahoo nur fuer die letzten 60 Tage
+        // 15 and 30 minutes exist at Yahoo only for the last 60 days
         assertEquals("1h", iv(heute - 200, heute - 197))
         assertEquals("1h", iv(heute - 90, heute))
         assertEquals("1d", iv(heute - 400, heute))
-        // Stunden nur fuer zwei Jahre
+        // Hours only for two years
         assertEquals("1d", iv(heute - 1000, heute - 990))
         assertEquals("1wk", iv(heute - 3000, heute))
     }

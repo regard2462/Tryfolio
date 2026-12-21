@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.90] Hinweis "Amtlicher Kurs" fuer Sudan, Jemen, Libyen und Myanmar auf der Laenderseite.
+// [0.90] Note "Amtlicher Kurs" (official rate) for Sudan, Yemen, Libya and Myanmar on the country page.
 class Fassung090AmtlicherKursTest {
     @After fun zurueck() { I18n.lang = Lang.DE }
 

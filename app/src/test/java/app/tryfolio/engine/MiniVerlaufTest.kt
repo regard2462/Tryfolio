@@ -22,7 +22,7 @@ class MiniVerlaufTest {
         val d = MiniVerlauf.aufbereiten(s, 100.0)!!
         assertEquals(0f, d.punkte.first().first, 0f)
         assertEquals(1f, d.punkte.last().first, 0f)
-        // hoechster Kurs oben (0), tiefster unten (1), Vortagesschluss gleich dem tiefsten: unten
+        // highest price at top (0), lowest at bottom (1), previous day's close equal to the lowest: bottom
         assertEquals(0f, d.punkte.last().second, 0f)
         assertEquals(1f, d.punkte.first().second, 0f)
         assertEquals(1f, d.vortagY!!, 0f)
@@ -74,7 +74,7 @@ class MiniVerlaufTest {
     }
 
     @Test fun starkerAbsturzLaesstDenVortagWegUndNutztDieHoehe() {
-        // Tag zwischen 90 und 95 (Spanne 5), Vortag 100: Abstand 5 zum naechsten Tageswert, mehr als die Haelfte der Spanne
+        // Day between 90 and 95 (range 5), previous day 100: distance 5 to the nearest day value, more than half of the range
         val s = Series((0..4).map { k(it * min, 95.0 - it) })
         val d = MiniVerlauf.aufbereiten(s, 100.0)!!
         assertNull(d.vortagY)
@@ -93,7 +93,7 @@ class MiniVerlaufTest {
     }
 
     @Test fun vortagNahAmTagBleibtImBildAbstandAmRandHoechstensDieHaelfte() {
-        // Tag 100 bis 104 (Spanne 4): Vortag 98 liegt 2 unter dem Tief (genau die Haelfte), 97,9 knapp darueber
+        // Day 100 to 104 (range 4): previous day 98 is 2 below the low (exactly half), 97.9 just beyond
         val s = Series((0..4).map { k(it * min, 100.0 + it) })
         assertEquals(1f, MiniVerlauf.aufbereiten(s, 98.0)!!.vortagY!!, 0f)
         assertNull(MiniVerlauf.aufbereiten(s, 97.9)!!.vortagY)

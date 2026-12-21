@@ -3,9 +3,9 @@ package java.io
 import java.nio.charset.Charset
 
 /*
- * Ersatz fuer die Byte-Ströme aus java.io (ohne Dateien; java.io.File liegt in File.kt).
- * readBytes() und copyTo() sind in Kotlin/JVM Erweiterungen aus kotlin.io; hier stehen sie als Mitglieder,
- * damit der Code der App sie ohne Import findet.
+ * Substitute for the byte streams of java.io (without files; java.io.File is in File.kt).
+ * readBytes() and copyTo() are extensions from kotlin.io in Kotlin/JVM; here they are members,
+ * so that the app's code finds them without an import.
  */
 
 open class IOException(message: String? = null, cause: Throwable? = null) : Exception(message, cause) {
@@ -32,7 +32,7 @@ interface Flushable {
 
 abstract class InputStream : Closeable {
 
-    /** Ein Byte (0 bis 255) oder -1 am Ende. */
+    /** One byte (0 to 255) or -1 at the end. */
     abstract fun read(): Int
 
     open fun read(b: ByteArray): Int = read(b, 0, b.size)
@@ -115,13 +115,13 @@ abstract class InputStream : Closeable {
         return summe
     }
 
-    /** Wie kotlin.io.readBytes: alles bis zum Ende. */
+    /** Like kotlin.io.readBytes: everything up to the end. */
     fun readBytes(): ByteArray = readAllBytes()
 
-    /** Wie kotlin.io.bufferedReader (UTF-8 vorgegeben). */
+    /** Like kotlin.io.bufferedReader (UTF-8 by default). */
     fun bufferedReader(charset: Charset = Charset.forName("UTF-8")): BufferedReader = BufferedReader(InputStreamReader(this, charset))
 
-    /** Wie kotlin.io.copyTo. */
+    /** Like kotlin.io.copyTo. */
     fun copyTo(out: OutputStream, bufferSize: Int = 8192): Long {
         val buf = ByteArray(bufferSize)
         var summe = 0L
@@ -243,10 +243,10 @@ open class ByteArrayOutputStream(size: Int = 32) : OutputStream() {
 
     fun size(): Int = count
 
-    /** Inhalt als UTF-8 (Standardzeichensatz von Android und Java 18+). */
+    /** Content as UTF-8 (default character set of Android and Java 18+). */
     override fun toString(): String = buf.decodeToString(0, count)
 
-    /** Inhalt im genannten Zeichensatz. */
+    /** Content in the named character set. */
     fun toString(charsetName: String): String =
         java.net.bytesText(toByteArray(), java.nio.charset.Charset.forName(charsetName))
 }

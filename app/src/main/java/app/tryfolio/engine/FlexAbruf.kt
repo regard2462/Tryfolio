@@ -1,11 +1,11 @@
 package app.tryfolio.engine
 
-// Abruf eines Flex-Berichts ueber den Flex Web Service von Interactive Brokers (Version 3) in zwei Schritten:
-// SendRequest liefert eine Referenznummer, GetStatement den Bericht. Solange der Bericht entsteht, antwortet der
-// Dienst mit einer Fehlernummer (1019 und verwandte); dann wartet der Abruf und fragt erneut.
-// Grenzen des Dienstes je Token: eine Anfrage je Sekunde, zehn je Minute. Der Takt bleibt darunter.
-// Token und Abfragenummer stehen nur in der Adresse an den Rechner des Brokers und in keiner Meldung.
-// holen: Antworttext oder null ohne Antwort. uhr und warten sind fuer Tests austauschbar.
+// Fetch of a Flex report via the Flex Web Service of Interactive Brokers (version 3) in two steps:
+// SendRequest returns a reference number, GetStatement the report. While the report is being generated, the
+// service answers with an error number (1019 and related); the fetch then waits and asks again.
+// Limits of the service per token: one request per second, ten per minute. The pacing stays below that.
+// Token and query number appear only in the address to the broker's host and in no message.
+// holen: response text or null without response. uhr and warten are replaceable for tests.
 class FlexAbruf(
     private val holen: suspend (String) -> String?,
     private val uhr: () -> Long,
@@ -13,18 +13,18 @@ class FlexAbruf(
 ) {
     sealed interface Ergebnis {
         data class Ok(val xml: String) : Ergebnis
-        // code: Fehlernummer des Dienstes, 0 ohne.
+        // code: error number of the service, 0 without.
         data class Fehler(val art: FlexBericht.Fehlerart, val code: Int) : Ergebnis
-        // Keine Antwort oder eine unlesbare.
+        // no response or an unreadable one.
         data object KeineAntwort : Ergebnis
-        // Token oder Abfragenummer haben nicht die erwartete Form; es ging nichts hinaus.
+        // token or query number do not have the expected form; nothing was sent out.
         data object Eingabe : Ergebnis
     }
 
-    // Zeitpunkte der letzten Anfragen, fuer den Takt.
+    // times of the last requests, for pacing.
     private val gesendet = ArrayDeque<Long>()
 
-    // Millisekunden bis zur naechsten erlaubten Anfrage.
+    // milliseconds until the next permitted request.
     internal fun pause(jetzt: Long): Long {
         while (gesendet.isNotEmpty() && jetzt - gesendet.first() >= FENSTER_MS) gesendet.removeFirst()
         var p = 0L
@@ -46,7 +46,7 @@ class FlexAbruf(
         val q = abfrage.trim()
         if (!TOKEN.matches(t) || !NUMMER.matches(q)) return Ergebnis.Eingabe
 
-        // Schritt 1: Bericht anfordern
+        // step 1: request the report
         var auftrag: FlexBericht.Antwort? = null
         for (versuch in 0..SENDEN_WIEDERHOLEN.size) {
             val text = anfrage("$BASIS/SendRequest?t=$t&q=$q&v=3") ?: return Ergebnis.KeineAntwort
@@ -58,10 +58,10 @@ class FlexAbruf(
         }
         val erhalten = auftrag ?: return Ergebnis.KeineAntwort
         val referenz = erhalten.referenz.takeIf { NUMMER.matches(it) } ?: return Ergebnis.KeineAntwort
-        // Die Adresse zum Abholen nennt der Dienst; sie gilt nur, wenn sie beim Broker liegt
+        // the service names the address for pickup; it is valid only if it is at the broker
         val abholen = erhalten.adresse.takeIf { erlaubt(it) && '?' !in it && it.endsWith("/GetStatement") } ?: "$BASIS/GetStatement"
 
-        // Schritt 2: abholen, solange der Bericht entsteht mit wachsender Pause
+        // step 2: pick up, with growing pauses while the report is being generated
         var letzter = 0
         for (pause in ABHOLEN_PAUSEN) {
             warten(pause)
@@ -80,7 +80,7 @@ class FlexAbruf(
         private const val BASIS = "https://$RECHNER/AccountManagement/FlexWebService"
         private const val DOMAIN = "interactivebrokers.com"
 
-        // Unter den Grenzen des Dienstes (1 je Sekunde, 10 je Minute)
+        // below the limits of the service (1 per second, 10 per minute)
         private const val ABSTAND_MS = 1_500L
         private const val FENSTER_MS = 60_000L
         private const val JE_FENSTER = 8
@@ -93,7 +93,7 @@ class FlexAbruf(
         fun tokenGueltig(s: String): Boolean = TOKEN.matches(s.trim())
         fun nummerGueltig(s: String): Boolean = NUMMER.matches(s.trim())
 
-        // Nur https zu einem Rechner des Brokers, ohne Anmeldeteil und ohne Port.
+        // only https to a host of the broker, without user info part and without port.
         fun erlaubt(url: String): Boolean {
             if (!url.startsWith("https://")) return false
             val host = url.removePrefix("https://").substringBefore('/').substringBefore('?').substringBefore('#').lowercase()

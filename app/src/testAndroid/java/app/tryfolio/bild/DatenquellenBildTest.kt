@@ -12,9 +12,9 @@ import app.tryfolio.ui.SectionHeader
 import org.junit.Test
 
 /*
- * Seite Datenquellen (Profil): Kopf, Gruppen mit Zeilen in allen Zustaenden (antwortet, ruht, Freigabe noetig, ohne Schluessel,
- * aufgeklappt, ohne Schalter) und ein Dienst von der Seite Zugaenge. Die Zeilen sind dieselben Bausteine wie in der Seite,
- * ohne AppState und ohne Uhrzeit.
+ * Data sources page (profile): header, groups with rows in all states (responds, resting, approval needed, without key,
+ * expanded, without switch) and a service from the access page. The rows are the same building blocks as in the page,
+ * without AppState and without time of day.
  */
 class DatenquellenBildTest : BildTestBasis() {
 

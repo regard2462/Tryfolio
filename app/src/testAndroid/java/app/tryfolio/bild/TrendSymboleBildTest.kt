@@ -12,10 +12,10 @@ import app.tryfolio.ui.eindeutigeInitialen
 import org.junit.Test
 
 /*
- * Liste "Branchen und Themen" (Reiter Trends): alle Zeilen mit ihrem Symbol im Kreis, hell und dunkel, Deutsch. Die Zeilen sind
- * fest vorgegeben (TrendZeile ohne AppState). Die Kennzahlen sind erfunden; Biotechnologie hat keine (Beweis fuer "k. A."), die
- * letzte Zeile ist ein Thema ohne Symbol und zeigt den Buchstabenkreis. Teil 1 und Teil 2 teilen die Zeilen, damit die Bilder
- * lesbar bleiben.
+ * List "Branchen und Themen" (trends tab): all rows with their icon in a circle, light and dark, German. The rows are
+ * fixed (TrendZeile without AppState). The metrics are made up; Biotechnologie has none (proof for "k. A.", i.e. n/a), the
+ * last row is a theme without an icon and shows the letter circle. Part 1 and part 2 split the rows so that the images
+ * stay readable.
  */
 class TrendSymboleBildTest : BildTestBasis() {
 
@@ -63,7 +63,7 @@ class TrendSymboleBildTest : BildTestBasis() {
         aufnehmen("trend_symbole_2", hellUndDunkel) { Liste(16, 100, true) }
     }
 
-    // Schwarz-weisse Darstellung (Einstellung "Logos farbig" aus): weisser Kreis mit schwarzem Symbol im dunklen Modus
+    // Black and white appearance (setting "Logos farbig", colour logos, off): white circle with black icon in dark mode
     @Test
     fun symboleSchwarzWeiss1() {
         aufnehmen("trend_symbole_sw_1", hellUndDunkel, vorher = { app.tryfolio.ui.LogoAnzeige.farbig = false }, nachher = {}) { Liste(0, 16, false) }

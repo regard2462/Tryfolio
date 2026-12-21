@@ -9,9 +9,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import app.tryfolio.engine.findAllSparsam
 
-// 13F-Meldungen beliebiger Melder bei EDGAR [0.77]: Suche ueber die Volltextsuche (Formular 13F-HR), die beiden
-// juengsten Meldungen aus der Liste bei data.sec.gov und die Bestandstabelle (infotable.xml) der Meldung. Alle Abrufe
-// gehen an *.sec.gov und tragen die SEC-Kennung (SecInsider.kennung).
+// 13F filings of any filer at EDGAR [0.77]: search via the full-text search (form 13F-HR), the two
+// latest filings from the list at data.sec.gov and the holdings table (infotable.xml) of the filing. All fetches
+// go to *.sec.gov and carry the SEC identifier (SecInsider.kennung).
 object Edgar13f {
     data class Melder(val name: String, val cik: String, val eingang: String)
 
@@ -19,16 +19,16 @@ object Edgar13f {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Treffer der Volltextsuche auf Formular 13F-HR im Zeitraum von ab bis bis (JJJJ-MM-TT).
+    // Hits of the full-text search for form 13F-HR in the period from ab to bis (YYYY-MM-DD).
     fun suchAdresse(name: String, ab: String, bis: String): String =
         "https://efts.sec.gov/LATEST/search-index?q=" + java.net.URLEncoder.encode("\"" + name.trim().replace("\"", "") + "\"", "UTF-8") +
             "&forms=13F-HR&dateRange=custom&startdt=$ab&enddt=$bis"
 
     private val CIK_ZUSATZ = Regex("\\s*\\(CIK\\s*\\d+\\)\\s*$")
-    // Kuerzel der eigenen Aktie hinter dem Namen: "RENAISSANCERE HOLDINGS LTD  (RNR, RNR-PF)"
+    // Ticker of the company's own stock after the name: "RENAISSANCERE HOLDINGS LTD  (RNR, RNR-PF)"
     private val KUERZEL_ZUSATZ = Regex("\\s{2,}\\([A-Z0-9][A-Z0-9, .\\-]*\\)\\s*$")
 
-    // Je Melder (CIK) ein Treffer, in der Reihenfolge der Suche; der Name ohne Zusatz „(CIK …)“.
+    // One hit per filer (CIK), in the order of the search; the name without the suffix „(CIK …)“.
     private val KURZFORMEN = mapOf(
         "LLC" to "LLC", "LP" to "LP", "LLP" to "LLP", "PLC" to "plc", "INC" to "Inc", "INC." to "Inc.", "LTD" to "Ltd", "LTD." to "Ltd.",
         "CO" to "Co", "CO." to "Co.", "CORP" to "Corp", "CORP." to "Corp.", "SA" to "SA", "AG" to "AG", "NV" to "NV", "SE" to "SE",
@@ -37,8 +37,8 @@ object Edgar13f {
     )
     private const val VOKALE = "AEIOUY"
 
-    // EDGAR fuehrt viele Namen nur in Grossbuchstaben: "RENAISSANCE TECHNOLOGIES LLC" wird "Renaissance Technologies LLC".
-    // Namen mit Kleinbuchstaben bleiben, wie sie sind.
+    // EDGAR carries many names only in capital letters: "RENAISSANCE TECHNOLOGIES LLC" becomes "Renaissance Technologies LLC".
+    // Names with lower-case letters stay as they are.
     fun lesbar(name: String): String {
         if (name.any { it.isLowerCase() }) return name
         return name.split(' ').filter { it.isNotEmpty() }.mapIndexed { i, w ->
@@ -46,14 +46,14 @@ object Edgar13f {
             when {
                 kurz != null -> (if (i == 0 && kurz[0].isLowerCase()) kurz.replaceFirstChar { it.uppercase() } else kurz) + w.drop(w.trimEnd(',').length)
                 w.length <= 1 || w.any { it.isDigit() } || w.contains('&') -> w
-                // Abkuerzungen ohne Vokal bleiben gross: FMR, HSBC, BNP
+                // Abbreviations without a vowel stay in capitals: FMR, HSBC, BNP
                 w.trimEnd(',', '.').let { k -> k.all { it.isLetter() } && k.none { it in VOKALE } } -> w
                 else -> w.split('-').joinToString("-") { t -> t.lowercase().replaceFirstChar { it.uppercase() } }
             }
         }.joinToString(" ")
     }
 
-    // wort: Suchwort; Melder, deren Name es enthaelt, stehen vorn (die Volltextsuche findet auch Meldungen, die es nur nennen)
+    // wort: search word; filers whose name contains it are placed first (the full-text search also finds filings that only mention it)
     fun treffer(suchJson: String, hoechstens: Int = 12, wort: String = ""): List<Melder> = runCatching {
         val hits = json.parseToJsonElement(suchJson).jsonObject["hits"]!!.jsonObject["hits"]!!.jsonArray
         val aus = LinkedHashMap<String, Melder>()
@@ -70,7 +70,7 @@ object Edgar13f {
         aus.values.sortedByDescending { w.isNotEmpty() && it.name.contains(w, ignoreCase = true) }.take(hoechstens)
     }.getOrDefault(emptyList())
 
-    // 13F-HR (ohne Berichtigungen) aus der Liste der Meldungen, neuester Stichtag zuerst.
+    // 13F-HR (without amendments) from the list of filings, newest reference date first.
     fun meldungen(submissionsJson: String): List<Meldung> = runCatching {
         val r = json.parseToJsonElement(submissionsJson).jsonObject["filings"]!!.jsonObject["recent"]!!.jsonObject
         fun liste(n: String) = (r[n] as JsonArray).map { (it as JsonPrimitive).content }
@@ -82,9 +82,9 @@ object Edgar13f {
             .sortedWith(compareByDescending<Meldung> { it.stichtag }.thenByDescending { it.eingang })
     }.getOrDefault(emptyList())
 
-    // [0.88 Welle 1] Berichtigungen (13F-HR/A) aus der Liste der Meldungen. Die Art der Berichtigung steht nicht in der Liste, sondern im
-    // Hauptdokument (nachtragsArt). NEW HOLDINGS bringt Positionen nach, die in der ersten Meldung fehlten (etwa nach Ende einer vertraulichen
-    // Behandlung), RESTATEMENT ersetzt die ganze Meldung (die Tabelle wird hier nicht ausgewertet).
+    // [0.88 wave 1] Amendments (13F-HR/A) from the list of filings. The type of amendment is not in the list but in the
+    // main document (nachtragsArt). NEW HOLDINGS adds positions that were missing in the first filing (for instance after confidential
+    // treatment ended), RESTATEMENT replaces the whole filing (the table is not evaluated here).
     fun nachtraege(submissionsJson: String): List<Meldung> = runCatching {
         val r = json.parseToJsonElement(submissionsJson).jsonObject["filings"]!!.jsonObject["recent"]!!.jsonObject
         fun liste(n: String) = (r[n] as JsonArray).map { (it as JsonPrimitive).content }
@@ -96,11 +96,11 @@ object Edgar13f {
             .sortedWith(compareBy<Meldung> { it.eingang }.thenBy { it.accession })
     }.getOrDefault(emptyList())
 
-    // Art der Berichtigung aus dem Hauptdokument (primary_doc.xml): "NEW HOLDINGS", "RESTATEMENT" oder leer.
+    // Type of amendment from the main document (primary_doc.xml): "NEW HOLDINGS", "RESTATEMENT" or empty.
     fun nachtragsArt(primaryDocXml: String): String = feld(primaryDocXml, "amendmentType").uppercase()
 
-    // Positionen der Berichtigung zu denen der ersten Meldung: je CUSIP und Art zusammengezaehlt, neue Schluessel als nachgemeldet
-    // gekennzeichnet, groesste zuerst.
+    // Positions of the amendment added to those of the first filing: summed per CUSIP and type, new keys marked as reported
+    // later, largest first.
     fun mitNachtrag(basis: List<Investoren.Position>, nachtrag: List<Investoren.Position>): List<Investoren.Position> {
         val aus = LinkedHashMap<String, Investoren.Position>()
         basis.forEach { aus[it.cusip + it.art] = it }
@@ -116,7 +116,7 @@ object Edgar13f {
         (json.parseToJsonElement(submissionsJson) as JsonObject)["name"]!!.jsonPrimitive.content.takeIf { it.isNotBlank() }
     }.getOrNull()
 
-    // Bestandstabelle der Meldung im Verzeichnis (index.json): die XML-Datei, die nicht die Kopfdatei ist.
+    // Holdings table of the filing in the directory (index.json): the XML file that is not the cover file.
     fun tabellenDatei(indexJson: String): String? {
         val dateien = Regex("\"name\"\\s*:\\s*\"([^\"]+\\.xml)\"").findAllSparsam(indexJson).map { it.groupValues[1] }
             .filter { !it.contains("primary_doc", true) && !it.contains("index", true) }.toList()
@@ -124,13 +124,13 @@ object Edgar13f {
     }
 
     private fun feld(x: String, tag: String): String =
-        // Namen stehen bei manchen Meldern in CDATA
+        // With some filers the names are in CDATA
         Regex("<(?:\\w+:)?$tag>\\s*(?:<!\\[CDATA\\[)?\\s*([^<]*?)\\s*(?:\\]\\]>)?\\s*</(?:\\w+:)?$tag>").find(x)?.groupValues?.get(1)?.trim().orEmpty()
 
     private fun text(s: String) = s.replace("&amp;", "&").replace("&apos;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").trim()
 
-    // Positionen der Tabelle, je CUSIP und Art zusammengefasst. Bis zum Stichtag 2022-09-30 steht der Wert in Tausend
-    // Dollar, danach in Dollar. kuerzel ordnet eine CUSIP einem Kuerzel zu (null: keine sichere Zuordnung).
+    // Positions of the table, combined per CUSIP and type. Up to the reference date 2022-09-30 the value is in thousands of
+    // dollars, afterwards in dollars. kuerzel maps a CUSIP to a ticker (null: no certain mapping).
     fun positionen(xml: String, stichtag: String, kuerzel: (String) -> String?): List<Investoren.Position> {
         val faktor = if (stichtag.isNotBlank() && stichtag <= "2022-09-30") 1000.0 else 1.0
         val aus = LinkedHashMap<String, Investoren.Position>()
@@ -155,19 +155,19 @@ object Edgar13f {
     fun quartal(stichtag: String, eingang: String, positionen: List<Investoren.Position>): Investoren.Quartal =
         Investoren.Quartal(stichtag, eingang, positionen.filter { it.art == "aktie" || it.art == "anleihe" }.sumOf { it.wert }, positionen)
 
-    // Eigene Grenze je Anleger bei der Kappung der Positionen (der Rest gilt Investoren.KAPPUNG). Dieselbe Regel steht in
-    // tools/sec/investoren_holen.py; beide Wege muessen dieselben Zahlen liefern (Test mit einer Probe-Meldung).
+    // A separate limit per investor when capping the positions (otherwise Investoren.KAPPUNG applies). The same rule is in
+    // tools/sec/investoren_holen.py; both paths must deliver the same numbers (test with a sample filing).
     private val KAPPUNG_JE_ID = mapOf("dalio" to 50)
 
-    // Anleger, deren Eintrag nie ueberschrieben wird (letzte Meldung weit zurueck, Vermerk im Text der Datei).
+    // Investors whose entry is never overwritten (last filing long ago, note in the text of the file).
     val GESCHUETZT = setOf("scion")
 
     fun kappung(id: String): Int = KAPPUNG_JE_ID[id] ?: Investoren.KAPPUNG
 
     private fun median(xs: List<Double>): Double? = xs.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
 
-    // Manche Melder tragen den Wert weiter in Tausend Dollar ein, obwohl seit 2022 Dollar gelten. Erkennung am Kurs je Stueck im
-    // Vergleich zur Liste des Vorquartals (referenz), bei weniger als drei gemeinsamen CUSIPs gegen 1 Dollar. 1000: Werte stehen in Tausend.
+    // Some filers still enter the value in thousands of dollars although dollars have applied since 2022. Detected by the price per unit
+    // compared with the previous quarter's list (referenz), with fewer than three common CUSIPs against 1 dollar. 1000: values are in thousands.
     fun skala(voll: List<Investoren.Position>, referenz: List<Investoren.Position>): Double {
         val alt = referenz.filter { it.art == "aktie" && it.stueck > 0 && it.wert > 0 }.associate { it.cusip to it.wert / it.stueck }
         val quoten = voll.filter { it.art == "aktie" && it.stueck > 0 && it.cusip in alt }.map { it.wert / it.stueck / alt.getValue(it.cusip) }
@@ -179,24 +179,24 @@ object Edgar13f {
         return if (m < 0.05) 1000.0 else 1.0
     }
 
-    // Bestandstabelle einer Meldung: Positionen je CUSIP und Art, bei Tausend-Dollar-Werten umgerechnet (skala).
+    // Holdings table of a filing: positions per CUSIP and type, converted for thousand-dollar values (skala).
     fun tabelle(xml: String, stichtag: String, kuerzel: (String) -> String?, referenz: List<Investoren.Position> = emptyList()): List<Investoren.Position> {
         val voll = positionen(xml, stichtag, kuerzel)
         val f = if (stichtag > "2022-09-30") skala(voll, referenz) else 1.0
         return if (f == 1.0) voll else voll.map { it.copy(wert = it.wert * f) }
     }
 
-    // Quartal einer Meldung: summe aus der ganzen Tabelle, gespeichert werden die grenze groessten Positionen.
+    // Quarter of a filing: total from the whole table, the grenze largest positions are stored.
     fun quartalGekappt(stichtag: String, eingang: String, voll: List<Investoren.Position>, grenze: Int): Investoren.Quartal =
         Investoren.Quartal(stichtag, eingang, voll.filter { it.art == "aktie" || it.art == "anleihe" }.sumOf { it.wert }, voll.take(grenze))
 
-    // Kennung eines gesuchten Melders in der App; die Zahl ist die CIK.
+    // Identifier of a searched filer in the app; the number is the CIK.
     fun id(cik: String) = "x" + cik.trimStart('0')
 
     fun investor(name: String, cik: String, quartale: List<Investoren.Quartal>): Investoren.Investor =
         Investoren.Investor(id(cik), name, name, cik.padStart(10, '0'), "", "", quartale)
 
-    // Frueher gespeicherte Namen in Grossbuchstaben werden beim Lesen lesbar
+    // Names stored earlier in capital letters become readable on reading
     fun lesen(text: String): List<Investoren.Investor> = Investoren.lesen(text).map { it.copy(name = lesbar(it.name), firma = lesbar(it.firma)) }
 
     fun schreiben(liste: List<Investoren.Investor>): String =

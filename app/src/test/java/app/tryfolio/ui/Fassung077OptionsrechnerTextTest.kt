@@ -12,7 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kernaussage und Klartextzeile des Optionsrechners aus festen Beispielzahlen (Long Call, Bull-Call-Spread, Covered Call).
+// Key message and plain-text row of the options calculator from fixed example numbers (long call, bull call spread, covered call).
 class Fassung077OptionsrechnerTextTest {
     private val kurs = 30.33
     private fun fest(t: String) = t.replace(' ', ' ')

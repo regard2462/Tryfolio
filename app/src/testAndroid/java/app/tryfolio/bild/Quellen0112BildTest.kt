@@ -11,8 +11,8 @@ import app.tryfolio.ui.SectionHeader
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: neue Zeilen der Seite Datenquellen (EIA Spot, Weltbank Pink Sheet) in den Zustaenden antwortet und noch nicht gefragt,
- * Schrift 1,0 und 1,3, Deutsch und Englisch. Dieselben Bausteine wie in der Seite, ohne AppState.
+ * Tryfolio 0.86: new rows of the data sources page (EIA Spot, World Bank Pink Sheet) in the states responds and not yet asked,
+ * font scale 1.0 and 1.3, German and English. The same building blocks as in the page, without AppState.
  */
 class Quellen0112BildTest : BildTestBasis() {
 

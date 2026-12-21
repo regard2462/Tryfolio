@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zu Oel und Erdgas je Land (ui/EnergieWeltKarte.kt, engine/EnergieWelt.kt). Ein Schluessel je Text, Platzhalter {0},
-// {1} ... fuer Werte. Endung .OEL oder .GAS je nach Seite.
+// Texts on oil and natural gas per country (ui/EnergieWeltKarte.kt, engine/EnergieWelt.kt). One key per text, placeholders {0},
+// {1} ... for values. Suffix .OEL or .GAS depending on the side.
 internal object EnergieWeltTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

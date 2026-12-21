@@ -7,13 +7,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
-// Monatsreihe mit lueckenloser Zeitachse: Monate werden als Zahl jahr * 12 + (monat - 1) gefuehrt. Gemeinsame Grundlage fuer
-// den Geopolitical Risk Index und die Unsicherheitsindizes (indikatoren/gpr.json, indikatoren/epu.json).
+// Monthly series with a gapless time axis: months are kept as the number jahr * 12 + (monat - 1). Common basis for
+// the Geopolitical Risk Index and the uncertainty indices (indikatoren/gpr.json, indikatoren/epu.json).
 class Monatsreihe(val von: Int, val werte: List<Double?>) {
     val bis: Int get() = von + werte.size - 1
     fun wert(monat: Int): Double? = werte.getOrNull(monat - von)
 
-    // Letzter Monat mit Wert und dieser Wert
+    // Last month with a value and this value
     fun letzter(): Pair<Int, Double>? {
         for (i in werte.indices.reversed()) werte[i]?.let { return (von + i) to it }
         return null
@@ -24,7 +24,7 @@ class Monatsreihe(val von: Int, val werte: List<Double?>) {
         fun jahr(m: Int): Int = Math.floorDiv(m, 12)
         fun monatImJahr(m: Int): Int = Math.floorMod(m, 12) + 1
 
-        // "JJJJ-MM" zum Monat; null bei anderer Form
+        // "YYYY-MM" to the month; null for any other form
         fun lesenMonat(text: String): Int? {
             val m = Regex("^(\\d{4})-(\\d{2})$").find(text.trim()) ?: return null
             val mo = m.groupValues[2].toInt()
@@ -35,7 +35,7 @@ class Monatsreihe(val von: Int, val werte: List<Double?>) {
         // "10/2026"
         fun marke(m: Int): String = monatImJahr(m).toString().padStart(2, '0') + "/" + jahr(m)
 
-        // {"a": "JJJJ-MM", "w": [Wert oder null, ...]}
+        // {"a": "YYYY-MM", "w": [value or null, ...]}
         fun lesen(o: JsonObject?): Monatsreihe? {
             o ?: return null
             val von = lesenMonat((o["a"] as? JsonPrimitive)?.content ?: return null) ?: return null
@@ -44,7 +44,7 @@ class Monatsreihe(val von: Int, val werte: List<Double?>) {
             return Monatsreihe(von, w)
         }
 
-        // {"a": Jahr, "w": [...]} fuer Jahresreihen
+        // {"a": year, "w": [...]} for annual series
         fun lesenJahre(o: JsonObject?): Pair<Int, List<Double?>>? {
             o ?: return null
             val von = (o["a"] as? JsonPrimitive)?.intOrNull ?: return null
@@ -55,11 +55,11 @@ class Monatsreihe(val von: Int, val werte: List<Double?>) {
     }
 }
 
-// Einordnung eines Monatswerts gegen die eigene Reihe
+// Classification of a monthly value against its own series
 object MonatsreiheRechnung {
 
-    // Letzter Monat vor `monat`, dessen Wert mindestens so hoch war wie der Wert von `monat`; null, wenn es keinen gab
-    // (hoechster Stand der ganzen Reihe).
+    // Last month before `monat` whose value was at least as high as the value of `monat`; null if there was none
+    // (highest level of the whole series).
     fun hoechsterSeit(r: Monatsreihe, monat: Int? = null): Int? {
         val ziel = monat ?: r.letzter()?.first ?: return null
         val v = r.wert(ziel) ?: return null
@@ -72,7 +72,7 @@ object MonatsreiheRechnung {
         return null
     }
 
-    // Anteil der Monate (0 bis 100) in [ab, bis], deren Wert unter dem gegebenen liegt
+    // Share of the months (0 to 100) in [ab, bis] whose value is below the given one
     fun perzentil(r: Monatsreihe, wert: Double, ab: Int = r.von, bis: Int = r.bis): Double? {
         var n = 0
         var kleiner = 0
@@ -89,21 +89,21 @@ object MonatsreiheRechnung {
         return if (w.size < 6) null else w.average()
     }
 
-    // Mittel der letzten n Monate bis einschliesslich `bis`
+    // Mean of the last n months up to and including `bis`
     fun gleitend(r: Monatsreihe, bis: Int, n: Int): Double? = mittel(r, bis - n + 1, bis)
 
-    // Jahresmittel; ein Jahr zaehlt ab sechs Monatswerten
+    // Annual mean; a year counts from six monthly values
     fun jahresmittel(r: Monatsreihe): List<Pair<Int, Double>> {
         val je = LinkedHashMap<Int, MutableList<Double>>()
         for (m in r.von..r.bis) r.wert(m)?.let { je.getOrPut(Monatsreihe.jahr(m)) { ArrayList() } += it }
         return je.filter { it.value.size >= 6 }.map { it.key to it.value.average() }
     }
 
-    // Punkte (Zeit in Jahren mit Monatsbruchteil, Wert) ab einem Monat, jeweils in der Mitte des Monats
+    // Points (time in years with month fraction, value) from a month on, each in the middle of the month
     fun punkte(r: Monatsreihe, ab: Int = r.von): List<Pair<Double, Double>> =
         (maxOf(ab, r.von)..r.bis).mapNotNull { m -> r.wert(m)?.let { (m + 0.5) / 12.0 to it } }
 
-    // Einordnung des letzten Werts nach dem Rang in der Reihe
+    // Classification of the last value by its rank in the series
     enum class Stufe { NIEDRIG, NORMAL, ERHOEHT, HOCH }
 
     fun stufe(perzentil: Double): Stufe = when {

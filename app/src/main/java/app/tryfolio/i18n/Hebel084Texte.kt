@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Hebelprodukten auf der Watchlist (0.84). Ein Schlüssel je Text.
+// Texts on leveraged products on the watchlist (0.84). One key per text.
 internal object Hebel084Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

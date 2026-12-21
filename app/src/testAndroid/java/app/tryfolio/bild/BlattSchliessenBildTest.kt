@@ -33,9 +33,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Schliessen eines Blatts per Ziehen nach unten (Dauerregel 16: Blaetter schliessen gleichmaessig). Ein ruhiger Zug von
- * kurzem Weg und ein leichtes Wischen schliessen das Blatt beim ersten Mal, ein winziger Zug nicht. Gezogen wird am Griff
- * und am Inhalt, der oben steht. Steht der Inhalt nicht oben, rollt der Zug nur den Inhalt.
+ * Closing a sheet by dragging down (standing rule 16: sheets close uniformly). A calm drag over
+ * a short distance and a light swipe close the sheet the first time, a tiny drag does not. The drag is on the handle
+ * and on content that is at the top. If the content is not at the top, the drag only scrolls the content.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 class BlattSchliessenBildTest : BildTestBasis() {
@@ -70,7 +70,7 @@ class BlattSchliessenBildTest : BildTestBasis() {
 
     private fun knoten(tag: String): SemanticsNodeInteraction = compose.onNodeWithTag(tag, useUnmergedTree = true)
 
-    // Ruhiger Zug: Finger bewegt sich zehn Schritte nach unten, bleibt eine Weile stehen und hebt dann ab (Tempo null beim Loslassen)
+    // Calm drag: finger moves ten steps down, stays still for a while and then lifts (velocity zero on release)
     private fun TouchInjectionScope.ruhigNachUnten(weg: Float) {
         down(center)
         repeat(10) { moveBy(Offset(0f, weg / 10f), delayMillis = 16) }
@@ -129,7 +129,7 @@ class BlattSchliessenBildTest : BildTestBasis() {
     @Test
     fun zugBeiGerolltemInhaltRolltNurDenInhalt() {
         zeigen()
-        // Inhalt nach oben schieben, dann ruhig nach unten ziehen: der Inhalt kommt zurueck, das Blatt bleibt
+        // Push the content up, then drag down calmly: the content comes back, the sheet stays
         knoten("inhalt").performTouchInput { swipeUp(startY = centerY + dp(100f), endY = centerY - dp(100f), durationMillis = 400) }
         compose.waitForIdle()
         knoten("zeile20").performTouchInput { ruhigNachUnten(dp(40f)) }
@@ -139,7 +139,7 @@ class BlattSchliessenBildTest : BildTestBasis() {
 
     @Test
     fun schwellenSindKurz() {
-        // Material verlangt 56 dp und 125 dp/s: zu viel fuer einen ruhigen Zug
+        // Material demands 56 dp and 125 dp/s: too much for a calm drag
         assertEquals(16f, app.tryfolio.ui.BlattWisch.WEG.value, 0.001f)
         assertEquals(80f, app.tryfolio.ui.BlattWisch.TEMPO.value, 0.001f)
     }

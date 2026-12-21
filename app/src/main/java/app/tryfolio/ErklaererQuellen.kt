@@ -6,8 +6,8 @@ import app.tryfolio.market.TranskripteHf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Stellen aus Jahresbericht und Telefonkonferenz, die zur Firma schon geladen vorliegen (nur der gemerkte Stand und das
-// Transkriptpaket auf dem Geraet, kein Abruf). Leer, wenn nichts vorliegt.
+// Passages from the annual report and earnings call that are already loaded for the company (only the remembered state and the
+// transcript package on the device, no fetch). Empty if nothing is there.
 suspend fun AppState.erklaererStellen(symbol: String): List<ErklaererAusschnitte.Stelle> = withContext(Dispatchers.IO) {
     val firma = runCatching { firmenberichte.firmentext(symbol, false) }.getOrNull()
     TranskripteHf.anmelden()

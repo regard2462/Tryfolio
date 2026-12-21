@@ -6,24 +6,24 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
-// Durchbrueche je Thema (Medizin, KI, Quanten, Batterie, ...): Schlagzeilen aus der Google-News-Suche je Thema und aus
-// frei lesbaren Wissenschaftsfeeds. Dieses Objekt kennt kein Netz: Themen mit Suchbegriffen und Boersenzuordnung,
-// Filter gegen Kurs- und Analystenmeldungen, Zuordnung der Feedmeldungen zu Themen, Dubletten und Sortierung.
+// Breakthroughs per topic (medicine, AI, quantum, battery, ...): headlines from the Google News search per topic and from
+// freely readable science feeds. This object knows no network: topics with search terms and market mapping,
+// filter against price and analyst news, assignment of feed items to topics, duplicates and sorting.
 object Durchbrueche {
 
     const val GUELTIG_MS = 3_600_000L
     const val TAGE = 14
     const val JE_THEMA = 5
-    // Zuletzt: aeltere Treffer eines Themas ohne neue Meldung, hoechstens ZULETZT_JE, nicht aelter als ZULETZT_TAGE
+    // Recently: older hits of a topic without a new item, at most ZULETZT_JE, not older than ZULETZT_TAGE
     const val ZULETZT_TAGE = 365
     const val ZULETZT_JE = 3
-    // Je Thema im Speicher (reicht zum Zaehlen der Meldungen von 14 Tagen); die Ansicht listet davon hoechstens JE_THEMA
+    // Per topic in memory (enough for counting the items of 14 days); the view lists at most JE_THEMA of them
     private const val IM_SPEICHER = 50
     private const val TAG_MS = 86_400_000L
 
-    // Ein Thema. etfs: Fonds, ueber die man das Thema anlegen kann (Detailseite per Kuerzel). englisch und deutsch: Suche
-    // bei Google News. stichwoerter: Regelteile (am Wortanfang), mit denen Feedmeldungen dem Thema zugeordnet werden.
-    // ohne: Titel mit diesen Woertern gehoeren nicht zum Thema.
+    // A topic. etfs: funds through which one can invest in the topic (detail page by ticker). englisch and deutsch: search
+    // at Google News. stichwoerter: rule parts (at word start) by which feed items are assigned to the topic.
+    // ohne: titles with these words do not belong to the topic.
     class Thema(
         val id: String,
         val de: String,
@@ -42,7 +42,7 @@ object Durchbrueche {
 
     private fun suche(begriffe: String, signal: String) = "($begriffe) ($signal)"
 
-    // Die Suche fragt nur nach Zeichen echter Durchbrueche; der Filter in filtern() entscheidet danach streng.
+    // The search only asks for signs of real breakthroughs; the filter in filtern() then decides strictly.
     private const val SIGNAL_EN = "breakthrough OR \"world's first\" OR \"first-ever\" OR approves OR approved OR approval OR record OR \"phase 3\" OR milestone OR \"for the first time\""
     private const val SIGNAL_DE = "Durchbruch OR erstmals OR Zulassung OR zugelassen OR Rekord OR Meilenstein OR \"Phase-3\""
 
@@ -83,7 +83,7 @@ object Durchbrueche {
             suche("semiconductor OR chip OR transistor OR lithography OR photonic", SIGNAL_EN) + " -obituary",
             suche("Halbleiter OR Chip OR Transistor OR Lithografie OR Photonik", SIGNAL_DE),
             listOf("semiconductor", "transistor", "wafer", "lithograph", "photonic", "chips?\\b", "chipmaker", "nanometer", "\\d+ ?nm\\b", "silicon", "halbleiter", "nanometer", "euv", "asml", "tsmc", "mikrochip"),
-            // Aussenhandels- und Konjunkturzahlen sind keine Durchbrueche der Chiptechnik
+            // Foreign trade and economic figures are not breakthroughs of chip technology
             Regex("\\b(exports?|imports?|trade (surplus|deficit|balance|data)|gdp|inflation|tariffs?|exporte|importe|handelsbilanz)\\b", RegexOption.IGNORE_CASE),
         ),
         Thema(
@@ -138,9 +138,9 @@ object Durchbrueche {
             suche("\"6G\" OR Satelliteninternet OR Glasfaser OR Mobilfunk OR \"Wi-Fi\"", SIGNAL_DE),
             listOf("6g\\b", "5g\\b", "wireless", "broadband", "optical fib", "laser communication", "satellite internet", "starlink", "wi-fi", "glasfaser", "mobilfunk", "satellit", "smartphone", "terabit", "tbit", "tbps", "fiber"),
         ),
-        // Themen der uebrigen Zeilen in Maerkte, Trends (0.79): gleiche Quelle wie oben (Google-News-Suche je Thema und
-        // Stichwoerter fuer die Wissenschaftsfeeds), eigene Ausnahmen je Thema. frei: Woerter, die hier das Thema selbst sind
-        // und beim Filtern nicht als Produkt- oder Spielmeldung zaehlen.
+        // Topics of the other rows in markets, trends (0.79): same source as above (Google News search per topic and
+        // keywords for the science feeds), own exceptions per topic. frei: words that are the topic itself here
+        // and do not count as product or game news when filtering.
         Thema(
             "software", "Software", "Software", listOf("IGV"),
             suche("\"open-source\" OR compiler OR \"programming language\" OR \"formal verification\" OR \"operating system\" OR \"cloud computing\"", SIGNAL_EN),
@@ -295,7 +295,7 @@ object Durchbrueche {
 
     fun thema(id: String): Thema? = THEMEN.firstOrNull { it.id == id }
 
-    // Feeds mit Wissenschaftsmeldungen, frei lesbar, nur Titel, Link, Datum und Quelle werden uebernommen.
+    // Feeds with science news, freely readable, only title, link, date and source are taken.
     class Feed(val name: String, val adresse: String)
 
     val FEEDS = listOf(
@@ -305,13 +305,13 @@ object Durchbrueche {
         Feed("MIT Technology Review", "https://www.technologyreview.com/feed/"),
     )
 
-    // Suche bei Google News: Begriffe des Themas, nur die letzten 14 Tage, ohne Boersenwoerter.
+    // Search at Google News: terms of the topic, only the last 14 days, without stock-market words.
     fun suchbegriff(t: Thema, deutsch: Boolean): String = (if (deutsch) t.deutsch else t.englisch) + " -stock -shares -ETF when:${TAGE}d"
 
-    // Weite Suche fuer Themen ohne neue Meldung: dieselben Begriffe ueber ein Jahr, fuer „Zuletzt“.
+    // Wide search for topics without a new item: the same terms over one year, for „Zuletzt“.
     fun suchbegriffWeit(t: Thema, deutsch: Boolean): String = (if (deutsch) t.deutsch else t.englisch) + " -stock -shares -ETF when:${ZULETZT_TAGE}d"
 
-    // Eine Meldung wie sie aus einem Abruf kommt. thema leer bei den Feeds (Zuordnung nach Stichwoertern).
+    // An item as it comes from a fetch. thema is empty for the feeds (assignment by keywords).
     class Roh(val thema: String?, val titel: String, val link: String, val zeit: Long, val quelle: String)
 
     @Serializable
@@ -320,14 +320,14 @@ object Durchbrueche {
     class Gruppe(val thema: Thema, val meldungen: List<Meldung>)
 
     // Filter [Durchbrueche 0.73]
-    // Ein Durchbruch ist ein eingetretenes Ereignis: Zulassung eines Mittels, erste Anwendung, bestaetigter Rekord, Phase-3-
-    // Erfolg, Erstflug oder erster Betrieb, Fachjournal mit messbarem Ergebnis. Ankuendigungen, Plaene, Meinungen, Kurse,
-    // Finanzierung, Produktwerbung, Tarif- und Sportmeldungen und Statusvergaben der Behoerden zaehlen nicht. Die Entscheidung
-    // fallen in zwei Stufen: erst die Ausschluesse (gelten immer), dann ein Zeichen fuer ein eingetretenes Ereignis.
+    // A breakthrough is an event that has happened: approval of a drug, first use, confirmed record, phase 3
+    // success, first flight or first operation, journal article with a measurable result. Announcements, plans, opinions, prices,
+    // funding, product advertising, tariff and sports news and status designations by authorities do not count. The decision
+    // is made in two stages: first the exclusions (always apply), then a sign of an event that has happened.
 
     private fun rx(s: String) = Regex(s, RegexOption.IGNORE_CASE)
 
-    // Kurse, Analysten, Finanzierung, Unternehmensmeldungen. Geldbetraege zaehlen nur mit Finanzierungswort.
+    // Prices, analysts, funding, company news. Sums of money only count with a funding word.
     private val LAERM = rx(
         """\b(stocks?|etfs?|nasdaq|nyse|dow jones|s&p|wall street|analysts?|upgrades?|downgrades?|earnings|dividends?|buy rating|price targets?|to buy|should you|""" +
             """investors?|investing|investments?|market (size|share|to reach|forecast|report|cap|value)|cagr|rall(y|ies)|soars?|plunges?|valuation|ipo|goes public|""" +
@@ -339,8 +339,8 @@ object Durchbrueche {
             """streicht|finanzierung|court|lawsuit|sues|obituary|nachruf)\b""",
     )
 
-    // Routine-Finanzmeldungen (Zahlen, Beteiligungen, Kapitalmassnahmen, Zinsen). Gilt zusaetzlich zu laerm() und zu den
-    // Ausschluessen des Themas, aber nur fuer die Wirtschaftsthemen in WIRTSCHAFT; Medizin, KI, Raumfahrt u. a. bleiben unberuehrt.
+    // Routine financial news (figures, holdings, capital measures, rates). Applies in addition to laerm() and the
+    // exclusions of the topic, but only for the economic topics in WIRTSCHAFT; medicine, AI, space and others stay unaffected.
     private val ROUTINE = rx(
         """\b(net (profit|income|loss)|profits?|earnings|revenues?|turnover|quarter(ly)?|first (three|six|nine) months|dividends?|shares|stakes?|puts|call options?|""" +
             """calls (rise|rises|jump|jumps|surge|surges)|price targets?|rights issue|bond (sale|issue|offering)|rate (hike|hikes|cut|cuts|decision)|interest rates?|ipo|""" +
@@ -348,28 +348,28 @@ object Durchbrueche {
             """zinserhöhung\w*|zinssenkung\w*|zinsen)\b""",
     )
 
-    // Themen, bei denen Routine-Finanzmeldungen kein Durchbruch sind
+    // Topics for which routine financial news is not a breakthrough
     private val WIRTSCHAFT = setOf(
         "banken", "versicherungen", "krypto", "oel", "metalle", "goldminen", "immobilien", "industrie", "versorger", "konsum", "basiskonsum", "finanzen",
     )
 
-    // Boersen- und Finanzportale
+    // Stock market and finance portals
     private val LAERM_QUELLEN = rx(
         "motley fool|zacks|seeking alpha|benzinga|marketbeat|investopedia|investorplace|simply wall st|wall st\\.|barron|tipranks|thestreet|gurufocus|insider monkey|" +
             "stocktwits|finanzen\\.|boerse\\.de|börse|der aktionär|wallstreet-online|aktiencheck|investor's business|24/7 wall",
     )
 
-    // Pressemitteilungsdienste: dort stehen Zulassungen zuerst, sonst nur Eigenwerbung
+    // Press release services: approvals appear there first, otherwise only self-advertising
     private val PRESSE_QUELLEN = rx("globenewswire|prnewswire|pr newswire|business wire|einpresswire|ein presswire|ein news|accesswire|newsfile|cision")
 
-    // Fragen, Ratgeber, Meinung, Veranstaltungen
+    // Questions, guides, opinion, events
     private val MEINUNG = rx(
         """\?\s*["”']?\s*$|\b(what is|what are|what to know|need to know|explained|explainer|guide|tips|best|top \d+|ranked|opinion|commentary|editorial|podcast|weekly|""" +
             """roundup|newsletter|the download|roundtables?|webinar|conference|summit|expo|keynote|meet the|how (to|does|do)|here'?s|ratgeber|tipps?|meinung|kommentar|""" +
             """gastbeitrag|wie funktioniert|das müssen sie wissen|das sollten sie wissen|hintergrund|interview|umfrage|survey|poll|experts?|experten?|expertin)\b""",
     )
 
-    // Ankuendigungen, Plaene, Aussagen Dritter, Erwartungen
+    // Announcements, plans, statements by third parties, expectations
     private val SPEKULATION = rx(
         """\b(says?|said|claims?|predicts?|expects?|expected|anticipated|pending|awaits?|forecasts?|plans? (to|for)|planned|planning|aims? to|hopes?|wants? to|vows?|promises?|""" +
             """pledges?|will|set to|poised|eyeing|next year|coming (soon|next)|years? away|decades? away|""" +
@@ -378,13 +378,13 @@ object Durchbrueche {
             """noch viele fragen)\b|\b(by|in|until|bis|ab) (20(2[7-9]|[3-9]\d))\b""",
     )
 
-    // Hinweis auf Unsicheres: zaehlt nur vor dem Zeichen fuer das Ereignis
+    // Hint of uncertainty: only counts before the sign of the event
     private val HEDGE = rx(
         """\b(could|might|would|should|maybe|perhaps|suggests?|appears?|seems?|promising|possibly|likely|könnte|könnten|dürfte|womöglich|vielleicht|möglicherweise|""" +
             """angeblich|vermutlich|vielversprechend)\b|(?-i:\bmay\b)""",
     )
 
-    // Verfahrensschritte, Statusvergaben, Rueckschlaege, Sicherheit
+    // Procedural steps, status designations, setbacks, safety
     private val STATUS = rx(
         """\b(completes? (enrol\w*|dosing|recruitment)|enrol\w*|doses? first|first (patients?|participants?|subjects?) (dosed|enrolled)|first patient dosed|submits?|submitted|""" +
             """submission|accepted for review|accepts? (the )?(application|bla|nda|filing)|priority review|decision (date|expected)|pdufa|files? (for|a|an)|filing|bla|nda|ind|""" +
@@ -394,7 +394,7 @@ object Durchbrueche {
             """safety (concerns|risk)|warns?|warnt|investigat\w*|probe|fire|fires|blaze|brände|brennt|explod\w+|beantragt|antrag|zulassungsantrag|seeks approval)\b""",
     )
 
-    // Produkte, Handel, Unterhaltung, Sport, Wetter, oeffentliche Betreiber, Eroeffnungen
+    // Products, retail, entertainment, sports, weather, public operators, openings
     private val PRODUKT = rx(
         """\b((new|latest) (smartphone|phone)s?|foldables?|iphones?|galaxy z|watch|smartwatch|laptops?|headphones?|earbuds|tv|handy|fitness|trackers?|wearables?|apps?|crm|erp|saas|""" +
             """ai-powered|ai-driven|ai-first|ai-native|flagship|retailers?|supermarkt|restaurants?|cuisine|recipes?|fashion|taxi|tarif\w*|abo|subscriptions?|marketing|""" +
@@ -405,18 +405,18 @@ object Durchbrueche {
             """\bopens?\b.{0,40}\b(store|shop|plant|facility|factory|office|center|centre|campus|station|tankstelle|werk|fabrik)\b|\bgames?\b(?!-)|(?<!thin )(?<!thin-)\bfilms?\b""",
     )
 
-    // Politik, Verhandlungen, Tarife
+    // Politics, negotiations, tariffs
     private val POLITIK = rx(
         """\b(gesetz\w*|bundestag|bundesregierung|regierung|koalition|haushalt|verhandl\w+|negotiations?|talks|strike|streik|wages?|tarif\w*|lohn|merz|scholz|election|""" +
             """förder\w*|subsid\w*|tariffs?|zölle?|sanctions?|verordnung|fristen|deadline)\b""",
     )
 
-    // Tierversuche und Labormodelle: kein Durchbruch fuer Menschen
+    // Animal experiments and lab models: no breakthrough for humans
     private val TIER = rx("""\b(mice|mouse|rats?|monkeys?|zebrafish|preclinical|in vitro|mäuse|maus|ratten|tierversuch\w*|fruit flies|worms?)\b""")
 
-    // Zeichen fuer ein eingetretenes Ereignis
+    // Signs of an event that has happened
 
-    // Zulassung durch eine Behoerde (nicht: Etikett, Erweiterung, Nachahmer)
+    // Approval by an authority (not: label, extension, generics)
     private val ZULASSUNG_EN = rx(
         """\b(fda|ema|mhra|nmpa|pmda|health canada|tga|swissmedic|ce mark|nrc|faa|european commission|eu commission|eu regulators?|who|ecb|european central bank)\b.{0,50}\b(approv\w+|authori[sz]\w+|prequalif\w+|licen[sc]\w+)\b|""" +
             """\b(approv\w+|authori[sz]\w+|licen[sc]ed)\b.{0,40}\bby (the )?(fda|ema|mhra|nmpa|nrc|faa|european commission|ecb|european central bank)\b|\b(fda|ema|eu)\b.{0,10}\bapproval\b""",
@@ -454,14 +454,14 @@ object Durchbrueche {
         """\bsuccessful(ly)? (landing|launch|test|flight|docking|catch|demonstrat\w*|treat\w*|cure\w*)\b|\bsuccessfully (landed|launched|tested|docked|caught|demonstrated|treated|cured|changes?|altered)\b|""" +
             """\berfolgreich (gelandet|gestartet|getestet)\b""",
     )
-    // Konkrete Leistungen ohne Wort wie „erstes“ oder „Rekord“
+    // Concrete achievements without a word like „erstes“ or „Rekord“
     private val LEISTUNG = rx(
         """\b(catches|caught)\b.{0,30}\b(booster|starship|rocket)\b|\bwins? (a )?gold\b|\bgold medal\b|\brestores? (hearing|sight|vision|movement|speech|the ability)\b|\bcures?\b|\bcured\b|""" +
             """\bheals?\b|\breverses\b|\beliminates\b|\bsolves?\b.{0,40}\b(problem|computation|puzzle|mystery|equation|task)\b|\bholds? plasma\b|\bchanges? (an )?asteroid|""" +
             """\blandet erfolgreich\b|\bheilt\b|\bgeheilt\b|\blös(t|en)\b.{0,40}\b(rätsel|aufgabe|problem)\b|\bholt\b.{0,25}\bgold\w*|\bgoldmedaille\b|\bfängt\b.{0,40}\bauf\b|""" +
             """\bplasma hält\b|\bhält plasma\b|\b(launch\w*|starts?|begins?|switch\w* on)\b.{0,40}\bsatellite\b.{0,30}\b(service|texting|messaging|internet|connectivity|calls?)\b|\b(builds?|built|assembles?|demonstrates?|bauen|baut|gebaut)\b.{0,50}\b\d[\d.,]{3,}\s?-?(qubits|atoms|atome)\b|\b(contains?|enthält|umfasst|covers?|now has|jetzt)\b.{0,30}\b\d[\d.,]*\s?(million|millionen|billion|milliarden)\b.{0,30}\b\w*(structures|strukturen|proteins|proteine|genomes|genome|species|arten|galaxies|galaxien|stars|sterne|compounds|stoffe|materials|materialien)\b|\bgelungen\b|\bgelingt\b|\bgeglückt\b|\blässt .{0,25}\b(hören|sehen|gehen|sprechen)\b|\bspricht wieder\b""",
     )
-    // Inbetriebnahme: nur mit Zusatz, dass es der erste, groesste oder ein oeffentlicher Betrieb ist
+    // Commissioning: only with the addition that it is the first, the largest or a public operation
     private val BETRIEB = rx(
         """\bin betrieb( genommen)?\b|\bnimmt\b.{0,50}\bin betrieb\b|\bgoes? (online|live)\b|\bbegins? (commercial )?operations?\b|\bswitch(es|ed)? on\b|\bcommercial operations?\b|""" +
             """\b(opens?|launch\w*|begins?|starts?|rolls? out)\b.{0,50}\b(commercial|public|robotaxi|driverless)\b|\bfahrerlos\w*.{0,30}\b(dienst|betrieb|service|angebot)\b""",
@@ -469,7 +469,7 @@ object Durchbrueche {
     private val BETRIEB_MASSSTAB = rx("""\b(first|world'?s (largest|first|biggest)|largest|fully|erste\w*|weltgrößte\w*|größte\w*|weltweit|public|öffentlich\w*|alle nutzer|alle kunden|for everyone)\b""")
     private val SERIE = rx("""\bserienfertigung\b|\bmass[- ]production\b|\bmass-produced\b|\bserienreif\w*|\bfirst commercial\b|\berster kommerzieller\b""")
 
-    // Mittleres Zeichen: zaehlt nur bei Forschungsquellen
+    // Medium sign: only counts for research sources
     private val MITTEL = rx("""\b(overcom\w+|solve[sd]?|cracks?|cracked|cures?|cured|milestone|meilenstein|gelöst|rätsel)\b""")
     private val FORSCHUNG = rx(
         """\b(science ?daily|eurekalert|phys\.org|science x|medical xpress|scitechdaily|newswise|mit news|mit technology review|nature|science|cell|the lancet|quanta|ieee spectrum|""" +
@@ -479,7 +479,7 @@ object Durchbrueche {
 
     fun laerm(titel: String, quelle: String): Boolean = LAERM.containsMatchIn(titel) || (quelle.isNotBlank() && LAERM_QUELLEN.containsMatchIn(quelle))
 
-    // Ausschluss: Meinung, Plaene, Verfahrensschritte, Produkte, Politik (gilt immer)
+    // Exclusion: opinion, plans, procedural steps, products, politics (always applies)
     fun rauschen(titel: String): Boolean =
         MEINUNG.containsMatchIn(titel) || SPEKULATION.containsMatchIn(titel) || STATUS.containsMatchIn(titel) || PRODUKT.containsMatchIn(titel) || POLITIK.containsMatchIn(titel)
 
@@ -489,7 +489,7 @@ object Durchbrueche {
         return -1
     }
 
-    // Zulassung, Phase-3-Studie oder erreichter Endpunkt
+    // Approval, phase 3 study or endpoint reached
     private fun arzneimittel(titel: String): Boolean = zulassung(titel) >= 0 || PHASE3.containsMatchIn(titel) || ENDPUNKT.containsMatchIn(titel)
 
     private fun phase3Erfolg(titel: String): Int {
@@ -497,7 +497,7 @@ object Durchbrueche {
         return if (POSITIV.containsMatchIn(titel) && !PHASE3_START.containsMatchIn(titel)) m.range.first else -1
     }
 
-    // Stelle des ersten Zeichens fuer ein eingetretenes Ereignis, -1 ohne Zeichen
+    // Position of the first sign of an event that has happened, -1 without a sign
     private fun zeichen(titel: String, quelle: String): Int {
         val forschung = quelle.isNotBlank() && FORSCHUNG.containsMatchIn(quelle)
         val journal = quelle.isNotBlank() && JOURNAL_QUELLE.matches(quelle.trim())
@@ -506,30 +506,30 @@ object Durchbrueche {
         phase3Erfolg(titel).takeIf { it >= 0 }?.let { stellen += it }
         for (r in listOf(ERSTMALS, REKORD, ENDPUNKT, GELUNGEN, LEISTUNG, JOURNAL_TITEL, SERIE)) r.find(titel)?.let { stellen += it.range.first }
         BETRIEB.find(titel)?.let { if (BETRIEB_MASSSTAB.containsMatchIn(titel)) stellen += it.range.first }
-        // „Durchbruch“ zaehlt nur, wenn Forschung ihn meldet
+        // „Durchbruch“ only counts if research reports it
         DURCHBRUCH.find(titel)?.let { if (forschung || journal || FORSCHER.containsMatchIn(titel)) stellen += it.range.first }
         if (journal && ERGEBNIS.containsMatchIn(titel)) stellen += 0
         if (forschung) MITTEL.find(titel)?.let { stellen += it.range.first }
         return stellen.minOrNull() ?: -1
     }
 
-    // Ist es ein echter Durchbruch? Kein Ausschluss, ein Zeichen fuer ein eingetretenes Ereignis, davor keine Vorsicht.
+    // Is it a real breakthrough? No exclusion, a sign of an event that has happened, no caution before it.
     fun durchbruch(titel: String, quelle: String): Boolean {
         if (laerm(titel, quelle) || rauschen(titel)) return false
         val stelle = zeichen(titel, quelle)
         if (stelle < 0) return false
-        // Tierversuche nur bei Zulassung
+        // Animal experiments only with approval
         if (TIER.containsMatchIn(titel) && zulassung(titel) < 0) return false
-        // Pressemitteilungsdienste: nur Zulassung und Studienerfolg
+        // Press release services: only approval and study success
         if (quelle.isNotBlank() && PRESSE_QUELLEN.containsMatchIn(quelle)) {
             return zulassung(titel) >= 0 || phase3Erfolg(titel) >= 0 || ENDPUNKT.containsMatchIn(titel)
         }
-        // „could“, „may“ und Verwandtes vor dem Zeichen heisst Vermutung; dahinter ist es ein Nebensatz zum Ereignis
+        // „could“, „may“ and related words before the sign mean speculation; after it, it is a subordinate clause about the event
         return HEDGE.find(titel)?.let { it.range.first > stelle } ?: true
     }
 
-    // Thema einer Feedmeldung: das mit den meisten verschiedenen Stichwoertern im Titel, bei Gleichstand das frueher
-    // aufgefuehrte. null, wenn keines passt.
+    // Topic of a feed item: the one with the most different keywords in the title, on a tie the one listed
+    // earlier. null if none fits.
     fun zuordnen(titel: String): Thema? {
         var bestes: Thema? = null
         var treffer = 0
@@ -541,16 +541,16 @@ object Durchbrueche {
         return bestes
     }
 
-    // Themen, deren Meldungen Zulassungen und Studienergebnisse ohne Fachwort im Titel nennen
+    // Topics whose items name approvals and study results without a technical term in the title
     private val ARZNEI_THEMEN = setOf("krebs", "genetik", "medizin", "abnehmen", "medizintechnik")
 
-    // Mindestens ein Zeichen in kyrillischer, hebraeischer, arabischer, thailaendischer, japanischer, chinesischer oder koreanischer Schrift
+    // At least one character in Cyrillic, Hebrew, Arabic, Thai, Japanese, Chinese or Korean script
     internal fun fremdeSchrift(titel: String): Boolean = titel.any { c ->
         c in '\u0400'..'\u052F' || c in '\u0590'..'\u06FF' || c in '\u0E00'..'\u0E7F' || c in '\u3040'..'\u30FF' ||
             c in '\u3400'..'\u9FFF' || c in '\uAC00'..'\uD7AF'
     }
 
-    // Dubletten
+    // Duplicates
 
     private val STOPP = setOf(
         "the", "and", "for", "with", "from", "that", "this", "into", "over", "after", "about", "new", "how", "why", "what", "are", "has", "have",
@@ -560,7 +560,7 @@ object Durchbrueche {
     internal fun woerter(titel: String): Set<String> =
         app.tryfolio.engine.Muster.re("[\\p{L}\\p{N}]{3,}").findAll(titel.lowercase()).map { it.value }.filter { it !in STOPP }.toSet()
 
-    // Zwei Titel zur selben Geschichte: mindestens drei gemeinsame Woerter und sechs Zehntel des kuerzeren Titels.
+    // Two titles on the same story: at least three common words and six tenths of the shorter title.
     internal fun aehnlich(a: Set<String>, b: Set<String>): Boolean {
         if (a.isEmpty() || b.isEmpty()) return false
         val gemeinsam = a.count { it in b }
@@ -569,10 +569,10 @@ object Durchbrueche {
 
     private val DEUTSCH_WOERTER = setOf("der", "die", "das", "und", "mit", "von", "für", "den", "dem", "ein", "eine", "zur", "zum", "bei", "auf", "ist", "sind", "wird", "nach", "über", "neue", "neuer", "erste")
     private val ENGLISCH_WOERTER = setOf("the", "and", "for", "with", "from", "that", "this", "into", "over", "after", "about", "new", "is", "are", "has", "have", "of", "to", "on", "first",
-        // Runde 13: "Voyager 1 spacecraft reaches one light-day milestone" hatte kein Fuellwort und galt als unbestimmt; "in" steht auch im Deutschen
+        // Round 13: "Voyager 1 spacecraft reaches one light-day milestone" had no filler word and counted as undetermined; "in" also exists in German
         "one", "by", "at", "as", "its", "says", "than", "could", "may", "not", "reaches", "gets", "his", "who", "you", "your")
 
-    // Sprache eines Titels nach Fuellwoertern: "de", "en" oder null, wenn es nicht eindeutig ist ([Runde 10c], 2534b)
+    // Language of a title by filler words: "de", "en" or null if it is not unambiguous ([Runde 10c], 2534b)
     internal fun sprache(titel: String): String? {
         val w = Regex("[\\p{L}]+").findAll(titel.lowercase()).map { it.value }.toList()
         val de = w.count { it in DEUTSCH_WOERTER } + (if (titel.any { it in "äöüß" }) 1 else 0)
@@ -580,7 +580,7 @@ object Durchbrueche {
         return if (de > en) "de" else if (en > de) "en" else null
     }
 
-    // Eigennamen und Zahlen eines Titels: Woerter mit Grossbuchstaben (zwischen den Sprachen stehen nur Namen gleich), Zahlen ausser Jahren, Mischformen wie "GPT-5"
+    // Proper names and numbers of a title: words with capital letters (across languages only names are the same), numbers except years, mixed forms like "GPT-5"
     internal fun namen(titel: String): Set<String> {
         val teile = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}.\\-]*").findAll(titel).map { it.value.trimEnd('.', '-') }.filter { it.isNotEmpty() }.toList()
         return teile.withIndex().filter { (_, w) ->
@@ -590,9 +590,9 @@ object Durchbrueche {
         }.map { it.value.lowercase() }.toSet()
     }
 
-    // Dieselbe Geschichte in zwei Sprachen: Die Titel gehoeren zu verschiedenen Sprachen und teilen mindestens zwei Eigennamen
-    // oder Zahlen ("Voyager 1", "Starship" und "Booster"). In derselben Sprache gilt allein aehnlich(), sonst wuerden
-    // allgemeine Hauptwoerter verschiedene Geschichten verbinden.
+    // The same story in two languages: the titles belong to different languages and share at least two proper names
+    // or numbers ("Voyager 1", "Starship" and "Booster"). In the same language only aehnlich() applies, otherwise
+    // common nouns would connect different stories.
     internal fun gleicheGeschichte(titelA: String, titelB: String): Boolean {
         val a = sprache(titelA) ?: return false
         val b = sprache(titelB) ?: return false
@@ -600,43 +600,43 @@ object Durchbrueche {
         return namen(titelA).count { it in namen(titelB) } >= 2
     }
 
-    // Auswahl und Ordnung
+    // Selection and order
 
-    // Aus allen Abrufen die brauchbaren Meldungen: nicht aelter als 14 Tage, ohne Laerm, ohne Dubletten (die neueste
-    // einer Geschichte bleibt), je Thema hoechstens acht, neueste zuerst.
+    // The usable items from all fetches: not older than 14 days, without noise, without duplicates (the newest
+    // of a story stays), at most eight per topic, newest first.
     fun filtern(rohe: List<Roh>, jetzt: Long): List<Meldung> =
         auswaehlen(rohe, jetzt, jetzt - TAGE * TAG_MS, Long.MAX_VALUE, emptyList(), IM_SPEICHER)
 
-    // Zuletzt: dieselben Filter, aber Treffer zwischen 14 und 365 Tagen Alter; Dubletten der neuen Meldungen fallen weg.
-    // Je Thema hoechstens drei, neueste zuerst.
+    // Recently: the same filters, but hits between 14 and 365 days old; duplicates of the new items are dropped.
+    // At most three per topic, newest first.
     fun aeltere(rohe: List<Roh>, jetzt: Long, neu: List<Meldung>): List<Meldung> =
         auswaehlen(rohe, jetzt, jetzt - ZULETZT_TAGE * TAG_MS, jetzt - TAGE * TAG_MS, neu, ZULETZT_JE)
 
-    // Themen ohne neue Meldung in der Liste (nur diese fragen die weite Suche ab)
+    // Topics without a new item in the list (only these query the wide search)
     fun ohneNeue(neu: List<Meldung>): List<Thema> = THEMEN.filter { t -> neu.none { it.thema == t.id } }
 
-    // von: aelteste erlaubte Zeit, bis: erste nicht mehr erlaubte Zeit
+    // von: oldest allowed time, bis: first time no longer allowed
     private fun auswaehlen(rohe: List<Roh>, jetzt: Long, von: Long, bis: Long, vorhanden: List<Meldung>, je: Int): List<Meldung> {
         val brauchbar = ArrayList<Meldung>()
         for (r in rohe) {
             val titel = r.titel.trim()
             if (titel.isBlank() || !r.link.startsWith("http") || r.zeit <= 0 || r.zeit < von || r.zeit >= bis || r.zeit > jetzt + 3_600_000L) continue
             val thema = (if (r.thema != null) thema(r.thema) else zuordnen(titel)) ?: continue
-            // Nur echte Durchbrueche: hartes Zeichen, kein Rauschen. Woerter, die das Thema selbst sind (Spiele, Apps),
-            // zaehlen dabei nicht als Produktmeldung.
+            // Only real breakthroughs: hard sign, no noise. Words that are the topic itself (games, apps)
+            // do not count as product news here.
             if (!durchbruch(thema.frei?.replace(titel, "thema") ?: titel, r.quelle)) continue
             if (thema.ohne?.containsMatchIn(titel) == true) continue
             if (thema.id in WIRTSCHAFT && ROUTINE.containsMatchIn(titel)) continue
-            // Auch Suchtreffer muessen zum Thema passen (Google bringt Randtreffer wie Firmennamen)
-            // (Zulassungen und Phase-3-Meldungen nennen das Fachwort oft nicht im Titel und bleiben)
-            // Die Ausnahme gilt nur fuer die Arzneithemen: eine Zulassung unter "Versicherung" ist ein Suchtreffer, kein Thema der Zeile
+            // Search hits must also fit the topic (Google brings marginal hits such as company names)
+            // (approvals and phase 3 news often do not name the technical term in the title and stay)
+            // The exception only applies to the drug topics: an approval under "Versicherung" is a search hit, not a topic of the row
             if (r.thema != null && !thema.muster.containsMatchIn(titel) && !(arzneimittel(titel) && thema.id in ARZNEI_THEMEN)) continue
-            // Meldungen in Schriften, die weder Deutsch noch Englisch sind (Koreanisch, Chinesisch, Kyrillisch), sind keine lesbaren Schlagzeilen
+            // Items in scripts that are neither German nor English (Korean, Chinese, Cyrillic) are not readable headlines
             if (fremdeSchrift(titel)) continue
             brauchbar += Meldung(thema.id, titel, r.link, minOf(r.zeit, jetzt), r.quelle)
         }
-        // Dubletten zaehlen je Zeile der Trendliste: dieselbe Geschichte darf unter Energie und unter Solar stehen, aber
-        // nicht zweimal in derselben Zeile
+        // Duplicates count per row of the trend list: the same story may appear under energy and under solar, but
+        // not twice in the same row
         val gesehen = HashMap<String, ArrayList<Pair<String, Set<String>>>>()
         fun zeile(thema: String) = TrendListe.zuDurchbruch(thema)?.id ?: thema
         val gesehenTitel = HashMap<String, ArrayList<String>>()
@@ -654,8 +654,8 @@ object Durchbrueche {
         return ergebnis.groupBy { it.thema }.values.flatMap { it.take(je) }.sortedByDescending { it.zeit }
     }
 
-    // Die Ansicht: je Thema bis zu fuenf Meldungen der letzten 14 Tage; Themen ohne Meldung fehlen, das Thema mit der
-    // frischesten Meldung steht oben.
+    // The view: per topic up to five items of the last 14 days; topics without an item are missing, the topic with the
+    // freshest item is on top.
     fun gruppieren(meldungen: List<Meldung>, jetzt: Long): List<Gruppe> {
         val grenze = jetzt - TAGE * TAG_MS
         return meldungen.filter { it.zeit >= grenze }.groupBy { it.thema }
@@ -663,7 +663,7 @@ object Durchbrueche {
             .sortedByDescending { it.meldungen.first().zeit }
     }
 
-    // Zuletzt je Thema: Meldungen zwischen 14 und 365 Tagen Alter, hoechstens drei, neueste zuerst. Themen ohne solche fehlen.
+    // Recently per topic: items between 14 and 365 days old, at most three, newest first. Topics without such items are missing.
     fun zuletzt(meldungen: List<Meldung>, jetzt: Long): Map<String, List<Meldung>> {
         val neuGrenze = jetzt - TAGE * TAG_MS
         val altGrenze = jetzt - ZULETZT_TAGE * TAG_MS
@@ -671,8 +671,8 @@ object Durchbrueche {
             .mapValues { (_, l) -> l.sortedByDescending { it.zeit }.take(ZULETZT_JE) }
     }
 
-    // Nach einem Teilausfall: Themen, deren Suche scheiterte, behalten ihre bisherigen Meldungen (ohne Dubletten der neuen),
-    // die uebrigen Themen zeigen nur die neue Abfrage. Je Thema hoechstens IM_SPEICHER, neueste zuerst.
+    // After a partial failure: topics whose search failed keep their previous items (without duplicates of the new ones),
+    // the other topics show only the new query. At most IM_SPEICHER per topic, newest first.
     fun zusammenfuehren(neu: List<Meldung>, alt: List<Meldung>, gescheitert: Set<String>, jetzt: Long): List<Meldung> {
         val grenze = jetzt - ZULETZT_TAGE * TAG_MS
         val neueWoerter = neu.map { it.thema to woerter(it.titel) }
@@ -683,13 +683,13 @@ object Durchbrueche {
         return (neu + ergaenzt).groupBy { it.thema }.values.flatMap { l -> l.sortedByDescending { it.zeit }.take(IM_SPEICHER) }.sortedByDescending { it.zeit }
     }
 
-    // Kuratierter Inhalt [Durchbrueche 0.73]: assets/durchbrueche/inhalt.json, deutsch und englisch, je Eintrag Link.
-    // j/je: Jahr oder Zeitangabe (deutsch/englisch), s/se: Stand, de/en: Text, u: Link, q: Name der Quelle,
-    // bis: letzter Monat (JJJJ-MM), in dem ein erwarteter Eintrag noch gilt; art: angekuendigt (fester, oeffentlicher Termin),
-    // hersteller oder betreiber (Fahrplan laut Hersteller bzw. Betreiber), register (Studienende laut Register).
+    // Curated content [Durchbrueche 0.73]: assets/durchbrueche/inhalt.json, German and English, one link per entry.
+    // j/je: year or time statement (German/English), s/se: status, de/en: text, u: link, q: name of the source,
+    // bis: last month (JJJJ-MM) in which an expected entry still applies; art: angekuendigt (fixed, public date),
+    // hersteller or betreiber (roadmap per manufacturer or operator), register (end of study per registry).
     const val INHALT_DATEI = "durchbrueche/inhalt.json"
 
-    // Tage seit 1970-01-01 fuer ein Datum im Kalender (ohne java.time)
+    // Days since 1970-01-01 for a calendar date (without java.time)
     private fun tage(jahr: Int, monat: Int, tag: Int): Long {
         val y = if (monat <= 2) jahr - 1 else jahr
         val era = (if (y >= 0) y else y - 399) / 400
@@ -699,7 +699,7 @@ object Durchbrueche {
         return era * 146_097L + doe - 719_468L
     }
 
-    // Ende des Monats aus „JJJJ-MM“ (Beginn des Folgemonats, UTC), null bei ungueltiger Angabe
+    // End of the month from „JJJJ-MM“ (start of the following month, UTC), null for an invalid entry
     internal fun monatsEnde(bis: String): Long? {
         val m = Regex("^(\\d{4})-(0[1-9]|1[0-2])$").matchEntire(bis) ?: return null
         val j = m.groupValues[1].toInt()
@@ -709,7 +709,7 @@ object Durchbrueche {
 
     const val ART_ANGEKUENDIGT = "angekuendigt"
 
-    // Ein erwarteter Eintrag gilt, bis sein letzter Monat zu Ende ist; ohne gueltiges Datum gilt er nicht.
+    // An expected entry applies until its last month is over; without a valid date it does not apply.
     fun erwartetNoch(e: Eintrag, jetzt: Long): Boolean = monatsEnde(e.bis)?.let { jetzt < it } ?: false
 
     @Serializable
@@ -717,7 +717,7 @@ object Durchbrueche {
         val j: String = "", val je: String = "", val s: String = "", val se: String = "",
         val de: String = "", val en: String = "", val u: String = "", val q: String = "", val bis: String = "", val art: String = "",
     ) {
-        // Ein Bindestrich vor einer Zahl ist ein Minuszeichen ("-20,3 ml" wird "−20,3 ml")
+        // A hyphen before a number is a minus sign ("-20,3 ml" becomes "−20,3 ml")
         fun text(deutsch: Boolean): String = (if (deutsch) de else en).let { t ->
             buildString {
                 for (i in t.indices) {
@@ -726,7 +726,7 @@ object Durchbrueche {
                 }
             }
         }
-        // Jahr oder Datum bzw. Stand als Marke vor dem Text
+        // Year or date or status as a label before the text
         fun marke(deutsch: Boolean): String = when {
             j.isNotEmpty() -> if (deutsch) j else je.ifEmpty { j }
             else -> if (deutsch) s else se.ifEmpty { s }
@@ -736,11 +736,11 @@ object Durchbrueche {
     @Serializable
     class ThemaInhalt(val id: String, val e: List<Eintrag> = emptyList(), val w: List<Eintrag> = emptyList(), val r: List<Eintrag> = emptyList())
 
-    // Halbierungs- oder Verdopplungszeit einer Reihe: faellt = Wert sinkt, jahre = Zeit bis zur Halbierung bzw. Verdopplung
+    // Halving or doubling time of a series: faellt = value sinks, jahre = time until halving or doubling
     class Verdopplung(val faellt: Boolean, val jahre: Double, val monate: Int)
 
-    // Eine Kennzahlreihe fuer die Kurve: p = Paare Jahr und Wert, ed/ee Einheit, hd/he Datenhinweis, lz Lizenz der Daten,
-    // wd/we ein Satz, warum sich die Entwicklung selbst antreibt
+    // A metric series for the curve: p = pairs of year and value, ed/ee unit, hd/he data note, lz license of the data,
+    // wd/we one sentence on why the development drives itself
     @Serializable
     class Reihe(
         val id: String, val de: String, val en: String, val ed: String = "", val ee: String = "",
@@ -751,11 +751,11 @@ object Durchbrueche {
         fun einheit(deutsch: Boolean) = if (deutsch) ed else ee
         fun hinweis(deutsch: Boolean) = if (deutsch) hd else he
         fun warum(deutsch: Boolean) = if (deutsch) wd else we
-        // Letztes Jahr der Reihe
+        // Last year of the series
         fun endjahr(): Int = if (ende > 0) ende else p.lastOrNull()?.firstOrNull()?.toInt() ?: 0
 
-        // Gerade durch den Logarithmus der Werte (kleinste Quadrate): daraus die Zeit, in der sich der Wert halbiert oder
-        // verdoppelt. null bei weniger als zwei Punkten oder ohne Trend.
+        // Straight line through the logarithm of the values (least squares): from it the time in which the value halves or
+        // doubles. null with fewer than two points or without a trend.
         fun verdopplung(): Verdopplung? {
             val ps = p.filter { it.size >= 2 && it[1] > 0 }
             if (ps.size < 2) return null
@@ -779,8 +779,8 @@ object Durchbrueche {
 
     fun lesenInhalt(text: String): Inhalt? = runCatching { json.decodeFromString(Inhalt.serializer(), text) }.getOrNull()
 
-    // Alterung der Lagebilder (w) nach dem Stand der Datei: ab neun Monaten mit Stand in der Marke, ab 24 Monaten fallen sie weg.
-    // Erwartetes (e) endet ueber bis, Rueckblick (r) traegt sein Jahr.
+    // Aging of the situation pictures (w) by the date of the file: from nine months on with the date in the label, from 24 months on they are dropped.
+    // Expected items (e) end via bis, the look back (r) carries its year.
     internal fun gealtert(t: ThemaInhalt, stand: String, jetzt: Long): ThemaInhalt {
         if (t.w.isEmpty() || app.tryfolio.engine.Alter.tag(stand) == null) return t
         val z = app.tryfolio.engine.Alter.zustand(stand, app.tryfolio.engine.Alter.LAGEBILD, jetzt)
@@ -794,15 +794,15 @@ object Durchbrueche {
         return ThemaInhalt(t.id, t.e, w, t.r)
     }
 
-    // Ein Thema der Ansicht: neue Durchbrueche (14 Tage, hoechstens fuenf) und der kuratierte Inhalt
+    // A topic of the view: new breakthroughs (14 days, at most five) and the curated content
     class Block(val thema: Thema, val neu: List<Meldung>, val inhalt: ThemaInhalt?, private val jetzt: Long = 0L, val zuletzt: List<Meldung> = emptyList()) {
-        // Erwartete Eintraege, die noch nicht abgelaufen sind, nach Ablaufmonat geordnet
+        // Expected entries not yet expired, ordered by expiry month
         fun erwartet(zeit: Long = jetzt): List<Eintrag> = inhalt?.e.orEmpty().filter { erwartetNoch(it, zeit) }.sortedWith(compareBy({ it.art != ART_ANGEKUENDIGT }, { it.bis }))
         val hatInhalt get() = inhalt != null && (erwartet().isNotEmpty() || inhalt.w.isNotEmpty() || inhalt.r.isNotEmpty())
     }
 
-    // Themen mit neuen Meldungen zuerst (frischeste oben), danach die uebrigen in fester Reihenfolge. Themen ohne Meldung
-    // und ohne Inhalt fehlen.
+    // Topics with new items first (freshest on top), then the others in fixed order. Topics without an item
+    // and without content are missing.
     fun ansicht(inhalt: Inhalt?, meldungen: List<Meldung>, jetzt: Long): List<Block> {
         val neu = gruppieren(meldungen, jetzt).associateBy { it.thema.id }
         val alt = zuletzt(meldungen, jetzt)
@@ -812,15 +812,15 @@ object Durchbrueche {
         return (mit + ohneNeu).filter { it.neu.isNotEmpty() || it.hatInhalt || it.zuletzt.isNotEmpty() }
     }
 
-    // Fuer die Trendliste: wie ansicht(), dazu jedes Thema ohne Meldung und ohne gepflegten Inhalt als leerer Block. So hat
-    // jede Zeile ihren Teil Durchbrueche und zeigt „Keine neuen Durchbrueche“, solange die Abfrage nichts bringt.
+    // For the trend list: like ansicht(), plus every topic without an item and without curated content as an empty block. So
+    // every row has its breakthroughs part and shows „Keine neuen Durchbrueche“ as long as the query brings nothing.
     fun trendBloecke(inhalt: Inhalt?, meldungen: List<Meldung>, jetzt: Long): List<Block> {
         val da = ansicht(inhalt, meldungen, jetzt)
         val ids = da.map { it.thema.id }.toSet()
         return da + THEMEN.filter { it.id !in ids }.map { Block(it, emptyList(), null, jetzt) }
     }
 
-    // Datum einer Meldung: Jahr, Monat, Tag (UTC), ohne java.time
+    // Date of an item: year, month, day (UTC), without java.time
     class Datum(val jahr: Int, val monat: Int, val tag: Int)
 
     fun datum(zeit: Long): Datum {
@@ -836,18 +836,18 @@ object Durchbrueche {
         return Datum(jahr, monat, tag)
     }
 
-    // Aus dem laufenden Jahr mit Tag und Monat, aeltere mit Monat und Jahr; so steht in einer Liste nicht „26. August“
-    // neben „August 2026“ (0.79)
+    // From the current year with day and month, older ones with month and year; so a list does not show „26. August“
+    // next to „August 2026“ (0.79)
     fun datumMitTag(zeit: Long, jetzt: Long): Boolean = datum(zeit).jahr == datum(jetzt).jahr
 
-    // Branche eines Themas: die Fonds des Themas, die zugleich Branchen-ETF der Branchenliste sind (Kuerzel). Themen ohne
-    // solchen Fonds gehoeren zu keiner Branche.
+    // Industry of a topic: the funds of the topic that are also an industry ETF of the industry list (ticker). Topics without
+    // such a fund belong to no industry.
     fun branchen(t: Thema): List<String> = t.etfs.filter { s -> Branchentrends.BRANCHEN.any { it.symbol == s } }
 
-    // Zeile eines Themas in der aufgeklappten Branche: die juengste Meldung, sonst der naechste erwartete Eintrag
+    // Row of a topic in the expanded industry: the latest item, otherwise the next expected entry
     class BrancheZeile(val thema: Thema, val neu: Int, val meldung: Meldung?, val erwartet: Eintrag?)
 
-    // Themen der Branche in der Reihenfolge der Ansicht; Themen ohne Meldung und ohne erwarteten Eintrag fehlen
+    // Topics of the industry in the order of the view; topics without an item and without an expected entry are missing
     fun brancheZeilen(symbol: String, bloecke: List<Block>): List<BrancheZeile> = bloecke
         .filter { symbol in branchen(it.thema) }
         .mapNotNull { b ->
@@ -856,7 +856,7 @@ object Durchbrueche {
             if (m == null && e == null) null else BrancheZeile(b.thema, b.neu.size, m, e)
         }
 
-    // Alter fuer die Zeile: Minuten, Stunden oder Tage.
+    // Age for the row: minutes, hours or days.
     enum class Einheit { MINUTEN, STUNDEN, TAGE }
 
     class Alter(val wert: Long, val einheit: Einheit)
@@ -870,7 +870,7 @@ object Durchbrueche {
         }
     }
 
-    // Zwischenspeicher
+    // Cache
 
     @Serializable
     class Stand(val abgerufen: Long, val liste: List<Meldung>)

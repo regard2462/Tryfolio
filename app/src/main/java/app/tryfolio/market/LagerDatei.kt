@@ -2,8 +2,8 @@ package app.tryfolio.market
 
 import app.tryfolio.engine.XlsTabelle
 
-// Eine Dateiauswahl fuer beide Metallboersen: erkannt wird am Inhalt, nicht am Namen. Die Excel-Datei der LME ist ein
-// ZIP-Archiv (xlsx), die der COMEX eine OLE2-Verbunddatei (xls).
+// One file picker for both metal exchanges: recognized by content, not by name. The LME's Excel file is a
+// ZIP archive (xlsx), the COMEX one an OLE2 compound file (xls).
 object LagerDatei {
 
     enum class Art { LME, COMEX, KEINE }

@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Boersenwerte der Moskauer Boerse aus der ISS-Antwort (gekuerzt).
+// Market capitalizations of the Moscow Exchange from the ISS response (shortened).
 class MoexTest {
     @Test
     fun liestBoersenwerteUndLaesstLeereAus() {

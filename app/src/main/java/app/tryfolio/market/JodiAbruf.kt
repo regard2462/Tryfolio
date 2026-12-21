@@ -15,12 +15,12 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
-// Rohoel und Erdgas je Land und Monat aus der JODI World Database (Joint Organisations Data Initiative, jodidata.org), zur
-// Laufzeit auf dem Geraet geladen und als kleine Datei im Ordner der App gespeichert (JodiWelt.Datei).
-// Oel: Jahresdateien der Oel-Datenbank (CSV, ohne Anmeldung): primaryyear<Jahr>.csv fuer das laufende Jahr, <Jahr>.csv fuer
-// abgeschlossene Jahre. Das erste Laden holt das laufende und das vorige Jahr, jede Auffrischung nur das laufende.
-// Gas: ZIP mit einer CSV der Gas-Datenbank; die Ausgabe nennt die Dateiliste der Veroeffentlichung (JSON).
-// Die Kopfzeile nennt Gebiet, Zeit, Produkt, Fluss, Einheit, Wert und Bewertung; Fehlwerte ("x", "-", leer) bleiben leer.
+// Crude oil and natural gas per country and month from the JODI World Database (Joint Organisations Data Initiative, jodidata.org),
+// loaded at runtime on the device and saved as a small file in the app's folder (JodiWelt.Datei).
+// Oil: annual files of the oil database (CSV, without login): primaryyear<Jahr>.csv for the current year, <Jahr>.csv for
+// completed years. The first load fetches the current and the previous year, every refresh only the current one.
+// Gas: ZIP with one CSV of the gas database; the edition is named by the publication's file list (JSON).
+// The header names area, time, product, flow, unit, value and assessment; missing values ("x", "-", empty) stay empty.
 object JodiAbruf {
 
     const val OEL_ORDNER = "https://www.jodidata.org/_resources/files/downloads/oil-data/annual-csv/primary/"
@@ -28,11 +28,11 @@ object JodiAbruf {
     const val GAS_ZIP = "https://www.jodidata.org/jodi-publisher/gas/%d/GAS_world_NewFormat.zip"
     const val QUELLE = "Joint Organisations Data Initiative (JODI)"
 
-    // Monate im gespeicherten Fenster und die Zahl der Laender, ab der ein Monat als gemeldet gilt
+    // Months in the saved window and the number of countries from which a month counts as reported
     const val MONATE = 24
     const val MIN_LAENDER = 20
 
-    // Auffrischung nach so vielen Tagen; nach einem Fehlschlag fruehestens nach so vielen Stunden wieder
+    // Refresh after this many days; after a failure again at the earliest after this many hours
     const val FRISCH_TAGE = 20
     const val RETRY_STUNDEN = 6
 
@@ -41,12 +41,12 @@ object JodiAbruf {
     private const val MAX_GAS_CSV = 60_000_000
     private const val PAUSE_MS = 2_000L
 
-    // Abweichung von Tagesmittel und Monatssumme, bis zu der zwei Einheiten als dieselbe Menge gelten; Faktor eines
-    // Ausreissers gegen beide Nachbarmonate
+    // Deviation between daily average and monthly total up to which two units count as the same quantity; factor of an
+    // outlier against both neighboring months
     private const val TOLERANZ = 0.02
     private const val SPRUNG = 4.0
 
-    // Produkt, Fluss und Einheit je Block: f = Foerderung, l = Lager am Monatsende, fb = Foerderung je Monat (Gegenprobe)
+    // Product, flow and unit per block: f = production, l = stock at month end, fb = production per month (cross-check)
     private class Regel(val produkt: String, val fluss: String, val einheit: String, val reihe: String)
 
     private val REGELN = mapOf(
@@ -56,18 +56,18 @@ object JodiAbruf {
         "gas" to listOf(Regel("NATGAS", "INDPROD", "M3", "f"), Regel("NATGAS", "CLOSTLV", "M3", "l")),
     )
 
-    // Gas kommt in Millionen Kubikmetern, gespeichert in Milliarden; Stellen beim Runden
+    // Gas comes in million cubic meters, stored in billions; decimals when rounding
     private val FAKTOR = mapOf("oel" to 1.0, "gas" to 0.001)
     private val STELLEN = mapOf("oel" to 1, "gas" to 3)
 
-    // Land -> Reihe (f, l, fb) -> Monat (Jahr * 12 + Monat - 1) -> Wert
+    // Country -> series (f, l, fb) -> month (year * 12 + month - 1) -> value
     class Roh(val laender: MutableMap<String, MutableMap<String, TreeMap<Int, Double>>> = HashMap())
 
     private fun monatText(n: Int): String = "%04d-%02d".format(n.floorDiv(12), n.mod(12) + 1)
 
     private fun tageIm(n: Int): Int = LocalDate.of(n.floorDiv(12), n.mod(12) + 1, 1).lengthOfMonth()
 
-    // Werte eines Blocks aus dem Text einer CSV-Datei in roh ablegen
+    // Put values of a block from the text of a CSV file into roh
     fun lesen(csv: String, block: String, roh: Roh) {
         val regeln = REGELN[block] ?: return
         var gebiet = -1; var zeit = -1; var produkt = -1; var fluss = -1; var einheit = -1; var wert = -1
@@ -94,9 +94,9 @@ object JodiAbruf {
         }
     }
 
-    // Einheiten-Gegenprobe der Oel-Foerderung (Tagesmittel gegen Monatssumme) und Ausreisser: ein einzelner Monat, der gegen
-    // beide Nachbarmonate um mehr als SPRUNG nach oben oder unten springt, und negative Werte fallen weg. Nullen und Werte
-    // ohne beide Nachbarn bleiben, ebenso echte Einbrueche ueber mehrere Monate.
+    // Unit cross-check of oil production (daily average against monthly total) and outliers: a single month that jumps up
+    // or down against both neighboring months by more than SPRUNG, and negative values are dropped. Zeros and values
+    // without both neighbors stay, as do real slumps over several months.
     fun plausibel(roh: Roh) {
         for ((_, s) in roh.laender) {
             val fb = s.remove("fb")
@@ -120,7 +120,7 @@ object JodiAbruf {
         }
     }
 
-    // Juengster Monat, fuer den mindestens MIN_LAENDER Laender eine Foerderung melden; null, wenn es keinen gibt
+    // Latest month for which at least MIN_LAENDER countries report production; null if there is none
     private fun juengster(roh: Roh): Int? {
         val je = HashMap<Int, Int>()
         for (s in roh.laender.values) s["f"]?.keys?.forEach { je[it] = (je[it] ?: 0) + 1 }
@@ -132,7 +132,7 @@ object JodiAbruf {
         return (x * FAKTOR.getValue(block) * f).roundToLong() / f
     }
 
-    // Datei aus den Rohwerten; null ohne Block mit genug meldenden Laendern. Laender ohne Namen in NAMEN (Gruppen wie OECD) fehlen.
+    // File from the raw values; null without a block with enough reporting countries. Countries without a name in NAMEN (groups such as OECD) are missing.
     fun datei(oel: Roh?, gas: Roh?, heute: LocalDate): JodiWelt.Datei? {
         val blocks = listOfNotNull(oel?.let { "oel" to it }, gas?.let { "gas" to it }).map { (b, r) -> plausibel(r); Triple(b, r, juengster(r)) }
             .filter { it.third != null }
@@ -160,8 +160,8 @@ object JodiAbruf {
         return JodiWelt.Datei(heute.toString(), QUELLE, monatText(ab), monatText(ist), o, g)
     }
 
-    // Neue Werte ueber die gespeicherten legen: Ein neuer Wert ersetzt den alten, fehlt er, bleibt der alte. Fenster und Ende
-    // richten sich nach dem juengsten Monat beider Dateien; fehlt in `neu` ein Block, gilt der gespeicherte.
+    // Lay new values over the stored ones: a new value replaces the old one, if missing, the old one stays. Window and end
+    // follow the latest month of both files; if a block is missing in `neu`, the stored one applies.
     fun zusammen(alt: JodiWelt.Datei?, neu: JodiWelt.Datei): JodiWelt.Datei {
         if (alt == null) return neu
         val ist = max(alt.istMonat, neu.istMonat)
@@ -185,16 +185,16 @@ object JodiAbruf {
         return JodiWelt.Datei(neu.stand, QUELLE, monatText(ab), monatText(ist), block(alt.oel, neu.oel), block(alt.gas, neu.gas))
     }
 
-    // Adressen der Oel-Datei eines Jahres: laufendes Jahr und Jahresanfang mit Vorsilbe, sonst ohne
+    // Addresses of the oil file of a year: current year and start of the year with prefix, otherwise without
     fun oelAdressen(jahr: Int): List<String> = listOf(OEL_ORDNER + "primaryyear$jahr.csv", "$OEL_ORDNER$jahr.csv")
 
-    // Nummer der Ausgabe aus der Dateiliste der Gas-Datenbank; null, wenn sie fehlt oder keine Gasdatei nennt
+    // Number of the edition from the file list of the gas database; null if it is missing or names no gas file
     fun gasAusgabe(liste: String): Int? {
         if (!liste.contains("GAS_world_NewFormat.zip")) return null
         return Regex("\"publicationId\"\\s*:\\s*(\\d+)").find(liste)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
     }
 
-    // Fehlt die Datei unter dem ersten Namen, folgt der zweite nach einer Pause
+    // If the file is missing under the first name, the second follows after a pause
     private suspend fun oelHolen(api: MarketApi, jahr: Int, kopf: Map<String, String>): String? {
         for ((i, url) in oelAdressen(jahr).withIndex()) {
             if (i > 0) delay(PAUSE_MS)
@@ -203,9 +203,9 @@ object JodiAbruf {
         return null
     }
 
-    // Abrufe nacheinander mit zwei Sekunden Pause. Die Datei der Gas-Datenbank umfasst alle Jahre, die der Oel-Datenbank je Jahr
-    // eine: ohne gespeicherten Stand das laufende und das vorige Jahr, danach nur das laufende (oder das vorige, solange es
-    // das laufende noch nicht gibt). null, wenn nichts ankam.
+    // Fetches one after the other with a two-second pause. The file of the gas database covers all years, the oil database one per year:
+    // without a saved state the current and the previous year, afterwards only the current one (or the previous one as long as
+    // there is no current one yet). null if nothing arrived.
     suspend fun laden(api: MarketApi, alt: JodiWelt.Datei?, heute: LocalDate): JodiWelt.Datei? {
         val kopf = mapOf("User-Agent" to MarketApi.BROWSER_UA)
         val oel = Roh()
@@ -228,7 +228,7 @@ object JodiAbruf {
         return zusammen(alt, neu)
     }
 
-    // Im Ordner der App gespeicherter Stand; neu geholt, wenn er fehlt oder aelter als FRISCH_TAGE ist
+    // State stored in the app's folder; fetched anew if it is missing or older than FRISCH_TAGE
     class Lader(private val ordner: File, private val api: MarketApi, private val netzErlaubt: () -> Boolean = { true }) {
         private val sperre = Mutex()
         private val datei get() = SichereDatei(File(ordner, "jodi.json"))
@@ -238,7 +238,7 @@ object JodiAbruf {
         private fun gespeichert(): JodiWelt.Datei? =
             gemerkt ?: runCatching { JodiWelt.lesen(datei.lesen().toString(Charsets.UTF_8)) }.getOrNull()?.also { gemerkt = it }
 
-        // netz = false: nur der gespeicherte Stand. Ohne Daten bleibt das Ergebnis null (die Anzeige blendet sich aus).
+        // netz = false: only the saved state. Without data the result stays null (the display hides itself).
         suspend fun laden(netz: Boolean = true): JodiWelt.Datei? = sperre.withLock {
             val alt = gespeichert()
             val jetzt = System.currentTimeMillis()
@@ -260,7 +260,7 @@ object JodiAbruf {
         }
     }
 
-    // ISO-2 -> (englischer Name, deutscher Kurzname)
+    // ISO-2 -> (English name, German short name)
     private val NAMEN: Map<String, Pair<String, String>> = mapOf(
         "AE" to ("UAE" to "VAE"),
         "AM" to ("Armenia" to "Armenien"),

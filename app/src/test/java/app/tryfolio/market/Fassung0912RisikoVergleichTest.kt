@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 09.12.2026 (Agent H): Risikofaktoren im Vergleich zum Vorjahr (10-K, Item 1A). Kleine Textproben und erfundene Abrufe.
+// 09.12.2026 (Agent H): risk factors compared with the previous year (10-K, Item 1A). Small text samples and invented fetches.
 class Fassung0912RisikoVergleichTest {
 
     private val fuell = "Widgets are sold through distributors and direct channels around the world. ".repeat(8)
@@ -17,7 +17,7 @@ class Fassung0912RisikoVergleichTest {
     private fun fett(text: String) = "<div><span style=\"font-weight:700\">$text</span></div>"
     private fun risiko(titel: String) = "<div><span style=\"font-weight:700\">$titel</span><span> $fuell</span></div>"
 
-    // Bericht mit Item 1A; mitEnde false: der Text bricht mitten im Abschnitt ab (abgeschnitten gelesen)
+    // Report with Item 1A; mitEnde false: the text breaks off in the middle of the section (read truncated)
     private fun bericht(risiken: List<String>, mitEnde: Boolean = true): String = buildString {
         append("<html><body>")
         append(p("Table of Contents"))
@@ -45,13 +45,13 @@ class Fassung0912RisikoVergleichTest {
     )
 
     private val neu = listOf(
-        // umformuliert
+        // reworded
         "Export controls could significantly limit our sales to China and other markets.",
         "Our results depend on a small number of customers for most of our annual revenue.",
         "We rely on third parties for the supply and manufacturing of our products and components.",
         "Our operating results may fluctuate significantly from quarter to quarter.",
         "Cyberattacks and security incidents could disrupt our business and harm our reputation.",
-        // neu (ersetzt die Datenschutzzeile)
+        // new (replaces the data protection row)
         "Our use of artificial intelligence features exposes us to new legal and ethical risks.",
     )
 
@@ -91,7 +91,7 @@ class Fassung0912RisikoVergleichTest {
         assertNotNull(voll)
         assertEquals(alt, voll!!.ueberschriften)
         assertTrue(voll.vollstaendig)
-        // Ohne die folgende Ueberschrift (Item 1B) ist der Abschnitt abgeschnitten
+        // Without the following heading (Item 1B) the section is truncated
         val gekappt = BerichtText.risikoliste(bericht(alt, mitEnde = false))
         assertNotNull(gekappt)
         assertFalse(gekappt!!.vollstaendig)
@@ -112,16 +112,16 @@ class Fassung0912RisikoVergleichTest {
 
     @Test fun keinVergleichOhneBelastbareGrundlage() {
         fun art(n: BerichtText.Risikoliste?, a: BerichtText.Risikoliste?) = RisikoVergleich.auswerten(n, a, "2026-02-14", "2025-02-13", "x", 0L).art
-        // Abschnitt abgeschnitten: sonst stuenden Risiken als gestrichen da, die nur hinter der Schnittstelle liegen
+        // Section truncated: otherwise risks that only lie beyond the cut would show as removed
         assertEquals(RisikoVergleich.Status.NICHT_VERGLEICHBAR, art(liste(neu, voll = false), liste(alt)))
         assertEquals(RisikoVergleich.Status.NICHT_VERGLEICHBAR, art(liste(neu), liste(alt, voll = false)))
-        // Zu wenige Ueberschriften (die Firma setzt sie nicht mehr fett)
+        // Too few headings (the company no longer sets them in bold)
         assertEquals(RisikoVergleich.Status.NICHT_VERGLEICHBAR, art(liste(neu.take(2)), liste(alt)))
         assertEquals(RisikoVergleich.Status.NICHT_VERGLEICHBAR, art(null, liste(alt)))
-        // Kaum Uebereinstimmung (neue Gliederung): nichts wird als neu oder gestrichen gemeldet
+        // Hardly any overlap (new structure): nothing is reported as new or removed
         val ganzAnders = (1..6).map { "Entirely different heading number $it about ${listOf("oil", "gas", "wind", "solar", "coal", "hydro")[it - 1]} exposure of the group." }
         assertEquals(RisikoVergleich.Status.NICHT_VERGLEICHBAR, art(liste(ganzAnders), liste(alt)))
-        // Anzahl um mehr als das Zweieinhalbfache verschieden
+        // Count differs by more than a factor of two and a half
         val viele = alt + (1..20).map { "Another distinct risk statement number $it regarding ${listOf("fx", "rates", "labor", "fraud", "fire", "flood", "war", "audit", "debt", "ip", "tax", "law", "cost", "chips", "ships", "trucks", "rail", "air", "sea", "land")[it - 1]} matters." }
         assertEquals(RisikoVergleich.Status.NICHT_VERGLEICHBAR, art(liste(viele), liste(alt)))
     }
@@ -141,7 +141,7 @@ class Fassung0912RisikoVergleichTest {
     @Test fun vorjahrMussEtwaEinJahrZurueckLiegen() {
         val l = RisikoVergleich.berichte(subs(Triple("10-K", "k26", "2026-02-14"), Triple("10-K", "k25", "2025-02-13"), Triple("10-K", "k23", "2023-02-10")))
         assertEquals("k25", RisikoVergleich.vorjahr(l[0], l)?.acc)
-        // Ein Jahr fehlt: der naechstaeltere Bericht ist drei Jahre alt und gilt nicht als Vorjahr
+        // One year is missing: the next older report is three years old and does not count as previous year
         val luecke = RisikoVergleich.berichte(subs(Triple("10-K", "k26", "2026-02-14"), Triple("10-K", "k23", "2023-02-10")))
         assertNull(RisikoVergleich.vorjahr(luecke[0], luecke))
     }
@@ -153,7 +153,7 @@ class Fassung0912RisikoVergleichTest {
         assertEquals(listOf("k25"), RisikoVergleich.berichteAeltere(alteDatei).map { it.acc })
     }
 
-    // ------------------------------------------------------------ Abruf mit erfundenem Netz
+    // ------------------------------------------------------------ Fetch with invented network
 
     private class Speicher : FirmenSpeicher {
         val d = HashMap<String, String>()
@@ -183,7 +183,7 @@ class Fassung0912RisikoVergleichTest {
         assertEquals(RisikoVergleich.Status.OK, e.art)
         assertEquals(1, e.neu.size)
         assertEquals(3, netz.aufrufe.size)
-        // Innerhalb einer Woche kein weiterer Abruf, auch nicht nach Neustart (aus der Datei)
+        // Within a week no further fetch, not even after a restart (from the file)
         a.laden("ACME", cik, true)
         val b = abruf(netz, sp)
         assertEquals(1, b.gespeichert("ACME")!!.neu.size)
@@ -212,7 +212,7 @@ class Fassung0912RisikoVergleichTest {
         assertEquals(RisikoVergleich.Status.FEHLER, a.laden("ACME", cik, true).art)
         assertNull(a.gespeichert("ACME"))
         assertTrue(sp.d.isEmpty())
-        // Antwortet die SEC nicht (403, 429), steht auch kein Stand da
+        // If the SEC does not answer (403, 429), there is no state either
         assertEquals(RisikoVergleich.Status.FEHLER, abruf(Netz(emptyMap())).laden("ACME", cik, true).art)
     }
 

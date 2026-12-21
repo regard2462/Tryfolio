@@ -61,20 +61,20 @@ import app.tryfolio.netzAuto
 import app.tryfolio.netzGespeichert
 import app.tryfolio.netzLeicht
 
-// [0.79] Karte "Verflechtungen" auf der Wertpapierseite: wer liefert, wer abnimmt, wer sich beteiligt oder finanziert, wer im
-// Wettbewerb steht, welche Board-Mitglieder und welches Staatsgeld. Oben die Kernaussagen, darunter ein kleines Netz (Radius 1),
-// das zur Vollbildansicht fuehrt, und die Listen eingeklappt mit Zusammenfassung. Ohne Kante erscheint die Karte nicht.
-// Das gepflegte Buendel liefert die Kanten sofort, SEC, GLEIF und Wikidata kommen je Firma nach (14 Tage zwischengespeichert).
+// [0.79] Card "Verflechtungen" (interconnections) on the security page: who supplies, who buys, who invests or finances, who
+// competes, which board members and which state money. At the top the key statements, below a small network (radius 1)
+// that leads to the full-screen view, and the lists collapsed with a summary. Without an edge the card does not appear.
+// The curated bundle delivers the edges immediately, SEC, GLEIF and Wikidata follow per company (cached for 14 days).
 
 private const val LISTE_MAX = 40
 
-// Netz mit den Meldungen zu einer Firma; die Firma selbst kommt als Knoten dazu, wenn das Buendel sie nicht kennt
+// Network with the filings on a company; the company itself is added as a node if the bundle does not know it
 internal fun netzGraph(basis: Netz.Graph, firma: Netz.Knoten, zusatz: NetzAuto.Zusatz?): Netz.Graph {
     val eigene = if (basis.knoten[firma.id] == null) listOf(firma) else emptyList()
     return basis.mit(eigene + (zusatz?.knoten ?: emptyList()), zusatz?.kanten ?: emptyList())
 }
 
-// Knoten zu einem Kuerzel oder einer Kennung (Route netz/...): bekannter Knoten des Netzes, sonst eine Firma mit diesem Kuerzel
+// Node for a ticker or an identifier (route netz/...): known node of the network, otherwise a company with this ticker
 internal fun netzKnoten(basis: Netz.Graph, schluessel: String, name: String): Netz.Knoten =
     basis.knoten[schluessel] ?: basis.knotenFuerSymbol(schluessel) ?: Netz.Knoten(schluessel, Netz.Typ.FIRMA, name, symbole = listOf(schluessel))
 
@@ -87,15 +87,15 @@ internal fun VerflechtungenKarte(
     val firma = remember(symbol, name, basis) { netzKnoten(basis, symbol, name) }
     val zustand = merker.zustand<NetzAuto.Zusatz?>("netz/zusatz") { null }
     val geladen = merker.zustand("netz/geladen") { false }
-    // Die Zahl der Kreislaeufe steht erst da, wenn der Abruf der Meldungen gelaufen ist: sonst springt sie beim Aufklappen
+    // The number of cycles is only shown once the fetch of the filings has run: otherwise it jumps on expanding
     val abgerufen = merker.zustand("netz/abgerufen") { false }
     val offenZustand = merker.zustand("netz/offen") { false }
     val offen = offenZustand.value
     var gewaehlt by remember { mutableStateOf<Netz.Kante?>(null) }
 
-    // Zuerst der gespeicherte Stand, sonst die Grosskunden aus dem schon gespeicherten Firmenbericht. Ist damit nichts bekannt,
-    // ruft die Seite die Meldungen gleich ab (sonst bliebe die Karte bei Firmen ohne gepflegte Kanten unsichtbar), sonst erst beim
-    // Aufklappen. Der Abruf laeuft im Bereich der Seite und hoechstens alle 14 Tage je Firma.
+    // First the stored state, otherwise the major customers from the already stored company report. If nothing is known from this,
+    // the page fetches the filings right away (otherwise the card would stay invisible for companies without curated edges), otherwise only on
+    // expanding. The fetch runs in the page's scope and at most every 14 days per company.
     val abruf: () -> Unit = {
         merker.starte("netz/$symbol/abruf") {
             val frisch = state.netzAuto(firma, basis)
@@ -141,7 +141,7 @@ internal fun VerflechtungenKarte(
         ModellMelden(merker, "netz", ListenModell(titel = "", gross = true, kern = null, zeilen = zeilen, kopf = kopf, immerOffen = true))
         return
     }
-    // CC BY 4.0: Namensnennung des Datensatzes zu den Kunden und Lieferanten laut 10-K, sobald solche Zeilen dabei sind
+    // CC BY 4.0: attribution of the dataset on customers and suppliers according to 10-K, as soon as such rows are included
     if (alle.any { Lieferketten.istZehnK(it) }) QuellenMelden(QuelleLink(Lieferketten.NAME, Lieferketten.ADRESSE))
     val zul = g.zulieferer(firma.id)
     val abn = g.abnehmer(firma.id)
@@ -150,8 +150,8 @@ internal fun VerflechtungenKarte(
     val man = g.mandate(firma.id)
     val sg = g.staatsgeld(firma.id)
     val kreise = merker.gerechnet("netz/kreise", listOf(Ident(g), firma.id)) { NetzKreislauf.suche(g, firma.id, heute).size }
-    // [0.88 Welle 2] Warnzeichen bei Partnern: schwere 8-K-Warnzeichen verflochtener Firmen. Zuerst, was im Speicher steht; beim Aufklappen
-    // holt die Seite dieselben Meldungen fuer hoechstens vier Partner mit US-Kuerzel nach (derselbe Weg wie bei der Aktie selbst).
+    // [0.88 wave 2] Warning signs at partners: serious 8-K warning signs of interconnected companies. First what is in storage; on expanding
+    // the page fetches the same filings for at most four partners with a US ticker (the same path as for the stock itself).
     val partnerListe = merker.gerechnet("netz/partner", listOf(Ident(g), firma.id)) { app.tryfolio.engine.Ansteckung.partner(g, firma.id, heute) }
     val warnungen = merker.zustand<Map<String, List<app.tryfolio.engine.Ansteckung.Warnung>>>("netz/warnungen") { emptyMap() }
     val ansteckungInfo = merker.zustand("netz/ansteckungInfo") { false }
@@ -173,8 +173,8 @@ internal fun VerflechtungenKarte(
     }
     val treffer = app.tryfolio.engine.Ansteckung.treffer(partnerListe, warnungen.value, java.time.LocalDate.now().toEpochDay())
     fun firmen(l: List<Netz.Kante>) = l.filter { it.aktiv(heute) }.map { it.andere(firma.id) }.distinct().size
-    // Zahlen nennt der Kopf erst, wenn der Abruf der Meldungen gelaufen ist (dieselbe Datenmenge wie der Inhalt); davor stehen nur
-    // die Themen, damit die Zahl beim Aufklappen nicht wechselt
+    // The header only names numbers once the fetch of the filings has run (the same data set as the content); before that only
+    // the topics are shown, so that the number does not change on expanding
     val teile = if (!abgerufen.value) {
         listOfNotNull(
             NetzTexte.t("vorab.zulieferer").takeIf { firmen(zul) > 0 },
@@ -236,13 +236,13 @@ internal fun VerflechtungenKarte(
         rows.add(ZeilenDaten("liste-$key") { NetzListe(NetzTexte.t("liste.$key"), g, firma.id, kanten, heute) { gewaehlt = it } })
     }
     liste("zulieferer", zul); liste("abnehmer", abn); liste("kapital", kap); liste("wettbewerber", wett); liste("mandate", man); liste("staat", sg)
-    // Quellen der gezeigten Kanten gesammelt am Seitenende
+    // Sources of the shown edges collected at the end of the page
     val quellen = alle.filter { !Lieferketten.istZehnK(it) && !NetzBasis.istIntern(it.quelle.url) }
         .sortedByDescending { g.gewicht(it) }.map { it.quelle }.distinctBy { it.name }.take(15).map { QuelleLink(it.anzeige(), it.url) }
     QuellenMelden(*quellen.toTypedArray())
     ModellMelden(merker, "netz", ListenModell(titel = "", gross = true, kern = null, zeilen = rows, kopf = kopf, immerOffen = true))
     gewaehlt?.let { k ->
-        // Aus dem Kantenblatt eine Aktie oeffnen: das Blatt wartet unter der Seite und steht nach dem Zurueck wieder da
+        // Open a stock from the edge sheet: the sheet waits under the page and is there again after going back
         WiederkehrBlatt("netz-kante") { w ->
             NetzKantenBlatt(
                 g, k, heute, kreislaeufeMit(g, ausschnitt.sichtbar, k, heute), onAndere = { gewaehlt = it },
@@ -252,17 +252,17 @@ internal fun VerflechtungenKarte(
     }
 }
 
-// Kreislaeufe des Ausschnitts, in denen die Kante vorkommt, als Namenslisten
+// Cycles of the section in which the edge occurs, as name lists
 internal fun kreislaeufeMit(g: Netz.Graph, sichtbar: Set<String>, k: Netz.Kante, heute: String): List<String> =
     NetzKreislauf.alle(g, sichtbar, heute).filter { c -> c.kanten.any { it.id == k.id } }
         .map { c -> NetzTexte.t("kreis.name", c.knoten.joinToString(", ") { NetzAnzeige.name(g, it) }) }
 
-// Die Karte als Eintraege der LazyColumn
+// The card as entries of the LazyColumn
 internal fun LazyListScope.verflechtungenAbschnitt(merker: SeitenMerker) {
     listenAbschnitt(merker, "netz")
 }
 
-// "Was das Netz zeigt": Kernaussagen als Stichpunkte; Angaben der Guete B und C tragen eine kleine Zeile
+// "What the network shows": key statements as bullet points; details of quality B and C carry a small line
 @Composable
 internal fun AussagenBlock(g: Netz.Graph, aussagen: List<NetzAussagen.Aussage>, modifier: Modifier = Modifier) {
     if (aussagen.isEmpty()) return
@@ -289,7 +289,7 @@ internal fun AussagenBlock(g: Netz.Graph, aussagen: List<NetzAussagen.Aussage>, 
     if (info) MarktInfoBlatt(NetzTexte.t("aussagen.titel"), NetzTexte.t("aussagen.info")) { info = false }
 }
 
-// Punkt je Aussage: gelb Kreislauf, orange bedingte Zusagen, grau alles andere
+// Dot per statement: yellow cycle, orange conditional commitments, gray everything else
 internal fun aussagenFarbe(a: NetzAussagen.Aussage, grau: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color = when (a.typ) {
     NetzAussagen.Typ.KREISLAUF -> androidx.compose.ui.graphics.Color(0xFFF5C33B)
     NetzAussagen.Typ.BEDINGT -> androidx.compose.ui.graphics.Color(0xFFE5883A)
@@ -298,11 +298,11 @@ internal fun aussagenFarbe(a: NetzAussagen.Aussage, grau: androidx.compose.ui.gr
 
 private val S_INFO: String get() = app.tryfolio.i18n.S.infoErklaerung
 
-// Kleines Netz (Radius 1): die Firma in der Mitte, links die Nachbarn mit Kante zur Firma, rechts die uebrigen, bis zu acht in
-// zwei Spalten. Die Namen stehen in voller Schrift ohne Logo, die Kaesten brechen den Namen an Wortgrenzen um und passen in
-// die Breite; es laufen nur Kanten von und zur Firma. Ein Tipp oeffnet die Vollbildansicht.
-// Bis zu acht Nachbarn fuer das kleine Bild, reihum aus den Gruppen (Zulieferer, Abnehmer, Beteiligungen, Wettbewerber,
-// Mandate, Staat), je Gruppe die gewichtigsten zuerst. So verdraengen 28 Toechter nicht die vier Zulieferer.
+// Small network (radius 1): the company in the middle, on the left the neighbors with an edge to the company, on the right the rest, up to eight in
+// two columns. The names are in full-size font without logo, the boxes wrap the name at word boundaries and fit into
+// the width; only edges from and to the company run. A tap opens the full-screen view.
+// Up to eight neighbors for the small image, in turn from the groups (suppliers, customers, holdings, competitors,
+// board seats, state), per group the weightiest first. This way 28 subsidiaries do not crowd out the four suppliers.
 internal fun miniAuswahl(g: Netz.Graph, id: String, sichtbar: List<String>, heute: String, max: Int = 8): List<String> {
     val gruppen = listOf(g.zulieferer(id), g.abnehmer(id), g.kapital(id), g.wettbewerber(id), g.mandate(id), g.staatsgeld(id)).map { l ->
         l.sortedWith(compareByDescending<Netz.Kante> { it.aktiv(heute) }.thenBy { zweckGesellschaft(g, it.andere(id)) }.thenByDescending { g.gewicht(it) })
@@ -368,14 +368,14 @@ internal fun netzFarben(): ZFarben {
     return ZFarben(cs.onSurface, cs.surfaceContainer, cs.outline, cs.onSurfaceVariant, sig.up, sig.warn, sig.down, cs.primary, cs.surfaceContainerHigh, cs.onPrimary, cs.background)
 }
 
-// Eine Liste der Karte, eingeklappt: Bezeichnung mit Zahl, darunter die ersten Namen; aufgeklappt eine Zeile je Kante
+// One list of the card, collapsed: label with number, below it the first names; expanded one row per edge
 @Composable
 private fun NetzListe(titel: String, g: Netz.Graph, aus: String, kanten: List<Netz.Kante>, heute: String, onKante: (Netz.Kante) -> Unit) {
     val sortiert = remember(kanten) {
         kanten.sortedWith(compareByDescending<Netz.Kante> { it.aktiv(heute) }.thenBy { zweckGesellschaft(g, it.andere(aus)) }.thenByDescending { g.gewicht(it) }).take(LISTE_MAX)
     }
     val gegen = remember(sortiert) { sortiert.map { it.andere(aus) }.distinct() }
-    // Zahl aller Gegenueber, auch ueber die gezeigten hinaus
+    // Number of all counterparts, also beyond those shown
     val zahl = remember(kanten) { kanten.map { it.andere(aus) }.distinct().size }
     val namen = gegen.take(3).joinToString(", ") { NetzAnzeige.name(g, it) }
     val unter = if (zahl > 3) namen + ", " + NetzTexte.zahl("weitere", zahl - 3).replace(" ", "\u00A0") else namen
@@ -384,11 +384,11 @@ private fun NetzListe(titel: String, g: Netz.Graph, aus: String, kanten: List<Ne
     })
 }
 
-// Zweckgesellschaft fuer Anleihen unter den Gegenueber einer Kante (Sortierung: die Firmen mit eigenem Geschaeft zuerst)
+// Special purpose vehicle for bonds among the counterparts of an edge (sorting: the companies with their own business first)
 private fun zweckGesellschaft(g: Netz.Graph, id: String): Boolean =
     g.knoten[id]?.takeIf { it.typ == Netz.Typ.FIRMA }?.let { NetzBasis.istZweckgesellschaft(it.name) } == true
 
-// Zeile einer Kante in der aufgeklappten Liste: Gegenueber, Betrag rechts, darunter Rolle, Teil, Status und Guete
+// Row of an edge in the expanded list: counterpart, amount on the right, below it role, part, status and quality
 @Composable
 private fun NetzKantenZeile(g: Netz.Graph, k: Netz.Kante, aus: String, heute: String, onClick: () -> Unit) {
     val sv = MaterialTheme.colorScheme.onSurfaceVariant
@@ -415,8 +415,8 @@ private fun NetzKantenZeile(g: Netz.Graph, k: Netz.Kante, aus: String, heute: St
     }
 }
 
-// Einzelheiten einer Kante: Art, Betrag, Status, Stand, Quelle (Link), Guete mit Warnzeile, Teil von Kreislaeufen, weitere
-// Verbindungen zwischen den beiden Firmen und der Weg zu den Firmen
+// Details of an edge: kind, amount, status, date, source (link), quality with warning line, part of cycles, further
+// connections between the two companies and the way to the companies
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NetzKantenBlatt(
@@ -456,14 +456,14 @@ internal fun NetzKantenBlatt(
             BlattZeile(NetzTexte.t("d.stand"), NetzAnzeige.datum(k.stand) + (if (k.ungeprueft(heute)) PUNKT + NetzTexte.t("d.ungeprueft", NetzAnzeige.datum(k.ablauf.orEmpty())) else ""))
             BlattZeile(NetzTexte.t("d.guete"), NetzTexte.t("guete." + k.guete.name))
             kreise.forEach { BlattZeile(NetzTexte.t("d.teilvon"), it) }
-            // Absichtserklaerung oder bedingt: Warnkasten
+            // Letter of intent or conditional: warning box
             if (k.status == Netz.Status.ABSICHT || k.bedingt) {
                 Text(
                     NetzTexte.t(if (k.status == Netz.Status.ABSICHT) "d.absicht.warn" else "d.bedingt.warn"), style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(warn.copy(alpha = 0.16f)).padding(12.dp),
                 )
             }
-            // Der Hinweis der Guete B spricht von "der Zahl": ohne Zahl in der Verbindung (etwa ein Mandat) entfaellt er
+            // The note of quality B speaks of "the number": without a number in the connection (such as a board seat) it is omitted
             if (k.guete != Netz.Guete.A && !(k.guete == Netz.Guete.B && k.umfang == null)) Text(NetzTexte.t("warn." + k.guete.name), style = MaterialTheme.typography.bodySmall, color = warn, modifier = Modifier.padding(top = 6.dp))
             if (k.herkunft == Netz.Herkunft.GEMELDET) Text(NetzTexte.t("d.gemeldet"), style = MaterialTheme.typography.bodySmall, color = sv, modifier = Modifier.padding(top = 4.dp))
             NetzAnzeige.hinweis(k)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp)) }

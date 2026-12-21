@@ -4,19 +4,19 @@ import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import app.tryfolio.engine.findAllSparsam
 
-// [0.88] Segmentumsaetze und Betriebskennzahlen des juengsten Quartalsberichts (10-Q) aus der XBRL-Instanz der SEC. Die Instanz
-// (Datei "..._htm.xml" im Einreichungsordner) wird als Text gelesen und mit eigenen Mustern ausgewertet; Kontexte mit Achsen,
-// die nichts mit Segmenten zu tun haben, zaehlen nicht. Nichts wird geschaetzt: Segmente erscheinen nur, wenn ihre Summe 90 bis
-// 110 Prozent des Konzernumsatzes ergibt. Reine Rechnung auf dem Text, ohne Netz.
+// [0.88] Segment revenues and operating metrics of the latest quarterly report (10-Q) from the SEC's XBRL instance. The instance
+// (file "..._htm.xml" in the submission folder) is read as text and evaluated with own patterns; contexts with axes
+// that have nothing to do with segments do not count. Nothing is estimated: segments appear only if their sum is 90 to
+// 110 percent of consolidated revenue. Pure computation on the text, without network.
 object QuartalsXbrl {
     const val FORMAT = 2
     const val MAX_BYTES = 12_000_000L
 
-    // n: Bezeichnung, w: Wert im Quartal, v: Wert im Vorjahresquartal (bei Bestandsgroessen zum Vorjahresstichtag), null ohne
+    // n: label, w: value in the quarter, v: value in the prior-year quarter (for balance figures at the prior-year reference date), null without
     @Serializable
     class Posten(val n: String, val w: Double, val v: Double? = null)
 
-    // art: 0 Segmente, 1 Regionen. periode: "Q3" (leer, wenn der Bericht keine nennt)
+    // art: 0 segments, 1 regions. periode: "Q3" (empty if the report names none)
     @Serializable
     class Auswertung(
         val form: String = "",
@@ -26,8 +26,8 @@ object QuartalsXbrl {
         val waehrung: String = "",
         val umsatz: Double? = null,
         val umsatzVorjahr: Double? = null,
-        // [08.12.] Umsatz seit Beginn des Geschäftsjahrs bis zum Stichtag (im dritten Quartal die neun Monate) und im Vorjahr: daraus
-        // lässt sich das vierte Quartal ableiten, das nur der Jahresbericht (10-K) nennt (Differenz zum Jahresumsatz)
+        // [08.12.] Revenue since the start of the fiscal year up to the reporting date (in the third quarter the nine months) and in the prior year: from this
+        // the fourth quarter can be derived, which only the annual report (10-K) states (difference to annual revenue)
         val umsatzYtd: Double? = null,
         val umsatzYtdVorjahr: Double? = null,
         val art: Int = 0,
@@ -45,7 +45,7 @@ object QuartalsXbrl {
     private const val PRODUKT_ACHSE = "ProductOrServiceAxis"
     private const val KONS_ACHSE = "ConsolidationItemsAxis"
 
-    // Betriebskennzahlen: Begriffe im Namen des Elements (klein), in der Reihenfolge ihres Rangs; Ausschluesse zuerst
+    // Operating metrics: terms in the name of the element (lowercase), in the order of their rank; exclusions first
     private val BETRIEB = listOf(
         "subscriber", "membership", "paidmember", "members", "activeuser", "monthlyactive", "dailyactive", "activecustomer",
         "customeraccount", "stores", "warehouses", "restaurants", "branches", "locations", "clubs", "hotels", "properties", "vehicles",
@@ -60,7 +60,7 @@ object QuartalsXbrl {
         val waehrung: String? get() = masse.singleOrNull()?.takeIf { it.startsWith("iso4217:") }?.substringAfter(':')
     }
 
-    // von und bis in Tagen seit 1970; bei Stichtagen ist von gleich bis
+    // von and bis in days since 1970; for reference dates von equals bis
     private class Kontext(val von: Long, val bis: Long, val achsen: Map<String, String>, val fremd: Boolean) {
         val dauer: Long get() = bis - von
     }
@@ -78,7 +78,7 @@ object QuartalsXbrl {
 
     private enum class Zeit { JETZT, VORJAHR }
 
-    // Zuordnung einer Periode zum Quartal des Berichts (t: Stichtag in Tagen)
+    // Assignment of a period to the quarter of the report (t: reporting date in days)
     private fun zeitVon(k: Kontext, t: Long): Zeit? {
         val bestand = k.von == k.bis
         if (!bestand && k.dauer !in 70..110) return null
@@ -114,7 +114,7 @@ object QuartalsXbrl {
 
         class F(val name: String, val ctx: Kontext, val zeit: Zeit, val wert: Double, val einheit: String?)
         val fakten = ArrayList<F>()
-        // Umsatz seit Jahresbeginn (Dauer 6 bis 9 Monate) ohne Achse: je Rang des Elements der erste Wert, jetzt und im Vorjahr
+        // Revenue since the start of the year (duration 6 to 9 months) without axis: per rank of the element the first value, now and in the prior year
         val ytd = HashMap<Pair<String, Zeit>, Double>()
         FAKT.findAllSparsam(xml).forEach { m ->
             if (m.groupValues[3].contains("nil=")) return@forEach
@@ -135,7 +135,7 @@ object QuartalsXbrl {
             fakten += F(m.groupValues[2], k, z, w, EINHEIT_REF.find(m.groupValues[3])?.groupValues?.get(1))
         }
 
-        // Umsatz des Konzerns (ohne Achse), nach Rang der Elementnamen
+        // Revenue of the group (without axis), by rank of the element names
         fun gesamt(z: Zeit): Double? {
             for (n in UMSATZ) fakten.firstOrNull { it.name == n && it.ctx.achsen.isEmpty() && it.zeit == z && it.ctx.von != it.ctx.bis }?.let { return it.wert }
             return null
@@ -147,7 +147,7 @@ object QuartalsXbrl {
         val umsatzYtd = ytdWert(Zeit.JETZT)
         val umsatzYtdVorjahr = ytdWert(Zeit.VORJAHR)
 
-        // Glieder einer Gruppe: schluessel -> Glied, achsenWahl entscheidet, ob ein Kontext zur Gruppe gehoert
+        // Members of a group: schluessel -> member, achsenWahl decides whether a context belongs to the group
         fun gruppe(gehoert: (Map<String, String>) -> Pair<String, String>?): Map<String, List<Posten>> {
             val je = HashMap<String, MutableMap<String, Array<Double?>>>()
             for (rang in UMSATZ) for (f in fakten) {
@@ -186,14 +186,14 @@ object QuartalsXbrl {
                 val r = a.keys.firstOrNull { it in REGION_ACHSEN } ?: return@gruppe null
                 if (a.keys.any { it != r && it != PRODUKT_ACHSE }) null else (a[PRODUKT_ACHSE] ?: "") to a.getValue(r)
             }
-            // Eine Gruppe ohne Produktachse zuerst, sonst die Produktgruppe, deren Summe zum Konzernumsatz passt
+            // A group without product axis first, otherwise the product group whose sum fits the consolidated revenue
             for ((_, kand) in regionen.entries.sortedBy { it.key.isNotEmpty() }) {
                 passend(kand)?.let { segmente = it; art = 1 }
                 if (segmente.isNotEmpty()) break
             }
         }
 
-        // Betriebskennzahlen: Zaehlgroessen ohne Waehrung, ohne Achse, im Quartal oder zum Stichtag
+        // Operating metrics: counts without currency, without axis, in the quarter or at the reporting date
         val kennzahlen = ArrayList<Pair<Int, Posten>>()
         val gesehen = HashSet<String>()
         for (f in fakten.filter { it.ctx.achsen.isEmpty() && it.zeit == Zeit.JETZT }) {
@@ -219,13 +219,13 @@ object QuartalsXbrl {
         )
     }
 
-    // Bezeichnung aus dem Namen des Glieds: "NorthAmericaSegmentMember" wird "North America"
+    // Label from the name of the member: "NorthAmericaSegmentMember" becomes "North America"
     internal fun name(glied: String): String {
         val k = glied.removeSuffix("Member").removeSuffix("Segments").removeSuffix("Segment").ifBlank { glied.removeSuffix("Member") }
         return Xbrl.woerter(k).ifBlank { glied }
     }
 
-    // Eigene Masseinheit des Berichts (cost:warehouse wird "Warehouses"), sonst der Name des Elements ohne "NumberOf"
+    // Own unit of measure of the report (cost:warehouse becomes "Warehouses"), otherwise the name of the element without "NumberOf"
     internal fun bezeichnung(element: String, mass: String): String {
         val einheit = lokal(mass)
         val praefix = mass.substringBefore(':', "")
@@ -236,7 +236,7 @@ object QuartalsXbrl {
         return Xbrl.woerter(element.removePrefix("NumberOf"))
     }
 
-    // Juengster Quartalsbericht (10-Q mit XBRL) aus der Liste der letzten Einreichungen: Nummer, Eingangstag, Stichtag
+    // Latest quarterly report (10-Q with XBRL) from the list of recent submissions: number, date received, reporting date
     class Bericht(val acc: String, val eingang: String, val stichtag: String)
 
     fun juengsterBericht(submissions: String): Bericht? = runCatching {

@@ -1,9 +1,9 @@
 package app.tryfolio.engine
 
-// Bodenzeichen (0.78), das Gegenstueck zum Blasen-Detektor: Messgroessen, die an frueheren Tiefpunkten des
-// Aktienmarkts zusammenkamen. Bewertung tief, Renditeabstand der Aktien zu Anleihen hoch, Index stark gefallen,
-// Schwankung hoch. Keines nennt den Tag des Tiefs; nach grossen Einbruechen blieben sie oft Monate erfuellt.
-// Daten wie beim Blasen-Detektor: KGV des S&P 500 (SPY), Rendite zehnjaehriger US-Anleihen, S&P 500, VIX.
+// Bottom signals (0.78), the counterpart of the bubble detector: metrics that came together at earlier lows of the
+// stock market. Valuation low, yield spread of stocks over bonds high, index fallen sharply,
+// volatility high. None names the day of the low; after large crashes they often stayed met for months.
+// Data as for the bubble detector: P/E of the S&P 500 (SPY), yield of ten-year US bonds, S&P 500, VIX.
 object Boden {
 
     const val KGV = "kgv"
@@ -11,15 +11,15 @@ object Boden {
     const val RUECKGANG = "rueckgang"
     const val SCHWANKUNG = "schwankung"
 
-    // Reihenfolge der Anzeige
+    // Display order
     val ALLE = listOf(KGV, PRAEMIE, RUECKGANG, SCHWANKUNG)
 
     enum class Lage { ERFUELLT, NAHE, FERN }
 
-    // zusatz: beim Rueckgang die Veraenderung ueber zwei Jahre in Prozent.
+    // zusatz: for the decline, the change over two years in percent.
     data class Zeichen(val schluessel: String, val wert: Double, val lage: Lage, val zusatz: Double? = null)
 
-    // Schwellen: erfuellt und nahe je Zeichen.
+    // Thresholds: met and near per signal.
     const val KGV_ERFUELLT = 10.0
     const val KGV_NAHE = 14.0
     const val PRAEMIE_ERFUELLT = 5.0
@@ -30,19 +30,19 @@ object Boden {
     const val VIX_ERFUELLT = 30.0
     const val VIX_NAHE = 20.0
 
-    // Kurs-Gewinn-Verhaeltnis des S&P 500: unter 10 erfuellt (an den Tiefs von 1974 und 1982 einstellig), unter 14 nahe.
+    // Price-earnings ratio of the S&P 500: met below 10 (single digit at the lows of 1974 and 1982), near below 14.
     fun kgv(pe: Double?): Zeichen? = pe?.takeIf { it.isFinite() && it > 0 }?.let {
         Zeichen(KGV, it, if (it < KGV_ERFUELLT) Lage.ERFUELLT else if (it < KGV_NAHE) Lage.NAHE else Lage.FERN)
     }
 
-    // Gewinnrendite der Aktien minus Rendite zehnjaehriger US-Anleihen in Prozentpunkten (Blasen.praemie): ab 5 erfuellt,
-    // ab 3 nahe.
+    // Earnings yield of stocks minus yield of ten-year US bonds in percentage points (Blasen.praemie): met from 5,
+    // near from 3.
     fun praemie(punkte: Double?): Zeichen? = punkte?.takeIf { it.isFinite() }?.let {
         Zeichen(PRAEMIE, it, if (it >= PRAEMIE_ERFUELLT) Lage.ERFUELLT else if (it >= PRAEMIE_NAHE) Lage.NAHE else Lage.FERN)
     }
 
-    // Veraenderung des letzten Kurses gegen den Kurs vor tage Tagen in Prozent. kurse: (Zeit in ms, Schluss), aelteste
-    // zuerst. Null, wenn die Reihe nicht so weit zurueckreicht (der Vergleichskurs darf hoechstens zehn Tage aelter sein).
+    // Change of the last price against the price tage days earlier in percent. kurse: (time in ms, close), oldest
+    // first. Null if the series does not reach back that far (the comparison price may be at most ten days older).
     fun veraenderung(kurse: List<Pair<Long, Double>>, tage: Int): Double? {
         val letzter = kurse.lastOrNull()?.takeIf { it.second > 0 } ?: return null
         val ziel = letzter.first - tage * 86_400_000L
@@ -50,8 +50,8 @@ object Boden {
         return (letzter.second / alt.second - 1) * 100
     }
 
-    // Rueckgang des Index: erfuellt bei mindestens 30 % Minus in zwoelf Monaten oder rund einem Drittel ueber zwei Jahre,
-    // nahe ab 20 % Minus in einem der beiden Zeitraeume. Null ohne den Zwoelfmonatswert.
+    // Index decline: met with at least 30 % loss over twelve months or around a third over two years,
+    // near from 20 % loss in one of the two periods. Null without the twelve-month value.
     fun rueckgang(jahr: Double?, zweiJahre: Double?): Zeichen? {
         val a = jahr?.takeIf { it.isFinite() } ?: return null
         val b = zweiJahre?.takeIf { it.isFinite() }
@@ -63,7 +63,7 @@ object Boden {
         return Zeichen(RUECKGANG, a, lage, b)
     }
 
-    // Schwankung: VIX ab 30 erfuellt, ab 20 nahe (dieselben Schwellen wie das Fruehwarnzeichen).
+    // Volatility: VIX met from 30, near from 20 (the same thresholds as the early warning sign).
     fun schwankung(vix: Double?): Zeichen? = vix?.takeIf { it.isFinite() && it > 0 }?.let {
         Zeichen(SCHWANKUNG, it, if (it >= VIX_ERFUELLT) Lage.ERFUELLT else if (it >= VIX_NAHE) Lage.NAHE else Lage.FERN)
     }
@@ -72,8 +72,8 @@ object Boden {
 
     const val MINDESTENS = 3
 
-    // Gesamtbild: ab drei erfuellten Zeichen viele, ab einem erfuellten oder zwei nahen einzelne, sonst keine.
-    // Null bei weniger als drei Zeichen.
+    // Overall picture: "many" from three met signals, "some" from one met or two near, otherwise none.
+    // Null with fewer than three signals.
     fun gesamt(liste: List<Zeichen>): Stufe? {
         if (liste.size < MINDESTENS) return null
         val erfuellt = liste.count { it.lage == Lage.ERFUELLT }
@@ -85,7 +85,7 @@ object Boden {
         }
     }
 
-    // Zeichen in der Reihenfolge der Anzeige aus den geladenen Groessen; was fehlt, fehlt.
+    // Signals in display order from the loaded quantities; what is missing is missing.
     fun zeichen(pe: Double?, praemie: Double?, index: List<Pair<Long, Double>>, vix: Double?): List<Zeichen> = listOfNotNull(
         kgv(pe), praemie(praemie), rueckgang(veraenderung(index, 365), veraenderung(index, 730)), schwankung(vix),
     )

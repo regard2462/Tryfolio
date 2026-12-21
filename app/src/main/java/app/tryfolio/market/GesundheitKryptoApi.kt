@@ -10,12 +10,12 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Arzneimittel-Lieferengpaesse und Krypto-Governance:
-// 1. openFDA Drug Shortages (CC0, ohne Schluessel, 1.000 Abrufe am Tag je IP): Engpaesse je Hersteller. Die Abfrage nutzt das
-//    Feld company_name (openFDA kennt keine Suche ohne Feldnamen).
-// 2. DefiLlama Hacks (ohne Schluessel): Sicherheitsvorfaelle in Krypto-Protokollen, Betrag in Dollar, Zeit in Unix-Sekunden.
-// 3. Snapshot Hub (GraphQL, ohne Schluessel): Abstimmungen eines DAO. Der Raumname (zum Beispiel „aavedao.eth“) kommt vom
-//    Aufrufer, einen Standardraum gibt es nicht.
+// Drug shortages and crypto governance:
+// 1. openFDA Drug Shortages (CC0, without a key, 1.000 fetches per day per IP): shortages per manufacturer. The query uses the
+//    field company_name (openFDA has no search without field names).
+// 2. DefiLlama Hacks (without a key): security incidents in crypto protocols, amount in dollars, time in Unix seconds.
+// 3. Snapshot Hub (GraphQL, without a key): votes of a DAO. The space name (for example „aavedao.eth“) comes from the
+//    caller, there is no default space.
 object GesundheitKryptoApi {
 
     const val FDA_QUELLE = "U.S. Food and Drug Administration, openFDA Drug Shortages"
@@ -31,7 +31,7 @@ object GesundheitKryptoApi {
     private val api by lazy { MarketApi() }
     private val kopf = mapOf("User-Agent" to MarketApi.BROWSER_UA, "Accept" to "application/json")
 
-    // status: Current (laufender Engpass), To Be Discontinued, Resolved. datum im Format JJJJ-MM-TT (die FDA liefert MM/TT/JJJJ).
+    // status: Current (ongoing shortage), To Be Discontinued, Resolved. datum in the format YYYY-MM-DD (the FDA delivers MM/DD/YYYY).
     data class Engpass(val wirkstoff: String, val status: String, val firma: String, val datum: String?, val grund: String?) {
         val laufend: Boolean get() = status.equals("Current", ignoreCase = true)
     }
@@ -40,7 +40,7 @@ object GesundheitKryptoApi {
 
     data class Abstimmung(val id: String, val raum: String, val titel: String, val status: String, val stimmen: Int)
 
-    // MM/TT/JJJJ nach JJJJ-MM-TT; alles andere bleibt null.
+    // MM/DD/YYYY to YYYY-MM-DD; everything else stays null.
     internal fun fdaDatum(roh: String?): String? {
         val t = roh?.trim().orEmpty().split('/')
         if (t.size != 3) return null
@@ -61,14 +61,14 @@ object GesundheitKryptoApi {
         }
     }.getOrDefault(emptyList())
 
-    // Firmenname in Anfuehrungszeichen als Suchwert; Anfuehrungszeichen und Backslashes im Namen fallen weg.
+    // Company name in quotation marks as search value; quotation marks and backslashes in the name are dropped.
     fun engpassAdresse(firma: String, limit: Int = 100): String? {
         val n = firma.replace("\"", " ").replace("\\", " ").trim()
         if (n.length < 3) return null
         return "https://api.fda.gov/drug/shortages.json?search=" + java.net.URLEncoder.encode("company_name:\"$n\"", "UTF-8") + "&limit=" + limit.coerceIn(1, 1000)
     }
 
-    // Nur die Eintraege, deren Herstellername zur Firma passt (Fda.passt kennt Toechter wie Hospira bei Pfizer).
+    // Only the entries whose manufacturer name matches the company (Fda.passt knows subsidiaries such as Hospira at Pfizer).
     fun nurFirma(liste: List<Engpass>, firma: String): List<Engpass> {
         val namen = Fda.namen(firma)
         return liste.filter { Fda.passt(it.firma, namen) }
@@ -96,17 +96,17 @@ object GesundheitKryptoApi {
         }.sortedByDescending { it.datum }
     }.getOrDefault(emptyList())
 
-    // Die juengsten Vorfaelle, bei gleichem Datum der groessere Schaden zuerst.
+    // The latest incidents, on the same date the larger loss first.
     fun juengsteVorfaelle(liste: List<Vorfall>, n: Int = 10): List<Vorfall> =
         liste.sortedWith(compareByDescending<Vorfall> { it.datum }.thenByDescending { it.schadenUsd ?: 0.0 }).take(n)
 
-    // Summe der bekannten Schaeden seit einem Datum (JJJJ-MM-TT, Textvergleich genuegt im ISO-Format).
+    // Sum of the known losses since a date (YYYY-MM-DD, text comparison suffices in ISO format).
     fun schadenSeit(liste: List<Vorfall>, seit: String): Double = liste.filter { it.datum >= seit }.sumOf { it.schadenUsd ?: 0.0 }
 
     private val RAUM = Regex("^[A-Za-z0-9._-]{3,64}$")
     fun raumGueltig(raum: String): Boolean = RAUM.matches(raum.trim())
 
-    // GraphQL-Anfrage mit Variablen im Koerper; der Raum geht nie in den Anfragetext selbst.
+    // GraphQL request with variables in the body; the space never goes into the query text itself.
     fun snapshotAnfrage(raum: String, limit: Int = 10): String? {
         val r = raum.trim()
         if (!raumGueltig(r)) return null
@@ -142,7 +142,7 @@ object GesundheitKryptoApi {
         val jetzt = System.currentTimeMillis()
         engpassCache[url]?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
         val text = runCatching { api.anfrage(url, kopf, max = 1_500_000) }.getOrNull()
-        // Keine Treffer meldet openFDA mit 404; das ist ein leeres Ergebnis, kein Fehler
+        // openFDA reports no hits with 404; that is an empty result, not an error
         if (text != null && text.code == 404) { engpassCache[url] = Eintrag(jetzt, emptyList()); return emptyList() }
         val liste = text?.takeIf { it.ok }?.text?.let(::parseEngpaesse)?.let { nurFirma(it, firma) }
         if (liste != null) engpassCache[url] = Eintrag(jetzt, liste)

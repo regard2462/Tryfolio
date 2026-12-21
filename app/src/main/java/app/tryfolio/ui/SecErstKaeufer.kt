@@ -19,9 +19,9 @@ import app.tryfolio.ui.umbruch.Text
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Zeilen zur Insideranzeige einer US-Aktie [0.88], im aufgeklappten Kopf der Meldungen: Wer kauft gerade (Insider und Melder einer
-// Schedule 13D in den letzten 90 Tagen) und neue Insider nach Form 3. Die Daten der Form 3 und der 13D kommen mit den übrigen
-// Meldungen des Emittenten (AppState.secFormenLaden, Karte „Form 144 und Schedule 13“ der Seite).
+// Rows for the insider display of a US stock [0.88], in the expanded header of the filings: who is buying right now (insiders and filers of a
+// Schedule 13D in the last 90 days) and new insiders per Form 3. The data of Form 3 and 13D come with the other
+// filings of the issuer (AppState.secFormenLaden, card „Form 144 und Schedule 13“ of the page).
 private fun tagText(iso: String): String = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
 
 @Composable
@@ -69,7 +69,7 @@ internal fun SecErstKaeuferZeilen(state: AppState, symbol: String, firma: String
     WerKauftZusatzZeilen(state, symbol)
 }
 
-// Unter einer Meldung (Form 4) einer Person, die in den letzten Monaten per Form 3 neu gemeldet wurde: die Erstmeldung.
+// Below a filing (Form 4) of a person newly reported via Form 3 in the last months: the initial filing.
 @Composable
 internal fun ErstMarke(state: AppState, symbol: String, g: SecInsider.Geschaeft) {
     val alle by state.secFormen.collectAsStateWithLifecycle()

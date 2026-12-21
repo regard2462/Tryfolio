@@ -1,6 +1,6 @@
 package okhttp3
 
-/** Ersatz fuer okhttp3.HttpUrl: nur http und https, Host in Kleinbuchstaben, Pfad und Abfrage wie angegeben (kodiert). */
+/** Substitute for okhttp3.HttpUrl: only http and https, host in lower case, path and query as given (encoded). */
 class HttpUrl private constructor(
     val scheme: String,
     val encodedUsername: String,
@@ -19,7 +19,7 @@ class HttpUrl private constructor(
     fun queryParameter(name: String): String? = encodedQuery?.split('&')?.map { it.substringBefore('=') to it.substringAfter('=', "") }
         ?.firstOrNull { java.net.URLDecoder.decode(it.first, "UTF-8") == name }?.second?.let { java.net.URLDecoder.decode(it, "UTF-8") }
 
-    /** Registrierbare Domain (eine Stufe unter der oeffentlichen Endung), etwa yahoo.com fuer finance.yahoo.com. */
+    /** Registrable domain (one level below the public suffix), such as yahoo.com for finance.yahoo.com. */
     fun topPrivateDomain(): String? {
         if (host.all { it.isDigit() || it == '.' } || ':' in host) return null
         val teile = host.split('.')
@@ -83,7 +83,7 @@ class HttpUrl private constructor(
     }
 
     companion object {
-        // Oeffentliche Endungen mit zwei Stufen, die bei den Quellen der App vorkommen
+        // Public suffixes with two levels that occur among the app's sources
         private val ZWEISTUFIG = setOf(
             "co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au", "org.au", "co.jp", "ne.jp", "or.jp", "co.nz", "com.br",
             "com.cn", "com.hk", "co.in", "co.kr", "com.sg", "com.tw", "co.za", "com.mx", "com.tr", "gv.at", "co.at", "or.at",
@@ -135,7 +135,7 @@ class HttpUrl private constructor(
             }
             if (host.isEmpty() || tor !in 1..65535) return null
             if (host.any { it.isWhitespace() || it == '%' || it == '/' || it == '\\' }) return null
-            // Leerzeichen und andere unerlaubte Zeichen in Pfad und Abfrage kodieren wie OkHttp
+            // Encode spaces and other disallowed characters in path and query like OkHttp
             return HttpUrl(schema, nutzer, passwort, host.lowercase(), tor, kodieren(weg), abfrage?.let { kodieren(it) }, anker)
         }
 
@@ -157,7 +157,7 @@ class HttpUrl private constructor(
     }
 }
 
-/** Ersatz fuer okhttp3.Cookie mit Lesen aus Set-Cookie und dem Abgleich zu einer Adresse. */
+/** Substitute for okhttp3.Cookie with parsing from Set-Cookie and matching against an address. */
 class Cookie private constructor(
     val name: String,
     val value: String,
@@ -224,7 +224,7 @@ class Cookie private constructor(
 
         private val MONATE = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
-        // Datumsangaben in Set-Cookie: "Wed, 21 Oct 2026 07:28:00 GMT" und Varianten mit Bindestrichen; immer UTC
+        // Dates in Set-Cookie: "Wed, 21 Oct 2026 07:28:00 GMT" and variants with hyphens; always UTC
         private fun datum(s: String): Long? {
             var tag = -1; var monat = -1; var jahr = -1; var h = -1; var m = 0; var sek = 0
             for (t in s.split(' ', '-', ',').filter { it.isNotBlank() }) {

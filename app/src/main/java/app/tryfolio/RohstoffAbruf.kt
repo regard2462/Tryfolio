@@ -16,20 +16,20 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 
-// Abrufe fuer Fuer und Wider, Signale und Terminkurve der Rohstoffe (0.78). Geladen wird nur, was die Treiber des
-// Rohstoffs brauchen; jede Quelle hat ihren eigenen Zwischenspeicher (hier oder in AppState). Was nicht antwortet, fehlt.
+// Fetches for pros and cons, signals and futures curve of the commodities (0.78). Loaded is only what the drivers of the
+// commodity need; each source has its own cache (here or in AppState). What does not respond is missing.
 internal object RohstoffSpeicher {
     const val ZWOELF_STUNDEN = 12 * 3_600_000L
     val kurven = ConcurrentHashMap<String, Pair<Long, List<Pair<Eingepreist.Kontrakt, Double>>>>()
 
-    // Reihen der Federal Reserve ueber FRED
+    // Federal Reserve series via FRED
     const val REALZINS = "DFII10"
     const val INFLATION = "T10YIE"
     const val DOLLAR = "DX-Y.NYB"
 }
 
-// Tagesreihe von FRED ueber zwei Jahre als (Tag seit 1970, Wert); leer ohne Antwort. FRED verbietet das
-// Zwischenspeichern: kein Speicher, gleichzeitige Anfragen teilen sich den Abruf.
+// FRED daily series over two years as (day since 1970, value); empty without a response. FRED forbids
+// caching: no storage, concurrent requests share the fetch.
 internal suspend fun fredTagesreihe(id: String): List<Pair<Long, Double>> {
     val von = LocalDate.now(ZoneOffset.UTC).minusYears(2)
     return runCatching {
@@ -41,7 +41,7 @@ internal suspend fun fredTagesreihe(id: String): List<Pair<Long, Double>> {
     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
 }
 
-// Gehandelte Terminkontrakte mit letztem Schlusskurs, naechster zuerst, zwoelf Stunden gespeichert.
+// Traded futures contracts with last closing price, nearest first, stored for twelve hours.
 internal suspend fun AppState.terminkurve(t: RohstoffHandel.Termin, anzahl: Int = 4): List<Pair<Eingepreist.Kontrakt, Double>> {
     val sp = RohstoffSpeicher
     val name = t.wurzel + "." + t.boerse + "/" + anzahl
@@ -54,7 +54,7 @@ internal suspend fun AppState.terminkurve(t: RohstoffHandel.Termin, anzahl: Int 
     return k.ifEmpty { sp.kurven[name]?.second.orEmpty() }
 }
 
-// Alle Messungen fuer die Waage eines Rohstoffs. symbol: Kuerzel der Seite (fuer die eigenen Kurse).
+// All measurements for the scale of a commodity. symbol: symbol of the page (for the own prices).
 internal suspend fun AppState.rohstoffEingaben(symbol: String, schluessel: String): RohstoffWaage.Eingaben = coroutineScope {
     val treiber = RohstoffWaage.treiber(schluessel)
     fun <T> wenn(t: Treiber, laden: suspend () -> T?) = if (t in treiber) async { runCatching { laden() }.getOrNull() } else null
@@ -106,8 +106,8 @@ internal suspend fun AppState.rohstoffEingaben(symbol: String, schluessel: Strin
     )
 }
 
-// Kupferlager der Metallboersen: Bestand, Aenderung gegen den Vormonat in Prozent, Tag. Zuerst die LME (nur wo ihre Dateien
-// auf dem Geraet liegen), sonst die COMEX aus selbst geladenen Berichten.
+// Copper stocks of the metal exchanges: stock, change against the previous month in percent, day. First the LME (only where its files
+// are on the device), otherwise the COMEX from self-loaded reports.
 private suspend fun AppState.kupferLager(): Triple<Double, Double, Long>? {
     lmeLagerStand()?.tage?.let { app.tryfolio.engine.LmeLager.auswerten(it) }?.metalle?.firstOrNull { it.kuerzel == "CA" }?.let { m ->
         OelWelt.gegenVormonat(m.verlauf)?.let { a -> return Triple(m.tonnen, a, m.verlauf.last().first) }

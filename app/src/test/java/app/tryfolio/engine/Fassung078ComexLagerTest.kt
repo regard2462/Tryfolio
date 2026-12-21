@@ -19,7 +19,7 @@ import java.util.zip.ZipOutputStream
 
 class Fassung078ComexLagerTest {
 
-    // ------------------------------------------------------------ Hilfen: BIFF8-Strom und OLE2-Verbunddatei
+    // ------------------------------------------------------------ Helpers: BIFF8 stream and OLE2 compound file
 
     private class Formel(val v: Double)
 
@@ -36,7 +36,7 @@ class Fassung078ComexLagerTest {
 
     private fun satz(art: Int, bau: ByteArrayOutputStream.() -> Unit): ByteArray = satz(art, ByteArrayOutputStream().also(bau).toByteArray())
 
-    // Zahl als RK-Wert, wenn sie als 30-Bit-Ganzzahl oder mit zwei Nachkommastellen darstellbar ist
+    // Number as an RK value if it can be represented as a 30-bit integer or with two decimal places
     private fun rkWert(v: Double): Long? {
         if (v == Math.rint(v) && Math.abs(v) < 500_000_000) return ((v.toLong() shl 2) and 0xFFFFFFFFL) or 2L
         val c = v * 100
@@ -44,7 +44,7 @@ class Fassung078ComexLagerTest {
         return null
     }
 
-    // Blatt: Zeilen mit Text (LABELSST), Zahlen (RK, MULRK bei zwei und mehr RK nebeneinander, sonst NUMBER) und Formeln
+    // Sheet: rows with text (LABELSST), numbers (RK, MULRK for two or more adjacent RK, otherwise NUMBER) and formulas
     private fun blattSaetze(zeilen: List<List<Any?>>, vorrat: List<String>): ByteArray {
         val o = ByteArrayOutputStream()
         o.write(satz(0x0809) { u16(0x0600); u16(0x0010); u16(0); u16(0); u32(0); u32(6) })
@@ -79,8 +79,8 @@ class Fassung078ComexLagerTest {
         return o.toByteArray()
     }
 
-    // Textvorrat als SST mit CONTINUE: der Schnitt liegt mitten in der Zeichenkette Nummer schnittIndex (nach schnittZeichen
-    // Zeichen), diese Zeichenkette steht in Unicode (zwei Bytes je Zeichen), die uebrigen in einem Byte je Zeichen.
+    // Shared strings as SST with CONTINUE: the cut is in the middle of string number schnittIndex (after schnittZeichen
+    // characters), this string is in Unicode (two bytes per character), the others in one byte per character.
     private fun vorratSaetze(texte: List<String>, schnittIndex: Int, schnittZeichen: Int): ByteArray {
         val a = ByteArrayOutputStream()
         a.u32(texte.size.toLong()); a.u32(texte.size.toLong())
@@ -141,7 +141,7 @@ class Fassung078ComexLagerTest {
         var miniFatStart = ende
         var miniZahl = 0L
         if (klein) {
-            // Mini-Stream: Sektor 2 ist die Mini-FAT, ab Sektor 3 liegt der Ministrom der Wurzel
+            // Mini stream: sector 2 is the mini FAT, from sector 3 on lies the root's mini stream
             val m = (strom.size + 63) / 64
             val miniFat = ByteArrayOutputStream()
             for (i in 0 until 128) miniFat.u32(if (i < m - 1) (i + 1).toLong() else if (i == m - 1) ende else frei)
@@ -203,7 +203,7 @@ class Fassung078ComexLagerTest {
         return z
     }
 
-    // Eine Datei mit Gold, Kupfer und einem unbekannten Metall (wird uebersprungen)
+    // A file with gold, copper and an unknown metal (is skipped)
     private fun tabelle(datum: String, gold: Double, kupfer: Double): List<List<Any?>> {
         val z = ArrayList<List<Any?>>()
         z += emptyList<Any?>()
@@ -249,7 +249,7 @@ class Fassung078ComexLagerTest {
         val gross = strom(tabelle("11/11/2026", 14241501.372, 478924.0) + fuellzeilen(120))
         assertTrue("Strom muss ueber 4096 Bytes liegen", gross.size > 4096)
         assertEquals(ComexLager.lesen(verbunddatei(kleinStrom)), ComexLager.lesen(verbunddatei(gross)))
-        // Aeltere Dateien nennen den Strom Book
+        // Older files call the stream Book
         assertEquals(2, ComexLager.lesen(verbunddatei(gross, "Book")).size)
     }
 
@@ -280,7 +280,7 @@ class Fassung078ComexLagerTest {
             val vorher = 10_000_000.0 + 8754373.909
             assertEquals((jetzt / vorher - 1) * 100, gold.aenderung!!, 1e-9)
 
-            // Derselbe Tag noch einmal mit anderem Wert: ueberschreibt, es bleiben zwei Tage
+            // The same day once more with a different value: overwrites, two days remain
             assertEquals(2, a.einlesen(xls("11/11/2026", 1_000.0, 478_924.0)))
             val neu = ComexLager.auswerten(a.laden())!!.metalle[0]
             assertEquals(2, neu.verlauf.size)
@@ -322,14 +322,14 @@ class Fassung078ComexLagerTest {
             assertEquals(0, a.einlesen(gut.copyOf(600)))
             assertEquals(0, a.einlesen(ByteArray(5000)))
             assertTrue(XlsTabelle.lesen(ByteArray(3_000_000)).isEmpty())
-            // Beschaedigte Dateien werfen nie eine Ausnahme
+            // Damaged files never throw an exception
             for (i in 512 until gut.size step 37) {
                 val kaputt = gut.copyOf()
                 kaputt[i] = (kaputt[i] + 91).toByte()
                 kaputt[(i * 7) % kaputt.size] = 0x7F
                 ComexLager.lesen(kaputt)
             }
-            // Strom ohne Metallname
+            // Stream without a metal name
             assertTrue(ComexLager.lesen(verbunddatei(strom(listOf(listOf("Report Date: 11/11/2026", null, "x"))))).isEmpty())
             assertTrue(ordner.list().isNullOrEmpty())
         } finally {

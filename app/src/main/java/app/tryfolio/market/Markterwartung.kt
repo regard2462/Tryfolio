@@ -1,17 +1,17 @@
 package app.tryfolio.market
 
-// „Was der Markt erwartet“ (seit 5.92): zu festen Themen das passende Ereignis bei Polymarket, gesucht ueber die
-// offene Suche (siehe Prognose). Die Kurse sind die Wahrscheinlichkeiten, die die Wettenden einem Ausgang geben.
+// „Was der Markt erwartet“ („What the market expects“, since 5.92): for fixed topics the matching event on Polymarket, found via the
+// open search (see Prognose). The prices are the probabilities that the bettors give an outcome.
 object Markterwartung {
 
-    // NAECHSTES: das Ereignis, das als erstes endet (etwa die naechste Zinssitzung); VOLUMEN: das meistgehandelte.
+    // NAECHSTES: the event that ends first (e.g. the next rate meeting); VOLUMEN: the most traded one.
     enum class Wahl { NAECHSTES, VOLUMEN }
 
     data class Thema(val schluessel: String, val suche: String, val muster: Regex, val wahl: Wahl)
 
     private fun r(s: String) = Regex(s, RegexOption.IGNORE_CASE)
 
-    // Reihenfolge der Anzeige.
+    // Display order.
     val THEMEN = listOf(
         Thema("fed", "fed decision", r("^Fed decision in"), Wahl.NAECHSTES),
         Thema("fed_jahr", "how many fed rate cuts", r("^How many Fed rate cuts in"), Wahl.NAECHSTES),
@@ -24,7 +24,7 @@ object Markterwartung {
         Thema("wahlen", "midterms", r("(House|Senate|Congress|midterm)"), Wahl.VOLUMEN),
     )
 
-    // Das Ereignis zum Thema: Titel passt, noch offen, mit Maerkten.
+    // The event for the topic: title matches, still open, with markets.
     fun waehlen(t: Thema, liste: List<Prognose.Ereignis>, jetzt: Long): Prognose.Ereignis? {
         val passend = liste.filter { t.muster.containsMatchIn(it.titel) && it.maerkte.isNotEmpty() && (it.ende <= 0 || it.ende > jetzt) }
         return when (t.wahl) {
@@ -33,22 +33,22 @@ object Markterwartung {
         }
     }
 
-    // Die aussagekraeftigsten Ausgaenge mit Wahrscheinlichkeit (0 bis 1). Schliessen sich die Ausgaenge aus (Summe
-    // nahe 1, etwa „keine Aenderung“ oder „Senkung um 0,25“), die wahrscheinlichsten. Sonst sind es Schwellen wie
-    // „ueber 90 Dollar“, und am meisten sagen die nahe 50 %, sortiert nach Titel.
-    // Ab mehr als fuenf Ausgaengen (Auswertung statt Anzeige) zaehlen bei Schwellen die schon eingetretenen mit
-    // Wahrscheinlichkeit 1 mit; die Anzeige nennt sie gesondert (Ereignis.erreicht).
+    // The most meaningful outcomes with probability (0 to 1). If the outcomes are mutually exclusive (sum
+    // close to 1, e.g. „no change“ or „cut by 0.25“), the most probable ones. Otherwise they are thresholds like
+    // „above 90 dollars“, and those close to 50 % say the most, sorted by title.
+    // From more than five outcomes (evaluation instead of display), thresholds already reached count with
+    // probability 1; the display names them separately (Ereignis.erreicht).
     fun ausgaenge(e: Prognose.Ereignis, n: Int = 3, mitErreicht: Boolean = n > 5): List<Pair<String, Double>> {
-        // Eine Schwelle, die schon eingetreten ist, steht nicht noch einmal mit ihrer Restwahrscheinlichkeit unter den offenen
+        // A threshold that has already been reached is not listed again among the open ones with its residual probability
         val erreichtTitel = e.erreicht.map { it.titel.trim() }.toSet()
         val m = e.maerkte.filter { it.offen && it.chance.isFinite() && it.titel.trim() !in erreichtTitel }
         if (m.isEmpty()) return emptyList()
         val erreicht = if (mitErreicht) e.erreicht.map { it.titel to 1.0 } else emptyList()
-        // Ja/Nein: die Frage steht schon darueber, als Ausgang die erste Seite (meist „Yes“)
+        // Yes/no: the question is already shown above, as outcome the first side (usually „Yes“)
         if (m.size == 1 && erreicht.isEmpty()) return listOf((m[0].seiten.firstOrNull()?.name ?: m[0].titel) to m[0].chance)
         val summe = m.sumOf { it.chance }
-        // In der Anzeige (wenige Ausgaenge) summieren sich die Wahrscheinlichkeiten ausschliessender Ausgaenge zu 100 %:
-        // die Kurse enthalten die Spanne von Kauf und Verkauf und kommen sonst auf 101 %
+        // In the display (few outcomes) the probabilities of mutually exclusive outcomes add up to 100 %:
+        // the prices contain the bid-ask spread and otherwise come to 101 %
         if (summe in 0.8..1.25) {
             val teiler = if (n <= 5 && summe in 0.95..1.08) summe else 1.0
             return m.sortedByDescending { it.chance }.filter { it.chance >= 0.03 }.take(n).map { it.titel to it.chance / teiler }

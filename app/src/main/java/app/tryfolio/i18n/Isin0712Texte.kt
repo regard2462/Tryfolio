@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 07.12.2026 (0.88): ISIN und WKN im Blatt der eigenen Anleihen, Rating des Ausstellerlandes im Staatsanleihenblatt.
-// Ein Schluessel je Text, Platzhalter {0}; der Test vergleicht beide Sprachen.
+// Texts of 07.12.2026 (0.88): ISIN and WKN in the sheet of one's own bonds, rating of the issuer country in the government bond sheet.
+// One key per text, placeholders {0}; the test compares both languages.
 internal object Isin0712Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

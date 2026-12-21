@@ -6,12 +6,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 11: Erholung nach einem Netzausfall, abgeschaltete Quellen sichtbar, Einstiegskurse nach Splits.
+// round 11: recovery after a network outage, disabled sources visible, entry prices after splits.
 class Fassung081Runde11Test {
 
     private val voll = mapOf("EUR" to 1.0, "USD" to 1.09, "GBP" to 0.85)
 
-    // ---- 2548, 2549: Wechselkurse
+    // ---- 2548, 2549: exchange rates
 
     @Test fun tabelleOhneDollarGiltNichtAlsVollstaendig() {
         assertFalse(Runde11.fxVollstaendig(mapOf("EUR" to 1.0, "RUB" to 95.0)))
@@ -40,7 +40,7 @@ class Fassung081Runde11Test {
         assertTrue(Runde11.fxNeuHolen(voll, emptySet(), 10_000_000L, 10_000_000L, 5_000L))
     }
 
-    // ---- 2548: Netzrueckkehr
+    // ---- 2548: network return
 
     @Test fun rueckkehrOhneAusfallLoestNichtsAus() {
         val r = Runde11.Rueckkehr()
@@ -89,7 +89,7 @@ class Fassung081Runde11Test {
         assertFalse(w.sperren(1_700L))
     }
 
-    // ---- 2550, Teil 3: abgeschaltete Quellen
+    // ---- 2550, part 3: disabled sources
 
     @Test fun krakenAusBetrifftKryptoEzbAusBetrifftDevisen() {
         val ohneKraken: (String) -> Boolean = { it != Quellenrang.Q.KRAKEN }
@@ -135,7 +135,7 @@ class Fassung081Runde11Test {
         }
     }
 
-    // ---- 2518: Einstiegskurse nach Splits
+    // ---- 2518: entry prices after splits
 
     private fun abschlag(s: String, abstand: Double) = CopyUebersicht.Abschlag(s, 10.0, 10.0 * (1 + abstand), abstand, 2, 1_000_000.0)
 
@@ -175,7 +175,7 @@ class Fassung081Runde11Test {
         assertTrue(a.rangliste.isEmpty() && a.nichtVergleichbar.isEmpty())
     }
 
-    // ---- Quartalszahlen: fehlende Verbindung ist kein Fehler der Quelle
+    // ---- quarterly figures: missing connection is not an error of the source
 
     @Test fun nasdaqOhneVerbindungPausiertNurKurzUndMerktNichts() = kotlinx.coroutines.runBlocking {
         var zeit = 1_000_000L
@@ -183,7 +183,7 @@ class Fassung081Runde11Test {
         val a = app.tryfolio.market.NasdaqAbruf(netz = { _ -> antwort }, uhr = { zeit }, abstandMs = 0)
         assertEquals(null, a.holen("x", { 60_000L }) { it })
         assertTrue(a.pausiert())
-        // nach zehn Sekunden (statt 15 Minuten) geht der naechste Abruf wieder durch
+        // after ten seconds (instead of 15 minutes) the next fetch goes through again
         zeit += 11_000L
         assertFalse(a.pausiert())
         antwort = app.tryfolio.market.MarketApi.Antwort(200, "abc")

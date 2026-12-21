@@ -21,10 +21,10 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// Hintergrund-Auftrag fuer die Grundmenge "ETF-Produkte" im Aktienfinder: Die mitgelieferten Angaben (SEC Form N-CEN, Katalog) stehen
-// sofort da, die Profile bei Yahoo (Kostenquote, Familie, Kategorie, Volumen, Rendite) werden in Portionen nachgeholt und lokal abgelegt,
-// wie bei den Stufen des Finders. Gedrosselt: drei Abrufe gleichzeitig, Portionen zu 15, zwei Sekunden Pause dazwischen, hoechstens 300 je Lauf,
-// zuerst die Katalog-ETFs, dann die groessten Fonds. 403 und 429 beenden den Lauf sofort. Ein Profil gilt 14 Tage.
+// Background job for the universe "ETF-Produkte" (ETF products) in the stock finder: the shipped details (SEC Form N-CEN, catalog) are
+// there immediately, the profiles at Yahoo (expense ratio, family, category, volume, yield) are fetched in batches afterwards and stored locally,
+// as with the stages of the finder. Throttled: three fetches at the same time, batches of 15, two seconds pause in between, at most 300 per run,
+// first the catalog ETFs, then the largest funds. 403 and 429 end the run immediately. A profile is valid for 14 days.
 object EtfProdukteLauf {
 
     class Stand(
@@ -63,7 +63,7 @@ object EtfProdukteLauf {
         )
     }
 
-    // Mitgelieferte Angaben, Katalog und gespeicherte Profile lesen; danach holt der Lauf, was fehlt oder zu alt ist.
+    // Read shipped details, catalog and stored profiles; after that the run fetches what is missing or too old.
     fun starten(state: AppState) {
         if (job?.isActive == true) return
         job = state.hintergrundScope.launch {
@@ -92,14 +92,14 @@ object EtfProdukteLauf {
             basisGeladen = true
         }
         veroeffentlichen(true, 0, 0, false)
-        // Zusatzquelle (nur in der Fassung, die eine hat)
+        // Additional source (only in the edition that has one)
         if (zusatz.isEmpty()) {
             zusatz = runCatching { EtfListeZusatz.laden(state) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
             veroeffentlichen(true, 0, 0, false)
         }
         if (!Quellenwahl.erlaubt(Quellenrang.Q.YAHOO)) { veroeffentlichen(false, 0, 0, false); return }
         val jetzt = System.currentTimeMillis()
-        // Reihenfolge: Katalog-ETFs, dann nach Volumen; ohne Profil vor altem Profil.
+        // Order: catalog ETFs, then by volume; without profile before old profile.
         val katalogSymbole = katalog.map { it.symbol }.toSet()
         val alle = (katalog + EtfProdukte.zusammen(sec, emptyList(), zusatz, emptyMap()))
             .distinctBy { it.symbol }
@@ -117,7 +117,7 @@ object EtfProdukteLauf {
             for ((s, a) in antworten) {
                 if (a == null) continue
                 if (a.code == 403 || a.code == 429) gesperrt = true
-                // Ein Fonds ohne Profil bekommt trotzdem einen Zeitstempel, damit er nicht bei jedem Lauf neu gefragt wird
+                // A fund without a profile still gets a timestamp, so that it is not asked again on every run
                 if (a.code in 200..299) profile[s] = EtfProdukte.Gespeichert(s, jetzt, a.profil ?: EtfProdukte.Profil(null, null, null, null, null, null, null))
             }
             geladen += teil.size

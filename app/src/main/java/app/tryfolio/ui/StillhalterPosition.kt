@@ -20,15 +20,15 @@ import app.tryfolio.data.ValuedPosition
 import app.tryfolio.engine.StillhalterDepot
 import app.tryfolio.i18n.S
 
-// Verkaufte Optionen auf der Derivateseite (0.77): Position mit Praemie, Rueckkaufpreis und Bindung, darunter die Beine
-// der zusammen angelegten Strategie mit dem Knopf, der sie zusammen schliesst.
+// Sold options on the derivatives page (0.77): position with premium, buyback price and commitment, below it the legs
+// of the strategy opened together with the button that closes them together.
 
-// Art eines Handels: bei verkauften Optionen Verkauf zur Eroeffnung bzw. Rueckkauf.
+// Kind of a trade: for sold options, sale to open or buyback.
 fun handelsArt(t: Transaction): String =
     if (t.verkaufteOption && (t.type == TxType.BUY || t.type == TxType.SELL)) S.shGeschaeft(t.type == TxType.SELL) else S.txLabel(t.type)
 
-// Name einer Position in Listen: verkaufte Optionen mit der Richtung davor.
-// Mit Basiswert und Verfall: „Verkauft · GameStop Put 24,50 $ · 04. Dez.“
+// Name of a position in lists: sold options with the direction in front.
+// With underlying and expiry: „Verkauft · GameStop Put 24,50 $ · 04. Dez.“
 fun positionsName(p: Position): String {
     val d = p.derivative
     if (!p.verkauft || d == null) return p.name
@@ -37,7 +37,7 @@ fun positionsName(p: Position): String {
     return app.tryfolio.engine.Runde9bLogik.optionsName(S.shVerkauft, basis, p.name, verfall)
 }
 
-// Position einer verkauften Option. brief: aktueller Briefkurs je Stueck (Rueckkauf).
+// Position of a sold option. brief: current ask price per unit (buyback).
 @Composable
 internal fun StillhalterAbschnitt(account: Account, vp: ValuedPosition, brief: Double) {
     val signal = LocalSignal.current
@@ -55,7 +55,7 @@ internal fun StillhalterAbschnitt(account: Account, vp: ValuedPosition, brief: D
     }
 }
 
-// Die Beine der Strategie, zu der key gehoert; nichts, wenn die Position allein steht. Ein Tipp oeffnet ein Bein.
+// The legs of the strategy that key belongs to; nothing if the position stands alone. A tap opens a leg.
 @Composable
 internal fun StillhalterGruppe(state: AppState, account: Account, valuation: Valuation, key: String, onOpen: (String) -> Unit, onGeschlossen: () -> Unit) {
     val gruppe = account.positions.firstOrNull { it.key == key }?.derivative?.gruppe.orEmpty()
@@ -71,7 +71,7 @@ internal fun StillhalterGruppe(state: AppState, account: Account, valuation: Val
     if (fragen) StillhalterBestaetigen(S.shGruppeSchliessen, { fragen = false }) { fragen = false; if (state.gruppeSchliessen(gruppe)) onGeschlossen() }
 }
 
-// Rueckfrage vor dem Schliessen: ein Tipp allein fuehrt kein Geschaeft aus.
+// Confirmation before closing: a single tap alone executes no trade.
 @Composable
 internal fun StillhalterBestaetigen(titel: String, onNein: () -> Unit, onJa: () -> Unit) {
     androidx.compose.material3.AlertDialog(

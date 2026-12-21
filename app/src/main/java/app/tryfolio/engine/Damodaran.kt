@@ -10,10 +10,10 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlin.math.abs
 
-// Daten von Aswath Damodaran (NYU Stern, freie Nutzung): KGV der US-Branchen je Jahresende und die implizite Aktien-
-// Risikopraemie des S&P 500. welt/damodaran.json (tools/daten/damodaran.py).
+// Data by Aswath Damodaran (NYU Stern, free use): P/E of the US industries per year end and the implied equity
+// risk premium of the S&P 500. welt/damodaran.json (tools/daten/damodaran.py).
 //
-// Schnittstelle fuer andere Auswertungen: lesen(text), branche(d, yahooBranche) und vergleich(kgv, branche).
+// Interface for other evaluations: lesen(text), branche(d, yahooBranche) and vergleich(kgv, branche).
 object Damodaran {
 
     const val DATEI = "welt/damodaran.json"
@@ -21,7 +21,7 @@ object Damodaran {
 
     class Branche(val name: String, val werte: List<Double?>, val firmen: Int)
 
-    // erp: implizite Risikopraemie in Prozent je Jahr ab von; rendite: Zins 10-jaehriger US-Staatsanleihen
+    // erp: implied risk premium in percent per year from von; rendite: yield of 10-year US Treasuries
     class Praemie(val von: Int, val erp: List<Double?>, val rendite: List<Double?>) {
         val bis: Int get() = von + erp.size - 1
         fun letzte(): Pair<Int, Double>? {
@@ -65,18 +65,18 @@ object Damodaran {
         if (b.isEmpty() || z.isEmpty()) null else Datei(stand, jahre, Praemie(von, erp, rendite), gesamt, b, z)
     }.getOrNull()
 
-    // Branche einer Aktie nach der Branche der Wertpapierseite (Yahoo); null ohne Zuordnung oder ohne aktuellen Wert
+    // Industry of a stock by the industry of the security page (Yahoo); null without mapping or without a current value
     fun branche(d: Datei, yahoo: String): Branche? {
         val b = d.branchen[d.zuordnung[yahoo.trim()] ?: return null] ?: return null
         return if (b.werte.lastOrNull() == null) null else b
     }
 
-    // Ab diesem Branchen-KGV praegen Ausreisser den Schnitt: kein Vergleich mehr
+    // From this industry P/E on, outliers dominate the average: no comparison any more
     const val BRANCHE_KGV_MAX = 60.0
 
     enum class Ohne { AUSREISSER, LAND }
 
-    // Grund, warum ein Vergleich mit dem US-Branchen-KGV kein Urteil traegt: Ausreisserwert oder Firma ausserhalb der USA
+    // Reason why a comparison with the US industry P/E supports no verdict: outlier value or company outside the USA
     fun ohneUrteil(branche: Double, land: String): Ohne? = when {
         branche > BRANCHE_KGV_MAX -> Ohne.AUSREISSER
         land.isNotBlank() && Bewertungsmodelle085.landZuIso3(land) != "USA" -> Ohne.LAND
@@ -85,10 +85,10 @@ object Damodaran {
 
     enum class Lage { GUENSTIGER, VERGLEICHBAR, TEURER }
 
-    // Abstand des KGV der Aktie zum Branchen-KGV in Prozent (positiv: teurer) und Lage
+    // Distance of the stock's P/E to the industry P/E in percent (positive: more expensive) and position
     class Vergleich(val kgv: Double, val branche: Double, val abstand: Double, val lage: Lage)
 
-    // Bis zu diesem Abstand in Prozent gilt das KGV als vergleichbar
+    // Up to this distance in percent the P/E counts as comparable
     const val VERGLEICHBAR_PROZENT = 10.0
 
     fun vergleich(kgv: Double, branche: Double): Vergleich? {
@@ -102,26 +102,26 @@ object Damodaran {
         return Vergleich(kgv, branche, abstand, lage)
     }
 
-    // Mittel der Jahreswerte der Branche ohne den letzten (der verglichen wird); null bei weniger als fuenf Werten
+    // Mean of the industry's annual values without the last one (which is compared); null with fewer than five values
     fun mittelBisher(b: Branche): Double? {
         val w = b.werte.dropLast(1).filterNotNull()
         return if (w.size < 5) null else w.average()
     }
 
-    // Anteil der Jahre (0 bis 100), in denen die Branche guenstiger war als im letzten Jahr
+    // Share of the years (0 to 100) in which the industry was cheaper than in the last year
     fun rang(b: Branche): Double? {
         val w = b.werte.filterNotNull()
         val letzter = b.werte.lastOrNull() ?: return null
         return if (w.size < 5) null else w.count { it < letzter } * 100.0 / w.size
     }
 
-    // Mittel der Risikopraemie ueber alle Jahre der Reihe
+    // Mean of the risk premium over all years of the series
     fun praemieMittel(p: Praemie): Double? {
         val w = p.erp.filterNotNull()
         return if (w.size < 10) null else w.average()
     }
 
-    // Anteil der Jahre mit niedrigerer Praemie als zuletzt (niedrig: Anleger verlangen wenig Aufschlag fuer das Aktienrisiko)
+    // Share of the years with a lower premium than most recently (low: investors demand little premium for equity risk)
     fun praemieRang(p: Praemie): Double? {
         val letzte = p.letzte()?.second ?: return null
         val w = p.erp.filterNotNull()

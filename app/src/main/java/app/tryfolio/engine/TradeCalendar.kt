@@ -14,22 +14,22 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-// Handelskalender: je Tag die geschlossenen Positionen mit realisiertem Ergebnis und die Dividenden.
-// Geschlossen wird eine Position durch jeden Verkauf, auch Teilverkauf, die Rueckzahlung eines Knock-outs und den
-// Verfall eines Optionsscheins. Das Ergebnis steht in der Buchung, vor Gebuehren und Steuern. Einsatz ist der
-// Einstandswert der geschlossenen Stuecke, also Erloes minus Ergebnis. Tagesergebnis in Prozent: Summe der Ergebnisse
-// durch Summe der Einsaetze. Knock-outs zaehlen am Tag des Knock-outs, nicht an der Rueckzahlung zwei Tage spaeter.
+// Trading calendar: per day the closed positions with realised result and the dividends.
+// A position is closed by every sale, also a partial sale, the redemption of a knock-out and the
+// expiry of a warrant. The result is in the transaction, before fees and taxes. The stake is the
+// cost value of the closed units, i.e. proceeds minus result. Daily result in percent: sum of results
+// divided by sum of stakes. Knock-outs count on the day of the knock-out, not at the redemption two days later.
 object TradeCalendar {
 
-    // einsatz: Einstandswert der geschlossenen Stuecke.
+    // einsatz: cost value of the closed units.
     data class Trade(val tx: Transaction, val ts: Long, val einsatz: Double) {
-        // [0.90] In einer Fremdwaehrung mit dem Kurs vom Verkaufs- und Kauftag (VerkaufTagKurs), sonst das gebuchte Euro-Ergebnis.
+        // [0.90] In a foreign currency at the rate of the sale and purchase day (VerkaufTagKurs), otherwise the booked euro result.
         val realisiert: Double get() = VerkaufTagKurs.realisiert(tx)
         val prozent: Double get() = if (einsatz > 0) realisiert / einsatz * 100.0 else 0.0
     }
 
-    // Erhalten: aus der Buchung, netto nach Steuern. Erwartet: nach dem Ausschuettungsplan der letzten zwoelf Monate,
-    // am Zahltag und mit der geschaetzten Steuer wie im Dividendenkalender (Dividendenerwartung).
+    // Received: from the transaction, net after taxes. Expected: according to the distribution schedule of the last twelve months,
+    // on the payment date and with the estimated tax as in the dividend calendar (Dividendenerwartung).
     data class Dividende(
         val key: String,
         val name: String,
@@ -44,8 +44,8 @@ object TradeCalendar {
         val netto: Double get() = brutto - steuer
     }
 
-    // Insider-Geschaeft einer gehaltenen Aktie am Tag des Geschaefts (Kalendertag aus der Meldung, ohne Zeitzone).
-    // quelle: US (SEC), EU (Register weiterer Laender), DE (BaFin); rolle: Titel im Wortlaut, sonst rolleCode der Quelle.
+    // Insider transaction of a held stock on the day of the transaction (calendar day from the filing, without time zone).
+    // quelle: US (SEC), EU (registers of further countries), DE (BaFin); rolle: title verbatim, otherwise rolleCode of the source.
     data class Insider(
         val symbol: String,
         val name: String,
@@ -59,12 +59,12 @@ object TradeCalendar {
         val quelle: String,
     )
 
-    // Gehaltene Aktie fuer die Zuordnung der Insider-Geschaefte; us: US-Aktie (SEC-Meldungen nach Kuerzel),
-    // firmen: Namen der Firma fuer Register, die nur den Namen nennen.
+    // Held stock for assigning the insider transactions; us: US stock (SEC filings by ticker),
+    // firmen: names of the company for registers that only give the name.
     data class Aktie(val symbol: String, val name: String, val isin: String, val us: Boolean, val firmen: List<String> = listOf(name))
 
-    // Arten der Markierungen in der Reihenfolge ihrer Wichtigkeit: auf der Kachel stehen hoechstens drei, die ersten.
-    // FEIERTAG hat keine Markierung, der Tag wird blass. schluessel: Name in den Einstellungen.
+    // Kinds of markers in order of their importance: at most three are on the tile, the first ones.
+    // FEIERTAG has no marker, the day becomes pale. schluessel: name in the settings.
     enum class Art(val schluessel: String) {
         RUECKBLICK("rueckblick"), ZAHLEN("zahlen"), INSIDER("insider"), KONGRESS("kongress"), VERFALL("verfall"),
         EXDIV("exdiv"), DIV_ERHALTEN("div_erhalten"), DIV_ERWARTET("div_erwartet"), ANALYSTEN("analysten"),
@@ -73,10 +73,10 @@ object TradeCalendar {
         companion object {
             fun ausSchluessel(s: String): Art? = entries.firstOrNull { it.schluessel == s }
 
-            // Ausgeblendete Arten aus dem Einstellungstext (Schluessel mit Komma getrennt), Unbekanntes entfaellt.
+            // Hidden kinds from the settings text (keys separated by comma), unknown ones are dropped.
             fun lesen(text: String): Set<Art> = text.split(',').mapNotNull { ausSchluessel(it.trim()) }.toSet()
 
-            // Einstellungstext nach Aus- oder Einschalten einer Art.
+            // Settings text after switching a kind off or on.
             fun schalten(text: String, art: Art, an: Boolean): String {
                 val aus = lesen(text).let { if (an) it - art else it + art }
                 return entries.filter { it in aus }.joinToString(",") { it.schluessel }
@@ -84,27 +84,27 @@ object TradeCalendar {
         }
     }
 
-    // Quartalszahlen eines gehaltenen Werts: Termin, Erwartung (Gewinn je Aktie) und, wenn vorbei und geliefert, das
-    // Ergebnis. geschaetzt: Tag nur geschaetzt.
+    // Quarterly results of a held security: date, expectation (EPS) and, when past and delivered, the
+    // result. geschaetzt: day only estimated.
     data class Zahlen(
         val symbol: String, val name: String, val datum: LocalDate, val geschaetzt: Boolean,
         val epsErwartet: Double? = null, val eps: Double? = null, val abweichung: Double? = null, val quartal: String? = null,
     )
 
-    // Ex-Dividende; erwartet: noch nicht eingetreten, aus dem Dividendenplan.
+    // Ex-dividend; erwartet: not yet occurred, from the dividend schedule.
     data class ExDiv(val symbol: String, val name: String, val datum: LocalDate, val erwartet: Boolean)
 
-    // Kauf oder Verkauf eines Kongressmitglieds bei einer gehaltenen Aktie am Tag des Geschaefts; haus: Repraesentantenhaus, sonst Senat.
+    // Buy or sell by a member of Congress of a held stock on the day of the transaction; haus: House of Representatives, otherwise Senate.
     data class Kongress(
         val symbol: String, val name: String, val datum: LocalDate, val kauf: Boolean, val betrag: Double, val person: String, val haus: Boolean,
     )
 
-    // Hoch- oder Abstufung eines Analystenhauses bei einer gehaltenen Aktie.
+    // Upgrade or downgrade by an analyst firm of a held stock.
     data class Stufung(
         val symbol: String, val name: String, val datum: LocalDate, val hoch: Boolean, val haus: String, val von: String, val nach: String,
     )
 
-    // Verfallstag eines eigenen Optionsscheins oder einer Option; verkauft: verkaufte Option. basis: Symbol des Basiswerts.
+    // Expiry day of one's own warrant or option; verkauft: sold option. basis: symbol of the underlying.
     data class Verfall(
         val basis: String, val produkt: String, val kennung: String, val datum: LocalDate, val verkauft: Boolean, val stueck: Double,
     )
@@ -116,10 +116,10 @@ object TradeCalendar {
 
     enum class AnleiheArt { FAELLIG, KUPON }
 
-    // Termin einer Anleihe im Depot oder auf der Watchlist: Faelligkeit (Rueckzahlung) oder naechster Kupon. gehalten: im Depot.
+    // Date of a bond in the portfolio or on the watchlist: maturity (redemption) or next coupon. gehalten: in the portfolio.
     data class AnleiheTermin(val symbol: String, val datum: LocalDate, val art: AnleiheArt, val gehalten: Boolean)
 
-    // Alle weiteren Markierungen eines Tages. kaeufe: Kaufbuchungen und Sparplan-Ausfuehrungen.
+    // All further markers of a day. kaeufe: buy transactions and savings plan executions.
     data class Zusatz(
         val zahlen: List<Zahlen> = emptyList(),
         val exDiv: List<ExDiv> = emptyList(),
@@ -138,7 +138,7 @@ object TradeCalendar {
         val insider: List<Insider> = emptyList(),
         val zusatz: Zusatz = Zusatz(),
     ) {
-        // Arten, die an diesem Tag etwas haben, in der Reihenfolge von Art (ohne FEIERTAG).
+        // Kinds that have something on this day, in the order of Art (without FEIERTAG).
         fun arten(rueckblick: Boolean): List<Art> = Art.entries.filter { a ->
             when (a) {
                 Art.RUECKBLICK -> rueckblick
@@ -158,7 +158,7 @@ object TradeCalendar {
             }
         }
 
-        // Richtungen einer Art: (nach oben, nach unten); fuer Arten ohne Richtung (false, false).
+        // Directions of a kind: (upwards, downwards); for kinds without direction (false, false).
         fun richtung(art: Art): Pair<Boolean, Boolean> = when (art) {
             Art.INSIDER -> insider.any { it.kauf } to insider.any { !it.kauf }
             Art.KONGRESS -> zusatz.kongress.any { it.kauf } to zusatz.kongress.any { !it.kauf }
@@ -188,25 +188,25 @@ object TradeCalendar {
         val dividendenErwartet: Double,
     )
 
-    // Auch Rueckkauf und Verfall einer verkauften Option (0.77); ihr Verkauf zur Eroeffnung schliesst nichts.
+    // Also buyback and expiry of a sold option (0.77); its sale to open closes nothing.
     fun schliesst(tx: Transaction): Boolean = Verkaufsbilanz.zaehlt(tx)
 
-    // Beim Knock-out zaehlt der Knock-out selbst, sonst die Buchung.
+    // For a knock-out the knock-out itself counts, otherwise the transaction.
     fun endeVon(tx: Transaction): Long = if (tx.closedAt > 0L) tx.closedAt else tx.ts
 
-    // Bei einer verkauften Option ist der Einsatz die erhaltene Praemie: Rueckkaufwert plus Ergebnis.
+    // For a sold option the stake is the premium received: buyback value plus result.
     fun trade(tx: Transaction): Trade {
         val wert = tx.qty * tx.price
         val kosten = if (tx.verkaufteOption) null else VerkaufTagKurs.kosten(tx)
         return Trade(tx, endeVon(tx), (kosten ?: if (tx.verkaufteOption) wert + tx.realized else wert - tx.realized).coerceAtLeast(0.0))
     }
 
-    // In der Buchung steht der Betrag nach Steuern, die Steuer daneben.
+    // The transaction holds the amount after taxes, the tax next to it.
     fun dividende(tx: Transaction): Dividende =
-        // [0.90] In einer Fremdwaehrung zum Kurs vom Gutschrifttag
+        // [0.90] In a foreign currency at the rate of the credit day
         VerkaufTagKurs.dividendenFaktor(tx).let { f -> Dividende(tx.posKey, tx.title, tx.symbol, tx.ts, (tx.amount + tx.tax) * f, tx.tax * f, tx.qty, tx.price, erwartet = false) }
 
-    // erwartet: kommende Dividenden aus dem Dividendenkalender, sie stehen am erwarteten Zahltag.
+    // erwartet: upcoming dividends from the dividend calendar, they are on the expected payment date.
     fun tage(
         transactions: List<Transaction>, erwartet: List<Dividende>, zone: ZoneId, insider: List<Insider> = emptyList(),
         zusatz: Zusatz = Zusatz(),
@@ -236,8 +236,8 @@ object TradeCalendar {
         }
     }
 
-    // Faelligkeit und naechster Kupon der Anleihen im Depot (gehalten) und auf der Watchlist (beobachtet), ab heute, nach Tag
-    // sortiert. Ein Kupon am Tag der Faelligkeit steht nur als Faelligkeit da. Was keine Anleihe ist oder schon faellig war, entfaellt.
+    // Maturity and next coupon of the bonds in the portfolio (gehalten) and on the watchlist (beobachtet), from today on, sorted by
+    // day. A coupon on the maturity day is shown only as maturity. What is not a bond or already matured is dropped.
     fun anleihen(gehalten: Collection<String>, beobachtet: Collection<String>, heute: LocalDate): List<AnleiheTermin> {
         val aus = ArrayList<AnleiheTermin>()
         for (symbol in (gehalten + beobachtet).distinct()) {
@@ -251,7 +251,7 @@ object TradeCalendar {
         return aus.sortedWith(compareBy({ it.datum }, { it.art }, { it.symbol }))
     }
 
-    // Makrotermine eines Monats nachtraeglich in die Tage legen (sie kommen erst beim Blaettern an).
+    // Put macro dates of a month into the days afterwards (they only arrive while paging).
     fun mitMakro(tage: Map<LocalDate, Tag>, makro: List<Makro>): Map<LocalDate, Tag> {
         if (makro.isEmpty()) return tage
         val neu = HashMap(tage)
@@ -262,23 +262,23 @@ object TradeCalendar {
         return neu
     }
 
-    // Hoechstens drei Markierungen einer Kachel: die wichtigsten der Arten, die nicht ausgeblendet sind.
+    // At most three markers of a tile: the most important of the kinds that are not hidden.
     fun marken(tag: Tag?, rueckblick: Boolean, aus: Set<Art>, hoechstens: Int = 3): List<Art> =
         (tag?.arten(rueckblick) ?: if (rueckblick) listOf(Art.RUECKBLICK) else emptyList()).filter { it !in aus }.take(hoechstens)
 
-    // Kaufbuchung oder Sparplan-Ausfuehrung: kein Verkauf, kein Rueckkauf einer verkauften Option, keine Uebernahme.
+    // Buy transaction or savings plan execution: no sale, no buyback of a sold option, no takeover.
     fun istKauf(tx: Transaction): Boolean =
         tx.type == TxType.BUY && !schliesst(tx) && tx.via != "IMPORT" && tx.tag != "TRANSFER_IN" && tx.qty > 0
 
-    // Boersenfeiertag unter der Woche: an allen Boersen der gehaltenen Werte geschlossen (Laender ohne Regeln zaehlen nicht).
+    // Exchange holiday on a weekday: closed at all exchanges of the held securities (countries without rules do not count).
     fun feiertag(datum: LocalDate, laender: Set<String>): Boolean {
         val l = laender.filter { it.isNotBlank() }
         if (l.isEmpty() || datum.dayOfWeek == java.time.DayOfWeek.SATURDAY || datum.dayOfWeek == java.time.DayOfWeek.SUNDAY) return false
         return l.all { Boersenzeiten.feiertag(it, datum) }
     }
 
-    // Quartalszahlen der gehaltenen Werte: Termine (Nasdaq, Schluessel-Anbieter, Yahoo) und fruehere Ergebnisse.
-    // gehalten: Symbol zu Name. Termine anderer Werte entfallen; je Wert und Tag nur einer, das Ergebnis geht vor.
+    // Quarterly results of the held securities: dates (Nasdaq, key providers, Yahoo) and earlier results.
+    // gehalten: symbol to name. Dates of other securities are dropped; per security and day only one, the result takes precedence.
     fun zahlen(
         termine: List<Quartalszahlen.Termin>,
         ueberraschungen: Map<String, List<NasdaqKalender.Ueberraschung>>,
@@ -302,8 +302,8 @@ object TradeCalendar {
 
     private fun utcTag(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate()
 
-    // Ex-Tage: zu jeder erhaltenen Dividende der letzte Ex-Tag vor der Zahlung (hoechstens 60 Tage davor), dazu die
-    // erwarteten Ex-Tage aus dem Dividendenplan. historie: Ex-Tage (ms) je Depotschluessel.
+    // Ex-days: for each dividend received the last ex-day before the payment (at most 60 days before), plus the
+    // expected ex-days from the dividend schedule. historie: ex-days (ms) per portfolio key.
     fun exTage(
         erhalten: List<Dividende>,
         historie: Map<String, List<Long>>,
@@ -318,20 +318,20 @@ object TradeCalendar {
         return aus.distinctBy { Triple(it.symbol, it.datum, it.erwartet) }.sortedWith(compareBy({ it.datum }, { it.symbol }))
     }
 
-    // Kauf und Verkauf von Kongressmitgliedern bei gehaltenen Aktien, am Tag des Geschaefts. gehalten: Symbol zu Name.
+    // Buys and sales by members of Congress for held stocks, on the day of the transaction. gehalten: symbol to name.
     fun kongress(handel: List<KongressAuswertung.Handel>, gehalten: Map<String, String>): List<Kongress> =
         handel.filter { it.symbol in gehalten }.map {
             Kongress(it.symbol, gehalten.getValue(it.symbol), utcTag(it.datum), it.kauf, it.betrag, it.name, it.gruppe == 'H')
         }.sortedWith(compareBy({ it.datum }, { it.symbol }, { it.person }))
 
-    // Hoch- und Abstufungen eines Werts; Bestaetigungen und neutrale Erstbewertungen zaehlen nicht (wie Signale.stufungen).
+    // Upgrades and downgrades of a security; reiterations and neutral initiations do not count (as Signale.stufungen).
     fun stufungen(symbol: String, name: String, urteile: List<Analystenbilanz.Urteil>, zone: ZoneId): List<Stufung> =
         urteile.mapNotNull { u ->
             val r = Analystenbilanz.richtung(u) ?: return@mapNotNull null
             Stufung(symbol, name, Instant.ofEpochMilli(u.zeit).atZone(zone).toLocalDate(), r > 0, u.haus, u.von, u.nach)
         }.sortedWith(compareBy({ it.datum }, { it.haus }))
 
-    // Verfall eigener Optionsscheine und Optionen (auch verkaufter), die noch im Depot liegen und nicht ausgeknockt sind.
+    // Expiry of own warrants and options (also sold ones) that are still in the portfolio and not knocked out.
     fun verfaelle(positionen: List<Position>, zone: ZoneId): List<Verfall> =
         positionen.mapNotNull { p ->
             val d = p.derivative ?: return@mapNotNull null
@@ -339,7 +339,7 @@ object TradeCalendar {
             Verfall(d.underlying, p.name, d.id, Instant.ofEpochMilli(d.expiry).atZone(zone).toLocalDate(), p.verkauft, kotlin.math.abs(p.qty))
         }.sortedWith(compareBy({ it.datum }, { it.produkt }))
 
-    // Grosse Wirtschaftstermine: Zinsentscheid der Fed und der EZB, US-Inflation (CPI); sonst null.
+    // Major economic dates: interest rate decision of the Fed and the ECB, US inflation (CPI); otherwise null.
     fun makroArt(t: NasdaqKalender.Wirtschaftstermin): MakroArt? {
         val n = t.name.lowercase()
         if ("minutes" in n || "speech" in n || "speaks" in n) return null
@@ -354,15 +354,15 @@ object TradeCalendar {
         }
     }
 
-    // Makrotermine eines Tages aus der Liste des Wirtschaftskalenders; je Art und Name nur einmal.
+    // Macro dates of a day from the list of the economic calendar; each kind and name only once.
     fun makro(termine: List<NasdaqKalender.Wirtschaftstermin>): List<Makro> =
         termine.mapNotNull { t -> makroArt(t)?.let { Makro(LocalDate.ofEpochDay(t.tag), it, t) } }
             .distinctBy { Triple(it.datum, it.art, it.termin.name) }
             .sortedWith(compareBy({ it.datum }, { it.art }, { it.termin.minute ?: 0 }))
 
-    // Insider-Geschaefte der gehaltenen Aktien, so gezaehlt wie im Insider-Abschnitt der Wertpapierseite: SEC nach Kuerzel
-    // (nur US-Aktien), BaFin nach ISIN oder Kuerzel, Register weiterer Laender nach ISIN, Kennung oder Firmenname.
-    // Nur echte Kaeufe und Verkaeufe. laender: gespeicherte Staende je Land. Andere Aktien kommen nie vor.
+    // Insider transactions of the held stocks, counted as in the insider section of the security page: SEC by ticker
+    // (only US stocks), BaFin by ISIN or ticker, registers of further countries by ISIN, ID or company name.
+    // Only real buys and sales. laender: stored states per country. Other stocks never occur.
     fun insiderFuerDepot(
         gehalten: List<Aktie>,
         sec: List<SecInsider.Geschaeft>,
@@ -384,8 +384,8 @@ object TradeCalendar {
         return aus.sortedWith(compareBy({ it.datum }, { it.symbol }, { it.person }))
     }
 
-    // Register einer Aktie wie auf der Wertpapierseite: Boerse mit eigenem Land (Indien, Hongkong ...) ueber Kennung, ISIN
-    // oder Namen; sonst das Land mit den meisten Meldungen zu dieser ISIN.
+    // Register of a stock as on the security page: exchange with its own country (India, Hong Kong ...) via ID, ISIN
+    // or name; otherwise the country with the most filings for this ISIN.
     fun euWaehlen(a: Aktie, laender: Map<String, List<EuInsider.Geschaeft>>): List<EuInsider.Geschaeft> {
         val ort = InsiderWelt.ort(a.symbol, a.isin)
         if (ort != null) {
@@ -413,28 +413,28 @@ object TradeCalendar {
         )
     }
 
-    // Staerke der Faerbung, 0 bis 1, im Verhaeltnis zum groessten Betrag des Monats.
-    // Mindestens 0,25, damit jeder Handelstag sichtbar bleibt.
+    // Strength of the colouring, 0 to 1, relative to the largest amount of the month.
+    // At least 0.25, so that every trading day stays visible.
     fun staerke(realisiert: Double, groesster: Double): Float {
         if (!(groesster > 0)) return 0.25f
         val anteil = (kotlin.math.abs(realisiert) / groesster).coerceIn(0.0, 1.0)
         return (0.25 + 0.75 * kotlin.math.sqrt(anteil)).toFloat()
     }
 
-    // Vom ersten Monat mit Buchungen bis zum letzten mit erwarteter Dividende.
+    // From the first month with transactions to the last with an expected dividend.
     fun spanne(transactions: List<Transaction>, erwartet: List<Dividende>, heute: YearMonth, zone: ZoneId): ClosedRange<YearMonth> {
         val erster = transactions.minOfOrNull { it.ts }?.let { YearMonth.from(Instant.ofEpochMilli(it).atZone(zone)) } ?: heute
         val letzter = erwartet.maxOfOrNull { it.ts }?.let { YearMonth.from(Instant.ofEpochMilli(it).atZone(zone)) } ?: heute
-        // Die festen Termine (Notenbanken, CPI) reichen bis zu ihrem letzten Monat, hoechstens zwoelf Monate voraus
+        // The fixed dates (central banks, CPI) reach up to their last month, at most twelve months ahead
         val termine = minOf(heute.plusMonths(12), KalenderTermine.ENDE)
         return minOf(erster, heute)..maxOf(letzter, heute, termine)
     }
 
-    // Tag der ersten Buchung (auch eines Imports mit Buchungen aus der Vergangenheit); null ohne Buchungen.
+    // Day of the first transaction (also of an import with transactions from the past); null without transactions.
     fun ersterTag(transactions: List<Transaction>, zone: ZoneId): LocalDate? =
         transactions.filter { it.ts > 0 }.minOfOrNull { it.ts }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
 
-    // Fuer diesen Tag laesst sich ein Rueckblick erstellen: Werktag von der ersten Buchung bis gestern.
+    // A review can be created for this day: weekday from the first transaction to yesterday.
     fun rueckblickMoeglich(tag: LocalDate, erster: LocalDate?, heute: LocalDate): Boolean =
         erster != null && !tag.isBefore(erster) && tag.isBefore(heute) &&
             tag.dayOfWeek != java.time.DayOfWeek.SATURDAY && tag.dayOfWeek != java.time.DayOfWeek.SUNDAY

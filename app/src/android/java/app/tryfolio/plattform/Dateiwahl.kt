@@ -14,8 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 
-// Fragt mit dem vorgeschlagenen Namen nach dem Ziel und schreibt inhalt dorthin. Ein Abbruch meldet nichts.
-// mime ist die Dateiart fuer die Ablage, damit der Name seine Endung behaelt.
+// Asks for the destination with the suggested name and writes inhalt there. A cancel reports nothing.
+// mime is the file type for storage, so that the name keeps its extension.
 @Composable
 fun rememberSpeichern(inhalt: () -> String, mime: String = "application/json", fertig: (text: String, ok: Boolean) -> Unit): (dateiname: String) -> Unit {
     val context = LocalContext.current
@@ -23,7 +23,7 @@ fun rememberSpeichern(inhalt: () -> String, mime: String = "application/json", f
     val ende by rememberUpdatedState(fertig)
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        // Wenige Kilobyte: direkt schreiben, damit nichts an einer abgebrochenen Coroutine haengt.
+        // A few kilobytes: write directly, so that nothing depends on a cancelled coroutine.
         val t = text()
         val ok = runCatching {
             context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(t.toByteArray(Charsets.UTF_8)); it.flush() } != null
@@ -34,11 +34,11 @@ fun rememberSpeichern(inhalt: () -> String, mime: String = "application/json", f
     return { name -> launcher.launch(name) }
 }
 
-// UTF-8, sonst Windows-1252 (CSV-Exporte deutscher Banken).
+// UTF-8, otherwise Windows-1252 (CSV exports of German banks).
 internal fun textAus(b: ByteArray): String =
     b.toString(Charsets.UTF_8).takeIf { '\uFFFD' !in it } ?: b.toString(charset("windows-1252"))
 
-// fertig bekommt null, wenn die Datei nicht lesbar war. Ein Abbruch meldet nichts.
+// fertig receives null if the file was not readable. A cancel reports nothing.
 @Composable
 fun rememberOeffnen(fertig: (String?) -> Unit): () -> Unit {
     val context = LocalContext.current
@@ -51,8 +51,8 @@ fun rememberOeffnen(fertig: (String?) -> Unit): () -> Unit {
     return { launcher.launch(arrayOf("application/json", "text/plain", "*/*")) }
 }
 
-// Datei als Bytes einlesen (PDF, Tabellen, CSV fuer den Import von Registerdaten, seit 5.9): fertig bekommt den
-// Dateinamen und die Bytes oder null, wenn die Datei nicht lesbar war. Ein Abbruch meldet nichts.
+// Read a file as bytes (PDF, spreadsheets, CSV for the import of register data, since 5.9): fertig receives the
+// file name and the bytes, or null if the file was not readable. A cancel reports nothing.
 @Composable
 fun rememberOeffnenRoh(fertig: (name: String, daten: ByteArray?) -> Unit): () -> Unit {
     val context = LocalContext.current
@@ -65,8 +65,8 @@ fun rememberOeffnenRoh(fertig: (name: String, daten: ByteArray?) -> Unit): () ->
     return { launcher.launch(arrayOf("*/*")) }
 }
 
-// Mehrere PDFs auf einmal waehlen (Broker-Abrechnungen): fertig bekommt je Datei Name und Bytes (null, wenn nicht lesbar).
-// Ein Abbruch meldet nichts.
+// Choose several PDFs at once (broker statements): fertig receives name and bytes per file (null if not readable).
+// A cancel reports nothing.
 @Composable
 fun rememberOeffnenMehrere(fertig: (dateien: List<Pair<String, ByteArray?>>) -> Unit): () -> Unit {
     val context = LocalContext.current
@@ -80,14 +80,14 @@ fun rememberOeffnenMehrere(fertig: (dateien: List<Pair<String, ByteArray?>>) -> 
     return { launcher.launch(arrayOf("application/pdf")) }
 }
 
-// Anzeigename der Datei (der Pfad der Downloads-Ansicht ist oft nur eine Nummer ohne Endung)
+// Display name of the file (the path of the Downloads view is often only a number without an extension)
 private fun dokumentName(context: Context, uri: Uri): String = runCatching {
     context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) c.getString(0) else null
     }
 }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
 
-// Quelle mit wahlfreiem Lesen ueber den Dateikanal des Dokuments, ohne Kopie (Dateien ueber 2 GB)
+// Source with random-access reading via the file channel of the document, without a copy (files over 2 GB)
 private class DokumentQuelle(override val name: String, private val pfd: ParcelFileDescriptor) : ParquetQuelle {
     private val eingang = FileInputStream(pfd.fileDescriptor)
     private val kanal = eingang.channel
@@ -109,8 +109,8 @@ private class DokumentQuelle(override val name: String, private val pfd: ParcelF
     }
 }
 
-// Grosse Datei waehlen, ohne sie einzulesen: fertig bekommt den Namen und eine Quelle oder null, wenn die Datei nicht zu oeffnen war.
-// Ein Abbruch meldet nichts. Wer die Quelle bekommt, schliesst sie.
+// Choose a large file without reading it in: fertig receives the name and a source, or null if the file could not be opened.
+// A cancel reports nothing. Whoever receives the source closes it.
 @Composable
 fun rememberOeffnenQuelle(fertig: (name: String, quelle: ParquetQuelle?) -> Unit): () -> Unit {
     val context = LocalContext.current

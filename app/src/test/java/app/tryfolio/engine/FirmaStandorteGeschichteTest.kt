@@ -13,8 +13,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Standorte (Exhibit 21, Item 2, GLEIF) und Geschichte (Wikidata, SEC-Namen, Splits) einer Firma mit kurzen, selbst
-// formulierten Auszuegen.
+// Locations (Exhibit 21, Item 2, GLEIF) and history (Wikidata, SEC names, splits) of a company with short, self-phrased
+// excerpts.
 class FirmaStandorteGeschichteTest {
 
     private val a = FirmaStandorte.Aufloeser(
@@ -116,7 +116,7 @@ class FirmaStandorteGeschichteTest {
         assertEquals(mapOf("IE" to 5, "US" to 20, "IN" to 4), FirmaStandorte.toechter(d))
         assertEquals(setOf("IE", "US", "IN", "CN", "JP"), FirmaStandorte.standorte(d))
         assertEquals(setOf("CN", "JP", "US"), FirmaStandorte.standortLaender(d))
-        // Ein einziges Land aus Item 2 zaehlt nicht
+        // A single country from Item 2 does not count
         assertEquals(setOf("IE", "US", "IN"), FirmaStandorte.standorte(FirmaStandorte.Daten(ex21 = mapOf("IE" to 5, "US" to 20, "IN" to 4), item2 = listOf("CN"))))
         assertTrue(FirmaStandorte.leer(FirmaStandorte.Daten(item2 = listOf("AU"))))
         assertTrue(FirmaStandorte.leer(FirmaStandorte.Daten()))
@@ -127,7 +127,7 @@ class FirmaStandorteGeschichteTest {
         val t = mapOf("US" to 10, "RU" to 5, "PA" to 5, "VU" to 2, "ZZ" to 3, "IN" to 4)
         val hoch = mapOf("US" to false, "RU" to true, "PA" to false, "VU" to true, "IN" to false)
         val r = FirmaStandorte.risiko(t, { hoch[it] })
-        // Indien hat mittlere Regierungsfuehrung und gilt nicht als klar riskant
+        // India has medium governance and does not count as clearly risky
         assertEquals(26, r.tochterGesamt)
         assertEquals(7, r.tochterHoch)
         assertEquals(3, r.tochterOhneWert)
@@ -155,7 +155,7 @@ class FirmaStandorteGeschichteTest {
         assertEquals(7, l.gleifGesamt)
     }
 
-    // ------------------------------------------------------------ Geschichte
+    // ------------------------------------------------------------ history
 
     private val anspruch = Json.parseToJsonElement(
         "{\"P571\":[{\"mainsnak\":{\"datavalue\":{\"value\":{\"time\":\"+1976-04-01T00:00:00Z\",\"precision\":11}}}}]," +
@@ -177,10 +177,10 @@ class FirmaStandorteGeschichteTest {
         assertEquals("1977", e.first { it.art == Art.CEO }.tag)
         assertEquals("1993", e.first { it.art == Art.SITZ }.tag)
         assertEquals("Cupertino", e.first { it.art == Art.SITZ }.a)
-        // Der erste Sitz hat zwar ein Startdatum, ist aber kein Umzug
+        // The first headquarters does have a start date, but is not a move
         assertEquals(1, e.count { it.art == Art.SITZ })
         assertEquals("Beats", e.first { it.art == Art.NEUE_TOCHTER }.a)
-        // Ohne Zeitangabe kein Eintrag
+        // Without time information no entry
         assertEquals(1, e.count { it.art == Art.CEO })
     }
 
@@ -190,7 +190,7 @@ class FirmaStandorteGeschichteTest {
             "{\"P159\":[{\"mainsnak\":{\"datavalue\":{\"value\":{\"id\":\"Q189471\"}}},\"qualifiers\":{\"P580\":[{\"datavalue\":{\"value\":{\"time\":\"+2018-00-00T00:00:00Z\",\"precision\":9}}}]}}]}",
         ).jsonObject
         assertEquals(0, FirmaGeschichte.ausWikidata(nur, "Q312") { namen[it] }.count { it.art == Art.SITZ })
-        // Derselbe Ort zweimal ist ebenfalls keiner
+        // The same place twice is none either
         val doppelt = Json.parseToJsonElement(
             "{\"P159\":[{\"mainsnak\":{\"datavalue\":{\"value\":{\"id\":\"Q189471\"}}},\"qualifiers\":{\"P580\":[{\"datavalue\":{\"value\":{\"time\":\"+1993-00-00T00:00:00Z\",\"precision\":9}}}]}}," +
                 "{\"mainsnak\":{\"datavalue\":{\"value\":{\"id\":\"Q189471\"}}},\"qualifiers\":{\"P580\":[{\"datavalue\":{\"value\":{\"time\":\"+2018-00-00T00:00:00Z\",\"precision\":9}}}]}}]}",
@@ -256,7 +256,7 @@ class FirmaStandorteGeschichteTest {
         assertEquals("Cupertino", l.ereignisse[0].a)
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test
     fun textehabenInBeidenSprachenDieselbenSchluessel() {
@@ -272,7 +272,7 @@ class FirmaStandorteGeschichteTest {
     fun jedeArtHatEinenText() {
         for (art in Art.entries) {
             if (art == Art.FUEHRUNG) continue
-            // Die Indexereignisse haben ihre Texte seit 0.83 in Zusatz083Texte
+            // The index events have had their texts in Zusatz083Texte since 0.83
             val schluessel = if (art == Art.INDEX_AUFNAHME) "idx.auf" else if (art == Art.INDEX_STREICHUNG) "idx.weg" else art.name
             val vorrat = if (schluessel.startsWith("idx.")) app.tryfolio.i18n.Zusatz083Texte.schluessel(true) else GeschichteTexte.schluessel(true)
             assertTrue(art.name, vorrat.contains(schluessel))

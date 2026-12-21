@@ -18,9 +18,9 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-// Laedt die Daten fuer Copytrading: das Jahresverzeichnis des US-Repraesentantenhauses, die einzelnen
-// Transaktionsmeldungen (unveraenderlich, daher einmal gelesen und als Geschaefte auf der Platte gemerkt) und fuer
-// die Investoren die Liste der SEC-Meldungen. Die PDFs selbst werden nicht gespeichert und nie gezeigt.
+// Loads the data for copy trading: the annual index of the US House of Representatives, the individual
+// transaction reports (immutable, therefore read once and kept on disk as transactions) and for
+// the investors the list of SEC filings. The PDFs themselves are not stored and never shown.
 class CopyRepository(private val api: MarketApi, private val ordner: File) {
 
     data class Stand(
@@ -38,7 +38,7 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
     private val geschaefte = ConcurrentHashMap<String, List<Kongress.Geschaeft>>()
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Ein Geschaeft auf der Platte (die Meldungen aendern sich nicht mehr).
+    // A transaction on disk (the reports no longer change).
     @Serializable
     private data class G(val i: String, val w: String, val k: String? = null, val t: String, val a: String, val d: Long, val g: Long, val v: Long, val b: Long? = null, val bs: String = "")
 
@@ -47,16 +47,16 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
 
     private val meldungsOrdner get() = File(ordner, "kongress").apply { mkdirs() }
 
-    // Gemerkte Geschaefte tragen die Fassung des Lesers im Dateinamen. Dateien aelterer Fassungen werden einmal
-    // geloescht und die Meldungen neu gelesen.
+    // Remembered transactions carry the reader's version in the file name. Files of older versions are deleted
+    // once and the reports read again.
     private val meldungsDateien: File by lazy {
         meldungsOrdner.also { o -> o.listFiles()?.filter { it.name.endsWith(".json") && !it.name.endsWith(LESER) }?.forEach { it.delete() } }
     }
 
-    // Verzeichnis dieses und des letzten Jahres laden (fuer zwoelf Monate Rueckblick). neu fragt auch dann neu ab,
-    // wenn der letzte Abruf weniger als sechs Stunden her ist.
-    // Abrufe beim Repraesentantenhaus, bei der OGE und beim Weissen Haus erst nach der Bestaetigung nach 5 U.S.C. 13107
-    // (AppState setzt die Pruefung); vorher bleibt es bei dem, was schon auf dem Geraet liegt.
+    // Load the index of this and the previous year (for a twelve-month look back). neu fetches again even if
+    // the last fetch was less than six hours ago.
+    // Fetches from the House of Representatives, the OGE and the White House only after confirmation under 5 U.S.C. 13107
+    // (AppState sets the check); before that, only what is already on the device is used.
     @Volatile var freigabe13107: () -> Boolean = { true }
 
     suspend fun verzeichnis(neu: Boolean = false, jetzt: Long = System.currentTimeMillis()) = lock.withLock {
@@ -70,10 +70,10 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
         else Stand(alle, jetzt, laedt = false, fehler = listen.first() == null)
     }
 
-    // Ein Jahresverzeichnis: aus dem Netz, sonst die zuletzt geladene Fassung auf der Platte.
+    // An annual index: from the network, otherwise the last loaded version on disk.
     private suspend fun jahrLaden(jahr: Int, jetzt: Long, neu: Boolean = false): List<Kongress.Meldung>? = withContext(Dispatchers.IO) {
         val datei = File(ordner, "verzeichnis-$jahr.xml")
-        // Vergangene Jahre aendern sich kaum noch: einmal am Tag genuegt
+        // Past years hardly change anymore: once a day is enough
         val frisch = !neu && datei.exists() && jetzt - datei.lastModified() < (if (jahr < java.time.Year.now().value) 86_400_000L else VERZEICHNIS_MS)
         val xml = (if (frisch || !freigabe13107()) null else api.datei(Kongress.indexAdresse(jahr))?.let { Kongress.xmlAusZip(it) })
             ?.also { runCatching { datei.writeText(it) } }
@@ -81,27 +81,27 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
         xml?.let { Kongress.verzeichnis(it) }
     }
 
-    // Ausgelesene Papiermeldungen, mitgeliefert; leer, wenn die Datei fehlt.
+    // Read-out paper reports, bundled; empty if the file is missing.
     val papier: Papiermeldungen.Stand by lazy {
         runCatching { Papiermeldungen.lesen(app.tryfolio.plattform.Plattform.asset("copytrading/papier.json").decodeToString()) }.getOrNull()
             ?: Papiermeldungen.Stand("", emptyMap())
     }
 
-    // Zaehlt die frisch gelesenen Meldungen: Zeilen, die Geschaefte des Hauses zaehlen (Kongress-Zeile der Signale), rechnen damit neu
+    // Counts the freshly read reports: rows that count the House's transactions (Congress row of the signals) recompute with it
     private val _gelesen = MutableStateFlow(0)
     val gelesen: StateFlow<Int> = _gelesen.asStateFlow()
 
-    // Mitgelieferte Geschaefte aller Meldungen seit 2024 (copytrading/haus.json), von AppState gesetzt.
+    // Bundled transactions of all reports since 2024 (copytrading/haus.json), set by AppState.
     var mitgeliefert: ((String) -> List<Kongress.Geschaeft>?)? = null
 
     private suspend fun ausLieferung(docId: String): List<Kongress.Geschaeft>? =
         mitgeliefert?.let { f -> withContext(Dispatchers.Default) { runCatching { f(docId) }.getOrNull() } }?.also { geschaefte[docId] = it }
 
-    // true, wenn die Geschaefte der Meldung als Text vorliegen (elektronisch oder ausgelesene Papiermeldung).
+    // true if the transactions of the report exist as text (electronic or a read-out paper report).
     fun lesbar(m: Kongress.Meldung): Boolean = m.elektronisch || papier.enthaelt(m.docId)
 
-    // Geschaefte einer Meldung; Papiermeldungen aus der mitgelieferten Auswertung (leer, wenn sie dort fehlen), null,
-    // wenn eine elektronische Meldung nicht geladen werden konnte.
+    // Transactions of a report; paper reports from the bundled analysis (empty if they are missing there), null
+    // if an electronic report could not be loaded.
     suspend fun geschaefte(m: Kongress.Meldung): List<Kongress.Geschaeft>? {
         geschaefte[m.docId]?.let { return it }
         ausLieferung(m.docId)?.let { return it }
@@ -121,7 +121,7 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
         return liste
     }
 
-    // Geschaefte einer Meldung nur aus dem Speicher oder von der Platte, ohne Netz; null, wenn noch nie gelesen.
+    // Transactions of a report only from memory or from disk, without network; null if never read.
     suspend fun gemerkt(m: Kongress.Meldung): List<Kongress.Geschaeft>? {
         geschaefte[m.docId]?.let { return it }
         ausLieferung(m.docId)?.let { return it }
@@ -133,17 +133,17 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
         }?.also { geschaefte[m.docId] = it }
     }
 
-    // Geschaefte mehrerer Meldungen, je Meldung mit der Meldung selbst; Papiermeldungen ohne Geschaefte.
+    // Transactions of several reports, each with the report itself; paper reports without transactions.
     suspend fun geschaefte(meldungen: List<Kongress.Meldung>): List<Pair<Kongress.Meldung, List<Kongress.Geschaeft>?>> = coroutineScope {
         meldungen.map { m -> async { m to geschaefte(m) } }.awaitAll()
     }
 
-    // Meldungen einer Person der letzten tage Tage.
+    // Reports of a person from the last tage days.
     fun meldungenVon(schluessel: String, jetzt: Long = System.currentTimeMillis(), tage: Int = 365): List<Kongress.Meldung> =
         _stand.value.meldungen.filter { it.person == schluessel && it.datum >= jetzt - tage * 86_400_000L }
 
-    // Truth-Social-Beitraege des Praesidenten aus dem Archiv „Trump's Truth“: die neuesten 100, mit bis
-    // (JJJJ-MM-TT) aeltere. Null ohne Antwort; fuenf Minuten im Speicher.
+    // The President's Truth Social posts from the archive „Trump's Truth“: the latest 100, with bis
+    // (YYYY-MM-DD) older ones. Null without an answer; five minutes in memory.
     suspend fun truth(bis: String? = null): List<TruthArchiv.Beitrag>? {
         val adresse = TruthArchiv.adresse(100, bis)
         truthCache[adresse]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000L }?.let { return it.second }
@@ -154,26 +154,26 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
 
     private val truthCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<TruthArchiv.Beitrag>>>()
 
-    // Zahl der Meldungen einer Person (Nachname) auf whitehouse.gov; null ohne Antwort.
+    // Number of a person's (surname) announcements on whitehouse.gov; null without an answer.
     suspend fun weissesHausMeldungen(name: String): Int? =
         if (!freigabe13107()) null else api.datei(Politik.WEISSES_HAUS, 4_000_000)?.toString(Charsets.UTF_8)?.let { Politik.weissesHausMeldungen(it, name) }
 
-    // Meldungen einer Person bei der OGE; null, wenn die OGE nicht antwortet.
+    // A person's reports at the OGE; null if the OGE does not answer.
     suspend fun ogeMeldungen(nachname: String, vorname: String): List<Politik.OgeMeldung>? =
         if (!freigabe13107()) null else api.datei(Politik.ogeAdresse(nachname), 2_000_000)?.toString(Charsets.UTF_8)?.let { Politik.ogeMeldungen(it, nachname, vorname) }
 
-    // Investoren
+    // Investors
 
-    // Stichtag und Meldetag der neuesten 13F-HR bei der SEC; null, wenn die SEC nicht antwortet. Die SEC verlangt eine
-    // Kennung mit Kontaktadresse (kennung aus SecInsider.kennung); ohne sie fragt die App nicht.
+    // Reference date and filing date of the latest 13F-HR at the SEC; null if the SEC does not answer. The SEC requires an
+    // identifier with a contact address (kennung from SecInsider.kennung); without it the app does not ask.
     suspend fun secNeueste(cik: String, kennung: String): Pair<String, String>? =
         api.datei(Investoren.secAdresse(cik), 4_000_000, mapOf("User-Agent" to kennung))?.let { Investoren.neuesteMeldung(it.toString(Charsets.UTF_8)) }
 
     companion object {
-        // Verzeichnis hoechstens alle sechs Stunden neu (der Clerk aktualisiert es einmal am Tag).
+        // Index at most every six hours anew (the Clerk updates it once a day).
         const val VERZEICHNIS_MS = 6 * 3_600_000L
 
-        // Endung der gemerkten Geschaefte je Fassung des Lesers.
+        // Suffix of the remembered transactions per reader version.
         private const val LESER = ".l3.json"
     }
 }

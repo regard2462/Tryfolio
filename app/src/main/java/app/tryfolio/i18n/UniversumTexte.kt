@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte zum zweiten Universum (Nasdaq-100) im Rueckblick des Aktienfinders, 0.78. Platzhalter {0}, {1} fuer Werte.
+// Texts on the second universe (Nasdaq-100) in the stock finder's backtest, 0.78. Placeholders {0}, {1} for values.
 internal object UniversumTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

@@ -6,7 +6,7 @@ import app.tryfolio.engine.HeatmapBeschriftung.Text
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Gleich grosse Kacheln werden gleich beschriftet, unabhaengig von der Laenge des Kuerzels.
+// Equally large tiles are labeled the same, independent of the length of the ticker.
 class Fassung077HeatmapTest {
     private val innen = 8f
     private val bezug = Masse(
@@ -26,9 +26,9 @@ class Fassung077HeatmapTest {
     }
 
     @Test fun kurzesKuerzelBrauchtDenPlatzDesUeblichen() {
-        // 44 breit: innen 36, "V" (10) passt, AMZN (40) und die Prozentzahl nicht
+        // 44 wide: inside 36, "V" (10) fits, AMZN (40) and the percentage do not
         assertEquals(Stufe.KUERZEL, HeatmapBeschriftung.waehlen(44f, 50f, innen, masse(10f, 8f), false).stufe)
-        // 36 breit: innen 28, auch das kleine Bezugskuerzel (30) passt nicht
+        // 36 wide: inside 28, even the small reference ticker (30) does not fit
         assertEquals(Stufe.NICHTS, HeatmapBeschriftung.waehlen(36f, 50f, innen, masse(10f, 8f), false).stufe)
     }
 
@@ -39,16 +39,16 @@ class Fassung077HeatmapTest {
     }
 
     @Test fun prozentErscheintNurWennDieUeblichePassend() {
-        // Prozentzahl "+3,1 %" ist schmal (20), die uebliche (40) passt nicht: nur Kuerzel
+        // Percentage "+3,1 %" is narrow (20), the usual one (40) does not fit: ticker only
         val schmal = masse(40f, 30f, listOf(20f))
         val w = HeatmapBeschriftung.waehlen(45f, 50f, innen, schmal, false)
         assertEquals(Stufe.KUERZEL, w.stufe)
-        // gleiche Kachel mit der ueblichen Zahl: ebenso
+        // same tile with the usual number: likewise
         assertEquals(Stufe.KUERZEL, HeatmapBeschriftung.waehlen(45f, 50f, innen, masse(40f, 30f, listOf(40f, 32f)), false).stufe)
     }
 
     @Test fun breitereZahlFaelltAufEineStelleZurueck() {
-        // "-12,34 %" (55) passt nicht, "-12,3 %" (45) und das Bezugsmass (40) schon
+        // "-12,34 %" (55) does not fit, "-12,3 %" (45) and the reference measure (40) do
         val m = masse(40f, 30f, listOf(55f, 45f))
         val w = HeatmapBeschriftung.waehlen(60f, 50f, innen, m, false)
         assertEquals(Stufe.KUERZEL_PROZENT, w.stufe)

@@ -20,9 +20,9 @@ import kotlinx.coroutines.cancel
 import java.io.File
 
 /*
- * Echter AppState fuer ganze Seiten in den Bildtests: eigener Ordner, Einstellungen im Arbeitsspeicher-Tresor, keine Netzabrufe
- * (BildTestBasis lenkt jede Verbindung auf einen Proxy, der sie ablehnt). Das Konto ist fest und erfunden. Kurse gibt es ohne Netz
- * nicht, die Seiten zeigen deshalb ihre Zustaende ohne Kurs.
+ * Real AppState for whole pages in the image tests: own folder, settings in the in-memory vault, no network fetches
+ * (BildTestBasis directs every connection to a proxy that refuses it). The account is fixed and made up. Without a network there
+ * are no prices, so the pages show their states without a price.
  */
 internal class TestApp(val state: AppState, private val bereich: CoroutineScope, private val ordner: File) {
     fun schliessen() {
@@ -40,7 +40,7 @@ internal object AppSzenen {
         override fun schreiben(name: String, wert: String?) { if (wert == null) werte.remove(name) else werte[name] = wert }
     }
 
-    // Konto mit drei Positionen, Guthaben und einem Verlauf ueber ein Jahr (feste Zeiten, unabhaengig vom Datum von heute)
+    // Account with three positions, cash balance and a history over one year (fixed times, independent of today's date)
     fun konto(): Account {
         val tag = 86_400_000L
         val start = java.time.Instant.parse("2025-12-01T12:00:00Z").toEpochMilli()

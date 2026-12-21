@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.5: Seiten der BaFin-Datenbanken lesen und auswerten (Ausschnitte im Aufbau der echten Seiten).
+// Version 5.5: read and evaluate pages of the BaFin databases (excerpts in the structure of the real pages).
 class Fassung55Test {
     private val suche = """
         <a href="ergebnisListe.do?cmd=loadEmittentenAction&amp;meldepflichtigerId=35042">2. vLB GmbH &amp; Co. KG</a>

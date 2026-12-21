@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Uebersicht ueber die geladenen PDFs: Seitenzahl, Seitengroesse, Textebene, Bildaufloesung.
-Aufruf: python -I uebersicht.py <meldungen.json> <pdf-ordner> <ziel.json>"""
+"""Overview of the loaded PDFs: page count, page size, text layer, image resolution.
+Invocation: python -I uebersicht.py <meldungen.json> <pdf-ordner> <ziel.json>"""
 import json
 import os
 import sys

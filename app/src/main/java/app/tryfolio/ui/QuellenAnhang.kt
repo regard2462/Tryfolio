@@ -25,16 +25,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.S
 
-// Eine Quelle fuer den Anhang: Name, wie ihn die Bedingungen der Quelle verlangen (z. B. mit Lizenz), und Link.
-// zusatz: Pflichtsatz der Quelle (z. B. der Hinweis des BLS), steht im aufgeklappten Anhang klein unter den Namen
+// A source for the appendix: name as the source's terms require it (e.g. with license), and link.
+// zusatz: mandatory sentence of the source (e.g. the BLS note), shown small below the names in the expanded appendix
 data class QuelleLink(val name: String, val url: String? = null, val zusatz: String? = null)
 
-// Satz, den die API-Bedingungen des BLS bei abgerufenen Daten verlangen ("must clearly state", ohne Vorgabe zum Ort)
+// Sentence that the BLS API terms require for retrieved data ("must clearly state", without specifying the place)
 const val BLS_PFLICHTSATZ = "BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov."
 
-// Quellen einer Seite gesammelt am Seitenende (0.70): zugeklappt nur die graue Zeile „Quellen“ mit Pfeil, aufgeklappt
-// die Namen nebeneinander, jeder mit Link antippbar (oeffnet im Betrachter der App). Nur Quellen aufnehmen, deren
-// Bedingungen eine Nennung verlangen. Doppelte Namen erscheinen einmal.
+// Sources of a page collected at the end of the page (0.70): collapsed only the gray row „Quellen“ (sources) with arrow, expanded
+// the names side by side, each tappable with link (opens in the app's viewer). Only include sources whose
+// terms require attribution. Duplicate names appear once.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuellenAnhang(quellen: List<QuelleLink>, modifier: Modifier = Modifier, rand: androidx.compose.ui.unit.Dp = 20.dp) {

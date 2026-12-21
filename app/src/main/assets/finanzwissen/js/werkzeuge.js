@@ -1,7 +1,7 @@
 /* ============================================================
-   werkzeuge.js - interaktive Rechner.
-   Jedes Werkzeug meldet sich mit Werkzeuge.registrieren({...}) an
-   und bekommt eine Wurzel, in die es seine Bedienelemente baut.
+   werkzeuge.js - interactive calculators.
+   Each tool registers itself with Werkzeuge.registrieren({...})
+   and gets a root into which it builds its controls.
    ============================================================ */
 (function () {
   'use strict';
@@ -14,17 +14,17 @@
     W.reihenfolge.push(w.id);
   };
 
-  /** Steht der Rechner in der Hauptliste? Rechner mit land (de: deutsche Steuer- und Rentenregeln) nur beim passenden
-      Land der App, sonst unter "Andere Laender"; ohne Land der App oder ohne land am Rechner immer. */
+  /** Is the calculator in the main list? Calculators with land (de: German tax and pension rules) only for the matching
+      country of the app, otherwise under "Andere Laender" (other countries); without an app country or without land on the calculator always. */
   W.sichtbarFuer = function (t, region) {
     return !t.land || !region || t.land === region;
   };
 
-  /** Folgt der Rechner der Anzeigewaehrung? Rechner mit land (deutsches Recht) bleiben in Euro. */
+  /** Does the calculator follow the display currency? Calculators with land (German law) stay in euros. */
   W.folgtAnzeigewaehrung = function (t) { return !!t && !t.land; };
 
-  /** Rechner zu einer Sucheingabe: Treffer im Titel, in den Stichworten oder in der Unterzeile, beste zuerst.
-      Gross- und Kleinschreibung und Bindestriche zaehlen nicht ("black scholes" findet "Black-Scholes"). */
+  /** Calculators matching a search input: matches in the title, in the keywords or in the subtitle, best first.
+      Upper and lower case and hyphens do not count ("black scholes" finds "Black-Scholes"). */
   function norm(x) { return String(x || '').toLowerCase().replace(/[-–]/g, ' ').replace(/\s+/g, ' '); }
   W.finde = function (eingabe) {
     var q = norm(eingabe).trim();
@@ -40,16 +40,16 @@
     return r;
   };
 
-  /* ---------------- Bedien-Bausteine ----------------
-     Beschriftungen (label, text, Notizen) kommen schon uebersetzt vom Aufrufer (K.t).
-     o.einheit ist die deutsche Einheit (' %', ' Jahre' ...); K.mitEinheit haengt sie an
-     und setzt sie im Englischen um. */
+  /* ---------------- Control building blocks ----------------
+     Labels (label, text, notes) already come translated from the caller (K.t).
+     o.einheit is the German unit (' %', ' Jahre' ...); K.mitEinheit appends it
+     and converts it in English. */
   var ui = {};
   W.ui = ui;
 
-  /* Eingaben merken: Waehrend ein Rechner gebaut wird, steht seine Kennung in W.aktiv. Bedienelemente mit o.name holen
-     ihren letzten Wert aus K.st.werkzeugStand (localStorage der WebView) und schreiben jede Aenderung dorthin zurueck.
-     Passt ein gemerkter Wert nicht mehr (Bereich oder Auswahl geaendert), gilt die Voreinstellung. */
+  /* Remembering inputs: while a calculator is being built, its identifier is in W.aktiv. Controls with o.name fetch
+     their last value from K.st.werkzeugStand (localStorage of the WebView) and write every change back there.
+     If a remembered value no longer fits (range or selection changed), the default applies. */
   W.aktiv = null;
   function gemerkt(id, name) {
     var s = id && name && K.st.werkzeugStand && K.st.werkzeugStand[id];
@@ -64,16 +64,16 @@
       K.sichern();
     } catch (e) {}
   }
-  /** Gemerkte Eingaben eines Rechners verwerfen. */
+  /** Discard the remembered inputs of a calculator. */
   W.vergessen = function (id) {
     try { if (K.st.werkzeugStand) delete K.st.werkzeugStand[id]; K.sichern(); } catch (e) {}
   };
-  /** Gibt es gemerkte Eingaben fuer den Rechner? */
+  /** Are there remembered inputs for the calculator? */
   W.gemerkt = function (id) {
     var s = K.st.werkzeugStand && K.st.werkzeugStand[id];
     return !!(s && Object.keys(s).length);
   };
-  // Gemerkter Wert, wenn er unter den Optionen ist (mit dem Typ der Option), sonst undefined
+  // Remembered value if it is among the options (with the type of the option), otherwise undefined
   function unterOptionen(optionen, w) {
     if (w === undefined) return undefined;
     for (var i = 0; i < (optionen || []).length; i++) if (String(optionen[i].wert) === String(w)) return optionen[i].wert;
@@ -95,21 +95,21 @@
     wurzel.appendChild(f);
     function zeigen() {
       var v = parseFloat(inp.value);
-      // Einzahl bei 1: "1 Jahr" und "1 year"
+      // Singular for 1: "1 Jahr" and "1 year"
       var einheit = (v === 1 && o.einheit === ' Jahre') ? ' Jahr' : o.einheit;
       wertA.textContent = o.format ? o.format(v) : K.mitEinheit(K.z(v, o.nachkomma || 0), einheit);
     }
     inp.addEventListener('input', function () { zeigen(); merken(id, o.name, parseFloat(inp.value)); beiAenderung && beiAenderung(); });
-    // Scrollen ueber dem Regler darf den Wert nicht verstellen: ein senkrechter Zug stellt den Wert von vorher zurueck
+    // Scrolling over the slider must not change the value: a vertical drag restores the previous value
     W.reglerSchutz(inp, function () { zeigen(); merken(id, o.name, parseFloat(inp.value)); beiAenderung && beiAenderung(); });
     zeigen();
     return { knoten: inp, wert: function () { return parseFloat(inp.value); }, setzen: function (v) { inp.value = v; zeigen(); } };
   };
 
   /**
-   * Gemeinsamer Schutz fuer alle Regler. Beim Aufsetzen des Fingers wird der Wert gemerkt. Zieht der Finger ueber den
-   * Schwellwert mehr senkrecht als waagerecht, oder bricht das System die Beruehrung fuer das Scrollen ab, gilt der
-   * Wert von vorher. Ein Tipp und ein waagerechtes Ziehen bleiben unveraendert. Dazu steht im Stil touch-action: pan-y.
+   * Common protection for all sliders. When the finger touches down, the value is remembered. If the finger moves beyond the
+   * threshold more vertically than horizontally, or the system cancels the touch for scrolling, the
+   * previous value applies. A tap and a horizontal drag remain unchanged. In addition the style has touch-action: pan-y.
    */
   var SCHWELLE = 8;
   W.reglerSchutz = function (inp, zurueckGesetzt) {
@@ -135,12 +135,12 @@
     inp.addEventListener('touchmove', function (e) { var t = e.touches && e.touches[0]; if (t) bewegung(t.clientX, t.clientY); }, { passive: true });
     inp.addEventListener('touchend', function () { ende(false); });
     inp.addEventListener('touchcancel', function () { ende(true); });
-    // Maus und Stift: Pointer-Abbruch wie ein abgebrochener Zug
+    // Mouse and pen: pointer cancel like a cancelled drag
     inp.addEventListener('pointercancel', function () { ende(true); });
   };
 
-  /* Zahl aus dem Eingabefeld: Deutsch mit Dezimalkomma ("6,5", Tausenderpunkt "1.000" erlaubt, "6.5" gilt als 6,5),
-     Englisch mit Dezimalpunkt und Tausenderkomma. Leer oder kein Zahlenwert ergibt NaN. */
+  /* Number from the input field: German with decimal comma ("6,5", thousands dot "1.000" allowed, "6.5" counts as 6,5),
+     English with decimal point and thousands comma. Empty or no numeric value yields NaN. */
   W.zahlLesen = function (text) {
     var s = String(text === undefined || text === null ? '' : text).replace(/[\s\u00a0\u202f]/g, '').replace(/[\u2212\u2013]/g, '-');
     if (!s) return NaN;
@@ -149,7 +149,7 @@
     else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
     return /^-?(\d+\.?\d*|\.\d+)$/.test(s) ? parseFloat(s) : NaN;
   };
-  /* Zahl fuer das Eingabefeld: ohne Tausendertrenner, mit Dezimalkomma im Deutschen */
+  /* Number for the input field: without thousands separator, with decimal comma in German */
   W.zahlZeigen = function (v) { var t = String(v); return K.en ? t : t.replace('.', ','); };
 
   ui.zahl = function (wurzel, o, beiAenderung) {
@@ -254,7 +254,7 @@
   };
 
   /* =========================================================
-     1 - Zinseszins & Sparplan
+     1 - Compound interest & savings plan
      ========================================================= */
   W.registrieren({
     id: 'zinseszins', titel: K.t('Sparplan & Zinseszins'), kategorie: K.t('Sparen und Planen'),
@@ -291,7 +291,7 @@
   });
 
   /* =========================================================
-     2 - Sparziel: welche Rate brauche ich?
+     2 - Savings goal: which rate do I need?
      ========================================================= */
   W.registrieren({
     id: 'sparziel', titel: K.t('Sparziel rückwärts rechnen'), kategorie: K.t('Sparen und Planen'),
@@ -311,7 +311,7 @@
           { wert: K.eurKurz(ein), label: K.t('Summe der Einzahlungen') },
           { wert: K.eurKurz(ziel.wert() - ein), label: K.t('Beitrag der Rendite'), farbe: 'blau' }
         ]);
-        // Wie stark haengt die Rate an der Zeit?
+        // How strongly does the rate depend on time?
         var pkt = [];
         for (var j = 5; j <= 45; j += 1) pkt.push([j, R.rateFuerZiel(ziel.wert(), start.wert(), zins.wert(), j)]);
         bild.zeige({
@@ -326,7 +326,7 @@
   });
 
   /* =========================================================
-     3 - Kaufkraft / Inflation
+     3 - Purchasing power / inflation
      ========================================================= */
   W.registrieren({
     id: 'inflation', titel: K.t('Kaufkraft und Inflation'), kategorie: K.t('Sparen und Planen'),
@@ -371,7 +371,7 @@
   });
 
   /* =========================================================
-     4 - Kostenfresser: TER und Gebuehren
+     4 - Cost eaters: TER and fees
      ========================================================= */
   W.registrieren({
     id: 'kosten', titel: K.t('Laufende Kosten im Vergleich'), kategorie: K.t('Kosten und Steuern'),
@@ -409,7 +409,7 @@
   });
 
   /* =========================================================
-     5 - Verlust und Erholung
+     5 - Loss and recovery
      ========================================================= */
   W.registrieren({
     id: 'erholung', titel: K.t('Verlust und Erholung'), kategorie: K.t('Risiko'),
@@ -443,7 +443,7 @@
   });
 
   /* =========================================================
-     6 - Abgeltungsteuer
+     6 - Flat withholding tax
      ========================================================= */
   W.registrieren({
     id: 'abgeltungsteuer', land: 'de', titel: K.t('Steuer auf Kapitalerträge'), kategorie: K.t('Kosten und Steuern'),
@@ -459,7 +459,7 @@
           { wert: 0, text: K.t('Einzelaktie, Anleihe, Zinsen (keine)') }
         ]
       }, rechnen);
-      // Pauschbetrag des laufenden Jahres aus der Jahrestabelle (R.pauschbetragFuer)
+      // Saver's allowance of the current year from the annual table (R.pauschbetragFuer)
       var pb = R.pauschbetragFuer(R.jahr());
       var pausch = ui.schalter(w, { name: 'pausch', label: K.t('Sparer-Pauschbetrag'), wert: v.pausch !== undefined ? v.pausch : pb.einzeln, optionen: [{ wert: 0, text: K.t('schon verbraucht') }, { wert: pb.einzeln, text: K.t('einzeln {0}', K.eur(pb.einzeln, 0)) }, { wert: pb.paar, text: K.t('zusammen {0}', K.eur(pb.paar, 0)) }] }, rechnen);
       var kirche = ui.schalter(w, { name: 'kirche', label: K.t('Kirchensteuer'), wert: v.kirche || 0, optionen: [{ wert: 0, text: K.t('keine') }, { wert: 8, text: K.t('8 % (BW, BY)') }, { wert: 9, text: K.t('9 % (übrige)') }] }, rechnen);
@@ -490,7 +490,7 @@
   });
 
   /* =========================================================
-     7 - Entnahmeplan
+     7 - Withdrawal plan
      ========================================================= */
   W.registrieren({
     id: 'entnahme', titel: K.t('Entnahmeplan und 4-Prozent-Regel'), kategorie: K.t('Ruhestand'),
@@ -504,7 +504,7 @@
       var jahre = ui.schieber(w, { name: 'jahre', label: K.t('Zeitraum'), min: 10, max: 50, schritt: 1, wert: v.jahre || 35, einheit: ' Jahre' }, verzoegert);
       var erg = ui.ergebnis(w);
       var bild = ui.platz(w);
-      // 2.000 Pfade brauchen einen Moment: beim Ziehen eines Reglers rechnet die Seite erst nach einer kurzen Pause
+      // 2,000 paths take a moment: while a slider is dragged, the page only computes after a short pause
       var wartet = null;
       function verzoegert() { clearTimeout(wartet); wartet = setTimeout(rechnen, 120); }
       function rechnen() {
@@ -547,7 +547,7 @@
   });
 
   /* =========================================================
-     8 - Positionsgroesse
+     8 - Position size
      ========================================================= */
   W.registrieren({
     id: 'position', titel: K.t('Positionsgröße und Risiko'), kategorie: K.t('Risiko'),
@@ -567,7 +567,7 @@
           { wert: K.eur(p.verlust, 0), label: K.t('Verlust am Stop'), farbe: 'rot' },
           { wert: K.pro(p.anteil, 1), label: K.t('Anteil am Depot') }
         ]);
-        // Wie oft kann man hintereinander verlieren?
+        // How often can you lose in a row?
         var reihe = [], v2 = 100;
         for (var i = 0; i <= 20; i++) { reihe.push([i, v2]); v2 *= (1 - risiko.wert() / 100); }
         var nach20 = reihe[20][1];   // Depot nach genau zwanzig Verlusten

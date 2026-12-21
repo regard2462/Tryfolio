@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- www.bundesbank.de nutzt die Telekom Security TLS ECC Root 2020 (SHA-256 578AF4DE D0853F4E 5998DB4A EAF9CBEA
-     8D945F60 B620A38D 1A3C13B2 BC7BA8E1, Mozilla- und JDK-Wurzelliste), die Android erst ab 16 mitbringt. Nur fuer
-     diesen Host kommt sie zu den Systemwurzeln hinzu; alle anderen Verbindungen bleiben unveraendert. -->
+<!-- www.bundesbank.de uses the Telekom Security TLS ECC Root 2020 (SHA-256 578AF4DE D0853F4E 5998DB4A EAF9CBEA
+     8D945F60 B620A38D 1A3C13B2 BC7BA8E1, Mozilla and JDK root list), which Android only ships from 16 on. Only for
+     this host is it added to the system roots; all other connections remain unchanged. -->
 <network-security-config>
     <domain-config>
         <domain includeSubdomains="false">www.bundesbank.de</domain>
@@ -10,11 +10,11 @@
             <certificates src="@raw/telekom_security_tls_ecc_root_2020" />
         </trust-anchors>
     </domain-config>
-    <!-- mcd.om (Boerse Maskat) sendet nur das Serverzertifikat, nicht das Zwischenzertifikat von DigiCert Global G2 TLS RSA
-         SHA256 2020 CA1 (SHA-256 C8025F9F C65FDFC9 5B3CA8CC 7867B9A5 87B52779 73957917 463FC813 D0B625A9, ausgestellt von
-         DigiCert Global Root G2, Adresse aus dem Serverzertifikat, cacerts.digicert.com). Nur fuer diesen Host kommt es zu den
-         Systemwurzeln hinzu; Ablauf und Hostname des Serverzertifikats prueft Android weiter, alle anderen Verbindungen bleiben
-         unveraendert. -->
+    <!-- mcd.om (Muscat exchange) sends only the server certificate, not the intermediate certificate of DigiCert Global G2 TLS RSA
+         SHA256 2020 CA1 (SHA-256 C8025F9F C65FDFC9 5B3CA8CC 7867B9A5 87B52779 73957917 463FC813 D0B625A9, issued by
+         DigiCert Global Root G2, address from the server certificate, cacerts.digicert.com). Only for this host is it added to the
+         system roots; Android still checks expiry and host name of the server certificate, all other connections remain
+         unchanged. -->
     <domain-config>
         <domain includeSubdomains="true">mcd.om</domain>
         <trust-anchors>
@@ -22,9 +22,9 @@
             <certificates src="@raw/digicert_global_g2_tls_rsa_2020_ca1" />
         </trust-anchors>
     </domain-config>
-    <!-- dsebd.org (alter Auftritt der Boerse Dhaka) sendet das Zwischenzertifikat Sectigo Public Server Authentication CA DV R36
-         nicht mit (SHA-256 8C54C334 B66BA4E4 26772AF4 A3F9136C 19A1AEC7 29FDB28C 535C07A5 A4EF22E0, Adresse aus dem Serverzertifikat,
-         crt.sectigo.com). Es gilt nur fuer diesen Host zusaetzlich zu den Systemwurzeln. -->
+    <!-- dsebd.org (old site of the Dhaka exchange) does not send the intermediate certificate Sectigo Public Server Authentication CA DV R36
+         (SHA-256 8C54C334 B66BA4E4 26772AF4 A3F9136C 19A1AEC7 29FDB28C 535C07A5 A4EF22E0, address from the server certificate,
+         crt.sectigo.com). It applies only to this host in addition to the system roots. -->
     <domain-config>
         <domain includeSubdomains="true">dsebd.org</domain>
         <trust-anchors>
@@ -32,10 +32,10 @@
             <certificates src="@raw/sectigo_public_server_authentication_ca_dv_r36" />
         </trust-anchors>
     </domain-config>
-    <!-- fsma.be (belgische Aufsicht FSMA) sendet nur das Serverzertifikat, nicht das Zwischenzertifikat GlobalSign GCC R46 OV TLS CA 2025
-         (SHA-256 D160E2DE 4E56CB10 B66C1CB0 ADCB79CF 93C78DCD 9DB30C20 18220262 C04063F9, ausgestellt von GlobalSign Root R46, Adresse aus
-         dem Serverzertifikat, secure.globalsign.com). Android laedt es nicht nach. Es gilt nur fuer diesen Host und seine Unterdomains
-         zusaetzlich zu den Systemwurzeln; Ablauf und Hostname des Serverzertifikats prueft Android weiter. -->
+    <!-- fsma.be (Belgian supervisor FSMA) sends only the server certificate, not the intermediate certificate GlobalSign GCC R46 OV TLS CA 2025
+         (SHA-256 D160E2DE 4E56CB10 B66C1CB0 ADCB79CF 93C78DCD 9DB30C20 18220262 C04063F9, issued by GlobalSign Root R46, address from
+         the server certificate, secure.globalsign.com). Android does not fetch it. It applies only to this host and its subdomains
+         in addition to the system roots; Android still checks expiry and host name of the server certificate. -->
     <domain-config>
         <domain includeSubdomains="true">fsma.be</domain>
         <trust-anchors>

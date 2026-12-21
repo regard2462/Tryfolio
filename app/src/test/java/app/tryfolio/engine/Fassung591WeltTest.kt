@@ -10,9 +10,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.91: Regierungsmitglieder ueber OGE und Weisses Haus (278-T), SEC Form 144 und Schedule 13D/13G,
-// Sri Lanka (CSE), Oman (MCD) und selbst importierte Meldungen aus Aegypten, Nigeria und Kuwait.
-// Die Beispiele sind gekuerzte echte Vorlagen; die SEC-Beispiele folgen dem dokumentierten XML-Format.
+// Version 5.91: government members via OGE and White House (278-T), SEC Form 144 and Schedule 13D/13G,
+// Sri Lanka (CSE), Oman (MCD) and self-imported reports from Egypt, Nigeria and Kuwait.
+// The examples are shortened real templates; the SEC examples follow the documented XML format.
 class Fassung591WeltTest {
 
     @Test fun ogeListe() {
@@ -40,7 +40,7 @@ class Fassung591WeltTest {
         assertEquals("2025-05-08", w[0].tag)
         assertEquals("2025-06-08", w[1].tag)
 
-        // Einarbeiten: eine Person je Kennung, Meldungen einmal, gelesene bleiben
+        // Merge: one person per ID, reports once, read ones stay
         var d = RegierungOge.einarbeiten(RegierungOge.Datei(), liste + w, 1L)
         assertEquals(4, d.personen.size)
         d = RegierungOge.eintragen(d, "kupor-scott", liste[0].pdf, RegierungOge.Bericht("Kupor, Scott Aaron", "Director", "2026-09-21", emptyList()))
@@ -51,7 +51,7 @@ class Fassung591WeltTest {
         assertEquals("Office of Personnel Management", kupor.behoerde)
     }
 
-    // Kopf der Integrity.gov-Ausgabe, wie PdfText ihn liest.
+    // Header of the Integrity.gov output as PdfText reads it.
     private val kopf = listOf(
         "Kupor, Scott Aaron - Page 1", "Periodic Transaction Report | U.S. Office of Government Ethics; 5 C.F.R. part 2634 (Updated February 2024)",
         "Periodic Transaction Report (OGE Form 278-T)", "Filer's Information", "Kupor, Scott Aaron", "Director, Office of Personnel Management",
@@ -60,7 +60,7 @@ class Fassung591WeltTest {
     )
 
     @Test fun bericht278t() {
-        // Zellen einzeln (OGE)
+        // Cells individually (OGE)
         val kupor = kopf + listOf(
             "Kupor, Scott Aaron - Page 2", "Endnotes", "#", "DESCRIPTION", "TYPE", "DATE", "NOTIFICATION", "RECEIVED OVER", "30 DAYS AGO", "AMOUNT",
             "1", "Airbnb Inc. Class A Common Stock (ABNB)", "See Endnote", "Sale", "09/21/2026", "No", "$250,001 -", "$500,000",
@@ -82,7 +82,7 @@ class Fassung591WeltTest {
         assertEquals("OKTA", b.geschaefte[1].k)
         assertEquals(5_000_000L, b.geschaefte[1].bis)
 
-        // Nummer und Beschreibung in einer Zeile, Tag und Hinweis zusammen (Weisses Haus), Kuerzel vorn (Fonds)
+        // Number and description in one line, day and note together (White House), ticker in front (funds)
         val borg = kopf + listOf(
             "# DESCRIPTION", "TYPE", "DATE", "NOTIFICATION", "RECEIVED OVER", "30 DAYS AGO", "AMOUNT",
             "1 NVIDIA Corp. (NVDA)", "Sale", "04/10/2025 No", "$1,001 - $15,000",
@@ -114,7 +114,7 @@ class Fassung591WeltTest {
         assertEquals("BRK.B", RegierungOge.kuerzel("Berkshire Hathaway Inc. Class B (BRK.B)"))
         assertNull(RegierungOge.kuerzel("Arthur Ventures IV, LP (Roth IRA)"))
 
-        // Darstellung wie beim Kongress: ungelesene Meldungen ohne Geschaefte
+        // Display as for Congress: unread reports without transactions
         val p = RegierungOge.Person("kupor-scott", "Scott Kupor", meldungen = listOf(
             RegierungOge.Meldung("a.pdf", "2026-10-24", gelesen = true, geschaefte = l),
             RegierungOge.Meldung("b.pdf", "2026-09-01"),
@@ -207,7 +207,7 @@ class Fassung591WeltTest {
         assertEquals(5_200_000.0, a[0].n, 1e-9)
         assertEquals("2026-02-20", a[0].tag)
 
-        // Je Halter die juengste Meldung, groesste zuerst; angekuendigte Verkaeufe nach Tag
+        // Per holder the latest report, largest first; announced sales by day
         val s = SecFormen.Stand(verkaeufe = v, halter = h + a + h[0].copy(a = "alt", anteil = 7.0, gemeldet = "2025-02-10"))
         val gross = SecFormen.grossaktionaere(s)
         assertEquals(3, gross.size)
@@ -262,12 +262,12 @@ class Fassung591WeltTest {
         assertEquals("75.038", o[0].t)
         assertEquals("2026-10-26", o[0].d)
         assertEquals("محمد", InsiderWelt.mcdLesen(mcd, "OM0000001152", "2026-10-26")[0].p)
-        // Derselbe Eintrag am naechsten Tag hat dieselbe Kennung
+        // The same entry on the next day has the same ID
         assertEquals(o[0].id, InsiderWelt.mcdLesen(mcd, "OM0000009569", "2026-10-27")[0].id)
     }
 
     @Test fun importeWelt() {
-        // Nigeria: Formular wie bei der MAR, Text wie PdfText ihn liefert (zerfallene Zahlen)
+        // Nigeria: form as under MAR, text as PdfText delivers it (broken-up numbers)
         val ngx = "Lagos, 1 st October 2026 Notification of Share Dealing by Insiders Bello A. Abdullahi Company Secretary 1. Details of the Director/Insider " +
             "a) Name Saheed Lasisi 2. Reason for the notification a) Position/status Executive Director b) Initial notification/Amendment Initial notification " +
             "3. Details of the issuer a) Name Nigerian Aviation Handling Company Plc b) Legal Entity Identifier 1 4. Details of the transaction(s): to be repeated " +
@@ -295,12 +295,12 @@ class Fassung591WeltTest {
         assertEquals("2026-10-02", n2.d)
         assertEquals("A", n2.r)
 
-        // Katar: die Seite der Boerse ist keine Importquelle (Verlinken nur mit schriftlicher Zustimmung)
+        // Qatar: the exchange's page is not an import source (linking only with written consent)
         val qse = """<html><body><table border="1" id="TickerTD"><tr><td>Qatar National Bank</td><td>QNBK</td>
             <td>Max Muster</td><td>12,000</td><td>0</td></tr></table>qe.com.qa Insider</body></html>"""
         assertTrue(RegisterImport.erkennen(qse.toByteArray(), java.time.LocalDate.of(2026, 10, 26)) !is RegisterImport.Ergebnis.Insider)
 
-        // Kuwait: einzelnes Formular als Webseite
+        // Kuwait: single form as web page
         val kw = """<html><head><title>Boursa Kuwait</title></head><body><h2>Insider Disclosures</h2><table>
             <tr><td>Company Name</td><td>National Bank of Kuwait</td></tr><tr><td>Symbol</td><td>NBK</td></tr>
             <tr><td>Insider Name</td><td>Ahmad Example</td></tr><tr><td>Position</td><td>Board Member</td></tr>
@@ -317,7 +317,7 @@ class Fassung591WeltTest {
         assertEquals(98_500.0, kg.wert, 1e-6)
         assertEquals("2026-10-20", kg.d)
 
-        // Aegypten: Tagesbericht, je Geschaeft Firma, Person, Beziehung, Art, Menge, Preis
+        // Egypt: daily report, per transaction company, person, relationship, type, quantity, price
         val egx = listOf(
             "Trading of Insiders, Major Shareholders & Their Related Parties", "Date: 22/10/2026",
             "Commercial International Bank (Egypt)", "Ahmed Example", "Board Member", "Buy", "15,000", "82.50",
@@ -333,9 +333,9 @@ class Fassung591WeltTest {
         assertEquals("V", eg[1].art)
         assertEquals("N", eg[1].r)
 
-        // Unbekanntes erkennt dieser Teil nicht
+        // This part does not recognize the unknown
         assertNull(RegisterImportWelt.erkennen("<html><body>nichts</body></html>".toByteArray(), java.time.LocalDate.of(2026, 10, 26)))
-        // NGX gehoert nicht zu den Quellen
+        // NGX is not one of the sources
         assertEquals(11, RegisterImportWelt.QUELLEN.size)
     }
 }

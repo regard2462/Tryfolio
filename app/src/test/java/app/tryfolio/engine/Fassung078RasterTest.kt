@@ -12,8 +12,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Auswahlraster im Aktienfinder (0.78) mit erfundenen Werten: Rangsumme, Anteilsgrenzen, „mindestens n von m“, Spitze,
-// Felder aus den Jahresabschluessen und die neun Vorlagen.
+// Selection grid in the stock finder (0.78) with invented values: rank sum, share limits, „mindestens n von m“ (at least n of m), top group,
+// fields from the annual statements and the nine presets.
 class Fassung078RasterTest {
 
     private val jetzt = LocalDate.of(2026, 6, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -31,7 +31,7 @@ class Fassung078RasterTest {
 
     private fun pruefen(liste: List<Aktienfinder.Daten>, id: String) = FinderRaster.pruefen(liste, v(id).grenzen, v(id), jetzt)
 
-    // ------------------------------------------------------------ Bausteine
+    // ------------------------------------------------------------ Building blocks
 
     @Test
     fun raengeMitGleichstand() {
@@ -40,7 +40,7 @@ class Fassung078RasterTest {
         assertEquals(1.5, r.getValue("C"), 1e-9)
         assertEquals(3.0, r.getValue("D"), 1e-9)
         assertEquals(4.0, r.getValue("B"), 1e-9)
-        // Aufsteigend: der kleinste Wert ist der beste
+        // Ascending: the smallest value is the best
         assertEquals(1.0, FinderRaster.raenge(mapOf("A" to 30.0, "B" to 10.0), oben = false).getValue("B"), 1e-9)
     }
 
@@ -50,7 +50,7 @@ class Fassung078RasterTest {
         val kapital = mapOf("A" to 40.0, "B" to 10.0, "C" to 25.0)
         val s = FinderRaster.rangsumme(listOf(rendite to true, kapital to true))
         assertEquals(setOf("A", "B", "C"), s.keys)
-        // A: Rang 2 + 1, C: 1 + 2, B: 3 + 3. OHNE zaehlt nicht mit und verschiebt keinen Rang
+        // A: rank 2 + 1, C: 1 + 2, B: 3 + 3. OHNE does not count and does not shift any rank
         assertEquals(3.0, s.getValue("A"), 1e-9)
         assertEquals(3.0, s.getValue("C"), 1e-9)
         assertEquals(6.0, s.getValue("B"), 1e-9)
@@ -63,7 +63,7 @@ class Fassung078RasterTest {
         assertEquals(3.0, FinderRaster.schwelle(werte, 0.3)!!, 1e-9)
         assertEquals(4.0, FinderRaster.schwelle(werte, 0.4)!!, 1e-9)
         assertEquals(8.0, FinderRaster.schwelle(werte, 0.3, oben = true)!!, 1e-9)
-        // Aufgerundet: 30 % von sieben Werten sind drei
+        // Rounded up: 30 % of seven securities are three
         assertEquals(3.0, FinderRaster.schwelle((1..7).map { it.toDouble() }, 0.3)!!, 1e-9)
         assertNull(FinderRaster.schwelle(listOf(1.0, 2.0, 3.0, 4.0), 0.5))
     }
@@ -84,11 +84,11 @@ class Fassung078RasterTest {
         val w = mapOf("A" to 5.0, "B" to 9.0, "C" to 7.0, "D" to 9.0)
         assertEquals(setOf("B", "D"), FinderRaster.spitze(w, 2, oben = true))
         assertEquals(setOf("A", "C"), FinderRaster.spitze(w, 2, oben = false))
-        // Gleichstand: der Schluessel entscheidet
+        // Tie: the key decides
         assertEquals(setOf("B"), FinderRaster.spitze(w, 1, oben = true))
     }
 
-    // ------------------------------------------------------------ Felder aus den Jahresabschluessen
+    // ------------------------------------------------------------ Fields from the annual financial statements
 
     private fun jahre() = listOf(
         Qualitaet.Jahr("2023-12-31", "USD", nettogewinn = 80.0, umsatz = 1800.0),
@@ -109,30 +109,30 @@ class Fassung078RasterTest {
         assertEquals(50.0, w.getValue(Feld.NETTO_UMLAUF), 1e-9)
         assertEquals(4.8, w.getValue(Feld.KCF), 1e-9)
         assertEquals(8.0, w.getValue(Feld.KFCF), 1e-9)
-        // EBIT 200 durch Unternehmenswert 1200 + 400 - 300 und durch Nettoumlaufvermoegen ohne Kasse (1500 - 500 - 300 = 700) plus Sachanlagen 600 (0.90)
+        // EBIT 200 divided by enterprise value 1200 + 400 - 300 and by net working capital without cash (1500 - 500 - 300 = 700) plus property, plant and equipment 600 (0.90)
         assertEquals(200.0 / 1300.0 * 100.0, w.getValue(Feld.GEWINNRENDITE), 1e-9)
         assertEquals(200.0 / 1300.0 * 100.0, w.getValue(Feld.KAPITALRENDITE), 1e-9)
     }
 
     @Test
     fun bilanzWerteOhneGrundlageFehlen() {
-        // Abruf ohne die neuen Felder: keine Renditen der Zauberformel, der Rest steht
+        // Fetch without the new fields: no returns of the magic formula, the rest stands
         val alt = FinderRaster.bilanzWerte(jahre(), 1200.0, 1.25, mitNeuenFeldern = false, jetzt = jetzt)
         assertNull(alt[Feld.GEWINNRENDITE])
         assertNull(alt[Feld.KAPITALRENDITE])
         assertNotNull(alt[Feld.KUV])
-        // Ohne Kasse und ohne Sachanlagen wird nichts geschaetzt; fehlende Schulden zaehlen als null
+        // Without cash and without property, plant and equipment nothing is estimated; missing debt counts as zero
         val j = jahre()
         val ohne = FinderRaster.bilanzWerte(j.dropLast(1) + j.last().copy(kasse = null, sachanlagen = null), 1200.0, 1.25, true, jetzt)
         assertNull(ohne[Feld.GEWINNRENDITE])
         assertNull(ohne[Feld.KAPITALRENDITE])
         val schuldenfrei = FinderRaster.bilanzWerte(j.dropLast(1) + j.last().copy(gesamtschulden = null), 1200.0, 1.25, true, jetzt)
         assertEquals(200.0 / 900.0 * 100.0, schuldenfrei.getValue(Feld.GEWINNRENDITE), 1e-9)
-        // Verlust im Schnitt, nur zwei Jahre oder eine Luecke in der Reihe: kein KGV auf den Schnitt
+        // Loss on average, only two years or a gap in the series: no P/E on the average
         assertNull(FinderRaster.bilanzWerte(j.map { it.copy(nettogewinn = -50.0) }, 1200.0, 1.25, true, jetzt)[Feld.KGV_SCHNITT3])
         assertNull(FinderRaster.bilanzWerte(j.takeLast(2), 1200.0, 1.25, true, jetzt)[Feld.KGV_SCHNITT3])
         assertNull(FinderRaster.bilanzWerte(listOf(j[0].copy(ende = "2021-12-31"), j[1], j[2]), 1200.0, 1.25, true, jetzt)[Feld.KGV_SCHNITT3])
-        // Ohne Boersenwert nur, was ihn nicht braucht; ein altes letztes Jahr gibt nichts her
+        // Without market value only what does not need it; an old last year yields nothing
         val ohneWert = FinderRaster.bilanzWerte(j, null, 1.25, true, jetzt)
         assertEquals(setOf(Feld.UMSATZ, Feld.MARGE, Feld.KAPITALRENDITE), ohneWert.keys)
         assertTrue(FinderRaster.bilanzWerte(j, 1200.0, 1.25, true, jetzt + 900L * 86_400_000L).isEmpty())
@@ -150,7 +150,7 @@ class Fassung078RasterTest {
         val j = Qualitaet.lesen(text).single()
         assertEquals(600.0, j.sachanlagen!!, 1e-9)
         assertEquals(400.0, j.gesamtschulden!!, 1e-9)
-        // Kasse samt kurzfristigen Anlagen geht vor
+        // Cash including short-term investments takes precedence
         assertEquals(300.0, j.kasse!!, 1e-9)
         listOf("annualNetPPE", "annualTotalDebt", "annualCashCashEquivalentsAndShortTermInvestments", "annualCashAndCashEquivalents")
             .forEach { assertTrue(it, it in Qualitaet.FELDER) }
@@ -162,22 +162,22 @@ class Fassung078RasterTest {
         assertTrue(FinderBilanz.gueltig(alt, jetzt))
         assertFalse(FinderBilanz.aktuell(alt, jetzt))
         assertTrue(FinderBilanz.aktuell(FinderBilanz.eintrag(jahre(), jetzt), jetzt))
-        // Ohne Jahre gibt es nichts nachzuholen
+        // Without years there is nothing to catch up on
         assertTrue(FinderBilanz.aktuell(FinderBilanz.Eintrag(jetzt - 86_400_000L), jetzt))
-        // Der Feldstand ueberlebt Schreiben und Lesen
+        // The field state survives writing and reading
         val zurueck = FinderBilanz.lesen(FinderBilanz.schreiben(mapOf("A" to FinderBilanz.eintrag(jahre(), jetzt), "B" to alt), jetzt))
         assertEquals(FinderBilanz.SCORE_STAND, zurueck.getValue("A").f)
         assertEquals(0, zurueck.getValue("B").f)
     }
 
-    // ------------------------------------------------------------ Vorlagen
+    // ------------------------------------------------------------ Templates
 
     @Test
     fun grahamDefensiv() {
         fun w(kgv3: Double, umsatz: Double) = mapOf(Feld.KGV_SCHNITT3 to kgv3, Feld.UMSATZ to umsatz)
         val liste = listOf(
             d("JA", werte = w(12.0, 2e9), kbv = 1.4),
-            // KGV und KBV je in der Grenze, das Produkt 15 mal 1,5 = 22,5 gerade noch
+            // P/E and P/B each within the limit, the product 15 times 1.5 = 22.5 only just
             d("RAND", werte = w(15.0, 2e9), kbv = 1.5),
             d("PRODUKT", werte = w(14.0, 2e9), kbv = 1.7),
             d("KLEIN", werte = w(10.0, 5e8), kbv = 1.0),
@@ -192,7 +192,7 @@ class Fassung078RasterTest {
         assertEquals(Pruefung.NEIN, p["KLEIN"])
         assertEquals(Pruefung.NEIN, p["TEUER"])
         assertEquals(Pruefung.OFFEN, p["OFFEN"])
-        // Fuer Banken gibt es keine Jahresabschluesse zu laden: nicht offen, sondern ausgeschieden
+        // There are no annual statements to load for banks: not open but eliminated
         assertEquals(Pruefung.NEIN, p["BANK"])
         assertEquals(16.8, FinderVorlagen.wert(liste[0], Feld.GRAHAM_PRODUKT)!!, 1e-9)
     }
@@ -212,7 +212,7 @@ class Fassung078RasterTest {
             d("A", werte = w(12.0, 40.0)), d("B", werte = w(8.0, 10.0)), d("C", werte = w(20.0, 60.0)), d("D", werte = w(15.0, 15.0)),
             d("VERLUST", werte = w(-3.0, -5.0)),
             d("BANK", branche = "BANKEN", werte = w(50.0, 90.0)), d("STROM", branche = "VERSORGER", werte = w(50.0, 90.0)),
-            // Branche des Katalogs passt, der Sektor von Yahoo nennt einen Finanzwert bzw. Versorger
+            // The catalogue's industry fits, Yahoo's sector states a financial company or utility
             d("FINANZ", branche = "HOLDINGS", sektor = "Financial Services", werte = w(50.0, 90.0)),
             d("WASSER", branche = "UMWELT", sektor = "Utilities", werte = w(50.0, 90.0)),
             d("OFFEN", mitAbschluss = false),
@@ -221,11 +221,11 @@ class Fassung078RasterTest {
         assertEquals(2, z.rang.size)
         val f = Aktienfinder.Filter(grenzen = z.grenzen, vorlage = z.id)
         val a = Aktienfinder.auswahlGeprueft(Aktienfinder.bewerten(liste), f, Aktienfinder.Sortierung.Rang(z.rang), jetzt)
-        // C: 1 + 1, A: 3 + 2, D: 2 + 3, B: 4 + 4; A vor D bei gleicher Summe nach dem Kuerzel. Ungepruefte ans Ende
+        // C: 1 + 1, A: 3 + 2, D: 2 + 3, B: 4 + 4; A before D with an equal sum by symbol. Unchecked ones at the end
         assertEquals(listOf("C", "A", "D", "B", "OFFEN"), a.liste.map { it.symbol })
         listOf("VERLUST", "BANK", "STROM", "FINANZ", "WASSER").forEach { assertEquals(it, Pruefung.NEIN, a.pruefung[it]) }
         assertEquals(Pruefung.OFFEN, a.pruefung["OFFEN"])
-        // Der Export nimmt nur sicher passende Werte
+        // The export takes only securely matching values
         assertEquals(listOf("C", "A", "D", "B"), FinderExport.treffer(a.liste, a.pruefung).map { it.symbol })
     }
 
@@ -234,13 +234,13 @@ class Fassung078RasterTest {
         fun w(hoch: Double, kfcf: Double? = null, kuv: Double? = null) =
             listOfNotNull(Feld.HOCH52 to hoch, kfcf?.let { Feld.KFCF to it }, kuv?.let { Feld.KUV to it }).toMap()
         val liste = listOf(
-            // KGV und KUV guenstig
+            // P/E and P/S cheap
             d("ZWEI", insider = 20, kgv = 9.0, kbv = 2.0, werte = w(-60.0, kfcf = 30.0, kuv = 0.7)),
-            // Nur das KBV
+            // Only the P/B
             d("EINS", insider = 20, kgv = 25.0, kbv = 0.8, werte = w(-60.0, kfcf = 30.0, kuv = 3.0)),
-            // Eins erfuellt, die Jahresabschluesse fehlen noch: offen
+            // One met, the annual statements still missing: open
             d("WARTET", insider = 20, kgv = 9.0, kbv = 2.0, werte = w(-60.0), mitAbschluss = false),
-            // Zwei aus dem Sammelabruf erfuellt: sicher, auch ohne Jahresabschluesse
+            // Two from the batch fetch met: certain, even without annual statements
             d("SCHON", insider = 20, kgv = 9.0, kbv = 0.8, werte = w(-60.0), mitAbschluss = false),
             d("VERKAUF", insider = -10, kgv = 9.0, kbv = 0.8, werte = w(-60.0)),
             d("KEINE", kgv = 9.0, kbv = 0.8, werte = w(-60.0)),
@@ -253,24 +253,24 @@ class Fassung078RasterTest {
         assertEquals(Pruefung.OFFEN, p["WARTET"])
         assertEquals(Pruefung.JA, p["SCHON"])
         listOf("VERKAUF", "KEINE", "HOCH", "KLEIN").forEach { assertEquals(it, Pruefung.NEIN, p[it]) }
-        // Eine abgewaehlte Wahlgrenze: zwei der uebrigen drei
+        // One optional limit deselected: two of the remaining three
         val g = v("GALLEA").grenzen.filter { !(it.wahl && it.feld == Feld.KUV) }
         assertEquals(Pruefung.NEIN, FinderRaster.pruefen(liste, g, v("GALLEA"), jetzt)["ZWEI"])
     }
 
     @Test
     fun anteilsgrenzenDreman() {
-        // Zehn Werte mit KGV 10, KBV 1 bis 10 und Kurs-Cashflow 10 bis 1: je die niedrigsten vier
+        // Ten securities with P/E 10, P/B 1 to 10 and price to cash flow 10 to 1: the lowest four each
         val liste = (1..10).map { i -> d("W$i", kgv = 10.0, kbv = i.toDouble(), werte = mapOf(Feld.KCF to (11 - i).toDouble())) } +
             d("TEUER", kgv = 20.0, kbv = 0.5, werte = mapOf(Feld.KCF to 0.5))
         val nurKbv = FinderRaster.pruefen(liste, v("DREMAN").grenzen.filter { it.feld != Feld.KCF }, v("DREMAN"), jetzt)
-        // TEUER zaehlt in der Schwelle mit (KBV 0,5), scheidet aber am KGV aus: elf Werte, 40 % sind fuenf, also bis KBV 4
+        // TEUER counts in the threshold (P/B 0.5) but is eliminated on P/E: eleven securities, 40 % are five, so up to P/B 4
         assertEquals(listOf("W1", "W2", "W3", "W4"), liste.filter { nurKbv[it.symbol] == Pruefung.JA }.map { it.symbol })
-        // Beide Anteile zusammen schliessen sich hier aus
+        // Both shares together are mutually exclusive here
         assertTrue(pruefen(liste, "DREMAN").values.none { it == Pruefung.JA })
-        // Zu wenige Werte fuer einen Anteil: ausgeschieden
+        // Too few securities for a share: eliminated
         assertTrue(pruefen(liste.take(3), "DREMAN").values.all { it == Pruefung.NEIN })
-        // Fehlen die Jahresabschluesse noch, bleiben die Werte offen, die das KBV schon bestehen
+        // If the annual statements are still missing, the securities that already pass the P/B stay open
         val wartend = pruefen(liste.take(10).map { it.copy(mitAbschluss = false, werte = emptyMap()) }, "DREMAN")
         assertEquals(listOf("W1", "W2", "W3", "W4"), liste.filter { wartend[it.symbol] == Pruefung.OFFEN }.map { it.symbol })
         assertEquals(6, wartend.values.count { it == Pruefung.NEIN })
@@ -280,15 +280,15 @@ class Fassung078RasterTest {
     fun oShaughnessyUndNeff() {
         val liste = (1..10).map { i -> d("W$i", werte = mapOf(Feld.KUV to i * 0.5), boersenwert = if (i == 2) 5e8 else 3e9) }
         val p = pruefen(liste, "OSHAUGHNESSY")
-        // Die niedrigsten 30 % sind W1 bis W3, W2 ist zu klein
+        // The lowest 30 % are W1 to W3, W2 is too small
         assertEquals(listOf("W1", "W3"), liste.filter { p[it.symbol] == Pruefung.JA }.map { it.symbol })
         val neff = (1..10).map { i ->
             d("N$i", kgv = 5.0 + i, dividende = if (i == 1) 1.0 else 3.0, mitDetails = true, werte = mapOf(Feld.GEWINN_FUENF to if (i == 3) 4.0 else 9.0))
         }
         val pn = pruefen(neff, "NEFF")
-        // KGV unter den niedrigsten 40 %: N1 bis N4; N1 zahlt zu wenig Dividende, N3 waechst zu langsam
+        // P/E among the lowest 40 %: N1 to N4; N1 pays too little dividend, N3 grows too slowly
         assertEquals(listOf("N2", "N4"), neff.filter { pn[it.symbol] == Pruefung.JA }.map { it.symbol })
-        // Ohne Profil ist das Wachstum noch offen
+        // Without a profile the growth is still open
         assertEquals(Pruefung.OFFEN, pruefen(neff.map { it.copy(mitDetails = false, werte = emptyMap()) }, "NEFF")["N2"])
     }
 
@@ -308,8 +308,8 @@ class Fassung078RasterTest {
 
     @Test
     fun dividendenHunde() {
-        // Zwoelf Werte: Rendite 1 bis 12 %, Kurs 120 bis 10. Die zehn hoechsten Renditen sind W3 bis W12, davon die fuenf
-        // niedrigsten Kurse W8 bis W12
+        // Twelve securities: yield 1 to 12 %, price 120 to 10. The ten highest yields are W3 to W12, of those the five
+        // lowest prices W8 to W12
         val liste = (1..12).map { i -> d("W$i", dividende = i.toDouble(), werte = mapOf(Feld.KURS to (130 - i * 10).toDouble())) } +
             d("OHNE", dividende = null, kgv = 10.0, werte = mapOf(Feld.KURS to 1.0))
         val h = v("DIVIDENDEN_HUNDE")
@@ -318,12 +318,12 @@ class Fassung078RasterTest {
             Aktienfinder.Sortierung.NachFeld(h.sortierung!!, h.aufsteigend), jetzt,
         )
         assertEquals(listOf("W12", "W11", "W10", "W9", "W8"), a.liste.map { it.symbol })
-        // Nur die erste Stufe: die zehn hoechsten Renditen
+        // Only the first stage: the ten highest yields
         val zehn = FinderRaster.pruefen(liste, h.grenzen.take(1), h, jetzt)
         assertEquals(10, zehn.values.count { it == Pruefung.JA })
         assertEquals(Pruefung.NEIN, zehn["W2"])
         assertEquals(Pruefung.NEIN, zehn["OHNE"])
-        // Ein Wert ohne geladene Kennzahlen zaehlt nicht mit, sobald die Spitze voll ist: es bleiben genau fuenf
+        // A security without loaded metrics does not count once the top group is full: exactly five remain
         val mitOffen = liste + d("OFFEN", dividende = null, werte = mapOf(Feld.KURS to 2.0)).copy(mitSammel = false)
         val p = pruefen(mitOffen, "DIVIDENDEN_HUNDE")
         assertEquals(Pruefung.NEIN, p["OFFEN"])
@@ -332,7 +332,7 @@ class Fassung078RasterTest {
 
     @Test
     fun festeGrenzenWieBisher() {
-        // Ohne Vorlage und ohne neue Regeln entscheidet FinderRaster wie FinderVorlagen.pruefen
+        // Without a preset and without new rules FinderRaster decides like FinderVorlagen.pruefen
         val g = listOf(Grenze(Feld.KURS, 5.0), Grenze(Feld.LEER, max = 20.0), Grenze(Feld.RSI, max = 30.0))
         val liste = listOf(
             Aktienfinder.Daten("A", "A", "US", werte = mapOf(Feld.KURS to 10.0)),
@@ -354,16 +354,16 @@ class Fassung078RasterTest {
             assertTrue(id, s.afVorlageIdee(id).isNotBlank())
             if (vorlage.unvollstaendig) assertNotNull(id, s.afVorlageFehlt(id))
             vorlage.grenzen.forEach { assertTrue(it.feld.name, s.afFeld(it.feld.name).isNotBlank()) }
-            // Jedes neue Feld hat eine Bezeichnung (KUV heisst deutsch wie sein Schluessel)
+            // Every new field has a label (KUV is called in German like its key)
             Feld.entries.filter { it.ordinal >= Feld.INSIDER.ordinal && it != Feld.KUV }.forEach { assertTrue(it.name, s.afFeld(it.name) != it.name) }
-            // Keine Gedankenstriche und keine Auslassungspunkte in den neuen Texten
+            // No dashes and no ellipses in the new texts
             listOfNotNull(s.afVorlage(id), s.afVorlageIdee(id), s.afVorlageFehlt(id)).forEach { t ->
                 assertFalse(t, t.contains('–') || t.contains('—') || t.contains('…'))
             }
         }
         assertEquals(2, v("GALLEA").mindestens)
         assertEquals(4, v("GALLEA").grenzen.count { it.wahl })
-        // Felder der neuen Vorlagen kommen ohne Einzelabruf fuer jeden Wert aus, bis auf Wachstum und freien Cashflow
+        // Fields of the new presets do without an individual fetch for every security, except growth and free cash flow
         assertEquals(emptySet<FinderVorlagen.Stufe>(), FinderVorlagen.stufen(v("DIVIDENDEN_HUNDE").grenzen))
         assertEquals(setOf(FinderVorlagen.Stufe.BILANZ), FinderVorlagen.stufen(v("ZAUBERFORMEL").grenzen))
     }

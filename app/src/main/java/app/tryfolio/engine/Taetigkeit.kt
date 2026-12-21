@@ -2,32 +2,33 @@ package app.tryfolio.engine
 
 import kotlinx.serialization.Serializable
 
-// [Globus Depot 0.70] Sitz, Boerse und Taetigkeitsland einer Firma. Fuer die Laenderstreuung des Depots zaehlt, wo die
-// Firma wirtschaftet: Holding-Sitze (Mauritius, Kaimaninseln, Bermuda ...) mit Taetigkeit anderswo gehen ins Taetigkeitsland.
-// Quelle des Taetigkeitslands ist die Unternehmensbeschreibung (Yahoo, englisch); Regeln siehe recherche-e/herkunft.md.
+// [Globus Depot 0.70] Headquarters, exchange and country of operation of a company. For the country diversification of the portfolio, what counts is where the
+// company does business: holding seats (Mauritius, Cayman Islands, Bermuda ...) with activity elsewhere go to the country of operation.
+// The source of the country of operation is the company description (Yahoo, English); rules see recherche-e/herkunft.md.
 object Taetigkeit {
-    // Sitz, Taetigkeitsland (null: wie Sitz oder unbekannt) und Land der Boerse (alpha-2). land ist das Land fuer die Streuung.
-    // weltweit: kein Land ueberwiegt; taetig ist dann das Land der operativen Zentrale
+    // Headquarters, country of operation (null: same as headquarters or unknown) and country of the exchange (alpha-2). land is the country
+    // for the diversification.
+    // weltweit: no country predominates; taetig is then the country of the operational centre
     data class Herkunft(val sitz: String?, val taetig: String?, val boerse: String?, val weltweit: Boolean = false) {
         val land: String? get() = taetig ?: sitz
-        // Sitz und Taetigkeitsland fallen auseinander
+        // Headquarters and country of operation differ
         val abweichend: Boolean get() = taetig != null && sitz != null && taetig != sitz
     }
 
-    // Eintrag im Zwischenspeicher (herkunft.json): z = Zeitpunkt der Berechnung in ms
+    // Entry in the cache (herkunft.json): z = time of calculation in ms
     @Serializable
     data class Eintrag(val s: String? = null, val t: String? = null, val z: Long = 0L)
 
-    // Laender, in denen Holdings sitzen, deren Geschaefte anderswo liegen (Steuer- und Finanzplaetze)
+    // Countries where holdings are based whose business lies elsewhere (tax and financial centres)
     val HOLDING_SITZE: Set<String> = setOf("MU", "KY", "BM", "VG", "JE", "GG", "LU", "IM", "GI", "BS", "PA", "MH", "LI", "CY", "CW", "AI", "SC", "LR")
 
-    // Bei Rohstofffirmen liegt der Wert an der Lagerstaette, nicht am Sitz: Yahoo-Sektor oder Katalogbranche
+    // For commodity companies the value lies at the deposit, not at the headquarters: Yahoo sector or catalogue sector
     private val RESSOURCEN_SEKTOREN = setOf("Basic Materials", "Energy")
     private val RESSOURCEN_BRANCHEN = setOf("BERGBAU", "OEL_GAS", "ROHSTOFFE")
     fun ressource(sektor: String?, katalogBranche: String?): Boolean =
         sektor in RESSOURCEN_SEKTOREN || katalogBranche in RESSOURCEN_BRANCHEN
 
-    // Englische Laendernamen (und gebraeuchliche Schreibweisen) zu alpha-2
+    // English country names (and common spellings) to alpha-2
     class Namen(namen: Map<String, String>) {
         private val karte: Map<String, String> = (namen + ALIASE).filterKeys { it !in AUSGESCHLOSSEN }
         private val muster: Regex? = karte.keys.sortedByDescending { it.length }.takeIf { it.isNotEmpty() }?.let { k ->
@@ -36,8 +37,8 @@ object Taetigkeit {
 
         fun code(name: String): String? = karte[name.trim()] ?: karte.entries.firstOrNull { it.key.equals(name.trim(), ignoreCase = true) }?.value
 
-        // Alle Nennungen in der Reihenfolge ihres Auftretens: Land und Ort im Text. Laengere Namen gehen vor
-        // (Democratic Republic of the Congo vor Congo); Gulf of Mexico, New Mexico, New Jersey und Niger Delta zaehlen nicht.
+        // All mentions in order of appearance: country and position in the text. Longer names take precedence
+        // (Democratic Republic of the Congo over Congo); Gulf of Mexico, New Mexico, New Jersey and Niger Delta do not count.
         fun nennungen(text: String): List<Pair<String, Int>> {
             val m = muster ?: return emptyList()
             return m.findAll(text).mapNotNull { tr ->
@@ -53,7 +54,7 @@ object Taetigkeit {
         }
 
         companion object {
-            // Namen, die als Wort meist etwas anderes sind
+            // Names that as a word usually mean something else
             private val AUSGESCHLOSSEN = setOf("Georgia", "Chad", "Guinea")
             private val ALIASE = mapOf(
                 "United States" to "US", "United States of America" to "US", "U.S." to "US", "USA" to "US",
@@ -68,19 +69,19 @@ object Taetigkeit {
         }
     }
 
-    // Wortanfaenge, die eine Nennung als Geschaeftsort kennzeichnen (Mine, Projekt, Werk ...) und die einen Sitz oder eine
-    // Notierung kennzeichnen (dann zaehlt die Nennung nicht als Taetigkeit)
+    // Word stems that mark a mention as a place of business (mine, project, plant ...) and that mark headquarters or a
+    // listing (then the mention does not count as activity)
     private val BETRIEB = Regex("(?i)(operat|\\bmine|mining|project|located|assets|produc|explor|concession|licen|deposit|\\bfield|plant|facilit|refiner|subsidiar|\\bsite|\\brig\\b|offshore|\\bblock|farm|plantation|smelter|pipeline|develop|manufactur|stores|branches|customers|clients)")
     private val SITZ = Regex("(?i)(listed on|listed in|incorporated|headquartered|registered|domiciled|based in|exchange in|stock exchange|formerly|originally|founded in|established in)")
 
-    // Gewicht je Land: Nennungen, Betriebsnennungen zaehlen doppelt
+    // Weight per country: mentions, mentions of operations count double
     private class Gewicht(var summe: Int = 0, var betrieb: Int = 0)
 
     private fun gewichte(beschreibung: String, namen: Namen): Map<String, Gewicht> {
         val aus = LinkedHashMap<String, Gewicht>()
         for ((code, pos) in namen.nennungen(beschreibung)) {
             val vor = beschreibung.substring(maxOf(0, pos - 70), pos)
-            // Satzanfang abschneiden: nur der Satz der Nennung zaehlt fuer die Einordnung
+            // Cut off the start of the sentence: only the sentence of the mention counts for classification
             val satz = vor.substringAfterLast(". ")
             if (SITZ.containsMatchIn(satz.takeLast(40))) continue
             val g = aus.getOrPut(code) { Gewicht() }
@@ -90,9 +91,9 @@ object Taetigkeit {
         return aus
     }
 
-    // Taetigkeitsland nach der Beschreibung; null, wenn der Sitz gilt.
-    // Holding-Sitz: das Land, das die Beschreibung klar am staerksten nennt (mindestens doppelt so stark wie das zweite).
-    // Rohstofffirma mit Sitz anderswo: nur bei einem einzigen Land mit Betriebsnennung, wenn das Sitzland nirgends genannt ist.
+    // Country of operation according to the description; null if the headquarters apply.
+    // Holding seat: the country the description clearly names most strongly (at least twice as strongly as the second).
+    // Commodity company headquartered elsewhere: only with a single country with a mention of operations, when the headquarters country is nowhere named.
     fun taetigkeitsland(sitz: String?, beschreibung: String, ressource: Boolean, namen: Namen): String? {
         if (beschreibung.isBlank()) return null
         val alle = gewichte(beschreibung, namen)
@@ -108,11 +109,11 @@ object Taetigkeit {
         return null
     }
 
-    // Herkunft: Sitz (Katalog oder Profil), Taetigkeitsland und Boerse
+    // Origin: headquarters (catalogue or profile), country of operation and exchange
     fun herkunft(sitz: String?, symbol: String, beschreibung: String, ressource: Boolean, namen: Namen): Herkunft =
         Herkunft(sitz, taetigkeitsland(sitz, beschreibung, ressource, namen), boerse(symbol))
 
-    // [0.73] Belegtes Tätigkeitsland je Kürzel aus assets/globus/taetigkeit.json: {"stand":"2026-11","w":{"CRH":"US"}}
+    // [0.73] Substantiated country of operation per ticker from assets/globus/taetigkeit.json: {"stand":"2026-11","w":{"CRH":"US"}}
     fun lesenDatei(text: String): Map<String, String> = runCatching {
         kotlinx.serialization.json.Json.parseToJsonElement(text).let { e ->
             (e as kotlinx.serialization.json.JsonObject)["w"]?.let { w ->
@@ -123,7 +124,7 @@ object Taetigkeit {
         }
     }.getOrNull().orEmpty()
 
-    // Zentralen weltweit verteilter Firmen: "z" in taetigkeit.json, Kuerzel zu Land der operativen Zentrale
+    // Centres of companies spread worldwide: "z" in taetigkeit.json, ticker to country of the operational centre
     fun lesenZentralen(text: String): Map<String, String> = runCatching {
         (kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)["z"]?.let { w ->
             (w as kotlinx.serialization.json.JsonObject).mapNotNull { (k, v) ->
@@ -132,8 +133,8 @@ object Taetigkeit {
         }
     }.getOrNull().orEmpty()
 
-    // Reihenfolge: eigene Wahl der Person, belegtes Land der Datendatei, Beschreibung (Textanalyse). Steht der Sitz in einem
-    // Holding- oder Registerland und ergibt sich sonst nichts, gilt das Land der Hauptbörse.
+    // Order: the person's own choice, substantiated country of the data file, description (text analysis). If the headquarters are in a
+    // holding or registration country and nothing else results, the country of the main exchange applies.
     fun veredeln(
         h: Herkunft, symbol: String, datei: Map<String, String> = emptyMap(), wahl: String? = null, zentralen: Map<String, String> = emptyMap(),
     ): Herkunft {
@@ -159,11 +160,11 @@ object Taetigkeit {
         "JK" to "ID", "SR" to "SA", "CR" to "VE",
     )
 
-    // Land der Boerse nach der Kuerzelendung (AFM.V = Toronto Venture); ohne Endung die US-Boersen
+    // Country of the exchange according to the ticker suffix (AFM.V = Toronto Venture); without a suffix the US exchanges
     fun boerse(symbol: String): String? {
         if (symbol.startsWith("^") || symbol.contains("=")) return null
         if (symbol.endsWith("-USD") || symbol.endsWith("-EUR")) return null
-        // Werte weiterer Kursquellen: Moskauer Boerse
+        // Securities from further price sources: Moscow Exchange
         if (symbol.startsWith("MOEX:")) return "RU"
         val ende = symbol.substringAfterLast('.', "")
         if (ende.isEmpty()) return "US"

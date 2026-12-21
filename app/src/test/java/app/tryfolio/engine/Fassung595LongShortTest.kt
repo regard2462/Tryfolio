@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Namen wie sie die Yahoo-Suche am 03.11.2026 lieferte
+// Names as the Yahoo search delivered them on 03.11.2026
 class Fassung595LongShortTest {
 
     @Test
@@ -54,7 +54,7 @@ class Fassung595LongShortTest {
         assertFalse(Gleichwerte.namenGleich("Mitsubishi UFJ Financial Group", "Mitsubishi Corporation"))
     }
 
-    // Die US-Treffer der Yahoo-Suche (Symbol, Boerse, Name)
+    // The US matches of the Yahoo search (symbol, exchange, name)
     private val usTreffer = listOf(
         Zweitnotiz.Kandidat("NVO", "NYQ", 100.0, "Novo Nordisk A/S"),
         Zweitnotiz.Kandidat("NONOF", "PNK", 100.0, "Novo-Nordisk A/S"),
@@ -97,7 +97,7 @@ class Fassung595LongShortTest {
         Zweitnotiz.Kandidat("UBSI", "NMS", 40.0, "United Bankshares, Inc."),
     )
 
-    // Wie optionsKuerzel: Suchbegriffe der Reihe nach, der erste Treffer zaehlt
+    // Like optionsKuerzel: search terms in order, the first match counts
     private fun us(name: String): String? {
         for (begriff in Zweitnotiz.usSuchbegriffe(name)) {
             Zweitnotiz.usNotierung(begriff, usTreffer)?.let { return it }
@@ -107,7 +107,7 @@ class Fassung595LongShortTest {
 
     @Test
     fun usNotierungMitGattungUndRechtsform() {
-        // Novo Nordisk: Heimatname, deutsche Kurznamen, Katalogname
+        // Novo Nordisk: home name, German short names, catalog name
         assertEquals("NVO", us("Novo Nordisk A/S"))
         assertEquals("NVO", us("Novo Nordisk B A/S"))
         assertEquals("NVO", us("Novo-Nordisk AS               N"))
@@ -170,7 +170,7 @@ class Fassung595LongShortTest {
         assertEquals("UBS", us("UBS Group AG"))
         assertEquals("UBS", us("UBS GROUP N"))
         assertEquals("UBS", us("UBS"))
-        // Nur OTC-Treffer oder fremde Firmen: keine US-Notierung
+        // Only OTC matches or foreign companies: no US listing
         assertNull(us("AB Volvo (publ)"))
         assertNull(us("Volvo, AB ser. B"))
         assertNull(us("Volvo (B)"))
@@ -272,26 +272,26 @@ class Fassung595LongShortTest {
     @Test
     fun usSuche() {
         runBlocking {
-            // Der zweite Begriff wird gefragt, wenn der erste keine Treffer liefert
+            // The second term is queried if the first gives no matches
             val erste = mapOf(
                 "Ericsson, Telefonab. L M" to emptyList<Zweitnotiz.Kandidat>(),
                 "Ericsson" to listOf(Zweitnotiz.Kandidat("ERIC", "NMS", 10.0, "Ericsson")),
             )
             assertEquals("ERIC", Zweitnotiz.usSuchen("Ericsson, Telefonab. L M ser. B") { erste[it] })
-            // Eine Suche ohne Antwort (Netzfehler) zaehlt nicht als durchsucht
+            // A search without a response (network error) does not count as searched
             val stoerung = mapOf(
                 "Ericsson, Telefonab. L M" to listOf(Zweitnotiz.Kandidat("ERIXF", "PNK", 10.0, "Ericsson (L.M.) Telephone Co.")),
                 "Ericsson" to null,
             )
             assertNull(Zweitnotiz.usSuchen("Ericsson, Telefonab. L M ser. B") { stoerung[it] })
-            // Alle Begriffe beantwortet, keiner passt (nur OTC-Treffer)
+            // All terms answered, none fits (only OTC matches)
             val otc = mapOf("Volvo" to listOf(Zweitnotiz.Kandidat("VLVLY", "PNK", 20.0, "Volvo AB")))
             assertEquals("", Zweitnotiz.usSuchen("Volvo (B)") { otc[it] })
             assertNull(Zweitnotiz.usSuchen("Volvo (B)") { null })
         }
     }
 
-    // Sperrt Gleichwerte wie Orion Group Holdings, Inc. gegenueber Orion Oyj; gleiche Wortzahl bleibt gleich
+    // Blocks equivalents like Orion Group Holdings, Inc. versus Orion Oyj; the same number of words stays equal
     @Test
     fun incSperreBeiNamen() {
         assertFalse(Gleichwerte.namenGleich("Orion Group Holdings, Inc.", "Orion Oyj"))
@@ -299,7 +299,7 @@ class Fassung595LongShortTest {
         assertFalse(Gleichwerte.incSperre("Alphabet Inc.", "Alphabet (A)"))
         assertFalse(Gleichwerte.incSperre("Nomura Holdings, Inc.", "Nomura Holdings"))
         assertTrue(Gleichwerte.namenGleich("Grizzly Discoveries Inc.", "GRIZZLY DISCOVER.INC."))
-        // Namen im Nasdaq-Stil mit Gattungszusatz bleiben dieselbe Firma
+        // Names in Nasdaq style with share class suffix remain the same company
         assertTrue(Gleichwerte.namenGleich("Apple Inc.", "Apple Inc. Common Stock"))
         assertFalse(Gleichwerte.incSperre("Marathon Digital Holdings, Inc.", "Marathon Digital Holdings, Inc. Common Stock"))
         assertEquals("Apple", Firmenname.bereinigt("Apple Inc. Common Stock"))

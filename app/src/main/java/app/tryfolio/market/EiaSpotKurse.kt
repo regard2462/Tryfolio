@@ -10,21 +10,21 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-// Spotpreise der US-Energiebehoerde EIA (oeffentliche Daten, Quellenangabe mit Datum): WTI (Cushing), Brent (Europa) und Henry Hub
-// als Tageswerte in Excel-Dateien ohne Schluessel. Ersatz hinter Yahoo fuer die Kuerzel CL=F, BZ=F und NG=F. Es sind Spotpreise
-// und keine Terminkontrakte, der Wert kommt mit rund einer Woche Verzug und nur als Tageswert mit Datum, nie als laufender Kurs.
-// Hier stehen Adressen, Zuordnung und Leser als reine Funktionen, darunter die Quelle.
+// Spot prices of the US Energy Information Administration EIA (public data, attribution with date): WTI (Cushing), Brent (Europe) and Henry Hub
+// as daily values in Excel files without a key. Fallback behind Yahoo for the tickers CL=F, BZ=F and NG=F. These are spot prices
+// and not futures contracts, the value arrives with a delay of about a week and only as a daily value with a date, never as a live price.
+// Here are addresses, mapping and readers as pure functions, below them the source.
 object EiaSpotKurse {
-    // Herkunft eines Kurses aus dieser Quelle (Quote.exchange und Name in der Rangfolge)
+    // Origin of a price from this source (Quote.exchange and name in the priority order)
     const val NAME = "EIA Spot"
     const val SEITE = "https://www.eia.gov/dnav/pet/"
 
     private const val TAG = 86_400_000L
 
-    // pfad: Teil der Adresse (pet fuer Erdoel, ng fuer Erdgas); datei: Reihe ohne Endung
+    // pfad: part of the address (pet for oil, ng for natural gas); datei: series without extension
     class Reihe(val pfad: String, val datei: String)
 
-    // Reihe zu einem Kuerzel der App; null fuer jedes andere Kuerzel
+    // Series for a ticker of the app; null for every other ticker
     fun reihe(symbol: String): Reihe? = when (symbol.trim().uppercase()) {
         "CL=F" -> Reihe("pet", "RWTCd")
         "BZ=F" -> Reihe("pet", "RBRTEd")
@@ -34,12 +34,12 @@ object EiaSpotKurse {
 
     fun adresse(r: Reihe): String = "https://www.eia.gov/dnav/${r.pfad}/hist_xls/${r.datei}.xls"
 
-    // Tageskerzen aus (Tag seit 1970, Preis), aelteste zuerst. Werte ab null (WTI notierte im April 2020 negativ) fehlen in
-    // der Reihe, weil die Charts der App positive Preise brauchen; Open, High und Low gleich dem Tageswert.
+    // Daily candles from (day since 1970, price), oldest first. Values from zero (WTI traded negative in April 2020) are missing from
+    // the series because the app's charts need positive prices; open, high and low equal the daily value.
     fun kerzen(reihe: List<Pair<Long, Double>>): List<Candle> =
         reihe.filter { it.second > 0 && it.second.isFinite() }.sortedBy { it.first }.map { (t, p) -> Candle(t * TAG, p, p, p, p) }
 
-    // Kurs aus den letzten zwei Tageswerten; Zeit des Kurses ist der Tag des Werts
+    // Price from the last two daily values; the time of the price is the day of the value
     fun quote(symbol: String, kerzen: List<Candle>, jetzt: Long): Quote? {
         val l = kerzen.lastOrNull()?.takeIf { it.close > 0 } ?: return null
         val vor = kerzen.getOrNull(kerzen.size - 2)?.close?.takeIf { it > 0 } ?: l.close
@@ -53,9 +53,9 @@ object EiaSpotKurse {
     }
 }
 
-// Die Quelle: antwortet nur fuer CL=F, BZ=F und NG=F, sonst leer. Jede Datei wird hoechstens alle sechs Stunden geholt (nach
-// einem Fehlschlag erst nach einer halben Stunde wieder) und bleibt im Speicher. Kerzen nur als Tages-, Wochen- und
-// Monatskerzen, kein Verlauf im Tagesablauf. Dividenden, Splits und Suche gibt es nicht.
+// The source: answers only for CL=F, BZ=F and NG=F, otherwise empty. Each file is fetched at most every six hours (after
+// a failure only after half an hour again) and stays in memory. Candles only as daily, weekly and
+// monthly candles, no intraday history. There are no dividends, splits or search.
 class EiaQuelle(
     private val datei: suspend (String) -> ByteArray?,
     private val uhr: () -> Long = System::currentTimeMillis,

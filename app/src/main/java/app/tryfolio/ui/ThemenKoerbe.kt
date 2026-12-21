@@ -7,8 +7,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.ConcurrentHashMap
 
-// Aenderung in Prozent ueber tage fuer viele Werte aus Schlusskursen: je 20 Werte eine Abfrage, drei
-// gleichzeitig, 30 Minuten zwischengespeichert. Fuer Themenkoerbe und die Mover ueber laengere Zeitraeume.
+// Change in percent over tage for many securities from closing prices: one query per 20 securities, three
+// concurrent, cached for 30 minutes. For theme baskets and the movers over longer periods.
 internal object ZeitraumKurse {
     private val cache = ConcurrentHashMap<String, Pair<Long, Map<String, Double>>>()
 
@@ -18,7 +18,7 @@ internal object ZeitraumKurse {
         val schluessel = "$tage|" + liste.sorted().joinToString(",").hashCode()
         val jetzt = System.currentTimeMillis()
         cache[schluessel]?.takeIf { jetzt - it.first < 30 * 60_000L }?.let { return it.second }
-        // Bis zu einem Jahr tageweise, darueber wochenweise: Spark liefert fuer zehn Jahre sonst sehr lange Reihen
+        // Daily up to one year, weekly beyond that: otherwise Spark delivers very long series for ten years
         val (bereich, intervall) = when {
             tage <= 7 -> "1mo" to "1d"
             tage <= 30 -> "3mo" to "1d"

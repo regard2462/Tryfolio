@@ -6,14 +6,14 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Positionierung an den Terminmaerkten (seit 5.8): Commitments of Traders der U.S. Commodity Futures Trading Commission
-// (CFTC), woechentlich, gemeinfrei, ohne Anmeldung. Gezeigt wird die Nettoposition grosser Spekulanten (Non-Commercials)
-// in Prozent der offenen Kontrakte und wo sie im Vergleich zu den letzten drei Jahren steht (COT-Index 0 bis 100).
-// Seit 0.78 mit dem ganzen Archiv ab 1986 (assets/indikatoren/cot_archiv.json, tools/historie/holen.py cot) und allen
-// Maerkten, die die App sonst zeigt (Indizes, Anleihen, Waehrungen, Metalle, Energie, Agrar, Bitcoin): Rang in der ganzen
-// Geschichte und „so stark netto long wie seit …“. Beim Nutzer kommen nur die Wochen nach dem Archiv dazu.
+// Positioning in the futures markets (since 5.8): Commitments of Traders of the U.S. Commodity Futures Trading Commission
+// (CFTC), weekly, public domain, without login. Shown is the net position of large speculators (non-commercials)
+// in percent of open interest and where it stands compared with the last three years (COT index 0 to 100).
+// Since 0.78 with the whole archive from 1986 (assets/indikatoren/cot_archiv.json, tools/historie/holen.py cot) and all
+// markets the app otherwise shows (indices, bonds, currencies, metals, energy, agriculture, Bitcoin): rank in the whole
+// history and „so stark netto long wie seit …“ (as strongly net long as since …). For the user only the weeks after the archive are added.
 object Positionierung {
-    // Schluessel und CFTC-Code des Kontrakts (Reihenfolge der Anzeige; dieselbe Liste steht in tools/historie/holen.py).
+    // Key and CFTC code of the contract (order of display; the same list is in tools/historie/holen.py).
     val MAERKTE = listOf(
         "sp500" to "13874A", "nasdaq" to "209742", "gold" to "088691", "oel" to "067651",
         "euro" to "099741", "anleihen" to "043602", "bitcoin" to "133741",
@@ -23,30 +23,30 @@ object Positionierung {
         "gas" to "023651", "weizen" to "001602", "mais" to "002602", "kaffee" to "083731", "kakao" to "073732", "zucker" to "080732",
     )
 
-    // Die ersten Maerkte stehen offen, die uebrigen eingeklappt
+    // The first markets are open, the others collapsed
     const val OFFEN = 7
 
     const val ARCHIV = "indikatoren/cot_archiv.json"
     const val SEITE = "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
 
-    // Wochen fuer den Vergleich mit drei Jahren (Index 0 bis 100 wie bisher)
+    // Weeks for the comparison with three years (index 0 to 100 as before)
     const val DREI_JAHRE = 160
 
-    // Ohne neue Wochen aus dem Netz gilt das Archiv nur so lange (Tage nach seiner letzten Woche)
+    // Without new weeks from the network the archive applies only this long (days after its last week)
     const val ARCHIV_GUELTIG_TAGE = 60
 
     const val QUELLE = "U.S. Commodity Futures Trading Commission, Commitments of Traders (publicreporting.cftc.gov)"
 
     private const val TAG_MS = 86_400_000L
 
-    // Alle Wochen nach dem Tag seit (JJJJ-MM-TT) fuer mehrere Maerkte in einer Abfrage, aelteste zuerst
+    // All weeks after the day seit (YYYY-MM-DD) for several markets in one query, oldest first
     fun adresseSeit(codes: List<String>, seit: java.time.LocalDate): String =
         "https://publicreporting.cftc.gov/resource/6dca-aqww.json?%24where=cftc_contract_market_code%20in(" +
             codes.joinToString(",") { "%27$it%27" } + ")%20AND%20report_date_as_yyyy_mm_dd%20%3E%20%27$seit%27" +
             "&%24order=report_date_as_yyyy_mm_dd%20ASC&%24limit=5000" +
             "&%24select=cftc_contract_market_code,report_date_as_yyyy_mm_dd,open_interest_all,noncomm_positions_long_all,noncomm_positions_short_all"
 
-    // Antwort von adresseSeit je CFTC-Code, aelteste zuerst
+    // Response of adresseSeit per CFTC code, oldest first
     fun lesenMehrere(text: String): Map<String, List<Woche>> = runCatching {
         Json.parseToJsonElement(text).jsonArray.mapNotNull { e ->
             val code = e.jsonObject["cftc_contract_market_code"]?.jsonPrimitive?.contentOrNull?.trim() ?: return@mapNotNull null
@@ -55,8 +55,8 @@ object Positionierung {
         }.groupBy({ it.first }, { it.second }).mapValues { (_, l) -> l.distinctBy { it.tag }.sortedBy { it.tag } }
     }.getOrDefault(emptyMap())
 
-    // Archiv: je Schluessel (Zeit in ms, Netto in Prozent der offenen Kontrakte), aelteste zuerst. Die Datei fuehrt je Markt
-    // den ersten Tag (ab), Ausnahmen vom Wochenabstand ([Platz, Tage seit dem Vorwert], sonst 7 Tage) und den Anteil in Promille.
+    // Archive: per key (time in ms, net in percent of open interest), oldest first. The file holds per market
+    // the first day (ab), exceptions from the weekly interval ([position, days since the previous value], otherwise 7 days) and the share in per mille.
     fun archivLesen(text: String): Map<String, List<Pair<Long, Double>>> = runCatching {
         val m = (Json.parseToJsonElement(text).jsonObject["maerkte"] ?: return emptyMap()).jsonObject
         m.mapNotNull { (k, v) ->
@@ -78,12 +78,12 @@ object Positionierung {
         }.toMap()
     }.getOrDefault(emptyMap())
 
-    // Mitgeliefertes Archiv, einmal gelesen
+    // Shipped archive, read once
     val archiv: Map<String, List<Pair<Long, Double>>> by lazy {
         runCatching { archivLesen(app.tryfolio.market.Daten.text(ARCHIV)) }.getOrDefault(emptyMap())
     }
 
-    // Archiv und neue Wochen zusammen; null, wenn zu wenig da ist oder das Archiv ohne neue Wochen zu alt ist.
+    // Archive and new weeks together; null if there is too little or the archive without new weeks is too old.
     fun lageLang(schluessel: String, alt: List<Pair<Long, Double>>, neu: List<Woche>, jetzt: Long): Lage? {
         val ende = alt.lastOrNull()?.first ?: Long.MIN_VALUE
         val reihe = alt + neu.filter { it.tag > ende && it.offen > 0 }.map { it.tag to it.anteil }
@@ -95,7 +95,7 @@ object Positionierung {
         val min = werte.min()
         val max = werte.max()
         val index = if (max > min) Math.round((jetztWert - min) / (max - min) * 100).toInt() else 50
-        // Ganzes Archiv: vollstaendig, wenn es der Datei entstammt (sonst nur ein Ausschnitt)
+        // Whole archive: complete if it comes from the file (otherwise only an excerpt)
         val voll = alt.isNotEmpty()
         return Lage(
             schluessel, jetztWert, werte[werte.size - 2], index, drei, reihe.last().first,
@@ -110,11 +110,11 @@ object Positionierung {
             "&%24select=report_date_as_yyyy_mm_dd,open_interest_all,noncomm_positions_long_all,noncomm_positions_short_all"
 
     data class Woche(val tag: Long, val offen: Double, val lang: Double, val kurz: Double) {
-        // Nettoposition der Spekulanten in Prozent der offenen Kontrakte.
+        // Net position of the speculators in percent of open interest.
         val anteil: Double get() = if (offen > 0) (lang - kurz) / offen * 100 else 0.0
     }
 
-    // Wochen aus der Antwort, aelteste zuerst.
+    // Weeks from the response, oldest first.
     fun lesen(text: String): List<Woche> = runCatching {
         Json.parseToJsonElement(text).jsonArray.mapNotNull { e ->
             val o = e.jsonObject
@@ -130,12 +130,12 @@ object Positionierung {
         val schluessel: String,
         val anteil: Double,
         val vorwoche: Double,
-        // 0: so pessimistisch wie nie in drei Jahren, 100: so optimistisch wie nie.
+        // 0: as pessimistic as never in three years, 100: as optimistic as never.
         val index: Int,
         val verlauf: List<Pair<Long, Double>>,
         val stand: Long,
-        // Seit 0.78 aus dem Archiv: Anteil aller Wochen seit ab (Prozent), die hoechstens so hoch lagen, „so stark wie seit …“
-        // und die ganze Reihe fuer den Verlauf (leer ohne Archiv)
+        // Since 0.78 from the archive: share of all weeks since ab (percent) that were at most this high, „so stark wie seit …“ (as strong as since …)
+        // and the whole series for the history (empty without archive)
         val rang: Int? = null,
         val ab: Long = 0L,
         val seit: StandSeit.Ergebnis? = null,

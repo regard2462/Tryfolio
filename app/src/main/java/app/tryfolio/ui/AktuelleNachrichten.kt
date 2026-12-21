@@ -31,13 +31,13 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.ohneAbbruch
 
-// Aktuelle Nachrichten je Thema der Lage und je Konflikt in Maerkte (0.88). Gleiche Optik wie die Zeilen „Neu“ der Durchbrueche
-// (Schlagzeile, darunter Herausgeber und Alter, Tipp oeffnet den Artikel), gleiche Abfrage wie dort (Google News, eine Stunde
-// gespeichert, AppState.themaMeldungen). Geladen wird erst, wenn die Zeilen auf dem Bildschirm stehen, also beim Aufklappen.
+// Current news per topic of the situation and per conflict in Maerkte (0.88). Same look as the „Neu“ rows of the breakthroughs
+// (headline, below it publisher and age, tap opens the article), same query as there (Google News, stored for one
+// hour, AppState.themaMeldungen). Loading only happens when the rows are on the screen, i.e. on expanding.
 @Composable
 internal fun AktuelleNachrichtenZeilen(state: AppState?, kennung: String, de: String, en: String, oeffnen: ((String) -> Unit)? = null) {
-    // Die Schlagzeilen kommen von Google News. Ist die Quelle abgeschaltet oder fehlt die Zustimmung, kommt der Abruf nie an:
-    // dann steht der Hinweis mit Schalter da statt „Keine Schlagzeilen geladen“ (0.89)
+    // The headlines come from Google News. If the source is switched off or consent is missing, the fetch never arrives:
+    // then the note with switch is shown instead of „Keine Schlagzeilen geladen“ (0.89)
     val ausWahl by Quellenwahl.ausFlow.collectAsState()
     ausWahl.size
     val quelleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus()
@@ -50,7 +50,7 @@ internal fun AktuelleNachrichtenZeilen(state: AppState?, kennung: String, de: St
     val jetzt = remember(liste) { System.currentTimeMillis() }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth()) {
-        // Liveblog (0.89) zu Konflikten mit Dauerblog, vor den Schlagzeilen
+        // Live blog (0.89) for conflicts with a continuous blog, before the headlines
         if (state != null) LiveblogZeile(kennung, mitSchlagzeilen = true)
         when {
             liste == null -> Text(S.trLaedt, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(vertical = 10.dp))
@@ -68,13 +68,13 @@ internal fun AktuelleNachrichtenZeilen(state: AppState?, kennung: String, de: St
     artikel?.let { NewsSheet(it, onDismiss = { artikel = null }) }
 }
 
-// Hinweis „Google News ist abgeschaltet“ mit Schalter (fehlt die Zustimmung, fragt der Schalter sie ab) und, wo ein Weg zur Seite
-// Datenquellen bekannt ist, dem Link dorthin
+// Note „Google News ist abgeschaltet“ with switch (if consent is missing, the switch asks for it) and, where a way to the
+// data sources page is known, the link there
 @Composable
 internal fun GoogleNewsAusHinweis(oeffnen: ((String) -> Unit)?, modifier: Modifier = Modifier.padding(vertical = 10.dp)) {
     val q = Quellenrang.quelle(Quellenrang.Q.GOOGLENEWS) ?: return
     val signal = LocalSignal.current
-    // Aendert der Nutzer einen Schalter oder gibt er die Zustimmung, zeichnet die Stelle neu
+    // If the user changes a switch or gives consent, the spot is redrawn
     val ausWahl by Quellenwahl.ausFlow.collectAsState()
     ausWahl.size
     Column(modifier.fillMaxWidth()) {
@@ -90,7 +90,7 @@ internal fun GoogleNewsAusHinweis(oeffnen: ((String) -> Unit)?, modifier: Modifi
     }
 }
 
-// Blatt mit den aktuellen Nachrichten zu einem Konflikt ohne eigenes Blatt (Karte „Weitere Konflikte“)
+// Sheet with the current news on a conflict without a sheet of its own (card „Weitere Konflikte“)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NachrichtenBlatt(state: AppState?, kennung: String, titel: String, de: String, en: String, onDismiss: () -> Unit) {

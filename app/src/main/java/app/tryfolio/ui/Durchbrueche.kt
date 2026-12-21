@@ -54,11 +54,11 @@ import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.pow
 
-// Durchbrueche im Reiter Trends: Die Themen stehen in der Liste „Branchen und Themen“ (TrendListe.kt) und zeigen dort die
-// Tabelle eines Themas (DurchbruchTabelle): Neu (streng gefilterte Schlagzeilen), Erwartet, In Entwicklung und Rueckblick
-// (kuratiert, je Eintrag mit Link). Hier bleibt die eigene Liste „Beschleunigt sich selbst“: je Kennzahlreihe eine Zeile,
-// ein Tipp zeigt die Kurve auf logarithmischer Skala; dazu Beispiele, in denen die Entwicklung ihren eigenen Fortschritt
-// antreibt (KI entwirft Chips und Wirkstoffe). Es ist nur eine Zeile zugleich offen.
+// Breakthroughs in the Trends tab: the topics are in the list „Branchen und Themen“ (TrendListe.kt) and show there the
+// table of a topic (DurchbruchTabelle): Neu (new; strictly filtered headlines), Erwartet (expected), In Entwicklung (in development) and Rueckblick
+// (review) (curated, each entry with a link). Here remains the own list „Beschleunigt sich selbst“ (self-accelerating): one row per metric series,
+// a tap shows the curve on a logarithmic scale; plus examples in which the development drives its own progress
+// (AI designs chips and active substances). Only one row is open at a time.
 @Composable
 internal fun BeschleunigtAbschnitt(state: AppState, inhalt: Durchbrueche.Inhalt?) {
     val b = inhalt?.beschleunigung ?: return
@@ -90,7 +90,7 @@ internal fun BeschleunigtAbschnitt(state: AppState, inhalt: Durchbrueche.Inhalt?
                 }
             }
         }
-        // Pflichtnennung der frei lizenzierten Kennzahlreihen (CC BY)
+        // Mandatory attribution of the freely licensed metric series (CC BY)
         val quellen = remember(b) {
             b.reihen.filter { it.lz.contains("CC BY") }.map { r ->
                 val ourWorld = r.q.contains("Our World in Data")
@@ -112,7 +112,7 @@ private const val BESCHLEUNIGT = "beschleunigt"
 
 internal enum class NeuStand { LAEDT, GELADEN, FEHLT }
 
-// Zeile einer Kennzahlreihe oder der Beispiele: Name (lange Namen brechen um), rechts optional ein Zaehler, dann der Pfeil.
+// Row of a metric series or of the examples: name (long names wrap), optionally a counter on the right, then the arrow.
 @Composable
 private fun ThemenZeile(name: String, zaehler: String?, offen: Boolean, onKlick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onKlick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -126,12 +126,12 @@ private fun ThemenZeile(name: String, zaehler: String?, offen: Boolean, onKlick:
     }
 }
 
-// Form einer Flaeche, die ueber mehrere Eintraege einer Liste laufen kann: gerundet nur an den Enden (oben, unten)
+// Shape of a surface that can span several entries of a list: rounded only at the ends (top, bottom)
 internal fun stueckForm(r: Dp, oben: Boolean, unten: Boolean) =
     RoundedCornerShape(topStart = if (oben) r else 0.dp, topEnd = if (oben) r else 0.dp, bottomStart = if (unten) r else 0.dp, bottomEnd = if (unten) r else 0.dp)
 
-// Eingerueckte, leicht getoente Flaeche unter einer Zeile. Laeuft die Tabelle ueber mehrere Eintraege einer Liste (Lage),
-// zeichnet jeder Eintrag sein Stueck: oben und unten sagen, ob hier die Flaeche anfaengt bzw. endet.
+// Indented, slightly tinted surface below a row. If the table spans several entries of a list (situation),
+// every entry draws its piece: oben and unten (top and bottom) say whether the surface begins or ends here.
 @Composable
 internal fun Getoent(
     einzug: PaddingValues = PaddingValues(start = 28.dp, end = 20.dp), oben: Boolean = true, unten: Boolean = true, inhalt: @Composable () -> Unit,
@@ -143,7 +143,7 @@ internal fun Getoent(
     ) { inhalt() }
 }
 
-// Eine Stufe weiter eingerückt und etwas dunkler getönt als die Unterabschnittszeile
+// Indented one step further and tinted somewhat darker than the subsection row
 @Composable
 internal fun Tiefer(oben: Boolean = true, unten: Boolean = true, inhalt: @Composable () -> Unit) {
     Column(
@@ -158,7 +158,7 @@ internal fun Fein() {
     Trennlinie(Modifier, thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 }
 
-// Letzte Zeile einer Tabelle: Weg zu einer anderen Seite, mit Pfeil nach rechts
+// Last row of a table: way to another page, with an arrow to the right
 @Composable
 internal fun WegZeile(text: String, onKlick: () -> Unit) {
     Row(Modifier.fillMaxWidth().zeilenKlick(onClick = onKlick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -168,8 +168,8 @@ internal fun WegZeile(text: String, onKlick: () -> Unit) {
     }
 }
 
-// Leere Zeile unter „Neu“: Fehlt die Zustimmung zu Google News oder ist die Quelle abgeschaltet, steht der Hinweis mit Schalter
-// (wie in den aktuellen Nachrichten), sonst „Keine neuen Durchbrüche“, „Nicht geladen“ oder „Laedt“ (0.89)
+// Empty row under „Neu“: if consent to Google News is missing or the source is switched off, there is the notice with a switch
+// (as in the current news), otherwise „Keine neuen Durchbrüche“, „Nicht geladen“ or „Laedt“ (0.89)
 @Composable
 private fun NeuLeer(neuStand: NeuStand, onOpen: (String) -> Unit) {
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsState()
@@ -183,7 +183,7 @@ private fun NeuLeer(neuStand: NeuStand, onOpen: (String) -> Unit) {
     Text(leer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 10.dp))
 }
 
-// Getoente Tabelle eines Themas: Neu, Erwartet, In Entwicklung, Rueckblick, Weg zur Wirkung, Fonds. Auch im Blatt der Lage.
+// Tinted table of a topic: new, expected, in development, review, path to impact, funds. Also in the situation sheet.
 @Composable
 internal fun DurchbruchTabelle(
     state: AppState,
@@ -202,7 +202,7 @@ internal fun DurchbruchTabelle(
     val inh = b.inhalt
     val erwartet = remember(b, jetzt) { b.erwartet(jetzt) }
     Getoent(einzug) {
-        // Ohne neue, aber mit aelteren Meldungen steht „Zuletzt“ an Stelle von „Neu“, nicht darin verschachtelt (0.79)
+        // Without new but with older reports „Zuletzt“ (most recently) takes the place of „Neu“, not nested in it (0.79)
         val nurZuletzt = b.neu.isEmpty() && b.zuletzt.isNotEmpty()
         Unterabschnitt(if (nurZuletzt) S.dbZuletzt else S.dbNeu, if (nurZuletzt) b.zuletzt.size else b.neu.size, unter == "n") { wechsel("n") }
         if (unter == "n") Tiefer {
@@ -230,15 +230,15 @@ internal fun DurchbruchTabelle(
             }
         }
         Fein()
-        // Weg zur Wirkungsseite des Themas als Zeile der Tabelle
+        // Way to the topic's impact page as a table row
         WegZeile(S.wnTitel) { onOpen(WIRKUNG_PRAEFIX + "durchbruch:" + b.thema.id) }
         Fein()
         DurchbruchFonds(state, b.thema.etfs, onOpen)
     }
 }
 
-// Ohne neue Meldung, aber mit aelteren Treffern (bis zu einem Jahr): die Meldungen mit Datum unter der Zeile „Zuletzt“;
-// ein Tipp oeffnet den Artikel.
+// Without a new report but with older hits (up to one year): the reports with date below the row „Zuletzt“;
+// a tap opens the article.
 @Composable
 private fun ZuletztZeilen(b: Durchbrueche.Block, jetzt: Long, onArtikel: (MarketApi.NewsItem) -> Unit) {
     b.zuletzt.forEachIndexed { i, m ->
@@ -251,14 +251,14 @@ private fun ZuletztZeilen(b: Durchbrueche.Block, jetzt: Long, onArtikel: (Market
     }
 }
 
-// Zeile eines Unterabschnitts: Titel (darf umbrechen), rechts die Anzahl oder eine kurze Zusammenfassung, dann der Pfeil
+// Row of a subsection: title (may wrap), on the right the count or a short summary, then the arrow
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun Unterabschnitt(titel: String, anzahl: Int, offen: Boolean, zusammenfassung: String? = null, erklaerung: String? = null, onKlick: () -> Unit) {
     val rechts = zusammenfassung ?: anzahl.takeIf { it > 0 }?.toString()
     var info by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val haptik = androidx.compose.ui.platform.LocalHapticFeedback.current
-    // Antippen klappt auf oder zu; die Erklaerung steht hinter dem Langdruck auf die Zeile
+    // Tapping expands or collapses; the explanation is behind a long press on the row
     Row(
         Modifier.fillMaxWidth().combinedClickable(
             interactionSource = null, indication = Tippflaeche(ueber = 20.dp),
@@ -268,7 +268,7 @@ internal fun Unterabschnitt(titel: String, anzahl: Int, offen: Boolean, zusammen
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            // Antippen des Titels erklaert (kein Info-Symbol), die uebrige Zeile klappt auf oder zu
+            // Tapping the title explains (no info icon), the rest of the row expands or collapses
             Text(
                 titel, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.weight(1f, fill = false)
@@ -285,7 +285,7 @@ internal fun Unterabschnitt(titel: String, anzahl: Int, offen: Boolean, zusammen
     if (info && erklaerung != null) MarktInfoBlatt(titel, erklaerung) { info = false }
 }
 
-// Ein kuratierter Eintrag: Jahr oder Stand fett vorn, dann der Text; antippbar, oeffnet den Link des Eintrags.
+// A curated entry: year or status bold in front, then the text; tappable, opens the entry's link.
 @Composable
 private fun InhaltZeile(e: Durchbrueche.Eintrag, deutsch: Boolean, onKlick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -296,7 +296,7 @@ private fun InhaltZeile(e: Durchbrueche.Eintrag, deutsch: Boolean, onKlick: () -
     val text = buildAnnotatedString {
         if (marke.isNotEmpty()) {
             withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = farbe)) { append(marke) }
-            // Art des erwarteten Termins als kleine Marke hinter der Zeitangabe
+            // Kind of the expected date as a small mark after the time
             if (artText.isNotEmpty()) withStyle(klein) { append("  $artText") }
             append("  ")
         }
@@ -314,7 +314,7 @@ private fun InhaltZeile(e: Durchbrueche.Eintrag, deutsch: Boolean, onKlick: () -
     }
 }
 
-// Kurve einer Reihe auf logarithmischer Achse, Anfangs- und Endwert direkt darunter
+// Curve of a series on a logarithmic axis, start and end value directly below
 @Composable
 private fun Kostenkurve(r: Durchbrueche.Reihe, deutsch: Boolean, onKlick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -342,10 +342,10 @@ private fun Kostenkurve(r: Durchbrueche.Reihe, deutsch: Boolean, onKlick: () -> 
             Text(erst[0].toInt().toString() + "  " + kennzahl(erst[1], deutsch), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
             Text(letzt[0].toInt().toString() + "  " + kennzahl(letzt[1], deutsch), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
         }
-        // Halbierungs- oder Verdopplungszeit, aus den Werten der Reihe gerechnet
+        // Halving or doubling time, calculated from the values of the series
         r.verdopplung()?.let { v ->
             Text(S.dbRate(v.faellt, v.monate), style = MaterialTheme.typography.titleSmall, color = linie, modifier = Modifier.padding(top = 6.dp))
-            // Wie die Zeit entsteht: Trendlinie durch alle Punkte, darum weicht sie von der Rechnung aus Anfang und Ende ab
+            // How the time comes about: trend line through all points, therefore it differs from the calculation from start and end
             Text(app.tryfolio.i18n.Runde7dTexte.t("db.trend"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 2.dp))
         }
         val warum = r.warum(deutsch)
@@ -357,7 +357,7 @@ private fun Kostenkurve(r: Durchbrueche.Reihe, deutsch: Boolean, onKlick: () -> 
 
 private const val HOCH = "⁰¹²³⁴⁵⁶⁷⁸⁹"
 
-// Zahl kurz: Millionen mit „Mio.“, grosse Gleitkommazahlen als „3 × 10²³“, sonst gerundet mit Tausenderpunkt
+// Number short: millions with „Mio.“, large floating point numbers as „3 × 10²³“, otherwise rounded with thousands separator
 internal fun kennzahl(v: Double, deutsch: Boolean): String = when {
     v >= 1e12 -> {
         val e = floor(kotlin.math.log10(v)).toInt()
@@ -372,13 +372,13 @@ internal fun kennzahl(v: Double, deutsch: Boolean): String = when {
     else -> Fmt.num(v, 2)
 }
 
-// Die zugeordneten Fonds in einer Zeile mit dem Tageskurs; ein Tipp oeffnet die Detailseite.
+// The assigned funds in one row with the day's price; a tap opens the detail page.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DurchbruchFonds(state: AppState, symbole: List<String>, onOpen: (String) -> Unit) {
     var kurse by remember(symbole) { mutableStateOf<Map<String, Quote>>(emptyMap()) }
     LaunchedEffect(symbole) { kurse = state.durchbruchKurse(symbole) }
-    // Jeder Fonds rutscht als Ganzes in die naechste Zeile, nie mitten im Eintrag
+    // Every fund slides as a whole into the next line, never in the middle of the entry
     FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         symbole.forEach { s ->
             Row(Modifier.textKlick(0.dp) { onOpen(s) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

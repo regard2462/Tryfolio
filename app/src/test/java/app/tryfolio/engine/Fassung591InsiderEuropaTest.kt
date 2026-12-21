@@ -10,16 +10,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.91: Insidergeschaefte aus Nordeuropa, dem Baltikum, Tschechien, Luxemburg, Italien, Zypern und Ungarn
-// (gemeinsamer Leser fuer das Formular nach Art. 19 MAR und die Antworten der Quellen). Die Beispiele folgen dem
-// Aufbau echter Meldungen; Namen und Firmen sind erfunden.
+// Version 5.91: insider transactions from Northern Europe, the Baltics, Czechia, Luxembourg, Italy, Cyprus and Hungary
+// (shared reader for the form under Art. 19 MAR and the responses of the sources). The examples follow the
+// structure of real reports; names and companies are made up.
 class Fassung591InsiderEuropaTest {
     @Test fun boerseUndNamen() {
         assertEquals("DK" to "NOVO-B", InsiderWelt.boerse("NOVO-B.CO"))
         assertEquals("CZ" to "KOFOL", InsiderWelt.boerse("KOFOL.PR"))
         assertEquals("IT" to "ENI", InsiderWelt.boerse("ENI.MI"))
         assertEquals("HU" to "OTP", InsiderWelt.boerse("OTP.BD"))
-        // Luxemburgische ISIN an einer anderen Boerse; Indien bleibt Indien
+        // Luxembourg ISIN on another exchange; India stays India
         assertEquals("LU" to "MT", InsiderWelt.boerse("MT.AS", "LU1598757687"))
         assertEquals("IN" to "INFY", InsiderWelt.boerse("INFY.NS", "INE009A01021"))
         assertNull(InsiderWelt.boerse("SAP.DE", "DE0007164600"))
@@ -35,7 +35,7 @@ class Fassung591InsiderEuropaTest {
         assertEquals("2026-10-20", MarFormular.datum("2026.10.20."))
     }
 
-    // Kurzform der Nasdaq-Mitteilungen: Person, Fuehrungsperson dahinter, Einzelgeschaefte und Summe
+    // Short form of the Nasdaq announcements: person, executive behind it, individual transactions and sum
     @Test fun kurzform() {
         val z = listOf(
             "Beispiel Oyj - Managers' Transactions", "____________________________________________",
@@ -57,12 +57,12 @@ class Fassung591InsiderEuropaTest {
         assertEquals(30.40, g.preis, 1e-9)
         assertEquals("EUR", g.w)
         assertEquals("2026-10-23", g.d)
-        // Aktienbasierte Verguetung ist Sonstiges
+        // Share-based compensation is Other
         val plan = listOf("Name: Erika Beispiel", "Position: Chief Financial Officer", "Issuer: Beispiel Oyj", "Transaction date: 2026-10-26",
             "Outside a trading venue", "Instrument type: SHARE", "ISIN: FI0009007884", "Nature of transaction: RECEIPT OF A SHARE-BASED INCENTIVE",
             "(1): Volume: 1900 Unit price: 0 EUR")
         MarFormular.lesen(plan, MarFormular.Meldung("NQ-2", publiziert = "2026-10-26")).single().let { assertEquals("S", it.art); assertEquals("S", it.r); assertEquals(1900.0, it.n, 1e-9) }
-        // Abschnitte mit eigener Person und Durchschnittspreis mit Dezimalkomma (Baltikum)
+        // Sections with their own person and average price with decimal comma (Baltics)
         val baltisch = listOf("Issuer: Beispiel AS", "Instrument type: Share", "ISIN: EE3100004466", "-------------------------------------",
             "Person discharging managerial responsibilities/person closely associated with them", "Name: Beispiel Invest OÜ",
             "Position: Legal entity related to Max Muster, board member of Beispiel AS", "Nature of the transaction: Acquisition", "Volume: 420", "Average price: 7,3",
@@ -77,7 +77,7 @@ class Fassung591InsiderEuropaTest {
         assertEquals("EE3100004466", b[0].isin)
     }
 
-    // Vorlage als PDF nach Lage (Spalten durch Tabulatoren): Verkauf in ein Rueckkaufprogramm bleibt ein Verkauf
+    // Template as PDF by layout (columns by tabs): sale into a buyback program stays a sale
     @Test fun vorlageDaenemark() {
         val z = listOf(
             "1.\tDetails of the person discharging managerial responsibilities/person closely associated",
@@ -106,7 +106,7 @@ class Fassung591InsiderEuropaTest {
         assertEquals("2026-10-23", g.d)
     }
 
-    // Zweisprachige Vorlage aus Italien: die Frage nach Optionsprogrammen mit „NO“ macht keinen Plan daraus
+    // Bilingual template from Italy: the question about option programs with „NO“ does not make a plan of it
     @Test fun vorlageItalien() {
         val z = listOf(
             "1\tDati relativi alla persona che esercita funzioni di amministrazione, di controllo o di direzione/alla persona strettamente associata/ Details",
@@ -135,7 +135,7 @@ class Fassung591InsiderEuropaTest {
         assertEquals("2026-10-26", g.d)
     }
 
-    // Ungarische Vorlage: Nahestehende Person, Kauf von Aktien mit Leerzeichen als Tausendertrennung
+    // Hungarian template: related person, purchase of shares with space as thousands separator
     @Test fun vorlageUngarn() {
         val z = listOf(
             "1 A vezetői feladatokat ellátó személyekre/a velük szoros kapcsolatban álló személyekre", "vonatkozó adatok",
@@ -157,7 +157,7 @@ class Fassung591InsiderEuropaTest {
         assertEquals("HUF", g.w)
     }
 
-    // Antworten der Quellen (gekuerzt)
+    // Responses of the sources (shortened)
     @Test fun nasdaqLuxseEinsInfoCse() {
         val nq = """{"results":{"item":[{"disclosureId":1472546,"headline":"Beispiel Bank A/S, transactions by persons discharging managerial responsibilities",
             "language":"en","cnsCategory":"Managers' Transactions","messageUrl":"https://view.news.eu.nasdaq.com/view?id=b1&lang=en&src=listed",
@@ -219,7 +219,7 @@ class Fassung591InsiderEuropaTest {
         assertEquals("https://kozzetetelek.mnb.hu/kozzetetelek?viewid=K524482/2026", InsiderEuropa.MnbMeldung("K524482/2026", "2026-10-21", "Beispiel Nyrt.").link)
     }
 
-    // Kleine PDF mit zwei Spalten je Zeile (Bezeichnung links, Wert rechts), eine Seite je Formular.
+    // Small PDF with two columns per row (label left, value right), one page per form.
     private fun pdf(seiten: List<List<Pair<String, String>>>): ByteArray {
         fun esc(s: String) = s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
         val obj = mutableListOf("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [${seiten.indices.joinToString(" ") { "${4 + it * 2} 0 R" }}] /Count ${seiten.size} >>",
@@ -249,7 +249,7 @@ class Fassung591InsiderEuropaTest {
         "e) Datum des Geschäfts" to tag, "f) Ort des Geschäfts" to "XWAR",
     )
 
-    // Selbst heruntergeladene PDF mit zwei Formularen (deutsche Beschriftung, polnische Aktie)
+    // Self-downloaded PDF with two forms (German labeling, Polish stock)
     @Test fun importMarPdf() {
         val datei = pdf(listOf(
             formular("Erika Beispiel", "Mitglied des Vorstands", "Kauf", "52,10 PLN", "1.000", "2026-10-20"),
@@ -273,7 +273,7 @@ class Fassung591InsiderEuropaTest {
         assertEquals("V", b.art)
         assertEquals(500.0, b.n, 1e-9)
         assertEquals("2026-10-21", b.d)
-        // Andere PDFs bleiben unbekannt
+        // Other PDFs stay unknown
         assertTrue(RegisterImport.erkennen(pdf(listOf(listOf("Jahresbericht" to "2026"))), java.time.LocalDate.parse("2026-10-26")) is RegisterImport.Ergebnis.Unbekannt)
     }
 }

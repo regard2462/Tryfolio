@@ -4,15 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dauerregel: Jede deutsche Aenderung steht auch englisch. In jeder Texte-Datei mit einer deutschen (DE) und einer
-// englischen (EN) Textkarte haben beide dieselben Schluessel. Strikt, ohne Basisliste.
+// Standing rule: every German change also exists in English. In every Texte file with a German (DE) and an
+// English (EN) text map both have the same keys. Strict, without baseline list.
 class DauerregelnZweisprachigTest {
 
     private val kopf = Regex("""^\s*(?:private\s+|internal\s+)?val\s+(DE|EN)\b.*=\s*mapOf\(""")
     private val ende = Regex("""^\s*(?:private\s+|internal\s+)?(?:val|fun|object|class)\s""")
     private val schluessel = Regex(""""([^"\\]+)"\s+to\s""")
 
-    // Schluessel je Karte (DE oder EN) einer Datei
+    // Keys per map (DE or EN) of a file
     private fun karten(zeilen: List<String>): Map<String, Set<String>> {
         val m = HashMap<String, Set<String>>()
         for (i in zeilen.indices) {

@@ -9,24 +9,24 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-// Dauerhafter Zwischenspeicher auf dem Geraet (Stand 0.76): je Schluessel ein Text mit Abrufzeit. Er ueberbrueckt nur
-// die Wartezeit nach dem Oeffnen; der Abruf selbst findet weiterhin nach den bisherigen Fristen statt (StandRegel).
+// Permanent cache on the device (Version 0.76): per key a text with fetch time. It only bridges
+// the waiting time after opening; the fetch itself still happens according to the previous intervals (StandRegel).
 interface StandDatei {
-    // null, wenn es die Datei nicht gibt oder sie nicht lesbar ist
+    // null if the file does not exist or cannot be read
     fun lesen(): String?
     fun schreiben(text: String)
 }
 
-// Datei im Speicherordner; geschrieben wird ueber SichereDatei, also nie halb fertig.
+// File in the storage folder; written via SichereDatei, so never half finished.
 class SichereStandDatei(private val datei: File) : StandDatei {
     override fun lesen(): String? = runCatching { SichereDatei(datei).lesen().toString(Charsets.UTF_8) }.getOrNull()
     override fun schreiben(text: String) { SichereDatei(datei).schreiben(text.toByteArray(Charsets.UTF_8)) }
 }
 
-// Schluessel und Werte in mehreren Dateien (nach Hash des Schluessels), je Datei hoechstens maxZeichen Zeichen und
-// maxEintraege Eintraege; ist eine voll, fallen die aeltesten Eintraege dieser Datei weg. Eine Zeile je Eintrag:
-// Schluessel, Abrufzeit und Wert (einzeiliger Text), durch Tabulatoren getrennt. Eine beschaedigte Zeile faellt allein
-// weg, eine unlesbare Datei gilt als leer. Geschrieben wird erst bei sichern(), das der Aufrufer im Hintergrund ruft.
+// Keys and values in several files (by hash of the key), per file at most maxZeichen characters and
+// maxEintraege entries; if one is full, the oldest entries of that file are dropped. One line per entry:
+// key, fetch time and value (single-line text), separated by tabs. A damaged line is dropped
+// on its own, an unreadable file counts as empty. Writing happens only on sichern(), which the caller invokes in the background.
 class StandSpeicher(
     dateien: List<StandDatei>,
     private val maxZeichen: Int = 800_000,
@@ -82,7 +82,7 @@ class StandSpeicher(
         if (karte(te).remove(einzeilig(key)) != null) te.geaendert = true
     }
 
-    // Alle Eintraege (fuer Listen wie die gespeicherten Kurse)
+    // All entries (for lists such as the stored prices)
     @Synchronized
     fun alle(): Map<String, Eintrag> = teile.flatMap { karte(it).entries }.associate { it.key to it.value }
 
@@ -92,11 +92,11 @@ class StandSpeicher(
         if (m.size <= maxEintraege && groesse(m) <= maxZeichen) return
         val nachAlter = m.entries.sortedBy { it.value.t }.map { it.key }
         var i = 0
-        // Den juengsten Eintrag behalten, auch wenn er allein zu gross waere
+        // Keep the newest entry, even if it alone would be too large
         while (i < nachAlter.size - 1 && (m.size > maxEintraege || groesse(m) > maxZeichen)) m.remove(nachAlter[i++])
     }
 
-    // Zeichen aller Eintraege (grobe Dateigroesse)
+    // Characters of all entries (rough file size)
     @Synchronized
     fun zeichen(): Int = teile.sumOf { groesse(karte(it)) }
 
@@ -106,8 +106,8 @@ class StandSpeicher(
     @Synchronized
     fun offen(): Boolean = teile.any { it.geaendert }
 
-    // Geaenderte Dateien schreiben; gibt die Zahl geschriebener Dateien zurueck. Ein Fehler laesst die Datei fuer den
-    // naechsten Versuch offen.
+    // Write changed files; returns the number of files written. An error leaves the file open for the
+    // next attempt.
     fun sichern(): Int {
         var n = 0
         for (te in teile) {
@@ -131,24 +131,24 @@ class StandSpeicher(
     }
 }
 
-// Regeln fuer den gespeicherten Stand. Er ersetzt nie den Abruf: erst steht er da, dann kommt die neue Antwort drueber.
+// Rules for the stored state. It never replaces the fetch: first it is shown, then the new response goes over it.
 object StandRegel {
-    // wert gehoert zum Zeitpunkt abgerufen; frisch = innerhalb der Frist, also ohnehin gueltig
+    // wert belongs to the time abgerufen; frisch = within the interval, i.e. valid anyway
     class Gespeichert<T>(val wert: T, val abgerufen: Long, val frisch: Boolean)
 
-    // Was die Seite zeigt: wert (null = nichts da), abgerufen (Zeit des Werts), alt = gespeicherter Stand ausserhalb der
-    // Frist (mit Zeitangabe kennzeichnen), laedt = Abruf laeuft noch
+    // What the page shows: wert (null = nothing there), abgerufen (time of the value), alt = stored state outside the
+    // interval (mark with the time), laedt = fetch still running
     class Anzeige<T>(val wert: T?, val abgerufen: Long, val alt: Boolean, val laedt: Boolean)
 
-    // Ein Wert gilt nur innerhalb seiner Frist als frisch; eine zurueckgestellte Uhr (Alter unter null) nie.
+    // A value counts as fresh only within its interval; with a clock that was set back (age below zero) never.
     fun frisch(abgerufen: Long, fristMs: Long, jetzt: Long): Boolean = jetzt - abgerufen in 0 until fristMs
 
-    // Uhrzeit, wenn der Stand von heute ist, sonst Datum mit Uhrzeit.
+    // Time of day if the state is from today, otherwise date with time.
     fun beschriftung(abgerufen: Long, jetzt: Long, zeit: (Long) -> String, datumZeit: (Long) -> String, tag: (Long) -> String): String =
         if (tag(abgerufen) == tag(jetzt)) zeit(abgerufen) else datumZeit(abgerufen)
 
-    // Gespeicherten Stand sofort melden, dann abrufen und die Antwort melden. Ohne Antwort (null) bleibt der Stand
-    // sichtbar, jetzt als alt gekennzeichnet; ohne Stand bleibt nichts. Abbruch der Coroutine wird nicht verschluckt.
+    // Report the stored state immediately, then fetch and report the response. Without a response (null) the state stays
+    // visible, now marked as old; without a state nothing remains. Cancellation of the coroutine is not swallowed.
     suspend fun <T> laden(gespeichert: Gespeichert<T>?, jetzt: () -> Long, abruf: suspend () -> T?, ausgabe: (Anzeige<T>) -> Unit) {
         ausgabe(
             if (gespeichert != null) Anzeige(gespeichert.wert, gespeichert.abgerufen, alt = !gespeichert.frisch, laedt = true)
@@ -162,7 +162,7 @@ object StandRegel {
     }
 }
 
-// Kursreihe als Text mit parallelen Zahlenlisten (kleiner als eine Liste von Objekten).
+// Price series as text with parallel number lists (smaller than a list of objects).
 object SerieCodec {
     @Serializable
     private class Dto(
@@ -177,7 +177,7 @@ object SerieCodec {
         return json.encodeToString(Dto(s.dayStart, s.dayEnd, k.map { it.t }, k.map { it.open }, k.map { it.high }, k.map { it.low }, k.map { it.close }, k.map { it.volume }, s.platz))
     }
 
-    // null bei unlesbarem Text oder ungleich langen Listen
+    // null for unreadable text or lists of unequal length
     fun lesen(text: String): Series? {
         val d = runCatching { json.decodeFromString<Dto>(text) }.getOrNull() ?: return null
         val n = d.t.size

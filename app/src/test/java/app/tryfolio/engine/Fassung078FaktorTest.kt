@@ -22,14 +22,14 @@ import java.util.zip.ZipOutputStream
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-// Fassung 0.78: Faktorzerlegung des Depots. Lesen der Faktordateien, Monatsrenditen, Regression mit Standardfehlern,
-// Zerlegung ueber den ganzen Zeitraum und rollend.
+// Version 0.78: factor decomposition of the portfolio. Reading the factor files, monthly returns, regression with standard errors,
+// decomposition over the whole period and rolling.
 class Fassung078FaktorTest {
 
     private fun m(j: Int, mo: Int) = Faktorzerlegung.monat(j, mo)
     private fun t(d: String) = LocalDate.parse(d).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-    // Aufbau wie die Monatsdateien: Vorspann, Kopfzeile mit fuehrendem Komma, Monate in Prozent, danach die Jahrestabelle
+    // Structure like the monthly files: preamble, header row with a leading comma, months in percent, then the annual table
     private val fuenf = """
         Diese Datei wurde zu Testzwecken erzeugt.
         Der Zins steht in der letzten Spalte, alle Werte in Prozent.
@@ -63,7 +63,7 @@ class Fassung078FaktorTest {
         assertEquals(setOf("Mkt-RF", "SMB", "HML", "RMW", "CMA", "RF"), f.keys)
         assertEquals(0.015, f.getValue("Mkt-RF").getValue(m(2020, 1)), 1e-12)
         assertEquals(-0.0225, f.getValue("Mkt-RF").getValue(m(2020, 2)), 1e-12)
-        // Fehlwert faellt weg, die Jahrestabelle zaehlt nicht
+        // Missing value is dropped, the annual table does not count
         assertFalse(m(2020, 3) in f.getValue("Mkt-RF"))
         assertEquals(3, f.getValue("SMB").size)
         assertEquals(0.0011, f.getValue("RF").getValue(m(2020, 2)), 1e-12)
@@ -97,7 +97,7 @@ class Fassung078FaktorTest {
         val d = Faktorzerlegung.ausJkp(markt, themen, mapOf(m(2020, 1) to 0.001))!!
         assertEquals(-0.08, d.faktoren.getValue(Faktor.MARKT).getValue(m(2020, 2)), 1e-12)
         assertEquals(-0.012, d.faktoren.getValue(Faktor.WERT).getValue(m(2020, 1)), 1e-12)
-        // Der gemeinsame Stand endet beim kuerzesten Faktor
+        // The common state ends at the shortest factor
         assertEquals(m(2020, 1), d.bis)
         assertNull(Faktorzerlegung.ausJkp(markt, themen, emptyMap()))
         assertNull(Faktorzerlegung.ausJkp("location,name,date,ret", themen, mapOf(1 to 0.0)))
@@ -126,19 +126,19 @@ class Fassung078FaktorTest {
             t("2024-03-28") to 99.0, t("2024-04-10") to 120.0,
         )
         val r = Faktorzerlegung.monatsrenditen(kurse, null, t("2024-04-11"))
-        // April laeuft noch und zaehlt nicht
+        // April is still running and does not count
         assertEquals(setOf(m(2024, 2), m(2024, 3)), r.keys)
         assertEquals(0.10, r.getValue(m(2024, 2)), 1e-12)
         assertEquals(-0.10, r.getValue(m(2024, 3)), 1e-12)
-        // Wechselkurs steigt im Februar um 5 %
+        // Exchange rate rises by 5 % in February
         val fx = listOf(t("2024-01-31") to 1.00, t("2024-02-29") to 1.05, t("2024-03-28") to 1.05)
         val u = Faktorzerlegung.monatsrenditen(kurse, fx, t("2024-04-11"))
         assertEquals(1.10 * 1.05 - 1, u.getValue(m(2024, 2)), 1e-12)
         assertEquals(-0.10, u.getValue(m(2024, 3)), 1e-12)
-        // Ohne Wechselkurs bis zum Tag zaehlt der Kurs nicht
+        // Without an exchange rate up to the day the price does not count
         val spaet = Faktorzerlegung.monatsrenditen(kurse, listOf(t("2024-02-29") to 1.0, t("2024-03-28") to 1.0), t("2024-04-11"))
         assertEquals(setOf(m(2024, 3)), spaet.keys)
-        // Luecke von einem Monat: keine Rendite ueber die Luecke
+        // Gap of one month: no return across the gap
         val luecke = Faktorzerlegung.monatsrenditen(listOf(t("2024-01-31") to 1.0, t("2024-03-28") to 2.0, t("2024-04-30") to 3.0))
         assertEquals(setOf(m(2024, 4)), luecke.keys)
     }
@@ -149,7 +149,7 @@ class Fassung078FaktorTest {
         val b = Faktorzerlegung.Bestand(30.0, mapOf(2 to 0.03, 3 to -0.01))
         val c = Faktorzerlegung.Bestand(10.0, emptyMap())
         val d = Faktorzerlegung.depotMonate(listOf(a, b, c))
-        // Monat 1: nur 60 % abgedeckt, faellt weg
+        // Month 1: only 60 % covered, dropped
         assertEquals(setOf(2, 3), d.keys)
         assertEquals(0.01, d.getValue(2).first, 1e-12)
         assertEquals(0.9, d.getValue(2).second, 1e-12)
@@ -159,7 +159,7 @@ class Fassung078FaktorTest {
 
     @Test
     fun regressionTrifftBekannteWerte() {
-        // Ohne Rauschen: Koeffizienten genau, R2 gleich 1
+        // Without noise: coefficients exact, R2 equals 1
         val r = Random(40)
         val x1 = DoubleArray(30) { r.nextDouble(-0.1, 0.1) }
         val x2 = DoubleArray(30) { r.nextDouble(-0.05, 0.05) }
@@ -170,7 +170,7 @@ class Fassung078FaktorTest {
         assertEquals(-0.3, g.koeffizienten[2], 1e-10)
         assertEquals(1.0, g.r2, 1e-10)
         assertEquals(27, g.freiheitsgrade)
-        // Eine Variable: Steigung, Standardfehler und R2 nach der Lehrbuchformel
+        // One variable: slope, standard error and R2 by the textbook formula
         val x = doubleArrayOf(1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
         val z = doubleArrayOf(2.1, 3.9, 6.2, 7.8, 10.1, 11.9)
         val e = Faktorzerlegung.regression(z, listOf(x))!!
@@ -185,7 +185,7 @@ class Fassung078FaktorTest {
         assertEquals(sqrt(rest / 4 / sxx), e.fehler[1], 1e-10)
         assertEquals(sqrt(rest / 4 * (1.0 / 6 + mx * mx / sxx)), e.fehler[0], 1e-10)
         assertEquals(1 - rest / z.sumOf { (it - mz) * (it - mz) }, e.r2, 1e-10)
-        // Abhaengige Spalten, zu wenige Beobachtungen, keine Streuung
+        // Dependent columns, too few observations, no variance
         assertNull(Faktorzerlegung.regression(z, listOf(x, DoubleArray(6) { 2 * x[it] })))
         assertNull(Faktorzerlegung.regression(doubleArrayOf(1.0, 2.0), listOf(doubleArrayOf(1.0, 2.0))))
         assertNull(Faktorzerlegung.regression(DoubleArray(6) { 1.0 }, listOf(x)))
@@ -199,7 +199,7 @@ class Fassung078FaktorTest {
         assertEquals(1.960, Faktorzerlegung.tWert95(100_000), 0.001)
     }
 
-    // Kuenstliche Faktoren und ein Depot mit bekannten Ladungen und Rauschen
+    // Artificial factors and a portfolio with known loadings and noise
     private fun kuenstlich(monate: Int, alpha: Double, rauschen: Double, seed: Int = 7): Pair<Map<Int, Double>, Faktorzerlegung.Faktordaten> {
         val r = Random(seed)
         fun normal() = (1..12).sumOf { r.nextDouble() } - 6.0
@@ -232,13 +232,13 @@ class Fassung078FaktorTest {
         assertTrue(e.ladung(Faktor.WERT)!!.belegt)
         assertEquals(0.0, e.ladung(Faktor.QUALITAET)!!.wert, 0.06)
         assertTrue(e.r2 > 0.95)
-        // Alpha 1,2 % im Jahr, die Spanne umschliesst den Schaetzwert
+        // Alpha 1.2 % a year, the range encloses the estimate
         assertEquals(0.012, e.alphaJahr, 0.02)
         assertTrue(e.alphaVon < e.alphaJahr && e.alphaJahr < e.alphaBis)
-        // Zins, Beitraege und Rest ergeben die mittlere Depotrendite
+        // Interest, contributions and residual add up to the mean portfolio return
         assertEquals(e.renditeJahr, e.zinsJahr + e.ladungen.sumOf { it.beitragJahr } + e.alphaJahr, 1e-10)
         assertEquals(0.024, e.zinsJahr, 1e-12)
-        // Nur die letzten 36 Monate
+        // Only the last 36 months
         val kurz = Faktorzerlegung.zerlegen(depot, daten, 36)!!
         assertEquals(36, kurz.monate)
         assertEquals(m(2022, 1), kurz.von)
@@ -251,7 +251,7 @@ class Fassung078FaktorTest {
         assertNull(Faktorzerlegung.zerlegen(depot, daten))
         val (lang, d2) = kuenstlich(40, 0.0, 0.004)
         assertNotNull(Faktorzerlegung.zerlegen(lang, d2))
-        // Monate ohne Zins oder ohne einen Faktor zaehlen nicht
+        // Months without interest or without a factor do not count
         val ohne = Faktorzerlegung.Faktordaten(d2.faktoren, d2.zins.filterKeys { it < m(2015, 1) + 10 })
         assertEquals(10, Faktorzerlegung.gemeinsameMonate(lang, ohne).size)
         assertNull(Faktorzerlegung.zerlegen(lang, ohne))
@@ -269,7 +269,7 @@ class Fassung078FaktorTest {
         assertEquals(m(2019, 12), r.last().first)
         assertTrue(r.all { it.second.monate == Faktorzerlegung.FENSTER })
         assertTrue(r.all { kotlin.math.abs(it.second.ladung(Faktor.MARKT)!!.wert - 1.2) < 0.25 })
-        // Unter 36 Monaten kein Verlauf
+        // Below 36 months no history
         val (kurz, d2) = kuenstlich(30, 0.0, 0.004)
         assertTrue(Faktorzerlegung.rollend(kurz, d2).isEmpty())
     }

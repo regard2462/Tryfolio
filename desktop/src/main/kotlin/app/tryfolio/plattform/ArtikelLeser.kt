@@ -13,8 +13,8 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
-// Laedt fuer freigegebene Quellen der Positivliste (Rss.automatischLesen) und Wikipedia die Seite und liest die Absaetze
-// mit Jsoup aus dem HTML. Fuer alle anderen Verlagsseiten wird nichts direkt abgerufen; der Nutzer oeffnet sie im Systembrowser.
+// For approved sources of the allow list (Rss.automatischLesen) and Wikipedia, loads the page and reads the paragraphs
+// from the HTML with Jsoup. For all other publisher pages nothing is fetched directly; the user opens them in the system browser.
 @Composable
 fun ArtikelLeser(
     adresse: String,
@@ -24,12 +24,12 @@ fun ArtikelLeser(
     textDa: () -> Boolean,
     onAbsaetze: (List<String>) -> Unit,
     onEnde: () -> Unit,
-    // Ohne Web-Ansicht gibt es keine geladene Seite, aus der sich lesen liesse.
+    // Without a web view there is no loaded page to read from.
     onGeladen: (Boolean) -> Unit = {},
     leseAnfrage: Int = 0,
     onLesemodus: (List<String>) -> Unit = {},
-    // Hauptdokument abgewiesen oder nicht geladen: HTTP-Status ab 400, 0 bei Ladefehler (kein Netz, Zeitueberschreitung,
-    // Zertifikat). Hier ohne Web-Ansicht unbenutzt.
+    // Main document rejected or not loaded: HTTP status from 400, 0 on a load error (no network, timeout,
+    // certificate). Unused here without a web view.
     onFehler: (Int) -> Unit = {},
 ) {
     val aufnehmen by rememberUpdatedState(onAbsaetze)
@@ -48,8 +48,8 @@ fun ArtikelLeser(
 }
 
 internal object Artikel {
-    // Nur Hosts der Positivliste (Behoerden, Notenbanken, Wikipedia, freigegebene Volltext-Blogs) duerfen am Rechner direkt
-    // gelesen werden; alle anderen Seiten verweisen auf den Systembrowser.
+    // Only hosts on the allow list (authorities, central banks, Wikipedia, approved full-text blogs) may be read directly
+    // on the computer; all other pages point to the system browser.
     fun erlaubt(adresse: String, wikipedia: Boolean = false): Boolean =
         (wikipedia || Rss.automatischLesen(adresse)) && !Rss.nurSchlagzeile(adresse) && !Rss.keinLesemodus(adresse)
 
@@ -60,12 +60,12 @@ internal object Artikel {
         return if (wikipedia) wikipedia(doc) else absaetze(doc)
     }
 
-    // Zuerst der Artikelbereich, sonst die Seite, wie EXTRACT_SCRIPT.
+    // First the article area, otherwise the page, like EXTRACT_SCRIPT.
     fun absaetze(doc: Document): List<String> {
-        // Bezahlschranke: Die Seite meldet sich selbst als nicht frei zugaenglich, oder der Text steht nur versteckt im Markup.
-        // Dann liest die App nichts (Im Browser oeffnen) und liest keinen verborgenen Volltext.
+        // Paywall: the page itself declares that it is not freely accessible, or the text is only hidden in the markup.
+        // Then the app reads nothing (open in browser) and reads no hidden full text.
         if (bezahlt(doc)) return emptyList()
-        // Zeigt die Seite eine Bot-Pruefung, meldet die App nur das (Lesemodus.botSeite), sie umgeht nichts
+        // If the page shows a bot check, the app only reports that (Lesemodus.botSeite), it circumvents nothing
         if (app.tryfolio.engine.Lesemodus.botSeite(doc.title(), doc.body().text())) return listOf(app.tryfolio.engine.Lesemodus.BOT_MARKER)
         doc.select(VERBORGEN).remove()
         val wurzeln = listOf("article", "[class*=caas-body]", "[class*=article-body]", "[class*=articleBody]", "[itemprop=articleBody]", "main")
@@ -79,10 +79,10 @@ internal object Artikel {
     private val VERBORGEN = "[hidden], [aria-hidden=true], [style*=display:none], [style*=\"display: none\"], [style*=visibility:hidden], [class*=paywall], [class*=premium-content]"
     private val NICHT_FREI = Regex("\"isAccessibleForFree\"\\s*:\\s*\"?false", RegexOption.IGNORE_CASE)
 
-    // Strukturierte Angabe der Seite (JSON-LD), dass der Artikel nicht frei zugaenglich ist; ihr Inhalt wird nicht gelesen.
+    // Structured statement of the page (JSON-LD) that the article is not freely accessible; its content is not read.
     fun bezahlt(doc: Document): Boolean = doc.select("script[type=application/ld+json]").any { NICHT_FREI.containsMatchIn(it.data()) }
 
-    // Artikeltext ohne style, script, Fussnoten und Bearbeiten-Links, wie WIKI_SCRIPT.
+    // Article text without style, script, footnotes and edit links, like WIKI_SCRIPT.
     fun wikipedia(doc: Document): List<String> {
         val root = doc.selectFirst("#mw-content-text") ?: doc.body()
         return root.select("p, [data-testid^=paragraph-]").map { p ->

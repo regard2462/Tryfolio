@@ -57,20 +57,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-// [Lage 0.77] Reiter "Lage" in Maerkte: oben das Gesamtbild (wie viele Kennzahlen auffaellig sind, was sich seit dem letzten
-// Oeffnen geaendert hat), darunter je Thema eine Karte mit Grafik aus den Werten der App (LagebildDetail.kt). Keine
-// Gesamtnote und keine Prognose; die Stufe einer Kennzahl kommt aus Lagebild.stufe.
-// [0.78] Unter jeder Karte eine Tabelle zum Aufklappen mit allem zum Nachlesen (LageTabelle.kt). Laender, Engpaesse,
-// Spannungsgebiete und Durchbruch-Themen oeffnen ein Blatt ueber der Lage; nach dem Schliessen steht die Lage unveraendert da.
+// [Situation 0.77] "Lage" (situation) tab in Markets: at the top the overall picture (how many metrics stand out, what has changed
+// since the last opening), below it one card per topic with a graphic from the app's values (LagebildDetail.kt). No
+// overall grade and no forecast; a metric's level comes from Lagebild.stufe.
+// [0.78] Below each card an expandable table with everything to read up (LageTabelle.kt). Countries, chokepoints,
+// tension areas and breakthrough topics open a sheet over the situation; after closing, the situation is there unchanged.
 //
-// Laden: der zuletzt bekannte Stand steht sofort da (Speicher, sonst Datei, sonst nur was schon auf dem Geraet liegt); die
-// Abrufe laufen danach gleichzeitig mit Zeitgrenze im Hintergrund und legen sich ueber den Stand. Was ein Abruf nicht
-// liefert, bleibt vom letzten Stand stehen.
+// Loading: the last known state is there immediately (memory, otherwise file, otherwise only what is already on the device); the
+// fetches then run concurrently with a time limit in the background and are laid over the state. What a fetch does not
+// deliver stays from the last state.
 
 private fun vorzeichen(v: Double, stellen: Int): String =
     (if (v > 0) "+" else if (v < 0) "−" else "") + Fmt.num(abs(v), stellen)
 
-// Wert einer Kennzahl als Text
+// Value of a metric as text
 internal fun lbWertText(k: Lagebild.Kennzahl): String = when (k.schluessel) {
     "ENGPASS_SCHLECHTESTER" -> Fmt.signedPct(k.wert, 0)
     "SPANNUNG", "ENGPASS_GESTOERT" -> S.lbVonGesamt(k.wert.toInt().toString(), k.zusatz.orEmpty())
@@ -96,7 +96,7 @@ private fun tagText(tag: Long): String = Fmt.date(tag * 86_400_000L)
 internal fun LagebildReiter(
     state: AppState, liste: LazyListState, aktiv: Boolean, oeffnen: (String) -> Unit, onEngpass: (String) -> Unit = {}, onOpen: (String) -> Unit = {},
 ) {
-    // [0.78] Was schon im Speicher liegt, steht beim ersten Bild da (kein leerer Aufbau, der beim Zurueckkommen springt)
+    // [0.78] What is already in memory is there on the first frame (no empty build-up that jumps on coming back)
     var aussagen by remember { mutableStateOf(state.lagebildImSpeicher()?.aussagen) }
     var aenderungen by remember { mutableStateOf<List<Lagebild.Aenderung>>(emptyList()) }
     var seit by remember { mutableStateOf<Long?>(null) }
@@ -106,7 +106,7 @@ internal fun LagebildReiter(
     val deutsch = I18n.lang == app.tryfolio.data.Lang.DE
     var wikiStand by remember { mutableStateOf(state.konfliktWikiBekannt(deutsch)) }
     var ucdpStand by remember { mutableStateOf<Konflikte.Stand?>(null) }
-    // Blaetter ueber der Lage und offene Unterabschnitte; alles bleibt beim Schliessen eines Blatts und beim Drehen erhalten
+    // Sheets over the situation and open subsections; everything is kept when closing a sheet and when rotating
     var spannungId by rememberSaveable { mutableStateOf<String?>(null) }
     var landA3 by rememberSaveable { mutableStateOf<String?>(null) }
     var durchbruchId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -115,16 +115,16 @@ internal fun LagebildReiter(
     val scope = rememberCoroutineScope()
     LaunchedEffect(aktiv) {
         if (!aktiv) return@LaunchedEffect
-        // Namen der Laender und Zuordnung zum Laenderblatt, Erklaerungen der Tabellen
+        // Names of the countries and mapping to the country sheet, explanations of the tables
         if (karte == null) karte = runCatching { state.globusKarte() }.getOrNull()
         if (erklaerungen == null) erklaerungen = withContext(Dispatchers.Default) { LageErklaerungen.laden() }
-        // 1. Sofort: der zuletzt bekannte Stand; gibt es keinen, was schon auf dem Geraet liegt
+        // 1. Immediately: the last known state; if there is none, what is already on the device
         val letzter = state.lagebildLetzter()
         if (aussagen == null) {
             aussagen = letzter?.aussagen
                 ?: Lagebild.aussagen(state.lagebildEingabe(gespeichert = true)).takeIf { it.isNotEmpty() }
         }
-        // 2. Im Hintergrund: alle Abrufe gleichzeitig, jeder mit Zeitgrenze; Fehlendes bleibt vom letzten Stand
+        // 2. In the background: all fetches concurrently, each with a time limit; what is missing stays from the last state
         val alt = state.lagebildGemerkt()
         val neu = Lagebild.aussagen(state.lagebildEingabe())
         if (neu.isEmpty()) {
@@ -136,20 +136,20 @@ internal fun LagebildReiter(
         seit = alt?.zeit?.takeIf { it > 0 }?.let { it / 86_400_000L }
         aussagen = a
         state.lagebildSpeichern(Lagebild.Stand(System.currentTimeMillis(), a))
-        // Beim naechsten Oeffnen gilt dieser Stand als der letzte; was jetzt fehlt, bleibt vom alten Stand
+        // At the next opening this state counts as the last one; what is missing now stays from the old state
         state.lagebildMerken(Lagebild.Gemerkt(System.currentTimeMillis(), (alt?.werte.orEmpty()) + Lagebild.merken(neu)))
     }
-    // Kennzahlreihen der Durchbrueche (Beschleunigt sich selbst) fuer die Tabelle der Technik
+    // Metric series of the breakthroughs (self-accelerating) for the technology table
     LaunchedEffect(aktiv) {
         if (aktiv && beschleunigung == null) beschleunigung = runCatching { state.durchbruecheInhalt() }.getOrNull()?.beschleunigung
     }
-    // Live-Abruf weiterer laufender Konflikte ueber Wikipedia (fehlertolerant, blockiert UCDP nie)
+    // Live fetch of further ongoing conflicts via Wikipedia (fault-tolerant, never blocks UCDP)
     LaunchedEffect(aktiv, deutsch) {
         if (!aktiv) return@LaunchedEffect
         if (ucdpStand == null) ucdpStand = runCatching { state.risikoKonflikte() }.getOrNull()
         runCatching { state.konfliktWikiLive(deutsch) }.getOrNull()?.let { wikiStand = it }
     }
-    // Tipps: Blaetter ueber der Lage, Unterabschnitte auf und zu; nur der Weg am Tabellenende wechselt die Seite
+    // Taps: sheets over the situation, subsections open and closed; only the way at the end of the table changes the page
     val tippen: (LageTipp) -> Unit = { t ->
         when (t) {
             is LageTipp.Land -> if (karte?.nachA3(t.a3) != null) landA3 = t.a3
@@ -208,7 +208,7 @@ internal fun LagebildReiter(
             }
         }
         lageEintrag(ix, "quellen", "lage-quellen") {
-            // Kuerzel des Internationalen Waehrungsfonds folgt der Sprache (IWF, im Englischen IMF)
+            // The abbreviation of the International Monetary Fund follows the language (IWF, IMF in English)
             val iwf = if (app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE) "IWF" else "IMF"
             QuellenAnhang(
                 listOfNotNull(
@@ -224,8 +224,8 @@ internal fun LagebildReiter(
     }
 }
 
-// Gesamtbild: Zahl der auffaelligen Kennzahlen, je Thema ein Streifen mit einem Feld je Kennzahl (Farbe nach Stufe), darunter
-// was sich seit dem letzten Oeffnen geaendert hat. Ein Tipp auf ein Thema springt zu seiner Karte.
+// Overall picture: number of metrics that stand out, per topic a strip with one cell per metric (colour by level), below it
+// what has changed since the last opening. A tap on a topic jumps to its card.
 @Composable
 private fun Gesamtbild(a: List<Lagebild.Aussage>, aenderungen: List<Lagebild.Aenderung>, seit: Long?, zuKarte: (Lagebild.Thema) -> Unit) {
     val signal = LocalSignal.current
@@ -239,7 +239,7 @@ private fun Gesamtbild(a: List<Lagebild.Aussage>, aenderungen: List<Lagebild.Aen
             S.lbAuffaellig(auffaellig.toString(), gesamt.toString()), style = MaterialTheme.typography.titleMedium,
             color = if (auffaellig > 0) signal.warn else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false,
         )
-        // Was die Zahl misst
+        // What the number measures
         Text(Verstaendnis081Texte.t("lg.kopf"), style = MaterialTheme.typography.labelMedium, color = sv, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(12.dp))
         for (reihe in Lagebild.Thema.entries.chunked(3)) {
@@ -253,7 +253,7 @@ private fun Gesamtbild(a: List<Lagebild.Aussage>, aenderungen: List<Lagebild.Aen
                 }
             }
         }
-        // Farben der Felder: ein Feld je Kennzahl
+        // Colours of the cells: one cell per metric
         LegendeLeiste(
             listOf(
                 LegendeEintrag(DiagrammTexte.t("lg.ruhig"), MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), LegendeForm.FLAECHE),
@@ -276,7 +276,7 @@ private fun Gesamtbild(a: List<Lagebild.Aussage>, aenderungen: List<Lagebild.Aen
     }
 }
 
-// Streifen eines Themas: ein Feld je Kennzahl, Farbe nach Stufe; ohne Daten ein graues Feld
+// Strip of a topic: one cell per metric, colour by level; a grey cell without data
 @Composable
 private fun ThemaStreifen(x: Lagebild.Aussage?) {
     val signal = LocalSignal.current
@@ -294,7 +294,7 @@ private fun ThemaStreifen(x: Lagebild.Aussage?) {
     }
 }
 
-// Eine Aenderung: Bezeichnung, bisheriger Wert, neuer Wert mit gezeichnetem Richtungsdreieck
+// One change: label, previous value, new value with a drawn direction triangle
 @Composable
 private fun AenderungZeile(x: Lagebild.Aenderung) {
     val sv = MaterialTheme.colorScheme.onSurfaceVariant

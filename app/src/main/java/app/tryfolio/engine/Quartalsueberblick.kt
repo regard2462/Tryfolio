@@ -6,14 +6,14 @@ import app.tryfolio.market.Quartalsblick
 import app.tryfolio.market.Quartalszahlen
 import kotlin.math.abs
 
-// Uebersicht zu den Quartalszahlen einer Aktie (5.97): Erwartungen aus dem Ergebniskalender der App und von Yahoo,
-// dazu Punkte, die die Zahlen einordnen. Nur beschreiben, nichts empfehlen.
+// Overview of the quarterly figures of a stock (5.97): expectations from the app's earnings calendar and from Yahoo,
+// plus points that put the figures into context. Only describe, recommend nothing.
 object Quartalsueberblick {
 
-    // Herkunft einer Schaetzung: KALENDER = Ergebniskalender der App, YAHOO = Yahoo Finance
+    // Origin of an estimate: KALENDER = earnings calendar of the app, YAHOO = Yahoo Finance
     enum class Quelle { KALENDER, YAHOO }
 
-    // Erwartung eines Werts (Gewinn je Aktie oder Umsatz) von einer Quelle; waehrung als ISO-Code ("USD").
+    // Expectation of a value (earnings per share or revenue) from a source; waehrung as ISO code ("USD").
     data class Erwartung(
         val quelle: Quelle,
         val mittel: Double?,
@@ -24,39 +24,39 @@ object Quartalsueberblick {
         val waehrung: String,
     )
 
-    // Aenderung der Gewinnschaetzung in den letzten 30 und 90 Tagen (Yahoo epsTrend) und Zahl der Analysten, die
-    // in 30 Tagen erhoeht oder gesenkt haben.
+    // Change of the earnings estimate in the last 30 and 90 days (Yahoo epsTrend) and number of analysts who
+    // raised or lowered in 30 days.
     data class Revision(val jetzt: Double, val vor30: Double?, val vor90: Double?, val hoch30: Int?, val runter30: Int?)
 
     enum class PunktArt {
-        GEWINN_WACHSTUM,       // a = erwartet, b = Vorjahr, p = Veraenderung in Prozent
-        GEWINN_RUECKGANG,      // a, b, p (p negativ)
-        GEWINN_AUS_VERLUST,    // Vorjahr Verlust (b < 0), erwartet Gewinn (a > 0)
-        VERLUST_ERWARTET,      // a < 0 (mit oder ohne Vorjahr; b kann null sein)
-        UMSATZ_VERAENDERUNG,   // a = erwarteter Umsatz, b = Vorjahr, p = Veraenderung in Prozent
-        SPANNE_WEIT,           // a = tief, b = hoch, n = Analysten; Spanne (hoch - tief) / |mittel| > SPANNE_WEIT_AB
-        SPANNE_ENG,            // a, b, n; sonst
-        SCHAETZUNG_HOCH,       // a = jetzt, b = vor 30 Tagen, p = Veraenderung in Prozent > +1, n = hoch30, m = runter30
+        GEWINN_WACHSTUM,       // a = expected, b = prior year, p = change in percent
+        GEWINN_RUECKGANG,      // a, b, p (p negative)
+        GEWINN_AUS_VERLUST,    // Prior year loss (b < 0), expected profit (a > 0)
+        VERLUST_ERWARTET,      // a < 0 (with or without prior year; b can be null)
+        UMSATZ_VERAENDERUNG,   // a = expected revenue, b = prior year, p = change in percent
+        SPANNE_WEIT,           // a = low, b = high, n = analysts; spread (high - low) / |mean| > SPANNE_WEIT_AB
+        SPANNE_ENG,            // a, b, n; otherwise
+        SCHAETZUNG_HOCH,       // a = now, b = 30 days ago, p = change in percent > +1, n = up30, m = down30
         SCHAETZUNG_RUNTER,     // p < -1
-        SCHAETZUNG_GLEICH,     // sonst
-        TREFFER,               // n = Quartale ueber der Erwartung, m = Quartale mit Vergleich, p = mittlere Abweichung in Prozent
-        GEMELDET_UEBER,        // a = gemeldet, b = erwartet, p = Abweichung in Prozent (> +2)
+        SCHAETZUNG_GLEICH,     // otherwise
+        TREFFER,               // n = quarters above expectation, m = quarters with comparison, p = mean deviation in percent
+        GEMELDET_UEBER,        // a = reported, b = expected, p = deviation in percent (> +2)
         GEMELDET_UNTER,        // p < -2
-        GEMELDET_WIE_ERWARTET, // sonst
+        GEMELDET_WIE_ERWARTET, // otherwise
     }
 
     data class Punkt(val art: PunktArt, val a: Double? = null, val b: Double? = null, val p: Double? = null, val n: Int? = null, val m: Int? = null)
 
     data class Ueberblick(
-        val gewinn: List<Erwartung>,      // Gewinn je Aktie, Kalender zuerst
-        val umsatz: List<Erwartung>,      // Umsatz des Quartals, Kalender zuerst
-        val gemeldet: Double?,            // gemeldeter Gewinn je Aktie (Kalender), nach den Zahlen
-        val abweichung: Double?,          // Abweichung gemeldet gegen erwartet in Prozent (Kalender, sonst berechnet)
-        val quartal: String?,             // Quartal laut Kalender (etwa "Sep/2026"), sonst Quartalsende von Yahoo
+        val gewinn: List<Erwartung>,      // Earnings per share, calendar first
+        val umsatz: List<Erwartung>,      // Revenue of the quarter, calendar first
+        val gemeldet: Double?,            // reported earnings per share (calendar), after the figures
+        val abweichung: Double?,          // Deviation reported against expected in percent (calendar, otherwise calculated)
+        val quartal: String?,             // Quarter according to the calendar (such as "Sep/2026"), otherwise quarter end from Yahoo
         val revision: Revision?,
-        val verlauf: List<Quartalsblick.Quartal>, // hoechstens die letzten VERLAUF Quartale, aelteste zuerst
+        val verlauf: List<Quartalsblick.Quartal>, // at most the last VERLAUF quarters, oldest first
         val punkte: List<Punkt>,
-        val gemeldetWaehrung: String = "USD", // Waehrung des gemeldeten Gewinns (Yahoo-Verlauf in der Berichtswaehrung, Kalender in Dollar)
+        val gemeldetWaehrung: String = "USD", // Currency of the reported earnings (Yahoo history in the reporting currency, calendar in dollars)
     )
 
     const val SPANNE_WEIT_AB = 0.2
@@ -76,9 +76,9 @@ object Quartalsueberblick {
         return abs((jahr * 12 + monat) - (ende.year * 12 + ende.monthValue)) <= 1
     }
 
-    // Gehoeren die Erwartungen von Yahoo zu diesem Termin? Yahoo fuehrt sie fuer den naechsten Termin; nach den Zahlen
-    // gelten sie schon dem Folgequartal. Passend: noch nicht gemeldet, Quartal stimmt ueberein, Yahoo-Termin hoechstens
-    // TOLERANZ_TAGE vom Kalendertag entfernt, ohne Yahoo-Termin ein Quartalsende bis 120 Tage vor dem Kalendertag.
+    // Do the expectations from Yahoo belong to this date? Yahoo keeps them for the next date; after the figures
+    // they already apply to the following quarter. Matching: not yet reported, quarter agrees, Yahoo date at most
+    // TOLERANZ_TAGE from the calendar day, without a Yahoo date a quarter end up to 120 days before the calendar day.
     fun passt(t: Quartalszahlen.Termin, y: Quartalsblick.Daten): Boolean {
         if (t.eps != null) return false
         if (!quartalPasst(t.quartal, y.quartalsende)) return false
@@ -90,9 +90,9 @@ object Quartalsueberblick {
     const val TOLERANZ_TAGE = 7
 
     fun erstellen(t: Quartalszahlen.Termin, yAlle: Quartalsblick.Daten?): Ueberblick {
-        // Erwartungen von Yahoo nur, wenn sie zu diesem Termin gehoeren; der Verlauf gilt immer
+        // Expectations from Yahoo only if they belong to this date; the history always applies
         val y = yAlle?.takeIf { passt(t, it) }
-        // Kalender zuerst, dahinter Yahoo; fehlt die Yahoo-Spanne, ersatzweise die Werte aus calendarEvents
+        // Calendar first, Yahoo behind it; if the Yahoo range is missing, the values from calendarEvents as a substitute
         val gewinn = ArrayList<Erwartung>()
         if (t.epsErwartet != null || t.epsVorjahr != null) {
             gewinn += Erwartung(Quelle.KALENDER, t.epsErwartet, null, null, t.schaetzungen, t.epsVorjahr, "USD")
@@ -110,8 +110,8 @@ object Quartalsueberblick {
             umsatz += Erwartung(Quelle.YAHOO, yUmsatz.mittel, yUmsatz.tief, yUmsatz.hoch, yUmsatz.analysten, yUmsatz.vorjahr, y?.umsatzWaehrung ?: y?.gewinnWaehrung ?: "USD")
         }
         val verlauf = yAlle?.verlauf.orEmpty().takeLast(VERLAUF)
-        // Gemeldetes Quartal laut Yahoo-Verlauf, wenn es zu diesem Termin gehoert: Die Wertpapierseite zeigt dieselbe Zeile,
-        // daher stammen gemeldeter Gewinn, Erwartung und Abweichung hier aus derselben Zeile (nicht aus zwei Quellen)
+        // Reported quarter according to the Yahoo history, if it belongs to this date: the security page shows the same row,
+        // so reported earnings, expectation and deviation come from the same row here (not from two sources)
         val zeile = verlauf.lastOrNull { it.ist != null && it.erwartet != null && it.erwartet != 0.0 }
             ?.takeIf { t.eps != null && quartalPasst(t.quartal, it.ende) }
         val gemeldet = zeile?.ist ?: t.eps
@@ -120,7 +120,7 @@ object Quartalsueberblick {
         val revision = y?.let { d -> d.gewinnJetzt?.let { Revision(it, d.gewinnVor30, d.gewinnVor90, d.hoch30, d.runter30) } }
         val punkte = ArrayList<Punkt>()
 
-        // 1. gemeldete Zahl gegen die Erwartung (Kalender, sonst Yahoo in Dollar wie die gemeldete Zahl)
+        // 1. reported number against the expectation (calendar, otherwise Yahoo in dollars like the reported number)
         val erwartet = zeile?.erwartet ?: gewinn.firstOrNull { it.quelle == Quelle.KALENDER && it.mittel != null }?.mittel
             ?: gewinn.firstOrNull { it.quelle == Quelle.YAHOO && it.mittel != null && it.waehrung == "USD" }?.mittel
         if (gemeldet != null && erwartet != null) {
@@ -137,7 +137,7 @@ object Quartalsueberblick {
             )
         }
 
-        // 2. erwarteter Gewinn gegen das Vorjahr
+        // 2. expected earnings against the prior year
         val mitVorjahr = gewinn.firstOrNull { it.mittel != null && it.vorjahr != null }
         if (mitVorjahr != null) {
             val a = mitVorjahr.mittel!!
@@ -155,14 +155,14 @@ object Quartalsueberblick {
             if (a != null && a < 0) punkte += Punkt(PunktArt.VERLUST_ERWARTET, a = a, b = null)
         }
 
-        // 3. erwarteter Umsatz gegen das Vorjahr
+        // 3. expected revenue against the prior year
         umsatz.firstOrNull { it.mittel != null && it.vorjahr != null && it.vorjahr > 0 }?.let {
             val a = it.mittel!!
             val b = it.vorjahr!!
             punkte += Punkt(PunktArt.UMSATZ_VERAENDERUNG, a = a, b = b, p = (a - b) / b * 100.0)
         }
 
-        // 4. Breite der Schaetzung (Yahoo), Analystenzahl null zaehlt als ausreichend
+        // 4. breadth of the estimate (Yahoo), analyst count null counts as sufficient
         gewinn.firstOrNull { it.quelle == Quelle.YAHOO }?.let { e ->
             val tief = e.tief
             val hoch = e.hoch
@@ -175,7 +175,7 @@ object Quartalsueberblick {
             }
         }
 
-        // 5. Bewegung der Gewinnschaetzung gegen vor 30 Tagen
+        // 5. movement of the earnings estimate against 30 days ago
         val vor30 = revision?.vor30
         if (revision != null && vor30 != null && abs(vor30) >= 0.01) {
             val p = (revision.jetzt - vor30) / abs(vor30) * 100.0
@@ -193,7 +193,7 @@ object Quartalsueberblick {
             )
         }
 
-        // 6. gemeldete Quartale gegen die jeweilige Erwartung
+        // 6. reported quarters against the respective expectation
         val verglichen = verlauf.filter { it.ist != null && it.erwartet != null }
         val werteDa = verglichen.any { it.abweichung != null || it.erwartet != 0.0 }
         if (verglichen.size >= 2 && werteDa) {
@@ -212,31 +212,31 @@ object Quartalsueberblick {
         return Ueberblick(gewinn, umsatz, gemeldet, abweichung, t.quartal ?: y?.quartalsende, revision, verlauf, punkte, gemeldetWaehrung)
     }
 
-    // Notierung, die beim Tipp auf "Zur Aktie" geoeffnet wird. symbol: Kuerzel im Kalender (US-Notierung, bei
-    // Auslandswerten oft ein Hinterlegungsschein), name: Firmenname laut Kalender, eigene: Symbole aus Depot und
-    // Merkliste, familie: bekannte andere Notierungen derselben Aktie, katalog: Aktien aus dem Verzeichnis der App.
+    // Listing opened on tapping "Zur Aktie". symbol: ticker in the calendar (US listing, for
+    // foreign securities often a depositary receipt), name: company name according to the calendar, eigene: symbols from portfolio and
+    // watchlist, familie: known other listings of the same stock, katalog: stocks from the app's directory.
     fun notierung(symbol: String, name: String, eigene: Set<String>, familie: Set<String>, katalog: List<Catalog.Stock>): String {
         if (symbol in eigene) return symbol
         val verwandte = familie.filter { it != symbol }
         verwandte.filter { it in eigene }.minWithOrNull(VERWANDT)?.let { return it }
         if (katalog.any { it.s == symbol }) return symbol
         verwandte.filter { k -> katalog.any { it.s == k } }.minWithOrNull(VERWANDT)?.let { return it }
-        // auslaendische Stammaktie desselben Namens, wenn es genau eine im Verzeichnis gibt
+        // foreign common stock of the same name, if there is exactly one in the directory
         val treffer = katalog.filter { it.c.isNotEmpty() && it.c != "US" && it.s.contains('.') && gleicherName(name, it.n) }
         if (treffer.size == 1) return treffer[0].s
         return symbol
     }
 
-    // Haeuser, die die Aktie in den letzten tage Tagen eingestuft haben, neueste zuerst und jedes nur einmal
+    // Firms that rated the stock in the last tage days, newest first and each only once
     fun haeuser(urteile: List<Analystenbilanz.Urteil>, jetzt: Long, tage: Int = 90, hoechstens: Int = 8): List<String> =
         urteile.filter { it.zeit in (jetzt - tage * 86_400_000L)..jetzt }.sortedByDescending { it.zeit }
             .map { it.haus.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(hoechstens)
 
-    // Kuerzel mit Punkt zuerst, dann alphabetisch
+    // Tickers with a period first, then alphabetical
     private val VERWANDT = compareBy<String> { !it.contains('.') }.thenBy { it }
 
-    // Gleicher Firmenname; namenGleich braucht genug Buchstaben, darum zaehlen bei kurzen Namen wie SAP auch
-    // gleiche Stammwoerter.
+    // Same company name; namenGleich needs enough letters, so for short names like SAP
+    // identical stem words count too.
     private fun gleicherName(name: String, katalogName: String): Boolean =
         Gleichwerte.namenGleich(name, katalogName) ||
             (Gleichwerte.stamm(name) == Gleichwerte.stamm(katalogName) && Gleichwerte.stamm(name).isNotEmpty() && !Gleichwerte.incSperre(name, katalogName))

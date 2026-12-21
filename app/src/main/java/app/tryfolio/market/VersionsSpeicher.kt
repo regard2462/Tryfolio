@@ -13,9 +13,9 @@ import java.io.File
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-// [0912, Punkt 31] Lokale Ablage der Versionsstaende: eine kleine gepackte Datei, ganz im Speicher gehalten. Je Schluessel
-// hoechstens ein Stand je Tag und 400 Tage (Versionsstaende), hoechstens 600 Schluessel. Geschrieben wird nur bei einer
-// Aenderung, gebuendelt nach einer kurzen Pause. Ohne Datei (Tests, Vorschau) bleibt alles im Speicher.
+// [0912, item 31] Local storage of the version states: a small compressed file, held entirely in memory. Per key
+// at most one state per day and 400 days (Versionsstaende), at most 600 keys. Writing happens only on a
+// change, batched after a short pause. Without a file (tests, preview) everything stays in memory.
 class VersionsSpeicher(private val ordnerDatei: File?, private val scope: CoroutineScope? = null) {
 
     private val sperre = Any()
@@ -35,7 +35,7 @@ class VersionsSpeicher(private val ordnerDatei: File?, private val scope: Corout
         return LinkedHashMap(gelesen).also { daten = it }
     }
 
-    // Stand von heute aufnehmen; false, wenn nichts zu tun war
+    // Record today's state; false if there was nothing to do
     fun aufnehmen(schluessel: String, tag: Long, wert: Double): Boolean = synchronized(sperre) {
         if (schluessel.isBlank()) return false
         val m = geladen()
@@ -60,7 +60,7 @@ class VersionsSpeicher(private val ordnerDatei: File?, private val scope: Corout
         auftrag = s.launch { delay(2_000); speichern() }
     }
 
-    // Schreibt, wenn sich etwas geaendert hat (auch fuer Tests)
+    // Writes if something has changed (for tests too)
     fun speichern() {
         val d = ordnerDatei ?: return
         val text: String
@@ -77,7 +77,7 @@ class VersionsSpeicher(private val ordnerDatei: File?, private val scope: Corout
     }
 }
 
-// Zugriff fuer Stellen ohne AppState (Weltwirtschaft im Globus-Reiter): der Speicher der laufenden MarketRepository
+// Access for places without AppState (world economy in the globe tab): the storage of the running MarketRepository
 object VersionsHalter {
     @Volatile var aktuell: VersionsSpeicher? = null
 }

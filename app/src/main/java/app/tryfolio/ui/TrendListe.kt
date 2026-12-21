@@ -52,16 +52,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-// Liste „Branchen und Themen“ im Reiter Trends: Branchen, Themenkoerbe und Themen der Durchbrueche in einer Liste
-// (Zuordnung in engine/TrendListe.kt). Die zugeklappte Zeile sieht aus wie eine Wertzeile: rundes Zeichen, Name, eine
-// gedaempfte Unterzeile, rechts die Kursentwicklung. Aufgeklappt folgen als eigene Eintraege der Liste: Verlauf der
-// Branche, die Aktien des Korbs mit Breite und Median und die Tabelle der Durchbrueche; bei mehreren Teilen stehen
-// Aktien und Durchbrueche hinter einer Zwischenzeile.
+// List „Branchen und Themen“ in the Trends tab: industries, theme baskets and themes of the breakthroughs in one list
+// (assignment in engine/TrendListe.kt). The collapsed row looks like a security row: round symbol, name, a
+// muted subline, on the right the price development. Expanded, further entries of the list follow: the industry's
+// history, the stocks of the basket with width and median and the table of breakthroughs; with several parts, stocks
+// and breakthroughs are behind an intermediate row.
 
-// Daten der Liste fuer den gewaehlten Zeitraum
+// Data of the list for the selected period
 internal class TrendListeDaten(
     val zeilen: List<TrendListe.Zeile>,
-    // Kurse der Branchen sind da
+    // Prices of the industries are there
     val geladen: Boolean,
     val kurse: Map<String, List<Candle>>,
     val zahlen: Map<String, Map<String, Double>>,
@@ -72,13 +72,13 @@ internal class TrendListeDaten(
     val jetzt: Long,
     val deutsch: Boolean,
     val links: UriHandler,
-    // Zahl der Schlagzeilen je Branche oder Thema (Zeile "Nachrichten"); null, solange die Nachrichten nicht da sind
+    // Number of headlines per industry or theme ("Nachrichten" row); null while the news is not there
     val nachrichten: Map<String, Int>? = null,
-    // KGV je Aktie der Koerbe ohne Fonds; null, solange sie laden
+    // P/E per stock of the baskets without a fund; null while loading
     val korbKgv: Map<String, Double>? = null,
 )
 
-// Was offen ist: die Zeile, darin die Zwischenzeile (aktien oder db:<thema>) und der Unterabschnitt der Durchbruch-Tabelle
+// What is open: the row, within it the intermediate row (aktien or db:<thema>) and the subsection of the breakthrough table
 @Stable
 internal class TrendListeZustand {
     var offen by mutableStateOf<String?>(null)
@@ -98,7 +98,7 @@ internal class TrendListeZustand {
         unter = null
     }
 
-    // Oeffnet die Zeile eines Durchbruch-Themas mit seiner Tabelle; liefert den Schluessel der Zeile in der Liste
+    // Opens the row of a breakthrough theme with its table; returns the key of the row in the list
     fun zuThema(thema: String): String? {
         val e = TrendListe.zuDurchbruch(thema) ?: return null
         offen = e.id
@@ -113,7 +113,7 @@ private const val DB = "db:"
 private const val AKTIEN = "aktien"
 internal const val TREND_KOPF = "trend-kopf"
 
-// Laedt Kurse der Branchen, Aenderungen der Korbwerte und die Durchbrueche und baut daraus die Zeilen. zeitraum: Stelle
+// Loads prices of the industries, changes of the basket securities and the breakthroughs and builds the rows from them. zeitraum: position
 // in Branchentrends.ZEITRAEUME.
 @Composable
 internal fun rememberTrendListe(state: AppState, zeitraum: Int): TrendListeDaten {
@@ -121,7 +121,7 @@ internal fun rememberTrendListe(state: AppState, zeitraum: Int): TrendListeDaten
     val links = appLinks()
     var kurse by remember { mutableStateOf<Map<String, List<Candle>>?>(null) }
     var themenKurse by remember { mutableStateOf<Map<String, List<Candle>>>(emptyMap()) }
-    // KGV, Dividendenrendite und Fondsgroesse je ETF (eine Abfrage fuer alle)
+    // P/E, dividend yield and fund size per ETF (one query for all)
     var zahlen by remember { mutableStateOf<Map<String, Map<String, Double>>>(emptyMap()) }
     val symbole = remember { Themenkoerbe.ALLE_SYMBOLE }
     var quotes by remember { mutableStateOf<Map<String, Quote>>(emptyMap()) }
@@ -133,12 +133,12 @@ internal fun rememberTrendListe(state: AppState, zeitraum: Int): TrendListeDaten
     LaunchedEffect(Unit) {
         coroutineScope {
             launch { kurse = state.branchenKurse() }
-            // Themen-ETFs der Zeilen ohne Branche: Kurse wie die Branchen-ETFs, ein Abruf
+            // Theme ETFs of the rows without an industry: prices like the industry ETFs, one fetch
             launch { themenKurse = runCatching { state.schlusskurse(TrendListe.THEMEN_ETFS, "1y") }.getOrDefault(emptyMap()) }
             launch { zahlen = runCatching { state.kennzahlen(Branchentrends.BRANCHEN.map { it.symbol } + TrendListe.THEMEN_ETFS, Sektortabelle.FELDER) }.getOrDefault(emptyMap()) }
             launch { quotes = runCatching { state.market.snapshot(symbole) }.getOrDefault(emptyMap()) }
             launch { inhalt = state.durchbruecheInhalt() }
-            // Koerbe ohne Fonds (Abnehmen, Wasserstoff): KGV der Aktien, wie beim ETF forwardPE vor trailingPE
+            // Baskets without a fund (weight loss, hydrogen): P/E of the stocks, as with the ETF forwardPE before trailingPE
             launch {
                 val s = TrendListe.KORB_OHNE_FONDS.flatMap { it.symbole }.distinct()
                 val k = runCatching { state.kennzahlen(s, Sektortabelle.FELDER) }.getOrDefault(emptyMap())
@@ -146,7 +146,7 @@ internal fun rememberTrendListe(state: AppState, zeitraum: Int): TrendListeDaten
             }
         }
     }
-    // Fehlt einem ETF die Rendite in der Kursantwort, kommt sie aus den Zahlungen der letzten zwoelf Monate
+    // If an ETF's yield is missing in the price response, it comes from the payments of the last twelve months
     LaunchedEffect(zahlen.isNotEmpty()) {
         if (zahlen.isEmpty()) return@LaunchedEffect
         val fehlt = (Branchentrends.BRANCHEN.map { it.symbol } + TrendListe.THEMEN_ETFS).distinct().filter { !app.tryfolio.engine.Runde10c.hatRendite(zahlen[it]) }
@@ -160,7 +160,7 @@ internal fun rememberTrendListe(state: AppState, zeitraum: Int): TrendListeDaten
         }
         if (ergaenzt.isNotEmpty()) zahlen = zahlen + ergaenzt
     }
-    // Gibt der Nutzer die Zustimmung zu Google News, laden die Durchbrueche gleich neu
+    // If the user consents to Google News, the breakthroughs reload right away
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsState()
     val googleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus().also { ausWahl.size }
     LaunchedEffect(deutsch, googleAus) {
@@ -168,7 +168,7 @@ internal fun rememberTrendListe(state: AppState, zeitraum: Int): TrendListeDaten
         fertig = true
     }
     val tage = Branchentrends.ZEITRAEUME.getOrElse(zeitraum) { 7 }
-    // Korbwerte: beim Tag aus den Kursen von heute, sonst aus Schlusskursen ueber den Zeitraum
+    // Basket securities: for one day from today's prices, otherwise from closing prices over the period
     var lang by remember(tage) { mutableStateOf<Map<String, Double>?>(null) }
     LaunchedEffect(tage) { if (tage > 1) lang = runCatching { ZeitraumKurse.aenderungen(state, symbole, tage) }.getOrDefault(emptyMap()) }
     val koerbe = remember(quotes, lang, tage) {
@@ -179,21 +179,21 @@ internal fun rememberTrendListe(state: AppState, zeitraum: Int): TrendListeDaten
     val kursJe = remember(alleKurse, tage) {
         (Branchentrends.BRANCHEN.map { it.symbol } + TrendListe.THEMEN_ETFS).mapNotNull { s -> alleKurse[s]?.let { Branchentrends.veraenderung(it, tage) }?.let { s to it } }.toMap()
     }
-    // Zeitpunkt des Aufbaus, damit die Alter beim Scrollen nicht springen
+    // Time of the build so that the ages do not jump when scrolling
     val jetzt = remember(meldungen) { System.currentTimeMillis() }
     val bloecke = remember(inhalt, meldungen, jetzt) { Durchbrueche.trendBloecke(inhalt, meldungen.orEmpty(), jetzt) }
     val zeilen = remember(kursJe, koerbe, bloecke) { TrendListe.zeilen(kursJe, koerbe, bloecke) }
-    // Ohne Abruf und ohne gespeicherten Stand steht „Nicht geladen“, nicht „Keine neuen Durchbrüche“
+    // Without a fetch and without a stored state it says „Nicht geladen“, not „Keine neuen Durchbrüche“
     val neuStand = if (meldungen != null) NeuStand.GELADEN else if (fertig) NeuStand.FEHLT else NeuStand.LAEDT
     return remember(zeilen, kurse, alleKurse, zahlen, quotes, tage, inhalt, neuStand, jetzt, deutsch, links, nachrichten, korbKgv) {
         TrendListeDaten(zeilen, kurse != null, alleKurse, zahlen, quotes, tage, inhalt, neuStand, jetzt, deutsch, links, nachrichten, korbKgv)
     }
 }
 
-// Die Eintraege der Liste. Jede Zeile und jeder aufgeklappte Teil ist ein eigener Eintrag, damit das Rollen fluessig bleibt.
+// The entries of the list. Each row and each expanded part is its own entry so that scrolling stays smooth.
 internal fun LazyListScope.trendListe(
     state: AppState, d: TrendListeDaten, z: TrendListeZustand, zeitraum: Int, onZeitraum: (Int) -> Unit, onOpen: (String) -> Unit,
-    // Nachrichten einer Branche oder eines Themas (Kennung wie TrendListe.Eintrag.id)
+    // News of an industry or a theme (identifier as TrendListe.Eintrag.id)
     onNews: (String) -> Unit = {},
 ) {
     item(key = TREND_KOPF, contentType = "kopf") {
@@ -206,14 +206,14 @@ internal fun LazyListScope.trendListe(
     }
     if (!d.geladen) { item(key = "trend-laedt") { EmptyHint(S.trLaedt) }; return }
     if (d.zeilen.isEmpty()) { item(key = "trend-leer") { EmptyHint(S.heatmapLeer) }; return }
-    // Gleiche Anfangsbuchstaben (Versorger, Versicherungen) bekommen verschiedene Zeichen
+    // Identical initial letters (Versorger, Versicherungen) get different symbols
     val kuerzel = eindeutigeInitialen(d.zeilen.map { zeilenName(it.eintrag, d.deutsch) })
     d.zeilen.forEachIndexed { zi, zeile ->
         val e = zeile.eintrag
         val auf = z.offen == e.id
         val schluessel = ZEILE + e.id
         item(key = schluessel, contentType = "zeile") {
-            // Langes Druecken legt das Widget der Art an: Sektoren, Themenkoerbe oder Durchbrueche
+            // Long press creates the widget of the kind: sectors, theme baskets or breakthroughs
             val vorgabe = when {
                 zeile.branche != null -> WidgetVorgabe.sektoren()
                 zeile.korb != null -> WidgetVorgabe.themen()
@@ -244,7 +244,7 @@ internal fun LazyListScope.trendListe(
             }
             if (aktienAuf) items(k.werte, key = { "$schluessel-a-" + it.first }, contentType = { "aktie" }) { (s, v) ->
                 val q = d.quotes[s]
-                // Aktien des Korbs eingerueckt und kleiner, durch feine Linien getrennt (0.79)
+                // Stocks of the basket indented and smaller, separated by fine lines (0.79)
                 Column(Modifier.fillMaxWidth()) {
                     Trennlinie(
                         Modifier.padding(start = 70.dp, end = 20.dp), thickness = 0.5.dp,
@@ -255,7 +255,7 @@ internal fun LazyListScope.trendListe(
                         name = Symbols.find(s)?.name ?: q?.name?.ifBlank { null } ?: s,
                         subtitle = listOfNotNull(
                             q?.takeIf { it.price > 0 }?.let { Fmt.quotePreis(it) },
-                            // Koerbe ohne Fonds: KGV je Aktie, k. A. bei Verlust oder ohne Wert
+                            // Baskets without a fund: P/E per stock, k. A. (n/a) for a loss or without a value
                             if (zeile.fonds == null && d.korbKgv != null) S.stKgv + " " + (d.korbKgv[s]?.takeIf { it > 0 }?.let { Fmt.num(it, 1) } ?: app.tryfolio.i18n.Runde7eTexte.t("tl.keine")) else null,
                         ).joinToString("  ").ifBlank { null },
                         change = v, changeText = Fmt.pct(abs(v)), eingerueckt = true, onClick = { onOpen(s) },
@@ -278,12 +278,12 @@ internal fun LazyListScope.trendListe(
                 DurchbruchTabelle(
                     state, b, d.jetzt, d.deutsch, d.neuStand, z.unter, { k -> z.unter = if (z.unter == k) null else k },
                     onOpen, { z.artikel = it }, { d.links.openUri(it) },
-                    // Kachel beginnt bei 70 dp, linksbuendig mit dem Text der Zwischenzeile darueber (TeilZeile)
+                    // Tile starts at 70 dp, left-aligned with the text of the intermediate row above (TeilZeile)
                     einzug = PaddingValues(start = 70.dp, end = 20.dp),
                 )
             }
         }
-        // Nachrichten zu dieser Branche oder diesem Thema: die Nachrichtenseite mit der Auswahl
+        // News on this industry or theme: the news page with the selection
         val anzahl = d.nachrichten?.get(e.id) ?: 0
         item(key = "$schluessel-nachrichten", contentType = "teil") {
             TeilZeile(app.tryfolio.i18n.NewsBranchenTexte.t(d.deutsch, "bn.zeile"), null, anzahl.takeIf { it > 0 }?.toString(), MaterialTheme.colorScheme.onSurfaceVariant, false) { onNews(e.id) }
@@ -291,11 +291,11 @@ internal fun LazyListScope.trendListe(
     }
 }
 
-// Blaetter der Liste: Erklaerung hinter der Ueberschrift und die angetippte Meldung. Steht ausserhalb der Liste.
+// Sheets of the list: explanation behind the heading and the tapped news item. Sits outside the list.
 @Composable
 internal fun TrendListeBlaetter(d: TrendListeDaten, z: TrendListeZustand) {
     if (z.info) {
-        // Stand des gepflegten Teils („JJJJ-MM-TT“ in der Datei)
+        // Date of the curated part („JJJJ-MM-TT“ in the file)
         val stand = d.inhalt?.stand?.split("-")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size >= 2 }?.let { S.dbStand(it[0], it[1]) }
         val text = listOfNotNull(S.trBranchenHinweis, S.dbTitel + ": " + S.dbInfo, stand).joinToString("\n\n")
         MarktInfoBlatt(S.tlTitel, text) { z.info = false }
@@ -306,9 +306,9 @@ internal fun TrendListeBlaetter(d: TrendListeDaten, z: TrendListeZustand) {
 private fun zeilenName(e: TrendListe.Eintrag, deutsch: Boolean): String =
     TrendListe.name(e, deutsch) ?: Themenkoerbe.KOERBE.indexOfFirst { it.schluessel == e.korb }.takeIf { it >= 0 }?.let { S.korbName(it) } ?: e.id
 
-// Zugeklappte Zeile im Aufbau der Wertzeilen: rundes Zeichen (Logo des ETF, sonst Anfangsbuchstabe), Name, eine
-// gedaempfte Unterzeile und rechts die Kursentwicklung (ETF, sonst Median des Korbs). Unterzeile: KGV und Dividende
-// des ETF, ohne ETF die Zahl der Aktien des Korbs, ohne Korb die Zahl neuer Durchbrueche.
+// Collapsed row built like the security rows: round symbol (logo of the ETF, otherwise initial letter), name, a
+// muted subline and on the right the price development (ETF, otherwise median of the basket). Subline: P/E and dividend
+// of the ETF, without an ETF the number of stocks in the basket, without a basket the number of new breakthroughs.
 @Composable
 internal fun TrendZeile(z: TrendListe.Zeile, name: String, zahlen: Map<String, Map<String, Double>>, kuerzel: String?, korbKgv: Map<String, Double>? = null, onKlick: () -> Unit) {
     val f = z.fonds
@@ -316,12 +316,12 @@ internal fun TrendZeile(z: TrendListe.Zeile, name: String, zahlen: Map<String, M
         when {
             f != null -> {
                 val k = Sektortabelle.zeile(f, null, zahlen[f])
-                // Immer dieselbe Form "KGV x · Dividende y"; fehlt eine Zahl beim ETF, steht k. A. an ihrer Stelle
-                // Solange die Kennzahlen laden, steht an ihrer Stelle ein Strich; danach "k. A." (Biotechnologie: keine Gewinne, keine Dividende)
+                // Always the same form "KGV x · Dividende y"; if a number is missing for the ETF, k. A. is in its place
+                // While the metrics are loading, a dash is in their place; afterwards "k. A." (biotechnology: no earnings, no dividend)
                 val keine = if (zahlen.isEmpty()) "–" else app.tryfolio.i18n.Runde7eTexte.t("tl.keine")
                 listOf(S.stKgv + " " + (k.kgv?.let { Fmt.num(it, 1) } ?: keine), S.stRendite + " " + (k.rendite?.let { Fmt.pct(it, 2) } ?: keine)).joinToString("  ")
             }
-            // Ohne Fonds: Zahl der Aktien und ihr durchschnittliches KGV (Median), Strich solange es laedt
+            // Without a fund: number of stocks and their average P/E (median), a dash while loading
             z.korb != null -> S.tlAktien(z.korb.anzahl) + "  " + S.stKgv + " " + (
                 if (korbKgv == null) "–" else TrendListe.korbKgv(z.korb.korb, korbKgv)?.let { Fmt.num(it.first, 1) } ?: app.tryfolio.i18n.Runde7eTexte.t("tl.keine")
             )
@@ -333,8 +333,8 @@ internal fun TrendZeile(z: TrendListe.Zeile, name: String, zahlen: Map<String, M
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onKlick).padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // [0.81] Immer das Zeichen der Branche oder des Themas: das Logo des Fondsanbieters passt nicht zu "Spiele" oder "Medien".
-        // Jede Zeile hat ein Symbol (trendSymbol); eine neue Zeile ohne Symbol zeigt den Buchstabenkreis.
+        // [0.81] Always the symbol of the industry or theme: the logo of the fund provider does not suit "Spiele" or "Medien".
+        // Every row has an icon (trendSymbol); a new row without an icon shows the letter circle.
         InstrumentAvatar(z.eintrag.id, name, beschriftung = kuerzel, bild = trendSymbol(z.eintrag.id))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -348,8 +348,8 @@ internal fun TrendZeile(z: TrendListe.Zeile, name: String, zahlen: Map<String, M
     }
 }
 
-// Kennzahlen des Korbs im aufgeklappten Teil: Breite als Balken mit „n von m steigen“ und, neben einer Branche, der
-// Median der Aktien. Bezeichnung links, Wert rechts.
+// Metrics of the basket in the expanded part: width as a bar with „n von m steigen“ and, next to an industry, the
+// median of the stocks. Label left, value right.
 @Composable
 private fun KorbKennzahlen(k: Themenkoerbe.Ergebnis, median: Double?, kgv: Double? = null) {
     val signal = LocalSignal.current
@@ -369,7 +369,7 @@ private fun KorbKennzahlen(k: Themenkoerbe.Ergebnis, median: Double?, kgv: Doubl
             Spacer(Modifier.width(10.dp))
             MetricValue(median, Fmt.pct(abs(median)), style = MaterialTheme.typography.bodySmall)
         }
-        // Korb ohne Fonds: durchschnittliches KGV als Median der Aktien mit Gewinn
+        // Basket without a fund: average P/E as the median of the stocks with earnings
         if (kgv != null) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(app.tryfolio.i18n.Runde7eTexte.t("tl.kgvschnitt"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(10.dp))
@@ -378,7 +378,7 @@ private fun KorbKennzahlen(k: Themenkoerbe.Ergebnis, median: Double?, kgv: Doubl
     }
 }
 
-// Zwischenzeile in einer aufgeklappten Zeile mit mehreren Teilen: Titel, klein darunter ein Zusatz, rechts eine Zahl
+// Intermediate row in an expanded row with several parts: title, an addition small below it, a number on the right
 @Composable
 internal fun TeilZeile(titel: String, zusatz: String?, rechts: String?, rechtsFarbe: Color, offen: Boolean, onKlick: () -> Unit) {
     Row(
@@ -398,7 +398,7 @@ internal fun TeilZeile(titel: String, zusatz: String?, rechts: String?, rechtsFa
     }
 }
 
-// Antippbare Ueberschrift mit Info-Symbol rechts: der Tipp oeffnet die Erklaerung.
+// Tappable heading with an info icon on the right: the tap opens the explanation.
 @Composable
 private fun InfoUeberschrift(titel: String, onInfo: () -> Unit) {
     Row(

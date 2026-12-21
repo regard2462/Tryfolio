@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 0.77 F: Staerke je Signal im Ausblick aus den Rueckblicken der App, Zustand und Wert in den Beitraegen.
+// Version 0.77 F: strength per signal in the outlook from the app's look backs, state and value in the contributions.
 class Fassung077AusblickStaerkeSignalTest {
 
     private fun zeitraum(wochen: Int, unabhaengig: Int, treffer: Double, grund: Double, belegt: Boolean = false) =
@@ -31,7 +31,7 @@ class Fassung077AusblickStaerkeSignalTest {
     }
 
     @Test fun tendenzMitteltVorsprungUeberZeitraeumeMitGenugFaellen() {
-        // 52 Wochen hat zu wenige Faelle und zaehlt nicht; Mittel aus +12 und 0 Punkten
+        // 52 weeks has too few cases and does not count; mean of +12 and 0 points
         val s = signal(TendenzRueckblick.GEPRUEFT, zeitraum(4, 40, 0.62, 0.50), zeitraum(13, 25, 0.50, 0.50), zeitraum(52, 5, 0.95, 0.5))
         val r = AusblickStaerke.ausTendenz(listOf(s))!!
         assertTrue(r.gemessen)
@@ -61,13 +61,13 @@ class Fassung077AusblickStaerkeSignalTest {
         WarnRueckblick.Bilanz("x", 0, auswertbar = auswertbar, treffer = treffer, zeitAnteil = zeit)
 
     @Test fun warnungVorsprungGegenZeitanteil() {
-        // 6 von 11 gegen 6 % der Tage mit Warnung: 54 - 6 = 48 Punkte
+        // 6 of 11 against 6 % of the days with a warning: 54 - 6 = 48 points
         assertEquals(Staerke(4, true), AusblickStaerke.ausWarnung(warn(11, 6, 0.06)))
-        // 3 von 12 gegen 11 %: 14 Punkte
+        // 3 of 12 against 11 %: 14 points
         assertEquals(Staerke(2, true), AusblickStaerke.ausWarnung(warn(12, 3, 0.11)))
-        // 1 von 11 gegen 6 %: 3 Punkte
+        // 1 of 11 against 6 %: 3 points
         assertEquals(Staerke(1, true), AusblickStaerke.ausWarnung(warn(11, 1, 0.06)))
-        // warnt fast immer: kein Vorsprung
+        // warns almost always: no edge
         assertEquals(Staerke(0, true), AusblickStaerke.ausWarnung(warn(11, 6, 0.6)))
     }
 
@@ -100,7 +100,7 @@ class Fassung077AusblickStaerkeSignalTest {
                 "rohoel" to signal(TendenzRueckblick.GEPRUEFT, zeitraum(4, 30, 0.90, 0.50)),
             ),
         )
-        // Mittel +6 Punkte aus den zwei Getreiden, Rohoel zaehlt nicht mit
+        // Mean +6 points from the two grains, crude oil does not count
         assertEquals(Staerke(2, true), AusblickStaerke.fuerSignal(Fruehindikatoren.DUERRE, d, null))
     }
 
@@ -113,12 +113,12 @@ class Fassung077AusblickStaerkeSignalTest {
             assertTrue(k, s.stufe in 0..AusblickStaerke.STUFEN)
         }
         for (k in Blasen.DAFUER + Blasen.DAGEGEN) assertTrue(k, AusblickStaerke.fuerBlase(k, w).stufe in 0..AusblickStaerke.STUFEN)
-        // Erstantraege und Marken wie CAPE haben einen Rueckblick und sind gemessen, Polymarket nicht
+        // Initial claims and marks like CAPE have a look back and are measured, Polymarket not
         assertTrue(AusblickStaerke.fuerSignal(Fruehindikatoren.ERSTANTRAEGE, t, w).gemessen)
         assertTrue(AusblickStaerke.fuerBlase(Blasen.CAPE, w).gemessen)
         assertTrue(AusblickStaerke.fuerBlase(Blasen.TREND, w).gemessen)
         assertFalse(AusblickStaerke.fuerSignal("rezession", t, w).gemessen)
-        // Rohoel lag im Rueckblick nicht ueber der Grundquote
+        // Crude oil was not above the base rate in the look back
         assertEquals(Staerke(0, true), AusblickStaerke.fuerSignal(Fruehindikatoren.ROHOEL, t, w))
     }
 

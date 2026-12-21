@@ -5,9 +5,9 @@ import app.tryfolio.data.ValuedPosition
 import app.tryfolio.market.Symbols
 import kotlin.math.abs
 
-// Echte Gesamt-Durchschau (Depot-X-Ray) ueber alle Einzelaktien und alle ETFs mit Vollbestand
-// (Anbieter-API oder US-Zwilling). Fasst direkte Aktienbestaende und indirekte ETF-Anteile je Aktie
-// zusammen, erkennt Mehrfach-Ueberschneidungen und misst reale Klumpenrisiken sowie Laender- und Branchenanteile.
+// Real overall look-through (portfolio X-ray) across all single stocks and all ETFs with full holdings
+// (provider API or US twin). Combines direct stock holdings and indirect ETF shares per stock,
+// detects multiple overlaps and measures real concentration risks as well as country and industry shares.
 object DepotDurchschau085 {
 
     data class QuelleAnteil(
@@ -18,8 +18,8 @@ object DepotDurchschau085 {
         val betragEur: Double,
     )
 
-    // TITEL: einzelnes Wertpapier (direkt oder ueber ETFs), ETF_GANZ: ETF ohne Vollbestand (als Ganzes gezaehlt),
-    // REST: Teil eines aufgeloesten ETFs, den die Bestandsliste nicht einzeln nennt (zum Beispiel nur die Top 10 bekannt)
+    // TITEL: single security (direct or via ETFs), ETF_GANZ: ETF without full holdings (counted as a whole),
+    // REST: part of a resolved ETF that the holdings list does not name individually (for example only the top 10 known)
     enum class Art { TITEL, ETF_GANZ, REST }
 
     data class GesamtPosition(
@@ -37,7 +37,7 @@ object DepotDurchschau085 {
         val ueberschneidung: Boolean get() = quellen.size >= 2
     }
 
-    // istSonstige: Anteil ohne Zuordnung (der Name ist dann leer, die Oberflaeche schreibt "Sonstige")
+    // istSonstige: share without assignment (the name is then empty, the UI writes "Sonstige")
     data class GruppeAnteil(
         val name: String,
         val anteilPct: Double,
@@ -59,7 +59,7 @@ object DepotDurchschau085 {
         val nichtAufgeloesteEtfs: List<String>,
     )
 
-    // Stamm-Information zu einer Aktie/ISIN fuer Name, Symbol, Land und Branche
+    // Master data of a stock/ISIN for name, symbol, country and industry
     data class Stamm(
         val symbol: String,
         val name: String,
@@ -90,9 +90,9 @@ object DepotDurchschau085 {
         stammNachSymbol: Map<String, Stamm> = emptyMap(),
         stammNachIsin: Map<String, Stamm> = emptyMap(),
         etfLaender: Map<String, Map<String, Double>> = emptyMap(),
-        // Name eines ETF-Bestandteils (wie in der Bestandsliste) zum Symbol der App, wo die App ihn eindeutig kennt
+        // Name of an ETF constituent (as in the holdings list) to the symbol of the app, where the app knows it unambiguously
         namenNachSymbol: Map<String, String> = emptyMap(),
-        // ISIN je Symbol fuer direkt gehaltene Werte (Stammdaten der App), damit ein Bestandteil ohne bekanntes Symbol sie trotzdem trifft
+        // ISIN per symbol for directly held securities (master data of the app), so that a constituent without a known symbol still matches them
         isinNachSymbol: Map<String, String> = emptyMap(),
     ): Ergebnis {
         val aktiv = positionen.filter { it.position.derivative == null && it.value > 0.0 && it.value.isFinite() }
@@ -106,8 +106,8 @@ object DepotDurchschau085 {
         val laenderSum = HashMap<String, Double>()
         val branchenSum = HashMap<String, Double>()
 
-        // Schluessel: das Symbol der App, wo es bekannt ist (Direktposition und ETF-Bestandteil bekommen so denselben), sonst eine
-        // schon erfasste ISIN oder derselbe Name, zuletzt ISIN oder Name selbst
+        // Key: the app's symbol where known (direct position and ETF constituent thus get the same one), otherwise an
+        // already recorded ISIN or the same name, finally ISIN or name itself
         val isinZuSchluessel = HashMap<String, String>()
         fun keyFuer(isin: String, symbol: String?, name: String): String {
             if (!symbol.isNullOrBlank()) return "SYM:${symbol.uppercase()}"
@@ -141,8 +141,8 @@ object DepotDurchschau085 {
                 Symbols.typeOf(vp.position.symbol) == AssetType.ETF ||
                 etfBestaende.containsKey(vp.position.symbol)
 
-        // 1. Zuerst direkte Positionen (Einzelaktien, Krypto, Rohstoffe, Anleihen) erfassen,
-        // damit ISIN/Name-Zuordnungen fuer spaetere ETF-Ueberschneidungen bereitstehen.
+        // 1. First record direct positions (single stocks, crypto, commodities, bonds),
+        // so that ISIN/name mappings are available for later ETF overlaps.
         for (vp in aktiv) {
             val sym = vp.position.symbol
             if (istEtf(vp)) continue
@@ -159,7 +159,7 @@ object DepotDurchschau085 {
             st?.branche?.takeIf { it.isNotBlank() }?.let { branchenSum[it] = (branchenSum[it] ?: 0.0) + vp.value }
         }
 
-        // 2. ETFs aufloesen (wenn Vollbestand vorhanden), sonst als Ganzes zaehlen
+        // 2. Resolve ETFs (if full holdings are available), otherwise count as a whole
         for (vp in aktiv) {
             val sym = vp.position.symbol
             if (!istEtf(vp)) continue
@@ -168,7 +168,7 @@ object DepotDurchschau085 {
             val sumGewicht = bestand.sumOf { it.anteil }
             if (bestand.size >= 2 && sumGewicht >= 20.0) {
                 etfAufgeloest++
-                // Auf 100 % normieren, wenn der Fonds z. B. 99,3 % Aktien + 0,7 % Cash haelt
+                // Normalize to 100 % if the fund holds e.g. 99.3 % stocks + 0.7 % cash
                 val normFaktor = if (sumGewicht > 100.0) 100.0 / sumGewicht else 1.0
                 val erfasstAnteil = (sumGewicht * normFaktor / 100.0).coerceIn(0.0, 1.0)
                 aufgeloestEur += vp.value * erfasstAnteil
@@ -179,7 +179,7 @@ object DepotDurchschau085 {
                     val teilEur = vp.value * w
                     if (teilEur <= 0.0) continue
                     val isin = NportBestand.isinDer(h).trim().uppercase()
-                    // Symbol ueber die ISIN, die bekannte Gattung oder den Namen; dort liegen auch Land und Branche
+                    // Symbol via the ISIN, the known share class or the name; country and industry are there too
                     val symbol = stammNachIsin[isin]?.symbol ?: NportBestand.gattungsKuerzel(isin) ?: namenNachSymbol[h.name]
                     val st = stammNachIsin[isin] ?: symbol?.let { stammNachSymbol[it] }
                     val displayName = st?.name?.ifBlank { null } ?: h.name.trim()
@@ -195,14 +195,14 @@ object DepotDurchschau085 {
                         branchenSum[it] = (branchenSum[it] ?: 0.0) + teilEur
                     }
                 }
-                // Was die Bestandsliste nicht einzeln nennt (zum Beispiel nur die zehn groessten Werte): eigene Position "Rest"
+                // What the holdings list does not name individually (for example only the ten largest securities): separate position "Rest"
                 val restEur = vp.value * (1.0 - erfasstAnteil)
                 if (restEur > vp.value * 0.01) {
                     val r = sammler.getOrPut("REST:$sym") { Sammler("REST:$sym", vp.position.name, "", null, Art.REST) }
                     r.etfEur += restEur
                     r.quellen += QuelleAnteil(sym, vp.position.name, direkt = false, anteilDepotPct = restEur / gesamt * 100.0, betragEur = restEur)
                 }
-                // Fallback auf Index-Laenderverteilung, wenn einzelne Bestandteile keinen Stamm-Eintrag hatten
+                // Fallback to the index country allocation if individual constituents had no master entry
                 val restLand = (vp.value - landErfasst).coerceAtLeast(0.0)
                 if (restLand > vp.value * 0.25) {
                     etfLaender[sym]?.forEach { (land, anteil) ->
@@ -240,18 +240,18 @@ object DepotDurchschau085 {
             )
         }.sortedByDescending { it.gesamtPct }
 
-        // Kennzahlen zur Konzentration zaehlen nur einzelne Wertpapiere: ein ETF ohne Vollbestand oder der Rest eines ETFs ist
-        // ein ganzer Korb und waere als eine Position ein falsches Klumpenrisiko
+        // Concentration metrics count only single securities: an ETF without full holdings or the rest of an ETF is
+        // a whole basket and would be a false concentration risk as one position
         val einzeln = liste.filter { it.art == Art.TITEL }
         val top5 = einzeln.take(5).sumOf { it.gesamtPct }
         val top10 = einzeln.take(10).sumOf { it.gesamtPct }
-        // Herfindahl-Hirschman-Inverse: effektive Anzahl gleichgewichteter Positionen
+        // Herfindahl-Hirschman inverse: effective number of equally weighted positions
         val hhi = einzeln.sumOf { (it.gesamtPct / 100.0).let { w -> w * w } }
         val effektiv = if (hhi > 1e-9) 1.0 / hhi else 0.0
         val warnung = einzeln.firstOrNull { it.gesamtPct >= 10.0 && it.etfPct > 0.0 && it.direktPct > 0.0 }
             ?: einzeln.firstOrNull { it.gesamtPct >= 15.0 && (etfAufgeloest > 0 || einzeln.size >= 3) }
 
-        // Anteile am ganzen Depot, der Rest ohne Zuordnung steht als "Sonstige" (sonst wuerden die Zeilen auf 100 % hochgerechnet)
+        // Shares of the whole portfolio, the rest without assignment appears as "Sonstige" (otherwise the rows would be scaled up to 100 %)
         fun gruppen(summen: Map<String, Double>): List<GruppeAnteil> {
             val zugeordnet = summen.values.sum()
             val genannt = summen.entries

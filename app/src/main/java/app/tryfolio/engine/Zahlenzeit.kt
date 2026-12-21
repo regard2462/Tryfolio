@@ -2,17 +2,17 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.Quartalszahlen
 
-// Uhrzeit eines Termins mit Quartalszahlen (5.97): aus der Lage zur Hauptsitzung am Heimatplatz wird ein Zeitpunkt
-// oder Zeitfenster, dazu die Uhrzeit in der Ortszeit des Nutzers.
+// Time of day of a quarterly results date (5.97): from the position relative to the main session at the home venue a point in time
+// or time window results, plus the time of day in the user's local time.
 object Zahlenzeit {
 
     enum class Art { GENAU, VOR, HANDEL, NACH, OFFEN }
 
-    // von, bis: Zeitpunkte in ms seit 1970 (UTC); null = unbekannt
+    // von, bis: points in time in ms since 1970 (UTC); null = unknown
     data class Uhrzeit(val art: Art, val von: Long? = null, val bis: Long? = null)
 
-    // Uhrzeit eines Termins: ein genauer Zeitpunkt schlaegt alles, OFFEN bleibt ohne Zeit, ohne Platz nur die Art.
-    // Beginn und Schluss gelten am Heimatplatz an genau diesem Tag, die Sommerzeit ist damit beruecksichtigt.
+    // Time of day of a date: an exact point in time beats everything, OFFEN stays without a time, without a venue only the type.
+    // Open and close apply at the home venue on exactly this day, daylight saving time is thus taken into account.
     fun berechnen(tag: java.time.LocalDate, zeit: Quartalszahlen.Zeit, genau: Long?, platz: Quartalszahlen.Platz?): Uhrzeit {
         if (genau != null) return Uhrzeit(Art.GENAU, von = genau)
         if (zeit == Quartalszahlen.Zeit.OFFEN) return Uhrzeit(Art.OFFEN)
@@ -35,7 +35,7 @@ object Zahlenzeit {
         }
     }
 
-    // Ortszeit beim Nutzer: Stunde, Minute und Tagesversatz gegen tag (-1 Vortag, 0 gleicher Tag, +1 Folgetag)
+    // Local time at the user's location: hour, minute and day offset from tag (-1 previous day, 0 same day, +1 following day)
     data class Ort(val stunde: Int, val minute: Int, val tagVersatz: Int)
 
     fun ort(ms: Long, tag: java.time.LocalDate, zone: java.time.ZoneId): Ort {
@@ -43,15 +43,15 @@ object Zahlenzeit {
         return Ort(z.hour, z.minute, (z.toLocalDate().toEpochDay() - tag.toEpochDay()).toInt())
     }
 
-    // "HH:mm" zweistellig
+    // "HH:mm" two-digit
     fun hhmm(o: Ort): String = o.stunde.toString().padStart(2, '0') + ":" + o.minute.toString().padStart(2, '0')
 
-    // Gemeinsame Uhrzeit aller Eintraege, wenn sie gleich sind; sonst null
+    // Common time of day of all entries if they are equal; otherwise null
     fun gemeinsam(liste: List<Uhrzeit>): Uhrzeit? = liste.firstOrNull()?.takeIf { e -> liste.all { it == e } }
 
-    // Liegt eine bekannte Uhrzeit oder ein Zeitfenster vor (also nicht „Uhrzeit noch nicht bekannt“)?
+    // Is there a known time of day or a time window (that is, not „Uhrzeit noch nicht bekannt“)?
     fun bekannt(u: Uhrzeit): Boolean = u.art != Art.OFFEN && (u.art != Art.GENAU || u.von != null)
 
-    // Bei bereits gemeldeten Quartalen keine Zeile „Uhrzeit noch nicht bekannt“ anzeigen.
+    // For quarters already reported, show no line „Uhrzeit noch nicht bekannt“.
     fun zeigeUhrzeitZeile(gemeldetSchon: Boolean, u: Uhrzeit): Boolean = !gemeldetSchon || bekannt(u)
 }

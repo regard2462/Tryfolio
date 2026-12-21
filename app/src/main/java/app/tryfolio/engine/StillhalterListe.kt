@@ -3,8 +3,8 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Optionsanalyse.Kontrakt
 import kotlin.math.abs
 
-// Stillhalter je Wert (0.76): der Call und der Put, die zu gewaehltem Abstand vom Kurs und gewaehlter Laufzeit am
-// besten passen. Gerechnet mit dem Geldkurs, wie in der Stillhalter-Tabelle der Optionenkarte.
+// Option writing per security (0.76): the call and the put that best fit the chosen distance from the price and the chosen
+// term. Calculated with the bid price, as in the writer table of the options card.
 object StillhalterListe {
 
     val ABSTAENDE = listOf(3, 5, 10, 15)
@@ -19,7 +19,7 @@ object StillhalterListe {
         val renditeJahr: Double,
         val ausserhalb: Double?,
         val spread: Double?,
-        // null: Zahlentermin unbekannt
+        // null: earnings date unknown
         val zahlenVorVerfall: Boolean?,
     )
 
@@ -27,20 +27,20 @@ object StillhalterListe {
 
     private const val TAG_S = 86_400L
 
-    // Hoechste Abweichung des Verfalls von der gewuenschten Laufzeit in Tagen
+    // Maximum deviation of the expiry from the desired term in days
     const val TOLERANZ = 15
 
-    // Der Verfallstermin, der zur Laufzeit am besten passt, wenn er in der geladenen Kette fehlt; null, wenn er schon da
-    // ist oder keiner passt. Die Kette traegt bei Werten mit Wochen- und Tagesoptionen nur die naechsten Termine.
+    // The expiry date that best fits the term if it is missing from the loaded chain; null if it is already there
+    // or none fits. For securities with weekly and daily options the chain carries only the nearest dates.
     fun fehlenderTermin(termine: List<Long>, vorhanden: Set<Long>, laufzeit: Int, jetztS: Long): Long? {
         fun tage(v: Long) = ((v - jetztS) / TAG_S).toInt()
         val bester = termine.filter { tage(it) >= 5 }.minByOrNull { abs(tage(it) - laufzeit) }?.takeIf { abs(tage(it) - laufzeit) <= TOLERANZ } ?: return null
         return bester.takeIf { it !in vorhanden }
     }
 
-    // abstandPct: gewuenschter Abstand des Basispreises vom Kurs in Prozent, laufzeit: gewuenschte Restlaufzeit in
-    // Tagen. zahlenS: naechster Zahlentermin in Sekunden. Der Verfall darf hoechstens 15 Tage von der Laufzeit
-    // abweichen, der Abstand muss zwischen der Haelfte und dem Eineinhalbfachen des gewuenschten liegen.
+    // abstandPct: desired distance of the strike from the price in percent, laufzeit: desired remaining term in
+    // days. zahlenS: next earnings date in seconds. The expiry may deviate from the term by at most 15
+    // days, the distance must lie between half and one and a half times the desired one.
     fun waehlen(kurs: Double, kontrakte: List<Kontrakt>, abstandPct: Int, laufzeit: Int, jetztS: Long, zahlenS: Long?, zins: Double = Pricing.RATE): Ergebnis {
         if (kurs <= 0) return Ergebnis(null, null)
         fun tage(v: Long) = ((v - jetztS) / TAG_S).toInt()
@@ -48,7 +48,7 @@ object StillhalterListe {
             .minByOrNull { abs(tage(it) - laufzeit) }?.takeIf { abs(tage(it) - laufzeit) <= TOLERANZ } ?: return Ergebnis(null, null)
         val t = tage(verfall)
         val a = abstandPct / 100.0
-        // Ohne Geldkurs (Boerse zu) zaehlt der letzte Handelspreis, sonst fehlten ganze Werte und Laufzeiten
+        // Without a bid price (market closed) the last trade price counts, otherwise whole securities and terms would be missing
         fun preis(k: Kontrakt) = if (k.geld > 0) k.geld else k.letzter
         val am = kontrakte.filter { it.verfall == verfall && preis(it) > 0 }
         fun vorschlag(call: Boolean): Vorschlag? {

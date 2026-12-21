@@ -4,28 +4,28 @@ import app.tryfolio.i18n.KonzernTexte
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Konzern und Leitung (0.80): Organe nach Rechtsform und Sitz, Personen der Leitung, Toechter ohne Dubletten, Segmente.
-// Reine Rechenschicht ohne Netz und Oberflaeche. Gelesen werden die Quellen in market/KonzernQuellen.kt, der Abruf steht in
-// KonzernLader.kt, die Anzeige in ui/KonzernKarte.kt.
+// Group and management (0.80): corporate bodies by legal form and seat, management persons, subsidiaries without duplicates, segments.
+// Pure calculation layer without network and UI. The sources are read in market/KonzernQuellen.kt, the fetch is in
+// KonzernLader.kt, the display in ui/KonzernKarte.kt.
 object Konzern {
 
-    // ------------------------------------------------------------ Rechtsform
+    // ------------------------------------------------------------ Legal form
 
     enum class Modell { ZWEISTUFIG, EINSTUFIG }
 
-    // ueblich false: In diesem Land kommen beide Formen vor, die gezeigte ist die haeufigere
+    // ueblich false: both forms occur in this country, the one shown is the more frequent one
     class Organe(val modell: Modell, val ueblich: Boolean)
 
-    // Zweistufig (Aufsichtsrat und Vorstand): Pflicht der Aktiengesellschaft in DE, AT und PL
+    // Two-tier (supervisory board and management board): mandatory for stock corporations in DE, AT and PL
     private val ZWEISTUFIG_FEST = setOf("DE", "AT", "PL")
 
-    // Beides moeglich, zweistufig haeufiger
+    // Both possible, two-tier more frequent
     private val ZWEISTUFIG_TEILS = setOf("NL", "CZ", "SK", "HU")
 
-    // Beides moeglich, einstufig haeufiger (FR waehlt je Gesellschaft, ohne Sitz ist die Rechtsform nicht bekannt)
+    // Both possible, one-tier more frequent (FR chooses per company, without a seat the legal form is not known)
     private val EINSTUFIG_TEILS = setOf("FR")
 
-    // Sitzland als Alpha-2; ohne Angabe gilt einstufig mit "meist"
+    // Country of the seat as alpha-2; without a value one-tier with "meist" applies
     fun organe(land: String?): Organe {
         val l = land?.trim()?.uppercase().orEmpty()
         return when {
@@ -36,20 +36,20 @@ object Konzern {
         }
     }
 
-    // ------------------------------------------------------------ Personen
+    // ------------------------------------------------------------ Persons
 
     object Rolle {
         const val CEO = "CEO"
         const val CFO = "CFO"
         const val VORSITZ = "VORSITZ"
         const val MITGLIED = "MITGLIED"
-        // Direktor oder Geschaeftsfuehrer (Wikidata P1037)
+        // Director or managing director (Wikidata P1037)
         const val LEITUNG = "LEITUNG"
-        // Weiteres Mitglied der Fuehrung mit Titel (Form 4 der SEC)
+        // Further member of the leadership with a title (SEC Form 4)
         const val OFFICER = "OFFICER"
     }
 
-    // seit: Jahr des Amtsantritts, leer unbekannt. titel: Amtsbezeichnung der SEC bei Rolle OFFICER.
+    // seit: year of taking office, empty if unknown. titel: SEC job title for role OFFICER.
     @Serializable
     class Person(val name: String, val qid: String = "", val rollen: List<String> = emptyList(), val titel: String = "", val seit: String = "")
 
@@ -58,10 +58,10 @@ object Konzern {
     private fun woerter(name: String): List<String> =
         name.lowercase().replace(".", " ").split(' ', ',', '-').map { w -> w.filter { it.isLetter() } }.filter { it.isNotEmpty() }
 
-    // Dieselbe Person: gleicher Nachname und ein Vorname, der mit dem anderen beginnt ("Tim" und "Timothy"). Einzelne
-    // Buchstaben (zweite Vornamen) und Namenszusaetze zaehlen nicht.
+    // Same person: same last name and one first name that begins with the other ("Tim" and "Timothy"). Single
+    // letters (middle names) and name suffixes do not count.
     fun gleichePerson(a: String, b: String): Boolean {
-        // "Nachname, Vorname" in die uebliche Reihenfolge
+        // "Last name, first name" into the usual order
         fun kern(n: String) = woerter(n.split(",", limit = 2).let { if (it.size == 2) it[1] + " " + it[0] else n })
             .filter { it.length > 1 && it !in NAMENSZUSATZ }
         val x = kern(a)
@@ -73,7 +73,7 @@ object Konzern {
         return v == w || (minOf(v.length, w.length) >= 3 && (v.startsWith(w) || w.startsWith(v)))
     }
 
-    // Meldungen der SEC schreiben "Nachname Vorname Mittelname"; die Anzeige braucht "Vorname Mittelname Nachname"
+    // SEC filings write "last name first name middle name"; the display needs "first name middle name last name"
     fun secName(roh: String): String {
         val t = roh.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (t.size < 2) return roh.trim()
@@ -83,7 +83,7 @@ object Konzern {
         return (basis.drop(1) + basis.first() + (if (zusatz) listOf(t.last()) else emptyList())).joinToString(" ")
     }
 
-    // Personen aus mehreren Quellen: gleiche Personen werden eine, die Rollen vereinen sich, die Kennung bleibt.
+    // Persons from several sources: identical persons become one, the roles are combined, the ID stays.
     fun personenZusammen(vararg quellen: List<Person>): List<Person> {
         val aus = ArrayList<Person>()
         for (liste in quellen) for (p in liste) {
@@ -92,16 +92,16 @@ object Konzern {
             val alt = aus[i]
             aus[i] = Person(
                 alt.name, alt.qid.ifBlank { p.qid }, (alt.rollen + p.rollen).distinct(),
-                // Das Jahr gehoert zur Rolle der ersten Quelle: bringt die zweite die Rolle CEO neu mit (Mitglied des Boards seit
-                // 2022, CEO seit 2025), bleibt das Jahr leer statt falsch
+                // The year belongs to the role of the first source: if the second newly brings the role CEO (board member since
+                // 2022, CEO since 2025), the year stays empty rather than wrong
                 alt.titel.ifBlank { p.titel }, if (Rolle.CEO in p.rollen && Rolle.CEO !in alt.rollen) "" else alt.seit.ifBlank { p.seit },
             )
         }
         return aus
     }
 
-    // Rollen aus der Amtsbezeichnung einer Meldung (Form 4); Mehrfachrollen moeglich ("Chairman and CEO"). direktor: die
-    // Meldung fuehrt die Person als Director (Rolle A in SecInsider).
+    // Roles from the job title of a filing (Form 4); multiple roles possible ("Chairman and CEO"). direktor: the
+    // filing lists the person as Director (role A in SecInsider).
     fun rollenAusTitel(titel: String, direktor: Boolean): List<String> {
         val t = titel.lowercase()
         val r = ArrayList<String>()
@@ -121,9 +121,9 @@ object Konzern {
 
     private fun rang(p: Person, reihenfolge: List<String>): Int = reihenfolge.indexOfFirst { it in p.rollen }.let { if (it < 0) reihenfolge.size else it }
 
-    // Organe von oben nach unten mit ihren Personen. Zweistufig: Aufsichtsrat (Vorsitz zuerst, ohne Personen der Fuehrung) und
-    // Vorstand (CEO, CFO, weitere). Einstufig: Board (Vorsitz zuerst) und Executive Officers (CEO, CFO, weitere). Die
-    // Hauptversammlung hat keine Personen.
+    // Corporate bodies from top to bottom with their persons. Two-tier: supervisory board (chair first, without leadership persons) and
+    // management board (CEO, CFO, others). One-tier: board (chair first) and executive officers (CEO, CFO, others). The
+    // general meeting has no persons.
     fun organe(leitung: List<Person>, modell: Modell): List<Organ> {
         val fuehrung = leitung.filter { p -> p.rollen.any { it in FUEHRUNG } }
             .sortedBy { rang(it, listOf(Rolle.CEO, Rolle.CFO, Rolle.OFFICER, Rolle.LEITUNG)) }
@@ -138,13 +138,13 @@ object Konzern {
         }
     }
 
-    // Wer die Geschaefte fuehrt: CEO, sonst die erste Person der Fuehrung; null ohne Angabe
+    // Who runs the business: CEO, else the first person of the leadership; null without information
     fun ceo(leitung: List<Person>): Person? = leitung.firstOrNull { Rolle.CEO in it.rollen }
 
-    // ------------------------------------------------------------ Toechter
+    // ------------------------------------------------------------ Subsidiaries
 
-    // a2: Land der Rechtsordnung (Alpha-2), leer unbekannt. anteil in Prozent, null unbekannt. kuerzel: Wertpapierkuerzel der
-    // boersennotierten Tochter, leer ohne.
+    // a2: country of the jurisdiction (alpha-2), empty if unknown. anteil in percent, null if unknown. kuerzel: security symbol of the
+    // listed subsidiary, empty without one.
     @Serializable
     class Tochter(
         val name: String, val a2: String = "", val anteil: Double? = null, val kuerzel: String = "", val lei: String = "", val qid: String = "",
@@ -155,8 +155,8 @@ object Konzern {
         "sarl", "srl", "spa", "bv", "nv", "oy", "ab", "as", "asa", "kk", "pte", "pty", "uab", "sl", "sro", "kft", "ooo", "ulc", "holding", "holdings",
     )
 
-    // Vergleichsschluessel eines Namens: Kleinbuchstaben, Punkte weg ("S.R.L." wird "srl"), Satzzeichen als Trenner, Rechtsform am
-    // Ende weg. Leer, wenn nichts Unterscheidendes bleibt.
+    // Comparison key of a name: lowercase, dots removed ("S.R.L." becomes "srl"), punctuation as separator, legal form at
+    // the end removed. Empty if nothing distinguishing remains.
     fun schluessel(name: String): String {
         val w = name.lowercase().replace("&", " and ").replace(".", "").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().split(' ').filter { it.isNotEmpty() }.toMutableList()
         if (w.size > 1 && w.first() == "the") w.removeAt(0)
@@ -169,9 +169,9 @@ object Konzern {
         return x.isNotEmpty() && x == schluessel(b)
     }
 
-    // Toechter aus mehreren Quellen (in der Reihenfolge ihrer Verlaesslichkeit): gleicher Name (nach Schluessel oder nach
-    // Netz.nameVoll) und gleiches oder unbekanntes Land ist dieselbe Firma. Name und erster Wert bleiben, Luecken fuellt die
-    // naechste Quelle. Die Firma selbst und ihre Mutter zaehlen nicht. hoechstens: Obergrenze der Liste.
+    // Subsidiaries from several sources (in the order of their reliability): same name (by key or by
+    // Netz.nameVoll) and same or unknown country is the same company. Name and first value stay, gaps are filled by the
+    // next source. The company itself and its parent do not count. hoechstens: upper limit of the list.
     fun toechterZusammen(quellen: List<List<Tochter>>, firma: String, mutter: String, hoechstens: Int = 2000): List<Tochter> {
         val aus = ArrayList<Tochter>()
         val nachSchluessel = HashMap<String, MutableList<Int>>()
@@ -197,7 +197,7 @@ object Konzern {
         return aus
     }
 
-    // Toechter je Land, das groesste zuerst (dann nach Kuerzel); Toechter ohne Land stehen als letzte Gruppe mit leerem Kuerzel
+    // Subsidiaries per country, the largest first (then by code); subsidiaries without a country are the last group with an empty code
     class Gruppe(val a2: String, val toechter: List<Tochter>)
 
     fun nachLand(toechter: List<Tochter>): List<Gruppe> {
@@ -208,23 +208,23 @@ object Konzern {
 
     fun laender(toechter: List<Tochter>): Int = toechter.map { it.a2.uppercase() }.filter { it.isNotEmpty() }.distinct().size
 
-    // ------------------------------------------------------------ Segmente
+    // ------------------------------------------------------------ Segments
 
-    // anteil: Bruchteil des Umsatzes (0 bis 1)
+    // anteil: fraction of revenue (0 to 1)
     class Segment(val name: String, val anteil: Double)
 
-    // Segmente aus dem Jahresbericht (Name und Anteil an der Summe der Segmente): nur Posten mit Anteil, der groesste zuerst
+    // Segments from the annual report (name and share of the segment total): only items with a share, the largest first
     fun segmente(posten: List<Pair<String, Double>>, hoechstens: Int = 8): List<Segment> =
         posten.filter { it.first.isNotBlank() && it.second > 0.0 }.sortedByDescending { it.second }.take(hoechstens)
             .map { Segment(it.first.trim(), it.second.coerceAtMost(1.0)) }
 
-    // ------------------------------------------------------------ Ergebnis
+    // ------------------------------------------------------------ Result
 
-    // quellen: Quellen, deren Angaben in den Daten stehen (GLEIF, WIKIDATA, SEC); geprueft: alle abgefragten Quellen
+    // quellen: sources whose information is in the data (GLEIF, WIKIDATA, SEC); geprueft: all queried sources
     @Serializable
     class Daten(
         val abgerufen: Long = 0L,
-        // Sitzland (Alpha-2), leer unbekannt
+        // Country of the seat (alpha-2), empty if unknown
         val land: String = "",
         val mutter: String = "",
         val leitung: List<Person> = emptyList(),
@@ -235,7 +235,7 @@ object Konzern {
         val leer: Boolean get() = leitung.isEmpty() && toechter.isEmpty() && mutter.isBlank()
     }
 
-    // Kernzeile zugeklappt, Teile in der Sprache: Rechtsform, Toechter mit Laendern, CEO
+    // Core line collapsed, parts in the language: legal form, subsidiaries with countries, CEO
     fun kern(d: Daten, deutsch: Boolean): List<String> {
         val o = organe(d.land)
         val teile = ArrayList<String>()

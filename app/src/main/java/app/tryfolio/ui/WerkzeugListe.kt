@@ -25,34 +25,34 @@ import app.tryfolio.AppState
 import app.tryfolio.data.WidgetVorgabe
 import app.tryfolio.i18n.S
 
-// Werkzeugliste in Analytics: Gruppen mit Ueberschrift, je Buendel ein gezeichnetes Symbol (WerkzeugSymbole.kt),
-// Bezeichnung und eine Unterzeile mit dem Inhalt; zwischen den Zeilen einer Gruppe eine Trennlinie.
+// Tool list in Analytics: groups with a heading, per bundle a drawn icon (WerkzeugSymbole.kt),
+// label and a subline with the content; a divider between the rows of a group.
 
-// Schluessel fuer den Depotverlauf, der kein PortfolioTool ist.
+// Key for the portfolio history, which is not a PortfolioTool.
 internal const val WZ_VERLAUF = "VERLAUF"
-// Optionen verkaufen, auffaellige Kontrakte und Optionsrechner
+// Selling options, unusual contracts and options calculator
 internal val OPTIONS_WERKZEUGE_NAMEN = listOf("STILLHALTER", "AUFFAELLIG", "OPTIONS")
 
-// Ein onOpen mit diesem Praefix oeffnet eine Seite des Stapels statt eines Werts, etwa „seite:activity/handel“.
+// An onOpen with this prefix opens a page of the stack instead of a security, such as „seite:activity/handel“.
 internal const val SEITEN_PRAEFIX = "seite:"
-// Aktivitaet mit dem Filter Handel und Depotverlauf am Abschnitt der abgeschlossenen Verkaeufe.
+// Activity with the filter Trading and portfolio history at the section of completed sales.
 internal const val AKTIVITAET_HANDEL = "activity/handel"
 internal const val DEPOTVERLAUF_VERKAEUFE = "depotverlauf/verkaeufe"
 
-// Ein Buendel ist eine Zeile der Liste: Antippen oeffnet ein Blatt mit den Werkzeugen als Seiten zum Wischen (Pillenreihe oben).
-// Ein Buendel mit einem Werkzeug bleibt eine einfache Zeile. symbol ist der Schluessel in WerkzeugSymbole.kt.
+// A bundle is one row of the list: tapping opens a sheet with the tools as pages to swipe (pill row at the top).
+// A bundle with one tool stays a simple row. symbol is the key in WerkzeugSymbole.kt.
 internal class WerkzeugBuendel(val schluessel: String, val symbol: String, val werkzeuge: List<String>) {
     val verlauf: Boolean = werkzeuge == listOf(WZ_VERLAUF)
     val tools: List<PortfolioTool> = werkzeuge.filter { it != WZ_VERLAUF }.map { PortfolioTool.valueOf(it) }
 
-    // Titel der Zeile und des Blatts; seiten sind die angebotenen Werkzeuge (bei Personen weniger als im eigenen Depot).
+    // Title of the row and of the sheet; seiten are the offered tools (fewer for persons than in one's own portfolio).
     fun titel(seiten: List<PortfolioTool> = tools): String = when {
         verlauf -> S.pvTitle
         seiten.size == 1 -> S.ptTitle(seiten[0].name)
         else -> S.dp("wb.$schluessel")
     }
 
-    // Unterzeile: die Namen der Werkzeuge, bei einem einzelnen Werkzeug seine Kurzbeschreibung.
+    // Subline: the names of the tools, for a single tool its short description.
     fun unterzeile(seiten: List<PortfolioTool> = tools): String = when {
         verlauf -> S.dvSubtitle
         seiten.size == 1 -> werkzeugUnterzeile(seiten[0].name)
@@ -60,10 +60,10 @@ internal class WerkzeugBuendel(val schluessel: String, val symbol: String, val w
     }
 }
 
-// Name einer Seite in der Pillenreihe; die erste Seite des Depot-Checks heisst Faustregeln.
+// Name of a page in the pill row; the first page of the portfolio check is called Faustregeln (rules of thumb).
 internal fun seitenTitel(tool: PortfolioTool): String = if (tool == PortfolioTool.CHECK) S.ptCheckRules else S.ptTitle(tool.name)
 
-// Gruppen und Reihenfolge: die einfachsten und meistgebrauchten zuerst. Zehn Zeilen fuer 24 Werkzeuge.
+// Groups and order: the simplest and most used first. Ten rows for 24 tools.
 internal val WERKZEUG_GRUPPEN: List<Pair<() -> String, List<WerkzeugBuendel>>> = listOf(
     { S.wzGruppeDepot } to listOf(
         WerkzeugBuendel(WZ_VERLAUF, WZ_VERLAUF, listOf(WZ_VERLAUF)),
@@ -83,34 +83,34 @@ internal val WERKZEUG_GRUPPEN: List<Pair<() -> String, List<WerkzeugBuendel>>> =
     ),
 )
 
-// Alle Werkzeugschluessel der Liste (mit dem Depotverlauf), jeder genau einmal.
+// All tool keys of the list (with the portfolio history), each exactly once.
 internal val WERKZEUG_SCHLUESSEL: List<String> = WERKZEUG_GRUPPEN.flatMap { g -> g.second.flatMap { it.werkzeuge } }
 
-// Das Buendel, in dem ein Werkzeug steht.
+// The bundle in which a tool sits.
 internal fun buendelVon(tool: PortfolioTool): WerkzeugBuendel? =
     WERKZEUG_GRUPPEN.firstNotNullOfOrNull { g -> g.second.firstOrNull { tool.name in it.werkzeuge } }
 
-// Zuletzt gewaehlte Seite je Buendel, damit ein Blatt nach einem geoeffneten Wert wieder auf derselben Seite steht.
+// Last selected page per bundle, so that a sheet is on the same page again after an opened security.
 internal val letzteBuendelSeite = HashMap<String, Int>()
 
-// Ein neu geoeffnetes Werkzeug (Liste, Kachel, Widget) beginnt auf seiner eigenen Seite statt auf der zuletzt gemerkten.
+// A newly opened tool (list, tile, widget) starts on its own page instead of the last remembered one.
 internal fun buendelNeuOeffnen(werkzeug: String?) {
     val t = PortfolioTool.entries.firstOrNull { it.name == werkzeug } ?: return
     buendelVon(t)?.let { letzteBuendelSeite.remove(it.schluessel) }
 }
 
-// Zeilen fuer die Werkzeuge einer Person: Buendel mit den Seiten, die fuer Personen rechnen koennen (Titel, Unterzeile, erste Seite).
+// Rows for the tools of a person: bundles with the pages that can compute for persons (title, subline, first page).
 internal fun personenZeilen(): List<Triple<String, String, PortfolioTool>> =
     WERKZEUG_GRUPPEN.flatMap { it.second }.mapNotNull { b ->
         val seiten = b.tools.filter { it in PERSONEN_ERLAUBT }
         if (seiten.isEmpty() || b.tools.none { it in PERSONEN_WERKZEUGE }) null else Triple(b.titel(seiten), b.unterzeile(seiten), seiten.first())
     }
 
-// Unterzeile eines einzelnen Werkzeugs in der Liste.
+// Subline of a single tool in the list.
 internal fun werkzeugUnterzeile(key: String): String = S.ptSubtitle(key)
 
-// Langes Druecken auf ein Buendel mit mehreren Werkzeugen: kleines Menue mit den Werkzeugen, die ein Widget haben (nur Android).
-// Einzelne Werkzeuge verhalten sich wie bisher.
+// Long press on a bundle with several tools: small menu with the tools that have a widget (Android only).
+// Single tools behave as before.
 @Composable
 internal fun BuendelWidgetLangDruck(state: AppState?, buendel: WerkzeugBuendel, inhalt: @Composable () -> Unit) {
     val vorgaben = remember(buendel) { buendel.tools.mapNotNull { t -> WidgetVorgabe.werkzeug(t.name)?.let { t to it } } }
@@ -119,7 +119,7 @@ internal fun BuendelWidgetLangDruck(state: AppState?, buendel: WerkzeugBuendel, 
     if (vorgaben.isEmpty() || !state.widgetAnheftbar) { Column { inhalt() }; return }
     var menue by remember { mutableStateOf(false) }
     val haptik = androidx.compose.ui.platform.LocalHapticFeedback.current
-    // Das Menue steht an der gedrueckten Stelle, nicht am linken Rand der ganzen Zeile
+    // The menu is at the pressed spot, not at the left edge of the whole row
     var druck by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var hoehe by remember { mutableStateOf(0) }
     val dichte = androidx.compose.ui.platform.LocalDensity.current
@@ -146,7 +146,7 @@ internal fun BuendelWidgetLangDruck(state: AppState?, buendel: WerkzeugBuendel, 
     }
 }
 
-// Zeile ohne Symbolfeld: Symbol in einem festen Platz, daneben Name und Unterzeile (beide brechen um), rechts der Pfeil.
+// Row without an icon field: icon in a fixed place, next to it name and subline (both wrap), on the right the arrow.
 @Composable
 internal fun WerkzeugZeile(schluessel: String, titel: String, unterzeile: String, onClick: () -> Unit) {
     Row(
@@ -164,7 +164,7 @@ internal fun WerkzeugZeile(schluessel: String, titel: String, unterzeile: String
     }
 }
 
-// Kleine Gruppenueberschrift.
+// Small group heading.
 @Composable
 internal fun WerkzeugGruppe(titel: String) {
     Text(

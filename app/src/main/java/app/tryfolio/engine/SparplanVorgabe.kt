@@ -2,19 +2,19 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.PlanInterval
 
-// Vorgaben des Sparplan-Assistenten: Tag und Uhrzeit sind vorbelegt und lassen sich in der Uebersicht aendern.
+// Defaults of the savings plan assistant: day and time are prefilled and can be changed in the overview.
 object SparplanVorgabe {
-    // Ausfuehrung am 2. des Monats, ohne feste Uhrzeit (sobald ein Kurs da ist)
+    // Execution on the 2nd of the month, without a fixed time (as soon as a price is there)
     const val TAG = 2
     const val UHRZEIT = -1
 
-    // Waehlbare Ausfuehrungstage je Intervall; woechentlich und zweiwoechentlich haben keinen waehlbaren Tag.
+    // Selectable execution days per interval; weekly and biweekly have no selectable day.
     fun tage(interval: PlanInterval): List<Int> = when (interval) {
         PlanInterval.MONTHLY -> listOf(2, 9, 16, 23)
         PlanInterval.QUARTERLY -> listOf(2, 16)
         PlanInterval.WEEKLY, PlanInterval.BIWEEKLY -> emptyList()
     }
 
-    // Tag nach einem Wechsel des Intervalls: bleibt, wenn er dort waehlbar ist, sonst die Vorgabe.
+    // Day after a change of interval: stays if it is selectable there, otherwise the default.
     fun tagFuer(interval: PlanInterval, tag: Int): Int = if (tag in tage(interval)) tag else TAG
 }

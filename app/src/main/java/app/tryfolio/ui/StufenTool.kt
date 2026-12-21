@@ -48,27 +48,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-// Zwischenspeicher der Urteile je Aktie: eine Stunde fuer Depot, Watchlist und gesuchte Werte, zwoelf Stunden fuer
-// die grossen Werte der Indexlisten.
+// Cache of the verdicts per stock: one hour for portfolio, watchlist and searched securities, twelve hours for
+// the large securities of the index lists.
 internal object StufenUrteile {
     val karte = HashMap<String, Pair<Long, List<Analystenbilanz.Urteil>>>()
     const val FRIST_MS = 60 * 60_000L
     const val FRIST_GROSS_MS = 12 * 60 * 60_000L
 
-    // Pause vor jedem Abruf
+    // Pause before every fetch
     const val PAUSE_MS = 300L
 
-    // Grosse US-Werte aus dem Katalog (Dow Jones und Nasdaq 100); Urteile fuehrt Yahoo nur fuer US-Aktien.
+    // Large US securities from the catalog (Dow Jones and Nasdaq 100); Yahoo carries verdicts only for US stocks.
     val INDIZES = setOf("DJIA", "NDX")
 
-    // Gezielt gesuchte Werte, juengster zuerst, bis zum Programmende
+    // Specifically searched securities, most recent first, until the program ends
     val gezielt = mutableStateListOf<String>()
 
-    // Namen gesuchter Werte, die der Katalog nicht kennt
+    // Names of searched securities that the catalog does not know
     val namen = HashMap<String, String>()
 
-    // Eine Frankfurter Notierung (NVD.DE) traegt den Namen der Hauptnotierung, nicht ihr Kuerzel
-    // Ein Name in allen Reitern: erst der Katalogname (auch ueber die Hauptnotierung), dann der gemerkte Positionsname
+    // A Frankfurt listing (NVD.DE) carries the name of the primary listing, not its ticker
+    // One name in all tabs: first the catalog name (also via the primary listing), then the remembered position name
     fun name(symbol: String): String = Symbols.find(symbol)?.name?.ifBlank { null }
         ?: app.tryfolio.market.Gleichwerte.familien.value[symbol].orEmpty().firstNotNullOfOrNull { Symbols.find(it)?.name?.ifBlank { null } }
         ?: namen[symbol]
@@ -77,10 +77,10 @@ internal object StufenUrteile {
     fun gleich(a: String, b: String): Boolean = b in app.tryfolio.market.Gleichwerte.familien.value[a].orEmpty()
 }
 
-// Hoch- und Abstufungen je Unternehmen gebuendelt (0.78): eine Zeile je Unternehmen, aufgeklappt die einzelnen Stufen.
-// Werte: gesuchte, Depot, Watchlist und die grossen US-Werte der Indexlisten, zusammen hoechstens
-// AnalystenStufen.OBERGRENZE. Die Abrufe laufen nacheinander mit Pause; der Zeitraum filtert nur, was der Abruf je
-// Wert ohnehin liefert.
+// Upgrades and downgrades grouped per company (0.78): one row per company, expanded the individual ratings.
+// Securities: searched ones, portfolio, watchlist and the large US securities of the index lists, together at most
+// AnalystenStufen.OBERGRENZE. The fetches run one after another with a pause; the period only filters what the fetch per
+// security delivers anyway.
 @Composable
 internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Boolean = true) {
     val konto by state.account.collectAsState()
@@ -88,7 +88,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
         konto.positions.filter { !it.isDerivative }.map { it.symbol }.distinct().filter { Symbols.typeOf(it) == AssetType.STOCK }
     }
     val watchlist = remember(konto.watchlist) { konto.watchlist.filter { Symbols.typeOf(it) == AssetType.STOCK } }
-    // Namen der gehaltenen Werte, die der Katalog nicht kennt (Frankfurter Notierungen)
+    // Names of the held securities that the catalog does not know (Frankfurt listings)
     remember(konto.positions) { konto.positions.forEach { p -> if (!p.isDerivative && p.name.isNotBlank()) StufenUrteile.namen.putIfAbsent(p.symbol, p.name) }; true }
     val grosse by produceState<List<String>?>(null) {
         value = withContext(Dispatchers.Default) {
@@ -123,7 +123,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
                     StufenUrteile.karte[s] = System.currentTimeMillis() to neu
                     fehler = 0
                 } else fehler++
-                // Ohne Antwort bleibt der aeltere Stand stehen
+                // Without a response the older state stays
                 urteile = neu ?: alt?.second
             }
             if (urteile != null) {
@@ -139,14 +139,14 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
     var kreisName by rememberSaveable { mutableStateOf(AnalystenStufen.Kreis.ALLE.name) }
     val kreis = AnalystenStufen.Kreis.valueOf(kreisName)
     var offen by rememberSaveable { mutableStateOf(setOf<String>()) }
-    // Die Liste springt nicht: Waehrend des Ladens bleibt ein Schnappschuss stehen, neue Eintraege kommen mit einem Tipp
+    // The list does not jump: while loading a snapshot stays, new entries come with a tap
     val ladeLauf = symbole == null || (!abgebrochen && fertig < (symbole?.size ?: 0))
     var gezeigt by remember { mutableIntStateOf(-1) }
     var schnapp by remember { mutableStateOf<Map<String, List<Analystenbilanz.Urteil>>>(emptyMap()) }
     LaunchedEffect(fertig, ladeLauf, stand) {
         if (((gezeigt < 0 && fertig >= 15) || !ladeLauf) && gezeigt != stand) { schnapp = HashMap(geladen); gezeigt = stand }
     }
-    // Gewaehlter Treffer der Suche: die Liste zeigt nur diese Aktie (ihre Urteile, sobald sie da sind), mit Knopf zum Aufheben
+    // Selected search hit: the list shows only this stock (its verdicts as soon as they are there), with a button to undo
     var fokus by rememberSaveable { mutableStateOf("") }
     val gruppen = remember(gezeigt, tage, kreis, depot, watchlist, gezielt, fokus, if (fokus.isNotEmpty()) stand else 0) {
         if (fokus.isNotEmpty()) {
@@ -158,7 +158,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
     }
     val zaehler = remember(gruppen) { AnalystenStufen.zaehler(gruppen) }
 
-    // Suche: Treffer aus dem Katalog sofort, die von Yahoo nach kurzer Wartezeit dazu
+    // Search: hits from the catalog immediately, those from Yahoo after a short wait in addition
     var suche by rememberSaveable { mutableStateOf("") }
     var online by remember { mutableStateOf<List<MarketApi.SearchHit>>(emptyList()) }
     LaunchedEffect(suche) {
@@ -183,7 +183,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "kopf", contentType = "kopf") {
             Column {
-                // Im Buendel steht der Titel in der Pillenreihe
+                // In the bundle the title is in the pill row
                 if (mitTitel) Text(S.ptTitle(PortfolioTool.STUFEN.name), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
                 Text(S.ptSubtitle(PortfolioTool.STUFEN.name), style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp))
                 Spacer(Modifier.height(8.dp))
@@ -226,7 +226,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
         }
         item(key = "stand", contentType = "stand") {
             Column {
-                // Die Zaehler stehen erst nach dem Laden da; vorher springen sie mit jedem Schub neuer Urteile
+                // The counters only appear after loading; before that they jump with every batch of new verdicts
                 if (zaehler.first + zaehler.second > 0 && !ladeLauf) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         ChangeValue(1.0, Fmt.num(zaehler.first.toDouble(), 0), style = MaterialTheme.typography.titleSmall, nullAusText = false)
@@ -234,7 +234,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
                     }
                 }
                 val zeile = when {
-                    // Ohne Aktien im Kreis sagt der leere Zustand das, statt Urteile zu verneinen
+                    // Without stocks in scope the empty state says so instead of denying verdicts
                     kreis == AnalystenStufen.Kreis.DEPOT && depot.isEmpty() -> app.tryfolio.i18n.Runde8cTexte.t("stufen.keinDepot")
                     kreis == AnalystenStufen.Kreis.WATCHLIST && watchlist.isEmpty() -> app.tryfolio.i18n.Runde8cTexte.t("stufen.keineWatch")
                     abgebrochen -> S.su("abbruch", listOf(fertig.toString(), gesamt.toString()))
@@ -265,7 +265,7 @@ internal fun StufenSeite(state: AppState, onOpen: (String) -> Unit, mitTitel: Bo
                 StufenZeile(e) { onOpen(e.symbol) }
             }
         }
-        // Herkunft der Urteile: Datenanbieter
+        // Origin of the verdicts: data provider
         item(key = "quelle", contentType = "quelle") {
             PunktText(
                 app.tryfolio.engine.AnalystenNennung.zeile(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, 0, false, 0L) { Fmt.date(it) },
@@ -286,7 +286,7 @@ private fun ChipReihe(inhalt: @Composable () -> Unit) {
 
 private fun kursziel(v: Double) = Fmt.price(v, "$")
 
-// Zeile eines Unternehmens: Name, Zahl der Hoch- und Abstufungen, darunter juengstes Datum und Kursziel.
+// Row of a company: name, number of upgrades and downgrades, below it the most recent date and price target.
 @Composable
 private fun GruppenZeile(g: AnalystenStufen.Gruppe, name: String, offen: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -316,7 +316,7 @@ private fun GruppenZeile(g: AnalystenStufen.Gruppe, name: String, offen: Boolean
             Text(S.su("ohne"), style = MaterialTheme.typography.bodySmall, color = grau)
         } else {
             Text(Fmt.date(g.juengste), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
-            // Mittel mit Zahl der Haeuser, darauf beruht es
+            // Average with the number of firms it is based on
             if (g.zielZahl > 0) {
                 Text(
                     if (g.zielZahl > 1) S.su("zielMittel", listOf(kursziel(g.zielMittel))) + " " + app.tryfolio.i18n.Runde2Texte.t("an.q.aus", g.zielZahl.toString())
@@ -328,8 +328,8 @@ private fun GruppenZeile(g: AnalystenStufen.Gruppe, name: String, offen: Boolean
     }
 }
 
-// Eine Stufe im aufgeklappten Bereich: Haus und Datum, alte und neue Stufe mit Dreieck, Kursziel in eigener Zeile.
-// Ein Tipp oeffnet die Wertpapierseite.
+// A rating change in the expanded area: firm and date, old and new rating with triangle, price target on its own line.
+// A tap opens the security page.
 @Composable
 private fun StufenZeile(e: AnalystenStufen.Eintrag, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant

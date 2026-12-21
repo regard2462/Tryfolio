@@ -10,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 5.92: Rangliste mit gespeichertem Stand, Partei und Ausschuesse der Abgeordneten, Vermoegen des
-// Praesidenten, Bilder weiterer Regierungsmitglieder, Dateinamen fuer PDF-Downloads.
+// Version 5.92: ranking with stored state, party and committees of the members of Congress, wealth of the
+// president, pictures of other government members, file names for PDF downloads.
 class Fassung592PolitikTest {
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
@@ -28,7 +28,7 @@ class Fassung592PolitikTest {
         assertNull(RanglisteSpeicher.lesen("""{"format":2,"am":1,"raenge":[]}"""))
         assertTrue(RanglisteSpeicher.veraltet(0L, 7 * 3_600_000L))
         assertTrue(!RanglisteSpeicher.veraltet(3_600_000L, 5 * 3_600_000L))
-        // Uhr zurueckgestellt: lieber neu rechnen
+        // Clock set back: better recalculate
         assertTrue(RanglisteSpeicher.veraltet(10 * 3_600_000L, 3_600_000L))
     }
 
@@ -41,7 +41,7 @@ class Fassung592PolitikTest {
         assertEquals(listOf("Financial Services" to "Ranking Member", "Budget" to ""), i.ausschuesse)
         assertEquals("R", d.x.getValue("bessent-scott").pa)
         assertEquals("California", Personeninfo.STAATEN["CA"])
-        // Mitgelieferte Datei: alle Abgeordneten und Senatoren mit Partei, Kammer und Staat
+        // Bundled file: all representatives and senators with party, chamber and state
         val echt = Personeninfo.lesen(asset("copytrading/personen.json").readText())!!
         assertTrue(echt.p.size > 500)
         assertTrue(echt.p.values.all { it.pa in setOf("R", "D", "I", "L") && it.k in setOf("rep", "sen") && it.st.length == 2 })
@@ -70,7 +70,7 @@ class Fassung592PolitikTest {
         assertTrue(v.av > 1_000_000_000L && v.ab >= v.av)
         assertTrue(v.nettoVon > 0 && v.nettoBis > v.nettoVon)
         assertNull(r.personen.single { it.id == "vance" }.vermoegen)
-        // Bilder weiterer Regierungsmitglieder: freie Lizenz, Datei vorhanden
+        // Pictures of other government members: free license, file present
         val bilder = Personenbilder.lesen(asset("copytrading/bilder.json").readText())!!
         val regierung = bilder.personen.filterKeys { it.contains('-') }
         assertTrue(regierung.size >= 10)

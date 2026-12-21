@@ -3,10 +3,10 @@ package app.tryfolio.engine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
-// [0.86] Rechnungslegung einer Firma nach den XBRL-Angaben der SEC: US-GAAP (Namensraum us-gaap) oder IFRS (ifrs-full). Entscheidend
-// ist der Namensraum der Zahlen, nicht das Formular, denn auch 20-F- und 40-F-Firmen koennen nach US-GAAP berichten. Beim Vergleich
-// von EBITDA und operativem Cashflow wirkt der Unterschied: Nach IFRS 16 steht Leasing als Abschreibung und Zins (EBITDA hoeher), die
-// Tilgung liegt im Finanzierungs-Cashflow (operativer Cashflow hoeher). Nach US-GAAP steht das operative Leasing im Betriebsaufwand.
+// [0.86] Accounting standard of a company according to the SEC XBRL data: US GAAP (namespace us-gaap) or IFRS (ifrs-full). Decisive
+// is the namespace of the figures, not the form, because 20-F and 40-F companies may also report under US GAAP. When comparing
+// EBITDA and operating cash flow the difference matters: under IFRS 16 leasing appears as depreciation and interest (EBITDA higher), the
+// principal repayment is in financing cash flow (operating cash flow higher). Under US GAAP operating leases are in operating expenses.
 object Rechnungslegung {
 
     enum class Standard { US_GAAP, IFRS, UNBEKANNT }
@@ -14,7 +14,7 @@ object Rechnungslegung {
     const val NAMENSRAUM_US = "us-gaap"
     const val NAMENSRAUM_IFRS = "ifrs-full"
 
-    // Standard nach dem Namensraum; bei beiden zaehlt der mit mehr Begriffen
+    // Standard by namespace; with both, the one with more concepts counts
     fun ausNamensraeumen(us: Int, ifrs: Int): Standard = when {
         us <= 0 && ifrs <= 0 -> Standard.UNBEKANNT
         ifrs > us -> Standard.IFRS
@@ -22,17 +22,17 @@ object Rechnungslegung {
         else -> Standard.IFRS
     }
 
-    // Aus dem Text einer companyfacts-Datei: Zahl der Begriffe je Namensraum
+    // From the text of a companyfacts file: number of concepts per namespace
     fun ausFakten(text: String): Standard {
         val facts = runCatching { (Json.parseToJsonElement(text) as? JsonObject)?.get("facts") as? JsonObject }.getOrNull() ?: return Standard.UNBEKANNT
         fun n(k: String) = (facts[k] as? JsonObject)?.size ?: 0
         return ausNamensraeumen(n(NAMENSRAUM_US), n(NAMENSRAUM_IFRS))
     }
 
-    // Aus der Einreichungsliste einer Firma allein laesst sich der Standard nicht lesen. Zwei kleine Abrufe (companyconcept fuer die
-    // Bilanzsumme) genuegen: Antwort vorhanden im jeweiligen Namensraum.
+    // The standard cannot be read from a company's filing list alone. Two small fetches (companyconcept for total
+    // assets) are enough: response present in the respective namespace.
     fun ausProben(usDa: Boolean, ifrsDa: Boolean): Standard = ausNamensraeumen(if (usDa) 1 else 0, if (ifrsDa) 1 else 0)
 
-    // Werte aus verschiedenen Standards stehen nebeneinander: dann braucht der Vergleich den Hinweis
+    // Values from different standards stand side by side: then the comparison needs the note
     fun gemischt(standards: Collection<Standard>): Boolean = Standard.US_GAAP in standards && Standard.IFRS in standards
 }

@@ -2,7 +2,7 @@ package java.util.concurrent.atomic
 
 import app.tryfolio.ios.Sperre
 
-/* Ersatz fuer die Atomic-Klassen: jeder Zugriff unter der gemeinsamen Sperre, damit mehrere Threads sicher sind. */
+/* Substitute for the Atomic classes: every access under the common lock, so that multiple threads are safe. */
 
 class AtomicBoolean(initialValue: Boolean = false) {
     private var wert = initialValue
@@ -79,7 +79,7 @@ class AtomicReference<V>(initialValue: V) {
     fun set(newValue: V) = Sperre.mit { wert = newValue }
     fun lazySet(newValue: V) = set(newValue)
     fun getAndSet(newValue: V): V = Sperre.mit { val alt = wert; wert = newValue; alt }
-    /** Wie in Java: Vergleich der Identitaet. */
+    /** As in Java: comparison of identity. */
     fun compareAndSet(expectedValue: V, newValue: V): Boolean = Sperre.mit {
         if (wert !== expectedValue) false else { wert = newValue; true }
     }

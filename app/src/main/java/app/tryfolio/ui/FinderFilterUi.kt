@@ -44,9 +44,9 @@ import kotlinx.coroutines.launch
 private fun t(key: String, vararg w: String) = FinderFilter0912Texte.t(key, *w)
 
 
-// Eigene Filter im Aktienfinder (0.88): gespeicherte Filter als Pillen, "Filter speichern" fuer die aktuelle Auswahl. Ist ein
-// gespeicherter Filter gewaehlt (die Auswahl stimmt mit ihm ueberein), stehen darunter Alarm, Umbenennen und Loeschen.
-// aktuell: die Auswahl als Daten; onAnwenden uebernimmt einen gespeicherten Filter in die Oberflaeche (auch den Markt).
+// Custom filters in the stock finder (0.88): saved filters as pills, "Filter speichern" (Save filter) for the current selection. If a
+// saved filter is selected (the selection matches it), alarm, rename and delete are below it.
+// aktuell: the selection as data; onAnwenden applies a saved filter to the UI (also the market).
 @Composable
 internal fun FinderMeineFilter(
     state: AppState, universum: String, aktuell: FinderFilterDaten, daten: List<Aktienfinder.Daten>, onAnwenden: (GespeicherterFilter) -> Unit,
@@ -55,7 +55,7 @@ internal fun FinderMeineFilter(
     var liste by remember { mutableStateOf<List<GespeicherterFilter>>(emptyList()) }
     var geladen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { liste = state.finderFilterLesen().filter { it.filter != null }; geladen = true }
-    // Zuletzt gewaehlter Filter: sein Name steht im Dialog "Filter speichern" vor, damit eine Aenderung ihn ersetzen kann
+    // Last selected filter: its name is prefilled in the "Filter speichern" dialog, so that a change can replace it
     var zuletzt by remember { mutableStateOf<String?>(null) }
     val aktiv = liste.firstOrNull { it.filter == aktuell && it.universum == universum }
     var speichern by remember { mutableStateOf(false) }
@@ -83,7 +83,7 @@ internal fun FinderMeineFilter(
             FilterPill(S.afAlarm, active = alarmAn) {
                 scope.launch {
                     alarmAn = state.finderFilterAlarmUmschalten(aktiv)
-                    // Den heutigen Stand gleich merken, damit nur spaeter neue Treffer gemeldet werden
+                    // Remember today's state right away, so that only later new hits are reported
                     if (alarmAn) state.finderAlarmePruefen(aktiv.universum, daten, mitAbruf = false)
                 }
             }
@@ -126,7 +126,7 @@ internal fun FinderMeineFilter(
     )
 }
 
-// Namensabfrage fuer Speichern und Umbenennen
+// Name prompt for saving and renaming
 @Composable
 internal fun FilterNameDialog(titel: String, start: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var name by remember { mutableStateOf(start) }
@@ -146,14 +146,14 @@ internal fun FilterNameDialog(titel: String, start: String, onDismiss: () -> Uni
     )
 }
 
-// Name und Zeile unter dem Namen eines Finder-Alarms in der Liste der Mitteilungen. Alarme auf Vorlagen heissen wie die Vorlage,
-// Alarme auf gespeicherte Filter wie der Filter; der Screener steht mit seinem Markt da.
+// Name and line below the name of a finder alarm in the list of notifications. Alarms on presets are named like the preset,
+// alarms on saved filters like the filter; the screener is shown with its market.
 internal fun finderAlarmName(a: FinderAlarm): String = a.name ?: S.afVorlage(a.vorlage)
 
 internal fun finderAlarmZeile(a: FinderAlarm): String =
     if (a.screener != null) t("screener") + PUNKT + (a.screener["markt"]?.let { FinderFilter0912Texte.text(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, "markt.$it") } ?: "")
     else universumName(a.universum) + PUNKT + S.afTitel
 
-// Ein Alarm gehoert in die Liste, wenn die Vorlage noch existiert oder er einen eigenen Filter traegt
+// An alarm belongs in the list if the preset still exists or it carries its own filter
 internal fun finderAlarmAnzeigen(a: FinderAlarm): Boolean =
     a.filter != null || (a.screener != null && a.universum == FINDER_SCREENER_UNIVERSUM) || app.tryfolio.engine.FinderVorlagen.vorlage(a.vorlage) != null

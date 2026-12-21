@@ -41,19 +41,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 
-// Eine Linie des Vergleichs: Name fuer die Legende, Punkte (Zeit in ms, Wert), Farbe.
+// One line of the comparison: name for the legend, points (time in ms, value), color.
 data class Linie(val name: String, val punkte: List<Pair<Long, Double>>, val farbe: Color)
 
-// Marke auf der ersten Linie: Kauf (Dreieck nach oben) oder Verkauf (nach unten), mit Text fuer das Fadenkreuz.
+// Marker on the first line: purchase (triangle pointing up) or sale (pointing down), with text for the crosshair.
 data class Marke(val t: Long, val text: String, val kauf: Boolean, val teil: Boolean = false)
 
-// Farben fuer weitere Linien, gut unterscheidbar auf dunklem und hellem Grund (gemeinsame Kategorienpalette).
+// Colors for further lines, well distinguishable on dark and light background (shared category palette).
 val VERGLEICHS_FARBEN = Kategorie.farben
 
-// Linienvergleich fuer Portfolioverlaeufe und Wahrscheinlichkeiten: mehrere Linien mit Legende,
-// Kauf- und Verkaufsmarken auf der ersten Linie, Fadenkreuz beim Ziehen (Finger und Maus) mit den Werten aller
-// Linien und den Marken des Tages. format beschriftet Werte (etwa „+12,3 %“ oder „63 %“); yMin/yMax fest
-// vorgeben, sonst aus den Daten.
+// Line comparison for portfolio histories and probabilities: several lines with legend,
+// buy and sell markers on the first line, crosshair when dragging (finger and mouse) with the values of all
+// lines and the markers of the day. format labels values (such as „+12,3 %“ or „63 %“); yMin/yMax fix
+// them explicitly, otherwise from the data.
 @Composable
 fun VergleichsChart(
     linien: List<Linie>,
@@ -65,30 +65,30 @@ fun VergleichsChart(
     marken: List<Marke> = emptyList(),
     zeit: (Long) -> String = { Fmt.date(it) },
     nullLinie: Double? = null,
-    // Handelszeit-Achse: Punkte an Wochenenden fallen weg, und jeder Zeitpunkt der Linien bekommt gleich viel
-    // Platz. So stehen Naechte und Wochenenden nicht als flache Strecken im Bild.
+    // Trading time axis: points on weekends are dropped, and every time point of the lines gets the same
+    // space. This way nights and weekends do not appear as flat stretches in the image.
     handelszeit: Boolean = false,
-    // Erklaerung zum Zeitpunkt unter dem Fadenkreuz; ersetzt beim Ziehen die Texte der Marken in der Naehe.
+    // Explanation of the time under the crosshair; replaces the texts of nearby markers while dragging.
     erklaerung: (@Composable (Long) -> Unit)? = null,
-    // Beschriftung der Werte in der Legende, wenn sie von den Gitterwerten abweichen soll (etwa mit Cent).
+    // Labelling of the values in the legend if it should differ from the grid values (such as with cents).
     wertText: ((Double) -> String)? = null,
-    // Zusatz hinter dem Wert einer Linie am Fadenkreuz (etwa die Veraenderung seit Beginn) mit Farbe.
+    // Addition behind the value of a line at the crosshair (such as the change since the start) with color.
     zusatz: ((Linie, Long, Double) -> Pair<String, Color?>?)? = null,
-    // false: keine feste Datumszeile ueber dem Chart; das Datum steht nur beim Beruehren am Fadenkreuz
+    // false: no fixed date line above the chart; the date is only at the crosshair on touch
     datumKopf: Boolean = true,
-    // false: keine Legende mit Namen und Werten unter dem Chart (die Namen stehen schon daneben)
+    // false: no legend with names and values below the chart (the names are already next to it)
     legende: Boolean = true,
 ) {
-    // halteAb: je Linie (Index in sichtbar) der Zeitpunkt, ab dem sie nur noch den letzten Wert haelt (Boerse zu); [Runde 14z, 1752]
+    // halteAb: per line (index in sichtbar) the time from which it only holds the last value (exchange closed); [round 14z, 1752]
     val (sichtbar, halteAb) = remember(linien, handelszeit) {
         val l = linien.filter { it.punkte.size >= 2 }
         val halte = HashMap<Int, Long>()
         val liste = if (!handelszeit) l else {
             val ohne = l.map { x -> x.copy(punkte = x.punkte.filter { !wochenende(it.first) }) }.filter { it.punkte.size >= 2 }
-            // Eine Boerse, die frueher schliesst (Europa gegen USA am selben Tag), haelt ihren letzten Wert bis zum Ende
-            // der anderen Linien: die Linie reicht bis zum rechten Rand, statt bei 60 % der Breite zu enden
+            // An exchange that closes earlier (Europe versus USA on the same day) holds its last value until the end
+            // of the other lines: the line reaches the right edge instead of ending at 60 % of the width
             val ende = ohne.maxOfOrNull { it.punkte.last().first } ?: 0L
-            // Nur in der Tagesansicht ist die Uhrzeit des letzten Kurses eine Auskunft
+            // Only in the day view is the time of the last price information
             val tagesansicht = ohne.isNotEmpty() && ende - ohne.minOf { it.punkte.first().first } < 3 * 86_400_000L
             ohne.mapIndexed { i, x ->
                 val letzter = x.punkte.last()
@@ -103,7 +103,7 @@ fun VergleichsChart(
     if (sichtbar.isEmpty()) return
     val t0 = sichtbar.minOf { it.punkte.first().first }
     val t1 = sichtbar.maxOf { it.punkte.last().first }.coerceAtLeast(t0 + 1)
-    // Achse: Anteil 0..1 je Zeitpunkt und umgekehrt; bei der Handelszeit-Achse nach der Reihenfolge aller Zeitpunkte
+    // Axis: fraction 0..1 per time and vice versa; on the trading time axis by the order of all times
     val stempel = remember(sichtbar, handelszeit) { if (handelszeit) sichtbar.flatMap { l -> l.punkte.map { it.first } }.distinct().sorted().toLongArray() else null }
     fun anteil(t: Long): Double {
         val s = stempel
@@ -116,14 +116,14 @@ fun VergleichsChart(
         if (s == null || s.size < 2) return t0 + (f.coerceIn(0f, 1f) * (t1 - t0)).toLong()
         return s[Math.round(f.coerceIn(0f, 1f) * (s.size - 1))]
     }
-    // Eine Marke kurz vor dem ersten Punkt (Kauf vor dem ersten Kurs der Reihe) steht auf dem ersten Punkt
+    // A marker shortly before the first point (purchase before the first price of the series) sits on the first point
     fun markeT(m: Marke): Long? = app.tryfolio.engine.Runde9bLogik.markeZeit(m.t, t0, t1)
     val alle = sichtbar.flatMap { l -> l.punkte.map { it.second } }
     var lo = yMin ?: alle.min()
     var hi = yMax ?: alle.max()
     if (nullLinie != null && yMin == null) { lo = minOf(lo, nullLinie); hi = maxOf(hi, nullLinie) }
     if (hi - lo < 1e-9) { hi += 1.0; lo -= 1.0 }
-    // Prozentverlauf (Null bei 100): Schwankung unter 0,6 Punkten nicht auf die Achse ziehen, sonst stehen drei Marken mit demselben Wert
+    // Percent history (zero at 100): do not stretch a fluctuation under 0.6 points onto the axis, otherwise there are three ticks with the same value
     else if (nullLinie != null && yMin == null && yMax == null && hi - lo < 0.6) { val m = (hi + lo) / 2; hi = m + 0.3; lo = m - 0.3 }
     val rand = (hi - lo) * 0.06
     if (yMin == null) lo -= rand
@@ -138,13 +138,13 @@ fun VergleichsChart(
     val ab = LocalSignal.current.down
     val achsenStil = TextStyle(fontSize = 10.sp, color = achse)
 
-    // Eigene Spalte fuer die Gitterwerte: die Linien enden davor, damit kein Wert Linie oder Marken ueberdeckt (0.68)
+    // Own column for the grid values: the lines end before it so that no value covers a line or marker (0.68)
     val spaltePx = (0..2).maxOf { k ->
         textMesser.measure(format(lo + (hi - lo) * (0.1 + 0.4 * k)), achsenStil).size.width
     } + with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.toPx() }
 
     Column(modifier.fillMaxWidth()) {
-        // Werte am Fadenkreuz oder die letzten Werte
+        // Values at the crosshair or the last values
         val breiteRef = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
         val tAuswahl: Long? = fadenX?.let { x -> zeitpunkt(x / breiteRef.value) }
         if (datumKopf) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -173,7 +173,7 @@ fun VergleichsChart(
                                 if (horizontal == true) { c.consume(); bewegt = true }
                                 fadenX = c.position.x
                             }
-                            // Ein Tipp auf eine Marke laesst das Fadenkreuz dort stehen: der Text zur Stelle bleibt sichtbar
+                            // A tap on a marker leaves the crosshair there: the text on that position stays visible
                             val nahe = if (bewegt || horizontal == false) null else marken.mapNotNull { m ->
                                 markeT(m)?.let { mt -> (anteil(mt) * breiteRef.value).toFloat() }
                             }.minByOrNull { abs(it - start.position.x) }?.takeIf { abs(it - start.position.x) <= 28.dp.toPx() }
@@ -183,12 +183,12 @@ fun VergleichsChart(
             ) {
                 val w = size.width
                 val h = size.height - 16.dp.toPx()
-                // Die Linien enden vor der Spalte der Gitterwerte am rechten Rand
+                // The lines end before the column of grid values at the right edge
                 val wLinie = minOf(w * (1f - RECHTER_RAND), w - spaltePx)
                 breiteRef.value = wLinie
                 fun x(t: Long) = (anteil(t) * wLinie).toFloat()
                 fun y(v: Double) = (h - (v - lo) / (hi - lo) * h).toFloat()
-                // Gitter mit drei Werten
+                // Grid with three values
                 for (k in 0..2) {
                     val v = lo + (hi - lo) * (0.1 + 0.4 * k)
                     val yy = y(v)
@@ -199,8 +199,8 @@ fun VergleichsChart(
                 nullLinie?.let { n ->
                     if (n in lo..hi) drawLine(achse.copy(alpha = 0.5f), Offset(0f, y(n)), Offset(w, y(n)), strokeWidth = 1.dp.toPx())
                 }
-                // Zeitachse: Anfang, Mitte, Ende
-                // Gleiche Beschriftungen stehen nur einmal; reicht der Zeitraum nicht ueber einen Tag, steht die Uhrzeit
+                // Time axis: start, middle, end
+                // Identical labels appear only once; if the period does not exceed one day, the time is shown
                 val tagGleich = zeit(t0) == zeit(t1)
                 val marken3 = listOf(t0, zeitpunkt(0.5f), t1)
                 val texte = marken3.map { t -> if (tagGleich && t1 - t0 < 2 * 86_400_000L) Fmt.time(t) else zeit(t) }
@@ -211,7 +211,7 @@ fun VergleichsChart(
                     val xx = when (i) { 0 -> 0f; 1 -> x(t) - txt.size.width / 2f; else -> w - txt.size.width }
                     drawText(txt, topLeft = Offset(xx, h + 3.dp.toPx()))
                 }
-                // Linien, die erste zuletzt (oben)
+                // Lines, the first one last (on top)
                 sichtbar.reversed().forEachIndexed { idx, l ->
                     val p = Path()
                     l.punkte.forEachIndexed { i, (t, v) -> if (i == 0) p.moveTo(x(t), y(v)) else p.lineTo(x(t), y(v)) }
@@ -220,7 +220,7 @@ fun VergleichsChart(
                     val halt = halteAb[sichtbar.size - 1 - idx]
                     if (halt == null) drawPath(p, l.farbe, style = Stroke(width = breite))
                     else {
-                        // Ab dem letzten Kurs der geschlossenen Boerse gestrichelt
+                        // Dashed from the last price of the closed exchange
                         val vorn = Path()
                         val hinten = Path()
                         var gehalten = false
@@ -251,11 +251,11 @@ fun VergleichsChart(
                 }
                 fadenX?.let { fx ->
                     val xx = fx.coerceIn(0f, wLinie)
-                    // Perle wie im Kurschart: gedaempfte Linie, je Kurve ein Punkt mit Rand in der Farbe des Grunds
+                    // Bead as in the price chart: muted line, per curve a dot with a border in the background color
                     drawLine(achse.copy(alpha = 0.4f), Offset(xx, 0f), Offset(xx, h), strokeWidth = 1.dp.toPx())
                     val t = zeitpunkt(xx / wLinie)
                     if (!datumKopf) {
-                        // Datum oben am Fadenkreuz, auf dem Grund des Charts, an den Rand geschoben
+                        // Date at the top of the crosshair, on the chart's background, pushed to the edge
                         val dt = textMesser.measure(zeit(t), achsenStil)
                         val dx = (xx - dt.size.width / 2f).coerceIn(0f, w - dt.size.width)
                         drawRect(grund, Offset(dx - 3.dp.toPx(), 0f), Size(dt.size.width + 6.dp.toPx(), dt.size.height + 2.dp.toPx()))
@@ -270,11 +270,11 @@ fun VergleichsChart(
                 }
             }
         }
-        // Legende mit den Werten am Fadenkreuz bzw. am Ende
+        // Legend with the values at the crosshair or at the end
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (legende) sichtbar.forEach { l ->
-                // Ohne Auswahl gilt der letzte Wert der ganzen Linie, auch wenn er auf ein Wochenende fiele und im Bild fehlt:
-                // so steht in Legende und Kennzahlentabelle (Gesamt) dieselbe Zahl
+                // Without a selection the last value of the whole line applies, even if it falls on a weekend and is missing in the image:
+                // this way the legend and the metrics table (Gesamt) show the same number
                 val v = if (tAuswahl != null) wertAm(l.punkte, tAuswahl)
                     else (linien.firstOrNull { it.name == l.name && it.farbe == l.farbe }?.punkte?.lastOrNull()?.second ?: l.punkte.last().second)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -288,28 +288,28 @@ fun VergleichsChart(
                     }
                 }
             }
-            // Eine gestrichelte Strecke sagt, warum die Linie flach ist
+            // A dashed stretch says why the line is flat
             halteAb.entries.sortedBy { it.key }.forEach { (i, t) ->
                 Text(
                     app.tryfolio.i18n.DiagrammTexte.t("vg.halte", sichtbar[i].name, Fmt.time(t)),
                     style = MaterialTheme.typography.labelSmall, color = achse,
                 )
             }
-            // Marken in der Naehe des Fadenkreuzes, die zwei naechsten; fester Platz, damit beim Ziehen nichts springt
+            // Markers near the crosshair, the two nearest; fixed space so that nothing jumps while dragging
             if (marken.isNotEmpty() || erklaerung != null) {
                 Column(Modifier.fillMaxWidth().heightIn(min = if (erklaerung != null) 58.dp else 38.dp).padding(top = 4.dp)) {
                     if (tAuswahl != null && erklaerung != null) {
                         erklaerung(tAuswahl)
                     } else if (tAuswahl != null) {
-                        // die zwei naechsten Marken, solange sie hoechstens ein Zwoelftel des Zeitraums entfernt sind
-                        // (bei fuenf Jahren rund fuenf Monate, so steht bei Quartalsmarken immer das naechste Quartal da)
+                        // the two nearest markers, as long as they are at most one twelfth of the period away
+                        // (for five years about five months, so with quarterly markers the next quarter is always shown)
                         val spanne = (t1 - t0) / 12
                         marken.filter { abs(it.t - tAuswahl) <= spanne }.sortedBy { abs(it.t - tAuswahl) }.take(2).forEach { m ->
-                            // Vollstaendig mit Umbruch, damit alle Positionen der Marke zu sehen sind
+                            // In full with wrapping so that all positions of the marker are visible
                             Text(m.text, style = MaterialTheme.typography.bodySmall, color = if (m.kauf) auf else ab, modifier = Modifier.padding(bottom = 2.dp))
                         }
                     } else if (marken.isNotEmpty()) {
-                        // Ohne Auswahl sagt die Legende, was die Dreiecke bedeuten
+                        // Without a selection the legend says what the triangles mean
                         LegendeLeiste(
                             listOf(
                                 LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("vg.kauf"), auf, LegendeForm.DREIECK_HOCH),
@@ -324,11 +324,11 @@ fun VergleichsChart(
     }
 }
 
-// Samstag oder Sonntag in der Zeitzone der Boersen der App (Frankfurt).
+// Saturday or Sunday in the time zone of the app's exchanges (Frankfurt).
 fun wochenende(t: Long): Boolean =
     java.time.Instant.ofEpochMilli(t).atZone(app.tryfolio.engine.MarketHours.zone).dayOfWeek.value >= 6
 
-// Wert einer Reihe zum Zeitpunkt t: der letzte Punkt davor (Stufen), vor dem ersten Punkt null.
+// Value of a series at time t: the last point before it (steps), null before the first point.
 fun wertAm(punkte: List<Pair<Long, Double>>, t: Long): Double? {
     if (punkte.isEmpty() || t < punkte.first().first) return null
     var lo = 0
@@ -340,5 +340,5 @@ fun wertAm(punkte: List<Pair<Long, Double>>, t: Long): Double? {
     return punkte[lo].second
 }
 
-// Anteil der Breite, den die Linien rechts frei lassen.
+// Fraction of the width that the lines leave free on the right.
 private const val RECHTER_RAND = 0.07f

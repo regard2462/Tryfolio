@@ -1,21 +1,21 @@
 package app.tryfolio.engine
 
-// Zeile aus Bezeichnung und Wert (0.77): Der Wert steht rechts in der Zeile der Bezeichnung und bricht nicht um.
-// Passt beides nicht in eine Zeile, bricht die Bezeichnung links um und der Wert bleibt rechts oben. Erst ein Wert,
-// der der Bezeichnung nicht mehr einen Mindestplatz (ein Fuenftel der Zeile) laesst, steht unter ihr.
+// Line of label and value (0.77): the value is on the right in the line of the label and does not wrap.
+// If both do not fit in one line, the label wraps on the left and the value stays at the top right. Only a value
+// that no longer leaves the label a minimum space (one fifth of the line) is placed below it.
 object ZeilenLayout {
     enum class Art { NEBEN, BEZEICHNUNG_BRICHT, WERT_DARUNTER }
 
     const val BEZEICHNUNG_MIN = 0.2
 
-    // laengstesWort: Breite des laengsten unteilbaren Worts der Bezeichnung. Bricht die Bezeichnung um, muss es neben den
-    // Wert passen, sonst wuerde es mitten im Wort getrennt; dann steht der Wert unter der Bezeichnung.
+    // laengstesWort: width of the longest indivisible word of the label. If the label wraps, it must fit next to the
+    // value, otherwise it would be split mid-word; then the value is placed below the label.
     fun art(bezeichnung: Int, wert: Int, breite: Int, abstand: Int, laengstesWort: Int = 0): Art = when {
         bezeichnung + abstand + wert <= breite -> Art.NEBEN
         wert + abstand + maxOf(laengstesWort, minOf(bezeichnung, (breite * BEZEICHNUNG_MIN).toInt())) <= breite -> Art.BEZEICHNUNG_BRICHT
         else -> Art.WERT_DARUNTER
     }
 
-    // Der Wert steht rechts neben der Bezeichnung
+    // The value is on the right next to the label
     fun wertRechts(bezeichnung: Int, wert: Int, breite: Int, abstand: Int): Boolean = art(bezeichnung, wert, breite, abstand) != Art.WERT_DARUNTER
 }

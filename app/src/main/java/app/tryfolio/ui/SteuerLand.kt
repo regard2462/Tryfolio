@@ -36,13 +36,13 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.round
 
-// Steuer des Wohnsitzlandes (0.80): Werte des Landes, eigener Satz und Quellen auf der Steuerseite, Kurzfassung fuer das Profil.
-// Deutschland behaelt seine Steuerseite mit Freistellungsauftrag und Toepfen (TaxScreen).
+// Tax of the country of residence (0.80): values of the country, own rate and sources on the tax page, short version for the profile.
+// Germany keeps its tax page with tax allowance (Freistellungsauftrag) and loss pots (TaxScreen).
 
 private fun deutsch() = I18n.lang == Lang.DE
 private fun t(key: String, vararg w: String) = SteuerTexte.text(deutsch(), key, *w)
 
-// Satz mit so vielen Nachkommastellen wie noetig, hoechstens drei: 27,5 %, 20 %, 20,315 %
+// Rate with as many decimal places as needed, at most three: 27.5 %, 20 %, 20.315 %
 internal fun satzText(prozent: Double): String {
     for (d in 0..2) {
         val f = 10.0.pow(d)
@@ -51,20 +51,20 @@ internal fun satzText(prozent: Double): String {
     return Fmt.pct(prozent, 3)
 }
 
-// Regel des Landes aus den Einstellungen (Land, eigener Satz); ohne Land Deutschland.
+// Rule of the country from the settings (country, own rate); without a country Germany.
 internal fun steuerRegel(land: String, eigenerSatz: Double): Steuerland.Regel =
     Steuerland.regel(land.ifBlank { Regionen.DE.code }, eigenerSatz.takeIf { it >= 0.0 })
 
 private fun satzOderFrei(prozent: Double) = if (prozent <= 0.0) t("frei") else satzText(prozent)
 
-// Eine Zeile fuers Profil: Kernaussage der Steuer des Landes, etwa „KESt 27,5 %“ oder „Kursgewinne 0 %, Dividenden 30 %“.
+// One line for the profile: key statement of the country's tax, e.g. „KESt 27,5 %“ or „Kursgewinne 0 %, Dividenden 30 %“.
 internal fun steuerKurztext(r: Steuerland.Regel): String {
     val k = r.kursSatz * 100.0
     val e = r.ertragSatz * 100.0
     return if (abs(k - e) < 1e-9) t("profil.gleich", r.begriff.ifBlank { t("begriff") }, satzText(k)) else t("profil.getrennt", satzText(k), satzText(e))
 }
 
-// Hinweis des Verkauf-Werkzeugs und der Dividendenvorschau: Deutschland mit Freistellungsauftrag, sonst Steuer des Landes
+// Note of the sell tool and the dividend preview: Germany with tax allowance (Freistellungsauftrag), otherwise the country's tax
 internal fun verkaufNotiz(): String =
     if (Steuerland.aktiv().istDe) app.tryfolio.i18n.S.toolSellNote else t("verkauf.note")
 
@@ -80,7 +80,7 @@ private fun datumText(iso: String): String {
     return if (teile.size == 3 && deutsch()) "${teile[2]}.${teile[1]}.${teile[0]}" else iso
 }
 
-// Quellen des Landes für den Anhang am Seitenende; zwei Links derselben Seite werden durchnummeriert.
+// Sources of the country for the appendix at the end of the page; two links of the same site are numbered.
 internal fun steuerQuellen(r: Steuerland.Regel): List<QuelleLink> {
     val namen = r.e.quelle.map(::quellenName)
     return r.e.quelle.mapIndexed { i, u ->
@@ -89,8 +89,8 @@ internal fun steuerQuellen(r: Steuerland.Regel): List<QuelleLink> {
     }
 }
 
-// Abschnitt „Steuer in {Land}“: Saetze, Freibetrag, Haltedauer, Verluste, Quellensteuer, Abzug, eigener Satz und die Erklaerung
-// hinter dem Info-Symbol.
+// Section „Steuer in {Land}“: rates, allowance, holding period, losses, withholding tax, deduction, own rate and the explanation
+// behind the info icon.
 @Composable
 internal fun LandSteuerAbschnitt(r: Steuerland.Regel, wertpapiere: Double, onEigenerSatz: () -> Unit) {
     val e = r.e
@@ -132,7 +132,7 @@ internal fun LandSteuerAbschnitt(r: Steuerland.Regel, wertpapiere: Double, onEig
             e.belegt != "voll" -> add(t("info.teil"))
         }
         if (!e.broker) add(t("info.broker"))
-        // Devisen: ohne eigene Angaben des Landes gilt das Standardmodell (0.80)
+        // Foreign currencies: without the country's own information the standard model applies (0.80)
         if (e.devArt == null && e.devSatz == null) add(app.tryfolio.i18n.DevisenTexte.t("dev.standard"))
         if (e.stand.isNotBlank()) add(t("stand", datumText(e.stand)))
         add(t("info.depot"))
@@ -140,7 +140,7 @@ internal fun LandSteuerAbschnitt(r: Steuerland.Regel, wertpapiere: Double, onEig
     InfoZeile(null, t("titel", land), info)
 }
 
-// Devisen und Staatsanleihen, wo das Land eigene Regeln hat (0.80)
+// Foreign currencies and government bonds, where the country has its own rules (0.80)
 @Composable
 private fun KlassenZeilen(e: Steuerland.Eintrag, symbol: String) {
     fun c(key: String, vararg w: String) = app.tryfolio.i18n.DevisenTexte.t(key, *w)
@@ -173,7 +173,7 @@ private fun KlassenZeilen(e: Steuerland.Eintrag, symbol: String) {
     }
 }
 
-// Steuerstand des Jahres fuer andere Laender als Deutschland.
+// Tax status of the year for countries other than Germany.
 @Composable
 internal fun LandSteuerStand(
     r: Steuerland.Regel, tax: TaxState, einbehalten: Double, verdeckt: Boolean = false,
@@ -185,7 +185,7 @@ internal fun LandSteuerStand(
     KeyValueRow(t("jahr.gewinne"), eu(kursgewinne))
     KeyValueRow(t("jahr.ertrag"), eu(ertraege))
     if (topf > 0.005) KeyValueRow(t(if (r.e.vortrag) "jahr.vortrag" else "jahr.verlust"), eu(topf))
-    // Der Freibetrag gehoert dem Land und steht in dessen Waehrung; der verbrauchte Teil wird mit demselben Kurs zurueckgerechnet
+    // The allowance belongs to the country and is in its currency; the used part is converted back at the same rate
     val frei = Steuerland.freibetrag(r, Steuerland.Art.KURS) + Steuerland.freibetrag(r, Steuerland.Art.ERTRAG)
     if (frei > 0.0) {
         val w = r.e.fbW
@@ -199,11 +199,11 @@ internal fun LandSteuerStand(
     }
 }
 
-// Blatt fuer den eigenen Satz in Prozent; „Standard“ nimmt den Satz des Landes zurueck.
+// Sheet for the own rate in percent; „Standard“ resets to the country's rate.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SatzBlatt(r: Steuerland.Regel, onDismiss: () -> Unit, onSave: (Double?) -> Unit) {
-    // Vorgabe: der eigene Satz, sonst der geltende Satz des Landes (894)
+    // Default: the own rate, otherwise the country's applicable rate (894)
     var input by remember { mutableStateOf(app.tryfolio.engine.Runde8aLogik.eingabeVorgabe(r.eigen ?: (if (r.e.variabel == "ERTRAG") r.ertrag else r.kurs))) }
     val v = parseAmount(input)
     val betrifft = t(

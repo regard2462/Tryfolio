@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Zuordnung über den Firmennamen und Lesen der SEC-Listen und der ECHO-Antworten (selbst formulierte Ausschnitte).
+// Matching via the company name and reading the SEC lists and ECHO responses (self-worded excerpts).
 class FirmaVerfahrenTest {
 
     @Test fun parteiPasstNurBeiEindeutigemNamen() {
@@ -44,7 +44,7 @@ class FirmaVerfahrenTest {
         assertEquals("https://www.sec.gov/enforcement-litigation/litigation-releases/lr-1", z[1].adresse)
         assertEquals("Goldman Sachs & Co. LLC and Beispiel Person", z[1].name)
         val e = Verfahren.secEintraege(Verfahren.Art.SEC_VERFAHREN, "Goldman Sachs Group, Inc.", z, 2016)
-        // Die Meldung von 2012 liegt vor dem Stichjahr, "Sachs Dairy" gehört nicht zur Firma
+        // The filing of 2012 lies before the cut-off year, "Sachs Dairy" does not belong to the company
         assertEquals(listOf(2024, 2023), e.map { it.jahr })
         assertEquals("SEC", e[0].stelle)
         assertEquals("https://www.sec.gov/files/litigation/admin/2024/34-1.pdf", e[0].link)
@@ -71,7 +71,7 @@ class FirmaVerfahrenTest {
         assertEquals(2_500_000.0, a[0].betrag, 0.0)
         assertEquals("https://echo.epa.gov/detailed-facility-report?fid=1100", a[0].adresse)
         val e = Verfahren.echoEintraege("Exxon Mobil Corp", a)
-        // nur die Anlage mit Strafe und passendem Namen, die zweite Schreibweise derselben Anlage fällt weg
+        // only the facility with penalty and matching name, the second spelling of the same facility is dropped
         assertEquals(1, e.size)
         assertEquals("EPA, TX", e[0].stelle)
         assertEquals(2024, e[0].jahr)

@@ -14,20 +14,20 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.File
 
-// Eigene Filter des Aktienfinders (0.88): die Auswahl unter einem Namen speichern, abrufen, umbenennen, loeschen und auf
-// neue Treffer alarmieren. Datei finder-filter.json neben finder-alarme.json (beide gehoeren ins Backup). Die Datei traegt
-// nur Namen als Text (Enum-Namen, Feldnamen), damit ein unbekannter Wert aus einer anderen Version den Rest nicht unlesbar
-// macht: er faellt beim Lesen weg. Der Screener der unzensierten Fassung legt seine Filter in dieselbe Datei (screener).
+// Own filters of the stock finder (0.88): save the selection under a name, recall, rename, delete and alert on
+// new hits. File finder-filter.json next to finder-alarme.json (both belong in the backup). The file carries
+// only names as text (enum names, field names), so that an unknown value from another version does not make the rest
+// unreadable: it drops out on reading. The screener of the uncensored edition puts its filters in the same file (screener).
 
-// Eine Grenze einer Vorlage mit allen Werten (die Vorlage selbst kann sich in einer spaeteren Version aendern).
+// One limit of a template with all values (the template itself can change in a later version).
 @Serializable
 data class FinderGrenzeDaten(
     @SerialName("feld") val feld: String, @SerialName("min") val min: Double? = null, @SerialName("max") val max: Double? = null,
     @SerialName("anteil") val anteil: Double? = null, @SerialName("spitze") val spitze: Int = 0, @SerialName("oben") val oben: Boolean = false, @SerialName("wahl") val wahl: Boolean = false,
 )
 
-// Die ganze Auswahl im Finder: einfache Filter, Vorlage mit eingeschalteten Grenzen, Sortierung (nur fuer die
-// Mindestpunktzahl wichtig) und die Gewichte, die von der Vorgabe abweichen (leer: Vorgabe).
+// The whole selection in the finder: simple filters, template with switched-on limits, sorting (only important for the
+// minimum score) and the weights that differ from the default (empty: default).
 @Serializable
 data class FinderFilterDaten(
     @SerialName("branche") val branche: String? = null,
@@ -45,8 +45,8 @@ data class FinderFilterDaten(
     @SerialName("gewichte") val gewichte: Map<String, Double> = emptyMap(),
 )
 
-// Ein gespeicherter Filter. filter: Aktienfinder; screener: Wahl des Screeners (nur unzensierte Fassung, Schluessel und
-// Werte als Text). Die offene Fassung zeigt Eintraege ohne filter nicht, behaelt sie aber beim Schreiben.
+// One saved filter. filter: stock finder; screener: choice of the screener (uncensored edition only, keys and
+// values as text). The open edition does not show entries without filter, but keeps them when writing.
 @Serializable
 data class GespeicherterFilter(
     @SerialName("id") val id: String,
@@ -62,7 +62,7 @@ object FinderFilterUmsetzung {
 
     fun grenze(g: FinderVorlagen.Grenze) = FinderGrenzeDaten(g.feld.name, g.min, g.max, g.anteil, g.spitze, g.oben, g.wahl)
 
-    // Grenze mit unbekanntem Feld (aus einer anderen Version) faellt weg
+    // A limit with an unknown field (from another version) drops out
     fun grenze(d: FinderGrenzeDaten): FinderVorlagen.Grenze? =
         lesen<FinderVorlagen.Feld>(d.feld)?.let { FinderVorlagen.Grenze(it, d.min, d.max, d.anteil, d.spitze, d.oben, d.wahl) }
 
@@ -90,7 +90,7 @@ object FinderFilterUmsetzung {
         } ?: Aktienfinder.Sortierung.Gesamt
     }
 
-    // Nur Gewichte, die von der Vorgabe abweichen
+    // Only weights that differ from the default
     fun daten(f: Aktienfinder.Filter, s: Aktienfinder.Sortierung, gewichte: Map<Bereich, Double>): FinderFilterDaten = FinderFilterDaten(
         branche = f.branche, land = f.land, region = f.region, groesse = f.groesse?.name, dividende = f.dividende,
         einordnung = f.einordnung?.name, mindest = f.mindest, solideBilanz = f.solideBilanz, ohneWarnung = f.ohneWarnung,
@@ -104,19 +104,19 @@ object FinderFilterUmsetzung {
         ohneWarnung = d.ohneWarnung, grenzen = d.grenzen.mapNotNull { grenze(it) }, vorlage = d.vorlage,
     )
 
-    // Alle Bereiche, Vorgabe wo nichts gespeichert ist
+    // All areas, default where nothing is stored
     fun gewichte(d: FinderFilterDaten): Map<Bereich, Double> =
         Bereich.entries.associateWith { b -> d.gewichte[b.name] ?: b.gewicht.toDouble() }
 }
 
-// ------------------------------------------------------------ Liste (reine Rechnung)
+// ------------------------------------------------------------ List (pure calculation)
 
 object FinderFilterListe {
     const val MAX_NAME = 40
 
     fun bereinigt(name: String): String = name.replace('\n', ' ').trim().take(MAX_NAME).trim()
 
-    // Name, der in der Liste noch nicht vorkommt (ohne den Filter ausser); sonst mit " (2)", " (3)" ...
+    // A name that does not yet occur in the list (without the filter ausser); otherwise with " (2)", " (3)" ...
     fun eindeutig(liste: List<GespeicherterFilter>, name: String, ausser: String? = null): String {
         val belegt = liste.filter { it.id != ausser }.map { it.name.lowercase() }.toSet()
         if (name.lowercase() !in belegt) return name
@@ -125,15 +125,15 @@ object FinderFilterListe {
         return name + " ($n)"
     }
 
-    // Vorschlag fuer den Namen: "Filter 1", "Filter 2" ...
+    // Suggestion for the name: "Filter 1", "Filter 2" ...
     fun vorschlag(liste: List<GespeicherterFilter>, vorsilbe: String): String {
         var n = 1
         while (liste.any { it.name.equals("$vorsilbe $n", ignoreCase = true) }) n++
         return "$vorsilbe $n"
     }
 
-    // Speichert unter einem Namen: gleicher Name (ohne Gross/Klein) und gleiche Art ersetzt den bisherigen Filter und behaelt seine
-    // Kennung (so bleibt ein Alarm dran). Rueckgabe: neue Liste und der gespeicherte Eintrag; ueberschrieben: Kennung des ersetzten.
+    // Saves under a name: same name (ignoring case) and same kind replaces the previous filter and keeps its
+    // identifier (so an alert stays attached). Returns: new list and the saved entry; ueberschrieben: identifier of the replaced one.
     class Ergebnis(val liste: List<GespeicherterFilter>, val gespeichert: GespeicherterFilter, val ueberschrieben: Boolean)
 
     fun speichern(
@@ -148,7 +148,7 @@ object FinderFilterListe {
         return Ergebnis(l, neu, gleich != null)
     }
 
-    // Neuer Name; leerer Name aendert nichts (null). Ein schon vergebener Name bekommt " (2)".
+    // New name; an empty name changes nothing (null). An already taken name gets " (2)".
     fun umbenennen(liste: List<GespeicherterFilter>, id: String, name: String): Pair<List<GespeicherterFilter>, String>? {
         val n = bereinigt(name)
         if (n.isEmpty() || liste.none { it.id == id }) return null
@@ -159,7 +159,7 @@ object FinderFilterListe {
     fun ohne(liste: List<GespeicherterFilter>, id: String): List<GespeicherterFilter> = liste.filterNot { it.id == id }
 }
 
-// Datei lesen und schreiben als Text: unlesbarer Inhalt ergibt eine leere Liste, einzelne unlesbare Eintraege fallen weg.
+// Read and write the file as text: unreadable content yields an empty list, individual unreadable entries drop out.
 object FinderFilterJson {
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private val liste = kotlinx.serialization.builtins.ListSerializer(GespeicherterFilter.serializer())
@@ -167,14 +167,14 @@ object FinderFilterJson {
     fun lesen(text: String): List<GespeicherterFilter> {
         val ganz = runCatching { json.decodeFromString(liste, text) }.getOrNull()
         if (ganz != null) return ganz.filter { it.id.isNotBlank() && it.name.isNotBlank() }
-        // Einzeln versuchen, damit ein beschaedigter Eintrag nicht alle mitnimmt
+        // Try individually, so that one damaged entry does not take all with it
         val roh = runCatching { json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonArray }.getOrNull() ?: return emptyList()
         return roh.mapNotNull { e -> runCatching { json.decodeFromJsonElement(GespeicherterFilter.serializer(), e) }.getOrNull() }
             .filter { it.id.isNotBlank() && it.name.isNotBlank() }
     }
 
-    // Wie lesen, aber null, wenn der Text kein lesbares Feld ist (beschaedigte Datei): so ueberschreibt ein Schreiber sie nicht mit
-    // einer leeren Liste. Eine leere Datei ist eine leere Liste.
+    // Like lesen, but null if the text is not a readable array (damaged file): this way a writer does not overwrite it with
+    // an empty list. An empty file is an empty list.
     fun lesenGeprueft(text: String): List<GespeicherterFilter>? {
         if (text.isBlank()) return emptyList()
         runCatching { json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonArray }.getOrNull() ?: return null
@@ -184,26 +184,26 @@ object FinderFilterJson {
     fun schreiben(l: List<GespeicherterFilter>): String = json.encodeToString(liste, l)
 }
 
-// ------------------------------------------------------------ Treffer und Abgleich (reine Rechnung)
+// ------------------------------------------------------------ Hits and reconciliation (pure calculation)
 
 object FinderFilterAbgleich {
-    // Pruefung je Wert des Markts mit der ganzen gespeicherten Auswahl: erst die einfachen Filter, dann Grenzen und Regeln
-    // der Vorlage (wie die Liste im Finder). Die Reihenfolge der Treffer folgt der Sortierung. JA: passt sicher, OFFEN: wartet
-    // noch auf Profil oder Tageskurse, NEIN: passt nicht. Gerechnet mit den gespeicherten Gewichten, nicht mit denen des Geraets.
+    // Check per security of the market with the whole saved selection: first the simple filters, then limits and rules
+    // of the template (like the list in the finder). The order of the hits follows the sorting. JA: matches for sure, OFFEN: still
+    // waiting for profile or daily prices, NEIN: does not match. Computed with the saved weights, not with those of the device.
     fun status(daten: List<Aktienfinder.Daten>, f: FinderFilterDaten, jetzt: Long): Map<String, FinderVorlagen.Pruefung> {
         val ergebnisse = Aktienfinder.bewerten(daten, FinderFilterUmsetzung.gewichte(f))
         val a = Aktienfinder.auswahlGeprueft(
             ergebnisse, FinderFilterUmsetzung.filter(f), FinderFilterUmsetzung.sortierung(f), jetzt, regionVon = { Region.ofCountry(it) },
         )
         val aus = LinkedHashMap<String, FinderVorlagen.Pruefung>()
-        // Ohne Grenzen ist die Pruefung leer: alles in der Liste gilt als Treffer
+        // Without limits the check is empty: everything in the list counts as a hit
         for (e in a.liste) aus[e.symbol] = a.pruefung[e.symbol] ?: FinderVorlagen.Pruefung.JA
         for (d in daten) if (d.symbol !in aus) aus[d.symbol] = FinderVorlagen.Pruefung.NEIN
         return aus
     }
 
-    // Wie finderAlarmAbgleich: bekannt bleibt, was noch passt oder auf Daten wartet; neu sind sichere Treffer, die vorher
-    // nicht gemerkt waren. Vor der ersten Pruefung (bekannt null) wird nur gemerkt.
+    // Like finderAlarmAbgleich: known stays what still matches or waits for data; new are certain hits that were not
+    // remembered before. Before the first check (bekannt null) it is only remembered.
     fun abgleich(status: Map<String, FinderVorlagen.Pruefung>, bekanntVorher: List<String>?): Pair<List<String>, List<String>> {
         val treffer = status.filterValues { it == FinderVorlagen.Pruefung.JA }.keys
         val vorher = bekanntVorher.orEmpty().toSet()
@@ -213,9 +213,9 @@ object FinderFilterAbgleich {
     }
 }
 
-// ------------------------------------------------------------ Datei und Alarme
+// ------------------------------------------------------------ File and alerts
 
-// Schluessel der Alarme gespeicherter Filter in FinderAlarm.vorlage; die Vorlagen des Finders haben nie einen Doppelpunkt
+// Keys of the alerts of saved filters in FinderAlarm.vorlage; the finder's templates never have a colon
 fun finderFilterAlarmSchluessel(id: String) = "f:$id"
 fun finderScreenerAlarmSchluessel(id: String) = "s:$id"
 
@@ -227,8 +227,8 @@ suspend fun AppState.finderFilterLesen(): List<GespeicherterFilter> = withContex
     runCatching { FinderFilterJson.lesen(SichereDatei(File(store.ordner, "finder-filter.json")).lesen().toString(Charsets.UTF_8)) }.getOrDefault(emptyList())
 }
 
-// Zum Aendern der Datei: null, wenn sie da ist, sich aber nicht lesen laesst (dann nichts schreiben, die Datei bleibt fuer eine Rettung
-// liegen). Fehlt die Datei, ist die Liste leer.
+// For changing the file: null if it is there but cannot be read (then write nothing, the file stays for a
+// rescue). If the file is missing, the list is empty.
 private suspend fun AppState.finderFilterLesenGeprueft(): List<GespeicherterFilter>? = withContext(Dispatchers.IO) {
     val d = File(store.ordner, "finder-filter.json")
     if (!d.exists()) return@withContext emptyList()
@@ -241,8 +241,8 @@ private suspend fun AppState.finderFilterSchreiben(l: List<GespeicherterFilter>)
 
 private fun neueFilterId(): String = java.util.UUID.randomUUID().toString().take(8)
 
-// Speichert die Auswahl; trägt der ersetzte Filter einen Alarm, bekommt der die neue Auswahl (und merkt den Stand neu).
-// Reihenfolge der Sperren: erst Filter, dann Alarm.
+// Saves the selection; if the replaced filter carries an alert, it gets the new selection (and remembers the state anew).
+// Lock order: first filter, then alert.
 suspend fun AppState.finderFilterSpeichern(
     name: String, universum: String, filter: FinderFilterDaten?, screener: Map<String, String>? = null,
 ): GespeicherterFilter? = filterSperre.withLock {
@@ -260,7 +260,7 @@ suspend fun AppState.finderFilterSpeichern(
     e.gespeichert
 }
 
-// [0.88] Filter aus einer Sicherung oder dem Abgleich dazunehmen (gleiche Kennung nur einmal, vorhandene bleiben); Zahl der neuen.
+// [0.88] Add filters from a backup or the sync (same identifier only once, existing ones stay); number of new ones.
 suspend fun AppState.finderFilterDazu(neu: List<GespeicherterFilter>): Int = filterSperre.withLock {
     val alt = finderFilterLesenGeprueft() ?: return@withLock 0
     val ids = alt.mapTo(HashSet()) { it.id }
@@ -281,9 +281,9 @@ suspend fun AppState.finderFilterUmbenennen(id: String, name: String): String? =
     frei
 }
 
-// Loescht den Filter und seinen Alarm; liefert die verbleibende Liste.
+// Deletes the filter and its alert; returns the remaining list.
 suspend fun AppState.finderFilterLoeschen(id: String): List<GespeicherterFilter> = filterSperre.withLock {
-    // Unlesbare Datei: nichts loeschen oder schreiben
+    // Unreadable file: delete or write nothing
     val bisher = finderFilterLesenGeprueft() ?: return@withLock emptyList()
     val neu = FinderFilterListe.ohne(bisher, id)
     finderFilterSchreiben(neu)
@@ -295,8 +295,8 @@ suspend fun AppState.finderFilterLoeschen(id: String): List<GespeicherterFilter>
     neu
 }
 
-// Alarm auf einen gespeicherten Filter an- oder ausschalten; true, wenn er danach an ist. Der Alarm tragt eine Kopie der
-// Auswahl, damit die Pruefung im Hintergrund nichts aus der Oberflaeche braucht.
+// Switch an alert on a saved filter on or off; true if it is on afterwards. The alert carries a copy of the
+// selection, so that the check in the background needs nothing from the UI.
 suspend fun AppState.finderFilterAlarmUmschalten(g: GespeicherterFilter): Boolean = alarmSperre.withLock {
     val schluessel = if (g.screener != null) finderScreenerAlarmSchluessel(g.id) else finderFilterAlarmSchluessel(g.id)
     val alt = finderAlarmeLesenGeprueft() ?: return@withLock finderAlarmeLesen().any { it.universum == g.universum && it.vorlage == schluessel }

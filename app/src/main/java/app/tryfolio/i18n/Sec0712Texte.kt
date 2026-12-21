@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu den SEC-Quellen vom 07.12.2026: Volltext-Wecker, 6-K und 20-F im Ereignisstrom, Erstmeldungen (Form 3), Beteiligungen einer
-// Firma, Wer kauft gerade, Geldmarktfonds (N-MFP) und Form ADV der Verwalter. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test
-// vergleicht beide Sprachen.
+// Texts on the SEC sources of 07.12.2026: full-text waker, 6-K and 20-F in the event stream, initial filings (Form 3), holdings of a
+// company, who is buying now, money market funds (N-MFP) and Form ADV of the managers. One key per text, placeholders {0}, {1}; the test
+// compares both languages.
 internal object Sec0712Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -18,9 +18,9 @@ internal object Sec0712Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Pause der App bei der SEC (Pause nach Sperre), steht dort, wo sonst SEC-Zeilen stehen
+        // Pause of the app at the SEC (pause after a block), shown where SEC lines otherwise appear
         "ruht" to "SEC gerade nicht erreichbar, nächster Versuch {0}",
-        // Volltext-Wecker
+        // Full-text waker
         "ft.art" to "Stichwort „{0}“",
         "ft.meldung" to "Stichwort „{0}“ in {1} vom {2}",
         "ft.meldung.n" to "Stichwort „{0}“ in {3} neuen Meldungen, zuletzt {1} vom {2}",
@@ -28,7 +28,7 @@ internal object Sec0712Texte {
         "ft.label" to "Stichwort, z. B. going concern",
         "ft.neu" to "Stichwort hinzufügen",
         "ft.hinweis" to "Die App prüft die EDGAR-Volltextsuche einmal am Tag.",
-        // 6-K und 20-F ausländischer Emittenten
+        // 6-K and 20-F of foreign issuers
         "ausl.titel" to "6-K und 20-F: Hinweise ({0})",
         "ausl.info" to "Firmen aus dem Ausland melden bei der SEC mit 6-K und 20-F statt mit 8-K und 10-K. Ein 6-K hat keine Item-Nummern. Die App sucht in den Meldungen der letzten 180 Tage nach Wendungen zu Zweifel an der Fortführung, gefährdeter Notierung, Aktienzusammenlegung, Kapitalmaßnahmen und Korrektur von Abschlüssen. Ein Treffer heißt, dass die Wendung im Text steht. Ob sie die Firma betrifft, zeigt das Dokument.",
         "ausl.art.ZWEIFEL" to "Zweifel an der Fortführung",
@@ -36,7 +36,7 @@ internal object Sec0712Texte {
         "ausl.art.KORREKTUR" to "Korrektur von Abschlüssen",
         "ausl.art.ZUSAMMENLEGUNG" to "Aktienzusammenlegung",
         "ausl.art.KAPITAL" to "Kapitalmaßnahme",
-        // Erstmeldungen (Form 3)
+        // Initial filings (Form 3)
         "erst.kopf" to "Neue Insider (Form 3)",
         "erst.rolle.S" to "Spitze",
         "erst.rolle.F" to "Führung",
@@ -44,21 +44,21 @@ internal object Sec0712Texte {
         "erst.rolle.N" to "Eigner über 10 %",
         "erst.stueck" to "hält {0} Stück",
         "erst.marke" to "Erstmeldung am {0} (Form 3)",
-        // Wer kauft gerade
+        // Who is buying now
         "kauft.kopf" to "Wer kauft gerade (90 Tage)",
         "kauft.insider" to "Insider: {0}",
         "kauft.aktiv" to "13D-Melder: {0}",
         "kauft.mehr" to "und {0} weitere",
-        // Beteiligungen einer Firma
+        // Holdings of a company
         "beteil.quelle" to "SEC Schedule 13D/13G, {0}",
-        // Geldmarktfonds
+        // Money market funds
         "mmf.label" to "Geldmarktfonds",
         "mmf.repo" to "davon Repo",
         "mmf.treasury" to "davon Treasuries",
         "mmf.vor" to "{0} Mrd. zum Vormonat",
         "mmf.info" to "Geldmarktfonds legen das Geld von Haushalten und Firmen kurzfristig an, vor allem in Staatsanleihen und Repo-Geschäften (Kredite gegen Wertpapiere). Wächst ihr Vermögen, liegt mehr Geld im Dollar-Geldmarkt. Monatsdaten aus Form N-MFP der SEC.",
         "mmf.quelle" to "Geldmarktfonds: OFR (US-Finanzministerium) aus Form N-MFP der SEC",
-        // Form ADV der Verwalter
+        // Form ADV of the managers
         "adv.raum" to "Verwaltetes Vermögen (ADV)",
         "adv.kunden" to "Kunden (ADV)",
         "adv.mitarbeiter" to "Mitarbeiter (ADV)",

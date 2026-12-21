@@ -18,7 +18,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.math.pow
 
-// Zeitraeume der Portfolio Performance nach Alter des Depots, Faktoren in Alltagssprache, Hebel als Short und in den Krisen, Namen der Werkzeuge.
+// Periods of Portfolio Performance by age of the portfolio, factors in everyday language, leverage as short and in the crises, names of the tools.
 class Fassung078ZeitraeumeFaktorenTest {
 
     private val zone = ZoneOffset.UTC
@@ -29,11 +29,11 @@ class Fassung078ZeitraeumeFaktorenTest {
     @Test
     fun zeitraeumeNurSoWeitDasDepotReicht() {
         assertEquals(listOf("MAX"), perfVerfuegbar(null, jetzt, zone))
-        // Depot seit zwei Monaten: nur Gesamt
+        // Portfolio for two months: only total
         assertEquals(listOf("MAX"), perfVerfuegbar(ms(LocalDate.of(2026, 9, 21)), jetzt, zone))
-        // Seit Februar dieses Jahres: kein „Seit 1.1.“, kein Jahr
+        // Since February of this year: no „Seit 1.1.“, no year
         assertEquals(listOf("MAX"), perfVerfuegbar(ms(LocalDate.of(2026, 2, 1)), jetzt, zone))
-        // Vor dem 1.1., aber unter einem Jahr
+        // Before 1.1., but less than a year
         assertEquals(listOf("YTD", "MAX"), perfVerfuegbar(ms(LocalDate.of(2025, 12, 1)), jetzt, zone))
         assertEquals(listOf("YTD", "Y1", "MAX"), perfVerfuegbar(ms(LocalDate.of(2024, 6, 1)), jetzt, zone))
         assertEquals(listOf("YTD", "Y1", "Y3", "MAX"), perfVerfuegbar(ms(LocalDate.of(2022, 6, 1)), jetzt, zone))
@@ -83,7 +83,7 @@ class Fassung078ZeitraeumeFaktorenTest {
         assertTrue(HebelGrenzeTexte.text(false, "h.krisen.note", listOf("€1,000")).contains("Historical and hypothetical"))
     }
 
-    // Wochentage von bis, Kurs aus der Funktion des Tages; Kerzen mit dem Stand der Eroeffnung (13:30 UTC wie New York)
+    // Weekdays from to, price from the function of the day; candles with the state of the open (13:30 UTC like New York)
     private fun serie(von: LocalDate, bis: LocalDate, kurs: (LocalDate) -> Double): List<Candle> =
         generateSequence(von) { it.plusDays(1) }.takeWhile { !it.isAfter(bis) }.filter { it.dayOfWeek.value < 6 }.map {
             val c = kurs(it)
@@ -91,7 +91,7 @@ class Fassung078ZeitraeumeFaktorenTest {
         }.toList()
 
     private val start = LocalDate.of(1999, 1, 1)
-    // Index: gleichmaessiger Anstieg, am 12.3.2020 ein Tag mit minus 30 Prozent
+    // Index: steady rise, on 12.3.2020 one day with minus 30 percent
     private fun indexKurs(d: LocalDate): Double =
         100.0 * 1.0003.pow((d.toEpochDay() - start.toEpochDay()).toDouble()) * (if (d >= LocalDate.of(2020, 3, 12) && d < LocalDate.of(2020, 3, 24)) 0.7 else 1.0)
 
@@ -102,13 +102,13 @@ class Fassung078ZeitraeumeFaktorenTest {
         val a = HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsFest = 0.0)
         val k = HebelSimulator.krisen(wert, index, 5.0, a).associateBy { it.schluessel }
         assertEquals(HebelSimulator.KRISEN.toSet(), k.keys)
-        // Dotcom und Finanzkrise liegen vor dem Wert: Kurse des Index
+        // Dotcom and financial crisis lie before the security: prices of the index
         assertTrue(k.getValue("DOTCOM").aus)
         assertTrue(k.getValue("FINANCIAL").aus)
-        // Corona und Zinswende rechnen mit dem Wert
+        // Corona and rate turnaround calculate with the security
         assertFalse(k.getValue("COVID").aus)
         assertFalse(k.getValue("RATES").aus)
-        // Gleichmaessiger Anstieg ohne Kosten: der Hebel gewinnt mehr als der Kurs
+        // Steady rise without costs: the leverage gains more than the price
         assertTrue(k.getValue("DOTCOM").ergebnis.endMit > k.getValue("DOTCOM").ergebnis.endOhne)
         assertNull(k.getValue("DOTCOM").ergebnis.totalverlustAm)
     }
@@ -118,11 +118,11 @@ class Fassung078ZeitraeumeFaktorenTest {
         val index = serie(start, LocalDate.of(2026, 11, 13), ::indexKurs)
         val a = HebelSimulator.Annahmen(aufschlag = 0.0, kosten = 0.0, zinsFest = 0.0)
         val covid = HebelSimulator.krisen(emptyList(), index, 5.0, a).first { it.schluessel == "COVID" }
-        // Minus 30 Prozent an einem Tag, mal fuenf: weg
+        // Minus 30 percent in one day, times five: gone
         assertNotNull(covid.ergebnis.totalverlustAm)
         assertEquals(0.0, covid.ergebnis.endMit, 0.0)
         assertTrue(covid.ergebnis.endOhne < 0.8)
-        // Short gewinnt im selben Fenster
+        // Short wins in the same window
         val kurz = HebelSimulator.krisen(emptyList(), index, -1.0, a).first { it.schluessel == "COVID" }
         assertTrue(kurz.ergebnis.endMit > 1.0)
     }
@@ -135,7 +135,7 @@ class Fassung078ZeitraeumeFaktorenTest {
         val lang = serie(start, LocalDate.of(2026, 11, 13), ::indexKurs)
         val r = HebelSimulator.krisenReihe(lang, crash.from, crash.to)
         assertNotNull(r)
-        // Erster Punkt ist der Hochtag, letzter der Tieftag
+        // First point is the day of the high, last the day of the low
         assertEquals(LocalDate.of(2000, 3, 24), java.time.Instant.ofEpochMilli(r!!.first().first).atZone(zone).toLocalDate())
         assertEquals(LocalDate.of(2002, 10, 9), java.time.Instant.ofEpochMilli(r.last().first).atZone(zone).toLocalDate())
     }
@@ -145,12 +145,12 @@ class Fassung078ZeitraeumeFaktorenTest {
         val name = PortfolioTool.LANGSICHT.name
         assertEquals("Börsengeschichte", De.ptTitle(name))
         assertEquals("Market history", En.ptTitle(name))
-        // Der Entnahmeplan nennt die Boersengeschichte nicht mehr, sonst waere der Name doppelt belegt
+        // The withdrawal plan no longer mentions the market history, otherwise the name would be used twice
         for (s in listOf(De, En)) {
             assertFalse(s.ptSubtitle("WITHDRAWAL").contains("Börsengeschichte"))
             assertFalse(s.ptSubtitle("WITHDRAWAL").contains("market history", ignoreCase = true))
         }
-        // Jede Unterzeile ist eine Aussage ohne Frage und ohne Gedankenstrich
+        // Every subline is a statement without a question and without a dash
         for (k in PortfolioTool.entries) for (s in listOf(De, En)) {
             val t = s.ptSubtitle(k.name)
             assertFalse("$k", t.contains('?') || t.contains('–') || t.contains('—'))

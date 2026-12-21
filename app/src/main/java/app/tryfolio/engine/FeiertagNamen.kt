@@ -2,9 +2,9 @@ package app.tryfolio.engine
 
 import java.time.LocalDate
 
-// [0.90] Feiertage im Laenderblatt: deutsche Namen fuer die englischen Namen von Nager.Date und feste Termine fuer Laender, die Nager.Date
-// nicht fuehrt (Indien, Myanmar). Nager.Date liefert den englischen Namen in "name" und den Namen der Landessprache in "localName";
-// nur fuer Laender mit deutschem Namen (DE, AT, CH, LI) steht der lokale Name schon auf Deutsch. Unbekannte Namen bleiben englisch.
+// [0.90] Holidays in the country sheet: German names for the English names from Nager.Date and fixed dates for countries that Nager.Date
+// does not cover (India, Myanmar). Nager.Date returns the English name in "name" and the name in the national language in "localName";
+// only for countries with a German name (DE, AT, CH, LI) is the local name already in German. Unknown names stay English.
 object FeiertagNamen {
 
     private fun schluessel(n: String) = n.lowercase().replace('’', '\'').replace("'", "").replace(".", "").replace(",", "").replace("-", " ").replace("  ", " ").trim()
@@ -85,7 +85,7 @@ object FeiertagNamen {
         "Golden Week" to "Goldene Woche",
         "Double Ninth Festival" to "Doppelneunfest",
         "Lantern Festival" to "Laternenfest",
-        // islamische Feiertage
+        // Islamic holidays
         "Eid al-Fitr" to "Fest des Fastenbrechens",
         "Eid al Fitr" to "Fest des Fastenbrechens",
         "Eid al-Adha" to "Opferfest",
@@ -96,14 +96,14 @@ object FeiertagNamen {
         "Ashura" to "Aschura",
         "Mawlid" to "Mawlid",
         "Prophet's Birthday" to "Geburtstag des Propheten",
-        // Tuerkei
+        // Turkey
         "National Sovereignty and Children's Day" to "Tag der Nationalen Souveränität und der Kinder",
         "Commemoration of Atatürk, Youth and Sports Day" to "Atatürk-Gedenk-, Jugend- und Sporttag",
         "Commemoration of Ataturk, Youth and Sports Day" to "Atatürk-Gedenk-, Jugend- und Sporttag",
         "Democracy and National Unity Day" to "Tag der Demokratie und der Nationalen Einheit",
         "Victory Day (Turkey)" to "Tag des Sieges",
         "Republic Day Eve" to "Vorabend des Tags der Republik",
-        // Brasilien, Argentinien und weitere Lateinamerika
+        // Brazil, Argentina and further Latin America
         "Carnival" to "Karneval",
         "Carnival Monday" to "Rosenmontag",
         "Carnival Tuesday" to "Faschingsdienstag",
@@ -129,7 +129,7 @@ object FeiertagNamen {
         "Bridge Public Holiday" to "Brückentag",
         "Bridge Day" to "Brückentag",
         "Bridging Holiday" to "Brückentag",
-        // Afrika und Naher Osten
+        // Africa and Middle East
         "Revolution Day" to "Tag der Revolution",
         "Liberation Day" to "Tag der Befreiung",
         "Freedom Day" to "Tag der Freiheit",
@@ -147,10 +147,10 @@ object FeiertagNamen {
         "Saint Nicholas Day" to "Nikolaustag",
     ).associate { (en, de) -> schluessel(en) to de }
 
-    // Deutscher Name zu einem englischen; null, wenn keiner bekannt ist
+    // German name for an English one; null if none is known
     fun deutsch(englisch: String): String? {
         DE[schluessel(englisch)]?.let { return it }
-        // "Eid al-Fitr First Day (Tentative Date)": Name, Tag des Fests und der Hinweis auf ein noch nicht festes Datum
+        // "Eid al-Fitr First Day (Tentative Date)": name, day of the festival and the note on a date not yet fixed
         val m = TAG.matchEntire(englisch.trim()) ?: return null
         val basis = DE[schluessel(m.groupValues[1])] ?: return null
         val tag = m.groupValues[2].takeIf { it.isNotEmpty() }?.let { ORDINAL[it.lowercase()] }
@@ -163,8 +163,8 @@ object FeiertagNamen {
 
     class Fest(val monat: Int, val tag: Int, val name: String)
 
-    // Feste Termine fuer Laender, die Nager.Date nicht fuehrt (Antwort 404). Bewegliche Feiertage (Diwali, Holi, Thingyan, das Fest des
-    // Fastenbrechens) hängen von Mond- oder Landeskalendern ab und stehen darum nicht darin.
+    // Fixed dates for countries that Nager.Date does not cover (response 404). Movable holidays (Diwali, Holi, Thingyan, the festival of
+    // breaking the fast) depend on lunar or national calendars and are therefore not included.
     private val FEST: Map<String, List<Fest>> = mapOf(
         "IN" to listOf(
             Fest(1, 26, "Republic Day"), Fest(8, 15, "Independence Day"), Fest(10, 2, "Gandhi Jayanti"), Fest(12, 25, "Christmas Day"),
@@ -177,10 +177,10 @@ object FeiertagNamen {
 
     fun hatFeste(a2: String) = a2 in FEST
 
-    // [0.90] Amtliche Listen mit beweglichen Feiertagen je Jahr: (Monat, Tag, englischer Name, deutscher Name).
-    // Indien 2027: Personalministerium, Mitteilung F.No.12/2/2023-JCA vom 16.07.2026, Anlage I (Zentralregierung Delhi).
-    // Myanmar 2027: Bekanntmachung der Unionsregierung im Staatsanzeiger (Bericht von Eleven Media/ANN vom 31.10.2026);
-    // Opferfest und Diwali waren dort noch ohne Datum. Mehrtaegige Feiertage stehen mit dem ersten Tag.
+    // [0.90] Official lists with movable holidays per year: (month, day, English name, German name).
+    // India 2027: Ministry of Personnel, notice F.No.12/2/2023-JCA of 16.07.2026, Annex I (central government Delhi).
+    // Myanmar 2027: announcement of the Union Government in the state gazette (report by Eleven Media/ANN of 31.10.2026);
+    // Feast of Sacrifice and Diwali were still without a date there. Holidays lasting several days are listed with their first day.
     private class Amtlich(val monat: Int, val tag: Int, val en: String, val de: String)
 
     private val AMTLICH: Map<String, Map<Int, List<Amtlich>>> = mapOf(
@@ -224,8 +224,8 @@ object FeiertagNamen {
         )),
     )
 
-    // Die naechsten n Feiertage ab heute (heute eingeschlossen); leer fuer Laender ohne Liste. Fuer Jahre mit amtlicher Liste gilt
-    // sie (amtlich = true), sonst nur die festen Termine (fest = true).
+    // the next n holidays from heute (today included); empty for countries without a list. For years with an official list that one
+    // applies (amtlich = true), otherwise only the fixed dates (fest = true).
     fun naechsteFeste(a2: String, heute: LocalDate, n: Int = 3): List<LaenderZusatz.Feiertag> {
         val liste = FEST[a2] ?: return emptyList()
         val alle = (heute.year..heute.year + 1).flatMap { jahr ->

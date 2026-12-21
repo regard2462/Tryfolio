@@ -2,10 +2,10 @@ package app.tryfolio.plattform
 
 import java.util.regex.Matcher
 
-// Alle Treffer eines Musters mit EINEM Matcher. Kotlins findAll legt je Treffer einen neuen Matcher an, und auf Android kopiert jeder
-// Matcher (ICU) den ganzen Text in den nativen Speicher; bei grossen Texten mit vielen Treffern waren das hunderte Kopien zugleich.
-// Gleiche Treffer wie Regex.findAll(text, startIndex); die Folge laesst sich mehrfach durchlaufen (jeder Durchlauf mit eigenem Matcher),
-// die Treffer sind unabhaengig vom Matcher lesbar.
+// All matches of a pattern with ONE matcher. Kotlin's findAll creates a new matcher per match, and on Android each
+// matcher (ICU) copies the whole text into native memory; with large texts and many matches that was hundreds of copies at once.
+// Same matches as Regex.findAll(text, startIndex); the sequence can be traversed several times (each pass with its own matcher),
+// the matches are readable independently of the matcher.
 fun regexFindAllEinMatcher(re: Regex, text: CharSequence, startIndex: Int): Sequence<MatchResult> {
     if (startIndex < 0 || startIndex > text.length) throw IndexOutOfBoundsException("Start index out of bounds: $startIndex, input length: ${text.length}")
     val quelle = text.toString()

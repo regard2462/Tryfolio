@@ -33,9 +33,9 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Warnzeichen und Übernahmen aus den 8-K-Meldungen bei der SEC [0.77]: zwei Abschnitte im Hintergrund einer US-Aktie,
-// jeder nur mit mindestens einem Eintrag. Die Karte lädt erst beim Öffnen des Hintergrunds (einmal je Seite, das Ergebnis
-// bleibt zwölf Stunden gemerkt) und rechnet; die Zeilen kommen als Einträge der Seite (achtkAbschnitte).
+// Warning signs and takeovers from the 8-K filings at the SEC [0.77]: two sections in the background of a US stock,
+// each only with at least one entry. The card loads only when the background is opened (once per page, the result
+// stays remembered for twelve hours) and computes; the rows come as entries of the page (achtkAbschnitte).
 @Composable
 internal fun AchtKKarte(state: AppState, symbol: String, merker: SeitenMerker? = null) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -62,10 +62,10 @@ internal fun AchtKKarte(state: AppState, symbol: String, merker: SeitenMerker? =
     val geschaefte = sec?.geschaefte
     val warn = remember(erg, geschaefte) { erg?.takeIf { it.anzahl > 0 }?.let { warnModell(it, geschaefte.orEmpty(), symbol, uri, state) } }
     val deal = remember(erg, kerzen) { erg?.takeIf { it.vorgaenge.isNotEmpty() || it.ereignisse.isNotEmpty() }?.let { dealModell(it, kerzen, uri) } }
-    // Das Thema erscheint in der Zusammenfassung des Hintergrunds, sobald Daten da sind
+    // The topic appears in the summary of the background as soon as data is there
     val warnDa = merker?.zustand<Boolean>("achtk/warn") { false }
     val dealDa = merker?.zustand<Boolean>("achtk/deal") { false }
-    // [0.88] 6-K und 20-F ausländischer Emittenten stehen in der Liste der Warnzeichen
+    // [0.88] 6-K and 20-F of foreign issuers are in the list of warning signs
     val ausland = auslandStromModell(state, symbol, merker)
     val warnAnzeige = remember(warn, ausland) { auslandMitWarn(warn, ausland, erg?.anzahl ?: 0) }
     SideEffect {
@@ -87,7 +87,7 @@ private fun adresse(cik: String, accession: String, datei: String) = SecInsider.
 
 private fun warnModell(erg: AchtKAbruf.Ergebnis, geschaefte: List<SecInsider.Geschaeft>, symbol: String, uri: androidx.compose.ui.platform.UriHandler, state: AppState): ListenModell {
     val liste = erg.warnzeichen
-    // Eine Erklaerung je Einordnung: bei Notierungsmeldungen die gelesene Unterart, sonst die Art
+    // One explanation per classification: for listing notices the subtype read, otherwise the type
     val schluessel = liste.map { it.detail?.unterart?.name ?: it.art.name }.distinct()
     return ListenModell(
         titel = S.achtWarnTitel(erg.anzahl), gross = true, kern = null,
@@ -122,12 +122,12 @@ private fun warnModell(erg: AchtKAbruf.Ergebnis, geschaefte: List<SecInsider.Ges
     )
 }
 
-// Titel des Abschnitts: Uebernahmen (Gruppen von Vorgaengen) und, seit Welle 1, Abspaltungen und Fusionsanmeldungen aus den Formularen.
+// Title of the section: takeovers (groups of transactions) and, since wave 1, spin-offs and merger filings from the forms.
 private fun dealTitel(gruppen: Int, ereignisse: Int): String =
     if (ereignisse == 0) S.achtDealTitel(gruppen)
     else (gruppen + ereignisse).let { n -> app.tryfolio.i18n.Welle1SecTexte.t(if (n == 1) "deal.titel.1" else "deal.titel.n", n.toString()) }
 
-// Satz zu den gelesenen Angaben einer Meldung; null, wenn nichts sicher gelesen ist.
+// Sentence on the statements read from a filing; null if nothing has been read reliably.
 private fun detailText(w: AchtK.Warnzeichen): String? {
     val d = w.detail ?: return null
     fun tag(iso: String) = tagText(iso)
@@ -156,7 +156,7 @@ private fun detailText(w: AchtK.Warnzeichen): String? {
     }
 }
 
-// Frist einer Notierungsmeldung (Datum oder Zahl der Tage).
+// Deadline of a listing notice (date or number of days).
 private fun detailFrist(w: AchtK.Warnzeichen): String? {
     val f = w.detail?.frist.orEmpty()
     return when {
@@ -207,8 +207,8 @@ private fun dealModell(erg: AchtKAbruf.Ergebnis, kerzen: List<Candle>, uri: andr
 
 private enum class Ton { NORMAL, WARNUNG, GUT, NEUTRAL }
 
-// Zeile eines Eintrags: Art oben (schwere Zeichen in der Warnfarbe), darunter je eine Punktzeile mit Datum und
-// Angaben, zuletzt die Kursbewegung.
+// Row of an entry: type on top (serious signs in the warning colour), below one bullet line each with date and
+// details, last the price movement.
 @Composable
 private fun AchtKZeile(titel: String, ton: Ton, angaben: List<List<String>>, onClick: () -> Unit, unten: @Composable () -> Unit = {}) {
     val farbe = when (ton) {
@@ -224,7 +224,7 @@ private fun AchtKZeile(titel: String, ton: Ton, angaben: List<List<String>>, onC
     }
 }
 
-// Bezeichnung links, Veränderung in Prozent mit Dreieck rechts, beides in einer Zeile.
+// Label on the left, change in percent with triangle on the right, both in one line.
 @Composable
 private fun KursZeile(label: String, prozent: Double) {
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {

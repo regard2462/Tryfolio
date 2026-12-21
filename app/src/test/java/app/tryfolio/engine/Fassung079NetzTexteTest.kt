@@ -6,8 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Texte der Verflechtungen: beide Sprachen haben dieselben Schluessel und Platzhalter, keine verbotenen Zeichen, alle Arten,
-// Gruppen, Status und Kernaussagen sind abgedeckt.
+// Texts of the interconnections: both languages have the same keys and placeholders, no forbidden characters, all types,
+// groups, statuses and key messages are covered.
 class Fassung079NetzTexteTest {
 
     private val platzhalter = Regex("\\{(\\d)\\}")
@@ -27,7 +27,7 @@ class Fassung079NetzTexteTest {
         }
     }
 
-    // Text mit den Platzhaltern: ohne Werte eingesetzt, bleiben die {n} stehen
+    // Text with the placeholders: inserted without values, the {n} remain
     private fun textMitPlatzhaltern(deutsch: Boolean, key: String): String = NetzTexte.text(deutsch, key)
 
     @Test fun keineVerbotenenZeichenUndKeineLeerenTexte() {
@@ -62,7 +62,7 @@ class Fassung079NetzTexteTest {
             "a.klumpen", "a.kontrolle.mehrheit", "a.kreis.bedingt", "a.kreis.bedingtanteil", "a.wett", "a.mandat", "a.staat", "a.gemischt",
         )
         for (k in keys) for (d in listOf(true, false)) assertTrue(k, NetzTexte.text(d, k).isNotBlank())
-        // Jede Regel nennt eine Zahl oder einen Namen ueber Platzhalter
+        // Every rule names a number or a name via placeholders
         for (k in keys.filter { it != "a.gemischt" }) assertTrue(k, platzhalter.containsMatchIn(NetzTexte.text(true, k)))
     }
 

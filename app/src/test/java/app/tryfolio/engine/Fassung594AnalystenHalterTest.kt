@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Analystenhaeuser gegen die groessten Halter (5.94) mit erfundenen Bestaenden.
+// Analyst houses against the largest holders (5.94) with made-up holdings.
 class Fassung594AnalystenHalterTest {
 
     private fun h(name: String) = Halter.Eintrag(name, 1.0, 1e6, 1e8, 0L, null)
@@ -26,7 +26,7 @@ class Fassung594AnalystenHalterTest {
 
     @Test
     fun keineFalschenTreffer() {
-        // „Capital One“ ist nicht „Capital Research“, „Stanley“ allein nicht Morgan Stanley
+        // „Capital One“ is not „Capital Research“, „Stanley“ alone is not Morgan Stanley
         assertNull(AnalystenHalter.passend("Capital One", halter))
         assertNull(AnalystenHalter.passend("Stanley Black", halter))
         assertNull(AnalystenHalter.passend("Wells Fargo", halter))

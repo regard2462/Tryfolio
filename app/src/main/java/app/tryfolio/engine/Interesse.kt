@@ -1,12 +1,12 @@
 package app.tryfolio.engine
 
-// Interesse an einem Unternehmen aus den taeglichen Aufrufen seines Wikipedia-Artikels, als frei nutzbarer
-// Ersatz fuer Google Trends. Durchschnitt der letzten sieben Tage gegen die vier Wochen davor.
+// Interest in a company from the daily views of its Wikipedia article, as a freely usable
+// replacement for Google Trends. Average of the last seven days against the four weeks before.
 object Interesse {
 
     data class Wert(val proTag: Double, val veraenderung: Double)
 
-    // aufrufe aelteste zuerst. null bei weniger als 35 Tagen oder ohne Aufrufe im Vergleichszeitraum.
+    // aufrufe oldest first. null with fewer than 35 days or without views in the comparison period.
     fun berechnen(aufrufe: List<Int>): Wert? {
         if (aufrufe.size < 35) return null
         val zuletzt = aufrufe.takeLast(7).average()

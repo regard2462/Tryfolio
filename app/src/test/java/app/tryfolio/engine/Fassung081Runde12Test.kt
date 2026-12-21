@@ -25,14 +25,14 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Runde 12: Ausfalltest ohne Netz und mit abgeschaltetem Yahoo. Jeder Orderweg handelt nur zu einem aktuellen Kurs, leere Anzeigen
-// nennen ihren Grund, fehlende Angaben machen ein Urteil nie guenstiger.
+// round 12: outage test without network and with Yahoo disabled. Every order path trades only at a current price, empty displays
+// state their reason, missing data never makes a verdict more favorable.
 class Fassung081Runde12Test {
 
     private val jetzt = LocalDate.parse("2026-03-04").atTime(12, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli()
     private fun kurs(preis: Double, alterMs: Long, symbol: String = "UBER") = Quote(symbol, price = preis, updatedAt = jetzt - alterMs)
 
-    // ------------------------------------------------------------ 1. Handelskurs: eine Regel, jeder Orderweg
+    // ------------------------------------------------------------ 1. trading price: one rule, every order path
 
     @Test fun regelStehtAnEinerStelleUndGiltFuerGemerkteKurseNicht() {
         assertEquals(300_000L, Runde12.HANDEL_MAX_ALTER_MS)
@@ -40,11 +40,11 @@ class Fassung081Runde12Test {
         assertTrue(Runde12.handelbar(kurs(69.45, 10_000L), jetzt))
         assertTrue(Runde12.handelbar(kurs(69.45, 300_000L), jetzt))
         assertFalse(Runde12.handelbar(kurs(69.45, 301_000L), jetzt))
-        // gemerkter Kurs des letzten Starts: updatedAt liegt Stunden zurueck oder fehlt
+        // remembered price of the last start: updatedAt lies hours back or is missing
         assertFalse(Runde12.handelbar(kurs(69.45, 3 * 3_600_000L), jetzt))
         assertFalse(Runde12.handelbar(Quote("UBER", price = 69.45), jetzt))
         assertFalse(Runde12.handelbar(kurs(0.0, 1_000L), jetzt))
-        // Trading.isQuoteFresh ist dieselbe Regel
+        // Trading.isQuoteFresh is the same rule
         for (alter in listOf(0L, 299_999L, 300_000L, 300_001L, 9_999_999L)) {
             assertEquals(Trading.isQuoteFresh(kurs(10.0, alter), jetzt), Runde12.handelbar(kurs(10.0, alter), jetzt))
         }
@@ -102,7 +102,7 @@ class Fassung081Runde12Test {
         assertEquals(1, frisch.plans.single().executions)
     }
 
-    // ------------------------------------------------------------ 2, 3. Gruende statt leerer Anzeigen
+    // ------------------------------------------------------------ 2, 3. reasons instead of empty displays
 
     @Test fun grundNennztZuerstDasNetzDannDieAbgeschalteteHauptquelle() {
         assertEquals(Runde12.Grund.NETZ, Runde12.grund(ohneVerbindung = true, hauptquelleAus = true))
@@ -119,7 +119,7 @@ class Fassung081Runde12Test {
     }
 
     @Test fun abgeschaltetesYahooSperrtAlleYahooAdressenAufHttpEbene() {
-        // Der Abfang der Quellen bricht jeden Abruf an diese Hosts ab; deshalb laufen Depot und Seiten nicht an Yahoo vorbei
+        // the interception of the sources aborts every fetch to these hosts; therefore portfolio and pages do not go past it to Yahoo
         assertEquals(Quellenrang.Q.YAHOO, Quellenwahl.quelleZuHost("query1.finance.yahoo.com"))
         assertEquals(Quellenrang.Q.YAHOO, Quellenwahl.quelleZuHost("query2.finance.yahoo.com"))
         assertEquals(Quellenrang.Q.YAHOO, Quellenwahl.quelleZuHost("fc.yahoo.com"))
@@ -136,7 +136,7 @@ class Fassung081Runde12Test {
     @Test fun aktienfinderBrichtBeiAbgeschaltetemYahooOderOhneNetzAb() {
         assertTrue(Runde12.kennzahlenAbbrechen(sammelLeer = true, ohneVerbindung = true, yahooAus = false, anzahl = 5, ergaenzungMax = 20))
         assertTrue(Runde12.kennzahlenAbbrechen(true, false, true, 100, 20))
-        // kleine Listen (Wertpapierseite) behalten die Ergaenzung aus anderen Quellen
+        // small lists (security page) keep the supplement from other sources
         assertFalse(Runde12.kennzahlenAbbrechen(true, false, true, 5, 20))
         assertFalse(Runde12.kennzahlenAbbrechen(false, true, true, 100, 20))
         assertFalse(Runde12.kennzahlenAbbrechen(true, false, false, 100, 20))
@@ -153,7 +153,7 @@ class Fassung081Runde12Test {
         assertEquals(0, Runde12.ohneAenderung(emptyList()))
     }
 
-    // ------------------------------------------------------------ 6. Gattung aus gemerkten Stammdaten
+    // ------------------------------------------------------------ 6. type from remembered master data
 
     @Test fun gemerkteGattungBleibtOhneNetzErhalten() {
         assertEquals("art|ZZETF", Runde12.artSchluessel("ZZETF"))
@@ -162,13 +162,13 @@ class Fassung081Runde12Test {
         assertNull(Runde12.artLesen("ZZETF", "ETF"))
         assertNull(Runde12.artLesen("art|ZZETF", "Unsinn"))
         assertNull(Runde12.artLesen("art|", "ETF"))
-        // beim Start eingelesen: der ETF ist ohne Abruf ein ETF und keine Aktie
+        // read in at startup: the ETF is an ETF without a fetch and not a stock
         gelesen?.let { (s, a) -> Symbols.merkeArt(s, a) }
         assertEquals(AssetType.ETF, Symbols.typeOf("ZZETF"))
         assertEquals(AssetType.STOCK, Symbols.typeOf("ZZAKTIE"))
     }
 
-    // ------------------------------------------------------------ 5. Wertungen mit fehlenden Angaben
+    // ------------------------------------------------------------ 5. ratings with missing data
 
     @Test fun festesUrteilNurWennFehlendeKriterienEsNichtAendernKoennen() {
         val stufe = { p: Int -> if (p >= 4) "kauf" else if (p < 0) "minus" else "mitte" }
@@ -176,7 +176,7 @@ class Fassung081Runde12Test {
         assertNull(Runde12.festesUrteil(1, 3, stufe))
         assertEquals("kauf", Runde12.festesUrteil(9, 3, stufe))
         assertEquals("minus", Runde12.festesUrteil(-9, 3, stufe))
-        // Eigenschaft: ein festes Urteil ist in jedem Ausgang gleich, also nie guenstiger als mit allen Angaben
+        // property: a fixed verdict is the same in every outcome, so never more favorable than with all data
         for (p in -13..13) for (f in 0..13) {
             val u = Runde12.festesUrteil(p, f, stufe)
             if (u != null) {
@@ -198,23 +198,23 @@ class Fassung081Runde12Test {
     }
 
     @Test fun levermannOhneEinenTeilDerAngabenGibtKeinGuenstigeresUrteil() {
-        // Ausfalltest: ohne Netz fehlen Kennzahlen und Kursreihen, die vorhandenen ergeben +4 von 13
+        // outage test: without network metrics and price series are missing, the available ones give +4 of 13
         val e = Levermann.berechne(Levermann.Eingabe(ekRendite = 25.0, kgv = 10.0, kurs6 = 6.0, kurs12 = 6.0, boersenwert = 10e9))
         assertFalse(e.vollstaendig)
         assertTrue(e.bewertet < e.moeglich)
         assertEquals(13, e.moeglich)
         assertEquals(4, e.punkte)
-        // kein "Eher kaufend" und keine Gelb-Einstufung aus den wenigen Zahlen: kein Urteil
+        // no "Eher kaufend" (leaning buy) and no yellow rating from the few numbers: no verdict
         assertNull(Levermann.ampel(e))
         assertNull(e.kauf)
     }
 
     @Test fun levermannMitFehlendenAngabenBleibtBeiFestemUrteil() {
-        // Zwei Kriterien fehlen, selbst mit zwei Minuspunkten waere die Schwelle erreicht
+        // two criteria are missing, even with two minus points the threshold would be reached
         val e = Levermann.berechne(voll().copy(zahlen = null, revision = null))
         assertFalse(e.vollstaendig)
         assertEquals(Bewertungsblick.Ampel.GRUEN, Levermann.ampel(e))
-        // Ohne alle Angaben: keine Wertung
+        // without all data: no rating
         assertNull(Levermann.ampel(Levermann.berechne(Levermann.Eingabe())))
     }
 
@@ -223,14 +223,14 @@ class Fassung081Runde12Test {
     )
 
     @Test fun piotroskiStufeBrauchtFesteGrundlage() {
-        // alle neun geprueft: wie bisher
+        // all nine checked: as before
         assertEquals(Qualitaet.Stufe.STARK, Qualitaet.stufe(pio(true, true, true, true, true, true, true, false, false)))
         assertEquals(Qualitaet.Stufe.SCHWACH, Qualitaet.stufe(pio(true, true, true, false, false, false, false, false, false)))
-        // sechs geprueft, sechs erfuellt: mit den drei fehlenden waeren es 6 bis 9 Punkte, also mittel oder stark
+        // six checked, six met: with the three missing it would be 6 to 9 points, so medium or strong
         assertNull(Qualitaet.stufe(pio(true, true, true, true, true, true, null, null, null)))
-        // acht geprueft, sieben erfuellt: stark in jedem Ausgang
+        // eight checked, seven met: strong in every outcome
         assertEquals(Qualitaet.Stufe.STARK, Qualitaet.stufe(pio(true, true, true, true, true, true, true, false, null)))
-        // unter sechs geprueften keine Stufe
+        // below six checked no level
         assertNull(Qualitaet.stufe(pio(true, true, true, true, true, null, null, null, null)))
     }
 
@@ -241,11 +241,11 @@ class Fassung081Runde12Test {
         assertTrue(eins.duenn)
         val drei = BullBear.waage(List(3) { BullBear.Punkt(BullBear.Seite.BULL, kennzahl = BullBear.Kennzahl.WACHSTUM) })
         assertFalse(drei!!.duenn)
-        // Waagen ohne Punktezahl (Rohstoffe) bekommen keinen Vorbehalt
+        // scales without point score (commodities) get no reservation
         assertFalse(BullBear.Waage(10, BullBear.Stufe.AUSGEWOGEN, 1.0, 0.5).duenn)
     }
 
-    // ------------------------------------------------------------ Nasdaq-Pause nach Netzrueckkehr
+    // ------------------------------------------------------------ Nasdaq pause after network return
 
     @Test fun netzRueckkehrErreichtAlleAbruferDerNasdaq() = kotlinx.coroutines.runBlocking {
         val zeit = 1_000_000L
@@ -258,7 +258,7 @@ class Fassung081Runde12Test {
         NasdaqAbrufe.netzNeu()
         assertFalse(kalender.pausiert())
         assertFalse(kette.pausiert())
-        // eine Ablehnung bleibt
+        // a rejection stays
         val abgelehnt = NasdaqAbruf(netz = { _ -> MarketApi.Antwort(429, null) }, uhr = { zeit }, abstandMs = 0)
         abgelehnt.holen("c", { 60_000L }) { it }
         NasdaqAbrufe.netzNeu()
@@ -266,7 +266,7 @@ class Fassung081Runde12Test {
     }
 
     @Test fun optionsketteWertetKeineVerbindungNichtAlsFehlerMitLangerPause() = kotlinx.coroutines.runBlocking {
-        // Die Kette der Nasdaq nutzt denselben Abrufer: Code 0 pausiert nur zehn Sekunden und zaehlt nicht als Fehler
+        // the Nasdaq chain uses the same fetcher: code 0 pauses only ten seconds and does not count as an error
         var zeit = 1_000_000L
         val kette = NasdaqAbruf(netz = { _ -> MarketApi.Antwort(0, null) }, uhr = { zeit }, abstandMs = 0)
         kette.holen("kette", { 60_000L }) { it }
@@ -275,7 +275,7 @@ class Fassung081Runde12Test {
         assertFalse(kette.pausiert())
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texteHabenBeideSprachenMitDenselbenSchluesseln() {
         assertEquals(Runde12Texte.schluessel(true), Runde12Texte.schluessel(false))
@@ -283,7 +283,7 @@ class Fassung081Runde12Test {
             val de = Runde12Texte.text(true, s, "A", "B")
             val en = Runde12Texte.text(false, s, "A", "B")
             assertTrue(s, de.isNotBlank() && en.isNotBlank())
-            // keine Gedankenstriche, keine Fragen
+            // no dashes, no questions
             for (t in listOf(de, en)) {
                 assertFalse(s, t.contains('–') || t.contains('—') || t.contains(" - "))
                 assertFalse(s, t.contains('?'))

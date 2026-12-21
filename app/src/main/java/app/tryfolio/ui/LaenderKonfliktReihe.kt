@@ -46,11 +46,11 @@ import app.tryfolio.i18n.Konflikte084Texte
 import app.tryfolio.i18n.S
 import kotlin.math.max
 
-// [Lange Lage] Laenderblatt: Konflikte seit 1946 (UCDP/PRIO) als Saeulen je Jahr und das Geopolitische Risiko je Land seit 1900.
-// Beide erscheinen nur fuer Laender, die die Dateien kennen.
+// [long situation] Country sheet: conflicts since 1946 (UCDP/PRIO) as columns per year and the geopolitical risk per country since 1900.
+// Both only appear for countries the files know.
 
-// Konflikte seit 1946: Kacheln mit Jahren, Kriegsjahren und der aktuellen Lage, darunter ein Saeulenband je Jahr
-// (Hoehe = Zahl der Konflikte, Farbe = schwerste Stufe).
+// Conflicts since 1946: tiles with years, war years and the current situation, below them a column band per year
+// (height = number of conflicts, colour = most severe level).
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LaenderKonfliktReihe(land: GlobusLand) {
@@ -104,7 +104,7 @@ internal fun LaenderKonfliktReihe(land: GlobusLand) {
     info?.let { (t, text) -> MarktInfoBlatt(t, text) { info = null } }
 }
 
-// Titel eines Abschnitts ohne Aufklappen: Tipp oeffnet die Erklaerung
+// Title of a section without expanding: tap opens the explanation
 @Composable
 private fun ReihenKopf(titel: String, onInfo: () -> Unit) {
     Row(
@@ -139,7 +139,7 @@ private fun KonfliktBand(d: KonfliktReihe.Datei, l: KonfliktReihe.Land, beschrei
     val klein = TextStyle(fontSize = 10.sp, color = grau)
     val n = d.bis - d.von + 1
     val hoechste = max(l.anzahl.maxOrNull() ?: 1, 1)
-    // Ueberschrift wie bei den anderen Jahresbalken: die Hoehe ist die Zahl der Konflikte
+    // Heading as for the other year bars: the height is the number of conflicts
     Text(
         if (hoechste > 1) "$beschreibung (${langeText("k.bandMax", hoechste.toString())})" else beschreibung,
         style = MaterialTheme.typography.labelMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp),
@@ -157,7 +157,7 @@ private fun KonfliktBand(d: KonfliktReihe.Datei, l: KonfliktReihe.Land, beschrei
             balkenRect(if (stufe == 2) signal.down else leicht, Offset(spalte * i + spalte * 0.1f, oben + h - hoehe), Size(spalte * 0.8f, hoehe))
         }
         drawLine(raster, Offset(0f, oben + h), Offset(size.width, oben + h), strokeWidth = 1f * dichte)
-        // Jahreszahlen: erstes Jahr links, danach alle 20 Jahre
+        // Year numbers: first year on the left, then every 20 years
         val erste = messer.measure(d.von.toString(), klein, maxLines = 1, softWrap = false)
         drawText(erste, topLeft = Offset(0f, oben + h + 3f * dichte))
         var j = (d.von / 20 + 1) * 20
@@ -172,7 +172,7 @@ private fun KonfliktBand(d: KonfliktReihe.Datei, l: KonfliktReihe.Land, beschrei
     }
 }
 
-// Geopolitisches Risiko seit 1900 je Land: Kacheln mit letztem Jahr, hoechstem Jahr und Mittel, aufgeklappt der Jahresverlauf.
+// Geopolitical risk since 1900 per country: tiles with last year, highest year and average, expanded the yearly history.
 @Composable
 internal fun LaenderGprLand(land: GlobusLand) {
     val d = LangeLageDaten.gpr.rememberDatei() ?: return

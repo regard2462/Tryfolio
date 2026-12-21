@@ -4,11 +4,11 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipInputStream
 
-// Eintraege eines ZIP-Archivs im Speicher lesen; nichts wird auf den Datentraeger entpackt.
+// Read entries of a ZIP archive in memory; nothing is extracted to disk.
 object ZipLeser {
 
-    // Die Eintraege, deren Name `wahl` erfuellt, als Bytes. null, wenn das Archiv nicht lesbar ist oder ein gewaehlter Eintrag
-    // groesser als `max` Bytes ist.
+    // The entries whose name `wahl` satisfies, as bytes. null if the archive cannot be read or a selected entry
+    // is larger than `max` bytes.
     fun lesen(zip: ByteArray, max: Int, wahl: (String) -> Boolean): Map<String, ByteArray>? = runCatching {
         val aus = LinkedHashMap<String, ByteArray>()
         var zuGross = false

@@ -19,8 +19,8 @@ import org.junit.Before
 import org.junit.Test
 
 /*
- * Glocke im Ereignisse-Blatt: Das Blatt der Erinnerung liegt ueber dem Ereignisse-Blatt. Wird es geschlossen (Wischen oder
- * Entfernen), steht das Ereignisse-Blatt wieder da und nicht die Wertpapierseite. Ohne Netz, erfundener Termin der Zahlen.
+ * Bell in the events sheet: the reminder sheet lies above the events sheet. When it is closed (swiping or
+ * removing), the events sheet is there again and not the security page. Without network, made-up earnings date.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 class TerminErinnerungRueckkehrBildTest : BildTestBasis() {
@@ -53,17 +53,17 @@ class TerminErinnerungRueckkehrBildTest : BildTestBasis() {
         compose.onNodeWithText("Ereignisse").assertIsDisplayed()
         assertNull(vorlauf())
         glockeAntippen()
-        // Erster Tipp: Standardvorlauf ein Tag, das Blatt der Erinnerung steht da
+        // First tap: default lead time of one day, the reminder sheet is there
         assertEquals(Terminerinnerung.STANDARD, vorlauf())
         compose.onNodeWithText("Erinnerung entfernen").assertIsDisplayed()
-        // Vorlauf wechseln
+        // Change the lead time
         compose.onNodeWithText("3 Tage vorher").performClick()
         compose.waitForIdle()
         assertEquals(3, vorlauf())
         compose.onNodeWithText("1 Woche vorher").performClick()
         compose.waitForIdle()
         assertEquals(7, vorlauf())
-        // Schliessen per Wischen: das Ereignisse-Blatt ist wieder da, die Erinnerung bleibt gesetzt
+        // Close by swiping: the events sheet is there again, the reminder stays set
         compose.onNodeWithText("Erinnerung").performTouchInput { swipeDown(startY = top + 10f, endY = top + 1500f, durationMillis = 300) }
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_000)

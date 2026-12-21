@@ -2,30 +2,30 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Sortierung der Optionsscheine (0.81): Standard ist die Naehe zum Kurs. Ein Schein am Geld hat ein Delta von etwa 0,5
-// (Calls) oder -0,5 (Puts); je weiter das Delta davon entfernt ist, desto weiter liegt der Schein tief im Geld (nahe 1)
-// oder weit aus dem Geld (nahe 0, praktisch wertlos).
+// Sorting of the warrants (0.81): default is closeness to the price. An at-the-money warrant has a delta of about 0.5
+// (calls) or -0.5 (puts); the further the delta is from that, the further the warrant is deep in the money (near 1)
+// or far out of the money (near 0, practically worthless).
 object DerivateListe {
     const val GELD_DELTA = 0.5
 
     fun abstandAmGeld(delta: Double): Double = abs(abs(delta) - GELD_DELTA)
 
-    // Abstand des Basispreises zum Kurs in Prozent des Kurses (0 = am Geld).
+    // Distance of the strike to the price in percent of the price (0 = at the money).
     fun abstandBasis(basis: Double, spot: Double): Double = if (spot > 0.0 && basis.isFinite()) abs(basis / spot - 1.0) * 100.0 else Double.MAX_VALUE
 
-    // „Nahe am Kurs“: nach dem Abstand des Basispreises zum Kurs, bei gleichem Abstand die kuerzere Laufzeit zuerst. Das
-    // Delta taugt dafuer nicht: ein lange laufender Schein weit ausserhalb des Geldes hat bei hoher Schwankung auch 0,5.
+    // „Nahe am Kurs“: by the distance of the strike to the price, at equal distance the shorter term first. The
+    // delta is no good for this: a long-running warrant far out of the money also has 0.5 at high volatility.
     fun <T> amKurs(liste: List<Pair<T, Double>>, spot: Double, basis: (T) -> Double, verfall: (T) -> Long): List<Pair<T, Double>> =
         liste.sortedWith(compareBy({ abstandBasis(basis(it.first), spot) }, { verfall(it.first) }))
 
-    // „Nahe am Kurs“ heisst hoechstens so weit weg: Basispreis in Prozent des Kurses ueber oder unter dem Kurs. Weiter weg
-    // steht ein Schein nicht unter dieser Ueberschrift (er ist ueber die Sortierung nach Delta zu finden).
+    // „Nahe am Kurs“ means at most this far away: strike in percent of the price above or below the price. Further away
+    // a warrant is not listed under this heading (it can be found via sorting by delta).
     const val NAHE_MAX_PROZENT = 20.0
 
     fun istNahe(basis: Double, spot: Double): Boolean = abstandBasis(basis, spot) <= NAHE_MAX_PROZENT
 
-    // Nur Scheine innerhalb der Mindestnaehe, nach Abstand sortiert; ohne einen solchen Schein die ganze Liste nach
-    // Abstand (die Ueberschrift sagt das dann, siehe nurNachAbstand).
+    // Only warrants within the minimum closeness, sorted by distance; without such a warrant the whole list by
+    // distance (the heading then says so, see nurNachAbstand).
     fun <T> nahe(liste: List<Pair<T, Double>>, spot: Double, basis: (T) -> Double, verfall: (T) -> Long): List<Pair<T, Double>> {
         val alle = amKurs(liste, spot, basis, verfall)
         return alle.filter { istNahe(basis(it.first), spot) }.ifEmpty { alle }
@@ -34,6 +34,6 @@ object DerivateListe {
     fun <T> nurNachAbstand(liste: List<Pair<T, Double>>, spot: Double, basis: (T) -> Double): Boolean =
         liste.isNotEmpty() && liste.none { istNahe(basis(it.first), spot) }
 
-    // Paare aus Produkt und Delta, der Schein mit dem Delta am naechsten an 0,5 zuerst.
+    // Pairs of product and delta, the warrant with the delta closest to 0.5 first.
     fun <T> amGeld(liste: List<Pair<T, Double>>): List<Pair<T, Double>> = liste.sortedBy { abstandAmGeld(it.second) }
 }

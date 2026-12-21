@@ -45,11 +45,11 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-// Reiterleiste ueber einem Pager. Die weisse Pille wandert beim Wischen anteilig zum neuen Reiter
-// und passt ihre Breite an. Die Schrift liegt in zwei Ebenen, hell auf den grauen Pillen und dunkel
-// in der weissen Pille, auf deren Form beschnitten. So bleibt jeder Buchstabe lesbar, auch wenn die
-// Pille halb ueber einem Reiter steht. Die Leiste rollt mit, sodass der Reiter mit seinem linken
-// Nachbarn im Bild steht.
+// Tab bar above a pager. The white pill moves proportionally to the new tab while swiping
+// and adjusts its width. The text lies in two layers, light on the gray pills and dark
+// in the white pill, clipped to its shape. So every letter stays readable, even when the
+// pill is halfway over a tab. The bar scrolls along so that the tab with its left
+// neighbor is in view.
 @Composable
 fun MitlaufendeReiter(
     anzahl: Int,
@@ -62,9 +62,9 @@ fun MitlaufendeReiter(
     onClick: (Int) -> Unit,
 ) = MitlaufendeReiter(anzahl, { pager.currentPage + pager.currentPageOffsetFraction }, titel, modifier, zusatz, langDruecken = langDruecken, menue = menue, onClick = onClick)
 
-// Fuer jeden stand mit Bruchteil.
-// klein: kleinere Pillen fuer eine zweite Leiste unter einer Ueberschrift.
-// langDruecken: langes Druecken auf einen Reiter, menue: dessen Menue, in der Pille verankert.
+// For every stand with a fraction.
+// klein: smaller pills for a second bar below a heading.
+// langDruecken: long press on a tab, menue: its menu, anchored in the pill.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MitlaufendeReiter(
@@ -76,13 +76,13 @@ fun MitlaufendeReiter(
     klein: Boolean = false,
     langDruecken: ((Int) -> Unit)? = null,
     menue: (@Composable (Int) -> Unit)? = null,
-    // Liegt innen vor dem Rollen der Leiste und bekommt Wischgesten zuerst (Wischen ueber den Reitern blaettert den Pager).
+    // Lies inside before the bar's scrolling and gets swipe gestures first (swiping over the tabs pages the pager).
     wischen: Modifier = Modifier,
     onClick: (Int) -> Unit,
 ) {
     val aktuell = rememberUpdatedState(stand)
     val scroll = rememberScrollState()
-    // Lage und Breite jeder Pille in Pixeln, relativ zum Inhalt der Leiste
+    // Position and width of each pill in pixels, relative to the bar's content
     val lagen = remember { mutableStateMapOf<Int, Triple<Float, Float, Float>>() }
     val grau = MaterialTheme.colorScheme.surfaceContainerHigh
     val weiss = MaterialTheme.colorScheme.onSurface
@@ -94,7 +94,7 @@ fun MitlaufendeReiter(
     val schrift = if (klein) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall
     val innen = if (klein) Modifier.padding(horizontal = 14.dp, vertical = 8.dp) else Modifier.padding(horizontal = 18.dp, vertical = 11.dp)
 
-    // Nur in Zeichen-Lambdas lesen.
+    // Read only in draw lambdas.
     fun pille(): Rect? {
         if (lagen.isEmpty()) return null
         val f = stand()
@@ -108,8 +108,8 @@ fun MitlaufendeReiter(
         return Rect(Offset(x, 0f), Size(w, a.third))
     }
 
-    // Breite des sichtbaren Bereichs: Der gewaehlte Reiter steht immer ganz im Bild, auch wenn er mit seinem linken
-    // Nachbarn nicht zusammen passt (zwei breite Reiter wie "Portfolio Performance" und "Dividendenkalender").
+    // Width of the visible area: the selected tab is always fully in view, even if it does not fit together with its left
+    // neighbor (two wide tabs like "Portfolio Performance" and "Dividendenkalender").
     val sichtbar = remember { mutableIntStateOf(0) }
     val rand = with(LocalDensity.current) { 20.dp.toPx() }
     LaunchedEffect(anzahl) {
@@ -122,7 +122,7 @@ fun MitlaufendeReiter(
                 val links = l[(k - 1).coerceAtLeast(0)]?.first ?: 0f
                 val a = l[k] ?: return links
                 if (breite <= 0) return links
-                // rechtes Ende der Pille plus Rand muss im Bild liegen, das linke Ende hat Vorrang
+                // right end of the pill plus margin must be in view, the left end takes priority
                 val rechts = a.first + a.second + 2 * rand - breite
                 return minOf(maxOf(links, rechts), a.first)
             }
@@ -136,7 +136,7 @@ fun MitlaufendeReiter(
         modifier
             .fillMaxWidth()
             .onSizeChanged { sichtbar.intValue = it.width }
-            // Dezenter Rand-Fade als Scrollhinweis, solange links oder rechts weitere Pillen liegen
+            // Subtle edge fade as a scroll hint while further pills lie to the left or right
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithContent {
                 drawContent()
@@ -169,7 +169,7 @@ fun MitlaufendeReiter(
             .horizontalScrollMaus(scroll)
             .then(wischen),
     ) {
-        // Ebene 1: graue Pillen mit heller Schrift, antippbar
+        // Layer 1: gray pills with light text, tappable
         Row(
             Modifier
                 .padding(horizontal = 20.dp)
@@ -192,7 +192,7 @@ fun MitlaufendeReiter(
                 }
             }
         }
-        // Ebene 2: weisse Pille mit dunkler Schrift, auf die Pille beschnitten, gleiche Anordnung wie Ebene 1
+        // Layer 2: white pill with dark text, clipped to the pill, same arrangement as layer 1
         Row(
             Modifier
                 .clearAndSetSemantics { }

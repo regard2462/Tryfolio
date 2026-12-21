@@ -7,9 +7,9 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 
-// Holt die offenen US-Register einer Firma (klinische Studien, Fahrzeugrueckrufe, Produktrueckrufe) und merkt sich
-// jedes Ergebnis einen Tag im Speicher. Ein Ergebnis ohne Treffer ist ein gueltiges Ergebnis (leer) und wird gemerkt,
-// null heisst: keine einzige Antwort, spaeter noch einmal versuchen. Die Seite laesst leere Abschnitte weg.
+// Fetches the open US registers of a company (clinical trials, vehicle recalls, product recalls) and remembers
+// each result for one day in memory. A result without hits is a valid result (empty) and is remembered,
+// null means: not a single response, try again later. The page omits empty sections.
 class RegisterAbruf(private val api: MarketApi) {
 
     private val gemerkt = ConcurrentHashMap<String, Pair<Long, Any>>()
@@ -23,14 +23,14 @@ class RegisterAbruf(private val api: MarketApi) {
         return v as T?
     }
 
-    // Ergebnis, bei dem eine der Abfragen ausfiel: es gilt fuer diese Anzeige und wird nicht gemerkt
+    // Result for which one of the queries failed: it applies to this display and is not remembered
     private class Teil<T : Any>(val wert: T)
 
     private fun heute() = LocalDate.now(ZoneOffset.UTC)
 
     private suspend fun text(url: String): String? = api.anfrage(url).takeIf { it.ok }?.text
 
-    // Klinische Studien: je Name zwei Abrufe (laufend, zuletzt beendet), hoechstens drei Namen.
+    // Clinical trials: two fetches per name (ongoing, recently completed), at most three names.
     suspend fun studien(firma: String): Studien.Ergebnis? = merken("studien|$firma") {
         val namen = Studien.namen(firma).take(3)
         if (namen.isEmpty()) return@merken null
@@ -51,8 +51,8 @@ class RegisterAbruf(private val api: MarketApi) {
 
     private class NhtsaAlle(val rueckrufe: List<Fahrzeugrueckrufe.Rueckruf>, val untersuchungen: List<Fahrzeugrueckrufe.Untersuchung>)
 
-    // Alle Rueckrufe der letzten 24 Monate und die juengsten Untersuchungen aller Hersteller, einmal je Tag. Die Listen
-    // sind nach Datum sortiert und nicht filterbar; es wird in Vierergruppen geholt, bis die Seite hinter dem Stichtag endet.
+    // All recalls of the last 24 months and the latest investigations of all manufacturers, once per day. The lists
+    // are sorted by date and not filterable; they are fetched in groups of four until the page behind the cutoff date ends.
     private suspend fun nhtsaAlle(): NhtsaAlle? = merken("nhtsa|alle") {
         val seit = heute().minusMonths(24).toString()
         val rueck = ArrayList<Fahrzeugrueckrufe.Rueckruf>()
@@ -62,7 +62,7 @@ class RegisterAbruf(private val api: MarketApi) {
             val gruppe = coroutineScope {
                 (seite until seite + 4).map { s -> async { text(Fahrzeugrueckrufe.rueckrufAdresse(s * 100))?.let { Fahrzeugrueckrufe.rueckrufeLesen(it) } } }.awaitAll()
             }
-            // Eine fehlende Seite macht die Liste unvollstaendig: nichts merken
+            // A missing page makes the list incomplete: remember nothing
             if (gruppe.any { it == null }) return@merken null
             gruppe.filterNotNull().forEach { rueck.addAll(it) }
             fertig = gruppe.any { it!!.isEmpty() || it.last().tag < seit }
@@ -86,7 +86,7 @@ class RegisterAbruf(private val api: MarketApi) {
         )
     }
 
-    // Produktrueckrufe der letzten 24 Monate: je Suchbegriff ein Abruf im Herstellerfeld und einer im Titel.
+    // Product recalls of the last 24 months: per search term one fetch in the manufacturer field and one in the title.
     suspend fun produkte(firma: String): List<Produktrueckrufe.Rueckruf>? = merken("cpsc|$firma") {
         val namen = Produktrueckrufe.namen(firma).take(3)
         if (namen.isEmpty()) return@merken null

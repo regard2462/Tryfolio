@@ -21,7 +21,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.79: Hintergrund einfarbiger Logos entfernen (Flutfuellung vom Rand) und die Vorgaben der Logo-Darstellung.
+// Version 0.79: removing the background of single-colour logos (flood fill from the edge) and the defaults of the logo display.
 class Fassung079LogoFreistellenTest {
 
     private val weiss = 0xFFFFFFFF.toInt()
@@ -40,7 +40,7 @@ class Fassung079LogoFreistellenTest {
             transform(stand.value).also { stand.value = it }
     }
 
-    // 20 mal 20: weisser Rand von 4 Pixeln, innen ein schwarzes Quadrat (Zeichen), optional mit weissem Loch.
+    // 20 by 20: white border of 4 pixels, inside a black square (mark), optionally with a white hole.
     private fun bild(loch: Boolean = false): IntArray {
         val px = IntArray(400) { weiss }
         for (y in 4..15) for (x in 4..15) px[y * 20 + x] = schwarz
@@ -66,7 +66,7 @@ class Fassung079LogoFreistellenTest {
 
     @Test fun aehnlicheFarbenInnerhalbDerToleranzGehoerenZurFlaeche() {
         val px = bild()
-        // fast weisser Rand (Abweichung 20 je Kanal) bleibt Flaeche
+        // almost white edge (deviation 20 per channel) remains surface
         for (i in px.indices) if (px[i] == weiss) px[i] = 0xFFEBEBEB.toInt()
         val aus = LogoFreistellen.freistellen(px, 20, 20)
         assertEquals(0, aus[0] ushr 24)
@@ -75,7 +75,7 @@ class Fassung079LogoFreistellenTest {
 
     @Test fun unEinheitlicherRandBleibtUnveraendert() {
         val px = bild()
-        // linke Haelfte des Randes dunkelgrau: kein einheitlicher Rand
+        // left half of the edge dark grey: no uniform edge
         for (y in 0 until 20) for (x in 0 until 4) px[y * 20 + x] = 0xFF404040.toInt()
         for (y in 0 until 20) for (x in 4 until 10) if (y < 4 || y > 15) px[y * 20 + x] = 0xFF404040.toInt()
         val kopie = px.copyOf()
@@ -101,7 +101,7 @@ class Fassung079LogoFreistellenTest {
 
     @Test fun kanteWirdWeich() {
         val px = bild()
-        // Pixel mit Abstand 30 (zwischen halber und voller Toleranz) wird teiltransparent
+        // A pixel at distance 30 (between half and full tolerance) becomes partially transparent
         px[3 * 20 + 10] = 0xFFE1E1E1.toInt()
         val aus = LogoFreistellen.freistellen(px, 20, 20)
         val a = aus[3 * 20 + 10] ushr 24
@@ -127,7 +127,7 @@ class Fassung079LogoFreistellenTest {
         assertFalse(s.logoHintergrundEntfernen)
         assertTrue(LogoAnzeige.farbig); assertTrue(LogoAnzeige.rund); assertFalse(LogoAnzeige.trennlinien)
         assertFalse(LogoAnzeige.hintergrundEntfernen)
-        // Kreis, Zeichen mit 0.68 auf der Flaeche, Logos mit eigener Flaeche 1,14 vergroessert
+        // Circle, mark at 0.68 on the surface, logos with their own surface enlarged by 1.14
         assertEquals(0.5f, LogoDarstellung.eckenAnteil(s.logoRund), 0f)
         assertEquals(0.68f, LogoDarstellung.ZEICHEN_AUF_FLAECHE, 0f)
         assertEquals(1.14f, LogoDarstellung.FLAECHE_VERGROESSERUNG, 0f)
@@ -160,7 +160,7 @@ class Fassung079LogoFreistellenTest {
     }
 
     @Test fun zuschneidenEntferntLeerenRand() {
-        // 10 x 10 durchsichtig, Zeichen 4 x 2 bei x 3..6, y 5..6
+        // 10 x 10 transparent, mark 4 x 2 at x 3..6, y 5..6
         val px = IntArray(100)
         for (y in 5..6) for (x in 3..6) px[y * 10 + x] = 0xFF000000.toInt()
         val (aus, b, h) = LogoFreistellen.zuschneiden(px, 10, 10, luft = 0.0)
@@ -181,28 +181,28 @@ class Fassung079LogoFreistellenTest {
         val gelb = 0xFFFFD400.toInt(); val weiss = 0xFFFFFFFF.toInt(); val halb = 0x80C80000.toInt()
         val aus = LogoFreistellen.schwarzWeiss(intArrayOf(gelb, weiss, halb), gelb)
         assertEquals(0xFFFFFFFF.toInt(), aus[0])
-        // auch ein helleres Zeichen hebt sich ab, Deckkraft bleibt
+        // a lighter mark also stands out, opacity stays
         assertEquals(0xFF000000.toInt(), aus[1])
         assertEquals(0x80, aus[2] ushr 24)
         assertTrue((aus[2] and 0xFF) < 64)
     }
     @Test fun zeichenMitGrossemWeissemTeilBekommtDunkleFlaeche() {
-        // weisses a mit orangem Bogen, sonst durchsichtig
+        // white a with an orange arc, otherwise transparent
         val weiss = 0xFFFFFFFF.toInt(); val orange = 0xFFFF9900.toInt()
         val px = IntArray(100) { i -> when { i < 40 -> weiss; i < 70 -> orange; else -> 0 } }
         assertEquals(app.tryfolio.ui.ZEICHEN_HELL, app.tryfolio.ui.LogoLooks.freistehend(px)!!.background)
-        // nur bunt bleibt bunt
+        // only multicoloured stays multicoloured
         val bunt = IntArray(100) { i -> if (i < 60) orange else 0 }
         assertEquals(app.tryfolio.ui.ZEICHEN_BUNT, app.tryfolio.ui.LogoLooks.freistehend(bunt)!!.background)
     }
-    // Hilfen fuer die Masken-Tests: 60 x 60, Scheibe mit Radius 26 um die Mitte
+    // Helpers for the mask tests: 60 x 60, disc with radius 26 around the centre
     private val g = 60
     private fun inScheibe(x: Int, y: Int, r: Int = 26) = (x - 30) * (x - 30) + (y - 30) * (y - 30) <= r * r
     private fun tinte(m: IntArray, x: Int, y: Int) = (m[y * g + x] ushr 24) > 128
 
     @Test fun maskeMuenzeMitWeissemZeichenZeigtNurDasZeichen() {
         val rot = 0xFFD64035.toInt(); val weiss = 0xFFFFFFFF.toInt()
-        // rote Scheibe, weisser Balken in der Mitte
+        // red disc, white bar in the middle
         val px = IntArray(g * g) { val x = it % g; val y = it / g
             when { !inScheibe(x, y) -> 0; x in 24..36 && y in 15..45 -> weiss; else -> rot } }
         val m = LogoFreistellen.tinteMaske(px, g, g, null)
@@ -212,7 +212,7 @@ class Fassung079LogoFreistellenTest {
 
     @Test fun maskeAusgespartesZeichenWirdTinte() {
         val gruen = 0xFF1FB15AL.toInt()
-        // gruene Scheibe mit zwei durchsichtigen Balken als Zeichen
+        // green disc with two transparent bars as the mark
         val px = IntArray(g * g) { val x = it % g; val y = it / g
             when { !inScheibe(x, y) -> 0; (x in 18..22 || x in 34..38) && y in 20..40 -> 0; else -> gruen } }
         val m = LogoFreistellen.tinteMaske(px, g, g, null)
@@ -232,7 +232,7 @@ class Fassung079LogoFreistellenTest {
 
     @Test fun maskeSchriftAusMehrerenTeilenBleibt() {
         val schwarz = 0xFF000000.toInt()
-        // drei Buchstabenbloecke mit Innenraum
+        // three letter blocks with inner space
         val px = IntArray(g * g) { val x = it % g; val y = it / g
             val lx = x % 20
             if (y in 20..40 && lx in 2..17 && !(lx in 7..12 && y in 26..34)) schwarz else 0 }
@@ -243,7 +243,7 @@ class Fassung079LogoFreistellenTest {
 
     @Test fun maskeMitFlaecheEntferntGrundUndInnenraeume() {
         val blau = 0xFF0044C9.toInt(); val weiss = 0xFFFFFFFF.toInt()
-        // blaue Flaeche mit weissem O (Innenraum wieder blau)
+        // blue surface with a white O (inner space blue again)
         val px = IntArray(g * g) { val x = it % g; val y = it / g
             if (inScheibe(x, y, 18) && !inScheibe(x, y, 10)) weiss else blau }
         val m = LogoFreistellen.tinteMaske(px, g, g, blau)
@@ -252,7 +252,7 @@ class Fassung079LogoFreistellenTest {
         assertFalse(tinte(m, 2, 2))
     }
 
-    // Parteizeichen: blaue Scheibe mit weissem Buchstaben auf weissem Grund
+    // Party sign: blue disc with a white letter on a white background
     @Test fun symbolAufWeissIstEinfach() {
         val blau = 0xFF1A4FA0.toInt()
         val px = IntArray(g * g) { val x = it % g; val y = it / g
@@ -267,7 +267,7 @@ class Fassung079LogoFreistellenTest {
         assertTrue(LogoFreistellen.einfachesSymbol(px, g, g))
     }
 
-    // Kategorie-Kachel: weisses Zeichen auf orangem Feld
+    // Category tile: white mark on an orange field
     @Test fun zeichenAufFarbigerKachelIstSymbol() {
         val orange = 0xFFF7931A.toInt()
         val px = IntArray(g * g) { val x = it % g; val y = it / g
@@ -275,7 +275,7 @@ class Fassung079LogoFreistellenTest {
         assertTrue(LogoFreistellen.einfachesSymbol(px, g, g))
     }
 
-    // Streifenflagge: Rand nicht einheitlich
+    // Striped flag: edge not uniform
     @Test fun streifenflaggeIstKeinSymbol() {
         val blau = 0xFF0057B7.toInt(); val gelb = 0xFFFFD700.toInt()
         val px = IntArray(g * g) { if (it / g < g / 2) blau else gelb }
@@ -288,7 +288,7 @@ class Fassung079LogoFreistellenTest {
         assertFalse(LogoFreistellen.einfachesSymbol(px, g, g))
     }
 
-    // Kachel mit weich auslaufendem Rand (Verlauf ins Weisse), innen gruenes Feld mit weissem Zeichen
+    // Tile with a softly fading edge (gradient into white), inside a green field with a white mark
     @Test fun symbolMitWeichemSaumIstEinfach() {
         val px = IntArray(g * g) { val x = it % g; val y = it / g
             val r = minOf(x, y, g - 1 - x, g - 1 - y)
@@ -300,12 +300,12 @@ class Fassung079LogoFreistellenTest {
         assertTrue(LogoFreistellen.einfachesSymbol(px, g, g))
     }
 
-    // Weicher Saum faellt weg, Grund ist das gruene Feld; die Maske enthaelt nur das weisse Zeichen
+    // The soft fringe is dropped, the ground is the green field; the mask contains only the white mark
     @Test fun symbolMitSaumWirdZumZeichen() {
         val gruen = 0xFF76B900.toInt()
         val px = IntArray(g * g) { val x = it % g; val y = it / g
             val r = minOf(x, y, g - 1 - x, g - 1 - y)
-            // ungleichmaessig ins Weisse auslaufend
+            // fading unevenly into white
             val s = (r * 2 + (x + y) % 5) .coerceAtMost(14)
             if (r < 6) (0xFF shl 24) or ((255 - (255 - 0x76) * s / 14) shl 16) or ((255 - (255 - 0xB9) * s / 14) shl 8) or (255 - 255 * s / 14)
             else if (x in 20..39 && y in 22..37) weiss else gruen }
@@ -319,7 +319,7 @@ class Fassung079LogoFreistellenTest {
         assertFalse(deckend(10, 10))
     }
 
-    // Kachel mit Farbverlauf: das weisse Zeichen ist die kleinere Helligkeitsgruppe, der Verlauf faellt ganz weg
+    // Tile with a colour gradient: the white mark is the smaller brightness group, the gradient is dropped entirely
     @Test fun zeichenNachHelligkeitTrenntVerlauf() {
         val px = IntArray(g * g) { val x = it % g; val y = it / g
             if (x in 20..39 && y in 22..37) weiss
@@ -330,7 +330,7 @@ class Fassung079LogoFreistellenTest {
         assertTrue((m[55 * g + 55] ushr 24) < 30)
     }
 
-    // Gelbe Flaeche, weisser Kranz, gruener Winkel (drei Toene): Weiss ist Papier, alles Farbige Tinte
+    // Yellow surface, white ring, green chevron (three tones): white is paper, everything coloured is ink
     @Test fun mehrereFarbtoeneWerdenTinte() {
         val gelb = 0xFFFFC94A.toInt(); val gruen = 0xFF007A5E.toInt()
         val px = IntArray(g * g) { val x = it % g; val y = it / g
@@ -345,7 +345,7 @@ class Fassung079LogoFreistellenTest {
         assertEquals(255, sw[30 * g + 30] and 0xFF)
     }
 
-    // Verlauf in einem Ton mit weissem Zeichen zaehlt als ein Farbton
+    // A gradient in one tone with a white mark counts as one hue
     @Test fun verlaufInEinemTonIstEinFarbton() {
         val px = IntArray(g * g) { val x = it % g; val y = it / g
             if (x in 20..39 && y in 22..37) weiss
@@ -353,7 +353,7 @@ class Fassung079LogoFreistellenTest {
         assertFalse(LogoFreistellen.mehrereFarbtoene(px))
     }
 
-    // Foto: viele Farbtoene, auch vor weissem Grund
+    // Photo: many hues, even against a white background
     @Test fun fotoIstKeinSymbol() {
         val px = IntArray(g * g) { val x = it % g; val y = it / g
             if (x < 6 || y < 6 || x > g - 7 || y > g - 7) weiss
@@ -361,7 +361,7 @@ class Fassung079LogoFreistellenTest {
         assertFalse(LogoFreistellen.einfachesSymbol(px, g, g))
     }
 
-    // Breites Bild (Flaggenformat) gilt nie als Symbol
+    // A wide image (flag format) never counts as a symbol
     @Test fun breitesBildIstKeinSymbol() {
         val b = 90; val h = 60
         val px = IntArray(b * h) { val x = it % b; val y = it / b

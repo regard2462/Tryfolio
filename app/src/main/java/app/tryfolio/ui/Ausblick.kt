@@ -62,19 +62,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.heightIn
 
-// Reiter „Ausblick“ der Seite Maerkte (seit 5.92): was der Markt erwartet (US-Leitzins aus den Fed-Funds-Futures,
-// Wahrscheinlichkeiten von Polymarket zu Zinsen, Rezession, Inflation, Oel, Nahost und Wahlen), Wirtschaftstermine der
-// Nasdaq (5.95), Lager und Wirtschaftsdaten aus oeffentlichen Quellen und der Blasen-Detektor. Zeigt und erklaert,
-// ohne zu empfehlen.
+// Tab „Ausblick“ of the Maerkte page (since 5.92): what the market expects (US policy rate from the Fed funds futures,
+// probabilities from Polymarket on rates, recession, inflation, oil, Middle East and elections), economic calendar of
+// Nasdaq (5.95), inventories and economic data from public sources and the bubble detector. Shows and explains,
+// without recommending.
 @Composable
-// onEngpass: ein Tipp auf einen Engpass der Uebersicht (Kennung des Engpasses); der Aufrufer oeffnet das Engpass-Blatt.
+// onEngpass: a tap on a chokepoint of the overview (identifier of the chokepoint); the caller opens the chokepoint sheet.
 internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (String) -> Unit, onEngpass: (String) -> Unit = {}, startAbschnitt: String? = null) {
-    // null: wird noch geladen
+    // null: still loading
     var zins by remember { mutableStateOf<Zinserwartung.Erwartung?>(null) }
     var zinsGeladen by remember { mutableStateOf(false) }
     var erwartet by remember { mutableStateOf<List<AppState.Erwartet>?>(null) }
     var blasen by remember { mutableStateOf<AppState.BlasenLage?>(null) }
-    // [Ausblick 0.70] Daten der weiteren Abschnitte fuer die Gesamtaussage (die Abrufe sind zwischengespeichert)
+    // [Outlook 0.70] Data of the further sections for the overall statement (the fetches are cached)
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     var fruehe by remember { mutableStateOf<Map<String, Fruehindikatoren.Signal>?>(null) }
     var ersatz by remember { mutableStateOf<Map<String, Ersatzquellen.Signal>?>(null) }
@@ -94,14 +94,14 @@ internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (Str
             launch { blasen = runCatching { state.blasen() }.getOrNull() ?: AppState.BlasenLage(emptyList(), emptyList(), null, 0L) }
         }
     }
-    // Marktzeichen (0.78): Vierer-Indikator und Bodenzeichen, ui/Marktzeichen.kt; ohne Daten fehlen sie
+    // Market signs (0.78): four-part indicator and bottom signs, ui/Marktzeichen.kt; without data they are missing
     var vierer by remember { mutableStateOf<app.tryfolio.engine.Vierer.Ergebnis?>(null) }
     var boden by remember { mutableStateOf<List<app.tryfolio.engine.Boden.Zeichen>>(emptyList()) }
     LaunchedEffect(Unit) { vierer = runCatching { state.vierer() }.getOrNull() }
-    // GDPNow (ui/GdpNowZeile.kt): die Quelle steht im Anhang, sobald die Zeile Daten zeigt
+    // GDPNow (ui/GdpNowZeile.kt): the source is in the appendix as soon as the row shows data
     var gdpNowStand by remember { mutableStateOf<app.tryfolio.engine.GdpNow.Stand?>(null) }
     LaunchedEffect(Unit) { gdpNowStand = runCatching { state.gdpNow() }.getOrNull() }
-    // Rueckblick fuer Blasen-Detektor und Bodenzeichen, ui/ZeichenRueckblickTeil.kt
+    // Review for bubble detector and bottom signs, ui/ZeichenRueckblickTeil.kt
     val rueckblick = rememberZeichenRueckblick()
     LaunchedEffect(blasen) { blasen?.takeIf { it.indikatoren.isNotEmpty() }?.let { b -> boden = runCatching { state.bodenzeichen(b) }.getOrDefault(emptyList()) } }
     val uri = appLinks()
@@ -109,26 +109,26 @@ internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (Str
         ausblickBeitraege(zins, erwartet, fruehe, ersatz, weitere, java.time.LocalDate.now().toEpochDay())
     }
     val alleGeladen = zinsGeladen && erwartet != null && blasen != null && fruehe != null && ersatz != null && weitereGeladen
-    // Die Karte steht, sobald fuer Aktien (Wochen oder Monate) genug Signale da sind; sonst nach dem letzten Abruf
+    // The card is there as soon as there are enough signals for stocks (weeks or months); otherwise after the last fetch
     val genug = remember(beitraege) {
         val einheiten = Ausblickgesamt.einheiten(beitraege)
         Ausblickgesamt.Horizont.entries.any { Ausblickgesamt.auswerten(einheiten, Ausblickgesamt.Markt.AKTIEN, it).urteil != Ausblickgesamt.Urteil.ZU_WENIG }
     }
-    // Position der Abschnitte in der Liste, damit ein Tipp auf einen Treiber dorthin springt
+    // Position of the sections in the list, so that a tap on a driver jumps there
     val positionen = remember { HashMap<String, Int>() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val springen: (String) -> Unit = { k -> positionen[k]?.let { i -> scope.launch { liste.animateScrollToItem(i) } } }
-    // Ziel eines Widgets: gleich zu den Blasen-Anzeichen, sobald die Liste steht
+    // Target of a widget: right to the bubble indications as soon as the list is there
     var startErledigt by remember { mutableStateOf(startAbschnitt == null) }
     LaunchedEffect(blasen != null) {
         if (!startErledigt && startAbschnitt == "blasen" && blasen != null) { startErledigt = true; springen("blasen-kopf") }
     }
-    // Ziel der Lage: gleich zur Zinserwartung
+    // Target of the situation: right to the rate expectation
     LaunchedEffect(zinsGeladen) {
         if (!startErledigt && startAbschnitt == "zins" && zinsGeladen) { startErledigt = true; liste.zuSchluessel("zins") }
     }
-    // Ziele der Verweise aus Globus (Rezession in zwoelf Monaten, erste Zeile der Fruehsignale) und Bewegungen
-    // (Wirtschaftstermine): Abschnitte, die von Anfang an in der Liste stehen
+    // Targets of the links from Globe (recession in twelve months, first row of the early signals) and movements
+    // (economic calendar): sections that are in the list from the start
     LaunchedEffect(Unit) {
         val ziel = when (startAbschnitt) { "rezession" -> "fruehsignale"; "wirtschaft" -> "wirtschaft"; else -> null }
         if (!startErledigt && ziel != null) {
@@ -137,14 +137,14 @@ internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (Str
             liste.zuSchluessel(ziel)
         }
     }
-    // Tipp auf die Saisonzeile des Phasenzaehlers: Saison des S&P 500 in den Mustern aufklappen und dorthin springen
+    // Tap on the season line of the phase counter: expand the season of the S&P 500 in the patterns and jump there
     var saisonSprung by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         positionen.clear()
         var pos = 0
         fun marke(k: String, n: Int = 1) { positionen[k] = pos; pos += n }
-        // [Ausblick 0.70] Gesamtaussage und Waage
+        // [Outlook 0.70] Overall statement and balance
         marke("gesamt-kopf")
         item(key = "gesamt-kopf") { MarktInfoKopf(S.agTitel, remember { ausblickInfoText() }) }
         marke("gesamt")
@@ -153,8 +153,8 @@ internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (Str
             marke("waage")
             item(key = "waage") { WaageKarte(beitraege, springen) }
         } else item(key = "gesamt") { EmptyHint(S.trLaedt) }
-        marke("phasen"); item(key = "phasen") { PhasenzaehlerKarte(state) { saisonSprung++; springen("muster") } } // [0.78] Phasenzaehler
-        // Vierer-Indikator direkt unter dem Phasenzaehler: beide Zaehlregeln stehen beieinander
+        marke("phasen"); item(key = "phasen") { PhasenzaehlerKarte(state) { saisonSprung++; springen("muster") } } // [0.78] Phase counter
+        // Four-part indicator directly below the phase counter: both counting rules stand together
         vierer?.let { v -> marke("vierer"); item(key = "vierer") { ViererZeile(v) } }
         marke("einzel-kopf")
         item(key = "einzel-kopf") {
@@ -162,18 +162,18 @@ internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (Str
                 Text(S.agEinzelTitel, style = MaterialTheme.typography.titleLarge)
             }
         }
-        // Kurzaussage aus Zinserwartung und Rezessionswahrscheinlichkeit von Polymarket
+        // Short statement from rate expectation and recession probability of Polymarket
         val rezChance = erwartet?.firstOrNull { it.thema.schluessel == "rezession" }
             ?.let { Markterwartung.ausgaenge(it.ereignis).singleOrNull()?.second }
         val kern = if (zinsGeladen && erwartet != null)
             S.meKern(Ausblickdeutung.zinsRichtung(zins?.schritte), Ausblickdeutung.rezessionStufe(rezChance)) else ""
         if (kern.isNotEmpty()) { marke("kern"); item(key = "kern") { KernKarte(kern) } }
-        // Was die Zahlen bedeuten (Wirkungskette), ui/WirkungsKarten.kt
+        // What the numbers mean (chain of effects), ui/WirkungsKarten.kt
         marke("wirkung")
         item(key = "wirkung") { WirkungAbschnitt(state) }
         marke("wirkung-netz")
         item(key = "wirkung-netz") { NavRow(S.wnTitel, S.abhWirkungUnter) { oeffnen("wirkung") } }
-        // Verflechtungen: Lieferketten, Beteiligungen und Kreislaeufe, Einstieg mit den KI-Kreislaeufen
+        // Interconnections: supply chains, holdings and cycles, starting with the AI cycles
         marke("netz-einstieg")
         item(key = "netz-einstieg") { NavRow(app.tryfolio.i18n.NetzTexte.t("titel"), app.tryfolio.i18n.NetzTexte.t("einstieg.unter")) { oeffnen("netz") } }
         marke("erwartet-kopf")
@@ -185,10 +185,10 @@ internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (Str
                 zins != null -> ZinsKarte(zins!!)
             }
         }
-        // Projektionen der Fed-Mitglieder (Punktdiagramm) neben der Erwartung des Markts
+        // Projections of the Fed members (dot plot) next to the market's expectation
         marke("fed-punkte")
         item(key = "fed-punkte") { FedPunkteKarte(state, zins) }
-        // US-Dollar-Liquiditaet, US-Staatsanleihe-Auktionen und Auslandsgläubiger (F9-1)
+        // US dollar liquidity, US government bond auctions and foreign creditors (F9-1)
         marke("us-liquiditaet")
         item(key = "us-liquiditaet") { UsLiquiditaetKarte(state) }
         if (zins != null) { marke("zins-netz"); item(key = "zins-netz") { NavRow(S.wnTitel, S.abhWirkungUnter) { oeffnen("wirkung/zins") } } }
@@ -202,23 +202,23 @@ internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (Str
                 items(e, key = { "e-" + it.thema.schluessel }, contentType = { "erwartung" }) { x ->
                     ErwartungZeile(
                         x, zins?.schritte,
-                        // Die Hormus-Karte oeffnet den Engpass (Schiffsverkehr, Werte, Sanktionen); die Wette steht als Verweis darunter
+                        // The Hormuz card opens the chokepoint (shipping traffic, securities, sanctions); the bet is below it as a link
                         onEngpass = if (x.thema.schluessel == "hormus") ({ onEngpass("chokepoint6") }) else null,
                     ) { oeffnen(PmRouten.ereignis(x.ereignis.quelle, x.ereignis.id)) }
                 }
             }
         }
 
-        // Wirtschaftstermine des naechsten Handelstags aus dem Kalender der Nasdaq (5.95), ui/NasdaqSeiten.kt
+        // Economic calendar of the next trading day from the Nasdaq calendar (5.95), ui/NasdaqSeiten.kt
         marke("wirtschaft")
         item(key = "wirtschaft") { WirtschaftAbschnitt(state, oeffnen) }
-        // Fruehe Signale aus oeffentlichen Daten (Lager, Erstantraege, Fluggaeste, Duerre), ui/FruehSignale.kt
+        // Early signals from public data (inventories, initial claims, air passengers, drought), ui/FruehSignale.kt
         marke("fruehsignale")
         item(key = "fruehsignale") { FruehSignaleAbschnitt(state, oeffnen) }
-        // Fracht, Lieferketten und Halbleiter aus offenen Ersatzquellen, ui/ErsatzSignale.kt
+        // Freight, supply chains and semiconductors from open substitute sources, ui/ErsatzSignale.kt
         marke("ersatzsignale")
         item(key = "ersatzsignale") { ErsatzSignaleAbschnitt(state, oeffnen, onEngpass) }
-        // Muster der Vergangenheit (Praesidentschaftszyklus, Saison, Baerenmaerkte), ui/MusterVergangenheit.kt
+        // Patterns of the past (presidential cycle, season, bear markets), ui/MusterVergangenheit.kt
         marke("muster")
         item(key = "muster") { MusterAbschnitt(state, oeffnen, saisonSprung) }
 
@@ -233,7 +233,7 @@ internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (Str
                 marke("blasen-rueck", blasenRueckblick(rueckblick))
             }
         }
-        // [Lange Lage] Risikopraemie der Aktien (Damodaran), nur mit Daten
+        // [Long situation] Equity risk premium (Damodaran), only with data
         item(key = "praemie") { RisikopraemieAbschnitt() }
         if (boden.size >= app.tryfolio.engine.Boden.MINDESTENS) {
             marke("boden-kopf")
@@ -242,13 +242,13 @@ internal fun AusblickReiter(state: AppState, liste: LazyListState, oeffnen: (Str
             item(key = "boden") { BodenInhalt(boden) }
             marke("boden-rueck", bodenRueckblick(rueckblick))
         }
-        // Quellen gesammelt am Seitenende
+        // Sources collected at the end of the page
         item(key = "quellen") { QuellenAnhang(ausblickQuellen(fruehe.orEmpty(), ersatz.orEmpty(), weitere, blasen, vierer != null, gdpNowStand)) }
         item { Spacer(Modifier.height(40.dp)) }
     }
 }
 
-// Quellen des Reiters, soweit ihre Bedingungen eine Nennung verlangen oder unklar sind; nur wenn ihre Daten gezeigt werden.
+// Sources of the tab, insofar as their terms require attribution or are unclear; only if their data is shown.
 private fun ausblickQuellen(
     fruehe: Map<String, Fruehindikatoren.Signal>, ersatz: Map<String, Ersatzquellen.Signal>, weitere: AppState.WeitereSignale?, blasen: AppState.BlasenLage?, vierer: Boolean = false, gdpNow: app.tryfolio.engine.GdpNow.Stand? = null,
 ): List<QuelleLink> {
@@ -260,7 +260,7 @@ private fun ausblickQuellen(
         QuelleLink("GIE AGSI+", "https://agsi.gie.eu").takeIf { Fruehindikatoren.GAS_EU in fruehe },
         QuelleLink("U.S. Drought Monitor", "https://droughtmonitor.unl.edu").takeIf { Fruehindikatoren.DUERRE in fruehe },
         ersatz[Ersatzquellen.LIEFERKETTEN]?.let { QuelleLink("© " + java.time.LocalDate.ofEpochDay(it.stand).year + " Federal Reserve Bank of New York", Ersatzquellen.GSCPI_SEITE) },
-        // Rezessionswahrscheinlichkeit aus der Zinskurve (Fruehsignale), ui/RezessionsSignal.kt
+        // Recession probability from the yield curve (early signals), ui/RezessionsSignal.kt
         nyFedQuelle().takeIf { app.tryfolio.nyFedRezessionBekannt() != null },
         gdpNow?.let(::gdpNowQuelle),
         QuelleLink("Drewry", "https://www.drewry.co.uk").takeIf { weitere?.wci != null },
@@ -272,7 +272,7 @@ private fun ausblickQuellen(
     ) + fredQuellen(fredIds)
 }
 
-// Kurzaussage ganz oben im Ausblick: ein Satz, was Zinserwartung und Rezessionswahrscheinlichkeit zusammen bedeuten.
+// Short statement at the very top of the outlook: one sentence on what rate expectation and recession probability mean together.
 @Composable
 private fun KernKarte(text: String) {
     Column(
@@ -284,10 +284,10 @@ private fun KernKarte(text: String) {
     }
 }
 
-// Ueberschrift eines Abschnitts mit Info-Symbol, wenn es eine Erklaerung gibt; ein Tipp darauf zeigt die Erklaerung in einem Blatt.
+// Heading of a section with info icon if there is an explanation; a tap on it shows the explanation in a sheet.
 @Composable
 internal fun MarktInfoKopf(state: AppState, abschnitt: String, titel: String, info: String?) {
-    // Langes Druecken auf die Ueberschrift legt das Widget zum Abschnitt an (nur Android)
+    // A long press on the heading creates the widget for the section (Android only)
     WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.abschnitt(abschnitt), Modifier.fillMaxWidth()) { MarktInfoKopf(titel, info) }
 }
 
@@ -295,7 +295,7 @@ internal fun MarktInfoKopf(state: AppState, abschnitt: String, titel: String, in
 internal fun MarktInfoKopf(titel: String, info: String?) {
     var offen by remember { mutableStateOf(false) }
     Row(
-        // Mindesthoehe bleibt, sonst springt die Ueberschrift; Antippen der Ueberschrift erklaert
+        // Minimum height stays, otherwise the heading jumps; tapping the heading explains
         Modifier.fillMaxWidth()
             .then(if (info != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { offen = true } else Modifier)
             .padding(start = 20.dp, end = 8.dp).padding(top = 20.dp, bottom = 4.dp).heightIn(min = 48.dp),
@@ -306,7 +306,7 @@ internal fun MarktInfoKopf(titel: String, info: String?) {
     if (offen && info != null) MarktInfoBlatt(titel, info) { offen = false }
 }
 
-// Erklaerung als Blatt: Absaetze und Stichpunkte wie im Text.
+// Explanation as a sheet: paragraphs and bullet points as in the text.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MarktInfoBlatt(titel: String, text: String, steckbrief: String? = null, steckbriefName: Boolean = false, onDismiss: () -> Unit) {
@@ -318,7 +318,7 @@ internal fun MarktInfoBlatt(titel: String, text: String, steckbrief: String? = n
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
             Text(titel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp))
-            // [0.83] Steckbrief des Systems vor dem Erklärtext
+            // [0.83] Profile of the system before the explanation text
             if (steckbrief != null) AnalyseSteckbrief(steckbrief, Modifier.padding(top = 4.dp), mitName = steckbriefName)
             if (text.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -328,7 +328,7 @@ internal fun MarktInfoBlatt(titel: String, text: String, steckbrief: String? = n
     }
 }
 
-// US-Leitzins: heute und erwartet in drei, sechs und zwoelf Monaten, ein Satz und der Verlauf als Stufen.
+// US policy rate: today and expected in three, six and twelve months, one sentence and the course as steps.
 @Composable
 private fun ZinsKarte(z: Zinserwartung.Erwartung) {
     val signal = LocalSignal.current
@@ -365,7 +365,7 @@ private fun ZinsSpalte(titel: String, zins: Double, aenderung: Double?) {
     }
 }
 
-// Erwarteter Satz je Monat als Balken, beschriftet mit dem Monat; erste Spalte heute.
+// Expected rate per month as bars, labelled with the month; first column today.
 @Composable
 private fun ZinsStufen(pfad: List<Zinserwartung.Monat>, hoch: androidx.compose.ui.graphics.Color, runter: androidx.compose.ui.graphics.Color) {
     if (pfad.size < 2) return
@@ -374,7 +374,7 @@ private fun ZinsStufen(pfad: List<Zinserwartung.Monat>, hoch: androidx.compose.u
     val messer = androidx.compose.ui.text.rememberTextMeasurer()
     val klein = MaterialTheme.typography.labelSmall
     val lo = pfad.minOf { it.zins } - 0.25
-    // Platz ueber dem hoechsten Balken fuer die Zahl; die Zahl am Ende steht schon in den Spalten (in 12 Monaten) darueber
+    // Room above the highest bar for the number; the number at the end is already in the columns (in 12 months) above
     val hi = pfad.maxOf { it.zins } + 0.05 + (pfad.maxOf { it.zins } - lo) * 0.3
     Canvas(Modifier.fillMaxWidth().height(92.dp)) {
         val unten = 14.dp.toPx()
@@ -391,21 +391,21 @@ private fun ZinsStufen(pfad: List<Zinserwartung.Monat>, hoch: androidx.compose.u
             }
             val mitte = platz * i + platz / 2
             drawRoundRect(farbe, Offset(mitte - breite / 2, flaeche - h), Size(breite, h), CornerRadius(2.dp.toPx()))
-            // Jeden dritten Monat beschriften
+            // Label every third month
             if (i % 3 == 0) {
-                // Das Jahr steht an der ersten Spalte und an jedem Januar
+                // The year is at the first column and at every January
                 val muster = if (i == 0 || m.monat == 1) "MMM yy" else "MMM"
                 val t = java.time.YearMonth.of(m.jahr, m.monat).format(java.time.format.DateTimeFormatter.ofPattern(muster, I18n.locale)).removeSuffix(".")
                 val g = messer.measure(t, klein.copy(color = schrift))
                 drawText(g, topLeft = Offset((mitte - g.size.width / 2).coerceIn(0f, size.width - g.size.width), flaeche + 1.dp.toPx()))
             }
         }
-        // Heutiger und letzter Satz als Zahl (die Skala beginnt nicht bei null), der letzte nur, wenn er den ersten nicht beruehrt
+        // Today's and last rate as a number (the scale does not start at zero), the last one only if it does not touch the first
         val zahlen = listOf(0, pfad.size - 1).map { i ->
             val t = messer.measure(Fmt.pct(pfad[i].zins, 2), klein.copy(color = schrift))
             val h = (flaeche * ((pfad[i].zins - lo) / (hi - lo))).toFloat().coerceAtLeast(2.dp.toPx())
             val links = markenLinks(platz * i + platz / 2, t.size.width.toFloat(), size.width)
-            // Die Zahl ist breiter als ihre Spalte: sie steht ueber dem hoechsten Balken, den sie ueberdeckt
+            // The number is wider than its column: it stands above the highest bar that it covers
             val von = (links / platz).toInt().coerceIn(0, pfad.size - 1)
             val bis = ((links + t.size.width) / platz).toInt().coerceIn(0, pfad.size - 1)
             val hoechster = (von..bis).maxOf { j -> (flaeche * ((pfad[j].zins - lo) / (hi - lo))).toFloat().coerceAtLeast(2.dp.toPx()) }
@@ -415,14 +415,14 @@ private fun ZinsStufen(pfad: List<Zinserwartung.Monat>, hoch: androidx.compose.u
     }
 }
 
-// Ein Thema als abgegrenzte Karte: Ueberschrift, Frage bei Polymarket, bis zu drei Ausgaenge mit Balken und eine
-// Zeile, was ein Eintreten fuer die Maerkte hiesse. Ein Tipp oeffnet das Ereignis.
+// A topic as a delimited card: heading, question at Polymarket, up to three outcomes with bars and one
+// line on what an occurrence would mean for the markets. A tap opens the event.
 @Composable
 private fun ErwartungZeile(x: AppState.Erwartet, zinsSchritte: Double?, onEngpass: (() -> Unit)? = null, onClick: () -> Unit) {
     val ausgaenge = remember(x.ereignis) { Markterwartung.ausgaenge(x.ereignis) }
     val tendenz = remember(x.ereignis, zinsSchritte) { Tendenz.erwartung(x.thema.schluessel, Markterwartung.ausgaenge(x.ereignis, 50), zinsSchritte) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(Radius.card)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onEngpass ?: onClick).padding(16.dp)) {
-        // Was ein Eintreten fuer die Maerkte hiesse, erklaert das Antippen des Themas
+        // What an occurrence would mean for the markets is explained by tapping the topic
         val falls = S.meFalls(x.thema.schluessel)
         var fallsOffen by rememberBlattOffen("Ausblick:fallsOffen#1")
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -445,7 +445,7 @@ private fun ErwartungZeile(x: AppState.Erwartet, zinsSchritte: Double?, onEngpas
                     textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
         }
-        // Schwellen, die schon eingetreten sind, stehen nicht mehr unter den offenen Ausgaengen
+        // Thresholds that have already occurred are no longer among the open outcomes
         if (x.ereignis.erreicht.isNotEmpty()) Text(
             S.meErreicht(x.ereignis.erreicht.map { pmText(it.titel) }.distinct().sorted().joinToString(", ")), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
@@ -455,7 +455,7 @@ private fun ErwartungZeile(x: AppState.Erwartet, zinsSchritte: Double?, onEngpas
     }
 }
 
-// Tendenz eines Eintrags (5.93): „Bullish fuer Aktien“ in Gruen, „Bearish …“ in Rot, „Neutral …“ in Grau.
+// Tendency of an entry (5.93): „Bullish fuer Aktien“ in green, „Bearish …“ in red, „Neutral …“ in grey.
 @Composable
 internal fun TendenzZeile(t: Tendenz.Lage, modifier: Modifier = Modifier, staerke: AusblickStaerke.Staerke? = null) {
     val signal = LocalSignal.current
@@ -472,7 +472,7 @@ internal fun TendenzZeile(t: Tendenz.Lage, modifier: Modifier = Modifier, staerk
     }
 }
 
-// Duenner Balken von 0 bis 1.
+// Thin bar from 0 to 1.
 @Composable
 internal fun MarktAnteilBalken(anteil: Double, modifier: Modifier, farbe: androidx.compose.ui.graphics.Color? = null) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -485,8 +485,8 @@ internal fun MarktAnteilBalken(anteil: Double, modifier: Modifier, farbe: androi
     }
 }
 
-// Blasen-Detektor: Gesamtbild, dann was dafuer und was dagegen spricht, dann die heissesten Branchen. Ein Tipp auf eine
-// Messgroesse oeffnet ihre Karte (ui/BlasenKarte.kt).
+// Bubble detector: overall picture, then what speaks for and what against it, then the hottest industries. A tap on a
+// measure opens its card (ui/BlasenKarte.kt).
 @Composable
 private fun BlasenInhalt(state: AppState, b: AppState.BlasenLage, oeffnen: (String) -> Unit) {
     val stufe = remember(b) { Blasen.gesamt(b.indikatoren) }
@@ -517,7 +517,7 @@ private fun BlasenInhalt(state: AppState, b: AppState.BlasenLage, oeffnen: (Stri
             var alleSektoren by remember { mutableStateOf(false) }
             (if (alleSektoren) b.sektoren else b.sektoren.take(5)).forEachIndexed { si, s ->
                 val name = Branchentrends.BRANCHEN.firstOrNull { it.symbol == s.symbol }?.let { if (deutsch) it.de else it.en } ?: s.symbol
-                // Ein Tipp fuehrt zu Branchen und Themen im Reiter Trends
+                // A tap leads to sectors and topics in the Trends tab
                 MitTrenner(si > 0) {
                 Row(
                     Modifier.fillMaxWidth().clickable { oeffnen("$MAERKTE_ROUTE/trends") }.heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -540,8 +540,8 @@ private fun BlasenInhalt(state: AppState, b: AppState.BlasenLage, oeffnen: (Stri
     }
 }
 
-// Kopf des Blasen-Detektors: Stufe und Satz, darunter ein Punkt je gezaehlter Messgroesse (Rot zuerst) mit Zaehlung nach
-// Farben. Ein Tipp klappt die Namen aller gezaehlten Messgroessen auf und nennt, was nicht mitzaehlt.
+// Header of the bubble detector: level and sentence, below it one dot per counted measure (red first) with a count by
+// colours. A tap expands the names of all counted measures and names what does not count.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun BlasenKopf(
@@ -581,7 +581,7 @@ private fun BlasenKopf(
     }
 }
 
-// Eine Messgroesse: Ampel, Name, Einordnung in einem Satz, Wert; ein Tipp oeffnet ihre Karte.
+// A measure: traffic light, name, classification in one sentence, value; a tap opens its card.
 @Composable
 private fun BlasenZeile(i: Blasen.Indikator, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -591,7 +591,7 @@ private fun BlasenZeile(i: Blasen.Indikator, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(blNameAlle(i.schluessel), style = MaterialTheme.typography.titleSmall)
                 Text(blLageAlle(i.schluessel, i.ampel.ordinal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // Zeichen einer Blase sprechen gegen Aktien
+                // Signs of a bubble speak against stocks
                 TendenzZeile(Tendenz.blase(i.ampel), staerke = blasenStaerke(i.schluessel))
             }
             Spacer(Modifier.width(10.dp))
@@ -599,7 +599,7 @@ private fun BlasenZeile(i: Blasen.Indikator, onClick: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             ChevronRight()
         }
-        // Rueckblick ueber die volle Breite unter Titel und Wert, eingerueckt auf den Text
+        // Review over the full width below title and value, indented to the text
         when (i.schluessel) {
             Blasen.CAPE, Blasen.KGV, Blasen.PRAEMIE, Blasen.MARGIN, Blasen.BUFFETT -> WarnKurzzeile(i.schluessel, modifier = Modifier.padding(start = 30.dp))
             Blasen.TREND -> WarnKurzzeile(app.tryfolio.engine.WarnRueckblick.HITZE, modifier = Modifier.padding(start = 30.dp))
@@ -608,7 +608,7 @@ private fun BlasenZeile(i: Blasen.Indikator, onClick: () -> Unit) {
     }
 }
 
-// Wert in der passenden Einheit.
+// Value in the fitting unit.
 internal fun blWert(i: Blasen.Indikator): String = when (i.schluessel) {
     Blasen.KGV, Blasen.CAPE -> Fmt.num(i.wert, 1)
     Blasen.STIMMUNG, Blasen.ERWAEHNUNG -> Fmt.num(i.wert, 0)

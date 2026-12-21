@@ -54,14 +54,14 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Weitere Markierungen des Handelskalenders (0.79): Laden der Daten aus den vorhandenen Quellen und Zwischenspeichern,
-// Zeichen der Markierungen, antippbare Legende und die Abschnitte im Tagesblatt. Die Rechnung steht in TradeCalendar.
+// Further markers of the trading calendar (0.79): loading the data from the existing sources and caching,
+// signs of the markers, tappable legend and the sections in the day sheet. The calculation is in TradeCalendar.
 
-// Ex-Tage aus dem Dividendenplan: vergangene je Depotschluessel (ms), erwartete mit Symbol, Name und Ex-Tag (ms).
+// Ex-days from the dividend plan: past ones per portfolio key (ms), expected ones with symbol, name and ex-day (ms).
 internal class ExQuelle(val historie: Map<String, List<Long>>, val erwartet: List<Triple<String, String, Long>>)
 
-// Zusatz-Markierungen der gehaltenen Werte; alles im Hintergrund, der Kalender steht sofort. Fehlt eine Quelle oder ist
-// sie gesperrt, bleibt die Markierung still weg.
+// Additional markers of the held securities; everything in the background, the calendar is there immediately. If a source is missing
+// or blocked, the marker is silently omitted.
 @Composable
 internal fun rememberKalenderZusatz(state: AppState, account: Account, aktien: List<Position>, exQuelle: ExQuelle?): TradeCalendar.Zusatz {
     val zone = remember { ZoneId.systemDefault() }
@@ -101,9 +101,9 @@ internal fun rememberKalenderZusatz(state: AppState, account: Account, aktien: L
     }
 }
 
-// Zahlentermine: fruehere Ergebnisse je Wert (Nasdaq, zwischengespeichert), kommende 21 Tage aus dem Ergebniskalender
-// (je Tag zwischengespeichert), danach und fuer alle uebrigen Werte der Termin aus dem Kursabruf. Ohne Nasdaq (Pause nach
-// Fehlern) bleiben die Termine aus dem Kursabruf.
+// Earnings dates: earlier results per security (Nasdaq, cached), the coming 21 days from the earnings calendar
+// (cached per day), beyond that and for all other securities the date from the price fetch. Without Nasdaq (pause after
+// errors) the dates from the price fetch remain.
 private suspend fun zahlenLaden(state: AppState, gehalten: Map<String, String>): List<TradeCalendar.Zahlen> = withContext(Dispatchers.Default) {
     if (gehalten.isEmpty()) return@withContext emptyList()
     val heute = LocalDate.now(ZoneId.of("America/New_York"))
@@ -122,8 +122,8 @@ private suspend fun zahlenLaden(state: AppState, gehalten: Map<String, String>):
     TradeCalendar.zahlen(termine, ueber, gehalten)
 }
 
-// Urteile der Analysten je US-Wert aus dem Zwischenspeicher der Stufen-Seite, sonst nacheinander mit Pause geholt; nach
-// zwei Fehlern in Folge ist Schluss.
+// Analyst ratings per US security from the cache of the ratings page, otherwise fetched one after another with a pause; after
+// two errors in a row it stops.
 private suspend fun analystenLaden(state: AppState, gehalten: Map<String, String>, zone: ZoneId): List<TradeCalendar.Stufung> = withContext(Dispatchers.Default) {
     val aus = ArrayList<TradeCalendar.Stufung>()
     var fehler = 0
@@ -142,10 +142,10 @@ private suspend fun analystenLaden(state: AppState, gehalten: Map<String, String
     aus
 }
 
-// Boersenlaender der gehaltenen Werte fuer die Feiertage.
+// Exchange countries of the held securities for the holidays.
 internal fun feiertagLaender(symbole: List<String>): Set<String> = symbole.map { Alarmarten.land(it) }.filter { it.isNotEmpty() }.toSet()
 
-// ------------------------------------------------------------ Zeichen
+// ------------------------------------------------------------ Signs
 
 private val KONGRESS_FARBE = Color(0xFF9F57E8)
 private val ANALYSTEN_FARBE = Color(0xFF0E8A8A)
@@ -153,9 +153,9 @@ private val VERFALL_FARBE = Color(0xFFDB7432)
 private val KAUF_FARBE = Color(0xFF5B7CF0)
 private val MAKRO_FARBE = Color(0xFF7F8BA0)
 
-// Zeichen einer Art: Punkt (Rueckblick, Dividende erhalten), Ring (Dividende erwartet), Quadrat (Zahlen), Raute (Verfall),
-// Balken (Ex-Dividende), Plus (Kauf), Rahmen (Makro), Dreiecke fuer Insider, Kongress und Analysten (hoch gruen oder in
-// eigener Farbe, runter rot oder in eigener Farbe). hoch und runter sagen, welche Richtungen vorkommen.
+// Sign of a kind: dot (review, dividend received), ring (dividend expected), square (results), diamond (expiry),
+// bar (ex-dividend), plus (purchase), frame (macro), triangles for insiders, Congress and analysts (up green or in
+// own colour, down red or in own colour). hoch and runter say which directions occur.
 @Composable
 internal fun MarkenGlyph(art: Art, hoch: Boolean = false, runter: Boolean = false, groesse: Dp = 5.dp) {
     val signal = LocalSignal.current
@@ -179,13 +179,13 @@ internal fun MarkenGlyph(art: Art, hoch: Boolean = false, runter: Boolean = fals
             val w = 1.2.dp.toPx()
             drawRoundRect(MAKRO_FARBE, Offset(w / 2f, w / 2f), Size(size.width - w, size.height - w), CornerRadius(size.width * 0.2f), Stroke(w))
         }
-        // Zwei Zeilen wie ein Zinsschein, in der Farbe aus der Reihe der Kategorien
+        // Two lines like a coupon, in the colour from the category sequence
         Art.ANLEIHE -> Canvas(Modifier.size(groesse)) {
             val h = size.height * 0.34f
             drawRoundRect(Kategorie.farbe(4), Offset(0f, 0f), Size(size.width, h), CornerRadius(h / 2f))
             drawRoundRect(Kategorie.farbe(4), Offset(0f, size.height - h), Size(size.width, h), CornerRadius(h / 2f))
         }
-        // Ein einzelner Zinsschein: eine Zeile in derselben Farbe
+        // A single coupon: one line in the same colour
         Art.KUPON -> Canvas(Modifier.size(groesse)) {
             val h = size.height * 0.34f
             drawRoundRect(Kategorie.farbe(4), Offset(0f, (size.height - h) / 2f), Size(size.width, h), CornerRadius(h / 2f))
@@ -202,7 +202,7 @@ internal fun MarkenGlyph(art: Art, hoch: Boolean = false, runter: Boolean = fals
     }
 }
 
-// Reihe der Markierungen unter der Zahl einer Kachel: hoechstens drei, in der Reihenfolge der Wichtigkeit.
+// Row of markers below a tile's number: at most three, in order of importance.
 @Composable
 internal fun MarkenZeile(arten: List<Art>, tag: TradeCalendar.Tag?, modifier: Modifier = Modifier, boerse: Boolean = false) {
     if (arten.isEmpty() && !boerse) return
@@ -215,7 +215,7 @@ internal fun MarkenZeile(arten: List<Art>, tag: TradeCalendar.Tag?, modifier: Mo
     }
 }
 
-// ------------------------------------------------------------ Legende
+// ------------------------------------------------------------ Legend
 
 internal fun legendenText(art: Art): String = when (art) {
     Art.RUECKBLICK -> S.calLegendReview
@@ -234,11 +234,11 @@ internal fun legendenText(art: Art): String = when (art) {
     Art.FEIERTAG -> KalenderTexte.t("feiertag")
 }
 
-// Legende in zwei Spalten gleicher Breite, alle Zeichen genau untereinander. Jeder Eintrag blendet seine Art im Kalender
-// aus und ein (ausgeblendet: gedaempft). Ein Eintrag bricht hoechstens an Wortgrenzen um.
+// Legend in two columns of equal width, all signs exactly below one another. Each entry hides and shows its kind in the calendar
+// (hidden: muted). An entry wraps at word boundaries at most.
 @Composable
 internal fun KalenderLegende(aus: Set<Art>, onSchalten: (Art, Boolean) -> Unit) {
-    // Bei grosser Systemschrift eine Spalte, damit kein Eintrag mitten im Wort bricht
+    // With a large system font one column, so no entry breaks in the middle of a word
     AdaptivRaster(2, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), abstandX = 12.dp) {
         Art.entries.forEach { art ->
             val an = art !in aus
@@ -254,13 +254,13 @@ internal fun KalenderLegende(aus: Set<Art>, onSchalten: (Art, Boolean) -> Unit) 
     }
 }
 
-// ------------------------------------------------------------ Abschnitte im Tagesblatt
+// ------------------------------------------------------------ Sections in the day sheet
 
 private const val KURZ_BIS = 5
 
 private fun offenerWert(symbol: String): Boolean = symbol.isNotBlank() && !symbol.startsWith(app.tryfolio.engine.TradeRepublicImport.OHNE_KURS)
 
-// Abschnitt mit Titel; ab sechs Zeilen eingeklappt mit „Alle n“.
+// Section with a title; from six rows on collapsed with „Alle n“ (all n).
 @Composable
 private fun <T> KurzAbschnitt(titel: String, daten: List<T>, schluessel: Any, zeile: @Composable (T) -> Unit) {
     if (daten.isEmpty()) return
@@ -367,12 +367,12 @@ internal fun MakroAbschnitt(tag: TradeCalendar.Tag, onOpen: (String) -> Unit) {
     KurzAbschnitt(KalenderTexte.t("makro"), tag.zusatz.makro, tag.datum) { m ->
         Box(Modifier.fillMaxWidth().clickable { onOpen(SEITEN_PRAEFIX + "discover/economy") }) { WirtschaftZeile(m.termin) }
     }
-    // Liveblog der Boerse (0.89) nur am Tag eines Zinsentscheids von Fed oder EZB
+    // Exchange live blog (0.89) only on the day of a rate decision by the Fed or ECB
     if (zinstagHeute(tag.zusatz.makro, tag.datum, LocalDate.now(ZoneId.of("America/New_York")))) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { LiveblogZeile("boerse-kalender") }
     }
 }
 
-// Zinsentscheid von Fed oder EZB an diesem Tag, und der Tag ist heute (Zeit von New York wie im Kalender)
+// Rate decision by Fed or ECB on this day, and the day is today (New York time as in the calendar)
 internal fun zinstagHeute(makro: List<TradeCalendar.Makro>, datum: LocalDate, heute: LocalDate): Boolean =
     datum == heute && makro.any { it.art == TradeCalendar.MakroArt.FED || it.art == TradeCalendar.MakroArt.EZB }

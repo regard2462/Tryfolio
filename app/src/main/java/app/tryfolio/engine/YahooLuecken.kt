@@ -2,19 +2,19 @@ package app.tryfolio.engine
 
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.90] Merkt, bei welchen Werten ein Yahoo-Feld auch nach allen Ersatzketten (Historie078.umsatzKette, ebitdaKette) leer ankam. Der Datenstand
-// (Profil, Erweitert) zeigt eine Zeile dazu, damit eine stille Aenderung bei Yahoo auffaellt (am 15.12.2026 waren TotalRevenue und EBITDA leer und
-// fielen nur durch eine Probe auf). Nur im Arbeitsspeicher.
+// [0.90] Remembers for which securities a Yahoo field arrived empty even after all fallback chains (Historie078.umsatzKette, ebitdaKette). The data status
+// (profile, extended) shows a line about it, so that a silent change at Yahoo gets noticed (on 15.12.2026 TotalRevenue and EBITDA were empty and
+// were only noticed through a spot check). Only in memory.
 object YahooLuecken {
     private val je = ConcurrentHashMap<String, MutableSet<String>>()
 
-    // Setzt den Stand eines Werts: felder sind die jetzt leeren Felder (leer: der Wert hat keine Luecke mehr)
+    // Sets the state of a security: felder are the fields that are empty now (empty: the security no longer has a gap)
     fun melden(symbol: String, felder: Collection<String>) {
         je.keys.forEach { f -> je[f]?.remove(symbol) }
         felder.forEach { f -> je.getOrPut(f) { ConcurrentHashMap.newKeySet() }.add(symbol) }
     }
 
-    // Feld und Zahl der Werte mit Luecke, nach Zahl absteigend
+    // Field and number of securities with a gap, by number descending
     fun stand(): List<Pair<String, Int>> = je.entries.map { it.key to it.value.size }.filter { it.second > 0 }.sortedByDescending { it.second }
 
     fun leeren() { je.clear() }

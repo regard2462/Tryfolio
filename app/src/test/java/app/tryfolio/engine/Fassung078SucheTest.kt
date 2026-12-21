@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Suche: Einstiege Indizes, Rohstoffe, Waehrungen und die Listen der Krypto-Seite; erfundene Kurse, ohne Netz.
+// Search: entry points indices, commodities, currencies and the lists of the crypto page; invented prices, offline.
 class Fassung078SucheTest {
 
     private val katalog: Catalog.Data by lazy {
@@ -23,7 +23,7 @@ class Fassung078SucheTest {
 
     private fun basiswerte(klasse: String) = katalog.basiswerte.filter { it.k == klasse }.map { it.s }
 
-    // ------------------------------------------------------------ Rohstoffe
+    // ------------------------------------------------------------ Commodities
 
     @Test
     fun rohstoffGruppen() {
@@ -44,11 +44,11 @@ class Fassung078SucheTest {
         val alle = basiswerte("ROHSTOFF") + Suchgruppen.ROHSTOFFE.map { it.symbol }
         assertTrue(alle.size >= 20)
         for (s in alle) assertTrue(s, Suchgruppen.rohstoffGruppe(s) in Suchgruppen.ROHSTOFF_GRUPPEN)
-        // Jede Gruppe ist besetzt
+        // Every group is filled
         for (g in Suchgruppen.ROHSTOFF_GRUPPEN) assertTrue(g, alle.any { Suchgruppen.rohstoffGruppe(it) == g })
     }
 
-    // ------------------------------------------------------------ Waehrungen
+    // ------------------------------------------------------------ Currencies
 
     @Test
     fun waehrungsGruppen() {
@@ -70,12 +70,12 @@ class Fassung078SucheTest {
         val alle = basiswerte("WAEHRUNG") + Suchgruppen.WAEHRUNGEN.map { it.symbol }
         for (s in alle) assertTrue(s, Suchgruppen.waehrungsGruppe(s) in Suchgruppen.WAEHRUNGS_GRUPPEN)
         for (g in Suchgruppen.WAEHRUNGS_GRUPPEN) assertTrue(g, alle.any { Suchgruppen.waehrungsGruppe(it) == g })
-        // Die Zusatzliste nennt nur Paare zum Euro und kein Paar doppelt
+        // The extra list names only pairs against the euro and no pair twice
         assertTrue(Suchgruppen.WAEHRUNGEN.all { it.symbol.startsWith("EUR") && it.symbol.endsWith("=X") && it.de == "EUR/" + it.waehrung })
         assertEquals(alle.size, alle.distinct().size)
     }
 
-    // ------------------------------------------------------------ Indizes
+    // ------------------------------------------------------------ Indices
 
     @Test
     fun indexRegionen() {
@@ -85,7 +85,7 @@ class Fassung078SucheTest {
         assertEquals("NORDAMERIKA", Suchgruppen.indexRegion("CA"))
         assertEquals("ASIEN_PAZIFIK", Suchgruppen.indexRegion("KR"))
         assertEquals("SCHWELLENLAENDER", Suchgruppen.indexRegion("BR"))
-        // Die Region des Katalogs gilt, ausser sie ist nur „GLOBAL“
+        // The catalogue's region applies, unless it is only „GLOBAL“
         assertEquals("EUROPA", Suchgruppen.indexRegion("", "EUROPA"))
         assertEquals("NORDAMERIKA", Suchgruppen.indexRegion("US", "GLOBAL"))
         assertEquals("GLOBAL", Suchgruppen.indexRegion(""))
@@ -100,7 +100,7 @@ class Fassung078SucheTest {
         assertTrue(alle.size >= 40)
     }
 
-    // ------------------------------------------------------------ Krypto
+    // ------------------------------------------------------------ Crypto
 
     @Test
     fun kryptoKategorien() {
@@ -133,14 +133,14 @@ class Fassung078SucheTest {
         fun kuerzel(l: KryptoListe, woche: Boolean = false, kategorie: String = "") = Suchgruppen.kryptoListe(zeilen, l, woche, kategorie).map { it.symbol.substringBefore('-') }
         assertEquals(listOf("BTC", "ETH", "USDT", "DOGE"), kuerzel(KryptoListe.MARKTWERT))
         assertEquals(listOf("USDT", "BTC", "ETH", "DOGE"), kuerzel(KryptoListe.UMSATZ))
-        // Gewinner nur im Plus, Verlierer nur im Minus; unveraendert steht in keiner der beiden
+        // Winners only positive, losers only negative; unchanged is in neither of the two
         assertEquals(listOf("DOGE", "BTC"), kuerzel(KryptoListe.GEWINNER))
         assertEquals(listOf("ETH"), kuerzel(KryptoListe.VERLIERER))
-        // Stablecoins führen keine Gewinner, Verlierer oder Abstandsliste an (Runde 8a), nur ihre eigene Kategorie
+        // Stablecoins head no winner, loser or distance list (Runde 8a), only their own category
         assertEquals(listOf("ETH"), kuerzel(KryptoListe.GEWINNER, woche = true))
         assertEquals(listOf("USDT"), kuerzel(KryptoListe.GEWINNER, woche = true, kategorie = "STABLECOIN"))
         assertEquals(listOf("BTC", "DOGE"), kuerzel(KryptoListe.VERLIERER, woche = true))
-        // Am Hoch zuerst
+        // At the high first
         assertEquals(listOf("DOGE", "BTC", "ETH"), kuerzel(KryptoListe.HOCH))
         assertEquals(listOf("BTC", "ETH"), kuerzel(KryptoListe.MARKTWERT, kategorie = "LAYER1"))
         assertEquals(listOf("DOGE"), kuerzel(KryptoListe.GEWINNER, kategorie = "MEME"))
@@ -152,7 +152,7 @@ class Fassung078SucheTest {
         assertEquals(33.333, zeilen[0].unterHoch!!, 0.001)
         assertEquals(50.0, zeilen[1].unterHoch!!, 1e-9)
         assertEquals(0.0, zeilen[3].unterHoch!!, 1e-9)
-        // Kurs ueber dem gemeldeten Hoch zaehlt als am Hoch, ohne Kurs oder Hoch gibt es keinen Abstand
+        // A price above the reported high counts as at the high, without price or high there is no distance
         assertEquals(0.0, KryptoZeile("X-EUR", "X", kurs = 11.0, hoch52 = 10.0).unterHoch!!, 1e-9)
         assertNull(zeilen[4].unterHoch)
         assertNull(KryptoZeile("X-EUR", "X", kurs = 11.0).unterHoch)
@@ -163,14 +163,14 @@ class Fassung078SucheTest {
         val a = Suchgruppen.bitcoinAnteil(zeilen)!!
         assertEquals(1_200.0 / 1_605.0 * 100.0, a.first, 1e-9)
         assertEquals(4, a.second)
-        // Ohne Bitcoin, ohne Marktwert von Bitcoin oder mit zu vielen Luecken keine Zahl
+        // Without Bitcoin, without Bitcoin's market value or with too many gaps no number
         assertNull(Suchgruppen.bitcoinAnteil(zeilen.drop(1)))
         assertNull(Suchgruppen.bitcoinAnteil(listOf(zeilen[0].copy(marktwert = 0.0), zeilen[1])))
         assertNull(Suchgruppen.bitcoinAnteil(zeilen + KryptoZeile("A-EUR", "A")))
         assertNull(Suchgruppen.bitcoinAnteil(emptyList()))
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test
     fun jedeGruppeHatEinenNamenInBeidenSprachen() {

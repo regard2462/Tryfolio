@@ -5,22 +5,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// Wie runCatching, reicht aber einen Abbruch des Aufrufers weiter, damit er nicht als Fehler gezaehlt wird
+// Like runCatching, but passes on a cancellation by the caller so that it is not counted as an error
 inline fun <T> ohneAbbruch(block: () -> T): Result<T> =
     runCatching(block).onFailure { if (it is CancellationException) throw it }
 
-// Abrufe der Nasdaq: Zwischenspeicher je Adresse als unveraenderliche Map, frische Treffer werden ohne
-// Lock gelesen und kehren ohne Warten zurueck. Pause nach Fehlschlaegen fuer alle Adressen
-// (15 Minuten, je weiterem Fehlschlag verdoppelt, hoechstens vier Stunden) und Mindestabstand zwischen
-// Abrufen. Abbruch des Aufrufers wird weitergereicht, zaehlt nicht als Fehlschlag und setzt keine Pause.
+// Fetches from Nasdaq: cache per address as an immutable map, fresh hits are
+// read without a lock and return without waiting. Pause after failures for all addresses
+// (15 minutes, doubled for each further failure, at most four hours) and minimum interval between
+// fetches. Cancellation by the caller is passed on, does not count as a failure and sets no pause.
 class NasdaqAbruf(
     private val netz: suspend (String) -> MarketApi.Antwort,
     private val uhr: () -> Long = { System.currentTimeMillis() },
     private val abstandMs: Long = 250L,
-    // Ablage der Pause auf dem Geraet (AbrufAblage): sie gilt auch nach einem Neustart der App. null: nur Arbeitsspeicher.
+    // Storage of the pause on the device (AbrufAblage): it also applies after an app restart. null: memory only.
     private val sperre: app.tryfolio.engine.Abrufgedaechtnis.Dienst? = null,
-    // Wenn gesetzt: ein Treffer ohne Daten (404, leere oder unlesbare Antwort) pausiert nur so lange und zaehlt nicht als Fehler.
-    // Sonst sperrte ein einziger leerer Tag (Vorwoche) alle weiteren Wochen fuer 15 Minuten bis vier Stunden.
+    // If set: a hit without data (404, empty or unreadable response) pauses only this long and does not count as an error.
+    // Otherwise a single empty day (previous week) blocked all further weeks for 15 minutes to four hours.
     private val leerPauseMs: Long? = null,
 ) {
     @Volatile private var speicher: Map<String, Pair<Long, Any>> = emptyMap()
@@ -31,27 +31,27 @@ class NasdaqAbruf(
 
     init { NasdaqAbrufe.alle.add(this) }
 
-    // Netz zurueck: nur die kurze Pause nach fehlender Verbindung faellt weg; Pausen nach Ablehnungen bleiben
+    // Network back: only the short pause after a missing connection is dropped; pauses after refusals remain
     fun netzNeu() { if (fehler == 0) pauseBis = 0L }
 
-    // true, solange nach Fehlern keine Anfrage geht
+    // true as long as no request goes out after errors
     fun pausiert(): Boolean = uhr() < pauseBis || sperreBis() > uhr()
 
-    // Eigene Pause und die der Quelle (Retry-After nach 429, gemerkt vom Abfang der Quellen)
+    // Own pause and that of the source (Retry-After after 429, remembered by the sources' interceptor)
     private fun sperreBis(): Long = sperre?.let { maxOf(it.gesperrtBis(SPERRE), it.gesperrtBis(SPERRE_QUELLE)) } ?: 0L
 
     suspend fun <T : Any> holen(adresse: String, haltbar: (abgerufenMs: Long) -> Long, lesen: (String) -> T?): T? {
-        // frische Antwort direkt zurueckgeben, ohne auf laufende Abrufe zu warten
+        // return a fresh response directly, without waiting for running fetches
         @Suppress("UNCHECKED_CAST")
         speicher[adresse]?.takeIf { uhr() - it.first < haltbar(it.first) }?.let { return it.second as T }
         return lock.withLock {
-            // ein anderer Aufruf kann inzwischen gespeichert haben
+            // another call may have stored something in the meantime
             @Suppress("UNCHECKED_CAST")
             val frisch = speicher[adresse]?.takeIf { uhr() - it.first < haltbar(it.first) }?.second as T?
             if (frisch != null) return@withLock frisch
             @Suppress("UNCHECKED_CAST")
             val alter = speicher[adresse]?.second as T?
-            // in der Pause kein neuer Abruf, nur der alte Stand (auch abgelaufen) oder null
+            // during the pause no new fetch, only the old state (even if expired) or null
             if (pausiert()) return@withLock alter
             if (abstandMs > 0) {
                 val warten = abstandMs - (uhr() - letzterAbruf)
@@ -73,14 +73,14 @@ class NasdaqAbruf(
                 speicher = speicher + (adresse to (abgerufen to gelesen))
                 return@withLock gelesen
             }
-            // Keine Verbindung ist kein Fehler der Quelle: kurze Pause, nicht gezaehlt und nicht ueber einen Neustart gemerkt.
-            // Sonst blieben Quartalszahlen nach dem Ausfall 15 Minuten bis Stunden leer.
+            // No connection is not an error of the source: short pause, not counted and not remembered across a restart.
+            // Otherwise quarterly figures stayed empty for 15 minutes to hours after the outage.
             if (antwort.code == 0) { pauseBis = uhr() + NETZ_PAUSE_MS; return@withLock alter }
             fehler += 1
             val eigene = (15L shl (fehler - 1).coerceAtMost(4)) * 60_000L
             pauseBis = uhr() + eigene
-            // Eine Ablehnung (keine Verbindung, 429, 403, 5xx, Fehlerseite statt Daten) bleibt ueber einen Neustart gemerkt, der alte
-            // Stand bleibt sichtbar. Ein Treffer ohne Daten (404, leere Antwort) pausiert nur in dieser Sitzung.
+            // A refusal (no connection, 429, 403, 5xx, error page instead of data) stays remembered across a restart, the old
+            // state remains visible. A hit without data (404, empty response) pauses only in this session.
             val abgelehnt = antwort.code == 0 || app.tryfolio.engine.Abrufgedaechtnis.abgelehnt(antwort.code) ||
                 app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(antwort.text)
             if (!abgelehnt && leerPauseMs != null) { fehler = 0; pauseBis = uhr() + leerPauseMs; return@withLock alter }
@@ -96,7 +96,7 @@ class NasdaqAbruf(
     }
 }
 
-// Alle Abrufer der Nasdaq (Kalender, Griechen, Rueckblick, Insider, Optionsketten ...): die Meldung "Netz zurueck" erreicht sie alle
+// All Nasdaq fetchers (calendar, Greeks, review, insider, option chains ...): the "network back" notification reaches all of them
 internal object NasdaqAbrufe {
     val alle = java.util.concurrent.CopyOnWriteArrayList<NasdaqAbruf>()
     fun netzNeu() { for (a in alle) runCatching { a.netzNeu() } }

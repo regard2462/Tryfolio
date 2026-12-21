@@ -5,9 +5,9 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-// Uebersetzt Marktinhalte der Prediction Markets mit DeepL ins Deutsche. Jede Uebersetzung wird dauerhaft gemerkt
-// (hoechstens MAX Texte), damit derselbe Text nie zweimal Zeichen kostet. Vor jedem Abruf prueft das Abrufkontingent
-// die Zeichen der letzten 31 Tage.
+// Translates market content of the Prediction Markets into German with DeepL. Every translation is remembered permanently
+// (at most MAX texts), so that the same text never costs characters twice. Before each fetch the fetch quota checks
+// the characters of the last 31 days.
 class Uebersetzer(
     private val anfrage: suspend (url: String, kopf: Map<String, String>, formular: List<Pair<String, String>>) -> MarketApi.Antwort,
     private val kontingent: Abrufkontingent,
@@ -19,7 +19,7 @@ class Uebersetzer(
 
     companion object {
         const val MAX = 6_000
-        // Hoechstens so viele Texte und Zeichen je Abruf.
+        // At most this many texts and characters per fetch.
         private const val JE_ABRUF = 40
         private const val ZEICHEN_JE_ABRUF = 6_000
     }
@@ -28,7 +28,7 @@ class Uebersetzer(
     private val karte = LinkedHashMap<String, String>()
     private val sperre = kotlinx.coroutines.sync.Mutex()
 
-    // Letzte Meldung (Limit, falscher Schluessel); null, wenn der letzte Abruf gelang.
+    // Last message (limit, wrong key); null if the last fetch succeeded.
     @Volatile var meldung: String? = null
         private set
 
@@ -38,8 +38,8 @@ class Uebersetzer(
 
     fun bekannt(): Map<String, String> = synchronized(karte) { HashMap(karte) }
 
-    // Fehlende Uebersetzungen fuer texte holen; Rueckgabe: die neu hinzugekommenen. Ohne Schluessel, ohne Kontingent
-    // oder bei Fehlern bleibt es bei den bekannten.
+    // Fetch missing translations for texte; returns: the newly added ones. Without a key, without quota
+    // or on errors, only the known ones remain.
     suspend fun deutsch(texte: Collection<String>, schluessel: String): Map<String, String> {
         if (schluessel.isBlank()) return emptyMap()
         return sperre.withLockSafe {
@@ -47,7 +47,7 @@ class Uebersetzer(
             val neu = HashMap<String, String>()
             var rest = fehlt
             while (rest.isNotEmpty()) {
-                // Paket bis zu 40 Texten oder 6.000 Zeichen
+                // Batch of up to 40 texts or 6,000 characters
                 val paket = ArrayList<String>()
                 var zeichen = 0
                 for (t in rest) {
@@ -80,14 +80,14 @@ class Uebersetzer(
         }
     }
 
-    // Ganze Texte (Beschreibungen) je Zielsprache, fuer die Sitzung gemerkt; getrennt von den Titeln der Prediction Markets.
+    // Whole texts (descriptions) per target language, remembered for the session; separate from the titles of the Prediction Markets.
     private val ganze = LinkedHashMap<String, String>()
 
-    // Schon uebersetzter Text oder null.
+    // Already translated text or null.
     fun gemerkt(text: String, ziel: String): String? = synchronized(ganze) { ganze["$ziel|${text.trim()}"] }
 
-    // Einen laengeren Text uebersetzen. ziel: "DE" (aus dem Englischen) oder "EN-US" (aus dem Deutschen). Null ohne
-    // Schluessel, ohne Kontingent oder bei Fehlern; derselbe Text kostet nur einmal Zeichen.
+    // Translate a longer text. ziel: "DE" (from English) or "EN-US" (from German). Null without
+    // a key, without quota or on errors; the same text costs characters only once.
     suspend fun uebersetzen(text: String, ziel: String, schluessel: String): String? {
         val t = text.trim()
         if (schluessel.isBlank() || t.isBlank()) return null

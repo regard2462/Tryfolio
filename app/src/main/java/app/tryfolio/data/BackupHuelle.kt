@@ -6,17 +6,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
 
-// Verschluesselte Huelle um den JSON-Text einer Sicherung (0.88): AES-256-GCM, Schluessel aus dem Passwort mit PBKDF2-HMAC-SHA256.
-// Die Huelle ist selbst JSON und sagt, wie sie zu oeffnen ist; das Passwort steht nirgends in der Datei und nie in einem Protokoll.
-// Auf iOS gibt es noch keine Verschluesselung (Krypto.verfuegbar ist dort falsch): dort wird nichts verschluesselt und eine
-// verschluesselte Datei laesst sich nicht oeffnen.
+// Encrypted wrapper around the JSON text of a backup (0.88): AES-256-GCM, key from the password with PBKDF2-HMAC-SHA256.
+// The wrapper is itself JSON and says how to open it; the password is nowhere in the file and never in a log.
+// On iOS there is no encryption yet (Krypto.verfuegbar is false there): nothing is encrypted there and an
+// encrypted file cannot be opened.
 object BackupHuelle {
     const val KENNUNG = "tryfolio-verschluesselt"
     const val VERSION = 1
-    // Fuer neue Dateien (OWASP-Empfehlung fuer PBKDF2-HMAC-SHA256); aeltere Dateien tragen ihre Rundenzahl und bleiben lesbar
+    // For new files (OWASP recommendation for PBKDF2-HMAC-SHA256); older files carry their round count and stay readable
     const val RUNDEN = 600_000
 
-    // Grenzen fuer Dateien von aussen: ein manipulierter Wert darf das Oeffnen nicht minutenlang rechnen lassen
+    // Limits for files from outside: a manipulated value must not make opening compute for minutes
     private const val RUNDEN_MIN = 10_000
     private const val RUNDEN_MAX = 2_000_000
     private const val SALZ_BYTES = 16
@@ -32,7 +32,7 @@ object BackupHuelle {
         @SerialName("salz") val salz: String = "",
         @SerialName("verfahren") val verfahren: String = "AES-256-GCM",
         @SerialName("nonce") val nonce: String = "",
-        // Chiffrat mit Pruefsumme (GCM-Tag), Base64
+        // Ciphertext with checksum (GCM tag), Base64
         @SerialName("chiffrat") val chiffrat: String = "",
     )
 
@@ -41,17 +41,17 @@ object BackupHuelle {
 
     sealed class Ergebnis {
         data class Klartext(val text: String) : Ergebnis()
-        // Falsches Passwort oder veraenderte Datei (GCM unterscheidet beides nicht)
+        // Wrong password or altered file (GCM does not distinguish the two)
         data object FalschesPasswort : Ergebnis()
-        // Aufbau der Huelle unlesbar oder eine neuere Fassung der Huelle
+        // Structure of the wrapper unreadable or a newer version of the wrapper
         data object Beschaedigt : Ergebnis()
-        // Auf dieser Plattform gibt es keine Verschluesselung
+        // There is no encryption on this platform
         data object NichtVerfuegbar : Ergebnis()
     }
 
     val verfuegbar: Boolean get() = Krypto.verfuegbar
 
-    // Leichter Test vor dem Parsen: sieht der Text wie eine Huelle aus (JSON mit Kennung)?
+    // Light test before parsing: does the text look like a wrapper (JSON with identifier)?
     fun istVerschluesselt(text: String): Boolean {
         val t = text.trimStart(Char(0xFEFF)).trimStart()
         if (!t.startsWith("{") || !t.contains(KENNUNG)) return false
@@ -61,8 +61,8 @@ object BackupHuelle {
     private fun lesen(text: String): Umschlag? =
         runCatching { json.decodeFromString(Umschlag.serializer(), text.trimStart(Char(0xFEFF))) }.getOrNull()?.takeIf { it.huelle == KENNUNG }
 
-    // Schluessel der letzten Ableitung, nur fuer den Abgleich (festes Salz je Lauf): das Schreiben rechnet PBKDF2 nur einmal je Start.
-    // Das Passwort selbst bleibt nie im Speicher; zum Wiedererkennen dient eine schnelle Ableitung mit einem Salz dieses Laufs.
+    // Key of the last derivation, only for sync (fixed salt per run): writing computes PBKDF2 only once per start.
+    // The password itself never stays in memory; for recognizing it a fast derivation with a salt of this run is used.
     private class Abgeleitet(val erkennung: ByteArray, val salz: List<Byte>, val runden: Int, val schluessel: ByteArray)
     @Volatile private var zuletzt: Abgeleitet? = null
     private val erkennungsSalz: ByteArray by lazy { Krypto.zufall(SALZ_BYTES) }
@@ -70,7 +70,7 @@ object BackupHuelle {
 
     private fun erkennung(passwort: String): ByteArray = Krypto.ableiten(passwort, erkennungsSalz, ERKENNUNG_RUNDEN)
 
-    // Schluessel vergessen (Abgleich beendet oder Passwort geaendert)
+    // Forget the key (sync ended or password changed)
     fun vergessen() { zuletzt = null }
 
     private fun schluessel(passwort: String, salz: ByteArray, runden: Int, merken: Boolean): ByteArray {
@@ -81,12 +81,12 @@ object BackupHuelle {
         return k
     }
 
-    // Salz, das ein Lauf der App wiederverwendet (neuer Nonce je Datei bleibt zufaellig); so rechnet das Schreiben im Abgleich nur
-    // einmal je Start PBKDF2
+    // Salt that one run of the app reuses (the new nonce per file stays random); this way writing in sync computes PBKDF2
+    // only once per start
     private val sitzungsSalz: ByteArray by lazy { Krypto.zufall(SALZ_BYTES) }
 
-    // Verschluesselt klartext mit passwort. null, wenn die Plattform nicht verschluesseln kann. festesSalz: das Salz des Laufs
-    // verwenden (Abgleich), sonst ein neues je Datei.
+    // Encrypts klartext with passwort. null if the platform cannot encrypt. festesSalz: use the salt of the run
+    // (sync), otherwise a new one per file.
     fun verschluesseln(klartext: String, passwort: String, runden: Int = RUNDEN, festesSalz: Boolean = false): String? {
         if (!Krypto.verfuegbar) return null
         val salz = if (festesSalz) sitzungsSalz else Krypto.zufall(SALZ_BYTES)

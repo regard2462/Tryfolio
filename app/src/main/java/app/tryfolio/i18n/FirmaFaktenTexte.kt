@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Firmenbausteine Entlassungen, Patente und Emissionen auf der Wertpapierseite (0.79). Ein Schluessel je Text,
-// Platzhalter {0}, {1} fuer Werte. Die Technikfelder (CPC-Unterklassen) haben deutsche und englische Namen.
+// Texts of the company building blocks layoffs, patents and emissions on the security page (0.79). One key per text,
+// placeholders {0}, {1} for values. The technology fields (CPC subclasses) have German and English names.
 internal object FirmaFaktenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -12,16 +12,16 @@ internal object FirmaFaktenTexte {
         return t
     }
 
-    // In der Sprache der App
+    // In the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Name eines Landes im EU-Emissionshandel (Registerkuerzel); unbekannte Kuerzel bleiben stehen
+    // Name of a country in the EU emissions trading (register code); unknown codes are left as they are
     fun land(code: String): String = LAENDER[code]?.let { if (I18n.lang == Lang.DE) it.first else it.second } ?: code
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Name einer CPC-Unterklasse (vier Zeichen); ohne Eintrag der Name des Abschnitts (erstes Zeichen)
+    // Name of a CPC subclass (four characters); without an entry the name of the section (first character)
     fun cpcName(deutsch: Boolean, code: String): String {
         val e = CPC[code]
         if (e != null) return if (deutsch) e.first else e.second
@@ -29,7 +29,7 @@ internal object FirmaFaktenTexte {
         return if (deutsch) a.first else a.second
     }
 
-    // Name in der Sprache der App
+    // Name in the app's language
     fun cpc(code: String): String = cpcName(I18n.lang == Lang.DE, code)
 
     private val DE = mapOf(
@@ -140,7 +140,7 @@ internal object FirmaFaktenTexte {
         "Y" to ("Querschnittstechnik" to "Cross-sectional technologies"),
     )
 
-    // Unterklassen mit deutschem und englischem Namen (die haeufigsten bei grossen Anmeldern)
+    // Subclasses with German and English names (the most frequent ones among large applicants)
     private val CPC: Map<String, Pair<String, String>> = listOf(
         "A61K|Arzneimittel und Zubereitungen|Medical preparations",
         "A61P|Therapeutische Wirkung|Therapeutic activity",

@@ -50,12 +50,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
-// Heimatzeitzone der Termine und Konferenzen aus dem Yahoo-Profil.
+// Home time zone of the dates and conference calls from the Yahoo profile.
 private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
 
-// Uebersicht zu den Quartalszahlen einer Aktie als Blatt von unten (5.97): Termin mit Uhrzeit und Konferenz,
-// Erwartungen von Kalender und Yahoo, Punkte, die die Zahlen einordnen, und die Quellen der Werte. Ein Tipp auf
-// „Zur Aktie“ oeffnet die Notierung aus Depot oder Verzeichnis der App.
+// Overview of a stock's quarterly figures as a sheet from below (5.97): date with time and conference call,
+// expectations from calendar and Yahoo, points that put the figures into context, and the sources of the values. A tap on
+// „Zur Aktie“ (to the stock) opens the listing from the portfolio or the app's directory.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuartalsUeberblickBlatt(
@@ -64,10 +64,10 @@ internal fun QuartalsUeberblickBlatt(
     eigene: Set<String>,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
-    // Wert der Seite, auf der das Blatt liegt: fuehrt der Weg zu ihm, schliesst das Blatt nur
+    // Security of the page the sheet lies on: if the path leads to it, the sheet just closes
     hier: String? = null,
 ) {
-    // Nach dem geoeffneten Wert steht das Blatt wieder da
+    // After the opened security the sheet is there again
     WiederkehrBlatt("quartal-" + termin.symbol + "-" + termin.tag) { w ->
         QuartalsUeberblickInnen(state, termin, eigene, onDismiss) { s -> if (s == hier) onDismiss() else { w.verlassen(); onOpen(s) } }
     }
@@ -82,34 +82,34 @@ private fun QuartalsUeberblickInnen(
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
-    // Profil im Hintergrund holen; daraus die Yahoo-Erwartungen zum Termin
+    // Fetch the profile in the background; from it the Yahoo expectations for the date
     var profil by remember(termin.symbol) { mutableStateOf<MarketApi.Profile?>(null) }
     var geladen by remember(termin.symbol) { mutableStateOf(false) }
     LaunchedEffect(termin.symbol) {
         profil = ohneAbbruch { state.profileFor(termin.symbol) }.getOrNull()
         geladen = true
     }
-    // Urteile der Analystenhaeuser; schon Geholtes zaehlt ohne neuen Abruf
+    // Ratings of the analyst houses; already fetched ones count without a new fetch
     var urteile by remember(termin.symbol) { mutableStateOf<List<Analystenbilanz.Urteil>>(emptyList()) }
     LaunchedEffect(termin.symbol) {
         urteile = (analystenGemerkt(termin.symbol)?.verlauf
             ?: ohneAbbruch { state.market.analysten(termin.symbol) }.getOrNull())?.urteile.orEmpty()
     }
-    // Ausblick des Managements aus der SEC-Pressemitteilung; ohne Treffer bleibt er null und der Abschnitt entfaellt
+    // Management's outlook from the SEC press release; without a hit it stays null and the section is dropped
     var fund by remember(termin.symbol) { mutableStateOf<app.tryfolio.market.Ausblick.Fund?>(null) }
     LaunchedEffect(termin.symbol) { fund = ohneAbbruch { state.ausblickDerFirma(termin.symbol) }.getOrNull() }
-    // [0.82] Protokoll der Telefonkonferenz (vorbereitete Aussagen aus der 8-K-Anlage), ohne Fund entfaellt die Zeile
+    // [0.82] Transcript of the conference call (prepared remarks from the 8-K exhibit), without a find the row is dropped
     var protokoll by remember(termin.symbol) { mutableStateOf<app.tryfolio.market.Transkripte.Protokoll?>(null) }
     var protokollOffen by remember(termin.symbol) { mutableStateOf(false) }
-    // Neu lesen, sobald das Transkriptpaket geladen oder geloescht ist (eine Einstellung, TranskriptPaket.zustand)
+    // Re-read as soon as the transcript package is loaded or deleted (a setting, TranskriptPaket.zustand)
     val paketZustand by app.tryfolio.market.TranskriptPaket.zustand.collectAsStateWithLifecycle()
     val paketDa = paketZustand is app.tryfolio.market.TranskriptPaket.Zustand.Da
     LaunchedEffect(termin.symbol, paketDa) { protokoll = ohneAbbruch { state.transkriptDerFirma(termin.symbol) }.getOrNull() }
     val yAlle = profil?.quartal
     val ue = remember(termin, yAlle) { Quartalsueberblick.erstellen(termin, yAlle) }
-    // Termin, Konferenz und Quellen von Yahoo nur, wenn sie zu diesem Termin gehoeren
+    // Date, conference call and sources from Yahoo only if they belong to this date
     val y = yAlle?.takeIf { Quartalsueberblick.passt(termin, it) }
-    // Notierung, die beim Oeffnen gemeint ist: eigene, sonst eine bekannte derselben Aktie
+    // Listing meant on opening: your own, otherwise a known one of the same stock
     val catalog = rememberCatalog()
     val familie = Gleichwerte.familien.collectAsStateWithLifecycle().value[termin.symbol].orEmpty()
     val ziel = remember(termin, eigene, familie, catalog) {
@@ -123,13 +123,13 @@ private fun QuartalsUeberblickInnen(
     val gemeldetSchon = termin.eps != null || termin.tag < LocalDate.now(NEW_YORK).toEpochDay()
     val haeuser = remember(urteile) { Quartalsueberblick.haeuser(urteile, System.currentTimeMillis()) }
 
-    // Eigene Transkripte (Import, B36) neben dem Protokoll der SEC
+    // Own transcripts (import, B36) next to the SEC transcript
     val importStand by app.tryfolio.market.EigeneImporte.stand.collectAsStateWithLifecycle()
     val eigene = remember(termin.symbol, importStand) { app.tryfolio.engine.ImportTranskript.fuer(termin.symbol) }
     var eigenOffen by remember(termin.symbol) { mutableStateOf<app.tryfolio.engine.ImportTranskript.Dokument?>(null) }
     protokoll?.takeIf { protokollOffen }?.let { pr -> TranskriptBlatt(pr, state, name, termin.symbol) { protokollOffen = false } }
     eigenOffen?.let { d -> TranskriptBlatt(app.tryfolio.engine.ImportTranskript.protokoll(d), state, d.titel) { eigenOffen = null } }
-    // [0.86] Stichwortsuche in den SEC-Meldungen der Firma, nur mit CIK (US-Werte)
+    // [0.86] Keyword search in the company's SEC filings, only with CIK (US securities)
     val primaerCik = rememberPrimaerCik(state, termin.symbol)
     var primaerOffen by remember(termin.symbol) { mutableStateOf(false) }
     primaerCik?.takeIf { primaerOffen }?.let { c -> PrimaerquellenBlatt(state, name, termin.symbol, c) { primaerOffen = false } }
@@ -140,7 +140,7 @@ private fun QuartalsUeberblickInnen(
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
         LazyColumn(Modifier.fillMaxWidth()) {
-            // Kopf: Name, darunter Kuerzel und Quartal
+            // Header: name, below it ticker and quarter
             item {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     Text(name, style = MaterialTheme.typography.headlineLarge)
@@ -150,7 +150,7 @@ private fun QuartalsUeberblickInnen(
                     )
                 }
             }
-            // Ausblick des Managements im Wortlaut der Firma, nur mit Saetzen
+            // Management's outlook in the company's own wording, only with sentences
             val ausblickSaetze = app.tryfolio.market.AusblickBlatt.sichtbar(fund?.saetze.orEmpty())
             if (ausblickSaetze.isNotEmpty()) item(key = "ausblick-management") {
                 val datum = fund?.datum.orEmpty()
@@ -178,12 +178,12 @@ private fun QuartalsUeberblickInnen(
                 item(key = "eigenes-transkript-$i", contentType = "telefonkonferenz") { TranskriptZeile(app.tryfolio.engine.ImportTranskript.protokoll(d)) { eigenOffen = d } }
             }
             if (primaerCik != null) item(key = "primaerquellen", contentType = "telefonkonferenz") { PrimaerquellenZeile { primaerOffen = true } }
-            // Ohne geladenes Transkriptpaket steht hier der Knopf zum Laden (dieselbe Karte wie in der Anleitung)
+            // Without a loaded transcript package the button to load it is here (the same card as in the guide)
             if (!paketDa) item(key = "transkriptpaket", contentType = "transkriptpaket") {
                 TranskriptPaketKarte(state, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
-            // Uebertragung des Termins: direkt zu der Adresse, die die Firma in ihrer Quartalsmeldung nennt; sonst die
-            // Investor-Relations-Seite oder Firmenwebseite (und bei US-Werten die SEC-Meldungen) wie bisher, nur hier im Blatt
+            // Broadcast of the event: directly to the address the company names in its quarterly release; otherwise the
+            // investor relations page or company website (and for US securities the SEC filings) as before, only here in the sheet
             item(key = "uebertragung") {
                 val uri = externeLinks()
                 val webcast = fund?.webcast
@@ -194,14 +194,14 @@ private fun QuartalsUeberblickInnen(
                     EreignisLinks(state, termin.symbol, profil)
                 }
             }
-            // Fuehrt das Kuerzel des Kalenders auf eine andere Notierung, kommt sie zusaetzlich
+            // If the calendar's ticker leads to another listing, it is added
             if (ziel != termin.symbol) item {
                 NavRow(S.qzbKalenderNotierung(termin.symbol), S.qzbKalenderNotierungText) { onOpen(termin.symbol) }
             }
             item { SectionHeader(S.qzbTermin) }
             item {
                 Column {
-                    // Zweittermin von Yahoo als Spanne, wenn er auf einen anderen Kalendertag faellt
+                    // Second date from Yahoo as a range if it falls on a different calendar day
                     val von = y?.termin
                     val bis = y?.terminBis
                     val spanne = if (y?.geschaetzt == true && von != null && bis != null && hierTag(bis) != hierTag(von))
@@ -213,7 +213,7 @@ private fun QuartalsUeberblickInnen(
                     if (app.tryfolio.engine.Zahlenzeit.zeigeUhrzeitZeile(gemeldetSchon, uhr)) {
                         KeyValueRow(S.qzbUhrzeit, uhrLang(uhr, tag))
                     }
-                    // Konferenz nur bei festem Termin und nur, wenn sie am oder neben dem Termin liegt
+                    // Conference call only with a fixed date and only if it is on or next to the date
                     val konferenz = y?.takeIf { it.geschaetzt != true }?.konferenz
                         ?.takeIf { k -> abs(nyTag(k).toEpochDay() - tag.toEpochDay()) <= 1 }
                     if (konferenz != null) KeyValueRow(
@@ -224,7 +224,7 @@ private fun QuartalsUeberblickInnen(
                 }
             }
             item { QuellenZeile(S.qzZeitzone(ZoneId.systemDefault().id)) }
-            // Eingepreist gegen tatsaechlich (0.76): erwartete, uebliche und tatsaechliche Bewegung, Gewinnreihe
+            // Priced in versus actual (0.76): expected, usual and actual move, earnings series
             item {
                 ZahlenReaktionKarte(
                     state, termin.symbol, termin.tag, termin.zeit == Quartalszahlen.Zeit.NACH, gemeldetSchon, yAlle?.verlauf.orEmpty(),
@@ -233,7 +233,7 @@ private fun QuartalsUeberblickInnen(
                     umsatzAbweichung = app.tryfolio.engine.Zahlenreaktion.ueberraschung(termin.umsatzIst, termin.umsatz),
                 )
             }
-            // Pressemitteilung der gemeldeten Zahlen (0.78), nur bei US-Werten mit 8-K
+            // Press release of the reported figures (0.78), only for US securities with 8-K
             if (gemeldetSchon) item { ZahlenMitteilungKarte(state, termin.symbol) }
             item {
                 val zahlenTitel = if (gemeldetSchon) {
@@ -241,7 +241,7 @@ private fun QuartalsUeberblickInnen(
                 } else S.qzbZahlen
                 SectionHeader(zahlenTitel, unten = TITEL_VOR_ZWISCHENKOPF)
             }
-            // Nach den Zahlen steht der gemeldete Gewinn ueber den Erwartungen
+            // After the figures, the reported earnings are above the expectations
             if (ue.gewinn.isNotEmpty()) {
                 item { Zwischenkopf(S.qzbGewinn, oben = 0.dp) }
                 val gemeldet = ue.gemeldet
@@ -256,7 +256,7 @@ private fun QuartalsUeberblickInnen(
             }
             if (ue.gewinn.isEmpty() && ue.umsatz.isEmpty()) item { EmptyHint(if (geladen) S.qzbKeineErwartung else S.loading) }
             item { HinweisInfo(S.qzbAusblickText, kurz = S.qzbAusblick) }
-            // Punkte, die die Zahlen einordnen
+            // Points that put the figures into context
             item { SectionHeader(S.qzbBewertung) }
             itemsIndexed(ue.punkte, key = { zi, p -> "punkt-${p.art}-$zi" }) { _, p ->
                 Text(
@@ -272,7 +272,7 @@ private fun QuartalsUeberblickInnen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
             }
-            // Gemeldete Quartale gegen die jeweilige Erwartung, neueste zuerst
+            // Reported quarters against the respective expectation, newest first
             if (ue.verlauf.isNotEmpty()) {
                 item { SectionHeader(S.qzbVerlauf) }
                 val waehrung = yAlle?.gewinnWaehrung ?: "USD"
@@ -290,7 +290,7 @@ private fun QuartalsUeberblickInnen(
                     )
                 }
             }
-            // Quellen der Werte
+            // Sources of the values
             item { SectionHeader(S.qzbVonWem) }
             val kalenderDa = ue.gewinn.any { it.quelle == Quelle.KALENDER } || ue.umsatz.any { it.quelle == Quelle.KALENDER } ||
                 termin.epsErwartet != null || termin.epsVorjahr != null || termin.umsatz != null
@@ -329,8 +329,8 @@ private fun QuartalsUeberblickInnen(
     }
 }
 
-// Zeile eines gemeldeten Quartals: Datum und Ist gegen Erwartung links, mittiger Balken (rechts ueber, links unter der
-// Erwartung), Abweichung rechts in fester Spalte.
+// Row of a reported quarter: date and actual against expectation on the left, centered bar (right above, left below the
+// expectation), deviation on the right in a fixed column.
 @Composable
 internal fun AbweichungsZeile(label: String, hint: String?, abweichung: Double?, skala: Double, value: String, farbe: Color?) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -357,8 +357,8 @@ internal fun AbweichungsZeile(label: String, hint: String?, abweichung: Double?,
     }
 }
 
-// Die Zeilen einer Erwartungsliste: Mittelwert, Spanne und Vorjahr. Nennen mehrere Erwartungen dasselbe Vorjahr,
-// steht es nur einmal.
+// The rows of an expectation list: mean, range and previous year. If several expectations name the same previous year,
+// it appears only once.
 private fun LazyListScope.erwartet(liste: List<Quartalsueberblick.Erwartung>, betrag: (Double, String) -> String) {
     val gesehen = HashSet<Double>()
     liste.forEach { e ->
@@ -376,15 +376,15 @@ private fun LazyListScope.erwartet(liste: List<Quartalsueberblick.Erwartung>, be
     }
 }
 
-// Gewinn je Aktie in der Waehrung der Erwartung, immer mit zwei Nachkommastellen.
+// EPS in the currency of the expectation, always with two decimals.
 private fun epsWert(v: Double, waehrung: String): String =
     (if (v < 0) "−" else "") + Fmt.mitSymbol(Fmt.num(abs(v), 2), Derivatives.currencySymbol(waehrung))
 
-// Umsatz in der Waehrung der Erwartung, in Kurzform.
+// Revenue in the currency of the expectation, in short form.
 private fun umsatzWert(v: Double, waehrung: String): String =
     (if (v < 0) "−" else "") + Fmt.mitSymbol(Fmt.compact(abs(v)), Derivatives.currencySymbol(waehrung))
 
-// Farbe der Abweichung einer gemeldeten Zahl gegen die Erwartung, wie bei den Ueberraschungen der Termine.
+// Color of the deviation of a reported number from the expectation, as for the surprises of the dates.
 @Composable
 private fun abweichungFarbe(abweichung: Double?): Color? = when {
     (abweichung ?: 0.0) > app.tryfolio.engine.Gewinnueberraschung.SCHWELLE -> LocalSignal.current.up
@@ -392,14 +392,14 @@ private fun abweichungFarbe(abweichung: Double?): Color? = when {
     else -> null
 }
 
-// Kalendertag eines Zeitpunkts in New York, dem Heimatplatz der Termine von Yahoo.
+// Calendar day of a time in New York, the home venue of the Yahoo dates.
 private fun nyTag(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(NEW_YORK).toLocalDate()
 
-// Kalendertag eines Zeitpunkts in der Ortszeit dessen, der die App nutzt.
+// Calendar day of a time in the local time of whoever uses the app.
 private fun hierTag(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
-// Ein Bewertungspunkt als Satz; die Waehrung kommt aus der Erwartung, aus der die Werte stammen: Spanne und
-// Schaetzung von Yahoo, Gewinn aus der Erwartung mit Vorjahr, gemeldete Zahlen vom Kalender.
+// A valuation point as a sentence; the currency comes from the expectation the values come from: range and
+// estimate from Yahoo, earnings from the expectation with previous year, reported figures from the calendar.
 private fun punktSatz(p: Quartalsueberblick.Punkt, ue: Quartalsueberblick.Ueberblick): String {
     val yahoo = ue.gewinn.firstOrNull { it.quelle == Quelle.YAHOO }?.waehrung ?: "USD"
     val gewinn = ue.gewinn.firstOrNull { it.mittel != null && it.vorjahr != null }?.waehrung ?: "USD"

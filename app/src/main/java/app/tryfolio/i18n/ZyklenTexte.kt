@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des Blatts Zyklen (0.88) in Maerkte und der Zeile Zyklus auf der Wertpapierseite. Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht beide Sprachen. Erklaerungen stehen hinter dem Antippen der Kennzahl.
+// Texts of the Zyklen sheet (0.88) in Maerkte and of the cycle line on the security page. One key per text,
+// placeholders {0}, {1}; the test compares both languages. Explanations are behind tapping the metric.
 internal object ZyklenTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,13 +17,13 @@ internal object ZyklenTexte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Blatt
+        // Sheet
         "titel" to "Zyklen",
         "laedt" to "Die Reihen werden geladen",
         "fehlt" to "Die Daten sind gerade nicht erreichbar",
         "neu" to "Erneut versuchen",
         "stand" to "Stand {0}",
-        // Zeilen der Karte
+        // Rows of the card
         "l.phase" to "Phase",
         "l.seit" to "Seit",
         "l.dauer" to "Dauer bisher",
@@ -84,7 +84,7 @@ internal object ZyklenTexte {
         "z.investition.kn" to "Investitionen",
         "z.ruestung.kn" to "Rüstung",
         "ev.ukraine.k" to "Ukraine-Krieg",
-        // Erklaerungen beim Antippen
+        // Explanations on tapping
         "erk.phase" to "Die laufende Phase des Zyklus nach der festen Regel, die im Blatt Regel steht. Dieselbe Regel schneidet die ganze Reihe in Phasen. Sie bleibt für jeden Monat gleich. Das Dreieck zeigt, ob die Reihe steigt oder fällt. Die Farbe zeigt die übliche Wirkung auf Aktien insgesamt: grün günstig, rot ungünstig, gelb je nach Branche verschieden.",
         "w.gut" to "Gut für:",
         "w.schlecht" to "Schlecht für:",
@@ -98,7 +98,7 @@ internal object ZyklenTexte {
         "erk.betroffen" to "Zuerst Werte aus Depot und Beobachtungsliste, die in den Branchen des Zyklus liegen. Dann bekannte große Beispiele aus dem Katalog der App. Tippen öffnet die Aktie.",
         "erk.ereignisse" to "Ereignisse mit Datum, die den Zyklus ausgelöst, beendet oder geprägt haben. Das Datum steht in der Quelle. Die Phase damals rechnet die App aus denselben Daten.",
         "erk.grafik" to "Oben die Reihe mit grünen Bändern für steigende und roten Bändern für fallende Phasen. Unten ein Balken je abgeschlossener Phase gleicher Art, die laufende ist hervorgehoben. Die Linie zeigt den Median.",
-        // Zyklen
+        // Cycles
         "z.konjunktur.name" to "US-Konjunktur",
         "z.konjunktur.kurz" to "Expansion und Rezession nach dem NBER",
         "z.konjunktur.regel" to "Phasen nach der Datierung des NBER (National Bureau of Economic Research): Expansion vom Tief zum nächsten Hoch, Rezession vom Hoch zum Tief. Gezählt wird ab dem Tief im Oktober 1945. Schnitt und Einordnung rechnet die App aus denselben Daten.",
@@ -129,7 +129,7 @@ internal object ZyklenTexte {
         "z.ruestung.name" to "Rüstungsausgaben",
         "z.ruestung.kurz" to "Verteidigungsausgaben der Welt, USA und Europa daneben",
         "z.ruestung.regel" to "Zickzack-Regel auf den Verteidigungsausgaben der Welt in Prozent der Wirtschaftsleistung (Jahreswert, SIPRI über die Weltbank): Wendepunkt bei einem Schwung von mindestens 0,3 Prozentpunkten. USA, Europa und Deutschland stehen als Anzeichen daneben. Bei Jahreswerten bleibt die Zahl der Phasen klein.",
-        // Phasen
+        // Phases
         "ph.expansion" to "Expansion",
         "ph.rezession" to "Rezession",
         "ph.erhoehung" to "Zinserhöhung",
@@ -148,7 +148,7 @@ internal object ZyklenTexte {
         "ph.ABSCHWAECHUNG" to "Abschwächung",
         "ph.ABSCHWUNG" to "Abschwung",
         "ph.ERHOLUNG" to "Erholung",
-        // Anzeichen
+        // Indications
         "a.zinskurve" to "Zinskurve 10 Jahre minus 3 Monate",
         "a.sahm" to "Sahm-Regel (Arbeitslosenquote)",
         "a.nyfed" to "Rezessionswahrscheinlichkeit der NY Fed",
@@ -178,12 +178,12 @@ internal object ZyklenTexte {
         "a.abstand.regel" to "Regel: Wechsel bei einem Abstand unter 0,5 Punkten zur 100",
         "a.monat.regel" to "Regel: Wechsel bei einer Änderung unter 0,05 Punkten, die Richtung ist flau",
         "a.quartal.regel" to "Regel: Wechsel, wenn die Richtung über 3 Monate der des Vormonats widerspricht",
-        // Quellen und Lizenz
+        // Sources and license
         "q.fred" to "FRED, Federal Reserve Bank of St. Louis",
         "q.nber" to "NBER, Business Cycle Dating Committee",
         "q.weltbank" to "Weltbank, World Development Indicators (CC BY 4.0), Daten des SIPRI",
         "q.oecd" to "OECD, Composite Leading Indicator (über FRED)",
-        // Ereignisse: Titel und Wirkung
+        // Events: title and effect
         "ev.tonkin.t" to "Tonkin-Resolution",
         "ev.tonkin.w" to "Der Kongress gab dem Präsidenten freie Hand für den Einsatz von Streitkräften in Südostasien. Beginn der großen US-Beteiligung am Vietnamkrieg.",
         "ev.opec1973.t" to "Ölembargo der OAPEC",

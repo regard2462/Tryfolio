@@ -1,11 +1,11 @@
 package app.tryfolio.engine
 
-// US-Zwilling eines europaeischen ETFs: ein US-Fonds auf denselben oder einen sehr aehnlichen Index. Seine Bestandsliste (N-PORT)
-// ersetzt als Naeherung die fehlende Liste des europaeischen Fonds. Zuordnung ueber die ISIN; das Kuerzel gilt nur, wenn keine ISIN
-// bekannt ist und die Notierung eine Boersenendung traegt ("VWCE.DE"). Reine Rechnung ohne Netz.
+// US twin of a European ETF: a US fund on the same or a very similar index. Its holdings list (N-PORT)
+// replaces, as an approximation, the missing list of the European fund. Matching via the ISIN; the ticker only applies if no ISIN
+// is known and the listing carries an exchange suffix ("VWCE.DE"). Pure computation without network.
 object EtfZwillinge {
 
-    // ticker: US-Kuerzel; gleicherIndex: derselbe Index (Unterschiede nur bei Net- oder Gross-Rendite), sonst ein aehnlicher Index
+    // ticker: US ticker; gleicherIndex: the same index (differences only in net or gross return), otherwise a similar index
     class Zwilling(val ticker: String, val gleicherIndex: Boolean)
 
     private class Eintrag(val isin: String, val kuerzel: List<String>, val ticker: String, val gleich: Boolean)
@@ -30,15 +30,15 @@ object EtfZwillinge {
         Eintrag("IE00BM8QRY62", listOf("SPES"), "RSP", true),
         // Russell 2000
         Eintrag("IE00BJ38QD84", listOf("R2US", "ZPRR"), "IWM", true),
-        // Einzelne Laender und Regionen
+        // Individual countries and regions
         Eintrag("IE00B02KXH56", listOf("IJPN"), "EWJ", true),
         Eintrag("IE00BJ5JPG56", listOf("ICHN"), "MCHI", true),
         Eintrag("IE00BZCQB185", listOf("NDIA"), "INDA", true),
         Eintrag("IE00B53L3W79", listOf("CSSX5E", "SXR7"), "FEZ", true),
         Eintrag("IE00B53L4350", listOf("CIND", "SXRU"), "DIA", true),
         Eintrag("IE00B3VVMM84", listOf("VFEM"), "SCHE", true),
-        // Aehnlicher Index: Korea mit anderer Begrenzung, Vanguard-Weltindizes mit und ohne Nebenwerte, Europa ohne Nebenwerte,
-        // S&P-500-Sektoren mit anderer Begrenzung
+        // Similar index: Korea with a different cap, Vanguard world indexes with and without small caps, Europe without small caps,
+        // S&P 500 sectors with a different cap
         Eintrag("IE00B0M63391", listOf("IKOR"), "EWY", false),
         Eintrag("IE00B3RBWM25", listOf("VWRL"), "VT", false),
         Eintrag("IE00BK5BQT80", listOf("VWCE"), "VT", false),
@@ -52,13 +52,13 @@ object EtfZwillinge {
     private val NACH_ISIN = TABELLE.associateBy { it.isin }
     private val NACH_KUERZEL = TABELLE.flatMap { e -> e.kuerzel.map { it to e } }.toMap()
 
-    // Zwilling zu ISIN oder, ohne ISIN, zum Kuerzel einer Notierung mit Boersenendung; null, wo es keinen gibt
+    // Twin for an ISIN or, without ISIN, for the ticker of a listing with exchange suffix; null where there is none
     fun finde(isin: String, symbol: String): Zwilling? {
         val e = if (isin.isNotBlank()) NACH_ISIN[isin.trim().uppercase()]
         else symbol.substringBefore('.', "").takeIf { symbol.contains('.') }?.uppercase()?.let { NACH_KUERZEL[it] }
         return e?.let { Zwilling(it.ticker, it.gleich) }
     }
 
-    // Alle Zeilen der Tabelle (ISIN, US-Kuerzel, gleicher Index), fuer Pruefungen
+    // All rows of the table (ISIN, US ticker, same index), for checks
     internal fun zeilen(): List<Triple<String, String, Boolean>> = TABELLE.map { Triple(it.isin, it.ticker, it.gleich) }
 }

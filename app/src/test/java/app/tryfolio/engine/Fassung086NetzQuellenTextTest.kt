@@ -4,7 +4,7 @@ import app.tryfolio.i18n.NetzTexte
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Quellenbeschriftungen der Kanten: erzeugte deutsche Namen erscheinen in Englisch, gepflegte tragen nameEn.
+// source labels of the edges: generated German names appear in English, maintained ones carry nameEn.
 class Fassung086NetzQuellenTextTest {
 
     @Test fun erzeugteNamenWerdenEnglisch() {

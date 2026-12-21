@@ -1,20 +1,20 @@
 package app.tryfolio.engine
 
-// Erweiterungspunkt fuer optionale Zusatzquellen in der Rangfolge. Standardmaessig leer; Tests koennen hier
-// eigene Stufen und Quellen einhaengen, ohne Quellenrang.kt zu aendern.
+// Extension point for optional additional sources in the ranking. Empty by default; tests can hook in
+// own levels and sources here without changing Quellenrang.kt.
 object QuellenrangZusatz {
 
-    // art und klassen: wo die Stufe gilt; hinter: Quelle, hinter der sie steht (null: vor der eigenen Kursdatei, sonst ans Ende)
+    // art and klassen: where the level applies; hinter: source behind which it stands (null: before the own price file, otherwise at the end)
     data class Einhang(
         val art: Quellenrang.Datenart, val klassen: Set<Quellenrang.Klasse>, val stufe: Quellenrang.Stufe, val hinter: String? = null,
     )
 
-    // Nur fuer Tests: Zusatzstufen und Zusatzquellen setzen (null: keine)
+    // For tests only: set additional levels and additional sources (null: none)
     @Volatile internal var testEinhaenge: List<Einhang>? = null
     @Volatile internal var testQuellen: List<Quellenrang.Quelle>? = null
 
     fun einhaenge(): List<Einhang> = testEinhaenge ?: emptyList()
 
-    // Beschreibung der Zusatzquellen (Name, Zugang, Hosts fuer den Abschalter)
+    // Description of the additional sources (name, access, hosts for the kill switch)
     fun quellen(): List<Quellenrang.Quelle> = testQuellen ?: emptyList()
 }

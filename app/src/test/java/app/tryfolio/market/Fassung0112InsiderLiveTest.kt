@@ -5,8 +5,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Insider- und Stimmrechtsquellen der Laender (Hauptabruf je Quelle, soweit die App mehrere Wege hat jeder einzeln). Ablauf und Schalter:
-// KettenLiveBasis (tryfolio.live=insider). Aufgerufen wird der Code der App mit erfundenem Bezug: bekannte Grossunternehmen als Beispiel.
+// Insider and voting rights sources of the countries (main fetch per source, if the app has several paths each one separately). Procedure and switches:
+// KettenLiveBasis (tryfolio.live=insider). The app's code is called with invented context: well-known large companies as examples.
 class Fassung0112InsiderLiveTest : KettenLiveBasis() {
 
     private val netz by lazy { InsiderQuellen.netz(api) }
@@ -20,7 +20,7 @@ class Fassung0112InsiderLiveTest : KettenLiveBasis() {
     @Test fun insider() {
         assumeTrue(aktiv("insider"))
         Browserkennung.secKontakt = ""
-        // ---- USA: Nasdaq (zweiter Weg zu US-Insidern)
+        // ---- USA: Nasdaq (second path to US insiders)
         probe("insider", "Nasdaq insider-trades AAPL (api.nasdaq.com)") {
             val a = api.anfrage(NasdaqInsider.adresse("AAPL"), mapOf("Accept" to "application/json, text/plain, */*"), max = 2_000_000)
             if (!a.ok) return@probe null
@@ -28,7 +28,7 @@ class Fassung0112InsiderLiveTest : KettenLiveBasis() {
             "${r.zeilen.size} Zeilen von ${r.gelesen}, gesamt ${r.gesamt}, aeltester ${r.aeltester}"
         }
 
-        // ---- Deutschland: BaFin
+        // ---- Germany: BaFin
         var personen: List<String> = emptyList()
         probe("insider", "BaFin Directors' Dealings Suche (Seite 1, letzter Monat)") {
             val html = api.anfrage(Bafin.suchAdresse(1, Bafin.ZEITRAUM_MONAT), mapOf("Accept" to "text/html"), max = 3_000_000).takeIf { it.ok }?.text ?: return@probe null
@@ -50,7 +50,7 @@ class Fassung0112InsiderLiveTest : KettenLiveBasis() {
             "${l.size} Anteile, erster ${l.first().e}"
         }
 
-        // ---- Frankreich, Niederlande, Schweiz, Schweden
+        // ---- France, Netherlands, Switzerland, Sweden
         val von = heute.minusDays(14).toString()
         val bis = heute.toString()
         probe("insider", "FR AMF BDIF (Suche, Meldungen, PDF)", 240) {
@@ -71,7 +71,7 @@ class Fassung0112InsiderLiveTest : KettenLiveBasis() {
             liste(0, "Geschaefte", l).let { "$it, erste ${l.first().d}" }
         }
 
-        // ---- Europa je Aktie (InsiderEuropa.holen)
+        // ---- Europe per stock (InsiderEuropa.holen)
         val ab = heute.minusDays(120)
         fun eu(land: String, code: String, isin: String, firma: String, tage: Long = 120) =
             probe("insider", "$land ${firma} (InsiderEuropa)", 200) {
@@ -93,15 +93,15 @@ class Fassung0112InsiderLiveTest : KettenLiveBasis() {
             "${l.size} Treffer"
         }
 
-        // ---- Welt je Aktie (InsiderWelt.holenLand)
+        // ---- World per stock (InsiderWelt.holenLand)
         fun welt(land: String, code: String, isin: String, firma: String, tage: Long = 365) =
             probe("insider", "$land $firma (InsiderWelt)", 200) {
                 val r = InsiderWelt.holenLand(netz, land, code, isin, firma, heute, heute.minusDays(tage)) ?: return@probe null
                 liste(0, "Geschaefte", r.second).let { "$it, erste ${r.second.first().d}" }
             }
         welt("LK", "JKH.N0000", "LK0074N00003", "John Keells Holdings")
-        // Oman: Die Seite nennt nur die Halter ab 5 % mit Geschaeften des letzten Handelstags (ohne ISIN-Filter lesen); ein einzelner Wert hat oft keine Zeile.
-        // Seit 0.86 vertraut die App dem fehlenden Zwischenzertifikat von mcd.om (ZusatzVertrauen), sonst scheitert schon die Verbindung.
+        // Oman: the page only names holders from 5 % with trades of the last trading day (read without ISIN filter); a single security often has no row.
+        // Since 0.86 the app trusts the missing intermediate certificate of mcd.om (ZusatzVertrauen), otherwise the connection already fails.
         probe("insider", "OM Muscat Clearing (mcd.om, Tabelle der Halter ab 5 %)", 200) {
             val r = InsiderWelt.mcdHolen(netz, "", heute.toString()) ?: return@probe null
             if (r.isEmpty()) throw Unplausibel("Tabelle ohne lesbare Zeilen")
@@ -129,14 +129,14 @@ class Fassung0112InsiderLiveTest : KettenLiveBasis() {
         nichtPruefbar("insider", "IN NSE/BSE, HK, AU, CA SEDI", "kein Abruf im Code: nur Import von Dateien oder Link (InsiderWelt.holenLand), Dateiquellen siehe Marktdaten-Hinweise")
     }
 
-    // SEC (Zufallsadresse @example.org wie in der App); eigene Kette, weil die SEC das Tagesverzeichnis mit 403 abgelehnt hat
+    // SEC (random address @example.org as in the app); own chain, because the SEC rejected the daily index with 403
     @Test fun sec() {
         assumeTrue(aktiv("insidersec"))
         val kennung = SecInsider.kennung(Browserkennung.secKontakt) ?: throw IllegalStateException("keine SEC-Kennung")
         val sek = mapOf("User-Agent" to kennung, "Accept" to "*/*")
 
         // ---- USA: SEC
-        // Ersatzweg zuerst (0.86): die Liste der Meldungen je Emittent, falls das Tagesverzeichnis unten mit 403 antwortet und die Domain danach ruht
+        // Fallback path first (0.86): the list of filings per issuer, in case the daily index below answers with 403 and the domain is then resting
         probe("insidersec", "SEC Ersatzweg: Form-4-Nummern aus submissions (Apple, letzte 120 Tage)") {
             val j = api.anfrage("https://data.sec.gov/submissions/CIK0000320193.json", sek, max = 4_000_000).takeIf { it.ok }?.text ?: return@probe null
             val ab = LocalDate.now().minusDays(120).toString()

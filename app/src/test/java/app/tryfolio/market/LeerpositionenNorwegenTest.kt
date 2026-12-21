@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Norwegen: Leser der Gesamtliste des Short Sale Register (Finanstilsynet). Die Beispiele sind Auszuege der echten Antwort
-// vom 26.11.2026 (juengstes Ereignis zuerst), ohne Namen von Personen.
+// Norway: reader of the full list of the Short Sale Register (Finanstilsynet). The examples are excerpts of the real response
+// of 26.11.2026 (latest event first), without names of persons.
 class LeerpositionenNorwegenTest {
 
     private val heute = LocalDate.parse("2026-11-26")
@@ -47,7 +47,7 @@ class LeerpositionenNorwegenTest {
         assertEquals(Leerpositionen.WOCHEN + 1, t.verlauf.size)
         assertEquals("2026-11-26", t.verlauf.last().t)
         assertEquals("2026-11-19", t.verlauf[t.verlauf.size - 2].t)
-        // Die Summe gilt von der Meldung bis zur naechsten
+        // The sum applies from one filing to the next
         fun summe(tag: String) = t.verlauf.first { it.t == tag }.s
         assertEquals(0.0, summe("2026-10-22"), 1e-9)
         assertEquals(0.6, summe("2026-10-29"), 1e-9)
@@ -64,7 +64,7 @@ class LeerpositionenNorwegenTest {
     }
 
     @Test fun aktieOhneSummeAnEinemRasterTagFehlt() {
-        // Akastor: 0,53 Prozent nur vom 13. bis zum 19.11., kein Wochentag des Rasters liegt dazwischen
+        // Akastor: 0.53 percent only from 13. to 19.11., no weekday of the grid lies in between
         assertFalse("NO0010215684" in Leerpositionen.norwegen(probe, heute))
     }
 

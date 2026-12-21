@@ -16,11 +16,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Alarme und Mitteilungen (0.88): ungewoehnliche Bewegung, Trefferschaetzung, Abkuehlzeit, Ruhezeit, Radar, Aktionen,
-// Erinnerungen, Sitzung der US-Boerse. Alle Zahlen sind von Hand gerechnet, die Rechnung steht im Test.
+// Alarms and notifications (0.88): unusual move, hit estimate, cooldown, quiet time, radar, actions,
+// reminders, session of the US exchange. All figures are computed by hand, the calculation is in the test.
 class AlarmRadar0812Test {
 
-    // Schlusskurse aus Tagesveraenderungen (Anteil), Start bei 100
+    // Closing prices from daily changes (fraction), starting at 100
     private fun closes(returns: List<Double>): List<Double> {
         val l = ArrayList<Double>()
         var c = 100.0
@@ -34,14 +34,14 @@ class AlarmRadar0812Test {
     // ---------------------------------------------------------------- Sigma
 
     @Test fun streuungVonZwanzigWechselTagenIstDieSchwelle() {
-        // 10 mal +2 %, 10 mal -2 %: Mittel 0, mittlere quadratische Abweichung 0,0004, Wurzel 0,02
+        // 10 times +2 %, 10 times -2 %: mean 0, mean squared deviation 0.0004, root 0.02
         val s = SigmaAlarm.streuung(closes(wechsel(20)))
         assertEquals(0.02, s!!, 1e-9)
     }
 
     @Test fun zuWenigVerlaufGibtKeineStreuung() {
         assertNull(SigmaAlarm.streuung(closes(wechsel(19))))
-        // Ein Wert ohne jede Bewegung hat keine Schwankung zum Messen
+        // A security without any movement has no volatility to measure
         assertNull(SigmaAlarm.streuung(List(40) { 50.0 }))
     }
 
@@ -49,19 +49,19 @@ class AlarmRadar0812Test {
         val r = wechsel(30, 0.01) + listOf(0.03, -0.01)
         val c = closes(r)
         val tage = LongArray(c.size) { it.toLong() }
-        // Der Chart-Erklaerer rechnet am Index n-1 mit den 60 Tagen davor; hier sind es alle 31 davor
+        // The chart explainer computes at index n-1 with the 60 days before; here it is all 31 before
         val sprung = ChartEreignisse.sprunge(tage, c.toDoubleArray(), faktor = 0.0, mindest = 0.0).last { it.index == c.size - 1 }
         val schwankung = SigmaAlarm.streuung(c.dropLast(1))!!
         assertEquals(sprung.vielfaches, Math.abs(r.last()) / schwankung, 1e-9)
     }
 
     @Test fun beideSchwellenMuessenErreichtSein() {
-        // Ausgewogen: 3 Prozent und 2-fach; bei Schwankung 0,02 ist das zweite 4 Prozent
+        // Balanced: 3 percent and 2-fold; with volatility 0.02 the second is 4 percent
         assertTrue(SigmaAlarm.ausgeloest(5.0, 0.02, 3.0, 2.0))
         assertTrue(SigmaAlarm.ausgeloest(-5.0, 0.02, 3.0, 2.0))
-        // 3,5 Prozent sind 1,75-fach: zu wenig
+        // 3.5 percent are 1.75-fold: too little
         assertFalse(SigmaAlarm.ausgeloest(3.5, 0.02, 3.0, 2.0))
-        // 2,9 Prozent unter der Prozentschwelle, obwohl 2,9 / 100 / 0,01 = 2,9-fach
+        // 2.9 percent below the percentage threshold, although 2.9 / 100 / 0.01 = 2.9-fold
         assertFalse(SigmaAlarm.ausgeloest(2.9, 0.01, 3.0, 2.0))
         assertFalse(SigmaAlarm.ausgeloest(9.0, null, 3.0, 2.0))
         assertEquals(2.5, SigmaAlarm.vielfaches(5.0, 0.02), 1e-9)
@@ -75,20 +75,20 @@ class AlarmRadar0812Test {
     }
 
     @Test fun trefferschaetzungZaehltTageMitBeidenSchwellen() {
-        // 30 Wechseltage, ein Tag mit +10 %, fuenf Wechseltage: 36 Tagesveraenderungen
+        // 30 alternating days, one day with +10 %, five alternating days: 36 daily changes
         val c = closes(wechsel(30) + listOf(0.10) + wechsel(5, -0.02))
-        // Mit Sigma braucht ein Tag 20 Veraenderungen davor: Tage 21 bis 36 zaehlen (16). Der Tag mit +10 % liegt bei 31,
-        // davor 30 Wechseltage (Schwankung 0,02): 10 % >= 5 % und 0,10 >= 2 * 0,02. Die Wechseltage haben nur 2 %.
+        // With sigma a day needs 20 changes before it: days 21 to 36 count (16). The day with +10 % is at 31,
+        // before it 30 alternating days (volatility 0.02): 10 % >= 5 % and 0.10 >= 2 * 0.02. The alternating days have only 2 %.
         val mit = SigmaAlarm.treffer(c, 5.0, 2.0)
         assertEquals(1, mit.anzahl)
         assertEquals(16, mit.tage)
-        // Ohne Sigma zaehlen alle 36 Tage: 2 Prozent liegen ueber 1,5, der grosse Tag zaehlt ebenso
+        // Without sigma all 36 days count: 2 percent are above 1.5, the big day counts too
         val tagesbewegung = SigmaAlarm.treffer(c, 1.5, null)
         assertEquals(36, tagesbewegung.anzahl)
         assertEquals(36, tagesbewegung.tage)
-        // Bei 5 Prozent bleibt nur der grosse Tag
+        // At 5 percent only the big day remains
         assertEquals(1, SigmaAlarm.treffer(c, 5.0, null).anzahl)
-        // Nur die letzten 10 Tage: der grosse Tag (31) liegt darin, 36 - 10 + 1 = 27 bis 36
+        // Only the last 10 days: the big day (31) is within, 36 - 10 + 1 = 27 to 36
         val letzte = SigmaAlarm.treffer(c, 5.0, null, tage = 10)
         assertEquals(10, letzte.tage)
         assertEquals(1, letzte.anzahl)
@@ -96,22 +96,22 @@ class AlarmRadar0812Test {
 
     @Test fun wiederholungBrauchtNeuenTagOderAbkuehlzeitUndWeiterenLauf() {
         val min = 60_000L
-        // Neuer Handelstag: immer
+        // New trading day: always
         assertTrue(SigmaAlarm.wiederholungFaellig(0, 0L, 5L, 6L, 1_000L, 5.0, 5.0, 5.0))
-        // Derselbe Tag ohne Abkuehlzeit: nie
+        // The same day without cooldown: never
         assertFalse(SigmaAlarm.wiederholungFaellig(0, 0L, 6L, 6L, 1_000L * min, 5.0, 9.0, 5.0))
-        // Mit 60 Minuten: nach 30 Minuten noch nicht
+        // With 60 minutes: not yet after 30 minutes
         assertFalse(SigmaAlarm.wiederholungFaellig(60, 0L, 6L, 6L, 30 * min, 5.0, 9.0, 5.0))
-        // nach 61 Minuten, Bewegung 5,4 statt 5,0: Zuwachs 0,4 unter der halben Schwelle 2,5
+        // after 61 minutes, move 5.4 instead of 5.0: increase 0.4 below half the threshold 2.5
         assertFalse(SigmaAlarm.wiederholungFaellig(60, 0L, 6L, 6L, 61 * min, 5.0, 5.4, 5.0))
-        // 7,6 statt 5,0: Zuwachs 2,6 ab 2,5, auch gegenlaeufig (-0,2 gegen 5,0 sind 5,2)
+        // 7.6 instead of 5.0: increase 2.6 from 2.5 on, also in the opposite direction (-0.2 against 5.0 is 5.2)
         assertTrue(SigmaAlarm.wiederholungFaellig(60, 0L, 6L, 6L, 61 * min, 5.0, 7.6, 5.0))
         assertTrue(SigmaAlarm.wiederholungFaellig(60, 0L, 6L, 6L, 61 * min, 5.0, -0.2, 5.0))
-        // Ohne gemerkten Wert genuegt die Abkuehlzeit
+        // Without a remembered value the cooldown suffices
         assertTrue(SigmaAlarm.wiederholungFaellig(60, 0L, 6L, 6L, 61 * min, null, 5.0, 5.0))
     }
 
-    // ---------------------------------------------------------------- Alarmart SIGMA
+    // ---------------------------------------------------------------- Alarm type SIGMA
 
     private fun daten(aenderung: Double, streuung: Double?, heute: Long = 100L, aktuell: Boolean = true, jetzt: Long = 5_000_000L) = Alarmarten.Daten(
         kurs = 50.0, volumen = 0.0, schnitt50 = null, normalVolumen = null, exTag = null, insider = emptyList(), heute = heute, land = "US",
@@ -124,11 +124,11 @@ class AlarmRadar0812Test {
         val e = Alarmarten.pruefen(sigma, daten(5.0, 0.02))
         assertTrue(e.gemeldet)
         assertEquals("ALERT_SIGMA", e.tag)
-        // 5 Prozent / 100 / 0,02 = 2,5
+        // 5 percent / 100 / 0.02 = 2.5
         assertEquals("2.5", e.text)
         assertEquals(5.0, e.extra, 1e-9)
         assertEquals(100L, e.neu.gemeldetAm)
-        // Am selben Tag nicht noch einmal, am naechsten wieder
+        // Not again on the same day, again on the next
         assertFalse(Alarmarten.pruefen(e.neu, daten(6.0, 0.02, jetzt = 6_000_000L)).gemeldet)
         assertTrue(Alarmarten.pruefen(e.neu, daten(6.0, 0.02, heute = 101L)).gemeldet)
     }
@@ -146,7 +146,7 @@ class AlarmRadar0812Test {
         assertTrue(Alarmarten.SIGMA in Alarmarten.ALLE)
     }
 
-    // ---------------------------------------------------------------- Tagesbewegung mit Abkuehlzeit, Pause, Rueckstellen
+    // ---------------------------------------------------------------- Daily move with cooldown, pause, postpone
 
     private val jetzt0 = java.time.ZonedDateTime.of(2026, 10, 21, 14, 0, 0, 0, MarketHours.zone).toInstant().toEpochMilli()
     private val minute = 60_000L
@@ -160,13 +160,13 @@ class AlarmRadar0812Test {
         val (a1, t1) = Trading.checkAlerts(Account(alerts = listOf(bewegung)), kurs(105.5, jetzt0), jetzt0)
         assertEquals(1, t1.size)
         assertEquals(jetzt0, a1.alerts.single().letzteMeldung)
-        // Nach 30 Minuten, obwohl 11 Prozent: Abkuehlzeit
+        // After 30 minutes, although 11 percent: cooldown
         val z2 = jetzt0 + 30 * minute
         assertTrue(Trading.checkAlerts(a1, kurs(111.0, z2), z2).second.isEmpty())
-        // Nach 90 Minuten bei 106 Prozent: Zuwachs 0,5 unter 2,5
+        // After 90 minutes at 106 percent: increase 0.5 below 2.5
         val z3 = jetzt0 + 90 * minute
         assertTrue(Trading.checkAlerts(a1, kurs(106.0, z3), z3).second.isEmpty())
-        // Bei 108,5: Zuwachs 3,0 ab 2,5
+        // At 108.5: increase 3.0 from 2.5 on
         val (_, t4) = Trading.checkAlerts(a1, kurs(108.5, z3), z3)
         assertEquals(1, t4.size)
     }
@@ -179,12 +179,12 @@ class AlarmRadar0812Test {
         val einst = AlarmEinstellung().zurueckgestellt("SAP.DE", jetzt0, 120)
         val acc = Account(alerts = listOf(bewegung))
         assertTrue(Trading.checkAlerts(acc, kurs(110.0, jetzt0), jetzt0, einst).second.isEmpty())
-        // 121 Minuten spaeter ist die Pause um
+        // 121 minutes later the pause is over
         val spaeter = jetzt0 + 121 * minute
         assertEquals(1, Trading.checkAlerts(acc, kurs(110.0, spaeter), spaeter, einst).second.size)
     }
 
-    // ---------------------------------------------------------------- Einstellung
+    // ---------------------------------------------------------------- Setting
 
     @Test fun einstellungUeberstehtDasSpeichern() {
         val e = AlarmEinstellung(
@@ -194,7 +194,7 @@ class AlarmRadar0812Test {
         )
         assertEquals(e, AlarmEinstellung.lesen(e.kodieren()))
         assertEquals(AlarmEinstellung(), AlarmEinstellung.lesen(""))
-        // Kaputte Werte fallen auf die Vorgabe
+        // Broken values fall back to the default
         assertEquals(AlarmEinstellung().erinnerungMin, AlarmEinstellung.lesen("uhr=99999;stufe=7").erinnerungMin)
         assertEquals(AlarmEinstellung().radarStufe, AlarmEinstellung.lesen("stufe=7").radarStufe)
     }
@@ -207,12 +207,12 @@ class AlarmRadar0812Test {
         assertFalse(e.inRuhe(7 * 60))
         assertFalse(e.inRuhe(12 * 60))
         assertTrue(e.inRuhe(22 * 60))
-        // Am Tag: 13 bis 15 Uhr
+        // During the day: 13 to 15 o'clock
         val tag = AlarmEinstellung(ruheAn = true, ruheVon = 13 * 60, ruheBis = 15 * 60)
         assertTrue(tag.inRuhe(14 * 60))
         assertFalse(tag.inRuhe(15 * 60))
         assertFalse(tag.inRuhe(12 * 60 + 59))
-        // Aus oder gleiche Zeiten: nie
+        // Off or equal times: never
         assertFalse(e.copy(ruheAn = false).inRuhe(23 * 60))
         assertFalse(e.copy(ruheBis = 22 * 60).inRuhe(23 * 60))
     }
@@ -226,7 +226,7 @@ class AlarmRadar0812Test {
         assertTrue(stumm.stumm("B"))
         assertTrue(stumm.ruht("B", Long.MAX_VALUE - 1))
         assertFalse(stumm.wiederAn("B").ruht("B", 2_000L))
-        // Abgelaufene Pausen fallen beim naechsten Setzen weg
+        // Expired pauses are dropped at the next set
         val spaeter = stumm.zurueckgestellt("C", 1_000L + 500 * minute, 10)
         assertNull(spaeter.ruhend["A"])
     }
@@ -245,28 +245,28 @@ class AlarmRadar0812Test {
     @Test fun radarFiltertZuerstNachProzentUndBegrenztDieAbrufe() {
         val k = (1..20).map { AlarmRadar.Kandidat("S$it", "N$it", it * 0.5, 10.0) } + AlarmRadar.Kandidat("NEG", "Neg", -9.0, 10.0)
         val vor = AlarmRadar.vorfilter(k, SigmaAlarm.Stufe.AUSGEWOGEN)
-        // 3 Prozent und mehr: S6 bis S20 (15) und NEG (16); die zwoelf staerksten, der Betrag zaehlt
+        // 3 percent and more: S6 to S20 (15) and NEG (16); the twelve strongest, the absolute value counts
         assertEquals(AlarmRadar.MAX_ABRUFE, vor.size)
-        // Der Betrag zaehlt: S20 (10), S19 (9,5), dann S18 (9) und NEG (-9) in der Reihenfolge der Eingabe
+        // The absolute value counts: S20 (10), S19 (9.5), then S18 (9) and NEG (-9) in input order
         assertEquals(listOf("S20", "S19", "S18", "NEG"), vor.take(4).map { it.symbol })
         assertTrue(vor.all { Math.abs(it.aenderungPct) >= 3.0 })
     }
 
     @Test fun radarTrefferBrauchtAuchDasVielfache() {
         val k = AlarmRadar.Kandidat("X", "X", 4.0, 12.0)
-        // Ausgewogen: 4 Prozent bei Schwankung 0,015 sind 2,67-fach: ja
+        // Balanced: 4 percent with volatility 0.015 is 2.67-fold: yes
         val t = AlarmRadar.treffer(k, 0.015, SigmaAlarm.Stufe.AUSGEWOGEN)
         assertEquals(4.0 / 100.0 / 0.015, t!!.vielfaches, 1e-9)
-        // Bei Schwankung 0,025 nur 1,6-fach: nein
+        // With volatility 0.025 only 1.6-fold: no
         assertNull(AlarmRadar.treffer(k, 0.025, SigmaAlarm.Stufe.AUSGEWOGEN))
-        // Aktiv (2 Prozent, 1,5-fach) nimmt auch das
+        // Active (2 percent, 1.5-fold) takes that too
         assertNotNull(AlarmRadar.treffer(k, 0.025, SigmaAlarm.Stufe.AKTIV))
         assertFalse(AlarmRadar.buendeln(1, true))
         assertTrue(AlarmRadar.buendeln(2, true))
         assertFalse(AlarmRadar.buendeln(5, false))
     }
 
-    // ---------------------------------------------------------------- Aktionen
+    // ---------------------------------------------------------------- Actions
 
     @Test fun aktionenJeArtDerMeldung() {
         assertEquals(emptyList<AlarmAktionen.Aktion>(), AlarmAktionen.aktionen(AlarmAktionen.artZuTag("ALERT_NEWS")))
@@ -297,13 +297,13 @@ class AlarmRadar0812Test {
         assertFalse(AlarmAktionen.zeitkritisch(AlarmAktionen.zeitkritischSetzen(listOf(a, c), "AAPL", true), "MSFT"))
     }
 
-    // ---------------------------------------------------------------- Erinnerungen
+    // ---------------------------------------------------------------- Reminders
 
     @Test fun erinnerungUhrzeitIstWaehlbar() {
         val termin = LocalDate.of(2027, 2, 3).toEpochDay()
         val erwartet = LocalDate.of(2027, 2, 2).atTime(8, 30).toInstant(ZoneOffset.UTC).toEpochMilli()
         assertEquals(erwartet, Alarmarten.erinnerungsZeit(termin, 1, ZoneOffset.UTC, 8 * 60 + 30))
-        // Vorgabe bleibt 9:00
+        // Default stays 9:00
         assertEquals(LocalDate.of(2027, 2, 2).atTime(9, 0).toInstant(ZoneOffset.UTC).toEpochMilli(), Alarmarten.erinnerungsZeit(termin, 1, ZoneOffset.UTC))
         assertFalse(Alarmarten.erinnerungFaellig(termin, 1, termin - 1, erwartet - 1, ZoneOffset.UTC, 8 * 60 + 30))
         assertTrue(Alarmarten.erinnerungFaellig(termin, 1, termin - 1, erwartet, ZoneOffset.UTC, 8 * 60 + 30))
@@ -319,7 +319,7 @@ class AlarmRadar0812Test {
             ipo("Angekuendigt Corp", status = IpoKalender.Status.ANGEKUENDIGT), ipo("Ohne Kuerzel", symbol = null),
         )
         assertEquals(listOf("Gross Corp"), TerminErinnerungen.ipos(liste, 100L, 9 * 60, an).map { it.angebot.name })
-        // Vor der Uhrzeit, ausgeschaltet oder schon gemeldet: nichts
+        // Before the time, switched off or already notified: nothing
         assertTrue(TerminErinnerungen.ipos(liste, 100L, 9 * 60 - 1, an).isEmpty())
         assertTrue(TerminErinnerungen.ipos(liste, 100L, 9 * 60, an.copy(ipoErinnerung = false)).isEmpty())
         val schluessel = TerminErinnerungen.ipos(liste, 100L, 9 * 60, an).single().schluessel
@@ -329,26 +329,26 @@ class AlarmRadar0812Test {
     @Test fun makroErinnerungAmTagBisZumTermin() {
         val an = AlarmEinstellung(makroErinnerung = true, erinnerungMin = 9 * 60)
         val tag = LocalDate.of(2026, 12, 9)
-        // Fed am 9.12.2026 um 14:00 New Yorker Zeit (Winterzeit, 19:00 UTC)
+        // Fed on 9.12.2026 at 14:00 New York time (winter time, 19:00 UTC)
         val frueh = Instant.parse("2026-12-09T08:00:00Z").toEpochMilli()
         val treffer = TerminErinnerungen.makro(KalenderTermine.MAKRO, tag, frueh, 9 * 60, an)
         assertEquals(listOf(TradeCalendar.MakroArt.FED), treffer.map { it.art })
         assertEquals(Instant.parse("2026-12-09T19:00:00Z").toEpochMilli(), treffer.single().zeitpunkt)
         assertEquals("makro|FED|2026-12-09", treffer.single().schluessel)
-        // Nach dem Termin keine Erinnerung mehr
+        // After the event no more reminder
         assertTrue(TerminErinnerungen.makro(KalenderTermine.MAKRO, tag, Instant.parse("2026-12-09T20:00:00Z").toEpochMilli(), 9 * 60, an).isEmpty())
         assertTrue(TerminErinnerungen.makro(KalenderTermine.MAKRO, tag, frueh, 9 * 60, an.copy(makroErinnerung = false)).isEmpty())
     }
 
-    // ---------------------------------------------------------------- Sitzung der US-Boerse
+    // ---------------------------------------------------------------- Session of the US exchange
 
     private fun lage(iso: String) = UsSitzung.lage(Instant.parse(iso))
 
     @Test fun sitzungenImWinter() {
-        // Dienstag 8.12.2026, New York UTC-5
+        // Tuesday 8.12.2026, New York UTC-5
         assertEquals(UsSitzung.Art.VORBOERSE, lage("2026-12-08T11:35:00Z").art)
         val vor = lage("2026-12-08T11:35:00Z")
-        // 6:35 bis 9:30 sind 2 h 55 min
+        // 6:35 to 9:30 is 2 h 55 min
         assertEquals(175L, UsSitzung.minuten(Instant.parse("2026-12-08T11:35:00Z"), vor.eroeffnung!!))
         assertEquals("2 h 55 min", UsSitzung.dauerText(175))
         val reg = lage("2026-12-08T14:35:30Z")
@@ -356,32 +356,32 @@ class AlarmRadar0812Test {
         assertNull(reg.eroeffnung)
         assertEquals(Instant.parse("2026-12-08T21:00:00Z"), reg.schluss)
         assertEquals(UsSitzung.Art.NACHBOERSE, lage("2026-12-08T22:00:00Z").art)
-        // 21:00 New York: Nacht, am Mittwoch wird gehandelt
+        // 21:00 New York: night, trading takes place on Wednesday
         assertEquals(UsSitzung.Art.OVERNIGHT, lage("2026-12-09T02:00:00Z").art)
-        // 3:00 New York am Mittwoch: noch Nacht
+        // 3:00 New York on Wednesday: still night
         assertEquals(UsSitzung.Art.OVERNIGHT, lage("2026-12-09T08:00:00Z").art)
     }
 
     @Test fun sitzungImSommerUndAmWochenende() {
-        // Juli: UTC-4, 13:35 UTC sind 9:35
+        // July: UTC-4, 13:35 UTC is 9:35
         assertEquals(UsSitzung.Art.REGULAER, lage("2026-07-01T13:35:00Z").art)
         assertEquals(UsSitzung.Art.VORBOERSE, lage("2026-07-01T13:25:00Z").art)
-        // Freitag 11.12. abends: Wochenende folgt, keine Nacht
+        // Friday 11.12. in the evening: weekend follows, no night
         assertEquals(UsSitzung.Art.GESCHLOSSEN, lage("2026-12-12T02:00:00Z").art)
         val samstag = lage("2026-12-12T17:00:00Z")
         assertEquals(UsSitzung.Art.GESCHLOSSEN, samstag.art)
         assertEquals(Instant.parse("2026-12-14T14:30:00Z"), samstag.eroeffnung)
-        // Sonntag 20:00 New York (14.12. 01:00 UTC): die Nacht vor dem Montag beginnt
+        // Sunday 20:00 New York (14.12. 01:00 UTC): the night before Monday begins
         assertEquals(UsSitzung.Art.OVERNIGHT, lage("2026-12-14T01:00:00Z").art)
         assertEquals(UsSitzung.Art.GESCHLOSSEN, lage("2026-12-13T20:00:00Z").art)
     }
 
     @Test fun feiertagUndVerkuerzterTag() {
-        // Thanksgiving 26.11.2026: geschlossen, die Eroeffnung ist am Freitag um 9:30 (14:30 UTC)
+        // Thanksgiving 26.11.2026: closed, the opening is on Friday at 9:30 (14:30 UTC)
         val feiertag = lage("2026-11-26T15:00:00Z")
         assertEquals(UsSitzung.Art.GESCHLOSSEN, feiertag.art)
         assertEquals(Instant.parse("2026-11-27T14:30:00Z"), feiertag.eroeffnung)
-        // Freitag danach schliesst um 13:00 (18:00 UTC), danach Nachboerse
+        // Friday afterwards closes at 13:00 (18:00 UTC), then after-hours
         assertEquals(UsSitzung.Art.REGULAER, lage("2026-11-27T17:30:00Z").art)
         assertEquals(UsSitzung.Art.NACHBOERSE, lage("2026-11-27T18:30:00Z").art)
         assertEquals(Instant.parse("2026-11-27T18:00:00Z"), lage("2026-11-27T17:30:00Z").schluss)
@@ -394,7 +394,7 @@ class AlarmRadar0812Test {
         assertEquals("1 d", UsSitzung.dauerText(1440))
         assertEquals("1 d 1 h", UsSitzung.dauerText(1500))
         assertEquals("0 min", UsSitzung.dauerText(-5))
-        // Aufrunden: 61 Sekunden sind 2 Minuten
+        // Rounding up: 61 seconds are 2 minutes
         val a = Instant.parse("2026-12-08T11:00:00Z")
         assertEquals(2L, UsSitzung.minuten(a, a.plusSeconds(61)))
         assertEquals(0L, UsSitzung.minuten(a, a))
@@ -402,23 +402,23 @@ class AlarmRadar0812Test {
 
     @Test fun kursmitteilungAutoStartUndStopp() {
         fun sichtbar(iso: String, start: Boolean, stopp: Boolean, erw: Boolean) = UsSitzung.sichtbar(Instant.parse(iso), start, stopp, erw)
-        // 9:00 New York (14:00 UTC) am Dienstag
+        // 9:00 New York (14:00 UTC) on Tuesday
         assertTrue(sichtbar("2026-12-08T14:00:00Z", false, false, false))
         assertFalse(sichtbar("2026-12-08T14:00:00Z", true, true, false))
         assertTrue(sichtbar("2026-12-08T14:00:00Z", true, true, true))
         assertFalse(sichtbar("2026-12-08T14:00:00Z", true, false, false))
         assertTrue(sichtbar("2026-12-08T22:00:00Z", true, false, false))
-        // 17:00 New York: nach Handelsschluss
+        // 17:00 New York: after the close
         assertFalse(sichtbar("2026-12-08T22:00:00Z", true, true, false))
         assertTrue(sichtbar("2026-12-08T22:00:00Z", true, true, true))
         assertFalse(sichtbar("2026-12-08T22:00:00Z", false, true, false))
         assertTrue(sichtbar("2026-12-08T14:00:00Z", false, true, false))
-        // Samstag: mit Auto-Start nie
+        // Saturday: never with auto-start
         assertFalse(sichtbar("2026-12-12T16:00:00Z", true, false, true))
         assertTrue(sichtbar("2026-12-12T16:00:00Z", false, true, true))
     }
 
-    // ---------------------------------------------------------------- Texte
+    // ---------------------------------------------------------------- Texts
 
     @Test fun buchungstexteInBeidenSprachen() {
         assertEquals(

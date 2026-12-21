@@ -2,8 +2,8 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.Settings
 
-// Werte der Einstellungen, die in keinen Fehlerbericht gehoeren (Zugaenge, Tokens, Adressen, Kontakt, Namen), und der Name der App
-// im Bericht. Der Test FehlerberichtTest vergleicht die Liste mit den Feldern von Settings und wird rot, wenn ein neues Feld fehlt.
+// values of the settings that do not belong in any error report (credentials, tokens, addresses, contact, names), and the app's name
+// in the report. The test FehlerberichtTest compares the list with the fields of Settings and turns red when a new field is missing.
 object FehlerberichtFassung {
     const val APP_NAME = "Tryfolio"
 
@@ -14,7 +14,7 @@ object FehlerberichtFassung {
         s.bskyHandle, s.bskyAppPasswort, s.erklaererAdresse, s.keyErklaerer, s.flexToken, s.flexAbfrage,
     )
 
-    // Namen dieser Felder, damit der Test sie mit den Feldern von Settings vergleichen kann
+    // names of these fields so that the test can compare them with the fields of Settings
     val FELDER: List<String> = listOf(
         "ownerName", "taxId", "keyGuardian", "keyFinnhub", "keyAlphaVantage", "keyDeepl", "keyFec", "keyUspto", "keyDol",
         "keyAgsi", "keyDart", "keyEntsoe", "keyMetaculus", "polyAdresse", "secKontakt", "keyRedditId", "keyRedditSecret",

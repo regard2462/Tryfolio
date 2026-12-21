@@ -10,11 +10,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-// [Globale Institutionen 0.81] Infokarten zu UN, WHO, IWF, WTO und weiteren Institutionen, gebuendelt in
-// assets/globus/institutionen.json (tools/politik/institutionen.py). Felder je Karte:
-//   id, k Kurzname, g Gruppe, n Name, z Zweck, a Kernaussage fuer Anleger, s Sitz, y Gruendung, w Webseite,
-//   l Leitung {a Amt, n Name}, t Termine und Berichte, m Mitglieder (ISO alpha-3), mn Zahl der Mitglieder.
-// Texte stehen als einfacher Text oder als {"de":..,"en":..}.
+// [Global institutions 0.81] Info cards on UN, WHO, IMF, WTO and other institutions, bundled in
+// assets/globus/institutionen.json (tools/politik/institutionen.py). Fields per card:
+//   id, k short name, g group, n name, z purpose, a key statement for investors, s seat, y founding, w website,
+//   l leadership {a office, n name}, t dates and reports, m members (ISO alpha-3), mn number of members.
+// Texts are either plain text or {"de":..,"en":..}.
 object Institutionen {
     const val DATEI = "globus/institutionen.json"
 
@@ -45,10 +45,10 @@ object Institutionen {
 
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
-    // Nur Adressen mit https werden uebernommen: die App oeffnet nichts anderes
+    // Only addresses with https are taken over: the app opens nothing else
     private fun adresse(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
 
-    // Eine Datei ohne Karte ist ungueltig (eine leere Antwort darf die eingebaute Datei nie ersetzen).
+    // A file without a card is invalid (an empty response must never replace the built-in file).
     fun lesen(text: String): Datei? = runCatching {
         val w = json.parseToJsonElement(text).jsonObject
         val karten = (w["o"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -63,7 +63,7 @@ object Institutionen {
                 if (amt == null && n == null) null else Leitung(amt, n)
             }
             val alle = (o["m"] as? JsonArray).orEmpty().mapNotNull { it.str()?.takeIf { a -> a.length == 3 } }
-            // Ausgetretene Mitglieder (Stand der Datei kann aelter sein) zaehlen nicht mehr
+            // Members that have withdrawn (the file's state may be older) no longer count
             val weg = AUSTRITTE[id].orEmpty()
             val mit = alle.filter { it !in weg }
             Karte(
@@ -79,13 +79,13 @@ object Institutionen {
         if (karten.isEmpty()) null else Datei(w["stand"].str().orEmpty(), quellen, karten)
     }.getOrNull()
 
-    // Karten, in denen ein Land (alpha-3) Mitglied ist, in der Reihenfolge der Datei
-    // Die Fed ist eine Behoerde und keine Mitgliedschaft: sie steht nicht unter "Mitglied in"
+    // Cards in which a country (alpha-3) is a member, in the order of the file
+    // The Fed is an authority and not a membership: it is not listed under "Mitglied in" (member of)
     fun vonLand(d: Datei, a3: String): List<Karte> = d.karten.filter { a3 in it.mitglieder3 && it.id != "fed" }
 
-    // Austritt der USA aus der Weltgesundheitsorganisation, wirksam seit 22.01.2026
+    // Withdrawal of the USA from the World Health Organization, effective since 22.01.2026
     private val AUSTRITTE: Map<String, Set<String>> = mapOf("who" to setOf("USA"))
 
-    // "Leitung: Generalsekretaer Name": Amt und Name, soweit vorhanden
+    // "Leitung: Generalsekretaer Name" (leadership: secretary-general name): office and name, as far as available
     fun leitungText(l: Leitung, deutsch: Boolean): String = listOfNotNull(l.amt?.je(deutsch), l.name).joinToString(" ")
 }

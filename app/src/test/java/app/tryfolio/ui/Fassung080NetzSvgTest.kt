@@ -12,7 +12,7 @@ import org.junit.Test
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 
-// Netz als SVG: gueltiges XML, Anzahl der Kaesten und Kanten, Escaping, Strichelung, viewBox, Dateiname, Logo als PNG.
+// Network as SVG: valid XML, number of boxes and edges, escaping, dashing, viewBox, file name, logo as PNG.
 class Fassung080NetzSvgTest {
 
     private fun parse(svg: String): Document =
@@ -57,7 +57,7 @@ class Fassung080NetzSvgTest {
     @Test
     fun viewBoxUmfasstNetzMitRand() {
         val d = parse(svgSchreiben(netz()))
-        // Rand 24 * Dichte 2 = 48
+        // Margin 24 * density 2 = 48
         assertEquals("-18 -28 456 226", d.documentElement.getAttribute("viewBox"))
         assertEquals("228", d.documentElement.getAttribute("width"))
         assertEquals("113", d.documentElement.getAttribute("height"))
@@ -111,7 +111,7 @@ class Fassung080NetzSvgTest {
         assertEquals("tryfolio-netz-netz-2026-11-13.svg", netzSvgDateiname("///", "2026-11-13"))
     }
 
-    // Kleiner PNG-Leser fuer den Test (javax.imageio fehlt in den Android-Unit-Tests): Farbtyp 2/6, 8 Bit, Filter 0
+    // Small PNG reader for the test (javax.imageio is missing in the Android unit tests): color type 2/6, 8 bit, filter 0
     private class Png(val width: Int, val height: Int, val px: IntArray) { fun getRGB(x: Int, y: Int) = px[y * width + x] }
 
     private fun png(adresse: String): Png {
@@ -153,7 +153,7 @@ class Fassung080NetzSvgTest {
         assertEquals(0xFFFF0000.toInt(), bild.getRGB(0, 0))
         assertEquals(0x8000FF00.toInt(), bild.getRGB(1, 0))
 
-        // Deckende Pixel als RGB
+        // Opaque pixels as RGB
         val rgb = logoDatenAdresse(LogoFeld(2, 2, IntArray(4) { 0xFF0000FF.toInt() }))
         val b2 = png(rgb)
         assertEquals(0xFF0000FF.toInt(), b2.getRGB(1, 1))

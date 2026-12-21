@@ -1,11 +1,11 @@
 package app.tryfolio.market
 
-// Beitraege von Donald Trump auf Truth Social als Schlagzeilen: alle im Reiter Trump, unter Alle nur die mit Themen.
-// Ueberschrift ist der erste Satz, der ganze Beitrag steht im Blatt. Genannte Unternehmen kommen aus dem Katalog
-// der App (nur grosse US-Werte mit eindeutigem Namen).
-// Themen gibt es nur bei Marktbezug (Zoelle, Handel, Notenbank, Boerse, Konjunkturdaten, Energie, Krypto, Steuern, Dollar,
-// Gesetze und Verordnungen, Branchen, Geopolitik, genannte Unternehmen). Lokalpolitik, Namensstreit, Glueckwuensche, Personalien
-// und Wahlkampf bekommen keine Themen; damit sind sie auch nie wichtig (Wichtig.bewerten liest nur diese Themen).
+// Donald Trump's posts on Truth Social as headlines: all in the Trump tab, under Alle only those with topics.
+// The heading is the first sentence, the whole post is in the sheet. Named companies come from the app's
+// catalogue (only large US securities with an unambiguous name).
+// Topics exist only with a market connection (tariffs, trade, central bank, stock market, economic data, energy, crypto, taxes, dollar,
+// laws and regulations, sectors, geopolitics, named companies). Local politics, disputes over names, congratulations, personnel matters
+// and campaigning get no topics; so they are never important either (Wichtig.bewerten reads only these topics).
 object TruthNews {
 
     val THEMEN: List<Pair<String, Regex>> = listOf(
@@ -69,7 +69,7 @@ object TruthNews {
         ),
     )
 
-    // Namen, die zugleich gewoehnliche Woerter, Orte oder Familiennamen sind; sie zaehlen nicht als Unternehmen.
+    // Names that are also ordinary words, places or surnames; they do not count as companies.
     private val KEINE_FIRMA = setOf(
         "Target", "Visa", "Block", "Match", "Shell", "Gap", "Booking", "Progressive", "Travelers", "Allstate", "Southern", "Dominion",
         "Republic", "American", "General", "United", "Union", "First", "Public", "Global", "National", "Trade", "Energy", "Caterpillar",
@@ -77,7 +77,7 @@ object TruthNews {
         "Ross", "Waters", "Hess", "Jacobs", "Franklin", "Cooper", "Henry", "Wynn", "Nasdaq", "Dow",
     )
 
-    // Unternehmensnamen fuer die Erkennung: Aktien der grossen US-Indizes aus dem Katalog, ein Wort ab vier Buchstaben.
+    // Company names for recognition: stocks of the large US indices from the catalogue, one word of at least four letters.
     fun firmen(): List<String> {
         val k = Catalog.loaded() ?: return emptyList()
         return k.aktien.filter { a -> a.x.any { it == "SP500" || it == "NDX" || it == "DJIA" } }
@@ -85,8 +85,8 @@ object TruthNews {
             .distinct()
     }
 
-    // Starke Stichworte machen einen Beitrag allein wichtig. Schwache wie economy, military oder Steuern kommen in
-    // politischen Beitraegen staendig vor; sie zaehlen erst zu zweit (verschiedene Themen) und nicht in Schimpfbeitraegen.
+    // Strong keywords make a post important on their own. Weak ones such as economy, military or taxes constantly occur in
+    // political posts; they count only in pairs (different topics) and not in rants.
     private val STARK = Regex(
         "(?i)\\btariffs?\\b|\\bimport (taxes|tax|duties)\\b|\\bfederal reserve\\b|\\bthe fed\\b|\\bfed chair\\b|\\bpowell\\b|" +
             "\\binterest rates?\\b|\\brate cuts?\\b|\\bmortgage rates?\\b|\\bstock markets?\\b|\\bdow jones\\b|\\bs&p\\b|\\bnasdaq\\b|" +
@@ -104,14 +104,14 @@ object TruthNews {
             "\\bdefense (budget|spending)\\b"
     )
 
-    // Wahlempfehlungen zaehlen immer dieselben Punkte auf (Strong Military, Lower Taxes): nie ein Thema
+    // Endorsements always list the same points (Strong Military, Lower Taxes): never a topic
     private val EMPFEHLUNG = Regex("(?i)\\bendorsement\\b|\\bendorse\\b|\\bhas my complete\\b|\\bvote for\\b|\\bprimary (election|race|challenge\\w*)\\b|" +
         "\\bin the primary\\b|\\bre-?election\\b")
 
-    // Schimpf auf Medien und Gegner nennt nebenbei Steuern, Krieg und Wirtschaft: schwache Stichworte zaehlen dort nicht
+    // Rants against media and opponents mention taxes, war and the economy in passing: weak keywords do not count there
     private val POLEMIK = Regex("(?i)\\b(fake news|failing|lowlife|loser|deranged|dumocrats?|crooked|radical left|radical democrats?|disgrace|hoax|witch hunt|communists?|rinos?)\\b")
 
-    // Werbung fuer Sendungen und Interviews, Gruesse und Glueckwuensche
+    // Advertising for shows and interviews, greetings and congratulations
     private val WERBUNG = Regex(
         "(?i)\\b(tonight at|show\\b.{0,20}\\btonight|tune in|watch (it|now|live)|must (read|see|watch)|will be (doing|interviewed|on)|interview(ed)?|" +
             "\\d{1,2}(:\\d\\d)? ?(am|pm) et)\\b"
@@ -121,8 +121,8 @@ object TruthNews {
             "\\bhappy (thanksgiving|birthday|new year|easter|fourth of july|christmas)\\b"
     )
 
-    // Konkreter Marktgegenstand: Zoll oder Sanktion mit Ziel, Zins oder Steuer mit Satz, Boersenbewegung, Rohstoffpreis, Blockade
-    // mit Land, benanntes Gesetz. Nur dann gilt ein Schimpf-, Werbe- oder Grusspost mit starkem Stichwort als wichtig.
+    // Concrete market subject: tariff or sanction with a target, interest rate or tax with a rate, stock market move, commodity price, blockade
+    // with a country, named law. Only then does a rant, advertising or greeting post with a strong keyword count as important.
     private val KONKRET = Regex(
         "(?i)\\b(tariffs?|sanctions?|duties|embargo)\\b.{0,30}\\b(on|against)\\b|" +
             "\\b(impos\\w+|rais\\w+|doubl\\w+|cut\\w*|lift\\w*|lower\\w*)\\b.{0,30}\\b(tariffs?|sanctions?|interest rates?|rates|taxes)\\b|" +
@@ -138,8 +138,8 @@ object TruthNews {
     private val PARTEI_KUERZEL = Regex("^ ?[RD]\\)")
     private val firmaRx = java.util.concurrent.ConcurrentHashMap<String, Regex>()
 
-    // Ob der Text das Unternehmen nennt: der Name oder seine Grossschreibung als ganzes Wort. Steht davor ein grossgeschriebenes
-    // Wort (Gerald Ford, Maxine Waters) oder dahinter ein Parteikuerzel (Ford R), ist es eine Person.
+    // Whether the text names the company: the name or its upper-case form as a whole word. If a capitalised word precedes it
+    // (Gerald Ford, Maxine Waters) or a party abbreviation follows it (Ford R), it is a person.
     private fun nenntFirma(text: String, firma: String): Boolean {
         val rx = firmaRx.getOrPut(firma) {
             Regex("(?<![A-Za-z])(?:" + Regex.escape(firma) + "|" + Regex.escape(firma.uppercase()) + "|" +
@@ -151,7 +151,7 @@ object TruthNews {
         }
     }
 
-    // Schluessel aus THEMEN und firma:Name fuer genannte Unternehmen; leer, wenn der Beitrag keinen Marktbezug hat.
+    // Keys from THEMEN and firma:Name for named companies; empty if the post has no market connection.
     fun themen(text: String, firmen: List<String>): List<String> {
         if (EMPFEHLUNG.containsMatchIn(text)) return emptyList()
         val aus = ArrayList<String>()
@@ -160,19 +160,19 @@ object TruthNews {
         Regex("\\$([A-Z]{1,5})\\b").findAll(text).forEach { aus += "firma:" + it.groupValues[1] }
         val themen = aus.distinct()
         val firma = themen.any { it.startsWith("firma:") }
-        // Schimpf-, Werbe- und Grussposts: auch starke Stichworte zaehlen nur mit konkretem Marktgegenstand
+        // Rant, advertising and greeting posts: strong keywords too count only with a concrete market subject
         val gedaempft = POLEMIK.containsMatchIn(text) || WERBUNG.containsMatchIn(text) || GRUSS.containsMatchIn(text)
         val wichtig = if (gedaempft) firma || KONKRET.containsMatchIn(text) else STARK.containsMatchIn(text) || firma || themen.size >= 2
         return if (wichtig) themen.take(6) else emptyList()
     }
 
-    // Erster Satz des ersten Absatzes, ungekuerzt.
+    // First sentence of the first paragraph, not shortened.
     fun ueberschrift(text: String): String {
         val erste = text.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         return Regex("^(.{25,}?[.!?])(\\s|$)").find(erste)?.groupValues?.get(1)?.trim() ?: erste
     }
 
-    // Schlagzeilen aus dem Feed des Archivs; Beitraege ohne Text (nur Bild oder Video) und geloeschte entfallen.
+    // Headlines from the archive's feed; posts without text (only image or video) and deleted ones are dropped.
     fun eintraege(xml: String, q: Rss.Quelle): List<Rss.Eintrag> {
         val firmen = firmen()
         return TruthArchiv.lesen(xml).filter { !it.geloescht && it.text.isNotBlank() }.map { b ->

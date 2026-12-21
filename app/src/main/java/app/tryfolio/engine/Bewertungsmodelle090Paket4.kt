@@ -3,69 +3,70 @@ package app.tryfolio.engine
 import java.time.LocalDate
 import kotlin.math.pow
 
-// [0.90] Bewertung Paket 4 und 5 (Uebernahmen aus der Gegenrecherche, nach Faktencheck 07 und 08): Forward-KGV, Dividendenrendite-Theorie nach Weiss,
-// Total-Payout-Modell, Graham-NNWC, normalisierter Gewinn, 10-Cap, Payback Time, Lao Tang, Sticker Price, PR-Ratio sowie die Zeilen ohne Spannenwert
-// (erwartete Rendite, Rule of X, Franchise Value). Alle Modelle rechnen mit dem zentralen Kostensatz (Kapitalkosten.kt), fehlende Eingaben ergeben keinen
-// Wert, nie eine Null. Welches Modell bei welcher Gattung zaehlt, sagt allein Bewertungsrouter. Reine Rechnung ohne Netz.
+// [0.90] Valuation package 4 and 5 (adoptions from the counter-research, after fact checks 07 and 08): forward P/E, Weiss dividend yield theory,
+// total payout model, Graham NNWC, normalized earnings, 10-Cap, Payback Time, Lao Tang, Sticker Price, PR ratio and the rows without a range value
+// (expected return, Rule of X, Franchise Value). All models compute with the central cost rate (Kapitalkosten.kt), missing inputs yield no
+// value, never a zero. Which model counts for which category is stated by Bewertungsrouter alone. Pure computation without network.
 object Bewertungsmodelle090Paket4 {
 
-    // ---------------------------------------------------------------- Konstanten
+    // ---------------------------------------------------------------- Constants
 
-    // Total Payout: Ausschuettung (Dividenden plus Netto-Rueckkaeufe) am Gewinn mindestens und hoechstens in Prozent. Rueckkaeufe duerfen den Gewinn kurz
-    // uebersteigen (Apple 2026: Dividenden 15,7 und Rueckkaeufe 86,4 Mrd. bei 132 Mrd. Gewinn), ueber 120 % ist der Wert nicht tragfaehig. Eigene Wahl der App.
+    // Total payout: payout (dividends plus net buybacks) relative to earnings, at least and at most in percent. Buybacks may briefly exceed
+    // earnings (Apple 2026: dividends 15.7 and buybacks 86.4 billion on 132 billion earnings), above 120 % the value is not sustainable. The
+    // app's own choice.
     const val TP_QUOTE_MIN = 25.0
     const val TP_QUOTE_MAX = 120.0
-    // Jahre, ueber die die Netto-Rueckkaeufe gemittelt werden (sie schwanken), und die Mindestzahl davon mit Angabe
+    // Years over which net buybacks are averaged (they fluctuate), and the minimum number of them with a figure
     const val TP_JAHRE = 3
     const val TP_JAHRE_MIN = 2
 
-    // Weiss: Mindestzahl Kalenderjahre in Folge mit Dividende und Ausschuettungsquote hoechstens (Prozent), nach Auftrag und AAII-Artikel
-    // (Weiss verlangt 25 Jahre ununterbrochene Dividende fuer Blue Chips, die App fuenf)
+    // Weiss: minimum number of consecutive calendar years with dividend, and payout ratio at most (percent), per the task and the AAII article
+    // (Weiss requires 25 years of uninterrupted dividends for blue chips, the app five)
     const val WEISS_JAHRE_MIN = 5
     const val WEISS_AUSSCHUETTUNG_MAX = 80.0
 
-    // Graham-NNWC (verbreitete Abschlaege, kein Primaertext von Graham): Forderungen 75 %, Vorraete 50 % des Buchwerts
+    // Graham NNWC (common haircuts, no primary text by Graham): receivables 75 %, inventories 50 % of book value
     const val NNWC_FORDERUNGEN = 0.75
     const val NNWC_VORRAETE = 0.5
 
-    // Normalisierter Gewinn: mindestens so viele Jahre mit Umsatz und Gewinn, Abstand zweier Stichtage in Tagen mindestens (SEC liefert Quartale)
+    // Normalized earnings: at least this many years with revenue and earnings, gap between two reference dates in days at least (SEC delivers quarters)
     const val NORM_JAHRE_MIN = 7
     const val NORM_ABSTAND_TAGE = 340L
 
-    // 10-Cap (Phil Town): Owner Earnings durch 10 % Rendite
+    // 10-Cap (Phil Town): owner earnings divided by 10 % yield
     const val ZEHN_CAP_RENDITE = 10.0
 
-    // Payback Time (Phil Town): in acht Jahren soll der kumulierte freie Cashflow den Kaufpreis erreichen
+    // Payback Time (Phil Town): within eight years the cumulative free cash flow should reach the purchase price
     const val PAYBACK_JAHRE = 8
 
-    // Lao Tang: Jahre der Fortschreibung, Kaufgrenze, Verkaufsgrenze (Anteil des Zielwerts und Kurs-Gewinn-Verhaeltnis), Abschlag bei hoher Verschuldung.
-    // Die Quelle nennt "hoch verschuldet" ohne Zahl: die Schwelle (Finanzschulden durch Bilanzsumme) ist eine eigene Wahl der App.
+    // Lao Tang: years of projection, buy limit, sell limit (share of target value and price-earnings ratio), discount for high debt.
+    // The source says "highly indebted" without a number: the threshold (financial debt divided by total assets) is the app's own choice.
     const val LAO_JAHRE = 3
     const val LAO_KAUF = 0.5
     const val LAO_VERKAUF = 1.5
     const val LAO_VERKAUF_KGV = 50.0
     const val LAO_ABSCHLAG_SCHULDEN = 0.7
     const val LAO_SCHULDEN_HOCH = 0.4
-    // Der sichere Zins im Nenner mindestens so hoch (Prozent): bei 0,5 % wuerde der Zielwert das Zweihundertfache des Cashflows
+    // The safe rate in the denominator at least this high (percent): at 0.5 % the target value would be two hundred times the cash flow
     const val LAO_ZINS_MIN = 1.0
 
-    // Sticker Price (Phil Town): Jahre, Mindestrendite, Kaufgrenze, Obergrenze des Wachstums. Town nennt keine Obergrenze: 15 % ist eine eigene Vorsicht (wie die Historie der Modelle; bei 25 % stand Microsoft beim 2,6-Fachen des Kurses).
+    // Sticker Price (Phil Town): years, minimum return, buy limit, growth cap. Town names no cap: 15 % is the app's own caution (like the models' history; at 25 % Microsoft stood at 2.6 times the price).
     const val STICKER_JAHRE = 10
     const val STICKER_RENDITE = 15.0
     const val STICKER_KAUF = 0.5
     const val STICKER_WACHSTUM_MAX = 15.0
 
-    // Erwartete Rendite: Jahre der Fortschreibung, Wachstum begrenzt wie die Historie der Modelle (0 bis 15 Prozent)
+    // Expected return: years of projection, growth bounded like the models' history (0 to 15 percent)
     const val RENDITE_JAHRE = 5
 
-    // ---------------------------------------------------------------- Hilfen
+    // ---------------------------------------------------------------- Helpers
 
     private fun ok(x: Double?): Double? = x?.takeIf { it.isFinite() }
 
     private fun nicht(m: Bewertungsmodelle085.Modell, g: Bewertungsmodelle085.Grund, a: List<Bewertungsmodelle085.Annahme> = emptyList()) =
         Bewertungsmodelle085.Ergebnis(m, null, a, false, g)
 
-    // nebenwert: der Wert zaehlt nicht in die Spanne
+    // nebenwert: the value does not count toward the range
     private fun mit(m: Bewertungsmodelle085.Modell, wert: Double, a: List<Bewertungsmodelle085.Annahme>, nebenwert: Boolean = false): Bewertungsmodelle085.Ergebnis =
         if (wert.isFinite() && wert > 0.0) Bewertungsmodelle085.Ergebnis(m, wert, a, true, null, nebenwert)
         else nicht(m, Bewertungsmodelle085.Grund.WERT_NEGATIV, a)
@@ -79,18 +80,18 @@ object Bewertungsmodelle090Paket4 {
         return med to grund
     }
 
-    // [0.90] Jahre, aus denen der KGV-Median stammt (Annahme JAHRE des KGV-Modells); null ohne Median
+    // [0.90] Years the P/E median comes from (assumption JAHRE of the P/E model); null without a median
     private fun kgvJahre(e: Bewertungsmodelle.Eingabe): Double? =
         Bewertungsmodelle.kgvHistorie(e).annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.JAHRE }?.wert
 
-    // Dividende je Aktie der letzten zwoelf Monate: Angabe der Quelle, sonst Kurs mal Rendite; null ohne Dividende
+    // Dividend per share of the last twelve months: the source's figure, otherwise price times yield; null without a dividend
     private fun dividendeTtm(e: Bewertungsmodelle.Eingabe): Double? {
         e.dividendeJeAktie?.takeIf { it > 0.0 && it.isFinite() }?.let { return it }
         val k = e.kurs?.takeIf { it > 0.0 && it.isFinite() } ?: return null
         return (e.dividendenrendite.takeIf { it > 0.0 && it.isFinite() } ?: return null).let { k * it / 100.0 }
     }
 
-    // Ausschuettungsquote in Anteilen: Angabe der Quelle, sonst Dividende durch Gewinn des letzten Abschlusses
+    // Payout ratio as a fraction: the source's figure, otherwise dividend divided by earnings of the last annual report
     private fun ausschuettung(e: Bewertungsmodelle.Eingabe): Double? {
         if (e.ausschuettung.isFinite() && e.ausschuettung in 1.0..100.0) return e.ausschuettung / 100.0
         val l = letztes(e) ?: return null
@@ -99,9 +100,9 @@ object Bewertungsmodelle090Paket4 {
         return (d / n).coerceIn(0.0, 1.0)
     }
 
-    // Kalenderjahre in Folge mit mindestens einem Ex-Tag, vom juengsten Jahr rueckwaerts. Das laufende Jahr zaehlt, wenn es schon einen Ex-Tag hat, sonst
-    // beginnt die Zaehlung im Vorjahr. exTageMs: Ex-Tage in Millisekunden.
-    // Handrechnung: Ex-Tage in 2021, 2022, 2023, 2025, 2026, jetzt 2026: 2026, 2025 gezaehlt, 2024 fehlt: 2 Jahre.
+    // Consecutive calendar years with at least one ex-date, counting back from the latest year. The current year counts if it already has an ex-date,
+    // otherwise counting starts in the previous year. exTageMs: ex-dates in milliseconds.
+    // Hand calculation: ex-dates in 2021, 2022, 2023, 2025, 2026, now 2026: 2026, 2025 counted, 2024 missing: 2 years.
     fun jahreInFolge(exTageMs: List<Long>, jetztMs: Long): Int {
         fun jahr(ms: Long) = LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L)).year
         val jahre = exTageMs.map { jahr(it) }.toSet()
@@ -113,22 +114,25 @@ object Bewertungsmodelle090Paket4 {
         return n
     }
 
-    // ---------------------------------------------------------------- Modelle in der Spanne und Nebenwerte
+    // ---------------------------------------------------------------- Models in the range and secondary values
 
-    // Alle Modelle dieses Pakets in der Reihenfolge der Anzeige
+    // All models of this package in display order
     fun modelle(e: Bewertungsmodelle.Eingabe): List<Bewertungsmodelle085.Ergebnis> = listOf(
         forwardKgv(e), totalPayout(e), weiss(e), nnwc(e), normalisierterGewinn(e), zehnCap(e), paybackZeit(e), laoTang(e), stickerPreis(e), prRatio(e),
     )
 
-    // Forward-KGV (Liu, Nissim und Thomas, Journal of Accounting Research 40(1), 2002: Vielfache auf erwartete Gewinne bewerten genauer als auf vergangene,
+    // Forward P/E (Liu, Nissim and Thomas, Journal of Accounting Research 40(1), 2002: multiples on expected earnings value more accurately
+    // than on past ones,
     // https://business.columbia.edu/sites/default/files-efs/pubfiles/318/Equity_Valuation_Using_Multiples.pdf):
-    //   Wert je Aktie = erwarteter Gewinn je Aktie des naechsten Jahres mal angemessenes Vorwaerts-KGV.
-    // [0.90] Das angemessene Vorwaerts-KGV ist der eigene Median der Seite (nachlaufendes KGV, Band der eigenen Geschichte) auf Vorwaertsbasis gebracht:
-    // Median mal Gewinn heute durch Gewinn naechstes Jahr, hoechstens der Median selbst. Ein nachlaufendes Vielfaches auf einen Gewinn von morgen
-    // zu legen zaehlte das Wachstum doppelt (Apple 371 $, Microsoft 867 $ bei Kursen von 340 und 430 $). Waechst der Gewinn, gleicht der Wert damit dem KGV-Modell
-    // der Historie; faellt er, liegt der Wert darunter (der erwartete Gewinn gilt mit dem Median selbst). Der erwartete Gewinn ist Kurs durch das erwartete
-    // KGV der Quelle (damit stimmt die Waehrung mit dem Kurs ueberein).
-    // Handrechnung: Kurs 100, erwartetes KGV 20 gleich Gewinn 5, Gewinn heute 4, Median-KGV 15: Vorwaerts-KGV 15 mal 4 durch 5 gleich 12, Wert 60.
+    //   value per share = expected EPS of next year times appropriate forward P/E.
+    // [0.90] The appropriate forward P/E is the page's own median (trailing P/E, band of own history) brought to a forward basis:
+    // median times earnings today divided by earnings next year, at most the median itself. Applying a trailing multiple to tomorrow's earnings
+    // would count growth twice (Apple $371, Microsoft $867 at prices of $340 and $430). If earnings grow, the value thus equals the P/E model
+    // of the history; if they fall, the value is below it (the expected earnings apply with the median itself). Expected earnings are price
+    // divided by the
+    // source's forward P/E (so the currency matches the price).
+    // Hand calculation: price 100, forward P/E 20 equals earnings 5, earnings today 4, median P/E 15: forward P/E 15 times 4 divided by 5
+    // equals 12, value 60.
     fun forwardKgv(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.FORWARD_KGV
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -149,13 +153,13 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // Total-Payout-Modell (Boudoukh, Michaely, Richardson und Roberts, Journal of Finance 62(2), 2007: Dividenden plus Netto-Rueckkaeufe sagen Renditen
-    // besser voraus als die Dividende allein, https://econpapers.repec.org/RePEc:bla:jfinan:v:62:y:2007:i:2:p:877-915):
-    //   Ausschuettung je Aktie = Dividende der letzten zwoelf Monate plus Netto-Rueckkauf je Aktie (Mittel der letzten drei Jahre, weil Rueckkaeufe schwanken),
-    //   Wert je Aktie = Ausschuettung mal (1 plus g) durch (Eigenkapitalkosten minus g), g wie im Gordon-Modell (Wachstum der Historie, hoechstens 4 %).
-    // Netto-Rueckkauf = Rueckkaeufe minus neu ausgegebene Aktien (Yahoo NetCommonStockIssuance mit umgekehrtem Vorzeichen). Zaehlt in die Spanne und ersetzt
-    // dann das Gordon-Modell, wenn die Rueckkaeufe die Dividende uebersteigen; sonst Nebenwert (beide rechnen mit derselben Dividende).
-    // Handrechnung: Dividende 1,0, Netto-Rueckkauf 2,0 je Aktie, Kosten 9 %, g 2 %: 3,0 mal 1,02 durch 0,07 gleich 43,71.
+    // Total payout model (Boudoukh, Michaely, Richardson and Roberts, Journal of Finance 62(2), 2007: dividends plus net buybacks predict returns
+    // better than the dividend alone, https://econpapers.repec.org/RePEc:bla:jfinan:v:62:y:2007:i:2:p:877-915):
+    //   payout per share = dividend of the last twelve months plus net buyback per share (mean of the last three years, since buybacks fluctuate),
+    //   value per share = payout times (1 plus g) divided by (cost of equity minus g), g as in the Gordon model (historical growth, at most 4 %).
+    // Net buyback = buybacks minus newly issued shares (Yahoo NetCommonStockIssuance with reversed sign). Counts toward the range and then replaces
+    // the Gordon model if buybacks exceed the dividend; otherwise secondary value (both compute with the same dividend).
+    // Hand calculation: dividend 1.0, net buyback 2.0 per share, cost 9 %, g 2 %: 3.0 times 1.02 divided by 0.07 equals 43.71.
     fun totalPayout(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.TOTAL_PAYOUT
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -190,13 +194,13 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // Dividendenrendite-Theorie nach Weiss (Geraldine Weiss, "Investment Quality Trends"; AAII-Artikel "The Weiss Approach to Value in Blue-Chip Stocks",
-    // https://www.aaii.com/journal/article/the-weiss-approach-to-value-in-blue-chip-stocks): Eine Aktie ist guenstig, wenn die Dividendenrendite nahe ihrem
-    // historischen Hoch liegt, teuer nahe dem Tief. Umgeformt: Wert je Aktie = Dividende der letzten zwoelf Monate durch die mittlere Dividendenrendite der
-    // letzten fuenf Jahre. Die Umformung ist keine Zitierung von Weiss (er nennt Hoch und Tief, die Quelle der App liefert nur den Fuenfjahresschnitt).
-    // Nur bei mindestens fuenf Kalenderjahren in Folge mit Dividende und einer Ausschuettung unter 80 %. Fuer die Regel gibt es keinen unabhaengigen
-    // Einzelaktien-Beleg (Faktencheck 15.12.2026, Notiz 07 Nr. 8; Marktebene: Fama und French 1988): Nebenwert.
-    // Handrechnung: Dividende 3,0, mittlere Rendite 3 %: 3,0 durch 0,03 gleich 100.
+    // Weiss dividend yield theory (Geraldine Weiss, "Investment Quality Trends"; AAII article "The Weiss Approach to Value in Blue-Chip Stocks",
+    // https://www.aaii.com/journal/article/the-weiss-approach-to-value-in-blue-chip-stocks): a stock is cheap when the dividend yield is near its
+    // historical high, expensive near the low. Rearranged: value per share = dividend of the last twelve months divided by the mean dividend yield of the
+    // last five years. The rearrangement is not a quotation of Weiss (he names high and low, the app's source only delivers the five-year average).
+    // Only with at least five consecutive calendar years with dividend and a payout below 80 %. For the rule there is no independent
+    // single-stock evidence (fact check 15.12.2026, note 07 no. 8; market level: Fama and French 1988): secondary value.
+    // Hand calculation: dividend 3.0, mean yield 3 %: 3.0 divided by 0.03 equals 100.
     fun weiss(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.WEISS
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -218,11 +222,13 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // Strenger Net-Net, Graham-NNWC (verbreitete Abschlaege, kein Primaertext von Graham; oldschoolvalue.com/?p=190): Kasse samt kurzfristigen Anlagen zu 100 %,
-    // Forderungen zu 75 %, Vorraete zu 50 %, minus alle Verbindlichkeiten, je Aktie. Das strengere Gegenstueck zum Net-Net (Umlaufvermoegen minus Verbindlichkeiten
-    // ohne Abschlaege) und eine Untergrenze, die nicht in die Spanne zaehlt. Fehlt die Angabe zu Vorraeten (Dienstleister fuehren keine), zaehlen sie null;
-    // fehlen Kasse, Forderungen oder Verbindlichkeiten, gibt es keinen Wert.
-    // Handrechnung: Kasse 100, Forderungen 200 (150), Vorraete 100 (50), Verbindlichkeiten 250: 50 insgesamt, bei 10 Aktien 5.
+    // Strict net-net, Graham NNWC (common haircuts, no primary text by Graham; oldschoolvalue.com/?p=190): cash including short-term
+    // investments at 100 %,
+    // receivables at 75 %, inventories at 50 %, minus all liabilities, per share. The stricter counterpart of net-net (current assets minus liabilities
+    // without haircuts) and a floor that does not count toward the range. If the figure for inventories is missing (service companies carry
+    // none), they count as zero;
+    // if cash, receivables or liabilities are missing, there is no value.
+    // Hand calculation: cash 100, receivables 200 (150), inventories 100 (50), liabilities 250: 50 in total, with 10 shares 5.
     fun nnwc(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.NNWC
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -239,8 +245,8 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // Stichtage der Nettomarge: aus den SEC-Reihen (Gewinn je Aktie mal Aktien durch Umsatz je Stichtag, im Abstand von rund einem Jahr, juengster zuerst)
-    // oder aus den Jahresabschluessen (Nettogewinn durch Umsatz). Mindestens NORM_JAHRE_MIN Stichtage, sonst null.
+    // Reference dates of the net margin: from the SEC series (EPS times shares divided by revenue per date, about one year apart, latest first)
+    // or from the annual reports (net earnings divided by revenue). At least NORM_JAHRE_MIN dates, otherwise null.
     fun nettomargen(e: Bewertungsmodelle.Eingabe): List<Double>? {
         if (e.ebitdaBasenSec) {
             val basen = e.ebitdaBasen.sortedByDescending { it.tag }
@@ -264,12 +270,13 @@ object Bewertungsmodelle090Paket4 {
         return marge.takeIf { it.size >= NORM_JAHRE_MIN }
     }
 
-    // Normalisierter Gewinn, Mid-Cycle (Damodaran, "Normalizing earnings": bei zyklischen Firmen den Gewinn aus dem Umsatz mal der mittleren Marge ueber den
-    // Zyklus schaetzen, https://pages.stern.nyu.edu/~adamodar/New_Home_Page/valquestions/normearn.htm):
-    //   Gewinn je Aktie = Umsatz je Aktie mal Median der Nettomarge ueber mindestens sieben Jahre, Wert je Aktie = dieser Gewinn mal Median des eigenen KGV.
-    // Die Reihe stammt bei US-Firmen aus den SEC-Daten, sonst aus den Jahresabschluessen; Yahoo liefert nur vier Jahre, also gibt es dort keinen Wert.
-    // Nebenwert fuer Zykliker (Lynch-Typ Zykliker).
-    // Handrechnung: Margen 2, 4, 6, 8, 10, 12, 14 Prozent (Median 8), Umsatz 1000 bei 100 Aktien (10 je Aktie), Median-KGV 12: 10 mal 0,08 mal 12 gleich 9,6.
+    // Normalized earnings, mid-cycle (Damodaran, "Normalizing earnings": for cyclical firms estimate earnings from revenue times the mean margin over the
+    // cycle, https://pages.stern.nyu.edu/~adamodar/New_Home_Page/valquestions/normearn.htm):
+    //   EPS = revenue per share times median of the net margin over at least seven years, value per share = these earnings times the median of own P/E.
+    // For US companies the series comes from the SEC data, otherwise from the annual reports; Yahoo delivers only four years, so there is no value there.
+    // Secondary value for cyclicals (Lynch type cyclical).
+    // Hand calculation: margins 2, 4, 6, 8, 10, 12, 14 percent (median 8), revenue 1000 with 100 shares (10 per share), median P/E 12: 10 times
+    // 0.08 times 12 equals 9.6.
     fun normalisierterGewinn(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.NORMALISIERTER_GEWINN
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -294,10 +301,12 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // 10-Cap (Phil Town, Rule #1, ruleoneinvesting.com Blog "Calculate the buy price of a stock"): Der Kaufpreis ist so hoch, dass die Owner Earnings 10 % des
-    // Preises ausmachen, also Owner Earnings mal 10. Owner Earnings nach Greenwald (Kapitalkennzahlen.ownerEarnings: Erhaltungs-Capex statt Gesamt-Capex).
-    // Konvention ohne Renditebeleg: Nebenwert.
-    // Handrechnung: Owner Earnings 500 bei 100 Aktien: 500 durch 0,10 gleich 5000, je Aktie 50.
+    // 10-Cap (Phil Town, Rule #1, ruleoneinvesting.com blog "Calculate the buy price of a stock"): the purchase price is such that owner
+    // earnings make up 10 %
+    // of the price, so owner earnings times 10. Owner earnings after Greenwald (Kapitalkennzahlen.ownerEarnings: maintenance capex instead of
+    // total capex).
+    // Convention without return evidence: secondary value.
+    // Hand calculation: owner earnings 500 with 100 shares: 500 divided by 0.10 equals 5000, per share 50.
     fun zehnCap(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.ZEHN_CAP
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -314,7 +323,7 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // Freier Cashflow je Aktie des juengsten Jahres (letzte zwoelf Monate vor dem Abschluss), nach dem Schalter ohne aktienbasierte Verguetung
+    // Free cash flow per share of the latest year (last twelve months before the report), per the switch without stock-based compensation
     private fun fcfJeAktie(e: Bewertungsmodelle.Eingabe, a: Double): Pair<Double, Double?>? {
         val l = letztes(e) ?: return null
         val roh = ok(l.freierCashflowLaufend) ?: ok(l.freierCashflow) ?: ok(Kapitalkennzahlen.freierCashflow(l)) ?: return null
@@ -323,10 +332,10 @@ object Bewertungsmodelle090Paket4 {
         return netto / a to (if (abz > 0.0 && roh > 0.0) abz / roh * 100.0 else null)
     }
 
-    // Payback Time (Phil Town, Rule #1, Blog "Calculate the buy price of a stock": sechs bis acht Jahre, bis der freie Cashflow den Preis zurueckverdient):
-    //   Preis, bei dem die Summe der freien Cashflows der naechsten acht Jahre, mit dem bisherigen Gewinnwachstum (0 bis 15 %) fortgeschrieben, gleich dem
-    //   Kaufpreis ist: FCF je Aktie mal Summe von (1 plus g) hoch t fuer t gleich 1 bis 8. Acht Jahre sind das obere Ende der Spanne von Town.
-    // Handrechnung: FCF 10 je Aktie, g gleich 10 %: 10 mal (1,1 plus 1,1^2 bis 1,1^8) gleich 125,80. Bei g gleich 0 gilt 80.
+    // Payback Time (Phil Town, Rule #1, blog "Calculate the buy price of a stock": six to eight years until free cash flow earns back the price):
+    //   price at which the sum of the free cash flows of the next eight years, projected with past earnings growth (0 to 15 %), equals the
+    //   purchase price: FCF per share times the sum of (1 plus g) to the power t for t equals 1 to 8. Eight years are the upper end of Town's range.
+    // Hand calculation: FCF 10 per share, g equals 10 %: 10 times (1.1 plus 1.1^2 through 1.1^8) equals 125.80. With g equal to 0 it is 80.
     fun paybackZeit(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.PAYBACK_ZEIT
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -346,11 +355,13 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // Lao Tang (老唐, "Value Investing Praxishandbuch"; Blog values.fun/posts/2212afae.html, Faktencheck 07 Nr. 10): Zielwert in drei Jahren = freier Cashflow des
-    // dritten Jahres durch den sicheren Zins (4 % gleich das 25-Fache), bei hoher Verschuldung minus 30 %. Kauf bei hoechstens 50 % des Zielwerts, Verkauf beim
-    // Kleineren von 150 % des Zielwerts und dem 50-fachen Gewinn. Der Cashflow des dritten Jahres ist der heutige mit dem bisherigen Wachstum (0 bis 15 %)
-    // fortgeschrieben. Eine Konvention ohne Studie: Nebenwert.
-    // Handrechnung: FCF 10 je Aktie, g gleich 0, Zins 4 %: Zielwert 10 durch 0,04 gleich 250, Kaufgrenze 125, Verkaufsgrenze 375 (bei Gewinn 10: Grenze 500).
+    // Lao Tang (老唐, "Value Investing Praxishandbuch"; blog values.fun/posts/2212afae.html, fact check 07 no. 10): target value in three years =
+    // free cash flow
+    // of the third year divided by the safe rate (4 % equals 25 times), with high debt minus 30 %. Buy at no more than 50 % of the target value, sell at
+    // the smaller of 150 % of the target value and 50 times earnings. The third-year cash flow is today's projected with past growth
+    // (0 to 15 %). A convention without a study: secondary value.
+    // Hand calculation: FCF 10 per share, g equals 0, rate 4 %: target value 10 divided by 0.04 equals 250, buy limit 125, sell limit 375 (with
+    // earnings 10: limit 500).
     fun laoTang(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.LAO_TANG
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -366,7 +377,7 @@ object Bewertungsmodelle090Paket4 {
         val fcf3 = fcf0 * (1.0 + g / 100.0).pow(LAO_JAHRE)
         val ziel = fcf3 / (zins / 100.0) * (if (hoch) LAO_ABSCHLAG_SCHULDEN else 1.0)
         val eps = Bewertungsmodelle.gewinnJeAktie(e)
-        // [0.90] Die Verkaufsgrenze liegt nie unter der Kaufgrenze (Nestle: 166 gegen 190)
+        // [0.90] The sell limit is never below the buy limit (Nestle: 166 versus 190)
         val verkauf = maxOf(minOf(LAO_VERKAUF * ziel, eps?.let { LAO_VERKAUF_KGV * it } ?: Double.MAX_VALUE), ziel * LAO_KAUF)
         return mit(
             m, ziel,
@@ -382,13 +393,14 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // Sticker Price (Phil Town, Rule #1, AAII-Artikel "The Rule #1 Approach to Finding Wonderful Companies"):
-    //   g = Kleineres von bisherigem Eigenkapitalwachstum und geschaetztem Gewinnwachstum, Gewinn in zehn Jahren = Gewinn heute mal (1 plus g) hoch 10,
-    //   Zukunfts-KGV = Kleineres von 2 mal g und dem mittleren KGV der Historie, Sticker Price = Gewinn mal KGV, mit 15 % ueber zehn Jahre abgezinst.
-    //   Kaufgrenze (Margin of Safety) 50 % des Sticker Price.
-    // Das geschaetzte Gewinnwachstum sind die Analysten fuer das naechste Jahr, ohne sie das bisherige Gewinnwachstum. Wachstum hoechstens 15 %.
-    // Handrechnung: Gewinn 2, g 10 %, mittleres KGV 25: Zukunfts-KGV min(20, 25) gleich 20, Gewinn in zehn Jahren 2 mal 1,1^10 gleich 5,187, mal 20 gleich
-    // 103,75, durch 1,15^10 (4,0456) gleich 25,65; Kaufgrenze 12,82.
+    // Sticker Price (Phil Town, Rule #1, AAII article "The Rule #1 Approach to Finding Wonderful Companies"):
+    //   g = smaller of past equity growth and estimated earnings growth, earnings in ten years = earnings today times (1 plus g) to the power 10,
+    //   future P/E = smaller of 2 times g and the mean historical P/E, Sticker Price = earnings times P/E, discounted over ten years at 15 %.
+    //   Buy limit (margin of safety) 50 % of the Sticker Price.
+    // Estimated earnings growth is the analysts' for next year, without them the past earnings growth. Growth at most 15 %.
+    // Hand calculation: earnings 2, g 10 %, mean P/E 25: future P/E min(20, 25) equals 20, earnings in ten years 2 times 1.1^10 equals 5.187,
+    // times 20 equals
+    // 103.75, divided by 1.15^10 (4.0456) equals 25.65; buy limit 12.82.
     fun stickerPreis(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.STICKER_PREIS
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -416,17 +428,21 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // N der PR-Ratio (Ding Ning): 1 ab 50 % Ausschuettung, 2 bis 25 %, dazwischen 0,5 durch die Ausschuettung (Anteil)
+    // N of the PR ratio (Ding Ning): 1 from 50 % payout, 2 down to 25 %, in between 0.5 divided by the payout (fraction)
     fun prFaktorN(ausschuettung: Double): Double = when {
         ausschuettung >= 0.5 -> 1.0
         ausschuettung <= 0.25 -> 2.0
         else -> 0.5 / ausschuettung
     }
 
-    // PR-Ratio (市赚率, Ding Ning auf Xueqiu, Community-Konvention ohne Studie; Faktencheck 08 Nr. 3.16): PR = N mal KGV durch Eigenkapitalrendite (in Prozent),
-    // fair bei PR gleich 1. Umgestellt: faires KGV = Rendite in Prozent durch N, Wert je Aktie = Gewinn je Aktie mal faires KGV, also Gewinn mal 100 mal Rendite
-    // (als Anteil) durch N. Nur fuer stabile Dividendenzahler (Ausschuettung unter 90 %, drei Jahre mit Dividende und Gewinn), nicht fuer Zykliker und Tech.
-    // Handrechnung: Gewinn 5, Rendite 20 %, Ausschuettung 60 % (N gleich 1): 5 mal 100 mal 0,20 durch 1 gleich 100. Bei 40 % ist N gleich 1,25 und der Wert 80.
+    // PR ratio (市赚率, Ding Ning on Xueqiu, community convention without a study; fact check 08 no. 3.16): PR = N times P/E divided by return on
+    // equity (in percent),
+    // fair at PR equals 1. Rearranged: fair P/E = return in percent divided by N, value per share = EPS times fair P/E, so earnings times 100
+    // times return
+    // (as a fraction) divided by N. Only for stable dividend payers (payout below 90 %, three years with dividend and earnings), not for
+    // cyclicals and tech.
+    // Hand calculation: earnings 5, return 20 %, payout 60 % (N equals 1): 5 times 100 times 0.20 divided by 1 equals 100. At 40 % N equals
+    // 1.25 and the value 80.
     fun prRatio(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.PR_RATIO
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -450,12 +466,13 @@ object Bewertungsmodelle090Paket4 {
         )
     }
 
-    // ---------------------------------------------------------------- Zeilen ohne Spannenwert
+    // ---------------------------------------------------------------- Rows without a range value
 
-    // Erwartete Jahresrendite in Prozent bei fuenf Jahren Halten: Gewinn mit dem erwarteten (sonst bisherigen) Wachstum fortgeschrieben, am Ende zum eigenen
-    // Median-KGV verkauft, dazu die mit dem Gewinn wachsende Dividende. Die Rechnung ist Analysis.fairValue (Fair-Value-Rechner der App, Regler Wachstum,
-    // Jahre, Exit-KGV): impliedReturn loest Kurs gleich Summe der Dividenden und Endkurs, abgezinst mit i. Keine Prognose, eine Rechnung auf Annahmen.
-    // analysten: das Wachstum stammt von den Analysten fuer das naechste Jahr, sonst aus der Historie.
+    // Expected annual return in percent when holding five years: earnings projected with expected (otherwise past) growth, sold at the end at own
+    // median P/E, plus the dividend growing with earnings. The computation is Analysis.fairValue (the app's fair value calculator, sliders growth,
+    // years, exit P/E): impliedReturn solves price equals sum of dividends and final price, discounted at i. Not a forecast, a computation on
+    // assumptions.
+    // analysten: the growth comes from the analysts for next year, otherwise from the history.
     class ErwarteteRendite(val rendite: Double, val wachstum: Double, val exitKgv: Double, val jahre: Int, val analysten: Boolean)
 
     fun erwarteteRendite(e: Bewertungsmodelle.Eingabe): ErwarteteRendite? {
@@ -465,18 +482,19 @@ object Bewertungsmodelle090Paket4 {
         val analysten = e.wachstumErwartet?.takeIf { it.isFinite() }
         val g = (analysten ?: Bewertungsmodelle.wachstum(e) ?: return null).coerceIn(0.0, Bewertungsmodelle.WACHSTUM_MAX)
         val (kgv, _) = kgvMedian(e)
-        // [0.90] Das KGV beim Verkauf liegt hoechstens beim heutigen KGV: die Rueckkehr auf einen alten Median (NVIDIA 45,6 gegen heute 13,3) ergab 47,8 % im Jahr allein aus der Aufwertung
+        // [0.90] The P/E at sale is at most today's P/E: the return to an old median (NVIDIA 45.6 versus 13.3 today) gave 47.8 % a year from re-rating alone
         val exit = (kgv ?: return null).let { med -> e.kgv?.takeIf { it > 0.0 && it.isFinite() }?.let { minOf(med, it) } ?: med }
         val fv = Analysis.fairValue(eps, kurs, g, RENDITE_JAHRE, exit, 0.0, e.dividendenrendite) ?: return null
         if (!fv.impliedReturn.isFinite()) return null
         return ErwarteteRendite(fv.impliedReturn, g, exit, RENDITE_JAHRE, analysten != null)
     }
 
-    // Rule of X (Bessemer Venture Partners, "The Rule of X", 02.01.2024, https://www.bvp.com/atlas/the-rule-of-x): Wachstum mal Multiplikator plus Marge des freien
-    // Cashflows. Bessemer nennt 2 fuer private und 2 bis 3 fuer boersennotierte Firmen, die App rechnet mit 2. Gegen den fairen Unternehmenswert zum Umsatz
-    // erklaert die Kennzahl mehr als die Rule of 40 (R-Quadrat 62 gegen 50 Prozent, Bessemer, Stand spaetes 2023). Eine Abbildung der Zahl auf einen Preis nennt
-    // Bessemer nicht: Kennzahlzeile ohne Modellwert. Nur bei Software mit freiem Cashflow.
-    // Handrechnung: Wachstum 20 %, Marge des freien Cashflows 22 %: 2 mal 20 plus 22 gleich 62.
+    // Rule of X (Bessemer Venture Partners, "The Rule of X", 02.01.2024, https://www.bvp.com/atlas/the-rule-of-x): growth times multiplier plus
+    // free cash flow
+    // margin. Bessemer names 2 for private and 2 to 3 for listed companies, the app computes with 2. Against fair enterprise value to revenue
+    // the metric explains more than the Rule of 40 (R-squared 62 versus 50 percent, Bessemer, as of late 2023). Bessemer names no mapping of the number
+    // to a price: metric row without a model value. Only for software with free cash flow.
+    // Hand calculation: growth 20 %, free cash flow margin 22 %: 2 times 20 plus 22 equals 62.
     const val RULE_X_MULTIPLIKATOR = 2.0
 
     class RuleOfX(val punktzahl: Double, val wachstum: Double, val marge: Double, val multiplikator: Double)
@@ -490,11 +508,13 @@ object Bewertungsmodelle090Paket4 {
         return RuleOfX(p, r.umsatzWachstum, r.marge, RULE_X_MULTIPLIKATOR)
     }
 
-    // Franchise Value (Greenwald, Judd, Kahn, Sonkin, "Value Investing: From Graham to Buffett and Beyond", 2001): Ertragswert (EPV) minus Wiederbeschaffungswert der
-    // Aktiva (ARV). Liegt der EPV ueber dem ARV, haelt eine Eintrittsbarriere den Gewinn hoch, sonst nicht. Der ARV ist hier grob: der Buchwert ohne Firmenwert und
-    // immaterielle Werte (Tangible Book Value, sonst der Buchwert), ohne Anpassung der einzelnen Posten. Greenwald nennt Abschlaege je Posten, die die Quellen der
-    // App nicht belegen (Faktencheck 15.12.2026, Notiz 07 Nr. 17). Je Aktie.
-    // Handrechnung: EPV 40, ARV grob 25: Franchise Value 15.
+    // Franchise Value (Greenwald, Judd, Kahn, Sonkin, "Value Investing: From Graham to Buffett and Beyond", 2001): earnings power value (EPV) minus asset
+    // reproduction value (ARV). If EPV exceeds ARV, a barrier to entry keeps earnings high, otherwise not. The ARV here is rough: book value
+    // without goodwill
+    // and intangibles (tangible book value, otherwise book value), without adjusting the individual items. Greenwald names haircuts per item
+    // that the app's
+    // sources do not provide (fact check 15.12.2026, note 07 no. 17). Per share.
+    // Hand calculation: EPV 40, rough ARV 25: Franchise Value 15.
     class Franchise(val epv: Double, val arv: Double, val franchise: Double)
 
     fun franchise(e: Bewertungsmodelle.Eingabe): Franchise? {

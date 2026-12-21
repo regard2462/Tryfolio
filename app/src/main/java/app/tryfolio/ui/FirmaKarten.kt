@@ -48,9 +48,9 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Drei Bausteine im Block „Unternehmen“ einer US-Aktie: Auftragsbestand, Wirtschaftsprüfer, Rechtsstreit und Strafen. Jeder
-// Baustein steht als eigener Ladeeintrag direkt vor seinen Zeilen (UnternehmenBlock.kt) und erscheint nur mit Daten. Die Abrufe
-// laufen im Bereich der Seite (SeitenMerker.abrufBisFertig), die Modelle liegen im Merker.
+// Three blocks in the „Unternehmen“ block of a US stock: order backlog, auditor, litigation and penalties. Each
+// block is its own loading item directly before its lines (UnternehmenBlock.kt) and appears only with data. The fetches
+// run in the page's scope (SeitenMerker.abrufBisFertig), the models are in the memo.
 
 private fun tagText(iso: String): String = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
 
@@ -58,7 +58,7 @@ private fun heute(): LocalDate = LocalDate.now(ZoneOffset.UTC)
 
 private fun datei(state: AppState, name: String): SichereDatei? = runCatching { SichereDatei(java.io.File(state.store.ordner, name)) }.getOrNull()
 
-// ------------------------------------------------------------ Auftragsbestand
+// ------------------------------------------------------------ Order backlog
 
 @Composable
 internal fun AuftragsbestandKarte(state: AppState, symbol: String, merker: SeitenMerker?) {
@@ -89,11 +89,11 @@ internal fun auftragsModell(e: Auftragsbestand.Ergebnis): ListenModell {
     return ListenModell(titel = FirmaTexte.t("ab.titel"), gross = true, kern = null, zeilen = zeilen, immerOffen = true, info = FirmaTexte.t("ab.info"))
 }
 
-// Kernzeile als Text: „38,6 Mrd. $, das 1,6-Fache des Jahresumsatzes“
+// Core line as text: „38,6 Mrd. $, das 1,6-Fache des Jahresumsatzes“ (38.6 bn $, 1.6 times annual revenue)
 internal fun auftragsKernText(e: Auftragsbestand.Ergebnis): String =
     listOfNotNull(Fmt.dollarKompakt(e.aktuell.wert), e.faktor?.let { FirmaTexte.t("ab.faktor", Fmt.num(it, 1)) }).joinToString(", ")
 
-// Kernzeile: Betrag, rechts die Veränderung zum Vorjahr mit Dreieck, darunter das Vielfache des Jahresumsatzes
+// Core line: amount, on the right the change versus the previous year with triangle, below it the multiple of annual revenue
 @Composable
 private fun AuftragsKern(e: Auftragsbestand.Ergebnis) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
@@ -105,7 +105,7 @@ private fun AuftragsKern(e: Auftragsbestand.Ergebnis) {
     }
 }
 
-// Verlauf der Quartalsstände als Linie über die ganze Breite, Anfang und Ende mit Datum und Wert beschriftet
+// History of the quarterly snapshots as a line across the full width, start and end labeled with date and value
 @Composable
 private fun AuftragsLinie(punkte: List<Auftragsbestand.Punkt>) {
     val farbe = MaterialTheme.colorScheme.primary
@@ -133,7 +133,7 @@ private fun AuftragsLinie(punkte: List<Auftragsbestand.Punkt>) {
     }
 }
 
-// ------------------------------------------------------------ Wirtschaftsprüfer
+// ------------------------------------------------------------ Auditor
 
 @Composable
 internal fun PrueferKarte(state: AppState, symbol: String, merker: SeitenMerker?) {
@@ -170,8 +170,8 @@ internal fun PrueferKarte(state: AppState, symbol: String, merker: SeitenMerker?
 
 private const val PCAOB_MB = "13"
 
-// Prüferwechsel (8-K Item 4.01) zeigt schon das Thema „Warnzeichen“ und steht hier nicht doppelt.
-// laeuft: null, wenn es nichts zu laden gibt; sonst ob der Abruf gerade läuft
+// Auditor change (8-K Item 4.01) is already shown by the topic „Warnzeichen“ (Warning signs) and is not repeated here.
+// laeuft: null if there is nothing to load; otherwise whether the fetch is currently running
 internal fun pruefModell(
     jb: JahresberichtAbruf.Ergebnis?, partner: Pcaob.Ergebnis?, laeuft: Boolean?,
     uri: androidx.compose.ui.platform.UriHandler, laden: () -> Unit,
@@ -194,7 +194,7 @@ internal fun pruefModell(
         val a = partner.aktuell
         if (a.partner.isNotBlank()) zeilen.add(ZeilenDaten("partner") { KeyValueRow(FirmaTexte.t("pr.partner"), a.partner) })
         val seit = partner.partnerSeit
-        // Form AP gibt es erst seit 2017, der Index hält die letzten vier Jahre
+        // Form AP has existed only since 2017, the index keeps the last four years
         val ganz = partner.eintraege.size >= 4 && partner.eintraege.all { it.partnerId == a.partnerId && it.firmaId == a.firmaId }
         if (a.partner.isNotBlank() && seit > 0) zeilen.add(ZeilenDaten("partnerseit") {
             KeyValueRow(FirmaTexte.t("pr.partnerSeit"), if (ganz) FirmaTexte.t("pr.partnerSeitFrueher", seit.toString()) else seit.toString())
@@ -222,7 +222,7 @@ internal fun pruefModell(
     )
 }
 
-// Bezeichnung mit einer Liste von Titeln darunter; die Titel brechen um und bleiben ganz
+// Label with a list of titles below it; the titles wrap and stay complete
 @Composable
 private fun TitelListe(label: String, titel: List<String>) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
@@ -231,7 +231,7 @@ private fun TitelListe(label: String, titel: List<String>) {
     }
 }
 
-// ------------------------------------------------------------ Rechtsstreit und Strafen
+// ------------------------------------------------------------ Litigation and penalties
 
 @Composable
 internal fun RechtsstreitKarte(state: AppState, symbol: String, firma: String, merker: SeitenMerker?) {
@@ -239,12 +239,12 @@ internal fun RechtsstreitKarte(state: AppState, symbol: String, firma: String, m
     var erg by gemerkt<Verfahren.Ergebnis?>(merker, "fa-rs/$symbol") { null }
     var geladen by gemerkt(merker, "fa-rs/$symbol/geladen") { false }
     var secFertig by gemerkt(merker, "fa-rs/$symbol/sec") { false }
-    // OSHA-Strafen (Arbeitsministerium), nur mit Schluessel unter Zugaenge; dolFertig: fuer diesen Schluessel abgefragt
+    // OSHA penalties (Department of Labor), only with a key under Zugaenge; dolFertig: queried for this key
     var osha by gemerkt<Arbeitsschutz.Ergebnis?>(merker, "fa-rs/$symbol/osha") { null }
     var dolFertig by gemerkt(merker, "fa-rs/$symbol/dol") { "" }
-    // [0.88] Schriftwechsel mit der SEC (CORRESP und UPLOAD) aus der Liste der Meldungen: derselbe Abruf wie in der 8-K-Karte
+    // [0.88] Correspondence with the SEC (CORRESP and UPLOAD) from the list of filings: the same fetch as in the 8-K card
     var achtk by gemerkt<app.tryfolio.market.AchtKAbruf.Ergebnis?>(merker, "fa-rs/$symbol/achtk") { app.tryfolio.market.AchtKAbruf.gemerkt(symbol) }
-    // Klagen und Urteile: frei (EU-Gerichte, CMA, Justizministerium) und mit Token (CourtListener, Bundesgerichte)
+    // Lawsuits and rulings: free (EU courts, CMA, Department of Justice) and with token (CourtListener, federal courts)
     var frei by gemerkt<Klagen.Ergebnis?>(merker, "fa-rs/$symbol/kl") { null }
     var freiFertig by gemerkt(merker, "fa-rs/$symbol/klf") { false }
     var gericht by gemerkt<Klagen.Ergebnis?>(merker, "fa-rs/$symbol/cl") { null }
@@ -255,7 +255,7 @@ internal fun RechtsstreitKarte(state: AppState, symbol: String, firma: String, m
         val kennung = SecInsider.kennung(settings.secKontakt)
         val fertig: () -> Boolean = { geladen && (kennung == null || secFertig) && (dol.isEmpty() || dolFertig == dol) && (cl.isEmpty() || clFertig == cl) }
         val lade: suspend CoroutineScope.() -> Unit = lade@{ kotlinx.coroutines.coroutineScope {
-            // Klagen und Urteile laufen neben dem SEC-Teil; Treffer aus CMA und DOJ erscheinen vor der langsamen EU-Abfrage
+            // Lawsuits and rulings run alongside the SEC part; hits from CMA and DOJ appear before the slow EU query
             val freiAbruf = if (freiFertig) null else async {
                 frei = runCatching { KlagenAbruf.laden(firma) { t -> frei = t.takeIf { !it.leer } } }.getOrNull()?.takeIf { !it.leer } ?: frei
                 freiFertig = true
@@ -306,10 +306,10 @@ internal fun RechtsstreitKarte(state: AppState, symbol: String, firma: String, m
     ModellAusgabe(merker, "fa-recht", modell)
 }
 
-// Stichwortsuche der Nachrichtenseite (die fruehere Suche /search?keys= gibt es nicht mehr)
+// Keyword search of the news page (the former search /search?keys= no longer exists)
 private fun dojAdresse(firma: String): String = "https://www.justice.gov/news?search_api_fulltext=" +java.net.URLEncoder.encode(Verfahren.kurzname(firma), "UTF-8")
 
-// klagen: Klagen, Urteile und Behoerdenentscheidungen (market/FirmaKlagen.kt); us: Ergebnis aus den SEC-Quellen liegt vor
+// klagen: lawsuits, rulings and authority decisions (market/FirmaKlagen.kt); us: result from the SEC sources is available
 internal fun rechtsModell(
     e: Verfahren.Ergebnis, firma: String, uri: androidx.compose.ui.platform.UriHandler,
     klagen: Klagen.Ergebnis? = null, us: Boolean = false, stichtag: LocalDate = heute(),
@@ -334,7 +334,7 @@ internal fun rechtsModell(
     val zeilen = ArrayList<ZeilenDaten>()
     e.rueckstellung?.let { r -> zeilen.add(ZeilenDaten("rueck") { KeyValueRow(FirmaTexte.t("rs.rueckZeile"), Fmt.dollarKompakt(r)) }) }
     e.moeglich?.let { m -> zeilen.add(ZeilenDaten("moeglich") { KeyValueRow(FirmaTexte.t("rs.moeglich"), Fmt.dollarKompakt(m)) }) }
-    // Grafiken und Faelle: SEC-Meldungen zaehlen in den Verfahren je Jahr mit, OSHA-Strafen in den Strafen je Jahr
+    // Charts and cases: SEC filings count in the proceedings per year, OSHA penalties in the penalties per year
     if (klagen != null) {
         val sec = e.eintraege.filter { it.art == Verfahren.Art.SEC_URTEIL || it.art == Verfahren.Art.SEC_VERFAHREN }.map { it.jahr }.filter { it > 0 }
         val osStrafen = osha?.faelle.orEmpty().mapNotNull { f -> f.datum.take(4).toIntOrNull()?.let { it to f.strafe } }
@@ -348,7 +348,7 @@ internal fun rechtsModell(
     if (us && Klagen.eindeutig(firma)) {
         zeilen.add(ZeilenDaten("cl-web") { KeyValueRow(FirmaTexte.t("rs.cl"), FirmaTexte.t("rs.clWert"), valueColor = MaterialTheme.colorScheme.primary, onClick = { runCatching { uri.openUri(Klagen.clWeb(firma)) } }) })
     }
-    // [0.88] Schriftwechsel mit der SEC: Zahl der Briefe (CORRESP und UPLOAD, 24 Monate), letztes Datum, Tipp oeffnet den letzten Brief
+    // [0.88] Correspondence with the SEC: number of letters (CORRESP and UPLOAD, 24 months), last date, tap opens the last letter
     briefe?.takeIf { it.briefe > 0 && it.brief != null }?.let { b ->
         val z = app.tryfolio.i18n.AchtK088Texte
         zeilen.add(ZeilenDaten("briefe") {
@@ -370,7 +370,7 @@ internal fun rechtsModell(
     )
 }
 
-// Ein Fall aus den OSHA-Daten als Zeile: Betrieb, Strafe rechts, darunter Ort, Art des Verstosses mit Vorschrift und Datum
+// A case from the OSHA data as a line: establishment, penalty on the right, below it place, type of violation with regulation and date
 private fun oshaEintrag(f: Arbeitsschutz.Fall): Verfahren.Eintrag {
     val art = when (f.art) {
         "W" -> FirmaTexte.t("rs.vW")
@@ -399,7 +399,7 @@ private fun artText(a: Verfahren.Art): String = FirmaTexte.t(
     },
 )
 
-// Titel (bricht um) mit Betrag rechts in einer Zeile, darunter Quelle, Gericht oder Behörde und Jahr
+// Title (wraps) with amount on the right on one line, below it source, court or authority and year
 @Composable
 private fun VerfahrenZeile(v: Verfahren.Eintrag, uri: androidx.compose.ui.platform.UriHandler) {
     Column(
@@ -413,7 +413,7 @@ private fun VerfahrenZeile(v: Verfahren.Eintrag, uri: androidx.compose.ui.platfo
                 Text(Fmt.dollarKompakt(b), style = MaterialTheme.typography.titleSmall, color = LocalSignal.current.warn, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
             }
         }
-        // Gegenstand als Zitat des englischen Originals (SEC), ganz ausgeschrieben
+        // Subject as a quote of the English original (SEC), written out in full
         if (v.gegenstand.isNotBlank()) {
             Text(
                 "“" + v.gegenstand + "”", style = MaterialTheme.typography.bodySmall,

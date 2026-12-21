@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [08.12. 0.88] Peer-Band: absurde Abstaende als "weit darueber", Richtung des Rangs, mitgelieferte SIC-Zuordnung statt Branchenliste der SEC.
+// [08.12. 0.88] peer band: absurd distances as "far above", direction of the rank, bundled SIC mapping instead of the SEC's industry list.
 class Fassung0812PeerKleinfehlerTest {
 
     @Test fun abstandUnterGrenzeBleibtZahl() {

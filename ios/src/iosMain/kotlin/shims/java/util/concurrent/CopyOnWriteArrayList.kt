@@ -3,8 +3,8 @@ package java.util.concurrent
 import app.tryfolio.ios.Sperre
 
 /*
- * Ersatz fuer CopyOnWriteArrayList und ConcurrentLinkedDeque: jeder Zugriff unter der gemeinsamen Sperre, Durchlaeufe
- * gehen wie in Java ueber eine Momentaufnahme (keine ConcurrentModificationException).
+ * Substitute for CopyOnWriteArrayList and ConcurrentLinkedDeque: every access under the common lock, iterations
+ * go over a snapshot as in Java (no ConcurrentModificationException).
  */
 
 class CopyOnWriteArrayList<E> private constructor(private val l: ArrayList<E>, @Suppress("UNUSED_PARAMETER") marke: Unit) : AbstractMutableList<E>() {
@@ -47,7 +47,7 @@ class ConcurrentLinkedDeque<E> : AbstractMutableCollection<E>() {
     fun offerLast(e: E): Boolean { addLast(e); return true }
     fun push(e: E) = addFirst(e)
 
-    // Wie in Java: bei leerer Schlange null, auch wenn der Typ das nicht zeigt (Plattformtyp)
+    // As in Java: null on an empty queue, even if the type does not show this (platform type)
     @Suppress("UNCHECKED_CAST")
     fun peekFirst(): E = Sperre.mit { d.firstOrNull() } as E
 

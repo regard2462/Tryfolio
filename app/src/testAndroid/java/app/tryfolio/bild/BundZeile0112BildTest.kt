@@ -9,8 +9,8 @@ import app.tryfolio.ui.SectionHeader
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: Zeile "Deutschland, Bundesanleihe 10 Jahre (EZB, Monatswert)" der Marktkurven, die statt der Bundesbank-Kurve
- * steht. Erfundener Wert, ohne Netz. Deutsch und Englisch, hell und dunkel, Schrift 1,0 und 2,0.
+ * Tryfolio 0.86: row "Deutschland, Bundesanleihe 10 Jahre (EZB, Monatswert)" of the market curves, which appears instead of the
+ * Bundesbank curve. Made-up value, without network. German and English, light and dark, font scale 1.0 and 2.0.
  */
 class BundZeile0112BildTest : BildTestBasis() {
 

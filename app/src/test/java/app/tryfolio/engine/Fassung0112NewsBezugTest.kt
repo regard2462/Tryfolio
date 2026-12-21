@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.86 Bezug der Schlagzeilen zur Firma: erfundene Firmen Nordlicht (Mutter) und Nordlicht Energie (Schwester), Sternwerk, Quellgut.
+// 0.86 Relation of the headlines to the company: invented companies Nordlicht (parent) and Nordlicht Energie (sister), Sternwerk, Quellgut.
 class Fassung0112NewsBezugTest {
     private val eigene = listOf("Nordlicht")
     private val bekannt = listOf("Nordlicht AG", "Nordlicht Energie AG", "Nordlicht Gesundheit SE", "Sternwerk Holding", "Quellgut Inc.")

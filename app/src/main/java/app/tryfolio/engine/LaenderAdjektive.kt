@@ -1,10 +1,10 @@
 package app.tryfolio.engine
 
-// [0.81] Landesadjektive und Bewohnernamen je Land (ISO alpha-2), Deutsch und Englisch, ohne Akzente und kleingeschrieben.
-// Die Ländernamen selbst stehen schon in GlobusLand (de, en) und werden vom Aufrufer mitgegeben; hier stehen nur Wörter, deren
-// Anfang vom Namen abweicht (France/French, Spain/Spanish, Netherlands/Dutch). Zusätzlich zu Namen wie "Deutschland" zählen
-// Formen wie "deutsch". Ein Eintrag gilt als Wortanfang (ab vier Buchstaben), kürzere Einträge nur als ganzes Wort ("us", "uk").
-// Von Hand zusammengestellt, gemeinfreie Sprachkenntnis, keine fremde Quelle.
+// [0.81] Country adjectives and demonyms per country (ISO alpha-2), German and English, without accents and lowercase.
+// The country names themselves are already in GlobusLand (de, en) and are passed in by the caller; here are only words whose
+// beginning differs from the name (France/French, Spain/Spanish, Netherlands/Dutch). In addition, to names like "Deutschland" forms
+// like "deutsch" count. An entry counts as a word beginning (from four letters), shorter entries only as a whole word ("us", "uk").
+// Compiled by hand, public-domain language knowledge, no external source.
 object LaenderAdjektive {
 
     private val TABELLE: Map<String, List<String>> = mapOf(
@@ -124,10 +124,10 @@ object LaenderAdjektive {
         "ZW" to "zimbabwean simbabwisch",
     ).mapValues { it.value.split(' ').filter { w -> w.isNotEmpty() } }
 
-    // Landesadjektive und Bewohnernamen zu einem Land (leer: unbekannt)
+    // Country adjectives and demonyms for a country (empty: unknown)
     fun woerter(a2: String): List<String> = TABELLE[a2.uppercase()].orEmpty()
 
-    // Ist das Wort (klein, ohne Akzente) ein Adjektiv oder Bewohnername des Landes?
+    // Is the word (lowercase, without accents) an adjective or demonym of the country?
     fun passt(wort: String, a2: String): Boolean =
         woerter(a2).any { st -> if (st.length <= 3) wort == st else wort.startsWith(st) }
 }

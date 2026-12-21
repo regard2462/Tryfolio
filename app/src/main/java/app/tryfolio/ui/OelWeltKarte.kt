@@ -32,16 +32,16 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.data.Lang
 import app.tryfolio.i18n.S
 
-// Oel weltweit auf der Seite von Oel (0.78), neben den US-Lagern: Foerderung, Verbrauch, Rohoel der OPEC+, freie
-// Kapazitaet und Lager der OECD als Kernzeilen, darunter aufklappbar je Region und Land mit Verlauf seit 2022. Daten aus
-// dem Datenbuendel (engine/OelWelt.kt), ohne Abruf. Jede Zeile ist ein Eintrag der Seitenliste.
+// Oil worldwide on the oil page (0.78), next to the US inventories: production, consumption, OPEC+ crude, spare
+// capacity and OECD inventories as core rows, below them expandable by region and country with history since 2022. Data from
+// the data bundle (engine/OelWelt.kt), without a fetch. Each row is an entry of the page list.
 
 @Composable
 internal fun OelWeltLader(merker: SeitenMerker) {
     val d = OelWelt.datei
     val offen by merker.zustand("oelwelt/offen") { emptySet<String>() }
     val sprache = I18n.lang
-    // Aelter als das Profil der Datei erlaubt: kein Abschnitt
+    // Older than the file's profile allows: no section
     val veraltet = remember(d) { d != null && app.tryfolio.engine.Alter.zustand(d.stand, app.tryfolio.engine.Alter.profilFuer(OelWelt.DATEI), System.currentTimeMillis()) == app.tryfolio.engine.Alter.Zustand.VERALTET }
     if (d != null && !veraltet) QuellenMelden(EIA_QUELLE)
     val modell = remember(d, offen, sprache, veraltet) { if (d == null || veraltet) null else oelWeltModell(merker, d, offen) }
@@ -56,8 +56,8 @@ private fun landName(l: OelWelt.Land) = if (I18n.lang == Lang.DE) l.de else l.en
 
 private fun oelWeltModell(merker: SeitenMerker, d: OelWelt.Datei, offen: Set<String>): ListenModell {
     val zustand = merker.zustand("oelwelt/offen") { emptySet<String>() }
-    // Der Lader steht oben in der Liste und ist beim Antippen weiter unten oft schon verworfen: das Modell darum hier neu
-    // setzen, sonst bliebe die Zeile zu, bis der Kopf der Karte wieder ins Bild kommt
+    // The loader is at the top of the list and is often already discarded when tapping further down: therefore set the model again
+    // here, otherwise the row would stay closed until the card's header comes back into view
     fun umschalten(k: String) {
         zustand.value = if (k in zustand.value) zustand.value - k else zustand.value + k
         merker.zustand<ListenModell?>("modell/oelwelt") { null }.value = oelWeltModell(merker, d, zustand.value)
@@ -67,7 +67,7 @@ private fun oelWeltModell(merker: SeitenMerker, d: OelWelt.Datei, offen: Set<Str
     val monat = java.time.LocalDate.ofEpochDay(istMs / 86_400_000L).let { Fmt.monthYear(java.time.YearMonth.of(it.year, it.monthValue)) }
     zeilen.add(ZeilenDaten("unter") { PunktText(S.roh("ow.unter", listOf(monat)), Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) })
 
-    // Eine Tabellenzeile aus einer Reihe; stellen: Nachkommastellen des Werts
+    // A table row from a series; stellen: decimal places of the value
     fun reihe(key: String, name: String, w: List<Double?>, stellen: Int = 2, stufe: Int = 0, pfeil: Boolean? = null, unter: String? = null, onClick: (() -> Unit)? = null) {
         val wert = OelWelt.wert(w) ?: return
         val verlauf = OelWelt.verlauf(w)
@@ -79,7 +79,7 @@ private fun oelWeltModell(merker: SeitenMerker, d: OelWelt.Datei, offen: Set<Str
     reihe("k-frei", S.roh("ow.frei"), d.rohoel.frei)
     reihe("k-ausfall", S.roh("ow.ausfall"), d.rohoel.ausfallOpec.zip(d.rohoel.ausfallAndere) { a, b -> if (a == null || b == null) null else a + b })
     reihe("k-lager", S.roh("ow.lager"), d.lager.oecd, stellen = 0)
-    // Prognose der EIA: Mittel des naechsten vollen Kalenderjahres
+    // EIA forecast: average of the next full calendar year
     d.prognose?.let { p ->
         val ab = d.istMonat + 1
         OelWelt.jahresmittel(p.foerderung, ab).lastOrNull()?.let { (jahr, v) ->
@@ -90,7 +90,7 @@ private fun oelWeltModell(merker: SeitenMerker, d: OelWelt.Datei, offen: Set<Str
         }
     }
 
-    // Regionen mit Laendern: Kopfzeile, aufgeklappt je Region eine Zeile, darunter ihre Laender und der Rest
+    // Regions with countries: header row, expanded one row per region, below it its countries and the rest
     fun gruppen(kennung: String, gruppen: List<OelWelt.Gruppe>) {
         val auf = kennung in offen
         val laender = gruppen.sumOf { it.laender.size }
@@ -108,7 +108,7 @@ private fun oelWeltModell(merker: SeitenMerker, d: OelWelt.Datei, offen: Set<Str
             )
             if (!gAuf) return@forEach
             g.laender.forEach { l -> reihe("l-$gk-${l.a2}", landName(l), l.w, stufe = 2) }
-            // Rest der Region als Reihe: Summe minus aufgefuehrte Laender
+            // Rest of the region as a series: total minus the listed countries
             val rest = g.w.indices.map { OelWelt.rest(g, it) }
             if ((OelWelt.wert(rest)?.jetzt ?: 0.0) >= 0.005) reihe("l-$gk-rest", S.roh("ow.rest"), rest, stufe = 2)
         }
@@ -116,7 +116,7 @@ private fun oelWeltModell(merker: SeitenMerker, d: OelWelt.Datei, offen: Set<Str
     gruppen("F", d.foerderung.gruppen)
     gruppen("V", d.verbrauch.gruppen)
 
-    // Rohoel der OPEC+ je Land, mit Vorgabe, wenn die Datei eine traegt
+    // OPEC+ crude by country, with the quota if the file has one
     val auf = "O" in offen
     val opec = d.rohoel.laender.filter { it.opecplus }
     zeilen.add(ZeilenDaten("kopf-O") { AufklappZeile(S.roh("ow.jeLand.O"), S.roh("ow.laender", listOf(opec.size.toString())), auf) { umschalten("O") } })
@@ -138,8 +138,8 @@ private fun oelWeltModell(merker: SeitenMerker, d: OelWelt.Datei, offen: Set<Str
     )
 }
 
-// Tabellenzeile: Name (darf umbrechen), kleine Verlaufslinie, Wert und Aenderung zum Vorjahr in festen Spalten, damit die
-// Zahlen untereinander stehen und nie umbrechen. stufe rueckt ein (Region, Land).
+// Table row: name (may wrap), small trend line, value and change from the previous year in fixed columns so that the
+// numbers line up below each other and never wrap. stufe indents (region, country).
 @Composable
 private fun OelZeile(name: String, verlauf: List<Double>, wert: String, aenderung: Double?, stufe: Int, pfeil: Boolean?, unter: String?, onClick: (() -> Unit)?) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -167,7 +167,7 @@ private fun OelZeile(name: String, verlauf: List<Double>, wert: String, aenderun
     }
 }
 
-// Kleine Linie des Verlaufs ohne Achsen, in der Farbe der Schrift
+// Small trend line without axes, in the text color
 @Composable
 private fun VerlaufsLinie(werte: List<Double>, modifier: Modifier) {
     val farbe = MaterialTheme.colorScheme.onSurfaceVariant

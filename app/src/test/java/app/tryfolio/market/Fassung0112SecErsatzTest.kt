@@ -6,10 +6,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.86: Ersatzweg der SEC-Meldungen, wenn das Tagesverzeichnis nicht kommt (403): Liste je Emittent bei data.sec.gov
+// 0.86: fallback path of the SEC filings when the daily index does not come (403): list per issuer at data.sec.gov
 class Fassung0112SecErsatzTest {
 
-    // Aufbau von submissions/CIK##########.json (erfundene Werte, nur der Block recent)
+    // Layout of submissions/CIK##########.json (invented values, only the block recent)
     private val liste = """
         {"cik":"0000123456","name":"Beispiel Holding Inc.","filings":{"recent":{
           "accessionNumber":["0001234567-26-000011","0001234567-26-000010","0001234567-26-000009","0001234567-26-000008","0001234567-26-000007"],
@@ -33,7 +33,7 @@ class Fassung0112SecErsatzTest {
     @Test fun reihenfolgeGeoeffneterWertZuerstDannDepotDannKaeufer() {
         val r = SecInsider.ersatzReihenfolge("0000555", setOf("200", "0000100"), setOf("900", "100", "300"))
         assertEquals(listOf("555", "100", "200", "300", "900"), r)
-        // Hoechstzahl
+        // Maximum number
         assertEquals(40, SecInsider.ersatzReihenfolge(null, emptySet(), (1..200).map { it.toString() }.toSet()).size)
         assertEquals(2, SecInsider.ersatzReihenfolge("1", setOf("2", "3"), emptySet(), max = 2).size)
     }

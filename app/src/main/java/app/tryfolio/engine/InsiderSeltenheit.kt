@@ -3,42 +3,42 @@ package app.tryfolio.engine
 import app.tryfolio.market.SecInsider
 import java.time.LocalDate
 
-// Seltene Insiderkaeufe (0.77): jeder juengere Kauf einer US-Firma gegen die Kaeufe derselben Firma in den vorhandenen
-// Daten (Form 345, 18 Monate). Drei Aussagen, jede nur, wenn sie stimmt: erster Kauf nach mindestens LUECKE_TAGE ohne
-// Kauf (die Firma hatte davor Insidermeldungen), mindestens MIN_KAEUFER Kaeufer in einer Woche wie nie in den Daten
-// (oder seit LUECKE_TAGE), groesster Kauf mit mindestens FAKTOR mal dem bisher groessten. Kaeufe unter MIN_BETRAG zaehlen
-// nicht, Investmentfonds und aehnliche Emittenten fallen weg (istFonds). Gab es keinen frueheren Fall, gilt die Aussage
-// seit Beginn der Daten (seitBeginn). Mit InsiderHistorie (Kaufhistorie ab 2016, davor liegend) zaehlt die Luecke ab dem
-// letzten Kauf dort, "seit Beginn" heisst dann seit Beginn der Historie (seitJahr); ohne Eintrag des Tickers gilt die
-// Rechnung nur mit den vorhandenen Daten. Reine Rechnung ohne Netz.
+// Rare insider buys (0.77): every recent buy of a US company against the buys of the same company in the available
+// data (Form 345, 18 months). Three statements, each only if true: first buy after at least LUECKE_TAGE without a
+// buy (the company had insider filings before), at least MIN_KAEUFER buyers in one week as never in the data
+// (or since LUECKE_TAGE), largest buy with at least FAKTOR times the largest so far. Buys below MIN_BETRAG do not
+// count, investment funds and similar issuers are dropped (istFonds). If there was no earlier case, the statement applies
+// since the start of the data (seitBeginn). With InsiderHistorie (buying history from 2016, lying before) the gap counts from the
+// last buy there, "since the start" then means since the start of the history (seitJahr); without an entry for the ticker the
+// calculation applies with the available data only. Pure calculation without network.
 object InsiderSeltenheit {
 
     enum class Art { WOCHE, GROESSTER, ERSTER }
 
-    // Eine Aussage zu einer Firma. tag: Tag des Kaufs (Meldetag), seit: Tag des letzten vergleichbaren Falls oder Beginn der
-    // Daten, luecke: Tage dazwischen (Mass der Seltenheit), zahl: Kaeufer in der Woche (nur bei WOCHE).
+    // A statement about a company. tag: day of the buy (filing day), seit: day of the last comparable case or start of the
+    // data, luecke: days in between (measure of rarity), zahl: buyers in the week (only for WOCHE).
     class Fund(
         val symbol: String, val name: String, val art: Art, val tag: String, val betrag: Double,
         val seit: String, val seitBeginn: Boolean, val luecke: Int, val zahl: Int = 0,
-        // Verhaeltnis zum bisher groessten Kauf (nur bei GROESSTER)
+        // Ratio to the largest buy so far (only for GROESSTER)
         val faktor: Double = 0.0,
-        // Jahr, ab dem die Historie reicht, wenn seitBeginn auf ihr beruht (sonst 0)
+        // Year from which the history reaches back if seitBeginn is based on it (otherwise 0)
         val seitJahr: Int = 0,
     ) {
-        // Tage der Luecke in ganzen Monaten
+        // Days of the gap in whole months
         val monate: Int get() = Math.round(luecke / 30.4).toInt()
     }
 
-    // Kleinster Betrag eines Kaufs, damit er zaehlt (kleine Zukaeufe sind selten, aber ohne Aussage).
+    // Smallest amount of a buy for it to count (small additional buys are rare but not informative).
     const val MIN_BETRAG = 500_000.0
 
-    // Kleinste Luecke zum letzten Kauf (erster Kauf) und zur letzten gleich starken Woche.
+    // Smallest gap to the last buy (first buy) and to the last equally strong week.
     const val LUECKE_TAGE = 365
 
-    // Kaeufer in einer Woche, ab denen die Aussage zaehlt.
+    // Buyers in one week from which the statement counts.
     const val MIN_KAEUFER = 3
 
-    // Der groesste Kauf muss so viel mal den bisher groessten uebertreffen.
+    // The largest buy must exceed the largest so far by this factor.
     const val FAKTOR = 3.0
 
     private val FONDS_NAME = Regex("\\bfunds?\\b", RegexOption.IGNORE_CASE)
@@ -49,10 +49,10 @@ object InsiderSeltenheit {
     private val SONST_FONDS = Regex("interval|private real estate|private equity|private credit|municipal|\\bETF\\b|tender offer|portfolio, inc", RegexOption.IGNORE_CASE)
     private val FONDS_KUERZEL = Regex("[A-Z]{4}X")
 
-    // Investmentfonds und geschlossene Fonds: Kuerzel mit fuenf Buchstaben und X am Ende (US-Investmentfonds), Namen mit
-    // Fund (ausser boersennotierte BDCs wie Ares Capital oder Blackstone Secured Lending Fund), Trusts mit Einkommen,
-    // Kredit, Kommunal und aehnlichem (ohne Immobilien-Trusts), Intervall- und Privatmarktfonds. Kaeufe ihrer Verwalter
-    // sind kein Signal fuer eine Firma.
+    // Investment funds and closed-end funds: symbols with five letters and X at the end (US mutual funds), names with
+    // Fund (except listed BDCs such as Ares Capital or Blackstone Secured Lending Fund), trusts with income,
+    // credit, municipal and the like (without real estate trusts), interval and private market funds. Buys by their managers
+    // are not a signal for a company.
     fun istFonds(kuerzel: String, name: String): Boolean = when {
         FONDS_KUERZEL.matches(kuerzel.trim().uppercase()) -> true
         SONST_FONDS.containsMatchIn(name) -> true
@@ -61,30 +61,30 @@ object InsiderSeltenheit {
         else -> false
     }
 
-    // Zeitraum der "juengeren" Kaeufe vor dem Ende der Daten.
+    // Period of the "recent" buys before the end of the data.
     const val NEU_TAGE = 30
 
     private class Kauf(val person: String, val tag: String, val tagNr: Long, val wert: Double)
 
     private fun nr(tag: String): Long = LocalDate.parse(tag).toEpochDay()
 
-    // Tag der Meldung, sonst des Geschaefts.
+    // Day of the filing, otherwise of the transaction.
     private fun meldetag(g: SecInsider.Geschaeft): String = g.f.ifBlank { g.d }
 
-    // Erster Tag der Daten (kleinster Tag eines Geschaefts), null ohne Geschaefte.
+    // First day of the data (smallest day of a transaction), null without transactions.
     fun beginn(liste: List<SecInsider.Geschaeft>): String? = liste.minOfOrNull { it.d }
 
-    // Aussagen zu allen Firmen der Liste, seltenste zuerst. ende: letzter Tag, den die Daten abdecken (JJJJ-MM-TT).
+    // Statements about all companies of the list, rarest first. ende: last day that the data cover (JJJJ-MM-TT).
     fun funde(liste: List<SecInsider.Geschaeft>, ende: String, beginn: String, neuTage: Int = NEU_TAGE, historie: InsiderHistorie? = null): List<Fund> =
         liste.groupBy { it.k }
             .flatMap { (_, g) -> fuerFirma(g, ende, beginn, neuTage, historie) }
             .sortedWith(compareByDescending<Fund> { it.luecke }.thenBy { it.art.ordinal }.thenByDescending { it.betrag })
 
-    // Je Firma nur die seltenste Aussage: fuer die Liste ueber alle Werte.
+    // Per company only the rarest statement: for the list across all securities.
     fun besteJeFirma(funde: List<Fund>): List<Fund> = funde.groupBy { it.symbol }.map { (_, l) -> l.first() }
         .sortedWith(compareByDescending<Fund> { it.luecke }.thenBy { it.art.ordinal }.thenByDescending { it.betrag })
 
-    // Aussagen zu einer Firma, seltenste zuerst; geschaefte sind alle ihre Meldungen (Kaeufe und Verkaeufe).
+    // Statements about one company, rarest first; geschaefte are all its filings (buys and sells).
     fun fuerFirma(geschaefte0: List<SecInsider.Geschaeft>, ende: String, beginn: String, neuTage: Int = NEU_TAGE, historie: InsiderHistorie? = null): List<Fund> {
         if (geschaefte0.isEmpty() || istFonds(geschaefte0.first().k, geschaefte0.first().e)) return emptyList()
         val geschaefte = geschaefte0.filter { it.kauf && it.wert > 0 }
@@ -95,8 +95,8 @@ object InsiderSeltenheit {
         val name = geschaefte.first { it.kauf && it.wert > 0 }.e
         val endeNr = nr(ende)
         val beginnNr = nr(beginn)
-        // Historie dieser Firma (davor liegend, hoechstens 60 Tage vor Beginn der Daten zu Ende: eine groessere Luecke liesse sich
-        // nicht ueberbruecken); ohne Eintrag gilt die Rechnung ohne Historie
+        // History of this company (lying before, ending at most 60 days before the start of the data: a larger gap could not be
+        // bridged); without an entry the calculation applies without history
         val h = historie?.firmen?.get(symbol)?.takeIf { historie.von < beginn && historie.bis >= LocalDate.parse(beginn).minusDays(60).toString() }
         val vonNr = if (h != null) nr(historie.von) else beginnNr
         val vonTag = if (h != null) historie.von else beginn
@@ -106,14 +106,14 @@ object InsiderSeltenheit {
         if (neu.isEmpty()) return emptyList()
         val aus = ArrayList<Fund>()
 
-        // Erster Kauf seit: der fruehste juengere Kauf, davor nichts oder lange nichts
+        // First buy since: the earliest recent buy, with nothing before it or nothing for a long time
         run {
             val erster = neu.first()
             val vorher = alle.lastOrNull { it.tagNr < erster.tagNr }
             val hLetzter = if (vorher == null) h?.letzter else null
             val luecke = (erster.tagNr - (vorher?.tagNr ?: hLetzter?.tag ?: vonNr)).toInt()
             val betrag = alle.filter { it.tagNr == erster.tagNr }.sumOf { it.wert }
-            // Ohne fruehere Meldung der Firma fehlt nur die Abdeckung der Daten; die Historie kennt die Firma
+            // Without an earlier filing of the company only the coverage of the data is missing; the history knows the company
             val frueheresDa = h != null || alleTage.any { it < erster.tag }
             if (luecke >= LUECKE_TAGE && betrag >= MIN_BETRAG && frueheresDa) {
                 val seit = vorher?.tag ?: hLetzter?.let { tagText(it.tag) } ?: vonTag
@@ -122,13 +122,13 @@ object InsiderSeltenheit {
             }
         }
 
-        // So viele Kaeufer in einer Woche wie seit: die groesste Zahl verschiedener Kaeufer in sieben Tagen unter den juengeren Kaeufen
+        // As many buyers in one week as since: the largest number of different buyers in seven days among the recent buys
         run {
             fun kaeufer(bis: Long) = alle.filter { it.tagNr in (bis - 6)..bis }.map { it.person }.toSet().size
             val spitze = neu.map { it.tagNr }.distinct().map { it to kaeufer(it) }.maxWithOrNull(compareBy<Pair<Long, Int>> { it.second }.thenBy { it.first }) ?: return@run
             val (bis, zahl) = spitze
             if (zahl < MIN_KAEUFER) return@run
-            // Letzter Tag davor (ausserhalb dieser Woche), an dem eine Woche mindestens so viele Kaeufer hatte
+            // Last day before that (outside this week) on which a week had at least as many buyers
             val vorher = alle.filter { it.tagNr < bis - 6 }.map { it.tagNr }.distinct().lastOrNull { kaeufer(it) >= zahl }
             val hWoche = if (vorher == null) h?.letzteWoche(zahl) else null
             val luecke = (bis - 6 - (vorher ?: hWoche?.tag ?: vonNr)).toInt()
@@ -140,7 +140,7 @@ object InsiderSeltenheit {
             }
         }
 
-        // Groesster Kauf seit: der groesste juengere Kauf gegen die frueheren; mindestens zwei fruehere Kaeufe als Vergleich
+        // Largest buy since: the largest recent buy against the earlier ones; at least two earlier buys for comparison
         run {
             val gross = neu.maxWithOrNull(compareBy<Kauf> { it.wert }.thenBy { it.tagNr }) ?: return@run
             val frueher = alle.filter { it.tagNr < gross.tagNr }

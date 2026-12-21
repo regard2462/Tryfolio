@@ -3,14 +3,14 @@ package app.tryfolio.engine
 import app.tryfolio.data.Quote
 import kotlin.math.abs
 
-// Kurs im Kopf des Erweiterten Charts: derselbe wie auf der Wertpapierseite. Die letzte Tageskerze ist der Schluss des
-// Heimatplatzes und kann vom juengsten Kurs abweichen (nachboerslich, vorboerslich, juengere deutsche Zweitnotiz).
+// Price in the header of the expanded chart: the same as on the security page. The last daily candle is the close of the
+// home exchange and may differ from the most recent price (after-hours, pre-market, more recent German secondary listing).
 object KopfKurs {
 
     class Wahl(val preis: Double, val zeit: Long)
 
-    // Der Kurs, wenn er brauchbar und nicht aelter als die letzte Kerze ist und nicht als Fehlkurs auffaellt (mehr als 25 %
-    // vom Schluss entfernt); sonst null, dann gilt die Kerze.
+    // The price if it is usable and not older than the last candle and does not stand out as a bad price (more than 25 %
+    // away from the close); else null, then the candle applies.
     fun waehle(quote: Quote?, letzteKerzeZeit: Long, letzterSchluss: Double): Wahl? {
         val q = quote ?: return null
         val preis = q.price

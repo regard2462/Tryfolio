@@ -23,7 +23,7 @@ class SparplanUhrzeitTest {
     }
 
     @Test fun verpassterTerminWirdSofortNachgeholt() {
-        // Am 2. lief die App nicht: am 3. auch vor 14 Uhr faellig.
+        // On the 2nd the app did not run: on the 3rd due even before 14:00.
         assertTrue(Trading.planDue(monatlich, at("2026-03-03", 8, 0)))
     }
 
@@ -33,9 +33,9 @@ class SparplanUhrzeitTest {
 
     @Test fun naechsteAusfuehrungZeigtDieUhrzeit() {
         assertEquals(at("2026-03-02", 14, 0), Trading.nextExecution(monatlich, at("2026-02-20", 9, 0)))
-        // Heute vor der Uhrzeit: heute zur Uhrzeit.
+        // Today before the time: today at the time.
         assertEquals(at("2026-03-02", 14, 0), Trading.nextExecution(monatlich, at("2026-03-02", 9, 0)))
-        // Heute nach der Uhrzeit, noch nicht gelaufen: sofort.
+        // Today after the time, not yet run: immediately.
         val spaet = at("2026-03-02", 16, 0)
         assertEquals(spaet, Trading.nextExecution(monatlich, spaet))
     }

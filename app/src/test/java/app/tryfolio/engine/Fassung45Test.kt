@@ -7,17 +7,17 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// ATR, OBV, Ichimoku und Parabolic SAR mit Deutung.
+// ATR, OBV, Ichimoku and Parabolic SAR with interpretation.
 class Fassung45Test {
 
     @Test
     fun atrMisstDieTagesspanne() {
-        // Jeden Tag 2 hoch und tief um den Schluss, keine Luecken: ATR 4
+        // Every day high and low 2 around the close, no gaps: ATR 4
         val schluss = List(40) { 100.0 }
         val a = Indikatoren.atr(schluss.map { it + 2 }, schluss.map { it - 2 }, schluss)
         assertNull(a[12])
         assertEquals(4.0, a.last()!!, 1e-9)
-        // Luecke zum Vortag zaehlt mit
+        // Gap to the previous day counts too
         val mitLuecke = Indikatoren.atr(listOf(101.0, 111.0), listOf(99.0, 109.0), listOf(100.0, 110.0), n = 1)
         assertEquals(11.0, mitLuecke[1]!!, 1e-9)
     }
@@ -36,7 +36,7 @@ class Fassung45Test {
         val ich = Indikatoren.ichimoku(hoch, tief)
         assertNull(ich.spanB[70])
         assertNotNull(ich.spanB.last())
-        // Mitte der letzten 9 Tage: (max Hoch + min Tief) / 2
+        // Middle of the last 9 days: (max high + min low) / 2
         assertEquals((220.0 + 210.0) / 2, ich.tenkan.last()!!, 1e-9)
         val sar = Indikatoren.sar(hoch, tief)
         assertTrue(sar.aufwaerts.last())
@@ -54,7 +54,7 @@ class Fassung45Test {
         val sar = Indikatoren.sar(schluss.map { it + 1 }, schluss.map { it - 1 })
         assertFalse(sar.aufwaerts.last())
         assertTrue(sar.wert.last()!! > schluss.last())
-        // ohne Umsaetze keine OBV-Deutung
+        // without volumes no OBV interpretation
         val d = Indikatoren.deuten(schluss.indices.map { 20_000L + it }, schluss, schluss.map { it + 1 }, schluss.map { it - 1 }, List(60) { 0.0 })
         assertTrue(d.none { it.art == "obv" })
         assertEquals("abwaerts", d.first { it.art == "sar" }.lage)

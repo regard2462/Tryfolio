@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Durchschnittliches KGV der Koerbe ohne Fonds (Abnehmen, Wasserstoff): Median der positiven KGV
+// Average P/E of the baskets without funds (weight loss, hydrogen): median of the positive P/E
 class Fassung0912M1TrendKgvTest {
 
     private val korb = Themenkoerbe.Korb("T", listOf("A", "B", "C", "D", "E"))

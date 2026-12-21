@@ -19,8 +19,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-// Handelskalender: weitere Markierungen (Zahlen, Ex-Tag, Kongress, Analysten, Verfall, Kaeufe, Makro, Feiertage),
-// Auswahl der drei Markierungen und gemerkte Auswahl.
+// Trading calendar: further markings (earnings, ex-date, Congress, analysts, expiry, purchases, macro, holidays),
+// selection of the three markings and remembered selection.
 class Fassung079KalenderMehrTest {
 
     private val zone = ZoneId.of("Europe/Berlin")
@@ -62,7 +62,7 @@ class Fassung079KalenderMehrTest {
         ).getValue(tag)
         assertEquals(listOf(Art.RUECKBLICK, Art.ZAHLEN, Art.INSIDER), TradeCalendar.marken(d, rueckblick = true, aus = emptySet()))
         assertEquals(listOf(Art.ZAHLEN, Art.INSIDER, Art.KONGRESS), TradeCalendar.marken(d, rueckblick = false, aus = emptySet()))
-        // Ausgeblendete Arten rutschen nicht nach vorn, die naechste wichtige Art rueckt auf
+        // Hidden types do not move to the front, the next important type moves up
         assertEquals(listOf(Art.INSIDER, Art.KONGRESS, Art.EXDIV), TradeCalendar.marken(d, rueckblick = false, aus = setOf(Art.ZAHLEN)))
         assertEquals(listOf(Art.RUECKBLICK), TradeCalendar.marken(null, rueckblick = true, aus = emptySet()))
         assertTrue(TradeCalendar.marken(null, rueckblick = false, aus = emptySet()).isEmpty())
@@ -123,7 +123,7 @@ class Fassung079KalenderMehrTest {
         val ex = TradeCalendar.exTage(listOf(erhalten), historie, listOf(Triple("SYM", "Name", ms(LocalDate.of(2027, 2, 10)))))
         assertEquals(listOf(LocalDate.of(2026, 11, 9), LocalDate.of(2027, 2, 10)), ex.map { it.datum })
         assertEquals(listOf(false, true), ex.map { it.erwartet })
-        // Weiter als 60 Tage vor der Zahlung zaehlt nicht
+        // More than 60 days before the payment does not count
         val fern = TradeCalendar.exTage(listOf(erhalten), mapOf("k" to listOf(ms(LocalDate.of(2026, 8, 12)))), emptyList())
         assertTrue(fern.isEmpty())
     }
@@ -184,7 +184,7 @@ class Fassung079KalenderMehrTest {
         assertNull(TradeCalendar.makroArt(termin("FOMC Minutes", "United States")))
         assertNull(TradeCalendar.makroArt(termin("PPI (MoM)", "United States")))
         assertNull(TradeCalendar.makroArt(termin("CPI (YoY)", "Germany")))
-        // [0.90] Zinsentscheide von BoE, BoJ und SNB zaehlen jetzt auch, andere Termine dieser Laender nicht
+        // [0.90] Interest rate decisions of BoE, BoJ and SNB now count too, other dates of these countries do not
         assertEquals(TradeCalendar.MakroArt.BOJ, TradeCalendar.makroArt(termin("Interest Rate Decision", "Japan")))
         assertNull(TradeCalendar.makroArt(termin("Consumer Confidence", "Japan")))
     }
@@ -205,7 +205,7 @@ class Fassung079KalenderMehrTest {
         assertFalse(TradeCalendar.feiertag(thanksgiving, setOf("US", "DE")))
         assertFalse(TradeCalendar.feiertag(thanksgiving, emptySet()))
         assertFalse(TradeCalendar.feiertag(thanksgiving, setOf("")))
-        // Wochenenden sind keine Feiertage
+        // Weekends are not holidays
         assertFalse(TradeCalendar.feiertag(LocalDate.of(2026, 11, 28), setOf("US")))
         assertFalse(TradeCalendar.feiertag(LocalDate.of(2026, 11, 25), setOf("US")))
     }

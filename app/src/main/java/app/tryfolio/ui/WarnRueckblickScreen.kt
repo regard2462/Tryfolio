@@ -54,19 +54,19 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.ln
 
-// Rueckblick „Haette man es sehen koennen?“ [0.73]: Einbrueche der Indizes, wie die Warnzeichen der App davor standen,
-// Bilanz je Zeichen, Kapitalkurve „Warnung befolgen gegen Halten“. Die Daten kommen aus der mitgelieferten Datei
-// (engine/WarnRueckblick.datei); neben jedem Zeichen steht sein heutiger Stand aus den Daten, die die App ohnehin laedt.
+// Review „Haette man es sehen koennen?“ (could one have seen it?) [0.73]: crashes of the indices, how the app's warning signs stood before them,
+// balance per signal, equity curve „Warnung befolgen gegen Halten“ (follow warning versus hold). The data comes from the bundled file
+// (engine/WarnRueckblick.datei); next to every signal is its state today from the data that the app loads anyway.
 
-// Monat und Jahr in der Schreibweise der Sprache (Sep. 1929); der Schluessel monat bleibt ISO fuer den Abgleich mit den Ketten
+// Month and year in the spelling of the language (Sep. 1929); the key monat stays ISO for matching with the chains
 private fun monatAnzeige(tag: Int): String = LocalDate.ofEpochDay(tag.toLong()).let { Fmt.monthYear(java.time.YearMonth.of(it.year, it.monthValue)) }
 
 private fun monat(tag: Int): String = LocalDate.ofEpochDay(tag.toLong()).let { "${it.year}-${it.monthValue.toString().padStart(2, '0')}" }
 
 private fun zahl(w: Double, stellen: Int = 1): String = Fmt.num(w, stellen)
 
-// Kleine Zeile unter einem Warnzeichen: Treffer und Fehlalarme des Rueckblicks. Sie steht ueber die volle Breite unter Titel
-// und Wert (nie in der schmalen Spalte neben dem Wert) und bricht bei Bedarf um, statt abgeschnitten zu werden.
+// Small line below a warning signal: hits and false alarms of the review. It stands across the full width below title
+// and value (never in the narrow column next to the value) and wraps if needed instead of being cut off.
 @Composable
 internal fun WarnKurzzeile(zeichen: String, index: String = "sp500", modifier: Modifier = Modifier) {
     val b = remember(zeichen, index) { WarnRueckblick.bilanz(WarnRueckblick.datei, index, zeichen) } ?: return
@@ -76,7 +76,7 @@ internal fun WarnKurzzeile(zeichen: String, index: String = "sp500", modifier: M
     )
 }
 
-// Eintrag auf der Seite Stimmung, oeffnet das Blatt.
+// Entry on the Stimmung page, opens the sheet.
 @Composable
 internal fun WarnRueckblickEintrag(state: AppState) {
     if (remember { WarnRueckblick.datei } == null) return
@@ -85,7 +85,7 @@ internal fun WarnRueckblickEintrag(state: AppState) {
     if (offen) WarnRueckblickSheet(state) { offen = false }
 }
 
-// Heutiger Stand je Zeichen als Ampelcode (1 gruen, 2 gelb, 3 rot); fehlt ein Zeichen, hat die App es heute nicht.
+// Today's state per signal as a traffic light code (1 green, 2 yellow, 3 red); if a signal is missing, the app does not have it today.
 private fun heutigeStaende(
     fw: List<Fruehwarnung.Zeichen>, bl: List<Blasen.Indikator>, index: String, cli: Fruehindikator.Phase?, antraege: Fruehwarnung.Ampel?,
 ): Map<String, Int> {
@@ -152,8 +152,8 @@ private fun WarnRueckblickInhalt(
     }
     val heute = remember(fw, bl, indexId, cli, antraege) { heutigeStaende(fw, bl, indexId, cli, antraege) }
     val infos = remember(datei) { datei.zeichen.associateBy { it.id } }
-    // Kursreihe des Index und Zinsreihe fuer Bargeld (je Tage seit 1970 und Werte) fuer die Linien Halten und Warnung befolgen;
-    // die Datei traegt weder Indexstaende noch die Kurve
+    // Price series of the index and interest series for cash (each days since 1970 and values) for the lines Halten and Warnung befolgen;
+    // the file carries neither index levels nor the curve
     val serie by produceState<KurvenReihen?>(null, indexId) {
         value = null
         val symbol = WarnRueckblick.INDEX_SYMBOLE[indexId] ?: return@produceState
@@ -177,7 +177,7 @@ private fun WarnRueckblickInhalt(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
 
-        // (a) Zeitleiste und Einbrueche
+        // (a) Timeline and crashes
         MarktInfoKopf(S.wrZeitleiste, S.wrInfo)
         val einbrueche = ix.ereignisse.filter { it.stufe == 20 }
         val rueckgaenge = ix.ereignisse.filter { it.stufe == 10 }
@@ -189,7 +189,7 @@ private fun WarnRueckblickInhalt(
             if (auf) rueckgaenge.forEachIndexed { zi, e -> MitTrenner(zi > 0) { EreignisZeile(datei, ix, e, ereignis == e.hoch, infos) { ereignis = if (ereignis == e.hoch) null else e.hoch } } }
         }
 
-        // (b) Bilanz je Zeichen mit heutigem Stand, (d) ein Satz zum gewaehlten Zeichen
+        // (b) Balance per signal with today's state, (d) a sentence on the selected signal
         SectionHeader(S.wrTabelle)
         for ((zi, b) in mitDaten.withIndex()) {
             if (zi > 0) Trennlinie()
@@ -201,7 +201,7 @@ private fun WarnRueckblickInhalt(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(S.wrZeichen(b.id), style = MaterialTheme.typography.titleSmall)
-                        // Zwei feste Zeilen: erkannt, darunter Warnungen und Vorlauf
+                        // Two fixed lines: detected, below it warnings and lead time
                         for (z in S.wrZeile(b.treffer, b.auswertbar, b.fehlalarme, b.vorlaufMittel?.let { Math.round(it).toInt() }).split('\n')) Text(
                             z, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -233,7 +233,7 @@ private fun WarnRueckblickInhalt(
             }
         }
 
-        // (c) Kapitalkurve des gewaehlten Zeichens
+        // (c) Equity curve of the selected signal
         val b = mitDaten.firstOrNull { it.id == aktuell }
         if (b?.folgen != null && b.halten != null && ix.kurvenTage.size - b.kurveAb > 2) {
             SectionHeader(S.wrKurve)
@@ -262,7 +262,7 @@ private fun WarnRueckblickInhalt(
                 QuelleLink("Robert J. Shiller", "http://www.econ.yale.edu/~shiller/data.htm"),
                 QuelleLink("OECD (CC BY 4.0)", "https://www.oecd.org"),
                 QuelleLink("Federal Reserve Bank of Chicago (NFCI)", "https://www.chicagofed.org/research/data/nfci/current-data"),
-                // Hinweis des BLS zu abgerufenen Daten im Anhang statt als eigene Zeile (0.84)
+                // Notice of the BLS on fetched data in the appendix instead of as its own line (0.84)
                 QuelleLink(S.blsHinweis(Fmt.date(LocalDate.parse(datei.stand).toEpochDay() * 86_400_000L)), "https://www.bls.gov", BLS_PFLICHTSATZ),
                 QuelleLink("Federal Reserve Board (Z.1, Excess Bond Premium)", "https://www.federalreserve.gov/releases/z1/"),
                 QuelleLink("BEA", "https://www.bea.gov"),
@@ -273,7 +273,7 @@ private fun WarnRueckblickInhalt(
     }
 }
 
-// Zusammenschau heute: wie viele der zaehlenden Zeichen warnen, sofern genug heutige Stande vorliegen
+// Overall view today: how many of the counting signals warn, provided enough states from today are available
 private fun zusammenHeute(heute: Map<String, Int>, id: String, infos: Map<String, WarnRueckblick.ZeichenInfo>): Int? {
     val k = id.substringAfterLast('_').toIntOrNull() ?: return null
     val bekannt = WarnRueckblick.ZAEHLT.filter { heute.containsKey(it) }
@@ -282,7 +282,7 @@ private fun zusammenHeute(heute: Map<String, Int>, id: String, infos: Map<String
     return if (warnt >= k) 3 else 1
 }
 
-// Achse von Hoch zu Hoch; je Ereignis ein Balken von seinem Hoch bis zum Tief, Hoehe nach Tiefe. Antippen waehlt aus.
+// Axis from high to high; per event one bar from its high to the low, height by depth. Tapping selects.
 @Composable
 private fun Zeitleiste(ix: WarnRueckblick.IndexErgebnis, gewaehlt: Int?, onWahl: (Int) -> Unit) {
     val signal = LocalSignal.current
@@ -297,7 +297,7 @@ private fun Zeitleiste(ix: WarnRueckblick.IndexErgebnis, gewaehlt: Int?, onWahl:
                 val w = size.width.toFloat()
                 val spanne = (ix.bis - ix.von).toFloat()
                 val tag = ix.von + p.x / w * spanne
-                // nächstes Ereignis, dessen Balken (mit Rand) getroffen wird
+                // nearest event whose bar (with margin) is hit
                 val rand = 12.dp.toPx() / w * spanne
                 ix.ereignisse.filter { tag >= it.hoch - rand && tag <= it.tief + rand }
                     .minByOrNull { abs((it.hoch + it.tief) / 2f - tag) }?.let { onWahl(it.hoch) }
@@ -310,7 +310,7 @@ private fun Zeitleiste(ix: WarnRueckblick.IndexErgebnis, gewaehlt: Int?, onWahl:
         fun x(t: Int) = (t - ix.von) / spanne * w
         val maxTiefe = (ix.ereignisse.maxOfOrNull { it.tiefe } ?: 50.0).coerceAtLeast(30.0)
         drawLine(achse, Offset(0f, h), Offset(w, h), 1.dp.toPx())
-        // Jahrzehnte
+        // Decades
         val von = LocalDate.ofEpochDay(ix.von.toLong()).year
         val bis = LocalDate.ofEpochDay(ix.bis.toLong()).year
         var jahr = (von / 10 + 1) * 10
@@ -334,7 +334,7 @@ private fun Zeitleiste(ix: WarnRueckblick.IndexErgebnis, gewaehlt: Int?, onWahl:
             }
         }
     }
-    // Legende: dunkle Balken ab 20 %, helle ab 10 % Rueckgang
+    // Legend: dark bars from 20 %, light ones from 10 % decline
     LegendeLeiste(
         listOf(
             LegendeEintrag(DiagrammTexte.t("wr.ab20"), signal.down, LegendeForm.FLAECHE),
@@ -344,7 +344,7 @@ private fun Zeitleiste(ix: WarnRueckblick.IndexErgebnis, gewaehlt: Int?, onWahl:
     }
 }
 
-// Eine Zeile je Ereignis; aufgeklappt die Matrix der Zeichen und die Wirkungskette.
+// One row per event; expanded the matrix of the signals and the chain of effects.
 @Composable
 private fun EreignisZeile(
     datei: WarnRueckblick.Datei, ix: WarnRueckblick.IndexErgebnis, e: WarnRueckblick.Ereignis, auf: Boolean,
@@ -381,7 +381,7 @@ private fun EreignisZeile(
     }
 }
 
-// Matrix: je Zeichen eine Zeile, je Stichtag (12, 6, 3, 1 Monat vor dem Hoch) ein Feld
+// Matrix: one row per signal, one cell per reference date (12, 6, 3, 1 month before the high)
 @Composable
 private fun Matrix(ix: WarnRueckblick.IndexErgebnis, e: WarnRueckblick.Ereignis) {
     val signal = LocalSignal.current
@@ -418,11 +418,11 @@ private fun Matrix(ix: WarnRueckblick.IndexErgebnis, e: WarnRueckblick.Ereignis)
     }
 }
 
-// Kapitalkurve: Warnung befolgen und Halten (log. Achse, Start 100), Warnphasen als Band, Fingerlesung per Wischen.
+// Equity curve: follow warning and hold (log axis, start 100), warning phases as a band, reading with the finger by swiping.
 @Composable
 private fun KapitalKurve(ix: WarnRueckblick.IndexErgebnis, b: WarnRueckblick.Bilanz, serie: KurvenReihen?) {
     val tage = remember(ix, b) { ix.kurvenTage.drop(b.kurveAb) }
-    // Beide Linien rechnet die App aus der Kursreihe; die Datei traegt die Wechsel und die Renditen pro Jahr
+    // The app computes both lines from the price series; the file carries the switches and the annual returns
     val linien = remember(ix, b, serie) {
         val rh = b.halten?.rendite
         if (serie == null || rh == null || tage.size < 3) null else {
@@ -450,7 +450,7 @@ private fun KapitalKurve(ix: WarnRueckblick.IndexErgebnis, b: WarnRueckblick.Bil
     val stil = TextStyle(fontSize = 10.sp)
     val lo = ln(minOf(folgen.min(), halten.min()).coerceAtLeast(1.0))
     val hi = ln(maxOf(folgen.max(), halten.max()))
-    // Fester Aufbau: Monat links, rechts je Reihe Kurzname und Wert
+    // Fixed structure: month on the left, on the right per series short name and value
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val stilZeile = MaterialTheme.typography.labelMedium
         Text(lese?.let { monatAnzeige(tage[it]) } ?: " ", style = stilZeile, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
@@ -472,13 +472,13 @@ private fun KapitalKurve(ix: WarnRueckblick.IndexErgebnis, b: WarnRueckblick.Bil
         },
     ) {
         val w = size.width
-        // Unter der Achse stehen die Jahre
+        // Below the axis are the years
         val h = size.height - 28.dp.toPx()
         val t0 = tage.first().toFloat()
         val spanne = (tage.last() - tage.first()).toFloat()
         fun x(t: Int) = (t - t0) / spanne * w
         fun y(v: Double) = (h - ((ln(v.coerceAtLeast(1.0)) - lo) / (hi - lo).coerceAtLeast(1e-6) * h)).toFloat()
-        // Warnphasen als Band am unteren Rand
+        // Warning phases as a band at the bottom edge
         var i = 0
         while (i + 1 < b.phasenListe.size) {
             val a = x(b.phasenListe[i].coerceAtLeast(tage.first())).coerceIn(0f, w)
@@ -494,8 +494,8 @@ private fun KapitalKurve(ix: WarnRueckblick.IndexErgebnis, b: WarnRueckblick.Bil
         }
         linie(halten, farbeH, 1.5.dp.toPx())
         linie(folgen, farbeF, 2.dp.toPx())
-        // Beschriftung am Linienende und Jahre an der Achse
-        // Beide Beschriftungen halten mindestens eine Zeilenhoehe Abstand, auch wenn beide Linien am Rand enden
+        // Label at the end of the line and years on the axis
+        // Both labels keep at least one line height of distance, even if both lines end at the edge
         val tF = messer.measure(S.wrFolgen + " " + Fmt.num(folgen.last(), 0), stil.copy(color = farbeF))
         val tH = messer.measure(S.wrHalten + " " + Fmt.num(halten.last(), 0), stil.copy(color = farbeH))
         val vorn = folgen.last() >= halten.last()
@@ -511,7 +511,7 @@ private fun KapitalKurve(ix: WarnRueckblick.IndexErgebnis, b: WarnRueckblick.Bil
                 yOben = (yUnten - luecke).coerceAtLeast(0f)
             }
         }
-        // Hintergrund in Blattfarbe, damit die Linien die Werte nicht durchkreuzen
+        // Background in the sheet color so that the lines do not cross through the values
         val rand = 3.dp.toPx()
         for ((t, ty) in listOf(oben to yOben, unten to yUnten)) {
             drawRect(grund.copy(alpha = 0.85f), Offset(w - t.size.width - rand, ty), Size(t.size.width + rand, t.size.height.toFloat()))
@@ -529,11 +529,11 @@ private fun KapitalKurve(ix: WarnRueckblick.IndexErgebnis, b: WarnRueckblick.Bil
             drawCircle(farbeH, 3.dp.toPx(), Offset(lx, y(halten[k])))
         }
     }
-    // Legende: graues Band = Warnphase
+    // Legend: gray band = warning phase
     LegendeLeiste(
         listOf(LegendeEintrag(DiagrammTexte.t("wr.phase"), band, LegendeForm.FLAECHE)),
     )
 }
 
-// Kurs- und Zinsreihe fuer die Kapitalkurve: Tage seit 1970 und Werte
+// Price and interest series for the equity curve: days since 1970 and values
 private class KurvenReihen(val kursTage: LongArray, val kurs: DoubleArray, val zinsTage: LongArray, val zins: DoubleArray)

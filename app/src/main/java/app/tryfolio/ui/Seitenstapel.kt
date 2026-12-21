@@ -37,27 +37,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-// Seiten ueber der Startseite als Stapel. Anders als ein NavHost bleibt jede Seite im Stapel aufgebaut, auch
-// die Startseite, damit die Seite darunter beim Wegwischen sofort sichtbar ist. Blaetter kommen von unten und
-// gleiten nach unten hinaus, die Kurzanleitung blendet ein und aus.
+// Pages above the home page as a stack. Unlike a NavHost, every page in the stack stays composed, also
+// the home page, so that the page below is visible immediately on swiping away. Sheets come from below and
+// glide out downward, the quick guide fades in and out.
 class Seitenstapel internal constructor(private val scope: CoroutineScope, gespeichert: List<Pair<Long, String>>) {
 
-    // Hoehe des Bereichs in Pixeln, der Weg einer Seite von unten bis an ihren Platz.
+    // Height of the area in pixels, the path of a page from the bottom to its place.
     var hoehe by mutableFloatStateOf(0f)
 
-    // Kennungen bleiben ueber eine Neuerstellung der Activity gleich, damit der gespeicherte Zustand jeder Seite passt
+    // IDs stay the same across a recreation of the Activity, so that the saved state matches each page
     private var naechsteId = (gespeichert.maxOfOrNull { it.first } ?: 0L) + 1L
 
-    // Alle Seiten, unten zuerst; auch solche, die gerade hinauslaufen.
+    // All pages, bottom first; also those currently leaving.
     val eintraege = mutableStateListOf<Eintrag>()
 
-    // Bilder von Blaettern der Startseite, die nach einer aus ihnen geoeffneten Seite wiederkommen.
+    // Images of home page sheets that come back after a page opened from them.
     val heimBilder = mutableStateMapOf<Any, @Composable () -> Unit>()
 
-    // true, wenn ueber der Ebene index (-1 = Startseite) keine Seite mehr liegt, auch keine hinauslaufende.
+    // true if there is no page above level index (-1 = home page), not even a leaving one.
     fun frei(index: Int): Boolean = eintraege.size <= index + 1
 
-    // true, wenn die Seite direkt ueber der Ebene index weggewischt wird oder hinauslaeuft.
+    // true if the page directly above level index is being swiped away or is leaving.
     fun aufgedeckt(index: Int): Boolean {
         val darueber = eintraege.getOrNull(index + 1) ?: return true
         return !darueber.eingang && (darueber.y > 0f || darueber.geht)
@@ -65,31 +65,31 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
 
     val heimEbene = Ebene(frei = { frei(-1) }, aufgedeckt = { aufgedeckt(-1) }, bilder = heimBilder)
 
-    // Eine Seite als Ebene fuer die Blaetter, die sie oeffnet.
+    // A page as the level for the sheets that open it.
     fun ebene(e: Eintrag): Ebene = Ebene(frei = { frei(eintraege.indexOf(e)) }, aufgedeckt = { aufgedeckt(eintraege.indexOf(e)) }, bilder = e.bilder)
 
     init {
         gespeichert.forEach { (id, route) -> eintraege += Eintrag(id, route).also { e -> e.eingang = false } }
     }
 
-    // Eine Seite im Stapel. y: Verschiebung nach unten in Pixeln, alpha: Deckkraft.
+    // A page in the stack. y: downward offset in pixels, alpha: opacity.
     inner class Eintrag(val id: Long, val route: String) {
-        // Blaetter gleiten von unten herein und lassen sich wegwischen; die Kurzanleitung blendet nur ein.
+        // Sheets glide in from below and can be swiped away; the quick guide only fades in.
         val blatt: Boolean = route != "guide"
         var y by mutableFloatStateOf(0f)
         var alpha by mutableFloatStateOf(1f)
-        // true, solange die Seite hineingleitet. Die Seite darunter bleibt dann unveraendert sichtbar.
+        // true while the page is gliding in. The page below then stays visible unchanged.
         var eingang by mutableStateOf(true)
-        // true, sobald die Seite den Stapel verlaesst, auch wenn die Animation noch laeuft.
+        // true as soon as the page leaves the stack, even if the animation is still running.
         var geht by mutableStateOf(false)
-        // Bilder ihrer Blaetter, die nach einer aus ihnen geoeffneten Seite wiederkommen.
+        // Images of its sheets that come back after a page opened from them.
         val bilder = mutableStateMapOf<Any, @Composable () -> Unit>()
         private var job: Job? = null
 
         val hoehe: Float get() = this@Seitenstapel.hoehe.coerceAtLeast(1f)
 
-        // Eine laufende Bewegung anhalten, etwa wenn der Finger die Seite greift.
-        // Eine Seite im Auslauf (geht) bleibt offen, wenn der Finger sie greift und wieder an ihren Platz bringt.
+        // Stop a running movement, e.g. when the finger grabs the page.
+        // A page on its way out (geht) stays open if the finger grabs it and brings it back to its place.
         fun halten() {
             job?.cancel()
             job = null
@@ -117,8 +117,8 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
             }
         }
 
-        // Nach einer Wischgeste ganz hinaus: die Seite laeuft mit der Fingergeschwindigkeit weiter und wird hoechstens
-        // sanft schneller, danach verlaesst sie den Stapel.
+        // After a swipe gesture all the way out: the page continues at finger speed and becomes at most
+        // gently faster, then it leaves the stack.
         fun schliessen(v0: Float = 0f, fertig: () -> Unit = {}) {
             geht = true
             eingang = false
@@ -126,20 +126,20 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
             bewegen(hoehe, tween(ms, easing = easing)) { entfernen(this); fertig() }
         }
 
-        // Nach einer Wischgeste zurueck an den Platz.
+        // After a swipe gesture back into place.
         fun zurueck(v0: Float = 0f, fertig: () -> Unit = {}) {
             bewegen(0f, spring(dampingRatio = 1f, stiffness = 700f), v0) { fertig() }
         }
     }
 
-    // Seiten, die nicht gerade hinauslaufen.
+    // Pages that are not currently leaving.
     val offen: List<Eintrag> get() = eintraege.filter { !it.geht }
 
     val leer: Boolean get() = eintraege.none { !it.geht }
 
     fun oberste(): Eintrag? = eintraege.lastOrNull { !it.geht }
 
-    // Neue Seite oben auf den Stapel: Blaetter gleiten von unten herein, die Kurzanleitung blendet ein.
+    // New page on top of the stack: sheets glide in from below, the quick guide fades in.
     fun oeffnen(route: String) {
         val e = Eintrag(naechsteId++, route)
         if (e.blatt) {
@@ -153,7 +153,7 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
         TippRuecksetzer.ausloesen()
     }
 
-    // Eine Seite schliessen ohne Geste (Pfeil, Zurueck-Taste): sanft los, dann zuegig hinaus.
+    // Close a page without gesture (arrow, back button): start gently, then swiftly out.
     fun schliessen(e: Eintrag? = oberste()) {
         val ziel = e ?: return
         if (ziel.geht) return
@@ -164,14 +164,14 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
         else ziel.blenden(0f, tween(FADE_MS)) { entfernen(ziel) }
     }
 
-    // Zurueck-Geste des Systems mit Vorschau: die oberste Seite folgt dem Fortschritt (0 bis 1).
+    // System back gesture with preview: the top page follows the progress (0 to 1).
     fun vorschau(e: Eintrag, fortschritt: Float) {
         e.halten()
         val p = fortschritt.coerceIn(0f, 1f)
         if (e.blatt) e.y = EASE_OUT_OF_VIEW.transform(p) * e.hoehe else e.alpha = 1f - p
     }
 
-    // Zurueck-Geste des Systems abgebrochen: Seite an ihren Platz.
+    // System back gesture cancelled: page back to its place.
     fun vorschauAbbrechen(e: Eintrag) {
         if (e.blatt) e.bewegen(0f, tween(SHEET_OUT_MS, easing = EASE_IN_PLACE)) else e.blenden(1f, tween(SHEET_OUT_MS))
     }
@@ -181,21 +181,21 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
         TippRuecksetzer.ausloesen()
     }
 
-    // Gezeichnet werden die oberste Seite und die darunter, die sichtbar wird, sobald sich die oberste bewegt.
+    // Drawn are the top page and the one below, which becomes visible as soon as the top one moves.
     fun sichtbar(index: Int): Boolean {
-        // Index -1 = Startseite. Hinauslaufende Seiten liegen oben und werden gezeichnet, bis sie fort sind.
+        // Index -1 = home page. Leaving pages lie on top and are drawn until they are gone.
         return index >= eintraege.indexOfLast { !it.geht } - 1
     }
 
     companion object {
-        // Auslauf ueber weg Pixel bei v0 Pixeln pro Sekunde: gleichbleibend, wenn der Finger schnell genug war, sonst
-        // gleichmaessig beschleunigt, so dass die Seite nach hoechstens 320 ms unten ist. Ergebnis: Dauer in ms, Verlauf.
+        // Run-out over weg pixels at v0 pixels per second: constant if the finger was fast enough, otherwise
+        // uniformly accelerated so that the page is down after at most 320 ms. Result: duration in ms, progression.
         fun auslauf(weg: Float, v0: Float): Pair<Int, Easing> {
             if (weg <= 1f) return 1 to LinearEasing
             val v = v0.coerceAtLeast(0f)
             val linear = if (v > 0f) weg / v else Float.MAX_VALUE
             val sek = linear.coerceIn(AUSLAUF_MIN_S, AUSLAUF_MAX_S)
-            // Anfangssteigung im Verlauf von 0 bis 1: Fingergeschwindigkeit mal Dauer durch Weg, 1 = gleichmaessig
+            // Initial slope in the progression from 0 to 1: finger speed times duration divided by distance, 1 = uniform
             val s0 = (v * sek / weg).coerceIn(0f, 1f)
             return (sek * 1000f).toInt().coerceAtLeast(1) to Easing { t -> s0 * t + (1f - s0) * t * t }
         }
@@ -219,10 +219,10 @@ class Seitenstapel internal constructor(private val scope: CoroutineScope, gespe
         const val SHEET_OUT_MS = 280
         const val FADE_MS = 700
 
-        // Hereingleiten: schnell los, sanft zur Ruhe.
+        // Gliding in: start fast, come to rest gently.
         val EASE_IN_PLACE = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-        // Hinausgleiten ohne Geste: sanft los, dann zuegig hinaus.
+        // Gliding out without gesture: start gently, then swiftly out.
         val EASE_OUT_OF_VIEW = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
     }
 }
@@ -233,12 +233,12 @@ fun rememberSeitenstapel(): Seitenstapel {
     return rememberSaveable(saver = Seitenstapel.saver(scope)) { Seitenstapel(scope, emptyList()) }
 }
 
-// Die Seite, in der ein Inhalt liegt; null ausserhalb des Stapels (dann ohne Wischgeste).
+// The page in which a content lies; null outside the stack (then without swipe gesture).
 val LocalSeite = staticCompositionLocalOf<Seitenstapel.Eintrag?> { null }
 
-// Lage und Deckkraft beim Zeichnen, undurchsichtiger Grund, Beruehrungen erreichen die Seiten darunter nicht.
-// Verdeckte Seiten werden nicht gezeichnet. Der Grund deckt auch die Statusleiste, der Inhalt haelt die
-// Systemleisten selbst frei und verbraucht sie, damit Kopfzeilen sie nicht noch einmal einrechnen.
+// Position and opacity when drawing, opaque background, touches do not reach the pages below.
+// Covered pages are not drawn. The background also covers the status bar, the content keeps the
+// system bars free itself and consumes them, so that headers do not count them again.
 @Composable
 fun SeitenRahmen(eintrag: Seitenstapel.Eintrag, ebene: Ebene, sichtbar: Boolean, oben: Boolean, grund: Color, content: @Composable () -> Unit) {
     val fokus = LocalFocusManager.current
@@ -248,7 +248,7 @@ fun SeitenRahmen(eintrag: Seitenstapel.Eintrag, ebene: Ebene, sichtbar: Boolean,
     }
     CompositionLocalProvider(LocalSeite provides eintrag, LocalEbene provides ebene) {
         Box(Modifier.fillMaxSize()) {
-            // Beim Wegwischen der Suche bleibt der Grund in der Farbe der App, die Seite darunter erscheint erst am Ende
+            // When swiping away the search the background stays in the app's color, the page below appears only at the end
             if (eintrag.route == "search") {
                 Box(
                     Modifier
@@ -268,13 +268,13 @@ fun SeitenRahmen(eintrag: Seitenstapel.Eintrag, ebene: Ebene, sichtbar: Boolean,
                         alpha = if (sichtbar) eintrag.alpha else 0f
                     }
                     .then(if (oben) Modifier else Modifier.clearAndSetSemantics {})
-                    // Empfaenger ueber die ganze Flaeche, damit Fingertipps nicht an die Seite darunter gehen
+                    // Receiver over the whole area, so that finger taps do not go to the page below
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Final) } }
                     .background(grund)
                     .systemBarsPadding(),
             ) { content() }
-            // Bild eines Blatts dieser Seite, solange die daraus geoeffnete Seite darueber liegt: fertig aufgebaut,
-            // gezeichnet erst beim Wegwischen, damit die Seite beim Ansetzen nicht stockt
+            // Image of a sheet of this page while the page opened from it lies above: fully composed,
+            // drawn only when swiping away, so that the page does not stutter when starting
             if (eintrag.bilder.isNotEmpty()) {
                 Box(Modifier.fillMaxSize().graphicsLayer { translationY = eintrag.y; alpha = if (sichtbar && ebene.aufgedeckt()) eintrag.alpha else 0f }) {
                     eintrag.bilder.forEach { (k, bild) -> key(k) { bild() } }

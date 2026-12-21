@@ -2,11 +2,11 @@ package app.tryfolio.engine
 
 import kotlin.math.floor
 
-// Kleine reine Rechnungen der Korrekturen aus Runde 7, zweiter Durchgang.
+// Small pure calculations of the corrections from round 7, second pass.
 object Runde7eLogik {
 
-    // Ganze Prozent, die sich zu 100 summieren (groesster Rest zuerst), damit eine Liste von Gewichten nicht auf 99 oder 101 kommt.
-    // anteile: Summe etwa 1; Rueckgabe in derselben Reihenfolge.
+    // Whole percentages that add up to 100 (largest remainder first), so that a list of weights does not come to 99 or 101.
+    // anteile: sum about 1; returned in the same order.
     fun ganzProzent(anteile: List<Double>): List<Int> {
         if (anteile.isEmpty()) return emptyList()
         val summe = anteile.sum()

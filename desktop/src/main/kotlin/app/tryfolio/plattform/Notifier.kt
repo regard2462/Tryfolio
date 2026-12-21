@@ -6,9 +6,9 @@ import java.awt.TrayIcon
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
 
-// Systemmitteilungen auf dem Desktop: unter Windows als Meldung am Infobereich der Taskleiste, unter Linux ueber
-// notify-send (libnotify), am Mac ueber die Mitteilungszentrale (osascript), sonst ueber den Infobereich, wenn die Oberflaeche einen hat. Nur solange die App laeuft.
-// Gleiche Bausteine wie auf Android (Kanaele, enabled), damit AppState unveraendert bleibt.
+// System notifications on the desktop: on Windows as a message at the taskbar notification area, on Linux via
+// notify-send (libnotify), on Mac via the notification centre (osascript), otherwise via the notification area if the UI has one. Only while the app is running.
+// Same building blocks as on Android (channels, enabled) so that AppState stays unchanged.
 class Notifier(private val onKlick: () -> Unit = {}) {
 
     companion object {
@@ -24,20 +24,20 @@ class Notifier(private val onKlick: () -> Unit = {}) {
 
     @Volatile var enabled: Boolean = true
 
-    // Kanaele, deren Art in den Einstellungen ausgeschaltet ist (0.68).
+    // Channels whose kind is turned off in the settings (0.68).
     @Volatile var gesperrt: Set<String> = emptySet()
 
     private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
     private val mac = System.getProperty("os.name").orEmpty().startsWith("Mac")
     private var tray: TrayIcon? = null
 
-    // Adresse der letzten Meldung mit Link; ein Klick auf die Meldung oeffnet sie im Browser.
+    // Address of the last notification with a link; a click on the notification opens it in the browser.
     @Volatile private var link: String? = null
 
-    // Seite der App zur letzten Meldung; ein Klick oeffnet sie ueber beiZiel.
+    // Page of the app for the last notification; a click opens it via beiZiel.
     @Volatile private var ziel: String? = null
 
-    // Oeffnet eine Seite der App; setzt AppState.
+    // Opens a page of the app; set by AppState.
     @Volatile var beiZiel: (String) -> Unit = {}
 
     fun refreshChannelNames() {}
@@ -48,7 +48,7 @@ class Notifier(private val onKlick: () -> Unit = {}) {
         if (!enabled || channel in gesperrt) return
         this.link = link
         this.ziel = ziel
-        // Stichpunkte mit dem Punkt am Rand; Systemmeldungen kennen keinen haengenden Einzug
+        // Bullet points with the bullet at the margin; system notifications have no hanging indent
         val anzeige = Stichpunkte.fuerMitteilung(text)
         if (mac) {
             if (macMitteilung(title, anzeige)) return
@@ -56,7 +56,7 @@ class Notifier(private val onKlick: () -> Unit = {}) {
         runCatching { trayIcon()?.displayMessage(title, anzeige, if (channel == CHANNEL_ALERTS) TrayIcon.MessageType.WARNING else TrayIcon.MessageType.INFO) }
     }
 
-    // Mac: Mitteilungszentrale ueber AppleScript; ein Klick auf die Meldung holt die App nicht nach vorn (kein Rueckruf)
+    // Mac: notification centre via AppleScript; a click on the notification does not bring the app to the front (no callback)
     private fun macMitteilung(title: String, text: String): Boolean = runCatching {
         ProcessBuilder(app.tryfolio.desktop.SystemBefehle.macMitteilung(title, text)).redirectErrorStream(true).start().waitFor() == 0
     }.getOrDefault(false)
@@ -87,7 +87,7 @@ class Notifier(private val onKlick: () -> Unit = {}) {
         return icon
     }
 
-    // Beim Beenden das Symbol wieder entfernen.
+    // Remove the icon again on exit.
     fun schliessen() {
         tray?.let { t -> runCatching { SystemTray.getSystemTray().remove(t) } }
         tray = null

@@ -10,20 +10,20 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
-// Tagesrueckblick am Abend jedes Handelstags: Markt, wichtige Nachrichten und Bewegungen im Depot, bei groesseren
-// Bewegungen mit der wahrscheinlichen Ursache. woche fasst die Rueckblicke einer Woche zusammen.
-// Die Ursache ist eine Vermutung: die am besten bewertete Schlagzeile des Tages, die den Wert nennt (Bewertung wie
-// in Wichtig). Ohne passende Schlagzeile zaehlt, ob der Wert mit seinem Markt lief.
+// Daily review in the evening of each trading day: market, important news and movements in the portfolio, for larger
+// movements with the probable cause. woche summarises the reviews of a week.
+// The cause is a guess: the best-rated headline of the day that names the security (rating as
+// in Wichtig). Without a matching headline it counts whether the security moved with its market.
 object Tagesrueckblick {
 
-    // Ein Markt des Rueckblicks: Schluessel aus MAERKTE und Tagesaenderung in Prozent.
+    // A market of the review: key from MAERKTE and daily change in percent.
     @Serializable
     data class Markt(@SerialName("schluessel") val schluessel: String, @SerialName("aenderung") val aenderung: Double)
 
     @Serializable
     data class Nachricht(@SerialName("titel") val titel: String, @SerialName("quelle") val quelle: String, @SerialName("link") val link: String, @SerialName("zeit") val zeit: Long)
 
-    // Eine Bewegung im Depot: Prozent und Euro des Tages, die vermutete Nachricht oder der Markt, mit dem der Wert lief.
+    // A movement in the portfolio: percent and euros of the day, the presumed news item or the market the security moved with.
     @Serializable
     data class Bewegung(
         @SerialName("symbol") val symbol: String,
@@ -33,19 +33,19 @@ object Tagesrueckblick {
         @SerialName("grund") val grund: Nachricht? = null,
         @SerialName("markt") val markt: String? = null,
         @SerialName("marktAenderung") val marktAenderung: Double? = null,
-        // 0.88: Vielfaches der ueblichen Tagesschwankung (BewegungsDeutung.sigma) und Art der erklaerenden Nachricht
-        // (BewegungsDeutung.Art); beides fehlt in aelteren Staenden und bei zu wenig Daten.
+        // 0.88: multiple of the usual daily volatility (BewegungsDeutung.sigma) and kind of the explaining news item
+        // (BewegungsDeutung.Art); both are missing in older states and with too little data.
         @SerialName("sigma") val sigma: Double? = null,
         @SerialName("art") val art: String? = null,
     )
 
-    // Ein Wert ausserhalb des Depots (grosse Aktie am Markt, Watchlist): Tagesaenderung und vermuteter Grund.
+    // A security outside the portfolio (large stock in the market, watchlist): daily change and presumed reason.
     @Serializable
     data class Spitze(@SerialName("symbol") val symbol: String, @SerialName("name") val name: String, @SerialName("prozent") val prozent: Double, @SerialName("grund") val grund: Nachricht? = null)
 
     @Serializable
     data class Rueckblick(
-        // Tag (Tage seit 1970, Ortszeit).
+        // Day (days since 1970, local time).
         @SerialName("tag") val tag: Long,
         @SerialName("erstellt") val erstellt: Long,
         @SerialName("markt") val markt: List<Markt> = emptyList(),
@@ -54,32 +54,32 @@ object Tagesrueckblick {
         @SerialName("depotProzent") val depotProzent: Double? = null,
         @SerialName("bewegungen") val bewegungen: List<Bewegung> = emptyList(),
         @SerialName("nachrichten") val nachrichten: List<Nachricht> = emptyList(),
-        // Vor dem US-Boersenschluss von Hand erstellt; die Zahlen koennen sich noch aendern.
+        // Created by hand before the US market close; the numbers may still change.
         @SerialName("vorlaeufig") val vorlaeufig: Boolean = false,
-        // Branchen des Tages (Schluessel: Kuerzel des ETFs aus Branchentrends.BRANCHEN), staerkste zuerst.
+        // Sectors of the day (key: ticker of the ETF from Branchentrends.BRANCHEN), strongest first.
         @SerialName("branchen") val branchen: List<Markt> = emptyList(),
-        // Groesste Gewinner und Verlierer unter den grossen Aktien.
+        // Biggest winners and losers among the large stocks.
         @SerialName("gewinner") val gewinner: List<Spitze> = emptyList(),
         @SerialName("verlierer") val verlierer: List<Spitze> = emptyList(),
-        // Staerkste Bewegungen der Watchlist ohne Werte im Depot.
+        // Strongest movements of the watchlist without securities in the portfolio.
         @SerialName("merkliste") val merkliste: List<Spitze> = emptyList(),
-        // Nachtraeglich aus Buchungen und historischen Tageskursen erstellt (Tag aus der Vergangenheit, nie abends erzeugt).
+        // Created afterwards from transactions and historical daily prices (day in the past, never generated in the evening).
         @SerialName("nachtraeglich") val nachtraeglich: Boolean = false,
     )
 
     @Serializable
     data class Archiv(@SerialName("tage") val tage: List<Rueckblick> = emptyList())
 
-    // Ein Wert im Depot fuer den Rueckblick: Wert und Aenderung heute in Euro, Suchbegriffe fuer Schlagzeilen.
+    // A security in the portfolio for the review: value and change today in euros, search terms for headlines.
     data class Position(val symbol: String, val name: String, val wert: Double, val aenderung: Double, val begriffe: List<String>, val kursZeit: Long = 0L) {
         val prozent: Double get() = (wert - aenderung).let { basis -> if (basis > 0) aenderung / basis * 100 else 0.0 }
     }
 
-    // Die Maerkte des Rueckblicks: Schluessel, Name, Kuerzel bei Yahoo.
+    // The markets of the review: key, name, ticker at Yahoo.
     val MAERKTE = listOf(
         Triple("DAX", "DAX", "^GDAXI"),
         Triple("ESTX50", "Euro Stoxx 50", "^STOXX50E"),
-        // MSCI World ueber den ETF an der US-Boerse, der Index selbst ist bei Yahoo nicht verlaesslich abrufbar.
+        // MSCI World via the ETF on the US exchange, the index itself cannot be fetched reliably from Yahoo.
         Triple("WORLD", "MSCI World", "URTH"),
         Triple("SP500", "S&P 500", "^GSPC"),
         Triple("NDX", "Nasdaq 100", "^NDX"),
@@ -90,59 +90,59 @@ object Tagesrueckblick {
 
     fun marktName(schluessel: String): String = MAERKTE.firstOrNull { it.first == schluessel }?.second ?: schluessel
 
-    // Massstab fuer das Depot: der MSCI World, sonst der S&P 500, sonst der erste Markt.
+    // Benchmark for the portfolio: the MSCI World, otherwise the S&P 500, otherwise the first market.
     fun leitmarkt(markt: List<Markt>): Markt? =
         markt.firstOrNull { it.schluessel == "WORLD" } ?: markt.firstOrNull { it.schluessel == "SP500" } ?: markt.firstOrNull()
 
-    // Hoechstens so viele Gewinner, Verlierer und Werte der Watchlist.
+    // At most this many winners, losers and securities of the watchlist.
     const val SPITZEN = 3
 
-    // Die Watchlist zaehlt erst ab einem Prozent.
+    // The watchlist only counts from one percent.
     const val MIN_MERKLISTE = 1.0
 
-    // Groesste Gewinner (hoch) oder Verlierer unter werte.
+    // Biggest winners (hoch) or losers among werte.
     fun spitzen(werte: List<Spitze>, hoch: Boolean): List<Spitze> =
         werte.filter { if (hoch) it.prozent >= MIN_PROZENT else it.prozent <= -MIN_PROZENT }
             .sortedBy { if (hoch) -it.prozent else it.prozent }.take(SPITZEN)
 
-    // Staerkste Bewegungen der Watchlist, ohne Werte, die schon im Depot stehen.
+    // Strongest movements of the watchlist, without securities that are already in the portfolio.
     fun merklisteAuswahl(werte: List<Spitze>, imDepot: Set<String>): List<Spitze> =
         werte.filter { it.symbol !in imDepot && abs(it.prozent) >= MIN_MERKLISTE }.sortedByDescending { abs(it.prozent) }.take(SPITZEN)
 
-    // So lange bleiben Rueckblicke gespeichert (gut ein Jahr).
+    // Reviews stay stored this long (a good year).
     const val AUFBEWAHREN_TAGE = 400
 
-    // Ab dieser Uhrzeit (Ortszeit, Minuten seit Mitternacht) ist der Rueckblick faellig, nach US-Boersenschluss.
+    // From this time (local time, minutes since midnight) the review is due, after the US market close.
     const val AB_MINUTE = 22 * 60 + 10
 
-    // Bis zu dieser Uhrzeit am Morgen wird der Rueckblick des Vortags nachgeholt.
+    // Until this time in the morning the previous day's review is caught up.
     const val NACHHOLEN_BIS_MINUTE = 8 * 60
 
-    // Uhrzeiten vor dieser Minute gelten als morgens: der Rueckblick fasst dann den vorigen Handelstag zusammen.
+    // Times before this minute count as morning: the review then summarises the previous trading day.
     const val MORGENS_BIS_MINUTE = 12 * 60
 
-    // Waehlbare Uhrzeiten (Minuten seit Mitternacht, Ortszeit); Vorgabe AB_MINUTE.
+    // Selectable times (minutes since midnight, local time); default AB_MINUTE.
     val UHRZEITEN = listOf(7 * 60, 8 * 60, 18 * 60, 19 * 60, 20 * 60, 21 * 60, AB_MINUTE, 23 * 60)
 
     fun morgens(ab: Int): Boolean = ab < MORGENS_BIS_MINUTE
 
-    // Uhrzeit als "22:10" (padStart statt String.format, das es auf iOS nicht gibt).
+    // Time as "22:10" (padStart instead of String.format, which does not exist on iOS).
     fun uhrzeit(minute: Int): String =
         (minute / 60).toString().padStart(2, '0') + ":" + (minute % 60).toString().padStart(2, '0')
 
-    // Hoechstens so viele Bewegungen und Nachrichten je Tag.
+    // At most this many movements and news items per day.
     const val BEWEGUNGEN = 5
     const val NACHRICHTEN = 6
 
-    // Kleinere Bewegungen (Prozent) zaehlen nicht.
+    // Smaller movements (percent) do not count.
     const val MIN_PROZENT = 0.5
 
     private fun werktag(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY
 
-    // Tag, fuer den jetzt ein Rueckblick faellig ist; sonst null. Abends: Werktag ab der Uhrzeit, der Vortag bis
-    // NACHHOLEN_BIS_MINUTE. Morgens: der Vortag ab der Uhrzeit. Mit einem endgueltigen Rueckblick ist der Tag erledigt.
-    // Ein vorlaeufiger Rueckblick, der zur gewaehlten Uhrzeit vor Schluss der maerkte entstand, wird nach deren Schluss durch
-    // den endgueltigen ersetzt; ein davor von Hand erstellter schon zur Uhrzeit.
+    // Day for which a review is now due; otherwise null. Evenings: weekday from the time on, the previous day until
+    // NACHHOLEN_BIS_MINUTE. Mornings: the previous day from the time on. With a final review the day is done.
+    // A provisional review created at the chosen time before the maerkte close is replaced after their close by
+    // the final one; one created by hand before that already at the time.
     fun faellig(jetzt: Long, archiv: Archiv, zone: ZoneId = ZoneId.systemDefault(), ab: Int = AB_MINUTE, maerkte: Collection<String> = emptyList()): Long? {
         val z = Instant.ofEpochMilli(jetzt).atZone(zone)
         val minute = z.hour * 60 + z.minute
@@ -160,14 +160,14 @@ object Tagesrueckblick {
         return tag.takeIf { jetzt >= vorlaeufigBis(tag, maerkte) }
     }
 
-    // Zeitpunkt (ms), zu dem der Rueckblick fuer tag mit der gewaehlten Uhrzeit ansteht: abends am Tag selbst, morgens am Folgetag.
+    // Point in time (ms) at which the review for tag is due with the chosen time: evenings on the day itself, mornings on the following day.
     fun geplantAm(tag: Long, ab: Int = AB_MINUTE, zone: ZoneId = ZoneId.systemDefault()): Long {
         val d = LocalDate.ofEpochDay(if (morgens(ab)) tag + 1 else tag)
         return d.atTime(ab / 60, ab % 60).atZone(zone).toInstant().toEpochMilli()
     }
 
-    // Ende des Handels am Tag (ms) an der Boerse, zu der der Markt gehoert, mit fuenf Minuten Nachlauf der Schlusskurse;
-    // null fuer Maerkte ohne festen Schluss (Bitcoin, Gold).
+    // End of trading on the day (ms) at the exchange the market belongs to, with five minutes of after-run for closing prices;
+    // null for markets without a fixed close (Bitcoin, gold).
     fun marktschluss(tag: Long, markt: String): Long? {
         val d = LocalDate.ofEpochDay(tag)
         val (zeit, zone) = when (markt) {
@@ -179,23 +179,23 @@ object Tagesrueckblick {
         return d.atTime(zeit).atZone(zone).toInstant().toEpochMilli() + 5 * 60_000L
     }
 
-    // Bis wann ein Rueckblick fuer tag vorlaeufig ist: Schluss des letzten der maerkte; 0 ohne festen Schluss.
+    // Until when a review for tag is provisional: close of the last of the maerkte; 0 without a fixed close.
     fun vorlaeufigBis(tag: Long, maerkte: Collection<String>): Long = maerkte.mapNotNull { marktschluss(tag, it) }.maxOrNull() ?: 0L
 
-    // Entsteht ein planmaessiger Rueckblick fuer tag zum Zeitpunkt jetzt vor Schluss der Maerkte, ist er vorlaeufig.
+    // If a scheduled review for tag is created at the time jetzt before the markets close, it is provisional.
     fun vorlaeufigPlan(jetzt: Long, tag: Long, maerkte: Collection<String>): Boolean = jetzt < vorlaeufigBis(tag, maerkte)
 
-    // Maerkte der Positionen; ohne Positionen zaehlt die US-Boerse (S&P 500 und Nasdaq stehen im Rueckblick).
+    // Markets of the positions; without positions the US market counts (S&P 500 and Nasdaq are in the review).
     fun maerkteDerPositionen(symbole: List<String>): List<String> = symbole.map { marktFuer(it) }.distinct().ifEmpty { listOf("SP500") }
 
-    // Gilt ein jetzt von Hand erstellter Rueckblick fuer heute als vorlaeufig? Morgens immer, der endgueltige entsteht am naechsten Morgen.
+    // Does a review created by hand now count as provisional for today? In the mornings always, the final one is created the next morning.
     fun vorlaeufig(jetzt: Long, ab: Int = AB_MINUTE, zone: ZoneId = ZoneId.systemDefault()): Boolean {
         if (morgens(ab)) return true
         val z = Instant.ofEpochMilli(jetzt).atZone(zone)
         return z.hour * 60 + z.minute < ab
     }
 
-    // Naechster Zeitpunkt (ms) nach jetzt, an dem es ab Uhr ist und ein Rueckblick faellig wird (abends der Tag, morgens der Vortag ein Werktag).
+    // Next point in time (ms) after jetzt at which it is from the set time and a review becomes due (evenings the day, mornings the previous day is a weekday).
     fun naechsteAusfuehrung(jetzt: Long, ab: Int = AB_MINUTE, zone: ZoneId = ZoneId.systemDefault()): Long {
         val heute = Instant.ofEpochMilli(jetzt).atZone(zone).toLocalDate()
         for (i in 0L..9L) {
@@ -208,11 +208,11 @@ object Tagesrueckblick {
         return jetzt + 24 * 3_600_000L
     }
 
-    // Beginn des Nachrichtenfensters eines Tags: der Vorabend ab 22 Uhr (Meldungen nach dem US-Schluss zaehlen mit).
+    // Start of a day's news window: the previous evening from 22:00 (reports after the US close count too).
     fun fensterBeginn(tag: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
         LocalDate.ofEpochDay(tag).atStartOfDay(zone).toInstant().toEpochMilli() - 2 * 3_600_000L
 
-    // Der Markt, mit dem ein Wert vor allem laeuft: US-Werte mit dem S&P 500, deutsche mit dem DAX, Krypto mit Bitcoin.
+    // The market a security mainly moves with: US securities with the S&P 500, German ones with the DAX, crypto with Bitcoin.
     fun marktFuer(symbol: String): String {
         val s = symbol.uppercase()
         return when {
@@ -224,8 +224,8 @@ object Tagesrueckblick {
         }
     }
 
-    // Rueckblick fuer tag. nachrichten: Schlagzeilen der Feeds; eigene: Schlagzeilen je Kuerzel (Nachrichten zum
-    // Wert); beide werden auf das Fenster des Tags begrenzt.
+    // Review for tag. nachrichten: headlines of the feeds; eigene: headlines per ticker (news on the
+    // security); both are limited to the day's window.
     fun erstellen(
         tag: Long,
         jetzt: Long,
@@ -236,16 +236,16 @@ object Tagesrueckblick {
         vorlaeufig: Boolean = false,
         zone: ZoneId = ZoneId.systemDefault(),
         branchen: List<Markt> = emptyList(),
-        // Tagesaenderung der grossen Aktien am Markt (ohne Grund).
+        // Daily change of the large stocks in the market (without reason).
         marktwerte: List<Spitze> = emptyList(),
-        // Tagesaenderung der Werte auf der Watchlist (ohne Grund).
+        // Daily change of the securities on the watchlist (without reason).
         merkliste: List<Spitze> = emptyList(),
-        // Wichtige Nachrichten nur auf Englisch (Settings.wichtigNurEnglisch)
+        // Important news only in English (Settings.wichtigNurEnglisch)
         nurEnglisch: Boolean = false,
-        // Tagesaenderung des Depots (Betrag, Prozent) so, wie die Startseite sie rechnet (Valuation.dayChange/dayChangePct); ohne sie
-        // rechnet der Rueckblick aus den Kursen der Positionen. Beide Zahlen sind dann dieselbe (Runde 13, 2562).
+        // Daily change of the portfolio (amount, percent) as the home page calculates it (Valuation.dayChange/dayChangePct); without it
+        // the review calculates from the prices of the positions. Both numbers are then the same (round 13, 2562).
         depotVorgabe: Pair<Double, Double>? = null,
-        // Vielfaches der ueblichen Tagesschwankung je Wert (Symbol), siehe BewegungsDeutung
+        // Multiple of the usual daily volatility per security (symbol), see BewegungsDeutung
         sigmen: Map<String, Double> = emptyMap(),
     ): Rueckblick {
         val von = fensterBeginn(tag, zone)
@@ -254,7 +254,7 @@ object Tagesrueckblick {
         val tagesNachrichten = nachrichten.filter(imFenster)
         val alleBegriffe = positionen.flatMap { it.begriffe }.distinct()
 
-        // Wichtige Nachrichten wie auf der Nachrichtenseite: je Geschichte die staerkste, die Kategorien im Wechsel
+        // Important news as on the news page: per story the strongest, the categories alternating
         val wichtig = WichtigThemen.themen(tagesNachrichten, alleBegriffe, nurEnglisch)
             .take(NACHRICHTEN)
             .map { nachricht(it.kopf) }
@@ -265,7 +265,7 @@ object Tagesrueckblick {
         val maerkte = markt.associate { it.schluessel to it.aenderung }
 
         val bewegungen = positionen.filter { abs(it.prozent) >= MIN_PROZENT && it.wert > 0 &&
-                    // Vorlaeufig (jetzt erstellt) zaehlt nur ein Kurs, der noch aktuell ist (Frische-Regel)
+                    // For provisional (created now) only a price that is still current counts (freshness rule)
                     (!vorlaeufig || it.kursZeit <= 0L || BewegungenStand.aktuell(it.kursZeit, jetzt)) }
             .sortedByDescending { abs(it.aenderung) }
             .take(BEWEGUNGEN)
@@ -275,13 +275,13 @@ object Tagesrueckblick {
                 val grund = grund(kandidaten, p.begriffe)
                 val m = marktFuer(p.symbol)
                 val ma = maerkte[m]
-                // Ohne Nachricht zaehlt, ob der Wert in dieselbe Richtung lief wie sein Markt.
+                // Without a news item it counts whether the security moved in the same direction as its market.
                 val mitMarkt = grund == null && ma != null && ma * p.prozent > 0 && abs(p.prozent) <= abs(ma) * 3 + 1
                 Bewegung(p.symbol, p.name, p.prozent, p.aenderung, grund?.let { nachricht(it) }, if (mitMarkt) m else null, if (mitMarkt) ma else null,
                     sigma = sigmen[p.symbol], art = grund?.let { BewegungsDeutung.art(it.titel)?.name })
             }
 
-        // Werte ausserhalb des Depots: der Grund wie bei den Bewegungen, ohne den Vergleich mit dem Markt
+        // Securities outside the portfolio: the reason as for the movements, without the comparison with the market
         val mitGrund = { sp: Spitze ->
             val begriffe = Wichtig.depotBegriffe(listOf(sp.name), listOf(sp.symbol))
             val kandidaten = tagesNachrichten.filter { e -> begriffe.any { b -> Wichtig.trifft(e.titel, b) } }
@@ -302,43 +302,43 @@ object Tagesrueckblick {
         )
     }
 
-    // Die am besten bewertete Schlagzeile; Nachrichten zum Wert selbst gehen bei gleichen Punkten vor.
+    // The best-rated headline; news on the security itself take precedence at equal score.
     private fun grund(kandidaten: List<Pair<Rss.Eintrag, Boolean>>, begriffe: List<String>): Rss.Eintrag? {
         val bewertet = kandidaten.distinctBy { it.first.titel.lowercase() }
             .filter { Wichtig.ausgeschlossen(it.first) == null }
             .map { (e, eigen) -> Triple(e, eigen, Wichtig.bewerten(e, begriffe).punkte) }
         val beste = bewertet.maxWithOrNull(compareBy<Triple<Rss.Eintrag, Boolean, Int>> { it.third }.thenBy { it.second }.thenBy { it.first.zeit })
             ?: return null
-        // Ohne erkanntes Ereignis nur eine Nachricht zum Wert selbst
+        // Without a recognised event only a news item on the security itself
         return beste.first.takeIf { beste.third > 0 || beste.second }
     }
 
     private fun nachricht(e: Rss.Eintrag) = Nachricht(e.titel, e.herausgeber.ifBlank { e.quelle }, e.link, e.zeit)
 
-    // Rueckblick eintragen: ersetzt einen vorhandenen desselben Tags, alte Tage fallen weg; neuester zuerst.
+    // Enter review: replaces an existing one of the same day, old days are dropped; newest first.
     fun eintragen(a: Archiv, r: Rueckblick): Archiv {
         val alle = a.tage.filter { it.tag != r.tag } + r
-        // Gemessen am neuesten Tag, damit ein nachtraeglich erstellter alter Tag die neueren nicht verdraengt
+        // Measured from the newest day, so that an old day created afterwards does not displace the newer ones
         val neuester = alle.maxOf { it.tag }
         return Archiv(alle.filter { it.tag > neuester - AUFBEWAHREN_TAGE }.sortedByDescending { it.tag })
     }
 
-    // Rueckblick fuer die Vergangenheit
+    // Review for the past
 
-    // Ein Wert im Bestand eines vergangenen Tags (heutige Einheiten, wie die Kurse von Yahoo nach Splits).
+    // A security in the holdings of a past day (today's units, like Yahoo's prices after splits).
     data class Bestand(val symbol: String, val name: String, val stueck: Double)
 
-    // Schluss eines Tags und der davor. amTag: der Wert hat an diesem Tag gehandelt (sonst Feiertag oder Luecke).
+    // Close of a day and the one before. amTag: the security traded on that day (otherwise holiday or gap).
     data class Tagesschluss(val schluss: Double, val davor: Double?, val amTag: Boolean) {
         val prozent: Double? get() = if (amTag && davor != null && davor > 0) (schluss / davor - 1) * 100 else null
     }
 
-    // Tag (Tage seit 1970) einer Tageskerze. Yahoo stempelt sie mit der Eroeffnung der Boerse: fuer Europa, Amerika und
-    // Asien stimmt der UTC-Tag, die Sitzung von ASX und NZX beginnt in der Sommerzeit aber schon am Abend davor (ab 20 Uhr
-    // UTC gibt es sonst keine Eroeffnung) und zaehlt zum folgenden Tag.
+    // Day (days since 1970) of a daily candle. Yahoo stamps it with the exchange's open: for Europe, America and
+    // Asia the UTC day is correct, but the session of ASX and NZX starts in summer time already the evening before (from 20:00
+    // UTC there is otherwise no open) and counts to the following day.
     fun kerzenTag(t: Long): Long = Math.floorDiv(t + 4L * 3_600_000L, 86_400_000L)
 
-    // So alt darf der letzte Schluss vor dem Tag hoechstens sein, sonst gilt der Wert als nicht notiert (Tage).
+    // The last close before the day may be at most this old, otherwise the security counts as not listed (days).
     const val MAX_LUECKE_TAGE = 10
 
     fun schlussAm(kerzen: List<app.tryfolio.data.Candle>, tag: Long): Tagesschluss? {
@@ -351,8 +351,8 @@ object Tagesrueckblick {
         else Tagesschluss(gueltig[i].close, null, false)
     }
 
-    // Wertpapiere im Depot am Ende von tag, aus den Buchungen (Derivate und Werte ohne Kurs zaehlen nicht).
-    // splits: Aktiensplits uebernommener Depots, siehe Trading.holdingsAt.
+    // Securities in the portfolio at the end of tag, from the transactions (derivatives and securities without price do not count).
+    // splits: stock splits of adopted portfolios, see Trading.holdingsAt.
     fun bestandAm(konto: app.tryfolio.data.Account, tag: Long, zone: ZoneId = ZoneId.systemDefault(), splits: Map<String, List<Splits.Split>> = emptyMap()): List<Bestand> {
         val ende = beginn(tag + 1, zone) - 1
         return Trading.holdingsAt(konto, ende, splits).values
@@ -362,7 +362,7 @@ object Tagesrueckblick {
             .sortedBy { it.symbol }
     }
 
-    // Yahoo-Zeitraum, der von tag bis jetzt reicht; null, wenn der Tag weiter zurueckliegt als zehn Jahre.
+    // Yahoo range that reaches from tag to now; null if the day is more than ten years back.
     fun abrufZeitraum(tag: Long, jetzt: Long): String? {
         val alter = tag(jetzt) - tag + MAX_LUECKE_TAGE
         return when {
@@ -377,9 +377,9 @@ object Tagesrueckblick {
         }
     }
 
-    // Rueckblick fuer einen vergangenen Tag: Bestand aus den Buchungen, Tagesaenderungen aus Tageskursen.
-    // kurse: je Symbol des Bestands (EUR); marktKurse: je Yahoo-Kuerzel der Maerkte und Branchen (nur Prozente zaehlen).
-    // Null, wenn weder Markt noch Depot Kurse fuer den Tag haben.
+    // Review for a past day: holdings from the transactions, daily changes from daily prices.
+    // kurse: per symbol of the holdings (EUR); marktKurse: per Yahoo ticker of the markets and sectors (only percentages count).
+    // Null if neither market nor portfolio has prices for the day.
     fun vergangenheit(
         tag: Long,
         jetzt: Long,
@@ -401,21 +401,21 @@ object Tagesrueckblick {
         return erstellen(tag, jetzt, markt, positionen, nachrichten, zone = zone, branchen = branchen, nurEnglisch = nurEnglisch).copy(nachtraeglich = true)
     }
 
-    // Woche
+    // Week
 
     data class Woche(
-        // Montag der Woche (Tage seit 1970).
+        // Monday of the week (days since 1970).
         val montag: Long,
-        // Rueckblicke der Woche, neuester zuerst.
+        // Reviews of the week, newest first.
         val tage: List<Rueckblick>,
         val depotAenderung: Double,
         val depotProzent: Double?,
-        // Wochenaenderung je Markt in Prozent (Tage verkettet).
+        // Weekly change per market in percent (days chained).
         val markt: List<Markt>,
-        // Groesste Bewegungen der Woche: Euro und verkettete Prozent je Wert.
+        // Biggest movements of the week: euros and chained percent per security.
         val bewegungen: List<Bewegung>,
         val nachrichten: List<Nachricht>,
-        // Branchen in der Woche (Tage verkettet), staerkste zuerst.
+        // Sectors in the week (days chained), strongest first.
         val branchen: List<Markt> = emptyList(),
     ) {
         val freitag: Long get() = montag + 4
@@ -423,7 +423,7 @@ object Tagesrueckblick {
 
     fun montag(tag: Long): Long = tag - (LocalDate.ofEpochDay(tag).dayOfWeek.value - 1)
 
-    // Alle Wochen des Archivs, neueste zuerst.
+    // All weeks of the archive, newest first.
     fun wochen(a: Archiv): List<Woche> = a.tage.groupBy { montag(it.tag) }.entries.sortedByDescending { it.key }.map { (m, t) -> woche(m, t) }
 
     fun woche(montag: Long, tage: List<Rueckblick>): Woche {
@@ -436,7 +436,7 @@ object Tagesrueckblick {
         }
         val bewegungen = chrono.flatMap { it.bewegungen }.groupBy { it.symbol }.map { (s, l) ->
             val p = (l.fold(1.0) { acc, b -> acc * (1 + b.prozent / 100) } - 1) * 100
-            // Die Nachricht des Tags mit der groessten Bewegung dieses Werts
+            // The news item of the day with the largest movement of this security
             val staerkste = l.maxBy { abs(it.betrag) }
             Bewegung(s, l.last().name, p, l.sumOf { it.betrag }, staerkste.grund, staerkste.markt, staerkste.marktAenderung)
         }.sortedByDescending { abs(it.betrag) }.take(BEWEGUNGEN)
@@ -451,12 +451,12 @@ object Tagesrueckblick {
         )
     }
 
-    // true am letzten Handelstag der Woche (Freitag); dann kommt mit dem Tagesrueckblick der Wochenrueckblick.
+    // true on the last trading day of the week (Friday); then the weekly review comes with the daily review.
     fun wochenende(tag: Long): Boolean = LocalDate.ofEpochDay(tag).dayOfWeek == DayOfWeek.FRIDAY
 
-    // Tagesnummer eines Zeitpunkts in Ortszeit.
+    // Day number of a point in time in local time.
     fun tag(ms: Long, zone: ZoneId = ZoneId.systemDefault()): Long = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
 
-    // Mitternacht eines Tags in Millisekunden (Ortszeit), fuer die Anzeige des Datums.
+    // Midnight of a day in milliseconds (local time), for displaying the date.
     fun beginn(tag: Long, zone: ZoneId = ZoneId.systemDefault()): Long = LocalDate.ofEpochDay(tag).atStartOfDay(zone).toInstant().toEpochMilli()
 }

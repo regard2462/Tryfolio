@@ -13,9 +13,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 
-// Zustand eines Blatts, das sich beim Oeffnen einer Seite schliesst und danach neu aufgebaut wird (Wiederkehr):
-// Sortierung, aufgeklappte Zeilen und Scrollstand. Ein Blatt hat einen Namen; wird es geschlossen (Wischen, Zurueck), zaehlt
-// vergessen(name) die Generation hoch, und der alte Stand gilt nicht mehr. Der Stand liegt nur im Speicher.
+// State of a sheet that closes when a page is opened and is rebuilt afterwards (return):
+// sorting, expanded rows and scroll position. A sheet has a name; if it is closed (swipe, back),
+// vergessen(name) increments the generation and the old state no longer applies. The state is only in memory.
 internal object BlattMerker {
     private class Eintrag(val generation: Int, val wert: Any?)
 
@@ -28,12 +28,12 @@ internal object BlattMerker {
 
     fun setze(blatt: String, schluessel: String, generation: Int, wert: Any?) { werte["$blatt/$schluessel"] = Eintrag(generation, wert) }
 
-    // Der gemerkte Wert, solange das Blatt nicht geschlossen wurde; sonst null
+    // The remembered value as long as the sheet was not closed; otherwise null
     fun hole(blatt: String, schluessel: String): Any? =
         werte["$blatt/$schluessel"]?.takeIf { it.generation == generation(blatt) }?.wert
 }
 
-// Wie remember, aber der Wert bleibt gemerkt, wenn das Blatt zwischendurch neu aufgebaut wird.
+// Like remember, but the value stays remembered if the sheet is rebuilt in between.
 @Composable
 internal fun <T : Any> rememberMerk(blatt: String, schluessel: String, anfang: T): MutableState<T> {
     val gen = remember { BlattMerker.generation(blatt) }
@@ -43,7 +43,7 @@ internal fun <T : Any> rememberMerk(blatt: String, schluessel: String, anfang: T
     return s
 }
 
-// Liste mit gemerktem Scrollstand. bereit: erst wenn die Eintraege da sind, kann die gemerkte Stelle angesprungen werden.
+// List with remembered scroll position. bereit: only once the entries are there can the remembered position be jumped to.
 @Composable
 internal fun rememberMerkListe(blatt: String, schluessel: String, bereit: Boolean = true): LazyListState {
     val gen = remember { BlattMerker.generation(blatt) }
@@ -64,7 +64,7 @@ internal fun rememberMerkListe(blatt: String, schluessel: String, bereit: Boolea
     return state
 }
 
-// Wie rememberLazyListState fuer ein Blatt mit verticalScroll.
+// Like rememberLazyListState for a sheet with verticalScroll.
 @Composable
 internal fun rememberMerkScroll(blatt: String, schluessel: String): ScrollState {
     val gen = remember { BlattMerker.generation(blatt) }

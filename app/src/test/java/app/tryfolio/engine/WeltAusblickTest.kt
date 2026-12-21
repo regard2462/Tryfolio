@@ -10,7 +10,7 @@ class WeltAusblickTest {
         val wachstum = mapOf(
             Imf.WELT to r(2020 to -2.7, 2021 to 6.5, 2022 to 3.6, 2023 to 3.5, 2024 to 3.3, 2025 to 3.5, 2026 to 3.1, 2027 to 3.4, 2028 to 3.2, 2029 to 3.0),
             "IND" to r(2026 to 6.0, 2027 to 6.5, 2028 to 6.5), "USA" to r(2026 to 2.0, 2027 to 2.0, 2028 to 2.0),
-            // DEU und JPN zaehlen in der Rangfolge der Wirtschaftsleistung mit, ohne Prognose fuer die schnellsten Wachser
+            // DEU and JPN count in the ranking of economic output, without forecast for the fastest growers
             "DEU" to r(2026 to 1.0), "JPN" to r(2026 to 0.5),
             "XXX" to r(2026 to 9.0, 2027 to 9.0, 2028 to 9.0),
         )
@@ -59,7 +59,7 @@ class WeltAusblickTest {
     @Test fun beitraegeZumWeltwachstum() {
         val d = daten()
         val (liste, rest) = WeltAusblick.beitraege(d, 2026, 2028)!!
-        // Nur Indien hat Wachstum und Anteil in allen Prognosejahren
+        // Only India has growth and share in all forecast years
         assertEquals(listOf("IND"), liste.map { it.raum })
         assertEquals(6.5 * 8.0 / 100.0, liste.first().punkte, 1e-9)
         assertEquals(null, liste.first().frueher)
@@ -92,7 +92,7 @@ class WeltAusblickTest {
         assertTrue(WeltAusblick.begruendungGilt(d(2026, 11, 9), 2031))
         assertTrue(WeltAusblick.begruendungGilt(d(2027, 4, 30), 2031))
         assertTrue(!WeltAusblick.begruendungGilt(d(2027, 5, 1), 2031))
-        // Ein spaeterer Prognosehorizont zeigt einen neueren Ausblick an
+        // A later forecast horizon indicates a newer outlook
         assertTrue(!WeltAusblick.begruendungGilt(d(2026, 11, 9), 2032))
     }
 }

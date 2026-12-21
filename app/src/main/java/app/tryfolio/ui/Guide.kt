@@ -80,20 +80,20 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.unit.lerp as lerpDp
 
-// Kurzanleitung: zuerst ein Ueberblick, dann Bilder, in denen ein gezeichneter Finger die Bedienung vormacht.
-// Erscheint einmal nach der Einrichtung und laesst sich im Profil wieder aufrufen.
-// systemInsets: die Seite liegt ausserhalb des Scaffolds und haelt die Systemleisten selbst frei.
+// Quick guide: first an overview, then images in which a drawn finger demonstrates the operation.
+// Appears once after setup and can be opened again in the profile.
+// systemInsets: the page lies outside the Scaffold and keeps clear of the system bars itself.
 @Composable
 fun GuideScreen(
     initial: String,
     systemInsets: Boolean = false,
-    // Fuer den Knopf, der alle Meldungen vorab laedt; ohne ihn fehlt der Knopf.
+    // For the button that loads all filings in advance; without it the button is missing.
     state: app.tryfolio.AppState? = null,
     onDone: () -> Unit,
 ) {
     val pages = if (Plattform.desktop) S.guidePagesDesktop else S.guidePages
-    // Seite 0 ist der Ueberblick, danach die Bilder
-    // Seite 0 ist der Ueberblick, danach die Bilder, am Ende die Seite zu den Datenquellen (Zustimmung, B29)
+    // Page 0 is the overview, then the images
+    // Page 0 is the overview, then the images, at the end the page on the data sources (consent, B29)
     val pager = rememberPagerState(initialPage = 0) { pages.size + 2 }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == pages.size + 1
@@ -134,9 +134,9 @@ fun GuideScreen(
             val page = seite - 1
             val rollen = rememberScrollState()
             Column(Modifier.fillMaxSize().untenAusblenden(rollen).verticalScroll(rollen).padding(horizontal = 24.dp)) {
-                // Echtes Bildschirmfoto der App, sonst die gezeichnete Bedienung
-                // Das Profilfoto zeigt Beispielname, Datum und Euro-Beträge eines anderen Geräts: dort steht die gezeichnete Bedienung
-                // mit der eigenen Initiale (Runde 9a, E1 2000)
+                // Real screenshot of the app, otherwise the drawn operation
+                // The profile photo shows a sample name, date and euro amounts of another device: there the drawn operation is shown
+                // with the user's own initial (round 9a, E1 2000)
                 AnleitungsFoto(GUIDE_FOTOS.getOrNull(page)?.takeIf { it != "profil" }, Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.66f)) {
                     if (hatZeichnung(page)) GuideFrame { Illustration(page, active = pager.currentPage == seite, letter = letter) }
                 }
@@ -147,7 +147,7 @@ fun GuideScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp, bottom = 16.dp),
                 )
-                // Vorab laden der Meldungen: erst auf der letzten Seite, nicht gleich beim Start
+                // Preloading the filings: only on the last page, not right at start
                 if (page == pages.size - 1 && state != null && state.copy != null) MeldungenVorab(state)
             }
         }
@@ -172,7 +172,7 @@ fun GuideScreen(
     }
 }
 
-// Erste Seite: alles, was die App kann, nach Bereichen.
+// First page: everything the app can do, by area.
 @Composable
 private fun Ueberblick(state: app.tryfolio.AppState?) {
     val rollen = rememberScrollState()
@@ -185,9 +185,9 @@ private fun Ueberblick(state: app.tryfolio.AppState?) {
             modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
         ) else Spacer(Modifier.height(8.dp))
         S.guideFunktionen(widgets = app.tryfolio.plattform.Widgets.verfuegbar, bildschutz = app.tryfolio.plattform.bildschutzMoeglich).forEachIndexed { i, (titel, text) ->
-            // Der Text steht da; das lange Foto zeigt ein Tipp
+            // The text is there; a tap shows the long photo
             var offen by remember { mutableStateOf(false) }
-            // Laesst sich das Bild nicht laden, verschwindet der Pfeil, statt ohne Wirkung zu bleiben
+            // If the image cannot be loaded, the arrow disappears instead of staying without effect
             var bildFehlt by remember { mutableStateOf(false) }
             val bringer = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
             val foto = UEBERBLICK_FOTOS.getOrNull(i)?.takeIf { Plattform.webAnsicht && !Plattform.desktop && !bildFehlt }
@@ -215,7 +215,7 @@ private fun Ueberblick(state: app.tryfolio.AppState?) {
     }
 }
 
-// Letzte Seite: Datenquellen mit Zustimmungspflicht, je Quelle ein Schalter; Einschalten zeigt den Hinweis zum Bestaetigen.
+// Last page: data sources requiring consent, one switch per source; turning it on shows the notice to confirm.
 @Composable
 private fun QuellenSeite(state: app.tryfolio.AppState?, aktiv: Boolean) {
     val rollen = rememberScrollState()
@@ -228,7 +228,7 @@ private fun QuellenSeite(state: app.tryfolio.AppState?, aktiv: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, bottom = 16.dp),
         )
         if (yahoo != null) ZustimmungsZeile(yahoo)
-        // Transkriptpaket: nur mit Knopf, nie von selbst
+        // Transcript package: only with a button, never by itself
         if (state != null) TranskriptPaketKarte(state, Modifier.padding(top = 12.dp, bottom = 4.dp))
         Text(QuellenZustimmungTexte.t("guide.weitere"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
         app.tryfolio.engine.Quellenwahl.zustimmungsQuellen().filter { it.schluessel != app.tryfolio.engine.Quellenrang.Q.YAHOO }.forEach { ZustimmungsZeile(it) }
@@ -236,7 +236,7 @@ private fun QuellenSeite(state: app.tryfolio.AppState?, aktiv: Boolean) {
     }
 }
 
-// Karte zum Vorabladen aller Meldungen des Repraesentantenhauses, mit Fortschritt.
+// Card for preloading all filings of the House of Representatives, with progress.
 @Composable
 private fun MeldungenVorab(state: app.tryfolio.AppState) {
     val stand by state.meldungenStand.collectAsStateWithLifecycle()
@@ -256,24 +256,24 @@ private fun MeldungenVorab(state: app.tryfolio.AppState) {
     }
 }
 
-// Echte Bildschirmfotos
+// Real screenshots
 
-// Fotos zu den Bildseiten der Kurzanleitung, in der Reihenfolge von Strings.guidePages. Es sind die vier Seiten mit
-// gezeichneter Bedienung; alles Weitere steht im Ueberblick.
+// Photos for the image pages of the quick guide, in the order of Strings.guidePages. They are the four pages with
+// drawn operation; everything else is in the overview.
 internal val GUIDE_FOTOS = listOf<String?>("start_raster", "suche", "kaufen", "profil")
 
-// Fotos zu den Abschnitten des Ueberblicks, in der Reihenfolge von app.tryfolio.i18n.Strings.guideFunktionen; Widgets ohne Foto.
+// Photos for the sections of the overview, in the order of app.tryfolio.i18n.Strings.guideFunktionen; widgets without photo.
 internal val UEBERBLICK_FOTOS = listOf<String?>(
     "start_raster", "sparplaene", "entdecken", "aktie", "indikatoren", "aktie_werkzeuge", "behoerden", "heatmap", "trends", null, null, null, null,
     "analytics", "aktienfinder", "copytrading", "rangliste", "prognose", null, "wissen", "rueckblick", "zugaenge", null, null, null, "sicherheit",
 )
 
-// Seitenverhaeltnis der Fotos (Telefon mit 1080 x 2400 Pixeln).
+// Aspect ratio of the photos (phone with 1080 x 2400 pixels).
 private const val FOTO_SEITE = 0.45f
 
-// Bildschirmfoto der Android-App aus den mitgelieferten Dateien (assets/anleitung/<sprache>/<name>.webp, erzeugt vom
-// Ablauf „Anleitungsbilder“ im Emulator). Auf Desktop und im Browser, ohne name oder wenn die Datei fehlt, steht
-// stattdessen ersatz.
+// Screenshot of the Android app from the bundled files (assets/anleitung/<sprache>/<name>.webp, generated by the
+// „Anleitungsbilder“ (Guide images) workflow in the emulator). On desktop and in the browser, without name or if the file is missing,
+// ersatz is shown instead.
 @Composable
 private fun AnleitungsFoto(name: String?, modifier: Modifier = Modifier, ersatz: @Composable () -> Unit) {
     var fehlt by remember(name) { mutableStateOf(name == null || !Plattform.webAnsicht || Plattform.desktop) }
@@ -291,9 +291,9 @@ private fun AnleitungsFoto(name: String?, modifier: Modifier = Modifier, ersatz:
     }
 }
 
-// Rahmen und Zeit
+// Frame and time
 
-// Der „Bildschirm“ im Bild: schwarz wie die App, mit feinem Rand.
+// The „screen“ in the image: black like the app, with a fine border.
 @Composable
 private fun GuideFrame(content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(28.dp)
@@ -304,7 +304,7 @@ private fun GuideFrame(content: @Composable () -> Unit) {
             .clip(shape)
             .background(MaterialTheme.colorScheme.background)
             .border(1.5.dp, MaterialTheme.colorScheme.outline, shape)
-            // Nur Bild: Titel und Text darunter sagen dasselbe, Bildschirmleser ueberspringen es
+            // Image only: title and text below say the same, screen readers skip it
             .clearAndSetSemantics { },
     ) { content() }
 }
@@ -319,10 +319,10 @@ private fun Illustration(page: Int, active: Boolean, letter: String) {
     }
 }
 
-// Seiten mit gezeichnetem Ersatzbild, wenn kein Foto da ist.
+// Pages with a drawn substitute image when there is no photo.
 private fun hatZeichnung(page: Int) = GUIDE_FOTOS.getOrNull(page) in setOf("start_raster", "suche", "kaufen", "profil")
 
-// Laufende Zeit von 0 bis 1 in einer Schleife; steht still, solange das Bild nicht zu sehen ist.
+// Running time from 0 to 1 in a loop; stands still while the image is not visible.
 @Composable
 private fun loop(active: Boolean, ms: Int): Float {
     val transition = rememberInfiniteTransition(label = "anleitung")
@@ -335,21 +335,21 @@ private fun loop(active: Boolean, ms: Int): Float {
     return if (active) t else 0f
 }
 
-// Anteil von 0 bis 1 zwischen a und b.
+// Share from 0 to 1 between a and b.
 private fun seg(t: Float, a: Float, b: Float): Float = ((t - a) / (b - a)).coerceIn(0f, 1f)
 
 private fun ease(x: Float): Float = FastOutSlowInEasing.transform(x)
 
-// 1 zwischen a und b, an den Raendern kurz ein- und ausgeblendet.
+// 1 between a and b, briefly faded in and out at the edges.
 private fun sichtbar(t: Float, a: Float, b: Float): Float = minOf(seg(t, a, a + 0.04f), 1f - seg(t, b - 0.04f, b))
 
-// Druck beim Antippen: steigt zwischen a und b an und faellt wieder.
+// Pressure when tapping: rises between a and b and falls again.
 private fun druck(t: Float, a: Float, b: Float): Float {
     val x = seg(t, a, b)
     return if (x <= 0f || x >= 1f) 0f else 1f - kotlin.math.abs(2f * x - 1f)
 }
 
-// Bausteine
+// Building blocks
 
 @Composable
 private fun Mini(text: String, size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Color.Unspecified, modifier: Modifier = Modifier) {
@@ -380,7 +380,7 @@ private fun FingerDot(alpha: Float, modifier: Modifier = Modifier, press: Float 
     )
 }
 
-// Legt die Fingerspitze mittig auf ein Element.
+// Places the fingertip centered on an element.
 @Composable
 private fun Tippen(alpha: Float, press: Float, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -442,7 +442,7 @@ private fun MiniRow(label: String, value: String, valueColor: Color) {
     }
 }
 
-// Verweis „Analytics“ mit gezeichnetem Pfeil statt Textzeichen.
+// Reference „Analytics“ with a drawn arrow instead of a text character.
 @Composable
 private fun MiniAnalytics(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -468,7 +468,7 @@ private fun MiniSegment(items: List<String>, selected: Int) {
 
 private val KURVE = listOf(0.70f, 0.64f, 0.68f, 0.57f, 0.61f, 0.50f, 0.54f, 0.42f, 0.47f, 0.36f, 0.39f, 0.27f, 0.31f, 0.20f)
 
-// Kursverlauf, der sich mit progress von links nach rechts aufbaut.
+// Price history that builds up from left to right with progress.
 @Composable
 private fun MiniChart(modifier: Modifier, progress: Float = 1f) {
     val color = LocalSignal.current.line
@@ -485,7 +485,7 @@ private fun MiniChart(modifier: Modifier, progress: Float = 1f) {
     }
 }
 
-// Kopf einer Wertpapierseite mit Kurs und Chart (Bilder „Kaufen“ und „Wischen“).
+// Header of a security page with price and chart (images „Kaufen“ and „Wischen“, Buying and Swiping).
 @Composable
 private fun MiniInstrument(chart: Float) {
     val signal = LocalSignal.current
@@ -508,9 +508,9 @@ private fun MiniInstrument(chart: Float) {
     }
 }
 
-// Die Bilder
+// The images
 
-// Kacheln untereinander: zwei je Reihe, kompakt mit dem Wert rechts.
+// Tiles one below the other: two per row, compact with the value on the right.
 @Composable
 private fun MiniKachelRaster() {
     @Composable
@@ -534,7 +534,7 @@ private fun MiniKachelRaster() {
     }
 }
 
-// 1: Portfolio und Cash liegen nebeneinander, ein Wisch wechselt. Unter dem Chart die Positionen, dann die Kacheln.
+// 1: Portfolio and Cash lie side by side, one swipe switches. Below the chart the positions, then the tiles.
 @Composable
 private fun BildPortfolio(active: Boolean, letter: String) {
     val t = loop(active, 4400)
@@ -578,23 +578,23 @@ private fun BildPortfolio(active: Boolean, letter: String) {
                 }
             }
             Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Wie in der App: auf Portfolio „Handeln“, auf Cash „Investieren“ und „Ueberweisung“
+                // As in the app: on Portfolio „Handeln“ (Trade), on Cash „Investieren“ (Invest) and „Ueberweisung“ (Transfer)
                 MiniPill(if (pos < 0.5f) S.handeln else S.invest, Modifier.weight(1f), icon = Icons.Filled.Search)
                 if (pos >= 0.5f) MiniPill(S.transfer, Modifier.weight(1f), icon = Icons.Filled.SwapVert)
             }
         }
-        // Finger: nach links wischen, spaeter wieder zurueck
+        // Finger: swipe to the left, later back again
         val x = if (t < 0.5f) lerpDp(w * 0.78f, w * 0.22f, hin) else lerpDp(w * 0.22f, w * 0.78f, zurueck)
         val alpha = maxOf(sichtbar(t, 0.10f, 0.42f), sichtbar(t, 0.58f, 0.90f))
         FingerDot(alpha, modifier = Modifier.offset(x - 17.dp, h * 0.56f - 17.dp))
     }
 }
 
-// 2: Die Suche zeigt Treffer zu „App“, einer wird angetippt; dann von vorn: Suche oeffnen, tippen, Treffer.
+// 2: The search shows hits for „App“, one is tapped; then from the start: open search, type, hits.
 @Composable
 private fun BildSuche(active: Boolean) {
-    // Die Schleife beginnt bei den Treffern, damit sofort Beispielaktien zu sehen sind; ohne Bewegung
-    // (Seite nicht sichtbar) stehen ebenfalls die Treffer da
+    // The loop starts at the hits so that sample stocks are visible immediately; without motion
+    // (page not visible) the hits are shown as well
     val roh = loop(active, 5200)
     val t = if (active) (roh + 0.62f) % 1f else 0.62f
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -659,7 +659,7 @@ private fun Treffer(letter: String, bg: Color, fg: Color, name: String, sub: Str
     }
 }
 
-// 3: Kaufen oeffnet die Order, ein Betrag wird eingegeben.
+// 3: Buy opens the order, an amount is entered.
 @Composable
 private fun BildKaufen(active: Boolean) {
     val t = loop(active, 5400)
@@ -710,7 +710,7 @@ private fun BildKaufen(active: Boolean) {
 private fun monat(i: Int): String =
     java.time.Month.of(i + 1).getDisplayName(java.time.format.TextStyle.SHORT, I18n.locale).trimEnd('.')
 
-// 6: Die Initiale oben rechts oeffnet das Profil mit allem Weiteren; der Kreis waechst dabei an seinen Platz im Profil.
+// 6: The initial at the top right opens the profile with everything else; the circle grows to its place in the profile.
 @Composable
 private fun BildProfil(active: Boolean, letter: String) {
     val t = loop(active, 5000)
@@ -724,7 +724,7 @@ private fun BildProfil(active: Boolean, letter: String) {
                 Mini(S.cash, 19, FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 Tippen(sichtbar(t, 0.08f, 0.26f), druck(t, 0.14f, 0.22f)) {
-                    // Solange der Kreis wandert, zeichnet ihn nur die Ebene darueber
+                    // While the circle moves, only the layer above draws it
                     Box(Modifier.graphicsLayer { alpha = if (rein > 0f) 0f else 1f }) { MiniAvatar(letter) }
                 }
             }
@@ -770,7 +770,7 @@ private fun BildProfil(active: Boolean, letter: String) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            // Der Kreis waechst aus der Kopfzeile an seinen Platz im Profil (30 dp oben rechts, 40 dp oben links)
+            // The circle grows from the header to its place in the profile (30 dp top right, 40 dp top left)
             val s = 0.75f + 0.25f * rein
             Box(
                 Modifier

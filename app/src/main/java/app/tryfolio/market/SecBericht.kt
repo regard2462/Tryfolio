@@ -8,31 +8,31 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Jahresberichte bei der SEC (10-K, 20-F, 40-F) als Quelle fuer den Umsatz nach Segment, Region und Grosskunde (seit 0.74):
-// Kuerzel zu CIK, Liste der Einreichungen, Einreichungsordner mit der XBRL-Instanz. Gelesen wird die Instanz in Xbrl.kt.
+// Annual reports at the SEC (10-K, 20-F, 40-F) as source for revenue by segment, region and major customer (since 0.74):
+// symbol to CIK, list of submissions, submission folder with the XBRL instance. The instance is read in Xbrl.kt.
 object SecBericht {
     const val QUELLE = "U.S. Securities and Exchange Commission (EDGAR, XBRL)"
 
-    // Groesste Instanz in entpackten Bytes
+    // Largest instance in unpacked bytes
     const val MAX_BYTES = 25_000_000L
 
     private val JAHRESFORMEN = setOf("10-K", "20-F", "40-F")
 
-    // k: 0 Name, 1 Kunde (nr: A, 1 ...), 2 Kundengruppe (nr: Anzahl), 3 Land (l: Kuerzel), 4 Sitzland, 5 ausserhalb der USA.
-    // w: Anteil an der Summe der Gruppe, bei Grosskunden am Umsatz.
+    // k: 0 name, 1 customer (nr: A, 1 ...), 2 customer group (nr: count), 3 country (l: abbreviation), 4 country of domicile, 5 outside the USA.
+    // w: share of the sum of the group, for major customers of revenue.
     @Serializable
     class Posten(val n: String, val w: Double, val l: String = "", val k: Int = 0, val nr: String = "")
 
-    // [0.83] Segmentgewinn: n wie Posten.n (aus dem Glied der Segmentachse), u Segmentumsatz, g operativer Gewinn des Segments
-    // (absolut, in der Einheit des Berichts, ein Verlust ist negativ)
+    // [0.83] Segment profit: n like Posten.n (from the member of the segment axis), u segment revenue, g operating profit of the segment
+    // (absolute, in the unit of the report, a loss is negative)
     @Serializable
     class SegGewinn(val n: String, val u: Double, val g: Double)
 
-    // Stand des Auswertungsformats. Ein gespeicherter Bericht mit kleinerem Wert (format) wird neu gelesen, auch wenn die
-    // Einreichung dieselbe ist (neue Felder kaemen sonst erst mit dem naechsten Jahresbericht).
+    // Version of the evaluation format. A stored report with a smaller value (format) is read again, even if the
+    // submission is the same (new fields would otherwise only come with the next annual report).
     const val FORMAT = 1
 
-    // Status der Gruppen: 0 vorhanden, 1 nicht eindeutig gemeldet, 2 nicht gemeldet
+    // Status of the groups: 0 present, 1 not reported unambiguously, 2 not reported
     @Serializable
     class Auswertung(
         val form: String = "",
@@ -44,14 +44,14 @@ object SecBericht {
         val kunden: List<Posten> = emptyList(),
         val segmenteStatus: Int = 2,
         val regionenStatus: Int = 2,
-        // [0.83] Operativer Gewinn je Segment (nur wenn jedes Segment einen meldet), operativer Gewinn des Konzerns, Waehrung der Angaben
+        // [0.83] Operating profit per segment (only if every segment reports one), operating profit of the group, currency of the figures
         val segGewinne: List<SegGewinn> = emptyList(),
         val gewinnGesamt: Double? = null,
         val gewinnWaehrung: String = "",
         val format: Int = 0,
     )
 
-    // Stand je Wert auf dem Geraet. abgerufen: letzte Nachfrage bei der SEC (ms); acc: Einreichung der Auswertung.
+    // State per security on the device. abgerufen: last query to the SEC (ms); acc: submission of the evaluation.
     @Serializable
     class Eintrag(
         val abgerufen: Long = 0L,
@@ -60,8 +60,8 @@ object SecBericht {
         val status: Int = Status.OK.ordinal,
         val bericht: Auswertung? = null,
         val eingang: String = "",
-        // [0.76] sd: Datum der juengsten Form SD (Konfliktmineralien) der letzten zwei Jahre, "" ohne; roh: im Rohstoffabschnitt
-        // des Jahresberichts genannte Rohstoffe, gelesen fuer die Einreichung rohAcc
+        // [0.76] sd: date of the latest Form SD (conflict minerals) of the last two years, "" without; roh: raw materials named in the
+        // raw materials section of the annual report, read for the submission rohAcc
         val sd: String = "",
         val roh: List<String> = emptyList(),
         val rohAcc: String = "",
@@ -78,7 +78,7 @@ object SecBericht {
 
     fun schreiben(d: Datei): String = json.encodeToString(Datei.serializer(), d)
 
-    // ------------------------------------------------------------ Zuordnung Kuerzel zu CIK
+    // ------------------------------------------------------------ Mapping symbol to CIK
 
     private val FIRMENWORTE = setOf(
         "inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "plc", "nv", "se", "ag", "sa", "adr", "ads",
@@ -94,9 +94,9 @@ object SecBericht {
         return x.isNotEmpty() && y.isNotEmpty() && (x.containsAll(y) || y.containsAll(x))
     }
 
-    // CIK aus der Kuerzelliste der SEC. Ein Kuerzel ohne Boersenzusatz gilt direkt (auch mit Klassenzusatz wie BRK-B). Mit
-    // Boersenzusatz (SAP.DE) zaehlt das Basiskuerzel nur, wenn der Firmenname passt; sonst entscheidet der Name allein, wenn er
-    // genau einer Firma gehoert.
+    // CIK from the SEC's symbol list. A symbol without exchange suffix applies directly (also with class suffix like BRK-B). With
+    // exchange suffix (SAP.DE) the base symbol counts only if the company name matches; otherwise the name alone decides, if it
+    // belongs to exactly one company.
     fun cikAusListe(text: String, symbol: String, name: String = ""): String? {
         class E(val cik: String, val kuerzel: String, val titel: String)
         val liste = runCatching {
@@ -113,7 +113,7 @@ object SecBericht {
         val n = nameKern(name)
         if (n.isEmpty()) return null
         if (s.contains('.')) {
-            // Basiskuerzel (mit und ohne Klassenzusatz wie ERIC-B) zaehlt, wenn die Namensworte der einen Seite in der anderen stehen
+            // Base symbol (with and without class suffix like ERIC-B) counts if the name words of one side are contained in the other
             val basis = s.substringBefore('.')
             listOf(basis, basis.substringBefore('-')).distinct().forEach { b ->
                 liste.firstOrNull { it.kuerzel == b && namenPassen(nameKern(it.titel), n) }?.let { return it.cik }
@@ -123,7 +123,7 @@ object SecBericht {
         return gleich.singleOrNull()
     }
 
-    // ------------------------------------------------------------ Einreichungen
+    // ------------------------------------------------------------ Submissions
 
     fun submissionsAdresse(cik: String) = "https://data.sec.gov/submissions/CIK" + cik.trimStart('0').padStart(10, '0') + ".json"
 
@@ -133,7 +133,7 @@ object SecBericht {
 
     class Jahresbericht(val acc: String, val form: String, val eingang: String, val stichtag: String)
 
-    // Juengster Jahresbericht (10-K, 20-F, 40-F, ohne Nachtraege) mit XBRL aus der Liste der letzten Einreichungen
+    // Latest annual report (10-K, 20-F, 40-F, without amendments) with XBRL from the list of recent submissions
     fun juengsterJahresbericht(text: String): Jahresbericht? = runCatching {
         val r = json.parseToJsonElement(text).jsonObject["filings"]?.jsonObject?.get("recent")?.jsonObject ?: return null
         fun spalte(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
@@ -144,8 +144,8 @@ object SecBericht {
             ?.let { i -> Jahresbericht(nummern.getOrNull(i) ?: return null, formen[i], tage.getOrNull(i).orEmpty(), berichtstage.getOrNull(i).orEmpty()) }
     }.getOrNull()
 
-    // [0.76] Juengste Form SD (Konfliktmineralien) aus der Liste der letzten Einreichungen, hoechstens zwei Jahre alt;
-    // jahr: laufendes Jahr. "" ohne.
+    // [0.76] Latest Form SD (conflict minerals) from the list of recent submissions, at most two years old;
+    // jahr: current year. "" without.
     fun sdDatum(text: String, jahr: Int): String = runCatching {
         val r = json.parseToJsonElement(text).jsonObject["filings"]?.jsonObject?.get("recent")?.jsonObject ?: return ""
         fun spalte(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
@@ -156,7 +156,7 @@ object SecBericht {
 
     class Hauptdokument(val datei: String, val groesse: Long)
 
-    // Hauptdokument (HTML) einer Einreichung aus der Liste der letzten Einreichungen
+    // Main document (HTML) of a submission from the list of recent submissions
     fun hauptdokument(text: String, acc: String): Hauptdokument? = runCatching {
         val r = json.parseToJsonElement(text).jsonObject["filings"]?.jsonObject?.get("recent")?.jsonObject ?: return null
         fun spalte(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
@@ -166,15 +166,15 @@ object SecBericht {
         Hauptdokument(datei, groessen.getOrNull(i)?.toLongOrNull() ?: 0L)
     }.getOrNull()
 
-    // Harte Obergrenze fuer das, was vom Jahresbericht als Text gelesen wird (entpackt, Rohstoffabschnitt). Gelesen wird nur bis
-    // "Item 1A. Risk Factors"; die Antwort kommt komprimiert (gzip), der Abruf endet, sobald der Abschnitt gelesen ist.
+    // Hard upper limit for what is read of the annual report as text (unpacked, raw materials section). It is read only up to
+    // "Item 1A. Risk Factors"; the response comes compressed (gzip), the fetch ends as soon as the section has been read.
     const val MAX_TEXT_BYTES = 1_500_000L
 
-    // Schritt, in dem beim Lesen geprueft wird, ob "Item 1A" erreicht ist (entpackte Bytes)
+    // Step at which reading checks whether "Item 1A" has been reached (unpacked bytes)
     private const val PRUEFSCHRITT = 192 * 1024
 
-    // Liest den Jahresbericht (HTML) aus dem Strom, bis "Item 1A. Risk Factors" erreicht ist oder max Bytes gelesen sind, und
-    // gibt das Gelesene als Text zurueck. Der Rest des Stroms wird nicht abgenommen.
+    // Reads the annual report (HTML) from the stream until "Item 1A. Risk Factors" is reached or max bytes have been read, and
+    // returns what was read as text. The rest of the stream is not consumed.
     fun lesenAbschnitt(ein: java.io.InputStream, max: Long = MAX_TEXT_BYTES): String {
         val aus = java.io.ByteArrayOutputStream()
         val puffer = ByteArray(16_384)
@@ -193,8 +193,8 @@ object SecBericht {
 
     class Instanz(val datei: String, val groesse: Long)
 
-    // Instanzdatei im Einreichungsordner (index.json): bei Inline-XBRL die Datei „…_htm.xml“, sonst die groesste XML-Datei
-    // ausser Gliederungen, Beschriftungen und Berichtsuebersicht
+    // Instance file in the submission folder (index.json): for inline XBRL the file „…_htm.xml“, otherwise the largest XML file
+    // apart from outlines, labels and report overview
     fun instanzDatei(indexJson: String): Instanz? = runCatching {
         val items = json.parseToJsonElement(indexJson).jsonObject["directory"]?.jsonObject?.get("item")?.jsonArray.orEmpty().mapNotNull {
             val o = it.jsonObject

@@ -40,18 +40,18 @@ import app.tryfolio.engine.NetzLayout
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Zeichnung des Netzes (Karte und Vollbild): Kaesten mit dem ganzen Namen, Kanten als Linien mit Pfeilspitze (gezeichnetes
-// Dreieck), Art und Betrag am Mittelpunkt der Kante, Guete-Marke daneben. Absichtserklaerungen gestrichelt, beendete und
-// zurueckgezogene grau. Die Vorbereitung misst die Schrift, die Zeichnung rechnet nichts mehr.
+// Drawing of the network (card and full screen): boxes with the whole name, edges as lines with an arrowhead (drawn
+// triangle), kind and amount at the midpoint of the edge, quality mark next to it. Declarations of intent dashed, ended and
+// withdrawn ones grey. The preparation measures the text, the drawing computes nothing any more.
 
-// Durchmesser des runden Logos in dp. logoD: Durchmesser in px (0: kein Logo), logoX: Abstand des Logos vom linken Rand,
-// textX: Abstand des Textes vom linken Rand (bei Knoten mit Logo reserviert die Breite Logo plus Abstand).
+// Diameter of the round logo in dp. logoD: diameter in px (0: no logo), logoX: distance of the logo from the left edge,
+// textX: distance of the text from the left edge (for nodes with a logo the width reserves logo plus gap).
 internal const val NETZ_LOGO_DP = 26
 
-// Deckkraft des Mutter-Logos bei Toechtern ohne eigenes Kuerzel
+// Opacity of the parent logo for subsidiaries without their own ticker
 internal const val NETZ_ERBE_ALPHA = 0.7f
 
-// Kantenlaenge der Logos im SVG-Export in Pixeln
+// Edge length of the logos in the SVG export in pixels
 private const val NETZ_LOGO_EXPORT_PX = 64
 
 internal class ZGroesse(val text: TextLayoutResult, val b: Float, val h: Float, val logoD: Float, val logoX: Float, val textX: Float)
@@ -60,7 +60,7 @@ internal class ZKnoten(
     val id: String, val typ: Netz.Typ, val text: TextLayoutResult, val b: Float, val h: Float, val x: Float, val y: Float,
     val start: Boolean, val mehr: Boolean,
     val logoD: Float, val logoX: Float, val textX: Float, val symbol: String?, val domain: String?, val name: String,
-    // Logo der Mutter fuer Toechter ohne eigenes Kuerzel (leicht zurueckgenommen); null: eigenes Logo oder Buchstabenfeld
+    // Logo of the parent for subsidiaries without their own ticker (slightly toned down); null: own logo or letter field
     val erbSymbol: String? = null, val erbDomain: String? = null,
 ) {
     fun enthaelt(px: Float, py: Float): Boolean = abs(px - x) <= b / 2f && abs(py - y) <= h / 2f
@@ -69,12 +69,12 @@ internal class ZKnoten(
 internal class ZKante(
     val kante: Netz.Kante, val x1: Float, val y1: Float, val x2: Float, val y2: Float, var mx: Float, var my: Float,
     var label: TextLayoutResult?, var gut: TextLayoutResult?, var lb: Float, var lh: Float, val hervor: Boolean, val dimm: Boolean, val grau: Boolean,
-    // Bevorzugter Platz der Beschriftung auf der Kante (Anteil der Laenge): parallele Kanten bekommen verschiedene Plaetze
+    // Preferred place of the label on the edge (fraction of the length): parallel edges get different places
     val t0: Float = 0.5f,
 ) {
     fun enthaelt(px: Float, py: Float, rand: Float): Boolean {
         if (label != null && abs(px - mx) <= lb / 2f + rand && abs(py - my) <= lh / 2f + rand) return true
-        // Nahe an der Linie
+        // Close to the line
         val dx = x2 - x1; val dy = y2 - y1
         val l2 = dx * dx + dy * dy
         if (l2 < 1f) return false
@@ -85,7 +85,7 @@ internal class ZKante(
 }
 
 internal class ZNetz(val knoten: List<ZKnoten>, val kanten: List<ZKante>) {
-    // Ausdehnung der Zeichnung: Knoten (mit Logo) und die gezeichneten Beschriftungen der Kanten
+    // Extent of the drawing: nodes (with logo) and the drawn edge labels
     val links: Float get() = minOf(knoten.minOfOrNull { it.x - it.b / 2f } ?: 0f, kanten.filter { it.label != null }.minOfOrNull { it.mx - it.lb / 2f } ?: Float.MAX_VALUE)
     val rechts: Float get() = maxOf(knoten.maxOfOrNull { it.x + it.b / 2f } ?: 0f, kanten.filter { it.label != null }.maxOfOrNull { it.mx + it.lb / 2f } ?: -Float.MAX_VALUE)
     val oben: Float get() = minOf(knoten.minOfOrNull { it.y - it.h / 2f } ?: 0f, kanten.filter { it.label != null }.minOfOrNull { it.my - it.lh / 2f } ?: Float.MAX_VALUE)
@@ -102,16 +102,16 @@ internal class ZFarben(
 
 internal class ZSchrift(val messer: TextMeasurer, val knoten: TextStyle, val person: TextStyle, val kante: TextStyle, val dichte: Float)
 
-// Schrift messen: Name bricht an Wortgrenzen um, nie abgeschnitten. maxBox: groesste Breite des ganzen Kastens in px (null: ohne
-// Grenze ausser der Standardbreite des Namens), der Name bricht dann frueher um; ein einzelnes Wort bleibt ganz. logo: Firmen
-// und Fonds mit Logo.
+// Measure text: the name wraps at word boundaries, never cut off. maxBox: largest width of the whole box in px (null: no
+// limit other than the default width of the name), the name then wraps earlier; a single word stays whole. logo: companies
+// and funds with a logo.
 internal fun messeKnoten(s: ZSchrift, g: Netz.Graph, id: String, maxBox: Float? = null, logo: Boolean = true): ZGroesse {
     val k = g.knoten[id]
     val person = k?.typ == Netz.Typ.PERSON
     val mitLogo = logo && (k?.typ == Netz.Typ.FIRMA || k?.typ == Netz.Typ.FONDS)
     val name = NetzAnzeige.name(g, id)
     val stil = if (person) s.person else s.knoten
-    // Mindestbreite: das laengste Wort (Bindestrich-Teile zusammen), damit nur an Leerzeichen umbrochen wird
+    // Minimum width: the longest word (hyphen parts together), so wrapping only happens at spaces
     val wortBreite = name.split(' ').filter { it.isNotEmpty() }.maxOfOrNull { s.messer.measure(it, stil).size.width } ?: 0
     val logoD = if (mitLogo) NETZ_LOGO_DP * s.dichte else 0f
     val luecke = if (mitLogo) 8f * s.dichte else 0f
@@ -125,7 +125,7 @@ internal fun messeKnoten(s: ZSchrift, g: Netz.Graph, id: String, maxBox: Float? 
     return ZGroesse(r, textX + r.size.width + rechts, maxOf(r.size.height.toFloat(), logoD) + 2 * py, logoD, links, textX)
 }
 
-// Schnittpunkt der Linie vom Mittelpunkt eines Kastens zum Ziel mit dem Rand des Kastens
+// Intersection of the line from the centre of a box to the target with the edge of the box
 private fun rand(cx: Float, cy: Float, b: Float, h: Float, tx: Float, ty: Float): Offset {
     val dx = tx - cx; val dy = ty - cy
     if (dx == 0f && dy == 0f) return Offset(cx, cy)
@@ -133,8 +133,8 @@ private fun rand(cx: Float, cy: Float, b: Float, h: Float, tx: Float, ty: Float)
     return Offset(cx + dx * t, cy + dy * t)
 }
 
-// Toechter ohne eigenes Kuerzel erben das Logo der Mutter, wenn die Mutter im Netz steht und ein Kuerzel (oder eine Domain) hat.
-// Es zaehlt die naechste Mutter ueber Tochter-Kanten (hoechstens vier Stufen), die Ausgangsfirma gilt wie jede Mutter mit Logo.
+// Subsidiaries without their own ticker inherit the parent's logo if the parent is in the network and has a ticker (or a domain).
+// The nearest parent via subsidiary edges counts (at most four levels), the starting company counts like any parent with a logo.
 internal fun logoErben(g: Netz.Graph, ids: List<String>, kanten: List<Netz.Kante>, start: String?): Map<String, Netz.Knoten> {
     val dabei = ids.toSet()
     val muetter = kanten.filter { it.art == Netz.Art.TOCHTER && it.von in dabei && it.nach in dabei && it.von != it.nach }.groupBy({ it.nach }, { it.von })
@@ -157,8 +157,8 @@ internal fun logoErben(g: Netz.Graph, ids: List<String>, kanten: List<Netz.Kante
     return erg
 }
 
-// Baut die Zeichnung: Kaesten an ihren Plaetzen, Kanten (parallele Kanten versetzt) mit Beschriftung.
-// kreis: Kanten (id) der hervorgehobenen Kreislaeufe; null: keine Hervorhebung.
+// Builds the drawing: boxes at their places, edges (parallel edges offset) with label.
+// kreis: edges (id) of the highlighted cycles; null: no highlighting.
 internal fun baueNetz(
     s: ZSchrift, g: Netz.Graph, ids: List<String>, kanten: List<Netz.Kante>, pos: Map<String, NetzLayout.Punkt>, groessen: Map<String, ZGroesse>,
     start: String?, mehr: Set<String>, kreis: Set<String>?, heute: String, mitBeschriftung: Boolean,
@@ -185,7 +185,7 @@ internal fun baueNetz(
             val ox = -dy / l * versatz; val oy = dx / l * versatz
             val p1 = rand(a.x, a.y, a.b, a.h, b.x + ox, b.y + oy)
             val p2 = rand(b.x, b.y, b.b, b.h, a.x + ox, a.y + oy)
-            // Tochter-Linien bleiben unbeschriftet (Farbe zeigt die Art, Art und Stufe stehen im Blatt der Kante)
+            // Subsidiary lines stay unlabelled (colour shows the kind, kind and level are in the edge's sheet)
             val text = if (mitBeschriftung && NetzAnzeige.beschriftet(k)) NetzAnzeige.kantenText(k) else ""
             val lr = if (text.isNotEmpty()) s.messer.measure(text, s.kante) else null
             val gr = if (lr != null) s.messer.measure(k.guete.name, s.kante) else null
@@ -205,9 +205,9 @@ internal fun baueNetz(
     return ZNetz(kn, zk)
 }
 
-// Beschriftungen entlang ihrer Kante zwischen 30 und 70 Prozent verschieben, bis sie keine andere Beschriftung und keinen
-// Knoten beruehren. Reihenfolge: hervorgehobene, dann Guete A, dann der Rest. Was nirgends frei liegt, wird nicht beschriftet
-// (die Kante bleibt antippbar, das Blatt zeigt alles).
+// Shift labels along their edge between 30 and 70 percent until they touch no other label and no
+// node. Order: highlighted ones, then quality A, then the rest. Whatever is not free anywhere is not labelled
+// (the edge stays tappable, the sheet shows everything).
 private fun beschriftungenVerteilen(zk: List<ZKante>, kn: List<ZKnoten>, dichte: Float) {
     val luft = 3f * dichte
     val belegt = ArrayList<ZKante>()
@@ -216,7 +216,7 @@ private fun beschriftungenVerteilen(zk: List<ZKante>, kn: List<ZKnoten>, dichte:
     for (k in reihenfolge) {
         if (k.label == null) continue
         var gefunden = false
-        // Erst ein Platz, den auch keine andere Kante kreuzt, danach wie bisher nur frei von Knoten und Beschriftungen
+        // First a place that no other edge crosses either, after that as before only free of nodes and labels
         for (streng in booleanArrayOf(true, false)) {
             for (t in (listOf(k.t0) + schritte.toList())) {
                 val cx = k.x1 + (k.x2 - k.x1) * t; val cy = k.y1 + (k.y2 - k.y1) * t
@@ -231,7 +231,7 @@ private fun beschriftungenVerteilen(zk: List<ZKante>, kn: List<ZKnoten>, dichte:
     }
 }
 
-// Schneidet die Strecke das Rechteck um (cx, cy) mit den halben Seiten hb und hh (Liang-Barsky)
+// Does the segment intersect the rectangle around (cx, cy) with half sides hb and hh (Liang-Barsky)
 private fun streckeSchneidetRechteck(x1: Float, y1: Float, x2: Float, y2: Float, cx: Float, cy: Float, hb: Float, hh: Float): Boolean {
     val dx = x2 - x1; val dy = y2 - y1
     var t0 = 0f; var t1 = 1f
@@ -248,13 +248,13 @@ private fun streckeSchneidetRechteck(x1: Float, y1: Float, x2: Float, y2: Float,
     return true
 }
 
-// Zeigt der Knoten das Logo seiner Mutter? Nur ohne eigenes Kuerzel und ohne eigene Domain, oder wenn das eigene Logo nicht laedt.
+// Does the node show its parent's logo? Only without its own ticker and without its own domain, or if its own logo does not load.
 internal fun netzErbtLogo(symbol: String?, domain: String?, erbSymbol: String?, eigenFehlt: Boolean): Boolean =
     erbSymbol != null && symbol == null && (domain == null || eigenFehlt)
 
-// Ebene mit den Logos ueber dem Canvas. Sie bekommt dieselbe Abbildung wie die Zeichnung (transform setzt translationX/Y und
-// scaleX/Y, der Ursprung ist links oben), die Logos sitzen an ihren Canvas-Koordinaten. Die Abbildung wird erst beim Zeichnen
-// der Ebene gelesen, Zoomen und Verschieben berechnen also nichts neu. Kein Zeigerverhalten: Tippen laeuft ueber den Canvas.
+// Layer with the logos above the canvas. It gets the same mapping as the drawing (transform sets translationX/Y and
+// scaleX/Y, the origin is top left), the logos sit at their canvas coordinates. The mapping is only read when the
+// layer is drawn, so zooming and panning recompute nothing. No pointer behaviour: tapping goes through the canvas.
 @Composable
 internal fun NetzLogos(knoten: List<ZKnoten>, speicher: NetzLogoSpeicher? = null, transform: GraphicsLayerScope.() -> Unit) {
     val dichte = LocalDensity.current
@@ -265,13 +265,13 @@ internal fun NetzLogos(knoten: List<ZKnoten>, speicher: NetzLogoSpeicher? = null
             key(n.id) {
                 val x = (n.x - n.b / 2f + n.logoX).roundToInt()
                 val y = (n.y - n.logoD / 2f).roundToInt()
-                // Eigenes Logo (Kuerzel oder eigene Domain) geht vor; das Mutter-Logo gilt nur ohne beides oder wenn das eigene nicht laedt
+                // Own logo (ticker or own domain) takes precedence; the parent logo only applies without both or if the own one does not load
                 var eigenFehlt by remember { mutableStateOf(false) }
                 val erbt = netzErbtLogo(n.symbol, n.domain, n.erbSymbol, eigenFehlt)
                 Box(Modifier.offset { IntOffset(x, y) }.size(with(dichte) { n.logoD.toDp() }).alpha(if (erbt) NETZ_ERBE_ALPHA else 1f)) {
                     val sym = if (erbt) n.erbSymbol else n.symbol
                     val dom = if (erbt) null else n.domain
-                    // Geladenes Logo einmal klein rechnen und fuer den SVG-Export merken (abseits des Hauptthreads)
+                    // Scale the loaded logo down once and remember it for the SVG export (off the main thread)
                     val merken: ((LogoPixel?) -> Unit)? = speicher?.let { sp ->
                         { bild: LogoPixel? ->
                             if (bild != null && !sp.hat(n.id)) scope.launch(Dispatchers.Default) {
@@ -305,7 +305,7 @@ private fun DrawScope.pfeilspitze(zu: Offset, von: Offset, farbe: Color, groesse
     drawPath(pfad, farbe)
 }
 
-// Zeichnet Kanten, dann Kaesten, dann die Beschriftungen der Kanten
+// Draws edges, then boxes, then the edge labels
 internal fun DrawScope.zeichneNetz(z: ZNetz, f: ZFarben, dichte: Float, mitBeschriftung: Boolean, weitere: Set<String> = emptySet()) {
     val strich = 1.6f * dichte
     for (k in z.kanten) {
@@ -313,7 +313,7 @@ internal fun DrawScope.zeichneNetz(z: ZNetz, f: ZFarben, dichte: Float, mitBesch
         val alpha = when { k.grau -> 0.35f; k.dimm -> 0.22f; else -> 1f }
         val absicht = k.kante.status == Netz.Status.ABSICHT
         val c = (if (k.grau) f.grau else if (absicht) Color(0xFFE5883A) else farbe).copy(alpha = alpha)
-        // Kreislauf: gelb hinterlegt
+        // Cycle: yellow backing
         if (k.hervor) drawLine(Color(0xFFF5C33B).copy(alpha = 0.38f), Offset(k.x1, k.y1), Offset(k.x2, k.y2), strokeWidth = strich * 7f)
         drawLine(
             c, Offset(k.x1, k.y1), Offset(k.x2, k.y2), strokeWidth = if (k.hervor) strich * 2.2f else strich,
@@ -325,10 +325,10 @@ internal fun DrawScope.zeichneNetz(z: ZNetz, f: ZFarben, dichte: Float, mitBesch
         val person = n.typ == Netz.Typ.PERSON
         val tl = Offset(n.x - n.b / 2f, n.y - n.h / 2f)
         val groesse = Size(n.b, n.h)
-        // Einzeiliger Name: Pille, mehrzeilig: staerkere Rundung der Ecken
+        // Single-line name: pill, multi-line: stronger rounding of the corners
         val rad = if (person || n.text.lineCount <= 1) n.h / 2f else minOf(16f * dichte, n.h / 2f)
         val r = CornerRadius(rad)
-        // Dezenter Schatten
+        // Subtle shadow
         drawRoundRect(Color.Black.copy(alpha = 0.06f), tl + Offset(-1f * dichte, 1.5f * dichte), Size(n.b + 2f * dichte, n.h + 3f * dichte), CornerRadius(rad + dichte))
         drawRoundRect(Color.Black.copy(alpha = 0.10f), tl + Offset(0f, 1.5f * dichte), groesse, r)
         drawRoundRect(if (n.start) f.start else f.knoten, tl, groesse, r)
@@ -337,12 +337,12 @@ internal fun DrawScope.zeichneNetz(z: ZNetz, f: ZFarben, dichte: Float, mitBesch
             drawRoundRect(f.rand.copy(alpha = 0.7f), tl, groesse, r, style = Stroke(1.2f * dichte, pathEffect = pe))
         }
         if (n.logoD > 0f) {
-            // Helle Unterlage hinter dem Logo, damit es auch auf der Startfarbe sitzt
+            // Light backing behind the logo, so it also sits on the start colour
             drawCircle(f.knoten, n.logoD / 2f + 2f * dichte, Offset(tl.x + n.logoX + n.logoD / 2f, n.y))
         }
         drawText(n.text, color = if (n.start) f.aufStart else f.text, topLeft = Offset(tl.x + n.textX, n.y - n.text.size.height / 2f))
         if (n.mehr) {
-            // Plus an der Ecke des Kastens: weitere Nachbarn zum Aufklappen
+            // Plus at the corner of the box: further neighbours to expand
             val cx = n.x + n.b / 2f - rad * 0.29f; val cy = n.y - n.h / 2f + rad * 0.29f
             val rr = 8f * dichte
             drawCircle(f.ring, rr + 1.8f * dichte, Offset(cx, cy))

@@ -7,10 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /*
- * Leiste unter der Wertpapierseite (InstrumentScreen, feste Aktionsleiste): FloatingPill mit Verkaufen, Sparplan und Kaufen,
- * aktiv und abgeschaltet. Die Zeile ist in Szenen.Leiste nachgebaut (gleiche Abstaende und weight(1f) wie in InstrumentScreen),
- * weil die Leiste dort mitten im Bildschirm mit AppState steht. Hinter der Leiste liegen Streifen: Ein durchsichtiger Knopf
- * wuerde sie zeigen.
+ * Bar below the security page (InstrumentScreen, fixed action bar): FloatingPill with sell, savings plan and buy,
+ * enabled and disabled. The row is rebuilt in Szenen.Leiste (same spacing and weight(1f) as in InstrumentScreen)
+ * because the bar there sits in the middle of the screen with AppState. Behind the bar are stripes: a transparent button
+ * would show them.
  */
 class LeisteBildTest : BildTestBasis() {
 
@@ -19,8 +19,8 @@ class LeisteBildTest : BildTestBasis() {
         aufnehmen("leiste") { Szenen.MitStreifen { Szenen.LeisteAlle() } }
     }
 
-    // Deckend: im linken Rand eines abgeschalteten Knopfes (zwischen Kante und Schrift) ist die Farbe ueber die Hoehe
-    // gleich, obwohl dahinter Streifen liegen
+    // Opaque: in the left margin of a disabled button (between edge and text) the colour is the same over the height,
+    // although there are stripes behind it
     @Test
     fun abgeschalteteKnoepfeSindDeckend() {
         val dichte = ApplicationProvider.getApplicationContext<Application>().resources.displayMetrics.density

@@ -9,12 +9,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.92: Vermoegen der weiteren Regierungsmitglieder aus ihren Vermoegensmeldungen (OGE 278e). Kurze
-// Textausschnitte im Aufbau der PDFs aus Integrity.gov (so, wie PdfText sie liefert), Namen erfunden, ohne Netz.
+// Version 5.92: wealth of the other government members from their financial disclosure reports (OGE 278e). Short
+// text excerpts in the structure of the PDFs from Integrity.gov (as PdfText delivers them), names made up, without network.
 class Fassung592VermoegenTest {
 
-    // Jahresmeldung im Aufbau des Weissen Hauses: Kopf in einer Zeile, Ueberschriften vor den Tabellen,
-    // Wert und Einkuenfte jeweils als Spanne, Verbindlichkeiten mit vermieteter Wohnung und Kreditkarte.
+    // Annual report in the structure of the White House: header in one line, headings before the tables,
+    // value and income each as a range, liabilities with a rented apartment and credit card.
     private val jahresmeldung = """
         Muster, Max - Page 1
         OGE Form 278e (Updated 08/2024) (Expires 08/31/2027)
@@ -92,8 +92,8 @@ class Fassung592VermoegenTest {
         1 Beispiel N/A ${'$'}1,000,001 - ${'$'}5,000,000 None
     """.trimIndent().lines()
 
-    // Antrittsmeldung im Aufbau der OGE: jede Zelle eine Zeile, Konten mit Unterposten (1, 1.1, 1.2), Gehalt ohne
-    // Wert, Wert nicht bestimmbar, offene Spanne, „See Endnote“ vor EIF und eine Tabelle ueber zwei Seiten.
+    // Entry report in the structure of the OGE: each cell one line, accounts with sub-items (1, 1.1, 1.2), salary without
+    // value, value not ascertainable, open range, „See Endnote“ before EIF and a table across two pages.
     private val antritt = """
         Beispiel, Berta Anna - Page 1
         OGE Form 278e (Updated 08/2024) (Expires 08/31/2027)
@@ -219,12 +219,12 @@ class Fassung592VermoegenTest {
         assertEquals("J", b.art)
         assertEquals(2026, b.jahr)
         assertEquals("2026-06-26", b.unterschrieben)
-        // Wohnung und Konto; die Einkuenfte der Wohnung zaehlen nicht, die Endnote und die Erklaerungen auch nicht
+        // Apartment and account; the income of the apartment does not count, neither do the endnote and the explanations
         assertEquals(2, b.z)
         assertEquals(250_001L + 1_001L, b.av)
         assertEquals(500_000L + 15_000L, b.ab)
         assertFalse(b.ao)
-        // Kredit auf die vermietete Wohnung und die Kreditkarte
+        // Loan on the rented apartment and the credit card
         assertEquals(2, b.n)
         assertEquals(250_001L + 10_001L, b.sv)
         assertEquals(500_000L + 15_000L, b.sb)
@@ -233,16 +233,16 @@ class Fassung592VermoegenTest {
     @Test fun antrittsmeldungOge() {
         val b = RegierungOge.vermoegenLesen(antritt)!!
         assertEquals("A", b.art)
-        // Ohne Berichtsjahr: Jahr der Unterschrift
+        // Without report year: year of the signature
         assertEquals(2025, b.jahr)
         assertEquals("2025-01-16", b.unterschrieben)
-        // Abfindung, Fonds hinter „See Endnote“, zwei Unterposten (ueber die Seite hinweg) und die offene Spanne;
-        // Gehalt, nicht bestimmbarer Wert und Rente ohne Spanne fehlen
+        // Severance, funds behind „See Endnote“, two sub-items (across the page break) and the open range;
+        // salary, unascertainable value and pension without range are missing
         assertEquals(5, b.z)
         assertEquals(250_001L + 250_001L + 500_001L + 100_001L + 50_000_001L, b.av)
         assertEquals(500_000L + 500_000L + 1_000_000L + 250_000L + 50_000_001L, b.ab)
         assertTrue(b.ao)
-        // Nur das Darlehen: Hypothek auf das eigene Haus und abbezahlter Kredit zaehlen nicht, Geschenke sind keine Schulden
+        // Only the loan: mortgage on the own house and paid-off loan do not count, gifts are not debts
         assertEquals(1, b.n)
         assertEquals(250_001L, b.sv)
         assertEquals(500_000L, b.sb)
@@ -251,7 +251,7 @@ class Fassung592VermoegenTest {
     @Test fun keineVermoegensmeldung() {
         assertNull(RegierungOge.vermoegenLesen(listOf("Periodic Transaction Report", "OGE Form 278-T")))
         assertNull(RegierungOge.vermoegenLesen(emptyList()))
-        // 278e ohne Tabellen (etwa nur „None“): gelesen, aber ohne Werte
+        // 278e without tables (e.g. only „None“): read, but without values
         val leer = RegierungOge.vermoegenLesen(listOf("OGE Form 278e", "Report Type: Termination Report", "6. Other Assets and Income", "None"))!!
         assertEquals("E", leer.art)
         assertEquals(0, leer.z)
@@ -267,7 +267,7 @@ class Fassung592VermoegenTest {
         ]}"""
         val (gesamt, liste) = RegierungOge.ogeVermoegenLesen(text)
         assertEquals(4, gesamt)
-        // Nur verlinkte Meldungen seit Amtsbeginn, ohne den Praesidenten
+        // Only linked reports since taking office, without the president
         assertEquals(listOf("J", "A"), liste.map { it.art })
         assertTrue(liste.all { RegierungOge.kennung(it.name) == "muster-max" })
         assertTrue(liste[0].pdf.endsWith("Max-Muster-2026-278ANNU.pdf"))
@@ -302,7 +302,7 @@ class Fassung592VermoegenTest {
             listOf(
                 RegierungOge.VEintrag("Muster, Max A", "2025-02-07", "n.pdf", "A", "OGE"),
                 RegierungOge.VEintrag("Muster, Max A", "2026-06-18", "j.pdf", "J", "OGE"),
-                // Ohne 278-T keine eigene Person
+                // Without 278-T no own person
                 RegierungOge.VEintrag("Neu, Nora", "2026-06-18", "x.pdf", "J", "OGE"),
             ),
         )
@@ -310,7 +310,7 @@ class Fassung592VermoegenTest {
         val max = d.personen[0]
         assertEquals(listOf("j.pdf", "n.pdf"), max.vermoegen.map { it.pdf })
         assertTrue(d.personen[1].vermoegen.isEmpty())
-        // Erst die neueste; ist sie leer (gescannt), die naechstaeltere
+        // First the newest; if it is empty (scanned), the next older one
         assertEquals("j.pdf", RegierungOge.vermoegenOffen(max)!!.pdf)
         assertNull(RegierungOge.vermoegenAktuell(max))
         d = RegierungOge.vermoegenEintragen(d, "muster-max", "j.pdf", null)
@@ -322,18 +322,18 @@ class Fassung592VermoegenTest {
         assertEquals("A", aktuell!!.art)
         assertEquals("2025-01-16", aktuell.stand)
         assertNull(RegierungOge.vermoegenOffen(d.personen[0]))
-        // Eine neue Jahresmeldung wird wieder zuerst gelesen, die alten Werte bleiben bis dahin sichtbar
+        // A new annual report is read first again, the old values stay visible until then
         d = RegierungOge.vermoegenEinarbeiten(d, listOf(RegierungOge.VEintrag("Muster, Max", "2027-06-01", "j2.pdf", "J", "OGE")))
         assertEquals("j2.pdf", RegierungOge.vermoegenOffen(d.personen[0])!!.pdf)
         assertEquals("n.pdf", RegierungOge.vermoegenAktuell(d.personen[0])!!.pdf)
-        // Netto-Spanne fuer die Anzeige: Vermoegen minus Verbindlichkeiten
+        // Net range for display: assets minus liabilities
         val e = RegierungOge.alsSpanne(d.personen[0], aktuell)
         assertEquals(b.av - b.sb, e.nettoVon)
-        // Gespeichert und wieder gelesen
+        // Saved and read again
         val zurueck = RegierungOge.lesen(RegierungOge.schreiben(d.copy(vAbgerufen = 5L)))!!
         assertEquals(5L, zurueck.vAbgerufen)
         assertEquals(d.personen, zurueck.personen)
-        // Neue 278-T behalten die Vermoegensmeldungen
+        // New 278-T keep the financial disclosure reports
         val neu = RegierungOge.einarbeiten(zurueck, listOf(RegierungOge.Eintrag("Muster, Max", "X", "Secretary", "2026-09-01", "t2.pdf", "OGE")), 9L)
         assertEquals(3, neu.personen.first { it.id == "muster-max" }.vermoegen.size)
         assertEquals(5L, neu.vAbgerufen)

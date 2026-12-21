@@ -1,26 +1,26 @@
 package app.tryfolio.engine
 
-// „Hoechster Stand seit …“ und „tiefster Stand seit …“ fuer jede lange Reihe (Index, Zins, VIX, Rohstoffpreis, Kennzahl,
-// Positionierung, Stimmung): Wann war die Reihe zuletzt mindestens so hoch (so tief) wie heute? Eine Aussage gibt es nur,
-// wenn das mindestens ein Jahr her ist. Gab es in der ganzen Reihe keinen solchen Wert, ist der heutige ein Rekord; das
-// zaehlt nur bei vollstaendigen Reihen (ganzes Archiv), nicht bei einem Ausschnitt der letzten Jahre.
+// „Hoechster Stand seit …“ (highest level since) and „tiefster Stand seit …“ (lowest level since) for every long series (index, interest
+// rate, VIX, commodity price, metric, positioning, sentiment): when was the series last at least as high (as low) as today? A statement
+// is only made if that was at least a year ago. If there was no such value in the whole series, today's is a record; that
+// only counts for complete series (entire archive), not for an excerpt of the last years.
 object StandSeit {
 
     const val JAHR_MS = 365L * 86_400_000L
 
     enum class Art { HOCH, TIEF }
 
-    // seit: Zeit (ms) des letzten frueheren Werts, der mindestens so hoch (tief) war; bei rekord der Beginn der Reihe
+    // seit: time (ms) of the last earlier value that was at least as high (low); for rekord the start of the series
     data class Ergebnis(val art: Art, val seit: Long, val rekord: Boolean = false)
 
-    // punkte: (Zeit in ms, Wert), aelteste zuerst; der letzte Punkt ist der heutige Wert.
+    // punkte: (time in ms, value), oldest first; the last point is today's value.
     fun pruefen(punkte: List<Pair<Long, Double>>, vollstaendig: Boolean = false, minAbstand: Long = JAHR_MS): Ergebnis? {
         if (punkte.size < 2) return null
         val (t, v) = punkte.last()
         if (!v.isFinite()) return null
         if (t - punkte.first().first < minAbstand) return null
-        // Die Richtung ergibt der letzte abweichende Vorwert (gleiche Werte direkt davor zaehlen zum heutigen Stand):
-        // darueber kann es nur ein Hoch sein, darunter nur ein Tief
+        // The direction follows from the last differing previous value (equal values directly before belong to today's level):
+        // above it it can only be a high, below it only a low
         var j = punkte.size - 2
         while (j >= 0 && punkte[j].second == v) j--
         if (j < 0) return null
@@ -37,11 +37,11 @@ object StandSeit {
         return if (vollstaendig) Ergebnis(art, punkte.first().first, rekord = true) else null
     }
 
-    // Wie pruefen, fuer einen eigenen heutigen Wert hinter der Reihe (etwa der Kurs von jetzt zu einer Tagesreihe bis gestern)
+    // Like pruefen, for an own current value beyond the series (such as the current price against a daily series up to yesterday)
     fun mitWert(reihe: List<Pair<Long, Double>>, jetzt: Long, wert: Double, vollstaendig: Boolean = false): Ergebnis? =
         pruefen(reihe.filter { it.first < jetzt } + (jetzt to wert), vollstaendig)
 
-    // Rang des heutigen Werts in der ganzen Reihe: Anteil der Punkte (in Prozent, gerundet), die hoechstens so hoch waren
+    // Rank of today's value in the whole series: share of points (in percent, rounded) that were at most as high
     fun rang(punkte: List<Pair<Long, Double>>): Int? {
         if (punkte.size < 2) return null
         val v = punkte.last().second

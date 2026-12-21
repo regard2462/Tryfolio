@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.82] Umsatzanteil in der Branche: gekuerzte Antwort von ws/fundamentals-timeseries (Probelauf 22.11.2026) und die Rechnung
+// [0.82] Revenue share in the sector: shortened response from ws/fundamentals-timeseries (trial run 22.11.2026) and the calculation
 class ExportUmsatzAnteilTest {
     private fun antwort(werte: List<Triple<String, Double, String>>): String =
         "{\"timeseries\":{\"result\":[{\"meta\":{\"symbol\":[\"X\"]},\"annualTotalRevenue\":[" + werte.joinToString(",") {
@@ -28,7 +28,7 @@ class ExportUmsatzAnteilTest {
     }
 
     @Test fun pharmaSummeUndAnteile() {
-        // Werte aus dem Probelauf: LLY, JNJ, ABBV, MRK, AMGN, GILD (Milliarden USD)
+        // Values from the trial run: LLY, JNJ, ABBV, MRK, AMGN, GILD (billions USD)
         val selbst = f("LLY", 65.179e9)
         val andere = listOf(f("JNJ", 94.193e9), f("ABBV", 61.160e9), f("MRK", 65.011e9), f("AMGN", 36.751e9), f("GILD", 29.442e9))
         val e = UmsatzAnteil.berechnen(selbst, andere)!!
@@ -52,7 +52,7 @@ class ExportUmsatzAnteilTest {
 
     @Test fun wenigerAlsDreiFirmenZeigenNichts() {
         assertNull(UmsatzAnteil.berechnen(f("A", 1e9), listOf(f("B", 2e9))))
-        // andere Berichtswaehrung zaehlt nicht
+        // other reporting currency does not count
         assertNull(UmsatzAnteil.berechnen(f("A", 1e9), listOf(f("B", 2e9), f("C", 3e9, w = "KRW"))))
         assertNotNull(UmsatzAnteil.berechnen(f("A", 1e9), listOf(f("B", 2e9), f("C", 3e9))))
     }

@@ -79,7 +79,7 @@ class Fassung077SecKontaktTest {
         assertEquals("AAPL", aapl.kuerzel)
         assertEquals("ACME & CO", p.first { it.cusip == "111111111" }.name)
         assertNull(p.first { it.cusip == "111111111" }.kuerzel)
-        // Werte vor Ende September 2022 stehen in Tausend Dollar
+        // Values before the end of September 2022 are in thousands of dollars
         assertEquals(1_500_000.0, Edgar13f.positionen(xml, "2022-06-30") { null }.first { it.art == "aktie" && it.cusip == "037833100" }.wert, 0.0)
         val q = Edgar13f.quartal("2025-09-30", "2025-11-03", p)
         assertEquals(1700.0, q.summe, 0.0)

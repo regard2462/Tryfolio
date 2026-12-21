@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// [Globus Gesamtbild 0.73] Rueckfallkette hinter den IWF-Reihen: Weltbank, dann Datei (UN, Factbook); Alter, Prognosejahre, Vorrang
+// [Globe overall picture 0.73] Fallback chain behind the IMF series: World Bank, then file (UN, Factbook); age, forecast years, precedence
 class ImfErsatzTest {
     private val heute = java.time.LocalDate.now().year
 
@@ -34,7 +34,7 @@ class ImfErsatzTest {
             ),
             null, heute,
         )
-        // der IWF-Wert von AAA bleibt, BBB bekommt Ersatz mit Jahr und Quelle, Einheiten wie beim IWF
+        // the IMF value of AAA stays, BBB gets a substitute with year and source, units as for the IMF
         assertEquals(2.0, Imf.wert(r, Imf.WACHSTUM, "AAA", heute)!!, 1e-9)
         assertNull(Imf.herkunft(r, Imf.WACHSTUM, "AAA", heute))
         assertEquals(-1.5, Imf.wert(r, Imf.WACHSTUM, "BBB", heute)!!, 1e-9)
@@ -52,13 +52,13 @@ class ImfErsatzTest {
         assertNull(Imf.wert(r, Imf.INFLATION, "AAA", heute - 4))
         assertEquals(7.0, Imf.wert(r, Imf.INFLATION, "AAA", heute - 3)!!, 1e-9)
         assertEquals(7.0, Imf.wert(r, Imf.INFLATION, "AAA", heute)!!, 1e-9)
-        // Prognosejahre bleiben leer, es wird nichts fortgeschrieben
+        // Forecast years stay empty, nothing is carried forward
         assertNull(Imf.wert(r, Imf.INFLATION, "AAA", heute + 1))
-        // Ein Wert, der um mehr als fuenf Jahre hinter dem Jahr liegt, gilt nicht mehr
+        // A value that is more than five years behind the year no longer applies
         val alt = r.copy(ersatz = mapOf(Imf.INFLATION to mapOf("AAA" to Imf.ErsatzWert(heute - 8, 5.0, "CIA"))))
         assertNull(Imf.wert(alt, Imf.INFLATION, "AAA", heute))
         assertEquals(5.0, Imf.wert(alt, Imf.INFLATION, "AAA", heute - 3)!!, 1e-9)
-        // wertGenau schreibt nicht fort
+        // wertGenau does not carry forward
         assertNull(Imf.wertGenau(r, Imf.INFLATION, "AAA", heute))
         assertEquals(7.0, Imf.wertGenau(r, Imf.INFLATION, "AAA", heute - 3)!!, 1e-9)
     }
@@ -75,7 +75,7 @@ class ImfErsatzTest {
 
     @Test
     fun iwfReiheMitAktuellenJahrenWirdNichtErsetztAlteSchon() {
-        // Syrien-Fall: der IWF fuehrt die Reihe nur bis weit in die Vergangenheit
+        // Syria case: the IMF keeps the series only up to far in the past
         val d = iwf(Triple(Imf.INFLATION, "AAA", mapOf(2008 to 4.0, 2010 to 4.4)), Triple(Imf.INFLATION, "BBB", mapOf(heute - 1 to 3.0)))
         val r = ImfErsatz.anwenden(
             d, karte, mapOf("FP.CPI.TOTL.ZG" to wb("FP.CPI.TOTL.ZG", Triple("AAA", heute - 2, 94.1), Triple("BBB", heute - 2, 50.0))), null, heute,
@@ -84,7 +84,7 @@ class ImfErsatzTest {
         assertEquals(94.1, Imf.wert(r, Imf.INFLATION, "AAA", heute - 1)!!, 1e-9)
         assertNull(Imf.herkunft(r, Imf.INFLATION, "BBB", heute - 1))
         assertEquals(3.0, Imf.wert(r, Imf.INFLATION, "BBB", heute - 1)!!, 1e-9)
-        // fruehere IWF-Jahre bleiben unberuehrt
+        // earlier IMF years stay untouched
         assertEquals(4.4, Imf.wert(r, Imf.INFLATION, "AAA", 2010)!!, 1e-9)
     }
 
@@ -97,7 +97,7 @@ class ImfErsatzTest {
         val r = ImfErsatz.anwenden(
             iwf(), karte, mapOf("NY.GDP.MKTP.KD.ZG" to wb("NY.GDP.MKTP.KD.ZG", Triple("BBB", heute - 1, 4.5))), datei, heute,
         )
-        // BBB: die Weltbank geht vor; AAA: UN und Factbook aus der Datei
+        // BBB: the World Bank takes precedence; AAA: UN and Factbook from the file
         assertEquals(Imf.ErsatzWert(heute - 1, 4.5, "WB"), r.ersatz[Imf.WACHSTUM]!!["BBB"])
         assertEquals(Imf.ErsatzWert(heute - 4, 1.8, "UN"), r.ersatz[Imf.WACHSTUM]!!["AAA"])
         assertEquals("CIA", r.ersatz[Imf.INFLATION]!!["AAA"]!!.quelle)
@@ -130,7 +130,7 @@ class ImfErsatzTest {
             null, heute,
         )
         val e = GlobusGesamt.rechnen(r, "AAA", heute, GlobusGesamt.Zusatz(sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0)))!!
-        // Wachstum: nur ein Jahr genau vorhanden, also kein Bereich Wachstum
+        // Growth: only one year exactly present, so no area growth
         assertNull(e.bereich(GlobusGesamt.Bereich.WACHSTUM))
         val w = e.bereich(GlobusGesamt.Bereich.WOHLSTAND)!!.zutaten.single()
         assertEquals(heute - 1, w.jahr)
@@ -138,7 +138,7 @@ class ImfErsatzTest {
         val s = e.bereich(GlobusGesamt.Bereich.STABILITAET)!!
         assertEquals(100.0, s.punkte, 1e-9)
         assertTrue(s.zutaten.all { it.quelle == "WB" && it.jahr == heute - 1 })
-        // In einem Prognosejahr gibt es keinen Ersatzwert: Wohlstand und Stabilitaet fehlen, das Land hat keine Punkte
+        // In a forecast year there is no substitute value: prosperity and stability are missing, the country has no points
         assertNull(GlobusGesamt.rechnen(r, "AAA", heute + 1, GlobusGesamt.Zusatz(sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0))))
     }
 

@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Eingaben des Depot-Profils aus den Daten eines Werts: was zur Art des Werts passt und was fehlt.
+// Inputs of the portfolio profile from a security's data: what fits the type of security and what is missing.
 class Fassung080DepotProfilLaderTest {
 
     private fun kennzahlen(r1: Double? = 0.2, r5: Double? = 0.1, r10: Double? = null, rueck: Double = -0.3, tage: Long = 400L) =
@@ -30,7 +30,7 @@ class Fassung080DepotProfilLaderTest {
         assertEquals(
             setOf(Pruefung.RENDITE_1J, Pruefung.RENDITE_5J, Pruefung.RUECKGANG, Pruefung.UNTER_HOCH, Pruefung.ERGEBNIS_KAUF), m.keys,
         )
-        // Ohne Kurse und ohne Profil bleibt nur das Ergebnis der Position
+        // Without prices and without profile only the result of the position remains
         assertEquals(setOf(Pruefung.ERGEBNIS_KAUF), DepotProfil.pruefungen(eingabe(AssetType.CRYPTO, null).copy(ergebnisSeitKauf = -3.0)).keys)
     }
 
@@ -52,7 +52,7 @@ class Fassung080DepotProfilLaderTest {
         assertEquals(false, nichts[Pruefung.DIV_RENDITE])
         assertEquals(false, nichts[Pruefung.ERHOEHT])
         assertFalse(nichts.containsKey(Pruefung.NICHT_GEKUERZT))
-        // Dividendenhistorie nicht geladen: unbekannt, ob die Aktie zahlt
+        // Dividend history not loaded: unknown whether the stock pays
         val unbekannt = DepotProfil.pruefungen(eingabe(AssetType.STOCK, p, null, null))
         assertFalse(unbekannt.containsKey(Pruefung.ZAHLT))
     }
@@ -69,7 +69,7 @@ class Fassung080DepotProfilLaderTest {
         assertEquals(20.0, e.gewinnWachstum!!, 1e-9)
         assertEquals(20.0, e.gewinnJeJahr!!, 1e-9)
         assertEquals(30.0, e.ekQuote!!, 1e-9)
-        // Zu wenige Jahre fuer das faire KGV, keine Abschluesse fuer Bilanz und Cashflow, kein Kursziel
+        // Too few years for the fair P/E, no financial statements for balance sheet and cash flow, no price target
         assertNull(e.fairAbstand)
         assertNull(e.piotroski)
         assertNull(e.altman)

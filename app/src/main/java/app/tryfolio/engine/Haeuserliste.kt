@@ -7,10 +7,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
-// [0.77] Rangliste der Analystenhaeuser aus der gebuendelten Datei analysten/haeuser.json (Erzeuger:
-// tools/daten/analystenhaeuser.py). Je Haus: Zahl der Hoch- und Abstufungen, Trefferanteil (Aktie lief nach einer
-// Hochstufung besser als ihr Index, nach einer Abstufung schlechter, 3, 6 und 12 Monate spaeter, ueber alle
-// verstrichenen Horizonte gepoolt) und mittlerer Vorsprung in Richtung des Urteils. Nur Haeuser ab minUrteilen.
+// [0.77] Ranking of the analyst firms from the bundled file analysten/haeuser.json (generator:
+// tools/daten/analystenhaeuser.py). Per firm: number of upgrades and downgrades, hit rate (after an upgrade the stock
+// did better than its index, after a downgrade worse, 3, 6 and 12 months later, pooled over all
+// elapsed horizons) and mean lead in the direction of the rating. Only firms with at least minUrteilen.
 object Haeuserliste {
 
     class Haus(
@@ -18,15 +18,15 @@ object Haeuserliste {
         val urteile: Int,
         val hoch: Int,
         val ab: Int,
-        // Anteil 0 bis 1
+        // Share 0 to 1
         val quote: Double,
         val q3: Double?,
         val q6: Double?,
         val q12: Double?,
-        // mittlere Mehrrendite gegen den Index in Richtung des Urteils, in Prozent
+        // mean excess return against the index in the direction of the rating, in percent
         val vorsprung: Double,
         val aktien: Int,
-        // Monat des juengsten gewerteten Urteils (JJJJ-MM)
+        // Month of the most recent evaluated rating (JJJJ-MM)
         val zuletzt: String,
     )
 
@@ -44,24 +44,24 @@ object Haeuserliste {
         fun finden(name: String): Haus? = karte[schluessel(name)]
     }
 
-    // Ab so vielen Urteilen zaehlt der Trefferanteil eines Hauses als belastbar; darunter steht es getrennt am Ende, ohne Platz.
+    // From this many ratings on, a firm's hit rate counts as reliable; below that it is listed separately at the end, without a place.
     const val MIN_BELASTBAR = 50
 
-    // Haeuser mit genug Urteilen zuerst in der gegebenen Reihenfolge, danach die mit weniger.
+    // Firms with enough ratings first in the given order, then those with fewer.
     fun belastbarZuerst(haeuser: List<Haus>): List<Haus> = haeuser.filter { it.urteile >= MIN_BELASTBAR } + haeuser.filter { it.urteile < MIN_BELASTBAR }
 
-    // Reihenfolge der Rangliste
+    // Order of the ranking
     enum class Sortierung {
         TREFFER, GESICHERT, VORSPRUNG, URTEILE;
 
         companion object {
-            // Gemerkter Name; unbekannt oder leer gilt als Trefferanteil
+            // Remembered name; unknown or empty counts as hit rate
             fun von(name: String): Sortierung = entries.firstOrNull { it.name == name } ?: TREFFER
         }
     }
 
-    // Untere Grenze des Trefferanteils nach Wilson (95 %, z = 1,96): der Anteil, den das Haus bei dieser Zahl an Urteilen
-    // sehr wahrscheinlich mindestens hat. Wenige Urteile senken ihn; ohne Urteile 0.
+    // Lower bound of the hit rate according to Wilson (95 %, z = 1.96): the share that the firm very probably has at least
+    // with this number of ratings. Few ratings lower it; 0 without ratings.
     fun gesichert(quote: Double, urteile: Int): Double {
         if (urteile <= 0) return 0.0
         val z2 = 1.96 * 1.96
@@ -74,7 +74,7 @@ object Haeuserliste {
 
     fun gesichert(h: Haus): Double = gesichert(h.quote, h.urteile)
 
-    // Haeuser in der gewaehlten Reihenfolge (absteigend); bei Gleichstand Trefferanteil, Urteile, Name
+    // Firms in the selected order (descending); on a tie hit rate, ratings, name
     fun sortiert(haeuser: List<Haus>, s: Sortierung): List<Haus> {
         val erste: Comparator<Haus> = when (s) {
             Sortierung.TREFFER -> compareByDescending<Haus> { it.quote }
@@ -85,7 +85,7 @@ object Haeuserliste {
         return haeuser.sortedWith(erste.thenByDescending { it.quote }.thenByDescending { it.urteile }.thenBy { it.name })
     }
 
-    // Namen vergleichbar machen: Kleinbuchstaben, nur Buchstaben und Ziffern.
+    // Make names comparable: lower case, only letters and digits.
     fun schluessel(name: String): String = name.lowercase().filter { it.isLetterOrDigit() }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -93,8 +93,8 @@ object Haeuserliste {
     private fun JsonObject.zahl(k: String): Double? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    // Liste aus dem Text der Datei; null bei falscher Form oder ohne Haeuser. Die Haeuser stehen nach Trefferanteil
-    // absteigend, bei Gleichstand nach Zahl der Urteile.
+    // List from the text of the file; null for a wrong form or without firms. The firms are ordered by hit rate
+    // descending, on a tie by number of ratings.
     fun lesen(text: String): Liste? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         val haeuser = (o["haeuser"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -115,6 +115,6 @@ object Haeuserliste {
         )
     }.getOrNull()
 
-    // JJJJ-MM-TT oder JJJJ-MM als Zeitpunkt in Millisekunden (UTC); null, wenn unlesbar.
+    // JJJJ-MM-TT or JJJJ-MM as a point in time in milliseconds (UTC); null if unreadable.
     fun zeit(datum: String): Long? = Alter.tag(datum)?.let { it * 86_400_000L }
 }

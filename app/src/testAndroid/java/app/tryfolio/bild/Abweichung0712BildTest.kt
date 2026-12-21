@@ -15,9 +15,9 @@ import org.junit.Test
 import java.time.LocalDate
 
 /*
- * Tryfolio 0.88: Abweichungsmarke an einer Kennzahl der Finanzen, wenn der Import mit eigenem Schluessel vom SEC-Wert abweicht.
- * Erfundene Zahlen und eine erfundene Meldung statt der Abrufe (kein Schluessel, keine SEC-Kontaktadresse, kein Netz). Zeigt Zeile mit
- * Marke, aufgeklappt mit beiden Werten und der Quelle, und eine Zeile ohne Marke daneben. Deutsch und Englisch, hell und dunkel.
+ * Tryfolio 0.88: deviation mark on a metric of the financials when the import with the user's own key deviates from the SEC value.
+ * Made-up numbers and a made-up filing instead of fetches (no key, no SEC contact address, no network). Shows a row with
+ * the mark, expanded with both values and the source, and a row without the mark next to it. German and English, light and dark.
  */
 class Abweichung0712BildTest : BildTestBasis() {
 

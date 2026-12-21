@@ -12,17 +12,17 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import app.tryfolio.engine.findAllSparsam
 
-// Standorte einer Firma: wo sie Toechter hat und welche Laender ihre Jahresberichte nennen. Reine Funktionen zum Lesen
-// der Quellen (SEC Exhibit 21 und Item 2, GLEIF Level 2, Wikidata) und zum Zusammenfuehren je Land. Der Abruf steht in
+// Sites of a company: where it has subsidiaries and which countries its annual reports name. Pure functions for reading
+// the sources (SEC Exhibit 21 and Item 2, GLEIF Level 2, Wikidata) and for merging per country. The fetch is in
 // FirmaHintergrundLader.kt.
 object FirmaStandorte {
 
-    // ------------------------------------------------------------ Laendernamen
+    // ------------------------------------------------------------ Country names
 
     class Land(val a2: String, val en: String, val de: String)
 
-    // Ordnet Rechtsordnungen und Laendernamen (englisch, deutsch, gaengige Schreibweisen, US-Staaten, kanadische
-    // Provinzen, australische Staaten) einem Landeskuerzel (alpha-2) zu.
+    // Maps jurisdictions and country names (English, German, common spellings, US states, Canadian
+    // provinces, Australian states) to a country code (alpha-2).
     class Aufloeser(laender: List<Land>) {
         private val karte = HashMap<String, String>()
         private val nennungen = ArrayList<Pair<String, String>>()
@@ -59,7 +59,7 @@ object FirmaStandorte {
             return null
         }
 
-        // Kuerzel zu einer Rechtsordnung wie "Delaware", "Cayman Islands", "England & Wales" oder "Zug, Switzerland"
+        // Code for a jurisdiction such as "Delaware", "Cayman Islands", "England & Wales" or "Zug, Switzerland"
         fun a2(text: String): String? {
             val t = text.replace("&", " and ").replace(Regex("\\s+"), " ").trim().trimEnd('.', ',', ';', ':')
             if (t.isEmpty() || t.length > 60) return null
@@ -69,20 +69,20 @@ object FirmaStandorte {
                 einzeln(teile.last())?.let { return it }
                 einzeln(teile.first())?.let { return it }
             }
-            // "Hong Kong (SAR)": der Teil vor der Klammer zaehlt, nicht der in der Klammer ("Alpha Ltd (Japan)" ist ein Name)
+            // "Hong Kong (SAR)": the part before the parenthesis counts, not the one in the parenthesis ("Alpha Ltd (Japan)" is a name)
             val vor = t.substringBefore('(').trim()
             if (vor.isNotEmpty() && vor != t) einzeln(vor)?.let { return it }
             return null
         }
 
-        // Alle Laender, die ein Text mit vollem Namen nennt (Gross- und Kleinschreibung wie im Namen)
+        // All countries that a text names with their full name (upper and lower case as in the name)
         fun genannt(text: String): Set<String> =
             nennungsMuster.findAllSparsam(text).mapNotNull { nennungsKarte[it.value] }.toSet()
     }
 
     private val VORSATZ = Regex("(?i)^(?:the\\s+)?(?:state|commonwealth|province|republic|kingdom|federal republic|territory|special administrative region|principality|grand duchy) of\\s+")
 
-    // Namen, die ohne weiteren Zusammenhang auch Orte, Personen oder US-Staaten sind
+    // Names that without further context are also places, persons or US states
     private val MEHRDEUTIG = setOf("Georgia", "Jersey", "Guinea", "Niger", "Chad", "Jordan", "Jordanien", "Georgien", "Tschad")
 
     private val ALIAS: Map<String, List<String>> = mapOf(
@@ -119,7 +119,7 @@ object FirmaStandorte {
         "New South Wales", "Victoria", "Queensland", "Western Australia", "South Australia", "Tasmania", "Australian Capital Territory", "Northern Territory",
     )
 
-    // ------------------------------------------------------------ Exhibit 21 (Liste der Toechter)
+    // ------------------------------------------------------------ Exhibit 21 (list of subsidiaries)
 
     @Serializable
     class Tochter(val name: String, val a2: String)
@@ -139,8 +139,8 @@ object FirmaStandorte {
 
     private fun nameOk(s: String): Boolean = s.length in 3..160 && s.any { it.isLetter() } && !KOPF.containsMatchIn(s)
 
-    // Liest die Liste der Tochtergesellschaften: je Zeile Name und Rechtsordnung, auch als Abschnitte (Land als
-    // Zwischenueberschrift) oder als "Name (Land)". Mehrfache Namen zaehlen einmal.
+    // Reads the list of subsidiaries: per line name and jurisdiction, also as sections (country as
+    // subheading) or as "Name (country)". Names occurring several times count once.
     fun tochterListe(dokument: String, a: Aufloeser): List<Tochter> {
         val roh = SKRIPT.replace(dokument, " ")
         val zeilen: List<List<String>> =
@@ -164,7 +164,7 @@ object FirmaStandorte {
                 val t = z[0]
                 val land = a.a2(t)
                 if (land != null && t.length < 45) { abschnitt = land; continue }
-                // "Name (Land)" oder "Name - Land"
+                // "Name (country)" or "Name - country"
                 val m = Regex("^(.+?)\\s*(?:\\(([^()]+)\\)|\\s[-–—]\\s+([^-–—]+))\\s*$").find(t)
                 val l2 = m?.let { a.a2(it.groupValues[2].ifEmpty { it.groupValues[3] }) }
                 if (m != null && l2 != null && nameOk(m.groupValues[1])) { aus += Tochter(m.groupValues[1].trim(), l2); continue }
@@ -176,7 +176,7 @@ object FirmaStandorte {
         return aus.distinctBy { it.name.lowercase().replace(Regex("[^a-z0-9]"), "") + "|" + it.a2 }
     }
 
-    // Datei der Liste im Einreichungsordner (index.json): form 10-K Exhibit 21, 20-F Exhibit 8
+    // File of the list in the filing folder (index.json): form 10-K Exhibit 21, 20-F Exhibit 8
     fun listenDatei(indexJson: String, form: String): String? = runCatching {
         val namen = Json.parseToJsonElement(indexJson).jsonObject["directory"]?.jsonObject?.get("item")?.jsonArray.orEmpty()
             .mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull }
@@ -191,8 +191,8 @@ object FirmaStandorte {
     private val KOPF_ITEM2 = Regex("(?i)(?:>|^)\\s*item$ABSTAND" + "2$ABSTAND" + "properties")
     private val KOPF_ITEM3 = Regex("(?i)(?:>|^)\\s*item$ABSTAND" + "3$ABSTAND" + "legal$ABSTAND" + "proceedings")
 
-    // Ist der Abschnitt Item 2 im bisher gelesenen HTML vollstaendig? Wahr, wenn nach einer echten Ueberschrift
-    // "Item 2. Properties" (nicht im Inhaltsverzeichnis) die Ueberschrift "Item 3. Legal Proceedings" folgt.
+    // Is the section Item 2 complete in the HTML read so far? True if after a real heading
+    // "Item 2. Properties" (not in the table of contents) the heading "Item 3. Legal Proceedings" follows.
     fun item2Text(html: String): String? {
         val zwei = KOPF_ITEM2.findAllSparsam(html).map { it.range.first }.toList()
         val drei = KOPF_ITEM3.findAllSparsam(html).map { it.range.first }.toList()
@@ -223,51 +223,51 @@ object FirmaStandorte {
         Kinder(je, p?.get("total")?.jsonPrimitive?.intOrNull ?: daten.size, p?.get("lastPage")?.jsonPrimitive?.intOrNull ?: 1)
     }.getOrNull()
 
-    // ------------------------------------------------------------ Zusammenfuehren
+    // ------------------------------------------------------------ Merging
 
     @Serializable
     class Daten(
         val abgerufen: Long = 0L,
-        // Sitzland (alpha-2), leer ohne Angabe
+        // Country of domicile (alpha-2), empty if not stated
         val sitz: String = "",
-        // Toechter je Land nach Quelle
+        // Subsidiaries per country by source
         val ex21: Map<String, Int> = emptyMap(),
         val gleif: Map<String, Int> = emptyMap(),
         val wikidata: Map<String, Int> = emptyMap(),
-        // Laender, die Item 2 des Jahresberichts nennt
+        // Countries that Item 2 of the annual report names
         val item2: List<String> = emptyList(),
-        // Berichtsart und Einreichung der Exhibit-Liste, leer ohne Bericht
+        // Report type and filing of the exhibit list, empty without a report
         val bericht: String = "",
         val berichtTag: String = "",
-        // Tatsaechliche Zahl der Toechter laut GLEIF (kann ueber den gelesenen Seiten liegen)
+        // Actual number of subsidiaries according to GLEIF (may be higher than the pages read)
         val gleifGesamt: Int = 0,
     )
 
-    // Toechter je Land: der hoechste Wert der Quellen, damit dieselben Firmen nicht doppelt zaehlen
+    // Subsidiaries per country: the highest value of the sources, so that the same companies do not count twice
     fun toechter(d: Daten): Map<String, Int> {
         val alle = HashSet<String>().apply { addAll(d.ex21.keys); addAll(d.gleif.keys); addAll(d.wikidata.keys) }
         return alle.associateWith { maxOf(d.ex21[it] ?: 0, d.gleif[it] ?: 0, d.wikidata[it] ?: 0) }.filterValues { it > 0 }
     }
 
-    // Laender mit Standort: Toechter, Sitz und Laender aus Item 2
-    // Item 2 zaehlt erst ab zwei genannten Laendern; ein einzelnes sagt nichts ueber die Standorte
+    // Countries with a site: subsidiaries, headquarters and countries from Item 2
+    // Item 2 counts only from two named countries on; a single one says nothing about the sites
     fun item2(d: Daten): List<String> = d.item2.takeIf { it.size >= 2 }.orEmpty()
 
     fun standorte(d: Daten): Set<String> = (toechter(d).keys + item2(d) + listOfNotNull(d.sitz.ifBlank { null })).toSet()
 
     fun leer(d: Daten): Boolean = standorte(d).isEmpty()
 
-    // Laender, die der Rat der EU am 9. Oktober 2026 als nicht kooperative Steuergebiete fuehrt (Anhang I der Liste)
+    // Countries that the EU Council lists on 9 October 2026 as non-cooperative tax jurisdictions (Annex I of the list)
     const val STEUER_STAND = "2026-10-09"
     val STEUERLISTE: Set<String> = setOf("AS", "AI", "GU", "PW", "RU", "TC", "VI", "VU")
 
-    // Hohes Risiko gilt hier nach LandRisiko.hoch (Regierungsfuehrung im untersten Viertel, Krieg bei unterdurchschnittlicher
-    // Regierungsfuehrung, Reisehinweis Stufe 4 oder mindestens drei Sanktionsregime). Eine reine Punktegrenze traf auch grosse
-    // Schwellenlaender (Indien, Brasilien, Mexiko, China, Israel), die nur mittlere Regierungsfuehrung haben.
+    // High risk here follows LandRisiko.hoch (governance in the bottom quarter, war with below-average
+    // governance, travel advisory level 4 or at least three sanctions regimes). A pure score threshold also hit large
+    // emerging economies (India, Brazil, Mexico, China, Israel) that only have medium governance.
 
     class Risiko(val tochterGesamt: Int, val tochterHoch: Int, val laenderHoch: List<String>, val tochterOhneWert: Int)
 
-    // Anteil der Toechter in Laendern mit hohem Landrisiko. Laender ohne Wert (null) zaehlen nicht mit.
+    // Share of subsidiaries in countries with high country risk. Countries without a value (null) do not count.
     fun risiko(t: Map<String, Int>, hoch: (String) -> Boolean?): Risiko {
         var gesamt = 0; var hochN = 0; var ohne = 0
         val laender = ArrayList<String>()
@@ -281,13 +281,13 @@ object FirmaStandorte {
     }
 
 
-    // Eine Zeile je Land fuer Liste und Globus: Toechter, Sitz, Standort (Item 2), hohes Risiko, Steuergebiet
+    // One row per country for list and globe: subsidiaries, headquarters, site (Item 2), high risk, tax jurisdiction
     class Zeile(val a2: String, val name: String, val toechter: Int, val standort: Boolean, val sitz: Boolean, val hoch: Boolean, val steuer: Boolean)
 
-    // Laender aus Item 2 und der Sitz zusammen
+    // Countries from Item 2 and the headquarters together
     fun standortLaender(d: Daten): Set<String> = (item2(d) + listOfNotNull(d.sitz.ifBlank { null })).toSet()
 
-    // Zuerst Laender mit Toechtern (meiste zuerst), dann reine Standorte nach Name
+    // First countries with subsidiaries (most first), then pure sites by name
     fun zeilen(d: Daten, name: (String) -> String, hoch: (String) -> Boolean?): List<Zeile> {
         val t = toechter(d)
         return standorte(d).map { a2 ->

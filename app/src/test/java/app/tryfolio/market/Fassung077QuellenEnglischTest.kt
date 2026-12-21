@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
-// Englischsprachige Quellen 0.77: Eintrag je Quelle (Name, https-Adresse, Kategorie, Sprache), ausgeschaltet bis zur Wahl,
-// und ein Lesetest je Feed-Form mit kurzen, selbst geschriebenen Beispielen.
+// English-language sources 0.77: entry per source (name, https address, category, language), switched off until chosen,
+// and one reading test per feed form with short, self-written examples.
 class Fassung077QuellenEnglischTest {
 
     private val neu = Rss.ENGLISCH_NEU
@@ -24,7 +24,7 @@ class Fassung077QuellenEnglischTest {
                 assertTrue(q.schluessel, q.kurz.isNotBlank())
                 assertTrue(q.schluessel + " " + q.adresse, q.adresse.startsWith("https://") && Rss.adresseGueltig(q.adresse))
                 assertTrue(q.schluessel, q.art == Rss.Art.RSS)
-                // Anbieter mit eigener Unterkategorie je Feed: Presse, Notenbanken, Behoerden
+                // Providers with own subcategory per feed: press, central banks, authorities
                 assertTrue(q.schluessel, q.anbieter in setOf(Rss.Anbieter.PRESSE, Rss.Anbieter.NOTENBANKEN, Rss.Anbieter.BEHOERDEN))
                 assertEquals(q.schluessel, q.unter)
             }
@@ -51,18 +51,18 @@ class Fassung077QuellenEnglischTest {
     fun neueQuellenSindAusgeschaltetBisZurWahl() {
         val aus = Rss.ausgeschaltet("")
         for (s in neu) assertTrue(s, s in aus)
-        // Eine bestehende Auswahl waechst nicht still: wer vorher etwas abgeschaltet hat, sieht die neuen weiter aus
+        // An existing selection does not grow silently: whoever switched something off before still sees the new ones off
         val alt = Rss.ausgeschaltet("bbc,ezb")
         assertTrue(neu.all { it in alt })
         assertTrue("bbc" in alt && "ezb" in alt)
-        // Einschalten gilt nur fuer die gewaehlte Quelle
+        // Switching on applies only to the chosen source
         val cbc = Rss.schalten("", "cbc", true)
         assertFalse("cbc" in Rss.ausgeschaltet(cbc))
         assertTrue("cna" in Rss.ausgeschaltet(cbc))
         assertTrue("cbc" in Rss.ausgeschaltet(Rss.schalten(cbc, "cbc", false)))
     }
 
-    // Die Schlagzeilen gelten als englisch (Wichtig.englisch), auch wo der Feed nur einen kurzen Titel liefert
+    // The headlines count as English (Wichtig.englisch), also where the feed only delivers a short title
     @Test
     fun spracheEnglisch() {
         val beispiele = mapOf(
@@ -80,7 +80,7 @@ class Fassung077QuellenEnglischTest {
         }
     }
 
-    // RSS 2.0 mit CDATA und US-Zeitzone (CBC, Hindustan Times, Fed): Titel, Link, Zeit, Anriss ohne Auszeichnung
+    // RSS 2.0 with CDATA and US time zone (CBC, Hindustan Times, Fed): title, link, time, teaser without markup
     @Test
     fun lesenRssMitZeitzonenKuerzel() {
         val xml = """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Beispiel</title>
@@ -96,7 +96,7 @@ class Fassung077QuellenEnglischTest {
         assertEquals(setOf("cbc"), e.quellen)
     }
 
-    // RSS mit Zeit nur als dc:date (Bank of Canada)
+    // RSS with time only as dc:date (Bank of Canada)
     @Test
     fun lesenRssMitDcDate() {
         val xml = """<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
@@ -107,7 +107,7 @@ class Fassung077QuellenEnglischTest {
         assertEquals("The rate is set at a fixed level.", e.zusammenfassung)
     }
 
-    // Relative Links gegen die Adresse des Feeds (EIA), Zeitzone als Kuerzel EST
+    // Relative links against the address of the feed (EIA), time zone as abbreviation EST
     @Test
     fun lesenRelativeLinks() {
         val xml = """<rss version="2.0"><channel><item><title>Winter outlook</title><link>/pressroom/releases/press1.php</link>
@@ -118,7 +118,7 @@ class Fassung077QuellenEnglischTest {
         assertEquals(Instant.parse("2026-11-10T17:00:00Z").toEpochMilli(), e.zeit)
     }
 
-    // Doppelter Schraegstrich im Pfad (EZB-Blog) und Titel ohne Anriss
+    // Double slash in the path (ECB blog) and title without teaser
     @Test
     fun lesenDoppelterSchraegstrich() {
         val xml = """<rss version="2.0"><channel><item><title>An example post</title>
@@ -130,7 +130,7 @@ class Fassung077QuellenEnglischTest {
         assertEquals(Instant.parse("2026-11-11T10:00:00Z").toEpochMilli(), e.zeit)
     }
 
-    // Langer Anriss wird auf 400 Zeichen begrenzt, Auszeichnung entfernt
+    // Long teaser is limited to 400 characters, markup removed
     @Test
     fun lesenLangerAnrissBleibtKurz() {
         val lang = "word ".repeat(300)

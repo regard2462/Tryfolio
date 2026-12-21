@@ -8,11 +8,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Speicherlast der Laenderkarten beim ersten Oeffnen (08.12.2026): neue Leser fuer IWF-Zahlen und FRED-Tabellen, gemeinsame Rechnung
-// des Gesamtbilds. Jeder umgebaute Weg wird mit dem alten verglichen (gleiches Ergebnis) und die Allokation je Thread gemessen.
+// memory load of the country maps on first opening (08.12.2026): new readers for IMF figures and FRED tables, shared computation
+// of the overall picture. Each rebuilt path is compared with the old one (same result) and the allocation per thread is measured.
 class Fassung0812GlobusLastTest {
 
-    // Allokation des aufrufenden Threads in Byte; ueber Reflection, weil die Testbibliothek java.lang.management nicht kennt (die Laufzeit schon)
+    // allocation of the calling thread in bytes; via reflection because the test library does not know java.lang.management (the runtime does)
     private fun belegt(block: () -> Unit): Long {
         val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
         val abfrage = Class.forName("com.sun.management.ThreadMXBean").getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
@@ -25,7 +25,7 @@ class Fassung0812GlobusLastTest {
 
     private fun mb(x: Long) = "%.1f MB".format(x / 1048576.0)
 
-    // Antwort des IWF in der Groesse des echten Abrufs: 11 Kennungen, rund 240 Eintraege (Laender, Gruppen, Welt), Jahre 1980 bis 2031
+    // IMF response the size of the real fetch: 11 identifiers, around 240 entries (countries, groups, world), years 1980 to 2031
     private fun antwort(zufall: Random, mitLuecken: Boolean = true): Pair<String, Set<String>> {
         val codes = (0 until 200).map { i -> "" + ('A' + i / 26) + ('A' + i % 26) + ('A' + (i * 7) % 26) } + listOf("DEU", "USA", "UVK", "WBG")
         val gruppen = listOf("EURO", "WE", "ADVEC", "OEMETA", "WEOWORLD")
@@ -64,7 +64,7 @@ class Fassung0812GlobusLastTest {
         assertNotNull(alt); assertNotNull(neu)
         assertEquals(alt, neu)
         assertEquals(neu, alt)
-        // Kosovo und Westjordanland sind umbenannt, Gruppen fallen weg, die Welt bleibt, vor 2000 steht nichts
+        // Kosovo and West Bank are renamed, groups are dropped, the world stays, nothing before 2000
         assertTrue(neu!!.werte[Imf.WACHSTUM]!!.containsKey("KOS"))
         assertTrue(neu.werte[Imf.WACHSTUM]!!.containsKey(Imf.WELT))
         assertTrue(!neu.werte[Imf.WACHSTUM]!!.containsKey("EURO"))
@@ -81,14 +81,14 @@ class Fassung0812GlobusLastTest {
         assertNotNull(alt); assertNotNull(neu)
         assertEquals(alt, neu)
         assertEquals(neu, alt)
-        // Reihen lassen sich lesen wie eine Map
+        // series can be read like a Map
         val r = neu!!.werte[Imf.WACHSTUM]!!["DEU"]!!
         assertEquals(alt!!.werte[Imf.WACHSTUM]!!["DEU"]!!.keys.sorted(), r.keys.sorted())
         assertEquals(r.size, r.entries.size)
         for ((j, w) in r) assertEquals(w, r[j])
         assertNull(r[1999])
         assertTrue(!r.containsKey(1999))
-        // Mit Leerraum, anderer Reihenfolge und Fremdfeldern
+        // with whitespace, different order and foreign fields
         val frei = "{ \"stand\" : ${Imf.STAND} , \"unbekannt\": {\"a\":[1,2,{\"b\":null}]}, \"werte\": {\"NGDP_RPCH\" : {\"DEU\" : {\"2024\" : 1.5, \"2025\":-0.25}}}, \"abgerufen\" : 12 }"
         val f = Imf.lesenGespeichert(frei)!!
         assertEquals(Imf.lesenGespeichertBaum(frei), f)
@@ -98,7 +98,7 @@ class Fassung0812GlobusLastTest {
 
     @Test fun iwfFremdesFormatNimmtDenAltenWeg() {
         val gueltig = setOf("DEU")
-        // Schluessel mit Maskierung: der schnelle Leser versteht ihn nicht, das Ergebnis kommt vom alten Weg
+        // key with escaping: the fast reader does not understand it, the result comes from the old path
         val maskiert = "{\"values\":{\"NGDP_RPCH\":{\"DE\\u0055\":{\"2025\":1.0}}}}"
         assertEquals(Imf.lesenBaum(maskiert, 1L, setOf("DEU")), Imf.lesen(maskiert, 1L, setOf("DEU")))
         assertNull(Imf.lesen("<HTML>Access Denied</HTML>", 0L, gueltig))
@@ -106,7 +106,7 @@ class Fassung0812GlobusLastTest {
         assertNull(Imf.lesen("{\"values\":{\"NGDP_RPCH\":{\"XXX\":{\"2026\":1.0}}}}", 0L, gueltig))
         assertNull(Imf.lesen("{\"values\":{\"NGDP_RPCH\":{\"DEU\":{\"2026\":1.0}}", 0L, gueltig))
         assertNull(Imf.lesen("", 0L, gueltig))
-        // gespeichert mit gefuelltem Ersatz: alter Weg, Ersatz bleibt erhalten
+        // stored with filled fallback: old path, fallback is kept
         val mitErsatz = "{\"abgerufen\":1,\"werte\":{\"NGDP_RPCH\":{\"DEU\":{\"2025\":1.0}}},\"stand\":${Imf.STAND},\"ersatz\":{\"LUR\":{\"DEU\":{\"jahr\":2024,\"wert\":3.1,\"quelle\":\"WB\"}}}}"
         val e = Imf.lesenGespeichert(mitErsatz)!!
         assertEquals(3.1, e.ersatz["LUR"]!!["DEU"]!!.wert, 0.0)
@@ -143,7 +143,7 @@ class Fassung0812GlobusLastTest {
         assertTrue("gespeichert: $gBaum gegen $gStrom", gStrom * 3 < gBaum)
     }
 
-    // ------------------------------------------------------------------ FRED-Tabellen
+    // ------------------------------------------------------------------ FRED tables
 
     private fun fredAlt(csv: String): List<Pair<Long, Double>> =
         csv.lineSequence().drop(1).mapNotNull { z ->
@@ -190,9 +190,9 @@ class Fassung0812GlobusLastTest {
         assertTrue("$alt gegen $neu", neu * 2 < alt)
     }
 
-    // ------------------------------------------------------------------ US-Finanzministerium
+    // ------------------------------------------------------------------ US Treasury
 
-    // Die fruehere Fassung von BrokerExport.zeit: drei Muster je Aufruf neu uebersetzt
+    // the earlier version of BrokerExport.zeit: three patterns recompiled on every call
     private fun zeitAlt(datum: String, uhrzeit: String = ""): Long {
         val s = datum.trim()
         val iso = Regex("""^(\d{4})-(\d{1,2})-(\d{1,2})""").find(s)
@@ -209,7 +209,7 @@ class Fassung0812GlobusLastTest {
             (u.groupValues[1].toLong() * 3600 + u.groupValues[2].toLong() * 60 + (u.groupValues[3].toLongOrNull() ?: 0L)) * 1000L
         val versatz = if (u == null) null else Regex("""^[0-9.,]*\s*([+-])(\d{2}):?(\d{2})""").find(rest.substring(u.range.last + 1))
         val vms = versatz?.let { v -> (v.groupValues[2].toLong() * 60 + v.groupValues[3].toLong()) * 60_000L * (if (v.groupValues[1] == "-") -1 else 1) } ?: 0L
-        // Tage seit 1970 wie BrokerExport.tage (prueft nicht, ob der Tag im Monat vorkommt)
+        // days since 1970 like BrokerExport.tage (does not check whether the day exists in the month)
         val y = if (m <= 2) j - 1 else j
         val era = (if (y >= 0) y else y - 399) / 400
         val yoe = y - era * 400
@@ -219,7 +219,7 @@ class Fassung0812GlobusLastTest {
         return tage * 86_400_000L + ms - vms
     }
 
-    // Die fruehere Fassung von Fruehwarnung.treasuryLesen
+    // the earlier version of Fruehwarnung.treasuryLesen
     private fun treasuryAlt(csv: String): List<Pair<Long, Double>> {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (zeilen.isEmpty()) return emptyList()
@@ -281,7 +281,7 @@ class Fassung0812GlobusLastTest {
         assertTrue("$alt gegen $neu", neu * 2 < alt)
     }
 
-    // ------------------------------------------------------------------ Gesamtbild
+    // ------------------------------------------------------------------ overall picture
 
     @Test fun gesamtPunkteWieRangliste() {
         val (text, gueltig) = antwort(Random(6), mitLuecken = true)

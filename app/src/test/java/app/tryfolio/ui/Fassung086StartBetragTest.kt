@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * "Aus 1.000 € wären …" in den Trends: Der Startbetrag ist in jeder Anzeigewaehrung ein runder Betrag (1.000, bei Yen 100.000),
- * nie 1.000 Euro umgerechnet (kein "1.088 $"). Der Endbetrag folgt dem Verhaeltnis der Reihe.
+ * "Aus 1.000 € wären …" (from 1,000 € would be …) in the trends: the starting amount is a round amount in every display currency (1.000, for yen 100.000),
+ * never 1.000 euros converted (no "1.088 $"). The final amount follows the ratio of the series.
  */
 class Fassung086StartBetragTest {
 
@@ -23,7 +23,7 @@ class Fassung086StartBetragTest {
     private fun zeile(): Pair<String, String> {
         val start = Verlaufsdarstellung.startBetrag(Fmt.anzeigeJeEuro)
         val faktor = start / 1000.0
-        // Das Waehrungszeichen steht nach einem geschuetzten Leerzeichen
+        // The currency symbol comes after a non-breaking space
         return Fmt.rund(start, 0).replace(' ', ' ') to Fmt.rund(1091.0 * faktor, 0).replace(' ', ' ')
     }
 

@@ -8,31 +8,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// Fassung 5.91: Reverse DCF und Kennzahlenvergleich.
+// Version 5.91: reverse DCF and metric comparison.
 class Fassung591BewertungTest {
 
     @Test fun reverseDcfBisektion() {
-        // KGV 30, 8 % Rendite, Ziel-KGV 15: geschlossen (30 · 1,08^10 / 15)^(1/10) - 1
+        // P/E 30, 8 % return, target P/E 15: closed form (30 · 1.08^10 / 15)^(1/10) - 1
         val e = ReverseDcf.wachstum(30.0, 8.0, 15.0)!!
         val geschlossen = ((30.0 * 1.08.pow(10) / 15.0).pow(0.1) - 1.0) * 100.0
         assertEquals(geschlossen, e.wachstum, 1e-9)
         assertFalse(e.ausserhalb)
-        // Rueckprobe mit dem fairen Wert: bei diesem Wachstum ist der faire Wert genau der Kurs
+        // Back-check with the fair value: at this growth the fair value is exactly the price
         val f = Analysis.fairValue(eps = 2.0, price = 60.0, growth = e.wachstum, years = 10, exitPe = 15.0, required = 8.0)!!
         assertEquals(60.0, f.fair, 1e-6)
-        // KGV gleich Ziel-KGV: Wachstum gleich Renditeerwartung
+        // P/E equals target P/E: growth equals expected return
         assertEquals(8.0, ReverseDcf.wachstum(15.0, 8.0, 15.0)!!.wachstum, 1e-9)
-        // Hoehere Renditeerwartung verlangt mehr Wachstum
+        // A higher expected return demands more growth
         assertTrue(ReverseDcf.wachstum(30.0, 12.0, 15.0)!!.wachstum > e.wachstum)
     }
 
     @Test fun reverseDcfGrenzfaelle() {
-        // Negativer oder fehlender Gewinn: nicht anzeigen
+        // Negative or missing earnings: do not show
         assertNull(ReverseDcf.wachstum(-12.0, 8.0, 15.0))
         assertNull(ReverseDcf.wachstum(0.0, 8.0, 15.0))
         assertNull(ReverseDcf.wachstum(Double.NaN, 8.0, 15.0))
         assertNull(ReverseDcf.wachstum(20.0, 8.0, 0.0))
-        // Extrem hohes KGV: Loesung am Rand
+        // Extremely high P/E: solution at the edge
         val hoch = ReverseDcf.wachstum(1e9, 8.0, 15.0)!!
         assertTrue(hoch.ausserhalb)
         assertEquals(ReverseDcf.MAX_WACHSTUM, hoch.wachstum, 1e-9)
@@ -49,11 +49,11 @@ class Fassung591BewertungTest {
     }
 
     @Test fun besterJeZeile() {
-        // Bewertung: kleiner ist besser, negative KGVs zaehlen nicht
+        // Valuation: smaller is better, negative P/Es do not count
         assertEquals(1, Kennzahlvergleich.bester(listOf(25.0, 12.0, -4.0, null), Richtung.NIEDRIG))
-        // Marge: groesser ist besser, auch negative Werte zaehlen
+        // Margin: larger is better, negative values count too
         assertEquals(0, Kennzahlvergleich.bester(listOf(-1.0, -5.0), Richtung.HOCH))
-        // Gleichstand oder nur ein Wert: nichts hervorheben
+        // Tie or only one value: highlight nothing
         assertNull(Kennzahlvergleich.bester(listOf(10.0, 10.0), Richtung.NIEDRIG))
         assertNull(Kennzahlvergleich.bester(listOf(10.0, null), Richtung.NIEDRIG))
         assertEquals(25.0, Kennzahlvergleich.abstandKursziel(100.0, 125.0)!!, 1e-12)

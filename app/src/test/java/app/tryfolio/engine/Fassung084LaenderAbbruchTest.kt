@@ -15,14 +15,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-// B9 Befund 1: Die Struktur-Zeilen der Laenderseite (Boersenwert, Aktienhandel, Handelsoffenheit ...) erschienen nie. Ursache am
-// Geraet belegt: Rollt der Abschnitt Wirtschaftsstruktur ins Bild und wieder hinaus, bricht der Abruf ab (LaunchedEffect endet). Der
-// Abbruch wurde als Fehlschlag gezaehlt und sperrte die Reihe eine Stunde (weltbankFehlerAm), jeder neue Aufbau lieferte "kein Stand".
-// Die Schulden-Gruppe stand weit oben im Blatt und wurde nie abgebrochen.
+// B9 finding 1: the structure rows of the country page (market cap, share trading, trade openness ...) never appeared. Cause proven on the
+// device: if the section economic structure scrolls into view and out again, the fetch is cancelled (LaunchedEffect ends). The
+// cancellation was counted as a failure and blocked the series for one hour (weltbankFehlerAm), every new build returned "kein Stand" (no status).
+// The debt group was far up in the sheet and was never cancelled.
 class Fassung084LaenderAbbruchTest {
     private val jetzt = 1_795_000_000_000L
 
-    // gekuerzte, echte Antwort der Weltbank-API fuer NE.TRD.GNFS.ZS (Abruf vom 24.11.2026, mrnev=1)
+    // shortened real response of the World Bank API for NE.TRD.GNFS.ZS (fetch of 24.11.2026, mrnev=1)
     private fun antwort(): String =
         checkNotNull(javaClass.getResourceAsStream("/laender083/NE.TRD.GNFS.ZS.json")) { "Fixture fehlt" }.readBytes().toString(Charsets.UTF_8)
 
@@ -34,7 +34,7 @@ class Fassung084LaenderAbbruchTest {
         gestartet.await()
         job.cancelAndJoin()
         assertTrue("ein Abbruch ist kein Fehlschlag: $fehlerAm", fehlerAm.isEmpty())
-        // naechster Aufbau des Abschnitts holt wieder und bekommt Zeilen
+        // the next build of the section fetches again and gets rows
         val r = Weltbank.frisch("NE.TRD.GNFS.ZS", jetzt, fehlerAm, holen = { antwort() }, lesen = { Weltbank.lesen("NE.TRD.GNFS.ZS", it, jetzt) })
         assertNotNull(r)
         val z = Laender083.zeilen(Gruppe.STRUKTUR, "USA", mapOf("NE.TRD.GNFS.ZS" to r), 2026)

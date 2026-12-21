@@ -26,9 +26,9 @@ import app.tryfolio.data.Quote
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Rss
 
-// Reiter „News“ einer Watchlist (25.11.2026): Schlagzeile mit den genannten Werten der Liste als farbige Kuerzel (Farbe nach
-// Tagesbewegung), darunter Zeit und Quelle. Der Name der Schlagzeile bricht um, nie abgeschnitten. Der Tipp oeffnet dasselbe
-// Blatt wie im News-Reiter.
+// Tab „News“ of a watchlist (25.11.2026): headline with the named securities of the list as colored tickers (color by
+// day's movement), below it time and source. The headline wraps, never cut off. The tap opens the same
+// sheet as in the News tab.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun WatchlistNewsZeile(

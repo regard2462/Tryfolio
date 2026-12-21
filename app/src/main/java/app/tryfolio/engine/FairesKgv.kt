@@ -4,30 +4,30 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-// Faires KGV (0.78, erweitert 0.85): welches KGV zur Firma passt, aus Stabilitaet, Marktstellung, Rentabilitaet und
-// stetigem Gewinnwachstum. Die Stufen sind Festlegungen der App.
-//   faires KGV = min(obergrenze(wachstum), (Sockel + Aufschlag Stabilitaet + Aufschlag Marktstellung + Aufschlag Wachstum) × Faktor Rentabilitaet)
-//  - Sockel 8: das KGV einer Firma ohne besondere Staerken.
-//  - Stabilitaet, 0,5 bis 2 Punkte: wachstumsbereinigte Schwankung der Jahresgewinne (relative Abweichung vom nicht-negativen
-//    exponentiellen Trend, mindestens drei Jahre). Stetiges Wachstum wird nicht als Instabilitaet bestraft. Bis 0,15 gibt 2,
-//    bis 0,30 gibt 1,5, bis 0,50 gibt 1, darueber oder mit einem Verlustjahr 0,5.
-//  - Marktstellung, 0 bis 3 Punkte: Punktzahl der Marktmacht (0 bis 100, ab zwei Bausteinen) mal 3 durch 100.
-//    Ersatzweise die Umsatzrendite in fuenf Stufen: bis 3 % gibt 0, bis 5 % 0,75, bis 7 % 1,5, bis 12 % 2,25,
-//    darueber 3.
-//  - Wachstum: ab 5 % stabilem Gewinnwachstum pro Jahr (Schwankung bis 0,30) bis 25 % ein Aufschlag von 0,5 Punkten je
-//    Prozentpunkt Ueberwachstum; die Obergrenze steigt damit wachstumsabhaengig von 18,2 auf bis zu 35,0.
-//  - Rentabilitaet: Eigenkapitalrendite durch 12 %, begrenzt auf 0,7 bis 1,4.
-// Fehlt eine der drei Grundangaben, gibt es kein Ergebnis. Reine Rechnung.
+// Fair P/E (0.78, extended 0.85): which P/E suits the company, from stability, market position, profitability and
+// steady earnings growth. The levels are the app's own definitions.
+//   fair P/E = min(obergrenze(growth), (base + stability premium + market position premium + growth premium) × profitability factor)
+//  - Base 8: the P/E of a company without particular strengths.
+//  - Stability, 0.5 to 2 points: growth-adjusted volatility of annual earnings (relative deviation from the non-negative
+//    exponential trend, at least three years). Steady growth is not penalized as instability. Up to 0.15 gives 2,
+//    up to 0.30 gives 1.5, up to 0.50 gives 1, above that or with a loss year 0.5.
+//  - Market position, 0 to 3 points: market power score (0 to 100, from two building blocks) times 3 divided by 100.
+//    Alternatively the return on sales in five levels: up to 3 % gives 0, up to 5 % 0.75, up to 7 % 1.5, up to 12 % 2.25,
+//    above that 3.
+//  - Growth: from 5 % stable earnings growth per year (volatility up to 0.30) up to 25 % a premium of 0.5 points per
+//    percentage point of excess growth; the cap thereby rises with growth from 18.2 up to 35.0.
+//  - Profitability: return on equity divided by 12 %, limited to 0.7 to 1.4.
+// If one of the three basic inputs is missing, there is no result. Pure calculation.
 object FairesKgv {
 
     const val SOCKEL = 8.0
     const val MIN_JAHRE = 3
 
-    // Wachstumsbereinigte Schwankung der Gewinne (relative Streuung um den Trend) bis zu dieser Grenze gibt den Aufschlag daneben.
+    // growth-adjusted earnings volatility (relative spread around the trend) up to this limit gives the premium next to it.
     val STABIL_STUFEN = listOf(0.15 to 2.0, 0.30 to 1.5, 0.50 to 1.0)
     const val STABIL_MIN = 0.5
 
-    // Umsatzrendite in Prozent bis zu dieser Grenze gibt den Aufschlag daneben.
+    // return on sales in percent up to this limit gives the premium next to it.
     val MARGE_STUFEN = listOf(3.0 to 0.0, 5.0 to 0.75, 7.0 to 1.5, 12.0 to 2.25)
     const val MARKT_MAX = 3.0
 
@@ -35,7 +35,7 @@ object FairesKgv {
     const val FAKTOR_MIN = 0.7
     const val FAKTOR_MAX = 1.4
 
-    // Wachstumsaufschlag und wachstumsabhaengige Obergrenze (0.85): ab 5 % stabilem Gewinnwachstum pro Jahr bis 25 %
+    // growth premium and growth-dependent cap (0.85): from 5 % stable earnings growth per year up to 25 %
     const val WACHSTUM_SCHWELLE = 5.0
     const val WACHSTUM_MAX = 25.0
     const val WACHSTUM_FAKTOR = 0.5
@@ -43,9 +43,9 @@ object FairesKgv {
     const val OBERGRENZE_BASIS = (SOCKEL + 2.0 + MARKT_MAX) * FAKTOR_MAX // 18.2
     const val OBERGRENZE_MAX = 35.0
 
-    // schwankung: wachstumsbereinigte Streuung der Gewinne um den Trend, null bei einem Verlustjahr. ausMarktmacht: die
-    // Marktstellung stammt aus der Marktmacht, sonst aus der Umsatzrendite. marktWert: Punktzahl der Marktmacht bzw.
-    // Umsatzrendite in Prozent. wachstum: historisches Gewinnwachstum in Prozent pro Jahr (null ohne positive Reihe).
+    // schwankung: growth-adjusted spread of earnings around the trend, null with a loss year. ausMarktmacht: the
+    // market position comes from market power, otherwise from return on sales. marktWert: market power score or
+    // return on sales in percent. wachstum: historical earnings growth in percent per year (null without a positive series).
     data class Ergebnis(
         val fair: Double,
         val stabil: Double, val schwankung: Double?, val jahre: Int,
@@ -55,9 +55,9 @@ object FairesKgv {
         val wachstumAufschlag: Double = 0.0,
     )
 
-    // Aufschlag fuer stabile Gewinne mit der wachstumsbereinigten Schwankung; null mit weniger als drei Jahren.
-    // Rechnet die relative Streuung um den nicht-negativen exponentiellen Trend (Steigung b >= 0): stetig wachsende Gewinne
-    // ergeben eine Streuung nahe 0 (volle Stabilitaet 2,0), schrumpfende oder stark schwankende Gewinne bleiben abgestraft.
+    // premium for stable earnings with the growth-adjusted volatility; null with fewer than three years.
+    // Computes the relative spread around the non-negative exponential trend (slope b >= 0): steadily growing earnings
+    // give a spread near 0 (full stability 2.0), shrinking or strongly fluctuating earnings remain penalized.
     fun stabilitaet(gewinne: List<Double>): Pair<Double, Double?>? {
         val g = gewinne.filter { it.isFinite() }
         if (g.size < MIN_JAHRE) return null
@@ -73,7 +73,7 @@ object FairesKgv {
             sxy += dx * (y[i] - yMean)
             sxx += dx * dx
         }
-        // Nur nicht-negatives Wachstum als Trend abziehen; stetiges Schrumpfen gilt nicht als stabil
+        // subtract only non-negative growth as trend; steady shrinking does not count as stable
         val b = if (sxx > 0.0) maxOf(0.0, sxy / sxx) else 0.0
         val a = yMean - b * xMean
         var sumSq = 0.0
@@ -86,14 +86,14 @@ object FairesKgv {
         return (STABIL_STUFEN.firstOrNull { vk <= it.first }?.second ?: STABIL_MIN) to vk
     }
 
-    // Wachstumsabhaengige Obergrenze fuer das faire KGV: 18,2 bei 0 bis 5 % Wachstum, darueber linear bis 35,0 bei 25 %+.
+    // growth-dependent cap for the fair P/E: 18.2 at 0 to 5 % growth, above that linear up to 35.0 at 25 %+.
     fun obergrenze(wachstumProzent: Double?): Double {
         if (wachstumProzent == null || !wachstumProzent.isFinite() || wachstumProzent <= WACHSTUM_SCHWELLE) return OBERGRENZE_BASIS
         val anteil = ((wachstumProzent - WACHSTUM_SCHWELLE) / (WACHSTUM_MAX - WACHSTUM_SCHWELLE)).coerceIn(0.0, 1.0)
         return OBERGRENZE_BASIS + anteil * (OBERGRENZE_MAX - OBERGRENZE_BASIS)
     }
 
-    // Aufschlag aus stetigem Gewinnwachstum (Prozent pro Jahr) und das gemessene Wachstum selbst.
+    // premium from steady earnings growth (percent per year) and the measured growth itself.
     fun wachstumAufschlag(gewinne: List<Double>, schwankung: Double?): Pair<Double, Double?> {
         val g = gewinne.filter { it.isFinite() }
         if (g.size < MIN_JAHRE || g.any { it <= 0 }) return 0.0 to null
@@ -103,16 +103,16 @@ object FairesKgv {
         return (ueber * WACHSTUM_FAKTOR) to cagr
     }
 
-    // Aufschlag aus der Umsatzrendite in Prozent.
+    // premium from return on sales in percent.
     fun marktAusMarge(marge: Double): Double = MARGE_STUFEN.firstOrNull { marge <= it.first }?.second ?: MARKT_MAX
 
-    // Aufschlag aus der Punktzahl der Marktmacht (0 bis 100).
+    // premium from the market power score (0 to 100).
     fun marktAusPunkten(punkte: Double): Double = punkte.coerceIn(0.0, 100.0) / 100.0 * MARKT_MAX
 
     fun faktor(ekRendite: Double): Double = (ekRendite / RENDITE_NORMAL).coerceIn(FAKTOR_MIN, FAKTOR_MAX)
 
-    // gewinne: Jahresgewinne, aelteste zuerst. marktmacht: Punktzahl 0 bis 100, nur wenn sie eine Stufe hat.
-    // umsatzrendite und ekRendite in Prozent; null ohne Angabe.
+    // gewinne: annual earnings, oldest first. marktmacht: score 0 to 100, only if it has a level.
+    // umsatzrendite and ekRendite in percent; null if not given.
     fun berechne(gewinne: List<Double>, marktmacht: Double?, umsatzrendite: Double?, ekRendite: Double?): Ergebnis? {
         val (stabil, vk) = stabilitaet(gewinne) ?: return null
         val roe = ekRendite?.takeIf { it.isFinite() } ?: return null
@@ -126,10 +126,10 @@ object FairesKgv {
         return Ergebnis(fair, stabil, vk, gewinne.count { it.isFinite() }, markt, mm != null, mm ?: marge!!, f, roe, cagr, wAufschlag)
     }
 
-    // Aktuelles KGV gegen das faire in Prozent (positiv: teurer als fair); null ohne positives KGV.
+    // current P/E against the fair one in percent (positive: more expensive than fair); null without a positive P/E.
     fun abstand(kgv: Double?, fair: Double): Double? = if (kgv != null && kgv > 0 && fair > 0) (kgv / fair - 1.0) * 100.0 else null
 
-    // Ampel der Zeile (Anzeige der App): gruen bis zum fairen KGV, gelb bis 25 % darueber, sonst rot.
+    // traffic light of the row (app display): green up to the fair P/E, yellow up to 25 % above, otherwise red.
     const val SPIELRAUM = 25.0
 
     fun ampel(abstand: Double?): Bewertungsblick.Ampel? = when {

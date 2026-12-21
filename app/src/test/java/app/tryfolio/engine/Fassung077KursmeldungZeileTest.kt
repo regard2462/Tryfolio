@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 
 class Fassung077KursmeldungZeileTest {
     private val tag = 86_400_000L
-    // Mittwoch, 11.11.2026 12:00 UTC
+    // Wednesday, 11.11.2026 12:00 UTC
     private val mi = 1_794_398_400_000L
 
     @Test fun zeileMitVorzeichen() {
@@ -51,7 +51,7 @@ class Fassung077KursmeldungZeileTest {
         assertFalse(Kursmeldung.aktuell(mi - 2 * tag, mi))
         assertFalse(Kursmeldung.aktuell(0L, mi))
         assertFalse(Kursmeldung.aktuell(mi + tag, mi))
-        // Freitag Abend, Montag Morgen: nur ein Werktag dazwischen
+        // Friday evening, Monday morning: only one working day in between
         val freitag = mi + 2 * tag
         val montag = freitag + 3 * tag - 6 * 3_600_000L
         assertTrue(Kursmeldung.aktuell(freitag, montag))

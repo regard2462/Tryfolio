@@ -34,9 +34,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.i18n.UkRegisterTexte
 import app.tryfolio.market.Politik
 
-// Register der finanziellen Interessen des britischen Unterhauses (0.78): gemeldete Beteiligungen unter Copytrading,
-// Politik, Weitere mit Suche nach Person oder Firma, und auf der Seite einer Aktie die Abgeordneten, die eine
-// Beteiligung an genau dieser Firma gemeldet haben. Das Register nennt Bestaende, keine Geschaefte.
+// Register of members' financial interests of the British House of Commons (0.78): reported holdings under Copytrading,
+// Politics, Others with search by person or company, and on a stock's page the MPs who have reported a
+// holding in exactly that company. The register names holdings, no transactions.
 
 internal fun ukText(key: String, vararg w: String): String = UkRegisterTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
@@ -44,13 +44,13 @@ internal val UK_REGISTER_QUELLE = QuelleLink(UkRegister.NENNUNG, UkRegister.LIZE
 
 private fun ukDatum(iso: String): String? = iso.takeIf { it.isNotEmpty() }?.let { Politik.tag(it) }?.takeIf { it > 0 }?.let { Fmt.date(it) }
 
-// Meldeschwelle des Eintrags in Worten, null ohne Angabe.
+// Reporting threshold of the entry in words, null without information.
 private fun ukSchwelle(b: UkRegister.Beteiligung): String? =
     b.schwelleProzent?.let { ukText("schwelle.prozent", Fmt.pct(it.toDouble(), 0)) }
         ?: b.schwellePfund?.let { ukText("schwelle.wert", Fmt.mitSymbol(Fmt.num(it.toDouble(), 0), "£")) }
 
-// Eine Beteiligung: oben die Firma, darunter Person und Partei (auf der Aktienseite Person, darunter Partei), Schwelle und Beginn;
-// rechts das Meldedatum. Ein Tipp oeffnet die Seite des Parlaments mit den Meldungen der Person.
+// One holding: at the top the company, below it person and party (on the stock page person, below it party), threshold and start;
+// on the right the filing date. A tap opens Parliament's page with the person's filings.
 @Composable
 private fun UkZeile(b: UkRegister.Beteiligung, mitFirma: Boolean) {
     val links = appLinks()
@@ -78,13 +78,13 @@ private fun UkZeile(b: UkRegister.Beteiligung, mitFirma: Boolean) {
     }
 }
 
-// ------------------------------------------------------------ Copytrading, Politik, Weitere
+// ------------------------------------------------------------ Copytrading, Politics, Others
 
-// Zustand des Abschnitts in der Liste „Weitere“.
+// State of the section in the list „Weitere“.
 internal class UkRegisterZustand(
     val liste: MutableState<List<UkRegister.Beteiligung>?>, val geladen: MutableState<Boolean>,
     val offen: MutableState<Boolean>, val suche: MutableState<String>, val mehr: MutableState<Boolean>,
-    // Zaehler fuer „Erneut versuchen“ nach einem Fehlschlag des Abrufs (Runde 9a, E1 2013)
+    // Counter for „Erneut versuchen“ (try again) after a failed fetch (round 9a, E1 2013)
     val neu: MutableState<Int>,
 )
 
@@ -105,8 +105,8 @@ internal fun rememberUkRegister(state: AppState): UkRegisterZustand {
 
 private const val UK_ZUERST = 20
 
-// Eintraege der Liste: Kopf mit Kernzeile (Zahl der bestehenden Beteiligungen und der Abgeordneten, letzte Meldung),
-// aufgeklappt Suchfeld und je Beteiligung ein Eintrag. Ohne Daten nach dem Laden steht der Hinweis der App.
+// Entries of the list: header with core line (number of existing holdings and of MPs, last filing),
+// expanded a search field and one entry per holding. Without data after loading, the app's note is shown.
 internal fun LazyListScope.ukRegisterAbschnitt(z: UkRegisterZustand) {
     val alle = z.liste.value
     val offen = z.offen.value
@@ -149,10 +149,10 @@ internal fun LazyListScope.ukRegisterAbschnitt(z: UkRegisterZustand) {
     }
 }
 
-// ------------------------------------------------------------ Seite einer Aktie
+// ------------------------------------------------------------ Page of a stock
 
-// Abgeordnete mit gemeldeter Beteiligung an dieser Firma. firmenname: voller Name mit Rechtsform; ohne ihn oder ohne
-// Treffer erscheint nichts.
+// MPs with a reported holding in this company. firmenname: full name with legal form; without it or without
+// a hit nothing appears.
 @Composable
 internal fun UkRegisterKarte(state: AppState, firmenname: String?, merker: SeitenMerker?) {
     val ziel = remember(firmenname) { firmenname?.takeIf { UkRegister.firmenSchluessel(it) != null } }

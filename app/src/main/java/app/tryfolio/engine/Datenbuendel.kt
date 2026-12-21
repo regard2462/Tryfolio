@@ -5,14 +5,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-// Datenbuendel, Rechenteil (die App ruft kein Datenbuendel mehr aus dem Netz ab, nur noch das mitgelieferte Manifest wird gelesen;
-// Pruefung und Signatur gelten fuer die Werkzeuge und Tests): gepflegte Dateien (Durchbrueche, Strukturen, Laenderdaten, Katalog ...) kommen aus einem
-// signierten Manifest im Projektarchiv (daten/manifest.json), das je Datei Fassung, SHA-256, Groesse, Stand, Schema und
-// Mindest-App-Fassung nennt. Signaturkette: Hauptschluessel (oder Ersatz) signiert das Zertifikat des Datenschluessels
-// (daten/schluessel.json: Schluessel, gueltig bis, Version), der Datenschluessel signiert das Manifest. Der Datenschluessel
-// signiert nie das Quellen-Buendel (Adressen). Eine Datei aus der Ferne wird nur genommen, wenn Kette, Pruefsumme, Schema und
-// Mindestfassung stimmen und sie neuer ist als die eingebaute. Ein neues Zertifikat mit hoeherer Version ruft den
-// bisherigen Datenschluessel zurueck.
+// Data bundle, computation part (the app no longer fetches any data bundle from the network, only the shipped manifest is read;
+// check and signature apply to the tools and tests): curated files (breakthroughs, structures, country data, catalog ...) come from a
+// signed manifest in the project repository (daten/manifest.json), which names version, SHA-256, size, date, schema and
+// minimum app version per file. Signature chain: the main key (or backup) signs the certificate of the data key
+// (daten/schluessel.json: key, valid until, version), the data key signs the manifest. The data key
+// never signs the source bundle (addresses). A file from remote is only taken if chain, checksum, schema and
+// minimum version are right and it is newer than the built-in one. A new certificate with a higher version revokes
+// the previous data key.
 object Datenbuendel {
 
     const val MAX_DATEI = 8_000_000
@@ -20,8 +20,8 @@ object Datenbuendel {
     const val MAX_MANIFEST = 64_000
     const val MAX_ZERTIFIKAT = 4_000
 
-    // Dateien, die ein Manifest liefern darf, mit dem hoechsten Schema, das diese Fassung der App lesen kann. Unbekannte
-    // Dateien eines Manifests (aus einer spaeteren Fassung) werden uebergangen.
+    // Files a manifest may deliver, with the highest schema this version of the app can read. Unknown
+    // files of a manifest (from a later version) are skipped.
     val SCHEMA: Map<String, Int> = mapOf(
         "durchbrueche/inhalt.json" to 1,
         "globus/strukturen.json" to 1,
@@ -98,7 +98,7 @@ object Datenbuendel {
     )
 
     class Zertifikat(val version: Long, val schluessel: ByteArray, val ausgestellt: String, val gueltigBis: String) {
-        // Heute (JJJJ-MM-TT) nach dem Ablauf?
+        // Today (YYYY-MM-DD) after expiry?
         fun abgelaufen(heute: String): Boolean = heute > gueltigBis
     }
 
@@ -121,7 +121,7 @@ object Datenbuendel {
     private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
     private fun JsonObject.zahl(k: String): Long? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
 
-    // Name sicher (kein Ruecksprung, kein absoluter Pfad)?
+    // Name safe (no path traversal, no absolute path)?
     fun nameSicher(n: String): Boolean = NAME.matches(n) && !n.contains("..") && !n.contains("//")
 
     fun zertifikatLesen(text: String): Zertifikat? = runCatching {
@@ -133,8 +133,8 @@ object Datenbuendel {
         Zertifikat(version, Quellenbuendel.hex(schluessel), o.text("ausgestellt").orEmpty(), bis)
     }.getOrNull()
 
-    // Zertifikat des Datenschluessels: Signatur mit Haupt- oder Ersatzschluessel, Form, hoehere Version als die aktive
-    // (aktiveVersion 0: beliebig, etwa beim Laden aus dem Zwischenspeicher) und, mit ablaufPruefen, noch nicht abgelaufen.
+    // Certificate of the data key: signature with main or backup key, form, higher version than the active one
+    // (aktiveVersion 0: any, e.g. when loading from the cache) and, with ablaufPruefen, not yet expired.
     fun zertifikatPruefen(
         bytes: ByteArray, signatur: String, haupt: List<ByteArray>, aktiveVersion: Long, heute: String,
         sha512: (ByteArray) -> ByteArray, ablaufPruefen: Boolean = true,
@@ -147,8 +147,8 @@ object Datenbuendel {
         return Ergebnis.Ok(z)
     }
 
-    // Manifest aus dem Text, ohne Signatur (der eingebaute Stand liegt im Programm). Unbekannte Felder zaehlen nicht,
-    // Dateien mit unsicherem Namen oder falschen Angaben fehlen im Ergebnis; null bei falscher Grundform.
+    // Manifest from the text, without signature (the built-in state is inside the program). Unknown fields do not count,
+    // files with an unsafe name or wrong entries are missing from the result; null for a wrong basic form.
     fun manifestLesen(text: String): Manifest? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         if (o.zahl("manifest") != 1L) return null
@@ -167,8 +167,8 @@ object Datenbuendel {
         Manifest(version, erzeugt, dateien)
     }.getOrNull()
 
-    // Manifest aus der Ferne: Signatur mit dem Schluessel des Zertifikats, Form, hoehere Version als die aktive, erzeugt nicht
-    // nach Ablauf des Zertifikats und, mit ablaufPruefen, Zertifikat heute noch gueltig.
+    // Manifest from remote: signature with the key of the certificate, form, higher version than the active one, not created
+    // after the certificate expired and, with ablaufPruefen, certificate still valid today.
     fun manifestPruefen(
         bytes: ByteArray, signatur: String, zert: Zertifikat, aktiveVersion: Long, heute: String,
         sha512: (ByteArray) -> ByteArray, ablaufPruefen: Boolean = true,
@@ -182,14 +182,14 @@ object Datenbuendel {
         return Ergebnis.Ok(m)
     }
 
-    // Gleiche Pruefung ohne Versions- und Ablaufvergleich, fuer das Laden eines frueher geprueften Standes vom Geraet.
+    // Same check without version and expiry comparison, for loading a previously checked state from the device.
     fun manifestGeprueft(bytes: ByteArray, signatur: String, zert: Zertifikat, sha512: (ByteArray) -> ByteArray): Manifest? {
         if (!Quellenbuendel.signaturGueltig(bytes, signatur, listOf(zert.schluessel), sha512)) return null
         return manifestLesen(bytes.toString(Charsets.UTF_8))
     }
 
-    // Soll die Datei aus der Ferne geholt werden? Nur bekannte Dateien, Schema und Mindestfassung muessen passen, und die
-    // Fassung muss hoeher sein als die eingebaute und die schon vorhandene.
+    // Should the file be fetched from remote? Only known files, schema and minimum version must fit, and the
+    // version must be higher than the built-in one and the one already present.
     fun holen(name: String, d: Datei, eingebaut: Datei?, vorhanden: Datei?, appFassung: String): Boolean {
         val schema = SCHEMA[name] ?: return false
         if (d.schema > schema) return false
@@ -197,7 +197,7 @@ object Datenbuendel {
         return d.fassung > maxOf(eingebaut?.fassung ?: 0, vorhanden?.fassung ?: 0)
     }
 
-    // Stimmen Groesse und Pruefsumme?
+    // Are size and checksum right?
     fun dateiPasst(bytes: ByteArray, d: Datei, sha256: (ByteArray) -> ByteArray): Boolean =
         bytes.size.toLong() == d.bytes && bytes.size <= MAX_DATEI && hexVon(sha256(bytes)) == d.sha256
 

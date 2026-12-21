@@ -11,8 +11,8 @@ import org.junit.Test
 import java.time.ZoneOffset
 import kotlin.math.exp
 
-// Aufgabe B32: Verkettung der zeitgewichteten Rendite. Uebernahmen zaehlen in der Kette zum Marktwert, eine negative Kasse
-// ist ein Fehlbetrag, ein Mindestnenner und ein Selbstcheck verhindern Ketten mit Spruengen von mehreren hundert Prozent.
+// task B32: chaining of the time-weighted return. Takeovers count in the chain at market value, a negative cash balance
+// is a shortfall, a minimum denominator and a self-check prevent chains with jumps of several hundred percent.
 class Fassung084B32PerformanceTest {
 
     private val h = 3_600_000L
@@ -24,7 +24,7 @@ class Fassung084B32PerformanceTest {
 
     @Test
     fun uebernahmeZumEinstandIstKeineRendite() {
-        // 100 Stueck mit Einstand 10 Euro bei Marktkurs 100 Euro, Kurse konstant: die Rendite ist 0
+        // 100 shares with cost basis 10 euros at market price 100 euros, prices constant: the return is 0
         val buchungen = listOf(tx("i", d(0) + h, TxType.BUY, 0.0, qty = 100.0, price = 10.0, tag = "TRANSFER_IN"))
         val reihe = listOf(d(0) + 12 * h to 10_000.0, d(1) + 12 * h to 10_000.0, d(2) + 12 * h to 10_000.0)
         val markt = Performanceanalyse.berechnen(reihe, buchungen, 0.0, 0L, d(2) + 12 * h, zone) { _ -> 100.0 }
@@ -32,23 +32,23 @@ class Fassung084B32PerformanceTest {
         assertEquals(0.0, markt!!.ttwror, 1e-9)
         assertFalse(markt.unsicher)
         assertTrue(markt.risikoZahlenSichtbar)
-        // Ohne Marktkurs gilt der Einstand wie bisher: +900 %, vom Selbstcheck als unsicher erkannt
+        // without market price the cost basis applies as before: +900 %, detected as unreliable by the self-check
         val alt = Performanceanalyse.berechnen(reihe, buchungen, 0.0, 0L, d(2) + 12 * h, zone)!!
         assertEquals(9.0, alt.ttwror, 1e-9)
         assertTrue(alt.unsicher)
         assertFalse(alt.risikoZahlenSichtbar)
-        // Einstand gleich Markt: unveraendert, auch mit Marktkurs
+        // cost basis equals market: unchanged, also with market price
         val gleich = listOf(tx("i", d(0) + h, TxType.BUY, 0.0, qty = 100.0, price = 100.0, tag = "TRANSFER_IN"))
         val a = Performanceanalyse.berechnen(reihe, gleich, 0.0, 0L, d(2) + 12 * h, zone)!!
         val b = Performanceanalyse.berechnen(reihe, gleich, 0.0, 0L, d(2) + 12 * h, zone) { _ -> 100.0 }!!
         assertEquals(a.ttwror, b.ttwror, 1e-12)
         assertEquals(0.0, a.ttwror, 1e-9)
         assertFalse(a.unsicher)
-        // Kapitalbilanz und Zinsfuss bleiben beim Einstand (vonAussen)
+        // capital balance and internal rate stay with the cost basis (vonAussen)
         assertEquals(1_000.0, markt.bilanz.einlagen, 1e-9)
     }
 
-    // Kurse wie in b32_beweis.py: Zufallsgang mit leicht negativem Trend
+    // prices as in b32_beweis.py: random walk with a slightly negative trend
     private fun kurse(n: Int): DoubleArray {
         val r = PortfolioTools.Rng(7)
         val p = DoubleArray(n + 1)
@@ -59,7 +59,7 @@ class Fassung084B32PerformanceTest {
 
     private class Szenario(val buchungen: List<Transaction>, val reihe: List<Pair<Long, Double>>, val kurs0: Double)
 
-    // 450 Stueck uebernommen (Einstand = faktor mal Markt), danach woechentlich 2.000 Euro Einzahlung gleich Kauf
+    // 450 shares taken over (cost basis = factor times market), then weekly 2,000 euros deposit equals purchase
     private fun szenario(faktor: Double, n: Int = 65): Szenario {
         val p = kurse(n)
         val ts = ArrayList<Transaction>()
@@ -91,7 +91,7 @@ class Fassung084B32PerformanceTest {
         assertTrue("TWR ${neu.ttwror}", neu.ttwror > -0.6 && neu.ttwror < 0.6)
         assertFalse(neu.unsicher)
         assertNull(neu.kettenStart)
-        // Gleiche Marktentwicklung wie bei Einstand gleich Markt
+        // same market development as with cost basis equal to market
         val gleich = szenario(1.0)
         val ref = Performanceanalyse.berechnen(gleich.reihe, gleich.buchungen, 0.0, 0L, gleich.reihe.last().first, zone)!!
         assertEquals(ref.ttwror, neu.ttwror, 1e-9)
@@ -100,7 +100,7 @@ class Fassung084B32PerformanceTest {
 
     @Test
     fun kaufVorEinzahlungGleichtWertpapierkette() {
-        // 4.500 gekauft bei 50 Euro Einzahlung, 4.450 eine Stunde spaeter eingezahlt, dazwischen steigt der Kurs um 2 %
+        // 4,500 bought with 50 euros deposit, 4,450 deposited one hour later, in between the price rises by 2 %
         val b = listOf(
             tx("e1", d(0) + h, TxType.DEPOSIT, 50.0),
             tx("k", d(0) + 2 * h, TxType.BUY, -4500.0, qty = 90.0, price = 50.0),
@@ -111,13 +111,13 @@ class Fassung084B32PerformanceTest {
         assertEquals(0.02, e.ttwror, 1e-4)
         assertEquals(e.nurWertpapiere!!, e.ttwror, 1e-4)
         assertFalse(e.unsicher)
-        // Der absolute Gewinn bleibt der der Buchungen
+        // the absolute gain remains that of the bookings
         assertEquals(90.0, e.bilanz.absolut, 1e-6)
     }
 
     @Test
     fun mindestnennerKetteStartetSpaeter() {
-        // 0,50 Euro im Depot, dann 20.000 Euro Einzahlung und Kauf: der Abschnitt mit 0,50 Euro als Nenner zaehlt nicht
+        // 0.50 euros in the portfolio, then 20,000 euros deposit and purchase: the section with 0.50 euros as denominator does not count
         val b = listOf(
             tx("e", d(0) + h, TxType.DEPOSIT, 0.5), tx("k", d(0) + 2 * h, TxType.BUY, -0.5, qty = 0.5, price = 1.0),
             tx("e2", d(1) + h, TxType.DEPOSIT, 20_000.0), tx("k2", d(1) + 2 * h, TxType.BUY, -20_000.0, qty = 20_000.0, price = 1.0),
@@ -127,14 +127,14 @@ class Fassung084B32PerformanceTest {
         assertEquals(d(0) + 12 * h, e.kettenStart)
         assertEquals(0.01, e.ttwror, 1e-9)
         assertFalse("fehlender Anfang ist keine Verzerrung", e.unsicher)
-        // Mit den Fluessen ohne Mindestnenner waere der erste Abschnitt eine Rendite auf 0,50 Euro gewesen: hier bleibt der Index bei 1
+        // with the flows without minimum denominator the first section would have been a return on 0.50 euros: here the index stays at 1
         assertEquals(0.0, e.kurve.first().second, 1e-12)
         assertEquals(0.0, e.kurve[1].second, 1e-12)
     }
 
     @Test
     fun ausreisserMarkiertUnsicher() {
-        // Ein Abschnitt mit Fluss und mehr als +300 %: unsicher, Risikozahlen entfallen
+        // a section with a flow and more than +300 %: unreliable, risk figures are dropped
         val b = listOf(
             tx("e", d(0) + h, TxType.DEPOSIT, 1000.0), tx("k", d(0) + 2 * h, TxType.BUY, -1000.0, qty = 10.0, price = 100.0),
             tx("e2", d(2) + h, TxType.DEPOSIT, 100.0), tx("k2", d(2) + 2 * h, TxType.BUY, -100.0, qty = 1.0, price = 100.0),
@@ -143,7 +143,7 @@ class Fassung084B32PerformanceTest {
         val e = Performanceanalyse.berechnen(reihe, b, 0.0, 0L, d(3) + 12 * h, zone)!!
         assertTrue(e.unsicher)
         assertFalse(e.risikoZahlenSichtbar)
-        // Ohne Fluss im Abschnitt ist derselbe Sprung eine echte Kursbewegung
+        // without a flow in the section the same jump is a real price movement
         val e2 = Performanceanalyse.berechnen(reihe, b.take(2), 0.0, 0L, d(3) + 12 * h, zone)!!
         assertFalse(e2.unsicher)
         assertTrue(e2.risikoZahlenSichtbar)
@@ -151,7 +151,7 @@ class Fassung084B32PerformanceTest {
 
     @Test
     fun dietzMehrereFluesse() {
-        // Zwei Einzahlungen im selben Abschnitt zu verschiedenen Zeiten. Anfangsansatz: beide am Anfang, Endansatz: beide am Ende.
+        // two deposits in the same section at different times. Start approach: both at the start, end approach: both at the end.
         val b = listOf(
             tx("e", d(0) + h, TxType.DEPOSIT, 1000.0), tx("k", d(0) + 2 * h, TxType.BUY, -1000.0, qty = 10.0, price = 100.0),
             tx("e2", d(1) + 2 * h, TxType.DEPOSIT, 1000.0), tx("k2", d(1) + 3 * h, TxType.BUY, -1000.0, qty = 10.0, price = 100.0),
@@ -162,7 +162,7 @@ class Fassung084B32PerformanceTest {
         val anfang = 3300.0 / 3000.0 - 1
         val ende = 3300.0 / 1000.0 - 1 - 2.0
         assertTrue("Dietz ${e.ttwror} zwischen $anfang und $ende", e.ttwror > minOf(anfang, ende) && e.ttwror < maxOf(anfang, ende) + 1e-9 && e.ttwror != anfang)
-        // von Hand: Gewichte (T - t) / T
+        // by hand: weights (T - t) / T
         val t0 = d(0) + 12 * h
         val l = (d(2) - t0).toDouble()
         val w1 = (d(2) - (d(1) + 2 * h)) / l
@@ -172,7 +172,7 @@ class Fassung084B32PerformanceTest {
 
     @Test
     fun normaleDepotsBleibenUnveraendert() {
-        // Depot ohne Uebernahmen mit regelmaessigen Einzahlungen (je ein Fluss je Abschnitt): Verkettung wie bisher
+        // portfolio without takeovers with regular deposits (one flow per section each): chaining as before
         val p = kurse(60)
         val ts = ArrayList<Transaction>()
         val reihe = ArrayList<Pair<Long, Double>>()
@@ -198,12 +198,12 @@ class Fassung084B32PerformanceTest {
         }
         var erwartet = 1.0
         for (t in 1..60) erwartet *= werte[t] / (werte[t - 1] + zu[t])
-        // Abschnitt 0 (Eroeffnung): 1000 zu 1000 * kurs-Veraenderung innerhalb desselben Tages ist 0
+        // section 0 (opening): 1000 to 1000 * price change within the same day is 0
         val e = Performanceanalyse.berechnen(reihe, ts, cash, 0L, d(60) + 12 * h, zone)!!
         assertEquals(erwartet - 1, e.ttwror, 1e-9)
         assertFalse(e.unsicher)
         assertNull(e.kettenStart)
-        // Depot ohne Fluesse nach dem Start
+        // portfolio without flows after the start
         val einfach = Performanceanalyse.berechnen(
             listOf(d(0) + 12 * h to 1000.0, d(1) + 12 * h to 1100.0, d(2) + 12 * h to 1210.0),
             listOf(tx("e", d(0) + h, TxType.DEPOSIT, 1000.0), tx("k", d(0) + 2 * h, TxType.BUY, -1000.0, qty = 10.0, price = 100.0)),
@@ -215,17 +215,17 @@ class Fassung084B32PerformanceTest {
 
     @Test
     fun depotverlaufMitMindestnenner() {
-        // Kleiner Anfangswert (1 Euro), dann Kauf von 50.000: der Start des Verlaufs hat keinen Sprung ueber 100 Prozent
+        // small initial value (1 euro), then purchase of 50,000: the start of the history has no jump above 100 percent
         val werte = listOf(1L to 1.0, 2L to 50_001.0, 3L to 51_000.0)
         val fluesse = listOf(2L to 50_000.0)
         val r = PortfolioTools.timeWeighted(werte, fluesse)
         assertEquals(0.0, r[0].second, 1e-9)
         assertTrue("Sprung ${r[1].second}", r[1].second < 1.0)
-        // Fast alles entnommen: der Rest (unter 0,5 Prozent des groessten Nenners) macht aus +900 % keine Kette
+        // almost everything withdrawn: the rest (below 0.5 percent of the largest denominator) does not make +900 % a chain
         val leer = PortfolioTools.timeWeighted(listOf(1L to 50_000.0, 2L to 100.0, 3L to 1_000.0), listOf(2L to -49_900.0))
         assertEquals(0.0, leer[1].second, 1e-9)
         assertEquals(0.0, leer[2].second, 1e-9)
-        // Normaler Verlauf bleibt: 1000 auf 1100 auf 1210
+        // normal course stays: 1000 to 1100 to 1210
         val n = PortfolioTools.timeWeighted(listOf(1L to 1000.0, 2L to 1100.0, 3L to 1210.0), emptyList())
         assertEquals(21.0, n[2].second, 1e-9)
     }

@@ -25,7 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 0.80: Nach dem Neustart steht sofort der letzte Stand da (Kurse, Positionswerte, Depotkurve).
+// Version 0.80: after a restart the last state is shown immediately (prices, position values, portfolio curve).
 class Fassung080StandNeustartTest {
 
     private fun temp(): File = File(System.getProperty("java.io.tmpdir"), "tmp-" + System.nanoTime()).also { it.mkdirs() }
@@ -59,7 +59,7 @@ class Fassung080StandNeustartTest {
         assertEquals(s.candles.first(), b.candles.first())
         assertEquals(s.candles.last(), b.candles.last())
         assertTrue(b.candles.zipWithNext().all { (x, y) -> y.t > x.t })
-        // grobe Groesse: gut 30 Zeichen je Punkt
+        // rough size: a good 30 characters per point
         assertTrue(t.length < 600 * 40)
     }
 
@@ -102,15 +102,15 @@ class Fassung080StandNeustartTest {
         val repo = MarketRepository(MarketApi(), CoroutineScope(Job()), null, dir)
         val alt = withTimeout(10_000) { repo.altKurse.first { it.isNotEmpty() } }
         val konto = Account(positions = listOf(Position("SAP.DE", "SAP", "SAP.DE", 10.0, 100.0, 1L)))
-        // wie AppState.valuation: frische Kurse (hier keine) plus gespeicherte
+        // like AppState.valuation: fresh prices (none here) plus stored ones
         val kurse = repo.quotes.value + alt.mapValues { it.value.quote }
         val v = Trading.value(konto, kurse)
         assertEquals(1_500.0, v.positions[0].value, 1e-9)
         assertEquals(140.0, v.positions[0].prevPrice, 1e-9)
         assertTrue(v.dayChange != 0.0)
-        // ohne gespeicherten Kurs bliebe nur der Einstand (altes Verhalten)
+        // without a stored price only the cost basis would remain (old behavior)
         assertEquals(1_000.0, Trading.value(konto, emptyMap()).positions[0].value, 1e-9)
-        // Frische Kurse bleiben ohne Eintrag in quotes
+        // fresh prices stay without an entry in quotes
         assertNotNull(alt["SAP.DE"])
         assertTrue(repo.quotes.value.isEmpty())
     }

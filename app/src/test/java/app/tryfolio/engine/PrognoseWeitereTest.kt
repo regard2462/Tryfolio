@@ -10,8 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Manifold: gekuerzte Antworten der Schnittstelle, Namen und Kennungen der Nutzer durch erfundene ersetzt.
-// Metaculus: Beispiele nach der veroeffentlichten Beschreibung der Schnittstelle (ohne Konto kein Abruf).
+// Manifold: shortened responses of the interface, user names and IDs replaced by invented ones.
+// Metaculus: examples per the published description of the interface (no fetch without an account).
 class PrognoseWeitereTest {
 
     private fun text(name: String): String =
@@ -55,11 +55,11 @@ class PrognoseWeitereTest {
         val teil = PrognoseWeitere.manifoldMarktText("""{"id":"a","outcomeType":"BINARY","question":"q","probability":0.4,"isResolved":true,"resolution":"MKT","resolutionProbability":0.4}""")!!
         assertNull(teil.gewinner)
         assertEquals(0.4, teil.auszahlung!!, 0.0)
-        // Andere Arten und Unlesbares
+        // Other types and unreadable ones
         assertNull(PrognoseWeitere.manifoldMarktText("""{"id":"a","outcomeType":"MULTIPLE_CHOICE","question":"q"}"""))
         assertNull(PrognoseWeitere.manifoldMarktText("kein json"))
         assertTrue(PrognoseWeitere.manifoldListeLesen("""{"message":"An unexpected error occurred."}""").isEmpty())
-        // Ein fremder Link wird nicht uebernommen
+        // A foreign link is not taken over
         val fremd = PrognoseWeitere.manifoldEreignisText("""{"id":"a","outcomeType":"BINARY","question":"q","probability":0.4,"url":"https://example.org/x"}""")!!
         assertEquals(PrognoseWeitere.MANIFOLD_SEITE, fremd.link)
     }
@@ -68,7 +68,7 @@ class PrognoseWeitereTest {
     fun manifoldVerlauf() {
         val t = text("manifold_handel.json")
         val v = PrognoseWeitere.manifoldVerlaufLesen(t)
-        // Zehn Geschaefte, eines davon eine Ruecknahme
+        // Ten trades, one of them a redemption
         assertEquals(9, v.size)
         assertEquals(v.sortedBy { it.first }, v)
         assertEquals(1_794_521_078_120L, v.last().first)
@@ -104,7 +104,7 @@ class PrognoseWeitereTest {
     fun metaculusListe() {
         val s = PrognoseWeitere.metaculusListeLesen(text("metaculus_liste.json"), 0, 20)!!
         assertEquals("20", s.weiter)
-        // Eine Frage ohne ausgegebene Prognose, eine Zahlenfrage ohne Markt
+        // A question without an issued forecast, a numeric question without a market
         assertEquals(1, s.verborgen)
         assertEquals(listOf("90001", "90003", "90004"), s.ereignisse.map { it.id })
         val e = s.ereignisse.first()
@@ -119,11 +119,11 @@ class PrognoseWeitereTest {
         assertEquals("https://www.metaculus.com/questions/90001/", e.link)
         assertTrue(e.ende > 0)
         assertTrue(e.beschreibung.contains("Resolves Yes"))
-        // Auswahl: ein Markt je Option, nach Wahrscheinlichkeit
+        // Selection: one market per option, by probability
         val wahl = s.ereignisse[1]
         assertEquals(listOf("Party B", "Party A", "Other"), wahl.maerkte.map { it.titel })
         assertEquals(0.6, wahl.maerkte.first().chance, 1e-9)
-        // Gruppe: ein Markt je Teilfrage mit ihrer Bezeichnung
+        // Group: one market per sub-question with its label
         val gruppe = s.ereignisse[2]
         assertEquals(listOf("Company A", "Company B"), gruppe.maerkte.map { it.titel })
         assertEquals(0.8, gruppe.maerkte.first().chance, 1e-9)
@@ -157,21 +157,21 @@ class PrognoseWeitereTest {
     @Test
     fun wichtigsteJeQuelle() {
         val manifold = PrognoseWeitere.manifoldListeLesen(text("manifold_liste.json"), "politics-default")
-        // Bleibt: genug Umsatz in Mana. Raus: zu wenig Umsatz.
+        // Stays: enough volume in mana. Out: too little volume.
         assertNull(PrognoseAuswahl.grund(PrognoseAuswahl.merkmale(manifold[0], jetzt)))
         assertEquals(PrognoseAuswahl.Grund.VOLUMEN, PrognoseAuswahl.grund(PrognoseAuswahl.merkmale(manifold[1], jetzt)))
-        // Sport ueber das Thema der Abfrage
+        // Sport via the topic of the query
         val sport = PrognoseWeitere.manifoldListeLesen(text("manifold_liste.json"), "sports-default")[2]
         assertEquals(PrognoseAuswahl.Grund.SPORT, PrognoseAuswahl.grund(PrognoseAuswahl.merkmale(sport, jetzt)))
-        // Sammelkategorien ohne Trends und Sport
+        // Collective categories without trends and sport
         val sammel = PrognoseAuswahl.sammelKategorien(PrognoseWeitere.MANIFOLD_KATEGORIEN)
         assertFalse("sports-default" in sammel || "" in sammel)
         assertTrue("economics-default" in sammel && "geopolitics" in sammel)
-        // Metaculus: die Zahl der Prognostiker statt Umsatz
+        // Metaculus: the number of forecasters instead of volume
         val meta = PrognoseWeitere.metaculusListeLesen(text("metaculus_liste.json"))!!.ereignisse
         assertTrue(PrognoseAuswahl.wichtig(meta[0], jetzt))
         assertEquals(PrognoseAuswahl.Grund.VOLUMEN, PrognoseAuswahl.grund(PrognoseAuswahl.merkmale(meta[0].copy(teilnehmer = 5), jetzt)))
-        // Jede Quelle bleibt fuer sich: gleiche Kennung, verschiedene Quellen, zwei Eintraege
+        // Each source stays separate: same ID, different sources, two entries
         val gemischt = PrognoseAuswahl.ereignisse(listOf(manifold[0], meta[0].copy(id = manifold[0].id)), jetzt)
         assertEquals(2, gemischt.size)
         assertEquals(setOf(Prognose.Quelle.MANIFOLD, Prognose.Quelle.METACULUS), gemischt.map { it.quelle }.toSet())
@@ -183,11 +183,11 @@ class PrognoseWeitereTest {
         assertEquals(PrognoseQuellenTexte.schluessel(true), PrognoseQuellenTexte.schluessel(false))
         for (k in PrognoseQuellenTexte.schluessel(true)) for (d in listOf(true, false)) {
             val t = PrognoseQuellenTexte.text(d, k, listOf("X"))
-            // Manifold ohne Zusatz (0.79): der Kennzeichnungstext ist dort absichtlich leer
+            // Manifold without suffix (0.79): the label text is deliberately empty there
             if (!k.endsWith(".MANIFOLD")) assertTrue(k, t.isNotBlank())
             assertFalse(k, t.contains("{0}") || t.contains(" – ") || t.contains(" — ") || t.contains("?"))
         }
-        // Kennzeichnung je Quelle ohne Echtgeld
+        // Labelling per source without real money
         Prognose.Quelle.entries.filter { !it.wettbar }.forEach { q ->
             if (q == Prognose.Quelle.MANIFOLD) return@forEach
             assertTrue(PrognoseQuellenTexte.text(true, "art.${q.name}").isNotBlank())

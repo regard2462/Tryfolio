@@ -9,18 +9,18 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.82, Pruefung der exportierten Berichte (NVIDIA, Apple, ASR Nederland): Seitenumbruch (Absaetze, Listen, Tabellenkopf), Auswahl der
-// Nachrichten (Werbung, Memes, Quartalszahlen), Branchen-Umsatzanteil.
+// 0.82, check of the exported reports (NVIDIA, Apple, ASR Nederland): page breaks (paragraphs, lists, table header), selection of the
+// news (ads, memes, quarterly figures), industry revenue share.
 class Fassung082BerichtLayoutTest {
 
     private fun zeilen(n: Int, ende: Set<Int> = emptySet()) = List(n) { if (it in ende) "Satz $it endet hier." else "Zeile $it laeuft weiter" }
 
-    // ---- Absaetze
+    // ---- paragraphs
 
     @Test fun kurzerAbsatzTrenntNie() {
         assertEquals(6, SeitenRegeln.absatzTeilung(zeilen(6), 6))
         for (frei in 0..5) assertEquals(0, SeitenRegeln.absatzTeilung(zeilen(6), frei))
-        // acht Zeilen sind noch kurz, neun nicht
+        // eight lines are still short, nine are not
         assertEquals(0, SeitenRegeln.absatzTeilung(zeilen(8), 7))
         assertTrue(SeitenRegeln.absatzTeilung(zeilen(9), 7) > 0)
     }
@@ -28,26 +28,26 @@ class Fassung082BerichtLayoutTest {
     @Test fun langerAbsatzLaesstZweiZeilenJeSeite() {
         val z = zeilen(14)
         assertEquals(14, SeitenRegeln.absatzTeilung(z, 14))
-        // eine Zeile Platz: der ganze Absatz zieht um
+        // room for one line: the whole paragraph moves
         assertEquals(0, SeitenRegeln.absatzTeilung(z, 1))
         assertEquals(0, SeitenRegeln.absatzTeilung(z, 0))
         for (frei in 2..13) {
             val k = SeitenRegeln.absatzTeilung(z, frei)
             assertTrue("frei $frei k $k", k >= 2 && k <= frei && 14 - k >= 2)
         }
-        // eine Zeile fehlt: es bleiben zwei Zeilen fuer die naechste Seite
+        // one line short: two lines remain for the next page
         assertEquals(12, SeitenRegeln.absatzTeilung(z, 13))
     }
 
     @Test fun satzendeWirdBevorzugt() {
         val z = zeilen(14, setOf(8))
-        // Platz fuer zehn Zeilen: nach der neunten Zeile (Index 8) endet ein Satz, das liegt innerhalb von drei Zeilen vor dem Seitenende
+        // room for ten lines: a sentence ends after the ninth line (index 8), which is within three lines before the page end
         assertEquals(9, SeitenRegeln.absatzTeilung(z, 10))
-        // ohne Satzende in Reichweite wird die Seite gefuellt
+        // without a sentence end in reach the page is filled
         assertEquals(10, SeitenRegeln.absatzTeilung(zeilen(14), 10))
     }
 
-    // ---- Listen und Tabellen
+    // ---- lists and tables
 
     @Test fun kurzeListeBleibtZusammen() {
         val h = List(5) { 23f }
@@ -59,10 +59,10 @@ class Fassung082BerichtLayoutTest {
     @Test fun langeListeLaesstZweiEintraegeJeSeite() {
         val h = List(12) { 23f }
         assertEquals(12, SeitenRegeln.listeTeilung(h, 300f))
-        // Platz fuer genau einen Eintrag: alles zieht um
+        // room for exactly one entry: everything moves
         assertEquals(0, SeitenRegeln.listeTeilung(h, 30f))
         assertEquals(3, SeitenRegeln.listeTeilung(h, 75f))
-        // Platz fuer elf Eintraege: es bleiben zwei fuer die naechste Seite
+        // room for eleven entries: two remain for the next page
         assertEquals(10, SeitenRegeln.listeTeilung(h, 11 * 23f + 1f))
     }
 
@@ -72,7 +72,7 @@ class Fassung082BerichtLayoutTest {
         assertEquals(14f + 2 * 13.5f, SeitenRegeln.tabellenStart(14f, 0f, 13.5f), 0.01f)
     }
 
-    // ---- Seitenbau am ganzen Bericht
+    // ---- page layout on the whole report
 
     private fun basis(fueller: Int, beschreibung: String = "", krisen: Int = 0, nachrichten: Int = 0): ExportDaten = ExportDaten(
         symbol = "TST", name = "Test", stand = "23.11.2026 00:00 (UTC)", beschreibung = beschreibung, sektor = "Technologie", branche = "Software", land = "USA",
@@ -84,7 +84,7 @@ class Fassung082BerichtLayoutTest {
     private fun seitenTexte(d: ExportDaten): List<List<String>> =
         ExportBericht.bericht(d, true).map { s -> s.befehle.filterIsInstance<SeitenText>().map { it.text } }
 
-    // Zahl der Treffer je Seite (Seiten ohne Treffer fehlen)
+    // number of hits per page (pages without hits are missing)
     private fun jeSeite(seiten: List<List<String>>, muster: Regex): List<Int> = seiten.map { s -> s.count { muster.containsMatchIn(it) } }.filter { it > 0 }
 
     @Test fun kurzerAbsatzStehtImBerichtNieAufZweiSeiten() {
@@ -126,7 +126,7 @@ class Fassung082BerichtLayoutTest {
         }
     }
 
-    // ---- Nachrichtenauswahl
+    // ---- news selection
 
     @Test fun werbungUndRabattmeldungenFallenWeg() {
         val werbung = listOf(
@@ -181,12 +181,12 @@ class Fassung082BerichtLayoutTest {
         assertEquals(8, a.size)
         assertTrue(a.any { it.titel.contains("Quartalszahlen") })
         assertTrue(a.any { it.titel.contains("Ausblick") })
-        // Anzeige neueste zuerst
+        // display newest first
         assertEquals(a.sortedByDescending { it.ms }.map { it.titel }, a.map { it.titel })
-        // zu alte Zahlenmeldungen (ueber 100 Tage) bekommen keinen Vorrang
+        // too old figure news (over 100 days) get no priority
         val alt = (1..10).map { m("Apple Thema $it im Ueberblick", it) } + m("Apple Quartalszahlen", 150)
         assertFalse(NachrichtenRegeln.auswaehlen(alt, 8, jetzt).any { it.titel.contains("Quartalszahlen") })
-        // ohne Zahlenmeldung bleiben die neuesten
+        // without figure news the newest remain
         assertEquals((1..8).map { "Apple Thema $it im Ueberblick" }, NachrichtenRegeln.auswaehlen((1..10).map { m("Apple Thema $it im Ueberblick", it) }, 8, jetzt).map { it.titel })
     }
 
@@ -205,24 +205,24 @@ class Fassung082BerichtLayoutTest {
         assertEquals(5, a.gesamt)
     }
 
-    // ---- Branchen-Umsatzanteil
+    // ---- industry revenue share
 
     @Test fun branchenAnteilEntfaelltBeiApple() {
-        // Apple 100 % neben zwei Kleinfirmen (Sonos, Universal Electronics)
+        // Apple 100 % next to two small companies (Sonos, Universal Electronics)
         fun f(s: String, u: Double) = UmsatzAnteil.Firma(s, s, u, "USD", "2025-12-31")
         assertNull(UmsatzAnteil.berechnen(f("AAPL", 435e9), listOf(f("SONO", 1.5e9), f("UEIC", 0.4e9))))
-        // dasselbe mit mehr Kleinfirmen: ueber 70 % allein
+        // the same with more small companies: over 70 % alone
         assertNull(UmsatzAnteil.berechnen(f("AAPL", 435e9), listOf(f("SONO", 1.5e9), f("UEIC", 0.4e9), f("KOSS", 0.01e9), f("GPRO", 0.6e9))))
-        // eine Branche mit mehreren grossen Firmen bleibt
+        // an industry with several large companies stays
         assertNotNull(UmsatzAnteil.berechnen(f("A", 100e9), listOf(f("B", 80e9), f("C", 60e9), f("D", 40e9))))
     }
 
     @Test fun branchenAnteilGrenzen() {
         assertTrue(UmsatzAnteil.aussagekraeftig(0.70, listOf(0.70, 0.20, 0.10)))
         assertFalse(UmsatzAnteil.aussagekraeftig(0.71, listOf(0.71, 0.20, 0.09)))
-        // uebrige unter 10 %
+        // rest below 10 %
         assertFalse(UmsatzAnteil.aussagekraeftig(0.92, listOf(0.92, 0.05, 0.03)))
-        // weniger als drei Firmen mit mindestens 2 %
+        // fewer than three companies with at least 2 %
         assertFalse(UmsatzAnteil.aussagekraeftig(0.50, listOf(0.50, 0.49, 0.01)))
         assertTrue(UmsatzAnteil.aussagekraeftig(0.50, listOf(0.50, 0.30, 0.03, 0.0)))
         assertFalse(UmsatzAnteil.aussagekraeftig(0.40, listOf(0.40, 0.59, 0.01, 0.0)))

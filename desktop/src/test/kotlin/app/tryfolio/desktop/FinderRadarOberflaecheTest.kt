@@ -11,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// Aktienfinder und Radar ohne Fenster mit echten Daten: DAX einordnen, eine Aktie aufklappen, Radar durchlaufen.
-// Bilder und Ablauf (finder.txt) unter build/testbilder; im Ablauf stehen Abdeckung und die ersten Treffer.
+// Stock finder and radar without a window with real data: classify the DAX, expand a stock, run through the radar.
+// Images and sequence (finder.txt) under build/testbilder; the sequence records coverage and the first hits.
 @OptIn(ExperimentalTestApi::class)
 class FinderRadarOberflaecheTest : RundgangBasis("finder.txt") {
     @Test
@@ -25,7 +25,7 @@ class FinderRadarOberflaecheTest : RundgangBasis("finder.txt") {
         zeit(1500)
         leisteZu("DAX", S.dfUniversumName("ALLE"))
         tippe("DAX")
-        // Hat ein frueherer Test im selben Lauf den DAX schon geladen, zeigt der Reiter die Liste ohne Start-Knopf
+        // If an earlier test in the same run has already loaded the DAX, the tab shows the list without a start button
         if (warte(5_000) { da(S.afStart) }) tippe(S.afStart)
         assertTrue("Finder geladen", warte(180_000) { !da(S.afLaedt) && AktienfinderSpeicher.universum == "DAX" && AktienfinderSpeicher.daten.isNotEmpty() })
         warte(180_000) { !da(S.afDetailsLaedt) }
@@ -38,14 +38,14 @@ class FinderRadarOberflaecheTest : RundgangBasis("finder.txt") {
         foto("p6-aktienfinder")
         e.firstOrNull()?.let { tippe(it.daten.name); foto("p6-aktienfinder-offen") }
 
-        // Die Einzelheiten klappen in der Liste auf; Escape verliesse hier den Aktienfinder
+        // The details expand in the list; Escape would leave the stock finder here
         tippe(S.afAnsichtRadar)
         assertTrue("Radar fertig", warte(300_000) { !da(S.radLaedt) && RadarSpeicher.stand != null })
         zeit(1500)
         val st = RadarSpeicher.stand!!
         notiere("Radar: ${st.treffer.size} Werte, Quellen ${st.quellen}")
         st.treffer.take(10).forEach { t -> notiere("  ${t.symbol} ${"%.0f".format(t.punkte)} ${t.signale.joinToString { "${it.art}(${"%.2f".format(it.staerke)})" }}") }
-        // Die Ansicht im Finder zeigt nur Werte des gewaehlten Universums
+        // The view in the finder only shows stocks of the chosen universe
         val imUniversum = e.map { it.symbol }.toSet()
         st.treffer.firstOrNull { it.symbol in imUniversum }?.let { t -> tippe("(${t.symbol})", teil = true) }
         foto("p6-radar")
@@ -53,7 +53,7 @@ class FinderRadarOberflaecheTest : RundgangBasis("finder.txt") {
         c.beenden()
     }
 
-    // Die Liste mit dem Text um 700 Punkte weiterschieben, damit die Kachel nicht unter den schwebenden Knoepfen liegt.
+    // Push the list with the text on by 700 points so that the tile is not under the floating buttons.
     private fun androidx.compose.ui.test.DesktopComposeUiTest.nachOben(text: String) {
         runCatching {
             val id = onAllNodes(

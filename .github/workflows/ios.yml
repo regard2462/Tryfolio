@@ -1,10 +1,10 @@
-# iPhone- und iPad-App von Tryfolio als unsignierte IPA (seit 5.92).
-# Läuft nur von Hand (workflow_dispatch). Baut auf einem Mac von GitHub das Kotlin-Framework aus dem
-# eigenen Gradle-Build in ios/, dann die Xcode-Hülle iosApp/ ohne Signatur, und packt Payload/Tryfolio.app zu
-# Tryfolio-<Fassung>-ios-unsigned.ipa. Die IPA liegt als Artefakt am Lauf und kommt an das Release v<Fassung>, wenn
-# es das schon gibt. Signiert wird beim Installieren: SideStore, AltStore oder Sideloadly mit der eigenen Apple-ID.
+# iPhone and iPad app of Tryfolio as an unsigned IPA (since 5.92).
+# Runs only manually (workflow_dispatch). On a GitHub Mac, builds the Kotlin framework from the
+# separate Gradle build in ios/, then the Xcode wrapper iosApp/ without signing, and packs Payload/Tryfolio.app into
+# Tryfolio-<Fassung>-ios-unsigned.ipa. The IPA is an artifact of the run and goes to the release v<Fassung> if
+# that already exists. Signing happens at installation: SideStore, AltStore or Sideloadly with your own Apple ID.
 #
-# Denselben Ablauf gibt es für Codemagic in codemagic.yaml.
+# The same workflow exists for Codemagic in codemagic.yaml.
 name: iOS-IPA
 
 on:
@@ -15,9 +15,9 @@ permissions:
 
 jobs:
   ipa:
-    # Intel-Mac mit 14 GB statt Apple-Silicon mit 7 GB: das Linken des Release-Frameworks braucht viel Speicher
+    # Intel Mac with 14 GB instead of Apple Silicon with 7 GB: linking the release framework needs a lot of memory
     runs-on: macos-15-intel
-    # Das Linken des Release-Frameworks allein braucht seit 0.79 ueber 80 Minuten; erlaubt sind 6 Stunden
+    # Since 0.79, linking the release framework alone takes more than 80 minutes; 6 hours are allowed
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,8 +35,8 @@ jobs:
           echo "FASSUNG=$fassung" >> "$GITHUB_ENV"
           xcodebuild -version
 
-      # Seit 0.87 das Debug-Framework: das optimierte Release-Framework sprengt beim Linken die 14 GB des Macs (Java heap space).
-      # Die App laeuft damit genauso, nur etwas groesser und langsamer beim Start.
+      # Since 0.87 the debug framework: the optimised release framework exceeds the Mac's 14 GB when linking (Java heap space).
+      # The app runs the same with it, just somewhat larger and slower to start.
       - name: Kotlin-Framework bauen
         run: |
           chmod +x gradlew

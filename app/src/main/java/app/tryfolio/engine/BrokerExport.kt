@@ -2,12 +2,12 @@ package app.tryfolio.engine
 
 import app.tryfolio.engine.TradeRepublicImport.Zeile
 
-// CSV-Exporte von Brokern, an der Kopfzeile erkannt und in Zeilen des Trade-Republic-Imports uebersetzt.
-// Vorzeichen: stueck bei Kauf positiv, betrag ohne Gebuehr und Steuer bei Kauf negativ, gebuehr und steuer negativ.
-// Die Datei wird nur gelesen, nichts davon verlaesst das Geraet.
+// CSV exports from brokers, recognized by the header row and translated into rows of the Trade Republic import.
+// Signs: stueck positive on a buy, betrag without fee and tax negative on a buy, gebuehr and steuer negative.
+// The file is only read, none of it leaves the device.
 object BrokerExport {
 
-    // ungeprueft: der Aufbau der Datei ist nicht an einem echten Export belegt, die Vorschau weist darauf hin.
+    // ungeprueft: the layout of the file is not verified against a real export, the preview points this out.
     enum class Format(val anzeige: String, val praefix: String, val ungeprueft: Boolean = false) {
         TRADE_REPUBLIC("Trade Republic", "tr"),
         SCALABLE("Scalable Capital", "sc"),
@@ -19,9 +19,9 @@ object BrokerExport {
         ING("ING", "ing", ungeprueft = true),
         FLATEX("flatex", "fx", ungeprueft = true),
         BITPANDA("Bitpanda", "bp"),
-        // [0.84] Handelsverlauf (Trades-Export), Spalten laut Kraken-Hilfe, ohne echten Export geprueft
+        // [0.84] Trade history (trades export), columns per Kraken help, checked without a real export
         KRAKEN("Kraken", "kr", ungeprueft = true),
-        // [0.84] Siehe Abschnitte am Dateiende fuer Quellen der Spalten
+        // [0.84] See sections at the end of the file for sources of the columns
         PORTFOLIO_PERFORMANCE("Portfolio Performance", "pp"),
         PARQET("Parqet", "pq", ungeprueft = true),
         VORLAGE("Finanzfluss/extraETF-Vorlage", "csv"),
@@ -29,15 +29,15 @@ object BrokerExport {
 
     val namen: List<String> get() = Format.entries.map { it.anzeige }.distinct()
 
-    // Kopfzeile in Kleinbuchstaben, ohne Byte-Order-Mark und Anfuehrungszeichen.
+    // Header row in lowercase, without byte order mark and quotation marks.
     internal fun kopf(text: String): String =
         text.trimStart('\uFEFF').lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().lowercase().replace("\"", "")
 
-    // Manche Exporte haben vor der Kopfzeile einige Zeilen Vorspann.
+    // Some exports have a few lines of preamble before the header row.
     private fun anfang(text: String): List<String> =
         text.trimStart('\uFEFF').lineSequence().take(20).map { it.lowercase().replace("\"", "") }.toList()
 
-    // null, wenn das Format unbekannt ist.
+    // null if the format is unknown.
     fun erkennen(text: String): Format? {
         if (TradeRepublicImport.erkennen(text)) return Format.TRADE_REPUBLIC
         val k = kopf(text)
@@ -55,13 +55,13 @@ object BrokerExport {
             zeile("buchtag", "isin", "nominal", "buchungsinformationen") -> Format.FLATEX
             zeile("transaction id", "transaction type", "amount fiat", "amount asset") -> Format.BITPANDA
             hat("txid", "ordertxid", "pair", "vol", "cost") -> Format.KRAKEN
-            // CSV-Formate mit Spaltennamen (Reihenfolge egal), nach den uebrigen geprueft, damit sie diese nicht verdraengen
+            // CSV formats with column names (order irrelevant), checked after the others so they do not displace them
             else -> erkennenSpalten(text)
         }
     }
 
-    // Zahl in deutscher (1.234,56) oder englischer (1,234.56) Schreibweise, auch mit Waehrung oder Prozent.
-    // Kommt nur ein Trenner vor, entscheidet deutsch, ob er das Komma ist.
+    // Number in German (1.234,56) or English (1,234.56) notation, also with currency or percent.
+    // If only one separator occurs, deutsch decides whether it is the decimal comma.
     internal fun zahl(roh: String, deutsch: Boolean): Double? {
         var s = roh.trim().replace("\u00A0", "").replace(" ", "").replace("'", "")
         if (s.isEmpty()) return null
@@ -79,7 +79,7 @@ object BrokerExport {
         return if (minus) -w else w
     }
 
-    // Tage seit dem 1.1.1970 (proleptischer gregorianischer Kalender).
+    // Days since 1.1.1970 (proleptic Gregorian calendar).
     private fun tage(j: Int, m: Int, t: Int): Long {
         val y = if (m <= 2) j - 1 else j
         val era = (if (y >= 0) y else y - 399) / 400
@@ -89,9 +89,9 @@ object BrokerExport {
         return era * 146_097L + doe - 719_468L
     }
 
-    // Millisekunden aus 2025-01-31, 31.01.2025, 31-01-2025 oder 31/01/2025, mit oder ohne Uhrzeit, auch ISO mit T und Z.
-    // Ohne Uhrzeit gilt 12 Uhr, Ortszeit wird wie UTC behandelt. 0, wenn nichts passt.
-    // [Speicher] Die Muster einmal anlegen: zeit() wird je Zeile jeder Tabelle gerufen, jedes Regex() ist eine kleine Uebersetzung
+    // Milliseconds from 2025-01-31, 31.01.2025, 31-01-2025 or 31/01/2025, with or without time, also ISO with T and Z.
+    // Without a time, 12 o'clock applies, local time is treated like UTC. 0 if nothing matches.
+    // [Memory] Create the patterns once: zeit() is called for every row of every table, every Regex() is a small compilation
     private val ZEIT_ISO = Regex("""^(\d{4})-(\d{1,2})-(\d{1,2})""")
     private val ZEIT_EU = Regex("""^(\d{1,2})[./-](\d{1,2})[./-](\d{4})""")
     private val ZEIT_UHR = Regex("""(\d{1,2}):(\d{2})(?::(\d{2}))?""")
@@ -111,13 +111,13 @@ object BrokerExport {
         val u = ZEIT_UHR.find(rest)
         val ms = if (u == null) 12 * 3_600_000L else
             (u.groupValues[1].toLong() * 3600 + u.groupValues[2].toLong() * 60 + (u.groupValues[3].toLongOrNull() ?: 0L)) * 1000L
-        // Zeitzonenversatz hinter der Uhrzeit (2022-07-02T08:53:13+02:00): auf UTC umrechnen
+        // Time zone offset after the time (2022-07-02T08:53:13+02:00): convert to UTC
         val versatz = if (u == null) null else ZEIT_VERSATZ.find(rest.substring(u.range.last + 1))
         val vms = versatz?.let { v -> (v.groupValues[2].toLong() * 60 + v.groupValues[3].toLong()) * 60_000L * (if (v.groupValues[1] == "-") -1 else 1) } ?: 0L
         return tage(j, m, t) * 86_400_000L + ms - vms
     }
 
-    // Index der ersten Spalte, deren Kopf einem der namen gleicht, ohne Unterschied in Gross- und Kleinschreibung.
+    // Index of the first column whose header equals one of namen, ignoring upper and lower case.
     internal class Spalten(kopf: List<String>) {
         private val k = kopf.map { it.trim().trimStart('\uFEFF').lowercase() }
         fun idx(vararg namen: String): Int = namen.firstNotNullOfOrNull { n -> k.indexOf(n.lowercase()).takeIf { it >= 0 } } ?: -1
@@ -126,18 +126,18 @@ object BrokerExport {
 
     internal fun List<String>.feld(i: Int): String = if (i in indices) this[i].trim() else ""
 
-    // Semikolon, Tabulator oder Komma, je nachdem, was in der Kopfzeile am haeufigsten vorkommt.
+    // Semicolon, tab or comma, depending on which occurs most often in the header row.
     internal fun trenner(text: String): Char {
         val k = text.trimStart('\uFEFF').lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
         return listOf(';', '\t', ',').maxBy { c -> k.count { it == c } }
     }
 
-    // Was beim Lesen nicht uebernommen werden konnte: Zeilen mit unbekannter Buchungsart, ohne Datum oder ohne die
-    // noetigen Zahlen. Bewusst ignorierte Zeilen (nicht ausgefuehrte Orders, Folgezeilen langer Namen) zaehlen nicht.
+    // What could not be imported when reading: rows with an unknown booking type, without a date or without the
+    // necessary numbers. Deliberately ignored rows (orders not executed, continuation lines of long names) do not count.
     class Bericht {
         var ungelesen = 0
         val beispiele = ArrayList<String>()
-        // Zeilen in Fremdwaehrung ohne Wechselkurs: der Betrag ist unveraendert uebernommen.
+        // Rows in foreign currency without an exchange rate: the amount is taken over unchanged.
         var ohneWechselkurs = 0
 
         fun nicht(r: List<String>): Zeile? {
@@ -147,7 +147,7 @@ object BrokerExport {
         }
     }
 
-    // Aelteste Zeile zuerst.
+    // Oldest row first.
     fun lesen(format: Format, text: String): List<Zeile> = lesenMitBericht(format, text).first
 
     fun lesenMitBericht(format: Format, text: String): Pair<List<Zeile>, Bericht> {
@@ -168,15 +168,15 @@ object BrokerExport {
             Format.PARQET -> mitEinzahlung(parqet(text, b))
             Format.VORLAGE -> mitEinzahlung(vorlage(text, b))
         }.sortedBy { it.zeit }
-        // Kennung aus dem Inhalt der Buchung statt aus der Rohzeile: derselbe Vorgang behaelt seine Kennung, wenn ein spaeterer
-        // Export Spalten umstellt oder neue dazunimmt. Trade Republic und Bitpanda liefern eigene Kennungen mit.
+        // Id from the content of the booking instead of from the raw line: the same transaction keeps its id when a later
+        // export reorders columns or adds new ones. Trade Republic and Bitpanda supply their own ids.
         if (format == Format.TRADE_REPUBLIC || format == Format.BITPANDA) return z to b
         val kennung = Kennungen()
         return z.map { it.copy(id = kennung(listOf(it.zeit.toString(), it.typ, it.symbol, it.stueck.toString(), it.preis.toString(), it.betrag.toString(), it.gebuehr.toString(), it.steuer.toString()))) } to b
     }
 
-    // Kennung aus dem Inhalt: dieselbe Buchung in zwei zusammengefuehrten Dateien zaehlt nur einmal,
-    // gleiche Zeilen in einer Datei werden durchgezaehlt.
+    // Id from the content: the same booking in two merged files counts only once,
+    // identical rows within one file are numbered.
     private class Kennungen {
         private val gesehen = HashMap<String, Int>()
         operator fun invoke(r: List<String>): String {
@@ -199,7 +199,7 @@ object BrokerExport {
         text: String = "",
     ) = Zeile(zeit, if (stueck != null) "TRADING" else "CASH", typ, klasse, name, symbol.trim(), stueck, preis, betrag, gebuehr, steuer, text, id)
 
-    // Die erste Zeile, auf die istKopf passt, und alles darunter.
+    // The first row that istKopf matches, and everything below it.
     private fun tabelle(text: String, trenner: Char = trenner(text), istKopf: (List<String>) -> Boolean = { true }): Pair<Spalten, List<List<String>>>? {
         val alle = TradeRepublicImport.csv(text, trenner)
         val i = alle.indexOfFirst { r -> istKopf(r.map { it.trim().lowercase() }) }
@@ -207,8 +207,8 @@ object BrokerExport {
         return Spalten(alle[i]) to alle.drop(i + 1)
     }
 
-    // Exporte nur mit Orders: vorne kommt eine errechnete Einzahlung in Hoehe des tiefsten Guthabens dazu,
-    // damit das Guthaben nicht unter null faellt.
+    // Exports with orders only: a computed deposit equal to the lowest balance is added at the front,
+    // so that the balance does not fall below zero.
     private fun mitEinzahlung(z: List<Zeile>): List<Zeile> {
         if (z.isEmpty()) return z
         var geld = 0.0
@@ -258,9 +258,9 @@ object BrokerExport {
 
     // ------------------------------------------------------------ Trading 212
 
-    // Verlauf > Export (CSV, englische Spalten, Spalten je nach Zeitraum): Action, Time, ISIN, Ticker, Name,
-    // No. of shares, Price / share, Total (in der Kontowaehrung, bei Kauf und Verkauf ohne Vorzeichen, mit Gebuehren),
-    // dazu Gebuehrenspalten mit eigener Waehrungsspalte. Dividenden netto.
+    // Verlauf > Export (history; CSV, English columns, columns depend on period): Action, Time, ISIN, Ticker, Name,
+    // No. of shares, Price / share, Total (in account currency, without sign on buy and sell, with fees),
+    // plus fee columns with their own currency column. Dividends net.
     private fun trading212(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text, ',') { it.firstOrNull() == "action" } ?: return emptyList()
         val kennung = Kennungen()
@@ -294,7 +294,7 @@ object BrokerExport {
                     zeile(zeit, "SELL", name, isin, -stueck, wert / stueck, wert, -geb, id = id)
                 }
                 akt.startsWith("dividend") -> {
-                    // „Total“ ist der Betrag nach Quellensteuer; steht diese in derselben Waehrung, gehoert sie zur Buchung.
+                    // „Total“ is the amount after withholding tax; if that is in the same currency, it belongs to the booking.
                     val qs = kopf.indexOf("withholding tax").takeIf { it >= 0 }?.let { i ->
                         val w = r.feld(kopf.indexOf("currency (withholding tax)"))
                         if (w.isNotBlank() && w.equals(waehrung, true)) zahl(r.feld(i), false)?.let { kotlin.math.abs(it) } else null
@@ -306,11 +306,11 @@ object BrokerExport {
                 "interest" in akt -> zeile(zeit, "INTEREST", "Zinsen", betrag = total, id = id)
                 akt == "spending cashback" -> zeile(zeit, "CASHBACK", "Cashback", betrag = total, id = id)
                 akt.startsWith("card ") || akt == "result adjustment" -> if (total == 0.0) null else zeile(zeit, if (total > 0) "DEPOSIT" else "WITHDRAWAL", akt, betrag = total, id = id)
-                // Aktiensplit: die Zeilen nennen die ganze Position vorher und nachher, der Einstand geht mit.
+                // Stock split: the rows state the whole position before and after, the cost basis moves along.
                 akt == "stock split close" -> zeile(zeit, "EXCHANGE", name, isin, -stueck, id = id)
                 akt == "stock split open" -> zeile(zeit, "EXCHANGE", name, isin, stueck, id = id)
                 akt == "new card cost" || akt == "card fee" -> if (total == 0.0) null else zeile(zeit, "FEE", akt, betrag = -kotlin.math.abs(total), id = id)
-                // Reine Waehrungswechsel aendern nur die Aufteilung der Waehrungen, nicht das Vermoegen.
+                // Pure currency exchanges change only the split of currencies, not the wealth.
                 akt.startsWith("currency conversion") -> null
                 akt == "transfer in" || akt == "stock distribution" || akt == "custom stock distribution" || akt == "spin off" ->
                     if (stueck == 0.0) b.nicht(r) else zeile(zeit, "TRANSFER_IN", name, isin, stueck, 0.0, id = id)
@@ -322,10 +322,10 @@ object BrokerExport {
 
     // ------------------------------------------------------------ DEGIRO
 
-    // Spalte nach dem Kopf i: Bei DEGIRO steht dort ohne eigenen Namen die Waehrung oder der Betrag.
+    // Column after header i: in DEGIRO the currency or amount is there without a name of its own.
     private fun nach(i: Int) = if (i >= 0) i + 1 else -1
 
-    // Posteingang > Transaktionen (Transactions.csv): Datum, Uhrzeit, Produkt, ISIN, Anzahl (Verkauf negativ),
+    // Posteingang > Transaktionen (Transactions.csv): Datum, Uhrzeit, Produkt, ISIN, Anzahl (sale negative),
     // Kurs, Wert EUR, Gebuehren, Gesamt.
     private fun degiro(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text, ',') ?: return emptyList()
@@ -340,7 +340,7 @@ object BrokerExport {
         val englisch = s.idx("date") >= 0
         return daten.mapIndexedNotNull { n, r ->
             val zeit = zeit(r.feld(iDat), r.feld(iZeit))
-            // Lange Produktnamen brechen in eine Folgezeile ohne Datum um
+            // Long product names wrap into a continuation line without a date
             if (zeit == 0L) return@mapIndexedNotNull if (r.count { it.isNotBlank() } >= 4) b.nicht(r) else null
             fun z(i: Int) = zahl(r.feld(i), !englisch)
             val stueck = z(iStueck) ?: return@mapIndexedNotNull b.nicht(r)
@@ -353,9 +353,9 @@ object BrokerExport {
         }
     }
 
-    // Posteingang > Kontoauszug (Account.csv): Dividenden, Steuern, Zinsen, Ein- und Auszahlungen, Gebuehren in Euro.
-    // Kaeufe und Verkaeufe stehen im Transaktionsexport. Eine Dividende in fremder Waehrung zaehlt mit dem
-    // Euro-Betrag des folgenden Waehrungswechsels.
+    // Posteingang > Kontoauszug (Account.csv): dividends, taxes, interest, deposits and withdrawals, fees in euro.
+    // Buys and sells are in the transaction export. A dividend in foreign currency counts with the
+    // euro amount of the following currency exchange.
     private fun degiroKonto(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text, ',') ?: return emptyList()
         val kennung = Kennungen()
@@ -363,7 +363,7 @@ object BrokerExport {
         val iIsin = s.idx("isin"); val iText = s.idx("description", "beschreibung", "omschrijving")
         val iW = s.idx("change", "änderung", "anderung", "mutatie"); val iBetrag = nach(iW)
         val englisch = s.idx("date") >= 0
-        // Dividenden in fremder Waehrung, die auf ihren Waehrungswechsel warten: Name, ISIN, Tag
+        // Dividends in foreign currency waiting for their currency exchange: name, ISIN, day
         val offen = ArrayList<Triple<String, String, Long>>()
         val aus = ArrayList<Zeile>()
         daten.forEachIndexed { n, r ->
@@ -387,7 +387,7 @@ object BrokerExport {
             }
             when {
                 wechsel -> {
-                    // Euro-Seite des Wechsels einer Dividende in fremder Waehrung (bis 5 Tage spaeter)
+                    // Euro side of the exchange of a dividend in foreign currency (up to 5 days later)
                     val tag = zeit / 86_400_000L
                     val d = offen.firstOrNull { tag - it.third in 0..5 }
                     if (d != null && betrag != 0.0) {
@@ -404,7 +404,7 @@ object BrokerExport {
                 hat("withdrawal", "auszahlung", "terugstorting", "opname", "retirada", "retrait", "prelievo") -> aus += zeile(zeit, "WITHDRAWAL", betrag = -kotlin.math.abs(betrag), id = id)
                 hat("deposit", "einzahlung", "storting", "depósito", "dépôt", "deposito", "ingreso") -> aus += zeile(zeit, "DEPOSIT", betrag = kotlin.math.abs(betrag), id = id)
                 hat("fee", "gebühr", "gebuhr", "kosten", "einrichtung", "connection") && betrag != 0.0 -> aus += zeile(zeit, "FEE", r.feld(iText), betrag = betrag, id = id)
-                // Alles andere mit Betrag in Euro (Umbuchungen, Sondertexte) ist unbekannt und wird gemeldet
+                // Everything else with an amount in euro (transfers, special texts) is unknown and is reported
                 betrag != 0.0 && t.isNotBlank() -> b.nicht(r)
             }
         }
@@ -413,8 +413,8 @@ object BrokerExport {
 
     // ------------------------------------------------------------ Interactive Brokers
 
-    // Flex Query als CSV mit den Abschnitten Trades und Cash Transactions, jeder mit eigener Kopfzeile,
-    // wahlweise mit HEADER und DATA davor. Betraege mit FXRateToBase in Euro umgerechnet.
+    // Flex Query as CSV with the sections Trades and Cash Transactions, each with its own header row,
+    // optionally with HEADER and DATA in front. Amounts converted to euro with FXRateToBase.
     private fun ibkr(text: String, b: Bericht): List<Zeile> {
         val alle = TradeRepublicImport.csv(text, ',')
         val kennung = Kennungen()
@@ -440,7 +440,7 @@ object BrokerExport {
             if (fxZeile == null && waehrung.isNotBlank() && waehrung != "EUR") b.ohneWechselkurs++
             val isin = f("isin").ifBlank { f("symbol") }
             val name = f("description").ifBlank { f("symbol") }
-            // Ohne ISIN, Symbol und Beschreibung ist es kein Wertpapier (Devisengeschaeft)
+            // Without ISIN, symbol and description it is not a security (currency trade)
             if ("buy/sell" in namen && isin.isBlank() && name.isBlank()) { b.nicht(r); return@forEachIndexed }
             val id = kennung(r)
             if ("buy/sell" in namen) {
@@ -473,7 +473,7 @@ object BrokerExport {
         return aus
     }
 
-    // IBKR schreibt Daten auch als 20240201 und 20240201;041431.
+    // IBKR also writes dates as 20240201 and 20240201;041431.
     private fun ibDatum(s: String): String {
         val m = Regex("""^(\d{4})(\d{2})(\d{2})(?:[;, T]+(\d{2}):?(\d{2}):?(\d{2}))?""").find(s.trim()) ?: return s
         val g = m.groupValues
@@ -483,7 +483,7 @@ object BrokerExport {
     // ------------------------------------------------------------ Revolut
 
     // Invest > Dokumente > Kontoauszug (CSV): Date, Ticker, Type, Quantity, Price per share, Total Amount, Currency,
-    // FX Rate. Ohne ISIN, Betraege mit Waehrungszeichen, umgerechnet mit dem Kurs der Zeile in Einheiten je Euro.
+    // FX Rate. Without ISIN, amounts with currency signs, converted with the row's rate in units per euro.
     private fun revolut(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text, ',') ?: return emptyList()
         val kennung = Kennungen()
@@ -491,7 +491,7 @@ object BrokerExport {
         val iPreis = s.idx("price per share"); val iTotal = s.idx("total amount"); val iW = s.idx("currency"); val iFx = s.idx("fx rate")
         return daten.mapIndexedNotNull { n, r ->
             val datum = r.feld(iDat)
-            // Alte Dateien: 31/01/2023 12:00:00
+            // Old files: 31/01/2023 12:00:00
             val zeit = zeit(datum)
             if (zeit == 0L) return@mapIndexedNotNull b.nicht(r)
             val w = r.feld(iW).uppercase()
@@ -519,8 +519,8 @@ object BrokerExport {
 
     // ------------------------------------------------------------ ING
 
-    // Ordermanager > Ausgefuehrte Orders (CSV): Orderart (Kauf, Verkauf), Ausfuehrungsdatum, ISIN, Wertpapiername,
-    // Stueck, Ausfuehrungskurs, Status. Ohne Gebuehren.
+    // Ordermanager > Ausgefuehrte Orders (executed orders, CSV): Orderart (Kauf, Verkauf), Ausfuehrungsdatum, ISIN, Wertpapiername,
+    // Stueck, Ausfuehrungskurs, Status. Without fees.
     private fun ing(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text, ';') { "orderart" in it && "isin" in it } ?: return emptyList()
         val kennung = Kennungen()
@@ -543,8 +543,8 @@ object BrokerExport {
 
     // ------------------------------------------------------------ flatex
 
-    // Depotumsaetze (CSV): Buchtag, ISIN, Bezeichnung, Nominal (Verkauf negativ), Buchungsinformationen, Kurs.
-    // Ohne Gebuehren.
+    // Depotumsaetze (CSV): Buchtag, ISIN, Bezeichnung, Nominal (sale negative), Buchungsinformationen, Kurs.
+    // Without fees.
     private fun flatex(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text, ';') { "buchtag" in it && "isin" in it } ?: return emptyList()
         val kennung = Kennungen()
@@ -561,7 +561,7 @@ object BrokerExport {
             when {
                 "kauf" in t && "verkauf" !in t -> zeile(zeit, "BUY", name, isin, kotlin.math.abs(stueck), kurs, -kotlin.math.abs(stueck) * kurs, id = id)
                 "verkauf" in t -> zeile(zeit, "SELL", name, isin, -kotlin.math.abs(stueck), kurs, kotlin.math.abs(stueck) * kurs, id = id)
-                // Einlieferungen, Lagerstellenwechsel, Kapitalmassnahmen: Stueck ohne Geld
+                // Deposits in kind, custody changes, corporate actions: shares without money
                 else -> zeile(zeit, if (stueck > 0) "TRANSFER_IN" else "TRANSFER_OUT", name, isin, stueck, 0.0, id = id)
             }
         }
@@ -569,8 +569,8 @@ object BrokerExport {
 
     // ------------------------------------------------------------ Bitpanda
 
-    // Verlauf > Export (CSV, einige Zeilen Vorspann): Transaction ID, Timestamp, Transaction Type, Amount Fiat, Fiat,
-    // Amount Asset, Asset, Asset class, Fee, Fee asset. Gelesen werden Krypto, Ein- und Auszahlungen in Euro.
+    // Verlauf > Export (CSV, a few lines of preamble): Transaction ID, Timestamp, Transaction Type, Amount Fiat, Fiat,
+    // Amount Asset, Asset, Asset class, Fee, Fee asset. Read are crypto, deposits and withdrawals in euro.
     private fun bitpanda(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text, ',') { "transaction id" in it && "amount fiat" in it } ?: return emptyList()
         val kennung = Kennungen()
@@ -599,12 +599,12 @@ object BrokerExport {
         }
     }
 
-    // ------------------------------------------------------------ Kraken (Handelsverlauf, 0.84)
+    // ------------------------------------------------------------ Kraken (trade history, 0.84)
     //
-    // Spalten laut Kraken-Hilfe "How to interpret trades history fields" (support.kraken.com, 2026-11-27 geprueft):
-    // txid, ordertxid, pair, time, type, ordertype, price, cost, fee, vol, margin, misc, ledgers. cost und fee stehen in der
-    // Notierungswaehrung, vol in der Basiswaehrung, cost ist Kurs mal Menge ohne Gebuehr. Gelesen werden nur Paare gegen Euro
-    // (XBTEUR, XXBTZEUR); andere Quoten und Margin-Geschaefte zaehlen als nicht gelesen. Ein echter Export lag nicht vor.
+    // Columns per Kraken help "How to interpret trades history fields" (support.kraken.com, checked 2026-11-27):
+    // txid, ordertxid, pair, time, type, ordertype, price, cost, fee, vol, margin, misc, ledgers. cost and fee are in the
+    // quote currency, vol in the base currency, cost is price times quantity without fee. Only pairs against euro are read
+    // (XBTEUR, XXBTZEUR); other quotes and margin trades count as not read. No real export was available.
     private fun kraken(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text, ',') { "txid" in it && "pair" in it && "vol" in it } ?: return emptyList()
         val iId = s.idx("txid"); val iPaar = s.idx("pair"); val iZeit = s.idx("time"); val iTyp = s.idx("type")
@@ -626,7 +626,7 @@ object BrokerExport {
         }
     }
 
-    // Kuerzel der Basiswaehrung eines Euro-Paars (XXBTZEUR, XBTEUR, ETHEUR), sonst null
+    // Code of the base currency of a euro pair (XXBTZEUR, XBTEUR, ETHEUR), otherwise null
     internal fun krakenBasis(paar: String): String? {
         val p = paar.trim().uppercase()
         val b = when {
@@ -638,27 +638,27 @@ object BrokerExport {
         return when (b) { "XBT" -> "BTC"; "XDG" -> "DOGE"; else -> b }
     }
 
-    // ------------------------------------------------------------ CSV-Formate nach Spaltennamen (0.84)
+    // ------------------------------------------------------------ CSV formats by column names (0.84)
     //
-    // Quellen der Spaltenlisten, alle am 2026-11-27 geprueft:
-    // - Finanzfluss/extraETF-Vorlage: https://www.finanzfluss.de/copilot/hilfe/csv-import/ (Spalten Datum, ISIN, Name, Typ,
-    //   Transaktion, Preis, Anzahl, Gebuehren, Steuern, Waehrung, Wechselkurs; UTF-8, Semikolon, Datum TT.MM.JJJJ) und deren
-    //   Beispieldatei (deutsche Zahlen, Transaktion Kauf/Verkauf/Dividende, Typ Aktie). Fuer extraETF nennt die Suchtrefferseite
-    //   support.extraetf.com (Import aus CSV) Datum, ISIN, Name, Transaktion, Preis, Anzahl, Gebuehren, Steuern, Wechselkurs mit den Werten
-    //   Kauf, Verkauf, Dividende, Kupon, Einbuchung, Ausbuchung; die Seite selbst war nicht abrufbar (403), der echte
-    //   extraETF-Export ist daher nicht belegt. Die Vorlage wird deshalb ueber die Kernspalten erkannt.
-    // - Parqet: https://faq.parqet.com/de/articles/870989 (Import: type, date oder datetime, identifier/isin/wkn, price, shares,
-    //   tax, fee, optional amount, currency, assetType, fxrate, time; Typen Buy, Sell, Dividend, Interest, TransferIn, TransferOut, Cost)
-    //   und https://parqet.com/en/blog/export (Export: datetime, date, time, price, shares, amount, tax, fee, realizedgains, type, broker,
+    // Sources of the column lists, all checked on 2026-11-27:
+    // - Finanzfluss/extraETF template: https://www.finanzfluss.de/copilot/hilfe/csv-import/ (columns Datum, ISIN, Name, Typ,
+    //   Transaktion, Preis, Anzahl, Gebuehren, Steuern, Waehrung, Wechselkurs; UTF-8, semicolon, date TT.MM.JJJJ) and its
+    //   sample file (German numbers, Transaktion Kauf/Verkauf/Dividende, Typ Aktie). For extraETF, the search result page
+    //   support.extraetf.com (import from CSV) names Datum, ISIN, Name, Transaktion, Preis, Anzahl, Gebuehren, Steuern, Wechselkurs with the values
+    //   Kauf, Verkauf, Dividende, Kupon, Einbuchung, Ausbuchung; the page itself was not retrievable (403), so the real
+    //   extraETF export is not verified. The template is therefore recognized by the core columns.
+    // - Parqet: https://faq.parqet.com/de/articles/870989 (import: type, date or datetime, identifier/isin/wkn, price, shares,
+    //   tax, fee, optional amount, currency, assetType, fxrate, time; types Buy, Sell, Dividend, Interest, TransferIn, TransferOut, Cost)
+    //   and https://parqet.com/en/blog/export (export: datetime, date, time, price, shares, amount, tax, fee, realizedgains, type, broker,
     //   isin, wkn, originalcurrency, currency, fxrate, holding, holdingname, holdingnickname, exchange, avgholdingperiod).
-    //   Aufbau ausserdem nach tresor-import (AGPL-3.0, github.com/tresorone/tresor-import, src/apps/generic/csv). Ein echter Export lag nicht vor.
-    // - Portfolio Performance: Spaltennamen nach den Beispieldateien von tresor-import (tests/apps/portfolioPerformance, AGPL-3.0):
+    //   Layout also after tresor-import (AGPL-3.0, github.com/tresorone/tresor-import, src/apps/generic/csv). No real export was available.
+    // - Portfolio Performance: column names after the sample files of tresor-import (tests/apps/portfolioPerformance, AGPL-3.0):
     //   Datum, Typ, Wert, Buchungswaehrung, Bruttobetrag, Waehrung Bruttobetrag, Wechselkurs, Gebuehren, Steuern, Stueck, ISIN, WKN,
-    //   Ticker-Symbol, Wertpapiername, Notiz, englisch Date, Type, Value, Transaction Currency, Gross Amount, Currency Gross Amount,
-    //   Exchange Rate, Fees, Taxes, Shares, Ticker Symbol, Security Name, Note. Eingesehen, aber kein Code uebernommen
-    //   (Portfolio Performance steht unter der EPL).
+    //   Ticker-Symbol, Wertpapiername, Notiz, English Date, Type, Value, Transaction Currency, Gross Amount, Currency Gross Amount,
+    //   Exchange Rate, Fees, Taxes, Shares, Ticker Symbol, Security Name, Note. Looked at, but no code taken over
+    //   (Portfolio Performance is under the EPL).
 
-    // Spaltennamen der Kopfzeile, klein, ohne Anfuehrungszeichen und Byte-Order-Mark.
+    // Column names of the header row, lowercase, without quotation marks and byte order mark.
     private fun kopfFelder(text: String): List<String> {
         val zeile = text.trimStart('\uFEFF').lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
         return TradeRepublicImport.csv(zeile, trenner(text)).firstOrNull().orEmpty().map { it.trim().trimStart('\uFEFF').lowercase() }
@@ -678,16 +678,16 @@ object BrokerExport {
         }
     }
 
-    // Zahl mit Komma oder Punkt als Dezimaltrenner; ein einzelner Punkt vor genau drei Ziffern gilt als Tausenderpunkt,
-    // wenn tausender gesetzt ist (Portfolio Performance schreibt 1.000 fuer tausend Stueck).
+    // Number with comma or dot as decimal separator; a single dot before exactly three digits counts as a thousands dot
+    // if tausender is set (Portfolio Performance writes 1.000 for a thousand shares).
     private fun zahlDe(roh: String, tausender: Boolean = false): Double? {
         val t = roh.trim()
         return zahl(if (tausender && Regex("""^-?\d{1,3}(\.\d{3})+$""").matches(t)) t.replace(".", "") else t, true)
     }
 
-    // Finanzfluss/extraETF-Vorlage: Datum, ISIN, Name, Typ, Transaktion, Preis (je Stueck), Anzahl, Gebuehren, Steuern
-    // (beide positiv), Waehrung, Wechselkurs. Bei Dividenden steht der Betrag je Stueck im Preis. Waehrungen ausser Euro:
-    // Annahme Einheiten je Euro, wie bei den uebrigen Formaten; die Bedeutung des Wechselkurses nennt die Quelle nicht.
+    // Finanzfluss/extraETF template: Datum, ISIN, Name, Typ, Transaktion, Preis (per share), Anzahl, Gebuehren, Steuern
+    // (both positive), Waehrung, Wechselkurs. For dividends, Preis holds the amount per share. Currencies other than euro:
+    // assumption units per euro, as in the other formats; the source does not state the meaning of the exchange rate.
     private fun vorlage(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text) { "transaktion" in it && "isin" in it } ?: return emptyList()
         val kennung = Kennungen()
@@ -720,7 +720,7 @@ object BrokerExport {
                     if (preis == null || anz == null || anz == 0.0) b.nicht(r) else zeile(zeit, "BUY", name, isin, anz, preis, -preis * anz, geb, steuer, id, klasse)
                 "verkauf", "sell" ->
                     if (preis == null || anz == null || anz == 0.0) b.nicht(r) else zeile(zeit, "SELL", name, isin, -anz, preis, preis * anz, geb, steuer, id, klasse)
-                // Dividende und Kupon: Betrag je Stueck mal Anzahl, ohne Anzahl der Betrag selbst
+                // Dividend and coupon: amount per share times quantity, without a quantity the amount itself
                 "dividende", "dividend", "kupon", "coupon" ->
                     if (preis == null) b.nicht(r) else zeile(zeit, "DIVIDEND", name, isin, betrag = preis * (anz ?: 1.0), gebuehr = geb, steuer = steuer, id = id, klasse = klasse)
                 "einbuchung" ->
@@ -734,10 +734,10 @@ object BrokerExport {
         }
     }
 
-    // Parqet-Import und -Export: Semikolon, Datum als date, datetime (ISO) oder date mit time; shares immer positiv,
-    // tax und fee positiv. Waehrung leer gilt als Euro. Splits stehen im Export ohne bekannte Form und werden gemeldet.
-    // Cash-Holdings (assetType Cash): Buy als Einzahlung, Sell als Auszahlung, Cost als Gebuehr; die Zuordnung ist aus der
-    // Anleitung abgeleitet, nicht an einer Datei belegt.
+    // Parqet import and export: semicolon, date as date, datetime (ISO) or date with time; shares always positive,
+    // tax and fee positive. Empty currency counts as euro. Splits appear in the export without a known form and are reported.
+    // Cash holdings (assetType Cash): Buy as deposit, Sell as withdrawal, Cost as fee; the mapping is derived from the
+    // instructions, not verified against a file.
     private fun parqet(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text) { "type" in it && "tax" in it && "fee" in it } ?: return emptyList()
         val kennung = Kennungen()
@@ -756,7 +756,7 @@ object BrokerExport {
             val f = if (fremd && kurs != null) 1.0 / kurs else 1.0
             val preis = zahlDe(r.feld(iPreis))?.let { kotlin.math.abs(it) * f }
             val anz = zahlDe(r.feld(iAnz))?.let { kotlin.math.abs(it) }
-            // Gesamtbetrag: Preis mal Stueck, sonst die Spalte amount
+            // Total amount: price times shares, otherwise the column amount
             val wert = (if (preis != null && anz != null) preis * anz else zahlDe(r.feld(iBetrag))?.let { kotlin.math.abs(it) * f })
             val geb = -kotlin.math.abs(zahlDe(r.feld(iGeb)) ?: 0.0) * f
             val steuer = -kotlin.math.abs(zahlDe(r.feld(iSt)) ?: 0.0) * f
@@ -793,12 +793,12 @@ object BrokerExport {
         }
     }
 
-    // Portfolio Performance, Datei > Exportieren > Konto- oder Depotumsaetze (deutsche oder englische Spaltennamen, Semikolon,
-    // Datum 2020-06-17T09:38, Zahlen mit Komma). Wert ist der Betrag mit Gebuehren und Steuern: bei Kauf davon abziehen,
-    // bei Verkauf dazurechnen, bei Dividende ist er netto. Kauf und Verkauf ohne Stueck sind die Geldseite eines Wertpapiergeschaefts
-    // im Kontoexport und stehen mit Stueck im Depotexport; sie zaehlen nicht. Bezeichnungen der Arten ausser den neun aus den
-    // Beispieldateien (Zinsen, Gebuehren, Steuern und ihre Erstattungen) sind aus der Oberflaeche von Portfolio Performance bekannt,
-    // aber in den lokalen Quellen nicht belegt.
+    // Portfolio Performance, Datei > Exportieren > Konto- oder Depotumsaetze (German or English column names, semicolon,
+    // date 2020-06-17T09:38, numbers with comma). Wert is the amount with fees and taxes: on a buy subtract them,
+    // on a sell add them, for a dividend it is net. Buy and sell without shares are the cash side of a securities trade
+    // in the account export and are listed with shares in the portfolio export; they do not count. Names of the types other than the nine from the
+    // sample files (interest, fees, taxes and their refunds) are known from the UI of Portfolio Performance,
+    // but not verified in the local sources.
     private fun portfolioPerformance(text: String, b: Bericht): List<Zeile> {
         val (s, daten) = tabelle(text) { ("datum" in it || "date" in it) && ("typ" in it || "type" in it) && ("wert" in it || "value" in it) } ?: return emptyList()
         val kennung = Kennungen()
@@ -828,7 +828,7 @@ object BrokerExport {
                     val brutto = wert + geb + st
                     zeile(zeit, "SELL", name, symbol, -anz, brutto / anz, brutto, -geb, -st, id)
                 }
-                // Dividende: Wert ist netto, brutto = Wert + Steuern + Gebuehren
+                // Dividend: Wert is net, gross = Wert + Steuern + Gebuehren
                 "dividende", "dividend" -> zeile(zeit, "DIVIDEND", name, symbol, betrag = wert + geb + st, gebuehr = -geb, steuer = -st, id = id)
                 "einlage", "deposit" -> zeile(zeit, "DEPOSIT", betrag = wert, id = id)
                 "entnahme", "removal" -> zeile(zeit, "WITHDRAWAL", betrag = -wert, id = id)
@@ -836,7 +836,7 @@ object BrokerExport {
                     if (anz == null) b.nicht(r) else zeile(zeit, "EINLIEFERUNG", name, symbol, anz, (wert - geb - st) / anz, 0.0, -geb, 0.0, id)
                 "auslieferung", "delivery (outbound)" ->
                     if (anz == null) b.nicht(r) else zeile(zeit, "TRANSFER_OUT", name, symbol, -anz, 0.0, 0.0, -geb, 0.0, id)
-                // Umbuchung mit Stueck verschiebt Wertpapiere, ohne Stueck Geld zwischen eigenen Konten
+                // Transfer with shares moves securities, without shares money between own accounts
                 "umbuchung (eingang)", "transfer (inbound)" ->
                     if (anz != null) zeile(zeit, "EINLIEFERUNG", name, symbol, anz, (wert - geb - st) / anz, 0.0, -geb, 0.0, id) else zeile(zeit, "DEPOSIT", betrag = wert, id = id)
                 "umbuchung (ausgang)", "transfer (outbound)" ->
@@ -849,7 +849,7 @@ object BrokerExport {
                 "steuerrückerstattung", "steuerrueckerstattung", "tax refund" -> zeile(zeit, "TAX", name, betrag = wert, id = id)
                 else -> b.nicht(r)
             }
-            // Geldseite eines Wertpapiergeschaefts im Kontoexport: kein Fehler, die Buchung steht im Depotexport
+            // Cash side of a securities trade in the account export: no error, the booking is in the portfolio export
             if (z == null && (typ == "kauf" || typ == "buy" || typ == "verkauf" || typ == "sell") && anz == null) return@mapNotNull null
             if (z == null && typ in setOf("kauf", "buy", "verkauf", "sell")) return@mapNotNull b.nicht(r)
             if (z != null && w.isNotBlank() && w != "EUR") b.ohneWechselkurs++

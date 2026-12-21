@@ -14,23 +14,23 @@ import org.junit.Test
 import java.io.StringReader
 import java.time.LocalDate
 
-// SEC-Quellen vom 07.12.2026: Volltext-Wecker, 6-K und 20-F, Form 3, Beteiligungen aus Schedule 13D und 13G, Wer kauft gerade,
-// Geldmarktfonds (OFR, aus Form N-MFP) und Form ADV. Antworten und Dokumente sind echte Abrufe vom 07.12.2026 (efts.sec.gov,
-// www.sec.gov/Archives, data.financialresearch.gov), wo vermerkt auf die gelesenen Teile gekuerzt; "synthetisch" steht an den Stellen,
-// die Zahlen erfinden. Kein Netz.
+// SEC sources of 07.12.2026: full-text alert, 6-K and 20-F, Form 3, holdings from Schedule 13D and 13G, who is buying right now,
+// money market funds (OFR, from Form N-MFP) and Form ADV. Responses and documents are real fetches of 07.12.2026 (efts.sec.gov,
+// www.sec.gov/Archives, data.financialresearch.gov), where noted shortened to the parts read; "synthetisch" (synthetic) is at the places
+// that invent numbers. No network.
 class Fassung0712SecQuellenTest {
 
     private val TAG = 86_400_000L
 
-    // ------------------------------------------------------------ Echte Antworten
+    // ------------------------------------------------------------ Real responses
 
-    // efts.sec.gov: "going concern" bei CoreWeave (CIK 1769628), 01.12.2025 bis 07.12.2026
+    // efts.sec.gov: "going concern" at CoreWeave (CIK 1769628), 01.12.2025 to 07.12.2026
     private val wecker = """{"took":379,"timed_out":false,"_shards":{"total":50,"successful":50,"skipped":0,"failed":0},"hits":{"total":{"value":1,"relation":"eq"},"max_score":1.0873604,"hits":[{"_index":"edgar_file","_id":"0001769628-26-000236:ex101.htm","_score":1.0873604,"_source":{"ciks":["0001769628"],"period_ending":"2026-05-15","file_num":["001-42563"],"display_names":["CoreWeave, Inc.  (CRWV)  (CIK 0001769628)"],"xsl":null,"sequence":"2","root_forms":["8-K"],"file_date":"2026-05-18","biz_states":["NJ"],"sics":["7372"],"form":"8-K","adsh":"0001769628-26-000236","film_num":["26993176"],"biz_locations":["Livingston, NJ"],"file_type":"EX-10.1","file_description":"EX-10.1","inc_states":["DE"],"items":["1.01","2.03","7.01","9.01"]}}]},"aggregations":{"entity_filter":{"doc_count_error_upper_bound":0,"sum_other_doc_count":0,"buckets":[{"key":"CoreWeave, Inc.  (CRWV)  (CIK 0001769628)","doc_count":1}]},"sic_filter":{"doc_count_error_upper_bound":0,"sum_other_doc_count":0,"buckets":[{"key":"7372","doc_count":1}]},"form_filter":{"doc_count_error_upper_bound":0,"sum_other_doc_count":0,"buckets":[{"key":"8-K","doc_count":1}]},"biz_states_filter":{"doc_count_error_upper_bound":0,"sum_other_doc_count":0,"buckets":[{"key":"NJ","doc_count":1}]}},"query":{"_source":{"exclude":["doc_text"]},"query":{"bool":{"must":[{"match_phrase":{"doc_text":"going concern"}}],"must_not":[],"should":[],"filter":[{"terms":{"ciks":["0001769628"]}},{"range":{"file_date":{"gte":"2025-12-01","lte":"2026-12-07"}}}]}},"from":0,"size":100,"aggregations":{"form_filter":{"terms":{"field":"root_forms","size":30}},"entity_filter":{"terms":{"field":"display_names.raw","size":30}},"sic_filter":{"terms":{"field":"sics","size":30}},"biz_states_filter":{"terms":{"field":"biz_states","size":30}}}}}"""
 
-    // efts.sec.gov: 6-K von Taiwan Semiconductor (CIK 1046179), September bis Dezember 2026, auf zwei Treffer gekuerzt
+    // efts.sec.gov: 6-K of Taiwan Semiconductor (CIK 1046179), September to December 2026, shortened to two hits
     private val sechsK = """{"took":129,"timed_out":false,"_shards":{"total":50,"successful":50,"skipped":0,"failed":0},"hits":{"total":{"value":12,"relation":"eq"},"max_score":null,"hits":[{"_index":"edgar_file","_id":"0001046179-26-000807:tsm-dividendadjustmentx202.htm","_score":null,"_source":{"ciks":["0001046179"],"period_ending":"2026-11-25","file_num":["001-14700"],"display_names":["TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD  (TSM, TSMWF)  (CIK 0001046179)"],"xsl":null,"sequence":1,"root_forms":["6-K"],"file_date":"2026-11-25","biz_states":[],"sics":["3674"],"form":"6-K","adsh":"0001046179-26-000807","film_num":["261594593"],"biz_locations":["Hsinchu"],"file_type":"6-K","ma_i_individual":null,"file_description":"6-K","inc_states":[],"items":[]},"sort":[1795564800000,"0001046179-26-000807:tsm-dividendadjustmentx202.htm"]},{"_index":"edgar_file","_id":"0001046179-26-000805:tsm-monthend6kx20261125.htm","_score":null,"_source":{"ciks":["0001046179"],"period_ending":"2026-10-31","file_num":["001-14700"],"display_names":["TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD  (TSM, TSMWF)  (CIK 0001046179)"],"xsl":null,"sequence":1,"root_forms":["6-K"],"file_date":"2026-11-25","biz_states":[],"sics":["3674"],"form":"6-K","adsh":"0001046179-26-000805","film_num":["261594568"],"biz_locations":["Hsinchu"],"file_type":"6-K","ma_i_individual":null,"file_description":"6-K","inc_states":[],"items":[]},"sort":[1795564800000,"0001046179-26-000805:tsm-monthend6kx20261125.htm"]}]},"aggregations":{"entity_filter":{"doc_count_error_upper_bound":0,"sum_other_doc_count":0,"buckets":[{"key":"TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD  (TSM, TSMWF)  (CIK 0001046179)","doc_count":12}]},"sic_filter":{"doc_count_error_upper_bound":0,"sum_other_doc_count":0,"buckets":[{"key":"3674","doc_count":12}]},"form_filter":{"doc_count_error_upper_bound":0,"sum_other_doc_count":0,"buckets":[{"key":"6-K","doc_count":12}]},"biz_states_filter":{"doc_count_error_upper_bound":0,"sum_other_doc_count":0,"buckets":[]}},"query":{"_source":{"exclude":["doc_text"]},"query":{"bool":{"must":[],"must_not":[],"should":[],"filter":[{"terms":{"root_forms":["6-K"]}},{"terms":{"ciks":["0001046179"]}},{"term":{"sequence":{"value":1}}},{"range":{"file_date":{"gte":"2026-09-01","lte":"2026-12-07"}}}]}},"from":0,"size":100,"aggregations":{"form_filter":{"terms":{"field":"root_forms","size":30}},"entity_filter":{"terms":{"field":"display_names.raw","size":30}},"sic_filter":{"terms":{"field":"sics","size":30}},"biz_states_filter":{"terms":{"field":"biz_states","size":30}}},"sort":[{"file_date":{"order":"desc"}},{"_id":{"order":"desc"}}]}}"""
 
-    // www.sec.gov/Archives: Schedule 13G/A von Nvidia ueber CoreWeave (0001045810-26-000008)
+    // www.sec.gov/Archives: Schedule 13G/A of Nvidia on CoreWeave (0001045810-26-000008)
     private val nvidia13g = """<?xml version="1.0" encoding="UTF-8"?><edgarSubmission xmlns="http://www.sec.gov/edgar/schedule13g" xmlns:com="http://www.sec.gov/edgar/common">
   <!-- Generated by Workiva -->
   <headerData>
@@ -141,7 +141,7 @@ class Fassung0712SecQuellenTest {
 </edgarSubmission>
 """
 
-    // www.sec.gov/Archives: Schedule 13D zu XCF Global (0002106572-26-000009), auf die beiden meldenden Personen gekuerzt
+    // www.sec.gov/Archives: Schedule 13D on XCF Global (0002106572-26-000009), shortened to the two reporting persons
     private val xcf13d = """<?xml version="1.0" encoding="UTF-8"?><edgarSubmission xmlns="http://www.sec.gov/edgar/schedule13D" xmlns:com="http://www.sec.gov/edgar/common">
   <schemaVersion>X0202</schemaVersion>
 <headerData>
@@ -232,7 +232,7 @@ class Fassung0712SecQuellenTest {
     </reportingPersons>
 </reportingPersons></formData></edgarSubmission>"""
 
-    // www.sec.gov/Archives: Form 3 bei Taiwan Semiconductor (0001046179-26-000300)
+    // www.sec.gov/Archives: Form 3 at Taiwan Semiconductor (0001046179-26-000300)
     private val form3 = """<?xml version="1.0"?>
 <ownershipDocument>
 
@@ -324,10 +324,10 @@ class Fassung0712SecQuellenTest {
 </ownershipDocument>
 """
 
-    // data.financialresearch.gov: Monatsreihen des OFR zu den Geldmarktfonds, ab 01.08.2026
+    // data.financialresearch.gov: monthly series of the OFR on money market funds, from 01.08.2026
     private val ofr = """{"MMF-MMF_TOT-M": {"timeseries": {"aggregation": [["2026-08-31", 8530632404785.21], ["2026-09-30", 8396822287018.74], ["2026-10-31", 8473378242355.38]]}, "metadata": {"mnemonic": "MMF-MMF_TOT-M", "description": {"vintage_approach": "Monthly Revisions - Complete Series", "vintage": "Monthly Revisions - Complete Series", "notes": "", "name": "Money Market Mutual Fund Investments: Total", "subsetting": "None", "subtype": "Outstanding Volume", "description": "Money market fund investments in all securities"}, "schedule": {"observation_period": "Single Day", "seasonal_adjustment": "None", "observation_frequency": "Monthly", "start_date": "2010-11-30", "last_update": "2026-11-13 20:25:18"}, "rights": {"description": ""}, "parents": [], "release": {"long_name": "OFR U.S. Money Market Fund Data Release", "href": "/short-term-funding-monitor/datasets/mmf/", "frequency": "Monthly", "short_name": "U.S. Money Market Funds"}, "children": [{"instrument": ["MMF-MMF_T_TOT-M", "MMF-MMF_AG_TOT-M", "MMF-MMF_BRA_TOT-M", "MMF-MMF_RP_TOT-M", "MMF-MMF_OA_TOT-M"]}], "unit": {"display_magnitude": 0, "magnitude": 0, "type": "Volume", "name": "USD", "precision": 2}}}, "MMF-MMF_RP_TOT-M": {"timeseries": {"aggregation": [["2026-08-31", 2832193657532.53], ["2026-09-30", 2871494678859.44], ["2026-10-31", 2789414202784.37]]}, "metadata": {"mnemonic": "MMF-MMF_RP_TOT-M", "description": {"vintage_approach": "Monthly Revisions - Complete Series", "vintage": "Monthly Revisions - Complete Series", "notes": "", "name": "Money Market Mutual Fund Investments in Repurchase Agreements", "subsetting": "None", "subtype": "Outstanding Volume", "description": "Money market funds' outstanding volume in all repurchase agreements"}, "schedule": {"observation_period": "Single Day", "seasonal_adjustment": "None", "observation_frequency": "Monthly", "start_date": "2010-11-30", "last_update": "2026-11-13 20:08:12"}, "rights": {"description": ""}, "parents": ["MMF-MMF_TOT-M"], "release": {"long_name": "OFR U.S. Money Market Fund Data Release", "href": "/short-term-funding-monitor/datasets/mmf/", "frequency": "Monthly", "short_name": "U.S. Money Market Funds"}, "children": [{"collateral": ["MMF-MMF_RP_T_TOT-M", "MMF-MMF_RP_AG_TOT-M", "MMF-MMF_RP_OA_TOT-M"]}, {"tenor": ["MMF-MMF_RP_OO-M", "MMF-MMF_RP_LE30-M", "MMF-MMF_RP_G30-M"]}, {"collateral_and_tenor": ["MMF-MMF_RP_T_OO-M", "MMF-MMF_RP_AG_OO-M", "MMF-MMF_RP_OA_OO-M", "MMF-MMF_RP_T_LE30-M", "MMF-MMF_RP_AG_LE30-M", "MMF-MMF_RP_OA_LE30-M", "MMF-MMF_RP_T_G30-M", "MMF-MMF_RP_AG_G30-M", "MMF-MMF_RP_OA_G30-M"]}, {"counterparty": ["MMF-MMF_RP_wFICC-M", "MMF-MMF_RP_wFR-M", "MMF-MMF_RP_wDFI-M", "MMF-MMF_RP_wFFI-M", "MMF-MMF_RP_wOCP-M"]}], "unit": {"display_magnitude": 0, "magnitude": 0, "type": "Volume", "name": "USD", "precision": 2}}}, "MMF-MMF_T_TOT-M": {"timeseries": {"aggregation": [["2026-08-31", 3696648975461.77], ["2026-09-30", 3483973546108.55], ["2026-10-31", 3620456613944.79]]}, "metadata": {"mnemonic": "MMF-MMF_T_TOT-M", "description": {"vintage_approach": "Monthly Revisions - Complete Series", "vintage": "Monthly Revisions - Complete Series", "notes": "", "name": "Money Market Mutual Fund Investments in U.S. Treasury Securities", "subsetting": "Assets", "subtype": "Outstanding Volume", "description": "Money market fund investments in U.S. Treasury securities"}, "schedule": {"observation_period": "Single Day", "seasonal_adjustment": "None", "observation_frequency": "Monthly", "start_date": "2010-11-30", "last_update": "2026-11-13 20:26:28"}, "rights": {"description": ""}, "parents": ["MMF-MMF_TOT-M"], "release": {"long_name": "OFR U.S. Money Market Fund Data Release", "href": "/short-term-funding-monitor/datasets/mmf/", "frequency": "Monthly", "short_name": "U.S. Money Market Funds"}, "children": [], "unit": {"display_magnitude": 0, "magnitude": 0, "type": "Volume", "name": "USD", "precision": 2}}}, "MMF-MMF_RP_T_TOT-M": {"timeseries": {"aggregation": [["2026-08-31", 1694927373270.5], ["2026-09-30", 1714824207350.16], ["2026-10-31", 1687742369797.56]]}, "metadata": {"mnemonic": "MMF-MMF_RP_T_TOT-M", "description": {"vintage_approach": "Monthly Revisions - Complete Series", "vintage": "Monthly Revisions - Complete Series", "notes": "", "name": "Money Market Mutual Fund Investments in Repurchase Agreements Backed by U.S. Treasury Securities: Total", "subsetting": "Collateral", "subtype": "Outstanding Volume", "description": "Money market funds' outstanding volume of all repurchase agreements secured by U.S. Treasuries"}, "schedule": {"observation_period": "Single Day", "seasonal_adjustment": "None", "observation_frequency": "Monthly", "start_date": "2010-11-30", "last_update": "2026-11-13 20:12:57"}, "rights": {"description": ""}, "parents": ["MMF-MMF_RP_TOT-M"], "release": {"long_name": "OFR U.S. Money Market Fund Data Release", "href": "/short-term-funding-monitor/datasets/mmf/", "frequency": "Monthly", "short_name": "U.S. Money Market Funds"}, "children": [{"tenor": ["MMF-MMF_RP_T_OO-M", "MMF-MMF_RP_T_LE30-M", "MMF-MMF_RP_T_G30-M"]}], "unit": {"display_magnitude": 0, "magnitude": 0, "type": "Volume", "name": "USD", "precision": 2}}}}"""
 
-    // ------------------------------------------------------------ Volltext-Wecker
+    // ------------------------------------------------------------ Full-text alert
 
     private fun alarm(art: String, angelegt: String, merk: String = "", geprueft: Long = 0L) = PriceAlert(
         "a1", "CRWV", "CoreWeave", 0.0, true, createdAt = LocalDate.parse(angelegt).toEpochDay() * TAG, art = art, merk = merk, gemeldetAm = geprueft,
@@ -375,7 +375,7 @@ class Fassung0712SecQuellenTest {
 
     @Test
     fun trefferJeEinreichungEinmalUndOhneInsiderFormen() {
-        // synthetisch: drei Dokumente einer Einreichung, ein Form 4 und ein Schedule 13G
+        // synthetic: three documents of one submission, one Form 4 and one Schedule 13G
         fun h(id: String, form: String, tag: String) = """{"_id":"$id","_source":{"adsh":"${id.substringBefore(':')}","file_date":"$tag","form":"$form","root_forms":["$form"]}}"""
         val text = """{"hits":{"hits":[${h("0000000001-26-000001:a.htm", "10-K", "2026-11-02")},${h("0000000001-26-000001:ex1.htm", "10-K", "2026-11-02")},${h("0000000001-26-000001:ex2.htm", "10-K", "2026-11-02")},${h("0000000002-26-000005:x.xml", "4", "2026-11-03")},${h("0000000003-26-000009:p.xml", "SCHEDULE 13G/A", "2026-11-04")},${h("0000000004-26-000003:b.htm", "8-K", "2026-11-20")}]}}"""
         val t = Volltextwecker.treffer(text)
@@ -400,7 +400,7 @@ class Fassung0712SecQuellenTest {
         assertEquals("2026-05-18|0001769628-26-000236", e.neu.merk)
         assertEquals(1.0, e.extra, 0.0)
         assertTrue(e.text, e.text.contains("going concern") && e.text.contains("8-K"))
-        // derselbe Treffer am naechsten Tag: nichts mehr
+        // the same hit the next day: nothing more
         val z = Volltextwecker.pruefen(e.neu, t, 20_001L)
         assertFalse(z.gemeldet)
         assertEquals(20_001L, z.neu.gemeldetAm)
@@ -413,7 +413,7 @@ class Fassung0712SecQuellenTest {
         val e = Volltextwecker.pruefen(a, null, 20_000L)
         assertFalse(e.gemeldet)
         assertEquals(a, e.neu)
-        // abgefragt ohne Treffer (auch bei einem Fehler): der Tag der Pruefung gilt
+        // queried without hits (also on an error): the day of the check applies
         assertEquals(20_000L, Volltextwecker.pruefen(a, emptyList(), 20_000L).neu.gemeldetAm)
     }
 
@@ -441,7 +441,7 @@ class Fassung0712SecQuellenTest {
         val sichtbar = Wertglocke.sichtbar(moeglich, setOf("FT:going concern", "ACHTK"))
         val warn = sichtbar.first { it.gruppe == Wertglocke.Gruppe.WARNZEICHEN }
         assertTrue(warn.arten.toString(), "FT:going concern" in warn.arten && "ACHTK" in warn.arten)
-        // "Alle" schaltet Stichwoerter nicht mit
+        // "All" does not switch keywords along
         assertFalse("FT:going concern" in Wertglocke.fuerAlle(sichtbar))
         assertTrue("ACHTK" in Wertglocke.fuerAlle(sichtbar))
         assertTrue(Wertglocke.alleAn(sichtbar, setOf("ACHTK")).not())
@@ -449,15 +449,15 @@ class Fassung0712SecQuellenTest {
         assertEquals("Stichwort „going concern“", Sec0712Texte.text(true, "ft.art", "going concern"))
     }
 
-    // ------------------------------------------------------------ 6-K und 20-F
+    // ------------------------------------------------------------ 6-K and 20-F
 
     private val tsmBoard = "TSMC Board of Directors Meeting Resolutions HSINCHU, Taiwan, R.O.C., Nov. 10, 2026 The TSMC (TWSE: 2330, NYSE: TSM) Board of Directors today held a meeting, which passed the following resolutions: 1. Approved the 2026 third quarter Business Report and Financial Statements. Third quarter consolidated revenue was NT\$1,494.24 billion and net income was NT\$763.06 billion, with diluted earnings per share of NT\$29.43. 2. Approved the distribution of a NT\$9.0 per share cash dividend for the third quarter of 2026. 5. Approved the investments in (1) Anthropic, PBC at its per share initial public offering price in an amount not to exceed US\$500 million to acquire Anthropic's common shares; and (2) OpenAI Group PBC in an amount not to exceed US\$500 million to acquire OpenAI's preferred stock."
 
     @Test
     fun einordnungNachWendungen() {
-        // echter Text: Beschluesse des Verwaltungsrats von TSMC (6-K vom 10.11.2026), nennt eine Dividende und einen Ausgabepreis, keine Warnwendung
+        // real text: resolutions of TSMC's board (6-K of 10.11.2026), names a dividend and an issue price, no warning phrase
         assertTrue(AuslandStrom.arten(tsmBoard).isEmpty())
-        // synthetisch
+        // synthetic
         assertEquals(setOf(AuslandStrom.Art.ZWEIFEL), AuslandStrom.arten("There is substantial doubt about the Company's ability to continue."))
         assertEquals(
             setOf(AuslandStrom.Art.NOTIERUNG, AuslandStrom.Art.ZUSAMMENLEGUNG),
@@ -490,7 +490,7 @@ class Fassung0712SecQuellenTest {
         assertEquals(2, AuslandStrom.zuLesen(t, emptySet(), heute, 5).size)
         assertEquals(listOf("0001046179-26-000805"), AuslandStrom.zuLesen(t, setOf("0001046179-26-000807"), heute, 5).map { it.adsh })
         assertEquals(1, AuslandStrom.zuLesen(t, emptySet(), heute, 1).size)
-        // aelter als 180 Tage
+        // older than 180 days
         assertTrue(AuslandStrom.zuLesen(t, emptySet(), LocalDate.of(2027, 6, 1), 5).isEmpty())
     }
 
@@ -510,7 +510,7 @@ class Fassung0712SecQuellenTest {
         assertEquals(listOf(AuslandStrom.Art.ZWEIFEL, AuslandStrom.Art.KAPITAL), AuslandStrom.artenVon(z[0]))
     }
 
-    // ------------------------------------------------------------ Form 3 und Beteiligungen
+    // ------------------------------------------------------------ Form 3 and holdings
 
     @Test
     fun form3LiestMelderRolleUndDirekteStuecke() {
@@ -522,7 +522,7 @@ class Fassung0712SecQuellenTest {
         assertEquals("F", e.rolle)
         assertEquals("VP", e.titel)
         assertEquals("2026-06-01", e.tag)
-        // 50.967 direkt gehalten, 3.000 ueber die Ehefrau (indirekt) zaehlen nicht
+        // 50,967 held directly, 3,000 via the spouse (indirect) do not count
         assertEquals(50_967.0, e.n, 0.0)
         assertFalse(e.firma)
     }
@@ -544,7 +544,7 @@ class Fassung0712SecQuellenTest {
         assertNotNull(SecErst.zuPerson(stand, "Chin-Sheng Lu", "2026-01-01"))
         assertNotNull(SecErst.zuPerson(stand, "Lu Chin-Sheng", "2026-01-01"))
         assertNull(SecErst.zuPerson(stand, "Jen-Chau Huang", "2026-01-01"))
-        // vor dem Beginn des Zeitraums
+        // before the start of the period
         assertNull(SecErst.zuPerson(stand, "Chin-Sheng Lu", "2026-06-02"))
         assertEquals(1, SecErst.neue(stand, "2026-05-01").size)
         assertTrue(SecErst.neue(stand, "2026-07-01").isEmpty())
@@ -561,7 +561,7 @@ class Fassung0712SecQuellenTest {
         assertEquals("CoreWeave, Inc.", h[0].emittent)
         assertEquals("1769628", h[0].emittentCik)
         assertFalse(h[0].aktiv)
-        // Die Liste der Meldungen von Nvidia enthaelt diese Meldung; ein Anteil an Nvidia selbst und ein Fremder fallen weg
+        // Nvidia's list of filings contains this filing; a stake in Nvidia itself and a stranger are dropped
         val stand = SecFormen.Stand(halter = h + listOf(
             SecFormen.Halter("x-1", "NVIDIA Corporation", 2.0, 1.0, false, false, "", "2026-01-01", "NVIDIA CORP", "1045810"),
             SecFormen.Halter("x-2", "Vanguard Group Inc", 9.0, 1.0, false, false, "", "2026-01-01", "NVIDIA CORP", "1045810"),
@@ -592,7 +592,7 @@ class Fassung0712SecQuellenTest {
 
     @Test
     fun werKauftGerade() {
-        // synthetisch: Kaeufe und Verkaeufe von Insidern, dazu die 13D aus dem echten Dokument
+        // synthetic: insider buys and sales, plus the 13D from the real document
         val g = listOf(
             geschaeft("1", "Anna Beispiel", true, 1_200_000.0, "2026-11-20"),
             geschaeft("2", "Anna Beispiel", true, 300_000.0, "2026-11-25"),
@@ -611,11 +611,11 @@ class Fassung0712SecQuellenTest {
         assertEquals(45.1, z.aktiv[0].anteil, 0.0)
         assertFalse(z.leer)
         assertTrue(SecErst.kaeufer(emptyList(), emptyList(), "", "2026-09-08").leer)
-        // die Firma selbst ist kein Aktivist ihrer eigenen Aktie
+        // the company itself is not an activist of its own stock
         assertTrue(SecErst.kaeufer(emptyList(), h, "EEME Energy SPV I, LLC", "2026-09-08").aktiv.none { it.name.startsWith("EEME") })
     }
 
-    // ------------------------------------------------------------ Geldmarktfonds
+    // ------------------------------------------------------------ Money market funds
 
     @Test
     fun geldmarktfondsAusDenMonatsreihenDesOfr() {
@@ -638,10 +638,10 @@ class Fassung0712SecQuellenTest {
     fun geldmarktfondsOhneStimmigeReihenGibtNichts() {
         assertNull(Geldmarktfonds.lesen("{}"))
         assertNull(Geldmarktfonds.lesen("kein json"))
-        // synthetisch: Repo und Treasuries zusammen groesser als das Gesamtvermoegen
+        // synthetic: repo and Treasuries together larger than total assets
         val falsch = """{"MMF-MMF_TOT-M":{"timeseries":{"aggregation":[["2026-10-31",1000.0e9]]}},"MMF-MMF_RP_TOT-M":{"timeseries":{"aggregation":[["2026-10-31",700.0e9]]}},"MMF-MMF_T_TOT-M":{"timeseries":{"aggregation":[["2026-10-31",500.0e9]]}}}"""
         assertNull(Geldmarktfonds.lesen(falsch))
-        // der juengste Monat, den alle drei Reihen haben
+        // the latest month that all three series have
         val teil = """{"MMF-MMF_TOT-M":{"timeseries":{"aggregation":[["2026-09-30",1000.0e9],["2026-10-31",1100.0e9]]}},"MMF-MMF_RP_TOT-M":{"timeseries":{"aggregation":[["2026-09-30",300.0e9]]}},"MMF-MMF_T_TOT-M":{"timeseries":{"aggregation":[["2026-09-30",400.0e9]]}}}"""
         val s = Geldmarktfonds.lesen(teil)!!
         assertEquals("2026-09-30", s.datum)
@@ -658,7 +658,7 @@ class Fassung0712SecQuellenTest {
 
     // ------------------------------------------------------------ Form ADV
 
-    // Auszug aus ia120126.csv (SEC, 01.12.2026) auf die gelesenen Spalten gekuerzt; Werte unveraendert
+    // Excerpt from ia120126.csv (SEC, 01.12.2026) shortened to the columns read; values unchanged
     private val advKopf = "CIK#,Organization CRD#,SEC#,Primary Business Name,Legal Name,Main Office City,Main Office State,Main Office Country,Latest ADV Filing Date,5A,5F(2)(c)," +
         ('a'..'n').joinToString(",") { "5D($it)(1)" }
     private val advCsv = advKopf + "\r\n" +
@@ -689,14 +689,14 @@ class Fassung0712SecQuellenTest {
 
     @Test
     fun advZeileNachNamenWennDieCikNichtStimmt() {
-        // 13F-Melder "Pershing Square" hat eine andere CIK als der Berater
+        // 13F filer "Pershing Square" has a different CIK than the adviser
         val ziele = listOf(AdvManager.Ziel("2026053", listOf("Pershing Square", "Bill Ackman")))
         val e = AdvManager.lesen(StringReader(advCsv), ziele).getValue("2026053")
         assertEquals("name", e.treffer)
         assertEquals("132982", e.crd)
         assertEquals(25_061_606_673.0, e.raum, 0.0)
         assertEquals(6, e.kunden)
-        // ohne passenden Namen kein Eintrag (Berkshire ist kein Berater)
+        // without a matching name no entry (Berkshire is not an adviser)
         assertTrue(AdvManager.lesen(StringReader(advCsv), listOf(AdvManager.Ziel("1067983", listOf("Berkshire Hathaway Inc", "Warren Buffett")))).isEmpty())
     }
 
@@ -716,7 +716,7 @@ class Fassung0712SecQuellenTest {
 
     @Test
     fun advDateiAdresseUndIapdLink() {
-        // echte Verweise der Seite (07.12.2026); die Datei der Ausnahme-Berater (exempt) gilt nicht
+        // real links of the page (07.12.2026); the file of the exempt advisers does not count
         val html = """<a href="/files/investment/data/other/information-about-registered-investment-advisers-exempt-reporting-advisers/ia120126-exempt.zip">x</a>
             <a href="/files/investment/data/other/information-about-registered-investment-advisers-exempt-reporting-advisers/ia120126.zip">y</a>
             <a href="/files/investment/data/other/information-about-registered-investment-advisers-exempt-reporting-advisers/ia110226-registered.zip">z</a>"""

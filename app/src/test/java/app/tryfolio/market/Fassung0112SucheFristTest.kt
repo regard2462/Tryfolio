@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.86: Zusatzsuchen neben Yahoo halten die Suche nicht auf (vorher bis 24 s, wenn Yahoo nach einer Sekunde antwortete)
+// 0.86: additional searches next to Yahoo do not hold up the search (previously up to 24 s when Yahoo answered after one second)
 class Fassung0112SucheFristTest {
 
     @Test fun fertigeTrefferStehenSofort() = runBlocking {
@@ -31,7 +31,7 @@ class Fassung0112SucheFristTest {
 
     @Test fun ohneYahooTrefferWirdBisZurGrenzeGewartet() = runBlocking {
         val z = async { delay(250); listOf("MOEX:GAZP") }
-        // Yahoo ohne Treffer: die Zusatzsuche hat bis externMs, die Gnade gilt nicht
+        // Yahoo without hits: the additional search has until externMs, the grace period does not apply
         assertEquals(listOf("MOEX:GAZP"), SucheFrist.abwarten(z, false, 0, externMs = 2_000, gnadeMs = 50))
     }
 

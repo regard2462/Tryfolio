@@ -12,8 +12,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Faellt eine Quelle der Modelle aus, ist der Stand vorlaeufig: nie als fertig gemerkt, und ein frueherer voller Stand bleibt erhalten
-// (Nvidia stand einmal mit elf, einmal mit sechs Modellen da).
+// If a source of the models fails, the state is provisional: never remembered as finished, and an earlier full state is kept
+// (Nvidia once appeared with eleven, once with six models).
 class ModelldatenlageTest {
     @After fun ende() { ModellRohSpeicher.leeren(); Historie078Abruf.zuruecksetzen() }
 
@@ -45,7 +45,7 @@ class ModelldatenlageTest {
         assertEquals(Modelldatenlage.NACHLADEN_MS.sorted(), Modelldatenlage.NACHLADEN_MS.toList())
     }
 
-    // Eine Sperre der SEC loest zehn Minuten Ruhe aus: kein weiterer Abruf, und der Wert gilt als ausgefallen
+    // A block by the SEC triggers ten minutes of silence: no further fetch, and the security counts as failed
     @Test fun nachEinerSperreRuhtDieSec() = runBlocking {
         Historie078Abruf.secPauseMs = 0L; Historie078Abruf.secRueckoffMs = 0L
         var anfragen = 0

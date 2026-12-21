@@ -11,7 +11,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-// Raster Jahr mal Monat: Monatsrenditen aus Kursreihen, Jahresrendite, Luecken, Zeitzone, fertige Monatswerte, Texte.
+// Grid year by month: monthly returns from price series, annual return, gaps, time zone, finished monthly values, texts.
 class Fassung109MonatsrasterTest {
 
     private fun t(j: Int, m: Int, d: Int) = LocalDate.of(j, m, d).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -20,7 +20,7 @@ class Fassung109MonatsrasterTest {
         val r = Monatsraster.aus(
             listOf(t(2023, 12, 29) to 100.0, t(2024, 1, 15) to 50.0, t(2024, 1, 31) to 110.0, t(2024, 2, 29) to 99.0, t(2024, 3, 28) to 108.9),
         )!!
-        // Dezember 2023 steht allein: ohne Bezugskurs, kein Jahr 2023 im Raster
+        // December 2023 stands alone: without reference price, no year 2023 in the grid
         assertEquals(listOf(2024), r.zeilen.map { it.jahr })
         val z = r.zeilen[0]
         assertEquals(0.1, z.monate[0]!!, 1e-12)
@@ -37,7 +37,7 @@ class Fassung109MonatsrasterTest {
         val spaet = Monatsraster.aus(listOf(t(2024, 1, 10) to 100.0, t(2024, 1, 31) to 105.0, t(2024, 2, 29) to 115.5))
         assertNull(spaet!!.zeilen[0].monate[0])
         assertEquals(0.1, spaet.zeilen[0].monate[1]!!, 1e-12)
-        // Ohne Januar keine Jahresrendite
+        // Without January no annual return
         assertNull(spaet.zeilen[0].rendite)
     }
 
@@ -48,7 +48,7 @@ class Fassung109MonatsrasterTest {
         assertEquals(listOf(2024, 2023), r.zeilen.map { it.jahr })
         assertEquals(0.1, r.zeilen[1].monate[11]!!, 1e-12)
         assertEquals(0.1, r.zeilen[0].monate[0]!!, 1e-12)
-        // Februar bis November 2024 fehlen, Dezember hat keinen Vormonat: leer, Jahresrendite nur aus dem Januar
+        // February to November 2024 are missing, December has no previous month: empty, annual return from January only
         assertNull(r.zeilen[0].monate[11])
     }
 
@@ -62,7 +62,7 @@ class Fassung109MonatsrasterTest {
     }
 
     @Test fun zeitzoneVerschiebtDenMonat() {
-        // 31.01. 23:30 UTC ist in Zuerich schon der 1.2.
+        // 31.01. 23:30 UTC is already 1.2. in Zurich
         val reihe = listOf(
             t(2023, 12, 29) + 0L to 100.0, t(2024, 1, 31) + 23L * 3_600_000L + 30L * 60_000L to 110.0,
             t(2024, 2, 29) to 99.0, t(2024, 3, 28) to 108.9,
@@ -77,7 +77,7 @@ class Fassung109MonatsrasterTest {
         assertNull(Monatsraster.aus(emptyList()))
         assertNull(Monatsraster.aus(listOf(t(2024, 1, 2) to 100.0)))
         assertNull(Monatsraster.aus(listOf(t(2024, 1, 2) to 0.0, t(2024, 2, 1) to Double.NaN)))
-        // Unsortiert
+        // Unsorted
         val r = Monatsraster.aus(listOf(t(2024, 2, 29) to 110.0, t(2024, 1, 2) to 100.0, t(2024, 1, 31) to 100.0))!!
         assertEquals(0.0, r.zeilen[0].monate[0]!!, 1e-12)
         assertEquals(0.1, r.zeilen[0].monate[1]!!, 1e-12)

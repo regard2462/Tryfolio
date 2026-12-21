@@ -12,10 +12,10 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Copytrading: mitgelieferte 13F-Daten, Musterportfolios und ihre Kennzahlen, Kuerzel fuer Yahoo.
+// Copy trading: shipped 13F data, model portfolios and their metrics, tickers for Yahoo.
 class CopytradingTest {
 
-    // Datei aus assets/, egal ob der Test im Android- oder im Desktop-Modul laeuft.
+    // File from assets/, no matter whether the test runs in the Android or the desktop module.
     private fun asset(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
 
@@ -30,7 +30,7 @@ class CopytradingTest {
             assertTrue(inv.id, inv.quartale.zipWithNext().all { (a, b) -> a.stichtag > b.stichtag })
             assertTrue(inv.id, inv.stilDe.isNotBlank() && inv.stilEn.isNotBlank())
             assertTrue(inv.id, inv.cik.length == 10)
-            // Gewichte zum Nachbilden: nur Aktien mit Kuerzel, Summe 1
+            // Weights for replicating: only stocks with a ticker, sum 1
             val w = Investoren.gewichte(inv, 10)
             assertTrue(inv.id, w.size in 1..10)
             assertEquals(1.0, w.sumOf { it.second }, 1e-9)
@@ -38,9 +38,9 @@ class CopytradingTest {
         val buffett = alle.first { it.id == "buffett" }
         assertEquals("2026-09-30", buffett.aktuell!!.stichtag)
         assertTrue(buffett.aktuell!!.positionen.any { it.kuerzel == "AAPL" })
-        // Vollstaendig erfasste Meldungen: Summe der Positionen = gemeldeter Gesamtwert
+        // Fully captured filings: sum of the positions = reported total value
         assertEquals(buffett.aktuell!!.summe, buffett.aktuell!!.positionen.sumOf { it.wert }, 1.0)
-        // Bridgewater ist nur mit den groessten Positionen erfasst: Anteile beziehen sich auf den Gesamtwert
+        // Bridgewater is only captured with the largest positions: shares refer to the total value
         val dalio = alle.first { it.id == "dalio" }
         assertTrue(dalio.aktuell!!.positionen.sumOf { it.wert } < dalio.aktuell!!.summe)
     }
@@ -88,7 +88,7 @@ class CopytradingTest {
 
     @Test
     fun strategyFiguresFromPrices() {
-        // Zwei ETFs ueber zwei Jahre: A steigt gleichmaessig um 10 % im Jahr, B bleibt gleich und faellt einmal um 20 %
+        // Two ETFs over two years: A rises steadily by 10 % a year, B stays the same and falls once by 20 %
         val start = LocalDate.parse("2024-01-01")
         val tage = (0 until 731).map { start.plusDays(it.toLong()) }
         val a = tage.mapIndexed { i, d -> Candle(tag(d.toString()), 0.0, 0.0, 0.0, Math.pow(1.10, i / 365.0)) }
@@ -100,7 +100,7 @@ class CopytradingTest {
         assertTrue(mix.maxVerlust < -0.08 && mix.maxVerlust > -0.12)
         assertEquals(listOf(2024, 2025), mix.jahre.map { it.first })
         assertTrue(mix.verlauf.size > 100)
-        // Fehlt ein ETF, gibt es keine Kennzahlen
+        // If an ETF is missing, there are no metrics
         assertNull(Strategien.kennzahlen(mapOf("A" to a), listOf("A" to 0.5, "B" to 0.5), tag("2026-01-01")))
     }
 
@@ -115,7 +115,7 @@ class CopytradingTest {
         assertEquals(schluessel, CopyRouten.schluessel(CopyRouten.person(schluessel)))
         assertEquals("Apple Inc.", CopyRouten.name(null, "Apple Inc."))
         assertEquals("Warner Bros Discovery INC", CopyRouten.name(null, "WARNER BROS DISCOVERY INC"))
-        // Zusaetze zur Papierart fallen weg, die Aktienklasse bleibt
+        // Suffixes for the security type are dropped, the share class stays
         assertEquals("Alphabet Inc. Class A", CopyRouten.name(null, "Alphabet Inc. - Class A Common Stock"))
         assertEquals("Intel Corporation", CopyRouten.name(null, "Intel Corporation - Common Stock"))
         assertEquals("AllianceBernstein Holding L.P.", CopyRouten.name(null, "AllianceBernstein Holding L.P. Units"))

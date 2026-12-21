@@ -7,34 +7,34 @@ import app.tryfolio.data.MITTEILUNG_EIGENE_WICHTIGE
 import app.tryfolio.data.MITTEILUNG_QUELLEN
 import app.tryfolio.market.Rss
 
-// Eigene Feeds der Nachrichtenseite (5.96): jeder Feed fasst gewaehlte Quellen der App und eigene
-// RSS- oder Atom-Zugaenge zu einer eigenen Kategorie zusammen. Gespeichert wird als Text mit einer
-// Zeile je Datensatz, Felder durch Tabulator: F mit Kennung, Name und Melden-Flag beginnt einen
-// Feed, Q nennt eine gewaehlte Quelle der App, Z einen eigenen Zugang des zuletzt begonnenen Feeds.
+// Own feeds of the news page (5.96): each feed combines selected sources of the app and own
+// RSS or Atom feeds into its own category. Stored as text with one
+// line per record, fields separated by tabs: F with identifier, name and notify flag begins a
+// feed, Q names a selected source of the app, Z an own feed source of the last started feed.
 object EigenerFeed {
 
-    // Grenzen und Laengen der eigenen Feeds.
+    // Limits and lengths of the own feeds.
     const val MAX_FEEDS = 12
     const val MAX_ZUGAENGE = 20
     const val MAX_NAME = 40
     const val MAX_ADRESSE = 400
 
-    // Schluesselpraefix der Zugaenge als Rss.Quelle
+    // Key prefix of the own sources as Rss.Quelle
     const val PRAEFIX = "feed:"
 
-    // Eigener Zugang: Adresse eines RSS- oder Atom-Feeds mit Anzeigename.
+    // Own source: address of an RSS or Atom feed with display name.
     data class Zugang(val titel: String, val adresse: String)
 
-    // Eigener Feed: Kennung, Name, gewaehlte Quellen der App, eigene Zugaenge und Melden-Flag fuer Mitteilungen.
+    // Own feed: identifier, name, selected sources of the app, own sources and notify flag for notifications.
     data class Feed(
         val kennung: String, val name: String, val quellen: List<String> = emptyList(),
         val zugaenge: List<Zugang> = emptyList(), val melden: Boolean = true,
     )
 
-    // Tabulator und Zeilenumbrueche durch Leerzeichen ersetzen, damit der Speichertext zeilenweise bleibt.
+    // Replace tabs and line breaks with spaces so that the storage text stays line-based.
     private fun sauber(s: String): String = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
-    // Speichertext der Feeds: je Zeile ein Datensatz, Felder durch Tabulator.
+    // Storage text of the feeds: one record per line, fields separated by tabs.
     fun text(feeds: List<Feed>): String {
         val zeilen = mutableListOf<String>()
         for (f in feeds) {
@@ -45,7 +45,7 @@ object EigenerFeed {
         return zeilen.joinToString("\n")
     }
 
-    // Speichertext lesen. Kaputte Zeilen bleiben wirkungslos, ungueltige Feeds und Zugaenge fallen weg.
+    // Read the storage text. Broken lines have no effect, invalid feeds and sources are dropped.
     fun lesen(text: String): List<Feed> {
         val feeds = mutableListOf<Feed>()
         val kennungen = HashSet<String>()
@@ -86,7 +86,7 @@ object EigenerFeed {
         return feeds
     }
 
-    // Neue Kennung aus der Zeit in Basis 36, noetigenfalls mit Anhang bis sie noch frei ist.
+    // New identifier from the time in base 36, if necessary with a suffix until it is still free.
     fun neueKennung(feeds: List<Feed>, jetzt: Long): String {
         val vergeben = feeds.mapTo(HashSet()) { it.kennung }
         var k = "f" + jetzt.toString(36)
@@ -98,7 +98,7 @@ object EigenerFeed {
         return k
     }
 
-    // Feed fuer das Speichern bereinigen: Name gekuerzt, Quellen und Zugaenge ohne Leere und Dubletten.
+    // Clean up a feed for saving: name shortened, sources and own sources without empties and duplicates.
     fun bereinigt(feed: Feed): Feed {
         val zugaenge = mutableListOf<Zugang>()
         for (z in feed.zugaenge) {
@@ -113,11 +113,11 @@ object EigenerFeed {
         )
     }
 
-    // Ob der Feed uebernommen werden kann: Name vorhanden und mindestens eine Quelle oder ein Zugang.
+    // Whether the feed can be accepted: name present and at least one source or one own source.
     fun gueltig(feed: Feed): Boolean =
         feed.name.trim().isNotEmpty() && (feed.quellen.isNotEmpty() || feed.zugaenge.isNotEmpty())
 
-    // Feed bereinigt uebernehmen: gleiche Kennung an derselben Stelle ersetzen, sonst hinten anhaengen.
+    // Accept the feed cleaned up: replace the same identifier at the same position, otherwise append at the end.
     fun speichern(feeds: List<Feed>, feed: Feed): List<Feed> {
         val b = bereinigt(feed)
         if (!gueltig(b)) return feeds
@@ -130,39 +130,39 @@ object EigenerFeed {
         return if (feeds.size < MAX_FEEDS) feeds + b else feeds
     }
 
-    // Feed mit dieser Kennung wegnehmen.
+    // Remove the feed with this identifier.
     fun entfernen(feeds: List<Feed>, kennung: String): List<Feed> = feeds.filter { it.kennung != kennung }
 
-    // Laenge des Namens eines Zugangs
+    // Length of the name of an own source
     const val MAX_ZUGANG_NAME = 80
 
-    // Zugang mit neuem Namen: bereinigt und gekuerzt, ein leerer Name bleibt leer (die Anzeige nimmt dann den Rechner der Adresse).
+    // Own source with a new name: cleaned and shortened, an empty name stays empty (the display then uses the host of the address).
     fun umbenannt(z: Zugang, name: String): Zugang = z.copy(titel = sauber(name).trim().take(MAX_ZUGANG_NAME))
 
-    // Zugang anhaengen: gleiche Adresse nur einmal, Titel bereinigt, hoechstens MAX_ZUGAENGE Zugaenge.
+    // Append an own source: the same address only once, title cleaned, at most MAX_ZUGAENGE sources.
     fun mitZugang(feed: Feed, z: Zugang): Feed {
         if (feed.zugaenge.any { it.adresse == z.adresse } || feed.zugaenge.size >= MAX_ZUGAENGE) return feed
         return feed.copy(zugaenge = feed.zugaenge + Zugang(sauber(z.titel).trim().take(80), z.adresse))
     }
 
-    // Adresspruefung beim Hinzufuegen eines Zugangs
+    // Address check when adding an own source
     enum class Fehler { LEER, SCHEMA, ZUGANGSDATEN, UNGUELTIG }
 
-    // Bereinigte Adresse oder Fehler, genau eins von beiden ist gesetzt.
+    // Cleaned address or error, exactly one of the two is set.
     data class Adresse(val adresse: String?, val fehler: Fehler?)
 
-    // Muster fuer ein Schema wie javascript: am Anfang, Leerraum und ein einzelnes Label eines Hosts.
+    // Patterns for a scheme like javascript: at the start, whitespace and a single label of a host.
     private val SCHEMA_ANFANG = Regex("""^[A-Za-z][A-Za-z0-9+.-]*:""")
     private val LEERRAUM = Regex("""\s""")
     private val LABEL = Regex("""^[\p{L}0-9-]{1,63}$""")
 
-    // Namen von Anfrageparametern, die Zugangsdaten enthalten
+    // Names of query parameters that contain credentials
     private val ZUGANGS_NAMEN = setOf(
         "password", "passwort", "pass", "pwd", "token", "access_token", "auth", "auth_token",
         "apikey", "api_key", "api-key", "key", "secret", "client_secret", "session", "sid",
     )
 
-    // Adresse pruefen und bereinigen: nur http und https, vollstaendiger Host, ohne Zugangsdaten.
+    // Check and clean an address: only http and https, complete host, without credentials.
     fun adresse(eingabe: String): Adresse {
         val e = eingabe.trim()
         if (e.isEmpty() || e.equals("http://", true) || e.equals("https://", true)) return Adresse(null, Fehler.LEER)
@@ -215,12 +215,12 @@ object EigenerFeed {
         return Adresse(schema + "://" + hostKlein + (if (port.isEmpty()) "" else ":$port") + pfad, null)
     }
 
-    // Muster fuer das Ende des Feedkopfes, den Bildblock und den Titel darin.
+    // Patterns for the end of the feed header, the image block and the title inside it.
     private val EINTRAG_ANFANG = Regex("<item|<entry", RegexOption.IGNORE_CASE)
     private val BILD_BLOCK = Regex("""<image[^>]*>[\s\S]*?</image>""", RegexOption.IGNORE_CASE)
     private val TITEL_BLOCK = Regex("""<title[^>]*>([\s\S]*?)</title>""", RegexOption.IGNORE_CASE)
 
-    // Titel des Feeds: erstes title-Element vor dem ersten Eintrag, ohne den Titel des Bilds.
+    // Title of the feed: first title element before the first entry, without the title of the image.
     fun feedTitel(xml: String): String {
         val grenze = EINTRAG_ANFANG.find(xml)?.range?.first ?: xml.length
         val kopf = xml.substring(0, grenze)
@@ -229,15 +229,15 @@ object EigenerFeed {
         return Rss.klartext(titel).trim().take(80)
     }
 
-    // Wurzelelement eines Feeds: rss, feed (Atom) oder rdf:RDF am Anfang des Textes, ohne Kopf und Kommentare davor
+    // Root element of a feed: rss, feed (Atom) or rdf:RDF at the start of the text, without prolog and comments before it
     private val FEED_WURZEL = Regex("""^\s*(<\?xml[^>]*\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*|<\?xml-stylesheet[^>]*\?>\s*)*<(rss|feed|rdf:RDF)[\s>]""", RegexOption.IGNORE_CASE)
 
-    // Ob der Text ein RSS- oder Atom-Feed ist, auch ohne Eintraege (ein leerer Feed ist ein gueltiger Feed).
+    // Whether the text is an RSS or Atom feed, even without entries (an empty feed is a valid feed).
     fun istFeedText(xml: String): Boolean = FEED_WURZEL.containsMatchIn(xml.trimStart('\uFEFF').take(4000))
 
-    // Entdeckung (0.88): Gibt es unter der Eingabe keinen Feed, sucht die App auf der Seite selbst. Zuerst die Verweise im Kopf der
-    // Seite (link rel=alternate mit Typ RSS, Atom oder XML), danach ein paar gebraeuchliche Pfade, hoechstens MAX_KANDIDATEN
-    // Adressen. Adressen auf einem anderen Rechner zaehlen nur mit https. Reine Rechnung, der Abruf steht in NewsRepository.
+    // Discovery (0.88): if there is no feed under the input, the app searches on the page itself. First the links in the head of the
+    // page (link rel=alternate with type RSS, Atom or XML), then a few common paths, at most MAX_KANDIDATEN
+    // addresses. Addresses on another host only count with https. Pure computation, the fetch is in NewsRepository.
     const val MAX_KANDIDATEN = 6
     const val MAX_HTML = 200_000
     private val GEBRAEUCHLICHE_PFADE = listOf("/feed/", "/feed", "/rss.xml", "/rss", "/feed.xml", "/atom.xml")
@@ -253,7 +253,7 @@ object EigenerFeed {
         return aus
     }
 
-    // href gegen die Seite aufloesen: absolut, ohne Schema (//host/pfad), ab Wurzel (/pfad) oder relativ zum Pfad der Seite.
+    // Resolve href against the page: absolute, without scheme (//host/pfad), from the root (/pfad) or relative to the page's path.
     internal fun aufgeloest(basis: String, href: String): String? {
         val h = href.trim().replace("&amp;", "&")
         if (h.isEmpty()) return null
@@ -273,8 +273,8 @@ object EigenerFeed {
         }
     }
 
-    // Adressen, unter denen ein Feed liegen koennte, in der Reihenfolge des Abrufs. eingabe ist die gepruefte Adresse der Seite,
-    // html ihr Text (hoechstens MAX_HTML Zeichen werden gelesen).
+    // Addresses under which a feed could be, in fetch order. eingabe is the checked address of the page,
+    // html its text (at most MAX_HTML characters are read).
     fun kandidaten(eingabe: String, html: String): List<String> {
         val seite = adresse(eingabe).adresse ?: return emptyList()
         val host = hostVon(seite)
@@ -292,7 +292,7 @@ object EigenerFeed {
         gesehen += normal(seite)
         for (k in verweise + pfade) {
             val sauber = adresse(k).adresse ?: continue
-            // Anderer Rechner nur ueber https
+            // Another host only via https
             if (hostVon(sauber) != host && !sauber.startsWith("https://")) continue
             if (!gesehen.add(normal(sauber))) continue
             aus += sauber
@@ -304,19 +304,19 @@ object EigenerFeed {
     private fun hostVon(adresse: String): String =
         adresse.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore(':').lowercase().removePrefix("www.")
 
-    // Ob die Antwort eine Webseite ist (und nicht Feed oder Fehlertext): nur dort lohnt die Suche nach Verweisen.
+    // Whether the response is a web page (and not a feed or error text): only there is searching for links worthwhile.
     fun istSeite(text: String): Boolean {
         val kopf = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').take(2000).lowercase()
         return kopf.startsWith("<!doctype html") || kopf.contains("<html")
     }
 
-    // Ob die Antwort eine Sperre gegen automatische Abrufe ist (HTTP 401, 403, 429). Die App umgeht sie nie.
+    // Whether the response is a block against automated requests (HTTP 401, 403, 429). The app never circumvents it.
     fun abgewiesen(status: Int): Boolean = status == 401 || status == 403 || status == 429
 
-    // Ob die Quelle ein eigener Zugang ist.
+    // Whether the source is an own source.
     fun istZugang(q: Rss.Quelle): Boolean = q.schluessel.startsWith(PRAEFIX)
 
-    // Adresse zum Vergleich: ohne Schema, Host klein ohne fuehrendes www., ohne abschliessenden Schraegstrich.
+    // Address for comparison: without scheme, host lowercase without leading www., without trailing slash.
     private fun normal(adresse: String): String {
         var a = adresse
         val trenner = a.indexOf("://")
@@ -330,13 +330,13 @@ object EigenerFeed {
         return if (ganz.endsWith("/")) ganz.dropLast(1) else ganz
     }
 
-    // Erste feste Quelle, die diese Adresse abruft: Schema, www. und abschliessender Schraegstrich sind egal.
+    // First fixed source that fetches this address: scheme, www. and trailing slash do not matter.
     fun eingebautZu(adresse: String, quellen: List<Rss.Quelle>): Rss.Quelle? {
         val gesucht = normal(adresse)
         return quellen.firstOrNull { !istZugang(it) && normal(it.adresse) == gesucht }
     }
 
-    // Zugaenge aller Feeds als Abrufquellen: jede Adresse nur einmal und nur, wenn es sie nicht schon gibt.
+    // Own sources of all feeds as fetch sources: each address only once and only if it does not already exist.
     fun quellen(feeds: List<Feed>, vorhandene: List<Rss.Quelle>): List<Rss.Quelle> {
         val ergebnis = mutableListOf<Rss.Quelle>()
         val gesehen = HashSet<String>()
@@ -359,7 +359,7 @@ object EigenerFeed {
         return ergebnis
     }
 
-    // Schluessel, deren Eintraege der Feed anzeigt: die gewaehlten plus je Zugang die passende Quelle.
+    // Keys whose entries the feed displays: the selected ones plus the matching source per own source.
     fun schluessel(feed: Feed, quellen: List<Rss.Quelle>): Set<String> {
         val ergebnis = HashSet<String>()
         ergebnis.addAll(feed.quellen)
@@ -370,7 +370,7 @@ object EigenerFeed {
         return ergebnis
     }
 
-    // Meldungen des Feeds: Eintraege seiner Schluessel, ohne Dubletten, neueste zuerst, ohne Zeit am Ende.
+    // Items of the feed: entries of its keys, without duplicates, newest first, without time at the end.
     fun eintraege(alle: List<Rss.Eintrag>, feed: Feed, quellen: List<Rss.Quelle>): List<Rss.Eintrag> {
         val gesucht = schluessel(feed, quellen)
         val ids = HashSet<String>()
@@ -387,27 +387,27 @@ object EigenerFeed {
         return eigene.filter { it.zeit > 0 }.sortedByDescending { it.zeit } + eigene.filter { it.zeit <= 0 }
     }
 
-    // Gewaehlte Schluessel ohne Quelle: unter Quellen ausgeschaltet oder nicht mehr dabei.
+    // Selected keys without a source: switched off under sources or no longer included.
     fun fehlend(feed: Feed, quellen: List<Rss.Quelle>): List<String> {
         val da = quellen.mapTo(HashSet()) { it.schluessel }
         return feed.quellen.filter { it !in da }
     }
 
-    // Fuer Mitteilungen gewaehlte Schluessel aus dem Speichertext, je Zeile einer.
+    // Keys selected for notifications from the storage text, one per line.
     fun meldeQuellen(text: String): Set<String> =
         text.lines().map { it.trim() }.filter { it.isNotEmpty() }.toCollection(LinkedHashSet())
 
-    // Speichertext der gewaehlten Schluessel: sortiert, je Zeile einer, ohne Umbrueche im Schluessel.
+    // Storage text of the selected keys: sorted, one per line, without line breaks in the key.
     fun meldeQuellenText(schluessel: Collection<String>): String =
         schluessel.map { sauber(it).trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString("\n")
 
-    // Ob die Stufe die wichtigen Meldungen benoetigt: wichtige, eigene_wichtige und unbekannte Stufen.
+    // Whether the level needs the important items: wichtige, eigene_wichtige and unknown levels.
     fun brauchtWichtige(stufe: String): Boolean =
         stufe != MITTEILUNG_AUS && stufe != MITTEILUNG_ALLE && stufe != MITTEILUNG_EIGENE && stufe != MITTEILUNG_QUELLEN
 
-    // Welche frischen Schlagzeilen eine Mitteilung ausloese (5.96). frisch: neue Schlagzeilen in ihrer Reihenfolge,
-    // wichtige: Kennungen der wichtigen, feeds/quellen: eigene Feeds und die abgerufenen Quellen, gewaehlt: Schluessel
-    // fuer MITTEILUNG_QUELLEN. Die Reihenfolge von frisch bleibt.
+    // Which fresh headlines would trigger a notification (5.96). frisch: new headlines in their order,
+    // wichtige: identifiers of the important ones, feeds/quellen: own feeds and the fetched sources, gewaehlt: keys
+    // for MITTEILUNG_QUELLEN. The order of frisch is kept.
     fun zuMelden(frisch: List<Rss.Eintrag>, stufe: String, wichtige: Set<String>, feeds: List<Feed>, quellen: List<Rss.Quelle>, gewaehlt: Set<String>): List<Rss.Eintrag> {
         val eigeneSchluessel = feeds.filter { it.melden }.flatMap { schluessel(it, quellen) }.toHashSet()
         return frisch.filter { e ->

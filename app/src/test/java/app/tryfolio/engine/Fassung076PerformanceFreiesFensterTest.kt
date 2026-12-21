@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.ZoneOffset
 
-// Freies Fenster im Performance-Werkzeug rechnet wie ein festes Fenster mit denselben Grenzen.
+// Free window in the performance tool computes like a fixed window with the same limits.
 class Fassung076PerformanceFreiesFensterTest {
     private val h = 3_600_000L
     private val tag = 24 * h
@@ -47,7 +47,7 @@ class Fassung076PerformanceFreiesFensterTest {
     @Test
     fun anfangsbestandAmVonTagIstStartwert() {
         val e = Performanceanalyse.berechnenTage(reihe, buchungen, cash, 13, 15, jetzt, ZoneOffset.UTC)!!
-        // Am 13. um 0 Uhr: 500 Cash plus Wertpapiere vom 12. (550)
+        // On the 13th at 0 o'clock: 500 cash plus securities of the 12th (550)
         assertEquals(500.0 + 550.0, e.bilanz.anfang, 1e-9)
         assertEquals(100.0, e.bilanz.einlagen, 1e-9)
         assertEquals(500.0 + 100.0 + 7.5 + 605.0, e.bilanz.ende, 1e-9)

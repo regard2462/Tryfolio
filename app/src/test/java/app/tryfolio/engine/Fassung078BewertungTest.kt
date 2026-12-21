@@ -13,7 +13,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Levermann-Punkte, Typ nach Lynch, faires KGV und Ertragswert ohne Wachstum.
+// Levermann points, Lynch type, fair P/E and earnings power value without growth.
 class Fassung078BewertungTest {
 
     private fun kerze(tag: LocalDate, schluss: Double) =
@@ -34,7 +34,7 @@ class Fassung078BewertungTest {
         val e = Levermann.berechne(stark)
         assertEquals(13, e.moeglich)
         assertEquals(13, e.bewertet)
-        // Halbjahr und Jahr beide gut: das Momentum gibt keinen Punkt, alle anderen einen
+        // Half year and year both good: momentum gives no point, all others give one
         assertEquals(0, punkte(e, Kriterium.MOMENTUM))
         assertEquals(12, e.punkte)
         assertEquals(Groesse.GROSS, e.groesse)
@@ -54,7 +54,7 @@ class Fassung078BewertungTest {
         assertEquals(-1, p(stark.copy(ekQuote = 14.0), Kriterium.EK_QUOTE))
         assertEquals(0, p(stark.copy(kgv = 14.0), Kriterium.KGV))
         assertEquals(-1, p(stark.copy(kgv = 16.5), Kriterium.KGV))
-        // Verlust
+        // Loss
         assertEquals(-1, p(stark.copy(kgv = -1.0), Kriterium.KGV))
         assertEquals(-1, p(stark.copy(kgvSchnitt = 30.0), Kriterium.KGV_SCHNITT))
         assertEquals(0, p(stark.copy(zahlen = 0.5), Kriterium.ZAHLEN))
@@ -68,15 +68,15 @@ class Fassung078BewertungTest {
 
     @Test
     fun analystenAlsGegenzeichen() {
-        // Grosser Wert: Kaufempfehlungen kosten den Punkt, Verkaufsempfehlungen geben ihn
+        // Large cap: buy recommendations cost the point, sell recommendations give it
         assertEquals(-1, Levermann.analystenPunkte(1.8, 30, Groesse.GROSS))
         assertEquals(0, Levermann.analystenPunkte(3.0, 30, Groesse.GROSS))
         assertEquals(1, Levermann.analystenPunkte(4.0, 30, Groesse.GROSS))
-        // Kleiner Wert mit wenigen Analysten: ohne Umkehrung; mit vielen wie bei grossen
+        // Small cap with few analysts: no reversal; with many it is as for large caps
         assertEquals(1, Levermann.analystenPunkte(1.8, 5, Groesse.MITTEL_KLEIN))
         assertEquals(-1, Levermann.analystenPunkte(4.5, 3, Groesse.MITTEL_KLEIN))
         assertEquals(-1, Levermann.analystenPunkte(1.8, 6, Groesse.MITTEL_KLEIN))
-        // Ohne Analysten, ohne Groesse oder mit Note ausserhalb der Skala keine Angabe
+        // Without analysts, without size or with a rating outside the scale no value
         assertNull(Levermann.analystenPunkte(2.0, 0, Groesse.GROSS))
         assertNull(Levermann.analystenPunkte(2.0, 10, null))
         assertNull(Levermann.analystenPunkte(0.0, 10, Groesse.GROSS))
@@ -95,7 +95,7 @@ class Fassung078BewertungTest {
         assertEquals(-1, Levermann.umkehrPunkte(listOf(1.0, 0.1, 3.0), Groesse.GROSS))
         assertEquals(0, Levermann.umkehrPunkte(listOf(1.0, -0.1, 3.0), Groesse.GROSS))
         assertNull(Levermann.umkehrPunkte(null, Groesse.GROSS))
-        // Mittlere und kleine Werte: zaehlt als 0, auch ohne Monatswerte
+        // Mid and small caps: counts as 0, even without monthly values
         assertEquals(0, Levermann.umkehrPunkte(null, Groesse.MITTEL_KLEIN))
         assertNull(Levermann.umkehrPunkte(listOf(1.0, 1.0, 1.0), null))
     }
@@ -107,7 +107,7 @@ class Fassung078BewertungTest {
         assertEquals(7, e.kaufAb)
         assertEquals(0, punkte(e, Kriterium.UMKEHR))
         assertEquals(1, punkte(e, Kriterium.MOMENTUM))
-        // 5 aus den Kennzahlen, Zahlen, Revision, Halbjahr, Momentum, Wachstum
+        // 5 from the metrics, earnings, revision, half year, momentum, growth
         assertEquals(10, e.punkte)
         assertEquals(true, e.kauf)
         val schwach = Levermann.berechne(stark.copy(boersenwert = 800e6, note = 3.0, kgv = 20.0, kgvSchnitt = 25.0, kurs6 = 0.0, zahlen = 0.0, revision = 0.0))
@@ -135,11 +135,11 @@ class Fassung078BewertungTest {
         assertNull(leer.kauf)
         assertNull(Levermann.ampel(leer))
         val teil = Levermann.berechne(Levermann.Eingabe(ekRendite = 5.0, kgv = 30.0, boersenwert = 10e9))
-        // Eigenkapitalrendite und KGV; die Umkehr fehlt (grosser Wert ohne Monatswerte)
+        // Return on equity and P/E; the reversal is missing (large cap without monthly values)
         assertEquals(2, teil.bewertet)
         assertEquals(-2, teil.punkte)
         assertNull(punkte(teil, Kriterium.UMKEHR))
-        // Mit elf fehlenden Kriterien gibt es kein Urteil, auch kein ungünstiges: Die Punktzahl allein steht mit dem Vermerk da
+        // With eleven missing criteria there is no verdict, not even an unfavourable one: the score stands alone with the note
         assertNull(Levermann.ampel(teil))
         assertEquals(false, teil.vollstaendig)
     }
@@ -147,20 +147,20 @@ class Fassung078BewertungTest {
     @Test
     fun kursGegenSechsUndZwoelfMonate() {
         val ende = LocalDate.of(2026, 11, 12)
-        // Ein Jahr lang 100, im letzten Halbjahr 120, am Ende 132
+        // 100 for one year, 120 in the last half year, 132 at the end
         val kerzen = (400 downTo 0L).map { ende.minusDays(it) }.filter { it.dayOfWeek.value <= 5 }.map { d ->
             kerze(d, if (d == ende) 132.0 else if (d.isAfter(ende.minusMonths(7))) 120.0 else 100.0)
         }
         assertEquals(10.0, Levermann.kursGegen(kerzen, 6)!!, 1e-9)
         assertEquals(32.0, Levermann.kursGegen(kerzen, 12)!!, 1e-9)
-        // Die Reihe reicht nicht 24 Monate zurueck
+        // The series does not reach back 24 months
         assertNull(Levermann.kursGegen(kerzen, 24))
         assertNull(Levermann.kursGegen(emptyList(), 6))
     }
 
     @Test
     fun dreiMonateGegenDenIndex() {
-        // Monatsenden Juli bis Oktober, der laufende Monat ist November
+        // Month ends July to October, the current month is November
         val tage = listOf(LocalDate.of(2026, 7, 31), LocalDate.of(2026, 8, 31), LocalDate.of(2026, 9, 30), LocalDate.of(2026, 10, 30), LocalDate.of(2026, 11, 12))
         val aktie = tage.zip(listOf(100.0, 101.0, 99.0, 99.0, 105.0)).map { kerze(it.first, it.second) }
         val index = tage.zip(listOf(1000.0, 1020.0, 1020.0, 1030.2, 1000.0)).map { kerze(it.first, it.second) }
@@ -170,7 +170,7 @@ class Fassung078BewertungTest {
         assertEquals((99.0 / 101.0 - 1.0) * 100.0, m[1], 1e-9)
         assertEquals(-1.0, m[2], 1e-9)
         assertEquals(1, Levermann.umkehrPunkte(m, Groesse.GROSS))
-        // Fehlt dem Index ein Monatsende, gibt es keine Angabe
+        // If the index lacks a month end, there is no value
         assertNull(Levermann.umkehrMonate(aktie, index.drop(1)))
     }
 
@@ -178,9 +178,9 @@ class Fassung078BewertungTest {
     fun reaktionAufZahlenGegenIndex() {
         val tag = LocalDate.of(2026, 10, 29)
         val index = listOf(kerze(tag.minusDays(1), 1000.0), kerze(tag, 1010.0), kerze(tag.plusDays(1), 1005.0))
-        // Aktie +4 %, Index +1 %
+        // Stock +4 %, index +1 %
         assertEquals(3.0, Levermann.zahlenGegenIndex(4.0, tag.toEpochDay(), index, ZoneOffset.UTC)!!, 1e-9)
-        // Kein Indexkurs in der Naehe des Tages
+        // No index price near the day
         assertNull(Levermann.zahlenGegenIndex(4.0, tag.plusDays(10).toEpochDay(), index, ZoneOffset.UTC))
         assertNull(Levermann.zahlenGegenIndex(4.0, tag.toEpochDay(), emptyList(), ZoneOffset.UTC))
     }
@@ -188,7 +188,7 @@ class Fassung078BewertungTest {
     @Test
     fun revisionDerSchaetzung() {
         assertEquals(10.0, Levermann.revision(1.10, 1.00)!!, 1e-9)
-        // Verlust wird kleiner: bezogen auf den Betrag eine Verbesserung
+        // Loss gets smaller: an improvement relative to the absolute amount
         assertEquals(50.0, Levermann.revision(-0.10, -0.20)!!, 1e-9)
         assertNull(Levermann.revision(1.0, 0.0))
         assertNull(Levermann.revision(null, 1.0))
@@ -203,17 +203,17 @@ class Fassung078BewertungTest {
 
     @Test
     fun sechsTypen() {
-        // Verlust im letzten Jahr und Gewinn nach Verlust gehen vor Branche und Buchwert
+        // Loss in the last year and profit after a loss take precedence over industry and book value
         assertEquals(Typ.TURNAROUND, lynch(listOf(10.0, 12.0, -3.0), zyklisch = true)!!.typ)
         assertEquals(LynchTyp.Grund.VERLUST_VORJAHR, lynch(listOf(10.0, -4.0, 2.0), kbv = 0.5)!!.grund)
         assertEquals(Typ.ZYKLIKER, lynch(listOf(10.0, 30.0, 12.0), kbv = 0.8, zyklisch = true)!!.typ)
         assertEquals(Typ.SUBSTANZ, lynch(listOf(10.0, 10.5, 11.0), kbv = 0.8)!!.typ)
-        // 100 auf 175 in drei Jahren: gut 20 % pro Jahr
+        // 100 to 175 in three years: a good 20 % per year
         assertEquals(Typ.SCHNELL, lynch(listOf(100.0, 120.0, 144.0, 175.0), listOf(1000.0, 1150.0, 1320.0, 1520.0))!!.typ)
-        // Gewinn waechst schnell, der Umsatz kaum
+        // Earnings grow fast, revenue hardly
         assertEquals(Typ.STETIG, lynch(listOf(100.0, 120.0, 144.0, 175.0), listOf(1000.0, 1020.0, 1040.0, 1061.0))!!.typ)
         assertEquals(Typ.STETIG, lynch(listOf(100.0, 112.0, 125.0, 140.0))!!.typ)
-        // 7 % Wachstum: mit Dividende langsam, ohne stetig
+        // 7 % growth: with a dividend slow, without one steady
         assertEquals(Typ.LANGSAM, lynch(listOf(100.0, 107.0, 114.5), dividende = 3.5)!!.typ)
         assertEquals(Typ.STETIG, lynch(listOf(100.0, 107.0, 114.5), dividende = 0.5)!!.typ)
         assertEquals(Typ.LANGSAM, lynch(listOf(100.0, 102.0, 104.0))!!.typ)
@@ -226,7 +226,7 @@ class Fassung078BewertungTest {
         assertEquals(Typ.SCHNELL, e.typ)
         assertEquals(LynchTyp.Grund.UMSATZWACHSTUM, e.grund)
         assertEquals(30.0, e.umsatzwachstum!!, 1e-9)
-        // Weder Wachstum noch ein anderes Merkmal: kein Typ
+        // Neither growth nor any other trait: no type
         assertNull(lynch(listOf(5.0)))
         assertNull(lynch(emptyList()))
     }
@@ -240,25 +240,25 @@ class Fassung078BewertungTest {
         val heiss = lynch(listOf(100.0, 160.0, 256.0), verschuldung = 120.0)!!
         assertEquals(false, heiss.pruefliste!!.schuldenOk)
         assertTrue(heiss.pruefliste!!.wachstumZuHoch)
-        // Grenze: genau 80 % gilt noch, ohne Angabe bleibt die Pruefung offen
+        // Limit: exactly 80 % still passes, without a value the check stays open
         assertEquals(true, lynch(listOf(100.0, 125.0, 156.25), verschuldung = 80.0)!!.pruefliste!!.schuldenOk)
         assertNull(lynch(listOf(100.0, 125.0, 156.25))!!.pruefliste!!.schuldenOk)
-        // Andere Typen haben keine Pruefliste
+        // Other types have no checklist
         assertNull(lynch(listOf(100.0, 112.0, 125.0), verschuldung = 200.0)!!.pruefliste)
     }
 
-    // ------------------------------------------------------------ Faires KGV
+    // ------------------------------------------------------------ Fair P/E
 
     @Test
     fun stabilitaetUndMarktstellungInStufen() {
         assertEquals(2.0, FairesKgv.stabilitaet(listOf(100.0, 105.0, 110.0, 108.0))!!.first, 1e-9)
-        // Stetiges Wachstum wird nicht als Instabilitaet bestraft
+        // Steady growth is not penalised as instability
         assertEquals(2.0, FairesKgv.stabilitaet(listOf(100.0, 125.0, 156.25, 195.3125, 244.140625))!!.first, 1e-9)
-        // Echte Schwankungen bzw. Rueckgaenge stufen ab
+        // Real fluctuations or declines lower the grade
         assertEquals(1.5, FairesKgv.stabilitaet(listOf(100.0, 125.0, 75.0))!!.first, 1e-9)
         assertEquals(1.0, FairesKgv.stabilitaet(listOf(100.0, 150.0, 50.0))!!.first, 1e-9)
         assertEquals(0.5, FairesKgv.stabilitaet(listOf(100.0, 10.0, 300.0))!!.first, 1e-9)
-        // Ein Verlustjahr: kleinster Aufschlag, keine Schwankung
+        // One loss year: smallest markup, no fluctuation
         assertEquals(0.5 to null, FairesKgv.stabilitaet(listOf(100.0, -20.0, 110.0)))
         assertNull(FairesKgv.stabilitaet(listOf(100.0, 110.0)))
         assertEquals(listOf(0.0, 0.0, 0.75, 1.5, 2.25, 2.25, 3.0), listOf(-2.0, 3.0, 5.0, 7.0, 7.1, 12.0, 12.1).map { FairesKgv.marktAusMarge(it) })
@@ -270,15 +270,15 @@ class Fassung078BewertungTest {
     @Test
     fun fairesKgvAusDenDreiTeilen() {
         val gewinne = listOf(100.0, 105.0, 110.0, 108.0)
-        // Ohne Marktmacht zaehlt die Umsatzrendite: (8 + 2 + 2,25) × 1,4
+        // Without market power the return on sales counts: (8 + 2 + 2.25) × 1.4
         val ausMarge = FairesKgv.berechne(gewinne, null, 9.0, 18.0)!!
         assertEquals(17.15, ausMarge.fair, 1e-9)
         assertFalse(ausMarge.ausMarktmacht)
-        // Mit Marktmacht 80 von 100: (8 + 2 + 2,4) × 1,0
+        // With market power 80 out of 100: (8 + 2 + 2.4) × 1.0
         val ausMacht = FairesKgv.berechne(gewinne, 80.0, 9.0, 12.0)!!
         assertEquals(12.4, ausMacht.fair, 1e-9)
         assertTrue(ausMacht.ausMarktmacht)
-        // Fehlt Rendite, Marktstellung oder die Gewinnreihe, gibt es kein Ergebnis
+        // If return, market position or the earnings series is missing, there is no result
         assertNull(FairesKgv.berechne(gewinne, 80.0, 9.0, null))
         assertNull(FairesKgv.berechne(gewinne, null, null, 12.0))
         assertNull(FairesKgv.berechne(listOf(100.0), 80.0, 9.0, 12.0))
@@ -287,7 +287,7 @@ class Fassung078BewertungTest {
         assertEquals(listOf(Ampel.GRUEN, Ampel.GELB, Ampel.ROT, null), listOf(-10.0, 25.0, 26.0, null).map { FairesKgv.ampel(it) })
     }
 
-    // ------------------------------------------------------------ Ertragswert
+    // ------------------------------------------------------------ Earnings power value
 
     private fun jahr(ende: String, ebit: Double?, steuer: Double? = 0.25, umsatz: Double? = 1000.0) =
         Qualitaet.Jahr(ende = ende, umsatz = umsatz, ebit = ebit, steuersatz = steuer, bilanzsumme = 2000.0, verbindlichkeiten = 1400.0)
@@ -295,13 +295,13 @@ class Fassung078BewertungTest {
     @Test
     fun ertragswertJeAktie() {
         val jahre = listOf(jahr("2023-12-31", 100.0), jahr("2024-12-31", 120.0), jahr("2025-12-31", 80.0))
-        // Marge 10 % × Umsatz 1.000 × 0,75 = 75; durch 8 % = 937,5; plus Kasse 100, minus Schulden 37,5 = 1.000; 100 Aktien
+        // Margin 10 % × revenue 1,000 × 0.75 = 75; divided by 8 % = 937.5; plus cash 100, minus debt 37.5 = 1,000; 100 shares
         val e = Ertragswert.berechne(jahre, 100.0, 37.5, 100.0)!!
         assertEquals(75.0, e.gewinn, 1e-9)
         assertEquals(10.0, e.marge, 1e-9)
         assertEquals(10.0, e.jeAktie, 1e-9)
         assertEquals(3, e.jahre)
-        // Ohne gemeldete Schulden zaehlen keine
+        // Without reported debt none counts
         assertEquals(10.375, Ertragswert.berechne(jahre, 100.0, null, 100.0)!!.jeAktie, 1e-9)
         assertEquals(6.0, Ertragswert.buchwertJeAktie(jahre, 100.0)!!, 1e-9)
         assertEquals(20.0, Ertragswert.abstand(12.0, 10.0)!!, 1e-9)
@@ -315,13 +315,13 @@ class Fassung078BewertungTest {
         assertNull(Ertragswert.berechne(jahre, null, 0.0, 100.0))
         assertNull(Ertragswert.berechne(jahre, 100.0, 0.0, null))
         assertNull(Ertragswert.berechne(jahre.take(2), 100.0, 0.0, 100.0))
-        // Kein Jahr nennt einen Steuersatz
+        // No year states a tax rate
         assertNull(Ertragswert.berechne(jahre.map { it.copy(steuersatz = null) }, 100.0, 0.0, 100.0))
-        // Nur die letzten fuenf Jahre zaehlen
+        // Only the last five years count
         val lang = (2018..2025).map { jahr("$it-12-31", if (it < 2021) 500.0 else 100.0) }
         assertEquals(5, Ertragswert.berechne(lang, 0.0, null, 100.0)!!.jahre)
         assertEquals(10.0, Ertragswert.berechne(lang, 0.0, null, 100.0)!!.marge, 1e-9)
-        // Verluste geben einen negativen Wert, die Anzeige nennt ihn nicht positiv
+        // Losses give a negative value, the display does not call it positive
         assertTrue(Ertragswert.berechne(jahre.map { it.copy(ebit = -50.0) }, 10.0, null, 100.0)!!.jeAktie < 0)
     }
 }

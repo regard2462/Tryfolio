@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Praesidialdokumente aus dem Federal Register: Lesen der Antwort (gekuerzter Ausschnitt) und Zuordnung zu Werten.
+// Presidential documents from the Federal Register: reading the response (shortened excerpt) and matching to securities.
 class Fassung077PraesidialTest {
     private val antwort = """{"description":"Documents of type Presidential Document","count":6,"total_pages":1,"results":[
 {"title":"Anti-Communism Week, 2026","document_number":"2026-22787","publication_date":"2026-11-06","signing_date":"2026-11-03","subtype":"Proclamation","html_url":"https://www.federalregister.gov/documents/2026/11/06/2026-22787/anti-communism-week-2026","abstract":null},
@@ -68,7 +68,7 @@ class Fassung077PraesidialTest {
         assertNull(Praesidialdokumente.bezug(d, "Apple", "Consumer Electronics", "COMPUTER"))
     }
 
-    // Die Kategorie Bergbau der App ist zu grob (Gold, Kupfer, Stahl): ohne Yahoo-Branche kein Bezug zu Stahl.
+    // The app's category mining is too coarse (gold, copper, steel): without a Yahoo sector no relation to steel.
     @Test fun grobeKategorieOhneBrancheGibtKeinenStahlBezug() {
         assertNull(Praesidialdokumente.bezug(mit("Aluminum, Steel"), "Nucor", "", "BERGBAU"))
     }
@@ -80,7 +80,7 @@ class Fassung077PraesidialTest {
         assertNull(Praesidialdokumente.bezug(d, "Micron Technology", "", "SOFTWARE"))
     }
 
-    // Einzelwort-Namen treffen gewoehnliche Woerter: „Visa“ im Titel zur Einreise hat nichts mit dem Zahlungsdienst zu tun.
+    // Single-word names match ordinary words: „Visa“ in a title about entry has nothing to do with the payment service.
     @Test fun einzelwortNameTrifftKeineGewoehnlichenWoerter() {
         val d = mit("H-1B")
         assertNull(Praesidialdokumente.bezug(d, "Visa", "Credit Services", "BANKEN"))

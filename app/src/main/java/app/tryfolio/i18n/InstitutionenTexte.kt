@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zu globalen Institutionen (Globus), Boerse und Institutionen sowie Regierung und Agenda (Laenderblatt), 0.81.
-// Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts on global institutions (globe), exchange and institutions as well as government and agenda (country sheet), 0.81.
+// One key per text, placeholders {0}, {1} for values.
 internal object InstitutionenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -10,11 +10,11 @@ internal object InstitutionenTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Globale Institutionen
+        // Global institutions
         "inst.titel" to "Globale Institutionen",
         "inst.kern" to "{0} Institutionen",
         "inst.anleger" to "Für Anleger",
@@ -29,7 +29,7 @@ internal object InstitutionenTexte {
         "inst.web" to "Webseite",
         "inst.termine" to "Termine und Berichte",
         "inst.info" to "Mitglieder: CIA World Factbook (gemeinfrei) und offizielle Mitgliederlisten, Stand der Datei {0}. Leitung, Vorsitze und Termine ändern sich. Die Einschätzung für Anleger ist eine Einordnung und keine Empfehlung.",
-        // Boerse und Institutionen im Laenderblatt
+        // Exchange and institutions in the country sheet
         "boerse.titel" to "Börse und Institutionen",
         "klasse.d" to "Industrieland (MSCI)",
         "klasse.e" to "Schwellenland (MSCI)",
@@ -88,7 +88,7 @@ internal object InstitutionenTexte {
         "zb.5" to "Rechenschaft",
         "boerse.mitglied" to "Mitglied in",
         "boerse.info" to "Skalen von 0 bis 1, höher ist besser. Rechtsstaat, Korruption, Demokratie und Meinungsfreiheit: Expertenurteile zur Praxis (V-Dem v16, Stand {0}). Zentralbank: Der Index von Romelli misst die Gesetzeslage, nicht die Praxis, Stand {1}. Die Einstufung der Aufsicht ordnet grob nach Rechtsform und Ernennung der Leitung. Ein Urteil über Anlagerisiko ist das nicht.",
-        // Regierung und Agenda
+        // Government and agenda
         "regierung.titel" to "Regierung und Agenda",
         "kern.regierung" to "Regierung: {0}",
         "kern.buendnis" to "{0} ({1} und {2} weitere)",

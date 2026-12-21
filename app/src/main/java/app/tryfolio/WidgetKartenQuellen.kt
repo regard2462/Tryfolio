@@ -61,44 +61,44 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import kotlin.math.abs
 
-// Daten der Kategorie-Widgets (0.73) aus dem, was die App ohnehin hat: gespeicherte Rangliste, Speicher des
-// Aktienfinders, Konto und die schon zwischengespeicherten Abrufe der Seiten. Jede Quelle ist eine kleine Funktion, damit
-// sich eine Aenderung an der Seite dahinter an einer Stelle nachziehen laesst. Der Aufbau der Karte steht in WidgetKartenBau.
+// Data of the category widgets (0.73) from what the app has anyway: stored ranking, storage of the
+// stock finder, account and the already cached fetches of the pages. Each source is a small function, so that
+// a change to the page behind it can be followed up in one place. The layout of the card is in WidgetKartenBau.
 
 private const val STUNDE = 3_600_000L
 private const val TAG_HALB = 12 * STUNDE
 
-// Frist, nach der eine Karte frueher nicht neu gerechnet wird. Der Aktienfinder kostet nichts (Speicher der App) und steht
-// deshalb nur in KARTEN_ABLAGE und wird bei jedem Lauf gerechnet.
+// Time limit before which a card is not recomputed. The stock finder costs nothing (app storage) and is therefore
+// only in KARTEN_ABLAGE and is computed on every run.
 private val KARTEN_FRIST = mapOf(
     WidgetKarten.AUSBLICK to 3 * STUNDE, WidgetKarten.DURCHBRUECHE to 3 * STUNDE, WidgetKarten.COPYTRADING to 3 * STUNDE,
     WidgetKarten.PROGNOSE to STUNDE / 2, WidgetKarten.TRENDS to STUNDE / 2, WidgetKarten.BEWEGUNGEN to STUNDE / 4,
     WidgetKarten.LAGE to STUNDE, WidgetKarten.FRUEHWARNUNG to STUNDE, WidgetKarten.MARKTPHASE to STUNDE, WidgetKarten.BLASEN to 3 * STUNDE,
     WidgetKarten.TERMINE to 3 * STUNDE,
-    // Seit 0.78: Themenkoerbe, Index, Sektoren (Kurse), Kongress-Flow und Signale (viele Abrufe, nur alle sechs Stunden)
+    // Since 0.78: theme baskets, index, sectors (prices), Congress flow and signals (many fetches, only every six hours)
     WidgetKarten.THEMEN to STUNDE / 2, WidgetKarten.INDEXBEWEGER to STUNDE / 2, WidgetKarten.SEKTOREN to STUNDE / 2,
     WidgetKarten.KONGRESSFLOW to 6 * STUNDE, WidgetKarten.SIGNALE to 6 * STUNDE, WidgetKarten.VOLATILITAET to 3 * STUNDE,
-    // Aus mitgelieferten Dateien, ohne Netz: nur nach einem Update der App anders
+    // From shipped files, without network: different only after an app update
     WidgetKarten.MEISTGEKAUFT to STUNDE, WidgetKarten.HAEUSER to STUNDE,
-    // Abschnitte von 0.77: Insider-Stand, Kongress und Federal Register alle sechs Stunden, 8-K-Meldungen alle zwoelf, Buendel und
-    // Speicher des Aktienfinders stuendlich
+    // Sections from 0.77: insider state, Congress and Federal Register every six hours, 8-K filings every twelve, bundle and
+    // stock finder storage hourly
     WidgetKarten.KONVERGENZ to 6 * STUNDE, WidgetKarten.INSIDERSELTEN to 6 * STUNDE, WidgetKarten.PRAESIDIAL to 6 * STUNDE,
     WidgetKarten.WARNZEICHEN to TAG_HALB, WidgetKarten.INSIDERSIM to STUNDE, WidgetKarten.VORSCHLAG to STUNDE, WidgetKarten.BRANCHE to STUNDE,
 )
 
-// Karten aus dem Konto, die auf Netzabrufen beruhen (Performance, Crash-Test): hoechstens alle sechs Stunden, nur im Speicher.
+// Cards from the account that rest on network fetches (performance, crash test): at most every six hours, in memory only.
 private const val KONTO_FRIST = 6 * STUNDE
 
-// Karten, die auf dem Geraet liegen bleiben: nur Inhalte aus oeffentlichen Quellen und der Wahl des Nutzers; Orders und
-// alles aus dem Konto werden bei jedem Zeichnen gerechnet und nirgends abgelegt.
-// Der Stillhalter kommt vom Werkzeug in Analytics (widgetStillhalterMerken), nicht aus einem Lauf im Hintergrund.
+// Cards that stay on the device: only contents from public sources and the user's choice; orders and
+// everything from the account are computed on every draw and stored nowhere.
+// The option writer comes from the tool in Analytics (widgetStillhalterMerken), not from a background run.
 private val KARTEN_ABLAGE = KARTEN_FRIST.keys + WidgetKarten.AKTIENFINDER + WidgetKarten.STILLHALTER
 
 private val kartenJson = Json { ignoreUnknownKeys = true }
 private val kartenSerializer = MapSerializer(String.serializer(), WidgetKarte.serializer())
 
-// Die Ablage traegt die Fassung der App: Karten einer anderen Fassung haben einen anderen Aufbau und werden neu gerechnet,
-// statt bis zum Ablauf ihrer Frist stehen zu bleiben.
+// The store carries the app's version: cards of another version have a different layout and are recomputed,
+// instead of staying until their time limit expires.
 private const val KARTEN_STAND = "_fassung"
 private val KARTEN_AUS_DER_APP = setOf(WidgetKarten.AKTIENFINDER, WidgetKarten.STILLHALTER, WidgetKarten.VORSCHLAG, WidgetKarten.BRANCHE)
 
@@ -108,28 +108,28 @@ internal fun widgetKartenBytes(ablage: Map<String, WidgetKarte>, fassung: String
 internal fun widgetKartenLesen(bytes: ByteArray, fassung: String = app.tryfolio.market.Aktualisierung.FASSUNG): Map<String, WidgetKarte> {
     val roh = runCatching { kartenJson.decodeFromString(kartenSerializer, bytes.toString(Charsets.UTF_8)) }.getOrDefault(emptyMap())
     if (roh[KARTEN_STAND]?.titel == fassung) return roh - KARTEN_STAND
-    // Andere Fassung: Karten, die nur ein Lauf in der App fuellt (Aktienfinder, Stillhalter), bleiben mit abgelaufener
-    // Frist stehen, bis die App sie neu rechnet; alle anderen holt der naechste Lauf im Hintergrund frisch.
+    // Other version: cards that only a run in the app fills (stock finder, option writer) stay with an expired
+    // time limit until the app recomputes them; all others are fetched fresh by the next background run.
     return (roh - KARTEN_STAND).filterKeys { WidgetVorgabe.art(it) in KARTEN_AUS_DER_APP }.mapValues { it.value.copy(am = 1L) }
 }
 
 private object WidgetKartenSpeicher {
     @Volatile var karten: Map<String, WidgetKarte>? = null
-    // Aus dem Konto gerechnet, nur im Speicher
+    // Computed from the account, in memory only
     @Volatile var konto: Map<String, WidgetKarte> = emptyMap()
-    // Zuletzt vom Werkzeug gerechnete Stillhalter-Werte, damit die Karte einen Sprachwechsel mitmacht
+    // Option writer values last computed by the tool, so that the card follows a language change
     @Volatile var stillhalt: List<WidgetKartenBau.Stillhalt> = emptyList()
 }
 
 internal fun widgetStillhaltMerken(werte: List<WidgetKartenBau.Stillhalt>) { WidgetKartenSpeicher.stillhalt = werte }
 
-// Kennung, unter der eine Karte gerechnet wurde: Sprache und Anzeigewaehrung. Aendert sich eins von beiden, wird die Karte neu
-// gerechnet; sonst blieben Betraege in der alten Waehrung stehen (Runde 8b, 935).
+// Identifier under which a card was computed: language and display currency. If either changes, the card is
+// recomputed; otherwise amounts in the old currency would stay (round 8b, 935).
 internal fun widgetKartenKennung(): String = app.tryfolio.i18n.I18n.lang.name + "|" + Fmt.anzeigeWaehrung
 
 private fun AppState.kartenDatei() = SichereDatei(File(store.ordner, "widget-karten.json"))
 
-// Zuletzt gerechnete Karten: im Speicher, sonst von der Platte.
+// Last computed cards: in memory, otherwise from disk.
 internal fun AppState.widgetKartenGespeichert(): Map<String, WidgetKarte> {
     WidgetKartenSpeicher.karten?.let { return it }
     val gelesen = runCatching { widgetKartenLesen(kartenDatei().lesen()) }.getOrDefault(emptyMap())
@@ -137,7 +137,7 @@ internal fun AppState.widgetKartenGespeichert(): Map<String, WidgetKarte> {
     return gelesen
 }
 
-// Eine Karte, die die App selbst gerechnet hat (Stillhalter), zu den zuletzt gerechneten legen und auf dem Geraet merken.
+// Put a card that the app computed itself (option writer) with the last computed ones and remember it on the device.
 internal suspend fun AppState.widgetKarteAblegen(schluessel: String, gerechnet: WidgetKarte) {
     val karte = gerechnet.copy(sprache = widgetKartenKennung())
     val alt = widgetKartenGespeichert()
@@ -149,10 +149,10 @@ internal suspend fun AppState.widgetKarteAblegen(schluessel: String, gerechnet: 
     withContext(Dispatchers.IO) { runCatching { kartenDatei().schreiben(widgetKartenBytes(ablage)) } }
 }
 
-// Karten aus dem Konto, die ein Lauf im Hintergrund gerechnet hat (Performance, Crash-Test).
+// Cards from the account that a background run has computed (performance, crash test).
 internal fun widgetKartenKonto(): Map<String, WidgetKarte> = WidgetKartenSpeicher.konto
 
-// Mit App-Sperre bleibt nichts liegen.
+// With app lock nothing is left lying.
 internal fun AppState.widgetKartenVergessen() {
     WidgetKartenSpeicher.konto = emptyMap()
     WidgetKartenSpeicher.stillhalt = emptyList()
@@ -161,8 +161,8 @@ internal fun AppState.widgetKartenVergessen() {
     runCatching { kartenDatei().schreiben(widgetKartenBytes(emptyMap())) }
 }
 
-// Karten der Schluessel, die auf dem Startbildschirm liegen (Art, bei einer Variante mit ihr dahinter), neu rechnen, soweit
-// ihre Frist um ist. Scheitert eine Quelle, bleibt die letzte Karte stehen.
+// Recompute the cards of the keys that are on the home screen (kind, for a variant with it appended), as far as
+// their time limit has passed. If a source fails, the last card stays.
 internal suspend fun AppState.widgetKartenLaden(schluessel: Set<String>, jetzt: Long) {
     val alt = widgetKartenGespeichert()
     val neu = HashMap(alt)
@@ -181,7 +181,7 @@ internal suspend fun AppState.widgetKartenLaden(schluessel: Set<String>, jetzt: 
                 WidgetKarten.TRENDS -> quelleTrends(stand, jetzt)
                 WidgetKarten.DURCHBRUECHE -> quelleDurchbrueche(stand, jetzt)
                 WidgetKarten.AKTIENFINDER -> quelleAktienfinder(stand, jetzt)?.let { (code, k) ->
-                    // Jedes geladene Universum behaelt seine Karte; ein Widget mit anderem Universum zeigt die zuletzt gemerkte
+                    // Every loaded universe keeps its card; a widget with another universe shows the last remembered one
                     neu[WidgetVorgabe.kartenSchluessel(WidgetKarten.AKTIENFINDER, code)] = k
                     if (variante == null || variante == code) k else null
                 }
@@ -207,7 +207,7 @@ internal suspend fun AppState.widgetKartenLaden(schluessel: Set<String>, jetzt: 
                 WidgetKarten.BRANCHE -> quelleBranche(variante, vorher, jetzt)
                 WidgetKarten.WARNZEICHEN -> widgetWertOderStandard(variante)?.let { quelleWarnzeichen(it, vorher, stand, jetzt) }
                 WidgetKarten.PRAESIDIAL -> quellePraesidial(vorher, stand, jetzt)
-                // Rechnet nur das Werkzeug; bis dahin der Hinweis, wo es liegt (statt "Lädt")
+                // Only the tool computes; until then the hint where it is (instead of "Lädt")
                 WidgetKarten.STILLHALTER -> when {
                     vorher == null -> WidgetKartenBau.stillhalter(emptyList(), stand, jetzt)
                     vorher.sprache == sprache -> null
@@ -222,7 +222,7 @@ internal suspend fun AppState.widgetKartenLaden(schluessel: Set<String>, jetzt: 
         if (karte != null) neu[key] = karte.copy(sprache = sprache)
         else if ((vorher == null || vorher.istHinweisInAndererSprache(sprache)) && widgetOhneDatenKarte(art, variante)) neu[key] = ohneDatenKarte(art, jetzt, KARTEN_FRIST[art] ?: 0L).copy(sprache = sprache)
     }
-    // Karten zu Werten, die kein Widget mehr zeigt (anderer Wert gewaehlt), fallen weg
+    // Cards for securities that no widget shows any more (another security chosen) are dropped
     for (a in listOf(WidgetKarten.SIGNALE, WidgetKarten.VOLATILITAET, WidgetKarten.INDEXBEWEGER, WidgetKarten.WARNZEICHEN, WidgetKarten.BRANCHE)) {
         neu.keys.filter { WidgetVorgabe.art(it) == a && it !in schluessel }.forEach { neu.remove(it) }
     }
@@ -234,16 +234,16 @@ internal suspend fun AppState.widgetKartenLaden(schluessel: Set<String>, jetzt: 
     widgetKontoKartenLaden(schluessel, jetzt)
 }
 
-// Eine Karte nur mit Hinweis, in einer anderen Sprache gerechnet: sie wird in der neuen Sprache ersetzt.
+// A card with only a hint, computed in another language: it is replaced in the new language.
 private fun WidgetKarte.istHinweisInAndererSprache(sprache: String): Boolean = this.sprache != sprache && zeilen.isEmpty() && haupt.isBlank()
 
-// Arten, die ohne Ergebnis eine Karte mit Hinweis bekommen, statt dauernd "Laedt" zu zeigen. Signale, Volatilitaet und
-// Warnzeichen brauchen einen gewaehlten Wert und haben ihren eigenen Hinweis; die eigenen Wetten kommen aus dem Konto.
+// Kinds that get a card with a hint without a result, instead of showing "Laedt" permanently. Signals, volatility and
+// warning signs need a chosen security and have their own hint; the own bets come from the account.
 private fun widgetOhneDatenKarte(art: String, variante: String?): Boolean =
     art !in setOf(WidgetKarten.SIGNALE, WidgetKarten.VOLATILITAET, WidgetKarten.WARNZEICHEN) && variante != WidgetVorgabe.PM_WETTEN
 
-// Karte ohne Zeilen mit dem Grund. Sie gilt als schon gerechnet, bis zehn Minuten vor Ablauf der Frist: der naechste Versuch
-// kommt bald, ohne bei jedem Zeichnen das Netz zu fragen.
+// Card without rows with the reason. It counts as already computed until ten minutes before the time limit expires: the next attempt
+// comes soon, without asking the network on every draw.
 private fun ohneDatenKarte(art: String, jetzt: Long, frist: Long, hinweis: String? = null): WidgetKarte = WidgetKarte(
     WidgetKarten.titel(art),
     hinweis = hinweis ?: when (art) {
@@ -254,10 +254,10 @@ private fun ohneDatenKarte(art: String, jetzt: Long, frist: Long, hinweis: Strin
     ziel = WidgetKarten.ziel(art), am = if (frist > 0L) jetzt - frist + 10 * 60_000L else 1L,
 )
 
-// Karten aus dem Konto mit Netzabrufen: nur im Speicher, bei App-Sperre geleert.
+// Cards from the account with network fetches: in memory only, emptied on app lock.
 private suspend fun AppState.widgetKontoKartenLaden(schluessel: Set<String>, jetzt: Long) {
     val arten = schluessel.map { WidgetVorgabe.art(it) }.toSet()
-    // Der Depot-Check rechnet die Fremdwaehrung mit den Laendern der Fonds
+    // The portfolio check computes the foreign currency with the countries of the funds
     if (WidgetKarten.DEPOTCHECK in arten) ohneAbbruch { etfLaender() }
     val neu = HashMap(WidgetKartenSpeicher.konto)
     for (art in listOf(WidgetKarten.PERFORMANCE, WidgetKarten.CRASHTEST)) {
@@ -275,9 +275,9 @@ private suspend fun AppState.widgetKontoKartenLaden(schluessel: Set<String>, jet
     WidgetKartenSpeicher.konto = neu
 }
 
-// ------------------------------------------------------------ Quellen je Kategorie
+// ------------------------------------------------------------ Sources per category
 
-// Ausblick: dieselben zwischengespeicherten Abrufe wie der Reiter Ausblick, daraus die Gesamtaussage fuer Aktien.
+// Outlook: the same cached fetches as the Ausblick tab, from them the overall statement for stocks.
 private suspend fun AppState.quelleAusblick(stand: String, jetzt: Long): WidgetKarte? = coroutineScope {
     val fruehe = async { ohneAbbruch { fruehSignale(Fruehindikatoren.AUSBLICK) }.getOrNull() }
     val ersatz = async { ohneAbbruch { ersatzSignale() }.getOrNull() }
@@ -297,8 +297,8 @@ private suspend fun AppState.quelleAusblick(stand: String, jetzt: Long): WidgetK
     WidgetKartenBau.ausblick(wochen.urteil.ordinal, monate.urteil.ordinal, gruende, stand, jetzt)
 }
 
-// Bewegungen: die Gewinner und Verlierer des US-Markts laut Yahoo (15 Minuten gespeichert) mit Kurs; Werte ohne nennenswerten
-// Umsatz zaehlen nicht, wie auf der Seite.
+// Movers: the gainers and losers of the US market according to Yahoo (stored for 15 minutes) with price; securities without notable
+// trading volume do not count, as on the page.
 private suspend fun AppState.quelleBewegungen(stand: String, jetzt: Long): WidgetKarte? {
     val symbole = yahooBewegungen().takeIf { it.isNotEmpty() } ?: return null
     val kurse = market.snapshot(symbole)
@@ -312,14 +312,14 @@ private suspend fun AppState.quelleBewegungen(stand: String, jetzt: Long): Widge
     return WidgetKartenBau.bewegungen(gewinner, verlierer, stand, jetzt)
 }
 
-// Trends: die meistbesprochenen Aktien auf Reddit (ApeWisdom, 20 Minuten gespeichert).
+// Trends: the most discussed stocks on Reddit (ApeWisdom, stored for 20 minutes).
 private suspend fun AppState.quelleTrends(stand: String, jetzt: Long): WidgetKarte? {
     val liste = redditTrends().takeIf { it.isNotEmpty() } ?: return null
     val werte = liste.take(6).map { e -> WidgetKartenBau.Trendwert(e.ticker, kurzName(e.ticker, e.name.ifBlank { e.ticker }), e.erwaehnungen, e.erwaehnungenVorher) }
     return WidgetKartenBau.trends(werte, stand, jetzt)
 }
 
-// Durchbrueche: Meldungen der letzten 14 Tage (eine Stunde gespeichert) und der kuratierte Inhalt der Themen.
+// Breakthroughs: reports of the last 14 days (stored for one hour) and the curated content of the topics.
 private suspend fun AppState.quelleDurchbrueche(stand: String, jetzt: Long): WidgetKarte? {
     val meldungen = (durchbruecheStand() ?: durchbrueche()).orEmpty()
     val inhalt = durchbruecheInhalt()
@@ -330,7 +330,7 @@ private suspend fun AppState.quelleDurchbrueche(stand: String, jetzt: Long): Wid
         val alter = Durchbrueche.alter(m.zeit, jetzt).let { S.dbAlter(it.wert, it.einheit) }
         WidgetKartenBau.Durchbruch(m.titel, b.thema.name(deutsch), alter)
     }
-    // Erwartete Meilensteine, noch nicht abgelaufen, nach Ablaufmonat
+    // Expected milestones, not yet expired, by expiry month
     val erwartet = blocks.flatMap { b -> b.erwartet(jetzt).map { e -> Triple(b.thema.name(deutsch), e.marke(deutsch), e) } }
         .filter { it.third.text(deutsch).isNotBlank() }
         .sortedBy { it.third.bis }
@@ -339,8 +339,8 @@ private suspend fun AppState.quelleDurchbrueche(stand: String, jetzt: Long): Wid
     return WidgetKartenBau.durchbrueche(neu, erwartet, stand, jetzt)
 }
 
-// Aktienfinder: das zuletzt geladene Ergebnis im Speicher (der Markt, den die App zuletzt gezeigt hat) mit den Standardgewichten.
-// Ohne Ergebnis im Speicher bleibt die letzte Karte; der Finder laedt nichts fuers Widget.
+// Stock finder: the last loaded result in memory (the market the app last showed) with the default weights.
+// Without a result in memory the last card stays; the finder loads nothing for the widget.
 private fun AppState.quelleAktienfinder(stand: String, jetzt: Long): Pair<String, WidgetKarte>? {
     val z = FinderLauf.zustand.value
     val code = z.universum ?: AktienfinderSpeicher.universum ?: return null
@@ -351,8 +351,8 @@ private fun AppState.quelleAktienfinder(stand: String, jetzt: Long): Pair<String
     return code to WidgetKartenBau.aktienfinder(markt, werte, stand, if (z.stand > 0) z.stand else jetzt)
 }
 
-// Copytrading: das jeweils letzte Geschaeft jeder gefolgten Person (Repraesentantenhaus aus den Meldungen, Senat aus dem
-// Spiegel, Investoren nach 13F), sonst die gespeicherte Rangliste.
+// Copytrading: the respective last trade of every followed person (House of Representatives from the filings, Senate from the
+// mirror, investors by 13F), otherwise the stored ranking.
 private suspend fun AppState.quelleCopytrading(stand: String, jetzt: Long): WidgetKarte? {
     val gefolgt = gefolgt().sorted().take(8)
     val repo = copy
@@ -390,8 +390,8 @@ private suspend fun AppState.quelleCopytrading(stand: String, jetzt: Long): Widg
     return WidgetKartenBau.copytrading(handel, raenge, stand, jetzt)
 }
 
-// Prognosemaerkte: die Ereignisse der ersten Kategorie bei Polymarket wie beim Oeffnen der Seite (zwischengespeichert),
-// je mit der fuehrenden Seite.
+// Prediction markets: the events of the first category at Polymarket as when opening the page (cached),
+// each with the leading side.
 private suspend fun AppState.quellePrognose(stand: String, jetzt: Long): WidgetKarte? {
     val ereignisse = prognose.liste(Prognose.Quelle.POLYMARKET, Prognose.POLY_KATEGORIEN.first().schluessel)?.ereignisse?.takeIf { it.isNotEmpty() } ?: return null
     val wetten = ereignisse.filter { it.maerkte.isNotEmpty() }.take(5).map { e ->
@@ -403,15 +403,15 @@ private suspend fun AppState.quellePrognose(stand: String, jetzt: Long): WidgetK
     return WidgetKartenBau.prognose(wetten, stand, jetzt)
 }
 
-// ------------------------------------------------------------ Karten aus dem Konto (bei jedem Zeichnen)
+// ------------------------------------------------------------ Cards from the account (on every draw)
 
-// Orders, Analytics und die Werkzeuge des Depots aus dem Konto; Betraege nur ohne „Betraege ausblenden“.
-// rueckgang: der in AppState.maxRueckgang berechnete Wert wie in Analytics; ohne ihn gilt der aufgezeichnete Verlauf.
-// kategorien: gespeicherte Kategorien (Settings.kategorien) fuer Umschichten, quotes fuer die Waehrungen des Depot-Checks.
+// Orders, analytics and the portfolio tools from the account; amounts only without „Betraege ausblenden“.
+// rueckgang: the value computed in AppState.maxRueckgang as in Analytics; without it the recorded history applies.
+// kategorien: stored categories (Settings.kategorien) for rebalancing, quotes for the currencies of the portfolio check.
 internal fun widgetKartenAusKonto(
     acc: Account, v: Valuation, verdeckt: Boolean, jetzt: Long, rueckgang: Double? = null,
     kategorien: String = "", quotes: Map<String, app.tryfolio.data.Quote> = emptyMap(),
-    // Laender der Fonds fuer die Fremdwaehrung des Depot-Checks (AppState.etfLaender), leer ohne Durchschau.
+    // Countries of the funds for the foreign currency of the portfolio check (AppState.etfLaender), empty without look-through.
     etfLaender: Map<String, Map<String, Double>> = emptyMap(),
 ): Map<String, WidgetKarte> {
     val offen = acc.orders.filter { it.status == OrderStatus.OPEN }.sortedByDescending { it.createdAt }.map { o ->
@@ -427,7 +427,7 @@ internal fun widgetKartenAusKonto(
         WidgetKartenBau.Plan(kurzName(p.symbol, p.name), if (verdeckt) "••••" else Fmt.euro(p.amount), naechster, if (naechster > 0) Fmt.dayMonthNum(naechster) else "")
     }
     val aktiv = v.positions.filter { it.value > 0 }
-    // Verkaufte Optionen: Ergebnis mit, Praemie als Betrag im Einsatz
+    // Sold options: result with, premium as amount in the stake
     val einsatz = v.positions.sumOf { kotlin.math.abs(it.invested) }
     val rendite = if (aktiv.isNotEmpty() && einsatz > 0) (aktiv.sumOf { it.profit } + v.positions.filter { it.position.verkauft }.sumOf { it.profit }) / einsatz * 100 else null
     val groesste = aktiv.maxByOrNull { it.value }
@@ -441,19 +441,19 @@ internal fun widgetKartenAusKonto(
         groesste?.let { if (it.position.isDerivative) it.position.name else kurzName(it.position.symbol, it.position.name) },
         groesste?.takeIf { gesamt > 0 }?.let { it.value / gesamt * 100 }, "", 0L,
     )
-    // Eigene Wetten der Prognosemaerkte: offene Wetten mit Wahrscheinlichkeit der gewaehlten Seite
+    // Own bets on the prediction markets: open bets with the probability of the chosen side
     val wetten = acc.wetten.filter { it.offen }.sortedByDescending { it.eroeffnet }.take(5).map {
         WidgetKartenBau.Wette(pmText(it.titel), it.kurs, null, pmText(it.seitenName.ifBlank { it.frage }), runCatching { PmRouten.ereignis(Prognose.Quelle.valueOf(it.quelle), it.ereignis) }.getOrDefault(""))
     }
     aus[WidgetVorgabe.kartenSchluessel(WidgetKarten.PROGNOSE, WidgetVorgabe.PM_WETTEN)] =
         WidgetKartenBau.prognose(wetten, "", 0L, S.pmMyBets).copy(hinweis = S.widgetWettenLeer)
-    // Ohne Position haben Depot-Check, Streuung und Umschichten nichts zu zeigen; der Hinweis steht schon in der Karte
+    // Without a position the portfolio check, diversification and rebalancing have nothing to show; the hint is already in the card
     if (aktiv.isEmpty()) {
         for (a in listOf(WidgetKarten.DEPOTCHECK, WidgetKarten.STREUUNG, WidgetKarten.UMSCHICHTEN)) aus[a] = WidgetKarte(WidgetKarten.titel(a), hinweis = S.widgetKeinePositionen, ziel = WidgetKarten.ziel(a))
         return aus
     }
 
-    // Depot-Check ohne laufende Kosten der Fonds (kein Abruf); verkaufte Optionen mit dem Betrag ihrer Verbindlichkeit
+    // Portfolio check without ongoing fund costs (no fetch); sold options with the amount of their liability
     val werte = v.positions.filter { it.value > 0 || it.position.verkauft }.map { vp ->
         val s = vp.position.symbol
         val typ = Symbols.typeOf(s)
@@ -478,14 +478,14 @@ internal fun widgetKartenAusKonto(
         befunde.map { b -> WidgetKartenBau.Befund(S.widgetCheckName(b.regel.name), when (b.stufe) { DepotCheck.Stufe.GUT -> 0; DepotCheck.Stufe.ACHTUNG -> 1; DepotCheck.Stufe.KRITISCH -> 2; DepotCheck.Stufe.HINWEIS -> 3 }) }, 0L,
     )
 
-    // Streuung nach Anlageklassen
+    // Diversification by asset classes
     val klassen = aktiv.groupBy { classOf(it) }.map { (k, l) -> WidgetKartenBau.Anteil(S.assetClass(k), l.sumOf { it.value } / aktiv.sumOf { it.value }) }
     aus[WidgetKarten.STREUUNG] = WidgetKartenBau.streuung(
         groesste?.let { if (it.position.isDerivative) it.position.name else kurzName(it.position.symbol, it.position.name) },
         groesste?.takeIf { gesamt > 0 }?.let { it.value / aktiv.sumOf { p -> p.value } }, klassen, 0L,
     )
 
-    // Umschichten: Abweichung von den gespeicherten Zielgewichten je Kategorie wie auf der Seite (ohne Derivate)
+    // Rebalancing: deviation from the stored target weights per category as on the page (without derivatives)
     val ohneDerivate = aktiv.filter { !it.position.isDerivative }
     if (ohneDerivate.size >= 2) {
         val gespeichert = Kategorien.lesen(kategorien)
@@ -496,10 +496,10 @@ internal fun widgetKartenAusKonto(
     return aus
 }
 
-// Groesster Rueckgang aus dem aufgezeichneten Verlauf, wenn AppState.maxRueckgang noch keinen Wert hat.
+// Largest drawdown from the recorded history if AppState.maxRueckgang has no value yet.
 private fun widgetRueckgang(acc: Account): Double = Rueckgang.aufgezeichnet(acc)
 
-// ------------------------------------------------------------ Seit 0.77: Unterseiten und Werkzeuge
+// ------------------------------------------------------------ Since 0.77: subpages and tools
 
 private fun copyText(g: List<app.tryfolio.market.Kongress.Geschaeft>): Pair<String, Boolean?>? {
     val e = g.firstOrNull() ?: return null
@@ -508,14 +508,14 @@ private fun copyText(g: List<app.tryfolio.market.Kongress.Geschaeft>): Pair<Stri
     return (art + " " + (e.kuerzel ?: e.wert) + mehr) to (if (e.kauf) true else if (e.verkauf) false else null)
 }
 
-// Copytrading je Reiter: Politik als Rangliste, Senat mit den neuesten Meldungen, Vorstaende mit den groessten Kaeufen der
-// SEC-Meldungen (schon geladen), Investoren mit dem letzten 13F, Strategien mit ihrem Risiko, Gefolgt wie bisher. Die
-// Regierung hat keine Zeilen fuers Widget; ein Tipp oeffnet die Seite.
+// Copytrading per tab: politics as ranking, Senate with the latest filings, executives with the largest purchases of the
+// SEC filings (already loaded), investors with the last 13F, strategies with their risk, followed as before. The
+// government has no rows for the widget; a tap opens the page.
 private suspend fun AppState.quelleCopytrading(variante: String?, stand: String, jetzt: Long): WidgetKarte? {
     val ziel = WidgetKarten.ziel(WidgetKarten.COPYTRADING)
     return when (variante) {
         null, WidgetVorgabe.COPY_GEFOLGT -> quelleCopytrading(stand, jetzt)?.let { k ->
-            // Mit gewaehltem Reiter „Gefolgt“ ersetzt keine Rangliste die leere Liste
+            // With the tab „Gefolgt“ (followed) chosen, no ranking replaces the empty list
             if (variante == null || k.stand.startsWith(S.rgTitel).not()) k else k.copy(zeilen = emptyList(), hinweis = S.widgetCopyNiemand, stand = stand, titel = S.copyFollowing)
         }
         WidgetVorgabe.COPY_POLITIK -> {
@@ -564,13 +564,13 @@ private suspend fun AppState.quelleCopytrading(variante: String?, stand: String,
     }
 }
 
-// Prognosemaerkte je Reiter: Kalshi wie Polymarket, grosse Wetten des Tages mit Betrag; eigene Wetten kommen aus dem Konto.
+// Prediction markets per tab: Kalshi like Polymarket, big bets of the day with amount; own bets come from the account.
 private suspend fun AppState.quellePrognose(variante: String?, stand: String, jetzt: Long): WidgetKarte? = when (variante) {
     WidgetVorgabe.PM_KALSHI -> {
         val ereignisse = prognose.liste(Prognose.Quelle.KALSHI, Prognose.KALSHI_KATEGORIEN.first().schluessel)?.ereignisse?.takeIf { it.isNotEmpty() }
         ereignisse?.let { WidgetKartenBau.prognose(wettenAus(it), stand, jetzt, "Kalshi") }
     }
-    // Ohne Echtgeld: die Unterzeile des Titels sagt es
+    // Without real money: the subline of the title says so
     WidgetVorgabe.PM_MANIFOLD -> {
         val ereignisse = prognose.liste(Prognose.Quelle.MANIFOLD, app.tryfolio.market.PrognoseWeitere.MANIFOLD_KATEGORIEN.first().schluessel)?.ereignisse?.takeIf { it.isNotEmpty() }
         ereignisse?.let { WidgetKartenBau.prognose(wettenAus(it), stand, jetzt, "Manifold") }
@@ -596,7 +596,7 @@ private fun wettenAus(ereignisse: List<Prognose.Ereignis>): List<WidgetKartenBau
     WidgetKartenBau.Wette(pmText(e.titel), oben.chance, oben.aenderung, if (e.binaer) "" else pmText(oben.titel), PmRouten.ereignis(e.quelle, e.id))
 }
 
-// Lage: die zuletzt gebildeten Aussagen der Seite (Speicher, sonst Datei, sonst was schon auf dem Geraet liegt); kein Abruf.
+// Situation: the statements of the page last formed (memory, otherwise file, otherwise what is already on the device); no fetch.
 private suspend fun AppState.quelleLage(stand: String, jetzt: Long): WidgetKarte? {
     val aussagen = lagebildLetzter()?.aussagen ?: Lagebild.aussagen(lagebildEingabe(gespeichert = true)).takeIf { it.isNotEmpty() } ?: return null
     val ereignisse = aussagen.flatMap { a ->
@@ -608,19 +608,19 @@ private suspend fun AppState.quelleLage(stand: String, jetzt: Long): WidgetKarte
     return WidgetKartenBau.lage(ereignisse, stand, jetzt)
 }
 
-// Fruehwarnzeichen: dieselben zwischengespeicherten Abrufe wie die Seite Stimmung.
+// Early warning signs: the same cached fetches as the Stimmung page.
 private suspend fun AppState.quelleFruehwarnung(stand: String, jetzt: Long): WidgetKarte? {
     val zeichen = fruehwarnung().takeIf { it.isNotEmpty() } ?: return null
     return WidgetKartenBau.fruehwarnung(zeichen.map { WidgetKartenBau.Warnzeichen(S.fwName(it.schluessel), fwWertText(it), it.ampel.ordinal) }, stand, jetzt)
 }
 
-// Marktphase: die Maerkte der Seite Stimmung mit Phase und Abstand zum Hoch.
+// Market phase: the markets of the Stimmung page with phase and distance to the high.
 private suspend fun AppState.quelleMarktphase(stand: String, jetzt: Long): WidgetKarte? {
     val phasen = marktphase().takeIf { it.isNotEmpty() } ?: return null
     return WidgetKartenBau.marktphase(phasen.map { WidgetKartenBau.Phase(S.mpIndex(it.schluessel), it.art.name, it.korrektur, it.vomHoch, it.vomTief) }, stand, jetzt)
 }
 
-// Blasen-Gefahr: nur die vorhandene Abfrage des Blasen-Detektors (sechs Stunden gespeichert).
+// Bubble risk: only the existing query of the bubble detector (stored for six hours).
 private suspend fun AppState.quelleBlasen(stand: String, jetzt: Long): WidgetKarte? {
     val b = blasen()
     val stufe = Blasen.gesamt(b.indikatoren) ?: return null
@@ -629,8 +629,8 @@ private suspend fun AppState.quelleBlasen(stand: String, jetzt: Long): WidgetKar
     return WidgetKartenBau.blasen(stufe.ordinal, z.rot, z.gesamt, Blasen.anteil(b.indikatoren) ?: 0.0, staerkste, Blasen.GRENZE_ERHOEHT, Blasen.GRENZE_HOCH, stand, jetzt)
 }
 
-// Termine: die naechsten Termine der gewaehlten Art aus den Kalendern der Nasdaq (zwischengespeichert), Werte aus Depot und
-// Merkliste markiert.
+// Dates: the next dates of the chosen kind from the Nasdaq calendars (cached), securities from portfolio and
+// watchlist marked.
 private suspend fun AppState.quelleTermine(variante: String, stand: String, jetzt: Long): WidgetKarte? {
     val art = WidgetVorgabe.terminBasis(variante)
     val ny = java.time.ZoneId.of("America/New_York")
@@ -652,7 +652,7 @@ private suspend fun AppState.quelleTermine(variante: String, stand: String, jetz
             val d = quartalszahlen(tage)
             if (d.values.all { it == null }) return null
             val alle = tage.flatMap { t -> d[t].orEmpty() }
-            // Umfang (0.88): meine Werte, Mitglieder von S&P 500, Nasdaq 100 und Dow Jones, die groessten Berichte nach Boersenwert
+            // Scope (0.88): my securities, members of S&P 500, Nasdaq 100 and Dow Jones, the largest reports by market capitalization
             val auswahlQ = when (variante) {
                 WidgetVorgabe.TERMIN_QUARTALE_MEINE -> alle.filter { it.symbol in eigene || it.eigen }
                 WidgetVorgabe.TERMIN_QUARTALE_INDEX -> {
@@ -684,12 +684,12 @@ private suspend fun AppState.quelleTermine(variante: String, stand: String, jetz
             }
         }
     }
-    // Eigene Werte zuerst, dann der Rest; bei Dividenden und Quartalen bleiben bei vielen Terminen die eigenen und beobachteten
+    // Own securities first, then the rest; for dividends and quarterly reports with many dates the own and watched ones remain
     val auswahl = if (variante !in WidgetVorgabe.QUARTAL_UMFAENGE && termine.count { it.eigen } >= 3) termine.filter { it.eigen } else termine
     return WidgetKartenBau.termine(variante, auswahl, stand, jetzt)
 }
 
-// Wert eines Fruehwarnzeichens in der Einheit der Seite.
+// Value of an early warning sign in the page's unit.
 private fun fwWertText(z: Fruehwarnung.Zeichen): String = when (z.schluessel) {
     Fruehwarnung.ZINSKURVE, Fruehwarnung.SAHM -> (if (z.wert >= 0) "+" else "−") + Fmt.num(abs(z.wert), 2) + " " + S.fwPunkte
     Fruehwarnung.VIX -> Fmt.num(z.wert, 1)
@@ -699,8 +699,8 @@ private fun fwWertText(z: Fruehwarnung.Zeichen): String = when (z.schluessel) {
     else -> (if (z.wert >= 0) "+" else "−") + Fmt.pct(abs(z.wert), 1)
 }
 
-// Performance: Zeitgewichtete Rendite seit 1.1. und seit einem Jahr, Zinsfuss und groesster Rueckgang seit Beginn aus der
-// Wertreihe des Depots wie im Werkzeug; nur im Speicher.
+// Performance: time-weighted return since 1.1. and for one year, internal rate of return and largest drawdown since the start from the
+// value series of the portfolio as in the tool; in memory only.
 private suspend fun AppState.quellePerformance(jetzt: Long): WidgetKarte? {
     val acc = account.value
     val bew = valuation.value
@@ -722,12 +722,12 @@ private suspend fun AppState.quellePerformance(jetzt: Long): WidgetKarte? {
     )
 }
 
-// Crash-Test: der Wert des Depots in den Krisen der Seite (S&P 500 als Vergleich), schlimmster Fall zuerst; nur im Speicher.
+// Crash test: the value of the portfolio in the crises of the page (S&P 500 for comparison), worst case first; in memory only.
 private suspend fun AppState.quelleCrashtest(jetzt: Long): WidgetKarte? {
     val items = valuation.value.positions.filter { it.value > 0 }
     if (items.isEmpty()) return null
     val symbole = items.map { it.position.symbol }.distinct()
-    // Dieselben Kurse wie der Crash-Test auf der Seite: Werte und S&P 500 als Gesamtrendite
+    // The same prices as the crash test on the page: securities and S&P 500 as total return
     val cd = crashDatenLaden(this, symbole, jetzt)
     if (cd.refDaily.isEmpty() && cd.refLong.isEmpty()) return null
     val gesamt = items.sumOf { it.value }

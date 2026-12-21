@@ -57,11 +57,11 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-// [Laender Historie 0.78] Laenderblatt: Renditen und Krisen seit 1870 (Jorda-Schularick-Taylor) und Hauspreise real seit
-// 1975 (Dallas Fed). Je Abschnitt steht die Kernzeile immer da, Verlauf und Einzelheiten klappen auf.
+// [Countries history 0.78] Country sheet: returns and crises since 1870 (Jorda-Schularick-Taylor) and real house prices since
+// 1975 (Dallas Fed). Per section the core line is always there, history and details expand.
 
-// Hauspreise aus der Datei der App, Laenderrenditen von der Quelle (auf dem Geraet gespeichert), beide gelten fuer alle Laender
-// und fuer die Globus-Ebenen
+// House prices from the app's file, country returns from the source (stored on the device), both apply to all countries
+// and to the globe layers
 internal object HistorieLader {
     class Stand(val jst: HistorieJst.Datei?, val haus: Hauspreise.Datei?)
 
@@ -69,8 +69,8 @@ internal object HistorieLader {
 
     fun gespeichert(): Stand? = stand
 
-    // netz = false: nur der gespeicherte Stand der Laenderrenditen. Mit netz = true holt der Lader sie frisch, wenn sie fehlen
-    // oder aelter als ein Jahr sind. Ohne Daten bleibt jst null (die Anzeige zeigt eine Ladezeile).
+    // netz = false: only the stored state of the country returns. With netz = true the loader fetches them fresh if they are missing
+    // or older than a year. Without data jst stays null (the display shows a loading line).
     suspend fun laden(netz: Boolean = true): Stand {
         val haus = stand?.haus ?: withContext(Dispatchers.Default) {
             runCatching { Hauspreise.lesen(app.tryfolio.market.Daten.text(Hauspreise.DATEI)) }.getOrNull()
@@ -79,20 +79,20 @@ internal object HistorieLader {
         return Stand(jst, haus).also { stand = it }
     }
 
-    // Erst der gespeicherte Stand, dann der frisch geholte; auf meldet jeden Stand
+    // First the stored state, then the freshly fetched one; auf reports every state
     suspend fun stufen(auf: (Stand) -> Unit) {
         auf(laden(false))
         auf(laden(true))
     }
 }
 
-// Tag der Datei (JJJJ-MM-TT) als Datum der Anzeigesprache
+// Date of the file (YYYY-MM-DD) as a date in the display language
 private fun datumText(tag: String): String {
     val t = tag.split("-")
     return if (t.size == 3 && I18n.locale.language == "de") t[2] + "." + t[1] + "." + t[0] else tag
 }
 
-// Kopfzeile eines Abschnitts mit Aufklapppfeil; die Kernzeile darunter bleibt bei zugeklapptem Abschnitt stehen.
+// Header of a section with expand arrow; the core line below it stays when the section is collapsed.
 @Composable
 internal fun HistorieKopf(titel: String, offen: Boolean, onGrafik: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
@@ -101,7 +101,7 @@ internal fun HistorieKopf(titel: String, offen: Boolean, onGrafik: (() -> Unit)?
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(titel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        // Organigramm als Grafik
+        // Org chart as a graphic
         if (onGrafik != null) Icon(
             Icons.Outlined.AccountTree, app.tryfolio.i18n.OrgGrafikTexte.t("icon"), tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.clickable(interactionSource = null, indication = Tippflaeche(TippForm.KREIS), role = Role.Button, onClick = onGrafik).padding(6.dp).size(18.dp),
@@ -110,9 +110,9 @@ internal fun HistorieKopf(titel: String, offen: Boolean, onGrafik: (() -> Unit)?
     }
 }
 
-// Abschnitt "Seit 1870": Kernzeile mit der realen Rendite je Jahr fuer Aktien, Anleihen und Immobilien, aufgeklappt der
-// Verlauf des realen Vermoegens (logarithmisch) mit den Finanzkrisen als Marken, die Krisenjahre und die schlechtesten
-// Zehnjahreszeitraeume der Aktien. Gilt fuer alle 18 Laender der Quelle.
+// Section "Seit 1870" (since 1870): core line with the real annual return for stocks, bonds and real estate, expanded the
+// history of real wealth (logarithmic) with the financial crises as marks, the crisis years and the worst
+// ten-year periods of stocks. Applies to all 18 countries of the source.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LaenderHistorie(land: GlobusLand) {
@@ -188,7 +188,7 @@ internal fun LaenderHistorie(land: GlobusLand) {
         }
         HistorieJst.letzterKredit(l)?.let { (jahr, v) ->
             LbZeile(S.histKredit(jahr), Fmt.pct(v, 0)) { info = S.histKredit(jahr) to S.histKreditInfo }
-            // Aenderung in fuenf Jahren; der Infotext nennt, wie oft auf starke Anstiege eine Finanzkrise folgte
+            // Change over five years; the info text states how often a financial crisis followed strong rises
             val anstieg = remember(l, jahr) { KreditMessung.anstieg(l, jahr) }
             val bilanz = remember(d) { KreditMessung.bilanz(d) }
             if (anstieg != null && bilanz != null && bilanz.faelle > 0) {
@@ -205,12 +205,12 @@ internal fun LaenderHistorie(land: GlobusLand) {
     info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
 }
 
-// Zitat und Lizenz der JST-Daten, wie die Quelle sie vorgibt
+// Citation and licence of the JST data as prescribed by the source
 internal fun quellenText(d: HistorieJst.Datei): String =
     S.histZitatKopf + "\n" + d.zitat.joinToString("\n\n") + "\n\n" + S.histLizenzJst + "\n" + S.histAbruf(datumText(d.stand))
 
-// Abschnitt "Hauspreise real seit 1975": Kernzeile mit der realen Veraenderung und dem Verhaeltnis Preis zu Einkommen gegen den
-// eigenen Schnitt, aufgeklappt beide Verlaeufe. Nur Zahlen, kein Urteil.
+// Section "Hauspreise real seit 1975" (real house prices since 1975): core line with the real change and the price-to-income ratio against its
+// own average, expanded both histories. Only numbers, no judgment.
 @Composable
 internal fun LaenderHauspreise(land: GlobusLand) {
     var st by remember { mutableStateOf(HistorieLader.gespeichert()) }
@@ -254,10 +254,10 @@ internal fun LaenderHauspreise(land: GlobusLand) {
 internal fun hauspreiseQuelle(d: Hauspreise.Datei): String =
     S.hpZitatKopf + "\n" + d.hinweis.substringBefore(" Quelle:") + "\n\n" + d.zitat.joinToString("\n\n") + "\n\n" + S.hpNutzung + "\n" + S.histAbruf(datumText(d.stand))
 
-// Eine Linie des Diagramms: Name am Ende der Linie, Punkte als (x, y)
+// One line of the chart: name at the end of the line, points as (x, y)
 internal class HistLinie(val name: String, val punkte: List<Pair<Double, Double>>, val farbe: Color)
 
-// Schoene Schrittweite (1, 2, 5 mal Zehnerpotenz) fuer etwa `n` Teilstriche
+// Nice step size (1, 2, 5 times a power of ten) for about `n` ticks
 private fun schritt(spanne: Double, n: Int): Double {
     val roh = spanne / n
     val zehner = 10.0.pow(floor(log10(roh)))
@@ -265,9 +265,9 @@ private fun schritt(spanne: Double, n: Int): Double {
     return zehner * (if (f <= 1.0) 1.0 else if (f <= 2.0) 2.0 else if (f <= 5.0) 5.0 else 10.0)
 }
 
-// Liniendiagramm mit selbst gezeichneten Achsen. log: Rechenachse zehnerlogarithmisch (Striche bei jeder Zehnerpotenz).
-// Beschriftung am Element: Name und Endwert stehen am Ende jeder Linie (bei Naehe auseinandergerueckt), keine Legende.
-// marken: senkrechte Striche (Krisenjahre).
+// Line chart with self-drawn axes. log: calculation axis base-10 logarithmic (ticks at every power of ten).
+// Labelled on the element: name and end value are at the end of each line (pushed apart when close), no legend.
+// marken: vertical lines (crisis years).
 @Composable
 internal fun HistDiagramm(
     linien: List<HistLinie>, xVon: Double, xBis: Double, log: Boolean, marken: List<Double>,
@@ -308,13 +308,13 @@ internal fun HistDiagramm(
         if (b <= 0f || h <= 0f) return@Canvas
         fun px(x: Double) = links + b * ((x - xVon) / (xBis - xVon)).toFloat()
         fun py(v: Double) = oben + h * (1f - ((t(v) - lo) / (hi - lo)).toFloat())
-        // Waagerechte Striche mit Beschriftung links
+        // Horizontal lines with labels on the left
         for ((i, s) in striche.withIndex()) {
             val y = oben + h * (1f - ((s - lo) / (hi - lo)).toFloat())
             drawLine(raster, Offset(links, y), Offset(links + b, y), strokeWidth = 1f * d)
             drawText(achse[i], topLeft = Offset(links - 6f * d - achse[i].size.width, y - achse[i].size.height / 2f))
         }
-        // Jahreszahlen unten
+        // Year numbers at the bottom
         val sx = schritt(xBis - xVon, 5).coerceAtLeast(1.0)
         var x = ceil(xVon / sx) * sx
         while (x <= xBis + 1e-9) {
@@ -325,7 +325,7 @@ internal fun HistDiagramm(
             }
             x += sx
         }
-        // Marken (Krisenjahre) als gestrichelte senkrechte Linien
+        // Marks (crisis years) as dashed vertical lines
         for (m in marken) {
             if (m < xVon || m > xBis) continue
             drawLine(
@@ -333,7 +333,7 @@ internal fun HistDiagramm(
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f * d, 3f * d)),
             )
         }
-        // Linien
+        // Lines
         for (l in linien) {
             val pfad = Path()
             var erster = true
@@ -344,7 +344,7 @@ internal fun HistDiagramm(
             }
             drawPath(pfad, l.farbe, style = Stroke(width = 1.6f * d, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        // Namen am Ende, bei Naehe nach unten auseinandergerueckt
+        // Names at the end, pushed apart downwards when close
         val hoeheText = enden.maxOf { it.size.height }.toFloat()
         val ys = linien.indices.map { i -> py(linien[i].punkte.last().second) - enden[i].size.height / 2f }
         val reihenfolge = linien.indices.sortedBy { ys[it] }
@@ -354,7 +354,7 @@ internal fun HistDiagramm(
             gesetzt[i] = maxOf(ys[i], vorher + hoeheText)
             vorher = gesetzt[i]
         }
-        // Unten angekommen, ruecken die Namen nach oben auseinander statt aufeinander zu liegen
+        // Once at the bottom, the names are pushed apart upwards instead of lying on top of each other
         val untenMax = size.height - unten - hoeheText + 8f * d
         var naechster = untenMax + hoeheText
         for (i in reihenfolge.reversed()) { gesetzt[i] = minOf(gesetzt[i], naechster - hoeheText); naechster = gesetzt[i] }

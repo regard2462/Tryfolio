@@ -46,14 +46,14 @@ import app.tryfolio.landNamen
 import app.tryfolio.market.Symbols
 import app.tryfolio.market.ohneAbbruch
 
-// ETF-Durchschau auf der Seite eines ETFs: zuerst die Streuung (Einordnung, Leiste der groessten Positionen mit Rest),
-// dann Positionen, Laender mit Landrisiko, Waehrungen, Branchen und Anlageklassen; haelt das Depot mehrere Werte,
-// darunter die Firmen dieses ETFs, die im ganzen Depot den groessten Anteil haben. Ohne Daten bleibt sie weg.
-// oeffnen: Weg zu einem Wertpapier ("instrument/…") oder Land ("land/…").
+// ETF look-through on the page of an ETF: first the diversification (classification, bar of the largest positions with remainder),
+// then positions, countries with country risk, currencies, sectors and asset classes; if the portfolio holds several securities,
+// below that the companies of this ETF that have the largest share in the whole portfolio. Without data it is omitted.
+// oeffnen: route to a security ("instrument/…") or country ("land/…").
 @Composable
 internal fun EtfDurchschauKarte(state: AppState, symbol: String, merker: SeitenMerker, oeffnen: (String) -> Unit = {}) {
-    // Alles im Merker der Seite: Beim Zurueckscrollen wird nichts neu geholt, und die Karte springt nicht
-    // Bestand und Positionen mit Tagesaenderung teilt sich die Karte mit der Heatmap unter dem Chart (Vorbild078H.kt)
+    // Everything in the page's memo: nothing is fetched again when scrolling back, and the card does not jump
+    // The card shares holdings and positions with daily change with the heatmap below the chart (Vorbild078H.kt)
     val bestand = etfBestandLaden(state, symbol, merker)
     val komponenten = etfKomponentenLaden(state, symbol, merker, bestand)
     var wirkung by gemerkt<List<Durchschau.Wirkung>>(merker, "etf/wirkung") { emptyList() }
@@ -63,7 +63,7 @@ internal fun EtfDurchschauKarte(state: AppState, symbol: String, merker: SeitenM
         wirkung = state.depotDurchschau()
         wirkungGeholt = true
     }
-    // Laender des Fonds (Index aus dem Buendel, sonst Sitz der Positionen) und ihr Landrisiko
+    // Countries of the fund (index from the bundle, otherwise domicile of the positions) and their country risk
     var laender by gemerkt<EtfStreuung.Laender?>(merker, "etf/laender") { null }
     var namen by gemerkt<Map<String, Pair<String, String>>>(merker, "etf/namen") { emptyMap() }
     var punkte by gemerkt<Map<String, Double>>(merker, "etf/punkte") { emptyMap() }
@@ -80,7 +80,7 @@ internal fun EtfDurchschauKarte(state: AppState, symbol: String, merker: SeitenM
         landGeholt = true
     }
     val b = bestand
-    // Nur die Kosten bekannt (5.94): die Karte bleibt weg, die TER nutzt der Depot-Check
+    // Only the costs known (5.94): the card is omitted, the TER is used by the portfolio check
     if (b == null || (b.positionen.isEmpty() && b.branchen.isEmpty() && b.aktien + b.anleihen + b.bar <= 0)) {
         ModellMelden(merker, "etf", null)
         return
@@ -116,7 +116,7 @@ internal fun LazyListScope.etfDurchschauAbschnitt(merker: SeitenMerker) {
     listenAbschnitt(merker, "etf")
 }
 
-// Die Karte als einzelne Eintraege der LazyColumn: je Kennzahl, Position, Land, Waehrung, Branche und Depotfirma eine Zeile.
+// The card as individual items of the LazyColumn: one line per metric, position, country, currency, sector and portfolio company.
 private fun etfModell(
     state: AppState, b: Durchschau.Bestand, wirkung: List<Durchschau.Wirkung>, komponenten: List<Komponenten.Komponente>,
     laender: EtfStreuung.Laender?, namen: Map<String, Pair<String, String>>, punkte: Map<String, Double>,
@@ -132,7 +132,7 @@ private fun etfModell(
     val riskant = risiko?.laender.orEmpty().map { it.a2 }.toSet()
     fun land(a2: String) = landKurz(landName(namen, a2))
 
-    // Kernaussage: Einordnung der Streuung, rechts das groesste Land des Index
+    // Key message: classification of the diversification, on the right the largest country of the index
     if (k != null) {
         val erstes = laender?.takeIf { it.ausIndex }?.liste?.firstOrNull()
         rows.add(ZeilenDaten("kern") {
@@ -156,13 +156,13 @@ private fun etfModell(
         rows.add(ZeilenDaten("top") {
             LbZeile(if (k.genannt == 1) EtfTexte.t("top.eine") else EtfTexte.t("top", k.genannt.toString()), Fmt.pct(k.top * 100, 1))
         })
-        // Rest als 100 minus die gerundete Summe der genannten, damit gerundete Zahlen 100 ergeben (3504: 1,2 plus 98,9)
+        // Remainder as 100 minus the rounded sum of the named ones, so that rounded numbers add up to 100 (3504: 1.2 plus 98.9)
         if (k.rest > 0.0005) rows.add(ZeilenDaten("rest") { LbZeile(EtfTexte.t("rest"), Fmt.pct(EtfStreuung.restProzent(k), 1)) })
         k.anzahl?.let { n -> rows.add(ZeilenDaten("anzahl") { LbZeile(EtfTexte.t("anzahl"), Fmt.num(n.toDouble(), 0)) }) }
         k.wirksam?.let { w -> rows.add(ZeilenDaten("wirksam") { LbZeile(EtfTexte.t("wirksam"), Fmt.num(w, 1)) }) }
     }
 
-    // Anlageklassen: Leiste nur bei gemischten Fonds, die Zeile nennt die Anteile
+    // Asset classes: bar only for mixed funds, the line names the shares
     val klassen = S.etfKlassen(pct(b.aktien), pct(b.anleihen), pct(b.bar))
     if (klassen.isNotBlank()) {
         val k3 = listOf(b.aktien, b.anleihen, b.bar).filter { it > 0.0005 }
@@ -178,10 +178,10 @@ private fun etfModell(
         })
     }
 
-    // Groesste Positionen: eine Zeile je Position mit Logo, Name und Tagesaenderung, nach Gewicht sortiert. Gewicht
-    // und Beitrag zeigt die Heatmap unter dem Chart.
+    // Largest positions: one line per position with logo, name and daily change, sorted by weight. Weight
+    // and contribution are shown by the heatmap below the chart.
     if (positionen.isNotEmpty()) {
-        // Die Zahl rechts ist die Aenderung von heute, nicht das Gewicht im Fonds: die Kopfzeile sagt es (3506)
+        // The number on the right is today's change, not the weight in the fund: the header line says so (3506)
         rows.add(ZeilenDaten("top-kopf") {
             val (gewichtBreite, aenderungBreite) = zahlenSpalten()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -211,11 +211,11 @@ private fun etfModell(
         rows.add(ZeilenDaten("overlap-einstieg") { NavRow(app.tryfolio.i18n.EtfVola084Texte.t("ov.einstieg"), onClick = onVergleich) })
     }
 
-    // Laender: Balken im Verhaeltnis zum groessten Land; Laender mit hohem Landrisiko in der Warnfarbe
+    // Countries: bars in proportion to the largest country; countries with high country risk in the warning color
     if (laender != null && laender.liste.isNotEmpty()) {
         rows.add(ZeilenDaten("land-kopf") { Zwischenkopf(EtfTexte.t("laender")) })
         if (risiko != null && risiko.anteil > 0.0005) {
-            // Jedes Land einmal: ein Land, das darunter in der Liste steht (dort in der Warnfarbe), wird hier nicht noch einmal genannt
+            // Each country once: a country that appears in the list below (there in the warning color) is not named again here
             val sichtbar = (if (alleLaender.value) laender.liste else laender.liste.take(EtfStreuung.zuerst(laender.liste.size))).map { it.a2 }.toSet()
             val nurHier = risiko.laender.filter { it.a2 !in sichtbar }
             val genannt = nurHier.take(RISIKO_NAMEN).joinToString(", ") { land(it.a2) }
@@ -240,7 +240,7 @@ private fun etfModell(
             })
         }
         if (laender.liste.size > zuerst) rows.add(ZeilenDaten("land-mehr") { MehrZeile(alleLaender, laender.liste.size) })
-        // Was die Laender oben nicht erfassen (bei gezeigten Positionen die uebrigen Werte): eine Zeile "Uebrige", damit die Summe 100 ergibt
+        // What the countries above do not cover (with positions shown, the remaining securities): a line "Uebrige" (Others), so the sum is 100
         val uebrig = 1.0 - laender.liste.sumOf { it.anteil }
         if (uebrig >= 0.005 && (alleLaender.value || laender.liste.size <= zuerst)) {
             rows.add(ZeilenDaten("land-uebrige") {
@@ -248,7 +248,7 @@ private fun etfModell(
             })
         }
 
-        // Waehrungen nur aus der Verteilung des Index (die gezeigten Positionen allein sagen dazu zu wenig)
+        // Currencies only from the distribution of the index (the positions shown alone say too little about this)
         val waehrungen = if (laender.ausIndex) EtfStreuung.waehrungen(laender, DepotStreuung::waehrungVon).filter { it.second >= 0.01 }.take(WAEHRUNGEN_HOECHSTENS) else emptyList()
         if (waehrungen.isNotEmpty()) {
             rows.add(ZeilenDaten("waehrung-kopf") { Zwischenkopf(EtfTexte.t("waehrungen")) })
@@ -268,8 +268,8 @@ private fun etfModell(
         }
         if (b.branchen.size > zuerst) rows.add(ZeilenDaten("branche-mehr") { MehrZeile(alleBranchen, b.branchen.size) })
     }
-    // Nur die Firmen dieses ETFs, die im Depot zusammen den groessten Anteil haben: eine Zeile je Firma, Name links,
-    // rechts der Anteil am Depot; der Weg ueber mehrere ETFs steht klein davor
+    // Only the companies of this ETF that together have the largest share in the portfolio: one line per company, name on the left,
+    // on the right the share of the portfolio; the path across several ETFs is shown small before it
     val eigene = run {
         val hier = b.positionen.map { Durchschau.gleich(it.symbol) }.toSet()
         wirkung.filter { it.symbol in hier && it.gesamt >= 0.005 }
@@ -281,7 +281,7 @@ private fun etfModell(
         }
         if (eigene.size > DEPOT_ZUERST) rows.add(ZeilenDaten("depot-mehr") { MehrZeile(alleDepot, eigene.size) })
     }
-    // Erklaerung hinter dem Info-Symbol am Titel: Quelle, Schwellen der Einordnung, Herkunft der Laender
+    // Explanation behind the info icon on the title: source, thresholds of the classification, origin of the countries
     val hinweis = buildList {
         add(S.etfHinweis)
         if (k != null) add(EtfTexte.t("hinweis.stufe", Fmt.pct(EtfStreuung.KONZENTRIERT_AB * 100, 0), Fmt.pct(EtfStreuung.STARK_AB * 100, 0)))
@@ -292,17 +292,17 @@ private fun etfModell(
     return ListenModell(titel = "", gross = true, kern = null, zeilen = rows, immerOffen = true, kappe = Int.MAX_VALUE, kopf = { KopfMitInfo(S.etfTitel, hinweis, gross = true) })
 }
 
-// So viele Laender mit hohem Landrisiko nennt die Zeile mit Namen, der Rest steht als Zahl dahinter
+// The line names this many countries with high country risk, the rest follows as a number
 private const val RISIKO_NAMEN = 5
 private const val WAEHRUNGEN_HOECHSTENS = 5
 private const val DEPOT_ZUERST = 5
 
-// Ton einer Position in Leiste und Liste: die groesste voll, jede weitere etwas heller
+// Shade of a position in bar and list: the largest full, each further one slightly lighter
 private fun stufenFarbe(farbe: Color, i: Int, n: Int): Color =
     farbe.copy(alpha = if (n <= 1) 1f else 1f - 0.6f * i / (n - 1))
 
-// Gestapelte Leiste ueber die ganze Breite: je Anteil ein Abschnitt, groesster zuerst; mitRest: der letzte Abschnitt ist
-// der Rest und steht im Ton der Spur.
+// Stacked bar across the full width: one segment per share, largest first; mitRest: the last segment is
+// the remainder and uses the track's shade.
 @Composable
 private fun StapelLeiste(teile: List<Double>, mitRest: Boolean) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -321,9 +321,9 @@ private fun StapelLeiste(teile: List<Double>, mitRest: Boolean) {
     }
 }
 
-// Eine Zeile einer Anteilsliste: Bezeichnung links (bricht um, steht immer ganz da), daneben ein schmaler Balken im
-// Verhaeltnis zum groessten Wert der Liste, rechts der Wert in einer Zeile. name: Firmenname, der die laengste passende
-// Fassung zeigt.
+// One line of a share list: label on the left (wraps, always shown in full), next to it a narrow bar in
+// proportion to the largest value of the list, on the right the value on one line. name: company name that shows the longest fitting
+// version.
 @Composable
 private fun AnteilZeile(label: String, wert: String, anteil: Double, farbe: Color, name: Boolean = false, onClick: (() -> Unit)? = null) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -347,7 +347,7 @@ private fun AnteilZeile(label: String, wert: String, anteil: Double, farbe: Colo
     }
 }
 
-// Aufklappen einer langen Liste, wie bei den Komponenten eines Index
+// Expanding a long list, as with the components of an index
 @Composable
 private fun MehrZeile(alle: MutableState<Boolean>, n: Int) {
     Text(
@@ -356,7 +356,7 @@ private fun MehrZeile(alle: MutableState<Boolean>, n: Int) {
     )
 }
 
-// Titel eines Abschnitts mit Info-Symbol rechts; die Hinweise zum Abschnitt stehen erst im Blatt dahinter.
+// Title of a section with info icon on the right; the notes on the section are only in the sheet behind it.
 @Composable
 private fun KopfMitInfo(titel: String, info: String, gross: Boolean) {
     var offen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -366,7 +366,7 @@ private fun KopfMitInfo(titel: String, info: String, gross: Boolean) {
     if (offen) MarktInfoBlatt(titel, info) { offen = false }
 }
 
-// Eine Firma im Depot: Name links (bricht um), rechts Anteil am Depot; der Weg ueber mehrere ETFs klein davor.
+// A company in the portfolio: name on the left (wraps), on the right share of the portfolio; the path across several ETFs small before it.
 @Composable
 private fun DepotZeile(name: String, wert: String, zusatz: String?) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

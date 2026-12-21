@@ -7,8 +7,8 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-// Verschluesselung der App-Sperre: AES-256-GCM, der Schluessel entsteht per PBKDF2-HMAC-SHA256 aus PIN oder Passwort.
-// Gleichnamiges Gegenstueck fuer Windows und Linux, im Browser gibt es keine App-Sperre.
+// Encryption of the app lock: AES-256-GCM, the key is derived from PIN or password via PBKDF2-HMAC-SHA256.
+// Counterpart of the same name for Windows and Linux, in the browser there is no app lock.
 object Krypto {
     val verfuegbar: Boolean = true
 
@@ -16,7 +16,7 @@ object Krypto {
 
     fun zufall(n: Int): ByteArray = ByteArray(n).also { zufallsquelle.nextBytes(it) }
 
-    // 32-Byte-Schluessel per PBKDF2-HMAC-SHA256.
+    // 32-byte key via PBKDF2-HMAC-SHA256.
     fun ableiten(geheimnis: String, salz: ByteArray, runden: Int): ByteArray {
         val spec = PBEKeySpec(geheimnis.toCharArray(), salz, runden, 256)
         try {
@@ -26,7 +26,7 @@ object Krypto {
         }
     }
 
-    // Ausgabe: 12 Byte zufaelliger Startwert, dann Chiffrat und Pruefsumme.
+    // Output: 12 bytes random initial value, then ciphertext and authentication tag.
     fun verschluesseln(schluessel: ByteArray, klar: ByteArray): ByteArray {
         val iv = zufall(12)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -34,7 +34,7 @@ object Krypto {
         return iv + c.doFinal(klar)
     }
 
-    // null bei falschem Schluessel oder veraenderten Daten.
+    // null with a wrong key or altered data.
     fun entschluesseln(schluessel: ByteArray, daten: ByteArray): ByteArray? = runCatching {
         if (daten.size < 12 + 16) return null
         val c = Cipher.getInstance("AES/GCM/NoPadding")

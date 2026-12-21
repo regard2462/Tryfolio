@@ -4,19 +4,19 @@ import app.tryfolio.engine.LangeReihen.Ergebnis
 import app.tryfolio.engine.LangeReihen.Haltedauer
 import kotlin.math.ln
 
-// Hilfen fuer den Vergleich mehrerer Mischungen im Werkzeug „Lange Sicht“: Auswahl, gemeinsamer Zeitraum, Haltedauern,
-// logarithmische Skala und Ausweichen der Linienbeschriftungen. Reine Rechnung ohne Oberflaeche.
+// Helpers for comparing several mixes in the tool „Lange Sicht“: selection, common period, holding periods,
+// logarithmic scale and dodging of the line labels. Pure calculation without UI.
 object LangeVergleich {
 
-    // So viele Mischungen lassen sich gleichzeitig vergleichen
+    // This many mixes can be compared at the same time
     const val MAX = 3
 
-    // Vorgabe beim ersten Oeffnen: reine Aktien gegen 60/40, soweit vorhanden
+    // Default on first opening: pure stocks against 60/40, as far as available
     val VORGABE = listOf("A100", "A60")
 
     fun standard(gueltig: List<String>): List<String> = VORGABE.filter { it in gueltig }.ifEmpty { gueltig.take(1) }
 
-    // Gemerkte Auswahl (Namen, mit Komma getrennt): nur gueltige, ohne Doppelte, hoechstens MAX; leer ergibt die Vorgabe.
+    // Remembered selection (names, separated by commas): only valid ones, without duplicates, at most MAX; empty yields the default.
     fun lesen(text: String, gueltig: List<String>): List<String> {
         val l = text.split(',').map { it.trim() }.filter { it in gueltig }.distinct().takeLast(MAX)
         return l.ifEmpty { standard(gueltig) }
@@ -24,16 +24,16 @@ object LangeVergleich {
 
     fun schreiben(auswahl: List<String>): String = auswahl.joinToString(",")
 
-    // Tipp auf eine Mischung: gewaehlte wird abgewaehlt (die letzte bleibt), neue kommt dazu; bei MAX Mischungen ersetzt
-    // sie die aelteste Wahl. Die Reihenfolge ist die Reihenfolge der Wahl.
+    // Tap on a mix: a chosen one is deselected (the last one stays), a new one is added; with MAX mixes it replaces
+    // the oldest choice. The order is the order of choosing.
     fun umschalten(aktuell: List<String>, name: String): List<String> = when {
         name in aktuell -> if (aktuell.size > 1) aktuell - name else aktuell
         aktuell.size >= MAX -> aktuell.drop(aktuell.size - MAX + 1) + name
         else -> aktuell + name
     }
 
-    // Alle Ergebnisse auf den gemeinsamen Zeitraum zugeschnitten (spaetester Start bis frueheste Ende), damit alle Linien
-    // am selben Punkt mit 1 beginnen. null ohne gemeinsame Jahre. Eine einzelne Mischung bleibt unveraendert.
+    // All results cut to the common period (latest start to earliest end), so that all lines
+    // start with 1 at the same point. null without common years. A single mix stays unchanged.
     fun zuschneiden(es: List<Ergebnis>): List<Ergebnis>? {
         if (es.isEmpty()) return null
         if (es.size == 1) return es
@@ -43,17 +43,17 @@ object LangeVergleich {
         return es.map { LangeReihen.zuschnitt(it, von, bis) ?: return null }
     }
 
-    // Haltedauern, die jede Mischung hat (in der Reihenfolge von HALTEDAUERN)
+    // Holding periods that every mix has (in the order of HALTEDAUERN)
     fun gemeinsameDauern(es: List<Ergebnis>): List<Int> =
         LangeReihen.HALTEDAUERN.filter { d -> es.all { e -> e.haltedauern.any { it.jahre == d } } }
 
     fun halte(e: Ergebnis, dauer: Int): Haltedauer? = e.haltedauern.firstOrNull { it.jahre == dauer }
 
-    // Gewuenschte Dauer, sonst die mittlere der vorhandenen
+    // Desired duration, otherwise the middle one of those available
     fun waehleDauer(verfuegbar: List<Int>, gewuenscht: Int): Int? =
         if (gewuenscht in verfuegbar) gewuenscht else verfuegbar.getOrNull(verfuegbar.size / 2)
 
-    // Logarithmische Skala ueber alle Verlaeufe: n(v) liegt zwischen 0 (tiefster Wert) und 1 (hoechster)
+    // Logarithmic scale over all histories: n(v) lies between 0 (lowest value) and 1 (highest)
     class LogSkala(val tief: Double, val spanne: Double) {
         fun n(v: Double): Double = (ln(v) - tief) / spanne
     }
@@ -66,11 +66,11 @@ object LangeVergleich {
         return if (spanne > 0.0) LogSkala(tief, spanne) else null
     }
 
-    // Senkrechte Lage (Anteil der Hoehe, 0 oben) eines normierten Werts mit Rand oben und unten
+    // Vertical position (share of the height, 0 top) of a normalised value with margin at top and bottom
     fun yBruch(n: Double, rand: Float): Float = rand + (1f - 2f * rand) * (1f - n.toFloat())
 
-    // Obere Kante je Beschriftung, sodass sich keine ueberlappen und alle innerhalb 0 bis `gesamt` bleiben. mitten: gewuenschte
-    // Mitte, hoehen: Hoehe je Beschriftung. Die Reihenfolge der Ausgabe entspricht der Eingabe; die Rangfolge der Mitten bleibt.
+    // Upper edge per label so that none overlap and all stay within 0 to `gesamt`. mitten: desired
+    // centre, hoehen: height per label. The order of the output matches the input; the ranking of the centres stays.
     fun ausweichen(mitten: List<Float>, hoehen: List<Float>, gesamt: Float, luecke: Float = 2f): List<Float> {
         val n = mitten.size
         val ord = (0 until n).sortedBy { mitten[it] }

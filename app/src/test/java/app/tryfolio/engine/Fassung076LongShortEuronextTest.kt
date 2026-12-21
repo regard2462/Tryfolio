@@ -10,8 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.76: Long/Short-Verteilung aus dem Optionsumsatz der Euronext fuer Aktien ohne US-Optionen,
-// etwa Umicore. Feste Beispieldaten im Aufbau der Euronext-Antworten.
+// Version 0.76: long/short distribution from Euronext's option volume for stocks without US options,
+// such as Umicore. Fixed sample data structured like the Euronext responses.
 class Fassung076LongShortEuronextTest {
 
     private fun tabelle(art: String, zeilen: List<Triple<String, String, String>>, kopf: String = "Day Vol"): String {
@@ -60,7 +60,7 @@ class Fassung076LongShortEuronextTest {
             tabelle("puts", listOf(Triple("7.00", "3", "0.00"), Triple("8.00", "-", "0.31"))) +
             tabelle("calls", listOf(Triple("7.00", "5", "-"))) +
             tabelle("puts", listOf(Triple("7.00", "20", "0.12")))
-        // Offene Kontrakte der Puts (Abrechnungskurse in der Quelle) zaehlen nicht
+        // Open put contracts (settlement prices in the source) do not count
         assertEquals(1032L to 23L, EuronextOptionen.summen(html))
     }
 
@@ -126,7 +126,7 @@ C,TCH,30MAR27,500.00,13104,9.62,31,10.21,9.62,34095,-0.41,-4.09"""
         assertNull(HkexOptionen.lesen("<html>404</html>", "00700"))
     }
 
-    // Der Zwischenspeicher kennt ohne Abruf nichts: Werte mit nicht-US-ISIN warten, Indizes sind sofort bekannt.
+    // The cache knows nothing without a fetch: securities with a non-US ISIN wait, indices are known immediately.
     @Test fun zwischenspeicherOhneEintrag() {
         val repo = MarketRepository(MarketApi(), CoroutineScope(Job()))
         assertNull(repo.optionVolumesCached("UMI.BR", "BE0974320526"))

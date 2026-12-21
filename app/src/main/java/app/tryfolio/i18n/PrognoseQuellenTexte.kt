@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Prognosequellen ohne Echtgeld (Manifold, Metaculus). Ein Schluessel je Text, Platzhalter {0} fuer Werte.
+// Texts of the forecast sources without real money (Manifold, Metaculus). One key per text, placeholders {0} for values.
 object PrognoseQuellenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -11,17 +11,17 @@ object PrognoseQuellenTexte {
         return t
     }
 
-    // In der Sprache der App.
+    // In the app's language.
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Art der Quelle: Zeile ueber der Liste und unter dem Ereignis
+        // Type of the source: line above the list and below the event
         "art.MANIFOLD" to "",
         "art.METACULUS" to "Gemeinschaftsprognose ohne Geldeinsatz",
-        // Kurz neben dem Namen der Quelle
+        // Short next to the name of the source
         "art.kurz.MANIFOLD" to "",
         "art.kurz.METACULUS" to "Gemeinschaftsprognose",
         "mana" to "{0} Mana (Spielgeld)",
@@ -33,7 +33,7 @@ object PrognoseQuellenTexte {
         "mc.tokenEintragen" to "Token eintragen",
         "mc.verborgen" to "Metaculus gibt die Gemeinschaftsprognose nur an freigeschaltete Konten aus. Fragen ohne Wert: {0}",
         "zg.zweck" to "Gemeinschaftsprognosen von Metaculus bei den Prognosemärkten.",
-        // Stichpunkte, je Zeile einer
+        // Bullet points, one per line
         "zg.punkte" to "Kostenlos nach Anmeldung bei Metaculus\n" +
             "Der Token geht nur an metaculus.com\n" +
             "Metaculus gibt die Gemeinschaftsprognose nur an Konten aus, die es dafür freigeschaltet hat (Antrag über das Formular bei Metaculus)\n" +

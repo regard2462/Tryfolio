@@ -20,7 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Runde 17, Umsetzer Y: Schaubild-Exporte (Chart, Heatmap, Eigentuemer) und Befunde des Scroll-Durchgangs.
+// Round 17, implementer Y: diagram exports (chart, heatmap, owners) and findings of the scroll pass.
 class Fassung081R17YTest {
 
     @Before
@@ -28,7 +28,7 @@ class Fassung081R17YTest {
 
     private fun anteil(e: String, m: String, s: Double, d: String) = Bafin.Anteil(e = e, m = m, s = s, summe = s, d = d)
 
-    // ---- Volkswagen: Zurechnungskette
+    // ---- Volkswagen: chain of attribution
 
     @Test
     fun bafinKetteWirdEinHalterUndKeinePrivatpersonVorne() {
@@ -39,15 +39,15 @@ class Fassung081R17YTest {
             listOf("Qatar Holding Germany GmbH", "Qatar Holding LLC", "Qatar Investment Authority", "State of Qatar").map { anteil(vw, it, 17.0, "2009-12-18") } +
             anteil("TRATON SE", "Kiesling, Andreas Johann", 87.52, "2025-04-07")
         val aus = Bafin.anteileAn("Volkswagen AG", liste)
-        // Eine Zeile je Kette: Familie, Land, Staat Katar
+        // One row per chain: family, state (Land), the state of Qatar
         assertEquals(3, aus.size)
         assertEquals(53.35, aus[0].gesamt, 0.001)
         assertTrue(aus[0].m, aus[0].m.startsWith("Familie Porsche"))
         assertTrue(aus[0].m, aus[0].m.contains("5 Meldende"))
         assertFalse(aus.any { it.m.startsWith("Kiesling") })
-        // Die oberste Gesellschaft der Kette gibt den Namen: der Staat vor den Gesellschaften darunter
+        // The top company of the chain gives the name: the state before the companies below it
         assertTrue(aus.any { it.m.startsWith("State of Qatar") })
-        // Anteile anderer Emittenten (Traton) gehoeren nicht dazu
+        // Stakes of other issuers (Traton) do not belong
         assertFalse(aus.any { it.gesamt > 60.0 })
     }
 
@@ -58,7 +58,7 @@ class Fassung081R17YTest {
         assertEquals(l.map { it.m }, z.map { it.m })
     }
 
-    // ---- Volkswagen: Eigentuemerbild
+    // ---- Volkswagen: ownership picture
 
     private fun vw(): Pair<Struktur.Ergebnis, StrukturRegeln.Verteilung> {
         val e = Struktur.Ergebnis(
@@ -82,7 +82,7 @@ class Fassung081R17YTest {
         val (e, v) = vw()
         val halter = halterListe(e, v)
         val m = strukturOrg(e, halter, v, true, emptySet())
-        // Alle vier Stimmeneigner stehen unter der Stammaktie, es gibt keinen Kasten "Nach Eigentuemer" mit nur 9,70 %
+        // All four holders of votes are under the ordinary share, there is no box "Nach Eigentuemer" (by owner) with only 9.70 %
         assertFalse(m.knoten.any { it.id == "z-eigner" })
         for (i in 0 until 4) assertEquals("h-$i", "g-ST", m.kanten.first { it.von == "h-$i" }.nach)
         val summen = strukturSummen(e, halter, v)
@@ -103,7 +103,7 @@ class Fassung081R17YTest {
         assertEquals(null, halterKlasse(e.halter[0], e.gattungen, v))
     }
 
-    // ---- Chart: Farbschluessel, Krypto-Umsatz
+    // ---- Chart: color key, crypto volume
 
     private fun kerzen() = (0 until 6).map { Candle(1_700_000_000_000L + it * 86_400_000L, 100.0 + it, 103.0 + it, 98.0 + it, 101.0 + it, 1000.0) }
 
@@ -117,7 +117,7 @@ class Fassung081R17YTest {
         val s = BildExporte.chart(bild, true)
         val linien = s.befehle.filterIsInstance<SeitenLinie>().map { it.farbe }
         for (f in listOf(0x2F7DE1, 0x9F57E8, 0x0E8A8A)) assertTrue("Farbmuster $f fehlt", f in linien)
-        // Der Text der Legende steht eingerueckt neben den Mustern
+        // The legend text is indented next to the patterns
         val t = s.befehle.filterIsInstance<SeitenText>().first { it.text.startsWith("Bollinger") }
         assertTrue(t.x > 20f)
     }
@@ -130,12 +130,12 @@ class Fassung081R17YTest {
         )
         val s = BildExporte.heatmap(BildExporte.HeatBild("Heatmap", "Heute", "19.11.2026, 01:16 (UTC)", kacheln, false, 3.0, gesamt = 4), true)
         val texte = s.befehle.filterIsInstance<SeitenText>()
-        // Kein Kachelname unter 7,5 Punkt (die Zeile der Prozentwerte ist 85 Prozent davon)
+        // No tile name below 7.5 point (the row of percentages is 85 percent of it)
         assertTrue(texte.filter { it.fett && it.text in setOf("Micron Technology", "Coca-Cola Company", "Coca-Cola", "Micron") }.all { it.groesse >= 7.5f })
         assertTrue(texte.any { it.text == "Micron Technology" || it.text == "Micron" || it.text == "MU" })
-        // Die Zeitzone steht am Stand
+        // The time zone is at the timestamp
         assertTrue(texte.any { it.text.contains("(UTC)") })
-        // Fehlende Daten sind nicht null: eigene Farbe, Legende, Zaehlung nur mit Kurs (3 von 4)
+        // Missing data is not zero: own color, legend, count only with price (3 of 4)
         assertTrue(texte.any { it.text.contains("keine Veränderung bekannt") })
         assertTrue(texte.any { it.text == "3 von 4 mit Kurs" })
     }
@@ -155,22 +155,22 @@ class Fassung081R17YTest {
         val kacheln = listOf(BildExporte.HeatKachel("AAPL", "Apple", 5.0, 1.0, ""), BildExporte.HeatKachel("NVDA", "NVIDIA", 4.0, -1.0, ""))
         val s = BildExporte.heatmap(BildExporte.HeatBild("Heatmap", "Heute", "19.11.2026", kacheln, false, 3.0, anteilAnzeigen = true, bezug = 100.0), true)
         val t = s.befehle.filterIsInstance<SeitenText>().map { it.text }
-        // 5 von 100: "5 %", nicht 56 % der gezeichneten Flaeche
+        // 5 of 100: "5 %", not 56 % of the drawn area
         assertTrue(t.toString(), t.any { it == "5,0 %" })
     }
 
     @Test
     fun nullProzentOhneHandelIstKeinKurs() {
         val jetzt = 1_800_000_000_000L
-        // Kein Umsatz oder nur ein Preis (Hoch gleich Tief): Platzhalter, nicht null
+        // No volume or only one price (high equals low): placeholder, not zero
         val ohne = app.tryfolio.data.Quote("005930.KS", price = 70000.0, prevClose = 70000.0, marketTime = jetzt - 60_000L, marketState = "REGULAR", volume = 0.0)
         assertEquals(null, app.tryfolio.engine.Runde10a.heatAenderung(ohne, jetzt))
         val einPreis = app.tryfolio.data.Quote("A", price = 10.0, prevClose = 10.0, marketTime = jetzt - 60_000L, volume = 5.0, dayHigh = 10.0, dayLow = 10.0)
         assertEquals(null, app.tryfolio.engine.Runde10a.heatAenderung(einPreis, jetzt))
-        // Vor der Eroeffnung ohne Schluss davor
+        // Before the open without a previous close
         val pre = app.tryfolio.data.Quote("B", price = 10.0, prevClose = 10.0, marketTime = jetzt - 60_000L, marketState = "PRE", volume = 5.0, dayHigh = 11.0, dayLow = 9.0)
         assertEquals(null, app.tryfolio.engine.Runde10a.heatAenderung(pre, jetzt))
-        // Echte Bewegung und echter Handel bleiben
+        // Real move and real trading stay
         val echt = app.tryfolio.data.Quote("C", price = 10.23, prevClose = 10.0, marketTime = jetzt - 60_000L, volume = 5.0, dayHigh = 10.3, dayLow = 9.9)
         assertEquals(2.3, app.tryfolio.engine.Runde10a.heatAenderung(echt, jetzt)!!, 1e-6)
     }
@@ -182,7 +182,7 @@ class Fassung081R17YTest {
         assertEquals("Europe/Berlin", h!!.zone.id)
     }
 
-    // ---- Rohstoffe: Nachrichten
+    // ---- Commodities: news
 
     @Test
     fun goldNachrichtenNurZumMarkt() {
@@ -191,11 +191,11 @@ class Fassung081R17YTest {
         assertFalse(WertNachrichten.rohstoffBezogen("Cabral Gold: Brazil's Newest Gold Mine Is Pouring Gold", "", b))
         assertTrue(WertNachrichten.rohstoffBezogen("Goldpreis steigt auf Rekordhoch", "", b))
         assertTrue(WertNachrichten.rohstoffBezogen("Gold price jumps as dollar slips", "", b))
-        // Englische Meldungen zu einem Rohstoff mit deutschem Namen
+        // English reports on a commodity with a German name
         assertTrue(WertNachrichten.rohstoffBezogen("Crude oil falls as stockpiles rise", "", WertNachrichten.rohstoffBegriffe("CL=F", "Rohöl (WTI)")))
     }
 
-    // ---- Organigramm: Funktionsbezeichnungen
+    // ---- Org chart: job titles
 
     @Test
     fun rollenAufDeutschWoEsEineFesteEntsprechungGibt() {
@@ -210,7 +210,7 @@ class Fassung081R17YTest {
         assertEquals("Vorsitzender mit operativer Rolle", RollenTitel.deutsch("Executive Chairman"))
     }
 
-    // ---- Beschreibung ohne fremden Marktwert
+    // ---- Description without foreign market capitalization
 
     @Test
     fun beschreibungOhneMarktwertSatz() {
@@ -221,7 +221,7 @@ class Fassung081R17YTest {
         assertEquals("Ohne Zahl.", BeschreibungMarktwert.ohneMarktwert("Ohne Zahl."))
     }
 
-    // ---- Praesidialdokumente: Anfragevarianten
+    // ---- Presidential documents: query variants
 
     @Test
     fun praesidialAbrufNimmtJeVersuchEineAndereForm() {
@@ -236,7 +236,7 @@ class Fassung081R17YTest {
     }
 
 
-    // ---- Bilder zur Sichtkontrolle (build/test-svg)
+    // ---- Images for visual inspection (build/test-svg)
 
     private fun pdf(name: String, seite: ExportSeite) {
         runCatching { java.io.File("build/test-svg").apply { mkdirs() }.resolve("$name.pdf").writeBytes(app.tryfolio.engine.ExportPdf.schreiben(listOf(seite), name)) }
@@ -270,7 +270,7 @@ class Fassung081R17YTest {
         assertTrue(java.io.File("build/test-svg/chart-btc.pdf").exists())
     }
 
-    // ---- Seite als Ganzes
+    // ---- Page as a whole
 
     @Test
     fun chartSeiteLiefertEineSeite() {

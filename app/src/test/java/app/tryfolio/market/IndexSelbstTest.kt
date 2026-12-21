@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [Globus Boersen 0.73] Selbstabruf: Die Seiten stehen hinter einer Pruefung und waren nicht automatisch abrufbar; die Auszuege
-// bilden die uebliche Seitenstruktur nach und sind keine echten Antworten. Die Pruefung der echten Seiten steht aus.
+// [Globus Boersen 0.73] Self-fetch: the pages are behind a check and could not be fetched automatically; the excerpts
+// imitate the usual page structure and are not real responses. The check of the real pages is pending.
 class IndexSelbstTest {
     private val heute = LocalDate.of(2026, 11, 9)
 

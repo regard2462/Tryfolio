@@ -9,18 +9,18 @@ import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
 
-// [0.90] Depotverlauf und Berichtswaehrung ordnen Devisenkerzen demselben Handelstag zu wie der Kaufwert (KaufTagKurs):
-// Sommer 23:00 UTC des Vortags, Winter 00:00 UTC (echte Stempel aus pruef090/kauftag/eurusd10.json).
+// [0.90] Portfolio history and reporting currency assign FX candles to the same trading day as the purchase value (KaufTagKurs):
+// summer 23:00 UTC of the previous day, winter 00:00 UTC (real timestamps from pruef090/kauftag/eurusd10.json).
 class Fassung090FxHandelstagTest {
     private fun ms(s: String) = Instant.parse(s).toEpochMilli()
     private fun kerze(stempel: String, kurs: Double) = Candle(ms(stempel), kurs, kurs, kurs, kurs)
     private fun tagMs(iso: String) = LocalDate.parse(iso).toEpochDay() * 86_400_000L
 
     private val fx = listOf(
-        kerze("2025-01-06T00:00:00Z", 1.0305347442626953), // Winter: Handelstag Mo 06.01.
+        kerze("2025-01-06T00:00:00Z", 1.0305347442626953), // Winter: trading day Mon 06.01.
         kerze("2025-01-07T00:00:00Z", 1.0386372804641724), // Di 07.01.
         kerze("2025-01-08T00:00:00Z", 1.034554123878479),  // Mi 08.01.
-        kerze("2025-07-17T23:00:00Z", 1.161548137664795),  // Sommer: Fr 18.07.
+        kerze("2025-07-17T23:00:00Z", 1.161548137664795),  // Summer: Fri 18.07.
         kerze("2025-07-20T23:00:00Z", 1.1630746126174927), // Mo 21.07.
         kerze("2025-07-21T23:00:00Z", 1.1694538593292236), // Di 22.07.
     )
@@ -48,7 +48,7 @@ class Fassung090FxHandelstagTest {
 
     @Test fun wochenendeNimmtDenLetztenHandelstag() {
         KaufTagKurs.setzen("USD", fx)
-        // Sa 19.07. und So 20.07. haben keine Kerze: gilt Fr 18.07.
+        // Sat 19.07. and Sun 20.07. have no candle: Fri 18.07. applies
         assertEquals(100.0 / 1.161548137664795, umgerechnet("2025-07-19"), 1e-9)
         assertEquals(100.0 / 1.161548137664795, umgerechnet("2025-07-20"), 1e-9)
         assertEquals(KaufTagKurs.kursFuerKauf("USD", ms("2025-07-20T10:00:00Z"), 9.99), 1.161548137664795, 1e-12)
@@ -62,7 +62,7 @@ class Fassung090FxHandelstagTest {
     }
 
     @Test fun berichtswaehrungOrdnetSommerkerzeDemHandelstagZu() {
-        // Aktienkerze Mo 21.07. 13:30 UTC (US-Boerse): Kurs des Handelstags 21.07. (Stempel 20.07. 23:00), nicht der vom 22.07.
+        // Stock candle Mon 21.07. 13:30 UTC (US exchange): rate of trading day 21.07. (timestamp 20.07. 23:00), not that of 22.07.
         val aktie = listOf(Candle(ms("2025-07-21T13:30:00Z"), 10.0, 10.0, 10.0, 10.0))
         val p = Historie078.FxPaar("USDEUR=X", false, 1.0)
         val r = Historie078.inBerichtswaehrung(aktie, fx, p).single()

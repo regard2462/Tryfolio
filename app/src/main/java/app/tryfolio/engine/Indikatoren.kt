@@ -5,11 +5,11 @@ import java.util.TreeMap
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Indikatoren der Wertpapierseite aus Tagesschlusskursen. Sie werden auf der langen Tagesreihe gerechnet und auf
-// die Punkte des Charts gelegt, damit die 200-Tage-Linie im Jahreschart von Anfang an da ist.
+// Indicators of the security page from daily closing prices. They are computed on the long daily series and placed
+// on the points of the chart, so that the 200-day line is there from the start in the one-year chart.
 object Indikatoren {
 
-    // Gleitender Durchschnitt ueber n Werte, null solange noch keine n Werte da sind.
+    // Moving average over n values, null as long as there are not yet n values.
     fun sma(werte: List<Double>, n: Int): List<Double?> {
         val aus = ArrayList<Double?>(werte.size)
         var summe = 0.0
@@ -21,7 +21,7 @@ object Indikatoren {
         return aus
     }
 
-    // RSI nach Wilder ueber n Tage, 0 bis 100. Null fuer die ersten n Werte.
+    // RSI according to Wilder over n days, 0 to 100. Null for the first n values.
     fun rsi(werte: List<Double>, n: Int = 14): List<Double?> {
         val aus = ArrayList<Double?>(werte.size)
         if (werte.size <= n) return werte.map { null }
@@ -45,10 +45,10 @@ object Indikatoren {
         return aus
     }
 
-    // Ohne jede Kursaenderung ist der Quotient undefiniert, dann gilt die Mitte.
+    // Without any price change the quotient is undefined, then the middle applies.
     private fun wert(auf: Double, ab: Double): Double = if (auf <= 0 && ab <= 0) 50.0 else if (ab <= 0) 100.0 else 100.0 - 100.0 / (1.0 + auf / ab)
 
-    // Exponentieller Durchschnitt ueber n Werte, beginnt mit dem einfachen Durchschnitt der ersten n.
+    // Exponential average over n values, starts with the simple average of the first n.
     fun ema(werte: List<Double>, n: Int): List<Double?> {
         if (werte.size < n) return werte.map { null }
         val k = 2.0 / (n + 1)
@@ -64,7 +64,7 @@ object Indikatoren {
         return aus
     }
 
-    // Bollinger-Baender: Durchschnitt ueber n Tage plus und minus k Standardabweichungen.
+    // Bollinger bands: average over n days plus and minus k standard deviations.
     data class Baender(val mitte: List<Double?>, val oben: List<Double?>, val unten: List<Double?>)
 
     fun bollinger(werte: List<Double>, n: Int = 20, k: Double = 2.0): Baender {
@@ -83,7 +83,7 @@ object Indikatoren {
         return Baender(mitte, oben, unten)
     }
 
-    // MACD: Abstand der Durchschnitte ueber 12 und 26 Tage, Signallinie ueber 9 Tage und Abstand dazu.
+    // MACD: distance of the 12- and 26-day averages, signal line over 9 days and the distance to it.
     data class Macd(val linie: List<Double?>, val signal: List<Double?>, val histogramm: List<Double?>)
 
     fun macd(werte: List<Double>, schnell: Int = 12, langsam: Int = 26, glaettung: Int = 9): Macd {
@@ -96,9 +96,9 @@ object Indikatoren {
         return Macd(linie, signal, hist)
     }
 
-    // art: sma50, sma200, bb, rsi, macd. stufe: 1 aufwaerts, -1 abwaerts, 0 neutral, 2 Vorsicht (weit gelaufen).
-    // wert: Abstand zum Durchschnitt in Prozent, RSI-Wert, Lage in den Baendern (0 unteres, 1 oberes Band) oder Abstand
-    // des MACD zur Signallinie. kreuzTag: Tagesnummer des letzten Kreuzens zweier Linien, kreuzAuf die Richtung.
+    // art: sma50, sma200, bb, rsi, macd. stufe: 1 upwards, -1 downwards, 0 neutral, 2 caution (run far).
+    // wert: distance to the average in percent, RSI value, position within the bands (0 lower, 1 upper band) or distance
+    // of the MACD to the signal line. kreuzTag: day number of the last crossing of two lines, kreuzAuf the direction.
     data class Deutung(
         val art: String,
         val stufe: Int,
@@ -106,15 +106,15 @@ object Indikatoren {
         val wert: Double,
         val kreuzTag: Long? = null,
         val kreuzAuf: Boolean = false,
-        // Bollinger: Baender ungewoehnlich eng, ruhige Phase.
+        // Bollinger: bands unusually narrow, calm phase.
         val eng: Boolean = false,
     )
 
     enum class Tendenz { POSITIV, NEGATIV, NEUTRAL, GEMISCHT }
 
-    // Uebliche Lesart: POSITIV eher steigend, NEGATIV eher fallend, NEUTRAL ohne Richtung (ATR immer).
-    // GEMISCHT: weit gelaufen (ausserhalb der Baender, ueberkauft, ueberverkauft) oder Kurs und Umsatz widersprechen
-    // sich (OBV). Eine Gegenbewegung ist dann moeglich, der Trend kann aber auch weiterlaufen.
+    // Usual reading: POSITIV rather rising, NEGATIV rather falling, NEUTRAL without direction (ATR always).
+    // GEMISCHT: run far (outside the bands, overbought, oversold) or price and volume contradict
+    // each other (OBV). A countermove is then possible, but the trend can also continue.
     fun tendenz(d: Deutung): Tendenz = if (d.art == "atr") Tendenz.NEUTRAL else when (d.stufe) {
         1 -> Tendenz.POSITIV
         -1 -> Tendenz.NEGATIV
@@ -122,7 +122,7 @@ object Indikatoren {
         else -> Tendenz.NEUTRAL
     }
 
-    // Wie viele Handelstage ein Kreuzen der Durchschnitte zurueckliegen darf, damit es genannt wird.
+    // How many trading days a crossing of the averages may lie back for it to be mentioned.
     const val KREUZ_FENSTER = 60
 
     private fun letztesKreuzen(a: List<Double?>, b: List<Double?>, fenster: Int): Pair<Int, Boolean>? {
@@ -138,7 +138,7 @@ object Indikatoren {
         return null
     }
 
-    // Alle Kreuzungen von a ueber b (true) bzw. unter b (false), je mit dem Index des Tags, an dem sie sich zeigen.
+    // All crossings of a above b (true) or below b (false), each with the index of the day on which they show.
     fun alleKreuzungen(a: List<Double?>, b: List<Double?>): List<Pair<Int, Boolean>> {
         val aus = ArrayList<Pair<Int, Boolean>>()
         for (i in 1 until minOf(a.size, b.size)) {
@@ -150,10 +150,10 @@ object Indikatoren {
         return aus
     }
 
-    // Golden Cross (50-Tage-Linie kreuzt die 200-Tage-Linie nach oben) und Death Cross (nach unten). Die Deutung gilt
-    // fuer die Lage seit dem letzten Kreuzen: golden = 50er ueber 200er, death = darunter. wert: Abstand der Linien
-    // heute in Prozent der 200-Tage-Linie, kreuzTag: Tag des letzten Kreuzens. Ohne Kreuzung in der Reihe bleibt es
-    // neutral ("keins"). null, solange die 200-Tage-Linie fehlt.
+    // Golden cross (50-day line crosses the 200-day line upwards) and death cross (downwards). The interpretation applies
+    // to the situation since the last crossing: golden = 50 above 200, death = below. wert: distance of the lines
+    // today in percent of the 200-day line, kreuzTag: day of the last crossing. Without a crossing in the series it stays
+    // neutral ("keins", i.e. none). null as long as the 200-day line is missing.
     fun kreuzDeutung(tage: List<Long>, s50: List<Double?>, s200: List<Double?>): Deutung? {
         val kurz = s50.lastOrNull() ?: return null
         val lang = s200.lastOrNull()?.takeIf { it > 0 } ?: return null
@@ -163,7 +163,7 @@ object Indikatoren {
         return Deutung("kreuz", if (k.second) 1 else -1, if (k.second) "golden" else "death", abstand, tage[k.first], k.second)
     }
 
-    // tage: Tagesnummern, werte: Schlusskurse, aufsteigend. Fehlt ein Wert, fehlt die Deutung.
+    // tage: day numbers, werte: closing prices, ascending. If a value is missing, the interpretation is missing.
     fun deuten(
         tage: List<Long>, werte: List<Double>, hoch: List<Double>? = null, tief: List<Double>? = null, umsatz: List<Double>? = null,
     ): List<Deutung> {
@@ -226,7 +226,7 @@ object Indikatoren {
                     else -> Deutung("stoch", 0, "neutral", k, kreuz?.let { tage[it.first] }, kreuz?.second ?: false)
                 }
             }
-            // ATR in Prozent des Kurses, verglichen mit dem ueblichen Wert des letzten Jahres.
+            // ATR in percent of the price, compared with the usual value of the last year.
             val a = atr(hoch, tief, werte)
             val prozent = werte.indices.map { i -> a[i]?.let { it / werte[i] * 100 } }
             prozent.last()?.let { p ->
@@ -258,7 +258,7 @@ object Indikatoren {
                 aus += Deutung("sar", if (auf) 1 else -1, if (auf) "aufwaerts" else "abwaerts", (kurs / w - 1) * 100, if (j > 0) tage[j] else null, auf)
             }
         }
-        // OBV nur, wenn an den meisten der letzten 60 Tage Umsaetze vorliegen.
+        // OBV only if volumes are available on most of the last 60 days.
         if (umsatz != null && umsatz.size == werte.size && werte.size > 21 && umsatz.takeLast(60).count { it > 0 } >= 40) {
             val o = obv(werte, umsatz)
             val n = werte.size - 1
@@ -266,7 +266,7 @@ object Indikatoren {
             val obvAuf = o[n] >= o[n - 20]
             val p = (werte[n] / werte[n - 20] - 1) * 100
             aus += when {
-                // Kaum Kursbewegung: kein Trend, OBV zeigt nur, auf welcher Seite mehr gehandelt wurde.
+                // Hardly any price movement: no trend, OBV only shows on which side more was traded.
                 abs(p) < 2.0 -> Deutung("obv", 0, if (obvAuf) "seitwaerts_auf" else "seitwaerts_ab", p)
                 kursAuf && obvAuf -> Deutung("obv", 1, "bestaetigt_auf", p)
                 !kursAuf && !obvAuf -> Deutung("obv", -1, "bestaetigt_ab", p)
@@ -277,7 +277,7 @@ object Indikatoren {
         return aus
     }
 
-    // Average True Range nach Wilder: mittlere Tagesspanne ueber n Tage, Luecken zum Vortag eingerechnet.
+    // Average True Range according to Wilder: mean daily range over n days, gaps to the previous day included.
     fun atr(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = 14): List<Double?> {
         val tr = schluss.indices.map { i ->
             if (i == 0) hoch[0] - tief[0]
@@ -296,7 +296,7 @@ object Indikatoren {
         return aus
     }
 
-    // On-Balance-Volume: Umsatz an Tagen mit steigendem Schlusskurs dazu, an fallenden ab.
+    // On-Balance Volume: volume on days with a rising close is added, on falling ones subtracted.
     fun obv(schluss: List<Double>, umsatz: List<Double>): List<Double> {
         var s = 0.0
         return schluss.indices.map { i ->
@@ -309,7 +309,7 @@ object Indikatoren {
         }
     }
 
-    // Ichimoku: tenkan 9 Tage, kijun 26 Tage, je Mitte aus Hoch und Tief. Wolke spanA/spanB um 26 Tage versetzt.
+    // Ichimoku: tenkan 9 days, kijun 26 days, each the midpoint of high and low. Cloud spanA/spanB shifted by 26 days.
     data class Ichimoku(val tenkan: List<Double?>, val kijun: List<Double?>, val spanA: List<Double?>, val spanB: List<Double?>)
 
     fun ichimoku(hoch: List<Double>, tief: List<Double>, kurz: Int = 9, mittel: Int = 26, lang: Int = 52): Ichimoku {
@@ -324,7 +324,7 @@ object Indikatoren {
         return Ichimoku(t, k, versetzt(a), versetzt(b))
     }
 
-    // Parabolic SAR nach Wilder: Stopp, der dem Trend mit wachsender Schrittweite folgt und bei Bruch die Seite wechselt.
+    // Parabolic SAR according to Wilder: a stop that follows the trend with growing step size and switches sides when broken.
     data class Sar(val wert: List<Double?>, val aufwaerts: List<Boolean>)
 
     fun sar(hoch: List<Double>, tief: List<Double>, schritt: Double = 0.02, hoechstens: Double = 0.2): Sar {
@@ -344,7 +344,7 @@ object Indikatoren {
             val v2 = if (i >= 2) i - 2 else i - 1
             if (steigt) {
                 neu = minOf(neu, tief[v1], tief[v2])
-                // Umkehr: der neue SAR liegt mindestens auf den Hochs von heute und gestern (wie TA-Lib)
+                // Reversal: the new SAR lies at least at the highs of today and yesterday (as TA-Lib)
                 if (tief[i] < neu) { steigt = false; neu = maxOf(ep, hoch[i], hoch[v1]); ep = tief[i]; af = schritt }
                 else if (hoch[i] > ep) { ep = hoch[i]; af = minOf(af + schritt, hoechstens) }
             } else {
@@ -359,7 +359,7 @@ object Indikatoren {
         return Sar(wert, auf)
     }
 
-    // Stochastik: %K ist die Lage des Schlusskurses zwischen Tief und Hoch ueber n Tage, %D sein Durchschnitt.
+    // Stochastic: %K is the position of the close between low and high over n days, %D its average.
     data class Stochastik(val k: List<Double?>, val d: List<Double?>)
 
     fun stochastik(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = 14, glaettung: Int = 3): Stochastik {
@@ -375,9 +375,9 @@ object Indikatoren {
         return Stochastik(k, d)
     }
 
-    // Erweiterter Chart
+    // Extended chart
 
-    // CCI: Abstand des typischen Kurses von seinem Durchschnitt ueber n, geteilt durch 0,015 x mittlere Abweichung.
+    // CCI: distance of the typical price from its average over n, divided by 0.015 x mean deviation.
     fun cci(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = 20): List<Double?> {
         val tp = schluss.indices.map { (hoch[it] + tief[it] + schluss[it]) / 3 }
         return tp.indices.map { i ->
@@ -390,7 +390,7 @@ object Indikatoren {
         }
     }
 
-    // Williams %R: Lage des Schlusskurses unter dem Hoch der letzten n Werte, 0 am Hoch bis −100 am Tief.
+    // Williams %R: position of the close below the high of the last n values, 0 at the high to −100 at the low.
     fun williamsR(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = 14): List<Double?> =
         schluss.indices.map { i ->
             if (i < n - 1) null else {
@@ -400,7 +400,7 @@ object Indikatoren {
             }
         }
 
-    // Money Flow Index: RSI mit Umsatzgewichtung, 0 bis 100.
+    // Money Flow Index: RSI with volume weighting, 0 to 100.
     fun mfi(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, umsatz: List<Double>, n: Int = 14): List<Double?> {
         val tp = schluss.indices.map { (hoch[it] + tief[it] + schluss[it]) / 3 }
         return tp.indices.map { i ->
@@ -416,7 +416,7 @@ object Indikatoren {
         }
     }
 
-    // ADX nach Wilder mit den Richtungslinien +DI und −DI, alle 0 bis 100.
+    // ADX according to Wilder with the directional lines +DI and −DI, all 0 to 100.
     data class Adx(val adx: List<Double?>, val plus: List<Double?>, val minus: List<Double?>)
 
     fun adx(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = 14): Adx {
@@ -453,11 +453,11 @@ object Indikatoren {
         return Adx(adx.toList(), plus.toList(), minus.toList())
     }
 
-    // Rate of Change: Veraenderung in Prozent gegen den Wert vor n Punkten.
+    // Rate of Change: change in percent against the value n points before.
     fun roc(schluss: List<Double>, n: Int = 12): List<Double?> =
         schluss.indices.map { i -> if (i < n || schluss[i - n] == 0.0) null else (schluss[i] / schluss[i - n] - 1.0) * 100.0 }
 
-    // Aroon: wie lange Hoch bzw. Tief der letzten n Punkte zurueckliegen. 100 gerade eben, 0 vor n Punkten.
+    // Aroon: how long ago the high or low of the last n points was. 100 just now, 0 n points ago.
     data class Aroon(val auf: List<Double?>, val ab: List<Double?>)
 
     fun aroon(hoch: List<Double>, tief: List<Double>, n: Int = 25): Aroon {
@@ -478,7 +478,7 @@ object Indikatoren {
         return Aroon(auf, ab)
     }
 
-    // Chaikin Money Flow: Lage der Schlusskurse in ihrer Spanne, mit dem Umsatz gewichtet, −1 bis 1.
+    // Chaikin Money Flow: position of the closes within their range, weighted by volume, −1 to 1.
     fun cmf(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, umsatz: List<Double>, n: Int = 20): List<Double?> {
         val mfv = schluss.indices.map { i ->
             val spanne = hoch[i] - tief[i]
@@ -492,7 +492,7 @@ object Indikatoren {
         }
     }
 
-    // Keltner-Kanal: EMA ueber n plus und minus k x ATR ueber atrN.
+    // Keltner channel: EMA over n plus and minus k x ATR over atrN.
     fun keltner(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = 20, k: Double = 2.0, atrN: Int = 10): Baender {
         val mitte = ema(schluss, n)
         val a = atr(hoch, tief, schluss, atrN)
@@ -501,7 +501,7 @@ object Indikatoren {
         return Baender(mitte, oben, unten)
     }
 
-    // Donchian-Kanal: hoechstes Hoch und tiefstes Tief der letzten n Punkte, dazu die Mitte.
+    // Donchian channel: highest high and lowest low of the last n points, plus the middle.
     fun donchian(hoch: List<Double>, tief: List<Double>, n: Int = 20): Baender {
         val oben = hoch.indices.map { i -> if (i < n - 1) null else (i - n + 1..i).maxOf { hoch[it] } }
         val unten = tief.indices.map { i -> if (i < n - 1) null else (i - n + 1..i).minOf { tief[it] } }
@@ -509,7 +509,7 @@ object Indikatoren {
         return Baender(mitte, oben, unten)
     }
 
-    // VWAP: mit dem Umsatz gewichteter Durchschnittskurs, beginnt an jedem Handelstag neu.
+    // VWAP: volume-weighted average price, starts anew on every trading day.
     fun vwap(kerzen: List<Candle>, tagVon: (Long) -> Long): List<Double?> {
         var tag = Long.MIN_VALUE
         var summe = 0.0
@@ -523,7 +523,7 @@ object Indikatoren {
         }
     }
 
-    // Heikin-Ashi: geglaettete Kerzen, in denen Trends deutlicher werden.
+    // Heikin-Ashi: smoothed candles in which trends become clearer.
     fun heikinAshi(kerzen: List<Candle>): List<Candle> {
         val aus = ArrayList<Candle>(kerzen.size)
         for ((i, c) in kerzen.withIndex()) {
@@ -534,8 +534,8 @@ object Indikatoren {
         return aus
     }
 
-    // Legt eine Tagesreihe (Tagesnummer zu Wert) auf die Chartpunkte, je Punkt der Wert des Tags oder des letzten
-    // Handelstags davor. faktor gleicht eine andere Waehrung oder Umrechnung der Kurse an.
+    // Places a daily series (day number to value) on the chart points, per point the value of the day or of the last
+    // trading day before it. faktor adjusts for a different currency or conversion of the prices.
     fun aufChart(candles: List<Candle>, tage: TreeMap<Long, Double>, faktor: Double = 1.0): List<Double?> =
         candles.map { c -> tage.floorEntry(Math.floorDiv(c.t, 86_400_000L))?.value?.times(faktor) }
 }

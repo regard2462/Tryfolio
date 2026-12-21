@@ -8,8 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.86 Zuordnung von Schlagzeilen zu den Punkten (Positive und Negative Punkte): Ratgeber, fremde Rollen, Gegenwind statt Ausbau,
-// Doppelte, abschwaechende Signale. Erfundene Firma: Nordlicht, erfundene Schlagzeilen (deutsch und englisch).
+// 0.86 Mapping of headlines to the points (positive and negative points): guides, other roles, headwind instead of expansion,
+// duplicates, weakening signals. Invented company: Nordlicht, invented headlines (German and English).
 class Fassung0112NachrichtenPunkteTest {
     private val stamm = listOf("nordlicht")
     private val tag = 86_400_000L
@@ -21,9 +21,9 @@ class Fassung0112NachrichtenPunkteTest {
     private fun punkte(vararg l: Schlagzeile) = BullBear.auswerten(BullBear.Fakten(stamm = stamm), l.toList(), jetzt)
     private fun s(titel: String, vorH: Long, id: String) = Schlagzeile(titel, jetzt - vorH * h, id)
 
-    // Titel, Thema, gehoert dazu
+    // Title, topic, belongs to it
     private val faelle = listOf(
-        // Rueckruf, Datenleck, Cyberangriff, Ausfall
+        // Recall, data leak, cyber attack, outage
         Triple("Nordlicht ruft 40.000 Fahrzeuge zurück", Thema.RUECKRUF, true),
         Triple("Nordlicht recalls 50,000 scooters over fire risk", Thema.RUECKRUF, true),
         Triple("Rückruf bei Nordlicht: Akkus können überhitzen", Thema.RUECKRUF, true),
@@ -36,7 +36,7 @@ class Fassung0112NachrichtenPunkteTest {
         Triple("How to check whether your Nordlicht order is part of a recall", Thema.RUECKRUF, false),
         Triple("Woman recalls the day her Nordlicht package arrived", Thema.RUECKRUF, false),
         Triple("Nordlicht data breach explained", Thema.RUECKRUF, false),
-        // Ausbau oder Investition
+        // Expansion or investment
         Triple("Nordlicht baut neues Werk in Polen", Thema.AUSBAU, true),
         Triple("Nordlicht expands data center capacity in Ohio", Thema.AUSBAU, true),
         Triple("Nordlicht eröffnet neue Fabrik in Spanien", Thema.AUSBAU, true),
@@ -46,7 +46,7 @@ class Fassung0112NachrichtenPunkteTest {
         Triple("Nordlicht stoppt Bau des neuen Werks", Thema.AUSBAU, false),
         Triple("Anwohner klagen gegen neues Nordlicht-Werk", Thema.AUSBAU, false),
         Triple("Lawmakers move to block new Nordlicht warehouse plant", Thema.AUSBAU, false),
-        // Streik
+        // Strike
         Triple("Warnstreik bei Nordlicht: 500 Beschäftigte legen die Arbeit nieder", Thema.STREIK, true),
         Triple("Workers at Nordlicht warehouse go on strike", Thema.STREIK, true),
         Triple("Nordlicht-Lagerarbeiter streiken in Graben", Thema.STREIK, true),
@@ -54,7 +54,7 @@ class Fassung0112NachrichtenPunkteTest {
         Triple("Gutscheine bei Nordlicht: Gewerkschaft sieht Anreiz gegen Streiks", Thema.STREIK, false),
         Triple("Strike averted at Nordlicht after union deal", Thema.STREIK, false),
         Triple("Nordlicht strike guide: what to expect", Thema.STREIK, false),
-        // Regulierung (weiterer Punkt in der Liste der negativen Punkte)
+        // Regulation (further point in the list of negative points)
         Triple("Stadt plant neues Paketdienst-Gesetz, Nordlicht läuft Sturm", Thema.REGULIERUNG, true),
         Triple("Nordlicht läuft Sturm gegen geplantes Gesetz", Thema.REGULIERUNG, true),
         Triple("Regierung plant Verbot von Nordlicht-Lieferrobotern", Thema.REGULIERUNG, true),
@@ -63,17 +63,17 @@ class Fassung0112NachrichtenPunkteTest {
         Triple("Regierung lockert Verbot für Nordlicht-Lieferdrohnen", Thema.REGULIERUNG, false),
         Triple("Government scraps ban on Nordlicht drones", Thema.REGULIERUNG, false),
         Triple("Nordlicht eröffnet neue Fabrik in Spanien", Thema.REGULIERUNG, false),
-        // Klage und Ermittlung bleiben, was sie waren
+        // Lawsuit and investigation stay what they were
         Triple("Anleger reichen Sammelklage gegen Nordlicht ein", Thema.KLAGE, true),
         Triple("Nordlicht wins lawsuit over delivery contracts, case dismissed", Thema.KLAGE, false),
-        // Ratgeber und Erklaerartikel sind nie ein Ereignis
+        // Guides and explainer articles are never an event
         Triple("Wie Sie bei Nordlicht Geld sparen und trotzdem streiken", Thema.STREIK, false),
         Triple("Tipps zum Nordlicht-Aktionstag: Rückruf und Umtausch", Thema.RUECKRUF, false),
         Triple("Was Sie über die Nordlicht-Aktie jetzt wissen müssen: Rekordzahlen", Thema.ZAHLEN, false),
         Triple("What to know before Nordlicht earnings: record revenue expected", Thema.ZAHLEN, false),
         Triple("Nordlicht price target raised to 120, explained", Thema.AUFSTUFUNG, false),
         Triple("Nordlicht hebt Prognose für 2026 an", Thema.PROGNOSE, true),
-        // Fragetitel, Bewertungsartikel, Sammelmeldungen, Quellenangabe, fremde Prognosen
+        // Question titles, valuation articles, collective reports, source attribution, third-party forecasts
         Triple("Did You Already Miss Nordlicht Stock?", Thema.WARNUNG, false),
         Triple("Can Nordlicht Deliver on Its Raised Sales Outlook?", Thema.PROGNOSE, false),
         Triple("Warum steht Nordlicht vor einer Klage von Aktionären?", Thema.KLAGE, false),
@@ -91,7 +91,7 @@ class Fassung0112NachrichtenPunkteTest {
         Triple("Nordlicht misses margin estimates but beats on sales", Thema.WARNUNG, false),
         Triple("Nordlicht misses margin estimates but beats on sales", Thema.ZAHLEN, false),
         Triple("Nordlicht Q3 profit beats forecasts as sales climb", Thema.ZAHLEN, true),
-        // Lücken aus echten Meldungen: bestreikt, Sicherheitsvorfall, Dividende, Anhörung, Mehrheit, Rating, Verklagen, höhere Prognose
+        // Gaps from real items: struck, security incident, dividend, hearing, majority, rating, suing, higher forecast
         Triple("Gewerkschaft bestreikt elf Nordlicht-Standorte am Freitag", Thema.STREIK, true),
         Triple("Nordlicht Stocks Climb Despite Confirmed Cybersecurity Incident", Thema.RUECKRUF, true),
         Triple("Nordlicht raises quarterly dividend 33%", Thema.RUECKKAUF, true),
@@ -120,7 +120,7 @@ class Fassung0112NachrichtenPunkteTest {
     }
 
     @Test fun dreiFaelleAusDemBild() {
-        // Gegenwind ist kein Ausbau, ein Ratgeber kein Rueckruf, Gutschein und schwacher Warnstreik kein Streikpunkt
+        // Headwind is no expansion, a guide no recall, voucher and weak warning strike no strike point
         val p = punkte(
             s("Nordlicht läuft Sturm - Stadt plant neues Paketdienst-Gesetz", 240, "1"),
             s("Nordlicht-Rückrufe: So finden Sie Warnungen zu gefährlichen Produkten", 2, "2"),
@@ -142,7 +142,7 @@ class Fassung0112NachrichtenPunkteTest {
             s("dpa-AFX: Warnstreik bei Nordlicht in Graben: 500 Beschäftigte legen die Arbeit nieder", 7, "3"),
         ).single { it.thema == Thema.STREIK }
         assertEquals(listOf("1"), p.belege.map { it.id })
-        // englische Praefixe und Zusaetze
+        // English prefixes and suffixes
         val q = punkte(
             s("UPDATE 2-Workers at Nordlicht warehouse go on strike", 5, "1"),
             s("Workers at Nordlicht warehouse go on strike", 9, "2"),
@@ -173,9 +173,9 @@ class Fassung0112NachrichtenPunkteTest {
         assertTrue(BullBear.staerke("Kaum Beteiligung am Nordlicht-Streik", Thema.STREIK) < BullBear.STAERKE_MIN)
         assertTrue(BullBear.staerke("Gerüchte um Sammelklage gegen Nordlicht", Thema.KLAGE) < BullBear.STAERKE_MIN)
         assertTrue(BullBear.staerke("Nordlicht could face lawsuit, report says", Thema.KLAGE) in BullBear.STAERKE_MIN..0.99)
-        // Uebernahmegeruechte sind das Thema selbst
+        // Takeover rumors are the topic itself
         assertEquals(1.0, BullBear.staerke("Gerüchte: Übernahme von Nordlicht im Gespräch", Thema.UEBERNAHME), 1e-9)
-        // Nur schwache Meldungen: kein Punkt. Eine starke daneben: Punkt, die schwache ist kein Beleg
+        // Only weak items: no point. A strong one alongside: point, the weak one is no evidence
         assertTrue(punkte(s("Gerüchte um Sammelklage gegen Nordlicht", 5, "1")).none { it.thema == Thema.KLAGE })
         val p = punkte(
             s("Gerüchte um Sammelklage gegen Nordlicht", 1, "schwach"),
@@ -191,7 +191,7 @@ class Fassung0112NachrichtenPunkteTest {
         assertTrue(p.none { it.thema == Thema.STREIK })
     }
 
-    // Mehrdeutiger Kurzname: erfundene Firma "Kiribo Holdings" teilt den Namen mit Anime, Trommelgruppe und Fussballer
+    // Ambiguous short name: invented company "Kiribo Holdings" shares the name with an anime, a drum group and a footballer
     @Test fun mehrdeutigerKurznameBrauchtFirmenbezug() {
         val name = "Kiribo Holdings"
         assertEquals("Kiribo Holdings", WertNachrichten.vollerName("Kiribo Holdings Co., Ltd."))
@@ -209,10 +209,10 @@ class Fassung0112NachrichtenPunkteTest {
         assertFalse(gut("Kiribo Museum öffnet nach Renovierung seine Türen"))
         assertTrue(gut("Kiribo Holdings steigert Umsatz im Quartal"))
         assertTrue(gut("Kiribo-Aktie: Gewinn steigt, Konzern hebt Prognose"))
-        // Aus der Kursquelle (nicht aus der Namenssuche) zaehlt nur der Ausschluss von Unterhaltung und Sport
+        // From the price source (not from the name search) only the exclusion of entertainment and sport counts
         assertTrue(gut("Kiribo Sato", false))
         assertFalse(gut("Anime Kiribo Staffel 2: Bilder und Poster", false))
-        // Kuerzel und mehrwortige Namen bleiben wie bisher
+        // Tickers and multi-word names stay as before
         assertTrue(WertNachrichten.firmenmeldung("Anime über Nordlicht Technologies", "", "Nordlicht Technologies", "NRDL", true))
     }
 
@@ -223,7 +223,7 @@ class Fassung0112NachrichtenPunkteTest {
         assertEquals("Nordlicht baut Werk", BullBear.anzeigeTitel("WDH 2/ROUNDUP/Bayern: Nordlicht baut Werk"))
         assertEquals("Nordlicht hebt Ziel", BullBear.anzeigeTitel("ANALYSE-FLASH: Nordlicht hebt Ziel"))
         assertEquals("Nordlicht startet", BullBear.anzeigeTitel("AKTIE IM FOKUS 2: Nordlicht startet"))
-        // dieselbe Geschichte, anders formuliert (gemeinsame lange Woerter)
+        // the same story, worded differently (shared long words)
         val l = listOf(
             s("Nordlicht Bank: Datenschützer prüft Umgang mit Kundendaten infolge des Datenlecks", 3, "1"),
             s("Nordlicht Bank: Datenschützer prüft Mega-Datenleck mit 15 Millionen Dateien", 4, "2"),
@@ -250,11 +250,11 @@ class Fassung0112NachrichtenPunkteTest {
     }
 
     @Test fun nameMitTitelWoertern() {
-        // "Dr. Ing. h.c. F. Nordlicht AG": Titel und Anfangsbuchstaben zaehlen nicht als Namenswort
+        // "Dr. Ing. h.c. F. Nordlicht AG": titles and initials do not count as a name word
         val stammTitel = listOf("dr", "ing", "nordlicht")
         val l = listOf(s("Nordlicht baut neues Werk in Polen", 3, "1"), s("Anderefirma baut neues Werk in Polen", 4, "2"))
         assertEquals(listOf("1"), BullBear.zurFirma(l, "NRDL", stammTitel).map { it.id })
-        // Name mit Bindestrich: "Nordlicht Kaffee" findet "Nordlicht-Kaffee"
+        // Name with hyphen: "Nordlicht Kaffee" finds "Nordlicht-Kaffee"
         val h = listOf(s("Nordlicht-Kaffee baut neues Werk in Polen", 3, "1"), s("Anderefirma baut neues Werk in Polen", 4, "2"))
         assertEquals(listOf("1"), BullBear.zurFirma(h, "NRDL", listOf("nordlicht", "kaffee")).map { it.id })
     }

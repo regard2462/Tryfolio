@@ -26,7 +26,7 @@ import app.tryfolio.market.Catalog
 import app.tryfolio.market.MarketApi
 import kotlin.math.roundToInt
 
-// Mittleres KGV der Branche eines Werts aus den Kursen der Katalogaktien derselben Branche; null ohne genug Werte.
+// Median P/E of a security's sector from the prices of the catalog stocks of the same sector; null without enough securities.
 internal suspend fun branchenKgv(state: AppState, symbol: String): Double? {
     val katalog = Catalog.get()
     val branche = katalog.aktien.firstOrNull { it.s == symbol }?.i?.takeIf { it.isNotBlank() } ?: return null
@@ -36,20 +36,20 @@ internal suspend fun branchenKgv(state: AppState, symbol: String): Double? {
     return ReverseDcf.branchenKgv(kurse.values.map { it.peRatio })
 }
 
-// Reverse DCF bei den Bewertungszahlen einer Aktie: welches Gewinnwachstum ueber zehn Jahre im heutigen KGV steckt,
-// bei waehlbarer Renditeerwartung und waehlbarem KGV am Ende. Bei Verlust (kein positives KGV) bleibt sie weg.
+// Reverse DCF with the valuation numbers of a stock: which earnings growth over ten years is in today's P/E,
+// with selectable return expectation and selectable P/E at the end. With a loss (no positive P/E) it is left out.
 @Composable
 fun ReverseDcfKarte(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, kgvSchnitt: Double? = null) {
     val p = profile ?: return
     val kgv = seitenKgv(p, quote) ?: return
-    // Bei einer Gewinnspitze rechnet auch die Bewertungszeile der Seite mit dem KGV auf den Schnittgewinn
+    // With an earnings peak the valuation row of the page also computes with the P/E on average earnings
     val kgvRechnung = kgvSchnitt ?: kgv
     if (p.eps < 0) return
     var branche by remember(symbol) { mutableStateOf<Double?>(null) }
     var brancheGeladen by remember(symbol) { mutableStateOf(false) }
     LaunchedEffect(symbol) { branche = branchenKgv(state, symbol); brancheGeladen = true }
     var rendite by rememberSaveable(symbol) { mutableFloatStateOf(8f) }
-    // Ziel-KGV: 0 = noch nicht gewaehlt, dann Branchenschnitt oder 15
+    // Target P/E: 0 = not yet chosen, then sector average or 15
     var ziel by rememberSaveable(symbol) { mutableFloatStateOf(0f) }
     val brancheRund = branche?.let { it.roundToInt().coerceIn(8, 35).toFloat() }
     val zielKgv = if (ziel > 0f) ziel else app.tryfolio.engine.Bewertungsblick.zielKgv(branche).toFloat()
@@ -72,13 +72,13 @@ fun ReverseDcfKarte(state: AppState, symbol: String, quote: Quote?, profile: Mar
             brancheRund?.let { b -> Chip(S.rdBranche(Fmt.num(b.toDouble(), 0) + "×"), zielKgv == b) { ziel = b } }
         }
     }
-    // Zum Vergleich: bisheriges Gewinnwachstum (Jahresgewinne) und die Erwartung der Analysten (erwartetes gegen
-    // heutiges KGV, der Kurs kuerzt sich heraus)
+    // For comparison: past earnings growth (annual earnings) and the analysts' expectation (expected against
+    // current P/E, the price cancels out)
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     ReverseDcf.bisher(p.yearly.map { it.earnings })?.let { g ->
         Text(S.rdBisher(Fmt.signedPct(g, 1), p.yearly.size - 1), style = MaterialTheme.typography.bodySmall, color = grau,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp))
-        // [0.90] Ein Startjahr weit unter den uebrigen (Salesforce 0,2 Mrd. auf 7,5 Mrd.: 230 % pro Jahr) macht das bisherige Wachstum zu einer Erholung
+        // [0.90] A starting year far below the others (Salesforce 0,2 Mrd. to 7,5 Mrd.: 230 % per year) turns past growth into a recovery
         if (app.tryfolio.engine.LynchTyp.startjahrSchwach(p.yearly.map { it.earnings })) {
             Text(
                 app.tryfolio.i18n.Fassung090Befunde2Texte.t("rd.basisjahr", p.yearly.first().label.take(4)), style = MaterialTheme.typography.bodySmall, color = grau,
@@ -90,9 +90,9 @@ fun ReverseDcfKarte(state: AppState, symbol: String, quote: Quote?, profile: Mar
         Text(S.rdAnalysten(Fmt.signedPct((kgv / f - 1.0) * 100.0, 1)), style = MaterialTheme.typography.bodySmall, color = grau,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
     }
-    // [0812] Szenarien: Base mit der Erwartung der Analysten (sonst dem bisherigen Wachstum), Bear und Bull eine Standardabweichung des bisherigen Wachstums darunter und darueber
+    // [0812] Scenarios: base with the analysts' expectation (otherwise past growth), bear and bull one standard deviation of past growth below and above
     val erwartetWachstum = p.forwardPe.takeIf { it > 0 }?.let { (kgv / it - 1.0) * 100.0 }
-    // [0.90] Ein-Jahres-Erwartung und Streuung weniger Jahre laufen nicht zehn Jahre fort: Basis und Spanne sind begrenzt (Szenario.begrenzt)
+    // [0.90] One-year expectation and dispersion of a few years do not run on for ten years: base and range are limited (Szenario.begrenzt)
     val basisRoh = erwartetWachstum ?: ReverseDcf.bisher(p.yearly.map { it.earnings })
     val streuungRoh = app.tryfolio.engine.Szenario.spanneAusStreuung(p.yearly.map { it.earnings })
     val begrenzt = if (basisRoh != null && streuungRoh != null) app.tryfolio.engine.Szenario.begrenzt(basisRoh, streuungRoh) else null
@@ -102,7 +102,7 @@ fun ReverseDcfKarte(state: AppState, symbol: String, quote: Quote?, profile: Mar
     if (basisWachstum != null && streuung != null) {
         val sz = app.tryfolio.engine.Szenario.rechnen(kgvRechnung, zielKgv.toDouble(), app.tryfolio.engine.Bewertungsblick.JAHRE, basisWachstum, streuung, rendite.toDouble(), p.dividendYield)
         if (sz != null) {
-            // [0.90] Der Hoechstkurs steht wie alle Preise des Blatts in der Anzeigewaehrung
+            // [0.90] Like all prices of the sheet, the maximum price is in the display currency
             val hoechst = quote?.takeIf { it.nativePrice > 0 }?.let { q ->
                 SeitenWaehrung(Fmt.anzeigeWaehrung, fx).preis(q.nativePrice * sz.hoechstFaktor, q.nativeCurrency)
             }

@@ -23,7 +23,7 @@ class Fassung078TrendListeTest {
 
     @Test
     fun alleElfSektorenDesSp500StehenInDerListe() {
-        // Die Sektortabelle in Bewegungen ist entfallen; ihre elf SPDR-ETFs stehen in Branchen und Themen (Zeitraeume 1T bis 1J)
+        // The sector table in Bewegungen has been dropped; its eleven SPDR ETFs are in industries and themes (periods 1T to 1J)
         val sektoren = listOf("XLK", "XLF", "XLV", "XLY", "XLC", "XLI", "XLP", "XLE", "XLU", "XLRE", "XLB")
         val fonds = TrendListe.EINTRAEGE.mapNotNull { it.fonds }
         sektoren.forEach { assertTrue(it, it in fonds) }
@@ -38,7 +38,7 @@ class Fassung078TrendListeTest {
         assertEquals(Durchbrueche.THEMEN.map { it.id }.sorted(), e.flatMap { it.durchbrueche }.sorted())
         assertEquals(e.size, e.map { it.id }.toSet().size)
         e.forEach { assertTrue(it.id, it.teile >= 1) }
-        // Summe der Teile: nichts fehlt, nichts doppelt
+        // Sum of the parts: nothing missing, nothing duplicated
         assertEquals(Branchentrends.BRANCHEN.size + Themenkoerbe.KOERBE.size + Durchbrueche.THEMEN.size, e.sumOf { it.teile })
     }
 
@@ -55,7 +55,7 @@ class Fassung078TrendListeTest {
         assertEquals("PPH" to listOf("medizin"), e("pharma").let { it.branche to it.durchbrueche })
         assertEquals("XBI" to listOf("krebs", "genetik"), e("biotech").let { it.branche to it.durchbrueche })
         assertEquals("XLC" to listOf("kommunikation"), e("kommunikation").let { it.branche to it.durchbrueche })
-        // Seit 0.79 hat jede Zeile ein Thema der Durchbrueche; nur Zeilen ohne Branche und Korb haben einen Teil
+        // Since 0.79 every row has a breakthrough theme; only rows without industry and basket have a part
         assertEquals(4, TrendListe.EINTRAEGE.count { it.teile == 1 })
         assertEquals(35, TrendListe.EINTRAEGE.size)
         assertEquals("biotech", TrendListe.zuDurchbruch("genetik")?.id)
@@ -67,10 +67,10 @@ class Fassung078TrendListeTest {
         val etfs = TrendListe.EINTRAEGE.mapNotNull { it.etf }
         assertEquals(etfs, TrendListe.THEMEN_ETFS)
         assertEquals(etfs.size, etfs.toSet().size)
-        // Kein Themen-ETF ist zugleich Branchen-ETF, keine Zeile hat beides
+        // No theme ETF is also an industry ETF, no row has both
         assertTrue(etfs.none { s -> Branchentrends.BRANCHEN.any { it.symbol == s } })
         assertTrue(TrendListe.EINTRAEGE.none { it.branche != null && it.etf != null })
-        // Vollstaendig: jede Zeile hat einen Fonds, ausser den zwei ohne passenden ETF
+        // Complete: every row has a fund, except the two without a suitable ETF
         assertEquals(listOf("abnehmen", "wasserstoff"), TrendListe.EINTRAEGE.filter { it.fonds == null }.map { it.id })
         assertEquals(
             mapOf("ki" to "AIQ", "cyber" to "CIBR", "quanten" to "QTUM", "spiele" to "ESPO", "robotik" to "BOTZ", "krypto" to "BLOK", "solar" to "TAN",
@@ -86,16 +86,16 @@ class Fassung078TrendListeTest {
         assertEquals("AIQ", ki.fonds)
         assertNull(ki.branche)
         assertEquals(4.5, ki.wert!!, 1e-9)
-        // Der Median des Korbs steht dann als eigene Angabe im aufgeklappten Teil
+        // The basket's median then stands as its own item in the expanded part
         assertEquals(1.0, ki.korbMedian!!, 1e-9)
         val q = z.first { it.eintrag.id == "quanten" }
         assertEquals(-1.0, q.wert!!, 1e-9)
         assertTrue(!q.einTeil)
-        // ETF ohne Kurs: kein Fonds an der Zeile, der Median des Korbs ist die Zahl
+        // ETF without a price: no fund on the row, the basket's median is the number
         val c = z.first { it.eintrag.id == "cyber" }
         assertNull(c.fonds)
         assertEquals(1.0, c.wert!!, 1e-9)
-        // Nur der Kurs eines Themen-ETF: die Zeile steht da
+        // Only the price of a theme ETF: the row is shown
         assertEquals("batterie", TrendListe.zeilen(mapOf("LIT" to 2.0), emptyMap(), emptyList()).single().eintrag.id)
         assertEquals("SMH", z.first { it.eintrag.id == "halbleiter" }.fonds)
     }
@@ -107,10 +107,10 @@ class Fassung078TrendListeTest {
         assertEquals("Kernenergie und Fusion", TrendListe.name(TrendListe.eintrag("kernenergie")!!, true))
         assertEquals("Nuclear energy and fusion", TrendListe.name(TrendListe.eintrag("kernenergie")!!, false))
         assertEquals("Künstliche Intelligenz", TrendListe.name(TrendListe.eintrag("ki")!!, true))
-        // Zeile aus einem Korb und einem Thema: Name des Themas
+        // Row from a basket and a theme: name of the theme
         assertEquals("Cybersicherheit", TrendListe.name(TrendListe.eintrag("cyber")!!, true))
         assertEquals("Cybersecurity", TrendListe.name(TrendListe.eintrag("cyber")!!, false))
-        // Jede andere Zeile hat einen Namen in beiden Sprachen
+        // Every other row has a name in both languages
         TrendListe.EINTRAEGE.filter { it.branche != null || it.durchbrueche.isNotEmpty() }.forEach {
             assertTrue(it.id, !TrendListe.name(it, true).isNullOrBlank() && !TrendListe.name(it, false).isNullOrBlank())
         }
@@ -136,12 +136,12 @@ class Fassung078TrendListeTest {
         assertEquals(2, h.korb!!.anzahlSteigend)
         assertEquals(1, h.neu)
         assertTrue(!h.einTeil)
-        // Korb ohne Branche: der Median ist die Zahl der Zeile, nicht noch einmal darunter
+        // Basket without industry: the median is the number of the row, not repeated below
         val ki = z.first { it.eintrag.id == "ki" }
         assertNull(ki.kurs)
         assertEquals(1.0, ki.wert!!, 1e-9)
         assertNull(ki.korbMedian)
-        // Zwei Themen in einer Zeile zaehlen zusammen
+        // Two themes in one row count together
         assertEquals(2, z.first { it.eintrag.id == "biotech" }.neu)
         assertTrue(!z.first { it.eintrag.id == "software" }.einTeil)
         assertTrue(z.first { it.eintrag.id == "quanten" }.einTeil)
@@ -154,23 +154,23 @@ class Fassung078TrendListeTest {
         val ohne = z.drop(mit.size)
         assertTrue(ohne.all { it.wert == null })
         assertEquals(mit.map { it.wert!! }.sortedDescending(), mit.map { it.wert!! })
-        // Ohne Zahl: die meisten neuen Durchbrueche zuerst, dann die Reihenfolge der Tabelle
+        // Without a number: most new breakthroughs first, then the order of the table
         assertEquals(listOf("batterie", "quanten", "klima"), ohne.map { it.eintrag.id })
-        // Themen ohne Block fehlen (materialien), Zeilen mit anderem Teil bleiben ohne den Teil
+        // Themes without a block are missing (materialien), rows with another part stay without the part
         assertTrue(z.none { it.eintrag.id == "materialien" })
         assertTrue(z.first { it.eintrag.id == "halbleiter" }.bloecke.isEmpty())
     }
 
     @Test
     fun teileOhneDatenFehlen() {
-        // Nur Kurse: Zeilen ohne Branche fehlen, Koerbe und Themen haengen an keiner Zeile
+        // Prices only: rows without an industry are missing, baskets and themes hang on no row
         val nurKurse = TrendListe.zeilen(alleKurse, emptyMap(), emptyList())
         assertEquals(Branchentrends.BRANCHEN.size, nurKurse.size)
         assertTrue(nurKurse.all { it.korb == null && it.bloecke.isEmpty() && it.einTeil })
-        // Korb ohne einen Wert mit Kurs zaehlt nicht
+        // A basket without a single security with a price does not count
         val leer = Themenkoerbe.auswerten(Themenkoerbe.KOERBE.first { it.schluessel == "CYBER" }, emptyMap())
         assertTrue(TrendListe.zeilen(emptyMap(), mapOf("CYBER" to leer), emptyList()).isEmpty())
-        // Branche ohne Kurs: die Zeile bleibt mit Korb, ohne Branche; der Median ist dann die Zahl der Zeile
+        // Industry without a price: the row stays with basket, without industry; the median is then the number of the row
         val r = TrendListe.zeilen(emptyMap(), mapOf("VERTEIDIGUNG" to korb("VERTEIDIGUNG", 2.0, 4.0)), emptyList()).single()
         assertEquals("ruestung", r.eintrag.id)
         assertNull(r.branche)

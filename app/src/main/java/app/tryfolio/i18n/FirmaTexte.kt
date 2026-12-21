@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Firmenbausteine auf der Wertpapierseite: Auftragsbestand, Wirtschaftsprüfer, Rechtsstreit und Strafen.
-// Ein Schlüssel je Text, Platzhalter {0}, {1} für Werte.
+// Texts of the company building blocks on the security page: order backlog, auditor, litigation and penalties.
+// One key per text, placeholders {0}, {1} for values.
 internal object FirmaTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -12,14 +12,14 @@ internal object FirmaTexte {
         return t
     }
 
-    // In der Sprache der App
+    // In the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schlüssel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Auftragsbestand
+        // Order backlog
         "ab.titel" to "Auftragsbestand",
         "ab.faktor" to "das {0}-Fache des Jahresumsatzes",
         "ab.stand" to "Stand",
@@ -27,7 +27,7 @@ internal object FirmaTexte {
         "ab.umsatz" to "Jahresumsatz {0}",
         "ab.info" to "Vertraglich zugesagter Umsatz, der noch nicht erfasst ist (Remaining Performance Obligations in 10-Q und 10-K). Das Vielfache rechnet gegen den Umsatz des letzten vollen Geschäftsjahres. Nicht jede Firma meldet die Zahl.",
 
-        // Wirtschaftsprüfer
+        // Auditor
         "pr.titel" to "Wirtschaftsprüfer",
         "pr.warn" to "{0} Warnzeichen",
         "pr.seit" to "Prüfer seit",
@@ -49,7 +49,7 @@ internal object FirmaTexte {
         "pr.berichtWert" to "Jahresbericht {0}",
         "pr.info" to "Prüfer, Standort und Kennung aus dem Deckblatt des Jahresberichts, Amtszeit aus dem Satz „We have served as the Company's auditor since“ im Prüfvermerk. Partner und Mitprüfer aus den Form-AP-Meldungen beim PCAOB (ab 2017). Zweifel am Fortbestand und Critical Audit Matters (heikle Punkte laut Prüfer) stehen im Prüfvermerk, eine wesentliche Schwäche in Item 9A. Nur Gefundenes wird gezeigt.",
 
-        // Rechtsstreit und Strafen
+        // Litigation and penalties
         "rs.titel" to "Rechtsstreit und Strafen",
         "rs.verfahren" to "{0} Verfahren",
         "rs.rueck" to "Rückstellung {0}",

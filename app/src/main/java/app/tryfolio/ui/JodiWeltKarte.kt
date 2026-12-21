@@ -30,16 +30,16 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.JodiWeltTexte
 import app.tryfolio.market.ohneAbbruch
 
-// Lager und Foerderung je Land und Monat auf den Seiten von Oel und Gas (JODI World Database): Kernzeile mit der Summe der
-// Lager und der Aenderung zum Vorjahresmonat, Balken der zehn groessten Lager und Foerderlaender, alle weiteren Laender
-// eingeklappt. Die Daten holt das Geraet bei JODI und speichert sie (AppState.jodi, engine/JodiWelt.kt); ohne Daten bleibt der
-// Abschnitt leer und unsichtbar. thema: "OEL" oder "GAS".
+// Inventories and production per country and month on the Oil and Gas pages (JODI World Database): core line with the sum of
+// inventories and the change versus the same month a year earlier, bars of the ten largest inventories and producing countries, all other
+// countries collapsed. The device fetches the data from JODI and stores it (AppState.jodi, engine/JodiWelt.kt); without data the
+// section stays empty and invisible. thema: "OEL" or "GAS".
 
 private const val SPITZE = 10
 
 @Composable
 internal fun JodiWeltLader(state: AppState, merker: SeitenMerker, thema: String) {
-    // Erst der gespeicherte Stand, dann der frisch geholte
+    // First the stored state, then the freshly fetched one
     var geladen by remember { mutableStateOf<JodiWelt.Datei?>(null) }
     LaunchedEffect(Unit) {
         for (netz in listOf(false, true)) ohneAbbruch { state.jodi.laden(netz) }.getOrNull()?.let { geladen = it }
@@ -58,7 +58,7 @@ internal fun LazyListScope.jodiWeltAbschnitt(merker: SeitenMerker, thema: String
     listenAbschnitt(merker, "jodiwelt-$thema")
 }
 
-// Oel: Foerderung in Millionen Barrel am Tag und Lager in Millionen Barrel (Quelle in Tausend); Gas: Milliarden Kubikmeter
+// Oil: production in million barrels per day and inventories in million barrels (source in thousands); gas: billion cubic metres
 private fun zahl(thema: String, v: Double, lager: Boolean): String =
     if (thema == "OEL") Fmt.num(v / 1000, if (lager && v >= 100_000) 0 else if (lager) 1 else 2) else Fmt.num(v, if (v >= 100) 0 else if (v >= 10) 1 else 2)
 
@@ -87,7 +87,7 @@ private fun jodiModell(merker: SeitenMerker, d: JodiWelt.Datei, thema: String, o
 
     val lager = if (JodiWelt.hat(block, true)) JodiWelt.rang(d, block, lager = true) else null
     if (lager != null) {
-        // Kernzeile: Summe der meldenden Laender und Aenderung zum Vorjahresmonat
+        // Core line: sum of the reporting countries and change versus the same month a year earlier
         val summe = JodiWelt.summeGegenVorjahr(d, block, true, lager.monat)
         zeilen.add(ZeilenDaten("kern") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -109,7 +109,7 @@ private fun jodiModell(merker: SeitenMerker, d: JodiWelt.Datei, thema: String, o
     return ListenModell(titel = t("titel.$thema"), gross = true, kern = null, zeilen = zeilen, immerOffen = true, info = t("info.$thema", stand))
 }
 
-// Zeile mit Name, Wert und Anteil rechts, Aenderung zum Vorjahresmonat mit gezeichnetem Dreieck in fester Spalte, Balken darunter
+// Row with name, value and share on the right, change versus the same month a year earlier with a drawn triangle in a fixed column, bar below
 @Composable
 private fun JodiZeile(name: String, wert: String, prozent: String, aenderung: Double?, anteil: Double, farbe: Color) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)) {

@@ -9,7 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kennzahl Vol/OI: Ohne offene Kontrakte gibt es keinen Faktor, die Zeile gilt als neu und steht hinter denen mit Faktor.
+// Vol/OI metric: without open contracts there is no factor, the row counts as new and comes after those with a factor.
 class Fassung077VolOiTest {
     private val jetzt = 1_800_000_000L
     private val tag = 86_400L

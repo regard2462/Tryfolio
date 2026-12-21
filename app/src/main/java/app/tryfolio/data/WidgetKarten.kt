@@ -5,11 +5,11 @@ import app.tryfolio.ui.Fmt
 import kotlin.math.abs
 import kotlin.math.ceil
 
-// Kategorie-Widgets (0.73): fuer jede Kategorie der App ein Widget, das fuer den Startbildschirm gedacht ist: wenige,
-// grosse Angaben statt der App-Seite. Dieses Objekt kennt weder Android noch das Netz: Arten und Ziele, der Zuschnitt
-// der Karte auf die Groesse des Widgets und der Aufbau der Karten aus schon vorliegenden Werten.
+// Category widgets (0.73): for every category of the app a widget designed for the home screen: few,
+// large pieces of information instead of the app page. This object knows neither Android nor the network: kinds and targets, the cropping
+// of the card to the size of the widget and the construction of the cards from values already available.
 object WidgetKarten {
-    // Arten der neuen Widgets, zugleich Schluessel in WidgetDaten.karten.
+    // Kinds of the new widgets, at the same time keys in WidgetDaten.karten.
     const val AUSBLICK = "ausblick"
     const val BEWEGUNGEN = "bewegungen"
     const val TRENDS = "trends"
@@ -21,8 +21,8 @@ object WidgetKarten {
     const val ANALYTICS = "analytics"
     const val WISSEN = "wissen"
 
-    // Seit 0.77: Widgets zu Unterseiten und Werkzeugen (Lage, Fruehwarnzeichen, Marktphase, Blasen-Gefahr, Termine und die
-    // Werkzeuge des Depots).
+    // Since 0.77: widgets for subpages and tools (situation, early warning signs, market phase, bubble risk, dates and the
+    // portfolio tools).
     const val LAGE = "lage"
     const val FRUEHWARNUNG = "fruehwarnung"
     const val MARKTPHASE = "marktphase"
@@ -34,7 +34,7 @@ object WidgetKarten {
     const val UMSCHICHTEN = "umschichten"
     const val CRASHTEST = "crashtest"
 
-    // Arten bestehender Widgets, die eine Kategorie schon zeigt (Namen wie im Widgets-Objekt der Plattform).
+    // Kinds of existing widgets that already show a category (names as in the Widgets object of the platform).
     const val WERTE = "werte"
     const val NEWS = "news"
     const val MAERKTE = "maerkte"
@@ -44,7 +44,7 @@ object WidgetKarten {
     const val DEPOT = "depot"
     const val DIVIDENDEN = "dividenden"
 
-    // Seit 0.78: Widgets zu Abschnitten der Maerkte, des Copytradings, der Werkzeuge und der Wertpapierseite.
+    // Since 0.78: widgets for sections of the markets, copytrading, the tools and the security page.
     const val THEMEN = "themen"
     const val INDEXBEWEGER = "indexbeweger"
     const val SEKTOREN = "sektoren"
@@ -53,14 +53,14 @@ object WidgetKarten {
     const val SIGNALE = "signale"
     const val VOLATILITAET = "volatilitaet"
 
-    // Seit 0.77: Widgets zu 13F-Gesamtbild und Haus-Rangliste der Analysten.
+    // Since 0.77: widgets for the 13F overall picture and the analysts' house ranking.
     const val MEISTGEKAUFT = "meistgekauft"
     const val HAEUSER = "haeuser"
 
     val ARTEN_AD8 = listOf(MEISTGEKAUFT, HAEUSER)
 
-    // Seit 0.77: Widgets zu Konvergenz, seltenen Insiderkaeufen, Insider-Simulator, Vorschlagsdepot, Branchen (je Branche),
-    // Warnzeichen (je Wert) und Praesidialdokumenten.
+    // Since 0.77: widgets for convergence, rare insider purchases, insider simulator, suggested portfolio, industries (per industry),
+    // warning signs (per security) and presidential documents.
     const val KONVERGENZ = "konvergenz"
     const val INSIDERSELTEN = "insiderselten"
     const val INSIDERSIM = "insidersim"
@@ -75,13 +75,13 @@ object WidgetKarten {
 
     val NEUE_ARTEN = listOf(LAGE, FRUEHWARNUNG, MARKTPHASE, BLASEN, TERMINE, PERFORMANCE, DEPOTCHECK, STREUUNG, UMSCHICHTEN, CRASHTEST)
 
-    // Karten, die aus dem Konto gerechnet werden und nirgends auf dem Geraet liegen bleiben.
+    // Cards that are calculated from the account and are not stored anywhere on the device.
     val KONTO_ARTEN = setOf(ORDERS, ANALYTICS, DEPOTCHECK, STREUUNG, UMSCHICHTEN, PERFORMANCE, CRASHTEST)
 
     val ARTEN = listOf(AUSBLICK, BEWEGUNGEN, TRENDS, DURCHBRUECHE, AKTIENFINDER, COPYTRADING, PROGNOSE, ORDERS, ANALYTICS, WISSEN) + NEUE_ARTEN + ARTEN_078 + ARTEN_AD8 + ARTEN_ABSCHNITTE
 
-    // Alle Kategorien, die sich als Widget anlegen lassen, in der Reihenfolge der Uebersicht: einzigartige, grafische Widgets
-    // zuerst (Tacho, Karte, Kacheln, Kurven, Balken), Tabellen und Listen zuletzt. Durchbrueche stehen gleich nach der Stimmung.
+    // All categories that can be created as a widget, in the order of the overview: unique, graphical widgets
+    // first (gauge, map, tiles, curves, bars), tables and lists last. Breakthroughs come right after sentiment.
     val ANLEGBAR = listOf(
         STIMMUNG, DURCHBRUECHE, FRUEHWARNUNG, GLOBUS, HEATMAP, BLASEN, MARKTPHASE, CRASHTEST, AUSBLICK, KONVERGENZ, VOLATILITAET, TRENDS, STREUUNG,
         PERFORMANCE, DEPOTCHECK, UMSCHICHTEN, SEKTOREN, KONGRESSFLOW, THEMEN, PROGNOSE, DEPOT, SIGNALE, STILLHALTER, INDEXBEWEGER,
@@ -89,7 +89,7 @@ object WidgetKarten {
         BEWEGUNGEN, WERTE, MAERKTE, COPYTRADING, ORDERS, TERMINE, INSIDERSELTEN, PRAESIDIAL, NEWS,
     )
 
-    // Seite, die ein Tipp auf das Widget oeffnet.
+    // Page that a tap on the widget opens.
     fun ziel(art: String): String = when (art) {
         AUSBLICK -> "maerkte/ausblick"
         BEWEGUNGEN -> "maerkte/bewegungen"
@@ -111,7 +111,7 @@ object WidgetKarten {
         INDEXBEWEGER -> WidgetZiel.heatmap("MARKT", 0)
         KONGRESSFLOW -> WidgetZiel.KONGRESS_FLOW
         STILLHALTER -> WidgetZiel.DERIVATE
-        // Ohne gerechnete Karte (kein Wert) fuehrt der Tipp zur Suche, um einen Wert zu finden
+        // Without a calculated card (no security) the tap leads to the search, to find a security
         SIGNALE, VOLATILITAET -> "search"
         MEISTGEKAUFT -> "copytrading"
         HAEUSER -> WidgetZiel.HAEUSER
@@ -124,7 +124,7 @@ object WidgetKarten {
         else -> ""
     }
 
-    // Titel der Kategorie in der App (Kachel oder Reiter).
+    // Title of the category in the app (tile or tab).
     fun titel(art: String): String = when (art) {
         WERTE -> S.watchlist
         NEWS -> S.news
@@ -173,19 +173,19 @@ object WidgetKarten {
         else -> art
     }
 
-    // ------------------------------------------------------------ Zuschnitt auf die Groesse
+    // ------------------------------------------------------------ Cropping to the size
 
-    // Was ein Widget in seiner Groesse zeigt: Titel, die Zeilen, ob die kleinen Zeilen darunter stehen, ob die Standzeile
-    // steht, und der Hinweis, wenn keine Zeile da ist.
+    // What a widget shows at its size: title, the rows, whether the small lines below them are shown, whether the status line
+    // is shown, and the note if there is no row.
     class Zuschnitt(
         val titel: Boolean, val zeilen: List<WidgetZeile>, val mitUnter: Boolean, val stand: Boolean, val hinweis: String,
-        // Seit 0.77: Hauptaussage sichtbar, Hoehe der Grafik in dp (0: keine)
+        // Since 0.77: main statement visible, height of the graphic in dp (0: none)
         val haupt: Boolean = false, val grafikHoehe: Int = 0,
-        // Seit 0.77 (W1): belegte und verfuegbare Hoehe in dp (ohne Rand), fuer die Frage, ob die Standardgroesse gefuellt ist
+        // Since 0.77 (W1): occupied and available height in dp (without margin), for the question of whether the default size is filled
         val genutzt: Float = 0f, val verfuegbar: Float = 0f,
     )
 
-    // Platz am Rand, Hoehe von Titel und Standzeile und einer Textzeile in dp; Schriftgroessen wie im Layout.
+    // Space at the margin, height of title and status line and of one line of text in dp; font sizes as in the layout.
     private const val RAND = 28f
     private const val TITEL_H = 20f
     private const val STAND_H = 18f
@@ -199,12 +199,12 @@ object WidgetKarten {
     private const val HAUPT_H = 32f
     private const val MAX_ZEILEN = 8
     private const val MAX_TEXTZEILEN = 3
-    // Balken unter einer Zeile (Seit 0.78): 5 dp Hoehe und 3 dp Abstand
+    // Bar below a row (since 0.78): 5 dp height and 3 dp spacing
     private const val BALKEN_H = 8f
-    // Abstand oben und unten um eine Schlagzeile im News-Widget (6 dp und 2 dp)
+    // Spacing above and below around a headline in the news widget (6 dp and 2 dp)
     private const val NACHRICHT_RAND = 8f
 
-    // Breite eines Textes in dp bei sp Schriftgroesse, geschaetzt nach der Art der Zeichen; lieber etwas zu gross.
+    // Width of a text in dp at sp font size, estimated by the kind of characters; rather slightly too large.
     fun textBreite(t: String, sp: Float, fett: Boolean = false): Float {
         var b = 0f
         for (c in t) b += when {
@@ -218,7 +218,7 @@ object WidgetKarten {
         return b * sp * if (fett) 1.08f else 1f
     }
 
-    // Zeilen, die ein Text bei platz dp Breite braucht (Umbruch an Leerzeichen, zu lange Woerter brechen mitten ab).
+    // Lines a text needs at a width of platz dp (wrapping at spaces, words that are too long break in the middle).
     fun textZeilen(t: String, platz: Float, sp: Float): Int {
         if (t.isBlank()) return 1
         if (platz <= 0f) return Int.MAX_VALUE
@@ -228,7 +228,7 @@ object WidgetKarten {
         for (wort in t.split(' ').filter { it.isNotEmpty() }) {
             val w = textBreite(wort, sp)
             if (w > platz) {
-                // ein Wort breiter als die Zeile bricht mitten im Wort um
+                // a word wider than the line wraps in the middle of the word
                 val volle = ceil(w / platz).toInt()
                 zeilen += if (rest == platz) volle - 1 else volle
                 rest = platz - (w - (volle - 1) * platz)
@@ -242,14 +242,14 @@ object WidgetKarten {
 
     private fun laengstesWort(t: String, sp: Float): Float = t.split(' ').maxOfOrNull { textBreite(it, sp) } ?: 0f
 
-    // Schriftgroesse des Geraets (fontScale) macht jeden Text breiter: der Platz schrumpft entsprechend.
+    // The device's font size (fontScale) makes every text wider: the space shrinks accordingly.
     private fun textZeilenSkaliert(t: String, platz: Float, skala: Float): Int = textZeilen(t, platz / skala, SCHRIFT)
 
     private class Passend(val zeile: WidgetZeile, val hoehe: Float)
 
-    // Passt die Zeile in die Breite innen? Erst mit dem Wert rechts neben dem Text (der Text darf bis zu drei Zeilen
-    // umbrechen, kein Wort bricht mitten ab), sonst mit dem Wert in der kleinen Zeile darunter. Sonst null: die Zeile fehlt,
-    // statt abgeschnitten zu werden.
+    // Does the row fit into the width innen? First with the value to the right of the text (the text may wrap to up to three lines,
+    // no word breaks in the middle), otherwise with the value in the small line below. Otherwise null: the row is left out
+    // instead of being cut off.
     private fun anpassen(z: WidgetZeile, innen: Float, skala: Float, mitUnter: Boolean): Passend? {
         val p = anpassenZeile(z, innen, skala, mitUnter)
         if (p != null || z.ersatz.isBlank() || z.ersatz == z.text) return p
@@ -262,7 +262,7 @@ object WidgetKarten {
         val wert = if (z.wert.isBlank()) 0f else textBreite(z.wert, SCHRIFT, fett = true) * skala + 8f
         val platz = innen - wert
         if (z.klemmen > 0) {
-            // Der Wert bleibt neben dem Text; der Text zeigt hoechstens klemmen Zeilen
+            // The value stays next to the text; the text shows at most klemmen lines
             if (platz < 60f) return null
             val unterOk = z.unter.isNotBlank() && unterPasst(z.unter)
             return Passend(if (z.unter.isNotBlank() && !unterOk) z.copy(unter = "") else z, hoehe(minOf(z.klemmen, textZeilenSkaliert(z.text, platz, skala)), mitUnter && unterOk))
@@ -270,7 +270,7 @@ object WidgetKarten {
         val maxText = if (z.einzeilig) 1 else MAX_TEXTZEILEN
         val n = textZeilenSkaliert(z.text, platz, skala)
         if (platz > 0f && laengstesWort(z.text, SCHRIFT) * skala <= platz && n <= maxText) {
-            // Eine einzeilige Zeile zeigt ihre kleine Zeile nur, wenn sie ganz hineinpasst
+            // A single-line row shows its small line only if it fits in completely
             val unterOk = z.unter.isNotBlank() && unterPasst(z.unter)
             return Passend(if (z.einzeilig && z.unter.isNotBlank() && !unterOk) z.copy(unter = "") else z, hoehe(n, mitUnter && unterOk))
         }
@@ -282,8 +282,8 @@ object WidgetKarten {
         return Passend(z.copy(wert = "", unter = stapel, unterHoch = z.hoch, gestapelt = true), hoehe(n2, true))
     }
 
-    // Bei einer Karte mit sortierter Liste (ausgewogen): so viele Zeilen wie passen, je zur Haelfte vom Anfang und vom Ende der
-    // Liste, damit auch ein kleines Widget den staerksten und den schwaechsten Eintrag zeigt. Die Reihenfolge bleibt.
+    // For a card with a sorted list (ausgewogen): as many rows as fit, half each from the start and from the end of the
+    // list, so that even a small widget shows the strongest and the weakest entry. The order stays.
     private fun ausgewogeneAuswahl(zeilen: List<WidgetZeile>, frei: Float, innen: Float, skala: Float, mitUnter: Boolean): Pair<List<WidgetZeile>, Float> {
         for (n in minOf(zeilen.size, MAX_ZEILEN) downTo 1) {
             val wahl = zeilen.take((n + 1) / 2) + zeilen.takeLast(n / 2)
@@ -301,9 +301,9 @@ object WidgetKarten {
         return emptyList<WidgetZeile>() to frei
     }
 
-    // Titel und Zeilen der Karte fuer ein Widget mit breite mal hoehe dp. skala ist die Schriftskala des Geraets. Was nicht
-    // ganz hineinpasst, fehlt, statt abgeschnitten zu werden; die wichtigste Zeile steht immer vorn. leer ist der Hinweis,
-    // wenn die Karte noch keinen eigenen hat.
+    // Title and rows of the card for a widget of breite by hoehe dp. skala is the font scale of the device. Whatever does not
+    // fit in completely is left out instead of being cut off; the most important row is always first. leer is the note
+    // if the card does not yet have its own.
     fun zuschneiden(karte: WidgetKarte?, breite: Int, hoehe: Int, skala: Float = 1f, leer: String = ""): Zuschnitt {
         val s = skala.coerceIn(0.8f, 2f)
         if (karte == null) return Zuschnitt(false, emptyList(), false, false, leer)
@@ -314,7 +314,7 @@ object WidgetKarten {
         if (stand) frei -= STAND_H * s
         val titel = karte.titel.isNotBlank() && textBreite(karte.titel, SCHRIFT_TITEL, fett = true) * s <= innen
         if (titel) frei -= TITEL_H * s
-        // Hauptaussage: bricht an Leerzeichen um (hoechstens zwei Zeilen), kein Wort bricht mitten ab
+        // Main statement: wraps at spaces (at most two lines), no word breaks in the middle
         var haupt = false
         if (karte.haupt.isNotBlank()) {
             val n = textZeilen(karte.haupt, innen / (s * 1.08f), SCHRIFT_HAUPT)
@@ -323,7 +323,7 @@ object WidgetKarten {
             val unterPasst = karte.hauptUnter.isBlank() || textBreite(karte.hauptUnter, SCHRIFT_UNTER) * s <= innen
             if (n <= 2 && wort && unterPasst && h <= frei) { haupt = true; frei -= h }
         }
-        // Grafik: nur mit Hauptaussage und wenn danach noch eine Zeile (falls es Zeilen gibt) hineinpasst
+        // Graphic: only with a main statement and if one more row (if there are rows) still fits after it
         var grafikHoehe = 0
         val g = karte.grafik
         if (g != null && (haupt || karte.haupt.isBlank())) {
@@ -338,7 +338,7 @@ object WidgetKarten {
         }
         if (karte.zeilen.isEmpty()) {
             val hinweis = karte.hinweis.ifBlank { leer }.takeIf { !haupt } ?: ""
-            // Der Hinweis belegt etwa eine Textzeile
+            // The note takes up about one line of text
             return Zuschnitt(titel, emptyList(), false, stand, hinweis, haupt, grafikHoehe, verfuegbar - frei + if (hinweis.isBlank()) 0f else ZEILE_H * s, verfuegbar)
         }
 
@@ -358,7 +358,7 @@ object WidgetKarten {
         val (mit, restMit) = passend(true)
         val (ohne, restOhne) = passend(false)
         val hatUnter = karte.zeilen.any { it.unter.isNotBlank() }
-        // Die kleinen Zeilen nur, solange mindestens zwei Zeilen (oder alle) daneben Platz haben
+        // The small lines only as long as at least two rows (or all) have room with them
         val mitUnter = hatUnter && mit.size >= minOf(karte.zeilen.size, 2)
         val gewaehlt = if (mitUnter) mit else ohne
         val rest = if (mitUnter) restMit else restOhne
@@ -369,8 +369,8 @@ object WidgetKarten {
         return Zuschnitt(titel, gewaehlt, mitUnter, stand, "", haupt, grafikHoehe, verfuegbar - rest, verfuegbar)
     }
 
-    // Wie viele Schlagzeilen ganz in ein Widget der Groesse breite mal hoehe dp passen (mindestens eine): Titel bis zu zwei
-    // Zeilen, darunter die Quellzeile. Eine Meldung, die nur zum Teil hineinpasst, zaehlt nicht.
+    // How many headlines fit completely into a widget of size breite by hoehe dp (at least one): title up to two
+    // lines, the source line below. An item that only partly fits does not count.
     fun nachrichtenAnzahl(titel: List<String>, breite: Int, hoehe: Int, skala: Float = 1f): Int {
         val s = skala.coerceIn(0.8f, 2f)
         val innen = (breite - RAND).coerceAtLeast(40f)
@@ -387,12 +387,12 @@ object WidgetKarten {
     }
 }
 
-// Aufbau der Karten aus Werten, die die App schon hat. Alle Texte fertig in der Sprache der App.
+// Construction of the cards from values the app already has. All texts ready in the language of the app.
 object WidgetKartenBau {
     private fun richtung(v: Double): Boolean? = if (v > 0.0) true else if (v < 0.0) false else null
 
-    // Ausblick: Richtung fuer Aktien nach Wochen und Monaten als ein Wort (Urteil als Nummer wie Ausblickgesamt.Urteil: 0
-    // aufwaerts, 1 seitwaerts, 2 abwaerts, 3 gemischt, 4 offen), dazu die gewichtigsten Gruende (Name, spricht dafuer).
+    // Outlook: direction for stocks over weeks and months as one word (verdict as a number like Ausblickgesamt.Urteil: 0
+    // up, 1 sideways, 2 down, 3 mixed, 4 open), plus the weightiest reasons (name, speaks in favor).
     fun ausblick(wochen: Int, monate: Int, gruende: List<Pair<String, Boolean>>, stand: String, am: Long): WidgetKarte {
         fun farbe(u: Int): Boolean? = when (u) { 0 -> true; 2 -> false; else -> null }
         val zeilen = listOf(
@@ -406,7 +406,7 @@ object WidgetKartenBau {
 
     class Bewegung(val symbol: String, val name: String, val prozent: Double)
 
-    // Bewegungen: groesste Gewinner und Verlierer des Tages im Wechsel, damit auch ein kleines Widget beide Seiten zeigt.
+    // Movements: biggest winners and losers of the day alternating, so that even a small widget shows both sides.
     fun bewegungen(gewinner: List<Bewegung>, verlierer: List<Bewegung>, stand: String, am: Long): WidgetKarte {
         val zeilen = ArrayList<WidgetZeile>()
         for (i in 0 until maxOf(gewinner.size, verlierer.size).coerceAtMost(3)) {
@@ -420,10 +420,10 @@ object WidgetKartenBau {
         )
     }
 
-    // Wert mit Erwaehnungen der letzten 24 Stunden und den Erwaehnungen davor (null, wenn unbekannt).
+    // Security with mentions of the last 24 hours and the mentions before that (null if unknown).
     class Trendwert(val symbol: String, val name: String, val erwaehnungen: Int, val vorher: Int?)
 
-    // Trends: die meistdiskutierten Werte mit der Richtung der Erwaehnungen gegenueber den 24 Stunden davor.
+    // Trends: the most discussed securities with the direction of mentions compared with the 24 hours before.
     fun trends(werte: List<Trendwert>, stand: String, am: Long): WidgetKarte {
         val zeilen = werte.take(6).map { w ->
             val delta = w.vorher?.takeIf { it > 0 }?.let { (w.erwaehnungen.toDouble() / it - 1) * 100 }
@@ -438,12 +438,12 @@ object WidgetKartenBau {
         )
     }
 
-    // Schlagzeile mit Thema und fertigem Alter, beziehungsweise ein erwarteter Meilenstein mit Marke (Jahr oder Stand).
+    // Headline with topic and ready-made age, or an expected milestone with marker (year or status).
     class Durchbruch(val titel: String, val thema: String, val zusatz: String)
 
-    // Durchbrueche: die neuesten Durchbrueche mit Thema, sonst die naechsten erwarteten Meilensteine.
+    // Breakthroughs: the latest breakthroughs with topic, otherwise the next expected milestones.
     fun durchbrueche(neu0: List<Durchbruch>, erwartet0: List<Durchbruch>, stand: String, am: Long): WidgetKarte {
-        // Dieselbe Meldung unter zwei Themen steht nur einmal da (Runde 8b, 938)
+        // The same item under two topics appears only once (round 8b, 938)
         val neu = app.tryfolio.engine.Runde8bLogik.eindeutig(neu0) { it.titel }
         val erwartet = app.tryfolio.engine.Runde8bLogik.eindeutig(erwartet0) { it.titel }
         val zeilen = if (neu.isNotEmpty()) neu.take(6).map { WidgetZeile(it.titel, unter = listOf(it.thema, it.zusatz).filter { t -> t.isNotBlank() }.joinToString("  "), klemmen = 2) }
@@ -455,7 +455,7 @@ object WidgetKartenBau {
 
     class Fund(val symbol: String, val name: String, val punkte: Double)
 
-    // Aktienfinder: die bestbewerteten Werte des gewaehlten Markts mit Punktzahl 0 bis 100. Der Markt steht vor dem Stand.
+    // Stock finder: the top-rated securities of the selected market with a score of 0 to 100. The market is shown before the status.
     fun aktienfinder(markt: String, werte: List<Fund>, stand: String, am: Long): WidgetKarte {
         val zeilen = werte.take(6).map { w ->
             WidgetZeile(w.name, Fmt.num(w.punkte, 0), if (w.punkte >= 60) true else if (w.punkte <= 40) false else null, ziel = WidgetZiel.instrument(w.symbol))
@@ -466,13 +466,13 @@ object WidgetKartenBau {
         )
     }
 
-    // Letztes Geschaeft einer gefolgten Person: kauf true Kauf, false Verkauf, null Tausch oder unbekannt.
+    // Last transaction of a followed person: kauf true purchase, false sale, null exchange or unknown.
     class Handel(val person: String, val text: String, val kauf: Boolean?, val datum: String, val sortiert: Long = 0L)
 
-    // Platz der Rangliste: Vorsprung vor dem S&P 500 als Punkte (0,05 = 5 Punkte) und Zahl der Kaeufe.
+    // Place in the ranking: lead over the S&P 500 as points (0.05 = 5 points) and number of purchases.
     class Platz(val name: String, val vorsprung: Double, val kaeufe: Int)
 
-    // Copytrading: neueste Geschaefte der gefolgten Personen, sonst die Rangliste der Abgeordneten und Senatoren.
+    // Copytrading: latest transactions of the followed persons, otherwise the ranking of representatives and senators.
     fun copytrading(handel: List<Handel>, rangliste: List<Platz>, stand: String, am: Long): WidgetKarte {
         val ziel = WidgetKarten.ziel(WidgetKarten.COPYTRADING)
         if (handel.isNotEmpty()) return WidgetKarte(
@@ -489,10 +489,10 @@ object WidgetKartenBau {
         )
     }
 
-    // Wette: Titel, Wahrscheinlichkeit der fuehrenden Seite (0 bis 1), Veraenderung in Prozentpunkten, Name des Ausgangs.
+    // Bet: title, probability of the leading side (0 to 1), change in percentage points, name of the outcome.
     class Wette(val titel: String, val chance: Double, val aenderung: Double?, val ausgang: String, val ziel: String = "")
 
-    // Prognosemaerkte: die wichtigsten Wetten mit Wahrscheinlichkeit; darunter die Veraenderung in 24 Stunden.
+    // Prediction markets: the most important bets with probability; below it the change in 24 hours.
     fun prognose(wetten: List<Wette>, stand: String, am: Long, titel: String = S.pmTitle): WidgetKarte {
         val zeilen = wetten.take(5).map { w ->
             val d = w.aenderung?.takeIf { abs(it) >= 0.5 }
@@ -507,7 +507,7 @@ object WidgetKartenBau {
         )
     }
 
-    // Wahrscheinlichkeit wie in der App: unter 1 Prozent und ueber 99 Prozent mit Zeichen.
+    // Probability as in the app: below 1 percent and above 99 percent with a sign.
     fun prozent(p: Double): String = when {
         p < 0.005 -> "< 1" + if (Fmt.decimalSep == ',') " %" else "%"
         p > 0.995 -> "> 99" + if (Fmt.decimalSep == ',') " %" else "%"
@@ -517,8 +517,8 @@ object WidgetKartenBau {
     class Auftrag(val name: String, val symbol: String, val text: String, val wert: String)
     class Plan(val name: String, val betrag: String, val naechster: Long, val datum: String)
 
-    // Orders: offene Orders (Kauf oder Verkauf, Stueckzahl, Limit) und Sparplaene mit dem naechsten Termin, Plaene nach
-    // Termin geordnet; Orders vor den Plaenen.
+    // Orders: open orders (buy or sell, quantity, limit) and savings plans with the next date, plans sorted by
+    // date; orders before the plans.
     fun orders(auftraege: List<Auftrag>, plaene: List<Plan>, stand: String, am: Long, variante: String = ""): WidgetKarte {
         val nurOrders = variante == WidgetVorgabe.ORDERS_ORDERS
         val nurPlaene = variante == WidgetVorgabe.ORDERS_PLAENE
@@ -532,12 +532,12 @@ object WidgetKartenBau {
         )
     }
 
-    // Analytics: Rendite seit Kauf, groesster Rueckgang vom Hoch und groesste Position mit Anteil am Depot. Null, wo es
-    // (noch) keinen Wert gibt.
+    // Analytics: return since purchase, largest drop from the high and largest position with share of the portfolio. Null where
+    // there is no value (yet).
     fun analytics(rendite: Double?, rueckgang: Double?, groessteName: String?, groessterAnteil: Double?, stand: String, am: Long): WidgetKarte {
         val zeilen = listOfNotNull(
             rendite?.let { WidgetZeile(S.widgetRendite, Fmt.signedPct(it, 1), richtung(it)) },
-            // Der Wert stammt aus Portfolio Performance (Zeitraum Max), der Tipp fuehrt dorthin
+            // The value comes from Portfolio Performance (time span Max), the tap leads there
             rueckgang?.let { WidgetZeile(S.widgetRueckgang, Fmt.signedPct(-abs(it), 1), if (abs(it) > 0.0) false else null, ziel = WidgetZiel.PERFORMANCE) },
             if (groessteName != null && groessterAnteil != null) WidgetZeile(groessteName, Fmt.pct(groessterAnteil, 0), unter = S.largestPosition) else null,
         )
@@ -549,20 +549,20 @@ object WidgetKartenBau {
     class WissenLektion(val id: String, val titel: String, val minuten: Int)
     class WissenModul(val nr: Int, val titel: String, val lektionen: List<WissenLektion>)
 
-    // Finanzwissen: die naechste Lektion des begonnenen Moduls (das der zuletzt abgeschlossenen Lektion; ohne Fortschritt
-    // das erste) und die zwei danach. Ist das Modul fertig, geht es im naechsten weiter.
+    // Financial knowledge: the next lesson of the started module (that of the last completed lesson; without progress
+    // the first) and the two after it. If the module is finished, it continues in the next one.
     fun wissen(module: List<WissenModul>, fertig: Set<String>, zuletzt: String?, am: Long): WidgetKarte {
         val ziel = WidgetKarten.ziel(WidgetKarten.WISSEN)
         val alle = module.sumOf { it.lektionen.size }
         val erledigt = module.sumOf { m -> m.lektionen.count { it.id in fertig } }
         val start = module.indexOfFirst { m -> m.lektionen.any { it.id == zuletzt } }.takeIf { it >= 0 } ?: 0
-        // Ab dem begonnenen Modul das erste, in dem noch eine Lektion offen ist
+        // Starting from the started module, the first one in which a lesson is still open
         val index = (start until module.size).firstOrNull { i -> module[i].lektionen.any { it.id !in fertig } }
             ?: module.indices.firstOrNull { i -> module[i].lektionen.any { it.id !in fertig } }
         if (index == null) return WidgetKarte(S.knowledge, hinweis = S.widgetWissenFertig, stand = if (erledigt > 0) S.widgetWissenStand(erledigt, alle) else "", ziel = ziel, am = am)
         val modul = module[index]
         val offen = modul.lektionen.filter { it.id !in fertig }
-        // Nach der zuletzt abgeschlossenen Lektion weiter, wenn sie in diesem Modul liegt
+        // Continue after the last completed lesson if it is in this module
         val nach = modul.lektionen.indexOfFirst { it.id == zuletzt }
         val reihe = (if (nach >= 0) offen.filter { l -> modul.lektionen.indexOf(l) > nach } + offen.filter { l -> modul.lektionen.indexOf(l) < nach } else offen)
         val zeilen = reihe.take(3).mapIndexed { i, l ->
@@ -571,16 +571,16 @@ object WidgetKartenBau {
         return WidgetKarte(S.knowledge, zeilen, stand = if (erledigt > 0) S.widgetWissenStand(erledigt, alle) else "", ziel = ziel, am = am)
     }
 
-    // ------------------------------------------------------------ Seit 0.77
+    // ------------------------------------------------------------ Since 0.77
 
     private fun ton(ampel: Int): Int = when (ampel) { 0 -> WidgetGrafik.GRUEN; 1 -> WidgetGrafik.GELB; else -> WidgetGrafik.ROT }
 
-    // Anzeichen des Blasen-Detektors: Name, Wert in der Einheit der Seite, rot oder gelb.
+    // Sign of the bubble detector: name, value in the unit of the page, red or yellow.
     class Anzeichen(val name: String, val wert: String, val rot: Boolean)
 
-    // Blasen-Gefahr: die Stufe gross (0 gering, 1 erhoeht, 2 hoch), darunter wie viele Anzeichen rot sind, ein Tacho in drei
-    // Stufen mit dem Zeiger bei anteil (0 bis 1, Anteil der moeglichen Punkte) und die drei staerksten Anzeichen mit Wert.
-    // grenzeErhoeht und grenzeHoch sind die Anteile, ab denen die Stufe wechselt.
+    // Bubble risk: the level large (0 low, 1 elevated, 2 high), below it how many signs are red, a gauge in three
+    // levels with the pointer at anteil (0 to 1, share of the possible points) and the three strongest signs with value.
+    // grenzeErhoeht and grenzeHoch are the shares at which the level changes.
     fun blasen(
         stufe: Int, rot: Int, gesamt: Int, anteil: Double, staerkste: List<Anzeichen>, grenzeErhoeht: Double, grenzeHoch: Double,
         stand: String, am: Long,
@@ -598,14 +598,14 @@ object WidgetKartenBau {
         )
     }
 
-    // Fruehwarnzeichen: Name, Wert, Ampel (0 gruen, 1 gelb, 2 rot).
+    // Early warning sign: name, value, traffic light (0 green, 1 yellow, 2 red).
     class Warnzeichen(val name: String, val wert: String, val ampel: Int)
 
-    // Fruehwarnzeichen: eine Reihe Ampelpunkte, die Zahl der roten und gelben gross, darunter die roten und gelben mit Wert.
+    // Early warning signs: a row of traffic light dots, the number of red and yellow ones large, below it the red and yellow ones with value.
     fun fruehwarnung(zeichen: List<Warnzeichen>, stand: String, am: Long): WidgetKarte {
         val rot = zeichen.count { it.ampel == 2 }
         val gelb = zeichen.count { it.ampel == 1 }
-        // Alle Zeichen, die roten zuerst, dann die gelben und die gruenen, soweit der Platz reicht
+        // All signs, the red ones first, then the yellow and the green ones, as far as space allows
         val geordnet = zeichen.sortedByDescending { it.ampel }
         return WidgetKarte(
             S.fwTitel,
@@ -616,19 +616,19 @@ object WidgetKartenBau {
         )
     }
 
-    // Phase eines Marktes: Name, Art (BULLE, BAER), ob Korrektur im Bullenmarkt, Abstand zum Hoch in Prozent.
+    // Phase of a market: name, kind (BULLE, BAER), whether correction in a bull market, distance to the high in percent.
     class Phase(val name: String, val art: String, val korrektur: Boolean, val vomHoch: Double, val vomTief: Double? = null)
 
     private fun phasenTon(p: Phase): Int = if (p.art == "BAER") WidgetGrafik.ROT else if (p.korrektur) WidgetGrafik.GELB else WidgetGrafik.GRUEN
 
-    // Ein Baerenmarkt gilt, bis der Index 20 % ueber seinem Tief steht; neben dem Abstand zum Hoch steht darum der zum Tief (Runde 8b, 934).
+    // A bear market applies until the index is 20 % above its low; so next to the distance to the high is that to the low (round 8b, 934).
     private fun phasenUnter(p: Phase): String {
         val phase = S.widgetPhase(p.art, p.korrektur)
         val t = p.vomTief
         return if (p.art == "BAER" && t != null && t.isFinite()) phase + "  " + app.tryfolio.i18n.Runde8bTexte.t("mp.vomTief", Fmt.signedPct(t, 1)) else phase
     }
 
-    // Marktphase: Phase des ersten Markts gross mit Abstand zum Hoch, eine Reihe Punkte fuer alle Maerkte, je Markt eine Zeile.
+    // Market phase: phase of the first market large with distance to the high, a row of dots for all markets, one row per market.
     fun marktphase(phasen: List<Phase>, stand: String, am: Long): WidgetKarte {
         val erste = phasen.firstOrNull()
         return WidgetKarte(
@@ -641,10 +641,10 @@ object WidgetKartenBau {
         )
     }
 
-    // Aussage der Lage: Thema, Name der Kennzahl, Wert als Text, ob auffaellig.
+    // Statement of the situation: topic, name of the metric, value as text, whether it is notable.
     class Ereignis(val thema: String, val name: String, val wert: String, val auffaellig: Boolean)
 
-    // Lage: die drei wichtigsten Ereignisse (auffaellige zuerst) mit Wert; rot, wo die Kennzahl auffaellig ist.
+    // Situation: the three most important events (notable ones first) with value; red where the metric is notable.
     fun lage(ereignisse: List<Ereignis>, stand: String, am: Long): WidgetKarte {
         val l = ereignisse.sortedByDescending { it.auffaellig }.take(8)
         val auff = ereignisse.count { it.auffaellig }
@@ -655,11 +655,11 @@ object WidgetKartenBau {
         )
     }
 
-    // Termin: Name, Datum fertig formatiert, Zusatz (Betrag, Quartal, Land), ob aus Depot oder Merkliste, Tag seit 1970.
+    // Date: name, date fully formatted, addition (amount, quarter, country), whether from portfolio or watchlist, day since 1970.
     class Termin(val name: String, val datum: String, val zusatz: String, val eigen: Boolean, val tag: Long)
 
-    // Termine: die naechsten fuenf, eigene und beobachtete Werte bei gleichem Tag vorn und gruen markiert. art ist die
-    // Variante (dividenden, wirtschaft, quartale, ipo).
+    // Dates: the next five, own and watched securities first on the same day and marked green. art is the
+    // variant (dividenden, wirtschaft, quartale, ipo).
     fun termine(artRoh: String, termine: List<Termin>, stand: String, am: Long): WidgetKarte {
         val art = WidgetVorgabe.terminBasis(artRoh)
         val titel = when (art) {
@@ -681,8 +681,8 @@ object WidgetKartenBau {
         )
     }
 
-    // Performance: Rendite seit Jahresbeginn gross mit Kurve, darunter ein Jahr, Zinsfuss und groesster Rueckgang (alle als
-    // Prozent, null wo es keinen Wert gibt).
+    // Performance: return since the start of the year large with a curve, below it one year, internal rate of return and largest drop (all as
+    // percent, null where there is no value).
     fun performance(ytd: Double?, jahr: Double?, izf: Double?, rueckgang: Double?, kurve: List<Double>, am: Long): WidgetKarte {
         val zeilen = listOfNotNull(
             jahr?.let { WidgetZeile(S.widgetEinJahr, Fmt.signedPct(it, 1), richtung(it)) },
@@ -700,10 +700,10 @@ object WidgetKartenBau {
         )
     }
 
-    // Befund des Depot-Checks: Titel, Stufe (0 gut, 1 Achtung, 2 kritisch, 3 Hinweis).
+    // Finding of the portfolio check: title, level (0 good, 1 caution, 2 critical, 3 note).
     class Befund(val titel: String, val stufe: Int)
 
-    // Depot-Check: wie viele Regeln im gruenen Bereich, eine Reihe Ampelpunkte, darunter die schlechtesten Befunde.
+    // Portfolio check: how many rules are in the green range, a row of traffic light dots, below it the worst findings.
     fun depotcheck(befunde: List<Befund>, am: Long): WidgetKarte {
         val bewertet = befunde.filter { it.stufe < 3 }
         val gut = bewertet.count { it.stufe == 0 }
@@ -711,7 +711,7 @@ object WidgetKartenBau {
         val anteil = if (bewertet.isEmpty()) 1.0 else gut.toDouble() / bewertet.size
         return WidgetKarte(
             S.ptTitle("CHECK"),
-            // Erst die Regeln mit Befund, dann die im gruenen Bereich, soweit der Platz reicht
+            // First the rules with a finding, then those in the green range, as far as space allows
             (schlecht.map { WidgetZeile(it.titel, if (it.stufe == 2) S.widgetStufeKritisch else S.widgetStufeAchtung, false, einzeilig = true) } +
                 bewertet.filter { it.stufe == 0 }.map { WidgetZeile(it.titel, S.widgetStufeGut, true, einzeilig = true) }).take(8),
             hinweis = S.widgetKeinePositionen, ziel = WidgetKarten.ziel(WidgetKarten.DEPOTCHECK), am = am,
@@ -722,10 +722,10 @@ object WidgetKartenBau {
         )
     }
 
-    // Anteil einer Anlageklasse am Depot (0 bis 1).
+    // Share of an asset class in the portfolio (0 to 1).
     class Anteil(val name: String, val anteil: Double)
 
-    // Streuung: Anteil der groessten Position gross, ein Balken nach Anlageklassen und die Klassen darunter.
+    // Diversification: share of the largest position large, a bar by asset classes and the classes below.
     fun streuung(groessteName: String?, groessterAnteil: Double?, klassen: List<Anteil>, am: Long): WidgetKarte {
         val l = klassen.filter { it.anteil > 0.0 }.sortedByDescending { it.anteil }
         return WidgetKarte(
@@ -738,11 +738,11 @@ object WidgetKartenBau {
         )
     }
 
-    // Kategorie im Umschichten: Name, Ist- und Zielanteil in Prozent (0 bis 100).
+    // Category in rebalancing: name, actual and target share in percent (0 to 100).
     class Abweichung(val name: String, val ist: Double, val ziel: Double)
 
-    // Umschichten: groesste Abweichung von den Zielgewichten gross, darunter je Kategorie die Abweichung in Handelsrichtung
-    // (zu wenig = Plus und gruen, zu viel = Minus und rot) mit Ist und Ziel.
+    // Rebalancing: largest deviation from the target weights large, below it per category the deviation in trade direction
+    // (too little = plus and green, too much = minus and red) with actual and target.
     fun umschichten(kategorien: List<Abweichung>, am: Long): WidgetKarte {
         val l = kategorien.sortedByDescending { abs(it.ist - it.ziel) }
         val max = l.firstOrNull()?.let { abs(it.ist - it.ziel) }
@@ -762,10 +762,10 @@ object WidgetKartenBau {
         )
     }
 
-    // Krise: Name, Aenderung des Depots in dieser Krise als Anteil (-0,3 = minus 30 Prozent).
+    // Crisis: name, change of the portfolio in this crisis as a share (-0.3 = minus 30 percent).
     class Krise(val name: String, val aenderung: Double)
 
-    // Crash-Test: der schlimmste Fall in Prozent gross, darunter die weiteren Krisen.
+    // Crash test: the worst case in percent large, below it the other crises.
     fun crashtest(krisen: List<Krise>, am: Long): WidgetKarte {
         val l = krisen.sortedBy { it.aenderung }
         val schlimm = l.firstOrNull()
@@ -779,12 +779,12 @@ object WidgetKartenBau {
     }
 
 
-    // ------------------------------------------------------------ Seit 0.78
+    // ------------------------------------------------------------ Since 0.78
 
-    // Kuerzel ohne Boersenendung und ohne Zeichen der Indizes, kurz genug fuer die Titelzeile.
+    // Symbol without exchange suffix and without the characters of indices, short enough for the title line.
     private fun kuerzel(symbol: String): String = symbol.substringBefore('.').removePrefix("^").ifBlank { symbol }
 
-    // Titel mit Zusatz: das Kuerzel, bei reinem Zahlenkuerzel der Name; ohne Namen steht nur der Titel.
+    // Title with addition: the symbol, for a purely numeric symbol the name; without a name only the title is shown.
     private fun titelMit(titel: String, symbol: String, name: String): String {
         val z = if (app.tryfolio.engine.HeatmapBeschriftung.nurZiffern(symbol)) name.trim() else kuerzel(symbol)
         return if (z.isEmpty()) titel else "$titel  $z"
@@ -792,18 +792,18 @@ object WidgetKartenBau {
 
     private fun ton(v: Double): Int = if (v > 0) WidgetGrafik.GRUEN else if (v < 0) WidgetGrafik.ROT else WidgetGrafik.NEUTRAL
 
-    // Balken von der Mitte aus: links der Rueckgang (rot), rechts der Anstieg (gruen), beide im Verhaeltnis zu max.
+    // Bars from the center: the decline on the left (red), the rise on the right (green), both in proportion to max.
     private fun mittig(v: Double, max: Double): List<Double> {
         if (max <= 0.0) return listOf(0.0, 0.0)
         val a = (abs(v) / max).coerceIn(0.0, 1.0)
         return if (v < 0) listOf(a, 0.0) else listOf(0.0, a)
     }
 
-    // Korb der Themenkoerbe: Name, Median der Aenderung in Prozent, Zahl steigender und aller Werte.
+    // Basket of the theme baskets: name, median of the change in percent, number of rising and of all securities.
     class Korb(val name: String, val median: Double, val steigend: Int, val anzahl: Int)
 
-    // Themenkoerbe: wie viele Koerbe im Plus liegen gross, darunter die Koerbe nach Median sortiert, je mit einem Balken fuer
-    // den Anteil steigender Werte. Ein kleines Widget zeigt den staerksten und den schwaechsten Korb.
+    // Theme baskets: how many baskets are up large, below it the baskets sorted by median, each with a bar for
+    // the share of rising securities. A small widget shows the strongest and the weakest basket.
     fun themen(koerbe: List<Korb>, stand: String, am: Long): WidgetKarte {
         val l = koerbe.filter { it.anzahl > 0 }.sortedByDescending { it.median }
         val plus = l.count { it.median > 0 }
@@ -822,11 +822,11 @@ object WidgetKartenBau {
         )
     }
 
-    // Wert mit Anteil an der Bewegung des Index in Prozentpunkten (Gewicht mal Aenderung).
+    // Security with its share in the movement of the index in percentage points (weight times change).
     class Treiber(val kuerzel: String, val symbol: String, val punkte: Double, val ersatz: String = "")
 
-    // Bewegt den Index: die Gesamtbewegung gross, darunter die Treiber nach oben und nach unten im Wechsel (der groesste
-    // Treiber nach oben zuerst) als Balken von der Mitte. quelle ist der Index der Heatmap, name sein Titel.
+    // Moves the index: the total movement large, below it the drivers upwards and downwards alternating (the biggest
+    // upward driver first) as bars from the center. quelle is the index of the heatmap, name its title.
     fun indexBeweger(name: String, quelle: String, gesamt: Double, hoch: List<Treiber>, runter: List<Treiber>, stand: String, am: Long): WidgetKarte {
         val max = (hoch + runter).maxOfOrNull { abs(it.punkte) } ?: 0.0
         val zeilen = ArrayList<WidgetZeile>()
@@ -841,11 +841,11 @@ object WidgetKartenBau {
         )
     }
 
-    // Branche (Branchen-ETF): Name und Aenderung des Tages in Prozent.
+    // Industry (sector ETF): name and change of the day in percent.
     class Sektor(val name: String, val tag: Double)
 
-    // Sektoren: wie viele Branchen im Plus liegen gross, darunter alle Branchen nach Tagesaenderung sortiert, je mit einem Balken
-    // von der Mitte. Ein kleines Widget zeigt die staerkste und die schwaechste.
+    // Sectors: how many industries are up large, below it all industries sorted by daily change, each with a bar
+    // from the center. A small widget shows the strongest and the weakest.
     fun sektoren(l: List<Sektor>, stand: String, am: Long): WidgetKarte {
         val s = l.sortedByDescending { it.tag }
         val max = s.maxOfOrNull { abs(it.tag) } ?: 0.0
@@ -859,13 +859,13 @@ object WidgetKartenBau {
         )
     }
 
-    // Kauf- und Verkaufsseite eines Sektors im Kongress: Summen (Dollar, Mitte der Spannen) und Zahl der Geschaefte.
+    // Buy and sell side of a sector in Congress: totals (dollars, middle of the ranges) and number of transactions.
     class FlussSektor(val name: String, val kauf: Double, val verkauf: Double, val kaeufe: Int, val verkaeufe: Int)
 
     private fun vorzeichen(v: Double, text: String): String = (if (v < 0) "−" else if (v > 0) "+" else "") + text
 
-    // Kongress-Flow: der Saldo aus Kaeufen und Verkaeufen gross, darunter die Sektoren mit der groessten Summe, je mit einem
-    // Balken von der Mitte (links Verkaeufe, rechts Kaeufe, im Verhaeltnis zur groessten Seite) und dem Saldo als Wert.
+    // Congress flow: the balance of purchases and sales large, below it the sectors with the largest total, each with a
+    // bar from the center (sales on the left, purchases on the right, in proportion to the largest side) and the balance as value.
     fun kongressFlow(sektoren: List<FlussSektor>, stand: String, am: Long): WidgetKarte {
         val l = sektoren.sortedByDescending { it.kauf + it.verkauf }.take(6)
         val max = sektoren.maxOfOrNull { maxOf(it.kauf, it.verkauf) } ?: 0.0
@@ -885,13 +885,13 @@ object WidgetKartenBau {
         )
     }
 
-    // Ein Wert aus dem Stillhalter-Werkzeug: Name, Kuerzel, Call oder Put, Basispreis, Praemie und Verfall fertig formatiert,
-    // Rendite im Jahr als Anteil (0,2 = 20 Prozent).
-    // Strike und Praemie in USD, Verfall in ms; formatiert wird beim Bau der Karte, damit sie einen Sprachwechsel mitmacht
+    // A security from the writer tool: name, symbol, call or put, strike price, premium and expiry fully formatted,
+    // annual return as a share (0.2 = 20 percent).
+    // Strike and premium in USD, expiry in ms; formatting happens when the card is built, so that it follows a language change
     class Stillhalt(val name: String, val symbol: String, val call: Boolean, val strike: Double, val praemie: Double, val verfall: Long, val rendite: Double)
 
-    // Stillhalter: die drei Werte mit der hoechsten Rendite im Jahr, je Wert der bessere von Put und Call. Die beste Rendite gross,
-    // die Zeilen mit Balken im Verhaeltnis zur besten.
+    // Writer: the three securities with the highest annual return, per security the better of put and call. The best return large,
+    // the rows with bars in proportion to the best.
     fun stillhalter(werte: List<Stillhalt>, stand: String, am: Long): WidgetKarte {
         val l = werte.groupBy { it.symbol }.map { (_, v) -> v.maxBy { it.rendite } }.sortedByDescending { it.rendite }.take(4)
         val max = l.firstOrNull()?.rendite ?: 0.0
@@ -910,24 +910,24 @@ object WidgetKartenBau {
         )
     }
 
-    // Zeile des Signale-Kastens: Name und Wert fertig formatiert, die Verkaufs- und die Kaufseite als Groessen (Betrag oder
-    // Zahl, nur im Verhaeltnis zueinander).
+    // Row of the signals box: name and value fully formatted, the sell and the buy side as magnitudes (amount or
+    // number, only in relation to each other).
     class Signal(val name: String, val wert: String, val verkauf: Double, val kauf: Double)
 
-    // Signale eines Werts: die Zeilen des Kastens der Wertpapierseite, je mit einem Balken von der Mitte (links die Verkaufs-,
-    // rechts die Kaufseite, die groessere Seite voll). Keine Wertung, keine Farbe im Wert.
+    // Signals of a security: the rows of the box on the security page, each with a bar from the center (sell side on the left,
+    // buy side on the right, the larger side full). No rating, no color in the value.
     fun signale(symbol: String, zeilen: List<Signal>, stand: String, am: Long, name: String = ""): WidgetKarte = WidgetKarte(
         titelMit(S.sigTitel, symbol, name),
         zeilen.take(4).map { z ->
             val m = maxOf(z.kauf, z.verkauf)
-            // Der Wert steht in der kleinen Zeile unter dem Namen: er ist zu lang fuer die Zeile des Namens
+            // The value is in the small line below the name: it is too long for the line of the name
             WidgetZeile(z.name, unter = z.wert, balken = if (m <= 0.0) emptyList() else listOf(z.verkauf / m, z.kauf / m))
         },
         hinweis = S.widgetSignaleLeer, stand = stand, ziel = WidgetZiel.instrument(symbol), am = am,
     )
 
-    // Volatilitaet eines Werts: das Verhaeltnis von IV30 zu realisierter Volatilitaet gross, darunter IV30 und realisiert als Balken
-    // im Verhaeltnis zum groesseren und, sobald vorhanden, der IV-Rang (Anteil 0 bis 1).
+    // Volatility of a security: the ratio of IV30 to realized volatility large, below it IV30 and realized as bars
+    // in proportion to the larger one and, as soon as available, the IV rank (share 0 to 1).
     fun volatilitaet(symbol: String, iv30: Double?, rv30: Double?, verhaeltnis: Double?, rang: Double?, stand: String, am: Long, name: String = ""): WidgetKarte {
         val max = maxOf(iv30 ?: 0.0, rv30 ?: 0.0)
         fun balken(v: Double) = if (max <= 0.0) emptyList() else listOf((v / max).coerceIn(0.0, 1.0))
@@ -942,14 +942,14 @@ object WidgetKartenBau {
         )
     }
 
-    // ------------------------------------------------------------ Seit 0.77
+    // ------------------------------------------------------------ Since 0.77
 
-    // Wertpapier der Liste "Alle Fonds im Quartal": Bezeichnung fertig gewaehlt (kurz, ohne Leerzeichen), Zahl der Netto-Kaeufer
-    // und Zufluss in Dollar.
+    // Security of the list "Alle Fonds im Quartal": label already chosen (short, without spaces), number of net buyers
+    // and inflow in dollars.
     class Gekauft(val bezeichnung: String, val netto: Int, val zufluss: Double)
 
-    // Meistgekauft: die Werte mit den meisten Netto-Kaeufern, je mit Zahl, Zufluss darunter und einem Balken im Verhaeltnis
-    // zum staerksten Wert. Quartal und "Netto-Kaeufer" stehen in der Standzeile.
+    // Most bought: the securities with the most net buyers, each with number, inflow below and a bar in proportion
+    // to the strongest security. Quarter and "Netto-Kaeufer" are in the status line.
     fun meistgekauft(werte: List<Gekauft>, quartal: String, am: Long): WidgetKarte {
         val l = werte.filter { it.netto > 0 }.take(8)
         val max = l.maxOfOrNull { it.netto } ?: 0
@@ -957,7 +957,7 @@ object WidgetKartenBau {
             S.g13Gekauft,
             l.map { w ->
                 WidgetZeile(
-                    // Rechts die Zahl der Fonds; die kleine Zeile nennt die Einheit und den Zufluss, ohne die Zahl zu wiederholen
+                    // On the right the number of funds; the small line names the unit and the inflow without repeating the number
                     w.bezeichnung, Fmt.num(w.netto.toDouble(), 0), true, unter = S.widgetFonds("").trim() + "  " + S.widgetZufluss(Fmt.dollarKompakt(w.zufluss)),
                     balken = if (max <= 0) emptyList() else listOf(w.netto.toDouble() / max), einzeilig = true,
                 )
@@ -967,10 +967,10 @@ object WidgetKartenBau {
         )
     }
 
-    // Haus der Rangliste: Name, Trefferanteil (0 bis 1) und Zahl der Urteile.
+    // House of the ranking: name, hit rate (0 to 1) and number of ratings.
     class Haus(val name: String, val quote: Double, val urteile: Int)
 
-    // Haus-Rangliste: die drei Haeuser mit dem hoechsten Trefferanteil, je mit Anteil, Zahl der Urteile darunter und Balken.
+    // House ranking: the three houses with the highest hit rate, each with share, number of ratings below and bar.
     fun haeuser(l: List<Haus>, am: Long): WidgetKarte {
         val drei = l.take(6)
         return WidgetKarte(

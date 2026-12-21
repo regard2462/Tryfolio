@@ -3,22 +3,22 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.ln
 
-// KGV auf den Durchschnittsgewinn (0.77): Kurs geteilt durch den mittleren Gewinn je Aktie der letzten bis zu fuenf
-// Geschaeftsjahre. Ein einzelnes Rekord- oder Verlustjahr verzerrt das normale KGV, vor allem bei Zyklikern; der Schnitt
-// glaettet das. Splits werden je Jahr an der Aktienzahl erkannt: Yahoo rechnet den Gewinn je Aktie meist selbst um, wo
-// nicht, kommt der Splitfaktor dazu.
+// P/E on average earnings (0.77): price divided by the mean EPS of the last up to five
+// fiscal years. A single record or loss year distorts the normal P/E, especially for cyclicals; the average
+// smooths that. Splits are detected per year from the share count: Yahoo usually converts EPS itself, where
+// not, the split factor is added.
 object GewinnSchnitt {
     const val MAX_JAHRE = 5
     const val MIN_JAHRE = 3
 
-    // Ab dieser Abweichung des letzten Jahresgewinns vom Schnitt (Prozent) steht ein Hinweis. Bei +50 % liegt das KGV auf
-    // den Schnitt um die Haelfte ueber dem normalen KGV.
+    // from this deviation of the last annual earnings from the average (percent) a note is shown. At +50 % the P/E on
+    // the average is half above the normal P/E.
     const val SCHWELLE = 50.0
 
-    // Kleinere Splitverhaeltnisse gehen in der Streuung der Aktienzahl unter und werden nicht erkannt
+    // smaller split ratios get lost in the spread of the share count and are not detected
     private const val SPLIT_MIN = 1.35
 
-    // Abstand zweier Geschaeftsjahre in Tagen, ab dem die Reihe als unterbrochen gilt (52 und 53 Wochen eingerechnet)
+    // gap between two fiscal years in days from which the series counts as interrupted (52 and 53 weeks included)
     private const val LUECKE_TAGE = 400L
 
     private const val TAG_MS = 86_400_000L
@@ -31,27 +31,27 @@ object GewinnSchnitt {
         val jahre: Int,
         val letztesJahr: Int,
         val letzter: Double,
-        // Letzter Jahresgewinn gegen den Schnitt in Prozent
+        // last annual earnings against the average in percent
         val abweichung: Double,
         val lage: Lage,
-        // Jedes Jahr der Reihe lag ueber dem Vorjahr: stetiges Wachstum, keine Spitze nach einem Rueckgang
+        // every year of the series was above the previous one: steady growth, not a peak after a decline
         val stetig: Boolean = false,
-        // Ein Jahr der Reihe lag im Verlust: der Schnitt ist dann nach unten gezogen, der letzte Gewinn keine Spitze, sondern die Erholung
+        // one year of the series was a loss: the average is then pulled down, the last earnings are not a peak but the recovery
         val verlustjahr: Boolean = false,
     )
 
     class Gewinn(val tag: Long, val jahr: Int, val wert: Double)
 
-    // KGV auf den Schnittgewinn, wo der letzte Jahresgewinn eine Spitze ist (weit ueber dem Schnitt, und die Gewinne
-    // schwanken: zyklische Branche oder ein Rueckgang in der Reihe); sonst null. Die Bewertungszeile der Seite, das
-    // Bewertungsblatt und der Fair-Value-Rechner rechnen alle mit diesem KGV, damit sie dieselbe Zahl nennen.
-    // [0.81, Runde 7b] Nach einem Verlustjahr zieht der Schnitt den Gewinn nach unten, der letzte Gewinn ist dann die Erholung und keine
-    // Spitze: das KGV aus dem Schnitt liesse die Bewertung rot werden, obwohl das KGV der letzten zwoelf Monate niedrig ist. Bei
-    // Zyklikern bleibt der Schnitt ueber den Zyklus, auch mit Verlustjahr.
+    // P/E on average earnings where the last annual earnings are a peak (far above the average, and earnings
+    // fluctuate: cyclical industry or a decline in the series); otherwise null. The valuation row of the page, the
+    // valuation sheet and the fair value calculator all compute with this P/E so that they state the same number.
+    // [0.81, round 7b] After a loss year the average pulls the earnings down, the last earnings are then the recovery and not a
+    // peak: the P/E from the average would turn the valuation red although the P/E of the last twelve months is low. For
+    // cyclicals the average over the cycle stays, also with a loss year.
     fun spitzenKgv(e: Ergebnis?, zyklisch: Boolean): Double? =
         e?.takeIf { it.lage == Lage.UEBER && (zyklisch || (!it.stetig && !it.verlustjahr)) && it.kgv > 0 && it.kgv.isFinite() }?.kgv
 
-    // Gewinn je Aktie eines Geschaeftsjahrs; ohne die Angabe Nettogewinn durch Aktien im Umlauf
+    // EPS of a fiscal year; without that figure net income divided by shares outstanding
     fun gewinnJeAktie(j: Qualitaet.Jahr): Double? {
         j.gewinnJeAktie?.takeIf { it.isFinite() }?.let { return it }
         val n = j.nettogewinn ?: return null
@@ -59,8 +59,8 @@ object GewinnSchnitt {
         return (n / a).takeIf { it.isFinite() }
     }
 
-    // Gewinn je Aktie eines Geschaeftsjahrs in heutigen Aktien: prueft fuer gewinnJeAktie separat gegen nettogewinn / (aktien * f)
-    // vs. nettogewinn / aktien, ob die Quelle das EPS bereits splitbereinigt hat (verhindert Doppelbereinigung).
+    // EPS of a fiscal year in today's shares: for gewinnJeAktie checks separately against nettogewinn / (aktien * f)
+    // vs. nettogewinn / aktien whether the source has already split-adjusted the EPS (prevents double adjustment).
     fun epsBereinigt(j: Qualitaet.Jahr, splitFaktor: Double): Double? {
         val f = if (splitFaktor.isFinite() && splitFaktor > 0.0) splitFaktor else 1.0
         val a = (j.aktien ?: j.aktienAusgegeben)?.takeIf { it > 0 && it.isFinite() }
@@ -82,8 +82,8 @@ object GewinnSchnitt {
         return (n / (a * f)).takeIf { it.isFinite() }
     }
 
-    // Gewinn je Aktie je Jahr in heutigen Aktien. aktienJetzt: Aktien im Umlauf heute (0 oder null, wenn unbekannt; dann gilt
-    // die Zahl des letzten Jahres).
+    // EPS per year in today's shares. aktienJetzt: shares outstanding today (0 or null if unknown; then
+    // the number of the last year applies).
     fun reihe(jahre: List<Qualitaet.Jahr>, splits: List<Splits.Split>, aktienJetzt: Double?): List<Gewinn> {
         val mitGewinn = jahre.sortedBy { it.ende }.mapNotNull { j ->
             val tag = Historie078.datum(j.ende) ?: return@mapNotNull null
@@ -98,8 +98,8 @@ object GewinnSchnitt {
         }
     }
 
-    // Ob die Aktienzahl eines der letzten Jahre so weit von der heutigen abweicht, dass ein Split dahinterstecken kann. Nur
-    // dann braucht die Rechnung die Splitliste.
+    // whether the share count of one of the last years deviates so far from today's that a split may be behind it. Only
+    // then does the calculation need the split list.
     fun splitVerdacht(jahre: List<Qualitaet.Jahr>, aktienJetzt: Double?): Boolean {
         val bezug = aktienJetzt?.takeIf { it > 0 } ?: jahre.lastOrNull()?.aktien?.takeIf { it > 0 } ?: return false
         return jahre.takeLast(MAX_JAHRE + 1).any { j ->
@@ -108,15 +108,15 @@ object GewinnSchnitt {
         }
     }
 
-    // [Gemini-Pruefung] Aktienzahl eines Jahres in heutigen Aktien: Die Tageskurse sind rueckwirkend auf Splits umgerechnet, die Aktienzahl der
-    // Abschluesse oft nicht. Liegt ein Split nach dem Stichtag und kommt die Zahl mit dem Faktor der heutigen naeher, gilt sie mal Faktor.
+    // [Gemini review] share count of a year in today's shares: daily prices are retroactively converted for splits, the share count of the
+    // statements often is not. If a split lies after the reference date and the number gets closer to today's with the factor, it applies times the factor.
     fun aktienHeute(j: Qualitaet.Jahr, splits: List<Splits.Split>, aktienJetzt: Double?): Double? {
         val a = j.aktien?.takeIf { it > 0 && it.isFinite() } ?: return null
         return a * splitFaktor(j, splits, aktienJetzt)
     }
 
-    // Faktor, mit dem die Aktienzahl eines Jahres auf heutige Aktien kommt (1,0, wenn die Zahl schon bereinigt ist oder kein
-    // Split nach dem Stichtag liegt). Der Gewinn je Aktie des Jahres wird durch denselben Faktor geteilt.
+    // factor by which a year's share count is brought to today's shares (1.0 if the number is already adjusted or there is no
+    // split after the reference date). The year's EPS is divided by the same factor.
     fun splitFaktor(j: Qualitaet.Jahr, splits: List<Splits.Split>, aktienJetzt: Double?): Double {
         val a = (j.aktien ?: j.aktienAusgegeben)?.takeIf { it > 0 && it.isFinite() } ?: return 1.0
         val bezug = aktienJetzt?.takeIf { it > 0 } ?: return 1.0
@@ -126,10 +126,10 @@ object GewinnSchnitt {
         return if (unbereinigt) r else 1.0
     }
 
-    // Verdacht auf einen Split, den die Splitliste nicht aufloest. [0.90] Ein Split zeigt sich als Sprung der Aktienzahl von einem Jahr zum naechsten (ab SPLIT_MIN)
-    // und liegt in der Splitliste; eine Kapitalerhoehung waechst Jahr fuer Jahr und ist kein Split (Realty Income: 660 auf 934 Millionen Aktien in sechs
-    // Jahren, Faktor 1,41 ueber alles, hoechstens 1,2 je Jahr). Darum zaehlt der groesste Sprung zwischen zwei Jahren nach Abzug der bekannten Splits,
-    // einschliesslich des Sprungs vom letzten Abschluss zur Aktienzahl von heute.
+    // Suspicion of a split that the split list does not resolve. [0.90] A split shows as a jump in the share count from one year to the next (from SPLIT_MIN)
+    // and is in the split list; a capital increase grows year after year and is not a split (Realty Income: 660 to 934 million shares in six
+    // years, factor 1.41 overall, at most 1.2 per year). Therefore the largest jump between two years after subtracting the known splits counts,
+    // including the jump from the last statement to today's share count.
     fun splitUngeklaert(jahre: List<Qualitaet.Jahr>, splits: List<Splits.Split>, aktienJetzt: Double?): Boolean {
         if (!splitVerdacht(jahre, aktienJetzt)) return false
         val bezug = aktienJetzt?.takeIf { it > 0 } ?: jahre.lastOrNull()?.aktien?.takeIf { it > 0 } ?: return false
@@ -137,7 +137,7 @@ object GewinnSchnitt {
         return serie.zipWithNext().any { (x, y) -> maxOf(x, y) / minOf(x, y) >= SPLIT_MIN }
     }
 
-    // Letzte zusammenhaengende Jahre (hoechstens MAX_JAHRE), aelteste zuerst
+    // last contiguous years (at most MAX_JAHRE), oldest first
     private fun letzte(r: List<Gewinn>): List<Gewinn> {
         val aus = ArrayList<Gewinn>()
         for (g in r.asReversed()) {
@@ -148,8 +148,8 @@ object GewinnSchnitt {
         return aus.asReversed()
     }
 
-    // kurs in der Berichtswaehrung der Gewinne. null mit weniger als MIN_JAHRE Jahren, bei nicht positivem Schnitt oder
-    // unbrauchbarem Kurs.
+    // kurs in the reporting currency of the earnings. null with fewer than MIN_JAHRE years, with a non-positive average or
+    // unusable price.
     fun berechne(jahre: List<Qualitaet.Jahr>, splits: List<Splits.Split>, aktienJetzt: Double?, kurs: Double): Ergebnis? {
         if (!kurs.isFinite() || kurs <= 0) return null
         val r = letzte(reihe(jahre, splits, aktienJetzt))

@@ -21,9 +21,9 @@ import org.junit.Test
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 
-// Analyse auf der Wertpapierseite ohne Fenster (5.92): Bewertung und Kennzahlen mit drei Ampeln, Chancen und Risiken mit
-// Analysten und Stimmung, das Blatt der Analysten mit Trefferbilanz, Ereignisse und News. Kurse und Urteile echt von
-// Yahoo; Bilder und Ablauf (wertpapieranalyse.txt) unter build/testbilder.
+// Analysis on the security page without a window (5.92): valuation and metrics with three traffic lights, opportunities and risks with
+// analysts and sentiment, the analysts sheet with hit record, events and news. Real prices and verdicts from
+// Yahoo; images and sequence (wertpapieranalyse.txt) under build/testbilder.
 @OptIn(ExperimentalTestApi::class)
 class WertpapierAnalyseOberflaecheTest : RundgangBasis("wertpapieranalyse.txt") {
 
@@ -48,7 +48,7 @@ class WertpapierAnalyseOberflaecheTest : RundgangBasis("wertpapieranalyse.txt") 
         val c = starte()
         c.state.springeZu(WidgetZiel.instrument("AAPL"))
         assertTrue("Seite", warteText(S.buy, ms = 30_000))
-        // Profil, Jahresabschluesse, Branchen-KGV und Optionen kommen aus dem Netz
+        // Profile, annual financial statements, sector P/E and options come from the network
         zeit(15_000)
         rolleZu(S.bkTitel, anker = S.information)
         assertTrue("Bewertung und Kennzahlen", warteText(S.bkTitel, ms = 10_000))
@@ -56,14 +56,14 @@ class WertpapierAnalyseOberflaecheTest : RundgangBasis("wertpapieranalyse.txt") 
         foto("p2-1-bewertung")
         notiere("Bewertungszeile: ${da("Bewertung (", teil = true)}, Wachstum: ${da(S.bkWachstum + " (", teil = true)}")
 
-        // Bewertung im Blatt
-        // Die Zeilentitel tragen seit 0.81 den Zeitraum: „Bewertung (letzte 12 Monate)“
+        // Valuation in the sheet
+        // Since 0.81 the row titles carry the period: „Bewertung (letzte 12 Monate)“ (valuation, last 12 months)
         tippe("Bewertung (", teil = true)
         assertTrue("Blatt Bewertung", warteText(S.bkFairSelbst, ms = 10_000))
         foto("p2-1b-bewertung-blatt")
         escape()
 
-        // Alle Kennzahlen in Gruppen
+        // All metrics in groups
         rolleZu(S.bwAlleKennzahlen, anker = S.bkTitel)
         tippe(S.bwAlleKennzahlen)
         assertTrue("Blatt mit allen Kennzahlen", warteText(S.bkGruppe("RENTABILITAET"), ms = 10_000))
@@ -75,8 +75,8 @@ class WertpapierAnalyseOberflaecheTest : RundgangBasis("wertpapieranalyse.txt") 
         zeit(3000)
         foto("p2-2-chancen")
 
-        // Analysten im Blatt: Verteilung, bereinigte Einschaetzung, Haeuser
-        // Oben in die Karte tippen, die Mitte waere das Kursziel (Waehrungswechsel)
+        // Analysts in the sheet: distribution, adjusted assessment, firms
+        // Tap at the top of the card, the middle would be the price target (currency switch)
         onAllNodesWithText(S.analysts)[0].performTouchInput { click(Offset(120f, 40f)) }
         zeit(1000)
         assertTrue("Analysten geladen", warteText(S.anVerteilung, ms = 60_000))
@@ -89,7 +89,7 @@ class WertpapierAnalyseOberflaecheTest : RundgangBasis("wertpapieranalyse.txt") 
         rolleZu(S.news, anker = S.bwFuerUndWider)
         foto("p2-4-ereignisse-news")
 
-        // Wie tief kann es fallen
+        // How far it can fall
         rolleZu(S.rrTitel, anker = S.news)
         tippe(S.rrTitel)
         warteText(S.rrErholung, ms = 30_000)

@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Suche (0.79): Kurznamen fuer „Beliebt“ und der ausschaltbare Suchverlauf.
+// Search (0.79): short names for „Beliebt“ (popular) and the search history that can be switched off.
 class Fassung079SucheTest {
     @Test
     fun allgemeineEndwoerterFallenWeg() {

@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 23: Ausblick des Managements aus der Quartalsmeldung (8-K, Punkt 2.02).
+// Round 23: management's outlook from the quarterly filing (8-K, item 2.02).
 class Fassung081R23AusblickTest {
     @Test
     fun juengsteErgebnismeldungWaehltDieNeuesteMitPunkt202() {
@@ -33,7 +33,7 @@ class Fassung081R23AusblickTest {
         assertTrue(s.any { it.contains("\$130.0 billion, plus or minus 3%") })
         assertTrue(s.none { it.startsWith("Outlook ") })
         assertTrue(s.toString(), s.none { it.contains("::") })
-        // ohne Zahl oder ohne Abschnitt keine Treffer
+        // without number or without section no hits
         assertTrue(Ausblick.saetze("The outlook is bright and management is confident about the future of the business.").isEmpty())
         assertTrue(Ausblick.saetze("Revenue was high this quarter.").isEmpty())
     }

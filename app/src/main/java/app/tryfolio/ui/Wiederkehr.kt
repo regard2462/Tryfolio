@@ -40,52 +40,52 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-// Ebene, in der ein Blatt liegt: die Startseite oder eine Seite im Stapel. frei: keine Seite liegt mehr
-// darueber; aufgedeckt: die Seite darueber wird weggewischt oder laeuft hinaus; bilder: Bilder von Blaettern, die
-// die Ebene unter der Seite darueber zeigt.
+// Layer a sheet lies in: the start page or a page in the stack. frei: no page lies above it any
+// more; aufgedeckt: the page above is being swiped away or is running out; bilder: images of sheets that
+// the layer shows beneath the page above.
 class Ebene(val frei: () -> Boolean, val aufgedeckt: () -> Boolean, val bilder: SnapshotStateMap<Any, @Composable () -> Unit>)
 
-// Ohne Stapel (Vorschau, Tests): nichts liegt darueber, Bilder werden nicht gezeigt.
+// Without a stack (preview, tests): nothing lies above, images are not shown.
 val LocalEbene = staticCompositionLocalOf { Ebene(frei = { true }, aufgedeckt = { false }, bilder = mutableStateMapOf()) }
 
-// Ein Blatt, das wiederkommt: oeffnet ein Tipp im Blatt eine Seite, schliesst sich das Blatt. Beim Wegwischen
-// der Seite liegt sein Bild darunter, danach oeffnet das Blatt sofort ganz. So landet man nach dem Zurueck
-// dort, wo man war.
+// A sheet that comes back: if a tap in the sheet opens a page, the sheet closes. When the page is swiped
+// away, its image lies beneath, then the sheet opens fully at once. So after going back you land
+// where you were.
 @Stable
 class Wiederkehr(wartet: Boolean) {
-    // Das Blatt ist zu, weil eine aus ihm geoeffnete Seite darueber liegt.
+    // The sheet is closed because a page opened from it lies above.
     var wartet by mutableStateOf(wartet)
         internal set
 
-    // Das Blatt kommt gerade zurueck: ohne Hereingleiten oeffnen.
+    // The sheet is just coming back: open without sliding in.
     var sofort by mutableStateOf(false)
         internal set
 
-    // true nach verlassen(), bis die Seite auf dem Stapel liegt. Ein wiederhergestelltes Blatt (Drehen des Geraets,
-    // Blatt in einem Blatt) hat keine Seite mehr zu erwarten und kommt wieder, sobald nichts darueber liegt.
+    // true after verlassen() until the page is on the stack. A restored sheet (rotating the device,
+    // sheet inside a sheet) has no page to expect any more and comes back as soon as nothing lies above.
     var seiteKommt = false
         private set
 
-    // Vor dem Oeffnen einer Seite aus dem Blatt: das Blatt schliesst sich und kommt danach wieder.
+    // Before opening a page from the sheet: the sheet closes and comes back afterwards.
     fun verlassen() {
         wartet = true
         sofort = false
         seiteKommt = true
     }
 
-    // Das Blatt wurde geschlossen (Wischen, Zurueck): beim naechsten Oeffnen gleitet es wieder herein.
+    // The sheet was closed (swipe, back): at the next opening it slides in again.
     fun vergessen() {
         wartet = false
         sofort = false
         seiteKommt = false
     }
 
-    // Die Seite liegt auf dem Stapel.
+    // The page is on the stack.
     fun seiteLiegt() {
         seiteKommt = false
     }
 
-    // Die Seite ueber dem Blatt ist fort: das Blatt steht sofort wieder da.
+    // The page above the sheet is gone: the sheet is there again at once.
     fun zurueck() {
         if (!wartet) return
         sofort = true
@@ -100,7 +100,7 @@ fun rememberWiederkehr(): Wiederkehr {
     val ebene = LocalEbene.current
     LaunchedEffect(w, w.wartet) {
         if (!w.wartet) return@LaunchedEffect
-        // Erst muss die Seite darueber liegen (hoechstens zwei Sekunden), dann wartet das Blatt, bis sie wieder fort ist
+        // First the page must lie above (two seconds at most), then the sheet waits until it is gone again
         if (w.seiteKommt) {
             if (withTimeoutOrNull(2_000) { snapshotFlow { ebene.frei() }.first { !it } } == null) {
                 w.vergessen()
@@ -114,14 +114,14 @@ fun rememberWiederkehr(): Wiederkehr {
     return w
 }
 
-// Zustand eines Blatts: gleitet herein oder steht mit sofort gleich ganz offen da (gilt fuer die ganze Lebenszeit).
+// State of a sheet: slides in or, with sofort, stands fully open right away (applies for the whole lifetime).
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun blattZustand(sofort: Boolean): SheetState {
     val anfang = remember { sofort }
     val dichte = LocalDensity.current
     val gleitend = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // [0.71] Schwellen statt Dichte: gleiches Ergebnis, läuft auf Compose 1.7 (Android/Desktop) und 1.9 (iOS) ohne Sonderweg
+    // [0.71] Thresholds instead of density: same result, runs on Compose 1.7 (Android/Desktop) and 1.9 (iOS) without a special path
     val offen = remember {
         SheetState(
             skipPartiallyExpanded = true,
@@ -133,21 +133,21 @@ fun blattZustand(sofort: Boolean): SheetState {
     return if (anfang) offen else gleitend
 }
 
-// Bild des Blatts unter der aus ihm geoeffneten Seite, solange w wartet: fertig aufgebaut, sobald die Seite steht,
-// und gezeichnet, sobald sie weggewischt wird. Das echte Blatt ist ein eigenes Fenster und laesst sich nicht unter den
-// Stapel legen.
+// Image of the sheet beneath the page opened from it, as long as w waits: fully built as soon as the page stands,
+// and drawn as soon as it is swiped away. The real sheet is its own window and cannot be put beneath the
+// stack.
 @Composable
 fun BlattBild(w: Wiederkehr, schluessel: Any, inhalt: @Composable ColumnScope.() -> Unit) {
     val ebene = LocalEbene.current
     val aktuell by rememberUpdatedState(inhalt)
     LaunchedEffect(w.wartet, schluessel, ebene) {
         if (w.wartet) {
-            // Erst aufbauen, wenn die Seite darueber steht, sonst stoert das Aufbauen ihr Hereingleiten
+            // Build only once the page stands above, otherwise building disturbs its sliding in
             delay(Seitenstapel.SHEET_IN_MS + 80L)
             ebene.bilder[schluessel] = { BlattBildRahmen { aktuell() } }
         } else if (schluessel in ebene.bilder) {
-            // Kommt das Blatt zurueck, bleibt das Bild noch kurz liegen: das echte Blatt ist ein eigenes Fenster und
-            // steht erst nach ein, zwei Bildern. Ohne Nachlauf blitzt dazwischen die Seite ohne Blatt auf.
+            // When the sheet comes back, the image stays a little longer: the real sheet is its own window and
+            // only stands after one or two frames. Without this lag the page without the sheet flashes up in between.
             delay(BILD_NACHLAUF_MS)
             ebene.bilder.remove(schluessel)
         }
@@ -155,10 +155,10 @@ fun BlattBild(w: Wiederkehr, schluessel: Any, inhalt: @Composable ColumnScope.()
     DisposableEffect(schluessel, ebene) { onDispose { ebene.bilder.remove(schluessel) } }
 }
 
-// So lange liegt das Bild noch unter dem zurueckgekehrten Blatt.
+// This long the image still lies beneath the returned sheet.
 private const val BILD_NACHLAUF_MS = 300L
 
-// Form eines offenen Blatts ohne Eingaben: abgedunkelter Grund, oben abgerundet, Griff, darunter der Inhalt.
+// Shape of an open sheet without inputs: dimmed background, rounded at the top, handle, content below.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BlattBildRahmen(inhalt: @Composable ColumnScope.() -> Unit) {
@@ -186,9 +186,9 @@ fun BlattBildRahmen(inhalt: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-// Werkzeugblatt, dessen Inhalt erst nach dem Oeffnen laedt (Kursreihen, Rechnungen): gleich in voller Hoehe oeffnen.
-// Waechst der Inhalt erst waehrend des Hereingleitens, bleibt das Blatt sonst auf der Hoehe des kurzen Inhalts stehen und
-// schneidet den Rest unten ab. Volle Hoehe heisst bis an den oberen Bildrand: Der Rahmen (BlattRahmen) haelt den Inhalt
-// unter der Statusleiste, der Hintergrund des Blatts reicht darueber. Ein fester Anteil unter 1 liesse die Seite oben
-// durchscheinen (0.92 zeigte die halbe Kopfzeile der Wertpapierseite).
+// Tool sheet whose content only loads after opening (price series, calculations): open at full height right away.
+// If the content only grows while sliding in, the sheet otherwise stays at the height of the short content and
+// cuts off the rest at the bottom. Full height means up to the top of the screen: the frame (BlattRahmen) keeps the content
+// below the status bar, the sheet's background reaches beyond it. A fixed share below 1 would let the page
+// show through at the top (0.92 showed half the header of the security page).
 fun Modifier.ladeBlatt(): Modifier = this.then(Modifier.fillMaxHeight(1f))

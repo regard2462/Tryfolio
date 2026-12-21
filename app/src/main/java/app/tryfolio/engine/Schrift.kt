@@ -1,16 +1,16 @@
 package app.tryfolio.engine
 
-// [0.80] Schrift eines Namens. Namen aus Registern kommen in der Schrift des Landes (Hebraeisch, Kyrillisch, Chinesisch,
-// Japanisch, Arabisch ...); die App zeigt Firmen und Personen lateinisch. Lateinisch sind die Buchstaben bis U+024F
-// (Basis, Latin-1, Erweiterungen A und B), die Erweiterungen C bis E und die Vollbreiten-Buchstaben. Reine Rechnung ohne
-// Plattformaufrufe.
+// [0.80] Script of a name. Names from registers come in the script of the country (Hebrew, Cyrillic, Chinese,
+// Japanese, Arabic ...); the app shows companies and persons in Latin script. Latin are the letters up to U+024F
+// (Basic, Latin-1, Extensions A and B), Extensions C to E and the full-width letters. Pure calculation without
+// platform calls.
 object Schrift {
     fun lateinisch(c: Char): Boolean = c.code <= 0x024F || c.code in 0x1E00..0x1EFF || c.code in 0x2C60..0x2C7F ||
         c.code in 0xA720..0xA7FF || c.code in 0xFF21..0xFF3A || c.code in 0xFF41..0xFF5A
 
-    // Kein Buchstabe ausserhalb der lateinischen Schrift (Ziffern und Satzzeichen zaehlen nicht)
+    // No letter outside the Latin script (digits and punctuation do not count)
     fun istLateinisch(s: String): Boolean = s.none { it.isLetter() && !lateinisch(it) }
 
-    // Mindestens ein Buchstabe einer anderen Schrift
+    // At least one letter of another script
     fun hatFremdschrift(s: String): Boolean = !istLateinisch(s)
 }

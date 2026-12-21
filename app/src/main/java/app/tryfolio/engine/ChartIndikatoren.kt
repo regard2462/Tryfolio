@@ -2,23 +2,23 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.Candle
 
-// Indikatoren des erweiterten Charts. Sie werden auf den gezeigten Kerzen gerechnet,
-// damit sie zu jedem Zeitraum und jeder Kerzenbreite passen, auch im Tageschart.
+// Indicators of the extended chart. They are computed on the shown candles,
+// so that they fit every range and every candle width, also in the daily chart.
 object ChartIndikatoren {
 
-    // Im Kurschart oder in einem eigenen Feld darunter.
+    // In the price chart or in a panel of their own below it.
     enum class Ort { KURS, UNTEN }
 
     enum class Art { LINIE, BALKEN, PUNKTE }
 
-    // Farbe einer Linie: Platz in der Farbtabelle der Oberflaeche oder nach Richtung bzw. Vorzeichen.
+    // Color of a line: slot in the UI color table or by direction or sign.
     const val FARBE_RICHTUNG = -1
     const val FARBE_VORZEICHEN = -2
 
-    // Eine Linie mit einem Wert je Kerze (null = noch keiner).
+    // A line with one value per candle (null = none yet).
     data class Linie(val werte: List<Double?>, val farbe: Int, val art: Art = Art.LINIE)
 
-    // stufen: Hilfslinien, etwa 30 und 70 beim RSI. min/max: feste Skala.
+    // stufen: guide lines, for instance 30 and 70 for RSI. min/max: fixed scale.
     data class Ergebnis(val linien: List<Linie>, val stufen: List<Double> = emptyList(), val min: Double? = null, val max: Double? = null)
 
     enum class Indikator(val key: String, val ort: Ort) {
@@ -54,7 +54,7 @@ object ChartIndikatoren {
         }
     }
 
-    // tagVon ordnet einem Zeitpunkt seinen Handelstag zu, gebraucht fuer den VWAP.
+    // tagVon maps a point in time to its trading day, needed for VWAP.
     fun rechnen(i: Indikator, k: List<Candle>, tagVon: (Long) -> Long): Ergebnis {
         val h = k.map { it.high }
         val l = k.map { it.low }
@@ -74,7 +74,7 @@ object ChartIndikatoren {
                 Ergebnis(listOf(Linie(m.tenkan, 1), Linie(m.kijun, 4), Linie(m.spanA, 3), Linie(m.spanB, 2)))
             }
             Indikator.SAR -> Ergebnis(listOf(Linie(I.sar(h, l).wert, 0, Art.PUNKTE)))
-            // Verlauf von Hoch zu Tief, die Punkte und die Bruchmarke in der Farbe ihrer Seite (unter dem Kurs fallend)
+            // Course from high to low, the points and the break mark in the color of their side (below the price falling)
             Indikator.TREND -> Markttechnik.lage(h, l, c).let { la ->
                 val li = Markttechnik.linien(la, c.size)
                 val unten = la.zustand == Markttechnik.Zustand.AUF || la.zustand == Markttechnik.Zustand.AUF_GEBROCHEN
@@ -87,7 +87,7 @@ object ChartIndikatoren {
                 Ergebnis(listOf(Linie(m.histogramm, FARBE_VORZEICHEN, Art.BALKEN), Linie(m.linie, 1), Linie(m.signal, 0)), listOf(0.0))
             }
             Indikator.STOCH -> I.stochastik(h, l, c).let { s -> Ergebnis(listOf(Linie(s.k, 1), Linie(s.d, 0)), listOf(20.0, 80.0), 0.0, 100.0) }
-            // In Prozent des Kurses wie auf der Wertpapierseite (dieselbe Rechnung und Einheit an beiden Stellen)
+            // In percent of the price as on the security page (same computation and unit in both places)
             Indikator.ATR -> Ergebnis(listOf(Linie(I.atr(h, l, c).mapIndexed { i, a -> a?.let { it / c[i] * 100.0 } }, 2)))
             Indikator.OBV -> Ergebnis(listOf(Linie(I.obv(c, v), 1)))
             Indikator.CCI -> Ergebnis(listOf(Linie(I.cci(h, l, c), 3)), listOf(-100.0, 100.0))
@@ -99,7 +99,7 @@ object ChartIndikatoren {
             Indikator.ROC -> Ergebnis(listOf(Linie(I.roc(c), 6)), listOf(0.0))
             Indikator.AROON -> I.aroon(h, l).let { a -> Ergebnis(listOf(Linie(a.auf, 9), Linie(a.ab, 10)), listOf(30.0, 70.0), 0.0, 100.0) }
             Indikator.CMF -> Ergebnis(listOf(Linie(I.cmf(h, l, c, v), 7)), listOf(0.0))
-            // Momentum als Balken, dazu ein Punkt auf der Nulllinie je Kerze, an der die Baender im Kanal liegen
+            // Momentum as bars, plus a dot on the zero line for each candle where the bands are inside the channel
             Indikator.SQUEEZE -> Squeeze.rechnen(h, l, c).let { s ->
                 Ergebnis(listOf(Linie(s.momentum, FARBE_VORZEICHEN, Art.BALKEN), Linie(Squeeze.punkte(s), 8, Art.PUNKTE)), listOf(0.0))
             }

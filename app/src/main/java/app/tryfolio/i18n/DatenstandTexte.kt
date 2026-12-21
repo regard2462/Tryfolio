@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Seite Datenstand (Profil, Erweitert) und der Hinweise zur Aktualisierung der Bestaende. Ein Schluessel je Text, Platzhalter {0};
-// der Test vergleicht beide Sprachen.
+// Texts of the data status page (profile, extended) and of the notes on updating the holdings. One key per text, placeholders {0};
+// the test compares both languages.
 internal object DatenstandTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

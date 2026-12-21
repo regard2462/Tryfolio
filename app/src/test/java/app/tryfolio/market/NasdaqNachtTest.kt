@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Nachtkurs aus der Kursseite der Nasdaq: nur Echtzeit im Nachtfenster, abweichend vom Schluss
+// Night price from the Nasdaq price page: only real-time in the night window, differing from the close
 class NasdaqNachtTest {
     private fun antwort(letzter: String, zeit: String, echtzeit: Boolean = true, schluss: String = "\$100.00", schlussZeit: String = "Closed at Dec 8, 2026 4:00 PM ET") =
         """{"data":{"symbol":"XYZ","primaryData":{"lastSalePrice":"$letzter","lastTradeTimestamp":"$zeit","isRealTime":$echtzeit},
@@ -19,7 +19,7 @@ class NasdaqNachtTest {
         assertNotNull(s)
         assertEquals(98.5, s!!.preis, 0.0001)
         assertEquals(100.0, s.schluss, 0.0001)
-        // 23:19 in New York (UTC minus fuenf Stunden im Dezember) = 04:19 UTC am 9.12.
+        // 23:19 in New York (UTC minus five hours in December) = 04:19 UTC on 9.12.
         assertEquals(java.time.Instant.parse("2026-12-09T04:19:00Z").toEpochMilli(), s.zeitMs)
     }
 
@@ -57,7 +57,7 @@ class NasdaqNachtTest {
         assertEquals(98.5, n.overnightPrice, 0.0001)
         assertEquals(100.0, n.overnightBezug, 0.0001)
         assertEquals(stand.zeitMs, n.overnightTime)
-        // zu alt (ueber acht Stunden): bleibt unveraendert
+        // too old (over eight hours): stays unchanged
         assertEquals(0.0, NasdaqNacht.anwenden("XYZ", q, jetzt + 9 * 3_600_000L).overnightPrice, 0.0)
         NasdaqNacht.leeren()
     }

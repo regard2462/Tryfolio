@@ -8,7 +8,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// [30.11.] Faelligkeit und naechster Kupon der Anleihen im Depot und auf der Watchlist stehen im Handelskalender.
+// [30.11.] Maturity and next coupon of the bonds in the portfolio and on the watchlist are in the trading calendar.
 class Fassung3011AnleiheKalenderTest {
 
     private fun d(j: Int, m: Int, t: Int) = LocalDate.of(j, m, t)
@@ -38,7 +38,7 @@ class Fassung3011AnleiheKalenderTest {
 
     @Test
     fun letzterKuponFaelltAufDieFaelligkeitUndStehtNurDortEinmal() {
-        // Zweijaehrige Bundesanleihe, Ausgabe vor knapp zwei Jahren: der naechste Kupon ist die Rueckzahlung
+        // Two-year German government bond, issued almost two years ago: the next coupon is the redemption
         val b = bund(d(2024, 12, 20), 2)
         val t = TradeCalendar.anleihen(listOf(b), emptyList(), heute)
         assertEquals(listOf(AnleiheArt.FAELLIG), t.map { it.art })

@@ -11,7 +11,7 @@ import org.junit.Test
 
 class HeimatwaehrungTest {
 
-    // Einheiten je Euro, wie die App sie von Yahoo laedt.
+    // Units per euro, as the app loads them from Yahoo.
     private val kurse = mapOf("EUR" to 1.0, "USD" to 1.10, "CNY" to 8.0, "HKD" to 8.5, "GBP" to 0.85, "DKK" to 7.46)
 
     @After
@@ -30,19 +30,19 @@ class HeimatwaehrungTest {
         assertNull(Heimatwaehrung.waehrung("EUR", kurse))
         assertNull(Heimatwaehrung.waehrung("USD", kurse))
         assertNull(Heimatwaehrung.waehrung(null, kurse))
-        // Pence zaehlen als Pfund, US-Cent als Dollar.
+        // Pence count as pounds, US cents as dollars.
         assertEquals("GBP", Heimatwaehrung.waehrung("GBp", kurse))
         assertNull(Heimatwaehrung.waehrung("USX", kurse))
-        // Ohne Wechselkurs bleibt es bei Euro und Dollar.
+        // Without an exchange rate it stays at euro and dollar.
         assertNull(Heimatwaehrung.waehrung("ILA", kurse))
     }
 
     @Test fun folgeEuroDollarHeimat() {
-        // Euro als Waehrung: Euro, Dollar, Heimatwaehrung, wieder Euro.
+        // Euro as currency: euro, dollar, home currency, euro again.
         var a = 0 to false
         val folge = (1..4).map { a = Heimatwaehrung.naechste(a.first, 2, heimatMoeglich = true, inHeimat = a.second); a }
         assertEquals(listOf(1 to false, 1 to true, 0 to false, 1 to false), folge)
-        // Werte in Euro oder Dollar: nur Euro und Dollar.
+        // Values in euro or dollar: only euro and dollar.
         assertEquals(0 to false, Heimatwaehrung.naechste(1, 2, heimatMoeglich = false, inHeimat = false))
     }
 
@@ -51,7 +51,7 @@ class HeimatwaehrungTest {
         Fmt.basis = "CNY"
         Fmt.basisJeEuro = 8.0
         Fmt.usdJeEuro = 1.1
-        // Stufen Yuan, Dollar, Euro. Der Euro ist dann keine Heimatwaehrung deutscher Aktien, er ist schon Stufe.
+        // Levels yuan, dollar, euro. The euro is then not a home currency of German stocks, it is already a level.
         assertEquals(listOf("CNY", "USD", "EUR"), Fmt.stufen)
         assertEquals("80,00 CNY", Fmt.money(10.0))
         Fmt.stufe = 1
@@ -62,11 +62,11 @@ class HeimatwaehrungTest {
         assertNull(Heimatwaehrung.waehrung("EUR", kurse))
         assertNull(Heimatwaehrung.waehrung("CNY", kurse))
         assertEquals("HKD", Heimatwaehrung.waehrung("HKD", kurse))
-        // Ohne Kurs fuer Yuan bleibt es beim Euro.
+        // Without a rate for yuan it stays at euro.
         Fmt.stufe = 0
         Fmt.basisJeEuro = 0.0
         assertEquals("10,00 €", Fmt.money(10.0))
-        // US-Dollar als Waehrung: Dollar, dann Euro.
+        // US dollar as currency: dollar, then euro.
         Fmt.basis = "USD"
         assertEquals(listOf("USD", "EUR"), Fmt.stufen)
         assertEquals("11,00 $", Fmt.money(10.0))
@@ -82,7 +82,7 @@ class HeimatwaehrungTest {
         assertEquals("−40,00 CNY", yuan.geldMitVorzeichen(-5.0))
         assertEquals("8,00 Mio. CNY", yuan.kompakt(1_000_000.0))
         assertEquals("850,00 HK$", KursFormat("HKD", 8.5).preis(100.0))
-        // Ohne Heimatwaehrung wie ueberall: Euro, mit eingeschaltetem Dollar in Dollar.
+        // Without home currency as everywhere: euro, with dollar switched on in dollar.
         val sonst = KursFormat(null, null)
         assertFalse(sonst.inHeimat)
         assertEquals("10,00 €", sonst.preis(10.0))

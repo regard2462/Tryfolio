@@ -8,15 +8,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.YearMonth
 
-// Makro-Regime: Richtung von Wachstum und Inflation, vier Felder, Zuordnung der Branchen aus Kursen. Alle Werte erfunden.
+// Macro regime: direction of growth and inflation, four fields, mapping of the sectors from prices. All values invented.
 class Fassung0112MakroRegimeTest {
     private val start = YearMonth.of(2015, 1)
     private fun m(i: Int) = start.plusMonths(i.toLong())
 
-    // Reihe mit Wert je Monatsnummer
+    // Series with a value per month number
     private fun reihe(n: Int, f: (Int) -> Double): Map<YearMonth, Double> = (0 until n).associate { m(it) to f(it) }
 
-    // Preisindex mit fester Jahresrate je Monat; beschleunigt ab Monat knick um zusaetzlich extra Prozentpunkte pro Jahr
+    // Price index with a fixed annual rate per month; from month knick on it accelerates by an additional extra percentage points per year
     private fun index(n: Int, rate: Double, knick: Int = Int.MAX_VALUE, extra: Double = 0.0): Map<YearMonth, Double> {
         var w = 100.0
         val aus = HashMap<YearMonth, Double>()
@@ -40,9 +40,9 @@ class Fassung0112MakroRegimeTest {
         assertEquals(true, Makroregime.wachstumSteigt(cli, m(30)))
         val fallend = reihe(40) { 100.0 - it * 0.1 }
         assertEquals(false, Makroregime.wachstumSteigt(fallend, m(30)))
-        // gleich zaehlt als steigend
+        // equal counts as rising
         assertEquals(true, Makroregime.wachstumSteigt(reihe(40) { 100.0 }, m(30)))
-        // fehlender Vergleichsmonat
+        // missing comparison month
         assertNull(Makroregime.wachstumSteigt(cli, m(3)))
         val preise = index(60, 2.0, knick = 40, extra = 3.0)
         assertEquals(2.0, Makroregime.inflationJahr(preise, m(30))!!, 0.01)
@@ -57,9 +57,9 @@ class Fassung0112MakroRegimeTest {
         assertEquals(Regime.UEBERHITZUNG, l.regime)
         assertEquals(m(59), l.monat)
         assertTrue(l.wachstumSteigt && l.inflationSteigt)
-        // zu alt
+        // too old
         assertNull(Makroregime.lage(cli, preise, m(59).plusMonths(12)))
-        // leere Reihe
+        // empty series
         assertNull(Makroregime.lage(emptyMap(), preise, m(59)))
     }
 
@@ -89,7 +89,7 @@ class Fassung0112MakroRegimeTest {
         assertTrue(Makroregime.cliReihen("kaputt", setOf("USA")).isEmpty())
     }
 
-    // Kurse: Branche A steigt nur in Monaten nach "Aufschwung", Branche B nur danach in "Abschwung"; sechs weitere neutral.
+    // Prices: sector A rises only in months after "Aufschwung" (upswing), sector B only after "Abschwung" (downturn); six others neutral.
     private fun tage(monate: Int, schritt: (Int) -> Double): List<Pair<Long, Double>> {
         var k = 100.0
         return (0 until monate).map { i ->
@@ -101,10 +101,10 @@ class Fassung0112MakroRegimeTest {
 
     @Test fun zuordnungAusKursen() {
         val n = 120
-        // Regime wechselt alle 12 Monate: Aufschwung, Abschwung, ...
+        // Regime changes every 12 months: upswing, downturn, ...
         val verlauf = (0 until n).associate { m(it) to if ((it / 12) % 2 == 0) Regime.AUFSCHWUNG else Regime.ABSCHWUNG }
         val kurse = HashMap<String, List<Pair<Long, Double>>>()
-        // Rendite im Monat i haengt vom Regime des Vormonats ab
+        // Return in month i depends on the regime of the previous month
         fun im(i: Int) = verlauf[m(i - 1)]
         kurse["A"] = tage(n) { i -> if (im(i) == Regime.AUFSCHWUNG) 2.0 else 0.0 }
         kurse["B"] = tage(n) { i -> if (im(i) == Regime.ABSCHWUNG) 2.0 else 0.0 }
@@ -126,11 +126,11 @@ class Fassung0112MakroRegimeTest {
         val verlauf = (0 until n).associate { m(it) to Regime.AUFSCHWUNG }
         val kurse = ('A'..'H').associate { it.toString() to tage(n) { 0.5 } }
         assertNotNull(Makroregime.zuordnung(Regime.AUFSCHWUNG, verlauf, kurse))
-        // anderes Regime kam nie vor
+        // the other regime never occurred
         assertNull(Makroregime.zuordnung(Regime.STAGFLATION, verlauf, kurse))
-        // zu wenige Branchen
+        // too few sectors
         assertNull(Makroregime.zuordnung(Regime.AUFSCHWUNG, verlauf, kurse.entries.take(4).associate { it.key to it.value }))
-        // zu wenige Monate des Regimes
+        // too few months of the regime
         val kurz = (0 until 8).associate { m(it) to Regime.AUFSCHWUNG }
         assertNull(Makroregime.zuordnung(Regime.AUFSCHWUNG, kurz, kurse))
     }

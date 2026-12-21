@@ -11,8 +11,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: Radar im Aktienfinder. Kennzeichen „Im Gespraech“, Filtern der Treffer und der Beweis, dass
-// Aufmerksamkeit die Punkte des Aktienfinders nicht aendert.
+// Version 5.93: radar in the stock finder. Flag „Im Gespraech“ (talked about), filtering the matches and the proof that
+// attention does not change the points of the stock finder.
 class Fassung593FinderRadarTest {
 
     private val heute = 20_000L
@@ -23,7 +23,7 @@ class Fassung593FinderRadarTest {
     @Test fun imGespraechBeiAufmerksamkeit() {
         assertTrue(Radar.imGespraech(treffer("A", Signal("A", Art.ERWAEHNUNGEN, heute, 0.5))))
         assertTrue(Radar.imGespraech(treffer("B", Signal("B", Art.WIKIPEDIA, heute, 0.5))))
-        // Breit bekannte Werte zaehlen auch, Insider-Hinweise allein nicht
+        // Widely known securities count too, insider notes alone do not
         assertTrue(Radar.imGespraech(treffer("C", bekannt = true)))
         assertFalse(Radar.imGespraech(treffer("D", Signal("D", Art.INSIDER_KAUF, heute, 0.5))))
         assertFalse(Radar.imGespraech(treffer("E", Signal("E", Art.KONGRESS, heute, 0.5))))
@@ -51,11 +51,11 @@ class Fassung593FinderRadarTest {
         val b = treffer("B", Signal("B", Art.ERWAEHNUNGEN, heute, 0.5))
         assertEquals(listOf("A"), Radar.filtern(listOf(b, a), null, setOf("A")).map { it.symbol })
         assertEquals(listOf("B", "A"), Radar.filtern(listOf(b, a), null, setOf("A", "B")).map { it.symbol })
-        // Arten und Symbole zusammen
+        // Types and symbols together
         assertEquals(listOf("B"), Radar.filtern(listOf(b, a), setOf(Art.ERWAEHNUNGEN), setOf("B")).map { it.symbol })
     }
 
-    // Erwaehnungen zaehlen nur im Bereich Stimmung; alle anderen Bereiche und ihre Kennzahlen bleiben gleich.
+    // Mentions count only in the sentiment area; all other areas and their metrics stay the same.
     @Test fun erwaehnungenAendernNurDieStimmung() {
         fun daten(e: Int?, vorher: Int?) = listOf(
             Daten("S0", "Firma 0", land = "US", branche = "SOFTWARE", kgv = 10.0, kgvErwartet = 10.0, erwaehnungen = e, erwaehnungenVorher = vorher),

@@ -26,10 +26,10 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.Rss
 
-// Nachrichten auf der Seite eines Werts: Zeile mit Merken wie im News-Reiter; der Tipp oeffnet dasselbe Blatt wie dort
-// (NachrichtBlatt, mit Einordnung).
+// News on the page of a security: row with bookmarking as in the News tab; the tap opens the same sheet as there
+// (NachrichtBlatt, with assessment).
 
-// Kennungen der gemerkten Schlagzeilen.
+// Identifiers of the bookmarked headlines.
 @Composable
 internal fun rememberGemerkteNachrichten(state: AppState): Set<String> {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()

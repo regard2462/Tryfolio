@@ -9,7 +9,7 @@ import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
-// Export fuer Portfolio Performance, mit erfundenen Buchungen.
+// Export for Portfolio Performance, with invented bookings.
 class PortfolioPerformanceTest {
     private val zone = ZoneOffset.UTC
     private fun at(tag: Int, stunde: Int = 10) = LocalDateTime.of(2026, 3, tag, stunde, 15).toInstant(zone).toEpochMilli()
@@ -38,18 +38,18 @@ class PortfolioPerformanceTest {
     @Test fun buchungenMitGebuehrenUndSteuern() {
         val z = zeilen(true).drop(1)
         assertEquals("2026-03-02;10:15;Einlage;5000;EUR;;;;;;;", z[0])
-        // Gebuehr steckt im Wert des Kaufs und steht bei der Order
+        // Fee is included in the value of the buy and is on the order
         assertEquals("2026-03-03;10:15;Kauf;1001;EUR;10;DE000MUS0001;MUS.DE;Muster AG;1;;", z[1])
-        // Verkauf: Wert nach Steuer und Gebuehr
+        // Sale: value after tax and fee
         assertEquals("2026-03-05;10:15;Verkauf;589;EUR;5;DE000MUS0001;MUS.DE;Muster AG;1;10;", z[2])
         assertEquals("2026-03-06;10:15;Dividende;7,5;EUR;5;DE000MUS0001;MUS.DE;Muster AG;;2,5;", z[3])
-        // Uebernommene Position: Einlage und Kauf zum Einstand; der Name mit Semikolon in Anfuehrungszeichen
+        // Position taken over: deposit and buy at cost basis; the name with a semicolon in quotes
         assertEquals("2026-03-07;10:15;Einlage;100;EUR;;;;;;;\"Beispiel; Holding\"", z[4])
         assertEquals("2026-03-07;10:15;Kauf;100;EUR;2;;BSP;\"Beispiel; Holding\";;;", z[5])
-        // Knock-out eines Derivats: Verkauf zum Restwert, ohne ISIN und Ticker
+        // Knock-out of a derivative: sale at residual value, without ISIN and ticker
         assertEquals("2026-03-08;10:15;Verkauf;0,03;EUR;10;;;Turbo Long;;;", z[6])
         assertEquals("2026-03-10;10:15;Entnahme;200;EUR;;;;;;;", z[7])
-        // Alarme und zugeordnete Gebuehren erscheinen nicht
+        // Alerts and assigned fees do not appear
         assertEquals(8, z.size)
         assertEquals(8, PortfolioPerformance.anzahl(konto))
     }

@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: Schwellen der Ausblickdeutung und die Deutungssaetze zu Polymarket-Themen und zu den Kennzahlen der
-// Lager und Wirtschaftsdaten in beiden Sprachen.
+// Version 5.93: thresholds of the outlook interpretation and the interpretation sentences for Polymarket topics and for the metrics of
+// stocks and economic data in both languages.
 class Fassung593AusblickTest {
 
     @Test

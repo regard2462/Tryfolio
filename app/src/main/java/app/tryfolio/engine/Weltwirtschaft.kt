@@ -7,9 +7,9 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Wirtschaftsdaten je Land aus dem DataMapper des IWF (World Economic Outlook), frei und ohne Schluessel.
-// Antwort: {"values": {"<Kennung>": {"<ISO3>": {"<Jahr>": Zahl, ...}, ...}, ...}, "api": {...}}. Neben Laendern stehen
-// dort Gruppen (EURO, WE, ...) und die Welt (WEOWORLD); Kosovo heisst UVK, Westjordanland und Gaza WBG.
+// Economic data per country from the IMF DataMapper (World Economic Outlook), free and without a key.
+// Response: {"values": {"<Kennung>": {"<ISO3>": {"<Jahr>": Zahl, ...}, ...}, ...}, "api": {...}}. Besides countries there are
+// groups (EURO, WE, ...) and the world (WEOWORLD); Kosovo is called UVK, West Bank and Gaza WBG.
 object Imf {
     const val WACHSTUM = "NGDP_RPCH"
     const val INFLATION = "PCPIPCH"
@@ -17,8 +17,8 @@ object Imf {
     const val SCHULDEN = "GGXWDG_NGDP"
     const val LEISTUNG = "BCA_NGDPD"
     const val BIP = "NGDPD"
-    // [Globus Wirtschaft] BIP je Kopf in Dollar und kaufkraftbereinigt, Haushaltssaldo in % des BIP, Bevoelkerung in Millionen,
-    // Anteil am Welt-BIP (Kaufkraft) in %
+    // [Globus Wirtschaft] GDP per capita in dollars and at purchasing power parity, budget balance in % of GDP, population in millions,
+    // share of world GDP (purchasing power) in %
     const val BIP_KOPF = "NGDPDPC"
     const val BIP_KOPF_KKP = "PPPPC"
     const val HAUSHALT = "GGXCNL_NGDP"
@@ -26,29 +26,29 @@ object Imf {
     const val WELT_ANTEIL = "PPPSH"
     val INDIKATOREN = listOf(WACHSTUM, INFLATION, ARBEITSLOS, SCHULDEN, LEISTUNG, BIP, BIP_KOPF, BIP_KOPF_KKP, HAUSHALT, BEVOELKERUNG, WELT_ANTEIL)
 
-    // Stand der gespeicherten Datei: 2 mit den fuenf Reihen oben, 3 mit Jahren ab 2000. Aeltere Staende werden einmal neu geladen.
+    // State of the stored file: 2 with the five series above, 3 with years from 2000. Older states are reloaded once.
     const val STAND = 3
 
-    // Eine Abfrage fuer alle Kennungen, mit allen Jahren (periods wirkt nicht).
+    // One query for all indicators, with all years (periods has no effect).
     val ADRESSE = "https://www.imf.org/external/datamapper/api/v1/" + INDIKATOREN.joinToString("/")
 
-    // Kennung der Welt in den Daten, unter dieser Kennung im Datensatz
+    // ID of the world in the data, under this ID in the data set
     const val WELT = "WEOWORLD"
 
-    // Natural Earth nennt Kosovo KOS und Palaestina PSE, der IWF UVK und WBG.
+    // Natural Earth calls Kosovo KOS and Palestine PSE, the IMF UVK and WBG.
     internal val IWF_ZU_KARTE = mapOf("UVK" to "KOS", "WBG" to "PSE")
 
-    // Ab 2000: Zeitregler des Globus und langjaehriger Trend der Konjunkturphase
+    // From 2000: time slider of the globe and multi-year trend of the economic cycle phase
     const val ERSTES_JAHR = 2000
 
-    // Kennung -> Land (Kuerzel der Karte) -> Jahr -> Wert
-    // [Globus Gesamtbild 0.73] Ersatzwert fuer eine Reihe, die der IWF fuer das Land nicht fuehrt: der juengste bekannte Wert mit
-    // Jahr und Quelle (WB Weltbank, UN Vereinte Nationen, CIA World Factbook). Er gilt vom Jahr des Werts bis hoechstens zum
-    // laufenden Jahr und hoechstens MAX_ALTER Jahre danach; Prognosejahre bleiben leer.
+    // ID -> country (code of the map) -> year -> value
+    // [Globus Gesamtbild 0.73] Substitute value for a series that the IMF does not carry for the country: the latest known value with
+    // year and source (WB World Bank, UN United Nations, CIA World Factbook). It applies from the year of the value up to at most the
+    // current year and at most MAX_ALTER years after it; forecast years stay empty.
     @Serializable
     data class ErsatzWert(val jahr: Int, val wert: Double, val quelle: String)
 
-    // ersatz: Kennung -> Land -> Ersatzwert; wird nicht mit dem IWF-Abruf gespeichert, sondern danach aufgesetzt (ImfErsatz).
+    // ersatz: ID -> country -> substitute value; not stored with the IMF fetch but applied afterwards (ImfErsatz).
     @Serializable
     data class Datensatz(
         val abgerufen: Long = 0L, val werte: Map<String, Map<String, Map<Int, Double>>> = emptyMap(), val stand: Int = 0,
@@ -57,15 +57,15 @@ object Imf {
 
     const val MAX_ALTER = 5
 
-    // Ersatzwert, der fuer dieses Jahr gilt; null, wenn der IWF das Jahr fuehrt oder es keinen gueltigen Ersatz gibt.
+    // Substitute value that applies for this year; null if the IMF carries the year or there is no valid substitute.
     fun herkunft(d: Datensatz, kennung: String, land: String, jahr: Int): ErsatzWert? {
         if (d.werte[kennung]?.get(land)?.get(jahr) != null) return null
         val e = d.ersatz[kennung]?.get(land) ?: return null
         return e.takeIf { jahr >= it.jahr && jahr <= laufendesJahr() && jahr - it.jahr <= MAX_ALTER }
     }
 
-    // [Speicher] Das laufende Jahr nur einmal je Minute erfragen: LocalDate.now() legt bei jedem Aufruf Uhr und Zeitzone neu an, und herkunft
-    // wird fuer jede Zahl eines fehlenden Jahres gefragt (Gesamtbild: Tausende Aufrufe je Berechnung).
+    // [Speicher] Ask for the current year only once per minute: LocalDate.now() creates clock and time zone anew on every call, and herkunft
+    // is asked for every number of a missing year (Gesamtbild: thousands of calls per computation).
     @Volatile private var jahrMinute = Long.MIN_VALUE
     @Volatile private var jahrMerk = 0
     private fun laufendesJahr(): Int {
@@ -74,20 +74,20 @@ object Imf {
         return jahrMerk
     }
 
-    // Nur ein Wert genau dieses Jahres (IWF oder Ersatz im Jahr des Ersatzwerts), ohne Fortschreiben
+    // Only a value of exactly this year (IMF or substitute in the year of the substitute value), without carrying forward
     fun wertGenau(d: Datensatz, kennung: String, land: String, jahr: Int): Double? =
         d.werte[kennung]?.get(land)?.get(jahr) ?: d.ersatz[kennung]?.get(land)?.takeIf { it.jahr == jahr }?.wert
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Liest die Antwort. gueltig: die Laenderkuerzel der Karte; alles andere (Gruppen) faellt weg, die Welt bleibt.
-    // null, wenn nichts Brauchbares darin steht.
+    // Reads the response. gueltig: the country codes of the map; everything else (groups) is dropped, the world stays.
+    // null if there is nothing usable in it.
     fun lesen(text: String, abgerufen: Long, gueltig: Set<String>): Datensatz? {
         ImfLesen.netz(text, abgerufen, gueltig)?.let { return it.daten }
         return lesenBaum(text, abgerufen, gueltig)
     }
 
-    // Der Weg ueber den ganzen Baum, fuer Antworten, die der schnelle Leser nicht versteht (und als Vergleich im Test)
+    // The route via the whole tree, for responses that the fast reader does not understand (and as a comparison in the test)
     internal fun lesenBaum(text: String, abgerufen: Long, gueltig: Set<String>): Datensatz? {
         val wurzel = runCatching { json.parseToJsonElement(text).jsonObject["values"] as? JsonObject }.getOrNull() ?: return null
         val aus = HashMap<String, Map<String, Map<Int, Double>>>()
@@ -119,13 +119,13 @@ object Imf {
 
     internal fun lesenGespeichertBaum(text: String): Datensatz? = runCatching { json.decodeFromString(Datensatz.serializer(), text) }.getOrNull()
 
-    // Wie lange ein Abruf gilt: ein Tag.
+    // How long a fetch is valid: one day.
     const val GUELTIG_MS = 24 * 3_600_000L
 
-    // [0.73] Fehlt eine ganze Reihe (Teilausfall des Abrufs), gilt der Stand als unvollstaendig und wird frueher erneuert
+    // [0.73] If a whole series is missing (partial failure of the fetch), the state counts as incomplete and is renewed sooner
     fun unvollstaendig(d: Datensatz): Boolean = INDIKATOREN.any { d.werte[it].isNullOrEmpty() }
 
-    // Pause nach einem Fehlschlag, gestaffelt: eine, fuenf, dann fuenfzehn Minuten
+    // Pause after a failure, staggered: one, five, then fifteen minutes
     fun wartezeit(fehlschlaege: Int): Long = when {
         fehlschlaege <= 1 -> 60_000L
         fehlschlaege == 2 -> 5 * 60_000L
@@ -134,7 +134,7 @@ object Imf {
 
     fun veraltet(d: Datensatz?, jetzt: Long): Boolean = d == null || d.stand < STAND || jetzt - d.abgerufen >= GUELTIG_MS || jetzt < d.abgerufen
 
-    // Zahlen eines Landes fuer ein Jahr (jahr) und das folgende.
+    // Figures of a country for one year (jahr) and the following one.
     data class Land(
         val wachstum: Double?,
         val wachstumNaechstes: Double?,
@@ -142,17 +142,17 @@ object Imf {
         val arbeitslosigkeit: Double?,
         val schulden: Double?,
         val leistungsbilanz: Double?,
-        // Wirtschaftsleistung in Milliarden Dollar
+        // Economic output in billion dollars
         val bip: Double?,
         // [Globus Wirtschaft]
         val bipKopf: Double? = null,
         val bipKopfKkp: Double? = null,
         val haushalt: Double? = null,
-        // Bevoelkerung in Millionen
+        // Population in millions
         val bevoelkerung: Double? = null,
         val weltAnteil: Double? = null,
     ) {
-        // Aenderung des Wachstums im naechsten Jahr in Prozentpunkten
+        // Change in growth next year in percentage points
         val ausblick: Double? get() = if (wachstum != null && wachstumNaechstes != null) wachstumNaechstes - wachstum else null
         val leer: Boolean get() = wachstum == null && wachstumNaechstes == null && inflation == null && arbeitslosigkeit == null &&
             schulden == null && leistungsbilanz == null
@@ -170,7 +170,7 @@ object Imf {
 
     fun laenderCodes(d: Datensatz): Set<String> = d.werte[WACHSTUM].orEmpty().keys - WELT
 
-    // Aussage zu einem Land, aus den Zahlen. a und b: die Zahlen, die der Satz nennt.
+    // Statement about a country, from the figures. a and b: the figures the sentence names.
     enum class Art { REZESSION, REZESSION_FOLGEJAHR, ZIEHT_AN, SCHWAECHT_AB, STAGNATION, DEFLATION, HOHE_INFLATION, ERHOEHTE_INFLATION,
         HOHE_ARBEITSLOSIGKEIT, HOHE_SCHULDEN, UEBERSCHUSS, DEFIZIT }
 
@@ -183,7 +183,7 @@ object Imf {
     const val SCHWELLE_SCHULDEN = 100.0
     const val SCHWELLE_LEISTUNGSBILANZ = 5.0
 
-    // Kurze Einordnung in der Reihenfolge ihrer Wichtigkeit, hoechstens `max`.
+    // Short assessment in order of importance, at most `max`.
     fun einordnen(l: Land, max: Int = 4): List<Hinweis> {
         val h = ArrayList<Hinweis>()
         val w = l.wachstum
@@ -210,19 +210,19 @@ object Imf {
         return h.take(max)
     }
 
-    // Weltuebersicht
-    // von und bis: Wachstum im Jahr und im Folgejahr, nur bei Aufsteigern und Abschwaechern
+    // World overview
+    // von and bis: growth in the year and in the following year, only for climbers and slowers
     data class Rang(val code: String, val wert: Double, val von: Double? = null, val bis: Double? = null)
 
     data class Ueberblick(
         val jahr: Int,
         val welt: Double?,
         val weltNaechstes: Double?,
-        // Weltwachstum von jahr an, soweit vorhanden (hoechstens sechs Jahre)
+        // World growth from jahr on, as far as available (at most six years)
         val pfad: List<Double>,
         val laender: Int,
         val rezession: Int,
-        // Anteil der Laender mit Rezession an der Wirtschaftsleistung aller Laender mit Zahlen (0 bis 1), null ohne BIP
+        // Share of countries in recession in the economic output of all countries with figures (0 to 1), null without GDP
         val rezessionAnteil: Double?,
         val aufsteiger: List<Rang>,
         val abschwaecher: List<Rang>,
@@ -232,8 +232,8 @@ object Imf {
         val schuldenSchwachAnzahl: Int,
     )
 
-    // Nur Laender ab dieser Wirtschaftsleistung (Milliarden Dollar) zaehlen bei Aufsteigern und Abschwaechern, sonst
-    // bestimmen Kleinstaaten mit grossen Spruengen die Liste.
+    // Only countries from this economic output (billion dollars) count among climbers and slowers, otherwise
+    // microstates with big jumps dominate the list.
     const val MIN_BIP = 25.0
     const val SCHULDEN_WACHSTUM_MAX = 1.5
 

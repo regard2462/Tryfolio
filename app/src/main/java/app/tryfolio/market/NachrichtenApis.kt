@@ -8,16 +8,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import app.tryfolio.engine.findAllSparsam
 
-// Nachrichten und Uebersetzung mit eigenem Schluessel: The Guardian (Content API), Finnhub (Market News),
-// Alpha Vantage (News & Sentiment), EODHD (Nachrichten je Wertpapier) und DeepL fuer die Prediction Markets. Den Schluessel holt sich jede Person
-// selbst beim Anbieter, die App schickt ihn nur an diesen Anbieter. Bedingungen, die die App einhaelt:
-// Guardian Open Platform: nicht kommerziell, hoechstens 500 Abrufe am Tag und einer je Sekunde. Ueberschrift,
-// Autorenzeile, Link zum Original und das Logo Powered by The Guardian bleiben, Inhalte hoechstens 24 Stunden.
-// Die Website selbst liest die App nicht aus.
-// Finnhub: nur fuer den persoenlichen Gebrauch, 60 Abrufe je Minute, keine Weitergabe der Daten.
-// Alpha Vantage: 25 Abrufe am Tag mit kostenlosem Schluessel. News & Sentiment gilt als Premium, bei Ablehnung
-// zeigt die App die Meldung des Dienstes.
-// DeepL API Free: 500.000 Zeichen im Monat.
+// News and translation with own key: The Guardian (Content API), Finnhub (Market News),
+// Alpha Vantage (News & Sentiment), EODHD (news per security) and DeepL for the Prediction Markets. Every person gets the key
+// from the provider themselves, the app only sends it to that provider. Conditions that the app complies with:
+// Guardian Open Platform: non-commercial, at most 500 fetches a day and one per second. Headline,
+// byline, link to the original and the logo Powered by The Guardian stay, content at most 24 hours.
+// The app does not read the website itself.
+// Finnhub: for personal use only, 60 fetches per minute, no redistribution of the data.
+// Alpha Vantage: 25 fetches a day with free key. News & Sentiment counts as premium, on rejection
+// the app shows the service's message.
+// DeepL API Free: 500,000 characters a month.
 object NachrichtenApis {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -27,7 +27,7 @@ object NachrichtenApis {
     private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
-    // Schlagzeilen oder eine Meldung des Anbieters, etwa zu Schluessel, Limit oder Premium.
+    // Headlines or a message of the provider, e.g. about key, limit or premium.
     data class Ergebnis(val eintraege: List<Rss.Eintrag>, val meldung: String? = null)
 
     // The Guardian
@@ -35,22 +35,22 @@ object NachrichtenApis {
     const val GUARDIAN = "https://content.guardianapis.com"
     const val GUARDIAN_LOGO_HELL = "https://static.guim.co.uk/sys-images/Guardian/Pix/pictures/2010/03/01/poweredbyguardianBLACK.png"
     const val GUARDIAN_LOGO_DUNKEL = "https://static.guim.co.uk/sys-images/Guardian/Pix/pictures/2010/03/01/poweredbyguardianWHITE.png"
-    // Die Content API erlaubt hoechstens 24 Stunden, eine Stunde bleibt als Reserve.
+    // The Content API allows at most 24 hours, one hour stays as reserve.
     const val GUARDIAN_HALTBAR_MS = 23 * 3_600_000L
 
-    // rubrik als section oder tag als Schlagwort.
+    // rubrik as section or tag as keyword.
     fun guardianListe(schluessel: String, rubrik: String? = null, tag: String? = null, n: Int = 30): String =
         "$GUARDIAN/search?order-by=newest&page-size=$n&show-fields=trailText,byline" +
             (rubrik?.let { "&section=${enc(it)}" } ?: "") + (tag?.let { "&tag=${enc(it)}" } ?: "") + "&api-key=${enc(schluessel)}"
 
-    // Artikel mit Text, abgeleitet aus dem Link auf theguardian.com.
+    // Article with text, derived from the link on theguardian.com.
     fun guardianArtikel(link: String, schluessel: String): String? {
         val pfad = runCatching { java.net.URI(link) }.getOrNull()?.takeIf { it.host?.endsWith("theguardian.com") == true }?.path?.trim('/')
             ?.takeIf { it.isNotBlank() } ?: return null
         return "$GUARDIAN/$pfad?show-fields=body,byline,headline&api-key=${enc(schluessel)}"
     }
 
-    // Guardian-Seiten liest die App nicht selbst aus.
+    // The app does not read Guardian pages itself.
     fun istGuardian(link: String): Boolean = Rss.domain(link).endsWith("theguardian.com")
 
     fun guardianLesen(text: String, quelle: String, kategorie: Rss.Kategorie, schluessel: String): Ergebnis {
@@ -72,7 +72,7 @@ object NachrichtenApis {
         return Ergebnis(liste)
     }
 
-    // Absaetze und Autorenzeile eines Artikels der Content API.
+    // Paragraphs and byline of an article of the Content API.
     data class Artikel(val titel: String, val autor: String, val absaetze: List<String>)
 
     fun guardianArtikelLesen(text: String): Artikel? {
@@ -87,11 +87,11 @@ object NachrichtenApis {
 
     // Finnhub
 
-    // Kategorien: general, forex, crypto, merger. Der Schluessel geht als Kopfzeile (FinnhubKurse.kopf), nie in die Adresse.
+    // Categories: general, forex, crypto, merger. The key goes as a header (FinnhubKurse.kopf), never into the address.
     fun finnhubListe(kategorie: String): String =
         "https://finnhub.io/api/v1/news?category=${enc(kategorie)}"
 
-    // Finnhub nennt manche Herausgeber nur mit Namen, hier ihre Domain fuer das Logo.
+    // Finnhub names some publishers only by name, here their domain for the logo.
     private val FINNHUB_HAEUSER = mapOf(
         "yahoo" to "finance.yahoo.com", "cnbc" to "cnbc.com", "marketwatch" to "marketwatch.com", "reuters" to "reuters.com",
         "bloomberg" to "bloomberg.com", "seekingalpha" to "seekingalpha.com", "benzinga" to "benzinga.com",
@@ -150,10 +150,10 @@ object NachrichtenApis {
         return Ergebnis(liste)
     }
 
-    // EODHD: Nachrichten je Wertpapier mit eigenem Schluessel
+    // EODHD: news per security with own key
 
-    // Ticker von Yahoo auf EODHD; null ohne Entsprechung. Devisen der Form EURUSD=X, Krypto der Form
-    // BTC-USD, Boersenenden wie .DE oder .L, ohne Ende .US.
+    // Ticker from Yahoo to EODHD; null without equivalent. Currencies of the form EURUSD=X, crypto of the form
+    // BTC-USD, exchange suffixes like .DE or .L, without suffix .US.
     fun eodhdTicker(symbol: String): String? {
         if (symbol.startsWith("^")) return null
         if (symbol.length == 8 && symbol.endsWith("=X") && symbol.take(6).all { it.isLetter() }) return symbol.take(6) + ".FOREX"
@@ -175,10 +175,10 @@ object NachrichtenApis {
     fun eodhdAdresse(ticker: String, schluessel: String, anzahl: Int = 20): String =
         "https://eodhd.com/api/news?s=${enc(ticker)}&limit=$anzahl&offset=0&api_token=${enc(schluessel)}&fmt=json"
 
-    // Code 0 heisst ohne Verbindung
+    // Code 0 means without connection
     fun eodhdGebucht(antwort: MarketApi.Antwort?): Boolean = antwort != null && antwort.code > 0
 
-    // Zeit der Form 2026-11-03T15:31:46+00:00 ohne DateTimeFormatter zerlegen.
+    // Parse time of the form 2026-11-03T15:31:46+00:00 without DateTimeFormatter.
     private fun eodhdZeit(s: String?): Long = runCatching {
         val z = s.orEmpty()
         val utc = java.time.LocalDateTime.of(z.substring(0, 4).toInt(), z.substring(5, 7).toInt(), z.substring(8, 10).toInt(),
@@ -191,8 +191,8 @@ object NachrichtenApis {
         utc - versatz
     }.getOrDefault(0L)
 
-    // Liste von Objekten mit date, title, content und link; ein einzelnes Objekt mit error oder message ist
-    // eine Meldung des Anbieters. Nur https-Links, Zusammenfassung und Absaetze aus content.
+    // List of objects with date, title, content and link; a single object with error or message is
+    // a message of the provider. Only https links, summary and paragraphs from content.
     fun eodhdLesen(text: String): Ergebnis {
         val e = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return Ergebnis(emptyList(), "?")
         e.obj()?.let { o -> return Ergebnis(emptyList(), o["error"].text() ?: o["message"].text() ?: "?") }
@@ -201,7 +201,7 @@ object NachrichtenApis {
             val titel = o["title"].text()?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val link = o["link"].text().orEmpty()
             if (!link.startsWith("https://")) return@mapNotNull null
-            // Content an Leerzeilen in Absaetze teilen, der erste ist der Anriss
+            // Split content into paragraphs at blank lines, the first is the teaser
             val absaetze = o["content"].text().orEmpty().split(Regex("\\n[ \\t]*\\n")).map { Rss.klartext(it) }.filter { it.isNotBlank() }
             Rss.Eintrag(
                 titel = titel, link = link, zeit = eodhdZeit(o["date"].text()),
@@ -215,7 +215,7 @@ object NachrichtenApis {
 
     // DeepL
 
-    // Kostenlose Schluessel enden auf :fx und gehoeren zu api-free.deepl.com.
+    // Free keys end in :fx and belong to api-free.deepl.com.
     fun deeplAdresse(schluessel: String): String =
         if (schluessel.trim().endsWith(":fx")) "https://api-free.deepl.com/v2/translate" else "https://api.deepl.com/v2/translate"
 
@@ -224,7 +224,7 @@ object NachrichtenApis {
     fun deeplFormular(texte: List<String>, ziel: String = "DE"): List<Pair<String, String>> =
         texte.map { "text" to it } + listOf("source_lang" to "EN", "target_lang" to ziel)
 
-    // In der Reihenfolge der Texte, null bei unlesbarer Antwort.
+    // In the order of the texts, null on unreadable response.
     fun deeplLesen(text: String): List<String>? = runCatching {
         json.parseToJsonElement(text).obj()?.get("translations").arr()?.map { it.obj()?.get("text").text().orEmpty() }
     }.getOrNull()

@@ -8,9 +8,9 @@ import java.time.temporal.TemporalAdjuster
 import java.time.temporal.TemporalField
 import java.time.temporal.nichtUnterstuetzt
 
-/** Ersatz fuer java.time.LocalDate (ISO-Kalender, proleptisch gregorianisch), Rechenwege wie im JDK. */
+/** Substitute for java.time.LocalDate (ISO calendar, proleptic Gregorian), calculations as in the JDK. */
 class LocalDate private constructor(
-    /** Jahr, Monat 1-12, Tag 1-31 */
+    /** Year, month 1-12, day 1-31 */
     private val j: Int,
     private val m: Int,
     private val t: Int,
@@ -42,7 +42,7 @@ class LocalDate private constructor(
         return total - TAGE_0000_BIS_1970
     }
 
-    // ------------------------------------------------------------ Rechnen
+    // ------------------------------------------------------------ Arithmetic
 
     fun plusDays(daysToAdd: Long): LocalDate = if (daysToAdd == 0L) this else ofEpochDay(addExact(toEpochDay(), daysToAdd))
     fun minusDays(daysToSubtract: Long): LocalDate = if (daysToSubtract == Long.MIN_VALUE) plusDays(Long.MAX_VALUE).plusDays(1) else plusDays(-daysToSubtract)
@@ -90,13 +90,13 @@ class LocalDate private constructor(
         else -> throw DateTimeException("Unsupported temporal: $temporal")
     }
 
-    // ------------------------------------------------------------ Verbinden
+    // ------------------------------------------------------------ Combining
 
     fun atStartOfDay(): LocalDateTime = LocalDateTime.of(this, LocalTime.MIDNIGHT)
 
     /**
-     * Beginn des Tages in [zone]: Mitternacht, oder wenn Mitternacht in eine Luecke der Sommerzeit faellt,
-     * der erste Zeitpunkt danach (wie Java).
+     * Start of the day in [zone]: midnight, or if midnight falls into a daylight saving gap,
+     * the first point in time after it (like Java).
      */
     fun atStartOfDay(zone: ZoneId): ZonedDateTime {
         val mitternacht = atStartOfDay()
@@ -116,7 +116,7 @@ class LocalDate private constructor(
     fun atTime(hour: Int, minute: Int, second: Int): LocalDateTime = atTime(LocalTime.of(hour, minute, second))
     fun atTime(hour: Int, minute: Int, second: Int, nanoOfSecond: Int): LocalDateTime = atTime(LocalTime.of(hour, minute, second, nanoOfSecond))
 
-    // ------------------------------------------------------------ Vergleichen
+    // ------------------------------------------------------------ Comparing
 
     override fun compareTo(other: LocalDate): Int {
         var c = j - other.j
@@ -138,7 +138,7 @@ class LocalDate private constructor(
 
     fun format(formatter: DateTimeFormatter): String = formatter.format(this)
 
-    // ------------------------------------------------------------ Felder
+    // ------------------------------------------------------------ Fields
 
     override fun isSupported(field: TemporalField): Boolean = field is ChronoField && field.isDateBased()
 
@@ -213,7 +213,7 @@ class LocalDate private constructor(
             return LocalDate(ChronoField.YEAR.checkValidIntValue(yearEst), month, dom)
         }
 
-        /** Tag im Monat auf den letzten gueltigen Tag begrenzt (wie plusMonths in Java). */
+        /** Day of the month limited to the last valid day (like plusMonths in Java). */
         internal fun gueltigOderVorher(year: Int, month: Int, day: Int): LocalDate {
             val tag = minOf(day, monatsLaenge(month, istSchaltjahr(year.toLong())))
             return LocalDate(year, month, tag)

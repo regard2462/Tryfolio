@@ -2,7 +2,7 @@ package app.tryfolio.plattform
 
 import okhttp3.OkHttpClient
 
-// Auf iOS prueft das System die Zertifikate; im Code bleibt es beim Standard.
+// On iOS the system checks the certificates; in the code the default stays.
 internal object ZusatzVertrauen {
     fun anwenden(b: OkHttpClient.Builder): OkHttpClient.Builder = b
 }

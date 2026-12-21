@@ -25,14 +25,14 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Catalog
 import app.tryfolio.market.MarketApi
 
-// [Engpaesse] Teile, die das Blatt eines Engpasses, das Blatt eines Spannungsgebiets und die Weltlage teilen.
+// [chokepoints] Parts shared by the sheet of a chokepoint, the sheet of a tension area and the world situation.
 
 @Composable
 internal fun AbschnittKopf(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp))
 }
 
-// Werte zum Antippen (Name aus dem Katalog); Kuerzel ohne Katalogeintrag fallen weg.
+// Securities to tap (name from the catalogue); tickers without a catalogue entry are dropped.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WerteListe(symbole: List<String>, onOpen: (String) -> Unit) {
@@ -54,7 +54,7 @@ internal fun WerteListe(symbole: List<String>, onOpen: (String) -> Unit) {
     }
 }
 
-// Zeilen „Land, EU und USA“ fuer Staaten mit Sanktionsregimen (gebuendelte Listen der EU und der USA). Leer, wenn keiner betroffen ist.
+// Rows „Land, EU und USA“ for states under sanctions regimes (bundled lists of the EU and the USA). Empty if none is affected.
 @Composable
 internal fun SanktionsZeilen(laender: List<String>, karte: GlobusKarte?, sl: Sanktionen.Liste?, onInfo: (Pair<String, String>) -> Unit) {
     if (sl == null || karte == null) return
@@ -73,11 +73,11 @@ internal fun SanktionsZeilen(laender: List<String>, karte: GlobusKarte?, sl: San
     }
 }
 
-// Schlagzeilen: ein Tipp oeffnet den Artikel wie in den News. Ohne Zustimmung zu Google News (oder bei abgeschalteter Quelle)
-// steht statt der Leere derselbe Hinweis mit Schalter wie in den aktuellen Nachrichten (0.89).
+// Headlines: a tap opens the article as in the news. Without consent to Google News (or with the source switched off)
+// instead of emptiness there is the same notice with a switch as in the current news (0.89).
 @Composable
 internal fun SchlagzeilenListe(meldungen: List<LaenderZusatz.Meldung>, oeffnen: ((String) -> Unit)? = null, onArtikel: (MarketApi.NewsItem) -> Unit) {
-    // Aendert der Nutzer einen Schalter oder gibt er die Zustimmung, zeichnet die Stelle neu
+    // If the user changes a switch or gives consent, the spot is redrawn
     val ausWahl by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsState()
     ausWahl.size
     if (meldungen.isEmpty()) {

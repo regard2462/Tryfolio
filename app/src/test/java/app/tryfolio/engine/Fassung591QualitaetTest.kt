@@ -8,10 +8,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.91: Piotroski-F-Score und Altman-Z-Score aus Jahresabschluessen.
+// Version 5.91: Piotroski F-score and Altman Z-score from annual statements.
 class Fassung591QualitaetTest {
 
-    // Antwort im Aufbau von ws/fundamentals-timeseries mit zwei Jahren (Werte in Milliarden)
+    // Response in the structure of ws/fundamentals-timeseries with two years (values in billions)
     private fun eintrag(typ: String, werte: List<Pair<String, Double?>>): String =
         "{\"meta\":{\"symbol\":[\"TEST\"],\"type\":[\"$typ\"]},\"timestamp\":[1,2],\"$typ\":[" +
             werte.joinToString(",") { (d, v) ->
@@ -31,7 +31,7 @@ class Fassung591QualitaetTest {
         eintrag("annualRetainedEarnings", listOf("2024-12-31" to 20.0, "2025-12-31" to 25.0)),
         eintrag("annualEBIT", listOf("2024-12-31" to 12.0, "2025-12-31" to 15.0)),
         eintrag("annualTotalLiabilitiesNetMinorityInterest", listOf("2024-12-31" to 60.0, "2025-12-31" to 58.0)),
-        // Ein fehlender Eintrag (null) darf nicht stoeren
+        // A missing entry (null) must not disturb
         eintrag("annualWorkingCapital", listOf("2024-12-31" to null, "2025-12-31" to 15.0)),
     ).joinToString(",") + "],\"error\":null}}"
 
@@ -43,8 +43,8 @@ class Fassung591QualitaetTest {
         assertNull(jahre.first().betriebskapital)
         val p = Qualitaet.piotroski(jahre)!!
         assertEquals(9, p.geprueft)
-        // Alle neun erfuellt: Gewinn, Cashflow, Rendite steigt (10/100 gegen 8/100), Cashflow ueber Gewinn,
-        // weniger Schulden, mehr Liquiditaet, weniger Aktien, hoehere Marge, hoeherer Umschlag (110/100 gegen 100/100)
+        // All nine fulfilled: earnings, cash flow, return rising (10/100 vs. 8/100), cash flow above earnings,
+        // less debt, more liquidity, fewer shares, higher margin, higher turnover (110/100 vs. 100/100)
         assertEquals(9, p.score)
         assertEquals(Qualitaet.Stufe.STARK, Qualitaet.stufe(p))
         assertEquals(0.10, p.pruefungen.first { it.punkt == Punkt.RENDITE }.jetzt!!, 1e-12)
@@ -58,23 +58,23 @@ class Fassung591QualitaetTest {
         val p = Qualitaet.piotroski(listOf(v, j))!!
         assertEquals(0, p.score)
         assertEquals(Qualitaet.Stufe.SCHWACH, Qualitaet.stufe(p))
-        // Cashflow (-1) liegt ueber dem Verlust (-2): dieser Punkt waere erfuellt, alle anderen nicht
+        // Cash flow (-1) is above the loss (-2): this point would be fulfilled, all others not
         val mitCf = Qualitaet.piotroski(listOf(v, j.copy(cashflow = -1.0)))!!
         assertEquals(0, mitCf.pruefungen.count { it.erfuellt == true && it.punkt != Punkt.CASHFLOW_UEBER_GEWINN })
-        // Fehlende Felder: nicht pruefbar statt falsch
+        // Missing fields: not testable instead of wrong
         val luecken = Qualitaet.piotroski(listOf(v.copy(aktien = null, bruttogewinn = null), j.copy(langfristSchulden = null)))!!
         assertNull(luecken.pruefungen.first { it.punkt == Punkt.KEINE_NEUEN_AKTIEN }.erfuellt)
         assertNull(luecken.pruefungen.first { it.punkt == Punkt.MARGE_STEIGT }.erfuellt)
-        // [RM-7] Ein Jahr ohne Angabe zu langfristigen Schulden macht auch den Schuldenpunkt unpruefbar: sechs statt sieben
+        // [RM-7] A year without data on long-term debt also makes the debt point untestable: six instead of seven
         assertEquals(6, luecken.geprueft)
-        // Zu wenig pruefbar fuer eine Einordnung
+        // Too little testable for a classification
         assertNull(Qualitaet.stufe(Qualitaet.Piotroski("a", "b", luecken.pruefungen.take(5))))
-        // Ohne Schulden in beiden Jahren gilt der Punkt als erfuellt; ohne jede Angabe als nicht pruefbar
+        // Without debt in both years the point counts as fulfilled; without any data as not testable
         val ohne = Qualitaet.piotroski(listOf(v.copy(langfristSchulden = 0.0), j.copy(langfristSchulden = 0.0)))!!
         assertTrue(ohne.pruefungen.first { it.punkt == Punkt.SCHULDEN_SINKEN }.erfuellt!!)
         val keine = Qualitaet.piotroski(listOf(v.copy(langfristSchulden = null), j.copy(langfristSchulden = null)))!!
         assertNull(keine.pruefungen.first { it.punkt == Punkt.SCHULDEN_SINKEN }.erfuellt)
-        // Ein Jahr reicht nicht
+        // One year is not enough
         assertNull(Qualitaet.piotroski(listOf(j)))
     }
 
@@ -89,10 +89,10 @@ class Fassung591QualitaetTest {
         assertEquals(Qualitaet.Zone.GRAU, Qualitaet.zone(2.99))
         assertEquals(Qualitaet.Zone.GRAU, Qualitaet.zone(1.81))
         assertEquals(Qualitaet.Zone.GEFAEHRDET, Qualitaet.zone(1.8))
-        // Ohne Betriebskapital: Umlaufvermoegen minus kurzfristige Schulden
+        // Without working capital: current assets minus current liabilities
         val ohneWc = Qualitaet.altman(j.copy(betriebskapital = null), 150e9)!!
         assertEquals(a.z, ohneWc.z, 1e-9)
-        // Fehlende Ruecklagen oder Boersenwert: kein Ergebnis
+        // Missing retained earnings or market value: no result
         assertNull(Qualitaet.altman(j.copy(gewinnruecklagen = null), 150e9))
         assertNull(Qualitaet.altman(j, 0.0))
         assertNotNull(Qualitaet.altman(j, 1.0))

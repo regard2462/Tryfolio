@@ -16,27 +16,27 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.util.concurrent.ConcurrentHashMap
 
-// Laedt die Nachrichtenfeeds und haelt die zusammengefuehrten Schlagzeilen. Jeder Feed wird hoechstens
-// alle zwei Minuten abgefragt, hoechstens vier gleichzeitig; schlaegt ein Feed fehl, bleiben seine letzten
-// Schlagzeilen stehen.
+// Loads the news feeds and holds the merged headlines. Each feed is queried at most
+// every two minutes, at most four at the same time; if a feed fails, its last
+// headlines remain.
 class NewsRepository(
     private val api: MarketApi,
     val kontingent: Abrufkontingent = Abrufkontingent(null),
-    // Datei auf dem Geraet fuer den zuletzt geladenen Stand; null = nur Arbeitsspeicher. Der Stand ueberdauert das
-    // Schliessen der App und den Neustart des Geraets und ueberbrueckt nur die Wartezeit nach dem Oeffnen.
+    // File on the device for the last loaded state; null = memory only. The state survives
+    // closing the app and restarting the device and only bridges the waiting time after opening.
     standDatei: StandDatei? = null,
 ) {
 
-    // Stand der Nachrichten: Schlagzeilen, Zeitpunkt des letzten Ladens, ob gerade geladen wird, Quellen ohne Antwort.
+    // State of the news: headlines, time of the last load, whether loading is in progress, sources without a response.
     data class Stand(
         val eintraege: List<Rss.Eintrag> = emptyList(),
         val geladenAm: Long = 0L,
         val laedt: Boolean = false,
         val fehler: List<String> = emptyList(),
-        // Meldungen der Anbieter mit eigenem Schluessel je Gruppe (falscher Schluessel, Limit, Premium).
+        // Messages of the providers with their own key per group (wrong key, limit, premium).
         val meldungen: Map<String, String> = emptyMap(),
-        // true: die Schlagzeilen stammen aus dem gespeicherten Stand (geladenAm ist dann ihre Abrufzeit) und noch
-        // nicht aus einem Abruf dieser Sitzung.
+        // true: the headlines come from the stored state (geladenAm is then their fetch time) and not yet
+        // from a fetch of this session.
         val gespeichert: Boolean = false,
     )
 
@@ -50,12 +50,12 @@ class NewsRepository(
     private val meldungen = ConcurrentHashMap<String, String>()
     private val gruppenSperren = ConcurrentHashMap<String, Mutex>()
 
-    // nurEnglisch: schon vorhandene Schlagzeilen ausgeblendeter Quellen (Rss.NICHT_ENGLISCH) verschwinden vor dem Abruf.
+    // nurEnglisch: already present headlines of hidden sources (Rss.NICHT_ENGLISCH) disappear before the fetch.
     data class Auftrag(val quellen: List<Rss.Quelle>, val deutsch: Boolean, val ohneAbruf: Set<String> = emptySet(), val nurEnglisch: Boolean = false) {
         fun abrufen(q: Rss.Quelle): Boolean = q.schluessel !in ohneAbruf
     }
 
-    // Alle Feeds des Auftrags laden; neu ignoriert den Zwischenspeicher (Ziehen zum Aktualisieren).
+    // Load all feeds of the job; neu ignores the cache (pull to refresh).
     suspend fun laden(auftrag: Auftrag, neu: Boolean = false) {
         ausStand()
         if (auftrag.nurEnglisch) lock.withLock {
@@ -73,8 +73,8 @@ class NewsRepository(
     private var standGelesen = false
     private var zuletztGeschrieben: Pair<Int, Long> = 0 to 0L
 
-    // Gespeicherte Schlagzeilen des letzten Starts sofort in den Stand legen, sobald noch nichts geladen wurde. Ohne
-    // Datei, bei beschaedigter Datei oder wenn schon Schlagzeilen da sind, geschieht nichts.
+    // Put the stored headlines of the last start into the state immediately, as long as nothing has been loaded yet. Without
+    // a file, with a damaged file or if headlines are already there, nothing happens.
     suspend fun ausStand() {
         val sp = speicher ?: return
         if (standGelesen) return
@@ -88,8 +88,8 @@ class NewsRepository(
         }
     }
 
-    // Den frischen Stand fuer den naechsten Start ablegen: die neuesten 400 Schlagzeilen ohne Volltext, hoechstens alle
-    // zehn Minuten, wenn sich nur die Zeit aendert.
+    // Store the fresh state for the next start: the newest 400 headlines without full text, at most every
+    // ten minutes if only the time changes.
     private suspend fun standSchreiben() {
         val sp = speicher ?: return
         val s = _stand.value
@@ -116,20 +116,20 @@ class NewsRepository(
             val listen = coroutineScope {
                 auftrag.quellen.map { q ->
                     async {
-                        // Quellen ohne Abruf: nur der Zwischenspeicher
+                        // Sources without a fetch: cache only
                         val liste = if (!auftrag.abrufen(q)) mitAnriss(cache[q.adresse]?.second.orEmpty())
                         else if (q.art.gruppe.isNotEmpty()) holenApi(q, neu, now)
                         else holen(q.adresse, neu, now, q.abstandMs, q.browserKennung, pauseMs = FeedAnzeige.pauseMs(q)) { xml -> lesen(q, xml, auftrag.deutsch) }?.let { if (q.anrissVonSeite) mitAnriss(it) else it }
                             ?: run { fehler += q.name; mitAnriss(cache[q.adresse]?.second.orEmpty()) }
-                        // Begrenzung je Quelle, bevor alle Listen zusammengefuehrt werden
+                        // Limit per source before all lists are merged
                         Rss.begrenzt(q, liste)
                     }
                 }.awaitAll()
             }
             val frisch = withContext(Dispatchers.Default) { Rss.zusammen(listen, now) }
             val vorher = _stand.value
-            // Nach dem Start aus dem gespeicherten Stand: Feeds ohne Antwort behalten ihre gespeicherten Schlagzeilen,
-            // und ganz ohne Antwort bleibt der Stand mit seiner Abrufzeit stehen (gespeichert = true)
+            // After starting from the stored state: feeds without a response keep their stored headlines,
+            // and with no response at all the state stays with its fetch time (gespeichert = true)
             if (vorher.gespeichert && frisch.isEmpty()) {
                 _stand.value = vorher.copy(laedt = false, fehler = fehler.distinct(), meldungen = meldungen.toMap())
                 return@withLock
@@ -145,9 +145,9 @@ class NewsRepository(
         }
     }
 
-    // Quelle mit eigenem Schluessel holen: hoechstens so oft, wie ihr Abstand und das Kontingent der Gruppe
-    // es erlauben; Abrufe einer Gruppe nacheinander mit Mindestabstand. Inhalte des Guardian verfallen nach 23 Stunden.
-    // Meldet der Anbieter einen Fehler, bleibt die Meldung fuer die Anzeige stehen.
+    // Fetch a source with its own key: at most as often as its interval and the group's quota
+    // allow; fetches of one group one after another with a minimum interval. Guardian content expires after 23 hours.
+    // If the provider reports an error, the message remains for display.
     private suspend fun holenApi(q: Rss.Quelle, neu: Boolean, now: Long): List<Rss.Eintrag> {
         val gruppe = q.art.gruppe
         cache[q.adresse]?.let { (t, liste) ->
@@ -177,7 +177,7 @@ class NewsRepository(
             }
             if (e.meldung != null) {
                 meldungen[gruppe] = e.meldung
-                // Alpha Vantage meldet ein erreichtes Tageslimit im Text; dann bis morgen nicht mehr fragen
+                // Alpha Vantage reports a reached daily limit in the text; then do not ask again until tomorrow
                 if (q.art == Rss.Art.ALPHAVANTAGE && Regex("(?i)rate limit|requests per day").containsMatchIn(e.meldung)) kontingent.erschoepft(gruppe)
                 return@withLock alt
             }
@@ -187,8 +187,8 @@ class NewsRepository(
         }
     }
 
-    // Anrisse von der Seite (EZB, SNB, Fed): je Link einmal gelesen, leer, wenn die Seite keinen Text hat. Fehlversuche
-    // (keine Verbindung, 429, 5xx) frühestens nach zehn Minuten erneut.
+    // Teasers from the page (ECB, SNB, Fed): read once per link, empty if the page has no text. Failed attempts
+    // (no connection, 429, 5xx) again after ten minutes at the earliest.
     private val anrisse = ConcurrentHashMap<String, Anriss.Ergebnis>()
     private val anrissFehler = ConcurrentHashMap<String, Long>()
     private val anrissLaeuft: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -198,8 +198,8 @@ class NewsRepository(
         else anrisse[e.link]?.takeIf { it.text.isNotBlank() }?.let { e.copy(zusammenfassung = it.text, zusammenfassungGekuerzt = it.gekuerzt) } ?: e
     }
 
-    // Nach dem Laden: fehlende Anrisse der neuesten Eintraege (sichtbare 7 Tage, auch ohne Datum) von der Seite lesen, hoechstens acht je
-    // Durchgang, und die Liste danach ergaenzen. Laeuft ausserhalb der Sperre, die Schlagzeilen stehen schon da.
+    // After loading: read missing teasers of the newest entries (visible 7 days, also without date) from the page, at most eight per
+    // pass, and then complete the list. Runs outside the lock, the headlines are already there.
     private suspend fun anreichern(auftrag: Auftrag) {
         val now = System.currentTimeMillis()
         val offen = auftrag.quellen.filter { it.anrissVonSeite }.flatMap { cache[it.adresse]?.second.orEmpty() }
@@ -232,8 +232,8 @@ class NewsRepository(
         if (neu) lock.withLock { _stand.value = _stand.value.copy(eintraege = mitAnriss(_stand.value.eintraege)) }
     }
 
-    // Text eines Guardian-Artikels ueber die Content API; null ohne Schluessel, ohne Kontingent oder bei Fehler.
-    // Der Text bleibt nur im Speicher des Blatts.
+    // Text of a Guardian article via the Content API; null without key, without quota or on error.
+    // The text stays only in the sheet's memory.
     suspend fun guardianArtikel(link: String, schluessel: String): NachrichtenApis.Artikel? {
         if (schluessel.isBlank()) return null
         val url = NachrichtenApis.guardianArtikel(link, schluessel) ?: return null
@@ -248,21 +248,21 @@ class NewsRepository(
         }
     }
 
-    // Pruefen, ob unter url ein Feed liegt; Zahl der Schlagzeilen, 0 ohne Feed.
+    // Check whether there is a feed at url; number of headlines, 0 without a feed.
     suspend fun pruefen(url: String): Int {
         val bytes = runCatching { api.feedBytes(url) }.getOrNull() ?: return 0
         return Rss.lesen(Rss.text(bytes), "", Rss.Kategorie.EIGENE, basis = url).size
     }
 
-    // Ergebnis der Pruefung eines eigenen Zugangs (5.96): erreichbar = Antwort mit Inhalt, anzahl = gelesene Schlagzeilen, titel des Feeds.
-    // feed: der Inhalt ist ein RSS- oder Atom-Feed, auch ohne Eintraege
-    // adresse: der gefundene Feed, wenn die Eingabe eine Webseite war (Entdeckung); status: HTTP-Status der Eingabe (0 ohne Antwort)
+    // Result of checking an own source (5.96): erreichbar = response with content, anzahl = headlines read, titel of the feed.
+    // feed: the content is an RSS or Atom feed, even without entries
+    // adresse: the feed found if the input was a web page (discovery); status: HTTP status of the input (0 without response)
     data class Pruefung(val erreichbar: Boolean, val anzahl: Int, val titel: String, val feed: Boolean = anzahl > 0, val adresse: String? = null, val status: Int = 200)
 
-    // Zugang pruefen: Adresse mit der Kennung der App abrufen, hoechstens 30 Sekunden, und als Feed lesen.
-    // Ist die Eingabe eine Webseite ohne Feed, sucht die App darauf nach Verweisen und gebraeuchlichen Pfaden (Entdeckung,
-    // EigenerFeed.kandidaten), hoechstens sechs Abrufe mit Pause je Rechner. Eine Sperre (401, 403, 429) beendet die Suche; nichts
-    // wird umgangen.
+    // Check a source: fetch the address with the app's identifier, at most 30 seconds, and read it as a feed.
+    // If the input is a web page without a feed, the app searches it for links and common paths (discovery,
+    // EigenerFeed.kandidaten), at most six fetches with a pause per host. A block (401, 403, 429) ends the search; nothing
+    // is circumvented.
     suspend fun pruefenFeed(url: String): Pruefung {
         val erste = abrufPruefung(url) ?: return Pruefung(false, 0, "")
         if (erste.code == 0) return Pruefung(false, 0, "", status = 0)
@@ -312,12 +312,12 @@ class NewsRepository(
         return liste.filter { teil in it.link }
     }
 
-    // Einen Feed holen und lesen, mit Zwischenspeicher; null, wenn er nicht antwortet. browser: Abruf mit
+    // Fetch and read a feed, with cache; null if it does not respond. browser: fetch with
     // MarketApi.BROWSER_UA.
     private suspend fun holen(url: String, neu: Boolean, now: Long, abstand: Long, browser: Boolean = false, pauseMs: Long = 0L, lesen: (String) -> List<Rss.Eintrag>): List<Rss.Eintrag>? {
-        // Auch „neu“ fragt einen Feed nicht oefter ab als jede halbe Minute bzw. als seine Quelle es erlaubt
+        // Even „neu“ does not query a feed more often than every half minute, or than its source allows
         cache[url]?.let { (t, liste) -> if (now - t < sperrfrist(abstand, neu)) return liste }
-        // Pause je Host (arXiv, eigene Feeds): gleicher Abstand fuer alle Feeds desselben Hosts, nach einem Fehlschlag Ruhe
+        // Pause per host (arXiv, own feeds): same interval for all feeds of the same host, after a failure a rest
         val host = HostPause.host(url)
         if (pauseMs > 0L) {
             if (hostPause.ruht(host)) return null
@@ -330,21 +330,21 @@ class NewsRepository(
         }
         val xml = Rss.text(bytes)
         val liste = withContext(Dispatchers.Default) { runCatching { lesen(xml) }.getOrDefault(emptyList()) }
-        // Eine leere Antwort (etwa eine Fehlerseite) ersetzt keine vorhandenen Schlagzeilen, auch nicht die des letzten Starts
+        // An empty response (such as an error page) does not replace existing headlines, not even those of the last start
         if (liste.isEmpty() && (cache[url] != null || app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(xml))) return null
         cache[url] = now to liste
         return liste
     }
 
     companion object {
-        // Frist, in der ein Feed nach einem Abruf nicht erneut gefragt wird; bei „neu“ (Ziehen zum Aktualisieren) kuerzer, aber nie unter 30 Sekunden.
+        // Period within which a feed is not queried again after a fetch; shorter for „neu“ (pull to refresh), but never under 30 seconds.
         internal fun sperrfrist(abstand: Long, neu: Boolean): Long = if (neu) minOf(abstand, maxOf(30_000L, abstand - TTL_MS)) else abstand
 
-        // Meldungen fuer die Anzeige (die Oberflaeche uebersetzt sie).
+        // Messages for display (the UI translates them).
         const val LIMIT = "#limit"
         const val SCHLUESSEL = "#schluessel"
 
-        // Zwischenspeicher je Feed: zwei Minuten (Feeds aendern sich selten schneller; schont die Quellen).
+        // Cache per feed: two minutes (feeds rarely change faster; spares the sources).
         const val TTL_MS = 2 * 60_000L
         private const val STAND_SCHLUESSEL = "alle"
     }

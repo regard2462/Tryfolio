@@ -15,11 +15,11 @@ import app.tryfolio.engine.BrokerPdfImport.Broker
 import app.tryfolio.engine.BrokerPdfImport.Richtung
 import java.time.LocalDate
 
-// Weitere feste Layouts (0.84): Fondsplattformen und Banken im deutschsprachigen Raum. Wie in BrokerPdfFormate gilt: Kauf und
-// Verkauf (Sparplaene als Kauf), nur Belege, deren Betraege aufgehen (Kurswert, Entgelte, Steuern, Zahlungsbetrag). Alles andere
-// liefert null. Die Layouts von ebase, Quirion, FFB, Fondsdepot Bank, Erste Bank, Union Investment, Commerzbank, Degiro und
-// Peaks folgen Beobachtungen aus tresor-import (AGPL-3.0, https://github.com/tresorone/tresor-import); die Logik ist neu in
-// Kotlin geschrieben und liest die Belege ueber Beschriftungen statt ueber Zeilennummern.
+// Further fixed layouts (0.84): fund platforms and banks in the German-speaking area. As in BrokerPdfFormate: buy and
+// sell (savings plans as buy), only documents whose amounts add up (market value, charges, taxes, payment amount). Everything else
+// returns null. The layouts of ebase, Quirion, FFB, Fondsdepot Bank, Erste Bank, Union Investment, Commerzbank, Degiro and
+// Peaks follow observations from tresor-import (AGPL-3.0, https://github.com/tresorone/tresor-import); the logic is newly
+// written in Kotlin and reads the documents via labels instead of line numbers.
 internal object BrokerPdfFormateWeitere {
 
     val NEUE: Set<Broker> = setOf(Broker.EBASE, Broker.QUIRION, Broker.FFB, Broker.FONDSDEPOT, Broker.ERSTE, Broker.DADAT, Broker.COMMERZBANK, Broker.DEGIRO, Broker.PEAKS,
@@ -27,8 +27,8 @@ internal object BrokerPdfFormateWeitere {
 
     private const val ISINRE = """[A-Z]{2}[A-Z0-9]{9}\d"""
 
-    // Gemeinsamer Abgleich: Kurswert, Entgelte, Steuern und Betrag der Buchung muessen aufgehen.
-    // Kauf: Kurswert + Entgelte + Steuern = Betrag; Verkauf: Kurswert - Entgelte - Steuern = Betrag.
+    // Shared reconciliation: market value, charges, taxes and amount of the booking must add up.
+    // Buy: market value + charges + taxes = amount; sell: market value - charges - taxes = amount.
     internal fun geht(richtung: Richtung, brutto: Double, gebuehr: Double, steuer: Double, betrag: Double): Boolean {
         val erwartet = if (richtung == Richtung.KAUF) brutto + gebuehr + steuer else brutto - gebuehr - steuer
         return kotlin.math.abs(erwartet - betrag) <= 0.02
@@ -52,7 +52,7 @@ internal object BrokerPdfFormateWeitere {
         else -> null
     }
 
-    // Zerlegt den Text in die einzelnen Belege, falls der Broker mehrere je Datei liefert. Null: hoechstens ein Beleg.
+    // Splits the text into the individual documents if the broker supplies several per file. Null: at most one document.
     fun teile(broker: Broker, d: Doc): List<String>? = when (broker) {
         Broker.EBASE -> ebaseHandel(d).map { it.titel + " " + it.text }.takeIf { it.size >= 2 }
         Broker.QUIRION -> teileAn(d, QU_START, BrokerPdfFormate.ISIN)
@@ -68,15 +68,15 @@ internal object BrokerPdfFormateWeitere {
 
     // ------------------------------------------------------------------ ebase (European Bank for Financial Services, finvesto)
 
-    // Jeder Umsatz beginnt mit der Art (Kauf, Verkauf, Ansparplan, Wiederanlage Fondsertrag, ...), einem Betrag in Euro oder einer
-    // Anteilszahl, "mit Kursdatum <Datum> in Depotposition <Nummer>". Gelesen wird auf dem zusammenhaengenden Text; die Art steht
-    // vor dem Betrag.
+    // Each transaction begins with the type (Kauf, Verkauf, Ansparplan, Wiederanlage Fondsertrag, ...), an amount in euro or a
+    // number of units, "mit Kursdatum <Datum> in Depotposition <Nummer>". Read on the continuous text; the type is
+    // before the amount.
     private val EB_START = Regex("""(?:$NUM (?:$WAEHR|Anteile) )?(?:mit|zum) (?:Kursdatum|Bestandsdatum|Stichtag) \d{2}\.\d{2}\.\d{4} (?:in|aus) Depotposition""")
     private val EB_TITEL = listOf("Wiederanlage Fondsertrag", "Entgelt Verkauf", "Ansparplan", "Sparplan", "Verkauf", "Kauf")
 
     private class EbBlock(val titel: String, val text: String)
 
-    // Alle Umsaetze des Textes (auch Fondsertraege, Vorabpauschalen), je mit Art ("" bei unbekannter Art) und Text bis zum naechsten
+    // All transactions of the text (including fund distributions, advance lump-sum taxes), each with type ("" for unknown type) and text up to the next
     private fun ebaseBloecke(d: Doc): List<EbBlock> {
         val f = d.flach
         val treffer = EB_START.findAllSparsam(f).toList()
@@ -91,7 +91,7 @@ internal object BrokerPdfFormateWeitere {
 
     private fun ebase(d: Doc): Abrechnung? {
         val handel = ebaseHandel(d)
-        // Mehrere Umsaetze in einem Text: nicht eindeutig, die Zerlegung liest jeden Beleg einzeln
+        // Several transactions in one text: ambiguous, the splitting reads each document individually
         if (handel.size != 1) return null
         val titel = handel[0].titel
         val f = handel[0].text
@@ -100,27 +100,27 @@ internal object BrokerPdfFormateWeitere {
         val kopf = Regex("""ISIN Anteile Abrechnungskurs(?: Devisenkurs)? Betrag ($ISINRE) (-?$NUM) ($NUM) ($WAEHR)(?: ($NUM))? ($NUM) ($WAEHR)""").find(f) ?: return null
         val isin = kopf.groupValues[1]
         val anteile = kopf.groupValues[2]
-        // Vorzeichen der Anteile muss zur Richtung passen
+        // Sign of the units must match the direction
         if (anteile.startsWith("-") != (richtung == Richtung.VERKAUF)) return null
         val stueck = zahl(anteile.removePrefix("-")) ?: return null
         val kurs = zahl(kopf.groupValues[3])
         val kursW = kopf.groupValues[4]
         val brutto = zahl(kopf.groupValues[6]) ?: return null
-        // Fremdwaehrung nur bei der Wiederanlage eines Ertrags in der Waehrung des Fonds (ohne Devisenkurs, ohne Entgelte)
+        // Foreign currency only for the reinvestment of a distribution in the currency of the fund (without exchange rate, without charges)
         val bW = kopf.groupValues[7]
         if (bW != "EUR" && (titel != "Wiederanlage Fondsertrag" || kopf.groupValues[5].isNotEmpty() || kursW != bW)) return null
         val name = sauber(f.substringAfter("Depotposition ").substringAfter(' ').substringBefore(" Ref. Nr."))
         val datumText = Regex("""Buchungsdatum\s+(\d{2}\.\d{2}\.\d{4})""").find(f)?.groupValues?.get(1)
             ?: Regex("""mit Kursdatum\s+(\d{2}\.\d{2}\.\d{4})""").find(f)?.groupValues?.get(1) ?: return null
         val tag = datum(datumText) ?: return null
-        // Entgelte: Summe der belasteten Entgelte, sonst die Posten hinter "zzgl./abzgl. Entgelte" bis zum Betrag der Buchung
+        // Charges: sum of the debited charges, otherwise the items after "zzgl./abzgl. Entgelte" up to the amount of the booking
         var gebuehr = Regex("""Summe der belasteten Entgelte ($NUM) EUR""").find(f)?.let { zahl(it.groupValues[1]) }
             ?: Regex("""Belastete Entgelte (?:zzgl|abzgl)\. Entgelte Summe ($NUM) EUR""").find(f)?.let { zahl(it.groupValues[1]) }
         if (gebuehr == null) {
             val m = Regex("""(?:zzgl|abzgl)\. Entgelte ((?:(?!Zahlungsbetrag|Summe|Abwicklung).)*)""").find(f)
             gebuehr = if (m != null) Regex("""($NUM) EUR""").findAll(m.groupValues[1]).sumOf { zahl(it.groupValues[1]) ?: return null } else 0.0
         }
-        // Steuern beim Verkauf: letzte Zahl unter "Kapitalertragsteuer Solidaritaetszuschlag Kirchensteuer abzgl. Steuern"
+        // Taxes on a sell: last number under "Kapitalertragsteuer Solidaritaetszuschlag Kirchensteuer abzgl. Steuern"
         var steuer = 0.0
         val st = Regex("""Kapitalertragsteuer Solidaritätszuschlag Kirchensteuer abzgl\. Steuern ($NUM) EUR ($NUM) EUR ($NUM) EUR ($NUM) EUR""").find(f)
         if (st != null) {
@@ -128,7 +128,7 @@ internal object BrokerPdfFormateWeitere {
             val einzeln = (1..3).sumOf { zahl(st.groupValues[it]) ?: return null }
             if (kotlin.math.abs(einzeln - steuer) > 0.02) return null
         }
-        // Betrag der Buchung: Zahlungsbetrag aus Ueberweisung, Zahlungsbetrag der Abwicklung oder der Auftragsbetrag in Euro
+        // Amount of the booking: payment amount from transfer, payment amount of the settlement or the order amount in euro
         val zahlung = Regex("""Zahlungsbetrag aus Überweisung ($NUM) EUR""").find(f)?.let { zahl(it.groupValues[1]) }
             ?: Regex("""(?:^| )Zahlungsbetrag ($NUM) $bW""").find(f)?.let { zahl(it.groupValues[1]) }
             ?: Regex("""Institut Zahlungsbetrag \S+ (.+?) ($NUM) EUR""").find(f)?.let { zahl(it.groupValues[2]) }
@@ -138,8 +138,8 @@ internal object BrokerPdfFormateWeitere {
         return fertig(Broker.EBASE, Roh(richtung, isin, name, stueck, kurs, kursW, brutto, bW, tag, gebuehr, emptyMap(), steuer))
     }
 
-    // Zerlegt einen Text an den Zeilen, die einen Beleg beginnen. Ein Teil ohne Kern (ISIN o. ae.) wiederholt nur den Kopf einer
-    // Folgeseite und gehoert zum vorigen Beleg (vorwaerts: zum naechsten). Null, wenn hoechstens ein Beleg uebrig bleibt.
+    // Splits a text at the lines that begin a document. A part without core (ISIN or similar) only repeats the header of a
+    // following page and belongs to the previous document (forward: to the next). Null if at most one document remains.
     internal fun teileAn(d: Doc, start: Regex, kern: Regex, vorwaerts: Boolean = false): List<String>? =
         teileAn(d, { start.containsMatchIn(it) }, { kern.containsMatchIn(it) }, vorwaerts)
 
@@ -165,16 +165,16 @@ internal object BrokerPdfFormateWeitere {
 
     // ------------------------------------------------------------------ FFB (FIL Fondsbank)
 
-    // Layout A "Fondsabrechnung": je Umsatz zwei Kopfzeilen (Art, Fonds, Betrag, Preis, Anteile / Auftragsnummer, WKN und ISIN, Wechselkurs,
-    // Preisdatum), dann Verwahrart mit Ruecknahmepreis, Abrechnungs- oder Auszahlungsbetrag und Posten. Layout B "Steuerliche
-    // Informationen (Einzeltransaktion)": Titelzeile mit Datum und Art, danach Beschriftungen mit Werten. Gelesen wird auf dem
-    // zusammenhaengenden Text, damit es nicht auf die Zeilenumbrueche der Textgewinnung ankommt. Die Anteile stehen nur mit drei
-    // Nachkommastellen im Beleg, daher wird der Preis gegen die Anteile mit passender Toleranz geprueft.
+    // Layout A "Fondsabrechnung": per transaction two header lines (type, fund, amount, price, units / order number, WKN and ISIN, exchange rate,
+    // price date), then custody type with redemption price, settlement or payout amount and items. Layout B "Steuerliche
+    // Informationen (Einzeltransaktion)": title line with date and type, then labels with values. Read on the
+    // continuous text so that the line breaks of the text extraction do not matter. The document states the units with only three
+    // decimal places, so the price is checked against the units with a suitable tolerance.
     private val FFB_A = Regex("""(Kauf|Splitkauf|Splittkauf|Verkauf|Wiederanlage|Entgeltbelastung)(?: Betrag)? (.+?) ($NUM) ($WAEHR) ($NUM) ($WAEHR) ([-+]?$NUM) \d{6,12} (?:[A-Z0-9]{6} / ($ISINRE)|($ISINRE) / [A-Z0-9]{6})(?: ($NUM) ($WAEHR))? (\d{2}\.\d{2}\.\d{4})""")
     private val FFB_B = Regex("""(\d{2}\.\d{2}\.\d{4}): (Kauf aus VL-Sparplan|Kauf|Gesamtverkauf|Teilverkauf|Verkauf)(?= Fondsname)""")
     private val FFB_TITEL_A = setOf("Kauf", "Splitkauf", "Splittkauf", "Verkauf", "Wiederanlage", "Entgeltbelastung")
 
-    // Umsaetze des Textes: Art, Layout ("A" oder "B"), Treffer und Text des Umsatzes bis zum naechsten
+    // Transactions of the text: type, layout ("A" or "B"), match and text of the transaction up to the next
     private class FfbBlock(val titel: String, val art: String, val treffer: MatchResult, val text: String)
 
     private fun ffbBloecke(d: Doc): List<FfbBlock> {
@@ -189,7 +189,7 @@ internal object BrokerPdfFormateWeitere {
 
     private fun ffbHandel(d: Doc) = ffbBloecke(d).filter { b -> if (b.art == "A") b.titel in FFB_TITEL_A else true }
 
-    // Kurswert gegen Anteile mal Preis (in Euro) pruefen; Anteile sind auf drei Stellen gerundet
+    // Check market value against units times price (in euro); units are rounded to three places
     private fun ffbPasst(gross: Double, anteile: Double, preis: Double, preisW: String, fx: Double?): Boolean {
         val euro = if (preisW == "EUR") preis else (if (fx != null && fx > 0.0) preis / fx else return false)
         return kotlin.math.abs(anteile * euro - gross) <= 0.03 + gross * (0.0005 / anteile + 0.0002)
@@ -209,7 +209,7 @@ internal object BrokerPdfFormateWeitere {
         val anteileText = z.groupValues[7]
         if (anteileText.startsWith("-") != (richtung == Richtung.VERKAUF)) return null
         val stueck = zahl(anteileText.removePrefix("-").removePrefix("+")) ?: return null
-        // Fremdwaehrung nur bei der Wiederanlage eines Ertrags: Betrag und Preis in derselben Waehrung, ohne Entgelte
+        // Foreign currency only for the reinvestment of a distribution: amount and price in the same currency, without charges
         val bW = z.groupValues[4]
         if (bW != "EUR" && (b.titel != "Wiederanlage" || z.groupValues[6] != bW)) return null
         val betrag = zahl(z.groupValues[3]) ?: return null
@@ -256,10 +256,10 @@ internal object BrokerPdfFormateWeitere {
 
     // ------------------------------------------------------------------ Fondsdepot Bank
 
-    // Depotabrechnung je Fonds mit den Angaben "Fondsbezeichnung:" und "ISIN/WKN:" und je Umsatz einer Zeile mit Art, Anlage- oder
-    // Abrechnungsbetrag, Wertermittlungstag, Preis und Anteilen, gefolgt von Entgelt, Ausgabeaufschlag und Einzahlbetrag. Beim Verkauf
-    // folgen Abrechnungsbetrag, Steuern, Entgelt und "Verbleibende Gutschrift". Ein Tausch gilt als Verkauf und Kauf. Gelesen wird auf
-    // dem zusammenhaengenden Text.
+    // Depotabrechnung per fund with the fields "Fondsbezeichnung:" and "ISIN/WKN:" and per transaction one line with type, investment or
+    // settlement amount, valuation date, price and units, followed by fee, front-end load and deposit amount. On a sell
+    // follow settlement amount, taxes, fee and "Verbleibende Gutschrift". A switch counts as sell and buy. Read on
+    // the continuous text.
     private val FD_ZEILE = Regex("""(Kauf|Verkauf|Wiederanlage|Gebührenverkauf) ($NUM) EUR (\d{2}\.\d{2}\.\d{4}) ($NUM) ($WAEHR) ([+-]$NUM) """)
     private val FD_FREMD = "(?-i:(?!EUR)[A-Z]{3})"
 
@@ -272,7 +272,7 @@ internal object BrokerPdfFormateWeitere {
             val davor = f.substring(0, m.range.first)
             val isin = Regex("""ISIN/WKN: ($ISINRE)/""").findAllSparsam(davor).lastOrNull()?.groupValues?.get(1)
             val name = Regex("""Fondsbezeichnung: (.+?) ISIN/WKN:""").findAllSparsam(davor).lastOrNull()?.groupValues?.get(1)?.let { sauber(it) } ?: ""
-            // Text des Umsatzes bis zum naechsten, hoechstens bis zur Kopfzeile des naechsten Fonds
+            // Text of the transaction up to the next, at most up to the header line of the next fund
             val ende = if (i + 1 < treffer.size) treffer[i + 1].range.first else f.length
             val text = f.substring(m.range.last + 1, ende).substringBefore("Fondsbezeichnung:").substringBefore("ISIN/WKN:")
             FdBlock(m.groupValues[1], isin, name, m, text)
@@ -303,7 +303,7 @@ internal object BrokerPdfFormateWeitere {
         val betrag: Double
         val fx: Double?
         if (richtung == Richtung.KAUF) {
-            // Entgelt [Waehrungsbetrag] Ausgabeaufschlag Bestand alt, dann Einzahlbetrag [Devisenkurs] [Rabatt] Bestand neu
+            // Fee [currency amount] front-end load old holding, then deposit amount [exchange rate] [rebate] new holding
             val m = Regex("""^(?:[\p{L}]+(?: [\p{L}]+)* )?(-?$NUM) EUR (?:($NUM) ($WAEHR) )?($NUM) EUR $NUM ($NUM) EUR(?: ($NUM) ($FD_FREMD))?(?: \d+ ?%)? $NUM""").find(rest) ?: return null
             val entgelt = zahl(m.groupValues[1])?.let { kotlin.math.abs(it) } ?: return null
             val aufschlag = zahl(m.groupValues[4]) ?: return null
@@ -320,11 +320,11 @@ internal object BrokerPdfFormateWeitere {
             brutto = euro(rest.substring(i0, rest.indexOf(" EUR", i0) + 4)) ?: return null
             if (kotlin.math.abs(brutto - anlage) > 0.02) return null
             betrag = euro(rest.substring(i1).trimEnd().let { it.substring(0, (Regex("""EUR""").find(it)?.range?.last ?: return null) + 1) }) ?: return null
-            // Posten dazwischen: Steuern mit Namen, alles Uebrige (Entgelte) als Gebuehr
+            // Items in between: taxes by name, everything else (charges) as fee
             var s = 0.0
             var restBetraege = 0.0
             val mitte = rest.substring(rest.indexOf(" EUR", i0) + 4, i1)
-            // Bei Fremdwaehrung steht je Posten "<Betrag> USD <Betrag> EUR": zaehlt der Betrag in Euro
+            // With foreign currency each item is "<Betrag> USD <Betrag> EUR": the amount in euro counts
             val posten = Regex("""(.*?)(?: -?$NUM $FD_FREMD)? -?($NUM) EUR""")
             var gesamtPosten = 0.0
             for (p in posten.findAll(mitte)) {
@@ -343,11 +343,11 @@ internal object BrokerPdfFormateWeitere {
         return fertig(Broker.FONDSDEPOT, Roh(richtung, isin, b.name, stueck, null, null, brutto, "EUR", tag, gebuehr, emptyMap(), steuer))
     }
 
-    // ------------------------------------------------------------------ Erste Bank und Sparkassen (Oesterreich)
+    // ------------------------------------------------------------------ Erste Bank and Sparkassen (Austria)
 
     private val MONATE = listOf("januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember")
 
-    // Datum als "21.07.2009", "17.2.2021" oder "21. Juli 2009"
+    // Date as "21.07.2009", "17.2.2021" or "21. Juli 2009"
     internal fun datumFlex(s: String): java.time.LocalDate? {
         Regex("""(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})""").find(s)?.let {
             return runCatching { java.time.LocalDate.of(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1].toInt()) }.getOrNull()
@@ -368,11 +368,11 @@ internal object BrokerPdfFormateWeitere {
         val f = d.flach
         if (storno(d)) return null
         if (Regex("""WERTPAPIERBESTÄTIGUNG""").containsMatchIn(f)) return if (Regex("""WERTPAPIERBESTÄTIGUNG""").findAllSparsam(f).count() == 1) ersteBestaetigung(f) else null
-        // Mehrere Auftraege in einem Text sind nicht eindeutig
+        // Several orders in one text are ambiguous
         return if (Regex("""Schlusstag:""").findAllSparsam(f).count() == 1) ersteSparkasse(f) else null
     }
 
-    // "WERTPAPIERBESTÄTIGUNG / IHR KAUF" (ecetra, Erste Bank Gruppe): Beschriftungen mit Doppelpunkt, Vorzeichen hinter dem Betrag
+    // "WERTPAPIERBESTÄTIGUNG / IHR KAUF" (ecetra, Erste Bank group): labels with colon, sign after the amount
     private fun ersteBestaetigung(f: String): Abrechnung? {
         val richtung = if (Regex("""IHR (KAUF|VERKAUF)""").find(f)?.groupValues?.get(1) == "VERKAUF") Richtung.VERKAUF
             else if (Regex("""IHR KAUF""").containsMatchIn(f)) Richtung.KAUF else return null
@@ -382,7 +382,7 @@ internal object BrokerPdfFormateWeitere {
         val gesamt = Regex("""Gesamtbetrag:\s*EUR\s*($NUM)""").find(f)?.let { zahl(it.groupValues[1]) } ?: return null
         val preis = Regex("""Preis:\s*EUR\s*($NUM)""").find(f)?.let { zahl(it.groupValues[1]) } ?: return null
         val nav = Regex("""NAV:\s*EUR\s*($NUM)""").find(f)?.let { zahl(it.groupValues[1]) }
-        // Der Kurswert folgt dem Preis (mit Ausgabeaufschlag) oder dem NAV (Aufschlag steht dann bei den Posten)
+        // The market value follows the price (with front-end load) or the NAV (the load is then among the items)
         val tol = maxOf(0.06, 0.004 * kw)
         val nachPreis = kotlin.math.abs(stueck * preis - kw) <= tol
         val nachNav = nav != null && kotlin.math.abs(stueck * nav - kw) <= tol
@@ -397,7 +397,7 @@ internal object BrokerPdfFormateWeitere {
             val kosten = if ((m.groupValues[3] == "-") == (richtung == Richtung.VERKAUF)) v else -v
             if (Regex("""^(?:$ERSTE_TAX)$""").matches(m.groupValues[1])) steuer += kosten else gebuehr += kosten
         }
-        // Steuern bei einem Kauf sind nicht eindeutig zu deuten: nicht lesen
+        // Taxes on a buy cannot be interpreted unambiguously: do not read
         if (gebuehr < -0.005 || (richtung == Richtung.KAUF && steuer != 0.0)) return null
         var brutto = kw
         if (nav != null && !nachNav && richtung == Richtung.KAUF && nav < preis) {
@@ -409,7 +409,7 @@ internal object BrokerPdfFormateWeitere {
         return fertig(Broker.ERSTE, Roh(richtung, isin, name, stueck, null, null, brutto, "EUR", tag, gebuehr, emptyMap(), steuer))
     }
 
-    // Sparkassen-Layout: "Kauf Marktplatz", "Ihr Auftrag vom ...", Zeile "<Anzahl> STK <Kurs> EUR <Kurswert> EUR", "Einmalige Kosten", "Zu Lasten ... Betrag EUR"
+    // Sparkasse layout: "Kauf Marktplatz", "Ihr Auftrag vom ...", line "<Anzahl> STK <Kurs> EUR <Kurswert> EUR", "Einmalige Kosten", "Zu Lasten ... Betrag EUR"
     private fun ersteSparkasse(f: String): Abrechnung? {
         val t = Regex("""\b(Kauf|Verkauf)\s+(?:Marktplatz|börslich|außerbörslich|Kapitalmaßnahme)""").find(f) ?: return null
         val richtung = if (t.groupValues[1] == "Kauf") Richtung.KAUF else Richtung.VERKAUF
@@ -432,13 +432,13 @@ internal object BrokerPdfFormateWeitere {
             if (q2.groupValues[5] != kursW) return null
         } else return null
         if (kotlin.math.abs(stueck * kurs - kurswert) > maxOf(0.06, 0.004 * kurswert)) return null
-        // Fremdwaehrung: umgerechneter Kurswert in Euro
+        // Foreign currency: converted market value in euro
         val euro = if (kursW == "EUR") kurswert else Regex("""Umgerechneter Kurswert\s+($NUM) EUR""").find(f)?.let { zahl(it.groupValues[1]) } ?: return null
         val kosten = Regex("""Einmalige Kosten\s+($NUM) EUR""").find(f)?.let { zahl(it.groupValues[1]) }
         var gebuehr = kosten ?: 0.0
         var steuer = 0.0
         if (kosten == null) {
-            // Posten der Form "<Beschriftung> <Betrag>- EUR" (Minus oder Plus hinter dem Betrag), etwa Spesen, KESt auf Kursgewinne, Gesamtkosten
+            // Items of the form "<Beschriftung> <Betrag>- EUR" (minus or plus after the amount), such as expenses, KESt on capital gains, total costs
             val fen = f.substring(t.range.last)
             val gesehen = HashSet<String>()
             for (m in Regex("""(Inl\. WP - Spesen|Gesamtkosten und -gebühren|KESt auf Kursgewinne|KESt)\s+($NUM)([+-]?)\s+EUR""").findAll(fen)) {
@@ -462,7 +462,7 @@ internal object BrokerPdfFormateWeitere {
         return if (Regex("""Geschäftsart:\s*(?:Kauf|Verkauf)""").containsMatchIn(f)) dadatAuskunft(f) else dadatBuchung(f)
     }
 
-    // "Abrechnungsauskunft": Geschaeftsart, Zugang/Abgang in Stueck, Titel mit ISIN, Kurs, Kurswert und Zu Lasten/Gunsten
+    // "Abrechnungsauskunft": transaction type, addition/disposal in shares, title with ISIN, price, market value and Zu Lasten/Gunsten
     private fun dadatAuskunft(f: String): Abrechnung? {
         val richtung = if (Regex("""Geschäftsart:\s*Kauf""").containsMatchIn(f)) Richtung.KAUF else Richtung.VERKAUF
         val stueck = Regex("""(?:Zugang|Abgang):\s*($NUM)\s*Stk""").find(f)?.let { zahl(it.groupValues[1]) } ?: return null
@@ -474,12 +474,12 @@ internal object BrokerPdfFormateWeitere {
         if ((summe.groupValues[1] == "Lasten") != (richtung == Richtung.KAUF)) return null
         val gesamt = atZahl(summe.groupValues[2]) ?: return null
         if (kotlin.math.abs(stueck * kurs - kw) > maxOf(0.06, 0.004 * kw)) return null
-        // Ohne ausgewiesene Posten muss der Kurswert dem Betrag entsprechen
+        // Without stated items the market value must equal the amount
         if (!geht(richtung, kw, 0.0, 0.0, gesamt)) return null
         return fertig(Broker.DADAT, Roh(richtung, tm.groupValues[1], sauber(tm.groupValues[2]), stueck, kurs, "EUR", kw, "EUR", tag))
     }
 
-    // "Buchungsbestaetigung": "Kauf Depot <Nummer> ISIN <ISIN> <Name> <Anzahl> STK Kurs <Kurs> Kurswert -<Betrag> EUR", danach Handelsspesen
+    // "Buchungsbestaetigung": "Kauf Depot <Nummer> ISIN <ISIN> <Name> <Anzahl> STK Kurs <Kurs> Kurswert -<Betrag> EUR", then trading expenses
     private fun dadatBuchung(f: String): Abrechnung? {
         val bm = Regex("""(Kauf|Verkauf)\s+Depot\s+\S+\s+ISIN\s+($ISINRE)\s+(.+?)\s+($NUM)\s+STK\s+Kurs\s+($NUM)\s+Kurswert\s+-?($NUM)\s+EUR""").find(f) ?: return null
         val richtung = if (bm.groupValues[1] == "Kauf") Richtung.KAUF else Richtung.VERKAUF
@@ -504,10 +504,10 @@ internal object BrokerPdfFormateWeitere {
 
     // ------------------------------------------------------------------ Commerzbank
 
-    // Die Belege setzen Woerter mit Leerzeichen zwischen den Buchstaben (Wortgrenzen gehen dabei verloren), andere Fassungen liefern jedes
-    // Wort einzeln. Gelesen wird deshalb auf dem Text ohne jedes Leerzeichen; nur die WKN wird ueber die Woerter des Textes gefunden.
-    // Der Beleg nennt nur die WKN, keine ISIN: ohne ISIN im Text gilt die WKN als Kennung (die App sucht Wertpapiere auch ueber die
-    // WKN). Der Betrag der Buchung steht vor Steuern.
+    // The documents set words with spaces between the letters (word boundaries are lost in the process), other versions deliver each
+    // word separately. Therefore read on the text without any space; only the WKN is found via the words of the text.
+    // The document states only the WKN, no ISIN: without an ISIN in the text, the WKN counts as the id (the app also searches securities via the
+    // WKN). The amount of the booking is before taxes.
     internal fun kompakt(s: String) = s.filter { !it.isWhitespace() }
 
     private val CB_POSTEN = Regex("""(?:\d+(?:,\d+)?%)?([A-Za-zäöüÄÖÜß\-.]+):($WAEHR)($NUM)(-?)""")
@@ -520,11 +520,11 @@ internal object BrokerPdfFormateWeitere {
         if (titel.size != 1) return null
         val richtung = if (titel[0].groupValues[1].isEmpty()) Richtung.KAUF else Richtung.VERKAUF
         val tag = datum(Regex("""Geschäftstag:(\d{2}\.\d{2}\.\d{4})""").find(k)?.groupValues?.get(1) ?: return null) ?: return null
-        // Name und WKN: Bereich unter "Wertpapier-Bezeichnung Wertpapierkennnummer"; die WKN ist das erste Wort mit sechs Zeichen und
-        // einer Ziffer, das in diesem Bereich steht
+        // Name and WKN: area below "Wertpapier-Bezeichnung Wertpapierkennnummer"; the WKN is the first word with six characters and
+        // one digit in this area
         val kopf = Regex("""Wertpapier-BezeichnungWertpapierkennnummer(.+?)(?:Nennwert|IhreOrder|Handelszeit)""").find(k) ?: return null
         val bereich = kopf.groupValues[1]
-        // Steht die WKN am Ende der Namenszeile (auch bei Buchstaben mit Leerzeichen), sind das die letzten sechs Zeichen der Zeile
+        // If the WKN is at the end of the name line (also with letter-spaced text), it is the last six characters of the line
         val wknForm = Regex("""(?=[A-Z0-9]*\d)[A-Z0-9]{6}""")
         val kz = d.zeilen.map { kompakt(it) }
         val hi = kz.indexOfFirst { it.startsWith("Wertpapier-Bezeichnung") && it.endsWith("Wertpapierkennnummer") }
@@ -532,11 +532,11 @@ internal object BrokerPdfFormateWeitere {
         val wkn = zeileWkn?.takeLast(6) ?: d.flach.split(' ').firstOrNull { wknForm.matches(it) && bereich.contains(it) } ?: return null
         val isinImText = Regex("""ISIN[:\s]*($ISINRE)""").find(d.flach)?.groupValues?.get(1)
         val kennung = isinImText ?: wkn
-        // Ist der gesperrte Satz schon beim Lesen entsperrt ("SAP SE 716460"), traegt die Zeile die Wortgrenzen selbst
+        // If the letter-spaced text is already unspaced when read ("SAP SE 716460"), the line carries the word boundaries itself
         val nameZeile = if (zeileWkn != null) d.zeilen.getOrNull(hi + 1)?.takeIf { it.endsWith(" $wkn") }
             ?.substringBeforeLast(" $wkn")?.trim()?.takeIf { it.contains(' ') } else null
         val name = nameZeile ?:(zeileWkn?.dropLast(6) ?: bereich.substringBefore(wkn)).replace(Regex("""(?<=[a-zäöü])(?=[A-Z])"""), " ").ifBlank { kennung }
-        // Stueck, Kurs und Kurswert: "St.<Anzahl><Waehrung><Kurs>" oder bei Teilausfuehrungen die Summenzeile
+        // Shares, price and market value: "St.<Anzahl><Waehrung><Kurs>" or for partial executions the total line
         val summe = Regex("""SummeSt\.($NUM)($WAEHR)($NUM)($WAEHR)($NUM)""").find(k)
         val stueck: Double
         val waehrung: String
@@ -558,11 +558,11 @@ internal object BrokerPdfFormateWeitere {
             kurs = zahl(einzel[0].groupValues[3]) ?: return null
             kw = zahl(kwm.groupValues[2]) ?: return null
         }
-        // Buchungsbetrag steht hinter "Zu Ihren Lasten/Gunsten vor Steuern": Waehrung, Valuta, Waehrung, Betrag
+        // The booking amount is after "Zu Ihren Lasten/Gunsten vor Steuern": currency, value date, currency, amount
         val buchung = Regex("""ZuIhren(Lasten|Gunsten)vorSteuern.*?($WAEHR)\d{2}\.\d{2}\.\d{4}($WAEHR)($NUM)""").find(k) ?: return null
         if ((buchung.groupValues[1] == "Lasten") != (richtung == Richtung.KAUF) || buchung.groupValues[3] != waehrung) return null
         val betrag = zahl(buchung.groupValues[4]) ?: return null
-        // Posten zwischen Kurswert und Buchungszeile; "Summe Entgelte" und "Summe Kosten" ersetzen ihre Einzelposten
+        // Items between market value and booking line; "Summe Entgelte" and "Summe Kosten" replace their individual items
         val postenStart = summe?.range?.last?.plus(1) ?: k.indexOf("Kurswert:").takeIf { it >= 0 } ?: 0
         if (postenStart > buchung.range.first) return null
         val postenText = k.substring(postenStart, buchung.range.first).replace("EigeneEntgelte", "|").replace("FremdeKosten", "|")
@@ -584,7 +584,7 @@ internal object BrokerPdfFormateWeitere {
         }
         val gebuehr = (summeEntgelte ?: entgelte) + (summeKosten ?: kosten)
         if (!geht(richtung, kw, gebuehr, 0.0, betrag)) return null
-        // Ausgabeaufschlag im Kurswert (Fonds): Satz in Prozent des Kurswerts samt Aufschlag
+        // Front-end load in the market value (funds): rate in percent of the market value including the load
         var brutto = kw
         var davon = 0.0
         if (richtung == Richtung.KAUF) {
@@ -601,30 +601,30 @@ internal object BrokerPdfFormateWeitere {
         )
     }
 
-    // ------------------------------------------------------------------ Degiro (Transaktionsuebersicht)
+    // ------------------------------------------------------------------ Degiro (transaction overview)
 
-    // Die Transaktionsuebersicht listet je Geschaeft eine Zeile: "TT-MM-JJJJ HH:MM PRODUKT ISIN Boerse Anzahl Kurs Wert in
-    // Lokalwaehrung Wert [Wechselkurs] Gebuehr Gesamt". Die Waehrung steht je nach Sprache vor oder hinter dem Betrag. Gelesen wird
-    // nur, wenn Kurs mal Anzahl, Wechselkurs und Summe aufgehen; die Spaltentitel in den vielen Sprachen sind dafuer ohne Belang.
-    // Kontoauszuege (Beschreibung statt Boerse und Anzahl) haben ein anderes Muster und werden nicht gelesen.
+    // The transaction overview lists one line per trade: "TT-MM-JJJJ HH:MM PRODUKT ISIN Boerse Anzahl Kurs Wert in
+    // Lokalwaehrung Wert [Wechselkurs] Gebuehr Gesamt". The currency is before or after the amount depending on the language. Read
+    // only if price times quantity, exchange rate and total add up; the column titles in the many languages are irrelevant for that.
+    // Account statements (description instead of exchange and quantity) have a different pattern and are not read.
     private val DG_ZEILE = Regex("""^(\d{2}-\d{2}-\d{4})\s+\d{2}:\d{2}\s+(.+?)\s+($ISINRE)\s+((?:[A-Z][A-Z0-9]{1,4}\s+){1,3}-?\d+(?:[.,]\d+)?\s+.*)$""")
     private val DG_ZAHL = Regex("-?$NUM")
     private val DG_WAEHR = Regex(WAEHR)
 
     private val DG_START = Regex("""(?=\b\d{2}-\d{2}-\d{4} \d{2}:\d{2} )""")
 
-    // Zeilen aus dem zusammenhaengenden Text, damit es nicht auf die Zeilenumbrueche der Textgewinnung ankommt
+    // Lines from the continuous text so that the line breaks of the text extraction do not matter
     internal fun degiroZeilen(d: Doc): List<String> = d.flach.split(DG_START).map { it.trim() }.filter { DG_ZEILE.containsMatchIn(it) }
 
     private fun degiro(d: Doc): Abrechnung? {
         val zeilen = degiroZeilen(d)
         if (zeilen.size != 1) return null
-        // Englische und Schweizer Schreibweise (1,082.50 und 1'275.15) in die deutsche bringen
+        // Convert English and Swiss notation (1,082.50 and 1'275.15) into German
         val zeile = BrokerPdfFormate.englischNachDeutsch(zeilen[0].replace(Regex("""(?<=\d)'(?=\d)"""), ""))
         val m = DG_ZEILE.find(zeile) ?: return null
         val tag = runCatching { LocalDate.parse(m.groupValues[1].split('-').reversed().joinToString("-")) }.getOrNull() ?: return null
         val tokens = m.groupValues[4].split(" ").filter { it.isNotEmpty() }
-        // Boersenkuerzel (Grossbuchstaben), dann die Anzahl
+        // Exchange code (capital letters), then the quantity
         var i = 0
         while (i < tokens.size && !DG_ZAHL.matches(tokens[i])) i++
         if (i >= tokens.size) return null
@@ -644,9 +644,9 @@ internal object BrokerPdfFormateWeitere {
             else break
         }
         if (menge == 0.0 || betraege.size < 2) return null
-        // Kurs, Wert in Lokalwaehrung, Wert, Gebuehr, Gesamt. Ohne Gebuehrenspalte (vier Betraege) ist Gesamt gleich Wert.
-        // Neuere Uebersichten nennen die Waehrung nur bei Kurs und Lokalwert; Wert, Gebuehren und Gesamt stehen dann als blosse
-        // Zahlen. Das gilt nur ohne Wechselkurs (Wert gleich Lokalwert), weil die Kontowaehrung sonst nicht im Beleg steht.
+        // Price, value in local currency, value, fee, total. Without a fee column (four amounts), total equals value.
+        // Newer overviews state the currency only for price and local value; value, fees and total then stand as bare
+        // numbers. This applies only without an exchange rate (value equals local value), because otherwise the account currency is not in the document.
         val kursW = betraege[0].first
         val kurs = betraege[0].second
         val lokalW = betraege[1].first
@@ -673,7 +673,7 @@ internal object BrokerPdfFormateWeitere {
             gesamt = betraege.last().second
             if (betraege.last().first != wertW || kursW != lokalW) return null
         }
-        // Kauf: Wert negativ, Verkauf: Wert positiv; Kosten sind negativ
+        // Buy: value negative, sell: value positive; costs are negative
         if ((menge > 0) != (wert < 0) || (menge > 0) != (lokal < 0) || gebuehr > 0.0) return null
         if (kotlin.math.abs(kotlin.math.abs(menge) * kurs - kotlin.math.abs(lokal)) > 0.02 + 0.002 * kotlin.math.abs(lokal)) return null
         if (kotlin.math.abs(wert + gebuehr - gesamt) > 0.02) return null
@@ -696,12 +696,12 @@ internal object BrokerPdfFormateWeitere {
 
     // ------------------------------------------------------------------ Peaks
 
-    // Uebersicht "Deine Transaktionen in dieser Periode": je Zeile Datum, Zeit, Typ, Fonds, ISIN, Boerse, Prozent, Anzahl, Kurs und
-    // Betrag in Euro. Ueber der Tabelle steht die Art (Kosten, Auszahlung Dividenden, Wechselgeld). Bei Kosten verkauft Peaks Anteile
-    // und behaelt den Erloes als Gebuehr. Zeilen vom Typ "Unbekannt" werden nicht gelesen.
+    // Overview "Deine Transaktionen in dieser Periode": per line date, time, type, fund, ISIN, exchange, percent, quantity, price and
+    // amount in euro. Above the table is the category (Kosten, Auszahlung Dividenden, Wechselgeld). For costs Peaks sells units
+    // and keeps the proceeds as a fee. Lines of type "Unbekannt" are not read.
     private val PK_ZEILE = Regex("""(\d{2}-\d{2}-\d{4}) (\d{2}:\d{2}) (Kauf|Verkauf|Unbekannt) (.+?) ($ISINRE) (.+?) -?\d+(?:[.,]\d+)? (-?[\d.,]+) (-?[\d.,]+) (-?[\d.,]+)(?= |$)""")
 
-    // Zeilen des Textes, je mit Kennzeichen "steht unter der Art Kosten"
+    // Lines of the text, each with a flag "is under the category Kosten"
     internal fun peaksZeilen(d: Doc): List<Pair<Boolean, String>> {
         val f = d.flach
         var ab = 0
@@ -709,7 +709,7 @@ internal object BrokerPdfFormateWeitere {
         val erg = ArrayList<Pair<Boolean, String>>()
         for (m in PK_ZEILE.findAllSparsam(f)) {
             val kopf = f.substring(ab, m.range.first)
-            // Eine neue Tabellenueberschrift ("Datum Zeit Typ ...") beginnt eine neue Art; ohne Ueberschrift gilt die vorige weiter
+            // A new table heading ("Datum Zeit Typ ...") begins a new category; without a heading the previous one continues to apply
             if (Regex("""\bDatum\b""").containsMatchIn(kopf)) kosten = Regex("""\bKosten\b""").containsMatchIn(kopf)
             erg += kosten to m.value
             ab = m.range.last + 1
@@ -719,7 +719,7 @@ internal object BrokerPdfFormateWeitere {
 
     private val PK_TAUSENDER = Regex("""^-?[1-9]\d{0,2}(?:\.\d{3})+$""")
 
-    // Zahl in englischer ("1.50") oder deutscher Schreibweise ("1,50", "1.000")
+    // Number in English ("1.50") or German notation ("1,50", "1.000")
     private fun peaksZahl(s: String): Double? = when {
         PK_TAUSENDER.matches(s) -> s.replace(".", "").toDoubleOrNull()
         Regex("""\.\d+$""").containsMatchIn(s) && !s.contains(',') -> s.toDoubleOrNull()
@@ -728,7 +728,7 @@ internal object BrokerPdfFormateWeitere {
 
     private fun peaks(d: Doc): Abrechnung? {
         val zeilen = peaksZeilen(Doc(d.zeilen.joinToString("\n").removePrefix("Kosten ")))
-        // Das Kennzeichen kommt aus dem Teil (Vorsatz "Kosten ") oder aus dem Kopf des Dokuments
+        // The flag comes from the part (prefix "Kosten ") or from the header of the document
         val kosten = d.zeilen.firstOrNull()?.startsWith("Kosten ") == true || peaksZeilen(d).singleOrNull()?.first == true
         if (zeilen.size != 1) return null
         val m = PK_ZEILE.find(zeilen[0].second) ?: return null
@@ -738,21 +738,21 @@ internal object BrokerPdfFormateWeitere {
         val kurs = peaksZahl(m.groupValues[8]) ?: return null
         val betrag = peaksZahl(m.groupValues[9])?.let { kotlin.math.abs(it) } ?: return null
         if (stueck <= 0.0 || kurs <= 0.0 || betrag <= 0.0) return null
-        // Der Betrag ist auf Cent gerundet, die Anzahl hat acht Stellen
+        // The amount is rounded to cents, the quantity has eight places
         if (kotlin.math.abs(stueck * kurs - betrag) > 0.006 + 0.002 * betrag) return null
         val gebuehr = if (kosten && richtung == Richtung.VERKAUF) betrag else 0.0
         return fertig(Broker.PEAKS, Roh(richtung, m.groupValues[5], sauber(m.groupValues[4]), stueck, null, null, betrag, "EUR", tag, gebuehr))
     }
 
-    // Betrag mit Vorzeichen davor, auch mit Leerzeichen dahinter ("- 1.000,00"); Rueckgabe ohne Vorzeichen
+    // Amount with sign in front, also with spaces after it ("- 1.000,00"); returned without sign
     private const val SN = """-?\s?$NUM"""
     private fun sn(s: String): Double? = zahl(s.replace(" ", "").removePrefix("-"))
 
-    // ------------------------------------------------------------------ Volksbanken, GLS, MLP, Weberbank, Merkur, UmweltBank (Layout "Wertpapier Abrechnung")
+    // ------------------------------------------------------------------ Volksbanken, GLS, MLP, Weberbank, Merkur, UmweltBank (layout "Wertpapier Abrechnung")
 
-    // Diese Banken drucken das Layout der DKB ("Wertpapier Abrechnung Kauf", "Nominale Wertpapierbezeichnung ISIN (WKN)"). Anders als bei
-    // der DKB gilt hier die strenge Pruefung: Kurswert, Posten und Ausmachender Betrag muessen aufgehen, sonst wird der Beleg nicht
-    // gelesen (die Luecken-Fuellung des DKB-Layouts wuerde Boni und unbekannte Posten verschlucken). Eine Bonifikation mindert den Kurswert.
+    // These banks print the layout of DKB ("Wertpapier Abrechnung Kauf", "Nominale Wertpapierbezeichnung ISIN (WKN)"). Unlike
+    // for DKB, the strict check applies here: market value, items and Ausmachender Betrag (net amount) must add up, otherwise the document is not
+    // read (the gap filling of the DKB layout would swallow bonuses and unknown items). A bonification lowers the market value.
     private fun volksbank(d: Doc): Abrechnung? {
         val a = BrokerPdfFormate.dkb(d, Broker.VOLKSBANK) ?: return null
         val f = d.flach
@@ -761,8 +761,8 @@ internal object BrokerPdfFormateWeitere {
         val bonus = if (a.richtung == Richtung.KAUF) Regex("""(?:Kundenbonifikation|Bonifikation|Rabatt)(?: [\d,]+ ?%(?: vom Kurswert)?)? ($NUM) EUR""").find(f)?.let { zahl(it.groupValues[1]) } ?: 0.0 else 0.0
         val brutto = a.brutto - bonus
         if (brutto <= 0.0) return null
-        // Die Posten muessen aus dem Text selbst stammen: der Abgleich des DKB-Layouts kuerzt sonst bei Bonus die Gebuehr
-        // oder ergaenzt Fehlendes aus dem Endbetrag. Pruefung direkt gegen die im Text genannten Posten.
+        // The items must come from the text itself: otherwise the reconciliation of the DKB layout cuts the fee in case of a bonus
+        // or adds what is missing from the final amount. Check directly against the items stated in the text.
         val fen = BrokerPdfFormate.fenster(f, Regex("""Kurswert\s+$NUM-?\s*$WAEHR"""), Regex("""Ausmachender Betrag"""))
         val roh = BrokerPdfFormate.posten(fen)
         if (roh.fremd.isNotEmpty()) return null
@@ -777,7 +777,7 @@ internal object BrokerPdfFormateWeitere {
 
     // ------------------------------------------------------------------ Vanguard (Vanguard Group Europe)
 
-    // "Wertpapierabrechnung: Kauf/Verkauf" mit Beschriftungen und Werten; beim Verkauf folgen Steuern, zuletzt steht der Betrag in Euro.
+    // "Wertpapierabrechnung: Kauf/Verkauf" with labels and values; on a sell taxes follow, last is the amount in euro.
     private fun vanguard(d: Doc): Abrechnung? {
         val f = d.flach
         if (storno(d)) return null
@@ -803,8 +803,8 @@ internal object BrokerPdfFormateWeitere {
 
     // ------------------------------------------------------------------ apoBank
 
-    // "Wertpapierabrechnung / Transaktion: Kauf" mit Beschriftungen und Doppelpunkt; Betraege in der Waehrung des Geschaefts, Gutschrift
-    // oder Belastung in Euro (bei Fremdwaehrung mit Devisenkurs).
+    // "Wertpapierabrechnung / Transaktion: Kauf" with labels and colon; amounts in the currency of the trade, credit
+    // or debit in euro (with exchange rate for foreign currency).
     private fun apobank(d: Doc): Abrechnung? {
         val f = d.flach
         if (storno(d)) return null
@@ -823,7 +823,7 @@ internal object BrokerPdfFormateWeitere {
         val ausm = Regex("""Ausmachender Betrag: ($WAEHR) -?($NUM)""").find(f) ?: return null
         if (ausm.groupValues[1] != w) return null
         val ausmBetrag = zahl(ausm.groupValues[2]) ?: return null
-        // Ohne ausgewiesene Posten muss der Kurswert dem Betrag entsprechen
+        // Without stated items the market value must equal the amount
         if (!geht(richtung, kwBetrag, 0.0, 0.0, ausmBetrag)) return null
         val euro = Regex("""(?:Gutschrift|Belastung) - EUR .*? EUR -?($NUM)""").find(f)?.let { zahl(it.groupValues[1]) }
         val brutto: Double
@@ -837,7 +837,7 @@ internal object BrokerPdfFormateWeitere {
 
     // ------------------------------------------------------------------ Targobank
 
-    // "Effektenabrechnung" mit "Transaktionstyp Kauf/Verkauf", WKN / ISIN, Kurs oder Preis, Kurswert, Provision und der Buchung auf dem Konto
+    // "Effektenabrechnung" with "Transaktionstyp Kauf/Verkauf", WKN / ISIN, Kurs or Preis, Kurswert, Provision and the booking on the account
     private fun targobank(d: Doc): Abrechnung? {
         val f = d.flach
         if (storno(d)) return null
@@ -867,7 +867,7 @@ internal object BrokerPdfFormateWeitere {
 
     // ------------------------------------------------------------------ Tradegate AG
 
-    // "Wertpapierabrechnung" mit "Orderart Kauf/Verkauf", Stueck ausgefuehrt, Kurswert, Posten, Steuern und Ausmachender Betrag
+    // "Wertpapierabrechnung" with "Orderart Kauf/Verkauf", shares executed, market value, items, taxes and Ausmachender Betrag
     private fun tradegate(d: Doc): Abrechnung? {
         val f = d.flach
         if (storno(d)) return null
@@ -899,8 +899,8 @@ internal object BrokerPdfFormateWeitere {
 
     private val QU_START = Regex("""^(?:Kauf|Verkauf)$""")
 
-    // Zwei Layouts: neu (Waehrung vor dem Betrag, Vorzeichen mit Leerzeichen) und alt (Tabelle, Waehrung hinter dem Betrag).
-    // Fremdwaehrung: Kurswert und Posten nennen den Euro-Gegenwert dahinter; geprueft wird in Euro.
+    // Two layouts: new (currency before the amount, sign with space) and old (table, currency after the amount).
+    // Foreign currency: market value and items state the euro equivalent after them; checked in euro.
     private fun quirion(d: Doc): Abrechnung? {
         val f = d.flach
         if (storno(d) || Regex("""Kurswert""").findAllSparsam(f).count() != 1) return null
@@ -921,7 +921,7 @@ internal object BrokerPdfFormateWeitere {
         if (kwW != kursW) return null
         val kwEuro = if (kwW == "EUR") kwBetrag else sn(kw.groupValues[5]) ?: return null
         if (kwW != "EUR" && kotlin.math.abs(stueck * kurs - kwBetrag) > maxOf(0.06, 0.004 * kwBetrag)) return null
-        // Posten zwischen Kurswert und Ausmachendem Betrag, je Beschriftung einmal
+        // Items between market value and Ausmachender Betrag, once per label
         val fen = f.substring(kw.range.last).substringBefore("Ausmachender Betrag")
         var gebuehr = 0.0
         val gesehen = HashSet<String>()
@@ -932,7 +932,7 @@ internal object BrokerPdfFormateWeitere {
             val w = m.groupValues[2].ifBlank { m.groupValues[5] }
             val v = sn(m.groupValues[3].ifBlank { m.groupValues[4] }) ?: return null
             val euro = if (w == "EUR") v else if (v == 0.0) 0.0 else sn(m.groupValues[6]) ?: return null
-            // Steuern stehen im neuen Layout vor dem Ausmachenden Betrag (nach Steuern), im alten werden sie getrennt gebucht
+            // In the new layout taxes are before the Ausmachender Betrag (after taxes), in the old one they are booked separately
             if (m.groupValues[1] in setOf("Kapitalertragsteuer", "Solidaritätszuschlag", "Kirchensteuer")) steuer += euro else gebuehr += euro
         }
         val ausm = Regex("""Ausmachender Betrag\s+(?:vor Steuer(?:n|\(n\))?\s+)?(?:EUR\s+($SN)|($SN)\s*EUR)""").find(f)

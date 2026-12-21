@@ -2,15 +2,15 @@ package app.tryfolio.engine
 
 import kotlin.math.roundToInt
 
-// Werkzeug „Markt schlagen“ (0.78): fest hinterlegte Zahlen aus frei zugaenglichen Studien und Berichten, je Zahl mit
-// Quelle, und die Rechnungen daraus. Kein Abruf zur Laufzeit. Jede Zahl steht woertlich in der genannten Quelle
-// (Zusammenfassung der Studie oder Tabelle des Berichts); abgeleitete Werte sind Rechnungen dieses Objekts.
+// Tool „Markt schlagen“ (0.78): fixed stored figures from freely accessible studies and reports, each figure with
+// source, and the calculations from them. No fetch at runtime. Every figure is verbatim in the named source
+// (abstract of the study or table of the report); derived values are calculations of this object.
 object MarktSchlagen {
 
-    // Tag, an dem die Quellen zuletzt gelesen wurden
+    // Day on which the sources were last read
     const val STAND = "2026-11-12"
 
-    // herausgeber, titel und jahr ergeben die Nennung im Quellenanhang; stand ist der Zeitraum oder Stichtag der Daten.
+    // herausgeber, titel and jahr make up the mention in the source appendix; stand is the period or reference date of the data.
     data class Quelle(val herausgeber: String, val titel: String, val jahr: Int, val stand: String, val url: String) {
         val name: String get() = "$herausgeber: $titel ($jahr)"
     }
@@ -44,13 +44,13 @@ object MarktSchlagen {
         "https://econpapers.repec.org/RePEc:fgv:eesptd:525",
     )
 
-    // Aussage ohne Zahl: Zusammenfassung des Aufsatzes (Crossref-Metadaten der DOI), Rechte beim Verlag, nur zitiert
+    // Statement without a figure: abstract of the paper (Crossref metadata of the DOI), rights with the publisher, only cited
     val FAMA_FRENCH_2010 = Quelle(
         "Fama, French", "Luck versus Skill in the Cross-Section of Mutual Fund Returns. Journal of Finance 65", 2010, "US-Aktienfonds",
         "https://doi.org/10.1111/j.1540-6261.2010.01598.x",
     )
 
-    // Datensatz hinter dem Baustein ANOMALIEN (engine/Anomalien.kt), Lizenz CC BY 4.0
+    // Data set behind the building block ANOMALIEN (engine/Anomalien.kt), licence CC BY 4.0
     val CHEN_ZIMMERMANN = Quelle(
         "Chen, Zimmermann", "Open Source Cross-Sectional Asset Pricing. Critical Finance Review 11, CC BY 4.0", 2022, "Datenstand 2026.10",
         "https://www.openassetpricing.com/",
@@ -60,54 +60,54 @@ object MarktSchlagen {
         "https://doi.org/10.1111/jofi.12365",
     )
 
-    // Reihenfolge wie im Quellenanhang
+    // Order as in the source appendix
     val QUELLEN = listOf(
         ESMA_KOSTEN, BESSEMBINDER_2018, BESSEMBINDER_2023, CHEN_ZIMMERMANN, MCLEAN_2016, BARBER_ODEAN_2000, BARBER_2014, CHAGUE_2020,
         FAMA_FRENCH_2010,
     )
 
-    // Quellen, die eine Aussage ohne Zahl belegen
+    // Sources that support a statement without a figure
     val AUSSAGEQUELLEN = listOf(FAMA_FRENCH_2010)
 
-    // Quellen, aus denen die App einen Datensatz auswertet statt einzelne Zahlen zu nennen
+    // Sources from which the app evaluates a data set instead of naming individual figures
     val DATENQUELLEN = listOf(CHEN_ZIMMERMANN)
 
-    // Aktienfonds der EU (UCITS), Rendite im Jahr nach laufenden Kosten ueber zehn Jahre, Prozent
+    // EU equity funds (UCITS), annual return after ongoing costs over ten years, percent
     val FONDS_AKTIV = Zahl("fonds.aktiv", 7.6, ESMA_KOSTEN)
     val FONDS_PASSIV = Zahl("fonds.passiv", 9.3, ESMA_KOSTEN)
     val FONDS_ETF = Zahl("fonds.etf", 9.3, ESMA_KOSTEN)
-    // Laufende Kosten im Jahr bei zehn Jahren Anlagedauer, Stand 2024, Prozent
+    // Ongoing costs per year with an investment period of ten years, as of 2024, percent
     val KOSTEN_AKTIV = Zahl("kosten.aktiv", 1.39, ESMA_KOSTEN)
     val KOSTEN_ETF = Zahl("kosten.etf", 0.26, ESMA_KOSTEN)
-    // Anleihefonds der EU im Jahr 2024, Rendite nach laufenden Kosten, Prozent
+    // EU bond funds in 2024, return after ongoing costs, percent
     val ANLEIHEN_AKTIV = Zahl("anleihen.aktiv", 7.2, ESMA_KOSTEN)
     val ANLEIHEN_PASSIV = Zahl("anleihen.passiv", 6.3, ESMA_KOSTEN)
 
-    // Anteil der boersennotierten US-Unternehmen, der den gesamten Mehrertrag des Aktienmarkts gegenueber kurzfristigen
-    // Staatsanleihen erklaert, Prozent
+    // Share of listed US companies that explains the entire excess return of the stock market over short-term
+    // government bonds, percent
     val WENIGE_USA = Zahl("wenige.usa", 4.0, BESSEMBINDER_2018)
-    // Anteil der Aktien mit weniger Ertrag als einmonatige US-Staatsanleihen, Prozent
+    // Share of stocks with a lower return than one-month US government bonds, percent
     val SCHATZ_USA = Zahl("schatz.usa", 55.2, BESSEMBINDER_2023)
     val SCHATZ_WELT = Zahl("schatz.welt", 57.4, BESSEMBINDER_2023)
 
-    // Vergleichsstudie zu den Renditemustern: Zahl der Signale, Rueckgang der Portfoliorendite ausserhalb der Stichprobe
-    // vor der Veroeffentlichung und nach der Veroeffentlichung, Prozent
+    // Comparison study on return patterns: number of signals, decline of portfolio return out of sample
+    // before publication and after publication, percent
     val MUSTER_ANZAHL = Zahl("muster.anzahl", 97.0, MCLEAN_2016)
     val MUSTER_DAVOR = Zahl("muster.davor", 26.0, MCLEAN_2016)
     val MUSTER_DANACH = Zahl("muster.danach", 58.0, MCLEAN_2016)
 
-    // Haushalte bei einem US-Discountbroker: Rendite im Jahr nach Kosten, Prozent
+    // Households at a US discount broker: annual return after costs, percent
     val HAUSHALTE_ANZAHL = Zahl("haushalte.anzahl", 66465.0, BARBER_ODEAN_2000)
     val HAUSHALTE_MARKT = Zahl("haushalte.markt", 17.9, BARBER_ODEAN_2000)
     val HAUSHALTE_SCHNITT = Zahl("haushalte.schnitt", 16.4, BARBER_ODEAN_2000)
     val HAUSHALTE_VIEL = Zahl("haushalte.viel", 11.4, BARBER_ODEAN_2000)
 
-    // Daytrader in Taiwan: weniger als dieser Anteil erzielt verlaesslich eine Ueberrendite nach Gebuehren, Prozent
+    // Day traders in Taiwan: fewer than this share reliably achieve an excess return after fees, percent
     val TAIWAN_GRENZE = Zahl("taiwan.grenze", 1.0, BARBER_2014)
-    // Die 500 besten des Vorjahrs: Rendite am Tag nach Gebuehren, Basispunkte
+    // The 500 best of the previous year: return per day after fees, basis points
     val TAIWAN_BESTE = Zahl("taiwan.beste", 37.9, BARBER_2014)
     val TAIWAN_BESTE_ANZAHL = Zahl("taiwan.besteAnzahl", 500.0, BARBER_2014)
-    // Daytrader in Brasilien, die mindestens 300 Tage dabeiblieben: Anteil mit Verlust, Prozent
+    // Day traders in Brazil who stayed for at least 300 days: share with a loss, percent
     val BRASILIEN_VERLUST = Zahl("brasilien.verlust", 97.0, CHAGUE_2020)
     val BRASILIEN_TAGE = Zahl("brasilien.tage", 300.0, CHAGUE_2020)
 
@@ -118,28 +118,28 @@ object MarktSchlagen {
         BRASILIEN_VERLUST, BRASILIEN_TAGE,
     )
 
-    // Bausteine der Seite in ihrer Reihenfolge
+    // Building blocks of the page in their order
     enum class Baustein { FONDS, KOSTEN, WENIGE, SCHATZ, ANOMALIEN, HAUSHALTE, TAIWAN, BRASILIEN }
 
-    // Annahmen der Kostenrechnung (keine Quelle): einmalige Anlage, Wertzuwachs im Jahr vor Kosten, Dauer
+    // Assumptions of the cost calculation (no source): one-off investment, annual growth before costs, duration
     const val RECHNUNG_START = 10_000.0
     const val RECHNUNG_BRUTTO = 6.0
     const val RECHNUNG_JAHRE = 30
 
-    // Punkte des Rasters
+    // Points of the grid
     const val RASTER = 100
 
-    // Abstand in Prozentpunkten, auf eine Stelle gerundet (die Quellen nennen eine Stelle)
+    // Distance in percentage points, rounded to one place (the sources give one place)
     private fun abstand(a: Double, b: Double): Double = ((a - b) * 10).roundToInt() / 10.0
 
-    // Aktive Aktienfonds hinter Aktien-ETFs, Prozentpunkte im Jahr
+    // Active equity funds behind equity ETFs, percentage points per year
     fun fondsAbstand(): Double = abstand(FONDS_ETF.wert, FONDS_AKTIV.wert)
 
-    // Haushalte mit dem meisten Handel hinter dem Markt, Prozentpunkte im Jahr
+    // Households with the most trading behind the market, percentage points per year
     fun haushalteAbstand(): Double = abstand(HAUSHALTE_MARKT.wert, HAUSHALTE_VIEL.wert)
 
-    // Wert der Anlage am Ende jedes Jahres, beginnend mit dem Start: Zuwachs vor Kosten, danach die laufenden Kosten
-    // auf den Wert des Jahresendes.
+    // Value of the investment at the end of every year, starting with the start: growth before costs, then the ongoing costs
+    // on the value at year end.
     fun kostenVerlauf(
         kostenProzent: Double, start: Double = RECHNUNG_START, bruttoProzent: Double = RECHNUNG_BRUTTO, jahre: Int = RECHNUNG_JAHRE,
     ): List<Double> {
@@ -153,13 +153,13 @@ object MarktSchlagen {
 
     fun kostenEndwert(kostenProzent: Double): Double = kostenVerlauf(kostenProzent).last()
 
-    // Endwert mit den Kosten des ETF minus Endwert mit den Kosten des aktiven Fonds
+    // Final value with the costs of the ETF minus final value with the costs of the active fund
     fun kostenLuecke(): Double = kostenEndwert(KOSTEN_ETF.wert) - kostenEndwert(KOSTEN_AKTIV.wert)
 
-    // Gefuellte Punkte eines Rasters aus 100 fuer einen Anteil in Prozent
+    // Filled dots of a grid of 100 for a share in percent
     fun punkte(prozent: Double): Int = prozent.roundToInt().coerceIn(0, RASTER)
 
-    // Quellen eines Bausteins
+    // Sources of a building block
     fun quellen(b: Baustein): List<Quelle> = when (b) {
         Baustein.FONDS -> listOf(ESMA_KOSTEN, FAMA_FRENCH_2010)
         Baustein.KOSTEN -> listOf(ESMA_KOSTEN)

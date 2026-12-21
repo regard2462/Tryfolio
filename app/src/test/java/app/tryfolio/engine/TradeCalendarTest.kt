@@ -11,7 +11,7 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 
-// Handelskalender: geschlossene Positionen und Dividenden je Tag, Summen des Monats.
+// Trading calendar: closed positions and dividends per day, sums of the month.
 class TradeCalendarTest {
 
     private val zone = ZoneId.of("Europe/Berlin")
@@ -22,9 +22,9 @@ class TradeCalendarTest {
 
     @Test
     fun dayResultIsRealizedOverCostOfClosedShares() {
-        // 4 Stueck zu 240 verkauft, eingekauft zu 231: 36 EUR Gewinn auf 924 EUR Einsatz
+        // 4 shares sold at 240, bought at 231: 36 EUR gain on 924 EUR invested
         val sap = verkauf("SAP", ts(2026, 9, 13), 4.0, 240.0, 36.0, tax = 9.5)
-        // Am selben Tag 10 Stueck zu 50 verkauft, eingekauft zu 55: 50 EUR Verlust auf 550 EUR Einsatz
+        // On the same day 10 shares sold at 50, bought at 55: 50 EUR loss on 550 EUR invested
         val b = verkauf("B", ts(2026, 9, 13, 16), 10.0, 50.0, -50.0)
         val tage = TradeCalendar.tage(listOf(sap, b), emptyList(), zone)
         val tag = tage.getValue(LocalDate.of(2026, 9, 13))
@@ -39,7 +39,7 @@ class TradeCalendarTest {
 
     @Test
     fun knockoutCountsOnKnockoutDayNotOnRefund() {
-        // Knock-out am Freitag, Rueckzahlung zwei Tage spaeter gebucht
+        // Knock-out on Friday, repayment booked two days later
         val ko = Transaction(
             "ko", ts(2026, 10, 4), TxType.KNOCKOUT, "Long 220", qty = 100.0, price = 0.001, realized = -83.86,
             closedAt = ts(2026, 10, 2, 15), symbol = "AAPL",
@@ -47,7 +47,7 @@ class TradeCalendarTest {
         val tage = TradeCalendar.tage(listOf(ko), emptyList(), zone)
         assertTrue(tage.containsKey(LocalDate.of(2026, 10, 2)))
         assertFalse(tage.containsKey(LocalDate.of(2026, 10, 4)))
-        // Einsatz = Erloes minus Ergebnis = 0,10 + 83,86
+        // Invested = proceeds minus result = 0.10 + 83.86
         assertEquals(83.96, tage.getValue(LocalDate.of(2026, 10, 2)).einsatz, 1e-9)
         assertEquals(-99.88, tage.getValue(LocalDate.of(2026, 10, 2)).prozent, 0.01)
     }
@@ -61,7 +61,7 @@ class TradeCalendarTest {
 
     @Test
     fun dividendsReceivedAndExpectedStandOnTheirDay() {
-        // Gebuchte Dividende: Betrag nach Steuern, Steuer daneben
+        // Booked dividend: amount after taxes, tax next to it
         val div = Transaction("d", ts(2026, 9, 17), TxType.DIVIDEND, "NVIDIA", amount = 1.29, tax = 0.46, qty = 8.0, price = 0.2187, symbol = "NVDA")
         val erwartet = TradeCalendar.Dividende("NVDA", "NVIDIA", "NVDA", ts(2026, 11, 13), 2.77, 0.0, 8.0, 0.0, erwartet = true)
         val tage = TradeCalendar.tage(listOf(div), listOf(erwartet), zone)
@@ -103,7 +103,7 @@ class TradeCalendarTest {
         val erwartet = TradeCalendar.Dividende("X", "X", "X", ts(2027, 5, 20), 1.0, 0.0, 1.0, 0.0, erwartet = true)
         val r = TradeCalendar.spanne(listOf(erste), listOf(erwartet), YearMonth.of(2026, 10), zone)
         assertEquals(YearMonth.of(2026, 3), r.start)
-        // Die festen Termine (Notenbanken, CPI) verlaengern den Kalender bis zwoelf Monate voraus
+        // The fixed dates (central banks, CPI) extend the calendar up to twelve months ahead
         assertEquals(YearMonth.of(2027, 10), r.endInclusive)
         val leer = TradeCalendar.spanne(emptyList(), emptyList(), YearMonth.of(2026, 10), zone)
         assertEquals(YearMonth.of(2026, 10), leer.start)

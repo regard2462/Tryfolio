@@ -99,41 +99,41 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Bindeglied zwischen Konto, Kursen und Oberflaeche: bewertet das Depot laufend neu, fuehrt
-// faellige Orders und Sparplaene aus, schreibt Faktor-Zertifikate fort, bucht Zinsen und
-// Dividenden, prueft Preisalarme, wickelt Knock-outs ab und stellt die Handelsfunktionen bereit.
+// Link between account, prices and UI: continuously revalues the portfolio, executes
+// due orders and savings plans, updates factor certificates, books interest and
+// dividends, checks price alerts, settles knock-outs and provides the trading functions.
 class AppState(
     val store: Store,
     val market: MarketRepository,
     val settings: SettingsStore,
     private val scope: CoroutineScope,
     private val notifier: Notifier? = null,
-    // Nachrichtenfeeds; ohne Angabe ein eigener, der dieselbe Kursquelle nutzt.
+    // News feeds; if not specified an own one that uses the same price source.
     val news: NewsRepository = NewsRepository(MarketApi()),
-    // Copytrading: Meldungen von Abgeordneten und Investoren; legt seine Daten im Ordner der App ab.
+    // Copytrading: filings of representatives and investors; stores its data in the app's folder.
     val copy: CopyRepository? = null,
-    // Prediction Markets: Polymarket und Kalshi.
+    // Prediction Markets: Polymarket and Kalshi.
     val prognose: app.tryfolio.market.PrognoseRepository = app.tryfolio.market.PrognoseRepository(MarketApi()),
-    // Uebersetzung der Prediction Markets mit DeepL.
+    // Translation of the Prediction Markets with DeepL.
     val uebersetzer: app.tryfolio.market.Uebersetzer = app.tryfolio.market.Uebersetzer(MarketApi(), news.kontingent, null),
 ) {
 
-    // Der app-weite Scope fuer Hintergrundauftraege, die den Bildschirm ueberdauern (etwa den Aktienfinder).
+    // The app-wide scope for background jobs that outlast the screen (such as the stock finder).
     internal val hintergrundScope: CoroutineScope get() = scope
 
-    // Abrufkontingente der Dienste mit eigenem Schluessel.
+    // Fetch quotas of the services with an own key.
     val kontingent: app.tryfolio.market.Abrufkontingent get() = news.kontingent
 
-    // Reddit-API mit eigenem Schluessel: Beitraege zu einem Wert und Erwaehnungen in deutschen Subreddits.
+    // Reddit API with an own key: posts on a security and mentions in German subreddits.
     val reddit: app.tryfolio.market.RedditApi by lazy { app.tryfolio.market.RedditApi(MarketApi(), news.kontingent) }
 
-    // Behoerdendaten zu US-Firmen: Lobbying, Auftraege, Leerverkaeufe, Spenden, Entlassungen, Patente.
+    // Government data on US companies: lobbying, contracts, short sales, donations, layoffs, patents.
     val behoerden: app.tryfolio.market.BehoerdenRepository by lazy { app.tryfolio.market.BehoerdenRepository(MarketApi(), news.kontingent) }
 
-    // Offene US-Register je Firma: klinische Studien, Fahrzeug- und Produktrueckrufe.
+    // Open US registers per company: clinical studies, vehicle and product recalls.
     val register: app.tryfolio.market.RegisterAbruf by lazy { app.tryfolio.market.RegisterAbruf(MarketApi()) }
 
-    // Zufaelliges Salz fuer die Kennungen nahestehender Personen (Nahestehend), nur auf dem Geraet gespeichert.
+    // Random salt for the identifiers of related persons (Nahestehend), stored only on the device.
     private fun kennungSalz(): String {
         val datei = app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "kennung.salz"))
         runCatching { datei.lesen().toString(Charsets.UTF_8).trim() }.getOrNull()?.takeIf { it.length >= 32 }?.let { return it }
@@ -145,13 +145,13 @@ class AppState(
     init {
         app.tryfolio.market.Nahestehend.salzSetzen(kennungSalz())
         app.tryfolio.ui.PmTexte.karte.putAll(uebersetzer.bekannt())
-        // Firmendaten fuer die Logos aller Listen und gemerkte Notierungen derselben Aktie
+        // Company data for the logos of all lists and remembered listings of the same stock
         app.tryfolio.ui.Logos.firmen = store.companies
         app.tryfolio.ui.Logos.konto = store.account
         app.tryfolio.ui.Logos.familienLaden()
         app.tryfolio.ui.Logos.familieSuchen = { s, n -> familieSuchen(s, n) }
         app.tryfolio.ui.Logos.sucher = { s, n ->
-            // Nur fuer Werte im Depot, auf der Merkliste, mit geoeffneter Wertpapierseite oder geladenen Stammdaten, nie fuer jeden Suchtreffer
+            // Only for securities in the portfolio, on the watchlist, with an opened security page or loaded master data, never for every search hit
             val konto = store.account.value
             val erlaubt = konto.watchlist.contains(s) || konto.positions.any { it.symbol == s } || app.tryfolio.ui.Logos.istGeoeffnet(s) || companies.value[s] != null
             if (erlaubt) app.tryfolio.ui.LogoSuche.suchen(market, s, n, companies.value[s]) { companyInfoFor(s, n) }
@@ -160,10 +160,10 @@ class AppState(
     }
 
     val account: StateFlow<Account> = store.account
-    // Zinskurven fuer die Staatsanleihen der Position (0.80), gesetzt von zinskurven()
+    // Yield curves for the government bonds of the position (0.80), set by zinskurven()
     private val zinsStand = MutableStateFlow<app.tryfolio.engine.Marktkurven.Zinskurven?>(null)
 
-    // Kurse der Anleihen im Depot und der heutigen Ausgaben, jede Minute neu aus den Zinskurven
+    // Prices of the bonds in the portfolio and of today's issues, anew every minute from the yield curves
     private val anleihenKurse: StateFlow<Map<String, Quote>> = combine(
         store.account, zinsStand, market.fxKurse,
         kotlinx.coroutines.flow.flow { while (true) { emit(System.currentTimeMillis()); delay(60_000L) } },
@@ -172,7 +172,7 @@ class AppState(
 
     val anleihenZinsen: StateFlow<app.tryfolio.engine.Marktkurven.Zinskurven?> get() = zinsStand
 
-    // Boersenkurse plus Anleihekurse
+    // Exchange prices plus bond prices
     private val kgvSperre = MutableStateFlow<Map<String, Double>>(emptyMap())
     val quotes: StateFlow<Map<String, Quote>> = combine(market.quotes, anleihenKurse, kgvSperre) { m, b, sperre ->
         val voll = if (b.isEmpty()) m else m + b
@@ -185,11 +185,11 @@ class AppState(
     val settingsFlow: StateFlow<Settings> =
         settings.flow.catch { emit(Settings()) }.stateIn(scope, SharingStarted.Eagerly, Settings())
 
-    // 5 U.S.C. 13107 (seit 5.94): Abrufe von Haus, Senat und Regierung erst nach der einmaligen Bestaetigung
+    // 5 U.S.C. 13107 (since 5.94): fetches from House, Senate and government only after the one-time confirmation
     @Volatile private var ok13107Stand = false
 
     init {
-        // [0.86] Namensbegriffe der geladenen Aktien mit Land und Waehrung: Wichtig.trifft ordnet Meldungen einer gleichnamigen Firma anderswo nicht zu
+        // [0.86] Name terms of the loaded stocks with country and currency: Wichtig.trifft does not assign news of a company of the same name elsewhere
         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
             val gesehen = HashSet<String>()
             quotes.collect { m ->
@@ -206,9 +206,9 @@ class AppState(
         prognose.metaculusToken = { settingsFlow.value.keyMetaculus }
         market.kursRueckfall({ settingsFlow.value.keyMassive }, news.kontingent, { settingsFlow.value.keyTiingo }, { settingsFlow.value.keyTwelveData }, { settingsFlow.value.keyFinnhub })
         app.tryfolio.market.EigeneKurse.einrichten(java.io.File(store.ordner, "kursdateien"))
-        // [0.86] Tagesschlusskurse der Werte in Depot und Merkliste lokal aufzeichnen (market/Kursspur.kt), nach 90 Tagen ohne Bezug aufraeumen
+        // [0.86] Record daily closing prices of the securities in portfolio and watchlist locally (market/Kursspur.kt), clean up after 90 days without reference
         app.tryfolio.market.Kursspur.einrichten(java.io.File(store.ordner, app.tryfolio.market.Kursspur.ORDNER))
-        // [0.87] Intraday-Kerzen im selben Ordner (Namensanfang "intra-")
+        // [0.87] Intraday candles in the same folder (name prefix "intra-")
         app.tryfolio.market.Intradayspur.einrichten(java.io.File(store.ordner, app.tryfolio.market.Kursspur.ORDNER))
         app.tryfolio.market.Kursspur.erlaubt = { s ->
             val k = app.tryfolio.market.Symbolabbild.kanonisch(s)
@@ -225,7 +225,7 @@ class AppState(
         }
         app.tryfolio.market.EigeneImporte.einrichten(java.io.File(store.ordner, "importe"))
         app.tryfolio.market.EtfAnbieterAbruf.ordner = java.io.File(store.ordner, "etf-anbieter")
-        // [0.84] Logos dauerhaft zwischenspeichern: Platte einrichten, aufraeumen, die Logos der Listen im Voraus holen
+        // [0.84] Cache logos permanently: set up the disk, clean up, fetch the logos of the lists in advance
         app.tryfolio.ui.LogoAblage.einrichten(store.ordner)
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.tryfolio.ui.LogoAblage.platte?.aufraeumen() } }
         scope.launch {
@@ -242,23 +242,23 @@ class AppState(
         copy?.freigabe13107 = { ok13107Stand }
         scope.launch { settingsFlow.collect { ok13107Stand = it.ok13107 } }
         scope.launch { settingsFlow.collect { app.tryfolio.market.Browserkennung.secKontakt = it.secKontakt } }
-        // [0.81] Einzelne Datenquellen abgeschaltet (Seite Datenquellen); das Quellenbuendel behaelt Vorrang
+        // [0.81] Individual data sources turned off (page Datenquellen); the source bundle keeps priority
         scope.launch { settingsFlow.collect { app.tryfolio.engine.Quellenwahl.setzen(app.tryfolio.engine.Quellenwahl.lesen(it.datenquellenAus)) } }
-        // Zustimmung zu Quellen mit inoffizieller Schnittstelle: ohne sie bleiben diese Quellen aus (eine Wahrheit in den Einstellungen)
+        // Consent to sources with an unofficial interface: without it these sources stay off (one truth in the settings)
         scope.launch { settingsFlow.collect { app.tryfolio.engine.Quellenwahl.zustimmungSetzen(app.tryfolio.engine.Quellenwahl.lesen(it.quellenZustimmung)) } }
         app.tryfolio.engine.Quellenwahl.zustimmungSpeichern = { neu ->
             scope.launch {
-                // Wer zustimmt, schaltet die Quelle damit ein: ein frueherer Abschalter in datenquellenAus faellt weg
+                // Whoever consents thereby turns the source on: an earlier off switch in datenquellenAus is removed
                 settings.update { it.copy(
                     quellenZustimmung = app.tryfolio.engine.Quellenwahl.text(neu),
                     datenquellenAus = app.tryfolio.engine.Quellenwahl.text(app.tryfolio.engine.Quellenwahl.lesen(it.datenquellenAus) - neu),
                 ) }
                 runCatching { market.refresh() }
-                // Neu eingeschaltete Nachrichtenquelle (Google News): Schlagzeilen gleich neu holen, sonst bleibt ihr Reiter leer
+                // Newly enabled news source (Google News): fetch headlines again right away, otherwise its tab stays empty
                 if (news.stand.value.geladenAm > 0L) runCatching { newsLaden(neu = true) }
             }
         }
-        // Schalter im Hinweis "Quelle ist aus" gehen denselben Weg wie die Seite Datenquellen
+        // Switches in the note "Quelle ist aus" go the same way as the Datenquellen page
         app.tryfolio.engine.Quellenwahl.nutzerSchalten = { k, an -> datenquelleSchalten(k, an) }
         scope.launch { settingsFlow.collect {
             app.tryfolio.ui.LogoAnzeige.farbig = it.logosFarbig
@@ -268,23 +268,23 @@ class AppState(
         } }
     }
 
-    // Schalter je Datenquelle in Profil > Datenquellen. Was das Quellenbuendel sperrt, laesst sich nicht einschalten.
+    // Switch per data source in Profil > Datenquellen. What the source bundle blocks cannot be turned on.
     fun datenquelleSchalten(schluessel: String, an: Boolean) {
         if (an && !app.tryfolio.engine.Quellenwahl.einschaltbar(schluessel)) return
-        // Ausschalten nimmt die Zustimmung zurueck; Einschalten kommt nur nach bestaetigtem Hinweis (ZustimmungsDialog)
+        // Turning off withdraws the consent; turning on happens only after a confirmed note (ZustimmungsDialog)
         if (app.tryfolio.engine.Quellenwahl.zustimmungNoetig(schluessel)) {
             app.tryfolio.engine.Quellenwahl.zustimmen(schluessel, an)
             return
         }
         scope.launch {
             settings.update { it.copy(datenquellenAus = app.tryfolio.engine.Quellenwahl.text(app.tryfolio.engine.Quellenwahl.umgeschaltet(app.tryfolio.engine.Quellenwahl.lesen(it.datenquellenAus), schluessel, an))) }
-            // Kurse und Listen sofort mit den verbleibenden Quellen neu holen
+            // Fetch prices and lists again immediately with the remaining sources
             runCatching { market.refresh() }
             if (an && news.stand.value.geladenAm > 0L) runCatching { newsLaden(neu = true) }
         }
     }
 
-    // Der einmalige Hinweis zu den Quellen mit Zustimmung wurde gezeigt
+    // The one-time note on the sources with consent has been shown
     fun quellenHinweisGesehen() {
         scope.launch { settings.update { it.copy(quellenHinweisGesehen = true) } }
     }
@@ -295,7 +295,7 @@ class AppState(
         scope.launch { runCatching { copy?.verzeichnis(neu = true) } }
     }
 
-    // Investegate (5.95): Abrufe erst nach der einmaligen Bestaetigung als Privatanleger
+    // Investegate (5.95): fetches only after the one-time confirmation as a private investor
     @Volatile private var okInvestegateStand = false
 
     init {
@@ -310,7 +310,7 @@ class AppState(
         scope.launch { settings.update { it.copy(newsWichtigFarbig = an) } }
     }
 
-    // Nur englische Quellen: danach neu laden, damit die Schlagzeilen der anderen sofort verschwinden.
+    // Only English sources: reload afterwards, so that the headlines of the others disappear immediately.
     fun newsNurEnglischSetzen(an: Boolean) {
         scope.launch {
             settings.update { it.copy(newsNurEnglisch = an) }
@@ -325,7 +325,7 @@ class AppState(
 
     init {
         scope.launch {
-            // Land, Waehrung und Handelszeiten: gelten sofort, auch fuer Orders im Hintergrund
+            // Country, currency and trading hours: apply immediately, also for orders in the background
             settingsFlow.map { s -> listOf(s.land, s.handelszeiten, s.handelVon, s.handelBis) }.distinctUntilChanged().collect {
                 val s = settingsFlow.value
                 MarketHours.einstellen(s.land, s.handelszeiten, s.handelVon, s.handelBis)
@@ -333,7 +333,7 @@ class AppState(
             }
         }
         scope.launch {
-            // Steuer des Landes samt eigenem Satz, Freibetraege in Fremdwaehrung nach den Wechselkursen der Anzeige
+            // Tax of the country including own rate, allowances in foreign currency according to the exchange rates of the display
             app.tryfolio.engine.Steuerland.fx = { w -> Fmt.jeEuro(w) }
             settingsFlow.map { it.land to it.steuerSatz }.distinctUntilChanged().collect { (l, satz) ->
                 app.tryfolio.engine.Steuerland.einstellen(l, satz)
@@ -347,7 +347,7 @@ class AppState(
             }
         }
         scope.launch {
-            // Frische Wechselkurse: Kurs der gewaehlten Waehrung fuer die Anzeige, der letzte fuer den naechsten Start gemerkt
+            // Fresh exchange rates: rate of the chosen currency for the display, the last one remembered for the next start
             market.fxKurse.collect { m ->
                 val w = settingsFlow.value.waehrung
                 val k = if (w == "EUR") 1.0 else m[w] ?: return@collect
@@ -358,10 +358,10 @@ class AppState(
             }
         }
         scope.launch {
-            // [0.90] Kaufwert mit dem Wechselkurs vom Kauftag: Verlauf des Paars der Anzeigewaehrung laden (je Waehrung einmal,
-            // bei Fehlschlag nach zehn Minuten wieder); bis dahin gilt der Kurs von heute wie bisher.
+            // [0.90] Purchase value with the exchange rate of the purchase day: load the history of the pair of the display currency (once per currency,
+            // again after ten minutes on failure); until then today's rate applies as before.
             app.tryfolio.engine.KaufTagKurs.anzeige = { Fmt.kaufkursStand.let { Fmt.anzeigeWaehrung to Fmt.anzeigeJeEuro } }
-            // [0.90] Buchungen fuer Verkaufserloes und Gewinn mit dem Kurs vom Verkaufstag (immer der aktuelle Stand)
+            // [0.90] Bookings for sale proceeds and profit at the rate of the sale day (always the current state)
             app.tryfolio.engine.VerkaufTagKurs.quelle = { store.account.value.transactions }
             androidx.compose.runtime.snapshotFlow { Fmt.anzeigeWaehrung }.distinctUntilChanged().collectLatest { w ->
                 while (w != "EUR" && !app.tryfolio.engine.KaufTagKurs.hat(w)) {
@@ -373,19 +373,19 @@ class AppState(
                 }
             }
         }
-        // Im init statt in start(): Auch der Widget-Worker (ohne start(), offline) kennt so Stufe und letzten Dollarkurs
+        // In init instead of start(): the widget worker (without start(), offline) thus also knows level and last dollar rate
         scope.launch {
-            // Stufe der Anzeige (gewaehlte Waehrung, Dollar, Euro) und zuletzt bekannter Dollarkurs aus den Einstellungen
+            // Level of the display (chosen currency, dollar, euro) and last known dollar rate from the settings
             settingsFlow.map { it.anzeigeStufe to it.usdJeEuro }.distinctUntilChanged().collect { (stufe, kurs) ->
                 Fmt.stufe = stufe
                 if (Fmt.usdJeEuro <= 0 && kurs > 0) Fmt.usdJeEuro = kurs
             }
         }
         scope.launch {
-            // Frischer Dollarkurs; der letzte wird fuer den naechsten Start gemerkt
+            // Fresh dollar rate; the last one is remembered for the next start
             market.usdJeEuro.collect { k ->
                 if (k > 0) {
-                    // Die Anzeige springt erst bei 0,1 % Aenderung: Cash-Seite, Depot-Kopf und "Eingezahlt" zeigen so ueber Minuten dieselbe Zahl
+                    // The display only jumps at a change of 0.1 %: cash page, portfolio header and "Eingezahlt" thus show the same number for minutes
                     if (Fmt.usdJeEuro <= 0 || abs(k / Fmt.usdJeEuro - 1) >= 0.001) Fmt.usdJeEuro = k
                     if (abs(settingsFlow.value.usdJeEuro - k) > 1e-4) runCatching { settings.update { it.copy(usdJeEuro = k) } }
                 }
@@ -395,41 +395,41 @@ class AppState(
 
     // ------------------------------------------------------------ Widgets
 
-    // Seite, die ein Tipp auf ein Widget oeffnen soll; die Oberflaeche oeffnet sie, sobald die App entsperrt ist
+    // Page that a tap on a widget should open; the UI opens it as soon as the app is unlocked
     private val _sprungziel = MutableStateFlow<String?>(null)
     val sprungziel: StateFlow<String?> = _sprungziel.asStateFlow()
 
-    // Nur bekannte Ziele (app.tryfolio.data.WidgetZiel.pruefen); alles andere wird verworfen.
+    // Only known targets (app.tryfolio.data.WidgetZiel.pruefen); everything else is discarded.
     fun springeZu(ziel: String?) {
         app.tryfolio.data.WidgetZiel.pruefen(ziel)?.let { _sprungziel.value = it }
     }
 
-    // Direkter Sprung innerhalb der App (z. B. Desktop-Schnellsuche Strg+K).
+    // Direct jump within the app (e.g. desktop quick search Ctrl+K).
     fun springeDirekt(route: String) {
         if (route.isNotBlank()) _sprungziel.value = route
     }
 
     fun sprungzielErledigt() { _sprungziel.value = null }
 
-    // Werte fuer das Widget „Werte“ mit der Watchlist als Quelle: die ausgewaehlten, sonst die ganze Watchlist
-    // (die Liste im Widget rollt seit 5.4).
+    // Securities for the widget „Werte“ with the watchlist as source: the selected ones, otherwise the whole watchlist
+    // (the list in the widget scrolls since 5.4).
     fun widgetSymbole(): List<String> {
         val wl = account.value.watchlist
         val gewaehlt = settingsFlow.value.widgetWerte.split(',').map { it.trim() }.filter { it.isNotEmpty() && it in wl }
         return gewaehlt.ifEmpty { wl }
     }
 
-    // Einzelwert fuer Widgets ohne eigene Wahl: der erste der Watchlist, sonst die groesste Aktie im Depot.
+    // Single security for widgets without an own choice: the first of the watchlist, otherwise the largest stock in the portfolio.
     internal fun widgetEinzelStandard(): String =
         account.value.watchlist.firstOrNull()
             ?: account.value.positions.filter { !it.isDerivative }.maxByOrNull { it.invested }?.symbol.orEmpty()
 
-    // Einzelwerte, die auf dem Startbildschirm liegen, und der Standardwert (nur mit Einzelwert-Widget).
+    // Single securities that are on the home screen, and the default security (only with a single-security widget).
     private fun widgetEinzelSymbole(arten: Set<String> = app.tryfolio.plattform.Widgets.arten()): List<String> =
         if (app.tryfolio.plattform.Widgets.ART_EINZEL !in arten) emptyList()
         else (app.tryfolio.plattform.Widgets.einzelSymbole() + widgetEinzelStandard()).filter { it.isNotBlank() }.distinct().take(12)
 
-    // Zur Auswahl im Einzelwert-Widget: Positionen (ohne Derivate) und Watchlist.
+    // For selection in the single-security widget: positions (without derivatives) and watchlist.
     fun widgetEinzelAuswahl(): List<Pair<String, String>> {
         val acc = account.value
         val q = quotes.value
@@ -437,56 +437,56 @@ class AppState(
         return symbole.map { it to kurzName(it, q[it]?.name ?: acc.positions.firstOrNull { p -> p.symbol == it }?.name.orEmpty()) }
     }
 
-    // Tagesverlaeufe und erwartete Dividenden fuer die Widgets, im Hintergrund nachgeladen
+    // Intraday histories and expected dividends for the widgets, reloaded in the background
     @Volatile private var widgetKurven: Map<String, List<Double>> = emptyMap()
     @Volatile private var widgetKurvenAm = 0L
     @Volatile private var widgetDividenden: List<app.tryfolio.engine.PortfolioTools.ExpectedDividend>? = null
-    // Kurse fuer das Widget „Märkte“, hoechstens alle fuenf Minuten
+    // Prices for the widget „Märkte“, at most every five minutes
     @Volatile private var widgetMaerkte: Map<String, Quote> = emptyMap()
     @Volatile private var widgetDividendenAm = 0L
     @Volatile private var widgetDividendenBestand = ""
-    // Stimmungsbarometer und Schlagzeilen zu den Positionen (Symbol, Name, Meldung), seit 5.4
+    // Sentiment barometer and headlines on the positions (symbol, name, news item), since 5.4
     @Volatile private var widgetStimmung: Stimmungen? = null
-    // Gesamtstimmung fuer das Widget (5.95): Zeitpunkt der Rechnung und Wert, Stand zusaetzlich auf dem Geraet
+    // Overall sentiment for the widget (5.95): time of calculation and value, state additionally on the device
     @Volatile private var widgetGesamt: Pair<Long, Double>? = null
-    // Seit 0.77: Sorgen und Put/Call fuer Widgets, die sie waehlen
+    // Since 0.77: worries and put/call for widgets that choose them
     @Volatile private var widgetSorgen: app.tryfolio.engine.Stimmungsbarometer.Barometer? = null
     @Volatile private var widgetPutCall: app.tryfolio.engine.WeitereQuellen.PutCall? = null
     @Volatile private var widgetNews: List<Triple<String, String, app.tryfolio.market.MarketApi.NewsItem>>? = null
     @Volatile private var widgetNewsAm = 0L
     @Volatile private var widgetNewsBestand = ""
-    // Wichtigste Schlagzeilen fuer das News-Widget (5.94), hoechstens alle 30 Minuten neu
+    // Most important headlines for the news widget (5.94), new at most every 30 minutes
     @Volatile private var widgetWichtig: List<Rss.Eintrag>? = null
     @Volatile private var widgetWichtigAm = 0L
-    // Kategorie je Schlagzeile der Wichtigsten (Etikett in der Zeile des Widgets)
+    // Category per headline of the most important ones (label in the row of the widget)
     @Volatile private var widgetWichtigKat: Map<String, app.tryfolio.engine.WichtigThemen.Kat> = emptyMap()
-    // Seit 0.68: Schlagzeilen je Inhalt der News-Widgets ausser NEWS_DEPOT, dazu die Inhalte beim Laden
+    // Since 0.68: headlines per content of the news widgets except NEWS_DEPOT, plus the contents when loading
     @Volatile private var widgetNewsListen: Map<String, List<Rss.Eintrag>>? = null
     @Volatile private var widgetNewsListenArten: Set<String> = emptySet()
     @Volatile private var widgetNewsEnglisch = false
     private val widgetLadeLock = kotlinx.coroutines.sync.Mutex()
-    // Heatmaps der Widgets (0.68) je Schluessel mit Ladezeit und Bestand (Depot, Watchlist): am Tag hoechstens alle
-    // 30 Minuten, laengere Zeitraeume alle drei Stunden, bei geaendertem Bestand sofort
+    // Heatmaps of the widgets (0.68) per key with load time and holdings (portfolio, watchlist): for the day at most every
+    // 30 minutes, longer periods every three hours, immediately on changed holdings
     @Volatile private var widgetHeatmaps: Map<String, Triple<Long, String, List<HeatmapWert>>> = emptyMap()
 
-    // Bestaende fuer die erwarteten Dividenden: Aktien und ETFs ohne Derivate, wie im Dividendenkalender.
+    // Holdings for the expected dividends: stocks and ETFs without derivatives, as in the dividend calendar.
     private fun widgetDividendenBestaende(): List<Position> = account.value.positions.filter {
         !it.isDerivative && Symbols.typeOf(it.symbol).let { t -> t == AssetType.STOCK || t == AssetType.ETF }
     }
 
-    // Tagesverlaeufe (Depot und Einzelwerte, hoechstens alle fuenf Minuten oder bei neuer Auswahl) und erwartete
-    // Dividenden (alle sechs Stunden oder bei geaendertem Bestand) fuer die Widgets laden. Mit App-Sperre nichts.
+    // Load intraday histories (portfolio and single securities, at most every five minutes or on a new selection) and expected
+    // dividends (every six hours or on changed holdings) for the widgets. With app lock nothing.
     private suspend fun widgetZusatzLaden() = widgetLadeLock.withLock {
         if (store.sperre.aktiv || store.gesperrt.value) return@withLock
         val arten = app.tryfolio.plattform.Widgets.arten()
         if (arten.isEmpty()) return@withLock
         val jetzt = System.currentTimeMillis()
-        // Sparlinien der Werte-Widgets (0.88): die Verlaeufe der gezeigten Werte kommen zu denen der Einzelwerte
+        // Sparklines of the values widgets (0.88): the histories of the shown securities are added to those of the single securities
         val spark = if (app.tryfolio.plattform.Widgets.ART_WERTE in arten && app.tryfolio.plattform.Widgets.sparlinieAn())
             (widgetSymbole() + app.tryfolio.plattform.Widgets.listenSymbole()).distinct().take(10) else emptyList()
         val einzel = (widgetEinzelSymbole(arten) + spark).distinct()
         val depot = app.tryfolio.plattform.Widgets.ART_DEPOT in arten && account.value.positions.isNotEmpty()
-        // Verlaeufe der Depot-Widgets: heute immer, seit Jahresbeginn und seit Kauf nur, wenn ein Widget sie zeigt
+        // Histories of the portfolio widgets: today always, since the start of the year and since purchase only if a widget shows them
         val zeiten = if (depot) app.tryfolio.plattform.Widgets.depotZeitraeume() else emptySet()
         val depotKurven = listOfNotNull(
             WIDGET_DEPOT,
@@ -504,7 +504,7 @@ class AppState(
                     val jahrStart = heute.withDayOfYear(1)
                     val jahr = runCatching { portfolioZeitraum(jahrStart.toEpochDay(), heute.toEpochDay()).candles.map { it.close } }.getOrNull().orEmpty()
                         .takeIf { it.size >= 2 }
-                        // Ohne Verlauf des Jahres (zu wenige Kerzen): der Verlauf seit dem ersten Kauf, soweit er im Jahr liegt
+                        // Without a history of the year (too few candles): the history since the first purchase, as far as it is within the year
                         ?: runCatching {
                             val von = jahrStart.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                             portfolioSeries(Range.MAX).candles.filter { it.t >= von }.map { it.close }
@@ -529,20 +529,20 @@ class AppState(
         if (app.tryfolio.plattform.Widgets.ART_STIMMUNG in arten) {
             runCatching { stimmungen() }.getOrNull()?.let { widgetStimmung = it }
             val w = app.tryfolio.plattform.Widgets
-            // Gesamtstimmung nur, wenn ein Widget sie zeigt oder sie bei Aktien USA fuer CNN einspringt
+            // Overall sentiment only if a widget shows it or if it stands in for CNN for US stocks
             if (w.barometerGewaehlt(app.tryfolio.data.WidgetDaten.STIMMUNG_GESAMT) ||
                 (widgetStimmung?.cnn == null && w.barometerGewaehlt(app.tryfolio.data.WidgetDaten.STIMMUNG_AKTIEN))) runCatching { widgetGesamtLaden() }
-            // Sorgen und Put/Call nur, wenn ein Widget sie zeigt (Auswahl oder "Alle"); die anderen Barometer liefert stimmungen()
+            // Worries and put/call only if a widget shows them (selection or "Alle"); the other barometers come from stimmungen()
             if (w.barometerGewaehlt(app.tryfolio.data.WidgetDaten.STIMMUNG_SORGEN)) runCatching { sorgenBarometer() }.getOrNull()?.let { widgetSorgen = it }
             if (w.barometerGewaehlt(app.tryfolio.data.WidgetDaten.STIMMUNG_PUTCALL)) putCall()?.let { widgetPutCall = it }
         }
         if (app.tryfolio.plattform.Widgets.ART_NEWS in arten) {
-            // Schlagzeilen der sechs groessten Positionen ohne Derivate, hoechstens alle 30 Minuten oder bei neuem Bestand
+            // Headlines of the six largest positions without derivatives, at most every 30 minutes or on new holdings
             val positionen = account.value.positions.filter { !it.isDerivative && !it.isKnockedOut }.sortedByDescending { it.invested }.take(6)
             val sprache = settingsFlow.value.sprache.code
             val schluessel = positionen.joinToString("|") { it.symbol } + "|" + sprache
             if (schluessel != widgetNewsBestand || jetzt - widgetNewsAm > 30 * 60_000L || widgetNews == null) {
-                // Dieselben Schlagzeilen wie auf der Wertpapierseite (Yahoo und Google), gestaffelt geholt
+                // The same headlines as on the security page (Yahoo and Google), fetched staggered
                 val alle = positionen.chunked(app.tryfolio.engine.WertNachrichten.werteJeGruppe(6)).flatMap { gruppe ->
                     coroutineScope {
                         gruppe.map { p ->
@@ -558,26 +558,26 @@ class AppState(
                 widgetNewsAm = jetzt
                 widgetNewsBestand = schluessel
             }
-            // Wichtigste, alle Schlagzeilen und eigene Feeds (5.94, 0.68): die Feeds einmal laden, hoechstens alle
-            // 30 Minuten oder wenn ein Widget einen anderen Inhalt zeigt
+            // Most important, all headlines and own feeds (5.94, 0.68): load the feeds once, at most every
+            // 30 minutes or if a widget shows a different content
             val newsArten = app.tryfolio.plattform.Widgets.newsArten() - app.tryfolio.data.WidgetDaten.NEWS_DEPOT
             val nurEnglisch = settingsFlow.value.wichtigNurEnglisch
             if (newsArten.isNotEmpty() && (widgetNewsListen == null || newsArten != widgetNewsListenArten || nurEnglisch != widgetNewsEnglisch ||
                     jetzt - widgetWichtigAm > 30 * 60_000L)) {
                 val s = settingsFlow.value
                 runCatching { news.laden(NewsRepository.Auftrag(newsQuellen(s), s.sprache == Lang.DE, ohneAbruf = Rss.NUR_ANSICHT, nurEnglisch = s.nurEnglischeQuellen)) }
-                // laden wirft ohne Netz nicht; geladen heisst: irgendeine Quelle (auch der Zwischenspeicher) hat etwas geliefert
+                // laden does not throw without network; loaded means: some source (also the cache) has delivered something
                 val geladen = news.stand.value.eintraege.isNotEmpty()
                 val eintraege = news.stand.value.eintraege.filter { it.zeit in 1..(jetzt + 5 * 60_000L) && jetzt - it.zeit < 2 * 86_400_000L && !Rss.nurAnsicht(it) }
                 val listen = HashMap<String, List<Rss.Eintrag>>()
                 if (app.tryfolio.data.WidgetDaten.NEWS_WICHTIG in newsArten) {
-                    // dieselbe Auswahl wie der Reiter „Wichtigste“, je Geschichte eine Schlagzeile
+                    // the same selection as the tab „Wichtigste“, one headline per story
                     val konto = account.value
                     val depot = app.tryfolio.market.Wichtig.depotBegriffe(
                         konto.positions.map { it.name } + konto.watchlist.mapNotNull { Symbols.find(it)?.name },
                         konto.positions.map { it.symbol } + konto.watchlist,
                     )
-                    // Themen im Wechsel der Kategorien, wie im Reiter (engine/WichtigThemen)
+                    // Topics alternating between categories, as in the tab (engine/WichtigThemen)
                     val themen = withContext(Dispatchers.Default) { app.tryfolio.engine.WichtigThemen.themen(eintraege, depot, nurEnglisch).take(20) }
                     widgetWichtigKat = themen.associate { it.kopf.id to it.kat }
                     listen[app.tryfolio.data.WidgetDaten.NEWS_WICHTIG] = themen.map { it.kopf }
@@ -597,7 +597,7 @@ class AppState(
                     } ?: continue
                     listen[art] = liste.sortedByDescending { it.zeit }.distinctBy { it.titel.trim().lowercase() }.take(20)
                 }
-                // Ohne Netz und ohne alten Stand beim naechsten Auffrischen erneut versuchen
+                // Without network and without an old state try again at the next refresh
                 if (geladen || eintraege.isNotEmpty()) {
                     widgetWichtig = listen[app.tryfolio.data.WidgetDaten.NEWS_WICHTIG]
                     widgetNewsListen = listen
@@ -608,9 +608,9 @@ class AppState(
             }
         }
         if (app.tryfolio.plattform.Widgets.ART_HEATMAP in arten) runCatching { widgetHeatmapsLaden(jetzt) }
-        // Globus (Boerse alle 30 Minuten, IWF-Daten einen Tag)
+        // Globe (stock market every 30 minutes, IMF data one day)
         if (app.tryfolio.plattform.Widgets.ART_GLOBUS in arten) runCatching { widgetGlobusLaden(jetzt) }
-        // Karten der Kategorie-Widgets (0.73): je Art mit eigener Frist, aus den ohnehin zwischengespeicherten Abrufen
+        // Cards of the category widgets (0.73): per kind with its own deadline, from the fetches cached anyway
         runCatching { widgetKartenLaden(app.tryfolio.plattform.Widgets.kartenSchluessel(), jetzt) }.onFailure { if (it is CancellationException) throw it }
         if (app.tryfolio.plattform.Widgets.ART_DIVIDENDEN !in arten) return@withLock
         val bestaende = widgetDividendenBestaende()
@@ -619,7 +619,7 @@ class AppState(
             val quellen = coroutineScope {
                 bestaende.map { p ->
                     async {
-                        // Mit angekuendigtem Ex-Tag und Zahltag wie im Dividendenkalender
+                        // With announced ex-date and payment date as in the dividend calendar
                         app.tryfolio.ui.dividendenQuelle(this@AppState, p.key, kurzName(p.symbol, p.name), p.symbol, p.qty)
                     }
                 }.awaitAll()
@@ -630,7 +630,7 @@ class AppState(
         }
     }
 
-    // Werte des Globus-Widgets (0.69) je Einfaerbung und Land (alpha-3), nur fuer die Einfaerbungen, die ein Widget zeigt.
+    // Values of the globe widget (0.69) per coloring and country (alpha-3), only for the colorings that a widget shows.
     @Volatile private var widgetGlobus: Map<String, Map<String, Double>> = emptyMap()
     @Volatile private var widgetGlobusAm = 0L
 
@@ -668,16 +668,16 @@ class AppState(
         widgetGlobus = neu
     }
 
-    // Heatmaps fuer die Widgets (0.68): nur Quellen und Zeitraeume, die ein Widget zeigt. Eine Heatmap wird neu geladen,
-    // wenn sie aelter als ihre Frist ist oder sich der Bestand geaendert hat; ohne Antwort bleibt die alte. Leer ist bei
-    // Depot und Watchlist ein Ergebnis, bei Markt und Indizes ein Fehler.
+    // Heatmaps for the widgets (0.68): only sources and periods that a widget shows. A heatmap is reloaded
+    // if it is older than its deadline or the holdings have changed; without an answer the old one stays. Empty is a
+    // result for portfolio and watchlist, an error for market and indices.
     private suspend fun widgetHeatmapsLaden(jetzt: Long) {
         val alt = widgetHeatmaps
         val neu = HashMap<String, Triple<Long, String, List<HeatmapWert>>>()
         for ((quelle, zeitraum) in app.tryfolio.plattform.Widgets.heatmapAuswahl()) {
             val schluessel = app.tryfolio.data.WidgetDaten.heatmapSchluessel(quelle, zeitraum)
             val vorher = alt[schluessel]
-            // Eine Minute Spielraum, damit die Pruefung alle 30 Minuten die Tagesheatmap jedes Mal auffrischt
+            // One minute of slack, so that the check every 30 minutes refreshes the daily heatmap every time
             val frist = (if (zeitraum == 0) 30 * 60_000L else 3 * 3_600_000L) - 60_000L
             val eigen = quelle == HeatmapQuelle.DEPOT || quelle == HeatmapQuelle.WATCHLIST
             val bestand = when (quelle) {
@@ -696,7 +696,7 @@ class AppState(
         widgetHeatmaps = neu
     }
 
-    // Heatmaps fuer WidgetDaten: Anteile statt Betraegen (auch beim Depot), Titel aus Quelle und Zeitraum.
+    // Heatmaps for WidgetDaten: shares instead of amounts (also for the portfolio), title from source and period.
     private fun widgetHeatmapDaten(): Map<String, app.tryfolio.data.WidgetHeatmap> = widgetHeatmaps.mapValues { (schluessel, eintrag) ->
         val quelle = schluessel.substringBefore('|')
         val zeitraum = schluessel.substringAfter('|').toIntOrNull()?.coerceIn(0, 5) ?: 0
@@ -706,7 +706,7 @@ class AppState(
             titel = app.tryfolio.ui.heatmapQuelleTitel(quelle) + "  " + S.rangeCaption(app.tryfolio.ui.HEATMAP_ZEITRAEUME[zeitraum]),
             kacheln = werte.map { w ->
                 app.tryfolio.data.WidgetKachel(
-                    // Im Widget die kuerzeste Beschriftung: bei Zahlenkuerzeln das erste Wort des Namens
+                    // In the widget the shortest label: for number symbols the first word of the name
                     app.tryfolio.engine.HeatmapBeschriftung.kandidaten(w.symbol, w.name).lastOrNull().orEmpty(),
                     (w.gewicht.takeIf { it.isFinite() && it > 0 } ?: 0.0) / summe, w.aenderung?.takeIf { it.isFinite() },
                     w.aenderung?.takeIf { it.isFinite() }?.let { Fmt.signedPct(it, 2) }.orEmpty(),
@@ -723,7 +723,7 @@ class AppState(
         )
     }
 
-    // Inhalt der Widgets, fertig formatiert; mit App-Sperre ohne Betraege; null, solange Kurse fehlen (sonst stuende 0 da).
+    // Content of the widgets, fully formatted; with app lock without amounts; null as long as prices are missing (otherwise 0 would be shown).
     fun widgetDaten(): app.tryfolio.data.WidgetDaten? {
         val titel = app.tryfolio.data.WidgetDaten(
             titelDepot = S.portfolio, titelWerte = S.widgetWerte, titelBestand = S.widgetBestand, titelMover = S.widgetMover,
@@ -746,8 +746,8 @@ class AppState(
         val pct = if (basis > 0) tag / basis * 100 else 0.0
         val kurven = widgetKurven
 
-        // Tagesaenderung je Stueck als Betrag (seit 5.4 fuer „Betrag statt Prozent“)
-        // Indexstaende sind Punkte, kein Geldbetrag (Runde 8b, 932): ohne Waehrungszeichen, in der Waehrung des Index
+        // Daily change per unit as amount (since 5.4 for „Betrag statt Prozent“)
+        // Index levels are points, not an amount of money (round 8b, 932): without currency sign, in the currency of the index
         fun indexSym(sym: String) = Symbols.typeOf(sym) == app.tryfolio.data.AssetType.INDEX
         fun stueckBetrag(sym: String, k: Quote): String = when {
             k.prevClose <= 0 -> ""
@@ -772,25 +772,25 @@ class AppState(
             if (p.position.isDerivative) app.tryfolio.ui.positionsName(p.position) else kurzName(p.position.symbol, p.position.name), rechts,
             Fmt.signedPct(p.dayChangePct), p.dayChangePct >= 0,
             if (p.position.isDerivative) app.tryfolio.data.WidgetZiel.derivat(p.key) else app.tryfolio.data.WidgetZiel.instrument(p.position.symbol),
-            // Je Stueck aus Sicht des Inhabers: bei verkauften Optionen mit umgekehrtem Vorzeichen
+            // Per unit from the holder's perspective: for sold options with reversed sign
             betrag = if (p.prevPrice > 0) Fmt.signedMoney((p.price - p.prevPrice) * (if (p.position.verkauft) -1 else 1)) else "", pct = p.dayChangePct,
         )
 
         val werte = widgetSymbole().mapNotNull { wert(it) }
-        // Verkaufte Optionen zaehlen mit ihrem negativen Wert mit
+        // Sold options count with their negative value
         val aktiv = v.positions.filter { !it.position.isKnockedOut && it.value != 0.0 }
         val bestand = aktiv.sortedByDescending { it.value }.map { zeile(it, Fmt.price(it.price)) }
-        // Top & Flop: Positionen mit Vortageskurs, nach Tagesaenderung in Prozent
+        // Top & Flop: positions with previous-day price, by daily change in percent
         val bewegt = aktiv.filter { it.prevPrice > 0 }
         val rechts: (app.tryfolio.data.ValuedPosition) -> String = { if (verdeckt) "" else Fmt.signedMoney(it.dayChange) }
         val gewinner = bewegt.filter { it.dayChangePct > 0.0 }.sortedByDescending { it.dayChangePct }.take(3).map { zeile(it, rechts(it)) }
         val verlierer = bewegt.filter { it.dayChangePct < 0.0 }.sortedBy { it.dayChangePct }.take(3).map { zeile(it, rechts(it)) }
         val einzel = widgetEinzelSymbole().mapNotNull { sym -> wert(sym)?.let { sym to it.copy(kurve = kurven[sym].orEmpty()) } }.toMap()
-        // Dividenden: erhalten im laufenden Jahr (Buchungen), erwartet in den naechsten zwoelf Monaten
+        // Dividends: received in the current year (bookings), expected in the next twelve months
         val zone = java.time.ZoneId.systemDefault()
         val jahr = java.time.Instant.ofEpochMilli(System.currentTimeMillis()).atZone(zone).year
         val erhalten = acc.transactions.filter { it.type == TxType.DIVIDEND && java.time.Instant.ofEpochMilli(it.ts).atZone(zone).year == jahr }.sumOf { it.amount }
-        // Erwartet am Zahltag und nach Steuern wie im Dividendenkalender und im Handelskalender (Dividendenerwartung)
+        // Expected on the payment date and after taxes as in the dividend calendar and the trading calendar (Dividendenerwartung)
         val erwartet = widgetDividenden?.let { app.tryfolio.engine.Dividendenerwartung.fuerKonto(it, acc.tax, s.allowance, System.currentTimeMillis()) }
         val betrag: (Double) -> String = { if (verdeckt) "•••• " + Fmt.symbol else Fmt.money(it) }
         val divHinweis = when {
@@ -886,14 +886,14 @@ class AppState(
         )
     }
 
-    // Beschriftung je Ziel des Schnellzugriffs (5.94).
+    // Label per target of the quick access (5.94).
     private fun widgetSchnellNamen(): Map<String, String> = mapOf(
         "search" to S.search, "orders" to S.orders, "maerkte" to S.maerkteTitel, "news" to S.news, "heatmap" to S.heatmap,
         "activity" to S.activity, "plans" to S.plans, "rueckblick" to S.rbTitel, "depotverlauf" to S.widgetSchnellVerlauf,
     )
 
-    // Depot im Widget je Zeitraum: heute (Tagesaenderung), seit Jahresbeginn (Depotkurve wie in der App, ohne Geldfluesse)
-    // und seit Kauf (Wert der offenen Positionen gegen ihren Einstand). Ohne Verlauf fehlt der Jahreswert.
+    // Portfolio in the widget per period: today (daily change), since the start of the year (portfolio curve as in the app, without cash flows)
+    // and since purchase (value of the open positions against their cost basis). Without history the annual value is missing.
     private fun widgetZeitraeume(
         aktiv: List<app.tryfolio.data.ValuedPosition>, tag: Double, tagPct: Double, verdeckt: Boolean, mitKurve: Boolean,
     ): Map<String, app.tryfolio.data.WidgetZeitraum> {
@@ -917,18 +917,18 @@ class AppState(
         return m
     }
 
-    // Gesamtstimmung fuer das Widget (5.95) auf dem Geraet, der Prozess endet zwischen zwei Laeufen oft
+    // Overall sentiment for the widget (5.95) on the device, the process often ends between two runs
     private val widgetGesamtDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "gesamtstimmung.txt")) }
 
-    // Zehn Minuten Pause zwischen zwei Rechenversuchen, auch wenn kein Wert kommt
+    // Ten minutes pause between two calculation attempts, even if no value comes
     @Volatile private var widgetGesamtVersuch = 0L
 
-    // Gesamtstimmung fuer das Widget (5.95) holen: Stand vom Geraet lesen, nur wenn aelter als drei Stunden neu rechnen
+    // Fetch overall sentiment for the widget (5.95): read the state from the device, recompute only if older than three hours
     private suspend fun widgetGesamtLaden() {
         val jetzt = System.currentTimeMillis()
         widgetGesamt?.takeIf { jetzt - it.first < 3 * 3_600_000L }?.let { return }
         if (widgetGesamt == null) {
-            // Inhalt der Datei: zeitMs;wert
+            // Content of the file: zeitMs;wert
             val inhalt = withContext(Dispatchers.IO) { runCatching { widgetGesamtDatei.lesen().toString(Charsets.UTF_8) }.getOrNull() }
             val teile = inhalt?.split(';')
             val zeit = teile?.getOrNull(0)?.trim()?.toLongOrNull()
@@ -943,15 +943,15 @@ class AppState(
         val geladen = runCatching { gesamtstimmungMitStand(mitBreite = false) }.getOrNull() ?: return
         val (stand, e) = geladen
         val altStand = widgetGesamt?.first
-        // Ein alter Wert bekommt keinen neuen Zeitpunkt, die Datei behaelt dann ihren Stand
+        // An old value gets no new time, the file then keeps its state
         if (jetzt - stand >= 3 * 3_600_000L || (altStand != null && altStand >= stand)) return
         widgetGesamt = stand to e.wert
         withContext(Dispatchers.IO) { runCatching { widgetGesamtDatei.schreiben((stand.toString() + ";" + e.wert).toByteArray(Charsets.UTF_8)) } }
     }
 
-    // Stimmungsbarometer fuer das Widget (5.95): Aktien (CNN, sonst die Gesamtstimmung, sonst der eigene Index),
-    // Krypto (alternative.me), die Gesamtstimmung und seit 0.77 alle weiteren Barometer der App als eigene Auswahl. art waehlt Beschriftung und Anbieter.
-    // Werte aelter als 24 Stunden bleiben weg.
+    // Sentiment barometer for the widget (5.95): stocks (CNN, otherwise the overall sentiment, otherwise the own index),
+    // crypto (alternative.me), the overall sentiment and since 0.77 all further barometers of the app as an own selection. art chooses label and provider.
+    // Values older than 24 hours are left out.
     private fun widgetStimmungen(): Map<String, app.tryfolio.data.WidgetStimmung> {
         val s = widgetStimmung
         val g = widgetGesamt?.takeIf { System.currentTimeMillis() - it.first < 24 * 3_600_000L }
@@ -960,7 +960,7 @@ class AppState(
         if (s == null && g == null && sorgen == null && putCall == null) return emptyMap()
         fun eintrag(art: String, wert: Double, stufe: app.tryfolio.engine.Stimmungsbarometer.Stufe): app.tryfolio.data.WidgetStimmung =
             app.tryfolio.data.WidgetStimmung(S.sbKachel(art), kotlin.math.round(wert).toInt().coerceIn(0, 100), S.sbStufe(stufe.ordinal), stufe.ordinal, S.sbAnbieter(art))
-        // Art, Wert und Stufe gehoeren zusammen, damit Barometer und Gesamtstimmung gleich behandelt werden
+        // Kind, value and level belong together, so that barometer and overall sentiment are treated the same
         val aktien = s?.cnn?.let { Triple("cnn", it.wert, it.stufe) } ?: g?.let { Triple("gesamt", it.second, app.tryfolio.engine.Stimmungsbarometer.stufe(it.second)) } ?: s?.aktien?.let { Triple("aktien", it.wert, it.stufe) }
         val aus = LinkedHashMap<String, app.tryfolio.data.WidgetStimmung>()
         g?.let { aus[app.tryfolio.data.WidgetDaten.STIMMUNG_GESAMT] = eintrag("gesamt", it.second, app.tryfolio.engine.Stimmungsbarometer.stufe(it.second)) }
@@ -975,22 +975,22 @@ class AppState(
         return aus
     }
 
-    // Werte des Widgets „Märkte“ mit dem Namen, der im Widget steht.
+    // Securities of the widget „Märkte“ with the name shown in the widget.
     private val WIDGET_MAERKTE = listOf(
         "^GDAXI" to "DAX", "^GSPC" to "S&P 500", "^NDX" to "Nasdaq 100", "^STOXX50E" to "Euro Stoxx 50", "GC=F" to "Gold", "BTC-EUR" to "Bitcoin",
     )
 
-    // Widgets neu zeichnen, wenn der Inhalt vollstaendig ist (auch beim Platzieren eines Widgets).
-    // [0.80] Solange die App vorn ist, sieht niemand die Widgets: dann nichts zeichnen, pause() zeichnet beim Verlassen mit dem
-    // neuesten Stand. Das Zeichnen aller Widgets (Globus, Karten) nahm sonst mitten im Scrollen Rechenzeit und Speicher.
+    // Redraw widgets when the content is complete (also when placing a widget).
+    // [0.80] As long as the app is in front, nobody sees the widgets: then draw nothing, pause() draws on leaving with the
+    // newest state. Drawing all widgets (globe, cards) otherwise took computing time and memory in the middle of scrolling.
     fun widgetsSchieben() {
         if (!app.tryfolio.plattform.Widgets.verfuegbar) return
         if (foreground) return
         runCatching { widgetDaten()?.let { app.tryfolio.plattform.Widgets.aktualisieren(it) } }
     }
 
-    // Beim Platzieren oder Einstellen eines Widgets: Tagesverlaeufe und Dividenden nachladen (wenn alt) und neu zeichnen;
-    // laeuft die App nicht im Vordergrund, vorher auch die Kurse holen.
+    // When placing or configuring a widget: reload intraday histories and dividends (if old) and redraw;
+    // if the app is not running in the foreground, fetch the prices first too.
     fun widgetsNachladen() {
         if (!app.tryfolio.plattform.Widgets.verfuegbar) return
         scope.launch {
@@ -1002,7 +1002,7 @@ class AppState(
         }
     }
 
-    // Fuer die Pruefung im Hintergrund: Kurse der Positionen und Widget-Werte holen, dann die Widgets neu zeichnen.
+    // For the check in the background: fetch prices of the positions and widget securities, then redraw the widgets.
     suspend fun widgetsAuffrischen() {
         if (!store.sperre.aktiv && !store.gesperrt.value) {
             market.track(account.value.positions.map { it.symbol } + widgetSymbole() + widgetEinzelSymbole() + app.tryfolio.plattform.Widgets.listenSymbole())
@@ -1012,23 +1012,23 @@ class AppState(
         widgetsSchieben()
     }
 
-    // ------------------------------------------------------------ App-Sperre
+    // ------------------------------------------------------------ App lock
 
-    // Die Oberflaeche ist gesperrt: beim Start mit eingerichteter Sperre und nach einer Minute im Hintergrund.
+    // The UI is locked: at startup with a configured lock and after one minute in the background.
     private val _gesperrt = MutableStateFlow(store.sperre.aktiv || store.schluesselVerloren)
     val gesperrt: StateFlow<Boolean> = _gesperrt.asStateFlow()
     private val _sperrArt = MutableStateFlow(store.sperre.art)
 
-    // PIN (app.tryfolio.data.Sperre.PIN) oder Passwort; null ohne Sperre.
+    // PIN (app.tryfolio.data.Sperre.PIN) or password; null without lock.
     val sperrArt: StateFlow<String?> = _sperrArt.asStateFlow()
     @Volatile private var fehlversuche = store.sperre.fehlversuche
     @Volatile private var wartenBis = store.sperre.wartenBis
     @Volatile private var imHintergrundSeit = 0L
 
-    // Noch so lange warten (ms), bevor die naechste Eingabe geprueft wird.
+    // Wait this much longer (ms) before the next input is checked.
     fun sperrWartezeit(): Long = (wartenBis - System.currentTimeMillis()).coerceAtLeast(0)
 
-    // Mit PIN oder Passwort entsperren; null bei Erfolg, sonst die Meldung. Ab dem fuenften Fehlversuch waechst die Wartezeit.
+    // Unlock with PIN or password; null on success, otherwise the message. From the fifth failed attempt the waiting time grows.
     suspend fun entsperren(geheimnis: String): String? {
         val warten = sperrWartezeit()
         if (warten > 0) return S.sperreWarten((warten + 999) / 1000)
@@ -1043,7 +1043,7 @@ class AppState(
         fehlversuche = 0
         wartenBis = 0L
         store.sperre.fehlversucheMerken(0, 0L)
-        // Rueckblicke jetzt entschluesselt neu lesen
+        // Read reviews again now, decrypted
         _rueckblicke.value = null
         _gesperrt.value = false
         syncTracked()
@@ -1053,7 +1053,7 @@ class AppState(
         return null
     }
 
-    // Sperre einschalten: Datenschluessel verpacken, dann das Konto verschluesselt speichern.
+    // Turn on lock: wrap the data key, then save the account encrypted.
     suspend fun sperreEinrichten(geheimnis: String, art: String): String? {
         if (!app.tryfolio.plattform.Krypto.verfuegbar) return S.sperreNurApp
         if (store.gesperrt.value) return S.sperreDatenFehlen
@@ -1062,7 +1062,7 @@ class AppState(
             withContext(Dispatchers.Default) { store.sperre.setzen(geheimnis, art, k) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { return S.exportFailed }
         if (!store.schuetzen(k)) {
-            // Nichts wurde halb verschluesselt: die eben angelegte Sperre wieder entfernen (sie bestand vorher nicht)
+            // Nothing was half encrypted: remove the just created lock again (it did not exist before)
             store.sperre.entfernen()
             return app.tryfolio.i18n.Ausbau085Texte.t("sperre.einrichtenFehler")
         }
@@ -1073,7 +1073,7 @@ class AppState(
         return null
     }
 
-    // PIN oder Passwort aendern: nur der Datenschluessel wird neu verpackt.
+    // Change PIN or password: only the data key is wrapped anew.
     suspend fun sperreAendern(alt: String, neu: String, art: String): String? {
         val k = withContext(Dispatchers.Default) { runCatching { store.sperre.oeffnen(alt) }.getOrNull() } ?: return S.sperreFalsch(0)
         try {
@@ -1084,10 +1084,10 @@ class AppState(
         return null
     }
 
-    // Ausstehende Aenderungen sofort schreiben (Desktop beim Schliessen).
+    // Write pending changes immediately (desktop when closing).
     suspend fun sichern() = store.sichern()
 
-    // Sperre ausschalten: erst unverschluesselt speichern, dann die Sperre loeschen.
+    // Turn off lock: first save unencrypted, then delete the lock.
     suspend fun sperreAusschalten(geheimnis: String): String? {
         withContext(Dispatchers.Default) { runCatching { store.sperre.oeffnen(geheimnis) }.getOrNull() } ?: return S.sperreFalsch(0)
         if (!store.freigeben()) return S.sperreSchreibFehler
@@ -1099,7 +1099,7 @@ class AppState(
         return null
     }
 
-    // PIN vergessen: verschluesselte Daten loeschen, neues Uebungsdepot, Sperre aus.
+    // PIN forgotten: delete encrypted data, new practice portfolio, lock off.
     suspend fun sperreZuruecksetzen() {
         store.verwerfen()
         store.sperre.entfernen()
@@ -1110,12 +1110,12 @@ class AppState(
         syncTracked()
     }
 
-    // Ende der Einrichtung: Startguthaben in Euro buchen, Name, Land, Waehrung und Handelszeiten merken.
+    // End of setup: book initial balance in euros, remember name, country, currency and trading hours.
     fun einrichten(e: app.tryfolio.ui.Einrichtung) {
         reset(e.kapitalEuro, announce = false)
         scope.launch {
-            // Ein PIN-Eintrag in den Einstellungen wird hier geloescht.
-            // Nach der Einrichtung einer neuen Installation folgt einmal die Kurzanleitung.
+            // A PIN entry in the settings is deleted here.
+            // After setting up a new installation the quick guide follows once.
             settings.update {
                 it.copy(
                     onboarded = true, ownerName = e.name, guidePending = true, land = e.land, waehrung = e.waehrung,
@@ -1126,10 +1126,10 @@ class AppState(
         }
     }
 
-    // Land, Waehrung und Handelszeiten setzen (Einrichtung und Profil).
+    // Set country, currency and trading hours (setup and profile).
     fun regionSetzen(land: String, waehrung: String, handelszeiten: String, von: Int, bis: Int) {
         scope.launch {
-            // Der eigene Steuersatz gehoert zum Land: ein Wechsel setzt ihn auf den Standard zurueck
+            // The own tax rate belongs to the country: a change resets it to the standard
             settings.update {
                 it.copy(
                     land = land, waehrung = waehrung,
@@ -1142,22 +1142,22 @@ class AppState(
         }
     }
 
-    // Eigener Steuersatz in Prozent fuer die einkommensabhaengigen Saetze des Landes; null = Standard des Landes.
+    // Own tax rate in percent for the income-dependent rates of the country; null = standard of the country.
     fun steuerSatzSetzen(prozent: Double?) {
         scope.launch { settings.update { it.copy(steuerSatz = prozent?.takeIf { p -> p.isFinite() && p in 0.0..100.0 } ?: -1.0) } }
     }
 
-    // Risikoloser Zins fuer die Bewertung von Optionsscheinen: der Einlagesatz.
+    // Risk-free interest rate for the valuation of warrants: the deposit rate.
     val riskFree: Double get() = (settingsFlow.value.interestPct / 100.0).coerceIn(0.0, 0.2)
 
-    // Aktuelle Kurse offener Wetten je Wette; ohne Eintrag gilt der gespeicherte Kurs.
+    // Current prices of open bets per bet; without an entry the stored price applies.
     private val _wettKurse = MutableStateFlow<Map<String, Double>>(emptyMap())
     val wettKurse: StateFlow<Map<String, Double>> = _wettKurse.asStateFlow()
 
     val valuation: StateFlow<Valuation> =
         combine(store.account, quotes, market.altKurse, settingsFlow, _wettKurse) { acc, frisch, alt, s, wk ->
-            // Bis der frische Kurs da ist, zaehlt der gespeicherte des letzten Starts (0.80), nie der Einstandswert. Der frische
-            // gilt, sobald er einen gueltigen Preis hat (Optionen liefern am Wochenende Kurse ohne Preis).
+            // Until the fresh price is there, the stored one from the last start counts (0.80), never the cost basis. The fresh one
+            // applies as soon as it has a valid price (options deliver quotes without a price on weekends).
             val q = if (alt.isEmpty()) frisch else {
                 fun gueltig(x: app.tryfolio.data.Quote?) = x?.price?.let { it.isFinite() && it > 0 } == true
                 alt.mapValues { it.value.quote } + frisch.filter { (k, f) -> gueltig(f) || !gueltig(alt[k]?.quote) }
@@ -1171,9 +1171,9 @@ class AppState(
 
     fun clearToast() { _toast.value = null }
 
-    // Anzeige auf die naechste Waehrung schalten, in der Reihenfolge der Einstellung (Fmt.stufen; Vorgabe: gewaehlte,
-    // US-Dollar, Euro, wieder die gewaehlte). Ohne Kurs wird er zuerst geladen; gelingt das nicht, wird die Waehrung
-    // uebersprungen.
+    // Switch the display to the next currency, in the order of the setting (Fmt.stufen; default: chosen,
+    // US dollar, euro, the chosen one again). Without a rate it is loaded first; if that fails, the currency is
+    // skipped.
     fun waehrungUmschalten() {
         scope.launch {
             val stufen = Fmt.stufen
@@ -1190,14 +1190,14 @@ class AppState(
         }
     }
 
-    // Stufe der Anzeige setzen und merken (0 = gewaehlte Waehrung).
+    // Set and remember the level of the display (0 = chosen currency).
     fun waehrungStufe(n: Int) {
         Fmt.stufe = n
         val kurs = Fmt.usdJeEuro
         scope.launch { settings.update { it.copy(anzeigeStufe = n, anzeigeUsd = Fmt.stufen.getOrNull(n) == "USD", usdJeEuro = if (kurs > 0) kurs else it.usdJeEuro) } }
     }
 
-    // 5.92: Waehrungen beim Antippen und alle Wechselkurse fuer die Anzeige
+    // 5.92: currencies on tapping and all exchange rates for the display
     init {
         scope.launch {
             settingsFlow.map { it.waehrungFolge }.distinctUntilChanged().collect {
@@ -1207,7 +1207,7 @@ class AppState(
         scope.launch { market.fxKurse.collect { Fmt.kurse = it } }
     }
 
-    // Eigene Folge speichern; die Anzeige springt auf die erste Stufe der neuen Folge.
+    // Save own sequence; the display jumps to the first level of the new sequence.
     fun waehrungFolgeSetzen(folge: List<String>) {
         val text = app.tryfolio.engine.Waehrungsfolge.schreiben(folge)
         Fmt.folge = app.tryfolio.engine.Waehrungsfolge.lesen(text)
@@ -1218,7 +1218,7 @@ class AppState(
         }
     }
 
-    // Neue gewaehlte Waehrung: in einer eigenen Folge kommt sie nach vorn, wenn sie fehlt; angezeigt wird sie sofort.
+    // New chosen currency: in an own sequence it comes to the front if missing; it is displayed immediately.
     fun hauptwaehrungSetzen(waehrung: String) {
         val s = settingsFlow.value
         val folge = app.tryfolio.engine.Waehrungsfolge.mitBasis(app.tryfolio.engine.Waehrungsfolge.lesen(s.waehrungFolge), waehrung)
@@ -1229,7 +1229,7 @@ class AppState(
         scope.launch { settings.update { it.copy(waehrungFolge = app.tryfolio.engine.Waehrungsfolge.schreiben(folge), anzeigeStufe = stufe) } }
     }
 
-    // Land im Profil wechseln: die Hauptwaehrung folgt dem Land, solange sie die des bisherigen Landes war.
+    // Change country in the profile: the main currency follows the country as long as it was that of the previous country.
     fun landWechseln(neu: String) {
         val s = settingsFlow.value
         val waehrung = app.tryfolio.engine.Landwechsel.waehrung(s.land, neu, s.waehrung)
@@ -1242,7 +1242,7 @@ class AppState(
         scope.launch { settings.update { it.copy(waehrungFolge = app.tryfolio.engine.Waehrungsfolge.schreiben(folge), anzeigeStufe = stufe) } }
     }
 
-    // 5.92: Dividenden einer Position wiederanlegen (true/false) oder der Einstellung folgen (null).
+    // 5.92: reinvest dividends of a position (true/false) or follow the setting (null).
     fun wiederanlageSetzen(symbol: String, an: Boolean?) {
         store.update { a -> a.copy(wiederanlage = if (an == null) a.wiederanlage - symbol else a.wiederanlage + (symbol to an)) }
     }
@@ -1253,7 +1253,7 @@ class AppState(
     @Volatile private var foreground = false
     val imVordergrund: Boolean get() = foreground
 
-    // Live-Strom (Finnhub): Vordergrund und offene Wertpapierseiten (die zuletzt geoeffnete zuerst in der Auswahl)
+    // Live stream (Finnhub): foreground and open security pages (the last opened first in the selection)
     private val stromVordergrund = MutableStateFlow(false)
     private val stromSeiten = MutableStateFlow<List<String>>(emptyList())
 
@@ -1264,16 +1264,16 @@ class AppState(
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
-        // Quellen-Buendel und Gesundheitszaehler der Datenquellen (seit 5.92)
+        // Source bundle and health counter of the data sources (since 5.92)
         app.tryfolio.market.Quellen.starten(store.ordner, scope)
-        // Ein frueher aus dem Netz geholtes Datenbuendel entfernen: es gelten die mitgelieferten Dateien
+        // Remove a data bundle previously fetched from the network: the bundled files apply
         app.tryfolio.market.Daten.aufraeumen(store.ordner)
-        // Transkripte: nur den Stand auf dem Geraet lesen, importiert wird erst mit der Datei des Nutzers (transkriptDateiImport)
+        // Transcripts: only read the state on the device, importing happens only with the user's file (transkriptDateiImport)
         app.tryfolio.market.TranskriptPaket.starten(store.ordner)
-        // Rueckwaertssuche "In welchen ETFs": der gespeicherte Stand der selbst geholten Positionen
+        // Reverse search "In welchen ETFs": the stored state of the self-fetched positions
         app.tryfolio.market.EtfRueckwaertsAbruf.starten(store.ordner)
-        // Datenpflege: Bestaende und Insider von selbst aktuell halten (erst nach dem Start, im Vordergrund, hoechstens alle 30 Minuten
-        // ein Lauf; die Wartezeiten je Anleger und Wert stehen in engine/Datenstand13f und engine/Datenstand)
+        // Data maintenance: keep holdings and insiders up to date by itself (only after startup, in the foreground, at most one run
+        // every 30 minutes; the waiting times per investor and security are in engine/Datenstand13f and engine/Datenstand)
         scope.launch {
             delay(app.tryfolio.engine.Datenstand.START_VERZOEGERUNG_MS * 2)
             while (isActive) {
@@ -1281,23 +1281,23 @@ class AppState(
                 delay(30 * 60_000L)
             }
         }
-        // Letzter Stand der Prognoselisten fuer sofortiges Anzeigen beim Oeffnen
+        // Last state of the forecast lists for immediate display on opening
         prognose.ordner = java.io.File(store.ordner, "prognose")
         syncTracked()
-        // War die Kontodatei beim Start nicht lesbar (Store.erneutLesen), kommt das Konto erst spaeter: dann Kurse nachziehen, und ohne
-        // Datenschluessel den Sperrbildschirm mit seinem Ausweg zeigen
+        // If the account file was not readable at startup (Store.erneutLesen), the account comes only later: then update prices, and without
+        // a data key show the lock screen with its way out
         if (store.error.value == "LOAD_BLOCKED") scope.launch {
             store.error.first { it != "LOAD_BLOCKED" }
             if (store.schluesselVerloren) _gesperrt.value = true
             syncTracked()
         }
-        // Live-Strom: nur mit Schluessel, im Vordergrund und mit sichtbaren Werten (offene Seite, Depot, Beobachtungsliste)
+        // Live stream: only with a key, in the foreground and with visible securities (open page, portfolio, watchlist)
         scope.launch {
             combine(settingsFlow.map { it.keyFinnhub.trim() }.distinctUntilChanged(), stromVordergrund, stromSeiten, store.account) { k, v, seiten, acc ->
                 Triple(k, v, app.tryfolio.market.FinnhubStrom.auswaehlen(seiten, acc.positions.filter { !it.isDerivative }.map { it.symbol }, acc.watchlist))
             }.collect { (k, v, abos) -> market.strom.setzen(k, v, abos) }
         }
-        // Yahoo-Strom: nur mit Schalter (ab Werk aus), im Vordergrund und mit sichtbaren Werten
+        // Yahoo stream: only with a switch (off by default), in the foreground and with visible securities
         scope.launch {
             combine(settingsFlow.map { it.yahooStrom }.distinctUntilChanged(), stromVordergrund, stromSeiten, store.account) { an, v, seiten, acc ->
                 Triple(an, v, app.tryfolio.market.YahooStrom.auswaehlen(seiten, acc.positions.filter { !it.isDerivative }.map { it.symbol }, acc.watchlist, { market.dataSymbol(it) }))
@@ -1312,7 +1312,7 @@ class AppState(
         scope.launch {
             store.account.collect { acc ->
                 syncTracked()
-                // Den groessten Rueckgang aus der Kurve rechnen, damit auch das Widget ihn kennt
+                // Compute the largest drawdown from the curve, so that the widget knows it too
                 val jetzt = System.currentTimeMillis()
                 if (acc.positions.isNotEmpty() && (rueckgangStand(acc) == null || jetzt - rueckgangAm > 30 * 60_000L) && jetzt - rueckgangVersuch > 600_000L) {
                     rueckgangVersuch = jetzt
@@ -1320,9 +1320,9 @@ class AppState(
                 }
             }
         }
-        // Widgets auf dem Startbildschirm: Tagesverlaeufe und Dividenden laedt die App nach, wenn sie alt sind. Gezeichnet wird
-        // erst beim Verlassen der App (pause): Solange sie vorn ist, sieht niemand die Widgets, und das Zeichnen aller Widgets
-        // (Globus, Karten) alle 30 Sekunden kostete so viel Rechenzeit und Speicher, dass die Seiten beim Scrollen stockten
+        // Widgets on the home screen: the app reloads intraday histories and dividends if they are old. Drawing happens
+        // only on leaving the app (pause): as long as it is in front, nobody sees the widgets, and drawing all widgets
+        // (globe, cards) every 30 seconds cost so much computing time and memory that the pages stuttered when scrolling
         scope.launch {
             while (isActive) {
                 if (foreground) runCatching { widgetZusatzLaden() }
@@ -1338,7 +1338,7 @@ class AppState(
                 if (foreground) market.startPolling(seconds * 1000L)
             }
         }
-        // Ein Klick auf eine Mitteilung mit Ziel (Tagesrueckblick) oeffnet die Seite (Desktop; Android traegt das Ziel selbst)
+        // A click on a notification with a target (daily review) opens the page (desktop; Android carries the target itself)
         notifier?.beiZiel = { springeZu(it) }
         scope.launch {
             settingsFlow.map { it.notifications }.distinctUntilChanged().collect { notifier?.enabled = it }
@@ -1363,22 +1363,22 @@ class AppState(
             }
         }
         scope.launch {
-            // Schlagzeilen fuer die Karte „News“ (Zahl der neuen) und Mitteilungen: beim Start und alle fuenf Minuten im Vordergrund
+            // Headlines for the card „News“ (number of new ones) and notifications: at startup and every five minutes in the foreground
             while (isActive) {
                 if (foreground) runCatching { newsLaden(ohneAbruf = Rss.NUR_ANSICHT); newsMelden(); newsWertMelden() }
-                // Tagesrueckblick am Abend
+                // Daily review in the evening
                 if (foreground) runCatching { rueckblickPruefen() }
                 if (foreground) runCatching { weltMeldungPruefen() }
                 delay(5 * 60_000L)
             }
         }
         scope.launch {
-            // Tagesrueckblick zur gewaehlten Uhrzeit, auch im Hintergrund, solange die App laeuft
+            // Daily review at the chosen time, also in the background while the app is running
             settingsFlow.map { it.tagesrueckblick to it.rueckblickMinute }.distinctUntilChanged().collectLatest { (an, ab) ->
                 if (!an) return@collectLatest
                 while (true) {
                     val ziel = app.tryfolio.engine.Tagesrueckblick.naechsteAusfuehrung(System.currentTimeMillis(), ab)
-                    // In kurzen Schritten warten, damit es nach einem Ruhezustand stimmt
+                    // Wait in short steps, so that it is correct after a sleep state
                     while (System.currentTimeMillis() < ziel) delay(minOf(60_000L, ziel - System.currentTimeMillis()))
                     for (versuch in 0 until 6) {
                         runCatching { rueckblickPruefen() }
@@ -1389,7 +1389,7 @@ class AppState(
             }
         }
         scope.launch {
-            // Copytrading: neue Meldungen gefolgter Abgeordneter und Investoren, beim Start und alle sechs Stunden
+            // Copytrading: new filings of followed representatives and investors, at startup and every six hours
             delay(20_000)
             while (isActive) {
                 if (foreground) {
@@ -1399,7 +1399,7 @@ class AppState(
             }
         }
         scope.launch {
-            // Neue Fassung der App: einmal am Tag; jede Stunde nachsehen, ob die Abfrage faellig ist
+            // New version of the app: once a day; check every hour whether the query is due
             delay(30_000)
             while (isActive) {
                 if (foreground) runCatching { updatePruefen() }
@@ -1407,7 +1407,7 @@ class AppState(
             }
         }
         scope.launch {
-            // Prediction Markets: Kurse und Aufloesung offener Wetten, beim Start und alle fuenf Minuten
+            // Prediction Markets: prices and resolution of open bets, at startup and every five minutes
             delay(15_000)
             while (isActive) {
                 if (foreground && store.account.value.wetten.any { it.offen }) runCatching { wettenPruefen() }
@@ -1415,8 +1415,8 @@ class AppState(
             }
         }
         scope.launch {
-            // Firmendaten (Website, Logo) der Depotwerte und der Merkliste nachladen, damit auch noch nie geoeffnete
-            // Werte in den Listen ihr Logo zeigen; nacheinander und mit Abstand
+            // Reload company data (website, logo) of the portfolio securities and the watchlist, so that even never opened
+            // securities show their logo in the lists; one after another and spaced
             delay(25_000)
             val a = store.account.value
             val werte = (a.positions.map { it.symbol to it.name } + a.watchlist.map { it to (Symbols.find(it)?.name ?: it) })
@@ -1426,8 +1426,8 @@ class AppState(
                 if (foreground) runCatching { companyInfoFor(s, n) }
                 delay(1_500)
             }
-            // Verzoegerte deutsche Notierungen im Depot und auf der Merkliste: gleiche Notierungen mit Echtzeitkursen
-            // suchen, damit Kurs und Tageschart nicht eine Viertelstunde hinterherlaufen
+            // Delayed German listings in the portfolio and on the watchlist: look for equivalent listings with real-time
+            // prices, so that price and intraday chart do not lag a quarter of an hour behind
             val verzoegert = (a.positions.map { it.symbol to it.name } + a.watchlist.map { it to (Symbols.find(it)?.name ?: it) })
                 .distinctBy { it.first }.filter { (s, _) -> app.tryfolio.market.Zweitnotiz.verzoegert(s) && Symbols.typeOf(s) == AssetType.STOCK }
             for ((s, n) in verzoegert.take(40)) {
@@ -1436,7 +1436,7 @@ class AppState(
             }
         }
         scope.launch {
-            // EZB-Einlagesatz einmal am Tag nachladen
+            // Reload the ECB deposit rate once a day
             while (isActive) {
                 if (foreground) runCatching { refreshEcb() }
                 delay(6 * 3_600_000L)
@@ -1444,8 +1444,8 @@ class AppState(
         }
     }
 
-    // [0.88] Abgleich ueber einen Ordner (engine/AbgleichLauf.kt): beim Fortsetzen und alle zehn Minuten lesen, nach Aenderungen und beim
-    // Verlassen schreiben. Ohne eingerichteten Ordner tut nichts davon etwas.
+    // [0.88] Sync via a folder (engine/AbgleichLauf.kt): read on resume and every ten minutes, write after changes and on
+    // leaving. Without a configured folder none of this does anything.
     val abgleich: app.tryfolio.engine.AbgleichLauf by lazy {
         app.tryfolio.engine.AbgleichLauf(
             AbgleichGeraetAppState(this),
@@ -1478,13 +1478,13 @@ class AppState(
         foreground = true
         if (app.tryfolio.plattform.AbgleichPlattform.verfuegbar) scope.launch { if (abgleich.eingerichtet) runCatching { abgleich.abgleichen() } }
         stromVordergrund.value = true
-        // App-Sperre: nach einer Minute im Hintergrund wieder sperren (die Daten bleiben im Speicher entschluesselt)
+        // App lock: lock again after one minute in the background (the data stays decrypted in memory)
         val weg = imHintergrundSeit
         if (store.sperre.aktiv && weg > 0 && System.currentTimeMillis() - weg > SPERRE_NACH_MS) _gesperrt.value = true
         market.startPolling(settingsFlow.value.refreshSeconds * 1000L)
-        // Beim Start ist die App noch nicht im Vordergrund, wenn die Tagesschleife anlaeuft
+        // At startup the app is not yet in the foreground when the daily loop starts
         scope.launch { runCatching { refreshEcb() } }
-        // Schluessel, die bei gesperrtem Geraet nicht lesbar waren, jetzt erneut lesen und alte Klartexte uebernehmen
+        // Now read again the keys that were not readable with a locked device, and take over old plain texts
         scope.launch { runCatching { settings.tresorNeuLesen(); schluesselUebernehmen() } }
     }
 
@@ -1492,16 +1492,16 @@ class AppState(
         foreground = false
         if (app.tryfolio.plattform.AbgleichPlattform.verfuegbar) scope.launch { if (abgleich.eingerichtet) runCatching { abgleich.schreiben() } }
         stromVordergrund.value = false
-        // Im Hintergrund zeichnen, nicht im Hauptthread beim Verlassen der App
+        // Draw in the background, not in the main thread when leaving the app
         scope.launch { widgetsSchieben() }
         imHintergrundSeit = System.currentTimeMillis()
         market.stopPolling()
-        // Letzten Stand der Kurse sofort ablegen, damit der naechste Start ihn zeigt
+        // Store the last state of the prices immediately, so that the next start shows it
         market.beimPause()
     }
 
-    // Preisalarme bei geschlossener App (Android, etwa alle 30 Minuten mit den Nachrichten): nur wenn Alarme gesetzt
-    // sind, mit den Kursen einer Sammelabfrage (hoechstens eine Minute alt). Im Vordergrund prueft der Takt.
+    // Price alerts with the app closed (Android, about every 30 minutes with the news): only if alerts are
+    // set, with the prices of a batch query (at most one minute old). In the foreground the ticker checks.
     suspend fun alarmeImHintergrund() {
         if (foreground || store.gesperrt.value) return
         val s = runCatching { settings.flow.first() }.getOrDefault(settingsFlow.value)
@@ -1529,8 +1529,8 @@ class AppState(
         erinnerungenPruefen(jetzt, takt = false)
     }
 
-    // Weitere Alarmarten (0.76): Schnitt, Volumen, Ex-Tag, Insider-Kauf. Hoechstens alle zwei Minuten, mit den
-    // Kerzen und dem Profil aus dem Zwischenspeicher; ohne Meldung bleibt die Buchung unberuehrt.
+    // Further alert types (0.76): average, volume, ex-date, insider purchase. At most every two minutes, with the
+    // candles and the profile from the cache; without a notification the booking stays untouched.
     private var alarmartenZuletzt = 0L
     private val alarmartenLaeuft = java.util.concurrent.atomic.AtomicBoolean(false)
     private val insiderAlarmAbruf = ConcurrentHashMap<String, Long>()
@@ -1566,11 +1566,11 @@ class AppState(
         }
     }
 
-    // ------------------------------------------------------------ Radar, Erinnerungen und Aktionen der Mitteilung (0.88)
+    // ------------------------------------------------------------ Radar, reminders and actions of the notification (0.88)
 
     private fun alarmEinst(): AlarmEinstellung = AlarmEinstellung.lesen(settingsFlow.value.alarmEinst)
 
-    // Bei geschlossener App kann settingsFlow noch den Stand vom Start tragen: dann gilt der gespeicherte
+    // With the app closed, settingsFlow may still carry the state from startup: then the stored one applies
     private suspend fun alarmEinstFrisch(): AlarmEinstellung =
         runCatching { AlarmEinstellung.lesen(settings.flow.first().alarmEinst) }.getOrElse { alarmEinst() }
 
@@ -1581,8 +1581,8 @@ class AppState(
     private var radarZuletzt = 0L
     private val radarLaeuft = AtomicBoolean(false)
 
-    // Radar der Merkliste: Werte der Merkliste ohne eigenen Sigma-Alarm, die heute die Schwellen der gewaehlten Stufe erreichen.
-    // Erst die Prozentschwelle am Kurs, nur fuer die Treffer Kerzen fuer die uebliche Schwankung. Einmal je Wert und Handelstag.
+    // Radar of the watchlist: securities of the watchlist without an own sigma alert that reach the thresholds of the chosen level today.
+    // First the percent threshold on the price, only for the hits candles for the usual fluctuation. Once per security and trading day.
     private suspend fun radarPruefen(now: Long, q: Map<String, Quote>, takt: Boolean = true) {
         if (store.gesperrt.value || q.isEmpty()) return
         val e = alarmEinstFrisch()
@@ -1631,8 +1631,8 @@ class AppState(
     private var erinnerungZuletzt = 0L
     private val erinnerungLaeuft = AtomicBoolean(false)
 
-    // Erinnerungen an Boersengaenge (Preisfestsetzung heute, ab 100 Mio. Dollar) und Makrotermine (Fed, EZB, US-Inflation) zur
-    // gewaehlten Uhrzeit. Jede Erinnerung kommt einmal; Schluessel merkt AlarmEinstellung.erinnert.
+    // Reminders of IPOs (pricing today, from 100 million dollars) and macro dates (Fed, ECB, US inflation) at the
+    // chosen time. Every reminder comes once; AlarmEinstellung.erinnert remembers keys.
     private suspend fun erinnerungenPruefen(now: Long, takt: Boolean = true) {
         if (store.gesperrt.value) return
         val e = alarmEinstFrisch()
@@ -1681,7 +1681,7 @@ class AppState(
         }
     }
 
-    // Aktionen der Mitteilung (Android): Wert zwei Stunden zurueckstellen, stumm stellen, Art pausieren, Kursalarm wieder scharf stellen
+    // Actions of the notification (Android): snooze security for two hours, mute, pause type, re-arm price alert
     suspend fun alarmZurueckstellen(symbol: String, minuten: Int = AlarmEinstellung.ZURUECK_MIN) =
         alarmEinstAendern { it.zurueckgestellt(symbol, System.currentTimeMillis(), minuten) }
 
@@ -1693,7 +1693,7 @@ class AppState(
         store.update { it.copy(alerts = AlarmAktionen.pausieren(it.alerts, symbol, art, pause)) }
     }
 
-    // Neuer Kursalarm 5 Prozent weiter in die gemeldete Richtung; false, wenn es ihn schon gibt
+    // New price alert 5 percent further in the reported direction; false if it already exists
     fun markeWiederScharf(symbol: String, name: String, marke: Double, ueber: Boolean): Boolean {
         if (symbol.isBlank() || !marke.isFinite() || marke <= 0) return false
         val neu = AlarmAktionen.neueMarke(marke, ueber)
@@ -1704,7 +1704,7 @@ class AppState(
             if (acc.alerts.any { it.symbol == symbol && it.art.isEmpty() && it.tagesProzent <= 0 && kotlin.math.abs(it.target - neu) < 1e-9 }) acc
             else {
                 gesetzt = true
-                // Die gemeldete, ausgeloeste Marke geht in der neuen auf
+                // The reported, triggered mark is absorbed into the new one
                 val rest = acc.alerts.filterNot { it.symbol == symbol && it.art.isEmpty() && it.tagesProzent <= 0 && it.ausgeloestAm > 0L && kotlin.math.abs(it.target - marke) < 1e-9 }
                 acc.copy(alerts = rest + PriceAlert(Trading.newId("alert", now), symbol, name, neu, above = ueber, createdAt = now, referencePrice = kurs))
             }
@@ -1712,8 +1712,8 @@ class AppState(
         return gesetzt
     }
 
-    // Ausgeloeste Kursmarke wieder scharf stellen (Blatt der Glocke); false, wenn der Kurs schon jenseits der Marke liegt, denn dann
-    // meldete sie sofort wieder (das Blatt sagt es unter den Marken)
+    // Re-arm a triggered price mark (sheet of the bell); false if the price is already beyond the mark, because then
+    // it would report again immediately (the sheet says so below the marks)
     fun markeScharfStellen(id: String): Boolean {
         val a = account.value.alerts.firstOrNull { it.id == id && it.ausgeloestAm > 0L } ?: return false
         val kurs = quotes.value[a.symbol]?.price ?: 0.0
@@ -1723,12 +1723,12 @@ class AppState(
         return true
     }
 
-    // „Auch in der Ruhezeit melden“ fuer alle Alarme eines Werts
+    // „Auch in der Ruhezeit melden“ for all alerts of a security
     fun zeitkritischSetzen(symbol: String, an: Boolean) {
         store.update { it.copy(alerts = AlarmAktionen.zeitkritischSetzen(it.alerts, symbol, an)) }
     }
 
-    // Schwelle der ungewoehnlichen Bewegung eines Werts auf eine Stufe setzen (schaltet die Art ein, wenn sie fehlt)
+    // Set the threshold of the unusual move of a security to a level (turns the type on if missing)
     fun sigmaStufeSetzen(symbol: String, name: String, stufe: SigmaAlarm.Stufe) {
         if (symbol.isBlank()) return
         val now = System.currentTimeMillis()
@@ -1746,7 +1746,7 @@ class AppState(
         }
     }
 
-    // Abkuehlzeit (Minuten, 0 = einmal je Tag) der Tagesbewegung oder ungewoehnlichen Bewegung eines Werts
+    // Cool-down time (minutes, 0 = once per day) of the daily move or unusual move of a security
     fun abkuehlSetzen(symbol: String, art: String, minuten: Int) {
         store.update { acc ->
             acc.copy(alerts = acc.alerts.map {
@@ -1755,7 +1755,7 @@ class AppState(
         }
     }
 
-    // Bezug einer Alarm-Mitteilung fuer Kanal und Aktionen (Android)
+    // Reference of an alert notification for channel and actions (Android)
     private fun bezugFuer(t: Transaction): AlarmBezug? {
         if (t.symbol.isBlank()) return null
         val art = AlarmAktionen.artZuTag(t.tag)
@@ -1765,7 +1765,7 @@ class AppState(
         return AlarmBezug(t.symbol, t.title, art, t.extra, t.tag == "ALERT_ABOVE", AlarmAktionen.zeitkritisch(alarme, t.symbol), aktionen)
     }
 
-    // Mitteilung zu Radar, ungewoehnlicher Bewegung, Boersengang und Makrotermin
+    // Notification on radar, unusual move, IPO and macro date
     private fun eigeneMeldung(n: Notifier, t: Transaction) {
         val deu = I18n.lang == Lang.DE
         val text = AlarmRadar0812Texte.buchung(deu, t.tag, Fmt.signedPct(t.extra), t.subtitle, Fmt.priceEuro(t.price)).orEmpty()
@@ -1776,7 +1776,7 @@ class AppState(
         }
     }
 
-    // Abrufe fuer Analysten und 8-K-Warnzeichen: nach einem Versuch (auch einem gescheiterten) frueestens in 30 Minuten wieder
+    // Fetches for analysts and 8-K warning signs: after an attempt (also a failed one) again in 30 minutes at the earliest
     private val artAbruf = ConcurrentHashMap<String, Long>()
 
     private fun abrufErlaubt(a: PriceAlert, now: Long): Boolean {
@@ -1796,27 +1796,27 @@ class AppState(
         var achtK: List<String>? = null
         var regelLage: app.tryfolio.engine.RegelGlocke.Lage? = null
         var streuung: Double? = null
-        // Regel des Strategietests: hoechstens einmal je Handelstag und Wert, aus den zwischengespeicherten Tageskerzen
-        // (bis zehn Jahre); die Kerze von heute zaehlt noch nicht
+        // Rule of the strategy test: at most once per trading day and security, from the cached daily candles
+        // (up to ten years); today's candle does not count yet
         if (app.tryfolio.engine.RegelGlocke.istArt(a.art) && a.gemeldetAm != heute && abrufErlaubt(a, now)) {
             app.tryfolio.engine.RegelGlocke.regel(a.art)?.let { r ->
                 val kerzen = dailyCloses(a.symbol).filter { Trading.handelstag(it.t) < heute }
                 regelLage = withContext(Dispatchers.Default) { app.tryfolio.engine.RegelGlocke.lage(kerzen, r) }
             }
         }
-        // Stichwort-Alarm des Volltext-Weckers: eine Anfrage je Stichwort und Handelstag
+        // Keyword alert of the full-text alarm: one request per keyword and trading day
         var volltext: List<app.tryfolio.market.Volltextwecker.Treffer>? = null
         if (app.tryfolio.market.Volltextwecker.istArt(a.art) && a.gemeldetAm != heute && abrufErlaubt(a, now)) {
             volltext = volltextTreffer(a)
         }
         when (a.art) {
             app.tryfolio.engine.Alarmarten.SCHNITT, app.tryfolio.engine.Alarmarten.VOLUMEN -> {
-                // Abgeschlossene Tage: die Kerze von heute zaehlt noch nicht
+                // Completed days: today's candle does not count yet
                 val kerzen = market.candles(a.symbol, Range.Y1).filter { Trading.handelstag(it.t) < heute }
                 schnitt = app.tryfolio.engine.Alarmarten.schnitt(kerzen.map { it.close })
                 normal = app.tryfolio.engine.Alarmarten.normalVolumen(kerzen)
             }
-            // Ungewoehnliche Bewegung: uebliche Tagesschwankung aus den abgeschlossenen Tageskerzen des letzten Jahres
+            // Unusual move: usual daily fluctuation from the completed daily candles of the last year
             app.tryfolio.engine.Alarmarten.SIGMA ->
                 streuung = SigmaAlarm.streuung(market.candles(a.symbol, Range.Y1).filter { Trading.handelstag(it.t) < heute }.map { it.close })
             app.tryfolio.engine.Alarmarten.EXDIV ->
@@ -1828,11 +1828,11 @@ class AppState(
                 }
                 insider = _sec.value?.geschaefte.orEmpty()
             }
-            // Quartalszahlen: Termin aus dem Profil im Zwischenspeicher, wie der Ex-Tag
+            // Quarterly figures: date from the profile in the cache, like the ex-date
             app.tryfolio.engine.Alarmarten.QUARTAL ->
                 quartalTag = profileFor(a.symbol)?.earningsDate?.takeIf { it > 0 }?.let { it / 86_400_000L }
-            // Analystenurteile und 8-K-Warnzeichen: hoechstens einmal je Handelstag und Wert (gemeldetAm ist der Tag der
-            // letzten Pruefung), die Abrufe haben zusaetzlich ihre eigenen Zwischenspeicher
+            // Analyst ratings and 8-K warning signs: at most once per trading day and security (gemeldetAm is the day of the
+            // last check), the fetches additionally have their own caches
             app.tryfolio.engine.Alarmarten.ANALYST -> if (a.gemeldetAm != heute && abrufErlaubt(a, now)) {
                 analyst = runCatching { market.analysten(a.symbol) }.getOrNull()?.urteile
             }
@@ -1870,7 +1870,7 @@ class AppState(
         market.track(symbols)
     }
 
-    // ------------------------------------------------------------ EZB-Zins
+    // ------------------------------------------------------------ ECB rate
 
     suspend fun refreshEcb(force: Boolean = false) {
         val s = settingsFlow.value
@@ -1880,26 +1880,26 @@ class AppState(
         settings.update { it.copy(ecbBps = bps, ecbFetchedAt = System.currentTimeMillis(), ecbSince = r.since) }
     }
 
-    // ------------------------------------------------------------ Taktgeber
+    // ------------------------------------------------------------ Ticker
 
     private val dividendCache = ConcurrentHashMap<String, Pair<Long, List<MarketApi.DividendEvent>>>()
 
-    // Zeitpunkt des letzten Abrufs der Zinskurven fuer Anleihen im Depot
+    // Time of the last fetch of the yield curves for bonds in the portfolio
     @Volatile private var anleihenAbruf = 0L
 
-    // [3011] Sparplaene der nicht aktiven Depots: letzter Lauf und deren Symbole (fuer die Kurse)
+    // [3011] Savings plans of the inactive portfolios: last run and their symbols (for the prices)
     @Volatile private var andereDepotsAbruf = 0L
     @Volatile private var anderePlanSymbole: Set<String> = emptySet()
 
-    // Laeuft alle paar Sekunden: Orders, Knock-outs, Sparplaene, Zinsen, Dividenden, Alarme, Verlauf.
+    // Runs every few seconds: orders, knock-outs, savings plans, interest, dividends, alerts, history.
     private suspend fun tick() {
-        // Verschluesselt und noch nicht entsperrt: nichts buchen, nichts weiterzaehlen
+        // Encrypted and not yet unlocked: book nothing, count nothing further
         if (store.gesperrt.value) return
-        // Solange broker gefuellt ist (Bereinigung beim Start noch offen), bucht das Uebungsdepot nicht.
+        // As long as broker is filled (cleanup at startup still open), the practice portfolio does not book.
         if (settingsFlow.value.broker.isNotBlank()) return
         val q = quotes.value
         if (q.isEmpty()) return
-        // Die Art eines Werts (Aktie, Fonds) kommt aus dem Katalog; Orders und Verkaeufe brauchen sie von Beginn an.
+        // The kind of a security (stock, fund) comes from the catalog; orders and sales need it from the beginning.
         if (app.tryfolio.market.Catalog.loaded() == null) withContext(Dispatchers.IO) { app.tryfolio.market.Catalog.get() }
         val now = System.currentTimeMillis()
         val s = settingsFlow.value
@@ -1908,16 +1908,16 @@ class AppState(
         val rate = riskFree
         val dividends = collectDividends(now)
         val splits = collectSplits(now)
-        // Tagesschluesse fuer Tage ohne laufende App (Faktor-Tageswechsel, Knock-out, Verfall von Optionsscheinen)
+        // Daily closes for days without a running app (factor day change, knock-out, expiry of warrants)
         val schluesse = Trading.schluesseNoetig(account.value, now).associateWith { dailyCloses(it) }.filterValues { it.isNotEmpty() }
-        // Nach einer Pause die verpasste Zeit mit Kerzen nachspielen. Ohne frischen Kurs (kein Netz) wartet das, und der
-        // Takt bucht solange weder Einzahlung noch Orders noch Sparplaene.
+        // After a pause, replay the missed time with candles. Without a fresh price (no network) this waits, and the
+        // ticker books neither deposit nor orders nor savings plans meanwhile.
         val netz = q.values.any { !Symbols.istAnleihe(it.symbol) && Trading.isQuoteFresh(it, now) }
         val pause = app.tryfolio.engine.Nachholen.noetig(account.value, now)
         val nachhol = if (pause && netz) nachholDaten(account.value, now, q) else null
         val wartet = pause && !netz
 
-        // Zinskurven der Anleihen im Depot laden und alle sechs Stunden auffrischen (zinskurven() haelt selbst 24 Stunden)
+        // Load yield curves of the bonds in the portfolio and refresh every six hours (zinskurven() itself holds 24 hours)
         if (app.tryfolio.engine.Anleihen.hatAnleihen(account.value) && (zinsStand.value == null || now - anleihenAbruf > 6 * 3_600_000L)) {
             anleihenAbruf = now
             scope.launch { runCatching { zinskurven() } }
@@ -1932,28 +1932,28 @@ class AppState(
                 a = app.tryfolio.engine.Splits.anwenden(a, sym, q[sym]?.name ?: sym, sp, Trading.newId("tx", now))
             }
             a = Trading.artNachbestimmen(a)
-            // Vor maintain: Hebelprodukte tragen noch den Stand des letzten Laufs
+            // Before maintain: leveraged products still carry the state of the last run
             if (nachhol != null && a.letzterLauf == nachhol.seit) {
                 a = app.tryfolio.engine.Nachholen.ausfuehren(a, nachhol.seit, now, nachhol.reihen, sp, s.allowance, rate, nachhol.fx, kostenbasis = s.kostenbasisMethode)
             }
             a = Trading.maintain(a, q, now, lastDay in 1 until today, allowance = s.allowance, rate = rate, schluesse = schluesse, spread = sp, kostenbasis = s.kostenbasisMethode)
-            // Knock-out beobachteter Hebelprodukte (0.84)
+            // Knock-out of observed leveraged products (0.84)
             a = Watchlisten.hebelPflegen(a, q, now)
-            // Abgelaufene Optionsscheine bleiben ein paar Handelstage mit Hinweis auf der Liste, dann gehen sie
+            // Expired warrants stay on the list with a note for a few trading days, then they go
             a = Watchlisten.abgelaufeneEntfernen(a, now)
-            // Kupons und Rueckzahlungen der Staatsanleihen
+            // Coupons and redemptions of government bonds
             a = app.tryfolio.engine.Anleihen.fortschreiben(a, now, market.fxKurse.value, s.allowance)
-            // Offene CFDs aus alten Staenden (CFDs gibt es nicht mehr) werden glattgestellt
+            // Open CFDs from old states (CFDs no longer exist) are closed out
             a = app.tryfolio.engine.Cfd.abwickeln(a, q, now)
             if (!wartet) {
-                // Monatliche Einzahlung vor Orders und Sparplaenen, damit das Geld am selben Tag schon bereitsteht
+                // Monthly deposit before orders and savings plans, so that the money is available on the same day
                 a = app.tryfolio.engine.Einzahlplaene.ausfuehren(a, now)
                 a = Trading.runOrders(a, q, now, sp, allowance = s.allowance, rate = rate, kostenbasis = s.kostenbasisMethode)
                 a = Trading.runPlans(a, q, now, sp)
             }
             if (lastInterest in 1 until today) {
                 a = Trading.accrueInterest(a, s.interestPct, (today - lastInterest).toInt())
-                // Gutschrift beim ersten Lauf in einem neuen Monat
+                // Credit on the first run in a new month
                 if (monthKey(lastInterest * 86_400_000L) < monthKey(now)) {
                     a = Trading.creditInterest(a, s.interestPct, now, s.allowance)
                 }
@@ -1962,18 +1962,18 @@ class AppState(
             a = Trading.dividendenWiederanlegen(a, q, now, sp, s.divWiederanlage)
             val (withAlerts, _) = Trading.checkAlerts(a, q, now, alarmEinst())
             a = Trading.backfillWatchMeta(withAlerts, q, now)
-            // Marker und Guthaben zusammen speichern, damit nach einem Neustart keine Zinsen doppelt gebucht werden.
+            // Save marker and balance together, so that no interest is booked twice after a restart.
             a = a.copy(lastMaintainDay = today, lastInterestDay = today)
-            // Letzter Lauf mit frischen Kursen, hoechstens einmal je Minute gemerkt
+            // Last run with fresh prices, remembered at most once per minute
             if (a.letzterLauf == 0L || (netz && now - a.letzterLauf >= 60_000L)) a = a.copy(letzterLauf = now)
             val hasAllQuotes = a.positions.all { p -> p.isKnockedOut || Trading.isQuoteFresh(q[p.symbol], now) }
             if (hasAllQuotes) a = Trading.snapshot(a, Trading.value(a, q, now, rate).total, now)
             a
         }
-        // [3011] Sparplaene der anderen Depots, hoechstens einmal je Minute; ihre Kurse holt syncTracked ueber die gemerkten Symbole
+        // [3011] Savings plans of the other portfolios, at most once per minute; their prices are fetched by syncTracked via the remembered symbols
         if (!wartet && now - andereDepotsAbruf >= 60_000L) {
             andereDepotsAbruf = now
-            // Die monatliche Einzahlung laeuft wie im aktiven Depot vor den Sparplaenen, sonst bucht ein Plan ohne Guthaben Fehlschlaege
+            // The monthly deposit runs before the savings plans as in the active portfolio, otherwise a plan without balance books failures
             val symbole = runCatching {
                 store.andereDepotsFortschreiben { Trading.hintergrundPlaene(it, q, now, sp) }
             }.getOrNull()
@@ -1990,10 +1990,10 @@ class AppState(
 
     private class Nachhol(val seit: Long, val reihen: Map<String, app.tryfolio.engine.Nachholen.Reihe>, val fx: Map<String, Double>)
 
-    // Kerzen seit dem letzten Lauf fuer die Werte mit offener Order oder laufendem Sparplan, ein Abruf je Wert. Ein Wert
-    // mit Split in der Pause oder ohne Auskunft dazu bleibt aussen vor: Limit und Stueckzahl passen sonst nicht zu den
-    // Kursen. Aktien und Fonds zum Wechselkurs des jeweiligen Tages, Basiswerte von Hebelprodukten zum heutigen, weil
-    // Basispreis und Schwelle mit ihm umgerechnet werden.
+    // Candles since the last run for the securities with an open order or running savings plan, one fetch per security. A security
+    // with a split in the pause or without information on it is left out: limit and share count would otherwise not match the
+    // prices. Stocks and funds at the exchange rate of the respective day, underlyings of leveraged products at today's, because
+    // strike and barrier are converted with it.
     private suspend fun nachholDaten(acc: Account, now: Long, q: Map<String, Quote>): Nachhol {
         val seit = acc.letzterLauf
         val intervall = app.tryfolio.engine.Nachholen.intervall(seit, now)
@@ -2019,12 +2019,12 @@ class AppState(
         return Nachhol(seit, reihen, q.mapValues { it.value.fx })
     }
 
-    // Zusatz der Mitteilung zu einer Buchung, die aus der Zeit ohne laufende App stammt: wann sie ausgefuehrt wurde.
+    // Addition to the notification on a booking that stems from the time without a running app: when it was executed.
     private fun nachgeholtAm(ts: Long): String =
         if (ts in 1 until System.currentTimeMillis() - app.tryfolio.engine.Nachholen.MIN_LUECKE_MS) " " + S.nhAm(Fmt.dateTime(ts)) else ""
 
-    // Produkte, die das Depot verlassen haben (Verkauf, Rueckzahlung), bleiben der Detailseite bekannt;
-    // sonst faende sie das Produkt nicht mehr.
+    // Products that have left the portfolio (sale, redemption) stay known to the detail page;
+    // otherwise it would no longer find the product.
     private fun merkeVerschwundene(before: Account, after: Account) {
         if (before === after) return
         val bleibt = after.positions.mapTo(HashSet()) { it.key }
@@ -2035,8 +2035,8 @@ class AppState(
 
     private val etfCache = ConcurrentHashMap<String, Pair<Long, app.tryfolio.engine.Durchschau.Bestand?>>()
 
-    // Bestand eines ETFs fuer die Durchschau, je Fonds hoechstens einmal am Tag abgefragt. Ohne Antwort (null) nur
-    // 30 Minuten gemerkt, ein Fehler gar nicht, ein Abbruch laeuft durch.
+    // Holdings of an ETF for the look-through, fetched at most once a day per fund. No answer (null) is remembered for only
+    // 30 minutes, an error not at all, a cancellation passes through.
     // rang:etf_bestand:yahoo
     suspend fun etfBestand(symbol: String): app.tryfolio.engine.Durchschau.Bestand? {
         val jetzt = System.currentTimeMillis()
@@ -2049,7 +2049,7 @@ class AppState(
         return b
     }
 
-    // Name des Fonds fuer die Suche in der Meldung: der Name aus dem Kurs, sonst der Katalogname, sonst ein Kursabruf
+    // Name of the fund for the search in the filing: the name from the price, otherwise the catalog name, otherwise a price fetch
     private suspend fun fondsName(symbol: String): String {
         val q = quotes.value[symbol]?.name.orEmpty()
         if (q.isNotBlank() && q != symbol) return q
@@ -2057,9 +2057,9 @@ class AppState(
         return durchbruchKurse(listOf(symbol))[symbol]?.name?.takeIf { it != symbol }.orEmpty()
     }
 
-    // Kurse in Stapeln zu 40 Kuerzeln (eine Anfrage mit mehreren hundert Kuerzeln liefert Yahoo nicht vollstaendig)
-    // Nur Sammelabfragen: fehlte ein Wert, lief zuvor je Wert ein Einzelabruf nacheinander (bei 300 Werten minutenlang und mit
-    // Sperren bei Yahoo als Folge). Fehlen nur wenige, kommen sie einzeln nach.
+    // Prices in batches of 40 symbols (Yahoo does not deliver a request with several hundred symbols completely)
+    // Only batch queries: if a security was missing, a single fetch per security used to run one after another (with 300 securities for minutes and with
+    // blocks at Yahoo as a result). If only a few are missing, they are fetched individually.
     private suspend fun kurseGestapelt(symbole: List<String>): Map<String, app.tryfolio.data.Quote> {
         val aus = HashMap<String, app.tryfolio.data.Quote>()
         for (stapel in symbole.distinct().chunked(40)) {
@@ -2071,7 +2071,7 @@ class AppState(
         return aus
     }
 
-    // ISIN und Anbieter eines ETFs aus Katalog, Wertpapierliste und Firmendaten (leer ohne Angabe)
+    // ISIN and provider of an ETF from catalog, securities list and company data (empty without information)
     private suspend fun etfKennung(symbol: String): Pair<String, String> {
         val katalog = runCatching { withContext(Dispatchers.IO) { app.tryfolio.market.Catalog.get() } }.getOrNull()
         val e = katalog?.etfs?.firstOrNull { it.s == symbol }
@@ -2079,7 +2079,7 @@ class AppState(
         return isin to e?.a.orEmpty()
     }
 
-    // [3011] Nachbildung eines ETFs aus den Anbieterdaten: true physisch, false Swap, null ohne Angabe (Export der Kurzuebersicht)
+    // [3011] Replication of an ETF from the provider data: true physical, false swap, null without information (export of the short overview)
     suspend fun etfReplikation(symbol: String): Boolean? {
         val (isin, katalogAnbieter) = etfKennung(symbol)
         if (!app.tryfolio.engine.EtfAnbieterBestand.istIsin(isin)) return null
@@ -2089,14 +2089,14 @@ class AppState(
         return app.tryfolio.engine.EtfAnbieterBestand.replikationPhysisch(name, isin, anbieter, liste != null)
     }
 
-    // [0.81] Vollstaendiger Bestand eines US-ETFs fuer die Heatmap (N-PORT der SEC): Aktien mit Gewicht, Namen zu Kuerzeln der App (nur wo
-    // der Name genau eine Aktie trifft), Tagesaenderung fuer die groessten 300 mit Kuerzel in gestapelten Kursabfragen, der Rest ohne
-    // Kurs. Die Meldung kommt ueber die Fondsliste, sonst ueber den Namen des Fonds. null bei anderen Fonds, ohne Meldung oder ohne Antwort.
-    // Was der Name nicht trifft, loest etfNportAufloesen ueber die ISIN auf.
+    // [0.81] Complete holdings of a US ETF for the heatmap (N-PORT of the SEC): stocks with weight, names to symbols of the app (only where
+    // the name matches exactly one stock), daily change for the largest 300 with symbol in batched price queries, the rest without
+    // price. The filing comes via the fund list, otherwise via the name of the fund. null for other funds, without a filing or without an answer.
+    // What the name does not match, etfNportAufloesen resolves via the ISIN.
     suspend fun etfNport(symbol: String): app.tryfolio.engine.NportBestand.Anzeige? = withContext(Dispatchers.Default) {
         // rang:etf_bestand:sec
-        // US-Fonds: Meldung N-PORT. Fonds ausserhalb der USA: Liste des Anbieters (iShares, SPDR, Invesco, Amundi), sonst die Meldung
-        // des US-Zwillings als Naeherung (EtfZwillinge); ohne beides null und die Heatmap bleibt bei den zehn groessten Positionen.
+        // US funds: N-PORT filing. Funds outside the USA: list of the provider (iShares, SPDR, Invesco, Amundi), otherwise the filing
+        // of the US twin as an approximation (EtfZwillinge); without either null, and the heatmap stays with the ten largest positions.
         var herkunft: app.tryfolio.engine.EtfAnbieterBestand.Herkunft? = null
         val e = if (app.tryfolio.engine.NportBestand.usKuerzel(symbol)) market.nportBestand(symbol, fondsName(symbol)) ?: return@withContext null
         else {
@@ -2117,7 +2117,7 @@ class AppState(
         if (aktien.size < 2) return@withContext null
         val katalog = withContext(Dispatchers.IO) { app.tryfolio.market.Catalog.get() }.aktien
         val symbole = namenZuSymbolen(aktien.map { it.name }, katalog)
-        // Kuerzel je Position ueber ISIN (auch aus der CUSIP), Gattung im Namen und Namen; die Kurse gelten diesen Kuerzeln
+        // Symbols per position via ISIN (also from the CUSIP), share class in the name and name; the prices apply to these symbols
         val ohneKurs = app.tryfolio.engine.NportBestand.komponenten(e, symbole, emptyMap())
         val kurse = kurseGestapelt(ohneKurs.take(300).map { it.symbol }.filter { it.isNotBlank() })
         val aenderung = kurse.mapValues { (_, q) -> q.takeIf { it.prevClose > 0 }?.sitzungPct }
@@ -2127,18 +2127,18 @@ class AppState(
     }
 
     private val heatmapKuerzel = ConcurrentHashMap<String, Pair<Long, String>>()
-    // Name zur ISIN aus der Yahoo-Suche (shortname oder longname): Titel ohne Katalogeintrag tragen im Aktienfinder diesen Namen
-    // statt der Grossbuchstaben der SEC-Meldung
+    // Name for the ISIN from the Yahoo search (shortname or longname): titles without a catalog entry carry this name in the stock finder
+    // instead of the capital letters of the SEC filing
     val isinNamen = ConcurrentHashMap<String, String>()
 
-    // Kuerzel der Aktie zu einer ISIN (Suche bei Yahoo, sonst OpenFIGI); null ohne handelbaren Wert. Treffer gelten einen Tag, „keiner“
-    // 30 Minuten, ein Fehler gar nicht.
+    // Symbol of the stock for an ISIN (search at Yahoo, otherwise OpenFIGI); null without a tradable security. Hits apply for one day, „keiner“
+    // 30 minutes, an error not at all.
     suspend fun symbolZuIsin(isin: String, neuVersuch: Boolean = false): String? {
         if (isin.length != 12) return null
         app.tryfolio.engine.NportBestand.gattungsKuerzel(isin)?.let { return it }
         val jetzt = System.currentTimeMillis()
         if (neuVersuch) heatmapKuerzel[isin]?.takeIf { it.second.isEmpty() }?.let { heatmapKuerzel.remove(isin, it) }
-        // Eine leere Antwort kann eine Sperre oder ein Netzfehler sein: "keiner" gilt nur zwei Minuten, sonst blieben Kacheln eine halbe Stunde grau
+        // An empty answer may be a block or a network error: "keiner" only applies for two minutes, otherwise tiles stayed gray for half an hour
         heatmapKuerzel[isin]?.takeIf { jetzt - it.first < if (it.second.isEmpty()) 2 * 60_000L else 24 * 3_600_000L }?.let { return it.second.ifEmpty { null } }
         val treffer = try { market.kennungSuche(isin, false, isin.take(2)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
         val hit = treffer.firstOrNull { it.type.equals("EQUITY", true) }
@@ -2148,7 +2148,7 @@ class AppState(
         return s.ifEmpty { null }
     }
 
-    // Kuerzel zu einer Position ohne Kuerzel: ueber die ISIN, sonst ueber den Namen (nur ein Treffer, dessen Name gleich ist)
+    // Symbol for a position without symbol: via the ISIN, otherwise via the name (only a hit whose name is equal)
     suspend fun symbolFuerPosition(isin: String, name: String): String? {
         symbolZuIsin(isin)?.let { return it }
         if (name.isBlank()) return null
@@ -2156,11 +2156,11 @@ class AppState(
         return treffer.firstOrNull { it.type.equals("EQUITY", true) && app.tryfolio.market.Gleichwerte.namenGleich(name, it.name) }?.symbol
     }
 
-    // Zweiter Schritt der Heatmap: die groessten Positionen ohne Kuerzel (der Name traf keine oder mehrere Aktien, etwa Gattungen A und C
-    // oder Werte im Ausland) ueber die ISIN aufloesen und mit Kurs versehen. Hoechstens 60 Suchen, fuenf gleichzeitig.
-    // Drei gleichzeitige Suchen statt fuenf (Yahoo sperrte bei der Menge, die Suchen kamen leer zurueck und die Kacheln
-    // blieben grau). Was der erste Durchgang nicht fand, bekommt nach einer Pause einen zweiten, dann folgt die Suche ueber den Namen
-    // wie beim Antippen; Namen mit Gattung (Alphabet A und C) nie ueber den Namen, dort gilt nur die ISIN. Laeuft auf Default.
+    // Second step of the heatmap: resolve the largest positions without symbol (the name matched none or several stocks, such as share classes A and C
+    // or securities abroad) via the ISIN and provide them with a price. At most 60 searches, five at a time.
+    // Three concurrent searches instead of five (Yahoo blocked at that volume, the searches came back empty and the tiles
+    // stayed gray). What the first pass did not find gets a second one after a pause, then the search via the name follows
+    // as when tapping; names with share class (Alphabet A and C) never via the name, there only the ISIN applies. Runs on Default.
     suspend fun etfNportAufloesen(a: app.tryfolio.engine.NportBestand.Anzeige, hoechstens: Int = 60): app.tryfolio.engine.NportBestand.Anzeige = withContext(Dispatchers.Default) {
         val offen = a.komponenten.filter { it.symbol.isBlank() && it.isin.length == 12 }.take(hoechstens)
         if (offen.isEmpty()) return@withContext a
@@ -2194,7 +2194,7 @@ class AppState(
         )
     }
 
-    // Laufende Kosten je Fonds ueber die Zeit (5.94), damit eine Erhoehung auffaellt; in ter-verlauf.json.
+    // Ongoing costs per fund over time (5.94), so that an increase is noticed; in ter-verlauf.json.
     private val terJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private val terListe = kotlinx.serialization.builtins.MapSerializer(
         kotlinx.serialization.serializer<String>(), app.tryfolio.engine.DepotCheck.TerStand.serializer(),
@@ -2205,7 +2205,7 @@ class AppState(
         }.getOrDefault(emptyMap()).toMutableMap()
     }
 
-    // Vorige TER eines Fonds, wenn sie im letzten Jahr gestiegen ist.
+    // Previous TER of a fund, if it has risen in the last year.
     fun terVorher(symbol: String): Double? = synchronized(terStaende) {
         app.tryfolio.engine.DepotCheck.terGestiegen(terStaende[symbol], System.currentTimeMillis())
     }
@@ -2220,14 +2220,14 @@ class AppState(
             a to n
         }
         if (neu == alt) return
-        // Kopie und Schreiben unter einer Sperre, damit ein aelterer Stand keinen neueren ueberschreibt
+        // Copy and write under one lock, so that an older state does not overwrite a newer one
         terSchreibLock.withLock {
             val kopie = synchronized(terStaende) { terStaende.toMap() }
             withContext(Dispatchers.IO) {
                 runCatching { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "ter-verlauf.json")).schreiben(terJson.encodeToString(terListe, kopie).toByteArray()) }
             }
         }
-        // Mitteilung nur bei einer Erhoehung und nur fuer Fonds im Depot
+        // Notification only on an increase and only for funds in the portfolio
         val vorher = neu.vorher ?: return
         if (neu.ter <= vorher || !settingsFlow.value.notifications) return
         val position = account.value.positions.firstOrNull { it.symbol == symbol && !it.isDerivative } ?: return
@@ -2237,7 +2237,7 @@ class AppState(
         )
     }
 
-    // Wie viel vom Depot in einzelnen Firmen steckt, direkt und ueber die gehaltenen ETFs.
+    // How much of the portfolio is in individual companies, directly and via the held ETFs.
     suspend fun depotDurchschau(): List<app.tryfolio.engine.Durchschau.Wirkung> {
         val pos = valuation.value.positions.filter { !it.position.isDerivative && it.value > 0 }
         val summe = pos.sumOf { it.value }
@@ -2248,8 +2248,8 @@ class AppState(
         return app.tryfolio.engine.Durchschau.wirkung(gewichte, bestaende, pos.associate { it.position.symbol to it.position.name })
     }
 
-    // [Globus Depot 0.70] Sitz, Taetigkeitsland und Boerse der Aktien im Depot (Ebene Mein Depot). Ergebnis je Wert 30 Tage in
-    // herkunft.json zwischengespeichert; Profile (Yahoo) nur fuer Werte, bei denen der Sitz allein nicht reicht.
+    // [globe portfolio 0.70] Headquarters, country of operation and exchange of the stocks in the portfolio (level Mein Depot).
+    // Result per security cached for 30 days in herkunft.json; profiles (Yahoo) only for securities where the headquarters alone is not enough.
     private val herkunftDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "herkunft.json")) }
     private val herkunftListe = kotlinx.serialization.builtins.MapSerializer(
         kotlinx.serialization.serializer<String>(), app.tryfolio.engine.Taetigkeit.Eintrag.serializer(),
@@ -2258,15 +2258,15 @@ class AppState(
         runCatching { terJson.decodeFromString(herkunftListe, herkunftDatei.lesen().toString(Charsets.UTF_8)) }.getOrDefault(emptyMap()).toMutableMap()
     }
 
-    // [0.73] Eigene Wahl des Landes je Aktie; land null oder leer stellt die automatische Zuordnung wieder her.
+    // [0.73] Own choice of the country per stock; land null or empty restores the automatic mapping.
     fun herkunftWaehlen(symbol: String, land: String?) {
         store.update { it.copy(herkunftWahl = if (land.isNullOrBlank()) it.herkunftWahl - symbol else it.herkunftWahl + (symbol to land)) }
     }
 
-    // Profilabrufe, die scheiterten, werden eine Stunde lang nicht wiederholt
+    // Profile fetches that failed are not repeated for one hour
     private val herkunftFehlAm = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    // positionen: fuer die Werkzeuge mit einem fremden Depot (Personen) dessen Bestand, sonst das eigene Depot.
+    // positionen: for the tools with a third-party portfolio (persons) its holdings, otherwise the own portfolio.
     suspend fun depotHerkunft(positionen: List<app.tryfolio.data.ValuedPosition> = valuation.value.positions): Map<String, app.tryfolio.engine.Taetigkeit.Herkunft> {
         val T = app.tryfolio.engine.Taetigkeit
         val dateiText = app.tryfolio.market.Daten.text("globus/taetigkeit.json")
@@ -2287,7 +2287,7 @@ class AppState(
             val e = synchronized(herkunftSpeicher) { herkunftSpeicher[s] }?.takeIf { jetzt - it.z < 30 * 86_400_000L }
             if (e != null) { aus[s] = T.veredeln(app.tryfolio.engine.Taetigkeit.Herkunft(e.s, e.t, T.boerse(s)), s, datei, wahl[s], zentralen); continue }
             val katSitz = k?.c?.takeIf { it.isNotBlank() } ?: if (app.tryfolio.market.KursQuellen.istExtern(s)) T.boerse(s) else null
-            // Katalogwert mit festem Sitz und ohne Rohstoffbezug: kein Profil noetig
+            // Catalog security with fixed headquarters and without commodity reference: no profile needed
             val ressourceKat = T.ressource(null, k?.i)
             val brauchtProfil = (katSitz == null || katSitz in T.HOLDING_SITZE || ressourceKat) && s !in datei && s !in zentralen && s !in wahl
             val versuch = brauchtProfil && jetzt - (herkunftFehlAm[s] ?: 0L) > 3_600_000L
@@ -2309,8 +2309,8 @@ class AppState(
         return aus
     }
 
-    // [Globus Depot 0.70] Laender der ETFs im Depot: Verteilung je ETF-Symbol (nach Index) und Weltindex zum Vergleich
-    // positionen: wie bei depotHerkunft der Bestand eines fremden Depots, sonst das eigene.
+    // [globe portfolio 0.70] Countries of the ETFs in the portfolio: distribution per ETF symbol (by index) and world index for comparison
+    // positionen: as with depotHerkunft the holdings of a third-party portfolio, otherwise the own one.
     suspend fun etfLaender(positionen: List<app.tryfolio.data.ValuedPosition> = valuation.value.positions): Pair<Map<String, Map<String, Double>>, Map<String, Double>> {
         val E = app.tryfolio.engine.EtfLaender
         val daten = withContext(Dispatchers.Default) { E.lesen(app.tryfolio.market.Daten.text("globus/etf-laender.json")) }
@@ -2327,12 +2327,12 @@ class AppState(
         return je to daten.weltAnteile
     }
 
-    // Laender der Fonds des eigenen Depots vom letzten Aufruf, fuer das Widget des Depot-Checks (ohne Abruf).
+    // Countries of the funds of the own portfolio from the last call, for the widget of the portfolio check (without fetch).
     @Volatile
     internal var etfLaenderEigen: Map<String, Map<String, Double>> = emptyMap()
 
-    // Aktiensplits aller Werte, an denen etwas haengt (Aktien, Basiswerte von Derivaten, offene Orders, Alarme,
-    // Watchlist), hoechstens einmal am Tag je Wert abgefragt, drei Werte je Takt. Nur noch nicht gebuchte Splits.
+    // Stock splits of all securities that something depends on (stocks, underlyings of derivatives, open orders, alerts,
+    // watchlist), queried at most once a day per security, three securities per tick. Only splits not yet booked.
     private suspend fun collectSplits(now: Long): Map<String, List<app.tryfolio.engine.Splits.Split>> {
         val acc = account.value
         val symbols = (acc.positions.map { it.derivative?.underlying ?: it.symbol } +
@@ -2349,21 +2349,21 @@ class AppState(
         }.filterValues { it.isNotEmpty() }
     }
 
-    // Dividendentermine der gehaltenen Werte, hoechstens alle zwoelf Stunden je Wert abgefragt.
+    // Dividend dates of the held securities, queried at most every twelve hours per security.
     private suspend fun collectDividends(now: Long): List<Trading.Dividend> {
         val symbols = account.value.positions.filter { it.derivative == null }.map { it.symbol }.distinct()
         if (symbols.isEmpty()) return emptyList()
         val stale = symbols.filter { s -> dividendCache[s]?.let { dividendeVeraltet(it, now) } ?: true }.take(3)
         for (sym in stale) {
-            // Ein Fehler wird nicht gemerkt (naechster Takt versucht es wieder), ein Abbruch laeuft durch
+            // An error is not remembered (the next tick tries again), a cancellation passes through
             val list = try { market.dividends(sym) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { continue }
             dividendCache[sym] = now to list
         }
         return symbols.flatMap { sym -> dividendCache[sym]?.second.orEmpty().map { Trading.Dividend(sym, it.exDate, it.amount) } }
     }
 
-    // Kurszeile fuer Mitteilungen zu genau einem Wert: Kurs und Veraenderung heute aus dem Kurs, den die App ohnehin hat
-    // (kein Abruf). Ohne frischen Kurs oder Vortagesschluss null; nurVeraenderung, wenn der Kurs schon im Text steht.
+    // Price line for notifications on exactly one security: price and change today from the price the app has anyway
+    // (no fetch). Without a fresh price or previous-day close null; nurVeraenderung if the price is already in the text.
     private fun kursZeile(symbol: String, bezeichnung: String? = null, nurVeraenderung: Boolean = false, q: Quote? = quotes.value[symbol]): String? {
         val d = kursDaten(q) ?: return null
         val deu = I18n.lang == Lang.DE
@@ -2371,25 +2371,25 @@ class AppState(
         else app.tryfolio.engine.Kursmeldung.zeileProzent(Fmt.anzeige(d.first), d.second, Fmt.symbol, deu, S.orHeute, bezeichnung)
     }
 
-    // Kurs (Euro) und Veraenderung von heute (Prozent, wie die Nachrichtenliste sie zeigt); null, wenn der Kurs fehlt,
-    // keinen Vortagesschluss hat oder heute noch keine Bewegung da ist. Die Zeile nennt "heute": Die Bewegung der letzten
-    // Sitzung stuende dort falsch.
+    // Price (euros) and change of today (percent, as the news list shows it); null if the price is missing,
+    // has no previous-day close or there is no movement today yet. The line says "heute": the movement of the last
+    // session would be wrong there.
     private fun kursDaten(q: Quote?, jetzt: Long = System.currentTimeMillis()): Pair<Double, Double>? {
         if (q == null || !(q.price > 0.0) || !(q.prevClose > 0.0)) return null
         val heute = q.heutePct(jetzt) ?: return null
         return q.price to heute
     }
 
-    // Bei Derivaten gehoert die Zeile zum Basiswert und nennt ihn
+    // For derivatives the line belongs to the underlying and names it
     private fun basiswert(t: app.tryfolio.data.Transaction): String? = if (t.key.isNotEmpty() && t.key != t.symbol) app.tryfolio.ui.kurzName(t.symbol, "") else null
 
     private fun mitKurszeile(text: String, zeile: String?): String = if (zeile == null) text else text + "\n" + zeile
 
-    // Aktien aus dem Katalog fuer die Zuordnung Schlagzeile zu Wert (dieselbe Erkennung wie die Nachrichtenliste)
+    // Stocks from the catalog for mapping headline to security (same detection as the news list)
     private val newsKatalog by lazy { app.tryfolio.market.Catalog.get().aktien.map { it.s to it.n } }
 
-    // Kurszeile zu einer Schlagzeile: ein genannter Wert mit Name, Kurs und Veraenderung, mehrere (hoechstens drei) als
-    // Kuerzel mit Veraenderung. Fehlt der Kurs, wird er einmal je Wert nachgeladen (zwischengespeicherter Abruf der App).
+    // Price line for a headline: one named security with name, price and change, several (at most three) as
+    // symbol with change. If the price is missing, it is reloaded once per security (cached fetch of the app).
     private suspend fun newsKursZeile(titel: String): String? {
         val firmen = runCatching { app.tryfolio.engine.NachrichtEinordnung.firmenIn(titel, newsKatalog, 3) }.getOrNull().orEmpty()
         if (firmen.isEmpty()) return null
@@ -2410,14 +2410,14 @@ class AppState(
         }
     }
 
-    // Neue Treffer eines Finder-Alarms als Mitteilung (5.94); ein Tipp oeffnet den Aktienfinder.
+    // New hits of a finder alert as a notification (5.94); a tap opens the stock finder.
     fun finderAlarmMelden(titel: String, text: String) {
         if (!settingsFlow.value.notifications) return
         notifier?.notify(Notifier.CHANNEL_ALERTS, titel, text, ziel = "aktienfinder")
     }
 
-    // Alarme unter den neuen Buchungen, die in der Ruhezeit leise einlaufen (ausser von Werten mit „zeitkritisch“): ihre Kennungen
-    // merkt die Einstellung, nach dem Ende der Ruhezeit fasst ruheNachmelden sie in einer Mitteilung zusammen
+    // Alerts among the new bookings that arrive silently in the quiet period (except of securities with „zeitkritisch“): the setting
+    // remembers their ids, after the end of the quiet period ruheNachmelden summarizes them in one notification
     private fun ruheMerken(frisch: List<Transaction>, konto: Account) {
         val alarme = frisch.filter { it.type == TxType.ALERT }
         if (alarme.isEmpty()) return
@@ -2427,7 +2427,7 @@ class AppState(
         if (leise.isNotEmpty()) scope.launch { alarmEinstAendern { x -> leise.fold(x) { a, t -> a.aufgeschoben(t.id) } } }
     }
 
-    // Kurztext einer Alarmbuchung (wie in der einzelnen Mitteilung), fuer die gemeinsame Mitteilung nach der Ruhezeit
+    // Short text of an alert booking (as in the single notification), for the joint notification after the quiet period
     private fun alarmText(t: Transaction, deu: Boolean): String =
         if (t.tag in EIGENE_ALARM_TAGS) AlarmRadar0812Texte.buchung(deu, t.tag, Fmt.signedPct(t.extra), t.subtitle, Fmt.priceEuro(t.price)).orEmpty()
         else when (t.tag) {
@@ -2439,7 +2439,7 @@ class AppState(
 
     private val ruheNachmeldenLaeuft = AtomicBoolean(false)
 
-    // Nach dem Ende der Ruhezeit: die zurueckgehaltenen Alarme als eine gemeinsame Mitteilung (aus Takt und Hintergrundlauf)
+    // After the end of the quiet period: the held-back alerts as one joint notification (from ticker and background run)
     private suspend fun ruheNachmelden() {
         if (!ruheNachmeldenLaeuft.compareAndSet(false, true)) return
         try {
@@ -2448,7 +2448,7 @@ class AppState(
             if (!app.tryfolio.engine.RuheBuendel.faellig(e, lokal.hour * 60 + lokal.minute)) return
             val ids = e.aufgeschoben.toHashSet()
             val buchungen = account.value.transactions.filter { it.id in ids && it.type == TxType.ALERT }.sortedBy { it.ts }
-            // Nur die gemeldeten Kennungen streichen: was waehrenddessen dazukam, bleibt vorgemerkt
+            // Remove only the reported ids: what was added meanwhile stays noted
             alarmEinstAendern { it.nachgemeldet(ids) }
             val n = notifier ?: return
             if (buchungen.isEmpty() || !settingsFlow.value.notifications) return
@@ -2466,15 +2466,15 @@ class AppState(
         }
     }
 
-    // Was sich zwischen zwei Kontostaenden getan hat, als Systemmitteilung.
+    // What has happened between two account states, as a system notification.
     private fun announce(before: Account, after: Account) {
         val n = notifier ?: return
         if (before === after) return
         val beforeTx = before.transactions.map { it.id }.toHashSet()
         val fresh = after.transactions.filter { it.id !in beforeTx }
-        // Ruhezeit: Alarme laufen leise ein (Notifier), ihre Buchungen merkt die Einstellung fuer die gemeinsame Mitteilung danach
+        // Quiet period: alerts arrive silently (Notifier), the setting remembers their bookings for the joint notification afterwards
         ruheMerken(fresh, after)
-        // Mehrere Radar-Meldungen eines Laufs gehen als eine Mitteilung hinaus
+        // Several radar notifications of one run go out as one notification
         val radarNeu = fresh.filter { it.type == TxType.ALERT && it.tag == "ALERT_RADAR" }
         val radarSammel = AlarmRadar.buendeln(radarNeu.size, alarmEinst().radarBuendel)
         for (t in fresh) {
@@ -2493,7 +2493,7 @@ class AppState(
                             kursZeile(t.symbol, nurVeraenderung = true),
                         )
                         "ALERT_MOVE" -> S.notifAlertMoveText(Fmt.signedPct(t.extra), Fmt.priceEuro(t.price))
-                        // Der Kurs steht schon im Text, ergaenzt wird nur die Veraenderung heute
+                        // The price is already in the text, only today's change is added
                         "ALERT_SMA_UP", "ALERT_SMA_DOWN", "ALERT_VOLUME", "ALERT_EXDIV", "ALERT_INSIDER" ->
                             mitKurszeile(S.alertArtText(t.tag, Fmt.alertExtra(t.tag, t.extra), Fmt.priceEuro(t.price)), kursZeile(t.symbol, nurVeraenderung = true))
                         else -> mitKurszeile(S.notifAlertText(Fmt.priceEuro(t.price), Fmt.priceEuro(t.extra)), kursZeile(t.symbol, nurVeraenderung = true))
@@ -2514,7 +2514,7 @@ class AppState(
             }
             n.notify(Notifier.CHANNEL_ALERTS, AlarmRadar0812Texte.text(deu, "radars.titel", radarNeu.size.toString()), zeilen)
         }
-        // Frisch ausgeknockte Produkte
+        // Freshly knocked-out products
         val koBefore = before.positions.filter { it.isKnockedOut }.map { it.key }.toSet()
         after.positions.filter { it.isKnockedOut && it.key !in koBefore }.forEach { p ->
             n.notify(Notifier.CHANNEL_TRADES, S.knockOut, mitKurszeile(S.notifKnockoutText(p.name), kursZeile(p.symbol, app.tryfolio.ui.kurzName(p.symbol, ""))))
@@ -2531,13 +2531,13 @@ class AppState(
 
     // ------------------------------------------------------------ Copytrading
 
-    // Bekannte Investoren mit ihren 13F-Meldungen (mitgeliefert).
+    // Well-known investors with their 13F filings (bundled).
     private val investorenBuendel: List<Investoren.Investor> by lazy {
         runCatching { Investoren.lesen(app.tryfolio.market.Daten.text("copytrading/investoren.json")) }.getOrDefault(emptyList())
     }
 
-    // Selbst bei der SEC geholte Staende (Datenpflege, siehe investorenPflegen), auf dem Geraet gespeichert. Es gilt je Anleger der
-    // juengere Stand; bei Gleichstand das signierte Buendel (Datenstand13f.juengerer).
+    // States fetched from the SEC by the app itself (data maintenance, see investorenPflegen), stored on the device. Per investor the
+    // newer state applies; on a tie the signed bundle (Datenstand13f.juengerer).
     private val investorenSelbstDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "investoren-selbst.json")) }
     private val _investorenSelbst by lazy {
         MutableStateFlow(
@@ -2549,22 +2549,22 @@ class AppState(
     }
     private val _investorenFluss by lazy { MutableStateFlow(app.tryfolio.engine.Datenstand13f.zusammen(investorenBuendel, _investorenSelbst.value)) }
 
-    // Liste der Investoren mit dem juengsten Stand; aendert sich, wenn die App einen neueren Stand geholt hat.
+    // List of investors with the newest state; changes when the app has fetched a newer state.
     val investorenFluss: StateFlow<List<Investoren.Investor>> get() = _investorenFluss
     val investoren: List<Investoren.Investor> get() = _investorenFluss.value
 
-    // Gesuchte 13F-Melder [0.77]: Auswahl aus EDGAR, auf dem Geraet gespeichert (hoechstens 30).
+    // Searched 13F filers [0.77]: selection from EDGAR, stored on the device (at most 30).
     private val melderDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "melder13f.json")) }
     private val _melder13f by lazy {
         MutableStateFlow(runCatching { app.tryfolio.market.Edgar13f.lesen(melderDatei.lesen().toString(Charsets.UTF_8)) }.getOrDefault(emptyList()))
     }
     val melder13f: StateFlow<List<Investoren.Investor>> get() = _melder13f
 
-    // Investor aus der mitgelieferten Liste oder aus den gesuchten Meldern.
+    // Investor from the bundled list or from the searched filers.
     fun investorMit(id: String): Investoren.Investor? = investoren.firstOrNull { it.id == id } ?: _melder13f.value.firstOrNull { it.id == id }
 
-    // CUSIP zu Kuerzel aus dem 13F-Gesamtbild und den mitgelieferten Bestaenden (diese gehen vor); nur sichere
-    // Zuordnungen, sonst bleibt die Position ohne Kuerzel.
+    // CUSIP to symbol from the overall 13F picture and the bundled holdings (these take precedence); only safe
+    // mappings, otherwise the position stays without symbol.
     private val cusipKuerzel: Map<String, String> by lazy {
         app.tryfolio.market.Gesamt13f.aktuell?.cusip.orEmpty() +
             investoren.flatMap { it.quartale.flatMap { q -> q.positionen } }.filter { !it.kuerzel.isNullOrBlank() && it.cusip.isNotBlank() }.associate { it.cusip to it.kuerzel!! }
@@ -2576,14 +2576,14 @@ class AppState(
     private val secTaktLock = kotlinx.coroutines.sync.Mutex()
     private var secTaktLetzter = 0L
 
-    // Hoechstens fuenf Abrufe je Sekunde bei der SEC.
+    // At most five fetches per second at the SEC.
     private suspend fun secTakt() = secTaktLock.withLock {
         val warte = 220L - (System.currentTimeMillis() - secTaktLetzter)
         if (warte > 0) delay(warte)
         secTaktLetzter = System.currentTimeMillis()
     }
 
-    // Melder von 13F-HR nach Namen (Volltextsuche der SEC, letzte 500 Tage).
+    // Filers of 13F-HR by name (full-text search of the SEC, last 500 days).
     suspend fun melderSuchen(name: String): Suche13f = withContext(Dispatchers.Default) {
         val kennung = app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt)
             ?: return@withContext Suche13f(emptyList(), SucheStatus.OHNE_KONTAKT)
@@ -2595,8 +2595,8 @@ class AppState(
         if (a == null || !a.ok) Suche13f(emptyList(), SucheStatus.FEHLER) else Suche13f(app.tryfolio.market.Edgar13f.treffer(a.text.orEmpty(), wort = name), SucheStatus.OK)
     }
 
-    // Die beiden juengsten 13F-HR eines Melders lesen und speichern; liefert die Kennung des Investors, null bei Fehlern.
-    // Dieselbe Auswertung wie die Pflege der mitgelieferten Anleger (Pflege13f, Edgar13f.tabelle).
+    // Read and save the two newest 13F-HR of a filer; returns the id of the investor, null on errors.
+    // The same evaluation as the maintenance of the bundled investors (Pflege13f, Edgar13f.tabelle).
     suspend fun melder13fLaden(melder: app.tryfolio.market.Edgar13f.Melder): String? = withContext(Dispatchers.Default) {
         if (app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt) == null) return@withContext null
         val inv = pflege13fMit(null).neu(melder.cik, melder.name) ?: return@withContext null
@@ -2605,10 +2605,10 @@ class AppState(
         inv.id
     }
 
-    // Gemeinsamer Takt aller 13F-Abrufe (hoechstens zwei je Sekunde)
+    // Common pace of all 13F fetches (at most two per second)
     private val pflegeTakt = app.tryfolio.engine.Datenstand13f.Takt()
 
-    // Abrufer fuer 13F mit der Kennung des Nutzers; ohne Kontaktadresse unter Zugaenge liefert er nie einen Abruf.
+    // Fetcher for 13F with the user's identifier; without a contact address under Zugaenge it never delivers a fetch.
     private fun pflege13fMit(kennungVorgabe: String?): app.tryfolio.market.Pflege13f {
         val kennung = kennungVorgabe ?: app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt).orEmpty()
         val kopf = mapOf("User-Agent" to kennung, "Accept" to "*/*")
@@ -2622,8 +2622,8 @@ class AppState(
         )
     }
 
-    // [0.88] Abrufer fuer die Bestaende grosser Analysehaeuser (Haus13f): SEC-Kennung der Einstellungen, Ablage unter haus13f im Ordner der App, gemeinsamer
-    // Takt aller 13F-Abrufe. Ohne Kontaktadresse unter Zugaenge null (dann kein Abruf).
+    // [0.88] Fetcher for the holdings of large research houses (Haus13f): SEC identifier from the settings, stored under haus13f in the app's folder, common
+    // pace of all 13F fetches. Without a contact address under Zugaenge null (then no fetch).
     fun haus13fAbrufer(): app.tryfolio.market.Haus13f? {
         val kennung = app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt) ?: return null
         val kopf = mapOf("User-Agent" to kennung, "Accept" to "*/*")
@@ -2640,13 +2640,13 @@ class AppState(
         )
     }
 
-    // ------------------------------------------------------------ Datenpflege (0.81): Bestaende und Insider von selbst aktuell halten
+    // ------------------------------------------------------------ Data maintenance (0.81): keep holdings and insiders up to date by itself
 
     data class Pflege13fStand(val lauf: Long = 0L, val laeuft: Boolean = false, val ohneKontakt: Boolean = false)
 
     private val _pflege13f = MutableStateFlow(Pflege13fStand())
 
-    // Stand der Bestandspflege fuer die Seite Datenstand: Zeit des letzten Laufs, ob einer laeuft, ob die Kontaktadresse fehlt.
+    // State of the holdings maintenance for the page Datenstand: time of the last run, whether one is running, whether the contact address is missing.
     val pflege13f: StateFlow<Pflege13fStand> = _pflege13f.asStateFlow()
 
     private val pflegeSperre = kotlinx.coroutines.sync.Mutex()
@@ -2655,9 +2655,9 @@ class AppState(
         java.util.concurrent.atomic.AtomicReference(app.tryfolio.engine.Datenstand13f.merkLesen(runCatching { pflegeDatei.lesen().toString(Charsets.UTF_8) }.getOrNull()))
     }
 
-    // Bestaende der Anleger bei der SEC pruefen, wenn die Meldefrist des Quartals vorbei und der Stand aelter ist: geoeffnete und
-    // gefolgte sofort, die uebrigen gestaffelt, je Anleger hoechstens einmal am Tag. Ohne Kontaktadresse unter Zugaenge kein Abruf.
-    // Bei Ablehnung (403, 429) oder ohne Netz endet der Lauf.
+    // Check the investors' holdings at the SEC when the filing deadline of the quarter has passed and the state is older: opened and
+    // followed ones immediately, the others staggered, each investor at most once a day. Without a contact address under Zugaenge no fetch.
+    // On rejection (403, 429) or without network the run ends.
     suspend fun investorenPflegen(geoeffnet: String? = null, erzwingen: Boolean = false) = withContext(Dispatchers.Default) {
         pflegeSperre.withLock {
             val s = settingsFlow.value
@@ -2706,15 +2706,15 @@ class AppState(
         }
     }
 
-    // Eine Seite eines Anlegers wurde geoeffnet: ist sein Stand veraltet und heute noch nicht geprueft, sofort bei der SEC nachsehen.
+    // A page of an investor was opened: if their state is outdated and not yet checked today, look it up at the SEC immediately.
     fun investorOeffnen(id: String) {
         if (investoren.none { it.id == id }) return
         scope.launch { runCatching { investorenPflegen(geoeffnet = id) } }
     }
 
-    // Insider (Form 4): Tagesabruf der SEC seit dem Stand (secLaden holt hoechstens alle sechs Stunden) und die Meldungen der
-    // gefolgten und gehaltenen US-Aktien, die heute noch nicht gelesen wurden; hoechstens acht je Lauf, nacheinander mit Pause.
-    // Stand und Luecke rechnet weiter secLaden. Ohne Kontaktadresse unter Zugaenge bleibt es beim Rueckfall der Nasdaq beim Oeffnen.
+    // Insiders (Form 4): daily fetch of the SEC since the state (secLaden fetches at most every six hours) and the filings of the
+    // followed and held US stocks that have not been read today; at most eight per run, one after another with a pause.
+    // secLaden continues to compute state and gap. Without a contact address under Zugaenge it stays with the Nasdaq fallback on opening.
     private val insiderVersuch = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     suspend fun insiderPflegen() {
@@ -2734,14 +2734,14 @@ class AppState(
         }
     }
 
-    // Ein Lauf der Datenpflege: Bestaende und Insider; mit erzwingen (Knopf Jetzt pruefen) ohne die Wartezeit der nicht
-    // gefolgten Anleger.
+    // One run of data maintenance: holdings and insiders; with erzwingen (button Jetzt pruefen) without the waiting time of the
+    // investors not followed.
     suspend fun datenPflegen(erzwingen: Boolean = false) {
         runCatching { investorenPflegen(erzwingen = erzwingen) }
         runCatching { insiderPflegen() }
     }
 
-    // Zeitpunkt der letzten Pruefung je Gruppe, die die App selbst pflegt (Seite Datenstand).
+    // Time of the last check per group that the app maintains itself (page Datenstand).
     fun datenstandGeprueft(): Map<app.tryfolio.engine.Datenstand.Gruppe, Long> {
         val m = LinkedHashMap<app.tryfolio.engine.Datenstand.Gruppe, Long>()
         maxOf(_pflege13f.value.lauf, pflegeMerk.get().lauf).takeIf { it > 0 }?.let { m[app.tryfolio.engine.Datenstand.Gruppe.INVESTOREN] = it }
@@ -2749,7 +2749,7 @@ class AppState(
         return m
     }
 
-    // Selbst geholte Staende je Gruppe (Datum JJJJ-MM-TT) fuer die Seite Datenstand: Anleger-Meldungen und Insider-Stand.
+    // Self-fetched states per group (date YYYY-MM-DD) for the page Datenstand: investor filings and insider state.
     fun datenstandSelbst(): Map<app.tryfolio.engine.Datenstand.Gruppe, String> {
         val m = LinkedHashMap<app.tryfolio.engine.Datenstand.Gruppe, String>()
         val inv = _investorenSelbst.value.values.mapNotNull { it.aktuell?.eingereicht?.takeIf { s -> s.length == 10 } }.maxOrNull()
@@ -2763,16 +2763,16 @@ class AppState(
         runCatching { app.tryfolio.market.Politik.senat(app.tryfolio.market.Daten.text("copytrading/senat.json")) }.getOrNull()
     }
 
-    // Senat: der mitgelieferte Stand (assets/copytrading/senat.json); tools/aktualisieren.py haelt ihn beim Bauen aktuell.
+    // Senate: the bundled state (assets/copytrading/senat.json); tools/aktualisieren.py keeps it up to date when building.
     val senat: app.tryfolio.market.Politik.SenatDatei? get() = senatMitgebracht
 
-    // Geschaefte des Praesidenten und Bestand des Vizepraesidenten.
+    // Trades of the president and holdings of the vice president.
     val regierung: app.tryfolio.market.Politik.RDatei? by lazy {
         runCatching { app.tryfolio.market.Politik.regierung(app.tryfolio.market.Daten.text("copytrading/regierung.json")) }.getOrNull()
     }
 
-    // Meldungen bei der OGE, die im mitgelieferten Stand noch fehlen, je Person (seit 5.9). Geprueft wird beim
-    // Oeffnen der Seite hoechstens einmal am Tag und mit Glocke im Hintergrund.
+    // Filings at the OGE that are still missing in the bundled state, per person (since 5.9). Checked on
+    // opening the page at most once a day and with a bell in the background.
     private val _regierungNeu = MutableStateFlow<Map<String, List<app.tryfolio.market.Politik.OgeMeldung>>>(emptyMap())
     val regierungNeu: StateFlow<Map<String, List<app.tryfolio.market.Politik.OgeMeldung>>> = _regierungNeu.asStateFlow()
     private val regierungZeit = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -2791,7 +2791,7 @@ class AppState(
         return neu
     }
 
-    // Vorberechneter Verlauf des Praesidenten.
+    // Precomputed history of the president.
     val praesident: app.tryfolio.market.Praesident.Datei? by lazy {
         runCatching { app.tryfolio.market.Praesident.lesen(app.tryfolio.plattform.Plattform.asset("copytrading/praesident.json").decodeToString()) }.getOrNull()
     }
@@ -2800,42 +2800,42 @@ class AppState(
         runCatching { app.tryfolio.market.Personenbilder.lesen(app.tryfolio.plattform.Plattform.asset("copytrading/bilder.json").decodeToString()) }.getOrNull()
     }
 
-    // Kongressmitglieder (engine/KongressBestand.kt): der mitgelieferte Stand copytrading/kongress.json. Beim Bauen holt
-    // tools/aktualisieren.py (Stufe kongress) die Liste neu, wer dort fehlt, steht unter den Ehemaligen.
+    // Members of Congress (engine/KongressBestand.kt): the bundled state copytrading/kongress.json. When building,
+    // tools/aktualisieren.py (stage kongress) fetches the list anew, whoever is missing there is listed under the former ones.
     private val kongressMitgebracht: app.tryfolio.engine.KongressBestand.Bestand? by lazy {
         runCatching { app.tryfolio.engine.KongressBestand.lesen(app.tryfolio.market.Daten.text("copytrading/kongress.json")) }.getOrNull()
     }
 
     fun kongressMitglieder(): app.tryfolio.engine.KongressBestand.Bestand? = kongressMitgebracht
 
-    // Verzeichnis zum Bestand, einmal aufgebaut.
+    // Directory of the holdings, built once.
     private val kongressVerzeichnisMerk: app.tryfolio.engine.KongressBestand.Verzeichnis? by lazy {
         kongressMitgebracht?.let { app.tryfolio.engine.KongressBestand.Verzeichnis(it) }
     }
 
     fun kongressVerzeichnis(): app.tryfolio.engine.KongressBestand.Verzeichnis? = kongressVerzeichnisMerk
 
-    // Alle Meldungen des Repraesentantenhauses seit 2024 (mitgeliefert oder aus dem Datenbuendel).
+    // All filings of the House of Representatives since 2024 (bundled or from the data bundle).
     val haus: app.tryfolio.market.HausDaten.Stand? by lazy {
         runCatching { app.tryfolio.market.HausDaten.lesen(app.tryfolio.market.Daten.text("copytrading/haus.json")) }.getOrNull()
     }
 
-    // Copytrading und die Wertpapierseiten nehmen die mitgelieferten Meldungen, statt sie neu zu laden
+    // Copytrading and the security pages use the bundled filings instead of loading them again
     init { copy?.mitgeliefert = { id -> haus?.geschaefte?.get(id) } }
 
-    // Alle Meldungen des Repraesentantenhauses der letzten zwoelf Monate, die weder mitgeliefert noch schon gelesen
-    // sind, einmal lesen und auf dem Geraet merken. fortschritt meldet gelesen und gesamt.
+    // Read once and remember on the device all filings of the House of Representatives of the last twelve months that are neither bundled nor already
+    // read. fortschritt reports read and total.
     data class Lesestand(val gelesen: Int, val gesamt: Int, val fertig: Boolean)
 
     private val _meldungenStand = MutableStateFlow<Lesestand?>(null)
     val meldungenStand: StateFlow<Lesestand?> = _meldungenStand.asStateFlow()
 
-    // Transkripte: die vom Nutzer gewaehlte Datei stock_earning_call_transcripts.parquet importieren (Karte in Anleitung und Quartalsblatt,
-    // Importbereich). Laeuft im Hintergrund der App weiter, auch wenn der Bildschirm gewechselt wird; sonst nie.
+    // Transcripts: import the file stock_earning_call_transcripts.parquet chosen by the user (card in guide and quarter sheet,
+    // import area). Keeps running in the app's background even if the screen is changed; otherwise never.
     private var transkriptImportJob: kotlinx.coroutines.Job? = null
 
-    // Prueft, ob die Datei die Transkripte des Datensatzes enthaelt, und startet dann den Import. Sonst ruft es andere() auf (die Datei gehoert
-    // zu einem anderen Import) oder, wenn die Quelle nicht weiter gebraucht wird, nichts. Die Quelle wird nach dem Import geschlossen.
+    // Checks whether the file contains the transcripts of the dataset and then starts the import. Otherwise it calls andere() (the file belongs
+    // to another import) or, if the source is no longer needed, nothing. The source is closed after the import.
     fun transkriptDateiImport(quelle: app.tryfolio.engine.ParquetQuelle, andere: (app.tryfolio.engine.ParquetQuelle) -> Unit) {
         if (transkriptImportJob?.isActive == true) { quelle.schliessen(); showToast(S.transkriptLaeuft); return }
         transkriptImportJob = scope.launch(Dispatchers.IO) {
@@ -2859,7 +2859,7 @@ class AppState(
         scope.launch(Dispatchers.IO) { app.tryfolio.market.TranskriptPaket.loeschen() }
     }
 
-    // Startet das Lesen im Hintergrund der App; laeuft weiter, wenn die Anleitung geschlossen wird.
+    // Starts reading in the background of the app; keeps running when the guide is closed.
     fun alleMeldungenStarten() {
         if (_meldungenStand.value?.fertig == false) return
         _meldungenStand.value = Lesestand(0, 0, false)
@@ -2870,13 +2870,13 @@ class AppState(
         }
     }
 
-    // Meldungen der letzten zwoelf Monate, die weder mitgeliefert noch schon gelesen sind.
+    // Filings of the last twelve months that are neither bundled nor already read.
     private suspend fun offeneMeldungen(r: app.tryfolio.market.CopyRepository): List<app.tryfolio.market.Kongress.Meldung> {
         val jetzt = System.currentTimeMillis()
         return r.stand.value.meldungen.filter { it.elektronisch && it.datum >= jetzt - 365L * 86_400_000L && r.gemerkt(it) == null }
     }
 
-    // Zahl der noch ungelesenen Meldungen ohne Netz; null, solange das Verzeichnis nie geladen wurde.
+    // Number of still unread filings without network; null as long as the directory was never loaded.
     suspend fun meldungenOffen(): Int? {
         val r = copy ?: return null
         if (r.stand.value.meldungen.isEmpty()) return null
@@ -2896,14 +2896,14 @@ class AppState(
         }
     }
 
-    // Vermoegen laut neuester Jahresmeldung je Abgeordnetem, Schluessel wie Kongress.Meldung.person.
+    // Wealth according to the newest annual filing per representative, key as in Kongress.Meldung.person.
     val vermoegen: Map<String, app.tryfolio.market.Vermoegen.E> by lazy {
         runCatching { app.tryfolio.market.Vermoegen.lesen(app.tryfolio.market.Daten.text("copytrading/vermoegen.json")) }
             .getOrNull()?.personen?.associateBy { it.person }.orEmpty()
     }
 
-    // Geschaefte aller Abgeordneten und Senatoren mit Kursen, fuer „Kongress kauft“ und die Rangliste. Einmal geladen
-    // bleibt das sechs Stunden im Speicher.
+    // Trades of all representatives and senators with prices, for „Kongress kauft“ and the ranking. Once loaded
+    // it stays in memory for six hours.
     data class KongressDaten(
         val handel: List<app.tryfolio.engine.KongressAuswertung.Handel>,
         val kurse: Map<String, app.tryfolio.engine.KongressAuswertung.Kurse>,
@@ -2918,7 +2918,7 @@ class AppState(
 
     @Volatile private var kongressHandelGemerkt: Pair<Long, List<app.tryfolio.engine.KongressAuswertung.Handel>>? = null
 
-    // Nur die Geschaefte, ohne Kurse (0.76): fuer Auswertungen, die keine Kurse brauchen. Sechs Stunden im Speicher.
+    // Only the trades, without prices (0.76): for evaluations that need no prices. Six hours in memory.
     suspend fun kongressHandel(): List<app.tryfolio.engine.KongressAuswertung.Handel> = kongressLock.withLock {
         kongressFertig()?.let { return@withLock it.handel }
         kongressHandelGemerkt?.takeIf { System.currentTimeMillis() - it.first < 6 * 3_600_000L }?.let { return@withLock it.second }
@@ -2941,7 +2941,7 @@ class AppState(
             val g = h.geschaefte[m.docId] ?: copy?.papier?.geschaefte(m.docId) ?: return@forEach
             g.forEach { dazu("k:" + m.person, m.name, 'H', m.datum, it) }
         }
-        // Neuere Meldungen aus dem Verzeichnis der App, hoechstens 150
+        // Newer filings from the app's directory, at most 150
         copy?.let { r ->
             runCatching { r.verzeichnis() }
             val neu = r.stand.value.meldungen.filter { it.docId !in bekannt && r.lesbar(it) }.take(150)
@@ -2959,20 +2959,20 @@ class AppState(
         kongressFertig()?.let { return@withLock it }
         val handel = kongressHandelGemerkt?.takeIf { System.currentTimeMillis() - it.first < 6 * 3_600_000L }?.second ?: kongressHandelLaden()
         fortschritt(0.1f)
-        // Tagesschlusskurse (wie bei „Unter Einstiegskurs“, gebuendelt und auf dem Geraet zwischengespeichert), je Aktie
-        // vom fruehesten Kauf an
+        // Daily closing prices (as with „Unter Einstiegskurs“, bundled and cached on the device), per stock
+        // from the earliest purchase on
         val bedarf = HashMap<String, Long>()
         for (x in handel) if (x.kauf) listOf(x.datum, x.gemeldet).filter { it > 0 }.minOrNull()?.let { bedarf.merge(x.symbol, it) { a, b -> minOf(a, b) } }
         bedarf["^GSPC"] = bedarf.values.minOrNull() ?: System.currentTimeMillis()
         val kurse = app.tryfolio.ui.CopyKurse.laden(this, bedarf) { fortschritt(0.1f + 0.9f * it) }.kurse
         val d = KongressDaten(handel, kurse.filterKeys { it != "^GSPC" }, kurse["^GSPC"], System.currentTimeMillis())
-        // Fehlen Vergleichsindex oder die meisten Kurse (Netz weg), gilt die Auswertung nur fuer diese Anzeige
+        // If the benchmark index or most prices are missing (network gone), the evaluation applies only to this display
         val da = d.kurse.count { !it.value.leer }
         if (d.index?.leer == false && da * 2 >= bedarf.size - 1) kongressGemerkt = d
         d
     }
 
-    // Zuletzt gerechnete Rangliste auf dem Geraet (seit 5.92), damit die Seite sofort etwas zeigt.
+    // Last computed ranking on the device (since 5.92), so that the page shows something immediately.
     private val ranglisteDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "rangliste.json")) }
 
     fun ranglisteGespeichert(): Pair<Long, List<app.tryfolio.engine.KongressAuswertung.Rang>>? =
@@ -2982,13 +2982,13 @@ class AppState(
         runCatching { ranglisteDatei.schreiben(app.tryfolio.engine.RanglisteSpeicher.schreiben(am, raenge).toByteArray(Charsets.UTF_8)) }
     }
 
-    // Portfolioverlaeufe der Investoren aus allen 13F-Meldungen der letzten fuenf Jahre.
+    // Portfolio histories of the investors from all 13F filings of the last five years.
     val verlaeufe: app.tryfolio.market.Portfolioverlauf.Datei by lazy {
         runCatching { app.tryfolio.market.Portfolioverlauf.lesen(app.tryfolio.plattform.Plattform.asset("copytrading/verlauf.json").decodeToString()) }
             .getOrDefault(app.tryfolio.market.Portfolioverlauf.Datei(0L, emptyMap()))
     }
 
-    // Neuere 13F-Meldungen bei der SEC je Investor (id zu Stichtag und Meldetag), sobald die App sie gesehen hat.
+    // Newer 13F filings at the SEC per investor (id to reporting date and filing date), as soon as the app has seen them.
     private val _secNeuer = MutableStateFlow<Map<String, Pair<String, String>>>(emptyMap())
     val secNeuer: StateFlow<Map<String, Pair<String, String>>> = _secNeuer.asStateFlow()
 
@@ -3000,7 +3000,7 @@ class AppState(
 
     private fun gesehenText(m: Map<String, String>) = m.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}\t${it.value}" }
 
-    // Stand, ab dem neue Meldungen gelten: juengste Meldung der Person bzw. Stichtag des Investors.
+    // State from which new filings count: newest filing of the person or reporting date of the investor.
     private fun aktuellerStand(key: String): String? = when {
         key.startsWith("k:") -> copy?.stand?.value?.meldungen?.filter { it.person == key.removePrefix("k:") }?.maxByOrNull { it.datum }?.docId
         key.startsWith("i:") -> investorMit(key.removePrefix("i:"))?.let { inv -> _secNeuer.value[inv.id]?.first ?: inv.aktuell?.stichtag }
@@ -3008,17 +3008,17 @@ class AppState(
         else -> null
     }
 
-    // Juengste Senatsmeldung einer Person (mitgebracht oder aus dem Spiegel).
+    // Newest Senate filing of a person (bundled or from the mirror).
     private fun senatNeueste(person: String) =
         senat?.meldungen?.filter { it.person == person }?.maxByOrNull { app.tryfolio.market.Politik.tag(it.eingang) }
 
-    // Personen mit Glocke: Mitteilungen bei neuen Meldungen.
+    // Persons with a bell: notifications on new filings.
     fun glocken(s: Settings = settingsFlow.value): Set<String> = s.copyGlocke.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
-    // Glocke fuer eine Person an- oder ausschalten; ab jetzt zaehlen nur neuere Meldungen.
+    // Turn the bell for a person on or off; from now on only newer filings count.
     fun glocke(key: String, an: Boolean) {
         scope.launch {
-            // Ist das Verzeichnis noch leer (kurz nach dem Start), erst laden: sonst fehlt der Ausgangsstand und die erste Pruefung merkt ihn still
+            // If the directory is still empty (shortly after startup), load it first: otherwise the initial state is missing and the first check remembers it silently
             if (an && key.startsWith("k:") && aktuellerStand(key) == null) runCatching { copy?.verzeichnis() }
             settings.update { s ->
                 val g = glocken(s).toMutableSet()
@@ -3030,13 +3030,13 @@ class AppState(
     }
 
     private val copyPruefLock = kotlinx.coroutines.sync.Mutex()
-    // Zahl der Personen, deren Pruefung im letzten Lauf von copyPruefen mit einem Fehler endete (der Hintergrunddienst wiederholt dann).
+    // Number of persons whose check in the last run of copyPruefen ended with an error (the background service then repeats).
     @Volatile var copyFehler: Int = 0
         private set
     private val updatePruefLock = kotlinx.coroutines.sync.Mutex()
     private val updateApi by lazy { MarketApi() }
 
-    // Einer Person (k:<Schluessel>) oder einem Investor (i:<id>) folgen oder nicht mehr folgen.
+    // Follow or unfollow a person (k:<Schluessel>) or an investor (i:<id>).
     fun folgen(key: String, an: Boolean) {
         scope.launch {
             settings.update { s ->
@@ -3050,10 +3050,10 @@ class AppState(
 
     // ------------------------------------------------------------ Prediction Markets
 
-    // Uebungswette platzieren: betrag Euro auf Seite seite von Markt m zum Briefkurs.
+    // Place a practice bet: betrag euros on side seite of market m at the ask price.
     suspend fun wetteKaufen(e: app.tryfolio.market.Prognose.Ereignis, m: app.tryfolio.market.Prognose.Markt, seite: Int, betrag: Double): Boolean {
         val s = m.seiten.getOrNull(seite) ?: return false
-        // Nur zu einem frischen Kurs eines offenen Marktes kaufen; sonst ablehnen
+        // Buy only at a fresh price of an open market; otherwise reject
         val frisch = runCatching { prognose.markt(m.quelle, m.id) }.getOrNull()
         val (frischerKurs, kaufFehler) = app.tryfolio.engine.Wetten.kaufKurs(frisch, seite)
         if (kaufFehler != null || frischerKurs == null) {
@@ -3079,8 +3079,8 @@ class AppState(
         return r.ok
     }
 
-    // Frischer Geld- und Mittelkurs der gewetteten Seite fuer den Verkaufsdialog; bei aufgeloestem Markt zweimal die
-    // Auszahlung je Anteil. null, wenn der Markt nicht erreichbar ist.
+    // Fresh bid and mid price of the bet side for the sell dialog; with a resolved market twice the
+    // payout per share. null if the market is not reachable.
     suspend fun wetteAngebot(id: String): Pair<Double, Double>? {
         val w = store.account.value.wetten.firstOrNull { it.id == id && it.offen } ?: return null
         val quelle = runCatching { app.tryfolio.market.Prognose.Quelle.valueOf(w.quelle) }.getOrNull() ?: return null
@@ -3090,8 +3090,8 @@ class AppState(
         return s.verkauf to s.preis
     }
 
-    // Alle Anteile einer offenen Wette zum aktuellen Geldkurs verkaufen; ist der Markt schon aufgeloest, wird ausgezahlt.
-    // Ohne frischen Kurs wird nichts verkauft.
+    // Sell all shares of an open bet at the current bid price; if the market is already resolved, it is paid out.
+    // Without a fresh price nothing is sold.
     suspend fun wetteVerkaufen(id: String): Boolean {
         val w = store.account.value.wetten.firstOrNull { it.id == id && it.offen } ?: return false
         val quelle = runCatching { app.tryfolio.market.Prognose.Quelle.valueOf(w.quelle) }.getOrNull() ?: return false
@@ -3115,7 +3115,7 @@ class AppState(
         return r.ok
     }
 
-    // Kurse offener Wetten aktualisieren und aufgeloeste Maerkte auszahlen.
+    // Update prices of open bets and pay out resolved markets.
     suspend fun wettenPruefen() {
         val offen = store.account.value.wetten.filter { it.offen }
         if (offen.isEmpty()) return
@@ -3133,7 +3133,7 @@ class AppState(
                     vorher = acc
                     app.tryfolio.engine.Wetten.aufloesen(acc, w.id, je, jetzt, Trading.newId("tx", jetzt)).account.also { nachher = it }
                 }
-                // Gewonnen oder verloren melden (der Taktgeber sieht diese Buchung nicht)
+                // Report won or lost (the ticker does not see this booking)
                 val v = vorher
                 val n = nachher
                 if (v != null && n != null) announce(v, n)
@@ -3148,11 +3148,11 @@ class AppState(
         }
     }
 
-    // Neue Meldungen der Personen mit Glocke pruefen und melden, auch im Hintergrund (Android alle sechs Stunden):
-    // Repraesentantenhaus ueber das Verzeichnis des Clerk, Investoren ueber die SEC, der Praesident ueber die
-    // Liste der Meldungen auf whitehouse.gov, Senatoren ueber den mitgelieferten Stand und den offenen Spiegel.
+    // Check and report new filings of the persons with a bell, also in the background (Android every six hours):
+    // House of Representatives via the Clerk's directory, investors via the SEC, the president via the
+    // list of filings on whitehouse.gov, senators via the bundled state and the open mirror.
     suspend fun copyPruefen() = copyPruefLock.withLock {
-        // Im Hintergrund ist der Zustand der Einstellungen noch nicht geladen: direkt lesen
+        // In the background the state of the settings is not yet loaded: read directly
         val s = runCatching { settings.flow.first() }.getOrDefault(settingsFlow.value)
         if (!s.notifications) return@withLock
         ok13107Stand = s.ok13107
@@ -3167,14 +3167,14 @@ class AppState(
             try {
                 if (key.startsWith("k:")) {
                     val person = key.removePrefix("k:")
-                    // Neueste zuerst; am selben Tag entscheidet die Kennung, damit die Reihenfolge stabil bleibt
+                    // Newest first; on the same day the id decides, so that the order stays stable
                     val liste = app.tryfolio.market.Kongress.neuesteZuerst(repo.stand.value.meldungen.filter { it.person == person })
                     val neueste = liste.firstOrNull() ?: continue
                     val alt = ges[key]
                     if (alt == null) { ges[key] = neueste.docId; continue }
                     if (alt == neueste.docId) continue
-                    // Alles vor der zuletzt gesehenen Meldung ist neu; ist sie nicht mehr im Verzeichnis (nur laufendes und
-                    // Vorjahr), gilt allein die juengste als neu
+                    // Everything before the last seen filing is new; if it is no longer in the directory (only current and
+                    // previous year), only the newest counts as new
                     val neu = app.tryfolio.market.Kongress.neueSeit(liste, alt)
                     for (m in neu.reversed()) {
                         val g = repo.geschaefte(m).orEmpty()
@@ -3194,7 +3194,7 @@ class AppState(
                         ges[key] = sec.first
                     }
                 } else if (key.startsWith("n:")) {
-                    // Senat: neue Meldungen kommen ueber den offenen Spiegel oder mit der Fassung der App
+                    // Senate: new filings come via the open mirror or with the version of the app
                     val person = key.removePrefix("n:")
                     val neueste = senatNeueste(person) ?: continue
                     val alt = ges[key]
@@ -3209,8 +3209,8 @@ class AppState(
                     }
                     ges[key] = neueste.id
                 } else if (key.startsWith("r:")) {
-                    // Regierung: neue Transaktionsmeldungen und Jahresberichte erscheinen zuerst bei der OGE (seit 5.9),
-                    // gemerkt wird die Kennung der neuesten Datei
+                    // Government: new transaction reports and annual reports appear first at the OGE (since 5.9),
+                    // the id of the newest file is remembered
                     val p = regierung?.personen?.firstOrNull { it.id == key.removePrefix("r:") } ?: continue
                     val neu = regierungPruefen(p.id, erzwingen = true) ?: continue
                     val neueste = neu.firstOrNull()?.let { app.tryfolio.market.Politik.ogeKennung(it.pdf) } ?: "-"
@@ -3224,11 +3224,11 @@ class AppState(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Ein Fehler bei einer Person darf die uebrigen nicht blockieren und die gemerkten Staende nicht verwerfen
+                // An error with one person must not block the others and must not discard the remembered states
                 copyFehler++
             }
         }
-        // Nur die geaenderten Eintraege zurueckschreiben: wer waehrend der Pruefung eine Glocke setzt oder loescht, verliert nichts
+        // Write back only the changed entries: whoever sets or deletes a bell during the check loses nothing
         val ursprung = gesehen(s)
         settings.update { st ->
             val jetzt = gesehen(st).toMutableMap()
@@ -3238,13 +3238,13 @@ class AppState(
         }
     }
 
-    // Neue Fassung der App: fragt hoechstens einmal am Tag bei GitHub nach (nach einem Fehler nach einer
-    // Stunde wieder), merkt eine neuere Fassung fuer das Profil und meldet jede neue Fassung einmal. Android ruft das
-    // auch bei geschlossener App auf; im Browser gibt es nichts zu aktualisieren.
+    // New version of the app: asks GitHub at most once a day (after an error again after one
+    // hour), remembers a newer version for the profile and reports every new version once. Android calls this
+    // also with the app closed; in the browser there is nothing to update.
     suspend fun updatePruefen() = updatePruefLock.withLock {
         if (!app.tryfolio.plattform.Plattform.aktualisierbar) return@withLock
         val s = runCatching { settings.flow.first() }.getOrDefault(settingsFlow.value)
-        // Ist der Hinweis aus, fragt die App gar nicht erst nach
+        // If the note is off, the app does not ask at all
         if (!s.updateHinweis) return@withLock
         val jetzt = System.currentTimeMillis()
         if (!app.tryfolio.market.Aktualisierung.faellig(jetzt, s.updateGeprueft, s.updateOk)) return@withLock
@@ -3267,12 +3267,12 @@ class AppState(
 
     private fun isoTag(s: String): Long = runCatching { java.time.LocalDate.parse(s).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L)
 
-    // Ergebnis von nachbilden: sofort gekauft, als Limit-Order angelegt, ohne Kurs uebersprungen.
+    // Result of nachbilden: bought immediately, placed as limit order, skipped without price.
     data class Nachbildung(val gekauft: Int, val orders: Int, val ohneKurs: List<String>)
 
-    // Ein Portfolio nachbilden: betrag Euro nach gewichte (Kuerzel zu Anteil, Summe 1) auf die Werte verteilen.
-    // Ist der Handelsplatz offen, kauft die App sofort zum aktuellen Kurs; sonst legt sie eine Limit-Kauforder 2 %
-    // ueber dem letzten Kurs an, die zur naechsten Eroeffnung ausgefuehrt wird. Jeder Kauf kostet die uebliche Gebuehr.
+    // Replicate a portfolio: distribute betrag euros according to gewichte (symbol to share, sum 1) across the securities.
+    // If the trading venue is open, the app buys immediately at the current price; otherwise it places a limit buy order 2 %
+    // above the last price that is executed at the next open. Every purchase costs the usual fee.
     suspend fun nachbilden(gewichte: List<Pair<String, Double>>, betrag: Double, notiz: String): Nachbildung {
         val now = System.currentTimeMillis()
         market.track(gewichte.map { it.first })
@@ -3305,7 +3305,7 @@ class AppState(
                 if (Trading.orderError(order) == null) { store.update { Trading.placeOrder(it, order) }; orders++; orderIds += order.id } else ohne += symbol
             }
         }
-        // Eine Limit-Order 2 % ueber dem Kurs wird meist sofort ausgefuehrt: kurz warten und melden, was wirklich passiert ist
+        // A limit order 2 % above the price is usually executed immediately: wait briefly and report what really happened
         if (orderIds.isNotEmpty()) {
             kotlinx.coroutines.delay(2_500L)
             val schon = orderIds.count { id -> account.value.orders.firstOrNull { it.id == id }?.status.let { it == OrderStatus.FILLED } }
@@ -3316,7 +3316,7 @@ class AppState(
         return Nachbildung(gekauft, orders, ohne)
     }
 
-    // Sparplaene nach den Gewichten einer Strategie: monatlich Euro im Monat, aufgeteilt, am tag.
+    // Savings plans according to the weights of a strategy: monatlich euros per month, split, on day tag.
     fun sparplaeneAnlegen(gewichte: List<Pair<String, Double>>, monatlich: Double, tag: Int): Int {
         var n = 0
         for ((symbol, w) in gewichte) {
@@ -3328,12 +3328,12 @@ class AppState(
         return n
     }
 
-    // ------------------------------------------------------------ Nachrichten
+    // ------------------------------------------------------------ News
 
-    // Quellen fuer die Nachrichtenseite: die eingeschalteten festen und alle eigenen Feeds, dazu die Zugaenge der eigenen Feeds (5.96).
+    // Sources for the news page: the enabled fixed ones and all own feeds, plus the accesses of the own feeds (5.96).
     fun newsQuellen(s: Settings = settingsFlow.value): List<Rss.Quelle> {
         val aus = s.quellenAus
-        // Nur englische Quellen (0.78): feste Quellen anderer Sprachen fallen weg, eigene Feeds und Zugaenge bleiben
+        // Only English sources (0.78): fixed sources of other languages are dropped, own feeds and accesses stay
         val nurEn = s.nurEnglischeQuellen
         val feste = Rss.nurEnglisch(Rss.eingebaut(s.sprache == Lang.DE), nurEn).filter { it.schluessel !in aus && Rss.hierLesbar(it) }
         val eigene = s.eigeneFeeds.map { (name, url) -> Rss.eigene(name, url) }
@@ -3342,12 +3342,12 @@ class AppState(
         return basis + EigenerFeed.quellen(newsFeeds(s), basis)
     }
 
-    // Text eines Guardian-Artikels ueber die Content API; null ohne Schluessel oder Kontingent.
+    // Text of a Guardian article via the Content API; null without key or quota.
     suspend fun guardianArtikel(link: String) = news.guardianArtikel(link, settingsFlow.value.keyGuardian)
 
-    // Schluessel eines Dienstes setzen: guardian, finnhub, alphavantage, deepl, reddit und reddit_secret.
+    // Set the key of a service: guardian, finnhub, alphavantage, deepl, reddit and reddit_secret.
     fun schluesselSetzen(dienst: String, wert: String) {
-        // Neuer Bluesky-Zugang (5.92): alte Sitzung und Meldung verwerfen
+        // New Bluesky access (5.92): discard old session and message
         if (dienst == app.tryfolio.ui.BSKY_HANDLE || dienst == app.tryfolio.ui.BSKY_PASSWORT) weitere.blueskyVergessen()
         scope.launch {
             settings.update { s ->
@@ -3362,22 +3362,22 @@ class AppState(
                     app.tryfolio.market.Abrufkontingent.REDDIT -> s.copy(keyRedditId = wert.trim())
                     app.tryfolio.ui.REDDIT_SECRET -> s.copy(keyRedditSecret = wert.trim())
                     app.tryfolio.ui.AGSI_SCHLUESSEL -> s.copy(keyAgsi = wert.trim())
-                    // OpenDART: nur ein Schluessel in der Form des Dienstes (40 Hexadezimalzeichen), sonst bleibt der alte Wert
+                    // OpenDART: only a key in the form of the service (40 hexadecimal characters), otherwise the old value stays
                     app.tryfolio.ui.DART_SCHLUESSEL -> s.copy(keyDart = wert.trim().takeIf { it.isEmpty() || app.tryfolio.market.InsiderWelt.dartSchluesselGueltig(it) } ?: s.keyDart)
-                    // Nur die Zeichen eines Tokens, sonst bleibt der alte Wert
+                    // Only the characters of a token, otherwise the old value stays
                     app.tryfolio.market.Abrufkontingent.ENTSOE -> s.copy(keyEntsoe = wert.trim().takeIf { it.isEmpty() || app.tryfolio.engine.StromMarkt.tokenGueltig(it) } ?: s.keyEntsoe)
-                    // Nur die Zeichen eines Tokens, sonst bleibt der alte Wert
+                    // Only the characters of a token, otherwise the old value stays
                     app.tryfolio.ui.METACULUS_TOKEN -> s.copy(keyMetaculus = wert.trim().takeIf { it.isEmpty() || app.tryfolio.market.PrognoseWeitere.tokenGueltig(it) } ?: s.keyMetaculus)
-                    // 5.92 Weitere Quellen: nur ein gueltiges Handle und nur ein App-Passwort, nie ein anderes Passwort
+                    // 5.92 Further sources: only a valid handle and only an app password, never another password
                     app.tryfolio.market.Abrufkontingent.COURTLISTENER -> s.copy(keyCourtListener = wert.trim())
                     app.tryfolio.market.Abrufkontingent.FINRA -> s.copy(keyFinraId = wert.trim())
                     app.tryfolio.ui.FINRA_SECRET -> s.copy(keyFinraSecret = wert.trim())
-                    // [0.77] Erklaer-Assistent: Anbieter, Basisadresse (nur eine brauchbare), Modell und Schluessel
+                    // [0.77] Explainer assistant: provider, base address (only a usable one), model and key
                     app.tryfolio.ui.ERK_ANBIETER -> s.copy(erklaererAnbieter = if (wert == app.tryfolio.engine.Erklaerer.OPENAI) wert else app.tryfolio.engine.Erklaerer.ANTHROPIC)
                     app.tryfolio.ui.ERK_ADRESSE -> s.copy(erklaererAdresse = wert.trim().takeIf { it.isEmpty() || app.tryfolio.engine.Erklaerer.basisadresse(it) != null } ?: s.erklaererAdresse)
                     app.tryfolio.ui.ERK_MODELL -> s.copy(erklaererModell = wert.trim().take(80))
                     app.tryfolio.ui.ERK_SCHLUESSEL -> s.copy(keyErklaerer = wert.trim())
-                    // [0.78] Flex-Bericht: nur Werte in der Form, die der Abruf annimmt
+                    // [0.78] Flex report: only values in the form the fetch accepts
                     app.tryfolio.ui.FLEX_TOKEN -> if (wert.isBlank() || app.tryfolio.engine.FlexAbruf.tokenGueltig(wert)) s.copy(flexToken = wert.trim()) else s
                     app.tryfolio.ui.FLEX_ABFRAGE -> if (wert.isBlank() || app.tryfolio.engine.FlexAbruf.nummerGueltig(wert)) s.copy(flexAbfrage = wert.trim()) else s
                     app.tryfolio.market.Abrufkontingent.EODHD -> s.copy(keyEodhd = wert.trim())
@@ -3387,7 +3387,7 @@ class AppState(
                     app.tryfolio.market.Abrufkontingent.TWELVEDATA -> s.copy(keyTwelveData = wert.trim())
                     app.tryfolio.ui.BSKY_HANDLE -> s.copy(bskyHandle = wert.trim().let { app.tryfolio.engine.WeitereQuellen.handleBereinigt(it) ?: if (it.isEmpty()) "" else s.bskyHandle })
                     app.tryfolio.ui.BSKY_PASSWORT -> s.copy(bskyAppPasswort = wert.trim().takeIf { it.isEmpty() || app.tryfolio.engine.WeitereQuellen.appPasswortGueltig(it) } ?: s.bskyAppPasswort)
-                    // Nur eine gueltige oeffentliche Adresse wird gespeichert, nie ein privater Schluessel
+                    // Only a valid public address is saved, never a private key
                     app.tryfolio.ui.SEC_KONTAKT -> s.copy(secKontakt = wert.trim().takeIf { it.isEmpty() || app.tryfolio.market.SecInsider.kennung(it) != null } ?: s.secKontakt)
                     app.tryfolio.ui.POLY_ADRESSE -> s.copy(polyAdresse = wert.trim().takeIf { it.isEmpty() || app.tryfolio.market.Prognose.adresseGueltig(it) }?.lowercase() ?: s.polyAdresse)
                     else -> s
@@ -3396,8 +3396,8 @@ class AppState(
         }
     }
 
-    // Fundamentaldaten mit dem eigenen Schluessel von FMP oder EODHD holen und speichern. Der Schluessel geht nur an den
-    // einen Anbieter und steht in keiner Meldung; der Aufruf nennt nur die Art des Fehlers.
+    // Fetch and save fundamental data with the own key of FMP or EODHD. The key goes only to that
+    // one provider and appears in no message; the call names only the type of error.
     suspend fun fundamentalAbrufen(anbieter: String, symbol: String, schluessel: String? = null): String {
         val a = runCatching { app.tryfolio.engine.ImportFundamental.adapter(anbieter) }.getOrNull() ?: return "antwort"
         val s = settingsFlow.value
@@ -3412,13 +3412,13 @@ class AppState(
         }
     }
 
-    // [0.77] Erklaer-Assistent: gewaehlter Anbieter mit Schluessel; der Knopf "Erklaeren" steht nur, wenn die Wahl vollstaendig ist.
+    // [0.77] Explainer assistant: chosen provider with key; the button "Erklaeren" is only there if the choice is complete.
     fun erklaererEinstellung(s: app.tryfolio.data.Settings = settingsFlow.value) =
         app.tryfolio.engine.Erklaerer.Einstellung(s.erklaererAnbieter, s.erklaererAdresse, s.erklaererModell, s.keyErklaerer)
 
     private val erklaerNetz by lazy { MarketApi() }
 
-    // Eine Runde des Erklaer-Gespraechs. Der Schluessel geht nur an den gewaehlten Anbieter und steht in keiner Meldung.
+    // One round of the explainer conversation. The key goes only to the chosen provider and appears in no message.
     suspend fun erklaeren(nachrichten: List<app.tryfolio.engine.Erklaerer.Nachricht>): app.tryfolio.engine.Erklaerer.Ergebnis {
         val s = settingsFlow.value
         return app.tryfolio.engine.Erklaerer.fragen(
@@ -3430,8 +3430,8 @@ class AppState(
         )
     }
 
-    // Marktinhalte der Prediction Markets ins Deutsche uebersetzen: nur bei deutscher Oberflaeche und mit
-    // DeepL-Schluessel. Texte, die das Woerterbuch schon kennt (etwa Yes und No), kosten keine Zeichen.
+    // Translate market content of the Prediction Markets into German: only with German UI and with
+    // a DeepL key. Texts the dictionary already knows (such as Yes and No) cost no characters.
     suspend fun pmUebersetzen(texte: Collection<String>) {
         val s = settingsFlow.value
         app.tryfolio.ui.PmTexte.aktiv = s.sprache == Lang.DE && s.keyDeepl.isNotBlank()
@@ -3442,13 +3442,13 @@ class AppState(
         if (neu.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { app.tryfolio.ui.PmTexte.karte.putAll(neu) }
     }
 
-    // Beschreibung eines Werts mit DeepL uebersetzen (ziel "DE" oder "EN-US"); null ohne Schluessel oder bei Fehlern.
+    // Translate the description of a security with DeepL (ziel "DE" or "EN-US"); null without key or on errors.
     fun beschreibungUebersetzt(text: String, ziel: String): String? = uebersetzer.gemerkt(text, ziel)
 
     suspend fun beschreibungUebersetzen(text: String, ziel: String): String? =
         runCatching { uebersetzer.uebersetzen(text, ziel, settingsFlow.value.keyDeepl) }.getOrNull()
 
-    // Schlagzeilen laden; neu fragt alle Feeds neu ab.
+    // Load headlines; neu queries all feeds again.
     suspend fun newsLaden(neu: Boolean = false, ohneAbruf: Set<String> = emptySet()) {
         val s = settingsFlow.value
         news.laden(NewsRepository.Auftrag(newsQuellen(s), s.sprache == Lang.DE, ohneAbruf, s.nurEnglischeQuellen), neu)
@@ -3456,13 +3456,13 @@ class AppState(
 
     private val newsMeldeLock = kotlinx.coroutines.sync.Mutex()
 
-    // Mitteilungen zu neuen Schlagzeilen einstellen: app.tryfolio.data.MITTEILUNG_WICHTIGE, _ALLE oder _AUS.
+    // Set notifications for new headlines: app.tryfolio.data.MITTEILUNG_WICHTIGE, _ALLE or _AUS.
     fun newsMitteilungSetzen(stufe: String) {
         scope.launch { settings.update { it.copy(newsMitteilung = stufe) } }
     }
 
-    // Kennungen der schon gemeldeten Schlagzeilen mit dem Zeitpunkt der Meldung, 24 Stunden gemerkt (je Zeile Zeit, Tab,
-    // Kennung); null, wenn es noch keine Datei gibt.
+    // Ids of the already reported headlines with the time of the notification, remembered for 24 hours (per line time, tab,
+    // id); null if there is no file yet.
     private val newsGemeldetDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "news-gemeldet.txt")) }
 
     private fun newsGemeldetLesen(now: Long): Map<String, Long>? {
@@ -3481,12 +3481,12 @@ class AppState(
         runCatching { newsGemeldetDatei.schreiben(store.verpacken(text.toByteArray(Charsets.UTF_8))) }
     }
 
-    // Neue Schlagzeilen melden: alle oder nur die wichtigen, die auch die Nachrichtenseite markiert (gleiche Punkte,
-    // Zuschlag fuer Werte aus Depot und Merkliste). Neu ist, was nach der letzten Meldung und dem letzten Oeffnen der
-    // Nachrichtenseite erschienen ist, hoechstens zwoelf Stunden alt; beim ersten Mal wird nur der Stand gemerkt. Mehr als
-    // drei auf einmal kommen als eine Sammelmitteilung. laden: Feeds vorher abrufen (bei geschlossener App).
+    // Report new headlines: all or only the important ones that the news page also marks (same points,
+    // bonus for securities from portfolio and watchlist). New is what appeared after the last notification and the last opening of the
+    // news page, at most twelve hours old; the first time only the state is remembered. More than
+    // three at once come as one collective notification. laden: fetch feeds first (with the app closed).
     suspend fun newsMelden(laden: Boolean = false) = newsMeldeLock.withLock {
-        // Im Hintergrund ist der Zustand der Einstellungen noch nicht geladen: direkt lesen
+        // In the background the state of the settings is not yet loaded: read directly
         val s = runCatching { settings.flow.first() }.getOrDefault(settingsFlow.value)
         if (!s.notifications || s.newsMitteilung == app.tryfolio.data.MITTEILUNG_AUS) return@withLock
         if (laden) { news.laden(NewsRepository.Auftrag(newsQuellen(s), s.sprache == Lang.DE, ohneAbruf = Rss.NUR_ANSICHT, nurEnglisch = s.nurEnglischeQuellen)); newsGeladenAm = System.currentTimeMillis() }
@@ -3494,11 +3494,11 @@ class AppState(
         if (eintraege.isEmpty()) return@withLock
         val now = System.currentTimeMillis()
         val juengste = eintraege.maxOf { it.zeit }.coerceAtMost(now)
-        // Neu ist, was noch nie gemeldet wurde: Feeds laden zu verschiedenen Zeiten, eine spaet gelieferte Meldung mit
-        // aelterer Zeit darf nicht hinter der Zeit der zuletzt gemeldeten verschwinden
+        // New is what has never been reported: feeds load at different times, a late delivered item with
+        // an older time must not disappear behind the time of the last reported one
         var bekannt = newsGemeldetLesen(now)
         if (bekannt == null) {
-            // Erster Lauf: was vorliegt, gilt als gemeldet; bei einer Marke aus frueheren Fassungen nur, was bis zu ihr erschien
+            // First run: what is present counts as reported; with a mark from earlier versions only what appeared up to it
             val grenze = if (s.newsGemeldetBis <= 0L) Long.MAX_VALUE else s.newsGemeldetBis
             bekannt = eintraege.filter { it.zeit <= grenze }.associate { it.id to now }
             newsGemeldetSchreiben(bekannt)
@@ -3511,7 +3511,7 @@ class AppState(
         if (frisch.isEmpty()) return@withLock
         newsGemeldetSchreiben(bekannt + frisch.associate { it.id to now })
         settings.update { it.copy(newsGemeldetBis = maxOf(it.newsGemeldetBis, frisch.maxOf { e -> e.zeit }.coerceAtMost(now))) }
-        // Auswahl nach der Stufe (5.96): wichtige, alle, eigene Feeds mit oder ohne wichtige, gewaehlte Quellen
+        // Selection according to the level (5.96): important, all, own feeds with or without important ones, chosen sources
         val stufe = s.newsMitteilung
         val wichtige = if (!EigenerFeed.brauchtWichtige(stufe)) emptySet() else {
             val konto = account.value
@@ -3521,16 +3521,16 @@ class AppState(
             )
             Rss.wichtige(eintraege, depot, s.wichtigNurEnglisch)
         }
-        // Was gleich danach eine Glocke „wichtige Meldungen“ zu einem Wert meldet, kommt nicht noch einmal ueber den
-        // News-Kanal. Nur, wenn die Glocken auch wirklich melden.
+        // What a bell „wichtige Meldungen“ reports right afterwards on a security does not come again via the
+        // news channel. Only if the bells really report.
         val glockenTitel = if (s.mitteilungAlarme && s.broker.isBlank() && !store.gesperrt.value) {
             newsGlockenErgebnisse(s, eintraege, now).values.filter { it.gemeldet }.map { it.text }
         } else emptyList()
         val melden = app.tryfolio.engine.Wertglocke.ohneGlockenNews(
             EigenerFeed.zuMelden(frisch, stufe, wichtige, newsFeeds(s), newsQuellen(s), EigenerFeed.meldeQuellen(s.newsMeldeQuellen)), glockenTitel,
         )
-        // Dieselbe Geschichte nur einmal (5.94): weder zweimal in dieser Runde noch, wenn sie in den letzten 24 Stunden
-        // schon in anderer Formulierung gemeldet wurde
+        // The same story only once (5.94): neither twice in this round nor if it has already been reported
+        // in another wording in the last 24 hours
         val vorher = s.newsGemeldeteTitel.lines().mapNotNull { z ->
             val t = z.split('\t', limit = 2)
             val zeit = t.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
@@ -3548,24 +3548,24 @@ class AppState(
                 .takeLast(60).joinToString("\n"))
         }
         val n = notifier ?: return@withLock
-        // Bei geschlossener App steht die Sprache noch nicht fest
+        // With the app closed the language is not yet fixed
         I18n.lang = s.sprache
-        // Ein Tipp oeffnet die Nachricht in der App
+        // A tap opens the news item in the app
         if (neu.size <= 3) neu.forEach { e ->
             n.notify(Notifier.CHANNEL_NEWS, e.quelle.ifBlank { S.news }, mitKurszeile(e.titel, newsKursZeile(e.titel)), null, app.tryfolio.data.WidgetZiel.nachricht(e.id))
         } else {
-            // Alle Schlagzeilen liegen unter einer Marke im Speicher, die Mitteilung traegt nur die Marke (neueste zuerst)
+            // All headlines are stored under a mark in memory, the notification carries only the mark (newest first)
             val marke = app.tryfolio.engine.SammelMitteilung.marke(now, s.newsSammel)
             settings.update { st -> st.copy(newsSammel = app.tryfolio.engine.SammelMitteilung.hinzufuegen(st.newsSammel, marke, neu.reversed(), now)) }
             val zeilen = newsSammelZeilen(neu.takeLast(3).reversed().map { it.titel })
-            // Eingeklappt nur die erste Zeile, in kurzer Fassung (Prozent bleibt am Ende sichtbar)
+            // Collapsed only the first line, in short form (percent stays visible at the end)
             n.notify(Notifier.CHANNEL_NEWS, S.newsNotifMany(neu.size),
                 zeilen.first.joinToString("\n") { "• $it" }, null, app.tryfolio.data.WidgetZiel.sammel(marke), kurz = zeilen.second?.let { "• $it" })
         }
     }
 
-    // Schlagzeilen der Sammelmitteilung mit der Veraenderung heute des ersten zugeordneten Werts (wie die Kurszeile der
-    // Einzelmitteilung). Kurse aus dem Speicher der App, veraltete einmal je Wert nachgeladen; ohne Wert oder Kurs nur der Titel.
+    // Headlines of the collective notification with today's change of the first assigned security (like the price line of the
+    // single notification). Prices from the app's memory, outdated ones reloaded once per security; without security or price only the title.
     private suspend fun newsSammelZeilen(titel: List<String>): Pair<List<String>, String?> {
         val zuordnung = titel.associateWith { t ->
             runCatching { app.tryfolio.engine.NachrichtEinordnung.firmenIn(t, newsKatalog, 1) }.getOrNull().orEmpty().firstOrNull()?.first
@@ -3590,9 +3590,9 @@ class AppState(
 
     @Volatile private var newsGeladenAm = 0L
 
-    // Glocke je Wert, Art "wichtige Meldungen": die Schlagzeilen, die die Nachrichtenseite als wichtig einstuft und die den
-    // Wert nennen. Nutzt die geladenen Schlagzeilen, ohne Alarm dieser Art ruft sie keine Feeds ab. laden: Feeds vorher
-    // abrufen (bei geschlossener App), hoechstens alle zwei Minuten. Jeder Alarm meldet je Geschichte einmal.
+    // Bell per security, type "wichtige Meldungen": the headlines that the news page rates as important and that name the
+    // security. Uses the loaded headlines, without an alert of this type it fetches no feeds. laden: fetch feeds first
+    // (with the app closed), at most every two minutes. Every alert reports each story once.
     suspend fun newsWertMelden(laden: Boolean = false) = newsMeldeLock.withLock {
         val alarme = account.value.alerts.filter { it.art == app.tryfolio.engine.Alarmarten.NEWS }
         if (alarme.isEmpty()) return@withLock
@@ -3619,8 +3619,8 @@ class AppState(
         if (v != null && n != null) announce(v, n)
     }
 
-    // Pruefung der Glocken „wichtige Meldungen“ gegen die geladenen Schlagzeilen: je Alarm mit Treffern das Ergebnis.
-    // newsMelden nutzt sie, um dieselbe Nachricht nicht zusaetzlich ueber den News-Kanal zu melden.
+    // Check of the bells „wichtige Meldungen“ against the loaded headlines: per alert with hits the result.
+    // newsMelden uses it in order not to report the same news item additionally via the news channel.
     private suspend fun newsGlockenErgebnisse(s: Settings, eintraege: List<Rss.Eintrag>, jetzt: Long): Map<String, app.tryfolio.engine.Alarmarten.Ergebnis> {
         val konto = account.value
         val alarme = konto.alerts.filter { it.art == app.tryfolio.engine.Alarmarten.NEWS }
@@ -3645,30 +3645,30 @@ class AppState(
         return ergebnisse
     }
 
-    // Nachrichtenseite geoeffnet: alles bis jetzt gilt als gelesen.
+    // News page opened: everything up to now counts as read.
     fun newsGelesen(bis: Long = System.currentTimeMillis()) {
         scope.launch { settings.update { it.copy(newsGelesenBis = bis) } }
     }
 
-    // Gemerkte Schlagzeilen (neueste Merkung zuerst).
-    // Alle Schlagzeilen einer Sammelmitteilung; leer, wenn die Marke unbekannt oder abgelaufen ist
+    // Bookmarked headlines (newest bookmark first).
+    // All headlines of a collective notification; empty if the mark is unknown or expired
     fun newsSammelLesen(marke: String): List<Rss.Eintrag> =
         if (app.tryfolio.engine.SammelMitteilung.markeGueltig(marke)) app.tryfolio.engine.SammelMitteilung.lesen(settingsFlow.value.newsSammel, marke) else emptyList()
 
     fun newsGemerkt(s: Settings = settingsFlow.value): List<Rss.Eintrag> = Rss.gemerktGueltig(Rss.gemerktLesen(s.newsGemerkt), System.currentTimeMillis())
 
-    // Schlagzeile merken oder nicht mehr merken.
+    // Bookmark a headline or remove the bookmark.
     fun newsMerken(e: Rss.Eintrag) {
         if (Rss.nurAnsicht(e)) return
         scope.launch { settings.update { s -> s.copy(newsGemerkt = Rss.gemerktText(Rss.umschalten(Rss.gemerktGueltig(Rss.gemerktLesen(s.newsGemerkt), System.currentTimeMillis()), e))) } }
     }
 
-    // Suchverlauf (0.68): aus der Suche geoeffneter Wert, einzelner Eintrag entfernen, alles loeschen.
+    // Search history (0.68): security opened from search, remove single entry, delete all.
     fun suchverlaufMerken(symbol: String, name: String) {
         scope.launch { settings.update { s -> s.copy(suchverlauf = app.tryfolio.engine.Suchverlauf.text(app.tryfolio.engine.Suchverlauf.merkenOderNichts(s.suchverlaufAus, app.tryfolio.engine.Suchverlauf.lesen(s.suchverlauf), symbol, name, System.currentTimeMillis()))) } }
     }
 
-    // Verlauf ganz aus oder wieder an; beim Ausschalten wird der vorhandene Verlauf geloescht.
+    // History completely off or on again; when turning off, the existing history is deleted.
     fun suchverlaufAusSetzen(aus: Boolean) {
         scope.launch { settings.update { s -> s.copy(suchverlaufAus = aus, suchverlauf = app.tryfolio.engine.Suchverlauf.nachSchalter(aus, s.suchverlauf)) } }
     }
@@ -3681,12 +3681,12 @@ class AppState(
         scope.launch { settings.update { s -> s.copy(suchverlauf = "") } }
     }
 
-    // Markierung des Handelskalenders ein- oder ausblenden; die Auswahl bleibt gespeichert.
+    // Show or hide a marking of the trading calendar; the selection stays saved.
     fun kalenderArtSchalten(art: app.tryfolio.engine.TradeCalendar.Art, an: Boolean) {
         scope.launch { settings.update { s -> s.copy(kalenderAus = app.tryfolio.engine.TradeCalendar.Art.schalten(s.kalenderAus, art, an)) } }
     }
 
-    // Eine feste Quelle (oder „depot“) ein- oder ausschalten.
+    // Turn a fixed source (or „depot“) on or off.
     fun newsQuelleSchalten(schluessel: String, an: Boolean) {
         scope.launch {
             settings.update { s ->
@@ -3696,7 +3696,7 @@ class AppState(
         }
     }
 
-    // Frueher im Quellenblatt eingetragene Adresse entfernen; neue eigene Feeds entstehen nur im Feed-Blatt.
+    // Remove an address previously entered in the source sheet; new own feeds are created only in the feed sheet.
     fun newsFeedEntfernen(url: String) {
         scope.launch {
             settings.update { s -> s.copy(newsEigene = s.eigeneFeeds.filter { it.second != url }.joinToString("\n") { "${it.first}\t${it.second}" }) }
@@ -3704,19 +3704,19 @@ class AppState(
         }
     }
 
-    // 5.96 Feed: eigene Feeds als Kategorien der Nachrichtenseite
+    // 5.96 Feed: own feeds as categories of the news page
     fun newsFeeds(s: Settings = settingsFlow.value): List<EigenerFeed.Feed> = EigenerFeed.lesen(s.newsFeedKategorien)
 
-    // Eigenen Feed anlegen oder aendern (gleiche Kennung), danach neu laden.
+    // Create or change own feed (same id), then reload.
     fun newsFeedSpeichern(feed: EigenerFeed.Feed) { scope.launch { settings.update { s -> s.copy(newsFeedKategorien = EigenerFeed.text(EigenerFeed.speichern(EigenerFeed.lesen(s.newsFeedKategorien), feed))) }; runCatching { newsLaden() } } }
 
-    // Eigenen Feed loeschen, danach neu laden.
+    // Delete own feed, then reload.
     fun newsFeedLoeschen(kennung: String) { scope.launch { settings.update { s -> s.copy(newsFeedKategorien = EigenerFeed.text(EigenerFeed.entfernen(EigenerFeed.lesen(s.newsFeedKategorien), kennung))) }; runCatching { newsLaden() } } }
 
-    // Zugang eines eigenen Feeds pruefen (Abruf mit der Kennung der App).
+    // Check the access of an own feed (fetch with the app's identifier).
     suspend fun newsZugangPruefen(adresse: String): NewsRepository.Pruefung = news.pruefenFeed(adresse)
 
-    // Quelle fuer Mitteilungen bei MITTEILUNG_QUELLEN an- oder abwaehlen (5.96).
+    // Select or deselect a source for notifications with MITTEILUNG_QUELLEN (5.96).
     fun newsMeldeQuelleSchalten(schluessel: String, an: Boolean) {
         scope.launch {
             settings.update { s ->
@@ -3726,37 +3726,37 @@ class AppState(
         }
     }
 
-    // Mitteilungen fuer einen eigenen Feed an oder aus (5.96).
+    // Notifications for an own feed on or off (5.96).
     fun newsFeedMelden(kennung: String, an: Boolean) {
         scope.launch {
             settings.update { s -> s.copy(newsFeedKategorien = EigenerFeed.text(EigenerFeed.lesen(s.newsFeedKategorien).map { if (it.kennung == kennung) it.copy(melden = an) else it })) }
         }
     }
 
-    // ------------------------------------------------------------ Handel
+    // ------------------------------------------------------------ Trading
 
     val spread: Trading.Spread
         get() = settingsFlow.value.let {
             Trading.Spread(it.spreadStockBps.toDouble(), it.spreadDerivativeBps.toDouble())
         }
 
-    // Mittelkurs (fuer Anzeige und Depotbewertung).
+    // Mid price (for display and portfolio valuation).
     fun priceOf(key: String, symbol: String, derivative: Derivative?): Double =
         Trading.priceOf(key, symbol, derivative, quotes.value, System.currentTimeMillis(), riskFree)
 
-    // Geld- und Briefkurs eines Postens.
+    // Bid and ask price of a lot.
     fun bidAsk(symbol: String, derivative: Derivative? = null): Pair<Double, Double> {
         val now = System.currentTimeMillis()
         return Trading.tradePrice(symbol, derivative, quotes.value, now, spread, false, riskFree) to
             Trading.tradePrice(symbol, derivative, quotes.value, now, spread, true, riskFree)
     }
 
-    // Geld und Brief fuer ein Ticket: nur mit aktuellem Kurs des Basiswerts (Runde12.handelbar), sonst 0. Ein gemerkter oder
-    // alter Kurs ergibt keinen Preis, auch nicht bei Derivaten, deren Preis aus dem Basiswert gerechnet wird.
+    // Bid and ask for a ticket: only with a current price of the underlying (Runde12.handelbar), otherwise 0. A remembered or
+    // old price yields no price, also not for derivatives whose price is computed from the underlying.
     fun bidAskAktuell(symbol: String, derivative: Derivative? = null): Pair<Double, Double> =
         if (kursAktuell(symbol)) bidAsk(symbol, derivative) else 0.0 to 0.0
 
-    // Hat der Wert (bei Derivaten der Basiswert) einen aktuellen Kurs? Gilt fuer jede Order.
+    // Does the security (for derivatives the underlying) have a current price? Applies to every order.
     fun kursAktuell(symbol: String): Boolean = app.tryfolio.engine.Runde12.handelbar(quotes.value[symbol], System.currentTimeMillis())
 
     fun marketOpen(symbol: String, derivative: Derivative?): Boolean =
@@ -3778,7 +3778,7 @@ class AppState(
         store.update { acc ->
             val r = Trading.buy(acc, key, name, symbol, qty, price, derivative, note = note)
             success = r.ok
-            // [0.81] Devisenpaar: was gegen was getauscht wurde, mit dem Kurs; sonst die Stueckmeldung
+            // [0.81] Currency pair: what was exchanged for what, with the rate; otherwise the units message
             val waehrung = if (derivative == null) app.tryfolio.engine.Runde2Logik.devisenWaehrung(symbol) else null
             msg = errorText(r.error, r.extra) ?: if (waehrung != null) {
                 app.tryfolio.i18n.Runde4Texte.t("fx.getauscht", Fmt.euroFest(qty * price), Fmt.num(qty, 2) + " " + waehrung, Fmt.kursJe(symbol, price))
@@ -3789,24 +3789,24 @@ class AppState(
         return success
     }
 
-    // Optionsrechner: Kurs des Basiswerts bereitstellen, null ohne Kurs.
+    // Options calculator: provide the price of the underlying, null without price.
     suspend fun kursFuer(symbol: String): Quote? {
         quotes.value[symbol]?.takeIf { Trading.isQuoteFresh(it, System.currentTimeMillis()) }?.let { return it }
         runCatching { market.track(listOf(symbol)); market.refreshOne(symbol) }
         return quotes.value[symbol]
     }
 
-    // Vorbelegte Stueckzahl fuer die Kaufseite eines Scheins aus dem Optionsrechner, einmal abholbar.
+    // Prefilled unit count for the buy side of a warrant from the options calculator, retrievable once.
     private val kaufMengen = ConcurrentHashMap<String, Int>()
     fun kaufMengeMerken(id: String, stueck: Int) { kaufMengen[id] = stueck }
     fun kaufMengeNehmen(id: String): Int = kaufMengen.remove(id) ?: 0
 
-    // qty: Stueck, verkaufte Optionen negativ.
+    // qty: units, sold options negative.
     class KaufTeil(val key: String, val name: String, val symbol: String, val qty: Double, val derivative: Derivative?)
 
-    // Verkauf durchrechnen, ohne zu buchen: gleicher Kurs, gleiche Gebuehr, gleiche Steuerlogik wie
-    // ein echter Verkauf. Liefert die Buchung, die entstehen wuerde, oder null.
-    // kursVorgabe > 0: Preis der Order (Limit oder Stopp) statt des Marktpreises, etwa fuer die Vorschau im Orderblatt
+    // Calculate a sale without booking: same price, same fee, same tax logic as
+    // a real sale. Returns the booking that would arise, or null.
+    // kursVorgabe > 0: price of the order (limit or stop) instead of the market price, e.g. for the preview in the order sheet
     fun previewSell(key: String, qty: Double, kursVorgabe: Double = 0.0): app.tryfolio.data.Transaction? {
         val acc = account.value
         val pos = acc.positions.firstOrNull { it.key == key } ?: return null
@@ -3830,7 +3830,7 @@ class AppState(
         val price = Trading.tradePrice(pos.symbol, pos.derivative, quotes.value, System.currentTimeMillis(), spread, false, riskFree)
         var msg: String? = null
         var success = false
-        // Das Produkt bleibt der Detailseite bekannt, auch wenn die Position mit dem Verkauf verschwindet
+        // The product stays known to the detail page, even if the position disappears with the sale
         pos.derivative?.let { derivativeRegistry[it.id] = it }
         store.update { acc ->
             val r = Trading.sell(acc, key, qty, price, allowance = settingsFlow.value.allowance, note = note, kostenbasis = settingsFlow.value.kostenbasisMethode)
@@ -3845,7 +3845,7 @@ class AppState(
         return success
     }
 
-    // Ausgeknocktes Produkt sofort ausbuchen: Restwert gutschreiben, statt zwei Tage zu warten.
+    // Book out a knocked-out product immediately: credit the residual value instead of waiting two days.
     fun settleNow(key: String): Boolean {
         val pos = account.value.positions.firstOrNull { it.key == key } ?: run {
             _toast.value = S.error("NOT_IN_DEPOT", ""); return false
@@ -3856,7 +3856,7 @@ class AppState(
         store.update { acc ->
             val r = Trading.settle(acc, key, quotes.value, allowance = settingsFlow.value.allowance, kostenbasis = settingsFlow.value.kostenbasisMethode)
             success = r.ok
-            // Restwert mit allen Stellen (0,003000 €), als Betrag mit zwei Stellen stuende dort 0,00 €
+            // Residual value with all digits (0,003000 €), as an amount with two digits it would show 0,00 €
             msg = errorText(r.error, r.extra) ?: S.settledNow(Fmt.priceEuro(Pricing.KO_RESIDUAL * pos.qty))
             r.account
         }
@@ -3875,7 +3875,7 @@ class AppState(
             side = side, type = type, qty = qty, limitPrice = limitPrice,
             createdAt = now, derivative = derivative, validity = validity, note = note, trailPct = trailPct,
         )
-        // Stopp und Trailing-Stopp rechnen mit dem Preis jetzt: ohne aktuellen Kurs keine Order auf altem Kurs
+        // Stop and trailing stop compute with the price now: without a current price no order on an old price
         if ((type == OrderType.STOP || type == OrderType.TRAILING_STOP) && !kursAktuell(symbol)) { _toast.value = S.refreshFirst; return false }
         if (type == OrderType.TRAILING_STOP) {
             val current = priceOf(key, symbol, derivative)
@@ -3884,17 +3884,17 @@ class AppState(
         }
         val kurs = if (type == OrderType.STOP) priceOf(key, symbol, derivative) else 0.0
         Trading.orderError(order, kurs)?.let { _toast.value = S.error(it, ""); return false }
-        // Limit- und Stoppreis bleiben so stehen, wie sie in der Anzeigewaehrung getippt wurden (3308: 300,00 $ wurden spaeter 300,28 $)
+        // Limit and stop price stay as they were typed in the display currency (3308: 300,00 $ later became 300,28 $)
         if (type == OrderType.LIMIT || type == OrderType.STOP) {
             val anz = Fmt.zurEingabe(limitPrice)
             if (anz.isFinite() && anz > 0) order = order.copy(limitAnzeige = Math.round(anz * 10_000.0) / 10_000.0, limitWaehrung = Fmt.anzeigeWaehrung)
         }
         store.update { Trading.placeOrder(it, order) }
-        // Wie nach einem Marktkauf mit Menge und Preis, damit die Bestaetigung etwas sagt
+        // As after a market buy with quantity and price, so that the confirmation says something
         val detail = Fmt.qty(qty) + " × " + Fmt.priceEuro(limitPrice)
-        // [0.81] Wo die Order steht und ob vor der Boersenoeffnung etwas passiert
+        // [0.81] Where the order stands and whether something happens before the market opens
         val wohin = app.tryfolio.i18n.Runde4Texte.t(if (marketOpen(symbol, derivative)) "ord.hinweisOffen" else "ord.hinweisZu")
-        // Ohne aktuellen Kurs steht die Order ohne Pruefung gegen den Kurs; sie wird erst mit einem Kurs geprueft und ausgefuehrt
+        // Without a current price the order is placed without a check against the price; it is checked and executed only with a price
         val ohneKurs = if (type == OrderType.LIMIT && !kursAktuell(symbol)) " " + app.tryfolio.i18n.Runde15Texte.t("lim.ohneKurs") else ""
         _toast.value = when (type) {
             OrderType.LIMIT -> S.limitPlaced + ": " + detail + ". " + wohin + ohneKurs
@@ -3904,7 +3904,7 @@ class AppState(
         return true
     }
 
-    // Stopp-Verkauf mit Gewinnziel: zwei verknuepfte Orders, die Ausfuehrung der einen streicht die andere (OrderPaar).
+    // Stop sale with profit target: two linked orders, the execution of one cancels the other (OrderPaar).
     fun stoppMitZiel(
         key: String, name: String, symbol: String, qty: Double, stopp: Double, ziel: Double, derivative: Derivative? = null,
         validity: Validity = Validity.GTC, note: String = "",
@@ -3923,12 +3923,12 @@ class AppState(
     }
 
     fun cancelOrder(id: String) {
-        // Eine These, die mit dieser Kauforder aufgegeben wurde, gilt nach dem Storno nicht mehr (Runde 8b, 965)
+        // A thesis that was entered with this buy order no longer applies after cancellation (round 8b, 965)
         store.update { acc -> acc.orders.firstOrNull { it.id == id }?.let { o -> app.tryfolio.engine.Runde8bLogik.theseNachStorno(Trading.cancelOrder(acc, id), o) } ?: Trading.cancelOrder(acc, id) }
         _toast.value = S.orderCancelled
     }
 
-    // Offene Order aendern: Stueckzahl, Limit- bzw. Stoppreis (Euro), Trailing-Abstand und Gueltigkeit.
+    // Change open order: unit count, limit or stop price (euros), trailing distance and validity.
     fun orderAendern(id: String, qty: Double, limitPrice: Double, trailPct: Double, validity: Validity): Boolean {
         val alt = account.value.orders.firstOrNull { it.id == id && it.status == OrderStatus.OPEN }
             ?: run { _toast.value = S.error(Err.ORDER_CLOSED, ""); return false }
@@ -3940,7 +3940,7 @@ class AppState(
             val r = Trading.orderAendern(acc, id, qty, limitPrice, trailPct, validity, System.currentTimeMillis(), kurs)
             ok = r.ok
             msg = errorText(r.error, r.extra) ?: S.orderGeaendert
-            // Neuer Preis: wieder so merken, wie er in der Anzeigewaehrung getippt wurde
+            // New price: remember again as it was typed in the display currency
             if (r.ok && (alt.type == OrderType.LIMIT || alt.type == OrderType.STOP) && limitPrice != alt.limitPrice) {
                 val anz = Fmt.zurEingabe(limitPrice)
                 if (anz.isFinite() && anz > 0) return@update r.account.copy(orders = r.account.orders.map {
@@ -3953,12 +3953,12 @@ class AppState(
         return ok
     }
 
-    // Welche Watchlist im Blatt offen ist; neue Werte kommen beim einfachen Umschalten dorthin.
+    // Which watchlist is open in the sheet; new securities go there on simple toggling.
     private val _watchAktiv = MutableStateFlow(0)
     val watchAktiv: StateFlow<Int> = _watchAktiv
     fun setWatchAktiv(i: Int) { _watchAktiv.value = i.coerceIn(0, account.value.weitereListen.size) }
 
-    // Symbol, fuer das die Auswahl der Listen offen ist (null = zu).
+    // Symbol for which the list selection is open (null = closed).
     private val _watchWahl = MutableStateFlow<String?>(null)
     val watchWahl: StateFlow<String?> = _watchWahl
     fun watchWahlSchliessen() { _watchWahl.value = null }
@@ -3973,7 +3973,7 @@ class AppState(
         _toast.value = if (watched) S.watchRemoved else S.watchAdded
     }
 
-    // Stern oder Plus: bei einer Liste wie bisher umschalten, bei mehreren die Auswahl der Listen zeigen.
+    // Star or plus: with one list toggle as before, with several show the list selection.
     fun watchTippen(symbol: String) {
         if (account.value.weitereListen.isEmpty()) toggleWatch(symbol) else _watchWahl.value = symbol
     }
@@ -3981,7 +3981,7 @@ class AppState(
     fun watchWaehlen(symbol: String, wahl: Set<Int>) {
         if (Derivatives.istHebelId(symbol)) { findDerivative(symbol)?.let { hebelWaehlen(it, wahl) } ?: run { _watchWahl.value = null }; return }
         val price = quotes.value[symbol]?.price ?: 0.0
-        // Die Meldung nennt die Listen, zu denen der Wert kam oder von denen er ging (885)
+        // The message names the lists the security was added to or removed from (885)
         val namen = account.value.watchlisten.map { it.name }
         val vorher = Watchlisten.listenMit(account.value, symbol)
         store.update { Watchlisten.waehlen(it, symbol, price, System.currentTimeMillis(), wahl) }
@@ -3996,8 +3996,8 @@ class AppState(
         _watchAktiv.value = account.value.weitereListen.size
     }
 
-    // Neue Watchliste mit diesen Werten (zum Beispiel die Top 20 des Aktienfinders), die Ansicht wechselt zu ihr
-    // [0.82] Mit gewichte (Prozent je Symbol) traegt die Liste ihre Gewichte, ohne bleibt sie gleich gewichtet.
+    // New watchlist with these securities (for example the top 20 of the stock finder), the view switches to it
+    // [0.82] With gewichte (percent per symbol) the list carries its weights, without it stays equally weighted.
     fun watchlisteAusSymbolen(name: String, symbole: List<String>, gewichte: Map<String, Double> = emptyMap()) {
         val n = name.trim()
         val liste = symbole.distinct()
@@ -4021,14 +4021,14 @@ class AppState(
     fun watchlisteLoeschen(i: Int) {
         val kennung = account.value.watchlisten.getOrNull(i)?.id.orEmpty()
         store.update { Watchlisten.loeschen(it, i) }
-        // Die Ansicht haengt an der Kennung der Liste, nicht an ihrer Stelle: nur der Eintrag der geloeschten Liste faellt weg
+        // The view depends on the id of the list, not on its position: only the entry of the deleted list is removed
         if (kennung.isNotBlank()) scope.launch { settings.update { it.copy(watchAnsicht = app.tryfolio.engine.WatchAnsicht.entfernen(it.watchAnsicht, kennung)) } }
         _watchAktiv.value = _watchAktiv.value.coerceIn(0, account.value.weitereListen.size)
     }
 
     fun isWatched(symbol: String): Boolean = symbol in account.value.watchlist
 
-    // [0.84] Hebelprodukte auf der Watchlist: bei einer Liste umschalten, bei mehreren die Auswahl der Listen zeigen.
+    // [0.84] Leveraged products on the watchlist: with one list toggle, with several show the list selection.
     fun hebelBeobachtet(id: String): Boolean = Watchlisten.hebelBeobachtet(account.value, id)
 
     fun hebelWatchTippen(d: Derivative) {
@@ -4041,7 +4041,7 @@ class AppState(
         _toast.value = if (beobachtet) S.watchRemoved else S.watchAdded
     }
 
-    // Preis des Produkts in Euro jetzt, 0 ohne Kurs des Basiswerts.
+    // Price of the product in euros now, 0 without a price of the underlying.
     fun hebelPreis(d: Derivative): Double = Trading.priceOf(d.id, d.underlying, d, quotes.value, System.currentTimeMillis(), riskFree)
 
     private fun hebelWaehlen(d: Derivative, wahl: Set<Int>) {
@@ -4055,26 +4055,26 @@ class AppState(
     }
     val mehrereWatchlisten: Boolean get() = account.value.weitereListen.isNotEmpty()
 
-    // Langes Druecken auf einen Wert: Einzelwert-Widget mit diesem Wert anlegen (nur Android).
+    // Long press on a security: create single-security widget with this security (Android only).
     val widgetAnheftbar: Boolean get() = app.tryfolio.plattform.Widgets.verfuegbar
     fun alsWidget(symbol: String): Boolean = app.tryfolio.plattform.Widgets.einzelAnheften(symbol).also { if (!it) _toast.value = S.widgetManuell(S.widgetEinzelName) }
 
-    // Langes Druecken auf eine Kategorie: das Widget dazu anlegen (art aus WidgetKarten.ANLEGBAR). Kann der Startbildschirm
-    // das nicht, sagt die Meldung den Weg ueber den Startbildschirm; die Uebersicht der Widgets steht unter Profil.
-    // einstellung: Voreinstellung des Widgets (WidgetVorgabe), etwa der Reiter, an dem das lange Druecken stattfand.
+    // Long press on a category: create the widget for it (art from WidgetKarten.ANLEGBAR). If the home screen cannot
+    // do that, the message says the way via the home screen; the overview of the widgets is under Profile.
+    // einstellung: preset of the widget (WidgetVorgabe), e.g. the tab on which the long press took place.
     fun alsKategorieWidget(art: String, einstellung: Map<String, String> = emptyMap()): Boolean =
         app.tryfolio.plattform.Widgets.anheften(art, einstellung).also { if (!it) _toast.value = S.widgetManuell(app.tryfolio.data.WidgetKarten.titel(art)) }
 
     fun cycleMetric() { scope.launch { settings.update { it.copy(metric = it.metric.next) } } }
     fun setMetric(m: Metric) { scope.launch { settings.update { it.copy(metric = m) } } }
-    // Naechste Kennzahl der Watchlist; „seit erstem Hinzufuegen“ nur, wenn ein Wert wieder aufgenommen wurde.
+    // Next metric of the watchlist; „seit erstem Hinzufuegen“ only if a security was added again.
     fun cycleWatchMetric() {
         val acc = account.value
         val mitErstem = acc.watchlist.any { acc.watchMeta[it]?.wiederAufgenommen == true }
         scope.launch { settings.update { it.copy(watchMetric = it.watchMetric.next(mitErstem)) } }
     }
-    // Ansicht einer Watchlist (Kennzahl rechts, Layout); aus der Liste kommen die Eintraege der anderen Listen unveraendert
-    // liste ist die Stelle, gespeichert wird unter der festen Kennung der Liste. sortierung: Name der Sortierart („“ = Standard).
+    // View of a watchlist (metric on the right, layout); the entries of the other lists come from the list unchanged
+    // liste is the position, saving happens under the fixed id of the list. sortierung: name of the sort type („“ = standard).
     fun watchAnsichtSetzen(
         liste: Int, kennzahl: app.tryfolio.engine.WatchAnsicht.Kennzahl? = null, layout: app.tryfolio.engine.WatchAnsicht.Layout? = null,
         sortierung: String? = null,
@@ -4089,8 +4089,8 @@ class AppState(
         }
     }
 
-    // Jede Liste bekommt ihre feste Kennung; Ansichten aus der Zeit, als sie noch an der Stelle hingen, wandern auf die Kennung.
-    // Aus der Oberflaeche beim Oeffnen der Watchlist, vor dem ersten Speichern einer Ansicht.
+    // Every list gets its fixed id; views from the time when they still depended on the position move to the id.
+    // From the UI when opening the watchlist, before the first save of a view.
     fun watchKennungenSichern() {
         store.update { Watchlisten.kennungenVergeben(it) }
         val ids = account.value.watchlisten.map { it.id }
@@ -4099,7 +4099,7 @@ class AppState(
         scope.launch { settings.update { if (!app.tryfolio.engine.WatchAnsicht.hatAlte(it.watchAnsicht)) it else it.copy(watchAnsicht = app.tryfolio.engine.WatchAnsicht.migrieren(it.watchAnsicht, ids)) } }
     }
 
-    // Eigene Reihenfolge einer Watchlist nach dem Ziehen; nur wenn es genau dieselben Werte sind
+    // Own order of a watchlist after dragging; only if it is exactly the same securities
     fun watchlisteOrdnen(liste: Int, symbole: List<String>) {
         store.update { acc ->
             val alt = acc.watchlisten.getOrNull(liste)?.symbole ?: return@update acc
@@ -4108,7 +4108,7 @@ class AppState(
     }
 
     fun setWatchMetric(m: WatchMetric) { scope.launch { settings.update { it.copy(watchMetric = m) } } }
-    // Feste Sprache waehlen; mit auto folgt die App wieder dem System.
+    // Choose a fixed language; with auto the app follows the system again.
     fun setLanguage(l: Lang, auto: Boolean = false) {
         I18n.lang = if (auto) Lang.system() else l
         scope.launch { settings.update { it.copy(language = l, languageAuto = auto) } }
@@ -4152,10 +4152,10 @@ class AppState(
         return ok
     }
 
-    // Verfuegbar fuer Auszahlungen: Guthaben abzueglich reservierter Betraege offener Kauforders.
+    // Available for withdrawals: balance minus reserved amounts of open buy orders.
     fun withdrawable(): Double = account.value.frei.coerceAtLeast(0.0)
 
-    // ------------------------------------------------------------ Sparplaene
+    // ------------------------------------------------------------ Savings plans
 
     fun addPlan(symbol: String, name: String, amount: Double, day: Int, interval: PlanInterval = PlanInterval.MONTHLY, uhrzeit: Int = -1): Boolean {
         if (!amount.isFinite() || amount < 1.0 || amount > 10_000.0 || day !in 1..31 || symbol.isBlank()) {
@@ -4194,7 +4194,7 @@ class AppState(
         _toast.value = S.planDeleted
     }
 
-    // ------------------------------------------------------------ Preisalarme
+    // ------------------------------------------------------------ Price alerts
 
     fun addAlert(symbol: String, name: String, target: Double): Boolean {
         val price = quotes.value[symbol]?.price ?: 0.0
@@ -4208,7 +4208,7 @@ class AppState(
         return true
     }
 
-    // Alarm auf die Tagesbewegung: meldet, sobald sich der Kurs an einem Tag um mindestens prozent bewegt.
+    // Alert on the daily move: reports as soon as the price moves by at least prozent in one day.
     fun addMoveAlert(symbol: String, name: String, prozent: Double): Boolean {
         if (!prozent.isFinite() || prozent < 0.5 || prozent > 50) { _toast.value = S.alertMoveUngueltig; return false }
         val now = System.currentTimeMillis()
@@ -4221,7 +4221,7 @@ class AppState(
         return true
     }
 
-    // Alarm weiterer Art (siehe Alarmarten); je Wert und Art nur einer.
+    // Alert of a further type (see Alarmarten); only one per security and type.
     fun addArtAlert(symbol: String, name: String, art: String): Boolean {
         if (art !in app.tryfolio.engine.Alarmarten.ALLE) return false
         if (account.value.alerts.any { it.symbol == symbol && it.art == art }) { _toast.value = S.alertSet; return true }
@@ -4238,7 +4238,7 @@ class AppState(
         store.update { it.copy(alerts = it.alerts.filter { a -> a.id != id }) }
     }
 
-    // Glocke je Wert: Arten (Alarmarten.ALLE, Wertglocke.BEWEGUNG) ein- oder ausschalten, in einer Buchung und ohne Hinweis.
+    // Bell per security: turn types (Alarmarten.ALLE, Wertglocke.BEWEGUNG) on or off, in one booking and without a note.
     fun wertArtenSetzen(symbol: String, name: String, arten: Collection<String>, an: Boolean) {
         if (symbol.isBlank() || arten.isEmpty()) return
         val now = System.currentTimeMillis()
@@ -4261,7 +4261,7 @@ class AppState(
         }
     }
 
-    // Schwelle der Tagesbewegung eines Werts setzen (schaltet die Art ein, wenn sie fehlt).
+    // Set the threshold of the daily move of a security (turns the type on if missing).
     fun bewegungSetzen(symbol: String, name: String, prozent: Double) {
         if (symbol.isBlank() || !prozent.isFinite() || prozent < 0.5 || prozent > 50) return
         val now = System.currentTimeMillis()
@@ -4273,7 +4273,7 @@ class AppState(
         }
     }
 
-    // Erinnerung zu einem Termin der Ereignisse (Alarmarten.QUARTAL oder EXDIV) mit Vorlauf in Tagen setzen oder aendern.
+    // Set or change a reminder for a date of the events (Alarmarten.QUARTAL or EXDIV) with lead time in days.
     fun terminErinnerungSetzen(symbol: String, name: String, art: String, vorlaufTage: Int) {
         if (symbol.isBlank() || !app.tryfolio.engine.Terminerinnerung.istTerminArt(art)) return
         val now = System.currentTimeMillis()
@@ -4285,17 +4285,17 @@ class AppState(
         }
     }
 
-    // Erinnerung zu einem Termin entfernen.
+    // Remove the reminder for a date.
     fun terminErinnerungEntfernen(symbol: String, art: String) {
         store.update { it.copy(alerts = app.tryfolio.engine.Terminerinnerung.entfernen(it.alerts, symbol, art)) }
     }
 
-    // Alle Alarme eines Werts entfernen (Glocke aus).
+    // Remove all alerts of a security (bell off).
     fun glockeAus(symbol: String) {
         store.update { it.copy(alerts = it.alerts.filter { a -> a.symbol != symbol }) }
     }
 
-    // ------------------------------------------------------------ BaFin: Eigengeschaefte und Stimmrechte (seit 5.5)
+    // ------------------------------------------------------------ BaFin: directors' dealings and voting rights (since 5.5)
 
     private val bafinDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "bafin.json")) }
     private val bafinLock = kotlinx.coroutines.sync.Mutex()
@@ -4303,11 +4303,11 @@ class AppState(
     private val bafinNetz by lazy { MarketApi() }
     private val _bafin = MutableStateFlow<app.tryfolio.market.Bafin.Datei?>(null)
 
-    // Auf dem Geraet gespeicherter und selbst geholter Stand; null, solange nicht geladen.
+    // State stored on the device and fetched by the app itself; null as long as not loaded.
     val bafin: StateFlow<app.tryfolio.market.Bafin.Datei?> = _bafin.asStateFlow()
 
-    // Eigengeschaefte zaehlen zwoelf Monate, wie in der Datenbank der BaFin. Etwas laenger aufbewahrt, weil die Karte
-    // seit 5.93 ein Jahr zeigt und der Stand in UTC gerechnet wird.
+    // Directors' dealings count for twelve months, as in the BaFin database. Kept somewhat longer, because the card
+    // shows one year since 5.93 and the state is computed in UTC.
     private fun bafinAbTag(): String = app.tryfolio.engine.Uhr.heute().minusDays(400).toString()
 
     private fun bafinStand(): app.tryfolio.market.Bafin.Datei {
@@ -4319,16 +4319,16 @@ class AppState(
         return d
     }
 
-    // Quellen, die nach mehreren Fehlschlaegen bis zum naechsten Start ruhen (insiderNachholen): Zahl der Fehlschlaege in Folge
+    // Sources that rest until the next start after several failures (insiderNachholen): number of consecutive failures
     private val nachholFehler = ConcurrentHashMap<String, Int>()
 
-    // Stand laden; mit netz hoechstens alle zwoelf Stunden (neu: sofort) die Meldungen des letzten Monats bei der BaFin nachholen.
-    // Ohne Stand holt der erste Abruf die zwoelf Monate in Etappen (jeder Aufruf eine Etappe, insiderNachholen ruft weiter), bis
-    // nachholVon leer ist. Die Stimmrechtsanteile kommen hoechstens einmal am Tag. Mit netz = false nur den Stand laden.
-    // Rechnen (Vereinen, Filtern, Lesen der Antworten) ausserhalb des Hauptthreads, damit die Seite beim Laden nicht ruckelt (0.68);
-    // der Zustand ist nur kurz gesperrt, der Abruf selbst laeuft unter bafinRundeLock.
-    // Mit isin zusaetzlich die Meldungen dieses Emittenten der letzten zwoelf Monate (hoechstens alle zwoelf Stunden je ISIN),
-    // damit eine geoeffnete Aktie nicht auf das Nachholen aller Personen wartet.
+    // Load state; with netz at most every twelve hours (neu: immediately) catch up the filings of the last month at BaFin.
+    // Without a state the first fetch gets the twelve months in stages (each call one stage, insiderNachholen keeps calling) until
+    // nachholVon is empty. The voting rights shares come at most once a day. With netz = false only load the state.
+    // Computation (merging, filtering, reading the answers) off the main thread, so that the page does not stutter while loading (0.68);
+    // the state is locked only briefly, the fetch itself runs under bafinRundeLock.
+    // With isin additionally the filings of this issuer of the last twelve months (at most every twelve hours per ISIN),
+    // so that an opened stock does not wait for the catching up of all persons.
     suspend fun bafinLaden(neu: Boolean = false, netz: Boolean = true, isin: String = ""): app.tryfolio.market.Bafin.Datei = withContext(Dispatchers.Default) {
         val d = bafinLock.withLock { withContext(Dispatchers.IO) { bafinStand() } }
         if (!netz) return@withContext d
@@ -4354,7 +4354,7 @@ class AppState(
             if (srFaellig) {
                 val roh = runCatching { bafinNetz.datei(app.tryfolio.market.Bafin.STIMMRECHTE_ADRESSE, max = 12_000_000) }.getOrNull()
                 val liste = roh?.let { r -> withContext(Dispatchers.Default) { app.tryfolio.market.Bafin.stimmrechteLesen(r) } }.orEmpty()
-                // Ohne Antwort bleibt der bisherige Stand, der naechste Versuch folgt nach drei Stunden
+                // Without an answer the previous state remains, the next attempt follows after three hours
                 n = if (liste.isEmpty()) n.copy(stimmrechteAbgerufen = jetzt - 21 * 3_600_000L) else n.copy(stimmrechte = liste, stimmrechteAbgerufen = jetzt)
             }
             if (n === akt) return@withLock akt
@@ -4366,15 +4366,15 @@ class AppState(
 
     private val bafinIsinZeit = ConcurrentHashMap<String, Long>()
 
-    // Seiten der Personen holen und, fuer neue Meldungen, die Einzelheiten: hoechstens grenze Abrufe, nacheinander mit kurzer Pause.
-    // Liefert die Meldungen und die Kennungen, die offen blieben.
+    // Fetch pages of the persons and, for new filings, the details: at most grenze fetches, one after another with a short pause.
+    // Returns the filings and the ids that remained open.
     private suspend fun bafinMeldungenHolen(
         d: app.tryfolio.market.Bafin.Datei, personen: List<String>, grenze: Int, seite: suspend (String) -> String?,
     ): Pair<List<app.tryfolio.market.Bafin.Geschaeft>, List<String>> {
         val bekannt = d.eigengeschaefte.associateBy { it.id }
         var offen = personen
         var abrufe = 0
-        // Personen ohne Antwort (Netz weg, Drosselung) bleiben offen; nach drei Ausfaellen hintereinander endet die Etappe
+        // Persons without an answer (network gone, throttling) remain open; after three failures in a row the stage ends
         val ausgefallen = ArrayList<String>()
         var inFolge = 0
         val aus = ArrayList<app.tryfolio.market.Bafin.Geschaeft>()
@@ -4394,34 +4394,34 @@ class AppState(
         return aus to offen + ausgefallen
     }
 
-    // Meldungen eines Emittenten der letzten zwoelf Monate: Suchseiten nach der ISIN, dann die Personen, deren Meldungen noch fehlen.
-    // null, wenn die Suche nicht antwortet.
+    // Filings of an issuer of the last twelve months: search pages for the ISIN, then the persons whose filings are still missing.
+    // null if the search does not answer.
     private suspend fun bafinIsinHolen(d: app.tryfolio.market.Bafin.Datei, isin: String): app.tryfolio.market.Bafin.Datei? {
         val kopf = mapOf("Accept" to "text/html")
-        // 404: die Seite gibt es nicht (mehr), das ist eine Antwort
+        // 404: the page does not exist (any more), that is an answer
         suspend fun seite(url: String): String? { delay(250); return bafinNetz.anfrage(url, kopf).let { if (it.code == 404) "" else it.takeIf { a -> a.ok }?.text } }
         val erste = seite(app.tryfolio.market.Bafin.suchAdresse(1, app.tryfolio.market.Bafin.ZEITRAUM_ALLE, isin)) ?: return null
         val personen = LinkedHashSet(app.tryfolio.market.Bafin.personen(erste))
         for (s in 2..app.tryfolio.market.Bafin.letzteSeite(erste, 10)) {
             seite(app.tryfolio.market.Bafin.suchAdresse(s, app.tryfolio.market.Bafin.ZEITRAUM_ALLE, isin))?.let { personen += app.tryfolio.market.Bafin.personen(it) }
         }
-        // Meldungen ohne Volumen kamen ohne ihre Einzelheiten an und werden noch einmal geholt
+        // Filings without volume arrived without their details and are fetched again
         val bekannteKennungen = d.eigengeschaefte.filter { it.vol != null }.mapTo(HashSet()) { it.pid }
         val (aus, _) = bafinMeldungenHolen(d, personen.filter { it !in bekannteKennungen }, 80, ::seite)
         return d.copy(eigengeschaefte = app.tryfolio.market.Bafin.vereinen(d.eigengeschaefte, aus, bafinAbTag()))
     }
 
-    // Eine Etappe: Beim ersten Mal die Kennungen aller Personen der letzten zwoelf Monate (neueste zuerst) merken, sonst die
-    // Personen mit Meldungen im letzten Monat; dann von dieser Liste die Seiten der Personen und, fuer neue Meldungen, die
-    // Einzelheiten holen, hoechstens ETAPPE Abrufe. Was offen bleibt, steht in offen. Nacheinander mit kurzer Pause, die Datenbank
-    // hat keine Schnittstelle fuer Massenabrufe. null, wenn die Suche nicht antwortet.
+    // One stage: the first time remember the ids of all persons of the last twelve months (newest first), otherwise the
+    // persons with filings in the last month; then fetch from this list the pages of the persons and, for new filings, the
+    // details, at most ETAPPE fetches. What remains open is in offen. One after another with a short pause, the database
+    // has no interface for bulk fetches. null if the search does not answer.
     private suspend fun bafinEtappe(d: app.tryfolio.market.Bafin.Datei): app.tryfolio.market.Bafin.Datei? {
         val etappe = 70
         val kopf = mapOf("Accept" to "text/html")
-        // 404: die Seite gibt es nicht (mehr), das ist eine Antwort
+        // 404: the page does not exist (any more), that is an answer
         suspend fun seite(url: String): String? { delay(250); return bafinNetz.anfrage(url, kopf).let { if (it.code == 404) "" else it.takeIf { a -> a.ok }?.text } }
         val heute = app.tryfolio.engine.Uhr.heute()
-        // Meldungen ohne Volumen kamen ohne ihre Einzelheiten an und werden noch einmal geholt
+        // Filings without volume arrived without their details and are fetched again
         val bekannteKennungen = d.eigengeschaefte.filter { it.vol != null }.mapTo(HashSet()) { it.pid }
         var offen = d.offen
         var nachholVon = d.nachholVon
@@ -4441,7 +4441,7 @@ class AppState(
         val liste = app.tryfolio.market.Bafin.vereinen(d.eigengeschaefte, aus, bafinAbTag())
         val jetzt = System.currentTimeMillis()
         if (offen.isNotEmpty()) return d.copy(eigengeschaefte = liste, offen = offen, nachholVon = nachholVon, abgerufen = jetzt)
-        // Fertig: der Stand reicht bis heute. Der Zeitraum beginnt am Tag nachholVon; liegt der bisherige Stand davor, bleibt eine Luecke.
+        // Done: the state reaches up to today. The period begins on day nachholVon; if the previous state lies before it, a gap remains.
         val (neuStand, luecke) = app.tryfolio.engine.Luecke.nachAbruf(d.stand, d.luecke(), nachholVon, heute.toString())
         return d.copy(
             eigengeschaefte = liste, offen = emptyList(), nachholVon = "", stand = maxOf(d.stand, neuStand), abgerufen = jetzt,
@@ -4451,16 +4451,16 @@ class AppState(
 
     private val isinSymbole = ConcurrentHashMap<String, String>()
 
-    // Boersenkuerzel zu einer ISIN: bekannt, aus Katalog und Firmendaten, sonst Yahoo-Suche (deutsche Notierung zuerst).
-    // Kennt Yahoo die ISIN nicht (etwa manche ADR), bildet die Kennungssuche sie ueber OpenFIGI ab.
+    // Exchange symbol for an ISIN: known, from catalog and company data, otherwise Yahoo search (German listing first).
+    // If Yahoo does not know the ISIN (such as some ADRs), the id search maps it via OpenFIGI.
     suspend fun symbolFuerIsin(isin: String, bekannt: String? = null): String? {
         bekannt?.takeIf { it.isNotBlank() }?.let { return it }
         if (isin.isBlank()) return null
         isinSymbole[isin]?.let { return it }
-        // Eine WKN (sechs Zeichen) geht nicht in die freie Yahoo-Suche: dort trifft "716460" (SAP) ein gleich
-        // lautendes Taiwan-Kuerzel 716460.TWO. Sie wird gleich ueber die Kennungssuche (OpenFIGI) abgebildet.
+        // A WKN (six characters) does not go into the free Yahoo search: there "716460" (SAP) hits an identically
+        // named Taiwan symbol 716460.TWO. It is mapped directly via the id search (OpenFIGI).
         val istWkn = isin.length == 6
-        // Deutsche Wertpapiere: ISIN = DE000 + WKN + Pruefziffer. Damit greifen Katalog und ISIN-Suche auch fuer die WKN.
+        // German securities: ISIN = DE000 + WKN + check digit. Thus catalog and ISIN search also work for the WKN.
         val wknIsin = if (istWkn) app.tryfolio.engine.BrokerPdfImport.isinAusWkn(isin) else null
         fun passt(i: String) = i == isin || (wknIsin != null && i == wknIsin)
         val s = app.tryfolio.engine.IsinKatalog.symbolFuer(wknIsin ?: isin)
@@ -4469,22 +4469,22 @@ class AppState(
             ?: (if (istWkn && wknIsin == null) emptyList() else runCatching { market.yahooSuche(wknIsin ?: isin) }.getOrDefault(emptyList())).let { h ->
                 h.firstOrNull { it.symbol.endsWith(".DE") } ?: h.firstOrNull { it.symbol.endsWith(".F") } ?: h.firstOrNull()
             }?.symbol
-            // Commerzbank-Belege nennen nur die WKN (sechs Zeichen): dann wird sie als WKN gesucht
-            // Die WKN ist eine deutsche Kennung (Belege deutscher Banken): deutsche Handelsplaetze zuerst, unabhaengig vom Wohnsitz
+            // Commerzbank documents name only the WKN (six characters): then it is searched as a WKN
+            // The WKN is a German identifier (documents of German banks): German trading venues first, independent of residence
             ?: runCatching { market.kennungSuche(isin, istWkn, if (istWkn) "DE" else settingsFlow.value.land) }.onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(emptyList()).firstOrNull()?.symbol
         s?.let { isinSymbole[isin] = it }
         return s
     }
 
-    // ------------------------------------------------------------ FDA: Zulassungen und Rueckrufe (seit 5.9)
+    // ------------------------------------------------------------ FDA: approvals and recalls (since 5.9)
 
     private val _fda = MutableStateFlow<Map<String, app.tryfolio.market.Fda.Ergebnis>>(emptyMap())
 
-    // Je Symbol die zuletzt geholten Zulassungen und Rueckrufe der letzten zwoelf Monate.
+    // Per symbol the last fetched approvals and recalls of the last twelve months.
     val fda: StateFlow<Map<String, app.tryfolio.market.Fda.Ergebnis>> = _fda.asStateFlow()
 
-    // Zulassungen und Rueckrufe einer Firma, hoechstens einmal am Tag je Symbol (bis zu zehn kleine Abrufe).
+    // Approvals and recalls of a company, at most once a day per symbol (up to ten small fetches).
     suspend fun fdaLaden(symbol: String, firma: String): app.tryfolio.market.Fda.Ergebnis? {
         val jetzt = System.currentTimeMillis()
         _fda.value[symbol]?.takeIf { jetzt - it.abgerufen < 24 * 3_600_000L }?.let { return it }
@@ -4502,12 +4502,12 @@ class AppState(
             val rr = namen.take(3).flatMap { n -> listOf(false, true).map { g -> async { text(app.tryfolio.market.Fda.rueckrufAdresse(g, n, von, bis))?.let { app.tryfolio.market.Fda.rueckrufeLesen(it, namen, g) } } } }
             val z = zul.awaitAll()
             val r = rr.awaitAll()
-            // Ohne eine einzige Antwort nichts merken, damit es spaeter noch einmal versucht wird
+            // Without a single answer remember nothing, so that it is tried again later
             if (z.all { it == null } && r.all { it == null }) null
             else (z.any { it == null } || r.any { it == null }).let { luecke -> app.tryfolio.market.Fda.Ergebnis(
                 z.filterNotNull().flatten().distinctBy { it.marke.ifBlank { it.nummer } + it.tag + it.art }.sortedByDescending { it.tag },
                 r.filterNotNull().flatten().distinctBy { it.nummer }.sortedByDescending { it.tag },
-                // Fiel eine Abfrage aus, gilt das Ergebnis nur zehn Minuten
+                // If a query failed, the result applies only for ten minutes
                 if (luecke) jetzt - 24 * 3_600_000L + 600_000L else jetzt,
             ) }
         } ?: return _fda.value[symbol]
@@ -4515,14 +4515,14 @@ class AppState(
         return e
     }
 
-    // ------------------------------------------------------------ Leerverkaufspositionen je Land (FR seit 5.8, SE und GB seit 5.9)
+    // ------------------------------------------------------------ Short positions per country (FR since 5.8, SE and GB since 5.9)
 
     private fun lpDatei(land: String) = app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "leerpositionen_${land.lowercase()}.json"))
     private val lpLock = kotlinx.coroutines.sync.Mutex()
     private val lpNetz by lazy { MarketApi() }
     private val _leerpositionen = MutableStateFlow<Map<String, app.tryfolio.market.Leerpositionen.Datei>>(emptyMap())
 
-    // Je Land der mitgelieferte oder zuletzt geholte Stand, der neuere gewinnt; leer, solange nichts geladen ist.
+    // Per country the bundled or last fetched state, the newer one wins; empty as long as nothing is loaded.
     val leerpositionen: StateFlow<Map<String, app.tryfolio.market.Leerpositionen.Datei>> = _leerpositionen.asStateFlow()
 
     private fun lpStand(land: String): app.tryfolio.market.Leerpositionen.Datei {
@@ -4535,8 +4535,8 @@ class AppState(
         return d
     }
 
-    // Stand eines Landes laden und hoechstens einmal am Tag neu holen: Frankreich die ganze Liste der AMF (einige MB),
-    // Schweden die offenen Positionen der FI, Grossbritannien die aktuelle und die fruehere Summenliste der FCA.
+    // Load the state of a country and fetch anew at most once a day: France the whole list of the AMF (a few MB),
+    // Sweden the open positions of the FI, the United Kingdom the current and the earlier aggregate list of the FCA.
     suspend fun lpLaden(land: String, netz: Boolean = true): app.tryfolio.market.Leerpositionen.Datei = lpLock.withLock {
         val d = withContext(Dispatchers.IO) { lpStand(land) }
         val jetzt = System.currentTimeMillis()
@@ -4551,14 +4551,14 @@ class AppState(
                 ?.let { roh -> withContext(Dispatchers.Default) { app.tryfolio.market.Leerpositionen.fiAktuell(roh).takeIf { it.isNotEmpty() }?.let { app.tryfolio.market.Leerpositionen.fortschreiben(d.titel, it, heute) } } }.orEmpty()
             else -> emptyMap()
         }
-        // Ohne Antwort gilt der Abruf nicht als erledigt: der naechste Versuch folgt nach drei Stunden statt erst am naechsten Tag
+        // Without an answer the fetch does not count as done: the next attempt follows after three hours instead of only the next day
         val n = if (titel.isEmpty()) d.copy(abgerufen = jetzt - 21 * 3_600_000L) else app.tryfolio.market.Leerpositionen.Datei(stand = heute.toString(), titel = titel, abgerufen = jetzt, land = land)
         _leerpositionen.value = _leerpositionen.value + (land to n)
         withContext(Dispatchers.IO) { runCatching { lpDatei(land).schreiben(app.tryfolio.market.Leerpositionen.schreiben(n).toByteArray(Charsets.UTF_8)) } }
         n
     }
 
-    // ------------------------------------------------------------ Insidergeschaefte weiterer Laender (SE seit 5.8, weitere seit 5.9)
+    // ------------------------------------------------------------ Insider trades of further countries (SE since 5.8, others since 5.9)
 
     private fun euDatei(land: String) = app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "insider_${land.lowercase()}.json"))
     private val euLock = kotlinx.coroutines.sync.Mutex()
@@ -4566,13 +4566,13 @@ class AppState(
     private val euNetz by lazy { MarketApi() }
     private val _euInsider = MutableStateFlow<Map<String, app.tryfolio.market.EuInsider.Datei>>(emptyMap())
 
-    // Je Land der auf dem Geraet gespeicherte und selbst geholte Stand; leer, solange nichts geladen ist.
+    // Per country the state stored on the device and fetched by the app itself; empty as long as nothing is loaded.
     val euInsider: StateFlow<Map<String, app.tryfolio.market.EuInsider.Datei>> = _euInsider.asStateFlow()
 
     private fun euStand(land: String): app.tryfolio.market.EuInsider.Datei {
         _euInsider.value[land]?.let { return it }
         val gelesenRoh = runCatching { app.tryfolio.market.EuInsider.lesen(euDatei(land).lesen().toString(Charsets.UTF_8)) }.getOrNull()
-        // Vorabstand der 0.80 las bei Novo Nordisk „of the“ als Namen: solche Eintraege verwerfen und die Meldungen neu holen
+        // The pre-release of 0.80 read „of the“ as a name for Novo Nordisk: discard such entries and fetch the filings anew
         val eigen = gelesenRoh?.let { e ->
             val falsch = e.geschaefte.filter { it.p.trim().equals("of the", ignoreCase = true) }
             if (falsch.isEmpty()) e
@@ -4586,14 +4586,14 @@ class AppState(
         return d
     }
 
-    // Zeitraum, den der erste Abruf eines Landes nachholt: Schweden und die Schweiz ein Jahr (ein Abruf je Monat), Frankreich und
-    // die Niederlande ein halbes Jahr (je Meldung ein Abruf, in Etappen).
+    // Period that the first fetch of a country catches up: Sweden and Switzerland one year (one fetch per month), France and
+    // the Netherlands half a year (one fetch per filing, in stages).
     private fun euNachholTage(land: String): Long = if (land == "FR" || land == "NL") 180L else 365L
 
-    // Meldungen je Etappe in Frankreich und den Niederlanden, wenn ein laengerer Zeitraum nachzuholen ist.
+    // Filings per stage in France and the Netherlands when a longer period has to be caught up.
     private val euEtappe = 60
 
-    // Schweden: der Export der FI, in Abschnitten von 31 Tagen, damit er klein bleibt.
+    // Sweden: the export of the FI, in sections of 31 days, so that it stays small.
     private suspend fun euSchwedenHolen(von: java.time.LocalDate, heute: java.time.LocalDate): List<app.tryfolio.market.EuInsider.Geschaeft>? {
         val aus = ArrayList<app.tryfolio.market.EuInsider.Geschaeft>()
         var tag = von
@@ -4607,7 +4607,7 @@ class AppState(
         return aus
     }
 
-    // Neue Meldungen eines Landes seit von; null, wenn die Quelle nicht erreichbar war.
+    // New filings of a country since von; null if the source was not reachable.
     private suspend fun euFrisch(land: String, d: app.tryfolio.market.EuInsider.Datei, von: java.time.LocalDate, heute: java.time.LocalDate, etappen: Boolean): List<app.tryfolio.market.EuInsider.Geschaeft>? {
         val q = app.tryfolio.market.InsiderQuellen.netz(euNetz)
         val bekannt = d.gelesen.toHashSet()
@@ -4623,18 +4623,18 @@ class AppState(
         }.getOrNull()
     }
 
-    // Ob fuer ein Land noch etwas nachzuholen ist: nie geholt, Etappen offen oder der Stand liegt mehr als 60 Tage zurueck.
+    // Whether something still has to be caught up for a country: never fetched, stages open or the state is more than 60 days old.
     private fun euNachholBedarf(d: app.tryfolio.market.EuInsider.Datei): Boolean {
         if (d.nachholVon.isNotEmpty() || d.abgerufen == 0L) return true
         val stand = runCatching { java.time.LocalDate.parse(d.stand) }.getOrNull() ?: return true
         return stand.isBefore(app.tryfolio.engine.Uhr.heute().minusDays(60))
     }
 
-    // Stand eines Landes laden und hoechstens alle zwoelf Stunden die Meldungen seit dem Stand nachholen. Ohne Stand oder bei einem
-    // Stand von mehr als 60 Tagen holt der Abruf den Zeitraum von euNachholTage Tagen (Frankreich, Niederlande: in Etappen, jeder
-    // Aufruf eine Etappe, insiderNachholen ruft weiter), bis nachholVon leer ist.
-    // Rechnen (Vereinen, Filtern, Lesen der Antworten) ausserhalb des Hauptthreads, damit die Seite beim Laden nicht ruckelt (0.68);
-    // der Zustand ist nur kurz gesperrt, der Abruf selbst laeuft unter euRundeLock.
+    // Load the state of a country and at most every twelve hours catch up the filings since the state. Without a state or with a
+    // state older than 60 days the fetch gets the period of euNachholTage days (France, Netherlands: in stages, each
+    // call one stage, insiderNachholen keeps calling) until nachholVon is empty.
+    // Computation (merging, filtering, reading the answers) off the main thread, so that the page does not stutter while loading (0.68);
+    // the state is locked only briefly, the fetch itself runs under euRundeLock.
     suspend fun euLaden(land: String, netz: Boolean = true): app.tryfolio.market.EuInsider.Datei = withContext(Dispatchers.Default) {
         val d = euLock.withLock { withContext(Dispatchers.IO) { euStand(land) } }
         if (!netz) return@withContext d
@@ -4649,14 +4649,14 @@ class AppState(
                 else runCatching { java.time.LocalDate.parse(akt.stand).minusDays(3) }.getOrNull()?.let { maxOf(it, horizont) } ?: horizont
             val etappen = nachholen || von.isBefore(heute.minusDays(60))
             val frisch = euFrisch(land, akt, von, heute, etappen)
-            // Antwort der Quelle lesbar oder nicht (Seite Datenquellen: zuletzt gueltig geholt)
+            // Answer of the source readable or not (page Datenquellen: last fetched validly)
             app.tryfolio.market.Quellen.inhaltGelesen("insider-" + land.lowercase(), frisch != null)
             nachholFehler.merge("eu-$land", if (frisch == null) 1 else 0) { alt, neuer -> if (neuer == 0) 0 else alt + neuer }
-            // Ohne Antwort wartet ein gespeicherter Stand zwoelf Stunden; ohne Stand und in Etappen folgt gleich der naechste Versuch
+            // Without an answer a stored state waits twelve hours; without a state and in stages the next attempt follows immediately
             if (frisch == null) return@withLock if (nachholen || akt.abgerufen == 0L) akt
                 else euLock.withLock { akt.copy(abgerufen = jetzt).also { _euInsider.value = _euInsider.value + (land to it) } }
             euLock.withLock {
-                // Zwischenzeitlich kann eine Einzelabfrage oder ein Import den Stand geaendert haben
+                // In the meantime a single query or an import may have changed the state
                 val jetzige = withContext(Dispatchers.IO) { euStand(land) }
                 val liste = app.tryfolio.market.EuInsider.vereinen(jetzige.geschaefte, frisch.filter { it.isin.isNotEmpty() }, secAbTag())
                 val neueIds = frisch.map { it.id }.filter { it.isNotEmpty() }
@@ -4664,7 +4664,7 @@ class AppState(
                 val unvollstaendig = etappen && (land == "FR" || land == "NL") && neueIds.distinct().size >= euEtappe
                 val n = if (unvollstaendig) jetzige.copy(geschaefte = liste, abgerufen = jetzt, gelesen = gelesen, nachholVon = von.toString())
                 else {
-                    // Der Abruf deckt von von bis heute ab; liegt der Stand weiter zurueck, bleibt eine Luecke
+                    // The fetch covers from von until today; if the state lies further back, a gap remains
                     val (neuStand, luecke) = app.tryfolio.engine.Luecke.nachAbruf(jetzige.stand, jetzige.luecke(), von.toString(), heute.toString())
                     jetzige.copy(
                         geschaefte = liste, stand = maxOf(jetzige.stand, neuStand), abgerufen = jetzt, gelesen = gelesen,
@@ -4678,17 +4678,17 @@ class AppState(
         }
     }
 
-    // ------------------------------------------------------------ Insidergeschaefte je Aktie: Indien und Hongkong (seit 5.9), Australien nur ueber Import
+    // ------------------------------------------------------------ Insider trades per stock: India and Hong Kong (since 5.9), Australia only via import
 
     private val _weltInsider = MutableStateFlow<Map<String, Pair<String, List<app.tryfolio.market.EuInsider.Geschaeft>>>>(emptyMap())
     private val weltZeit = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    // Je Symbol Land und Geschaefte: aus den auf dem Geraet gespeicherten Meldungen (selbst importiert oder je Aktie
-    // geholt); neu geholt wird hoechstens alle zwoelf Stunden und, nach einem Import, nur seit dessen Stand.
+    // Per symbol country and trades: from the filings stored on the device (imported by the user or fetched per stock);
+    // new ones are fetched at most every twelve hours and, after an import, only since its state.
     val weltInsider: StateFlow<Map<String, Pair<String, List<app.tryfolio.market.EuInsider.Geschaeft>>>> = _weltInsider.asStateFlow()
 
-    // Vom Nutzer heruntergeladene Registerdaten uebernehmen (BSE, Consob, umgewandelte SEDI-Berichte); sie bleiben
-    // auf dem Geraet. Liefert die Meldung fuer den Hinweis.
+    // Take over register data downloaded by the user (BSE, Consob, converted SEDI reports); they stay
+    // on the device. Returns the message for the note.
     suspend fun registerImport(daten: ByteArray): String {
         val heute = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
         return when (val e = withContext(Dispatchers.Default) { app.tryfolio.market.RegisterImport.erkennen(daten, heute) }) {
@@ -4705,8 +4705,8 @@ class AppState(
             }
             is app.tryfolio.market.RegisterImport.Ergebnis.Leer -> lpLock.withLock {
                 val neu = e.datei.copy(abgerufen = System.currentTimeMillis())
-                // Bundesanzeiger: eine Liste der aktuellen Positionen schreibt den vorhandenen Verlauf fort, eine Datei mit
-                // frueheren Meldungen ersetzt nur die Aktien, die sie enthaelt
+                // Bundesanzeiger: a list of the current positions continues the existing history, a file with
+                // earlier filings replaces only the stocks it contains
                 val d = if (neu.land != "DE") neu else {
                     val akt = withContext(Dispatchers.IO) { lpStand("DE") }
                     val offen = e.offen
@@ -4717,8 +4717,8 @@ class AppState(
                 withContext(Dispatchers.IO) { runCatching { lpDatei(d.land).schreiben(app.tryfolio.market.Leerpositionen.schreiben(d).toByteArray(Charsets.UTF_8)) } }
                 S.imLeer(d.titel.size, d.land)
             }
-            // FCA (5.94): aktuelle und fruehere Liste als selbst geladene CSV; beide bleiben roh gespeichert, damit die
-            // zuletzt geladene Fassung jeder Liste zusammen ausgewertet wird
+            // FCA (5.94): current and earlier list as a self-downloaded CSV; both stay stored raw, so that the
+            // last loaded version of each list is evaluated together
             is app.tryfolio.market.RegisterImport.Ergebnis.Fca -> lpLock.withLock {
                 val datei = app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, if (e.historisch) "fca-historisch.csv" else "fca-aktuell.csv"))
                 val andere = app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, if (e.historisch) "fca-aktuell.csv" else "fca-historisch.csv"))
@@ -4736,11 +4736,11 @@ class AppState(
         }
     }
 
-    // Rechnen (Vereinen, Filtern, Lesen der Antworten) ausserhalb des Hauptthreads, damit die Seite beim Laden nicht ruckelt (0.68)
+    // Computation (merging, filtering, reading the answers) off the main thread, so that the page does not stutter while loading (0.68)
     suspend fun weltLaden(symbol: String, isin: String) = withContext(Dispatchers.Default) { weltLadenRechnen(symbol, isin) }
 
     private suspend fun weltLadenRechnen(symbol: String, isin: String) {
-        // Kette der Behoerden: Sitzstaat zuerst, dann die Boersenendung; die erste mit Meldungen gilt
+        // Chain of the authorities: home state first, then the exchange suffix; the first with filings applies
         val kandidaten = app.tryfolio.market.InsiderWelt.kandidaten(symbol, isin)
         if (kandidaten.isEmpty()) return
         val firma = runCatching { profileFor(symbol)?.longName }.getOrNull().orEmpty()
@@ -4768,15 +4768,15 @@ class AppState(
         if (!erreicht) weltZeit.remove(symbol)
     }
 
-    // Neue Meldungen einer Behoerde fuer die Aktie holen und speichern; null, wenn die Quelle nicht erreichbar war,
-    // sonst die Meldungen der Aktie aus dem Landesstand.
+    // Fetch and save new filings of an authority for the stock; null if the source was not reachable,
+    // otherwise the filings of the stock from the country state.
     private suspend fun weltLandHolen(
         symbol: String, isin: String, firma: String, land: String, code: String,
         eigene: (app.tryfolio.market.EuInsider.Datei) -> List<app.tryfolio.market.EuInsider.Geschaeft>,
     ): List<app.tryfolio.market.EuInsider.Geschaeft>? {
         val d = euLock.withLock { withContext(Dispatchers.IO) { euStand(land) } }
         val heute = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
-        // Europa (seit 5.91): beim ersten Mal ein Jahr, danach seit dem letzten Abruf dieser Aktie minus drei Tage
+        // Europe (since 5.91): the first time one year, afterwards since the last fetch of this stock minus three days
         val europa = land in app.tryfolio.market.InsiderEuropa.LAENDER
         val ab = runCatching { java.time.LocalDate.parse(if (europa) d.je[symbol].orEmpty() else d.stand).minusDays(3) }.getOrNull()
         val e = withContext(Dispatchers.IO) {
@@ -4784,13 +4784,13 @@ class AppState(
             if (europa) runCatching { app.tryfolio.market.InsiderEuropa.holen(netz, land, code, isin, firma, heute, ab, d.gelesen.toHashSet()) }.getOrNull()?.let { land to it }
             else runCatching { app.tryfolio.market.InsiderWelt.holenLand(netz, land, code, isin, firma, heute, ab, settingsFlow.value.keyDart) }.getOrNull()
         } ?: return null
-        // Dasselbe Geschaeft kann an NSE und BSE gemeldet sein: Person, Tag, Menge und Art gleich gilt als doppelt
-        // Ohne Namen (Brasilien meldet nur das Organ) unterscheidet die Kennung der Zeile
+        // The same trade may be reported on NSE and BSE: person, day, quantity and type equal counts as duplicate
+        // Without names (Brazil reports only the corporate body) the id of the row distinguishes
         fun doppelt(g: app.tryfolio.market.EuInsider.Geschaeft) = "${if (app.tryfolio.market.Nahestehend.ist(g.p)) g.person else app.tryfolio.market.InsiderWelt.name(g.p)}|${g.d}|${g.n}|${g.art}" + if (g.p.isBlank()) "|${g.id}" else ""
         val n = euLock.withLock {
             val akt = withContext(Dispatchers.IO) { euStand(land) }
             val bekannt = akt.geschaefte.map { doppelt(it) }.toHashSet()
-            // Oman nennt keinen Handelstag: dieselbe Zeile an einem spaeteren Abruf erkennt die Kennung
+            // Oman names no trading day: the id recognizes the same row in a later fetch
             val ids = akt.geschaefte.mapTo(HashSet()) { it.id }
             val neu = e.second.filter { doppelt(it) !in bekannt && (it.id.isEmpty() || it.id !in ids) }.distinctBy { if (it.d.isEmpty()) it.id else doppelt(it) }
             val n = akt.copy(
@@ -4807,28 +4807,28 @@ class AppState(
         return eigene(n)
     }
 
-    // US-Kuerzel eines US-Werts mit Auslandsendung (AAPL.DE, AAPL.F ...), sonst null; die SEC kennt ihn unter diesem Kuerzel
+    // US symbol of a US security with a foreign suffix (AAPL.DE, AAPL.F ...), otherwise null; the SEC knows it under this symbol
     fun usKuerzel(symbol: String, isin: String): String? = app.tryfolio.market.InsiderBehoerde.usKuerzel(
         symbol, isin, market.optionsNotierung(symbol), app.tryfolio.market.Catalog.landVon(symbol), app.tryfolio.market.Gleif.land(isin),
     )
 
-    // ------------------------------------------------------------ SEC: Insidergeschaefte an US-Boersen (seit 5.6)
+    // ------------------------------------------------------------ SEC: insider trades on US exchanges (since 5.6)
 
     private val secDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "sec.json")) }
     private val secLock = kotlinx.coroutines.sync.Mutex()
     private val secNetz by lazy { MarketApi() }
     private val _sec = MutableStateFlow<app.tryfolio.market.SecInsider.Datei?>(null)
 
-    // Mitgelieferter Stand, vereint mit selbst geholten Meldungen; null, solange nicht geladen.
+    // Bundled state, merged with self-fetched filings; null as long as not loaded.
     val sec: StateFlow<app.tryfolio.market.SecInsider.Datei?> = _sec.asStateFlow()
 
-    // US-Meldungen zaehlen 18 Monate, wie die mitgelieferten Datensaetze.
+    // US filings count for 18 months, like the bundled datasets.
     private fun secAbTag(): String = app.tryfolio.engine.Uhr.heute().minusDays(550).toString()
 
     private fun secStand(): app.tryfolio.market.SecInsider.Datei {
         _sec.value?.let { return it }
         val eigen = runCatching { app.tryfolio.market.SecInsider.lesen(secDatei.lesen()) }.getOrNull() ?: app.tryfolio.market.SecInsider.Datei()
-        // Ohne geladenes Quartal und mit Kennung laeuft die erste Ladung (nachholVon, nur im Speicher), bis sie fertig ist oder ruht.
+        // Without a loaded quarter and with an identifier the first load (nachholVon, only in memory) runs until it is finished or rests.
         val erst = eigen.quartale.isEmpty() && (nachholFehler["sec"] ?: 0) < 3 && app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt) != null
         val d = eigen.copy(
             geschaefte = app.tryfolio.market.SecInsider.vereinen(emptyList(), eigen.geschaefte, secAbTag()),
@@ -4838,17 +4838,17 @@ class AppState(
         return d
     }
 
-    // Stand laden; mit Kontaktadresse unter Zugaenge hoechstens alle sechs Stunden (neu: sofort) die neuesten
-    // Form-4-Meldungen der SEC nachholen, mit symbol zusaetzlich die Meldungen dieses Werts.
-    // Nur der Stand auf dem Geraet (mitgeliefert und zuletzt gespeichert), ohne Abruf: fuer den Bull- und Bear-Case,
-    // solange der Abschnitt Hintergrund der Wertpapierseite zu ist (5.91).
+    // Load state; with a contact address under Zugaenge at most every six hours (neu: immediately) catch up the newest
+    // Form 4 filings of the SEC, with symbol additionally the filings of this security.
+    // Only the state on the device (bundled and last saved), without fetch: for the bull and bear case,
+    // as long as the Hintergrund section of the security page is closed (5.91).
     suspend fun secOhneNetz() { secLock.withLock { withContext(Dispatchers.IO) { secStand() } } }
 
     private val secIpoLock = kotlinx.coroutines.sync.Mutex()
     private var secIpoCache: Pair<Long, List<app.tryfolio.market.SecIpo.Eintrag>>? = null
 
-    // Neue Boersenprospekte und Preisfestsetzungen der letzten fuenf Handelstage aus dem Tagesindex der SEC;
-    // ohne Kontaktadresse leer, drei Stunden zwischengespeichert.
+    // New stock market prospectuses and pricings of the last five trading days from the daily index of the SEC;
+    // empty without contact address, cached for three hours.
     suspend fun secIpos(): List<app.tryfolio.market.SecIpo.Eintrag> = secIpoLock.withLock {
         val kennung = app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt) ?: return@withLock emptyList()
         val jetzt = System.currentTimeMillis()
@@ -4868,19 +4868,19 @@ class AppState(
         liste
     }
 
-    // ------------------------------------------------------------ Kalender der Nasdaq (5.95), schluesselfrei
+    // ------------------------------------------------------------ Calendars of Nasdaq (5.95), keyless
 
-    // Abrufe mit Zwischenspeicher je Adresse, Pause nach Fehlern und Mindestabstand
+    // Fetches with a cache per address, pause after errors and minimum spacing
     private val nasdaqAbruf by lazy { app.tryfolio.market.NasdaqAbruf({ stimmungNetz.anfrage(it, app.tryfolio.market.NasdaqKalender.KOPF) }, sperre = app.tryfolio.market.AbrufAblage, leerPauseMs = 20_000L) }
 
-    // true, solange nach Fehlern keine Anfrage an die Nasdaq geht
+    // true as long as no request goes to Nasdaq after errors
     fun nasdaqPausiert(): Boolean = nasdaqAbruf.pausiert()
 
-    // Griechen der Nasdaq (0.78): eigener Abrufer, damit ein Fehlschlag die Kalender nicht pausiert
+    // Greeks of Nasdaq (0.78): own fetcher, so that a failure does not pause the calendars
     private val nasdaqGriechenAbruf by lazy { app.tryfolio.market.NasdaqAbruf({ stimmungNetz.anfrage(it, app.tryfolio.market.NasdaqKalender.KOPF) }, sperre = app.tryfolio.market.AbrufAblage) }
 
-    // Gamma je Kontrakt fuer die Verfaelle der Kette mit offenem Interesse (hoechstens sechs Abrufe, 30 Minuten
-    // zwischengespeichert); leer ohne Antwort. Die US-Notierung zaehlt, wenn die Kette ueber sie laeuft.
+    // Gamma per contract for the expiries of the chain with open interest (at most six fetches, cached for 30 minutes);
+    // empty without an answer. The US listing counts if the chain runs through it.
     suspend fun nasdaqGammas(
         symbol: String, kontrakte: List<app.tryfolio.engine.Optionsanalyse.Kontrakt>,
     ): Map<app.tryfolio.engine.NasdaqGriechen.Schluessel, Double> {
@@ -4903,8 +4903,8 @@ class AppState(
         return aus
     }
 
-    // Boersengaenge der Nasdaq: Folgemonat, dieser und die zwei Vormonate, je Monat ein Abruf, am Ende zusammengefuehrt;
-    // null, wenn kein Monat lesbar war
+    // IPOs of Nasdaq: following month, this one and the two previous months, one fetch per month, merged at the end;
+    // null if no month was readable
     suspend fun nasdaqIpos(): List<app.tryfolio.market.IpoKalender.Angebot>? {
         val heute = java.time.LocalDate.now(java.time.ZoneId.of("America/New_York"))
         val listen = app.tryfolio.engine.IpoUebersicht.abrufMonate(heute).mapNotNull { monat ->
@@ -4918,7 +4918,7 @@ class AppState(
         return app.tryfolio.market.IpoKalender.zusammen(listen.flatten())
     }
 
-    // Dividenden (Ex-Tag) je Tag; am Wochenende leer ohne Abruf
+    // Dividends (ex-date) per day; empty on weekends without fetch
     suspend fun nasdaqDividenden(tage: List<java.time.LocalDate>): Map<java.time.LocalDate, List<app.tryfolio.market.NasdaqKalender.Dividende>?> =
         tage.associateWith { tag ->
             if (tag.dayOfWeek == java.time.DayOfWeek.SATURDAY || tag.dayOfWeek == java.time.DayOfWeek.SUNDAY) emptyList()
@@ -4929,7 +4929,7 @@ class AppState(
             )
         }
 
-    // Letzte Zahlentermine eines US-Werts mit Tag, Gewinn und Erwartung (0.76); null ohne Antwort
+    // Last earnings dates of a US security with day, earnings and expectation (0.76); null without an answer
     suspend fun nasdaqUeberraschung(symbol: String): List<app.tryfolio.market.NasdaqKalender.Ueberraschung>? {
         if ('.' in symbol) return null
         return nasdaqAbruf.holen(
@@ -4939,7 +4939,7 @@ class AppState(
         )
     }
 
-    // Kerzen und Optionskette fuer die Einordnung der Bewegung zu den Zahlen (0.76), je Wert gemerkt
+    // Candles and option chain for putting the move on the earnings into context (0.76), remembered per security
     private val zahlenKerzenCache = ConcurrentHashMap<String, Pair<Long, List<Candle>>>()
     suspend fun zahlenKerzen(symbol: String): List<Candle> {
         val jetzt = System.currentTimeMillis()
@@ -4949,8 +4949,8 @@ class AppState(
         return l
     }
 
-    // Wirtschaftstermine je Tag, auch am Wochenende (Feiertage); der Endpunkt liefert die Termine des Vortags,
-    // darum Abruf mit T+1
+    // Economic dates per day, also on weekends (holidays); the endpoint delivers the dates of the previous day,
+    // hence fetch with T+1
     suspend fun nasdaqWirtschaft(tage: List<java.time.LocalDate>): Map<java.time.LocalDate, List<app.tryfolio.market.NasdaqKalender.Wirtschaftstermin>?> =
         tage.associateWith { tag ->
             nasdaqAbruf.holen(
@@ -4961,9 +4961,9 @@ class AppState(
             }
         }
 
-    // [Wirkungskette]
-    // Aussagen zu den Wirtschaftsmeldungen der letzten beiden Handelstage (und des laufenden); Termine kommen aus dem
-    // Zwischenspeicher der Nasdaq-Abrufe. Leer ohne Meldungen.
+    // [chain of effects]
+    // Statements on the economic releases of the last two trading days (and the current one); dates come from the
+    // cache of the Nasdaq fetches. Empty without releases.
     suspend fun wirkungAussagen(): List<app.tryfolio.engine.Wirkungskette.Aussage> {
         val heute = java.time.LocalDate.now(java.time.ZoneId.of("America/New_York"))
         val tage = ArrayList<java.time.LocalDate>()
@@ -4972,14 +4972,14 @@ class AppState(
             if (t.dayOfWeek != java.time.DayOfWeek.SATURDAY && t.dayOfWeek != java.time.DayOfWeek.SUNDAY) tage += t
             t = t.minusDays(1)
         }
-        // Der Montag in Asien beginnt am Sonntagabend in New York: Termine aus Japan und China stehen unter dem Sonntag
+        // Monday in Asia begins on Sunday evening in New York: dates from Japan and China are listed under the Sunday
         val sonntage = tage.filter { it.dayOfWeek == java.time.DayOfWeek.MONDAY }.map { it.minusDays(1) } +
             listOfNotNull(heute.takeIf { it.dayOfWeek == java.time.DayOfWeek.SUNDAY })
         val liste = nasdaqWirtschaft(tage + sonntage)
         return app.tryfolio.engine.Wirkungskette.aussagen(liste.entries.associate { it.key.toEpochDay() to it.value.orEmpty() })
     }
 
-    // Aussage eines einzelnen Tages (Tagesrueckblick); nur fuer Tage der letzten zehn Tage
+    // Statement of a single day (daily review); only for days of the last ten days
     suspend fun wirkungAussagenTag(tag: java.time.LocalDate): List<app.tryfolio.engine.Wirkungskette.Aussage> {
         val heute = java.time.LocalDate.now(java.time.ZoneId.of("America/New_York"))
         if (tag.isAfter(heute) || tag.isBefore(heute.minusDays(10)) ||
@@ -4990,7 +4990,7 @@ class AppState(
 
     @Volatile private var wirkungKurseCache: Triple<Long, Set<String>, Map<String, List<app.tryfolio.data.Candle>>>? = null
 
-    // Tagesschluesse fuer die Gegenprobe: Kuerzel der Regionen plus der Zins-Futures, 15 Minuten gemerkt
+    // Daily closes for the cross-check: symbols of the regions plus the interest rate futures, remembered for 15 minutes
     suspend fun wirkungKurse(regionen: Set<app.tryfolio.engine.Wirkungskette.Region>): Map<String, List<app.tryfolio.data.Candle>> {
         val we = app.tryfolio.engine.Wirkungskette
         val now = System.currentTimeMillis()
@@ -5004,7 +5004,7 @@ class AppState(
         return neu.ifEmpty { wirkungKurseCache?.third.orEmpty() }
     }
 
-    // kuenftige Splits (Liste unabhaengig vom Abfragetag)
+    // future splits (list independent of the query day)
     suspend fun nasdaqSplits(): List<app.tryfolio.market.NasdaqKalender.Split>? {
         val heute = java.time.LocalDate.now(java.time.ZoneId.of("America/New_York"))
         return nasdaqAbruf.holen(
@@ -5014,7 +5014,7 @@ class AppState(
         )
     }
 
-    // Quartalszahlen der Nasdaq je Tag; am Wochenende leer ohne Abruf
+    // Quarterly figures of Nasdaq per day; empty on weekends without fetch
     private suspend fun nasdaqZahlen(tage: List<java.time.LocalDate>): Map<java.time.LocalDate, List<app.tryfolio.market.Quartalszahlen.Termin>?> =
         tage.associateWith { tag ->
             if (tag.dayOfWeek == java.time.DayOfWeek.SATURDAY || tag.dayOfWeek == java.time.DayOfWeek.SUNDAY) emptyList()
@@ -5026,16 +5026,16 @@ class AppState(
             }
         }
 
-    // ------------------------------------------------------------ Boersengaenge
+    // ------------------------------------------------------------ IPOs
 
-    // Boersengaenge (5.95): Nasdaq schluesselfrei als Hauptquelle, Finnhub mit dem Schluessel des Nutzers ergaenzt;
-    // null nur, wenn beide nichts liefern. Antworten sechs Stunden gespeichert, geholt beim Oeffnen der Ansicht.
+    // IPOs (5.95): Nasdaq keyless as main source, supplemented by Finnhub with the user's key;
+    // null only if both deliver nothing. Answers stored for six hours, fetched when opening the view.
     private val ipoLock = kotlinx.coroutines.sync.Mutex()
     @Volatile private var ipoCache: Pair<Long, List<app.tryfolio.market.IpoKalender.Angebot>>? = null
     private val kalenderKopf = mapOf("Accept" to "application/json")
 
-    // Kalender von Finnhub mit dem Schluessel des Nutzers: 75 Tage zurueck bis 60 voraus in einem Abruf, sechs
-    // Stunden gespeichert. Null ohne Schluessel oder wenn noch nie etwas ankam.
+    // Calendar of Finnhub with the user's key: 75 days back to 60 ahead in one fetch, stored for six
+    // hours. Null without key or if nothing has ever arrived.
     private suspend fun finnhubIpos(neu: Boolean): List<app.tryfolio.market.IpoKalender.Angebot>? = ipoLock.withLock {
         val schluessel = settingsFlow.value.keyFinnhub.trim().ifEmpty { null } ?: return@withLock null
         val jetzt = System.currentTimeMillis()
@@ -5052,14 +5052,14 @@ class AppState(
         liste
     }
 
-    // beide Quellen je Angebot zusammenfuehren
+    // merge both sources per offering
     suspend fun ipoKalender(neu: Boolean = false): List<app.tryfolio.market.IpoKalender.Angebot>? =
         app.tryfolio.market.NasdaqKalender.ipoZusammen(
             app.tryfolio.market.ohneAbbruch { nasdaqIpos() }.getOrNull(),
             app.tryfolio.market.ohneAbbruch { finnhubIpos(neu) }.getOrNull(),
         )
 
-    // CIK eines Angebots mit Kuerzel aus der Kuerzelliste der SEC (nur mit Kontaktadresse), fuer die Prospekte.
+    // CIK of an offering with a symbol from the symbol list of the SEC (only with contact address), for the prospectuses.
     suspend fun ipoCik(symbol: String?): String? {
         val s = symbol?.takeIf { it.isNotBlank() } ?: return null
         val kennung = app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt) ?: return null
@@ -5069,18 +5069,18 @@ class AppState(
         return t?.let { app.tryfolio.market.SecFormen.cikAusKuerzeln(it, s) }
     }
 
-    // Anbieter des Ergebniskalenders nach den Schluesseln unter Zugaenge; null ohne Schluessel.
+    // Provider of the earnings calendar according to the keys under Zugaenge; null without key.
     fun zahlenAnbieter(): String? = settingsFlow.value.let { app.tryfolio.market.Quartalszahlen.anbieter(it.keyFinnhub, it.keyAlphaVantage) }
 
-    // Quartalszahlen je Handelstag (5.95): Nasdaq schluesselfrei als Grundlage (je Tag ein Abruf), ergaenzt um
-    // Finnhub oder Alpha Vantage mit dem Schluessel des Nutzers, je Symbol gemischt. Ohne Antwort null je Tag.
+    // Quarterly figures per trading day (5.95): Nasdaq keyless as the basis (one fetch per day), supplemented with
+    // Finnhub or Alpha Vantage with the user's key, mixed per symbol. Without an answer null per day.
     private val zahlenLock = kotlinx.coroutines.sync.Mutex()
     private val zahlenWochen = java.util.concurrent.ConcurrentHashMap<Pair<java.time.LocalDate, java.time.LocalDate>, Triple<Long, java.time.LocalDate, List<app.tryfolio.market.Quartalszahlen.Termin>>>()
     @Volatile private var zahlenAlpha: Pair<Long, List<app.tryfolio.market.Quartalszahlen.Termin>>? = null
 
-    // Schluessel-Anbieter: Finnhub mit einem Abruf fuer alle Tage (kommende und heutige sechs Stunden gespeichert,
-    // vergangene einen Tag, wenn nach ihrem Ende geholt), ersatzweise Alpha Vantage mit einer CSV fuer drei Monate
-    // (zwoelf Stunden gespeichert, nur heute und spaeter, vergangene Tage bleiben null).
+    // Key provider: Finnhub with one fetch for all days (future and today's stored for six hours,
+    // past ones for one day, if fetched after their end), alternatively Alpha Vantage with a CSV for three months
+    // (stored for twelve hours, only today and later, past days stay null).
     private suspend fun quartalszahlenSchluessel(tage: List<java.time.LocalDate>, neu: Boolean = false): Map<java.time.LocalDate, List<app.tryfolio.market.Quartalszahlen.Termin>?> =
         zahlenLock.withLock {
             val leer = tage.associateWith { null as List<app.tryfolio.market.Quartalszahlen.Termin>? }
@@ -5127,9 +5127,9 @@ class AppState(
             leer
         }
 
-    // Nasdaq und Schluessel-Anbieter je Tag mischen; ohne beide null je Tag
-    // Reihenfolge der Quellen fuer Termine (Mischung, keine Kette): der Ergebnistermin je Wert kommt aus dem Kursabruf von Yahoo
-    // (eigeneZahlentermine), der Wochenkalender aus Nasdaq, mit Schluessel dazu Finnhub, ersatzweise Alpha Vantage.
+    // Mix Nasdaq and the key providers per day; without both null per day
+    // Order of the sources for dates (a mix, not a chain): the earnings date per security comes from Yahoo's price fetch
+    // (eigeneZahlentermine), the weekly calendar from Nasdaq, with a key also Finnhub, alternatively Alpha Vantage.
     // rang:termine:yahoo
     // rang:termine:nasdaq
     // rang:termine:finnhub
@@ -5143,10 +5143,10 @@ class AppState(
         }
     }
 
-    // Termine der Aktien aus Depot und Merkliste, die der Ergebniskalender nicht fuehrt (Werte ausserhalb der USA,
-    // ohne Schluessel alle), aus dem Termin im Kursabruf; nur Tage aus tage. Datum und Zeitpunkt nach der Uhr des Heimatplatzes samt
-    // Sommerzeit am Tag des Termins; bei unbekannter Boerse nach dem heutigen Versatz und ohne Zeitpunkt. Nennt Yahoo den
-    // Tag nur als Schaetzung, bleibt die Uhrzeit offen; sonst wird der genaue Zeitpunkt gemerkt (ausser Mitternacht).
+    // Dates of the stocks from portfolio and watchlist that the earnings calendar does not list (securities outside the USA,
+    // without key all), from the date in the price fetch; only days from tage. Date and time according to the clock of the home exchange including
+    // daylight saving time on the day of the date; for an unknown exchange according to today's offset and without a time. If Yahoo gives the
+    // day only as an estimate, the time stays open; otherwise the exact time is remembered (except midnight).
     suspend fun eigeneZahlentermine(tage: List<java.time.LocalDate>, bekannt: Set<String>): List<app.tryfolio.market.Quartalszahlen.Termin> {
         val konto = account.value
         val namen = konto.positions.filter { !it.isDerivative }.associate { it.symbol to it.name }
@@ -5179,7 +5179,7 @@ class AppState(
         }
     }
 
-    // Prospekte einer Firma bei der SEC (Liste der Einreichungen); null ohne Kontaktadresse unter Zugaenge.
+    // Prospectuses of a company at the SEC (list of filings); null without a contact address under Zugaenge.
     suspend fun ipoDokumente(cik: String): List<app.tryfolio.market.IpoKalender.Dokument>? {
         val kennung = app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt) ?: return null
         val a = runCatching {
@@ -5188,8 +5188,8 @@ class AppState(
         return a?.takeIf { it.ok }?.text?.let { app.tryfolio.market.IpoKalender.dokumenteLesen(cik, it) }.orEmpty()
     }
 
-    // CIK eines Angebots ohne Kuerzel ueber die Firmensuche der SEC nach dem Namen; nur bei genau einem Treffer mit
-    // passendem Namen. Je Name einen Tag im Speicher, auch der Fehlschlag.
+    // CIK of an offering without symbol via the company search of the SEC by name; only with exactly one hit with a
+    // matching name. One day in memory per name, also the failure.
     private val ipoCikJeName = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
 
     suspend fun ipoCikNachName(name: String, gleich: (String) -> Boolean): String? {
@@ -5205,8 +5205,8 @@ class AppState(
         return cik
     }
 
-    // Auszug aus dem Prospekt (Anteilseigner, Banken, Sperrfrist): ein Abruf des Dokuments, je Dokument einen Tag im
-    // Speicher. null ohne Kontaktadresse, ohne Prospekt oder ohne Antwort.
+    // Excerpt from the prospectus (shareholders, banks, lock-up period): one fetch of the document, one day in memory per
+    // document. null without contact address, without prospectus or without answer.
     private val ipoProspekte = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, app.tryfolio.engine.IpoProspekt.Auszug>>()
     private val ipoProspektLock = kotlinx.coroutines.sync.Mutex()
 
@@ -5216,8 +5216,8 @@ class AppState(
         val jetzt = System.currentTimeMillis()
         ipoProspekte[dok.link]?.takeIf { jetzt - it.first < 24 * 3_600_000L }?.let { return@withLock it.second }
         delay(300)
-        // Gestreamt gelesen: Prospekte sind bis ueber 15 MB gross und die gesuchten Abschnitte liegen weit hinten.
-        // Im Speicher bleiben nur die Fundstellen.
+        // Read as a stream: prospectuses are up to over 15 MB large and the sections sought are far back.
+        // Only the found passages stay in memory.
         val html = runCatching {
             secNetz.strom(dok.link, mapOf("User-Agent" to kennung, "Accept" to "text/html, */*")) { app.tryfolio.engine.IpoProspekt.verdichten(it) }
         }.getOrNull() ?: return@withLock null
@@ -5226,15 +5226,15 @@ class AppState(
         aus
     }
 
-    // Kurs anderer Boersengaenge nach dem Start: Kalendermonate der Nasdaq zwei Jahre zurueck (eigener Abrufer, damit
-    // ein Fehlschlag den Kalender nicht pausiert) und Tageskurse je Kuerzel. Je Art (Mantelgesellschaft oder nicht)
-    // zwoelf Stunden im Speicher; leer ohne Daten.
+    // Price of other IPOs after the start: calendar months of Nasdaq two years back (own fetcher, so that
+    // a failure does not pause the calendar) and daily prices per symbol. Per type (shell company or not)
+    // twelve hours in memory; empty without data.
     private val nasdaqRueckblickAbruf by lazy { app.tryfolio.market.NasdaqAbruf({ stimmungNetz.anfrage(it, app.tryfolio.market.NasdaqKalender.KOPF) }, sperre = app.tryfolio.market.AbrufAblage) }
     private val ipoVerlaeufe = java.util.concurrent.ConcurrentHashMap<Boolean, Pair<Long, List<app.tryfolio.engine.IpoBlatt.Frist>>>()
     private val ipoVerlaufLock = kotlinx.coroutines.sync.Mutex()
 
-    // Kalender der Boersengaenge mit den Monaten vom dritten Vormonat zurueck bis monate vor heute (fuer die Liste der
-    // Sperrfristen, IpoSperrfristAbruf.kt); die aelteren Monate liegen 30 Tage im Speicher.
+    // Calendar of IPOs with the months from the third previous month back to monate before today (for the list of
+    // lock-up periods, IpoSperrfristAbruf.kt); the older months stay in memory for 30 days.
     suspend fun ipoKalenderZurueck(monate: Int): List<app.tryfolio.market.IpoKalender.Angebot> {
         val heute = java.time.LocalDate.now(java.time.ZoneId.of("America/New_York"))
         val neu = app.tryfolio.market.ohneAbbruch { nasdaqIpos() }.getOrNull().orEmpty()
@@ -5280,8 +5280,8 @@ class AppState(
         aus
     }
 
-    // Pressemitteilung zu den Zahlen (0.78): letztes 8-K mit Item 2.02 samt Vorquartal, je Aktie 12 Stunden im Speicher.
-    // status: OHNE_KONTAKT (keine Kontaktadresse unter Zugaenge), KEIN_SEC, KEINE (keine Mitteilung gefunden), OK.
+    // Press release on the figures (0.78): last 8-K with Item 2.02 including the previous quarter, 12 hours in memory per stock.
+    // status: OHNE_KONTAKT (no contact address under Zugaenge), KEIN_SEC, KEINE (no release found), OK.
     class ZahlenMitteilung(
         val status: Status, val tag: String = "", val link: String = "",
         val jetzt: app.tryfolio.engine.Zahlenmitteilung.Mitteilung? = null,
@@ -5320,30 +5320,30 @@ class AppState(
         aus
     }
 
-    // Rechnen (Vereinen, Filtern, Lesen der Antworten) ausserhalb des Hauptthreads, damit die Seite beim Laden nicht ruckelt (0.68)
+    // Computation (merging, filtering, reading the answers) off the main thread, so that the page does not stutter while loading (0.68)
     suspend fun secLaden(neu: Boolean = false, symbol: String? = null, netz: Boolean = true): app.tryfolio.market.SecInsider.Datei = withContext(Dispatchers.Default) { secLock.withLock {
         val d = withContext(Dispatchers.IO) { secStand() }
         if (!netz) return@withLock d
         val kennung = app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt)
             ?: return@withLock if (symbol != null) nasdaqInsiderErgaenzen(d, symbol) else d
         val jetzt = System.currentTimeMillis()
-        // Die Tage seit dem Quartalsende fuellt secTagesEtappe fuer alle Emittenten; das Tagesverzeichnis nur fuer die eigenen Werte
-        // liest dieser Abruf nur, solange kein Quartal geladen ist und der Weg ueber die Quartale ruht.
+        // secTagesEtappe fills the days since the end of the quarter for all issuers; this fetch reads the daily index only for the own
+        // securities only as long as no quarter is loaded and the way via the quarters rests.
         val allgemein = (neu || jetzt - d.abgerufen > 6 * 3_600_000L) && d.quartale.isEmpty() && (nachholFehler["sec"] ?: 0) >= 3
         if (!allgemein && symbol == null) return@withLock d
         val abruf = runCatching { secAbrufen(d, kennung, allgemein, symbol) }.getOrNull()
-        // Tagesabruf ohne einen lesbaren Tagesindex gilt als nicht gelesen
+        // A daily fetch without one readable daily index counts as not read
         if (allgemein) app.tryfolio.market.Quellen.inhaltGelesen("sec", abruf?.abdeckung != null)
-        // Antwortet die SEC nicht lesbar, springt fuer den geoeffneten Wert der Rueckfall der Nasdaq ein
+        // If the SEC does not answer readably, the Nasdaq fallback steps in for the opened security
         if (abruf == null || (symbol != null && !abruf.symbolGelesen && abruf.abdeckung == null)) return@withLock if (symbol != null) nasdaqInsiderErgaenzen(d, symbol) else d
         val frisch = abruf.aus
         val abdeckung = abruf.abdeckung
         val heute = app.tryfolio.engine.Uhr.heute().toString()
-        // Stand des geoeffneten Werts: Tag, an dem die SEC-Liste seiner Meldungen gelesen wurde
+        // State of the opened security: day on which the SEC list of its filings was read
         val standJe = if (symbol != null && abruf.symbolGelesen) d.standJe + (symbol.trim().uppercase() to app.tryfolio.market.SecInsider.Nq(heute)) else d.standJe
         if (frisch.isEmpty() && !allgemein && standJe == d.standJe) return@withLock d
         val liste = app.tryfolio.market.SecInsider.vereinen(d.geschaefte, frisch, secAbTag())
-        // Stand und Luecke nur nach einem Tagesabruf: abdeckung ist der aelteste, bis der juengste Tag, den er erfasst hat
+        // State and gap only after a daily fetch: abdeckung is the oldest, bis the newest day it has covered
         val (neuStand, luecke) = if (allgemein && abdeckung != null) app.tryfolio.engine.Luecke.nachAbruf(d.stand, d.luecke(), abdeckung, abruf.bis ?: heute) else d.stand to d.luecke()
         val n = d.copy(
             geschaefte = liste, stand = if (allgemein && abdeckung != null) maxOf(d.stand, neuStand) else d.stand,
@@ -5357,7 +5357,7 @@ class AppState(
     }
     }
 
-    // Zeitpunkt (ms) der letzten Speicherung des Standes: lange Etappen schreiben die Datei nicht bei jedem Schritt neu.
+    // Time (ms) of the last save of the state: long stages do not rewrite the file at every step.
     private var secGeschrieben = 0L
 
     private suspend fun secSpeichern(n: app.tryfolio.market.SecInsider.Datei) {
@@ -5367,16 +5367,16 @@ class AppState(
 
     private fun secKopf(kennung: String) = mapOf("User-Agent" to kennung, "Accept" to "*/*")
 
-    // Fehlschlag beim Laden der Quartale; nach dem dritten in Folge ruht der Weg bis zum naechsten Start, die Ladezeile verschwindet.
+    // Failure when loading the quarters; after the third in a row the way rests until the next start, the loading line disappears.
     private suspend fun secQuartalFehler() {
         val n = nachholFehler.merge("sec", 1) { alt, neuer -> alt + neuer } ?: 1
         if (n >= 3) secLock.withLock { _sec.value = _sec.value?.copy(nachholVon = "") }
     }
 
-    // Laedt fehlende Quartalsdatensaetze der SEC (Insider Transactions Data Sets): beim ersten Mal das letzte und das vorletzte
-    // abgeschlossene Quartal, danach jedes neu erscheinende, je Quartal einmal. Die Adresse der ZIP-Datei steht auf der Seite der
-    // SEC; die Abrufe tragen die Kennung der App und laufen im Takt der SEC. Lesen und Rechnen ausserhalb von secLock, der Zustand
-    // ist nur zum Zusammenfuehren gesperrt. true, wenn die App gearbeitet hat und der naechste Aufruf weitermachen soll.
+    // Loads missing quarterly datasets of the SEC (Insider Transactions Data Sets): the first time the last and the second-to-last
+    // completed quarter, afterwards every newly appearing one, each quarter once. The address of the ZIP file is on the page of the
+    // SEC; the fetches carry the app's identifier and run at the SEC pace. Reading and computation outside secLock, the state
+    // is locked only for merging. true if the app has done work and the next call should continue.
     private suspend fun secQuartaleLaden(): Boolean {
         val kennung = app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt) ?: return false
         val d0 = withContext(Dispatchers.IO) { secOhneNetz(); _sec.value } ?: app.tryfolio.market.SecInsider.Datei()
@@ -5406,7 +5406,7 @@ class AppState(
                 val a = _sec.value ?: d0
                 val ende = q.ende.toString()
                 val erstes = a.quartale.isEmpty()
-                // Das erste Quartal setzt den Stand neu: aeltere Staende erfassten nur einzelne Emittenten
+                // The first quarter sets the state anew: older states covered only individual issuers
                 val stand = if (erstes) ende else maxOf(a.stand, ende)
                 val n = a.copy(
                     geschaefte = app.tryfolio.market.SecInsider.vereinen(a.geschaefte, neu, secAbTag()),
@@ -5434,9 +5434,9 @@ class AppState(
         )
     }
 
-    // Eine Etappe beim Auffuellen der Tage seit dem Quartalsende mit den Meldungen aller Emittenten (hoechstens 100 Meldungen, je
-    // Meldung zwei Abrufe im Takt der SEC). Tag und Stelle im Tagesverzeichnis stehen im Stand, die naechste Etappe macht dort weiter;
-    // eine Ablehnung (403, 429) beendet den Weg bis zum naechsten Start. true, wenn der naechste Aufruf weitermachen soll.
+    // One stage of filling up the days since the end of the quarter with the filings of all issuers (at most 100 filings, two
+    // fetches per filing at the SEC pace). Day and position in the daily index are in the state, the next stage continues there;
+    // a rejection (403, 429) ends the way until the next start. true if the next call should continue.
     private suspend fun secTagesEtappe(): Boolean {
         if (app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt) == null) return false
         val d = withContext(Dispatchers.IO) { secOhneNetz(); _sec.value } ?: return false
@@ -5464,12 +5464,12 @@ class AppState(
         return e.lage == app.tryfolio.market.SecTagesFueller.Lage.WEITER || e.lage == app.tryfolio.market.SecTagesFueller.Lage.FEHLER
     }
 
-    // Eigener Abrufer fuer die Insider-Meldungen der Nasdaq, damit ein Fehlschlag die Kalender nicht pausiert
+    // Own fetcher for the insider filings of Nasdaq, so that a failure does not pause the calendars
     private val nasdaqInsiderAbruf by lazy { app.tryfolio.market.NasdaqAbruf({ stimmungNetz.anfrage(it, app.tryfolio.market.NasdaqKalender.KOPF) }, sperre = app.tryfolio.market.AbrufAblage) }
 
-    // Schluesselfreier Rueckfall (0.79) fuer einen US-Wert, wenn die SEC nicht abgerufen wird (keine Kontaktadresse) oder nichts
-    // lieferte: Kaeufe und Verkaeufe der Nasdaq ab dem Stand der vorhandenen Meldungen, vereint mit diesen; die Seite zeigt den
-    // neuen Stand je Kuerzel. Ohne Antwort bleibt alles, wie es war. Aufruf nur unter secLock.
+    // Keyless fallback (0.79) for a US security if the SEC is not queried (no contact address) or delivered
+    // nothing: purchases and sales from Nasdaq from the state of the existing filings, merged with them; the page shows the
+    // new state per symbol. Without an answer everything stays as it was. Call only under secLock.
     private suspend fun nasdaqInsiderErgaenzen(d: app.tryfolio.market.SecInsider.Datei, symbol: String): app.tryfolio.market.SecInsider.Datei {
         val ticker = symbol.trim().uppercase()
         if (!app.tryfolio.market.NasdaqInsider.abrufbar(ticker)) return d
@@ -5495,13 +5495,13 @@ class AppState(
         return n
     }
 
-    // Ergebnis eines Abrufs: Meldungen, aeltester und juengster erfasster Tag des Tagesabrufs (null ohne Tagesabruf) und ob die
-    // Liste des Emittenten gelesen wurde.
+    // Result of a fetch: filings, oldest and newest day covered by the daily fetch (null without daily fetch) and whether the
+    // issuer's list was read.
     private class SecAbruf(
         val aus: List<app.tryfolio.market.SecInsider.Geschaeft>, val abdeckung: String?, val bis: String?, val symbolGelesen: Boolean,
     )
 
-    // CIKs der US-Werte aus Depot und Merkliste (hoechstens 60) aus der Kuerzelliste der SEC.
+    // CIKs of the US securities from portfolio and watchlist (at most 60) from the symbol list of the SEC.
     private suspend fun secEigeneCiks(text: suspend (String) -> String?): Set<String> {
         val acc = account.value
         val symbole = (acc.positions.filter { !it.isDerivative }.map { it.symbol } + acc.watchlist).distinct().filter { Regex("[A-Z]{1,5}").matches(it) }.take(60)
@@ -5510,10 +5510,10 @@ class AppState(
         return symbole.mapNotNull { app.tryfolio.market.SecFormen.cikAusKuerzeln(liste, it) }.mapTo(HashSet()) { it.trimStart('0') }
     }
 
-    // Neueste Meldungen (Tagesverzeichnisse) und, mit symbol, die Meldungen dieses Werts aus seiner Liste bei data.sec.gov.
-    // Nur unbekannte Meldungen, nacheinander mit Pause (die SEC erlaubt zehn Abrufe je Sekunde). Tagesverzeichnisse von alt nach neu,
-    // nur Emittenten, die die App braucht (SecInsider.gesuchteCiks), hoechstens ABRUF_BUDGET Meldungen je Abruf: der Stand rueckt
-    // Tag fuer Tag vor, ein Verzeichnis mit 1.700 Zeilen blockiert ihn nicht mehr.
+    // Newest filings (daily indexes) and, with symbol, the filings of this security from its list at data.sec.gov.
+    // Only unknown filings, one after another with a pause (the SEC allows ten fetches per second). Daily indexes from old to new,
+    // only issuers that the app needs (SecInsider.gesuchteCiks), at most ABRUF_BUDGET filings per fetch: the state advances
+    // day by day, an index with 1,700 lines no longer blocks it.
     private suspend fun secAbrufen(d: app.tryfolio.market.SecInsider.Datei, kennung: String, allgemein: Boolean, symbol: String?): SecAbruf {
         val kopf = mapOf("User-Agent" to kennung, "Accept" to "*/*")
         suspend fun text(url: String): String? { delay(150); return secNetz.anfrage(url, kopf).takeIf { it.ok }?.text }
@@ -5523,13 +5523,13 @@ class AppState(
         var bis: String? = null
         var symbolGelesen = false
         if (allgemein) {
-            // Tagesverzeichnisse der letzten Handelstage: drei, bei altem Stand bis zu 40 (seit dem Stand). Fehlt der neueste
-            // (404, Tag noch offen), weiter; fehlt ein aelterer, endet die Abdeckung davor.
+            // Daily indexes of the last trading days: three, with an old state up to 40 (since the state). If the newest is missing
+            // (404, day still open), continue; if an older one is missing, the coverage ends before it.
             val heute = java.time.LocalDate.now(java.time.ZoneId.of("America/New_York"))
-            // Ohne Stand die letzten 40 Handelstage (rund acht Wochen)
+            // Without a state the last 40 trading days (about eight weeks)
             val seit = runCatching { (heute.toEpochDay() - java.time.LocalDate.parse(d.stand).toEpochDay()).toInt() }.getOrDefault(56)
             val tage = app.tryfolio.market.SecInsider.letzteHandelstage(heute, (seit * 5 / 7 + 3).coerceIn(3, 40)).reversed()
-            // Gesucht sind die Emittenten mit Kaeufen im Stand und die US-Werte aus Depot und Merkliste
+            // Sought are the issuers with purchases in the state and the US securities from portfolio and watchlist
             val eigene = secEigeneCiks(::text)
             val gesucht = app.tryfolio.market.SecInsider.gesuchteCiks(d.geschaefte, symbol, app.tryfolio.engine.Uhr.heute().toString()) + eigene
             val lauf = app.tryfolio.market.SecInsider.Vorlauf()
@@ -5541,9 +5541,9 @@ class AppState(
             offen.putAll(lauf.abrufen)
             abdeckung = lauf.ab
             bis = lauf.bis
-            // Liefert die SEC kein einziges Tagesverzeichnis (403 oder Ausfall), liest der Ersatzweg die Liste der Meldungen je
-            // Emittent bei data.sec.gov: der geoeffnete Wert, Depot und Merkliste, dann die Emittenten mit Kaeufen. Das erfasst keinen
-            // ganzen Tag, darum bleiben abdeckung und bis leer und der Stand rueckt nicht vor.
+            // If the SEC delivers not a single daily index (403 or outage), the substitute way reads the list of filings per
+            // issuer at data.sec.gov: the opened security, portfolio and watchlist, then the issuers with purchases. That covers no
+            // whole day, so abdeckung and bis stay empty and the state does not advance.
             if (lauf.bis == null) {
                 val symbolCik = symbol?.let { s -> d.geschaefte.firstOrNull { it.k.equals(s, true) }?.c?.takeIf { it.isNotBlank() } ?: ipoCik(s) }
                 val abTag = runCatching { java.time.LocalDate.parse(d.stand).toString() }.getOrDefault(heute.minusDays(30).toString())
@@ -5576,7 +5576,7 @@ class AppState(
         return SecAbruf(aus, abdeckung, bis, symbolGelesen)
     }
 
-    // ------------------------------------------------------------ SEC: Form 144 und Schedule 13D/13G je Aktie (seit 5.91)
+    // ------------------------------------------------------------ SEC: Form 144 and Schedule 13D/13G per stock (since 5.91)
 
     private val secFormenDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "sec_formen.json")) }
     private val secFormenLock = kotlinx.coroutines.sync.Mutex()
@@ -5584,12 +5584,12 @@ class AppState(
     @Volatile private var secFormenGeladen = false
     @Volatile private var secKuerzel: String? = null
 
-    // Je Symbol angekuendigte Verkaeufe und Grossaktionaere, auf dem Geraet gespeichert.
+    // Per symbol announced sales and major shareholders, stored on the device.
     val secFormen: StateFlow<Map<String, app.tryfolio.market.SecFormen.Stand>> = _secFormen.asStateFlow()
 
-    // Mit Kontaktadresse unter Zugaenge hoechstens alle zwoelf Stunden je Aktie: Liste der Meldungen des Emittenten,
-    // dann nur ungelesene Form 144 (120 Tage, hoechstens 15) und Schedule 13D/13G (drei Jahre, hoechstens 20).
-    // Rechnen (Vereinen, Filtern, Lesen der Antworten) ausserhalb des Hauptthreads, damit die Seite beim Laden nicht ruckelt (0.68)
+    // With a contact address under Zugaenge at most every twelve hours per stock: list of the issuer's filings,
+    // then only unread Form 144 (120 days, at most 15) and Schedule 13D/13G (three years, at most 20).
+    // Computation (merging, filtering, reading the answers) off the main thread, so that the page does not stutter while loading (0.68)
     suspend fun secFormenLaden(symbol: String) = withContext(Dispatchers.Default) { secFormenLock.withLock {
         if (!secFormenGeladen) {
             secFormenGeladen = true
@@ -5609,13 +5609,13 @@ class AppState(
         val liste = app.tryfolio.market.SecFormen.eintraege(subText)
         val npx = app.tryfolio.market.SecFormen.npxAusSubmissions(subText, cik)
         val heute = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
-        // Meldungen von Schedule 13D und 13G, die vor 0.88 gelesen wurden, kennen den Emittenten noch nicht: einmal neu lesen
-        // [0.88 Welle 1] 13D ohne gelesene Absicht (Item 4) ebenso einmal neu lesen
+        // Filings of Schedule 13D and 13G that were read before 0.88 do not know the issuer yet: read once anew
+        // [0.88 wave 1] 13D without a read intention (Item 4) likewise read once anew
         val ohneEmittent = alt.halter.filter { it.emittentCik.isEmpty() || (it.aktiv && it.absicht.isEmpty()) }.map { it.a }.toSet()
         val bekannt = alt.gelesen.toHashSet().apply { removeAll(ohneEmittent) }
         val f144 = liste.filter { it.form.startsWith("144") && it.eingang >= heute.minusDays(120).toString() && it.accession !in bekannt }.take(15)
         val f13 = liste.filter { it.form.startsWith("SCHEDULE 13") && it.eingang >= heute.minusDays(1100).toString() && it.accession !in bekannt }.take(20)
-        // [0.88] Form 3 (Erstmeldung neuer Insider): neueste Meldungen des letzten Jahres, je Abruf hoechstens zwoelf
+        // [0.88] Form 3 (initial filing of new insiders): newest filings of the last year, at most twelve per fetch
         val f3 = liste.filter { it.form == "3" && it.eingang >= heute.minusDays(365).toString() && it.accession !in bekannt }.take(app.tryfolio.market.SecErst.DOKUMENTE_JE_ABRUF)
         val verkaeufe = ArrayList<app.tryfolio.market.SecFormen.Verkauf>()
         val halter = ArrayList<app.tryfolio.market.SecFormen.Halter>()
@@ -5646,32 +5646,32 @@ class AppState(
     }
     }
 
-    // ------------------------------------------------------------ Was Investoren schreiben (5.92, market/Briefabrufe.kt)
+    // ------------------------------------------------------------ What investors write (5.92, market/Briefabrufe.kt)
 
     private val briefNetz by lazy { app.tryfolio.market.Briefabrufe(MarketApi(), store.ordner) }
 
-    // Briefe der Absender; faellige werden nachgeholt, sonst der Stand auf dem Geraet.
+    // Letters of the senders; due ones are caught up, otherwise the state on the device.
     suspend fun investorenbriefe(netz: Boolean = true): List<app.tryfolio.engine.Investorenbriefe.Brief> =
         runCatching { if (netz) briefNetz.briefe() else briefNetz.gespeichert() }.getOrDefault(emptyList())
 
-    // Fundstellen in Fondsberichten bei der SEC; nur mit Kontaktadresse unter Zugaenge, sonst nichts.
+    // Passages in fund reports at the SEC; only with a contact address under Zugaenge, otherwise nothing.
     suspend fun investorenbriefeSec(symbol: String, name: String): List<app.tryfolio.engine.Investorenbriefe.Fundstelle> {
         val kennung = app.tryfolio.market.SecInsider.kennung(settingsFlow.value.secKontakt) ?: return emptyList()
         return runCatching { briefNetz.sec(symbol, name, kennung) }.getOrDefault(emptyList())
     }
 
-    // Segmente, Regionen und Grosskunden aus dem juengsten Jahresbericht bei der SEC sowie die Konzernmutter aus GLEIF
-    // (0.74, market/Firmenberichte.kt); je Wert auf dem Geraet gespeichert, Abruf erst beim Oeffnen der Karte.
+    // Segments, regions and major customers from the newest annual report at the SEC as well as the parent company from GLEIF
+    // (0.74, market/Firmenberichte.kt); stored per security on the device, fetch only when opening the card.
     val firmenberichte: app.tryfolio.market.Firmenberichte by lazy { neueFirmenberichte() }
 
-    // ------------------------------------------------------------ Regierung: weitere Mitglieder ueber OGE und Weisses Haus (seit 5.91)
+    // ------------------------------------------------------------ Government: further members via OGE and White House (since 5.91)
 
     private val ogeDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "regierung_oge.json")) }
     private val ogeLock = kotlinx.coroutines.sync.Mutex()
     private val ogeNetz by lazy { MarketApi() }
     private val _ogeRegierung = MutableStateFlow<app.tryfolio.market.RegierungOge.Datei?>(null)
 
-    // Personen mit verlinkten 278-T und ihre gelesenen Geschaefte; nur auf dem Geraet, fuer den eigenen Gebrauch.
+    // Persons with linked 278-T and their read trades; only on the device, for own use.
     val ogeRegierung: StateFlow<app.tryfolio.market.RegierungOge.Datei?> = _ogeRegierung.asStateFlow()
 
     private fun ogeStand(): app.tryfolio.market.RegierungOge.Datei {
@@ -5682,9 +5682,9 @@ class AppState(
         return d
     }
 
-    // Liste hoechstens einmal am Tag neu (Seiten der OGE zu je 100, die Seite des Weissen Hauses), danach ungelesene
-    // PDFs nacheinander mit Pause: mit id alle dieser Person, sonst die 25 neuesten. Ohne netz nur der Stand. Seit 5.92
-    // auch die Vermoegensmeldungen (278e) der Personen der Liste.
+    // List anew at most once a day (pages of the OGE with 100 each, the page of the White House), then unread
+    // PDFs one after another with a pause: with id all of this person, otherwise the 25 newest. Without netz only the state. Since 5.92
+    // also the financial disclosures (278e) of the persons of the list.
     suspend fun ogeLaden(id: String? = null, netz: Boolean = true): app.tryfolio.market.RegierungOge.Datei = ogeLock.withLock {
         var d = withContext(Dispatchers.IO) { ogeStand() }
         if (!netz) return@withLock d
@@ -5708,7 +5708,7 @@ class AppState(
             whSeite?.let { erreicht = true; eintraege += app.tryfolio.market.RegierungOge.weissesHausLesen(it) }
             if (erreicht) { d = app.tryfolio.market.RegierungOge.einarbeiten(d, eintraege, jetzt); geaendert = true }
         }
-        // Vermoegensmeldungen (seit 5.92): verlinkte 278e der OGE und des Weissen Hauses, ebenfalls hoechstens einmal am Tag
+        // Financial disclosures (since 5.92): linked 278e of the OGE and the White House, likewise at most once a day
         if (d.personen.isNotEmpty() && jetzt - d.vAbgerufen > 24 * 3_600_000L) {
             val vListe = ArrayList<app.tryfolio.market.RegierungOge.VEintrag>()
             var erreicht = false
@@ -5733,7 +5733,7 @@ class AppState(
         }
         val offen = d.personen.filter { id == null || it.id == id }.flatMap { p -> p.meldungen.filter { !it.gelesen }.map { p.id to it } }
             .sortedByDescending { it.second.tag }.take(if (id != null) 40 else 25)
-        // Zwei Meldungen zugleich statt nacheinander (die Liste brauchte 40 Sekunden, bis Zahlen standen); eingetragen wird der Reihe nach
+        // Two filings at once instead of one after another (the list needed 40 seconds until figures were there); entered in order
         val gelesen = coroutineScope {
             val tor = kotlinx.coroutines.sync.Semaphore(2)
             offen.map { (pid, m) ->
@@ -5752,8 +5752,8 @@ class AppState(
             geaendert = true
         }
         if (geaendert) _ogeRegierung.value = d
-        // Je Person die neueste Vermoegensmeldung lesen (ist sie leer oder gescannt, die naechstaeltere); in der Liste
-        // hoechstens 12 je Aufruf in der Reihenfolge der Liste, auf der Seite einer Person bis zu drei
+        // Read the newest financial disclosure per person (if it is empty or scanned, the next older one); in the list
+        // at most 12 per call in the order of the list, on the page of a person up to three
         repeat(if (id != null) 3 else 1) {
             val vOffen = d.personen.filter { id == null || it.id == id }
                 .mapNotNull { p -> app.tryfolio.market.RegierungOge.vermoegenOffen(p)?.let { p.id to it } }
@@ -5783,17 +5783,17 @@ class AppState(
         d
     }
 
-    // ------------------------------------------------------------ Notizen
+    // ------------------------------------------------------------ Notes
 
-    // Notiz zu einem Wert setzen; leer loescht sie.
+    // Set a note on a security; empty deletes it.
     fun notizSetzen(symbol: String, text: String) {
         val t = text.trim().take(app.tryfolio.data.NOTIZ_MAX)
         store.update { it.copy(notizen = if (t.isEmpty()) it.notizen - symbol else it.notizen + (symbol to t)) }
     }
 
-    // ------------------------------------------------------------ Anlage-These und eigene Regeln (seit 5.91)
+    // ------------------------------------------------------------ Investment thesis and own rules (since 5.91)
 
-    // Nach einem Kauf oder einer Kauforder: These speichern (Kaufgrund in die Notiz des Werts) und zaehlen.
+    // After a purchase or a buy order: save the thesis (reason for buying into the note of the security) and count.
     fun theseNachKauf(symbol: String, eingabe: app.tryfolio.engine.Anlagethese.Eingabe?, regelbruch: Boolean) {
         val now = System.currentTimeMillis()
         store.update { acc ->
@@ -5820,7 +5820,7 @@ class AppState(
         }
     }
 
-    // „Grund gilt noch“: naechster Prueftermin in drei Monaten.
+    // „Grund gilt noch“: next review date in three months.
     fun theseBestaetigen(symbol: String) {
         val now = System.currentTimeMillis()
         store.update { a ->
@@ -5833,7 +5833,7 @@ class AppState(
         _toast.value = S.thBestaetigtToast
     }
 
-    // „Verkaufen erwaegen“: gezaehlt; der Termin ruht, bis er bestaetigt oder die These entfernt wird.
+    // „Verkaufen erwaegen“: counted; the date rests until it is confirmed or the thesis is removed.
     fun theseErwogen(symbol: String) {
         store.update { a ->
             if (symbol !in a.thesen) a
@@ -5849,7 +5849,7 @@ class AppState(
         store.update { it.copy(depotRegeln = r) }
     }
 
-    // Warnungen der eigenen Regeln zu einem Kauf von betrag Euro; key ist bei Derivaten die Produktkennung.
+    // Warnings of the own rules on a purchase of betrag euros; for derivatives key is the product id.
     fun kaufWarnungen(key: String, betrag: Double, obergrenze: Double, hebel: Boolean): List<app.tryfolio.engine.Anlagethese.Befund> {
         val acc = account.value
         if (!acc.depotRegeln.aktiv && obergrenze <= 0) return emptyList()
@@ -5858,7 +5858,7 @@ class AppState(
         return app.tryfolio.engine.Anlagethese.kaufPruefen(acc.depotRegeln, obergrenze, v.securities + v.cash, v.cash, position, betrag, hebel)
     }
 
-    // Erinnert einmal je Prueftermin an gehaltene Werte mit These; ein Tipp oeffnet den Wert.
+    // Reminds once per review date of held securities with a thesis; a tap opens the security.
     private fun thesenErinnern(now: Long) {
         val acc = account.value
         if (acc.thesen.isEmpty()) return
@@ -5873,9 +5873,9 @@ class AppState(
         }
     }
 
-    // ------------------------------------------------------------ Monatliche Einzahlung (seit 5.91)
+    // ------------------------------------------------------------ Monthly deposit (since 5.91)
 
-    // Anlegen oder aendern; nur im Uebungsdepot.
+    // Create or change; only in the practice portfolio.
     fun einzahlplanSetzen(betrag: Double, tag: Int): Boolean {
         if (!betrag.isFinite() || betrag <= 0) { _toast.value = S.invalidAmount; return false }
         val now = System.currentTimeMillis()
@@ -5900,22 +5900,22 @@ class AppState(
         store.update { it.copy(einzahlplan = null) }
     }
 
-    // ------------------------------------------------------------ Konto
+    // ------------------------------------------------------------ Account
 
-    // Neues Depot; announce = false bei der Einrichtung, dort gibt es nichts zurueckzusetzen.
+    // New portfolio; announce = false during setup, there is nothing to reset there.
     fun reset(capital: Double = Trading.START_CASH, announce: Boolean = true) {
         store.reset(capital)
         if (announce) _toast.value = S.accountReset
     }
 
-    // Export eines Brokers lesen: Zeilen umrechnen und jedem Wert ein Yahoo-Kuerzel zuordnen (Katalog der App,
-    // sonst Yahoo-Suche nach der ISIN, deutsche Notierung bevorzugt; Krypto als BTC-EUR). Liefert eine Vorschau,
-    // ohne etwas zu aendern; null, wenn das Format unbekannt ist oder die Datei keine Zeilen hat.
+    // Read an export of a broker: convert rows and assign a Yahoo symbol to every security (catalog of the app,
+    // otherwise Yahoo search for the ISIN, German listing preferred; crypto as BTC-EUR). Returns a preview
+    // without changing anything; null if the format is unknown or the file has no rows.
     suspend fun brokerExportLesen(text: String): app.tryfolio.engine.TradeRepublicImport.Ergebnis? {
         val tr = app.tryfolio.engine.TradeRepublicImport
         val format = app.tryfolio.engine.BrokerExport.erkennen(text) ?: return null
         val (zeilen, bericht) = withContext(Dispatchers.Default) { app.tryfolio.engine.BrokerExport.lesenMitBericht(format, text) }
-        // Eine Datei ohne lesbare Zeile ist ein Fehler, auch wenn sie erkannt wurde
+        // A file without a readable row is an error, even if it was recognized
         if (zeilen.isEmpty()) return null
         val katalog = Symbols.all.filter { it.isin.isNotBlank() }.associate { it.isin to it.symbol }
         val gleichzeitig = kotlinx.coroutines.sync.Semaphore(6)
@@ -5924,8 +5924,8 @@ class AppState(
                 async {
                     gleichzeitig.withPermit {
                         val s = if (klasse == "CRYPTO") "$k-EUR".takeIf { c -> runCatching { market.snapshot(listOf(c))[c]?.price ?: 0.0 }.getOrDefault(0.0) > 0 }
-                        // Boersenkuerzel statt ISIN (Revolut, teils IBKR und Trading 212):
-                        // das Kuerzel selbst, wenn es einen Kurs hat
+                        // Exchange symbol instead of ISIN (Revolut, partly IBKR and Trading 212):
+                        // the symbol itself if it has a price
                         else if (!app.tryfolio.engine.BrokerExport.istIsin(k)) k.uppercase().takeIf { c -> runCatching { market.snapshot(listOf(c))[c]?.price ?: 0.0 }.getOrDefault(0.0) > 0 }
                             ?: runCatching { market.yahooSuche(k) }.getOrDefault(emptyList()).firstOrNull { it.symbol.substringBefore('.').equals(k, true) }?.symbol
                         else katalog[k] ?: symbolFuerIsin(k)
@@ -5940,23 +5940,23 @@ class AppState(
         }
     }
 
-    // Lokale PDF mit einer oder mehreren Wertpapierabrechnungen eines deutschen Brokers lesen (Broker siehe BrokerPdfImport.Broker).
-    // Sicher gelesene Belege kommen in die Vorschau, Belege des Textes, die nicht sicher gelesen sind, stehen als ungelesen daneben (die Vorschau meldet sie ohne Beispiele).
-    // Eine PDF ohne einen sicher gelesenen Beleg gibt null.
+    // Read local PDFs with one or more securities statements of a German broker (brokers see BrokerPdfImport.Broker).
+    // Reliably read documents go into the preview, documents of the text that are not reliably read are listed next to them as unread (the preview reports them without examples).
+    // A PDF without one reliably read document yields null.
     suspend fun brokerPdfLesen(pdf: ByteArray): app.tryfolio.engine.TradeRepublicImport.Ergebnis? = brokerPdfLesen(listOf(pdf))
 
-    // Mehrere PDFs auf einmal (Android und Desktop): alle Belege kommen in eine Vorschau, dieselbe Datei zweimal zaehlt einmal.
-    // unlesbar: gewaehlte Dateien, die sich nicht einlesen liessen, sie zaehlen als nicht gelesen.
+    // Several PDFs at once (Android and desktop): all documents go into one preview, the same file twice counts once.
+    // unlesbar: chosen files that could not be read in, they count as not read.
     suspend fun brokerPdfLesen(pdfs: List<ByteArray>, unlesbar: Int = 0): app.tryfolio.engine.TradeRepublicImport.Ergebnis? {
         val tr = app.tryfolio.engine.TradeRepublicImport
         val imp = app.tryfolio.engine.BrokerPdfImport
         val gelesen = withContext(Dispatchers.Default) { imp.lesenMehrere(pdfs) }.let { it.copy(nichtErkannt = it.nichtErkannt + unlesbar) }
         val erste = gelesen.abrechnungen.firstOrNull() ?: return null
-        // Eine Vorschau gilt fuer einen Broker: Belege eines anderen Brokers in derselben PDF zaehlen als nicht gelesen
+        // A preview applies to one broker: documents of another broker in the same PDF count as not read
         val abrechnungen = gelesen.abrechnungen.filter { it.broker == erste.broker }
         val offen = gelesen.nichtErkannt + (gelesen.abrechnungen.size - abrechnungen.size)
         val kurse = market.fxKurse.value
-        // Gleiche Kennungen in einer Datei (zwei gleiche Teilausfuehrungen) bekommen eine Nummer, damit keine Buchung entfaellt
+        // Identical ids in one file (two identical partial executions) get a number, so that no booking is dropped
         val gesehen = HashMap<String, Int>()
         val zeilen = abrechnungen.map { a ->
             val z = imp.zuZeile(a, kurse)
@@ -5975,18 +5975,18 @@ class AppState(
         }
     }
 
-    // Gelesenen Broker-Export uebernehmen: ersetzt das Depot oder kommt zum aktuellen dazu.
+    // Take over a read broker export: replaces the portfolio or is added to the current one.
     fun brokerExportUebernehmen(e: app.tryfolio.engine.TradeRepublicImport.Ergebnis, zusammenfuehren: Boolean) {
         var alt = store.account.value
         var neu = e.konto
         if (zusammenfuehren) {
-            // Gegen den Stand von jetzt gerechnet, nicht den der Vorschau: Order, Dividende oder Sparplan dazwischen gingen sonst verloren
+            // Computed against the state of now, not that of the preview: order, dividend or savings plan in between would otherwise be lost
             var gedeckt = true
             store.update { jetzt ->
                 val ergaenzung = if (e.ergaenzung == null) null else e.neuRechnen?.invoke(jetzt)?.ergaenzung ?: e.ergaenzung
                 alt = jetzt
                 neu = ergaenzung ?: app.tryfolio.engine.Zusammenfuehren.konten(jetzt, e.konto)
-                // Verkaufte Optionen bleiben gedeckt: kein Zusammenfuehren, das gebundene Aktien abgibt
+                // Sold options stay covered: no merging that gives away tied shares
                 gedeckt = StillhalterDepot.aktienGedeckt(neu)
                 if (gedeckt) neu else jetzt
             }
@@ -6000,10 +6000,10 @@ class AppState(
         _toast.value = S.trImportiert(e.quelle, if (zusammenfuehren) neu.transactions.size - alt.transactions.size else e.konto.transactions.size)
     }
 
-    // [0.78] Abgleich mit dem Flex-Bericht von Interactive Brokers (FlexLauf)
+    // [0.78] Reconciliation with the Flex report of Interactive Brokers (FlexLauf)
     val flex by lazy { FlexLauf(this, scope) }
 
-    // Bestaetigten Vorschlag eines Abgleichs buchen.
+    // Book a confirmed proposal of a reconciliation.
     internal fun abgleichUebernehmen(neu: Account): Boolean {
         if (!StillhalterDepot.aktienGedeckt(neu)) { _toast.value = S.error(Err.GEBUNDEN, ""); return false }
         store.replace(neu)
@@ -6012,16 +6012,16 @@ class AppState(
         return true
     }
 
-    // Sicherung mit allen Depots: account ist das Hauptdepot, die anderen stehen unter weitereDepots (Sicherungen vor 0.85 kennen nur
-    // das Hauptdepot). Ein Depot, das sich nicht lesen laesst, fehlt.
-    // [3011] Namen der Depots, die der letzte Export nicht lesen konnte
+    // Backup with all portfolios: account is the main portfolio, the others are under weitereDepots (backups before 0.85 know only
+    // the main portfolio). A portfolio that cannot be read is missing.
+    // [3011] Names of the portfolios that the last export could not read
     @Volatile private var exportUnlesbar: List<String> = emptyList()
 
-    // Meldung nach einem Export: Groesse, bei unlesbaren Depots dazu die Warnung mit den Namen
+    // Message after an export: size, for unreadable portfolios additionally the warning with the names
     fun exportMeldung(kb: Int): String =
         S.exportDone(kb) + exportUnlesbar.takeIf { it.isNotEmpty() }?.let { "\n" + app.tryfolio.i18n.Offene3011Texte.t("ex.depotsFehlen", it.joinToString(", ")) }.orEmpty()
 
-    // Mit Nutzerdaten (Finder-Filter und -Alarme, gefolgte Personen, eigene Importe); deshalb suspend
+    // With user data (finder filters and alerts, followed persons, own imports); hence suspend
     suspend fun exportJson(): String {
         val nutzerdaten = nutzerdatenSammeln()
         val (alle, fehlen) = store.alleKontenGeprueft()
@@ -6035,16 +6035,16 @@ class AppState(
         )
     }
 
-    // Depot aus einer Datei uebernehmen; liefert eine Fehlermeldung oder null. zusammenfuehren: die
-    // Datei kommt zum aktuellen Depot dazu, die Einstellungen bleiben; sonst ersetzt sie das Depot.
-    // Firmendaten aus einer Sicherung: Logos nur von Wikimedia, Adressen nur https, damit keine Zaehlpixel hineinkommen.
+    // Take over a portfolio from a file; returns an error message or null. zusammenfuehren: the
+    // file is added to the current portfolio, the settings stay; otherwise it replaces the portfolio.
+    // Company data from a backup: logos only from Wikimedia, addresses only https, so that no tracking pixels get in.
     internal fun firmaBereinigt(c: CompanyInfo) = c.copy(
         logoUrl = c.logoUrl.takeIf { it.startsWith("https://upload.wikimedia.org/") || it.startsWith("https://commons.wikimedia.org/") } ?: "",
         website = c.website.takeIf { it.startsWith("https://") } ?: "",
     )
 
-    // [0.88] Einstellungen aus einer Sicherung uebernehmen (Import und Abgleich ueber einen Ordner)
-    // mitSteuerId: nur beim Einlesen einer alten Datei (die Steuer-ID gleicht der Abgleich nie ab)
+    // [0.88] Take over settings from a backup (import and sync via a folder)
+    // mitSteuerId: only when reading in an old file (the sync never reconciles the tax ID)
     internal suspend fun portableEinstellungenUebernehmen(ps: Backup.PortableSettings, mitSteuerId: Boolean = true) {
         settings.update { s ->
             s.copy(
@@ -6065,7 +6065,7 @@ class AppState(
                 waehrung = ps.waehrung.ifBlank { s.waehrung },
                 waehrungJeEuro = waehrungJeEuroFuerWechsel(s.waehrung, s.waehrungJeEuro, ps.waehrung.ifBlank { s.waehrung }, market.fxKurse.value),
                 divWiederanlage = ps.divWiederanlage ?: s.divWiederanlage,
-                // Eigene Feeds: jede Adresse wird beim Einlesen neu geprueft, ungueltige fallen weg
+                // Own feeds: every address is checked again when read in, invalid ones are dropped
                 newsFeedKategorien = ps.newsFeeds.takeIf { f -> f.isNotBlank() }?.let { f -> EigenerFeed.text(EigenerFeed.lesen(f)) } ?: s.newsFeedKategorien,
             )
         }
@@ -6077,19 +6077,19 @@ class AppState(
             is Backup.Outcome.Error -> S.importError(parsed.code, parsed.extra)
             is Backup.Outcome.Ok -> {
                 val p = parsed.payload
-                // Passen nicht alle Depots der Sicherung hinein, gar nicht erst anfangen: ein halber Import liesse ueberschriebene Depots zurueck
+                // If not all portfolios of the backup fit, do not even start: a half import would leave overwritten portfolios behind
                 val vorhanden = store.depotVerzeichnis.value.eintraege.map { it.id }
                 val ids = (p.weitereDepots.map { app.tryfolio.data.DepotVerwaltung085.sichereId(it.id) } + if (p.weitereDepots.isEmpty()) emptyList() else listOf(app.tryfolio.data.DepotVerwaltung085.HAUPT_ID)).distinct()
                 if ((vorhanden + ids).distinct().size > app.tryfolio.data.DepotVerwaltung085.MAX_DEPOTS) return app.tryfolio.i18n.Ausbau085Texte.t("depot.importFehler")
                 if (zusammenfuehren) {
                     val mehrere = p.hauptName.isNotBlank() || p.weitereDepots.isNotEmpty()
                     if (mehrere && app.tryfolio.data.DepotVerwaltung085.HAUPT_ID in vorhanden) {
-                        // Sicherung ab 0.85: ihr Hauptdepot gehoert zum Hauptdepot, nicht zu dem, das gerade offen ist
+                        // Backup from 0.85 on: its main portfolio belongs to the main portfolio, not to the one that is currently open
                         val erg = store.depotFortschreiben(app.tryfolio.data.DepotVerwaltung085.HAUPT_ID) { app.tryfolio.engine.Zusammenfuehren.konten(it, p.account) }
                         if (erg == Store.Fortgeschrieben.FEHLER) return app.tryfolio.i18n.Ausbau085Texte.t("depot.importFehler")
                     } else store.replace(app.tryfolio.engine.Zusammenfuehren.konten(store.account.value, p.account))
                     partsCache.clear()
-                    // Weitere Depots der Sicherung kommen dazu, wenn es ihre Kennung noch nicht gibt (vorhandene bleiben unberuehrt)
+                    // Further portfolios of the backup are added if their id does not exist yet (existing ones stay untouched)
                     for (w in p.weitereDepots) {
                         if (!store.depotSetzen(app.tryfolio.data.DepotVerwaltung085.sichereId(w.id), w.name, w.account, nurNeu = true)) {
                             return app.tryfolio.i18n.Ausbau085Texte.t("depot.importFehler")
@@ -6101,12 +6101,12 @@ class AppState(
                     return null
                 }
                 if (p.hauptName.isNotBlank() || p.weitereDepots.isNotEmpty()) {
-                    // Sicherung ab 0.85: jedes Depot kehrt unter seiner Kennung zurueck (Hauptdepot und alle weiteren)
+                    // Backup from 0.85 on: every portfolio returns under its id (main portfolio and all others)
                     val hauptOk = store.depotSetzen(app.tryfolio.data.DepotVerwaltung085.HAUPT_ID, p.hauptName.ifBlank { app.tryfolio.i18n.Ausbau085Texte.t("depot.haupt") }, p.account)
                     val weitereOk = p.weitereDepots.all { w -> store.depotSetzen(app.tryfolio.data.DepotVerwaltung085.sichereId(w.id), w.name, w.account) }
                     if (!hauptOk || !weitereOk) return app.tryfolio.i18n.Ausbau085Texte.t("depot.importFehler")
                 } else {
-                    // Aeltere Sicherung: sie enthaelt ein einziges Depot und ersetzt das aktive
+                    // Older backup: it contains a single portfolio and replaces the active one
                     store.replace(p.account)
                 }
                 depotGewechselt()
@@ -6119,15 +6119,15 @@ class AppState(
         }
     }
 
-    // ------------------------------------------------------------ Derivate
+    // ------------------------------------------------------------ Derivatives
 
-    // Die Hebelprodukte werden aus dem jeweils aktuellen Kurs erzeugt. Damit die Detailseite ein
-    // Produkt nach seiner Kennung wiederfindet, werden die erzeugten Produkte hier gemerkt.
-    // Produkte im Depot haben Vorrang, weil sie ihren eigenen Stand mitfuehren (Faktor-Zertifikate).
+    // The leveraged products are generated from the respective current price. So that the detail page finds a
+    // product again by its id, the generated products are remembered here.
+    // Products in the portfolio take precedence, because they carry their own state (factor certificates).
     private val derivativeRegistry = ConcurrentHashMap<String, Derivative>()
 
-    // Optionsschein zu einer gemeldeten Option: gleicher Basiswert, Call oder Put, Basispreis und Verfall. Gibt
-    // die Kennung fuer die Derivateseite zurueck, null ohne Kurs des Basiswerts.
+    // Warrant for a reported option: same underlying, call or put, strike and expiry. Returns
+    // the id for the derivatives page, null without a price of the underlying.
     suspend fun derivatFuerOption(symbol: String, call: Boolean, strike: Double, verfallTag: Long): String? {
         runCatching { market.track(listOf(symbol)); market.refreshOne(symbol) }
         val q = quotes.value[symbol] ?: return null
@@ -6142,23 +6142,23 @@ class AppState(
         list.forEach { derivativeRegistry[it.id] = it }
     }
 
-    // Bekannt sind Produkte im Depot, in Orders, auf Watchlisten (sie bleiben ueber den Neustart) und die seit dem Start erzeugten.
+    // Known are products in the portfolio, in orders, on watchlists (they survive the restart) and those generated since startup.
     fun findDerivative(id: String): Derivative? =
         account.value.positions.firstOrNull { it.key == id }?.derivative
             ?: account.value.orders.firstOrNull { it.key == id }?.derivative
             ?: Watchlisten.hebelFinden(account.value, id) ?: derivativeRegistry[id]
 
-    // Bekanntes Produkt zu einer ISIN der App (ZZTRY...), sonst null. Die ISIN ist ein Hashwert der Kennung und nicht umkehrbar,
-    // gefunden werden daher nur Produkte, die die App kennt (siehe findDerivative und die seit dem Start erzeugten).
+    // Known product for an app ISIN (ZZTRY...), otherwise null. The ISIN is a hash value of the id and not reversible,
+    // so only products that the app knows are found (see findDerivative and those generated since startup).
     fun derivatNachIsin(isin: String): Derivative? {
-        // [0.88] Auch die ISIN eines selbst eingegebenen Produkts eines Emittenten (siehe EigenesHebelprodukt)
+        // [0.88] Also the ISIN of a self-entered product of an issuer (see EigenesHebelprodukt)
         if (!Derivatives.istAppIsin(isin) && !app.tryfolio.engine.EigenesHebelprodukt.isinGueltig(isin)) return null
         val acc = account.value
         return (acc.positions.mapNotNull { it.derivative } + acc.orders.mapNotNull { it.derivative } + acc.hebelAlle + derivativeRegistry.values)
             .firstOrNull { Derivatives.isinFor(it) == isin }
     }
 
-    // Knock-out zu einem frei gewaehlten Hebel neu begeben und merken.
+    // Issue a knock-out anew with a freely chosen leverage and remember it.
     fun customKnockout(symbol: String, long: Boolean, leverage: Double): Derivative? {
         val q = quotes.value[symbol] ?: return null
         if (q.nativePrice <= 0) return null
@@ -6167,9 +6167,9 @@ class AppState(
         return d
     }
 
-    // Stammdaten und Schlagzeilen, je Wert einmal geladen
+    // Master data and headlines, loaded once per security
     private val profileCache = ConcurrentHashMap<String, MarketApi.Profile>()
-    // Zeitpunkt des Abrufs je gemerktem Profil
+    // Time of the fetch per remembered profile
     private val profilAm = ConcurrentHashMap<String, Long>()
     private val PROFIL_FRIST_MS = 12 * 3_600_000L
     private val halterCache = ConcurrentHashMap<String, app.tryfolio.market.Halter.Daten>()
@@ -6180,12 +6180,12 @@ class AppState(
 
     private val standJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; allowSpecialFloatingPointValues = true }
 
-    // Stammdaten und Kennzahlen aus dem Speicher ohne Abruf: aus dieser Sitzung (frisch), sonst vom letzten Start (alt).
-    // Das Profil mit den eigenen Fundamentaldaten (Import oder Abruf), auch das gemerkte, das die Seite zuerst zeigt
+    // Master data and metrics from memory without fetch: from this session (frisch), otherwise from the last start (alt).
+    // The profile with the own fundamental data (import or fetch), also the remembered one that the page shows first
     private fun eigeneZahlen(symbol: String, p: MarketApi.Profile): MarketApi.Profile = esefDazu(symbol, app.tryfolio.engine.ImportFundamental.anwenden(symbol, p) ?: p)
 
-    // [0.88 Welle 3] ESEF-Abschluesse (filings.xbrl.org) europaeischer Firmen: Stand je Wert im Speicher, geholt im Hintergrund, wenn Yahoo
-    // Umsatz, Gewinn, Eigenkapital oder Schulden leer laesst und die Wertpapierseite offen ist (Rechnung und Lizenz in market/EsefRueckfall.kt)
+    // [0.88 wave 3] ESEF statements (filings.xbrl.org) of European companies: state per security in memory, fetched in the background if Yahoo
+    // leaves revenue, earnings, equity or debt empty and the security page is open (calculation and license in market/EsefRueckfall.kt)
     private val esefStand = ConcurrentHashMap<String, app.tryfolio.market.EsefRueckfall.Stand>()
     private val esefLaeuft = ConcurrentHashMap.newKeySet<String>()
 
@@ -6197,11 +6197,11 @@ class AppState(
         return esefAusSpeicher(symbol)?.let { app.tryfolio.market.EsefRueckfall.ergaenzen(p, it) } ?: p
     }
 
-    // Beim Laden eines Profils nur der gespeicherte Stand, nie ein Abruf: Das Profil laden auch Finder und Vergleiche in Schleifen
+    // When loading a profile only the stored state, never a fetch: finder and comparisons also load the profile in loops
     private fun esefErgaenzt(symbol: String, p: MarketApi.Profile?): MarketApi.Profile? = p?.let { esefDazu(symbol, it) }
 
-    // Abruf der ESEF-Abschluesse nur von der offenen Wertpapierseite: hoechstens ein Lauf je Wert, gespeichert 14 Tage (3 Tage bei leerem Ergebnis).
-    // Gibt das ergaenzte Profil zurueck, wenn der Abruf neue Felder gebracht hat, sonst null.
+    // Fetch of the ESEF statements only from the open security page: at most one run per security, stored for 14 days (3 days for an empty result).
+    // Returns the supplemented profile if the fetch brought new fields, otherwise null.
     suspend fun esefFuerSeite(symbol: String): MarketApi.Profile? {
         val p = profileCache[symbol] ?: return null
         if (Symbols.typeOf(symbol) != AssetType.STOCK || !app.tryfolio.market.EsefRueckfall.luecke(p)) return null
@@ -6231,10 +6231,10 @@ class AppState(
         }
     }
 
-    // Unplausible Je-Aktie-Zahlen (Gewinn weit ueber der Erwartung, KGV unter 5) fallen auch aus einem gemerkten Profil
-    // heraus; die Erwartung kann aus dem Kursabruf kommen (epsForward)
-    // Auch die Gesamtgroessen (Boersenwert, Nettogewinn, Eigenkapital) pruefen die Je-Aktie-Zahlen. Ist ein Profil gesperrt,
-    // gilt sein gerechnetes (oder leeres) KGV auch im Kursabruf, den viele Anzeigen als Rueckfall lesen (kgvSperre in quotes)
+    // Implausible per-share figures (earnings far above the expectation, P/E below 5) are also removed from a remembered
+    // profile; the expectation may come from the price fetch (epsForward)
+    // The totals (market cap, net income, equity) also check the per-share figures. If a profile is blocked,
+    // its computed (or empty) P/E also applies in the price fetch, which many displays read as fallback (kgvSperre in quotes)
     private fun profilPlausibel(symbol: String, p: MarketApi.Profile): MarketApi.Profile {
         val q = quotes.value[symbol]
         val b = app.tryfolio.market.ProfilPlausibel.jahreAbgeglichen(app.tryfolio.market.ProfilPlausibel.bereinigt(
@@ -6248,7 +6248,7 @@ class AppState(
         return b
     }
 
-    // Ziehen zum Aktualisieren auf der Wertpapierseite: Profil neu abrufen; scheitert der Abruf, bleibt das gemerkte
+    // Pull to refresh on the security page: fetch the profile anew; if the fetch fails, the remembered one stays
     suspend fun profilNeuLaden(symbol: String): MarketApi.Profile? {
         val alt = profileCache.remove(symbol)
         val neu = profileFor(symbol)
@@ -6257,7 +6257,7 @@ class AppState(
     }
 
     suspend fun profileFor(symbol: String): MarketApi.Profile? {
-        // Nach zwoelf Stunden neu fragen (Termine fuer Zahlen und Ex-Tag aendern sich), ohne Antwort gilt das gemerkte weiter
+        // Ask again after twelve hours (dates for earnings and ex-date change), without an answer the remembered one still applies
         val gemerkt = profileCache[symbol]
         val alter = System.currentTimeMillis() - (profilAm[symbol] ?: 0L)
         if (gemerkt != null && (profilAm[symbol] == null || alter < PROFIL_FRIST_MS)) return app.tryfolio.engine.ImportFundamental.anwenden(symbol, profilPlausibel(symbol, gemerkt))
@@ -6268,19 +6268,19 @@ class AppState(
             return app.tryfolio.engine.ImportFundamental.anwenden(symbol, profilPlausibel(symbol, gemerkt))
         }
         val ersatz = if (roh == null || profilLuecken(roh)) runCatching { profilVonGleichen(symbol, roh) }.getOrNull() ?: roh else roh
-        // [0.81] Laesst Yahoo die Kernzahlen leer, rechnet die App sie aus den SEC-Abschluessen (nur leere Felder, mit Herkunft)
+        // [0.81] If Yahoo leaves the core figures empty, the app computes them from the SEC statements (only empty fields, with their origin)
         // rang:profil:sec
         val p0 = runCatching { secErgaenzt(symbol, ersatz) }.getOrNull() ?: ersatz
-        // [0.88 Welle 3] Laesst Yahoo bei einer europaeischen Firma Umsatz, Gewinn, Eigenkapital oder Schulden leer, kommen sie aus den ESEF-Abschluessen
+        // [0.88 wave 3] If Yahoo leaves revenue, earnings, equity or debt empty for a European company, they come from the ESEF statements
         val p1 = runCatching { esefErgaenzt(symbol, p0) }.getOrNull() ?: p0
-        // [08.12.] Fehlen Analysten oder Gewinnverlauf noch immer, fragt eine schlanke Abfrage nur financialData und earningsHistory
+        // [08.12.] If analysts or earnings history are still missing, a lean query asks only financialData and earningsHistory
         val p = runCatching { yahooModuleErgaenzt(symbol, p1) }.getOrNull() ?: p1
-        // Springt die Umsatzreihe, kommen die Jahresabschlüsse vor dem Merken des Profils (profilPlausibel gleicht damit ab)
+        // If the revenue series jumps, the annual financial statements come before the profile is remembered (profilPlausibel reconciles with it)
         if (p != null && app.tryfolio.market.ProfilPlausibel.umsatzSprung(p)) runCatching { jahresabschluesseOderNull(symbol) }
-        // Eigene Fundamentaldaten (Import oder Abruf mit eigenem Schluessel) gehen vor, auch ohne Profil der Kursquelle
+        // Own fundamental data (import or fetch with an own key) takes precedence, also without a profile of the price source
         p ?: return app.tryfolio.engine.ImportFundamental.anwenden(symbol, null)
         runCatching { zahlentagMerken(symbol, p) }
-        // Antwortete Yahoo nicht, ist p nur ein Notbehelf aus den Abschluessen: zeigen, aber weder merken noch ueber das volle Profil schreiben
+        // If Yahoo did not answer, p is only a stopgap from the statements: show it, but neither remember it nor write it over the full profile
         if (roh == null) return app.tryfolio.engine.ImportFundamental.anwenden(symbol, profilPlausibel(symbol, p))
         profileCache[symbol] = p
         profilAm[symbol] = System.currentTimeMillis()
@@ -6288,14 +6288,14 @@ class AppState(
         return app.tryfolio.engine.ImportFundamental.anwenden(symbol, profilPlausibel(symbol, p))
     }
 
-    // Tage (seit 1970, Ortszeit des Heimatplatzes), an denen Geschäftszahlen eines Werts außerhalb der USA erschienen. Der Ergebniskalender
-    // der Nasdaq kennt nur US-Werte; für andere merkt sich die App den bestätigten Termin, sobald die Quelle auf den nächsten umspringt.
+    // Days (since 1970, local time of the home exchange) on which business figures of a security outside the USA appeared. The earnings calendar
+    // of Nasdaq knows only US securities; for others the app remembers the confirmed date as soon as the source jumps to the next one.
     fun zahlentageGemerkt(symbol: String): List<Long> =
         market.datenGespeichert("zahlentage|$symbol")?.wert?.split(',')?.mapNotNull { it.trim().toLongOrNull() }.orEmpty()
 
-    // Zahlentage eines Werts außerhalb der USA, wenn ein Finnhub-Schlüssel gesetzt ist: der Kalender von Finnhub über das US-Kürzel
-    // (ADR oder OTC) der letzten 130 Tage, das Ergebnis wird gemerkt. Ohne Schlüssel, ohne US-Kürzel, ohne Treffer oder bei
-    // fehlendem Zugriff (Free-Plan) bleiben die gemerkten Tage. Je Wert höchstens alle sechs Stunden ein Abruf.
+    // Earnings days of a security outside the USA, if a Finnhub key is set: the calendar of Finnhub via the US symbol
+    // (ADR or OTC) of the last 130 days, the result is remembered. Without key, without US symbol, without hit or with
+    // missing access (free plan) the remembered days remain. At most one fetch every six hours per security.
     private val zahlentageAbruf = ConcurrentHashMap<String, Long>()
 
     suspend fun zahlentage(symbol: String): List<Long> {
@@ -6328,7 +6328,7 @@ class AppState(
         if ('.' !in symbol) return
         val alt = market.datenGespeichert("profil|$symbol")?.wert?.let { runCatching { standJson.decodeFromString<MarketApi.Profile>(it) }.getOrNull() } ?: return
         val jetzt = System.currentTimeMillis()
-        // Der alte, bestätigte Termin liegt hinter uns und die Quelle nennt jetzt einen anderen: die Zahlen sind erschienen
+        // The old, confirmed date is behind us and the source now names a different one: the figures have been published
         if (alt.earningsDate <= 0L || alt.earningsDate > jetzt || alt.quartal?.geschaetzt == true || neu.earningsDate == alt.earningsDate) return
         val zone = app.tryfolio.market.Quartalszahlen.platz(symbol)?.zone ?: java.time.ZoneOffset.UTC
         val tag = java.time.Instant.ofEpochMilli(alt.earningsDate).atZone(zone).toLocalDate().toEpochDay()
@@ -6337,8 +6337,8 @@ class AppState(
         market.datenMerken("zahlentage|$symbol", (bisher + tag).sorted().takeLast(12).joinToString(","))
     }
 
-    // Heutige Kennzahlen einer echten Aktie fuer die Beispielzeilen des Finanzwissens: Depot, dann Watchlist, dann grosse
-    // Indexwerte. Ohne Netz bleibt der Stand leer und die Lektionen zeigen keine Zeile.
+    // Today's metrics of a real stock for the example lines of the financial knowledge: portfolio, then watchlist, then large
+    // index securities. Without network the state stays empty and the lessons show no line.
     suspend fun lernbeispieleLaden() {
         val konto = account.value
         val kandidaten = (konto.positions.filter { it.derivative == null }.map { it.symbol } + konto.watchlist + app.tryfolio.engine.Lernbeispiele.ERSATZ)
@@ -6356,7 +6356,7 @@ class AppState(
         app.tryfolio.engine.Lernbeispiele.setzen(app.tryfolio.engine.Lernbeispiele.zusammenstellen(aktien))
     }
 
-    // Groesste institutionelle Halter, je Wert einmal geladen (5.93); eine verpasste Antwort wird nicht gemerkt
+    // Largest institutional holders, loaded once per security (5.93); a missed answer is not remembered
     suspend fun halterFor(symbol: String): app.tryfolio.market.Halter.Daten? {
         halterCache[symbol]?.let { return it }
         val d = runCatching { market.halter(symbol) }.getOrNull() ?: runCatching { halterAusMeldungen(symbol) }.getOrNull() ?: return null
@@ -6364,8 +6364,8 @@ class AppState(
         return d
     }
 
-    // Kennzahlen aus den SEC-Abschluessen, wenn Yahoo mindestens drei der sechs Kernfelder leer laesst. Nur US-Kuerzel mit Kurs in
-    // US-Dollar; ohne Kontaktadresse bei der SEC oder ohne Antwort bleibt das Profil, wie es ist.
+    // Metrics from the SEC statements if Yahoo leaves at least three of the six core fields empty. Only US symbols with a price in
+    // US dollars; without a contact address at the SEC or without an answer the profile stays as it is.
     private suspend fun secErgaenzt(symbol: String, p: MarketApi.Profile?): MarketApi.Profile? {
         if (app.tryfolio.market.SecRueckfall.leereFelder(p) < app.tryfolio.market.SecRueckfall.MIN_LEER) return p
         if (!app.tryfolio.market.SecRueckfall.US_KUERZEL.matches(symbol) || Symbols.typeOf(symbol) != AssetType.STOCK) return p
@@ -6377,13 +6377,13 @@ class AppState(
 
     private fun ohneAnalysten(p: MarketApi.Profile) = p.analystCount == 0 && p.targetPrice <= 0
 
-    // Rueckfall (08.12.2026): Analysten (Kursziele, Urteil, Zahl) und Gewinnverlauf aus den Yahoo-Modulen financialData und earningsHistory,
-    // wenn das volle Profil sie leer liess oder gar nicht kam. Nur Aktien, je Wert hoechstens einmal je Sitzung; nur leere Felder werden gefuellt.
+    // Fallback (08.12.2026): analysts (price targets, rating, number) and earnings history from the Yahoo modules financialData and earningsHistory,
+    // if the full profile left them empty or did not come at all. Only stocks, at most once per session per security; only empty fields are filled.
     private val schlankVersucht: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private suspend fun yahooModuleErgaenzt(symbol: String, p: MarketApi.Profile?): MarketApi.Profile? {
         if (Symbols.typeOf(symbol) != AssetType.STOCK) return p
-        // Ohne Profil bleibt es dabei (kein gemerktes Rumpfprofil, das den vollen Abruf spaeter verdraengt)
+        // Without a profile it stays that way (no remembered stub profile that would later displace the full fetch)
         if (p == null) return null
         val brauchtAnalysten = ohneAnalysten(p)
         val brauchtGewinn = p.epsHistory.isEmpty()
@@ -6407,9 +6407,9 @@ class AppState(
     }
     private fun profilLuecken(p: MarketApi.Profile) = ohneAnalysten(p) || (p.yearly.isEmpty() && p.revenue <= 0) || p.description.isBlank()
 
-    // Fehlende Angaben im Profil von symbol aus einer anderen Notierung derselben Aktie ergaenzen: Yahoo
-    // fuehrt Analystenurteile, Finanzen und Beschreibung oft nur beim Heimatplatz, etwa bei NOVO-B.CO, nicht bei
-    // anderen Notierungen von Novo Nordisk. Das Kursziel wird in die Waehrung dieser Notierung umgerechnet.
+    // Fill in missing details in the profile of symbol from another listing of the same stock: Yahoo
+    // often keeps analyst ratings, financials and description only at the home exchange, e.g. at NOVO-B.CO, not at
+    // other listings of Novo Nordisk. The price target is converted into the currency of this listing.
     private suspend fun profilVonGleichen(symbol: String, eigen: MarketApi.Profile?): MarketApi.Profile? {
         val name = quotes.value[symbol]?.name?.takeIf { it.isNotBlank() } ?: Symbols.name(symbol)
         val andere = (familieFinden(symbol, name) - symbol).toList()
@@ -6418,7 +6418,7 @@ class AppState(
         val eigenQ = quotes.value[symbol] ?: kurse[symbol]
         val fx = market.fxKurse.value
         var bestes: Pair<MarketApi.Profile, Double?>? = null
-        // [0.81] Die Profile der anderen Notierungen werden gleichzeitig geholt, nicht eines nach dem anderen
+        // [0.81] The profiles of the other listings are fetched at the same time, not one after another
         val geholt = coroutineScope {
             andere.take(5).map { m -> async { m to (profileCache[m] ?: runCatching { market.profile(m) }.getOrNull()) } }.awaitAll()
         }
@@ -6432,7 +6432,7 @@ class AppState(
                 val nach = app.tryfolio.engine.ExchangeRates.rate(eigenQ.nativeCurrency, fx)
                 if (von != null && nach != null) nach / von else null
             } else null
-            // die Notierung mit den meisten Einschaetzungen (meist der Heimatplatz), umrechenbar vor nicht umrechenbar
+            // the listing with the most estimates (mostly the home exchange), convertible before non-convertible
             val besser = bestes == null || (faktor != null && bestes.second == null) ||
                 ((faktor != null) == (bestes.second != null) && mp.analystCount > bestes.first.analystCount)
             if (besser) bestes = mp to faktor
@@ -6441,8 +6441,8 @@ class AppState(
         return profilUebernehmen(eigen, mp, faktor)
     }
 
-    // Schlagzeilen zu einem Wert: Yahoo nach Kuerzel, mit Namen dazu Google News (5.94), neueste zuerst, ohne Doppelte.
-    // Schlagzeilen aus dem Speicher ohne Abruf; gleiche Sitzung = frisch, letzter Start = alt.
+    // Headlines on a security: Yahoo by symbol, with a name also Google News (5.94), newest first, without duplicates.
+    // Headlines from memory without fetch; same session = frisch, last start = alt.
     suspend fun newsGespeichert(symbol: String, name: String = ""): app.tryfolio.market.StandRegel.Gespeichert<List<MarketApi.NewsItem>>? {
         val key = "$symbol|${settingsFlow.value.sprache.code}|$name"
         newsCache[key]?.let { (t, liste) -> return app.tryfolio.market.StandRegel.Gespeichert(liste, t, System.currentTimeMillis() - t < NEWS_FRIST_MS) }
@@ -6454,7 +6454,7 @@ class AppState(
         }
     }
 
-    // [0.86] Land, Waehrungen und Mehrdeutigkeit des Namens einer Aktie fuer die Zuordnung von Meldungen (NewsZuordnung); null bei anderen Arten
+    // [0.86] Country, currencies and ambiguity of the name of a stock for assigning news (NewsZuordnung); null for other types
     private fun newsKontext(symbol: String, name: String): app.tryfolio.engine.NewsZuordnung.Kontext? {
         if (name.isBlank() || Symbols.typeOf(symbol) != AssetType.STOCK) return null
         val isin = isinFor(symbol)
@@ -6463,11 +6463,11 @@ class AppState(
         return app.tryfolio.engine.NewsZuordnung.kontext(name, symbol, isin, familie.map { quotes.value[it]?.nativeCurrency }, mehrdeutig)
     }
 
-    // Meldungen aus der Namenssuche (Google News) gelten nur mit eindeutigem Merkmal, wenn der Name mehrdeutig ist
+    // News from the name search (Google News) only counts with an unambiguous feature if the name is ambiguous
     private fun newsZugeordnet(liste: List<MarketApi.NewsItem>, k: app.tryfolio.engine.NewsZuordnung.Kontext?): List<MarketApi.NewsItem> =
         if (k == null) liste else liste.filter { app.tryfolio.engine.NewsZuordnung.passt(it.title, it.summary, k, ausSuche = "news.google." in it.link) }
 
-    // Name fuer die Google-Suche zu einem Wert, wie auf der Wertpapierseite: Katalogname, sonst der mitgegebene
+    // Name for the Google search on a security, as on the security page: catalog name, otherwise the one passed in
     fun newsName(symbol: String, ersatz: String = ""): String = app.tryfolio.market.Symbols.find(symbol)?.name ?: ersatz
 
     suspend fun newsFor(symbol: String, name: String = ""): List<MarketApi.NewsItem> {
@@ -6481,30 +6481,30 @@ class AppState(
             // rang:nachrichten:yahoo
             val y = async { ohneAbbruch(runCatching { market.news(symbol, sprache) }).getOrDefault(emptyList()) }
             // rang:nachrichten:googlenews
-            // Rohstoffe: der Name allein („Gold“) trifft Firmen, Personen und Wein; die Suche nennt darum den Markt dazu
+            // Commodities: the name alone („Gold“) matches companies, people and wine; so the search also names the market
             val suchName = if (Symbols.typeOf(symbol) == AssetType.COMMODITY && name.isNotBlank()) name + (if (sprache == "de") " Preis" else " price") else name
             val g = async { if (name.isBlank()) emptyList() else ohneAbbruch(runCatching { market.googleNews(suchName, sprache) }).getOrDefault(emptyList()) }
             val ya = y.await()
-            // [0.81] Ohne Yahoo-Meldungen kommen bei US-Aktien die 8-K-Einreichungen der SEC dazu (ohne Kontaktadresse entfaellt es still)
+            // [0.81] Without Yahoo news, the SEC's 8-K filings are added for US stocks (silently omitted without a contact address)
             // rang:nachrichten:sec
             val a = if (ya.isEmpty() && Symbols.typeOf(symbol) == AssetType.STOCK && app.tryfolio.market.SecRueckfall.US_KUERZEL.matches(symbol))
                 ohneAbbruch(runCatching { market.achtKNachrichten(symbol, sprache == "de") }).getOrDefault(emptyList()) else emptyList()
             ya to (g.await() + a)
         }
-        // Yahoo liefert unter einem Kuerzel auch Sammelartikel zu vielen Werten; bei Aktien bleiben nur Meldungen, die den Wert nennen
+        // Yahoo also delivers round-up articles on many securities under one symbol; for stocks only news items that name the security remain
         val begriffe = if ((Symbols.typeOf(symbol) == AssetType.STOCK || Symbols.typeOf(symbol) == AssetType.ETF) && name.isNotBlank()) app.tryfolio.market.Wichtig.depotBegriffe(listOf(name), listOf(symbol))
-        // Unter dem Kuerzel einer Kryptowaehrung liefert Yahoo auch Devisenmeldungen: nur Meldungen mit Name oder Kuerzel bleiben
+        // Under the symbol of a cryptocurrency Yahoo also delivers forex news: only items with name or symbol remain
         else if (Symbols.typeOf(symbol) == AssetType.CRYPTO && name.isNotBlank()) app.tryfolio.engine.Runde10a.kryptoBegriffe(name, symbol)
         else emptyList()
         val yahooBezogen = if (Symbols.typeOf(symbol) == AssetType.COMMODITY && name.isNotBlank()) yahoo.filter { app.tryfolio.engine.WertNachrichten.rohstoffBezogen(it.title, it.summary, app.tryfolio.engine.WertNachrichten.rohstoffBegriffe(symbol, name)) }
             else yahoo.filter { app.tryfolio.engine.WertNachrichten.bezogen(it.title, it.summary, begriffe) && app.tryfolio.engine.WertNachrichten.firmenmeldung(it.title, it.summary, name, symbol, false) }
-        // Heisst die Firma wie ein Alltagswort (Whirlpool), zaehlt auch ein Google-Treffer nur mit Hinweis auf das Unternehmen
+        // If the company is named like an everyday word (Whirlpool), a Google hit also only counts with a reference to the company
         val googleBezogen = if (Symbols.typeOf(symbol) == AssetType.COMMODITY && name.isNotBlank()) google.filter { app.tryfolio.engine.WertNachrichten.rohstoffBezogen(it.title, it.summary, app.tryfolio.engine.WertNachrichten.rohstoffBegriffe(symbol, name)) }
             else if (begriffe.any { app.tryfolio.market.Wichtig.istAlltagsname(it) }) google.filter { app.tryfolio.engine.WertNachrichten.bezogen(it.title, it.summary, begriffe) && app.tryfolio.engine.WertNachrichten.firmenmeldung(it.title, it.summary, name, symbol, true) }
             else if (Symbols.typeOf(symbol) == AssetType.STOCK && name.isNotBlank()) google.filter { app.tryfolio.engine.WertNachrichten.firmenmeldung(it.title, it.summary, name, symbol, true) } else google
-        // [0.86] Gleichnamige Firmen anderswo (US-Firma in Dollar, schwedische in Kronen): Rechtsform, Waehrung und Mehrdeutigkeit des Namens pruefen
+        // [0.86] Companies of the same name elsewhere (US company in dollars, Swedish one in kronor): check legal form, currency and ambiguity of the name
         val zuordnung = newsKontext(symbol, name)
-        // [0.86] Schwesterfirmen mit gleichem Namensanfang, Ortsnamen, Kursseiten und Werbung fallen weg, Randmeldungen stehen hinten
+        // [0.86] Sister companies with the same start of the name, place names, price pages and advertising are dropped, marginal news is at the back
         val eigeneNamen = if (Symbols.typeOf(symbol) == AssetType.STOCK) begriffe.filter { !it.startsWith("$") } else emptyList()
         val fremdeNamen = if (eigeneNamen.isEmpty()) emptyList() else app.tryfolio.engine.NewsBezug.erweiterungen(eigeneNamen, Symbols.alle().filter { it.type == AssetType.STOCK }.map { it.name })
         fun bezugOk(l: List<MarketApi.NewsItem>) = if (Symbols.typeOf(symbol) == AssetType.COMMODITY) l else l.filter { !app.tryfolio.engine.NewsBezug.ausschliessen(it.title, it.summary, eigeneNamen, fremdeNamen) }
@@ -6512,9 +6512,9 @@ class AppState(
             bezugOk(newsZugeordnet(yahooBezogen, zuordnung)), bezugOk(newsZugeordnet(googleBezogen, zuordnung)), { it.title }, { it.published },
             rang = { app.tryfolio.engine.NewsBezug.rang(it.title, eigeneNamen) },
         )
-        // Ohne jede Antwort bleibt der letzte Stand stehen
+        // Without any answer the last state remains
         if (n.isEmpty() && gemerkt != null) return gemerkt.second
-        // Vollstaendige Ergebnisse bleiben eine halbe Stunde stehen, unvollstaendige zehn Minuten, leere gar nicht (offline)
+        // Complete results stay for half an hour, incomplete ones ten minutes, empty ones not at all (offline)
         if (n.isNotEmpty()) runCatching { market.datenMerken("news|$key", standJson.encodeToString(n)) }
         if (yahoo.isNotEmpty() && (name.isBlank() || google.isNotEmpty())) newsCache[key] = System.currentTimeMillis() to n
         else if (n.isNotEmpty()) newsKurz[key] = System.currentTimeMillis() to n
@@ -6524,14 +6524,14 @@ class AppState(
     private val familieSchlange = kotlinx.coroutines.sync.Mutex()
     @Volatile private var familieLetzte = 0L
 
-    // Andere Notierungen derselben Aktie suchen, wenn ein Wert kein Logo hat: Yahoo-Suche nach dem Namen,
-    // dazu die Kurse; als gleich gelten nur Treffer mit gleichem Namen und passendem Euro-Kurs (Gleichwerte).
-    // Nacheinander mit Abstand; eine erfolglose Suche wird erst nach 14 Tagen wiederholt.
+    // Look for other listings of the same stock if a security has no logo: Yahoo search for the name,
+    // plus the prices; only hits with the same name and a matching euro price count as equal (Gleichwerte).
+    // One after another with spacing; an unsuccessful search is only repeated after 14 days.
     private fun familieSuchen(symbol: String, name: String) {
         scope.launch { if (foreground) familieFinden(symbol, name) }
     }
 
-    // Bekannte oder neu gesuchte Notierungen derselben Aktie (mit symbol selbst).
+    // Known or newly searched listings of the same stock (with symbol itself).
     suspend fun familieFinden(symbol: String, name: String): Set<String> {
         app.tryfolio.market.Gleichwerte.familien.value[symbol]?.let { return it }
         if (Symbols.typeOf(symbol) != AssetType.STOCK || name.isBlank() || name == symbol) return setOf(symbol)
@@ -6539,7 +6539,7 @@ class AppState(
         app.tryfolio.ui.Logos.gesucht(symbol)?.let { if (heute - it < 14) return setOf(symbol) }
         familieSchlange.withLock {
             app.tryfolio.market.Gleichwerte.familien.value[symbol]?.let { return it }
-            // [0.81] Abstand zwischen zwei Suchen vor dem Abruf einhalten, nicht nach ihm: wer fragt, wartet nicht auf die Pause danach
+            // [0.81] Keep the spacing between two searches before the fetch, not after it: whoever asks does not wait for the pause afterwards
             val pause = familieLetzte + 1_000L - System.currentTimeMillis()
             if (pause > 0) delay(pause)
             runCatching {
@@ -6550,7 +6550,7 @@ class AppState(
                 val kurse = market.snapshot(alle.map { it.first })
                 val gruppen = app.tryfolio.market.Gleichwerte.gruppen(alle) { kurse[it]?.price }
                 gruppen.forEach { app.tryfolio.market.Gleichwerte.verbinden(it) }
-                // [0.86] Trifft die Suche eine Firma gleichen Grundnamens in einem anderen Land, ist der Name mehrdeutig
+                // [0.86] If the search hits a company with the same base name in another country, the name is ambiguous
                 val eigenerStamm = app.tryfolio.market.Gleichwerte.stamm(name)
                 if (treffer.any { (s, n) -> s != symbol && app.tryfolio.market.Gleichwerte.stamm(n) == eigenerStamm && app.tryfolio.engine.NewsZuordnung.andereFirma(name, symbol, n, s) }) app.tryfolio.engine.NewsZuordnung.mehrdeutigMerken(eigenerStamm)
                 if (gruppen.none { symbol in it }) app.tryfolio.ui.Logos.gesuchtMerken(symbol, heute)
@@ -6560,22 +6560,22 @@ class AppState(
         return app.tryfolio.market.Gleichwerte.familien.value[symbol] ?: setOf(symbol)
     }
 
-    // Stammdaten aus Wikidata/Wikipedia: einmal je Wert, dann gespeichert. Fehlversuche werden
-    // eine Woche lang nicht wiederholt.
+    // Master data from Wikidata/Wikipedia: once per security, then stored. Failed attempts are not
+    // repeated for one week.
     suspend fun companyInfoFor(symbol: String, name: String): CompanyInfo? {
         val known = companies.value[symbol]
         val now = System.currentTimeMillis()
-        // Stammdaten von vor ARTIKEL_SEIT kennen die Adresse ihres Wikipedia-Artikels nicht: einmal nachladen
+        // Master data from before ARTIKEL_SEIT does not know the address of its Wikipedia article: reload once
         val ohneArtikel = known != null && !known.missing && known.articleDe.isBlank() && known.articleEn.isBlank() &&
             (known.descriptionDe.isNotBlank() || known.descriptionEn.isNotBlank()) && known.fetchedAt < ARTIKEL_SEIT
-        // Ohne Eintrag gespeichert vor WIKI_SEIT: damals zaehlte auch ein abgewiesener Abruf (429) als "nichts gefunden"
+        // Stored without an entry before WIKI_SEIT: back then a rejected fetch (429) also counted as "nothing found"
         val fehlgeschlagen = known != null && known.missing && known.fetchedAt < WIKI_SEIT
-        // Artikel bekannt, Beschreibung fehlt (Zusammenfassung kam nicht an): nach sechs Stunden erneut
+        // Article known, description missing (summary did not arrive): again after six hours
         val unvollstaendig = known != null && !known.missing && now - known.fetchedAt > 6 * 3_600_000L &&
             ((known.articleDe.isNotBlank() && known.descriptionDe.isBlank()) || (known.articleEn.isNotBlank() && known.descriptionEn.isBlank()))
         if (known != null && !ohneArtikel && !fehlgeschlagen && !unvollstaendig && (!known.missing || now - known.fetchedAt < 7 * 86_400_000L)) return known
-        // Nach einem Abruf ohne Antwort Ruhe (5 Minuten, dann 30 Minuten, 2 und 12 Stunden), auch nach einem Neustart der App;
-        // ebenso solange Wikimedia den Abruf abgelehnt hat. Die gespeicherte Beschreibung bleibt in der Zeit sichtbar.
+        // After a fetch without an answer rest (5 minutes, then 30 minutes, 2 and 12 hours), also after a restart of the app;
+        // likewise as long as Wikimedia has rejected the fetch. The stored description stays visible during that time.
         val sperreSchluessel = "firma:$symbol"
         if (app.tryfolio.market.AbrufAblage.gesperrt(sperreSchluessel) ||
             app.tryfolio.market.AbrufAblage.gesperrt(app.tryfolio.market.MarketApi.WIKI_SPERRE)) return known
@@ -6586,7 +6586,7 @@ class AppState(
             val info = runCatching { market.companyInfo(symbol, name, curated.ifBlank { known?.isin.orEmpty() }) }.getOrNull()
             if (info == null) { app.tryfolio.market.AbrufAblage.ablehnung(sperreSchluessel, 0); return known }
             app.tryfolio.market.AbrufAblage.erfolg(sperreSchluessel)
-            // Kuratierte ISIN hat Vorrang; Vorhandenes (Beschreibung, Artikel) bleibt, wenn der neue Abruf es nicht liefert
+            // Curated ISIN takes precedence; existing content (description, article) stays if the new fetch does not deliver it
             val neu = if (curated.isNotBlank()) info.copy(isin = curated) else info
             val merged = app.tryfolio.engine.Abrufgedaechtnis.firmaBehalten(neu, known)
             store.putCompany(merged)
@@ -6596,22 +6596,22 @@ class AppState(
         }
     }
 
-    // ISIN eines Werts: die mitgelieferte ISIN der Katalogaktie (Wikidata, je Wert geprueft) vor der kuratierten, sonst aus den Stammdaten.
+    // ISIN of a security: the bundled ISIN of the catalog stock (Wikidata, checked per security) before the curated one, otherwise from the master data.
     fun isinFor(symbol: String): String =
         app.tryfolio.engine.IsinKatalog.fuer(symbol).ifEmpty { Symbols.find(symbol)?.isin?.takeIf { it.isNotBlank() } ?: companies.value[symbol]?.isin.orEmpty() }
 
-    // Beschreibung eines Werts: Text, ob er von Wikipedia stammt, die Adresse des Artikels (leer ohne) und die Sprache
-    // des Textes ("de" oder "en"; die Profilbeschreibung der Kursquelle ist englisch).
+    // Description of a security: text, whether it comes from Wikipedia, the address of the article (empty without) and the language
+    // of the text ("de" or "en"; the profile description of the price source is English).
     data class Beschreibung(val text: String, val wikipedia: Boolean, val artikel: String = "", val sprache: String = "en", val stand: Long = 0L)
 
-    // Alle gespeicherten Wikipedia-Beschreibungen eines Werts (englisch und deutsch, ohne Doppelte); leer ohne Stammdaten
+    // All stored Wikipedia descriptions of a security (English and German, without duplicates); empty without master data
     fun beschreibungenFuer(symbol: String): String = beschreibungenVon(companies.value[symbol])
 
     private fun beschreibungenVon(info: CompanyInfo?): String =
         listOfNotNull(info?.descriptionEn, info?.descriptionDe).filter { it.isNotBlank() }.distinct().joinToString(" ")
 
-    // Beschreibung in der gewaehlten Sprache. Deutsch: deutsche Wikipedia, sonst englische Wikipedia, sonst die
-    // Profilbeschreibung. Englisch: englische Wikipedia, sonst die Profilbeschreibung, sonst die deutsche Wikipedia.
+    // Description in the chosen language. German: German Wikipedia, otherwise English Wikipedia, otherwise the
+    // profile description. English: English Wikipedia, otherwise the profile description, otherwise the German Wikipedia.
     fun descriptionFor(symbol: String, profile: MarketApi.Profile?): Beschreibung {
         val info = companies.value[symbol]
         val de = settingsFlow.value.sprache == Lang.DE
@@ -6628,14 +6628,14 @@ class AppState(
         val type = Symbols.typeOf(symbol)
         val fallback = Derivatives.defaultVol(type)
         val candles = market.candles(symbol, Range.Y1)
-        // Zu wenige Kurse (Netz weg): der Ersatzwert gilt nur fuer diesen Aufruf
+        // Too few prices (network gone): the substitute value applies only to this call
         val v = Pricing.historicalVol(candles.map { it.close }, Double.NaN, tageProJahr(type))
         if (!v.isFinite()) return fallback
         volCache[symbol] = v
         return v
     }
 
-    // Schwankung im letzten Jahr nur aus echten Kursen, ohne Ersatzwert; null bei zu wenigen Daten.
+    // Volatility in the last year only from real prices, without substitute value; null with too little data.
     suspend fun historischeVol(symbol: String): Double? {
         val type = Symbols.typeOf(symbol)
         val candles = market.candles(symbol, Range.Y1)
@@ -6649,16 +6649,16 @@ class AppState(
 
     suspend fun candles(symbol: String, range: Range): List<Candle> = market.candles(symbol, range)
 
-    // So viele Aktien zeigt die Heatmap fuer den ganzen Markt; kleinere waeren nur noch Striche.
+    // The heatmap shows this many stocks for the whole market; smaller ones would only be slivers.
     internal val MARKT_KACHELN = 500
 
-    // Ein Wert der Heatmap: Gewicht fuer die Flaeche, Tagesaenderung in Prozent (null = kein Kurs), Branche.
-    // kgv: Kurs-Gewinn-Verhaeltnis aus derselben Sammelabfrage, null ohne Angabe oder bei Verlust
+    // A security of the heatmap: weight for the area, daily change in percent (null = no price), sector.
+    // kgv: price-earnings ratio from the same batch query, null without information or with a loss
     data class HeatmapWert(val symbol: String, val name: String, val gewicht: Double, val aenderung: Double?, val branche: String, val region: String = "", val kgv: Double? = null)
 
-    // Werte fuer die Heatmap. quelle: "MARKT" (die MARKT_KACHELN groessten Aktien des Katalogs weltweit),
-    // "DEPOT" (Flaeche nach Positionswert), "WATCHLIST" (alle gleich gross) oder ein Index-Schluessel des Katalogs wie
-    // "DAX" (Flaeche nach Boersenwert). Kurse aus der Sammelabfrage.
+    // Securities for the heatmap. quelle: "MARKT" (the MARKT_KACHELN largest stocks of the catalog worldwide),
+    // "DEPOT" (area by position value), "WATCHLIST" (all the same size) or an index key of the catalog such as
+    // "DAX" (area by market cap). Prices from the batch query.
     suspend fun heatmap(quelle: String): List<HeatmapWert> {
         val branche = { s: String -> app.tryfolio.market.Catalog.industryOf(s).orEmpty() }
         val region = { s: String -> heatmapRegion(s) }
@@ -6670,8 +6670,8 @@ class AppState(
                     val p = liste.first().position
                     HeatmapWert(
                         s, p.name.ifBlank { s }, liste.sumOf { it.value },
-                        // Ein Wechselkurspaar zaehlt wie im Depotbild aus Sicht der Position (Wert in Euro), nicht als Kurs des Paars:
-                        // sonst stand EUR/USD mit +0,16 % im Bild und mit -0,18 % in der Heatmap. Ohne Vortageskurs keine Aenderung.
+                        // A currency pair counts as in the portfolio view from the perspective of the position (value in euros), not as the rate of the pair:
+                        // otherwise EUR/USD showed +0.16 % in the portfolio view and -0.18 % in the heatmap. Without a previous-day price no change.
                         if (app.tryfolio.engine.Devisen.istPaar(s)) liste.first().takeIf { it.prevPrice > 0 }?.dayChangePct
                         else q[s]?.takeIf { it.prevClose > 0 }?.changePct,
                         branche(s), region(s), q[s]?.peRatio?.takeIf { it > 0 },
@@ -6696,10 +6696,10 @@ class AppState(
         }
     }
 
-    // Dieselbe Firma nur einmal (5.94), fuer alle Quellen: zwei Notierungen wie SK Hynix in Seoul und als SKHY an der
-    // Nasdaq oder Novo Nordisk in Kopenhagen und als ADR, zwei Gattungen wie Alphabet A und C. Erkannt nach
-    // GleicheFirma.zusammenfuehren (Namensstamm, ISIN, Kennung, Kurzname mit fast gleichem Boersenwert), damit
-    // gleichnamige andere Firmen bleiben. Es bleibt die Hauptnotierung; im Depot zaehlen beide Positionen zusammen.
+    // The same company only once (5.94), for all sources: two listings such as SK Hynix in Seoul and as SKHY on
+    // Nasdaq or Novo Nordisk in Copenhagen and as an ADR, two share classes such as Alphabet A and C. Detected according to
+    // GleicheFirma.zusammenfuehren (name stem, ISIN, identifier, short name with nearly the same market cap), so that
+    // other companies of the same name remain. The main listing remains; in the portfolio both positions count together.
     private fun ohneDoppelte(werte: List<HeatmapWert>, q: Map<String, app.tryfolio.data.Quote>, summieren: Boolean): List<HeatmapWert> {
         if (werte.size < 2) return werte
         val gf = app.tryfolio.engine.GleicheFirma
@@ -6711,8 +6711,8 @@ class AppState(
         }
     }
 
-    // Weltregion eines Werts fuer die Heatmap: Aktien nach Sitzland im Katalog, ETFs nach ihrer Anlageregion, sonst
-    // nach dem Boersenkuerzel (ohne Endung US, .DE Deutschland); Krypto eigene Gruppe.
+    // World region of a security for the heatmap: stocks by country of domicile in the catalog, ETFs by their investment region, otherwise
+    // by the exchange suffix (no suffix US, .DE Germany); crypto is its own group.
     private fun heatmapRegion(s: String): String {
         val k = app.tryfolio.market.Catalog.get()
         k.aktien.firstOrNull { it.s == s }?.c?.takeIf { it.isNotBlank() }?.let { return app.tryfolio.market.Region.ofCountry(it) }
@@ -6726,36 +6726,36 @@ class AppState(
         }
     }
 
-    // Kursverlauf eines Werts in einem frei gewaehlten Zeitraum: ganze Tage vonTag bis bisTag.
+    // Price history of a security over a freely chosen period: whole days vonTag through bisTag.
     suspend fun zeitraum(symbol: String, vonTag: Long, bisTag: Long): Series {
         val (von, bis) = app.tryfolio.engine.Zeitraum.grenzen(vonTag, bisTag, System.currentTimeMillis())
         return market.zeitraum(symbol, von, bis)
     }
 
-    // Tagesschlusskurse 1999 bis 2016 (EUR zum heutigen Kurs), fuer die Krisen vor 2016 im Crash-Test.
+    // Daily closing prices 1999 to 2016 (EUR at today's rate), for the crises before 2016 in the crash test.
     suspend fun longHistory(symbol: String): List<Candle> = runCatching { market.earlyDaily(symbol) }.getOrDefault(emptyList())
 
-    // [0.72] Monatsschlusskurse seit Ende 2014 (Handelswaehrung), fuer den Sparplan-Rueckblick.
+    // [0.72] Monthly closing prices since the end of 2014 (trading currency), for the savings plan review.
     suspend fun monatsKurse(symbol: String): List<Candle> = runCatching { market.monatsKurse(symbol) }.getOrDefault(emptyList())
 
-    // Tagesschlusskurse in Handelswaehrung ueber sechs Jahre, leer ohne Daten.
+    // Daily closing prices in trading currency over six years, empty without data.
     suspend fun kurseNativ(symbol: String): List<Candle> = runCatching { market.taeglichNativ(symbol) }.getOrDefault(emptyList())
 
-    // Tagesschlusskurse fuer bis zu 20 Werte in einer Abfrage.
+    // Daily closing prices for up to 20 securities in one request.
     suspend fun schlusskurse(symbols: List<String>, range: String, interval: String = "1d"): Map<String, List<Candle>> =
         runCatching { market.schlusskurse(symbols, range, interval) }.getOrDefault(emptyMap())
 
-    // Kennzahlen fuer den Depotfinder, je 100 Kuerzel eine Abfrage.
+    // Metrics for the portfolio finder, one request per 100 symbols.
     suspend fun kennzahlen(symbols: List<String>, zusatz: List<String> = emptyList()): Map<String, Map<String, Double>> {
         val aus = HashMap<String, Map<String, Double>>()
         for (t in symbols.chunked(100)) {
             runCatching { market.kennzahlen(t, zusatz) }.getOrNull()?.let { aus.putAll(it) }
-            // Kam auf den ersten Sammelabruf nichts und ist die Verbindung weg, folgen weder die anderen Gruppen noch die
-            // Ergaenzung je Wert (bis zu 20 Profilabrufe je Gruppe, jeder einzeln in die Zeitgrenze): sofort zurueck
-            // Ebenso bei abgeschaltetem Yahoo: der Sammelabruf fragt nur Yahoo, die Ergaenzung je Wert liefe Minuten fuer nichts
+            // If the first batch fetch returned nothing and the connection is gone, neither the other groups nor the
+            // per-security completion follow (up to 20 profile fetches per group, each one running into the timeout): return at once
+            // Likewise with Yahoo switched off: the batch fetch only asks Yahoo, the per-security completion would run for minutes for nothing
             if (app.tryfolio.engine.Runde12.kennzahlenAbbrechen(aus.isEmpty(), market.ohneVerbindung(), !app.tryfolio.engine.Quellenwahl.erlaubt(app.tryfolio.engine.Quellenrang.Q.YAHOO), symbols.size, app.tryfolio.engine.KennzahlLuecken.HOECHSTENS)) return aus
         }
-        // [0.81] Fehlen Kernzahlen, fuellt dieselbe Kette wie die Wertpapierseite (Profil, Rechnung aus SEC-Abschluessen): hoechstens 20 je Liste
+        // [0.81] If core metrics are missing, the same chain as on the security page fills them (profile, calculation from SEC filings): at most 20 per list
         val luecken = symbols.distinct().filter { Symbols.typeOf(it) == AssetType.STOCK && app.tryfolio.engine.KennzahlLuecken.luecke(aus[it]) }
             .take(app.tryfolio.engine.KennzahlLuecken.HOECHSTENS)
         if (luecken.isNotEmpty()) {
@@ -6772,14 +6772,14 @@ class AppState(
 
     private val kennzahlCache = ConcurrentHashMap<String, Pair<Long, Pair<app.tryfolio.engine.Aktienkennzahlen.Ergebnis?, String?>>>()
 
-    // Rendite und Risiko eines Werts (app.tryfolio.engine.Aktienkennzahlen) mit dem Namen des
-    // Vergleichsindex; sechs Stunden zwischengespeichert. Die Tageskurse sind zum heutigen Kurs umgerechnet, die
-    // Renditen entsprechen also denen in der Handelswaehrung.
+    // Return and risk of a security (app.tryfolio.engine.Aktienkennzahlen) with the name of the
+    // benchmark index; cached for six hours. The daily prices are converted at today's rate, so the
+    // returns match those in the trading currency.
     suspend fun aktienkennzahlen(symbol: String, land: String?): Pair<app.tryfolio.engine.Aktienkennzahlen.Ergebnis?, String?> {
         val now = System.currentTimeMillis()
         kennzahlCache[symbol]?.takeIf { now - it.first < 6 * 3_600_000L }?.let { return it.second }
         val idx = app.tryfolio.engine.Aktienkennzahlen.index(symbol, land)
-        // Der Wert als Gesamtrendite (Dividenden wiederangelegt), der Vergleichsindex als Kursindex fuer Beta und Korrelation
+        // The security as total return (dividends reinvested), the benchmark index as price index for beta and correlation
         val kurse = dailyGesamt(symbol)
         val index = idx?.let { dailyCloses(it.first).takeIf { k -> k.size > 60 } }
         val e = app.tryfolio.engine.Aktienkennzahlen.berechnen(kurse, index)
@@ -6788,17 +6788,17 @@ class AppState(
         return aus
     }
 
-    // 5.91 Bilanzqualitaet, Kennzahlenvergleich, Kaufkraft
+    // 5.91 balance sheet quality, metric comparison, purchasing power
 
     private val abschlussCache = ConcurrentHashMap<String, Pair<Long, List<app.tryfolio.engine.Qualitaet.Jahr>>>()
 
-    // Jahresabschluesse eines Werts fuer Piotroski und Altman, zwoelf Stunden zwischengespeichert. Fuehrt Yahoo sie
-    // nur beim Heimatplatz, kommen sie von einer bekannten anderen Notierung derselben Aktie. Leer ohne Daten.
+    // Annual financial statements of a security for Piotroski and Altman, cached for twelve hours. If Yahoo carries them
+    // only for the home listing, they come from a known other listing of the same stock. Empty without data.
     suspend fun jahresabschluesse(symbol: String): List<app.tryfolio.engine.Qualitaet.Jahr> = jahresabschluesseOderNull(symbol).orEmpty()
 
     private val guvCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, app.tryfolio.engine.Sankey.Guv>>()
 
-    // Gewinnrechnung des juengsten Geschaeftsjahrs fuer das Sankey-Diagramm (5.94), zwoelf Stunden gespeichert.
+    // Income statement of the latest fiscal year for the Sankey diagram (5.94), stored for twelve hours.
     suspend fun guv(symbol: String): app.tryfolio.engine.Sankey.Guv? {
         val now = System.currentTimeMillis()
         guvCache[symbol]?.takeIf { now - it.first < 12 * 3_600_000L }?.let { return it.second }
@@ -6809,12 +6809,12 @@ class AppState(
         return g
     }
 
-    // Wie jahresabschluesse, aber null, wenn keine Antwort kam (Netz, Pause der Quelle); leer, wenn Yahoo keine fuehrt.
+    // Like jahresabschluesse, but null if no response came (network, source paused); empty if Yahoo carries none.
     suspend fun jahresabschluesseOderNull(symbol: String): List<app.tryfolio.engine.Qualitaet.Jahr>? {
         val now = System.currentTimeMillis()
         abschlussCache[symbol]?.takeIf { now - it.first < 12 * 3_600_000L }?.let { return it.second }
-        // [0.81] Ein Abruf je Wert: Signale, Modelle, Levermann und Kennzahlen fragen beim Oeffnen der Seite gleichzeitig; sie warten
-        // auf denselben Abruf, der im Bereich der App weiterlaeuft (auch wenn die Seite vorher verlassen wird)
+        // [0.81] One fetch per security: signals, models, Levermann and metrics all ask at the same time when the page opens; they wait
+        // for the same fetch, which keeps running in the app scope (even if the page is left beforehand)
         val neu = scope.async(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try { jahresabschluesseLaden(symbol) } finally { abschlussFlug.remove(symbol) }
         }
@@ -6823,7 +6823,7 @@ class AppState(
         return (laufend ?: neu).await()
     }
 
-    // Abruf im Bereich der App (wie abschlussFlug), noch nicht gestartet
+    // Fetch in the app scope (like abschlussFlug), not started yet
     internal fun <T> imAppBereich(block: suspend () -> T): kotlinx.coroutines.Deferred<T> =
         scope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) { block() }
 
@@ -6848,7 +6848,7 @@ class AppState(
 
     private val aehnlichCache = ConcurrentHashMap<String, List<String>>()
 
-    // Aehnliche Werte laut Yahoo fuer den Kennzahlenvergleich, je Sitzung einmal geladen.
+    // Similar securities according to Yahoo for the metric comparison, loaded once per session.
     suspend fun aehnliche(symbol: String): List<String> {
         aehnlichCache[symbol]?.let { return it }
         val l = runCatching { market.aehnliche(market.dataSymbol(symbol)) }.getOrDefault(emptyList())
@@ -6856,11 +6856,11 @@ class AppState(
         return l
     }
 
-    // Globus (0.69): Umrisse aus dem Asset, Wirtschaftsdaten des IWF (einen Tag in imf-weo.json gespeichert, ohne Netz der
-    // letzte Stand) und die Leitindizes je Land. Alles erst beim Oeffnen des Reiters.
+    // Globe (0.69): outlines from the asset, IMF economic data (stored for one day in imf-weo.json, without network the
+    // last state) and the benchmark indices per country. Everything only when the tab is opened.
     @Volatile private var globusKarteStand: app.tryfolio.engine.GlobusKarte? = null
 
-    // Schon gelesene Karte, ohne Lesen (null vor dem ersten globusKarte())
+    // Already read map, without reading (null before the first globusKarte())
     fun globusKarteBekannt(): app.tryfolio.engine.GlobusKarte? = globusKarteStand
 
     suspend fun globusKarte(): app.tryfolio.engine.GlobusKarte? {
@@ -6878,14 +6878,14 @@ class AppState(
     @Volatile private var imfFehlerAm = 0L
     @Volatile private var imfFehlschlaege = 0
 
-    // Stand des letzten Abrufs (null, solange nie etwas geladen wurde).
+    // State of the last fetch (null as long as nothing was ever loaded).
     fun imfGespeichert(): app.tryfolio.engine.Imf.Datensatz? = imfStand?.let { ersatzAnwenden(it) }
 
-    // [Globus Gesamtbild 0.73] IWF-Daten mit Rueckfallkette (Weltbank, UN, Factbook) fuer Reihen, die der IWF fuer ein Land nicht
-    // fuehrt. Der Zugriff ist fuer alle Stellen derselbe; was aus den Weltbank-Abrufen schon im Speicher liegt, ist dabei.
+    // [Globus Gesamtbild 0.73] IMF data with a fallback chain (World Bank, UN, Factbook) for series the IMF does not carry
+    // for a country. Access is the same for all places; whatever from the World Bank fetches is already in memory is included.
     suspend fun imfDaten(erzwingen: Boolean = false): app.tryfolio.engine.Imf.Datensatz? = imfDatenRoh(erzwingen)?.let { ersatzAnwenden(it) }
 
-    // Wie imfDaten, holt vorher die Weltbank-Reihen der Rueckfallkette (je eine Woche gespeichert, ohne Netz der letzte Stand).
+    // Like imfDaten, first fetches the World Bank series of the fallback chain (each stored for one week, without network the last state).
     suspend fun imfDatenVoll(erzwingen: Boolean = false): app.tryfolio.engine.Imf.Datensatz? {
         val roh = imfDatenRoh(erzwingen) ?: return null
         runCatching { weltbankViele(app.tryfolio.engine.ImfErsatz.WELTBANK_KENNUNGEN) }.onFailure { if (it is CancellationException) throw it }
@@ -6923,15 +6923,15 @@ class AppState(
         val text = runCatching { stimmungNetz.anfrage(imf.ADRESSE, max = 8_000_000).takeIf { it.ok }?.text }.getOrNull()
         val neu = text?.let { t -> withContext(Dispatchers.Default) { imf.lesen(t, jetzt, codes) } }
         if (neu == null) { imfFehlerAm = jetzt; imfFehlschlaege++; return@withLock alt }
-        // Fehlt in der Antwort eine Reihe, wird frueher erneut versucht als nach einem Tag
+        // If a series is missing in the response, retry sooner than after one day
         if (imf.unvollstaendig(neu)) { imfFehlerAm = jetzt; imfFehlschlaege++ } else imfFehlschlaege = 0
         imfStand = neu
         withContext(Dispatchers.IO) { runCatching { imfDatei.schreiben(imf.schreiben(neu).toByteArray(Charsets.UTF_8)) } }
         neu
     }
 
-    // [Globus Boersen 0.73] Stand des Leitindex je Land (Kuerzel alpha-2) mit Herkunft und Kursdatum: Yahoo sofort, die direkten
-    // Boersen laufen im Hintergrund nach (IndexLader); der Zwischenspeicher haelt auch alte Staende mit Datum.
+    // [Globus Boersen 0.73] State of the benchmark index per country (alpha-2 code) with origin and price date: Yahoo immediately, the direct
+    // exchanges are loaded afterwards in the background (IndexLader); the cache also keeps old states with their date.
     private val indexLader by lazy {
         val datei = app.tryfolio.plattform.SichereDatei(
             java.io.File(java.io.File(store.ordner, "globus-markt").apply { mkdirs() }, "index-stand.txt"),
@@ -6951,13 +6951,13 @@ class AppState(
         )
     }
 
-    // Gueltiger Stand je Land, wird laufend ergaenzt; die Oberflaeche faerbt nur, was frisch ist (IndexStand.frisch)
+    // Valid state per country, completed continuously; the UI only colors what is fresh (IndexStand.frisch)
     val globusStaende: StateFlow<Map<String, app.tryfolio.market.IndexStand.Wert>> get() = indexLader.staende
 
-    // Laender, deren Boerse mehrfach nicht geantwortet hat (Netzfilter, VPN, Ausfall)
+    // Countries whose exchange did not respond several times (network filter, VPN, outage)
     val globusStumm: StateFlow<Set<String>> get() = indexLader.stumm
 
-    // Tagesaenderung des Leitindex je Land in Prozent, nur frische Werte; Laender ohne frischen Kurs fehlen.
+    // Daily change of the benchmark index per country in percent, fresh values only; countries without a fresh price are missing.
     suspend fun globusIndizes(warteDirekt: Boolean = false): Map<String, Double> {
         val gi = app.tryfolio.market.GlobusIndizes
         indexLader.laden()
@@ -6971,13 +6971,13 @@ class AppState(
         }
         indexLader.eintragen(yahoo)
         indexLader.anstossen()
-        // Das Widget wartet (hoechstens 30 s) auf die direkten Boersen; die Ebene zeigt sofort und fuellt nach
+        // The widget waits (at most 30 s) for the direct exchanges; the layer shows immediately and fills in afterwards
         if (warteDirekt) kotlinx.coroutines.withTimeoutOrNull(30_000L) { indexLader.warteJob()?.join() }
         return indexLader.prozente()
     }
 
-    // [Globus Boersen 0.73] Selbstabruf eines Index: die Person hat die Seite im Browser der App geladen und uebernimmt sie.
-    // Rueckgabe false, wenn die Seite keinen lesbaren Indexwert zeigt.
+    // [Globus Boersen 0.73] Self-fetch of an index: the person loaded the page in the app's browser and adopts it.
+    // Returns false if the page shows no readable index value.
     suspend fun indexSelbstUebernehmen(id: String, html: String): Boolean {
         val q = app.tryfolio.market.IndexSelbst.QUELLEN.firstOrNull { it.id == id } ?: return false
         val w = withContext(Dispatchers.Default) {
@@ -6987,16 +6987,16 @@ class AppState(
         return true
     }
 
-    // Globus-Laenderblatt (0.69): je Abschnitt ein eigener Block.
-    // Gemeinsam: eine Weltbank-Kennzahl fuer alle Laender, eine Woche in weltbank/<kennung>.json gespeichert, ohne Netz
-    // der letzte Stand. quelle 2 = Entwicklungsindikatoren, 3 = Governance-Indikatoren.
-    // Eine Sperre je Kennung: verschiedene Reihen laden gleichzeitig, dieselbe Reihe nur einmal.
+    // Globe country sheet (0.69): a separate block per section.
+    // Shared: one World Bank metric for all countries, stored for one week in weltbank/<kennung>.json, without network
+    // the last state. quelle 2 = development indicators, 3 = governance indicators.
+    // One lock per identifier: different series load at the same time, the same series only once.
     private val weltbankSperren = ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
     private val weltbankParallel = kotlinx.coroutines.sync.Semaphore(6)
     private val weltbankStand = ConcurrentHashMap<String, app.tryfolio.engine.Weltbank.Reihe>()
     private val weltbankFehlerAm = ConcurrentHashMap<String, Long>()
 
-    // Mehrere Reihen auf einmal, hoechstens sechs Abrufe gleichzeitig.
+    // Several series at once, at most six fetches at the same time.
     suspend fun weltbankViele(kennungen: Collection<String>, quelle: Int = 2): Map<String, app.tryfolio.engine.Weltbank.Reihe?> =
         kotlinx.coroutines.coroutineScope {
             kennungen.distinct().map { k ->
@@ -7004,7 +7004,7 @@ class AppState(
             }.map { it.await() }.toMap()
         }
 
-    // [0.90] Gespeichert bleibt die Reihe, wie die Weltbank sie liefert; die Anzeige bekommt sie bereinigt (Indien: NSE und BSE doppelt gezaehlt)
+    // [0.90] The series stays stored as the World Bank delivers it; the display gets it cleaned up (India: NSE and BSE counted twice)
     suspend fun weltbank(kennung: String, quelle: Int = 2): app.tryfolio.engine.Weltbank.Reihe? =
         weltbankRoh(kennung, quelle)?.let { app.tryfolio.engine.Weltbank.bereinigt(it) }
 
@@ -7015,17 +7015,17 @@ class AppState(
         val alt = weltbankStand[kennung] ?: withContext(Dispatchers.IO) { runCatching { wb.lesenGespeichert(datei.lesen().toString(Charsets.UTF_8)) }.getOrNull() }
         if (alt != null) weltbankStand[kennung] = alt
         if (!wb.veraltet(alt, jetzt) || jetzt - (weltbankFehlerAm[kennung] ?: 0L) < 3_600_000L) return@withLock alt
-        // Ein Abbruch (Blatt oder Abschnitt verlassen, Abschnitt aus dem Bild gerollt) ist kein Fehler: er geht weiter nach oben
-        // und sperrt die Reihe nicht fuer eine Stunde (wb.frisch)
+        // A cancellation (sheet or section left, section scrolled out of view) is not an error: it is passed further up
+        // and does not block the series for an hour (wb.frisch)
         val neu = wb.frisch(
             kennung, jetzt, weltbankFehlerAm,
-            // [0.90] Mit Vorrang an der Host-Schleuse vorbei: sonst belegten haengende Reihen (Antwort erst nach 20 s oder gar nicht) alle drei Plaetze
-            // und die uebrigen Reihen des Laenderblatts warteten dahinter; die sechs Plaetze von weltbankParallel begrenzen weiter
+            // [0.90] With priority, past the host gate: otherwise hanging series (response only after 20 s or never) occupied all three slots
+            // and the remaining series of the country sheet waited behind them; the six slots of weltbankParallel still limit
             holen = { weltbankParallel.withPermit { kotlinx.coroutines.withContext(app.tryfolio.market.AbrufVorrangMarke) { stimmungNetz.anfrage(wb.adresse(kennung, quelle), max = 4_000_000).takeIf { it.ok }?.text } } },
             lesen = { t -> withContext(Dispatchers.Default) { wb.lesen(kennung, t, jetzt) } },
         ) ?: return@withLock alt
         weltbankStand[kennung] = neu
-        // Ein geholter Stand wird auch dann gespeichert, wenn die Seite inzwischen verlassen wurde
+        // A fetched state is stored even if the page has been left in the meantime
         withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { runCatching { datei.schreiben(wb.schreiben(neu).toByteArray(Charsets.UTF_8)) } }
         neu
     }
@@ -7033,10 +7033,10 @@ class AppState(
     // [Globus Wirtschaft]
     private val marktFehlerAm = ConcurrentHashMap<String, Long>()
 
-    // Kurzfristiger Zins der Handelswaehrung im Verlauf fuer den Hebel-Simulator (Tageswerte der letzten elf Jahre, ein
-    // Tag gespeichert): Tagesgeldsatz in Dollar (FRED) und Euro (FRED, EZB), sonst oder ohne Antwort der Leitzins der
-    // BIZ. Tag seit 1970 und Prozent pro Jahr je Aenderung; leer ohne Antwort und ohne frueheren Stand.
-    // abJahr: frueherer Beginn der Reihe (Krisen vor zehn Jahren); gespeichert wird unter eigenem Schluessel.
+    // Short-term interest rate of the trading currency over time for the leverage simulator (daily values of the last eleven years, stored
+    // for one day): overnight rate in dollars (FRED) and euros (FRED, ECB), otherwise or without a response the BIS
+    // policy rate. Day since 1970 and percent per year per change; empty without a response and without an earlier state.
+    // abJahr: earlier start of the series (crises ten years ago); stored under its own key.
     suspend fun finanzierungszins(waehrung: String, abJahr: Int? = null): app.tryfolio.engine.HebelSimulator.Zinsdaten {
         val h = app.tryfolio.engine.HebelSimulator
         val ab = abJahr ?: (java.time.LocalDate.now(java.time.ZoneOffset.UTC).year - 11)
@@ -7045,20 +7045,20 @@ class AppState(
                 .onFailure { if (it is CancellationException) throw it }.getOrNull()?.let(h::zinsLesen).orEmpty()
         val folge = h.tagesgeld(waehrung)
         val tagesgeld = folge.map { it to holen(it) }.filter { it.second.isNotEmpty() }
-        // Nur mit der juengsten Reihe der Folge: Eine eingestellte Reihe allein liefe mit ihrem letzten Wert bis heute
+        // Only with the latest series in the sequence: a discontinued series alone would run up to today with its last value
         if (tagesgeld.isNotEmpty() && tagesgeld.last().first === folge.last()) return app.tryfolio.engine.HebelSimulator.Zinsdaten(h.verketten(tagesgeld.map { it.second }), tagesgeld.map { it.first })
         val leit = h.leitzins(waehrung) ?: return app.tryfolio.engine.HebelSimulator.Zinsdaten(emptyList(), emptyList())
         val reihe = holen(leit)
         return app.tryfolio.engine.HebelSimulator.Zinsdaten(reihe, if (reihe.isEmpty()) emptyList() else listOf(leit))
     }
 
-    // Gesamtrendite eines Werts in Handelswaehrung seit Beginn der Notierung (Hebel-Simulator, Krisen); leer ohne Kurse.
+    // Total return of a security in trading currency since the start of its listing (leverage simulator, crises); empty without prices.
     suspend fun hebelKurse(symbol: String, mitDividenden: Boolean = true): List<Candle> =
         runCatching { market.hebelKurse(symbol, mitDividenden) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
 
-    // Umrechnung des Wertverlaufs von der Handelswaehrung in die Anzeigewaehrung (Hebel-Simulator): reihe = Wert einer Einheit der
-    // Handelswaehrung in der Anzeigewaehrung je Tag, leer bei gleicher Waehrung. fehlt: Ein Wechselkurs liess sich nicht holen, dann
-    // gilt die Rechnung in der Handelswaehrung. quellen: die Nennung der Kurse der EZB, wenn sie die Reihe lieferte.
+    // Conversion of the value history from the trading currency into the display currency (leverage simulator): reihe = value of one unit of the
+    // trading currency in the display currency per day, empty if same currency. fehlt: an exchange rate could not be fetched, then
+    // the calculation in the trading currency applies. quellen: the attribution of the ECB rates if it supplied the series.
     class HebelUmrechnung(val reihe: List<Pair<Long, Double>>, val quellen: List<app.tryfolio.engine.HebelSimulator.Zinsquelle>, val fehlt: Boolean)
 
     suspend fun hebelUmrechnung(handel: String, anzeige: String, abJahr: Int = 1999): HebelUmrechnung {
@@ -7067,7 +7067,7 @@ class AppState(
         val b = app.tryfolio.engine.ExchangeRates.hauptwaehrung(anzeige)
         if (a == b) return HebelUmrechnung(emptyList(), emptyList(), false)
         val quellen = ArrayList<app.tryfolio.engine.HebelSimulator.Zinsquelle>()
-        // Einheiten je Euro, Tag seit 1970; Euro selbst ist die Reihe null. Erst die EZB (seit 1999), sonst der Verlauf des Paars bei Yahoo.
+        // Units per euro, day since 1970; the euro itself is the series null. First the ECB (since 1999), otherwise the history of the pair at Yahoo.
         suspend fun reihe(w: String): List<Pair<Long, Double>>? {
             if (w == "EUR") return emptyList()
             val q = h.ezbKurs(w)
@@ -7084,12 +7084,12 @@ class AppState(
         return if (tage.isEmpty()) HebelUmrechnung(emptyList(), emptyList(), true) else HebelUmrechnung(tage, quellen.distinctBy { it.schluessel }, false)
     }
 
-    // Text einer freien Quelle, gekuerzt gespeichert und gueltigMs lang wiederverwendet; ohne Netz der letzte Stand.
+    // Text of a free source, stored truncated and reused for gueltigMs; without network the last state.
     internal suspend fun globusMarktText(
         schluessel: String, url: String, gueltigMs: Long, max: Int = 1_000_000, kuerzen: (String) -> String?,
     ): String? {
         val datei = app.tryfolio.plattform.SichereDatei(java.io.File(java.io.File(store.ordner, "globus-markt").apply { mkdirs() }, "$schluessel.txt"))
-        // FRED verbietet Speichern und Zwischenspeichern: kein Stand auf dem Geraet, ein frueher gespeicherter wird entfernt
+        // FRED forbids storing and caching: no state on the device, a previously stored one is removed
         if (app.tryfolio.engine.FredRegeln.istFred(url)) {
             withContext(Dispatchers.IO) { runCatching { java.io.File(java.io.File(store.ordner, "globus-markt"), "$schluessel.txt").delete() } }
             val text = runCatching {
@@ -7111,7 +7111,7 @@ class AppState(
         return klein
     }
 
-    // Wirtschaftsstruktur eines Landes (ISO alpha-3) aus den Weltbank-Reihen; fehlende Werte fehlen.
+    // Economic structure of a country (ISO alpha-3) from the World Bank series; missing values are missing.
     suspend fun globusStruktur(a3: String): app.tryfolio.engine.LaenderMarkt.Struktur {
         val werte = LinkedHashMap<app.tryfolio.engine.LaenderMarkt.Kennzahl, app.tryfolio.engine.Weltbank.Wert>()
         val ueblich = HashMap<app.tryfolio.engine.LaenderMarkt.Kennzahl, Int?>()
@@ -7125,8 +7125,8 @@ class AppState(
         return app.tryfolio.engine.LaenderMarkt.Struktur(werte, ueblich)
     }
 
-    // Zinsprojektionen der Fed: Sitzung, die juenger ist als die bekannte, von der Seite der Federal Reserve. Der
-    // Sitzungskalender wird einen Tag gespeichert, eine gelesene Seite ein Jahr; null ohne neue Sitzung oder ohne Antwort.
+    // Fed rate projections: a meeting newer than the known one, from the Federal Reserve's page. The
+    // meeting calendar is stored for one day, a read page for one year; null without a new meeting or without a response.
     suspend fun fedPunkteNeu(bekannt: java.time.LocalDate): app.tryfolio.engine.FedPunkte.Sitzung? {
         val fp = app.tryfolio.engine.FedPunkte
         val name = globusMarktText("fed-kalender", fp.KALENDER, 24 * 3_600_000L) { fp.neuesteSeite(it)?.second } ?: return null
@@ -7137,14 +7137,14 @@ class AppState(
         return fp.lesen(text)?.sitzungen?.firstOrNull()
     }
 
-    // Tageswerte des Leitzinses eines BIS-Gebiets seit dem Ende der gebuendelten Reihe (ein Tag gespeichert); null ohne Antwort.
+    // Daily values of the policy rate of a BIS area since the end of the bundled series (stored for one day); null without a response.
     suspend fun globusLeitzinsTage(gebiet: String, reihe: app.tryfolio.engine.Leitzins.Reihe): List<Pair<java.time.LocalDate, Double>>? {
         val lz = app.tryfolio.engine.Leitzins
         return globusMarktText("bis-tage-$gebiet-${reihe.bis}", lz.adresse(gebiet, reihe), 24 * 3_600_000L, 400_000) { lz.tageKuerzen(it, gebiet) }
             ?.let { lz.tageLesen(it, gebiet) }?.takeIf { it.isNotEmpty() }
     }
 
-    // Markt eines Landes: Leitzins (BIS, ein Tag gespeichert), Rendite der Zehnjaehrigen, Waehrung und Laender-ETF.
+    // Market of a country: policy rate (BIS, stored for one day), ten-year yield, currency and country ETF.
     suspend fun globusMarkt(a2: String): app.tryfolio.engine.LaenderMarkt.Markt = kotlinx.coroutines.coroutineScope {
         val tag = 24 * 3_600_000L
         suspend fun <T> sicher(block: suspend () -> T?): T? = runCatching { block() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
@@ -7169,7 +7169,7 @@ class AppState(
                 }
             }
         }
-        // Waehrung zur Heimatwaehrung des Nutzers (wie "Wert der Waehrung"), gerechnet aus den Euro-Kursen beider
+        // Currency against the user's home currency (as in "Wert der Waehrung"), calculated from the euro rates of both
         val lm = app.tryfolio.engine.LaenderMarkt
         val landCode = lm.waehrungsCode(a2)
         val gegen = lm.vergleichsCode(landCode, lm.waehrungsCode(app.tryfolio.engine.Regionen.aktuell))
@@ -7180,7 +7180,7 @@ class AppState(
         val tagesKurse = async { if (etfs.isEmpty()) emptyMap() else sicher { market.kurseRoh(etfs.map { it.symbol }) }.orEmpty() }
         val r = reihen.await()
         val q = tagesKurse.await()
-        // Fehlt eine der noetigen Reihen, gibt es keinen Kurs
+        // If one of the required series is missing, there is no rate
         val kurse = if (gegen == null || waehrungen.any { r[lm.kursSymbol(it)] == null || !lm.plausibel(r[lm.kursSymbol(it)]) }) emptyList()
         else lm.kreuzkurs(landCode?.takeIf { it != "EUR" }?.let { r[lm.kursSymbol(it)] }, gegen.takeIf { it != "EUR" }?.let { r[lm.kursSymbol(it)] })
         app.tryfolio.engine.LaenderMarkt.Markt(
@@ -7197,9 +7197,9 @@ class AppState(
         )
     }
 
-    // [Globus Trend und Ebenen]
+    // [Globe trend and layers]
 
-    // Fruehindikator (OECD CLI) je Land: DBnomics, bei altem Stand zusaetzlich FRED; ein Tag in globus-cli.json gespeichert.
+    // Leading indicator (OECD CLI) per country: DBnomics, additionally FRED if the state is old; stored for one day in globus-cli.json.
     private val cliDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "globus-cli.json")) }
     private val cliLock = kotlinx.coroutines.sync.Mutex()
     @Volatile private var cliStand: app.tryfolio.engine.Fruehindikator.Datensatz? = null
@@ -7216,9 +7216,9 @@ class AppState(
         }
         cliStand = alt
         val monat = java.time.YearMonth.now(java.time.ZoneOffset.UTC)
-        // [Speicher] Der grosse Abruf der OECD-Zahlen (DBnomics, JSON mit allen Laendern) gilt einen Tag und wird gespeichert, auch wenn FRED noch
-        // neuere Monate hat. Nur die FRED-Werte (Bedingungen: nicht speichern) kommen bei jedem Aufruf frisch dazu und bleiben nie liegen.
-        // Frueher blieb dann gar nichts gespeichert, und jedes Oeffnen des Globus holte und las beide Quellen neu.
+        // [Speicher] The big fetch of the OECD numbers (DBnomics, JSON with all countries) is valid for one day and is stored, even if FRED still has
+        // newer months. Only the FRED values (terms: do not store) are added fresh on every call and never stay lying around.
+        // Previously nothing at all stayed stored then, and every opening of the globe fetched and read both sources again.
         var basis = alt
         if (fi.veraltet(alt, jetzt) && jetzt - cliFehlerAm >= 3_600_000L) {
             val karte = globusKarte() ?: return@withLock alt
@@ -7244,12 +7244,12 @@ class AppState(
             }
         }
         if (laender == null) { cliFehlerAm = jetzt; return@withLock alt }
-        // Mit Werten von FRED bleibt der Stand weder im Speicher noch auf dem Geraet
+        // With values from FRED the state stays neither in memory nor on the device
         if (ausFred) return@withLock app.tryfolio.engine.Fruehindikator.Datensatz(jetzt, laender)
         basis
     }
 
-    // Wirtschaftsstimmung (ESI) der EU-Laender, Eurostat; ein Tag in globus-esi.json gespeichert. Schluessel: alpha-2.
+    // Economic sentiment (ESI) of the EU countries, Eurostat; stored for one day in globus-esi.json. Key: alpha-2.
     private val esiDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "globus-esi.json")) }
     private val esiLock = kotlinx.coroutines.sync.Mutex()
     @Volatile private var esiStand: app.tryfolio.engine.Fruehindikator.Datensatz? = null
@@ -7273,9 +7273,9 @@ class AppState(
         neu
     }
 
-    // US-Rezessionszeichen von FRED (Zinskurve, Sahm-Regel, Wahrscheinlichkeit). FRED verbietet das Speichern und
-    // Zwischenspeichern: bei jedem Aufruf neu, nichts im Speicher und nichts auf dem Geraet (eine fruehere Datei wird
-    // entfernt). Nach einem Fehlschlag ruht der Abruf eine Stunde.
+    // US recession signs from FRED (yield curve, Sahm rule, probability). FRED forbids storing and
+    // caching: fetched anew on every call, nothing in memory and nothing on the device (an earlier file is
+    // removed). After a failure the fetch rests for one hour.
     @Volatile private var rezFehlerAm = 0L
 
     fun rezessionGespeichert(): app.tryfolio.engine.WeltRezession.Daten? = null
@@ -7295,8 +7295,8 @@ class AppState(
 
     // [Globus Risiken]
 
-    // Abrufe fuer den Abschnitt Risiken: je Quelle eine Datei risiken/<name>.json ("<Abrufzeit in ms>\n<Inhalt>"), Inhalt ist der
-    // schon gelesene Stand. Ohne Netz oder bei Fehlern der letzte Stand; nach einem Fehlschlag erst nach fehlerPauseMs wieder.
+    // Fetches for the risks section: one file per source risiken/<name>.json ("<Abrufzeit in ms>\n<Inhalt>"), the content is the
+    // already read state. Without network or on errors the last state; after a failure again only after fehlerPauseMs.
     private val risikoLocks = ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
     private val risikoFehlerAm = ConcurrentHashMap<String, Long>()
     private val risikoBuendelStand = ConcurrentHashMap<String, Any>()
@@ -7315,7 +7315,7 @@ class AppState(
         if (jetzt - (risikoFehlerAm[name] ?: 0L) < fehlerPauseMs) return@withLock altStand
         val text = runCatching { stimmungNetz.anfrage(adresse, kopf, max = max).takeIf { it.ok }?.text }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         val neu = text?.let { t -> withContext(Dispatchers.Default) { lesen(t, jetzt) } }
-        // Antwort da, aber nicht lesbar: Formaenderung der Quelle (DRIFT) und der Inhalt gilt nicht als frisch geholt
+        // Response there but not readable: format change at the source (DRIFT) and the content does not count as freshly fetched
         if (text != null) app.tryfolio.market.Quellen.inhaltGelesen("risiko-$name", neu != null)
         if (text != null && neu == null) app.tryfolio.engine.Quellenbuendel.quelleZu(adresse.substringAfter("://").substringBefore('/'))?.let { app.tryfolio.market.Quellen.drift(it) }
         if (neu == null) { risikoFehlerAm[name] = jetzt; return@withLock altStand }
@@ -7328,7 +7328,7 @@ class AppState(
         app.tryfolio.engine.Reisehinweise.UsStand.serializer(), lesen = app.tryfolio.engine.Reisehinweise::usLesen,
     )
 
-    // Auswaertiges Amt: ein Versuch am Tag. Antwortet die Schnittstelle mit der Bot-Pruefung, bleibt es beim Link (null).
+    // Auswaertiges Amt (German Foreign Office): one attempt per day. If the interface answers with the bot check, it stays with the link (null).
     suspend fun risikoAa() = risikoHolen(
         "aa-reisewarnungen", app.tryfolio.engine.Reisehinweise.US_GUELTIG_MS, app.tryfolio.engine.Reisehinweise.AA_ADRESSE, 2_000_000,
         app.tryfolio.engine.Reisehinweise.AaStand.serializer(), fehlerPauseMs = 24 * 3_600_000L, lesen = app.tryfolio.engine.Reisehinweise::aaLesen,
@@ -7354,14 +7354,14 @@ class AppState(
         app.tryfolio.engine.Wahlen.Stand.serializer(),
     ) { t, jetzt -> app.tryfolio.engine.Kreditratings.wikitext(t)?.let { app.tryfolio.engine.Wahlen.lesen(it, jetzt) } }
 
-    // Gebuendelte Dateien (assets/globus), einmal gelesen.
+    // Bundled files (assets/globus), read once.
     suspend fun risikoSanktionenListe(): app.tryfolio.engine.Sanktionen.Liste? = risikoBuendel("sanktionen.json") { app.tryfolio.engine.Sanktionen.listeLesen(it) }
     suspend fun risikoKonflikte(): app.tryfolio.engine.Konflikte.Stand? = risikoBuendel("konflikte.json") { app.tryfolio.engine.Konflikte.lesen(it) }
 
-    // [Globus Gesamtbild 0.73] Zahlen des Gesamtbilds, die nicht aus dem IWF kommen, je Land (alpha-3): Lebenserwartung und
-    // Regierungsfuehrung (Weltbank, je eine Woche gespeichert), Konflikte und Sanktionen (gebuendelt), Reisehinweise der
-    // USA (ein Tag gespeichert). Zuerst steht der gebuendelte Teil, danach kommt der Rest dazu; ohne Netz gilt der letzte
-    // gespeicherte Stand der Quellen. `zwischen` meldet jeden Zwischenstand.
+    // [Globus Gesamtbild 0.73] Numbers of the overall picture that do not come from the IMF, per country (alpha-3): life expectancy and
+    // governance (World Bank, each stored for one week), conflicts and sanctions (bundled), US
+    // travel advisories (stored for one day). First the bundled part is there, then the rest is added; without network the last
+    // stored state of the sources applies. `zwischen` reports every intermediate state.
     @Volatile private var gesamtZusatzStand: Map<String, app.tryfolio.engine.GlobusGesamt.Zusatz>? = null
     @Volatile private var gesamtZusatzUm = 0L
 
@@ -7397,7 +7397,7 @@ class AppState(
                 } ?: 0,
             )
         }
-        // Erst der gebuendelte Teil, falls noch nichts da ist
+        // First the bundled part, if nothing is there yet
         if (gesamtZusatzStand == null) {
             val vorab = withContext(Dispatchers.Default) { bauen(emptyMap(), null, null) }
             gesamtZusatzStand = vorab
@@ -7412,7 +7412,7 @@ class AppState(
         }
         val fertig = withContext(Dispatchers.Default) { bauen(wgi, leben, us) }
         gesamtZusatzStand = fertig
-        // Fehlt ein Teil, kommt der naechste Aufruf wieder an die Quellen
+        // If a part is missing, the next call goes to the sources again
         if (wgi.values.any { it != null } && leben != null && us != null) gesamtZusatzUm = jetzt
         zwischen(fertig)
         return fertig
@@ -7427,9 +7427,9 @@ class AppState(
     }
 
     // [Globus Unternehmen]
-    // Landesdaten, Wikipedia-Auszug und groesste Unternehmen eines Landes (Laenderblatt). Gebuendelt: assets/globus/
-    // laenderdaten.json, wiki-wirtschaft.json, firmen.json, firmen-privat.json. Live: Wikipedia-Zusammenfassung (eine Woche
-    // gespeichert) und Boersenwerte (15 Minuten).
+    // Country data, Wikipedia excerpt and largest companies of a country (country sheet). Bundled: assets/globus/
+    // laenderdaten.json, wiki-wirtschaft.json, firmen.json, firmen-privat.json. Live: Wikipedia summary (stored
+    // for one week) and market capitalizations (15 minutes).
     private val globusJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private val globusAssets = ConcurrentHashMap<String, String>()
     private fun globusAsset(name: String): String = globusAssets.getOrPut(name) {
@@ -7440,9 +7440,9 @@ class AppState(
     private val globusStaat by lazy { app.tryfolio.engine.LaenderFirmen.staatSymbole(globusAsset("firmen.json")) }
     private val globusPrivat by lazy { app.tryfolio.engine.LaenderFirmen.privat(globusAsset("firmen-privat.json")) }
 
-    // Landesdaten (Stand-Datum, Eintrag des Landes) in der Sprache der App; null ohne Eintrag.
-    // [Ruckeln] Die Datei wird je Sprache einmal gelesen: Abschnitte, die beim Rollen neu ins Bild kommen, rufen das bei jedem
-    // Eintritt auf; das Lesen aller Laender gehoert nicht in den Hauptfaden.
+    // Country data (reference date, entry of the country) in the app's language; null without an entry.
+    // [Ruckeln] The file is read once per language: sections that newly come into view while scrolling call this on every
+    // entry; reading all countries does not belong on the main thread.
     private val globusLaenderdatenStand = ConcurrentHashMap<Boolean, app.tryfolio.engine.LaenderDaten.Datei>()
 
     fun globusLandesdaten(a2: String): Pair<String, app.tryfolio.engine.LaenderDaten.Eintrag>? {
@@ -7451,33 +7451,33 @@ class AppState(
             ?: app.tryfolio.engine.LaenderDaten.lesen(globusAsset("laenderdaten.json"), deutsch)?.also { globusLaenderdatenStand[deutsch] = it }
             ?: return null
         val e = roh.laender[a2] ?: return null
-        // Die Alterung (Stand-Zusatz bei Personen) haengt von der Uhrzeit ab und wirkt je Eintrag: nur den einen Eintrag umrechnen
+        // The aging (date suffix for persons) depends on the time of day and applies per entry: convert only the one entry
         val d = app.tryfolio.engine.LaenderDaten.gealtert(app.tryfolio.engine.LaenderDaten.Datei(roh.stand, mapOf(a2 to e)), deutsch, app.tryfolio.engine.Uhr.jetzt())
         return d.laender[a2]?.let { d.stand to it }
     }
 
-    // Wikipedia-Auszug zur Wirtschaft eines Landes: Titel des Artikels, Auszug (auf etwa 600 Zeichen gekuerzt), Adresse des
-    // Artikels und Adresse des Laenderartikels; null ohne Titel oder ohne Antwort und ohne gespeicherten Stand.
+    // Wikipedia excerpt on a country's economy: title of the article, excerpt (truncated to about 600 characters), address of the
+    // article and address of the country article; null without a title or without a response and without a stored state.
     @kotlinx.serialization.Serializable
     data class GlobusWiki(val titel: String, val text: String, val artikel: String, val landTitel: String, val landArtikel: String)
 
     private val globusWikiStand = ConcurrentHashMap<String, Pair<Long, GlobusWiki?>>()
 
-    // [0.78] Reihenfolge: eigener Wirtschaftsartikel in der Sprache der App, sonst der Abschnitt Wirtschaft des
-    // Laenderartikels, sonst kein Text (dann bleibt nur der Verweis auf den Laenderartikel). Leitet der Wirtschaftsartikel
-    // auf den Laenderartikel weiter, zaehlt er als fehlend.
-    // [0.88] Deutsch und nichts Deutsches gefunden: dieselbe Reihenfolge noch einmal mit den englischen Artikeln
-    // (Wirtschaftsartikel, dann Abschnitt Economy des Laenderartikels). Ohne Antwort (kein Netz, 403, 429) kein Rueckfall.
+    // [0.78] Order: own economy article in the app's language, otherwise the economy section of the
+    // country article, otherwise no text (then only the link to the country article remains). If the economy article redirects
+    // to the country article, it counts as missing.
+    // [0.88] German and nothing German found: the same order once more with the English articles
+    // (economy article, then the Economy section of the country article). Without a response (no network, 403, 429) no fallback.
     suspend fun globusWiki(a2: String): GlobusWiki? {
         val ld = app.tryfolio.engine.LaenderDaten
         val deutsch = settingsFlow.value.sprache == Lang.DE
         val asset = globusAsset("wiki-wirtschaft.json")
         val titel = ld.wikiTitelEigen(asset, a2, deutsch) ?: return null
-        // Rueckfall nur mit englischen Titeln (ein deutscher Laenderartikel waere schon in der ersten Stufe gelesen)
+        // Fallback only with English titles (a German country article would already have been read in the first stage)
         val englisch = if (deutsch) ld.wikiTitelEigen(asset, a2, false)?.let { e -> e.copy(land = e.land?.takeIf { it.sprache == "en" }) } else null
         val land = titel.land
         if (titel.wirtschaft == null && land == null && englisch?.wirtschaft == null && englisch?.land == null) return null
-        // d2_: seit 0.88 mit englischem Rueckfall, gespeicherte leere Staende der deutschen Fassung zaehlen nicht mehr
+        // d2_: since 0.88 with English fallback, stored empty states of the German version no longer count
         val schluessel = (if (deutsch) "d2_" else "e_") + a2
         val jetzt = System.currentTimeMillis()
         globusWikiStand[schluessel]?.takeIf { jetzt - it.first < ld.GUELTIG_MS }?.let { return it.second }
@@ -7487,18 +7487,18 @@ class AppState(
         if (alt != null && jetzt - alt.abgerufen < ld.GUELTIG_MS) return alt.wiki.also { globusWikiStand[schluessel] = alt.abgerufen to it }
         val landTitel = land?.titel.orEmpty()
         val landArtikel = land?.let { ld.artikelAdresse(it.sprache, it.titel) }.orEmpty()
-        // Eine Stufe: Wirtschaftsartikel, sonst Abschnitt des Laenderartikels. Hoechstens ein Abruf je Seite.
-        // Ergebnis: der Text, Nichts (bestaetigt keiner) oder Abbruch (keine Antwort: alter Stand, nichts speichern)
+        // One stage: economy article, otherwise section of the country article. At most one fetch per page.
+        // Result: the text, Nichts (confirmed none) or Abbruch (no response: old state, store nothing)
         class Stufe(val wiki: GlobusWiki?, val abbruch: Boolean)
         suspend fun stufe(t: app.tryfolio.engine.LaenderDaten.WikiTitel): Stufe {
             val l = t.land
             var neu: GlobusWiki? = null
             t.wirtschaft?.let { w ->
                 val antwort = runCatching { stimmungNetz.anfrage(ld.auszugAdresse(w.sprache, w.titel), max = 400_000) }.getOrNull()
-                // Ohne Verbindung bleibt der alte Stand; eine fehlende Seite (404) fuehrt zum Abschnitt des Laenderartikels
+                // Without a connection the old state stays; a missing page (404) leads to the section of the country article
                 if (antwort == null || antwort.code == 0 || antwort.code >= 500 || antwort.code == 429 || antwort.code == 403) return Stufe(null, true)
                 val text = antwort.text?.takeIf { antwort.ok }
-                // Eine Fehlerseite statt der Daten ersetzt den alten Stand nicht
+                // An error page instead of the data does not replace the old state
                 if (app.tryfolio.engine.Abrufgedaechtnis.htmlStattDaten(text)) return Stufe(null, true)
                 val auszug = text?.let { ld.auszug(it) }
                 if (auszug != null && ld.istWirtschaftsartikel(ld.auszugTitel(text), w.titel, l?.titel)) {
@@ -7518,7 +7518,7 @@ class AppState(
         if (gefunden.wiki == null && englisch != null && (englisch.wirtschaft != null || englisch.land != null)) {
             val en = stufe(englisch)
             if (en.abbruch) return alt?.wiki
-            // Der Verweis auf den Laenderartikel bleibt der der App-Sprache (steht auch ohne Text)
+            // The link to the country article stays that of the app language (is there even without text)
             gefunden = en
         }
         val ergebnis = gefunden.wiki ?: GlobusWiki("", "", "", landTitel, landArtikel)
@@ -7530,26 +7530,26 @@ class AppState(
     @kotlinx.serialization.Serializable
     private class GlobusWikiSpeicher(val abgerufen: Long, val wiki: GlobusWiki)
 
-    // Gelistete Firmen eines Landes: Rangliste (zehn groesste nach Boersenwert in Euro), die Branchenanteile und ob die
-    // Boersenwerte fehlen (dann steht die Reihenfolge des Buendels). Kurse 15 Minuten zwischengespeichert.
+    // Listed companies of a country: ranking (ten largest by market capitalization in euros), the sector shares and whether the
+    // market capitalizations are missing (then the order of the bundle is shown). Prices cached for 15 minutes.
     data class GlobusFirmen(
         val zeilen: List<app.tryfolio.engine.LaenderFirmen.Zeile>,
         val branchen: List<app.tryfolio.engine.LaenderFirmen.Anteil>?,
         val branchenFirmen: Int,
         val ohneWerte: Boolean,
-        // Boersen, von deren Seiten Werte der angezeigten Zeilen stammen (Quellenzeile)
+        // Exchanges whose pages the values of the displayed rows come from (source line)
         val quellen: List<String> = emptyList(),
-        // Woher die angezeigten Werte kommen: Yahoo Finance, Moskauer Boerse, Wikidata/Wikipedia (Wert mit Jahr)
+        // Where the displayed values come from: Yahoo Finance, Moscow Exchange, Wikidata/Wikipedia (value with year)
         val yahoo: Boolean = false,
         val moex: Boolean = false,
         val wikidata: Boolean = false,
-        // Gesamter Boersenwert der Boerse in Euro und Name der Boerse, wenn die selbst geladene Seite nur einen Gesamtwert zeigt
+        // Total market capitalization of the exchange in euros and name of the exchange, if the self-loaded page shows only a total value
         val gesamt: Pair<Double, String>? = null,
     )
 
     private val globusFirmenStand = ConcurrentHashMap<String, Pair<Long, GlobusFirmen>>()
 
-    // [0.78] Zuletzt geladener Stand ohne Abruf (auch aelter als die Frist), damit ein wiederkehrendes Blatt sofort vollstaendig ist
+    // [0.78] Last loaded state without fetching (even older than the time limit), so that a returning sheet is complete at once
     fun globusFirmenGemerkt(a2: String): GlobusFirmen? = globusFirmenStand[a2]?.second
 
     fun globusWikiGemerkt(a2: String): GlobusWiki? = globusWikiStand[(if (settingsFlow.value.sprache == Lang.DE) "d2_" else "e_") + a2]?.second
@@ -7566,9 +7566,9 @@ class AppState(
         val q = runCatching { market.snapshot(kandidaten.map { it.symbol }.filter { it.isNotBlank() }, 15 * 60_000L) }.getOrDefault(emptyMap())
         val kurse = HashMap<String, app.tryfolio.engine.LaenderFirmen.Kurs>()
         for (k in kandidaten) q[k.symbol]?.takeIf { it.marketCap > 0 }?.let { kurse[k.schluessel] = app.tryfolio.engine.LaenderFirmen.Kurs(it.marketCap, it.takeIf { x -> x.prevClose > 0 }?.sitzungPct, kgv = it.peRatio.takeIf { x -> x > 0 }) }
-        // Firmen ohne Yahoo-Kuerzel: Boersenwert von der Moskauer Boerse (live), sonst aus Wikidata mit Jahr, in Euro
+        // Companies without a Yahoo symbol: market capitalization from the Moscow Exchange (live), otherwise from Wikidata with year, in euros
         val ohneKuerzel = kandidaten.filter { it.symbol.isBlank() }
-        // Woher der Wert einer Zeile stammt (Schluessel der Kursliste): Name der Boerse, "moex" fuer die Moskauer Boerse
+        // Where the value of a row comes from (keys of the price list): name of the exchange, "moex" for the Moscow Exchange
         val kurseQuelle = HashMap<String, String>()
         if (ohneKuerzel.isNotEmpty()) {
             val moex = if (ohneKuerzel.any { it.kennung.isNotBlank() && !it.kennung.contains(':') }) globusMoex() else null
@@ -7583,8 +7583,8 @@ class AppState(
                 }
             }
         }
-        // Boersen mit eigener Seite: Colombo, Karatschi, Casablanca, BRVM, Uganda, Zagreb, Ljubljana, Vietnam (HOSE, HNX, UPCoM), Zypern, Trinidad,
-        // Baku, Lima, Kasachstan (ein Abruf je Tag bzw. mehrere nacheinander), Dhaka und Chittagong (je Firmenseite)
+        // Exchanges with their own page: Colombo, Karachi, Casablanca, BRVM, Uganda, Zagreb, Ljubljana, Vietnam (HOSE, HNX, UPCoM), Cyprus, Trinidad,
+        // Baku, Lima, Kazakhstan (one fetch per day or several in succession), Dhaka and Chittagong (per company page)
         val extras = ArrayList<app.tryfolio.engine.LaenderFirmen.Kandidat>()
         val neu = ArrayList<Triple<app.tryfolio.engine.Boersenfeeds.Notierung, Double, String>>()
         suspend fun verarbeite(feed: List<app.tryfolio.engine.Boersenfeeds.Notierung>, quelle: String) {
@@ -7602,7 +7602,7 @@ class AppState(
             val feed = globusFeed(feedQuelle, kandidaten)?.filter { it.land == a2 }.orEmpty()
             if (feed.isNotEmpty()) verarbeite(feed, feedQuelle.name)
         }
-        // Selbstabruf: Seiten, die die Person selbst im Browser der App geoeffnet und uebernommen hat (eine Woche gueltig)
+        // Self-fetch: pages the person opened and adopted themselves in the app's browser (valid for one week)
         val selbstLink = app.tryfolio.engine.Boersenlinks.selbstFuer(a2)
         var gesamt: Pair<Double, String>? = null
         if (selbstLink != null) globusSelbstStand(a2)?.let { s ->
@@ -7625,13 +7625,13 @@ class AppState(
                 for (k in kandidaten) if (bd[k.kennung] != null) kurseQuelle[k.schluessel] = if (k.kennung.startsWith("CSE:")) bf.CHITTAGONG_NAME else bf.DHAKA_NAME
             }
         }
-        // Malta: monatlich gebuendelt (Stand Monatsende), siehe kurseQuelle in der ersten Schleife
+        // Malta: bundled monthly (as of month end), see kurseQuelle in the first loop
         val alle = kandidaten + extras
         val e = withContext(Dispatchers.Default) {
             val isin = alle.mapNotNull { k -> k.symbol.takeIf { it.isNotBlank() }?.let { s -> isinFor(s).takeIf { it.isNotBlank() }?.let { s to it } } }.toMap()
             val zeilen = lf.rangliste(a2, alle, kurse, isin = isin)
             val branchen = lf.branchen(a2, alle, kurse, isin)
-            // Quellenzeile nur aus den angezeigten Zeilen: Boersen, Yahoo, Moskauer Boerse, Wikidata
+            // Source line only from the displayed rows: exchanges, Yahoo, Moscow Exchange, Wikidata
             val mit = zeilen.filter { it.boersenwert != null }
             val quellen = mit.mapNotNull { kurseQuelle[it.kandidat.schluessel]?.takeIf { s -> s != "moex" } }.distinct()
             GlobusFirmen(
@@ -7642,12 +7642,12 @@ class AppState(
                 gesamt = gesamt,
             )
         }
-        // Ohne Netz nicht zwischenspeichern, damit der naechste Versuch neu fragt
+        // Do not cache without network, so that the next attempt asks again
         if (q.isNotEmpty() || kandidaten.none { it.symbol.isNotBlank() }) globusFirmenStand[a2] = jetzt to e
         return e
     }
 
-    // Wechselkurse (Einheiten je Euro) fuer die genannten ISO-Codes: die der Kursabfrage, fehlende als Yahoo-Paare EURxxx=X, eine Stunde gespeichert.
+    // Exchange rates (units per euro) for the given ISO codes: those of the price query, missing ones as Yahoo pairs EURxxx=X, stored for one hour.
     private val globusFxStand = ConcurrentHashMap<String, Pair<Long, Double>>()
 
     private suspend fun globusFx(codes: Set<String>): Map<String, Double> {
@@ -7668,9 +7668,9 @@ class AppState(
         return aus
     }
 
-    // Selbstabruf einer Boersenseite: Die Person hat die Seite im Browser der App geladen (und eine Pruefung selbst geloest) und uebernimmt sie;
-    // der SeitenLeser liest Tabelle oder Gesamtwert, das Ergebnis steht eine Woche in globus/selbst_<land>.txt. Rueckgabe: Zahl der gelesenen Firmen,
-    // -1 ohne jeden Wert (weder Firmen noch Gesamtwert).
+    // Self-fetch of an exchange page: the person loaded the page in the app's browser (and solved a check themselves) and adopts it;
+    // the SeitenLeser reads the table or total value, the result is kept for one week in globus/selbst_<land>.txt. Returns: number of companies read,
+    // -1 without any value (neither companies nor total value).
     suspend fun globusSelbstUebernehmen(a2: String, html: String): Int {
         val link = app.tryfolio.engine.Boersenlinks.selbstFuer(a2) ?: return -1
         val e = withContext(Dispatchers.Default) {
@@ -7691,12 +7691,12 @@ class AppState(
         return e.takeIf { System.currentTimeMillis() - zeit < app.tryfolio.engine.Boersenlinks.SELBST_GUELTIG_MS }
     }
 
-    // Boersenwerte der Moskauer Boerse (ISS, ohne Anmeldung): ein Abruf fuer alle Aktien, ein Tag in globus/moex.txt gespeichert
-    // (erste Zeile Zeitpunkt, dann die Antwort); ohne Netz der letzte Stand.
+    // Market capitalizations from the Moscow Exchange (ISS, without login): one fetch for all stocks, stored for one day in globus/moex.txt
+    // (first line timestamp, then the response); without network the last state.
     @Volatile private var globusMoexStand: Pair<Long, Map<String, Double>>? = null
 
-    // [0.78] Name einer Firma mit Kuerzel einer weiteren Kursquelle ("MOEX:GAZP") aus der Firmenliste des Laenderblatts;
-    // null fuer jedes andere Kuerzel. Steht auch da, wenn die Kursquelle nicht antwortet.
+    // [0.78] Name of a company with a symbol of a further price source ("MOEX:GAZP") from the company list of the country sheet;
+    // null for every other symbol. Is there even if the price source does not respond.
     fun firmenListeName(symbol: String): String? {
         val (_, kennung) = app.tryfolio.market.KursQuellen.teile(symbol) ?: return null
         return globusBuendel.entries.firstNotNullOfOrNull { (a2, liste) ->
@@ -7704,8 +7704,8 @@ class AppState(
         }
     }
 
-    // [0.73] Suche in der Firmenliste des Laenderblatts: Firmen mit Kuerzel an einer weiteren Kursquelle (russische Firmen an der
-    // Moskauer Boerse), die die Boersenabfrage mit lateinischen Namen nicht findet.
+    // [0.73] Search in the company list of the country sheet: companies with a symbol at a further price source (Russian companies on the
+    // Moscow Exchange) that the exchange query does not find with Latin names.
     fun firmenListeSuche(text: String): List<app.tryfolio.market.MarketApi.SearchHit> {
         val q = text.trim()
         if (q.length < 2) return emptyList()
@@ -7718,7 +7718,7 @@ class AppState(
         }.distinctBy { it.symbol }.take(6)
     }
 
-    // [0.73] Firmenangaben aus Wikidata je Name, 30 Tage in globus/firma_wd.json gespeichert (auch "nichts gefunden").
+    // [0.73] Company details from Wikidata per name, stored for 30 days in globus/firma_wd.json (also "nothing found").
     @kotlinx.serialization.Serializable
     class FirmaWdEintrag(val z: Long = 0L, val a: app.tryfolio.market.FirmaWikidata.Angaben? = null)
 
@@ -7734,10 +7734,10 @@ class AppState(
             g?.let { runCatching { globusJson.decodeFromString(firmaWdListe, it) }.getOrNull() }?.let { firmaWdStand.putAll(it) }
         }
         val sprache = if (settingsFlow.value.sprache == Lang.DE) "de" else "en"
-        // v2: Sitz als Ort statt Gebaeude, Staat nicht als Muttergesellschaft (aeltere gemerkte Stande gelten nicht mehr)
+        // v2: headquarters as a place instead of a building, state not as parent company (older remembered states no longer apply)
         val schluessel = "v2|$sprache|$name"
         firmaWdStand[schluessel]?.takeIf { jetzt - it.z < 30 * 86_400_000L }?.let { return@withLock it.a }
-        // Ein Fehlschlag (kein Netz) wird nicht gespeichert; "nichts gefunden" schon
+        // A failure (no network) is not stored; "nothing found" is
         val netz = runCatching { market.firmaWikidata(name, sprache) }
         if (netz.isFailure) return@withLock null
         firmaWdStand[schluessel] = FirmaWdEintrag(jetzt, netz.getOrNull())
@@ -7745,8 +7745,8 @@ class AppState(
         netz.getOrNull()
     }
 
-    // Wikipedia-Auszug zu einer Firma nach ihrem Namen: Artikel in der Sprache der App, deutsch ohne deutschen Artikel der englische
-    // (market/WikiRueckfall.kt). sprache und artikel sagen, woher der Text kommt (Quellenanhang). Ein Abruf je Name und Sprache im Speicher.
+    // Wikipedia excerpt on a company by its name: article in the app's language, for German without a German article the English one
+    // (market/WikiRueckfall.kt). sprache and artikel say where the text comes from (source appendix). One fetch per name and language in memory.
     class FirmaAuszug(val text: String, val sprache: String, val artikel: String)
 
     private val firmaAuszugStand = ConcurrentHashMap<String, FirmaAuszug>()
@@ -7759,7 +7759,7 @@ class AppState(
         val wahl = app.tryfolio.market.WikiRueckfall.waehle(app.tryfolio.market.WikiRueckfall.reihe(deutsch)) { l ->
             val v = runCatching { market.wikiAuszugStand(l, name) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
                 ?: return@waehle app.tryfolio.market.WikiRueckfall.Versuch.unbekannt
-            // Weiterleitungen und Begriffsklaerungen liefern kurze oder allgemeine Texte: nur ein Auszug, der den Namen nennt
+            // Redirects and disambiguations deliver short or generic texts: only an excerpt that names the name
             val gut = v.wert?.first?.takeIf { it.length >= 60 && it.contains(name.substringBefore(' '), ignoreCase = true) }
             when (v.stand) {
                 app.tryfolio.market.WikiRueckfall.Stand.DA ->
@@ -7772,7 +7772,7 @@ class AppState(
             is app.tryfolio.market.WikiRueckfall.Wahl.Gefunden -> FirmaAuszug(wahl.wert, wahl.sprache, app.tryfolio.market.WikiRueckfall.artikelAdresse(wahl.sprache, name))
                 .also { firmaAuszugStand[schluessel] = it }
             is app.tryfolio.market.WikiRueckfall.Wahl.Nichts -> { firmaAuszugStand[schluessel] = firmaAuszugLeer; null }
-            // Ohne Antwort nichts merken: der naechste Aufruf fragt neu
+            // Without a response remember nothing: the next call asks again
             else -> null
         }
     }
@@ -7794,9 +7794,9 @@ class AppState(
         return neu
     }
 
-    // Tagesabruf einer Boersenseite: ein Abruf (oder bei mehrstufigen Quellen mehrere nacheinander), ein Tag in globus/feed_<id>.txt gespeichert
-    // (Zeitpunkt, Semikolon, Notierungen), ohne Netz der letzte Stand. Gleichzeitige Abrufe derselben Quelle teilen sich eine Sperre.
-    // Ist eine mehrstufige Quelle erst teilweise geladen (Lima), gilt der Stand nur 15 Minuten.
+    // Daily fetch of an exchange page: one fetch (or several in succession for multi-step sources), stored for one day in globus/feed_<id>.txt
+    // (timestamp, semicolon, quotes), without network the last state. Concurrent fetches of the same source share a lock.
+    // If a multi-step source is only partly loaded (Lima), the state is valid for only 15 minutes.
     private val globusFeedStand = ConcurrentHashMap<String, Pair<Long, List<app.tryfolio.engine.Boersenfeeds.Notierung>>>()
     private val globusFeedLocks = ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
 
@@ -7851,13 +7851,13 @@ class AppState(
         neu
     }
 
-    // Einzelner Abruf einer Boerse fuer die mehrstufigen Quellen; null ohne Netz oder bei Fehlern
+    // Single fetch of an exchange for the multi-step sources; null without network or on errors
     private suspend fun globusHole(
         url: String, kopf: Map<String, String> = emptyMap(), formular: List<Pair<String, String>>? = null, methode: String? = null,
         json: String? = null, max: Int = 4_000_000,
     ): String? = runCatching { stimmungNetz.anfrage(url, kopf = kopf, formular = formular, max = max, methode = methode, json = json).takeIf { it.ok }?.text }.getOrNull()
 
-    // Aktienzahlen einer Boerse, einen Monat in globus/aktien_<id>.txt gespeichert (erste Zeile Zeitpunkt); ohne Netz der letzte Stand
+    // Share counts of an exchange, stored for one month in globus/aktien_<id>.txt (first line timestamp); without network the last state
     private suspend fun globusAktienzahlen(id: String, hole: suspend () -> List<app.tryfolio.engine.BoersenfeedsMehr.Aktie>?): List<app.tryfolio.engine.BoersenfeedsMehr.Aktie>? {
         val bm = app.tryfolio.engine.BoersenfeedsMehr
         val jetzt = System.currentTimeMillis()
@@ -7872,8 +7872,8 @@ class AppState(
         return neu
     }
 
-    // Zagreb und Ljubljana: Aktienzahl (securities, ein Monat) mal Schlusskurs (price-list). Der letzte Handelstag und der davor, damit
-    // Aktien ohne Handel am letzten Tag nicht fehlen; ein Tag ohne Liste (Wochenende, Feiertag) wird uebersprungen.
+    // Zagreb and Ljubljana: share count (securities, one month) times closing price (price-list). The last trading day and the one before, so that
+    // stocks without trading on the last day are not missing; a day without a list (weekend, holiday) is skipped.
     private suspend fun globusZseLjse(q: app.tryfolio.engine.Boersenfeeds.Quelle): Pair<List<app.tryfolio.engine.Boersenfeeds.Notierung>, Boolean>? {
         val bm = app.tryfolio.engine.BoersenfeedsMehr
         val zagreb = q.id == bm.ZAGREB.id
@@ -7891,7 +7891,7 @@ class AppState(
         return bm.malAnzahl(aktien, preise, if (zagreb) "ZSE" else "LJSE", "EUR", if (zagreb) "HR" else "SI") to true
     }
 
-    // Ho-Chi-Minh-Stadt: Aktienzahl (neun Seiten, ein Monat) mal Schlusskurs des letzten Handelstags (quote-report); Abrufe nacheinander
+    // Ho Chi Minh City: share count (nine pages, one month) times closing price of the last trading day (quote-report); fetches in succession
     private suspend fun globusHose(): Pair<List<app.tryfolio.engine.Boersenfeeds.Notierung>, Boolean>? {
         val bm = app.tryfolio.engine.BoersenfeedsMehr
         val aktien = globusAktienzahlen(bm.HOSE.id) {
@@ -7917,7 +7917,7 @@ class AppState(
         return bm.malAnzahl(aktien, preise, "HOSE", "VND", "VN") to true
     }
 
-    // Hanoi (HNX) und UPCoM: Emittentenliste mit Aktienzahl (ein Monat) und Kurse in acht Abrufen nach Anfangsbuchstaben, eine Sekunde Pause
+    // Hanoi (HNX) and UPCoM: issuer list with share count (one month) and prices in eight fetches by initial letter, one second pause
     private suspend fun globusHanoi(q: app.tryfolio.engine.Boersenfeeds.Quelle): Pair<List<app.tryfolio.engine.Boersenfeeds.Notierung>, Boolean>? {
         val bm = app.tryfolio.engine.BoersenfeedsMehr
         val hnx = q.id == bm.HNX.id
@@ -7936,9 +7936,9 @@ class AppState(
         return bm.hnxMalAnzahl(aktien, kurse, if (hnx) "HNX" else "UPCOM", "VN") to ganz
     }
 
-    // Lima: Kurse einmal (stock-quote/market), Aktienzahl je Emittent (issuers/<Code>, eine Sekunde Pause, hoechstens 15 je Aufruf, die Kandidaten
-    // des Landes zuerst, dann liquide Segmente nach Umsatz); die Emittenten stehen einen Monat in globus/emittenten_bvl.txt (erste Zeile Beginn).
-    // Zweiter Wert: alle Emittenten mit Kurs sind erfasst.
+    // Lima: prices once (stock-quote/market), share count per issuer (issuers/<Code>, one second pause, at most 15 per call, the candidates
+    // of the country first, then liquid segments by trading volume); the issuers are kept for one month in globus/emittenten_bvl.txt (first line start).
+    // Second value: all issuers with a price are covered.
     private val globusLimaLimit = 15
 
     private suspend fun globusLima(kandidaten: List<app.tryfolio.engine.LaenderFirmen.Kandidat>): Pair<List<app.tryfolio.engine.Boersenfeeds.Notierung>, Boolean>? {
@@ -7969,8 +7969,8 @@ class AppState(
         return bm.peruWerte(kurse, neu) to (offen.size <= globusLimaLimit)
     }
 
-    // Dhaka und Chittagong: je Firmenseite ein Abruf, nur fuer die ersten zehn Firmen mit Kuerzel ("DSE:ACI", "CSE:ICB") und nur, wenn
-    // der gespeicherte Wert aelter als ein Tag ist; nacheinander mit Pause, gespeichert in globus/bd.txt (Kuerzel, Taka, Zeitpunkt).
+    // Dhaka and Chittagong: one fetch per company page, only for the first ten companies with a symbol ("DSE:ACI", "CSE:ICB") and only if
+    // the stored value is older than one day; in succession with a pause, stored in globus/bd.txt (symbol, taka, timestamp).
     private val globusBdLock = kotlinx.coroutines.sync.Mutex()
 
     private suspend fun globusBangladesch(kandidaten: List<app.tryfolio.engine.LaenderFirmen.Kandidat>): Map<String, Double> = globusBdLock.withLock {
@@ -7997,11 +7997,11 @@ class AppState(
         stand.filter { (_, v) -> jetzt - v.second < 7 * tag }.mapValues { it.value.first }
     }
 
-    // Nicht gelistete Firmen eines Landes (von Hand geprueft) mit dem Stand-Datum der Datei.
+    // Unlisted companies of a country (checked by hand) with the reference date of the file.
     fun globusPrivateFirmen(a2: String): List<app.tryfolio.engine.LaenderFirmen.Privat> =
         globusPrivat[a2].orEmpty()
 
-    // Gibt es fuer das Land Kandidaten (Katalog oder Buendel)? Entscheidet, ob der Abschnitt beim Laden schon da ist.
+    // Are there candidates for the country (catalog or bundle)? Decides whether the section is already there while loading.
     fun globusHatFirmen(a2: String): Boolean =
         globusBuendel[a2]?.isNotEmpty() == true || app.tryfolio.market.Catalog.get().aktien.any { it.c == a2 } || app.tryfolio.engine.Boersenfeeds.quellenFuer(a2).isNotEmpty()
 
@@ -8009,21 +8009,21 @@ class AppState(
         Regex("\"stand\":\"([^\"]*)\"").find(globusAsset("firmen-privat.json"))?.groupValues?.get(1).orEmpty()
 
     // [Globus Mehr]
-    // Gebuendelte Datei (Steckbrief), einmal aus dem Asset gelesen.
+    // Bundled file (profile), read once from the asset.
     @Volatile private var mehrSteckbrief: Map<String, app.tryfolio.engine.LaenderZusatz.Steckbrief>? = null
 
-    // Daten, die das Geraet bei der Quelle holt und im Ordner der App speichert (Handel je Land, ND-GAIN, JODI)
+    // Data that the device fetches from the source and stores in the app's folder (trade per country, ND-GAIN, JODI)
     private val laufzeitNetz by lazy { MarketApi() }
     val ndGain by lazy { app.tryfolio.market.NdGainAbruf.Lader(java.io.File(store.ordner, "ndgain"), laufzeitNetz) { grosserAbrufErlaubt() } }
     val jodi by lazy { app.tryfolio.market.JodiAbruf.Lader(java.io.File(store.ordner, "jodi"), laufzeitNetz) { grosserAbrufErlaubt() } }
     private val handelLader by lazy { app.tryfolio.market.HandelAbruf.Lader(java.io.File(store.ordner, "handel"), laufzeitNetz) }
-    // Laenderrenditen seit 1870 (Jorda-Schularick-Taylor): die Anzeigen holen den Stand ueber HistorieJstAbruf.lader
+    // Country returns since 1870 (Jorda-Schularick-Taylor): the displays get the state via HistorieJstAbruf.lader
     private val tiLader = app.tryfolio.market.TiKorruptionAbruf.Lader(java.io.File(store.ordner, "ti")) { laufzeitNetz }
         .also { app.tryfolio.market.TiKorruptionAbruf.lader = it }
     private val jstLader = app.tryfolio.market.HistorieJstAbruf.Lader(java.io.File(store.ordner, "jst")) { laufzeitNetz }
         .also { app.tryfolio.market.HistorieJstAbruf.lader = it }
 
-    // Exporte eines Landes nach Waren und Abnehmern (UN Comtrade); netz = false liest nur den gespeicherten Stand
+    // Exports of a country by goods and buyers (UN Comtrade); netz = false only reads the stored state
     suspend fun globusHandel(a3: String, netz: Boolean = true): app.tryfolio.engine.LaenderZusatz.Handel? = handelLader.laden(a3, netz && grosserAbrufErlaubt())
 
     suspend fun globusSteckbrief(): Map<String, app.tryfolio.engine.LaenderZusatz.Steckbrief> = mehrSteckbrief ?: withContext(Dispatchers.Default) {
@@ -8033,8 +8033,8 @@ class AppState(
     private val mehrOrdner by lazy { java.io.File(store.ordner, "globus-mehr").apply { mkdirs() } }
     private val mehrFehlerAm = ConcurrentHashMap<String, Long>()
 
-    // Naechste gesetzliche Feiertage (Nager.Date), einen Tag gespeichert, ohne Netz der letzte Stand.
-    // Laender ohne Daten (404) merken sich "[]".
+    // Next public holidays (Nager.Date), stored for one day, without network the last state.
+    // Countries without data (404) remember "[]".
     suspend fun globusFeiertage(a2: String): List<app.tryfolio.engine.LaenderZusatz.Feiertag> {
         val lm = app.tryfolio.engine.LaenderZusatz
         val jetzt = System.currentTimeMillis()
@@ -8058,13 +8058,13 @@ class AppState(
                 }
             }
         }
-        // [0.90] Laender, die Nager.Date nicht fuehrt (Indien, Myanmar): feste Termine
+        // [0.90] Countries Nager.Date does not carry (India, Myanmar): fixed dates
         val heute = java.time.LocalDate.now()
         return roh?.let { lm.feiertage(it.text, heute) }.orEmpty().ifEmpty { app.tryfolio.engine.FeiertagNamen.naechsteFeste(a2, heute) }
     }
 
-    // Die neuesten Schlagzeilen zum Land (Google-News-Suche nach Landesname und Wirtschaft in der App-Sprache), 30 Minuten
-    // gespeichert, ohne Netz der letzte Stand. Nur Titel, Link, Zeit und Herausgeber.
+    // The latest headlines on the country (Google News search for country name and economy in the app language), stored for 30 minutes,
+    // without network the last state. Only title, link, time and publisher.
     suspend fun globusMeldungen(a2: String, landName: String): List<app.tryfolio.engine.LaenderZusatz.Meldung> {
         val lm = app.tryfolio.engine.LaenderZusatz
         val jetzt = System.currentTimeMillis()
@@ -8096,15 +8096,15 @@ class AppState(
     private val durchbruecheSperre = kotlinx.coroutines.sync.Mutex()
     private val durchbruecheParallel = kotlinx.coroutines.sync.Semaphore(3)
 
-    // Letzter Stand im Speicher, damit die Ansicht beim erneuten Sichtbarwerden nicht leer anfaengt.
+    // Last state in memory, so that the view does not start empty when it becomes visible again.
     fun durchbruecheStand(): List<app.tryfolio.engine.Durchbrueche.Meldung>? =
         durchbruecheSpeicher[if (settingsFlow.value.sprache.code == "de") "de" else "en"]?.liste
 
-    // Aktualisierung der Durchbrueche im Hintergrund: die Lage zeigt den letzten Stand und wartet nicht auf die vielen Abrufe.
+    // Update of the breakthroughs in the background: the situation view shows the last state and does not wait for the many fetches.
     fun durchbruecheImHintergrund() { scope.launch { runCatching { durchbrueche() } } }
 
-    // Durchbrueche je Thema: Google-News-Suche je Thema (deutsch zusaetzlich englisch) und vier Wissenschaftsfeeds, hoechstens
-    // drei Abrufe gleichzeitig, eine Stunde gespeichert, ohne Netz der letzte Stand. Nur Titel, Link, Zeit und Herausgeber.
+    // Breakthroughs per topic: Google News search per topic (in German additionally English) and four science feeds, at most
+    // three fetches at the same time, stored for one hour, without network the last state. Only title, link, time and publisher.
     suspend fun durchbrueche(): List<app.tryfolio.engine.Durchbrueche.Meldung>? {
         val db = app.tryfolio.engine.Durchbrueche
         val deutsch = settingsFlow.value.sprache.code == "de"
@@ -8114,7 +8114,7 @@ class AppState(
             val datei = app.tryfolio.plattform.SichereDatei(java.io.File(mehrOrdner, "durchbrueche3_$schluessel.json"))
             val alt = durchbruecheSpeicher[schluessel]
                 ?: withContext(Dispatchers.IO) { runCatching { db.lesenGespeichert(datei.lesen().toString(Charsets.UTF_8)) }.getOrNull() }?.also { durchbruecheSpeicher[schluessel] = it }
-            // Ein Stand, der ohne Google News entstand (nur die Feeds), gilt nicht mehr, sobald die Quelle wieder erlaubt ist
+            // A state that was created without Google News (feeds only) no longer applies once the source is allowed again
             val googleAus = app.tryfolio.engine.QuelleLeer.googleNewsAus()
             if (alt != null && db.gueltig(alt.abgerufen, jetzt) && !(schluessel in durchbruecheOhneGoogle && !googleAus)) return@withLock alt.liste
             if (jetzt - (durchbruecheFehlerAm[schluessel] ?: 0L) < 600_000L) return@withLock alt?.liste
@@ -8153,7 +8153,7 @@ class AppState(
             }
             if (antworten == 0) { if (!googleAus) durchbruecheFehlerAm[schluessel] = jetzt; return@withLock alt?.liste }
             val frisch = withContext(Dispatchers.Default) { db.filtern(rohe, jetzt) }
-            // Themen ohne neue Meldung fragen zusaetzlich die weite Suche (ein Jahr) ab; deren aeltere Treffer erscheinen als „Zuletzt“
+            // Topics without a new report additionally query the wide search (one year); its older hits appear as „Zuletzt“
             val weite = kotlinx.coroutines.coroutineScope {
                 db.ohneNeue(frisch).filter { it.id !in gescheitert }.flatMap { t ->
                     (if (deutsch) listOf(true, false) else listOf(false)).map { sprache ->
@@ -8168,7 +8168,7 @@ class AppState(
             }
             val aelter = withContext(Dispatchers.Default) { db.aeltere(weite, jetzt, frisch) }
             val neu = (frisch + aelter).sortedByDescending { it.zeit }
-            // Themen, bei denen eine Suche scheiterte, behalten ihre letzten Meldungen zusaetzlich zu den neuen
+            // Topics where a search failed keep their last reports in addition to the new ones
             val liste = db.zusammenfuehren(neu, alt?.liste.orEmpty(), gescheitert, jetzt)
             val stand = app.tryfolio.engine.Durchbrueche.Stand(jetzt, liste)
             if (googleAus) durchbruecheOhneGoogle += schluessel else durchbruecheOhneGoogle -= schluessel
@@ -8179,7 +8179,7 @@ class AppState(
     }
 
     // [Durchbrueche 0.70]
-    // Kuratierter Inhalt (assets/durchbrueche/inhalt.json), einmal gelesen.
+    // Curated content (assets/durchbrueche/inhalt.json), read once.
     private var durchbruecheInhaltStand: app.tryfolio.engine.Durchbrueche.Inhalt? = null
     fun durchbruecheInhaltBekannt(): app.tryfolio.engine.Durchbrueche.Inhalt? = durchbruecheInhaltStand
 
@@ -8192,16 +8192,16 @@ class AppState(
         return x
     }
 
-    // Tageskurse der Fonds eines geoeffneten Themas, fuenf Minuten zwischengespeichert; fehlende Werte fehlen.
+    // Daily prices of the funds of an opened topic, cached for five minutes; missing values are missing.
     suspend fun durchbruchKurse(symbole: List<String>, nurSammel: Boolean = false): Map<String, Quote> = runCatching { market.kurseRoh(symbole, nurSammel = nurSammel) }
         .onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
     // [Engpaesse]
-    // Durchfahrten an den Engpaessen des Seehandels (IMF PortWatch, ein Tag gespeichert), ENSO (NOAA, eine Woche) und
-    // Schlagzeilen je Engpass (Google News, eine Stunde). Abgerufen wird erst, wenn die Ebene oder der Kasten zu sehen ist;
-    // ohne Netz oder bei Fehlern der letzte Stand.
+    // Transits at the chokepoints of maritime trade (IMF PortWatch, stored for one day), ENSO (NOAA, one week) and
+    // headlines per chokepoint (Google News, one hour). Fetched only once the layer or the box is visible;
+    // without network or on errors the last state.
     private val engpassOrdner by lazy { java.io.File(store.ordner, "risiken").apply { mkdirs() } }
 
-    // Gespeicherter Stand ohne Netz (fuer die erste Anzeige)
+    // Stored state without network (for the first display)
     suspend fun engpassGespeichert(): app.tryfolio.engine.Engpaesse.Uebersicht? = withContext(Dispatchers.IO) {
         runCatching {
             app.tryfolio.engine.Laenderrisiken.lesen(
@@ -8211,8 +8211,8 @@ class AppState(
         }.getOrNull()
     }
 
-    // Zwei Abrufe: die letzten Tage aller Engpaesse, dann das Vorjahresfenster um deren juengsten Tag. Fehlt das
-    // Vorjahr (der Dienst begrenzt die Abrufe), bleibt der Stand ohne Vergleich und wird nach 30 Minuten neu versucht.
+    // Two fetches: the last days of all chokepoints, then the previous-year window around their latest day. If the
+    // previous year is missing (the service limits fetches), the state stays without comparison and is retried after 30 minutes.
     suspend fun engpassUebersicht(): app.tryfolio.engine.Engpaesse.Uebersicht? = risikoLocks.getOrPut("engpass-uebersicht") { kotlinx.coroutines.sync.Mutex() }.withLock {
         val e = app.tryfolio.engine.Engpaesse
         val jetzt = System.currentTimeMillis()
@@ -8237,7 +8237,7 @@ class AppState(
         stand
     }
 
-    // Ein Jahr Durchfahrten eines Engpasses
+    // One year of transits of one chokepoint
     suspend fun engpassVerlauf(id: String): app.tryfolio.engine.Engpaesse.Verlauf? = risikoHolen(
         "engpass-$id".replace(Regex("[^A-Za-z0-9-]"), "_"), app.tryfolio.engine.Engpaesse.GUELTIG_MS,
         app.tryfolio.engine.Engpaesse.adresseVerlauf(id, java.time.LocalDate.now(java.time.ZoneOffset.UTC)), 2_000_000,
@@ -8249,15 +8249,15 @@ class AppState(
         app.tryfolio.engine.Enso.Status.serializer(), lesen = app.tryfolio.engine.Enso::statusLesen,
     )
 
-    // [0.84] Eine Klimareihe (NAO, AO, PDO, Duerre, Pegel Kaub ...), je Quelle eine Datei risiken/klima-<Schluessel>.json
+    // [0.84] One climate series (NAO, AO, PDO, drought, Kaub water level ...), one file per source risiken/klima-<Schluessel>.json
     suspend fun klimaReihe(q: app.tryfolio.engine.Klima084.Quelle): app.tryfolio.engine.Klima084.Reihe? = risikoHolen(
         "klima-" + q.schluessel, q.gueltigMs, q.adresse(java.time.LocalDate.now(java.time.ZoneOffset.UTC)), q.max,
         app.tryfolio.engine.Klima084.Reihe.serializer(), lesen = q.lesen,
     )
 
-    // Alle Klimareihen gleichzeitig, jede mit eigener Fehlertoleranz (eine fehlende Quelle fehlt nur in der Karte)
+    // All climate series at the same time, each with its own error tolerance (a missing source is only missing in the card)
     suspend fun klimaAlle(): Map<String, app.tryfolio.engine.Klima084.Reihe> = kotlinx.coroutines.coroutineScope {
-        // Je Server nacheinander (hoeflich), verschiedene Server gleichzeitig
+        // Per server in succession (polite), different servers at the same time
         val je = app.tryfolio.engine.Klima084.QUELLEN.groupBy { it.adresse(java.time.LocalDate.now(java.time.ZoneOffset.UTC)).substringAfter("://").substringBefore('/') }
         je.values.map { gruppe ->
             async { gruppe.mapNotNull { q -> runCatching { klimaReihe(q) }.onFailure { if (it is CancellationException) throw it }.getOrNull()?.let { q.schluessel to it } } }
@@ -8269,13 +8269,13 @@ class AppState(
         app.tryfolio.engine.Enso.Index.serializer(), lesen = app.tryfolio.engine.Enso::indexLesen,
     )
 
-    // Spannungsgebiete: Berichtsdichte je Region (GDELT), sechs Stunden gespeichert. GDELT erlaubt eine Anfrage je fuenf
-    // Sekunden, darum laufen die Abrufe nacheinander; die Oberflaeche ruft die Gebiete der Reihe nach auf und zeigt jedes,
-    // sobald es da ist.
+    // Tension areas: density of reporting per region (GDELT), stored for six hours. GDELT allows one request per five
+    // seconds, so the fetches run in succession; the UI calls up the areas one after another and shows each one
+    // as soon as it is there.
     private val gdeltSperre = kotlinx.coroutines.sync.Mutex()
     @Volatile private var gdeltLetzter = 0L
 
-    // Gespeicherter Wert eines Spannungsgebiets ohne Abruf; null, wenn keiner da oder aelter als zwei Tage
+    // Stored value of a tension area without a fetch; null if none is there or older than two days
     fun spannungGespeichert(id: String): app.tryfolio.engine.Spannungen.Wert? {
         val datei = app.tryfolio.plattform.SichereDatei(java.io.File(engpassOrdner, "spannung-$id.json"))
         val w = runCatching { app.tryfolio.engine.Laenderrisiken.lesen(app.tryfolio.engine.Spannungen.Wert.serializer(), datei.lesen().toString(Charsets.UTF_8)) }.getOrNull() ?: return null
@@ -8305,8 +8305,8 @@ class AppState(
         neu
     }
 
-    // Tonlage der Berichte ueber eine Firma (GDELT, Modus timelinetone): sechs Stunden gespeichert, nacheinander mit demselben
-    // Abstand von fuenf Sekunden wie die Spannungsgebiete. Ein Abruf je Firma; bei Fehlern gilt der alte Stand.
+    // Tone of the reports about a company (GDELT, mode timelinetone): stored for six hours, in succession with the same
+    // five-second spacing as the tension areas. One fetch per company; on errors the old state applies.
     suspend fun firmaTon(symbol: String, suche: String): app.tryfolio.engine.Ton.Wert? = gdeltSperre.withLock {
         val t = app.tryfolio.engine.Ton
         val name = "ton-" + symbol.replace(Regex("[^A-Za-z0-9_]"), "_")
@@ -8331,8 +8331,8 @@ class AppState(
         neu
     }
 
-    // Schlagzeilen zu einem Engpass: Google-News-Suche in der App-Sprache, eine Stunde gespeichert, nur Titel, Link, Zeit
-    // und Herausgeber.
+    // Headlines on a chokepoint: Google News search in the app language, stored for one hour, only title, link, time
+    // and publisher.
     suspend fun engpassMeldungen(id: String, begriff: String, deutschAbruf: Boolean? = null): List<app.tryfolio.engine.LaenderZusatz.Meldung> {
         val lm = app.tryfolio.engine.LaenderZusatz
         val jetzt = System.currentTimeMillis()
@@ -8357,20 +8357,20 @@ class AppState(
         return neu
     }
 
-    // Aktuelle Nachrichten zu einem Thema der Lage oder einem Konflikt (ThemaNachrichten): wie bei den Durchbruechen die Suche bei Google
-    // News mit Zeitfenster, eine Stunde gespeichert (engpassMeldungen); in deutscher Oberflaeche zusaetzlich die englische Suche.
-    // Hoechstens sechs, neueste zuerst. Leer, wenn nichts kam und nichts gespeichert ist.
+    // Current news on a topic of the situation view or a conflict (ThemaNachrichten): as with the breakthroughs the Google
+    // News search with a time window, stored for one hour (engpassMeldungen); in a German UI additionally the English search.
+    // At most six, newest first. Empty if nothing came and nothing is stored.
     suspend fun themaMeldungen(kennung: String, de: String, en: String): List<app.tryfolio.engine.LaenderZusatz.Meldung> {
         val deutsch = settingsFlow.value.sprache.code == "de"
         val id = app.tryfolio.engine.ThemaNachrichten.ablage(kennung)
         val deutsche = if (deutsch) engpassMeldungen(id, de, true) else emptyList()
-        // Gleiche Suche in beiden Sprachen (Konflikte ohne Titel in der anderen Sprache): nur ein Abruf
+        // Same search in both languages (conflicts without a title in the other language): only one fetch
         val englische = if (deutsch && de == en) emptyList() else engpassMeldungen(id, en, false)
         return app.tryfolio.engine.LaenderZusatz.neueste(deutsche + englische, 6)
     }
 
-    // Aeltere Schlagzeilen einer Art (Zahlen, Analyst, Uebernahme, Kapitalmassnahme) bis 30 Tage zurueck: Google-News-Suche
-    // nach den Stichworten der Art in vier Zeitabschnitten, eine Stunde gespeichert, ohne Netz der letzte Stand.
+    // Older headlines of one kind (figures, analyst, takeover, capital measure) up to 30 days back: Google News search
+    // for the keywords of the kind in four time slices, stored for one hour, without network the last state.
     suspend fun newsArchiv(art: app.tryfolio.engine.NachrichtArt.Art): List<Rss.Eintrag> {
         val nl = app.tryfolio.engine.NachrichtenListe
         val lm = app.tryfolio.engine.LaenderZusatz
@@ -8396,8 +8396,8 @@ class AppState(
         return liste
     }
 
-    // Juengster Bericht zu einem Boersengang: Google-News-Suche nach Firmenname und IPO in der App-Sprache, nur
-    // Schlagzeilen, die die Firma nennen; eine Stunde gespeichert, ohne Netz der letzte Stand. null ohne Treffer.
+    // Latest report on an IPO: Google News search for company name and IPO in the app language, only
+    // headlines that name the company; stored for one hour, without network the last state. null without a hit.
     suspend fun ipoBericht(name: String): app.tryfolio.engine.LaenderZusatz.Meldung? {
         val iu = app.tryfolio.engine.IpoUebersicht
         val lm = app.tryfolio.engine.LaenderZusatz
@@ -8425,14 +8425,14 @@ class AppState(
     }
 
 
-    // Nachrichten je Wert aus dem Depot (die der Wertpapierseite, Yahoo und Google), die 20 groessten Positionen ohne
-    // Derivate, 30 Minuten gespeichert. Hoechstens vier Abrufe zugleich, also zwei Werte je Gruppe.
+    // News per security from the portfolio (those of the security page, Yahoo and Google), the 20 largest positions without
+    // derivatives, stored for 30 minutes. At most four fetches at once, so two securities per group.
     suspend fun depotNachrichten(): List<Rss.Eintrag> {
         val positionen = account.value.positions.filter { !it.isDerivative && !it.isKnockedOut }.sortedByDescending { it.invested }.take(20)
         return werteNachrichten(positionen.map { it.symbol to it.name })
     }
 
-    // Nachrichten je Wert einer Watchlist wie beim Depot: die 20 Werte mit dem groessten Boersenwert (ohne Angabe in der Reihenfolge der Liste)
+    // News per security of a watchlist as for the portfolio: the 20 securities with the largest market capitalization (without a figure in list order)
     suspend fun watchlistNachrichten(symbole: List<String>): List<Rss.Eintrag> {
         val kurse = quotes.value
         val auswahl = symbole.withIndex().sortedWith(compareByDescending<IndexedValue<String>> { kurse[it.value]?.marketCap ?: 0.0 }.thenBy { it.index })
@@ -8470,22 +8470,22 @@ class AppState(
 
     private val redditBeitragCache = ConcurrentHashMap<String, Pair<Long, List<app.tryfolio.engine.RedditAuswertung.Beitrag>>>()
 
-    // Ob die Suche zu einem Wert ihre Obergrenze erreicht hat (dann fehlen aeltere Beitraege), je Wert.
+    // Whether the search for a security reached its upper limit (then older posts are missing), per security.
     private val redditBeitragGekappt = ConcurrentHashMap<String, Boolean>()
     fun redditBeitraegeGekappt(symbol: String): Boolean = redditBeitragGekappt[symbol] == true
 
-    // Arctic Shift: Reddit-Archiv ohne Schluessel, Ersatz fuer die Zeile „Reddit-Beitraege“, wenn kein eigener Zugang eingetragen ist.
+    // Arctic Shift: Reddit archive without a key, fallback for the row „Reddit-Beitraege“ when no own access is entered.
     private val arctic: app.tryfolio.market.ArcticShiftApi by lazy { app.tryfolio.market.ArcticShiftApi(MarketApi(), news.kontingent) }
 
-    // Neueste Reddit-Beitraege zu einem Wert: Suche nach Kuerzel und Name in den
-    // deutschen und einigen englischen Boersen-Subreddits im letzten Monat, 15 Minuten zwischengespeichert. Mit eigenem
-    // Reddit-Zugang ueber dessen Schnittstelle, sonst ueber Arctic Shift (je Subreddit ein Abruf, 30 Minuten
-    // zwischengespeichert). null ohne Antwort.
+    // Latest Reddit posts on a security: search for symbol and name in the
+    // German and some English stock-market subreddits over the last month, cached for 15 minutes. With own
+    // Reddit access via its interface, otherwise via Arctic Shift (one fetch per subreddit, cached
+    // for 30 minutes). null without a response.
     suspend fun redditBeitraege(symbol: String, name: String): List<app.tryfolio.engine.RedditAuswertung.Beitrag>? {
         val s = settingsFlow.value
         val now = System.currentTimeMillis()
         val ra = app.tryfolio.engine.RedditAuswertung
-        // Nur Beitraege, die den Wert nennen; die Suche findet auch Teilwoerter
+        // Only posts that name the security; the search also finds partial words
         val k = app.tryfolio.engine.RedditAuswertung.Sucher(app.tryfolio.engine.RedditAuswertung.Kandidat(symbol, name))
         if (!redditAktiv(s)) {
             val schluessel = "$symbol|arctic"
@@ -8506,34 +8506,34 @@ class AppState(
         return liste
     }
 
-    // Zuletzt gelesene Beitraege der deutschen Subreddits.
+    // Most recently read posts of the German subreddits.
     @Volatile private var redditDeutschBeitraege: List<app.tryfolio.engine.RedditAuswertung.Beitrag> = emptyList()
 
-    // Alle Stimmungsbarometer; null, wo die Quelle nicht antwortet.
-    // aktien: eigener Angst-Gier-Index (5.94); cnn: Fear & Greed von CNN.
+    // All sentiment barometers; null where the source does not respond.
+    // aktien: own fear-greed index (5.94); cnn: Fear & Greed by CNN.
     data class Stimmungen(
         val aktien: app.tryfolio.engine.Stimmungsbarometer.Barometer?,
         val krypto: app.tryfolio.engine.Stimmungsbarometer.Barometer?,
         val wsb: app.tryfolio.engine.Stimmungsbarometer.RedditBarometer?,
-        // Sorgen auf Wikipedia (seit 5.92).
+        // Worries on Wikipedia (since 5.92).
         val sorgen: app.tryfolio.engine.Stimmungsbarometer.Barometer? = null,
-        // Schwankung des VIX gegenueber dem letzten Jahr (seit 5.93).
+        // Volatility of the VIX compared with the last year (since 5.93).
         val vix: app.tryfolio.engine.Stimmungsbarometer.Barometer? = null,
-        // Sichere Haefen: Aktien gegen Staatsanleihen (seit 5.93).
+        // Safe havens: stocks against government bonds (since 5.93).
         val sicher: app.tryfolio.engine.Stimmungsbarometer.Barometer? = null,
         val cnn: app.tryfolio.engine.Stimmungsbarometer.Barometer? = null,
-        // AAII-Umfrage unter US-Privatanlegern.
+        // AAII survey among US private investors.
         val aaii: app.tryfolio.engine.Stimmungsbarometer.AaiiBarometer? = null,
     ) {
-        // Fuer Widget und Blasen: CNN, sonst der eigene Index
+        // For widget and bubbles: CNN, otherwise the own index
         val aktienBarometer get() = cnn ?: aktien
     }
 
     private val stimmungNetz by lazy { MarketApi() }
 
-    // Ganzer Wikipedia-Artikel als Text fuer den aufgeklappten Abschnitt Informationen der Wertpapierseite (market/WikiArtikel.kt)
-    // [0.88] Fehlt der deutsche Artikel oder ist er zu kurz (LEER), kommt der englische: Titel ueber den Sprachlink, sonst derselbe Titel.
-    // Ohne Antwort (Netz, 403, 429) kein Rueckfall. Artikel.sprache sagt, welche Sprache gelesen wurde.
+    // Whole Wikipedia article as text for the expanded Informationen section of the security page (market/WikiArtikel.kt)
+    // [0.88] If the German article is missing or too short (LEER), the English one comes: title via the language link, otherwise the same title.
+    // Without a response (network, 403, 429) no fallback. Artikel.sprache says which language was read.
     suspend fun wikiArtikel(sprache: String, titel: String): app.tryfolio.market.WikiArtikel.Ergebnis {
         val W = app.tryfolio.market.WikiArtikel
         val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
@@ -8548,18 +8548,18 @@ class AppState(
         return if (en.artikel != null) en else erst
     }
 
-    // Fruehe Signale aus oeffentlichen Daten (5.92): Oel- und Gaslager, Erstantraege, Fluggaeste, Duerre, mit eigenem
-    // Schluessel die EU-Gasspeicher. Laedt nur die Quellen der gefragten Schluessel.
+    // Early signals from public data (5.92): oil and gas stocks, initial jobless claims, air passengers, drought, with own
+    // key the EU gas storage. Loads only the sources of the requested keys.
     private val fruehNetz by lazy { app.tryfolio.market.FruehSignale(stimmungNetz) }
     suspend fun fruehSignale(schluessel: Collection<String>, neu: Boolean = false): Map<String, app.tryfolio.engine.Fruehindikatoren.Signal> =
         fruehNetz.signale(schluessel, settingsFlow.value.keyAgsi, neu)
 
-    // Ob die fruehen Signale schon im Preis stecken (5.92), je Schluessel; getreide: Kuerzel fuer die Duerre.
+    // Whether the early signals are already priced in (5.92), per key; getreide: symbol for the drought.
     suspend fun fruehImPreis(schluessel: Collection<String>, getreide: String? = null, neu: Boolean = false): Map<String, app.tryfolio.engine.Fruehindikatoren.ImPreis> =
         fruehNetz.imPreis(schluessel, settingsFlow.value.keyAgsi, getreide, neu)
 
-    // Strom in Europa: Day-Ahead-Preise je Land mit dem eigenen Token von ENTSO-E (ohne Token aus Energy-Charts, wo frei),
-    // Erzeugung und Verbrauch in Deutschland aus SMARD ohne Schluessel. Beides liegt zuletzt abgerufen im Ordner "strom" (market/StromAbruf.kt).
+    // Electricity in Europe: day-ahead prices per country with the own ENTSO-E token (without a token from Energy-Charts, where free),
+    // generation and consumption in Germany from SMARD without a key. Both are kept as last fetched in the folder "strom" (market/StromAbruf.kt).
     private val stromNetz by lazy { app.tryfolio.market.StromAbruf(stimmungNetz, java.io.File(store.ordner, "strom"), kontingent) }
     fun stromPreiseGespeichert(a2: String) = stromNetz.gespeichertePreise(a2, ec = !app.tryfolio.engine.StromMarkt.tokenGueltig(settingsFlow.value.keyEntsoe))
     fun stromErzeugungGespeichert() = stromNetz.gespeicherteErzeugung()
@@ -8567,19 +8567,19 @@ class AppState(
     suspend fun stromErzeugung(neu: Boolean = false) = stromNetz.erzeugung(neu)
 
     @Volatile private var stimmungCache: Pair<Long, Stimmungen>? = null
-    // Gemeinsamer VIX-Verlauf fuer stimmungen() und fruehwarnung(), damit beide stets denselben Stand zeigen
+    // Shared VIX history for stimmungen() and fruehwarnung(), so that both always show the same state
     @Volatile private var vixVerlaufCache: Pair<Long, List<Pair<Long, Double>>>? = null
 
-    // Fear & Greed von CNN und eigener Angst-Gier-Index (Aktien), alternative.me (Krypto), AAII-Umfrage, die Stimmung auf
-    // r/wallstreetbets (Tradestie), sichere Haefen und Schwankung; 30 Minuten zwischengespeichert. Ein Dienst, der nicht
-    // antwortet, behaelt seinen letzten Wert.
+    // Fear & Greed by CNN and own fear-greed index (stocks), alternative.me (crypto), AAII survey, the sentiment on
+    // r/wallstreetbets (Tradestie), safe havens and volatility; cached for 30 minutes. A service that does not
+    // respond keeps its last value.
     suspend fun stimmungen(neu: Boolean = false): Stimmungen {
         val now = System.currentTimeMillis()
         stimmungCache?.takeIf { !neu && now - it.first < 30 * 60_000L }?.let { return it.second }
         val sb = app.tryfolio.engine.Stimmungsbarometer
         val alt = stimmungCache?.second
         val s = coroutineScope {
-            // Kurse fuer Index, sichere Haefen und Schwankung in einem Abruf (Yahoo), dazu der Finanzstress von FRED
+            // Prices for index, safe havens and volatility in one fetch (Yahoo), plus the financial stress from FRED
             val kurse = async {
                 runCatching { market.schlusskurse(listOf("^GSPC", "IEF", "^VIX", "RSP", "SPY"), "2y") }.getOrDefault(emptyMap())
                     .mapValues { (_, l) -> l.map { it.t to it.close } }
@@ -8602,20 +8602,20 @@ class AppState(
                     "sicher" to sb.rangReihe(sb.vorsprung(g, k["IEF"].orEmpty()), gier = true),
                 ))
             }
-            // CNN ohne Referer; liefert die Schnittstelle so nichts, bleibt der Wert leer
+            // CNN without Referer; if the interface delivers nothing this way, the value stays empty
             val cnn = async {
                 stimmungNetz.anfrage(sb.CNN, mapOf("User-Agent" to MarketApi.BROWSER_UA)).text?.let(sb::cnnLesen)
             }
             val aaii = async {
                 val frisch = stimmungNetz.anfrage(app.tryfolio.engine.Fruehwarnung.AAII, mapOf("Accept" to "text/html")).text
                     ?.let { app.tryfolio.engine.Fruehwarnung.aaiiLesen(it, now) }.orEmpty()
-                // Antwortet die Seite nicht, gilt der gemerkte Stand der letzten Wochen (bis 28 Tage alt)
+                // If the page does not respond, the remembered state of the last weeks applies (up to 28 days old)
                 if (frisch.isNotEmpty()) { AaiiSpeicher.schreiben(store.ordner, frisch); sb.aaiiBarometer(frisch) }
                 else sb.aaiiBarometer(AaiiSpeicher.lesen(store.ordner, now))
             }
             val krypto = async { stimmungNetz.anfrage(sb.kryptoAdresse(app.tryfolio.engine.KryptoArchiv.limit(now))).text?.let(sb::kryptoLesen) }
             val wsb = async {
-                // Heute und die Tage davor (0.84), mit 2 s Abstand; ein Tag ohne Antwort fehlt einfach
+                // Today and the days before (0.84), with 2 s spacing; a day without a response is simply missing
                 val heute = Math.floorDiv(now, 86_400_000L)
                 val tage = ArrayList<List<app.tryfolio.engine.Stimmungsbarometer.WsbWert>>()
                 for (i in 0 until sb.WSB_TAGE) {
@@ -8624,24 +8624,24 @@ class AppState(
                 }
                 if (tage.isEmpty()) return@async null
                 val roh = sb.wsbZusammen(tage)
-                // Woerter heraus, Gattungen einer Firma zusammen (5.94)
+                // Words out, share classes of a company combined (5.94)
                 val werte = sb.wsbBereinigt(roh) { t -> app.tryfolio.market.Symbols.find(t)?.name }
-                // Kurse der meistbesprochenen Werte fuer die Aenderung ueber fuenf Handelstage (seit 5.93), seit 5.94 fuer
-                // alle Werte, die in den drei Listen stehen koennen
+                // Prices of the most discussed securities for the change over five trading days (since 5.93), since 5.94 for
+                // all securities that can appear in the three lists
                 val gezeigt = werte.take(25).map { it.ticker }
-                // Bereich "1mo" wie bei der Heatmap; Werte ohne Antwort laesst schlusskurse einzeln weg; eine Abfrage nimmt hoechstens 20 Werte
+                // Range "1mo" as for the heatmap; schlusskurse omits securities without a response individually; one query takes at most 20 securities
                 val kurse = if (gezeigt.isEmpty()) emptyMap() else runCatching {
                     val alle = HashMap<String, List<app.tryfolio.data.Candle>>()
                     for (gruppe in gezeigt.chunked(20)) alle.putAll(market.schlusskurse(gruppe, "1mo"))
                     alle
                 }.getOrDefault(emptyMap())
-                // Schluessel gross wie die Ticker aus wsbLesen
+                // Keys in upper case like the tickers from wsbLesen
                 val aenderungen = kurse.mapNotNull { (t, l) -> sb.aenderung(l.map { it.t to it.close })?.let { t.uppercase() to it } }.toMap()
                 sb.wsbStimmung(werte, aenderungen, tage.size, now)
             }
-            // Sichere Haefen: S&P 500 gegen US-Staatsanleihen (IEF) von Yahoo (seit 5.93)
+            // Safe havens: S&P 500 against US government bonds (IEF) from Yahoo (since 5.93)
             val sicher = async { kurse.await().let { k -> sb.sicherBarometer(k["^GSPC"].orEmpty(), k["IEF"].orEmpty()) } }
-            // Schwankungsbarometer aus dem VIX von Yahoo (seit 5.93); denselben Stand in fruehwarnCache uebernehmen
+            // Volatility barometer from Yahoo's VIX (since 5.93); take over the same state into fruehwarnCache
             val vix = async {
                 kurse.await()["^VIX"]?.takeIf { it.isNotEmpty() }?.let { vixReihe ->
                     vixVerlaufCache = now to vixReihe
@@ -8668,17 +8668,17 @@ class AppState(
 
     @Volatile private var fruehwarnCache: Pair<Long, List<app.tryfolio.engine.Fruehwarnung.Zeichen>>? = null
 
-    // Fruehwarnzeichen: US-Zinskurve vom US-Finanzministerium (dieses und voriges Jahr), Arbeitslosenquote
-    // der BLS fuer die Sahm-Regel, VIX, VIX3M, S&P 500 und DAX von Yahoo; sechs Stunden zwischengespeichert. Zeichen ohne
-    // Daten fehlen.
+    // Early warning signs: US yield curve from the US Treasury (this and the previous year), BLS unemployment
+    // rate for the Sahm rule, VIX, VIX3M, S&P 500 and DAX from Yahoo; cached for six hours. Signs without
+    // data are missing.
     @Volatile private var positionCache: Pair<Long, List<app.tryfolio.engine.Positionierung.Lage>>? = null
 
-    // Abrufe einzelner Maerkte der Positionierung, zwoelf Stunden und nur fuer dieselbe Schluesselmenge gueltig
+    // Fetches of individual positioning markets, valid for twelve hours and only for the same key set
     @Volatile private var positionTeilCache: Pair<Long, Pair<Set<String>, List<app.tryfolio.engine.Positionierung.Lage>>>? = null
 
-    // Positionierung grosser Spekulanten an den Terminmaerkten (CFTC, woechentlich), zwoelf Stunden zwischengespeichert.
-    // nur: wenn gesetzt, werden nur diese Maerkte gebraucht; ein frischer Vollbestand wird gefiltert, sonst fuellt ein
-    // eigener Zwischenspeicher, positionCache bleibt dabei unberuehrt.
+    // Positioning of large speculators on the futures markets (CFTC, weekly), cached for twelve hours.
+    // nur: if set, only these markets are needed; a fresh full set is filtered, otherwise a
+    // separate cache fills, positionCache stays untouched.
     suspend fun positionierung(neu: Boolean = false, nur: Set<String>? = null): List<app.tryfolio.engine.Positionierung.Lage> {
         val now = System.currentTimeMillis()
         if (nur == null) {
@@ -8687,7 +8687,7 @@ class AppState(
             positionCache?.takeIf { !neu && now - it.first < 12 * 3_600_000L }?.let { return it.second.filter { l -> l.schluessel in nur } }
             positionTeilCache?.takeIf { !neu && now - it.first < 12 * 3_600_000L && it.second.first == nur }?.let { return it.second.second }
         }
-        // Seit 0.78: Archiv aus dem Datenbuendel und nur die neuen Wochen in einer Abfrage (HistorieAbruf.kt)
+        // Since 0.78: archive from the data bundle and only the new weeks in one query (HistorieAbruf.kt)
         val liste = positionierungLaden(nur)
         if (liste.isNotEmpty()) {
             if (nur == null) positionCache = now to liste
@@ -8699,7 +8699,7 @@ class AppState(
 
     @Volatile private var phasenCache: Pair<Long, List<app.tryfolio.engine.Marktphase.Phase>>? = null
 
-    // Bullen- oder Baerenmarkt der grossen Indizes aus zehn Jahren Tagesschlusskursen, sechs Stunden zwischengespeichert.
+    // Bull or bear market of the major indices from ten years of daily closing prices, cached for six hours.
     suspend fun marktphase(neu: Boolean = false): List<app.tryfolio.engine.Marktphase.Phase> {
         val now = System.currentTimeMillis()
         phasenCache?.takeIf { !neu && now - it.first < 6 * 3_600_000L }?.let { return it.second }
@@ -8713,9 +8713,9 @@ class AppState(
 
     @Volatile private var branchenPhasenCache: Pair<Long, Map<String, List<app.tryfolio.engine.Marktphase.Phase>>>? = null
 
-    // Bullen- oder Baerenmarkt der Branchen (seit 0.84): je Region aus Branchenphase.REGIONEN (USA, Europa, Global, Japan,
-    // Kanada) eine Abfrage mit zehn Jahren Tagesschlusskursen (Rueckfall fuenf Jahre), sechs Stunden zwischengespeichert.
-    // Schluessel der Antwort ist Branchenphase.Region.schluessel.
+    // Bull or bear market of the sectors (since 0.84): per region from Branchenphase.REGIONEN (USA, Europe, Global, Japan,
+    // Canada) one query with ten years of daily closing prices (fallback five years), cached for six hours.
+    // The key of the result is Branchenphase.Region.schluessel.
     suspend fun branchenphase(neu: Boolean = false): Map<String, List<app.tryfolio.engine.Marktphase.Phase>> {
         val now = System.currentTimeMillis()
         branchenPhasenCache?.takeIf { !neu && now - it.first < 6 * 3_600_000L }?.let { return it.second }
@@ -8735,14 +8735,14 @@ class AppState(
         return branchenPhasenCache?.second ?: neuErgebnis
     }
 
-    // Fruehwarnzeichen des letzten Abrufs, ohne neu zu laden
+    // Early warning signs of the last fetch, without reloading
     fun fruehwarnungBekannt(): List<app.tryfolio.engine.Fruehwarnung.Zeichen> = fruehwarnCache?.second.orEmpty()
 
     suspend fun fruehwarnung(neu: Boolean = false): List<app.tryfolio.engine.Fruehwarnung.Zeichen> {
         val now = System.currentTimeMillis()
         val fw = app.tryfolio.engine.Fruehwarnung
-        // FRED verbietet das Zwischenspeichern: Stress und Hochzins werden bei jedem Aufruf neu geholt, der Speicher
-        // haelt nur die Zeichen anderer Quellen
+        // FRED forbids caching: stress and high yield are fetched anew on every call, the cache
+        // only keeps the signs of other sources
         fruehwarnCache?.takeIf { !neu && now - it.first < 6 * 3_600_000L }?.let { c ->
             val fred = fredWarnzeichen(fw)
             return fw.ALLE.mapNotNull { s -> c.second.firstOrNull { it.schluessel == s } ?: fred.firstOrNull { it.schluessel == s } }
@@ -8777,14 +8777,14 @@ class AppState(
                 k["^GDAXI"]?.let { fw.trend(fw.TREND_DAX, it) },
             ) + fredZeichen.await()
         }
-        // Was diesmal fehlt, bleibt vom letzten Abruf
+        // What is missing this time stays from the last fetch
         val alt = fruehwarnCache?.second.orEmpty()
         val zusammen = fw.ALLE.mapNotNull { s -> zeichen.firstOrNull { it.schluessel == s } ?: alt.firstOrNull { it.schluessel == s } }
         if (zusammen.isNotEmpty()) fruehwarnCache = now to zusammen.filter { it.schluessel !in FRED_WARNZEICHEN }
         return zusammen
     }
 
-    // Warnzeichen aus FRED-Reihen (Finanzstress, Hochzinsaufschlag): nur fuer die Dauer des Aufrufs, nie gespeichert
+    // Warning signs from FRED series (financial stress, high-yield spread): only for the duration of the call, never stored
     private val FRED_WARNZEICHEN = setOf(app.tryfolio.engine.Fruehwarnung.STRESS, app.tryfolio.engine.Fruehwarnung.HOCHZINS)
 
     private suspend fun fredWarnzeichen(fw: app.tryfolio.engine.Fruehwarnung): List<app.tryfolio.engine.Fruehwarnung.Zeichen> = coroutineScope {
@@ -8795,7 +8795,7 @@ class AppState(
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
         val stress = async { reihe(fw.stressAdresse(von)) }
         val hochzins = async { reihe(fw.hochzinsAdresse(von)) }
-        // Aufschlag je Ratingklasse (AAA, BBB, CCC) fuer die Zeilen im Hochzins-Zeichen: nur der letzte Wert, zwei Wochen Abruf
+        // Spread per rating class (AAA, BBB, CCC) for the rows in the high-yield sign: only the last value, two weeks fetched
         val kredit = app.tryfolio.engine.KreditSpreads
         val ab = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(14)
         val zusatz = kredit.ZUSATZ.map { (_, id) -> id to async { kredit.letzter(reihe(kredit.adresse(id, ab))) } }
@@ -8809,15 +8809,15 @@ class AppState(
         )
     }
 
-    // ------------------------------------------------------------ 5.91 Marktkurven und Kurschart
+    // ------------------------------------------------------------ 5.91 Market curves and price chart
 
     private val treasuryLock = kotlinx.coroutines.sync.Mutex()
     @Volatile private var treasuryCache: Pair<Long, List<String>>? = null
 
-    // CSV des US-Finanzministeriums fuer dieses und die zwei vorigen Jahre (die Zinskurven-Regel schaut 18 Monate
-    // zurueck), gemeinsam fuer Fruehwarnzeichen und Zinskurve; sechs Stunden zwischengespeichert.
-    // [Speicher] Die gelesene Reihe (Zinsabstand je Tag) bleibt bei den Texten liegen, solange diese gelten: Das Ministerium erlaubt es, und
-    // jeder Aufruf der Fruehwarnung (Globus, Stimmung, Rueckblick) las sonst drei Jahre Tabelle zeilenweise neu.
+    // CSV of the US Treasury for this and the two previous years (the yield curve rule looks back
+    // 18 months), shared for early warning signs and yield curve; cached for six hours.
+    // [Speicher] The read series (rate spread per day) stays with the texts as long as these are valid: the Treasury allows it, and
+    // every call of the early warning (globe, sentiment, review) otherwise reread three years of table line by line.
     @Volatile private var treasuryReiheMerk: Pair<List<String>, List<Pair<Long, Double>>>? = null
 
     private suspend fun treasuryReihe(jahr: Int, neu: Boolean): List<Pair<Long, Double>> {
@@ -8837,8 +8837,8 @@ class AppState(
         }
         val voll = texte.filterNotNull()
         if (texte.all { it != null }) treasuryCache = now to voll
-        // Fehlt das laufende Jahr, waere die letzte Kurve des Vorjahrs die "heutige": dann gilt der letzte vollstaendige Stand. In den ersten
-        // Januartagen hat das neue Jahr noch keinen Handelstag, dort ist die Vorjahreskurve richtig.
+        // If the current year is missing, the last curve of the previous year would be "today's": then the last complete state applies. In the first
+        // days of January the new year has no trading day yet, there the previous year's curve is correct.
         val laufendesFehlt = texte.last() == null && java.time.LocalDate.now(java.time.ZoneOffset.UTC).dayOfYear > 7
         if (laufendesFehlt || voll.isEmpty()) treasuryCache?.second.orEmpty() else voll
     }
@@ -8848,13 +8848,13 @@ class AppState(
     @Volatile private var zinsCache: app.tryfolio.engine.Marktkurven.Zinskurven? = null
     @Volatile private var bundesbankVersuch = 0L
     @Volatile private var laenderVersuch = 0L
-    // Blieb beim letzten Abruf eine Tageskurve aus (Zeitueberschreitung beim Start), wird nach fuenf Minuten nachgefragt
+    // If a daily curve was missing in the last fetch (timeout at startup), it is asked for again after five minutes
     @Volatile private var laenderLuecke = false
 
-    // Zinskurven der USA (dieselbe Abfrage wie die Fruehwarnzeichen) und des Euroraums (EZB, eine Abfrage fuer alle
-    // Laufzeiten ueber 400 Tage), je heute, vor einem Monat und vor einem Jahr. Hoechstens einmal am Tag neu geholt;
-    // fehlt eine Seite, bleibt ihr letzter Stand und der naechste Aufruf versucht es wieder. Fehlt nur die Bundesbank,
-    // wird allein sie nachgeholt, hoechstens einmal je Stunde.
+    // Yield curves of the USA (the same query as the early warning signs) and of the euro area (ECB, one query for all
+    // maturities over 400 days), each today, a month ago and a year ago. Fetched anew at most once a day;
+    // if one side is missing, its last state stays and the next call tries again. If only the Bundesbank is missing,
+    // it alone is fetched afterwards, at most once per hour.
     suspend fun zinskurven(neu: Boolean = false): app.tryfolio.engine.Marktkurven.Zinskurven = zinsLock.withLock {
         val mk = app.tryfolio.engine.Marktkurven
         val alt = zinsCache ?: withContext(Dispatchers.IO) { runCatching { mk.lesen(zinsDatei.lesen().toString(Charsets.UTF_8)) }.getOrNull() }
@@ -8862,7 +8862,7 @@ class AppState(
         val now = System.currentTimeMillis()
         val frisch = if (!neu && alt != null && alt.usa != null && alt.euro != null && now - alt.abgerufen < 24 * 3_600_000L) alt else null
         val heute = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
-        // Weitere Staaten (0.82): fehlende oder zu alte Kurven, hoechstens einmal je Stunde nachgeholt; bei neuem Tag alle
+        // Further countries (0.82): missing or too old curves, fetched afterwards at most once per hour; on a new day all of them
         val laenderAlt = alt?.laender.orEmpty()
         val fehlt = mk.TAEGLICH.filter { mk.veraltet(laenderAlt[it], heute.toEpochDay(), mk.maxAlter(it, true)) }.toSet() +
             (if (app.tryfolio.engine.Anleihen.Aussteller.entries.any { !it.taeglich && mk.veraltet(laenderAlt[it.code], heute.toEpochDay(), mk.ALTER_MONAT) }) setOf("MONAT") else emptySet())
@@ -8881,7 +8881,7 @@ class AppState(
             }
             u.await() to e.await()
         }
-        // Bundeswertpapiere (5.94): Statistik der Deutschen Bundesbank, ebenfalls 400 Tage
+        // German government securities (5.94): statistics of the Deutsche Bundesbank, also 400 days
         val deutschland = if (!bundesbankDran) null else runCatching {
             stimmungNetz.anfrage(mk.bundesbankAdresse(heute.minusDays(400).toString()), mapOf("Accept" to "text/csv")).takeIf { it.ok }?.text
                 ?.let { t -> withContext(Dispatchers.Default) { mk.vergleich(mk.bundesbankKurven(t)) } }
@@ -8898,8 +8898,8 @@ class AppState(
         z
     }
 
-    // Kurven weiterer Staaten (0.82), je Quelle eigener Abruf; was fehlschlaegt oder zu alt ist, bleibt aus (der alte Stand bleibt).
-    // codes: Tageskurven (GB, CA, JP, NO) und "MONAT" fuer die EZB-Monatswerte aller uebrigen Laender in einem Abruf.
+    // Curves of further countries (0.82), a separate fetch per source; what fails or is too old stays out (the old state stays).
+    // codes: daily curves (GB, CA, JP, NO) and "MONAT" for the ECB monthly values of all other countries in one fetch.
     private suspend fun laenderKurven(codes: Set<String>, heute: java.time.LocalDate): Map<String, app.tryfolio.engine.Marktkurven.Vergleich> = coroutineScope {
         val mk = app.tryfolio.engine.Marktkurven
         val ab = heute.minusDays(30)
@@ -8916,7 +8916,7 @@ class AppState(
         val monat = async {
             if ("MONAT" !in codes) emptyMap() else hole(mk.EZB_MONAT_ADRESSE, "text/csv")?.let { t ->
                 val l = app.tryfolio.engine.LaenderMarkt.ezbLesen(t)
-                // Deutschland (Bundesanleihe 10 Jahre, Monatswert) liegt zusaetzlich unter "DE": Ersatz, wenn die Bundesbank-Kurve fehlt
+                // Germany (10-year Bund, monthly value) is additionally under "DE": fallback if the Bundesbank curve is missing
                 app.tryfolio.engine.Anleihen.Aussteller.entries.filter { !it.taeglich || it == app.tryfolio.engine.Anleihen.Aussteller.DE }.mapNotNull { a ->
                     l[a.code]?.let { mk.monatsKurve(it) }?.takeUnless { mk.veraltet(it, heute.toEpochDay(), mk.ALTER_MONAT) }?.let { a.code to it }
                 }.toMap()
@@ -8925,21 +8925,21 @@ class AppState(
         tage.mapNotNull { (c, d) -> tag(c, d.await()) }.toMap() + monat.await()
     }
 
-    // Zinskurve von Schweden (Riksbank) oder Brasilien (Tesouro Nacional) fuer die Marktkurven, nur im Arbeitsspeicher (0.88)
+    // Yield curve of Sweden (Riksbank) or Brazil (Tesouro Nacional) for the market curves, in working memory only (0.88)
     suspend fun zusatzKurve(code: String, neu: Boolean = false): app.tryfolio.engine.Marktkurven.Vergleich? =
         app.tryfolio.market.ZusatzKurvenApi.laden(stimmungNetz, code, neu)
 
-    // US-Dollar-Liquiditaet, US-Staatsanleihe-Auktionen und Top-Auslandsgläubiger (F9-1)
+    // US dollar liquidity, US Treasury auctions and top foreign creditors (F9-1)
     suspend fun usLiquiditaet(neu: Boolean = false): app.tryfolio.market.UsLiquiditaetApi.Stand? =
         app.tryfolio.market.UsLiquiditaetApi.laden(stimmungNetz, neu)
 
-    // Bundesschuld der USA (Debt to the Penny), die letzten 30 Tage, aufsteigend; leer ohne Antwort
+    // US federal debt (Debt to the Penny), the last 30 days, ascending; empty without a response
     suspend fun usSchulden(): List<app.tryfolio.market.MakroKreditApi.SchuldenPunkt> =
         app.tryfolio.market.MakroKreditApi.schuldenLaden()
 
     @Volatile private var vixKurvenCache: Pair<Long, Pair<app.tryfolio.engine.Marktkurven.Kurve, app.tryfolio.engine.Marktkurven.Kurve?>>? = null
 
-    // VIX-Kurve von einem Tag bis einem Jahr (Yahoo), heute und vor einem Monat; 30 Minuten zwischengespeichert.
+    // VIX curve from one day to one year (Yahoo), today and a month ago; cached for 30 minutes.
     suspend fun vixKurven(neu: Boolean = false): Pair<app.tryfolio.engine.Marktkurven.Kurve, app.tryfolio.engine.Marktkurven.Kurve?>? {
         val now = System.currentTimeMillis()
         vixKurvenCache?.takeIf { !neu && now - it.first < 30 * 60_000L }?.let { return it.second }
@@ -8950,14 +8950,14 @@ class AppState(
         return k ?: vixKurvenCache?.second
     }
 
-    // ------------------------------------------------------------ 5.92 Maerkte: Ausblick, Blasen, Heatmap-Zeitraum
+    // ------------------------------------------------------------ 5.92 Markets: outlook, bubbles, heatmap period
 
     private val wikiLock = kotlinx.coroutines.sync.Mutex()
     private val wikiReihenCache = ConcurrentHashMap<String, Pair<Long, List<Int>>>()
     @Volatile private var wikiLetzte = 0L
 
-    // Taegliche Aufrufe englischer Wikipedia-Artikel ueber ein Jahr, je Artikel zwoelf Stunden zwischengespeichert.
-    // Wikimedia begrenzt die Abfragen streng: nacheinander mit Pause, ein leeres Ergebnis behaelt den letzten Stand.
+    // Daily views of English Wikipedia articles over one year, cached for twelve hours per article.
+    // Wikimedia limits requests strictly: in succession with a pause, an empty result keeps the last state.
     private suspend fun wikiReihen(artikel: List<String>): Map<String, List<Int>> = wikiLock.withLock {
         val now = System.currentTimeMillis()
         val aus = HashMap<String, List<Int>>()
@@ -8975,13 +8975,13 @@ class AppState(
 
     @Volatile private var sorgenCache: Pair<Long, app.tryfolio.engine.Stimmungsbarometer.Barometer>? = null
 
-    // Sorgen-Barometer aus Wikipedia (Rezession, Boersencrash), zwoelf Stunden zwischengespeichert; null ohne Daten.
+    // Worry barometer from Wikipedia (recession, stock market crash), cached for twelve hours; null without data.
     suspend fun sorgenBarometer(): app.tryfolio.engine.Stimmungsbarometer.Barometer? {
         val now = System.currentTimeMillis()
         sorgenCache?.takeIf { now - it.first < 12 * 3_600_000L }?.let { return it.second }
         val sb = app.tryfolio.engine.Stimmungsbarometer
         val reihen = wikiReihen(sb.SORGEN_ARTIKEL)
-        // Die Reihen enden gestern (Wikimedia ist etwa einen Tag verzoegert)
+        // The series end yesterday (Wikimedia is delayed by about one day)
         val b = sb.sorgen(sb.SORGEN_ARTIKEL.mapNotNull { reihen[it] }, (now / 86_400_000L - 1) * 86_400_000L)
         if (b != null) sorgenCache = now to b
         return b ?: sorgenCache?.second
@@ -8989,7 +8989,7 @@ class AppState(
 
     @Volatile private var zinsErwartungCache: Pair<Long, app.tryfolio.engine.Zinserwartung.Erwartung>? = null
 
-    // Erwarteter US-Leitzins aus den Fed-Funds-Futures (Yahoo) fuer gut ein Jahr, 30 Minuten zwischengespeichert.
+    // Expected US policy rate from the Fed funds futures (Yahoo) for a good year, cached for 30 minutes.
     suspend fun zinsErwartung(): app.tryfolio.engine.Zinserwartung.Erwartung? {
         val now = System.currentTimeMillis()
         zinsErwartungCache?.takeIf { now - it.first < 30 * 60_000L }?.let { return it.second }
@@ -9002,13 +9002,13 @@ class AppState(
         return e ?: zinsErwartungCache?.second
     }
 
-    // Ein Thema von „Was der Markt erwartet“ mit dem gewaehlten Ereignis bei Polymarket.
+    // One topic of „Was der Markt erwartet“ with the chosen event at Polymarket.
     data class Erwartet(val thema: app.tryfolio.market.Markterwartung.Thema, val ereignis: app.tryfolio.market.Prognose.Ereignis)
 
     @Volatile private var erwartetCache: Pair<Long, List<Erwartet>>? = null
 
-    // Was der Markt zu Zinsen, Rezession, Inflation, Oel, Nahost und Wahlen erwartet: je Thema eine Suche bei Polymarket,
-    // hoechstens drei gleichzeitig; 15 Minuten zwischengespeichert. Themen ohne passendes Ereignis fehlen.
+    // What the market expects on rates, recession, inflation, oil, Middle East and elections: one search per topic at Polymarket,
+    // at most three at the same time; cached for 15 minutes. Topics without a matching event are missing.
     suspend fun marktErwartungen(): List<Erwartet> {
         val now = System.currentTimeMillis()
         erwartetCache?.takeIf { now - it.first < 15 * 60_000L }?.let { return it.second }
@@ -9029,8 +9029,8 @@ class AppState(
         return aus.ifEmpty { erwartetCache?.second.orEmpty() }
     }
 
-    // Blasen-Detektor: Messgroessen und Branchen, Stand der Abfrage, Jahr des BIP (fuer den Buffett-Indikator).
-    // verlaeufe: Zeitreihe je Messgroesse, soweit die Quelle sie mitliefert, als (Zeit in ms, Wert) fuer die Karte.
+    // Bubble detector: measures and sectors, state of the query, year of the GDP (for the Buffett indicator).
+    // verlaeufe: time series per measure, as far as the source delivers it, as (time in ms, value) for the card.
     data class BlasenLage(
         val indikatoren: List<app.tryfolio.engine.Blasen.Indikator>,
         val sektoren: List<app.tryfolio.engine.Blasen.Sektor>,
@@ -9040,17 +9040,17 @@ class AppState(
     )
 
     @Volatile private var blasenCache: Pair<Long, BlasenLage>? = null
-    // Jahr, Quartalsbeginn (Tag seit 1970, nur von FRED) und Dollar
+    // Year, start of quarter (day since 1970, only from FRED) and dollars
     @Volatile private var bipCache: Pair<Long, Triple<Int, Long?, Double>>? = null
 
-    // Alle Messgroessen des Blasen-Detektors, sechs Stunden zwischengespeichert. Was nicht antwortet, fehlt.
+    // All measures of the bubble detector, cached for six hours. What does not respond is missing.
     suspend fun blasen(neu: Boolean = false): BlasenLage {
         val now = System.currentTimeMillis()
         blasenCache?.takeIf { !neu && now - it.first < 6 * 3_600_000L }?.let { return it.second }
         val bl = app.tryfolio.engine.Blasen
         val bt = app.tryfolio.engine.Branchentrends
-        // Eine Gattung je Firma: Alphabet, Fox und News Corp stehen mit zwei Kuerzeln im Katalog, Yahoo nennt bei beiden den
-        // Boersenwert der ganzen Firma
+        // One share class per company: Alphabet, Fox and News Corp are in the catalog with two symbols, Yahoo gives the
+        // market capitalization of the whole company for both
         val sp500 = runCatching {
             val aktien = app.tryfolio.market.Catalog.get().aktien.filter { "SP500" in it.x }
             bl.jeFirma(aktien.map { it.s }, aktien.associate { it.s to it.n }, aktien.associate { it.s to it.c })
@@ -9063,7 +9063,7 @@ class AppState(
             val mitglieder = async { runCatching { market.snapshot(sp500, 10 * 60_000L) }.getOrDefault(emptyMap()) }
             val gewinne = async { kennzahlen(sp500) }
             val branchen = async { runCatching { branchenKurse() }.getOrDefault(emptyMap()) }
-            // FRED (GDP) wird nicht gespeichert; der Zwischenspeicher haelt nur den Wert der zweiten Quelle
+            // FRED (GDP) is not stored; the cache only keeps the value of the second source
             val bip = async {
                 runCatching {
                     val adresse = app.tryfolio.engine.Ersatzquellen.fredAdresse("GDP", java.time.LocalDate.now().minusYears(2))
@@ -9077,7 +9077,7 @@ class AppState(
                     ?: bipCache?.second
             }
             val blase = async { wikiReihen(listOf(bl.BLASEN_ARTIKEL))[bl.BLASEN_ARTIKEL] }
-            // Ersatzquellen (seit 5.92): Shiller-KGV und Margin-Kredite
+            // Fallback sources (since 5.92): Shiller P/E and margin loans
             val cape = async { runCatching { ersatzNetz.cape() }.getOrNull() }
             val margin = async { runCatching { ersatzNetz.margin() }.getOrNull() }
             val q = quotes.await()
@@ -9107,7 +9107,7 @@ class AppState(
             )
             val br = branchen.await()
             val sektoren = bt.BRANCHEN.mapNotNull { x -> br[x.symbol]?.let { bl.sektor(x.symbol, it) } }.sortedByDescending { it.hitze }
-            // Verlaeufe fuer die Karte je Messgroesse: CAPE seit 1881, Margin-Wachstum je Quartal, Stimmung ein Jahr
+            // Histories for the card per measure: CAPE since 1881, margin growth per quarter, sentiment one year
             val tagMs = 86_400_000L
             val verlaeufe = mapOf(
                 bl.CAPE to cape.await()?.reihe?.map { it.first * tagMs to it.second }.orEmpty(),
@@ -9120,12 +9120,12 @@ class AppState(
         return if (lage.indikatoren.isEmpty()) blasenCache?.second ?: lage else lage
     }
 
-    // Bodenzeichen (0.78) aus den Groessen des Blasen-Detektors (KGV, Renditeabstand), dem S&P 500 der Marktphasen und
-    // dem Schlusskurs des VIX. Was fehlt, fehlt.
+    // Bottom signs (0.78) from the measures of the bubble detector (P/E, yield spread), the S&P 500 of the market phases and
+    // the closing price of the VIX. What is missing is missing.
     suspend fun bodenzeichen(lage: BlasenLage): List<app.tryfolio.engine.Boden.Zeichen> {
         val bl = app.tryfolio.engine.Blasen
         val index = runCatching { marktphase() }.getOrDefault(emptyList()).firstOrNull { it.schluessel == "sp500" }?.verlauf.orEmpty()
-        // VIX: derselbe Schlusskurs wie im Fruehwarnzeichen; ohne Schlusskurse der laufende Kurs
+        // VIX: the same closing price as in the early warning sign; without closing prices the current price
         val vix = fruehwarnCache?.second?.firstOrNull { it.schluessel == app.tryfolio.engine.Fruehwarnung.VIX }?.wert
             ?: runCatching { market.schlusskurse(listOf("^VIX"), "2y") }.getOrDefault(emptyMap())["^VIX"]?.lastOrNull()?.close?.takeIf { it > 0 }
             ?: runCatching { market.snapshot(listOf("^VIX"), 10 * 60_000L) }.getOrDefault(emptyMap())["^VIX"]
@@ -9135,8 +9135,8 @@ class AppState(
         )
     }
 
-    // Verbraucherpreise des Euroraums je Monat (HVPI, Datenportal der EZB), aus demselben Abruf und Speicher wie beim
-    // Vierer-Indikator; leer ohne Daten.
+    // Consumer prices of the euro area per month (HICP, ECB data portal), from the same fetch and storage as for the
+    // four-indicator; empty without data.
     suspend fun verbraucherpreiseEuro(): List<app.tryfolio.engine.Kaufkraft.Monat> {
         val v = app.tryfolio.engine.Vierer
         val text = globusMarktText("vierer-hvpi", app.tryfolio.engine.Kaufkraft.EZB, 24 * 3_600_000L) { t ->
@@ -9149,8 +9149,8 @@ class AppState(
         }.filter { Regex("""\d{4}-\d{2}""").matches(it.m) }.sortedBy { it.m }
     }
 
-    // US-Verbraucherpreise je Monat (CPI-U saisonbereinigt, FRED CPIAUCSL), ohne Speicherung (FRED verbietet sie, globusMarktText);
-    // die Ansicht haelt das Ergebnis, solange sie offen ist. Leer ohne Daten.
+    // US consumer prices per month (CPI-U seasonally adjusted, FRED CPIAUCSL), without storage (FRED forbids it, globusMarktText);
+    // the view keeps the result as long as it is open. Empty without data.
     suspend fun verbraucherpreiseUsa(): List<app.tryfolio.engine.Kaufkraft.Monat> {
         val text = globusMarktText("gesamtrendite-cpi", app.tryfolio.engine.Kaufkraft.FRED_USA, 24 * 3_600_000L, 2_000_000) { t ->
             app.tryfolio.engine.Kaufkraft.fredLesen(t).takeIf { it.size >= 36 }?.joinToString("\n") { "${it.m},${it.w}" }
@@ -9164,8 +9164,8 @@ class AppState(
 
     @Volatile private var viererCache: Pair<Long, app.tryfolio.engine.Vierer.Ergebnis>? = null
 
-    // Vierer-Indikator (0.78): Einlagesatz und Verbraucherpreise des Euroraums vom Datenportal der EZB (je einmal am Tag,
-    // gekuerzt gespeichert) und Dollar je Euro aus zehn Jahren Tagesschlusskursen; sechs Stunden zwischengespeichert.
+    // Four-indicator (0.78): deposit rate and consumer prices of the euro area from the ECB data portal (each once a day,
+    // stored truncated) and dollars per euro from ten years of daily closing prices; cached for six hours.
     suspend fun vierer(): app.tryfolio.engine.Vierer.Ergebnis? {
         val now = System.currentTimeMillis()
         viererCache?.takeIf { now - it.first < 6 * 3_600_000L }?.let { return it.second }
@@ -9190,8 +9190,8 @@ class AppState(
         return e ?: viererCache?.second
     }
 
-    // Ersatzquellen (seit 5.92, market/Ersatzabrufe.kt): Lieferketten, Fracht, Bahn und Halbleiter fuer den Ausblick,
-    // Erwaehnungen auf Hacker News und Mastodon fuer die Seite eines Werts, CAPE und Margin-Kredite fuer die Blasen.
+    // Fallback sources (since 5.92, market/Ersatzabrufe.kt): supply chains, freight, rail and semiconductors for the outlook,
+    // mentions on Hacker News and Mastodon for the page of a security, CAPE and margin loans for the bubbles.
     private val ersatzNetz by lazy { app.tryfolio.market.Ersatzabrufe(stimmungNetz) }
 
     suspend fun ersatzSignale(neu: Boolean = false): Map<String, app.tryfolio.engine.Ersatzquellen.Signal> =
@@ -9200,24 +9200,24 @@ class AppState(
     suspend fun netzErwaehnungen(name: String): app.tryfolio.market.Ersatzabrufe.Netz? =
         runCatching { ersatzNetz.netz(name) }.getOrNull()
 
-    // Weitere Quellen (seit 5.92, market/WeitereAbrufe.kt): Containerfracht, US-Bahnen und
-    // Halbleiterumsaetze ohne Schluessel, Bundesrichter mit eigenem CourtListener-Token, Bluesky mit eigenem App-Passwort.
+    // Further sources (since 5.92, market/WeitereAbrufe.kt): container freight, US railroads and
+    // semiconductor revenue without a key, federal judges with own CourtListener token, Bluesky with own app password.
     val weitere by lazy { app.tryfolio.market.WeitereAbrufe(stimmungNetz) { kontingent } }
 
-    // Hintergrund der Kryptowerte (0.78, market/KryptoAbrufe.kt): Finanzierungssatz, offene Kontrakte, Stablecoins,
-    // gebundenes Kapital; ohne Schluessel, nur im Arbeitsspeicher.
+    // Background of the cryptocurrencies (0.78, market/KryptoAbrufe.kt): funding rate, open interest, stablecoins,
+    // locked capital; without a key, in working memory only.
     val krypto by lazy { app.tryfolio.market.KryptoAbrufe(stimmungNetz) }
 
-    // Gemeldete Beteiligungen aus dem Register des britischen Unterhauses (0.78, market/UkRegisterAbruf.kt)
+    // Disclosed interests from the register of the British House of Commons (0.78, market/UkRegisterAbruf.kt)
     val ukRegister by lazy { app.tryfolio.market.UkRegisterAbruf(stimmungNetz) }
 
-    // Lagerbestaende der LME: Monatsdateien auf dem Geraet, Abruf erst beim Oeffnen der Stelle.
+    // Warehouse stocks of the LME: monthly files on the device, fetched only when the place is opened.
     val lmeLager by lazy { app.tryfolio.market.LmeLagerAbruf(MarketApi(), java.io.File(store.ordner, "lme")) }
 
     suspend fun lmeLagerStand(): app.tryfolio.market.LmeLagerAbruf.Ergebnis? =
         try { lmeLager.laden() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
 
-    // Lagerbestaende der COMEX: Dateien, die die Person selbst geladen und geoeffnet hat, je Metall im Ordner comex.
+    // Warehouse stocks of the COMEX: files the person downloaded and opened themselves, per metal in the folder comex.
     val comexLager by lazy { app.tryfolio.market.ComexLagerAbruf(java.io.File(store.ordner, "comex")) }
 
     suspend fun comexLagerStand(): app.tryfolio.engine.ComexLager.Stand? =
@@ -9225,18 +9225,18 @@ class AppState(
 
     suspend fun putCall(): app.tryfolio.engine.WeitereQuellen.PutCall? = runCatching { weitere.putCall() }.getOrNull()
 
-    // Archiv des Put/Call-Verhaeltnisses der Aktienoptionen (Cboe), nur im Arbeitsspeicher
+    // Archive of the put/call ratio of equity options (Cboe), in working memory only
     suspend fun putCallArchiv(): app.tryfolio.engine.PutCallRueckblick.Archiv? = runCatching { weitere.putCallArchiv() }.getOrNull()
 
-    // VX-Terminkurve der Cboe (5.95) fuer das Blatt der Marktkurven
+    // Cboe VX futures curve (5.95) for the sheet of the market curves
     suspend fun vxKurve(): app.tryfolio.engine.VxKurve.Stand? =
         try { weitere.vx() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
 
-    // ------------------------------------------------------------ 5.95 Quellen
+    // ------------------------------------------------------------ 5.95 Sources
 
-    // Director Dealings und Stimmrechtsmeldungen aus Grossbritannien ueber Investegate: Abrufe nur nach der
-    // einmaligen Bestaetigung als Privatanleger, Ergebnisse nur im Arbeitsspeicher, nach einem Fehlschlag zehn
-    // Minuten Pause je Quelle. investegateFirmen speichert alle Meldungen der Firmenseite.
+    // Director dealings and voting rights notifications from the United Kingdom via Investegate: fetches only after the
+    // one-time confirmation as a private investor, results in working memory only, after a failure ten
+    // minutes pause per source. investegateFirmen stores all filings of the company page.
     private val investegateLock = kotlinx.coroutines.sync.Mutex()
     private var investegateVersuch = 0L
     private var investegateLetzter = 0L
@@ -9245,8 +9245,8 @@ class AppState(
     private val investegateBoegen = LinkedHashMap<String, Pair<Long, app.tryfolio.market.Investegate.Bogen>>()
     private val investegateTr1Speicher = LinkedHashMap<String, Pair<Long, app.tryfolio.market.Tr1.Meldung?>>()
 
-    // Holt eine Seite von Investegate; nur ok-Antworten, sonst Pause und null. Zwischen zwei Abrufen liegt
-    // mindestens eine Sekunde Abstand.
+    // Fetches a page from Investegate; only ok responses, otherwise pause and null. Between two fetches there is
+    // at least one second of spacing.
     private suspend fun investegateHolen(url: String): String? {
         if (System.currentTimeMillis() - investegateVersuch < 600_000L) return null
         val rest = 1_000L - (System.currentTimeMillis() - investegateLetzter)
@@ -9257,7 +9257,7 @@ class AppState(
         return a.text
     }
 
-    // Uebersicht der Director Dealings, Seiten 1 bis 3, je Seite 15 Minuten zwischengespeichert
+    // Overview of director dealings, pages 1 to 3, cached for 15 minutes per page
     suspend fun investegateListe(seite: Int): List<app.tryfolio.market.Investegate.Meldung>? = investegateLock.withLock {
         val ig = app.tryfolio.market.Investegate
         if (!okInvestegateStand || seite !in 1..3) return@withLock null
@@ -9273,8 +9273,8 @@ class AppState(
         liste
     }
 
-    // Alle Meldungen einer Firmenseite, je Kuerzel 30 Minuten zwischengespeichert, hoechstens 30 Kuerzel (aelteste
-    // raus). Ohne eigene Sperre, nur innerhalb der Investegate-Sperre nutzen.
+    // All filings of a company page, cached for 30 minutes per symbol, at most 30 symbols (oldest
+    // dropped). No lock of its own, use only within the Investegate lock.
     private suspend fun investegateFirmaAlle(kuerzel: String): List<app.tryfolio.market.Investegate.Meldung>? {
         val ig = app.tryfolio.market.Investegate
         val jetzt = System.currentTimeMillis()
@@ -9290,14 +9290,14 @@ class AppState(
         return liste
     }
 
-    // Dealing-Meldungen einer Firma aus allen Meldungen der Firmenseite
+    // Dealing filings of a company from all filings of the company page
     suspend fun investegateFirma(kuerzel: String): List<app.tryfolio.market.Investegate.Meldung>? = investegateLock.withLock {
         val ig = app.tryfolio.market.Investegate
         if (!okInvestegateStand) return@withLock null
         investegateFirmaAlle(kuerzel)?.filter { ig.istDealing(it.titel) }
     }
 
-    // Stimmrechtsmeldungen (TR-1) einer Firma aus allen Meldungen der Firmenseite, neueste zuerst
+    // Voting rights notifications (TR-1) of a company from all filings of the company page, newest first
     suspend fun investegateStimmrechte(kuerzel: String): List<app.tryfolio.market.Tr1.Eintrag>? = investegateLock.withLock {
         if (!okInvestegateStand) return@withLock null
         investegateFirmaAlle(kuerzel)
@@ -9306,7 +9306,7 @@ class AppState(
             ?.map { app.tryfolio.market.Tr1.Eintrag(it.zeit, it.titel, it.quelle, it.link) }
     }
 
-    // Eine Meldung als Bogen, nur Links von Investegate selbst, 60 Minuten zwischengespeichert, hoechstens 20
+    // One filing as a sheet, only links from Investegate itself, cached for 60 minutes, at most 20
     suspend fun investegateMeldung(link: String): app.tryfolio.market.Investegate.Bogen? = investegateLock.withLock {
         val ig = app.tryfolio.market.Investegate
         if (!okInvestegateStand || !link.startsWith(ig.BASIS + "/announcement/")) return@withLock null
@@ -9323,16 +9323,16 @@ class AppState(
         bogen
     }
 
-    // Ein TR-1-Formular als gelesene Meldung, nur Links von Investegate selbst, nur mit Bestaetigung, 60 Minuten
-    // zwischengespeichert, hoechstens 20 Eintraege wie die Boegen (aelteste raus). Ein nicht lesbares Formular bleibt als null
-    // gespeichert. Der Abruf legt zugleich den Bogen fuer das Blatt der Meldung ab.
+    // A TR-1 form as a read filing, only links from Investegate itself, only with confirmation, cached
+    // for 60 minutes, at most 20 entries like the sheets (oldest dropped). An unreadable form stays stored
+    // as null. The fetch also stores the sheet for the filing's sheet view.
     suspend fun investegateTr1(link: String): app.tryfolio.market.Tr1.Meldung? = investegateLock.withLock {
         val ig = app.tryfolio.market.Investegate
         if (!okInvestegateStand || !link.startsWith(ig.BASIS + "/announcement/")) return@withLock null
         val jetzt = System.currentTimeMillis()
         investegateTr1Speicher[link]?.takeIf { jetzt - it.first < 60 * 60_000L }?.let { return@withLock it.second }
         val html = investegateHolen(link) ?: return@withLock null
-        // Lesen ausserhalb des Hauptfadens
+        // Reading outside the main thread
         val (bogenNeu, meldung) = withContext(Dispatchers.Default) {
             runCatching { ig.meldungLesen(html) }.getOrNull() to runCatching { app.tryfolio.market.Tr1.lesen(html) }.getOrNull()
         }
@@ -9345,8 +9345,8 @@ class AppState(
         meldung
     }
 
-    // Managers Transactions der Nasdaq-Nordic-Laender (Daenemark, Finnland, Island, Baltikum): letzte 365 Tage je
-    // Firma, 60 Minuten zwischengespeichert, nach einem Fehlschlag zehn Minuten Pause
+    // Managers' transactions of the Nasdaq Nordic countries (Denmark, Finland, Iceland, Baltics): last 365 days per
+    // company, cached for 60 minutes, after a failure ten minutes pause
     private val nordicLock = kotlinx.coroutines.sync.Mutex()
     private var nordicVersuch = 0L
     private val nordicSpeicher = HashMap<String, Pair<Long, List<app.tryfolio.market.NasdaqNordic.Meldung>>>()
@@ -9371,8 +9371,8 @@ class AppState(
         treffer
     }
 
-    // Meldungen der MNB (Ungarn) je Firma als Links, letzte 365 Tage, 60 Minuten zwischengespeichert, nach einem
-    // Fehlschlag zehn Minuten Pause. Abgerufen wird nur die Trefferliste.
+    // Filings of the MNB (Hungary) per company as links, last 365 days, cached for 60 minutes, after a
+    // failure ten minutes pause. Only the hit list is fetched.
     private val mnbLock = kotlinx.coroutines.sync.Mutex()
     private var mnbVersuch = 0L
     private val mnbSpeicher = HashMap<String, Pair<Long, List<app.tryfolio.market.InsiderEuropa.MnbMeldung>>>()
@@ -9395,8 +9395,8 @@ class AppState(
         liste
     }
 
-    // Nachrichten von EODHD mit eigenem Schluessel, ein Abruf kostet 5 der 20 Calls am Tag; das Ergebnis bleibt
-    // eine Stunde im Arbeitsspeicher, ein erneutes Oeffnen kostet kein Kontingent. Der Schluessel geht nur an EODHD.
+    // News from EODHD with own key, one fetch costs 5 of the 20 calls per day; the result stays
+    // in working memory for one hour, reopening costs no quota. The key only goes to EODHD.
     private val eodhdLock = kotlinx.coroutines.sync.Mutex()
     private var eodhdVersuch = 0L
     private val eodhdSpeicher = HashMap<String, Pair<Long, app.tryfolio.market.NachrichtenApis.Ergebnis>>()
@@ -9412,7 +9412,7 @@ class AppState(
         if (!news.kontingent.erlaubt(ko.EODHD, ko.EODHD_KOSTEN)) return@withLock app.tryfolio.market.NachrichtenApis.Ergebnis(emptyList(), NewsRepository.LIMIT)
         if (jetzt - eodhdVersuch < 600_000L) return@withLock null
         val antwort = try { stimmungNetz.anfrage(api.eodhdAdresse(ticker, schluessel), mapOf("Accept" to "application/json")) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-        // Gebucht wird nur bei einer Antwort
+        // Booked only on a response
         if (api.eodhdGebucht(antwort)) news.kontingent.buchen(ko.EODHD, ko.EODHD_KOSTEN)
         val text = antwort?.text ?: run { eodhdVersuch = jetzt; return@withLock null }
         val ergebnis = runCatching { api.eodhdLesen(text) }.getOrNull()?.takeIf { it.meldung != "?" } ?: run { eodhdVersuch = jetzt; return@withLock null }
@@ -9424,16 +9424,16 @@ class AppState(
         ergebnis
     }
 
-    // ------------------------------------------------------------ 5.95 Gesamtstimmung
+    // ------------------------------------------------------------ 5.95 Overall sentiment
 
-    // Zeitpunkt des letzten erfolgreichen UMCSENT-Abrufs, fuer das FRED-Zitat mit Abrufdatum
+    // Time of the last successful UMCSENT fetch, for the FRED citation with retrieval date
     @Volatile var umichAbruf = 0L
         private set
 
-    // Verfall je Schluessel in Tagen, Vorgabe sieben Tage; Z.1-Werte sind bis rund 250 Tage alt, bevor die naechste Ausgabe kommt
+    // Expiry per key in days, default seven days; Z.1 values are up to about 250 days old before the next release comes
     private val ZUSATZ_TAGE = mapOf("breite200" to 3L, "hochtief" to 3L, "vvix" to 7L, "move" to 7L, "umich" to 100L, "margin" to 280L)
 
-    // Zwischenspeicher, Rechenpause und Sperre je Aufrufer, Oberflaeche und Widget getrennt
+    // Cache, computation pause and lock per caller, UI and widget separate
     private class ZusatzStand {
         @Volatile var cache: Pair<Long, Map<String, app.tryfolio.engine.Gesamtstimmung.Wert>>? = null
         @Volatile var versuch = 0L
@@ -9443,11 +9443,11 @@ class AppState(
     private val zusatzOberflaeche = ZusatzStand()
     private val zusatzWidget = ZusatzStand()
 
-    // Entfernt Werte, deren Verfall abgelaufen ist
+    // Removes values whose expiry has passed
     private fun zusatzFrisch(m: Map<String, app.tryfolio.engine.Gesamtstimmung.Wert>): Map<String, app.tryfolio.engine.Gesamtstimmung.Wert> =
         m.filter { (s, w) -> System.currentTimeMillis() - w.stand <= (ZUSATZ_TAGE[s] ?: 7L) * 86_400_000L }
 
-    // Bestandteile aus FRED-Reihen: FRED verbietet das Zwischenspeichern, sie kommen bei jedem Aufruf frisch
+    // Components from FRED series: FRED forbids caching, they come fresh on every call
     private val FRED_ZUSATZ = setOf("umich", "margin")
 
     private suspend fun fredZusatz(): Map<String, app.tryfolio.engine.Gesamtstimmung.Wert> = coroutineScope {
@@ -9468,7 +9468,7 @@ class AppState(
         gefiltert
     }
 
-    // Weitere Bestandteile der Gesamtstimmung, eine Stunde zwischengespeichert; was nicht antwortet, behaelt seinen letzten Wert
+    // Further components of the overall sentiment, cached for one hour; what does not respond keeps its last value
     suspend fun stimmungZusatz(neu: Boolean = false, mitBreite: Boolean = true): Map<String, app.tryfolio.engine.Gesamtstimmung.Wert> {
         val eigener = if (mitBreite) zusatzOberflaeche else zusatzWidget
         val anderer = if (mitBreite) zusatzWidget else zusatzOberflaeche
@@ -9482,7 +9482,7 @@ class AppState(
                 val kurse = async { runCatching { schlusskurse(listOf("^VVIX", "^MOVE"), "2y") }.getOrDefault(emptyMap()) }
                 val kennz = async {
                     runCatching {
-                        // Kennzahlen aus dem Zwischenspeicher des Aktienfinders, nur bei mitBreite mit Nachladen
+                        // Metrics from the stock finder's cache, with reloading only for mitBreite
                         val sp500 = app.tryfolio.market.Catalog.get().aktien.filter { "SP500" in it.x }.map { it.s }
                         val (k, kStand) = sp500Kennzahlen(sp500, holen = mitBreite)
                         Triple(k, kStand, sp500.size)
@@ -9492,7 +9492,7 @@ class AppState(
                 val k = kurse.await()
                 k["^VVIX"]?.map { it.t to it.close }?.let { gs.ausReihe(it, gier = false, fenster = 260, mindestens = 100) }?.let { frisch["vvix"] = it }
                 k["^MOVE"]?.map { it.t to it.close }?.let { gs.ausReihe(it, gier = false, fenster = 260, mindestens = 100) }?.let { frisch["move"] = it }
-                // Stand der Breite ist der aelteste Zeitstempel der benutzten Kennzahlen
+                // The state of the breadth is the oldest timestamp of the metrics used
                 kennz.await()?.let { (kennwerte, kStand, groesse) ->
                     val b = gs.breite(kennwerte.values.mapNotNull { f -> f["regularMarketPrice"]?.let { app.tryfolio.engine.Gesamtstimmung.Kurslage(it, f["twoHundredDayAverage"], f["fiftyTwoWeekHigh"], f["fiftyTwoWeekLow"]) } })
                     val min = maxOf(100, (groesse * 0.9).toInt())
@@ -9502,14 +9502,14 @@ class AppState(
                 frisch.putAll(fredW.await())
             }
             val frischGefiltert = zusatzFrisch(frisch)
-            // Beide Zwischenspeicher bilden die Grundlage, je Schluessel gilt der neuere Stand, frische Werte gewinnen
+            // Both caches form the basis, per key the newer state applies, fresh values win
             val grundlage = HashMap(zusatzFrisch(anderer.cache?.second.orEmpty()))
             for ((s, w) in zusatzFrisch(alt?.second.orEmpty())) if (grundlage[s]?.let { it.stand > w.stand } != true) grundlage[s] = w
             val ergebnis: Map<String, app.tryfolio.engine.Gesamtstimmung.Wert> = grundlage + frischGefiltert
-            // FRED-Werte (Stimmung der Verbraucher, Margin-Kredite) bleiben nicht im Speicher, sie werden je Aufruf geholt
+            // FRED values (consumer sentiment, margin loans) do not stay in memory, they are fetched per call
             if (frischGefiltert.isNotEmpty()) eigener.cache = System.currentTimeMillis() to ergebnis.filterKeys { it !in FRED_ZUSATZ }
             else {
-                // Ohne neuen Wert nur kuerzen, der Zeitpunkt des Zwischenspeichers bleibt
+                // Without a new value only trim, the timestamp of the cache stays
                 eigener.versuch = System.currentTimeMillis()
                 if (alt != null) eigener.cache = alt.first to zusatzFrisch(alt.second)
             }
@@ -9517,7 +9517,7 @@ class AppState(
         }
     }
 
-    // Gesamtstimmung aus bereits geladenen Teilen; rechnet nur und laedt nichts (fuer die Oberflaeche)
+    // Overall sentiment from already loaded parts; only computes and loads nothing (for the UI)
     fun gesamtstimmungAus(st: Stimmungen?, zeichen: List<app.tryfolio.engine.Fruehwarnung.Zeichen>, cot: List<app.tryfolio.engine.Positionierung.Lage>, zusatz: Map<String, app.tryfolio.engine.Gesamtstimmung.Wert>): app.tryfolio.engine.Gesamtstimmung.Ergebnis? {
         val gs = app.tryfolio.engine.Gesamtstimmung
         return gs.rechnen(gs.eingaben(st?.cnn, st?.aktien, st?.vix, st?.sicher, st?.aaii?.barometer, st?.krypto, st?.wsb, st?.sorgen, zeichen, cot, zusatz))
@@ -9527,15 +9527,15 @@ class AppState(
 
     private val gesamtLock = kotlinx.coroutines.sync.Mutex()
 
-    // Zwischenspeicher der Gesamtstimmung ohne Marktbreite, nur fuer das Widget
+    // Cache of the overall sentiment without market breadth, only for the widget
     @Volatile private var gesamtCacheWidget: Pair<Long, app.tryfolio.engine.Gesamtstimmung.Ergebnis>? = null
 
     private val gesamtLockWidget = kotlinx.coroutines.sync.Mutex()
 
-    // Gesamtstimmung mit allen Abrufen (auch fuer das Widget), 30 Minuten zwischengespeichert, sonst letzter Stand
+    // Overall sentiment with all fetches (also for the widget), cached for 30 minutes, otherwise last state
     suspend fun gesamtstimmung(neu: Boolean = false, mitBreite: Boolean = true): app.tryfolio.engine.Gesamtstimmung.Ergebnis? = gesamtstimmungMitStand(neu, mitBreite)?.second
 
-    // Gesamtstimmung mit dem Zeitpunkt ihrer Berechnung, damit ein alter Wert nicht neu gestempelt wird
+    // Overall sentiment with the time of its computation, so that an old value is not stamped anew
     suspend fun gesamtstimmungMitStand(neu: Boolean = false, mitBreite: Boolean = true): Pair<Long, app.tryfolio.engine.Gesamtstimmung.Ergebnis>? = (if (mitBreite) gesamtLock else gesamtLockWidget).withLock {
         val alt = if (mitBreite) gesamtCache else gesamtCacheWidget
         if (!neu && alt != null && System.currentTimeMillis() - alt.first < 1_800_000L) return@withLock alt
@@ -9581,7 +9581,7 @@ class AppState(
 
     @Volatile private var rotationCache: Pair<Long, app.tryfolio.engine.Branchentrends.Rotation?>? = null
 
-    // Sektorrotation aus den Branchenkursen, dazu VIX und Zinsen ueber einen Monat; wie die Kurse 15 Minuten gemerkt.
+    // Sector rotation from the sector prices, plus VIX and interest rates over one month; remembered for 15 minutes like the prices.
     suspend fun sektorRotation(): app.tryfolio.engine.Branchentrends.Rotation? {
         val now = System.currentTimeMillis()
         rotationCache?.takeIf { now - it.first < 15 * 60_000L }?.let { return it.second }
@@ -9599,8 +9599,8 @@ class AppState(
 
     private val heatmapZeitCache = ConcurrentHashMap<String, Pair<Long, Map<String, Double>>>()
 
-    // Veraenderung in Prozent ueber tage fuer viele Werte aus Tagesschlusskursen: je 20 eine Abfrage, vier gleichzeitig;
-    // 30 Minuten zwischengespeichert.
+    // Change in percent over tage for many securities from daily closing prices: one query per 20, four at the same time;
+    // cached for 30 minutes.
     private suspend fun zeitraumAenderungen(symbole: List<String>, tage: Int): Map<String, Double> {
         if (symbole.isEmpty()) return emptyMap()
         val schluessel = "$tage|" + symbole.sorted().joinToString(",").hashCode()
@@ -9618,7 +9618,7 @@ class AppState(
 
     @Volatile private var yahooBewegungCache: Pair<Long, List<String>>? = null
 
-    // Die je 25 groessten Gewinner und Verlierer des Tages am US-Markt laut Yahoo, 15 Minuten zwischengespeichert.
+    // The 25 largest gainers and losers of the day each on the US market according to Yahoo, cached for 15 minutes.
     suspend fun yahooBewegungen(): List<String> {
         val now = System.currentTimeMillis()
         yahooBewegungCache?.takeIf { now - it.first < 15 * 60_000L }?.let { return it.second }
@@ -9631,7 +9631,7 @@ class AppState(
         return l.ifEmpty { yahooBewegungCache?.second.orEmpty() }
     }
 
-    // Heatmap ueber einen laengeren Zeitraum: Flaechen wie heatmap(quelle), Farbe nach der Veraenderung ueber tage.
+    // Heatmap over a longer period: tiles like heatmap(quelle), color by the change over tage.
     suspend fun heatmap(quelle: String, tage: Int): List<HeatmapWert> {
         val heute = heatmap(quelle)
         if (tage <= 1 || heute.isEmpty()) return heute
@@ -9639,16 +9639,16 @@ class AppState(
         return heute.map { it.copy(aenderung = aenderung[it.symbol]) }
     }
 
-    // Schalter im Kurschart der Wertpapierseite: eigene Marken und Linien (Standard an), erwartete Kursspanne
-    // (Standard aus). Gelten fuer alle Werte, bis die App beendet wird.
+    // Switches in the price chart of the security page: own marks and lines (on by default), expected price range
+    // (off by default). Apply to all securities until the app is closed.
     val chartEigeneMarken = MutableStateFlow(true)
     val chartKursspanne = MutableStateFlow(false)
 
     private val sigmaCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Pair<Double, app.tryfolio.engine.Kursspanne.Quelle>>>()
 
-    // Erwartete Kursspanne ueber 30 Tage ab kurs: Sigma aus der impliziten Volatilitaet fuer 30 Tage (IV30 der
-    // Optionskette, derselbe Wert wie im Blatt „Optionen“), sonst aus den letzten 60 Handelstagen. Sigma eine Stunde
-    // zwischengespeichert.
+    // Expected price range over 30 days from kurs: sigma from the implied volatility for 30 days (IV30 of the
+    // option chain, the same value as in the sheet „Optionen“), otherwise from the last 60 trading days. Sigma cached
+    // for one hour.
     suspend fun kursspanne(symbol: String, kurs: Double): app.tryfolio.engine.Kursspanne.Spanne? {
         val ks = app.tryfolio.engine.Kursspanne
         val now = System.currentTimeMillis()
@@ -9661,7 +9661,7 @@ class AppState(
         return ks.spanne(kurs, wahl.first, wahl.second)
     }
 
-    // Werte, nach denen in den deutschen Subreddits gezaehlt wird: Katalog, Depot und Watchlist.
+    // Securities that are counted in the German subreddits: catalog, portfolio and watchlist.
     private fun redditKandidaten(): List<app.tryfolio.engine.RedditAuswertung.Kandidat> {
         val ra = app.tryfolio.engine.RedditAuswertung
         val katalog = Symbols.alle().filter { it.type == AssetType.STOCK || it.type == AssetType.ETF || it.type == AssetType.CRYPTO }
@@ -9672,16 +9672,16 @@ class AppState(
         return (eigene + katalog).filter { !it.symbol.startsWith("^") && !it.symbol.contains('=') }.distinctBy { it.symbol }
     }
 
-    // Je Subreddit zuletzt gelesene Beitraege, getrennt zwischengespeichert, damit ein lautes Subreddit die anderen
-    // nicht verdraengt und jedes nur so oft abgerufen wird wie noetig.
+    // Most recently read posts per subreddit, cached separately, so that a loud subreddit does not crowd out
+    // the others and each is fetched only as often as necessary.
     private val redditSubCache = ConcurrentHashMap<String, Pair<Long, app.tryfolio.market.RedditApi.Verlauf>>()
 
-    // Stunden, die die deutschen Subreddits beim letzten Zaehlen lueckenlos gedeckt haben, wenn es weniger als 24 waren;
-    // sonst null. Dazu die Subreddits, die dabei nicht erreichbar waren.
+    // Hours that the German subreddits covered without gaps at the last count, if it was less than 24;
+    // otherwise null. Plus the subreddits that were not reachable then.
     @Volatile var redditDeAbdeckung: Int? = null
         private set
-    // Kachel „KI-Foren“ in der Stimmung (market/KiForenAbruf.kt), drei Stunden zwischengespeichert; ohne Beitraege steht
-    // der letzte Stand, ohne Stand null.
+    // Tile „KI-Foren“ in the sentiment view (market/KiForenAbruf.kt), cached for three hours; without posts the
+    // last state is shown, without a state null.
     class KiForenStand(val ergebnis: app.tryfolio.engine.KiForen.Ergebnis, val fehlend: List<String>)
 
     @Volatile private var kiForenCache: Pair<Long, KiForenStand>? = null
@@ -9695,7 +9695,7 @@ class AppState(
         val erg = withContext(Dispatchers.Default) { app.tryfolio.engine.KiForen.auswerten(stand.abrufe, jetzt) }
             ?: return kiForenCache?.second
         val neuer = KiForenStand(erg, stand.fehlend)
-        // Fehlen Foren, gilt der Stand nur eine Viertelstunde
+        // If forums are missing, the state is valid for only a quarter of an hour
         kiForenCache = (if (stand.fehlend.isEmpty()) jetzt else jetzt - 2 * 3_600_000L - 45 * 60_000L) to neuer
         return neuer
     }
@@ -9710,8 +9710,8 @@ class AppState(
         trendJson.decodeFromString(app.tryfolio.engine.RedditVorstand.Vorstand.serializer(), redditVorstandDatei.lesen().toString(Charsets.UTF_8))
     }.getOrNull() ?: app.tryfolio.engine.RedditVorstand.Vorstand()
 
-    // Beitraege eines Subreddits der letzten zwei Tage (15 Minuten zwischengespeichert). Ohne neue Antwort gilt ein
-    // Abruf von vor hoechstens einer Stunde.
+    // Posts of a subreddit from the last two days (cached for 15 minutes). Without a new response a
+    // fetch from at most one hour ago applies.
     private suspend fun redditSub(sub: String, jetzt: Long, s: app.tryfolio.data.Settings): app.tryfolio.market.RedditApi.Verlauf? {
         redditSubCache[sub]?.takeIf { jetzt - it.first < 15 * 60_000L }?.let { return it.second }
         val v = reddit.neueBis(sub, jetzt - 2 * 86_400_000L, s.keyRedditId, s.keyRedditSecret, maxSeiten = 10)
@@ -9719,12 +9719,12 @@ class AppState(
         return redditSubCache[sub]?.takeIf { jetzt - it.first < 3_600_000L }?.second
     }
 
-    // Rangliste der deutschen Boersen-Subreddits: die Beitraege der letzten 24 Stunden aus
-    // r/wallstreetbetsGER, r/mauerstrassenwetten, r/Aktien und r/Finanzen, je Subreddit seitenweise gelesen,
-    // darin gezaehlt, welche Werte genannt werden. Reicht die Schnittstelle bei einem lauten Subreddit nicht 24 Stunden
-    // zurueck, steht der tatsaechliche Zeitraum in redditDeAbdeckung. Die Veraenderung gegenueber den 24 Stunden davor
-    // kommt aus den Beitraegen oder aus dem gespeicherten Stand von gestern.
-    // Im Format von ApeWisdom, damit Verlauf und Anzeige dieselben sind.
+    // Ranking of the German stock-market subreddits: the posts of the last 24 hours from
+    // r/wallstreetbetsGER, r/mauerstrassenwetten, r/Aktien and r/Finanzen, read page by page per subreddit,
+    // counting which securities are mentioned in them. If for a loud subreddit the interface does not reach 24 hours
+    // back, the actual period is in redditDeAbdeckung. The change compared with the 24 hours before
+    // comes from the posts or from the stored state of yesterday.
+    // In the format of ApeWisdom, so that history and display are the same.
     private suspend fun redditDeutsch(): List<MarketApi.Erwaehnung> {
         val s = settingsFlow.value
         if (!redditAktiv(s)) return emptyList()
@@ -9736,8 +9736,8 @@ class AppState(
         if (gelesen.isEmpty()) return emptyList()
         val beitraege = gelesen.flatMap { it.second.beitraege }
         redditDeutschBeitraege = beitraege
-        // Beginn des Zeitraums, den alle Subreddits lueckenlos decken; null, wenn jede Liste bis 48 Stunden zurueck oder
-        // bis zu ihrem Ende gelesen ist
+        // Start of the period that all subreddits cover without gaps; null if every list has been read back to 48 hours or
+        // to its end
         val beginn = gelesen.filter { !it.second.vollstaendig }.maxOfOrNull { it.second.aeltesteMs ?: jetzt }
         val tag = 86_400_000L
         val voll24 = beginn == null || beginn <= jetzt - tag
@@ -9754,8 +9754,8 @@ class AppState(
         return gezaehlt.mapIndexed { i, z -> MarketApi.Erwaehnung(i + 1, z.symbol, z.name, z.erwaehnungen, z.punkte, null, z.vorher) }
     }
 
-    // Erwaehnungen eines Werts je Stunde der letzten 24 Stunden (aeltester zuerst) aus den zuletzt gelesenen Beitraegen der
-    // deutschen Subreddits; null, solange keine gelesen sind.
+    // Mentions of a security per hour of the last 24 hours (oldest first) from the most recently read posts of the
+    // German subreddits; null as long as none are read.
     fun redditDeStunden(symbol: String, name: String): List<Int>? {
         val beitraege = redditDeutschBeitraege.takeIf { it.isNotEmpty() } ?: return null
         val sucher = app.tryfolio.engine.RedditAuswertung.Sucher(app.tryfolio.engine.RedditAuswertung.Kandidat(symbol, name))
@@ -9763,9 +9763,9 @@ class AppState(
         return app.tryfolio.engine.Verlaufsdarstellung.koerbe(zeiten, System.currentTimeMillis(), 24, 3_600_000L)
     }
 
-    // Meisterwaehnte Werte auf Reddit laut ApeWisdom, 20 Minuten zwischengespeichert; leer ohne Antwort.
-    // filter: all-stocks, wallstreetbets, stocks, investing, all-crypto und weitere (https://apewisdom.io/api/).
-    // Unter RedditAuswertung.QUELLE zaehlt die App mit eigenem Reddit-Zugang die deutschen Subreddits selbst.
+    // Most mentioned securities on Reddit according to ApeWisdom, cached for 20 minutes; empty without a response.
+    // filter: all-stocks, wallstreetbets, stocks, investing, all-crypto and others (https://apewisdom.io/api/).
+    // Under RedditAuswertung.QUELLE the app with own Reddit access counts the German subreddits itself.
     suspend fun redditTrends(filter: String = "all-stocks", neu: Boolean = false): List<MarketApi.Erwaehnung> {
         val now = System.currentTimeMillis()
         redditCaches[filter]?.takeIf { !neu && now - it.first < 20 * 60_000L }?.let { return it.second }
@@ -9779,13 +9779,13 @@ class AppState(
         return liste.ifEmpty { redditCaches[filter]?.second.orEmpty() }
     }
 
-    // Verlauf der Reddit-Erwaehnungen: ApeWisdom nennt nur 24 Stunden, die App schreibt je Tag mit
+    // History of Reddit mentions: ApeWisdom only gives 24 hours, the app records them per day
     private val trendDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "trends.json")) }
     private val trendJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private val trendLock = kotlinx.coroutines.sync.Mutex()
     private val _trendArchiv = MutableStateFlow<app.tryfolio.engine.Trendverlauf.Archiv?>(null)
 
-    // Der mitgeschriebene Verlauf (beim ersten Zugriff von der Datei gelesen); leer, solange nichts mitgeschrieben ist.
+    // The recorded history (read from the file on first access); empty as long as nothing is recorded.
     suspend fun trendArchiv(): app.tryfolio.engine.Trendverlauf.Archiv = trendLock.withLock { trendArchivLaden() }
 
     private fun trendArchivLaden(): app.tryfolio.engine.Trendverlauf.Archiv =
@@ -9802,14 +9802,14 @@ class AppState(
         trendDatei.schreiben(trendJson.encodeToString(app.tryfolio.engine.Trendverlauf.Archiv.serializer(), neu).toByteArray(Charsets.UTF_8))
     }
 
-    // Tages- und Wochenrueckblick: am Abend jedes Handelstags, gesammelt in rueckblicke.json
-    // [0.85] Je Depot eine Datei (Hauptdepot: rueckblicke.json), damit die Rueckblicke mehrerer Depots sich nicht mischen.
+    // Daily and weekly review: in the evening of every trading day, collected in rueckblicke.json
+    // [0.85] One file per portfolio (main portfolio: rueckblicke.json), so that the reviews of several portfolios do not mix.
     private val rueckblickDatei get() = app.tryfolio.plattform.SichereDatei(
         app.tryfolio.data.DepotVerwaltung085.rueckblickDatei(store.ordner, store.depotVerzeichnis.value.aktiv),
     )
 
-    // [0.85] Nach Wechsel oder Wiederherstellung des aktiven Depots: abgeleitete Staende verwerfen, die Rueckblicke des neuen Depots
-    // neu lesen, Kursabos und Widgets auf das neue Depot stellen.
+    // [0.85] After switching or restoring the active portfolio: discard derived states, reread the reviews of the new
+    // portfolio, point price subscriptions and widgets to the new portfolio.
     fun depotGewechselt() {
         partsCache.clear()
         _rueckblicke.value = null
@@ -9819,7 +9819,7 @@ class AppState(
     private val rueckblickLock = kotlinx.coroutines.sync.Mutex()
     private val _rueckblicke = MutableStateFlow<app.tryfolio.engine.Tagesrueckblick.Archiv?>(null)
 
-    // Die gesammelten Rueckblicke, neuester zuerst; null, solange sie nicht gelesen sind (rueckblickeLaden).
+    // The collected reviews, newest first; null as long as they are not read (rueckblickeLaden).
     val rueckblicke: StateFlow<app.tryfolio.engine.Tagesrueckblick.Archiv?> = _rueckblicke.asStateFlow()
 
     suspend fun rueckblickeLaden(): app.tryfolio.engine.Tagesrueckblick.Archiv = rueckblickLock.withLock { rueckblickArchiv() }
@@ -9827,7 +9827,7 @@ class AppState(
     private fun rueckblickArchiv(): app.tryfolio.engine.Tagesrueckblick.Archiv {
         _rueckblicke.value?.let { return it }
         val roh = runCatching { rueckblickDatei.lesen() }.getOrNull()
-        // Verschluesselt und noch gesperrt: leer zeigen, nichts merken, nichts schreiben
+        // Encrypted and still locked: show empty, remember nothing, write nothing
         if (store.gesperrtFuer(roh)) return app.tryfolio.engine.Tagesrueckblick.Archiv()
         val a = roh?.let { r ->
             runCatching { trendJson.decodeFromString(app.tryfolio.engine.Tagesrueckblick.Archiv.serializer(), store.entpacken(r)!!.toString(Charsets.UTF_8)) }.getOrNull()
@@ -9842,33 +9842,33 @@ class AppState(
         rueckblickDatei.schreiben(store.verpacken(trendJson.encodeToString(app.tryfolio.engine.Tagesrueckblick.Archiv.serializer(), a).toByteArray(Charsets.UTF_8)))
     }
 
-    // Nach Ein- oder Ausschalten der Sperre die Rueckblicke im passenden Format neu schreiben.
+    // After switching the lock on or off, rewrite the reviews in the matching format.
     private suspend fun rueckblickNeuVerpacken() = rueckblickLock.withLock { rueckblickSpeichern(rueckblickArchiv()) }
 
-    // Maerkte der Positionen im Depot (ohne Positionen die US-Boerse): nach ihrem Schluss ist der Rueckblick endgueltig.
+    // Markets of the positions in the portfolio (without positions the US exchange): after their close the review is final.
     private fun rueckblickMaerkte(): List<String> = app.tryfolio.engine.Tagesrueckblick.maerkteDerPositionen(
         account.value.positions.filter { !it.isDerivative && it.qty > 0 }.map { it.symbol },
     )
 
-    // Ist ein Rueckblick faellig (werktags ab der gewaehlten Uhrzeit, morgens fuer den Vortag), wird er erstellt, gesammelt
-    // und gemeldet, freitags dazu der Wochenrueckblick. Im Vordergrund alle fuenf Minuten, im Hintergrund mit den
-    // Nachrichten.
+    // If a review is due (weekdays from the chosen time, in the morning for the previous day), it is created, collected
+    // and notified, on Fridays plus the weekly review. In the foreground every five minutes, in the background with the
+    // news.
     suspend fun rueckblickPruefen() {
-        // Morgenbericht und Wochenvorschau (ab Werk aus) laufen mit derselben Pruefung
+        // Morning report and week preview (off by default) run with the same check
         runCatching { berichtePruefen(notifier) }
         val s = runCatching { settings.flow.first() }.getOrDefault(settingsFlow.value)
         if (!s.tagesrueckblick || store.gesperrt.value) return
         val jetzt = System.currentTimeMillis()
         val tr = app.tryfolio.engine.Tagesrueckblick
         val maerkte = rueckblickMaerkte()
-        // Vor Schluss der Maerkte gilt der Rueckblick als vorlaeufig und wird danach ersetzt, ohne zweite Mitteilung
+        // Before the markets close the review counts as provisional and is replaced afterwards, without a second notification
         var ersetzt = false
         val depot = store.depotVerzeichnis.value.aktiv
         val r = rueckblickLock.withLock {
             val tag = tr.faellig(jetzt, rueckblickArchiv(), ab = s.rueckblickMinute, maerkte = maerkte) ?: return
             val vorher = rueckblickArchiv().tage.firstOrNull { it.tag == tag }
             val r = rueckblickErstellen(tag, jetzt, vorlaeufig = tr.vorlaeufigPlan(jetzt, tag, maerkte), s) ?: return
-            // Inzwischen das Depot gewechselt: der Rueckblick gehoert nicht ins Archiv des neuen
+            // Portfolio switched in the meantime: the review does not belong in the archive of the new one
             if (store.depotVerzeichnis.value.aktiv != depot) return
             ersetzt = vorher != null && vorher.vorlaeufig && vorher.erstellt >= tr.geplantAm(tag, s.rueckblickMinute)
             rueckblickSpeichern(tr.eintragen(rueckblickArchiv(), r))
@@ -9878,7 +9878,7 @@ class AppState(
         val n = notifier ?: return
         I18n.lang = s.sprache
         if (!ersetzt) n.notify(Notifier.CHANNEL_RUECKBLICK, S.rbMitteilungTitel(Fmt.dayMonth(app.tryfolio.engine.Tagesrueckblick.beginn(r.tag))), rueckblickKurz(r, runCatching { abendZusatz(r) }.getOrDefault(emptyList())), ziel = "rueckblick")
-        // Das Wochenfazit kommt erst mit dem endgueltigen Freitag
+        // The weekly summary only comes with the final Friday
         if (!r.vorlaeufig && app.tryfolio.engine.Tagesrueckblick.wochenende(r.tag)) {
             val montag = app.tryfolio.engine.Tagesrueckblick.montag(r.tag)
             val w = app.tryfolio.engine.Tagesrueckblick.wochen(rueckblickArchiv()).firstOrNull { it.montag == montag } ?: return
@@ -9890,9 +9890,9 @@ class AppState(
         }
     }
 
-    // [0.73] Mitteilung "Betrifft dein Depot": hoechstens eine am Tag, nur bei Ereignissen, die genannte Werte im Depot treffen
-    // (WeltMeldung). Engpaesse kommen aus dem Speicher oder dem zwischengespeicherten Abruf, Spannungsgebiete nur aus dem
-    // Speicher.
+    // [0.73] Notification "Betrifft dein Depot": at most one per day, only for events that affect the named securities in the portfolio
+    // (WeltMeldung). Chokepoints come from memory or the cached fetch, tension areas only from
+    // memory.
     suspend fun weltMeldungPruefen() {
         val s = settingsFlow.value
         val n = notifier ?: return
@@ -9917,7 +9917,7 @@ class AppState(
         n.notify(Notifier.CHANNEL_WELT, S.mtWelt, S.mtWeltText(was, S.mtWeltWerte(m.namen, m.rest)), ziel = "wirkung/" + m.ereignis.groesse)
     }
 
-    // Den heutigen Rueckblick jetzt erstellen (von Hand); vor der gewaehlten Uhrzeit gilt er als vorlaeufig und wird dann ersetzt.
+    // Create today's review now (by hand); before the chosen time it counts as provisional and is then replaced.
     suspend fun rueckblickJetzt(): Boolean {
         val s = settingsFlow.value
         val jetzt = System.currentTimeMillis()
@@ -9931,8 +9931,8 @@ class AppState(
         }
     }
 
-    // Rueckblick eines Tags fuer den Handelskalender: der gespeicherte, sonst bei einem vergangenen Handelstag ein
-    // nachtraeglich erstellter, der im Archiv bleibt. Null, wenn dafuer keine Kurse erreichbar sind.
+    // Review of a day for the trading calendar: the stored one, otherwise for a past trading day one created
+    // after the fact, which stays in the archive. Null if no prices are reachable for it.
     suspend fun rueckblickFuerTag(tag: Long): app.tryfolio.engine.Tagesrueckblick.Rueckblick? {
         rueckblickeLaden().tage.firstOrNull { it.tag == tag }?.let { return it }
         val depot = store.depotVerzeichnis.value.aktiv
@@ -9945,9 +9945,9 @@ class AppState(
         }
     }
 
-    // Aktiensplits der Werte aus uebernommenen Depots (Import), deren Buchungen vor dem Split noch die alte Stueckzahl tragen.
-    // Abgerufen wird nur fuer Kuerzel mit Importbuchungen vor heute, einen Tag zwischengespeichert; ohne Netz bleibt es
-    // bei dem, was schon gemerkt ist.
+    // Stock splits of the securities from imported portfolios (import), whose bookings before the split still carry the old share count.
+    // Fetched only for symbols with import bookings before today, cached for one day; without network it stays
+    // with what is already remembered.
     private suspend fun importSplits(konto: Account): Map<String, List<app.tryfolio.engine.Splits.Split>> {
         val jetzt = System.currentTimeMillis()
         val heute = jetzt / 86_400_000L * 86_400_000L
@@ -9964,10 +9964,10 @@ class AppState(
         return symbole.associateWith { splitCache[it]?.second.orEmpty() }.filterValues { it.isNotEmpty() }
     }
 
-    // Splitlisten fuer Meldungen mit Preis und Stueckzahl in der Einheit ihres Tages (Copytrading): je Kuerzel einen Tag
-    // zwischengespeichert, vier Abrufe gleichzeitig; alles Bekannte geht zugleich an SplitFaktoren. Ohne Netz bleibt der
-    // Stand, wie er ist.
-    // Schon geholte Splits eines Werts ohne Abruf (Ereignisse im Chart); null, solange keine da sind.
+    // Split lists for filings with price and share count in the unit of their day (copytrading): cached for one day per
+    // symbol, four fetches at the same time; everything known also goes to SplitFaktoren. Without network the
+    // state stays as it is.
+    // Already fetched splits of a security without a fetch (events in the chart); null as long as none are there.
     fun splitsGemerkt(symbol: String): List<app.tryfolio.engine.Splits.Split>? = splitCache[symbol]?.second
 
     suspend fun splitsHolen(symbole: Collection<String>) {
@@ -9991,10 +9991,10 @@ class AppState(
         }
     }
 
-    // Kurse aus der Vergangenheit aendern sich nicht: sechs Stunden gemerkt, je Kuerzel und Zeitraum.
+    // Past prices do not change: remembered for six hours, per symbol and period.
     private val tagesKurseCache = ConcurrentHashMap<String, Pair<Long, List<Candle>>>()
 
-    // Tagesschlusskurse mehrerer Kuerzel, nur die fehlenden werden abgerufen (je 20 in einer Abfrage).
+    // Daily closing prices of several symbols, only the missing ones are fetched (20 per request).
     private suspend fun tagesKurseGebuendelt(symbole: List<String>, zeitraum: String): Map<String, List<Candle>> {
         val jetzt = System.currentTimeMillis()
         val aus = HashMap<String, List<Candle>>()
@@ -10010,8 +10010,8 @@ class AppState(
         return aus
     }
 
-    // Rueckblick fuer einen vergangenen Tag: Bestand aus den Buchungen, Tagesaenderungen aus Tageskursen, Maerkte und
-    // Branchen aus den Indexkursen, Schlagzeilen nur, soweit sie lokal noch vorliegen. Gerechnet wird abseits des UI-Threads.
+    // Review for a past day: holdings from the bookings, daily changes from daily prices, markets and
+    // sectors from the index prices, headlines only as far as they are still available locally. Computed off the UI thread.
     private suspend fun rueckblickNachtraeglich(tag: Long): app.tryfolio.engine.Tagesrueckblick.Rueckblick? {
         val tr = app.tryfolio.engine.Tagesrueckblick
         val jetzt = System.currentTimeMillis()
@@ -10033,7 +10033,7 @@ class AppState(
         return withContext(Dispatchers.Default) { tr.vergangenheit(tag, jetzt, bestand, kurse, marktKurse, nachrichten, nurEnglisch = s.wichtigNurEnglisch) }
     }
 
-    // Daten des Tags sammeln: Maerkte und Depot aus der Sammelabfrage, Schlagzeilen der Feeds und je bewegtem Wert.
+    // Collect data of the day: markets and portfolio from the batch query, headlines of the feeds and per moved security.
     private suspend fun rueckblickErstellen(tag: Long, jetzt: Long, vorlaeufig: Boolean, s: Settings): app.tryfolio.engine.Tagesrueckblick.Rueckblick? {
         val tr = app.tryfolio.engine.Tagesrueckblick
         runCatching { news.laden(NewsRepository.Auftrag(newsQuellen(s), s.sprache == Lang.DE, ohneAbruf = Rss.NUR_ANSICHT, nurEnglisch = s.nurEnglischeQuellen)) }
@@ -10043,14 +10043,14 @@ class AppState(
         val q = runCatching {
             market.snapshot((tr.MAERKTE.map { it.third } + einfach.map { it.symbol } + branchenEtfs + konto.watchlist).distinct(), 10 * 60_000L)
         }.getOrDefault(emptyMap())
-        // Nur die Bewegung von heute: vor Handelsbeginn zeigte der Index sonst die Änderung der letzten Sitzung (901)
-        // Vorläufig: nur die Bewegung von heute; Märkte ohne Kurs von heute fehlen (sonst steht die letzte Sitzung da).
+        // Only today's movement: before trading starts the index otherwise showed the change of the last session (901)
+        // Provisional: only today's movement; markets without a price from today are missing (otherwise the last session is shown).
         fun bewegung(k: Quote): Double? = if (vorlaeufig) k.heutePct(jetzt) else k.takeIf { it.prevClose > 0 }?.changePct
         val markt = tr.MAERKTE.mapNotNull { (k, _, sym) -> q[sym]?.let { bewegung(it) }?.let { app.tryfolio.engine.Tagesrueckblick.Markt(k, it) } }
-        // Ohne Kurse (kein Netz) kein Rueckblick; der naechste Versuch kommt mit der naechsten Pruefung
+        // Without prices (no network) no review; the next attempt comes with the next check
         if (markt.isEmpty()) return null
-        // Alle bewerteten Positionen der Startseite (Aktien, ETFs, Krypto, Devisen, Anleihen, Derivate, auch Leerverkaeufe),
-        // mit denselben Kursen und derselben Tagesaenderung wie die Startseite; vorher fehlten Werte ohne Kurs im frischen Abruf (3401)
+        // All valued positions of the home page (stocks, ETFs, crypto, currencies, bonds, derivatives, also short sales),
+        // with the same prices and the same daily change as the home page; before, securities without a price in the fresh fetch were missing (3401)
         val positionen = valuation.value.positions.filter { it.qty != 0.0 && it.price.isFinite() }.groupBy { vp ->
             if (vp.position.isDerivative) vp.key else vp.position.symbol
         }.map { (sym, l) ->
@@ -10060,7 +10060,7 @@ class AppState(
                 else app.tryfolio.market.Wichtig.depotBegriffe(listOf(name), listOf(sym))
             app.tryfolio.engine.Tagesrueckblick.Position(sym, name, l.sumOf { it.value }, l.sumOf { it.dayChange }, begriffe, q[sym]?.marketTime ?: 0L)
         }
-        // Branchen des Tages, grosse Aktien am Markt (wie die Heatmap) und die Watchlist
+        // Sectors of the day, large stocks on the market (like the heatmap) and the watchlist
         val branchen = branchenEtfs.mapNotNull { sym -> q[sym]?.let { bewegung(it) }?.let { app.tryfolio.engine.Tagesrueckblick.Markt(sym, it) } }
         val marktwerte = runCatching { heatmap(HeatmapQuelle.MARKT) }.getOrDefault(emptyList())
             .mapNotNull { w -> w.aenderung?.let { app.tryfolio.engine.Tagesrueckblick.Spitze(w.symbol, w.name, it) } }
@@ -10068,7 +10068,7 @@ class AppState(
             val k = q[sym]?.takeIf { it.prevClose > 0 } ?: return@mapNotNull null
             app.tryfolio.engine.Tagesrueckblick.Spitze(sym, app.tryfolio.market.Symbols.find(sym)?.name ?: k.name.ifBlank { sym }, k.changePct)
         }
-        // Nachrichten zum Wert fuer die staerksten Bewegungen im Depot, die Spitzen am Markt und die Watchlist
+        // News per security for the strongest movements in the portfolio, the leaders on the market and the watchlist
         val beweger = positionen.filter { kotlin.math.abs(it.prozent) >= tr.MIN_PROZENT }.sortedByDescending { kotlin.math.abs(it.aenderung) }.take(tr.BEWEGUNGEN)
             .map { it.symbol }.filter { s -> einfach.any { it.symbol == s } }
         val spitzen = tr.spitzen(marktwerte, hoch = true) + tr.spitzen(marktwerte, hoch = false) +
@@ -10082,7 +10082,7 @@ class AppState(
                 }
             }.awaitAll().toMap()
         }
-        // Dieselbe Tagesaenderung wie auf der Startseite (2562: Rueckblick sagte -1,3 %, die Startseite -0,5 %)
+        // The same daily change as on the home page (2562: review said -1.3 %, the home page -0.5 %)
         val bew = valuation.value
         val vorgabe = if (bew.positions.isNotEmpty() && bew.securities > 0 && positionen.isNotEmpty()) bew.dayChange to bew.dayChangePct else null
         return tr.erstellen(tag, jetzt, markt, positionen, news.stand.value.eintraege.filter { !Rss.nurAnsicht(it) }, eigene, vorlaeufig,
@@ -10090,7 +10090,7 @@ class AppState(
             sigmen = runCatching { rueckblickSigmen(positionen) }.getOrDefault(emptyMap()))
     }
 
-    // Kurzfassung fuer die Mitteilung: das Fazit des Tags, dazu die wichtigste Schlagzeile.
+    // Short version for the notification: the summary of the day, plus the most important headline.
     private fun rueckblickKurz(r: app.tryfolio.engine.Tagesrueckblick.Rueckblick, zusatz: List<String> = emptyList()): String {
         val zeilen = mutableListOf(app.tryfolio.ui.rueckblickFazit(r, branchen = false))
         zeilen += zusatz
@@ -10101,24 +10101,24 @@ class AppState(
 
     private fun wocheKurz(w: app.tryfolio.engine.Tagesrueckblick.Woche): String = app.tryfolio.ui.wochenFazit(w, branchen = false)
 
-    // Die Quellen der Trends auf Reddit (ApeWisdom-Filter): alle Aktien-Subreddits, r/wallstreetbets, Krypto.
+    // The sources of the trends on Reddit (ApeWisdom filters): all stock subreddits, r/wallstreetbets, crypto.
     val trendQuellen = listOf("all-stocks", "wallstreetbets", "all-crypto")
 
-    // Im Hintergrund (etwa alle 30 Minuten mit den Nachrichten): den Verlauf weiterschreiben, hoechstens alle sechs
-    // Stunden je Quelle und nur, wenn die Trends schon einmal geoeffnet wurden (dann gibt es einen Verlauf).
+    // In the background (about every 30 minutes with the news): keep writing the history, at most every six
+    // hours per source and only if the trends have already been opened once (then a history exists).
     suspend fun trendsMitschreiben() {
         val a = trendArchiv()
         if (a.tage.isEmpty()) return
         val jetzt = System.currentTimeMillis()
         for (q in trendQuellen) if (jetzt - (a.abgerufen[q] ?: 0L) > 6 * 3_600_000L) runCatching { redditTrends(q, neu = true) }
-        // Deutsche Subreddits mit eigenem Zugang: alle zwei Stunden, dazu der Hinweis auf viel besprochene eigene Werte
+        // German subreddits with own access: every two hours, plus the notice about own securities that are discussed a lot
         val q = app.tryfolio.engine.RedditAuswertung.QUELLE
         if (redditAktiv() && jetzt - (a.abgerufen[q] ?: 0L) > 2 * 3_600_000L) runCatching { redditTrends(q, neu = true) }
     }
 
-    // Mitteilung, wenn ein Wert aus Depot oder Watchlist in den deutschen Subreddits ploetzlich viel besprochen wird:
-    // mindestens 5 Erwaehnungen in 24 Stunden und mindestens dreimal so viele wie in den 24 Stunden davor;
-    // je Wert hoechstens einmal am Tag.
+    // Notification when a security from portfolio or watchlist is suddenly discussed a lot in the German subreddits:
+    // at least 5 mentions in 24 hours and at least three times as many as in the 24 hours before;
+    // at most once per day per security.
     suspend fun redditMelden(liste: List<MarketApi.Erwaehnung>) {
         val s = runCatching { settings.flow.first() }.getOrDefault(settingsFlow.value)
         if (!s.notifications || liste.isEmpty()) return
@@ -10141,12 +10141,12 @@ class AppState(
 
     private var yahooTrendCache: Pair<Long, List<Quote>>? = null
 
-    // Kuerzel der Trendliste, die von CoinGecko stammen; leer, solange Yahoo die Liste liefert
+    // Symbols of the trend list that come from CoinGecko; empty as long as Yahoo delivers the list
     @Volatile var trendAusCoinGecko: Set<String> = emptySet()
         private set
 
-    // Bei Yahoo Finance gerade gefragte Werte: die meistaufgerufenen der eigenen Region und der USA, dazu
-    // die meistgehandelten US-Aktien; mit Kurs. 15 Minuten zwischengespeichert.
+    // Securities currently in demand on Yahoo Finance: the most viewed of the own region and the USA, plus
+    // the most traded US stocks; with price. Cached for 15 minutes.
     suspend fun yahooTrends(): List<Quote> {
         val now = System.currentTimeMillis()
         yahooTrendCache?.takeIf { now - it.first < 15 * 60_000L }?.let { return it.second }
@@ -10157,7 +10157,7 @@ class AppState(
             val aktiv = async { runCatching { market.screener("most_actives") }.getOrDefault(emptyList()) }
             (eigene.await() + us.await() + aktiv.await().take(10)).distinct().filterNot { it.startsWith("^") }.take(30)
         }
-        // [0.81] Ist die Trendliste von Yahoo leer: Coins im Trend (CoinGecko) und meistgelesene Firmenartikel der Wikipedia
+        // [0.81] If Yahoo's trend list is empty: trending coins (CoinGecko) and most read company articles of Wikipedia
         val alle = symbole.ifEmpty { runCatching { market.trendRueckfall(if (settingsFlow.value.sprache == Lang.DE) "de" else "en") }.getOrDefault(emptyList()) }
         if (alle.isEmpty()) return yahooTrendCache?.second.orEmpty()
         trendAusCoinGecko = if (symbole.isEmpty()) market.coinGeckoTrendSymbole() else emptySet()
@@ -10167,13 +10167,13 @@ class AppState(
         return liste
     }
 
-    // Interesse an einem Wert auf Wikipedia: Durchschnitt und Veraenderung, dazu die Aufrufe je Tag (aelteste zuerst).
+    // Interest in a security on Wikipedia: average and change, plus the views per day (oldest first).
     data class WikiInteresse(val wert: app.tryfolio.engine.Interesse.Wert, val aufrufe: List<Int>)
 
     private val wikiCache = ConcurrentHashMap<String, Pair<Long, WikiInteresse?>>()
 
-    // Interesse an einem Wert auf Wikipedia: Aufrufe der letzten sieben Tage gegen
-    // die vier Wochen davor, ohne Bots. Null ohne bekannten Artikel oder ohne Daten; sechs Stunden zwischengespeichert.
+    // Interest in a security on Wikipedia: views of the last seven days against
+    // the four weeks before, without bots. Null without a known article or without data; cached for six hours.
     suspend fun wikiInteresseFuer(symbol: String): WikiInteresse? {
         val now = System.currentTimeMillis()
         wikiCache[symbol]?.takeIf { now - it.first < 6 * 3_600_000L }?.let { return it.second }
@@ -10190,30 +10190,30 @@ class AppState(
         return aus
     }
 
-    // Tagesschlusskurse der Branchen-ETFs (engine.Branchentrends) ueber ein Jahr, fuer bis zu sechs Monate;
-    // 15 Minuten zwischengespeichert.
+    // Daily closing prices of the sector ETFs (engine.Branchentrends) over one year, for up to six months;
+    // cached for 15 minutes.
     suspend fun branchenKurse(neu: Boolean = false): Map<String, List<Candle>> {
         val now = System.currentTimeMillis()
         branchenCache?.takeIf { !neu && now - it.first < 15 * 60_000L }?.let { return it.second }
         val aus = HashMap<String, List<Candle>>()
-        // Dazu VIX und zehnjaehrige US-Rendite fuer die Sektorrotation, im selben Abruf
+        // Plus VIX and ten-year US yield for the sector rotation, in the same fetch
         (app.tryfolio.engine.Branchentrends.BRANCHEN.map { it.symbol } + listOf("^VIX", "^TNX")).chunked(20).forEach { aus.putAll(schlusskurse(it, "1y")) }
         if (aus.isNotEmpty()) branchenCache = now to aus
         return aus.ifEmpty { branchenCache?.second.orEmpty() }
     }
 
-    // Tagesschlusskurse ueber bis zu zehn Jahre (EUR), leer ohne Daten.
+    // Daily closing prices over up to ten years (EUR), empty without data.
     suspend fun dailyCloses(symbol: String): List<Candle> = runCatching { market.daily(symbol) }.getOrDefault(emptyList())
 
-    // Wie dailyCloses, aber als Wert der Position: Ein Devisenbestand ist Fremdwaehrung gegen Euro, sein Euro-Wert ist 1 / Kurs.
-    // Die Reihe des Paars wird daher gekehrt, sonst haetten Crash-Test, Risiko und Gleichlauf die falsche Richtung.
+    // Like dailyCloses, but as value of the position: a currency holding is foreign currency against euro, its euro value is 1 / rate.
+    // The series of the pair is therefore inverted, otherwise crash test, risk and correlation would have the wrong direction.
     suspend fun positionsKurse(symbol: String): List<Candle> = devisenGekehrt(symbol, dailyCloses(symbol))
 
     suspend fun positionsHistorie(symbol: String): List<Candle> = devisenGekehrt(symbol, longHistory(symbol))
 
-    // Gesamtrendite statt Kurs (Dividenden am Ex-Tag wiederangelegt, engine/Gesamtrendite): derselbe Zeitraum und dieselbe Waehrung
-    // wie dailyCloses, longHistory und kurseNativ, aber ein Index ab dem ersten Kurs. Fuer Rendite, Schwankung, Rueckgang,
-    // Beta und Gleichlauf ueber die Zeit. Wo ein Preis, Hoch oder Tief gebraucht wird (Stopp, Einstandskurs, Kennzahlen je Kurs), bleibt es bei den Kursreihen.
+    // Total return instead of price (dividends reinvested on the ex-date, engine/Gesamtrendite): same period and same currency
+    // as dailyCloses, longHistory and kurseNativ, but an index from the first price. For return, volatility, drawdown,
+    // beta and correlation over time. Where a price, high or low is needed (stop, cost basis, metrics per price), it stays with the price series.
     suspend fun dailyGesamt(symbol: String): List<Candle> =
         runCatching { market.dailyGesamt(symbol) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
 
@@ -10223,7 +10223,7 @@ class AppState(
     suspend fun kurseNativGesamt(symbol: String): List<Candle> =
         runCatching { market.nativGesamt(symbol) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
 
-    // Wie positionsKurse und positionsHistorie, als Gesamtrendite (Devisenpaare zahlen nichts, sie werden nur gekehrt).
+    // Like positionsKurse and positionsHistorie, as total return (currency pairs pay nothing, they are only inverted).
     suspend fun positionsGesamt(symbol: String): List<Candle> = devisenGekehrt(symbol, dailyGesamt(symbol))
 
     suspend fun positionsHistorieGesamt(symbol: String): List<Candle> = devisenGekehrt(symbol, longHistoryGesamt(symbol))
@@ -10231,13 +10231,13 @@ class AppState(
     private fun devisenGekehrt(symbol: String, kerzen: List<Candle>): List<Candle> =
         if (app.tryfolio.engine.Devisen.istPaar(symbol)) app.tryfolio.engine.Devisen.gekehrt(kerzen) else kerzen
 
-    // Alle Tageskurse seit Beginn der Notierung (Handelswaehrung), leer ohne Daten.
+    // All daily prices since the start of the listing (trading currency), empty without data.
     suspend fun gesamtHistorie(symbol: String): List<Candle> = runCatching { market.gesamtHistorie(symbol) }.getOrDefault(emptyList())
 
-    // Dividendentermine eines Werts (Ex-Tage, EUR je Stueck) des letzten Jahres. Wie dividendenVerlauf: eine leere
-    // Antwort nur 30 Minuten gemerkt, ein Fehler gar nicht, ein Abbruch (Seite verlassen) laeuft durch.
-    // leerNeu: Eine gemerkte leere Antwort gilt dann nicht (das Ereignisse-Blatt fragt noch einmal, ein kurzer Ausfall der Quelle
-    // liess sonst eine halbe Stunde lang alle Dividenden fehlen).
+    // Dividend dates of a security (ex-dates, EUR per share) of the last year. Like dividendenVerlauf: an empty
+    // response is remembered for only 30 minutes, an error not at all, a cancellation (page left) passes through.
+    // leerNeu: a remembered empty response then does not apply (the events sheet asks once more, a short outage of the source
+    // otherwise made all dividends be missing for half an hour).
     suspend fun dividendsFor(symbol: String, leerNeu: Boolean = false): List<MarketApi.DividendEvent> {
         val now = System.currentTimeMillis()
         dividendCache[symbol]?.takeIf { !dividendeVeraltet(it, now) && !(leerNeu && it.second.isEmpty()) }?.let { return it.second }
@@ -10248,12 +10248,12 @@ class AppState(
         return list
     }
 
-    // Gemerkte Dividenden sind veraltet: nach zwoelf Stunden, eine leere Antwort schon nach 30 Minuten.
+    // Remembered dividends are stale: after twelve hours, an empty response already after 30 minutes.
     private fun dividendeVeraltet(e: Pair<Long, List<MarketApi.DividendEvent>>, now: Long): Boolean =
         now - e.first >= if (e.second.isEmpty()) 30 * 60_000L else 12 * 3_600_000L
 
-    // [0.75] Dividenden der letzten zwei Jahre fuer die Prognose (Werkzeug, Kalender, Widget): genug Vorlauf, um einen
-    // Ex-Tag zu erkennen, der dieses Jahr spaeter liegt als im Vorjahr (PortfolioTools.expectedDividends). Gemerkt wie
+    // [0.75] Dividends of the last two years for the forecast (tool, calendar, widget): enough lead to recognize an
+    // ex-date that falls later this year than in the previous year (PortfolioTools.expectedDividends). Remembered like
     // dividendsFor.
     private val dividendPrognoseCache = ConcurrentHashMap<String, Pair<Long, List<MarketApi.DividendEvent>>>()
     suspend fun dividendenPrognose(symbol: String): List<MarketApi.DividendEvent> {
@@ -10266,17 +10266,17 @@ class AppState(
         return list
     }
 
-    // Dividenden der letzten zehn Jahre (EUR je Stueck zum heutigen Kurs) fuer die kompakte Dividende, 12 Stunden gemerkt.
+    // Dividends of the last ten years (EUR per share at today's rate) for the compact dividend view, remembered for 12 hours.
     private val dividendVerlaufCache = ConcurrentHashMap<String, Pair<Long, List<MarketApi.DividendEvent>>>()
     suspend fun dividendenVerlauf(symbol: String): List<MarketApi.DividendEvent> {
         val now = System.currentTimeMillis()
-        // Leere Antworten nur 30 Minuten merken, dann einen neuen Versuch
+        // Remember empty responses for only 30 minutes, then a new attempt
         dividendVerlaufCache[symbol]?.let { (zeit, liste) ->
             if (now - zeit < if (liste.isEmpty()) 30 * 60_000L else 12 * 3_600_000L) return liste
         }
-        // Ein Abbruch (Seite verlassen) wird nicht als leere Antwort gemerkt
+        // A cancellation (page left) is not remembered as an empty response
         val list = try { market.dividendHistory(symbol) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
-        // Eine leere Antwort ersetzt keine gute Liste; in einer halben Stunde der naechste Versuch
+        // An empty response does not replace a good list; the next attempt in half an hour
         dividendVerlaufCache[symbol]?.second?.takeIf { list.isEmpty() && it.isNotEmpty() }?.let { alt ->
             dividendVerlaufCache[symbol] = now - 12 * 3_600_000L + 30 * 60_000L to alt
             return alt
@@ -10285,17 +10285,17 @@ class AppState(
         return list
     }
 
-    // Kursverlauf eines Derivats aus der Historie des Basiswerts (siehe DerivatVerlauf). Ein ausgeknocktes Produkt
-    // zeigt den Tag bis zum Knock-out; Faktor-Zertifikate werden aus den Tagesrenditen des Basiswerts rueckwaerts
-    // vom heutigen Preis modelliert.
+    // Price history of a derivative from the history of the underlying (see DerivatVerlauf). A knocked-out product
+    // shows the day up to the knock-out; factor certificates are modeled from the daily returns of the underlying backwards
+    // from today's price.
     suspend fun derivativeSeries(d: Derivative, range: Range): Series {
         val base = market.series(d.underlying, range)
         if (base.candles.isEmpty()) return Series(emptyList())
         val q = quotes.value[d.underlying]
         val fx = q?.fx ?: 1.0
         val rate = riskFree
-        // Der modellierte Verlauf eines Faktor-Zertifikats oder Optionsscheins gilt fuer den ganzen Zeitraum, beide haben
-        // keine Schwelle. Ein Knock-out beginnt nach dem letzten Beruehren seiner Schwelle (davor waere er ausgeknockt).
+        // The modeled history of a factor certificate or warrant applies to the whole period, both have
+        // no barrier. A knock-out begins after the last touch of its barrier (before that it would have been knocked out).
         val faktor = d.kind == DerivativeKind.FACTOR_LONG || d.kind == DerivativeKind.FACTOR_SHORT
         val candles = if (faktor || d.kind.isOption) base.candles else {
             val schwelle = Pricing.barrierEur(d, fx)
@@ -10305,19 +10305,19 @@ class AppState(
         }
         val out = if (faktor) {
             val heute = if (q != null && q.price > 0) Pricing.price(d, q.price, System.currentTimeMillis(), fx, rate) else 0.0
-            // Der Tageschart kennt den Vortagesschluss nicht aus den Kerzen; er kommt aus dem Kurs
+            // The day chart does not know the previous close from the candles; it comes from the quote
             val vortag = if (range == Range.D1) (q?.prevClose ?: 0.0) else 0.0
             DerivatVerlauf.faktor(d, candles, heute, MarketHours.zone, vortag, rate)
         } else DerivatVerlauf.bewertet(d, candles, fx, rate)
         return base.copy(candles = out)
     }
 
-    // ------------------------------------------------------------ Depotverlauf
+    // ------------------------------------------------------------ Portfolio history
 
-    // Verlauf des Depots: Kurve, Anteil der Zeitachse vor dem ersten Kauf, Handelsfenster des Tages.
+    // History of the portfolio: curve, share of the time axis before the first purchase, trading window of the day.
     data class PortfolioSeries(val candles: List<Candle>, val startFraction: Float = 0f, val dayStart: Long = 0L, val dayEnd: Long = 0L)
 
-    // Zuletzt gespeicherte Depotkurve eines Zeitraums fuer genau diesen Bestand (holdingsKey der Startseite); null ohne Stand.
+    // Last stored portfolio curve of a period for exactly these holdings (holdingsKey of the home page); null without a state.
     suspend fun depotKurveGespeichert(range: Range, holdingsKey: String): PortfolioSeries? = withContext(Dispatchers.IO) {
         runCatching { market.depotKurveGespeichert(range, holdingsKey.hashCode().toString()) }.getOrNull()
             ?.let { PortfolioSeries(it.candles, 0f, it.dayStart, it.dayEnd) }
@@ -10330,25 +10330,25 @@ class AppState(
         }
     }
 
-    // Bausteine der Depotkurve: der Rohverlauf (Summe Stueck x Kurs, springt bei Kaeufen) und die
-    // Geldbewegungen des Zeitraums (Zeit, Betrag; Kauf positiv). source ist die Aufloesung der Kurse.
+    // Building blocks of the portfolio curve: the raw history (sum of units x price, jumps on purchases) and the
+    // cash movements of the period (time, amount; purchase positive). source is the resolution of the prices.
     data class PortfolioParts(val raw: PortfolioSeries, val flows: List<Pair<Long, Double>>, val source: Range)
 
     private val partsCache = ConcurrentHashMap<String, Pair<Long, PortfolioParts>>()
 
-    // Verlauf des Depots aus echten Kursen und dem tatsaechlichen Bestand zu jedem Zeitpunkt des Zeitrasters:
-    // Summe(Stueck x Kurs), der Bestand aus den Buchungen rekonstruiert. Die Kurve beginnt mit dem ersten Kauf.
-    // Verkaufte Werte zaehlen fuer die Zeit, in der sie gehalten wurden; Guthaben zaehlt nicht. Ein Kauf laesst
-    // die Kurve nicht springen, ein Verkauf sie nicht abstuerzen: Jeder Punkt wird um die spaeteren Netto-Zufluesse
-    // ergaenzt, die Kurve endet beim heutigen Wert und beginnt beim netto investierten Betrag.
+    // History of the portfolio from real prices and the actual holdings at every point of the time grid:
+    // sum(units x price), the holdings reconstructed from the bookings. The curve starts with the first purchase.
+    // Sold securities count for the time in which they were held; cash does not count. A purchase does not
+    // make the curve jump, a sale does not make it crash: each point is supplemented with the later net inflows,
+    // the curve ends at today's value and starts at the net invested amount.
     suspend fun portfolioSeries(range: Range): PortfolioSeries {
         val parts = portfolioParts(range) ?: return PortfolioSeries(emptyList())
         return withContext(Dispatchers.Default) { parts.raw.copy(candles = Trading.flowNeutral(parts.raw.candles, parts.flows)) }
     }
 
-    // Depotkurve in einem frei gewaehlten Zeitraum: der Verlauf des naechstgroesseren festen Zeitraums,
-    // zugeschnitten auf die Tage vonTag bis bisTag. Die Kurve endet beim Wert am letzten Tag; spaetere Kaeufe und
-    // Verkaeufe zaehlen nicht mit.
+    // Portfolio curve over a freely chosen period: the history of the next larger fixed period,
+    // cut to the days vonTag through bisTag. The curve ends at the value on the last day; later purchases and
+    // sales do not count.
     suspend fun portfolioZeitraum(vonTag: Long, bisTag: Long): PortfolioSeries {
         val now = System.currentTimeMillis()
         val (von, bis) = app.tryfolio.engine.Zeitraum.grenzen(vonTag, bisTag, now)
@@ -10360,10 +10360,10 @@ class AppState(
         }
     }
 
-    // Aufloesung der Kurse fuer einen Zeitraum: "Max" richtet sich nach dem Alter des Depots.
+    // Resolution of the prices for a period: "Max" depends on the age of the portfolio.
     private fun sourceRange(range: Range, first: Long, now: Long): Range {
-        // "Max" heisst seit dem ersten Kauf: Aufloesung nach Alter des Depots, damit die Kurve die
-        // ganze Breite fuellt statt als Strich am rechten Rand zu enden.
+        // "Max" means since the first purchase: resolution by the age of the portfolio, so that the curve fills the
+        // whole width instead of ending as a stroke at the right edge.
         val age = if (first > 0) now - first else 0L
         return if (range != Range.MAX) range else when {
             age <= 2L * 86_400_000L -> Range.D1
@@ -10374,14 +10374,14 @@ class AppState(
         }
     }
 
-    // Kursreihe eines Vergleichswerts in derselben Aufloesung wie die Depotkurve des Zeitraums (EUR).
+    // Price series of a comparison security in the same resolution as the portfolio curve of the period (EUR).
     suspend fun benchmarkSeries(symbol: String, range: Range): List<Candle> {
         val now = System.currentTimeMillis()
         val source = sourceRange(range, Trading.firstPurchase(account.value), now)
         return runCatching { market.series(symbol, source).candles }.getOrDefault(emptyList())
     }
 
-    // Rohverlauf und Geldbewegungen des Zeitraums; null, wenn sich kein Verlauf bilden laesst.
+    // Raw history and cash movements of the period; null if no history can be formed.
     suspend fun portfolioParts(range: Range): PortfolioParts? = coroutineScope {
         val acc = account.value
         val now = System.currentTimeMillis()
@@ -10396,10 +10396,10 @@ class AppState(
             Range.Y1 -> now - 366L * 86_400_000L
             Range.MAX -> first
         }
-        // Alle Schluessel, die im Zeitraum gehalten wurden: heutige Positionen plus Buchungen im Zeitraum
+        // All keys that were held in the period: today's positions plus bookings in the period
         val held = LinkedHashMap<String, Position>()
         acc.positions.forEach { held[it.key] = it }
-        // Verkaufte Derivate zaehlen mit: mit ihrem Produkt, wenn die Buchungen es tragen, sonst zum Handelspreis.
+        // Sold derivatives count too: with their product if the bookings carry it, otherwise at the trade price.
         val produkte = Trading.produkte(acc)
         acc.transactions.filter { it.ts >= rangeStart && app.tryfolio.engine.Depotzerlegung.imDepot(it.type) }.forEach { t ->
             val key = t.posKey
@@ -10416,28 +10416,28 @@ class AppState(
             if (now - ts < CACHE_TTL_MS && data.raw.candles.isNotEmpty()) return@coroutineScope data
         }
 
-        // Importierte Werte ohne Kurs (Trade Republic) zaehlen zum Handelspreis; Yahoo kennt sie nicht
+        // Imported securities without a price (Trade Republic) count at the trade price; Yahoo does not know them
         val symbols = held.values.map { it.symbol }.distinct().filterNot { it.startsWith(app.tryfolio.engine.TradeRepublicImport.OHNE_KURS) || Symbols.istAnleihe(it) }
         val geladen: MutableMap<String, Series> = symbols
             .map { sym -> async { sym to market.series(sym, source) } }
             .awaitAll().toMap().toMutableMap()
-        // Ein Abruf, der nichts lieferte (Netzfehler), wird einmal wiederholt, bevor der ganze Verlauf entfaellt
+        // A fetch that delivered nothing (network error) is repeated once before the whole history is dropped
         for (sym in symbols.filter { geladen[it]?.candles.isNullOrEmpty() }) geladen[sym] = market.series(sym, source)
         val histories: Map<String, Series> = geladen
             .map { (sym, series) -> sym to (if (range == Range.MAX && first > 0) series.copy(candles = series.candles.filter { it.t >= first - 86_400_000L }) else series) }
             .filter { it.second.candles.size >= 2 }
             .toMap()
-        // Werte mit nur einem Kurs (frische Emission) laufen zu ihrem Handelspreis mit, statt den Verlauf zu verwerfen
+        // Securities with only one price (fresh issue) run along at their trade price instead of discarding the history
         val einKurs = geladen.filter { (sym, s) -> s.candles.size == 1 && sym !in histories }.keys
         held.values.filter { it.symbol in einKurs && it.derivative == null }.forEach { ohneProdukt += it.key }
-        // Ohne Historie fuer einen heute gehaltenen Wert laesst sich nichts Verlaessliches zeigen
+        // Without history for a security held today nothing reliable can be shown
         if (acc.positions.any { it.symbol !in histories && it.key !in ohneProdukt && !it.isKnockedOut }) return@coroutineScope null
-        // Euro-Reihen zum Wechselkurs des jeweiligen Tages: so passen Kurve, Einstand der Position und Rendite zusammen.
-        // Hebelprodukte bleiben beim heutigen Kurs, ihr Basispreis wird ebenfalls zu dem gerechnet.
+        // Euro series at the exchange rate of the respective day: this way curve, cost basis of the position and return fit together.
+        // Leveraged products stay at today's rate, their strike is also converted at it.
         val historisch: Map<String, Series> = histories.mapValues { (sym, s) -> market.mitDamaligemKurs(sym, s, source) }
 
-        // Viele Punkte: gerechnet wird abseits des UI-Threads. Intraday zaehlt nur das Depotfenster (werktags 8 bis
-        // 22 Uhr), der Tageschart wird auf fuenf Minuten ausgeduennt.
+        // Many points: computed off the UI thread. Intraday only the portfolio window counts (weekdays 8 to
+        // 22 o'clock), the day chart is thinned to five minutes.
         val liveQuotes = quotes.value
         val rate = riskFree
         val fremdSplits = importSplits(acc)
@@ -10446,16 +10446,16 @@ class AppState(
                 fenster = source.intraday, ohneProdukt = ohneProdukt, splits = fremdSplits, historisch = historisch)
             if (source == Range.D1) reihe.copy(candles = Ticks.ausduennen(reihe.candles, TAGES_RASTER_MS)) else reihe
         }
-        // Geldfluesse aller Werte der Kurve; Knock-out und Verfall zahlen den Rest aus, sonst fiele der
-        // Auszahlungsbetrag eines Optionsscheins am Verfallstag als Verlust aus der Kurve
+        // Cash flows of all securities of the curve; knock-out and expiry pay out the remainder, otherwise the
+        // payout amount of a warrant would drop out of the curve as a loss on the expiry day
         val flows = acc.transactions
             .filter { app.tryfolio.engine.Depotzerlegung.imDepot(it.type) && it.ts <= now }
             .filter { t -> held[t.posKey]?.let { it.symbol in histories || it.key in ohneProdukt } == true }
             .map { it.ts to app.tryfolio.engine.Depotzerlegung.fluss(it) }
         val result = if (raw.dayStart > 0L) PortfolioParts(raw, flows, source) else {
-            // Ohne Depotfenster (nur Kurse ausserhalb, etwa Krypto am Wochenende): Tagesachse aus den Handelsfenstern,
-            // die zu ihren Kursen passen; eine Reihe, fuer die Yahoo nachts schon den naechsten Tag meldet, zoege die
-            // Achse sonst ueber zwei Tage und die Linie endete in der Mitte
+            // Without a portfolio window (only prices outside, such as crypto on the weekend): day axis from the trading windows
+            // that fit their prices; a series for which Yahoo already reports the next day at night would otherwise stretch the
+            // axis over two days and the line would end in the middle
             val fenster = histories.values.filter { it.fensterPasst }
             val dayStart = fenster.minOfOrNull { it.dayStart } ?: 0L
             val dayEnd = fenster.maxOfOrNull { it.dayEnd } ?: 0L
@@ -10466,17 +10466,17 @@ class AppState(
     }
 
     @Volatile private var rueckgangMerk: Pair<String, Double>? = null
-    // Zeitpunkt der Rechnung: der Rueckgang waechst auch ohne neue Buchung, wenn die Kurse fallen
+    // Time of the calculation: the drawdown also grows without a new booking if prices fall
     @Volatile private var rueckgangAm = 0L
     @Volatile private var rueckgangVersuch = 0L
 
-    // Der zuletzt berechnete groesste Rueckgang fuer dieses Konto (Prozent, negativ); null, solange er nicht berechnet ist.
+    // The last computed largest drawdown for this account (percent, negative); null as long as it is not computed.
     fun rueckgangStand(acc: Account): Double? = rueckgangMerk?.takeIf { it.first == app.tryfolio.engine.Rueckgang.schluessel(acc) }?.second
 
-    // Groesster Rueckgang des Depots fuer Analytics und Widget: der Wert aus Portfolio Performance im Zeitraum Max
-    // (dieselbe Wertreihe, dieselbe Rechnung). Ohne Kurse bleibt es beim aufgezeichneten Verlauf.
-    // Nur noch aus der einen Kurve: fehlt sie (kein Netz, Kurse noch nicht da), ist das Ergebnis null und die Anzeige steht auf
-    // einem Strich. Der aufgezeichnete Verlauf zeigte kurz -2,57 %, die Kurve danach -12,32 %: zwei Rechnungen derselben Kennzahl.
+    // Largest drawdown of the portfolio for analytics and widget: the value from portfolio performance in the Max period
+    // (the same value series, the same calculation). Without prices it stays with the recorded history.
+    // Now only from the one curve: if it is missing (no network, prices not there yet), the result is null and the display shows
+    // a dash. The recorded history briefly showed -2.57 %, the curve then -12.32 %: two calculations of the same metric.
     suspend fun maxRueckgang(): Double? {
         val acc = account.value
         val schluessel = app.tryfolio.engine.Rueckgang.schluessel(acc)
@@ -10485,23 +10485,23 @@ class AppState(
         if (gemerkt != null && jetzt - rueckgangAm < 30 * 60_000L) return gemerkt
         val werte = runCatching { app.tryfolio.ui.depotWertReihe(this, valuation.value) }.getOrDefault(emptyList())
         val kurve = withContext(Dispatchers.Default) { runCatching { app.tryfolio.engine.Rueckgang.ausKurve(werte, acc, jetzt) }.getOrNull() }
-        // Ohne Kurve (kein Netz) nicht merken, damit der naechste Aufruf es noch einmal versucht
+        // Without a curve (no network) do not remember, so that the next call tries it again
         if (kurve == null) return gemerkt
         rueckgangMerk = schluessel to kurve
         rueckgangAm = jetzt
         return kurve
     }
 
-    // Euro je Einheit der Waehrung eines Produkts aus den Wechselkursen. Fuer verkaufte Produkte ist der Kurs
-    // ihres Basiswerts oft nicht geladen; ohne diesen Ersatz zaehlten Basispreise in Dollar oder Kronen als Euro.
+    // Euro per unit of a product's currency from the exchange rates. For sold products the price
+    // of their underlying is often not loaded; without this fallback, strikes in dollars or kronor counted as euros.
     private fun euroJe(ccy: String): Double =
         app.tryfolio.engine.ExchangeRates.rate(ccy, market.fxKurse.value)?.let { 1.0 / it } ?: 1.0
 
-    // Bewertet den Bestand entlang aller Zeitpunkte der beteiligten Reihen. Werte, deren Reihe spaeter beginnt
-    // oder frueher endet, laufen mit ihrem ersten bzw. letzten Kurs mit, damit unterschiedliche Handelszeiten
-    // die Kurve nicht zerreissen. Mit fenster zaehlen nur Zeitpunkte im Depotfenster (werktags 8 bis 22 Uhr,
-    // MarketHours.DEPOT); die Tagesachse ist dann das Depotfenster des letzten Handelstags. Bleiben so keine
-    // zwei Punkte, zaehlen alle Zeitpunkte.
+    // Values the holdings along all points in time of the involved series. Securities whose series starts later
+    // or ends earlier run along with their first or last price, so that differing trading hours
+    // do not tear the curve apart. With fenster only points in the portfolio window count (weekdays 8 to 22 o'clock,
+    // MarketHours.DEPOT); the day axis is then the portfolio window of the last trading day. If that leaves fewer than
+    // two points, all points in time count.
     private fun valueSeries(
         account: Account,
         held: List<Position>,
@@ -10515,10 +10515,10 @@ class AppState(
         fenster: Boolean = false,
         ohneProdukt: Set<String> = emptySet(),
         splits: Map<String, List<app.tryfolio.engine.Splits.Split>> = emptyMap(),
-        // Reihen zum damaligen Wechselkurs fuer Werte ohne Hebel; fehlt ein Eintrag, gilt die Reihe aus histories.
+        // Series at the exchange rate of back then for securities without leverage; if an entry is missing, the series from histories applies.
         historisch: Map<String, Series> = emptyMap(),
     ): PortfolioSeries {
-        // Derivate, deren Produkt die App nicht mehr kennt: Stueck zum letzten Handelspreis
+        // Derivatives whose product the app no longer knows: units at the last trade price
         val handelspreise = if (ohneProdukt.isEmpty()) emptyMap() else app.tryfolio.engine.Depotzerlegung.handelspreise(account)
         val alle = histories.values.flatMap { series -> series.candles.map { it.t } }
             .filter { it in from..to }
@@ -10535,8 +10535,8 @@ class AppState(
         val cursors = HashMap<String, Int>(histories.size)
         val out = ArrayList<Candle>(grid.size)
         var firstIndex = -1
-        // Der Bestand aendert sich nur mit Buchungen: neu aufgebaut wird er nur, wenn seit dem letzten
-        // Rasterpunkt eine Buchung liegt, statt fuer jeden der vielen Punkte.
+        // The holdings change only with bookings: they are rebuilt only if there is a booking since the last
+        // grid point, instead of for every one of the many points.
         val bookings = account.transactions.map { it.ts }.sorted()
         var nextBooking = 0
         var holdings: Map<String, Position> = emptyMap()
@@ -10560,8 +10560,8 @@ class AppState(
                     continue
                 }
                 val q = holdings[p.key] ?: continue
-                // Devisenbestand: die Reihe ist Wechselkurs durch heutigen Kurs, der Wert je Einheit Euro durch Wechselkurs.
-                // Sie bleibt auf dem heutigen Kurs (kein Tageskurs), sonst waere sie flach und der Wert dem Kurs entzogen.
+                // Currency holding: the series is exchange rate divided by today's rate, the value per unit is euro divided by exchange rate.
+                // It stays at today's rate (no daily rate), otherwise it would be flat and the value withdrawn from the rate.
                 val paar = p.derivative == null && app.tryfolio.engine.Devisen.istPaar(p.symbol)
                 val series = (if (p.derivative == null && !paar) historisch[p.symbol] else null)?.candles ?: histories[p.symbol]?.candles
                 if (series == null) { continue }
@@ -10592,11 +10592,11 @@ class AppState(
         return PortfolioSeries(out, start, tagStart, tagEnde)
     }
 
-    // ------------------------------------------------------------ Depotverlauf: woher Gewinne und Verluste kommen
+    // ------------------------------------------------------------ Portfolio history: where gains and losses come from
 
-    // Ergebnis je Tag und Position seit dem ersten Kauf. namen und symbole je Depotschluessel; geschaetzt: Derivate,
-    // deren Produkt die App nicht mehr kennt, oder Werte ohne Kurse. Sie stehen bis zum Verkauf mit ihrem
-    // Handelspreis im Depot, ihr Ergebnis faellt am Verkaufstag an.
+    // Result per day and position since the first purchase. namen and symbole per portfolio key; geschaetzt: derivatives
+    // whose product the app no longer knows, or securities without prices. They are in the portfolio at their
+    // trade price until sold, their result accrues on the day of sale.
     data class Zerlegung(
         val tage: List<app.tryfolio.engine.Depotzerlegung.Tag>,
         val namen: Map<String, String>,
@@ -10615,7 +10615,7 @@ class AppState(
         val fingerprint = "${acc.transactions.size}#${acc.transactions.lastOrNull()?.id}#" + acc.positions.joinToString("|") { "${it.key}:${it.qty}" }
         zerlegungCache?.takeIf { it.first == fingerprint && now - it.second.first < 5 * 60_000L }?.let { return@coroutineScope it.second.second }
 
-        // Alle Werte, die je im Depot lagen: heutige Positionen und alle gehandelten Schluessel
+        // All securities that were ever in the portfolio: today's positions and all traded keys
         val produkte = Trading.produkte(acc)
         val info = LinkedHashMap<String, Position>()
         acc.positions.forEach { info[it.key] = it }
@@ -10632,7 +10632,7 @@ class AppState(
             .map { s -> async { gleichzeitig.acquire(); try { s to dailyCloses(s) } finally { gleichzeitig.release() } } }
             .awaitAll().filter { it.second.isNotEmpty() }.toMap()
         val geschaetzt = ohneProdukt + info.values.filter { it.key !in ohneProdukt && it.symbol !in kurse }.map { it.key }
-        // Euro-Reihen zum Wechselkurs des jeweiligen Tages (nur fuer Werte ohne Hebel), wie in der Depotkurve
+        // Euro series at the exchange rate of the respective day (only for securities without leverage), as in the portfolio curve
         val kurseDamals = kurse.mapValues { (sym, k) -> market.mitDamaligemKurs(sym, k) }
         val fremdSplits = importSplits(acc)
         val liveQuotes = quotes.value
@@ -10649,7 +10649,7 @@ class AppState(
             val tage = app.tryfolio.engine.Depotzerlegung.tage(first, now, info.keys, zufluesse) { k, tag ->
                 val ende = tag + app.tryfolio.engine.Depotzerlegung.TAG - 1
                 if (tag != bestandTag) {
-                    // Den Bestand nur neu aufbauen, wenn seit dem letzten Tag gebucht wurde
+                    // Rebuild the holdings only if something was booked since the last day
                     var gebucht = bestandTag == Long.MIN_VALUE
                     while (naechste < buchungen.size && buchungen[naechste] <= ende) { naechste++; gebucht = true }
                     if (gebucht) bestand = app.tryfolio.engine.Depotzerlegung.bestand(acc, ende, fremdSplits)
@@ -10660,7 +10660,7 @@ class AppState(
                 val handel = { app.tryfolio.engine.Depotzerlegung.preisBis(preise[k], ende)?.let { stueck * it } }
                 if (k in geschaetzt) return@tage handel()
                 val d = p.derivative
-                // Heute zaehlt der Live-Kurs wie in der Depotbewertung (0.77), sonst passt „Je Wertpapier“ nicht zur Kapitalbilanz
+                // Today the live price counts as in the portfolio valuation (0.77), otherwise „Je Wertpapier“ does not match the capital balance
                 if (tag == heuteTag) {
                     val live = Trading.priceOf(k, p.symbol, d, liveQuotes, now, rate)
                     if (live > 0 && live.isFinite()) return@tage stueck * live
@@ -10675,7 +10675,7 @@ class AppState(
             }
             Zerlegung(
                 tage = tage,
-                // Verkaufte Optionen mit Basiswert, Verkauft und Verfall wie in Positionen und auf der Startseite
+                // Sold options with underlying, Verkauft and expiry as in positions and on the home page
                 namen = info.mapValues { positionsName(it.value) },
                 symbole = info.mapValues { it.value.symbol },
                 derivate = info.values.filter { it.key != it.symbol }.map { it.key }.toSet(),
@@ -10687,9 +10687,9 @@ class AppState(
         ergebnis
     }
 
-    // ------------------------------------------------------------ Position importieren
+    // ------------------------------------------------------------ Import position
 
-    // Tagesschlusskurs am oder vor ts; null, wenn die Historie erst danach beginnt.
+    // Daily closing price on or before ts; null if the history only starts after that.
     fun priceAt(daily: List<Candle>, ts: Long): Candle? {
         if (daily.isEmpty()) return null
         var lo = 0; var hi = daily.size - 1; var best = -1
@@ -10700,15 +10700,15 @@ class AppState(
         return if (best >= 0) daily[best] else null
     }
 
-    // Schlusskurs in EUR an einem Kalendertag (oder am letzten Handelstag davor); null ohne Historie.
+    // Closing price in EUR on a calendar day (or on the last trading day before it); null without history.
     suspend fun closeOn(symbol: String, day: Long): Candle? {
         val daily = runCatching { market.daily(symbol) }.getOrDefault(emptyList())
         if (daily.isEmpty() || day < daily.first().t - 4 * 86_400_000L) return null
         return priceAt(daily, day + 86_400_000L - 1)
     }
 
-    // Wertpapier mit Stueckzahl, Kaufkurs und Kaufdatum ins Depot uebernehmen. Kein Geldfluss;
-    // Verlauf und Ergebnis rechnen ab dem Kaufdatum.
+    // Take a security with share count, purchase price and purchase date into the portfolio. No cash flow;
+    // history and result are computed from the purchase date.
     fun importPosition(symbol: String, name: String, qty: Double, price: Double, purchasedAt: Long): Boolean {
         var ok = false
         var msg: String? = null
@@ -10723,11 +10723,11 @@ class AppState(
         return ok
     }
 
-    // ------------------------------------------------------------ Bereinigung beim Start
+    // ------------------------------------------------------------ Cleanup at startup
 
-    // Bekannte Tresornamen loeschen und ein Depotabbild in den Einstellungen (broker) leeren: zurueck zum frischen
-    // Uebungsdepot, Watchlist und Alarme bleiben. Die Tresornamen loescht die App auch ohne Eintrag in den
-    // Einstellungen, damit Reste verschwinden, wenn broker schon geleert ist.
+    // Delete known vault names and empty a portfolio image in the settings (broker): back to the fresh
+    // practice portfolio, watchlist and alerts stay. The app also deletes the vault names without an entry in the
+    // settings, so that leftovers disappear when broker has already been emptied.
     private suspend fun tresorBereinigen() {
         if (store.gesperrt.value) return
         if (Tresor.verfuegbar) app.tryfolio.engine.TresorBereinigung.alleTresorNamen().forEach { runCatching { Tresor.schreiben(it, null) } }
@@ -10739,14 +10739,14 @@ class AppState(
         syncTracked()
     }
 
-    // [Sicherheit 0.71] Einmalig beim Start: API-Schluessel, App-Passwort und Steuer-ID aus der Einstellungsdatei in
-    // den Tresor uebernehmen; das Schreiben entfernt den Klartext. Ohne verfuegbaren Tresor bleibt alles wie bisher.
+    // [Sicherheit 0.71] Once at startup: move API keys, app password and tax ID from the settings file into
+    // the vault; writing removes the plain text. Without an available vault everything stays as before.
     private suspend fun schluesselUebernehmen() {
         if (!Tresor.verfuegbar || store.gesperrt.value) return
         settings.update { it }
     }
 
-    // Ohne eigene Kontaktadresse fuer die SEC einmalig eine Zufallsadresse eintragen (SecInsider.zufallsKontakt).
+    // Without an own contact address for the SEC enter a random address once (SecInsider.zufallsKontakt).
     private suspend fun secKontaktVorbelegen() {
         if (settingsFlow.value.secKontaktErzeugt) return
         settings.update {
@@ -10756,9 +10756,9 @@ class AppState(
         }
     }
 
-    // Holt die Insidermeldungen auf dem Geraet nach, solange die BaFin, ein Land oder die US-Meldungen der eigenen Werte noch nicht
-    // geladen sind: eine Etappe nach der anderen mit Pause, nur bei sichtbarer App. Eine Quelle, die dreimal in Folge nicht
-    // antwortet, ruht bis zum naechsten Start.
+    // Fetches the insider filings on the device as long as BaFin, a country or the US filings of the own securities are not yet
+    // loaded: one stage after another with a pause, only while the app is visible. A source that fails to respond three times
+    // in a row rests until the next start.
     private suspend fun insiderNachholen() {
         delay(20_000)
         val secVersucht = HashSet<String>()
@@ -10767,7 +10767,7 @@ class AppState(
             if (!foreground) { delay(30_000); continue }
             var gearbeitet = false
             val jetzt = System.currentTimeMillis()
-            // Eine Quelle, die einen Fehler wirft, haelt die anderen nicht auf
+            // A source that throws an error does not hold up the others
             suspend fun quelle(lauf: suspend () -> Boolean) {
                 try { if (lauf()) gearbeitet = true } catch (e: Exception) { if (e is CancellationException) throw e }
             }
@@ -10786,8 +10786,8 @@ class AppState(
             if (settingsFlow.value.secKontakt.isNotBlank()) quelle {
                 val s = withContext(Dispatchers.IO) { secOhneNetz(); _sec.value } ?: app.tryfolio.market.SecInsider.Datei()
                 var getan = false
-                // Quartalsdatensaetze der SEC, dann die Tage seit dem Quartalsende fuer alle Emittenten; ruht dieser Weg nach drei
-                // Fehlschlaegen, holt der bisherige Abruf der Tagesverzeichnisse die ersten Meldungen
+                // Quarterly data sets of the SEC, then the days since the end of the quarter for all issuers; if this way rests after three
+                // failures, the previous fetch of the daily directories gets the first filings
                 if ((nachholFehler["sec"] ?: 0) < 3) { if (secQuartaleLaden() || secTagesEtappe()) getan = true }
                 else if (s.geschaefte.isEmpty() && s.abgerufen == 0L && secVersucht.add("*")) { secLaden(); getan = true }
                 val acc = account.value
@@ -10802,7 +10802,7 @@ class AppState(
     }
 
     internal companion object {
-        // [0.84 B12 Nr. 2] Bei einem Waehrungswechsel darf kein alter Wechselkurs fuer die neue Waehrung stehen bleiben.
+        // [0.84 B12 Nr. 2] On a currency change no old exchange rate may remain for the new currency.
         internal fun waehrungJeEuroFuerWechsel(
             bisherigeWaehrung: String,
             bisherigerKurs: Double,
@@ -10812,9 +10812,9 @@ class AppState(
         ): Double = fxKurse[neueWaehrung]?.takeIf { it.isFinite() && it > 0.0 }
             ?: if (!erzwingeNeu && bisherigeWaehrung == neueWaehrung) bisherigerKurs else 0.0
 
-        // [0.84 B12 Nr. 10] Profil-Uebernahme von einer anderen Notierung derselben Aktie:
-        // Bei eigen == null stehen dividendRate, currentPrice und die Je-Aktie-/Kursziel-Felder in mehr
-        // in der Handelswaehrung der anderen Notierung und muessen mit faktor umgerechnet (oder ohne faktor geleert) werden.
+        // [0.84 B12 Nr. 10] Profile takeover from another listing of the same stock:
+        // With eigen == null, dividendRate, currentPrice and the per-share/price target fields in mehr
+        // are in the trading currency of the other listing and must be converted with faktor (or emptied without faktor).
         internal fun profilUebernehmen(eigen: MarketApi.Profile?, mp: MarketApi.Profile, faktor: Double?): MarketApi.Profile {
             val f = faktor?.takeIf { it.isFinite() && it > 0.0 }
             var p = eigen ?: mp.copy(
@@ -10854,8 +10854,8 @@ class AppState(
             return p
         }
 
-        // Buchungen der Glocke je Wert (Alarmarten seit 0.77)
-        // Meldungen von Radar, ungewoehnlicher Bewegung, Boersengaengen und Makroterminen (eigene Texte, AlarmRadar0812Texte)
+        // Bell entries per security (alert types since 0.77)
+        // Notifications from radar, unusual movement, IPOs and macro dates (own texts, AlarmRadar0812Texte)
         private val EIGENE_ALARM_TAGS = setOf("ALERT_SIGMA", "ALERT_RADAR", "ALERT_IPO", "ALERT_MAKRO")
 
         private val NEUE_ALARM_TAGS = setOf(
@@ -10863,34 +10863,34 @@ class AppState(
             app.tryfolio.engine.RegelGlocke.TAG_KAUF, app.tryfolio.engine.RegelGlocke.TAG_VERKAUF,
         )
 
-        // Kurshistorien aendern sich traege; der Live-Punkt wird ohnehin separat angehaengt.
+        // Price histories change slowly; the live point is appended separately anyway.
         private const val CACHE_TTL_MS = 60_000L
 
-        // Schluessel des Depotverlaufs unter den Tagesverlaeufen der Widgets.
+        // Key of the portfolio history among the day histories of the widgets.
         private const val WIDGET_DEPOT = "@depot"
         private const val WIDGET_DEPOT_JAHR = "@depot-jahr"
         private const val WIDGET_DEPOT_KAUF = "@depot-kauf"
 
-        // So lange darf die App im Hintergrund sein, bevor die App-Sperre wieder greift.
+        // This long the app may be in the background before the app lock applies again.
         private const val SPERRE_NACH_MS = 60_000L
 
-        // Obergrenze der Punkte einer Depotkurve. Beim Ziehen mit dem Finger ist jeder Punkt eine Station;
-        // Wochen- und Monatschart behalten so jeden Kurs der Quelle.
+        // Upper limit of the points of a portfolio curve. When dragging with a finger every point is a stop;
+        // week and month chart thus keep every price of the source.
         private const val MAX_POINTS = 1500
 
-        // Raster des Tagescharts der Depotkurve: ein Punkt je fuenf Minuten.
+        // Grid of the day chart of the portfolio curve: one point every five minutes.
         private const val TAGES_RASTER_MS = 5 * 60_000L
 
-        // Stammdaten, die vor diesem Zeitpunkt geladen wurden, kennen die Adresse ihres Wikipedia-Artikels nicht.
+        // Master data loaded before this time does not know the address of its Wikipedia article.
         private val ARTIKEL_SEIT: Long = java.time.LocalDate.of(2026, 10, 7).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
-        // Wer vorher als "ohne Wikipedia-Eintrag" gespeichert wurde, wird einmal neu gesucht.
+        // Whoever was previously stored as "without Wikipedia entry" is searched once again.
         private val WIKI_SEIT: Long = java.time.LocalDate.of(2026, 11, 13).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
     }
 }
 
-// Quellen der Heatmap ausser den Index-Schluesseln des Katalogs.
+// Sources of the heatmap other than the index keys of the catalog.
 object HeatmapQuelle {
-    // Der ganze Aktienmarkt: die groessten Aktien des Katalogs weltweit, Standard der Heatmap.
+    // The whole stock market: the largest stocks of the catalog worldwide, default of the heatmap.
     const val MARKT = "MARKT"
     const val DEPOT = "DEPOT"
     const val WATCHLIST = "WATCHLIST"

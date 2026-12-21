@@ -5,14 +5,14 @@ import app.tryfolio.i18n.Ereignis0112Texte
 import app.tryfolio.i18n.S
 import kotlin.math.abs
 
-// Texte der Ereigniszeilen aus Zahlen: Dividende je Aktie und Gewinn je Aktie gegen die Erwartung.
+// Texts of the event rows from numbers: dividend per share and EPS against expectation.
 internal object EreignisAnzeige {
 
-    // Die Dividenden aus dem Marktdienst stehen schon in Euro je Stueck (zum heutigen Kurs umgerechnet). Sie werden deshalb als Euro
-    // in die Waehrung der Seite gebracht und nie noch einmal aus der Handelswaehrung des Werts.
+    // The dividends from the market service are already in euros per unit (converted at today's rate). They are therefore brought as euros
+    // into the page's currency and never once more from the security's trading currency.
     const val DIVIDENDE_WAEHRUNG = "EUR"
 
-    // Betrag mit so wenigen Nachkommastellen wie noetig, mindestens zwei: 0,9800 wird 0,98, 0,1317 bleibt (vier Stellen tragen Information).
+    // Amount with as few decimals as necessary, at least two: 0,9800 becomes 0,98, 0,1317 stays (four digits carry information).
     fun kurz(text: String, deutsch: Boolean): String {
         val sep = if (deutsch) "," else "."
         return Regex("(?<=[0-9])" + Regex.escape(sep) + "([0-9]{3,})").replace(text) { m -> sep + m.groupValues[1].trimEnd('0').padEnd(2, '0') }
@@ -21,7 +21,7 @@ internal object EreignisAnzeige {
     fun preis(umr: SeitenWaehrung, wert: Double, waehrung: String): String =
         kurz(umr.preis(wert, waehrung), app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)
 
-    // Zusatz vor dem Text einer vergangenen Zeile: das Jahr, wenn es nicht das laufende ist (Tag und Monat stehen im Datumsfeld); sonst null.
+    // Addition before the text of a past row: the year if it is not the current one (day and month are in the date field); otherwise null.
     fun jahrZusatz(ts: Long, jetzt: Long): String? {
         val zone = java.time.ZoneId.systemDefault()
         val j = java.time.Instant.ofEpochMilli(ts).atZone(zone).year
@@ -30,27 +30,27 @@ internal object EreignisAnzeige {
 
     fun dividendeText(betragEuro: Double, umr: SeitenWaehrung): String = preis(umr, betragEuro, DIVIDENDE_WAEHRUNG)
 
-    // Vergangene Ex-Tage des Blatts: Zeitpunkt und Text je Dividende, deren Ex-Tag nicht nach jetzt liegt.
+    // Past ex-dates of the sheet: time and text per dividend whose ex-date is not after now.
     class DividendenZeile(val ts: Long, val text: String)
 
     fun vergangeneDividenden(dividenden: List<app.tryfolio.market.MarketApi.DividendEvent>, jetzt: Long, umr: SeitenWaehrung): List<DividendenZeile> =
         dividenden.filter { it.exDate <= jetzt }.map { DividendenZeile(it.exDate, Ereignis0112Texte.t("div.jeAktie", dividendeText(it.amount, umr))) }
 
-    // Gewinn je Aktie mit Erwartung. Stehen beide in verschiedenen Einheiten (Faktor ueber drei bei mehr als einer Einheit
-    // Unterschied), steht nur das Ergebnis da, mit dem Hinweis, dass die Erwartung nicht vergleichbar ist.
+    // EPS with expectation. If the two are in different units (factor above three with more than one unit
+    // difference), only the result is shown, with the note that the expectation is not comparable.
     fun epsText(ist: Double, erwartet: Double, waehrung: String, umr: SeitenWaehrung): String =
         if (Gewinnueberraschung.vergleichbar(ist, erwartet)) S.epsStatt(preis(umr, ist, waehrung), preis(umr, erwartet, waehrung))
         else Ereignis0112Texte.t("eps.nichtVergleichbar", preis(umr, ist, waehrung))
 
-    // Statt einer Prozentzahl, die nichts sagt (Erwartung nahe null, Vorzeichenwechsel): der Unterschied in der Waehrung mit
-    // Vorzeichen. null, wenn die Prozentzahl etwas sagt oder sich nichts vergleichen laesst.
+    // Instead of a percentage that says nothing (expectation near zero, change of sign): the difference in the currency with
+    // sign. null if the percentage says something or nothing can be compared.
     fun unterschiedText(ist: Double, erwartet: Double, waehrung: String, umr: SeitenWaehrung): String? {
         if (!Gewinnueberraschung.vergleichbar(ist, erwartet) || Gewinnueberraschung.abweichung(ist, erwartet) == null) return null
         if (Gewinnueberraschung.prozentSinnvoll(ist, erwartet)) return null
         return vorzeichen(ist - erwartet) + preis(umr, abs(ist - erwartet), waehrung)
     }
 
-    // Unterschied von Ergebnis und Erwartung in einer Waehrung, die schon in Anzeigeform vorliegt (Zahl in Seitenwaehrung).
+    // Difference between result and expectation in a currency already in display form (number in page currency).
     fun unterschiedAusText(ist: Double, erwartet: Double, zahl: (Double) -> String): String? {
         if (!Gewinnueberraschung.vergleichbar(ist, erwartet) || Gewinnueberraschung.abweichung(ist, erwartet) == null) return null
         if (Gewinnueberraschung.prozentSinnvoll(ist, erwartet)) return null

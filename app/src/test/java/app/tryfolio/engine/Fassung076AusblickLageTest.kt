@@ -7,11 +7,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.76: Zaehlung im Blasen-Detektor, auffaellige Engpaesse, Einzelwerte und Zwischenspeicher der Lage.
-// Alle Zahlen sind erfunden.
+// Version 0.76: counting in the bubble detector, conspicuous chokepoints, individual values and cache of the situation.
+// All figures are invented.
 class Fassung076AusblickLageTest {
 
-    // ---- Blasen-Zaehlung ----
+    // ---- Bubble counting ----
 
     private fun ind(k: String, a: Ampel) = Blasen.Indikator(k, 1.0, a)
 
@@ -27,7 +27,7 @@ class Fassung076AusblickLageTest {
         assertEquals(3, z.gelb)
         assertEquals(4, z.gruen)
         assertEquals(12, z.gesamt)
-        // PRAEMIE gehoert zu DAGEGEN, die anderen vier roten zu DAFUER
+        // PRAEMIE belongs to DAGEGEN (against), the other four red ones to DAFUER (for)
         assertEquals(4, z.dafuerRot)
         assertEquals(9, z.dafuerGesamt)
         assertEquals(1, z.dagegenRot)
@@ -49,9 +49,9 @@ class Fassung076AusblickLageTest {
         assertTrue(u.drop(8).all { it.ampel == Ampel.GRUEN })
     }
 
-    // ---- auffaellige Engpaesse ----
+    // ---- conspicuous chokepoints ----
 
-    // n heute, Vorjahr 100: abw = n - 100 Prozent
+    // n today, previous year 100: abw = n - 100 percent
     private fun lage(abw: Double, vorjahr: Double = 100.0) = Engpaesse.Lage(vorjahr * (1 + abw / 100), 0.0, 0.0, vorjahr, 0.0, 0.0)
 
     private fun uebersicht(vararg x: Pair<String, Engpaesse.Lage>) = Engpaesse.Uebersicht(0L, 20_000, x.toMap())
@@ -86,7 +86,7 @@ class Fassung076AusblickLageTest {
         assertTrue(Engpaesse.auffaellige(uebersicht()).isEmpty())
     }
 
-    // ---- Einzelwerte ----
+    // ---- Individual values ----
 
     private fun imf(): Imf.Datensatz {
         val wachstum = mapOf(Imf.WELT to mapOf(2026 to 3.1), "USA" to mapOf(2026 to 2.0), "CHN" to mapOf(2026 to 4.5), "DEU" to mapOf(2026 to -0.2),
@@ -142,7 +142,7 @@ class Fassung076AusblickLageTest {
         assertEquals(2.0, k.wert, 1e-9)
     }
 
-    // ---- Zwischenspeicher der Lage ----
+    // ---- Cache of the situation ----
 
     private fun kz(s: String, v: Double, posten: List<Lagebild.Posten> = emptyList()) = Lagebild.Kennzahl(s, Lagebild.Einheit.ANZAHL, v, posten = posten)
 

@@ -34,8 +34,8 @@ import app.tryfolio.plattform.Plattform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [Laender Strukturen 0.70]
-// Einmal gelesen, gilt fuer alle Laender
+// [Countries structures 0.70]
+// Read once, applies to all countries
 private var strukturStand: LaenderStrukturen.Stand? = null
 
 private suspend fun strukturLaden(): LaenderStrukturen.Stand? {
@@ -47,11 +47,11 @@ private suspend fun strukturLaden(): LaenderStrukturen.Stand? {
     return s
 }
 
-// Abschnitt "Strukturelle Probleme" im Laenderblatt: zuerst die strukturellen Kennzahlen der Weltbank (Reserven, Rohstoffe,
-// Jugend, Alter, Auslandsschulden; ein Tipp erklaert sie), dann je Problem eine Zeile mit Ueberschrift, aufklappbar mit
-// Zahl, Gegenprogrammen und Quellen.
-// [0.78] Lesefluss: Problemtext in normaler Schrift, "Gegenmassnahmen" als gedaempfte Zwischenzeile, jede Massnahme auf
-// einer leichten Flaeche mit hervorgehobenem Titel und gedaempftem Text.
+// "Strukturelle Probleme" (structural problems) section in the country sheet: first the World Bank's structural metrics (reserves, commodities,
+// youth, age, external debt; a tap explains them), then one row per problem with heading, expandable with
+// figure, counter-programmes and sources.
+// [0.78] Reading flow: problem text in normal type, "Gegenmassnahmen" (countermeasures) as a muted interim line, each measure on
+// a light surface with a highlighted title and muted text.
 @Composable
 internal fun LaenderStrukturen(state: app.tryfolio.AppState, land: GlobusLand) {
     var stand by remember { mutableStateOf(strukturStand) }
@@ -60,7 +60,7 @@ internal fun LaenderStrukturen(state: app.tryfolio.AppState, land: GlobusLand) {
     var hinweiseGeholt by rememberBlatt("strukturen.geholt") { false }
     var info by remember(land) { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(land) {
-        // [Ruckeln] Beim Zurueckrollen bleibt der gehaltene Stand stehen
+        // [Jank] When scrolling back the held state stays
         if (hinweiseGeholt) return@LaunchedEffect
         hinweise = app.tryfolio.market.ohneAbbruch {
             val r = state.weltbankViele(listOf(Laenderrisiken.KENN_RESERVEN, Laenderrisiken.KENN_BRENNSTOFF, Laenderrisiken.KENN_ERZE,
@@ -74,7 +74,7 @@ internal fun LaenderStrukturen(state: app.tryfolio.AppState, land: GlobusLand) {
         hinweiseGeholt = true
     }
     val probleme = remember(stand, land) { stand?.let { LaenderStrukturen.fuer(it, land) }.orEmpty() }
-    // [Laender Strukturen 0.70] nennungspflichtige Quellen an den Quellenanhang des Blatts melden
+    // [Countries structures 0.70] report sources requiring attribution to the sheet's source appendix
     val sammler = LocalQuellenSammler.current
     val meldeQuellen = sammler != null && probleme.isNotEmpty()
     if (meldeQuellen) androidx.compose.runtime.SideEffect {
@@ -132,9 +132,9 @@ internal fun LaenderStrukturen(state: app.tryfolio.AppState, land: GlobusLand) {
     }
 }
 
-// Quellen der Eintraege eines Landes fuer den Quellenanhang am Blattende (erst nach dem Laden gefuellt). Es gilt dieselbe
-// Regel wie fuer alle Quellen des Blatts (pflichtQuelle): nur Quellen, deren Bedingungen eine Nennung verlangen; gleiche
-// Namen (Weltbank) erscheinen einmal, Wikipedia-Artikel einzeln.
+// Sources of a country's entries for the source appendix at the end of the sheet (only filled after loading). The same
+// rule applies as for all sources of the sheet (pflichtQuelle): only sources whose terms require attribution; identical
+// names (World Bank) appear once, Wikipedia articles individually.
 fun strukturQuellen(land: GlobusLand): List<QuelleLink> {
     val stand = strukturStand ?: return emptyList()
     val deutsch = I18n.locale.language == "de"

@@ -29,10 +29,10 @@ import java.time.LocalDate
 import kotlin.math.sin
 
 /*
- * Tryfolio 0.87: Das Blatt "Bewertung" darf beim Oeffnen nicht umspringen. Frueher stand "Bewertung gegen die eigene Geschichte" ganz
- * oben, blieb bis zur Antwort des Netzes leer und schob dann "Was im Kurs steckt" nach unten. Jetzt steht die Reihenfolge ab dem ersten
- * Bild fest: Was im Kurs steckt oben, die Karte der Geschichte unten, bis zur Antwort mit Platzhalter. Gemessen werden die Lage von
- * "Was im Kurs steckt" und der Rollstand vor und nach der Antwort. Erfundene Zahlen, ohne Netz.
+ * Tryfolio 0.87: the "Bewertung" (valuation) sheet must not jump when opening. Previously "Bewertung gegen die eigene Geschichte" was at
+ * the very top, stayed empty until the network replied and then pushed "Was im Kurs steckt" down. Now the order is fixed from the first
+ * frame on: Was im Kurs steckt at the top, the history card at the bottom, with a placeholder until the reply. Measured are the position
+ * of "Was im Kurs steckt" and the scroll position before and after the reply. Made-up numbers, without network.
  */
 class Bewertung087ReihenfolgeBildTest : BildTestBasis() {
 
@@ -94,7 +94,7 @@ class Bewertung087ReihenfolgeBildTest : BildTestBasis() {
                 }
             }
             compose.waitForIdle()
-            // Erstes Bild: Was im Kurs steckt steht da, die Karte der Geschichte nicht, an ihrer Stelle der Platzhalter
+            // First frame: Was im Kurs steckt is there, the history card is not, the placeholder is in its place
             val rd = S.rdTitel
             val kopfVorher = y("Kopf")
             val rdVorher = y(rd)
@@ -105,7 +105,7 @@ class Bewertung087ReihenfolgeBildTest : BildTestBasis() {
             tor.complete(Unit)
             compose.waitUntil(timeoutMillis = 20_000) { compose.onAllNodesWithText(S.hqTitel).fetchSemanticsNodes().isNotEmpty() }
             compose.waitForIdle()
-            // Nach der Antwort: oberster Abschnitt gleich, Rollstand gleich, die Karte der Geschichte unter allem anderen
+            // After the reply: top section the same, scroll position the same, the history card below everything else
             assertEquals(kopfVorher, y("Kopf"), 0.5f)
             assertEquals("Was im Kurs steckt ist umgesprungen", rdVorher, y(rd), 0.5f)
             assertEquals(0, rollen.wert!!.value)
@@ -116,7 +116,7 @@ class Bewertung087ReihenfolgeBildTest : BildTestBasis() {
         }
     }
 
-    // Antwort ohne Daten: der Platzhalter geht weg, oben ruehrt sich nichts
+    // Reply without data: the placeholder goes away, nothing moves at the top
     @Test
     fun leereAntwortLaesstObenNichtSpringen() {
         val tor = CompletableDeferred<Unit>()

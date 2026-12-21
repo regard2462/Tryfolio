@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Entnahmeplan, Faktoren und Finanzwissen: gerundetes Zielvermoegen, Texte in beiden Sprachen, Themenliste ohne Fragen.
+// Withdrawal plan, factors and finance knowledge: rounded target assets, texts in both languages, topic list without questions.
 class Fassung078EntnahmeplanTexteTest {
     private fun datei(vararg orte: String) = orte.map { File(it) }.first { it.exists() }
     private fun asset(name: String) = datei("src/main/assets/$name", "app/src/main/assets/$name", "../app/src/main/assets/$name").readText(Charsets.UTF_8)
@@ -22,7 +22,7 @@ class Fassung078EntnahmeplanTexteTest {
         assertEquals(1_250_000.0, Entnahmeplan.zielAnzeige(1_249_600.0), 0.0)
         assertEquals(10_000.0, Entnahmeplan.zielAnzeige(10_499.0), 0.0)
         assertEquals(11_000.0, Entnahmeplan.zielAnzeige(10_501.0), 0.0)
-        // unter 10.000 auf 100
+        // below 10,000 to 100
         assertEquals(9_400.0, Entnahmeplan.zielAnzeige(9_449.0), 0.0)
         assertEquals(0.0, Entnahmeplan.zielAnzeige(0.0), 0.0)
     }
@@ -43,14 +43,14 @@ class Fassung078EntnahmeplanTexteTest {
                 listOf("—", "–", "…").forEach { assertFalse("$k: $it", t.contains(it)) }
             }
         }
-        // Fachbegriff nur hinter dem Info-Symbol
+        // Technical term only behind the info icon
         assertFalse(FaktorTexte.text(true, "alpha.titel").contains("Alpha"))
         assertTrue(FaktorTexte.text(true, "alpha.info").contains("Alpha"))
     }
 
     private fun module(roh: String) = Json.parseToJsonElement(roh).jsonObject.getValue("module").jsonArray.map { it.jsonObject }
 
-    // Die Themenliste und das Quiz benutzen dasselbe Verzeichnis: Titel je Thema in beiden Sprachen vorhanden, gleiche Kennungen
+    // The topic list and the quiz use the same index: title per topic present in both languages, same identifiers
     @Test fun themenlisteDeEn() {
         val de = module(asset("finanzwissen/data/kurs.json"))
         val en = module(asset("finanzwissen/data/en/kurs.json"))
@@ -59,7 +59,7 @@ class Fassung078EntnahmeplanTexteTest {
         assertEquals("Geld, Zins und Zeit", de.first().getValue("titel").jsonPrimitive.content)
     }
 
-    // Finanzwissen kommt ohne Fragen aus: keine Fragendateien mehr im Paket
+    // Finance knowledge does without questions: no more question files in the package
     @Test fun ohneFragen() {
         for (sprache in listOf("", "en/")) assertTrue(datei("src/main/assets/finanzwissen/data", "app/src/main/assets/finanzwissen/data", "../app/src/main/assets/finanzwissen/data").let { !java.io.File(it, "${sprache}fragen.json").exists() })
         assertFalse(asset("finanzwissen/js/ansichten.js").contains("K.t('Frage {0} von {1}'"))

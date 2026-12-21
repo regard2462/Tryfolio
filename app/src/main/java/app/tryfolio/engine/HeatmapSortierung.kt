@@ -2,16 +2,16 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// [0812, Punkt 16 der Zusatzliste] Sortierungen der Werte eines Sektors in der Heatmap: nach Boersenwert (Kachelgroesse),
-// Gewinner, Verlierer und Beitrag (Bewegung mal Gewicht, also wer den Sektor am staerksten bewegt). Reine Rechnung auf den Kacheln.
+// [0812, item 16 of the additional list] Sort orders of a sector's securities in the heatmap: by market cap (tile size),
+// winners, losers and contribution (move times weight, i.e. who moves the sector the most). Pure calculation on the tiles.
 object HeatmapSortierung {
 
     enum class Art { BOERSENWERT, GEWINNER, VERLIERER, BEITRAG }
 
-    // gewicht: Flaeche der Kachel (Boersenwert), aenderung in Prozent mit Vorzeichen, null ohne Bezugskurs
+    // gewicht: area of the tile (market cap), aenderung in percent with sign, null without a reference price
     data class Wert(val symbol: String, val name: String, val gewicht: Double, val aenderung: Double?)
 
-    // Beitrag in Prozentpunkten des Sektors: Anteil am Gesamtgewicht mal Aenderung
+    // Contribution in percentage points of the sector: share of the total weight times change
     fun beitrag(w: Wert, summe: Double): Double = if (summe > 0 && w.aenderung != null) w.gewicht / summe * w.aenderung else 0.0
 
     fun sortieren(werte: List<Wert>, art: Art, n: Int = 5): List<Wert> {

@@ -4,45 +4,45 @@ import app.tryfolio.data.Series
 import java.time.Instant
 import java.time.ZoneId
 
-// Start des Tagescharts (1T): Was beim Oeffnen gezeichnet wird und wie eine neue Reihe die gezeigte ersetzt.
-// Regel: Eine Reihe steht nur dann sofort da, wenn sie zum selben Platz und zum selben Tag gehoert wie die erwartete Antwort.
-// Sonst bleibt der Platzhalter, bis die Antwort kommt. Danach wechselt der Chart nur, wenn sich wirklich etwas aendert.
+// Start of the daily chart (1T): what is drawn on opening and how a new series replaces the one shown.
+// Rule: a series is shown immediately only if it belongs to the same venue and the same day as the expected response.
+// Otherwise the placeholder stays until the response arrives. After that the chart changes only if something really differs.
 object ChartStart {
 
-    // Kennung der Plaetze, aus denen die Antwort des Tagescharts entsteht: Heimatplatz und deutsche Zweitnotiz.
-    // Dieselbe Kennung steht auf der gespeicherten Reihe (Series.platz) und auf der erwarteten Antwort.
+    // Identifier of the venues the daily chart's response is built from: home venue and German secondary listing.
+    // The same identifier is on the stored series (Series.platz) and on the expected response.
     fun platz(heimat: String, zweit: String?): String = heimat + "|" + (zweit ?: "")
 
-    // Darf die gespeicherte Reihe sofort gezeichnet werden? Ausserhalb des Tagescharts immer. Im Tageschart muss die Kennung der
-    // Plaetze mit der erwarteten Antwort uebereinstimmen (ohne Kennung, etwa aus einem alten Stand, nie) und der Tag muss der
-    // laufende sein: frisch gespeichert, oder noch kein neuer Handelstag moeglich (ChartTag).
+    // May the stored series be drawn immediately? Outside the daily chart always. In the daily chart the identifier of the
+    // venues must match the expected response (without an identifier, e.g. from an old state, never) and the day must be the
+    // current one: freshly stored, or no new trading day possible yet (ChartTag).
     fun zeigbar(serie: Series, frisch: Boolean, erwarteterPlatz: String, tageschart: Boolean, jetzt: Long, zone: ZoneId): Boolean {
         if (!tageschart) return true
         if (serie.platz.isEmpty() || serie.platz != erwarteterPlatz) return false
         return frisch || !ChartTag.neuerTagMoeglich(serie, jetzt, zone)
     }
 
-    // Darf die Vorab-Reihe des Heimatplatzes (ohne Zweitnotiz) gezeichnet werden? Nur in einen leeren Chart und nur, solange der
-    // Heimatplatz regulaer handelt: dann fuehrt er die endgueltige Reihe, die Zweitnotiz ergaenzt nur die Zeit davor und danach.
-    // Ausserhalb der Sitzung (Vorboerse, nach dem Schluss) fuehrt oft die deutsche Notierung mit anderem Niveau und anderer Dichte,
-    // die Vorab-Reihe wuerde beim Eintreffen ersetzt.
+    // May the preliminary series of the home venue (without secondary listing) be drawn? Only into an empty chart and only while the
+    // home venue is in regular trading: then it leads the final series, the secondary listing only adds the time before and after.
+    // Outside the session (pre-market, after the close) the German listing often leads with a different level and density,
+    // the preliminary series would be replaced on arrival.
     fun vorabZeigen(gezeigt: Series, heimatHandeltRegulaer: Boolean): Boolean = gezeigt.candles.isEmpty() && heimatHandeltRegulaer
 
-    // Ob der Heimatplatz regulaer handelt, aus dem Kurs: Sitzung offen und der Kurs stammt nicht von einer anderen Notierung.
+    // Whether the home venue is in regular trading, derived from the price: session open and the price is not from another listing.
     fun heimatHandelt(marktStatus: String, andererPlatz: String): Boolean =
         marktStatus.equals("REGULAR", ignoreCase = true) && andererPlatz.isBlank()
 
     enum class Wechsel {
-        // Gleiche Reihe: nichts aendern
+        // Same series: change nothing
         KEINER,
-        // Leerer Chart, Fortsetzung der gezeigten Reihe oder anderer Bereich: sofort ersetzen
+        // Empty chart, continuation of the shown series or different range: replace immediately
         SOFORT,
-        // Die gezeigte Reihe wird durch eine andere ersetzt (anderer Verlauf, andere Achse): ueberblenden
+        // The shown series is replaced by a different one (different history, different axis): cross-fade
         SANFT,
     }
 
-    // Wie ersetzt neu die gezeigte Reihe alt? Fortsetzung heisst: alle Kerzen von alt ausser der letzten (die noch waechst) stehen
-    // unveraendert am Anfang von neu, bei gleicher Zeitachse.
+    // How does neu replace the shown series alt? Continuation means: all candles of alt except the last (which is still growing) stand
+    // unchanged at the start of neu, with the same time axis.
     fun wechsel(alt: Series, neu: Series): Wechsel {
         if (alt.candles.isEmpty() || neu.candles.isEmpty()) return if (alt == neu) Wechsel.KEINER else Wechsel.SOFORT
         if (alt.candles == neu.candles && alt.dayStart == neu.dayStart && alt.dayEnd == neu.dayEnd) return Wechsel.KEINER
@@ -53,18 +53,18 @@ object ChartStart {
         return if (fortsetzung) Wechsel.SOFORT else Wechsel.SANFT
     }
 
-    // Kopf der Seite (Kurs, Prozent, Stand), solange nur ein gemerkter Kurs da ist und der frische noch kommt.
+    // Page header (price, percent, time stamp) while only a remembered price is there and the fresh one is still coming.
     enum class KopfZeige {
-        // Kurs mit Prozent und Stand (gemerkter Kurs von heute, oder frischer Kurs)
+        // Price with percent and time stamp (remembered price from today, or fresh price)
         ALLES,
-        // Kurs und Stand ohne Tagesprozent: der gemerkte Kurs ist von einem anderen Tag, der Abruf ist gescheitert oder beendet
+        // Price and time stamp without daily percent: the remembered price is from another day, the fetch has failed or ended
         OHNE_PROZENT,
-        // Nichts, bis der Abruf antwortet: der gemerkte Kurs ist von einem anderen Tag und der frische Kurs kommt in Kuerze
+        // Nothing until the fetch answers: the remembered price is from another day and the fresh price arrives shortly
         NICHTS,
     }
 
-    // standZeit: Boersenzeit des gemerkten Kurses (sonst Zeit des Abrufs). Tagesprozent und Bezugskurs gehoeren zum Tag dieses Kurses,
-    // also nie mit dem heutigen Kurs vermischen.
+    // standZeit: exchange time of the remembered price (otherwise time of the fetch). Daily percent and reference price belong to the day
+    // of this price, so never mix them with today's price.
     fun kopf(standZeit: Long, jetzt: Long, zone: ZoneId, laedt: Boolean): KopfZeige {
         fun tag(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
         if (standZeit > 0 && tag(standZeit) == tag(jetzt)) return KopfZeige.ALLES

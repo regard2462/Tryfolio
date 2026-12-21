@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Einstiegskurs mit Kaeufen und Verkaeufen (0.78): Verkaeufe mindern den Bestand, nach vollstaendigem Verkauf beginnt
-// der Einstieg neu; bei Insidern zaehlen nur Kaeufe und Verkaeufe am Markt.
+// Entry price with buys and sells (0.78): sales reduce the holding, after a complete sale the entry starts anew;
+// for insiders only market buys and sells count.
 class Fassung078EinstiegskursKaeufeTest {
 
     private val T = CopyUebersicht.TAG
@@ -19,7 +19,7 @@ class Fassung078EinstiegskursKaeufeTest {
     private fun g(kauf: Boolean, tageVorJetzt: Int, betrag: Double, preis: Double? = null, person: String = "a", symbol: String = "X") =
         Geschaeft(person, person.uppercase(), symbol, kauf, jetzt - tageVorJetzt * T, betrag, preis)
 
-    // Kurse: Tag 900 = 10, Tag 950 = 20, heute (Tag 1000) = 15
+    // Prices: day 900 = 10, day 950 = 20, today (day 1000) = 15
     private val kurse = KongressAuswertung.Kurse.aus(mapOf(900L to 10.0, 950L to 20.0, 1000L to 15.0))
     private fun kurs(s: String, t: Long): Double? = if (s == "X") kurse.am(t) else null
     private fun heute(s: String): Double? = if (s == "X") kurse.letzter else null
@@ -29,7 +29,7 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun teilverkaufLaesstEinstiegUndMindertBestand() {
-        // Kauf 3.000 bei 10, Verkauf 1.200 ohne Preis: 40 % weg, Einstieg bleibt 10, Rest 1.800
+        // Buy 3,000 at 10, sale 1,200 without a price: 40 % gone, entry stays 10, 1,800 remain
         val e = rechne(listOf(g(true, 100, 3_000.0), g(false, 60, 1_200.0))).single()
         assertEquals(10.0, e.einstieg, 1e-9)
         assertEquals(1_800.0, e.betrag, 1e-9)
@@ -39,27 +39,27 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun kaufNachTeilverkaufWiegtGegenDenRest() {
-        // Kauf 3.000 bei 10, Verkauf 2.000 (Rest 1.000 bei 10), Kauf 1.000 bei 20: (1000*10 + 1000*20) / 2000 = 15
+        // Buy 3,000 at 10, sale 2,000 (remainder 1,000 at 10), buy 1,000 at 20: (1000*10 + 1000*20) / 2000 = 15
         val e = rechne(listOf(g(true, 100, 3_000.0), g(false, 70, 2_000.0), g(true, 50, 1_000.0))).single()
         assertEquals(15.0, e.einstieg, 1e-9)
         assertEquals(2_000.0, e.betrag, 1e-9)
         assertEquals(2, e.kaeufe)
         assertEquals(jetzt - 100 * T, e.erstes)
         assertEquals(jetzt - 50 * T, e.letztes)
-        // heute 15: genau am Einstieg, nicht darunter
+        // today 15: exactly at entry, not below
         assertTrue(CopyUebersicht.unterEinstieg(listOf(e)).isEmpty())
     }
 
     @Test
     fun allesVerkauftFaelltWeg() {
         assertTrue(rechne(listOf(g(true, 100, 3_000.0), g(false, 60, 3_000.0))).isEmpty())
-        // mehr verkauft als gekauft (Bestand aus der Zeit vor den Daten): ebenfalls weg
+        // more sold than bought (holding from before the data): likewise gone
         assertTrue(rechne(listOf(g(true, 100, 3_000.0), g(false, 60, 9_000.0))).isEmpty())
     }
 
     @Test
     fun neukaufNachKomplettverkaufBeginntNeu() {
-        // Kauf bei 10, alles verkauft, Kauf bei 20: Einstieg 20 statt des Mittels 12,5; heute 15, also 25 % darunter
+        // Buy at 10, everything sold, buy at 20: entry 20 instead of the mean 12.5; today 15, so 25 % below
         val e = rechne(listOf(g(true, 100, 3_000.0), g(false, 70, 3_000.0), g(true, 50, 1_000.0))).single()
         assertEquals(20.0, e.einstieg, 1e-9)
         assertEquals(1_000.0, e.betrag, 1e-9)
@@ -78,25 +78,25 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun amSelbenTagKaufVorVerkauf() {
-        // Verkauf steht in der Liste zuerst, zaehlt aber nach dem Kauf desselben Tages
+        // The sale comes first in the list, but counts after the buy of the same day
         val e = rechne(listOf(g(false, 100, 1_000.0), g(true, 100, 4_000.0))).single()
         assertEquals(3_000.0, e.betrag, 1e-9)
     }
 
     @Test
     fun verkaufMitPreisZaehltInStueck() {
-        // 100 Stueck zu 10 gekauft, 50 Stueck zu 20 verkauft (gleicher Betrag): die Haelfte bleibt, Einstieg 10
+        // 100 shares bought at 10, 50 shares sold at 20 (same amount): half remains, entry 10
         val halb = rechne(listOf(g(true, 100, 1_000.0, 10.0), g(false, 50, 1_000.0, 20.0))).single()
         assertEquals(10.0, halb.einstieg, 1e-9)
         assertEquals(500.0, halb.betrag, 1e-9)
-        // 100 Stueck zu 10 gekauft, 100 Stueck zu 5 verkauft (halber Betrag): nichts bleibt. Ohne Schlusskurse, damit
-        // der Preis 5 nicht als unerklaert gilt
+        // 100 shares bought at 10, 100 shares sold at 5 (half the amount): nothing remains. Without closing prices, so that
+        // the price 5 does not count as unexplained
         assertTrue(CopyUebersicht.einstiege(listOf(g(true, 100, 1_000.0, 10.0), g(false, 50, 500.0, 5.0)), { _, _ -> null }, ::heute, ohneSplit).gehalten.isEmpty())
     }
 
     @Test
     fun verkaufMitPreisNachSplitUmgerechnet() {
-        // 100 Stueck zu 40 vor einem Split 1:4 (heute 400 Stueck zu 10), danach 200 Stueck zu 20 verkauft: die Haelfte bleibt
+        // 100 shares at 40 before a 1:4 split (today 400 shares at 10), then 200 shares sold at 20: half remains
         val splitTag = jetzt - 80 * T
         val faktor: (String, Long, Long) -> Double = { _, nach, _ -> if (nach < splitTag) 4.0 else 1.0 }
         val l = listOf(g(true, 100, 4_000.0, 40.0), g(false, 50, 4_000.0, 20.0))
@@ -114,7 +114,7 @@ class Fassung078EinstiegskursKaeufeTest {
         val e = rechne(l).single()
         assertEquals("b", e.person)
         assertEquals(20.0, e.einstieg, 1e-9)
-        // Gruppe: nur b zaehlt, heute 15 gegen 20
+        // Group: only b counts, today 15 against 20
         val a = CopyUebersicht.abschlaege(listOf(e)).single()
         assertEquals(1, a.kaeufer)
         assertEquals(-0.25, a.abstand, 1e-9)
@@ -122,7 +122,7 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun kaufOhneKursZaehltZumBestandNichtZumEinstieg() {
-        // Kauf vor dem ersten Kurs (2.000) und Kauf bei 20 (1.000); Verkauf 1.500 nimmt die Haelfte von beidem
+        // Buy before the first price (2,000) and buy at 20 (1,000); sale of 1,500 takes half of both
         val e = rechne(listOf(g(true, 500, 2_000.0), g(true, 50, 1_000.0), g(false, 20, 1_500.0))).single()
         assertEquals(20.0, e.einstieg, 1e-9)
         assertEquals(500.0, e.betrag, 1e-9)
@@ -141,7 +141,7 @@ class Fassung078EinstiegskursKaeufeTest {
             "<reportingOwner><reportingOwnerId><rptOwnerName>Meier Anna</rptOwnerName></reportingOwnerId>" +
             "<reportingOwnerRelationship><isDirector>0</isDirector><isOfficer>1</isOfficer><officerTitle>CEO</officerTitle></reportingOwnerRelationship></reportingOwner>" +
             "<nonDerivativeTable>" +
-            // Zuteilung (A), Optionsausuebung (M), Schenkung (G), Steuerabzug (F): keine Kaeufe am Markt
+            // Grant (A), option exercise (M), gift (G), tax withholding (F): no market buys
             zeile("A", 1, 1, "0", 1_000) + zeile("M", 1, 2, "3", 1_200) + zeile("G", 2, 3, "0", 900) + zeile("F", 2, 4, "30", 500) +
             zeile("P", 3, 5, "20", 1_000) + zeile("S", 5, 2, "40", 800) +
             "</nonDerivativeTable></ownershipDocument>"
@@ -152,7 +152,7 @@ class Fassung078EinstiegskursKaeufeTest {
         assertEquals(20.0, kauf.preis, 1e-9)
         val verkauf = l.single { !it.kauf }
         assertEquals(200.0, verkauf.n, 1e-9)
-        // Einstieg nur aus dem Kauf: 500 Stueck zu 20, davon 200 verkauft; heute 15
+        // Entry only from the buy: 500 shares at 20, of which 200 sold; today 15
         val (trades, _) = CopyUebersicht.ausInsidern(l)
         val e = CopyUebersicht.einstaende(trades, { _, _ -> null }, { 15.0 }, ohneSplit).single()
         assertEquals(20.0, e.einstieg, 1e-9)
@@ -171,9 +171,9 @@ class Fassung078EinstiegskursKaeufeTest {
         assertTrue(k.kauf)
         assertEquals(CopyUebersicht.tag("2026-02-03"), k.datum)
         assertEquals(200.0, k.preis!!, 1e-9)
-        // ohne Preis bleibt der Betrag, der Kurs kommt dann vom Tag
+        // without a price the amount stays, the price then comes from the day
         assertNull(CopyUebersicht.insiderGeschaeft("Anna Meier", "SAP.DE", false, true, "2026-02-03", 50_000.0, null, "EUR", "EUR")!!.preis)
-        // andere Waehrung als die Kurse, weder Kauf noch Verkauf, ohne Person, ohne Betrag, ohne Tag: nichts
+        // different currency than the prices, neither buy nor sale, without person, without amount, without day: nothing
         assertNull(CopyUebersicht.insiderGeschaeft("Anna Meier", "SAP.DE", true, false, "2026-02-03", 50_000.0, 200.0, "USD", "EUR"))
         assertNull(CopyUebersicht.insiderGeschaeft("Anna Meier", "SAP.DE", true, false, "2026-02-03", 50_000.0, 200.0, "", ""))
         assertNull(CopyUebersicht.insiderGeschaeft("Anna Meier", "SAP.DE", false, false, "2026-02-03", 50_000.0, 200.0, "EUR", "EUR"))
@@ -186,7 +186,7 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun teilverkaufBleibtMitAnteil() {
-        // Kauf 3.000 bei 10, Verkauf 1.200 an Tag 940: 40 % reduziert, weiter gehalten, nichts unter verkauft
+        // Buy 3,000 at 10, sale 1,200 on day 940: reduced by 40 %, still held, nothing under sold
         val e = alles(listOf(g(true, 100, 3_000.0), g(false, 60, 1_200.0)))
         val h = e.gehalten.single()
         assertEquals(0.4, h.reduziert, 1e-9)
@@ -194,9 +194,9 @@ class Fassung078EinstiegskursKaeufeTest {
         assertEquals(false, h.verkauft)
         assertNull(h.verkaufskurs)
         assertTrue(e.verkauft.isEmpty())
-        // ohne Verkauf: kein Anteil
+        // without a sale: no share
         assertEquals(0.0, alles(listOf(g(true, 100, 3_000.0))).gehalten.single().reduziert, 1e-9)
-        // zwei Teilverkaeufe und ein Zukauf: 3.000 + 1.000 gekauft, Rest (3.000 * 0,5 + 1.000) * 0,8 = 2.000, also 50 %
+        // two partial sales and one additional buy: 3,000 + 1,000 bought, remainder (3,000 * 0.5 + 1,000) * 0.8 = 2,000, so 50 %
         val m = alles(listOf(g(true, 100, 3_000.0), g(false, 80, 1_500.0), g(true, 50, 1_000.0), g(false, 20, 500.0))).gehalten.single()
         assertEquals(0.5, m.reduziert, 1e-9)
         assertEquals(2_000.0, m.betrag, 1e-9)
@@ -204,46 +204,46 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun komplettverkaufBleibtSichtbar() {
-        // Kauf 3.000 bei 10, an Tag 940 alles verkauft: nicht mehr gehalten, aber unter verkauft mit 100 %
+        // Buy 3,000 at 10, everything sold on day 940: no longer held, but under sold with 100 %
         val e = alles(listOf(g(true, 100, 3_000.0), g(false, 60, 3_000.0)))
         assertTrue(e.gehalten.isEmpty())
         val v = e.verkauft.single()
         assertTrue(v.verkauft)
         assertEquals(1.0, v.reduziert, 1e-9)
         assertEquals(jetzt - 60 * T, v.verkauftAm)
-        // letzter Einstiegskurs 10, heute 15: 50 % darueber; ohne Preis in der Meldung kein Verkaufskurs
+        // last entry price 10, today 15: 50 % above; without a price in the filing no sale price
         assertEquals(10.0, v.einstieg, 1e-9)
         assertEquals(0.5, v.abstand, 1e-9)
         assertNull(v.verkaufskurs)
-        // zaehlt weder in „unter Einstiegskurs“ noch in den Gruppenschnitt
+        // counts neither in „unter Einstiegskurs“ nor in the group average
         assertTrue(CopyUebersicht.unterEinstieg(e.verkauft).isEmpty())
         assertTrue(CopyUebersicht.abschlaege(e.verkauft).isEmpty())
-        // einstaende liefert weiter nur Gehaltenes
+        // einstaende still returns only what is held
         assertTrue(rechne(listOf(g(true, 100, 3_000.0), g(false, 60, 3_000.0))).isEmpty())
     }
 
     @Test
     fun komplettverkaufMitPreisHatVerkaufskurs() {
-        // 100 Stueck zu 20 gekauft; 40 Stueck zu 22 und 60 Stueck zu 24 verkauft: Verkaufskurs (880 + 1440) / 100 = 23,2
+        // 100 shares bought at 20; 40 shares sold at 22 and 60 at 24: sale price (880 + 1440) / 100 = 23.2
         val e = alles(listOf(g(true, 50, 2_000.0, 20.0), g(false, 30, 880.0, 22.0), g(false, 10, 1_440.0, 24.0)))
         assertTrue(e.gehalten.isEmpty())
         val v = e.verkauft.single()
         assertEquals(20.0, v.einstieg, 1e-9)
         assertEquals(23.2, v.verkaufskurs!!, 1e-9)
         assertEquals(jetzt - 10 * T, v.verkauftAm)
-        // heute 15 gegen Einstieg 20
+        // today 15 against entry 20
         assertEquals(-0.25, v.abstand, 1e-9)
     }
 
     @Test
     fun neukaufNachKomplettverkaufZeigtBeides() {
-        // Runde 1: Kauf bei 10, alles verkauft. Runde 2: Kauf bei 20, 25 % verkauft.
+        // Round 1: buy at 10, everything sold. Round 2: buy at 20, 25 % sold.
         val l = listOf(g(true, 100, 3_000.0), g(false, 70, 3_000.0), g(true, 50, 1_000.0), g(false, 20, 250.0))
         val e = alles(l)
         val h = e.gehalten.single()
         assertEquals(20.0, h.einstieg, 1e-9)
         assertEquals(0.25, h.reduziert, 1e-9)
-        // die abgeschlossene Runde steht genau einmal unter verkauft, mit ihrem eigenen Einstieg und Verkaufstag
+        // the completed round appears exactly once under sold, with its own entry and sale day
         val v = e.verkauft.single()
         assertEquals(10.0, v.einstieg, 1e-9)
         assertEquals(jetzt - 70 * T, v.verkauftAm)
@@ -252,7 +252,7 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun mehrereRundenNurDieJuengsteVerkaufte() {
-        // zwei abgeschlossene Runden derselben Person in derselben Aktie: es bleibt die juengste (Einstieg 20)
+        // two completed rounds of the same person in the same stock: the newest remains (entry 20)
         val l = listOf(g(true, 100, 3_000.0), g(false, 70, 3_000.0), g(true, 50, 1_000.0), g(false, 20, 1_000.0))
         val e = alles(l)
         assertTrue(e.gehalten.isEmpty())
@@ -263,7 +263,7 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun verkaufOhneKaufDavorErgibtKeinenEintrag() {
-        // nur Verkaeufe (Bestand aus der Zeit vor den Daten): kein Einstiegskurs bekannt, also weder gehalten noch verkauft
+        // only sales (holding from before the data): no entry price known, so neither held nor sold
         val e = alles(listOf(g(false, 60, 3_000.0)))
         assertTrue(e.gehalten.isEmpty())
         assertTrue(e.verkauft.isEmpty())
@@ -271,7 +271,7 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun ausstiegeJeAktie() {
-        // a und b haben X ganz verkauft (a an Tag 940, b an Tag 980), c haelt noch
+        // a and b have sold X completely (a on day 940, b on day 980), c still holds
         val l = listOf(
             g(true, 100, 3_000.0, person = "a"), g(false, 60, 3_000.0, person = "a"),
             g(true, 50, 1_000.0, person = "b"), g(false, 20, 1_000.0, person = "b"),
@@ -283,22 +283,22 @@ class Fassung078EinstiegskursKaeufeTest {
         assertEquals("X", a.symbol)
         assertEquals(2, a.personen)
         assertEquals(jetzt - 20 * T, a.letzter)
-        // Einstieg nach Betrag gewichtet: (3000 * 10 + 1000 * 20) / 4000 = 12,5; heute 15
+        // Entry weighted by amount: (3000 * 10 + 1000 * 20) / 4000 = 12.5; today 15
         assertEquals(12.5, a.einstieg, 1e-9)
         assertEquals(15.0 / 12.5 - 1, a.abstand, 1e-9)
-        // juengster Verkaeufer zuerst
+        // newest seller first
         assertEquals(listOf("B", "A"), a.namen.map { it.first })
-        // der Gruppenschnitt der Gehaltenen kennt nur c
+        // the group average of those held knows only c
         assertEquals(1, CopyUebersicht.abschlaege(e.gehalten).single().kaeufer)
     }
 
-    // Verkauf mit Preis und gemeldetem Bestand davor und danach (wie Form 4)
+    // Sale with price and reported holding before and after (as in Form 4)
     private fun v(tageVorJetzt: Int, betrag: Double, preis: Double?, vor: Double? = null, nach: Double? = null, person: String = "a", symbol: String = "X") =
         Geschaeft(person, person.uppercase(), symbol, false, jetzt - tageVorJetzt * T, betrag, preis, vor = vor, nach = nach)
 
     @Test
     fun verkaeuferOhneKaufMitRestbestand() {
-        // nie am Markt gekauft: 50 Stueck zu 11 (Bestand 200 -> 150), 50 Stueck zu 22 (150 -> 100)
+        // never bought on the market: 50 shares at 11 (holding 200 -> 150), 50 shares at 22 (150 -> 100)
         val e = alles(listOf(v(60, 550.0, 11.0, 200.0, 150.0), v(20, 1_100.0, 22.0, 150.0, 100.0)))
         assertTrue(e.gehalten.isEmpty())
         assertTrue(e.verkauft.isEmpty())
@@ -307,26 +307,26 @@ class Fassung078EinstiegskursKaeufeTest {
         assertEquals(1_650.0, o.betrag, 1e-9)
         assertEquals(2, o.verkaeufe)
         assertEquals(jetzt - 20 * T, o.verkauftAm)
-        // Verkaufskurs 1.650 / 100 Stueck = 16,5; heute 15; Bestand von 200 auf 100
+        // Sale price 1,650 / 100 shares = 16.5; today 15; holding from 200 down to 100
         assertEquals(16.5, o.verkaufskurs!!, 1e-9)
         assertEquals(15.0 / 16.5 - 1, o.abstand!!, 1e-9)
         assertEquals(0.5, o.reduziert!!, 1e-9)
-        // alles abgegeben: 100 %
+        // everything disposed of: 100 %
         assertEquals(1.0, alles(listOf(v(20, 3_000.0, 30.0, 100.0, 0.0))).ohneKauf.single().reduziert!!, 1e-9)
     }
 
     @Test
     fun verkaeuferOhneKaufOhneRestbestand() {
-        // Betragsspanne ohne Preis und ohne Bestand: Summe und Tag, sonst nichts Erfundenes
+        // Amount range without price and without holding: sum and day, otherwise nothing invented
         val o = alles(listOf(g(false, 60, 8_000.0), g(false, 30, 2_000.0))).ohneKauf.single()
         assertEquals(10_000.0, o.betrag, 1e-9)
         assertEquals(jetzt - 30 * T, o.verkauftAm)
         assertNull(o.verkaufskurs)
         assertNull(o.abstand)
         assertNull(o.reduziert)
-        // fehlt der Bestand bei einem der Verkaeufe, gibt es keinen Prozentwert
+        // if the holding is missing for one of the sales, there is no percentage
         assertNull(alles(listOf(v(60, 1_000.0, 20.0, 200.0, 150.0), v(20, 1_500.0, 30.0))).ohneKauf.single().reduziert)
-        // unbekannte Aktie ohne heutigen Kurs: Eintrag bleibt, ohne Vergleich
+        // unknown stock without today's price: entry stays, without comparison
         val z = alles(listOf(v(20, 1_500.0, 30.0, symbol = "Z"))).ohneKauf.single()
         assertEquals(30.0, z.verkaufskurs!!, 1e-9)
         assertNull(z.abstand)
@@ -334,25 +334,25 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun ohneKaufKeineDopplung() {
-        // abgeschlossene Runde, danach weitere Verkaeufe: ein Eintrag mit Einstiegskurs, keiner ohne
+        // completed round, then further sales: one entry with entry price, none without
         val runde = alles(listOf(g(true, 100, 3_000.0), g(false, 70, 3_000.0), g(false, 20, 5_000.0)))
         assertEquals(10.0, runde.verkauft.single().einstieg, 1e-9)
         assertEquals(jetzt - 20 * T, runde.verkauft.single().verkauftAm)
         assertTrue(runde.ohneKauf.isEmpty())
-        // erst verkauft, dann gekauft und gehalten: nur die gehaltene Position
+        // first sold, then bought and held: only the held position
         val spaeter = alles(listOf(g(false, 120, 9_000.0), g(true, 100, 3_000.0)))
         assertEquals(1, spaeter.gehalten.size)
         assertTrue(spaeter.verkauft.isEmpty())
         assertTrue(spaeter.ohneKauf.isEmpty())
-        // erst verkauft, dann gekauft und alles verkauft: nur die Runde
+        // first sold, then bought and all sold: only the round
         val beides = alles(listOf(g(false, 120, 9_000.0), g(true, 100, 3_000.0), g(false, 60, 3_000.0)))
         assertEquals(1, beides.verkauft.size)
         assertTrue(beides.ohneKauf.isEmpty())
-        // andere Person derselben Aktie bleibt getrennt
+        // another person in the same stock stays separate
         val zwei = alles(listOf(g(true, 100, 3_000.0, person = "a"), g(false, 30, 2_000.0, person = "b")))
         assertEquals(listOf("a"), zwei.gehalten.map { it.person })
         assertEquals(listOf("b"), zwei.ohneKauf.map { it.person })
-        // zaehlt nicht in den Gruppenschnitt und nicht in „unter Einstiegskurs“
+        // counts neither in the group average nor in „unter Einstiegskurs“
         assertEquals(1, rechne(listOf(g(true, 100, 3_000.0, person = "a"), g(false, 30, 2_000.0, person = "b"))).size)
     }
 
@@ -376,14 +376,14 @@ class Fassung078EinstiegskursKaeufeTest {
         assertEquals(2_500.0, a[0].betrag, 1e-9)
         assertEquals(2, a[0].personen)
         assertEquals(jetzt - 20 * T, a[0].letzter)
-        // 50 Stueck zu 10 und 100 Stueck zu 20: 2.500 / 150; heute 15
+        // 50 shares at 10 and 100 shares at 20: 2,500 / 150; today 15
         assertEquals(2_500.0 / 150, a[0].verkaufskurs!!, 1e-9)
         assertEquals(15.0 / (2_500.0 / 150) - 1, a[0].abstand!!, 1e-9)
-        // groesster Verkaeufer zuerst, mit gemeldeter Minderung
+        // largest seller first, with the reported reduction
         assertEquals(listOf("B", "A"), a[0].namen.map { it.first })
         assertEquals(1.0, a[0].namen[0].third!!, 1e-9)
         assertEquals(0.25, a[0].namen[1].third!!, 1e-9)
-        // ohne Preis: kein Verkaufskurs, kein Vergleich
+        // without a price: no sale price, no comparison
         assertNull(a[1].verkaufskurs)
         assertNull(a[1].abstand)
     }
@@ -400,7 +400,7 @@ class Fassung078EinstiegskursKaeufeTest {
             "<reportingOwner><reportingOwnerId><rptOwnerName>Meier Anna</rptOwnerName></reportingOwnerId>" +
             "<reportingOwnerRelationship><isDirector>0</isDirector><isOfficer>1</isOfficer><officerTitle>CEO</officerTitle></reportingOwnerRelationship></reportingOwner>" +
             "<nonDerivativeTable>" +
-            // Zuteilung (A), Ausuebung (M), Abgabe fuer Steuern (F), Schenkung (G): keine Verkaeufe am Markt
+            // Grant (A), exercise (M), shares withheld for taxes (F), gift (G): no market sales
             zeile("A", 1, 500, "0", 1_500) + zeile("M", 1, 300, "3", 1_800) + zeile("F", 2, 400, "30", 1_400) + zeile("G", 2, 400, "0", 1_000) +
             zeile("S", 3, 200, "40", 800) +
             "</nonDerivativeTable></ownershipDocument>"
@@ -414,7 +414,7 @@ class Fassung078EinstiegskursKaeufeTest {
         assertTrue(e.gehalten.isEmpty())
         assertTrue(e.verkauft.isEmpty())
         val o = e.ohneKauf.single()
-        // nur der Verkauf am Markt: 200 Stueck zu 40, Bestand von 1.000 auf 800
+        // only the market sale: 200 shares at 40, holding from 1,000 to 800
         assertEquals(8_000.0, o.betrag, 1e-9)
         assertEquals(40.0, o.verkaufskurs!!, 1e-9)
         assertEquals(0.25, o.abstand!!, 1e-9)
@@ -423,47 +423,47 @@ class Fassung078EinstiegskursKaeufeTest {
 
     @Test
     fun unerklaerterPreisNimmtSchlusskurs() {
-        // Meldung nennt 2.000 je Stueck (alte Stueckelung vor einer unbekannten Zusammenlegung 100:1), Schlusskurs des
-        // Tages 20, keine Splitdaten: Einstieg 20 statt 2.000, der Betrag bleibt
+        // Filing states 2,000 per share (old denomination before an unknown 100:1 reverse split), closing price of the
+        // day 20, no split data: entry 20 instead of 2,000, the amount stays
         val e = rechne(listOf(g(true, 50, 10_000.0, 2_000.0))).single()
         assertEquals(20.0, e.einstieg, 1e-9)
         assertEquals(10_000.0, e.betrag, 1e-9)
-        // heute 15: 25 % darunter statt 99 %
+        // today 15: 25 % below instead of 99 %
         assertEquals(-0.25, e.abstand, 1e-9)
-        // bekannte Zusammenlegung 100:1 danach (aus 100 Stueck damals wird 1): Preis 0,2 entspricht heute 20
+        // known 100:1 reverse split afterwards (100 shares back then become 1): price 0.2 corresponds to 20 today
         val zusammen: (String, Long, Long) -> Double = { _, _, _ -> 0.01 }
         val z = CopyUebersicht.einstaende(listOf(g(true, 50, 1_000.0, 0.2)), ::kurs, ::heute, zusammen).single()
         assertEquals(20.0, z.einstieg, 1e-9)
         assertEquals(1_000.0, z.betrag, 1e-9)
-        // mehrere Zusammenlegungen, von denen die Liste nur eine kennt: Preis bleibt unerklaert, Schlusskurs gilt
+        // several reverse splits of which the list knows only one: price stays unexplained, closing price applies
         val teil: (String, Long, Long) -> Double = { _, _, _ -> 0.1 }
         val t = CopyUebersicht.einstaende(listOf(g(true, 50, 1_000.0, 0.02)), ::kurs, ::heute, teil).single()
         assertEquals(20.0, t.einstieg, 1e-9)
-        // kleine Abweichung (Kauf im Tagesverlauf): der gemeldete Preis bleibt
+        // small deviation (buy during the day): the reported price stays
         assertEquals(22.0, rechne(listOf(g(true, 50, 1_000.0, 22.0))).single().einstieg, 1e-9)
     }
 
     @Test
     fun unpruefbarerPreisZaehltNicht() {
-        // Kauf vor dem ersten Kurs (Tag 500), Preis 2.000: ohne Splitdaten gilt der Preis nicht als Einstieg; die Zeile bleibt aber als
-        // ungeprueft stehen und verschwindet nicht (Runde 15: sie steht unter "Kurs nicht vergleichbar")
+        // Buy before the first price (day 500), price 2,000: without split data the price does not count as an entry; the row remains as
+        // unverified, though, and does not disappear (Runde 15: it is listed under "Kurs nicht vergleichbar")
         val l = listOf(g(true, 500, 10_000.0, 2_000.0))
         assertTrue(CopyUebersicht.einstiege(l, ::kurs, ::heute, ohneSplit, splitBekannt = { false }).gehalten.single().ungeprueft)
-        // mit Splitdaten gilt der umgerechnete Preis
+        // with split data the converted price applies
         assertEquals(2_000.0, CopyUebersicht.einstiege(l, ::kurs, ::heute, ohneSplit, splitBekannt = { true }).gehalten.single().einstieg, 1e-9)
-        // ein zweiter, pruefbarer Kauf traegt den Einstieg allein; der unpruefbare zaehlt weiter zum Bestand
+        // a second, verifiable buy carries the entry alone; the unverifiable one still counts towards the holding
         val zwei = CopyUebersicht.einstiege(l + g(true, 50, 1_000.0, 20.0), ::kurs, ::heute, ohneSplit, splitBekannt = { false }).gehalten.single()
         assertEquals(20.0, zwei.einstieg, 1e-9)
         assertEquals(1, zwei.kaeufe)
         assertFalse(zwei.ungeprueft)
-        // echter Absturz bleibt sichtbar: Kauf bei 20 (Schlusskurs 20), heute 0,2
+        // a real crash stays visible: buy at 20 (closing price 20), today 0.2
         val absturz = CopyUebersicht.einstaende(listOf(g(true, 50, 1_000.0, 20.0)), ::kurs, { 0.2 }, ohneSplit).single()
         assertEquals(-0.99, absturz.abstand, 1e-9)
     }
 
     @Test
     fun unerklaerterVerkaufspreis() {
-        // Verkauf ohne Kauf davor mit Preis 3.000 bei Schlusskurs 20 (Tag 980): Verkaufskurs 20, Summe bleibt
+        // Sale without a prior buy with price 3,000 at closing price 20 (day 980): sale price 20, sum stays
         val o = alles(listOf(v(20, 30_000.0, 3_000.0))).ohneKauf.single()
         assertEquals(20.0, o.verkaufskurs!!, 1e-9)
         assertEquals(30_000.0, o.betrag, 1e-9)

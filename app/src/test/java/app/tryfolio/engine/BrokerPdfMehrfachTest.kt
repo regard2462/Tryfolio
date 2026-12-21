@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.84: PDFs mit mehreren Abrechnungen (Sammelabrechnungen, mehrere Seiten mit je einem Beleg). Alle Texte sind selbst geschrieben
-// und bilden nur die Form der Abrechnungen nach.
+// 0.84: PDFs with several statements (collective statements, several pages with one receipt each). All texts are self-written
+// and only mimic the form of the statements.
 class BrokerPdfMehrfachTest {
 
     private fun alle(vararg zeilen: String) = BrokerPdfImport.lesenAlle(zeilen.joinToString("\n"))
@@ -55,7 +55,7 @@ class BrokerPdfMehrfachTest {
 
     @Test
     fun ungenauerTeilWirdGemeldetUndNichtGeraten() {
-        // Der zweite Beleg hat keine Betragszeile: er zaehlt als nicht erkannt, der erste bleibt
+        // The second receipt has no amount line: it counts as not recognized, the first one stays
         val r = alle(
             *trBeleg("Kauf", "12.03.2024", "A AG", "10", "10,00", "100,00", "DE0001234567"),
             "TRADE REPUBLIC BANK GMBH", "WERTPAPIERABRECHNUNG", "Market-Order Kauf am 13.03.2024, um 10:15 Uhr.",
@@ -176,7 +176,7 @@ class BrokerPdfMehrfachTest {
         assertEquals(listOf(LocalDate.of(2024, 4, 10), LocalDate.of(2024, 4, 11)), r.abrechnungen.map { it.datum })
     }
 
-    // ------------------------------------------------------------------ Flatex Sammelabrechnung
+    // ------------------------------------------------------------------ Flatex collective statement
 
     private fun fxBeleg(nr: String, art: String, name: String, isin: String, menge: String, tag: String, kurs: String, kurswert: String, endbetrag: String) = arrayOf(
         "Nr.$nr $art $name ($isin/A12345)",
@@ -212,7 +212,7 @@ class BrokerPdfMehrfachTest {
         assertEquals(r.abrechnungen[0], r.abrechnungen[1])
     }
 
-    // ------------------------------------------------------------------ DAB, onvista, Smartbroker (Layout "Gattungsbezeichnung")
+    // ------------------------------------------------------------------ DAB, onvista, Smartbroker (layout "Gattungsbezeichnung")
 
     private fun gattung(art: String, verb: String, name: String, isin: String, stueck: String, kurs: String, tag: String, kurswert: String, betrag: String) = arrayOf(
         "BELEGDRUCK=J", "Wertpapierabrechnung $art Kommissionsgeschäft", "Wir haben für Sie $verb", "Gattungsbezeichnung ISIN",
@@ -259,7 +259,7 @@ class BrokerPdfMehrfachTest {
 
     @Test
     fun wiederholterTitelOhnePapierSpaltetKeinenBelegAb() {
-        // Zweiter Titel auf der Folgeseite desselben Belegs: ein Beleg, kein Fehler
+        // Second title on the following page of the same receipt: one receipt, no error
         val einzeln = baaderBeleg("Kauf", "IE0000000002", "2", "104,37", "208,74", "20.03.2024", "208,95")
         val r = alle(*einzeln.sliceArray(0..3), "Wertpapierabrechnung: Kauf", *einzeln.sliceArray(4 until einzeln.size))
         assertEquals(0, r.nichtErkannt)
@@ -267,19 +267,19 @@ class BrokerPdfMehrfachTest {
         assertEquals(208.74, r.abrechnungen[0].brutto!!, 1e-9)
     }
 
-    // ------------------------------------------------------------------ Absicherung
+    // ------------------------------------------------------------------ Safeguarding
 
     @Test
     fun dividendeImSelbenTextWirdNichtAlsBelegGelesen() {
-        // Ohne Beleg-Kopf kein Treffer, egal wie oft Dividende vorkommt
+        // Without a receipt header no hit, no matter how often Dividende occurs
         val r = alle("Trade Republic", "DIVIDENDE", "Beispiel AG 12 Stk. 0,50 EUR 6,00 EUR", "DIVIDENDE", "ISIN: DE0001234567")
         assertTrue(r.abrechnungen.isEmpty())
         assertEquals(0, r.nichtErkannt)
     }
 
-    // ------------------------------------------------------------------ Mehrere Dateien
+    // ------------------------------------------------------------------ Several files
 
-    // Die Dateien sind hier Texte als Bytes; lesenMehrere bekommt statt der PDF-Textextraktion den Textleser
+    // The files here are texts as bytes; lesenMehrere gets the text reader instead of the PDF text extraction
     private fun mehrere(vararg dateien: Array<String>) =
         BrokerPdfImport.lesenMehrere(dateien.map { it.joinToString("\n").toByteArray() }) { BrokerPdfImport.lesenAlle(it.decodeToString()) }
 

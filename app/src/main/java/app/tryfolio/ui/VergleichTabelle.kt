@@ -44,12 +44,12 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Vergleich
 import app.tryfolio.i18n.S
 
-// Spalte einer Vergleichstabelle: kurzer Name, davor optional der Farbpunkt der Linie im Diagramm.
+// Column of a comparison table: short name, optionally preceded by the color dot of the line in the chart.
 internal class VergleichSpalte(val name: String, val farbe: Color? = null)
 
-// Zeile: Bezeichnung links (bricht um, optional kleine Unterzeile), je Spalte ein Wert in fester Spalte rechts. Mit balken
-// (Anteil 0 bis 1) steht unter der Bezeichnung ein Balken in balkenFarbe; fett hebt die Zeile hervor, balkenAlpha daempft
-// den Balken der uebrigen Zeilen.
+// Row: label on the left (wraps, optional small subline), per column a value in a fixed column on the right. With balken
+// (share 0 to 1) there is a bar in balkenFarbe below the label; fett highlights the row, balkenAlpha dims
+// the bar of the other rows.
 internal class VergleichZeile(
     val label: String,
     val werte: List<String>,
@@ -62,17 +62,17 @@ internal class VergleichZeile(
     val fett: Boolean = false,
 )
 
-// Renditewerte einheitlich nach Vorzeichen faerben (wie im Rest der App); ohne Wert bleibt die Farbe neutral.
+// Color return values uniformly by sign (as elsewhere in the app); without a value the color stays neutral.
 @Composable
 internal fun renditeFarben(vararg werte: Double?): List<Color?> {
     val signal = LocalSignal.current
     return werte.map { v -> v?.let { signal.forChange(it) } }
 }
 
-// Vergleich von zwei oder mehr Spalten: Kopfzeile mit Farbpunkt und Namen, darunter je Kennzahl eine Zeile mit festen
-// Wertspalten in tabellarischen Ziffern. Werte bleiben einzeilig und unverkleinert, Bezeichnungen brechen um. Mit info
-// steht links in der Kopfzeile ein kleines Info-Symbol, das eine kurze Erklaerung oeffnet. Der Name einer Spalte darf
-// auf zwei Zeilen umbrechen, der Farbpunkt steht als Inhalt vor dem ersten Wort; alle Wertspalten sind gleich breit, die Koepfe stehen rechtsbuendig an einer gemeinsamen Grundlinie unten.
+// Comparison of two or more columns: header row with color dot and names, below it one row per metric with fixed
+// value columns in tabular figures. Values stay on one line and unshrunk, labels wrap. With info
+// there is a small info icon on the left of the header row that opens a short explanation. The name of a column may
+// wrap onto two lines, the color dot is inline content before the first word; all value columns are equally wide, the headers are right-aligned on a common baseline at the bottom.
 @Composable
 internal fun VergleichTabelle(spalten: List<VergleichSpalte>, zeilen: List<VergleichZeile>, info: String? = null, infoTitel: String = "") {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -95,14 +95,14 @@ internal fun VergleichTabelle(spalten: List<VergleichSpalte>, zeilen: List<Vergl
     }
     var infoOffen by remember { mutableStateOf(false) }
     Row(
-        // Mit info erklaert das Antippen der Kopfzeile
+        // With info, tapping the header row explains
         Modifier.fillMaxWidth().then(if (info != null) Modifier.clickable(role = Role.Button, onClick = { infoOffen = true }) else Modifier)
             .padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 4.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {}
         spalten.forEachIndexed { i, s ->
-            // Der Farbpunkt steht als Inhalt im Text vor dem ersten Wort; der Name bricht um und wird nie abgeschnitten
+            // The color dot is inline content in the text before the first word; the name wraps and is never cut off
             val kopfText = buildAnnotatedString {
                 if (s.farbe != null) { appendInlineContent("punkt", "●"); append(" ") }
                 append(s.name)
@@ -139,7 +139,7 @@ internal fun VergleichTabelle(spalten: List<VergleichSpalte>, zeilen: List<Vergl
     if (infoOffen && info != null) MarktInfoBlatt(infoTitel, info) { infoOffen = false }
 }
 
-// Schmalste Breite in Pixeln, bei der der Name hoechstens zwei Zeilen braucht (mindestens das laengste Wort).
+// Narrowest width in pixels at which the name needs at most two lines (at least the longest word).
 private fun kopfBreitePx(messer: androidx.compose.ui.text.TextMeasurer, name: String, stil: androidx.compose.ui.text.TextStyle): Int {
     val ganz = messer.measure(name, stil, maxLines = 1, softWrap = false).size.width
     var w = name.split(' ').maxOf { messer.measure(it, stil, maxLines = 1, softWrap = false).size.width }

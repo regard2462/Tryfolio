@@ -8,27 +8,27 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.time.LocalDate
 
-// Zinsprojektionen der Fed [0.78]: Viermal im Jahr nennt jedes Mitglied des Offenmarktausschusses den Leitzins, den es
-// zum Ende der naechsten Jahre und auf lange Sicht fuer angemessen haelt (Summary of Economic Projections, Figure 2).
-// Die Federal Reserve veroeffentlicht die Zahl der Teilnehmer je Zinssatz als Tabelle; die Datei
-// indikatoren/fed_punkte.json (tools/daten/fed_punkte.py) traegt alle Sitzungen seit 2021, eine neue Seite liest
-// seiteLesen. Saetze in Prozent (Mitte der Zielspanne); die Datei speichert Tausendstel.
+// Fed rate projections [0.78]: four times a year every member of the Open Market Committee states the policy rate that he or she
+// considers appropriate for the end of the coming years and in the longer run (Summary of Economic Projections, Figure 2).
+// The Federal Reserve publishes the number of participants per rate as a table; the file
+// indikatoren/fed_punkte.json (tools/daten/fed_punkte.py) carries all meetings since 2021, a new page is read by
+// seiteLesen. Rates in percent (middle of the target range); the file stores thousandths.
 object FedPunkte {
 
     const val DATEI = "indikatoren/fed_punkte.json"
     const val BASIS = "https://www.federalreserve.gov/monetarypolicy/"
     const val KALENDER = BASIS + "fomccalendars.htm"
 
-    // Spalte des laengerfristigen Satzes
+    // column of the longer-run rate
     const val LANG = "L"
 
-    // stimmen: Zahl der Teilnehmer je Spalte der Sitzung
+    // stimmen: number of participants per column of the meeting
     class Zeile(val satz: Double, val stimmen: List<Int>)
 
-    // spalten: Jahre ("2026") und LANG. zeilen: hoechster Satz zuerst, nur Saetze mit mindestens einer Stimme.
+    // spalten: years ("2026") and LANG. zeilen: highest rate first, only rates with at least one vote.
     class Sitzung(val tag: LocalDate, val spalten: List<String>, val zeilen: List<Zeile>)
 
-    // sitzungen: aelteste zuerst
+    // sitzungen: oldest first
     class Datei(val stand: String, val sitzungen: List<Sitzung>)
 
     private fun sitzung(o: JsonObject): Sitzung? {
@@ -49,14 +49,14 @@ object FedPunkte {
         if (liste.isEmpty()) null else Datei(stand, liste)
     }.getOrNull()
 
-    // Sitzungen in der Form der Datei (fuer den Zwischenspeicher einer nachgeholten Seite)
+    // meetings in the form of the file (for the cache of a page fetched later)
     fun schreiben(stand: String, sitzungen: List<Sitzung>): String =
         "{\"stand\":\"$stand\",\"sitzungen\":[" + sitzungen.joinToString(",") { s ->
             "{\"tag\":\"${s.tag}\",\"j\":[" + s.spalten.joinToString(",") { "\"$it\"" } + "],\"p\":[" +
                 s.zeilen.joinToString(",") { z -> "[" + (listOf(Math.round(z.satz * 1000).toInt()) + z.stimmen).joinToString(",") + "]" } + "]}"
         } + "]}"
 
-    // ---- Seiten der Federal Reserve
+    // ---- Federal Reserve pages
 
     private val SEITE = Regex("fomcprojtabl(\\d{4})(\\d{2})(\\d{2})\\.htm")
     private val REIHE = Regex("<tr[^>]*>(.*?)</tr>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
@@ -65,17 +65,17 @@ object FedPunkte {
 
     private fun zelle(s: String): String = MARKE.replace(s, "").replace("&nbsp;", " ").replace(' ', ' ').trim()
 
-    // Juengste Seite mit Projektionen im Sitzungskalender: Tag der Sitzung und Dateiname; null ohne Treffer
+    // latest page with projections in the meeting calendar: day of the meeting and file name; null without a match
     fun neuesteSeite(kalender: String): Pair<LocalDate, String>? =
         SEITE.findAllSparsam(kalender).mapNotNull { m ->
             runCatching { LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()) }.getOrNull()?.let { it to m.value }
         }.maxByOrNull { it.first }
 
-    // Tag aus einem Dateinamen wie fomcprojtabl20260916.htm
+    // day from a file name such as fomcprojtabl20260916.htm
     fun tagAus(name: String): LocalDate? = neuesteSeite(name)?.first
 
-    // Figure 2 einer Projektionsseite: Kopfzeile mit Jahren und "Longer run", je Zeile der Satz und die Zahl der
-    // Teilnehmer je Spalte (leere Zellen zaehlen null). null, wenn die Tabelle fehlt oder anders aufgebaut ist.
+    // Figure 2 of a projections page: header row with years and "Longer run", per row the rate and the number of
+    // participants per column (empty cells count as zero). null if the table is missing or structured differently.
     fun seiteLesen(html: String, tag: LocalDate): Sitzung? {
         val i = html.indexOf("Midpoint of target range or target level for the federal funds rate")
         if (i < 0) return null
@@ -101,12 +101,12 @@ object FedPunkte {
         return if (zeilen.isEmpty()) null else Sitzung(tag, spalten, zeilen)
     }
 
-    // Datei mit einer weiteren Sitzung; eine Sitzung desselben Tags wird ersetzt
+    // file with one more meeting; a meeting of the same day is replaced
     fun mit(d: Datei, neu: Sitzung): Datei = Datei(d.stand, (d.sitzungen.filter { it.tag != neu.tag } + neu).sortedBy { it.tag })
 
-    // ---- Auswertung
+    // ---- Evaluation
 
-    // Punkte einer Spalte: Satz und Zahl der Teilnehmer, hoechster Satz zuerst
+    // dots of a column: rate and number of participants, highest rate first
     fun punkte(s: Sitzung, spalte: String): List<Pair<Double, Int>> {
         val i = s.spalten.indexOf(spalte)
         if (i < 0) return emptyList()
@@ -115,7 +115,7 @@ object FedPunkte {
 
     fun teilnehmer(s: Sitzung, spalte: String): Int = punkte(s, spalte).sumOf { it.second }
 
-    // Median der Teilnehmer einer Spalte; bei gerader Zahl das Mittel der beiden mittleren Angaben (wie die Fed)
+    // median of the participants of a column; with an even number the mean of the two middle values (as the Fed does)
     fun median(s: Sitzung, spalte: String): Double? {
         val p = punkte(s, spalte).sortedBy { it.first }
         val n = p.sumOf { it.second }
@@ -128,8 +128,8 @@ object FedPunkte {
         return if (n % 2 == 1) an(n / 2) else (an(n / 2 - 1) + an(n / 2)) / 2.0
     }
 
-    // Kernzeile: Median zum Ende des ersten Jahres der juengsten Sitzung; vorher: Median derselben Spalte in der Sitzung
-    // davor (null, wenn sie das Jahr nicht fuehrt).
+    // core line: median at the end of the first year of the latest meeting; vorher: median of the same column in the meeting
+    // before (null if it does not list the year).
     class Kern(val sitzung: Sitzung, val jahr: Int, val median: Double, val teilnehmer: Int, val vorher: Double?, val vorherTag: LocalDate?)
 
     fun kern(d: Datei): Kern? {
@@ -141,6 +141,6 @@ object FedPunkte {
         return Kern(s, spalte.toInt(), m, teilnehmer(s, spalte), alt, davor?.tag.takeIf { alt != null })
     }
 
-    // Was der Markt fuer den Dezember eines Jahres erwartet (Fed-Funds-Futures); null, wenn der Pfad nicht so weit reicht
+    // what the market expects for December of a year (Fed funds futures); null if the path does not reach that far
     fun marktEnde(pfad: List<Zinserwartung.Monat>, jahr: Int): Double? = pfad.firstOrNull { it.jahr == jahr && it.monat == 12 }?.zins
 }

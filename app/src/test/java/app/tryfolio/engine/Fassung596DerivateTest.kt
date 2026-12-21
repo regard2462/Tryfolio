@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Fassung 5.96: Anzeigeform der Derivate-Karte in allen acht Kombinationen aus geladen, mitDaten, erwartet.
+// Version 5.96: display form of the derivatives card in all eight combinations of geladen, mitDaten, erwartet.
 class Fassung596DerivateTest {
 
     @Test

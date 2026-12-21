@@ -1,8 +1,8 @@
 package app.tryfolio.engine
 
-// Deutsche Fassung der immer wiederkehrenden Fragen und Antworten der Prognosemaerkte (Zinsentscheid, Rezession, Oelpreis,
-// Strasse von Hormus, Wahlen), ohne Uebersetzungsdienst. Nur ganze Muster werden uebersetzt, nie einzelne Woerter,
-// damit kein Mischtext entsteht; alles andere bleibt unveraendert (null). Reine Funktionen ohne Netz.
+// German version of the recurring questions and answers of the prediction markets (rate decision, recession, oil price,
+// Strait of Hormuz, elections), without a translation service. Only whole patterns are translated, never single words,
+// so that no mixed text arises; everything else stays unchanged (null). Pure functions without network.
 object PmRegeln {
 
     private val MONATE = mapOf(
@@ -11,7 +11,7 @@ object PmRegeln {
         "december" to "Dezember",
     )
 
-    // Land mit der Wendung "in/im/auf ..." (Wen oder wo greift jemand an)
+    // Country with the phrase "in/im/auf ..." (whom or where someone attacks)
     private val ORTE = mapOf(
         "iran" to "im Iran", "venezuela" to "in Venezuela", "cuba" to "in Kuba", "mexico" to "in Mexiko", "greenland" to "auf Grönland",
         "taiwan" to "auf Taiwan", "china" to "in China", "russia" to "in Russland", "canada" to "in Kanada", "panama" to "in Panama",
@@ -23,7 +23,7 @@ object PmRegeln {
 
     private fun monat(m: String) = MONATE[m.lowercase()]
 
-    // 4.5 wird 4,5; 1,000 bleibt 1.000 (Tausender)
+    // 4.5 becomes 4,5; 1,000 stays 1.000 (thousands)
     private fun zahl(s: String): String = when {
         Regex("^\\d{1,3}(,\\d{3})+(\\.\\d+)?$").matches(s) -> s.replace(",", "X").replace(".", ",").replace("X", ".")
         else -> s.replace('.', ',')
@@ -35,11 +35,11 @@ object PmRegeln {
         return m.groupValues[2].toInt().toString() + ". " + mo + (m.groupValues[3].takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
     }
 
-    // Deutsche Fassung oder null, wenn kein Muster passt.
+    // German version or null if no pattern fits.
     fun deutsch(text: String): String? {
         val s = text.trim()
         if (s.isEmpty()) return null
-        // Fed-Entscheidung
+        // Fed decision
         re("^Fed decision in ([A-Za-z]+)\\??$").matchEntire(s)?.let { m -> monat(m.groupValues[1])?.let { return "Fed-Entscheidung im $it?" } }
         re("^ECB interest rates(?::| in| after) ([A-Za-z]+)(?: (\\d{4}))?\\??$").matchEntire(s)?.let { m ->
             monat(m.groupValues[1])?.let { return "EZB-Zinsentscheidung im $it" + (m.groupValues[2].takeIf { j -> j.isNotEmpty() }?.let { j -> " $j" } ?: "") + "?" }
@@ -60,7 +60,7 @@ object PmRegeln {
             monat(m.groupValues[1])?.let { return "Größtes Unternehmen Ende $it" + (m.groupValues[2].takeIf { j -> j.isNotEmpty() }?.let { j -> " $j" } ?: "") + "?" }
         }
         re("^US recession by end of (\\d{4})\\??$").matchEntire(s)?.let { return "US-Rezession bis Ende ${it.groupValues[1]}?" }
-        // Schwellen
+        // Thresholds
         re("^(Above|Over|More than)\\s+([\\d.,]+)%$").matchEntire(s)?.let { return "Über " + zahl(it.groupValues[2]) + " %" }
         re("^(Below|Under|Less than)\\s+([\\d.,]+)%$").matchEntire(s)?.let { return "Unter " + zahl(it.groupValues[2]) + " %" }
         re("^([\\d.,]+)%\\+?$").matchEntire(s)?.let { return zahl(it.groupValues[1]) + " %" + (if (s.endsWith("+")) " und mehr" else "") }
@@ -69,7 +69,7 @@ object PmRegeln {
         re("^What will WTI crude oil(?: \\(WTI\\))? hit in ([A-Za-z]+)(?:\\s+(\\d{4}))?\\??$").matchEntire(s)?.let { m ->
             monat(m.groupValues[1])?.let { return "Welchen Preis erreicht WTI-Rohöl im $it" + (m.groupValues[2].takeIf { j -> j.isNotEmpty() }?.let { j -> " $j" } ?: "") + "?" }
         }
-        // Strasse von Hormus
+        // Strait of Hormuz
         re("^Strait of Hormuz traffic returns to normal by (.+?)\\??$").matchEntire(s)?.let { m ->
             tagMonat(m.groupValues[1])?.let { return "Schiffsverkehr in der Straße von Hormus normalisiert sich bis zum $it?" }
         }
@@ -82,7 +82,7 @@ object PmRegeln {
             val amt = when (m.groupValues[2].lowercase()) { "senate" -> "Senatswahl"; "house" -> "Repräsentantenhauswahl"; else -> "Gouverneurswahl" }
             return "AP erklärt einen Sieger der $amt in ${m.groupValues[1]} bis ...?"
         }
-        // Datum allein ("November 22", "December 31, 2026")
+        // Date alone ("November 22", "December 31, 2026")
         tagMonat(s)?.let { return it }
         return null
     }

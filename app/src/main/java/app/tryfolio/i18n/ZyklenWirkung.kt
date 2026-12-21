@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Wofür eine Phase eines Zyklus üblicherweise gut und wofür sie schlecht ist (Zeilen unter der Phase in Märkte, Zyklen).
-// Schlüssel: "Zyklus-Kennung.Phase". Kurze feste Begriffe, 2 bis 4 je Seite.
+// What a phase of a cycle is usually good for and what it is bad for (lines below the phase in Märkte, Zyklen).
+// Key: "Zyklus-Kennung.Phase". Short fixed terms, 2 to 4 per side.
 internal object ZyklenWirkung {
 
     class Paar(val gut: String, val schlecht: String)

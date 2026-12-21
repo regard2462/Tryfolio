@@ -24,11 +24,11 @@ class Fassung078OptionenEbenenGexTest {
         assertEquals(105.0, e.callWand!!, 0.0)
         assertEquals(90.0, e.putWand!!, 0.0)
         assertEquals(5, e.strikes.size)
-        // Calls zaehlen positiv, Puts negativ
+        // Calls count positive, puts negative
         assertTrue(e.strikes.first { it.strike == 105.0 }.gexNetto > 0)
         assertTrue(e.strikes.first { it.strike == 90.0 }.gexNetto < 0)
         assertEquals(e.kumuliert.last(), e.nettoGex, 1e-9)
-        // Beitrag eines Calls: OI x Gamma x Kurs^2 x 0,01
+        // Contribution of a call: OI x gamma x price^2 x 0.01
         val g = Pricing.blackScholes(100.0, 105.0, 30 * 86_400.0 / (365.0 * 86_400.0) + 3600 / (365.0 * 86_400.0), 0.3, true).gamma
         assertEquals(2000 * g * 100.0 * 100.0 * 0.01, e.strikes.first { it.strike == 105.0 }.gexCalls, 1e-6)
     }
@@ -54,7 +54,7 @@ class Fassung078OptionenEbenenGexTest {
 
     @Test fun realisierteVolatilitaet() {
         assertNull(OptionsVola.realisiert(List(30) { 100.0 }))
-        // Abwechselnd +1 % und -1 % ergibt etwa 1 % Tagesschwankung
+        // Alternating +1 % and -1 % gives about 1 % daily volatility
         val kurse = ArrayList<Double>(); var p = 100.0
         repeat(31) { i -> kurse += p; p *= if (i % 2 == 0) 1.01 else 1 / 1.01 }
         val rv = assertNotNull(OptionsVola.realisiert(kurse))
@@ -62,7 +62,7 @@ class Fassung078OptionenEbenenGexTest {
     }
 
     @Test fun putAufschlagUndStruktur() {
-        // Puts mit steigender Vola nach unten: Aufschlag positiv
+        // Puts with volatility rising downwards: skew premium positive
         val verfall = 30
         val puts = listOf(80.0 to 0.40, 85.0 to 0.36, 90.0 to 0.32, 95.0 to 0.29, 100.0 to 0.27, 105.0 to 0.26)
             .map { (s, iv) -> k(false, s, verfall, 100, iv) }
@@ -92,7 +92,7 @@ class Fassung078OptionenEbenenGexTest {
         for (i in 0 until 5) text = IvHistorie.merken(text, 20_000 + i, 0.25)
         val lage = assertNotNull(IvHistorie.lage(IvHistorie.lesen(text), 0.25))
         assertNull(lage.rang); assertNull(lage.perzentil); assertEquals(20_000, lage.seit)
-        // Derselbe Tag ersetzt den Wert, mehr als 400 Tage fallen vorn weg
+        // The same day replaces the value, more than 400 days drop off at the front
         assertEquals(5, IvHistorie.lesen(IvHistorie.merken(text, 20_004, 0.5)).size)
         var voll: String? = null
         for (i in 0 until 450) voll = IvHistorie.merken(voll, 20_000 + i, 0.3)
@@ -119,12 +119,12 @@ class Fassung078OptionenEbenenGexTest {
         assertEquals(0.1 / 1.55, c.spread!!, 1e-9)
         assertEquals(true, c.zahlenVorVerfall)
         assertTrue(c.ausserhalb!! in 0.5..0.99)
-        // Zahlen nach dem Verfall oder unbekannt
+        // Earnings after the expiry or unknown
         assertEquals(false, StillhalterListe.waehlen(100.0, kontrakte, 5, 30, jetzt, jetzt + 90 * tag).call!!.zahlenVorVerfall)
         assertNull(StillhalterListe.waehlen(100.0, kontrakte, 5, 30, jetzt, null).call!!.zahlenVorVerfall)
-        // Laufzeit 60 waehlt den zweiten Verfall; 45 liegt zu weit von beiden... 30 Tage Abstand ist erlaubt bis 15
+        // Term 60 chooses the second expiry; 45 is too far from both... a 30-day distance is allowed up to 15
         assertEquals(60, StillhalterListe.waehlen(100.0, kontrakte, 5, 60, jetzt, null).call!!.tage)
-        // Gewuenschter Abstand 15 % findet Basispreise im Bereich 7,5 bis 22,5 % (110 und 90)
+        // A desired distance of 15 % finds strikes in the range 7.5 to 22.5 % (110 and 90)
         assertEquals(110.0, StillhalterListe.waehlen(100.0, kontrakte, 15, 30, jetzt, null).call!!.strike, 0.0)
         assertEquals(90.0, StillhalterListe.waehlen(100.0, kontrakte, 15, 30, jetzt, null).put!!.strike, 0.0)
         assertNull(StillhalterListe.waehlen(100.0, emptyList(), 5, 30, jetzt, null).call)

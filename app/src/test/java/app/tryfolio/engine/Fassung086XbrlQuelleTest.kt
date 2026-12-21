@@ -13,14 +13,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.86: Fassung der XBRL-Werte (zuerst oder zuletzt berichtet), Wechsel des Umsatzbegriffs 2018, Quelle je Wert, IFRS (ifrs-full) und
-// der Verlauf des Bewertungsbands auf Wochenraster. Alle Zahlen und Firmen sind erfunden.
+// 0.86: version of the XBRL values (first or last reported), change of the revenue concept 2018, source per value, IFRS (ifrs-full) and
+// the history of the valuation band on a weekly grid. All numbers and companies are made up.
 class Fassung086XbrlQuelleTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
     private fun ms(s: String) = tag(s) * 86_400_000L
 
-    // ------------------------------------------------------------ Hilfen fuer companyfacts und companyconcept
+    // ------------------------------------------------------------ helpers for companyfacts and companyconcept
 
     private fun eintrag(start: String?, end: String, v: Double, filed: String, form: String, accn: String, fp: String = "FY") =
         "{" + (if (start != null) "\"start\":\"$start\"," else "") + "\"end\":\"$end\",\"val\":$v,\"accn\":\"$accn\",\"fy\":2020,\"fp\":\"$fp\",\"form\":\"$form\",\"filed\":\"$filed\"}"
@@ -32,7 +32,7 @@ class Fassung086XbrlQuelleTest {
     private fun fakten(namensraum: String, begriffe: Map<String, String>, name: String = "Testfirma AG") =
         "{\"entityName\":\"$name\",\"facts\":{\"$namensraum\":{" + begriffe.entries.joinToString(",") { "\"${it.key}\":{${it.value}}" } + "}}}"
 
-    // ------------------------------------------------------------ Fassung: zuerst gegen zuletzt
+    // ------------------------------------------------------------ version: first vs. last
 
     @Test fun jeNimmtZuerstOderZuletztBerichtet() {
         data class E(val k: String, val v: Double, val t: Long)
@@ -42,7 +42,7 @@ class Fassung086XbrlQuelleTest {
         assertEquals(100.0, zuerst.getValue("a").v, 0.0)
         assertEquals(105.0, zuletzt.getValue("a").v, 0.0)
         assertEquals(7.0, zuerst.getValue("b").v, 0.0)
-        // Gleicher Einreichungstag: ZUERST behaelt den ersten, ZULETZT nimmt den spaeteren der Liste
+        // Same filing date: ZUERST keeps the first, ZULETZT takes the later one in the list
         val gleich = listOf(E("a", 1.0, 10), E("a", 2.0, 10))
         assertEquals(1.0, XbrlFassung.je(gleich, XbrlFassung.Regel.ZUERST, { it.k }) { it.t }.getValue("a").v, 0.0)
         assertEquals(2.0, XbrlFassung.je(gleich, XbrlFassung.Regel.ZULETZT, { it.k }) { it.t }.getValue("a").v, 0.0)
@@ -58,7 +58,7 @@ class Fassung086XbrlQuelleTest {
     }
 
     @Test fun rueckblickNimmtDenErstenBerichtswertDerVerlaufDenLetzten() {
-        // Dasselbe Geschaeftsjahr 2019: im 10-K 2019 mit 100, im 10-K 2020 als Vergleichswert korrigiert auf 105
+        // The same fiscal year 2019: 100 in the 10-K 2019, corrected to 105 as comparative value in the 10-K 2020
         val liste = arrayOf(
             eintrag("2019-01-01", "2019-12-31", 100.0, "2020-02-10", "10-K", "A1"),
             eintrag("2020-01-01", "2020-12-31", 120.0, "2021-02-10", "10-K", "A2"),
@@ -70,7 +70,7 @@ class Fassung086XbrlQuelleTest {
         val a2019 = abschluesse.first { it.ende == "2019-12-31" }
         assertEquals(100.0, a2019.felder.getValue(FinderRueckblick.Feld.UMSATZ).wert, 0.0)
         assertEquals(tag("2020-02-10"), a2019.felder.getValue(FinderRueckblick.Feld.UMSATZ).bekannt)
-        // Der Bewertungsverlauf liest dieselbe Meldung mit dem zuletzt berichteten Wert
+        // The valuation history reads the same filing with the last reported value
         val f = Historie078.faktenLesen(concept("USD", *liste), "USD")
         assertEquals(105.0, f.first { it.ende == tag("2019-12-31") }.wert, 0.0)
         assertEquals("A2", f.first { it.ende == tag("2019-12-31") }.accn)
@@ -79,7 +79,7 @@ class Fassung086XbrlQuelleTest {
         assertEquals(XbrlFassung.Regel.ZULETZT, Historie078.FASSUNG)
     }
 
-    // ------------------------------------------------------------ Wechsel des Umsatzbegriffs 2018
+    // ------------------------------------------------------------ change of the revenue concept 2018
 
     private fun jahr(v: Double, j: Int, filed: String, accn: String) = Fakt(tag("$j-01-01"), tag("$j-12-31"), v, tag(filed), "10-K", "FY", accn)
     private fun ytd(v: Double, j: Int, bis: String, filed: String, accn: String) = Fakt(tag("$j-01-01"), tag("$j-$bis"), v, tag(filed), "10-Q", "Q", accn)
@@ -89,30 +89,30 @@ class Fassung086XbrlQuelleTest {
         ytd(230.0, 2017, "03-31", "2017-05-01", "Q117"), ytd(480.0, 2017, "06-30", "2017-08-01", "Q217"), ytd(740.0, 2017, "09-30", "2017-11-01", "Q317"),
     )
 
-    // Neuer Begriff ab 2018: das Vorjahr 2017 steht nur als Jahreswert da (1020, im 10-K 2018 angepasst), die Quartale 2017 fehlen
+    // New concept from 2018: the prior year 2017 is only there as an annual value (1020, restated in the 10-K 2018), the 2017 quarters are missing
     private val neuerBegriff = listOf(
         jahr(1020.0, 2017, "2019-02-20", "N17"), jahr(1200.0, 2018, "2019-02-20", "N18"),
         ytd(290.0, 2018, "03-31", "2018-05-01", "Q118"), ytd(600.0, 2018, "06-30", "2018-08-01", "Q218"), ytd(920.0, 2018, "09-30", "2018-11-01", "Q318"),
     )
 
     @Test fun umsatzReiheLaeuftUeberDenBegriffswechselOhneLuecke() {
-        // Alter Weg: TTM je Begriff, danach gemischt. An den drei Quartalsenden 2018 fehlt das Vorjahresquartal im neuen Begriff.
+        // Old way: TTM per concept, then mixed. At the three quarter ends of 2018 the prior-year quarter is missing in the new concept.
         val altWeg = Historie078.zusammen(Historie078.ttm(neuerBegriff), Historie078.ttm(alterBegriff)).map { it.tag }
         assertFalse(tag("2018-03-31") in altWeg)
         assertFalse(tag("2018-09-30") in altWeg)
-        // Neuer Weg: erst die Fakten beider Begriffe zusammen (neuer Begriff hat Vorrang), dann die TTM
+        // New way: first the facts of both concepts together (new concept takes precedence), then the TTM
         val ttm = Historie078.ttm(Historie078.faktenZusammen(neuerBegriff, alterBegriff))
         val je = ttm.associate { it.tag to it.wert }
-        // Ein Punkt je Periodenende, keine Doppelzaehlung
+        // One point per period end, no double counting
         assertEquals(ttm.size, ttm.map { it.tag }.distinct().size)
-        // Jahr 2017 steht in beiden Begriffen: der neue (1020) gilt, nicht die Summe
+        // Year 2017 is in both concepts: the new one (1020) applies, not the sum
         assertEquals(1020.0, je.getValue(tag("2017-12-31")), 1e-9)
-        // 2018 bis 31.3.: Jahr 2017 plus Quartal 2018 minus Quartal 2017 (alter Begriff)
+        // 2018 up to 31.3.: year 2017 plus quarter 2018 minus quarter 2017 (old concept)
         assertEquals(1020.0 + 290.0 - 230.0, je.getValue(tag("2018-03-31")), 1e-9)
         assertEquals(1020.0 + 600.0 - 480.0, je.getValue(tag("2018-06-30")), 1e-9)
         assertEquals(1020.0 + 920.0 - 740.0, je.getValue(tag("2018-09-30")), 1e-9)
         assertEquals(1200.0, je.getValue(tag("2018-12-31")), 1e-9)
-        // Lueckenlos: alle fuenf Periodenenden von Ende 2017 bis Ende 2018
+        // Gapless: all five period ends from end of 2017 to end of 2018
         for (e in listOf("2017-12-31", "2018-03-31", "2018-06-30", "2018-09-30", "2018-12-31")) assertTrue(e, tag(e) in je)
     }
 
@@ -133,13 +133,13 @@ class Fassung086XbrlQuelleTest {
         )
         val e = Kapitalverwendung.rechnen(m)!!
         val j2016 = e.jahre.first { it.ende == "2016-12-31" }
-        // 50 / 1000 = 5 %: der alte Begriff liefert das Jahr, das der neue nicht hat
+        // 50 / 1000 = 5 %: the old concept supplies the year the new one does not have
         assertEquals(5.0, j2016.verguetungAnteil!!, 1e-9)
         assertEquals(5.0, e.jahre.first { it.ende == "2019-12-31" }.verguetungAnteil!!, 1e-9)
         assertEquals("S16", j2016.quellen.getValue("umsatz").accn)
     }
 
-    // ------------------------------------------------------------ Quelle je Wert
+    // ------------------------------------------------------------ source per value
 
     @Test fun quelleNenntPeriodeUndBautDenLink() {
         fun q(start: String?, ende: String) = FaktQuelle("10-Q", start?.let { tag(it) }, tag(ende), tag("2026-10-31"), "0000320193-26-000123")
@@ -153,11 +153,11 @@ class Fassung086XbrlQuelleTest {
         assertNull(FaktQuelle("10-K", null, 1L, 1L, "").adresse("1"))
     }
 
-    // ------------------------------------------------------------ Rechnungslegung
+    // ------------------------------------------------------------ accounting standard
 
     @Test fun rechnungslegungNachNamensraumNichtNachFormular() {
         val us = fakten("us-gaap", mapOf("Assets" to konzept("USD", eintrag(null, "2025-12-31", 5.0, "2026-02-01", "20-F", "X1"))))
-        // Ein 20-F-Bericht kann nach US-GAAP gehen: der Namensraum entscheidet
+        // A 20-F report can follow US-GAAP: the namespace decides
         assertEquals(Rechnungslegung.Standard.US_GAAP, Rechnungslegung.ausFakten(us))
         val ifrs = fakten("ifrs-full", mapOf("Assets" to konzept("EUR", eintrag(null, "2025-12-31", 5.0, "2026-02-01", "20-F", "X1"))))
         assertEquals(Rechnungslegung.Standard.IFRS, Rechnungslegung.ausFakten(ifrs))
@@ -170,7 +170,7 @@ class Fassung086XbrlQuelleTest {
         assertFalse(Rechnungslegung.gemischt(listOf(Rechnungslegung.Standard.IFRS, Rechnungslegung.Standard.UNBEKANNT)))
     }
 
-    // ------------------------------------------------------------ ifrs-full in den drei Lesern
+    // ------------------------------------------------------------ ifrs-full in the three readers
 
     private fun ifrsFakten(waehrung: String): String {
         fun fy(j: Int, v: Double, filed: String, accn: String) = eintrag("$j-01-01", "$j-12-31", v, filed, "20-F", accn)
@@ -204,13 +204,13 @@ class Fassung086XbrlQuelleTest {
         assertEquals(-1.0, j.aktienPct!!, 1e-6)
         assertEquals(1_200.0, j.rueckkauf!!, 1e-9)
         assertEquals(350.0 / 28_000.0 * 100.0, j.verguetungAnteil!!, 1e-9)
-        // Formular 20-F und Einreichung stehen an den Zahlen
+        // Form 20-F and filing are attached to the numbers
         val q = j.quellen.getValue("betrieb")
         assertEquals("20-F", q.form)
         assertEquals("I24", q.accn)
         assertEquals(FaktQuelle.Periode.JAHR, q.periode)
         assertTrue(q.adresse(e.cik)!!.endsWith("/I24/I24-index.htm"))
-        // Rueckzahlungen nach Jahren gibt es in IFRS nicht
+        // IFRS has no repayments by year
         assertNull(e.faelligkeit)
     }
 
@@ -230,7 +230,7 @@ class Fassung086XbrlQuelleTest {
         assertEquals(Rechnungslegung.Standard.US_GAAP, g.standard)
         assertEquals("USD", g.waehrung)
         assertEquals(108.0, Kapitalverwendung.rechnen(g)!!.jahre.last().fcf!!, 1e-9)
-        // Nur Jahresberichte: ein 10-Q-Wert zaehlt nicht
+        // Annual reports only: a 10-Q value does not count
         val nurQuartal = fakten("us-gaap", mapOf("NetCashProvidedByUsedInOperatingActivities" to konzept("USD", eintrag("2024-01-01", "2024-03-31", 5.0, "2024-05-01", "10-Q", "Q1"))))
         assertNull(Kapitalverwendung.lesenMitStandard(nurQuartal))
     }
@@ -243,7 +243,7 @@ class Fassung086XbrlQuelleTest {
         assertEquals(7_000.0, a.felder.getValue(FinderRueckblick.Feld.NETTOGEWINN).wert, 0.0)
         assertEquals(9_000.0, a.felder.getValue(FinderRueckblick.Feld.CASHFLOW).wert, 0.0)
         assertEquals(17.7, a.felder.getValue(FinderRueckblick.Feld.EPS).wert, 1e-9)
-        // Euro-Zahlen gegen Dollar-Kurse ergaeben falsche Verhaeltnisse: sie bleiben draussen
+        // Euro figures against dollar prices would give wrong ratios: they stay out
         assertTrue(FinderRueckblick.ausFakten(ifrsFakten("EUR"))!!.second.isEmpty())
     }
 
@@ -261,7 +261,7 @@ class Fassung086XbrlQuelleTest {
         }
         val e = runBlocking { Historie078.secAufbauen(lesen, emptyList()) }!!
         assertEquals(Rechnungslegung.Standard.IFRS, e.standard)
-        // Erst US-GAAP gefragt, dann IFRS
+        // US-GAAP is asked first, then IFRS
         assertTrue(aufrufe.indexOf("us-gaap/EarningsPerShareDiluted") in 0 until aufrufe.indexOf("ifrs-full/DilutedEarningsLossPerShare"))
         assertEquals(2, e.basen.size)
         assertEquals(5.0, e.basen.last().eps!!, 0.0)
@@ -269,7 +269,7 @@ class Fassung086XbrlQuelleTest {
         assertEquals(tag("2024-02-15"), e.basen.last().bekannt)
         assertEquals("20-F", e.quellen.getValue("eps").form)
         assertEquals("ACC2023", e.quellen.getValue("eps").accn)
-        // Keine Daten in beiden Namensraeumen: null
+        // No data in either namespace: null
         assertNull(runBlocking { Historie078.secAufbauen({ _, _, _ -> emptyList() }, emptyList()) })
     }
 
@@ -283,9 +283,9 @@ class Fassung086XbrlQuelleTest {
         assertNotNull(e.quellen["eps"])
     }
 
-    // ------------------------------------------------------------ Wochenraster, rollierend, Ausreisser
+    // ------------------------------------------------------------ weekly grid, rolling, outliers
 
-    // Zehn Quartale 31.3.2021 bis 30.6.2023, Gewinn je Aktie 5, am 31.3.2022 nur 1,6 (Sonderabschreibung); bekannt 30 Tage nach dem Ende
+    // Ten quarters 31.3.2021 to 30.6.2023, EPS 5, on 31.3.2022 only 1.6 (special write-down); known 30 days after the end
     private val enden = listOf("2021-03-31", "2021-06-30", "2021-09-30", "2021-12-31", "2022-03-31", "2022-06-30", "2022-09-30", "2022-12-31", "2023-03-31", "2023-06-30")
     private val basen = enden.map { e -> Basis(tag(e), if (e == "2022-03-31") 1.6 else 5.0, null, null, null, null, null, null, tag(e) + 30) }
     private val ausreisserTag = tag("2022-03-31")
@@ -301,32 +301,32 @@ class Fassung086XbrlQuelleTest {
     @Test fun rasterGiltErstAbDemTagDerVeroeffentlichung() {
         val k = kurse()
         assertEquals(tag("2021-03-31"), Historie078.basisZum(basen, tag("2021-05-01"))!!.tag)
-        // Am 30.4.2021 ist die Basis vom 31.3. noch nicht bekannt (bekannt ab 30.4.), davor gilt keine
+        // On 30.4.2021 the basis of 31.3. is not yet known (known from 30.4.), before that none applies
         assertNull(Historie078.basisZum(basen, tag("2021-04-29")))
         assertEquals(tag("2021-03-31"), Historie078.basisZum(basen, tag("2021-04-30"))!!.tag)
         assertEquals(tag("2021-03-31"), Historie078.basisZum(basen, tag("2021-07-29"))!!.tag)
         assertEquals(tag("2021-06-30"), Historie078.basisZum(basen, tag("2021-07-30"))!!.tag)
         val r = Historie078.raster(Art.KGV, basen, k, 1.0)
         assertTrue(r.size > 100)
-        // Wochenabstand
+        // Weekly spacing
         assertTrue(r.zipWithNext().all { (a, b) -> b.tag - a.tag == 7L })
-        // Ohne Vorausschau: kein Punkt vor dem ersten Einreichungstag
+        // Without look-ahead: no point before the first filing date
         assertTrue(r.first().tag >= tag("2021-04-30"))
-        // Gewinn 5 bei Kurs 100: KGV 20, in den Wochen der Sonderabschreibung 62,5
+        // Earnings 5 at price 100: P/E 20, in the weeks of the special write-down 62.5
         assertEquals(20.0, r.first().wert, 1e-9)
         assertEquals(62.5, r.filter { it.stichtag == ausreisserTag }.map { it.wert }.distinct().single(), 1e-9)
-        // Der letzte Punkt ist der letzte Handelstag
+        // The last point is the last trading day
         assertEquals(tag("2023-12-31"), r.last().tag)
     }
 
     @Test fun rasterLetzterPunktNimmtDieNeuesteBasisAuchVorDemMeldeverzug() {
         val k = kurse()
-        // Neueste Basis vom 15.12.2023 ohne Einreichungstag: der Meldeverzug laesse sie erst 2024 gelten, der letzte Punkt nimmt sie trotzdem
+        // Newest basis of 15.12.2023 without a filing date: the reporting lag would make it valid only in 2024, the last point uses it anyway
         val neu = basen + Basis(tag("2023-12-15"), 10.0, null, null, null, null, null, null)
         val r = Historie078.raster(Art.KGV, neu, k, 1.0)
         assertEquals(tag("2023-12-15"), r.last().stichtag)
         assertEquals(10.0, r.last().wert, 1e-9)
-        // Eine Woche davor gilt noch die Basis vom 30.6.2023
+        // One week before, the basis of 30.6.2023 still applies
         assertEquals(tag("2023-06-30"), r[r.size - 2].stichtag)
     }
 
@@ -344,7 +344,7 @@ class Fassung086XbrlQuelleTest {
         val reihe = Historie078.reihe(Art.KGV, basen, k, 1.0)
         val a = Historie078.ausreisser(reihe)
         assertEquals(listOf(ausreisserTag), a.map { it.tag })
-        // Zu wenige Stichtage: keine Aussage
+        // Too few reference dates: no statement
         assertTrue(Historie078.ausreisser(reihe.take(5)).isEmpty())
         val mit = Historie078.verlauf(Art.KGV, basen, k, 1.0, 100.0, 20.0)!!
         val ohne = Historie078.verlauf(Art.KGV, basen, k, 1.0, 100.0, 20.0, setOf(ausreisserTag))!!
@@ -354,7 +354,7 @@ class Fassung086XbrlQuelleTest {
         assertEquals(mit.spanne!!.n - 1, ohne.spanne!!.n)
         assertEquals(listOf(ausreisserTag), ohne.ausgeblendet)
         assertTrue(mit.ausgeblendet.isEmpty())
-        // Auffaellige Stichtage bleiben auch ausgeblendet in der Liste (zum Wiedereinblenden)
+        // Conspicuous reference dates stay in the list even when hidden (to show them again)
         assertEquals(listOf(ausreisserTag), ohne.auffaellig.map { it.tag })
     }
 
@@ -364,10 +364,10 @@ class Fassung086XbrlQuelleTest {
         val roll = Historie078.rollend(r)
         assertTrue(roll.size <= r.size && roll.size >= r.size - Historie078.ROLLEND_PUNKTE)
         assertTrue(roll.maxOf { it.wert } < r.maxOf { it.wert })
-        // Konstante Reihe bleibt konstant
+        // A constant series stays constant
         val flach = (0 until 40).map { Historie078.RasterPunkt(it * 7L, 20.0, 1L) }
         assertTrue(Historie078.rollend(flach).all { kotlin.math.abs(it.wert - 20.0) < 1e-9 })
-        // Mittel der letzten 26: ein Sprung am Ende wirkt zu 1/26
+        // Mean of the last 26: a jump at the end counts with 1/26
         val sprung = flach + Historie078.RasterPunkt(40 * 7L, 46.0, 1L)
         assertEquals(20.0 + 26.0 / 26.0, Historie078.rollend(sprung).last().wert, 1e-9)
     }
@@ -376,7 +376,7 @@ class Fassung086XbrlQuelleTest {
         val k = kurse()
         val juengst = basen.last().tag
         val v = Historie078.verlauf(Art.KGV, basen, k, 1.0, 100.0, 20.0, setOf(juengst))!!
-        // Der Stichtag davor hat Gewinn 5 (KGV 20), heute bleibt 20 und stammt aus ihm
+        // The reference date before it has earnings 5 (P/E 20), today stays 20 and comes from it
         assertEquals(20.0, v.spanne!!.heute, 1e-9)
         val b = basen.dropLast(1) + Basis(juengst, 2.0, null, null, null, null, null, null, juengst + 30)
         val alle = Historie078.verlauf(Art.KGV, b, k, 1.0, 100.0, 50.0)!!

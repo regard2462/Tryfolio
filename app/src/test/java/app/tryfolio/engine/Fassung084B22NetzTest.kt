@@ -21,8 +21,8 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-// Offline-Tests fuer B19 (deutlich unterscheidbare Farben in Statistik > Einnahmen und Eigentuemerstruktur)
-// und B22 (Verflechtungsnetz bei jeder Aktie erreichbar, inkl. Basisnetz und klarem Grund bei Ausnahmen).
+// offline tests for B19 (clearly distinguishable colors in Statistik > Einnahmen and ownership structure)
+// and B22 (interconnection network reachable for every stock, including basic network and clear reason on exceptions).
 class Fassung084B22NetzTest {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -34,7 +34,7 @@ class Fassung084B22NetzTest {
     private val gesamt13f: Gesamt13f.Datei? by lazy {
         Gesamt13f.lesen(NetzTestHilfe.asset(Gesamt13f.DATEI).readText(Charsets.UTF_8))
     }
-    // Die App holt die Positionen der ETFs selbst; hier ein kleiner eigener Bestand fuer die Stichprobe
+    // the app fetches the positions of the ETFs itself; here a small own holding for the spot check
     private val etfRueck: EtfRueckwaerts.Daten? by lazy {
         val werte = listOf(
             "SAP.DE", "ALV.DE", "RHM.DE", "BMW.DE", "IFX.DE", "AAPL", "NVDA", "MSFT", "KO", "GME", "O", "NESN.SW", "ABBN.SW", "AZN.L", "BARC.L", "BP.L",
@@ -48,35 +48,35 @@ class Fassung084B22NetzTest {
         )
     }
 
-    // ------------------------------------------------------------ B22: Verflechtungsnetz fuer 20+ Aktien
+    // ------------------------------------------------------------ B22: interconnection network for 20+ stocks
 
     @Test
     fun stichprobeUeberZwanzigAktienHatNetzOderBasisnetz() {
         val stichprobe = listOf(
-            // DE Large Caps
+            // DE large caps
             "SAP.DE" to "SAP",
             "ALV.DE" to "Allianz",
             "RHM.DE" to "Rheinmetall",
             "BMW.DE" to "BMW",
             "IFX.DE" to "Infineon",
-            // DE Nebenwerte (MDAX / SDAX)
+            // DE mid and small caps (MDAX / SDAX)
             "1U1.DE" to "1&1",
             "AIXA.DE" to "Aixtron",
             "BC8.DE" to "Bechtle",
             "AFX.DE" to "Carl Zeiss Meditec",
             "DOU.DE" to "Douglas",
-            // US Large & Mid Caps
+            // US large & mid caps
             "AAPL" to "Apple",
             "NVDA" to "NVIDIA",
             "MSFT" to "Microsoft",
             "KO" to "Coca-Cola",
             "GME" to "GameStop",
             "O" to "Realty Income",
-            // CH (Schweiz)
+            // CH (Switzerland)
             "NESN.SW" to "Nestlé",
             "ABBN.SW" to "ABB",
             "ALC.SW" to "Alcon",
-            // UK (Grossbritannien)
+            // UK (United Kingdom)
             "AZN.L" to "AstraZeneca",
             "BARC.L" to "Barclays",
             "BP.L" to "BP",
@@ -119,7 +119,7 @@ class Fassung084B22NetzTest {
 
     @Test
     fun ausnahmenUndUnbekannteAktieLiefernKlarenGrund() {
-        // ETF: kein Unternehmens-Verflechtungsnetz, klarer Grund
+        // ETF: no company interconnection network, clear reason
         val etfFirma = netzKnoten(basisGraph, "EUNL.DE", "iShares Core MSCI World")
         val etfErg = NetzBasis.ergaenzen(etfFirma, basisGraph, NetzTestHilfe.HEUTE, AssetType.ETF, katalog, gesamt13f, etfRueck, Symbols.all)
         assertEquals(NetzBasis.Status.NICHT_AKTIE, etfErg.status)
@@ -128,13 +128,13 @@ class Fassung084B22NetzTest {
         assertTrue(NetzTexte.text(true, etfErg.grundKey!!).isNotBlank())
         assertTrue(NetzTexte.text(false, etfErg.grundKey!!).isNotBlank())
 
-        // Krypto: kein Unternehmens-Verflechtungsnetz, klarer Grund
+        // crypto: no company interconnection network, clear reason
         val kryptoFirma = netzKnoten(basisGraph, "BTC-EUR", "Bitcoin")
         val kryptoErg = NetzBasis.ergaenzen(kryptoFirma, basisGraph, NetzTestHilfe.HEUTE, AssetType.CRYPTO, katalog, gesamt13f, etfRueck, Symbols.all)
         assertEquals(NetzBasis.Status.NICHT_AKTIE, kryptoErg.status)
         assertFalse(kryptoErg.hatNetz)
 
-        // Voellig unbekannte Aktie ohne Strukturdaten: klarer Grund
+        // completely unknown stock without structure data: clear reason
         val unbekannt = Netz.Knoten("UNKNOWN_TINY_999", Netz.Typ.FIRMA, "Unbekannte Kleinaktie", symbole = listOf("UNKNOWN_TINY_999"))
         val leerErg = NetzBasis.ergaenzen(unbekannt, basisGraph, NetzTestHilfe.HEUTE, AssetType.STOCK, katalog, gesamt13f, etfRueck, emptyList())
         assertEquals(NetzBasis.Status.KEINE_DATEN, leerErg.status)
@@ -157,7 +157,7 @@ class Fassung084B22NetzTest {
         }
     }
 
-    // ------------------------------------------------------------ B19: Farben deutlich unterscheidbar
+    // ------------------------------------------------------------ B19: colors clearly distinguishable
 
     private fun kontrast(a: Color, b: Color): Float {
         val la = a.luminance()
@@ -197,13 +197,13 @@ class Fassung084B22NetzTest {
         val signalGruen = Color(0xFF02CA50)
         val signalRot = Color(0xFFFF3D47)
 
-        // Einzahlungen und Ertraege muessen sich stark unterscheiden (nicht beide Tuerkis)
+        // deposits and income must differ strongly (not both turquoise)
         val einzahlungen = StatColors.forId("DEPOSITS", 0)
         val ertraege = StatColors.forId("EARNINGS", 1)
         assertTrue("Einzahlungen und Ertraege zu aehnlich (RGB ${rgbAbstand(einzahlungen, ertraege)})", rgbAbstand(einzahlungen, ertraege) >= 0.35)
         assertTrue("Einzahlungen und Ertraege zu aehnlicher Farbton (${farbtonAbstand(einzahlungen, ertraege)}°)", farbtonAbstand(einzahlungen, ertraege) >= 60.0)
 
-        // Alle Kategorien in Einnahmen, Ertraege, Ausgaben, Investments und Hauptebene pruefen
+        // check all categories in Einnahmen, Ertraege, Ausgaben, Investments and main level
         val gruppen = listOf(
             listOf("INCOME", "EXPENSES", "INVESTMENTS"),
             listOf("SALES", "DEPOSITS", "EARNINGS", "REFUNDS", "TAX_REFUNDS"),
@@ -213,14 +213,14 @@ class Fassung084B22NetzTest {
         )
         for (gruppe in gruppen) {
             val farben = gruppe.mapIndexed { i, id -> id to StatColors.forId(id, i) }
-            // Keine Rot/Gruen-Signalfarben und guter Kontrast in Hell- und Dunkelmodus
+            // no red/green signal colors and good contrast in light and dark mode
             for ((id, c) in farben) {
                 assertTrue("$id zu nah an Signal-Gruen", rgbAbstand(c, signalGruen) >= 0.30)
                 assertTrue("$id zu nah an Signal-Rot", rgbAbstand(c, signalRot) >= 0.30)
                 assertTrue("$id Kontrast auf Schwarz >= 3:1 (war ${kontrast(c, Color.Black)})", kontrast(c, Color.Black) >= 3.0f)
                 assertTrue("$id Kontrast auf Weiss >= 3:1 (war ${kontrast(c, Color.White)})", kontrast(c, Color.White) >= 3.0f)
             }
-            // Keine zwei benachbarten Kategorien in aehnlichem Ton
+            // no two adjacent categories in a similar tone
             for (i in 0 until farben.lastIndex) {
                 val (idA, cA) = farben[i]
                 val (idB, cB) = farben[i + 1]

@@ -9,8 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 
-// Sammelt die Quellen der Karten einer Seite (0.73), damit am Seitenende ein einziger Anhang steht, der nur nennt, was
-// die Seite wirklich zeigt. Karten melden ihre Quelle mit QuellenMelden, sobald sie Daten der Quelle darstellen.
+// Collects the sources of a page's cards (0.73), so that at the end of the page there is a single appendix that names only what
+// the page really shows. Cards report their source with QuellenMelden as soon as they display data of the source.
 class SeitenQuellen {
     val liste = mutableStateListOf<QuelleLink>()
 
@@ -21,14 +21,14 @@ class SeitenQuellen {
 
 val LocalSeitenQuellen = staticCompositionLocalOf<SeitenQuellen?> { null }
 
-// Meldet Quellen an den Sammler der Seite; ohne Sammler geschieht nichts.
+// Reports sources to the page's collector; without a collector nothing happens.
 @Composable
 fun QuellenMelden(vararg quellen: QuelleLink) {
     val sammler = LocalSeitenQuellen.current ?: return
     LaunchedEffect(quellen.map { it.name }) { quellen.forEach { sammler.melden(it) } }
 }
 
-// Stellt einen Sammler bereit und zeigt den Anhang nach dem Inhalt; fuer Blaetter und Seiten ohne eigene Liste.
+// Provides a collector and shows the appendix after the content; for sheets and pages without their own list.
 @Composable
 fun MitQuellenAnhang(modifier: Modifier = Modifier, inhalt: @Composable () -> Unit) {
     val sammler = remember { SeitenQuellen() }
@@ -38,7 +38,7 @@ fun MitQuellenAnhang(modifier: Modifier = Modifier, inhalt: @Composable () -> Un
     }
 }
 
-// Quellen, die an mehreren Stellen vorkommen und deren Bedingungen eine Nennung verlangen.
+// Sources that occur in several places and whose terms require attribution.
 object NennQuellen {
     val BAFIN = QuelleLink("© Bundesanstalt für Finanzdienstleistungsaufsicht (BaFin)", "https://www.bafin.de")
     val AMF = QuelleLink("© Autorité des marchés financiers (Licence Ouverte 2.0)", "https://www.amf-france.org")
@@ -56,7 +56,7 @@ object NennQuellen {
     val DROUGHT = QuelleLink("U.S. Drought Monitor", "https://droughtmonitor.unl.edu")
     val CLINICALTRIALS = QuelleLink("ClinicalTrials.gov (U.S. National Library of Medicine)", "https://clinicaltrials.gov")
 
-    // Aufsicht eines Landes, soweit ihre Bedingungen eine Nennung verlangen oder unklar sind.
+    // Supervision of a country, as far as its terms require attribution or are unclear.
     fun aufsicht(land: String): QuelleLink? = when (land) {
         "FR" -> AMF
         "GB" -> FCA

@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.84: Postbank, Deutsche Bank und Kraken. Alle Texte sind selbst geschrieben und bilden nur die Form der Belege nach.
+// 0.84: Postbank, Deutsche Bank and Kraken. All texts are self-written and only mimic the form of the receipts.
 class BrokerPdfWeitereTest {
 
     private fun lies(vararg zeilen: String) = BrokerPdfImport.parseText(zeilen.joinToString("\n"))
@@ -77,9 +77,9 @@ class BrokerPdfWeitereTest {
 
     @Test
     fun deutscheBankMitFalscherSummeWirdNichtGelesen() {
-        // Betrag der Buchung passt nicht zu Kurswert und Posten: lieber nichts als falsche Werte
+        // The booking amount does not match market value and items: rather nothing than wrong values
         assertNull(lies(*db("Kauf", "19", "35,00", "665,00", listOf("Provision EUR 7,90"), "Belastung", "700,00")))
-        // unbekannter Posten mit Fremdwaehrung
+        // unknown item with foreign currency
         assertNull(lies(*db("Kauf", "19", "35,00", "665,00", listOf("Devisenkurs 1,1"), "Belastung", "665,00")))
     }
 
@@ -94,7 +94,7 @@ class BrokerPdfWeitereTest {
         assertEquals(200.0, r.abrechnungen[1].brutto!!, 1e-9)
     }
 
-    // ------------------------------------------------------------------ Kraken (Handelsverlauf)
+    // ------------------------------------------------------------------ Kraken (trade history)
 
     private val krakenKopf = "\"txid\",\"ordertxid\",\"pair\",\"time\",\"type\",\"ordertype\",\"price\",\"cost\",\"fee\",\"vol\",\"margin\",\"misc\",\"ledgers\""
 
@@ -115,7 +115,7 @@ class BrokerPdfWeitereTest {
         assertEquals(-1.04, trades[0].gebuehr, 1e-9)
         assertEquals(-0.1, trades[1].stueck!!, 1e-12)
         assertEquals(150.0, trades[1].betrag, 1e-9)
-        // das USD-Paar bleibt ungelesen und wird gemeldet
+        // the USD pair stays unread and is reported
         assertEquals(1, b.ungelesen)
     }
 

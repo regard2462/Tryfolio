@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// GDPNow im Ausblick (0.78): Staende der Reihe an mehreren Tagen lesen. Die Dateien unter resources/konjunktur haben
-// den Aufbau der CSV der Quelle, die Zahlen sind erfunden.
+// GDPNow in the outlook (0.78): reading states of the series on several days. The files under resources/konjunktur have
+// the structure of the source's CSV, the numbers are invented.
 class Fassung078GdpNowTest {
 
     private fun datei(name: String): String = javaClass.classLoader!!.getResourceAsStream("konjunktur/$name.txt")!!.readBytes().toString(Charsets.UTF_8)
@@ -23,13 +23,13 @@ class Fassung078GdpNowTest {
         assertEquals(4, s.nummer)
         assertEquals(2030, s.jahr)
         assertEquals(-0.3, s.wert, 1e-9)
-        // Der Wert gilt seit dem ersten Tag der letzten gleichen Staende
+        // The value applies since the first day of the last equal states
         assertEquals(tag(2030, 11, 9), s.stand)
-        // Tage ohne Schaetzung fuer das Quartal fehlen im Verlauf
+        // Days without an estimate for the quarter are missing from the history
         assertEquals(listOf(tag(2030, 10, 29), tag(2030, 11, 5), tag(2030, 11, 8), tag(2030, 11, 9)), s.verlauf.take(4).map { it.first })
         assertEquals(7, s.verlauf.size)
         assertEquals(0.8, s.verlauf.first().second, 1e-9)
-        // Vorquartal: juengster Stand
+        // Previous quarter: newest state
         assertEquals(2.2, s.vorquartal!!, 1e-9)
     }
 

@@ -43,8 +43,8 @@ import app.tryfolio.engine.Kerzenmuster
 import app.tryfolio.i18n.S
 import java.util.TreeMap
 
-// Farben der Indikatorlinien im Kurschart: gedeckte Toene, getrennt von Gruen und Rot. Die Texte darunter bleiben grau.
-// Das dunkle Design nimmt sie so, im hellen und im Sepia-Design werden sie mit indFarbe nachgedunkelt.
+// Colors of the indicator lines in the price chart: muted shades, distinct from green and red. The texts below stay grey.
+// The dark design takes them as they are, in the light and the sepia design they are darkened with indFarbe.
 internal val SMA50_FARBE = Color(0xFF6F9BE8)
 internal val SMA200_FARBE = Color(0xFFD9A55B)
 internal val BOLLINGER_FARBE = Color(0xFFA48FD6)
@@ -57,13 +57,13 @@ internal val ICHIMOKU_FARBE = Color(0xFF7FB8A8)
 internal val SAR_FARBE = Color(0xFFC9C28A)
 internal val KREUZ_FARBE = Color(0xFFC49A9A)
 
-// Alle Indikatoren in der Reihenfolge der Auswahl; Schluessel wie in Indikatoren.Deutung.art.
-// Das Kerzenmuster (5.94) zeichnet keine Linie, es steht nur in der Deutung. Golden/Death Cross (0.76) nutzt die beiden
-// Durchschnittslinien und markiert das Kreuzen im Chart.
+// All indicators in the order of the selection; keys as in Indikatoren.Deutung.art.
+// The candle pattern (5.94) draws no line, it is only in the interpretation. Golden/Death Cross (0.76) uses the two
+// average lines and marks the crossing in the chart.
 internal val INDIKATOREN = listOf("sma50", "sma200", "kreuz", "bb", "ichimoku", "sar", "rsi", "stoch", "macd", "atr", "obv", "kerzen")
 
-// Schaltet den Indikator k (Schluessel aus INDIKATOREN) in den Einstellungen um; unbekannte Schluessel aendern nichts.
-// Jeder Indikator hat seinen eigenen Schalter, sonst schaltete ein Tipp auf ihn einen anderen um.
+// Toggles the indicator k (key from INDIKATOREN) in the settings; unknown keys change nothing.
+// Each indicator has its own switch, otherwise a tap on it switched another one.
 internal fun indikatorSchalten(it: app.tryfolio.data.Settings, k: String): app.tryfolio.data.Settings = when (k) {
     "sma50" -> it.copy(indSma50 = !it.indSma50)
     "sma200" -> it.copy(indSma200 = !it.indSma200)
@@ -80,7 +80,7 @@ internal fun indikatorSchalten(it: app.tryfolio.data.Settings, k: String): app.t
     else -> it
 }
 
-// Indikatoren aus der Tagesreihe eines Werts, je Tag (Tagesnummer) ein Wert; dazu der letzte Kurs zum Angleichen.
+// Indicators from the daily series of a security, one value per day (day number); plus the last price for alignment.
 internal class IndikatorReihen(
     val sma50: TreeMap<Long, Double>,
     val sma200: TreeMap<Long, Double>,
@@ -92,26 +92,26 @@ internal class IndikatorReihen(
     val macdHist: TreeMap<Long, Double>,
     val stochK: TreeMap<Long, Double>,
     val stochD: TreeMap<Long, Double>,
-    // ATR in Prozent des Kurses.
+    // ATR in percent of the price.
     val atr: TreeMap<Long, Double>,
-    // On-Balance-Volume, leer ohne Umsaetze.
+    // On-balance volume, empty without volumes.
     val obv: TreeMap<Long, Double>,
     val ichimokuKijun: TreeMap<Long, Double>,
     val ichimokuA: TreeMap<Long, Double>,
     val ichimokuB: TreeMap<Long, Double>,
-    // Parabolic SAR getrennt nach Seite, damit die Linie beim Wechsel abbricht.
+    // Parabolic SAR separated by side, so that the line breaks on a change.
     val sarUnten: TreeMap<Long, Double>,
     val sarOben: TreeMap<Long, Double>,
     val letzterKurs: Double,
-    // Was die Indikatoren zum letzten Kurs sagen.
+    // What the indicators say about the last price.
     val deutungen: List<Indikatoren.Deutung>,
-    // Alle Kreuzungen der 50- und der 200-Tage-Linie: Tagesnummer und Richtung (true = Golden Cross).
+    // All crossings of the 50- and the 200-day line: day number and direction (true = Golden Cross).
     val kreuzungen: List<Pair<Long, Boolean>>,
-    // Juengstes Kerzenmuster der letzten Tage fuer den Sprung in den erweiterten Chart.
+    // Most recent candle pattern of the last days for the jump into the extended chart.
     val kerzenMarke: Kerzenmuster.Marke?,
-    // Gesamtrichtung aus allen Indikatoren der Seite und den zusaetzlichen des erweiterten Charts.
+    // Overall direction from all indicators of the page and the additional ones of the extended chart.
     val gesamt: Gesamtrichtung.Ergebnis?,
-    // [0812] Trendregime aus Kurs, 20-, 50- und 200-Tage-Durchschnitt; null unter 200 Tageskerzen
+    // [0812] Trend regime from price, 20-, 50- and 200-day average; null below 200 daily candles
     val regime: app.tryfolio.engine.Trendregime.Regime? = null,
 ) {
     companion object {
@@ -119,7 +119,7 @@ internal class IndikatorReihen(
             val l = kerzen.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
             val tage = l.map { Math.floorDiv(it.t, 86_400_000L) }
             val werte = l.map { it.close }
-            // Fehlen Hoch und Tief (manche Reihen haben nur Schlusskurse), zaehlt der Schlusskurs
+            // If high and low are missing (some series only have closing prices), the closing price counts
             val hoch = l.map { if (it.high > 0 && it.high.isFinite()) maxOf(it.high, it.close) else it.close }
             val tief = l.map { if (it.low > 0 && it.low.isFinite()) minOf(it.low, it.close) else it.close }
             val umsatz = l.map { if (it.volume.isFinite() && it.volume > 0) it.volume else 0.0 }
@@ -164,8 +164,8 @@ internal class IndikatorReihen(
     }
 }
 
-// Linienfarbe fuer das Design: dunkel unveraendert, hell und Sepia ein Stueck Richtung Schwarz, damit sie auf hellem Grund
-// mindestens etwa 3:1 erreichen.
+// Line color for the design: dark unchanged, light and sepia a bit towards black, so that on a light background they
+// reach at least about 3:1.
 internal fun indFarbe(c: Color, dunkel: Boolean): Color = if (dunkel) c else androidx.compose.ui.graphics.lerp(c, Color.Black, 0.38f)
 
 internal fun indikatorFarbe(art: String, standard: Color, dunkel: Boolean = true): Color = indikatorFarbeDunkel(art)?.let { indFarbe(it, dunkel) } ?: standard
@@ -185,9 +185,9 @@ private fun indikatorFarbeDunkel(art: String): Color? = when (art) {
 }
 
 
-// Trefferbilanzen je Wert (5.92), solange die App laeuft: die Rechnung ueber zehn Jahre Tageskurse dauert einen
-// Moment und aendert sich ueber den Tag kaum.
-// Allgemeine Trefferbilanz ueber viele Aktien und Indizes (mitgeliefert), einmal gelesen.
+// Hit records per security (5.92) while the app runs: the computation over ten years of daily prices takes a
+// moment and hardly changes over the day.
+// General hit record over many stocks and indices (bundled), read once.
 internal val ALLGEMEIN: app.tryfolio.engine.IndikatorAllgemein.Datei? by lazy {
     runCatching {
         app.tryfolio.engine.IndikatorAllgemein.lesen(app.tryfolio.plattform.Plattform.asset("indikatoren/allgemein.json").decodeToString())
@@ -200,13 +200,13 @@ internal object TrefferSpeicher {
     fun lesen(symbol: String): Map<String, IndikatorTreffer.Bilanz>? =
         speicher[symbol]?.takeIf { System.currentTimeMillis() - it.first < 12 * 3_600_000L }?.second
 
-    // Rechnet im aufrufenden Thread (aus einem Hintergrund-Kontext aufrufen) und merkt sich das Ergebnis.
+    // Computes in the calling thread (call from a background context) and remembers the result.
     fun rechnen(symbol: String, kerzen: List<Candle>): Map<String, IndikatorTreffer.Bilanz> =
         IndikatorTreffer.alle(kerzen, INDIKATOREN).also { speicher[symbol] = System.currentTimeMillis() to it }
 }
 
-// Grauer Knopf „Indikatoren“ unter dem Chart; aufgeklappt folgen darunter die Namen (IndikatorNamen). Die
-// Tippflaeche ist mindestens 48 dp hoch.
+// Grey button „Indikatoren“ (Indicators) below the chart; expanded the names follow below it (IndikatorNamen). The
+// touch area is at least 48 dp high.
 @Composable
 internal fun IndikatorKnopf(offen: Boolean, aufZu: () -> Unit, modifier: Modifier = Modifier) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -214,15 +214,15 @@ internal fun IndikatorKnopf(offen: Boolean, aufZu: () -> Unit, modifier: Modifie
         modifier.textKlick(0.dp, 12.dp, onClick = aufZu).heightIn(min = 48.dp).padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Offen = hell und kraeftig, damit der Knopf seinen Zustand zeigt (Runde 8b, 968)
+        // Open = bright and bold, so that the button shows its state (round 8b, 968)
         Text(S.indButton, style = MaterialTheme.typography.labelSmall, color = if (offen) MaterialTheme.colorScheme.onSurface else grau, fontWeight = if (offen) androidx.compose.ui.text.font.FontWeight.SemiBold else null)
     }
 }
 
-// Namen aller Indikatoren in einer umbrechenden Reihe ueber die ganze Breite; jeder schaltet seinen Indikator ein
-// oder aus. Eingeschaltete stehen hell mit Strich in ihrer Linienfarbe. Jede Tippflaeche ist mindestens 48 dp gross.
-// imChart = false (1T, 1W, kurzer eigener Zeitraum): Der Chart zeigt keine Linien, die Namen stehen gedaempft und ein
-// Hinweis sagt, ab wann. Die Deutung darunter gilt trotzdem.
+// Names of all indicators in a wrapping row across the full width; each turns its indicator on
+// or off. Enabled ones are shown bright with a stroke in their line color. Each touch area is at least 48 dp.
+// imChart = false (1D, 1W, short custom period): the chart shows no lines, the names are muted and a
+// note says from when on. The interpretation below applies anyway.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun IndikatorNamen(aktiv: Set<String>, umschalten: (String) -> Unit, modifier: Modifier = Modifier, imChart: Boolean = true) {
@@ -234,8 +234,8 @@ internal fun IndikatorNamen(aktiv: Set<String>, umschalten: (String) -> Unit, mo
             val an = k in aktiv
             val strich = indikatorFarbe(k, hell, LocalSignal.current.dark).copy(alpha = daempfung)
             val form = androidx.compose.foundation.shape.RoundedCornerShape(Radius.chip)
-            // An und aus unterscheiden sich auf einen Blick: an = Fläche und Rand in der Linienfarbe, kräftige Schrift;
-            // aus = nur ein feiner Rand, normale Schrift in der Textfarbe (nicht ausgegraut)
+            // On and off differ at a glance: on = area and border in the line color, bold font;
+            // off = only a fine border, normal font in the text color (not greyed out)
             Box(
                 Modifier.sizeIn(minHeight = 48.dp).padding(horizontal = 3.dp).clip(form)
                     .clickable(role = androidx.compose.ui.semantics.Role.Switch) { umschalten(k) },
@@ -260,24 +260,24 @@ internal fun IndikatorNamen(aktiv: Set<String>, umschalten: (String) -> Unit, mo
     }
 }
 
-// Was die eingeschalteten Indikatoren zum letzten Kurs sagen: je Indikator eine Zeile mit Einordnung und darunter,
-// was das heisst, ohne Farben. Die Zusammenschau steht in der Gesamtrichtung darunter. Seit 5.92 steht je Indikator eine Zeile zur Aussagekraft
-// seiner Signale bei diesem Wert dabei (bilanzen; null = wird noch gerechnet). Grund, Erklaerung und die Zahlen
-// hinter der Bilanz stehen erst nach einem Tipp auf die Zeile.
+// What the enabled indicators say about the last price: per indicator a line with classification and below it
+// what that means, without colors. The synopsis is in the overall direction below. Since 5.92 there is per indicator a line on the significance
+// of its signals for this security (bilanzen; null = still being computed). Reason, explanation and the numbers
+// behind the record are only shown after a tap on the line.
 @Composable
 internal fun IndikatorDeutung(
     deutungen: List<Indikatoren.Deutung>,
     aktiv: Set<String>,
     modifier: Modifier = Modifier,
     bilanzen: Map<String, IndikatorTreffer.Bilanz>? = null,
-    // Route in den erweiterten Chart auf das Kerzenmuster (ChartSprung.route), null ohne Muster.
+    // Route into the extended chart to the candle pattern (ChartSprung.route), null without a pattern.
     kerzenRoute: String? = null,
-    // Beschriftung des Sprungs: Name und Tag des juengsten Musters
+    // Label of the jump: name and day of the most recent pattern
     kerzenText: String = "",
     onRoute: (String) -> Unit = {},
 ) {
     val gezeigt = deutungen.filter { it.art in aktiv }.sortedBy { INDIKATOREN.indexOf(it.art) }
-    // Chartformationen stehen bei den Kerzenmustern und folgen deren Schalter
+    // Chart formations are with the candle patterns and follow their switch
     val formation = if ("kerzen" in aktiv) deutungen.firstOrNull { it.art == app.tryfolio.engine.Chartformationen.ART } else null
     if (gezeigt.isEmpty() && formation == null) return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -288,14 +288,14 @@ internal fun IndikatorDeutung(
             val b = bilanzen?.get(d.art)
             Column(Modifier.fillMaxWidth().zeilenKlick { erklaert = if (offen) erklaert - d.art else erklaert + d.art }.padding(vertical = 5.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    // Name in der Linienfarbe des Indikators wie sein Knopf oben (0.84)
+                    // Name in the indicator's line color like its button above (0.84)
                     Text(S.indName(d.art), style = MaterialTheme.typography.labelLarge, color = indikatorFarbe(d.art, MaterialTheme.colorScheme.onSurface, LocalSignal.current.dark))
                     Spacer(Modifier.weight(1f))
-                    // Einordnung rechts, damit sie beim Ueberfliegen untereinander steht
+                    // Classification on the right so that it lines up when skimming
                     TendenzText(Indikatoren.tendenz(d).name, style = MaterialTheme.typography.labelLarge)
                 }
                 Text(S.indLage(d.art, d.lage), style = MaterialTheme.typography.bodySmall, color = grau)
-                // Eine Zeile Trefferbilanz; ohne genug Kurse (junge Werte) bleibt sie weg
+                // A line of hit record; without enough prices (young securities) it is omitted
                 val bilanzText = when {
                     bilanzen == null -> S.p1BilanzLaedt
                     b == null -> null
@@ -303,18 +303,18 @@ internal fun IndikatorDeutung(
                     else -> S.p1BilanzZeile(b.stufe.name, Fmt.pct(b.treffer * 100, 0), Fmt.pct(b.vergleich * 100, 0), d.art == "atr") +
                         S.p1BilanzGemessen(d.art) + S.p1BilanzSeit(java.time.LocalDate.ofEpochDay(b.ab).year, b.signale)
                 }?.let { t ->
-                    // Darunter die allgemeine Bilanz ueber viele Werte, damit man den Einzelwert einordnen kann
+                    // Below it the general record over many securities, so that the single security can be put into context
                     val a = ALLGEMEIN?.let { f -> f.arten[d.art]?.let { e -> f to e } }
                     if (a == null) t else t + S.p1BilanzAllgemein(Fmt.pct(a.second.treffer * 100, 0), Fmt.pct(a.second.vergleich * 100, 0), a.first.werte, a.first.ab)
                 } ?: ALLGEMEIN?.let { f -> f.arten[d.art]?.let { e -> S.p1BilanzAllgemein(Fmt.pct(e.treffer * 100, 0), Fmt.pct(e.vergleich * 100, 0), f.werte, f.ab).trimStart('\n') } }
-                // Sprung zum juengsten Muster gleich unter den Kurzzeilen, auch eingeklappt
+                // Jump to the most recent pattern directly below the short lines, also when collapsed
                 if (d.art == "kerzen" && kerzenRoute != null) {
                     Box(Modifier.heightIn(min = 48.dp).textKlick(0.dp) { onRoute(kerzenRoute) }, contentAlignment = Alignment.CenterStart) {
                         Text(kerzenText, style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link)
                     }
                 }
                 if (offen) {
-                    // Die Trefferbilanz (Zahlen und Zeitraum) steht erst nach dem Tipp auf die Zeile
+                    // The hit record (numbers and period) is only shown after the tap on the line
                     if (bilanzText != null) Text(bilanzText.trimStart('\n'), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 2.dp))
                     val kreuz = d.kreuzTag?.let { Fmt.date(it * 86_400_000L) }
                     val grund = S.indGrund(d.art, d.lage, Fmt.pct(kotlin.math.abs(d.wert), 1), Fmt.num(d.wert, 0), kreuz, d.kreuzAuf, d.eng)
@@ -345,14 +345,14 @@ internal fun IndikatorDeutung(
     }
 }
 
-// Gesamtrichtung ueber allen Indikatoren: ein Wort, die Zaehlung und ein geteilter Balken (fallend links, neutral in der
-// Mitte, steigend rechts). Ein Tipp zeigt, was je Indikator dahintersteckt. Es ist eine Zaehlung von Signalen.
+// Overall direction across all indicators: a word, the count and a split bar (falling on the left, neutral in the
+// middle, rising on the right). A tap shows what is behind it per indicator. It is a count of signals.
 @Composable
 internal fun GesamtRichtung(ergebnis: Gesamtrichtung.Ergebnis, modifier: Modifier = Modifier) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val signal = LocalSignal.current
     var offen by remember { mutableStateOf(false) }
-    // Zeilen der Liste, deren Erklaerung gerade offen steht (ein Tipp auf die Zeile)
+    // Lines of the list whose explanation is currently open (a tap on the line)
     var erklaert by remember { mutableStateOf(setOf<String>()) }
     val gesamt = ergebnis.einheiten.size
     Column(modifier.fillMaxWidth().zeilenKlick { offen = !offen }.padding(vertical = 6.dp)) {
@@ -362,10 +362,10 @@ internal fun GesamtRichtung(ergebnis: Gesamtrichtung.Ergebnis, modifier: Modifie
             Text(S.gsrWort(ergebnis.wort.name), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
         }
         Text(S.gsrZaehlung(ergebnis.steigend, ergebnis.fallend, ergebnis.neutral), style = MaterialTheme.typography.bodySmall, color = grau)
-        // Die Zaehlung nennt Signale (Familien zaehlen einmal); sind es weniger als Zeilen, steht die Zahl der Indikatoren dabei
+        // The count names signals (families count once); if there are fewer than lines, the number of indicators is stated
         val indikatoren = ergebnis.einheiten.sumOf { it.mitglieder.size }
         if (indikatoren > gesamt) Text(app.tryfolio.i18n.Runde20Texte.t("gsr.indikatoren", indikatoren.toString()), style = MaterialTheme.typography.bodySmall, color = grau)
-        // Rund wie die uebrigen Balken der App (halbe Hoehe als Eckenradius)
+        // Rounded like the other bars of the app (half height as corner radius)
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))) {
             listOf(ergebnis.fallend to signal.down, ergebnis.neutral to grau.copy(alpha = 0.45f), ergebnis.steigend to signal.up).forEach { (zahl, farbe) ->
                 if (zahl > 0) Box(Modifier.weight(zahl.toFloat() / gesamt).fillMaxHeight().fillMaxWidth().drawBehind { drawRect(farbe) })
@@ -374,7 +374,7 @@ internal fun GesamtRichtung(ergebnis: Gesamtrichtung.Ergebnis, modifier: Modifie
         if (offen) {
             Text(S.gsrHinweis, style = MaterialTheme.typography.bodySmall, color = grau)
             Spacer(Modifier.heightIn(min = 6.dp))
-            // Rechts eine eigene Spalte nur fuer die Einordnung, alle Woerter an derselben linken Kante; Name und Erklaertext links daneben
+            // On the right an own column only for the classification, all words on the same left edge; name and explanatory text to its left
             val spalte = tendenzBreite(MaterialTheme.typography.bodySmall)
             ergebnis.einheiten.forEach { e ->
                 val mehrere = e.mitglieder.size > 1
@@ -394,7 +394,7 @@ internal fun GesamtRichtung(ergebnis: Gesamtrichtung.Ergebnis, modifier: Modifie
                             S.gsrEinSignal + ": " + e.mitglieder.joinToString(", ") { gesamtName(it.art) + " " + S.indTendenz(Indikatoren.tendenz(it).name) },
                             style = MaterialTheme.typography.bodySmall, color = grau,
                         )
-                        // Ein Tipp auf die Zeile erklaert den Indikator in einem Satz (bei einer Familie jeden Indikator)
+                        // A tap on the line explains the indicator in one sentence (for a family each indicator)
                         if (e.schluessel in erklaert) infos.forEach { (n, t) ->
                             Text(
                                 if (mehrere || t.isBlank()) "$n: $t" else t,
@@ -411,16 +411,16 @@ internal fun GesamtRichtung(ergebnis: Gesamtrichtung.Ergebnis, modifier: Modifie
     }
 }
 
-// Name eines Indikators der Gesamtrichtung: die Seite nennt ihre zehn selbst, die zusaetzlichen kommen aus dem erweiterten Chart.
+// Name of an indicator of the overall direction: the page names its ten itself, the additional ones come from the extended chart.
 private fun gesamtName(art: String): String = if (art == app.tryfolio.engine.Chartformationen.ART) S.fmTitel else if (art == Gesamtrichtung.TREND) S.gsrTrend else if (art in Gesamtrichtung.ZUSATZ) S.chartIndikatorName(art) else S.indName(art)
 
-// Erklaerung eines Indikators der Gesamtrichtung in ein bis zwei Saetzen; leer, wenn es keine gibt
+// Explanation of an indicator of the overall direction in one or two sentences; empty if there is none
 private fun gesamtInfo(art: String): String = when {
     art == app.tryfolio.engine.Chartformationen.ART || art == "kerzen" || art == "kreuz" -> S.indErklaerung(if (art == "kreuz") "kreuz" else "kerzen").substringBefore("\n\n")
     else -> S.chartIndikatorInfo(art)
 }
 
-// Breite der Spalte fuer die Einordnung: laengstes der drei Woerter in dieser Sprache und Schrift, dazu Platz fuer das Dreieck.
+// Width of the column for the classification: longest of the three words in this language and font, plus room for the triangle.
 @Composable
 private fun tendenzBreite(style: TextStyle): androidx.compose.ui.unit.Dp {
     val messer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -429,10 +429,10 @@ private fun tendenzBreite(style: TextStyle): androidx.compose.ui.unit.Dp {
     return with(dichte) { breit.toDp() + style.fontSize.toDp() * 1.6f }
 }
 
-// Einordnung eines Indikators: bei positiv und negativ steht das gezeichnete Richtungsdreieck vor dem Wort, sonst nur das Wort.
+// Classification of an indicator: for positive and negative the drawn direction triangle is before the word, otherwise only the word.
 @Composable
 internal fun TendenzText(tendenz: String, style: TextStyle) {
     val richtung = when (tendenz) { "POSITIV" -> 1.0; "NEGATIV" -> -1.0; else -> 0.0 }
-    // Positiv gruen, negativ rot, neutral in der Textfarbe (0.84)
+    // Positive green, negative red, neutral in the text color (0.84)
     ChangeValue(richtung, S.indTendenz(tendenz), style = style, colored = true, nullAusText = false)
 }

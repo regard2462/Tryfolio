@@ -2,31 +2,31 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.IpoKalender
 
-// Angaben aus dem Prospekt eines Boersengangs (S-1, F-1, 424B4): Anteilseigner vor dem Angebot aus der Tabelle
-// „Principal Stockholders“, die Banken aus der Tabelle unter „Underwriting“ und die Sperrfrist der Altaktionaere.
-// Reine Funktionen auf dem HTML des Prospekts; was nicht sicher lesbar ist, fehlt im Ergebnis.
+// Information from the prospectus of an IPO (S-1, F-1, 424B4): shareholders before the offering from the table
+// „Principal Stockholders“, the banks from the table under „Underwriting“ and the lock-up period of the existing shareholders.
+// Pure functions on the HTML of the prospectus; what cannot be read reliably is missing from the result.
 object IpoProspekt {
 
-    // anteil in Prozent vor dem Angebot; gesellschaft: Fonds oder Firma, keine Person.
+    // anteil in percent before the offering; gesellschaft: fund or company, not a person.
     data class Halter(val name: String, val anteil: Double, val gesellschaft: Boolean)
 
-    // halter absteigend nach Anteil. stimmrechte: Die Tabelle nennt nur den Anteil an den Stimmrechten.
-    // gruppe: Vorstand und Aufsichtsrat zusammen in Prozent.
+    // halter descending by share. stimmrechte: the table only states the share of the voting rights.
+    // gruppe: executive and supervisory board together in percent.
     data class Eigner(val halter: List<Halter>, val stimmrechte: Boolean, val gruppe: Double?)
 
-    // aktien: zugeteilte Stueckzahl laut Tabelle, null im Prospekt vor der Preisfestsetzung.
+    // aktien: allocated share count according to the table, null in the prospectus before pricing.
     data class Bank(val name: String, val aktien: Long?)
 
-    // Anteil der Aktien unter Sperrvereinbarung in Prozent. nachAngebot: bezogen auf alle Aktien nach dem Angebot,
-    // sonst auf die Aktien vor dem Angebot (so, wie es der Prospekt nennt).
+    // Share of the shares under lock-up agreement in percent. nachAngebot: relative to all shares after the offering,
+    // otherwise to the shares before the offering (as the prospectus states it).
     data class Gesperrt(val anteil: Double, val nachAngebot: Boolean)
 
-    // Aktien einer Gattung (Class A, Class B) nach dem Angebot; name ist der Buchstabe, stimmen die Stimmen je Aktie.
+    // Shares of a class (Class A, Class B) after the offering; name is the letter, stimmen the votes per share.
     data class Gattung(val name: String, val aktien: Long, val stimmen: Int?)
 
-    // Angaben aus dem Abschnitt „The Offering“, jeweils in Aktien. angeboten ohne Mehrzuteilung, danach ohne
-    // Mehrzuteilung. neu: Aktien aus einer Kapitalerhoehung (Geld an die Firma), verkauf: Aktien der Altaktionaere.
-    // gattungen nur bei mehreren Gattungen. stimmenAnteil: Anteil der angebotenen Aktien an allen Stimmen in Prozent.
+    // Information from the section „The Offering“, each in shares. angeboten without over-allotment, danach without
+    // over-allotment. neu: shares from a capital increase (money to the company), verkauf: shares of the existing shareholders.
+    // gattungen only with several classes. stimmenAnteil: share of the offered shares in all votes in percent.
     data class Angebot(
         val angeboten: Long?,
         val neu: Long?,
@@ -36,7 +36,7 @@ object IpoProspekt {
         val gattungen: List<Gattung> = emptyList(),
         val stimmenAnteil: Double? = null,
     ) {
-        // Frei handelbarer Anteil in Prozent: angebotene Aktien gegen alle Aktien danach
+        // Freely tradable share in percent: offered shares against all shares afterwards
         val frei: Double? get() {
             val a = angeboten ?: return null
             val d = danach ?: return null
@@ -44,7 +44,7 @@ object IpoProspekt {
         }
     }
 
-    // Eine Stufe einer gestaffelten Freigabe: nach so vielen Tagen werden bis zu anteil Prozent der gesperrten Aktien frei.
+    // One stage of a staggered release: after this many days up to anteil percent of the locked shares become free.
     data class Stufe(val tage: Int, val anteil: Double)
 
     data class Auszug(
@@ -54,15 +54,15 @@ object IpoProspekt {
         val leer get() = eigner == null && banken.isEmpty() && sperrfristTage == null && angebot == null && stufen.isEmpty()
     }
 
-    // So viele Zeilen stehen offen, der Rest ist eingeklappt.
+    // This many rows are shown, the rest is collapsed.
     const val HALTER_OFFEN = 5
     const val BANKEN_OFFEN = 3
 
     private val ENDGUELTIG = setOf("424B4", "424B1")
     private val VORLAEUFIG = setOf("S-1/A", "F-1/A", "S-1", "F-1")
 
-    // Prospekt, aus dem gelesen wird: der erste endgueltige (der des Boersengangs, spaetere gehoeren zu Folgeangeboten),
-    // sonst der neueste eingereichte. Nur HTML-Dokumente.
+    // Prospectus that is read from: the first final one (that of the IPO, later ones belong to follow-on offerings),
+    // otherwise the newest filed one. HTML documents only.
     fun wahl(doks: List<IpoKalender.Dokument>): IpoKalender.Dokument? {
         val html = doks.filter { it.link.endsWith(".htm", true) || it.link.endsWith(".html", true) }
         return html.filter { it.formular in ENDGUELTIG }.minByOrNull { it.tag }
@@ -71,9 +71,9 @@ object IpoProspekt {
 
     fun lesen(html: String): Auszug = Auszug(eigner(html), banken(html), sperrfrist(html), gesperrt(html), angebot(html), sperrstufen(html))
 
-    // ------------------------------------------------------------ Tabellen
+    // ------------------------------------------------------------ Tables
 
-    // Leerraum im rohen HTML
+    // Whitespace in the raw HTML
     private const val L = "(?:\\s|&nbsp;|&#160;|&#xa0;|&#xA0;)+"
     private const val L0 = "(?:\\s|&nbsp;|&#160;|&#xa0;|&#xA0;)*"
 
@@ -88,7 +88,7 @@ object IpoProspekt {
     private fun klartext(html: String): String =
         Zahlenmitteilung.entitaeten(html.replace(TAG, " ")).replace('\u00a0', ' ').replace(RAUM, " ").trim()
 
-    // Zeilen einer Tabelle mit der Spalte jeder Zelle (colspan zaehlt mit).
+    // Rows of a table with the column of each cell (colspan counts).
     private fun gitter(tabelle: String): List<List<Zelle>> = ZEILE.findAllSparsam(tabelle).map { z ->
         var spalte = 0
         ZELLE.findAll(z.value).map { m ->
@@ -97,7 +97,7 @@ object IpoProspekt {
         }.toList()
     }.toList()
 
-    // Die Tabelle, in der die Stelle liegt; null ausserhalb einer Tabelle.
+    // The table in which the position lies; null outside a table.
     private fun tabelleUm(html: String, stelle: Int): String? {
         val von = html.lastIndexOf("<table", stelle, ignoreCase = true)
         if (von < 0) return null
@@ -108,7 +108,7 @@ object IpoProspekt {
         return html.substring(von, bis)
     }
 
-    // ------------------------------------------------------------ Anteilseigner
+    // ------------------------------------------------------------ Shareholders
 
     private enum class Art { ZAHL, PROZENT, DEZIMAL, STERN, STRICH }
     private class Wert(val spalte: Int, var art: Art, val zahl: Double, val text: String)
@@ -119,10 +119,10 @@ object IpoProspekt {
     private val STERN = Regex("^\\*+\\s*%?$|^<\\s*1(\\.0)?\\s*%?$|^(?i:less than (1|one)\\s*%?)$")
     private val STRICH = Regex("^[-\u2010\u2011\u2012\u2013\u2014\u2212\uFFFD]+\\s*%?$")
 
-    // Fussnotenzeichen hinter einem Wert („1,415,826,462 (2)“, „9.63%(3)“, „*(4)“); die Fussnote allein bleibt stehen
+    // Footnote marks after a value („1,415,826,462 (2)“, „9.63%(3)“, „*(4)“); the footnote alone stays
     private val FUSS_WERT = Regex("(?<=[\\d%*])\\s*(?:\\(\\d{1,3}\\)|\\([a-z]\\)|[†‡§])+$")
 
-    // Werte einer Zeile hinter dem Namen; ein „%“ in eigener Zelle gehoert zur Zahl davor.
+    // Values of a row after the name; a „%“ in its own cell belongs to the number before it.
     private fun werte(zeile: List<Zelle>): List<Wert> {
         val aus = ArrayList<Wert>()
         for (z in zeile) {
@@ -165,19 +165,19 @@ object IpoProspekt {
         return ohne to (ohne != s || FIRMA.containsMatchIn(ohne))
     }
 
-    // Spaltenbereich der Prozentangabe vor dem Angebot: aus den Kopfzeilen. Bevorzugt der Anteil an allen Aktien,
-    // bei mehreren Gattungen sonst die Stimmrechte. null, wenn die Kopfzeilen nichts hergeben.
+    // Column range of the percentage before the offering: from the header rows. Preferably the share of all shares,
+    // with several classes otherwise the voting rights. null if the header rows yield nothing.
     private class Ziel(val von: Int, val bis: Int, val stimmrechte: Boolean)
 
     private fun ziel(kopf: List<List<Zelle>>, daten: List<List<Wert>>): Ziel? {
         fun kopfText(spalte: Int) = kopf.joinToString(" ") { z -> z.firstOrNull { spalte >= it.spalte && spalte < it.spalte + it.breite }?.text.orEmpty() }.lowercase()
-        // unterste beschriftete Kopfzelle ueber der Spalte
+        // lowest labelled header cell above the column
         fun kopfZelle(spalte: Int): Zelle? = kopf.asReversed().firstNotNullOfOrNull { z -> z.firstOrNull { spalte >= it.spalte && spalte < it.spalte + it.breite && it.text.isNotBlank() } }
         val prozentSpalten = daten.flatMap { z -> z.filter { it.art == Art.PROZENT }.map { it.spalte } }.distinct().sorted()
         if (prozentSpalten.isEmpty()) return null
         val nachher = Regex("\\bafter\\b|\\boffered\\b|being sold|to be sold|following (this|the) offering")
         val grenze = prozentSpalten.firstOrNull { nachher.containsMatchIn(kopfText(it)) } ?: Int.MAX_VALUE
-        // Bereiche: je Kopfzelle einer, Spalten ohne Kopfzelle einzeln
+        // Ranges: one per header cell, columns without a header cell individually
         val bereiche = LinkedHashMap<Pair<Int, Int>, String>()
         for (s in prozentSpalten) {
             if (s >= grenze) break
@@ -204,12 +204,12 @@ object IpoProspekt {
             val w = werte(rest)
             val gefuellt = rest.count { it.text.isNotBlank() && it.text != "%" && it.text != "$" && !NUR_FUSSNOTE.matches(it.text) }
             val istDaten = erste.text.any { it.isLetter() } && w.isNotEmpty() && w.size == gefuellt
-            // Zwischenzeilen („5% Stockholders:“) mit nur einer Zelle am Zeilenanfang sind keine Kopfzeilen
+            // Intermediate rows („5% Stockholders:“) with only one cell at the start of the row are not header rows
             if (istDaten) daten += Daten(erste.text, w) else if (daten.isEmpty() && !(gefuellt == 0 && erste.spalte == 0)) kopf += z
         }
         if (daten.size < 2) return null
         val ziel = ziel(kopf, daten.map { it.werte })
-        // Prozent vor dem Angebot je Zeile; ohne brauchbare Kopfzeilen die erste Prozentangabe
+        // Percent before the offering per row; without usable header rows the first percentage
         fun anteil(w: List<Wert>): Double? {
             val v = if (ziel != null) w.firstOrNull { it.spalte >= ziel.von && it.spalte <= ziel.bis && it.art != Art.ZAHL }
             else w.firstOrNull { it.art == Art.PROZENT || it.art == Art.STERN }
@@ -222,7 +222,7 @@ object IpoProspekt {
             if (name.length < 2) return@mapNotNull null
             Roh(Halter(name, a, firma), d.werte.firstOrNull { it.art == Art.ZAHL }?.text)
         }
-        // Ein Aufsichtsrat, dem die Aktien seines Fonds zugerechnet werden, steht mit derselben Stueckzahl noch einmal da
+        // A supervisory board member to whom the shares of their fund are attributed appears once more with the same share count
         val firmenAktien = roh.filter { it.halter.gesellschaft && it.aktien != null }.map { it.aktien to it.halter.anteil }.toSet()
         val halter = roh.filter { it.halter.gesellschaft || (it.aktien to it.halter.anteil) !in firmenAktien }
             .map { it.halter }.distinctBy { it.name.lowercase() }.sortedWith(compareByDescending<Halter> { it.anteil }.thenBy { it.name })
@@ -235,8 +235,8 @@ object IpoProspekt {
     private val UEBERSCHRIFT = Regex("(?i)principal$L(?:and${L}selling$L)?(?:stock|share)holders|security${L}ownership${L}of${L}certain${L}beneficial${L}owners")
     private val WIRTSCHAFTLICH = Regex("(?i)benefici")
 
-    // Tabelle der wirtschaftlich Berechtigten: die mit der Zeile „as a group“, sonst die erste lesbare hinter der
-    // Ueberschrift des Abschnitts.
+    // Table of beneficial owners: the one with the row „as a group“, otherwise the first readable one after the
+    // heading of the section.
     fun eigner(html: String): Eigner? {
         for (m in GRUPPE.findAllSparsam(html)) {
             val t = tabelleUm(html, m.range.first) ?: continue
@@ -260,10 +260,10 @@ object IpoProspekt {
         return null
     }
 
-    // ------------------------------------------------------------ Anteilseigner mit allen Prozentspalten
+    // ------------------------------------------------------------ Shareholders with all percentage columns
 
-    // Eine Zeile der Tabelle mit jeder Prozentangabe und dem Kopftext ihrer Spalte (kleingeschrieben, etwa
-    // "class a shares", "% of total voting power"). gruppe: die Zeile "as a group".
+    // A row of the table with every percentage and the header text of its column (lower-case, e.g.
+    // "class a shares", "% of total voting power"). gruppe: the row "as a group".
     class SpaltenZeile(val name: String, val gesellschaft: Boolean, val gruppe: Boolean, val spalten: List<Pair<String, Double>>)
 
     private fun spaltenAus(tabelle: String): List<SpaltenZeile>? {
@@ -292,7 +292,7 @@ object IpoProspekt {
         return aus.takeIf { it.any { z -> !z.gruppe } }
     }
 
-    // Wie eigner, aber mit allen Prozentspalten je Zeile (Mehrklassentabellen: Anteil je Klasse und an den Stimmen)
+    // Like eigner, but with all percentage columns per row (multi-class tables: share per class and of the votes)
     fun eignerSpalten(html: String): List<SpaltenZeile>? {
         for (m in GRUPPE.findAllSparsam(html)) {
             val t = tabelleUm(html, m.range.first) ?: continue
@@ -316,14 +316,14 @@ object IpoProspekt {
         return null
     }
 
-    // ------------------------------------------------------------ Banken
+    // ------------------------------------------------------------ Banks
 
-    // Kopfzelle „Underwriter“ in der Tabelle oder die Ueberschrift „Underwriting“ kurz vor ihr
+    // Header cell „Underwriter“ in the table or the heading „Underwriting“ shortly before it
     private val BANK_KOPF = Regex("(?i)>$L0(?:(?:Name${L}of$L)?Underwriters?|Underwriting(?:$L\\([^)<]{0,60}\\))?)$L0<")
     private val BANK_SPALTE = Regex("(?i)^(name|(name of )?underwriters?)$")
     private val BANK_MENGE = Regex("(?i)number|shares|amount|units|ADSs")
 
-    // Die erste Tabelle, die hoechstens weite Zeichen hinter der Stelle beginnt.
+    // The first table that starts at most weite characters after the position.
     private fun tabelleNach(html: String, stelle: Int, weite: Int): String? {
         val von = html.indexOf("<table", stelle, ignoreCase = true)
         if (von < 0 || von - stelle > weite) return null
@@ -353,8 +353,8 @@ object IpoProspekt {
         return aus.distinctBy { it.name.lowercase() }.takeIf { kopf && summe && it.size in 1..40 }
     }
 
-    // Tabelle unter „Underwriting“: Kopf „Underwriter“ oder „Name“, je Bank eine Zeile, am Ende „Total“. Reihenfolge
-    // wie im Prospekt (der Konsortialfuehrer steht oben).
+    // Table under „Underwriting“: header „Underwriter“ or „Name“, one row per bank, „Total“ at the end. Order
+    // as in the prospectus (the lead manager is at the top).
     fun banken(html: String): List<Bank> {
         for (m in BANK_KOPF.findAllSparsam(html)) {
             val t = tabelleUm(html, m.range.first) ?: tabelleNach(html, m.range.last, 30_000) ?: continue
@@ -363,22 +363,22 @@ object IpoProspekt {
         return emptyList()
     }
 
-    // ------------------------------------------------------------ Sperrfrist
+    // ------------------------------------------------------------ Lock-up period
 
     private val FRIST = Regex("(?i)(\\d{2,3})${L}days$L(?:after|following|from)${L}the${L}date${L}of${L}this$L(?:final$L)?prospectus")
     private val SPERRE = Regex("(?i)lock-?\\s?up|market\\s+stand-?\\s?off|not to (offer|sell|transfer|dispose)|may not|will not")
     private val ANDERE_FRIST = Regex("(?i)rule\\s+144|rule\\s+701|over-?allotment|exercisable|option to purchase")
     private val VORBEHALT = Regex("(?i)earlier of|earliest of|later of|earlier to occur")
-    // Teilfreigaben: Anteil („up to 20%“), Termin „on or after the date that is“, Kursschwelle oder Zahlen als Bedingung
+    // Partial releases: share („up to 20%“), date „on or after the date that is“, price threshold or results as a condition
     private val STAFFEL = Regex(
         "(?i)up\\s+to\\s+\\d{1,3}(?:\\.\\d+)?\\s?%|on\\s+or\\s+after\\s+the\\s+date\\s+that\\s+is|(?:closing|last\\s+reported)\\s+(?:sale\\s+)?price|earnings|" +
             "tranche|installment|staggered|early\\s+release|partial(?:ly)?\\s+releas",
     )
     private val STAFFEL_ANTEIL = Regex("(?i)up\\s+to\\s+(\\d{1,3}(?:\\.\\d+)?)\\s?%")
 
-    // Fristen aus allen Stellen „N days after the date of this prospectus“ mit Bezug zur Sperrfrist: einfache (feste
-    // Zahl), gestaffelte (Teilfreigabe oder Bedingung, anteil null ohne Prozentangabe) und ob eine Bedingung
-    // („earlier of“) den Wert unsicher macht.
+    // Periods from all places „N days after the date of this prospectus“ related to the lock-up: simple (fixed
+    // number), staggered (partial release or condition, anteil null without a percentage) and whether a condition
+    // („earlier of“) makes the value uncertain.
     private class Fristen(val einfach: List<Int>, val gestaffelt: List<Pair<Int, Double?>>, val unsicher: Boolean)
 
     private fun fristenLesen(html: String): Fristen {
@@ -387,12 +387,12 @@ object IpoProspekt {
         for (m in FRIST.findAllSparsam(html)) {
             val davor = klartext(html.substring(maxOf(0, m.range.first - 2_500), m.range.first)).takeLast(350)
             val danach = klartext(html.substring(m.range.last + 1, minOf(html.length, m.range.last + 800))).take(220)
-            // Mehrzuteilung und die Fristen der Regeln 144 und 701 sind keine Sperrfrist
+            // Over-allotment and the periods of rules 144 and 701 are not lock-up periods
             if (ANDERE_FRIST.containsMatchIn(davor.takeLast(150) + " " + danach.take(60))) continue
             if (!SPERRE.containsMatchIn(davor + " " + danach)) continue
             if (VORBEHALT.containsMatchIn(davor.takeLast(300))) return Fristen(emptyList(), emptyList(), true)
             val tage = m.groupValues[1].toIntOrNull() ?: continue
-            // Nur der Satz der Fundstelle: Die Teilfreigabe im Nachbarsatz macht diese Frist nicht zur Staffel
+            // Only the sentence of the hit: the partial release in the neighbouring sentence does not make this period a staggered one
             val fenster = davor.takeLast(300).substringAfterLast(". ") + " " + danach.substringBefore(". ")
             if (STAFFEL.containsMatchIn(fenster)) staffel += tage to STAFFEL_ANTEIL.find(fenster)?.groupValues?.get(1)?.toDoubleOrNull()
             else einfach += tage
@@ -400,9 +400,9 @@ object IpoProspekt {
         return Fristen(einfach, staffel, false)
     }
 
-    // Tage der Sperrfrist (Lock-up oder Market Standoff) ab dem Datum des Prospekts. Nur wenn alle Stellen mit Bezug
-    // zur Sperrfrist dieselbe feste Zahl nennen; eine Frist mit Bedingung („earlier of“) oder mit Teilfreigaben gilt
-    // als nicht sicher lesbar (dann gibt es hoechstens sperrstufen).
+    // Days of the lock-up period (lock-up or market standoff) from the date of the prospectus. Only if all places related
+    // to the lock-up state the same fixed number; a period with a condition („earlier of“) or with partial releases counts
+    // as not reliably readable (then there are at most sperrstufen).
     fun sperrfrist(html: String): Int? {
         val f = fristenLesen(html)
         if (f.unsicher || f.gestaffelt.isNotEmpty()) return null
@@ -410,8 +410,8 @@ object IpoProspekt {
         return t.takeIf { it in 30..540 }
     }
 
-    // Gestaffelte Freigabe als Zeitpunkte mit Anteil: nur wenn mindestens zwei verschiedene Termine je einen
-    // Anteil nennen und keine Stelle eine Bedingung oder einen Termin ohne Anteil hat. Sonst leer.
+    // Staggered release as points in time with a share: only if at least two different dates each state a
+    // share and no place has a condition or a date without a share. Otherwise empty.
     fun sperrstufen(html: String): List<Stufe> {
         val f = fristenLesen(html)
         if (f.unsicher || f.gestaffelt.isEmpty() || f.gestaffelt.any { it.second == null || it.second!! <= 0.0 || it.second!! > 100.0 }) return emptyList()
@@ -420,20 +420,20 @@ object IpoProspekt {
         return stufen
     }
 
-    // ------------------------------------------------------------ Gesperrte Aktien
+    // ------------------------------------------------------------ Locked shares
 
     private val SPERRWORT = Regex("(?i)lock-?\\s?up|market\\s+stand-?\\s?off")
     private const val STUECK = "(\\d{1,3}(?:,\\d{3})+)"
     private const val GATTUNG = "(?:shares\\s+of\\s+(?:our\\s+)?(?:Class\\s+A\\s+)?(?:common\\s+stock|ordinary\\s+shares|common\\s+shares)|(?:ordinary|common)\\s+shares)"
 
-    // „holders of approximately 97% of our outstanding shares“ mit Sperrvereinbarung im selben Satz. Erst ab 50 %:
-    // kleinere Zahlen beschreiben meist die Gruppe („holders of more than 5%“), nicht den gesperrten Anteil.
+    // „holders of approximately 97% of our outstanding shares“ with a lock-up agreement in the same sentence. Only from 50 %:
+    // smaller numbers mostly describe the group („holders of more than 5%“), not the locked share.
     private val HALTER_ANTEIL = Regex(
         "(?i)(?:holders|owners)\\s+of\\s+(?:approximately\\s+|more\\s+than\\s+|over\\s+|at\\s+least\\s+)?(\\d{2,3}(?:\\.\\d+)?)\\s?%\\s+of\\s+(?:our|the)\\s+(?:[A-Za-z,-]+\\s+){0,8}?" +
             "(?:shares|stock|securities)",
     )
 
-    // Aktien nach dem Angebot: „we will have 100,000,000 shares of common stock outstanding“
+    // Shares after the offering: „we will have 100,000,000 shares of common stock outstanding“
     private val AUSSTEHEND = listOf(
         Regex("(?i)$STUECK\\s+$GATTUNG[^.;]{0,60}?\\s(?:will\\s+be\\s+)?outstanding"),
         Regex("(?i)will\\s+have\\s+(?:outstanding\\s+)?(?:an\\s+aggregate\\s+of\\s+|a\\s+total\\s+of\\s+)?(?:approximately\\s+)?$STUECK\\s+(?:outstanding\\s+)?$GATTUNG"),
@@ -449,7 +449,7 @@ object IpoProspekt {
 
     private fun stueck(s: String): Double? = s.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }
 
-    // Aus einem Textstueck des Abschnitts „Shares Eligible for Future Sale“; null ohne eindeutige Angabe.
+    // From a piece of text of the section „Shares Eligible for Future Sale“; null without a clear statement.
     private fun gesperrtAus(text: String): Gesperrt? {
         val anteile = HALTER_ANTEIL.findAllSparsam(text).mapNotNull { m ->
             val satz = text.substring(m.range.first, minOf(text.length, m.range.last + 500)).substringBefore(". ")
@@ -459,11 +459,11 @@ object IpoProspekt {
         }.distinct().toList()
         if (anteile.size > 1) return null
         anteile.singleOrNull()?.let { return Gesperrt(it, nachAngebot = false) }
-        // „20,000,000 shares sold in this offering will be freely tradable, except … subject to lock-up“ zaehlt nicht
+        // „20,000,000 shares sold in this offering will be freely tradable, except … subject to lock-up“ does not count
         val gesperrt = STUECK_GESPERRT.findAllSparsam(text).filter { !FREI.containsMatchIn(it.value) }.mapNotNull { stueck(it.groupValues[1]) }.distinct().toList().singleOrNull() ?: return null
         val alle = AUSSTEHEND.flatMap { r ->
             r.findAllSparsam(text).mapNotNull { m ->
-                // Mehrere Gattungen im selben Satz: die Summe steht nicht da
+                // Several classes in the same sentence: the sum is not there
                 val satz = text.substring(m.range.first, minOf(text.length, m.range.last + 200)).substringBefore(". ")
                 if (MEHR_GATTUNGEN.containsMatchIn(satz) || BEDINGT.containsMatchIn(m.value)) null else stueck(m.groupValues[1])
             }.toList()
@@ -472,9 +472,9 @@ object IpoProspekt {
         return if (anteil >= 20.0 && anteil <= 100.0) Gesperrt(anteil, nachAngebot = true) else null
     }
 
-    // Anteil der Aktien unter Sperrvereinbarung, soweit der Abschnitt „Shares Eligible for Future Sale“ ihn nennt:
-    // als Prozentsatz der Halter oder als Stueckzahl gegen die Aktien nach dem Angebot. Nennen mehrere Stellen
-    // Verschiedenes, gilt die Angabe als nicht sicher lesbar.
+    // Share of the shares under lock-up agreement, as far as the section „Shares Eligible for Future Sale“ states it:
+    // as a percentage of the holders or as a share count against the shares after the offering. If several places state
+    // different things, the information counts as not reliably readable.
     fun gesperrt(html: String): Gesperrt? {
         val funde = ABSCHNITT_VERKAUF.findAllSparsam(html).mapNotNull { m ->
             gesperrtAus(klartext(html.substring(m.range.last + 1, minOf(html.length, m.range.last + 40_000))).take(12_000))
@@ -482,9 +482,9 @@ object IpoProspekt {
         return funde.singleOrNull()
     }
 
-    // ------------------------------------------------------------ Angebot („The Offering“)
+    // ------------------------------------------------------------ Offering („The Offering“)
 
-    // Stueckzahl: „10,000,000“, „10000000“ oder „5.0 million shares“; nie hinter einem Dollarzeichen („$ 150.0 million“)
+    // Share count: „10,000,000“, „10000000“ or „5.0 million shares“; never after a dollar sign („$ 150.0 million“)
     private const val ZAHL = "(?<![\\d\$.,])(?<!\\\$\\s)(?:\\d{1,3}(?:,\\d{3})+|\\d{6,}|\\d+(?:\\.\\d+)?\\s?million(?=\\s+(?:shares|ordinary|common|class|additional|ads)))(?!\\d)"
     private val ZAHL_RE = Regex(ZAHL)
     private val UP_TO = Regex("(?i)up\\s+to\\s+($ZAHL)")
@@ -514,9 +514,9 @@ object IpoProspekt {
     private fun kleineZahl(voll: String): Long? =
         KLEIN.find(voll)?.groupValues?.get(1)?.toLongOrNull() ?: if (KEINE.containsMatchIn(voll)) 0L else null
 
-    // Tabelle an der Stelle (oder die naechste hoechstens weite Zeichen dahinter) samt den Folgetabellen: Ein Seitenumbruch
-    // teilt „The Offering“ oft in zwei Tabellen. Eine Folgetabelle gehoert dazu, wenn dazwischen nur kurzer Text
-    // (Seitenzahl, „Table of Contents“) und keine neue Ueberschrift steht; hoechstens vier Tabellen und 120.000 Zeichen.
+    // Table at the position (or the next one at most weite characters after it) together with the following tables: a page break
+    // often splits „The Offering“ into two tables. A following table belongs to it if there is only short text in between
+    // (page number, „Table of Contents“) and no new heading; at most four tables and 120,000 characters.
     private fun tabellenFolge(html: String, stelle: Int, weite: Int): List<String> {
         var von = html.lastIndexOf("<table", stelle, ignoreCase = true)
         if (von >= 0 && html.lastIndexOf("</table", stelle, ignoreCase = true) > von) von = -1
@@ -547,7 +547,7 @@ object IpoProspekt {
         return n?.takeIf { it in 1..100_000_000_000L }
     }
 
-    // Eine Zeile aus Bezeichnung und Wert; die Bezeichnung endet vor der ersten Stueckzahl.
+    // A row of label and value; the label ends before the first share count.
     private fun angebotZeile(flat: String): AngebotZeile? {
         val t = flat.replace(FUSSNOTE_ANGEBOT, " ").replace(RAUM, " ").trim()
         if (t.isEmpty()) return null
@@ -575,7 +575,7 @@ object IpoProspekt {
         val stimmen = LinkedHashMap<String, Int>()
         zeilen@ for (flat in zeilen) {
             val z = angebotZeile(flat) ?: continue
-            // Stimmen je Aktie stehen in der Zeile „Voting rights“ oder im Satz zur Gattung
+            // Votes per share are in the row „Voting rights“ or in the sentence about the class
             if (z.voll.length < 2_000 && z.voll.contains("vote", ignoreCase = true)) {
                 for (m in STIMMEN.findAll(z.voll)) {
                     val w = m.groupValues[2].lowercase()
@@ -591,17 +591,17 @@ object IpoProspekt {
                     if (mehr == null) mehr = UP_TO.find(z.voll)?.let { zahlWert(it.groupValues[1]) } ?: z.zahlen.firstOrNull()
                 }
                 l.contains("outstanding") -> {
-                    // Vor dem Angebot zaehlt nicht
+                    // Before the offering does not count
                     if (!NACH.containsMatchIn(l)) continue@zeilen
                     val paare = KLASSE_ZAHL.findAll(z.voll).toList()
                     if (paare.isNotEmpty()) {
                         for (m in paare) zahlWert(m.groupValues[1])?.let { klassen.putIfAbsent(m.groupValues[2], it) }
                     } else {
-                        // „1 share“ oder „no shares“ (Gattungen mit nur einer Stimmrechtsaktie) fallen sonst durch
+                        // „1 share“ or „no shares“ (classes with only one voting share) would otherwise fall through
                         val n = z.zahlen.firstOrNull() ?: (if (klasse != null) kleineZahl(z.voll) else null) ?: continue@zeilen
                         val klassenImLabel = KLASSE.findAll(z.orig).map { it.groupValues[1] }.toSet()
                         when {
-                            // „Class A, Class N and Class F common stock to be outstanding“ ist die Summe
+                            // „Class A, Class N and Class F common stock to be outstanding“ is the total
                             klassenImLabel.size >= 2 -> if (danachTotal == null) danachTotal = n
                             klasse != null -> klassen.putIfAbsent(klasse, n)
                             l.contains("total") -> if (danachTotal == null) danachTotal = n
@@ -641,7 +641,7 @@ object IpoProspekt {
                 v = null
             } else {
                 angeboten = (n ?: 0L) + (v ?: 0L)
-                // Ohne Zeile zu den Altaktionaeren (bzw. zur Firma) gibt es diesen Teil nicht
+                // Without a row for the existing shareholders (or for the company) this part does not exist
                 if (n == null) n = 0L
                 if (v == null) v = 0L
             }
@@ -659,9 +659,9 @@ object IpoProspekt {
         return Angebot(angeboten, n, v, mehr, danach, gattungen, anteil)
     }
 
-    // Abschnitt „The Offering“ (Tabelle neben der Ueberschrift, sonst Tabelle mit „offered by us“, sonst Textzeilen):
-    // angebotene Aktien, ihre Aufteilung, Mehrzuteilungsoption, Aktien danach je Gattung und Stimmen je Aktie.
-    // Was nicht sicher lesbar ist, fehlt.
+    // Section „The Offering“ (table next to the heading, otherwise table with „offered by us“, otherwise text lines):
+    // offered shares, their split, over-allotment option, shares afterwards per class and votes per share.
+    // What cannot be read reliably is missing.
     fun angebot(html: String): Angebot? {
         val kandidaten = sequence<List<String>> {
             for (m in OFFERING_KOPF.findAllSparsam(html).take(8)) {
@@ -680,11 +680,11 @@ object IpoProspekt {
         return null
     }
 
-    // ------------------------------------------------------------ Grosse Prospekte lesen
+    // ------------------------------------------------------------ Reading large prospectuses
 
-    // Stellen, an denen die Auszuege ansetzen (Ueberschriften und Saetze), je mit den Zeichen davor und dahinter, die der
-    // jeweilige Auszug braucht: Tabelle „The Offering“ (auch geteilt), Anteilseigner, Banken, Abschnitt zu kuenftigen
-    // Verkaeufen (gesperrter Anteil), Saetze zur Sperrfrist.
+    // Places where the excerpts attach (headings and sentences), each with the characters before and after that the
+    // respective excerpt needs: table „The Offering“ (also split), shareholders, banks, section on future
+    // sales (locked share), sentences on the lock-up period.
     private val KOPF_HALTER = Regex(
         "(?i)>$L0(?:Principal(?:${L}and${L}Selling)?$L(?:Stock|Share)holders|Security${L}Ownership${L}of${L}Certain${L}Beneficial${L}Owners(?:${L}and${L}Management)?)$L0<",
     )
@@ -693,7 +693,7 @@ object IpoProspekt {
     private class Anker(val regex: Regex, val vor: Int, val nach: Int) { var letzte = -1L }
     private class Stueck(val start: Long, var ende: Long, var wunsch: Long, val text: StringBuilder = StringBuilder())
 
-    // Anzahl Bytes am Ende, die ein angefangenes UTF-8-Zeichen bilden (0, wenn der Block sauber endet).
+    // Number of bytes at the end that form a started UTF-8 character (0 if the block ends cleanly).
     private fun angefangen(b: ByteArray, n: Int): Int {
         for (k in 1..3) {
             if (n - k < 0) return 0
@@ -706,9 +706,9 @@ object IpoProspekt {
         return 0
     }
 
-    // Liest einen Prospekt als Strom und behaelt nur die Stellen, aus denen die Auszuege lesen (bei den Fundstellen
-    // einige zehn- bis hunderttausend Zeichen). Im Speicher liegen nie mehr als ein Block plus ein Rueckblick und
-    // hoechstens maxBehalten Zeichen; ein Prospekt mit 15 MB (Anthropic) wird so ganz durchsucht. Das Ergebnis geht an lesen().
+    // Reads a prospectus as a stream and keeps only the places the excerpts read from (at the hits
+    // some tens to hundreds of thousands of characters). There is never more than one block plus one look-back and
+    // at most maxBehalten characters in memory; a prospectus of 15 MB (Anthropic) is thus searched completely. The result goes to lesen().
     fun verdichten(strom: java.io.InputStream, block: Int = 400_000, rueck: Int = 64_000, maxBytes: Long = 60_000_000L, maxBehalten: Int = 8_000_000): String {
         val anker = listOf(
             Anker(OFFERING_KOPF, 2_000, 150_000), Anker(KOPF_HALTER, 2_000, 400_000), Anker(BANK_KOPF, 60_000, 60_000),
@@ -774,9 +774,9 @@ object IpoProspekt {
         return stuecke.joinToString("\n") { it.text }
     }
 
-    // Aktien, die mit dem Ende der Sperrfrist frei werden: gesperrter Anteil mal Aktien (danach, bei Bezug auf die
-    // Aktien vor dem Angebot ohne die neuen). null ohne Frist-Anteil oder Zahlen, oder wenn mehr herauskaeme als
-    // ueberhaupt Altaktien da sind.
+    // Shares that become free with the end of the lock-up period: locked share times shares (afterwards, or, when relating to the
+    // shares before the offering, without the new ones). null without a period share or numbers, or if more came out than
+    // there are old shares at all.
     fun freigabe(angebot: Angebot?, gesperrt: Gesperrt?): Long? {
         val a = angebot ?: return null
         val g = gesperrt ?: return null

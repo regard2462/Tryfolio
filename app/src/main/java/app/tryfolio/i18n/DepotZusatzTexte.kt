@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte der Depot-Zusaetze ab 0.78: Rueckgangstabelle und Kennzahlen gegen den Index in der Rendite des Depots. Ein
-// Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the portfolio additions from 0.78: drawdown table and metrics against the index in the portfolio's return. One
+// key per text, placeholders {0}, {1} for values.
 internal object DepotZusatzTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -10,12 +10,12 @@ internal object DepotZusatzTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "tage" to "{0} Tage",
-        // Rueckgaenge
+        // Drawdowns
         "rg.titel" to "Größte Rückgänge",
         "rg.info" to "Die fünf tiefsten Rückgänge der zeitgewichteten Depotkurve.\n\n• Beginn: letzter Höchststand davor.\n• Tief: tiefster Stand.\n• Erholt: Tag, an dem der alte Höchststand wieder erreicht war.\n• Tage: vom Höchststand bis zur Erholung, sonst bis heute.\n\nEin- und Auszahlungen verschieben die Kurve nicht.",
         "rg.leer" to "Kein Rückgang ab 1 %.",
@@ -23,7 +23,7 @@ internal object DepotZusatzTexte {
         "rg.tief" to "Tief {0}",
         "rg.erholt" to "Erholt {0}",
         "rg.offen" to "nicht erholt",
-        // Gegen den Index
+        // Against the index
         "ix.titel" to "Aufwärts- und Abwärtsanteil, Omega",
         "ix.info" to "Monatsrenditen des Depots gegen den MSCI World (ETF in Euro).\n\n• Aufwärtsanteil: mittlere Depotrendite in steigenden Indexmonaten geteilt durch die des Index. Über 100 % steigt das Depot stärker mit.\n• Abwärtsanteil: dasselbe für fallende Indexmonate. Unter 100 % fällt das Depot weniger.\n• Omega: Summe der Gewinne geteilt durch die Summe der Verluste je Monat. Über 1 überwiegen die Gewinne.\n• Gewinn zu Schmerz: Summe aller Monatsrenditen geteilt durch die Summe der Verlustmonate.\n\nWenige Monate ergeben unsichere Werte.",
         "ix.leer" to "Noch zu wenige Monate.",

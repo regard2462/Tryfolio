@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Vorberechneter Verlauf des Praesidenten und das Truth-Social-Archiv; alle Daten sind erfunden.
+// Precomputed history of the president and the Truth Social archive; all data are made up.
 class Fassung38Test {
 
     private val tag = 86_400_000L
@@ -35,11 +35,11 @@ class Fassung38Test {
         assertEquals(7, d.zahlen.eingerechnet)
         assertEquals(0, d.zahlen.ohneKurs)
         assertEquals(20666L * tag, Praesident.reihe(d).last().first)
-        // Marken als Geschaefte fuer die Kauf- und Verkaufsmarken der Seite
+        // Markers as transactions for the buy and sell markers of the page
         val h = Praesident.handel(d)
         assertEquals(listOf("AAA", "BBB"), h.map { it.kuerzel })
         assertTrue(h.all { it.kauf && it.t == 20664L * tag })
-        // falsches Format oder ungleiche Laengen: keine Datei
+        // wrong format or unequal lengths: no file
         assertNull(Praesident.lesen(datei.replace("\"format\":1", "\"format\":2")))
         assertNull(Praesident.lesen(datei.replace("[100.0,101.5,110.0]", "[100.0,101.5]")))
         assertNull(Praesident.lesen("kein json"))
@@ -49,7 +49,7 @@ class Fassung38Test {
     fun praesidentFortschreiben() {
         val d = Praesident.lesen(datei)!!
         val stich = 20666L
-        // AAA verdoppelt sich am Tag danach, BBB bleibt, CCC hat keine Kurse: Index = 110 * (0,5*2 + 0,3*1) / 0,8
+        // AAA doubles on the day after, BBB stays, CCC has no prices: index = 110 * (0.5*2 + 0.3*1) / 0.8
         val kurse = mapOf(
             "AAA" to kerzen(stich - 1 to 9.0, stich to 10.0, stich + 1 to 20.0, stich + 3 to 15.0),
             "BBB" to kerzen(stich to 50.0, stich + 1 to 50.0),
@@ -57,14 +57,14 @@ class Fassung38Test {
         val r = Praesident.fortschreiben(d, kurse)
         assertEquals(listOf((stich + 1) * tag, (stich + 3) * tag), r.map { it.first })
         assertEquals(110.0 * 1.3 / 0.8, r[0].second, 1e-9)
-        // am dritten Tag ohne Kurs fuer BBB gilt dessen letzter Kurs
+        // on the third day without a price for BBB its last price applies
         assertEquals(110.0 * (0.5 * 1.5 + 0.3) / 0.8, r[1].second, 1e-9)
-        // ohne Kurse kein Fortschreiben
+        // without prices no carrying forward
         assertTrue(Praesident.fortschreiben(d, emptyMap()).isEmpty())
-        // Werte fuer den Abruf: die groessten, bis 95 Prozent des Bestands (hier alle drei)
+        // Securities for the fetch: the largest, up to 95 percent of the holdings (here all three)
         assertEquals(listOf("AAA", "BBB", "CCC"), Praesident.fortschreibWerte(d))
         assertEquals(listOf("AAA"), Praesident.fortschreibWerte(d, deckung = 0.4))
-        // Zeitraum des Abrufs enthaelt den Stichtag
+        // Fetch period contains the reference date
         assertEquals("3mo", Praesident.zeitraum(stich, stich + 60))
         assertEquals("6mo", Praesident.zeitraum(stich, stich + 120))
         assertEquals("1y", Praesident.zeitraum(stich, stich + 300))
@@ -112,7 +112,7 @@ class Fassung38Test {
     @Test
     fun truthArchivLesen() {
         val l = TruthArchiv.lesen(feed)
-        // der Eintrag mit Link auf truthsocial.com faellt weg: es zaehlen nur Archivseiten
+        // the entry with a link to truthsocial.com drops out: only archive pages count
         assertEquals(3, l.size)
         val a = l[0]
         assertEquals("https://www.trumpstruth.org/statuses/42396", a.link)
@@ -121,7 +121,7 @@ class Fassung38Test {
         assertEquals(TruthArchiv.Art.EIGEN, a.art)
         assertFalse(a.geloescht)
         assertTrue(a.zeit > 0)
-        // Zitat: Adresse von truthsocial.com und „View video“ stehen nicht im Text, das Video zaehlt
+        // Quote: address of truthsocial.com and „View video“ are not in the text, the video counts
         val z = l[1]
         assertEquals(TruthArchiv.Art.ZITAT, z.art)
         assertTrue(z.geloescht)
@@ -131,10 +131,10 @@ class Fassung38Test {
         assertFalse(z.text.contains("View video"))
         assertTrue(z.text.contains("Quoted Donald J. Trump"))
         assertEquals(TruthArchiv.Art.WEITERGETEILT, l[2].art)
-        // Adresse des Feeds: Anzahl begrenzt, Tag als Ende
+        // Address of the feed: number limited, day as end
         assertEquals("https://www.trumpstruth.org/feed?limit=500", TruthArchiv.adresse(900))
         assertEquals("https://www.trumpstruth.org/feed?limit=100&end_date=2026-10-01", TruthArchiv.adresse(100, "2026-10-01"))
-        // Zusammenfuehren ohne Doppelte, neueste zuerst
+        // Merge without duplicates, newest first
         val zusammen = TruthArchiv.zusammen(l.drop(1), l)
         assertEquals(3, zusammen.size)
         assertEquals(l[0].link, zusammen[0].link)

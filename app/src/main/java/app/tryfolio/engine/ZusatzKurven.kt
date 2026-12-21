@@ -6,26 +6,26 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-// Zinskurven von Schweden und Brasilien (0.88), angezeigt in den Marktkurven neben den anderen Laendern.
-// Schweden: Riksbank, Rendite schwedischer Staatsanleihen (2, 5, 7 und 10 Jahre), offene Schnittstelle ohne Schluessel.
-// Die Bedingungen der Riksbank erlauben die freie Nutzung und verlangen die Nennung "Source: Sveriges Riksbank".
-// Brasilien: Tesouro Nacional (Tesouro Transparente), Kaufsaetze der Prefixado-Titel des Tesouro Direto, Lizenz ODbL
-// (Quellenangabe, Weitergabe abgeleiteter Datenbanken unter gleicher Lizenz). Die App zeigt die Kurve nur an.
+// Yield curves of Sweden and Brazil (0.88), shown in the market curves next to the other countries.
+// Sweden: Riksbank, yield of Swedish government bonds (2, 5, 7 and 10 years), open interface without a key.
+// The Riksbank's terms permit free use and require the attribution "Source: Sveriges Riksbank".
+// Brazil: Tesouro Nacional (Tesouro Transparente), buy rates of the Prefixado securities of Tesouro Direto, license ODbL
+// (attribution, redistribution of derived databases under the same license). The app only displays the curve.
 object ZusatzKurven {
 
     private const val TAG = 86_400_000L
 
-    // ---- Schweden
+    // ---- Sweden
 
     const val RIKSBANK_SEITE = "https://www.riksbank.se/en-gb/statistics/interest-rates-and-exchange-rates/"
     private const val RIKSBANK_API = "https://api.riksbank.se/swea/v1/Observations"
 
-    // Reihen der Riksbank mit ihrer Laufzeit in Jahren
+    // Series of the Riksbank with their term in years
     val RIKSBANK_REIHEN = mapOf("SEGVB2YC" to 2, "SEGVB5YC" to 5, "SEGVB7YC" to 7, "SEGVB10YC" to 10)
 
     fun riksbankAdresse(reihe: String, von: java.time.LocalDate, bis: java.time.LocalDate) = "$RIKSBANK_API/$reihe/$von/$bis"
 
-    // Antwort einer Reihe: [{"date":"2026-11-30","value":2.974}, ...]; Tag (seit 1970) und Rendite in Prozent
+    // Response of a series: [{"date":"2026-11-30","value":2.974}, ...]; day (since 1970) and yield in percent
     fun riksbankLesen(text: String): Map<Long, Double> = runCatching {
         (Json.parseToJsonElement(text) as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
@@ -37,7 +37,7 @@ object ZusatzKurven {
         }.toMap()
     }.getOrDefault(emptyMap())
 
-    // Kurven je Tag aus den Reihen (Reihe zu Tag und Rendite), aelteste zuerst; nur Tage mit mindestens zwei Laufzeiten
+    // Curves per day from the series (series to day and yield), oldest first; only days with at least two terms
     fun riksbankKurven(reihen: Map<String, Map<Long, Double>>): List<Marktkurven.Kurve> {
         val tage = reihen.values.flatMap { it.keys }.toSortedSet()
         return tage.mapNotNull { t ->
@@ -46,13 +46,13 @@ object ZusatzKurven {
         }
     }
 
-    // ---- Brasilien
+    // ---- Brazil
 
     const val TESOURO_SEITE = "https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto"
     const val TESOURO_ADRESSE =
         "https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv"
 
-    // Volle Jahre, auf die die Kurve gerechnet wird, sofern sie zwischen der kuerzesten und laengsten Faelligkeit liegen
+    // Full years onto which the curve is computed, provided they lie between the shortest and longest maturity
     val BRASILIEN_JAHRE = listOf(1, 2, 3, 5, 7, 10)
 
     private val NOMINAL = setOf("Tesouro Prefixado", "Tesouro Prefixado com Juros Semestrais")
@@ -62,8 +62,8 @@ object ZusatzKurven {
         return runCatching { java.time.LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt()).toEpochDay() }.getOrNull()
     }
 
-    // Eine Kurve aus den Titeln eines Tages: Laufzeit in Tagen und Kaufsatz; auf volle Jahre linear gerechnet, nur innerhalb der
-    // vorhandenen Faelligkeiten; null bei weniger als zwei Punkten.
+    // A curve from the securities of one day: term in days and buy rate; computed linearly onto full years, only within the
+    // available maturities; null with fewer than two points.
     fun brasilienKurve(tag: Long, titel: Map<Int, Double>): Marktkurven.Kurve? {
         val p = titel.entries.sortedBy { it.key }
         if (p.size < 2) return null
@@ -79,8 +79,8 @@ object ZusatzKurven {
         return if (punkte.size >= 2) Marktkurven.Kurve(tag, punkte) else null
     }
 
-    // Kurven je Tag aus den Zeilen der CSV (Kopf "Tipo Titulo;Data Vencimento;Data Base;Taxa Compra Manha;...", Dezimalkomma). Die Datei
-    // steht nach Datum absteigend; gelesen wird, bis ein Tag vor ab (Tag seit 1970) kommt. Aelteste Kurve zuerst.
+    // Curves per day from the rows of the CSV (header "Tipo Titulo;Data Vencimento;Data Base;Taxa Compra Manha;...", decimal comma). The file
+    // is sorted by date descending; it is read until a day before ab (day since 1970) comes. Oldest curve first.
     fun brasilienKurven(zeilen: Sequence<String>, ab: Long): List<Marktkurven.Kurve> {
         val aus = ArrayList<Marktkurven.Kurve>()
         var aktuell = -1L
@@ -95,7 +95,7 @@ object ZusatzKurven {
             val satz = f[3].trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
             if (basis != aktuell) { schliessen(); aktuell = basis }
             val rest = (faellig - basis).toInt()
-            // Titel ohne Zinszahlung (Prefixado) gehen vor, sie stehen vor den Titeln mit Zinszahlung nur zufaellig
+            // Securities without interest payments (Prefixado) take precedence, they come before the securities with interest payments only by chance
             if (rest > 0 && (f[0] == "Tesouro Prefixado" || rest !in titel)) titel[rest] = satz
         }
         schliessen()

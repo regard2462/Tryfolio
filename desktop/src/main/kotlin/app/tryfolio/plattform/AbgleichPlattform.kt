@@ -9,20 +9,20 @@ import java.io.File
 import javax.swing.JFileChooser
 import javax.swing.UIManager
 
-// Ordner fuer den Abgleich zwischen Geraeten (0.88). Der Verweis ist der Pfad des Verzeichnisses.
-// Gegenstueck auf Android (Dokumentbaum) und iOS (noch nicht verfuegbar) unter demselben Namen.
+// Folder for syncing between devices (0.88). The reference is the directory path.
+// Counterpart on Android (document tree) and iOS (not yet available) under the same name.
 object AbgleichPlattform {
     val verfuegbar: Boolean = true
 
     fun oeffnen(verweis: String): AbgleichOrdner? = File(verweis).takeIf { it.isDirectory }?.let { DateiOrdner(it) }
 }
 
-// Verzeichnis waehlen: fertig bekommt den Verweis und eine Anzeige; ein Abbruch meldet nichts.
+// Choose a directory: fertig receives the reference and a display string; a cancel reports nothing.
 @Composable
 fun rememberAbgleichOrdnerWahl(fertig: (verweis: String, anzeige: String) -> Unit): () -> Unit {
     val ende by rememberUpdatedState(fertig)
     return {
-        // Der Systemstil statt des Swing-Standards; die App selbst nutzt kein Swing
+        // The system look and feel instead of the Swing default; the app itself uses no Swing
         runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
         val wahl = JFileChooser().apply {
             fileSelectionMode = JFileChooser.DIRECTORIES_ONLY

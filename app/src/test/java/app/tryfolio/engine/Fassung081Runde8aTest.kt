@@ -16,11 +16,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Runde 8, Teil a (Befunde 860 bis 919): Texte beider Sprachen, Anleihenamen ohne Kupon, Volumen aus Aktien mal Preis,
-// Gruppen der Währungspaare, Stablecoins in den Krypto-Listen, Belegbeträge, Einzahlungen im Jahr, Listenmeldungen.
+// round 8, part a (findings 860 to 919): texts of both languages, bond names without coupon, volume from shares times price,
+// groups of currency pairs, stablecoins in the crypto lists, document amounts, deposits in the year, list messages.
 class Fassung081Runde8aTest {
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test fun texteHabenBeideSprachenUndKeineGedankenstriche() {
         assertEquals(Runde8aTexte.schluessel(true), Runde8aTexte.schluessel(false))
@@ -33,33 +33,33 @@ class Fassung081Runde8aTest {
         }
     }
 
-    // ------------------------------------------------------------ Anleihen (860, 867, 868)
+    // ------------------------------------------------------------ bonds (860, 867, 868)
 
     @Test fun listenNameOhneKupon() {
         val a = Anleihen.Anleihe(Anleihen.Aussteller.DE, 10, LocalDate.of(2026, 11, 18), 3500)
         assertEquals("Bundesanleihe 10 Jahre 2036", Anleihen.listenName(a, true))
         assertEquals("German Federal Bond 10 years 2036", Anleihen.listenName(a, false))
-        // Der Name auf der Seite behält den Kupon
+        // the name on the page keeps the coupon
         assertTrue(Anleihen.anzeigeName(a, true).contains("3,5"))
-        // Gleiche Anleihe mit anderem Kupon: gleicher Listenname
+        // same bond with a different coupon: same list name
         assertEquals(Anleihen.listenName(a, true), Anleihen.listenName(a.copy(kuponMilli = 3400), true))
         assertNull(Runde8aLogik.lesbareKennung("BOND:US:2:20261118:4875"))
         assertEquals("AAPL", Runde8aLogik.lesbareKennung("AAPL"))
     }
 
-    // ------------------------------------------------------------ Börsengänge (872, 873, 874, 875)
+    // ------------------------------------------------------------ IPOs (872, 873, 874, 875)
 
     private fun angebot(preis: String?, aktien: Long?, volumen: Double?) =
         IpoKalender.Angebot("a", "ANT", "Acme", "NYSE", preis, aktien, volumen, null, IpoKalender.Status.ANGEKUENDIGT)
 
     @Test fun volumenGiltAusAktienMalPreis() {
-        // 825 Mio. Aktien zu 74 Dollar sind 61,05 Mrd., nicht 74 Mrd.
+        // 825 million shares at 74 dollars are 61.05 billion, not 74 billion
         val falsch = IpoKalender.stimmig(angebot("74.00", 825_000_000L, 74_000_000_000.0))
         assertEquals(61_050_000_000.0, falsch.volumen!!, 1.0)
-        // Spanne: Mitte
+        // range: midpoint
         val spanne = IpoKalender.stimmig(angebot("14.00-16.00", 10_000_000L, 1_000_000_000.0))
         assertEquals(150_000_000.0, spanne.volumen!!, 1.0)
-        // Passende Quelle bleibt, ohne Aktien oder Preis auch
+        // a fitting source stays, also without shares or price
         assertEquals(168_888_880.0, IpoKalender.stimmig(angebot("16.00", 10_555_555L, 168_888_880.0)).volumen!!, 1.0)
         assertEquals(5.0, IpoKalender.stimmig(angebot("16.00", null, 5.0)).volumen!!, 0.0)
         assertEquals(5.0, IpoKalender.stimmig(angebot(null, 100L, 5.0)).volumen!!, 0.0)
@@ -70,7 +70,7 @@ class Fassung081Runde8aTest {
         val heute = 20_000L
         fun neu(tag: Long) = IpoKalender.Angebot("n$tag", null, "N$tag", null, null, null, null, tag, IpoKalender.Status.PREIS)
         val liste = listOf(neu(heute - 30), neu(heute - 60), neu(heute - 75), neu(heute - 76), neu(heute + 1))
-        // Der Reiter zeigt alle mit Tag ab heute minus 75 Tagen, der Kopf zählt dieselben
+        // the tab shows all with a day from today minus 75 days on, the header counts the same ones
         assertEquals(4, IpoUebersicht.kopf(liste, heute).gestartet)
     }
 
@@ -88,19 +88,19 @@ class Fassung081Runde8aTest {
         assertTrue(Rss.ohneLesemodus("https://www.sec.gov/Archives/edgar/data/1/2/s1.htm"))
     }
 
-    // ------------------------------------------------------------ Quartalszahlen (876)
+    // ------------------------------------------------------------ quarterly figures (876)
 
     @Test fun ergebnisUndErwartungInGleicherEinheit() {
         assertFalse(Gewinnueberraschung.vergleichbar(3.76, 1.07))
         assertTrue(Gewinnueberraschung.vergleichbar(0.58, 0.57))
         assertTrue(Gewinnueberraschung.vergleichbar(3.42, 3.94))
-        // Kleine Beträge, auch mit großem Faktor, bleiben vergleichbar
+        // small amounts, even with a large factor, stay comparable
         assertTrue(Gewinnueberraschung.vergleichbar(0.30, 0.05))
         assertTrue(Gewinnueberraschung.vergleichbar(null, 1.0))
         assertTrue(Gewinnueberraschung.vergleichbar(-0.5, 2.0))
     }
 
-    // ------------------------------------------------------------ Wirtschaftstermine (877)
+    // ------------------------------------------------------------ economic dates (877)
 
     @Test fun gleichnamigePreiszahlenBekommenMonatUndJahr() {
         val namen = listOf("Consumer Price Index (CPI)", "Consumer Price Index (CPI)", "Retail Sales")
@@ -108,14 +108,14 @@ class Fassung081Runde8aTest {
         val minuten = listOf<Int?>(420, 420, 420)
         val werte = listOf(Runde8aLogik.zahlAusText("3.6%"), Runde8aLogik.zahlAusText("0.5%"), 1.0)
         assertEquals(listOf("JAHR", "MONAT", null), Runde8aLogik.periodenZusatz(namen, laender, minuten, werte))
-        // Einzeln oder ohne Zahl: nichts
+        // single or without number: nothing
         assertEquals(listOf<String?>(null, null), Runde8aLogik.periodenZusatz(listOf("CPI", "CPI"), listOf("A", "B"), listOf(1, 1), listOf(1.0, 2.0)))
         assertEquals(listOf<String?>(null, null), Runde8aLogik.periodenZusatz(listOf("CPI", "CPI"), listOf("A", "A"), listOf(1, 1), listOf(null, 2.0)))
         assertEquals(-0.4, Runde8aLogik.zahlAusText("−0.4%")!!, 1e-9)
         assertNull(Runde8aLogik.zahlAusText(null))
     }
 
-    // ------------------------------------------------------------ Währungen (866) und Krypto (871)
+    // ------------------------------------------------------------ currencies (866) and crypto (871)
 
     @Test fun hauptpaareSindDieDollarpaare() {
         for (s in listOf("EURUSD=X", "USDJPY=X", "GBPUSD=X", "USDCHF=X", "AUDUSD=X", "USDCAD=X", "NZDUSD=X")) assertEquals(s, "HAUPT", Suchgruppen.listenGruppe(s))
@@ -124,7 +124,7 @@ class Fassung081Runde8aTest {
         assertEquals("NEBEN", Suchgruppen.listenGruppe("EURSEK=X"))
         assertEquals("SCHWELLEN", Suchgruppen.listenGruppe("EURIDR=X"))
         assertEquals("OHNE_EURO", Suchgruppen.listenGruppe("USDMXN=X"))
-        // Spannen im Handel bleiben bei der alten Einteilung
+        // trading ranges stay with the old classification
         assertEquals("HAUPT", Suchgruppen.waehrungsGruppe("EURAUD=X"))
         assertTrue(Suchgruppen.paarMitWaehrung("GBPUSD=X", "USD"))
         assertFalse(Suchgruppen.paarMitWaehrung("EURGBP=X", "USD"))
@@ -144,7 +144,7 @@ class Fassung081Runde8aTest {
         assertEquals(listOf("USDT"), k(Suchgruppen.KryptoListe.GEWINNER, true, "STABLECOIN"))
     }
 
-    // ------------------------------------------------------------ Sparplan (882, 883), Eingaben (894, 914)
+    // ------------------------------------------------------------ savings plan (882, 883), inputs (894, 914)
 
     @Test fun einzahlungenImJahr() {
         assertEquals(52, Runde8aLogik.einzahlungenJeJahr(PlanInterval.WEEKLY))
@@ -161,7 +161,7 @@ class Fassung081Runde8aTest {
         assertEquals("", Runde8aLogik.eingabeVorgabe(Double.NaN))
     }
 
-    // ------------------------------------------------------------ Watchlists (885), Beliebt (886)
+    // ------------------------------------------------------------ watchlists (885), popular (886)
 
     @Test fun watchlistMeldungNenntDieListen() {
         I18n.lang = Lang.DE
@@ -182,13 +182,13 @@ class Fassung081Runde8aTest {
         assertTrue(Runde8aLogik.beliebtFuerLand("AAPL", "US"))
     }
 
-    // ------------------------------------------------------------ Belege (892, 893, 898), Rückblick (903)
+    // ------------------------------------------------------------ documents (892, 893, 898), review (903)
 
     @Test fun belegBetragAusGezeigtenTeilen() {
-        // Kurswert 1.000,12 plus 1,10 ergibt genau 1.001,22, auch wenn der gebuchte Betrag mit Rundungsrest kommt
+        // market value 1,000.12 plus 1.10 gives exactly 1,001.22, even if the booked amount comes with a rounding remainder
         val tx = Transaction("x", 1L, TxType.BUY, "Anleihe", amount = -1000.1186, qty = 1.0, price = 1000.1186, fee = 1.10, tag = "BUY")
         assertEquals(-1001.22, Documents.sichtbareSumme(true, tx), 1e-9)
-        // Weicht die Summe um mehr als Rundung ab, gilt der gebuchte Betrag
+        // if the sum deviates by more than rounding, the booked amount applies
         val ab = Transaction("y", 1L, TxType.BUY, "X", amount = -500.0, qty = 1.0, price = 1000.0, fee = 1.10, tag = "BUY")
         assertEquals(-501.10, Documents.sichtbareSumme(true, ab), 1e-9)
     }

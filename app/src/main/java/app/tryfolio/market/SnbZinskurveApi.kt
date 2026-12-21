@@ -6,22 +6,22 @@ import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.YearMonth
 
-// Schweizerische Nationalbank (SNB) Data Portal API: Kassazinssaetze schweizerischer Bundesobligationen
-// (Cube "rendeiduebd", Tageswerte, Aussteller D0 = CHF). Der fruehere Cube "rendoblim" endet im Juli 2025.
-// Freie Nutzung mit Quellenangabe "Schweizerische Nationalbank", ohne API-Schluessel.
-// Semikolon-getrennte CSV mit Kopf "Date";"D0";"D1";"Value" (alt: "Date";"D0";"Value") und Laufzeiten 1J bis 30J.
+// Swiss National Bank (SNB) Data Portal API: spot interest rates of Swiss Confederation bonds
+// (cube "rendeiduebd", daily values, issuer D0 = CHF). The earlier cube "rendoblim" ends in July 2025.
+// Free use with the source credit "Schweizerische Nationalbank", without an API key.
+// Semicolon-separated CSV with header "Date";"D0";"D1";"Value" (old: "Date";"D0";"Value") and maturities 1J to 30J.
 object SnbZinskurveApi {
 
     const val CUBE = "rendeiduebd"
     const val SEITE = "https://data.snb.ch/en/topics/ziredev/cube/rendeiduebd"
 
-    // Nur Bundesobligationen und gut ein Jahr Verlauf (fuer den Vorjahresvergleich), statt der ganzen Reihe seit 1988
+    // Only Confederation bonds and a good year of history (for the year-on-year comparison), instead of the whole series since 1988
     fun adresse(heute: LocalDate = LocalDate.now()): String =
         "https://data.snb.ch/api/cube/$CUBE/data/csv/en?fromDate=${heute.minusDays(400)}&dimSel=D0(CHF)"
     const val QUELLE_DE = "Schweizerische Nationalbank"
     const val QUELLE_EN = "Swiss National Bank"
 
-    // Laufzeiten in Jahren, die als Stuetzstellen uebernommen werden (insbesondere 1J, 2J, 3J, 4J, 5J, 7J, 10J, 20J, 30J)
+    // Maturities in years that are taken as support points (in particular 1J, 2J, 3J, 4J, 5J, 7J, 10J, 20J, 30J)
     val LAUFZEITEN_JAHRE = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30)
 
     private const val CACHE_MS = 6 * 3_600_000L
@@ -35,9 +35,9 @@ object SnbZinskurveApi {
     private val MONAT_MUSTER = Regex("""^(\d{4})-(\d{2})$""")
     private val TAG_MUSTER = Regex("""^(\d{4})-(\d{2})-(\d{2})$""")
 
-    // Parst die CSV der SNB-Cubes "rendeiduebd" (Spalte D0 = Aussteller, nur CHF) oder "rendoblim" (ohne D1)
-    // in sortierte Zinskurven (aelteste zuerst). Unterstuetzt Monatsdaten ("2025-07", abgelegt auf dem
-    // Monatsersten) sowie Tagesdaten ("2025-07-15") und negative Renditen (z. B. "-0.096").
+    // Parses the CSV of the SNB cubes "rendeiduebd" (column D0 = issuer, CHF only) or "rendoblim" (without D1)
+    // into sorted yield curves (oldest first). Supports monthly data ("2025-07", stored on the
+    // first of the month) as well as daily data ("2025-07-15") and negative yields (e.g. "-0.096").
     fun kurvenLesen(csv: String): List<Marktkurven.Kurve> {
         val zeilen = csv.trimStart('\uFEFF').lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopfIdx = zeilen.indexOfFirst { z ->
@@ -63,14 +63,14 @@ object SnbZinskurveApi {
         }.filter { it.punkte.isNotEmpty() }.sortedBy { it.tag }
     }
 
-    // Juengste Kurve plus Vergleich vor einem Monat und vor einem Jahr (fuer Monatsdaten mit 45 Tagen Toleranz).
+    // Latest curve plus comparison one month ago and one year ago (for monthly data with 45 days tolerance).
     fun vergleich(kurven: List<Marktkurven.Kurve>): Marktkurven.Vergleich? {
         val sortiert = kurven.filter { it.punkte.size >= 2 }.sortedBy { it.tag }
         val heute = sortiert.lastOrNull() ?: return null
         val heuteDatum = LocalDate.ofEpochDay(heute.tag)
         fun naechste(ziel: LocalDate): Marktkurven.Kurve? {
             val zielTag = ziel.toEpochDay()
-            // Der Tag, der dem Ziel am naechsten liegt (bei Gleichstand der fruehere), hoechstens 45 Tage davor oder 5 danach
+            // The day closest to the target (on a tie the earlier one), at most 45 days before or 5 after it
             return sortiert.filter { it.tag < heute.tag && it.tag <= zielTag + 5 && zielTag - it.tag <= 45 }
                 .minByOrNull { kotlin.math.abs(it.tag - zielTag) * 2 + (if (it.tag > zielTag) 1 else 0) }
         }
@@ -83,7 +83,7 @@ object SnbZinskurveApi {
 
     fun vergleichLesen(csv: String): Marktkurven.Vergleich? = vergleich(kurvenLesen(csv))
 
-    // Abruf ueber MarketApi mit Zwischenspeicher und Fehlertoleranz.
+    // Fetch via MarketApi with cache and error tolerance.
     suspend fun laden(
         api: MarketApi,
         neu: Boolean = false,

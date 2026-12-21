@@ -37,25 +37,25 @@ import app.tryfolio.market.Kongress
 import app.tryfolio.market.Politik
 import androidx.compose.foundation.lazy.LazyListScope
 
-// US-Aktie laut Katalog oder, wenn der Katalog sie nicht kennt, ein Kuerzel ohne Boersenendung mit Dollarkurs.
+// US stock according to the catalogue or, if the catalogue does not know it, a ticker without an exchange suffix with a dollar price.
 internal fun istUsAktie(symbol: String, waehrung: String?): Boolean {
     Catalog.loaded()?.aktien?.firstOrNull { it.s == symbol }?.let { return it.c == "US" }
     return !symbol.contains('.') && !symbol.startsWith("^") && waehrung == "USD"
 }
 
-// Abschnitt „Politik und Behoerden“ auf der Seite einer US-Aktie: Lobbying, Gesetze,
-// Wahlkampfspenden. Jede Zeile klappt auf. Entlassungen, Patente und Emissionen stehen in eigenen Bausteinen
-// (FirmaEntlassungenKarte, FirmaPatenteKarte, FirmaEmissionenKarte). Wer aus dem Kongress
-// den Wert handelt, steht unter „Wer handelt den Wert“, Leerverkaeufe in einer eigenen Karte (5.91).
+// Section „Politik und Behoerden“ (politics and government agencies) on the page of a US stock: lobbying, laws,
+// campaign contributions. Every row expands. Layoffs, patents and emissions are in their own components
+// (FirmaEntlassungenKarte, FirmaPatenteKarte, FirmaEmissionenKarte). Who from Congress
+// trades the security is under „Wer handelt den Wert“, short sales in a separate card (5.91).
 @Composable
 internal fun BehoerdenKarte(state: AppState, symbol: String, name: String, oeffnen: (String) -> Unit, merker: SeitenMerker? = null, industrie: String = "") {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val repo = state.behoerden
     val uri = appLinks()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Die mitgelieferten Dateien (Lobbying, alle Kongressmeldungen) im Hintergrund lesen: beim ersten
-    // Mal sind das einige Megabyte, auf dem Hauptthread stockte die Seite
-    // Alles im Merker der Seite: Beim Zurueckscrollen wird nichts neu gelesen oder geholt
+    // Read the bundled files (lobbying, all congressional filings) in the background: the first
+    // time that is a few megabytes, on the main thread the page stuttered
+    // Everything in the page's memo: when scrolling back nothing is read or fetched again
     var lobbyingGeladen by gemerkt<Behoerden.Lobbying?>(merker, "beh/lobbying") { null }
     var lobbyStand by gemerkt(merker, "beh/lobbyStand") { "" }
     var dateienGelesen by gemerkt(merker, "beh/dateien") { false }
@@ -73,7 +73,7 @@ internal fun BehoerdenKarte(state: AppState, symbol: String, name: String, oeffn
     val offen by offenZustand
     val katalogName = remember(symbol, name) { Catalog.loaded()?.aktien?.firstOrNull { it.s == symbol }?.n ?: name }
     val suchname = remember(katalogName) { Behoerden.stamm(katalogName) }
-    // Mit eigenem Schluessel gleich, mit dem gemeinsamen Testschluessel erst beim Aufklappen
+    // With an own key immediately, with the shared test key only on expanding
     val spendenLaden = settings.keyFec.isNotBlank() || "spenden" in offen
     LaunchedEffect(symbol, spendenLaden) {
         if (!spendenLaden || spendenGeladen) return@LaunchedEffect
@@ -117,7 +117,7 @@ internal fun BehoerdenKarte(state: AppState, symbol: String, name: String, oeffn
         return
     }
     val rows = ArrayList<ZeilenDaten>()
-    // Hinweise zu den Quellen und Grenzen der Daten stehen einmal hinter dem Info-Symbol am Abschnittskopf
+    // Notes on the sources and limits of the data are stated once behind the info icon at the section header
     val hinweise = ArrayList<String>()
 
     if (lobbying != null && lobbying.quartale.isNotEmpty()) {
@@ -177,7 +177,7 @@ internal fun LazyListScope.behoerdenAbschnitt(merker: SeitenMerker) {
     listenAbschnitt(merker, "beh")
 }
 
-// Kopf des Abschnitts; die Hinweise zu Quelle und Grenzen der Daten liegen hinter dem Info-Symbol
+// Header of the section; the notes on the source and limits of the data are behind the info icon
 @Composable
 private fun BehoerdenKopf(hinweise: List<String>) {
     if (hinweise.isEmpty()) SectionHeader(S.bhTitel) else SectionHeaderMitInfo(S.bhTitel, S.bhTitel, hinweise.joinToString("\n\n"))

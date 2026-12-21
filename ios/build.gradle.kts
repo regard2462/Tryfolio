@@ -4,14 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
 }
 
-// Tryfolio fuer iPhone und iPad: derselbe gemeinsame Code wie Android und Desktop (app/src/main/java), uebersetzt mit
-// Kotlin/Native. Was dort Java-Bibliotheken braucht (Datum, Dateien, Netz ueber OkHttp), liefert src/iosMain/kotlin/shims
-// mit gleichen Namen nach. Die iOS-Gegenstuecke der Plattformobjekte liegen in src/iosMain/kotlin/.../plattform.
-// Das Ergebnis ist das statische Framework TryfolioKit, das die Xcode-Huelle in iosApp/ einbindet.
+// Tryfolio for iPhone and iPad: the same shared code as Android and desktop (app/src/main/java), compiled with
+// Kotlin/Native. What needs Java libraries there (date, files, network via OkHttp) is supplied under the same names by
+// src/iosMain/kotlin/shims. The iOS counterparts of the platform objects are in src/iosMain/kotlin/.../plattform.
+// The result is the static framework TryfolioKit, which the Xcode wrapper in iosApp/ includes.
 
 val gemeinsam = rootDir.resolve("../app/src/main/java").normalize()
 
-/** Je Paket des gemeinsamen Codes die JVM-Teile der Standardbibliothek (System, Math, String.format ...). */
+/** For each package of the shared code the JVM parts of the standard library (System, Math, String.format ...). */
 val iosJvm by tasks.registering {
     val vorlage = file("jvm-vorlage.kt")
     val ziel = layout.buildDirectory.dir("generated/iosJvm")
@@ -27,10 +27,10 @@ val iosJvm by tasks.registering {
     }
 }
 
-// Stellen im gemeinsamen Code, deren Compose-Aufruf sich zwischen den Compose-Fassungen der Plattformen unterscheidet.
-// Beim Bauen entsteht eine angepasste Kopie der Datei; aendert sich die Stelle im gemeinsamen Code, bricht der Bau mit
-// einem Hinweis ab, statt still etwas anderes zu uebersetzen. [0.71] Seit Compose 1.9 auf allen Plattformen leer:
-// SheetState nutzt jetzt im gemeinsamen Code die Schwellen.
+// Places in the shared code whose Compose call differs between the Compose versions of the platforms.
+// The build creates an adapted copy of the file; if the place in the shared code changes, the build aborts with
+// a message instead of silently compiling something else. [0.71] Empty since Compose 1.9 on all platforms:
+// SheetState now uses the thresholds in the shared code.
 val anpassungen: Map<String, List<Pair<String, String>>> = mapOf(
 )
 
@@ -54,7 +54,7 @@ val iosAnpassung by tasks.registering {
 
 kotlin {
     listOf(iosArm64(), iosSimulatorArm64()).forEach { ziel ->
-        // Statisch wie in der Vorlage von JetBrains; die Xcode-Huelle bindet es ueber embedAndSignAppleFrameworkForXcode ein
+        // Static as in the JetBrains template; the Xcode wrapper includes it via embedAndSignAppleFrameworkForXcode
         ziel.binaries.framework {
             baseName = "TryfolioKit"
             isStatic = true
@@ -76,7 +76,7 @@ kotlin {
             kotlin.srcDir(gemeinsam)
             kotlin.srcDir(iosJvm)
             kotlin.srcDir(iosAnpassung)
-            // Ersetzt durch die angepassten Kopien oben
+            // Replaced by the adapted copies above
             kotlin.exclude { e -> e.file.toPath().startsWith(gemeinsam.toPath()) && e.file.relativeTo(gemeinsam).invariantSeparatorsPath in anpassungen }
             dependencies {
                 implementation("org.jetbrains.compose.runtime:runtime:1.9.3")

@@ -10,13 +10,13 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Weltraumwetter, Naturereignisse und Raketenstarts:
-// 1. NOAA SWPC, Sonnenflares der letzten sieben Tage (US-Regierung, gemeinfrei, ohne Schluessel).
-// 2. NASA EONET v3, offene Naturereignisse (gemeinfrei, ohne Schluessel). Ein Punkt ist [lon, lat], Ereignisse mit Flaechen
-//    (Eis, grosse Braende) tragen verschachtelte Koordinaten.
-// 3. The Space Devs, Launch Library 2: anstehende Raketenstarts (mit Quellenangabe, laut Anbieter 15 Abrufe je Stunde ohne
-//    Schluessel, deshalb hoechstens einer je Stunde).
-// Die Lesefunktionen sind rein; die Abrufe gehen ueber MarketApi.
+// Space weather, natural events and rocket launches:
+// 1. NOAA SWPC, solar flares of the last seven days (US government, public domain, without a key).
+// 2. NASA EONET v3, open natural events (public domain, without a key). A point is [lon, lat], events with areas
+//    (ice, large fires) carry nested coordinates.
+// 3. The Space Devs, Launch Library 2: upcoming rocket launches (with source credit, according to the provider 15 fetches per hour without
+//    a key, therefore at most one per hour).
+// The read functions are pure; the fetches go through MarketApi.
 object WeltraumLageApi {
 
     const val NOAA_QUELLE = "NOAA Space Weather Prediction Center"
@@ -28,21 +28,21 @@ object WeltraumLageApi {
     const val STARTS_ADRESSE = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=15"
 
     private const val CACHE_MS = 30L * 60_000L
-    // Launch Library 2 erlaubt 15 Abrufe je Stunde: hoechstens einer je Stunde.
+    // Launch Library 2 allows 15 fetches per hour: at most one per hour.
     private const val STARTS_CACHE_MS = 60L * 60_000L
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val api by lazy { MarketApi() }
     private val kopf = mapOf("User-Agent" to MarketApi.BROWSER_UA, "Accept" to "application/json")
 
-    // Sonnenflare: Klasse nach GOES-Roentgenfluss (A, B, C, M, X mit Zahl, X ist die staerkste) und Zeitpunkt des Maximums.
+    // Solar flare: class by GOES X-ray flux (A, B, C, M, X with number, X is the strongest) and time of the maximum.
     data class Flare(val maxZeit: String, val klasse: String, val fluss: Double?)
 
     data class Ereignis(val id: String, val titel: String, val kategorie: String, val datum: String?, val breite: Double?, val laenge: Double?)
 
     data class Start(val id: String, val name: String, val anbieter: String, val zeit: String, val status: String, val ort: String)
 
-    // Rang der Flare-Klasse: A < B < C < M < X, innerhalb der Klasse nach der Zahl (M5.2 ist staerker als M1.0).
+    // Rank of the flare class: A < B < C < M < X, within the class by number (M5.2 is stronger than M1.0).
     fun staerke(klasse: String): Double {
         val k = klasse.trim().uppercase()
         val stufe = "ABCMX".indexOf(k.firstOrNull() ?: return -1.0)
@@ -50,7 +50,7 @@ object WeltraumLageApi {
         return stufe * 100.0 + (k.drop(1).toDoubleOrNull() ?: 0.0)
     }
 
-    // M und X gelten als merklich fuer Funk und Satelliten (NOAA-Skala R1 beginnt bei M1).
+    // M and X count as noticeable for radio and satellites (NOAA scale R1 begins at M1).
     fun merklich(f: Flare): Boolean = staerke(f.klasse) >= staerke("M1.0")
 
     fun parseFlares(text: String): List<Flare> = runCatching {
@@ -63,7 +63,7 @@ object WeltraumLageApi {
         }.sortedBy { it.maxZeit }
     }.getOrDefault(emptyList())
 
-    // Erster Punkt einer Geometrie: Point liefert [lon, lat], Polygon [[[lon, lat], ...]], MultiPolygon eine Ebene tiefer.
+    // First point of a geometry: Point yields [lon, lat], Polygon [[[lon, lat], ...]], MultiPolygon one level deeper.
     internal fun ersterPunkt(koordinaten: JsonElement?): Pair<Double, Double>? {
         var e: JsonElement? = koordinaten
         repeat(4) {
@@ -79,8 +79,8 @@ object WeltraumLageApi {
         return null
     }
 
-    // Juengste Geometrie je Ereignis (letzter Eintrag) und deren Mittelpunkt, soweit es ein Punkt oder ein erster
-    // Polygonpunkt ist.
+    // Latest geometry per event (last entry) and its centre, as far as it is a point or a first
+    // polygon point.
     fun parseEreignisse(text: String): List<Ereignis> = runCatching {
         val events = json.parseToJsonElement(text).jsonObject["events"] as? JsonArray ?: return emptyList()
         events.mapNotNull { el ->

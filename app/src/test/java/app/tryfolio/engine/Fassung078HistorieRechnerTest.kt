@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// Historische Annahmen der Rechner: Kennzahlen, Bandbreite und historische Folgen aus HistorieJst, an festen Beispielen
-// und an einer erfundenen Tabelle (JstTestdaten). Jede Aussage „in N von M“ wird hier unabhaengig nachgezaehlt.
+// Historical assumptions of the calculators: metrics, range and historical sequences from HistorieJst, on fixed examples
+// and on an invented table (JstTestdaten). Every statement „in N von M“ (in N of M) is recounted independently here.
 class Fassung078HistorieRechnerTest {
 
     private val datei: HistorieJst.Datei get() = JstTestdaten.datei
@@ -27,14 +27,14 @@ class Fassung078HistorieRechnerTest {
     }
 
     @Test fun kennzahlenGeometrisch() {
-        // +100 % und -50 % heben sich auf
+        // +100 % and -50 % cancel each other out
         val k = HistorieRechner.kennzahlen(basis(2000, 1.0, -0.5))
         assertEquals(0.0, k.rendite, 1e-9)
         assertTrue(k.schwankung > 90)
     }
 
     @Test fun startsOhneLuecke() {
-        // 1900..1904, Luecke, 1907..1909
+        // 1900..1904, gap, 1907..1909
         val b = HistorieRechner.Basis("X", intArrayOf(1900, 1901, 1902, 1903, 1904, 1907, 1908, 1909), DoubleArray(8) { 0.01 }, 1)
         assertEquals(listOf(0, 1, 2, 5), HistorieRechner.starts(b, 3).toList())
         assertEquals(listOf(0), HistorieRechner.starts(b, 5).toList())
@@ -74,7 +74,7 @@ class Fassung078HistorieRechnerTest {
         val a = HistorieRechner.aufbau(gleich(1900, 60, 0.0), 500.0, 100.0, 5)!!
         assertEquals(500.0 + 60 * 100.0, a.projektion.p50[5], 1e-6)
         assertEquals(500.0 + 60 * 100.0, a.projektion.invested[5], 1e-6)
-        // Ziel 3.000 ist nach 25 Monaten erreicht (500 + 25 * 100)
+        // Target 3,000 is reached after 25 months (500 + 25 * 100)
         val z = HistorieRechner.aufbau(gleich(1900, 60, 0.0), 500.0, 100.0, 5, target = 3_000.0)!!
         assertEquals(z.faelle, z.erreicht)
         assertEquals(1.0, z.projektion.targetProbability, 1e-9)
@@ -90,14 +90,14 @@ class Fassung078HistorieRechnerTest {
     }
 
     @Test fun aufbauSchlechtesterUndBesterStart() {
-        // 30 ruhige Jahre, dann ein Einbruch 1930, danach wieder ruhig: Folgen von 5 Jahren mit 1930 enden am tiefsten
+        // 30 quiet years, then a slump in 1930, then quiet again: 5-year sequences containing 1930 end lowest
         val r = DoubleArray(60) { if (it == 30) -0.5 else 0.02 }
         val b = HistorieRechner.Basis("X", IntArray(60) { 1900 + it }, r, 1)
         val a = HistorieRechner.aufbau(b, 1_000.0, 0.0, 5)!!
         assertTrue(a.schlechtStart in 1926..1930)
         assertEquals(1_000.0 * 0.5 * 1.02.pow(4), a.schlechtEnde, 1e-6)
         assertEquals(1_000.0 * 1.02.pow(5), a.bestEnde, 1e-6)
-        // 5 von 56 Folgen enthalten 1930
+        // 5 of 56 sequences contain 1930
         assertEquals(56, a.faelle)
         val z = HistorieRechner.aufbau(b, 1_000.0, 0.0, 5, target = 1_050.0)!!
         assertEquals(51, z.erreicht)
@@ -109,7 +109,7 @@ class Fassung078HistorieRechnerTest {
     }
 
     @Test fun entnahmeOhneRenditeReichtGenauSoLange() {
-        // 12.000 und 100 im Monat ohne Rendite und ohne Inflation: nach 120 Monaten ist nichts mehr da
+        // 12,000 and 100 a month without return and without inflation: after 120 months nothing is left
         val b = gleich(1900, 60, 0.0)
         val knapp = HistorieRechner.entnahme(b, 12_000.0, 100.0, 9, 0.0, indexed = true)!!
         assertEquals(knapp.faelle, knapp.reicht)
@@ -119,7 +119,7 @@ class Fassung078HistorieRechnerTest {
         assertEquals(0, leer.reicht)
         assertEquals(119 / 12.0, leer.plan.depletionYears!!, 1e-9)
         assertEquals(119 / 12.0, leer.schlechtLeerNach!!, 1e-9)
-        // Hoechste Rate, die in 90 % der Folgen reicht: knapp unter 12.000 / 144
+        // Highest rate that suffices in 90 % of the sequences: just under 12,000 / 144
         assertEquals(12_000.0 / 144, leer.plan.safeMonthly, 0.5)
     }
 
@@ -127,7 +127,7 @@ class Fassung078HistorieRechnerTest {
         val b = gleich(1900, 60, 0.0)
         val fest = HistorieRechner.entnahme(b, 12_000.0, 100.0, 9, 2.0, indexed = false)!!
         val angepasst = HistorieRechner.entnahme(b, 12_000.0, 100.0, 9, 2.0, indexed = true)!!
-        // Ohne Anpassung wird real weniger entnommen, es bleibt mehr uebrig
+        // Without adjustment less is withdrawn in real terms, more is left over
         assertTrue(fest.plan.p50[9] > angepasst.plan.p50[9])
         assertTrue(angepasst.plan.p50[9] > 12_000.0 - 108 * 100.0)
     }
@@ -136,13 +136,13 @@ class Fassung078HistorieRechnerTest {
         val r = DoubleArray(60) { if (it == 30) -0.6 else 0.03 }
         val b = HistorieRechner.Basis("X", IntArray(60) { 1900 + it }, r, 1)
         val e = HistorieRechner.entnahme(b, 100_000.0, 500.0, 20, 0.0, indexed = true)!!
-        // Der Einbruch gleich im ersten Jahr trifft am haertesten
+        // The slump right in the first year hits hardest
         assertEquals(1930, e.schlechtStart)
         assertTrue(e.reicht < e.faelle)
         assertEquals(e.reicht.toDouble() / e.faelle, e.plan.success, 1e-9)
     }
 
-    // ------------------------------------------------------------ mitgelieferte Datei
+    // ------------------------------------------------------------ bundled file
 
     @Test fun weltAusDerDatei() {
         val w = HistorieRechner.welt(datei)!!
@@ -155,7 +155,7 @@ class Fassung078HistorieRechnerTest {
         val mittel = logs.average()
         assertEquals((Math.exp(mittel) - 1.0) * 100.0, k.rendite, 1e-9)
         assertEquals(Math.sqrt(logs.sumOf { (it - mittel) * (it - mittel) } / (logs.size - 1)) * 100.0, k.schwankung, 1e-9)
-        // Jedes Jahr ist das Mittel der Laender mit Wert
+        // Each year is the mean of the countries with a value
         val jahr = 1950
         val werte = datei.laender.values.mapNotNull { it.reihen[Art.AKTIEN]?.getOrNull(jahr - it.von) }
         assertTrue(werte.size >= HistorieRechner.MIN_LAENDER)
@@ -164,7 +164,7 @@ class Fassung078HistorieRechnerTest {
 
     @Test fun bandbreiteWelt() {
         val w = HistorieRechner.welt(datei)!!
-        // Schlechtester und bester Zeitraum je Laenge, einzeln nachgerechnet
+        // Worst and best period per length, recalculated individually
         for ((n, faelle) in listOf(30 to 121, 20 to 131)) {
             val b = HistorieRechner.bandbreite(w, n)!!
             assertEquals(faelle, b.faelle)
@@ -180,12 +180,12 @@ class Fassung078HistorieRechnerTest {
     }
 
     @Test fun laenderAusDerDatei() {
-        // 16 Laender mit Aktienrenditen; Kanada und Irland haben keine
+        // 16 countries with stock returns; Canada and Ireland have none
         val mit = datei.laender.keys.filter { HistorieRechner.land(datei, it) != null }
         assertEquals(16, mit.size)
         assertEquals(mit.toSet(), HistorieRechner.A3.values.toSet())
         assertNull(HistorieRechner.land(datei, "CAN"))
-        // Deutschland: Luecke 1922 bis 1924, Folgen laufen nicht darueber
+        // Germany: gap 1922 to 1924, sequences do not run across it
         val de = HistorieRechner.land(datei, "DEU")!!
         assertEquals(147, de.jahre.size)
         assertTrue(1923 !in de.jahre)
@@ -199,7 +199,7 @@ class Fassung078HistorieRechnerTest {
 
     @Test fun aufbauWeltNachgezaehlt() {
         val w = HistorieRechner.welt(datei)!!
-        // Unabhaengig nachgerechnet: Endwert je Startjahr als Produkt der Jahresrenditen; das Ziel liegt in der Mitte
+        // Recalculated independently: final value per start year as the product of the annual returns; the target is in the middle
         val enden = (0..w.jahre.size - 20).map { i -> (i until i + 20).fold(10_000.0) { v, k -> v * (1.0 + w.renditen[k]) } }
         val ziel = enden.sorted().let { (it[enden.size / 2] + it[enden.size / 2 + 1]) / 2.0 }
         val a = HistorieRechner.aufbau(w, 10_000.0, 0.0, 20, target = ziel)!!
@@ -216,11 +216,11 @@ class Fassung078HistorieRechnerTest {
 
     @Test fun entnahmeWeltNachgezaehlt() {
         val w = HistorieRechner.welt(datei)!!
-        // 4 % im Jahr von 300.000, 30 Jahre, Entnahme haelt ihre Kaufkraft
+        // 4 % a year of 300,000, 30 years, withdrawal keeps its purchasing power
         val e = HistorieRechner.entnahme(w, 300_000.0, 1_000.0, 30, 2.0, indexed = true)!!
         assertEquals(121, e.faelle)
-        // Nachgezaehlt in realer Rechnung ohne Inflation (die Anpassung gleicht sie jaehrlich aus; innerhalb des Jahres
-        // sinkt die Kaufkraft der Entnahme leicht, darum reicht es dort mindestens so oft)
+        // Recounted in a real-terms calculation without inflation (the adjustment offsets it annually; within the year
+        // the purchasing power of the withdrawal falls slightly, so it suffices there at least as often)
         var reicht = 0
         for (i in 0..w.jahre.size - 30) {
             var v = 300_000.0

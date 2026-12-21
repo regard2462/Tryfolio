@@ -1,24 +1,24 @@
 package app.tryfolio.engine
 
-// Kleine Hilfen fuer Vergleichstabellen und Kernaussagen der Abschnittszeilen (Strategietest, Rotation).
+// Small helpers for comparison tables and key statements of the section rows (strategy test, rotation).
 object Vergleich {
-    // Schmalste Wertspalte und Polster links davon, in dp
+    // Narrowest value column and padding to its left, in dp
     const val MIN_SPALTE_DP = 80f
     const val POLSTER_DP = 8f
-    // Farbpunkt (8 dp) und Abstand (4 dp) vor dem Spaltennamen
+    // Colour dot (8 dp) and spacing (4 dp) before the column name
     const val PUNKT_DP = 12f
 
-    // Breite einer Wertspalte aus dem breitesten Wert der Spalte (und damit nie schmaler als der Kopf zulaesst).
+    // Width of a value column from the widest value of the column (and thus never narrower than the header allows).
     fun spaltenBreite(breitesterWertDp: Float): Float = maxOf(MIN_SPALTE_DP, breitesterWertDp + POLSTER_DP)
 
-    // Index des groessten vorhandenen Werts, null ohne Werte.
+    // Index of the largest existing value, null without values.
     fun bester(werte: List<Double?>): Int? {
         var best: Int? = null
         werte.forEachIndexed { i, v -> if (v != null && (best == null || v > werte[best!!]!!)) best = i }
         return best
     }
 
-    // Jede Zeile einer Vergleichstabelle braucht je Spalte einen Wert; fehlende werden zu einem Strich aufgefuellt.
+    // Each row of a comparison table needs a value per column; missing ones are filled with a dash.
     fun auffuellen(werte: List<String>, spalten: Int): List<String> =
         if (werte.size >= spalten) werte.take(spalten) else werte + List(spalten - werte.size) { "–" }
 }

@@ -43,11 +43,11 @@ import java.net.URI
 import javax.imageio.ImageIO
 import kotlin.time.Duration.Companion.minutes
 
-// Die ganze Desktop-App ohne Fenster: Oberflaeche in einem unsichtbaren Bild (420 x 900 dp, doppelte Dichte),
-// echte Daten aus dem Netz, frischer Testordner unter build/. Der Browser oeffnet sich nicht (tryfolio.browser=aus).
-// Bildschirmfotos und Ablaufprotokoll landen in build/testbilder. Die Testuhr laeuft von Hand mit der echten Zeit,
-// weil Dauer-Animationen wie der Live-Punkt ein „warten, bis alles ruht“ nie enden liessen.
-// Yahoo und weitere Quellen mit Zustimmungspflicht sind ab 0.84 ohne Zustimmung aus; die Rundgaenge brauchen die Kurse
+// The whole desktop app without a window: UI in an invisible image (420 x 900 dp, double density),
+// real data from the network, fresh test folder under build/. The browser does not open (tryfolio.browser=aus).
+// Screenshots and sequence log end up in build/testbilder. The test clock runs by hand with real time,
+// because permanent animations such as the live dot would make a "wait until everything is idle" never end.
+// From 0.84 Yahoo and other sources that require consent are off without consent; the tours need the prices
 internal fun zustimmungAlle(): String = app.tryfolio.engine.Quellenwahl.text(app.tryfolio.engine.Quellenwahl.zustimmungsQuellen().map { it.schluessel }.toSet())
 
 @OptIn(ExperimentalTestApi::class)
@@ -56,8 +56,8 @@ abstract class RundgangBasis(protokollDatei: String) {
     protected val protokoll = File(bilder, protokollDatei).apply { writeText("") }
 
     init {
-        // Bleibt ein Rundgang haengen, stehen nach 20 Minuten alle Threads im Protokoll. Ohne das endet der Lauf nur
-        // mit Gradles Zeitlimit ohne Hinweis.
+        // If a tour hangs, all threads are in the log after 20 minutes. Without this the run only ends
+        // with Gradle's time limit without a hint.
         Thread {
             try { Thread.sleep(20 * 60_000L) } catch (_: InterruptedException) { return@Thread }
             val sb = StringBuilder("Waechter: Test laeuft seit 20 Minuten, Threads:\n")
@@ -86,7 +86,7 @@ abstract class RundgangBasis(protokollDatei: String) {
 
     protected fun DesktopComposeUiTest.foto(name: String) {
         zeit(300)
-        // Ganze Szene, auch offene Blaetter mit eigener Wurzel.
+        // Whole scene, including open sheets with their own root.
         ImageIO.write(captureToImage().toAwtImage(), "png", File(bilder, "$name.png"))
         notiere("Foto $name")
     }
@@ -94,12 +94,12 @@ abstract class RundgangBasis(protokollDatei: String) {
     protected fun DesktopComposeUiTest.da(text: String, teil: Boolean = false) =
         onAllNodesWithText(text, substring = teil).fetchSemanticsNodes().isNotEmpty()
 
-    // Waagerechte Leiste zu einem Eintrag rollen, der noch ausserhalb des Bilds liegt.
-    // Ist der Anker schon aus der Leiste gerollt (und nicht mehr aufgebaut), kommen alle waagerechten Leisten der Reihe nach dran.
+    // Scroll a horizontal bar to an entry that is still outside the image.
+    // If the anchor has already scrolled out of the bar (and is no longer built), all horizontal bars are tried in turn.
     protected fun DesktopComposeUiTest.leisteZu(text: String, anker: String) {
         val waagerecht = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
         val mitAnker = runCatching { onAllNodes(waagerecht and hasAnyDescendant(hasText(anker))).fetchSemanticsNodes().map { it.id } }.getOrDefault(emptyList())
-        // Nur innerste Leisten, ein Pager mit Leisten darin bleibt stehen
+        // Only innermost bars, a pager with bars inside stays put
         val alle = runCatching { onAllNodes(waagerecht and !hasAnyDescendant(waagerecht)).fetchSemanticsNodes().map { it.id } }.getOrDefault(emptyList())
         for (leiste in (mitAnker + alle).distinct()) {
             for (richtung in listOf(-250f, 250f)) repeat(12) {
@@ -110,7 +110,7 @@ abstract class RundgangBasis(protokollDatei: String) {
         }
     }
 
-    // In kleinen Schritten wie eine echte Hand.
+    // In small steps like a real hand.
     protected fun DesktopComposeUiTest.mausZiehen(von: Offset, dx: Float) {
         onAllNodes(isRoot())[0].performMouseInput {
             moveTo(von)
@@ -140,7 +140,7 @@ abstract class RundgangBasis(protokollDatei: String) {
     protected fun DesktopComposeUiTest.warteText(text: String, teil: Boolean = false, ms: Long = 30_000): Boolean =
         warte(ms) { da(text, teil) }.also { notiere("warte „$text“: $it") }
 
-    // Bei mehreren Treffern den ersten im Bild, denn der Pager haelt Nachbarseiten bereit.
+    // With several matches the first one in the image, because the pager keeps neighbouring pages ready.
     protected fun DesktopComposeUiTest.tippe(text: String, teil: Boolean = false) {
         val knoten = onAllNodesWithText(text, substring = teil)
         val i = knoten.fetchSemanticsNodes().indexOfFirst { n ->
@@ -148,7 +148,7 @@ abstract class RundgangBasis(protokollDatei: String) {
             b.left >= 0f && b.right <= 840f && b.top >= 0f && b.bottom <= 1800f && b.width > 0f
         }.coerceAtLeast(0)
         notiere("Treffer „$text“: " + knoten.fetchSemanticsNodes().joinToString { it.boundsInRoot.toString() } + " -> $i")
-        // Ausserhalb des Bilds (etwa ein Reiter, der mit dem Pager mitlaeuft) greift kein Mausklick: dann die Klick-Aktion selbst
+        // Outside the image (such as a tab that moves with the pager) no mouse click takes hold: then the click action itself
         val unsichtbar = knoten.fetchSemanticsNodes().getOrNull(i)?.boundsInRoot?.width?.let { it <= 0f } ?: false
         val klick = runCatching { if (unsichtbar) knoten[i].performSemanticsAction(SemanticsActions.OnClick) }.isSuccess && unsichtbar
         if (!klick) knoten[i].performClick()
@@ -156,7 +156,7 @@ abstract class RundgangBasis(protokollDatei: String) {
         zeit(600)
     }
 
-    // Knopf ohne Text ueber seine Beschreibung antippen. False, wenn er nicht da ist.
+    // Tap a button without text via its description. False if it is not there.
     protected fun DesktopComposeUiTest.tippeSymbol(beschreibung: String): Boolean {
         val knoten = onAllNodesWithContentDescription(beschreibung)
         val i = knoten.fetchSemanticsNodes().indexOfFirst { n -> n.boundsInRoot.let { it.width > 0f && it.top >= 0f && it.bottom <= 1800f } }
@@ -167,8 +167,8 @@ abstract class RundgangBasis(protokollDatei: String) {
         return true
     }
 
-    // Escape wie im echten Fenster: Die Taste geht erst an die Oberflaeche, offene Blaetter und Dialoge schliessen
-    // sich selbst. Nimmt sie dort niemand, bekommt sie das Fenster (Main.kt, onKeyEvent) und damit der ZurueckVerteiler.
+    // Escape as in the real window: the key first goes to the UI, open sheets and dialogs close
+    // themselves. If nobody takes it there, the window gets it (Main.kt, onKeyEvent) and thus the ZurueckVerteiler.
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     protected fun DesktopComposeUiTest.escape(): String {
         val ergebnis = when {
@@ -181,15 +181,15 @@ abstract class RundgangBasis(protokollDatei: String) {
         return ergebnis
     }
 
-    // Rollt die Liste mit dem Anker, bis der Eintrag in der oberen Bildhaelfte steht und dort bleibt. Abschnitte darueber laden
-    // nach (Kurse) und schieben ihn aus dem Bild: dann rollt die Liste weiter. Das Ergebnis steht im Protokoll.
+    // Scrolls the list with the anchor until the entry is in the upper half of the image and stays there. Sections above it load
+    // later (prices) and push it out of the image: then the list scrolls on. The result is in the log.
     protected fun DesktopComposeUiTest.rolleZu(text: String, anker: String = S.pvTitle) {
-        // Listen bauen Eintraege erst beim Hinrollen auf, daher die Liste mit dem Anker schrittweise weiterschieben.
+        // Lists only build entries when scrolled to, so push the list with the anchor on step by step.
         val liste = runCatching {
             onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyDescendant(hasText(anker)))
                 .fetchSemanticsNodes().last().id
         }.getOrNull()
-            // Ist der Anker schon aus dem Bild gerollt (Listen bauen ihn dann ab), gilt die groesste rollbare Liste
+            // If the anchor has already scrolled out of the image (lists then dispose of it), the largest scrollable list is used
             ?: runCatching {
                 onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
                     .fetchSemanticsNodes().maxByOrNull { it.boundsInRoot.height }?.id
@@ -217,7 +217,7 @@ abstract class RundgangBasis(protokollDatei: String) {
         zeit(600)
     }
 
-    // Erste Wett-Pille „Ja 63 %“ antippen. False, wenn keine da ist.
+    // Tap the first bet pill „Ja 63 %“. False if there is none.
     protected fun DesktopComposeUiTest.tippeJaPille(): Boolean {
         val pille = SemanticsMatcher("Ja-Pille") { n ->
             n.config.getOrNull(SemanticsProperties.Text)?.any { Regex("^${S.pmYes} \\S.*%$").matches(it.text) } == true
@@ -238,16 +238,16 @@ abstract class RundgangBasis(protokollDatei: String) {
         return ok
     }
 
-    // Die sichtbare Breite entspricht der ganzen Breite des Elements.
+    // The visible width corresponds to the whole width of the element.
     protected fun DesktopComposeUiTest.ganzSichtbarWaagerecht(text: String) =
         onAllNodesWithText(text).fetchSemanticsNodes().any { n ->
             n.boundsInRoot.let { it.width > 0f && it.left >= 0f && it.right <= 840f && it.width >= n.size.width - 1f }
         }
 
-    // Schiebt die innerste waagerechte Leiste mit der Kachel schrittweise.
+    // Pushes the innermost horizontal bar with the tile step by step.
     protected fun DesktopComposeUiTest.kachelZeigen(titel: String) {
-        // Die Kacheln stehen untereinander; die einzige waagerechte Liste ist dann der Wechsel zwischen
-        // Depot, Cash und Profil, und Schieben daran oeffnete das Profil.
+        // The tiles are stacked; the only horizontal list is then the switch between
+        // portfolio, cash and profile, and pushing on it would open the profile.
         if (sichtbar(titel)) { zeit(800); return }
         val kacheln = runCatching {
             onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and hasAnyDescendant(hasText(titel)))
@@ -261,7 +261,7 @@ abstract class RundgangBasis(protokollDatei: String) {
         zeit(800)
     }
 
-    // Frische App mit Testdepot (SAP, Apple) auf der Startseite.
+    // Fresh app with test portfolio (SAP, Apple) on the start page.
     protected fun DesktopComposeUiTest.starteMitDepot(name: String): DesktopContainer {
         mainClock.autoAdvance = false
         val ordner = File(System.getProperty("tryfolio.daten") ?: "build/testdaten", "$name-" + System.currentTimeMillis())
@@ -279,7 +279,7 @@ abstract class RundgangBasis(protokollDatei: String) {
         c.state.start()
         c.state.resume()
         assertTrue("Depot", warteText(S.investments, ms = 30_000))
-        // US-Werte brauchen den Dollarkurs; scheitert der erste Abruf der Wechselkurse, folgt der naechste nach einer Minute
+        // US stocks need the dollar rate; if the first fetch of the exchange rates fails, the next follows after a minute
         notiere("Kurse da: " + warte(90_000) { c.state.quotes.value.keys.containsAll(listOf("SAP.DE", "AAPL")) })
         zeit(2000)
         c.state.clearToast()
@@ -287,8 +287,8 @@ abstract class RundgangBasis(protokollDatei: String) {
     }
 
     protected fun DesktopComposeUiTest.prognoseSchritte(c: DesktopContainer) {
-        // Polymarket-Liste, ein Ereignis mit Verlauf, Wette mit Uebungsgeld, Meine Wetten. Die Prognosemaerkte
-        // sind eine eigene Kachel.
+        // Polymarket list, an event with history, a bet with play money, my bets. The prediction markets
+        // are a tile of their own.
         assertTrue("Kachel Prognosemaerkte", warteText(S.pmTitle, ms = 10_000))
         rolleZu(S.pmTitle, S.investments)
         kachelZeigen(S.pmTitle)
@@ -300,7 +300,7 @@ abstract class RundgangBasis(protokollDatei: String) {
         zeit(3000)
         foto("18-pm-polymarket")
         val ereignis = runBlocking { c.state.prognose.liste(Prognose.Quelle.POLYMARKET, "") }?.ereignisse
-            // Nur ein gerade angezeigtes Ereignis, die Liste ist live und kann sich zwischen zwei Abrufen aendern.
+            // Only an event that is currently shown, the list is live and can change between two fetches.
             ?.firstOrNull { e -> e.maerkte.firstOrNull()?.let { it.offen && it.seiten[0].kauf in 0.03..0.97 } == true && sichtbar(e.titel) }
         notiere("PM-Ereignis: ${ereignis?.titel}")
         var gewettet = false
@@ -338,7 +338,7 @@ abstract class RundgangBasis(protokollDatei: String) {
     }
 }
 
-// Rundgang durch die ganze Oberflaeche. Prediction Markets laufen in PrognoseOberflaecheTest.
+// Tour through the whole UI. Prediction Markets run in PrognoseOberflaecheTest.
 @OptIn(ExperimentalTestApi::class)
 class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
     @Test
@@ -352,11 +352,11 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
             CompositionLocalProvider(LocalDensity provides Density(2f)) { DesktopApp(c) }
         }
 
-        // Neue Installation: Einrichtung
+        // New installation: setup
         assertTrue("Einrichtung", warteText(S.welcome, teil = true, ms = 30_000))
         foto("01-einrichtung")
 
-        // Testdepot ohne Einrichtung: zwei Positionen, ein Wert auf der Watchlist.
+        // Test portfolio without setup: two positions, one stock on the watchlist.
         runBlocking { c.settings.update { it.copy(onboarded = true, guidePending = false, ok13107 = true, quellenZustimmung = zustimmungAlle(), quellenHinweisGesehen = true, ownerName = "Alex", language = Lang.DE, languageAuto = false) } }
         c.state.reset(10_000.0, announce = false)
         val vorEinemJahr = System.currentTimeMillis() - 365L * 86_400_000
@@ -367,22 +367,22 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         c.state.resume()
         assertTrue("Depot", warteText("Watchlist"))
         warte(20_000) { c.state.quotes.value.containsKey("SAP.DE") }
-        // US-Werte brauchen den Dollarkurs; scheitert der erste Abruf der Wechselkurse, folgt der naechste nach einer Minute
+        // US stocks need the dollar rate; if the first fetch of the exchange rates fails, the next follows after a minute
         warte(90_000) { c.state.quotes.value.containsKey("AAPL") }
         zeit(2000)
         c.state.clearToast()
         zeit(500)
         foto("02-depot")
 
-        // Unterhalb des Charts ziehen, der Chart zieht selbst.
+        // Drag below the chart, the chart drags itself.
         mausZiehen(von = Offset(700f, 1290f), dx = -500f)
         foto("02b-cash-per-maus")
         val aufCash = sichtbar(S.statistics, teil = true) || sichtbar(S.transactions, teil = true)
         notiere("Cash per Maus: $aufCash")
         mausZiehen(von = Offset(140f, 240f), dx = 500f)
-        assertTrue("Zurueck auf Portfolio", warte(5_000) { da(S.handeln) }) // Pille liegt unter der Sichtgrenze von sichtbar()
+        assertTrue("Zurueck auf Portfolio", warte(5_000) { da(S.handeln) }) // Pill is below the visibility limit of sichtbar()
 
-        // Depotwert antippen wechselt zu US-Dollar, erneutes Antippen zurueck zum Euro.
+        // Tapping the portfolio value switches to US dollars, tapping again back to euros.
         val wechsel = SemanticsMatcher("Waehrungswechsel") { SemanticsActions.OnClick in it.config && it.config[SemanticsActions.OnClick].label == S.switchCurrency }
         onAllNodes(wechsel)[0].performClick()
         assertTrue("Dollar", warte(20_000) { Fmt.inUsd && da(" $", teil = true) })
@@ -397,7 +397,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         assertTrue("Euro", warte(10_000) { !Fmt.inUsd })
         zeit(800)
 
-        // News: Kachel neben der Watchlist, Kategorien, Zurueck mit Escape.
+        // News: tile next to the watchlist, categories, back with Escape.
         tippe("News")
         assertTrue("News-Seite", warteText("tagesschau"))
         leisteZu("Notenbanken", "tagesschau")
@@ -410,7 +410,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         val wichtige = Rss.wichtige(c.state.news.stand.value.eintraege)
         notiere("Wichtige Meldungen: ${wichtige.size} von $schlagzeilen: " +
             c.state.news.stand.value.eintraege.filter { it.link in wichtige }.take(8).joinToString(" | ") { it.titel })
-        // Mit der Maus von „Alle“ zu Yahoo Finance wischen, die Pille wandert mit.
+        // Swipe with the mouse from „Alle“ to Yahoo Finance, the pill moves along.
         mausZiehen(von = Offset(600f, 1000f), dx = -420f)
         foto("03b-news-gewischt")
         leisteZu("Notenbanken", "tagesschau")
@@ -421,7 +421,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         leisteZu("Yahoo Finance", "Notenbanken")
         tippe("Yahoo Finance")
         foto("04c-news-yahoo")
-        // Dienste mit eigenem Schluessel: ohne Schluessel steht der Weg zu den Zugaengen da.
+        // Services with own key: without a key the way to the access page is there.
         leisteZu("The Guardian", "Yahoo Finance")
         tippe("The Guardian")
         assertTrue("Guardian ohne Schluessel", warteText(S.newsKeyEnter, ms = 5_000))
@@ -435,7 +435,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         leisteZu("Notenbanken", "Yahoo Finance")
         tippe("Notenbanken")
 
-        // Text direkt aus der Seite gelesen, sonst der Hinweis mit „Im Browser öffnen“.
+        // Text read directly from the page, otherwise the note with „Im Browser öffnen“.
         val erste = c.state.news.stand.value.eintraege.firstOrNull { "ezb" in it.quellen && runCatching { sichtbar(it.titel) }.getOrDefault(false) }
         notiere("Meldung: ${erste?.titel}")
         if (erste != null) {
@@ -447,8 +447,8 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         }
         escape()
 
-        // Copytrading: Kongress mit echten Meldungen, Person, Investoren, Strategien. Eigene Kachel.
-        // Die Kacheln stehen unter den Positionen: erst hinrollen, sonst liegt die Kachel unter dem Bildrand
+        // Copytrading: Congress with real filings, person, investors, strategies. Own tile.
+        // The tiles are below the positions: scroll there first, otherwise the tile is below the edge of the image
         rolleZu(S.copyTitle, S.investments)
         kachelZeigen(S.copyTitle)
         assertTrue("Kachel Copytrading", warteText(S.copyTitle, ms = 10_000))
@@ -483,7 +483,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
             zeit(1500)
             foto("13-copy-nachbilden")
             escape()
-            // Optionen als Unterzweige der aktuellen Positionen.
+            // Options as sub-branches of the current positions.
             rolleZu(S.copyPositionsTitle, "Nancy Pelosi")
             notiere("Pelosi-Positionen: " + da(S.copyPositionsTitle))
             if (da(S.copyPositionsTitle) && tippeSymbol(S.copyPartsToggle(false))) {
@@ -493,11 +493,11 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
             }
             escape()
         }
-        // Senat und Regierung: mitgelieferte Staende, Personenseiten mit Verlauf, Bestand des Vizepraesidenten.
+        // Senate and government: bundled snapshots, person pages with history, the Vice President's holdings.
         val senatDaten = app.tryfolio.market.Politik.senat(app.tryfolio.plattform.Plattform.asset("copytrading/senat.json").decodeToString())
         assertTrue("Senatsdaten", senatDaten != null)
         tippe(S.copySenate)
-        // Die Einleitung steht am Ende der Liste, oben die neuesten Geschaefte.
+        // The introduction is at the end of the list, the newest trades at the top.
         assertTrue("Senat", warteText(S.copyLatestTrades, ms = 10_000))
         zeit(1500)
         foto("13b-copy-senat")
@@ -516,14 +516,14 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         foto("13d-copy-regierung")
         if (warte(5_000) { da("Donald J. Trump") }) {
             tippe("Donald J. Trump")
-            // Mit Foto und langem Hinweis liegt „Meistgehandelt“ unter dem Bild: erst Kennzahlen, dann hinrollen.
+            // With photo and long note „Meistgehandelt“ (most traded) is below the image: first metrics, then scroll there.
             assertTrue("Trump", warteText(S.copyBuysEst, ms = 30_000))
             zeit(3000)
             foto("13e-copy-trump")
-            // Truth Social: Seite mit den Beitraegen aus dem Archiv „Trump's Truth“.
+            // Truth Social: page with the posts from the archive „Trump's Truth“.
             assertTrue("Truth Social", warteText(S.truthTitle, ms = 10_000))
             tippe(S.truthTitle)
-            // Beitraege erkennt man an ihrer Zeit. „Aeltere Beitraege“ steht erst am Ende der Liste.
+            // Posts are recognised by their time. „Aeltere Beitraege“ (older posts) is only at the end of the list.
             val beitrag = SemanticsMatcher("Beitragszeit") { n ->
                 n.config.getOrNull(SemanticsProperties.Text)?.any { Regex("^\\d{2}\\.\\d{2}\\.\\d{4}, \\d{2}:\\d{2}").containsMatchIn(it.text) } == true
             }
@@ -537,7 +537,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
             warte(180_000) { da(S.pvTitle) && !da(S.pvLoading) }
             zeit(3000)
             foto("13f-copy-trump-verlauf")
-            // Vorberechneter Verlauf aus Jahresmeldung und Einzelmeldungen.
+            // Precomputed history from annual disclosure and individual filings.
             assertTrue("Hinweis zum Praesidentenverlauf", da("aus der Jahresmeldung, ", teil = true))
             if (tippeSymbol(S.calToggle)) {
                 assertTrue("Kalender beim Praesidenten", warteText(S.ptBuys, ms = 10_000))
@@ -545,9 +545,9 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
                 foto("13f2-copy-trump-kalender")
                 tippeSymbol(S.calToggle)
             }
-            // Anker ist der Depotverlauf: Die Kennzahlen („Kaeufe (geschaetzt)“) liegen nach dem Hinrollen ausserhalb der
-            // zusammengesetzten Eintraege, dann faende rolleZu die Liste nicht und rollte nie.
-            // Der Verlauf rechnet noch und schiebt die Liste nach; bleibt die Zeile nicht stehen, rollt der naechste Versuch neu
+            // The anchor is the portfolio history: after scrolling there, the metrics („Kaeufe (geschaetzt)“) lie outside the
+            // composed entries, then rolleZu would not find the list and would never scroll.
+            // The history is still computing and pushes the list on; if the row does not stay put, the next attempt scrolls again
             var meistgehandelt = false
             for (versuch in 0 until 4) {
                 rolleZu(S.copyMostTraded, S.pvTitle)
@@ -584,7 +584,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         warte(30_000) { da("S&P 500") && !da("S&P 500 …", teil = true) }
         zeit(3000)
         foto("15d-buffett-mit-sp500")
-        // Rendite je Risiko (Sharpe-Quote) und weitere je Linie, Beta gegen den S&P 500.
+        // Return per risk (Sharpe ratio) and others per line, beta against the S&P 500.
         rolleZu(S.pvMoreStats, "Warren Buffett")
         tippe(S.pvMoreStats)
         assertTrue("Kennzahlen", warteText("Rendite je Risiko", teil = true, ms = 10_000))
@@ -595,7 +595,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         zeit(800)
         foto("15e-buffett-quartale")
         escape()
-        // Die Zeile steht am Ende der Liste der Investoren und wird erst beim Hinrollen aufgebaut
+        // The row is at the end of the investors' list and is only built when scrolled to
         rolleZu(S.pvCompareInvestors, "Warren Buffett")
         tippe(S.pvCompareInvestors)
         warte(60_000) { da(S.pvCompareScreen) && !da(S.pvLoading) }
@@ -611,7 +611,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         zeit(6000)
         foto("16b-strategien-vergleich")
         escape()
-        // Die Liste steht nach dem Vergleich unten (die Zeile dazu liegt am Ende): erst wieder nach oben
+        // After the comparison the list is at the bottom (the row for it is at the end): first go back up
         runCatching {
             val liste = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes().maxByOrNull { it.boundsInRoot.height }?.id
             if (liste != null) onAllNodes(SemanticsMatcher("Liste") { it.id == liste })[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -8000f) }
@@ -627,18 +627,18 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         escape()
         escape()
 
-        // Aktie: SAP aus dem Depot, Logo und Chart.
+        // Stock: SAP from the portfolio, logo and chart.
         tippe("SAP")
         assertTrue("Aktienseite", warteText("Kaufen", teil = true))
         zeit(6000)
         foto("06-aktie-sap")
 
-        // Firmenbeschreibung mit Quelle Wikipedia oder Yahoo.
+        // Company description with source Wikipedia or Yahoo.
         val quelle = listOf("Quelle: Yahoo Finance", "Quelle: Wikipedia").firstOrNull { q -> warte(15_000) { da(q) } }
         notiere("Quelle: $quelle")
         if (quelle != null) {
-            // Schrittweise hinrollen, bis die Zeile in der oberen Haelfte steht. performScrollTo wartet mit
-            // angehaltener Testuhr auf ein Rollen ohne Ende.
+            // Scroll step by step until the row is in the upper half. performScrollTo waits with a
+            // paused test clock for a scroll that never ends.
             rolleZu(quelle, quelle)
             zeit(800)
             tippe(quelle)
@@ -648,9 +648,9 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         }
         escape()
 
-        // Finanzwissen oeffnet im Browser, der eingebaute Webserver liefert die Seite.
+        // Financial knowledge opens in the browser, the built-in web server delivers the page.
         Browser.zuletzt.clear()
-        // Profil: Zugaenge, Sprache.
+        // Profile: access, language.
         tippe("A")
         assertTrue("Profil", warteText("Alex", ms = 10_000))
         zeit(500)
@@ -671,7 +671,7 @@ class DesktopOberflaecheTest : RundgangBasis("ablauf.txt") {
         escape()
 
         c.state.setLanguage(Lang.EN)
-        // Die Leiste unten heisst „Handeln“ bzw. „Trade“
+        // The bar at the bottom is called „Handeln“ or „Trade“
         assertTrue("Englisch", warteText(S.handeln))
         foto("10-englisch")
 

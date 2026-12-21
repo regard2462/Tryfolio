@@ -9,15 +9,15 @@ import kotlinx.coroutines.async
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.88] Analysehaeuser gegen den eigenen Bestand: Urteile der Haeuser (Yahoo), Bestaende zuerst aus den Halterlisten (Yahoo, Gesamtbild der
-// 13F), sonst aus der 13F-Meldung des Hauses bei der SEC (Haus13f, je Haus und Quartal einmal gelesen und abgelegt). Die Rechnung steht in
-// HausGegenlauf. Ergebnis zwoelf Stunden gemerkt, nach einem unvollstaendigen Lauf nur eine.
+// [0.88] Analyst houses against the own holdings: ratings of the houses (Yahoo), holdings first from the holder lists (Yahoo, overall picture of the
+// 13F), otherwise from the house's 13F filing at the SEC (Haus13f, read and stored once per house and quarter). The calculation is in
+// HausGegenlauf. Result remembered for twelve hours, after an incomplete run only one.
 private val gegenlaufSpeicher = ConcurrentHashMap<String, Pair<Long, List<HausGegenlauf.Fall>>>()
 
-// Mehr als so viele neue Tabellen lesen die Wertpapierseite und das Analystenblatt je Aufruf nicht (die Tabellen grosser Banken sind gross).
+// The security page and the analyst sheet do not read more than this many new tables per call (the tables of large banks are large).
 private const val MAX_NEUE_TABELLEN = 4
 
-// Schon berechnete Faelle ohne neuen Abruf; leer, solange keine da sind.
+// Already computed cases without a new fetch; empty as long as there are none.
 fun hausGegenlaufGemerkt(symbol: String): List<HausGegenlauf.Fall> = gegenlaufSpeicher[symbol]?.second.orEmpty()
 
 private fun endeMs(stichtag: String): Long = (runCatching { LocalDate.parse(stichtag).toEpochDay() }.getOrDefault(0L) + 1) * 86_400_000L - 1
@@ -25,32 +25,32 @@ private fun endeMs(stichtag: String): Long = (runCatching { LocalDate.parse(stic
 suspend fun AppState.hausGegenlauf(symbol: String, land: String?): List<HausGegenlauf.Fall> {
     val jetzt = System.currentTimeMillis()
     gegenlaufSpeicher[symbol]?.takeIf { jetzt - it.first < 12 * 3_600_000L }?.let { return it.second }
-    // Nur der Urteilsverlauf wird abgewartet, nicht die Trefferbilanz der Analystenseite (Kurse, Vergleichsindex, Rechnung): sie war der Grund,
-    // dass der Punkt erst nach 45 bis 60 s kam. Derselbe Verlauf (ein Abruf je Aktie) speist spaeter die Analystenseite.
+    // Only the rating history is awaited, not the hit record of the analyst page (prices, benchmark index, calculation): it was the reason
+    // that the point only came after 45 to 60 s. The same history (one fetch per stock) later feeds the analyst page.
     val (quelle, verlauf) = runCatching { analystenVerlauf(symbol) }.getOrNull() ?: return emptyList()
     val urteile = verlauf.urteile
     val haltungen = HausGegenlauf.haltungen(urteile, jetzt)
     if (haltungen.isEmpty()) { gegenlaufSpeicher[symbol] = jetzt to emptyList(); return emptyList() }
 
     val bestaende = ArrayList<HausGegenlauf.Bestand>()
-    // Halterliste von Yahoo und Tageskurse der Notierung gleichzeitig holen (beide hat die Seite ohnehin im Speicher oder braucht sie)
+    // Fetch Yahoo's holder list and daily prices of the listing at the same time (the page has both in memory anyway or needs them)
     val (halterDaten, kurse) = kotlinx.coroutines.coroutineScope {
         val h = async { runCatching { halterFor(symbol) }.getOrNull() }
         val k = async { runCatching { dailyCloses(quelle) }.getOrDefault(emptyList()) }
         h.await() to k.await()
     }
-    // Halterliste von Yahoo: Aenderung gegenueber dem Vorquartal liegt bei
+    // Yahoo's holder list: the change compared with the previous quarter is included
     halterDaten?.halter.orEmpty().forEach { e ->
         HausGegenlauf.ausHalter(e.name, e.stichtag, e.stueck, e.wert, e.aenderung, HausGegenlauf.Quelle.YAHOO)?.let { bestaende += it }
     }
-    // Gesamtbild der 13F: die fuenf groessten Halter mit Aenderung
+    // Overall picture of the 13F: the five largest holders with change
     val g = Gesamt13f.aktuell
     val stichtagG = runCatching { LocalDate.parse(g?.stichtag.orEmpty()).toEpochDay() * 86_400_000L }.getOrDefault(0L)
     Gesamt13f.fuer(g, symbol)?.top.orEmpty().forEach { h ->
         HausGegenlauf.ausHalter(h.name, stichtagG, h.stueck, h.wert, h.aenderung, HausGegenlauf.Quelle.GESAMT13F)?.let { bestaende += it }
     }
 
-    // Die 13F der Haeuser bei der SEC: nur fuer Haeuser mit Eintrag in der Liste und nur bei US-Wertpapieren in Dollar
+    // The 13F of the houses at the SEC: only for houses with an entry in the list and only for US securities in dollars
     var luecke = false
     val cusips = Haus13f.cusips(g?.cusip.orEmpty(), symbol)
     val usd = quotes.value[quelle]?.nativeCurrency == "USD" || quotes.value[symbol]?.nativeCurrency == "USD"
@@ -77,7 +77,7 @@ suspend fun AppState.hausGegenlauf(symbol: String, land: String?): List<HausGege
     }
     val splits = runCatching { market.splits(symbol) }.getOrNull().orEmpty().map { it.t }
     val faelle = HausGegenlauf.faelle(urteile, bestaende, jetzt, splits)
-    // Nach einem Lauf mit Luecken (Meldung fehlt, Obergrenze, Sperre) gilt das Ergebnis nur eine Stunde
+    // After a run with gaps (filing missing, upper limit, block) the result is valid for only one hour
     gegenlaufSpeicher[symbol] = (if (luecke) jetzt - 11 * 3_600_000L else jetzt) to faelle
     return faelle
 }

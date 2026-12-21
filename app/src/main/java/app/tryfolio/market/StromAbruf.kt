@@ -14,11 +14,11 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-// Abrufe fuer Strom in Europa. Preise: ENTSO-E Transparency Platform, nur mit dem Token der Person, eine Anfrage je Land
-// mit den letzten 30 Tagen. Erzeugung und Verbrauch: SMARD der Bundesnetzagentur ohne Schluessel, Stundenwerte der letzten
-// Woche. Beides liegt zuletzt abgerufen auf dem Geraet und wird nur nach drei Stunden und nur bei Bedarf neu geholt.
-// Eine Ablehnung (401, 403, 429) oder ein Netzfehler loescht oder ersetzt nie den gespeicherten Stand: die Anzeige bleibt
-// bei den letzten Daten und nennt den Grund. Die Sperre nach 403 und 429 haelt die Quelle "strom" (Quellen.abfang).
+// Fetches for electricity in Europe. Prices: ENTSO-E Transparency Platform, only with the person's token, one request per country
+// with the last 30 days. Generation and consumption: SMARD of the Bundesnetzagentur without a key, hourly values of the last
+// week. Both are kept on the device as last fetched and are only refetched after three hours and only when needed.
+// A rejection (401, 403, 429) or a network error never deletes or replaces the stored state: the display stays
+// on the last data and states the reason. The block after 403 and 429 is held by the source "strom" (Quellen.abfang).
 class StromAbruf(
     private val api: MarketApi,
     private val ordner: File?,
@@ -27,18 +27,18 @@ class StromAbruf(
 ) {
     enum class Meldung { SCHLUESSEL, ABGELEHNT, LIMIT, KEINE_DATEN, NETZ }
 
-    // ec: die Preise stammen von Energy-Charts (ohne Token), sonst von ENTSO-E
+    // ec: the prices come from Energy-Charts (without token), otherwise from ENTSO-E
     class Preise(val tage: List<StromMarkt.Tag>, val stand: Long, val meldung: Meldung?, val ec: Boolean = false)
     class Erzeugung(val reihen: Map<String, List<Pair<Long, Double>>>, val stand: Long, val meldung: Meldung?)
 
     companion object {
         const val QUELLE = "strom"
-        // Energy-Charts hat eigene Sperre und Zaehlung (Quellenbuendel "stromec"), damit eine Ablehnung dort ENTSO-E und SMARD nicht anhaelt
+        // Energy-Charts has its own block and counting (source bundle "stromec"), so that a rejection there does not stop ENTSO-E and SMARD
         const val QUELLE_EC = "stromec"
         const val FRISCH_MS = 3 * 3_600_000L
-        // Nach einem Versuch, gleich ob geglueckt, vor Ablauf dieser Zeit kein zweiter
+        // After an attempt, successful or not, no second one before this time has passed
         const val PAUSE_MS = 10 * 60_000L
-        // Letzte Tage der SMARD-Reihen, die abgelegt werden
+        // Last days of the SMARD series that are stored
         const val SMARD_TAGE = 8
         private val KOPF = mapOf("User-Agent" to Ersatzabrufe.KENNUNG)
     }
@@ -57,7 +57,7 @@ class StromAbruf(
     private fun preisDatei(a2: String, ec: Boolean = false) = ordner?.let { File(it, (if (ec) "preise-ec-" else "preise-") + a2.lowercase() + ".txt") }
     private fun smardDatei() = ordner?.let { File(it, "smard.txt") }
 
-    // Erste Zeile "stand=<Millisekunden>", danach der Inhalt
+    // First line "stand=<Millisekunden>", then the content
     private fun mitStand(text: String?): Pair<Long, String>? {
         if (text == null || !text.startsWith("stand=")) return null
         val ende = text.indexOf('\n').let { if (it < 0) text.length else it }
@@ -65,7 +65,7 @@ class StromAbruf(
         return stand to text.substring(minOf(ende + 1, text.length))
     }
 
-    // Gespeicherter Stand eines Landes ohne Abruf (zum sofortigen Anzeigen)
+    // Stored state of a country without a fetch (for immediate display)
     fun gespeichertePreise(a2: String, ec: Boolean = false): Preise? {
         val s = preisSpeicher[(if (ec) "EC:" else "") + a2] ?: preisDatei(a2, ec)?.let { lesen(it) }?.let { mitStand(it) }?.let { (t, x) -> t to StromMarkt.tageLaden(x) }?.takeIf { it.second.isNotEmpty() }
         return s?.let { Preise(it.second, it.first, null, ec) }
@@ -76,9 +76,9 @@ class StromAbruf(
         return s?.let { Erzeugung(it.second, it.first, null) }
     }
 
-    // Tagespreise eines Landes; null ohne Zone, oder ohne gueltiges Token, wenn Energy-Charts das Land nicht frei anbietet.
-    // Mit Token kommen die Preise von ENTSO-E, ohne Token von Energy-Charts. Ohne frischen Stand ein Abruf; scheitert er,
-    // kommt der gespeicherte Stand mit der Meldung zurueck, ohne gespeicherten Stand eine leere Liste mit der Meldung.
+    // Daily prices of a country; null without a zone, or without a valid token if Energy-Charts does not offer the country freely.
+    // With a token the prices come from ENTSO-E, without one from Energy-Charts. Without a fresh state, a fetch; if it fails,
+    // the stored state is returned with the message, without a stored state an empty list with the message.
     suspend fun preise(a2: String, token: String, neu: Boolean = false): Preise? {
         val zone = StromMarkt.zone(a2) ?: return null
         val ecZone = if (StromMarkt.tokenGueltig(token)) null else (StromMarkt.ecZone(a2) ?: return null)
@@ -124,15 +124,15 @@ class StromAbruf(
             !a.ok -> emptyList<StromMarkt.Tag>() to Meldung.NETZ
             else -> {
                 val tage = StromMarkt.preiseLesen(text)
-                // Eine erfolgreiche Antwort ohne lesbare Preise zaehlt als unerwartete Form der Quelle
+                // A successful response without readable prices counts as an unexpected form of the source
                 if (tage.isEmpty()) runCatching { Quellen.unerwartet(QUELLE, "entsoe preise") }
                 tage to if (tage.isEmpty()) Meldung.KEINE_DATEN else null
             }
         }
     }
 
-    // Energy-Charts (Fraunhofer ISE), ohne Token: die lokalen Liefertage der letzten 31 Tage bis morgen. Eine Ablehnung
-    // (403, 429) sperrt die Quelle "stromec" ueber die Abrufsperre der App (Quellen.abfang), spaetere Versuche enden dort.
+    // Energy-Charts (Fraunhofer ISE), without token: the local delivery days of the last 31 days up to tomorrow. A rejection
+    // (403, 429) blocks the source "stromec" via the app's fetch block (Quellen.abfang), later attempts end there.
     private suspend fun holePreiseEc(zone: StromMarkt.EcZone): Pair<List<StromMarkt.Tag>, Meldung?> {
         val heute = Uhr.heute()
         val a = api.anfrage(StromMarkt.ecAdresse(zone, heute.minusDays(31), heute.plusDays(1)), KOPF + ("Accept" to "application/json"), max = 3_000_000)
@@ -143,14 +143,14 @@ class StromAbruf(
             !a.ok -> emptyList<StromMarkt.Tag>() to Meldung.NETZ
             else -> {
                 val tage = StromMarkt.ecLesen(a.text.orEmpty(), zone)
-                // Eine erfolgreiche Antwort ohne lesbare Preise (oder ohne freie Lizenzangabe) zaehlt als unerwartete Form
+                // A successful response without readable prices (or without a free licence statement) counts as an unexpected form
                 if (tage.isEmpty()) runCatching { Quellen.unerwartet(QUELLE_EC, "energycharts preise") }
                 tage to if (tage.isEmpty()) Meldung.KEINE_DATEN else null
             }
         }
     }
 
-    // Erzeugung und Verbrauch in Deutschland aus SMARD. Gleiches Verhalten wie bei den Preisen.
+    // Generation and consumption in Germany from SMARD. Same behaviour as for the prices.
     suspend fun erzeugung(neu: Boolean = false): Erzeugung? = sperren.getOrPut("smard") { Mutex() }.withLock {
         val bisher = gespeicherteErzeugung()
         val nun = jetzt()
@@ -158,7 +158,7 @@ class StromAbruf(
         if (!neu && ((bisher != null && nun - bisher.stand < FRISCH_MS) || (zuletzt != null && nun - zuletzt < PAUSE_MS))) return@withLock bisher
         versuche["smard"] = nun
         val (reihen, meldung) = holeErzeugung()
-        // Nur ein vollstaendiger Satz ersetzt den gespeicherten; sonst bleibt der alte stehen
+        // Only a complete set replaces the stored one; otherwise the old one stays
         if (meldung == null && StromMarkt.mix(reihen) != null) {
             smardSpeicher = nun to reihen
             smardDatei()?.let { schreiben(it, "stand=$nun\n" + StromMarkt.smardSpeichern(reihen)) }
@@ -183,13 +183,13 @@ class StromAbruf(
 
         suspend fun block(f: Int, start: Long): List<Pair<Long, Double>> = schranke.withPermit {
             val a = api.anfrage(StromMarkt.smardBlockAdresse(f, start), KOPF)
-            // Eine Absage der Quelle vermerken; ein einzelner fehlender Block (404) laesst nur diese Reihe leer
+            // Note a refusal by the source; a single missing block (404) leaves only this series empty
             if (!a.ok && a.code != 404) abgelehnt = meldungZu(a.code)
             if (a.ok) StromMarkt.smardReihe(a.text.orEmpty()) else emptyList()
         }
 
         val neu = coroutineScope { filter.map { (k, f) -> async { k to block(f, letzte) } }.awaitAll() }.toMap()
-        // Beginnt gerade eine neue Woche, reicht der juengste Block nicht fuer 24 Stunden: der davor kommt dazu
+        // If a new week is just starting, the latest block is not enough for 24 hours: the one before it is added
         val dazu = wochen.getOrNull(wochen.size - 2)
         val wenig = (neu["pv"]?.size ?: 0) < 48
         val voll = if (wenig && dazu != null) {

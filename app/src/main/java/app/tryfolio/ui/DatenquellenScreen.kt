@@ -53,8 +53,8 @@ import kotlinx.coroutines.launch
 
 const val DATENQUELLEN = "datenquellen"
 
-// Datenquellen (seit 5.92): Ampel je Quelle mit letztem Erfolg, Hinweise und Stand des signierten Quellen-Buendels.
-// Die Zaehler fuehrt Quellen.abfang bei jedem Abruf ueber MarketApi.
+// Data sources (since 5.92): traffic light per source with last success, notices and state of the signed source bundle.
+// The counters are kept by Quellen.abfang on every fetch via MarketApi.
 @Composable
 fun DatenquellenScreen(state: app.tryfolio.AppState, onBack: () -> Unit, oeffnen: (String) -> Unit = {}) {
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -63,14 +63,14 @@ fun DatenquellenScreen(state: app.tryfolio.AppState, onBack: () -> Unit, oeffnen
     val scope = rememberCoroutineScope()
     val gesundheit by Quellen.gesundheit.collectAsStateWithLifecycle()
     val gesehen by Quellen.gesehen.collectAsStateWithLifecycle()
-    // Zeitangaben einmal je Minute frisch
+    // Time details refreshed once per minute
     var jetzt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); jetzt = System.currentTimeMillis() } }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss) { liste.value == 0 }.verticalScroll(liste)) {
         ScreenHeader(S.dqTitel, null, onBack)
 
-        // Hinweise aus dem Buendel, solange nicht ausgeblendet
+        // Notices from the bundle as long as not hidden
         Quellen.aktiv.hinweise.filter { it.gilt(app.tryfolio.market.Aktualisierung.FASSUNG) && it.id !in gesehen }.forEach { h ->
             Column(
                 Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.card))
@@ -91,23 +91,23 @@ fun DatenquellenScreen(state: app.tryfolio.AppState, onBack: () -> Unit, oeffnen
             }
         }
 
-        // [0.81] Hauptquelle abgeschaltet: deutlicher Hinweis oben
+        // [0.81] Main source switched off: prominent notice at the top
         val ausWahl by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
         val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
         var yahooDialog by rememberSaveable { mutableStateOf(false) }
         if (Quellenrang.Q.YAHOO in ausWahl || Quellenwahl.vomBuendelGesperrt(Quellenrang.Q.YAHOO)) HauptquelleAusKarte(Quellenrang.Q.YAHOO in ausWahl) { yahooDialog = true }
-        // Einschalten einer Quelle mit Zustimmungspflicht zeigt erst den Hinweis
+        // Enabling a source that requires consent first shows the notice
         if (yahooDialog) Quellenrang.quelle(Quellenrang.Q.YAHOO)?.let { ZustimmungsDialog(it) { yahooDialog = false } }
 
-        // Reihenfolge je Datenart fuer die gewaehlte Anlageklasse, danach die Schalter je Quelle
-        // Oben alle Quellen nach Gruppen mit Schalter, Status und Zugang (QuellenGruppenListe), darunter die Reihenfolge
+        // Order per data kind for the selected asset class, then the switches per source
+        // At the top all sources by group with switch, status and access (QuellenGruppenListe), below it the order
         QuellenGruppenListe(state, einstellungen, ausWahl, jetzt, oeffnen)
         YahooStromSchalter(state)
         ReihenfolgeAbschnitt(einstellungen, gesundheit, jetzt, ausWahl)
 
-        // Bedeutung der Ampel hinter dem Info-Symbol am Kopf
+        // Meaning of the traffic light behind the info icon in the header
         SectionHeaderMitInfo(S.dqQuellen, S.dqQuellen, S.dqEinleitung)
-        // Genutzte Quellen zuerst, die mit Problemen oben; ungenutzte am Ende
+        // Used sources first, those with problems at the top; unused ones at the end
         val reihe = remember(gesundheit, jetzt) {
             Quellenbuendel.ARTEN.map { a ->
                 val aus = Quellen.aktiv.quelle(a.id).aus
@@ -119,7 +119,7 @@ fun DatenquellenScreen(state: app.tryfolio.AppState, onBack: () -> Unit, oeffnen
         val inhalte by Quellen.inhalte.collectAsStateWithLifecycle()
         if (inhalte.isNotEmpty()) {
             SectionHeader(S.dqInhalteKopf)
-            // Mehrere Kennungen mit demselben lesbaren Namen (die Engpaesse im Seehandel) stehen einmal, mit dem juengsten Stand
+            // Several identifiers with the same readable name (the maritime shipping bottlenecks) appear once, with the latest state
             inhalte.entries.groupBy { S.dqInhalt(it.key.removePrefix("risiko-")) }.toList().sortedBy { it.first }.forEach { (name, liste) ->
                 val gueltig = liste.maxOf { it.value.gueltig }
                 KeyValueRow(name, if (gueltig > 0) Fmt.relative(gueltig, jetzt) else S.dqNie)
@@ -148,7 +148,7 @@ private fun QuellenReihe(id: String, ampel: Ampel, aus: Boolean, g: Quellenbuend
     }
     val alle = Quellen.gesundheit.collectAsStateWithLifecycle().value
     val erfolg = g?.letzterErfolg?.takeIf { it > 0 }?.let { Fmt.relative(it, jetzt) }
-    // Gruppe mit mehreren Betreibern: lehnt ein Host ab, nennt die Zeile ihn, auch wenn die anderen antworten
+    // Group with several operators: if one host refuses, the row names it, even if the others respond
     val hostFehler = Quellenbuendel.hostKennungen(id).mapNotNull { alle[id + "@" + it] }.filter { it.inFolge > 0 }.maxByOrNull { it.letzterFehler }
     val zeile = when {
         aus -> S.dqAus
@@ -174,8 +174,8 @@ private fun QuellenReihe(id: String, ampel: Ampel, aus: Boolean, g: Quellenbuend
     if (offen && art != null) QuellenVerzeichnis(art, alle, jetzt)
 }
 
-// Eingeklappter Teil je Quelle: Lizenz in Kurzform, Links zu den Bedingungen, Rueckfall bei Ausfall. Die Daten stehen
-// zentral an der Quelldefinition (Quellenbuendel.ARTEN).
+// Collapsed part per source: license in short form, links to the terms, fallback on failure. The data is
+// central at the source definition (Quellenbuendel.ARTEN).
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun QuellenVerzeichnis(a: Quellenbuendel.Art, gesundheit: Map<String, Quellenbuendel.Gesundheit>, jetzt: Long) {
@@ -183,7 +183,7 @@ private fun QuellenVerzeichnis(a: Quellenbuendel.Art, gesundheit: Map<String, Qu
     val stil = MaterialTheme.typography.bodySmall
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(start = 50.dp, end = 20.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Gruppen mit mehreren Betreibern: Status je Host, Pause und Zaehler gelten nur fuer den Host, der ablehnt
+        // Groups with several operators: status per host, pause and counters apply only to the host that refuses
         Quellenbuendel.hostKennungen(a.id).forEach { k ->
             Text(buildAnnotatedString {
                 withStyle(SpanStyle(color = grau)) { append(k + ": ") }
@@ -206,13 +206,13 @@ private fun QuellenVerzeichnis(a: Quellenbuendel.Art, gesundheit: Map<String, Qu
         }
         Text(buildAnnotatedString {
             withStyle(SpanStyle(color = grau)) { append(S.dqAusfallLabel + ": ") }
-            // Yahoo: die tatsaechliche Rangfolge der Kurse (engine/Quellenrang) statt einer festen Liste
+            // Yahoo: the actual ranking of the prices (engine/Quellenrang) instead of a fixed list
             append(if (a.id == "yahoo") S.dqAusfall(QuellenrangTexte.ersatzListe(), false) else S.dqAusfall(a.ersatz, a.ersatzSchluessel))
         }, style = stil)
     }
 }
 
-// ------------------------------------------------------------ Reihenfolge und Schalter (0.81)
+// ------------------------------------------------------------ Order and switches (0.81)
 
 private fun hatZugang(q: Quellenrang.Quelle, s: app.tryfolio.data.Settings): Boolean = when (q.schluessel) {
     Quellenrang.Q.FINNHUB -> s.keyFinnhub.isNotBlank()
@@ -224,10 +224,10 @@ private fun hatZugang(q: Quellenrang.Quelle, s: app.tryfolio.data.Settings): Boo
     else -> true
 }
 
-// Quellen mit eigenem Eintrag im Buendel melden ihre Gesundheit dort; sonst zaehlt nur, was die Ketten eingetragen haben
+// Sources with their own entry in the bundle report their health there; otherwise only what the chains recorded counts
 private val EIGENER_EINTRAG = setOf(Quellenrang.Q.YAHOO, Quellenrang.Q.SEC, Quellenrang.Q.NASDAQ, Quellenrang.Q.EZB, Quellenrang.Q.COINGECKO)
 
-// Status eines Hosts in einer Gruppe mit mehreren Betreibern: Pause, sonst Antwort oder letzter Fehler
+// Status of a host in a group with several operators: pause, otherwise response or last error
 internal fun hostStatusText(id: String, kennung: String, g: Quellenbuendel.Gesundheit?, jetzt: Long): String {
     val bis = app.tryfolio.market.AbrufAblage.gesperrtBis("q:$id@$kennung")
     if (bis > jetzt) return zustandText(Quellenrang.Zustand.Ruht(bis), jetzt)
@@ -245,7 +245,7 @@ internal fun quellenZustand(
 ): Quellenrang.Zustand {
     val eigene = if (art != null) Quellenstand.zuletzt(art, q.schluessel) else Quellenstand.zuletztIrgendwo(q.schluessel)
     val bund = if (q.schluessel in EIGENER_EINTRAG) q.artId?.let { gesundheit[it]?.letzterErfolg } ?: 0L else 0L
-    // Pause je Host: in Gruppen mit mehreren Betreibern zaehlen nur die Hosts dieser Quelle
+    // Pause per host: in groups with several operators only this source's hosts count
     val pause = q.artId?.let { id -> Quellenbuendel.sperrSchluesselFuer(id, q.hosts).maxOf { app.tryfolio.market.AbrufAblage.gesperrtBis(it) } } ?: 0L
     return Quellenrang.zustand(
         q, Quellenwahl.nutzerAus(q.schluessel), Quellenwahl.vomBuendelGesperrt(q.schluessel), hatZugang(q, s), pause, maxOf(eigene, bund), jetzt,
@@ -282,8 +282,8 @@ private fun ReihenfolgeZeile(art: Quellenrang.Datenart, klasse: Quellenrang.Klas
     Row(Modifier.fillMaxWidth().clickable { offen = !offen }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(QuellenrangTexte.datenart(art), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-            // Kernaussage zuerst: die Hauptquelle und wie viele Ersatzquellen dahinter stehen
-            // Abgeschaltete Quellen zaehlen nicht: die erste gefragte Quelle steht vorn, die abgeschalteten dahinter genannt
+            // Core statement first: the main source and how many fallback sources are behind it
+            // Switched-off sources do not count: the first source asked is in front, the switched-off ones named after it
             val (hauptKey, rest) = remember(stufen, ausWahl) { app.tryfolio.engine.Runde11.hauptUndRest(stufen.map { it.quelle }) { app.tryfolio.engine.Quellenwahl.erlaubt(it) } }
             val haupt = hauptKey?.let { Quellenrang.name(it, deutsch) }.orEmpty()
             val ausNamen = remember(stufen, ausWahl) { stufen.map { it.quelle }.filter { !app.tryfolio.engine.Quellenwahl.erlaubt(it) }.map { Quellenrang.name(it, deutsch) } }
@@ -322,7 +322,7 @@ private fun ReihenfolgeZeile(art: Quellenrang.Datenart, klasse: Quellenrang.Klas
     }
 }
 
-// Hauptquelle aus: Hinweis oben auf der Seite; der Nutzer kann sie hier wieder einschalten, eine Sperre des Buendels nicht
+// Main source off: notice at the top of the page; the user can re-enable it here, but not a block from the bundle
 @Composable
 private fun HauptquelleAusKarte(vomNutzer: Boolean, einschalten: () -> Unit) {
     Column(
@@ -338,8 +338,8 @@ private fun HauptquelleAusKarte(vomNutzer: Boolean, einschalten: () -> Unit) {
     }
 }
 
-// Alter der App: nach 12 und nach 24 Monaten ohne neuere Fassung ein einmaliger Hinweis (je Stufe und Fassung), auch ohne
-// Antwort von GitHub. aktiv: false, wenn der Nutzer den Update-Hinweis ausgeschaltet hat.
+// Age of the app: after 12 and after 24 months without a newer version a one-time notice (per stage and version), also without
+// a response from GitHub. aktiv: false if the user switched off the update notice.
 @Composable
 fun AppAlterDialog(aktiv: Boolean) {
     val gesehen by Quellen.gesehen.collectAsStateWithLifecycle()
@@ -360,7 +360,7 @@ fun AppAlterDialog(aktiv: Boolean) {
     )
 }
 
-// Dringende Hinweise des Quellen-Buendels als Dialog, einmal je Hinweis.
+// Urgent notices of the source bundle as a dialog, once per notice.
 @Composable
 fun QuellenHinweisDialog() {
     val gesehen by Quellen.gesehen.collectAsStateWithLifecycle()

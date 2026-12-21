@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte der Boersenweisheiten (0.81). Ein Schluessel je Text, Platzhalter {0}, {1} fuer die Kennzahlen der Karte.
-// Je Karte: spruch, herkunft, kern (eine Zeile), satz, optional satz2 und grenze, dazu die Beschriftungen b0, b1 ...
+// Texts of the market wisdoms (0.81). One key per text, placeholders {0}, {1} for the metrics of the card.
+// Per card: spruch, herkunft, kern (one line), satz, optionally satz2 and grenze, plus the labels b0, b1 ...
 internal object WeisheitenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -10,7 +10,7 @@ internal object WeisheitenTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

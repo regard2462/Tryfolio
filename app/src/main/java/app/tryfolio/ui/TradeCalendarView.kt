@@ -83,21 +83,21 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 
-// Tage und blaetterbare Monate des Handelskalenders; erwartete Dividenden laden im Hintergrund nach.
-// rueckblicke: Tage mit gespeichertem Tagesrueckblick; erster: Tag der ersten Buchung (Rueckblicke fuer die Vergangenheit
-// lassen sich ab da erstellen).
+// Days and pageable months of the trade calendar; expected dividends load afterwards in the background.
+// rueckblicke: days with a stored daily review; erster: day of the first booking (reviews for the past
+// can be created from then on).
 class KalenderDaten(
     val tage: Map<LocalDate, TradeCalendar.Tag>,
     val spanne: ClosedRange<YearMonth>,
     val rueckblicke: Set<LocalDate> = emptySet(),
     val erster: LocalDate? = null,
-    // Boersenlaender der gehaltenen Werte (Alarmarten.land), fuer die Boersenfeiertage
+    // Exchange countries of the held securities (Alarmarten.land), for the exchange holidays
     val feiertagLaender: Set<String> = emptySet(),
 )
 
-// Daten des Handelskalenders: geschlossene Positionen und erhaltene Dividenden aus den Buchungen, dazu die
-// erwarteten Dividenden der naechsten zwoelf Monate wie im Dividendenkalender von Analytics (Ausschuettungen
-// der letzten zwoelf Monate fortgeschrieben, am Zahltag und nach Steuern, siehe Dividendenerwartung).
+// Data of the trade calendar: closed positions and received dividends from the bookings, plus the
+// expected dividends of the next twelve months as in the dividend calendar of Analytics (distributions
+// of the last twelve months carried forward, on the payment day and after taxes, see Dividendenerwartung).
 @Composable
 fun rememberKalenderDaten(state: AppState, account: Account): KalenderDaten {
     val zone = remember { ZoneId.systemDefault() }
@@ -127,7 +127,7 @@ fun rememberKalenderDaten(state: AppState, account: Account): KalenderDaten {
             )
         }
     }
-    // Insider-Geschaefte der gehaltenen Aktien aus den gespeicherten Staenden, im Hintergrund; der Kalender steht sofort
+    // Insider transactions of the held stocks from the stored states, in the background; the calendar is there immediately
     val aktien = holdings.filter { Symbols.typeOf(it.symbol) == AssetType.STOCK }
     val aktienSchluessel = aktien.joinToString("|") { it.symbol }
     var insider by remember { mutableStateOf<List<TradeCalendar.Insider>>(emptyList()) }
@@ -149,7 +149,7 @@ fun rememberKalenderDaten(state: AppState, account: Account): KalenderDaten {
     }
 }
 
-// Gespeicherte Staende (SEC, BaFin, Register weiterer Laender) ohne Netzabruf, zugeordnet zu den gehaltenen Aktien.
+// Stored states (SEC, BaFin, registers of further countries) without network fetch, assigned to the held stocks.
 private suspend fun insiderLaden(state: AppState, aktien: List<Position>): List<TradeCalendar.Insider> = withContext(Dispatchers.Default) {
     if (aktien.isEmpty()) return@withContext emptyList()
     val kurse = state.quotes.value
@@ -170,7 +170,7 @@ private suspend fun insiderLaden(state: AppState, aktien: List<Position>): List<
     TradeCalendar.insiderFuerDepot(gehalten, sec?.geschaefte.orEmpty(), eu, bafin?.eigengeschaefte.orEmpty())
 }
 
-// Zeilen fuer das Tagesblatt: Boersen mit Feiertag (mit Anlass) und verkuerztem Handel, USA und Deutschland immer, dazu die der gehaltenen Werte.
+// Rows for the day sheet: exchanges with a holiday (with occasion) and shortened trading, USA and Germany always, plus those of the held securities.
 internal fun boersenZeilen(d: LocalDate, gehalten: Set<String>): List<String> {
     val deutsch = I18n.lang == Lang.DE
     fun name(land: String) = Boersenzeiten.NACH_LAND[land]?.name ?: land
@@ -181,7 +181,7 @@ internal fun boersenZeilen(d: LocalDate, gehalten: Set<String>): List<String> {
     return zu + kurz
 }
 
-// Kalendersymbol rechts neben „Max“: wechselt vom Chart in die Monatsansicht.
+// Calendar icon to the right of „Max“: switches from the chart to the month view.
 @Composable
 fun CalendarToggle(active: Boolean, onClick: () -> Unit) {
     Box(
@@ -207,12 +207,12 @@ internal fun monatUndJahr(ym: YearMonth): String = ym.format(DateTimeFormatter.o
 internal fun tagTitel(d: LocalDate): String =
     d.format(DateTimeFormatter.ofPattern(if (I18n.lang == Lang.DE) "EEEE, d. MMMM yyyy" else "EEEE, d MMMM yyyy", I18n.locale))
 
-// Prozent fuer ein Kalenderfeld: kurz, eine Nachkommastelle, ab 100 ohne.
+// Percent for a calendar cell: short, one decimal place, from 100 on without.
 private fun feldProzent(v: Double): String = Fmt.signedPct(v, if (abs(v) >= 100) 0 else 1)
 
-// Monatsansicht des Handelskalenders: Tage mit geschlossenen Positionen gruen oder rot (kraeftiger bei
-// grossen Ergebnissen) mit dem Tagesergebnis in Prozent, Dividenden als goldener Punkt (gefuellt erhalten,
-// hohl erwartet), heute umrandet. Darunter die Summen des Monats. Ein Tipp auf einen Tag zeigt die Einzelheiten.
+// Month view of the trade calendar: days with closed positions green or red (stronger for
+// large results) with the day's result in percent, dividends as a golden dot (filled received,
+// hollow expected), today outlined. Below it the sums of the month. A tap on a day shows the details.
 @Composable
 fun TradeCalendarView(
     daten: KalenderDaten,
@@ -222,13 +222,13 @@ fun TradeCalendarView(
     state: AppState,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
-    // Oeffnet eine Seite des Stapels (Quartalszahlen, Boersengaenge); ohne sie entfaellt der Einstieg „Termine“
+    // Opens a page of the stack (earnings, IPOs); without it the entry point „Termine“ is omitted
     onTermine: ((String) -> Unit)? = null,
 ) {
     val signal = LocalSignal.current
     val heute = remember { LocalDate.now(ZoneId.systemDefault()) }
     var offen by remember { mutableStateOf<LocalDate?>(null) }
-    // Ausgeblendete Markierungen (gemerkt) und Makrotermine des angezeigten Monats, die erst beim Blaettern ankommen
+    // Hidden markers (remembered) and macro dates of the displayed month, which only arrive when paging
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
     val aus = remember(einstellungen.kalenderAus) { TradeCalendar.Art.lesen(einstellungen.kalenderAus) }
     var makro by remember { mutableStateOf<Map<YearMonth, List<TradeCalendar.Makro>>>(emptyMap()) }
@@ -249,7 +249,7 @@ fun TradeCalendarView(
             MonatsKnopf(Icons.AutoMirrored.Filled.KeyboardArrowLeft, S.calPrevMonth, enabled = monat > gesamt.spanne.start) { onMonat(monat.minusMonths(1)) }
             MonatsKnopf(Icons.AutoMirrored.Filled.KeyboardArrowRight, S.calNextMonth, enabled = monat < gesamt.spanne.endInclusive) { onMonat(monat.plusMonths(1)) }
         }
-        // Ohne Verbindung stammen Termine und Zahlen vom letzten Abruf
+        // Without a connection, dates and numbers come from the last fetch
         if (state.market.ohneVerbindung()) Text(app.tryfolio.i18n.Runde10cTexte.t("of.kalender"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 2.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             S.calWeekdays.forEachIndexed { i, w ->
@@ -276,7 +276,7 @@ fun TradeCalendarView(
             MonatsRaster(ym, gesamt, heute, signal, aus) { offen = it }
         }
         }
-        // Summen des Monats
+        // Sums of the month
         AdaptivRaster(3, Modifier.fillMaxWidth().padding(top = 14.dp, start = 8.dp, end = 8.dp), abstandX = 10.dp, abstandY = 8.dp) {
             Summe(
                 S.calRealized,
@@ -289,7 +289,7 @@ fun TradeCalendarView(
                 null, Modifier,
                 unten = if (summe.trades > 0) ({ PlusMinus(summe.gewinne, summe.verluste, signal) }) else null,
             )
-            // Erhaltene Dividenden in Gold; in Monaten ohne Zahlung, aber mit erwarteter, die erwartete in Grau
+            // Received dividends in gold; in months without a payment but with an expected one, the expected one in gray
             val nurErwartet = summe.dividendenErhalten <= 0 && summe.dividendenErwartet > 0
             Summe(
                 S.widgetDividenden,
@@ -311,9 +311,9 @@ fun TradeCalendarView(
                 Modifier,
             )
         }
-        // Einstieg zu den kommenden Terminen: Quartalszahlen und Boersengaenge aller Werte
+        // Entry point to upcoming dates: earnings and IPOs of all securities
         if (onTermine != null) {
-            // Termine und Verweise stehen am gleichen Seitenrand wie der Rest der Seite (20 dp), nicht um den Rand des Kalenders eingerueckt
+            // Dates and references stand at the same page margin as the rest of the page (20 dp), not indented by the calendar's margin
             Column(Modifier.ausDemRand(12.dp)) {
                 Zwischenkopf(app.tryfolio.i18n.Verstaendnis081Texte.t("kal.termine"))
                 NavRow(S.qzTitel) { onTermine("discover/earnings") }
@@ -321,11 +321,11 @@ fun TradeCalendarView(
             }
         }
         KalenderLegende(aus) { art, an -> state.kalenderArtSchalten(art, an) }
-        // Kein grosser Abstand mehr unter der Legende: Darunter folgen die Anlagen, und die Startseite lässt am Ende selbst Platz fuer den Knopf Handeln
+        // No more large space below the legend: the holdings follow below, and the start page itself leaves room at the end for the button Handeln
         Spacer(Modifier.height(8.dp))
     }
 
-    // Nach dem geoeffneten Wert wieder der Tag
+    // After the opened security, the day again
     val rueck = rememberWiederkehr()
     offen?.let { d ->
         val tag = gesamt.tage[d] ?: TradeCalendar.Tag(d, emptyList(), emptyList())
@@ -356,14 +356,14 @@ internal fun Summe(titel: String, wert: String, farbe: Color, zusatz: String?, m
         Text(titel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(wert.ohneUmbruch(), style = MaterialTheme.typography.titleSmall, color = farbe, modifier = Modifier.padding(top = 2.dp))
         if (zusatz != null) {
-            // Zwei Zeilen, damit „erwartet, vor Steuern“ in der schmalen dritten Spalte nicht abgeschnitten wird
+            // Two lines so that „erwartet, vor Steuern“ is not cut off in the narrow third column
             Beschriftung(zusatz, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         unten?.invoke()
     }
 }
 
-// Gewinner und Verlierer des Monats in ihren Farben; wird es eng, rutscht der zweite Eintrag als Ganzes in die naechste Zeile
+// Winners and losers of the month in their colors; if space gets tight, the second entry moves to the next line as a whole
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PlusMinus(plus: Int, minus: Int, signal: Signal) {
@@ -373,13 +373,13 @@ private fun PlusMinus(plus: Int, minus: Int, signal: Signal) {
     }
 }
 
-// Raster eines Monats: Wochen von Montag bis Sonntag, Tage des Vor- und Folgemonats blass.
+// Grid of a month: weeks from Monday to Sunday, days of the previous and following month pale.
 @Composable
 private fun MonatsRaster(ym: YearMonth, gesamt: KalenderDaten, heute: LocalDate, signal: Signal, aus: Set<TradeCalendar.Art>, onTag: (LocalDate) -> Unit) {
     val erster = ym.atDay(1)
     val start = erster.minusDays((erster.dayOfWeek.value - DayOfWeek.MONDAY.value).toLong())
     val wochen = ((erster.dayOfWeek.value - 1) + ym.lengthOfMonth() + 6) / 7
-    // Faerbung relativ zum groessten Tagesergebnis des Monats
+    // Coloring relative to the month's largest day result
     val groesster = gesamt.tage.values.filter { YearMonth.from(it.datum) == ym && it.hatTrades }.maxOfOrNull { abs(it.realisiert) } ?: 0.0
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(wochen) { w ->
@@ -470,8 +470,8 @@ private fun TagesFeld(
     }
 }
 
-// Einzelheiten eines Tags: Zahl der geschlossenen Trades, realisiertes Ergebnis in Euro und Prozent, Gebuehren,
-// Steuern und was danach bleibt; darunter die einzelnen Positionen und die Dividenden des Tags.
+// Details of a day: number of closed trades, realized result in euros and percent, fees,
+// taxes and what remains after them; below it the individual positions and the day's dividends.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TagesBlatt(tag: TradeCalendar.Tag, hideBalances: Boolean, state: AppState, rueckblick: Boolean, boersen: List<String>, onDismiss: () -> Unit, onOpen: (String) -> Unit, sofort: Boolean = false) {
@@ -492,7 +492,7 @@ private fun TagesInhalt(tag: TradeCalendar.Tag, hideBalances: Boolean, state: Ap
     run {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
             Text(tagTitel(tag.datum), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp))
-            // Boersen, die an diesem Tag geschlossen sind oder verkuerzt handeln
+            // Exchanges that are closed or trade shortened on this day
             boersen.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp)) }
             if (tag.hatTrades) {
                 Spacer(Modifier.height(14.dp))
@@ -519,7 +519,7 @@ private fun TagesInhalt(tag: TradeCalendar.Tag, hideBalances: Boolean, state: Ap
                     MitTrenner(zi > 0) { TradeZeile(state, tx.symbol, tx.title, art, geld(t.realisiert, true), Fmt.signedPct(t.prozent), signal.forChange(t.realisiert)) { if (!tx.symbol.startsWith(app.tryfolio.engine.TradeRepublicImport.OHNE_KURS)) onOpen(tx.symbol) } }
                 }
             }
-            // Abschnitte in der Reihenfolge der Markierungen
+            // Sections in the order of the markers
             if (rueckblick) KalenderRueckblick(tag.datum, state, onOpen)
             ZahlenAbschnitt(tag, state, onOpen)
             if (tag.insider.isNotEmpty()) InsiderAbschnitt(tag, state, onOpen)
@@ -546,7 +546,7 @@ private fun TagesInhalt(tag: TradeCalendar.Tag, hideBalances: Boolean, state: Ap
     }
 }
 
-// Insider-Geschaefte des Tags bei gehaltenen Aktien, eine Zeile je Geschaeft; ab sechs eingeklappt mit „Alle n“.
+// Insider transactions of the day in held stocks, one row per transaction; from six on collapsed with „Alle n“.
 @Composable
 private fun InsiderAbschnitt(tag: TradeCalendar.Tag, state: AppState, onOpen: (String) -> Unit) {
     val geld = rememberInsiderGeld(state)
@@ -558,7 +558,7 @@ private fun InsiderAbschnitt(tag: TradeCalendar.Tag, state: AppState, onOpen: (S
         val rolle = g.rolle.ifBlank {
             when (g.quelle) { "US" -> S.usRolle(g.rolleCode); "EU" -> S.euRolle(g.rolleCode); else -> "" }
         }
-        // Heisst die Person schon „Nahestehende Person ...“, steht die Rolle nicht noch einmal daneben
+        // If the person is already called „Nahestehende Person ...“, the role is not shown next to it again
         val nahe = g.person.startsWith(app.tryfolio.market.Nahestehend.anzeige(app.tryfolio.market.Nahestehend.PLATZHALTER)) &&
             (rolle == S.euRolle("N") || rolle.equals("in enger Beziehung", ignoreCase = true))
         MitTrenner(zi > 0) {
@@ -598,13 +598,13 @@ internal fun TradeZeile(state: AppState, symbol: String, name: String, unter: St
     }
 }
 
-// Tagesrueckblick eines Tags im Tagesblatt: der gespeicherte, bei einem vergangenen Handelstag sonst nachtraeglich erstellt.
+// Daily review of a day in the day sheet: the stored one, for a past trading day otherwise created retroactively.
 @Composable
 private fun KalenderRueckblick(datum: LocalDate, state: AppState, onOpen: (String) -> Unit) {
     val tag = datum.toEpochDay()
     var fertig by remember(tag) { mutableStateOf(false) }
     var rueckblick by remember(tag) { mutableStateOf<app.tryfolio.engine.Tagesrueckblick.Rueckblick?>(null) }
-    // Gemerkt, damit der Artikel nach einer aus ihm geoeffneten Seite mit dem Tagesblatt wiederkommt
+    // Remembered so that the article comes back with the day sheet after a page opened from it
     var nachricht by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<app.tryfolio.engine.Tagesrueckblick.Nachricht?, String>(
         save = { app.tryfolio.engine.Blattzustand.nachrichtFelder(it) }, restore = { app.tryfolio.engine.Blattzustand.nachrichtLesen(it) },
     )) { mutableStateOf<app.tryfolio.engine.Tagesrueckblick.Nachricht?>(null) }
@@ -622,7 +622,7 @@ private fun KalenderRueckblick(datum: LocalDate, state: AppState, onOpen: (Strin
     nachricht?.let { n -> NachrichtBlatt(state, rueckblickEintrag(state, n), onOpen = onOpen, onDismiss = { nachricht = null }) }
 }
 
-// Zeichnet den Inhalt um rand breiter als der Elternbereich und setzt ihn um rand nach links: hebt einen Seitenrand des Elternbereichs auf
+// Draws the content wider than the parent area by rand and shifts it left by rand: cancels a page margin of the parent area
 private fun Modifier.ausDemRand(rand: androidx.compose.ui.unit.Dp): Modifier = this.layout { measurable, constraints ->
     val extra = rand.roundToPx() * 2
     val breite = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth

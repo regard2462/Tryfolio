@@ -35,27 +35,27 @@ import app.tryfolio.market.NewsRepository
 import app.tryfolio.market.Politik
 import kotlinx.coroutines.launch
 
-// Quellen der Fassung 5.95: Director Dealings Grossbritanniens ueber Investegate, Managers Transactions der Nasdaq
-// Nordic und Nachrichten ueber EODHD. Investegate verlangt vor dem ersten Abruf die Bestaetigung, Privatanleger zu
-// sein und die Meldungen nur persoenlich zu nutzen. Alle Ergebnisse bleiben im Arbeitsspeicher.
+// Sources of version 5.95: British director dealings via Investegate, managers' transactions of Nasdaq
+// Nordic and news via EODHD. Investegate requires confirmation before the first fetch that you are a private investor
+// and will use the filings only personally. All results stay in memory.
 
-// Adresse im Browser oeffnen; Fehler bleiben ohne Wirkung.
-// Investegate verlangt die unveraenderte Wiedergabe der Meldungen.
+// Open an address in the browser; errors have no effect.
+// Investegate requires the unaltered reproduction of the filings.
 internal val INVESTEGATE_QUELLE = QuelleLink("Investegate (Meldungen unverändert)", "https://www.investegate.co.uk")
 
 private fun oeffne(uri: androidx.compose.ui.platform.UriHandler, url: String) { runCatching { uri.openUri(url) } }
 
-// Datum und Uhrzeit einer Meldung in einer Zeile; die Uhrzeit in der Zeitzone des Geraets.
+// Date and time of a filing on one line; the time in the device's time zone.
 private fun zeitZeile(ms: Long): String = Fmt.dateTime(ms)
 
-// ------------------------------------------------------------ Investegate: eine britische Aktie
+// ------------------------------------------------------------ Investegate: a British stock
 
-// Director Dealings einer britischen Aktie ueber Investegate (5.95). Ohne Bestaetigung steht die Abfrage nach der
-// Privatanleger-Eigenschaft; mit Nein steht der Hinweis auf die Seite des Landes.
+// Director dealings of a British stock via Investegate (5.95). Without confirmation the question on the
+// private-investor status is shown; with no there is the hint to the page of the country.
 @Composable
 internal fun InvestegateKarte(state: AppState, kuerzel: String) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    // Nein blendet die Abfrage nur fuer diese Ansicht aus
+    // No hides the question only for this view
     var abgelehnt by remember(kuerzel) { mutableStateOf(false) }
     when {
         !settings.okInvestegate && !abgelehnt -> {
@@ -70,7 +70,7 @@ internal fun InvestegateKarte(state: AppState, kuerzel: String) {
     }
 }
 
-// Die beiden Knoepfe der Investegate-Bestaetigung, aufgebaut wie die Bestaetigung zu 5 U.S.C. 13107.
+// The two buttons of the Investegate confirmation, built like the confirmation on 5 U.S.C. 13107.
 @Composable
 internal fun InvestegateBestaetigung(state: AppState, onNein: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -80,7 +80,7 @@ internal fun InvestegateBestaetigung(state: AppState, onNein: () -> Unit) {
     }
 }
 
-// Meldungen einer Firma nach der Bestaetigung: die neuesten fuenf, der Pfeil darunter zeigt bis zwanzig.
+// Filings of a company after confirmation: the newest five, the arrow below shows up to twenty.
 @Composable
 private fun InvestegateFirmaListe(state: AppState, kuerzel: String) {
     val uri = appLinks()
@@ -121,10 +121,10 @@ private fun InvestegateFirmaListe(state: AppState, kuerzel: String) {
     offen?.let { m -> InvestegateMeldungBlatt(state, m, onDismiss = { offen = null }) }
 }
 
-// ------------------------------------------------------------ Investegate: Blatt einer Meldung
+// ------------------------------------------------------------ Investegate: sheet of a filing
 
-// Der Bogen einer Meldung von Investegate (5.95): jede Zeile unveraendert, Werte je in eigener Zeile, so bricht
-// keiner in einer schmalen Spalte um. Kleine Abstaende, keine Kuerzung.
+// The form of an Investegate filing (5.95): every line unaltered, values each on their own line, so that none
+// wraps in a narrow column. Small gaps, no truncation.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InvestegateMeldungBlatt(state: AppState, meldung: Investegate.Meldung, onDismiss: () -> Unit) {
@@ -171,10 +171,10 @@ internal fun InvestegateMeldungBlatt(state: AppState, meldung: Investegate.Meldu
     }
 }
 
-// ------------------------------------------------------------ Investegate: alle Meldungen
+// ------------------------------------------------------------ Investegate: all filings
 
-// Director Dealings Grossbritanniens als Blatt (5.95): Seite fuer Seite, „Mehr“ laedt die naechste bis hoechstens
-// Seite drei. Ohne Bestaetigung steht zuerst die Abfrage; Nein schliesst das Blatt.
+// British director dealings as a sheet (5.95): page by page, „Mehr“ (more) loads the next up to at most
+// page three. Without confirmation the question comes first; no closes the sheet.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InvestegateListeBlatt(state: AppState, onDismiss: () -> Unit) {
@@ -247,8 +247,8 @@ internal fun InvestegateListeBlatt(state: AppState, onDismiss: () -> Unit) {
 
 // ------------------------------------------------------------ Nasdaq Nordic
 
-// Managers Transactions der Nasdaq Nordic (5.95): Unternehmensmeldungen aus Daenemark, Finnland, Island und dem
-// Baltikum zur eigenen Aktie. Antippen oeffnet die Meldung im Browser, Anhaenge stehen darunter mit Dateinamen.
+// Managers' transactions of Nasdaq Nordic (5.95): company announcements from Denmark, Finland, Iceland and the
+// Baltics on your own stock. Tapping opens the announcement in the browser, attachments are below with file names.
 @Composable
 internal fun NasdaqNordicKarte(state: AppState, land: String, name: String) {
     var liste by remember(land, name) { mutableStateOf<List<NasdaqNordic.Meldung>?>(null) }
@@ -292,7 +292,7 @@ internal fun NasdaqNordicKarte(state: AppState, land: String, name: String) {
     }
 }
 
-// Ungarn (MNB): Meldungen von Fuehrungskraeften als Links; die Meldung mit ihren PDFs oeffnet die Person selbst.
+// Hungary (MNB): managers' notifications as links; the person opens the notification with its PDFs themselves.
 @Composable
 internal fun MnbKarte(state: AppState, name: String) {
     var liste by remember(name) { mutableStateOf<List<InsiderEuropa.MnbMeldung>?>(null) }
@@ -326,8 +326,8 @@ internal fun MnbKarte(state: AppState, name: String) {
 
 // ------------------------------------------------------------ EODHD
 
-// Nachrichten ueber EODHD (5.95): eigener Schluessel. Der Abschnitt bleibt eingeklappt und laedt erst beim
-// Aufklappen; jeder Abruf kostet einen Teil des Tageskontingents des Anbieters.
+// News via EODHD (5.95): own key. The section stays collapsed and loads only on
+// expanding; each fetch costs part of the provider's daily quota.
 @Composable
 internal fun EodhdAbschnitt(state: AppState, symbol: String, oeffnen: (MarketApi.NewsItem, List<String>) -> Unit, merker: SeitenMerker? = null) {
     val offenZustand = gemerkt(merker, "eodhd/offen") { false }
@@ -384,7 +384,7 @@ internal fun EodhdAbschnitt(state: AppState, symbol: String, oeffnen: (MarketApi
                 if (e.eintraege.size > 10) rows.add(ZeilenDaten("mehr") {
                     ListenPfeil(alleZustand.value, label = if (alleZustand.value) S.less else S.bbAlle(e.eintraege.size)) { alleZustand.value = !alleZustand.value }
                 })
-                // Kontingent hinter dem Info-Symbol; bei erreichtem Limit steht der Satz oben (q5EodLimit)
+                // Quota behind the info icon; when the limit is reached the sentence is at the top (q5EodLimit)
                 rows.add(ZeilenDaten("quelle") { InfoZeile(null, S.q5EodTitel, S.q5EodQuelle) })
             }
         }

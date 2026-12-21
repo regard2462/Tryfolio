@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 26: Geschaeftsmodell, Risiken, Aktuelles, Umsatzlaender, Stand der Leitung, Euro-Wert des Ziels, Rechenweg des Ertragswerts, Seitenaufbau.
+// round 26: business model, risks, current events, revenue countries, status of the management, euro value of the target, calculation of the earnings value, page layout.
 class Fassung081R26BerichtSeiteTest {
 
     private fun jahr(ende: String, f: Double) = Qualitaet.Jahr(
@@ -62,10 +62,10 @@ class Fassung081R26BerichtSeiteTest {
             assertTrue(t.any { it.contains("Our Compute & Networking segment includes") })
             assertTrue(t.any { it.contains("Export controls could limit our sales") })
             assertTrue(t.any { it.contains("AMD, Intel") })
-            // Kundenkonzentration als Satz, die Balken der Grosskunden entfallen
+            // customer concentration as a sentence, the bars of the major customers are dropped
             assertTrue(t.any { it.contains(ExportAktuell.kundenSatz(voll().umsatzBericht!!, de)!!.take(30)) })
             assertFalse(t.contains(ExportTexte.text(de, "ub.kunden", listOf("2026"))))
-            // Umsatzland mit Wertung
+            // revenue country with rating
             assertTrue(t.contains(ExportTexte.text(de, "land.umsatzZeile", listOf("Taiwan", ExportFormat.anteil(0.2, 0, de)))))
             assertTrue(t.contains(ExportTexte.text(de, "land.punkteWert", listOf("53"))))
         }
@@ -76,7 +76,7 @@ class Fassung081R26BerichtSeiteTest {
         val t = alle(d)
         for (k in listOf("akt.titel", "gm.titel", "ri.titel", "land.umsatz", "konzern.wechsel")) assertFalse(k, t.any { it.startsWith(ExportTexte.text(true, k).take(20)) })
         assertEquals(listOf(ExportKapitel.GESCHAEFT, ExportKapitel.QUELLEN), ExportBericht.kapitel(d.let { ExportDaten("T", "T", beschreibung = "x", kurve = List(5) { 1.0 }) }))
-        // Nur der Block Aktuell oder nur Umsatzlaender genuegen fuer das Kapitel
+        // the current block alone or revenue countries alone are enough for the chapter
         assertTrue(ExportKapitel.GESCHAEFT in ExportBericht.kapitel(ExportDaten("T", "T", aktuell = ExportDaten.Aktuell(emptyList(), listOf("x"), emptyList(), ""))))
         assertTrue(ExportKapitel.LAND in ExportBericht.kapitel(ExportDaten("T", "T", umsatzLaender = listOf(ExportDaten.UmsatzLand("Taiwan", 0.2, 50.0, 2026)))))
     }
@@ -100,7 +100,7 @@ class Fassung081R26BerichtSeiteTest {
         }
         val ohne = alle(voll().let { v -> ExportDaten(v.symbol, v.name, waehrung = "USD", kurs = 100.0, stand = v.stand, konzern = ExportDaten.KonzernDaten("Testfirma Inc.", listOf("Jane Doe" to "Vorstandsvorsitzende"), 0, 0, null, stand = "22.11.2026")) })
         assertFalse(ohne.any { it.startsWith("Besetzung prüfen") })
-        // Ohne Angabe der Quellen steht neutrale Formulierung da, nie eine feste Quelle
+        // without naming sources a neutral wording is shown, never a fixed source
         assertTrue(ohne.any { it.startsWith("Besetzung der Leitung laut den Quellen der App, Stand der Abfrage 22.11.2026") })
     }
 
@@ -109,11 +109,11 @@ class Fassung081R26BerichtSeiteTest {
             val t = ExportBericht.kurzuebersicht(voll(), de).first().befehle.filterIsInstance<SeitenText>().map { it.text }
             val fx = ExportTexte.text(de, "fx.kurs", listOf("USD", ExportFormat.zahl(0.9, 4, de)))
             assertEquals(1, t.count { it == fx })
-            // Ziel und Euro-Wert in einer Zeile (bereinigt: ~ statt des Zeichens fuer ungefaehr)
+            // target and euro value in one line (cleaned: ~ instead of the sign for approximately)
             val ziel = ExportFormat.preis(120.0, de) + " USD (~ " + ExportFormat.preis(108.0, de) + " EUR)"
             assertTrue(t.joinToString("|"), t.contains(ziel))
         }
-        // Ein Ziel in Euro bekommt keinen Euro-Wert
+        // a target in euros gets no euro value
         val eur = ExportDaten("T", "T", waehrung = "EUR", kurs = 100.0, aenderung = 1.0, stand = "x", eurJeEinheit = 1.0, analysten = ExportDaten.Analysten(10, 2.0, 80.0, 120.0, 150.0))
         assertFalse(ExportBericht.kurzuebersicht(eur, true).first().befehle.filterIsInstance<SeitenText>().any { it.text.contains("Wechselkurs") })
     }
@@ -123,7 +123,7 @@ class Fassung081R26BerichtSeiteTest {
         assertTrue(t.any { it.startsWith("Ertragswert ohne Wachstum: Gewinn je Aktie 3,78 USD") })
         assertTrue(ExportTexte.text(true, "gl.Ertragswert").contains("Kasse minus Finanzschulden"))
         assertTrue(ExportTexte.text(false, "gl.Ertragswert").contains("cash minus financial debt"))
-        // Zeitraum des Durchschnittszins und des bisherigen Gewinnwachstums
+        // period of the average interest rate and of the earnings growth so far
         assertTrue(t.any { it.startsWith("Berücksichtigte Schulden ") && it.contains("Gesamtschulden von") })
         assertTrue(ExportTexte.text(true, "div.rendite").contains("12 Monate"))
     }
@@ -149,7 +149,7 @@ class Fassung081R26BerichtSeiteTest {
         assertTrue(fuss.groesse >= 7.4f)
         val notizen = seiten.flatMap { it.befehle.filterIsInstance<SeitenText>() }.filter { it.text.startsWith("Quellen des Blocks") }
         assertTrue(notizen.isNotEmpty() && notizen.all { it.farbe == ExportFarbe.NOTIZ && it.groesse >= 7.8f })
-        // Kontrast zum Hintergrund besser als beim alten Grau
+        // contrast against the background better than with the old gray
         fun helligkeit(c: Int) = (0.2126 * ((c shr 16) and 255) + 0.7152 * ((c shr 8) and 255) + 0.0722 * (c and 255))
         assertTrue(helligkeit(ExportFarbe.NOTIZ) < helligkeit(ExportFarbe.GRAU))
     }

@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fehlgriffe der Einstufung aus einer Pruefung an echten Titeln (29.11.2026), je Regel mit Beispielen aus beiden Richtungen.
+// Misjudgements of the classification from a check on real titles (29.11.2026), per rule with examples from both directions.
 class WichtigPruefungTest {
 
     private val t = 1_790_000_000_000L
@@ -34,7 +34,7 @@ class WichtigPruefungTest {
         wichtig("Spanish Right-Wing Bloc Set to Win Majority in General Election", "Vorgezogene Parlamentswahl - Spanien: Rechtsbündnis laut Prognosen vorn",
             "ROUNDUP/Prognosen: Rechte Opposition gewinnt Neuwahl in Spanien")
         wichtig("Merz verkündet vorzeitiges Ende des EU-Sondergipfels", "EU-Haushalt: Kampf um bis zu zwei Billionen Euro")
-        // Regionale Abstimmungen und Wahlen im Alltag zaehlen nicht
+        // Regional referendums and elections in everyday use do not count
         assertEquals(0, p("Ministerpräsidentenwahl in Sachsen-Anhalt: BSW will sich enthalten"))
         assertEquals(0, p("Local election results in the village council vote"))
     }
@@ -47,7 +47,7 @@ class WichtigPruefungTest {
         wichtig("Russische Drohnen treffen erneut Tabakfabrik", min = 6)
         wichtig("Nahost - Pakistan entsendet Truppen nach Saudi-Arabien", min = 6)
         wichtig("Mehr als 6.000 Tote durch Ebola-Epidemie in der Demokratischen Republik Kongo")
-        // Redewendungen mit Krieg zaehlen nicht
+        // Idioms with war (Krieg) do not count
         unwichtig("Guitar wars - the transatlantic battle over the Stratocaster", "War of words: Israel's debate over a label")
     }
 
@@ -75,7 +75,7 @@ class WichtigPruefungTest {
         unwichtig("Anlagedepot-Update: Bester DAX-Wert der Woche: Mein Einstieg bei Rheinmetall", her = "wallstreet-online")
         unwichtig("The best Cyber Monday deals you can already shop", her = "The Verge")
         unwichtig("How Energy Drinks Found a \$4 Billion Untapped Market in Women", her = "WSJ")
-        // typografischer Apostroph zaehlt wie der gerade
+        // typographic apostrophe counts like the straight one
         assertEquals("Ratgeber", Wichtig.ausgeschlossen(e("\$7 Billion in Bitcoin Options Just Expired: Here’s What It Means", "decrypt.co")))
     }
 
@@ -83,7 +83,7 @@ class WichtigPruefungTest {
     fun vermischtesBleibtVermischtes() {
         unwichtig("Bier-Rückruf in Bayern: Auf der Flasche steht „Alkoholfrei“ – doch der Inhalt hat es in sich", her = "Rosenheim24")
         unwichtig("Former colonel arrested for alleged atrocities during Guatemala's civil war", her = "Al Jazeera")
-        // „bayer“ ist nicht Bayern, Bundesbank-Warnungen sind keine Verbraucherwarnungen
+        // „bayer“ is not Bavaria, Bundesbank warnings are not consumer warnings
         assertFalse(Wichtig.nenntGrossfirma("Rückruf in Bayern"))
         assertTrue(Wichtig.nenntGrossfirma("Bayer-Aktie fällt nach Urteil"))
         assertFalse(Wichtig.unterhaltung("Bundesbank warnt vor erhöhten Risiken für das deutsche Finanzsystem"))

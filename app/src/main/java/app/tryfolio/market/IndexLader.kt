@@ -18,10 +18,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// [Globus Boersen 0.73] Haelt den Stand des Leitindex je Land: Yahoo-Werte und Selbstabruf kommen von aussen (eintragen),
-// die direkten Boersen holt der Lader im Hintergrund. Hoechstens vier Abrufe gleichzeitig, je Abruf ein kurzes Zeitlimit; eine
-// gescheiterte Quelle wird einzeln nach wachsender Pause neu versucht, ohne die anderen aufzuhalten. Jeder Zustand steht
-// sofort in staende und im Zwischenspeicher (mit Zeitpunkt des Abrufs und Datum des Kurses je Wert).
+// [Globe exchanges 0.73] Keeps the state of the benchmark index per country: Yahoo values and self-fetch come from outside (eintragen),
+// the direct exchanges are fetched by the loader in the background. At most four fetches at the same time, a short time limit per fetch; a
+// failed source is retried individually after a growing pause without holding up the others. Every state is
+// immediately in staende and in the cache (with time of fetch and date of the price per value).
 class IndexLader(
     private val scope: CoroutineScope,
     private val heute: () -> LocalDate,
@@ -39,7 +39,7 @@ class IndexLader(
         const val MIN_STUMM = 3
         const val MAX_PAUSE_MS = 600_000L
         private const val MAX_RUNDEN = 40
-        // Einzelwerte ueber diese Tagesaenderung gelten als Lesefehler der Quelle
+        // Single values beyond this daily change count as a read error of the source
         const val MAX_PROZENT = 50.0
         private const val AUFBEWAHREN_MS = 60L * 24 * 3_600_000L
     }
@@ -53,18 +53,18 @@ class IndexLader(
     @Volatile private var job: Job? = null
 
     private val _staende = MutableStateFlow<Map<String, IndexStand.Wert>>(emptyMap())
-    // Gueltiger Wert je Land, auch ein alter (er wird grau mit Datum gezeigt)
+    // Valid value per country, also an old one (it is shown in gray with its date)
     val staende: StateFlow<Map<String, IndexStand.Wert>> = _staende
 
     private val _stumm = MutableStateFlow<Set<String>>(emptySet())
-    // Laender, deren Quelle mehrfach nicht geantwortet hat (Netzfilter, VPN, Ausfall)
+    // Countries whose source has not answered several times (network filter, VPN, outage)
     val stumm: StateFlow<Set<String>> = _stumm
 
     private fun stummAktualisieren() {
         _stumm.value = quellen.filter { (plaene[it.id]?.fehler ?: 0) >= MIN_STUMM }.flatMap { it.laender }.toSet()
     }
 
-    // Frische Tagesaenderungen je Land fuer die Einfaerbung
+    // Fresh daily changes per country for the coloring
     fun prozente(): Map<String, Double> = IndexStand.frischeProzente(_staende.value, heute())
 
     suspend fun laden() = sperre.withLock { ladenOhneSperre() }
@@ -81,7 +81,7 @@ class IndexLader(
         _staende.value = IndexStand.zusammenfuehren(alle, heute())
     }
 
-    // Werte einer Quelle eintragen (Yahoo, Selbstabruf): ersetzt den Wert gleicher Herkunft je Land
+    // Enter values of a source (Yahoo, self-fetch): replaces the value of the same origin per country
     suspend fun eintragen(werte: Collection<IndexStand.Wert>) {
         if (werte.isEmpty()) return
         sperre.withLock {
@@ -99,7 +99,7 @@ class IndexLader(
         runCatching { schreiben(IndexStand.schreiben(alle)) }
     }
 
-    // Direkte Boersen im Hintergrund holen; laeuft schon ein Lauf, passiert nichts. Quellen, die noch gueltig sind, ruhen.
+    // Fetch direct exchanges in the background; if a run is already in progress, nothing happens. Sources that are still valid rest.
     fun anstossen() {
         if (job?.isActive == true) return
         job = scope.launch {
@@ -107,7 +107,7 @@ class IndexLader(
             val jetzt0 = jetzt()
             for (p in plaene.values) if (p.fehler >= MAX_FEHLER && p.naechster <= jetzt0) p.fehler = MAX_FEHLER - 1
             val grenze = Semaphore(parallel)
-            // Obergrenze der Runden: ein stehengebliebener Zeitgeber haelt den Lauf nie endlos
+            // Upper limit of rounds: a stalled clock never keeps the run going endlessly
             var runden = 0
             while (runden++ < MAX_RUNDEN) {
                 val t = jetzt()
@@ -146,7 +146,7 @@ class IndexLader(
         eintragen(q.laender.map { IndexStand.Wert(it, "direkt:" + q.id, stand.prozent, stand.wert, datum, t) })
     }
 
-    // Fuer Tests: Fehlversuche und naechster Versuch je Quelle
+    // For tests: failed attempts and next attempt per source
     internal fun fehlerVon(id: String): Int = plaene[id]?.fehler ?: 0
 
     internal fun warteJob(): Job? = job

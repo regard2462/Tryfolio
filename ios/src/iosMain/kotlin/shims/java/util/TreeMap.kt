@@ -1,9 +1,9 @@
 package java.util
 
 /*
- * Ersatz fuer java.util.TreeMap: Schluessel sortiert (natuerliche Ordnung oder Comparator), gespeichert als
- * sortierte Liste. Einfuegen am Ende (aufsteigende Schluessel, der Normalfall der App) kostet O(1), sonst O(n);
- * Suchen O(log n). headMap/tailMap/subMap liefern eine Kopie, keine Ansicht wie in Java.
+ * Substitute for java.util.TreeMap: keys sorted (natural order or Comparator), stored as a
+ * sorted list. Inserting at the end (ascending keys, the app's normal case) costs O(1), otherwise O(n);
+ * searching O(log n). headMap/tailMap/subMap return a copy, not a view as in Java.
  */
 
 interface SortedMap<K, V> : MutableMap<K, V> {
@@ -16,7 +16,7 @@ interface SortedMap<K, V> : MutableMap<K, V> {
 }
 
 interface NavigableMap<K, V> : SortedMap<K, V> {
-    // Java liefert bei leerer Map null; die App greift nur nach einer Pruefung auf isEmpty zu (Plattformtyp)
+    // Java returns null for an empty map; the app only accesses after checking isEmpty (platform type)
     fun firstEntry(): Map.Entry<K, V>
     fun lastEntry(): Map.Entry<K, V>
     fun pollFirstEntry(): Map.Entry<K, V>?
@@ -50,13 +50,13 @@ open class TreeMap<K, V>(private val cmp: Comparator<in K>? = null) : AbstractMu
     private fun vergleiche(a: K, b: K): Int =
         cmp?.compare(a, b) ?: (a as Comparable<Any?>).compareTo(b)
 
-    /** Index des Schluessels oder -(Einfuegestelle) - 1, wie Arrays.binarySearch. */
+    /** Index of the key or -(insertion point) - 1, like Arrays.binarySearch. */
     private fun suche(key: K): Int {
         if (cmp == null && key == null) throw NullPointerException()
         var lo = 0
         var hi = schluessel.size - 1
         if (hi >= 0) {
-            // schneller Weg fuer aufsteigendes Einfuegen
+            // fast path for ascending insertion
             val c = vergleiche(schluessel[hi], key)
             if (c < 0) return -(hi + 1) - 1
             if (c == 0) return hi
@@ -159,13 +159,13 @@ open class TreeMap<K, V>(private val cmp: Comparator<in K>? = null) : AbstractMu
     override fun pollFirstEntry(): Map.Entry<K, V>? = eintrag(0)?.also { schluessel.removeAt(0); werte.removeAt(0) }
     override fun pollLastEntry(): Map.Entry<K, V>? = eintrag(schluessel.size - 1)?.also { schluessel.removeAt(schluessel.size - 1); werte.removeAt(werte.size - 1) }
 
-    /** Index des groessten Schluessels <= key (oder < key, wenn [streng]); -1, wenn keiner. */
+    /** Index of the largest key <= key (or < key if [streng]); -1 if none. */
     private fun unten(key: K, streng: Boolean): Int {
         val i = suche(key)
         return if (i >= 0) (if (streng) i - 1 else i) else -i - 2
     }
 
-    /** Index des kleinsten Schluessels >= key (oder > key); size, wenn keiner. */
+    /** Index of the smallest key >= key (or > key); size if none. */
     private fun oben(key: K, streng: Boolean): Int {
         val i = suche(key)
         return if (i >= 0) (if (streng) i + 1 else i) else -i - 1

@@ -4,13 +4,13 @@ import androidx.compose.ui.graphics.Color
 import app.tryfolio.engine.Netz
 import app.tryfolio.i18n.GrafikRahmenTexte
 
-// Rahmen des SVG-Exports der Verflechtungen: Titel mit Startfirma, Umfang des Ausschnitts, Stand und Quellen der gezeigten
-// Verbindungen und eine Legende nur mit dem, was im Bild vorkommt (Linienfarben, Guete A/B/C, gestrichelt, Plus).
+// Frame of the SVG export of the interconnections: title with the starting company, extent of the section, as-of date and sources of the shown
+// links and a legend only with what occurs in the picture (line colours, quality A/B/C, dashed, plus).
 
 internal fun netzRahmen(z: ZNetz, f: ZFarben, startName: String, erstellt: String, deutsch: Boolean): SvgRahmen {
     fun g(k: String, vararg w: String) = GrafikRahmenTexte.text(deutsch, k, w.toList())
     val kanten = z.kanten.map { it.kante }
-    // Neuester Stand der gezeigten Verbindungen
+    // Latest as-of date of the shown links
     val stand = kanten.map { it.stand }.filter { it.length >= 10 }.maxOrNull()?.let { NetzAnzeige.datum(it) }.orEmpty()
     val namen = kanten.map { it.quelle.anzeige(deutsch) }.filter { it.isNotBlank() }.distinct()
     val quelle = if (namen.isEmpty()) null else {

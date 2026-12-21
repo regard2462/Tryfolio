@@ -13,11 +13,11 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-// Kalender der Nasdaq (5.95), kleine echte Antworten vom 03.11.2026, gekuerzt
+// Nasdaq calendar (5.95), small real responses of 03.11.2026, shortened
 class Fassung595NasdaqTest {
 
-    // In Raw-Strings loest Kotlin das Dollarzeichen Vorlagen aus, darum steht in den Antworten §; replace macht
-    // daraus wieder das Dollarzeichen
+    // In raw strings Kotlin's dollar sign triggers templates, so the responses have §; replace turns
+    // it back into the dollar sign
     private val ipoMonat = """
         {"data":{"priced":{"asOf":null,"headers":null,"rows":[
         {"dealID":"1320589-119617","proposedTickerSymbol":"BBTX","companyName":"Bambusa Therapeutics, Inc.","proposedExchange":"NASDAQ Global Select","proposedSharePrice":"16.00","sharesOffered":"10,555,555","pricedDate":"10/30/2026","dollarValueOfSharesOffered":"§168,888,880","dealStatus":"Priced"},
@@ -31,7 +31,7 @@ class Fassung595NasdaqTest {
         "month":10,"year":2026,"totalResults":7},"message":null,"status":{"rCode":200,"bCodeMessage":[{"code":1002,"errorMessage":"Upcoming:No record found."}],"developerMessage":null}}
     """.trimIndent().replace('§', '$')
 
-    // selbst gebaute Zeile im Aufbau der Nasdaq-Seite: die echte Antwort enthielt keine upcoming-Zeilen
+    // hand-built row in the structure of the Nasdaq page: the real response contained no upcoming rows
     private val ipoUpcoming = """
         {"data":{"priced":{"rows":null},
         "upcoming":{"upcomingTable":{"rows":[
@@ -75,7 +75,7 @@ class Fassung595NasdaqTest {
         "message":null,"status":{"rCode":200,"bCodeMessage":null,"developerMessage":null}}
     """.trimIndent()
 
-    // selbst gebaute Zeile: Dezimalverhaeltnis
+    // hand-built row: decimal ratio
     private val splitsDezimal = """
         {"data":{"asOf":"Tue, Nov 3, 2026","headers":null,"rows":[
         {"symbol":"TEST","name":"Test Corp","ratio":"1.5 : 1","executionDate":"11/25/2026"}]},
@@ -204,7 +204,7 @@ class Fassung595NasdaqTest {
         assertEquals(Quartalszahlen.Zeit.VOR, mcd.zeit)
         assertEquals(3.36, mcd.epsErwartet!!, 1e-9)
         assertEquals(11, mcd.schaetzungen)
-        // vergangener Tag mit Ist-Wert und Abweichung in Prozent
+        // past day with actual value and deviation in percent
         val vergangen = NasdaqKalender.zahlenLesen(zahlenVergangen, LocalDate.of(2026, 10, 29))!!
         val amzn = vergangen.first { it.symbol == "AMZN" }
         assertEquals(1.89, amzn.eps!!, 1e-9)
@@ -232,7 +232,7 @@ class Fassung595NasdaqTest {
         assertEquals(Quartalszahlen.Zeit.VOR, tm.zeit)
         assertEquals(7.5e10, tm.umsatz!!, 1e-6)
         assertEquals(255_087_084_000.0, tm.wert!!, 1e-6)
-        // nur der andere kennt SIE: bleibt mit eigenem Wert hinten
+        // only the other one knows SIE: stays at the back with its own value
         assertEquals("SIE", gemischt[3].symbol)
         assertEquals(1.2e11, gemischt[3].wert!!, 1e-6)
     }
@@ -242,7 +242,7 @@ class Fassung595NasdaqTest {
         val tag = LocalDate.of(2026, 11, 3)
         val liste = NasdaqKalender.wirtschaftLesen(wirtschaft, tag)!!
         assertEquals(4, liste.size)
-        // Sortierung: ganztaegig zuerst, dann Uhrzeit, Land, Name
+        // Sorting: all-day first, then time, country, name
         assertNull(liste[0].minute)
         assertEquals("Japan", liste[0].land)
         assertNull(liste[0].ist)
@@ -266,7 +266,7 @@ class Fassung595NasdaqTest {
             NasdaqKalender.zeitpunkt(liste[1]),
         )
         assertNull(NasdaqKalender.zeitpunkt(liste[0]))
-        // wichtige Laender ohne Feiertage: Frankreich und Schweiz bleiben, der japanische Feiertag faellt weg
+        // important countries without holidays: France and Switzerland stay, the Japanese holiday drops out
         val wichtige = NasdaqKalender.wirtschaftWichtige(liste)
         assertEquals(3, wichtige.size)
         assertTrue(wichtige.none { it.land == "Japan" })
@@ -311,7 +311,7 @@ class Fassung595NasdaqTest {
         assertEquals(1, tops.neu)
         assertEquals(10, tops.alt)
         assertTrue(tops.zusammenlegung)
-        // Dezimalverhaeltnis als kleinste ganze Zahlen
+        // Decimal ratio as smallest integers
         val dezimal = NasdaqKalender.splitsLesen(splitsDezimal)!!
         assertEquals(3, dezimal[0].neu)
         assertEquals(2, dezimal[0].alt)
@@ -335,7 +335,7 @@ class Fassung595NasdaqTest {
         assertEquals("Kearny Financial", krny.name)
         assertEquals(0.11, krny.betrag!!, 1e-9)
         assertEquals(0.44, krny.jeJahr!!, 1e-9)
-        // eigene zuerst, unabhaengig vom Namen; Symbols.find liefert im Test nichts Gesichertes
+        // own ones first, regardless of the name; Symbols.find delivers nothing certain in the test
         val eigene = hfwa.copy(eigen = true)
         val geordnet = NasdaqKalender.dividendenOrdnen(listOf(krny, eigene))
         assertEquals(2, geordnet.size)

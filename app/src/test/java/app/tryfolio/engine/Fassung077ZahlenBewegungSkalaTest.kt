@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Skala der Bewegung zu den Zahlen: Lage von Band und Marke, Stauchung.
+// Scale of the move on earnings: position of band and marker, compression.
 class Fassung077ZahlenBewegungSkalaTest {
     @Test fun nahe_marke_bleibt_linear() {
         val s = BewegungsSkala.skala(2.0, 3.0)
@@ -21,7 +21,7 @@ class Fassung077ZahlenBewegungSkalaTest {
         assertTrue(s.gestaucht)
         assertEquals(BewegungsSkala.MIN_BAND, s.lage(1.5), 1e-9)
         assertEquals(-BewegungsSkala.MIN_BAND, s.lage(-1.5), 1e-9)
-        // Marke liegt klar ausserhalb des Bands und noch innerhalb der Achse
+        // Marker lies clearly outside the band and still within the axis
         val m = s.lage(-12.6)
         assertTrue(m < -BewegungsSkala.MIN_BAND && m > -1.0)
     }

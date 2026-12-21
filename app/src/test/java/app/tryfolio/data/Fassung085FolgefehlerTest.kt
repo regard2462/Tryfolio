@@ -20,8 +20,8 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Folgefehler der 0.85-Ausbaufunktionen: PIN fuer alle Depots, sichere Wechsel, Sicherung mit allen Depots,
-// Schluessel der Durchschau, Verteilung des Freibetrags, Termine der Sparplaene.
+// Follow-up errors of the 0.85 expansion features: PIN for all portfolios, safe switches, backup with all portfolios,
+// keys of the look-through, distribution of the allowance, dates of the savings plans.
 class Fassung085FolgefehlerTest {
     private fun ordner() = File.createTempFile("folge085", "").also { it.delete(); it.mkdirs() }
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -38,12 +38,12 @@ class Fassung085FolgefehlerTest {
         val k = app.tryfolio.plattform.Krypto.zufall(32)
         store.sperre.setzen("4711", Sperre.PIN, k)
         assertTrue(store.schuetzen(k))
-        // Hauptdepot (nicht aktiv) und Zweitdepot (aktiv) liegen verschluesselt auf der Platte
+        // Main portfolio (not active) and second portfolio (active) are stored encrypted on disk
         assertFalse(File(dir, "account.json").readBytes().toString(Charsets.ISO_8859_1).contains("1111"))
         assertFalse(zweitDatei.readBytes().toString(Charsets.ISO_8859_1).contains("2222"))
         sc.cancel()
 
-        // Neustart: das aktive Zweitdepot ist gesperrt, nach dem Entsperren lassen sich beide Depots lesen
+        // Restart: the active second portfolio is locked, after unlocking both portfolios can be read
         val sc2 = scope()
         val neu = Store(dir, sc2)
         assertTrue(neu.gesperrt.value)
@@ -55,12 +55,12 @@ class Fassung085FolgefehlerTest {
         assertEquals(2, alle.size)
         assertEquals(DepotVerwaltung085.HAUPT_ID, alle[0].first.id)
 
-        // Sperre aus: alle Depots wieder im Klartext
+        // Lock off: all portfolios in plaintext again
         assertTrue(neu.freigeben())
         assertTrue(File(dir, "account.json").readText().contains("1111"))
         assertTrue(zweitDatei.readText().contains("2222"))
 
-        // PIN vergessen: Zweitdepots werden bewusst geloescht, das Verzeichnis beginnt mit dem Hauptdepot
+        // PIN forgotten: second portfolios are deliberately deleted, the directory starts with the main portfolio
         assertTrue(neu.schuetzen(k))
         sc2.cancel()
         val sc3 = scope()
@@ -81,16 +81,16 @@ class Fassung085FolgefehlerTest {
         store.replace(Account(cash = 10.0))
         delay(150)
         val e = store.depotAnlegen("Zweit", 5.0, wechseln = false)!!
-        // Lesefehler: die Datei existiert, ist aber kein Konto
+        // Read error: the file exists but is not an account
         DepotVerwaltung085.dateiFuer(dir, e.id).writeText("kaputt")
         assertFalse(store.depotWechseln(e.id))
         assertEquals(DepotVerwaltung085.HAUPT_ID, store.depotVerzeichnis.value.aktiv)
         assertEquals(10.0, store.account.value.cash, 1e-9)
         assertEquals("kaputt", DepotVerwaltung085.dateiFuer(dir, e.id).readText())
-        // Fehlende Datei: neues, leeres Depot
+        // Missing file: new, empty portfolio
         DepotVerwaltung085.dateiFuer(dir, e.id).delete()
         assertTrue(store.depotWechseln(e.id))
-        // Aus dem unlesbaren Zweitdepot zurueck zum Hauptdepot loeschen: das Hauptdepot bleibt erhalten
+        // Delete from the unreadable second portfolio back to the main portfolio: the main portfolio is kept
         assertTrue(store.depotLoeschen(e.id))
         assertEquals(10.0, store.account.value.cash, 1e-9)
         assertTrue(File(dir, "account.json").readText().contains("10"))
@@ -116,7 +116,7 @@ class Fassung085FolgefehlerTest {
         assertEquals("Echtes Depot", p.weitereDepots[0].name)
         assertEquals(250.0, p.weitereDepots[0].account.cash, 1e-9)
 
-        // Wiederherstellung in einem frischen Ordner
+        // Restore into a fresh folder
         val dir2 = ordner()
         val sc2 = scope()
         val ziel = Store(dir2, sc2)
@@ -126,15 +126,15 @@ class Fassung085FolgefehlerTest {
         assertEquals(2, ziel.depotVerzeichnis.value.eintraege.size)
         assertTrue(ziel.depotWechseln(p.weitereDepots[0].id))
         assertEquals(250.0, ziel.account.value.cash, 1e-9)
-        // nurNeu laesst ein vorhandenes Depot unberuehrt
+        // nurNeu leaves an existing portfolio untouched
         assertTrue(ziel.depotSetzen(p.weitereDepots[0].id, "Anders", Account(cash = 1.0), nurNeu = true))
         assertEquals(250.0, ziel.account.value.cash, 1e-9)
 
-        // Alte Sicherung: nur ein Depot, keine weiteren
+        // Old backup: only one portfolio, no further ones
         val alt = Backup.export(Account(cash = 5.0), Settings(), 1L)
         val pa = (Backup.parse(alt) as Backup.Outcome.Ok).payload
         assertTrue(pa.weitereDepots.isEmpty())
-        // Ungueltiges weiteres Depot macht die Sicherung ungueltig
+        // An invalid further portfolio makes the backup invalid
         val schlecht = Backup.export(Account(cash = 5.0), Settings(), 1L, weitere = listOf(Backup.DepotSicherung("x", "X", Account(cash = -50.0))))
         assertTrue(Backup.parse(schlecht) is Backup.Outcome.Error)
         sc.cancel(); sc2.cancel()
@@ -142,7 +142,7 @@ class Fassung085FolgefehlerTest {
         Unit
     }
 
-    // ------------------------------------------------------------ Durchschau
+    // ------------------------------------------------------------ Look-through
 
     private fun vp(sym: String, name: String, qty: Double, preis: Double) =
         ValuedPosition(Position(key = sym, name = name, symbol = sym, qty = qty, avgPrice = preis, openedAt = 1L), price = preis, prevPrice = preis)
@@ -155,19 +155,19 @@ class Fassung085FolgefehlerTest {
                 NportBestand.Position("Anderer Wert", "", "US0000000001", "", 40.0, "EC", 0.0),
             ),
         )
-        // Weder die Stammdaten der Aktie noch ein Eintrag je ISIN: nur der Name fuehrt zum Symbol
+        // Neither the stock's master data nor an entry per ISIN: only the name leads to the symbol
         val perName = DepotDurchschau085.berechnen(pos, best, namenNachSymbol = mapOf("Apple Inc" to "AAPL"))
         assertEquals(1, perName.positionen.count { it.symbol == "AAPL" })
         assertEquals(2, perName.positionen.first { it.symbol == "AAPL" }.quellen.size)
-        // Nur die ISIN der Direktposition aus den Stammdaten der App
+        // Only the ISIN of the direct position from the app's master data
         val perIsin = DepotDurchschau085.berechnen(pos, best, isinNachSymbol = mapOf("AAPL" to "US0378331005"))
         val apple = perIsin.positionen.first { it.isin == "US0378331005" }
         assertEquals(2, apple.quellen.size)
-        // Top-Liste: nur 45 % des ETFs bekannt, der Rest steht als eigene Position
+        // Top list: only 45 % of the ETF known, the rest stands as its own position
         val rest = perName.positionen.first { it.art == DepotDurchschau085.Art.REST }
         assertEquals(1000.0 * 0.55, rest.betragEur, 1e-6)
         assertEquals("SYM:AAPL", perName.klumpenWarnung!!.schluessel)
-        // Laender: Anteile am ganzen Depot, ohne Zuordnung steht der Rest als Sonstige
+        // Countries: shares of the whole portfolio, without assignment the rest stands as other
         val mitLand = DepotDurchschau085.berechnen(
             pos, best, stammNachSymbol = mapOf("AAPL" to DepotDurchschau085.Stamm("AAPL", "Apple", land = "USA")),
         )
@@ -184,7 +184,7 @@ class Fassung085FolgefehlerTest {
         assertEquals(0.0, erg.top5Pct, 1e-9)
     }
 
-    // ------------------------------------------------------------ Steuer
+    // ------------------------------------------------------------ Tax
 
     private val jetzt = LocalDate.of(2026, 11, 29).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
 
@@ -215,7 +215,7 @@ class Fassung085FolgefehlerTest {
         val v = erg.vorschlaege.single()
         assertEquals(0, v.teilfreistellungPct)
         assertFalse(v.teilfreistellungAktiv)
-        // 1000 EUR Freibetrag, 10 EUR Gewinn je Stueck ohne Freistellung: genau 100 Stueck
+        // 1000 EUR allowance, 10 EUR profit per unit without exemption: exactly 100 units
         assertEquals(100.0, v.stueckVerkaufen, 0.01)
     }
 }

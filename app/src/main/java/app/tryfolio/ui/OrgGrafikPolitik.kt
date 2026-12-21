@@ -9,12 +9,12 @@ import app.tryfolio.i18n.GrafikRahmenTexte
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.PolitikTexte
 
-// Organigramm-Grafik der Laenderseite (0.80): Politisches System und Behoerden. Der Einstieg sitzt im Kopf der Abschnitte
-// (LaenderPolitik.kt); hier stehen nur das Blatt und seine Daten. Tipps auf Kaesten oeffnen das Infoblatt (OrgInfoBlatt) im Blatt selbst.
+// Org chart graphic of the country page (0.80): political system and authorities. The entry is in the header of the sections
+// (LaenderPolitik.kt); here are only the sheet and its data. Taps on boxes open the info sheet (OrgInfoBlatt) within the sheet.
 
 private fun landName(land: GlobusLand, deutsch: Boolean): String = if (deutsch) land.de else land.en
 
-// form: Anzeigename der Staatsform, formCode: Grundform der Landesdatei (steuert Beziehung und Kontrolle)
+// form: display name of the form of government, formCode: basic form of the country file (controls relationship and control)
 @Composable
 internal fun LaenderSystemGrafik(
     state: AppState, land: GlobusLand, l: LaenderPolitik.Land, form: String?, formCode: String?,
@@ -35,7 +35,7 @@ internal fun LaenderSystemGrafik(
     )
 }
 
-// Rahmen der Laenderbilder: der Landesname steht im Titel; Stand und Quelle aus der Landesdatei
+// Frame of the country images: the country name is in the title; date and source from the country file
 private fun politikRahmen(deutsch: Boolean, key: String, land: String, datei: LaenderPolitik.Datei?, behoerden: Boolean): OrgRahmenAngaben {
     fun g(k: String, vararg w: String) = GrafikRahmenTexte.text(deutsch, k, w.toList())
     val quellen = if (datei == null) emptyList() else if (behoerden) datei.listen.map { it.name } + listOfNotNull(if (datei.mitWikidata) g("q.wikidata") else null)
@@ -47,7 +47,7 @@ private fun politikRahmen(deutsch: Boolean, key: String, land: String, datei: La
     )
 }
 
-// leitzins: Leitzins der Zentralbank in Prozent, null ohne Wert
+// leitzins: policy rate of the central bank in percent, null without a value
 @Composable
 internal fun LaenderBehoerdenGrafik(state: AppState, land: GlobusLand, l: LaenderPolitik.Land, leitzins: Double?, onZu: () -> Unit, datei: LaenderPolitik.Datei? = null) {
     val deutsch = I18n.lang == Lang.DE

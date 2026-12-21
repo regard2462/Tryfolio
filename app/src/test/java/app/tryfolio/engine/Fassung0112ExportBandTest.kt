@@ -22,15 +22,15 @@ import org.junit.Test
 import java.time.LocalDate
 import kotlin.math.sin
 
-// 0.86: Der Bericht zeigt dieselben Zahlen wie die Karte "Bewertung gegen die eigene Geschichte" (Median, Spanne, Rang, Zeitraum,
-// Berichte, KBV). Erfundene Reihe, ohne Netz.
+// 0.86: the report shows the same figures as the card "Bewertung gegen die eigene Geschichte" (median, range, rank, period,
+// reports, P/B). Invented series, without network.
 class Fassung0112ExportBandTest {
 
     @After fun zurueck() { I18n.lang = Lang.DE }
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
 
-    // Wochenkurse von 2014 bis Ende 2024 mit langsamer Welle um 100
+    // Weekly prices from 2014 to the end of 2024 with a slow wave around 100
     private val kurse: List<Candle> by lazy {
         val start = tag("2014-01-06")
         (0 until 570).map { i ->
@@ -39,7 +39,7 @@ class Fassung0112ExportBandTest {
         }
     }
 
-    // Vierteljahre 2013 bis 2024, Gewinn, Umsatz und Eigenkapital wachsen langsam; mit Verlust in den letzten drei Vierteljahren, wenn verlust
+    // Quarters 2013 to 2024, earnings, revenue and equity grow slowly; with a loss in the last three quarters if verlust
     private fun basen(verlust: Boolean = false): List<Basis> {
         val tage = (2013..2024).flatMap { j -> listOf("03-31", "06-30", "09-30", "12-31").map { tag("$j-$it") } }
         return tage.mapIndexed { i, t ->
@@ -64,7 +64,7 @@ class Fassung0112ExportBandTest {
         I18n.lang = Lang.DE
         for (art in Art.entries) {
             val q = quelle(art)
-            // Die Karte beim Oeffnen: ganze Reihe, nichts ausgeblendet
+            // The card on opening: whole series, nothing hidden
             val karte = Historie078.verlauf(art, q.basen, q.kurse, q.faktor, q.kurs, q.heute)!!
             val ks = karte.spanne!!
             val h = bandDaten(q, null)!!
@@ -76,7 +76,7 @@ class Fassung0112ExportBandTest {
             assertEquals(karte.rang!!, h.rang!!, 0.0)
             assertEquals(ks.n, h.berichte)
             assertEquals(karte.raster.map { it.wert }, h.werte)
-            // Zeitraeume: genau die, die die Karte anbietet, mit deren Median, Spanne und Rang
+            // Periods: exactly those the card offers, with its median, range and rank
             val angebot = Historie078.fensterAngebot(karte.raster.last().tag - karte.raster.first().tag)
             assertEquals(angebot, h.zeitraeume.map { it.jahre })
             for (z in h.zeitraeume) {
@@ -97,13 +97,13 @@ class Fassung0112ExportBandTest {
             val s = q.spanne.let { Historie078.verlauf(art, q.basen, q.kurse, q.faktor, q.kurs, q.heute)!!.spanne!! }
             fun mal(v: Double) = Fmt.num(v, nk(art)) + "×"
             val t = texte(ExportDaten("TST", "T", historie = listOf(h)))
-            // Median und Meist-zwischen-Zeile: das Wort der Karte
+            // Median and mostly-between line: the card's wording
             assertTrue(t.contains("Median " + mal(s.median)))
             assertTrue(t.contains(S.hqBand(mal(s.unten), mal(s.oben))))
             assertTrue(t.contains("heute " + mal(s.heute)))
-            // Seit und Zahl der Berichte
+            // Since and number of reports
             assertTrue(t.contains(S.hqBereich(LocalDate.ofEpochDay(s.von).year.toString(), s.n)))
-            // Rang: Bezeichnung und Wert der Zeile auf der Karte, zusammen ein Satz
+            // Rank: label and value of the line on the card, together one sentence
             val a = Historie078.rangAussage(Historie078.verlauf(art, q.basen, q.kurse, q.faktor, q.kurs, q.heute)!!.rang!!)
             val karteSatz = (Finanz084Texte.t(if (a.teurer) "band.rang.teurer" else "band.rang.guenstiger") + " " + Finanz084Texte.t("band.rang.wert", Fmt.pct(a.anteil, 0))).replace('\u00a0', ' ')
             assertTrue(karteSatz, t.contains(karteSatz))
@@ -119,7 +119,7 @@ class Fassung0112ExportBandTest {
         val satz = (Finanz084Texte.t(if (a.teurer) "band.rang.teurer" else "band.rang.guenstiger") + " " + Finanz084Texte.t("band.rang.wert", Fmt.pct(a.anteil, 0))).replace('\u00a0', ' ')
         assertTrue(satz, t.contains(satz))
         assertTrue(t.contains(ExportTexte.text(false, "hist.titel")))
-        // Zeitraumzeilen mit Median und Spanne desselben Zeitraums
+        // Period lines with median and range of the same period
         val z = h.zeitraeume.first()
         val erwartet = ExportTexte.text(false, "hist.jahre", listOf(z.jahre.toString())) + ": median " + Fmt.num(z.median, 2) + "×"
         assertTrue(erwartet, t.any { it.startsWith(erwartet) })
@@ -128,7 +128,7 @@ class Fassung0112ExportBandTest {
     @Test fun niedrigerRangHeisstGuenstigerAls() {
         assertEquals(92.0, Historie078.rangAussage(8.0).anteil, 1e-9)
         assertFalse(Historie078.rangAussage(8.0).teurer)
-        // Die Reihe fuer den niedrigen Rang: der Kurs von heute liegt unter fast allen frueheren Wochen
+        // The series for the low rank: today's price is below almost all earlier weeks
         val q = quelle(Art.KGV)
         val niedrig = Historie078.verlauf(Art.KGV, q.basen, q.kurse, q.faktor, q.kurs, 2.0)!!
         assertTrue(niedrig.rang!! < 50.0)
@@ -138,7 +138,7 @@ class Fassung0112ExportBandTest {
     }
 
     @Test fun ohneHeutigenWertStehtDerGrundUndKeinRang() {
-        // Verlust in den letzten Vierteljahren: das KGV ist heute nicht bewertbar, die Spanne der Vergangenheit bleibt
+        // Loss in the last quarters: the P/E cannot be assessed today, the past range remains
         val b = basen(verlust = true)
         val q0 = quelle(Art.KGV, basen())
         val s = Historie078.verlauf(Art.KGV, b, kurse, 1.0, kurse.last().close, null)!!

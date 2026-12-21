@@ -7,15 +7,15 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Tageschart: der Kurs oben kommt alle paar Sekunden, die Minutenkerzen nur mit dem Abruf der Reihe. Der frische Kurs
-// fuehrt die letzte Kerze fort oder setzt eine neue, damit der letzte Punkt der Linie zum Kurs oben passt.
+// Day chart: the price at the top arrives every few seconds, the minute candles only with the fetch of the series. The fresh price
+// continues the last candle or sets a new one, so that the last point of the line matches the price at the top.
 object LivePunkt {
-    // Abstand zur letzten Kerze, ab dem kein Kurs mehr angehaengt wird (wie die Luecke im Tageschart).
+    // Distance to the last candle from which no price is appended any more (like the gap in the day chart).
     const val ALT_AB_MS = 20 * 60_000L
 
-    // [0.81] offen: nur bei offener Boerse haengt der Kurs an (sonst bleibt die Reihe, wie sie ist). mehrtaegig: Zeitraeume ueber mehrere
-    // Handelstage (5 Tage, ein Monat) ohne Handelsfenster des Tags; der Kurs haengt dort als vorlaeufiger Endpunkt hinten an und
-    // wird mit dem naechsten regulaeren Laden der Reihe ersetzt. Kein zusaetzlicher Netzabruf.
+    // [0.81] offen: the price is only appended while the exchange is open (otherwise the series stays as it is). mehrtaegig: periods over several
+    // trading days (5 days, one month) without the day's trading window; the price is appended there as a provisional end point and
+    // is replaced at the next regular load of the series. No additional network fetch.
     fun anhaengen(serie: Series, quote: Quote?, jetzt: Long, offen: Boolean = true, mehrtaegig: Boolean = false): List<Candle> {
         val kerzen = serie.candles
         val letzte = kerzen.lastOrNull() ?: return kerzen
@@ -24,14 +24,14 @@ object LivePunkt {
         val preis = q.price.takeIf { it.isFinite() && it > 0 } ?: return kerzen
         val t = min(q.marketTime.takeIf { it > 0 } ?: q.updatedAt, jetzt)
         if (t <= letzte.t) return kerzen
-        // Nur im Handelsfenster des Tags; ohne Fenster hoechstens eine Stunde nach der letzten Kerze
+        // Only within the day's trading window; without a window at most one hour after the last candle
         val fenster = !mehrtaegig && serie.dayStart > 0 && serie.dayEnd > serie.dayStart
         if (fenster && (t < serie.dayStart || t > serie.dayEnd)) return kerzen
         if (!fenster && t - letzte.t > 3_600_000L) return kerzen
-        // Liegt die letzte Kerze weit zurueck, ist die Reihe ein gemerkter Stand von vorher (der Abruf laeuft noch): Ein
-        // angehaengter Kurs zoege einen flachen Strich mit Sprung ueber Kurse, die es gab, aber noch nicht geladen sind (0.77).
+        // If the last candle lies far back, the series is a remembered state from before (the fetch is still running): an
+        // appended price would draw a flat line with a jump across prices that existed but are not loaded yet (0.77).
         if (t - letzte.t > ALT_AB_MS) return kerzen
-        // Fehlkurse auslassen
+        // Omit bad prices
         if (letzte.close > 0 && abs(preis / letzte.close - 1) > 0.2) return kerzen
         val schritt = if (kerzen.size >= 2) letzte.t - kerzen[kerzen.size - 2].t else 0L
         return if (schritt > 0 && t - letzte.t < schritt) {

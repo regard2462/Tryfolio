@@ -3,42 +3,42 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.ln
 
-// Aktienfinder (5.92): ordnet Aktien des Katalogs nach allem ein, was die App ueber sie weiss. Acht Bereiche mit
-// sichtbaren Gewichten, je Bereich eine Punktzahl von 0 bis 100 (50 = unauffaellig), daraus die Gesamtpunktzahl, die
-// Einordnung guenstig, fair oder teuer und die drei Kennzahlen, die das Ergebnis am staerksten bewegen.
-// Baut auf dem Depotfinder auf (gleiches Universum, Ergebnis laesst sich als Depot nachbilden); reine Rechnung.
+// Stock finder (5.92): ranks stocks of the catalog by everything the app knows about them. Eight areas with
+// visible weights, per area a score from 0 to 100 (50 = unremarkable), from these the total score, the
+// classification cheap, fair or expensive and the three metrics that move the result the most.
+// Builds on the portfolio finder (same universe, the result can be replicated as a portfolio); pure calculation.
 object Aktienfinder {
 
-    // Standardgewichte in Prozent; die Oberflaeche laesst sie verschieben. Seit dem Rueckblick-Test (FinderRueckblick)
-    // zaehlen die Analysten 10 statt 15: ihre Hoch- und Abstufungen ordneten die spaetere Rendite von 2012 bis 2025 nicht
-    // erkennbar. Die 5 Punkte gingen an den Kurstrend, den Bereich mit der laengsten Messreihe und positiver Rang-Korrelation.
-    // [0.73] Der Bereich Land wird berechnet und gezeigt, zaehlt aber nur mit, wenn ihm jemand Gewicht gibt (Standard 0);
-    // ohne ihn bleibt es bei den gemessenen Gewichten, die Summe der uebrigen ist 100. Sein Rueckblick-Test fehlt.
-    // [0.77] Der Marktmacht zaehlt 15; dafuer geben Bewertung 5, Qualitaet 5 und Kurstrend 5 ab. Er ist aus Kennzahlen nur
-    // genaehert und ueberschneidet sich mit der Qualitaet, deshalb nicht mehr. Sein Rueckblick-Test fehlt: Die
-    // Jahresabschluesse der frueheren Stichtage liegen nicht vor.
+    // Default weights in percent; the UI allows shifting them. Since the backtest (FinderRueckblick)
+    // analysts count 10 instead of 15: their upgrades and downgrades did not recognizably rank the later return from 2012 to 2025.
+    // The 5 points went to the price trend, the area with the longest measurement series and positive rank correlation.
+    // [0.73] The area country is calculated and shown, but only counts if someone gives it weight (default 0);
+    // without it the measured weights remain, the sum of the others is 100. Its backtest is missing.
+    // [0.77] Market power counts 15; for this, valuation gives up 5, quality 5 and price trend 5. It is only approximated from
+    // metrics and overlaps with quality, therefore no more. Its backtest is missing: the
+    // annual financial statements of the earlier reference dates are not available.
     enum class Bereich(val gewicht: Int) { BEWERTUNG(25), QUALITAET(15), MARKTMACHT(15), LAND(0), WELT(0), ANALYSTEN(10), TREND(15), INSIDER(10), LEERVERKAUF(5), STIMMUNG(5) }
 
-    // Kennzahlen mit ihrem Bereich und ihrem Gewicht darin. Die Reihenfolge ist die der Erklaerung. In der Qualitaet
-    // zaehlt der F-Score doppelt (neun Pruefungen), die Altman-Zone einfach; zusammen ist die Bilanz 3 von 7 Teilen.
-    // BILANZ ist die Ampel allein, nur wenn F-Score und Zone fehlen.
+    // Metrics with their area and their weight within it. The order is that of the explanation. In quality
+    // the F-score counts double (nine checks), the Altman zone single; together the balance sheet is 3 of 7 parts.
+    // BILANZ is the traffic light alone, only if F-score and zone are missing.
     enum class Kennzahl(val bereich: Bereich, val gewicht: Double = 1.0) {
         KGV(Bereich.BEWERTUNG), KGV_ERWARTET(Bereich.BEWERTUNG), KBV(Bereich.BEWERTUNG), PEG(Bereich.BEWERTUNG),
         IM_KURS(Bereich.BEWERTUNG), KUV(Bereich.BEWERTUNG), EV_EBITDA(Bereich.BEWERTUNG), FCF_RENDITE(Bereich.BEWERTUNG),
         RENDITE(Bereich.QUALITAET), WACHSTUM(Bereich.QUALITAET), MARGE(Bereich.QUALITAET), SCHULDEN(Bereich.QUALITAET), BILANZ(Bereich.QUALITAET, 3.0),
         PIOTROSKI(Bereich.QUALITAET, 2.0), ALTMAN(Bereich.QUALITAET, 1.0),
-        // [0.77] Marktmacht (Marktmacht.kt): Umsatzanteil an der Branche, Bruttomarge oder operative Marge gegen die Branche,
-        // niedrigste Kapitalrendite mit ruhiger Marge. Je Wert steht nur eine der beiden Preismacht-Kennzahlen.
+        // [0.77] Market power (Marktmacht.kt): revenue share of the industry, gross margin or operating margin against the industry,
+        // lowest return on capital with a calm margin. Per security only one of the two pricing power metrics is present.
         STELLUNG(Bereich.MARKTMACHT), PREIS_BRUTTO(Bereich.MARKTMACHT), PREIS_BETRIEB(Bereich.MARKTMACHT), BESTAENDIG(Bereich.MARKTMACHT),
-        // [0.73] Politisches und strukturelles Risiko des Sitzlands (LandRisiko), 0 bis 100
+        // [0.73] Political and structural risk of the home country (LandRisiko), 0 to 100
         LAND(Bereich.LAND),
-        // [0.73] Rohstoffbindung der Branche (abgeleitet aus USGS-Foerderanteilen), 0 bis 100; gerechnet und gezeigt, Gewicht 0
+        // [0.73] Commodity dependence of the industry (derived from USGS production shares), 0 to 100; calculated and shown, weight 0
         ROHSTOFFE(Bereich.WELT),
         NOTE(Bereich.ANALYSTEN), KURSZIEL(Bereich.ANALYSTEN), BEREINIGT(Bereich.ANALYSTEN),
         JAHR(Bereich.TREND), LINIE200(Bereich.TREND),
-        // [0.73] RSI (Trendstaerke: hoher Wert gut) und Abstand zur 50-Tage-Linie: gerechnet und gezeigt, Gewicht 0. Der
-        // Rueckblick-Test (2012 bis 2025, S&P 500) misst beide ohne tragenden Zusammenhang (IC bei zwoelf Monaten unter zwei
-        // Standardfehlern), deshalb gehen sie nicht in die Punkte des Kurstrends ein.
+        // [0.73] RSI (trend strength: high value is good) and distance to the 50-day line: calculated and shown, weight 0. The
+        // backtest (2012 to 2025, S&P 500) measures both without a robust relationship (IC at twelve months below two
+        // standard errors), therefore they do not enter the price trend score.
         RSI(Bereich.TREND, 0.0), LINIE50(Bereich.TREND, 0.0),
         INSIDER(Bereich.INSIDER),
         LEER(Bereich.LEERVERKAUF),
@@ -47,13 +47,13 @@ object Aktienfinder {
 
     enum class Einordnung { GUENSTIG, FAIR, TEUER, UNKLAR }
 
-    // Alles, was zu einer Aktie bekannt ist; null, wo eine Angabe fehlt. Prozentwerte in Prozent (12.5 = 12,5 %).
+    // Everything known about a stock; null where a piece of information is missing. Percent values in percent (12.5 = 12.5 %).
     data class Daten(
         val symbol: String,
         val name: String,
         val land: String = "",
         val branche: String = "",
-        // Sammelabruf fuer alle Werte
+        // Batch fetch for all securities
         val kgv: Double? = null,
         val kgvErwartet: Double? = null,
         val kbv: Double? = null,
@@ -62,34 +62,34 @@ object Aktienfinder {
         val buchwert: Double? = null,
         val dividende: Double? = null,
         val boersenwert: Double? = null,
-        // Durchschnittsnote der Analysten, 1 (stark kaufen) bis 5 (stark verkaufen)
+        // Average analyst rating, 1 (strong buy) to 5 (strong sell)
         val note: Double? = null,
         val jahr: Double? = null,
         val linie200: Double? = null,
-        // Einzelabrufe fuer die besten Kandidaten
+        // Individual fetches for the best candidates
         val kuv: Double? = null,
         val evEbitda: Double? = null,
         val peg: Double? = null,
         val marge: Double? = null,
         val eigenkapitalRendite: Double? = null,
-        // Fremd- durch Eigenkapital als Verhaeltnis (1.0 = gleich viel)
+        // Debt to equity as a ratio (1.0 = equal amounts)
         val verschuldung: Double? = null,
         val kursziel: Double? = null,
         val bilanz: Bewertungsblick.Ampel? = null,
-        // Bilanzqualitaet aus den Jahresabschluessen (FinderBilanz): F-Score 0 bis 9, Altman-Zone, Gruende der Ampel
+        // Balance sheet quality from the annual financial statements (FinderBilanz): F-score 0 to 9, Altman zone, reasons of the traffic light
         val fScore: Double? = null,
         val zone: Qualitaet.Zone? = null,
         val bilanzGruende: List<Bewertungsblick.Grund> = emptyList(),
-        // Bereinigte Analystenhaltung aus der Trefferbilanz, -2 bis +2
+        // Adjusted analyst stance from the track record, -2 to +2
         val bereinigt: Double? = null,
-        // [0.73] Landrisiko-Punktzahl des Taetigkeitslands (sonst des Sitzes), 0 bis 100 (LandRisiko.punkte)
+        // [0.73] Country risk score of the country of activity (otherwise of the headquarters), 0 to 100 (LandRisiko.punkte)
         val landPunkte: Double? = null,
-        // [0.73] Rohstoffbindung der Branche, 0 bis 100 (Einflussverzeichnis.rohstoffBindung)
+        // [0.73] Commodity dependence of the industry, 0 to 100 (Einflussverzeichnis.rohstoffBindung)
         val rohstoffPunkte: Double? = null,
-        // Taetigkeitsland (alpha-2), wo die Firmenbeschreibung eines nennt; null: gilt der Sitz
+        // Country of activity (alpha-2), where the company description names one; null: the headquarters applies
         val taetig: String? = null,
-        // [0.73] Aus dem Profil fuer die Waage wie auf der Wertpapierseite: Kasse, Schulden und freier Cashflow in Euro,
-        // Sektor und Branche von Yahoo (fuer „zyklisch“), Zahl der Analysten und Ergebnis je Aktie der letzten Quartale
+        // [0.73] From the profile for the scale as on the security page: cash, debt and free cash flow in euros,
+        // sector and industry from Yahoo (for „zyklisch“), number of analysts and earnings per share of the last quarters
         val kasse: Double? = null,
         val schulden: Double? = null,
         val freierCashflow: Double? = null,
@@ -97,7 +97,7 @@ object Aktienfinder {
         val industrie: String = "",
         val analysten: Int = 0,
         val ergebnisse: List<Pair<Double, Double>> = emptyList(),
-        // Weitere Quellen der App
+        // Further sources of the app
         val insider: Int? = null,
         val insiderCluster: Boolean = false,
         val leer: Double? = null,
@@ -105,41 +105,41 @@ object Aktienfinder {
         val erwaehnungen: Int? = null,
         val erwaehnungenVorher: Int? = null,
         val mitDetails: Boolean = false,
-        // Felder fuer Vorlagen und harte Grenzen (FinderVorlagen, 5.94): Sammelabruf, Einzelabruf und Tageskurse
+        // Fields for templates and hard limits (FinderVorlagen, 5.94): batch fetch, individual fetch and daily prices
         val werte: Map<FinderVorlagen.Feld, Double> = emptyMap(),
         val zahlenTermin: Long? = null,
         val mitKerzen: Boolean = false,
-        // [0.75] Der Sammelabruf brachte fuer diesen Wert eine Antwort. Ohne sie (keine Verbindung) gelten fehlende
-        // Felder als offen, nicht als nicht erfuellt (FinderVorlagen.geladen).
+        // [0.75] The batch fetch brought a response for this security. Without it (no connection), missing
+        // fields count as open, not as not met (FinderVorlagen.geladen).
         val mitSammel: Boolean = true,
-        // [0.78] Die Jahresabschluesse liegen mit allen Feldern der Auswahlraster vor (FinderVorlagen.Stufe.BILANZ)
+        // [0.78] The annual financial statements are available with all fields of the selection grids (FinderVorlagen.Stufe.BILANZ)
         val mitAbschluss: Boolean = false,
-        // [0.77] Marktmacht aus den Jahresabschluessen und dem Katalog; null ohne Grundlage
+        // [0.77] Market power from the annual financial statements and the catalog; null without a basis
         val marktmacht: Marktmacht.Ergebnis? = null,
-        // Anteil in Prozent, wenn die Grundmenge die Bestaende eines ETFs sind (FinderEtf); sonst null
+        // Share in percent if the base set is the holdings of an ETF (FinderEtf); otherwise null
         val etfAnteil: Double? = null,
-        // Weitere Scores (FinderScores): Altman-Wert, Beneish, Levermann und Modellmedian
+        // Further scores (FinderScores): Altman value, Beneish, Levermann and model median
         val scores: FinderScores.Scores = FinderScores.Scores(),
-        // Werte fuer die Faktornoten, die aus Abschluessen und Gewinnschaetzungen gerechnet sind (Faktornoten.ausJahren, revisionen)
+        // Values for the factor grades that are calculated from financial statements and earnings estimates (Faktornoten.ausJahren, revisionen)
         val faktorWerte: Map<Faktornoten.Kz, Double> = emptyMap(),
     )
 
-    // Ein Grund: Kennzahl, ob sie fuer die Aktie spricht, ihr Wert, der Vergleichswert (Branche) und ihr Anteil an der
-    // Abweichung der Gesamtpunktzahl von 50.
+    // A reason: metric, whether it speaks for the stock, its value, the comparison value (industry) and its share in the
+    // deviation of the total score from 50.
     data class Grund(val kennzahl: Kennzahl, val gut: Boolean, val wert: Double, val vergleich: Double?, val beitrag: Double)
 
     data class Ergebnis(
         val daten: Daten,
         val gesamt: Double,
-        // Punktzahl je Bereich, null ohne Angabe (zaehlt dann neutral mit 50)
+        // Score per area, null without information (then counts as neutral with 50)
         val bereiche: Map<Bereich, Double?>,
         val einordnung: Einordnung,
         val gruende: List<Grund>,
-        // Anteil der Gewichte mit Daten, 0 bis 1
+        // Share of the weights with data, 0 to 1
         val abdeckung: Double,
-        // Alle Kennzahlen mit Punktzahl, fuer die Erklaerung im Detail
+        // All metrics with score, for the detailed explanation
         val kennzahlen: Map<Kennzahl, Double>,
-        // Punktzahl vor dem Abzug fuer Warnzeichen, der Abzug selbst und die Warnzeichen (FinderScores); gesamt ist nach dem Abzug
+        // Score before the deduction for warning signs, the deduction itself and the warning signs (FinderScores); gesamt is after the deduction
         val roh: Double = gesamt,
         val abzug: Double = 0.0,
         val warnungen: List<FinderScores.Warnung> = emptyList(),
@@ -147,58 +147,58 @@ object Aktienfinder {
         val symbol: String get() = daten.symbol
     }
 
-    // Annahmen fuer „Was im Kurs steckt“ wie auf der Wertpapierseite (Bewertungsblick).
+    // Assumptions for „Was im Kurs steckt“ as on the security page (Bewertungsblick).
     private const val RENDITE = Bewertungsblick.RENDITE
     private const val JAHRE = Bewertungsblick.JAHRE
 
-    // Grenzen der Einordnung nach der Punktzahl der Bewertung.
+    // Limits of the classification by the valuation score.
     const val GUENSTIG_AB = 62.0
     const val TEUER_BIS = 38.0
 
-    // Hoechstes erwartetes Wachstum pro Jahr fuer „Was im Kurs steckt“.
+    // Highest expected growth per year for „Was im Kurs steckt“.
     const val IM_KURS_HOECHSTENS = 25.0
 
-    // Kennzahlen, die so wenig von 50 abweichen, nennt die Liste der Gruende nicht.
+    // Metrics that deviate this little from 50 are not named in the list of reasons.
     private const val GRUND_MINDEST = 12.0
 
     fun begrenzen(v: Double): Double = v.coerceIn(0.0, 100.0)
 
-    // Bewertung relativ zum Mittel der Branche: genau im Mittel 50, halb so teuer 100, doppelt so teuer 0.
+    // Valuation relative to the industry average: exactly average 50, half as expensive 100, twice as expensive 0.
     fun relativ(wert: Double?, mittel: Double?): Double? {
         if (wert == null || mittel == null || !(wert > 0) || !(mittel > 0) || !wert.isFinite()) return null
         return begrenzen(50.0 + 50.0 * ln(mittel / wert) / ln(2.0))
     }
 
-    // Median ab mindestens min Werten; nur positive, endliche Werte bis grenze.
+    // Median from at least min values; only positive, finite values up to grenze.
     fun median(werte: List<Double>, min: Int = 5, grenze: Double = 200.0): Double? {
         val s = werte.filter { it > 0 && it.isFinite() && it <= grenze }.sorted()
         if (s.size < min) return null
         return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
     }
 
-    // [RM-23] Median ab mindestens min Werten, Verluste eingeschlossen (die Marge einer Branche mit Verlustfirmen ist niedriger als die der
-    // Gewinner allein); endliche Werte von -grenze bis grenze.
+    // [RM-23] Median from at least min values, losses included (the margin of an industry with loss-making companies is lower than that of the
+    // winners alone); finite values from -grenze to grenze.
     fun medianMitVerlusten(werte: List<Double>, min: Int = 5, grenze: Double = 100.0): Double? {
         val s = werte.filter { it.isFinite() && it in -grenze..grenze }.sorted()
         if (s.size < min) return null
         return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
     }
 
-    // Erwartetes Gewinnwachstum in Prozent aus dem Gewinn je Aktie der letzten zwoelf Monate und dem erwarteten.
-    // Nur bei positivem Gewinn, auf -50 bis +100 % begrenzt.
+    // Expected earnings growth in percent from the earnings per share of the last twelve months and the expected one.
+    // Only for positive earnings, limited to -50 to +100 %.
     fun wachstum(gewinn: Double?, erwartet: Double?): Double? {
         if (gewinn == null || erwartet == null || !(gewinn > 0) || !erwartet.isFinite()) return null
         return ((erwartet / gewinn - 1.0) * 100.0).coerceIn(-50.0, 100.0)
     }
 
-    // Punktzahl je Kennzahl. Die Schwellen stehen in der Erklaerung der Oberflaeche.
-    // PEG 1 gilt als fair (50 Punkte), 0,5 ergibt 70, 2 ergibt 10.
+    // Score per metric. The thresholds are stated in the explanation of the UI.
+    // PEG 1 counts as fair (50 points), 0.5 gives 70, 2 gives 10.
     fun pegPunkte(peg: Double): Double = begrenzen(50.0 - (peg - 1.0) * 40.0)
     fun imKursPunkte(noetig: Double, erwartet: Double): Double = begrenzen(50.0 - (noetig - erwartet) * 5.0)
 
-    // [RM-20] Erwartetes Wachstum fuer „Was im Kurs steckt“: der Sprung des Gewinns je Aktie auf das naechste Jahr (hoechstens
-    // IM_KURS_HOECHSTENS) ist nach einem Dellenjahr stark verzerrt, das Kursmodell rechnet aber zehn Jahre. Liegt das erwartete
-    // Wachstum je Jahr ueber fuenf Jahre vor (GEWINN_FUENF), zaehlt das Mittel beider, ohne Sprung allein dieses; sonst der gedeckelte Sprung.
+    // [RM-20] Expected growth for „Was im Kurs steckt“: the jump in earnings per share to the next year (at most
+    // IM_KURS_HOECHSTENS) is heavily distorted after a dip year, but the price model calculates ten years. If the expected
+    // growth per year over five years is available (GEWINN_FUENF), the average of both counts, without a jump only this one; otherwise the capped jump.
     fun imKursErwartung(sprung: Double?, fuenfJahre: Double?): Double? {
         val s = sprung?.takeIf { it.isFinite() }?.coerceAtMost(IM_KURS_HOECHSTENS)
         val f = fuenfJahre?.takeIf { it.isFinite() }?.coerceIn(-50.0, IM_KURS_HOECHSTENS)
@@ -207,41 +207,41 @@ object Aktienfinder {
             else -> s ?: f
         }
     }
-    // Freie-Cashflow-Rendite in Prozent: 4 % gilt als fair (50 Punkte), 8 % ergibt 80, 0 % ergibt 20.
+    // Free cash flow yield in percent: 4 % counts as fair (50 points), 8 % gives 80, 0 % gives 20.
     fun fcfRenditePunkte(rendite: Double): Double = begrenzen(20.0 + rendite * 7.5)
     fun renditePunkte(rendite: Double): Double = begrenzen(30.0 + rendite * 3.5)
     fun wachstumPunkte(w: Double): Double = begrenzen(50.0 + w * 10.0 / 3.0)
     fun margePunkte(m: Double): Double = begrenzen(30.0 + m * 2.8)
-    // [RM-23] Marge auch gegen den Median der Branche: halb die absolute Skala, halb der Abstand zum Branchenmedian (2,5 Punkte je
-    // Prozentpunkt, gleich dem Median 50). Ohne Branchenmedian gilt die absolute Skala allein.
+    // [RM-23] Margin also against the industry median: half the absolute scale, half the distance to the industry median (2.5 points per
+    // percentage point, equal to the median 50). Without an industry median the absolute scale applies alone.
     fun margeRelativPunkte(m: Double, branchenMedian: Double?): Double {
         val abs = margePunkte(m)
         if (branchenMedian == null || !branchenMedian.isFinite()) return abs
         return (abs + begrenzen(50.0 + (m - branchenMedian) * 2.5)) / 2.0
     }
-    // [RM-22] REITs finanzieren mit Fremdkapital (Schulden je Eigenkapital 1 bis 3 ist dort ueblich): flachere Skala, null erst bei 5 statt 2,5
+    // [RM-22] REITs finance with debt (debt to equity 1 to 3 is common there): flatter scale, zero only at 5 instead of 2.5
     fun schuldenPunkte(v: Double, reit: Boolean = false): Double = begrenzen(100.0 - v * if (reit) 20.0 else 40.0)
     fun bilanzPunkte(a: Bewertungsblick.Ampel): Double = when (a) { Bewertungsblick.Ampel.GRUEN -> 90.0; Bewertungsblick.Ampel.GELB -> 55.0; Bewertungsblick.Ampel.ROT -> 15.0 }
-    // F-Score 0 bis 9 gleichmaessig auf 0 bis 100 (4,5 ist die Mitte); Altman sicher 85, Grauzone 50, gefaehrdet 10.
+    // F-score 0 to 9 evenly onto 0 to 100 (4.5 is the middle); Altman safe 85, grey zone 50, at risk 10.
     fun fScorePunkte(f: Double): Double = begrenzen(f / 9.0 * 100.0)
     fun zonePunkte(z: Qualitaet.Zone): Double = when (z) { Qualitaet.Zone.SICHER -> 85.0; Qualitaet.Zone.GRAU -> 50.0; Qualitaet.Zone.GEFAEHRDET -> 10.0 }
     fun notePunkte(note: Double): Double = begrenzen(50.0 + (2.5 - note) * 50.0)
     fun kurszielPunkte(potenzial: Double): Double = begrenzen(40.0 + potenzial * 2.4)
     fun bereinigtPunkte(b: Double): Double = begrenzen(50.0 + b * 35.0)
     fun liniePunkte(abstand: Double): Double = begrenzen(50.0 + abstand * 2.5)
-    // RSI als Trendstaerke: der Wert selbst von 0 bis 100 (50 = unauffaellig)
+    // RSI as trend strength: the value itself from 0 to 100 (50 = unremarkable)
     fun rsiPunkte(rsi: Double): Double = begrenzen(rsi)
     fun insiderPunkte(wert: Int, cluster: Boolean): Double = begrenzen(50.0 + wert / 2.0 + if (cluster) 10.0 else 0.0)
     fun leerPunkte(anteil: Double, us: Boolean): Double = begrenzen(100.0 - anteil * if (us) 8.0 else 15.0)
 
-    // Steigende Erwaehnungen heben die Stimmung, fallende senken sie; unter fuenf Erwaehnungen keine Angabe.
+    // Rising mentions lift the sentiment, falling ones lower it; below five mentions no information.
     fun erwaehnungPunkte(jetzt: Int, vorher: Int?): Double? {
         if (jetzt < 5) return null
         val v = vorher ?: return 55.0
         return begrenzen(50.0 + ln((jetzt + 5.0) / (v + 5.0)) / ln(2.0) * 25.0)
     }
 
-    // Rang von 0 bis 100 innerhalb der Liste (gleiche Werte gleicher Rang).
+    // Rank from 0 to 100 within the list (equal values equal rank).
     fun raenge(werte: Map<String, Double>): Map<String, Double> {
         if (werte.size < 2) return werte.mapValues { 50.0 }
         val sortiert = werte.values.sorted()
@@ -253,29 +253,29 @@ object Aktienfinder {
         }
     }
 
-    // Banken und Versicherungen arbeiten mit fremdem Geld; Schulden und Bilanzampel sagen dort wenig.
+    // Banks and insurers work with other people's money; debt and balance sheet traffic light say little there.
     private val OHNE_SCHULDEN = setOf("BANKEN", "VERSICHERUNG")
 
-    // Ob die Bilanzqualitaet fuer eine Branche zaehlt (nicht bei Banken und Versicherungen).
+    // Whether balance sheet quality counts for an industry (not for banks and insurers).
     fun mitBilanz(branche: String): Boolean = branche !in OHNE_SCHULDEN
 
-    // Ob EV/EBITDA und KUV zaehlen: nicht bei Banken und Versicherern, erkannt an der Branche des Katalogs oder an der
-    // Gattung aus Sektor und Industrie der Quelle.
+    // Whether EV/EBITDA and P/S count: not for banks and insurers, recognized by the industry of the catalog or by the
+    // category from sector and industry of the source.
     fun mitUmsatzMultiples(d: Daten): Boolean =
         mitBilanz(d.branche) && Bewertungsmodelle.gattung(d.sektor, d.industrie) != Bewertungsmodelle.Gattung.BANK
 
-    // Teilkennzahlen der Bilanz. Fehlen sie bei einer Firma ausserhalb der Finanzbranche, zaehlen sie in der Qualitaet
-    // neutral mit 50, damit Werte mit und ohne geladene Bilanz vergleichbar bleiben.
+    // Partial metrics of the balance sheet. If they are missing for a company outside the financial sector, they count as
+    // neutral with 50 in quality, so that securities with and without a loaded balance sheet stay comparable.
     val BILANZTEIL = listOf(Kennzahl.PIOTROSKI, Kennzahl.ALTMAN)
     private val BILANZ_GEWICHT = BILANZTEIL.sumOf { it.gewicht }
     private val QUALITAET_SONST = Kennzahl.entries.filter { it.bereich == Bereich.QUALITAET && it !in BILANZTEIL && it != Kennzahl.BILANZ }
 
-    // Gesamtpunktzahl aus den Punkten je Bereich: Schnitt nach den Gewichten, ein Bereich ohne Daten zaehlt mit 50.
-    // Auch fuer den Rueckblick-Test mit anderen Gewichten (FinderRueckblickMessung).
-    // [RM-24] Ein Bereich ohne Daten zaehlt nicht mehr als 50 mit: sein Gewicht faellt aus der Summe, die Punktzahl ist der Schnitt der
-    // Bereiche mit Daten. Die Abdeckung (Anteil der Gewichte mit Daten) zieht die Abweichung von 50 nur maessig zur Mitte: Faktor von
-    // ABDECKUNG_MIN bei null bis eins bei voller Abdeckung. Vorher zog der Fuellwert 50 die Abweichung im Verhaeltnis der Abdeckung
-    // zur Mitte, so dass Werte mit vielen Quellen (US-Werte mit Insider- und Leerverkaufsdaten) weiter nach oben und unten streuten.
+    // Total score from the points per area: average by the weights, an area without data counts as 50.
+    // Also for the backtest with other weights (FinderRueckblickMessung).
+    // [RM-24] An area without data no longer counts as 50: its weight is dropped from the sum, the score is the average of the
+    // areas with data. The coverage (share of the weights with data) pulls the deviation from 50 only moderately towards the middle: factor from
+    // ABDECKUNG_MIN at zero to one at full coverage. Before, the filler value 50 pulled the deviation in proportion to the coverage
+    // towards the middle, so that securities with many sources (US securities with insider and short sale data) spread further up and down.
     const val ABDECKUNG_MIN = 0.5
 
     fun gesamt(bereiche: Map<Bereich, Double?>, gewichte: Map<Bereich, Double>): Double {
@@ -289,14 +289,14 @@ object Aktienfinder {
         return 50.0 + (mittel - 50.0) * faktor
     }
 
-    // Kennzahlen, die nur der Einzelabruf liefert (er laeuft zuerst fuer die besten Werte). Sie zaehlen im Bereich erst,
-    // wenn sie fuer mindestens die Haelfte der Vergleichsgruppe vorliegen: sonst stuenden die Werte mit Einzelabruf
-    // gegen die Mediane der anderen Sieger, und allein das Nachladen verschoebe ihre Punkte und damit die Rangfolge.
-    // Bis dahin stehen sie in der aufgeklappten Zeile, ohne die Punktzahl zu bewegen.
+    // Metrics that only the individual fetch provides (it runs first for the best securities). They only count in the area
+    // if they are available for at least half of the comparison group: otherwise the securities with an individual fetch would be measured
+    // against the medians of the other winners, and reloading alone would shift their points and thus the ranking.
+    // Until then they appear in the expanded row without moving the score.
     val NUR_EINZELABRUF = setOf(Kennzahl.KUV, Kennzahl.EV_EBITDA, Kennzahl.MARGE, Kennzahl.SCHULDEN, Kennzahl.KURSZIEL)
     const val EINZELABRUF_ABDECKUNG = 0.5
 
-    // Welche der NUR_EINZELABRUF-Kennzahlen fuer diese Liste zaehlen.
+    // Which of the NUR_EINZELABRUF metrics count for this list.
     fun zaehlende(liste: List<Daten>): Set<Kennzahl> {
         if (liste.isEmpty()) return emptySet()
         fun anteil(kz: Kennzahl): Double {
@@ -316,14 +316,14 @@ object Aktienfinder {
         return NUR_EINZELABRUF.filterTo(HashSet()) { anteil(it) >= EINZELABRUF_ABDECKUNG }
     }
 
-    // Bewertet alle Werte der Liste. Die Mittel der Branchen und die Raenge des Kurstrends gelten innerhalb der Liste,
-    // deshalb immer das ganze geladene Universum uebergeben und erst danach filtern.
+    // Rates all securities of the list. The industry averages and the ranks of the price trend apply within the list,
+    // therefore always pass the whole loaded universe and filter only afterwards.
     fun bewerten(listeOhneListenScores: List<Daten>, gewichte: Map<Bereich, Double> = Bereich.entries.associateWith { it.gewicht.toDouble() }): List<Ergebnis> {
-        // [0.90] G-Score und QMJ-light brauchen den ganzen Markt (Mediane und Perzentile je Branche)
+        // [0.90] G-score and QMJ-light need the whole market (medians and percentiles per industry)
         val liste = Scores090.listenScores(listeOhneListenScores)
         val g = Bereich.entries.associateWith { (gewichte[it] ?: 0.0).coerceAtLeast(0.0) }
         val summe = g.values.sum().takeIf { it > 0 } ?: return emptyList()
-        // Mittel je Branche, sonst des ganzen Universums
+        // Average per industry, otherwise of the whole universe
         fun mittel(f: (Daten) -> Double?, grenze: Double): Map<String, Double?> {
             val alle = median(liste.mapNotNull(f), grenze = grenze)
             return liste.groupBy { it.branche }.mapValues { (_, l) -> median(l.mapNotNull(f), grenze = grenze) ?: alle }
@@ -333,13 +333,13 @@ object Aktienfinder {
         val mKbv = mittel({ it.kbv }, 50.0)
         val mKuv = mittel({ it.kuv }, 60.0)
         val mEv = mittel({ it.evEbitda }, 100.0)
-        // [RM-23] Branchenmedian der Marge mit Verlusten, sonst der des ganzen Universums
+        // [RM-23] Industry median of the margin with losses, otherwise that of the whole universe
         val mMarge: Map<String, Double?> = run {
             val alle = medianMitVerlusten(liste.mapNotNull { it.marge })
             liste.groupBy { it.branche }.mapValues { (_, l) -> medianMitVerlusten(l.mapNotNull { it.marge }) ?: alle }
         }
-        // [RM-20] Das Wachstum ueber fuenf Jahre (Einzelabruf) zaehlt erst, wenn es fuer die Haelfte der Liste vorliegt: sonst verschoebe das
-        // Nachladen der Einzelabrufe die Punkte von IM_KURS und damit die Rangfolge
+        // [RM-20] The growth over five years (individual fetch) only counts once it is available for half of the list: otherwise
+        // reloading the individual fetches would shift the points of IM_KURS and thus the ranking
         val fuenfZaehlt = liste.isNotEmpty() &&
             liste.count { it.werte[FinderVorlagen.Feld.GEWINN_FUENF]?.isFinite() == true }.toDouble() / liste.size >= EINZELABRUF_ABDECKUNG
         val zaehlend = zaehlende(liste)
@@ -359,13 +359,13 @@ object Aktienfinder {
             setze(Kennzahl.KGV_ERWARTET, relativ(d.kgvErwartet, mKgvE[b]), d.kgvErwartet, mKgvE[b])
             setze(Kennzahl.KBV, relativ(d.kbv, mKbv[b]), d.kbv, mKbv[b])
             val w = wachstum(d.gewinn, d.gewinnErwartet)
-            // Ersatz mit dem KGV der letzten zwoelf Monate: das erwartete KGV enthaelt das Wachstum schon (Damodaran)
+            // Substitute with the P/E of the last twelve months: the expected P/E already contains the growth (Damodaran)
             val peg = d.peg?.takeIf { it > 0 && it < 20 } ?: if (w != null && w > 1.0 && d.kgv != null && d.kgv > 0) d.kgv / w else null
             setze(Kennzahl.PEG, peg?.let { pegPunkte(it) }, peg)
-            // Was im Kurs steckt: noetiges Wachstum fuer das heutige KGV gegen das erwartete, dieses fuer zehn Jahre
-            // hoechstens 25 % pro Jahr (ein einzelnes Jahr mit Erholung ist kein Dauerzustand)
+            // What is priced in: necessary growth for today's P/E against the expected one, the latter for ten years
+            // at most 25 % per year (a single year of recovery is not a permanent state)
             val noetig = d.kgv?.let { ReverseDcf.wachstum(it, RENDITE, Bewertungsblick.zielKgv(mKgv[b]), JAHRE, d.dividende ?: 0.0) }?.takeIf { !it.ausserhalb }?.wachstum
-            // [RM-20] Erwartet wird ein Mittel aus dem Sprung auf das naechste Jahr und dem Wachstum je Jahr ueber fuenf Jahre (wo vorhanden)
+            // [RM-20] What is expected is an average of the jump to the next year and the growth per year over five years (where available)
             val erwartet = imKursErwartung(w, if (fuenfZaehlt) d.werte[FinderVorlagen.Feld.GEWINN_FUENF]?.takeIf { it.isFinite() } else null)
             if (noetig != null && erwartet != null) setze(Kennzahl.IM_KURS, imKursPunkte(noetig, erwartet), noetig, erwartet)
             val bilanzZaehlt = mitBilanz(b)
@@ -381,7 +381,7 @@ object Aktienfinder {
                 setze(Kennzahl.FCF_RENDITE, fcfRendite?.let { fcfRenditePunkte(it) }, fcfRendite)
             }
 
-            // Ohne Profil aus Gewinn und Buchwert; bei Hinterlegungsscheinen ist das unbrauchbar (HDFC Bank 61,7 % gegen 11,0 %)
+            // Without a profile from earnings and book value; for depositary receipts this is unusable (HDFC Bank 61.7 % against 11.0 %)
             val rendite = d.eigenkapitalRendite ?: Runde8cLogik.ekRenditeAusKennzahlen(d.gewinn, d.buchwert, d.land)
             setze(Kennzahl.RENDITE, rendite?.let { renditePunkte(it) }, rendite)
             setze(Kennzahl.WACHSTUM, w?.let { wachstumPunkte(it) }, w)
@@ -411,15 +411,15 @@ object Aktienfinder {
 
             setze(Kennzahl.JAHR, jahrRang[d.symbol], d.jahr)
             setze(Kennzahl.LINIE200, d.linie200?.let { liniePunkte(it) }, d.linie200)
-            // Ohne Gewicht: nur gerechnet, fuer Anzeige und Rueckblick-Test
+            // Without weight: only calculated, for display and backtest
             d.werte[FinderVorlagen.Feld.RSI]?.takeIf { it.isFinite() }?.let { setze(Kennzahl.RSI, rsiPunkte(it), it) }
             d.werte[FinderVorlagen.Feld.LINIE50]?.takeIf { it.isFinite() }?.let { setze(Kennzahl.LINIE50, liniePunkte(it), it) }
             setze(Kennzahl.INSIDER, d.insider?.let { insiderPunkte(it, d.insiderCluster) }, d.insider?.toDouble())
             setze(Kennzahl.LEER, d.leer?.takeIf { it >= 0 }?.let { leerPunkte(it, d.leerUs) }, d.leer)
             setze(Kennzahl.ERWAEHNUNGEN, d.erwaehnungen?.let { erwaehnungPunkte(it, d.erwaehnungenVorher) }, d.erwaehnungen?.toDouble(), d.erwaehnungenVorher?.toDouble())
 
-            // Doppelzaehlung zwischen QUALITAET (MARGE, RENDITE) und MARKTMACHT (PREIS_*, BESTAENDIG) mildern:
-            // liegen die ueberlappenden Marktmacht-Bausteine vor, zaehlen MARGE bzw. RENDITE in QUALITAET mit halbem Gewicht.
+            // Mitigate double counting between QUALITAET (MARGE, RENDITE) and MARKTMACHT (PREIS_*, BESTAENDIG):
+            // if the overlapping market power building blocks are available, MARGE and RENDITE count in QUALITAET with half weight.
             val hatPreisMacht = Kennzahl.PREIS_BRUTTO in k || Kennzahl.PREIS_BETRIEB in k
             val hatBestaendig = Kennzahl.BESTAENDIG in k
             fun gewicht(kz: Kennzahl): Double = when {
@@ -427,16 +427,16 @@ object Aktienfinder {
                 kz == Kennzahl.RENDITE && hatBestaendig -> kz.gewicht * 0.5
                 else -> kz.gewicht
             }
-            // Fehlende Bilanzteile in der Qualitaet neutral, sofern der Bereich ueberhaupt Daten hat
+            // Missing balance sheet parts in quality neutral, provided the area has any data at all
             val neutral = if (bilanzZaehlt && Kennzahl.BILANZ !in k && k.keys.any { it.bereich == Bereich.QUALITAET && zaehlt(it) }) BILANZTEIL.filter { it !in k } else emptyList()
-            // Kennzahlen ohne Gewicht zaehlen nicht zum Bereich
+            // Metrics without weight do not count towards the area
             val teile = Bereich.entries.associateWith { br -> k.keys.filter { it.bereich == br && it.gewicht > 0 && zaehlt(it) } + neutral.filter { it.bereich == br } }
             val bereiche = Bereich.entries.associateWith { br ->
                 val l = teile.getValue(br)
                 if (l.isEmpty()) null else l.sumOf { gewicht(it) * (k[it] ?: 50.0) } / l.sumOf { gewicht(it) }
             }
             val gesamt = gesamt(bereiche, g)
-            // Datenlage: ein Bereich mit Daten zaehlt voll; in der Qualitaet zaehlt die Bilanz mit ihrem Anteil (3 von 7)
+            // Data situation: an area with data counts fully; in quality the balance sheet counts with its share (3 of 7)
             fun anteil(br: Bereich): Double = when {
                 bereiche[br] == null -> 0.0
                 br != Bereich.QUALITAET || !bilanzZaehlt -> 1.0
@@ -447,10 +447,10 @@ object Aktienfinder {
                 }
             }
             val abdeckung = Bereich.entries.sumOf { g.getValue(it) * anteil(it) } / summe
-            // [RM-24] Die Beitraege summieren sich zur Abweichung der Gesamtpunktzahl von 50: Gewichte nur der Bereiche mit Daten, mal Abdeckungsfaktor
+            // [RM-24] The contributions add up to the deviation of the total score from 50: weights only of the areas with data, times coverage factor
             val summeDa = Bereich.entries.filter { g.getValue(it) > 0.0 && bereiche[it] != null }.sumOf { g.getValue(it) }
             val skala = if (summeDa > 0.0) summe / summeDa * (ABDECKUNG_MIN + (1.0 - ABDECKUNG_MIN) * summeDa / summe) else 1.0
-            // Anteil jeder Kennzahl an der Abweichung von 50: Gewicht des Bereichs mal Anteil der Kennzahl darin
+            // Share of each metric in the deviation from 50: weight of the area times share of the metric within it
             fun grundVon(kz: Kennzahl, p: Double): Grund {
                 val beitrag = (p - 50.0) * g.getValue(kz.bereich) / summe * gewicht(kz) / teile.getValue(kz.bereich).sumOf { gewicht(it) } * skala
                 val (wert, vergleich) = werte.getValue(kz)
@@ -460,8 +460,8 @@ object Aktienfinder {
                 if (kz.gewicht <= 0.0 || !zaehlt(kz) || abs(p - 50.0) < GRUND_MINDEST) return@mapNotNull null
                 grundVon(kz, p).takeIf { it.beitrag != 0.0 }
             }.sortedByDescending { abs(it.beitrag) }.take(3).let { drei ->
-                // Banken und Versicherer bewertet man nach dem Kurs-Buchwert-Verhaeltnis: es steht in der Zeile, mit
-                // demselben Wert wie auf der Wertpapierseite, auch wenn andere Gruende mehr Gewicht haben
+                // Banks and insurers are valued by the price-to-book ratio: it is shown in the row, with
+                // the same value as on the security page, even if other reasons have more weight
                 val kbvP = k[Kennzahl.KBV]
                 if (kbvP == null || !Runde14z.kbvImmerNennen(b, drei.any { it.kennzahl == Kennzahl.KBV }) || Kennzahl.KBV.gewicht <= 0.0 || !zaehlt(Kennzahl.KBV)) drei
                 else (drei.take(2) + grundVon(Kennzahl.KBV, kbvP)).sortedByDescending { abs(it.beitrag) }
@@ -473,14 +473,14 @@ object Aktienfinder {
                 bereiche[Bereich.BEWERTUNG]!! <= TEUER_BIS -> Einordnung.TEUER
                 else -> Einordnung.FAIR
             }
-            // Warnzeichen der Bilanz ziehen Punkte ab, damit gewarnte Werte nicht oben stehen (FinderScores.nachAbzug)
+            // Warning signs of the balance sheet deduct points, so that warned securities are not at the top (FinderScores.nachAbzug)
             val warnungen = FinderScores.warnungen(d)
             val nach = FinderScores.nachAbzug(gesamt, warnungen)
             Ergebnis(d, nach, bereiche, einordnung, gruende, abdeckung, k, roh = gesamt, abzug = gesamt - nach, warnungen = warnungen)
         }
     }
 
-    // Groessenklassen nach Boersenwert in Euro: klein unter 2 Mrd., mittel bis 10 Mrd., gross darueber.
+    // Size classes by market capitalization in euros: small below 2 bn, mid up to 10 bn, large above.
     enum class Groesse { KLEIN, MITTEL, GROSS }
 
     fun groesse(boersenwert: Double?): Groesse? = when {
@@ -490,19 +490,19 @@ object Aktienfinder {
         else -> Groesse.GROSS
     }
 
-    // Wonach die Liste sortiert: Gesamtpunktzahl, ein Bereich, Dividende oder Boersenwert (jeweils absteigend).
+    // What the list is sorted by: total score, an area, dividend or market capitalization (each descending).
     sealed interface Sortierung {
         data object Gesamt : Sortierung
         data class Teil(val bereich: Bereich) : Sortierung
         data object Dividende : Sortierung
         data object Boersenwert : Sortierung
-        // Nach einem Feld der Vorlagen (5.94); Werte ohne Angabe ans Ende
+        // By a field of the templates (5.94); securities without a value go to the end
         data class NachFeld(val feld: FinderVorlagen.Feld, val aufsteigend: Boolean = false) : Sortierung
-        // [0.78] Nach der Rangsumme ueber mehrere Felder, kleinste Summe zuerst; Werte ohne alle Felder ans Ende
+        // [0.78] By the sum of ranks over several fields, smallest sum first; securities without all fields go to the end
         data class Rang(val felder: List<FinderRaster.Rangfeld>) : Sortierung
-        // Anteil des Werts am gewaehlten ETF (nur in der Grundmenge Bestaende eines ETFs)
+        // Share of the security in the selected ETF (only for the base set holdings of an ETF)
         data object EtfAnteil : Sortierung
-        // Nach einem der weiteren Scores (FinderScores); Werte ohne den Score ans Ende
+        // By one of the further scores (FinderScores); securities without the score go to the end
         data class Score(val art: FinderScores.Art) : Sortierung
     }
 
@@ -511,35 +511,35 @@ object Aktienfinder {
         val land: String? = null,
         val region: String? = null,
         val groesse: Groesse? = null,
-        // Mindestdividende in Prozent
+        // Minimum dividend in percent
         val dividende: Double? = null,
         val einordnung: Einordnung? = null,
-        // Mindestpunktzahl in dem Bereich, nach dem sortiert wird (sonst gesamt)
+        // Minimum score in the area that is sorted by (otherwise total)
         val mindest: Double = 0.0,
-        // Nur Werte mit gruener Bilanzampel
+        // Only securities with a green balance sheet traffic light
         val solideBilanz: Boolean = false,
-        // Werte mit einem Warnzeichen (Altman, Beneish, Piotroski) ausblenden
+        // Hide securities with a warning sign (Altman, Beneish, Piotroski)
         val ohneWarnung: Boolean = false,
-        // Harte Grenzen und die Vorlage, aus der sie stammen (5.94)
+        // Hard limits and the template they come from (5.94)
         val grenzen: List<FinderVorlagen.Grenze> = emptyList(),
         val vorlage: String? = null,
     )
 
-    // Filtern und sortieren; region bildet das Land ueber regionVon auf einen Regionsschluessel ab.
-    // Mit Grenzen stehen geprueft passende Werte vor denen, die noch auf den Einzelabruf oder die Tageskurse warten.
+    // Filter and sort; region maps the country via regionVon to a region key.
+    // With limits, securities verified as matching come before those still waiting for the individual fetch or the daily prices.
     fun auswahl(
         liste: List<Ergebnis>, f: Filter, s: Sortierung, jetzt: Long = System.currentTimeMillis(), regionVon: (String) -> String = { it },
     ): List<Ergebnis> = auswahlGeprueft(liste, f, s, jetzt, regionVon).liste
 
-    // Die Auswahl mit dem Pruefergebnis je Wert (leer ohne Grenzen und Vorlage).
-    // treffer enthaelt nur sicher gepruefte Werte (ohne OFFEN); offen die noch wartenden Werte fuer das Nachladen.
+    // The selection with the check result per security (empty without limits and template).
+    // treffer contains only securities checked for certain (without OFFEN); offen the securities still waiting for reloading.
     class Auswahl(val liste: List<Ergebnis>, val pruefung: Map<String, FinderVorlagen.Pruefung>) {
         val treffer: List<Ergebnis> get() = if (pruefung.isEmpty()) liste else liste.filter { pruefung[it.symbol] == FinderVorlagen.Pruefung.JA }
         val offen: List<Ergebnis> get() = if (pruefung.isEmpty()) emptyList() else liste.filter { pruefung[it.symbol] == FinderVorlagen.Pruefung.OFFEN }
     }
 
-    // [0.78] Erst die einfachen Filter, dann die Grenzen und Regeln der Vorlage unter den uebrigen Werten: Anteilsgrenzen,
-    // Spitze und Rangsumme beziehen sich so auf den gefilterten Markt (FinderRaster).
+    // [0.78] First the simple filters, then the limits and rules of the template among the remaining securities: share limits,
+    // top and sum of ranks thus refer to the filtered market (FinderRaster).
     fun auswahlGeprueft(
         liste: List<Ergebnis>, f: Filter, s: Sortierung, jetzt: Long = System.currentTimeMillis(), regionVon: (String) -> String = { it },
     ): Auswahl {
@@ -550,7 +550,7 @@ object Aktienfinder {
                 (f.land == null || d.land == f.land) &&
                 (f.region == null || regionVon(d.land) == f.region) &&
                 (f.groesse == null || groesse(d.boersenwert) == f.groesse) &&
-                (f.dividende == null || Math.round((d.dividende ?: 0.0) * 10.0) / 10.0 >= f.dividende) && // [3011] gerundet wie angezeigt (eine Nachkommastelle)
+                (f.dividende == null || Math.round((d.dividende ?: 0.0) * 10.0) / 10.0 >= f.dividende) && // [3011] rounded as displayed (one decimal place)
                 (f.einordnung == null || e.einordnung == f.einordnung) &&
                 (!f.solideBilanz || d.bilanz == Bewertungsblick.Ampel.GRUEN) &&
                 (!f.ohneWarnung || e.warnungen.isEmpty()) &&
@@ -581,8 +581,8 @@ object Aktienfinder {
         )
     }
 
-    // Reihenfolge halten, waehrend Daten eintreffen: bekannte Werte an ihrem alten Platz, neu passende hinten an.
-    // Werte, die nicht mehr passen, fallen heraus.
+    // Keep the order while data arrives: known securities at their old place, newly matching ones appended at the back.
+    // Securities that no longer match drop out.
     fun ordnungHalten(neu: List<Ergebnis>, alt: List<String>): List<Ergebnis> {
         val nach = neu.associateBy { it.symbol }
         val vorne = alt.mapNotNull { nach[it] }
@@ -590,17 +590,17 @@ object Aktienfinder {
         return vorne + neu.filter { it.symbol !in dabei }
     }
 
-    // Werte, deren Bilanz noch fehlt, die besten zuerst; Banken und Versicherungen brauchen keine.
+    // Securities whose balance sheet is still missing, the best first; banks and insurers do not need one.
     fun fuerBilanz(liste: List<Ergebnis>, vorhanden: (String) -> Boolean): List<String> =
         liste.filter { mitBilanz(it.daten.branche) && !vorhanden(it.symbol) }.sortedByDescending { it.gesamt }.map { it.symbol }
 
-    // Kandidaten fuer die Einzelabrufe: die besten n nach Gesamtpunktzahl, die noch keine Details haben.
+    // Candidates for the individual fetches: the best n by total score that do not have details yet.
     fun fuerDetails(liste: List<Ergebnis>, n: Int): List<String> =
         liste.filter { !it.daten.mitDetails }.sortedByDescending { it.gesamt }.take(n).map { it.symbol }
 
-    // Insider-Trend fuer den Finder: bei weniger als drei Personen zur Mitte gezogen (eine Person zaehlt ein Drittel).
+    // Insider trend for the finder: pulled towards the middle with fewer than three persons (one person counts a third).
     fun insiderWert(e: InsiderTrend.Ergebnis): Int = Math.round(e.wert * minOf(1.0, (e.kaeufer + e.verkaeufer) / 3.0)).toInt()
 
-    // Die Note der Analysten steht bei Yahoo als Text wie „2.3 - Buy“; die Zahl davor, sonst null.
+    // Yahoo gives the analyst rating as text like „2.3 - Buy“; the number before it, otherwise null.
     fun noteAusText(text: String): Double? = text.trim().substringBefore(' ').replace(',', '.').toDoubleOrNull()?.takeIf { it in 1.0..5.0 }
 }

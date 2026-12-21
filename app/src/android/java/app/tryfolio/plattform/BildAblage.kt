@@ -20,10 +20,10 @@ import app.tryfolio.engine.BildVorschauLogik
 import app.tryfolio.engine.BildWeiter
 import java.io.File
 
-// Ablage fuer die Bildvorschau (ui/BildVorschau.kt): speichern ueber den Dateidialog des Systems, weiter teilt dieselbe Datei ueber
-// den Teilen-Dialog von Android. Geteilt wird eine Kopie der gespeicherten Bytes im Unterordner "geteilt" des Caches ueber den
-// FileProvider der App (Authority applicationId + ".bilder") mit Leserecht; alte Kopien werden vorher geloescht. Es gibt kein
-// Berechtigungsfenster. fertig bekommt Dateiname und Ort, bei Misserfolg ort null; ein Abbruch im Dateidialog meldet nichts.
+// Storage for the image preview (ui/BildVorschau.kt): speichern saves via the system file dialog, weiter shares the same file via
+// the Android share dialog. A copy of the saved bytes in the subfolder "geteilt" of the cache is shared through the
+// app's FileProvider (authority applicationId + ".bilder") with read permission; old copies are deleted first. There is no
+// permission window. fertig receives file name and location, on failure location null; a cancel in the file dialog reports nothing.
 @Composable
 fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname: String, ort: String?) -> Unit): BildAblage {
     val context = LocalContext.current
@@ -43,7 +43,7 @@ fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname
             ende(name, BildVorschauLogik.ortAusDokumentId(id))
         } else ende(name, null)
     }
-    // Bytes ueber den Teilen-Dialog von Android senden (Kopie im Cache-Ordner "geteilt", Leserecht ueber den FileProvider)
+    // Send bytes via the Android share dialog (copy in the cache folder "geteilt", read permission via the FileProvider)
     fun senden(b: ByteArray, dateiname: String) {
         runCatching {
             val ordner = File(context.cacheDir, "geteilt")
@@ -66,7 +66,7 @@ fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname
     return remember(context, mime) {
         BildAblage(
             speichern = { n ->
-                // Kopien des letzten Exports verfallen mit dem naechsten
+                // Copies of the last export expire with the next one
                 runCatching { File(context.cacheDir, "geteilt").listFiles()?.forEach { it.delete() } }
                 name = n
                 launcher.launch(n)

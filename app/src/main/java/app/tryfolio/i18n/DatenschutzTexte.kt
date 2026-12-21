@@ -1,13 +1,13 @@
 package app.tryfolio.i18n
 
-// Texte der Datenschutzseite (ui/DatenschutzScreen.kt). Ein Schluessel je Text, Absaetze eines Textes mit | getrennt.
+// Texts of the privacy page (ui/DatenschutzScreen.kt). One key per text, paragraphs of a text separated by |.
 internal object DatenschutzTexte {
 
     fun text(deutsch: Boolean, key: String): String = (if (deutsch) DE else EN)[key] ?: ""
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Abschnitte in Reihenfolge der Seite
+    // Sections in the order of the page
     val ABSCHNITTE = listOf("geraet", "abrufe", "personen", "recht")
 
     private val DE = mapOf(

@@ -6,7 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Durchbrueche: aeltere Treffer als „Zuletzt“ und Routine-Finanzmeldungen bei den Wirtschaftsthemen.
+// Breakthroughs: older matches as „Zuletzt“ (recently) and routine financial news in the economic themes.
 class Fassung079DurchbruecheZuletztTest {
 
     private val jetzt = 1_794_000_000_000L
@@ -25,17 +25,17 @@ class Fassung079DurchbruecheZuletztTest {
         roh("solar", t1, 20, 1), roh("solar", t2, 60, 2), roh("solar", t3, 120, 3), roh("solar", t4, 200, 4), roh("solar", t5, 400, 5),
     )
 
-    // 1. Zuletzt: bis 365 Tage, hoechstens drei je Thema, neueste zuerst
+    // 1. Zuletzt: up to 365 days, at most three per theme, newest first
 
     @Test
     fun aeltereTrefferLandenInZuletzt() {
-        // Die enge Auswahl behaelt davon nichts
+        // The narrow selection keeps none of it
         assertTrue(Durchbrueche.filtern(solarAlt(), jetzt).isEmpty())
         val z = Durchbrueche.aeltere(solarAlt(), jetzt, emptyList())
         assertEquals(listOf(t1, t2, t3), z.map { it.titel })
         assertTrue(z.all { it.thema == "solar" })
         assertTrue(z.all { jetzt - it.zeit <= Durchbrueche.ZULETZT_TAGE * tag && jetzt - it.zeit >= Durchbrueche.TAGE * tag })
-        // Zwei aeltere ergeben zwei Zeilen, auch das Alter von einem Jahr zaehlt noch nicht
+        // Two older ones give two rows, even the age of one year does not count yet
         assertEquals(2, Durchbrueche.aeltere(solarAlt().take(2), jetzt, emptyList()).size)
         assertTrue(Durchbrueche.aeltere(listOf(solarAlt().last()), jetzt, emptyList()).isEmpty())
     }
@@ -55,7 +55,7 @@ class Fassung079DurchbruecheZuletztTest {
     fun neueVerdraengenNichtsUndDublettenFallenWeg() {
         val neu = Durchbrueche.filtern(listOf(roh("solar", t1, 2, 1)), jetzt)
         assertEquals(1, neu.size)
-        // Dieselbe Geschichte als alter Treffer steht nicht noch einmal unter Zuletzt
+        // The same story as an old match is not listed again under Zuletzt
         val alt = Durchbrueche.aeltere(listOf(roh("solar", t1, 300, 7), roh("solar", t2, 60, 2), roh("solar", t3, 120, 3)), jetzt, neu)
         assertEquals(listOf(t2, t3), alt.map { it.titel })
         val alle = (neu + alt).sortedByDescending { it.zeit }
@@ -70,7 +70,7 @@ class Fassung079DurchbruecheZuletztTest {
         val liste = listOf(m(1, 20), m(2, 40), m(3, 60), m(4, 80), m(5, 400), m(6, 5))
         val z = Durchbrueche.zuletzt(liste, jetzt)["solar"]!!
         assertEquals(listOf("Titel 1", "Titel 2", "Titel 3"), z.map { it.titel })
-        // Frische Meldungen gehoeren nicht dazu
+        // Fresh items do not belong to it
         assertTrue(z.none { it.titel == "Titel 6" })
         assertEquals(listOf("Titel 6"), Durchbrueche.gruppieren(liste, jetzt).single().meldungen.map { it.titel })
     }
@@ -85,7 +85,7 @@ class Fassung079DurchbruecheZuletztTest {
         assertEquals(Durchbrueche.THEMEN.map { it.id }.toSet(), bloecke.map { it.thema.id }.toSet())
         val zeilen = TrendListe.zeilen(emptyMap(), emptyMap(), bloecke)
         assertEquals(0, zeilen.sumOf { it.neu })
-        // Ohne aeltere Treffer bleibt der Block leer
+        // Without older matches the block stays empty
         assertTrue(bloecke.first { it.thema.id == "cyber" }.zuletzt.isEmpty())
     }
 
@@ -115,13 +115,13 @@ class Fassung079DurchbruecheZuletztTest {
         assertEquals(listOf(2026, 11, 6), listOf(h.jahr, h.monat, h.tag))
         val schalt = Durchbrueche.datum(20_512L * tag)
         assertEquals(listOf(2026, 2, 28), listOf(schalt.jahr, schalt.monat, schalt.tag))
-        // Gleiches Kalenderjahr mit Tag, aelteres Jahr nur Monat und Jahr
+        // Same calendar year with day, an older year only month and year
         assertTrue(Durchbrueche.datumMitTag(jetzt, jetzt))
         assertTrue(Durchbrueche.datumMitTag(jetzt - 30 * tag, jetzt) == (Durchbrueche.datum(jetzt - 30 * tag).jahr == Durchbrueche.datum(jetzt).jahr))
         assertFalse(Durchbrueche.datumMitTag(jetzt - 400 * tag, jetzt))
     }
 
-    // 2. Banken: nur Neuerungen, Routine-Finanzmeldungen fallen bei Wirtschaftsthemen heraus
+    // 2. Banks: only innovations, routine financial news is dropped from economic themes
 
     private fun bank(titel: String, quelle: String = "Reuters") = Durchbrueche.Roh("banken", titel, "https://example.org/b", jetzt - tag, quelle)
 
@@ -136,7 +136,7 @@ class Fassung079DurchbruecheZuletztTest {
         routine.forEach { assertTrue(it, Durchbrueche.filtern(listOf(bank(it)), jetzt).isEmpty()) }
         val echt = Durchbrueche.filtern(listOf(bank("ECB approves launch of digital euro pilot")), jetzt)
         assertEquals(listOf("banken"), echt.map { it.thema })
-        // Das blanke Wort Bank gehoert nicht mehr zum Thema
+        // The bare word Bank no longer belongs to the theme
         val t = Durchbrueche.thema("banken")!!
         assertFalse(t.muster.containsMatchIn("Bank of England"))
         assertFalse(Durchbrueche.suchbegriff(t, false).contains(" OR bank"))
@@ -148,7 +148,7 @@ class Fassung079DurchbruecheZuletztTest {
         val titel = "FDA approves first drug to treat rare disease in a quarter of patients"
         val medizin = Durchbrueche.Roh("medizin", titel, "https://example.org/m", jetzt - tag, "Reuters")
         assertEquals(listOf("medizin"), Durchbrueche.filtern(listOf(medizin), jetzt).map { it.thema })
-        // Dieselbe Formulierung bei einem Wirtschaftsthema faellt heraus
+        // The same wording in an economic theme is dropped
         val industrie = Durchbrueche.Roh("industrie", "World's first 3D printing plant doubles output in a quarter", "https://example.org/i", jetzt - tag, "Reuters")
         assertTrue(Durchbrueche.filtern(listOf(industrie), jetzt).isEmpty())
     }

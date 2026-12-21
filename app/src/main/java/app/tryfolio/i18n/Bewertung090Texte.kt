@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte 0.90 zu den neuen Bewertungsmodellen (engine/Bewertungsmodelle090.kt): Modelle der Zusatzliste (m., e., r., q., ni., a., g. wie in
-// Bewertungsmodelle085Texte), DCF im Detail, Szenario-DCF, Bank-Kennzahlen, Kiyohara-Net-Cash und EV/(EBITDA minus Capex). Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts 0.90 on the new valuation models (engine/Bewertungsmodelle090.kt): models of the additional list (m., e., r., q., ni., a., g. as in
+// Bewertungsmodelle085Texte), DCF in detail, scenario DCF, bank metrics, Kiyohara net cash and EV/(EBITDA minus Capex). One key per text,
+// placeholders {0}, {1}; the test compares both languages.
 internal object Bewertung090Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,13 +17,13 @@ internal object Bewertung090Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Die Schluessel, die Bewertungsmodelle085Texte mit uebernimmt (Modelle, Annahmen, Gruende): jedes Modell der Liste braucht dort seine Texte
+    // The keys that Bewertungsmodelle085Texte also takes over (models, assumptions, reasons): every model of the list needs its texts there
     private val PRAEFIXE085 = listOf("m.", "e.", "r.", "q.", "a.", "g.", "ni.")
 
     fun fuer085(deutsch: Boolean): Map<String, String> = (if (deutsch) DE else EN).filterKeys { k -> PRAEFIXE085.any { k.startsWith(it) } }
 
     private val DE = mapOf(
-        // ---- Modelle
+        // ---- Models
         "m.EXCESS_RETURN" to "Excess Return (Bank)",
         "m.EV_EBITDA_HISTORIE" to "EV/EBITDA gegen eigene Historie",
         "m.JUSTIFIED_PB" to "Gerechtfertigtes KBV (Bank)",
@@ -55,7 +55,7 @@ internal object Bewertung090Texte {
         "ersetzt.RESIDUAL" to "Bei Banken und Versicherern zählt der Excess Return statt dieses Modells in die Spanne. Beide gehören zur selben Modellfamilie und würden sonst doppelt zählen. Dieser Wert steht als Nebenwert da.",
         "ersetzt.DCF" to "Bei Immobiliengesellschaften zählt das AFFO-Modell statt dieses Modells in die Spanne. Dieser Wert steht als Nebenwert da.",
         "nebenwert" to "Nebenwert",
-        // ---- Annahmen
+        // ---- Assumptions
         "a.BUCHWERT_JE_AKTIE" to "Buchwert je Aktie",
         "a.BUCHWERT_BEREINIGT" to "Buchwert ohne AOCI je Aktie",
         "a.AOCI_JE_AKTIE" to "AOCI je Aktie",
@@ -71,7 +71,7 @@ internal object Bewertung090Texte {
         "leasing.0" to "nicht in den Schulden enthalten",
         "g.KEIN_AOCI" to "fehlt: Eigenkapitaleffekt ohne Gewinnrücklage (AOCI) bei der Quelle",
         "g.KEIN_EBITDA" to "fehlt: positives EBITDA",
-        // ---- DCF im Detail
+        // ---- DCF in detail
         "dcf.titel" to "DCF im Detail",
         "dcf.unter.kgv" to "Endwert {0} % vom Barwert, Exit-KGV {1}×",
         "dcf.unter" to "Endwert {0} % vom Barwert",
@@ -97,12 +97,12 @@ internal object Bewertung090Texte {
         "dcf.rone.ZU_HOCH" to "Das implizite RONE liegt über 50 %. Das Dauerwachstum verlangt eine kaum erreichbare Rendite auf neue Investitionen.",
         "dcf.rone.UNTER_KAPITALKOSTEN" to "Das implizite RONE liegt unter den Eigenkapitalkosten. Dieses Wachstum würde Wert vernichten.",
         "dcf.idw" to "Zum Vergleich: Die deutsche Bewertungspraxis (IDW, Fachausschuss FAUB, 12.10.2026) empfiehlt eine Marktrisikoprämie von 4,50 bis 6,00 % vor und 4,00 bis 5,25 % nach persönlichen Steuern. Die App rechnet mit {0} %.",
-        // ---- Szenario-DCF
+        // ---- Scenario DCF
         "sz.titel" to "Szenario-DCF",
         "sz.wert" to "{0} bis {1}",
         "sz.hint" to "Bär {0}, Basis {1}, Bulle {2}. Wachstum plus und minus {3} Punkte, zählt nicht in die Spanne.",
         "sz.info" to "Dasselbe DCF mit dem Wachstum der ersten fünf Jahre um {0} Punkte niedriger (Bär) und höher (Bulle). Die Basis ist der DCF-Wert. Die Streuung ist eine eigene Wahl der App, es gibt keine Wahrscheinlichkeiten. Die Bandbreite zählt nicht in die Spanne.",
-        // ---- Bank-Kennzahlen
+        // ---- Bank metrics
         "bk.ptbv.titel" to "P/TBV gegen ROTCE",
         "bk.ptbv.wert" to "{0}× bei {1} %",
         "bk.ptbv.hint" to "Eigenkapitalkosten {0} %",
@@ -132,7 +132,7 @@ internal object Bewertung090Texte {
         "set.bazin.titel" to "Zielrendite Bazin-Preisdach",
         "set.bazin.unter" to "Preisdach gleich mittlere Dividende durch diese Rendite. 6 % ist Standard.",
         "cx.info" to "Unternehmenswert (Börsenwert plus Schulden minus Kasse) durch EBITDA minus Investitionen in Anlagen, aus dem letzten Abschluss. Bei Versorgern, Telekom und Industrie bleibt vom EBITDA nach den Investitionen oft wenig übrig, dann zeigt das Vielfache mehr als EV/EBITDA.",
-        // ---- Paket 4 und 5: Modelle
+        // ---- Package 4 and 5: models
         "m.FORWARD_KGV" to "Forward-KGV",
         "m.TOTAL_PAYOUT" to "Total Payout (Dividende und Rückkäufe)",
         "m.WEISS" to "Dividendenrendite-Theorie (Weiss)",
@@ -194,7 +194,7 @@ internal object Bewertung090Texte {
         "zuwenig.nebenwert" to "Nebenwert, zählt nicht",
         "nebenwertNeutral" to "Dieser Wert steht als Nebenwert da und zählt nicht in die Spanne.",
         "ersetzt.GORDON" to "Das Total-Payout-Modell zählt statt dieses Modells in die Spanne, weil die Rückkäufe die Dividende übersteigen. Beide rechnen mit derselben Dividende und würden sonst doppelt zählen. Dieser Wert steht als Nebenwert da.",
-        // ---- Paket 4 und 5: Annahmen und Gründe
+        // ---- Package 4 and 5: assumptions and reasons
         "a.SBC_ABZUG" to "Aktienvergütung vom Cashflow abgezogen",
         "a.GEWINN_ERWARTET" to "Erwarteter Gewinn je Aktie",
         "a.KGV_ERWARTET" to "Erwartetes KGV",
@@ -215,7 +215,7 @@ internal object Bewertung090Texte {
         "g.AUSSCHUETTUNG_AUSSERHALB" to "Ausschüttung außerhalb der Grenzen des Modells",
         "g.KEIN_WACHSTUM" to "fehlt: positives Wachstum",
         "g.ZU_WENIG_JAHRE_SIEBEN" to "fehlt: mindestens sieben Jahre Daten",
-        // ---- Paket 4 und 5: Zeilen unter den Modellen
+        // ---- Package 4 and 5: lines below the models
         "re.titel" to "Erwartete Rendite",
         "re.wert" to "{0} % im Jahr",
         "re.hint" to "Fünf Jahre halten, Gewinnwachstum {0} % ({1}), Verkauf zum KGV {2}",

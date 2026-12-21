@@ -12,18 +12,18 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
-// Bestandslisten von UCITS-ETFs (iShares, Vanguard, Xtrackers) als CSV. Die Kopfzeile wird gesucht (iShares setzt einen
-// Vorspann mit Fondsname und Stichtag davor), die Spalten ordnet das Schema assets/import/schema-etf.json zu. Das Ergebnis speist
-// die Rueckwaertssuche (EtfRueckwaerts), eigene Daten haben dort Vorrang vor der mitgelieferten Datei.
+// Holdings lists of UCITS ETFs (iShares, Vanguard, Xtrackers) as CSV. The header line is searched for (iShares puts a
+// preamble with fund name and reference date before it), the columns are assigned by the schema assets/import/schema-etf.json. The result feeds
+// the reverse search (EtfRueckwaerts), own data take precedence there over the shipped file.
 object ImportEtf {
     const val FORMAT = "etf"
 
     class Position(val ticker: String, val name: String, val isin: String, val gewicht: Double, val sektor: String = "", val land: String = "")
 
-    // etf: Kuerzel des ETFs in der App (vom Nutzer bestaetigt), stand: Tag der Liste (JJJJ-MM-TT) oder leer
+    // etf: symbol of the ETF in the app (confirmed by the user), stand: day of the list (JJJJ-MM-TT) or empty
     class Bestand(val etf: String, val name: String, val anbieter: String, val stand: String, val positionen: List<Position>, val uebersprungen: Int)
 
-    // Vorschau vor dem Speichern: erkannte Voreinstellung, Spalten, Kopf des Vorspanns und die ersten Zeilen
+    // Preview before saving: detected preset, columns, head of the preamble and the first rows
     class Vorschau(val zuordnung: ImportKern.Zuordnung, val tabelle: ImportKern.Tabelle, val fondsname: String, val stand: String, val anbieter: String)
 
     private val SCHLUSSEL_STAND = setOf("fundholdingsasof", "holdingsasof", "asof", "fondsbestaendeper", "bestaendeper", "stichtag", "datum", "date")
@@ -42,7 +42,7 @@ object ImportEtf {
         return Vorschau(z, t, name, stand, z.voreinstellung?.name.orEmpty())
     }
 
-    // Bestand lesen. etf ist das Kuerzel, unter dem die Liste gilt. Zeilen mit unlesbarem Gewicht werden als Fehler gemeldet.
+    // Read holdings. etf is the symbol under which the list applies. Lines with an unreadable weight are reported as errors.
     fun lesen(v: Vorschau, etf: String, anzeigename: String): ImportKern.Ergebnis<Bestand> {
         val z = v.zuordnung
         val dk = ImportKern.dezimalKomma(v.tabelle, z, listOf("gewicht"))
@@ -52,7 +52,7 @@ object ImportEtf {
         val mindest = maxOf(2, z.kopfNamen.count { it.isNotBlank() } / 2)
         val zeilen = ImportKern.datenzeilen(v.tabelle, z)
         for (r in zeilen) {
-            // Fusszeilen (Hinweise unter der Liste) haben kaum Felder und zaehlen nicht als Fehler
+            // Footer lines (notes below the list) have hardly any fields and do not count as errors
             if (r.felder.count { it.isNotBlank() } < mindest) { uebersprungen++; continue }
             val klasse = z.wert(r, "anlageklasse").lowercase()
             if (klasse.isNotEmpty() && KEIN_WERTPAPIER.any { it in klasse }) { uebersprungen++; continue }
@@ -66,7 +66,7 @@ object ImportEtf {
             val ticker = ImportKern.kennung(z.wert(r, "ticker")).takeIf { it != "-" }.orEmpty()
             roh += Position(ticker, name, isin, g, z.wert(r, "sektor"), z.wert(r, "land"))
         }
-        // Anteile als Bruchteile (Summe um 1): in Prozent umrechnen
+        // Shares as fractions (sum around 1): convert to percent
         val summe = roh.sumOf { it.gewicht }
         val faktor = if (summe in 0.5..1.5 || (v.anbieter == "Xtrackers" && roh.isNotEmpty() && roh.maxOf { it.gewicht } <= 1.0)) 100.0 else 1.0
         val pos = roh.map { if (faktor == 1.0) it else Position(it.ticker, it.name, it.isin, it.gewicht * faktor, it.sektor, it.land) }
@@ -74,10 +74,10 @@ object ImportEtf {
         return ImportKern.Ergebnis(bestand, fehler, zeilen.size)
     }
 
-    // Kuerzel aus dem Dateinamen: IVV_holdings.csv wird IVV, EUNL-holdings-20261120.csv wird EUNL
+    // Symbol from the file name: IVV_holdings.csv becomes IVV, EUNL-holdings-20261120.csv becomes EUNL
     fun kuerzelAusName(datei: String): String = ImportKern.kuerzelAusName(datei)
 
-    // ------------------------------------------------------------ Speicherform
+    // ------------------------------------------------------------ Storage form
 
     fun kodieren(b: Bestand): String = buildJsonObject {
         put("etf", b.etf); put("name", b.name); put("anbieter", b.anbieter); put("stand", b.stand); put("uebersprungen", b.uebersprungen)
@@ -98,7 +98,7 @@ object ImportEtf {
         Bestand(o.text("etf"), o.text("name"), o.text("anbieter"), o.text("stand"), pos, o.text("uebersprungen").toIntOrNull() ?: 0)
     }.getOrNull()
 
-    // Sitzung fuer die Oberflaeche: Parameter etf (Kuerzel) und name
+    // Session for the UI: parameters etf (symbol) and name
     fun sitzung(dateiname: String, daten: ByteArray): ImportFormate.Sitzung? {
         val t = ImportKern.tabelle(daten)
         val schema = ImportKern.schema(FORMAT)

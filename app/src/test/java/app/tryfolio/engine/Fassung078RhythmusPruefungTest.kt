@@ -4,9 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// 16-Wochen-Rhythmus (0.78): Rang der Wochen 13 bis 15, Urteil ueber beide Haelften und die Lage heute.
+// 16-week rhythm (0.78): rank of weeks 13 to 15, verdict over both halves and the position today.
 class Fassung078RhythmusPruefungTest {
-    // Wochenschluesse ab dem Anker: je Woche ein Kurs am Freitag; aenderung(stelle, nummer) als Faktor
+    // Weekly closes from the anchor: one price on Friday per week; aenderung(stelle, nummer) as a factor
     private fun reihe(wochen: Int, aenderung: (Int, Long) -> Double): List<Pair<Long, Double>> {
         var kurs = 100.0
         val aus = ArrayList<Pair<Long, Double>>()
@@ -23,35 +23,35 @@ class Fassung078RhythmusPruefungTest {
         assertEquals(1, Rhythmus16.rang(flach))
         val stark = flach.toMutableList().also { it[12] = 1.2; it[13] = 1.2; it[14] = 1.2 }
         assertEquals(1, Rhythmus16.rang(stark))
-        // Wochen 3 bis 5 sind staerker: die Fenster ab 1 bis 5 enthalten mindestens eine davon und liegen vor 13 bis 15
+        // Weeks 3 to 5 are stronger: the windows from 1 to 5 contain at least one of them and lie before 13 to 15
         val anders = flach.toMutableList().also { it[2] = 1.3; it[3] = 1.3; it[4] = 1.3 }
         assertEquals(6, Rhythmus16.rang(anders))
     }
 
     @Test fun belegtNurWennBeideHaelftenStimmen() {
         val heute = Rhythmus16.ANKER + 2200L * 7
-        // In jeder Runde steigen die Wochen 13 bis 15, sonst nichts
+        // In every round weeks 13 to 15 rise, nothing else
         val immer = Rhythmus16.pruefen(reihe(2200) { s, _ -> if (s in 13..15) 1.01 else 1.0 }, heute)!!
         assertEquals(Rhythmus16.Urteil.BELEGT, immer.urteil)
         assertEquals(1, immer.rang)
-        // Nur in der ersten Haelfte: danach steigen die Wochen 5 bis 7
+        // Only in the first half: after that weeks 5 to 7 rise
         val halb = Rhythmus16.pruefen(reihe(2200) { s, n -> if (n < 1100) (if (s in 13..15) 1.01 else 1.0) else (if (s in 5..7) 1.01 else 1.0) }, heute)!!
         assertEquals(Rhythmus16.Urteil.NICHT_BELEGT, halb.urteil)
         assertEquals(1, halb.rangFrueh)
-        // Zu kurze Reihe
+        // Series too short
         assertNull(Rhythmus16.pruefen(reihe(300) { _, _ -> 1.0 }, Rhythmus16.ANKER + 300L * 7))
     }
 
     @Test fun beginnDerWochen13Bis15() {
-        // Woche 1: die Wochen 13 bis 15 beginnen zwoelf Wochen spaeter
+        // Week 1: weeks 13 to 15 begin twelve weeks later
         assertEquals(Rhythmus16.ANKER + 12 * 7, Rhythmus16.beginnGuteWochen(Rhythmus16.ANKER + 2))
-        // Mitten in Woche 14: der laufende Abschnitt begann am Montag der Woche 13
+        // In the middle of week 14: the current section began on the Monday of week 13
         assertEquals(Rhythmus16.ANKER + 12 * 7, Rhythmus16.beginnGuteWochen(Rhythmus16.ANKER + 13 * 7 + 3))
-        // Woche 16: der naechste Abschnitt liegt im folgenden Zyklus
+        // Week 16: the next section lies in the following cycle
         assertEquals(Rhythmus16.ANKER + 28 * 7, Rhythmus16.beginnGuteWochen(Rhythmus16.ANKER + 15 * 7))
     }
 
-    // Regel im Strategietest: gekauft wird zur ersten Eroeffnung der Woche 13, verkauft zur ersten der Woche 16
+    // Rule in the strategy test: buy at the first open of week 13, sell at the first of week 16
     @Test fun regelImStrategietest() {
         val tage = (0L until 16 * 7 * 12).filter { it % 7 < 5 }
         val kerzen = tage.map { app.tryfolio.data.Candle((Rhythmus16.ANKER + it) * 86_400_000L + 7 * 3_600_000L, 100.0, 100.0, 100.0, 100.0) }

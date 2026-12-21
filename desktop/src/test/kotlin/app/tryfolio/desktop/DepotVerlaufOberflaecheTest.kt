@@ -21,14 +21,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// Depotverlauf ohne Fenster: Testdepot mit SAP und Apple (vor einem Jahr),
-// NVIDIA-Aktien und einem Turbo Long auf NVIDIA, der zum Teil wieder verkauft ist. Kurse echt von Yahoo; Bilder und Ablauf
-// (depotverlauf.txt) unter build/testbilder.
+// Portfolio history without a window: test portfolio with SAP and Apple (a year ago),
+// NVIDIA shares and a Turbo Long on NVIDIA that has been partly sold again. Real prices from Yahoo; images and sequence
+// (depotverlauf.txt) under build/testbilder.
 @OptIn(ExperimentalTestApi::class)
 class DepotVerlaufOberflaecheTest : RundgangBasis("depotverlauf.txt") {
-    // Die oberste senkrechte Liste um dy Pixel weiterrollen.
+    // Scroll the topmost vertical list on by dy pixels.
     private fun androidx.compose.ui.test.DesktopComposeUiTest.seiteRollen(dy: Float) {
-        // Die Liste des Depotverlaufs: im obersten Blatt, also die letzte rollbare Liste
+        // The list of the portfolio history: in the topmost sheet, so the last scrollable list
         val listen = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
         val n = listen.fetchSemanticsNodes().size
         if (n > 0) listen[n - 1].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, dy) }
@@ -50,13 +50,13 @@ class DepotVerlaufOberflaecheTest : RundgangBasis("depotverlauf.txt") {
             a
         }
         notiere("Testdepot: ${c.state.account.value.positions.joinToString { it.key + ":" + it.qty }}")
-        // Der Depotverlauf steht unter Analytics bei den Werkzeugen, mit Beschreibung wie die anderen Werkzeuge
-        // Analytics ist eine Kachel unter den Positionen.
-        // Mit Derivaten im Depot liegt in der Startseite eine weitere senkrechte Liste; gerollt wird die hoechste
+        // The portfolio history is under Analytics with the tools, with a description like the other tools
+        // Analytics is a tile below the positions.
+        // With derivatives in the portfolio there is another vertical list in the start page; the tallest one is scrolled
         val start = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyDescendant(hasText(S.investments)))
             .fetchSemanticsNodes().maxByOrNull { it.size.height }!!.id
-        // Die Startseite setzt sich beim Laden der Kurse neu zusammen (Graph wird hoeher); erst rollen, wenn die Kachel
-        // auch nach einer Pause noch ueber der Handeln-Leiste (ab y 1640) steht.
+        // The start page recomposes while the prices load (graph gets taller); only stop scrolling when the tile
+        // is still above the trade bar (from y 1640) even after a pause.
         fun kachelFrei() = onAllNodesWithText(S.analytics).fetchSemanticsNodes().any { n -> n.boundsInRoot.let { it.width > 0f && it.top >= 0f && it.bottom <= 1600f } }
         for (i in 0 until 25) {
             if (kachelFrei()) { zeit(1500); if (kachelFrei()) break }
@@ -69,22 +69,22 @@ class DepotVerlaufOberflaecheTest : RundgangBasis("depotverlauf.txt") {
         tippe(S.toolsTitle)
         zeit(1500)
         assertTrue("Depotverlauf in den Werkzeugen", sichtbar(S.pvTitle) && sichtbar(S.dvSubtitle))
-        // Die Werkzeuge stehen seit 0.82 als Buendel; die Zeile des Depot-Checks traegt den Buendeltitel
+        // The tools have been a bundle since 0.82; the row of the portfolio check carries the bundle title
         assertTrue("Buendel der Werkzeuge", sichtbar(S.dp("wb.DEPOTCHECK")))
         foto("23a-analytics-werkzeuge")
-        // Der Depotverlauf oeffnet als Blatt ueber Analytics wie die anderen Werkzeuge
+        // The portfolio history opens as a sheet over Analytics like the other tools
         tippe(S.pvTitle)
-        // Die Bewegungen stehen weiter unten in der Liste und werden erst beim Hinrollen aufgebaut; oben stehen die Kennzahlen
+        // The movements are further down in the list and are only built when scrolled to; the metrics are at the top
         val bewegungen = warte(240_000) { da(S.pvMoreStats) }
         assertTrue("Kennzahlen des Depotverlaufs", bewegungen)
         zeit(4000)
         foto("23b-depotverlauf")
-        // Ziehen durch den Graphen: Veraenderung des Tages und die Werte dahinter statt der Markentexte
+        // Drag through the graph: change of the day and the values behind it instead of the marker texts
         val legende = onAllNodesWithText("Wertpapiere im Depot").fetchSemanticsNodes().map { it.boundsInRoot }
             .filter { it.top > 300f && it.width > 0f }.minByOrNull { it.top }
         assertTrue("Legende unter dem Graphen", legende != null)
         val y = legende!!.top - 230f
-        // Das Blatt liegt in einem eigenen Fenster ueber dem Hauptfenster: die oberste Wurzel
+        // The sheet is in a window of its own above the main window: the topmost root
         val oben = onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }
         oben.performMouseInput {
             moveTo(Offset(620f, y))
@@ -97,7 +97,7 @@ class DepotVerlaufOberflaecheTest : RundgangBasis("depotverlauf.txt") {
         zeit(800)
         rolleZu(S.dvRises, S.pvTitle)
         foto("23c-depotverlauf-bewegungen")
-        // Den groessten Anstieg aufklappen: alle Werte mit ihrem Anteil
+        // Expand the largest rise: all stocks with their share
         val ersteUrsache = onAllNodes(hasText(S.dvBy(""), substring = true)).fetchSemanticsNodes().firstOrNull()
         if (ersteUrsache != null) onAllNodes(hasText(S.dvBy(""), substring = true))[0].performClick()
         zeit(1200)

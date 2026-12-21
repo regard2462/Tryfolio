@@ -39,15 +39,15 @@ import app.tryfolio.plattform.seiteAlsPng
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Stellen, die ein Bild erzeugen (Erweiterter Chart, Depot, Heatmap) und es in der gemeinsamen Vorschau (ui/BildVorschau.kt)
-// zeigen. Seitenaufbau und Texte stehen in engine/BildExporte.kt, das PNG zeichnet plattform/Seitenausgabe.kt.
+// Places that generate an image (advanced chart, portfolio, heatmap) and show it in the common preview (ui/BildVorschau.kt).
+// Page layout and texts are in engine/BildExporte.kt, the PNG is drawn by plattform/Seitenausgabe.kt.
 
 private fun deutsch() = I18n.lang == Lang.DE
 
-// Datum und Uhrzeit des Erzeugens mit Zeitzone, etwa „19.11.2026, 01:16 (UTC+1)“
+// Date and time of generation with time zone, for example „19.11.2026, 01:16 (UTC+1)“
 private fun standMitZone(): String = Fmt.dateTime(System.currentTimeMillis()) + " (" + app.tryfolio.engine.ExportHilfen.zone(java.time.ZonedDateTime.now().offset.totalSeconds) + ")"
 
-// Symbol oben rechts neben dem Titel; auf iOS gibt es kein Bild, dann bleibt es weg
+// Icon at the top right next to the title; on iOS there is no image, then it is left out
 @Composable
 internal fun BildExportKnopf(beschreibung: String, aktiv: Boolean = true, onClick: () -> Unit) {
     if (!exportBildMoeglich) return
@@ -56,8 +56,8 @@ internal fun BildExportKnopf(beschreibung: String, aktiv: Boolean = true, onClic
     }
 }
 
-// Erzeugt das Bild einmal (abseits des Hauptthreads) und zeigt die Vorschau. Aendert sich schluessel (etwa der Schalter Betraege
-// verbergen), entsteht ein neues Bild; bis dahin bleibt das alte stehen. Misslingt es, geht onZu nach onFehler.
+// Generates the image once (off the main thread) and shows the preview. If schluessel changes (e.g. the switch to hide
+// amounts), a new image is created; until then the old one stays. If it fails, onZu goes to onFehler.
 @Composable
 internal fun BildExportDialog(
     schluessel: Any?, erzeugen: suspend () -> Pair<ExportSeite, String>?, onZu: () -> Unit, onFehler: () -> Unit,
@@ -74,7 +74,7 @@ internal fun BildExportDialog(
     ergebnis?.let { (bytes, name) -> BildVorschau(bytes, name, onZu = onZu, unten = unten) }
 }
 
-// Schalter „Beträge verbergen“ unter der Vorschau
+// „Beträge verbergen“ switch below the preview
 @Composable
 internal fun VerbergenSchalter(an: Boolean, onWechsel: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -85,31 +85,31 @@ internal fun VerbergenSchalter(an: Boolean, onWechsel: (Boolean) -> Unit) {
 
 // ------------------------------------------------------------ Chart
 
-// Der sichtbare Erweiterte Chart: Kerzen oder Linie, Indikatoren im Kurs und darunter, Zeichnungen
+// The visible advanced chart: candles or line, indicators in the price and below it, drawings
 internal fun chartSeite(
     name: String, kuerzel: String, zeitraum: String, kerzenEuro: List<Candle>, linie: Boolean,
     ergebnisse: Map<ChartIndikatoren.Indikator, ChartIndikatoren.Ergebnis>, zeichnungenEuro: List<Zeichnung>, intraday: Boolean,
-    // Die Quelle, die den Kursverlauf wirklich geliefert hat (Runde9bLogik.chartQuelle), nicht fest Yahoo Finance
+    // The source that actually delivered the price history (Runde9bLogik.chartQuelle), not fixed Yahoo Finance
     quelle: String = app.tryfolio.engine.Runde9bLogik.chartQuelle(null, null, kuerzel, false, deutsch()),
 ): Pair<ExportSeite, String> {
     val de = deutsch()
     val jetzt = System.currentTimeMillis()
-    // Stand mit Uhrzeit und Zeitzone
+    // Data as of, with time and time zone
     val datum = Fmt.dateTime(jetzt) + " (" + app.tryfolio.engine.ExportHilfen.zone(java.time.ZonedDateTime.now().offset.totalSeconds) + ")"
-    // Die Kerzen stehen in Euro, der Chart zeigt die Anzeigewaehrung: das Bild nennt dieselben Zahlen und die Waehrung
+    // The candles are in euros, the chart shows the display currency: the image states the same numbers and the currency
     val f = Fmt.anzeigeJeEuro.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
     val kerzen = if (f == 1.0) kerzenEuro else kerzenEuro.map { it.copy(open = it.open * f, high = it.high * f, low = it.low * f, close = it.close * f) }
     val zeichnungen = if (f == 1.0) zeichnungenEuro else zeichnungenEuro.map { it.copy(p1 = it.p1 * f, p2 = it.p2 * f, punkte = it.punkte.map { q -> q.copy(p = q.p * f) }) }
     val ueber = ChartIndikatoren.Indikator.entries.filter { it.ort == ChartIndikatoren.Ort.KURS }.mapNotNull { ergebnisse[it] }.flatMap { it.linien }
         .let { l -> if (f == 1.0) l else l.map { x -> x.copy(werte = x.werte.map { v -> v?.times(f) }) } }
     fun ct(k: String) = app.tryfolio.i18n.ChartExportTexte.text(de, k)
-    // Ein Kuerzel mit Waehrungssuffix (BTC-EUR) ist ein Krypto-Paar: sein Volumen ist ein Umsatz in der Gegenwaehrung, keine Stueckzahl
+    // A ticker with a currency suffix (BTC-EUR) is a crypto pair: its volume is a turnover in the counter currency, not a unit count
     val paar = kuerzel.length > 4 && kuerzel[kuerzel.length - 4] == '-' && kuerzel.takeLast(3).all { it.isUpperCase() }
     val umsatzWaehrung = if (paar) kuerzel.takeLast(3) else ""
     val volumenEinheit = if (paar) ct("vol.umsatz").replace("{0}", umsatzWaehrung) else ct("vol.einheit")
     val felder = ChartIndikatoren.Indikator.entries.filter { it.ort == ChartIndikatoren.Ort.UNTEN }
         .mapNotNull { i -> ergebnisse[i]?.let { BildExporte.ChartFeld(S.chartIndikatorName(i.key) + (if (i == ChartIndikatoren.Indikator.VOLUMEN) " (" + volumenEinheit + ")" else ""), it) } }
-    // Legende: Kerzen oder Linie, dann je eingeblendetem Indikator eine Zeile mit den Farben seiner Linien; spaeter beginnende Reihen bekommen einen Hinweis
+    // Legend: candles or line, then one line per shown indicator with the colors of its lines; series starting later get a note
     val legende = ArrayList<String>()
     val farben = ArrayList<List<Int>>()
     legende += if (linie) ct("linie") else ct("kerzen")
@@ -120,7 +120,7 @@ internal fun chartSeite(
         legende += S.chartIndikatorName(i.key) + ": " + beschreibung
         farben += (ergebnisse[i]?.linien.orEmpty()).flatMap { u ->
             when (u.farbe) {
-                // Im Kurs zeichnet das Bild solche Linien grau (nur Balken unter dem Kurs sind nach Richtung gruen oder rot)
+                // In the price the image draws such lines grey (only bars below the price are green or red by direction)
                 ChartIndikatoren.FARBE_RICHTUNG, ChartIndikatoren.FARBE_VORZEICHEN ->
                     if (i.ort == ChartIndikatoren.Ort.KURS) listOf(app.tryfolio.engine.ExportFarbe.GRAU) else listOf(app.tryfolio.engine.ExportFarbe.GRUEN, app.tryfolio.engine.ExportFarbe.ROT)
                 else -> listOf(BildExporte.linienFarbe(u.farbe))
@@ -128,7 +128,7 @@ internal fun chartSeite(
         }.distinct()
     }
     if (aktive.any { i -> ergebnisse[i]?.linien?.any { l -> l.werte.firstOrNull() == null } == true }) { legende += ct("spaeter"); farben += emptyList<Int>() }
-    // Letzter Schlusskurs mit dem Tag der letzten Kerze: Kopf, Diagramm und andere Dateien nennen sonst verschiedene Zeitpunkte
+    // Last closing price with the day of the last candle: otherwise header, chart and other files state different points in time
     val letzter = kerzen.lastOrNull()?.let { k ->
         val tag = if (intraday) Fmt.dateTime(k.t) else Fmt.date(k.t)
         ct("letzter").replace("{0}", app.tryfolio.engine.ExportFormat.preis(k.close, de) + " " + Fmt.anzeigeWaehrung).replace("{1}", tag)
@@ -138,28 +138,28 @@ internal fun chartSeite(
         if (intraday) listOf(f(kerzen.first().t), f(kerzen.last().t)) else listOf(f(kerzen.first().t), f(kerzen[kerzen.size / 2].t), f(kerzen.last().t))
     }
     val bild = BildExporte.ChartBild(name, if (paar) kuerzel.dropLast(4) else kuerzel, zeitraum + "  " + (if (de) "in " else "in ") + Fmt.anzeigeWaehrung, datum, quelle, kerzen, linie, ueber, felder, zeichnungen, achse, legende, letzter, farben)
-    // Dateiname nach dem Inhalt: ein Paar wie BTC-EUR heisst nach Wert und Anzeigewaehrung (BTC-USD), nicht nach der Notierung
+    // File name by content: a pair like BTC-EUR is named by asset and display currency (BTC-USD), not by the quotation
     val dateiKennung = if (paar) kuerzel.dropLast(3) + Fmt.anzeigeWaehrung else kuerzel
     val datei = BildExporte.dateiname(BildExporte.Art.CHART, dateiKennung, zeitraum, java.time.LocalDate.now().toString())
     return BildExporte.chart(bild, de) to datei
 }
 
-// ------------------------------------------------------------ Depot
+// ------------------------------------------------------------ Portfolio
 
 internal fun depotSeite(
     state: AppState, kurve: List<Pair<Long, Double>>, verbergen: Boolean,
 ): Pair<ExportSeite, String> {
     val de = deutsch()
     val v = state.valuation.value
-    // Das Bild steht in der Anzeigewaehrung der App (wie beim Chart), die Rechnung in Euro
+    // The image is in the app's display currency (as with the chart), the calculation in euros
     val f = Fmt.anzeigeJeEuro.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
     val basis = v.total.takeIf { it > 0 } ?: 1.0
     fun t2(k: String, vararg w: String) = BildExportRundeTexte.text(de, k, *w)
-    // Anteile am Gesamtdepot: Wertpapiere, Bargeld und offene Wetten ergeben zusammen 100 Prozent
+    // Shares of the total portfolio: securities, cash and open bets add up to 100 percent
     val zeilen = ArrayList<BildExporte.DepotZeile>()
     for (p in v.positions.filter { it.value > 0 }) {
         val name = if (p.position.isDerivative) t2("depot.basiswert", p.position.name, p.position.symbol) else BildExporte.kurzName(p.position.name)
-        // Ohne Vortageskurs (Anleihe) keine Aenderung: "–" statt 0,00 %
+        // Without a previous day price (bond) no change: "–" instead of 0,00 %
         val aenderung = p.dayChangePct.takeIf { x -> p.prevPrice > 0 && x.isFinite() }
         zeilen += BildExporte.DepotZeile(name, p.value * f, p.value / basis * 100.0, aenderung, ohneKurs = aenderung == null)
     }
@@ -167,11 +167,11 @@ internal fun depotSeite(
     if (v.wetten > 0) zeilen += BildExporte.DepotZeile(t2("depot.wetten"), v.wetten * f, v.wetten / basis * 100.0, null)
     val von = kurve.firstOrNull()?.first
     val bis = kurve.lastOrNull()?.first
-    // Ueber mehrere Tage nur Daten, sonst mit Uhrzeit (ein Handelstag besteht aus vielen Zeitpunkten)
+    // Over several days only dates, otherwise with time (a trading day consists of many points in time)
     val mehrtaegig = von != null && bis != null && bis - von > 2 * 86_400_000L
     fun zeit(t: Long) = if (mehrtaegig) Fmt.date(t) else Fmt.dateTime(t)
     val zeitraum = if (von != null && bis != null) t2("depot.bis", zeit(von), zeit(bis)) else ""
-    // Eine Rechnung, mit benannter Bezugsgroesse: heute in Prozent vom Depotwert von gestern; die Wertpapiere allein stehen darunter
+    // One calculation, with a named reference value: today in percent of yesterday's portfolio value; the securities alone are below
     val gestern = v.total - v.dayChange
     val tagProzent = if (gestern > 0) v.dayChange / gestern * 100.0 else v.dayChangePct
     val hinweise = if (verbergen) emptyList() else listOf(
@@ -190,14 +190,14 @@ internal fun depotSeite(
 
 // ------------------------------------------------------------ Heatmap
 
-// Wie HeatmapScreen gruppiert: keine, nach Branche ("BRANCHE") oder Weltregion ("REGION")
+// Grouped like HeatmapScreen: none, by industry ("BRANCHE") or world region ("REGION")
 internal suspend fun heatmapSeite(state: AppState, quelleWahl: String, titel: String, zeitraumNr: Int, gruppiertWahl: String): Pair<ExportSeite, String>? {
     val de = deutsch()
     val quelle = quelleWahl
     val tage = app.tryfolio.engine.Branchentrends.ZEITRAEUME.getOrElse(zeitraumNr) { 1 }
     val werte = state.heatmap(quelle, tage)
     if (werte.isEmpty()) return null
-    // Eine Gruppe allein (alle 30 Werte des Dow Jones in „Nordamerika“) ist keine Gruppierung: das Bild bleibt ungruppiert, ohne Kopfleiste
+    // A single group alone (all 30 stocks of the Dow Jones in „Nordamerika“) is no grouping: the image stays ungrouped, without a header bar
     val gruppiert = if (gruppiertWahl.isNotEmpty() && werte.map { (if (gruppiertWahl == "REGION") it.region else it.branche).ifBlank { "GLOBAL" } }.distinct().size < 2) "" else gruppiertWahl
     val nachRegion = gruppiert == "REGION"
     fun gruppe(w: AppState.HeatmapWert): String {
@@ -213,7 +213,7 @@ internal suspend fun heatmapSeite(state: AppState, quelleWahl: String, titel: St
     val zeit = HEATMAP_ZEITRAEUME.getOrElse(zeitraumNr) { Range.D1 }
     val voll = app.tryfolio.engine.HeatmapBeschriftung.VOLL_PROZENT.getOrElse(zeitraumNr) { 3.0 }
     fun t2(k: String, vararg w: String) = BildExportRundeTexte.text(de, k, *w)
-    // Die Gruppierung steht im Titel und im Dateinamen: drei Bilder derselben Quelle sind sonst nicht zu unterscheiden
+    // The grouping is in the title and in the file name: otherwise three images of the same source cannot be told apart
     val gruppeText = when (gruppiert) { "REGION" -> t2("heat.gruppiertRegion"); "BRANCHE" -> t2("heat.gruppiertBranche"); else -> "" }
     val gruppeDatei = when (gruppiert) { "REGION" -> "region"; "BRANCHE" -> "branche"; else -> "" }
     val auswahl = if (quelle == HeatmapQuelle.MARKT) t2("heat.marktAuswahl", state.MARKT_KACHELN.toString()) else ""
@@ -235,16 +235,16 @@ internal suspend fun heatmapSeite(state: AppState, quelleWahl: String, titel: St
     return BildExporte.heatmap(bild, de) to datei
 }
 
-// Heatmap eines Fonds oder Index (Seite des Wertpapiers): Flaeche nach Gewicht, Farbe nach der Tagesaenderung, dazu die
-// Quelle und der Stand der Bestandteile (quelle). Eine Kachel ohne Kuerzel bekommt ihren Namen, die Restkachel heisst rest.
+// Heatmap of a fund or index (security page): area by weight, color by daily change, plus the
+// source and date of the constituents (quelle). A tile without a ticker gets its name, the remainder tile is called rest.
 internal fun komponentenHeatmapSeite(
     name: String, symbol: String, liste: List<app.tryfolio.engine.Komponenten.Komponente>, etf: Boolean, rest: String, quelle: String,
 ): Pair<ExportSeite, String>? {
     val de = deutsch()
     val kacheln = app.tryfolio.engine.Komponenten.kacheln(liste, etf, rest)
     if (kacheln.isEmpty()) return null
-    // Macht die Restkachel („Sonstige“, ohne Kursdaten) ein Viertel oder mehr der Flaeche aus, wird sie nicht gezeichnet: eine grosse Flaeche
-    // ohne Aussage laesst die Karte leer wirken. Sie steht als Zeile unter dem Titel, die Anteile der Kacheln bleiben die im Fonds.
+    // If the remainder tile („Sonstige“, without price data) takes up a quarter or more of the area, it is not drawn: a large area
+    // with no information makes the map look empty. It is listed as a line below the title, the tiles' shares remain those in the fund.
     val restKachel = kacheln.firstOrNull { it.rest }
     val gesamtGewicht = kacheln.sumOf { it.gewicht }.coerceAtLeast(1e-9)
     val restProzent = restKachel?.let { it.gewicht / gesamtGewicht * 100.0 }
@@ -263,8 +263,8 @@ internal fun komponentenHeatmapSeite(
     return BildExporte.heatmap(bild, de) to datei
 }
 
-// Depot als Bild: Knopf mit Vorschau und Schalter "Beträge verbergen" (dann nur Prozente). reihe: Depotwert je Zeitpunkt; ab und bis
-// begrenzen den gewählten Zeitraum.
+// Portfolio as an image: button with preview and switch "Beträge verbergen" (then only percentages). reihe: portfolio value per point in time; ab and bis
+// bound the selected period.
 @Composable
 internal fun DepotBildKnopf(state: AppState, reihe: app.tryfolio.market.Reihe?, ab: Long, bis: Long) {
     var offen by remember { mutableStateOf(false) }

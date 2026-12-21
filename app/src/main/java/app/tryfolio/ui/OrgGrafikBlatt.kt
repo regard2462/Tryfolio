@@ -49,15 +49,15 @@ import app.tryfolio.i18n.S
 import kotlin.math.max
 import kotlin.math.min
 
-// Vollbild-Blatt mit dem Organigramm als Grafik (0.80), geoeffnet ueber das Symbol im Kopf des Organigramms. Gleiche Gesten wie
-// das Netz: Verschieben, Zoom mit zwei Fingern, Doppeltipp wechselt zwischen ganzer Zeichnung und lesbarer Groesse. Ein Tipp auf
-// einen Kasten oder eine Zeile darin tut dasselbe wie in der Liste (onZiel, Infoblatt hier selbst); Gruppen und Listen klappen in der Grafik selbst auf.
-// SVG-Export in der Kopfzeile.
+// Full-screen sheet with the org chart as a graphic (0.80), opened via the icon in the header of the org chart. Same gestures as
+// the network: pan, pinch zoom, double tap toggles between the whole drawing and readable size. A tap on
+// a box or a row in it does the same as in the list (onZiel, info sheet here itself); groups and lists expand within the graphic.
+// SVG export in the header.
 
 private const val LESBAR = 0.8f
 
-// modell: baut das Modell aus den Schluesseln der aufgeklappten Gruppen. schluessel: aendert sich mit den Daten, dann baut das
-// Blatt neu. dateiBasis: Teil des Dateinamens beim Export.
+// modell: builds the model from the keys of the expanded groups. schluessel: changes with the data, then the
+// sheet rebuilds. dateiBasis: part of the file name on export.
 @Composable
 internal fun OrgGrafikBlatt(
     state: AppState, titel: String, dateiBasis: String, schluessel: Any?, modell: (Set<String>) -> OrgGrafik.Modell,
@@ -86,7 +86,7 @@ private fun OrgGrafikInhalt(
     val schrift = remember(messer, dichte, typo) {
         OrgSchrift(messer, typo.labelLarge, typo.titleSmall, typo.labelSmall, typo.labelMedium, typo.labelSmall, dichte)
     }
-    // Gleiche Farben bleiben dasselbe Objekt, damit Verschieben und Zoomen die Formen nicht neu bauen
+    // Same colors remain the same object so that panning and zooming do not rebuild the shapes
     val farben = netzFarben().let { c -> remember(c.text, c.flaeche, c.rand, c.grau, c.gutA, c.gutB, c.gutC, c.start, c.knoten, c.aufStart, c.ring) { c } }
     val inhalt = remember(m, schrift) { m.knoten.distinctBy { it.id }.associate { it.id to messeOrgKasten(schrift, it) } }
     val labels = remember(m, schrift) {
@@ -105,7 +105,7 @@ private fun OrgGrafikInhalt(
     var flaeche by remember { mutableStateOf(IntSize.Zero) }
     var eingepasst by remember { mutableStateOf(false) }
 
-    // Erste Anordnung: gesamte Grafik vollstaendig einpassen, ohne links oder rechts abzuschneiden; Doppeltipp zoomt auf lesbare Groesse
+    // First layout: fit the whole graphic completely, without cutting off left or right; double tap zooms to readable size
     LaunchedEffect(an, flaeche) {
         if (eingepasst || flaeche.width == 0 || an.kaesten.isEmpty()) return@LaunchedEffect
         val rand = 24f * dichte
@@ -145,7 +145,7 @@ private fun OrgGrafikInhalt(
         }
     }
 
-    // Infoblatt (Wikipedia und Verweise) zu einem Kasten ohne eigenes Blatt: gleicher Weg wie in der Liste
+    // Info sheet (Wikipedia and links) for a box without its own sheet: same path as in the list
     var info by remember { mutableStateOf<OrgGrafik.Ziel.Info?>(null) }
     info?.let { z -> OrgInfoBlatt(state, z) { info = null } }
 
@@ -155,12 +155,12 @@ private fun OrgGrafikInhalt(
         else onZiel(z)
     }
 
-    // Export: Dateiname, solange die Ablage (Herunterladen, danach Teilen) offen ist; die Grafik dahinter ist die Vorschau
+    // Export: file name while the file dialog (download, then share) is open; the graphic behind it is the preview
     var svgAblage by remember { mutableStateOf<String?>(null) }
     val rahmenJetzt = rememberUpdatedState(rahmen)
     svgAblage?.let { n ->
         GrafikAblage({
-            // Der Export ist hell wie die anderen Bilder, die Zeichnung am Bildschirm folgt dem Thema der App
+            // The export is light like the other images, the on-screen drawing follows the app theme
             val hell = helleExportFarben()
             val r = rahmenJetzt.value?.let { orgRahmen(it(mJetzt.value), mJetzt.value, hell, sprache == app.tryfolio.data.Lang.DE) }
             val hf = orgFormen(mJetzt.value, anJetzt.value, inhaltJetzt.value, labelsJetzt.value, hell, dichte)
@@ -189,7 +189,7 @@ private fun OrgGrafikInhalt(
                         )
                     }
                     .pointerInput(Unit) {
-                        // Mausrad (Windows, Linux): zur Mausposition hin zoomen, nach unten heraus
+                        // Mouse wheel (Windows, Linux): zoom in toward the mouse position, downward zooms out
                         awaitPointerEventScope {
                             while (true) {
                                 val ev = awaitPointerEvent()

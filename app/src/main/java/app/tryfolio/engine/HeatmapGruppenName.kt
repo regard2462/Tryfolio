@@ -1,16 +1,16 @@
 package app.tryfolio.engine
 
-// Namensform einer Gruppe (Branche oder Region) der Heatmap: volle Bezeichnung, kurze Form, zweizeilig; passt keine,
-// steht der Name erst, wenn hineingezoomt ist.
+// Name form of a heatmap group (sector or region): full designation, short form, two lines; if none fits,
+// the name is only shown once zoomed in.
 object HeatmapGruppenName {
     enum class Form { VOLL, KURZ, ZWEIZEILIG }
 
-    // Ein gesetzter Text in Pixeln; inhalt ist das Layout der Oberflaeche.
+    // A set text in pixels; inhalt is the layout of the UI.
     class Kandidat<T>(val form: Form, val schrift: Float, val breite: Float, val hoehe: Float, val zeilen: Int, val inhalt: T)
 
-    // Der erste Kandidat der Folge (bevorzugte zuerst), der in eine Gruppe von gruppeB x gruppeH passt, sonst null.
-    // rand ist der Rand je Achse zusammen, kopf die Hoehe einer Kopfzeile: einzeilig braucht die Gruppe drei, zweizeilig
-    // fuenf Kopfzeilen Hoehe, damit unter dem Namen noch Kacheln bleiben; schmaler als zwei Kopfzeilen bekommt keinen Namen.
+    // The first candidate of the sequence (preferred first) that fits into a group of gruppeB x gruppeH, otherwise null.
+    // rand is the margin per axis combined, kopf the height of a header line: with one line the group needs three, with two lines
+    // five header line heights so that tiles remain below the name; narrower than two header lines gets no name.
     fun <T> waehlen(kandidaten: Sequence<Kandidat<T>>, gruppeB: Float, gruppeH: Float, rand: Float, kopf: Float): Kandidat<T>? {
         val platz = gruppeB - rand
         if (gruppeB < kopf * 2 || platz <= 0f) return null
@@ -19,6 +19,6 @@ object HeatmapGruppenName {
         }
     }
 
-    // Die kurze Form nur, wenn sie sich vom vollen Namen unterscheidet.
+    // The short form only if it differs from the full name.
     fun kurzNoetig(voll: String, kurz: String): Boolean = kurz.isNotBlank() && kurz != voll
 }

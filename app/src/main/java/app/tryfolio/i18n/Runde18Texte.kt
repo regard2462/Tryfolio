@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Runde 18: Erklaerungen der Kennzahlen von ETFs und Kryptowerten, die von den Aktien-Erklaerungen abweichen (3716, 3717).
-// Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts of round 18: explanations of the metrics of ETFs and crypto assets that differ from the stock explanations (3716, 3717).
+// One key per text, placeholders {0}, {1}.
 object Runde18Texte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

@@ -44,11 +44,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Verschluesselter Export und Abgleich ueber einen Ordner (0.88): Dialoge der Zeilen in den Daten-Einstellungen.
+// Encrypted export and sync via a folder (0.88): dialogs of the rows in the data settings.
 
 private fun t(key: String, vararg w: String) = Abgleich0912Texte.t(key, *w)
 
-// Passwortfeld mit Zeigen und Verbergen. Mindestens 8 Zeichen verlangt der Aufrufer.
+// Password field with show and hide. The caller requires at least 8 characters.
 @Composable
 private fun PasswortFeld(wert: String, label: String, onChange: (String) -> Unit) {
     var zeigen by remember { mutableStateOf(false) }
@@ -65,17 +65,17 @@ private fun PasswortFeld(wert: String, label: String, onChange: (String) -> Unit
     )
 }
 
-// Export mit Wahl: verschluesselt mit Passwort oder wie bisher ohne. Liefert die Funktion, die die Wahl oeffnet. Auf Plattformen ohne
-// Verschluesselung (iOS) geht der Export gleich ohne Wahl los. Die Verschluesselung rechnet im Hintergrund, erst danach oeffnet sich
-// der Dateidialog mit dem fertigen Text.
+// Export with a choice: encrypted with password or, as before, without. Returns the function that opens the choice. On platforms without
+// encryption (iOS) the export starts right away without a choice. Encryption computes in the background, only then the
+// file dialog opens with the finished text.
 @Composable
 fun rememberExportMitWahl(state: AppState, fertig: (text: String, ok: Boolean) -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
     var vorbereitet by remember { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf(false) }
     var rechnet by remember { mutableStateOf(false) }
-    // Der Text wird immer vor dem Dateidialog fertig gemacht (starten) und von dort in die Datei geschrieben. Ein abgebrochener
-    // Dialog liest ihn nie; der naechste Export ersetzt ihn, bevor sein Dialog aufgeht.
+    // The text is always prepared before the file dialog (starten) and written from there into the file. A cancelled
+    // dialog never reads it; the next export replaces it before its dialog opens.
     val speichern = rememberSpeichern(inhalt = { (vorbereitet ?: "").also { vorbereitet = null } }, fertig = fertig)
     fun starten(dateiname: String, text: String) { vorbereitet = text; speichern(dateiname) }
 
@@ -142,7 +142,7 @@ fun rememberExportMitWahl(state: AppState, fertig: (text: String, ok: Boolean) -
     }
 }
 
-// Passwortabfrage fuer eine verschluesselte Datei. onKlar bekommt den entschluesselten Text.
+// Password prompt for an encrypted file. onKlar receives the decrypted text.
 @Composable
 fun ImportPasswortDialog(roh: String, onKlar: (String) -> Unit, onZu: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -189,7 +189,7 @@ fun ImportPasswortDialog(roh: String, onKlar: (String) -> Unit, onZu: () -> Unit
     )
 }
 
-// Zeile der Daten-Einstellungen: zweite Zeile zeigt den Stand
+// Row of the data settings: the second line shows the state
 fun abgleichZeilenText(s: AbgleichStand): String = when {
     !s.eingerichtet -> t("ab.zeile.aus")
     s.fehler != null && s.fehler.art != AbgleichFehler.Art.UNVOLLSTAENDIG -> t("ab.zeile.fehler")
@@ -216,7 +216,7 @@ private fun StandZeile(name: String, wert: String) {
     }
 }
 
-// Blatt "Abgleich ueber Ordner": einrichten, Stand, jetzt abgleichen, beenden.
+// Sheet "Abgleich ueber Ordner": set up, state, sync now, end.
 @Composable
 fun AbgleichDialog(state: AppState, onZu: () -> Unit) {
     val lauf = state.abgleich

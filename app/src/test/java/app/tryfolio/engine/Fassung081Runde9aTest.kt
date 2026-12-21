@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
-// Runde 9, Teil a (Wertpapierseite Derivate und Hintergrund, Copytrading): Delta und Sortierung der Derivate, Datumsfenster,
-// Namen, Suche, Fusstexte, Beteiligungsketten, Konzernleitung, Studienphasen.
+// round 9, part a (security page derivatives and background, copy trading): delta and sorting of derivatives, date windows,
+// names, search, footer texts, shareholding chains, group management, study phases.
 class Fassung081Runde9aTest {
 
     @Test fun texteHabenBeideSprachenUndKeineGedankenstriche() {
@@ -40,18 +40,18 @@ class Fassung081Runde9aTest {
     }
 
     @Test fun deltaAbGiltFuerDieGerundeteAnzeige() {
-        // 0,996 steht als „1,00“ da und gehört zu „Delta ab 1,00“
+        // 0.996 appears as „1,00“ and belongs to „Delta ab 1,00“ (delta from 1.00)
         assertTrue(Runde9a.deltaPasst(0.996, 1.0))
         assertTrue(Runde9a.deltaPasst(-0.996, 1.0))
         assertFalse(Runde9a.deltaPasst(0.994, 1.0))
         assertTrue(Runde9a.deltaPasst(0.897, 0.90))
-        // wertlose Scheine bleiben draußen
+        // worthless warrants stay out
         assertFalse(Runde9a.deltaPasst(0.001, 0.0))
         assertTrue(Runde9a.deltaPasst(0.5, 0.0))
     }
 
     @Test fun sortierungNachZusatzspalten() {
-        // (Name, Delta) mit Basispreis, Preis und Verfall je Name
+        // (name, delta) with strike, price and expiry per name
         val liste = listOf("a" to 0.3, "b" to 0.6, "c" to 0.1)
         val strike = mapOf("a" to 50.0, "b" to 40.0, "c" to 60.0)
         val preis = mapOf("a" to 2.0, "b" to 5.0, "c" to 0.5)
@@ -64,11 +64,11 @@ class Fassung081Runde9aTest {
     }
 
     @Test fun datumsfensterBleibtGeordnet() {
-        // Start hinter das Ende: das Ende zieht mit
+        // start behind the end: the end follows
         assertEquals(30L to 30L, Runde9a.datumsGrenzen(10L, 20L, true, 30L))
-        // Ende vor den Start: der Start zieht mit
+        // end before the start: the start follows
         assertEquals(5L to 5L, Runde9a.datumsGrenzen(10L, 20L, false, 5L))
-        // gültige Fenster bleiben, ohne Grenze auch
+        // valid windows stay, also without limit
         assertEquals(15L to 20L, Runde9a.datumsGrenzen(10L, 20L, true, 15L))
         assertEquals(10L to 25L, Runde9a.datumsGrenzen(10L, 0L, false, 25L))
         assertEquals(15L to 0L, Runde9a.datumsGrenzen(0L, 0L, true, 15L))
@@ -81,7 +81,7 @@ class Fassung081Runde9aTest {
     }
 
     @Test fun gammaJeBasiswertInHandelswaehrung() {
-        // 0,0575 je Euro bei 0,912 Euro je Dollar sind 0,0524 je Dollar
+        // 0.0575 per euro at 0.912 euro per dollar are 0.0524 per dollar
         assertEquals(0.0524, Runde9a.gammaJeBasiswert(0.0575, 0.912), 0.0001)
         assertEquals(0.0575, Runde9a.gammaJeBasiswert(0.0575, 0.0), 1e-12)
     }
@@ -180,9 +180,9 @@ class Fassung081Runde9aTest {
         val sec = listOf(Konzern.Person("Lip-Bu Tan", rollen = listOf(Konzern.Rolle.CEO, Konzern.Rolle.MITGLIED)))
         val bereinigt = Runde9a.ceoAbgleich(wd, sec)
         assertEquals(listOf("Pat Gelsinger", "Lip-Bu Tan"), bereinigt.map { it.name })
-        // Ohne CEO in der SEC bleibt Wikidata, wie es ist
+        // without CEO in the SEC data Wikidata stays as it is
         assertEquals(wd.size, Runde9a.ceoAbgleich(wd, emptyList()).size)
-        // Das Jahr des Boards gilt nicht für die neue Rolle CEO
+        // the year of the board does not apply to the new role of CEO
         val zusammen = Konzern.personenZusammen(bereinigt, sec)
         val tan = zusammen.first { it.name == "Lip-Bu Tan" }
         assertTrue(Konzern.Rolle.CEO in tan.rollen)
@@ -216,7 +216,7 @@ class Fassung081Runde9aTest {
         val r = Runde9a.boardAbgleich(wd, sec)
         assertEquals(listOf("Anna Alt", "Gina Gast"), r.map { it.name })
         assertEquals(listOf(Konzern.Rolle.VORSITZ), r.last().rollen)
-        // Zu wenige Direktoren bei der SEC: nichts wird entfernt
+        // too few directors at the SEC: nothing is removed
         assertEquals(3, Runde9a.boardAbgleich(wd, sec.take(3)).size)
     }
 

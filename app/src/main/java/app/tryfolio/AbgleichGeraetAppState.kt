@@ -18,9 +18,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
-// Nutzerinhalt neben dem Konto fuer Sicherung und Abgleich (0.88): Alarme des Aktienfinders, gefolgte Personen mit Glocken und
-// selbst eingelesene Importe (Fundamentaldaten, ETF-Bestaende, Anleihen, Optionen; Transkripte und Intraday-Reihen sind zu gross).
-// Nicht dabei: Schluessel, PIN, Steuer-ID, Einwilligungen und alles, was nur zu einem Geraet gehoert (Zwischenspeicher, Fenstergroesse).
+// User content next to the account for backup and sync (0.88): alerts of the stock finder, followed persons with bells and
+// self-imported data (fundamental data, ETF holdings, bonds, options; transcripts and intraday series are too large).
+// Not included: keys, PIN, tax ID, consents and everything that belongs to one device only (cache, window size).
 private const val IMPORT_MAX_EINZELN = 1_500_000
 private const val IMPORT_MAX_GESAMT = 8_000_000
 private val IMPORT_ARTEN = listOf(EigeneImporte.Art.FUNDAMENTAL, EigeneImporte.Art.ETF, EigeneImporte.Art.ANLEIHEN, EigeneImporte.Art.OPTIONEN)
@@ -39,9 +39,9 @@ suspend fun AppState.nutzerdatenSammeln(): Backup.Nutzerdaten {
     return Backup.Nutzerdaten(finderAlarme = finderAlarmeLesen(), finderFilter = finderFilterLesen(), copyGefolgt = s.copyGefolgt, copyGlocke = s.copyGlocke, eigeneImporte = importe)
 }
 
-// Zeitpunkt der letzten Aenderung der Einstellungen an diesem Geraet. Die App merkt sich Kennzahl und Zeit der zuletzt gesehenen
-// Einstellungen in einer kleinen Datei; weicht die Kennzahl jetzt ab, ist seitdem etwas geaendert worden und die Zeit ist jetzt.
-// Beim allerersten Merken ist sie 0 (unbekannt, gilt als aelter als jede fremde Aenderung).
+// Time of the last change of the settings on this device. The app remembers checksum and time of the last seen
+// settings in a small file; if the checksum differs now, something has been changed since then and the time is now.
+// On the very first remembering it is 0 (unknown, counts as older than any foreign change).
 @Serializable
 private data class EinstellungsStempel(@SerialName("kennzahl") val kennzahl: Int = 0, @SerialName("am") val am: Long = 0L)
 
@@ -57,7 +57,7 @@ private fun stempelSchreiben(d: SichereDatei, s: EinstellungsStempel) {
     runCatching { d.schreiben(stempelJson.encodeToString(EinstellungsStempel.serializer(), s).encodeToByteArray()) }
 }
 
-// Sprache und Steuer-ID gehoeren zum Geraet bzw. nie in den Abgleich und zaehlen nicht mit
+// Language and tax ID belong to the device or never go into the sync and do not count
 internal fun einstellungsKennzahlVon(ps: Backup.PortableSettings): Int =
     stempelJson.encodeToString(Backup.PortableSettings.serializer(), ps.copy(language = "", taxId = "")).hashCode()
 
@@ -73,7 +73,7 @@ internal suspend fun AppState.einstellungenGeaendertAm(jetzt: Long = System.curr
     }
 }
 
-// Nach dem Uebernehmen fremder Einstellungen: der Stand gilt als von dort stammend (Zeit der Aenderung dort)
+// After taking over foreign settings: the state counts as coming from there (time of the change there)
 internal suspend fun AppState.einstellungenStempelSetzen(am: Long) = stempelSperre.withLock {
     withContext(Dispatchers.IO) {
         stempelSchreiben(stempelDatei(), EinstellungsStempel(einstellungsKennzahlVon(Backup.portabel(settings.flow.first())), am))
@@ -83,7 +83,7 @@ internal suspend fun AppState.einstellungenStempelSetzen(am: Long) = stempelSper
 private fun zeilenVereinigen(a: String, b: String): String =
     (a.lines() + b.lines()).map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString("\n")
 
-// Dazunehmen, nie ersetzen: was hier schon steht, bleibt. true, wenn sich etwas geaendert hat.
+// Add, never replace: what is already here stays. true if something has changed.
 suspend fun AppState.nutzerdatenUebernehmen(n: Backup.Nutzerdaten): Boolean {
     var geaendert = finderFilterDazu(n.finderFilter) > 0
     if (finderAlarmeDazu(n.finderAlarme) > 0) geaendert = true
@@ -96,7 +96,7 @@ suspend fun AppState.nutzerdatenUebernehmen(n: Backup.Nutzerdaten): Boolean {
         val alt = settings.flow.first()
         val gef = zeilenVereinigen(alt.copyGefolgt, n.copyGefolgt)
         val glo = zeilenVereinigen(alt.copyGlocke, n.copyGlocke)
-        // Vergleich mit der sortierten, bereinigten Fassung des Bestands (die Vereinigung sortiert), sonst gilt jede ungeordnete Liste als geaendert
+        // Comparison with the sorted, cleaned version of the stock of data (the union sorts), otherwise every unordered list counts as changed
         if (gef != zeilenVereinigen(alt.copyGefolgt, "") || glo != zeilenVereinigen(alt.copyGlocke, "")) {
             settings.update { it.copy(copyGefolgt = zeilenVereinigen(it.copyGefolgt, n.copyGefolgt), copyGlocke = zeilenVereinigen(it.copyGlocke, n.copyGlocke)) }
             geaendert = true
@@ -105,7 +105,7 @@ suspend fun AppState.nutzerdatenUebernehmen(n: Backup.Nutzerdaten): Boolean {
     return geaendert
 }
 
-// Das Geraet im Sinne des Abgleichs: liest und schreibt Depots, Einstellungen und Nutzerinhalt dieser App.
+// The device in the sense of the sync: reads and writes portfolios, settings and user content of this app.
 internal class AbgleichGeraetAppState(private val state: AppState) : AbgleichGeraet {
     override val gesperrt: Boolean get() = state.store.gesperrt.value
 
@@ -117,8 +117,8 @@ internal class AbgleichGeraetAppState(private val state: AppState) : AbgleichGer
             haupt.second, state.settingsFlow.value, companies = state.companies.value, weitere = weitere, hauptName = haupt.first.name,
             nutzerdaten = state.nutzerdatenSammeln(), geraetId = geraetId, geraetName = geraetName,
         )
-        // Sprache gehoert zum Geraet, die Lesehilfe braucht der Abgleich nicht
-        // Sprache gehoert zum Geraet, die Steuer-ID geht nie in den Abgleich; die Zeit der letzten Aenderung der Einstellungen reist mit
+        // Language belongs to the device, the sync does not need the reading aid
+        // Language belongs to the device, the tax ID never goes into the sync; the time of the last change of the settings travels along
         return p.copy(info = emptyMap(), settings = p.settings.copy(language = "", taxId = ""), einstellungenAm = state.einstellungenGeaendertAm())
     }
 
@@ -135,7 +135,7 @@ internal class AbgleichGeraetAppState(private val state: AppState) : AbgleichGer
             val verz = store.depotVerzeichnis.value
             val bezeichnung = verz.eintraege.firstOrNull { it.id == id }?.name ?: name.ifBlank { id }
             if (verz.eintraege.none { it.id == id }) {
-                // Neues Depot von dem anderen Geraet
+                // New portfolio from the other device
                 if (store.depotSetzen(id, name.ifBlank { id }, konto, nurNeu = true)) geaendert++
                 continue
             }
@@ -149,9 +149,9 @@ internal class AbgleichGeraetAppState(private val state: AppState) : AbgleichGer
         var firmen = false
         for (c in fremd.companies.values) if (state.companies.value[c.symbol] == null) { state.store.putCompany(state.firmaBereinigt(c)); firmen = true }
         if (state.nutzerdatenUebernehmen(fremd.nutzerdaten)) geaendert++
-        // Einstellungen: nur wenn sie dort geaendert wurden; beim ersten Treffen nur, solange hier noch nichts eingerichtet ist
-        // und nur, wenn die Aenderung dort neuer ist als die letzte hier; sonst bleiben die hiesigen (sie gehen mit der naechsten
-        // Datei zurueck und gelten dann dort). Die Steuer-ID gleicht der Abgleich nie ab.
+        // Settings: only if they were changed there; on the first meeting only as long as nothing has been set up here
+        // and only if the change there is newer than the last one here; otherwise the local ones stay (they go back with the next
+        // file and then apply there). The sync never reconciles the tax ID.
         if (einstellungen && (!erstmals || vorherUnberuehrt)) {
             val hier = state.einstellungenGeaendertAm()
             if (erstmals || fremd.einstellungenAm > hier) {

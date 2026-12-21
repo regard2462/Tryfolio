@@ -38,12 +38,12 @@ import app.tryfolio.market.MarketApi
 import app.tryfolio.market.ohneAbbruch
 import app.tryfolio.ui.umbruch.Text
 
-// Zeile „Liveblog“ in den aktuellen Nachrichten eines Konflikts (0.89). Zugeklappt steht nur der Name mit den Quellen. Aufgeklappt
-// steht darunter eine getoente Kachel wie die Durchbruch-Tabelle: Je Quelle mit Verlauf (ZDFheute, n-tv, CNBC) ein Quellenkopf mit
-// Zeitleiste (Uhrzeit in fester Spalte links, Ueberschrift rechts, in der unzensierten Fassung der Anriss darunter), am Ende alle
-// Quellen, die nur auf Blogs verweisen (Guardian, Al Jazeera, NZZ, FAZ), als gleich gebaute Zeilen mit Titel, Quelle und Pfeil.
-// Ein Tipp auf einen Eintrag oeffnet ihn wie die uebrigen Meldungen. Ohne passenden Blog zum Konflikt (Liveblog.thema) erscheint nichts.
-// mitSchlagzeilen: darunter folgen die Schlagzeilen von Google News, sie bekommen eine Zwischenueberschrift ausserhalb der Kachel.
+// „Liveblog“ row in the current news of a conflict (0.89). Collapsed there is only the name with the sources. Expanded,
+// below it is a tinted tile like the breakthrough table: per source with history (ZDFheute, n-tv, CNBC) a source header with
+// a timeline (time in a fixed column on the left, headline on the right, in the uncensored version the teaser below), at the end all
+// sources that only link to blogs (Guardian, Al Jazeera, NZZ, FAZ), as identically built rows with title, source and arrow.
+// A tap on an entry opens it like the other news. Without a matching blog for the conflict (Liveblog.thema) nothing appears.
+// mitSchlagzeilen: the Google News headlines follow below, they get a subheading outside the tile.
 @Composable
 internal fun LiveblogZeile(kennung: String, mitSchlagzeilen: Boolean = false) {
     val thema = remember(kennung) { Liveblog.thema(kennung) } ?: return
@@ -57,7 +57,7 @@ internal fun LiveblogZeile(kennung: String, mitSchlagzeilen: Boolean = false) {
         Row(Modifier.fillMaxWidth().zeilenKlick { offen = !offen }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(Krieg0912Texte.t("liveblog"), style = MaterialTheme.typography.bodyMedium.schlagzeile())
-                // Aufgeklappt tragen die Quellenkoepfe in der Kachel die Namen
+                // Expanded, the source headers in the tile carry the names
                 if (!offen) PunktText(quellen.joinToString(PUNKT) { it.name }, style = MaterialTheme.typography.bodySmall, color = grau)
             }
             Spacer(Modifier.width(8.dp))
@@ -80,7 +80,7 @@ internal fun LiveblogZeile(kennung: String, mitSchlagzeilen: Boolean = false) {
                 }
             }
         } else Fein()
-        // Zwischenueberschrift: darunter folgen die Schlagzeilen von Google News, die nicht zu den Quellen des Liveblogs gehoeren
+        // Subheading: below it follow the Google News headlines that do not belong to the live blog's sources
         if (mitSchlagzeilen) Text(
             Krieg0912Texte.t("liveblog.schlagzeilen"), style = kleineUeberschrift(),
             modifier = Modifier.padding(top = if (offen) 14.dp else 18.dp, bottom = 4.dp),
@@ -89,11 +89,11 @@ internal fun LiveblogZeile(kennung: String, mitSchlagzeilen: Boolean = false) {
     artikel?.let { NewsSheet(it, onDismiss = { artikel = null }) }
 }
 
-// Rand, ueber den die Tippbestaetigung in der Kachel reicht (Innenrand der Kachel)
+// Margin over which the tap feedback in the tile extends (inner margin of the tile)
 private val KACHEL_RAND = 14.dp
 
-// Kopf einer Quelle in der Kachel: kleiner Punkt als Live-Zeichen in der Akzentfarbe, Name der Quelle; bei den Quellen, die erst auf
-// Antippen laden, mit Aufklapppfeil
+// Header of a source in the tile: small dot as a live sign in the accent colour, name of the source; for the sources that only
+// load on tap, with an expand arrow
 @Composable
 private fun QuellenKopf(name: String, auf: Boolean?, onKlick: (() -> Unit)?) {
     Row(
@@ -107,7 +107,7 @@ private fun QuellenKopf(name: String, auf: Boolean?, onKlick: (() -> Unit)?) {
     }
 }
 
-// Eine Quelle mit Verlauf: die sofort geladene (ZDFheute) zeigt gleich ihre Eintraege, alle anderen laden beim Antippen des Kopfes
+// A source with history: the one loaded right away (ZDFheute) shows its entries immediately, all others load on tapping the header
 @Composable
 private fun VerlaufQuelle(q: Liveblog.Quelle, onOeffnen: (MarketApi.NewsItem) -> Unit) {
     var auf by rememberSaveable(q.id) { mutableStateOf(q.sofort) }
@@ -128,7 +128,7 @@ private fun VerlaufQuelle(q: Liveblog.Quelle, onOeffnen: (MarketApi.NewsItem) ->
         !fertig -> Text(S.trLaedt, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(bottom = 10.dp))
         l.isNullOrEmpty() -> Text(Krieg0912Texte.t("liveblog.leer"), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(bottom = 10.dp))
         else -> {
-            // Spalte der Uhrzeit: so breit wie die breiteste Zeit der Quelle (auch mit Datum, auch bei grosser Schrift), nie umgebrochen
+            // Time column: as wide as the source's widest time (also with date, also with large type), never wrapped
             val zeitStil = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
             val zeiten = remember(l, jetzt) { l.map { uhrText(it, jetzt) } }
             val messer = rememberTextMeasurer()
@@ -157,9 +157,10 @@ private fun VerlaufQuelle(q: Liveblog.Quelle, onOeffnen: (MarketApi.NewsItem) ->
     }
 }
 
-// Quellen, die nur auf Blogs verweisen: je Blog eine Zeile mit Titel, darunter der Name der Quelle, rechts der Pfeil. Feste Verweise
-// stehen sofort da; der Guardian und Al Jazeera (unzensiert) laden beim Aufklappen der Kachel (zwischengespeichert, leise bei Fehlern).
-// Bis dahin steht je Quelle „Lädt“, ohne Blog „Kein Liveblog geladen“, damit jede Quelle der Sammelzeile sichtbar bleibt.
+// Sources that only link to blogs: per blog one row with title, below it the source's name, on the right the arrow. Fixed links
+// are there immediately; the Guardian and Al Jazeera (uncensored) load when the tile is expanded (cached, quiet on errors).
+// Until then each source shows „Lädt“ (loading), without a blog „Kein Liveblog geladen“ (no live blog loaded),
+// so every source of the summary line stays visible.
 @Composable
 private fun VerweisZeilen(verweise: List<Liveblog.Quelle>, onOeffnen: (MarketApi.NewsItem) -> Unit) {
     val geladen = remember(verweise) { mutableStateMapOf<String, List<Liveblog.Eintrag>>() }
@@ -169,7 +170,7 @@ private fun VerweisZeilen(verweise: List<Liveblog.Quelle>, onOeffnen: (MarketApi
         }
     }
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Eine Zeile je Blog; Titel null: Quelle noch ohne Antwort oder ohne Blog
+    // One row per blog; title null: source still without a response or without a blog
     val zeilen = verweise.flatMap { q ->
         val l = geladen[q.id]
         when {
@@ -191,7 +192,7 @@ private fun VerweisZeilen(verweise: List<Liveblog.Quelle>, onOeffnen: (MarketApi
     }
 }
 
-// Uhrzeit des Eintrags in Ortszeit; faellt er nicht auf den heutigen Tag, steht das Datum davor; n-tv nennt nur die Uhrzeit; ohne Zeitangabe leer
+// Time of the entry in local time; if it does not fall on today, the date is shown before it; n-tv gives only the time; empty without a time
 private fun uhrText(e: Liveblog.Eintrag, jetzt: Long): String = when {
     e.uhr.isNotBlank() -> e.uhr
     e.zeit <= 0L -> ""
@@ -199,5 +200,5 @@ private fun uhrText(e: Liveblog.Eintrag, jetzt: Long): String = when {
     else -> Fmt.time(e.zeit)
 }
 
-// Feste Verweise tragen als Titel einen Schluessel der Texte („liveblog.aj“), alle anderen Titel stehen schon da
+// Fixed links carry a text key as title („liveblog.aj“), all other titles are already there
 private fun titelText(titel: String): String = if (titel.startsWith("liveblog.")) Krieg0912Texte.t(titel) else titel

@@ -21,14 +21,14 @@ import app.tryfolio.i18n.S
 import java.time.LocalDate
 import java.time.YearMonth
 
-// [Grosses Ganzes 0.73] Gemeinsame Bausteine fuer Karte, Wirkungsnetz und Lagebild.
+// [Grosses Ganzes 0.73] Shared building blocks for card, impact network and situation picture.
 
-// Vorsatz, mit dem Blaetter ueber ihren Symbol-Oeffner (onOpen) zum Wirkungsnetz einer Groesse springen
+// Prefix with which sheets jump via their icon opener (onOpen) to the impact network of a quantity
 internal const val WIRKUNG_PRAEFIX = "wirkung:"
 
 internal fun istDeutsch(): Boolean = I18n.lang == Lang.DE
 
-// Name einer Einflussgroesse: Engpaesse, Spannungsgebiete und ENSO tragen ihre Namen in den Texten der Seiten
+// Name of an influencing quantity: bottlenecks, tension areas and ENSO carry their names in the texts of the pages
 internal fun groesseName(g: Einflussverzeichnis.Groesse): String = when (g.typ) {
     Einflussverzeichnis.Typ.ENGPASS -> S.engName(g.kurz)
     Einflussverzeichnis.Typ.SPANNUNG -> S.spName(g.kurz)
@@ -38,11 +38,11 @@ internal fun groesseName(g: Einflussverzeichnis.Groesse): String = when (g.typ) 
 
 internal fun groesseName(i: Einflussverzeichnis.Index, id: String): String = i.groessen[id]?.let { groesseName(it) } ?: id
 
-// Name eines Landes (alpha-2) in der App-Sprache; ohne Eintrag das Kuerzel
+// Name of a country (alpha-2) in the app language; without an entry the code
 internal fun landName(namen: Map<String, Pair<String, String>>, a2: String): String =
     namen[a2]?.let { if (istDeutsch()) it.first else it.second } ?: a2
 
-// [0.77] Kurzer Laendername fuer Werte in Zeilen und fuer Tabellenspalten, damit der Name nicht umbricht
+// [0.77] Short country name for values in rows and for table columns, so that the name does not wrap
 private val LAND_KURZ = mapOf(
     "Demokratische Republik Kongo" to "DR Kongo", "Vereinigte Staaten" to "USA", "Vereinigte Staaten von Amerika" to "USA",
     "Vereinigtes Königreich" to "Großbritannien", "Vereinigte Arabische Emirate" to "VAE", "Zentralafrikanische Republik" to "Zentralafrika",
@@ -56,15 +56,15 @@ private val LAND_KURZ = mapOf(
 
 internal fun landKurz(name: String): String = LAND_KURZ[name] ?: name
 
-// Monat und Jahr eines Tages seit 1970
+// Month and year of a day since 1970
 internal fun monatJahr(tag: Long): String = Fmt.monthYear(YearMonth.from(LocalDate.ofEpochDay(tag)))
 
-// Kennzeichnung unter einer Zeile: Art (gemeldet, gemessen, abgeleitet) und Stand, dezent
+// Marking below a row: kind (reported, measured, derived) and date, subtle
 internal fun artStand(art: Einflussverzeichnis.Art?, stand: Long?): String? =
     listOfNotNull(art?.let { S.abhArt(it.name) }, stand?.takeIf { it > 0 }?.let { S.abhStand(monatJahr(it)) }).joinToString("  ").ifEmpty { null }
 
-// Eine Zeile mit Bezeichnung links und Wert rechts (der Wert bricht nie um, lange Bezeichnungen laufen in die naechste
-// Zeile), darunter Einzelheiten und die dezente Kennzeichnung. grau: veralteter Stand. Mit onClick ein Pfeil rechts.
+// One row with label on the left and value on the right (the value never wraps, long labels run onto the next
+// line), below it details and the subtle marking. grau: outdated state. With onClick an arrow on the right.
 @Composable
 internal fun WeltZeile(
     label: String, wert: String, einzelheiten: List<String> = emptyList(), kennzeichnung: String? = null,

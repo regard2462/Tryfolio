@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Zinskurven von Schweden und Brasilien (0.88): Leser mit Zeilen aus den echten Antworten vom 07.12.2026.
+// Yield curves of Sweden and Brazil (0.88): readers with rows from the real responses of 07.12.2026.
 class ZusatzKurvenTest {
 
     @Test
@@ -15,7 +15,7 @@ class ZusatzKurvenTest {
         assertEquals(setOf(LocalDate.of(2026, 11, 30).toEpochDay(), LocalDate.of(2026, 12, 1).toEpochDay()), zehn.keys)
         val zwei = ZusatzKurven.riksbankLesen("""[{"date":"2026-12-01","value":2.1}]""")
         val k = ZusatzKurven.riksbankKurven(mapOf("SEGVB10YC" to zehn, "SEGVB2YC" to zwei))
-        // nur der Tag mit zwei Laufzeiten ergibt eine Kurve
+        // only the day with two maturities gives a curve
         assertEquals(1, k.size)
         assertEquals(2.1, k[0].wert(730)!!, 1e-9)
         assertEquals(3.03, k[0].wert(Marktkurven.ZEHN_JAHRE)!!, 1e-9)
@@ -45,13 +45,13 @@ class ZusatzKurvenTest {
     fun brasilienKurveAufVolleJahre() {
         val ab = LocalDate.of(2026, 1, 1).toEpochDay()
         val k = ZusatzKurven.brasilienKurven((listOf(kopf) + tagA + tagB + alt).asSequence(), ab)
-        // Selic zaehlt nicht, die Zeilen vor ab werden nicht gelesen, aelteste Kurve zuerst
+        // Selic does not count, the rows before ab are not read, oldest curve first
         assertEquals(listOf(LocalDate.of(2026, 12, 3).toEpochDay(), LocalDate.of(2026, 12, 4).toEpochDay()), k.map { it.tag })
         val heute = k.last()
         assertEquals(13.7516, heute.wert(365)!!, 1e-3)
         assertEquals(14.5113, heute.wert(1825)!!, 1e-3)
         assertEquals(14.6085, heute.wert(3650)!!, 1e-3)
-        // der Vortag reicht nur bis 2029 (rund 759 Tage): ein und zwei Jahre, kein drittes
+        // the previous day only reaches to 2029 (about 759 days): one and two years, no third
         assertEquals(listOf(365, 730), k.first().punkte.map { it.tage })
         assertNull(k.first().wert(1095))
     }

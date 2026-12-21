@@ -5,8 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.76: Long/Short-Verteilung aus Tagesberichten der Eurex, der TAIFEX und der JPX. Feste Beispieldaten
-// im Aufbau der echten Dateien (gekuerzt).
+// Version 0.76: long/short distribution from daily reports of Eurex, TAIFEX and JPX. Fixed sample data
+// structured like the real files (shortened).
 class Fassung076LongShortBoersenTest {
 
     // ---------------------------------------------------------------- Eurex
@@ -77,7 +77,7 @@ FDAX          800       10000        0
         assertTrue(EurexOptionen.lesen("").isEmpty())
     }
 
-    // ---------------------------------------------------------------- Auswahl Umsatz oder offene Kontrakte
+    // ---------------------------------------------------------------- Choice of volume or open contracts
 
     @Test fun umsatzGenuegt() {
         val w = OptionsZahlen(1707, 2003, 10, 10).wahl()

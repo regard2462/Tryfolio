@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Regelpruefung 0.79, Teil 2: Texte in beiden Sprachen, ohne Platzhalterreste und ohne Strich als Platzhalter.
+// Rule check 0.79, part 2: texts in both languages, without leftover placeholders and without a dash as a placeholder.
 class Fassung079RegelpruefungTexteTest {
 
     @Test

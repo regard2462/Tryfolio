@@ -9,11 +9,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Blaetter schliessen sich mit einem Wisch nach unten. Die Geste bewegt die Seite im Seitenstapel selbst,
-// Bild fuer Bild aus der Fingerlage.
+// Sheets close with a swipe down. The gesture moves the page in the page stack itself,
+// frame by frame from the finger position.
 class SwipeDownDismissTest {
 
-    // Bildtakt fuer Animationen im Test: jedes Bild 16 ms, sofort.
+    // Frame clock for animations in the test: every frame 16 ms, immediately.
     private class Takt : MonotonicFrameClock {
         var t = 0L
         override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
@@ -22,7 +22,7 @@ class SwipeDownDismissTest {
         }
     }
 
-    // Bildtakt, der nie ein Bild liefert: Animationen bleiben am Anfang stehen.
+    // Frame clock that never delivers a frame: animations stay at the start.
     private class Stillstand : MonotonicFrameClock {
         override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = suspendCancellableCoroutine { }
     }
@@ -30,7 +30,7 @@ class SwipeDownDismissTest {
     private fun stapel(): Seitenstapel =
         Seitenstapel(CoroutineScope(Dispatchers.Unconfined + Takt()), emptyList()).also { it.hoehe = 2000f }
 
-    // Ohne Stapel (Rueckfall)
+    // Without a stack (fallback)
 
     private class Geste {
         var geschlossen = false
@@ -51,7 +51,7 @@ class SwipeDownDismissTest {
     @Test
     fun shortOrUpwardSwipeKeepsPageOpen() {
         val g = Geste()
-        // Nach oben bewegt sich nichts
+        // Nothing moves upward
         assertEquals(0f, g.swipe.drag(-200f), 0.001f)
         g.swipe.drag(100f)
         g.swipe.release(-300f) { g.fertig++ }
@@ -75,7 +75,7 @@ class SwipeDownDismissTest {
         assertEquals(1, g.fertig)
     }
 
-    // Im Stapel
+    // In the stack
 
     @Test
     fun pageFollowsTheFingerPixelForPixel() {
@@ -84,14 +84,14 @@ class SwipeDownDismissTest {
         val e = s.oberste()!!
         assertEquals(0f, e.y, 0.01f)
         val geste = SwipeDownDismiss(e) {}
-        // Jeder Fingerschritt verschiebt die Seite um genau diesen Betrag, ohne Vorlauf und ohne Nachlauf
+        // Every finger step shifts the page by exactly that amount, without running ahead and without lagging
         var summe = 0f
         for (schritt in listOf(3f, 12f, 40f, 7f, 90f)) {
             assertEquals(schritt, geste.drag(schritt), 0.001f)
             summe += schritt
             assertEquals(summe, e.y, 0.001f)
         }
-        // Nach oben nie ueber den Platz hinaus
+        // Never upward beyond its place
         assertEquals(-summe, geste.drag(-5000f), 0.001f)
         assertEquals(0f, e.y, 0.001f)
     }
@@ -125,11 +125,11 @@ class SwipeDownDismissTest {
 
     @Test
     fun fingerCatchesAnEnteringSheet() {
-        // Ein Finger, der die hineingleitende Seite greift, haelt sie an und bewegt sie von dort aus
+        // A finger that grabs the page sliding in stops it and moves it from there
         val s = Seitenstapel(CoroutineScope(Dispatchers.Unconfined + Stillstand()), emptyList()).also { it.hoehe = 2000f }
         s.oeffnen("orders")
         val e = s.oberste()!!
-        // Die Einblendung wartet auf ihr erstes Bild; die Seite steht noch unten
+        // The fade-in waits for its first frame; the page is still at the bottom
         assertEquals(2000f, e.y, 0.01f)
         val geste = SwipeDownDismiss(e) {}
         geste.drag(-300f)

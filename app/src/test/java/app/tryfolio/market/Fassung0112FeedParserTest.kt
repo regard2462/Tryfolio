@@ -5,8 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Kleine erfundene Feeds in der Form der Anbieter arXiv, Wall Street Journal und CNBC: der Leser liest Titel, Link, Anriss und
-// Zeit, bei arXiv bleiben nur Titel und Link zur Abstract-Seite.
+// Small invented feeds in the form of the providers arXiv, Wall Street Journal and CNBC: the reader reads title, link, teaser and
+// time, with arXiv only title and link to the abstract page remain.
 class Fassung0112FeedParserTest {
 
     private val arxiv = """<?xml version='1.0' encoding='UTF-8'?>
@@ -75,7 +75,7 @@ Abstract: Noch ein erfundener Abstract.</description>
         assertEquals(FeedAnzeige.ARXIV_ABSTAND_MS, FeedAnzeige.pauseMs(q))
         val roh = Rss.lesen(arxiv, q.name, q.kategorie, schluessel = q.schluessel, basis = q.adresse)
         assertEquals(2, roh.size)
-        // Vor dem Zurichten steht der Abstract im Anriss
+        // Before trimming, the abstract is in the teaser
         assertTrue(roh[0].zusammenfassung.contains("Abstract"))
         val liste = FeedAnzeige.bearbeitet(q, roh)
         assertEquals(listOf("Erfundene Messung der Phasenlage in Glasfasern", "Zweiter erfundener Beitrag zu Wellenleitern"), liste.map { it.titel })
@@ -102,7 +102,7 @@ Abstract: Noch ein erfundener Abstract.</description>
         assertEquals("Ein erfundener Teaser in einem Satz.", e.zusammenfassung)
         assertTrue(e.zeit > liste[1].zeit)
         assertEquals(setOf("wsj-maerkte"), e.quellen)
-        // Ohne Volltext aus dem Feed
+        // Without full text from the feed
         assertTrue(e.absaetze.isEmpty())
     }
 

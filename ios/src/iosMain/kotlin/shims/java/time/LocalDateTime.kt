@@ -8,7 +8,7 @@ import java.time.temporal.TemporalAdjuster
 import java.time.temporal.TemporalField
 import java.time.temporal.nichtUnterstuetzt
 
-/** Ersatz fuer java.time.LocalDateTime. */
+/** Substitute for java.time.LocalDateTime. */
 class LocalDateTime private constructor(private val datum: LocalDate, private val zeit: LocalTime) :
     Temporal, TemporalAdjuster, Comparable<LocalDateTime> {
 

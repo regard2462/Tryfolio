@@ -11,15 +11,15 @@ import androidx.work.WorkerParameters
 import app.tryfolio.TryfolioApp
 import java.util.concurrent.TimeUnit
 
-// Laeuft etwa alle sechs Stunden bei bestehender Verbindung, auch bei geschlossener App.
-// Ohne Personen mit Glocke endet sie sofort.
+// Runs about every six hours when there is a connection, also with the app closed.
+// Without persons with a bell it ends immediately.
 class CopyPruefung(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()
         val state = app.container.state
-        // Abbruch der Arbeit (Beenden durch das System) darf nicht verschluckt werden; jeder andere Fehler fuehrt zu einer
-        // Wiederholung mit Wartezeit, hoechstens dreimal je Lauf, danach gilt der naechste Lauf in sechs Stunden.
+        // Cancellation of the work (termination by the system) must not be swallowed; every other error leads to a
+        // retry with a waiting time, at most three times per run, after that the next run in six hours applies.
         try {
             state.copyPruefen()
         } catch (e: kotlinx.coroutines.CancellationException) {

@@ -26,8 +26,8 @@ import app.tryfolio.data.Quote
 import app.tryfolio.engine.PopulaerKurzname
 import kotlin.math.abs
 
-// „Beliebt“: zwei gleich breite Zellen je Zeile mit Logo und Kurzname, jede Zelle eine Zeile hoch. Passt ein Kurzname
-// nicht in eine halbe Zeile (auch bei grosser Schrift), steht „Beliebt“ als Liste mit Logo, Name und Tagesaenderung.
+// „Beliebt“ (popular): two equally wide cells per row with logo and short name, each cell one line high. If a short name
+// does not fit in half a row (also with large font), „Beliebt“ is shown as a list with logo, name and daily change.
 @Composable
 internal fun BeliebtBlock(state: AppState, werte: List<Pair<String, String>>, kurse: Map<String, Quote>, onOpen: (String) -> Unit) {
     val messer = rememberTextMeasurer()

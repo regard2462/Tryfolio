@@ -15,8 +15,8 @@ import app.tryfolio.engine.AusblickStaerke
 import app.tryfolio.engine.AusblickStaerke.Staerke
 import app.tryfolio.engine.WarnRueckblick
 
-// [Ausblick 0.77] Staerke eines Signals als kleine Saeule aus vier Balken: so viele gefuellt, wie die Stufe sagt.
-// Gemessene Staerke gefuellt, gesetzte nur als Umriss.
+// [Outlook 0.77] Strength of a signal as a small column of four bars: as many filled as the level says.
+// Measured strength filled, set only as an outline.
 @Composable
 internal fun StaerkeBalken(s: Staerke, modifier: Modifier = Modifier) {
     val farbe = MaterialTheme.colorScheme.onSurface
@@ -44,7 +44,7 @@ internal fun StaerkeBalken(s: Staerke, modifier: Modifier = Modifier) {
 private val signalCache = HashMap<String, Staerke>()
 private val blasenCache = HashMap<String, Staerke>()
 
-// Staerke eines Eintrags des Ausblicks aus den mitgelieferten Rueckblicken (einmal je Schluessel gerechnet).
+// Strength of an entry of the outlook from the bundled reviews (computed once per key).
 internal fun ausblickStaerke(schluessel: String): Staerke =
     signalCache.getOrPut(schluessel) {
         AusblickStaerke.fuerSignal(schluessel, RUECKBLICK, WarnRueckblick.datei, app.tryfolio.nyFedRezessionBekannt())

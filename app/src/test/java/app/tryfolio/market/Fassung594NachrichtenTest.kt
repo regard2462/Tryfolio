@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Nachrichten 5.94: neue Quellen, Google News, Volltext aus dem Feed, Anriss von der Seite, Lesemodus je Seite.
+// News 5.94: new sources, Google News, full text from the feed, teaser from the page, reading mode per page.
 class Fassung594NachrichtenTest {
 
     @Test
@@ -32,7 +32,7 @@ class Fassung594NachrichtenTest {
         assertFalse(Rss.textErlaubt("https://notecb.europa.eu.example.com/x"))
         assertTrue(Rss.ohneLesemodus("https://www.handelsblatt.com/finanzen/x/100266746.html"))
         assertTrue(Rss.ohneLesemodus("https://news.google.com/rss/articles/abc", "Handelsblatt"))
-        // 0.84: Presse liest erst auf Tipp, nur die Positivliste automatisch
+        // 0.84: press reads only on tap, only the positive list automatically
         assertTrue(Rss.ohneLesemodus("https://news.google.com/rss/articles/abc", "WELT"))
         assertTrue(Rss.ohneLesemodus("https://www.n-tv.de/wirtschaft/x"))
         assertFalse(Rss.ohneLesemodus("https://www.bundesbank.de/de/presse/x"))
@@ -48,7 +48,7 @@ class Fassung594NachrichtenTest {
         assertEquals("WELT", e.herausgeber)
         assertEquals("", e.zusammenfassung)
         assertEquals("WELT  Google News", e.quellenText)
-        // Beim Zusammenfuehren gewinnt der direkte Link
+        // When merging, the direct link wins
         val direkt = e.copy(link = "https://www.welt.de/wirtschaft/a1.html", herausgeber = "WELT", quelle = "WELT", quellen = setOf("welt"))
         assertEquals(direkt.link, Rss.zusammen(listOf(listOf(e.copy(zeit = 1L)), listOf(direkt.copy(zeit = 1L))), now = 2L, tage = 100_000).single().link)
     }
@@ -60,18 +60,18 @@ class Fassung594NachrichtenTest {
         val e = Rss.lesen(rss, "Blog", Rss.Kategorie.BLOGS, volltext = true).single()
         assertEquals(3, e.absaetze.size)
         assertTrue(e.absaetze[0].startsWith("Erster Absatz"))
-        // Ohne Kennzeichen bleibt der Volltext weg
+        // Without flag the full text stays out
         assertTrue(Rss.lesen(rss, "Blog", Rss.Kategorie.BLOGS).single().absaetze.isEmpty())
-        // Blogger: HTML als Entitaeten, Absaetze nur mit <br>
+        // Blogger: HTML as entities, paragraphs only with <br>
         val atom = """<feed><entry><title>Post</title><link rel="alternate" href="https://b.example/p"/><updated>2026-11-01T10:00:00Z</updated>
             <content type="html">Erste Zeile des Beitrags&lt;br /&gt;&lt;br /&gt;Zweite Zeile mit &amp;quot;Zitat&amp;quot;</content></entry></feed>"""
         val b = Rss.lesen(atom, "Blogger", Rss.Kategorie.BLOGS, volltext = true).single()
         assertEquals(listOf("Erste Zeile des Beitrags", "Zweite Zeile mit \"Zitat\""), b.absaetze)
-        // Fliesstext in div/br mit einer kurzen Liste: der Fliesstext geht nicht verloren
+        // Running text in div/br with a short list: the running text is not lost
         val gemischt = """<rss><channel><item><title>B</title><link>https://example.org/b</link><content:encoded><![CDATA[<div>""" +
             "Langer Fliesstext ohne Absatz-Tags, wie ihn Blogger schreibt. ".repeat(12) + """</div><ul><li>Punkt eins mit etwas Text, damit die Liste allein schon zweihundert Zeichen hat und den Weg ueber Absatz-Tags waehlen wuerde.</li><li>Punkt zwei, ebenfalls lang genug fuer diese Pruefung des Lesers.</li><li>Punkt drei bringt die Liste sicher ueber zweihundert Zeichen.</li></ul>]]></content:encoded></item></channel></rss>"""
         assertTrue(Rss.lesen(gemischt, "Blog", Rss.Kategorie.BLOGS, volltext = true).single().absaetze.any { it.startsWith("Langer Fliesstext") })
-        // Doppelte behalten den Volltext
+        // Duplicates keep the full text
         val z = Rss.zusammen(listOf(listOf(e.copy(absaetze = emptyList(), zeit = 1L)), listOf(e.copy(zeit = 1L))), now = 2L, tage = 100_000)
         assertEquals(3, z.single().absaetze.size)
     }
@@ -82,13 +82,13 @@ class Fassung594NachrichtenTest {
         val bytes = kopf.toByteArray(Charsets.US_ASCII) + "Märkte für Anleger".toByteArray(charset("windows-1252")) + "</title></item></channel></rss>".toByteArray(Charsets.US_ASCII)
         assertTrue(Rss.text(bytes).contains("Märkte für Anleger"))
         assertTrue(Rss.text(("$kopf\u00c4rger</title>").toByteArray(Charsets.UTF_8)).contains("Ärger"))
-        // Abgeschnittenes Ende eines UTF-8-Feeds kippt ihn nicht
+        // A truncated end of a UTF-8 feed does not flip it
         val utf = ("$kopf Märkte €</title>").toByteArray(Charsets.UTF_8)
         assertTrue(Rss.text(utf.copyOf(utf.size - 9)).contains("Märkte"))
-        // Windows-1252 mit einem zufaellig gueltigen Paar (ß vor “) kippt trotzdem um
+        // Windows-1252 with a randomly valid pair (ß before “) still flips
         val gemischt = kopf.toByteArray(Charsets.US_ASCII) + "Ärger über Löhne, Größe, „ist groß“".toByteArray(charset("windows-1252")) + "</title>".toByteArray(Charsets.US_ASCII)
         assertTrue(Rss.text(gemischt).contains("Ärger über Löhne"))
-        // Ersatzzeichen der Quelle selbst kippen einen richtigen UTF-8-Feed nicht
+        // Replacement characters of the source itself do not flip a correct UTF-8 feed
         assertTrue(Rss.text("$kopf Fed’s \uFFFD \uFFFD</title>".toByteArray(Charsets.UTF_8)).contains("Fed’s"))
     }
 
@@ -108,7 +108,7 @@ class Fassung594NachrichtenTest {
             <p>Der Gewinn auf den Fremdwährungspositionen betrug 43,3 Mrd. Franken. Auf dem Goldbestand resultierte ein Bewertungsgewinn.</p>"""
         val s = Anriss.ausHtml(snb, "Medienmitteilung - Zwischenbericht der Schweizerischen Nationalbank")
         assertTrue(s, s.startsWith("Die Schweizerische Nationalbank weist"))
-        // Seite ohne Text: kein Anriss
+        // Page without text: no teaser
         assertEquals("", Anriss.ausHtml("<h1>Zinssätze</h1><p>Erforderlich : Diese Cookies können nicht abgelehnt werden, da sie notwendig sind.</p>", "Datenportal - Zinssätze"))
         assertTrue(Anriss.ausHtml("<p>" + "Ein langer Satz über Geldpolitik und Zinsen. ".repeat(20) + "</p>", "x").length <= 400)
     }

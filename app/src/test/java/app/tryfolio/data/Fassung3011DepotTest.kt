@@ -14,7 +14,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 
-// [30.11.] Sparplaene der nicht aktiven Depots laufen im Hintergrund genau einmal, ein unlesbares Depot bleibt unberuehrt und wird gemeldet.
+// [30.11.] Savings plans of the non-active portfolios run in the background exactly once, an unreadable portfolio stays untouched and is reported.
 class Fassung3011DepotTest {
     private fun ordner() = File.createTempFile("depot3011", "").also { it.delete(); it.mkdirs() }
     private fun at(date: String, hour: Int = 12): Long = LocalDate.parse(date).atTime(hour, 0).atZone(ZoneId.of("Europe/Berlin")).toInstant().toEpochMilli()
@@ -35,10 +35,10 @@ class Fassung3011DepotTest {
         fun zweitKonto() = store.alleKonten().first { it.first.id == zweit.id }.second
         assertEquals(1, zweitKonto().plans.single().executions)
         assertEquals(1, zweitKonto().positions.size)
-        // Ein zweiter Lauf kauft nichts mehr: der Termin ist erledigt
+        // A second run buys nothing more: the date is done
         store.andereDepotsFortschreiben { Trading.runPlans(it, q, jetzt + 60_000L) }
         assertEquals(1, zweitKonto().plans.single().executions)
-        // Das aktive Depot bleibt unberuehrt
+        // The active portfolio stays untouched
         assertEquals(1000.0, store.account.value.cash, 1e-9)
         sc.cancel()
     }
@@ -62,7 +62,7 @@ class Fassung3011DepotTest {
         assertEquals(1, k.plans.single().executions)
         assertEquals(1, k.positions.size)
         assertTrue(k.transactions.none { it.tag == "PLAN_FAILED" })
-        // Der Takt am selben Tag bucht weder eine zweite Einzahlung noch einen zweiten Kauf
+        // The tick on the same day books neither a second deposit nor a second buy
         store.andereDepotsFortschreiben { Trading.hintergrundPlaene(it, q, jetzt + 60_000L) }
         val k2 = store.alleKonten().first { it.first.id == zweit.id }.second
         assertEquals(1, k2.einzahlplan!!.ausfuehrungen)
@@ -86,7 +86,7 @@ class Fassung3011DepotTest {
             store.andereDepotsFortschreiben { Trading.hintergrundPlaene(it, quote(t), t) }
         }
         assertEquals(1, fehlschlaege())
-        // Kommt Guthaben, laeuft der Plan und der Fehlschlag ist erledigt
+        // If funds arrive, the plan runs and the failure is settled
         val t = at("2026-04-23")
         assertTrue(store.depotSetzen(zweit.id, "Zweit", store.alleKonten().first { it.first.id == zweit.id }.second.copy(cash = 300.0)))
         store.andereDepotsFortschreiben { Trading.hintergrundPlaene(it, quote(t), t) }

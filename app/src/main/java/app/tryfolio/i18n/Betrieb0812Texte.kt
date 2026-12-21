@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 08.12.2026 (0.88): Quartalszahlen je Segment und Betriebskennzahlen aus dem 10-Q (market/QuartalsXbrl.kt), als Zeilen
-// im Abschnitt "Wovon sie lebt". Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of 08.12.2026 (0.88): quarterly figures per segment and operating metrics from the 10-Q (market/QuartalsXbrl.kt), as lines
+// in the section "Wovon sie lebt". One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Betrieb0812Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

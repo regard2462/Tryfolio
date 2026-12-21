@@ -2,7 +2,7 @@ package java.util
 
 import kotlin.io.encoding.ExperimentalEncodingApi
 
-/* Ersatz fuer java.util.Base64 ueber kotlin.io.encoding.Base64 (normal, URL-sicher und MIME mit Zeilenumbruechen). */
+/* Substitute for java.util.Base64 via kotlin.io.encoding.Base64 (normal, URL-safe and MIME with line breaks). */
 @OptIn(ExperimentalEncodingApi::class)
 object Base64 {
     class Decoder internal constructor(private val art: kotlin.io.encoding.Base64, private val mime: Boolean) {

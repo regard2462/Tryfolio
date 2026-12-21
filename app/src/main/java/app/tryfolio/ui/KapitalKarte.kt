@@ -29,15 +29,15 @@ import app.tryfolio.engine.XbrlFassung
 import app.tryfolio.i18n.Kapital083Texte
 import app.tryfolio.i18n.S
 
-// [0.83] Kapitalverwendung (unter Cashflow) und Schuldenfaelligkeiten (unter Bilanz) in den Finanzen einer US-Aktie. Betraege stehen in
-// Dollar und folgen der Waehrung der Seite (umr). Ein Tipp auf eine Zeile zeigt ihre Erklaerung.
+// [0.83] Use of capital (under cash flow) and debt maturities (under balance sheet) in the financials of a US stock. Amounts are in
+// dollars and follow the page's currency (umr). A tap on a row shows its explanation.
 
 private fun t(key: String, vararg w: String) = Kapital083Texte.t(key, *w)
 
-// Betraege stehen in der Berichtswaehrung der Firma (meist US-Dollar), die Seite rechnet in ihre Waehrung um
+// Amounts are in the company's reporting currency (mostly US dollar), the page converts to its currency
 private fun dollar(umr: SeitenWaehrung, v: Double, waehrung: String = "USD") = umr.kompakt(v, waehrung)
 
-// Renditen ohne Plus, nur Verluste tragen das Minuszeichen
+// Yields without a plus, only losses carry the minus sign
 private fun renditeText(v: Double) = if (v < 0) Fmt.signedPct(v, 1) else Fmt.pct(v, 1)
 
 private fun pctGanz(v: Double) = Fmt.signedPct(v, if (kotlin.math.abs(v) >= 10.0) 0 else 1)
@@ -67,12 +67,12 @@ private fun KapitalZeile(
     }
 }
 
-// Kapitalverwendung des juengsten Geschaeftsjahrs: Satz (aufklappbar mit dem Verlauf je Jahr), Aktienzahl, Aktienverguetung, Free Cashflow
+// Use of capital of the latest fiscal year: sentence (expandable with the history per year), share count, stock compensation, free cash flow
 @Composable
 internal fun KapitalVerwendungAbschnitt(k: Kapitalverwendung.Ergebnis, umr: SeitenWaehrung, boersenwert: Double? = null, dividendenRendite: Double? = null) {
     val letzte = k.jahre.lastOrNull() ?: return
     val w = k.waehrung
-    // Quelle und Art unter der Erklaerung: die Eingangsgroessen der Zeile mit Formular, Periode, Einreichungstag und Link
+    // Source and type below the explanation: the input figures of the row with form, period, filing date and link
     fun quelle(vararg rollen: Pair<String, String?>): (@Composable () -> Unit)? {
         val e = rollen.mapNotNull { (r, art) -> letzte.quellen[r]?.let { QuellEintrag(r, art, it) } }
         if (e.isEmpty()) return null
@@ -116,7 +116,7 @@ internal fun KapitalVerwendungAbschnitt(k: Kapitalverwendung.Ergebnis, umr: Seit
             quelle = quelle("betrieb" to null, "invest" to null, "verguetung" to null),
         )
     }
-    // [0.88] Renditen nach Aktienverguetung; ohne Boersenwert oder ohne die noetigen Angaben fehlt die Zeile
+    // [0.88] Yields after stock compensation; without market capitalisation or without the necessary data the row is missing
     Kapitalverwendung.nachVerguetung(letzte, boersenwert, dividendenRendite)?.let { r ->
         val z = app.tryfolio.i18n.Zusatz0912Texte
         r.fcfRendite?.let { KapitalZeile("k-rend", z.t("k.rend"), renditeText(it), z.t("k.rend.hint"), z.t("k.rend.erkl")) }
@@ -136,7 +136,7 @@ private fun spalteDa(k: Kapitalverwendung.Ergebnis, i: Int): Boolean = when (i) 
     else -> k.jahre.any { it.fcfNachVerguetung != null }
 }
 
-// Faelligkeiten in der Bilanz: Summe der naechsten fuenf Jahre, Balken je Jahr, Deckung. mitKopf: ohne Bilanzblock darueber steht die Ueberschrift.
+// Maturities in the balance sheet: sum of the next five years, bar per year, coverage. mitKopf: without a balance sheet block above, the heading is shown.
 @Composable
 internal fun SchuldenFaelligkeit(
     f: Kapitalverwendung.Faelligkeit, umr: SeitenWaehrung, mitKopf: Boolean, waehrung: String = "USD", cik: String = "",
@@ -174,7 +174,7 @@ internal fun SchuldenFaelligkeit(
     }
 }
 
-// Balken je Jahr in der Farbe der Kategorie Blau, der Betrag klein darueber, wenn er bei allen Balken passt
+// Bar per year in the colour of the blue category, the amount small above it if it fits for all bars
 @Composable
 private fun FaelligBalken(werte: List<Double>, jahre: List<String>, text: (Double) -> String, modifier: Modifier = Modifier) {
     val messer = rememberTextMeasurer()

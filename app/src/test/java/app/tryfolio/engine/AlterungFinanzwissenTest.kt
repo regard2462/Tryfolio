@@ -6,8 +6,8 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-// Node-Tests fuer das Finanzwissen: Tarif, Basiszins, Steuerwerte aus der App und Rechtsstand bei vorgestellter Uhr
-// (alterung.test.mjs) sowie ein Rechen-Smoke-Test aller Rechner (rechner.test.mjs). Ohne Node uebersprungen.
+// Node tests for the financial knowledge: tariff, base interest rate, tax values from the app and legal status with the clock set forward
+// (alterung.test.mjs) as well as a calculation smoke test of all calculators (rechner.test.mjs). Skipped without Node.
 class AlterungFinanzwissenTest {
 
     private fun node(): String? = listOf("node", "node.exe").firstOrNull {

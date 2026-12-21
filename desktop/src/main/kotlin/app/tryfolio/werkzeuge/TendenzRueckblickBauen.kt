@@ -23,17 +23,17 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.random.Random
 
-// Baut den Rueckblick auf die Tendenz unter „Im Preis?“ (assets/indikatoren/tendenz_rueckblick.json): je Signal,
-// Gruppe und Zeitraum Trefferquote, Grundquote, Rendite in Tendenzrichtung und t-Wert, ohne Rohdaten. Rechnung in
-// engine/TendenzRueckblick.kt. Aufruf: gradlew :desktop:tendenzRueckblick -Pziel=<Datei>. Die Rohdaten (EIA, FRED,
-// Drought Monitor, Yahoo) liegen zwischengespeichert unter build/werkzeugdaten/tendenz, ein zweiter Lauf laedt nichts
-// neu. Daneben entsteht bericht_roh.md mit allen Tabellen. Zwischen den Abrufen wartet es, um die Quellen zu schonen.
+// Builds the look back at the trend under „Im Preis?“ (assets/indikatoren/tendenz_rueckblick.json): per signal,
+// group and period hit rate, base rate, return in the trend direction and t-value, without raw data. Calculation in
+// engine/TendenzRueckblick.kt. Invocation: gradlew :desktop:tendenzRueckblick -Pziel=<file>. The raw data (EIA, FRED,
+// Drought Monitor, Yahoo) is cached under build/werkzeugdaten/tendenz, a second run loads nothing
+// new. Alongside it bericht_roh.md with all tables is created. It waits between fetches to go easy on the sources.
 
 private val TAG = 86_400_000L
 private lateinit var ordner: File
 private val api = MarketApi()
 
-// Datei aus dem Zwischenspeicher oder aus dem Netz (dann gespeichert).
+// File from the cache or from the network (then saved).
 private suspend fun roh(name: String, laden: suspend () -> ByteArray?): ByteArray? {
     val f = File(ordner, name)
     if (f.exists() && f.length() > 0) return f.readBytes()
@@ -46,7 +46,7 @@ private suspend fun roh(name: String, laden: suspend () -> ByteArray?): ByteArra
 private suspend fun text(name: String, url: String, kopf: Map<String, String> = emptyMap(), max: Int = 4_000_000): String? =
     roh(name) { api.anfrage(url, kopf, max = max).takeIf { it.ok }?.text?.toByteArray(Charsets.UTF_8) }?.toString(Charsets.UTF_8)
 
-// Kurse von Yahoo als Zeilen „ms;Schluss“ im Zwischenspeicher.
+// Yahoo prices as lines „ms;Schluss“ in the cache.
 private suspend fun kerzen(symbol: String, von: LocalDate, intervall: String = "1d"): List<Candle> {
     val name = "y_" + symbol.replace(Regex("[^A-Za-z0-9]"), "_") + "_" + intervall + "_" + von + ".txt"
     val b = roh(name) {
@@ -66,7 +66,7 @@ private fun tage(k: List<Candle>): List<Pair<Long, Double>> = k.map { Math.floor
 
 private fun monat(tag: Long) = LocalDate.ofEpochDay(tag).toString().take(7)
 
-// ------------------------------------------------------------ Bericht
+// ------------------------------------------------------------ Report
 
 private val bericht = StringBuilder()
 
@@ -83,7 +83,7 @@ private fun tabelle(titel: String, einheit: String, l: List<Zeitraum>) {
     }
 }
 
-// Ein fruehes Signal pruefen: Faelle walk-forward, Messung gegen das Instrument, Gruppen alle, gelb und rot.
+// Check an early signal: cases walk-forward, measurement against the instrument, groups all, yellow and red.
 private fun pruefen(
     name: String, faelle: List<TendenzRueckblick.Fall>, kurse: List<Pair<Long, Double>>, art: TendenzRueckblick.Art, instrument: String,
 ): TendenzRueckblick.Signal {
@@ -108,8 +108,8 @@ private fun pruefen(
     return TendenzRueckblick.Signal(TendenzRueckblick.GEPRUEFT, einheit, instrument, monat(faelle.first().tag), monat(bis), gruppen.filterValues { it.isNotEmpty() })
 }
 
-// Datierte Signale: je Ereignis Stichtage 5, 21 und 63 Handelstage nach dem Signal (so lange zeigt die App die Zeile
-// etwa), Messung gegen den S&P 500 nach 1, 3, 6 und 12 Monaten. Gruppen alle, teil und wenig (Lauf).
+// Dated signals: per event reference dates 5, 21 and 63 trading days after the signal (about as long as the app shows
+// the row), measurement against the S&P 500 after 1, 3, 6 and 12 months. Groups all, some and few (run).
 private data class Ereignis(val symbol: String, val zeit: Long, val richtung: Int, val frueher: List<Long>)
 
 private val NACH = listOf(5, 21, 63)
@@ -155,7 +155,7 @@ fun main(args: Array<String>) {
     val signale = linkedMapOf<String, TendenzRueckblick.Signal>()
     bericht.append("# Rückblick Tendenz (Rohfassung, ${heute})\n")
     runBlocking {
-        // EIA: Lager, Futures woechentlich (wie die App) und taeglich (fuer die Rendite mit Roll)
+        // EIA: stocks, futures weekly (like the app) and daily (for the return with roll)
         val futW = mapOf(
             Fruehindikatoren.EIA_FUTURES_OEL to roh("eia_fut_oel_w.xls") { api.datei(Fruehindikatoren.EIA_FUTURES_OEL, 6_000_000) },
             Fruehindikatoren.EIA_FUTURES_GAS to roh("eia_fut_gas_w.xls") { api.datei(Fruehindikatoren.EIA_FUTURES_GAS, 6_000_000) },
@@ -179,11 +179,11 @@ fun main(args: Array<String>) {
             val tageImMonat = TendenzRueckblick.rollTageImMonat(ta, mitte).groupingBy { it }.eachCount().toSortedMap()
             System.err.println("$k: ${faelle.size} Stichtage, ${TendenzRueckblick.rollen(ta, mitte)} Rollen in ${ta.size} Tagen, Tag im Monat: $tageImMonat")
             signale[k] = pruefen("${k} (Kontrakt ${t.wurzel}, mit Roll)", faelle, verlauf, TendenzRueckblick.Art.PROZENT, "${t.wurzel} Kontrakt 1, gerollt in Kontrakt 2")
-            // Zum Vergleich ohne Roll (wie die fortlaufende Reihe CL=F), nur im Bericht
+            // For comparison without roll (like the continuous series CL=F), only in the report
             pruefen("${k} (Kontrakt ${t.wurzel}, ohne Roll, nur Vergleich)", faelle, TendenzRueckblick.rollVerlauf(ta, bereinigt = false), TendenzRueckblick.Art.PROZENT, "${t.wurzel} erster Kontrakt ohne Roll")
         }
 
-        // Duerre gegen Getreide (Abstand zum Jahresschnitt), Rendite der fortlaufenden Kontrakte bei Yahoo
+        // Drought against grain (deviation from the annual average), return of the continuous contracts at Yahoo
         val von2000 = LocalDate.of(2000, 1, 1)
         val duerre = text("duerre.csv", Fruehindikatoren.duerreAdresse(von2000, heute), mapOf("Accept" to "text/csv"), 3_000_000)?.let(Fruehindikatoren::duerreLesen).orEmpty()
         for (korn in Fruehindikatoren.GETREIDE) {
@@ -195,7 +195,7 @@ fun main(args: Array<String>) {
             signale[sk] = pruefen("Dürre gegen $korn", faelle, taeglich, TendenzRueckblick.Art.PROZENT, "$korn fortlaufend (Yahoo, ohne Roll)")
         }
 
-        // Erstantraege gegen die zweijaehrige Rendite und gegen zyklisch/defensiv
+        // Initial claims against the two-year yield and against cyclical/defensive
         val okhttp = mapOf("Accept" to "text/csv", "User-Agent" to app.tryfolio.market.Ersatzabrufe.KENNUNG)
         val icsa = text("fred_icsa.csv", Fruehindikatoren.fredAdresse(LocalDate.of(1967, 1, 1), "ICSA"), okhttp, 2_000_000)?.let(Fruehindikatoren::fredLesen).orEmpty()
         val dgs2 = text("fred_dgs2.csv", Fruehindikatoren.fredAdresse(LocalDate.of(1976, 1, 1), Fruehindikatoren.ZWEI_JAHRE), okhttp, 2_000_000)?.let(Fruehindikatoren::fredLesen).orEmpty()
@@ -215,7 +215,7 @@ fun main(args: Array<String>) {
             pruefen("Erstanträge gegen XLY/XLP", faelle, verhaeltnis, TendenzRueckblick.Art.PROZENT, "XLY gegen XLP (Kurse ohne Dividenden)")
         }
 
-        // Nicht pruefbar: Fluggaeste (erst ab Mitte 2022 geschaetzt, keine fuenf Jahre Lernzeit), EU-Gas (eigener Schluessel)
+        // Not testable: airline passengers (estimated only from mid-2022, no five years of learning time), EU gas (own key)
         signale[Fruehindikatoren.FLUGGAESTE] = TendenzRueckblick.Signal(TendenzRueckblick.ZU_KURZ, instrument = "JETS gegen SPY")
         signale[Fruehindikatoren.GAS_EU] = TendenzRueckblick.Signal(TendenzRueckblick.OHNE_ZUGANG, instrument = Fruehindikatoren.TTF)
 
@@ -224,7 +224,7 @@ fun main(args: Array<String>) {
             val index = kerzen("^GSPC", LocalDate.of(2009, 1, 1))
             val zufall = Random(592)
 
-            // Insiderkaeufe: Arbeitsdatei sec-insider.json mit den Form-4-Meldungen im Werkzeugordner, je Wert alle Kaufmeldungen (Tag des Geschaefts wie die App)
+            // Insider buys: working file sec-insider.json with the Form 4 filings in the tool folder, per stock all purchase filings (day of the trade like the app)
             val sec = Json.parseToJsonElement(File(System.getProperty("tryfolio.daten") ?: ".", "sec-insider.json").readText()).jsonObject["geschaefte"]!!.jsonArray
             val kaeufe = sec.mapNotNull { e ->
                 val o = e.jsonObject
@@ -241,7 +241,7 @@ fun main(args: Array<String>) {
             val insider = proWert.flatMap { (s, l) -> l.sorted().map { d -> Ereignis(s, d * TAG + TAG / 2, 1, l.filter { it < d }.map { it * TAG + TAG / 2 }) } }
             signale[TendenzRueckblick.INSIDER] = datiertPruefen("Insiderkäufe (SEC)", insider, secKurse, index)
 
-            // Kaeufe von Abgeordneten: mitgelieferter Stand des Repraesentantenhauses, ab dem Tag der Meldung
+            // Purchases by members of Congress: bundled snapshot of the House of Representatives, from the day of the filing
             val haus = HausDaten.lesen(File(assets, "copytrading/haus.json").readText())
             val hk = haus?.geschaefte?.values?.flatten().orEmpty()
                 .filter { it.kauf && !it.kuerzel.isNullOrBlank() && it.gemeldet > 0 && (it.typ == "ST" || it.typ.isBlank()) }
@@ -252,7 +252,7 @@ fun main(args: Array<String>) {
             val meldungen = hk.filter { it.first in hausKurse }.map { (s, d) -> Ereignis(s, d * TAG + TAG / 2, 1, emptyList()) }
             signale[TendenzRueckblick.MELDUNG] = datiertPruefen("Käufe von Abgeordneten (Repräsentantenhaus)", meldungen, hausKurse, index)
 
-            // Hoch- und Abstufungen: die beliebtesten US-Aktien des Katalogs, Urteile von Yahoo
+            // Upgrades and downgrades: the most popular US stocks of the catalogue, verdicts from Yahoo
             val us = Json.parseToJsonElement(katalog.readText()).jsonObject["aktien"]!!.jsonArray.map { it.jsonObject }
                 .filter { it["c"]?.jsonPrimitive?.content == "US" }.mapNotNull { it["s"]?.jsonPrimitive?.content }.take(120)
             val urteile = HashMap<String, List<Analystenbilanz.Urteil>>()
@@ -278,7 +278,7 @@ fun main(args: Array<String>) {
             }
         }
     }
-    // Kennzahlen auf vier Stellen gerundet, damit die Datei klein bleibt
+    // Metrics rounded to four places so that the file stays small
     fun r(v: Double) = Math.round(v * 10_000) / 10_000.0
     val gerundet = signale.mapValues { (_, s) ->
         s.copy(gruppen = s.gruppen.mapValues { (_, l) ->

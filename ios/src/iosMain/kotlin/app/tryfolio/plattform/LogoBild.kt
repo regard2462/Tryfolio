@@ -21,8 +21,8 @@ import app.tryfolio.ui.LogoFeld
 import app.tryfolio.ui.LogoPixel
 import kotlinx.coroutines.withContext
 
-// Bereits geladene Logos (und Adressen, die nichts lieferten), damit Listen nicht neu laden. Hoechstens 400 Bilder,
-// das am laengsten nicht gebrauchte faellt zuerst heraus.
+// Logos already loaded (and addresses that delivered nothing) so that lists do not reload. At most 400 images,
+// the least recently used one is dropped first.
 private object LogoSpeicher {
     private val bilder = LinkedHashMap<String, ImageBitmap>()
     private val fehler = HashSet<String>()
@@ -37,7 +37,7 @@ private object LogoSpeicher {
     fun fehler(url: String) = Sperre.mit { fehler += url }
 }
 
-// Logo aus dem Netz: laden, mit Skia lesen, anzeigen.
+// Logo from the network: load, read with Skia, display.
 @Composable
 fun LogoBild(
     url: String,
@@ -52,10 +52,10 @@ fun LogoBild(
     val fehler by rememberUpdatedState(onError)
     LaunchedEffect(url) {
         val geladen = bild ?: if (LogoSpeicher.fehlt(url)) null else withContext(app.tryfolio.ios.ioDispatcher) {
-            // asset: mitgelieferte Bilder
+            // asset: bundled images
             (if (url.startsWith("asset:")) runCatching { Plattform.asset(url.removePrefix("asset:")) }.getOrNull()
             else Netz.bytes(url, max = 2 * 1024 * 1024))?.let { bytes ->
-                // Nur PNG und JPEG bis 2048 Pixel je Seite, wie auf den anderen Plattformen
+                // Only PNG and JPEG up to 2048 pixels per side, as on the other platforms
                 if (!sicheresBild(bytes)) return@let null
                 runCatching {
                     val codec = org.jetbrains.skia.Codec.makeFromData(org.jetbrains.skia.Data.makeFromBytes(bytes))
@@ -73,11 +73,11 @@ fun LogoBild(
             ok(BildPixel(geladen))
         }
     }
-    // Beim Verkleinern glatt statt treppig
+    // Smooth instead of jagged when downscaling
     bild?.let { Image(it, contentDescription, modifier, contentScale = contentScale, filterQuality = FilterQuality.High) }
 }
 
-// Vorladen der Logos ist auf iOS noch nicht eingebaut (die Platte der Logos wird dort nicht gelesen).
+// Preloading of logos is not yet built in on iOS (the logo disk storage is not read there).
 suspend fun logoVorladen(url: String): Boolean = false
 
 private class BildPixel(private val bild: ImageBitmap) : LogoPixel {
@@ -107,13 +107,13 @@ private class BildPixel(private val bild: ImageBitmap) : LogoPixel {
     }.getOrNull()
 }
 
-// PNG oder JPEG an den ersten Bytes erkannt.
+// PNG or JPEG recognised by the first bytes.
 internal fun sicheresBild(b: ByteArray): Boolean = b.size > 8 && (
     (b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'N'.code.toByte() && b[3] == 'G'.code.toByte()) ||
         (b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte())
     )
 
-// ARGB-Pixel eines Logos als Bild, zum Anzeigen des freigestellten Logos.
+// ARGB pixels of a logo as an image, for showing the cut-out logo.
 fun logoBildErzeugen(feld: LogoFeld): ImageBitmap? = runCatching {
     val bytes = ByteArray(feld.breite * feld.hoehe * 4)
     for (i in feld.px.indices) {

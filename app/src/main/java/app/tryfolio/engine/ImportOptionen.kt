@@ -3,16 +3,16 @@ package app.tryfolio.engine
 import app.tryfolio.i18n.ImportTexte
 import app.tryfolio.market.EigeneImporte
 
-// Historische Optionsketten aus CSV oder Parquet (Databento, Cboe DataShop, ORATS). Spalten ordnet das Schema
-// assets/import/schema-optionen.json zu. Ein Kontrakt steht je Zeile (Cboe, Databento mit Kontraktsymbol) oder Call und Put in einer
-// Zeile (ORATS). Das Kontraktsymbol nach OCC ("AAPL  261218C00200000") liefert Basiswert, Verfall, Art und Basispreis. Je Basiswert
-// entsteht ein Archiv, das neue Importe je Tag, Verfall, Basispreis und Art ueberschreiben. Die Wertpapierseite zeigt es unter Optionen.
+// Historical option chains from CSV or Parquet (Databento, Cboe DataShop, ORATS). Columns are assigned by the schema
+// assets/import/schema-optionen.json. One contract is per line (Cboe, Databento with contract symbol) or call and put in one
+// line (ORATS). The contract symbol per OCC ("AAPL  261218C00200000") yields underlying, expiry, type and strike. Per underlying
+// an archive is created that new imports overwrite per day, expiry, strike and type. The security page shows it under options.
 object ImportOptionen {
     const val FORMAT = "optionen"
     const val MAX_KONTRAKTE = 400_000
     private const val TAG_MS = 86_400_000L
 
-    // tag und verfall in Tagen seit 1970, iv als Anteil (0,32 = 32 %), 0 oder NaN heisst keine Angabe
+    // tag and verfall in days since 1970, iv as a fraction (0.32 = 32 %), 0 or NaN means not stated
     class Kontrakt(
         val tag: Long, val verfall: Long, val strike: Double, val call: Boolean,
         val bid: Double, val ask: Double, val letzter: Double, val volumen: Long, val offen: Long, val iv: Double,
@@ -20,7 +20,7 @@ object ImportOptionen {
         fun schluessel() = "$tag|$verfall|$strike|$call"
     }
 
-    // Kontrakte je Basiswert, dazu der Kurs des Basiswerts je Tag, wo die Datei ihn nennt
+    // Contracts per underlying, plus the price of the underlying per day where the file states it
     class Archiv(val symbol: String, val kontrakte: List<Kontrakt>, val kurse: Map<Long, Double>) {
         val tage: List<Long> by lazy { kontrakte.map { it.tag }.distinct().sortedDescending() }
         fun kette(tag: Long): List<Kontrakt> = kontrakte.filter { it.tag == tag }
@@ -30,9 +30,9 @@ object ImportOptionen {
 
     private val OCC = Regex("""^(?:O:)?([A-Za-z0-9.]{1,6})\s*(\d{6})([CPcp])(\d{8})$""")
 
-    // ------------------------------------------------------------ Hilfen
+    // ------------------------------------------------------------ Helpers
 
-    // Tage seit 1970 aus Datum, Zeitstempel oder Epoche in s, ms, us, ns
+    // Days since 1970 from date, timestamp or epoch in s, ms, us, ns
     internal fun datumTag(roh: String): Long? {
         val s = roh.trim()
         if (s.isEmpty()) return null
@@ -58,7 +58,7 @@ object ImportOptionen {
 
     private fun preis(roh: String, dk: Boolean): Double = ImportKern.zahl(roh, dk)?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
 
-    // Basispreis, Verfall und Art aus einem OCC-Symbol
+    // Strike, expiry and type from an OCC symbol
     internal fun occ(s: String): Triple<String, Long, Pair<Boolean, Double>>? {
         val m = OCC.find(s.trim()) ?: return null
         val d = m.groupValues[2]
@@ -66,7 +66,7 @@ object ImportOptionen {
         return Triple(m.groupValues[1].uppercase(), tag, (m.groupValues[3].uppercase() == "C") to (m.groupValues[4].toLong() / 1000.0))
     }
 
-    // ------------------------------------------------------------ Lesen
+    // ------------------------------------------------------------ Reading
 
     class Vorschau(val zuordnung: ImportKern.Zuordnung, val tabelle: ImportKern.Tabelle)
 
@@ -76,7 +76,7 @@ object ImportOptionen {
         return if (hat) Vorschau(zu, t) else null
     }
 
-    // standard: Basiswert, wenn die Datei keinen nennt
+    // standard: underlying if the file does not name one
     fun lesen(v: Vorschau, standard: String): ImportKern.Ergebnis<Gelesen> {
         val z = v.zuordnung
         val dk = ImportKern.dezimalKomma(v.tabelle, z, listOf("strike", "bid", "ask", "last", "iv"))
@@ -107,7 +107,7 @@ object ImportOptionen {
             if (basis.isEmpty()) { fehler += ImportKern.Fehler(r.nr, "feld", "underlying"); continue }
             if (verfall == null) { fehler += ImportKern.Fehler(r.nr, "datum", z.wert(r, "verfall")); continue }
             if (strike == null || strike <= 0) { fehler += ImportKern.Fehler(r.nr, "zahl", z.wert(r, "strike")); continue }
-            // Basispreis in Tausendsteln (Databento, ganze Zahl in 1e-9): zurueckrechnen
+            // Strike in thousandths (Databento, integer in 1e-9): convert back
             if (strike > 1e7) strike /= 1e9
             if (!breit && call == null) { fehler += ImportKern.Fehler(r.nr, "feld", "art"); continue }
             val karte = kontrakte.getOrPut(basis) { LinkedHashMap() }
@@ -137,7 +137,7 @@ object ImportOptionen {
         return ImportKern.Ergebnis(Gelesen(archive, zuViele), fehler, zeilen.size)
     }
 
-    // ------------------------------------------------------------ Speicherform
+    // ------------------------------------------------------------ Storage form
 
     private fun z(d: Double): String = if (d == 0.0 || d.isNaN()) "" else d.toString()
 
@@ -173,7 +173,7 @@ object ImportOptionen {
 
     @Volatile private var merk: Pair<Pair<Int, String>, Archiv?>? = null
 
-    // Archiv eines Basiswerts (auch ohne Boersenendung); gemerkt bis zum naechsten Import oder Loeschen
+    // Archive of an underlying (also without exchange suffix); remembered until the next import or deletion
     fun archiv(symbol: String): Archiv? {
         val s = ImportKern.kennung(symbol).substringBefore('.')
         val st = EigeneImporte.stand.value
@@ -189,12 +189,12 @@ object ImportOptionen {
         return EigeneImporte.eintraegeDer(EigeneImporte.Art.OPTIONEN).any { it.kennung == s }
     }
 
-    // Neue Kontrakte ueber ein vorhandenes Archiv legen: je Tag, Verfall, Basispreis und Art gilt der neue
+    // Lay new contracts over an existing archive: per day, expiry, strike and type the new one applies
     internal fun zusammen(alt: Archiv?, neu: Archiv): Archiv {
         if (alt == null) return neu
         val m = LinkedHashMap<String, Kontrakt>()
         for (k in alt.kontrakte) m[k.schluessel()] = k
-        // Feldweise: ein neuer Wert ersetzt den alten nur, wenn er da ist (ein Export ohne offene Kontrakte loescht keine)
+        // Field by field: a new value replaces the old one only if it is there (an export without open interest deletes none)
         for (k in neu.kontrakte) {
             val o = m[k.schluessel()]
             m[k.schluessel()] = if (o == null) k else Kontrakt(
@@ -215,16 +215,16 @@ object ImportOptionen {
         return EigeneImporte.speichern(EigeneImporte.Art.OPTIONEN, id(s), s, s, z.kontrakte.size, zeitraum, kodieren(z))
     }
 
-    // ------------------------------------------------------------ Auswertung fuer die Anzeige
+    // ------------------------------------------------------------ Analysis for the display
 
-    // Verhaeltnis der offenen Kontrakte von Puts zu Calls; null ohne offene Kontrakte
+    // Ratio of open interest of puts to calls; null without open interest
     fun putCall(ks: List<Kontrakt>): Double? {
         val c = ks.filter { it.call }.sumOf { it.offen }
         val p = ks.filterNot { it.call }.sumOf { it.offen }
         return if (c > 0) p.toDouble() / c else null
     }
 
-    // Mittelwert der impliziten Volatilitaet von Call und Put beim Basispreis nahe am Kurs im ersten Verfall mit Angaben
+    // Mean of the implied volatility of call and put at the strike close to the price in the first expiry with data
     fun ivNahAmGeld(ks: List<Kontrakt>, kurs: Double): Double? {
         if (kurs <= 0) return null
         val mitIv = ks.filter { it.iv > 0 }
@@ -235,7 +235,7 @@ object ImportOptionen {
         return x.map { it.iv }.average()
     }
 
-    // ------------------------------------------------------------ Sitzung
+    // ------------------------------------------------------------ Session
 
     fun sitzung(dateiname: String, daten: ByteArray): ImportFormate.Sitzung? {
         val t = try {

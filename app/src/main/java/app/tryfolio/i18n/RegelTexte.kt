@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Kurze Texte der Regelprüfung (0.79): Region im Profil, Gewichtsvorschlag. Ein Schlüssel je Text, Platzhalter {0}, {1}.
+// Short texts of the rule check (0.79): region in the profile, weighting suggestion. One key per text, placeholders {0}, {1}.
 internal object RegelTexte {
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
         var t = (if (deutsch) DE else EN)[key] ?: return ""

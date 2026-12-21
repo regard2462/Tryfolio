@@ -14,10 +14,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
-// [0.88, Nr. 18] Daten fuer Politik und Makro im Wirkungsnetz: die Beitraege des Praesidenten (Archiv) und der Umsatz je Land aus den
-// Jahresberichten der Werte im Depot. Der Bericht kommt zuerst aus dem Speicher des Geraets; fehlt er, wird er fuer hoechstens
-// BERICHTE_NEU US-Werte der groessten Positionen geholt (die SEC-Abrufe der App mit Pause, eine Woche im Speicher). Werte ohne
-// Bericht (Auslandswerte, Fonds) zaehlen nach ihrem Sitzland.
+// [0.88, no. 18] Data for politics and macro in the impact network: the President's posts (archive) and the revenue per country from the
+// annual reports of the securities in the portfolio. The report comes from the device's storage first; if missing, it is fetched for at most
+// BERICHTE_NEU US securities of the largest positions (the app's SEC fetches with a pause, one week in storage). Securities without a
+// report (foreign securities, funds) count by their country of domicile.
 internal class PolitikStand(val ergebnis: PolitikWirkung0912.Ergebnis, val umsatz: Map<String, Pair<Int, Map<String, Double>>>)
 
 private const val BERICHTE_NEU = 6
@@ -25,9 +25,9 @@ private const val BERICHT_FRIST_MS = 25_000L
 private const val MAX_WERTE = 25
 private const val ERSTE_SEITE_FRIST_MS = 30_000L
 
-// Stufenweise (0.88): zuerst die Beitraege der ersten Archivseite mit dem gespeicherten Umsatz, dann die weiteren Seiten, zuletzt die
-// Berichte, die erst geholt werden muessen. Jede Stufe geht an zwischen, damit die Groesse „Beitraege des Praesidenten“ nach wenigen
-// Sekunden steht und nicht erst nach dem Holen der Berichte.
+// In stages (0.88): first the posts of the first archive page with the stored revenue, then the further pages, finally the
+// reports that have to be fetched first. Each stage goes to zwischen, so that the factor „Beiträge des Präsidenten“ is there after a few
+// seconds and not only after fetching the reports.
 internal suspend fun politikLaden(
     state: AppState, bestand: List<Bestand>, namen: Map<String, Pair<String, String>>, zwischen: (PolitikStand) -> Unit = {},
 ): PolitikStand? = withContext(Dispatchers.Default) {
@@ -36,7 +36,7 @@ internal suspend fun politikLaden(
     val kennung = SecInsider.kennung(state.settingsFlow.value.secKontakt)
     val umsatz = LinkedHashMap<String, Pair<Int, Map<String, Double>>>()
     val gross = bestand.sortedByDescending { it.gewicht }.take(MAX_WERTE)
-    // Firmen, die ein Beitrag nennen kann: Name wie in TruthNews.firmen oder das Kuerzel (Dollarzeichen im Beitrag)
+    // Companies a post can mention: name as in TruthNews.firmen or the ticker (dollar sign in the post)
     val firmenListe = TruthNews.firmen()
     val firmen = HashMap<String, MutableList<String>>()
     for (b in bestand) {
@@ -60,7 +60,7 @@ internal suspend fun politikLaden(
         val a = UmsatzLaender0912.anteile(bericht.regionen, bericht.regionenStatus, b.wert.sitz, namenZuA2)
         if (a.isNotEmpty()) umsatz[b.wert.symbol] = bericht.jahr to a
     }
-    // Stufe 1: gespeicherte Berichte und die erste Archivseite
+    // Stage 1: stored reports and the first archive page
     val fehlen = ArrayList<Bestand>()
     for (b in gross) {
         val e = runCatching { state.firmenberichte.gespeichert(b.wert.symbol) }.getOrNull()
@@ -69,10 +69,10 @@ internal suspend fun politikLaden(
     val erste = withTimeoutOrNull(ERSTE_SEITE_FRIST_MS) { runCatching { state.copy?.truth() }.getOrNull() }.orEmpty().filter { !it.geloescht }
     var stand = baue(erste)
     stand?.let(zwischen)
-    // Stufe 2: weitere Archivseiten (die erste liegt im Speicher des Archivs)
+    // Stage 2: further archive pages (the first is in the archive's cache)
     val posts = truthBeitraege(state).ifEmpty { erste }
     if (posts.size != erste.size) { stand = baue(posts); stand?.let(zwischen) }
-    // Stufe 3: fehlende Berichte, hoechstens BERICHTE_NEU, je Bericht eine Meldung
+    // Stage 3: missing reports, at most BERICHTE_NEU, one notification per report
     if (kennung != null) {
         var neu = 0
         for (b in fehlen) {

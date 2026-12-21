@@ -23,8 +23,8 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Symbols
 import kotlinx.coroutines.delay
 
-// Neue Hoch- und Abstufungen der letzten sieben Tage zu Werten im Depot, oben im Reiter „Depot“ der Nachrichtenseite.
-// Urteile wie im Werkzeug „Stufen“ (gleicher Zwischenspeicher); ohne Treffer erscheint nichts.
+// New upgrades and downgrades of the last seven days for securities in the portfolio, at the top of the news page's „Depot“ (portfolio) tab.
+// Ratings as in the „Stufen“ (ratings) tool (same cache); without matches nothing appears.
 @Composable
 internal fun DepotStufen(state: AppState, symbole: List<String>, onOpen: (String) -> Unit) {
     var eintraege by remember(symbole) { mutableStateOf<List<AnalystenStufen.Eintrag>>(emptyList()) }
@@ -43,7 +43,7 @@ internal fun DepotStufen(state: AppState, symbole: List<String>, onOpen: (String
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val signal = LocalSignal.current
     fun note(g: String) = Analystenbilanz.stufe(g)?.let { S.anStufe(it) } ?: g.ifBlank { "–" }
-    // Mehr als drei Stufen: zugeklappt auf eine Zeile mit der Zahl der Hoch- und Abstufungen
+    // More than three ratings: collapsed to one row with the number of upgrades and downgrades
     val hoch = eintraege.count { it.richtung > 0 }
     val ab = eintraege.count { it.richtung < 0 }
     val kern = KernZeile(listOf(KernTeil(hoch.toString(), if (hoch > 0) 1.0 else 0.0), KernTeil(ab.toString(), if (ab > 0) -1.0 else 0.0)))

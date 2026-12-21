@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-// Scan nach Kursmustern im Aktienfinder (0.78), alle Reihen konstruiert.
+// Scan for price patterns in the stock finder (0.78), all series constructed.
 class Fassung078ScannerTest {
 
     private fun flach(n: Int, v: Double = 100.0) = List(n) { v }
@@ -22,12 +22,12 @@ class Fassung078ScannerTest {
         val basis = flach(40) + List(19) { 100.0 + it % 3 }
         val hoch = basis + 103.0
         assertEquals((103.0 / 102.0 - 1) * 100, treffer(Muster.HOCH20, hoch)!!, 1e-9)
-        // Gleichstand mit dem alten Hoch ist kein neues Hoch
+        // A tie with the old high is not a new high
         assertNull(treffer(Muster.HOCH20, basis + 102.0))
-        // Ein hoeherer Schluss vor mehr als 20 Tagen stoert nicht
+        // A higher close more than 20 days ago does not matter
         assertNotNull(treffer(Muster.HOCH20, flach(20) + 110.0 + flach(20) + 101.0))
         assertNull(treffer(Muster.HOCH20, flach(10) + 110.0 + flach(19) + 101.0))
-        // Zu kurze Reihe
+        // Series too short
         assertNull(KursScan.treffer(Muster.HOCH20, KursScan.Reihe(flach(15) + 120.0), 15))
     }
 
@@ -39,24 +39,24 @@ class Fassung078ScannerTest {
         assertEquals(60, c.size)
         assertEquals(12.0, treffer(Muster.FLAGGE, c)!!, 1e-9)
         assertEquals((113.5 / 112.0 - 1) * 100, KursScan.ruheSpanne(c, c.size - 1)!!, 1e-9)
-        // 9 % Anstieg reichen nicht
+        // A 9 % rise is not enough
         assertNull(treffer(Muster.FLAGGE, reihe(109.0, listOf(109.5, 110.0, 109.0, 110.5, 110.0))))
-        // Spanne ueber 5 %
+        // Range above 5 %
         assertNull(treffer(Muster.FLAGGE, reihe(112.0, listOf(112.0, 118.0, 112.0, 113.0, 113.0))))
-        // Die Ruhe darf unter dem Hoch des Anstiegs liegen, solange die Spanne passt
+        // The calm may lie below the high of the rise, as long as the range fits
         assertNotNull(treffer(Muster.FLAGGE, reihe(112.0, listOf(100.0, 104.0, 102.0, 103.0, 104.0))))
-        // Ohne Anstieg davor
+        // Without a preceding rise
         assertNull(treffer(Muster.FLAGGE, flach(60)))
     }
 
     @Test
     fun zurueckUeberDenDurchschnitt() {
         val c = flach(40) + flach(19, 95.0) + 105.0
-        // Gestern 95 unter dem Durchschnitt 95,25, heute 105 ueber 95,5
+        // Yesterday 95 below the average 95.25, today 105 above 95.5
         assertEquals((105.0 / 95.5 - 1) * 100, treffer(Muster.UEBER_SCHNITT20, c)!!, 1e-9)
-        // Schon gestern darueber: kein Wechsel
+        // Already above yesterday: no change
         assertNull(treffer(Muster.UEBER_SCHNITT20, c + 106.0))
-        // Heute weiter darunter
+        // Still below today
         assertNull(treffer(Muster.UEBER_SCHNITT20, flach(40) + flach(20, 95.0)))
     }
 
@@ -65,12 +65,12 @@ class Fassung078ScannerTest {
         val faellt = List(60) { 100.0 * 0.99.pow(it) }
         val rsi = treffer(Muster.RSI_UEBERVERKAUFT, faellt)!!
         assertTrue(rsi < 30.0)
-        // Ohne hoeheren Schluss keine Umkehr
+        // Without a higher close no reversal
         assertNull(treffer(Muster.RSI_UMKEHR, faellt))
         val dreht = faellt + (faellt.last() * 1.005)
         assertNotNull(treffer(Muster.RSI_UMKEHR, dreht))
         assertEquals(Indikatoren.rsi(dreht).last()!!, treffer(Muster.RSI_UMKEHR, dreht)!!, 1e-9)
-        // Steigende Reihe: weder ueberverkauft noch Umkehr
+        // Rising series: neither oversold nor reversal
         val steigt = List(60) { 100.0 * 1.01.pow(it) }
         assertNull(treffer(Muster.RSI_UEBERVERKAUFT, steigt))
         assertNull(treffer(Muster.RSI_UMKEHR, steigt))
@@ -80,7 +80,7 @@ class Fassung078ScannerTest {
     fun heuteUndTagesaenderung() {
         val c = flach(40) + List(19) { 100.0 + it % 3 } + 103.0
         assertTrue(KursScan.heute(c).any { it.muster == Muster.HOCH20 })
-        // Unter 60 Schluessen und bei fehlerhaften Kursen keine Aussage
+        // Below 60 closes and with faulty prices no statement
         assertTrue(KursScan.heute(c.takeLast(59)).isEmpty())
         assertTrue(KursScan.heute(c.dropLast(1) + 0.0).isEmpty())
         assertTrue(KursScan.heute(flach(59) + Double.NaN).isEmpty())
@@ -95,22 +95,22 @@ class Fassung078ScannerTest {
     @Test
     fun rueckblickZaehltDenErstenTagGegenAlleWerte() {
         val tage = List(130) { it * 86_400_000L }
-        // A steigt ab Tag 70 fuenfundzwanzig Tage um je 1 %, B bleibt stehen
+        // A rises by 1 % a day for twenty-five days from day 70, B stays put
         val a = List(130) { i -> 100.0 * 1.01.pow((i - 69).coerceIn(0, 25)) }
         val b = flach(130)
         val r = KursScan.rueckblick(listOf(tage to a, tage to b))
         val hoch = r.getValue(Muster.HOCH20)
         val danach = (1.01.pow(20) - 1) * 100
-        // Die Folge neuer Hochs zaehlt einmal, am ersten Tag
+        // The sequence of new highs counts once, on the first day
         assertEquals(1, hoch.faelle)
         assertEquals(danach, hoch.mittel, 1e-9)
         assertEquals(danach / 2, hoch.markt, 1e-9)
         assertEquals(danach / 2, hoch.mehr, 1e-9)
-        // Zu wenige Faelle: keine Zeile
+        // Too few cases: no row
         val stand = KursScan.Stand("X", 0L, 0.0, 0.0, bilanz = r.mapKeys { it.key.name })
         assertNull(stand.bilanzFuer(Muster.HOCH20))
         assertNotNull(stand.copy(bilanz = mapOf("HOCH20" to KursScan.Bilanz(30, 1.0, 0.5))).bilanzFuer(Muster.HOCH20))
-        // Zu kurze Reihen
+        // Series too short
         assertTrue(KursScan.rueckblick(listOf(tage.take(70) to a.take(70))).isEmpty())
     }
 
@@ -122,14 +122,14 @@ class Fassung078ScannerTest {
             k("DUENN", 80.0, 10_000.0, 7e9), k("OHNE", null, null, 8e9), k("MEINS", 1.0, 1.0, 1.0),
         )
         assertEquals(listOf("MEINS", "ETF", "GROSS", "KLEIN"), KursScan.auswahl(markt, listOf("MEINS", "ETF", "MEINS"), 5.0, 200_000.0))
-        // Ohne Grenzen kommen alle, die groessten zuerst
+        // Without limits all come through, the largest first
         assertEquals(listOf("GROSS", "OHNE", "DUENN", "BILLIG", "KLEIN", "MEINS"), KursScan.auswahl(markt, emptyList(), 0.0, 0.0))
         assertEquals(listOf("GROSS", "OHNE"), KursScan.auswahl(markt, emptyList(), 0.0, 0.0, hoechstens = 2))
         assertEquals(listOf("A", "GROSS"), KursScan.auswahl(markt, listOf("A", "B"), 5.0, 200_000.0, hoechstens = 1, eigeneHoechstens = 1))
-        // Unbekannter Kurs faellt nur durch, wenn eine Grenze gilt
+        // An unknown price only fails if a limit applies
         assertFalse(KursScan.liquide(k("X", null, 1e6, null), 5.0, 0.0))
         assertTrue(KursScan.liquide(k("X", null, null, null), 0.0, 0.0))
-        // 20 Werte je Abruf, gemerkte Reihen kosten nichts
+        // 20 securities per fetch, remembered series cost nothing
         assertEquals(20, KursScan.abrufe(400))
         assertEquals(21, KursScan.abrufe(401))
         assertEquals(25, KursScan.abrufe(KursScan.HOECHSTENS + KursScan.EIGENE_HOECHSTENS))
@@ -151,7 +151,7 @@ class Fassung078ScannerTest {
         assertEquals(listOf("D", "C"), KursScan.sortiert(Muster.HOCH20, stand.fuer(Muster.HOCH20)).map { it.symbol })
         val alt = stand.copy(universum = "SMI", zeit = jetzt - 8 * 86_400_000L)
         val gelesen = KursScan.lesen(KursScan.schreiben(mapOf("DAX" to stand, "SMI" to alt), jetzt))
-        // Aelter als sieben Tage faellt weg
+        // Older than seven days is dropped
         assertEquals(setOf("DAX"), gelesen.keys)
         assertEquals(stand, gelesen["DAX"])
         assertTrue(KursScan.lesen("kaputt").isEmpty())

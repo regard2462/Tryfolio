@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte des Chart-Bilds (Erweiterter Chart als Bild): Legende der Kerzen und Indikatoren, Stand, Einheiten.
+// Texts of the chart image (extended chart as an image): legend of the candles and indicators, as-of date, units.
 object ChartExportTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

@@ -18,10 +18,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// B28 Teil 1: Rechenfaelle zu den behobenen Befunden der Rechenmodell-Pruefung 0.84
+// B28 part 1: calculation cases for the fixed findings of the calculation model check 0.84
 class Fassung084B28aTest {
 
-    // ------------------------------------------------------------ Nr. 3 PDF-Import Fremdwaehrung
+    // ------------------------------------------------------------ no. 3 PDF import foreign currency
 
     private fun dkb(kurszeile: String, extra: String = "") = BrokerPdfImport.parseText(
         listOf(
@@ -41,7 +41,7 @@ class Fassung084B28aTest {
         val a = dkb("Ausfuehrungskurs: USD 200,00")!!
         assertEquals("USD", a.waehrung)
         val z = BrokerPdfImport.zuZeile(a, mapOf("USD" to 1.10))
-        // 200 USD bei 1,10 USD je Euro = 181,82 EUR, 10 Stueck = 1818,18 EUR
+        // 200 USD at 1.10 USD per euro = 181.82 EUR, 10 shares = 1818.18 EUR
         assertEquals(200.0 / 1.10, z.preis!!, 1e-9)
         assertEquals(-2000.0 / 1.10, z.betrag, 1e-9)
         assertFalse(BrokerPdfImport.fehlenderKurs(a, mapOf("USD" to 1.10)))
@@ -51,7 +51,7 @@ class Fassung084B28aTest {
     fun pdfFremdwaehrungOhneKursMeldetFehlenden() {
         val a = dkb("Ausfuehrungskurs: USD 200,00")!!
         assertTrue(BrokerPdfImport.fehlenderKurs(a, emptyMap()))
-        // ohne Kurs bleibt der Betrag unveraendert (wie bei den Dateiimporten) und wird gemeldet
+        // without rate the amount stays unchanged (as in the file imports) and is reported
         assertEquals(-2000.0, BrokerPdfImport.zuZeile(a, emptyMap()).betrag, 1e-9)
     }
 
@@ -74,13 +74,13 @@ class Fassung084B28aTest {
 
     @Test
     fun pdfKursMusterTrifftNichtDevisenkurs() {
-        // Devisenkurs steht vor dem Ausfuehrungskurs und darf nicht als Kurs gelesen werden
+        // forex rate stands before the execution price and must not be read as price
         val a = dkb("Devisenkurs: 1,1000\nAusfuehrungskurs: USD 200,00")!!
         assertEquals(200.0, a.kurs, 1e-9)
         assertEquals("USD", a.waehrung)
     }
 
-    // ------------------------------------------------------------ Nr. 4 parseZahl Tausenderpunkt
+    // ------------------------------------------------------------ no. 4 parseZahl thousands separator
 
     @Test
     fun parseZahlTausenderpunktOhneKomma() {
@@ -120,12 +120,12 @@ class Fassung084B28aTest {
         assertEquals(1000.0, b.stueck, 1e-9)
     }
 
-    // ------------------------------------------------------------ Nr. 2 Kostenbasis bei Orders
+    // ------------------------------------------------------------ no. 2 cost basis for orders
 
     private val t0 = 1_700_000_000_000L
     private val jetzt = t0 + 5L * 86_400_000L
 
-    // Posten 10 zu 50 und 10 zu 120
+    // lots 10 at 50 and 10 at 120
     private fun kontoMitPosten(limit: Double): Account {
         val lots = listOf(Lot(qty = 10.0, price = 50.0, ts = t0), Lot(qty = 10.0, price = 120.0, ts = t0 + 86_400_000L))
         val pos = Position(key = "TEST", symbol = "TEST", name = "Test", qty = 20.0, avgPrice = 85.0, openedAt = t0, lots = lots)
@@ -136,7 +136,7 @@ class Fassung084B28aTest {
     @Test
     fun limitOrderNutztKostenbasisEinstellung() {
         val quotes = mapOf("TEST" to Quote("TEST", price = 110.0, updatedAt = jetzt))
-        // Ohne Geld-Brief-Spanne, sonst laege der Geldkurs knapp unter dem Limit
+        // without bid-ask spread, otherwise the bid would be just below the limit
         val ohneSpanne = Trading.Spread(0.0, 0.0)
         val fifo = Trading.runOrders(kontoMitPosten(110.0), quotes, jetzt, spread = ohneSpanne, respectHours = false)
         val hifo = Trading.runOrders(kontoMitPosten(110.0), quotes, jetzt, spread = ohneSpanne, respectHours = false, kostenbasis = KostenbasisMethode.HIFO)
@@ -144,7 +144,7 @@ class Fassung084B28aTest {
         // FIFO: 1100 - 500 = 600, HIFO: 1100 - 1200 = -100
         assertEquals(600.0, fifo.transactions.single { it.type == TxType.SELL }.realized, 1e-6)
         assertEquals(-100.0, hifo.transactions.single { it.type == TxType.SELL }.realized, 1e-6)
-        // Der teuerste Posten ist weg, der billige bleibt
+        // the most expensive lot is gone, the cheap one remains
         assertEquals(50.0, hifo.positions.single().avgPrice, 1e-6)
     }
 
@@ -156,7 +156,7 @@ class Fassung084B28aTest {
         val hifo = Nachholen.ausfuehren(a, seit, jetzt, reihe, respectHours = false, kostenbasis = KostenbasisMethode.HIFO)
         assertEquals(OrderStatus.FILLED, hifo.orders.single().status)
         val kurs = hifo.orders.single().executedPrice
-        // HIFO bucht den Posten zu 120 ab, FIFO den zu 50
+        // HIFO books off the lot at 120, FIFO the one at 50
         assertEquals(10.0 * kurs - 1200.0, hifo.transactions.single { it.type == TxType.SELL }.realized, 1e-6)
         val fifo = Nachholen.ausfuehren(a, seit, jetzt, reihe, respectHours = false)
         assertEquals(10.0 * kurs - 500.0, fifo.transactions.single { it.type == TxType.SELL }.realized, 1e-6)
@@ -173,13 +173,13 @@ class Fassung084B28aTest {
         val vf = fifo.transactions.filter { it.type == TxType.SELL }
         val rh = vh.first()
         val rf = vf.first()
-        // Erste Runde gleiche Menge, HIFO bucht den teuersten Posten ab, also weniger Gewinn als FIFO
+        // first round same quantity, HIFO books off the most expensive lot, so less gain than FIFO
         assertEquals(rf.qty, rh.qty, 1e-9)
         assertTrue(rh.realized < rf.realized)
         assertEquals(rh.qty * 110.0 - rh.qty * 120.0, rh.realized, 1e-6)
     }
 
-    // ------------------------------------------------------------ Nr. 1 Top 20: Rendite pro Jahr bis heute statt bis Datenende
+    // ------------------------------------------------------------ no. 1 Top 20: return per year up to today instead of up to the end of data
 
     private fun top20Stichtag(t: String, kauf: String) = FinderTop20.Stichtag(
         t = t, kauf = kauf, ph = "C", soll = 500, gem = 450, bew = 440, ana = 95, dat = listOf(90, 80, 95, 100),
@@ -206,7 +206,7 @@ class Fassung084B28aTest {
         val live = mapOf("^SP500TR" to 660.0)
         assertEquals("2026-11-23", FinderTop20Ansicht.wirksamesEnde(d, emptyMap(), bisTag + 100))
         assertEquals("2027-03-03", FinderTop20Ansicht.wirksamesEnde(d, live, bisTag + 100))
-        // Heute nicht nach dem Datenende: das Datenende bleibt
+        // today not after the end of data: the end of data stays
         assertEquals("2026-11-23", FinderTop20Ansicht.wirksamesEnde(d, live, bisTag - 1))
         assertTrue(FinderTop20Ansicht.istLive(d, live))
     }
@@ -214,14 +214,14 @@ class Fassung084B28aTest {
     @Test
     fun top20ProJahrRechnetBisHeuteStattBisDatenende() {
         val bisTag = java.time.LocalDate.parse("2026-11-23").toEpochDay()
-        // Kauf genau 366 Tage vor dem Datenende, Abruf 183 Tage danach: 549 Tage Haltedauer bis heute
+        // buy exactly 366 days before the end of data, fetch 183 days after: 549 days holding period up to today
         val s = top20Stichtag("2025-10-31", java.time.LocalDate.ofEpochDay(bisTag - 366).toString())
         val ende = java.time.LocalDate.ofEpochDay(bisTag + 183).toString()
         val h = FinderTop20Ansicht.Heute(1.30, 1.10, 1.0)
         val jahre = 549 / 365.25
         val erwartet = (Math.pow(1.30, 1.0 / jahre) - 1.0) - (Math.pow(1.10, 1.0 / jahre) - 1.0)
         assertEquals(erwartet, FinderTop20Ansicht.differenzProJahr(s, h, ende)!!, 1e-9)
-        // Bis zum Datenende gerechnet waere der Wert deutlich groesser (zu kurze Haltedauer)
+        // computed up to the end of data the value would be clearly larger (holding period too short)
         val alt = FinderTop20Ansicht.differenzProJahr(s, h, "2026-11-23")!!
         assertTrue(alt > erwartet + 0.01)
     }
@@ -229,7 +229,7 @@ class Fassung084B28aTest {
     @Test
     fun top20StichtagUnterEinemJahrBisDatenendeZaehltBisHeute() {
         val bisTag = java.time.LocalDate.parse("2026-11-23").toEpochDay()
-        // 300 Tage bis zum Datenende, 400 Tage bis heute: erst mit dem wirksamen Ende gibt es eine Rendite pro Jahr
+        // 300 days to the end of data, 400 days to today: only with the effective end is there a return per year
         val s = top20Stichtag("2026-01-31", java.time.LocalDate.ofEpochDay(bisTag - 300).toString())
         val h = mapOf(s.t to FinderTop20Ansicht.Heute(1.30, 1.10, 1.0))
         assertEquals(0, FinderTop20Ansicht.kern(listOf(s), h, "2026-11-23").anzahlProJahr)
@@ -237,7 +237,7 @@ class Fassung084B28aTest {
         assertEquals(1, FinderTop20Ansicht.kern(listOf(s), h, ende).anzahlProJahr)
     }
 
-    // ------------------------------------------------------------ Nr. 6 Bewertungsbaender: Split-Pruefung
+    // ------------------------------------------------------------ no. 6 valuation bands: split check
 
     private fun bandJahr(ende: String, aktien: Double, umsatz: Double = 1_000.0, gewinn: Double = 150.0) = Qualitaet.Jahr(
         ende = ende, waehrung = "USD", nettogewinn = gewinn, bilanzsumme = 2_000.0, umsatz = umsatz, verbindlichkeiten = 1_200.0,
@@ -259,8 +259,8 @@ class Fassung084B28aTest {
 
     @Test
     fun baenderBereinigenAktienzahlUndGewinnUmSplit() {
-        // 4:1 Split am 1.6.2022. Der Abschluss 2021 nennt noch 100 Aktien (vor Split), der von 2022 400. Der Kurs ist auf den Split
-        // umgerechnet (konstant 20). Echt: Kurs-Umsatz-Verhaeltnis 20 * 400 / 1000 = 8, KGV 20 / (150 / 400) = 53,3 im ganzen Zeitraum.
+        // 4:1 split on 1.6.2022. The 2021 statement still names 100 shares (before split), that of 2022 400. The price is converted
+        // to the split (constant 20). Real: price-to-sales 20 * 400 / 1000 = 8, P/E 20 / (150 / 400) = 53.3 over the whole period.
         val jahre = listOf(bandJahr("2021-12-31", 100.0), bandJahr("2022-12-31", 400.0))
         val split = listOf(Splits.Split(LocalDate.of(2022, 6, 1).toEpochDay() * 86_400_000L, 4.0, 1.0))
         val kuv = wochenwerte(Historie078.Art.KUV, jahre, 400.0, split)
@@ -270,7 +270,7 @@ class Fassung084B28aTest {
         val kgv = wochenwerte(Historie078.Art.KGV, jahre, 400.0, split)
         assertEquals(20.0 / (150.0 / 400.0), kgv.min(), 1e-9)
         assertEquals(20.0 / (150.0 / 400.0), kgv.max(), 1e-9)
-        // Ohne Splitliste springt die Reihe beim Wechsel des Abschlusses um den Faktor 4
+        // without split list the series jumps by a factor of 4 at the change of the statement
         val kuvOhne = wochenwerte(Historie078.Art.KUV, jahre, 400.0)
         assertEquals(2.0, kuvOhne.min(), 1e-9)
         assertEquals(8.0, kuvOhne.max(), 1e-9)
@@ -278,7 +278,7 @@ class Fassung084B28aTest {
 
     @Test
     fun baenderMitBereinigterAktienzahlBleibenUnveraendert() {
-        // Beide Abschluesse nennen schon die Aktien nach dem Split: kein Eingriff
+        // both statements already name the shares after the split: no intervention
         val jahre = listOf(bandJahr("2021-12-31", 400.0), bandJahr("2022-12-31", 400.0))
         val split = listOf(Splits.Split(LocalDate.of(2022, 6, 1).toEpochDay() * 86_400_000L, 4.0, 1.0))
         val kuv = wochenwerte(Historie078.Art.KUV, jahre, 400.0, split)
@@ -287,11 +287,11 @@ class Fassung084B28aTest {
         assertEquals(8.0, kuv.max(), 1e-9)
     }
 
-    // ------------------------------------------------------------ Nr. 5 Vorjahresquartal ohne Rueckfall auf das Vorquartal
+    // ------------------------------------------------------------ no. 5 prior-year quarter without fallback to the previous quarter
 
     @Test
     fun vorjahrPeriodeOhneVorjahresquartalIstNull() {
-        // Nur vier Quartale (Beschriftung 1Q2025 bis 4Q2025), Umsatz 10, 11, 10, 14: das Vorquartal waere ein falsches Plus von 40 Prozent
+        // only four quarters (labels 1Q2025 to 4Q2025), revenue 10, 11, 10, 14: the previous quarter would be a wrong plus of 40 percent
         val q = listOf(
             MarketApi.FinPeriod("1Q2025", 0L, 10.0, 1.0),
             MarketApi.FinPeriod("2Q2025", 0L, 11.0, 1.0),
@@ -299,7 +299,7 @@ class Fassung084B28aTest {
             MarketApi.FinPeriod("4Q2025", 0L, 14.0, 1.0),
         )
         assertNull(FinanzAnalyse084.vorjahrPeriode(q, quarterly = true))
-        // Jahresansicht bleibt beim Vorjahr
+        // annual view stays with the previous year
         assertEquals("3Q2025", FinanzAnalyse084.vorjahrPeriode(q, quarterly = false)?.label)
     }
 
@@ -314,11 +314,11 @@ class Fassung084B28aTest {
             MarketApi.FinPeriod("2025-09-30", ms("2025-09-30"), 140.0, 14.0),
         )
         assertEquals("2024-09-30", FinanzAnalyse084.vorjahrPeriode(q, quarterly = true)?.label)
-        // Ohne Quartal rund ein Jahr davor: null statt Vorquartal
+        // without a quarter about one year earlier: null instead of previous quarter
         assertNull(FinanzAnalyse084.vorjahrPeriode(q.drop(1), quarterly = true))
     }
 
-    // ------------------------------------------------------------ Nr. 10a PDF-Richtung bei Fusstext mit Gegenwort
+    // ------------------------------------------------------------ no. 10a PDF direction with footer text containing the opposite word
 
     private fun abrechnungMitFuss(kopf: String, fuss: String) = BrokerPdfImport.parseText(
         listOf(
@@ -337,7 +337,7 @@ class Fassung084B28aTest {
 
     @Test
     fun richtungSparplanMitVerkaufImFusstextBleibtKauf() {
-        // Im Kopf nur Sparplanausführung (kein Einzelwort Kauf), im Fußtext "Verkauf": bisher wurde daraus ein Verkauf
+        // the header has only Sparplanausführung (no single word Kauf), the footer "Verkauf": previously that turned into a sale
         val b = abrechnungMitFuss("Sparplanausführung", "Hinweis zum Verkauf: Steuerliche Behandlung bei Verkauf siehe Anlage")
         assertEquals(BrokerPdfImport.Richtung.KAUF, b!!.richtung)
     }
@@ -353,12 +353,12 @@ class Fassung084B28aTest {
         assertNull(abrechnungMitFuss("Wertpapierabrechnung Kauf und Verkauf", ""))
     }
 
-    // ------------------------------------------------------------ Nr. 12 Bewertungsbaender: aktuell nach einem Verlust
+    // ------------------------------------------------------------ no. 12 valuation bands: current after a loss
 
     @Test
     fun aktuellIstVeraltetWennKgvNachVerlustEndet() {
-        // Abschluss 2021 mit Gewinn (gilt ab 1.3.2022), Abschluss Mitte 2025 mit Verlust (gilt ab 29.8.2025): das KGV endet dort,
-        // der Kurs laeuft bis 2026 weiter. KUV laeuft weiter.
+        // statement 2021 with profit (applies from 1.3.2022), statement mid-2025 with loss (applies from 29.8.2025): the P/E ends there,
+        // the price continues until 2026. P/S continues.
         val jahre = listOf(bandJahr("2021-12-31", 100.0), bandJahr("2025-06-30", 100.0, gewinn = -50.0))
         val basen = Historie078.basenAusJahren(jahre, emptyList(), 100.0)
         val kgv = Historie078.verlauf(Historie078.Art.KGV, basen, konstanteKurse(20.0), 1.0, 20.0, null)!!
@@ -374,12 +374,12 @@ class Fassung084B28aTest {
         assertFalse(Historie078.verlauf(Historie078.Art.KGV, basen, konstanteKurse(20.0), 1.0, 20.0, null)!!.veraltet)
     }
 
-    // ------------------------------------------------------------ Nr. 7a Entnahmeplan: hoechste Entnahme mit Einkuenften
+    // ------------------------------------------------------------ no. 7a withdrawal plan: highest withdrawal with income
 
     @Test
     fun hoechsteEntnahmeMitRenteGroesserAlsDepot() {
-        // Depot 20.000, Rente 24.000 im Jahr ab Alter 65, 20 Jahre ohne Rendite und Inflation. Bis 24.000 zieht das Depot nichts,
-        // darueber den Rest: 20.000 / 20 = 1.000 je Jahr, die Gesamtentnahme darf also bis 25.000 steigen (nicht nur bis 20.000).
+        // portfolio 20,000, pension 24,000 a year from age 65, 20 years without return and inflation. Up to 24,000 the portfolio takes nothing,
+        // above that the rest: 20,000 / 20 = 1,000 per year, so the total withdrawal may rise to 25,000 (not only to 20,000).
         val folge = Entnahmeplan.Folge(DoubleArray(20), DoubleArray(20), DoubleArray(20))
         val plan = Entnahmeplan.Plan(
             vermoegen = 20_000.0, entnahme = 1_000.0, jahre = 20, aktienanteil = 1.0, kosten = 0.0,
@@ -387,18 +387,18 @@ class Fassung084B28aTest {
         )
         val h = Entnahmeplan.hoechsteEntnahme(listOf(folge), plan, 1.0)!!
         assertEquals(25_000.0, h, 1.0)
-        // Ohne Einkuenfte bleibt der Deckel beim Vermoegen: 20.000 in einem Jahr ausgegeben
+        // without income the cap stays at the assets: 20,000 spent in one year
         val ohne = Entnahmeplan.hoechsteEntnahme(listOf(folge), plan.copy(einkuenfte = emptyList(), jahre = 1), 1.0)!!
         assertEquals(20_000.0, ohne, 1.0)
     }
 
-    // ------------------------------------------------------------ Nr. 8 Entnahmeplan: Vorabpauschale in Euro des Jahresendes
+    // ------------------------------------------------------------ no. 8 withdrawal plan: Vorabpauschale in year-end euros
 
     @Test
     fun vorabpauschaleRechnetBasisertragInEinheitDesGewinns() {
-        // 100.000 Anfang, 1 Jahr, Inflation 10 Prozent, reale Rendite 20 Prozent, keine Entnahme. Basiszins 2,5 Prozent.
-        // Basisertrag in Euro des Jahresendes: 100.000 / 1,1 * 0,025 * 0,7 = 1.590,91 (nicht 1.750). Gewinn 29.090,91 deckelt nicht.
-        // Teilfreistellung 30 Prozent, kein Pauschbetrag: Steuer = 0,26375 * 1.590,91 * 0,7
+        // 100,000 start, 1 year, inflation 10 percent, real return 20 percent, no withdrawal. Base rate 2.5 percent.
+        // base income in year-end euros: 100,000 / 1.1 * 0.025 * 0.7 = 1,590.91 (not 1,750). Gain 29,090.91 does not cap.
+        // partial exemption 30 percent, no saver's allowance: tax = 0.26375 * 1,590.91 * 0.7
         val folge = Entnahmeplan.Folge(doubleArrayOf(0.20), doubleArrayOf(0.0), doubleArrayOf(0.10))
         val st = Entnahmeplan.Steuer(0.26375, 0.30, 0.0, 0.0, vorabpauschale = true, basiszins = 0.025)
         val l = Entnahmeplan.lauf(Entnahmeplan.Plan(100_000.0, 0.0, 1, 1.0, 0.0, steuer = st), folge)
@@ -407,7 +407,7 @@ class Fassung084B28aTest {
         assertEquals(293.72, l.steuern, 0.01)
     }
 
-    // ------------------------------------------------------------ Nr. 11 US-Liquiditaet: RRP mit mehreren Operationen je Tag
+    // ------------------------------------------------------------ no. 11 US liquidity: RRP with several operations per day
 
     @Test
     fun rrpNimmtOvernightOperationStattErsterZeile() {
@@ -438,7 +438,7 @@ class Fassung084B28aTest {
         assertNull(rrp.aenderungMrd)
     }
 
-    // ------------------------------------------------------------ Nr. 14 Einheit der Bilanzposten in Beneish, DuPont und Baendern
+    // ------------------------------------------------------------ no. 14 unit of the balance sheet items in Beneish, DuPont and bands
 
     private val beneishVorjahr = Qualitaet.Jahr(
         ende = "2024-12-31", umsatz = 1000.0, forderungen = 100.0, bruttogewinn = 400.0, umlaufvermoegen = 500.0, sachanlagen = 300.0,
@@ -451,7 +451,7 @@ class Fassung084B28aTest {
         kasse = 110.0, kurzfristFinanzschulden = 50.0, steuerschuld = 10.0,
     )
 
-    // Wie bei SAP: Umsatz, Bruttogewinn, Abschreibungen und Vertrieb in Euro, die Bilanz in Millionen
+    // as with SAP: revenue, gross profit, depreciation and selling costs in euros, the balance sheet in millions
     private fun gemischteEinheit(j: Qualitaet.Jahr) = j.copy(
         umsatz = j.umsatz!! * 1e6, bruttogewinn = j.bruttogewinn!! * 1e6, abschreibungen = j.abschreibungen!! * 1e6,
         vertriebVerwaltung = j.vertriebVerwaltung!! * 1e6,
@@ -473,7 +473,7 @@ class Fassung084B28aTest {
         assertEquals(12.5, d.nettomargePct, 1e-9)
     }
 
-    // ------------------------------------------------------------ Nr. 13 FIFO sortiert nach Zeit
+    // ------------------------------------------------------------ no. 13 FIFO sorts by time
 
     @Test
     fun fifoNimmtAeltestenPostenAuchBeiUnsortierterEingabe() {
@@ -482,7 +482,7 @@ class Fassung084B28aTest {
         val ab = Posten.abgang(listOf(neu, alt), 10.0, KostenbasisMethode.FIFO)
         assertEquals(500.0, ab.kosten, 1e-9)
         assertEquals(listOf(neu), ab.rest)
-        // Gleiche Zeit behaelt die Eingabereihenfolge
+        // same time keeps the input order
         val a1 = Lot(qty = 5.0, price = 10.0, ts = t0)
         val a2 = Lot(qty = 5.0, price = 20.0, ts = t0)
         assertEquals(50.0, Posten.abgang(listOf(a1, a2), 5.0, KostenbasisMethode.FIFO).kosten, 1e-9)

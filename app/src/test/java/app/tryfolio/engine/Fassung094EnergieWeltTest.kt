@@ -9,13 +9,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Oel und Erdgas je Land (EIA) und Gasfackeln (EOG): Datei lesen, Rangfolge, Ausfuhr und Einfuhr, Texte, Registrierung.
+// Oil and natural gas per country (EIA) and gas flaring (EOG): read file, ranking, exports and imports, texts, registration.
 class Fassung094EnergieWeltTest {
 
     private fun datei(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
     private fun repoDatei(name: String) = listOf(name, "../$name").map { File(it) }.first { it.exists() }
 
-    // Drei Jahre ab 2021, fuenf Laender: A groesster Foerderer, E verbraucht mehr als es foerdert
+    // Three years from 2021, five countries: A largest producer, E consumes more than it produces
     private val text = """
         {"stand":"2026-07-22","quelle":"Test",
          "oel":{"ab":2021,"laender":[
@@ -34,7 +34,7 @@ class Fassung094EnergieWeltTest {
         assertEquals(2023, d.oel!!.bis)
         assertEquals(2023, d.fackel!!.bis)
         assertEquals("Alpha-Land", d.oel!!.laender[0].name(true))
-        // ohne deutschen Namen steht der englische da
+        // without a German name the English one is shown
         assertEquals("Beta", d.oel!!.laender[1].name(true))
         assertEquals("Alpha", d.oel!!.laender[0].name(false))
     }
@@ -42,11 +42,11 @@ class Fassung094EnergieWeltTest {
     @Test fun kaputteOderUnpassendeDateienWerdenAbgelehnt() {
         assertNull(EnergieWelt.lesen("kaputt"))
         assertNull(EnergieWelt.lesen(text.replace("\"stand\":\"2026-07-22\"", "\"stand\":\"gestern\"")))
-        // Reihe mit anderer Laenge
+        // Series with a different length
         assertNull(EnergieWelt.lesen(text.replace("\"f\":[1000,1000,1000]", "\"f\":[1000,1000]")))
-        // Verbrauch mit anderer Laenge als die Foerderung
+        // Consumption with a different length than production
         assertNull(EnergieWelt.lesen(text.replace("\"v\":[900,900,900]", "\"v\":[900]")))
-        // unsinniges Anfangsjahr
+        // nonsensical start year
         assertNull(EnergieWelt.lesen(text.replace("\"ab\":2021", "\"ab\":21")))
     }
 
@@ -61,7 +61,7 @@ class Fassung094EnergieWeltTest {
 
     @Test fun rangfolgeMitAnteilenUndVorjahr() {
         val d = EnergieWelt.lesen(text)!!
-        // Mindestens zwei Laender mit Wert: 2023 hat AAA, CCC, DDD (BBB fehlt), also gilt 2023
+        // At least two countries with a value: 2023 has AAA, CCC, DDD (BBB is missing), so 2023 applies
         val r = EnergieWelt.rang(d.oel!!, mindestens = 3)!!
         assertEquals(2023, r.jahr)
         assertEquals(11_500.0, r.summe, 1e-9)
@@ -69,21 +69,21 @@ class Fassung094EnergieWeltTest {
         assertEquals(10_000.0 / 11_500 * 100, r.eintraege[0].anteil, 1e-9)
         assertEquals(11.11, r.eintraege[0].aenderung!!, 0.01)
         assertEquals(100.0, r.spitze(3), 1e-9)
-        // Verlangt man mehr Laender, als 2023 meldet, gilt 2022 mit BBB
+        // If more countries are required than report 2023, 2022 with BBB applies
         val r2 = EnergieWelt.rang(d.oel!!, mindestens = 4)!!
         assertEquals(2022, r2.jahr)
         assertEquals(listOf("AAA", "BBB", "CCC", "DDD"), r2.eintraege.map { it.land.c })
-        // Verbrauch: alle fuenf melden, EEE mit 100
+        // Consumption: all five report, EEE with 100
         val v = EnergieWelt.rang(d.oel!!, verbrauch = true)!!
         assertEquals(2023, v.jahr)
         assertEquals("BBB", v.eintraege[0].land.c)
         assertEquals(5, v.eintraege.size)
-        // Anteile ergeben zusammen 100
+        // Shares add up to 100
         assertEquals(100.0, v.eintraege.sumOf { it.anteil }, 1e-9)
     }
 
     @Test fun jahrMitWenigenMeldungenZaehltNicht() {
-        // 20 Laender melden 2024, im Jahr 2025 nur die ersten zwölf (wie der Verbrauch der EIA, zuerst nur OECD)
+        // 20 countries report 2024, in 2025 only the first twelve (like EIA consumption, OECD first)
         val laender = (1..20).joinToString(",") { i ->
             val v2025 = if (i <= 12) "100" else "null"
             """{"c":"L$i","en":"Land $i","f":[1,1],"v":[${if (i == 20) 5000 else 100},$v2025]}"""
@@ -98,13 +98,13 @@ class Fassung094EnergieWeltTest {
     @Test fun ausfuhrUndEinfuhr() {
         val d = EnergieWelt.lesen(text)!!
         val n = EnergieWelt.netto(d.oel!!, 2023)
-        // BBB hat 2023 keine Foerderung, EEE keine Foerderung: beide fehlen
+        // BBB has no production in 2023, EEE no production: both are missing
         assertEquals(listOf("AAA", "CCC", "DDD"), n.map { it.land.c })
         assertEquals(listOf("AAA", "CCC"), EnergieWelt.ausfuhr(n, 5).map { it.land.c })
         assertEquals(7000.0, EnergieWelt.ausfuhr(n, 1).single().saldo, 1e-9)
         assertEquals(listOf("DDD"), EnergieWelt.einfuhr(n, 5).map { it.land.c })
         assertEquals(-2000.0, EnergieWelt.einfuhr(n, 5).single().saldo, 1e-9)
-        // 2022: BBB importiert 1000
+        // 2022: BBB imports 1000
         val n22 = EnergieWelt.netto(d.oel!!, 2022)
         assertEquals("DDD", EnergieWelt.einfuhr(n22, 1).single().land.c)
         assertEquals(-1000.0, EnergieWelt.einfuhr(n22, 5)[1].saldo, 1e-9)

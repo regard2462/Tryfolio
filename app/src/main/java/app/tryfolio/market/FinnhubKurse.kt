@@ -9,11 +9,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Rueckfall hinter Yahoo: Finnhub mit dem eigenen Schluessel der Person. Der kostenlose Tarif liefert laufende Kurse von
-// US-Aktien, US-ETFs und Krypto (BINANCE:...USDT), dazu Firmenprofil (Name, Boersenwert) und Kennzahlen (52-Wochen-Spanne),
-// aber keine Kerzen, Dividenden, Splits und keine Werte ausserhalb der USA (Status 403). Der Schluessel geht nur als
-// Kopfzeile X-Finnhub-Token an den Anbieter, nie in eine Adresse. Hier stehen Adressen und Leser als reine Funktionen,
-// darunter die Quelle mit Kontingent und Zwischenspeicher.
+// Fallback behind Yahoo: Finnhub with the person's own key. The free plan delivers live prices of
+// US stocks, US ETFs and crypto (BINANCE:...USDT), plus company profile (name, market capitalization) and metrics (52-week range),
+// but no candles, dividends, splits and no securities outside the USA (status 403). The key goes only as
+// header X-Finnhub-Token to the provider, never into an address. Here are addresses and readers as pure functions,
+// below them the source with quota and cache.
 object FinnhubKurse {
     const val NAME = "Finnhub"
     const val SEITE = "https://finnhub.io"
@@ -21,7 +21,7 @@ object FinnhubKurse {
     const val WAEHRUNG = "USD"
     const val KOPF = "X-Finnhub-Token"
 
-    // Kerzen gibt es nur in bezahlten Tarifen; der Verlauf reicht dort weit zurueck
+    // Candles exist only in paid plans; the history reaches far back there
     const val VERLAUF_TAGE = 3_650L
 
     val ABSTAENDE = MassiveKurse.ABSTAENDE
@@ -31,12 +31,12 @@ object FinnhubKurse {
     private val KRYPTO = Regex("([A-Z0-9]{2,10})-(USD|EUR)")
     private val US_SUCHE = Regex("[A-Z]{1,5}")
 
-    // Kuerzel beim Anbieter. euro: der Kurs kommt in USDT und wird mit dem Eurokurs umgerechnet.
+    // Ticker at the provider. euro: the price comes in USDT and is converted with the euro rate.
     class Abbildung(val symbol: String, val krypto: Boolean, val euro: Boolean)
 
-    // Kuerzel der App beim Anbieter; null fuer alles, was der freie Tarif nicht liefert (Boersenzusatz wie .DE, Indizes
-    // mit ^, Waehrungen mit =X, Terminkontrakte mit =F). US-Werte ohne Zusatz, BRK-B wird BRK.B. Krypto "BTC-USD" und
-    // "BTC-EUR" wird BINANCE:BTCUSDT.
+    // The app's ticker at the provider; null for everything the free plan does not deliver (exchange suffix such as .DE, indices
+    // with ^, currencies with =X, futures with =F). US securities without suffix, BRK-B becomes BRK.B. Crypto "BTC-USD" and
+    // "BTC-EUR" becomes BINANCE:BTCUSDT.
     fun abbilden(symbol: String): Abbildung? {
         if (US.matches(symbol)) return Abbildung(symbol.replace('-', '.'), krypto = false, euro = false)
         val m = KRYPTO.matchEntire(symbol) ?: return null
@@ -50,7 +50,7 @@ object FinnhubKurse {
     fun metrikAdresse(symbol: String): String = "$BASIS/stock/metric?symbol=$symbol&metric=all"
     fun sucheAdresse(text: String): String = "$BASIS/search?q=" + java.net.URLEncoder.encode(text.trim(), "UTF-8")
 
-    // Tageskerzen zwischen zwei Zeitpunkten in Sekunden (nur bezahlte Tarife)
+    // Daily candles between two points in time in seconds (paid plans only)
     fun kerzenAdresse(symbol: String, vonSek: Long, bisSek: Long): String =
         "$BASIS/stock/candle?symbol=$symbol&resolution=D&from=$vonSek&to=$bisSek"
 
@@ -59,11 +59,11 @@ object FinnhubKurse {
 
     private fun objekt(text: String?): JsonObject? = text?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
 
-    // Text der Fehlerantwort ({"error":"..."}, etwa bei 403 oder 401); null, wenn die Antwort kein Fehler ist.
+    // Text of the error answer ({"error":"..."}, for instance with 403 or 401); null if the answer is not an error.
     fun fehlerLesen(text: String?): String? = objekt(text)?.text("error")
 
-    // Kurs aus der Antwort von quote (c, d, dp, h, l, o, pc, t). jeEuro: Dollar je Euro, wenn der Kurs in Euro gemeint
-    // ist (Krypto in USDT). null bei Fehler, ohne Kurs (unbekannter Wert liefert Nullen) oder bei anderer Form.
+    // Price from the answer of quote (c, d, dp, h, l, o, pc, t). jeEuro: dollars per euro, if the price is meant
+    // in euros (crypto in USDT). null on error, without a price (an unknown security returns zeros) or with another form.
     fun quoteLesen(symbol: String, text: String, jetzt: Long, jeEuro: Double? = null): Quote? {
         val o = objekt(text) ?: return null
         if (fehlerLesen(text) != null) return null
@@ -81,7 +81,7 @@ object FinnhubKurse {
         )
     }
 
-    // Name und Boersenwert aus profile2 (marketCapitalization in Millionen); null bei Fehler oder leerer Antwort
+    // Name and market capitalization from profile2 (marketCapitalization in millions); null on error or empty answer
     class Profil(val name: String, val marktwert: Double)
 
     fun profilLesen(text: String): Profil? {
@@ -91,7 +91,7 @@ object FinnhubKurse {
         return Profil(name, (o.zahl("marketCapitalization")?.takeIf { it > 0 } ?: 0.0) * 1_000_000.0)
     }
 
-    // 52-Wochen-Spanne aus metric (metric.52WeekHigh und 52WeekLow); null, wenn eines fehlt
+    // 52-week range from metric (metric.52WeekHigh and 52WeekLow); null if one is missing
     class Spanne(val hoch: Double, val tief: Double)
 
     fun metrikLesen(text: String): Spanne? {
@@ -101,7 +101,7 @@ object FinnhubKurse {
         return Spanne(hoch, tief)
     }
 
-    // Kurs mit Name, Boersenwert und Jahresspanne ergaenzt, soweit bekannt; Werte in Handelswaehrung
+    // Price supplemented with name, market capitalization and yearly range, as far as known; values in trading currency
     fun ergaenzen(q: Quote, profil: Profil?, spanne: Spanne?): Quote = q.copy(
         name = profil?.name ?: q.name,
         marketCap = profil?.marktwert ?: q.marketCap,
@@ -109,8 +109,8 @@ object FinnhubKurse {
         weekLow52 = spanne?.tief?.let { minOf(it, q.dayLow.takeIf { l -> l > 0 } ?: it) } ?: q.weekLow52,
     )
 
-    // Tageskerzen aus stock/candle (Felder s, t, o, h, l, c, v als Listen), aelteste zuerst; null bei Fehler oder anderer
-    // Form, leer bei s = no_data
+    // Daily candles from stock/candle (fields s, t, o, h, l, c, v as lists), oldest first; null on error or another
+    // form, empty with s = no_data
     fun kerzenLesen(text: String): List<Candle>? {
         val o = objekt(text) ?: return null
         if (fehlerLesen(text) != null) return null
@@ -130,8 +130,8 @@ object FinnhubKurse {
         }.sortedBy { it.t }
     }
 
-    // Treffer der Suche (result mit symbol, description, type): nur US-Aktien und US-ETFs ohne Boersenzusatz im
-    // Kuerzel. Viele Treffer tragen Kuerzel anderer Boersen (SIEMENS.BD); die liefert der Tarif nicht.
+    // Hits of the search (result with symbol, description, type): only US stocks and US ETFs without an exchange suffix in the
+    // ticker. Many hits carry tickers of other exchanges (SIEMENS.BD); the plan does not deliver those.
     fun sucheLesen(text: String): List<MarketApi.SearchHit> {
         val o = objekt(text) ?: return emptyList()
         val r = o["result"] as? JsonArray ?: return emptyList()
@@ -147,16 +147,16 @@ object FinnhubKurse {
         }.distinctBy { it.symbol }.take(15)
     }
 
-    // Tage, die ein Zeitraum der App zurueckreicht, wenn die Kerzen ihn ganz abdecken; null fuer Tages- und Wochenchart
+    // Days that a period of the app reaches back if the candles cover it completely; null for daily and weekly chart
     fun zeitraumTage(range: String): Long? = TiingoKurse.zeitraumTage(range)
 }
 
-// Die Quelle selbst: stumm ohne Schluessel und fuer jedes Kuerzel, das der freie Tarif nicht liefert. Je Wert ein Abruf
-// von quote (30 Sekunden im Speicher), dazu profile2 (7 Tage) und metric (1 Tag), wenn das Kontingent noch zehn Abrufe
-// frei hat. Die Abrufe laufen nacheinander mit dem Mindestabstand der Gruppe (Abrufkontingent.FINNHUB), ist das Kontingent
-// aufgebraucht, antwortet die Quelle nicht. Kerzen gibt es nur in bezahlten Tarifen: ein Versuch je Schluessel, nach 403
-// nicht mehr. Krypto in Euro wird mit usdJeEuro (Dollar je Euro) umgerechnet. Dividenden und Splits gehoeren nicht zu
-// dieser Quelle.
+// The source itself: silent without a key and for every ticker the free plan does not deliver. Per security one fetch
+// of quote (30 seconds in memory), plus profile2 (7 days) and metric (1 day) if the quota still has ten fetches
+// free. The fetches run one after another with the minimum interval of the group (Abrufkontingent.FINNHUB), if the quota
+// is used up, the source does not answer. Candles exist only in paid plans: one attempt per key, no more after 403.
+// Crypto in euros is converted with usdJeEuro (dollars per euro). Dividends and splits do not belong to
+// this source.
 class FinnhubQuelle(
     abruf: suspend (String, Map<String, String>) -> MarketApi.Antwort,
     schluessel: () -> String,
@@ -172,7 +172,7 @@ class FinnhubQuelle(
         const val FEHLT_HALTEN_MS = 10 * 60_000L
         const val PROFIL_HALTEN_MS = 7 * 86_400_000L
         const val METRIK_HALTEN_MS = 86_400_000L
-        // Soviele Abrufe muessen im Kontingent noch frei sein, damit profile2 und metric gefragt werden
+        // This many fetches must still be free in the quota for profile2 and metric to be queried
         const val ZUSATZ_RESERVE = 10L
     }
 
@@ -186,7 +186,7 @@ class FinnhubQuelle(
 
     override fun verwerfen() { quotes.clear(); profile.clear(); metriken.clear(); kerzenFest = false }
 
-    // Gilt nur unter der Sperre. Ohne Antwort oder ohne Kontingent bleibt der Eintrag leer und wird nicht gemerkt.
+    // Applies only under the lock. Without an answer or without quota the entry stays empty and is not remembered.
     private suspend fun profil(t: String, s: String, jetzt: Long): FinnhubKurse.Profil? {
         profile[t]?.takeIf { jetzt - it.zeit < PROFIL_HALTEN_MS }?.let { return it.wert }
         val e = holen(FinnhubKurse.profilAdresse(t), s, ZUSATZ_RESERVE)
@@ -228,7 +228,7 @@ class FinnhubQuelle(
         return aus
     }
 
-    // Tageskerzen eines US-Werts; null ohne Schluessel, ohne Entsprechung oder nachdem der Tarif sie verweigert hat
+    // Daily candles of a US security; null without a key, without a counterpart or after the plan has refused them
     private suspend fun tagesreihe(symbol: String): List<Candle>? {
         val f = FinnhubKurse.abbilden(symbol)?.takeIf { !it.krypto } ?: return null
         if (kerzenFest) return null
@@ -254,7 +254,7 @@ class FinnhubQuelle(
 
     override suspend fun splits(kennung: String): List<Splits.Split> = emptyList()
 
-    // Fragt immer; MarketApi.search ruft sie nur, wenn die Hauptquelle ausgefallen ist
+    // Always asks; MarketApi.search calls it only if the main source has failed
     override suspend fun suche(text: String): List<MarketApi.SearchHit> {
         if (text.isBlank()) return emptyList()
         val treffer = mitSchluessel { s ->

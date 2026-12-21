@@ -40,13 +40,13 @@ import app.tryfolio.engine.Anlagethese
 import app.tryfolio.engine.Risikoregeln
 import app.tryfolio.i18n.S
 
-// Anlage-These und eigene Depotregeln (seit 5.91): Karte auf der Wertpapierseite, Regeln und Auswertung im Depot-Check.
+// Investment thesis and own portfolio rules (since 5.91): card on the security page, rules and evaluation in the portfolio check.
 
-// Text zu einem Regelverstoss, fuer die Ordermaske und den Depot-Check.
+// Text on a rule violation, for the order ticket and the portfolio check.
 fun theseVerstossText(b: Anlagethese.Befund): String =
     S.thVerstoss(b.verstoss.name, Fmt.pct(b.ist, 1), Fmt.pct(b.grenze, 0), b.name)
 
-// Satz zu einer verletzten Risikoregel (0.78), Werte in der Einheit der Regel.
+// Sentence on a violated risk rule (0.78), values in the unit of the rule.
 fun risikoVerstossText(b: Risikoregeln.Befund): String = when (b.regel) {
     Risikoregeln.Regel.VERLUST_GESCHAEFT, Risikoregeln.Regel.VERLUST_TAG ->
         S.ri("verstoss." + b.regel.name, listOf(Fmt.pct(b.ist, 1), Fmt.pct(b.grenze, if (b.grenze % 1.0 == 0.0) 0 else 1)))
@@ -54,8 +54,8 @@ fun risikoVerstossText(b: Risikoregeln.Befund): String = when (b.regel) {
     Risikoregeln.Regel.CHANCE_RISIKO -> S.ri("verstoss." + b.regel.name, listOf(Fmt.num(b.ist, 1), Fmt.num(b.grenze, 1)))
 }
 
-// These eines Werts mit Ausstieg, Obergrenze und Prueftermin. Ist der Termin erreicht und der Wert noch im Depot,
-// steht dort die Frage „Grund noch gueltig?“ mit Ja (neuer Termin in drei Monaten) und „Verkaufen erwaegen“.
+// Thesis of a security with exit, cap and review date. If the date is reached and the security is still in the portfolio,
+// the question „Grund noch gueltig?“ appears there with yes (new date in three months) and „Verkaufen erwaegen“.
 @Composable
 fun TheseKarte(state: AppState, symbol: String, t: These, gehalten: Boolean, onVerkaufen: () -> Unit) {
     val valuation by state.valuation.collectAsStateWithLifecycle()
@@ -68,7 +68,7 @@ fun TheseKarte(state: AppState, symbol: String, t: These, gehalten: Boolean, onV
     ) {
         Text(S.thTitel, style = MaterialTheme.typography.titleSmall)
         Text(S.thSeit(Fmt.date(t.seit)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // Der Kaufgrund steht schon in der Zeile Notiz darueber, hier nicht noch einmal (Runde 8b, 965)
+        // The reason for buying is already in the Notiz line above, not here again (round 8b, 965)
         if (t.ausstieg.isNotBlank()) {
             Text(S.thAusstiegLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
             Text(t.ausstieg, style = MaterialTheme.typography.bodyMedium)
@@ -101,14 +101,14 @@ fun TheseKarte(state: AppState, symbol: String, t: These, gehalten: Boolean, onV
     }
 }
 
-// Eigene Regeln einstellen, Stand des Depots dazu und die Auswertung der Thesen. Nur fuer das eigene Depot.
+// Set own rules, state of the portfolio on them and evaluation of the theses. Only for the own portfolio.
 @Composable
 internal fun EigeneRegeln(state: AppState) {
     val account by state.account.collectAsStateWithLifecycle()
     val valuation by state.valuation.collectAsStateWithLifecycle()
     val signal = LocalSignal.current
     val r = account.depotRegeln
-    // Kernaussage als Kopf, die Regeln selbst eingeklappt, je Regel eine Zeile mit Wert rechts und Auswahl im Menue
+    // Key statement as header, the rules themselves collapsed, per rule one row with value on the right and selection in the menu
     var regelnOffen by rememberSaveable { mutableStateOf(false) }
     SectionHeader(S.thRegelnTitel)
     EinklappKopf(
@@ -126,7 +126,7 @@ internal fun EigeneRegeln(state: AppState) {
         RegelWahlZeile(S.thRegelBargeld, listOf(0.0, 5.0, 10.0, 20.0).map { prozent(it) to it }, r.minBargeld, 0.0) {
             state.depotRegelnSetzen(r.copy(minBargeld = it))
         }
-        // [0.78] Risikoregeln: Verlust je Geschaeft und je Tag, neue Geschaefte je Tag, Chance zu Risiko
+        // [0.78] Risk rules: loss per trade and per day, new trades per day, reward to risk
         Trennlinie()
         RegelWahlZeile(S.ri("regel.VERLUST_GESCHAEFT"), listOf(0.0, 0.5, 1.0, 2.0, 3.0).map { prozent(it) to it }, r.maxVerlustGeschaeft, 0.0) {
             state.depotRegelnSetzen(r.copy(maxVerlustGeschaeft = it))
@@ -164,12 +164,12 @@ internal fun EigeneRegeln(state: AppState) {
     }
     val z = account.theseZaehler
     val jetzt = System.currentTimeMillis()
-    // Erklaerung der Zaehlung hinter dem Info-Symbol statt als Absatz
-    // Ueberschrift mit Info-Symbol: InfoZeile schrieb den Titel ein zweites Mal darueber
+    // Explanation of the counting behind the info icon instead of as a paragraph
+    // Heading with info icon: InfoZeile wrote the title a second time above it
     SectionHeaderMitInfo(S.thAuswertung, S.thAuswertung, S.thAuswertungText)
     KeyValueRow(S.ptBuys, z.kaeufe.toString())
     KeyValueRow(S.thMitThese, if (z.kaeufe > 0) "${z.mitThese} (${Fmt.pct(z.mitThese * 100.0 / z.kaeufe, 0)})" else z.mitThese.toString())
-    // Kerngroesse als Balken, die uebrigen Zaehler in einer Zeile
+    // Core figure as a bar, the other counters in one line
     if (z.kaeufe > 0) Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
@@ -183,7 +183,7 @@ internal fun EigeneRegeln(state: AppState) {
     )
 }
 
-// Zeile einer Regel: Name links, aktueller Wert rechts (Aus grau), Pfeil; ein Tipp oeffnet die Auswahl als Menue.
+// Row of a rule: name on the left, current value on the right (off in grey), arrow; a tap opens the selection as a menu.
 @Composable
 private fun <T> RegelWahlZeile(label: String, optionen: List<Pair<String, T>>, aktuell: T, aus: T, onWaehle: (T) -> Unit) {
     var menue by remember { mutableStateOf(false) }

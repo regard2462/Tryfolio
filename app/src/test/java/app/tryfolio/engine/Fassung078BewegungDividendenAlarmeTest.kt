@@ -15,17 +15,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.76: Bewegung zu den Zahlen, Dividendenserie, weitere Alarmarten.
+// 0.76: move on earnings, dividend streak, further alert types.
 class Fassung078BewegungDividendenAlarmeTest {
     private val basis = LocalDate.of(2025, 1, 1).toEpochDay()
 
-    // Kerze an Tag basis+i, 17 Uhr UTC (mittags in New York)
+    // Candle on day basis+i, 17:00 UTC (noon in New York)
     private fun kerze(i: Int, close: Double, volumen: Double) =
         Candle((basis + i) * 86_400_000L + 17 * 3_600_000L, close, close, close, close, volumen)
 
     private fun ruhig(n: Int) = (0 until n).map { kerze(it, 100.0, 1000.0) }.toMutableList()
 
-    // ------------------------------------------------------------ Reaktion
+    // ------------------------------------------------------------ Reaction
 
     @Test fun nachBoersenschlussReagiertDerFolgetag() {
         val k = ruhig(40)
@@ -85,7 +85,7 @@ class Fassung078BewegungDividendenAlarmeTest {
         assertNull(Zahlenreaktion.ueblich(listOf(r(1, 3.0), r(100, -5.0))))
         val l = listOf(r(400, 2.0), r(300, -4.0), r(200, 10.0), r(100, -6.0))
         assertEquals(5.0, Zahlenreaktion.ueblich(l)!!, 1e-9)
-        // der eigene Termin zaehlt nicht mit
+        // its own date does not count
         assertEquals(6.0, Zahlenreaktion.ueblich(l, ohneTag = 400)!!, 1e-9)
     }
 
@@ -95,7 +95,7 @@ class Fassung078BewegungDividendenAlarmeTest {
         assertNull(Zahlenreaktion.tatsaechlich(l, 1010))
     }
 
-    // ------------------------------------------------------------ erwartete Bewegung
+    // ------------------------------------------------------------ expected move
 
     private val tag = 86_400L
     private val verfall1 = (basis + 10) * tag
@@ -140,7 +140,7 @@ class Fassung078BewegungDividendenAlarmeTest {
         assertNull(Zahlenreaktion.ueberraschung(null, 1.0))
     }
 
-    // ------------------------------------------------------------ Nasdaq-Tabelle
+    // ------------------------------------------------------------ Nasdaq table
 
     @Test fun ueberraschungstabelleDerNasdaq() {
         val text = """{"data":{"symbol":"aapl","earningsSurpriseTable":{"rows":[
@@ -155,7 +155,7 @@ class Fassung078BewegungDividendenAlarmeTest {
         assertEquals(0, NasdaqKalender.ueberraschungLesen("""{"data":{"symbol":"x"},"status":{"rCode":200}}""")!!.size)
     }
 
-    // ------------------------------------------------------------ Dividende
+    // ------------------------------------------------------------ Dividend
 
     private fun ex(jahr: Int, betrag: Double) =
         MarketApi.DividendEvent(LocalDate.of(jahr, 3, 10).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(), betrag)
@@ -164,7 +164,7 @@ class Fassung078BewegungDividendenAlarmeTest {
         val voll = listOf(2019 to 1.0, 2020 to 1.1, 2021 to 1.2, 2022 to 1.2, 2023 to 1.3, 2024 to 1.4, 2025 to 1.5)
         assertEquals(3, DividendenUeberblick.jahreInFolge(voll))
         assertEquals(0, DividendenUeberblick.jahreInFolge(listOf(2024 to 1.5, 2025 to 1.4)))
-        // eine Luecke im Kalender beendet die Folge
+        // a gap in the calendar ends the streak
         assertEquals(1, DividendenUeberblick.jahreInFolge(listOf(2021 to 1.0, 2023 to 1.1, 2024 to 1.2)))
         assertEquals(0, DividendenUeberblick.jahreInFolge(emptyList()))
     }
@@ -177,9 +177,9 @@ class Fassung078BewegungDividendenAlarmeTest {
     }
 
     @Test fun letzterKauftagUeberspringtWochenendeUndFeiertag() {
-        // Montag 30.11.2026: davor Freitag 27.11.
+        // Monday 30.11.2026: before it Friday 27.11.
         assertEquals(LocalDate.of(2026, 11, 27).toEpochDay(), Alarmarten.letzterKauftag(LocalDate.of(2026, 11, 30).toEpochDay(), "US"))
-        // Freitag 27.11.2026: Donnerstag ist Thanksgiving, also Mittwoch
+        // Friday 27.11.2026: Thursday is Thanksgiving, so Wednesday
         assertEquals(LocalDate.of(2026, 11, 25).toEpochDay(), Alarmarten.letzterKauftag(LocalDate.of(2026, 11, 27).toEpochDay(), "US"))
         assertEquals("US", Alarmarten.land("AAPL"))
         assertEquals("DE", Alarmarten.land("SAP.DE"))
@@ -203,7 +203,7 @@ class Fassung078BewegungDividendenAlarmeTest {
         assertNull(DividendenUeberblick.erhoehung(0.60, exMs, emptyList()))
     }
 
-    // ------------------------------------------------------------ Alarmarten
+    // ------------------------------------------------------------ Alert types
 
     private val heute = 20_000L
     private fun alarm(art: String, zustand: Int = 0, gemeldet: Long = 0L, merk: String = "") =
@@ -222,24 +222,24 @@ class Fassung078BewegungDividendenAlarmeTest {
     }
 
     @Test fun schnittKreuzenMeldetBeimSeitenwechselEinmalJeTag() {
-        // erste Pruefung merkt nur die Seite
+        // the first check only remembers the side
         val erst = Alarmarten.pruefen(alarm(Alarmarten.SCHNITT), daten(kurs = 101.0))
         assertTrue(!erst.gemeldet)
         assertEquals(1, erst.neu.zustand)
-        // gleiche Seite: nichts
+        // same side: nothing
         assertTrue(!Alarmarten.pruefen(erst.neu, daten(kurs = 103.0)).gemeldet)
-        // Wechsel nach unten
+        // cross downwards
         val unten = Alarmarten.pruefen(erst.neu, daten(kurs = 99.0))
         assertTrue(unten.gemeldet)
         assertEquals("ALERT_SMA_DOWN", unten.tag)
         assertEquals(100.0, unten.extra, 1e-9)
         assertEquals(-1, unten.neu.zustand)
         assertEquals(heute, unten.neu.gemeldetAm)
-        // Wechsel am selben Tag wieder nach oben: Seite merken, nicht noch einmal melden
+        // cross back up on the same day: remember the side, do not notify again
         val oben = Alarmarten.pruefen(unten.neu, daten(kurs = 102.0))
         assertTrue(!oben.gemeldet)
         assertEquals(1, oben.neu.zustand)
-        // ohne aktuellen Kurs oder Schnitt nichts
+        // without a current price or average nothing
         assertTrue(!Alarmarten.pruefen(erst.neu, daten(kurs = 99.0, aktuell = false)).gemeldet)
         assertTrue(!Alarmarten.pruefen(erst.neu, daten(kurs = 99.0, schnitt = null)).gemeldet)
     }
@@ -255,7 +255,7 @@ class Fassung078BewegungDividendenAlarmeTest {
     }
 
     @Test fun exDividendeErinnertEinenTagVorDemExTagEinmal() {
-        // Ex-Tag Montag 30.11.2026, letzter Kauftag Freitag 27.11., Standardvorlauf ein Tag: gemeldet wird am Sonntag
+        // Ex-date Monday 30.11.2026, last buy day Friday 27.11., default lead time one day: notified on Sunday
         val ex = LocalDate.of(2026, 11, 30).toEpochDay()
         val kauftag = LocalDate.of(2026, 11, 27).toEpochDay()
         val a = alarm(Alarmarten.EXDIV)
@@ -264,9 +264,9 @@ class Fassung078BewegungDividendenAlarmeTest {
         assertTrue(e.gemeldet)
         assertEquals(kauftag.toDouble(), e.extra, 1e-9)
         assertEquals(ex.toString(), e.neu.merk)
-        // fuer denselben Ex-Tag nur einmal
+        // only once for the same ex-date
         assertTrue(!Alarmarten.pruefen(e.neu, daten(exTag = ex).copy(heute = ex)).gemeldet)
-        // nach dem Ex-Tag nichts mehr, ohne Ex-Tag nichts
+        // nothing more after the ex-date, nothing without an ex-date
         assertTrue(!Alarmarten.pruefen(a, daten(exTag = ex).copy(heute = ex + 1)).gemeldet)
         assertTrue(!Alarmarten.pruefen(a, daten(exTag = null)).gemeldet)
     }
@@ -287,9 +287,9 @@ class Fassung078BewegungDividendenAlarmeTest {
         assertTrue(e.gemeldet)
         assertEquals(400_000.0, e.extra, 1e-9)
         assertEquals("ALERT_INSIDER", e.tag)
-        // die ältere neue Meldung kommt danach nicht mehr
+        // the older new filing does not arrive after that
         assertTrue(!Alarmarten.pruefen(e.neu, daten(insider = listOf(neu1, neu2))).gemeldet)
-        // eine noch neuere meldet wieder
+        // an even newer one notifies again
         val neu3 = geschaeft("0006", LocalDate.ofEpochDay(heute).toString())
         assertTrue(Alarmarten.pruefen(e.neu, daten(insider = listOf(neu1, neu2, neu3))).gemeldet)
     }
@@ -315,7 +315,7 @@ class Fassung078BewegungDividendenAlarmeTest {
         assertEquals("ALERT_VOLUME", tx.tag)
         assertEquals(123.0, tx.price, 1e-9)
         assertEquals(3.0, tx.extra, 1e-9)
-        // nichts zu melden: Konto bleibt gleich
+        // nothing to report: account stays the same
         val still = Alarmarten.pruefen(a, daten(volumen = 10.0))
         val (gleich, keine) = Trading.artenMelden(Account(alerts = listOf(a)), mapOf(a.id to still), kurse, jetzt)
         assertTrue(keine.isEmpty())

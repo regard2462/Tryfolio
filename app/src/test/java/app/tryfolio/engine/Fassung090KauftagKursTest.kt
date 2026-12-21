@@ -8,14 +8,14 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// [0.90] Kaufwert in der Anzeigewaehrung mit dem Wechselkurs vom Kauftag.
+// [0.90] Purchase value in the display currency at the exchange rate of the purchase day.
 class Fassung090KauftagKursTest {
     private val tag = 86_400_000L
     private val t0 = 20_000L * tag
 
     private fun kerze(tage: Long, kurs: Double) = Candle(t0 + tage * tag, kurs, kurs, kurs, kurs)
 
-    // Tag 0 bis 10: 1,05 am Tag 0 bis 4, 1,10 ab Tag 5 bis 9, 1,15 am Tag 10 (heute)
+    // Day 0 to 10: 1.05 on day 0 to 4, 1.10 from day 5 to 9, 1.15 on day 10 (today)
     private val verlauf = (0L..10L).map { kerze(it, if (it < 5) 1.05 else if (it < 10) 1.10 else 1.15) }
 
     private fun position(vararg lots: Lot, qty: Double = lots.sumOf { it.qty }, avg: Double = lots.sumOf { it.qty * it.price } / qty) =
@@ -32,9 +32,9 @@ class Fassung090KauftagKursTest {
         usdAnzeige()
         val p = position(Lot(10.0, 100.0, t0 + 2 * tag))
         val vp = ValuedPosition(p, price = 100.0, prevPrice = 100.0)
-        // Kaufwert in Dollar: 10 x 100 x 1,05; Kurs heute 1,15
+        // Purchase value in dollars: 10 x 100 x 1.05; rate today 1.15
         assertEquals(1050.0, vp.invested * 1.15, 1e-6)
-        // Aktie unveraendert bei 100 Euro: in Dollar 1150 gegen 1050 gekauft, Ergebnis +100 Dollar (+9,52 %), nicht 0
+        // Stock unchanged at 100 euros: in dollars 1150 vs. bought at 1050, result +100 dollars (+9.52 %), not 0
         assertEquals(100.0, vp.profit * 1.15, 1e-6)
         assertEquals(100.0 / 1050.0 * 100.0, vp.profitPct, 1e-6)
     }
@@ -56,11 +56,11 @@ class Fassung090KauftagKursTest {
 
     @Test fun dollarAktieInDollarBleibtBeimDollarKaufpreis() {
         usdAnzeige()
-        // 100 Dollar je Stueck bei 1,05 Dollar je Euro gekauft: in Euro gebucht 95,238
+        // Bought at 100 dollars per unit with 1.05 dollars per euro: booked in euros 95.238
         val p = position(Lot(10.0, 100.0 / 1.05, t0 + 2 * tag))
         val vp = ValuedPosition(p, price = 100.0 / 1.15, prevPrice = 100.0 / 1.15)
         assertEquals(1000.0, vp.invested * 1.15, 1e-6)
-        // Kurs in Dollar unveraendert: Ergebnis 0
+        // Price in dollars unchanged: result 0
         assertEquals(0.0, vp.profit * 1.15, 1e-6)
     }
 
@@ -73,7 +73,7 @@ class Fassung090KauftagKursTest {
     }
 
     @Test fun wochenendeNimmtLetztenHandelstagDavor() {
-        // Tage 0 bis 3 und 5 bis 10: Tag 4 fehlt, am Tag 4 gilt der Kurs von Tag 3
+        // Days 0 to 3 and 5 to 10: day 4 is missing, on day 4 the rate of day 3 applies
         val luecke = verlauf.filter { it.t != t0 + 4 * tag }.map { if (it.t == t0 + 3 * tag) it.copy(close = 1.02) else it }
         val karte = app.tryfolio.market.Portfolioverlauf.karte(luecke)
         assertEquals(1.02, KaufTagKurs.kursAm(karte, t0 + 4 * tag + 3_600_000L)!!, 1e-12)
@@ -81,13 +81,13 @@ class Fassung090KauftagKursTest {
 
     @Test fun kaufHeuteUndVorDerReiheUndOhneZeit() {
         val karte = app.tryfolio.market.Portfolioverlauf.karte(verlauf)
-        // Kauf am letzten Tag der Reihe: Kurs von heute, kein Faktor
+        // Purchase on the last day of the series: today's rate, no factor
         assertEquals(1.0, KaufTagKurs.faktor(listOf(Lot(1.0, 100.0, t0 + 10 * tag + 1000)), karte, 1.15), 1e-12)
-        // Kauf vor Beginn der Reihe: erster Kurs
+        // Purchase before the start of the series: first rate
         assertEquals(1.05 / 1.15, KaufTagKurs.faktor(listOf(Lot(1.0, 100.0, t0 - 400 * tag)), karte, 1.15), 1e-12)
-        // Kauf ohne Zeitpunkt (aeltere Staende): Kurs von heute
+        // Purchase without time (older states): today's rate
         assertEquals(1.0, KaufTagKurs.faktor(listOf(Lot(1.0, 100.0, 0L)), karte, 1.15), 1e-12)
-        // kaputter Kurs von heute: keine Aenderung
+        // broken rate of today: no change
         assertEquals(1.0, KaufTagKurs.faktor(listOf(Lot(1.0, 100.0, t0)), karte, 0.0), 1e-12)
     }
 

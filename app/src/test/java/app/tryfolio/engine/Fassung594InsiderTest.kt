@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.94: Korrekturen an Insider- und Kongressdaten aus der Fachpruefung.
+// Version 5.94: corrections to insider and Congress data from the expert review.
 class Fassung594InsiderTest {
 
     private fun zeile(code: String, stueck: Int, preis: Double, nach: Int, form: String) = """
@@ -39,7 +39,7 @@ class Fassung594InsiderTest {
         assertEquals(1500.0, g.n, 1e-9)
         assertEquals(15000.0, g.wert, 1e-9)
         assertEquals(5000.0, g.nach!!, 1e-9)
-        // Anteil am direkten Bestand: 1.000 von 5.000
+        // Share of the direct holding: 1,000 of 5,000
         assertEquals(0.2, g.anteil!!, 1e-9)
         assertEquals(4000.0, g.vor!!, 1e-9)
     }

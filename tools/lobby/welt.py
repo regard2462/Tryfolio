@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Lobbyregister ausserhalb der USA je Aktie des Katalogs (assets/behoerden/lobby_welt.json, seit 5.9).
+"""Lobby registers outside the USA per stock of the catalog (assets/behoerden/lobby_welt.json, since 5.9).
 
-Quellen:
-- EU: Transparenzregister der EU (Gesamtexport als XML, Wiederverwendung nach dem Beschluss 2011/833/EU mit
-  Quellenangabe): Kosten der Interessenvertretung als Spanne im letzten abgeschlossenen Geschaeftsjahr,
-  Vollzeitstellen, Themen.
-- DE: Lobbyregister des Deutschen Bundestages (JSON der Suche und der Registereintraege, gesetzlich maschinenlesbar):
-  finanzielle Aufwendungen als Spanne, Vollzeitstellen, Interessenbereiche.
-- FR: Repertoire der Interessenvertreter der HATVP (Open Data, Licence Ouverte): Ausgaben als Spanne, Beschaeftigte,
-  Zahl der gemeldeten Taetigkeiten im letzten Geschaeftsjahr.
-Zugeordnet wird ueber den Namensstamm ohne Rechtsform (tools/washington/namen.py), nur Unternehmen und nur bei
-gleichem Stamm.
+Sources:
+- EU: EU Transparency Register (full export as XML, reuse under Decision 2011/833/EU with
+  source attribution): costs of interest representation as a range in the last completed fiscal year,
+  full-time positions, topics.
+- DE: Lobby register of the German Bundestag (JSON of the search and of the register entries, machine-readable by law):
+  financial expenditure as a range, full-time positions, fields of interest.
+- FR: register of interest representatives of the HATVP (Open Data, Licence Ouverte): expenses as a range, employees,
+  number of reported activities in the last fiscal year.
+Assignment is via the name stem without legal form (tools/washington/namen.py), only companies and only with
+the same stem.
 
-Aufruf: python welt.py <katalog.json> <eu.xml> <hatvp.json> <ziel.json> [--ohne-de]
+Invocation: python welt.py <katalog.json> <eu.xml> <hatvp.json> <ziel.json> [--ohne-de]
 """
 import datetime as dt
 import json
@@ -45,9 +45,9 @@ def katalog(pfad):
 
 
 def eu(pfad, staemme):
-    """{Stamm: Eintrag} aus dem Gesamtexport, nur „Companies & groups“."""
+    """{stem: entry} from the full export, only „Companies & groups“."""
     aus = {}
-    # Der Export ist XML 1.1 mit Steuerzeichen als Zeichenreferenz (&#x1;), die der Parser (XML 1.0) ablehnt
+    # The export is XML 1.1 with control characters as character references (&#x1;), which the parser (XML 1.0) rejects
     roh = open(pfad, "rb").read()
     roh = re.sub(rb"&#(x0*[0-8bBcCeEfF]|x0*1[0-9a-fA-F]|0*[0-8]|0*1[1-24-9]|0*2[0-9]|0*3[01]);", b" ", roh)
     roh = roh.replace(b"<?xml version='1.1'", b"<?xml version='1.0'", 1)
@@ -73,7 +73,7 @@ def eu(pfad, staemme):
                  "fte": round(float(fte), 1) if fte else None, "themen": [t for t in themen if t][:8],
                  "q": EU_SEITE + (el.findtext("identificationCode") or "")}
             alt = aus.get(s)
-            # Bei mehreren Eintraegen mit gleichem Stamm zaehlt der mit den hoechsten Kosten
+            # With several entries with the same stem, the one with the highest costs counts
             if alt is None or (e["bis"] or 0) > (alt["bis"] or 0):
                 aus[s] = e
         el.clear()
@@ -81,7 +81,7 @@ def eu(pfad, staemme):
 
 
 def spanne_fr(text):
-    """„> = 10 000 euros et < 25 000 euros“ als (von, bis)."""
+    """„> = 10 000 euros et < 25 000 euros“ as (from, to)."""
     z = [int(x.replace(" ", "").replace(" ", "")) for x in re.findall(r"\d[\d  ]*\d|\d", text or "")]
     if not z:
         return None, None
@@ -121,7 +121,7 @@ def holen(url):
 
 
 def de(namen_je_stamm, pause=1.0):
-    """Je Katalogname eine Suche; bei gleichem Stamm den Registereintrag mit Aufwendungen holen."""
+    """One search per catalog name; for the same stem fetch the register entry with expenditure."""
     aus = {}
     for i, (s, name) in enumerate(namen_je_stamm.items()):
         try:

@@ -17,9 +17,9 @@ import app.tryfolio.plattform.SichereDatei
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Angaben aus Form ADV unter den Kennzahlen eines Verwalters im Copytrading [0.88] (market/AdvManager.kt): verwaltetes Vermögen, Kunden,
-// Mitarbeiter, Sitz und der Verweis auf den Eintrag im Verzeichnis der Anlageberater (IAPD). Ohne Eintrag im Verzeichnis (Berkshire
-// Hathaway, Stiftungen, Staatsfonds) bleibt die Stelle leer.
+// Statements from Form ADV below the metrics of a manager in copy trading [0.88] (market/AdvManager.kt): assets under management, clients,
+// employees, headquarters and the link to the entry in the investment adviser directory (IAPD). Without an entry in the directory (Berkshire
+// Hathaway, foundations, sovereign wealth funds) the spot stays empty.
 @Composable
 internal fun AdvZeilen(state: AppState, inv: Investoren.Investor) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -48,7 +48,7 @@ internal fun AdvZeilen(state: AppState, inv: Investoren.Investor) {
     if (e.crd.isNotBlank()) ActionLineWide(s.t("adv.link")) { runCatching { uri.openUri(AdvManager.iapdAdresse(e.crd)) } }
 }
 
-// "WESTPORT, CT" wird "Westport, CT"; Länder außer den USA stehen dahinter.
+// "WESTPORT, CT" becomes "Westport, CT"; countries other than the USA come after it.
 internal fun ortText(ort: String, land: String): String {
     val teile = ort.split(", ").map { it.trim() }.filter { it.isNotEmpty() }
     val stadt = teile.firstOrNull().orEmpty().titelForm()
@@ -57,7 +57,7 @@ internal fun ortText(ort: String, land: String): String {
     return listOfNotNull(stadt.takeIf { it.isNotEmpty() }, rest.takeIf { it.isNotEmpty() }, ausland).joinToString(", ")
 }
 
-// Grossgeschriebene Namen des Verzeichnisses in gewohnter Schreibweise ("BRIDGEWATER ASSOCIATES, LP" wird "Bridgewater Associates, LP").
+// Capitalised names of the directory in the usual spelling ("BRIDGEWATER ASSOCIATES, LP" becomes "Bridgewater Associates, LP").
 internal fun String.titelForm(): String {
     if (this != uppercase()) return this
     return split(' ').joinToString(" ") { w ->

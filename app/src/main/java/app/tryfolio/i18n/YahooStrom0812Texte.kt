@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 08.12.2026 (0.88): Schalter für den Yahoo-Livestrom in den Datenquellen. Ein Schlüssel je Text; der Test
-// vergleicht die Schlüssel beider Sprachen.
+// Texts of 08.12.2026 (0.88): switch for the Yahoo live stream in the data sources. One key per text; the test
+// compares the keys of both languages.
 internal object YahooStrom0812Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Rechenkern des Finnhub-Stroms ohne Netz (Testschluessel sind erfunden)
+// Core logic of the Finnhub stream without network (test keys are invented)
 class Fassung081FinnhubStromTest {
     private val schluessel = "testschluessel12345"
 
@@ -26,13 +26,13 @@ class Fassung081FinnhubStromTest {
 
     @Test fun auswahlMitPrioritaetUndGrenze() {
         val a = FinnhubStrom.auswaehlen(listOf("MSFT", "AAPL"), listOf("TSLA", "SAP.DE", "AAPL"), listOf("NVDA", "^GSPC", "GC=F"))
-        // offene Seite zuerst (die zuletzt geoeffnete vorn), dann Depot, dann Liste; Fremdboersen und Indizes fallen weg
+        // open page first (the last opened in front), then portfolio, then list; foreign exchanges and indices are dropped
         assertEquals(listOf("AAPL", "MSFT", "TSLA", "NVDA"), a.anbieter)
         val viele = (0 until 80).map { "A" + ('A' + it / 26) + ('A' + it % 26) }
         val b = FinnhubStrom.auswaehlen(listOf("ZZ"), viele, emptyList())
         assertEquals(50, b.anbieter.size)
         assertEquals("ZZ", b.anbieter.first())
-        // bei Platznot gewinnt die offene Seite gegen die Beobachtungsliste
+        // when space is short the open page wins over the watchlist
         val c = FinnhubStrom.auswaehlen(listOf("OFFEN"), viele.take(50), listOf("LISTE"))
         assertTrue("OFFEN" in c.anbieter)
         assertFalse("LISTE" in c.anbieter)
@@ -103,7 +103,7 @@ class Fassung081FinnhubStromTest {
         val b = d.ab(101_000L)
         assertEquals(1, b.size)
         assertEquals(3.0, b[0].preis, 1e-9)
-        // ein aelterer Trade verdraengt keinen juengeren
+        // an older trade does not displace a newer one
         d.ein(FinnhubStrom.Handel("AAPL", 9.0, 50, 1.0))
         d.ein(FinnhubStrom.Handel("AAPL", 8.0, 40, 1.0))
         assertEquals(9.0, d.ab(103_000L).single().preis, 1e-9)
@@ -129,12 +129,12 @@ class Fassung081FinnhubStromTest {
 
     @Test fun tradeWirdAbgelehnt() {
         val q = quote()
-        assertNull(FinnhubStrom.anwenden(q, 110.0, 1_000L, 9L, 1.25, false)) // nicht juenger
-        assertNull(FinnhubStrom.anwenden(q, 110.0, 2_000L, 9L, 0.0, false)) // Dollarkurs unbekannt
+        assertNull(FinnhubStrom.anwenden(q, 110.0, 1_000L, 9L, 1.25, false)) // not newer
+        assertNull(FinnhubStrom.anwenden(q, 110.0, 2_000L, 9L, 0.0, false)) // Dollar rate unknown
         assertNull(FinnhubStrom.anwenden(q, 0.0, 2_000L, 9L, 1.25, false))
-        assertNull(FinnhubStrom.anwenden(q, 200.0, 2_000L, 9L, 1.25, false)) // Ausreisser
+        assertNull(FinnhubStrom.anwenden(q, 200.0, 2_000L, 9L, 1.25, false)) // Outlier
         assertNull(FinnhubStrom.anwenden(quote("GBp"), 110.0, 2_000L, 9L, 1.25, false))
-        assertNull(FinnhubStrom.anwenden(quote("EUR", 100.0, 1.0), 110.0, 2_000L, 9L, 1.25, false)) // EUR nur bei Krypto
+        assertNull(FinnhubStrom.anwenden(quote("EUR", 100.0, 1.0), 110.0, 2_000L, 9L, 1.25, false)) // EUR only for crypto
     }
 
     @Test fun kryptoInEuro() {

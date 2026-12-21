@@ -10,27 +10,27 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Boersenweisheiten (0.81): alte Regeln, an der langen Tagesreihe des S&P 500 (ab 1928) geprueft. Jede Karte traegt ein
-// Urteil (stimmt, haengt ab, stimmt nicht), die Kennzahlen dazu und die Balken der Grafik. Gerechnet wird hier; die
-// mitgelieferte Datei assets/indikatoren/weisheiten.json traegt nur die Ergebnisse (gebaut mit
-// gradlew :desktop:weisheiten -Pdaten=<Ordner mit y_gspc.csv>). Die Diversifikation rechnet die App selbst aus den
-// Jahresreihen der Boersengeschichte (diversifikation).
-// Urteil bei Kalendermustern: Der Unterschied gilt als deutlich (stimmt), wenn er mehr als das Doppelte seiner statistischen
-// Schwankung (Standardfehler) betraegt, als Tendenz (haengt ab) ab dem Einfachen. Darunter zeigen die Daten keinen Vorteil.
+// Market wisdoms (0.81): old rules, checked against the long daily series of the S&P 500 (from 1928). Each card carries a
+// verdict (true, it depends, not true), the metrics for it and the bars of the chart. The computation happens here; the
+// shipped file assets/indikatoren/weisheiten.json carries only the results (built with
+// gradlew :desktop:weisheiten -Pdaten=<Ordner mit y_gspc.csv>). The app computes diversification itself from the
+// annual series of the market history (diversifikation).
+// Verdict for calendar patterns: the difference counts as clear (true) if it is more than twice its statistical
+// fluctuation (standard error), as a tendency (it depends) from once that. Below that the data show no advantage.
 object Weisheiten {
 
     const val DATEI = "indikatoren/weisheiten.json"
 
-    // OFFEN: mit offenen Daten nicht pruefbar (die Karte sagt, was fehlt)
+    // OFFEN: cannot be checked with open data (the card says what is missing)
     enum class Urteil { STIMMT, HAENGT_AB, STIMMT_NICHT, OFFEN }
 
-    // RENDITE: Saeulen um die Nulllinie (gruen ueber, rot unter null), ANTEIL: waagerechte Balken von null bis zum groessten
-    // Wert, PUNKTE: ein Punkt je Wert der Reihe, gruen ab null, sonst rot, KEINE: keine Grafik (nicht pruefbare Karten)
+    // RENDITE: columns around the zero line (green above, red below zero), ANTEIL: horizontal bars from zero to the largest
+    // value, PUNKTE: one dot per value of the series, green from zero, otherwise red, KEINE: no chart (cards that cannot be checked)
     enum class Art { RENDITE, ANTEIL, PUNKTE, KEINE }
 
     enum class Gruppe { RISIKO, HANDELN, KALENDER, ZYKLEN, MAKRO, STILE, KURIOS, FAUST }
 
-    // Reihenfolge der Karten je Gruppe
+    // Order of the cards within each group
     val GRUPPEN: List<Pair<Gruppe, List<String>>> = listOf(
         Gruppe.RISIKO to listOf("EINBAHN", "ZEITHEILT", "ZEIT", "DIVERS", "KRISE"),
         Gruppe.HANDELN to listOf("DIP", "MESSER", "KANONEN", "ATH", "TREND", "GOLDEN", "STOP", "GEWINNE", "HINHER", "VIXKAUF", "GERUECHT", "ZINSENTSCHEID"),
@@ -50,15 +50,15 @@ object Weisheiten {
 
     val IDS: List<String> = GRUPPEN.flatMap { it.second }
 
-    // Karten, die die App beim Oeffnen aus den Jahresreihen der Boersengeschichte selbst rechnet (laufzeit, diversifikation);
-    // sie stehen nicht in der Kartendatei
+    // Cards that the app computes itself on opening from the annual series of the market history (laufzeit, diversifikation);
+    // they are not in the card file
     val LAUFZEIT_IDS: List<String> = listOf("EINBAHN", "DIVERS", "FALTER", "F4PROZENT", "F6040", "FREBAL")
 
-    // Nicht pruefbare Karten (Urteil OFFEN), ohne Zahlen
+    // Cards that cannot be checked (verdict OFFEN), without numbers
     val OFFEN_IDS: List<String> = listOf("GERUECHT", "ZINSENTSCHEID", "DOGS", "ROCKLAENGE", "PEG", "RULE40")
 
-    // Zusaetzliche Reihen neben der Tagesreihe des S&P 500 (Dateien aus tools/daten/weisheiten_holen.py und warnrueckblick/holen.py);
-    // Tage seit 1970. Fehlt eine Reihe, fallen die Karten weg, die sie brauchen.
+    // Additional series besides the daily series of the S&P 500 (files from tools/daten/weisheiten_holen.py and warnrueckblick/holen.py);
+    // days since 1970. If a series is missing, the cards that need it are dropped.
     class Zeitreihe(val tage: LongArray, val werte: DoubleArray)
 
     class Extra(
@@ -68,7 +68,7 @@ object Weisheiten {
         val cpi: Zeitreihe? = null, val smb: Zeitreihe? = null, val hml: Zeitreihe? = null, val mom: Zeitreihe? = null,
     )
 
-    // Rezessionen der USA nach dem NBER (Business Cycle Dating Committee): Jahr und Monat des Hochs, Jahr und Monat des Tiefs
+    // US recessions according to the NBER (Business Cycle Dating Committee): year and month of the peak, year and month of the trough
     val NBER: List<IntArray> = listOf(
         intArrayOf(1929, 8, 1933, 3), intArrayOf(1937, 5, 1938, 6), intArrayOf(1945, 2, 1945, 10), intArrayOf(1948, 11, 1949, 10),
         intArrayOf(1953, 7, 1954, 5), intArrayOf(1957, 8, 1958, 4), intArrayOf(1960, 4, 1961, 2), intArrayOf(1969, 12, 1970, 11),
@@ -76,7 +76,7 @@ object Weisheiten {
         intArrayOf(2001, 3, 2001, 11), intArrayOf(2007, 12, 2009, 6), intArrayOf(2020, 2, 2020, 4),
     )
 
-    // Sieger der Super Bowls I bis LIX: Jahr des Spiels und 1 fuer NFC oder einen Klub der NFL vor der Fusion von 1970, 0 fuer AFC oder AFL
+    // Winners of Super Bowls I to LIX: year of the game and 1 for NFC or a club of the pre-merger NFL of 1970, 0 for AFC or AFL
     val SUPERBOWL: List<Pair<Int, Int>> = listOf(
         1967 to 1, 1968 to 1, 1969 to 0, 1970 to 0, 1971 to 1, 1972 to 1, 1973 to 0, 1974 to 0, 1975 to 1, 1976 to 1, 1977 to 0,
         1978 to 1, 1979 to 1, 1980 to 1, 1981 to 0, 1982 to 1, 1983 to 1, 1984 to 0, 1985 to 1, 1986 to 1, 1987 to 1, 1988 to 1,
@@ -86,14 +86,14 @@ object Weisheiten {
         2022 to 1, 2023 to 0, 2024 to 0, 2025 to 1,
     )
 
-    // k: Endung des Textschluessels der Beschriftung (b0, b1 ...), w: Wert, f: Format des Werts (siehe Karte.f),
-    // ton: Farbe bei ANTEIL (down, up, bezug, sonst neutral)
+    // k: suffix of the text key of the label (b0, b1 ...), w: value, f: format of the value (see Karte.f),
+    // ton: color for ANTEIL (down, up, bezug, otherwise neutral)
     @Serializable
     data class Balken(val k: String, val w: Double, val f: String = "s1", val ton: String = "")
 
-    // z: Kennzahlen, die in die Texte der Karte eingesetzt werden, in der Reihenfolge der Platzhalter {0}, {1} ...;
-    // f: Format je Kennzahl, durch Komma getrennt (n0 n1 Zahl, p0 p1 p2 Prozent, s0 s1 s2 Prozent mit Vorzeichen, y Jahr).
-    // reihe: Werte der Punktegrafik, von, bis: Jahre der Auswertung.
+    // z: metrics inserted into the texts of the card, in the order of the placeholders {0}, {1} ...;
+    // f: format per metric, comma-separated (n0 n1 number, p0 p1 p2 percent, s0 s1 s2 percent with sign, y year).
+    // reihe: values of the dot chart, von, bis: years of the evaluation.
     @Serializable
     data class Karte(
         val id: String, val urteil: Urteil, val art: Art, val z: List<Double>, val f: String,
@@ -103,18 +103,18 @@ object Weisheiten {
     @Serializable
     data class Datei(val stand: String, val karten: List<Karte>)
 
-    // Kosten je Hin- und Rueckweg in Prozent und Wechsel im Jahr der Rechnung zu "Hin und her macht Taschen leer" (Annahme)
+    // Cost per round trip in percent and switches per year for the calculation on "Hin und her macht Taschen leer" (assumption)
     const val WECHSEL_KOSTEN = 0.25
     const val WECHSEL_ZAHL = 12
 
-    // Ereignisse der Karte "Kanonen": Kriege und Krisen mit Beginn (Tag des Ereignisses)
+    // Events of the "Kanonen" card: wars and crises with their start (day of the event)
     val KANONEN_TAGE: List<LocalDate> = listOf(
         LocalDate.of(1939, 9, 1), LocalDate.of(1941, 12, 7), LocalDate.of(1950, 6, 25), LocalDate.of(1962, 10, 16),
         LocalDate.of(1973, 10, 6), LocalDate.of(1990, 8, 2), LocalDate.of(1991, 1, 17), LocalDate.of(2001, 9, 11),
         LocalDate.of(2003, 3, 20), LocalDate.of(2022, 2, 24), LocalDate.of(2023, 10, 7),
     )
 
-    // Hilfen
+    // Helpers
 
     private fun datum(tag: Long): LocalDate = LocalDate.ofEpochDay(tag)
 
@@ -125,33 +125,33 @@ object Weisheiten {
 
     internal fun mittel(x: List<Double>): Double = if (x.isEmpty()) 0.0 else x.sum() / x.size
 
-    // Standardabweichung der Stichprobe
+    // Sample standard deviation
     internal fun abweichung(x: List<Double>): Double {
         if (x.size < 2) return 0.0
         val m = mittel(x)
         return sqrt(x.sumOf { (it - m) * (it - m) } / (x.size - 1))
     }
 
-    // Anteil der Werte, die die Bedingung erfuellen, in Prozent
+    // Share of values that satisfy the condition, in percent
     private fun anteil(x: List<Double>, ok: (Double) -> Boolean): Double = if (x.isEmpty()) 0.0 else 100.0 * x.count(ok) / x.size
 
-    // Abstand des Mittelwerts von einem festen Vergleichswert in Standardfehlern
+    // Distance of the mean from a fixed comparison value in standard errors
     internal fun tEinzel(werte: List<Double>, vergleich: Double): Double {
         val s = abweichung(werte)
         return if (werte.size < 2 || s <= 0.0) 0.0 else (mittel(werte) - vergleich) / (s / sqrt(werte.size.toDouble()))
     }
 
-    // Abstand zweier Mittelwerte in Standardfehlern (Welch)
+    // Distance between two means in standard errors (Welch)
     internal fun tZwei(a: List<Double>, b: List<Double>): Double {
         if (a.size < 2 || b.size < 2) return 0.0
         val se = sqrt(abweichung(a).pow(2) / a.size + abweichung(b).pow(2) / b.size)
         return if (se <= 0.0) 0.0 else (mittel(a) - mittel(b)) / se
     }
 
-    // Ab zwei Standardfehlern deutlich, ab einem als Tendenz
+    // Clear from two standard errors, a tendency from one
     internal fun urteilVonT(t: Double): Urteil = if (t >= 2.0) Urteil.STIMMT else if (t >= 1.0) Urteil.HAENGT_AB else Urteil.STIMMT_NICHT
 
-    // Erster Index mit tage[i] >= tag
+    // First index with tage[i] >= tag
     internal fun ersterAb(tage: LongArray, tag: Long): Int {
         var lo = 0
         var hi = tage.size
@@ -162,13 +162,13 @@ object Weisheiten {
         return lo
     }
 
-    // Rendite in Prozent vom Tag i bis zum ersten Schluss `dazu` Tage spaeter; null, wenn die Reihe dort schon endet
+    // Return in percent from day i to the first close `dazu` days later; null if the series already ends there
     internal fun vorwaerts(tage: LongArray, kurs: DoubleArray, i: Int, dazu: Int): Double? {
         val j = ersterAb(tage, tage[i] + dazu)
         return if (j >= tage.size) null else (kurs[j] / kurs[i] - 1.0) * 100.0
     }
 
-    // Hoechststand bis einschliesslich zum Tag
+    // High up to and including the day
     internal fun spitzen(kurs: DoubleArray): DoubleArray {
         val s = DoubleArray(kurs.size)
         var m = 0.0
@@ -176,7 +176,7 @@ object Weisheiten {
         return s
     }
 
-    // Groesster Rueckgang eines Verlaufs in Prozent (negativ)
+    // Largest drawdown of a history in percent (negative)
     internal fun groessterRueckgang(werte: DoubleArray): Double {
         if (werte.isEmpty()) return 0.0
         var spitze = werte[0]
@@ -189,9 +189,9 @@ object Weisheiten {
         return m * 100.0
     }
 
-    // Hausse und Baisse nach der 20-Prozent-Regel: Eine Baisse beginnt, wenn der Index 20 % unter seinem Hoch schliesst
-    // (bestaetigt), und endet, wenn er 20 % ueber dem seither tiefsten Stand schliesst (wende). Index auf das Hoch (hoch) und
-    // das Tief (tief) der Baisse; die Hausse laeuft vom Tief der Baisse davor (start) bis zum Hoch.
+    // Bull and bear markets by the 20 percent rule: a bear market begins when the index closes 20 % below its high
+    // (confirmed) and ends when it closes 20 % above the lowest level since then (wende). Index of the high (hoch) and
+    // the low (tief) of the bear market; the bull market runs from the low of the previous bear market (start) to the high.
     internal class Baisse(val hoch: Int, val bestaetigt: Int, val tief: Int, val wende: Int)
     internal class Hausse(val start: Int, val hoch: Int)
     internal class Phasen(val baissen: List<Baisse>, val haussen: List<Hausse>)
@@ -228,18 +228,18 @@ object Weisheiten {
         return Phasen(baissen, haussen)
     }
 
-    // Rendite pro Jahr in Prozent
+    // Return per year in percent
     private fun proJahr(ende: Double, anfang: Double, jahre: Double): Double = ((ende / anfang).pow(1.0 / jahre) - 1.0) * 100.0
 
-    // Karten
+    // Cards
 
     private fun karte(
         id: String, urteil: Urteil, art: Art, z: List<Double>, f: String, balken: List<Balken> = emptyList(),
         reihe: List<Double> = emptyList(), von: Int = 0, bis: Int = 0,
     ): Karte = Karte(id, urteil, art, z.map { runden(it) }, f, balken.map { it.copy(w = runden(it.w)) }, reihe.map { runden(it, 1) }, von, bis)
 
-    // Karte Einbahnstrasse aus der Tagesreihe des Index (Tage seit 1970, Schlusskurse); die App rechnet sie beim Oeffnen selbst,
-    // weil die Datei keine Jahresrenditen eines Index enthaelt
+    // One-way street card from the daily series of the index (days since 1970, closing prices); the app computes it itself on opening,
+    // because the file contains no annual returns of an index
     fun einbahnLaufzeit(tage: LongArray, kurs: DoubleArray): Karte? {
         if (tage.size != kurs.size || kurs.size < 1000) return null
         return einbahn(tage, kurs, Kursmuster.jahresRenditen(Kursmuster.monatsEnden(tage, kurs)))
@@ -247,7 +247,7 @@ object Weisheiten {
 
     private fun einbahn(tage: LongArray, kurs: DoubleArray, jahre: List<Pair<Int, Double>>): Karte? {
         if (jahre.size < 20) return null
-        // Tiefster Stand im Lauf des Jahres gegen den bis dahin hoechsten Schluss, beginnend mit dem Schluss des Vorjahres
+        // Lowest level during the year against the highest close up to then, starting with the previous year's close
         val tiefe = HashMap<Int, Double>()
         var jahr = Int.MIN_VALUE
         var spitze = 0.0
@@ -300,7 +300,7 @@ object Weisheiten {
         val ohne10 = rendite(beste10.toSet())
         val ohne30 = rendite(ordnung.takeLast(30).toSet())
         val ohneSchlechte = rendite(ordnung.take(10).toSet())
-        // Beste Tage am Vortag in einer Phase mehr als 20 % unter dem Hoechststand
+        // Best days whose previous day was in a phase more than 20 % below the high
         val sp = spitzen(kurs)
         val inBaisse = beste10.count { kurs[it] / sp[it] - 1.0 <= -0.2 }
         val urteil = if (halten - ohne10 >= 0.5) Urteil.STIMMT else Urteil.HAENGT_AB
@@ -311,8 +311,8 @@ object Weisheiten {
         )
     }
 
-    // Mittlere Rendite eines Kalendermonats gegen den Durchschnitt der uebrigen Monate; richtung 1: Monat soll staerker sein,
-    // -1: schwaecher
+    // Mean return of a calendar month against the average of the other months; richtung 1: the month should be stronger,
+    // -1: weaker
     private fun monatKarte(id: String, monat: Int, richtung: Int, monate: List<Pair<Int, Double>>): Karte? {
         val dieser = monate.filter { it.first % 12 == monat }.map { it.second }
         val rest = monate.filter { it.first % 12 != monat }.map { it.second }
@@ -347,7 +347,7 @@ object Weisheiten {
         )
     }
 
-    // Letzte fuenf Handelstage im Dezember und erste zwei im Januar gegen ein beliebiges Fenster von sieben Handelstagen
+    // Last five trading days of December and first two of January against an arbitrary window of seven trading days
     private fun santa(tage: LongArray, kurs: DoubleArray): Karte? {
         val n = kurs.size
         if (n < 1000) return null
@@ -376,7 +376,7 @@ object Weisheiten {
         )
     }
 
-    // Montag gegen die anderen Wochentage, bis 1989 und seit 1990 (ab 1953, seit die Boerse samstags schliesst)
+    // Monday against the other weekdays, until 1989 and since 1990 (from 1953, since the exchange closes on Saturdays)
     private fun montag(tage: LongArray, kurs: DoubleArray): Karte? {
         val frueh = ArrayList<Double>()
         val fruehRest = ArrayList<Double>()
@@ -404,7 +404,7 @@ object Weisheiten {
         )
     }
 
-    // Jahr 1 bis 4 nach einer US-Wahl; Jahr 3 (das Jahr vor der naechsten Wahl) gegen alle anderen
+    // Year 1 to 4 after a US election; year 3 (the year before the next election) against all others
     private fun praesident(jahre: List<Pair<Int, Double>>): Karte? {
         if (jahre.size < 40) return null
         val je = (1..4).map { z -> jahre.filter { Kursmuster.zyklusJahr(it.first) == z }.map { it.second } }
@@ -419,7 +419,7 @@ object Weisheiten {
         )
     }
 
-    // Mittel und Anteil der Zwoelfmonatsrenditen ueber alle Tage
+    // Mean and share of the twelve-month returns over all days
     internal class Alle(val mittel: Double, val plus: Double)
 
     internal fun alleZwoelf(tage: LongArray, kurs: DoubleArray): Alle {
@@ -427,8 +427,8 @@ object Weisheiten {
         return Alle(mittel(w), anteil(w) { it > 0.0 })
     }
 
-    // Ab Jahresbeginn auf einen Rueckgang von 10 % unter dem Hoechststand warten (hoechstens ein Jahr, das Geld liegt ohne Zins)
-    // gegen sofort kaufen, jeweils bewertet fuenf Jahre nach dem Start
+    // From the start of the year wait for a drawdown of 10 % below the high (at most one year, the money earns no interest)
+    // versus buying immediately, each valued five years after the start
     private fun dip(tage: LongArray, kurs: DoubleArray, alle: Alle): Karte? {
         val n = kurs.size
         val sp = spitzen(kurs)
@@ -458,7 +458,7 @@ object Weisheiten {
             jahr++
         }
         if (sofort.size < 20) return null
-        // Zwoelf Monate nach dem ersten Schluss 10 % unter dem Hoechststand (neu scharf erst nach einem neuen Hoch)
+        // Twelve months after the first close 10 % below the high (re-armed only after a new high)
         val nachRueckgang = ArrayList<Double>()
         var scharf = true
         for (i in 1 until n) {
@@ -481,7 +481,7 @@ object Weisheiten {
         )
     }
 
-    // Kauf im Rueckgang von 20 % gegen Kauf nach der Trendwende (20 % ueber dem Tief), jeweils zwoelf Monate danach
+    // Buying in a 20 % drawdown versus buying after the trend reversal (20 % above the low), each twelve months after
     private fun messer(tage: LongArray, kurs: DoubleArray): Karte? {
         val baissen = phasen(kurs).baissen
         if (baissen.size < 5) return null
@@ -498,7 +498,7 @@ object Weisheiten {
         )
     }
 
-    // Einstieg am ersten Schluss ab dem Tag des Ereignisses; Rendite nach 1, 3, 6 und 12 Monaten
+    // Entry at the first close from the day of the event; return after 1, 3, 6 and 12 months
     private fun kanonen(tage: LongArray, kurs: DoubleArray, alle: Alle): Karte? {
         val tageDazu = listOf(30, 91, 182, 365)
         val einstiege = KANONEN_TAGE.map { ersterAb(tage, it.toEpochDay()) }.filter { it > 0 && it < kurs.size }
@@ -513,7 +513,7 @@ object Weisheiten {
         )
     }
 
-    // Zwoelf Monate nach einem Schluss auf Rekordhoch gegen zwoelf Monate nach einem beliebigen Tag
+    // Twelve months after a close at a record high against twelve months after an arbitrary day
     private fun rekord(tage: LongArray, kurs: DoubleArray, alle: Alle): Karte? {
         val sp = spitzen(kurs)
         val nach = ArrayList<Double>()
@@ -532,11 +532,11 @@ object Weisheiten {
         )
     }
 
-    // Ergebnis einer Handelsregel gegen Halten ueber denselben Zeitraum: Rendite pro Jahr und groesster Rueckgang in Prozent,
-    // Wechsel pro Jahr, erstes Jahr
+    // Result of a trading rule versus holding over the same period: return per year and largest drawdown in percent,
+    // switches per year, first year
     internal class Lauf(val rendite: Double, val rueckgang: Double, val wechsel: Double, val halten: Double, val haltenRueckgang: Double, val ab: Int)
 
-    // Nur investiert, wenn der Schluss ueber dem Mittel der letzten `fenster` Schlusskurse liegt (Signal vom Vortag), sonst Geld ohne Zins
+    // Invested only if the close is above the mean of the last `fenster` closing prices (signal from the previous day), otherwise cash without interest
     internal fun trend(tage: LongArray, kurs: DoubleArray, fenster: Int = 200): Lauf? {
         val n = kurs.size
         if (n < fenster + 250) return null
@@ -562,8 +562,8 @@ object Weisheiten {
         )
     }
 
-    // Verkauf, wenn der Schluss `abstand` unter dem hoechsten Schluss seit dem Einstieg liegt, Wiedereinstieg, wenn er `abstand`
-    // ueber dem seither tiefsten Schluss liegt; dazwischen Geld ohne Zins
+    // Sell when the close is `abstand` below the highest close since entry, re-enter when it is `abstand`
+    // above the lowest close since then; in between cash without interest
     internal fun stopp(tage: LongArray, kurs: DoubleArray, abstand: Double = 0.10): Lauf? {
         val n = kurs.size
         if (n < 500) return null
@@ -589,8 +589,8 @@ object Weisheiten {
         return Lauf(proJahr(f, 1.0, jahre), groessterRueckgang(verlauf), wechsel / jahre, proJahr(kurs[n - 1], kurs[0], jahre), groessterRueckgang(kurs), datum(tage[0]).year)
     }
 
-    // Urteil einer Handelsregel: stimmt, wenn sie mindestens so viel bringt wie Halten und den Rueckgang kleiner haelt,
-    // haengt ab, wenn sie nur den Rueckgang deutlich (um ein Drittel) senkt
+    // Verdict on a trading rule: true if it earns at least as much as holding and keeps the drawdown smaller,
+    // it depends if it only lowers the drawdown significantly (by a third)
     internal fun urteilRegel(l: Lauf): Urteil = when {
         l.rendite >= l.halten && l.rueckgang > l.haltenRueckgang -> Urteil.STIMMT
         abs(l.rueckgang) <= 0.7 * abs(l.haltenRueckgang) -> Urteil.HAENGT_AB
@@ -602,7 +602,7 @@ object Weisheiten {
         listOf(Balken("b0", l.rendite), Balken("b1", l.halten)), von = l.ab, bis = bis,
     )
 
-    // Rendite pro Jahr nach Kosten bei `wechsel` Hin- und Rueckwegen im Jahr
+    // Return per year after costs with `wechsel` round trips per year
     fun nachKosten(rendite: Double, kostenProzent: Double, wechsel: Int): Double = ((1.0 + rendite / 100.0) * (1.0 - kostenProzent / 100.0).pow(wechsel) - 1.0) * 100.0
 
     private fun hinHer(tage: LongArray, kurs: DoubleArray): Karte {
@@ -621,14 +621,14 @@ object Weisheiten {
 
     private fun hausse(tage: LongArray, kurs: DoubleArray): Karte? {
         val p = phasen(kurs)
-        // Die erste Hausse beginnt mit der Reihe, nicht an einem Tief
+        // The first bull market starts with the series, not at a low
         val haussen = p.haussen.drop(1)
         if (haussen.size < 3 || p.baissen.size < 3) return null
         val hJahre = mittel(haussen.map { (tage[it.hoch] - tage[it.start]) / 365.25 })
         val hGewinn = mittel(haussen.map { (kurs[it.hoch] / kurs[it.start] - 1.0) * 100.0 })
         val bMonate = mittel(p.baissen.map { (tage[it.tief] - tage[it.hoch]) / 30.44 })
         val bVerlust = mittel(p.baissen.map { (kurs[it.tief] / kurs[it.hoch] - 1.0) * 100.0 })
-        // Tempo je Monat in Log-Prozent
+        // Pace per month in log percent
         val tempoHausse = ln(1.0 + hGewinn / 100.0) / (hJahre * 12.0)
         val tempoBaisse = abs(ln(1.0 + bVerlust / 100.0)) / bMonate
         val urteil = if (tempoBaisse >= 1.5 * tempoHausse) Urteil.STIMMT else if (tempoBaisse > tempoHausse) Urteil.HAENGT_AB else Urteil.STIMMT_NICHT
@@ -638,7 +638,7 @@ object Weisheiten {
         )
     }
 
-    // Folgejahr nach einem Plusjahr gegen das nach einem Minusjahr
+    // Following year after an up year versus after a down year
     private fun naehrt(jahre: List<Pair<Int, Double>>): Karte? {
         val hoch = ArrayList<Double>()
         val tief = ArrayList<Double>()
@@ -657,7 +657,7 @@ object Weisheiten {
     }
 
     // ------------------------------------------------------------------------------------------------------------------
-    // Weitere Weisheiten und Faustregeln (0.81), gleiche Definitionen wie tools/daten/weisheiten.py
+    // More wisdoms and rules of thumb (0.81), same definitions as tools/daten/weisheiten.py
 
     internal fun monatVon(tag: Long): Int {
         val d = datum(tag)
@@ -671,7 +671,7 @@ object Weisheiten {
         return if (n % 2 == 1) s[n / 2] else (s[n / 2 - 1] + s[n / 2]) / 2.0
     }
 
-    // t-Wert zweier Mittelwerte aus Zeitraeumen, die sich um das k-fache ueberlappen (wirksame Zahl: n / k)
+    // t value of two means from periods that overlap k-fold (effective number: n / k)
     internal fun tZweiU(a: List<Double>, b: List<Double>, k: Int): Double = tZwei(a, b) / sqrt(k.toDouble())
 
     private fun letzteJeMonat(z: Zeitreihe): Map<Int, Double> {
@@ -706,7 +706,7 @@ object Weisheiten {
         )
     }
 
-    // Tag vor einem Boersenfeiertag (genau ein Wochentag faellt aus) gegen alle anderen Tage ab 1953
+    // Day before a market holiday (exactly one weekday is dropped) against all other days from 1953
     private fun feiertag(tage: LongArray, kurs: DoubleArray): Karte? {
         val start = LocalDate.of(1953, 1, 1).toEpochDay()
         val vor = ArrayList<Double>()
@@ -747,7 +747,7 @@ object Weisheiten {
         )
     }
 
-    // Zwischenwahljahr (Jahr 2 des Zyklus) gegen die uebrigen Jahre, dazu die zwoelf Monate von Ende Oktober des Zwischenwahljahrs an
+    // Midterm election year (year 2 of the cycle) against the other years, plus the twelve months from the end of October of the midterm year
     private fun midterm(jahre: List<Pair<Int, Double>>, enden: List<Pair<Int, Double>>, alle: Alle): Karte? {
         val je = listOf(2, 1, 3, 4).map { z -> jahre.filter { Kursmuster.zyklusJahr(it.first) == z }.map { it.second } }
         val mid = je[0]
@@ -770,7 +770,7 @@ object Weisheiten {
         )
     }
 
-    // Rest des Jahres nach einem Plus bzw. Minus der ersten `n` Handelstage
+    // Rest of the year after a gain or loss over the first `n` trading days
     private fun ersteTage(tage: LongArray, kurs: DoubleArray, id: String, n: Int): Karte? {
         val erste = HashMap<Int, Int>()
         val letzte = HashMap<Int, Int>()
@@ -805,7 +805,7 @@ object Weisheiten {
         return d1.plusDays((bis + 14).toLong())
     }
 
-    // Grosser Verfallstag (dritter Freitag im Maerz, Juni, September, Dezember) ab 1990: Betrag der Tagesrendite gegen die uebrigen Tage
+    // Major expiration day (third Friday in March, June, September, December) from 1990: size of the daily return against the other days
     private fun hexen(tage: LongArray, kurs: DoubleArray): Karte? {
         val n = kurs.size
         val start = LocalDate.of(1990, 1, 1).toEpochDay()
@@ -831,7 +831,7 @@ object Weisheiten {
         )
     }
 
-    // Golden Cross (50-Tage-Linie schneidet die 200-Tage-Linie von unten) und Death Cross (von oben): zwoelf Monate danach
+    // Golden cross (50-day line crosses the 200-day line from below) and death cross (from above): twelve months after
     private fun golden(tage: LongArray, kurs: DoubleArray, alle: Alle): Karte? {
         val n = kurs.size
         val summe = DoubleArray(n + 1)
@@ -855,7 +855,7 @@ object Weisheiten {
         )
     }
 
-    // Gewinnmitnahme: nach 252 Handelstagen mit mindestens 25 % Plus 126 Handelstage ohne Anlage (kein Zins)
+    // Profit taking: after 252 trading days with at least 25 % gain, 126 trading days uninvested (no interest)
     internal fun gewinne(tage: LongArray, kurs: DoubleArray, fenster: Int = 252, schwelle: Double = 0.25, pause: Int = 126): Lauf? {
         val n = kurs.size
         if (n < fenster + 250) return null
@@ -879,7 +879,7 @@ object Weisheiten {
         )
     }
 
-    // Krise = Chance: Erholung nach Rueckgaengen von mindestens 20 % bis zum alten Hoch, dazu die Rendite ab dem Tief
+    // Crisis = opportunity: recovery after drawdowns of at least 20 % up to the old high, plus the return from the low
     private fun krise(tage: LongArray, kurs: DoubleArray): Karte? {
         val n = kurs.size
         val baissen = phasen(kurs).baissen
@@ -904,7 +904,7 @@ object Weisheiten {
         )
     }
 
-    // Mean Reversion: Folgejahr nach einem Jahr mit mindestens 25 % Plus oder 15 % Minus
+    // Mean reversion: following year after a year with at least 25 % gain or 15 % loss
     private fun meanrev(jahre: List<Pair<Int, Double>>): Karte? {
         val hoch = ArrayList<Double>()
         val tief = ArrayList<Double>()
@@ -926,7 +926,7 @@ object Weisheiten {
         )
     }
 
-    // Ueberhitzung: erster Schluss mehr als 15 % ueber dem 200-Tage-Mittel (neu scharf unter 5 %), danach zwoelf Monate
+    // Overheating: first close more than 15 % above the 200-day average (re-armed below 5 %), then twelve months
     private fun trendende(tage: LongArray, kurs: DoubleArray, alle: Alle): Karte? {
         val n = kurs.size
         val summe = DoubleArray(n + 1)
@@ -958,7 +958,7 @@ object Weisheiten {
         )
     }
 
-    // Bewertung (Shiller-KGV) an den Tiefs und Hochs der Baissen gegen alle Monate
+    // Valuation (Shiller P/E) at the lows and highs of the bear markets against all months
     private fun pessimismus(tage: LongArray, kurs: DoubleArray, cape: Map<Int, Double>): Karte? {
         val baissen = phasen(kurs).baissen
         if (baissen.size < 5) return null
@@ -979,7 +979,7 @@ object Weisheiten {
         )
     }
 
-    // Die Boerse dreht vor dem Ende der Rezession: Monate zwischen dem Tief des Index waehrend der Rezession und ihrem Ende
+    // The market turns before the recession ends: months between the low of the index during the recession and its end
     private fun rezvorweg(tage: LongArray, kurs: DoubleArray): Karte? {
         val leads = ArrayList<Double>()
         val ups = ArrayList<Double>()
@@ -1005,7 +1005,7 @@ object Weisheiten {
         )
     }
 
-    // S&P 500 zwoelf Monate nach jedem Monatsende (Monatsende gegen Monatsende), in der Reihenfolge der Monate
+    // S&P 500 twelve months after every month end (month end against month end), in the order of the months
     private fun zukunft12(enden: List<Pair<Int, Double>>): Map<Int, Double> {
         val kurs = enden.toMap()
         val aus = LinkedHashMap<Int, Double>()
@@ -1013,7 +1013,7 @@ object Weisheiten {
         return aus
     }
 
-    // Invertierte Zinskurve (Rendite 10 Jahre unter dem Schatzwechsel mit drei Monaten, Monatsende): Rezession und Kurse
+    // Inverted yield curve (10-year yield below the three-month Treasury bill, month end): recession and prices
     private fun zinskurve(enden: List<Pair<Int, Double>>, irx: Zeitreihe, tnx: Zeitreihe): Karte? {
         val ir = letzteJeMonat(irx)
         val tn = letzteJeMonat(tnx)
@@ -1042,7 +1042,7 @@ object Weisheiten {
         )
     }
 
-    // Nicht gegen die Fed handeln: zwoelf Monate nach sinkendem (mindestens 0,5 Punkte in sechs Monaten) gegen steigendes Zinsniveau
+    // Don't fight the Fed: twelve months after a falling (at least 0.5 points in six months) versus a rising interest rate level
     private fun fed(enden: List<Pair<Int, Double>>, irx: Zeitreihe): Karte? {
         val ir = letzteJeMonat(irx)
         val f12 = zukunft12(enden)
@@ -1061,7 +1061,7 @@ object Weisheiten {
         )
     }
 
-    // Gesamtertragsreihe nach Shiller: Kurs plus ein Zwoelftel der Jahresdividende je Monat
+    // Total return series after Shiller: price plus one twelfth of the annual dividend per month
     private fun gesamtIndex(kurs: Map<Int, Double>, div: Map<Int, Double>): Map<Int, Double> {
         val ms = kurs.keys.sorted()
         val aus = HashMap<Int, Double>()
@@ -1077,14 +1077,14 @@ object Weisheiten {
         return aus
     }
 
-    // Rendite pro Jahr der naechsten zehn Jahre ab dem Monat m in Prozent
+    // Return per year of the next ten years from month m in percent
     private fun vor120(tr: Map<Int, Double>, m: Int): Double? {
         val a = tr[m] ?: return null
         val b = tr[m + 120] ?: return null
         return ((b / a).pow(1.0 / 10.0) - 1.0) * 100.0
     }
 
-    // Shiller-KGV in fuenf gleich grossen Gruppen und die Rendite der folgenden zehn Jahre
+    // Shiller P/E in five equally sized groups and the return of the following ten years
     private fun shiller(cape: Map<Int, Double>, tr: Map<Int, Double>): Karte? {
         val paare = ArrayList<Pair<Double, Double>>()
         for (m in cape.keys.sorted()) { val v = vor120(tr, m); if (v != null) paare.add(cape.getValue(m) to v) }
@@ -1099,7 +1099,7 @@ object Weisheiten {
         )
     }
 
-    // Hoher VIX als Kaufgelegenheit: erster Schluss ab 30 (neu scharf unter 25), zwoelf Monate danach gegen jeden Tag seit 1990
+    // High VIX as a buying opportunity: first close from 30 (re-armed below 25), twelve months after against every day since 1990
     private fun vixkauf(tage: LongArray, kurs: DoubleArray, vix: Zeitreihe, alle12: Double): Karte? {
         var scharf = true
         val drei = ArrayList<Double>()
@@ -1127,7 +1127,7 @@ object Weisheiten {
         )
     }
 
-    // Faktorpraemie nach Fama und French (Monatswerte in Prozent): pro Jahr (Monatsmittel mal zwoelf) gesamt, bis 1999 und seit 2000
+    // Factor premium after Fama and French (monthly values in percent): per year (monthly mean times twelve) overall, until 1999 and since 2000
     private fun faktorKarte(id: String, z: Zeitreihe): Karte? {
         val ms = IntArray(z.tage.size) { monatVon(z.tage[it]) }
         val alle = z.werte.toList()
@@ -1151,7 +1151,7 @@ object Weisheiten {
         )
     }
 
-    // Super-Bowl-Indikator: Kalenderjahr des S&P 500 nach dem Sieger (Scherz-Korrelation)
+    // Super Bowl indicator: calendar year of the S&P 500 by winner (joke correlation)
     private fun superbowl(jahre: List<Pair<Int, Double>>): Karte? {
         val ren = jahre.toMap()
         val nfc = SUPERBOWL.filter { it.second == 1 && it.first in ren }.map { ren.getValue(it.first) }
@@ -1168,7 +1168,7 @@ object Weisheiten {
         )
     }
 
-    // 72er-Regel: Verdopplungszeit exakt gegen 72 geteilt durch den Zins
+    // Rule of 72: exact doubling time against 72 divided by the interest rate
     private fun f72(): Karte {
         fun exakt(r: Double) = ln(2.0) / ln(1.0 + r / 100.0)
         val fehler = (0 until 19).maxOf { i -> val r = 3.0 + 0.5 * i; abs((72.0 / r) / exakt(r) - 1.0) * 100.0 }
@@ -1178,16 +1178,16 @@ object Weisheiten {
         )
     }
 
-    // Gewinn in Prozent, der nach einem Verlust von `a` Prozent noetig ist
+    // Gain in percent needed after a loss of `a` percent
     internal fun noetigerGewinn(a: Double): Double = a / (100.0 - a) * 100.0
 
-    // Nie mehr als 5 Prozent in eine Aktie: Totalverlust und der Gewinn der uebrigen Positionen, der ihn ausgleicht
+    // Never more than 5 percent in one stock: total loss and the gain of the other positions that offsets it
     private fun f5prozent(): Karte = karte(
         "F5PROZENT", Urteil.STIMMT, Art.ANTEIL, listOf(noetigerGewinn(5.0), noetigerGewinn(10.0), noetigerGewinn(25.0), noetigerGewinn(50.0)), "p1,p1,p1,p0",
         listOf(Balken("b0", noetigerGewinn(5.0), "p1", "neutral"), Balken("b1", noetigerGewinn(10.0), "p1", "neutral"), Balken("b2", noetigerGewinn(25.0), "p1", "down")),
     )
 
-    // Notgroschen: wie oft lag der Index nach drei und nach zwoelf Monaten im Minus
+    // Emergency fund: how often the index was in the red after three and after twelve months
     private fun notgroschen(enden: List<Pair<Int, Double>>): Karte? {
         val m = enden.map { it.first }
         val v = enden.map { it.second }
@@ -1205,7 +1205,7 @@ object Weisheiten {
         )
     }
 
-    // Kosten von einem Prozent ueber 30 Jahre bei der Rendite des Index
+    // Costs of one percent over 30 years at the return of the index
     private fun kosten30(tage: LongArray, kurs: DoubleArray): Karte {
         val n = kurs.size
         val rend = proJahr(kurs[n - 1], kurs[0], (tage[n - 1] - tage[0]) / 365.25)
@@ -1217,7 +1217,7 @@ object Weisheiten {
         )
     }
 
-    // Sparplan gegen Einmalanlage: zwoelf Monatsraten gegen alles sofort, jeweils bewertet 36 Monate nach dem Start
+    // Savings plan versus lump sum: twelve monthly installments against everything at once, each valued 36 months after the start
     private fun sparplan(enden: List<Pair<Int, Double>>): Karte? {
         val m = enden.map { it.first }
         val v = enden.map { it.second }
@@ -1238,7 +1238,7 @@ object Weisheiten {
         )
     }
 
-    // Wahrscheinlichkeit, dass in n Versuchen mit der Verlustwahrscheinlichkeit q mindestens eine Serie von k Verlusten vorkommt
+    // Probability that in n trials with loss probability q at least one streak of k losses occurs
     internal fun serieWahrscheinlichkeit(n: Int, q: Double, k: Int): Double {
         var z = DoubleArray(k)
         z[0] = 1.0
@@ -1256,7 +1256,7 @@ object Weisheiten {
         return ende
     }
 
-    // 1-Prozent-Regel: Restdepot nach zehn Verlusten in Folge, typische laengste Verlustserie bei 100 Trades und Trefferquote 50 %
+    // 1 percent rule: remaining portfolio after ten losses in a row, typical longest losing streak at 100 trades and a 50 % hit rate
     private fun risiko1(): Karte {
         fun rest(a: Double) = (1.0 - a / 100.0).pow(10.0) * 100.0
         val typ = (1 until 40).filter { serieWahrscheinlichkeit(100, 0.5, it) >= 0.5 }.max()
@@ -1266,7 +1266,7 @@ object Weisheiten {
         )
     }
 
-    // Ein Verlust von 50 % braucht 100 % Gewinn; der groesste Rueckgang des Index und die Zeit bis zum alten Hoch
+    // A loss of 50 % needs a gain of 100 %; the largest drawdown of the index and the time to the old high
     private fun verlust50(tage: LongArray, kurs: DoubleArray): Karte? {
         val n = kurs.size
         var sp = kurs[0]
@@ -1292,7 +1292,7 @@ object Weisheiten {
         )
     }
 
-    // Rule of 20: KGV plus Inflation bis 20 gegen darueber, Rendite der folgenden zehn Jahre
+    // Rule of 20: P/E plus inflation up to 20 versus above, return of the following ten years
     private fun rule20(tr: Map<Int, Double>, kurs: Map<Int, Double>, gewinn: Map<Int, Double>, cpi: Map<Int, Double>): Karte? {
         val unten = ArrayList<Double>()
         val oben = ArrayList<Double>()
@@ -1314,7 +1314,7 @@ object Weisheiten {
         )
     }
 
-    // Dividendenrendite ueber dem Zins zehnjaehriger Staatsanleihen: Rendite der folgenden zehn Jahre
+    // Dividend yield above the yield of ten-year government bonds: return of the following ten years
     private fun divzins(tr: Map<Int, Double>, kurs: Map<Int, Double>, div: Map<Int, Double>, zins: Map<Int, Double>): Karte? {
         val mit = ArrayList<Double>()
         val ohne = ArrayList<Double>()
@@ -1337,7 +1337,7 @@ object Weisheiten {
         )
     }
 
-    // Buffett-Indikator: Marktwert (Wilshire 5000) durch BIP in drei Stufen, Rendite der folgenden fuenf Jahre
+    // Buffett indicator: market value (Wilshire 5000) divided by GDP in three tiers, return of the following five years
     private fun buffett(w5: Zeitreihe, bip: Zeitreihe): Karte? {
         val wm = letzteJeMonat(w5)
         val quartale = bip.tage.indices.map { monatVon(bip.tage[it]) to bip.werte[it] }.sortedWith(compareBy({ it.first }, { it.second }))
@@ -1362,7 +1362,7 @@ object Weisheiten {
         )
     }
 
-    // Alle Karten aus der Tagesreihe (tage: Tage seit 1970, aufsteigend) in der Reihenfolge der Gruppen ohne die Diversifikation
+    // All cards from the daily series (tage: days since 1970, ascending) in the order of the groups without diversification
     fun rechnen(tage: LongArray, kurs: DoubleArray, extra: Extra = Extra()): List<Karte> {
         require(tage.size == kurs.size) { "Tage und Kurse verschieden lang" }
         if (kurs.size < 1000) return emptyList()
@@ -1451,7 +1451,7 @@ object Weisheiten {
         return IDS.mapNotNull { id -> karten.firstOrNull { it.id == id } }
     }
 
-    // Sell in May: Halbjahre des S&P 500 aus der Halbjahresregel (engine/Halbjahr.kt)
+    // Sell in May: half-years of the S&P 500 from the half-year rule (engine/Halbjahr.kt)
     private fun sellMay(h: Halbjahr.Index): Karte {
         val urteil = if (h.regelJahr >= h.haltenJahr) Urteil.STIMMT else if (h.winter.mittel > h.sommer.mittel) Urteil.HAENGT_AB else Urteil.STIMMT_NICHT
         return karte(
@@ -1461,8 +1461,8 @@ object Weisheiten {
         )
     }
 
-    // Diversifikation aus den realen Jahresreihen der Boersengeschichte: nur Aktien gegen 60 % Aktien und 40 % Anleihen
-    // auf dem gemeinsamen Zeitraum; null, wenn eine der Reihen fehlt
+    // Diversification from the real annual series of the market history: stocks only against 60 % stocks and 40 % bonds
+    // over the common period; null if one of the series is missing
     fun diversifikation(anlagen: Map<LangeReihen.Anlage, LangeReihen.Jahre>): Karte? {
         fun mix(name: String): LangeReihen.Ergebnis? {
             val v = LangeReihen.VORGABEN.firstOrNull { it.name == name } ?: return null
@@ -1482,15 +1482,15 @@ object Weisheiten {
         )
     }
 
-    // Stimmt, wenn die Mischung den groessten Rueckgang um mindestens ein Fuenftel senkt und hoechstens zwei Punkte Rendite
-    // pro Jahr kostet; stimmt nicht, wenn der Rueckgang nicht kleiner wird
+    // True if the mix lowers the largest drawdown by at least a fifth and costs at most two points of return
+    // per year; not true if the drawdown does not become smaller
     fun urteilDiversifikation(renditeAktien: Double, rueckgangAktien: Double, renditeMix: Double, rueckgangMix: Double): Urteil = when {
         abs(rueckgangMix) <= 0.8 * abs(rueckgangAktien) && renditeMix >= renditeAktien - 2.0 -> Urteil.STIMMT
         abs(rueckgangMix) >= abs(rueckgangAktien) -> Urteil.STIMMT_NICHT
         else -> Urteil.HAENGT_AB
     }
 
-    // Reale Jahresrenditen von Aktien und Anleihen der USA auf dem laengsten lueckenlosen Block gemeinsamer Jahre
+    // Real annual returns of US stocks and bonds on the longest gapless block of common years
     internal class Gemeinsam(val von: Int, val aktien: DoubleArray, val anleihen: DoubleArray) {
         val bis: Int get() = von + aktien.size - 1
     }
@@ -1517,7 +1517,7 @@ object Weisheiten {
         return Gemeinsam(start, x.toDoubleArray(), y.toDoubleArray())
     }
 
-    // 60/40: Verlustjahre und schlechtestes Jahr gegen nur Aktien, dazu Jahre, in denen Aktien und Anleihen zugleich fielen
+    // 60/40: losing years and worst year against stocks only, plus years in which stocks and bonds fell together
     private fun f6040(g: Gemeinsam): Karte {
         val n = g.aktien.size
         val mix = DoubleArray(n) { 0.6 * g.aktien[it] + 0.4 * g.anleihen[it] }
@@ -1533,7 +1533,7 @@ object Weisheiten {
         )
     }
 
-    // Rebalancing: 60/40 jaehrlich, alle fuenf Jahre und nie zurueckgestellt (real)
+    // Rebalancing: 60/40 yearly, every five years and never reset (real)
     private fun frebal(g: Gemeinsam): Karte {
         val n = g.aktien.size
         fun lauf(jede: Int): Pair<DoubleArray, Double> {
@@ -1568,7 +1568,7 @@ object Weisheiten {
 
     private fun zehntel(x: List<Double>): Double = x.sorted()[(x.size - 1) / 10]
 
-    // 100 minus Alter: Sparen von 25 bis 65 mit jaehrlich einer Einheit, Aktienanteil 100 minus Alter, gegen nur Aktien und 60/40 (real)
+    // 100 minus age: saving from 25 to 65 with one unit a year, stock share 100 minus age, against stocks only and 60/40 (real)
     private fun falter(g: Gemeinsam): Karte? {
         val laenge = 40
         val n = g.aktien.size
@@ -1610,8 +1610,8 @@ object Weisheiten {
         )
     }
 
-    // 4-Prozent-Regel: Anteil der historischen 30-Jahres-Verlaeufe (USA, 60/40, real, ohne Kosten), in denen die Entnahme reicht,
-    // gerechnet mit dem Entnahmeplan der App
+    // 4 percent rule: share of the historical 30-year paths (USA, 60/40, real, without costs) in which the withdrawal lasts,
+    // computed with the app's withdrawal plan
     private fun f4prozent(jst: HistorieJst.Datei): Karte? {
         val r = Entnahmeplan.reihe(jst, "USA") ?: return null
         fun plan(rate: Double) = Entnahmeplan.Plan(100.0, rate, 30, 0.6, 0.0)
@@ -1631,13 +1631,13 @@ object Weisheiten {
         )
     }
 
-    // Karten, die die App aus den Jahresreihen der Boersengeschichte selbst rechnet (LAUFZEIT_IDS), in beliebiger Reihenfolge
+    // Cards that the app computes itself from the annual series of the market history (LAUFZEIT_IDS), in any order
     fun laufzeit(anlagen: Map<LangeReihen.Anlage, LangeReihen.Jahre>, jst: HistorieJst.Datei?): List<Karte> {
         val g = gemeinsam(anlagen)
         return listOfNotNull(diversifikation(anlagen), g?.let { falter(it) }, jst?.let { f4prozent(it) }, g?.let { f6040(it) }, g?.let { frebal(it) })
     }
 
-    // Stand der Datei: letzter voller Monat der Reihe
+    // State of the file: last full month of the series
     fun stand(tage: LongArray, kurs: DoubleArray): String {
         val letzter = Kursmuster.monatsEnden(tage, kurs).lastOrNull()?.first ?: return ""
         return "%04d-%02d".format(letzter / 12, letzter % 12 + 1)
@@ -1645,7 +1645,7 @@ object Weisheiten {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    // Die Datei gilt nur, wenn jede Karte bekannt ist und Kennzahlen und Formate zusammenpassen
+    // The file is valid only if every card is known and metrics and formats match
     fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()
         ?.takeIf { d ->
             d.karten.isNotEmpty() && d.karten.all { k ->

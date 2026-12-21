@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Wechselkurse der langen Reihen: Datei gegen Werte der Quelle, Euro aus D-Mark und Euro, Spanne, Texte.
+// Exchange rates of the long series: file against values of the source, euro from D-Mark and euro, range, texts.
 class Fassung109WaehrungTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -24,7 +24,7 @@ class Fassung109WaehrungTest {
 
     @Test fun dateiTraegtDieKurseDerQuelle() {
         fun wert(r: Reihe, jahr: Int, monat: Int) = datei.reihen.getValue(r).wert(m(jahr, monat))
-        // H.10 der Federal Reserve, Monatsmittel
+        // H.10 of the Federal Reserve, monthly averages
         assertEquals(358.02, wert(Reihe.KURS_JPY, 1971, 1)!!, 0.0)
         assertEquals(2.4058, wert(Reihe.KURS_GBP, 1971, 1)!!, 0.0)
         assertEquals(1.1591, wert(Reihe.KURS_EUR, 1999, 1)!!, 0.0)
@@ -42,7 +42,7 @@ class Fassung109WaehrungTest {
     }
 
     @Test fun dollarInEinerWaehrung() {
-        // Quotierung je US-Dollar bleibt, Dollar je Pfund wird umgekehrt
+        // Quotation per US dollar stays, dollars per pound is inverted
         assertEquals(358.02, WaehrungReihen.dollarIn(datei, Waehrung.JPY)!!.wert(m(1971, 1))!!, 0.0)
         assertEquals(1.0 / 2.4058, WaehrungReihen.dollarIn(datei, Waehrung.GBP)!!.wert(m(1971, 1))!!, 1e-12)
         assertEquals(Waehrung.entries, WaehrungReihen.verfuegbar(datei))
@@ -55,7 +55,7 @@ class Fassung109WaehrungTest {
         assertEquals(1.6698 / WaehrungReihen.MARK_JE_EURO, e.wert(m(1998, 12))!!, 1e-12)
         assertEquals(1.0 / 1.1591, e.wert(m(1999, 1))!!, 1e-12)
         assertTrue(e.werte.none { it == null })
-        // Der Sprung am Uebergang bleibt klein (kein Bruch von Mark und Euro)
+        // The jump at the transition stays small (no break between mark and euro)
         val a = e.wert(m(1998, 12))!!; val b = e.wert(m(1999, 1))!!
         assertTrue(kotlin.math.abs(b / a - 1.0) < 0.06)
     }
@@ -71,7 +71,7 @@ class Fassung109WaehrungTest {
         assertNull(WaehrungReihen.dollarIn(nurMark, Waehrung.JPY))
         assertEquals(listOf(Waehrung.EUR), WaehrungReihen.verfuegbar(nurMark))
         assertTrue(WaehrungReihen.verfuegbar(klein(""""fx_jpy":{"ab":"1999-01","w":[null,null]}""")).isEmpty())
-        // Null und negative Werte ergeben Luecken statt Unendlich
+        // Zero and negative values give gaps instead of infinity
         assertEquals(listOf(null, 0.5), WaehrungReihen.dollarIn(klein(""""fx_gbp":{"ab":"1999-01","w":[0,2]}"""), Waehrung.GBP)!!.werte)
     }
 

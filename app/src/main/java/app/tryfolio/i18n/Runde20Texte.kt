@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Runde 20: Zeitraum beim Netto der Insider-Meldungen (3951), Zaehlung der Gesamtrichtung (3950).
-// Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts of round 20: period of the net figure of the insider filings (3951), counting of the overall direction (3950).
+// One key per text, placeholders {0}, {1}.
 object Runde20Texte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

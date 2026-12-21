@@ -6,7 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.77: Kongress und Hoch-/Abstufungen als Punkte der Waage, gleiche Richtung wie in der Signale-Zeile.
+// 0.77: Congress and upgrades/downgrades as points of the balance scale, same direction as in the signals row.
 class Fassung077WaageKongressPunkteTest {
 
     private val jetzt = 1_800_000_000_000L

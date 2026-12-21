@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des Intraday-Rueckblicks, 0.78. Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the intraday review, 0.78. One key per text, placeholders {0}, {1} for values.
 internal object IntradayTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -11,10 +11,10 @@ internal object IntradayTexte {
         return HinweisTexte.einsetzen(deutsch, t)
     }
 
-    // Text in der Sprache der App
+    // Text in the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
@@ -22,7 +22,7 @@ internal object IntradayTexte {
         "unter" to "Ausbruch am Morgen und Rest des Tages auf 5-Minuten-Kerzen",
         "zuwenig" to "Zu wenige 5-Minuten-Kerzen für diesen Wert.",
         "tage" to "{0} Handelstage bis {1}",
-        // Teil 1
+        // Part 1
         "orb.titel" to "Ausbruch am Morgen",
         "strat.info" to "Die Regel kauft, wenn der Kurs am Morgen aus seiner Eröffnungsspanne ausbricht. Eröffnungsspanne ist der Bereich zwischen Hoch und Tief der ersten Minuten nach Börsenbeginn. Schließt eine 5-Minuten-Kerze darüber, wird gekauft (bei Short darunter, dann wird verkauft). Verkauft wird am Stopp, am Ziel oder kurz vor Handelsschluss. Gezeigt ist, was das früher gebracht hätte.",
         "orb.kern" to "{0} je Geschäft",
@@ -65,7 +65,7 @@ internal object IntradayTexte {
             "• Kosten je Kauf und je Verkauf: {0} Spread (aus den Einstellungen) und 1 € Ordergebühr bei 10.000 € Einsatz\n" +
             "• Aussagekraft wie im Strategietest: unter 10 Geschäften oder 2 Jahren zu gering, unter 30 Geschäften oder 5 Jahren begrenzt\n" +
             "• Kurse: 5-Minuten-Kerzen der letzten rund 60 Tage, verkürzte Handelstage enden mit ihrer letzten Kerze",
-        // Teil 2
+        // Part 2
         "rest.titel" to "Rest des Tages",
         "rest.kern" to "Ziel in {0} der Fälle",
         "rest.satz" to "Nötig {0} bei Ziel {1}× Risiko. Im Mittel {2} nach Kosten.",

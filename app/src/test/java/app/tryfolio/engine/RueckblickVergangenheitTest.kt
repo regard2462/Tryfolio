@@ -16,11 +16,11 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
 
-// Rueckblick fuer vergangene Tage, Bestand aus den Buchungen und der Handelskalender nach einem Import.
+// Review (Rueckblick) for past days, holdings from the bookings and the trading calendar after an import.
 class RueckblickVergangenheitTest {
 
     private val zone = ZoneOffset.UTC
-    private val start = LocalDate.of(2026, 10, 12).toEpochDay()   // Montag
+    private val start = LocalDate.of(2026, 10, 12).toEpochDay()   // Monday
     private fun um(tag: Long, stunde: Int = 12) = tag * 86_400_000L + stunde * 3_600_000L
     private fun kerze(tag: Long, close: Double) = Candle(um(tag, 14), close, close, close, close)
 
@@ -68,7 +68,7 @@ class RueckblickVergangenheitTest {
         val sektor = Branchentrends.BRANCHEN.first().symbol
         val markt = mapOf(
             dax to listOf(kerze(tag - 1, 200.0), kerze(tag, 202.0)),
-            // Feiertag: kein Schluss am Tag selbst
+            // Holiday: no close on the day itself
             sp to listOf(kerze(tag - 1, 5000.0), kerze(tag + 1, 5100.0)),
             sektor to listOf(kerze(tag - 1, 50.0), kerze(tag, 49.0)),
         )
@@ -98,7 +98,7 @@ class RueckblickVergangenheitTest {
     @Test
     fun ohneKurseKeinRueckblick() {
         assertNull(Tagesrueckblick.vergangenheit(start, um(start + 5), listOf(Bestand("AAA", "Alpha", 2.0)), emptyMap(), emptyMap(), zone = zone))
-        // Letzter Kurs viel zu alt: nicht notiert
+        // Last price far too old: not quoted
         val alt = mapOf("AAA" to listOf(kerze(start - 40, 100.0)))
         assertNull(Tagesrueckblick.vergangenheit(start, um(start + 5), listOf(Bestand("AAA", "Alpha", 2.0)), alt, emptyMap(), zone = zone))
     }
@@ -122,7 +122,7 @@ class RueckblickVergangenheitTest {
         assertNull(Tagesrueckblick.abrufZeitraum(start - 4000, jetzt))
     }
 
-    // Import mit Buchungen aus der Vergangenheit
+    // Import with bookings from the past
 
     private val kopf = "\"datetime\",\"date\",\"account_type\",\"category\",\"type\",\"asset_class\",\"name\",\"symbol\",\"shares\",\"price\",\"amount\",\"fee\",\"tax\",\"currency\",\"original_amount\",\"original_currency\",\"fx_rate\",\"description\",\"transaction_id\",\"counterparty_name\",\"counterparty_iban\",\"payment_reference\",\"mcc_code\""
     private fun z(t: String, kat: String, typ: String, name: String, sym: String, stueck: String, preis: String, betrag: String, id: String) =
@@ -142,14 +142,14 @@ class RueckblickVergangenheitTest {
         val buchungen = e.konto.transactions
         val tage = TradeCalendar.tage(buchungen.filter { TradeCalendar.schliesst(it) }, emptyList(), zone)
 
-        // Die Tage stehen am Datum der Buchung, nicht am Importtag
+        // The days are at the booking date, not the import day
         assertEquals(setOf(LocalDate.of(2025, 1, 8), LocalDate.of(2025, 1, 20)), tage.keys)
         assertEquals(40.0, tage.getValue(LocalDate.of(2025, 1, 8)).realisiert, 1e-9)
         assertEquals(20.0, tage.getValue(LocalDate.of(2025, 1, 8)).prozent, 1e-9)
         assertEquals(-10.0, tage.getValue(LocalDate.of(2025, 1, 20)).realisiert, 1e-9)
         assertEquals(YearMonth.of(2025, 1), TradeCalendar.spanne(buchungen, emptyList(), YearMonth.of(2026, 11), zone).start)
 
-        // Rueckblicke lassen sich ab dem ersten Buchungstag erstellen, nur an Werktagen vor heute
+        // Reviews can be created from the first booking day, only on weekdays before today
         val erster = TradeCalendar.ersterTag(buchungen, zone)
         assertEquals(LocalDate.of(2025, 1, 2), erster)
         val heute = LocalDate.of(2026, 11, 6)
@@ -160,14 +160,14 @@ class RueckblickVergangenheitTest {
         assertFalse(TradeCalendar.rueckblickMoeglich(heute, erster, heute))
         assertFalse(TradeCalendar.rueckblickMoeglich(heute.minusDays(1), null, heute))
 
-        // Bestand vor, zwischen und nach den Verkaeufen
+        // Holdings before, between and after the sales
         assertEquals(10.0, Tagesrueckblick.bestandAm(e.konto, LocalDate.of(2025, 1, 6).toEpochDay(), zone).single().stueck, 1e-9)
         assertEquals(6.0, Tagesrueckblick.bestandAm(e.konto, LocalDate.of(2025, 1, 10).toEpochDay(), zone).single().stueck, 1e-9)
         assertEquals(4.0, Tagesrueckblick.bestandAm(e.konto, LocalDate.of(2025, 1, 21).toEpochDay(), zone).single().stueck, 1e-9)
         assertTrue(Tagesrueckblick.bestandAm(e.konto, LocalDate.of(2025, 1, 2).toEpochDay(), zone).isEmpty())
     }
 
-    // Split 1:10 am 15.03.2024; der Broker hat die 90 neuen Stuecke gebucht, die Kaeufe davor tragen die alte Zahl.
+    // Split 1:10 on 15.03.2024; the broker booked the 90 new shares, the buys before carry the old count.
     @Test
     fun bestandVorEinemSplitIstBereinigt() {
         val splitTag = LocalDate.of(2024, 3, 15).toEpochDay()
@@ -180,18 +180,18 @@ class RueckblickVergangenheitTest {
                 buchung("3", splitTag + 20, TxType.SELL, 20.0).copy(via = "IMPORT_TR"),
             ).sortedBy { it.ts }.let { it.dropLast(1) + it.last().copy() },
         )
-        // Aktueller Bestand 100 wurde fuer den Test so gesetzt, dass er nach dem Verkauf 80 waere
+        // Current holding 100 was set like this for the test so that after the sale it would be 80
         val heutig = konto.copy(positions = listOf(konto.positions.single().copy(qty = 80.0)))
         val split = mapOf("AAA" to listOf(Splits.Split(splitTag * 86_400_000L, 10.0, 1.0)))
         fun stueck(tag: Long, mit: Boolean) = Tagesrueckblick.bestandAm(heutig, tag, zone, if (mit) split else emptyMap()).firstOrNull()?.stueck
-        // Ohne Splitdaten wie bisher: 10 Stueck vor dem Split
+        // Without split data as before: 10 shares before the split
         assertEquals(10.0, stueck(kauf + 5, false)!!, 1e-9)
-        // Mit Splitdaten 100 Stueck in neuen Einheiten, vor und nach dem Split gleich
+        // With split data 100 shares in new units, the same before and after the split
         assertEquals(100.0, stueck(kauf + 5, true)!!, 1e-9)
         assertEquals(100.0, stueck(splitTag + 1, true)!!, 1e-9)
         assertEquals(80.0, stueck(splitTag + 25, true)!!, 1e-9)
         assertNull(stueck(kauf - 1, true))
-        // Eine eigene SPLIT-Buchung am selben Tag zaehlt nur einmal
+        // An own SPLIT booking on the same day counts only once
         val gebucht = heutig.copy(transactions = heutig.transactions + Transaction("s", splitTag * 86_400_000L, TxType.SPLIT, "Alpha", symbol = "AAA", key = "AAA", extra = 10.0))
         assertEquals(100.0, Tagesrueckblick.bestandAm(gebucht, kauf + 5, zone, split).single().stueck, 1e-9)
     }

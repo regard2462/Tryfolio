@@ -7,24 +7,24 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.90, sechste Runde: ein Steuersatz fuer die Zinsen nach Steuern in Yahoo-Pfad und SEC-Reihe, Speicherbedarf des SEC-Abrufs (siehe FaktenFilterTest).
-// Alle Zahlen und Firmen sind erfunden.
+// 0.90, sixth round: one tax rate for after-tax interest in the Yahoo path and SEC series, memory use of the SEC fetch (see FaktenFilterTest).
+// All numbers and companies are made up.
 class Fassung090Befunde6Test {
     private fun tag(iso: String) = Historie078.datum(iso)!!
 
-    // ---------------------------------------------------------------- Steuersatz
+    // ---------------------------------------------------------------- tax rate
 
     @Test fun effektiverSatzIstSteuerDurchVorsteuerergebnisBegrenztAufNullBisVierzigProzent() {
         assertEquals(0.20, Bewertungsmodelle085.effektiverSteuersatz(steuer = 20.0, vorSteuern = 100.0), 1e-12)
-        // ueber 40 Prozent: begrenzt
+        // above 40 percent: capped
         assertEquals(0.40, Bewertungsmodelle085.effektiverSteuersatz(steuer = 70.0, vorSteuern = 100.0), 1e-12)
-        // Steuerertrag: nicht unter null
+        // Tax benefit: not below zero
         assertEquals(0.0, Bewertungsmodelle085.effektiverSteuersatz(steuer = -5.0, vorSteuern = 100.0), 1e-12)
-        // ohne positives Vorsteuerergebnis oder ohne Angabe: 25 Prozent
+        // without positive pretax income or without data: 25 percent
         assertEquals(0.25, Bewertungsmodelle085.effektiverSteuersatz(steuer = 5.0, vorSteuern = -10.0), 1e-12)
         assertEquals(0.25, Bewertungsmodelle085.effektiverSteuersatz(), 1e-12)
         assertEquals(0.25, Bewertungsmodelle085.effektiverSteuersatz(steuer = Double.NaN, vorSteuern = 100.0), 1e-12)
-        // ein schon gebildeter Satz (Yahoo) gilt gleich, ebenfalls begrenzt
+        // an already computed rate (Yahoo) applies as is, also capped
         assertEquals(0.18, Bewertungsmodelle085.effektiverSteuersatz(satz = 0.18), 1e-12)
         assertEquals(0.40, Bewertungsmodelle085.effektiverSteuersatz(satz = 0.47), 1e-12)
     }
@@ -37,11 +37,11 @@ class Fassung090Befunde6Test {
         val yahoo = Bewertungsmodelle085.fcfVorZinsen(jahr, false)!!
         assertEquals(114.0, sec, 1e-9)
         assertEquals(sec, yahoo, 1e-9)
-        // beide ohne Satz: 25 Prozent
+        // both without a rate: 25 percent
         val ohne = Bewertungsmodelle085.secFcf(Historie078.Basis(tag("2025-12-31"), 5.0, 1000.0, 200.0, 150.0, 10.0, 0.0, 0.0, null, 500.0, fcf = 100.0, zins = 20.0), false)!!
         assertEquals(115.0, ohne, 1e-9)
         assertEquals(115.0, Bewertungsmodelle085.fcfVorZinsen(Qualitaet.Jahr("2025-12-31", freierCashflow = 100.0, zinsaufwand = 20.0), false)!!, 1e-9)
-        // ein Satz ueber 40 Prozent wird auf beiden Wegen auf 40 Prozent begrenzt
+        // a rate above 40 percent is capped at 40 percent on both paths
         val hoch = Historie078.Basis(tag("2025-12-31"), 5.0, 1000.0, 200.0, 150.0, 10.0, 0.0, 0.0, null, 500.0, fcf = 100.0, zins = 20.0, steuersatz = 0.47)
         assertEquals(112.0, Bewertungsmodelle085.secFcf(hoch, false)!!, 1e-9)
         assertEquals(112.0, Bewertungsmodelle085.fcfVorZinsen(Qualitaet.Jahr("2025-12-31", freierCashflow = 100.0, zinsaufwand = 20.0, steuersatz = 0.47), false)!!, 1e-9)
@@ -66,7 +66,7 @@ class Fassung090Befunde6Test {
     @Test fun dieSecReiheTraegtDenEffektivenSatzJeStichtag() {
         val e = runBlocking { Historie078.secAufbauen(lesen(12.0, 40.0), emptyList()) }!!
         assertEquals(0.30, e.basen.last().steuersatz!!, 1e-9)
-        // Zinsen 10 mal 0,7 zurueck: 80 minus 30 plus 7
+        // Interest 10 times 0.7 back: 80 minus 30 plus 7
         assertEquals(57.0, Bewertungsmodelle085.secFcf(e.basen.last(), false)!!, 1e-9)
     }
 
@@ -81,7 +81,7 @@ class Fassung090Befunde6Test {
         assertTrue(Bewertungsmodelle085.secFcf(ohne.basen.last(), false)!! > 0.0)
     }
 
-    // ---------------------------------------------------------------- Auszug aus den companyfacts
+    // ---------------------------------------------------------------- extract from the companyfacts
 
     private fun eintrag(ende: String, wert: String, form: String = "10-K", start: String? = null) =
         "{" + (if (start != null) "\"start\":\"$start\"," else "") + "\"end\":\"$ende\",\"val\":$wert,\"accn\":\"0000320193-25-000079\",\"fy\":2025,\"fp\":\"FY\",\"form\":\"$form\",\"filed\":\"2025-10-31\"}"
@@ -103,7 +103,7 @@ class Fassung090Befunde6Test {
         val a = FaktenFilter.filtern(datei, setOf("Revenues", "NetIncomeLoss", "StockholdersEquity", "EntityCommonStockSharesOutstanding"))!!
         assertTrue("Revenues" in a && "NetIncomeLoss" in a && "StockholdersEquity" in a && "EntityCommonStockSharesOutstanding" in a)
         assertTrue("Unwichtig" !in a && "AuchUnwichtig" !in a)
-        // Namensraeume bleiben, auch ohne Begriff
+        // Namespaces stay, even without a concept
         assertTrue("\"ifrs-full\":{}" in a)
         assertTrue(a.length < datei.length)
     }
@@ -135,14 +135,14 @@ class Fassung090Befunde6Test {
     }
 
     @Test fun diesesVierLeserBrauchenKeinenBegriffMehr() {
-        // Jeder Begriff, den ein Leser abfragt, steht im Auszug (sonst fehlte er still)
+        // Every concept that a reader queries is in the extract (otherwise it would be silently missing)
         val alle = app.tryfolio.market.FirmaFakten.BEGRIFFE
         for (b in Kapitalverwendung.ALLE) assertTrue(b, b in alle)
         for (f in QuellenAbweichung.FELDER) for (b in f.begriffe) assertTrue(b, b in alle)
         for (b in listOf("CommonStockSharesAuthorized", "CommonStockSharesOutstanding", "EntityCommonStockSharesOutstanding", "GrossProfit", "OperatingIncomeLoss")) assertTrue(b, b in alle)
     }
 
-    // ---------------------------------------------------------------- Jahresverzeichnis des Repraesentantenhauses (Speicherspitze durch Regex.findAll)
+    // ---------------------------------------------------------------- annual index of the House of Representatives (memory peak from Regex.findAll)
 
     private fun mitglied(i: Int, typ: String, doc: String) =
         "<Member>\n  <Prefix>Hon.</Prefix>\n  <Last>Muster$i</Last>\n  <First>Anna &amp; Co $i</First>\n  <FilingType>$typ</FilingType>\n" +
@@ -167,7 +167,7 @@ class Fassung090Befunde6Test {
         assertTrue(neu.isNotEmpty())
         assertEquals("Anna & Co 1", neu.first { it.docId == "20030001" }.vorname)
         assertEquals("CA1", neu.first { it.docId == "20030001" }.wahlkreis)
-        // neueste zuerst
+        // newest first
         assertEquals(neu.map { it.datum }.sortedDescending(), neu.map { it.datum })
     }
 
@@ -178,7 +178,7 @@ class Fassung090Befunde6Test {
         assertEquals(0, app.tryfolio.market.Kongress.verzeichnis("").size)
     }
 
-    // ---------------------------------------------------------------- Kursreihe der SEC-Historien (Exxon: EV/EBIT als Nebenwert)
+    // ---------------------------------------------------------------- price series of the SEC histories (Exxon: EV/EBIT as secondary value)
 
     private fun secEingabe(ab: Int) = Bewertungsmodelle.Eingabe(
         gattung = Bewertungsmodelle.Gattung.NORMAL, kurs = 100.0, kgv = 20.0, verlust = false, jahre = emptyList(), aktien = 10.0, kasse = 0.0, schulden = 0.0, ekRendite = null,
@@ -193,7 +193,7 @@ class Fassung090Befunde6Test {
     @Test fun mitDerGanzenKursreiheReichtDieSecHistorieSoWeitWieDieSecDaten() {
         val kurz = Bewertungsmodelle.secHistorie(secEingabe(2021), true, { it.ebit }, Bewertungsmodelle.EV_EBIT_OBERGRENZE)!!
         val lang = Bewertungsmodelle.secHistorie(secEingabe(2008), true, { it.ebit }, Bewertungsmodelle.EV_EBIT_OBERGRENZE)!!
-        // Kurse erst seit 2021: knapp fuenf Jahre, zaehlt nicht (unter sechs); mit der ganzen Reihe die ganze Geschichte seit 2009
+        // Prices only since 2021: just under five years, does not count (under six); with the whole series the whole history since 2009
         assertTrue(kurz.jahre < 6.0)
         assertTrue(Bewertungsmodelle.EV_EBIT_OBERGRENZE > 0.0)
         assertTrue(lang.jahre > 16.0)

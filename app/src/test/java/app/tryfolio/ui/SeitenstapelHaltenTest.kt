@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Greift der Finger eine Seite im Auslauf und bringt sie zurueck, bleibt sie offen und zaehlt weiter.
+// If the finger grabs a page while it is running out and brings it back, it stays open and keeps counting.
 class SeitenstapelHaltenTest {
 
     private class Takt : MonotonicFrameClock {
@@ -24,7 +24,7 @@ class SeitenstapelHaltenTest {
         val s = Seitenstapel(CoroutineScope(Dispatchers.Unconfined + Takt()), emptyList()).also { it.hoehe = 2000f }
         s.oeffnen("search")
         val e = s.oberste()!!
-        // Auslauf laeuft: die Seite gilt als gehend, die Zurueck-Taste waere gesperrt
+        // Run-out in progress: the page counts as leaving, the back button would be blocked
         e.geht = true
         assertTrue(s.leer)
         e.halten()

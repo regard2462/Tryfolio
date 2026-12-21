@@ -10,9 +10,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-// Bildexporte (Erweiterter Chart, Depot, Heatmap): reine Logik und Seitenaufbau. Gezeichnet wird mit denselben Befehlen wie die
-// Kurzuebersicht (ExportSeite, Leinwand); die Plattform macht daraus ein PNG (plattform/Seitenausgabe.kt), unabhaengig von der
-// Bildschirmgroesse. Die Vorschau und das Speichern laufen ueber ui/BildVorschau.kt.
+// Image exports (extended chart, portfolio, heatmap): pure logic and page layout. Drawn with the same commands as the
+// quick overview (ExportSeite, Leinwand); the platform turns it into a PNG (plattform/Seitenausgabe.kt), independent of the
+// screen size. Preview and saving run via ui/BildVorschau.kt.
 object BildExporte {
     enum class Art(val kennung: String) { CHART("chart"), DEPOT("depot"), HEATMAP("heatmap") }
 
@@ -23,15 +23,15 @@ object BildExporte {
 
     private fun t(de: Boolean, key: String, vararg w: String) = BildVorschauTexte.text(de, key, *w)
 
-    // ------------------------------------------------------------ Namen und Texte
+    // ------------------------------------------------------------ Names and texts
 
-    // tryfolio-<art>-<kennung>-<zusatz>-<datum>.png, etwa tryfolio-chart-AAPL-3M-2026-11-18.png
+    // tryfolio-<art>-<kennung>-<zusatz>-<datum>.png, for instance tryfolio-chart-AAPL-3M-2026-11-18.png
     fun dateiname(art: Art, kennung: String, zusatz: String, datum: String): String {
         val teile = listOf("tryfolio", art.kennung, kennung, zusatz, datum).filter { it.isNotBlank() }
         return BildVorschauLogik.dateiname(teile.joinToString("-"), "png")
     }
 
-    // Zeilen im Fuss des Bildes: App-Name mit Stand, beim Depot der Hinweis Uebungsdepot, bei einem Urteil im Bild die Keine-Anlageberatung-Zeile
+    // Lines in the footer of the image: app name with version date, for the portfolio the note "Uebungsdepot" (practice portfolio), with a verdict in the image the no-investment-advice line
     fun fuss(art: Art, mitUrteil: Boolean, stand: String, de: Boolean): List<String> {
         val z = ArrayList<String>()
         z += t(de, "fuss.app") + "  " + t(de, "fuss.stand", stand)
@@ -40,17 +40,17 @@ object BildExporte {
         return z
     }
 
-    // Kopfzeile des Charts: Kuerzel und Zeitraum
+    // Header line of the chart: symbol and time range
     fun chartUnterzeile(kuerzel: String, zeitraum: String): String = listOf(kuerzel, zeitraum).filter { it.isNotBlank() }.joinToString("  ")
 
-    // Betrag oder, wenn verborgen, nichts (die Aufrufer zeigen dann nur Prozente)
+    // Amount or, when hidden, nothing (callers then show only percentages)
     fun betrag(v: Double, waehrung: String, verbergen: Boolean, de: Boolean, nk: Int = 2): String? =
         if (verbergen) null else ExportFormat.zahl(v, nk, de) + " " + waehrung
 
-    // Aenderung in Prozent seit dem Anfang einer Reihe; null ohne gueltigen Anfang
+    // Change in percent since the start of a series; null without a valid start
     fun prozentSeit(anfang: Double, v: Double): Double? = if (anfang.isFinite() && abs(anfang) > 1e-9 && v.isFinite()) (v / anfang - 1.0) * 100.0 else null
 
-    // ------------------------------------------------------------ Rahmen
+    // ------------------------------------------------------------ Frame
 
     private fun rahmen(hoehe: Float, fussZeilen: List<String>, inhalt: (Leinwand) -> Unit): ExportSeite {
         val l = Leinwand()
@@ -62,7 +62,7 @@ object BildExporte {
         return ExportSeite(BREITE, hoehe, l.befehle)
     }
 
-    // Titelblock: Name (umgebrochen, nie gekuerzt), Unterzeile links, Datum rechts, weitere Zeilen; liefert die Unterkante
+    // Title block: name (wrapped, never shortened), subline on the left, date on the right, further lines; returns the bottom edge
     private fun kopf(l: Leinwand, name: String, unter: String, rechts: String, weitere: List<String>): Float {
         var y = 22f
         y += l.absatz(RAND, y, INNEN, name, 17f, ExportFarbe.TEXT, true) + 2f
@@ -73,7 +73,7 @@ object BildExporte {
         return y + 6f
     }
 
-    // Zusatzhoehe, wenn der Name im Kopf umbricht
+    // Extra height when the name wraps in the header
     private fun nameZusatz(name: String): Float =
         (ExportSchrift.umbrechen(ExportSchrift.bereinigen(name), 17f, true, INNEN).size - 1).coerceAtLeast(0) * 22f
 
@@ -81,7 +81,7 @@ object BildExporte {
 
     // ------------------------------------------------------------ Chart
 
-    // Farben der Indikatorlinien nach Platz (wie ui/ProfiChart.kt, auf Weiss gut lesbar); Platz 9 und 10 sind Auf- und Abwaertslinien
+    // Colors of the indicator lines by slot (as in ui/ProfiChart.kt, readable on white); slots 9 and 10 are up and down lines
     private val LINIEN_FARBEN = listOf(0xB7791F, 0x2F7DE1, 0x9F57E8, 0x0E8A8A, 0xD9468F, 0x0891B2, 0x7C8A00, 0xD97706, 0x6B7280)
 
     internal fun linienFarbe(platz: Int): Int = when (platz) {
@@ -92,27 +92,27 @@ object BildExporte {
 
     class ChartFeld(val titel: String, val ergebnis: ChartIndikatoren.Ergebnis)
 
-    // kerzen: die gezeichneten Kerzen (bei Heikin Ashi die umgerechneten); linie: nur der Schlusskurs als Linie
+    // kerzen: the drawn candles (for Heikin Ashi the converted ones); linie: only the closing price as a line
     class ChartBild(
         val name: String, val kuerzel: String, val zeitraum: String, val datum: String, val quelle: String,
         val kerzen: List<Candle>, val linie: Boolean,
         val ueberlagerung: List<ChartIndikatoren.Linie>, val felder: List<ChartFeld>, val zeichnungen: List<Zeichnung>,
         val zeitAchse: List<String> = emptyList(),
-        // Zeilen der Legende (Kerzen, Indikatoren) und der letzte Kurs mit Waehrung als fertiger Text
+        // Lines of the legend (candles, indicators) and the last price with currency as finished text
         val legende: List<String> = emptyList(), val letzterKurs: String = "",
-        // Farben der Linien je Legendenzeile (gleiche Reihenfolge wie legende); leer = kein Farbmuster davor
+        // Colors of the lines per legend row (same order as legende); empty = no color sample in front
         val legendeFarben: List<List<Int>> = emptyList(),
     )
 
     private const val MAX_FELDER = 3
 
-    // Null ohne Nachkommastelle, sonst wie kurz
+    // Zero without decimal place, otherwise like kurz
     private fun kurzNull(v: Double, de: Boolean): String = if (v == 0.0) "0" else kurz(v, de)
 
     fun chart(d: ChartBild, de: Boolean): ExportSeite {
         val n = d.kerzen.size
         val felder = d.felder.take(MAX_FELDER)
-        // Zeile mit Farbmuster: Text rueckt um die Breite der Muster ein; die erste Zeile eines Eintrags traegt die Muster
+        // Row with color sample: text is indented by the width of the samples; the first row of an entry carries the samples
         class LegendeZeile(val text: String, val farben: List<Int>, val einzug: Float)
         val legendeZeilen = d.legende.flatMapIndexed { i, eintrag ->
             val farben = d.legendeFarben.getOrNull(i).orEmpty().take(3)
@@ -137,7 +137,7 @@ object BildExporte {
             if (n < 2) { l.text(px, oben + 20f, t(de, "chart.leer"), 9f, ExportFarbe.GRAU); return@rahmen }
             val schritt = pw / n
             fun x(i: Double) = px + ((i + 0.5) * schritt).toFloat()
-            // Preisbereich aus Kerzen und Linien
+            // Price range from candles and lines
             val werte = ArrayList<Double>()
             for (c in d.kerzen) { werte += c.high; werte += c.low }
             for (u in d.ueberlagerung) for (w in u.werte) if (w != null && w.isFinite()) werte += w
@@ -148,15 +148,15 @@ object BildExporte {
             lo -= pad; hi += pad
             val py = oben
             fun y(p: Double) = ZeichenGeometrie.yVon(p, lo, hi, py, preisH)
-            // Hilfslinien mit Preisen am rechten Rand
-            // Runde Stufen (die Teilstriche der Depotachse), nie zwei gleiche Beschriftungen
+            // Grid lines with prices at the right edge
+            // Round steps (the ticks of the portfolio axis), never two equal labels
             val stufen = teilstriche(lo, hi, 5)
             for (p in stufen.werte) {
                 val yy = y(p)
                 l.linie(px, yy, px + pw, yy, ExportFarbe.LINIE, 0.5f)
                 l.text(px + pw + 5f, yy - 4f, ExportFormat.zahl(p, stufen.stellen, de), 6.8f, ExportFarbe.GRAU)
             }
-            // Kurs
+            // Price
             if (d.linie) {
                 val punkte = ArrayList<Float>()
                 val flaeche = ArrayList<Float>()
@@ -175,12 +175,12 @@ object BildExporte {
                     l.rechteck(xx - breite / 2f, k1, breite, max(0.6f, k2 - k1), farbe)
                 }
             }
-            // Indikatoren im Kurs
+            // Indicators in the price
             for (u in d.ueberlagerung) linieZeichnen(l, u, d.kerzen, ::x, ::y, py, preisH)
-            // Zeichnungen
+            // Drawings
             zeichnungenMalen(l, d, ::x, ::y, px, pw, py, preisH, de)
             l.rechteck(px, py, pw, preisH, null, ExportFarbe.LINIE, 0f, 0.7f)
-            // Zeitachse
+            // Time axis
             if (d.zeitAchse.isNotEmpty()) {
                 val m = d.zeitAchse.size
                 d.zeitAchse.forEachIndexed { i, s ->
@@ -189,7 +189,7 @@ object BildExporte {
                     l.text(xx, py + preisH + 3f, s, 6.8f, ExportFarbe.GRAU, false, aus)
                 }
             }
-            // Felder unter dem Kurs
+            // Panels below the price
             var fy = py + preisH + achseH + 8f
             for (f in felder) {
                 feldZeichnen(l, f, d.kerzen, px, pw, fy, feldH - 14f, schritt, achsB, de)
@@ -255,7 +255,7 @@ object BildExporte {
                     alle.forEachIndexed { k, pt ->
                         if (px2[k] !in px..(px + pw) || !innen(py2[k])) return@forEachIndexed
                         l.kreis(px2[k], py2[k], 1.8f, ExportFarbe.BLAU)
-                        // Beschriftung ueber einem Hoch, unter einem Tief
+                        // Label above a high, below a low
                         val hoch = (k == 0 || pt.p >= alle[k - 1].p) && (k == alle.size - 1 || pt.p >= alle[k + 1].p)
                         l.text(px2[k], if (hoch) py2[k] - 9.5f else py2[k] + 2.5f, ElliottWellen.marke(k), 7f, ExportFarbe.BLAU, true, SeitenAusrichtung.MITTE)
                     }
@@ -307,7 +307,7 @@ object BildExporte {
         if (hi - lo < 1e-9) { lo -= 1.0; hi += 1.0 }
         fun y(v: Double) = ZeichenGeometrie.yVon(v, lo, hi, py, ph).coerceIn(py, py + ph)
         fun x(i: Int) = px + ((i + 0.5) * schritt).toFloat()
-        // Zwei Stufen (etwa 30 und 70 beim RSI): die Zonen ausserhalb sind getoent, oben ueberkauft (rot), unten ueberverkauft (gruen)
+        // Two levels (e.g. 30 and 70 for RSI): the zones outside are tinted, overbought (red) at the top, oversold (green) at the bottom
         if (e.stufen.size == 2) {
             val tief = y(e.stufen.min()); val hoch = y(e.stufen.max())
             if (hoch > py) l.rechteck(px, py, pw, hoch - py, ExportFarbe.ROT_HELL)
@@ -346,16 +346,16 @@ object BildExporte {
         }
     }
 
-    // Kurze Zahl fuer Achsen: Tausender, Millionen und Milliarden abgekuerzt
+    // Short number for axes: thousands, millions and billions abbreviated
     internal fun kurz(v: Double, de: Boolean): String = ExportFormat.kompakt(v, de).let { if (abs(v) < 1000.0) ExportFormat.zahl(v, if (abs(v) >= 100.0) 0 else 1, de) else it }
 
-    // ------------------------------------------------------------ Depot
+    // ------------------------------------------------------------ Portfolio
 
-    // ohneKurs: Wertpapier ohne bekannte Tagesaenderung (steht als "–", nie als 0,00 %)
+    // ohneKurs: security without a known daily change (shown as "–", never as 0,00 %)
     class DepotZeile(val name: String, val wert: Double, val anteil: Double, val aenderungProzent: Double?, val ohneKurs: Boolean = false)
 
-    // verbergen: nur Prozente (Gesamtwert, Betraege und Wertachse entfallen); kurve: Wert je Zeitpunkt im gewaehlten Zeitraum, aelteste zuerst
-    // hinweise: Zeilen unter der Kernzahl (Bezugsgroesse der Prozente); verlaufText: Beschriftung unter dem Verlauf
+    // verbergen: percentages only (total value, amounts and value axis omitted); kurve: value per point in time in the chosen range, oldest first
+    // hinweise: lines below the key figure (reference base of the percentages); verlaufText: label below the history
     class DepotBild(
         val titel: String, val zeitraum: String, val datum: String, val waehrung: String,
         val gesamt: Double, val tagBetrag: Double, val tagProzent: Double,
@@ -367,15 +367,15 @@ object BildExporte {
 
     private fun t2(de: Boolean, key: String, vararg w: String) = app.tryfolio.i18n.BildExportRundeTexte.text(de, key, *w)
 
-    // Teilstriche einer Achse mit runden Schritten (1, 2 oder 5 mal Zehnerpotenz) zwischen lo und hi; stellen: Nachkommastellen,
-    // bei denen alle Beschriftungen verschieden sind (nie "100, 100, 99, 99")
+    // Ticks of an axis with round steps (1, 2 or 5 times a power of ten) between lo and hi; stellen: decimal places
+    // at which all labels are different (never "100, 100, 99, 99")
     internal class Teilstriche(val werte: List<Double>, val stellen: Int)
 
     internal fun teilstriche(lo: Double, hi: Double, mindestens: Int = 3, hoechstens: Int = 8): Teilstriche {
         val spanne = hi - lo
         if (!(spanne > 0.0) || !spanne.isFinite()) return Teilstriche(listOf(lo), 2)
         val e0 = ceil(log10(spanne)).toInt()
-        // Der groesste runde Schritt (5, 2 oder 1 mal Zehnerpotenz), der mindestens so viele Teilstriche ergibt
+        // The largest round step (5, 2 or 1 times a power of ten) that yields at least this many ticks
         var schritt = spanne / mindestens
         var gefunden = false
         for (e in e0 downTo e0 - 6) {
@@ -396,7 +396,7 @@ object BildExporte {
     fun depot(d: DepotBild, de: Boolean): ExportSeite {
         val zeilen = d.positionen.sortedByDescending { it.wert }.take(MAX_POSITIONEN)
         val rest = d.positionen.size - zeilen.size
-        // [0.85 L-3] Mehrzeilige Positionsnamen (z. B. Derivate) und Hinweise vorab umbrechen, damit die Bildhoehe exakt passt
+        // [0.85 L-3] Wrap multi-line position names (e.g. derivatives) and notes in advance so the image height fits exactly
         val hinweisZeilen = d.hinweise.flatMap { ExportSchrift.umbrechen(ExportSchrift.bereinigen(it), 7.4f, false, INNEN) }
         val posAufbereitet = zeilen.map { z ->
             val betragText = betrag(z.wert, d.waehrung, d.verbergen, de, 2)
@@ -409,7 +409,7 @@ object BildExporte {
             hinweisZeilen.size * 11f + (if (d.verlaufText.isNotBlank()) 11f else 0f)
         return rahmen(hoehe, fuss(Art.DEPOT, false, d.datum, de)) { l ->
             var y = kopf(l, d.titel, d.zeitraum, d.datum, emptyList())
-            // Kernzahl: Gesamtwert, sonst die Aenderung im Zeitraum in Prozent
+            // Key figure: total value, otherwise the change over the range in percent
             val seit = d.kurve.firstOrNull()?.let { prozentSeit(it, d.kurve.last()) }
             if (!d.verbergen) {
                 l.text(RAND, y, betrag(d.gesamt, d.waehrung, false, de) ?: "", 22f, ExportFarbe.TEXT, true)
@@ -429,7 +429,7 @@ object BildExporte {
             y += 16f
             for (h in hinweisZeilen) { l.text(RAND, y, h, 7.4f, ExportFarbe.GRAU); y += 11f }
             y += 8f
-            // Verlauf
+            // History
             val achsB = if (d.verbergen) 40f else 62f
             val pw = INNEN - achsB
             val ph = 230f
@@ -466,7 +466,7 @@ object BildExporte {
                 if (d.verlaufText.isNotBlank()) l.text(RAND, y + ph + 14f, d.verlaufText, 6.8f, ExportFarbe.GRAU)
             }
             y += ph + 22f + (if (d.verlaufText.isNotBlank()) 11f else 0f)
-            // Positionen mit Anteil am Depotwert
+            // Positions with share of portfolio value
             l.text(RAND, y, t2(de, "depot.positionen"), 10f, ExportFarbe.TEXT, true)
             y += 15f
             val rechtsX = BREITE - RAND
@@ -497,25 +497,25 @@ object BildExporte {
 
     class HeatKachel(val symbol: String, val name: String, val gewicht: Double, val aenderung: Double?, val gruppe: String)
 
-    // gruppiert: Kacheln unter der Kopfzeile ihrer Gruppe; voll: ab dieser Aenderung (Prozent) volle Farbe
-    // quelle: Zeile unter der Kopfzeile mit Quelle und Stand der Bestandteile (Heatmap eines Fonds oder Index), sonst leer
-    // flaeche: Zeile, was die Flaeche zeigt; gesamt: Zahl der Werte der Quelle (fuer die Zaehlung, null unbekannt);
-    // anteilAnzeigen: Anteil jeder Kachel an der Flaeche im Bild nennen (Fondsgewicht)
+    // gruppiert: tiles under the header of their group; voll: full color from this change (percent)
+    // quelle: line below the header with source and date of the constituents (heatmap of a fund or index), otherwise empty
+    // flaeche: line saying what the area shows; gesamt: number of values of the source (for counting, null if unknown);
+    // anteilAnzeigen: name each tile's share of the area in the image (fund weight)
     class HeatBild(
         val titel: String, val zeitraum: String, val stand: String, val kacheln: List<HeatKachel>, val gruppiert: Boolean, val voll: Double,
         val quelle: String = "", val flaeche: String = "", val gesamt: Int? = null, val anteilAnzeigen: Boolean = false,
-        // Name vor Kuerzel (Depot: der Name der Position statt eines Kuerzels mit Boersenendung)
+        // Name before symbol (portfolio: the name of the position instead of a symbol with exchange suffix)
         val namenZuerst: Boolean = false,
-        // Nachkommastellen der Prozent in den Kacheln (Depot: zwei, kleine Bewegungen sind dort die Regel)
+        // Decimal places of the percentages in the tiles (portfolio: two, small moves are the rule there)
         val stellen: Int = 1,
-        // Summe, auf die sich der Anteil jeder Kachel bezieht, wenn nicht alle Kacheln gezeichnet sind (Fonds ohne Restkachel); null = Summe der Kacheln
+        // Sum that each tile's share refers to when not all tiles are drawn (fund without remainder tile); null = sum of the tiles
         val bezug: Double? = null,
     )
 
     private const val HEAT_HOCH = 0xFF1FB365.toInt()
     private const val HEAT_RUNTER = 0xFFE5484D.toInt()
     private const val HEAT_NEUTRAL = 0xFF8A9099.toInt()
-    // Kachel ohne bekannte Aenderung (etwa "Sonstige"): dunkler als die neutrale Mitte, damit sie nicht wie "unveraendert" aussieht
+    // Tile without a known change (such as "Sonstige", other): darker than the neutral middle so it does not look like "unchanged"
     private const val HEAT_KEINE = 0x4A4F57
 
     private fun heatFarbe(aenderung: Double?, voll: Double): Int =
@@ -525,7 +525,7 @@ object BildExporte {
 
     private const val FLAECHE_H = 430f
 
-    // Zeichnet die Kacheln; liefert die Kacheln ohne Beschriftung, die groesste zuerst
+    // Draws the tiles; returns the tiles without a label, the largest first
     private fun flaecheZeichnen(l: Leinwand, d: HeatBild, de: Boolean, fy: Float): List<HeatKachel> {
         val unbeschriftet = ArrayList<HeatKachel>()
         val summe = (d.bezug ?: d.kacheln.sumOf { it.gewicht }).coerceAtLeast(1e-9)
@@ -539,7 +539,7 @@ object BildExporte {
             var kopfH = 0f
             if (d.gruppiert) {
                 l.rechteck(r.x, r.y, r.w, r.h, 0x2B2F36)
-                // Der Kopf der Gruppe bricht an Wortgrenzen um (bis zu drei Zeilen), wenn er nicht in eine Zeile passt; nie abgeschnitten
+                // The group header wraps at word boundaries (up to three lines) if it does not fit on one line; never cut off
                 val kopfZeilen = if (titel.isBlank()) emptyList() else ExportSchrift.umbrechen(ExportSchrift.bereinigen(titel).replace(" & ", " &\u00A0"), 6.8f, true, (r.w - 6f).coerceAtLeast(1f))
                 val passt = kopfZeilen.isNotEmpty() && kopfZeilen.size <= 3 && kopfZeilen.all { ExportSchrift.breite(it, 6.8f, true) + 6f <= r.w } && r.h > kopfZeilen.size * 8.5f + 14f
                 if (passt) { kopfZeilen.forEachIndexed { i, z -> l.text(r.x + 3f, r.y + 2.5f + i * 8.5f, z, 6.8f, 0xFFFFFF, true) }; kopfH = kopfZeilen.size * 8.5f + 2.5f }
@@ -557,12 +557,12 @@ object BildExporte {
         return unbeschriftet.sortedByDescending { it.gewicht }
     }
 
-    // Zeilen unter der Legende: Kacheln, die in der Flaeche keinen Platz fuer Text haben (Kuerzel oder Name und Prozent), hoechstens 24
+    // Lines below the legend: tiles that have no room for text in the area (symbol or name and percentage), at most 24
     private fun ohneBeschriftung(liste: List<HeatKachel>, de: Boolean, stellen: Int): List<String> {
         val ohneText = liste.filter { it.aenderung != null }
         if (ohneText.isEmpty()) return emptyList()
         val teile = ohneText.take(24).map { k ->
-            // Der Name steht vor dem Kuerzel (ein Kuerzel wie MU oder KO erkennt nicht jeder)
+            // The name comes before the symbol (not everyone recognizes a symbol like MU or KO)
             val name = ExportSchrift.bereinigen(kurzName(k.name).takeIf { it.isNotBlank() } ?: k.symbol.substringBefore('.'))
             name + " " + ExportFormat.prozent(k.aenderung ?: 0.0, stellen, de, true)
         }
@@ -572,7 +572,7 @@ object BildExporte {
     }
 
     fun heatmap(d: HeatBild, de: Boolean): ExportSeite {
-        // Erster Durchlauf auf einer Hilfsleinwand: welche Kacheln bleiben ohne Text, daraus die Hoehe
+        // First pass on an auxiliary canvas: which tiles stay without text, and from that the height
         val ohne = if (d.kacheln.isEmpty()) emptyList() else ohneBeschriftung(flaecheZeichnen(Leinwand(), d, de, 0f), de, d.stellen)
         val mitUnbekannt = d.kacheln.any { it.aenderung == null }
         val hoehe = 100f + nameZusatz(d.titel) + FLAECHE_H + 46f + FUSS_HOEHE + (if (d.quelle.isNotBlank()) 11f else 0f) +
@@ -587,17 +587,17 @@ object BildExporte {
             val bs = l.text(RAND + 12f, oben, t(de, "heat.steigen", steigen.toString()), 8.5f, ExportFarbe.GRUEN, true)
             l.dreieck(RAND + 12f + bs + 18f, oben + 5f, 7f, false, ExportFarbe.ROT)
             val bf = l.text(RAND + 12f + bs + 26f, oben, t(de, "heat.fallen", fallen.toString()), 8.5f, ExportFarbe.ROT, true)
-            // Zaehlung gegen die Zahl der Werte der Quelle, wenn Werte fehlen
+            // Count against the number of values of the source when values are missing
             val gesamt = d.gesamt
             var zx = RAND + 12f + bs + 26f + bf + 16f
-            // Unveraenderte (genau 0,0 %) sind weder steigend noch fallend gezaehlt: eigene Zahl, damit die Summe aufgeht
+            // Unchanged ones (exactly 0,0 %) are counted neither as rising nor falling: own number so the sum adds up
             if (gleich > 0) zx += l.text(zx, oben, t2(de, "heat.gleich", gleich.toString()), 8.5f, ExportFarbe.GRAU) + 16f
-            // "x von y mit Kurs": immer gegen die Zahl der Werte der Quelle, auch bei vollstaendiger Auswahl nur wenn Werte fehlen
+            // "x von y mit Kurs" (x of y with price): always against the number of values of the source, even with a complete selection only if values are missing
             if (gesamt != null && mitKurs < gesamt) l.text(zx, oben, t2(de, "heat.zaehlung", mitKurs.toString(), gesamt.toString()), 8.5f, ExportFarbe.GRAU)
             val fy = oben + 18f
             if (d.kacheln.isEmpty()) { l.text(RAND, fy + 10f, t(de, "heat.leer"), 9f, ExportFarbe.GRAU); return@rahmen }
             flaecheZeichnen(l, d, de, fy)
-            // Legende: Farbskala mit Prozentwerten; die Endstufen gelten fuer alles darueber
+            // Legend: color scale with percentage values; the end levels apply to everything beyond
             var ly = fy + FLAECHE_H + 14f
             val stufen = listOf(-1.0, -2.0 / 3, -1.0 / 3, 0.0, 1.0 / 3, 2.0 / 3, 1.0).map { it * d.voll }
             val bw = (INNEN - 6 * 6f) / 7f
@@ -619,35 +619,35 @@ object BildExporte {
         }
     }
 
-    // Rechtsformen und Zusaetze, die ein Kurzname weglaesst
+    // Legal forms and additions that a short name omits
     private val NAMENSENDE = setOf(
         "inc", "corp", "corporation", "co", "ltd", "limited", "plc", "ag", "se", "sa", "nv", "llc", "lp", "spa", "ab", "oyj", "asa", "kk", "bhd",
         "tbk", "holdings", "holding", "group", "company", "ordinary", "shares", "class", "a", "b", "c", "ads", "adr",
     )
 
-    // Name ohne Rechtsform ("Samsung Electronics Co., Ltd" wird "Samsung Electronics"); ein ganzes Wort wird nie gekuerzt
+    // Name without legal form ("Samsung Electronics Co., Ltd" becomes "Samsung Electronics"); a whole word is never shortened
     internal fun kurzName(name: String): String {
         val teile = name.trim().split(' ').filter { it.isNotEmpty() }.toMutableList()
         while (teile.size > 1 && teile.last().trim(',', '.').lowercase() in NAMENSENDE) teile.removeAt(teile.size - 1)
-        // "Deere & Company": das "&" bleibt nicht allein am Ende stehen; ein vorangestelltes "The" entfaellt
+        // "Deere & Company": the "&" does not stay alone at the end; a leading "The" is dropped
         while (teile.size > 1 && teile.last() in setOf("&", "and")) teile.removeAt(teile.size - 1)
         if (teile.size > 1 && teile.first().equals("the", ignoreCase = true)) teile.removeAt(0)
         return teile.joinToString(" ").trimEnd(',', '.').ifBlank { name }
     }
 
-    // Kuerzel gelten nur als Beschriftung, wenn ein Laie sie versteht: Zahlenkuerzel ("005930") und Kuerzel mit ein oder zwei
-    // Zeichen ("T", "DE") ersetzt der Name der Firma, soweit er ganz in die Kachel passt
+    // Symbols only count as a label if a layperson understands them: numeric symbols ("005930") and symbols with one or two
+    // characters ("T", "DE") are replaced by the company name, as far as it fits entirely into the tile
     private fun kuerzelGenuegt(k: String): Boolean = k.length >= 3 && !k.all { it.isDigit() } && k.none { it == '-' || it == '=' || it == '^' }
 
-    // Name oder Kuerzel, Prozent und gegebenenfalls Anteil, nur wo sie ganz hineinpassen; liefert, ob etwas gezeichnet wurde
+    // Name or symbol, percentage and possibly share, only where they fit entirely; returns whether something was drawn
     private fun kachelText(l: Leinwand, q: Treemap.Rechteck, m: HeatKachel, fuell: Int, de: Boolean, anteil: Double, anteilAnzeigen: Boolean, namenZuerst: Boolean, stellen: Int): Boolean {
         val farbe = heatTextFarbe(fuell)
         val kuerzel = ExportSchrift.bereinigen(m.symbol.substringBefore('.').ifBlank { m.name })
-        // Der Name steht vor dem Kuerzel, solange er in lesbarer Groesse hineinpasst; ein Kuerzel nur, wo es ein Laie versteht
+        // The name comes before the symbol as long as it fits at a readable size; a symbol only where a layperson understands it
         val namen = listOf(ExportSchrift.bereinigen(kurzName(m.name)), ExportSchrift.bereinigen(m.name)).filter { it.isNotBlank() }.distinct()
         val kuerzelListe = if (namenZuerst) listOf(ExportSchrift.bereinigen(m.symbol)).filter { it.isNotBlank() }
             else if (kuerzelGenuegt(kuerzel) || m.symbol.isBlank()) listOf(kuerzel) else emptyList()
-        // Mindestschrift 7,5 (Prozentzeile 85 Prozent davon): was nicht lesbar hineinpasst, steht in der Liste unter der Legende
+        // Minimum font size 7.5 (percentage line 85 percent of that): what does not fit legibly is in the list below the legend
         val versuche = listOf(namen to 11f, namen to 9f, kuerzelListe to 11f, kuerzelListe to 9f, namen to 7.5f, kuerzelListe to 7.5f)
         val unten = ArrayList<String>()
         m.aenderung?.let { unten += ExportFormat.prozent(it, stellen, de, true) }

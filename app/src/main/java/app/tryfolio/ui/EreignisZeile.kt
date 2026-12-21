@@ -26,9 +26,9 @@ import app.tryfolio.engine.Bewertungsblick
 import app.tryfolio.i18n.S
 import app.tryfolio.ui.umbruch.Text
 
-// Terminzeile unter "Ereignisse": Datumsfeld, Titel mit Zeile darunter, rechts Ampel mit Abweichung, Glocke, Pfeil.
-// Der Titel bricht nie mitten im Wort: Reicht die Breite neben dem Wert rechts nicht fuer das laengste Wort des Titels
-// (grosse Schrift), steht der Wert mit der Ampel unter dem Titel statt rechts.
+// Date row under "Ereignisse" (Events): date box, title with a line below, on the right traffic light with deviation, bell, arrow.
+// The title never breaks in the middle of a word: if the width next to the value on the right is not enough for the longest word of
+// the title (large font), the value with the traffic light goes below the title instead of on the right.
 @Composable
 internal fun EreignisZeile(
     title: String, ts: Long, subtitle: String?, onClick: (() -> Unit)?,

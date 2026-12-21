@@ -34,15 +34,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Laeufe der Sammelstelle, die weiterlaufen, wenn die Seite geschlossen wird.
+// Runs of the collection point that continue when the page is closed.
 private object AnstossenLauf {
     val kongress = MutableStateFlow<Float?>(null)
     val radar = MutableStateFlow<Float?>(null)
     val rueckblick = MutableStateFlow(false)
 }
 
-// Sammelstelle fuer alles, was die Person selbst anstossen muss: vollstaendig laden, Dateien einlesen, Quellen nur im
-// Browser. Jede Zeile ruft dieselbe Funktion auf wie die urspruengliche Stelle in der App.
+// Collection point for everything the person has to trigger themselves: load completely, read in files, sources only in the
+// browser. Each row calls the same function as the original spot in the app.
 @Composable
 fun AnstossenScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
     val scope = rememberCoroutineScope()
@@ -66,11 +66,11 @@ fun AnstossenScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
         comex = withContext(Dispatchers.Default) { state.comexLagerStand() }
     }
 
-    // Selbst heruntergeladene Registerdaten uebernehmen, wie unter Profil, Erweitert
+    // Take over self-downloaded register data, as under Profile, Advanced
     val registerImport = rememberOeffnenRoh { _, daten ->
         scope.launch { state.showToast(if (daten == null) S.imUnbekannt else state.registerImport(daten)) }
     }
-    // Lagerdatei der LME oder COMEX einlesen; die Art erkennt die App am Inhalt
+    // Read in an LME or COMEX stock file; the app recognises the type by the content
     val lagerEinlesen = rememberOeffnenRoh { _, daten ->
         scope.launch {
             val art = if (daten == null) LagerDatei.Art.KEINE else withContext(Dispatchers.Default) { LagerDatei.einlesen(daten, state.lmeLager, state.comexLager).art }
@@ -117,7 +117,7 @@ fun AnstossenScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
     fun tippen(e: Anstossen.Eintrag) {
         if (stand(e) is Anstossen.Stand.Laeuft) return
         when (e) {
-            // Jeder Tipp bekommt eine Antwort: Meldung bei nichts zu tun, bei Fehler und bei Erfolg (910, 911)
+            // Every tap gets an answer: message when there is nothing to do, on error and on success (910, 911)
             Anstossen.Eintrag.MELDUNGEN -> if (stand(e) == Anstossen.Stand.Alle) state.showToast(app.tryfolio.i18n.Runde8aTexte.t("an.alle")) else state.alleMeldungenStarten()
             Anstossen.Eintrag.KONGRESS -> state.hintergrundScope.launch(Dispatchers.Default) {
                 AnstossenLauf.kongress.value = 0f

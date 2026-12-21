@@ -30,9 +30,9 @@ import app.tryfolio.engine.KlammerUmbruch
 import java.util.LinkedHashMap
 import androidx.compose.material3.Text as M3Text
 
-// Text mit Umbruch vor Klammern (0.85): Läuft eine Klammergruppe über zwei Zeilen und passt ganz in eine Zeile,
-// bricht die Zeile vor der öffnenden Klammer um. Sonst gleicht dieses Text dem von Material 3 (gleiche Parameter).
-// Greift nur bei softWrap, mehr als einer Zeile und einem "(" im Text.
+// Text with a break before parentheses (0.85): if a parenthesized group runs over two lines and fits entirely on one line,
+// the line breaks before the opening parenthesis. Otherwise this Text matches that of Material 3 (same parameters).
+// Only takes effect with softWrap, more than one line and a "(" in the text.
 
 @Composable
 @ComposableTarget("androidx.compose.ui.UiComposable")
@@ -135,8 +135,8 @@ private fun KlammerKern(
     }
 }
 
-// Gleiche Länge, nur Leerzeichen werden zu Zeilenumbrüchen: Die Bereiche aller Annotationen bleiben gültig. Übernommen werden
-// Spans, Absatzstile, Zeichenketten-Annotationen (dazu gehört die Kennung des Inline-Inhalts aus appendInlineContent) und Links.
+// Same length, only spaces become line breaks: the ranges of all annotations stay valid. Carried over are
+// spans, paragraph styles, string annotations (which include the ID of the inline content from appendInlineContent) and links.
 internal fun umbrochen(text: AnnotatedString, stellen: List<Int>): AnnotatedString {
     if (stellen.isEmpty()) return text
     val neu = KlammerUmbruch.ersetze(text.text, stellen)
@@ -156,7 +156,7 @@ internal fun umbrochen(text: AnnotatedString, stellen: List<Int>): AnnotatedStri
 
 private data class KlammerSchluessel(val teile: List<Any?>)
 
-// Gemerkte Entscheidungen je Text, Schrift und Breite, damit beim Rollen nichts flackert oder springt.
+// Remembered decisions per text, font and width, so that nothing flickers or jumps while scrolling.
 private object KlammerMerker {
     private val speicher = object : LinkedHashMap<Pair<KlammerSchluessel, Int>, List<Int>>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<KlammerSchluessel, Int>, List<Int>>?) = size > 800
@@ -184,13 +184,13 @@ private class KlammerZustand(val schluessel: KlammerSchluessel) {
     private var gesperrt = false
 
     init {
-        // Beim Wiedereinblenden (Rollen) gleich mit der zuletzt gültigen Entscheidung beginnen
+        // When reappearing (scrolling), start right away with the last valid decision
         KlammerMerker.letzte(schluessel)?.let { stellen = it.second; breite = it.first }
     }
 
     private fun setze(neu: List<Int>) {
         if (neu == stellen) return
-        // Sicherung gegen Hin und Her, falls ein Elternelement mit wechselnden Breiten misst
+        // Safeguard against going back and forth, in case a parent element measures with changing widths
         if (++wechsel > 12) { gesperrt = true; stellen = emptyList() } else stellen = neu
     }
 
@@ -205,7 +205,7 @@ private class KlammerZustand(val schluessel: KlammerSchluessel) {
         val w = r.layoutInput.constraints.maxWidth
         if (w <= 0 || w >= Constraints.Infinity) return
         val erwartet = KlammerUmbruch.ersetze(original, stellen)
-        // Layout des vorigen Textes: abwarten
+        // Layout of the previous text: wait
         if (r.layoutInput.text.text != erwartet) return
         val bekannt = KlammerMerker.holen(schluessel, w)
         if (bekannt != null) {
@@ -230,7 +230,7 @@ private class KlammerZustand(val schluessel: KlammerSchluessel) {
                 return
             }
         } else if (r.hasVisualOverflow) {
-            // Gekürzter Text bleibt, wie er ist
+            // Truncated text stays as it is
             if (stellen.isNotEmpty()) { setze(emptyList()); return }
             abschliessen(w)
             return
@@ -247,7 +247,7 @@ private class KlammerZustand(val schluessel: KlammerSchluessel) {
         setze(stellen + s)
     }
 
-    // Breite eines Leerzeichens mitten in einer Zeile; ohne solches 0
+    // Width of a space in the middle of a line; 0 without one
     private fun leerBreite(r: TextLayoutResult, text: String, zeilen: List<KlammerUmbruch.Zeile>): Float {
         for (k in zeilen.indices) {
             val z = zeilen[k]

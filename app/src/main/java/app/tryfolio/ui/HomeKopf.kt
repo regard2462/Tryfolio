@@ -14,9 +14,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.S
 
-// Depotwert mit Veraenderung und Zeile darunter, oben auf der Startseite (aus HomeScreen herausgeloest, damit die Bildtests
-// den Kopf ohne AppState mit festen Daten zeigen koennen; Aussehen und Verhalten unveraendert).
-// wertModifier: etwa der Waehrungswechsel per langem Druck, er haengt am Depotwert.
+// Portfolio value with change and line below, at the top of the home page (extracted from HomeScreen so that the image tests
+// can show the header without AppState with fixed data; appearance and behavior unchanged).
+// wertModifier: for instance the currency switch via long press, it is attached to the portfolio value.
 @Composable
 internal fun DepotKopfWert(
     wertText: String,
@@ -26,7 +26,7 @@ internal fun DepotKopfWert(
     tippbar: Boolean,
     untertitel: String,
     wertModifier: Modifier = Modifier,
-    // Inhalt über dem Depotwert (etwa der Name des aktiven Depots)
+    // Content above the portfolio value (for instance the name of the active portfolio)
     oben: @Composable () -> Unit = {},
     onWechsel: () -> Unit,
 ) {

@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Zulieferer rueckwaerts: Datei netz/zulieferer.json (Parser), strenger Abgleich des Kundennamens, Kanten samt Link auf die
-// Einreichung, Rueckwaerts und Vorwaerts, Mehrdeutiges faellt weg, Zwischenspeicher (Schreiben und Lesen), eingebaute Datei.
+// Suppliers in reverse: file netz/zulieferer.json (parser), strict matching of the customer name, edges with a link to the
+// filing, backwards and forwards, ambiguous ones drop out, cache (writing and reading), built-in file.
 class Fassung094ZuliefererTest {
 
     private val text = """
@@ -44,10 +44,10 @@ class Fassung094ZuliefererTest {
 
     @Test fun parserNimmtNurGanzeZeilen() {
         assertEquals("2026-11-14", daten.stand)
-        // Gueltig: 7 Zeilen; ohne Anteil, mit falscher CIK, falscher Einreichung, falschem Datum, kein Array und zu kurz fallen weg
+        // Valid: 7 rows; without share, with wrong CIK, wrong filing, wrong date, no array and too short drop out
         assertEquals(7, daten.zeilen.size)
         val z = daten.zeilen.first()
-        // Nullen vorn zaehlen nicht
+        // Leading zeros do not count
         assertEquals("1000001", z.cik)
         assertEquals("SUPPLIER ONE CORP /DE/", z.name)
         assertEquals("SUP1", z.symbol)
@@ -65,20 +65,20 @@ class Fassung094ZuliefererTest {
         assertNull(NetzZulieferer.lesen("[]"))
     }
 
-    // ------------------------------------------------------------ Abgleich der Namen
+    // ------------------------------------------------------------ matching of the names
 
     @Test fun schluesselIstDerVolleNormierteNameOhneLeerzeichen() {
         assertEquals("apple", NetzZulieferer.schluessel("Apple Inc"))
         assertEquals("apple", NetzZulieferer.schluessel("Apple Inc."))
         assertEquals("homedepot", NetzZulieferer.schluessel("Home Depot Inc"))
-        // Nur ein allgemeines Wort: kein Schluessel
+        // Only a generic word: no key
         assertEquals("", NetzZulieferer.schluessel("Holdings Inc"))
-        // Namensgruppen
+        // Name groups
         assertEquals(NetzZulieferer.schluessel("Alphabet Inc"), NetzZulieferer.schluessel("Google LLC"))
         assertEquals(NetzZulieferer.schluessel("Walmart Inc."), NetzZulieferer.schluessel("Wal Mart Stores Inc"))
         assertEquals(NetzZulieferer.schluessel("Hon Hai Precision Industry Co Ltd"), NetzZulieferer.schluessel("Foxconn Technology Group"))
         assertEquals(NetzZulieferer.schluessel("AT&T Inc"), NetzZulieferer.schluessel("ATT Inc"))
-        // Teilwoerter gleichen nie ab
+        // Partial words never match
         assertTrue(NetzZulieferer.schluessel("Apple Hospitality REIT") != NetzZulieferer.schluessel("Apple Inc"))
         assertTrue(NetzZulieferer.schluessel("Samsung") == NetzZulieferer.schluessel("Samsung Electronics Co Ltd"))
     }
@@ -90,11 +90,11 @@ class Fassung094ZuliefererTest {
         assertEquals(setOf("apple"), NetzZulieferer.schluesselVon("Apple Inc."))
     }
 
-    // ------------------------------------------------------------ Kanten rueckwaerts
+    // ------------------------------------------------------------ edges in reverse
 
     @Test fun zuliefererNennenDieFirmaAlsKunden() {
         val z = NetzAuto.zulieferer(aapl, daten, katalog, graph(aapl, sup1))
-        // Je Zulieferer die juengste Meldung: SUP1 (22 %), Chipmaker (9,5 %), ein Zulieferer ohne Kuerzel (12 %)
+        // Per supplier the latest report: SUP1 (22 %), Chipmaker (9.5 %), a supplier without ticker (12 %)
         assertEquals(3, z.kanten.size)
         val k1 = z.kanten.first { it.von == "SUP1" }
         assertEquals("AAPL", k1.nach)
@@ -111,7 +111,7 @@ class Fassung094ZuliefererTest {
         assertTrue(Netz.einzeldokument(k1.quelle.url))
         assertEquals("Anteil am Umsatz von Supplier One laut dessen Jahresbericht 2025.", k1.hinweis)
         assertEquals("Share of Supplier One's revenue per its annual report 2025.", k1.hinweisEn)
-        // Der bekannte Zulieferer ist schon im Netz, die beiden anderen kommen als Knoten dazu
+        // The known supplier is already in the network, the other two are added as nodes
         assertEquals(setOf("CHIP", "cik:1000003"), z.knoten.map { it.id }.toSet())
         val chip = z.knoten.first { it.id == "CHIP" }
         assertEquals("Chipmaker Holdings Inc", chip.name)
@@ -120,7 +120,7 @@ class Fassung094ZuliefererTest {
         val ohne = z.knoten.first { it.id == "cik:1000003" }
         assertEquals("No Symbol", ohne.name)
         assertTrue(ohne.symbole.isEmpty())
-        // Reihenfolge der Kanten: groesster Anteil zuerst
+        // Order of the edges: largest share first
         assertEquals(listOf(22.0, 12.0, 9.5), z.kanten.map { it.umfang!!.wert })
     }
 
@@ -133,10 +133,10 @@ class Fassung094ZuliefererTest {
     }
 
     @Test fun mehrdeutigerNameBleibtWeg() {
-        // Zwei Katalogfirmen heissen "Delta" (Corp und Ltd): der Kunde "Delta Corp" ist nicht eindeutig
+        // Two catalog companies are called "Delta" (Corp and Ltd): the customer "Delta Corp" is not unambiguous
         val delta = Netz.Knoten("DLT1", Netz.Typ.FIRMA, "Delta Corp", symbole = listOf("DLT1"))
         assertTrue(NetzAuto.zulieferer(delta, daten, katalog, graph(delta)).leer)
-        // Ohne die zweite Firma im Katalog ist er eindeutig
+        // Without the second company in the catalog it is unambiguous
         val eindeutig = katalog.filter { it.second != "DLT2" }
         assertEquals(1, NetzAuto.zulieferer(delta, daten, eindeutig, graph(delta)).kanten.size)
     }
@@ -158,21 +158,21 @@ class Fassung094ZuliefererTest {
     @Test fun firmaOhneMeldungenBleibtLeer() {
         val x = Netz.Knoten("ZZZ", Netz.Typ.FIRMA, "Zeta Zero", symbole = listOf("ZZZ"))
         assertTrue(NetzAuto.zulieferer(x, daten, katalog, graph(x)).leer)
-        // Personen und Staaten bekommen nie Zulieferer
+        // People and states never get suppliers
         val p = Netz.Knoten("P", Netz.Typ.PERSON, "Apple Inc")
         assertTrue(NetzAuto.zulieferer(p, daten, katalog, graph(p)).leer)
     }
 
     @Test fun derZuliefererSelbstBekommtSeineKundenVorwaerts() {
         val z = NetzAuto.zulieferer(sup1, daten, katalog, graph(sup1))
-        // Apple (Meldung 2025 vor 2024): eine Kante von SUP1 zu einem neuen Knoten, Anteil 22 %
+        // Apple (report 2025 before 2024): one edge from SUP1 to a new node, share 22 %
         assertEquals(1, z.kanten.size)
         val k = z.kanten.single()
         assertEquals("SUP1", k.von)
         assertEquals("name:apple", k.nach)
         assertEquals(22.0, k.umfang!!.wert, 1e-9)
         assertEquals("sec:SUP1:name:apple", k.id)
-        // Mit Apple im Netz zeigt die Kante auf den bekannten Knoten (gleiche Kennung wie die Kante aus dem eigenen Bericht)
+        // With Apple in the network the edge points to the known node (same ID as the edge from its own report)
         val z2 = NetzAuto.zulieferer(sup1, daten, katalog, graph(sup1, aapl))
         assertEquals("AAPL", z2.kanten.single().nach)
         assertTrue(z2.knoten.isEmpty())
@@ -183,12 +183,12 @@ class Fassung094ZuliefererTest {
         val g = graph(aapl, sup1).mit(z.knoten, z.kanten)
         assertEquals(3, g.zulieferer("AAPL").size)
         assertEquals(1, g.abnehmer("SUP1").size)
-        // Ein zweites Mal hinzugefuegt: keine Doppelten
+        // Added a second time: no duplicates
         val g2 = g.mit(z.knoten, z.kanten)
         assertEquals(3, g2.zulieferer("AAPL").size)
     }
 
-    // ------------------------------------------------------------ Zwischenspeicher: Schreiben und Rueckgelesen durch NetzAuto.lesen
+    // ------------------------------------------------------------ cache: written and read back by NetzAuto.lesen
 
     @Test fun kantenUeberstehenDasRuecklesen() {
         val g = graph(aapl, sup1)
@@ -212,13 +212,13 @@ class Fassung094ZuliefererTest {
             assertEquals(k.hinweisEn, r.hinweisEn)
             assertEquals(Netz.Herkunft.GEMELDET, r.herkunft)
         }
-        // Der Zulieferer mit Kuerzel behaelt Kuerzel und CIK
+        // The supplier with a ticker keeps ticker and CIK
         val chip = zurueck.knoten.first { it.id == "CHIP" }
         assertEquals(listOf("CHIP"), chip.symbole)
         assertEquals("1000002", chip.cik)
     }
 
-    // ------------------------------------------------------------ Texte, Datei und Alterung
+    // ------------------------------------------------------------ texts, file and aging
 
     @Test fun hinweisTextHatBeideSprachen() {
         assertTrue(NetzTexte.schluessel(true).contains("hinweis.kunde"))
@@ -234,7 +234,7 @@ class Fassung094ZuliefererTest {
         d!!
         assertTrue(roh.toByteArray().size < Datenbuendel.MAX_DATEI)
         assertTrue(d.zeilen.size >= 100)
-        // Stand ist ein Datum, jede Zeile hat Anteil, Stichtag und Einreichung (der Link zeigt auf ein einzelnes Dokument)
+        // Stand is a date, every row has share, reference date and filing (the link points to a single document)
         assertTrue(Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").matches(d.stand))
         for (z in d.zeilen) {
             assertTrue(z.prozent in 1.0..100.0)
@@ -243,7 +243,7 @@ class Fassung094ZuliefererTest {
             assertTrue(z.form in setOf("10-K", "20-F", "40-F"))
             assertTrue(NetzZulieferer.schluessel(z.kunde).isNotEmpty())
         }
-        // Kein Zulieferer nennt sich selbst als Kunden
+        // No supplier names itself as customer
         assertTrue(d.zeilen.none { NetzZulieferer.schluessel(it.kunde) == NetzZulieferer.schluessel(it.name) })
     }
 

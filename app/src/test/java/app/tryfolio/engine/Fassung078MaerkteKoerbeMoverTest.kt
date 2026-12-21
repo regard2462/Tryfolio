@@ -5,7 +5,7 @@ import app.tryfolio.data.Quote
 import org.junit.Assert.*
 import org.junit.Test
 
-// Maerkte: Themenkoerbe, Beitrag zum Index, Mover, Art der Schlagzeile, Sektortabelle, Reddit, erster Handelstag
+// Markets: theme baskets, contribution to the index, movers, type of headline, sector table, Reddit, first trading day
 class Fassung078MaerkteKoerbeMoverTest {
     @Test
     fun korbMedianBreiteUndGroessterMover() {
@@ -101,7 +101,7 @@ class Fassung078MaerkteKoerbeMoverTest {
         assertTrue(NachrichtArt.Art.UEBERNAHME in NachrichtArt.arten("Konzern kündigt Übernahme an"))
         assertTrue(NachrichtArt.Art.KAPITAL in NachrichtArt.arten("Bayer beschließt Aktienrückkauf"))
         assertTrue(NachrichtArt.Art.ZULASSUNG in NachrichtArt.arten("EU erteilt Zulassung für Impfstoff"))
-        // 0.77: Rekordgewinn zaehlt als Zahlen, ein Produkt-Upgrade nicht als Analystenstimme
+        // 0.77: record profit counts as earnings, a product upgrade not as an analyst rating
         assertTrue(NachrichtArt.Art.ZAHLEN in NachrichtArt.arten("Energietechnik: 4,1 Milliarden Euro: Rekordgewinn bei Siemens Energy"))
         assertTrue(NachrichtArt.Art.ZAHLEN in NachrichtArt.arten("Taisei Earnings Up In H1; Raises FY26 Guidance"))
         assertTrue(NachrichtArt.Art.ANALYST !in NachrichtArt.arten("Rivian's Vans Got a Serious Upgrade. Could Another Major Fleet Deal Finally Follow?"))
@@ -136,7 +136,7 @@ class Fassung078MaerkteKoerbeMoverTest {
 
     @Test
     fun redditAenderungZurVorperiode() {
-        // 20 Tage Verlauf, Zeitraum 7 Tage: vorher 7 mal 2, jetzt 7 mal 3
+        // 20 days of history, period 7 days: before 7 times 2, now 7 times 3
         val a = archiv(*(1L..20L).map { it to (if (it > 13L) 3 else 2) }.toTypedArray())
         assertEquals(50.0, RedditVorperiode.aenderung(a, "q", "AAA", 7, 20)!!, 1e-9)
     }
@@ -159,7 +159,7 @@ class Fassung078MaerkteKoerbeMoverTest {
         assertEquals(20.0, ErsterTag.ergebnis(k, tag, 10.0)!!, 1e-9)
         assertNull(ErsterTag.ergebnis(k, tag, null))
         assertNull(ErsterTag.ergebnis(emptyList(), tag, 10.0))
-        // Erster Kurs erst Tage nach dem Handelsbeginn: der Tag fehlt
+        // First price only days after the start of trading: the day is missing
         assertNull(ErsterTag.ergebnis(listOf(Candle((tag + 9) * ms, 1.0, 1.0, 1.0, 1.0)), tag, 10.0))
     }
 }

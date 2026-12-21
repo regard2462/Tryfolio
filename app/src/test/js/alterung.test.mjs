@@ -1,5 +1,5 @@
-// Finanzwissen: Jahreswerte, Steuerwerte aus der App und Rechtsstand mit vorgestellter Uhr (ein, drei, fuenf Jahre).
-// Aufruf: node --test app/src/test/js/alterung.test.mjs  (vom Wurzelordner des Projekts)
+// Finanzwissen: annual values, tax values from the app and legal status with the clock set forward (one, three, five years).
+// Invocation: node --test app/src/test/js/alterung.test.mjs  (from the project root folder)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ const wurzel = path.join(hier, '..', '..', 'main', 'assets', 'finanzwissen');
 const quelle = fs.readFileSync(path.join(wurzel, 'js', 'rechner.js'), 'utf8');
 const steuerwerte = JSON.parse(fs.readFileSync(path.join(hier, '..', '..', 'main', 'assets', 'steuerwerte.json'), 'utf8'));
 
-// Jede Pruefung bekommt ein frisches R (eigener Kontext), damit eingemischte Werte nicht durchsickern
+// Each test gets a fresh R (its own context) so that mixed-in values do not leak through
 function frisch(extra) {
   const ctx = vm.createContext(Object.assign({}, extra || {}));
   ctx.window = ctx;
@@ -22,7 +22,7 @@ function frisch(extra) {
 const json = (x) => JSON.parse(JSON.stringify(x));
 function am(R, tag) { R.heute = () => new Date(tag + 'T12:00:00Z'); return R; }
 
-// Der bisherige Aufbau mit festen Zonen 2 bis 5 (Fassung 0.74), als Vergleich fuer den Tarif 2026
+// The previous structure with fixed zones 2 to 5 (version 0.74), as a comparison for the 2026 tariff
 function alt2026(zvE) {
   const x = Math.floor(zvE);
   if (x <= 12348) return 0;
@@ -68,7 +68,7 @@ test('Tarif als Zonenliste gibt fuer 2026 genau die bisherigen Werte', () => {
   const t = R.TARIFE[2026];
   for (let x = -100; x <= 400000; x += 7) assert.equal(R.einkommensteuer(x, t), alt2026(x), 'zvE ' + x);
   for (const x of [12348, 12349, 17799, 17800, 69878, 69879, 277825, 277826, 1e6, 12348.99]) assert.equal(R.einkommensteuer(x, t), alt2026(x), 'zvE ' + x);
-  // Tabellenwerte Grundtabelle 2026
+  // Table values of the 2026 basic table
   assert.equal(R.einkommensteuer(12348, t), 0);
   assert.equal(R.einkommensteuer(45000, t), 8835);
   assert.ok(R.tarifGueltig(t.zonen));
@@ -88,7 +88,7 @@ test('Rechtsstand meldet sich ab dem 1. Januar des Folgejahres', () => {
   assert.equal(R.rechtsstandAlt('2026-09-01'), false);
   assert.equal(R.rechtsstandAlt('kaputt'), false);
   assert.equal(R.rechtsstandAlt(''), false);
-  // Volle Monate bleiben fuer andere Zwecke
+  // Full months remain for other purposes
   am(R, '2027-09-01');
   assert.equal(R.monateSeit('2026-09-01'), 12);
 });
@@ -98,7 +98,7 @@ test('steuerwerte.json der App passt zu den eingebauten Werten', () => {
   const vorher = json({ werte: R.WERTE, tarife: R.TARIFE });
   assert.ok(R.steuerwerteEinmischen(steuerwerte) > 0);
   assert.deepEqual(json({ werte: R.WERTE, tarife: R.TARIFE }), vorher);
-  // Und umgekehrt: jedes Feld der Datei steht so auch eingebaut im Rechner
+  // And conversely: every field of the file is also built into the calculator like this
   for (const [j, e] of Object.entries(steuerwerte.jahre)) {
     for (const [f, v] of Object.entries(e)) {
       if (f === 'tarif') assert.deepEqual(json(R.TARIFE[j].zonen), v, j);
@@ -118,14 +118,14 @@ test('ein Jahr ohne Basiszins nimmt den des Vorjahrs und ist geschaetzt, nie 0',
   assert.equal(p.paar, 2200);
   assert.equal(p.geschaetzt, false);
   assert.equal(R.STEUER.pauschbetrag, 1100);
-  // Tarif 2027 fehlt: der von 2026, geschaetzt
+  // 2027 tariff is missing: that of 2026, estimated
   assert.equal(R.tarifFuer(2027).jahr, 2026);
   assert.equal(R.tarifFuer(2027).geschaetzt, true);
 });
 
 test('ein Tarif mit weiteren Stufen bis 47 Prozent passt in die Zonenliste', () => {
   const R = am(frisch(), '2028-06-01');
-  // Erfundene Werte, nur fuer den Aufbau
+  // Made-up values, only for the structure
   const zonen = [{ bis: 13000 }, { bis: 18000, ab: 13000, a: 900, b: 1400 }, { bis: 70000, ab: 18000, a: 170, b: 2400, c: 1000 },
     { bis: 200000, satz: 0.42, abzug: 11000 }, { bis: 280000, satz: 0.45, abzug: 17000 }, { satz: 0.47, abzug: 22600 }];
   assert.ok(R.steuerwerteEinmischen({ jahre: { 2028: { tarif: zonen, grundfreibetrag: 13000, soliFreigrenze: 21000, soliFreigrenzePaar: 42000 } } }) >= 4);
@@ -134,9 +134,9 @@ test('ein Tarif mit weiteren Stufen bis 47 Prozent passt in die Zonenliste', () 
   assert.equal(R.einkommensteuer(300000), Math.floor(0.47 * 300000 - 22600));
   assert.equal(R.einkommensteuer(250000), Math.floor(0.45 * 250000 - 17000));
   assert.equal(R.einkommensteuer(13000), 0);
-  // 2026 rechnet weiter mit dem Tarif 2026
+  // 2026 keeps calculating with the 2026 tariff
   assert.equal(R.einkommensteuer(45000, R.tarifFuer(2026).tarif), 8835);
-  // Soli-Freigrenze des Jahres
+  // Soli exemption threshold of the year
   assert.equal(R.soli(21000, false), 0);
   assert.ok(R.soli(21000, false, 2026) > 0);
   assert.equal(R.soli(42000, true), 0);
@@ -176,7 +176,7 @@ test('Laden der Datei: ohne fetch, bei Fehler und mit Datei', async () => {
   am(gut, '2027-02-01');
   assert.equal(gut.basiszinsFuer(2027).wert, 2.9);
   assert.equal(gut.basiszinsFuer(2027).geschaetzt, false);
-  // Einmal je Start
+  // Once per start
   assert.equal(gut.laden(), gut.laden());
 });
 
@@ -214,7 +214,7 @@ test('englische Lektionen tragen denselben Rechtsstand wie die deutschen', () =>
 });
 
 test('Lektionen mit jaehrlich festgesetzten Werten tragen einen Rechtsstand', () => {
-  // Begriffe mit Werten, die jedes Jahr neu festgesetzt werden, zusammen mit einer Jahreszahl
+  // Terms with values that are reset every year, together with a year number
   const stark = /Pauschbetrag|Basiszins|Bemessungsgrenze|Grundfreibetrag|Kindergeld|Vorabpauschale|Zusatzbeitrag|Mindestlohn|Minijob|Rentenwert|Kinderfreibetrag|Freigrenze/i;
   const jahr = /\b20(2[3-9])\b/;
   const dir = path.join(wurzel, 'data', 'lektionen');

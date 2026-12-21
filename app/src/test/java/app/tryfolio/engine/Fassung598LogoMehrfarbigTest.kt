@@ -6,8 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Nachgezeichnetes, markenneutrales Motiv: weisse Flaeche, dunkler blauer Rahmen mit Luecken in zwei Ecken, eine Kante des
-// Rahmens orange. Auf dunklem Grund durfte nur ein weisses Quadrat uebrig bleiben (alles Dunkle einfarbig gefaerbt).
+// Redrawn, brand-neutral motif: white area, darker blue frame with gaps in two corners, one edge of the
+// frame orange. On a dark background only a white square was left (everything dark colored in one color).
 class Fassung598LogoMehrfarbigTest {
     private val weiss = 0xFFFFFFFF.toInt()
     private val blau = 0xFF0A2A5A.toInt()
@@ -22,7 +22,7 @@ class Fassung598LogoMehrfarbigTest {
         val aussen = x in 30..89 && y in 30..89
         val innen = x in 38..81 && y in 38..81
         val rahmen = aussen && !innen
-        // Luecken oben links und unten rechts
+        // Gaps top left and bottom right
         val luecke = (x in 30..45 && y in 30..37) || (x in 74..89 && y in 82..89)
         val orangeKante = mitOrange && rahmen && !luecke && ((y in 30..37 && x >= 56) || (x in 82..89 && y <= 60))
         if (orangeKante) orange else if (rahmen && !luecke) blau else weiss
@@ -31,11 +31,11 @@ class Fassung598LogoMehrfarbigTest {
     @Test fun rahmenBleibtMitInnenUndAussenFrei() {
         val px = motiv()
         val frei = LogoFreistellen.freistellen(px, n, n)
-        assertEquals(0, alpha(frei[60 * n + 60]))        // Mitte (weisse Flaeche im Rahmen) durchsichtig
-        assertEquals(0, alpha(frei[5 * n + 5]))          // Aussenrand durchsichtig
-        assertEquals(255, alpha(frei[60 * n + 33]))      // blaue Seite bleibt deckend
+        assertEquals(0, alpha(frei[60 * n + 60]))        // Center (white area in the frame) transparent
+        assertEquals(0, alpha(frei[5 * n + 5]))          // Outer margin transparent
+        assertEquals(255, alpha(frei[60 * n + 33]))      // blue side stays opaque
         assertEquals(blau, frei[60 * n + 33])
-        assertEquals(orange, frei[33 * n + 70])          // orange Kante bleibt deckend und unveraendert
+        assertEquals(orange, frei[33 * n + 70])          // orange edge stays opaque and unchanged
     }
 
     @Test fun alteUndNeueLochregelZeichnenDenRahmenGleich() {
@@ -57,10 +57,10 @@ class Fassung598LogoMehrfarbigTest {
         val frei = LogoFreistellen.freistellen(motiv(), n, n)
         val dunkel = LogoFreistellen.dunkleAufhellen(frei)
         assertNotNull(dunkel)
-        assertTrue(hell(dunkel!![60 * n + 33]) > 0.9)    // blau wird hell
+        assertTrue(hell(dunkel!![60 * n + 33]) > 0.9)    // blue becomes light
         assertEquals(255, alpha(dunkel[60 * n + 33]))
-        assertEquals(orange, dunkel[33 * n + 70])        // orange bleibt
-        assertEquals(0, alpha(dunkel[60 * n + 60]))      // Durchsichtiges bleibt durchsichtig
+        assertEquals(orange, dunkel[33 * n + 70])        // orange stays
+        assertEquals(0, alpha(dunkel[60 * n + 60]))      // Transparent stays transparent
     }
 
     @Test fun einfarbigDunklesZeichenBrauchtKeineZweiteFassung() {

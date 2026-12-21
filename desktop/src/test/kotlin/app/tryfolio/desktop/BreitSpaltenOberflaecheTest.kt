@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 
-// Wertpapierseite im Desktop-Fenster: ab 1200 dp Inhaltsbreite zwei Spalten, darunter eine. Bilder (doppelte Dichte, ohne Fenster)
-// unter build/testbilder, Ablauf in breitspalten.txt. Geprueft wird nur, dass die Seite aufgebaut ist.
+// Security page in the desktop window: from a content width of 1200 dp two columns, below that one. Images (double density, without a window)
+// under build/testbilder, sequence in breitspalten.txt. Only checked that the page is built.
 @OptIn(ExperimentalTestApi::class)
 class BreitSpaltenOberflaecheTest : RundgangBasis("breitspalten.txt") {
 

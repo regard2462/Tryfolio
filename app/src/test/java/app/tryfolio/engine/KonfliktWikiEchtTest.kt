@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Parser gegen einen echten Auszug der englischen Wikipedia-Liste (Abruf 26.11.2026, Parsoid-HTML mit
-// absoluten Links, Baumlisten und data-mw-Attributen). Kein Netz im Test.
+// Parser against a real excerpt of the English Wikipedia list (fetched 26.11.2026, Parsoid HTML with
+// absolute links, tree lists and data-mw attributes). No network in the test.
 class KonfliktWikiEchtTest {
     private fun auszug(): String {
         val f = listOf(

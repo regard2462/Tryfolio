@@ -37,11 +37,11 @@ import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 import app.tryfolio.phasenzaehler
 
-// [0.78] Phasenzaehler im Gesamtausblick: eine Zeile mit der Lage (voll, teilweise, nicht investiert) und der Zahl der
-// positiven Groessen; ein Tipp klappt die Groessen mit Wert, Vorjahr und Stand auf. Rechnung in engine/Phasenzaehler.kt.
-// Ohne genug Daten erscheint die Karte nicht.
+// [0.78] Phase counter in the overall outlook: a row with the state (fully, partly, not invested) and the number of
+// positive indicators; a tap expands the indicators with value, previous year and date. Calculation in engine/Phasenzaehler.kt.
+// Without enough data the card does not appear.
 @Composable
-// zurSaison: Tipp auf die Saisonzeile (Saison in den Mustern der Vergangenheit).
+// zurSaison: tap on the season row (season in the patterns of the past).
 internal fun PhasenzaehlerKarte(state: AppState, zurSaison: (() -> Unit)? = null) {
     val ergebnis by produceState(MarktzeichenSpeicher.phasen?.second) { value = runCatching { state.phasenzaehler() }.getOrNull() ?: value }
     val e = ergebnis ?: return
@@ -62,7 +62,7 @@ internal fun PhasenzaehlerKarte(state: AppState, zurSaison: (() -> Unit)? = null
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(S.ml("pz.zahl", listOf(e.positiv.toString(), e.zeilen.size.toString())), style = MaterialTheme.typography.labelSmall, color = grau)
-                    // Ein Punkt je Groesse auf einen Blick: gruen positiv, rot negativ
+                    // One dot per indicator at a glance: green positive, red negative
                     Spacer(Modifier.width(8.dp))
                     for (z in e.zeilen) {
                         Box(Modifier.padding(end = 3.dp).size(7.dp).clip(CircleShape).background(if (z.positiv) signal.up else signal.down))
@@ -90,7 +90,7 @@ internal fun PhasenzaehlerKarte(state: AppState, zurSaison: (() -> Unit)? = null
                     Text(pzUnter(z), style = MaterialTheme.typography.labelSmall, color = grau)
                 }
                 Spacer(Modifier.width(8.dp))
-                // Relativzins: die Aenderung zum Vorjahr, passend zu "gestiegen" oder "gesunken"; der Stand steht darunter
+                // Relative interest rate: the change from the previous year, matching "gestiegen" (risen) or "gesunken" (fallen); the level is below
                 Text(
                     if (z.groesse == Groesse.RELATIVZINS && z.vorjahr != null) Fmt.signedPunkte(z.wert - z.vorjahr, 1) else pzWert(z.groesse, z.wert),
                     style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
@@ -108,7 +108,7 @@ internal fun PhasenzaehlerKarte(state: AppState, zurSaison: (() -> Unit)? = null
     }
 }
 
-// Wert einer Groesse: Zinsen in Prozent, Aenderungen mit Vorzeichen, die Saison als Monat.
+// Value of an indicator: interest rates in percent, changes with sign, the season as a month.
 private fun pzWert(g: Groesse, v: Double): String = when (g) {
     Groesse.RENDITE -> Fmt.pct(v, 2)
     Groesse.RELATIVZINS -> Fmt.signedPct(v, 1)
@@ -119,7 +119,7 @@ private fun pzWert(g: Groesse, v: Double): String = when (g) {
 
 private fun pzUnter(z: Phasenzaehler.Zeile): String {
     if (z.groesse == Groesse.SAISON) return S.ml("pz.saison")
-    // Mittag, damit der Tag in jeder Zeitzone derselbe bleibt
+    // Noon, so that the day is the same in every time zone
     val stand = Fmt.date(z.tag * 86_400_000L + 43_200_000L)
     val vor = z.vorjahr ?: return S.ml(if (z.groesse == Groesse.ZINSSTRUKTUR) "pz.stand" else "pz.jahr", listOf(stand))
     if (z.groesse == Groesse.RELATIVZINS) return app.tryfolio.i18n.Runde7eTexte.t("pz.rel", pzWert(z.groesse, z.wert), pzWert(z.groesse, vor), stand)

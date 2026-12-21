@@ -10,13 +10,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Die Wertpapierseite rollt ruckelfrei. Gerechnetes bleibt im Merker der Seite (SeitenMerker.gerechnet), und
-// jeder Eintrag der LazyColumn traegt einen festen key (Suchtest ueber den Quelltext).
+// The security page scrolls without stutter. Computed values stay in the page's memory (SeitenMerker.gerechnet), and
+// every entry of the LazyColumn carries a fixed key (search test over the source).
 class Fassung077RollenTest {
     private fun quellen(): File =
         listOf("src/main/java/app/tryfolio/ui", "../app/src/main/java/app/tryfolio/ui").map { File(it) }.first { it.isDirectory }
 
-    // ---- gerechnet
+    // ---- computed
 
     @Test fun gleicheEingabenRechnenNurEinmal() {
         val m = SeitenMerker()
@@ -33,7 +33,7 @@ class Fassung077RollenTest {
         assertEquals("a1", m.gerechnet("k", listOf(1)) { aufrufe++; "a1" })
         assertEquals("a2", m.gerechnet("k", listOf(2)) { aufrufe++; "a2" })
         assertEquals(2, aufrufe)
-        // Danach gilt der neue Stand
+        // After that the new state applies
         assertEquals("a2", m.gerechnet("k", listOf(2)) { aufrufe++; "a3" })
         assertEquals(2, aufrufe)
     }
@@ -77,9 +77,9 @@ class Fassung077RollenTest {
         assertEquals(5, m.zustand("x") { 1 }.value)
     }
 
-    // ---- Suchtests ueber ui/InstrumentScreen.kt
+    // ---- search tests over ui/InstrumentScreen.kt
 
-    // Argumente eines Aufrufs ab der oeffnenden Klammer bis zur passenden schliessenden (Zeichenketten uebersprungen)
+    // Arguments of a call from the opening parenthesis to the matching closing one (strings skipped)
     private fun argumente(text: String, offen: Int): String {
         var tiefe = 0
         var i = offen
@@ -99,7 +99,7 @@ class Fassung077RollenTest {
     }
 
     private fun aufrufe(text: String): List<Pair<Int, String>> {
-        // Auch item { ... } ohne Klammern zaehlt: Es hat keinen key
+        // item { ... } without parentheses also counts: it has no key
         val treffer = Regex("""(?<![A-Za-z0-9_.])(item|items|itemsIndexed)\s*[({]""").findAll(text)
         return treffer.map { m ->
             val zeile = text.substring(0, m.range.first).count { it == '\n' } + 1
@@ -116,7 +116,7 @@ class Fassung077RollenTest {
     }
 
     @Test fun jederEintragDerSeiteTraegtEinenContentTypeOderIstEinzeln() {
-        // Listen mit mehreren Eintraegen gleicher Art (items, itemsIndexed) brauchen den contentType
+        // Lists with several entries of the same type (items, itemsIndexed) need the contentType
         val text = File(quellen(), "InstrumentScreen.kt").readText()
         val ohne = Regex("""(?<![A-Za-z0-9_.])(items|itemsIndexed)\(""").findAll(text).map { m ->
             val zeile = text.substring(0, m.range.first).count { it == '\n' } + 1
@@ -139,7 +139,7 @@ class Fassung077RollenTest {
     }
 
     @Test fun karteneinzeilenSindEintraegeDerListe() {
-        // Die Karten, die ihre Zeilen als einzelne Eintraege geben, tragen ihre Eintraege ueber listenAbschnitt in die Liste
+        // The cards that emit their rows as individual entries add their entries to the list via listenAbschnitt
         val text = File(quellen(), "InstrumentScreen.kt").readText()
         listOf(
             "chancenAbschnitt(merker)", "abhaengigkeitenAbschnitt(merker)", "investorenBriefeAbschnitt(merker)", "eodhdAbschnitt(merker)",

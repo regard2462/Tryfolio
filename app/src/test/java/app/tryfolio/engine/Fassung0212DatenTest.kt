@@ -10,14 +10,14 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// 0.86 Durchsicht 2: Gewinn der Seite aus den Jahresabschluessen, Rueckblick mit echtem Kaufkurs, Zweckgesellschaften, Sammellisten.
+// 0.86 review 2: page's earnings from the annual statements, look back with real buy price, special-purpose entities, collective lists.
 class Fassung0212DatenTest {
     private val zone = ZoneId.of("UTC")
     private fun tag(d: String) = LocalDate.parse(d).atStartOfDay(zone).toInstant().toEpochMilli()
     private fun kerze(d: String, close: Double) = Candle(tag(d), close, close, close, close)
     private fun jahr(label: String, umsatz: Double, gewinn: Double) = MarketApi.FinPeriod(label, 0L, umsatz, gewinn)
 
-    // ------------------------------------------------------------------ Gewinn der Seite
+    // ------------------------------------------------------------------ Earnings of the page
 
     @Test fun gewinnKommtAusDemJahresabschlussUndStimmtMitDemWachstumDesBerichts() {
         val p = MarketApi.Profile(
@@ -33,7 +33,7 @@ class Fassung0212DatenTest {
         assertEquals(3.13, r.yearly[0].earnings, 1e-9)
         val wachstum = (r.yearly[1].earnings / r.yearly[0].earnings - 1.0) * 100.0
         assertEquals(128.8, wachstum, 0.1)
-        // Umsatz bleibt, er weicht nicht um ein Fuenftel ab
+        // Revenue stays, it does not deviate by a fifth
         assertEquals(36.8, r.yearly[1].revenue, 0.0)
     }
 
@@ -64,10 +64,10 @@ class Fassung0212DatenTest {
         assertEquals(2.0, r.yearly[1].earnings, 1e-9)
     }
 
-    // ------------------------------------------------------------------ Rueckblick
+    // ------------------------------------------------------------------ Look back
 
     @Test fun einmalanlageMitWiederanlageAbKaufTagHatEchtenKaufkurs() {
-        // Dividende vor dem Kauf: die Reihe ab Beginn der Geschichte haette den Kaufkurs angehoben
+        // Dividend before the buy: the series from the start of the history would have raised the buy price
         val d = listOf(kerze("2020-01-02", 100.0), kerze("2021-06-01", 100.0), kerze("2021-12-02", 100.0), kerze("2022-06-01", 100.0), kerze("2026-12-01", 150.0))
         val divs = listOf(
             MarketApi.DividendEvent(tag("2020-06-01"), 10.0),
@@ -80,17 +80,17 @@ class Fassung0212DatenTest {
         val r = Analysis.lumpSum(ab, 1_000.0, kauf, priceNow = null, now = tag("2026-12-02"))!!
         assertEquals(100.0, r.start.close, 1e-9)
         assertEquals(10.0, r.units, 1e-9)
-        // Wert heute: 10 Stueck plus wiederangelegte Dividende, mehr als Stueck mal Kurs
+        // Value today: 10 shares plus reinvested dividend, more than shares times price
         assertTrue(r.value > 10.0 * 150.0)
     }
 
     @Test fun sparplanRechnetDenDurchschnittskursMitEchtenKursen() {
         val roh = listOf(kerze("2026-06-01", 100.0), kerze("2026-07-01", 50.0), kerze("2026-08-03", 100.0))
-        // Gesamtrendite-Reihe: spaeter hoeher als der echte Kurs
+        // Total return series: later higher than the real price
         val ang = roh.map { it.copy(close = it.close * (if (it.t >= tag("2026-07-01")) 1.1 else 1.0)) }
         val r = Analysis.savingsPlan(ang, 100.0, tag("2026-06-01"), priceNow = null, now = tag("2026-08-10"), zone = zone, roh = roh)!!
         assertEquals(300.0, r.invested, 1e-9)
-        // 1 + 2 + 1 echte Stuecke bei 300 Euro: durchschnittlich 75
+        // 1 + 2 + 1 real shares at 300 euros: on average 75
         assertEquals(75.0, r.averageCost, 1e-9)
         assertEquals(4.0, r.kaufStueck, 1e-9)
     }
@@ -98,13 +98,13 @@ class Fassung0212DatenTest {
     @Test fun festerZeitraumBeginntAmTagesanfangUndNimmtTokioMit() {
         val jetzt = tag("2026-12-02") + 5 * 3_600_000L + 31 * 60_000L
         val beginn = RueckblickZeitraum.beginn(0L, jetzt, 1826, null)
-        // 02.12.2021 0:00 UTC: die Tokioter Kerze vom 02.12. (0:00 UTC) liegt nicht davor
+        // 02.12.2021 0:00 UTC: the Tokyo candle of 02.12. (0:00 UTC) does not lie before it
         assertEquals(tag("2021-12-02"), beginn)
         val tokio = listOf(kerze("2021-12-02", 20.0), kerze("2021-12-03", 21.0))
         assertEquals(tag("2021-12-02"), Analysis.closeFrom(tokio, beginn)!!.t)
     }
 
-    // ------------------------------------------------------------------ Verflechtungen
+    // ------------------------------------------------------------------ Interlinkages
 
     @Test fun zweckgesellschaftenFuerAnleihenWerdenErkannt() {
         assertTrue(NetzBasis.istZweckgesellschaft("Alpha Auto Loan Extended Note Trust 2026-1"))
@@ -120,7 +120,7 @@ class Fassung0212DatenTest {
         val namen = (1..10).map { "Firma $it" }
         val beide = namen.map { Lieferketten.Beziehung(Lieferketten.Typ.KUNDE, it, "") } + namen.map { Lieferketten.Beziehung(Lieferketten.Typ.LIEFERANT, it, "") }
         assertTrue(Lieferketten.sammelliste(beide))
-        // Nur wenige gleiche Namen, oder verschiedene Seiten: echte Beziehungen
+        // Only few identical names, or different sides: real relationships
         val kurz = namen.take(4).flatMap { listOf(Lieferketten.Beziehung(Lieferketten.Typ.KUNDE, it, ""), Lieferketten.Beziehung(Lieferketten.Typ.LIEFERANT, it, "")) }
         assertFalse(Lieferketten.sammelliste(kurz))
         val verschieden = namen.map { Lieferketten.Beziehung(Lieferketten.Typ.KUNDE, it, "") } + listOf(Lieferketten.Beziehung(Lieferketten.Typ.LIEFERANT, "Andere", ""))

@@ -1,93 +1,93 @@
 package app.tryfolio.engine
 
-// Bull- und Bear-Case einer Aktie (seit 5.7): was fuer und was gegen den Wert spricht, automatisch aus Schlagzeilen
-// und Kennzahlen zusammengestellt. Schlagzeilen werden nach Themen erkannt (Klagen, Ermittlungen, Vorwuerfe zur
-// Bilanz, Gewinnwarnungen, Herabstufungen gegenueber Hochstufungen, Rekordzahlen, Auftraegen usw.); Kennzahlen nach
-// festen Schwellen. Jede Aussage nennt ihren Grund, Schlagzeilen bleiben als Beleg dabei. Seit 5.91 hat jede Aussage
-// ein Gewicht; die Waage zeigt, welche Seite schwerer wiegt. Keine Bewertung im Sinne einer Empfehlung.
+// Bull and bear case of a stock (since 5.7): what speaks for and against the security, compiled automatically from headlines
+// and metrics. Headlines are recognized by topics (lawsuits, investigations, allegations about the
+// accounts, profit warnings, downgrades versus upgrades, record figures, orders etc.); metrics by
+// fixed thresholds. Each statement names its reason, headlines stay attached as evidence. Since 5.91 each statement has
+// a weight; the balance shows which side weighs more. Not a rating in the sense of a recommendation.
 object BullBear {
     enum class Seite { BULL, BEAR }
 
-    // Themen der Schlagzeilen; Reihenfolge = Gewicht in der Anzeige (wichtigste zuerst je Seite).
-    // gewicht: wie schwer die Aussage in der Waage zaehlt (1 normal, 3 sehr schwer).
+    // Topics of the headlines; order = weight in the display (most important first per side).
+    // gewicht: how heavily the statement counts in the balance (1 normal, 3 very heavy).
     enum class Thema(val seite: Seite, val gewicht: Double) {
         PLEITE(Seite.BEAR, 3.0), BILANZ(Seite.BEAR, 3.0), ERMITTLUNG(Seite.BEAR, 2.0), KLAGE(Seite.BEAR, 1.0),
-        // [0.86] Geplante Gesetze, Verbote und Auflagen gegen die Firma oder ihre Branche (halb: oft Entwurf, Ausgang offen)
+        // [0.86] Planned laws, bans and requirements against the company or its industry (half: often a draft, outcome open)
         REGULIERUNG(Seite.BEAR, 0.5),
-        // [0.86] Anhoerung vor dem Parlament, nur mit klar negativem Wortlaut (grilled, probe, Vorwuerfe); ohne ihn kein Punkt
+        // [0.86] Hearing before parliament, only with clearly negative wording (grilled, probe, allegations); without it no point
         ANHOERUNG(Seite.BEAR, 1.0), WARNUNG(Seite.BEAR, 2.0),
         ABSTUFUNG(Seite.BEAR, 1.0), RUECKRUF(Seite.BEAR, 1.0), PERSONAL(Seite.BEAR, 1.0), STELLENABBAU(Seite.BEAR, 0.5),
-        // [0.84 Praezision] Neue Themen aus der Stichprobe: neue Aktien, Abschreibungen, gescheiterte Studien, Streiks (je einfach)
+        // [0.84 precision] New topics from the sample: new shares, write-downs, failed studies, strikes (single weight each)
         KAPITALERHOEHUNG(Seite.BEAR, 1.0), ABSCHREIBUNG(Seite.BEAR, 1.0), STUDIE_NEGATIV(Seite.BEAR, 1.0), STREIK(Seite.BEAR, 1.0),
         UEBERNAHME(Seite.BULL, 1.0), PROGNOSE(Seite.BULL, 2.0), ZAHLEN(Seite.BULL, 1.5), AUFSTUFUNG(Seite.BULL, 1.0), ZULASSUNG(Seite.BULL, 1.5),
         STUDIE_POSITIV(Seite.BULL, 1.0),
         AUFTRAG(Seite.BULL, 1.0), AUSBAU(Seite.BULL, 1.0), RUECKKAUF(Seite.BULL, 1.0), KI(Seite.BULL, 1.0),
     }
 
-    // Kennzahlen-Aussagen.
+    // Metric statements.
     enum class Kennzahl(val seite: Seite, val gewicht: Double) {
         ANALYSTEN_POSITIV(Seite.BULL, 1.0), WACHSTUM(Seite.BULL, 1.5), GEWINNWACHSTUM(Seite.BULL, 1.5), MARGE_HOCH(Seite.BULL, 1.0),
         NETTOKASSE(Seite.BULL, 1.0), CASHFLOW_POSITIV(Seite.BULL, 1.5), UEBERTROFFEN(Seite.BULL, 1.0), INSIDER_KAUFEN(Seite.BULL, 1.5),
         GEWINNE_STEIGEN(Seite.BULL, 1.0), FDA_ZULASSUNG(Seite.BULL, 1.0),
         NAHE_HOCH(Seite.BULL, 1.0), DIVIDENDE_SOLIDE(Seite.BULL, 1.0), RENDITE_HOCH(Seite.BULL, 1.0), BEWERTUNG_NIEDRIG(Seite.BULL, 1.0),
         ANALYSTEN_SKEPTISCH(Seite.BEAR, 1.0), ANALYSTEN_VERHALTEN(Seite.BEAR, 1.0), SCHRUMPFT(Seite.BEAR, 1.5), GEWINN_FAELLT(Seite.BEAR, 1.5), VERLUST(Seite.BEAR, 2.0),
-        // Insiderverkaeufe halb: Meist geplante Verkaeufe nach Plan (10b5-1) oder fuer Steuern auf Aktienverguetung, bei grossen
-        // Werten fast immer da. Kaeufe aus eigener Tasche sagen deutlich mehr (Jeng u. a. 2003, Lakonishok und Lee 2001)
+        // Insider sales half: mostly planned sales under a plan (10b5-1) or for taxes on stock compensation, almost always present
+        // for large values. Purchases out of one's own pocket say considerably more (Jeng et al. 2003, Lakonishok and Lee 2001)
         SCHULDEN(Seite.BEAR, 1.5), CASHFLOW_NEGATIV(Seite.BEAR, 1.5), VERFEHLT(Seite.BEAR, 1.0), INSIDER_VERKAUFEN(Seite.BEAR, 0.5),
         BEWERTUNG_HOCH(Seite.BEAR, 1.0), SCHWANKUNG(Seite.BEAR, 0.5), ZYKLISCH(Seite.BEAR, 0.5), DIVIDENDE_UNGEDECKT(Seite.BEAR, 1.0),
         LEERVERKAUF_HOCH(Seite.BEAR, 1.5), FDA_RUECKRUF(Seite.BEAR, 1.5), WEIT_UNTER_HOCH(Seite.BEAR, 1.0),
-        // [0.77] Kongress (90 Tage) und Hoch- gegen Abstufungen (30 Tage) wie im Signale-Kasten der Wertpapierseite.
-        // [0.80] Beide halb: Kongressgeschaefte sind oft Depotumschichtungen von Verwaltern, eine einzelne Stufung die Meinung
-        // eines Hauses. Ab zwei Stufungen Vorsprung zaehlen die Stufungen voll (faktor 2)
+        // [0.77] Congress (90 days) and upgrades versus downgrades (30 days) as in the signals box of the security page.
+        // [0.80] Both half: Congress trades are often portfolio reallocations by managers, a single rating change the opinion
+        // of one firm. From a lead of two rating changes, the rating changes count in full (factor 2)
         KONGRESS_KAUFT(Seite.BULL, 0.5), STUFEN_HOCH(Seite.BULL, 0.5), KONGRESS_VERKAUFT(Seite.BEAR, 0.5), STUFEN_AB(Seite.BEAR, 0.5),
-        // [0.77] Schwere Warnzeichen aus den 8-K-Meldungen (Korrektur von Abschluessen, Delisting-Hinweis, Insolvenz), 24 Monate
+        // [0.77] Serious warning signs from the 8-K filings (restatement of financial statements, delisting notice, insolvency), 24 months
         WARNZEICHEN(Seite.BEAR, 2.0),
-        // Bilanzzeichen als Gegenpunkte: Altman-Wert in der gefaehrdeten Zone, Beneish-Wert ueber der Schwelle
+        // Balance sheet signs as counterpoints: Altman score in the distress zone, Beneish score above the threshold
         BILANZ_GEFAEHRDET(Seite.BEAR, 1.5), BILANZ_AUFFAELLIG(Seite.BEAR, 1.0),
-        // Piotroski-Wert von 0 bis 3 aus neun Pruefungen als Gegenpunkt (nicht fuer Banken und Versicherer)
+        // Piotroski score of 0 to 3 from nine checks as a counterpoint (not for banks and insurers)
         PIOTROSKI_SCHWACH(Seite.BEAR, 1.0),
-        // [0.88] Analysehaus gegen den eigenen 13F-Bestand: empfiehlt Kaufen und hat im selben oder folgenden Quartal verkleinert (dagegen),
-        // empfiehlt Verkaufen und hat aufgestockt (dafuer). Moderat: ein Haus 0,75, zwei 1,0, drei und mehr 1,25 (HausGegenlauf.faktor).
+        // [0.88] Research firm versus its own 13F holdings: recommends buy and reduced in the same or following quarter (against),
+        // recommends sell and increased (for). Moderate: one firm 0.75, two 1.0, three and more 1.25 (HausGegenlauf.faktor).
         HAUS_GEGENLAUF_KAUFEN(Seite.BEAR, 1.0), HAUS_GEGENLAUF_VERKAUFEN(Seite.BULL, 1.0),
-        // [0.88] Aktienzahl (verwaessert) im Jahresvergleich deutlich gestiegen: neue Aktien verkleinern den Anteil der bisherigen Aktionaere
+        // [0.88] Share count (diluted) rose considerably year on year: new shares shrink the stake of existing shareholders
         VERWAESSERUNG(Seite.BEAR, 1.0),
-        // [0912] Luecken der Waage (IDEEN-088 23 bis 27), Rechnung in BullBearLuecken: eigene Schwankung ohne Beta, Bewertungsampel rot,
-        // Bilanzampel gelb oder rot, Kurs unter der 200-Tage-Linie bei fallenden Indikatoren, duenne Marge bei mehrjaehrig sinkendem Gewinn
+        // [0912] Gaps of the balance (IDEEN-088 23 to 27), computation in BullBearLuecken: own volatility without beta, valuation light red,
+        // balance sheet light yellow or red, price below the 200-day line with falling indicators, thin margin with profit falling over several years
         SCHWANKUNG_EIGEN(Seite.BEAR, 0.5), BEWERTUNG_ROT(Seite.BEAR, 1.0), BILANZ_AMPEL(Seite.BEAR, 1.0), TREND_ABWAERTS(Seite.BEAR, 1.0),
         MARGE_SCHRUMPFT(Seite.BEAR, 1.0),
-        // [0912] Neue Aktien ueber Vertraege moeglich: ATM-Programm, variabler Wandlungspreis, genehmigte Aktien fast ausgegeben (VerwaesserungText)
+        // [0912] New shares possible via contracts: ATM program, variable conversion price, authorized shares almost issued (VerwaesserungText)
         VERWAESSERUNG_VERTRAG(Seite.BEAR, 1.0),
     }
 
     data class Schlagzeile(val titel: String, val zeit: Long, val id: String)
 
-    // Eine Aussage: Thema einer Schlagzeile (mit Beleg) oder eine Kennzahl (mit Werten fuer den Text).
+    // One statement: topic of a headline (with evidence) or a metric (with values for the text).
     data class Punkt(val seite: Seite, val thema: Thema? = null, val kennzahl: Kennzahl? = null, val werte: List<Double> = emptyList(), val belege: List<Schlagzeile> = emptyList(), val faktor: Double = 1.0, val staerke: Double = 1.0, val faelle: List<HausGegenlauf.Fall> = emptyList()) {
-        // Schlagzeilen-Themen zaehlen mit mehreren Belegen etwas mehr (hoechstens anderthalbfach)
+        // Headline topics with several pieces of evidence count somewhat more (at most one and a half times)
         val gewicht: Double
             get() = thema?.let { it.gewicht * (1.0 + 0.25 * (belege.size - 1).coerceIn(0, 2)) * staerke } ?: kennzahl?.let { it.gewicht * faktor } ?: 1.0
 
-        // Schluessel fuer Text und Erklaerung
+        // Key for text and explanation
         val schluessel: String get() = thema?.name ?: kennzahl?.name.orEmpty()
     }
 
     enum class Stufe { KLAR_DAGEGEN, EHER_DAGEGEN, AUSGEWOGEN, EHER_DAFUER, KLAR_DAFUER }
 
-    // Waage: Anteil der Gewichte dafuer an allen Gewichten, -100 (nur dagegen) bis +100 (nur dafuer).
-    // anzahl: Zahl der Punkte, aus denen die Waage entstand (0 = unbekannt, etwa bei der Waage der Rohstoffe).
-    // eingeschraenkt: Waage des Aktienfinders ohne Schlagzeilen, Kongress, Hoch- und Abstufungen, Warnzeichen und Beneish (RM-19)
+    // Balance: share of the weights in favor among all weights, -100 (only against) to +100 (only for).
+    // anzahl: number of points the balance arose from (0 = unknown, for instance for the balance of commodities).
+    // eingeschraenkt: balance of the stock finder without headlines, Congress, upgrades and downgrades, warning signs and Beneish (RM-19)
     data class Waage(val wert: Int, val stufe: Stufe, val dafuer: Double, val dagegen: Double, val anzahl: Int = 0, val punkte: List<Punkt> = emptyList(), val eingeschraenkt: Boolean = false) {
-        // Aus weniger als drei Punkten: ein Hinweis steht dabei, damit fehlende Daten nicht wie ein Urteil wirken
+        // From fewer than three points: a note is attached so that missing data do not look like a verdict
         val duenn: Boolean get() = anzahl in 1 until MIN_PUNKTE
     }
 
     const val MIN_PUNKTE = 3
 
-    // [RM-13 bis RM-15] Kennzahlen, die dieselbe Eigenschaft messen, zaehlen zusammen hoechstens so viel wie die Grenze:
-    //  - Gewinn und Wachstum: Umsatzwachstum, Gewinnwachstum und steigende Gewinne (dafuer), schrumpfender Umsatz, fallender Gewinn und Verlust (dagegen)
-    //  - Schulden und Bilanz: hohe Schulden, gefaehrdeter Altman-Wert und schwacher Piotroski-Wert (dagegen)
-    //  - Analysten: Kursziel und Note gegen Hoch- und Abstufungen derselben Haeuser (je Seite)
-    // Ein Cluster ueber der Grenze wird anteilig auf sie gekuerzt (Faktor der Punkte); Schlagzeilen-Themen zaehlen einzeln.
+    // [RM-13 to RM-15] Metrics that measure the same property together count at most as much as the cap:
+    //  - Earnings and growth: revenue growth, earnings growth and rising earnings (for), shrinking revenue, falling earnings and loss (against)
+    //  - Debt and balance sheet: high debt, distressed Altman score and weak Piotroski score (against)
+    //  - Analysts: price target and rating versus upgrades and downgrades of the same firms (per side)
+    // A cluster above the cap is cut to it proportionally (factor of the points); headline topics count individually.
     const val CLUSTER_GEWINN_MAX = 3.0
     const val CLUSTER_BILANZ_MAX = 2.5
     const val CLUSTER_ANALYSTEN_MAX = 1.5
@@ -97,13 +97,13 @@ object BullBear {
         CLUSTER_GEWINN_MAX to setOf(Kennzahl.WACHSTUM, Kennzahl.GEWINNWACHSTUM, Kennzahl.GEWINNE_STEIGEN),
         CLUSTER_GEWINN_MAX to setOf(Kennzahl.SCHRUMPFT, Kennzahl.GEWINN_FAELLT, Kennzahl.VERLUST, Kennzahl.MARGE_SCHRUMPFT),
         CLUSTER_BILANZ_MAX to setOf(Kennzahl.SCHULDEN, Kennzahl.BILANZ_GEFAEHRDET, Kennzahl.PIOTROSKI_SCHWACH, Kennzahl.BILANZ_AMPEL),
-        // [0912] Kursrueckgang vom Hoch und Abwaertstrend unter der 200-Tage-Linie beschreiben denselben Trend
+        // [0912] Price decline from the high and downtrend below the 200-day line describe the same trend
         CLUSTER_TREND_MAX to setOf(Kennzahl.WEIT_UNTER_HOCH, Kennzahl.TREND_ABWAERTS),
         CLUSTER_ANALYSTEN_MAX to setOf(Kennzahl.ANALYSTEN_POSITIV, Kennzahl.STUFEN_HOCH),
         CLUSTER_ANALYSTEN_MAX to setOf(Kennzahl.ANALYSTEN_SKEPTISCH, Kennzahl.ANALYSTEN_VERHALTEN, Kennzahl.STUFEN_AB),
     )
 
-    // Punkte mit den Grenzen der Cluster; die Reihenfolge bleibt, nur der Faktor sinkt dort, wo ein Cluster ueber seiner Grenze liegt.
+    // Points with the caps of the clusters; the order stays, only the factor drops where a cluster is above its cap.
     fun gedeckelt(punkte: List<Punkt>): List<Punkt> {
         var aus = punkte
         for ((grenze, mitglieder) in CLUSTER) {
@@ -132,18 +132,18 @@ object BullBear {
         return Waage(wert, stufe, plus, minus, punkte.size, punkte, eingeschraenkt)
     }
 
-    // [0.72] Waage aus den Zahlen des Aktienfinders: dieselbe Auswertung und dieselben Eingaben wie auf der
-    // Wertpapierseite (Nettomarge, Kasse, Schulden, freier Cashflow, Sektor, Zahl der Analysten, Quartalsergebnisse),
-    // aber ohne Schlagzeilen, Insider-Trend aus dem Finder und FDA-Daten. Nur fuer Werte mit geladenem Profil: ohne
-    // Profil fehlen Marge, Wachstum und Bilanz, die Waage waere eine andere.
+    // [0.72] Balance from the numbers of the stock finder: the same evaluation and the same inputs as on the
+    // security page (net margin, cash, debt, free cash flow, sector, number of analysts, quarterly results),
+    // but without headlines, insider trend from the finder and FDA data. Only for values with a loaded profile: without a
+    // profile, margin, growth and balance sheet are missing, the balance would be a different one.
     fun ausFinderDaten(d: Aktienfinder.Daten, jetzt: Long): Waage? {
         if (!d.mitDetails) return null
         fun w(f: FinderVorlagen.Feld) = d.werte[f]
         val hatZahlen = d.kgv != null || d.kgvErwartet != null || d.kursziel != null || d.dividende != null || w(FinderVorlagen.Feld.UMSATZ_QUARTAL) != null
         if (!hatZahlen) return null
         val f = Fakten(
-            // Der Finder kennt das Kursziel nur als Potenzial in Prozent, die Fakten rechnen mit Kurs und Preis; nur
-            // das Verhaeltnis zaehlt, deshalb genuegt ein Kurs von 100
+            // The finder knows the price target only as upside in percent, the facts compute with price and target; only
+            // the ratio counts, so a price of 100 is enough
             kurs = 100.0,
             kursziel = d.kursziel?.let { pz -> 100.0 * (1.0 + pz / 100.0) } ?: 0.0,
             empfehlung = d.note ?: 0.0,
@@ -168,8 +168,8 @@ object BullBear {
             insider = d.insider,
             leerverkauf = d.leer,
             leerUs = d.leerUs,
-            // [RM-19] Piotroski und Altman-Zone aus der Bilanz des Finders, wie auf der Wertpapierseite (Altman nur in der gefaehrdeten Zone;
-            // der Wert selbst liegt im Finder nicht vor und steht dort nirgends)
+            // [RM-19] Piotroski and Altman zone from the finder's balance sheet, as on the security page (Altman only in the distress zone;
+            // the value itself is not available in the finder and appears nowhere there)
             rueckkaufRendite = (w(FinderVorlagen.Feld.RUECKKAUF_RENDITE) ?: 0.0).coerceAtLeast(0.0) / 100.0,
             roa = (w(FinderVorlagen.Feld.ROA) ?: 0.0) / 100.0,
             piotroski = d.fScore?.takeIf { it in 0.0..9.0 }?.let { Math.round(it).toInt() },
@@ -179,17 +179,17 @@ object BullBear {
     }
 
     data class Fakten(
-        // Altman-Wert (nur in der gefaehrdeten Zone) und Beneish-Wert (nur ueber der Schwelle); null sonst
+        // Altman score (only in the distress zone) and Beneish score (only above the threshold); null otherwise
         val altman: Double? = null,
         val beneish: Double? = null,
-        // Piotroski-Punktzahl (0 bis 9), nur mit mindestens sechs pruefbaren Punkten; null sonst
+        // Piotroski point score (0 to 9), only with at least six checkable points; null otherwise
         val piotroski: Int? = null,
         val kurs: Double = 0.0,
         val kursziel: Double = 0.0,
-        // Mittel der Empfehlungen: 1 Kaufen bis 5 Verkaufen; 0 unbekannt.
+        // Mean of the recommendations: 1 buy to 5 sell; 0 unknown.
         val empfehlung: Double = 0.0,
         val analysten: Int = 0,
-        // Anteile als Dezimalzahl (0,12 = 12 %), wie Yahoo sie liefert.
+        // Fractions as decimal numbers (0,12 = 12 %), as Yahoo delivers them.
         val umsatzWachstum: Double = 0.0,
         val gewinnWachstum: Double = 0.0,
         val gewinnMarge: Double = 0.0,
@@ -199,63 +199,63 @@ object BullBear {
         val marktwert: Double = 0.0,
         val kgv: Double = 0.0,
         val kgvErwartet: Double = 0.0,
-        // Kurs im Verhaeltnis zum 52-Wochen-Hoch (0,9 = 10 % darunter); 0 unbekannt.
+        // Price relative to the 52-week high (0,9 = 10 % below); 0 unknown.
         val zumHoch: Double = 0.0,
-        // Dividendenrendite und Eigenkapitalrendite als Anteil (0,03 = 3 %).
+        // Dividend yield and return on equity as fractions (0,03 = 3 %).
         val dividendenRendite: Double = 0.0,
         val eigenkapitalRendite: Double = 0.0,
         val beta: Double = 0.0,
         val ausschuettung: Double = 0.0,
-        // [RM-16] Rueckkaeufe des letzten Geschaeftsjahrs am Boersenwert (0,02 = 2 %); 0 ohne Angabe. Zusammen mit der Dividendenrendite
-        // ist das die Aktionaersrendite (Shareholder Yield, Bewertungsmodelle085.shareholderYield).
+        // [RM-16] Buybacks of the last fiscal year relative to market cap (0,02 = 2 %); 0 without a figure. Together with the dividend yield
+        // this is the shareholder return (shareholder yield, Bewertungsmodelle085.shareholderYield).
         val rueckkaufRendite: Double = 0.0,
-        // [RM-18] Gesamtkapitalrendite (Nettogewinn durch Bilanzsumme des letzten Abschlusses, 0,07 = 7 %); 0 ohne Angabe
+        // [RM-18] Return on total assets (net income divided by total assets of the last annual report, 0,07 = 7 %); 0 without a figure
         val roa: Double = 0.0,
         val branche: String = "",
         val industrie: String = "",
-        // Ergebnis je Aktie der letzten Quartale: tatsaechlich und erwartet.
+        // EPS of the last quarters: actual and expected.
         val ergebnisse: List<Pair<Double, Double>> = emptyList(),
-        // Insider-Trend -100 bis +100, null ohne Daten.
+        // Insider trend -100 to +100, null without data.
         val insider: Int? = null,
-        // Summe der Insiderkaeufe im Fenster (USD oder EUR); null ohne Angabe. Kleine Summen zaehlen weniger (insiderKaufFaktor)
+        // Sum of insider purchases in the window (USD or EUR); null without a figure. Small sums count less (insiderKaufFaktor)
         val insiderKauf: Double? = null,
-        // Leerverkaeufe in Prozent, null ohne Daten. leerUs: Anteil am Streubesitz (US-Werte); sonst Summe der
-        // veroeffentlichten Leerverkaufspositionen am Grundkapital.
+        // Short sales in percent, null without data. leerUs: share of the free float (US values); otherwise sum of the
+        // published short positions relative to share capital.
         val leerverkauf: Double? = null,
         val leerUs: Boolean = false,
-        // FDA in zwoelf Monaten: Erstzulassungen und Rueckrufe der Klasse I (ernste Gefahr); null ohne Daten.
+        // FDA over twelve months: first approvals and class I recalls (serious hazard); null without data.
         val fdaZulassungen: Int? = null,
         val fdaRueckrufe: Int? = null,
-        // [0.77] Kongress: Kaeufe und Verkaeufe der letzten 90 Tage; Hoch- und Abstufungen der letzten 30 Tage; null ohne Daten.
+        // [0.77] Congress: purchases and sales of the last 90 days; upgrades and downgrades of the last 30 days; null without data.
         val kongress: Pair<Int, Int>? = null,
         val stufen: Pair<Int, Int>? = null,
-        // [0.77] Zahl der schweren Warnzeichen der letzten 24 Monate; null ohne geladene Meldungen.
+        // [0.77] Number of serious warning signs of the last 24 months; null without loaded filings.
         val warnzeichen: Int? = null,
-        // Schlagzeilen-Themen, die diese Warnzeichen schon abdecken (warnThemen).
+        // Headline topics that these warning signs already cover (warnThemen).
         val warnThemen: Set<Thema> = emptySet(),
-        // [0.88] Zunahme der verwaesserten Aktienzahl im letzten Geschaeftsjahr in Prozent (Kapitalverwendung.aktienPlus), null ohne Angabe;
-        // kapitalMeldungen: Meldungen zu neuen Wertpapieren (Shelf, 424B5, Item 3.02) der letzten zwoelf Monate (AchtK.kapitalMeldungen)
+        // [0.88] Increase of the diluted share count in the last fiscal year in percent (Kapitalverwendung.aktienPlus), null without a figure;
+        // kapitalMeldungen: filings on new securities (shelf, 424B5, Item 3.02) of the last twelve months (AchtK.kapitalMeldungen)
         val aktienPlus: Double? = null,
         val kapitalMeldungen: Int = 0,
-        // [0.84 Praezision] Namensstamm der Firma (Gleichwerte.stamm): damit erkennt die Waage, ob die Firma in einer Meldung Klaeger,
-        // Kaeufer, Analyst oder Ziel ist. Leer: die Themen gelten ohne Blick auf die Rolle.
+        // [0.84 precision] Name stem of the company (Gleichwerte.stamm): with it the balance recognizes whether the company is plaintiff,
+        // buyer, analyst or target in a news item. Empty: the topics apply without looking at the role.
         val stamm: List<String> = emptyList(),
-        // [0.86] Waehrung, Land und Rechtsform der Firma (NewsZuordnung): Meldungen einer gleichnamigen Firma anderswo zaehlen nicht. Null: keine Pruefung.
+        // [0.86] Currency, country and legal form of the company (NewsZuordnung): news of a company with the same name elsewhere do not count. Null: no check.
         val zuordnung: NewsZuordnung.Kontext? = null,
-        // [0.88] Haeuser, die gegen ihre eigene Empfehlung gehandelt haben (HausGegenlauf.faelle); leer ohne Fund oder ohne Daten.
+        // [0.88] Firms that traded against their own recommendation (HausGegenlauf.faelle); empty without a finding or without data.
         val hausGegenlauf: List<HausGegenlauf.Fall> = emptyList(),
-        // [0912] Eingaben der Punkte 23 bis 27 (BullBearLuecken); null: keine dieser Punkte
+        // [0912] Inputs of points 23 to 27 (BullBearLuecken); null: none of these points
         val luecken: BullBearLuecken.Eingabe? = null,
     )
 
-    // Themen, deren Anlass ein schweres Warnzeichen aus den 8-K schon meldet: Korrektur von Abschluessen deckt die
-    // Bilanz-Schlagzeilen, Delisting-Hinweis und Insolvenz die Pleite-Schlagzeilen. arten: Namen der Arten (AchtK.Art).
+    // Topics whose occasion a serious warning sign from the 8-K already reports: restatement of financial statements covers the
+    // accounting headlines, delisting notice and insolvency the bankruptcy headlines. arten: names of the types (AchtK.Art).
     fun warnThemen(arten: Collection<String>): Set<Thema> = buildSet {
         if ("KORREKTUR" in arten || "VERSPAETET" in arten) add(Thema.BILANZ)
         if ("DELISTING" in arten || "INSOLVENZ" in arten || "ABMELDUNG" in arten) add(Thema.PLEITE)
     }
 
-    // [0.84] Bausteine fuer AUSBAU. WERK: Wort auf "werk" (Recyclingwerk, Kraftwerk), aber nicht Netzwerk, Handwerk, Regelwerk usw.
+    // [0.84] Building blocks for AUSBAU (expansion). WERK: word ending in "werk" (Recyclingwerk, Kraftwerk), but not Netzwerk, Handwerk, Regelwerk etc.
     private const val WERK = "\\w*(?<!netz)(?<!hand)(?<!kunst)(?<!regel)(?<!bau)(?<!schrift)(?<!spiel)(?<!uhr)(?<!gesamt)(?<!tag)(?<!lebens)(?<!meister)(?<!fort)(?<!ur)werk"
     private const val ANLAGE_DE = "(?:$WERK|\\w*fabrik\\w*|produktionsstätten?|produktionsstandorte?|produktionskapazität\\w*|kapazitäten|kapazität|rechenzentr\\w+|gigafactor\\w+)"
     private const val ANLAGE_EN = "(?:plants?\\b(?!-)|factor(?:y|ies)\\b(?! (?:outlet|store|orders?|activity|output|data|index|growth|sector|gate|reset|floor|worker))|" +
@@ -264,11 +264,11 @@ object BullBear {
     private const val KEIN_ANLEGER_DE = "(?<!anleger )(?<!anlegern )(?<!investoren )(?<!fonds )(?<!sparer )"
     private const val KEINE_ANLAGEWERTE = "(?!.*\\b(?:aktien?|anleihen?|etfs?|krypto\\w*|bitcoin|immobilien\\w*|stocks?|shares|bonds?|startups?|treasur\\w+)\\b)"
 
-    // Stichwortregeln der Schlagzeilen, deutsch und englisch. Jede Regel braucht Wortgrenzen und ein Umfeld, das die
-    // Aussage tragen kann: "betrug" als Verb ("Der Umsatz betrug 5 Mrd.") ist kein Betrug, "beats" als Marke kein
-    // Ergebnis ueber den Erwartungen, "probe" und "outage" ohne Zusatz meinen oft Raumsonden und Stromausfaelle.
-    // THEMEN_MUSTER ignoriert die Gross-/Kleinschreibung, THEMEN_GENAU nicht (das Substantiv Betrug ist gross
-    // geschrieben, das Verb klein).
+    // Keyword rules for the headlines, German and English. Each rule needs word boundaries and a context that can carry the
+    // statement: "betrug" as a verb ("Der Umsatz betrug 5 Mrd.", revenue amounted to 5 billion) is not fraud, "beats" as a brand is not a
+    // result above expectations, "probe" and "outage" without qualification often mean space probes and power cuts.
+    // THEMEN_MUSTER ignores upper and lower case, THEMEN_GENAU does not (the noun Betrug (fraud) is capitalized,
+    // the verb is lowercase).
     private val THEMEN_MUSTER: Map<Thema, List<String>> = mapOf(
         Thema.PLEITE to listOf(
             "\\bbankrupt",
@@ -282,7 +282,7 @@ object BullBear {
             "\\baccounting (fraud|irregularit\\w*|scandal|probe|errors?|problems?|issues?|concerns?|restatement|manipulation|improprieties)\\b",
             "\\b(irregularit\\w*|concerns?|questions?|doubts?) (in|about|over|with|around) (its |the |their )?accounting\\b",
             "\\brestate(s|d|ment|ments)?\\b",
-            // [0.84 Praezision] "fraud" allein trifft auch Betrug an Banken und Betrugsabwehr: siehe THEMEN_ZUSATZ
+            // [0.84 precision] "fraud" alone also hits fraud against banks and fraud prevention: see THEMEN_ZUSATZ
             "\\bshort[- ]sellers? (report|attack|alleg\\w*|claims?|firm)\\b",
             "\\bshort report\\b",
             "\\bhindenburg research\\b",
@@ -355,7 +355,7 @@ object BullBear {
             "\\blowers price target\\b",
             "\\babgestuft\\b",
             "\\bsenkt (das )?kursziel",
-            // [0.84 Grenzfaelle] Nur Analysten- und Ratingabstufung, nicht "Abstufungen beim Mieterschutz": der Titel braucht Analysten-, Rating- oder Bankbezug
+            // [0.84 borderline cases] Only analyst and rating downgrades, not "Abstufungen beim Mieterschutz" (gradations in tenant protection): the title needs an analyst, rating or bank reference
             "^(?=.*(?:analyst|rating|moody|fitch|s&p|standard (?:and|&) poor|bonität|kreditwürdigkeit|kursziel|aktie|anleihe|empfehlung|bank\\b|banken|investmenthaus|underweight|sell\\b|kepler|berenberg|jefferies|barclays|\\bubs\\b|goldman|jpmorgan|morgan stanley|citigroup|\\bciti\\b|hsbc|warburg|baader|metzler|bernstein|bofa|exane|oddo|equinet|hauck)).*\\b(?:her)?abstufung",
         ),
         Thema.RUECKRUF to listOf(
@@ -374,8 +374,8 @@ object BullBear {
         ),
         Thema.PERSONAL to listOf(
             "\\b(ceo|cfo|chief executive|vorstandschef|vorstandsvorsitzende[rn]?|finanzvorstand|konzernchef|firmenchef)\\b[\\w\\s.\\'’-]{0,30}?\\b(resigns|steps down|to step down|exits|departs|ousted|retires|tritt zurück|geht)\\b",
-            // Abgang oder Rauswurf der Konzernspitze auch ohne Titel vor dem Namen ("Rauswurf von Jensen Huang",
-            // "Board rules out return of founder", "interim CEO"), vorher blieb eine Fuehrungskrise ohne Minuspunkt.
+            // Departure or firing of the top management also without a title before the name ("Rauswurf von Jensen Huang",
+            // "Board rules out return of founder", "interim CEO"), previously a leadership crisis stayed without a minus point.
             "\\b(resigns|resigned|steps? down|stepped down|quits|retires) as (ceo|chief executive|chairman|chair)\\b",
             "\\b(ousts?|ousted|fires?|fired|removes?|removed|dismisses|dismissed|sacks?|sacked) (its |the |long-?time )?(ceo|chief executive|founder|chairman|co-?founder)\\b(?!['’]s)(?! of\\b)",
             "\\b(ceo|chief executive|founder|co-?founder)( [\\w.'’-]+){0,2} (was|is|has been|been|gets|got) (ousted|fired|removed|dismissed|forced out|pushed out)\\b",
@@ -389,7 +389,7 @@ object BullBear {
             "\\bentlässt (\\S+ ){0,2}(ceo|cfo|konzernchef|vorstandschef|firmenchef|finanzvorstand|chef|chefin|gründer|firmengründer)\\b",
             "\\brücktritt (des|von) (ceo|cfo|vorstandschefs|konzernchefs|finanzvorstands)",
         ),
-        // [0.84] Stellenabbau getrennt vom Abgang an der Spitze: halbes Gewicht, weil er Kosten senkt und oft ein Umbau ist
+        // [0.84] Job cuts separated from departure at the top: half weight, because they lower costs and are often a restructuring
         Thema.STELLENABBAU to listOf(
             "\\blay(s|ing)? off\\b",
             "\\blayoffs?\\b",
@@ -472,8 +472,8 @@ object BullBear {
             "\\bkooperation (mit|zwischen)\\b",
             "\\bkooperiert mit\\b",
         ),
-        // [0.84] Ausbau, Neubau und grosse Investitionen in Werke, Fabriken, Kapazitaeten. Nicht gemeint: Netzausbau eines Landes,
-        // Abbau von Schulden, Ausbau von Vorsprung oder Fuehrung, Wohnungsbau, Geldanlage (Aktien, Anleihen), Geldkredite ("credit facility").
+        // [0.84] Expansion, new construction and large investments in plants, factories, capacities. Not meant: a country's grid expansion,
+        // reduction of debt, extending a lead or leadership, housing construction, financial investment (stocks, bonds), money loans ("credit facility").
         Thema.AUSBAU to listOf(
             "\\b(baut|erweitert|vergrößert|verdoppelt|errichtet|eröffnet|weiht|bauen|erweitern|errichten|eröffnen) (\\S+ ){0,4}$ANLAGE_DE\\b(?!(?: \\S+){0,2} (ab|zurück)\\b)",
             "\\bneue[sn]? (\\S+ )?(?:$WERK|\\w*fabrik\\w*|produktionsstätte\\w*|produktionsstandort\\w*|rechenzentr\\w+|gigafactor\\w+)\\b",
@@ -511,10 +511,10 @@ object BullBear {
         ),
     )
 
-    // [0.84 Praezision] Weitere Muster aus der Stichprobe der Waage (WaageStichprobeWerkzeug, 196 Werte). Eigene Liste, damit die
-    // Ursprungsmuster oben stehen bleiben. Jedes Muster ist begrenzt (keine offenen Wiederholungen), die Tests laufen mit 5 s Zeitgrenze.
+    // [0.84 precision] Further patterns from the sample of the balance (WaageStichprobeWerkzeug, 196 values). A separate list so that the
+    // original patterns above stay. Each pattern is bounded (no open repetitions), the tests run with a 5 s time limit.
     private val THEMEN_ZUSATZ: Map<Thema, List<String>> = mapOf(
-        // Betrug nur mit Bezug zur Firma als Beschuldigte oder zu Buchhaltung und Wertpapieren, nicht "Betrug an Banken" oder Betrugsabwehr
+        // Fraud only with reference to the company as the accused or to accounting and securities, not "Betrug an Banken" (fraud against banks) or fraud prevention
         Thema.BILANZ to listOf(
             "\\b(accounting|securities|financial|corporate|tax|investor|earnings|revenue|wire|insurance|mortgage) fraud\\b",
             "\\b(accused of|charged with|alleged|allegations? of|admits?|pleads? guilty to|probe into|investigation into|faces?|committed) (\\S+ ){0,2}fraud\\b",
@@ -529,7 +529,7 @@ object BullBear {
             "\\bprobe (finds|found|reveals|shows|concludes)\\b",
             "\\b(asks?|urges?|calls? on|orders?|demands?|launches?) (\\S+ ){0,4}to investigate\\b",
             "\\b(fda|behörde|behörden|aufsicht|bafin|eu-kommission) untersucht\\b",
-            // [0.84 Grenzfaelle] Behoerdenmassnahme ohne Schluesselwort: Ausschluss aus Programmen, Maerkten und Vergaben, Entzug von Lizenzen
+            // [0.84 borderline cases] Official measure without a keyword: exclusion from programs, markets and tenders, revocation of licenses
             "\\b(suspend\\w*|bans?|banned|bars?|barred|debar\\w*|blacklist\\w*|expel\\w*|exclud\\w*|disqualif\\w*) (\\S+ ){0,4}from (\\S+ ){0,3}(program(me)?s?|schemes?|contracts?|bidding|tenders?|procurement|federal|government|public|markets?|exports?|imports?|trading|sales|lists?|registry|visa|funding|medicare|medicaid|network|lending|listing|exchange|operating|operations|sector|industry|participat\\w*|doing business|selling)\\b",
             "\\b(revokes?|revoked|suspends?|suspended|strips?|stripped|withdraws?|withdrew|pulls?) (\\S+ ){0,3}(licen[cs]es?|authori[sz]ations?)\\b",
             "\\b(suspendiert|sperrt|schließt|schliesst) (\\S+ ){0,3}(von|aus) (\\S+ ){0,3}(programm\\w*|ausschreibung\\w*|auftragsvergabe|handel|vergabe\\w*)\\b",
@@ -552,7 +552,7 @@ object BullBear {
             "\\b(rutscht|rutschen|fällt|gerät) (\\S+ ){0,2}in die (roten zahlen|verlustzone)\\b",
             "\\brote zahlen\\b",
         ),
-        // dpa-AFX Analysen ("senkt X auf 'Sell'", "hebt Ziel fuer X", "stuft X ab") und Kursziele in Euro und Dollar
+        // dpa-AFX analyses ("senkt X auf 'Sell'", "hebt Ziel fuer X", "stuft X ab") and price targets in euro and dollar
         Thema.ABSTUFUNG to listOf(
             "\\bsenkt (\\S+ ){0,4}auf '?(sell|underweight|reduce|underperform|neutral|hold|halten|verkaufen|market-?perform|sector-?perform|equal-?weight|marktperformer|negative|negativ)\\b",
             "\\bsenkt (das |den |die |seine |ihre )?(\\S+ ){0,3}(ziel|kursziel|fairen wert)\\b",
@@ -582,7 +582,7 @@ object BullBear {
         Thema.PERSONAL to listOf(
             "\\b(co-?chef|co-?ceo|mitgründer|firmengründer|konzernchef\\w*|vorstandschef\\w*|chefin|chef)\\b[\\w\\s.'’-]{0,45}?\\b(geht zum|tritt (\\S+ ){0,2}ab|verlässt (das |den |die |seinen |ihren )?(unternehmen|konzern|firma|posten|spitze|vorstand|haus|bank)|hört auf|steht vor dem aus)\\b",
             "\\b(chefwechsel|führungswechsel|vorstandswechsel|ceo-wechsel)\\b",
-            // [0.84 Grenzfaelle] Fuehrungswechsel ohne Namen ("SEC Form 8-K: Leadership")
+            // [0.84 borderline cases] Leadership change without names ("SEC Form 8-K: Leadership")
             "\\b8-k\\b[^.]{0,40}\\b(leadership|departures?|resignations?|executive (changes?|officers?)|change in (management|control))\\b",
             "\\bleadership (changes?|transitions?|shake-?ups?|departures?|exits?|turmoil|reshuffle)\\b",
             "\\b(executive|management|c-suite) (departures?|exits?|shake-?ups?|turnover|reshuffle|changes?)\\b",
@@ -637,7 +637,7 @@ object BullBear {
             "\\b(trial|study|overall survival) (win|success|victory|benefit)\\b(?! rate)",
             "\\b(shows?|showed|demonstrates?|demonstrating) (promise|efficacy)\\b",
             "\\boutshines\\b[^.]{0,30}\\bstud(y|ies)\\b",
-            // [0.84 Grenzfaelle] "Presents Phase 1b Data ... Demonstrating Reductions" und "Cut Sleep Apnea Severity by Up to 60%" (klinischer Bezug im Titel noetig)
+            // [0.84 borderline cases] "Presents Phase 1b Data ... Demonstrating Reductions" and "Cut Sleep Apnea Severity by Up to 60%" (clinical reference in the title required)
             "^(?=.*\\b(?:phase [123][ab]?|trials?|clinical|patients|topline|top-line|apnea|endpoints?|biomarkers?|placebo)\\b).*\\b(?:demonstrat(?:es|ing|ed)|showing|shows?|showed|achiev(?:es|ing|ed)|deliver(?:s|ing|ed)) (?:\\w+ ){0,3}(?:reductions?|improvements?|decreases?|statistically significant|clinically meaningful|durable|sustained)\\b",
             "\\b(?:cuts?|reduces?|lowers?|improves?|slashes|decreases?) (?:\\S+ ){0,4}?(?:severity|symptoms?|events|episodes|tumou?r (?:size|burden)|ahi|hba1c|a1c|blood pressure|viral load|relapse rates?|seizures?|exacerbations?|body weight|hot flashes|migraine days) (?:\\S+ ){0,2}by (?:up to |about |nearly |over |more than |as much as )?\\d+ ?%",
             "\\bstudie (erfolgreich|positiv)\\w*|\\bprimären endpunkt (erreicht|erfüllt)|\\bzeigt (anhaltende )?wirkung\\b",
@@ -686,7 +686,7 @@ object BullBear {
         ),
     )
 
-    // Zusatzbedingungen der Themen (nur Titel)
+    // Additional conditions of the topics (title only)
     private val RECALLS_ERINNERN = Regex(
         "\\brecalls? (how|when|that|the (day|time|moment|first|last)|being|seeing|watching|her|his|their|growing|going)\\b" +
             "|\\b(woman|man|veteran|survivor|fan|coach|player|official|mother|father|teacher|neighbou?r)s? recalls?\\b",
@@ -729,9 +729,9 @@ object BullBear {
     private val PLEITE_FREMD = Regex("\\b(?i:bankrupt|insolvent|insolventen?|insolventer|pleite)\\s+([\\p{Lu}][\\w&.'’-]*(?:\\s+[\\p{Lu}][\\w&.'’-]*){0,3})")
 
 
-    // ---- [0.86] Ratgeber, Regulierung, Bedeutsamkeit und Doppelte
+    // ---- [0.86] Guides, regulation, significance and duplicates
 
-    // Ratgeber und Erklaerartikel: sagen, wie man etwas tut oder was man wissen muss, und melden kein Ereignis
+    // Guides and explainer articles: say how to do something or what you need to know, and report no event
     private val RATGEBER = Regex(
         "\\bso (?:finden|erkennen|prüfen|schützen|sparen|nutzen|bekommen|beantragen|kündigen|melden|reagieren|machen|wehren|sichern|holen|sehen|lesen|verstehen|schalten|aktivieren|löschen|ändern|richten|gelingt|klappt|können) (?:sie|man|du|ihr|dich|sich|anleger)\\b|\\bso (?:geht'?s|geht es|funktioniert)\\b" +
             "|\\bwie (?:sie|man|du|ihr)\\b|\\btipps?\\b|\\bratgeber\\b|\\bchecklisten?\\b|\\banleitung\\b|\\bschritt[- ]für[- ]schritt\\b|\\bfaq\\b|\\bfragen und antworten\\b|\\bq ?(?:&|and) ?a\\b" +
@@ -745,13 +745,13 @@ object BullBear {
         RegexOption.IGNORE_CASE,
     )
 
-    // Bewertungsartikel ("Stock Looks Reasonably Priced After ...", "Could Be 7% Undervalued After ..."): Meinung zum Kurs, kein Ereignis der Firma
+    // Valuation articles ("Stock Looks Reasonably Priced After ...", "Could Be 7% Undervalued After ..."): opinion on the price, not an event of the company
     private val BEWERTUNGSTEXT = Regex(
         "\\b(?:under|over)valued\\b|\\bfair value\\b|\\b(?:looks?|look) (?:reasonabl\\w+|expensive|cheap|attractive|pricey)\\b|\\breasonably priced\\b|\\bstock (?:may|could|might) (?:look|be)\\b|\\bstock looks\\b",
         RegexOption.IGNORE_CASE,
     )
 
-    // Fragetitel: endet mit Fragezeichen und beginnt mit einem Entscheidungs- oder Warum-Fragewort ("Did You Already Miss X Stock?")
+    // Question title: ends with a question mark and begins with a decision or why question word ("Did You Already Miss X Stock?")
     private val FRAGEWORT_ANFANG = Regex(
         "^\\s*(?:is|are|can|could|should|will|would|did|does|do|warum|wieso|weshalb|why|ist|sind|kann|soll|wird|steht)\\b",
         RegexOption.IGNORE_CASE,
@@ -762,24 +762,24 @@ object BullBear {
         return t.endsWith("?") && FRAGEWORT_ANFANG.containsMatchIn(t)
     }
 
-    // Sammelmeldungen ("Disney's Beat Expectations, Home Depot's New CEO, ..." und Kursrunden mit mehreren Prozentwerten) sagen nichts ueber eine einzelne Firma
+    // Collective news ("Disney's Beat Expectations, Home Depot's New CEO, ..." and price roundups with several percentage values) say nothing about a single company
     private fun sammelmeldung(titel: String): Boolean =
         (Regex("[’']s\\b").findAll(titel).count() >= 2 && titel.count { it == ',' } >= 2) || (titel.contains(';') && Regex("\\d\\s?%").findAll(titel).count() >= 2)
 
-    // Prognosen oder Schaetzungen zu Rohstoffen und Wirtschaft ("UBS cuts gold price forecasts") sind keine Firmenprognose
+    // Forecasts or estimates on commodities and the economy ("UBS cuts gold price forecasts") are not a company forecast
     private val FREMDE_PROGNOSE = Regex(
         "\\b(?:gold|silver|oil|brent|crude|copper|bitcoin|commodity|commodities|price|prices|inflation|gdp|economic|economy|growth|rate|rates|goldpreis|ölpreis|zins|konjunktur|wachstums)(?:\\s+price)?\\s+(?:forecasts?|outlook|estimates?|prognose\\w*|erwartung\\w*)\\b",
         RegexOption.IGNORE_CASE,
     )
 
-    // Firma steht nur als Quelle am Ende ("... : Deutsche Bank", "... - Reuters")
+    // Company appears only as the source at the end ("... : Deutsche Bank", "... - Reuters")
     private fun nurQuelleAmEnde(ft: String, firma: List<Regex>): Boolean {
         val treffer = firma.flatMap { it.findAll(ft).toList() }
         if (treffer.isEmpty()) return false
         return treffer.all { m -> Regex("[:|\\-–]\\s*$").containsMatchIn(ft.substring(0, m.range.first)) && ft.substring(m.range.last + 1).trim().isEmpty() }
     }
 
-    // Verbraucher-Warnlisten und Ratgeber zu Produktrueckrufen allgemein (die Firma ist nur der Handelsplatz)
+    // Consumer warning lists and guides on product recalls in general (the company is only the marketplace)
     private val VERBRAUCHER_RUECKRUF = Regex(
         "\\bproduktwarnung\\w*|\\bwarnungen? (?:zu|vor|für) (?:\\S+ ){0,2}produkt\\w*|\\b(?:gefährliche|unsichere)[nrms]? produkte?\\b|\\b(?:dangerous|unsafe) products?\\b|\\bproduct safety\\b" +
             "|\\bconsumer (?:alerts?|warnings?)\\b|\\bverbraucherschutz\\w*|\\bverbraucherzentrale\\w*|\\brückrufe? (?:aktuell|im überblick|der woche|diese woche|liste)\\b|\\brückruflisten?\\b" +
@@ -787,7 +787,7 @@ object BullBear {
         RegexOption.IGNORE_CASE,
     )
 
-    // Betrug im Namen der Firma (Phishing, gefaelschte Mails): die Firma ist nicht das Opfer eines Datenlecks
+    // Fraud in the name of the company (phishing, forged emails): the company is not the victim of a data breach
     private val MARKENMISSBRAUCH = Regex(
         "\\b(?:phishing|betrugsmasche\\w*|fake-?(?:mails?|shops?|anrufe?|nachrichten|sms)|scams?|scammers?|betrüger\\w*|im namen von|impersonat\\w+|spoof\\w+|smishing|vishing)\\b",
         RegexOption.IGNORE_CASE,
@@ -810,7 +810,7 @@ object BullBear {
         RegexOption.IGNORE_CASE,
     )
 
-    // Neue Themenmuster: Regulierung als weiterer Punkt in derselben Liste
+    // New topic patterns: regulation as a further point in the same list
     private val THEMEN_086: Map<Thema, List<String>> = mapOf(
         Thema.STREIK to listOf(
             "\\bbestreik\\w*",
@@ -861,7 +861,7 @@ object BullBear {
         ),
     )
 
-    // Abschwaechende Signale: ein Treffer senkt die Staerke der Meldung, ohne dass sie ganz entfaellt
+    // Weakening signals: a match lowers the strength of the news item without dropping it entirely
     private val SCHWACH_STARK = Regex(
         "\\bkaum\\b|\\bgering(?:e|er|en|es|fügig\\w*)?\\b|\\bvereinzelt\\w*|\\bminimal\\w*|\\bnur wenige\\b|\\bgerücht\\w*|\\brumou?rs?\\b|\\bspekulation\\w*|\\bspeculat\\w+|\\bangeblich\\b|\\bunbestätigt\\w*|\\bunconfirmed\\b" +
             "|\\b(?:barely|hardly|scant|little|limited|low turnout|small number)\\b|\\breports? transactions (?:under|in)\\b|\\bprogress of (?:the |its )?share buy-?back\\b|\\bdirectors?'? dealings?\\b|\\bstimmrechtsmitteilung\\w*",
@@ -873,16 +873,16 @@ object BullBear {
     )
     private val KAUM = Regex("\\bkaum\\b", RegexOption.IGNORE_CASE)
 
-    // Mindeststaerke, ab der ein Beleg zaehlt, und hoechste Zahl der Belege je Punkt
+    // Minimum strength from which a piece of evidence counts, and highest number of pieces of evidence per point
     const val STAERKE_MIN = 0.5
     const val MAX_BELEGE = 2
 
-    // Staerke einer Meldung fuer ein Thema: 1 normal, abgeschwaecht durch Geruechte, Konjunktiv und "kaum". Bei Uebernahmen sind Geruechte das Thema selbst.
+    // Strength of a news item for a topic: 1 normal, weakened by rumors, conditional and "barely". For takeovers, rumors are the topic itself.
     fun staerke(titel: String, t: Thema): Double {
         var s = 1.0
         if (SCHWACH_STARK.containsMatchIn(titel) && (t != Thema.UEBERNAHME || KAUM.containsMatchIn(titel))) s *= 0.4
         if (t != Thema.UEBERNAHME && SCHWACH_UNSICHER.containsMatchIn(titel)) s *= 0.7
-        // Fragen im Titel ("... Can It Escape the Aluminum Bears?") sind Einordnung, die Meldung davor zaehlt weniger
+        // Questions in the title ("... Can It Escape the Aluminum Bears?") are commentary, the news item counts less for that
         if (titel.contains('?')) s *= 0.7
         return s
     }
@@ -892,10 +892,10 @@ object BullBear {
         RegexOption.IGNORE_CASE,
     )
 
-    // Titel zur Anzeige ohne Praefixe wie "ROUNDUP:", "dpa-AFX:" oder "UPDATE 2-"
+    // Title for display without prefixes such as "ROUNDUP:", "dpa-AFX:" or "UPDATE 2-"
     fun anzeigeTitel(titel: String): String = titel.replace(TITEL_PRAEFIX, "").trim().ifEmpty { titel }
 
-    // Alter und neuer Kurswert in Kursziel-Meldungen ("to $108 from $107", "von 470 auf 475", "auf 150 Kronen (145)"): unter 3 % Aenderung ist ohne Bedeutung
+    // Old and new price value in price target news ("to $108 from $107", "von 470 auf 475", "auf 150 Kronen (145)"): below 3 % change is meaningless
     private val ZIEL_EN = Regex("\\b(?:to|at)\\s+[$€£]?\\s?(\\d[\\d.,]*)\\s*(?:\\w+\\s+)?(?:from|vs\\.?)\\s+[$€£]?\\s?(\\d[\\d.,]*)", RegexOption.IGNORE_CASE)
     private val ZIEL_DE_VON = Regex("\\bvon\\s+(\\d[\\d.,]*)\\s*(?:\\p{L}+\\s+)?auf\\s+(\\d[\\d.,]*)", RegexOption.IGNORE_CASE)
     private val ZIEL_DE_KLAMMER = Regex("\\bauf\\s+(\\d[\\d.,]*)\\s*(?:\\p{L}+\\s+)?\\(\\s*(\\d[\\d.,]*)\\s*\\)", RegexOption.IGNORE_CASE)
@@ -925,7 +925,7 @@ object BullBear {
         return false
     }
 
-    // Wortmenge eines Titels ohne Praefixe wie "ROUNDUP:" oder "dpa-AFX:" fuer den Vergleich
+    // Set of words of a title without prefixes such as "ROUNDUP:" or "dpa-AFX:" for the comparison
     internal fun titelWoerter(titel: String): Set<String> =
         titel.replace(TITEL_PRAEFIX, "").lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
 
@@ -934,17 +934,17 @@ object BullBear {
         if (klein == 0) return false
         val gemeinsam = a.count { it in b }
         if (klein < 4) return a == b
-        // mindestens drei gemeinsame lange Woerter (gleicher Stamm bis sieben Buchstaben), mindestens die Haelfte der kuerzeren Meldung
+        // at least three common long words (same stem up to seven letters), at least half of the shorter news item
         val sa = a.filter { it.length >= 6 }.map { it.take(7) }.toSet()
         val sb = b.filter { it.length >= 6 }.map { it.take(7) }.toSet()
         val lang = sa.count { it in sb }
         if (lang >= 3 && lang.toDouble() / minOf(sa.size, sb.size) >= 0.5) return true
-        // gleicher Anfang von mindestens fuenf Woertern ("Visa schliesst Geschaeftsjahr mit Rekordumsatz ab - Aktie ..."): dieselbe Meldung
+        // same beginning of at least five words ("Visa schliesst Geschaeftsjahr mit Rekordumsatz ab - Aktie ..."): the same news item
         if (klein >= 6 && a.take(5) == b.take(5)) return true
         return gemeinsam.toDouble() / klein >= 0.85 || gemeinsam.toDouble() / (a.size + b.size - gemeinsam) >= 0.7
     }
 
-    // Gleiche oder fast gleiche Meldungen (Titel mit Praefix oder Zusatz): nur die erste der Liste bleibt (Liste: neueste zuerst)
+    // Same or almost same news items (title with prefix or addition): only the first in the list remains (list: newest first)
     internal fun ohneDoppelte(liste: List<Schlagzeile>): List<Schlagzeile> {
         val behalten = ArrayList<Pair<Schlagzeile, Set<String>>>()
         for (s in liste) {
@@ -957,83 +957,83 @@ object BullBear {
     private val THEMEN: Map<Thema, List<Regex>> = Thema.entries.associateWith { t -> (THEMEN_MUSTER[t].orEmpty() + THEMEN_ZUSATZ[t].orEmpty() + THEMEN_086[t].orEmpty()).map { Regex(it, RegexOption.IGNORE_CASE) } }
     private val THEMEN_EXAKT: Map<Thema, List<Regex>> = THEMEN_GENAU.mapValues { (_, l) -> l.map { Regex(it) } }
 
-    // Themen einer Schlagzeile (ohne Blick auf die Firma).
+    // Topics of a headline (without looking at the company).
     fun themen(titel: String): List<Thema> = themen(titel, null)
 
-    // Themen einer Schlagzeile mit Blick auf die Firma (Namensstamm, Gleichwerte.stamm): Klaeger, Analyst, Kaeufer oder Ziel einer
-    // Uebernahme und Pleiten anderer Firmen zaehlen dann nicht gegen oder fuer sie.
+    // Topics of a headline with a view of the company (name stem, Gleichwerte.stamm): plaintiff, analyst, buyer or target of a
+    // takeover and bankruptcies of other companies then do not count against or for it.
     fun themen(titel: String, stamm: List<String>): List<Thema> = themen(titel, firmaNamen(stamm).takeIf { it.isNotEmpty() }, kollisionen(stamm))
 
     internal fun themen(titel: String, firma: List<Regex>?, koll: List<Kollision> = emptyList()): List<Thema> {
-        // [0.86] Ratgeber und Erklaerartikel ("So finden Sie", "How to") melden kein Ereignis der Firma
+        // [0.86] Guides and explainer articles ("So finden Sie", "How to") report no event of the company
         if (RATGEBER.containsMatchIn(titel) || BEWERTUNGSTEXT.containsMatchIn(titel) || fragetitel(titel) || sammelmeldung(titel)) return emptyList()
-        // Kuerzel in Klammern ("Volkswagen (XTRA:VOW3) Sues ...") stoeren die Rollenpruefung nicht
+        // Symbols in parentheses ("Volkswagen (XTRA:VOW3) Sues ...") do not disturb the role check
         val ft = if (firma == null) "" else fold(titel.replace(Regex("\\s*\\([A-Za-z]+:[A-Za-z0-9.]+\\)"), ""))
         if (firma != null && nurQuelleAmEnde(ft, firma)) return emptyList()
-        // [0.84 Grenzfaelle] Nennt der Titel die Firma nur als Kollision ("Visa Filings", "RTX 5090") oder als Tankstelle/Haendler, gehoert er nicht zu ihr
+        // [0.84 borderline cases] If the title names the company only as a collision ("Visa Filings", "RTX 5090") or as a gas station/dealer, it does not belong to it
         if (firma != null && nurFremd(ft, firma, koll)) return emptyList()
         val fa = firma?.joinToString("|") { "(?:" + it.pattern + ")" }.orEmpty()
         val roh0 = Thema.entries.filter { t ->
-            // [0.84 Grenzfaelle] Gemischte Meldung (neue Stellen und Abbau) und Abwehr ("Abkommen gegen Werksschliessungen") sind kein reiner Stellenabbau
+            // [0.84 borderline cases] Mixed news (new jobs and cuts) and defense ("Abkommen gegen Werksschliessungen", agreement against plant closures) are not pure job cuts
             !(t == Thema.STELLENABBAU && (STELLEN_GEMISCHT.containsMatchIn(titel) || STELLEN_ABWEHR.containsMatchIn(titel))) &&
-            // Eine Warnung vor Angriffen (die Firma warnt, ihr ist nichts passiert) ist kein Datenleck oder Ausfall (Runde 8b, 980)
+            // A warning of attacks (the company warns, nothing happened to it) is not a data breach or outage (round 8b, 980)
             !(t == Thema.RUECKRUF && WARNUNG.containsMatchIn(titel)) &&
-                // [0.84 Praezision] "recalls" als Erinnern ("woman recalls venomous sting") ist kein Rueckruf
+                // [0.84 precision] "recalls" as remembering ("woman recalls venomous sting") is not a product recall
                 !(t == Thema.RUECKRUF && RECALLS_ERINNERN.containsMatchIn(titel)) &&
-                // Eine Meldung, dass Chips nicht mehr geliefert werden, ist keine Nachfrage durch KI (Runde 8b, 991)
+                // A news item that chips are no longer being delivered is not demand from AI (round 8b, 991)
                 !(t == Thema.KI && KI_VERBOT.containsMatchIn(titel)) &&
-                // [0.84] Ein abgesagter, gestoppter oder verschobener Bau ist kein Ausbau
+                // [0.84] A cancelled, stopped or postponed construction is not an expansion
                 !(t == Thema.AUSBAU && AUSBAU_VERBOT.containsMatchIn(titel)) &&
-                // [0.86] Gesetzesplaene, Klagen und Widerstand ("Amazon laeuft Sturm, New York plant Gesetz") sind Gegenwind, kein Ausbau
+                // [0.86] Legislative plans, lawsuits and resistance ("Amazon laeuft Sturm, New York plant Gesetz") are headwind, not an expansion
                 !(t == Thema.AUSBAU && AUSBAU_GEGENWIND.containsMatchIn(titel)) &&
-                // [0.86] Ein Verbraucher-Ratgeber zu Rueckrufen oder Phishing im Namen der Firma ist kein Rueckruf der Firma
+                // [0.86] A consumer guide on recalls or phishing in the name of the company is not a recall by the company
                 !(t == Thema.RUECKRUF && (VERBRAUCHER_RUECKRUF.containsMatchIn(titel) || MARKENMISSBRAUCH.containsMatchIn(titel))) &&
-                // [0.86] Gelockerte, aufgehobene oder gefoerderte Regeln belasten nicht
+                // [0.86] Relaxed, lifted or subsidized rules are not a burden
                 !(t == Thema.REGULIERUNG && REG_ENTLASTUNG.containsMatchIn(titel)) &&
-                // [0.86] "Anreiz gegen Streiks", "ohne Streik" ist kein Streik
+                // [0.86] "Anreiz gegen Streiks" (incentive against strikes), "ohne Streik" (without a strike) is not a strike
                 !(t == Thema.STREIK && STREIK_ABWEHR.containsMatchIn(titel)) &&
-                // [0.86] Fremde Prognosen (Rohstoffpreis, Wirtschaft) und Uebernahmefragen sind keine Ereignisse der Firma
+                // [0.86] Third-party forecasts (commodity price, economy) and takeover questions are not events of the company
                 !((t == Thema.WARNUNG || t == Thema.PROGNOSE) && FREMDE_PROGNOSE.containsMatchIn(titel)) &&
-                // [0.86] Kurszieländerung unter 3 % hat keine Bedeutung
+                // [0.86] A price target change below 3 % is meaningless
                 !((t == Thema.ABSTUFUNG || t == Thema.AUFSTUFUNG) && kurszielTrivial(titel)) &&
                 !(t == Thema.UEBERNAHME && titel.contains('?')) &&
-                // Eine gewonnene oder abgewiesene Klage ("Verbraucherzentralen scheitern mit Klage gegen ...") belastet das Unternehmen nicht
+                // A won or dismissed lawsuit ("Verbraucherzentralen scheitern mit Klage gegen ...") does not burden the company
                 !(t == Thema.KLAGE && klageEntlastend(titel)) &&
-                // [0.84 Praezision] Ein gewonnener Streit entlastet auch bei Rueckruf und Ermittlung ("Philips gewinnt Rechtsstreit um Rueckruf")
+                // [0.84 precision] A won dispute also exonerates in the case of recall and investigation ("Philips gewinnt Rechtsstreit um Rueckruf")
                 !((t == Thema.RUECKRUF || t == Thema.ERMITTLUNG) && klageEntlastend(titel)) &&
-                // Vergleich ohne Zahlung der Firma ("American Tower bestaetigt Vergleich ueber 525 Mio.", Firma erhaelt das Geld) ist keine Belastung
+                // Settlement without payment by the company ("American Tower bestaetigt Vergleich ueber 525 Mio.", the company receives the money) is not a burden
                 !(t == Thema.KLAGE && VERGLEICH.containsMatchIn(titel) && !ZAHLT.containsMatchIn(titel)) &&
-                // Eingestellte Ermittlungen ("DOJ closes probe") belasten nicht mehr
+                // Closed investigations ("DOJ closes probe") no longer burden
                 !(t == Thema.ERMITTLUNG && ERMITTLUNG_ENDE.containsMatchIn(titel)) &&
-                // Eine Fragezeile ("Is there a chance Oracle goes bankrupt?") ist keine Tatsache
+                // A question line ("Is there a chance Oracle goes bankrupt?") is not a fact
                 !((t == Thema.PLEITE || t == Thema.BILANZ) && titel.contains('?') && !FRAGE_OHNE_TAT.containsMatchIn(titel)) &&
-                // Eine blockierte oder abgesagte Uebernahme ist kein Aufschlag
+                // A blocked or cancelled takeover is not a premium
                 !(t == Thema.UEBERNAHME && UEBERNAHME_GESCHEITERT.containsMatchIn(titel)) &&
-                // Bewertungsartikel ("Fair Value Lift As Analysts Split On Outlook") sind keine Prognose der Firma
+                // Valuation articles ("Fair Value Lift As Analysts Split On Outlook") are not a forecast of the company
                 !((t == Thema.PROGNOSE || t == Thema.WARNUNG) && FAIR_VALUE.containsMatchIn(titel)) &&
-                // Ein beendeter Streik ist kein Streik
+                // An ended strike is not a strike
                 !(t == Thema.STREIK && STREIK_ENDE.containsMatchIn(titel)) &&
-                // Sammelmeldung "Upgrades & Downgrades: A, B, C" sagt ueber die einzelne Firma nichts
+                // Collective news "Upgrades & Downgrades: A, B, C" says nothing about the individual company
                 !((t == Thema.ABSTUFUNG || t == Thema.AUFSTUFUNG) && ANALYSE_SAMMEL.containsMatchIn(titel)) &&
                 (THEMEN[t].orEmpty().any { it.containsMatchIn(titel) } || THEMEN_EXAKT[t].orEmpty().any { it.containsMatchIn(titel) })
         }
-        // "Misses margin, beats sales": widersprechende Ergebnismeldung zaehlt weder als Warnung noch als Zahlen
+        // "Misses margin, beats sales": contradictory results news counts neither as a warning nor as figures
         val roh = if (Thema.WARNUNG in roh0 && Thema.ZAHLEN in roh0) roh0 - Thema.WARNUNG - Thema.ZAHLEN else roh0
         if (firma == null) return roh
-        // Ist die Firma Ziel einer Beteiligung ("ANTA erwirbt 29 % an PUMA", "Grand City kauft 20 Prozent an LEG"), zaehlt das als Uebernahme, auch ohne Schluesselwort
+        // If the company is the target of an investment ("ANTA erwirbt 29 % an PUMA", "Grand City kauft 20 Prozent an LEG"), that counts as a takeover, even without a keyword
         val mitZiel = if (Thema.UEBERNAHME !in roh && !UEBERNAHME_GESCHEITERT.containsMatchIn(titel) && !titel.contains('?') && istZielStreng(ft, fa)) roh + Thema.UEBERNAHME else roh
         return mitZiel.filter { t ->
             when (t) {
-                // Die Firma ist Klaegerin ("UnitedHealth sues CMS"): keine Belastung
+                // The company is the plaintiff ("UnitedHealth sues CMS"): no burden
                 Thema.KLAGE -> !Regex("(?:$fa)[^.,;:]{0,25}\\b(sues|files (a )?(lawsuit|suit|complaint)|klagt|verklagt|reicht klage)\\b").containsMatchIn(ft)
-                // Die Firma ist der Analyst ("Barclays downgrades Partners Group"): die Stufung betrifft eine andere Firma
+                // The company is the analyst ("Barclays downgrades Partners Group"): the rating change concerns another company
                 Thema.ABSTUFUNG, Thema.AUFSTUFUNG ->
                     !Regex("^\\W*(?:[^:]{0,25}:\\s*)?(?:$fa)\\s+(?:(?:also|just|now|again|further|erneut|jetzt)\\s+)?(upgrades?|downgrades?|raises?|cuts?|lowers?|hebt|senkt|stuft|belasst|rat|initiates|reiterates|maintains|sees|streicht)\\b").containsMatchIn(ft) &&
-                        // [0.84 Grenzfaelle] Sammelmeldung ("Micron downgraded, GameStop initiated"): die Stufung gehoert zur Firma im selben Satzteil
+                        // [0.84 borderline cases] Collective news ("Micron downgraded, GameStop initiated"): the rating change belongs to the company in the same clause
                         !stufungGehoertAnderen(titel, firma, t)
-                // Uebernahme zaehlt nur, wenn die Firma das Ziel ist; als Kaeuferin sagt sie nichts ueber Aufschlag
+                // Takeover counts only if the company is the target; as the buyer it says nothing about a premium
                 Thema.UEBERNAHME -> istZiel(ft, fa)
-                // "Bankrupt Dish Wireless strikes deal with American Tower": die Pleite betrifft eine andere Firma
+                // "Bankrupt Dish Wireless strikes deal with American Tower": the bankruptcy concerns another company
                 Thema.PLEITE -> !fremdePleite(titel, firma)
                 else -> true
             }
@@ -1045,8 +1045,8 @@ object BullBear {
         RegexOption.IGNORE_CASE,
     )
 
-    // Sammelmeldung mit mehreren Firmen in Teilsaetzen: Steht die Firma in einem Teilsatz mit eigener Analystenaktion ohne dieses Thema und
-    // trifft das Thema einen anderen Teilsatz ohne die Firma, gehoert die Stufung der anderen Firma.
+    // Collective news with several companies in clauses: if the company is in a clause with its own analyst action without this topic and
+    // the topic hits another clause without the company, the rating change belongs to the other company.
     private fun stufungGehoertAnderen(titel: String, firma: List<Regex>, t: Thema): Boolean {
         val teile = titel.split(Regex("\\s*[,;]\\s*|\\s+(?:and|&|und)\\s+")).filter { it.isNotBlank() }
         if (teile.size < 2) return false
@@ -1063,7 +1063,7 @@ object BullBear {
             Regex("(erwerb|einstieg|beteiligung\\w*|anteil\\w*|stake)( \\S+){0,6} (an|bei|in) (\\S+ ){0,2}(?:$fa)").containsMatchIn(ft) ||
             Regex("(?:$fa)(?:'s)? (wird|soll|steht vor|is to be|to be|agrees to be|receives|gets|accepts|rejects) (\\S+ ){0,3}(ubernommen|acquired|taken over|ubernahme|takeover|buyout|bid|offer|angebot)").containsMatchIn(ft)
 
-    // Nur eindeutige Fassungen: Beteiligung oder Uebernahme "der/von/an <Firma>" und "<Firma> wird uebernommen"
+    // Only unambiguous phrasings: stake or takeover "der/von/an <Firma>" and "<Firma> wird uebernommen"
     private fun istZielStreng(ft: String, fa: String): Boolean =
         Regex("(ubernahme\\w*|erwerb|einstieg) (der|des|von|bei|um|fur|an) (\\S+ ){0,2}(?:$fa)").containsMatchIn(ft) ||
             Regex("(kauft|erwirbt|ubernimmt|schluckt|acquires?|buys) (\\S+ ){0,3}(\\d+[.,]?\\d* ?(%|prozent)|stake|anteil\\w*|beteiligung\\w*|funftel|drittel|halfte|mehrheit)( \\S+){0,3} (an|in|of) (\\S+ ){0,2}(?:$fa)").containsMatchIn(ft) ||
@@ -1075,45 +1075,45 @@ object BullBear {
         return firma.none { it.containsMatchIn(name) }
     }
 
-    // ---- Firmenbezug der Schlagzeilen
+    // ---- Company reference of the headlines
 
     private val FUELLWORT = setOf("and", "of", "the", "de", "du", "la", "von", "van", "der", "des")
     private val TITELWOERTER = setOf("dr", "ing", "prof", "hc", "dipl", "mag", "med", "jur")
 
-    // Zweite Namenswoerter, die nur die Art der Firma sagen: dann genuegt das erste Wort ("Hyundai" fuer Hyundai Motor)
+    // Second name words that only say the kind of company: then the first word suffices ("Hyundai" for Hyundai Motor)
     private val GENERISCH2 = setOf(
         "motor", "motors", "electronics", "electric", "pharma", "pharmaceutical", "pharmaceuticals", "airlines", "airways", "energy", "technologies",
         "technology", "systems", "industries", "semiconductor", "semiconductors", "communications", "chemical", "chemicals", "foods", "brewing",
         "therapeutics", "sciences", "biosciences", "laboratories", "resources", "minerals", "mining", "platforms",
     )
 
-    // Folgt dem Firmennamen ein solches Wort ("ASML-Zulieferer", "Walmart-owned"), ist die Firma nur Bezug und nicht Gegenstand der Meldung
+    // If such a word follows the company name ("ASML-Zulieferer", "Walmart-owned"), the company is only a reference and not the subject of the news item
     private val BEZUG_NACH = Regex(
         "^(?:-(zulieferer|lieferant\\w*|abf[uü]ller|bottler|kunden?|einstieg|rivale\\w*|konkurrent\\w*|wettbewerber|partner\\w*|tochter\\w*|owned|backed|controlled|partnered)|[- ](supplier|rival|competitor|peer))\\b",
     )
 
-    // Kleinschreibung ohne Akzente, & als "and": "Nestle" und "Nestlé", "Procter & Gamble" und "procter and gamble" sind gleich
+    // Lowercase without accents, & as "and": "Nestle" and "Nestlé", "Procter & Gamble" and "procter and gamble" are equal
     internal fun fold(s: String): String =
         java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace("&", " and ").lowercase()
 
-    // Muster fuer den Firmennamen (auf fold-Text): beide ersten Woerter, auch mit "of"/"and" dazwischen, dazu das erste Wort allein bei
-    // Namen wie "Hyundai Motor" und das zweite bei Namen wie "Eli Lilly"
+    // Pattern for the company name (on fold text): both first words, also with "of"/"and" between them, plus the first word alone for
+    // names such as "Hyundai Motor" and the second for names such as "Eli Lilly"
     internal fun firmaNamen(stamm: List<String>): List<Regex> {
-        // Titel und Anfangsbuchstaben am Namensanfang ("Dr. Ing. h.c. F. Porsche") zaehlen nicht als Namenswort
+        // Titles and initials at the start of a name ("Dr. Ing. h.c. F. Porsche") do not count as a name word
         val w = stamm.map { fold(it) }.filter { it.isNotBlank() && it !in FUELLWORT }.let { l -> l.dropWhile { it in TITELWOERTER }.ifEmpty { l } }
         if (w.isEmpty()) return emptyList()
         val liste = ArrayList<Regex>()
         liste += Regex(w.take(2).joinToString("(?:[\\s-]*(?:(?:and|of|de|du|la|the)[\\s-]+)?)") { Regex.escape(it) })
         if (w.size >= 2 && w[1] in GENERISCH2 && w[0].length >= 4) liste += Regex("\\b" + Regex.escape(w[0]) + "\\b")
         if (w.size >= 2 && w[0].length <= 3 && w[1].length >= 5) liste += Regex("\\b" + Regex.escape(w[1]) + "\\b")
-        // [0.84 Grenzfaelle] Kurzformen und gebraeuchliche Namensformen, die der Stamm nicht kennt ("Citi", "BofA", "TSMC", "FMC")
+        // [0.84 borderline cases] Short forms and common name forms that the stem does not know ("Citi", "BofA", "TSMC", "FMC")
         ALIASE.forEach { (schluessel, kurz) ->
             if (w.take(schluessel.size) == schluessel) kurz.forEach { liste += Regex("(?<![a-z0-9])" + Regex.escape(it) + "(?![a-z0-9])") }
         }
         return liste
     }
 
-    // Kurzformen je Firma: Schluessel sind die ersten Woerter des Namensstamms (ohne Akzente, klein), Werte die Kurzformen (fold-Text, "&" als " and ").
+    // Short forms per company: keys are the first words of the name stem (without accents, lowercase), values the short forms (fold text, "&" as " and ").
     private val ALIASE: List<Pair<List<String>, List<String>>> = listOf(
         listOf("citigroup") to listOf("citi"),
         listOf("bank", "america") to listOf("bofa", "bofa securities"),
@@ -1141,8 +1141,8 @@ object BullBear {
         listOf("novo", "nordisk") to listOf("novo"),
     )
 
-    // Namenskollisionen: Wortlaute, die den Firmennamen tragen, aber etwas anderes meinen (Visum-Antraege, Grafikkarten, Footballspieler).
-    // phrase: der Wortlaut (fold-Text); kontext: wenn gesetzt, gilt die Kollision nur, wenn dieses Muster auch irgendwo im Titel steht.
+    // Name collisions: phrasings that carry the company name but mean something else (visa applications, graphics cards, football players).
+    // phrase: the phrasing (fold text); kontext: if set, the collision only applies when this pattern also appears somewhere in the title.
     internal class Kollision(val phrase: Regex, val kontext: Regex? = null)
 
     private val KOLLISIONEN: Map<String, List<Kollision>> = mapOf(
@@ -1166,12 +1166,12 @@ object BullBear {
         return schluessel.flatMap { KOLLISIONEN[it].orEmpty() }
     }
 
-    // Folgt dem Namen eine Tankstelle, Filiale oder ein Haendler ("BP station", "BP-Tankstelle", "Toyota-Haendler"), ist nicht der Konzern gemeint
+    // If a gas station, branch or dealer follows the name ("BP station", "BP-Tankstelle", "Toyota-Haendler"), the group is not meant
     private val STANDORT_NACH = Regex(
         "^[- ]?(?:gas |petrol |filling |service |fuel )?stations?\\b|^-?tankstellen?\\b|^[- ](?:franchise\\w*|dealerships?|dealers?|handler\\w*|vertragshandler\\w*|autohaus\\w*|autohauser)\\b",
     )
 
-    // Die Firma kommt im (gefalteten) Titel vor, aber nur als Kollision oder als Standort/Haendler: dann betrifft die Meldung sie nicht
+    // The company occurs in the (folded) title, but only as a collision or as a location/dealer: then the news item does not concern it
     private fun nurFremd(ft: String, firma: List<Regex>, koll: List<Kollision>): Boolean {
         val treffer = firma.flatMap { it.findAll(ft).toList() }
         if (treffer.isEmpty()) return false
@@ -1201,7 +1201,7 @@ object BullBear {
 
     private val WARNUNG = Regex("\\b(warnt|warnen|warnung|warns?|warned|warning)\\b", RegexOption.IGNORE_CASE)
 
-    // Ausgang einer Klage zugunsten der Firma oder ohne Folgen fuer sie: abgewiesen, gescheitert, gewonnen, Freispruch
+    // Outcome of a lawsuit in the company's favor or without consequences for it: dismissed, failed, won, acquittal
     private val KLAGE_ENTLASTUNG = Regex(
         "\\b(scheitert|scheitern|scheiterte|scheiterten) (\\w+ ){0,2}(sammel)?klage" +
             "|\\b(sammel)?klagen? (\\w+ ){0,4}(abgewiesen|zurückgewiesen|abgelehnt|zurückgezogen|fallen gelassen)" +
@@ -1216,7 +1216,7 @@ object BullBear {
         RegexOption.IGNORE_CASE,
     )
 
-    // Gegenanzeigen: die Klage lebt wieder auf, geht in Berufung oder wurde gerade nicht abgewiesen
+    // Counter-indications: the lawsuit is revived, goes to appeal or was just not dismissed
     private val KLAGE_WEITER = Regex(
         "\\b(revives?|revived|reinstat\\w+|reopens?|reopened|appeals?|appealed|appeals court|berufung\\w*|wiederaufgenommen|neu aufgerollt|aufgerollt)\\b" +
             "|\\b(not|never|n't|nicht|kein\\w*) (\\w+ ){0,2}(dismissed|abgewiesen|thrown out|tossed|zurückgewiesen)\\b" +
@@ -1226,9 +1226,9 @@ object BullBear {
 
     internal fun klageEntlastend(titel: String): Boolean = KLAGE_ENTLASTUNG.containsMatchIn(titel) && !KLAGE_WEITER.containsMatchIn(titel)
 
-    // Schlagzeilen, die die Firma nennen: Kuerzel als Wort oder die ersten zwei Woerter des Namensstamms (mit oder ohne
-    // Leerzeichen, „Super Micro“ und „Supermicro“). Yahoo ordnet einem Wert auch Meldungen ueber andere Firmen zu.
-    // Bleibt nichts uebrig, zaehlen alle Schlagzeilen.
+    // Headlines that name the company: symbol as a word or the first two words of the name stem (with or without
+    // space, „Super Micro“ and „Supermicro“). Yahoo also assigns news about other companies to a security.
+    // If nothing remains, all headlines count.
     fun zurFirma(schlagzeilen: List<Schlagzeile>, symbol: String, stamm: List<String>): List<Schlagzeile> {
         val kuerzel = symbol.substringBefore('.').lowercase()
         val muster = listOfNotNull(Regex("\\b" + Regex.escape(kuerzel) + "\\b").takeIf { kuerzel.length >= 2 }) + firmaNamen(stamm)
@@ -1237,15 +1237,16 @@ object BullBear {
             val t = fold(s.titel)
             val treffer = muster.flatMap { m -> m.findAll(t).toList() }
             val sperren = sperrbereiche(t, koll)
-            // Nennt die Meldung die Firma nur als Bezug ("ASML-Zulieferer Jenoptik", "Walmart-owned Flipkart"), als Kollision ("Visa Filings")
-            // oder als Tankstelle und Haendler ("BP station"), betrifft sie eine andere
+            // If the news item names the company only as a reference ("ASML-Zulieferer Jenoptik", "Walmart-owned Flipkart"), as a collision ("Visa Filings")
+            // or as a gas station and dealer ("BP station"), it concerns another one
             treffer.isNotEmpty() && treffer.any { m -> !BEZUG_NACH.containsMatchIn(t.substring(m.range.last + 1)) && !ungueltig(t, m.range, sperren) }
         }
         return passend.ifEmpty { schlagzeilen }
     }
 
-    // Branchen, deren Gewinne stark mit der Konjunktur schwanken (Yahoo-Sektoren, dazu Halbleiter und Autos).
-    // [0.84 Praezision] Immobilien nicht pauschal: Funkturm-, Lager- und Wohnungsvermieter haengen kaum an der Konjunktur, Bautraeger, Hotels und Buero schon
+    // Industries whose earnings fluctuate strongly with the economy (Yahoo sectors, plus semiconductors and cars).
+    // [0.84 precision] Real estate not across the board: radio tower, storage and residential landlords hardly
+    // depend on the economy, developers, hotels and office do
     private val ZYKLISCHE = setOf("industrials", "basic materials", "energy", "consumer cyclical")
     private val ZYKLISCHE_INDUSTRIE = listOf(
         "semiconductor", "auto", "airline", "steel", "chemical", "oil", "mining", "construction", "travel",
@@ -1255,38 +1256,38 @@ object BullBear {
     fun zyklisch(branche: String, industrie: String): Boolean =
         branche.lowercase() in ZYKLISCHE || ZYKLISCHE_INDUSTRIE.any { industrie.lowercase().contains(it) }
 
-    // Piotroski bis zu dieser Punktzahl zaehlt als schwach
+    // Piotroski up to this point score counts as weak
     const val PIOTROSKI_SCHWACH_BIS = 3
 
-    // [0.88] Verwaesserung: Zunahme der Aktienzahl ab 5 % im Jahr, mit angemeldeten Kapitalmassnahmen (Shelf, 424B5, Item 3.02) ab 3 %
+    // [0.88] Dilution: increase of the share count from 5 % a year, with registered capital measures (shelf, 424B5, Item 3.02) from 3 %
     const val AKTIEN_PLUS_AB = 5.0
     const val AKTIEN_PLUS_MIT_MELDUNG_AB = 3.0
 
-    // [RM-18] Gesamtkapitalrendite, ab der eine hohe Eigenkapitalrendite trotz hoher Verschuldung als Pluspunkt gilt (Anteil)
+    // [RM-18] Return on total assets from which a high return on equity counts as a plus point despite high debt (fraction)
     const val ROA_OHNE_HEBEL_AB = 0.07
 
-    // Insiderkaeufe unter dieser Gesamtsumme (USD oder EUR) zaehlen hoechstens mit dem Gewicht INSIDER_KLEIN_GEWICHT
+    // Insider purchases below this total (USD or EUR) count at most with the weight INSIDER_KLEIN_GEWICHT
     const val INSIDER_KAUF_MIN = 100_000.0
     const val INSIDER_KLEIN_GEWICHT = 0.5
 
-    // Faktor auf das Gewicht von INSIDER_KAUFEN: kleine Summen (meist Aktien aus der Verguetung) zaehlen halb so viel wie ein grosser Kauf
+    // Factor on the weight of INSIDER_KAUFEN: small sums (mostly shares from compensation) count half as much as a large purchase
     fun insiderKaufFaktor(summe: Double?): Double =
         if (summe != null && summe.isFinite() && summe > 0.0 && summe < INSIDER_KAUF_MIN) INSIDER_KLEIN_GEWICHT / Kennzahl.INSIDER_KAUFEN.gewicht else 1.0
 
-    // Ausschuettungsquote als Anteil: Dividende je Aktie durch Gewinn je Aktie (beide in derselben Waehrung), sonst die Zahl des
-    // Anbieters. So stehen Waage und Bericht auf derselben Zahl (ASR: 3,53 durch 2,72 = 130 % statt 66 % des Anbieters).
+    // Payout ratio as a fraction: dividend per share divided by EPS (both in the same currency), otherwise the provider's
+    // number. This way balance and report stand on the same number (ASR: 3,53 divided by 2,72 = 130 % instead of 66 % of the provider).
     fun ausschuettungsquote(anbieter: Double, dividendeJeAktie: Double, gewinnJeAktie: Double): Double =
         if (dividendeJeAktie > 0.0 && gewinnJeAktie > 0.0 && dividendeJeAktie.isFinite() && gewinnJeAktie.isFinite()) dividendeJeAktie / gewinnJeAktie else anbieter
 
-    // Alle Aussagen: Schlagzeilen-Themen der letzten tage Tage (je Thema bis zu drei Belege), dann Kennzahlen.
+    // All statements: headline topics of the last tage days (per topic up to three pieces of evidence), then metrics.
     fun auswerten(f: Fakten, schlagzeilen: List<Schlagzeile>, jetzt: Long, tage: Int = 60): List<Punkt> {
         val ab = jetzt - tage * 86_400_000L
         val aus = ArrayList<Punkt>()
         val jeThema = LinkedHashMap<Thema, MutableList<Schlagzeile>>()
         val firma = firmaNamen(f.stamm).takeIf { it.isNotEmpty() }
         val koll = kollisionen(f.stamm)
-        // [0.86] Doppelte (auch mit Praefix wie ROUNDUP) fallen weg, die neueste bleibt; Belege nach Staerke und Alter, hoechstens MAX_BELEGE,
-        // und ein Punkt nur, wenn mindestens eine Meldung die Mindeststaerke erreicht
+        // [0.86] Duplicates (also with prefix such as ROUNDUP) are dropped, the newest remains; evidence by strength and age, at most MAX_BELEGE,
+        // and a point only if at least one news item reaches the minimum strength
         val einmalig = ohneDoppelte(schlagzeilen.filter { it.zeit == 0L || it.zeit >= ab }.filter { f.zuordnung == null || NewsZuordnung.passt(it.titel, "", f.zuordnung) }.sortedByDescending { it.zeit })
         einmalig.forEach { s ->
             themen(s.titel, firma, koll).forEach { t -> jeThema.getOrPut(t) { mutableListOf() }.add(s) }
@@ -1298,20 +1299,22 @@ object BullBear {
             aus += Punkt(t.seite, thema = t, belege = beste.map { it.first.copy(titel = anzeigeTitel(it.first.titel)) }, staerke = beste.maxOf { it.second })
         }
 
-        // Banken, Versicherer und Finanzwerte: Kasse gegen Schulden, Cashflow und die Bilanzwerte der Industrie sagen dort nichts
+        // Banks, insurers and financials: cash versus debt, cash flow and the balance sheet values of industry say nothing there
         val bilanzgeschaeft = Qualitaet.ausgenommen(f.branche, f.industrie)
         fun k(kz: Kennzahl, vararg w: Double) { aus += Punkt(kz.seite, kennzahl = kz, werte = w.toList()) }
         if (f.kurs > 0 && f.kursziel > 0 && f.analysten >= 3) {
             val potenzial = (f.kursziel / f.kurs - 1) * 100
             if (potenzial >= 15 && (f.empfehlung == 0.0 || f.empfehlung <= 2.5)) k(Kennzahl.ANALYSTEN_POSITIV, f.kursziel, potenzial, f.analysten.toDouble())
-            // Kursziel unter dem Kurs: skeptisch. Kursziel darueber, aber Note schwach: nur verhalten, der Text nennt beides
+            // Price target below the price: skeptical. Price target above, but rating weak: only restrained, the text names both
             else if (potenzial <= -5) k(Kennzahl.ANALYSTEN_SKEPTISCH, f.kursziel, potenzial, f.analysten.toDouble())
             else if (f.empfehlung >= 3.0) k(Kennzahl.ANALYSTEN_VERHALTEN, f.kursziel, potenzial, f.analysten.toDouble(), f.empfehlung)
         }
         if (f.umsatzWachstum >= 0.10) k(Kennzahl.WACHSTUM, f.umsatzWachstum * 100) else if (f.umsatzWachstum <= -0.05) k(Kennzahl.SCHRUMPFT, f.umsatzWachstum * 100)
         if (f.gewinnWachstum >= 0.15) k(Kennzahl.GEWINNWACHSTUM, f.gewinnWachstum * 100) else if (f.gewinnWachstum <= -0.15) k(Kennzahl.GEWINN_FAELLT, f.gewinnWachstum * 100)
-        // [0.84 Praezision] Branchen mit eigener Bilanzlogik: Banken und Versicherer (Nettomarge sagt nichts, jede Bank hat 20 bis 40 %), Immobilien,
-        // Versorger und Telefonfirmen (Schulden gemessen am Boersenwert sind dort normal), Autobauer mit Finanzierungssparte (Kundenkredite in Schulden und Cashflow)
+        // [0.84 precision] Industries with their own balance sheet logic: banks and insurers (net margin says nothing, every bank has 20 to 40 %),
+        // real estate,
+        // utilities and telephone companies (debt measured against market cap is normal there), car makers with a financing arm (customer loans in
+        // debt and cash flow)
         val br = f.branche.lowercase()
         val ind = f.industrie.lowercase()
         val bankVersicherer = ind.contains("bank") || ind.contains("insurance") || ind.contains("mortgage")
@@ -1320,23 +1323,23 @@ object BullBear {
         val telekom = ind.contains("telecom")
         val autobauer = ind.contains("auto manufacturers")
         val schuldenGrenze = when { reit -> 2.0; versorger || telekom -> 1.5; else -> 0.5 }
-        // Ein Gewinnanteil ohne Gewinn (Einmalgewinn, erwartetes KGV negativ) oder ein kleiner Verlust (bis 5 %) bei positivem KGV widerspricht sich: dann kein Punkt
+        // A profit margin without profit (one-off gain, forward P/E negative) or a small loss (up to 5 %) with a positive P/E contradicts itself: then no point
         if (f.gewinnMarge >= 0.20 && !bankVersicherer && f.kgvErwartet >= 0.0) k(Kennzahl.MARGE_HOCH, f.gewinnMarge * 100)
         else if (f.gewinnMarge < 0 && !(f.kgv > 0.0 && f.gewinnMarge > -0.05)) k(Kennzahl.VERLUST, f.gewinnMarge * 100)
         if (!bilanzgeschaeft) {
             if (f.kasse > 0 && f.kasse > f.schulden) k(Kennzahl.NETTOKASSE, f.kasse - f.schulden)
             else if (!autobauer && f.schulden > 0 && f.marktwert > 0 && f.schulden - f.kasse > f.marktwert * schuldenGrenze) k(Kennzahl.SCHULDEN, f.schulden - f.kasse, (f.schulden - f.kasse) / f.marktwert * 100)
             if (f.freierCashflow > 0 && f.marktwert > 0 && f.freierCashflow / f.marktwert >= 0.03) k(Kennzahl.CASHFLOW_POSITIV, f.freierCashflow, f.freierCashflow / f.marktwert * 100)
-            // Verbrauch zaehlt nur, wenn die Kasse weniger als drei Jahre davon deckt; Versorger bauen Netze und Kraftwerke aus, Autobauer mit Gewinn buchen Kundenkredite
+            // Consumption only counts if cash covers less than three years of it; utilities build out grids and power plants, profitable car makers book customer loans
             else if (f.freierCashflow < 0 && f.kasse < 3 * -f.freierCashflow && !versorger && !(autobauer && f.gewinnMarge > 0)) k(Kennzahl.CASHFLOW_NEGATIV, f.freierCashflow)
         }
-        // Uebertroffen und verfehlt erst jenseits der Schwelle, die auch die Ampel der Geschaeftszahlen nutzt
+        // Beaten and missed only beyond the threshold that the traffic light of the business figures also uses
         val letzte = Gewinnueberraschung.bilanz(f.ergebnisse)
         if (letzte.gezaehlt >= 3) {
             if (letzte.uebertroffen >= 3) k(Kennzahl.UEBERTROFFEN, letzte.uebertroffen.toDouble(), letzte.gezaehlt.toDouble())
             else if (letzte.verfehlt >= 2) k(Kennzahl.VERFEHLT, letzte.verfehlt.toDouble(), letzte.gezaehlt.toDouble())
         }
-        // Erwartetes KGV und erwartetes Gewinnwachstum sind dieselbe Zukunftsgroesse: ein Punkt (GEWINNE_STEIGEN), das niedrige erwartete KGV zaehlt dann nicht zusaetzlich
+        // Forward P/E and expected earnings growth are the same future quantity: one point (GEWINNE_STEIGEN), the low forward P/E then does not count in addition
         val gewinneSteigen = f.kgv > 0 && f.kgvErwartet > 0 && f.kgvErwartet <= f.kgv * 0.8 + 1e-9
         if (gewinneSteigen) k(Kennzahl.GEWINNE_STEIGEN, f.kgv, f.kgvErwartet, (f.kgv / f.kgvErwartet - 1) * 100)
         if (!bilanzgeschaeft) {
@@ -1344,25 +1347,25 @@ object BullBear {
             f.beneish?.let { k(Kennzahl.BILANZ_AUFFAELLIG, it) }
             f.piotroski?.let { if (it <= PIOTROSKI_SCHWACH_BIS) k(Kennzahl.PIOTROSKI_SCHWACH, it.toDouble()) }
         }
-        // Hohes KGV heute bei klar niedrigerem erwartetem KGV (GEWINNE_STEIGEN) ist ein Gewinntief und keine teure Aktie: dann zaehlt das erwartete KGV
+        // High P/E today with a clearly lower forward P/E (GEWINNE_STEIGEN) is an earnings trough and not an expensive stock: then the forward P/E counts
         val kgvHoch = if (gewinneSteigen) f.kgvErwartet.takeIf { it >= 50 } else f.kgv.takeIf { it >= 50 }
         if (kgvHoch != null) k(Kennzahl.BEWERTUNG_HOCH, kgvHoch, if (gewinneSteigen) 1.0 else 0.0)
         if (f.beta >= 1.5) k(Kennzahl.SCHWANKUNG, f.beta)
-        // [RM-17] Der Malus gilt nur, wenn Umsatz oder Gewinn gerade fallen; Halbleiter (saekulares Wachstum) sind ausgenommen
-        // Wert: 1 = nur Umsatz faellt, 2 = nur Gewinn faellt, 3 = beides (der Text nennt, was fiel)
+        // [RM-17] The penalty applies only if revenue or earnings are currently falling; semiconductors (secular growth) are excepted
+        // Value: 1 = only revenue falls, 2 = only earnings fall, 3 = both (the text names what fell)
         if (zyklisch(f.branche, f.industrie) && !ind.contains("semiconductor") && (f.gewinnWachstum < 0.0 || f.umsatzWachstum < 0.0))
             k(Kennzahl.ZYKLISCH, if (f.gewinnWachstum < 0.0 && f.umsatzWachstum < 0.0) 3.0 else if (f.gewinnWachstum < 0.0) 2.0 else 1.0)
-        // REITs zahlen aus dem operativen Cashflow (FFO), die Quote am Gewinn je Aktie sagt dort nichts
+        // REITs pay from operating cash flow (FFO), the ratio to EPS says nothing there
         if (f.ausschuettung > 1.0 && !reit) k(Kennzahl.DIVIDENDE_UNGEDECKT, f.ausschuettung * 100)
         f.insider?.let {
             if (it >= 50) aus += Punkt(Seite.BULL, kennzahl = Kennzahl.INSIDER_KAUFEN, werte = listOf(it.toDouble()), faktor = insiderKaufFaktor(f.insiderKauf))
             else if (it <= -50) k(Kennzahl.INSIDER_VERKAUFEN, it.toDouble())
         }
-        // Ab der Stufe „viele“ der Leerverkaufszeile: US-Werte ab 10 % des Streubesitzes, sonst ab 3 % des Grundkapitals
+        // From the level „viele“ (many) of the short sale row: US values from 10 % of the free float, otherwise from 3 % of share capital
         f.leerverkauf?.let { if (Bewertungsblick.leerStufe(it, f.leerUs) >= 2) k(Kennzahl.LEERVERKAUF_HOCH, it, if (f.leerUs) 1.0 else 0.0) }
         f.fdaZulassungen?.let { if (it >= 1) k(Kennzahl.FDA_ZULASSUNG, it.toDouble()) }
         f.fdaRueckrufe?.let { if (it >= 1) k(Kennzahl.FDA_RUECKRUF, it.toDouble()) }
-        // Wie im Signale-Kasten zaehlt die groessere Seite; Gleichstand sagt nichts ueber die Richtung
+        // As in the signals box, the larger side counts; a tie says nothing about the direction
         f.kongress?.let { (kauf, verkauf) ->
             if (kauf > verkauf) k(Kennzahl.KONGRESS_KAUFT, kauf.toDouble(), verkauf.toDouble()) else if (verkauf > kauf) k(Kennzahl.KONGRESS_VERKAUFT, kauf.toDouble(), verkauf.toDouble())
         }
@@ -1371,7 +1374,7 @@ object BullBear {
             if (hoch > ab) aus += Punkt(Seite.BULL, kennzahl = Kennzahl.STUFEN_HOCH, werte = listOf(hoch.toDouble(), ab.toDouble()), faktor = faktor)
             else if (ab > hoch) aus += Punkt(Seite.BEAR, kennzahl = Kennzahl.STUFEN_AB, werte = listOf(hoch.toDouble(), ab.toDouble()), faktor = faktor)
         }
-        // [0.88] Je Seite ein Punkt mit dem wichtigsten Fall; das Gewicht waechst mit der Zahl der Haeuser
+        // [0.88] One point per side with the most important case; the weight grows with the number of firms
         f.hausGegenlauf.filter { it.kauft }.takeIf { it.isNotEmpty() }?.let { l ->
             aus += Punkt(Seite.BEAR, kennzahl = Kennzahl.HAUS_GEGENLAUF_KAUFEN, werte = listOf(l.size.toDouble()), faktor = HausGegenlauf.faktor(l.size), faelle = l)
         }
@@ -1379,31 +1382,31 @@ object BullBear {
             aus += Punkt(Seite.BULL, kennzahl = Kennzahl.HAUS_GEGENLAUF_VERKAUFEN, werte = listOf(l.size.toDouble()), faktor = HausGegenlauf.faktor(l.size), faelle = l)
         }
         f.warnzeichen?.let { if (it >= 1) k(Kennzahl.WARNZEICHEN, it.toDouble()) }
-        // [0.88] Aktienzahl im Jahresvergleich deutlich gestiegen (verwaessert), nicht fuer Banken (Kapitalaufbau gehoert dort zum Geschaeft)
+        // [0.88] Share count rose considerably year on year (diluted), not for banks (building capital is part of their business there)
         f.aktienPlus?.let { p ->
             if (!bilanzgeschaeft && (p >= AKTIEN_PLUS_AB || (p >= AKTIEN_PLUS_MIT_MELDUNG_AB && f.kapitalMeldungen >= 1))) k(Kennzahl.VERWAESSERUNG, p, f.kapitalMeldungen.toDouble())
         }
-        // Kurs zum Jahreshoch: nahe dran spricht fuer intakten Trend, weit darunter fuer einen laufenden Abschwung
+        // Price relative to the year high: close to it speaks for an intact trend, far below for an ongoing downturn
         if (f.zumHoch in 0.95..1.2) k(Kennzahl.NAHE_HOCH, (1 - f.zumHoch).coerceAtLeast(0.0) * 100)
         else if (f.zumHoch in 0.05..0.6) k(Kennzahl.WEIT_UNTER_HOCH, (1 - f.zumHoch) * 100)
-        // [RM-16] Dividende und Rueckkaeufe zusammen (Aktionaersrendite): Die Dividende allein zaehlt wie bisher bei gedeckter Quote.
-        // Fehlt sie oder ist sie klein, zaehlen Dividende plus Rueckkaeufe ab 3 %, wenn der freie Cashflow sie deckt (nicht bei Banken, dort sagt er nichts).
+        // [RM-16] Dividend and buybacks together (shareholder return): the dividend alone counts as before with a covered ratio.
+        // If it is missing or small, dividend plus buybacks count from 3 % if free cash flow covers them (not for banks, it says nothing there).
         val rueck = f.rueckkaufRendite.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
         val aktionaersRendite = f.dividendenRendite + rueck
         val ausKasse = !bilanzgeschaeft && rueck > 0.0 && f.ausschuettung <= 0.8 && f.freierCashflow > 0 && f.marktwert > 0 &&
             aktionaersRendite * f.marktwert <= f.freierCashflow
         if ((f.dividendenRendite >= 0.03 && f.ausschuettung in 0.01..0.8) || (aktionaersRendite >= 0.03 && ausKasse)) {
-            // Der Rueckkaufanteil steht nur da, wenn der freie Cashflow Dividende und Rueckkaeufe deckt
+            // The buyback share is only stated if free cash flow covers dividend and buybacks
             k(Kennzahl.DIVIDENDE_SOLIDE, f.dividendenRendite * 100, f.ausschuettung * 100, if (ausKasse) rueck * 100 else 0.0)
         }
-        // [RM-18] Eine hohe Eigenkapitalrendite aus extremer Verschuldung (Nettoschulden ueber der Grenze, ab der auch SCHULDEN zaehlt) ist kein Pluspunkt
+        // [RM-18] A high return on equity from extreme debt (net debt above the limit from which SCHULDEN also counts) is not a plus point
         val hebelExtrem = !bilanzgeschaeft && !autobauer && f.schulden > 0 && f.marktwert > 0 && f.schulden - f.kasse > f.marktwert * schuldenGrenze
-        // Mit einer Gesamtkapitalrendite ab 7 % kommt die Eigenkapitalrendite nicht allein aus dem Hebel
+        // With a return on total assets from 7 % the return on equity does not come from leverage alone
         if (f.eigenkapitalRendite >= 0.2 && f.gewinnMarge > 0 && (!hebelExtrem || f.roa >= ROA_OHNE_HEBEL_AB)) k(Kennzahl.RENDITE_HOCH, f.eigenkapitalRendite * 100)
-        // Banken, Versicherer, Autobauer, Oel und Stahl handeln dauerhaft mit niedrigem KGV: "niedrig" beginnt dort bei 8 statt 12
+        // Banks, insurers, car makers, oil and steel permanently trade at a low P/E: "low" begins there at 8 instead of 12
         val niedrigGrenze = if (bankVersicherer || autobauer || ind.contains("oil & gas") || ind.contains("steel")) 8.0 else 12.0
         if (!gewinneSteigen && f.kgvErwartet in 1.0..niedrigGrenze && f.gewinnMarge > 0) k(Kennzahl.BEWERTUNG_NIEDRIG, f.kgvErwartet)
-        // [0912] Luecken der Waage: eigene Schwankung, Bewertungs- und Bilanzampel, Trend, duenne Marge bei sinkendem Gewinn
+        // [0912] Gaps of the balance: own volatility, valuation and balance sheet light, trend, thin margin with falling earnings
         aus += BullBearLuecken.punkte(f, aus.mapNotNull { it.kennzahl }.toSet(), bilanzgeschaeft)
         val kennzahlen = aus.mapNotNull { it.kennzahl }.toSet()
         val doppelt = doppelteThemen(kennzahlen, f)
@@ -1411,7 +1414,7 @@ object BullBear {
         return aus.mapNotNull { p ->
             when {
                 p.thema != null && p.thema in doppelt -> null
-                // FDA-Rueckrufe streichen nur FDA-/Arzneimittel-Rueckruf-Schlagzeilen, nicht andere Rueckrufe, Cyberangriffe oder IT-Ausfaelle
+                // FDA recalls remove only FDA/drug recall headlines, not other recalls, cyberattacks or IT outages
                 hatFdaRueckruf && p.thema == Thema.RUECKRUF -> {
                     val rest = p.belege.filterNot { istFdaRueckrufSchlagzeile(it.titel) }
                     if (rest.isEmpty()) null else p.copy(belege = rest)
@@ -1430,10 +1433,10 @@ object BullBear {
     internal fun istFdaRueckrufSchlagzeile(titel: String): Boolean =
         RUECKRUF_WORT.containsMatchIn(titel) && FDA_KONTEXT.containsMatchIn(titel)
 
-    // Ein Anlass zaehlt in der Waage einmal: Steht die Kennzahl dazu in der Liste, entfaellt das Schlagzeilen-Thema.
-    // Hoch- und Abstufungen (gezaehlt, 30 Tage) ersetzen die Schlagzeilen zu Stufungen, FDA-Zulassungen die Zulassungs-Schlagzeilen,
-    // schwere Warnzeichen die Schlagzeilen zu Bilanz und Pleite (je nach Art), uebertroffene Quartale gute Zahlen und verfehlte
-    // Quartale das Thema WARNUNG. FDA-Rueckrufe filtern nur passende Rueckruf-Schlagzeilen (nicht Cyberangriffe/IT-Ausfaelle).
+    // One occasion counts once in the balance: if the metric for it is in the list, the headline topic is dropped.
+    // Upgrades and downgrades (counted, 30 days) replace the headlines on rating changes, FDA approvals the approval headlines,
+    // serious warning signs the headlines on accounting and bankruptcy (depending on type), beaten quarters good figures and missed
+    // quarters the topic WARNUNG. FDA recalls filter only matching recall headlines (not cyberattacks/IT outages).
     fun doppelteThemen(kennzahlen: Set<Kennzahl>, f: Fakten): Set<Thema> = buildSet {
         if (f.stufen != null) { add(Thema.AUFSTUFUNG); add(Thema.ABSTUFUNG) }
         if (Kennzahl.FDA_ZULASSUNG in kennzahlen) add(Thema.ZULASSUNG)

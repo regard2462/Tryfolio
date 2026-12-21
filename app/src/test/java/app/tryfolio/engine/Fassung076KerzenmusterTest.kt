@@ -12,7 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.76: Kerzenmuster in der Indikator-Ansicht, Gesamtrichtung, Golden/Death Cross.
+// 0.76: candlestick patterns in the indicator view, overall direction, golden/death cross.
 class Fassung076KerzenmusterTest {
 
     private val TAG0 = 20_000L
@@ -23,10 +23,10 @@ class Fassung076KerzenmusterTest {
         Candle((TAG0 + i) * 86_400_000L + 14 * 3_600_000L, c, c + 1, c - 1, c, umsatz)
     }
 
-    // 300 Tage auf 100, dann 100 Tage mit +2 je Tag: die 50-Tage-Linie hebt sich am Tag 300 ueber die 200-Tage-Linie.
+    // 300 days at 100, then 100 days with +2 per day: the 50-day line rises above the 200-day line on day 300.
     private fun flachDannSteigend(): List<Double> = List(300) { 100.0 } + List(100) { 100.0 + 2.0 * (it + 1) }
 
-    // ---- Golden/Death Cross ----
+    // ---- Golden/death cross ----
 
     @Test fun genauEinGoldenCrossAmBekanntenTag() {
         val s = flachDannSteigend()
@@ -38,7 +38,7 @@ class Fassung076KerzenmusterTest {
         assertEquals(1, d.stufe)
         assertEquals(TAG0 + 300, d.kreuzTag)
         assertTrue(d.kreuzAuf)
-        // Abstand der Linien heute: 50er ueber 200er
+        // Distance of the lines today: 50 above 200
         assertTrue(d.wert > 0)
         assertEquals(Indikatoren.Tendenz.POSITIV, Indikatoren.tendenz(d))
     }
@@ -57,14 +57,14 @@ class Fassung076KerzenmusterTest {
     }
 
     @Test fun keinSignalOhneKreuzung() {
-        // Gleichbleibend: beide Linien liegen aufeinander, nichts kreuzt
+        // Constant: both lines lie on top of each other, nothing crosses
         val flach = List(400) { 100.0 }
         assertTrue(Indikatoren.alleKreuzungen(Indikatoren.sma(flach, 50), Indikatoren.sma(flach, 200)).isEmpty())
         val d = Indikatoren.kreuzDeutung(tage(400), Indikatoren.sma(flach, 50), Indikatoren.sma(flach, 200))!!
         assertEquals("keins", d.lage)
         assertEquals(0, d.stufe)
         assertNull(d.kreuzTag)
-        // Dauernd steigend: die 50er Linie liegt vom ersten Tag der 200er Linie an darueber, ein Kreuzen gab es nicht
+        // Constantly rising: the 50 line lies above from the first day of the 200 line on, there was no crossing
         val steigend = List(400) { 100.0 + it }
         assertTrue(Indikatoren.alleKreuzungen(Indikatoren.sma(steigend, 50), Indikatoren.sma(steigend, 200)).isEmpty())
         val sig = IndikatorTreffer.signale("kreuz", flach, flach.map { it + 1 }, flach.map { it - 1 }, emptyList())
@@ -83,11 +83,11 @@ class Fassung076KerzenmusterTest {
         val sig = IndikatorTreffer.signale("kreuz", s, s.map { it + 1 }, s.map { it - 1 }, emptyList())
         assertEquals(1, sig[300])
         assertEquals(1, sig.count { it != 0 })
-        // Die Deutungen der Seite enthalten das Kreuz ab 200 Tagen
+        // The page's interpretations contain the cross from 200 days on
         assertTrue(Indikatoren.deuten(tage(s.size), s).any { it.art == "kreuz" && it.lage == "golden" })
     }
 
-    // ---- Gesamtrichtung ----
+    // ---- Overall direction ----
 
     private fun d(art: String, stufe: Int) = Deutung(art, stufe, "x", 0.0)
 
@@ -96,14 +96,14 @@ class Fassung076KerzenmusterTest {
     }
 
     @Test fun gleichgerichteteDoppelungenZaehlenAlsEinSignal() {
-        // Drei Durchschnitts-Signale und ein Ichimoku, alle steigend: zwei Signale, nicht vier
+        // Three average signals and one Ichimoku, all rising: two signals, not four
         val r = Gesamtrichtung.berechnen(listOf(d("sma50", 1), d("sma200", 1), d("kreuz", 1), d("ichimoku", 1)))!!
         assertEquals(2, r.steigend)
         assertEquals(0, r.fallend)
         assertEquals(0, r.neutral)
         assertEquals(2, r.einheiten.size)
         assertEquals(3, r.einheiten.first { it.schluessel == "durchschnitt" }.mitglieder.size)
-        // Fuenf Indikatoren derselben Art wiegen nicht mehr als einer
+        // Five indicators of the same kind weigh no more than one
         val viele = Gesamtrichtung.berechnen(listOf(d("sma20", 1), d("sma50", 1), d("sma200", 1), d("ema20", 1), d("ema50", 1), d("sar", -1)))!!
         assertEquals(1, viele.steigend)
         assertEquals(1, viele.fallend)
@@ -111,19 +111,19 @@ class Fassung076KerzenmusterTest {
     }
 
     @Test fun gegenlaeufigeDurchschnitteHeben_sichAuf() {
-        // Kurz steigend, lang fallend: die Familie hat keine Mehrheit und zaehlt neutral
+        // Rising short term, falling long term: the family has no majority and counts as neutral
         val r = Gesamtrichtung.berechnen(listOf(d("sma50", 1), d("sma200", -1)))!!
         assertEquals(0, r.steigend)
         assertEquals(0, r.fallend)
         assertEquals(1, r.neutral)
-        // Zwei von drei in dieselbe Richtung reichen
+        // Two of three in the same direction are enough
         val m = Gesamtrichtung.berechnen(listOf(d("sma50", 1), d("sma200", 1), d("kreuz", -1)))!!
         assertEquals(1, m.steigend)
     }
 
     @Test fun wortAusDemSaldo() {
         fun wort(vararg l: Deutung) = Gesamtrichtung.berechnen(l.toList())!!.wort
-        // Verschiedene Familien, je ein Signal
+        // Different families, one signal each
         assertEquals(Gesamtrichtung.Wort.STEIGEND, wort(d("macd", 1), d("sar", 1), d("ichimoku", 1), d("rsi", 0)))
         assertEquals(Gesamtrichtung.Wort.EHER_STEIGEND, wort(d("macd", 1), d("sar", 1), d("ichimoku", 0), d("kerzen", 0), d("atr", 0)))
         assertEquals(Gesamtrichtung.Wort.OFFEN, wort(d("macd", 1), d("sar", -1), d("ichimoku", 0)))
@@ -144,16 +144,16 @@ class Fassung076KerzenmusterTest {
         val s = List(300) { 100.0 + it }
         val z = Gesamtrichtung.zusatz(s, s.map { it + 1 }, s.map { it - 1 }, List(300) { 1000.0 })
         val arten = z.map { it.art }.toSet()
-        // Der Squeeze zaehlt nur nach einem Austritt mit (0.78)
+        // The squeeze only counts after a breakout (0.78)
         assertEquals(Gesamtrichtung.ZUSATZ.toSet() - "squeeze", arten)
-        // Stetiger Anstieg: Durchschnitte, Momentum, Trendstaerke und Geldfluss zeigen nach oben
+        // Steady rise: averages, momentum, trend strength and money flow point up
         for (a in listOf("sma20", "ema20", "ema50", "roc", "adx", "aroon")) assertEquals(a, 1, z.first { it.art == a }.stufe)
-        // Schluss genau in der Mitte der Tagesspanne: der Geldfluss ist ausgeglichen
+        // Close exactly in the middle of the day's range: the money flow is balanced
         assertEquals(0, z.first { it.art == "cmf" }.stufe)
-        // Ohne Umsaetze fehlen die Umsatzindikatoren
+        // Without volumes the volume indicators are missing
         val ohne = Gesamtrichtung.zusatz(s, s.map { it + 1 }, s.map { it - 1 }, List(300) { 0.0 }).map { it.art }
         assertTrue("mfi" !in ohne && "cmf" !in ohne)
-        // Zu kurz
+        // Too short
         assertTrue(Gesamtrichtung.zusatz(s.take(20), s.take(20), s.take(20), List(20) { 0.0 }).isEmpty())
     }
 
@@ -162,15 +162,15 @@ class Fassung076KerzenmusterTest {
         val g = r.gesamt!!
         assertEquals(Gesamtrichtung.Wort.STEIGEND, g.wort)
         assertEquals(0, g.fallend)
-        // Durchschnitte, Baender, Zonen, Umsatz, Schwung, Trendstaerke, Ichimoku, SAR, ATR, Kerzen: je ein Signal
+        // Averages, bands, zones, volume, momentum, trend strength, Ichimoku, SAR, ATR, candles: one signal each
         val schluessel = g.einheiten.map { it.schluessel }
         assertTrue("durchschnitt" in schluessel && "trendstaerke" in schluessel)
         assertEquals(1, schluessel.count { it == "durchschnitt" })
-        // Das Kreuz steht in der Familie der Durchschnitte, wenn es eine Deutung gibt
+        // The cross is in the family of averages when there is an interpretation
         assertTrue(r.deutungen.any { it.art == "kreuz" })
     }
 
-    // ---- Kerzenmuster: Antippen und Sprung in den erweiterten Chart ----
+    // ---- Candlestick patterns: tapping and jumping to the extended chart ----
 
     private fun flags(s: Settings) = listOf(
         s.indSma50, s.indSma200, s.indKreuz, s.indBollinger, s.indRsi, s.indStoch, s.indAtr, s.indObv, s.indIchimoku, s.indSar, s.indKerzen, s.indMacd,
@@ -184,17 +184,17 @@ class Fassung076KerzenmusterTest {
             val diff = flags(an).indices.filter { flags(an)[it] != flags(aus)[it] }
             assertEquals("Schluessel $k", 1, diff.size)
             assertTrue("Schluessel $k doppelt belegt", geaendert.add(diff.single()))
-            // Zweimal tippen stellt den Ausgangszustand her
+            // Tapping twice restores the initial state
             assertEquals(flags(aus), flags(indikatorSchalten(an, k)))
         }
-        // Kerzenmuster schaltet nicht mehr den MACD
+        // Candlestick patterns no longer switch the MACD
         val k = indikatorSchalten(aus, "kerzen")
         assertTrue(k.indKerzen)
         assertTrue(!k.indMacd)
         assertEquals(aus, indikatorSchalten(aus, "gibtsnicht"))
     }
 
-    // 30 ruhige Tage, sechs Tage Rueckgang, dann ein Hammer
+    // 30 calm days, six days of decline, then a hammer
     private fun hammerReihe(): List<Candle> {
         val l = ArrayList<DoubleArray>()
         repeat(30) { l += if (it % 2 == 0) doubleArrayOf(100.0, 101.5, 98.5, 101.0) else doubleArrayOf(101.0, 101.5, 98.5, 100.0) }
@@ -212,7 +212,7 @@ class Fassung076KerzenmusterTest {
         val m = r.kerzenMarke!!
         assertEquals("hammer", m.muster)
         assertEquals(1, m.richtung)
-        // Ein Hammer ist eine einzelne Kerze: erster und letzter Tag fallen zusammen, es ist der letzte Handelstag
+        // A hammer is a single candle: first and last day coincide, it is the last trading day
         assertEquals(TAG0 + 36, m.vonTag)
         assertEquals(TAG0 + 36, m.bisTag)
         assertEquals(TAG0 + 36, dk.kreuzTag)
@@ -222,7 +222,7 @@ class Fassung076KerzenmusterTest {
         assertEquals(3, Kerzenmuster.laenge("morgenstern"))
         assertEquals(2, Kerzenmuster.laenge("verschlingen_ab"))
         assertEquals(1, Kerzenmuster.laenge("doji"))
-        // Bullisches Verschlingen am Ende der Reihe: zwei Tage
+        // Bullish engulfing at the end of the series: two days
         val l = hammerReihe().dropLast(1)
         val ende = Candle((TAG0 + 36) * 86_400_000L + 14 * 3_600_000L, 93.8, 95.7, 93.6, 95.5, 0.0)
         val reihe = l + ende
@@ -234,7 +234,7 @@ class Fassung076KerzenmusterTest {
     }
 
     @Test fun keinMusterKeineMarke() {
-        // Ruhige Tage mit kleinen Koerpern, kein Muster am Ende
+        // Calm days with small bodies, no pattern at the end
         val r = IndikatorReihen.aus(hammerReihe().take(30))
         assertNull(r.kerzenMarke)
         assertEquals("keins", r.deutungen.first { it.art == "kerzen" }.lage)
@@ -248,7 +248,7 @@ class Fassung076KerzenmusterTest {
         assertEquals("morgenstern", muster!!.name)
         assertEquals(20_100L, muster.vonTag)
         assertEquals(20_102L, muster.bisTag)
-        // Der Zeitraum ist lang genug fuer Tageskerzen und schliesst das Muster ein
+        // The period is long enough for daily candles and includes the pattern
         val (von, bis) = ChartSprung.zeitraum(muster)
         assertTrue(bis - von > 100)
         assertTrue(von < muster.vonTag && bis > muster.bisTag)

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Zusätze 0.83 auf der Wertpapierseite (Indexzugehörigkeit in der Historie).
-// Ein Schlüssel je Text, Platzhalter {0}, {1}.
+// Texts of the 0.83 additions on the security page (index membership in the history).
+// One key per text, placeholders {0}, {1}.
 internal object Zusatz083Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

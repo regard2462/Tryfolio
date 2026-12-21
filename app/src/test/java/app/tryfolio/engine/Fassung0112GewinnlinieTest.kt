@@ -10,13 +10,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gewinnlinie im Kurschart (0.86): Gewinn je Aktie mal KGV, Aussetzen bei Verlust und Luecken, Median des eigenen KGV,
-// Wahl im Indikatortext. Alle Zahlen erfunden.
+// Earnings line in the price chart (0.86): EPS times P/E, suspended on loss and gaps, median of the own P/E,
+// choice in the indicator text. All figures invented.
 class Fassung0112GewinnlinieTest {
 
     private val tag0 = 20_000L
 
-    // Gewinn je Aktie (zwoelf Monate) an vier Quartalsenden: 2,00 / 2,20 / 2,40 / 2,60
+    // EPS (twelve months) at four quarter ends: 2.00 / 2.20 / 2.40 / 2.60
     private val eps = listOf(Punkt(tag0, 2.0), Punkt(tag0 + 90, 2.2), Punkt(tag0 + 180, 2.4), Punkt(tag0 + 270, 2.6))
     private val daten = Gewinnlinie.Daten(eps, 18.0, null)
 
@@ -31,7 +31,7 @@ class Fassung0112GewinnlinieTest {
 
     @Test fun vorDemErstenStichtagUndNachDemLetztenNachEinemJahrKeinWert() {
         assertNull(Gewinnlinie.epsAn(eps, tag0 - 1))
-        // Nach dem letzten Stichtag bleibt der letzte Wert stehen, solange er nicht zu alt ist
+        // After the last reporting date the last value stays, as long as it is not too old
         assertEquals(2.6, Gewinnlinie.epsAn(eps, tag0 + 270 + 100)!!, 1e-12)
         assertNull(Gewinnlinie.epsAn(eps, tag0 + 270 + Gewinnlinie.MAX_LUECKE_TAGE + 1))
         assertNull(Gewinnlinie.epsAn(emptyList(), tag0))
@@ -40,7 +40,7 @@ class Fassung0112GewinnlinieTest {
     @Test fun grosseLueckeZwischenStichtagenSetztDieLinieAus() {
         val luecke = listOf(Punkt(tag0, 2.0), Punkt(tag0 + 500, 3.0))
         assertNull(Gewinnlinie.epsAn(luecke, tag0 + 250))
-        // Jahreswerte liegen etwa 365 Tage auseinander und verbinden sich
+        // Annual values are about 365 days apart and connect
         val jahre = listOf(Punkt(tag0, 2.0), Punkt(tag0 + 365, 3.0))
         assertEquals(2.5, Gewinnlinie.epsAn(jahre, tag0 + 182)!!, 0.01)
     }
@@ -48,14 +48,14 @@ class Fassung0112GewinnlinieTest {
     @Test fun negativerGewinnSetztDieLinieDortAus() {
         val verlust = listOf(Punkt(tag0, 1.0), Punkt(tag0 + 90, -0.5), Punkt(tag0 + 180, 1.0), Punkt(tag0 + 270, 1.2))
         assertEquals(1.0, Gewinnlinie.epsAn(verlust, tag0)!!, 1e-12)
-        // Zwischen einem positiven und einem negativen Stichtag und auf dem negativen selbst keine Linie
+        // No line between a positive and a negative reporting date and on the negative one itself
         assertNull(Gewinnlinie.epsAn(verlust, tag0 + 45))
         assertNull(Gewinnlinie.epsAn(verlust, tag0 + 90))
         assertNull(Gewinnlinie.epsAn(verlust, tag0 + 135))
-        // Danach geht sie weiter
+        // After that it continues
         assertEquals(1.0, Gewinnlinie.epsAn(verlust, tag0 + 180)!!, 1e-12)
         assertEquals(1.1, Gewinnlinie.epsAn(verlust, tag0 + 225)!!, 1e-12)
-        // Null ist auch kein Gewinn
+        // Zero is no profit either
         assertNull(Gewinnlinie.epsAn(listOf(Punkt(tag0, 0.0), Punkt(tag0 + 90, 1.0)), tag0 + 10))
     }
 
@@ -85,7 +85,7 @@ class Fassung0112GewinnlinieTest {
 
     @Test fun ohneDatenOderOhneTreffenderKerzeKeineLinie() {
         assertNull(Gewinnlinie.linie(Gewinnlinie.leer(Gewinnlinie.Grund.KEINE_DATEN), Gewinnlinie.Modus.FEST, listOf(ms(tag0))))
-        // Alle Kerzen vor dem ersten Stichtag
+        // All candles before the first reporting date
         assertNull(Gewinnlinie.linie(daten, Gewinnlinie.Modus.FEST, listOf(ms(tag0 - 400), ms(tag0 - 300))))
     }
 
@@ -100,30 +100,30 @@ class Fassung0112GewinnlinieTest {
         assertNull(gut.grund)
         assertTrue(gut.verfuegbar)
         assertFalse(Gewinnlinie.leer(Gewinnlinie.Grund.VERLUST).verfuegbar)
-        // Negative Werte bleiben in der Reihe, damit die Linie dort aussetzt
+        // Negative values stay in the series so that the line is suspended there
         assertEquals(3, gut.eps.size)
     }
 
     @Test fun gewinnWirdInDieWaehrungDerKerzenUmgerechnet() {
-        // Bericht in Pfund, Kurs in Pence: Faktor 0,01 (Kurs in Berichtswaehrung je Kurs in Handelswaehrung), Euro je Penny 0,0117
+        // Report in pounds, price in pence: factor 0.01 (price in reporting currency per price in trading currency), euros per penny 0.0117
         val basen = listOf(Historie078.Basis(tag0, 2.0, null, null, null, null, null, null))
         val d = Gewinnlinie.daten(basen, emptyList(), Historie078.waehrungsFaktor("GBp", "GBP"), 0.0117)
-        // 2 Pfund = 200 Pence = 2,34 Euro
+        // 2 pounds = 200 pence = 2.34 euros
         assertEquals(2.34, d.eps[0].wert, 1e-9)
         val dollar = Gewinnlinie.daten(basen, emptyList(), Historie078.waehrungsFaktor("USD", "USD"), 0.9)
         assertEquals(1.8, dollar.eps[0].wert, 1e-9)
     }
 
     @Test fun medianDesEigenenKgvAusDenStichtagen() {
-        // Gewinn 2,00 je Stichtag und Kurse, die KGV 10 bis 20 ergeben: der Median liegt bei 15
+        // Earnings 2.00 per reporting date and prices that give P/E 10 to 20: the median is 15
         val kgvs = listOf(10.0, 12.0, 14.0, 16.0, 18.0, 20.0)
         val basen = kgvs.indices.map { Historie078.Basis(tag0 + 90L * it, 2.0, null, null, null, null, null, null) }
         val kurse = kgvs.mapIndexed { i, k -> (tag0 + 90L * i) * 86_400_000L to k * 2.0 }.map { (t, p) -> Candle(t, p, p, p, p) }
         assertEquals(15.0, Gewinnlinie.medianKgv(basen, kurse, 1.0)!!, 1e-9)
-        // Zu wenige Stichtage
+        // Too few reporting dates
         assertNull(Gewinnlinie.medianKgv(basen.take(3), kurse, 1.0))
         assertNull(Gewinnlinie.medianKgv(basen, emptyList(), 1.0))
-        // Ein Verlustquartal zaehlt nicht mit: es bleiben fuenf Stichtage, zu wenige
+        // A loss quarter does not count: five reporting dates remain, too few
         val mitVerlust = basen.mapIndexed { i, b -> if (i == 0) Historie078.Basis(b.tag, -1.0, null, null, null, null, null, null) else b }
         assertNull(Gewinnlinie.medianKgv(mitVerlust, kurse, 1.0))
     }
@@ -138,7 +138,7 @@ class Fassung0112GewinnlinieTest {
         assertEquals("gewinn15", Gewinnlinie.mitModus("", Gewinnlinie.Modus.FEST))
         assertEquals("", Gewinnlinie.mitModus("", null))
         assertEquals(listOf("volumen", "rsi"), Gewinnlinie.ohneGewinnlinie("volumen, gewinn15 ,rsi"))
-        // Die Indikatoren lesen die Wahl nicht als Indikator
+        // The indicators do not read the choice as an indicator
         assertNull(ChartIndikatoren.Indikator.von("gewinn15"))
         assertNull(ChartIndikatoren.Indikator.von("gewinnmedian"))
     }

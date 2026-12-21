@@ -5,17 +5,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.floor
 
-// Steuerwerte je Jahr (steuerwerte.json, ueber das Datenbuendel nachlieferbar): Abgeltungsteuer, Solidaritaetszuschlag,
-// Sparer-Pauschbetrag, Basiszins und fuer das Finanzwissen der Einkommensteuertarif mit Grundfreibetrag und die
-// Soli-Freigrenzen. Dieselbe Datei liest die Web-App des Finanzwissens (finanzwissen/data/steuerwerte.json).
-// Jedes Feld eines Jahres ist freiwillig: Fehlt es, gilt der Wert des juengsten Jahres davor, das das Feld hat (liegt keines
-// davor, der des aeltesten Jahres mit dem Feld), und das Feld gilt fuer dieses Jahr als geschaetzt.
-// Fassungen ab 0.73 lesen die Datei mit ignoreUnknownKeys und Standardwerten; deshalb tragen alle Jahre weiter abgeltung,
-// soli, pauschbetrag und pauschbetragPaar.
+// Tax values per year (steuerwerte.json, can be delivered later via the data bundle): flat withholding tax, solidarity surcharge,
+// saver's allowance, base interest rate and, for the finance knowledge section, the income tax tariff with basic allowance and the
+// solidarity surcharge exemption limits. The finance knowledge web app reads the same file (finanzwissen/data/steuerwerte.json).
+// Every field of a year is optional: if it is missing, the value of the latest earlier year that has the field applies (if there is
+// none before, that of the oldest year with the field), and the field counts as estimated for this year.
+// Versions from 0.73 read the file with ignoreUnknownKeys and default values; therefore all years still carry abgeltung,
+// soli, pauschbetrag and pauschbetragPaar.
 object Steuerwerte {
 
-    // Eine Zone des Tarifs nach § 32a EStG fuer zu versteuernde Einkommen bis bis (einschliesslich; fehlt in der letzten Zone).
-    // Steuer = (a * y + b) * y + c + satz * x - abzug mit y = (x - ab) / 10.000, abgerundet auf volle Euro.
+    // A zone of the tariff according to § 32a EStG for taxable income up to bis (inclusive; missing in the last zone).
+    // Tax = (a * y + b) * y + c + satz * x - abzug with y = (x - ab) / 10,000, rounded down to whole euros.
     @Serializable
     data class Zone(
         val bis: Double? = null,
@@ -33,11 +33,11 @@ object Steuerwerte {
         @SerialName("soli") val soliFeld: Double? = null,
         @SerialName("pauschbetrag") val pauschbetragFeld: Double? = null,
         @SerialName("pauschbetragPaar") val pauschbetragPaarFeld: Double? = null,
-        // Basiszins nach § 18 InvStG in Prozent; null, solange er nicht festgesetzt ist (nie 0 als Ersatz)
+        // Base interest rate according to § 18 InvStG in percent; null as long as it is not set (never 0 as a substitute)
         val basiszins: Double? = null,
         val grundfreibetrag: Double? = null,
         val tarif: List<Zone>? = null,
-        // Freigrenzen des Solidaritaetszuschlags auf die Einkommensteuer (Einzel- und Zusammenveranlagung)
+        // Exemption limits of the solidarity surcharge on income tax (individual and joint assessment)
         val soliFreigrenze: Double? = null,
         val soliFreigrenzePaar: Double? = null,
     ) {
@@ -46,7 +46,7 @@ object Steuerwerte {
         val pauschbetrag: Double get() = pauschbetragFeld ?: 1_000.0
         val pauschbetragPaar: Double get() = pauschbetragPaarFeld ?: 2_000.0
 
-        // Satz einschliesslich Soli, als Anteil (0,26375)
+        // Rate including solidarity surcharge, as a fraction (0,26375)
         val satz: Double get() = abgeltung / 100.0 * (1 + soli / 100.0)
     }
 
@@ -55,7 +55,7 @@ object Steuerwerte {
 
     private fun basis(basiszins: Double) = Jahr(abgeltungFeld = 25.0, soliFeld = 5.5, pauschbetragFeld = 1_000.0, pauschbetragPaarFeld = 2_000.0, basiszins = basiszins)
 
-    // Grundtarif 2026 (§ 32a Abs. 1 EStG)
+    // Basic tariff 2026 (§ 32a para. 1 EStG)
     private val TARIF_2026 = listOf(
         Zone(bis = 12_348.0),
         Zone(bis = 17_799.0, ab = 12_348.0, a = 914.51, b = 1_400.0),
@@ -64,7 +64,7 @@ object Steuerwerte {
         Zone(satz = 0.45, abzug = 19_470.38),
     )
 
-    // Eingebaut: die Werte bei Veroeffentlichung dieser Fassung; die Datei ersetzt sie.
+    // Built in: the values at the time of publication of this version; the file replaces them.
     val EINGEBAUT = Datei(
         v = 1, stand = "2026-11-10",
         jahre = mapOf(
@@ -77,7 +77,7 @@ object Steuerwerte {
 
     private fun Double?.inBereich(r: ClosedFloatingPointRange<Double>) = this == null || (isFinite() && this in r)
 
-    // Tarif: mindestens eine Zone, alle ausser der letzten mit aufsteigender Obergrenze, die letzte ohne, Saetze zwischen 0 und 1.
+    // Tariff: at least one zone, all but the last with ascending upper limit, the last without, rates between 0 and 1.
     internal fun tarifGueltig(t: List<Zone>): Boolean {
         if (t.isEmpty() || t.last().bis != null) return false
         val grenzen = t.dropLast(1).map { it.bis ?: return false }
@@ -100,25 +100,25 @@ object Steuerwerte {
 
     const val DATEI = "steuerwerte.json"
 
-    // Pfad, unter dem die Web-App des Finanzwissens die Datei holt (relativ zum Ordner assets/); die Plattformen fangen ihn ab.
+    // Path under which the finance knowledge web app fetches the file (relative to the folder assets/); the platforms intercept it.
     const val WEB_PFAD = "finanzwissen/data/steuerwerte.json"
 
-    // Inhalt fuer die Web-App: der gepruefte Stand vom Geraet, sonst die eingebaute Datei; null, wenn beides fehlt.
+    // Content for the web app: the checked state from the device, otherwise the built-in file; null if both are missing.
     fun fuerWebansicht(): ByteArray? = runCatching { app.tryfolio.market.Daten.bytes(DATEI) }.getOrNull()
 
     val aktiv: Datei get() = datei ?: geladen
 
-    // Nur fuer Tests: Datei setzen (null: die gebuendelte)
+    // For tests only: set the file (null: the bundled one)
     internal fun setzen(d: Datei?) { datei = d }
 
-    // Jahr, aus dem ein Feld fuer dieses Jahr kommt: das Jahr selbst, sonst das juengste davor mit dem Feld, sonst das
-    // aelteste mit dem Feld; null, wenn kein Jahr das Feld hat.
+    // Year from which a field for this year comes: the year itself, otherwise the latest before it with the field, otherwise the
+    // oldest with the field; null if no year has the field.
     fun feldJahr(jahr: Int, d: Datei = aktiv, feld: (Jahr) -> Any?): Int? {
         val mit = d.jahre.mapNotNull { (k, v) -> k.toIntOrNull()?.takeIf { feld(v) != null } }.sorted()
         return mit.lastOrNull { it <= jahr } ?: mit.firstOrNull()
     }
 
-    // Werte fuer ein Jahr, Feld fuer Feld nach feldJahr zusammengesetzt.
+    // Values for a year, assembled field by field according to feldJahr.
     fun fuer(jahr: Int, d: Datei = aktiv): Jahr {
         fun <T> nimm(feld: (Jahr) -> T?): T? = feldJahr(jahr, d, feld)?.let { feld(d.jahre.getValue(it.toString())) }
         return Jahr(
@@ -129,19 +129,19 @@ object Steuerwerte {
         )
     }
 
-    // Juengstes Jahr mit eigenem Eintrag
+    // Latest year with its own entry
     fun letztesJahr(d: Datei = aktiv): Int = d.jahre.keys.maxOf { it.toInt() }
 
-    // Rechnet die App fuer dieses Jahr mit den Werten eines frueheren Jahres?
+    // Does the app calculate this year with the values of an earlier year?
     fun geschaetzt(jahr: Int, d: Datei = aktiv): Boolean = !d.jahre.containsKey(jahr.toString())
 
-    // Kommt ein einzelnes Feld fuer dieses Jahr aus einem anderen Jahr (oder fehlt ganz)?
+    // Does a single field for this year come from another year (or is missing entirely)?
     fun geschaetzt(jahr: Int, d: Datei = aktiv, feld: (Jahr) -> Any?): Boolean = feldJahr(jahr, d, feld) != jahr
 
-    // Werte des laufenden Jahres (Uhr)
+    // Values of the current year (clock)
     fun jetzt(): Jahr = fuer(Uhr.heute().year)
 
-    // Einkommensteuer nach einem Tarif (zu versteuerndes Einkommen auf volle Euro abgerundet).
+    // Income tax according to a tariff (taxable income rounded down to whole euros).
     fun einkommensteuer(zve: Double, tarif: List<Zone>): Double {
         val x = floor(zve)
         val z = tarif.firstOrNull { it.bis == null || x <= it.bis } ?: tarif.last()

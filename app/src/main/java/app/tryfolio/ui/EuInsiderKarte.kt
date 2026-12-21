@@ -37,24 +37,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-// Insidergeschaefte einer Aktie aus den Registern weiterer Laender (Schweden, Frankreich, Niederlande, Grossbritannien,
-// Schweiz, Indien, Hongkong, Australien, Nordeuropa, Baltikum, Tschechien, Luxemburg, Italien, Zypern und Ungarn):
-// Insider-Trend und die letzten Geschaefte. Europa und die Schweiz kommen aus den Landesstaenden, die uebrigen Laender
-// werden je Aktie geholt (Australien und Indien nur ueber Import, Hongkong nur als Link). Bei kanadischen Aktien steht
-// nur ein Link zu SEDI. Grossbritannien ueber Investegate und Nordeuropa/Baltikum ueber Nasdaq Nordic.
+// Insider transactions of a stock from the registers of further countries (Sweden, France, Netherlands, United Kingdom,
+// Switzerland, India, Hong Kong, Australia, Nordics, Baltics, Czechia, Luxembourg, Italy, Cyprus and Hungary):
+// insider trend and the latest transactions. Europe and Switzerland come from the country snapshots, the other countries
+// are fetched per stock (Australia and India only via import, Hong Kong only as a link). For Canadian stocks there is
+// only a link to SEDI. United Kingdom via Investegate and Nordics/Baltics via Nasdaq Nordic.
 @Composable
-// zeile: Die Karte steht im Blatt hinter einer 90-Tage-Zeile und zeigt deren Trend zuerst.
+// zeile: the card sits in the sheet behind a 90-day line and shows its trend first.
 internal fun EuInsiderKarte(
     state: AppState, symbol: String, isin: String, name: String = "", merker: SeitenMerker? = null, zeile: Boolean = false, onCluster: (() -> Unit)? = null,
 ) {
     val alle by state.euInsider.collectAsStateWithLifecycle()
     val welt by state.weltInsider.collectAsStateWithLifecycle()
-    // Seit 5.91 auch Sri Lanka, Oman und importierte Laender (ueber Endung oder ISIN)
+    // Since 5.91 also Sri Lanka, Oman and imported countries (via suffix or ISIN)
     val boerse = remember(symbol, isin) { InsiderWelt.ort(symbol, isin) }
-    // Bis zum Ende dieses Ladens steht der Platzhalter; danach der Inhalt oder, ohne Geschaefte, wirklich nichts
+    // Until this loading ends the placeholder is shown; after that the content or, without transactions, really nothing
     var geladen by gemerkt<Boolean>(merker, "eu/$symbol/$isin/geladen") { false }
     LaunchedEffect(symbol, isin) {
-        // Schon geladen (Merker der Seite): beim Zurueckscrollen nichts neu holen
+        // Already loaded (page memo): do not fetch again when scrolling back
         if (geladen) return@LaunchedEffect
         try {
             if (boerse != null) {
@@ -62,10 +62,10 @@ internal fun EuInsiderKarte(
                 return@LaunchedEffect
             }
             if (isin.length != 12) return@LaunchedEffect
-            // Selbst importierte MAR-Formulare (seit 5.91) liegen im Land der ISIN
+            // MAR forms imported by the user (since 5.91) are in the country of the ISIN
             isin.take(2).uppercase().takeIf { it !in EuInsider.LAENDER }?.let { runCatching { state.euLaden(it, netz = false) } }
-            // Nur das Register des Landes der ISIN nachladen; ohne bekanntes Land alle ohne Netz pruefen (weniger Flow-Updates)
-            // Sitzstaat zuerst (InsiderBehoerde): auch bei ISIN eines Registerorts oder Hinterlegungsschein
+            // Only reload the register of the ISIN's country; without a known country check all without network (fewer flow updates)
+            // Domicile first (InsiderBehoerde): also for an ISIN of a registry location or a depositary receipt
             val land0 = EuInsider.landFuerIsin(isin)
                 ?: app.tryfolio.market.InsiderBehoerde.sitzland(symbol, isin, app.tryfolio.market.Catalog.landVon(symbol), app.tryfolio.market.Gleif.land(isin))
                     ?.takeIf { it in EuInsider.LAENDER || it == "GB" }
@@ -74,16 +74,16 @@ internal fun EuInsiderKarte(
                 if (land0 == land || d.geschaefte.any { it.isin == isin }) runCatching { state.euLaden(land) }
             }
         } finally {
-            // Beim Schlüsselwechsel abgebrochene Aufrufe duerfen das neue Flag nicht vorzeitig setzen
+            // Calls cancelled by the key change must not set the new flag prematurely
             if (isActive) geladen = true
         }
     }
-    // Boersen, deren Meldungen sich nur im Browser ansehen lassen (5.92)
+    // Exchanges whose filings can only be viewed in the browser (5.92)
     val nurBrowser = remember(symbol, isin) { InsiderWelt.nurBrowser(symbol, isin) }
-    // Land und Geschaefte: je Aktie geholt oder aus einem Register, das die Aktie fuehrt (bei mehreren das mit den
-    // meisten). Ausserhalb des Hauptthreads gerechnet, weil das Zaehlen ueber alle Laender geht (5.93); Symbol und ISIN
-    // im Ergebnis verhindern beim Wechsel kurz Daten des vorherigen Werts, bereit markiert das Ende der Rechnung
-    // Letztes Ergebnis aus dem Merker: beim Zurueckscrollen steht die Karte sofort, die Rechnung laeuft dahinter
+    // Country and transactions: fetched per stock or from a register that lists the stock (with several, the one with the
+    // most). Computed off the main thread because the counting goes across all countries (5.93); symbol and ISIN
+    // in the result briefly prevent data of the previous security when switching, bereit marks the end of the computation
+    // Last result from the memo: when scrolling back the card is there immediately, the computation runs behind it
     val ergMerker = gemerkt(merker, "eu/$symbol/$isin/erg") { EuErgebnis("", "", emptyList(), symbol, isin) }
     val erg by produceState(ergMerker.value, alle, welt, symbol, isin) {
         value = withContext(Dispatchers.Default) {
@@ -97,17 +97,17 @@ internal fun EuInsiderKarte(
     }
     val gueltig = erg.symbol == symbol && erg.isin == isin && erg.bereit
     val (land, stand, eigen) = if (gueltig) erg else EuErgebnis("", "", emptyList(), symbol, isin)
-    // Bis zum Ende des Ladens und der Rechnung steht nichts; danach Inhalt oder, ohne Geschaefte, wirklich nichts
+    // Until loading and computation end nothing is shown; after that content or, without transactions, really nothing
     val geld = rememberInsiderGeld(state)
     val links = appLinks()
     val landDaten = alle[land]
     val modell = remember(gueltig, geladen, symbol, isin, land, eigen, landDaten, welt, nurBrowser, geld, boerse, zeile) {
         if (!geladen || !gueltig) return@remember null
         fun sonder(inhalt: @Composable () -> Unit) = ListenModell("", false, null, emptyList(), kopf = inhalt)
-        // Kanada: Stand aus den SEDI-Wochenberichten; steht die Aktie nicht darin, bleibt der Link zu SEDI
+        // Canada: snapshot from the SEDI weekly reports; if the stock is not in it, the link to SEDI remains
         if (boerse?.first == "CA" && welt[symbol]?.second.isNullOrEmpty()) return@remember sonder { SediHinweis() }
         if (eigen.isEmpty()) {
-            // 5.95: Grossbritannien ueber Investegate, Nordeuropa und Baltikum ueber Nasdaq Nordic, Ungarn als Links (MNB)
+            // 5.95: United Kingdom via Investegate, Nordics and Baltics via Nasdaq Nordic, Hungary as links (MNB)
             if (nurBrowser == "GB") Investegate.ticker(symbol)?.let { t -> return@remember sonder { InvestegateKarte(state, t) } }
             if (boerse?.first == "HU") {
                 val firma = app.tryfolio.market.Symbols.find(symbol)?.name ?: name
@@ -123,7 +123,7 @@ internal fun EuInsiderKarte(
     }
     if (modell != null && modell.zeilen.isNotEmpty()) NennQuellen.aufsicht(land)?.let { QuellenMelden(it) }
     ModellAusgabe(merker, "eu", modell)
-    // Kaeufer, die laut Meldungen noch halten und unter ihrem Einstieg stehen (0.78); nur Aktien in der Handelswaehrung
+    // Buyers who according to filings still hold and are below their entry (0.78); only stocks in the trading currency
     val kurse by state.quotes.collectAsStateWithLifecycle()
     val waehrung = kurse[symbol]?.nativeCurrency.orEmpty()
     val handel = remember(eigen, symbol, waehrung) {
@@ -146,20 +146,20 @@ private fun euModell(
 ): ListenModell {
     fun betrag(v: Double, w: String) = Fmt.mitSymbol(Fmt.compact(v), Derivatives.currencySymbol(w))
     fun tag(iso: String) = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
-    // Ein Jahr Zeitraum (seit 5.93); ist darin keine Meldung, bleiben die letzten Meldungen stehen
+    // One-year period (since 5.93); if it contains no filing, the latest filings remain
     val ab = InsiderBetraege.abTag(java.time.LocalDate.now())
     val imJahr = eigen.filter { it.d >= ab }
     val liste = imJahr.ifEmpty { eigen }
     val trend = EuInsider.trend(liste, ab)
-    // Im Blatt hinter einer 90-Tage-Zeile zuerst deren Trend (gleiches Fenster, gleiche Zaehlung)
+    // In the sheet behind a 90-day row its trend first (same window, same counting)
     val kurz = if (zeile) EuInsider.trend(eigen, app.tryfolio.engine.Signale.insiderAb(null, app.tryfolio.engine.Uhr.heute())) else null
     val kaeufe = liste.filter { it.kauf }
     val verkaeufe = liste.filter { it.verkauf }
     val w = liste.firstOrNull { it.w.isNotBlank() }?.w.orEmpty()
-    // Quellen ohne Preis (Oman) haben keine Summen
+    // Sources without a price (Oman) have no totals
     val ohneBetrag = land in InsiderWelt.NEU && liste.none { it.wert > 0 }
     fun betraege(l: List<EuInsider.Geschaeft>) = l.filter { it.wert > 0 }.map { geld.umrechnen(it.wert, it.w) }
-    // Summen in der Anzeigewaehrung; ohne noetigen Kurs in der Waehrung der Meldungen
+    // Totals in the display currency; without the required rate in the currency of the filings
     fun summe(l: List<EuInsider.Geschaeft>): String {
         val b = betraege(l)
         val s = InsiderBetraege.summe(b, geld.ziel)
@@ -168,27 +168,27 @@ private fun euModell(
         val andere = b.count { it.second != w }
         return betrag(l.filter { it.w == w }.sumOf { it.wert }, w) + if (andere > 0) " " + S.vdOhneKurs(andere) else ""
     }
-    // Ohne Meldung im Jahr stehen aeltere da: dann ohne Zeitraum
+    // Without a filing within the year older ones are shown: then without a period
     val zusammen = if (ohneBetrag) null
         else if (imJahr.isEmpty()) S.vdZusammenfassungAelter(kaeufe.size, summe(kaeufe), verkaeufe.size, summe(verkaeufe))
         else S.vdZusammenfassung(kaeufe.size, summe(kaeufe), verkaeufe.size, summe(verkaeufe))
-    // Zuerst echte Kaeufe und Verkaeufe; Zuteilungen und Aehnliches nur, wenn es nichts anderes gibt
+    // First real purchases and sales; grants and the like only if there is nothing else
     val gezeigt = liste.filter { it.kauf || it.verkauf }.ifEmpty { liste }
     val zeilen = gezeigt.mapIndexed { i, g ->
         ZeilenDaten("$i") { MitTrenner(i > 0) {
-            // Betrag in der Anzeigewaehrung, Originalwaehrung darunter
+            // Amount in the display currency, original currency below
             val (betragText, orig) = if (g.wert > 0) geld.text(g.wert, g.w)
                 else if (ohneBetrag && g.n > 0) S.f144Stueck(Fmt.compact(g.n)) to null else "–" to null
             InsiderZeile(
-                // Schweizer Meldungen nennen keine Namen, dann steht die Rolle oben
+                // Swiss filings name no names, then the role is at the top
                 name = g.anzeigeName.ifBlank { S.euRolle(g.r) },
                 angaben = if (land == "OM") {
                     listOf(listOf(S.omAnteil(g.t), S.euArt(g.art)).filter { it.isNotBlank() }.joinToString("  "))
                 } else {
                     listOf(
-                        // Bei nahestehenden Personen steht die Fuehrungsperson schon im Namen
+                        // For closely associated persons the manager is already in the name
                         if (app.tryfolio.market.Nahestehend.ist(g.p)) "" else g.fuer,
-                        // Der Titel „Nahestehende Person von ...“ nennt die Rolle schon: darunter nur die Geschaeftsart
+                        // The title „Nahestehende Person von ...“ (Closely associated person of ...) already names the role: below it only the transaction type
                         listOf(if (g.p.isBlank()) g.t else if (app.tryfolio.market.Nahestehend.ist(g.p)) "" else S.euRolle(g.r), S.euArt(g.art)).filter { it.isNotBlank() }.joinToString("  "),
                     )
                 },
@@ -212,7 +212,7 @@ private fun euModell(
         zeilen = zeilen,
         kopf = {
             Column {
-                // Oman meldet Halter ab 5 %, nicht unbedingt die Fuehrung
+                // Oman reports holders from 5 %, not necessarily management
                 SectionHeader(if (land == "OM") S.omTitel else S.vdKarteTitel)
                 if (land == "OM") InfoZeile(null, S.omTitel, S.omHinweis)
                 landDaten?.takeIf { it.stand.isNotBlank() }?.let { InsiderStand(it.stand, it.luecke()) }
@@ -229,7 +229,7 @@ private fun euModell(
     )
 }
 
-// Kanada: SEDI laesst sich nur im Browser abfragen.
+// Canada: SEDI can only be queried in the browser.
 @Composable
 private fun SediHinweis() {
     val links = appLinks()
@@ -243,12 +243,12 @@ private fun SediHinweis() {
     }
 }
 
-// Behoerdenlink einer Meldung: bei nahestehenden Privatpersonen nicht anklickbar.
+// Authority link of a filing: not clickable for closely associated private persons.
 internal fun euInsiderLink(g: EuInsider.Geschaeft): String? =
     g.q.takeIf { it.isNotBlank() && !app.tryfolio.market.Nahestehend.ist(g.p) }
 
-// Land, Stand und Geschaefte einer Aktie aus der Rechnung der Karte; Symbol und ISIN gehoeren dazu, damit beim
-// Wechsel nie kurz Daten des vorherigen Werts stehen, bereit erst nach der Rechnung.
+// Country, snapshot and transactions of a stock from the card's computation; symbol and ISIN are included so that data of the
+// previous security never appears briefly when switching, bereit only after the computation.
 private data class EuErgebnis(
     val land: String, val stand: String, val eigen: List<EuInsider.Geschaeft>, val symbol: String, val isin: String, val bereit: Boolean = false,
 )

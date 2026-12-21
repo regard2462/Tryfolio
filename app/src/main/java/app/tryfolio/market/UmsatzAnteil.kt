@@ -8,28 +8,28 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 
-// [0.82] Umsatzanteil einer Firma unter den nach Boersenwert groessten boersennotierten Firmen ihrer Branche (Aktienbericht).
-// Eine Naeherung, kein Marktanteil: Die Firmenliste ist die Branchenseite von Yahoo (YahooBranche), der Umsatz je Firma
-// das letzte Geschaeftsjahr aus ws/fundamentals-timeseries (annualTotalRevenue). Gerechnet wird nur mit Firmen, die in
-// derselben Berichtswaehrung melden wie die Firma selbst, und mit mindestens drei Firmen.
-// Geprueft am 22.11.2026 an Halbleitern, Banken, Pharma, Software, Autos und Oel: Yahoo lieferte Liste und Umsatz je Firma,
-// die Anteile summieren sich auf 100 % und passen zu den bekannten Groessen. SEC-XBRL (frames) deckt nur US-Firmen und je Firma
-// verschiedene Felder ab und wird nicht verwendet.
+// [0.82] A company's revenue share among the listed companies of its industry that are largest by market cap (stock report).
+// An approximation, not a market share: the company list is Yahoo's industry page (YahooBranche), the revenue per company
+// the last fiscal year from ws/fundamentals-timeseries (annualTotalRevenue). Only companies that report in the same
+// reporting currency as the company itself are included, and at least three companies.
+// Checked on 22.11.2026 with semiconductors, banks, pharma, software, cars and oil: Yahoo delivered list and revenue per company,
+// the shares add up to 100 % and match the known sizes. SEC XBRL (frames) covers only US companies and different fields per
+// company and is not used.
 object UmsatzAnteil {
-    // Hoechstens so viele fremde Firmen werden fuer die Rechnung abgerufen (zusammen mit der Firma selbst also hoechstens zehn Abrufe)
+    // At most this many other companies are fetched for the calculation (together with the company itself thus at most ten fetches)
     const val MAX_ANDERE = 7
     const val MAX_ABRUFE = 10
     const val MIN_FIRMEN = 3
     const val MAX_ZEILEN = 5
-    // Ein Geschaeftsjahr, das mehr als so viele Monate vor dem juengsten der Gruppe endet, ist zu alt zum Vergleichen
+    // A fiscal year that ends more than this many months before the latest of the group is too old to compare
     private const val MAX_ABSTAND_MONATE = 14
 
     data class Firma(val symbol: String, val name: String, val umsatz: Double, val waehrung: String, val ende: String)
 
     data class Zeile(val name: String, val anteil: Double, val selbst: Boolean)
 
-    // zeilen: bis zu fuenf Firmen (die Firma selbst immer dabei), uebrige: Zahl der weiteren Firmen der Rechnung mit ihrem Anteil
-    // firmen: Zahl der Firmen der Rechnung; von und bis: frueheste und spaeteste Jahresabschlussmonate (yyyy-MM)
+    // zeilen: up to five companies (the company itself always included), uebrige: number of further companies of the calculation with their share
+    // firmen: number of companies in the calculation; von and bis: earliest and latest months of annual financial statements (yyyy-MM)
     data class Ergebnis(
         val zeilen: List<Zeile>, val uebrige: Int, val uebrigeAnteil: Double, val firmen: Int, val waehrung: String, val von: String, val bis: String,
     )
@@ -40,10 +40,10 @@ object UmsatzAnteil {
         else -> null
     }
 
-    // Letzter Jahresumsatz aus der Antwort von ws/fundamentals-timeseries (type=annualTotalRevenue); null ohne Wert oder Waehrung
+    // Last annual revenue from the response of ws/fundamentals-timeseries (type=annualTotalRevenue); null without value or currency
     fun umsatz(body: String, symbol: String, name: String, json: Json = Json { ignoreUnknownKeys = true }): Firma? = runCatching {
         val result = json.parseToJsonElement(body).jsonObject["timeseries"]?.jsonObject?.get("result") as? JsonArray ?: return null
-        // Der Gesamtumsatz geht vor; fehlt er (Yahoo führt ihn bei manchen Werten leer, etwa Apple), gilt der operative Umsatz
+        // Total revenue takes precedence; if it is missing (Yahoo leaves it empty for some securities, e.g. Apple), operating revenue applies
         fun reiheVon(typ: String) = result.firstNotNullOfOrNull { (it as? JsonObject)?.get(typ) as? JsonArray }?.takeIf { it.isNotEmpty() }
         val reihe = reiheVon("annualTotalRevenue") ?: reiheVon("annualOperatingRevenue") ?: return null
         var best: Firma? = null
@@ -58,28 +58,29 @@ object UmsatzAnteil {
         best
     }.getOrNull()
 
-    // Firmen der Branchenseite, die abgerufen werden sollen: nach Gewicht, ohne die Firma selbst
+    // Companies of the industry page that are to be fetched: by weight, without the company itself
     fun kandidaten(blatt: YahooBranche.Blatt, symbol: String): List<YahooBranche.Eintrag> =
         blatt.firmen.filter { !it.symbol.equals(symbol, true) }.sortedByDescending { it.gewicht ?: -1.0 }.take(MAX_ABRUFE - 1)
 
     private fun monate(ende: String): Int = (ende.take(4).toIntOrNull() ?: 0) * 12 + (ende.drop(5).take(2).toIntOrNull() ?: 0)
 
-    // Grenzen, ab denen der Block nichts mehr sagt: die Firma allein hat mehr als 70 %, die uebrigen zusammen weniger als 10 %, oder weniger als
-    // drei Firmen der Gruppe (die Firma mitgezaehlt) haben mindestens 2 % (Apple mit "100 %" neben zwei Kleinfirmen)
+    // Limits beyond which the block no longer says anything: the company alone has more than 70 %, the others together less than 10 %, or fewer than
+    // three companies of the group (the company included) have at least 2 % (Apple with "100 %" next to two small companies)
     const val MAX_ANTEIL_SELBST = 0.70
     const val MIN_ANTEIL_REST = 0.10
     const val MIN_ANTEIL_FIRMA = 0.02
     const val MIN_GROSSE_FIRMEN = 3
 
-    // selbst: Anteil der Firma, alle: Anteile aller Firmen der Rechnung (die Firma eingeschlossen), jeweils als Bruch
+    // selbst: share of the company, alle: shares of all companies in the calculation (the company included), each as a fraction
     fun aussagekraeftig(selbst: Double, alle: List<Double>): Boolean {
         if (selbst > MAX_ANTEIL_SELBST) return false
         if (1.0 - selbst < MIN_ANTEIL_REST) return false
         return alle.count { it >= MIN_ANTEIL_FIRMA } >= MIN_GROSSE_FIRMEN
     }
 
-    // Rechnung: selbst und die anderen Firmen derselben Berichtswaehrung. null mit weniger als drei Firmen oder wenn der Block nichts sagt (aussagekraeftig).
-    // Zwei Gattungen derselben Firma (gleicher Umsatz im gleichen Jahr) zaehlen einmal.
+    // Calculation: selbst and the other companies with the same reporting currency. null with fewer than three companies
+    // or if the block says nothing (aussagekraeftig).
+    // Two share classes of the same company (same revenue in the same year) count once.
     fun berechnen(selbst: Firma, andere: List<Firma>): Ergebnis? {
         val gleich = andere.filter { it.waehrung == selbst.waehrung && it.symbol != selbst.symbol }
         val juengst = (gleich.map { monate(it.ende) } + monate(selbst.ende)).max()

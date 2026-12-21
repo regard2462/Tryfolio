@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Grundmenge "Bestaende eines ETFs" im Aktienfinder: Abbildung der Positionen auf Kuerzel, fehlende Titel, Sortierung nach dem
-// Anteil und das Zuruecksetzen ueber den Chip. Reine Rechnung, ohne Oberflaeche und ohne Netz.
+// Base set "holdings of an ETF" in the stock finder: mapping of the positions to tickers, missing titles, sorting by the
+// share and resetting via the chip. Pure calculation, without UI and without network.
 class FinderEtfTest {
 
     private val katalog = listOf(
@@ -28,7 +28,7 @@ class FinderEtfTest {
         assertEquals(4.5, a.anteile.getValue("CRWD"), 1e-9)
         assertEquals(2, a.ausKatalog)
         assertTrue(a.fehlend.isEmpty())
-        // Der Katalogeintrag bleibt unveraendert (Land, Branche, Waehrung)
+        // The catalog entry stays unchanged (country, sector, currency)
         assertEquals("SOFTWARE", a.aktien[0].i)
         assertEquals("USD", a.aktien[0].w)
     }
@@ -96,7 +96,7 @@ class FinderEtfTest {
         val erg = Aktienfinder.bewerten(listOf(d("A", 2.0, 10.0), d("B", 7.5, 30.0), d("C", 4.0, 20.0), d("D", null, 5.0)))
         val nachAnteil = Aktienfinder.auswahlGeprueft(erg, Aktienfinder.Filter(), Aktienfinder.Sortierung.EtfAnteil).treffer
         assertEquals(listOf("B", "C", "A", "D"), nachAnteil.map { it.symbol })
-        // Die Punktzahl ordnet unabhaengig davon: absteigend nach Gesamtpunkten
+        // The score ranks independently of that: descending by total points
         val nachPunkten = Aktienfinder.auswahlGeprueft(erg, Aktienfinder.Filter(), Aktienfinder.Sortierung.Gesamt).treffer
         assertEquals(nachPunkten.sortedByDescending { it.gesamt }.map { it.gesamt }, nachPunkten.map { it.gesamt })
         assertEquals(4, nachPunkten.size)
@@ -116,12 +116,12 @@ class FinderEtfTest {
         assertEquals("CIBR", e.symbol)
         assertEquals("SCHWEIZ", e.vorher)
         assertEquals("SCHWEIZ", FinderEtf.zuruecksetzen(e))
-        // Wechsel von einem ETF zum anderen behaelt den Markt vor dem ersten
+        // Switching from one ETF to another keeps the market before the first
         val zweiter = FinderEtf.waehlen(FinderEtf.code("CIBR"), e, "HACK", "")
         assertEquals("SCHWEIZ", zweiter.vorher)
         assertEquals("HACK", zweiter.name)
         assertEquals("SCHWEIZ", FinderEtf.zuruecksetzen(zweiter))
-        // Ohne bekannten Markt oder mit einer ETF-Kennung als Vorgabe geht es zu "ALLE"
+        // Without a known market or with an ETF ID as default it goes to "ALLE"
         assertEquals("ALLE", FinderEtf.zuruecksetzen(FinderEtf.Etf("X", "X", FinderEtf.code("Y"))))
         assertEquals("ALLE", FinderEtf.waehlen("", null, "X", "X").vorher)
     }
@@ -162,7 +162,7 @@ class FinderEtfTest {
         assertEquals("Coca-Cola Co", FinderEtf.anzeigeName("COCA-COLA CO"))
         assertEquals("Mcdonald's Corp", FinderEtf.anzeigeName("MCDONALD'S CORP"))
         assertEquals("3M Co", FinderEtf.anzeigeName("3M CO"))
-        // Ein Name mit Kleinbuchstaben bleibt, wie er ist (Yahoo, Katalog)
+        // A name with lower-case letters stays as it is (Yahoo, catalog)
         assertEquals("Open Text Corporation", FinderEtf.anzeigeName("Open Text Corporation"))
         assertEquals("", FinderEtf.anzeigeName("  "))
     }
@@ -175,7 +175,7 @@ class FinderEtfTest {
         )
         assertEquals("Open Text Corp", a.aktien.single().n)
         assertEquals("Science Applications International", a.fehlend.single().name)
-        // Yahoo-Name geht vor: steht er schon in Mischschreibweise in der Position, bleibt er
+        // Yahoo name takes precedence: if it is already in mixed case in the position, it stays
         assertEquals("OpenText Corp", FinderEtf.abbilden(listOf(k("OTEX", "OpenText Corp", 0.02)), katalog).aktien.single().n)
     }
 }

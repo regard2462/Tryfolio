@@ -11,15 +11,15 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Lange Lage: Geopolitical Risk Index, Economic Policy Uncertainty, Damodaran, Konflikte seit 1946 und der Ton der Berichte
-// (GDELT). Parser an kurzen eigenen Auszuegen, dazu die mitgelieferten Dateien und die Texte in beiden Sprachen.
+// Long-view situation: Geopolitical Risk Index, Economic Policy Uncertainty, Damodaran, conflicts since 1946 and the tone of the reports
+// (GDELT). Parsers on short own excerpts, plus the bundled files and the texts in both languages.
 class Fassung079LangeLageTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
     private fun reihe(vararg w: Double?) = Monatsreihe(0, w.toList())
 
-    // ---------------------------------------------------------------- Monatsreihe
+    // ---------------------------------------------------------------- Monthly series
 
     @Test fun monateZaehlenLueckenlos() {
         assertEquals(2026 * 12 + 9, Monatsreihe.monat(2026, 10))
@@ -32,20 +32,20 @@ class Fassung079LangeLageTest {
     }
 
     @Test fun hoechsterStandSeit() {
-        // Letzter Wert 4: zuletzt war es im Monat 0 hoeher (5)
+        // Last value 4: last time it was higher in month 0 (5)
         assertEquals(0, MonatsreiheRechnung.hoechsterSeit(reihe(5.0, 1.0, 3.0, 2.0, 4.0)))
-        // Gleich hoch zaehlt als so hoch
+        // Equally high counts as that high
         assertEquals(2, MonatsreiheRechnung.hoechsterSeit(reihe(1.0, 2.0, 4.0, 3.0, 4.0)))
-        // Rekord: nie hoeher
+        // Record: never higher
         assertNull(MonatsreiheRechnung.hoechsterSeit(reihe(1.0, 2.0, 3.0, 4.0, 5.0)))
-        // Luecken am Ende: der letzte Wert zaehlt
+        // Gaps at the end: the last value counts
         assertEquals(1, MonatsreiheRechnung.hoechsterSeit(reihe(1.0, 9.0, 3.0, null, null)))
     }
 
     @Test fun rangGegenDieReihe() {
         val r = Monatsreihe(0, (1..20).map { it.toDouble() })
         assertEquals(70.0, MonatsreiheRechnung.perzentil(r, 15.0)!!, 1e-9)
-        // Unter zwoelf Monaten gibt es keinen Rang
+        // Below twelve months there is no rank
         assertNull(MonatsreiheRechnung.perzentil(Monatsreihe(0, listOf(1.0, 2.0, 3.0)), 2.0))
         assertEquals(MonatsreiheRechnung.Stufe.NIEDRIG, MonatsreiheRechnung.stufe(10.0))
         assertEquals(MonatsreiheRechnung.Stufe.NORMAL, MonatsreiheRechnung.stufe(50.0))
@@ -54,7 +54,7 @@ class Fassung079LangeLageTest {
     }
 
     @Test fun jahresmittelBrauchtSechsMonate() {
-        // Zwei Jahre: das erste mit zwoelf Werten (Mittel 10), das zweite mit nur fuenf (zaehlt nicht)
+        // Two years: the first with twelve values (mean 10), the second with only five (does not count)
         val r = Monatsreihe(Monatsreihe.monat(2020, 1), List(12) { 10.0 } + List(5) { 30.0 })
         val j = MonatsreiheRechnung.jahresmittel(r)
         assertEquals(listOf(2020), j.map { it.first })
@@ -74,7 +74,7 @@ class Fassung079LangeLageTest {
         assertNull(Monatsreihe.lesen(null))
     }
 
-    // ---------------------------------------------------------------- Geopolitical Risk Index und EPU
+    // ---------------------------------------------------------------- Geopolitical Risk Index and EPU
 
     private fun reiheJson(von: String, n: Int, wert: (Int) -> Double) =
         """{"a":"$von","w":[${(0 until n).joinToString(",") { wert(it).toString() }}]}"""
@@ -89,11 +89,11 @@ class Fassung079LangeLageTest {
         assertEquals(130, d.h.werte.size)
         assertEquals(2, d.lj.getValue("USA").werte.size - 1)
         val lage = Gpr.lage(d.h)!!
-        // Steigende Reihe: letzter Monat ist der hoechste
+        // Rising series: the last month is the highest
         assertNull(lage.hoechsterSeit)
         assertEquals(MonatsreiheRechnung.Stufe.HOCH, lage.stufe)
         assertEquals(1, Gpr.laenderLage(d, listOf("USA", "XXX")).size)
-        // Zu kurze Reihe oder fehlendes Zitat lesen nicht
+        // A series that is too short or a missing citation does not read
         assertNull(Gpr.lesen(json.replace("Caldara und Iacoviello", "")))
         assertNull(Gpr.lesen("{}"))
         assertNull(Gpr.lesen("kein json"))
@@ -106,7 +106,7 @@ class Fassung079LangeLageTest {
         val d = Epu.lesen(json)!!
         assertEquals(listOf("Baker", "Davis", "Baker und Kost"), d.zitat)
         assertEquals(Monatsreihe.monat(1985, 1), Epu.AB)
-        // Rang ab 1985: eine gleichbleibende Reihe hat den Rang 0 (nichts liegt darunter)
+        // Rank from 1985: a constant series has rank 0 (nothing lies below)
         assertEquals(0.0, Epu.lage(d.us, Epu.AB)!!.perzentil, 1e-9)
         assertNull(Epu.lesen(json.replace("\"emv\":\"Baker und Kost\"", "\"x\":\"y\"")))
     }
@@ -119,14 +119,14 @@ class Fassung079LangeLageTest {
         assertEquals(d.g.werte.size, d.d.werte.size)
         assertTrue(d.lm.size >= 40)
         assertTrue(d.lj.keys.containsAll(listOf("USA", "RUS", "UKR", "CHN", "ISR")))
-        // Mittel 1985 bis 2019 ist 100 (Normierung der Quelle)
+        // Mean 1985 to 2019 is 100 (normalisation of the source)
         assertEquals(100.0, MonatsreiheRechnung.mittel(d.g, Monatsreihe.monat(1985, 1), Monatsreihe.monat(2019, 12))!!, 0.5)
-        // Der Rang jedes Landes liegt zwischen 0 und 100, mindestens zwei Laender eines Gebiets kommen vor
+        // The rank of every country lies between 0 and 100, at least two countries of an area occur
         val lagen = Gpr.laenderLage(d, listOf("RUS", "UKR", "BLR"))
         assertEquals(2, lagen.size)
         assertTrue(lagen.all { it.second.perzentil in 0.0..100.0 })
         assertTrue(lagen[0].second.perzentil >= lagen[1].second.perzentil)
-        // Alle Laender der Spannungsgebiete, die der Index kennt, haben eine Reihe
+        // All countries of the tension areas that the index knows have a series
         assertNotNull(Spannungen.GEBIETE.flatMap { it.laender }.firstOrNull { it in d.lm })
         assertTrue(Datenbuendel.SCHEMA.containsKey(Gpr.DATEI))
         assertTrue(Gpr.DATEI in Alter.dateien())
@@ -138,7 +138,7 @@ class Fassung079LangeLageTest {
         assertEquals(Monatsreihe.monat(1900, 1), d.us.von)
         assertEquals(Monatsreihe.monat(1997, 1), d.gl.von)
         assertEquals(Monatsreihe.monat(1985, 1), d.emv.von)
-        // US-Reihe hat im Mittel 1985 bis 2009 rund 100
+        // The US series has a mean of about 100 from 1985 to 2009
         assertEquals(100.0, MonatsreiheRechnung.mittel(d.us, Monatsreihe.monat(1985, 1), Monatsreihe.monat(2009, 12))!!, 5.0)
         assertNotNull(Epu.lage(d.us, Epu.AB))
         assertNotNull(Epu.lage(d.gl))
@@ -161,13 +161,13 @@ class Fassung079LangeLageTest {
         assertEquals(2025, d.praemie.letzte()!!.first)
         assertEquals(30.0, Damodaran.branche(d, " Semiconductors ")!!.werte.last()!!, 0.0)
         assertNull(Damodaran.branche(d, "Unbekannt"))
-        // Weniger als fuenf Jahreswerte: kein Mittel, kein Rang
+        // Fewer than five annual values: no mean, no rank
         assertNull(Damodaran.mittelBisher(d.branchen.getValue("Semiconductor")))
         assertNull(Damodaran.rang(d.branchen.getValue("Semiconductor")))
         assertNull(Damodaran.praemieRang(d.praemie))
-        // Zuordnung auf eine Branche, die es nicht gibt, ist ungueltig
+        // An assignment to an industry that does not exist is invalid
         assertNull(Damodaran.lesen(damodaranJson.replace("\"Semiconductors\":\"Semiconductor\"", "\"Semiconductors\":\"Nirgends\"")))
-        // Jahre muessen lueckenlos sein
+        // Years must be gapless
         assertNull(Damodaran.lesen(damodaranJson.replace("[2023,2024,2025]", "[2023,2025,2026]")))
     }
 
@@ -188,11 +188,11 @@ class Fassung079LangeLageTest {
         assertEquals((2015..2025).toList(), d.jahre)
         assertEquals(1961, d.praemie.von)
         assertEquals(2025, d.praemie.bis)
-        // Risikopraemie in Prozent, plausibler Bereich
+        // Risk premium in percent, plausible range
         assertTrue(d.praemie.erp.filterNotNull().all { it in 1.0..10.0 })
         assertNotNull(Damodaran.praemieRang(d.praemie))
         assertNotNull(Damodaran.praemieMittel(d.praemie))
-        // Haeufige Branchen der Wertpapierseite sind zugeordnet und haben einen aktuellen Wert
+        // Common industries of the security page are assigned and have a current value
         val haeufig = listOf(
             "Semiconductors", "Software - Application", "Software - Infrastructure", "Banks - Regional", "Banks - Diversified", "Biotechnology",
             "Drug Manufacturers - General", "Auto Manufacturers", "Aerospace & Defense", "Oil & Gas Integrated", "Oil & Gas E&P", "Gold",
@@ -200,13 +200,13 @@ class Fassung079LangeLageTest {
             "Internet Retail", "Specialty Chemicals", "Steel", "Railroads", "Telecom Services", "Packaged Foods", "Medical Devices",
         )
         for (b in haeufig) assertNotNull(b, Damodaran.branche(d, b))
-        // Der Gesamtmarkt steht in allen Jahren da
+        // The overall market is present in all years
         assertTrue(d.gesamt.werte.all { it != null })
         assertTrue(Datenbuendel.SCHEMA.containsKey(Damodaran.DATEI))
         assertTrue(Damodaran.DATEI in Alter.dateien())
     }
 
-    // ---------------------------------------------------------------- Konflikte seit 1946
+    // ---------------------------------------------------------------- Conflicts since 1946
 
     private fun konfliktJson(s: String, n: String) =
         """{"stand":"2026-11-14","schema":1,"v":"26.1","a":2000,"bis":2009,"l":{"XXX":{"s":"$s","n":[$n]}}}"""
@@ -241,7 +241,7 @@ class Fassung079LangeLageTest {
         assertEquals(1946, d.von)
         assertEquals(2025, d.bis)
         assertEquals("26.1", d.version)
-        // Das letzte Jahr stimmt mit konflikte.json ueberein: gleiche Laender, gleiche Stufe, gleiche Zahl
+        // The last year agrees with konflikte.json: same countries, same level, same number
         val heute = Konflikte.lesen(asset(Konflikte.DATEI).readText())!!
         assertEquals(heute.jahr, d.bis)
         assertEquals(heute.nachLand.keys, d.laender.filterValues { it.stufen.last() > 0 }.keys)
@@ -250,18 +250,18 @@ class Fassung079LangeLageTest {
             assertEquals(iso, liste.maxOf { it.stufe }, l.stufen.last())
             assertEquals(iso, liste.size, l.anzahl.last())
         }
-        // Wo eine Stufe steht, gibt es mindestens einen Konflikt, und umgekehrt
+        // Where there is a level, there is at least one conflict, and vice versa
         for (l in d.laender.values) for (i in l.stufen.indices) assertEquals(l.stufen[i] > 0, l.anzahl[i] > 0)
-        // Stichprobe: Ukraine seit 2014 ohne Pause
+        // Spot check: Ukraine since 2014 without a pause
         val ukr = d.laender.getValue("UKR")
         assertTrue(KonfliktReihe.kennzahlen(d, ukr).aktivSeit!! <= 2014)
-        // Laender ohne Konflikt seit 1946 stehen nicht in der Datei
+        // Countries without a conflict since 1946 are not in the file
         assertFalse("CHE" in d.laender)
         assertTrue(Datenbuendel.SCHEMA.containsKey(KonfliktReihe.DATEI))
         assertTrue(KonfliktReihe.DATEI in Alter.dateien())
     }
 
-    // ---------------------------------------------------------------- Ton der Berichte (GDELT timelinetone)
+    // ---------------------------------------------------------------- Tone of the reports (GDELT timelinetone)
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay().toInt()
 
@@ -269,16 +269,16 @@ class Fassung079LangeLageTest {
         val antwort = """{"timeline":[{"series":"Average Tone","data":[
             {"date":"20261010T000000Z","value":-1.52},{"date":"20261009T000000Z","value":-2.1},{"date":"20261011T000000Z","value":99.0}]}]}"""
         val t = Ton.lesen(antwort)!!
-        // Sortiert nach Tag, ein unmoeglicher Wert (ueber 30) entfaellt
+        // Sorted by day, an impossible value (above 30) is dropped
         assertEquals(listOf(tag("2026-10-09"), tag("2026-10-10")), t.map { it.t })
         assertEquals(-2.1, t.first().ton, 1e-9)
-        // Leere Antwort und die Bitte um Abstand ergeben null
+        // An empty response and the request to space out calls give null
         assertNull(Ton.lesen("{}"))
         assertNull(Ton.lesen("Please limit requests to one every 5 seconds."))
         assertNull(Ton.lesen("""{"timeline":[{"series":"x","data":[]}]}"""))
     }
 
-    // 92 Tage bis 31.10.2026: die ersten 62 Tage mit Ton davor, die letzten 30 mit Ton neu; kleine regelmaessige Schwankung
+    // 92 days up to 31.10.2026: the first 62 days with the earlier tone, the last 30 with a new tone; small regular variation
     private fun tage(davor: Double, neu: Double): List<Ton.Tag> {
         val ende = tag("2026-10-31")
         return (0 until 92).map { i ->
@@ -302,15 +302,15 @@ class Fassung079LangeLageTest {
     }
 
     @Test fun tonBraucktGenugTageWerte() {
-        // Nur 20 Tage insgesamt: zu wenig davor
+        // Only 20 days in total: too little before
         assertNull(Ton.bewerten(tage(-1.0, -2.0).takeLast(20)))
-        // 40 Tage: nur 10 davor
+        // 40 days: only 10 before
         assertNull(Ton.bewerten(tage(-1.0, -2.0).take(72).takeLast(40)))
         assertNull(Ton.bewerten(emptyList()))
     }
 
     @Test fun tonStarkesRauschenIstKeineAenderung() {
-        // Mittel -1,0 gegen -1,4, aber die Tageswerte schwanken um mehrere Punkte: der Abstand hebt sich nicht ab
+        // Mean -1.0 against -1.4, but the daily values vary by several points: the gap does not stand out
         val ende = tag("2026-10-31")
         val laut = (0 until 92).map { i ->
             val t = ende - 91 + i
@@ -328,14 +328,14 @@ class Fassung079LangeLageTest {
         assertEquals(-2.0, w.last().second, 0.2)
         assertEquals(-1.0, w.first().second, 0.2)
         assertTrue(Ton.wochen(emptyList()).isEmpty())
-        // Wochen mit weniger als drei Tageswerten entfallen
+        // Weeks with fewer than three daily values are dropped
         val duenn = listOf(Ton.Tag(tag("2026-10-30"), -1.0), Ton.Tag(tag("2026-10-31"), -1.0))
         assertTrue(Ton.wochen(duenn).isEmpty())
     }
 
     @Test fun tonSucheAusNamenDerSeite() {
         assertEquals("\"apple\" (shares OR stock OR earnings OR \"stock price\" OR CEO OR investors)", Ton.suche(listOf("Apple Inc.")))
-        // Kurzer Name faellt auf den naechsten zurueck, gar kein langer Name ergibt keine Suche
+        // A short name falls back to the next one, no long name at all gives no search
         assertEquals("\"home depot\" (shares OR stock OR earnings OR \"stock price\" OR CEO OR investors)", Ton.suche(listOf("3M", "Home Depot")))
         assertNull(Ton.suche(listOf("3M", "HP")))
         assertNull(Ton.suche(emptyList()))
@@ -344,7 +344,7 @@ class Fassung079LangeLageTest {
         assertTrue(u.contains("mode=timelinetone"))
         assertTrue(u.contains("timespan=3months"))
         assertTrue(u.contains("sourcelang%3Aeng"))
-        // Keine Kennung des Nutzers in der Anfrage
+        // No identifier of the user in the request
         assertFalse(u.contains("@"))
     }
 
@@ -361,7 +361,7 @@ class Fassung079LangeLageTest {
         assertEquals(t.size, gelesen.tage.size)
     }
 
-    // ---------------------------------------------------------------- Texte
+    // ---------------------------------------------------------------- Texts
 
     private fun platzhalter(t: String) = Regex("\\{\\d\\}").findAll(t).map { it.value }.sorted().toList()
 
@@ -398,11 +398,11 @@ class Fassung079LangeLageTest {
                 assertFalse("Gedankenstrich in $k", t.contains("–"))
             }
         }
-        // Jede Richtung hat eine Kernaussage
+        // Every direction has a key message
         for (r in Ton.Richtung.entries) assertTrue(TonTexte.text(true, "kern." + r.name).isNotBlank())
     }
 
-    // ---------------------------------------------------------------- Einbindung
+    // ---------------------------------------------------------------- Integration
 
     @Test fun neueDateienSindImManifestUndImLeser() {
         val neu = listOf(Gpr.DATEI, Epu.DATEI, Damodaran.DATEI, KonfliktReihe.DATEI)
@@ -410,12 +410,12 @@ class Fassung079LangeLageTest {
         for (n in neu) {
             assertTrue(n, n in m.dateien)
             assertTrue(n, Datenbuendel.SCHEMA.containsKey(n))
-            // Der Pruefer der Ferndatei versteht die eingebaute Datei
+            // The checker of the remote file understands the built-in file
             assertTrue(n, app.tryfolio.market.Daten.PRUEFER.getValue(n)(asset(n).readText()))
         }
-        // Das Quellenverzeichnis kennt GDELT
+        // The source directory knows GDELT
         assertNotNull(Quellenbuendel.ARTEN.firstOrNull { it.id == "gdelt" })
-        // Quellen und Zitate stehen in NOTICE, die Funktionen in der README
+        // Sources and citations are in NOTICE, the functions in the README
         val notice = listOf("NOTICE", "../NOTICE").map { File(it) }.first { it.exists() }.readText(Charsets.UTF_8).replace(Regex("\\s+"), " ")
         for (n in neu) assertTrue(n, notice.contains(n))
         assertTrue(notice.contains("Caldara") && notice.contains("Baker, Bloom") && notice.contains("Damodaran") && notice.contains("GDELT"))

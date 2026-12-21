@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zu den Marktzeichen (0.78): Vierer-Indikator (v.), Bodenzeichen (b.), VIX-Abstand (fw.) und Squeeze (sq.).
-// Ein Schluessel je Text, Platzhalter {0}, {1} ... fuer Werte.
+// Texts on the market signs (0.78): four-part indicator (v.), bottom signs (b.), VIX spread (fw.) and squeeze (sq.).
+// One key per text, placeholders {0}, {1} ... for values.
 internal object MarktzeichenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String>): String {

@@ -3,28 +3,28 @@ package app.tryfolio.market
 import kotlin.math.abs
 import kotlin.math.floor
 
-// Wichtige Schlagzeilen. Punkte nach Art des Ereignisses, Zuschlaege fuer Bezug zum Depot und breite Berichterstattung,
-// Abzuege fuer Vermutungen, Vorschauen und Erklaerstuecke. Markiert ab SCHWELLE Punkten, je Geschichte hoechstens zwei,
-// insgesamt hoechstens ANTEIL der Liste, ohne Mindestanteil. Bei den eingebauten Feeds sind es an einem gewoehnlichen
-// Tag 10 bis 20 Prozent.
+// Important headlines. Points by type of event, bonuses for relation to the portfolio and broad coverage,
+// deductions for speculation, previews and explainer pieces. Marked from SCHWELLE points, at most two per story,
+// at most ANTEIL of the list in total, without a minimum share. With the built-in feeds that is 10 to 20 percent
+// on an ordinary day.
 object Wichtig {
 
     const val SCHWELLE = 5
     const val ANTEIL = 0.20
-    // Eine Schlagzeile je Geschichte (5.94): dieselbe Meldung in anderer Formulierung erscheint nicht zweimal.
+    // One headline per story (5.94): the same news in different wording does not appear twice.
 
     data class Bewertung(val punkte: Int, val gruende: List<String>)
 
     private val I = setOf(RegexOption.IGNORE_CASE)
 
-    // Seiten mit Kauflisten, Kurszielen und Krypto-Werbung sind nie wichtig.
+    // Sites with buy lists, price targets and crypto advertising are never important.
     private val SCHWACHE_HERAUSGEBER = listOf(
         "fool.com", "247wallst.com", "beincrypto.com", "coinspeaker.com", "ccn.com", "cryptonews.com", "unchainedcrypto.com",
         "investorplace.com", "investorshub.advfn.com", "insidermonkey.com", "zacks.com", "gurufocus.com", "simplywall.st",
         "u.today", "coingape.com", "benzinga.com", "motley fool", "insider monkey", "simply wall st", "24/7 wall st.",
     )
 
-    // Ratgeber, Kauflisten, Reden, Interviews, Tagesuebersichten, Kursziele.
+    // Guides, buy lists, speeches, interviews, daily round-ups, price targets.
     private val RAMSCH = Regex(
         "(\\bto buy\\b|buy right now|better buy|\\bi'd buy\\b|stocks? to (own|watch|hold)|could be worth|hand over fist|watch these|" +
             "buy, sell,? or hold|\\bmillionaire|passive income|\\bparabolic\\b|\\bshould i\\b|\\bi'm\\b|\\bi am\\b|\\bmy\\b|^i |" +
@@ -38,9 +38,9 @@ object Wichtig {
         "\\bg/t\\b|\\bdrill|exploration|\\bcommences\\b|\\bidentifies\\b|\\bdefines\\b|\\bpea\\b|preliminary production|" +
             "workover|bohranlagen|^\\d+ [A-Za-z ]+ stocks\\b|\\bprospect\\b|\\bdeposit\\b|\\bclaims?\\b.*\\bproject\\b", I,
     )
-    // Promi-, Kultur-, Sport- und Vermischtes-Meldungen sind nie wichtig, ausser sie haben Markt-, Wirtschafts- oder
-    // geopolitischen Bezug. Todesmeldungen zaehlen nur bei Staats- und Regierungschefs, Notenbankern und Konzernlenkern.
-    // Sie bleiben in der Liste unter „Alle“ sichtbar, nur die Auswahl „Wichtigste“ nimmt sie nicht.
+    // Celebrity, culture, sport and miscellaneous news are never important unless they have a market, economic or
+    // geopolitical connection. Death notices count only for heads of state and government, central bankers and corporate leaders.
+    // They remain visible in the list under „Alle“, only the selection „Wichtigste“ does not take them.
     private val SPORT = Regex(
         "(fußball|fussball|\\bfootball\\b|\\bsoccer\\b|bundesliga|champions league|europa league|premier league|la liga|serie a\\b|ligue 1|" +
             "\\bnba\\b|\\bnfl\\b|\\bnhl\\b|\\bmlb\\b|\\bmls\\b|\\bfifa\\b|\\buefa\\b|\\bdfb\\b|formel 1|formula (1|one)|\\bf1\\b|\\bmotogp\\b|tennis|wimbledon|" +
@@ -69,7 +69,7 @@ object Wichtig {
             "staatschef|head of state|regierungschef|notenbank|central bank|zentralbank|fed chair|\\bgouverneur|governor|\\bceo\\b|konzernchef|" +
             "vorstandschef|vorstandsvorsitz|chairman|firmengründer|unternehmensgründer|milliardär|billionaire|finanzminister|außenminister)", I,
     )
-    // Bezug zu Markt, Wirtschaft oder Geopolitik: dann bleibt die Meldung bewertbar, auch bei Promi- oder Sportwort.
+    // Connection to market, economy or geopolitics: then the news remains eligible for scoring, even with a celebrity or sport word.
     private val MARKTBEZUG = Regex(
         "(\\bdow\\b|s&p 500|nasdaq|\\bdax\\b|wall street|börsen|stock markets?|aktienm[aä]rkt|bitcoin|krypto|crypto|ölpreis|\\boil prices?\\b|\\bopec|" +
             "anleihen|\\byields?\\b|renditen|treasur|inflation|zinsen|leitzins|interest rates?|rezession|recession|konjunktur|\\bgdp\\b|\\bbip\\b|" +
@@ -84,8 +84,8 @@ object Wichtig {
             "rekordgewinn|profit warning|gewinnwarnung|guidance|stake sale|tender offer|\\blayoffs\\b|stellenabbau|shares (rise|fall|jump|slump|tumble)|aktie (steigt|fällt|bricht))", I,
     )
 
-    // Verbraucher- und Vermischtes-Meldungen (regionale Rueckrufe, Lebensmittelwarnungen, Lotto, Wetter-Alltag, Polizei) und
-    // Klickkoeder-Titel. Rueckrufe zaehlen nur, wenn ein bekannter Konzern oder eine Grossserie betroffen ist.
+    // Consumer and miscellaneous news (regional recalls, food warnings, lottery, everyday weather, police) and
+    // clickbait titles. Recalls count only if a well-known corporation or a large production series is affected.
     private val VERMISCHT = Regex(
         "(rückruf|\\brecall|zurückgerufen|\\bruft\\b.{0,60}\\bzurück|(warnt|warnung|warnen)\\b.{0,30}(betrug|betrüger|phishing|abzocke|verbraucher|lebensmittel|produkte?\\b)|lebensmittelwarnung|produktwarnung|salmonell|listerien|" +
             "food recall|\\bwarns? (consumers|shoppers|customers)|\\blotto\\b|eurojackpot|\\bwetter\\b|unwetter|weather forecast|blaulicht|polizei|" +
@@ -100,7 +100,7 @@ object Wichtig {
         "(konzern|autobauer|automobilhersteller|automaker|carmaker|börsennotiert|\\d[\\d.,]*\\s?(millionen|million|mio\\.?)\\s(autos|fahrzeuge|geräte|cars|vehicles|units|devices|jets|flugzeuge))", I,
     )
 
-    // Ob die Schlagzeile Promi, Kultur, Sport oder Vermischtes ohne Markt-, Wirtschafts- oder geopolitischen Bezug ist.
+    // Whether the headline is celebrity, culture, sport or miscellaneous without a market, economic or geopolitical connection.
     fun unterhaltung(t: String): Boolean {
         val tod = TODESMELDUNG.containsMatchIn(t)
         if (RUECKRUF.containsMatchIn(t) && (GROSSFIRMA_RX.containsMatchIn(t) || KONZERN.containsMatchIn(t)) && !SPORT.containsMatchIn(t) && !KULTUR.containsMatchIn(t)) return false
@@ -114,7 +114,7 @@ object Wichtig {
         "(\\bexpected to\\b|\\bahead of\\b|\\bawait|\\bpreview\\b|what to expect|vor den zahlen|\\bdürfte\\b|" +
             "options market expects|set to report|is said to|sollen? .* werden)", I,
     )
-    // May als Monat zaehlt nicht, etwa in May oder May 2026.
+    // May as a month does not count, e.g. in May or May 2026.
     private val VERMUTUNG = Regex("(\\bcould\\b|\\bmight\\b|(?<!\\bin )\\bmay\\b(?!\\s*\\d)|könnte|würde|\\bwould\\b|\\bif\\b|reportedly|\\brumou?r|gerücht)", I)
     private val ERWOGEN = Regex("(\\bconsiders?\\b|erwägt|\\bweighs\\b|\\bplans? to\\b|\\bplant\\b)", I)
 
@@ -138,12 +138,12 @@ object Wichtig {
         "(india|indien|indonesia|philippin|brazil|brasilien|mexico|mexiko|turkey|türkei|argentin|south africa|südafrika|nigeria|vietnam|" +
             "thailand|malaysia|pakistan|egypt|ägypten|kenya|colombia|chile|peru)", I,
     )
-    // Wortgrenzen: kein „öl“ in Köln oder Zölle, kein „nato“ in Senator, kein „iran“ in Tirana, kein „russ“ in Russell.
+    // Word boundaries: no „öl“ in Köln or Zölle, no „nato“ in Senator, no „iran“ in Tirana, no „russ“ in Russell.
     private const val KRIEG_KONTEXT = "(\\biran(ian|isch\\w*)?\\b|israel|\\bruss(ia|ian|isch\\w*|land)|ukrain|\\bchina\\b|\\bchines|taiwan|korea|hormuz|hormus|huthi|houthi|aramco|" +
         "saudi|tanker|warship|kriegsschiff|\\brefiner|raffiner|pipeline|military|militär|missile|rakete|\\bdrones?\\b|drohne|\\bnato\\b|\\boil\\b|\\böl\\b|ölpreis|ölfeld)"
 
-    // Angriff als Ereignis: „attack“ und „strike“ nur als Nomen oder mit „on“ und „against“ (nicht „Trump attacks Senator“,
-    // nicht „strike a deal“), deutsch auch in Zusammensetzungen (Raketenangriff).
+    // Attack as an event: „attack“ and „strike“ only as nouns or with „on“ and „against“ (not „Trump attacks Senator“,
+    // not „strike a deal“), German also in compounds (Raketenangriff).
     private const val ANGRIFF = "(\\battacks?\\s+(on|against)\\b|\\b(an?|the|new|deadly|major|massive|overnight|fresh|renewed|military|drone|missile|air|surprise|retaliatory)\\s+attacks?\\b|" +
         "\\b(air|missile|drone|military|retaliatory)\\s?strikes?\\b|\\b(struck|launched)\\b|\\bdrohnen?\\s(treffen|trafen|greifen)|\\bstrikes?\\s+(on|against)\\b|angriff|beschuss|beschossen)"
 
@@ -180,9 +180,9 @@ object Wichtig {
                 "\\bdefault\\b|zahlungsausfall|shutdown|debt ceiling|schuldenobergrenze|staatsschulden|debt crisis|trapped by debt)", I,
         )),
         Ereignis(4, "Institution", Regex("(\\b(imf|iwf|world bank|weltbank|oecd|iea|bank for international settlements|internationale[nr]? zahlungsausgleich)\\b.{0,50}(warn|cuts?|raises?|senkt|hebt|sees|forecast|prognose))", I)),
-        // „bis“ ist deutsch für „until“: die Bank für Internationalen Zahlungsausgleich nur als BIS in Grossbuchstaben
+        // „bis“ is German for „until“: the Bank for International Settlements only as BIS in capital letters
         Ereignis(4, "Institution", Regex("\\bBIS\\b.{0,50}(warn|cuts?|raises?|senkt|hebt|sees|forecast|prognose)")),
-        // Systematische Pruefung an echten Titeln (29.11.2026): was Anleger und Weltgeschehen betrifft, aber vorher keine Punkte bekam.
+        // Systematic check against real titles (29.11.2026): what concerns investors and world events but got no points before.
         Ereignis(6, "Notenbankspitze", Regex(
             "((nachfolger|successor|designiert|nominiert|nominates?|nominated|chooses|chosen|names?|named|appoints?|appointed|soll .{0,30}werden|" +
                 "set to lead|to lead|to head|to replace|steps down|tritt zurück|resigns).{0,70}" + ZB + "|" +
@@ -229,17 +229,17 @@ object Wichtig {
     private val BETRAG = Regex("(\\bmilliarden\\b|\\bbillionen\\b|\\$\\s?\\d[\\d.,]*\\s?(trillion|billion|bn)|\\d[\\d.,]*\\s?(billionen|milliarden|mrd))", I)
     private val PROZENT = Regex("(\\d+(?:[.,]\\d+)?)\\s?%")
 
-    // Feeds von Notenbanken und Behoerden: zaehlen nur mit eigenen Entscheidungen und Daten.
+    // Feeds of central banks and authorities: count only with their own decisions and data.
     private val AMTLICH = setOf("ezb", "fed", "boe", "snb", "bbk", "destatis", "eu-kommission", "bea")
 
-    // Steht vorn eine Aussage und erst am Ende eine Frage, zaehlt die Aussage mit Abzug, sonst null.
+    // If a statement comes first and a question only at the end, the statement counts with a deduction, otherwise null.
     private fun ohneFrage(t: String): Pair<String, Int>? {
         if ('?' !in t) return t to 0
         val teile = t.split(Regex("(?<=[.:!])\\s+"))
         return if (teile.size >= 2 && '?' !in teile[0] && teile[0].trim().split(Regex("\\s+")).size >= 4) teile[0] to -1 else null
     }
 
-    // Grund, warum eine Schlagzeile nie wichtig ist, sonst null.
+    // Reason why a headline is never important, otherwise null.
     fun ausgeschlossen(e: Rss.Eintrag): String? {
         val t = e.titel.replace('’', '\'')
         val her = e.herausgeber.lowercase()
@@ -254,8 +254,8 @@ object Wichtig {
         return null
     }
 
-    // Ob die Schlagzeile Werbung ist (Schalter „Promo ausblenden“): schwacher Herausgeber, Ratgeber, Kaufliste, Frage im Titel oder
-    // Pressemitteilung. Sport und Unterhaltung gehoeren nicht dazu.
+    // Whether the headline is advertising (switch „Promo ausblenden“): weak publisher, guide, buy list, question in the title or
+    // press release. Sport and entertainment are not included.
     fun promo(e: Rss.Eintrag): Boolean = ausgeschlossen(e).let { it == "Herausgeber" || it == "Ratgeber" || it == "Frage" || it == "Pressemitteilung" }
 
     private fun prozente(t: String): List<Double> = PROZENT.findAll(t).mapNotNull { it.groupValues[1].replace(',', '.').toDoubleOrNull() }.toList()
@@ -263,8 +263,8 @@ object Wichtig {
     private fun imDepot(t: String, depot: List<String>): Boolean =
         depot.any { d -> trifft(t, d) }
 
-    // Kuerzel, die ein Alltagswort sind (NOW, ALL, CAT, KEY, LOW, WELL, BIG ...): sie zaehlen nur mit Kurszeichen
-    // ($NOW, (NOW), NYSE: NOW), nie als gewoehnliches Wort.
+    // Tickers that are an everyday word (NOW, ALL, CAT, KEY, LOW, WELL, BIG ...): they count only with a price marker
+    // ($NOW, (NOW), NYSE: NOW), never as an ordinary word.
     private val ALLTAGSKUERZEL: Set<String> = (
         "ago all and any are art bad bar bay bed bet big bit box boy buy can car cat cut day did dig due ear eat end era eye far fat few fit fix fly for fun gap gas get god got guy had has her hit hot how " +
             "ice its job joy key kid law led let lie lot low mad man map may men met mix net new nor not now oil old one our out own pay pet put ran raw red rig run say see set she sit six sky son sun tax ten " +
@@ -280,15 +280,15 @@ object Wichtig {
             "die der das und mit von bei aus nur wie auch noch sie ihr wir"
         ).split(' ').toSet()
 
-    // Namen, die aus einem Alltagswort bestehen (Target, Block, Gap, Snap ...): nur in genau dieser Schreibweise und
-    // zusammen mit einem Hinweis auf ein Unternehmen oder die Aktie.
+    // Names that consist of an everyday word (Target, Block, Gap, Snap ...): only in exactly this spelling and
+    // together with a reference to a company or the stock.
     private val ALLTAGSNAMEN: Set<String> = setOf(
         "target", "block", "snap", "gap", "ally", "square", "match", "visa", "shell", "discover", "western", "general", "state", "united",
         "american", "national", "first", "capital", "continental", "puma", "post", "mosaic", "paramount", "best", "key", "global",
         "whirlpool", "carnival",
     )
 
-    // Ob ein Begriff aus depotBegriffe ein Alltagswort ist (dann zaehlt eine Meldung nur mit Hinweis auf das Unternehmen)
+    // Whether a term from depotBegriffe is an everyday word (then a news item counts only with a reference to the company)
     fun istAlltagsname(begriff: String): Boolean = !begriff.startsWith("$") && begriff.lowercase() in ALLTAGSNAMEN
     private val UNTERNEHMENSHINWEIS = Regex(
         "(\\b(corp|corporation|inc|co|ltd|plc|group|gruppe|ag|se|stock|shares?|aktie|aktien|earnings|ceo|cfo|quarter|quartal|results|ergebnis|gewinn|umsatz|revenue|sales|" +
@@ -300,9 +300,9 @@ object Wichtig {
         return Regex("[\$]" + e + "\\b|\\(" + e + "\\)|\\b(?:NYSE|Nyse|NASDAQ|Nasdaq|AMEX|XETRA|Xetra)\\s?:\\s?" + e + "\\b").containsMatchIn(t)
     }
 
-    // Ob ein Begriff aus depotBegriffe in der Schlagzeile steht. Ein „$“ vorn kennzeichnet ein Kuerzel: es zaehlt nur
-    // in Grossbuchstaben als ganzes Wort, bei Alltagswoertern nur mit Kurszeichen. Namen zaehlen ohne Unterschied in
-    // Gross- und Kleinschreibung, ausser sie sind selbst ein Alltagswort.
+    // Whether a term from depotBegriffe is in the headline. A leading „$“ marks a ticker: it counts only
+    // in capital letters as a whole word, for everyday words only with a price marker. Names count regardless of
+    // upper and lower case, unless they are themselves an everyday word.
     fun trifft(t: String, begriff: String): Boolean {
         if (begriff.isBlank()) return false
         if (begriff.startsWith("$")) {
@@ -310,15 +310,15 @@ object Wichtig {
             if (k.isBlank()) return false
             return if (k.lowercase() in ALLTAGSKUERZEL) kurszeichen(t, k) else alsGanzesWort(t, k, ignoreCase = false)
         }
-        // Teil eines Warenworts ("Topseller-Whirlpool") ist nicht die Firma; ein Eurobetrag allein ist kein Hinweis auf das Unternehmen (Runde 13, 2056)
+        // Part of a product word ("Topseller-Whirlpool") is not the company; a euro amount alone is no reference to the company (round 13, 2056)
         if (begriff.lowercase() in ALLTAGSNAMEN) return alsGanzesWort(t, begriff, ignoreCase = false) && !Regex("[\\p{L}]-" + Regex.escape(begriff)).containsMatchIn(t) && UNTERNEHMENSHINWEIS.containsMatchIn(t)
         return alsGanzesWort(t, begriff) && app.tryfolio.engine.NewsZuordnung.begriffVertraeglich(t, begriff)
     }
 
-    // Beitraege des Praesidenten auf Truth Social: wichtig nur mit Marktbezug. Den Marktbezug legt TruthNews.themen fest; ohne
-    // Themen gibt es null Punkte, auch wenn andere Herausgeber breit ueber denselben Anlass berichten (Namensstreit um einen
-    // Flughafen). Die Regeln fuer Schlagzeilen passen nicht auf seine Beitraege (Ich-Form gilt dort als Ratgeber, Grossschrift
-    // als Pressemitteilung), daher eigene Bewertung.
+    // The President's posts on Truth Social: important only with a market connection. TruthNews.themen determines the market connection; without
+    // topics there are zero points, even if other publishers report widely on the same occasion (dispute over the name of an
+    // airport). The rules for headlines do not fit his posts (first person counts as a guide there, capitals
+    // as a press release), hence a scoring of their own.
     private fun bewertenTrump(e: Rss.Eintrag, depot: List<String>): Bewertung {
         if (e.themen.isEmpty()) return Bewertung(0, listOf("kein Marktbezug"))
         var p = SCHWELLE + if (e.themen.size >= 2) 1 else 0
@@ -327,7 +327,7 @@ object Wichtig {
         return Bewertung(p, gruende)
     }
 
-    // Punkte einer Schlagzeile ohne die Berichterstattung anderer Herausgeber.
+    // Points of a headline without the coverage of other publishers.
     fun bewerten(e: Rss.Eintrag, depot: List<String> = emptyList()): Bewertung {
         if (Rss.Kategorie.TRUMP in e.kategorien) return bewertenTrump(e, depot)
         ausgeschlossen(e)?.let { return Bewertung(0, listOf(it)) }
@@ -356,7 +356,7 @@ object Wichtig {
         return Bewertung(p, gruende)
     }
 
-    // Dieselbe Geschichte
+    // Same story
 
     private val KANON = listOf(
         "tech" to "(\\btech|technolog|techwerte|\\bchip|halbleiter|semiconductor|\\bai\\b|\\bki\\b|neocloud|software)",
@@ -394,10 +394,10 @@ object Wichtig {
         KANON.filter { it.second.containsMatchIn(t) }.map { it.first }.toSet() + FIRMEN.findAll(t).map { "firma:" + it.value.lowercase() },
     )
 
-    // Zwei Schlagzeilen erzaehlen dieselbe Geschichte (fuer die Mitteilungen, 5.94).
+    // Two headlines tell the same story (for the notifications, 5.94).
     fun gleicheGeschichte(a: String, b: String): Boolean = gleich(merkmal(a), merkmal(b))
 
-    // Gleiche Geschichte: drei gemeinsame Woerter (halber kuerzerer Titel) oder gemeinsame Themen, davon eins eine Firma.
+    // Same story: three common words (half of the shorter title) or common topics, one of them a company.
     private fun gleich(a: Merkmal, b: Merkmal): Boolean {
         val g = a.woerter.count { it in b.woerter }
         if (g >= 3 && g >= 0.5 * minOf(a.woerter.size, b.woerter.size)) return true
@@ -408,15 +408,15 @@ object Wichtig {
 
     private fun herkunft(e: Rss.Eintrag): String = e.herausgeber.ifBlank { e.quelle }.lowercase()
 
-    // Einschliesslich der Berichterstattung anderer Herausgeber binnen 24 Stunden.
+    // Including the coverage of other publishers within 24 hours.
     fun punkte(liste: List<Rss.Eintrag>, depot: List<String> = emptyList()): List<Bewertung> =
         punkte(liste, depot, liste.map { merkmal(it.titel) })
 
     private fun punkte(liste: List<Rss.Eintrag>, depot: List<String>, merk: List<Merkmal>): List<Bewertung> {
         val basis = liste.map { bewerten(it, depot) }
-        // Gleiche Geschichten haben mindestens zwei gemeinsame Merkmale (Woerter und Themen zusammen). Ueber ein
-        // Verzeichnis je Merkmal zaehlt die App nur Paare, die sich ueberhaupt etwas teilen; bei Tausenden
-        // Schlagzeilen waere der Vergleich jeder mit jeder zu langsam (0.68).
+        // Identical stories have at least two common features (words and topics together). Via an
+        // index per feature the app counts only pairs that share anything at all; with thousands of
+        // headlines, comparing each with each would be too slow (0.68).
         val verzeichnis = HashMap<String, MutableList<Int>>()
         merk.forEachIndexed { j, m ->
             if (basis[j].gruende.firstOrNull() == "Herausgeber") return@forEachIndexed
@@ -444,26 +444,26 @@ object Wichtig {
             val n = her.size
             when {
                 b.punkte > 0 && n >= 2 -> Bewertung(b.punkte + if (n == 2) 1 else if (n <= 4) 2 else 3, b.gruende + "$n Herausgeber")
-                // Kein erkanntes Ereignis, aber viele Herausgeber zugleich: breite Berichterstattung
+                // No recognised event, but many publishers at once: broad coverage
                 b.punkte <= 0 && n >= 4 -> Bewertung(SCHWELLE, listOf("$n Herausgeber"))
                 else -> b
             }
         }
     }
 
-    // Ein Thema: die staerkste Schlagzeile (kopf) und die uebrigen Schlagzeilen derselben Geschichte, jeweils als Kennung.
+    // A topic: the strongest headline (kopf) and the other headlines of the same story, each as identifier.
     class Gruppe(val punkte: Int, val kopf: String, val weitere: List<String>)
 
-    // depot: Namen und Kuerzel aus Depot und Merkliste.
-    // nurEnglisch: gewaehlt werden nur englische Schlagzeilen, die Bewertung liest weiter alle.
+    // depot: names and tickers from portfolio and watchlist.
+    // nurEnglisch: only English headlines are selected, the scoring still reads all.
     fun wichtige(liste: List<Rss.Eintrag>, depot: List<String> = emptyList(), nurEnglisch: Boolean = false): Set<String> =
         gruppen(liste, depot, nurEnglisch).mapTo(HashSet()) { it.kopf }
 
-    // Die gewaehlten Geschichten, staerkste zuerst (Punkte, dann neueste). Jede nennt ihre staerkste Schlagzeile; die
-    // anderen Schlagzeilen ab SCHWELLE, die dieselbe Geschichte erzaehlen, stehen als weitere dabei.
+    // The selected stories, strongest first (points, then newest). Each names its strongest headline; the
+    // other headlines from SCHWELLE that tell the same story are listed as further ones.
     fun gruppen(liste: List<Rss.Eintrag>, depot: List<String> = emptyList(), nurEnglisch: Boolean = false): List<Gruppe> {
         if (liste.isEmpty()) return emptyList()
-        // Dieselben Schlagzeilen wie beim letzten Mal (etwa nur neue Anrisse): Auswahl aus dem Merker
+        // The same headlines as last time (e.g. only new teasers): selection from the memo
         val schluessel = Letzte(liste.map { Zeile(it.id, it.titel, it.zeit, it.herausgeber, it.quelle, it.quellen) }, depot, nurEnglisch)
         letzte?.let { (k, w) -> if (k == schluessel) return w }
         val merk = liste.map { merkmal(it.titel) }
@@ -488,17 +488,17 @@ object Wichtig {
         return ergebnis
     }
 
-    // Ob die Schlagzeile eine grosse Firma nennt (fuer die Einordnung in Themen).
+    // Whether the headline names a large company (for the classification into topics).
     fun nenntGrossfirma(t: String): Boolean = GROSSFIRMEN.containsMatchIn(t)
     private val GROSSFIRMEN = Regex(GROSSFIRMA, I)
 
-    // Eingabe der letzten Auswahl: was die Bewertung je Schlagzeile liest, sowie die Begriffe aus dem Depot
+    // Input of the last selection: what the scoring reads per headline, as well as the terms from the portfolio
     private data class Zeile(val id: String, val titel: String, val zeit: Long, val herausgeber: String, val quelle: String, val quellen: Set<String>)
     private data class Letzte(val eintraege: List<Zeile>, val depot: List<String>, val nurEnglisch: Boolean)
     @Volatile private var letzte: Pair<Letzte, List<Gruppe>>? = null
 
-    // Sprache einer Schlagzeile: Umlaute oder mehr deutsche als englische Fuellwoerter heissen deutsch, mehr englische
-    // englisch. Ohne Fuellwoerter entscheidet die Adresse (.de, .at, .ch, de.… oder /de/ gilt als deutsch).
+    // Language of a headline: umlauts or more German than English filler words mean German, more English ones
+    // English. Without filler words the address decides (.de, .at, .ch, de.… or /de/ counts as German).
     fun englisch(e: Rss.Eintrag): Boolean {
         val text = e.titel + " " + e.zusammenfassung.take(300)
         if (text.any { it in "äöüßÄÖÜ" }) return false
@@ -526,7 +526,7 @@ object Wichtig {
         "that", "they", "we", "you", "it", "not", "about", "first", "year", "stocks", "shares", "rises", "falls",
     )
 
-    // Namen ohne Rechtsform und Kuerzel ab drei Buchstaben ohne Boersenendung; Kuerzel stehen mit „$“ vorn (siehe trifft).
+    // Names without legal form and tickers of three letters or more without the exchange suffix; tickers have a leading „$“ (see trifft).
     fun depotBegriffe(namen: List<String>, kuerzel: List<String>): List<String> {
         val rechtsform = Regex("(?i)[,.]?\\s+(inc|corp|corporation|co|company|ag|se|plc|ltd|limited|n\\.?v|s\\.?a|holding|holdings|group|gruppe|class [a-c]|cl [a-c]|adr|etf|ucits)\\.?\\b.*$")
         val n = namen.map { it.replace(rechtsform, "").trim() }.filter { it.length >= 3 }

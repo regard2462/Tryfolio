@@ -16,7 +16,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-// Import von Optionsketten (CSV und Parquet) und von Intraday-Reihen (CSV) mit ihrer Wirkung auf Archiv und Chart.
+// Import of option chains (CSV and Parquet) and of intraday series (CSV) with their effect on archive and chart.
 class Import084OptionenIntradayTest {
     private fun datei(vararg pfade: String): File = pfade.map { File(it) }.first { it.exists() }
     private fun probe(ordner: String, name: String) =
@@ -40,7 +40,7 @@ class Import084OptionenIntradayTest {
         return ImportOptionen.lesen(ImportOptionen.vorschau(t)!!, standard)
     }
 
-    // ------------------------------------------------------------ Optionsketten als CSV
+    // ------------------------------------------------------------ Option chains as CSV
 
     @Test fun cboeEndOfDayMitBidAskImpliedVolatilityUndOffenenKontrakten() {
         val t = ImportKern.tabelle(probe("optionen", "cboe_eod_AAPL.csv"))
@@ -68,7 +68,7 @@ class Import084OptionenIntradayTest {
         assertEquals(20, a.kontrakte.count { it.call })
         assertEquals(tag(2026, 12, 18), a.kontrakte.first().verfall)
         assertEquals(238.4, a.kurse.getValue(tag(2026, 11, 19)), 1e-9)
-        // Die Zahlen decken sich mit der Cboe-Datei derselben Ketten
+        // The numbers match the Cboe file of the same chains
         val cboe = optionen("optionen", "cboe_eod_AAPL.csv").daten.archive.getValue("AAPL")
         val c = cboe.kontrakte.associateBy { it.schluessel() }
         for (k in a.kontrakte) {
@@ -128,7 +128,7 @@ class Import084OptionenIntradayTest {
                 assertEquals(n, x.letzter, k.letzter, 1e-9)
                 assertEquals(n, x.volumen, k.volumen)
             }
-            // Geld und Brief mit Nullwerten: jede siebte Briefzeile ist leer
+            // Bid and ask with null values: every seventh ask row is empty
             assertTrue(n, a.kontrakte.any { it.bid > 0 && it.ask == 0.0 })
             assertTrue(n, a.kontrakte.any { it.bid > 0 && it.ask > 0 })
         }
@@ -152,7 +152,7 @@ class Import084OptionenIntradayTest {
         assertEquals("ZSTD", f.detail)
         assertNull(ImportFormate.oeffnen(ImportFormate.OPTIONEN, "x.parquet", b))
         assertEquals("pq.kompression" to "ZSTD", ImportFormate.fehlerGrund)
-        // Kaputte und fremde Dateien
+        // Broken and foreign files
         assertEquals("kein-parquet", (runCatching { ImportParquet.lesen("PAR1 kaputt PAR1 nicht wirklich".toByteArray()) }.exceptionOrNull() as ParquetFehler).art)
         val abgeschnitten = probe("optionen", "databento_AAPL_snappy.parquet").copyOf(500)
         assertTrue(runCatching { ImportParquet.lesen(abgeschnitten) }.isFailure)
@@ -160,12 +160,12 @@ class Import084OptionenIntradayTest {
     }
 
     @Test fun snappyEntpacktLiteraleUndUeberlappendeKopien() {
-        // "abcabcabc" als Snappy: Laenge 9, Literal "abc", Kopie der Laenge 6 mit Abstand 3 (Kopie 2: 6 Byte, Abstand 3)
+        // "abcabcabc" as Snappy: length 9, literal "abc", copy of length 6 with offset 3 (copy 2: 6 bytes, offset 3)
         val b = byteArrayOf(9, (2 shl 2).toByte(), 'a'.code.toByte(), 'b'.code.toByte(), 'c'.code.toByte(), ((6 - 1) shl 2 or 2).toByte(), 3, 0)
         assertEquals("abcabcabc", ImportParquet.snappy(b).decodeToString())
     }
 
-    // ------------------------------------------------------------ Speichern und Archiv
+    // ------------------------------------------------------------ Storing and archive
 
     @Test fun kettenSpeichernMischenUndLoeschen() {
         val ordner = kotlin.io.path.createTempDirectory("b36opt").toFile()
@@ -185,16 +185,16 @@ class Import084OptionenIntradayTest {
             assertNotNull(ImportOptionen.putCall(a.kette(a.tage.first())))
             val iv = ImportOptionen.ivNahAmGeld(a.kette(a.tage.first()), 240.1)!!
             assertTrue(iv in 0.25..0.35)
-            // ORATS-Datei derselben Ketten: gleiche Schluessel, nichts doppelt
+            // ORATS file of the same chains: same keys, nothing duplicated
             val s2 = ImportFormate.oeffnen(ImportFormate.OPTIONEN, "AAPL_orats.csv", probe("optionen", "orats_strikes_AAPL.csv"))!!
             s2.speichern()
             assertEquals(40, ImportOptionen.archiv("AAPL")!!.kontrakte.size)
-            // Eine Datei ohne offene Kontrakte und ohne Volatilitaet (Databento) loescht sie nicht wieder
+            // A file without open interest and without volatility (Databento) does not delete them again
             ImportFormate.oeffnen(ImportFormate.OPTIONEN, "AAPL_db.csv", probe("optionen", "databento_ohlcv_AAPL.csv"))!!.speichern()
             val k = ImportOptionen.archiv("AAPL")!!.kontrakte.first { it.tag == tag(2026, 11, 20) && it.verfall == tag(2026, 12, 18) && it.strike == 240.0 && it.call }
             assertTrue(k.offen > 1000 && k.iv > 0.2 && k.bid > 0 && k.ask > k.bid)
             assertEquals(40, ImportOptionen.archiv("AAPL")!!.kontrakte.size)
-            // Nach einem Neustart ist alles da, nach dem Loeschen weg
+            // After a restart everything is there, after deleting it is gone
             EigeneImporte.einrichten(ordner)
             assertEquals(40, ImportOptionen.archiv("AAPL")!!.kontrakte.size)
             EigeneImporte.loeschen(EigeneImporte.Art.OPTIONEN, "opt-AAPL")
@@ -226,7 +226,7 @@ class Import084OptionenIntradayTest {
         assertFalse(e.daten.ticks)
         assertEquals(ms(2026, 11, 19, 9, 30), e.daten.kerzen.first().t)
         assertEquals(ms(2026, 11, 20, 15, 59), e.daten.kerzen.last().t)
-        // 09:30 New York im November ist 14:30 UTC
+        // 09:30 New York in November is 14:30 UTC
         assertEquals(ZonedDateTime.of(2026, 11, 19, 14, 30, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli(), e.daten.kerzen.first().t)
     }
 
@@ -238,7 +238,7 @@ class Import084OptionenIntradayTest {
         assertEquals(minute.first().t, epoche.kerzen.first().t)
         assertEquals(minute.last().close, epoche.kerzen.last().close, 1e-9)
         assertEquals(minute.sumOf { it.volume }, epoche.kerzen.sumOf { it.volume }, 1e-6)
-        // ISO mit Versatz, Semikolon und Dezimalkomma; die Zeitzone der Datei spielt wegen des Versatzes keine Rolle
+        // ISO with offset, semicolon and decimal comma; the file's time zone does not matter because of the offset
         val iso = intraday("AAPL_15min_tradingview_iso_de.csv", ZoneId.of("Asia/Tokyo")).daten
         assertEquals(52, iso.kerzen.size)
         assertEquals(900, iso.abstandS)
@@ -295,25 +295,25 @@ class Import084OptionenIntradayTest {
             assertTrue(ImportIntraday.hat("AAPL"))
             val info = ImportIntraday.info("AAPL")!!
             assertEquals(780, info.anzahl)
-            // 1T: nur der letzte Tag der Datei (20.11.), auf 2 Minuten verdichtet
+            // 1T: only the last day of the file (20.11.), condensed to 2 minutes
             val (d1, w) = ImportIntraday.serie("AAPL", Range.D1)!!
             assertEquals("USD", w)
             assertEquals(195, d1.candles.size)
             assertEquals(ms(2026, 11, 20, 9, 30), d1.candles.first().t)
             assertEquals(ms(2026, 11, 20, 15, 58), d1.candles.last().t)
-            // 1W: beide Tage zu 15 Minuten, 1M: 30 Minuten
+            // 1W: both days to 15 minutes, 1M: 30 minutes
             assertEquals(52, ImportIntraday.serie("AAPL", Range.W1)!!.first.candles.size)
             assertEquals(26, ImportIntraday.serie("AAPL", Range.M1)!!.first.candles.size)
-            // Verdichten behaelt Eroeffnung, Hoch, Tief, Schluss und Menge
+            // Condensing keeps open, high, low, close and volume
             val roh = intraday("AAPL_1min_firstrate.txt").daten.kerzen.filter { it.t >= ms(2026, 11, 20, 9, 30) }
             val z = d1.candles.first()
             assertEquals(roh[0].open, z.open, 1e-9)
             assertEquals(roh[1].close, z.close, 1e-9)
             assertEquals(maxOf(roh[0].high, roh[1].high), z.high, 1e-9)
             assertEquals(roh[0].volume + roh[1].volume, z.volume, 1e-9)
-            // Keine Reihe fuer Zeitraeume mit Tageskerzen
+            // No series for periods with daily candles
             assertNull(ImportIntraday.serie("AAPL", Range.M3))
-            // Neustart und Loeschen
+            // Restart and delete
             EigeneImporte.einrichten(ordner)
             assertEquals(195, ImportIntraday.serie("AAPL", Range.D1)!!.first.candles.size)
             EigeneImporte.loeschen(EigeneImporte.Art.INTRADAY, "intra-AAPL")

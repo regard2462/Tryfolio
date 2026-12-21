@@ -10,20 +10,20 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 import app.tryfolio.engine.findAllSparsam
 
-// Warnzeichen und Uebernahmen aus den Meldungen eines Emittenten bei der SEC [0.77]: Die Liste data.sec.gov/submissions
-// nennt je 8-K die Items (4.01 Pruefer, 4.02 Korrektur, 5.02 Fuehrung, 3.01 Notierung, 1.03 Insolvenz, 2.06
-// Abschreibung, 2.04 vorzeitig faellige Schuld, 1.01 Vereinbarung, 2.01 Vollzug). Dazu kommen die Formulare zu
-// Fusionen und Angeboten (425, DEFM14A, SC TO-T, SC 14D9). Hier steht nur Lesen und Erkennen als reine Funktionen;
-// der Abruf steht in AchtKAbruf.
+// Warning signs and takeovers from an issuer's filings with the SEC [0.77]: the list data.sec.gov/submissions
+// names the items of each 8-K (4.01 auditor, 4.02 restatement, 5.02 leadership, 3.01 listing, 1.03 bankruptcy, 2.06
+// impairment, 2.04 accelerated debt, 1.01 agreement, 2.01 completion). Added to these are the forms on
+// mergers and offers (425, DEFM14A, SC TO-T, SC 14D9). Only reading and detection as pure functions are here;
+// the fetch is in AchtKAbruf.
 object AchtK {
     const val MONATE = 24
     const val VORLAUF_TAGE = 60
 
-    // Arten der Warnzeichen mit dem Item der 8-K; schwer: Korrektur, Delisting und Insolvenz.
-    // [0.88] Dazu (neu) weitere Items (1.05 Cybervorfall, 2.05 Umbau, 5.03 Satzung, 3.02 Privatplatzierung) und Formulare der
-    // Liste ohne eigenen Abruf (formen): verspaetete Berichte (NT), Abmeldung und Delisting (Form 15 und 25), Shelf (S-3),
-    // Angebot (424B5), Mitarbeiteraktien (S-8). REVERSE_SPLIT entsteht aus einer Satzungsmeldung (5.03), deren Text eine
-    // Aktienzusammenlegung nennt. schwer ist hier nur der Grundwert; schwer(w) berücksichtigt auch einen fehlenden Bericht.
+    // Types of warning signs with the item of the 8-K; severe: restatement, delisting and bankruptcy.
+    // [0.88] Plus (new) further items (1.05 cyber incident, 2.05 restructuring, 5.03 bylaws, 3.02 private placement) and forms of the
+    // list without their own fetch (formen): late reports (NT), deregistration and delisting (Form 15 and 25), shelf (S-3),
+    // offering (424B5), employee shares (S-8). REVERSE_SPLIT arises from a bylaw filing (5.03) whose text names a
+    // reverse stock split. schwer here is only the base value; schwer(w) also considers a missing report.
     enum class Art(val item: String, val schwer: Boolean, val formen: Set<String> = emptySet(), val neu: Boolean = false) {
         PRUEFER("4.01", false), KORREKTUR("4.02", true), FUEHRUNG("5.02", false), DELISTING("3.01", true),
         INSOLVENZ("1.03", true), ABSCHREIBUNG("2.06", false), VERBINDLICHKEIT("2.04", false),
@@ -33,30 +33,30 @@ object AchtK {
         ABMELDUNG("", true, setOf("15", "15-12B", "15-12G", "15-15D", "15F-12B", "15F-12G", "15F-15D", "25", "25-NSE"), true),
         SHELF("", false, setOf("S-3", "S-3ASR", "F-3", "F-3ASR"), true),
         AKTIENANGEBOT("", false, setOf("424B5"), true), MITARBEITERAKTIEN("", false, setOf("S-8"), true),
-        // [0.88 Welle 1] Kuendigung eines wesentlichen Vertrags (1.02) und neue Finanzverbindlichkeit (2.03)
+        // [0.88 wave 1] Termination of a material agreement (1.02) and new financial obligation (2.03)
         KUENDIGUNG("1.02", false, neu = true), NEUE_SCHULD("2.03", false, neu = true),
-        // [0912] Deckblatt eines 10-K mit gesetztem Haken "Fehlerkorrektur" (dei:DocumentFinStmtErrorCorrectionFlag); ernst mit dem
-        // zweiten Haken (Neufassung mit Rueckforderungsanalyse). Entsteht nur aus gelesenen Berichten (berichtKorrekturen).
+        // [0912] Cover page of a 10-K with the "error correction" box checked (dei:DocumentFinStmtErrorCorrectionFlag); serious with the
+        // second box (restatement with recovery analysis). Arises only from reports that were read (berichtKorrekturen).
         BERICHT_KORREKTUR("", false, neu = true),
     }
 
-    // CEO oder CFO im Abgang; KEINE: gelesen, aber weder CEO noch CFO betroffen; UNBEKANNT: Dokument nicht lesbar
-    // oder Rolle nicht sicher zu bestimmen.
+    // CEO or CFO departing; KEINE: read, but neither CEO nor CFO affected; UNBEKANNT: document not readable
+    // or role cannot be determined with certainty.
     enum class Rolle { KEINE, CEO, CFO, CEO_CFO, UNBEKANNT }
 
     data class Meldung(val accession: String, val form: String, val eingang: String, val items: Set<String>, val datei: String)
 
-    // Einordnung eines Items 3.01 (Notierung).
+    // Classification of an item 3.01 (listing).
     enum class Unterart { ANGEDROHT, REGEL, BESCHLOSSEN, WECHSEL, ENTWARNUNG }
 
-    // Grund einer Notierungsmeldung.
+    // Reason for a listing notice.
     enum class Grund { BERICHT, KURS, EIGENKAPITAL, AUSSCHUSS, VERSAMMLUNG }
 
-    // Was in der Meldung steht: Abgang (5.02), Pruefer (4.01).
+    // What the filing contains: departure (5.02), auditor (4.01).
     enum class Ereignis { RUECKTRITT, ENTLASSUNG, ABGANG, PRUEFER_RUECKTRITT, PRUEFER_ENTLASSUNG, PRUEFER_NEU }
 
-    // Aus dem Text der Meldung gelesene Angaben, je nach Art nur ein Teil davon. berichte: "10-K;2024", "10-Q;09/2024".
-    // frist: ISO-Datum oder "180d". wirksam: ISO-Datum.
+    // Details read from the text of the filing, only some of them depending on the type. berichte: "10-K;2024", "10-Q;09/2024".
+    // frist: ISO date or "180d". wirksam: ISO date.
     @Serializable
     data class Detail(
         val unterart: Unterart? = null,
@@ -76,9 +76,9 @@ object AchtK {
         val jahrBis: Int = 0,
         val kapitel: Int = 0,
         val betrag: Double = 0.0,
-        // [0.88] form: Formular (Formulare der Liste) oder Item; anzahl: Meldungen in zwoelf Monaten (zusammengefasste Zeilen);
-        // nachgereicht und ernst: NT-Meldung, Bericht kam binnen 35 Tagen / fehlt nach 35 Tagen; routine: zaehlt nicht mit;
-        // reverse und umkehr: Satzungsmeldung nennt eine Aktienzusammenlegung (1 zu umkehr, 0 ohne genannte Zahl)
+        // [0.88] form: form (forms of the list) or item; anzahl: filings within twelve months (combined rows);
+        // nachgereicht and ernst: NT notice, report arrived within 35 days / is missing after 35 days; routine: does not count;
+        // reverse and umkehr: bylaw filing names a reverse stock split (1 for umkehr, 0 without a stated number)
         val form: String = "",
         val anzahl: Int = 0,
         val nachgereicht: Boolean = false,
@@ -92,25 +92,25 @@ object AchtK {
 
     enum class VorgangsArt { ANGEKUENDIGT, ANGEBOT, ABGESCHLOSSEN }
 
-    // gruppe: laufende Nummer des Vorgangs (Ankuendigung, Angebot und Vollzug eines Geschaefts haben dieselbe).
+    // gruppe: running number of the transaction (announcement, offer and completion of a deal share the same one).
     data class Vorgang(
         val art: VorgangsArt, val tag: String, val gegenseite: String?, val preis: Double?,
         val accession: String, val datei: String, val gruppe: Int,
     )
 
-    // Gelesene Angaben eines Dokuments zu einer Vereinbarung oder einem Vollzug.
+    // Details read from a document on an agreement or a completion.
     @Serializable
     data class DealDoc(val vereinbarung: Boolean, val abschluss: Boolean, val gegenseite: String?, val preis: Double?)
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // ------------------------------------------------------------ Liste der Meldungen
+    // ------------------------------------------------------------ List of filings
 
     fun submissionsAdresse(cik: String) = SecFormen.submissionsAdresse(cik)
 
     fun name(text: String): String? = runCatching { json.parseToJsonElement(text).jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull()
 
-    // Alle Meldungen der Liste „recent“ mit Formular, Items, Eingangstag und Hauptdokument.
+    // All filings of the list „recent“ with form, items, filing date and primary document.
     fun meldungen(text: String): List<Meldung> = runCatching {
         val r = json.parseToJsonElement(text).jsonObject["filings"]?.jsonObject?.get("recent")?.jsonObject ?: return emptyList()
         fun spalte(k: String) = r[k]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
@@ -128,34 +128,34 @@ object AchtK {
 
     fun grenze(heute: LocalDate): String = heute.minusMonths(MONATE.toLong()).toString()
 
-    // ------------------------------------------------------------ Warnzeichen
+    // ------------------------------------------------------------ Warning signs
 
-    // Arten, die eine 8-K meldet. Beim Vollzug einer Uebernahme (2.01 mit Kontrollwechsel oder Notierungsende) sind
-    // Delisting-Hinweis und Abgang der Fuehrung die Folge des Geschaefts und kein Warnzeichen.
+    // Types that an 8-K reports. On completion of a takeover (2.01 with change of control or end of listing), a
+    // delisting notice and departure of management are consequences of the deal and not a warning sign.
     fun arten(m: Meldung): List<Art> {
         if (m.form != "8-K") return emptyList()
         val vollzug = "2.01" in m.items && ("5.01" in m.items || "3.01" in m.items)
         return Art.entries.filter { it.item in m.items }.filter { !(vollzug && (it == Art.DELISTING || it == Art.FUEHRUNG || it == Art.KUENDIGUNG)) }
     }
 
-    // 8-K mit Item 5.02 der letzten 24 Monate, deren Dokument noch nicht gelesen ist, neueste zuerst.
+    // 8-K with item 5.02 from the last 24 months whose document has not been read yet, newest first.
     fun fuehrungsKandidaten(liste: List<Meldung>, heute: LocalDate, schon: Set<String>, hoechstens: Int): List<Meldung> {
         val ab = grenze(heute)
         return liste.filter { it.eingang >= ab && Art.FUEHRUNG in arten(it) && it.accession !in schon }
             .sortedByDescending { it.eingang }.take(hoechstens)
     }
 
-    // Warnzeichen der letzten 24 Monate, neueste zuerst. 5.02 zaehlt nur mit gelesener Rolle (CEO oder CFO) oder, wenn
-    // das Dokument nicht lesbar war (UNBEKANNT), als Wechsel in der Fuehrung ohne Rolle; ungelesene und nicht
-    // betroffene Meldungen fehlen.
+    // Warning signs of the last 24 months, newest first. 5.02 counts only with a role that was read (CEO or CFO) or, if
+    // the document was not readable (UNBEKANNT), as a change in management without a role; unread and unaffected
+    // filings are absent.
     fun warnzeichen(liste: List<Meldung>, heute: LocalDate, rollen: Map<String, Rolle>, details: Map<String, Detail> = emptyMap()): List<Warnzeichen> {
         val ab = grenze(heute)
         val alle = liste.filter { it.eingang >= ab }.sortedByDescending { it.eingang }.flatMap { m ->
             arten(m).mapNotNull { art ->
                 if (art != Art.FUEHRUNG) {
-                    // [0.88 Welle 1] Kuendigung zusammen mit einer neuen Vereinbarung (1.01) in derselben Meldung ist ein Ersatz: Routine
+                    // [0.88 wave 1] Termination together with a new agreement (1.01) in the same filing is a replacement: routine
                     val d = details[detailKey(m.accession, art)] ?: if (art == Art.KUENDIGUNG && "1.01" in m.items) Detail(form = "1.02", routine = true) else null
-                    // [0.88] Eine Satzungsmeldung, die eine Aktienzusammenlegung nennt, ist ein eigenes Warnzeichen
+                    // [0.88] A bylaw filing that names a reverse stock split is a warning sign of its own
                     return@mapNotNull Warnzeichen(if (art == Art.SATZUNG && d?.reverse == true) Art.REVERSE_SPLIT else art, m.eingang, Rolle.KEINE, m.accession, m.datei, d)
                 }
                 val r = rollen[m.accession] ?: return@mapNotNull null
@@ -165,9 +165,9 @@ object AchtK {
         return (ohneFolgemeldungen(zusammengefasst(alle, heute, grosseFirma(liste, heute))) + formWarnzeichen(liste, heute) + berichtKorrekturen(liste, heute, details)).sortedByDescending { it.tag }
     }
 
-    // [0.88] Item 3.02 (Privatplatzierung) steht bei kleinen Firmen oft dutzendfach: eine Zeile mit der juengsten Meldung der
-    // letzten zwoelf Monate und der Zahl der Meldungen.
-    // [0.88 Welle 1] Item 2.03 (neue Finanzverbindlichkeit) wird ebenso zusammengefasst; bei grossen Firmen (Shelf S-3ASR) ist es Routine.
+    // [0.88] Item 3.02 (private placement) often appears dozens of times for small companies: one row with the latest filing of the
+    // last twelve months and the number of filings.
+    // [0.88 wave 1] Item 2.03 (new financial obligation) is combined the same way; for large companies (shelf S-3ASR) it is routine.
     private fun zusammengefasst(alle: List<Warnzeichen>, heute: LocalDate, grosse: Boolean = false): List<Warnzeichen> {
         val ab12 = heute.minusMonths(12).toString()
         val privat = alle.filter { it.art == Art.PRIVATPLATZIERUNG && it.tag >= ab12 }
@@ -178,18 +178,18 @@ object AchtK {
         return (rest + listOfNotNull(schuldZeile) + privat.first().copy(detail = Detail(form = "3.02", anzahl = privat.size))).sortedByDescending { it.tag }
     }
 
-    // ------------------------------------------------------------ [0.88] Formulare der Liste
+    // ------------------------------------------------------------ [0.88] Forms of the list
 
-    // [0912] Jahresberichte (10-K und Aenderungen) der letzten 24 Monate, deren Deckblatt noch nicht gelesen ist, neueste zuerst.
+    // [0912] Annual reports (10-K and amendments) of the last 24 months whose cover page has not been read yet, newest first.
     fun berichtKandidaten(liste: List<Meldung>, heute: LocalDate, schon: Set<String>, hoechstens: Int): List<Meldung> {
         val ab = grenze(heute)
         return liste.filter { it.eingang >= ab && it.form.uppercase() in app.tryfolio.engine.BerichtKorrektur.FORMEN && detailKey(it.accession, Art.BERICHT_KORREKTUR) !in schon }
             .sortedByDescending { it.eingang }.take(hoechstens)
     }
 
-    // [0912] Warnzeichen aus gelesenen Deckblaettern: nur Berichte mit gesetztem Haken (ein gelesener Bericht ohne Haken steht als routine).
-    // Eine Neufassung laesst den Haken oft auf mehreren Berichten (10-K und 10-K/A) stehen: eine Zeile mit dem juengsten Bericht und der
-    // Zahl der Berichte, ernst, wenn einer die Rueckforderungsanalyse traegt.
+    // [0912] Warning signs from cover pages that were read: only reports with the box checked (a read report without the box is listed as routine).
+    // A restatement often leaves the box checked on several reports (10-K and 10-K/A): one row with the latest report and the
+    // number of reports, serious if one of them carries the recovery analysis.
     fun berichtKorrekturen(liste: List<Meldung>, heute: LocalDate, details: Map<String, Detail>): List<Warnzeichen> {
         val ab = grenze(heute)
         val treffer = liste.filter { it.eingang >= ab && it.form.uppercase() in app.tryfolio.engine.BerichtKorrektur.FORMEN }.mapNotNull { m ->
@@ -197,7 +197,7 @@ object AchtK {
         }.sortedByDescending { it.first.eingang }
         val neu = treffer.firstOrNull() ?: return emptyList()
         val m = neu.first
-        // Hat die Firma die Neufassung schon mit einer 8-K Item 4.02 angekuendigt (binnen 150 Tagen davor), steht der Bericht als Zeile da, zaehlt aber nicht doppelt
+        // If the company already announced the restatement with an 8-K item 4.02 (within 150 days before), the report is listed as a row but is not counted twice
         val tagBericht = runCatching { LocalDate.parse(m.eingang).toEpochDay() }.getOrNull()
         val angekuendigt = tagBericht != null && liste.any { x ->
             x.form == "8-K" && "4.02" in x.items && runCatching { tagBericht - LocalDate.parse(x.eingang).toEpochDay() }.getOrNull()?.let { it in 0L..150L } == true
@@ -206,7 +206,7 @@ object AchtK {
         return listOf(Warnzeichen(Art.BERICHT_KORREKTUR, m.eingang, Rolle.KEINE, m.accession, m.datei, d))
     }
 
-    // Arten, deren Dokument gelesen wird; die Formulare der Liste brauchen keinen Abruf
+    // Types whose document is read; the forms of the list need no fetch
     val LESBAR: Set<Art> = setOf(Art.DELISTING, Art.PRUEFER, Art.KORREKTUR, Art.INSOLVENZ, Art.ABSCHREIBUNG, Art.SATZUNG)
 
     private val NT_ZIEL = mapOf("NT 10-K" to "10-K", "NT 10-Q" to "10-Q", "NT 20-F" to "20-F")
@@ -217,8 +217,8 @@ object AchtK {
 
     private fun tageZwischen(von: String, bis: LocalDate): Long? = runCatching { bis.toEpochDay() - LocalDate.parse(von).toEpochDay() }.getOrNull()
 
-    // Uebernahme um den Tag d: Fusions- oder Angebotsformular binnen eines Jahres davor und 30 Tagen danach, oder ein Vollzug (8-K 2.01 mit
-    // Kontrollwechsel oder Notierungsende) binnen 60 Tagen. Dann ist das Ende der Notierung die Folge des Geschaefts.
+    // Takeover around day d: merger or offer form within a year before and 30 days after, or a completion (8-K 2.01 with
+    // change of control or end of listing) within 60 days. Then the end of the listing is a consequence of the deal.
     private fun uebernahmeUm(liste: List<Meldung>, d: LocalDate): Boolean = liste.any { m ->
         val t = runCatching { LocalDate.parse(m.eingang) }.getOrNull() ?: return@any false
         val diff = d.toEpochDay() - t.toEpochDay()
@@ -227,12 +227,12 @@ object AchtK {
             (form == "8-K" && "2.01" in m.items && ("5.01" in m.items || "3.01" in m.items) && kotlin.math.abs(diff) <= 60L)
     }
 
-    // Warnzeichen allein aus den Formularen der Liste (kein Abruf eines Dokuments): verspaetete Berichte (NT), Abmeldung und Delisting
-    // (Form 15 und 25, nur belegt und ohne Uebernahme), Shelf (S-3), Angebote (424B5) und Mitarbeiteraktien (S-8) der letzten zwoelf Monate.
-    // Bericht: kam der passende Bericht binnen 35 Tagen, gilt er als nachgereicht; fehlt er nach 35 Tagen, ist die Meldung ernst.
-    // Form 15 zaehlt nur, wenn die Firma danach nicht weiter berichtet. Form 25 und 25-NSE (auch fuer einzelne Anleihen) zaehlen nur mit einer
-    // Notierungsmeldung (8-K Item 3.01) binnen 45 Tagen oder einer Form 15 binnen 120 Tagen danach. Mehrere Meldungen binnen 45 Tagen sind ein Fall.
-    // 424B5 dient auch Anleihen: bei einer Firma, deren juengster Shelf ein S-3ASR ist (grosse Firma), zaehlen bis zu zwei Angebote nicht mit.
+    // Warning signs from the forms of the list alone (no fetch of a document): late reports (NT), deregistration and delisting
+    // (Form 15 and 25, only when substantiated and without a takeover), shelf (S-3), offerings (424B5) and employee shares (S-8) of the last twelve months.
+    // Report: if the matching report arrived within 35 days, it counts as filed late; if it is missing after 35 days, the filing is serious.
+    // Form 15 counts only if the company does not continue to report afterwards. Form 25 and 25-NSE (also for individual bonds) count only with a
+    // listing notice (8-K item 3.01) within 45 days or a Form 15 within 120 days afterwards. Several filings within 45 days are one case.
+    // 424B5 is also used for bonds: for a company whose latest shelf is an S-3ASR (large company), up to two offerings do not count.
     fun formWarnzeichen(liste: List<Meldung>, heute: LocalDate): List<Warnzeichen> {
         val ab = grenze(heute)
         val ab12 = heute.minusMonths(12).toString()
@@ -240,7 +240,7 @@ object AchtK {
         val im = liste.filter { it.eingang in ab..bis }.sortedByDescending { it.eingang }
         val aus = ArrayList<Warnzeichen>()
         fun w(art: Art, m: Meldung, d: Detail) = Warnzeichen(art, m.eingang, Rolle.KEINE, m.accession, m.datei, d)
-        // Verspaetete Berichte
+        // Late reports
         for (m in im) {
             val f = m.form.uppercase()
             val ziel = NT_ZIEL[f] ?: continue
@@ -249,7 +249,7 @@ object AchtK {
             val alt = (tageZwischen(m.eingang, heute) ?: 0L) > 35L
             aus += w(Art.VERSPAETET, m, Detail(form = f, nachgereicht = nach, ernst = !nach && alt))
         }
-        // Abmeldung und Delisting
+        // Deregistration and delisting
         var letzte: LocalDate? = null
         for (m in im.filter { it.form.uppercase() in Art.ABMELDUNG.formen }.sortedBy { it.eingang }) {
             val d = runCatching { LocalDate.parse(m.eingang) }.getOrNull() ?: continue
@@ -272,12 +272,12 @@ object AchtK {
             letzte = d
             aus += w(Art.ABMELDUNG, m, Detail(form = f))
         }
-        // Shelf: ein S-3 zaehlt, ein S-3ASR (grosse Firma, automatisch wirksam) ist Routine
+        // Shelf: an S-3 counts, an S-3ASR (large company, automatically effective) is routine
         val shelfs = im.filter { it.form.uppercase() in SHELF_FORMEN }
         val shelf = shelfs.firstOrNull { !it.form.uppercase().endsWith("ASR") }
         if (shelf != null) aus += w(Art.SHELF, shelf, Detail(form = shelf.form.uppercase(), anzahl = shelfs.size))
         else shelfs.firstOrNull()?.let { aus += w(Art.SHELF, it, Detail(form = it.form.uppercase(), anzahl = shelfs.size, routine = true)) }
-        // Angebote (424B5) und Mitarbeiteraktien (S-8) der letzten zwoelf Monate
+        // Offerings (424B5) and employee shares (S-8) of the last twelve months
         val angebote = im.filter { it.eingang >= ab12 && it.form.uppercase() == "424B5" }
         if (angebote.isNotEmpty()) {
             val grosse = liste.filter { it.form.uppercase() in SHELF_FORMEN }.maxByOrNull { it.eingang }?.form?.uppercase()?.endsWith("ASR") == true
@@ -288,7 +288,7 @@ object AchtK {
         return aus
     }
 
-    // Zahl der Meldungen zu neuen Wertpapieren (Shelf, 424B5, Item 3.02) der letzten zwoelf Monate, ohne Routine: fuer die Waage
+    // Number of filings on new securities (shelf, 424B5, item 3.02) of the last twelve months, without routine: for the scale
     fun kapitalMeldungen(liste: List<Warnzeichen>, heute: LocalDate): Int {
         val ab12 = heute.minusMonths(12).toString()
         return liste.filter { it.art in KAPITAL && zaehlt(it) && it.tag >= ab12 }
@@ -297,16 +297,16 @@ object AchtK {
 
     private val KAPITAL = setOf(Art.SHELF, Art.AKTIENANGEBOT, Art.PRIVATPLATZIERUNG)
 
-    // [0.88 Welle 1] Grosse Firma: ein automatisch wirksamer Shelf (S-3ASR, F-3ASR) in den letzten drei Jahren
+    // [0.88 wave 1] Large company: an automatically effective shelf (S-3ASR, F-3ASR) within the last three years
     internal fun grosseFirma(liste: List<Meldung>, heute: LocalDate): Boolean {
         val ab = heute.minusYears(3).toString()
         return liste.any { it.eingang >= ab && it.form.uppercase().let { f -> f == "S-3ASR" || f == "F-3ASR" } }
     }
 
-    // [0.88 Welle 1] Ereigniszeilen aus den Formularen der Liste (ohne Abruf eines Dokuments): Anmeldung nach Form 10 (10-12B, 10-12G,
-    // meist Abspaltung) und Registrierung von Aktien fuer eine Fusion oder ein Umtauschangebot (S-4, F-4). Das Formular nennt die
-    // Firma, die es einreicht: Form 10 die neue Firma, S-4 und F-4 den Kaeufer. Aenderungen (/A) und Folgeeinreichungen binnen 150 Tagen
-    // gelten als ein Ereignis (Tag der ersten Einreichung, Zahl der Einreichungen); Nachtraege zum automatischen Zusammenfuehren (MEF) zaehlen nicht.
+    // [0.88 wave 1] Event rows from the forms of the list (without fetching a document): registration on Form 10 (10-12B, 10-12G,
+    // mostly a spin-off) and registration of shares for a merger or an exchange offer (S-4, F-4). The form names the
+    // company that files it: Form 10 the new company, S-4 and F-4 the buyer. Amendments (/A) and follow-up filings within 150 days
+    // count as one event (day of the first filing, number of filings); supplements for automatic merging (MEF) do not count.
     enum class EreignisArt { ABSPALTUNG, FUSIONSANMELDUNG }
 
     data class FormEreignis(val art: EreignisArt, val tag: String, val form: String, val anzahl: Int, val accession: String, val datei: String)
@@ -345,8 +345,8 @@ object AchtK {
         return aus.sortedByDescending { it.tag }
     }
 
-    // Schriftwechsel mit der SEC (CORRESP: Antwort der Firma, UPLOAD: Brief der SEC, 24 Monate) und Aufrufe an Aktionaere
-    // (PX14A6G, zwoelf Monate) aus derselben Liste; keine Warnzeichen, nur Angaben fuer die Verfahrenszeile und die Aktionaersseite.
+    // Correspondence with the SEC (CORRESP: the company's reply, UPLOAD: the SEC's letter, 24 months) and solicitations to shareholders
+    // (PX14A6G, twelve months) from the same list; not warning signs, only details for the proceedings row and the shareholder page.
     data class Zusatz(val corresp: Int = 0, val upload: Int = 0, val brief: Meldung? = null, val px: Int = 0, val pxLetzte: Meldung? = null) {
         val briefe: Int get() = corresp + upload
     }
@@ -363,8 +363,8 @@ object AchtK {
         )
     }
 
-    // Ein Abgang, mehrere Meldungen (Ankuendigung, spaeter Nachfolge): gleiche Rolle und gleicher Tag der Wirkung
-    // zaehlen einmal. Es bleibt die erste Meldung, Name und Nachfolge kommen aus den spaeteren dazu.
+    // One departure, several filings (announcement, later succession): same role and same effective date
+    // count once. The first filing is kept, name and successor are added from the later ones.
     internal fun ohneFolgemeldungen(liste: List<Warnzeichen>): List<Warnzeichen> {
         fun schluessel(w: Warnzeichen): String? =
             w.detail?.wirksam?.takeIf { w.art == Art.FUEHRUNG && it.isNotEmpty() }?.let { w.rolle.name + "|" + it }
@@ -384,37 +384,37 @@ object AchtK {
 
     fun detailKey(accession: String, art: Art): String = accession + "|" + art.name
 
-    // Einordnung eines Warnzeichens fuer das Zaehlen im Kopf, die Waage und das Widget: Boersenwechsel und Entwarnung
-    // zu Item 3.01 sind keine Warnzeichen. Ungelesene Meldungen zaehlen wie gemeldet.
-    // [0.88] Routine zaehlt nicht mit: Satzungsaenderung ohne Zusammenlegung, S-8, S-3ASR, wenige 424B5 grosser Firmen.
+    // Classification of a warning sign for counting in the header, the scale and the widget: change of exchange and all-clear
+    // on item 3.01 are not warning signs. Unread filings count as reported.
+    // [0.88] Routine does not count: bylaw change without a reverse split, S-8, S-3ASR, a few 424B5 of large companies.
     fun zaehlt(w: Warnzeichen): Boolean =
         !(w.art == Art.DELISTING && (w.detail?.unterart == Unterart.WECHSEL || w.detail?.unterart == Unterart.ENTWARNUNG)) &&
             w.art != Art.SATZUNG && w.art != Art.MITARBEITERAKTIEN && w.detail?.routine != true
 
-    // Schwer: Korrektur, Delisting-Hinweis, Insolvenz, Abmeldung (Form 15 und 25) und ein verspaeteter Bericht, der nach 35 Tagen fehlt
+    // Severe: restatement, delisting notice, bankruptcy, deregistration (Form 15 and 25) and a late report that is missing after 35 days
     fun schwer(w: Warnzeichen): Boolean = w.art.schwer || w.detail?.ernst == true
 
     fun anzahl(liste: List<Warnzeichen>): Int = liste.count { zaehlt(it) }
 
-    // Schwere Warnzeichen (Korrektur, Delisting-Hinweis, Insolvenz) ohne Boersenwechsel und Entwarnung.
+    // Severe warning signs (restatement, delisting notice, bankruptcy) without change of exchange and all-clear.
     fun schwereAnzahl(liste: List<Warnzeichen>): Int = liste.count { schwer(it) && zaehlt(it) }
 
-    // ------------------------------------------------------------ Text einer Meldung
+    // ------------------------------------------------------------ Text of a filing
 
     private val QUOTES = Regex("[\u201C\u201D\u201E\u00AB\u00BB\uFFFD]")
     private val APOSTROPH = Regex("[\u2018\u2019]")
 
-    // Sichtbarer Text eines 8-K-Dokuments in einer Zeile: ohne die versteckten XBRL-Angaben, Entitaeten aufgeloest,
-    // typografische Anfuehrungszeichen als gerade.
+    // Visible text of an 8-K document in one line: without the hidden XBRL data, entities resolved,
+    // typographic quotation marks as straight ones.
     fun klartext(html: String): String {
         val ohne = html.replace(Regex("(?is)<ix:header>.*?</ix:header>"), " ")
         return InsiderQuellen.htmlZeilen(ohne).joinToString(" ")
             .replace(QUOTES, "\"").replace(APOSTROPH, "'").replace(Char(0xA0), ' ').replace(Regex("\\s+"), " ").trim()
     }
 
-    // Text eines Items bis zum naechsten Item oder zur Unterschrift. Die Ueberschrift steht vor einem Grossbuchstaben
-    // ("Item 5.02 Departure of ..."), Verweise im Text sind klein weiter ("Item 5.02 of this Current Report"); ohne
-    // Ueberschrift gilt der ganze Text.
+    // Text of an item up to the next item or the signature. The heading comes before a capital letter
+    // ("Item 5.02 Departure of ..."), references in the text continue in lower case ("Item 5.02 of this Current Report"); without
+    // a heading the whole text applies.
     fun abschnitt(text: String, item: String): String {
         val kopf = Regex("(?i)\\bItem\\s+" + Regex.escape(item) + "\\.?(?:\\([a-z]\\))?\\s+(\\S)")
         val start = kopf.findAllSparsam(text).firstOrNull { it.groupValues[1][0].isUpperCase() }?.range?.first ?: return text
@@ -424,16 +424,16 @@ object AchtK {
         return text.substring(start, start + 5 + ende)
     }
 
-    // Titel des Items 5.02 (in Varianten): enthaelt „Departure“ und gehoert nicht zum Inhalt.
+    // Title of item 5.02 (in variants): contains „Departure“ and is not part of the content.
     internal val TITEL_502 = Regex("(?i)item\\s+5\\.02\\.?\\s+departure of directors or certain officers;.*?compensatory arrangements of certain officers\\.?")
 
-    // ------------------------------------------------------------ Fuehrung: CEO oder CFO
+    // ------------------------------------------------------------ Management: CEO or CFO
 
     internal val CEO = Regex("(?i)chief executive officer|chief executive|\\bceo\\b|principal executive officer")
     internal val CFO = Regex("(?i)chief financial officer|chief financial|\\bcfo\\b|principal financial officer")
 
-    // Abgang: zurueckgetreten, abgetreten, in den Ruhestand, entlassen, ausgeschieden. Die Hauptwoerter stehen ohne
-    // „termination“ als Hauptwort, damit Abfindungsklauseln nicht zaehlen.
+    // Departure: resigned, stepped down, retired, dismissed, left. The nouns are listed without
+    // „termination“ as a noun, so that severance clauses do not count.
     internal val ABGANG = Regex(
         "(?i)\\b(resign(s|ed|ing|ation)?|step(s|ped|ping)? down|retire(s|d|ment)?|depart(s|ed|ure)?|" +
             "(will|to|has|have|had) (leave|left)|terminated (his|her|\\w+'s) employment|employment (was|has been|had been) terminated|" +
@@ -442,19 +442,19 @@ object AchtK {
     )
     internal val RENTE = Regex("(?i)retirement (plan|savings|benefit|account|age)s?")
 
-    // Formel zur Amtsdauer bei einer Berufung ("until his or her earlier death, resignation, retirement,
-    // disqualification or removal"): nennt Abgangswoerter, meldet aber keinen Abgang.
+    // Formula on the term of office in an appointment ("until his or her earlier death, resignation, retirement,
+    // disqualification or removal"): names departure words but does not report a departure.
     private val AMTSDAUER = Regex(
         "(?i)\\buntil\\s+(?:(?:his|her|their|his or her|such \\w+'s)\\s+)?(?:(?:earlier|prior)\\s+)?" +
             "(?:death|resignation|retirement|disqualification|removal|incapacity)" +
             "(?:\\s*,?\\s*(?:or\\s+)?(?:death|resignation|retirement|disqualification|removal|incapacity))*",
     )
 
-    // Text des Items 5.02 ohne die Ueberschrift und ohne Formeln zur Amtsdauer.
+    // Text of item 5.02 without the heading and without term-of-office formulas.
     internal fun text502(klartext: String): String = abschnitt(klartext, "5.02").replace(TITEL_502, " ").replace(AMTSDAUER, " ")
 
-    // Ruecktritt nur vom Sitz im Board ("resigned as a Class II director", "resigned from the Board"): kein Abgang aus
-    // dem Amt, auch wenn der Satz die Person als CEO oder CFO vorstellt.
+    // Resignation only from the board seat ("resigned as a Class II director", "resigned from the Board"): no departure from
+    // office, even if the sentence introduces the person as CEO or CFO.
     private val NUR_BOARD = Regex(
         "(?i)^\\W*(?:(?:from\\s+)?(?:his|her|their)\\s+(?:position|role|seat)\\s+)?" +
             "(?:as\\s+(?:an?\\s+)?(?:Class\\s+[IV]+\\s+)?(?:director|member of the Board)|from\\s+the\\s+Board)\\b",
@@ -466,7 +466,7 @@ object AchtK {
         return NUR_BOARD.containsMatchIn(nach) && !CEO.containsMatchIn(nach) && !CFO.containsMatchIn(nach)
     }
 
-    // Klauseln, die einen Abgang nur als Bedingung nennen (Abfindung, Vergütung bei Beendigung).
+    // Clauses that name a departure only as a condition (severance, compensation upon termination).
     internal val BEDINGUNG = Regex(
         "(?i)\\b(in the event (of|that)|if (he|she|the|his|her|such|a|any)\\b|should (he|she)\\b|in case of|" +
             "upon (his|her|a|any|the)( \\w+){0,2} (termination|resignation|retirement|departure|death)|following (a|any) (change|termination))",
@@ -482,7 +482,7 @@ object AchtK {
         var i = 0
         while (i < s.length) {
             val c = s[i]
-            // Ein einzelner Grossbuchstabe vor dem Punkt ist ein Namenskuerzel ("David L. Calhoun"), kein Satzende
+            // A single capital letter before the period is a name initial ("David L. Calhoun"), not the end of a sentence
             val kuerzel = c == '.' && i >= 1 && s[i - 1].isUpperCase() && (i == 1 || s[i - 2] == ' ')
             if ((c == '.' || (c == ';' && beiSemikolon)) && !kuerzel && (i + 1 == s.length || s[i + 1] == ' ')) {
                 aus += s.substring(start, i + 1).replace('\u0001', '.').trim()
@@ -494,9 +494,9 @@ object AchtK {
         return aus.filter { it.isNotEmpty() }
     }
 
-    // Nach der Rolle steht oft die Einheit: "Chief Executive Officer of Boeing Defense, Space & Security" oder
-    // "Chief Executive Officer, Boeing Commercial Airplanes" meint den Chef einer Sparte. Die Rolle gilt fuer die Firma,
-    // wenn keine Einheit folgt oder die Einheit die Firma selbst ist ("of the Company", Name des Emittenten).
+    // The unit often follows the role: "Chief Executive Officer of Boeing Defense, Space & Security" or
+    // "Chief Executive Officer, Boeing Commercial Airplanes" means the head of a division. The role applies to the company
+    // if no unit follows or the unit is the company itself ("of the Company", name of the issuer).
     private val ROLLE_FOLGE = Regex("^\\s*(?:of|at|,)\\s+(?!effective\\b|as of\\b|and\\b|who\\b|but\\b|which\\b|\\d)(?:the\\s+)?([A-Z][^,.;]{1,70})")
     private val FIRMA_WORTE = setOf("company", "corporation", "registrant", "issuer")
     private val NAMENSFUELL = setOf("the", "company", "corporation", "inc", "corp", "co", "ltd", "plc")
@@ -511,23 +511,23 @@ object AchtK {
         }
     }
 
-    // Aemter, die ein Abgangssatz nennt, ohne dass sie enden: "bleibt Finanzchef" und ein Doppel-Chefposten auf Zeit
-    // (Co-CEO). Das Ende eines Interims-Doppelpostens ist kein Abgang des CEO, die Person bleibt in ihrem Amt (Intel, 2025).
+    // Offices that a departure sentence names without them ending: "remains CFO" and a temporary dual chief post
+    // (Co-CEO). The end of an interim dual post is not a departure of the CEO, the person stays in office (Intel, 2025).
     private val BLEIBT_AMT = Regex(
         "(?i)\\b(?:continu\\w*|remain\\w*)\\b(?:\\s+to\\s+(?:serve|be|hold|act))?(?:\\s+as)?(?:\\s+(?:the|our|its|executive|senior|vice|president|and|evp|evp,))*\\s*" +
             "(?:chief executive officer|chief financial officer|ceo|cfo|principal (?:executive|financial) officer)",
     )
     private val DOPPELSPITZE = Regex("(?i)(?:\\b(?:interim|acting)\\s+)?co-?\\s*(?:chief executive officers?|ceos?)")
 
-    // Satz ohne die Aemter, die nicht enden; der Abgang selbst bleibt stehen.
+    // Sentence without the offices that do not end; the departure itself stays.
     internal fun ohneBleibendeAemter(satz: String): String = satz.replace(BLEIBT_AMT, " ").replace(DOPPELSPITZE, " ")
 
-    // Antritt: ein Satz ueber eine Ernennung nennt die Rolle des Neuen, nicht eines Abgangs.
+    // Appointment: a sentence about an appointment names the role of the new person, not of a departure.
     internal val ANTRITT = Regex("(?i)\\b(appoint\\w*|elect\\w*|named|succe\\w+|replac\\w+|join\\w*|promot\\w*)\\b")
 
-    // Rolle aus dem Text des Items 5.02: Ein Satz mit Abgang und CEO oder CFO der Firma nennt die Rolle sicher; die Chefs
-    // von Sparten zaehlen nicht. Steht die Rolle nur in einem Nachbarsatz des Abgangs, ist es
-    // nicht sicher (UNBEKANNT). Ohne Abgang oder ohne Rolle im Item ist weder CEO noch CFO betroffen.
+    // Role from the text of item 5.02: a sentence with a departure and CEO or CFO of the company names the role with certainty; heads
+    // of divisions do not count. If the role appears only in a sentence next to the departure, it is
+    // not certain (UNBEKANNT). Without a departure or without a role in the item, neither CEO nor CFO is affected.
     fun rolleLesen(html: String, emittent: String = ""): Rolle {
         val t = klartext(html)
         if (t.isBlank()) return Rolle.UNBEKANNT
@@ -543,7 +543,7 @@ object AchtK {
             if (CEO.containsMatchIn(satz) || CFO.containsMatchIn(satz)) rolleImSatz = true
             if (rolleGiltFuerFirma(satz, CEO, emittent)) ceo = true
             if (rolleGiltFuerFirma(satz, CFO, emittent)) cfo = true
-            // Die Rolle steht im Nachbarsatz (etwa "Mr. Smith has served as CFO since 2019"), nicht in einer Ernennung
+            // The role is in the neighbouring sentence (for instance "Mr. Smith has served as CFO since 2019"), not in an appointment
             if (listOf(i - 1, i + 1).mapNotNull { liste.getOrNull(it) }.any { (CEO.containsMatchIn(it) || CFO.containsMatchIn(it)) && !ANTRITT.containsMatchIn(it) }) unsicher = true
         }
         return when {
@@ -555,7 +555,7 @@ object AchtK {
         }
     }
 
-    // ------------------------------------------------------------ Uebernahmen
+    // ------------------------------------------------------------ Takeovers
 
     private val MERGER_FORMEN = setOf("425", "DEFM14A", "DEFM14C")
 
@@ -567,8 +567,8 @@ object AchtK {
 
     private fun mergerForm(form: String): Boolean = form.uppercase() in MERGER_FORMEN
 
-    // 8-K, deren Dokument gelesen werden soll: Vollzug (2.01) zuerst, dann Vereinbarungen (1.01) nahe an Fusionsformularen,
-    // dann 1.01 ohne Kredit-Items (2.03, 3.02). 1.01 mit 2.03 allein ist meist ein Kreditvertrag und bleibt ungelesen.
+    // 8-K whose document is to be read: completion (2.01) first, then agreements (1.01) close to merger forms,
+    // then 1.01 without credit items (2.03, 3.02). 1.01 with 2.03 alone is usually a credit agreement and stays unread.
     fun dealKandidaten(liste: List<Meldung>, heute: LocalDate, schon: Set<String>, hoechstens: Int): List<Meldung> {
         val ab = grenze(heute)
         val formTage = liste.filter { it.eingang >= ab && (mergerForm(it.form) || angebotsForm(it.form) || it.form.uppercase().startsWith("SC14D9C")) }
@@ -587,8 +587,8 @@ object AchtK {
             .sortedWith(compareBy<Meldung> { rang(it) }.thenByDescending { it.eingang }).take(hoechstens)
     }
 
-    // Vereinbarung: der Text nennt einen Fusions-, Kauf- oder Angebotsvertrag. Kreditvertraege reden von „acquisitions“
-    // nur als erlaubtem Zweck und haben diese Begriffe nicht.
+    // Agreement: the text names a merger, purchase or tender offer agreement. Credit agreements mention „acquisitions“
+    // only as a permitted purpose and do not have these terms.
     private val VEREINBARUNG = Regex(
         "(?i)agreement and plan of merger|merger agreement|plan of merger|agreement and plan of reorganization|business combination agreement|" +
             "\\b(stock|share|equity|asset|membership interest|unit)s? purchase agreement|transaction agreement|tender offer|offer to purchase|" +
@@ -599,8 +599,8 @@ object AchtK {
         "(?i)\\b(merger|acquisition|acquire[sd]?|tender offer|the offer|offer consideration|business combination|transaction agreement|purchase agreement|purchaser)\\b",
     )
 
-    // Preis je Aktie: nur ein einziger Dollarbetrag mit „per share“ oder „in cash“ nach Wendungen wie „right to receive“
-    // oder „in exchange for“. Bei mehreren Betraegen oder bedingten Zusatzrechten (CVR) steht kein Preis.
+    // Price per share: only a single dollar amount with „per share“ or „in cash“ after phrases such as „right to receive“
+    // or „in exchange for“. With several amounts or contingent extra rights (CVR) there is no price.
     private val PREIS = Regex(
         "(?i)(?:right to receive|in exchange for|for|price of|consideration of|receive|payable)\\s+\\$\\s?(\\d{1,4}(?:,\\d{3})*(?:\\.\\d{1,4})?)\\s*(?:per\\s+(?:common\\s+|ordinary\\s+)?(?:share|ads)\\b|in cash)",
     )
@@ -611,8 +611,8 @@ object AchtK {
         return betraege.singleOrNull()
     }
 
-    // Partei mit Beschreibung und Kurzname in Klammern: „Hewlett Packard Enterprise Company, a Delaware corporation
-    // („HPE“ or „Parent“)“. Die Beschreibung darf eine Klammer enthalten („( Aktieselskab )“).
+    // Party with description and short name in parentheses: „Hewlett Packard Enterprise Company, a Delaware corporation
+    // („HPE“ or „Parent“)“. The description may contain a parenthesis („( Aktieselskab )“).
     private val PARTEI = Regex(
         "([A-Z][\\w&.'\\-/]*(?: (?:[A-Z0-9&][\\w&.'\\-/]*|of|and|de|van|von|the|for))*(?:,\\s+(?:Inc|LLC|L\\.L\\.C|Ltd|Corp|Co|LP|L\\.P|LLP)\\.?)?),\\s+(?:a|an)\\s+" +
             "((?:[^()]|\\([^()]{0,40}\\)){3,220}?)" +
@@ -620,8 +620,8 @@ object AchtK {
     )
     private val HAUPT_ROLLEN = setOf("parent", "buyer", "acquirer", "acquiror", "acquiring company", "seller", "target")
 
-    // Gegenseite des Geschaefts: die Partei mit der Rolle Parent, Buyer, Acquirer, Seller oder Target, die nicht der
-    // Emittent selbst ist. Nur wenn es genau eine solche gibt; sonst null.
+    // Counterparty of the deal: the party with the role Parent, Buyer, Acquirer, Seller or Target that is not the
+    // issuer itself. Only if there is exactly one such party; otherwise null.
     fun gegenseiteLesen(abschnitt: String, emittent: String): String? {
         val eigen = Firmenname.worte(emittent)
         val namen = PARTEI.findAllSparsam(abschnitt).mapNotNull { m ->
@@ -638,8 +638,8 @@ object AchtK {
 
     private val KOPFZEILE_201 = Regex("(?i)item\\s+2\\.01\\s+completion of acquisition or disposition of assets\\.?")
 
-    // Angaben eines 8-K-Dokuments. item: 1.01 (Vereinbarung) oder 2.01 (Vollzug). Beim Vollzug zaehlt jeder Text mit
-    // Begriffen eines Kaufs oder einer Fusion; die Kopfzeile des Items nennt „Acquisition“ immer und wird entfernt.
+    // Details of an 8-K document. item: 1.01 (agreement) or 2.01 (completion). On completion, any text with
+    // terms of a purchase or merger counts; the header line of the item always names „Acquisition“ and is removed.
     fun dealLesen(html: String, item: String, emittent: String): DealDoc {
         val t = klartext(html)
         val s = abschnitt(t, item)
@@ -650,9 +650,9 @@ object AchtK {
         return DealDoc(vereinbarung, abschluss, gegenseiteLesen(s, emittent), preisLesen(s))
     }
 
-    // Vorgaenge der letzten 24 Monate, neueste zuerst. docs enthaelt die gelesenen 8-K (Accession zu Angaben). Formulare
-    // und Meldungen eines Geschaefts liegen hoechstens 150 Tage auseinander und bilden einen Vorgang mit gemeinsamer
-    // Gegenseite und gemeinsamem Preis, je Art hoechstens einmal (die erste).
+    // Transactions of the last 24 months, newest first. docs contains the 8-K that were read (accession to details). Forms
+    // and filings of one deal are at most 150 days apart and form one transaction with a common
+    // counterparty and common price, each type at most once (the first).
     fun vorgaenge(liste: List<Meldung>, docs: Map<String, DealDoc>, heute: LocalDate): List<Vorgang> {
         val ab = grenze(heute)
         class Roh(val art: VorgangsArt, val ausDoc: Boolean, val m: Meldung, val doc: DealDoc?)
@@ -686,7 +686,7 @@ object AchtK {
                 else g.firstOrNull { it.art == art }
             for (art in VorgangsArt.entries) {
                 val r = erste(art) ?: continue
-                // Ein Fusionsformular nach dem Angebot ist keine Ankuendigung mehr
+                // A merger form after the offer is no longer an announcement
                 if (art == VorgangsArt.ANGEKUENDIGT && !r.ausDoc && (erste(VorgangsArt.ANGEBOT)?.m?.eingang ?: "9999") < r.m.eingang) continue
                 val d = r.doc?.takeIf { it.gegenseite != null || it.preis != null } ?: info
                 aus += Vorgang(art, r.m.eingang, d?.gegenseite, d?.preis, r.m.accession, r.m.datei, nr)
@@ -695,11 +695,11 @@ object AchtK {
         return aus.sortedWith(compareByDescending<Vorgang> { it.tag }.thenByDescending { it.art.ordinal })
     }
 
-    // ------------------------------------------------------------ Insider und Kurs
+    // ------------------------------------------------------------ Insiders and price
 
     data class Davor(val verkaeufer: Int, val summe: Double)
 
-    // Verkaeufe von Insidern in den 60 Tagen bis zum Meldetag: Zahl der Personen und Summe in Dollar; null ohne Verkauf.
+    // Insider sales in the 60 days up to the filing date: number of persons and total in dollars; null without a sale.
     fun insiderDavor(geschaefte: List<SecInsider.Geschaeft>, symbol: String, tag: String): Davor? {
         val ende = runCatching { LocalDate.parse(tag) }.getOrNull() ?: return null
         val von = ende.minusDays(VORLAUF_TAGE.toLong()).toString()
@@ -708,8 +708,8 @@ object AchtK {
         return Davor(v.map { it.person.trim().lowercase() }.distinct().size, v.sumOf { it.wert })
     }
 
-    // Kursbewegung in Prozent zum Schluss des Vortags: am Meldetag (oder dem ersten Handelstag danach) und fuenf
-    // Handelstage danach. Je Wert null ohne Kurs.
+    // Price move in percent from the previous day's close: on the filing date (or the first trading day after it) and five
+    // trading days after that. Each value null without a price.
     data class Reaktion(val tag0: Double, val tag5: Double?)
 
     fun reaktion(kerzen: List<Candle>, tag: String): Reaktion? {

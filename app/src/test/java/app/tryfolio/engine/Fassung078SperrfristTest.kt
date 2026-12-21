@@ -7,9 +7,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Sperrfristen, die bald enden (0.78): Auswahl der Boersengaenge, Enddatum aus der Frist des Prospekts, Speicher und
-// der gesperrte Anteil aus dem Abschnitt „Shares Eligible for Future Sale“. Die Ausschnitte unter resources/ipo sind
-// nach dem ueblichen Wortlaut solcher Prospekte geschrieben, Firmen und Zahlen sind erfunden.
+// Lock-up periods ending soon (0.78): selection of the IPOs, end date from the period in the prospectus, storage and
+// the locked share from the section „Shares Eligible for Future Sale“. The excerpts under resources/ipo are
+// written after the usual wording of such prospectuses, companies and numbers are invented.
 class Fassung078SperrfristTest {
 
     private fun prospekt(name: String): String = Rss.text(javaClass.classLoader!!.getResourceAsStream("ipo/$name.html")!!.readBytes())
@@ -19,14 +19,14 @@ class Fassung078SperrfristTest {
 
     private val heute = 20_000L
 
-    // ------------------------------------------------------------ Gesperrter Anteil
+    // ------------------------------------------------------------ Locked share
 
     @Test
     fun anteilDerHalter() {
         val g = IpoProspekt.gesperrt(prospekt("sperre-anteil"))!!
         assertEquals(97.5, g.anteil, 1e-9)
         assertEquals(false, g.nachAngebot)
-        // Die Frist steht im selben Ausschnitt
+        // The period is in the same excerpt
         assertEquals(180, IpoProspekt.sperrfrist(prospekt("sperre-anteil")))
     }
 
@@ -40,14 +40,14 @@ class Fassung078SperrfristTest {
     @Test
     fun widerspruchOderOhneAngabeErgibtNichts() {
         assertNull(IpoProspekt.gesperrt(prospekt("sperre-uneinig")))
-        // „substantially all“ ist keine Zahl
+        // „substantially all“ is not a number
         assertNull(IpoProspekt.gesperrt(prospekt("prospekt-vorstand-zuerst")))
         assertNull(IpoProspekt.gesperrt("<html><body><p>Shares Eligible for Future Sale</p></body></html>"))
-        // Ausserhalb des Abschnitts zaehlt nichts
+        // Outside the section nothing counts
         assertNull(IpoProspekt.gesperrt("<p>Holders of approximately 97% of our outstanding shares have signed lock-up agreements.</p>"))
-        // Die Gruppe „more than 5%“ ist kein gesperrter Anteil
+        // The group „more than 5%“ is not a locked share
         assertNull(IpoProspekt.gesperrt("<h2>Shares Eligible for Future Sale</h2><p>Our officers and holders of more than 5% of our common stock have signed lock-up agreements.</p>"))
-        // Frei handelbare Aktien des Angebots sind nicht die gesperrten
+        // Freely tradable shares of the offering are not the locked ones
         assertNull(
             IpoProspekt.gesperrt(
                 "<h2>Shares Eligible for Future Sale</h2><p>We will have 50,000,000 shares of common stock outstanding. All of the 18,000,000 shares " +
@@ -64,14 +64,14 @@ class Fassung078SperrfristTest {
         val g = IpoSperrfristen.ausAuszug(a, 5L)
         assertEquals(180, g.tage)
         assertEquals(97.5, g.anteil!!, 1e-9)
-        // Ohne Frist kein Anteil und kein Eintrag
+        // Without a period no share and no entry
         val ohne = IpoSperrfristen.ausAuszug(IpoProspekt.Auszug(null, emptyList(), null, IpoProspekt.Gesperrt(90.0, true)), 5L)
         assertNull(ohne.tage)
         assertNull(ohne.anteil)
         assertNull(IpoSperrfristen.ausAuszug(null, 5L).tage)
     }
 
-    // ------------------------------------------------------------ Liste
+    // ------------------------------------------------------------ List
 
     @Test
     fun kandidatenOhneMantelgesellschaftenGroessteZuerst() {
@@ -106,7 +106,7 @@ class Fassung078SperrfristTest {
             IpoSperrfristen.schluessel(f) to IpoSperrfristen.Gelesen(null, null, false, 1L),
         )
         val liste = IpoSperrfristen.eintraege(listOf(a, b, c, d, e, f, g), gelesen, heute)
-        // Ende heute, in 10 und in 30 Tagen; vorbei, in 91 Tagen, ohne Frist und ungelesen fehlen
+        // End today, in 10 and in 30 days; past, in 91 days, without a period and unread are missing
         assertEquals(listOf("HTE", "BLD", "KRZ"), liste.map { it.angebot.symbol })
         assertEquals(listOf(0L, 10L, 30L), liste.map { it.inTagen })
         assertEquals(heute + 10, liste[1].ende)
@@ -142,7 +142,7 @@ class Fassung078SperrfristTest {
         assertEquals(gelesen, IpoSperrfristen.lesen(IpoSperrfristen.schreiben(gelesen)))
         assertTrue(IpoSperrfristen.lesen("").isEmpty())
         assertTrue(IpoSperrfristen.lesen("kaputt\nAAA:1\t180").isEmpty())
-        // Unglaubwuerdige Werte fallen beim Lesen weg
+        // Implausible values are dropped on reading
         assertNull(IpoSperrfristen.lesen("AAA:1\t9999\t250\t0\t5").getValue("AAA:1").tage)
         assertNull(IpoSperrfristen.lesen("AAA:1\t180\t250\t0\t5").getValue("AAA:1").anteil)
     }

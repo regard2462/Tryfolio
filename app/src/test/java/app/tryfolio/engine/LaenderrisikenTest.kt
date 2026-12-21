@@ -9,7 +9,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Abschnitt Risiken im Laenderblatt: Leser der Quellen mit gekuerzten echten Antworten.
+// Section risks in the country sheet: readers of the sources with shortened real responses.
 class LaenderrisikenTest {
     private fun land(a2: String, a3: String, en: String, de: String = en) = GlobusLand(a2, a3, de, en, emptyArray(), IntArray(0))
     private fun asset(name: String) = listOf("src/main/assets/globus/$name", "../app/src/main/assets/globus/$name").map { File(it) }.first { it.exists() }
@@ -24,7 +24,7 @@ class LaenderrisikenTest {
 
     @Test
     fun abweichendeNamenWerdenZugeordnet() {
-        // Schreibweisen aus US-Hinweisen, Wikipedia-Ratings und Wahlliste gegen die Namen im Globus
+        // Spellings from US advisories, Wikipedia ratings and election list against the names in the globe
         val paare = mapOf(
             "Bahamas" to land("BS", "BHS", "The Bahamas"), "Brunei Darussalam" to land("BN", "BRN", "Brunei"),
             "Cabo Verde" to land("CV", "CPV", "Cape Verde"), "China" to land("CN", "CHN", "People's Republic of China"),
@@ -45,7 +45,7 @@ class LaenderrisikenTest {
     fun perzentilUndStruktur() {
         fun reihe(vararg p: Pair<String, Double>) = Weltbank.Reihe("X", 0, p.associate { it.first to Weltbank.Wert(2025, it.second) } + mapOf("OLD" to Weltbank.Wert(2017, 50.0)))
         val r = reihe("AAA" to 10.0, "BBB" to 40.0, "CCC" to 90.0)
-        // 4 Werte, CCC liegt ueber den drei anderen
+        // 4 values, CCC lies above the other three
         assertEquals(100, Laenderrisiken.perzentil(r, "CCC")!!.perzentil)
         assertEquals(0, Laenderrisiken.perzentil(r, "AAA")!!.perzentil)
         assertNull(Laenderrisiken.perzentil(r, "ZZZ"))
@@ -64,7 +64,7 @@ class LaenderrisikenTest {
         )
         assertEquals(86.0, a[1].wert, 1e-9)
         assertEquals(13.0, a[2].b!!, 1e-9)
-        // BBB: Reserven 6 Monate, Rohstoffe 5 %, 65+ nur 9 %: keine Hinweise
+        // BBB: reserves 6 months, commodities 5 %, 65+ only 9 %: no warnings
         assertTrue(Laenderrisiken.struktur("BBB", res, brenn, erze, null, alt, null).isEmpty())
     }
 
@@ -88,7 +88,7 @@ class LaenderrisikenTest {
 
     @Test
     fun auswaertigesAmt() {
-        // Aufbau laut Beschreibung der OpenData-Schnittstelle; eine Pruefungsseite ergibt null
+        // Layout per the description of the OpenData interface; an audit page yields null
         val text = """{"response":{"lastModified":1.7E12,"contentList":["1","2","3"],
             "1":{"countryCode":"AF","countryName":"Afghanistan","warning":true,"partialWarning":false},
             "2":{"countryCode":"EG","countryName":"Ägypten","warning":false,"partialWarning":true},

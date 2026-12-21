@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Energy-Charts (Fraunhofer ISE) ohne Token: Leser der Antwort von /price, Lizenzpruefung, Zonenliste und Adresse.
-// Die Beispiele sind Auszuege echter Antworten vom 26.11.2026 (Zone DE-LU, 15-Minuten-Werte, Zeitscheibe 23:00 UTC = 00:00 MEZ).
+// Energy-Charts (Fraunhofer ISE) without token: reader of the response from /price, license check, zone list and address.
+// The examples are excerpts of real responses of 26.11.2026 (zone DE-LU, 15-minute values, time slice 23:00 UTC = 00:00 CET).
 class StromEnergyChartsTest {
 
     private val frei = "CC BY 4.0 (creativecommons.org/licenses/by/4.0) from Bundesnetzagentur | SMARD.de"
@@ -19,7 +19,7 @@ class StromEnergyChartsTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
 
-    // Erste drei Scheiben des 20.11., letzte Scheibe des 20.11. (22:45 UTC) und die ersten zwei des 21.11.
+    // First three slices of 20.11., last slice of 20.11. (22:45 UTC) and the first two of 21.11.
     private val auszug = antwort(
         frei,
         "1795129200,1795130100,1795131000,1795214700,1795215600,1795216500",
@@ -53,7 +53,7 @@ class StromEnergyChartsTest {
     }
 
     @Test fun zeitumstellungGehoertZumLokalenTag() {
-        // 25.10.2026 hat 25 Stunden: Mitternacht MESZ ist 22:00 UTC des 24.10., der 26.10. beginnt um 23:00 UTC
+        // 25.10.2026 has 25 hours: midnight CEST is 22:00 UTC of 24.10., 26.10. begins at 23:00 UTC
         val zeiten = listOf(1792879200L, 1792879200L + 3600L * 24, 1792879200L + 3600L * 25).joinToString(",")
         val tage = StromMarkt.ecLesen(antwort(frei, zeiten, "10.0,20.0,30.0"), StromMarkt.ecZone("AT")!!)
         assertEquals(listOf(tag("2026-10-25"), tag("2026-10-25"), tag("2026-10-26")).distinct(), tage.map { it.tag })
@@ -66,7 +66,7 @@ class StromEnergyChartsTest {
         assertTrue(StromMarkt.ecLizenzFrei(auszug))
         assertTrue(!StromMarkt.ecLizenzFrei(s))
         assertTrue(!StromMarkt.ecLizenzFrei("""{"unix_seconds":[1],"price":[1.0]}"""))
-        // Eine Zone mit nurFrei = false liest sie, mit der Zeitzone der Zone
+        // A zone with nurFrei = false reads it, with the zone's time zone
         val offen = StromMarkt.EcZone("RO", "Europe/Bucharest", nurFrei = false)
         val tage = StromMarkt.ecLesen(antwort(privat, "1795557600,1795561200", "50.0,60.0"), offen)
         assertEquals(1, tage.size)
@@ -89,11 +89,11 @@ class StromEnergyChartsTest {
         assertEquals("IT-North", StromMarkt.ecZone("IT")!!.bzn)
         assertEquals("DK1", StromMarkt.ecZone("DK")!!.bzn)
         assertEquals("NO2", StromMarkt.ecZone("NO")!!.bzn)
-        // Schweden: die App zeigt SE3, frei ist dort nur SE4
+        // Sweden: the app shows SE3, only SE4 is free there
         assertNull(StromMarkt.ecZone("SE"))
         assertNull(StromMarkt.ecZone("ES"))
         assertEquals(frei.size, frei.map { StromMarkt.ecZone(it)!!.bzn }.distinct().size)
-        // Jedes Land mit Energy-Charts-Zone hat auch eine ENTSO-E-Zone der App
+        // Every country with an Energy-Charts zone also has an ENTSO-E zone of the app
         for (a2 in frei) assertNotNull(a2, StromMarkt.zone(a2))
     }
 

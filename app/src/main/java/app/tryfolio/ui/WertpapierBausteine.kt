@@ -39,14 +39,14 @@ import app.tryfolio.market.BehoerdenRepository
 import app.tryfolio.market.Politik
 import androidx.compose.ui.semantics.Role
 
-// Bausteine der Wertpapierseite (5.91): Kopf eines aufklappbaren Abschnitts, offene Orders des Werts, das Blatt mit
-// allen Kennzahlen und die gemeinsame Karte der Leerverkaeufe. Preisalarm und Notiz stehen seit 5.92 in der Kopfzeile.
+// Building blocks of the security page (5.91): header of an expandable section, open orders of the security, the sheet with
+// all metrics and the shared card of short sales. Price alert and note have been in the header row since 5.92.
 
-// Themen im eingeklappten Abschnitt „Hintergrund“ in der Reihenfolge der Karten.
+// Topics in the collapsed section „Hintergrund“ (background) in the order of the cards.
 internal enum class HintergrundThema { TRENDS, HANDELNDE, FUEHRUNG, HALTER, STRUKTUR, FDA, BEHOERDEN, LOBBY, STUDIEN, FAHRZEUGE, PRODUKTE, BESCHWERDEN, ACHTK_WARN, ACHTK_DEAL, FINANZIERUNG, KETTE }
 
-// Kopf eines Abschnitts, der sich per Tipp auf- und zuklappt: Titel wie SectionHeader, darunter eine graue Zeile,
-// was drinsteht, rechts der Pfeil.
+// Header of a section that expands and collapses on tap: title like SectionHeader, below it a gray line on
+// what is inside, the arrow on the right.
 @Composable
 internal fun AufklappKopf(titel: String, untertitel: String, offen: Boolean, maxZeilen: Int = 2, onClick: () -> Unit) {
     Row(
@@ -63,8 +63,8 @@ internal fun AufklappKopf(titel: String, untertitel: String, offen: Boolean, max
     }
 }
 
-// Aufklappbare Zeile im Abschnitt Werkzeuge (5.93): sieht aus wie eine Werkzeugzeile, der Pfeil zeigt nach unten
-// und dreht sich beim Aufklappen.
+// Expandable row in the tools section (5.93): looks like a tool row, the arrow points down
+// and rotates on expanding.
 @Composable
 internal fun AufklappZeile(titel: String, untertitel: String, offen: Boolean, onClick: () -> Unit) {
     Row(
@@ -79,7 +79,7 @@ internal fun AufklappZeile(titel: String, untertitel: String, offen: Boolean, on
     }
 }
 
-// Offene Orders dieses Werts als kurze Liste; ein Tipp oeffnet die Seite aller Orders zum Aendern oder Stornieren.
+// Open orders of this security as a short list; a tap opens the page of all orders to change or cancel.
 @Composable
 internal fun OffeneOrdersKurz(orders: List<Order>, onClick: () -> Unit) {
     if (orders.isEmpty()) return
@@ -100,7 +100,7 @@ internal fun OffeneOrdersKurz(orders: List<Order>, onClick: () -> Unit) {
     )
 }
 
-// Art, Stueckzahl und Preisgrenze einer Order in einer Zeile, wie in der Liste der Orders.
+// Kind, share count and price limit of an order in one row, as in the order list.
 private fun orderKurz(o: Order): String = buildString {
     append(if (o.side == Side.BUY) S.buy else S.sell)
     append("  ").append(Fmt.qty(o.qty)).append(" ").append(S.pieces)
@@ -112,8 +112,8 @@ private fun orderKurz(o: Order): String = buildString {
     }
 }
 
-// Alle Kennzahlen in einem Blatt, bei Aktien in Gruppen (5.92); ein Tipp erklaert die Kennzahl, die ISIN laesst sich
-// kopieren.
+// All metrics in one sheet, for stocks in groups (5.92); a tap explains the metric, the ISIN can be
+// copied.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AlleKennzahlenBlatt(
@@ -143,9 +143,9 @@ internal fun AlleKennzahlenBlatt(
     }
 }
 
-// Erklaerung zum Aufklappen (5.97): eine ruhige Zeile mit kurzer Beschriftung und Pfeil rechts; ein Tipp auf Zeile oder Text klappt auf und wieder zu.
-// Aufgeklappt stehen Stichpunkte mit haengendem Einzug (0.68). zwischen: weiterer Inhalt nach dem Text (0.80), danach
-// optional ein zweiter Text (nach).
+// Explanation to expand (5.97): a quiet row with a short label and an arrow on the right; a tap on row or text expands and collapses again.
+// Expanded it shows bullet points with hanging indent (0.68). zwischen: further content after the text (0.80), after that
+// optionally a second text (nach).
 @Composable
 internal fun ErklaerungAufklappen(
     text: String, modifier: Modifier = Modifier, titel: String = S.infoErklaerung, zusatz: String? = null,
@@ -181,7 +181,7 @@ internal fun ErklaerungAufklappen(
     }
 }
 
-// Hinweis ohne FINRA-Zugang: wo man ihn bekommt und die Seiten von FINRA im Browser.
+// Note without FINRA access: where to get it and the FINRA pages in the browser.
 @Composable
 private fun FinraOhneZugang(kopf: Boolean, oeffnen: ((String) -> Unit)?) {
     val uri = appLinks()
@@ -193,8 +193,8 @@ private fun FinraOhneZugang(kopf: Boolean, oeffnen: ((String) -> Unit)?) {
     }
 }
 
-// Handel ueber Dark Pools (ATS) je Woche (5.94), nur mit eigenem FINRA-Zugang: Anteil am Umsatz der Woche, Verlauf
-// ueber ein halbes Jahr und die groessten Plattformen der juengsten Woche.
+// Trading via dark pools (ATS) per week (5.94), only with own FINRA access: share of the week's trading volume, history
+// over half a year and the largest platforms of the most recent week.
 @Composable
 internal fun DarkPoolKarte(state: AppState, symbol: String) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -236,12 +236,12 @@ internal fun DarkPoolKarte(state: AppState, symbol: String) {
     }
 }
 
-// Leerverkaeufe in einer Karte: bei US-Aktien Anteil am Umsatz und offene Leerverkaeufe laut FINRA, sonst die
-// veroeffentlichten Leerverkaufspositionen aus Paris, Stockholm und London. Ohne Daten bleibt die Karte weg.
+// Short sales in one card: for US stocks share of trading volume and open short interest according to FINRA, otherwise the
+// published short positions from Paris, Stockholm and London. Without data the card stays away.
 @Composable
 internal fun LeerverkaufKarte(state: AppState, symbol: String, isin: String, usWert: Boolean, kopf: Boolean = true, oeffnen: ((String) -> Unit)? = null) {
     LeerverkaufKern(state, symbol, isin, usWert, kopf, oeffnen)
-    // Leihgebuehr bei US-Aktien: nur der Link auf die Berichtsseite, kein Abruf
+    // Borrow fee for US stocks: only the link to the report page, no fetch
     if (usWert) {
         val uri = appLinks()
         QuellenZeile(S.bhLeihgebuehr, onClick = { runCatching { uri.openUri("https://www.iborrowdesk.com/report/" + symbol.uppercase()) } })
@@ -255,7 +255,7 @@ private fun LeerverkaufKern(state: AppState, symbol: String, isin: String, usWer
         return
     }
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    // Ohne eigenen FINRA-Zugang (5.94) nur ein Hinweis und der Weg zu den Zahlen im Browser
+    // Without own FINRA access (5.94) only a note and the way to the numbers in the browser
     if (settings.keyFinraId.isBlank() || settings.keyFinraSecret.isBlank()) {
         FinraOhneZugang(kopf, oeffnen)
         return
@@ -281,7 +281,7 @@ private fun LeerverkaufKern(state: AppState, symbol: String, isin: String, usWer
             aenderung?.let { KeyValueRow(S.bhLeerAenderung, Fmt.signedPct(it, 1)) }
             b.tageEindecken?.let { KeyValueRow(S.bhLeerEindecken, Fmt.num(it, 1)) }
         }
-        // Verlauf der offenen Leerverkaeufe ueber bis zu drei Jahre (5.94), in Millionen Aktien
+        // History of open short sales over up to three years (5.94), in millions of shares
         if (d.bestand.size >= 3) {
             val punkte = remember(d) { d.bestand.mapNotNull { b -> Politik.tag(b.stichtag).takeIf { it > 0 }?.let { it to b.aktien / 1e6 } } }
             Text(

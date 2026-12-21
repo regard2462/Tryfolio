@@ -11,15 +11,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Wikipedia und Wikidata im Netz: nur ueber Kennungen oder Verbindungen zugeordnet (Mehrdeutigkeit gibt nichts), lateinische
-// Namen aus dem GLEIF-Register. Beispielantworten sind gekuerzte Kopien echter Antworten (Wikidata, GLEIF, Wikipedia-REST).
+// Wikipedia and Wikidata over the network: matched only via IDs or connections (ambiguity gives nothing), Latin
+// names from the GLEIF register. Sample responses are shortened copies of real responses (Wikidata, GLEIF, Wikipedia REST).
 class Fassung080NetzWikiTest {
 
     private val json = Json
 
     private fun entity(text: String) = json.parseToJsonElement(text).jsonObject
 
-    // Antworten nach Adressteil: erste passende Zeile gewinnt; unbekannt gibt eine leere Suche
+    // Responses by address part: the first matching row wins; unknown gives an empty search
     private class Falsch(val antworten: List<Pair<String, String>>) {
         val adressen = ArrayList<String>()
         suspend fun holen(url: String): String? {
@@ -33,10 +33,10 @@ class Fassung080NetzWikiTest {
     private fun etiketten(vararg p: Pair<String, String>) =
         """{"entities":{${p.joinToString(",") { """"${it.first}":{"labels":{"en":{"language":"en","value":"${it.second}"}}}""" }}}}"""
 
-    // ------------------------------------------------------------ Auswahl
+    // ------------------------------------------------------------ Selection
 
     @Test fun fassung080WaehleLeerBeiMehrdeutigkeitUndOhneTreffer() {
-        // Mellanox: dieselbe CIK steht bei zwei Eintraegen (Wikidata-Fehler), also nichts
+        // Mellanox: the same CIK is on two entries (Wikidata error), so nothing
         assertNull(NetzWiki.waehle(listOf(listOf("Q6813052", "Q7680886"), emptyList())))
         assertNull(NetzWiki.waehle(listOf(emptyList(), emptyList())))
         assertNull(NetzWiki.waehle(emptyList()))
@@ -44,11 +44,11 @@ class Fassung080NetzWikiTest {
 
     @Test fun fassung080WaehleKennungEindeutig() {
         assertEquals("Q182477", NetzWiki.waehle(listOf(listOf("Q182477"), emptyList())))
-        // Die LEI trifft genau einen, die CIK zwei, darunter denselben: eindeutig
+        // The LEI matches exactly one, the CIK two, among them the same one: unique
         assertEquals("Q6813052", NetzWiki.waehle(listOf(listOf("Q6813052"), listOf("Q6813052", "Q7680886"))))
-        // Zwei verschiedene Einzeltreffer sind ein Widerspruch
+        // Two different single hits are a contradiction
         assertNull(NetzWiki.waehle(listOf(listOf("Q1"), listOf("Q2"))))
-        // Einzeltreffer, der in der mehrdeutigen Liste fehlt
+        // Single hit that is missing in the ambiguous list
         assertNull(NetzWiki.waehle(listOf(listOf("Q1"), listOf("Q2", "Q3"))))
     }
 
@@ -78,7 +78,7 @@ class Fassung080NetzWikiTest {
         assertNull(NetzWiki.firmaQid(k, null, g) { f.holen(it) })
     }
 
-    // ------------------------------------------------------------ Firma ueber die Nachbarfirma
+    // ------------------------------------------------------------ Company via the neighbouring company
 
     private fun kante(von: String, nach: String) = Netz.Kante(
         "gleif:$von:$nach", von, nach, Netz.Art.TOCHTER, null, null, null, Netz.Status.DEFINITIV, Netz.Guete.A,
@@ -107,7 +107,7 @@ class Fassung080NetzWikiTest {
             "ids=Q1|Q2" to etiketten("Q1" to "Mellanox Technologies", "Q2" to "Mellanox Technologies Ltd"),
         ))
         assertNull(NetzWiki.firmaQid(mlnx, null, g) { f.holen(it) })
-        // Ohne Nachbarn mit Kennung bleibt es bei nichts
+        // Without neighbours with an ID it stays at nothing
         val allein = Netz.Graph(mapOf(mlnx.id to mlnx), emptyList())
         assertNull(NetzWiki.firmaQid(mlnx, null, allein) { f.holen(it) })
     }
@@ -148,7 +148,7 @@ class Fassung080NetzWikiTest {
             "props=labels" to etiketten("Q113509387" to "Aarti Shah", "Q5" to "Aarti Shah", "Q7340009" to "Jensen Huang"),
         ))
         assertNull(NetzWiki.personQid(aarti, listOf("Q182477")) { f.holen(it) })
-        // Ohne Firma und ohne CIK gibt es keinen Weg
+        // Without company and without CIK there is no way
         assertNull(NetzWiki.personQid(aarti, emptyList()) { f.holen(it) })
     }
 
@@ -181,7 +181,7 @@ class Fassung080NetzWikiTest {
     }
 
     @Test fun fassung080KurzfassungNurFuerDenEigenenEintrag() {
-        // Anderer Eintrag, Begriffsklaerung und Logo nur in der Sprachversion (nicht frei)
+        // Other entry, disambiguation and logo only in the language version (not free)
         assertNull(NetzWiki.zusammenfassung(nvidiaDe, "de", "Q999"))
         assertNull(NetzWiki.zusammenfassung(nvidiaDe.replace("\"standard\"", "\"disambiguation\""), "de", "Q182477"))
         val lokal = nvidiaDe.replace("https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/2788-2888_San_Tomas_Expwy.jpg/330px", "https://upload.wikimedia.org/wikipedia/en/thumb/a/a4/Logo.svg/330px")
@@ -191,7 +191,7 @@ class Fassung080NetzWikiTest {
         assertNull(NetzWiki.zusammenfassung("""{"type":"standard","extract":"kurz"}""", "de", "Q1"))
     }
 
-    // ------------------------------------------------------------ Schrift der Namen
+    // ------------------------------------------------------------ Script of the names
 
     private val mellanox = """{"legalName":{"name":"מלאנוקס טכנולוגיות, בע\"מ","language":"he"},
         "otherNames":[],"transliteratedOtherNames":[{"name":"MELLANOX TECHNOLOGIES, LTD.","language":"he","type":"PREFERRED_ASCII_TRANSLITERATED_LEGAL_NAME"}]}"""
@@ -214,10 +214,10 @@ class Fassung080NetzWikiTest {
     }
 
     @Test fun fassung080SchriftWahlBleibtBeimOriginalOhneLateinischenNamen() {
-        // Nur frueherer Rechtsname in Hebraeisch: kein lateinischer Name vorhanden
+        // Only a former legal name in Hebrew: no Latin name present
         val ohne = """{"legalName":{"name":"中国石油","language":"zh"},"otherNames":[{"name":"中石油","language":"zh","type":"PREVIOUS_LEGAL_NAME"}]}"""
         assertEquals("中国石油", Gleif.anzeigeName(entity(ohne)))
-        // Lateinischer Rechtsname bleibt, auch mit Umlauten und Sonderzeichen
+        // Latin legal name stays, also with umlauts and special characters
         val latein = """{"legalName":{"name":"Société Générale S.A.","language":"fr"},"transliteratedOtherNames":[{"name":"X","type":"AUTO_ASCII_TRANSLITERATED_LEGAL_NAME"}]}"""
         assertEquals("Société Générale S.A.", Gleif.anzeigeName(entity(latein)))
     }
@@ -242,7 +242,7 @@ class Fassung080NetzWikiTest {
         ))
         assertEquals("Mellanox Technologies", NetzWiki.lateinName(k, "de") { f.holen(it) })
         assertEquals("Mellanox Technologies Ltd", NetzWiki.lateinName(k, "en") { f.holen(it) })
-        // Ohne Kennung kein Name aus der Suche
+        // Without ID no name from the search
         val ohne = Netz.Knoten("lei:y", Netz.Typ.FIRMA, "מלאנוקס")
         val g = Falsch(emptyList())
         assertNull(NetzWiki.lateinName(ohne, "de") { g.holen(it) })
@@ -256,7 +256,7 @@ class Fassung080NetzWikiTest {
         val g = Netz.Graph(mapOf(alt.id to alt, a.id to a), emptyList()).mit(listOf(neu), emptyList())
         assertEquals("Mellanox Technologies, Ltd.", g.knoten.getValue("lei:1").name)
         assertEquals("5299007E0TX53VXVFJ97", g.knoten.getValue("lei:1").lei)
-        // Lateinischer Name bleibt, wie er ist
+        // Latin name stays as it is
         val g2 = g.mit(listOf(Netz.Knoten("lei:1", Netz.Typ.FIRMA, "Anderer Name")), emptyList())
         assertEquals("Mellanox Technologies, Ltd.", g2.knoten.getValue("lei:1").name)
     }

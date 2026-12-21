@@ -3,21 +3,21 @@ package app.tryfolio.bild
 import org.junit.Test
 
 /*
- * Ohne Bild: Absicherung der Dauerregeln (Werte und Beschriftungen brechen nicht um, nichts wird abgeschnitten) bei 360 dp Breite
- * und Schriftgroesse 1,3. Geprueft wird je Text, dass er in einer Zeile steht und nicht breiter ist als sein Feld:
- *  - Kacheln der Personenseite und Vermoegensmeldung: Werte und Beschriftungen
- *  - Einschaetzungen im Ueberblick: Einstufungen (Werte) und Titel (Beschriftungen) je Zeile
- *  - Leiste der Wertpapierseite: Beschriftungen der Knoepfe
- * Gepruft wird in Deutsch und Englisch, hell und dunkel, bei 1,0 und 1,3.
+ * Without an image: safeguard for the standing rules (values and labels do not wrap, nothing is cut off) at 360 dp width
+ * and font scale 1.3. For each text it is checked that it is on one line and not wider than its box:
+ *  - Tiles of the person page and asset disclosure: values and labels
+ *  - Assessments in the overview: ratings (values) and titles (labels) per row
+ *  - Bar of the security page: labels of the buttons
+ * Checked in German and English, light and dark, at 1.0 and 1.3.
  *
- * Werte sind streng: jeder Umbruch ist ein Fehler. Bei den Beschriftungen steht unten, was beim Einrichten der Tests (29.11.2026)
- * schon mehrzeilig war (Befunde der Sichtpruefung, siehe Bericht). Die Tests scheitern bei jedem neuen Befund und auch, wenn ein
- * bekannter Befund behoben ist; dann den Eintrag streichen. So bleibt die Absicherung scharf, ohne dass die Liste veraltet.
+ * Values are strict: every wrap is an error. For the labels it is noted below what was already multi-line when the tests were set up
+ * (29.11.2026) (findings of the visual inspection, see report). The tests fail on every new finding and also when a
+ * known finding is fixed; then delete the entry. This keeps the safeguard sharp without the list going out of date.
  */
 class EinzeiligBildTest : BildTestBasis() {
 
-    // Bei Schriftgroesse 1,3 bricht die Beschriftung zwischen ganzen Woertern um (30.11.2026 bewusst so entschieden: Werte bleiben
-    // einzeilig, Woerter werden nie getrennt; Beschriftung() sorgt dafuer). Bei 1,0 steht jede Beschriftung in einer Zeile.
+    // At font scale 1.3 the label wraps between whole words (deliberately decided this way on 30.11.2026: values stay
+    // single-line, words are never split; Beschriftung() takes care of it). At 1.0 every label is on one line.
     private val kachelBeschriftungenBekannt = setOf(
         "Kacheln de_130: Käufe (geschätzt)",
         "Kacheln de_130: Verkäufe (geschätzt)",

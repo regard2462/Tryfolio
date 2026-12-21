@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zum Depot-Profil in Analytics (ui/DepotProfilKarte.kt, engine/DepotProfil.kt). Ein Schluessel je Text, Platzhalter
-// {0}, {1} ... fuer Werte. Mehrere kurze Einheiten einer Zeile stehen mit | getrennt, jede bricht als Ganzes um.
+// Texts on the portfolio profile in Analytics (ui/DepotProfilKarte.kt, engine/DepotProfil.kt). One key per text, placeholders
+// {0}, {1} ... for values. Several short units of one line are separated by |, each wraps as a whole.
 internal object DepotProfilTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

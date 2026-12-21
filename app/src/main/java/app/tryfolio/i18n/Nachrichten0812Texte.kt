@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Nachrichten und Berichten (0.88): Feeds finden, Bot-Pruefung im Lesemodus, Deutung der Bewegungen im Rueckblick,
-// Prognosemaerkte zu einem Wert, Morgenbericht und Wochenvorschau, Promo-Schalter, Werbesperre und Stufenansicht der Quellen.
-// Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts on news and reports (0.88): finding feeds, bot check in reading mode, interpretation of the moves in the review,
+// prediction markets on a security, morning report and week preview, promo switch, ad blocker and tiered view of the sources.
+// One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Nachrichten0812Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -18,12 +18,12 @@ internal object Nachrichten0812Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Eigene Feeds
+        // Own feeds
         "feed.abgewiesen" to "Die Seite weist automatische Abrufe ab. Die App umgeht das nicht.",
         "feed.gefunden" to "Feed gefunden bei {0}, {1} Schlagzeilen.",
-        // Lesemodus
+        // Reading mode
         "bot.meldung" to "Die Seite verlangt eine Prüfung gegen automatische Zugriffe. Die App umgeht sie nicht. Im Browser öffnen.",
-        // Rueckblick
+        // Review
         "bew.sigma" to "{0}-fache übliche Tagesschwankung",
         "bew.art.analyst" to "Analysten",
         "bew.art.ausblick" to "Ausblick",
@@ -33,14 +33,14 @@ internal object Nachrichten0812Texte {
         "bew.art.kapital" to "Kapitalmaßnahme",
         "bew.art.produkt" to "Produkt",
         "bew.art.auftrag" to "Auftrag",
-        // Prognosemaerkte je Wert
+        // Prediction markets per security
         "pw.reiter" to "Zu {0}",
         "pw.leer" to "Keine passenden Märkte gefunden.",
         "pw.hinweis" to "Treffer der offenen Suche bei Polymarket. Sie nennen den Firmennamen oder das Kürzel im Titel. Sport, kleine und entschiedene Märkte fehlen.",
         "pw.zeile" to "Prognosemärkte",
         "pw.zeile.eins" to "{0} Markt bei Polymarket",
         "pw.zeile.viele" to "{0} Märkte bei Polymarket",
-        // Morgenbericht und Wochenvorschau
+        // Morning report and week preview
         "bericht.morgen" to "Morgenbericht melden",
         "bericht.woche" to "Wochenvorschau melden",
         "bericht.hinweis" to "Morgenbericht werktags ab 8 Uhr: Futures und Termine des Tages. Wochenvorschau montags: Termine der Woche. Beide nur mit Inhalt, ab Werk aus.",
@@ -56,7 +56,7 @@ internal object Nachrichten0812Texte {
         "morgen.snb" to "SNB-Zinsentscheid",
         "morgen.zahlen" to "Zahlen von {0}",
         "woche.zeile" to "{0}: {1}",
-        // Nachrichten
+        // News
         "promo.schalter" to "Promo und Werbung ausblenden",
         "promo.info" to "Blendet Schlagzeilen aus, die nach Titel und Herausgeber Werbung, Kauflisten oder Ratgeber sind. Ab Werk aus. Sport und Unterhaltung bleiben, sie stehen weiter unter Alle.",
         "promo.zahl" to "{0} Schlagzeilen betroffen",
@@ -70,7 +70,7 @@ internal object Nachrichten0812Texte {
         "stufe.presse" to "Presse und Sender",
         "stufe.analysen" to "Analysen und Blogs",
         "stufe.portale" to "Portale und Sonstige",
-        // Insider
+        // Insiders
         "insider.fenster" to "Andere Fenster: Der Simulator rechnet mit zehn Tagen (wählbar bis 30), die seltenen Käufe zählen drei Käufer in einer Woche.",
     )
 

@@ -23,13 +23,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyColumn as GrundLazyColumn
 import androidx.compose.foundation.verticalScroll as grundVerticalScroll
 
-// [0.86 Blatt-Rand] Rollbereiche in Blaettern. Die Dateien der Blaetter (alle mit ModalBottomSheet aus BlattRahmen.kt)
-// fuehren die Einfuhr von verticalScroll und LazyColumn aus Compose nicht. Sie rufen die Funktionen dieser Datei,
-// weil sie im selben Paket stehen. Ausserhalb eines Blatts tun sie dasselbe wie die Compose-Fassungen.
+// [0.86 sheet edge] Scroll areas in sheets. The sheet files (all with ModalBottomSheet from BlattRahmen.kt)
+// do not import verticalScroll and LazyColumn from Compose. They call the functions of this file
+// because they are in the same package. Outside a sheet they do the same as the Compose versions.
 //
-// Im Blatt reicht der Rollbereich bis an den unteren Bildschirmrand, auch unter die Gestenleiste oder die Navigationsleiste.
-// Der Abstand zur Leiste (LocalBlattUnten) ist Innenabstand am Ende des Inhalts: Die letzte Zeile bleibt erreichbar, und der
-// Hintergrund des Blatts laeuft beim Ziehen bis unten mit, ohne Streifen, in dem Zeilen abgeschnitten werden.
+// In the sheet the scroll area reaches the bottom screen edge, also under the gesture bar or navigation bar.
+// The distance to the bar (LocalBlattUnten) is padding at the end of the content: the last line stays reachable, and the
+// sheet's background runs down to the bottom when dragging, without a strip in which lines are cut off.
 
 private fun Modifier.blattUnten(): Modifier = composed {
     val spur = LocalBlattSpur.current

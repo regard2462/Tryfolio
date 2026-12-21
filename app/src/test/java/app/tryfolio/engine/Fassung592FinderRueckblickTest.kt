@@ -17,14 +17,14 @@ import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-// Fassung 5.92: Rueckblick-Test des Aktienfinders. Stichtag-Logik (keine Zahl nach dem Stichtag), Rendite und
-// Rang-Korrelation, Walk-forward und das Lesen der SEC-Bulkdatei (Mitglieder zum Stichtag: Fassung078H1).
+// Version 5.92: backtest of the stock finder. Cut-off date logic (no figure after the cut-off date), return and
+// rank correlation, walk-forward and reading the SEC bulk file (members as of the cut-off date: Fassung078H1).
 class Fassung592FinderRueckblickTest {
 
     private val tagMs = FinderRueckblick.TAG_MS
     private fun t(d: String) = LocalDate.parse(d).toEpochDay()
 
-    // Taegliche Kurse (auch am Wochenende, reicht fuer die Rechnung) von a bis b, Preis aus dem Tag.
+    // Daily prices (also on weekends, enough for the calculation) from a to b, price from the day.
     private fun kurse(von: String, bis: String, preis: (Long) -> Double): List<Candle> =
         (t(von)..t(bis)).map { d -> preis(d).let { Candle(d * tagMs + 14 * 3_600_000L, it, it, it, it) } }
 
@@ -34,16 +34,16 @@ class Fassung592FinderRueckblickTest {
             Abschluss("2021-12-31", mapOf(Feld.NETTOGEWINN to Wert(t("2022-02-20"), 120.0), Feld.EPS to Wert(t("2022-02-20"), 2.4),
                 Feld.EIGENKAPITAL to Wert(t("2022-05-01"), 900.0))),
         )
-        // Vor der Einreichung des zweiten Jahres zaehlt nur das erste
+        // Before the filing of the second year only the first counts
         val vorher = FinderRueckblick.standZum(a, t("2022-02-19"))!!
         assertEquals(listOf("2020-12-31"), vorher.enden)
         assertEquals(2.0, vorher.letztes[Feld.EPS]!!, 1e-9)
-        // Danach das zweite, aber das Eigenkapital erst ab Mai
+        // After that the second, but equity only from May
         val maerz = FinderRueckblick.standZum(a, t("2022-03-01"))!!
         assertEquals(2.4, maerz.letztes[Feld.EPS]!!, 1e-9)
         assertNull(maerz.letztes[Feld.EIGENKAPITAL])
         assertEquals(900.0, FinderRueckblick.standZum(a, t("2022-05-01"))!!.letztes[Feld.EIGENKAPITAL]!!, 1e-9)
-        // Vor jeder Einreichung nichts, und zu alte Abschluesse gelten nicht mehr
+        // Before any filing nothing, and too old statements no longer apply
         assertNull(FinderRueckblick.standZum(a, t("2021-01-15")))
         assertNull(FinderRueckblick.standZum(a, t("2024-01-01")))
     }
@@ -63,7 +63,7 @@ class Fassung592FinderRueckblickTest {
     @Test fun keineZahlNachDemStichtag() {
         val stichtag = t("2020-06-30")
         val ruhig = kurse("2018-01-01", "2020-06-30") { 100.0 + (it - t("2018-01-01")) * 0.05 }
-        // Gleiche Vergangenheit, danach ein Kurssprung, eine spaete Hochstufung und ein spaeter Abschluss
+        // Same past, afterwards a price jump, a late upgrade and a late statement
         val zukunft = ruhig + kurse("2020-07-01", "2021-06-30") { 500.0 }
         val urteil = Analystenbilanz.Urteil("Haus A", t("2020-05-01") * tagMs, "Buy", "Hold", "up", 150.0)
         val spaet = Analystenbilanz.Urteil("Haus B", t("2020-07-02") * tagMs, "Buy", "Sell", "up", 900.0)
@@ -74,14 +74,14 @@ class Fassung592FinderRueckblickTest {
         val b = FinderRueckblick.datenZum(mit, stichtag, null)!!
         assertEquals(a, b)
         assertNull(b.kgv)
-        // Eine Hochstufung in den letzten 90 Tagen: Note ein Viertel besser als 2,5
+        // One upgrade in the last 90 days: rating a quarter better than 2.5
         assertEquals(2.25, b.note!!, 1e-9)
         assertNotNull(b.jahr)
         assertNotNull(b.linie200)
-        // Nach der Einreichung zaehlt der Abschluss: KGV aus Kurs und Gewinn je Aktie
+        // After the filing the statement counts: P/E from price and EPS
         val spaeter = FinderRueckblick.datenZum(mit, t("2020-08-20"), null)!!
         assertEquals(100.0, spaeter.kgv!!, 1e-9)
-        // Ohne Kurs am Stichtag keine Daten
+        // Without a price on the cut-off date no data
         assertNull(FinderRueckblick.datenZum(ohne, t("2020-07-20"), null))
     }
 
@@ -96,9 +96,9 @@ class Fassung592FinderRueckblickTest {
         val k = kurse("2020-01-01", "2021-03-31") { if (it < t("2020-04-30")) 100.0 else 110.0 }
         assertEquals(0.10, FinderRueckblick.rendite(k, t("2020-01-31"), 3, t("2021-03-31"))!!, 1e-9)
         assertEquals(0.0, FinderRueckblick.rendite(k, t("2020-01-31"), 1, t("2021-03-31"))!!, 1e-9)
-        // Horizont nach dem letzten Kurstag: offen
+        // Horizon after the last price day: open
         assertNull(FinderRueckblick.rendite(k, t("2021-01-31"), 3, t("2021-03-31")))
-        // Wert nicht mehr gehandelt: letzter Kurs gilt
+        // Security no longer traded: last price applies
         val kurz = kurse("2020-01-01", "2020-03-15") { if (it < t("2020-03-01")) 100.0 else 80.0 }
         assertEquals(-0.2, FinderRueckblick.rendite(kurz, t("2020-01-31"), 6, t("2021-03-31"))!!, 1e-9)
     }
@@ -115,13 +115,13 @@ class Fassung592FinderRueckblickTest {
         assertEquals(-1.0, FinderRueckblickMessung.spearman(a, a.map { -it })!!, 1e-9)
         assertEquals(listOf(1.0, 2.5, 2.5, 4.0), FinderRueckblickMessung.raenge(listOf(1.0, 5.0, 5.0, 9.0)).toList())
         assertNull(FinderRueckblickMessung.spearman(a.take(5), a.take(5)))
-        // Ohne Ueberlappung entspricht der Fehler dem einfachen Standardfehler (Varianz durch n)
+        // Without overlap the error equals the simple standard error (variance by n)
         val (m, se) = FinderRueckblickMessung.mittelUndFehler(listOf(1.0, 3.0), 0)!!
         assertEquals(2.0, m, 1e-9)
         assertEquals(Math.sqrt(1.0 / 2), se, 1e-9)
     }
 
-    // Stichtag mit n Werten: Trend-Punkte i, Rendite nach f(i).
+    // Cut-off date with n securities: trend points i, return by f(i).
     private fun stichtag(tag: Long, n: Int = 40, msci: Double = 0.0, rendite: (Int) -> Double): Stichtag {
         val werte = (0 until n).map { i ->
             FinderRueckblickMessung.Wert("S$i", mapOf(Bereich.TREND to i.toDouble(), Bereich.ANALYSTEN to (n - i).toDouble()),
@@ -134,12 +134,12 @@ class Fassung592FinderRueckblickTest {
     @Test fun topRenditeIcUndSpanne() {
         val g = mapOf(Bereich.TREND to 1.0)
         val s = stichtag(t("2015-01-30")) { it / 100.0 }
-        // Top 20 sind S20 bis S39: Schnitt 0,295
+        // Top 20 are S20 to S39: average 0.295
         assertEquals(0.295, FinderRueckblickMessung.topRendite(s, g, 20, 6)!!, 1e-9)
         assertEquals(1.0, FinderRueckblickMessung.ic(s, g, 6)!!, 1e-9)
         assertEquals(-1.0, FinderRueckblickMessung.bereichIc(s, Bereich.ANALYSTEN, 6)!!, 1e-9)
         assertNull(FinderRueckblickMessung.bereichIc(s, Bereich.BEWERTUNG, 6))
-        // Oberes Fuenftel S32..S39 minus unteres S0..S7
+        // Upper fifth S32..S39 minus lower S0..S7
         assertEquals(0.32, FinderRueckblickMessung.spanne(s, g, 6)!!, 1e-9)
         val h = FinderRueckblickMessung.horizont(listOf(s, stichtag(t("2015-02-27")) { it / 100.0 }), g, 6)!!
         assertEquals(1.0, h.treffer, 1e-9)
@@ -148,23 +148,23 @@ class Fassung592FinderRueckblickTest {
 
     @Test fun walkForwardLerntNurAusDerVergangenheit() {
         val standard = FinderRueckblick.testGewichte()
-        // Bis 2018 sagt der Trend die Rendite voraus, ab 2019 die Analysten
+        // Up to 2018 the trend predicts the return, from 2019 the analysts
         val st = (0 until 120).map { m ->
             val tag = LocalDate.of(2012, 1, 31).plusMonths(m.toLong()).toEpochDay()
             val trend = LocalDate.ofEpochDay(tag).year < 2019
             stichtag(tag) { i -> if (trend) i / 100.0 else (40 - i) / 100.0 }
         }
-        // Gelernt fuer 2019: der Trend zaehlt mehr, die Analysten weniger als im Standard (Juni 2018 ist der letzte
-        // Stichtag, dessen sechs Monate vor 2019 endeten)
+        // Learned for 2019: the trend counts more, the analysts less than in the standard (June 2018 is the last
+        // cut-off date whose six months ended before 2019)
         val l = FinderRueckblickMessung.walkForward(st, standard)!!
         val g2019 = l.jeJahr.getValue(2019)
         assertTrue(g2019.getValue("TREND") > standard.getValue(Bereich.TREND))
         assertTrue((g2019["ANALYSTEN"] ?: 0.0) < standard.getValue(Bereich.ANALYSTEN))
-        // Summe der geprueften Gewichte bleibt
+        // Sum of the tested weights stays
         assertEquals(FinderRueckblick.IM_TEST.sumOf { standard.getValue(it) }, g2019.values.sum(), 1e-9)
-        // Im Pruefjahr 2019 liegen die gelernten Gewichte daneben: kein klarer Vorteil
+        // In test year 2019 the learned weights are off: no clear advantage
         assertFalse(l.klarBesser)
-        // Ohne Daten zu einem Bereich bleibt sein Standardgewicht
+        // Without data on an area its standard weight stays
         val gelernt = FinderRueckblickMessung.gelernt(emptyList(), standard)
         assertEquals(standard.getValue(Bereich.BEWERTUNG), gelernt.getValue(Bereich.BEWERTUNG), 1e-9)
     }
@@ -173,14 +173,14 @@ class Fassung592FinderRueckblickTest {
         val st = (0 until 13).map { m -> stichtag(LocalDate.of(2015, 1, 31).plusMonths(m.toLong()).toEpochDay(), msci = 0.01) { 0.02 } }
         val g = mapOf(Bereich.TREND to 1.0)
         val m = FinderRueckblickMessung.monate(st, g)
-        // Immer dieselben 20: nur im ersten Monat Kosten (halber Spread)
+        // Always the same 20: costs only in the first month (half spread)
         assertEquals(0.0, m[1].umschlag, 1e-9)
         assertEquals(1.02 * (1 - FinderRueckblickMessung.SPREAD_BPS / 20_000.0) - 1, m[0].netto, 1e-12)
         assertEquals(0.02, m[1].netto, 1e-12)
         val s = FinderRueckblickMessung.strategie(m)!!
         assertEquals(0.0, s.rueckstand, 1e-9)
         val d = FinderRueckblickMessung.zusammenfassen(st, g, "2026-10-28", false)
-        // Die Werte von MSCI World und S&P 500 (jahre, haltenHeute, krisen) stehen nicht in der Datei: sie fehlen nach dem Lesen
+        // The values of MSCI World and S&P 500 (jahre, haltenHeute, krisen) are not in the file: they are missing after reading
         val ohneIndex = d.copy(
             jahre = d.jahre.map { it.copy(msci = 0.0, spx = 0.0) }, haltenHeute = d.haltenHeute?.copy(msci = null, spx = null),
             risiko = d.risiko?.copy(krisen = d.risiko!!.krisen.map { it.copy(msci = null, spx = null) }),
@@ -188,7 +188,7 @@ class Fassung592FinderRueckblickTest {
         assertEquals(ohneIndex, FinderRueckblickMessung.lesen(FinderRueckblickMessung.schreiben(d)))
     }
 
-    // Kleine companyfacts-Datei im Aufbau der SEC (Werte erfunden).
+    // Small companyfacts file in the structure of the SEC (values made up).
     private val fakten = """{"cik":1234,"entityName":"Beispiel Werke Inc.","facts":{
         "dei":{"EntityCommonStockSharesOutstanding":{"units":{"shares":[
             {"end":"2020-02-01","val":100,"accn":"a1","fy":2019,"fp":"FY","form":"10-K","filed":"2020-02-20"}]}}},
@@ -207,20 +207,20 @@ class Fassung592FinderRueckblickTest {
         }}}"""
 
     @Test fun faktenMitEinreichungstagUndSplits() {
-        // Split 4:1 im Sommer 2020: Werte von davor werden auf den heutigen Stand gebracht
+        // 4:1 split in summer 2020: values from before are brought to today's state
         val splits = listOf(Splits.Split(t("2020-08-31") * tagMs, 4.0, 1.0))
         val (name, l) = FinderRueckblick.ausFakten(fakten, splits)!!
         assertEquals("Beispiel Werke Inc.", name)
         assertEquals(listOf("2019-12-31", "2020-12-31"), l.map { it.ende })
         val j2019 = l[0].felder
-        // Zuerst eingereichter Wert (50, nicht die spaetere Korrektur 45), Quartal zaehlt nicht
+        // First filed value (50, not the later correction 45), quarter does not count
         assertEquals(50.0, j2019.getValue(Feld.NETTOGEWINN).wert, 1e-9)
         assertEquals(t("2020-02-20"), j2019.getValue(Feld.NETTOGEWINN).bekannt)
         assertEquals(0.125, j2019.getValue(Feld.EPS).wert, 1e-9)
-        // Aktienzahl vom Deckblatt desselben Berichts, mal 4
+        // Share count from the cover page of the same report, times 4
         assertEquals(400.0, j2019.getValue(Feld.AKTIEN).wert, 1e-9)
         assertEquals(0.15, l[1].felder.getValue(Feld.EPS).wert, 1e-9)
-        // Zum Stichtag Ende 2020 gilt nur 2019
+        // As of cut-off date end of 2020 only 2019 applies
         assertEquals(listOf("2019-12-31"), FinderRueckblick.standZum(l, t("2020-12-31"))!!.enden)
     }
 

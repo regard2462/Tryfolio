@@ -1,8 +1,8 @@
-# Ordnet den Namen der Jahresmeldung (Teil 7, nur Namen) und den Zeilen ohne Kuerzel aus den Einzelmeldungen ein
-# Boersenkuerzel zu. Reihenfolge: gleicher Name mit Kuerzel in den Einzelmeldungen, dann bereinigter Name (ohne
-# Rechtsform und Zusaetze) gegen Einzelmeldungen und Yahoo-Eckdaten, dann Namen aus namen-hand.json (von Hand
-# geprueft). Anleihen, Vorzugsaktien, Einlagen und Geldmarkt bleiben ohne Kuerzel (Art „anleihe“).
-# Aufruf: python -I kuerzel.py <jahresmeldung.json> <regierung.json> <yahoo-ordner> <namen-hand.json> <ziel.json>
+# Assigns ticker symbols to the names of the annual report (Part 7, names only) and to the rows without ticker from the periodic reports.
+# Order: same name with ticker in the periodic reports, then cleaned name (without
+# legal form and suffixes) against periodic reports and Yahoo key data, then names from namen-hand.json (checked
+# by hand). Bonds, preferred stocks, deposits and money market remain without ticker (type „anleihe“).
+# Invocation: python -I kuerzel.py <jahresmeldung.json> <regierung.json> <yahoo-ordner> <namen-hand.json> <ziel.json>
 
 import collections
 import json
@@ -16,7 +16,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 ZUSATZ = set("""INC INCORPORATED CORP CORPORATION CO COS COMPANY COMPANIES LTD LIMITED PLC NV SA AG SE AB ASA LP LLC
 HLDGS HOLDINGS HLDG HOLDING GROUP GRP THE NEW F CL CLASS A B C COM COMMON STK STOCK SHS SH ORD REIT N I DEL TR
 ADR ADS SPONSORED SPON CAP INTL""".split())
-# Abkuerzungen der Maklerbezeichnungen (PRODS, CHEMS, WKS …) ausgeschrieben; leere Werte fallen weg (Staaten wie OH, MASS)
+# Abbreviations of the broker labels (PRODS, CHEMS, WKS …) spelled out; empty values are dropped (states such as OH, MASS)
 ABKUERZUNG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "abkuerzungen.json"), encoding="utf-8"))
 ANLEIHE = re.compile(r"(\d+\.?\d*\s*%|\bDUE\b|\bREV\b|\bBDS?\b|\bNTS?\b|\bNOTES?\b|\bPFD\b|\bPERP\b|\bDEP\b|\bCD\b|\bMUNI|"
                      r"\bOBLIG|\bG\.?O\.?\b|\bSCH(OOL)?\s+DIST|\bAUTH\b|\bCNTY\b|\bTAXABLE\b|\bB/E\b|\bSER\s+[A-Z0-9]+\b|"
@@ -28,8 +28,8 @@ def norm(n):
 
 
 def kern(n):
-    """Name ohne Rechtsform und Zusaetze, Abkuerzungen ausgeschrieben, Woerter sortiert: Die Makler schreiben Namen
-    von Personen umgedreht („DISNEY WALT“, „PRICE T ROWE“), Yahoo in der ueblichen Folge."""
+    """Name without legal form and suffixes, abbreviations spelled out, words sorted: the brokers write names
+    of persons reversed („DISNEY WALT“, „PRICE T ROWE“), Yahoo in the usual order."""
     w = [ABKUERZUNG.get(x, x) for x in norm(n).split()]
     w = {x for x in w if x and x not in ZUSATZ}
     return " ".join(sorted(w))
@@ -45,7 +45,7 @@ reg = json.load(open(REG, encoding="utf-8"))
 hand = json.load(open(HAND, encoding="utf-8")) if os.path.exists(HAND) else {}
 trump = next(p for p in reg["personen"] if p["id"] == "trump")
 
-# Paare Name -> Kuerzel aus den Einzelmeldungen (nur Aktien, ETFs, Optionen)
+# Pairs name -> ticker from the periodic reports (only stocks, ETFs, options)
 genau, nach_kern = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
 for m in trump["meldungen"]:
     for g in m["geschaefte"]:
@@ -53,7 +53,7 @@ for m in trump["meldungen"]:
         if k and g.get("t") in ("ST", "EF", "OP", "OT", "Stock", "Stock Option"):
             genau[norm(g["n"])][k] += 1
             nach_kern[kern(g["n"])][k] += 1
-# Yahoo-Eckdaten: Kurz- und Langname
+# Yahoo key data: short and long name
 yahoo_kern = collections.defaultdict(set)
 for f in os.listdir(os.path.join(YAHOO, "quote")):
     for q in json.load(open(os.path.join(YAHOO, "quote", f), encoding="utf-8")):

@@ -3,10 +3,10 @@ package java.util.concurrent
 import app.tryfolio.ios.Sperre
 
 /*
- * Ersatz fuer ConcurrentHashMap/ConcurrentMap: eine HashMap, jeder Zugriff unter der gemeinsamen Sperre. Durchlaeufe
- * gehen wie in Java ohne ConcurrentModificationException ueber eine Momentaufnahme; Entfernen beim Durchlauf wirkt
- * auf die Karte. Die Java-8-Methoden (putIfAbsent, computeIfAbsent, ...) sind als Mitglieder da.
- * Wie in Java sind null-Schluessel und null-Werte verboten.
+ * Substitute for ConcurrentHashMap/ConcurrentMap: one HashMap, every access under the common lock. Iterations
+ * go over a snapshot without ConcurrentModificationException as in Java; removing during iteration takes effect
+ * on the map. The Java 8 methods (putIfAbsent, computeIfAbsent, ...) are there as members.
+ * As in Java, null keys and null values are forbidden.
  */
 
 interface ConcurrentMap<K, V> : MutableMap<K, V> {
@@ -70,7 +70,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
 
     fun getOrDefault(key: K, defaultValue: V): V = Sperre.mit { m[key] ?: defaultValue }
 
-    // Wie der Plattformtyp in Java (V!): liefert die Funktion null, kommt null zurueck
+    // Like the platform type in Java (V!): if the function returns null, null comes back
     @Suppress("UNCHECKED_CAST")
     fun computeIfAbsent(key: K, mappingFunction: (K) -> V?): V {
         nichtNull(key)
@@ -127,7 +127,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
             override fun iterator(): MutableIterator<MutableMap.MutableEntry<K, V>> = durchlauf { e -> Eintrag(e.key, e.value) }
         }
 
-    // Durchlauf ueber eine Momentaufnahme; remove() entfernt den zuletzt gelieferten Schluessel aus der Karte
+    // Iteration over a snapshot; remove() removes the last returned key from the map
     internal fun <T> durchlauf(f: (Map.Entry<K, V>) -> T): MutableIterator<T> {
         val bild = Sperre.mit { m.entries.map { Eintrag(it.key, it.value) } }
         return object : MutableIterator<T> {
@@ -168,7 +168,7 @@ open class ConcurrentHashMap<K, V> private constructor(private val m: HashMap<K,
     override fun hashCode(): Int = Sperre.mit { m.hashCode() }
     override fun toString(): String = Sperre.mit { m.toString() }
 
-    /** Menge der Schluessel; mit [mappedValue] lassen sich auch Schluessel hinzufuegen (newKeySet). */
+    /** Set of the keys; with [mappedValue] keys can also be added (newKeySet). */
     class KeySetView<K, V> internal constructor(private val karte: ConcurrentHashMap<K, V>, val mappedValue: V?) :
         AbstractMutableSet<K>() {
         override val size: Int get() = karte.size

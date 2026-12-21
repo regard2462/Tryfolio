@@ -1,24 +1,24 @@
-# Android-APK von Tryfolio.
-# Läuft von Hand (Actions → Android-APK → Run workflow). Die
-# Versionsnummer für Android (versionCode) ist 100 plus die Zahl der Commits, damit jede neue APK die installierte
-# aktualisiert (seit 4.9). Die APK liegt danach als Artefakt am Lauf und im
-# Vorab-Release „apk-aktuell“, das jedes Mal auf den neuen Stand wandert (Download-Link bleibt gleich). Gibt es schon
-# das Release der Fassung (v<versionName>, von „Desktop-Pakete“), kommt sie dort dazu (seit 4.7).
+# Android APK of Tryfolio.
+# Runs manually (Actions → Android-APK → Run workflow). The
+# version number for Android (versionCode) is 100 plus the number of commits, so that every new APK updates the installed
+# one (since 4.9). The APK is then available as an artifact of the run and in the
+# pre-release „apk-aktuell“, which moves to the new state every time (download link stays the same). If the
+# release of the version (v<versionName>, from „Desktop-Pakete“) already exists, it is added there too (since 4.7).
 #
-# Signatur: Sind die Secrets TROETE_KEYSTORE (Keystore als Base64) und TROETE_STORE_PW gesetzt (dazu optional
-# TROETE_KEY_ALIAS, Standard „troete“, und TROETE_KEY_PW), entsteht eine signierte Release-APK
-# (…-release.apk, nicht debugbar). Sonst entsteht die Debug-APK (…-debug.apk).
-# Keystore anlegen (einmal, gut aufheben, ohne ihn gibt es keine Updates mehr):
+# Signing: if the secrets TROETE_KEYSTORE (keystore as Base64) and TROETE_STORE_PW are set (plus optionally
+# TROETE_KEY_ALIAS, default „troete“, and TROETE_KEY_PW), a signed release APK is produced
+# (…-release.apk, not debuggable). Otherwise the debug APK (…-debug.apk) is produced.
+# Create the keystore (once, keep it safe, without it there are no more updates):
 #   keytool -genkeypair -v -keystore troete.jks -alias troete -keyalg RSA -keysize 4096 -validity 10000
-#   base64 -w0 troete.jks   → als Secret TROETE_KEYSTORE eintragen
-# Wechsel von Debug zu Release ändert die Signatur: Die alte App muss einmal deinstalliert werden
-# (vorher das Übungsdepot exportieren und danach wieder importieren).
+#   base64 -w0 troete.jks   → enter as secret TROETE_KEYSTORE
+# Switching from debug to release changes the signature: the old app has to be uninstalled once
+# (export the practice portfolio beforehand and import it again afterwards).
 name: Android-APK
 
 on:
   workflow_dispatch:
 
-# Ein neuer Stand ersetzt einen noch laufenden Bau
+# A new state replaces a build that is still running
 concurrency:
   group: apk
   cancel-in-progress: true
@@ -89,7 +89,7 @@ jobs:
             --notes "$name vom neuesten Stand auf main, wird bei jeder Änderung ersetzt."
           gh release edit apk-aktuell --prerelease --notes "$name vom Stand ${GITHUB_SHA::7} auf main, wird bei jeder Änderung ersetzt."
           gh release upload apk-aktuell "ausgabe/tryfolio-aktuell-$APK_ART.apk" --clobber
-          # Nur eine Art (Release oder Debug) im Release lassen, damit niemand versehentlich die andere lädt
+          # Leave only one kind (release or debug) in the release, so that nobody accidentally downloads the other
           andere=$([ "$APK_ART" = release ] && echo debug || echo release)
           gh release delete-asset apk-aktuell "tryfolio-aktuell-$andere.apk" -y 2>/dev/null || true
 
@@ -104,7 +104,7 @@ jobs:
           fi
           datei="tryfolio-$FASSUNG-$APK_ART.apk"
           gh release upload "$tag" "ausgabe/$datei" --clobber
-          # Dateitabelle des Release-Texts um die Android-Zeile ergänzen
+          # Add the Android row to the file table of the release text
           version=$(sed -n 's/^val tryfolioVersion = "\(.*\)"/\1/p' desktop/build.gradle.kts)
           sed "s/@FASSUNG@/$FASSUNG/g; s/@VERSION@/$version/g" .github/release-text.md | awk -v d="$datei" '
             /^\|---\|---\|---\|$/ {

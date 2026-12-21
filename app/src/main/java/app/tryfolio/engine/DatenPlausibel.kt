@@ -7,10 +7,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-// Plausibilitaetsregeln fuer erneuerte Datendateien, dieselben wie im Aktualisierungs-Lauf tools/aktualisieren.py
-// (plausibel, zeilen, stand_von, alter_tage). Gleiche Testvektoren in Fassung083DatenstandTest und tools/test_aktualisieren.py.
-// Eine neue Datei ersetzt die alte nur, wenn sie ein JSON-Objekt ist, alle Pflichtfelder hat, genug Zeilen hat, nicht um mehr als
-// 30 Prozent weniger Zeilen und nicht unter der Haelfte der Bytes liegt und ihr Stand nicht aelter ist als der vorherige.
+// Plausibility rules for renewed data files, the same as in the update run tools/aktualisieren.py
+// (plausibel, zeilen, stand_von, alter_tage). Same test vectors in Fassung083DatenstandTest and tools/test_aktualisieren.py.
+// A new file replaces the old one only if it is a JSON object, has all required fields, has enough rows, does not have more than
+// 30 percent fewer rows and is not below half the bytes, and its date is not older than the previous one.
 object DatenPlausibel {
     const val GRENZE_ZEILEN = 0.30
     const val GRENZE_BYTES = 0.50
@@ -20,14 +20,14 @@ object DatenPlausibel {
 
     fun objekt(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
 
-    // Summe der Laengen aller Listen und Objekte auf oberster Ebene, mindestens 1, 0 ohne Objekt.
+    // Sum of the lengths of all lists and objects at the top level, at least 1, 0 without an object.
     fun zeilen(o: JsonObject?): Int {
         if (o == null) return 0
         val n = o.values.sumOf { (it as? JsonArray)?.size ?: (it as? JsonObject)?.size ?: 0 }
         return if (n > 0) n else 1
     }
 
-    // Stand JJJJ-MM-TT aus dem ersten gefuellten Standfeld, JJJJ-MM wird zum Ersten des Monats, sonst leer.
+    // Date YYYY-MM-DD from the first filled date field, YYYY-MM becomes the first of the month, otherwise empty.
     fun standVon(o: JsonObject?): String {
         if (o == null) return ""
         for (k in STAND_FELDER) {
@@ -37,11 +37,11 @@ object DatenPlausibel {
         return ""
     }
 
-    // Alter in Tagen, null bei unlesbarem Stand.
+    // Age in days, null for an unreadable date.
     fun alterTage(stand: String, heute: LocalDate): Int? =
         runCatching { ChronoUnit.DAYS.between(LocalDate.parse(stand.take(10)), heute).toInt() }.getOrNull()
 
-    // null: plausibel, sonst der Grund. altBytes und neuBytes sind die Dateigroessen in Bytes (alt 0: keine alte Datei).
+    // null: plausible, otherwise the reason. altBytes and neuBytes are the file sizes in bytes (alt 0: no old file).
     fun pruefen(alt: String?, neu: String, minZeilen: Int = 1, pflicht: List<String> = emptyList(), altBytes: Int = alt?.length ?: 0, neuBytes: Int = neu.length): String? {
         val o = objekt(neu) ?: return "kein JSON-Objekt"
         val fehlt = pflicht.filter { it !in o }
@@ -63,7 +63,7 @@ object DatenPlausibel {
         return null
     }
 
-    // Frist in Tagen, nach der eine automatisch erneuerbare Datei als zu alt gilt: mindestens 14, sonst der Turnus der Quelle.
+    // Deadline in days after which an automatically renewable file counts as too old: at least 14, otherwise the source's cycle.
     fun frist(turnusTage: Int): Int = maxOf(14, if (turnusTage > 0) turnusTage else 91)
 
     fun zuAlt(stand: String, turnusTage: Int, heute: LocalDate): Boolean {

@@ -28,14 +28,14 @@ import java.io.File
 import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 
-// Export einer Aktie (engine/ExportBericht.kt): Seite als PNG zeichnen und Bytes ueber den Dateidialog sichern. Das Gegenstueck
-// fuer Android liegt in app/src/android/java, das fuer iOS in ios/src/iosMain unter demselben Namen.
+// Export of a stock (engine/ExportBericht.kt): draw the page as PNG and save bytes via the file dialog. The counterpart
+// for Android is in app/src/android/java, the one for iOS in ios/src/iosMain under the same name.
 
-// Die Kurzuebersicht laesst sich als Bild ausgeben
+// The short overview can be output as an image
 val exportBildMoeglich: Boolean = true
 
-// Seite mit breitePx Pixeln Breite als PNG; null, wenn das Zeichnen scheitert. Die Schrift wird auf die Breite der Helvetica-Werte
-// zusammengezogen, wenn sie breiter ausfaellt.
+// Page with a width of breitePx pixels as PNG; null if drawing fails. The font is condensed to the width of the Helvetica values
+// if it comes out wider.
 fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
     val skala = breitePx / seite.breite.toDouble()
     val hoehePx = (seite.hoehe * skala).roundToInt()
@@ -105,8 +105,8 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
     if (ImageIO.write(bild, "png", aus)) aus.toByteArray() else null
 }.getOrNull()
 
-// Datei sichern mit dem Datei-Dialog des Systems. inhalt wird erst nach der Wahl des Ziels gelesen; fertig bekommt, ob das
-// Schreiben geklappt hat. Ein Abbruch meldet nichts.
+// Save a file with the system's file dialog. inhalt is read only after the destination has been chosen; fertig receives whether
+// writing succeeded. A cancel reports nothing.
 @Composable
 fun rememberSpeichernBytes(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
     val daten by rememberUpdatedState(inhalt)

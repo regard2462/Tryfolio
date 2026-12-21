@@ -35,16 +35,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 
-// Anstehende Termine (Geschaeftszahlen mit erwartetem Gewinn je Aktie und Umsatz, Ex-Dividende, Zahltag) und vergangene
-// (gezahlte Dividenden, Quartalszahlen mit Ist und Erwartung, Ampel und Abweichung). Mit seite in der Waehrung, in der
-// die Wertpapierseite gerade Kurse zeigt (5.92).
+// Upcoming dates (business results with expected EPS and revenue, ex-dividend, payment date) and past ones
+// (dividends paid, quarterly results with actual and expectation, traffic light and deviation). With seite in the currency in which
+// the security page currently shows prices (5.92).
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventsSheet(state: AppState, symbol: String, name: String, profile: MarketApi.Profile?, seite: SeitenWaehrung? = null, onDismiss: () -> Unit) {
     val glocke = rememberTerminErinnerung(state, symbol, name)
     var dividends by remember(symbol) { mutableStateOf<List<MarketApi.DividendEvent>>(emptyList()) }
     LaunchedEffect(symbol) { dividends = state.dividendsFor(symbol, leerNeu = true) }
-    // Bekannte Tage der Veroeffentlichung (Tage seit 1970), fuer vergangene Geschaeftszahlen
+    // Known publication days (days since 1970), for past business results
     var meldetage by remember(symbol) { mutableStateOf<List<Long>>(emptyList()) }
     LaunchedEffect(symbol) { meldetage = ohneAbbruch { state.nasdaqUeberraschung(symbol) }.getOrNull().orEmpty().map { it.tag } }
     val now = System.currentTimeMillis()
@@ -61,14 +61,14 @@ fun EventsSheet(state: AppState, symbol: String, name: String, profile: MarketAp
         profile?.dividendDate?.takeIf { it > now - 86_400_000L }?.let { add(Ev(S.eventDividendPayment, it, null)) }
     }.sortedBy { it.ts }
     val past = buildList {
-        // Die Betraege kommen schon in Euro je Stueck aus dem Marktdienst (zum heutigen Kurs umgerechnet): sie werden als Euro
-        // in die Waehrung der Seite gebracht, nie noch einmal aus der Handelswaehrung des Werts (Yen: sonst Faktor 175 zu klein)
+        // The amounts already arrive in euros per share from the market service (converted at today's rate): they are brought as euros
+        // into the page's currency, never once more from the security's trading currency (yen: otherwise too small by a factor of 175)
         EreignisAnzeige.vergangeneDividenden(dividends, now, umr).forEach { d -> add(Ev(S.eventExDividend, d.ts, d.text)) }
         val termine = bekannteTermine(profile, meldetage, now)
-        // Zwei Quartale am selben Tag der Veroeffentlichung sind ein Termin: das naeher davor endende gilt
+        // Two quarters with the same publication day are one date: the one ending closer before it applies
         val verdraengt = Zahlentermine.verdraengt(profile?.epsHistory.orEmpty().mapNotNull { quartalEnde(it.label) }, termine)
-        // Ein Quartal, dessen Meldetag unbekannt ist (ihn teilt es mit einem spaeteren), faellt nicht weg: es steht mit seinem
-        // Quartalsende da und sagt das auch (Runde 8b, 982)
+        // A quarter whose reporting day is unknown (it shares it with a later one) is not dropped: it is shown with its
+        // quarter end and says so (round 8b, 982)
         profile?.epsHistory.orEmpty().forEach { e ->
             val eigen = if (quartalEnde(e.label) in verdraengt) null else meldeTag(e.label, termine)
             val ts = eigen ?: quartalTag(e.label)
@@ -93,8 +93,8 @@ fun EventsSheet(state: AppState, symbol: String, name: String, profile: MarketAp
             item { SectionHeader(S.upcomingEvents) }
             if (upcoming.isEmpty()) item { EmptyHint(S.noEvents) }
             itemsIndexed(upcoming, key = { zi, e -> "kommt-${e.title}-${e.ts}-$zi" }) { zi, e -> MitTrenner(zi > 0) { EventRow(e.title, e.ts, subtitle = listOfNotNull(Fmt.untilDay(e.ts), e.subtitle).joinToString("  "), onGlocke = terminGlocke(e.title)?.let { art -> { glocke(art, e.ts) } }, glockeAn = terminGlocke(e.title) in glocken) } }
-            // Die Links zur Uebertragung stehen im Blatt der Quartalszahlen, nicht ausserhalb der Ereignisse. [Runde 25] Ohne
-            // bekannten Termin der Geschaeftszahlen gibt es dieses Blatt nicht: dann bleiben Investor-Relations-Seite und SEC hier erreichbar
+            // The links to the webcast are in the sheet of the quarterly results, not outside the events. [Runde 25] Without
+            // a known date of the business results this sheet does not exist: then investor relations page and SEC remain reachable here
             if (upcoming.none { it.title == S.eventEarnings }) item(key = "ereignis-links") { Column { EreignisLinks(state, symbol, profile) } }
             if (past.isNotEmpty()) {
                 item { SectionHeader(app.tryfolio.i18n.Ereignis0112Texte.t("past.termine")) }
@@ -107,49 +107,49 @@ fun EventsSheet(state: AppState, symbol: String, name: String, profile: MarketAp
     }
 }
 
-// Art der Glocke zu einer Terminzeile: Geschaeftszahlen und Ex-Tag haben eine, andere Termine nicht.
+// Kind of bell for a date row: business results and ex-date have one, other dates do not.
 private fun terminGlocke(titel: String): String? = when (titel) {
     S.eventEarnings -> app.tryfolio.engine.Alarmarten.QUARTAL
     S.eventExDividend -> app.tryfolio.engine.Alarmarten.EXDIV
     else -> null
 }
 
-// Eingeschaltete Glocken-Arten des Werts.
+// Enabled bell kinds of the security.
 @Composable
 private fun terminGlocken(state: AppState, symbol: String): Set<String> {
     val konto by state.account.collectAsStateWithLifecycle()
     return remember(konto.alerts, symbol) { konto.alerts.filter { it.symbol == symbol }.mapTo(HashSet()) { it.art } }
 }
 
-// Quartalsende („2025-09-30“) als Tag seit 1970; null bei anderem Format.
+// Quarter end („2025-09-30“) as a day since 1970; null for another format.
 private fun quartalEnde(label: String): Long? = runCatching { java.time.LocalDate.parse(label).toEpochDay() }.getOrNull()
 
-// Steht der Termin der naechsten Geschaeftszahlen noch aus? Ein Termin, der schon vorbei ist und zu dem die Zahlen vorliegen,
-// gehoert nur noch zu den vergangenen (Yahoo nennt ihn manchmal noch tagelang).
+// Is the date of the next business results still pending? A date that is already past and for which the numbers exist
+// belongs only to the past ones (Yahoo sometimes keeps naming it for days).
 private fun anstehendZahlen(p: MarketApi.Profile, jetzt: Long, meldetage: List<Long>): Boolean =
     Zahlentermine.anstehend(p.earningsDate, jetzt, nyTagVon(p.earningsDate), meldetage, p.epsHistory.mapNotNull { quartalEnde(it.label) })
 
-// Quartalsende („2025-09-30“) als Zeitpunkt; null bei anderem Format.
+// Quarter end („2025-09-30“) as a point in time; null for another format.
 private fun quartalTag(label: String): Long? =
     runCatching { java.time.LocalDate.parse(label).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
 
-// Tage (seit 1970), an denen Geschaeftszahlen veroeffentlicht wurden: die gemeldeten Termine und der bestaetigte
-// Termin des Profils, sobald er vorbei ist.
+// Days (since 1970) on which business results were published: the reported dates and the confirmed
+// date of the profile, once it is past.
 private fun bekannteTermine(p: MarketApi.Profile?, meldetage: List<Long>, jetzt: Long): List<Long> =
     meldetage + listOfNotNull(p?.earningsDate?.takeIf { it > 0 && it <= jetzt && p.quartal?.geschaetzt != true }?.let { nyTagVon(it) })
 
-// Tag der Veroeffentlichung zu einem Quartalsende als Zeitpunkt; null, wenn keiner bekannt ist.
+// Publication day for a quarter end as a point in time; null if none is known.
 private fun meldeTag(label: String, termine: List<Long>): Long? {
     val ende = runCatching { java.time.LocalDate.parse(label).toEpochDay() }.getOrNull() ?: return null
     val tag = Zahlentermine.veroeffentlicht(ende, termine) ?: return null
     return java.time.LocalDate.ofEpochDay(tag).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 }
 
-// Kennzeichen eines nur geschaetzten Termins der naechsten Zahlen; null bei bestaetigtem Termin.
+// Marker of a merely estimated date of the next numbers; null for a confirmed date.
 private fun geschaetztText(p: MarketApi.Profile): String? = if (p.quartal?.geschaetzt == true) S.qzGeschaetzt else null
 
-// Eintrag des Ergebniskalenders zu einem Tag (Tage seit 1970) fuer diese Aktie oder eine ihrer Notierungen; null ohne
-// Eintrag oder ohne Antwort.
+// Entry of the earnings calendar for a day (days since 1970) for this stock or one of its listings; null without
+// an entry or without a response.
 private suspend fun kalenderTermin(state: AppState, symbol: String, tag: Long): Quartalszahlen.Termin? {
     val familie = Gleichwerte.familien.value[symbol].orEmpty() + symbol
     val d = java.time.LocalDate.ofEpochDay(tag)
@@ -158,7 +158,7 @@ private suspend fun kalenderTermin(state: AppState, symbol: String, tag: Long): 
     }
 }
 
-// Was zu den naechsten Geschaeftszahlen erwartet wird: Gewinn je Aktie und Umsatz; null ohne Erwartung.
+// What is expected for the next business results: EPS and revenue; null without expectation.
 private fun erwartungText(p: MarketApi.Profile, umr: SeitenWaehrung): String? {
     val fw = p.financialCurrency
     val eps = p.earningsEstimate.takeIf { it != 0.0 }?.let { umr.preis(it, fw) }
@@ -167,8 +167,8 @@ private fun erwartungText(p: MarketApi.Profile, umr: SeitenWaehrung): String? {
     return S.evErwartet(eps, umsatz)
 }
 
-// Ereignisse auf der Wertpapierseite (5.92): die naechsten zwei Termine, bei Geschaeftszahlen mit der Erwartung, und
-// die letzten Zahlen gegen die Erwartung. Pfeile nur an den Zeilen, ein Tipp oeffnet alle Termine.
+// Events on the security page (5.92): the next two dates, for business results with the expectation, and
+// the latest numbers against the expectation. Arrows only on the rows, a tap opens all dates.
 @Composable
 internal fun EreignisseAbschnitt(
     state: AppState, symbol: String, profile: MarketApi.Profile, seite: SeitenWaehrung, merker: SeitenMerker? = null,
@@ -177,13 +177,13 @@ internal fun EreignisseAbschnitt(
     val now = System.currentTimeMillis()
     val glocke = rememberTerminErinnerung(state, symbol, name)
     val glocken = terminGlocken(state, symbol)
-    // Bekannte Tage der Veroeffentlichung; die Karte darunter holt dieselbe Liste, ein zweiter Abruf entsteht nicht
+    // Known publication days; the card below fetches the same list, no second fetch arises
     var meldetage by gemerkt<List<Long>?>(merker, "evt/$symbol") { null }
     LaunchedEffect(symbol) {
-        // Außerhalb der USA kennt der Ergebniskalender den Tag nicht: die gemerkten, bestätigten Termine der App
+        // Outside the USA the earnings calendar does not know the day: the app's remembered, confirmed dates
         if (meldetage == null) meldetage = ohneAbbruch { state.nasdaqUeberraschung(symbol) }.getOrNull().orEmpty().map { it.tag } + state.zahlentage(symbol)
     }
-    // Ein Tipp auf Geschaeftszahlen oeffnet den Quartalsueberblick des Kalenders; ohne Kalendereintrag alle Termine
+    // A tap on business results opens the calendar's quarterly overview; without a calendar entry, all dates
     val scope = rememberCoroutineScope()
     var ueberblick by remember(symbol) { mutableStateOf<Quartalszahlen.Termin?>(null) }
     val konto by state.account.collectAsStateWithLifecycle()
@@ -198,12 +198,12 @@ internal fun EreignisseAbschnitt(
         profile.exDividendDate.takeIf { it > now - 86_400_000L }?.let { Triple(S.eventExDividend, it, null) },
         profile.dividendDate.takeIf { it > now - 86_400_000L }?.let { Triple(S.eventDividendPayment, it, null) },
     ).sortedBy { it.second }
-    // Letzte veroeffentlichte Zahlen; Yahoo nennt das Quartalsende, veroeffentlicht wird einige Wochen spaeter
+    // Latest published numbers; Yahoo names the quarter end, publication happens some weeks later
     val letzte = profile.epsHistory.mapNotNull { e -> quartalTag(e.label)?.let { it to e } }.filter { it.first <= now }
         .maxByOrNull { it.first }?.takeIf { now - it.first < 200 * 86_400_000L }
-    // Ohne Termin und ohne letzte Zahlen bleibt die Karte, wenn die Firma Links hat (Webseite, Investor Relations, SEC)
+    // Without a date and without latest numbers the card remains if the company has links (website, investor relations, SEC)
     val hatLinks = false
-    // Yahoo abgeschaltet: der Termin der Geschaeftszahlen kommt von dort; ohne ihn steht der Grund da, die Karte bleibt
+    // Yahoo disabled: the date of the business results comes from there; without it the reason is shown, the card remains
     val ausWahlEv by app.tryfolio.engine.Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahlEv.size
     val termineLuecke = app.tryfolio.engine.Quellenwahl.hauptquelleAus() && upcoming.none { it.first == S.eventEarnings }
@@ -223,11 +223,11 @@ internal fun EreignisseAbschnitt(
             onGlocke = terminGlocke(titel)?.let { art -> { glocke(art, ts) } }, glockeAn = terminGlocke(titel) in glocken,
         ) }
     }
-    // Der Link zur Uebertragung steht im Blatt der Quartalszahlen (Tipp auf den Termin)
-    // Die weiteren Termine stehen im Blatt hinter der Ueberschrift mit Pfeil
+    // The link to the webcast is in the sheet of the quarterly results (tap on the date)
+    // The further dates are in the sheet behind the heading with arrow
     letzte?.let { (ts, e) ->
         val fw = profile.financialCurrency
-        // Die Plakette zeigt den Tag der Veroeffentlichung, soweit er bekannt ist, sonst das Quartalsende
+        // The badge shows the publication day as far as it is known, otherwise the quarter end
         val meldung = meldeTag(e.label, bekannteTermine(profile, meldetage.orEmpty(), now))
         MitTrenner(upcoming.isNotEmpty() && upcoming.size <= 2) { EventRow(
             if (meldung != null) S.evLetzteZahlen else app.tryfolio.i18n.Finanz084Texte.t("ev.letztesQuartal"), meldung ?: ts, subtitle = S.evQuartal(Fmt.date(ts)) + "\n" + EreignisAnzeige.epsText(e.actual, e.estimate, fw, seite),
@@ -240,11 +240,11 @@ internal fun EreignisseAbschnitt(
         val eigene = remember(konto) { (konto.positions.filter { !it.isDerivative }.map { it.symbol } + konto.watchlist).toSet() }
         QuartalsUeberblickBlatt(state, t, eigene, onDismiss = { ueberblick = null }, onOpen = onOpenSymbol, hier = symbol)
     }
-    // Eingepreist gegen tatsaechlich (0.76): bei kommenden Zahlen die erwartete Bewegung, sonst die des letzten Termins
+    // Priced in versus actual (0.76): for upcoming numbers the expected move, otherwise that of the last date
     if (profile.quartal != null || letzte != null) {
-        // Liegt der naechste Termin weit weg, gibt es noch keine Erwartung; dann zaehlt der letzte Termin
+        // If the next date is far off, there is no expectation yet; then the last date counts
         val bevor = profile.earningsDate.takeIf { it > now - 86_400_000L && (letzte == null || it - now < 45 * 86_400_000L) }
-        // [08.12.] Fehlt bei Yahoo das Vorjahresquartal, liefert der jüngste 10-Q der SEC Umsatz und Vorjahresumsatz
+        // [08.12.] If Yahoo lacks the prior-year quarter, the latest SEC 10-Q delivers revenue and prior-year revenue
         val yahooVorjahr = remember(profile.quarterly) { app.tryfolio.engine.UmsatzVorjahr.prozent(profile.quarterly, null) }
         val secGeladen = remember(symbol) { androidx.compose.runtime.mutableStateOf(false) }
         val secQuartal by androidx.compose.runtime.produceState<app.tryfolio.market.QuartalsXbrl.Auswertung?>(null, symbol, yahooVorjahr == null) {
@@ -252,7 +252,7 @@ internal fun EreignisseAbschnitt(
             secGeladen.value = true
         }
         val umsatzVorjahr = if (bevor == null) yahooVorjahr ?: app.tryfolio.engine.UmsatzVorjahr.prozent(profile.quarterly, secQuartal, profile.yearly) else null
-        // Fehlt der Umsatz gegen das Vorjahresquartal, weil die SEC ruht, steht der Grund in der Zeile
+        // If revenue versus the prior-year quarter is missing because the SEC is paused, the reason is shown in the line
         val secHinweis = if (umsatzVorjahr == null && bevor == null && profile.quarterly.isNotEmpty() && secGeladen.value) secHinweisLaufend(symbol) else null
         ZahlenReaktionKarte(
             state, symbol, bevor?.let { nyTagVon(it) }, bevor != null && nyStundeVon(bevor) >= 16, vergangen = bevor == null,

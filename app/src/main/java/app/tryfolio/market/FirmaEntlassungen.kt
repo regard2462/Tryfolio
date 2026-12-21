@@ -2,19 +2,19 @@ package app.tryfolio.market
 
 import java.time.LocalDate
 
-// Entlassungen und Schliessungen einer Firma nach dem WARN Act (Meldungen an die Arbeitsbehoerden der US-Bundesstaaten),
-// Rechenteil: zwoelf Monate mit Zahl der Meldungen und Stellen, Verlauf je Quartal, Liste mit Link zur Seite des Staates.
-// Die Meldungen kommen aus behoerden/entlassungen.json (WARN Feed, CC BY 4.0, alle Staaten mit freier Liste, auch Texas).
+// Layoffs and closures of a company under the WARN Act (notices to the labor departments of the US states),
+// computation part: twelve months with number of notices and jobs, history per quarter, list with a link to the state's page.
+// The notices come from behoerden/entlassungen.json (WARN Feed, CC BY 4.0, all states with a free list, including Texas).
 object FirmaEntlassungen {
 
     class Quartal(val jahr: Int, val q: Int, val meldungen: Int, val stellen: Int)
 
     class Auswertung(
-        // Meldungen der letzten zwoelf Monate, neueste zuerst
+        // Notices of the last twelve months, newest first
         val liste: List<Behoerden.Entlassung>,
         val stellen: Int,
         val schliessungen: Int,
-        // Die letzten acht Quartale bis zum laufenden, aelteste zuerst
+        // The last eight quarters up to the current one, oldest first
         val quartale: List<Quartal>,
     ) {
         val meldungen: Int get() = liste.size
@@ -24,8 +24,8 @@ object FirmaEntlassungen {
 
     private fun quartal(d: LocalDate) = (d.monthValue - 1) / 3 + 1
 
-    // Meldungen der Firma, ohne Doppelte (Datum, Staat, Zahl), nur bis heute. Ohne Meldung in den letzten zwoelf Monaten null:
-    // dann entfaellt der Abschnitt.
+    // Notices of the company, without duplicates (date, state, number), only up to today. Without a notice in the last twelve months null:
+    // then the section is omitted.
     fun auswerten(alle: List<Behoerden.Entlassung>, heute: LocalDate): Auswertung? {
         val eindeutig = alle.distinctBy { it.d + "|" + it.s + "|" + it.n }.filter { it.d.isNotBlank() && it.d <= heute.toString() }
         val ab = heute.minusYears(1).toString()

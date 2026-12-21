@@ -1,13 +1,13 @@
 package app.tryfolio.engine
 
-// Fundamentalvergleich mehrerer Aktien: je Kennzahl der Wert jeder Aktie und welcher davon am guenstigsten bzw.
-// staerksten ist. Prozentwerte als Prozent (5,0 = 5 %), Vielfache als Zahl.
+// Fundamental comparison of several stocks: per metric the value of each stock and which of them is the cheapest or
+// strongest. Percentages as percent (5.0 = 5 %), multiples as a number.
 object Kennzahlvergleich {
 
-    // NIEDRIG: kleiner ist besser (Bewertung, Verschuldung), nur positive Werte zaehlen. HOCH: groesser ist besser.
+    // NIEDRIG: lower is better (valuation, debt), only positive values count. HOCH: higher is better.
     enum class Richtung { NIEDRIG, HOCH }
 
-    // hervorheben false: Risikozeilen, bei denen kein Wert als „bester“ markiert wird.
+    // hervorheben false: risk rows where no value is marked as „bester“ (best).
     enum class Zeile(val richtung: Richtung, val hervorheben: Boolean = true) {
         KGV(Richtung.NIEDRIG), KGV_ERWARTET(Richtung.NIEDRIG), KUV(Richtung.NIEDRIG), KBV(Richtung.NIEDRIG),
         EV_EBITDA(Richtung.NIEDRIG), KURS_CASHFLOW(Richtung.NIEDRIG), BRUTTOMARGE(Richtung.HOCH), OPERATIVE_MARGE(Richtung.HOCH),
@@ -16,7 +16,7 @@ object Kennzahlvergleich {
         BETA(Richtung.NIEDRIG, false), VOLATILITAET(Richtung.NIEDRIG, false), MAX_RUECKGANG(Richtung.HOCH, false),
     }
 
-    // Kennzahlen einer Aktie aus dem Profil; null, wo nichts vorliegt.
+    // Metrics of a stock from the profile; null where there is nothing.
     data class Werte(
         val kgv: Double? = null,
         val kgvErwartet: Double? = null,
@@ -26,21 +26,21 @@ object Kennzahlvergleich {
         val bruttomarge: Double? = null,
         val operativeMarge: Double? = null,
         val umsatzwachstum: Double? = null,
-        // Fremdkapital durch Eigenkapital als Verhaeltnis (1,5 = 150 %).
+        // Debt divided by equity as a ratio (1.5 = 150 %).
         val verschuldung: Double? = null,
         val dividende: Double? = null,
-        // Abstand des Kursziels zum Kurs in Prozent.
+        // Distance of the price target from the price in percent.
         val kursziel: Double? = null,
-        // Aus den Jahresabschluessen: Vielfache und Rendite in Prozent.
+        // From the annual financial statements: multiples and return in percent.
         val kursCashflow: Double? = null,
         val roic: Double? = null,
         val ownerEarnings: Double? = null,
         val zinsdeckung: Double? = null,
-        // Risiko: Beta, Schwankung der letzten 252 Handelstage in Prozent, groesster Rueckgang in Prozent (negativ).
+        // Risk: beta, volatility of the last 252 trading days in percent, largest decline in percent (negative).
         val beta: Double? = null,
         val volatilitaet: Double? = null,
         val maxRueckgang: Double? = null,
-        // Das erwartete KGV ist die Schaetzung der App (der Anbieter nennt keins), wie auf der Wertpapierseite
+        // The expected P/E is the app's estimate (the provider states none), as on the security page
         val kgvErwartetGeschaetzt: Boolean = false,
     ) {
         fun wert(z: Zeile): Double? = when (z) {
@@ -65,13 +65,13 @@ object Kennzahlvergleich {
         }?.takeIf { it.isFinite() }
     }
 
-    // 0 als Angabe von Yahoo heisst meist „fehlt“; bei Verhaeltnissen und Margen gilt es daher als null.
+    // 0 as a figure from Yahoo mostly means „fehlt“ (missing); for ratios and margins it therefore counts as null.
     fun oderNull(v: Double): Double? = v.takeIf { it != 0.0 && it.isFinite() }
 
-    // Kurs zu Kursziel in Prozent; null ohne beide.
+    // Price to price target in percent; null without both.
     fun abstandKursziel(kurs: Double, ziel: Double): Double? = if (kurs > 0 && ziel > 0) (ziel / kurs - 1.0) * 100.0 else null
 
-    // Index der besten Aktie in einer Zeile; null, wenn weniger als zwei Werte vergleichbar sind oder mehrere gleichauf liegen.
+    // Index of the best stock in a row; null if fewer than two values are comparable or several are level.
     fun bester(werte: List<Double?>, richtung: Richtung): Int? {
         val gueltig = werte.mapIndexedNotNull { i, v ->
             v?.takeIf { it.isFinite() && (richtung == Richtung.HOCH || it > 0) }?.let { i to it }

@@ -5,15 +5,15 @@ import kotlinx.serialization.json.Json
 import kotlin.math.abs
 import kotlin.math.max
 
-// Lernseiten „Wirkt das?“ [0.76]: Rueckschau der Insider-Cluster-Kaeufe (gebuendelte Rechnung), Protokoll der
-// Stillhalter-Puts mit der hoechsten Rendite (nominal gegen realisiert, ab Installation auf dem Geraet), Zahl zu
-// „Kongress kopieren“ und die IPO-Statistik von Jay R. Ritter. Reine Rechnung und Lesen, Anzeige in WirktDasScreen.
+// Learning pages „Wirkt das?“ [0.76]: review of insider cluster purchases (bundled computation), log of the
+// cash-secured puts with the highest return (nominal against realized, from installation on the device), figure for
+// „Kongress kopieren“ and the IPO statistics of Jay R. Ritter. Pure computation and reading, display in WirktDasScreen.
 object WirktDas {
 
     private val json = Json { ignoreUnknownKeys = true }
     private const val TAG_S = 86_400L
 
-    // ------------------------------------------------------------ Insider-Cluster
+    // ------------------------------------------------------------ Insider clusters
 
     @Serializable
     data class ClusterJahr(val j: Int, val n: Int, val r: Double, val i: Double, val t: Double)
@@ -21,8 +21,8 @@ object WirktDas {
     @Serializable
     data class Extrem(val k: String, val f: String, val r: Double)
 
-    // Ergebnis der Rechnung tools/sec/cluster_rueckschau.py. Renditen als Anteil (0,04 = 4 %). kurve: je Handelstag
-    // [Tag, Cluster, Index] im Mittel aller Cluster.
+    // Result of the computation tools/sec/cluster_rueckschau.py. Returns as a fraction (0.04 = 4 %). kurve: per trading day
+    // [day, cluster, index] averaged over all clusters.
     @Serializable
     data class Cluster(
         val stand: String, val ab: String, val halten: Int, val fenster: Int, val mindest: Int,
@@ -36,10 +36,10 @@ object WirktDas {
         json.decodeFromString(Cluster.serializer(), text).takeIf { it.ausgewertet > 0 && it.jahre.isNotEmpty() && it.kurve.size >= 2 && it.kurve.all { p -> p.size == 3 } }
     }.getOrNull()
 
-    // ------------------------------------------------------------ Stillhalter-Puts
+    // ------------------------------------------------------------ Cash-secured puts
 
-    // Ein protokollierter Put: Aktie, Zeitpunkt (ms), Verfall (Sekunden), Basispreis, Praemie (Geldkurs), Kurs der Aktie
-    // und Rendite aufs Jahr bei der Aufnahme; schluss ist der Schlusskurs am Verfall, null solange er aussteht.
+    // A logged put: stock, time (ms), expiry (seconds), strike price, premium (bid price), price of the stock
+    // and annualized return at the time of recording; schluss is the closing price at expiry, null while it is pending.
     @Serializable
     data class Put(
         val s: String, val am: Long, val verfall: Long, val strike: Double, val praemie: Double, val kurs: Double,
@@ -47,10 +47,10 @@ object WirktDas {
     ) {
         val tage: Int get() = max(1, ((verfall - am / 1000) / TAG_S).toInt())
 
-        // Praemie je Basispreis bis zum Verfall.
+        // Premium per strike price up to expiry.
         val nominal: Double get() = praemie / strike
 
-        // Praemie minus Verlust bei Ausuebung (Basispreis minus Schlusskurs, nie unter null) je Basispreis.
+        // Premium minus loss on exercise (strike price minus closing price, never below zero) per strike price.
         val realisiert: Double? get() = schluss?.let { (praemie - max(0.0, strike - it)) / strike }
     }
 
@@ -67,8 +67,8 @@ object WirktDas {
     fun protokollSchreiben(liste: List<Put>): String =
         json.encodeToString(Datei.serializer(), Datei(1, liste.sortedBy { it.am }.takeLast(HOECHSTENS)))
 
-    // Der Put mit der hoechsten Rendite aufs Jahr aus der Kette einer Aktie (Auswahl und Rechnung wie im
-    // Stillhalter-Rechner der Optionskarte); null ohne Kette oder Put mit Geldkurs.
+    // The put with the highest annualized return from a stock's chain (selection and computation as in the
+    // cash-secured put calculator of the option card); null without a chain or a put with a bid price.
     fun besterPut(symbol: String, kurs: Double, kontrakte: List<Optionsanalyse.Kontrakt>, jetztMs: Long): Put? {
         val st = Optionsanalyse.stillhalter(kurs, kontrakte, jetztMs / 1000) ?: return null
         val z = st.puts.maxByOrNull { it.jahr } ?: return null
@@ -76,22 +76,22 @@ object WirktDas {
         return Put(symbol, jetztMs, st.verfall, z.strike, z.praemie, kurs, z.jahr)
     }
 
-    // Die JE_LAUF Puts mit hoechster Jahresrendite aus den Treffern je Aktie, ohne bereits protokollierte
-    // (gleiche Aktie, Verfall und Basispreis).
+    // The JE_LAUF puts with the highest annual return from the hits per stock, without already logged ones
+    // (same stock, expiry and strike price).
     fun auswaehlen(kandidaten: List<Put>, vorhanden: List<Put>): List<Put> =
         kandidaten.filter { k -> vorhanden.none { it.s == k.s && it.verfall == k.verfall && it.strike == k.strike } }
             .sortedByDescending { it.jahr }.take(JE_LAUF)
 
-    // Am Verfall faellig und noch ohne Schlusskurs: erst eineinhalb Tage nach dem Verfallstag.
+    // Due at expiry and still without a closing price: only one and a half days after the expiry day.
     fun faellig(p: Put, jetztMs: Long): Boolean = p.schluss == null && jetztMs >= p.verfall * 1000 + 36 * 3_600_000L
 
     data class Bilanz(
         val gesamt: Int, val offen: Int, val fertig: Int,
-        // Mittel der Rendite aufs Jahr, nominal bei der Aufnahme gegen realisiert am Verfall (nur abgeschlossene)
+        // Mean annualized return, nominal at recording against realized at expiry (only closed ones)
         val nominalJahr: Double?, val realisiertJahr: Double?,
-        // Mittel je Put ueber die Laufzeit
+        // Mean per put over the term
         val nominal: Double?, val realisiert: Double?,
-        // Anteil der abgeschlossenen Puts, die netto Verlust brachten, und der schlechteste
+        // Share of the closed puts that brought a net loss, and the worst one
         val verlustAnteil: Double?, val schlechtester: Double?,
     )
 
@@ -108,13 +108,13 @@ object WirktDas {
         )
     }
 
-    // Die Aktien, deren Puts protokolliert werden: liquide US-Werte mit breiter Optionskette.
+    // The stocks whose puts are logged: liquid US securities with a broad option chain.
     val UNIVERSUM = listOf(
         "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AMD", "NFLX", "AVGO", "JPM", "BAC", "XOM", "CVX", "PFE",
         "KO", "PEP", "WMT", "DIS", "INTC", "CSCO", "ORCL", "CRM", "UBER", "PLTR", "COIN", "SOFI", "F", "T", "MU",
     )
 
-    // Nach so vielen Stunden darf die Seite wieder neue Puts aufnehmen.
+    // After this many hours the page may record new puts again.
     const val ABSTAND_STUNDEN = 20
 
     fun neuAufnehmen(liste: List<Put>, jetztMs: Long): Boolean {
@@ -122,21 +122,21 @@ object WirktDas {
         return jetztMs - letzte >= ABSTAND_STUNDEN * 3_600_000L || letzte > jetztMs + 60_000L
     }
 
-    // ------------------------------------------------------------ Kongress kopieren
+    // ------------------------------------------------------------ Copying Congress
 
-    // Unterschied der jaehrlichen Rendite der Strategie „Kongress kauft“ zum S&P 500 in Prozentpunkten; null, wenn eine
-    // der beiden Renditen fehlt.
+    // Difference between the annual return of the strategy „Kongress kauft“ and the S&P 500 in percentage points; null if one
+    // of the two returns is missing.
     fun kongressAbstand(s: KongressAuswertung.Strategie): Double? {
         val a = s.renditePa ?: return null
         val b = s.vergleichPa ?: return null
         return (a - b) * 100.0
     }
 
-    // ------------------------------------------------------------ IPO-Statistik
+    // ------------------------------------------------------------ IPO statistics
 
-    // Eine Zeile je Jahr aus den Tabellen von Jay R. Ritter. Prozentwerte als Prozent (14,3 = 14,3 %): t1 mittlere
-    // Rendite am ersten Tag, neg Anteil mit Verlust am ersten Tag, j1 und j3 mittlere Rendite nach ein und drei Jahren ab
-    // dem ersten Schluss, m3 die drei Jahre abzueglich Markt; null, wo die Jahre noch nicht vorbei sind.
+    // One row per year from the tables of Jay R. Ritter. Percentages as percent (14.3 = 14.3 %): t1 mean
+    // return on the first day, neg share with a loss on the first day, j1 and j3 mean return after one and three years from
+    // the first close, m3 the three years minus the market; null where the years are not yet over.
     @Serializable
     data class IpoJahr(val j: Int, val n: Int, val t1: Double, val neg: Double, val j1: Double? = null, val j3: Double? = null, val m3: Double? = null)
 
@@ -145,8 +145,8 @@ object WirktDas {
 
     fun ipoLesen(text: String): Ipo? = runCatching { json.decodeFromString(Ipo.serializer(), text).takeIf { it.jahre.isNotEmpty() } }.getOrNull()
 
-    // Gesamtwerte ueber alle Jahre, nach Zahl der Boersengaenge gewichtet; m3 nur ueber Jahre mit Wert, m3Anteil ist der
-    // Anteil dieser Jahre mit negativem Wert.
+    // Overall values over all years, weighted by number of IPOs; m3 only over years with a value, m3Anteil is the
+    // share of these years with a negative value.
     data class IpoGesamt(val von: Int, val bis: Int, val n: Int, val t1: Double, val neg: Double, val m3: Double?, val m3Anteil: Double?)
 
     fun ipoGesamt(i: Ipo): IpoGesamt {
@@ -161,6 +161,6 @@ object WirktDas {
         )
     }
 
-    // Groesster Betrag einer Reihe, fuer die Laenge der Balken.
+    // Largest amount of a series, for the length of the bars.
     fun spanne(werte: List<Double>): Double = max(1e-9, werte.maxOfOrNull { abs(it) } ?: 0.0)
 }

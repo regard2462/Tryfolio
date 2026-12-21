@@ -8,11 +8,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Wechselkurse ohne Yahoo, zweite Stufe hinter den Referenzkursen der EZB (EzbQuelle): Frankfurter (api.frankfurter.dev, v1,
-// quelloffen, ohne Schluessel) liefert dieselben Tageskurse der EZB als Tabelle und als Zeitreihe seit 1999, Einheiten je
-// Euro. Die Tabelle gibt es fuer Kurse und Wechselkurse, die Zeitreihe fuer die Kerzen (Tageskurse, Woche und Monat daraus).
-// Wie bei der EZB steht der Kurs als Tageskurs da: Markt geschlossen, Zeit des Fixings. Hier stehen Adressen und Leser als
-// reine Funktionen, darunter die Quelle.
+// Exchange rates without Yahoo, second level behind the ECB reference rates (EzbQuelle): Frankfurter (api.frankfurter.dev, v1,
+// open source, without a key) delivers the same daily ECB rates as a table and as a time series since 1999, units per
+// euro. The table is used for prices and exchange rates, the time series for the candles (daily rates, week and month from them).
+// As with the ECB the price appears as a daily rate: market closed, time of the fixing. Here are addresses and readers as
+// pure functions, below them the source.
 object FrankfurterKurse {
     const val NAME = "Frankfurter"
     const val SEITE = "https://frankfurter.dev"
@@ -20,11 +20,11 @@ object FrankfurterKurse {
 
     private const val TAG = 86_400_000L
 
-    // Wie bei EzbKurse: das Fixing entsteht um 14:15 Uhr MEZ, als Zeit des Kurses gilt 13:15 Uhr UTC
+    // As with EzbKurse: the fixing is made at 14:15 CET, 13:15 UTC counts as the time of the price
     private const val FIXING_MS = 13 * 3_600_000L + 15 * 60_000L
 
-    // Tage der Tabelle (genug fuer Feiertage und Wochenenden) und Tage je Abruf einer Zeitreihe; laengere Zeitraeume
-    // werden in Abschnitte geteilt, damit die Antwort sicher Tageswerte enthaelt
+    // Days of the table (enough for holidays and weekends) and days per fetch of a time series; longer periods
+    // are split into sections so that the answer reliably contains daily values
     const val TABELLE_TAGE = 12L
     const val ABSCHNITT_TAGE = 730L
     const val MAX_ABSCHNITTE = 6
@@ -33,28 +33,28 @@ object FrankfurterKurse {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    // Tag seit 1970 als JJJJ-MM-TT
+    // Day since 1970 as YYYY-MM-DD
     fun tagText(tag: Long): String {
         val d = java.time.LocalDate.ofEpochDay(tag)
         return "${d.year.toString().padStart(4, '0')}-${d.monthValue.toString().padStart(2, '0')}-${d.dayOfMonth.toString().padStart(2, '0')}"
     }
 
-    // Tabelle aller Waehrungen ab vonTag bis zum neuesten Tag
+    // Table of all currencies from vonTag to the newest day
     fun tabelleAdresse(vonTag: Long): String = "$BASIS/${tagText(vonTag)}..?base=EUR"
 
-    // Zeitreihe zwischen zwei Tagen fuer die Waehrungen der Liste (ohne Euro)
+    // Time series between two days for the currencies of the list (without the euro)
     fun reiheAdresse(vonTag: Long, bisTag: Long, waehrungen: List<String>): String =
         "$BASIS/${tagText(vonTag)}..${tagText(bisTag)}?base=EUR&symbols=${waehrungen.joinToString(",")}"
 
-    // Waehrungen eines Kuerzels EURUSD=X ohne den Euro (bei EURUSD nur USD, bei USDJPY beide); leer fuer andere Kuerzel
+    // Currencies of a ticker EURUSD=X without the euro (for EURUSD only USD, for USDJPY both); empty for other tickers
     fun waehrungen(symbol: String): List<String> {
         val (b, g) = EzbKurse.paar(symbol) ?: return emptyList()
         if (b == g) return emptyList()
         return listOf(b, g).filter { it != "EUR" }
     }
 
-    // Einheiten je Euro je Tag (Tage seit 1970). Antwort mit Zeitreihe (rates je Datum) oder einem einzelnen Tag (date und
-    // rates); null bei anderer Form, leer ohne Tage.
+    // Units per euro per day (days since 1970). Answer with a time series (rates per date) or a single day (date and
+    // rates); null for another form, empty without days.
     fun lesen(text: String): Map<Long, Map<String, Double>>? {
         val o = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
         val rates = o["rates"] as? JsonObject ?: return null
@@ -76,15 +76,15 @@ object FrankfurterKurse {
         return aus
     }
 
-    // Preis von eins Basis in der Gegenwaehrung an einem Tag (Kreuzkurs ueber den Euro, EUR ist 1); null, wenn eine fehlt
+    // Price of one unit of the base in the counter currency on a day (cross rate via the euro, EUR is 1); null if one is missing
     fun kurs(basis: String, gegen: String, tag: Map<String, Double>): Double? {
         val b = if (basis == "EUR") 1.0 else tag[basis] ?: return null
         val g = if (gegen == "EUR") 1.0 else tag[gegen] ?: return null
         return (g / b).takeIf { it > 0 && it.isFinite() }
     }
 
-    // Kurs zum Kuerzel aus den beiden juengsten Tagen der Tabelle, an denen beide Waehrungen stehen; der Vortag ist der
-    // Tag davor. null fuer andere Kuerzel oder fehlende Waehrungen.
+    // Price for the ticker from the two latest days of the table on which both currencies appear; the previous day is the
+    // day before. null for other tickers or missing currencies.
     fun quote(symbol: String, tabelle: Map<Long, Map<String, Double>>, jetzt: Long): Quote? {
         val (basis, gegen) = EzbKurse.paar(symbol) ?: return null
         if (basis == gegen) return null
@@ -98,11 +98,11 @@ object FrankfurterKurse {
         )
     }
 
-    // Einheiten je Euro am neuesten Tag der Tabelle
+    // Units per euro on the newest day of the table
     fun wechselkurse(tabelle: Map<Long, Map<String, Double>>): Map<String, Double> =
         tabelle.maxByOrNull { it.key }?.value.orEmpty()
 
-    // Tageskerzen eines Kuerzels, aelteste zuerst; Hoch, Tief und Eroeffnung gleich dem Fixing
+    // Daily candles of a ticker, oldest first; high, low and open equal to the fixing
     fun kerzen(symbol: String, reihe: Map<Long, Map<String, Double>>): List<Candle> {
         val (basis, gegen) = EzbKurse.paar(symbol) ?: return emptyList()
         if (basis == gegen) return emptyList()
@@ -111,7 +111,7 @@ object FrankfurterKurse {
         }
     }
 
-    // Abschnitte (von, bis in Tagen seit 1970), die einen Zeitraum abdecken, aelteste zuerst; leer bei umgekehrtem Zeitraum
+    // Sections (from, to in days since 1970) that cover a period, oldest first; empty for a reversed period
     fun abschnitte(vonTag: Long, bisTag: Long): List<Pair<Long, Long>> {
         if (bisTag < vonTag) return emptyList()
         val aus = ArrayList<Pair<Long, Long>>()
@@ -125,10 +125,10 @@ object FrankfurterKurse {
     }
 }
 
-// Die Quelle: antwortet nur fuer Kuerzel wie EURUSD=X (und Kreuzkurse), sonst leer. Tabelle und Zeitreihen bleiben sechs
-// Stunden im Speicher (RueckfallKern); Mindestabstand und Kontingent ueber Abrufkontingent.FRANKFURTER. Nach 403, 418, 429
-// oder 451 fragt die Quelle in dieser Sitzung nicht mehr. Kerzen nur als Tageskerzen und daraus Woche und Monat; Tage,
-// die laenger als sechs Abschnitte zu je zwei Jahren zurueckliegen, gibt es nicht. Dividenden, Splits und Suche gibt es nicht.
+// The source: answers only for tickers like EURUSD=X (and cross rates), otherwise empty. Table and time series stay six
+// hours in memory (RueckfallKern); minimum interval and quota via Abrufkontingent.FRANKFURTER. After 403, 418, 429
+// or 451 the source does not ask again in this session. Candles only as daily candles and from them week and month; days
+// further back than six sections of two years each do not exist. There are no dividends, splits or search.
 class FrankfurterQuelle(
     abruf: suspend (String, Map<String, String>) -> MarketApi.Antwort,
     kontingent: () -> Abrufkontingent? = { null },
@@ -147,7 +147,7 @@ class FrankfurterQuelle(
         return a.code
     }
 
-    // Zeit des Abrufs, aus dem die Tabelle stammt: ein Kurs aus dem Zwischenspeicher traegt sie als Abrufzeit
+    // Time of the fetch from which the table comes: a price from the cache carries it as its fetch time
     @Volatile private var tabelleAbruf = 0L
 
     private suspend fun tabelle(): Map<Long, Map<String, Double>>? {
@@ -160,7 +160,7 @@ class FrankfurterQuelle(
         }?.takeIf { it.isNotEmpty() }
     }
 
-    // Zeitreihe der Waehrungen eines Kuerzels zwischen zwei Tagen, in Abschnitten; null bei einem Fehlschlag
+    // Time series of the currencies of a ticker between two days, in sections; null on a failure
     private suspend fun reihe(symbol: String, vonTag: Long, bisTag: Long): Map<Long, Map<String, Double>>? {
         val w = FrankfurterKurse.waehrungen(symbol).takeIf { it.isNotEmpty() } ?: return null
         val teile = FrankfurterKurse.abschnitte(vonTag, bisTag)

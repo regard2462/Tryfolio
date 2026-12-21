@@ -8,8 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dividenden wiederanlegen (5.92): Nettobetrag nach Steuer ohne Ordergebuehr in Bruchstuecke derselben Aktie, Kurs
-// und Spread wie beim Sparplan, eigene Buchung, je Position abweichend von der Einstellung.
+// Reinvest dividends (5.92): net amount after tax without order fee into fractions of the same stock, price
+// and spread as in the savings plan, own booking, can differ from the setting per position.
 class Fassung592WiederanlageTest {
     private val tag = 86_400_000L
     private val kauf = 1_760_000_000_000L
@@ -38,21 +38,21 @@ class Fassung592WiederanlageTest {
         val a = Trading.bookDividends(vorher, dividende, jetzt, wiederanlageGlobal = true)
         val div = a.transactions.single { it.type == TxType.DIVIDEND }
         assertEquals(Trading.WIEDERANLAGE, div.via)
-        // 10 Stueck zu 2 € brutto, Abgeltungsteuer ohne Freistellungsauftrag
+        // 10 units at 2 € gross, flat withholding tax without tax allowance
         assertEquals(20.0, div.amount + div.tax, 1e-9)
         assertTrue(div.tax > 0)
         val b = Trading.dividendenWiederanlegen(a, kurse(), jetzt, Trading.Spread(stockBps = 20.0), global = true)
         val kaufBuchung = b.transactions.single { it.type == TxType.BUY && it.via == Trading.VIA_DIVIDENDE }
         assertEquals(Trading.wiederanlageId(div.id), kaufBuchung.id)
-        // Briefkurs wie beim Sparplan, keine Gebuehr
+        // Ask price as in the savings plan, no fee
         assertEquals(Pricing.ask(250.0, 20.0), kaufBuchung.price, 1e-9)
         assertEquals(0.0, kaufBuchung.fee, 0.0)
         assertEquals(div.amount / kaufBuchung.price, kaufBuchung.qty, 1e-9)
         assertTrue(b.transactions.none { it.type == TxType.FEE && it.ts == jetzt })
-        // Das Guthaben ist wieder wie vor der Dividende, die Position um die Bruchstuecke groesser
+        // The balance is again as before the dividend, the position larger by the fractions
         assertEquals(vorher.cash, b.cash, 1e-6)
         assertEquals(10.0 + kaufBuchung.qty, b.positions.single().qty, 1e-9)
-        // Ein zweiter Lauf legt nichts doppelt an
+        // A second run creates nothing twice
         assertEquals(b, Trading.dividendenWiederanlegen(b, kurse(), jetzt + 60_000L, Trading.Spread(), global = true))
     }
 
@@ -72,7 +72,7 @@ class Fassung592WiederanlageTest {
     @Test fun ohneFrischenKursWartetDieDividende() {
         val a = Trading.bookDividends(depot(), dividende, jetzt, wiederanlageGlobal = true)
         assertEquals(a, Trading.dividendenWiederanlegen(a, kurse(frisch = false), jetzt, Trading.Spread(), global = true))
-        // Spaeter mit frischem Kurs wird sie angelegt, nach der Frist nicht mehr
+        // Later with a fresh price it is invested, after the deadline no longer
         val spaeter = jetzt + 2 * tag
         val frisch = mapOf("SAP.DE" to Quote("SAP.DE", price = 240.0, updatedAt = spaeter))
         assertEquals(1, Trading.dividendenWiederanlegen(a, frisch, spaeter, Trading.Spread(), global = true).transactions.count { it.via == Trading.VIA_DIVIDENDE })
@@ -83,9 +83,9 @@ class Fassung592WiederanlageTest {
 
     @Test fun verkauftOderAusgeschaltetBleibtGuthaben() {
         val a = Trading.bookDividends(depot(), dividende, jetzt, wiederanlageGlobal = true)
-        // Inzwischen ausgeschaltet
+        // Switched off in the meantime
         assertEquals(a, Trading.dividendenWiederanlegen(a, kurse(), jetzt, Trading.Spread(), global = false))
-        // Position verkauft
+        // Position sold
         val verkauft = Trading.sell(a, "SAP.DE", 10.0, 250.0, now = jetzt - 1000L).account
         assertEquals(verkauft, Trading.dividendenWiederanlegen(verkauft, kurse(), jetzt, Trading.Spread(), global = true))
     }

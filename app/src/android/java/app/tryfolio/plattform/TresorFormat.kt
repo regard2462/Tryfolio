@@ -5,9 +5,9 @@ import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-// Aufbau einer Tresordatei: Laenge des Startwerts (1 Byte), Startwert, Chiffrat mit Pruefsumme. Der Eintragsname ist als
-// zusaetzlich authentifizierte Daten (AAD) an das Chiffrat gebunden, eine Datei laesst sich damit nicht unter einem anderen
-// Namen einspielen. Aeltere Dateien ohne AAD bleiben lesbar und werden beim Lesen neu geschrieben.
+// Layout of a vault file: length of the initial value (1 byte), initial value, ciphertext with authentication tag. The entry name is
+// bound to the ciphertext as additionally authenticated data (AAD), so a file cannot be imported under another
+// name. Older files without AAD stay readable and are rewritten when read.
 internal object TresorFormat {
     class Gelesen(val wert: String, val ohneAad: Boolean)
 

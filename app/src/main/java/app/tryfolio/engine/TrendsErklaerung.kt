@@ -1,18 +1,18 @@
 package app.tryfolio.engine
 
-// Erklaerung unter den Trends eines Werts (5.97): ein Teilsatz je sichtbarer Quelle, in der Reihenfolge der Zeilen.
-// Dazu, wann Hacker News erscheint.
+// Explanation under the trends of a security (5.97): one clause per visible source, in the order of the rows.
+// Plus when Hacker News appears.
 object TrendsErklaerung {
     enum class Teil { REDDIT, REDDIT_DEUTSCH, VERLAUF, BEITRAEGE, YAHOO, WIKIPEDIA, HACKER_NEWS, MASTODON, BLUESKY, NAMEN }
 
-    // Welche Zeilen der Trendskarte gerade Daten haben
+    // Which rows of the trends card currently have data
     data class Sichtbar(
         val redditApewisdom: Boolean = false, val redditDeutsch: Boolean = false, val redditBeitraege: Boolean = false,
         val yahoo: Boolean = false, val wikipedia: Boolean = false, val hackerNews: Boolean = false,
         val mastodon: Boolean = false, val bluesky: Boolean = false,
     )
 
-    // Nur die sichtbaren Teile, in der Reihenfolge der Zeilen auf der Karte
+    // Only the visible parts, in the order of the rows on the card
     fun teile(s: Sichtbar): List<Teil> = buildList {
         if (s.redditApewisdom) add(Teil.REDDIT)
         if (s.redditDeutsch) add(Teil.REDDIT_DEUTSCH)
@@ -26,18 +26,18 @@ object TrendsErklaerung {
         if (s.hackerNews || s.mastodon || s.bluesky) add(Teil.NAMEN)
     }
 
-    // Saetze je Teil, durch Leerzeichen verbunden; leere bleiben weg
+    // Sentences per part, joined by spaces; empty ones are left out
     fun text(teile: List<Teil>, satz: (Teil) -> String): String = teile.map(satz).filter { it.isNotBlank() }.joinToString(" ")
 
     val TECHNIK_SEKTOREN = setOf("Technology", "Communication Services")
     const val HN_MINDESTENS = 3
 
-    // Beitraege der letzten fuenf Wochen: diese Woche plus vier Wochen Schnitt zuvor
-    // Hacker News ist ein Forum ueber Technik; bei anderen Werten zaehlt es fast nur gleichnamige Woerter
+    // Posts of the last five weeks: this week plus four weeks' average before
+    // Hacker News is a forum about technology; for other securities it counts almost only words of the same name
     fun hackerNewsZeigen(sektor: String?, woche: Int, schnittVorher: Double): Boolean =
         sektor in TECHNIK_SEKTOREN && (woche + schnittVorher * 4) >= HN_MINDESTENS
 
-    // Auf der Boersengang-Seite nur bei KI- und Software-Firmen
+    // On the IPO page only for AI and software companies
     fun hackerNewsBeiIpo(branche: IpoBewertung.Branche?): Boolean =
         branche == IpoBewertung.Branche.KI || branche == IpoBewertung.Branche.SOFTWARE
 }

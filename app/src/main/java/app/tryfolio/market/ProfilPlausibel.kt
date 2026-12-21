@@ -4,27 +4,27 @@ import app.tryfolio.engine.Runde14z
 import app.tryfolio.engine.Runde16
 import app.tryfolio.engine.Runde20
 
-// Plausibilitaetsregel der Je-Aktie-Zahlen (Gewinn der letzten zwoelf Monate mehr als 2,4 mal ueber der Erwartung
-// und KGV unter 5, siehe Runde13b) fuer jedes Profil, auch fuer ein von frueher gemerktes: es hat die Pruefung beim Abruf noch nicht
-// gekannt oder die Erwartung kam erst mit dem Kurs. Wertpapierseite, Bewertung, Waage und Kennzahlen lesen dasselbe bereinigte Profil,
-// so steht aus unplausiblen Zahlen weder ein KGV noch ein fairer Wert noch ein Urteil da.
-// Zweite Regel ohne Schaetzungen (Runde16): Gewinn je Aktie mal Aktienzahl gegen den Nettogewinn, Buchwert je Aktie
-// mal Aktienzahl gegen das Eigenkapital. KGV und KBV werden dann aus den Gesamtgroessen gerechnet oder bleiben leer.
+// Plausibility rule of the per-share figures (earnings of the last twelve months more than 2.4 times above the estimate
+// and P/E under 5, see Runde13b) for every profile, including one remembered from earlier: it did not yet know the check at fetch time,
+// or the estimate only came with the quote. Security page, valuation, Waage and metrics read the same cleaned profile,
+// so implausible figures yield neither a P/E nor a fair value nor a verdict.
+// Second rule without estimates (Runde16): EPS times share count against net profit, book value per share
+// times share count against equity. P/E and P/B are then computed from the totals or stay empty.
 object ProfilPlausibel {
 
-    // [0.90] Die letzten vier Quartale, nur wenn jedes einen Gewinn hat: ein Quartal mit Gewinn 0 meldet die Quelle, wenn es fehlt (BASF 3. Quartal
-    // 2026), es ist kein Gewinn von null. Dann gilt der Jahreswert statt einer zu kleinen Summe.
+    // [0.90] The last four quarters, only if each has earnings: the source reports a quarter with earnings 0 when it is missing (BASF Q3
+    // 2026), it is not earnings of zero. Then the annual value applies instead of a sum that is too small.
     fun vierQuartale(p: MarketApi.Profile): List<MarketApi.FinPeriod>? =
         p.quarterly.takeLast(4).takeIf { q -> q.size == 4 && q.all { it.earnings != 0.0 && it.earnings.isFinite() } }
 
-    // Nettogewinn der letzten zwoelf Monate: Summe der letzten vier Quartale (alle mit Gewinn), sonst das letzte Geschaeftsjahr
+    // Net profit of the last twelve months: sum of the last four quarters (all with earnings), otherwise the last fiscal year
     fun nettogewinn(p: MarketApi.Profile): Double {
         val q = vierQuartale(p)
         return if (q != null) q.sumOf { it.earnings } else p.netIncome
     }
 
-    // erwartetKurs: erwarteter Gewinn je Aktie aus dem Kursabruf (epsForward), 0 oder null ohne
-    // kurs, boersenwert, handelsWaehrung: aus dem Kursabruf; ohne Handelswaehrung entfaellt die zweite Regel
+    // erwartetKurs: expected EPS from the quote fetch (epsForward), 0 or null without
+    // kurs, boersenwert, handelsWaehrung: from the quote fetch; without trading currency the second rule is skipped
     fun bereinigt(
         p: MarketApi.Profile, erwartetKurs: Double? = null,
         kurs: Double? = null, boersenwert: Double? = null, handelsWaehrung: String? = null, aktie: Boolean = false,
@@ -33,15 +33,15 @@ object ProfilPlausibel {
         abgeglichen(jeAktieBereinigt(bilanzEinheit(aktienGesamt(p, kurs, boersenwert, handelsWaehrung), boersenwert, handelsWaehrung), erwartetKurs, kurs, boersenwert, handelsWaehrung, aktie), kurs, boersenwert, handelsWaehrung, kgvKurs),
     )
 
-    // Zeigt die Umsatzreihe einen Sprung von mehr als dem 2,2-fachen von einem Jahr zum nächsten, hat die Quelle vermutlich
-    // Konzern- und Einzelabschluss gemischt (Toyota: 37, 18, 18, 51 Billionen Yen statt 37, 45, 48, 51).
+    // If the revenue series shows a jump of more than 2.2 times from one year to the next, the source has probably
+    // mixed consolidated and single-entity statements (Toyota: 37, 18, 18, 51 trillion yen instead of 37, 45, 48, 51).
     fun umsatzSprung(p: MarketApi.Profile): Boolean =
         p.yearly.map { it.revenue }.filter { it > 0.0 }.zipWithNext().any { (a, b) -> b / a > 2.2 || a / b > 2.2 }
 
-    // Umsatz und Nettogewinn je Geschäftsjahr aus den Jahresabschlüssen (ws/fundamentals-timeseries). Der Umsatz ersetzt den Wert des
-    // Diagramms der Quelle ab einer Abweichung von einem Fünftel (das Diagramm mischt mitunter Konzern- und Einzelabschluss). Der
-    // Nettogewinn gilt ab einem Prozent Abweichung aus dem Jahresabschluss, damit Seite und Bericht dieselbe Zahl und dasselbe
-    // Wachstum nennen. Ein fehlender Gewinn des Diagramms wird aus dem Abschluss ergänzt.
+    // Revenue and net profit per fiscal year from the annual statements (ws/fundamentals-timeseries). The revenue replaces the value of the
+    // source's chart from a deviation of one fifth (the chart sometimes mixes consolidated and single-entity statements). The
+    // net profit is taken from the annual statement from a deviation of one percent, so that page and report state the same number and the same
+    // growth. A profit missing in the chart is filled in from the statement.
     fun jahreAbgeglichen(p0: MarketApi.Profile, jahre: List<app.tryfolio.engine.Qualitaet.Jahr>?): MarketApi.Profile {
         val p = luckenGefuellt(p0, jahre)
         if (jahre.isNullOrEmpty() || p.yearly.isEmpty()) return p
@@ -59,8 +59,8 @@ object ProfilPlausibel {
         return if (geaendert) p.copy(yearly = neu) else p
     }
 
-    // [0.90] Fuehrt die Quelle Umsatz oder EBITDA der letzten zwoelf Monate leer (Yahoo am 15.12.2026), gelten Umsatz und EBIT plus Abschreibungen des
-    // letzten Abschlusses (nur in derselben Waehrung). Ohne beide Angaben bleibt es leer, nie null als Wert.
+    // [0.90] If the source carries revenue or EBITDA of the last twelve months empty (Yahoo on 15.12.2026), revenue and EBIT plus depreciation and
+    // amortization of the last statement apply (only in the same currency). Without both figures it stays empty, never zero as a value.
     internal fun luckenGefuellt(p: MarketApi.Profile, jahre: List<app.tryfolio.engine.Qualitaet.Jahr>?): MarketApi.Profile {
         val l = jahre?.maxByOrNull { it.ende } ?: return p
         if (p.financialCurrency.isNotBlank() && l.waehrung.isNotBlank() && p.financialCurrency != l.waehrung) return p
@@ -74,11 +74,11 @@ object ProfilPlausibel {
         return r
     }
 
-    // Firmen mit mehreren Gattungen (A- und B-Aktien): zaehlt die Quelle nur eine, gilt Boersenwert durch Kurs als Gesamtzahl. Wirkt auch auf ein
-    // von frueher gemerktes Profil. Ohne verlaessliche Gesamtzahl bleibt die Zahl und das Profil merkt, dass sie nur eine Gattung zaehlt.
+    // Companies with several share classes (A and B shares): if the source counts only one, market cap divided by price is taken as the total count.
+    // Also applies to a profile remembered from earlier. Without a reliable total count the number stays and the profile notes that it counts only one class.
     private fun aktienGesamt(p: MarketApi.Profile, kurs: Double?, boersenwert: Double?, handelsWaehrung: String?): MarketApi.Profile {
         val s = p.mehr.aktien
-        // Ein beim Abruf erkannter Hinweis bleibt: dort lagen zwei Wege zur Gesamtzahl vor, die sich widersprachen
+        // A note detected at fetch time stays: there two ways to the total count were available that contradicted each other
         if (!(s > 0.0) || p.mehr.aktienNurGattung) return p
         val k = kurs?.takeIf { it > 0.0 }?.let { Runde16.kursInHauptwaehrung(it, handelsWaehrung) }
         val schein = app.tryfolio.engine.Aktienzahl.hinterlegung(p.longName + " " + p.shortName, p.country, handelsWaehrung)
@@ -87,9 +87,9 @@ object ProfilPlausibel {
         return p.copy(mehr = p.mehr.copy(aktien = z.aktien))
     }
 
-    // Bilanzsumme und Posten des Profils in Millionen oder Tausend statt Einheiten: wie in Qualitaet.einheitBereinigt auf die
-    // Einheit des Umsatzes gebracht, sonst (kein Faktor passt) ohne Bilanzsumme, Verbindlichkeiten und Eigenkapital. Der Boersenwert zaehlt nur,
-    // wenn Handels- und Berichtswaehrung dieselbe sind.
+    // Total assets and items of the profile in millions or thousands instead of units: brought to the unit of the revenue as in
+    // Qualitaet.einheitBereinigt, otherwise (no factor fits) without total assets, liabilities and equity. The market cap counts only
+    // if trading and reporting currency are the same.
     private fun bilanzEinheit(p: MarketApi.Profile, boersenwert: Double?, handelsWaehrung: String?): MarketApi.Profile {
         if (!(p.totalAssets > 0.0)) return p
         val umsatz = p.revenue.takeIf { it > 0.0 } ?: p.yearly.lastOrNull()?.revenue?.takeIf { it > 0.0 }
@@ -105,8 +105,8 @@ object ProfilPlausibel {
         )
     }
 
-    // Gesamtgroessen gehen vor: KGV, Gewinn je Aktie und Nettomarge, die den Betraegen daneben widersprechen (Runde20.abgleich),
-    // werden aus Boersenwert, Nettogewinn, Aktienzahl und Umsatz gerechnet. Modelle, Urteil und Anzeige lesen dasselbe bereinigte Profil.
+    // Totals take precedence: P/E, EPS and net margin that contradict the amounts next to them (Runde20.abgleich)
+    // are computed from market cap, net profit, share count and revenue. Models, verdict and display read the same cleaned profile.
     private fun abgeglichen(p: MarketApi.Profile, kurs: Double?, boersenwert: Double?, handelsWaehrung: String?, kgvKurs: Double?): MarketApi.Profile {
         val q = vierQuartale(p) ?: emptyList()
         val vier = q.size == 4
@@ -131,8 +131,8 @@ object ProfilPlausibel {
         return r
     }
 
-    // Ein EBITDA ueber dem Bruttogewinn (aus dem Abschluss, sonst Umsatz mal Bruttomarge) entfaellt samt EBITDA-Marge; Wertpapierseite,
-    // Finanzblatt, Stabilitaet und Kennzahlen lesen dasselbe bereinigte Profil
+    // An EBITDA above gross profit (from the statement, otherwise revenue times gross margin) is dropped together with the EBITDA margin; security page,
+    // financial sheet, stability and metrics read the same cleaned profile
     private fun ebitdaBereinigt(p: MarketApi.Profile): MarketApi.Profile {
         val umsatz = p.revenue.takeIf { it > 0.0 } ?: p.yearly.lastOrNull()?.revenue
         val brutto = p.yearly.lastOrNull()?.grossProfit
@@ -162,9 +162,9 @@ object ProfilPlausibel {
             nettogewinn = nettogewinn(p), eigenkapital = p.equity, waehrungGleich = gleich,
             kgvRechnen = boersenwert != null && boersenwert > 0.0,
         )
-        // Fehlt der Gewinn je Aktie (die Quelle oder die erste Pruefung beim Abruf hat ihn geleert), zeigt die Seite
-        // auch kein KGV, kein Modell mit Gewinn je Aktie und kein Urteil. Ein KGV aus dem Kursabruf zaehlt dann ebenfalls nicht: gesperrt
-        // gilt es als leer (kgvSperre in AppState). Die Pruefung gilt bei jedem Anzeigen, auch fuer ein von frueher gemerktes Profil.
+        // If EPS is missing (the source or the first check at fetch time emptied it), the page also shows
+        // no P/E, no model with EPS and no verdict. A P/E from the quote fetch then does not count either: blocked,
+        // it counts as empty (kgvSperre in AppState). The check applies on every display, including for a profile remembered from earlier.
         if (!alt && !neu.unbrauchbar) {
             return if (Runde20.epsFehlt(p.eps, aktie) && !p.jeAktieGesperrt) {
                 p.copy(trailingPe = 0.0, mehr = p.mehr.copy(peg = 0.0), jeAktieGesperrt = true)

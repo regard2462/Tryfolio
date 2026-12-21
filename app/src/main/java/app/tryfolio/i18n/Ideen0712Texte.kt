@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 07.12.2026 (0.88): Kreditspreads nach Ratingklasse, Konvexitaet und G-Spread im Anleihenblatt, Zinskurven von
-// Schweden und Brasilien, DVOL im Krypto-Hintergrund. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of 07.12.2026 (0.88): credit spreads by rating class, convexity and G-spread in the bond sheet, yield curves of
+// Sweden and Brazil, DVOL in the crypto background. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Ideen0712Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,7 +17,7 @@ internal object Ideen0712Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Fruehwarnung: Aufschlag je Ratingklasse im aufgeklappten Hochzins-Spread
+        // Early warning: premium per rating class in the expanded high-yield spread
         "kr.aaa" to "Anleihen AAA",
         "kr.bbb" to "Anleihen BBB",
         "kr.hy" to "Hochzins gesamt",
@@ -26,7 +26,7 @@ internal object Ideen0712Texte {
         "kr.info.bbb" to "Zinsaufschlag für Unternehmen der untersten Anlagestufe (BBB, Investment Grade). Steigt er, zweifeln Geldgeber auch an soliden Firmen. Fällt eine Anleihe unter BBB, zählt sie zum Hochzins.",
         "kr.info.hy" to "Zinsaufschlag für Unternehmen mit Rating BB und tiefer. Das ist der Wert, nach dem die Ampel des Hochzins-Spreads steht.",
         "kr.info.ccc" to "Zinsaufschlag für Unternehmen mit Rating CCC und tiefer, kurz vor dem Zahlungsausfall. Er reagiert am stärksten und zeigt zuerst, wenn Geldgeber Risiko meiden.",
-        // Anleihenblatt: Antippen der Kennzahl
+        // Bond sheet: tapping the metric
         "an.konvex" to "Konvexität",
         "an.konvexEinheit" to "{0} Jahre²",
         "an.konvexInfo" to "Zeigt, wie sich die Duration ändert, wenn die Rendite sich ändert. Je höher der Wert, desto besser ist der Kurs gestellt: Fällt die Rendite, steigt der Kurs stärker, steigt sie, fällt er weniger, als die Duration allein erwarten lässt.\n\nNäherung: Kursänderung in Prozent gleich minus Duration mal Renditeänderung plus die Hälfte der Konvexität mal Renditeänderung im Quadrat. Die Renditeänderung steht als Dezimalzahl (1 Prozentpunkt gleich 0,01).",
@@ -41,13 +41,13 @@ internal object Ideen0712Texte {
         "an.kurve.CA" to "kanadische Staatsanleihen",
         "an.kurve.JP" to "japanische Staatsanleihen",
         "an.kurve.NO" to "norwegische Staatsanleihen",
-        // Marktkurven: Schweden und Brasilien
+        // Market curves: Sweden and Brazil
         "mk.schweden" to "Schweden",
         "mk.brasilien" to "Brasilien",
         "mk.brasilienHinweis" to "Kaufsätze der Prefixado-Titel des Tesouro Direto, zwischen den Fälligkeiten linear auf volle Jahre gerechnet.",
         "mk.quelleRiksbank" to "Sveriges Riksbank",
         "mk.quelleTesouro" to "Tesouro Nacional",
-        // Krypto: DVOL
+        // Crypto: DVOL
         "dv.label" to "Erwartete Schwankung (DVOL)",
         "dv.wert" to "{0} p. a.",
         "dv.hint" to "Realisiert, 30 Tage: {0}",

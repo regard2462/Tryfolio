@@ -1,9 +1,9 @@
 package app.tryfolio.engine
 
-// Squeeze (0.78): Die Bollinger-Baender (20, 2) liegen innerhalb des Keltner-Kanals (EMA 20 mit 1,5 mal ATR 20). Die
-// Schwankung ist dann ungewoehnlich klein. Das Signal faellt an der ersten Kerze, an der die Baender den Kanal wieder
-// verlassen, in Richtung des Momentums. Momentum: Abstand des Schlusskurses zur Mitte aus Donchian-Mitte und
-// Durchschnitt der letzten n Kerzen, geglaettet als Endwert der Regressionsgeraden ueber n Kerzen.
+// Squeeze (0.78): the Bollinger bands (20, 2) lie within the Keltner channel (EMA 20 with 1.5 times ATR 20). The
+// volatility is then unusually small. The signal fires at the first candle at which the bands leave the channel
+// again, in the direction of momentum. Momentum: distance of the close from the midpoint of the Donchian middle and
+// the average of the last n candles, smoothed as the end value of the regression line over n candles.
 object Squeeze {
 
     const val ART = "squeeze"
@@ -11,10 +11,10 @@ object Squeeze {
     const val BB_K = 2.0
     const val KELTNER_K = 1.5
 
-    // eng: Baender im Kanal (null, solange Werte fehlen). momentum je Kerze (null am Anfang).
+    // eng: bands inside the channel (null as long as values are missing). momentum per candle (null at the start).
     class Reihe(val eng: List<Boolean?>, val momentum: List<Double?>)
 
-    // Austritt aus der engen Phase an der Kerze index, auf: Momentum ueber null.
+    // Exit from the tight phase at candle index, auf: momentum above zero.
     data class Signal(val index: Int, val auf: Boolean)
 
     fun rechnen(hoch: List<Double>, tief: List<Double>, schluss: List<Double>, n: Int = N): Reihe {
@@ -33,7 +33,7 @@ object Squeeze {
                 schluss[i] - ((oben + unten) / 2 + m) / 2
             }
         }
-        // Endwert der Regressionsgeraden ueber die letzten n Abstaende
+        // End value of the regression line over the last n distances
         val xm = (n - 1) / 2.0
         val sxx = (0 until n).sumOf { (it - xm) * (it - xm) }
         val momentum = schluss.indices.map { i ->
@@ -49,7 +49,7 @@ object Squeeze {
         return Reihe(eng, momentum)
     }
 
-    // Alle Austritte: Vorkerze eng, diese nicht mehr; ohne Momentum oder bei Momentum null kein Signal.
+    // All exits: previous candle tight, this one no longer; without momentum or with momentum zero no signal.
     fun signale(r: Reihe): List<Signal> {
         val aus = ArrayList<Signal>()
         for (i in 1 until r.eng.size) {
@@ -61,12 +61,12 @@ object Squeeze {
         return aus
     }
 
-    // Wie viele Kerzen ein Austritt zurueckliegen darf, damit er als Signal zaehlt.
+    // How many candles an exit may lie back and still count as a signal.
     const val FENSTER = 10
 
-    // Deutung zur letzten Kerze: „eng“ (stufe 0, wert = Kerzen in der engen Phase), „auf“ oder „ab“ nach einem Austritt
-    // in den letzten FENSTER Kerzen (stufe 1 oder -1, wert = Kerzen seit dem Austritt), sonst „offen“ (stufe 0, wert =
-    // Momentum). Null, solange die Reihe zu kurz ist.
+    // Interpretation of the last candle: „eng“ (stufe 0, wert = candles in the tight phase), „auf“ or „ab“ after an exit
+    // in the last FENSTER candles (stufe 1 or -1, wert = candles since the exit), otherwise „offen“ (stufe 0, wert =
+    // momentum). Null as long as the series is too short.
     fun deutung(r: Reihe): Indikatoren.Deutung? {
         val ende = r.eng.size - 1
         val jetzt = r.eng.lastOrNull() ?: return null
@@ -81,6 +81,6 @@ object Squeeze {
         return Indikatoren.Deutung(ART, if (s.auf) 1 else -1, if (s.auf) "auf" else "ab", (ende - s.index).toDouble())
     }
 
-    // Linien fuer den erweiterten Chart: das Momentum als Balken und ein Punkt auf der Nulllinie je Kerze der engen Phase.
+    // Lines for the extended chart: momentum as bars and a dot on the zero line per candle of the tight phase.
     fun punkte(r: Reihe): List<Double?> = r.eng.map { if (it == true) 0.0 else null }
 }

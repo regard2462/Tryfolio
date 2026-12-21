@@ -25,7 +25,7 @@ import app.tryfolio.i18n.S
 import app.tryfolio.plattform.Widgets
 import kotlinx.coroutines.launch
 
-// Widgets fuer den Startbildschirm: Erklaerung der Widgets und die Watchlist-Auswahl des Widgets „Werte“.
+// Home screen widgets: explanation of the widgets and the watchlist selection of the „Werte“ widget.
 @Composable
 fun WidgetsScreen(state: AppState, onBack: () -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
@@ -46,7 +46,7 @@ fun WidgetsScreen(state: AppState, onBack: () -> Unit) {
         if (Widgets.verfuegbar) HinweisInfo(S.widgetsText)
         else AufklappText(S.widgetsNurAndroid, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         if (Widgets.verfuegbar) {
-            // Alle Kategorien zum Anlegen; ein Tipp fragt den Startbildschirm, ohne Unterstuetzung steht der Weg in der Meldung
+            // All categories to add; a tap asks the home screen, without support the way to do it is stated in the message
             SectionHeader(S.widgetsHinzufuegen)
             app.tryfolio.data.WidgetKarten.ANLEGBAR.forEach { art ->
                 NavRow(app.tryfolio.data.WidgetKarten.titel(art), "") { state.alsKategorieWidget(art) }
@@ -59,7 +59,7 @@ fun WidgetsScreen(state: AppState, onBack: () -> Unit) {
                     NamenText(kurzName(s, quotes[s]?.name.orEmpty()), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            // Hinweis zur Akku-Optimierung mit Sprung in die App-Einstellungen des Systems
+            // Note on battery optimization with a jump to the system's app settings
             HinweisInfo(S.widgetsAkku)
             Text(
                 S.widgetsAkkuOeffnen, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,

@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-// Fassung 5.94: Warnung bei gestiegenen laufenden Fondskosten.
+// Version 5.94: warning on increased ongoing fund costs.
 class Fassung594TerTest {
 
     private val tag = 86_400_000L
@@ -13,12 +13,12 @@ class Fassung594TerTest {
     @Test fun abgleichMerktNurEchteAenderungen() {
         val a = DepotCheck.terAbgleich(null, 0.20, 0L)
         assertEquals(DepotCheck.TerStand(0.20, 0L), a)
-        // Rundungsrauschen bleibt unbeachtet
+        // Rounding noise stays ignored
         assertSame(a, DepotCheck.terAbgleich(a, 0.203, tag))
         val b = DepotCheck.terAbgleich(a, 0.25, 10 * tag)
         assertEquals(DepotCheck.TerStand(0.25, 10 * tag, 0.20), b)
         assertEquals(0.20, DepotCheck.terGestiegen(b, 20 * tag)!!, 0.0)
-        // Nach einem Jahr oder bei einer Senkung keine Warnung
+        // After one year or on a reduction no warning
         assertNull(DepotCheck.terGestiegen(b, 400 * tag))
         assertNull(DepotCheck.terGestiegen(DepotCheck.terAbgleich(b, 0.15, 30 * tag), 31 * tag))
     }

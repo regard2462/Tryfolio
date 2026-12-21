@@ -43,8 +43,8 @@ import app.tryfolio.engine.Taetigkeit
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 
-// [Globus Depot 0.70] Bereich unter dem Globus der Ebene Mein Depot: Schalter fuer ETFs, Zuordnung der Aktien zu Laendern
-// und die Bilanz der Streuung. [0.73] Das Land je Aktie laesst sich selbst festlegen (wahl: Symbol zu Laenderkuerzel).
+// [Globus Depot 0.70] Area below the globe of the My portfolio layer: switch for ETFs, assignment of stocks to countries
+// and the balance of diversification. [0.73] The country per stock can be set by the user (wahl: symbol to country code).
 @Composable
 internal fun DepotStreuungBereich(
     etfEin: Boolean, onEtf: (Boolean) -> Unit, bilanz: DepotStreuung.Bilanz?, unzuordenbar: Double,
@@ -59,7 +59,7 @@ internal fun DepotStreuungBereich(
     Column(Modifier.fillMaxWidth()) {
         ToggleRow(S.globusDepotEtfs, etfEin, S.globusDepotEtfsInfo, onEtf)
         val aktien = positionen.filter { Symbols.typeOf(it.position.symbol) == AssetType.STOCK }.distinctBy { it.position.symbol }.sortedByDescending { it.value }
-        // Zuerst Werte, deren Sitz vom Land der Zaehlung abweicht oder die selbst festgelegt sind; alle Aktien auf Wunsch
+        // First securities whose domicile differs from the country of the count or which are set by the user; all stocks on request
         val auffaellig = aktien.filter { herkunft[it.position.symbol]?.let { h -> h.abweichend || h.weltweit } == true || it.position.symbol in wahl }
         val sichtbar = if (alle) aktien else auffaellig
         if (aktien.isNotEmpty()) {
@@ -102,7 +102,7 @@ internal fun DepotStreuungBereich(
     }
 }
 
-// Liste der Laender mit Suchfeld; oben "Automatisch zuordnen". onWahl: Kuerzel (null = automatisch) und ob etwas gewaehlt wurde.
+// List of countries with search field; at the top "Automatisch zuordnen" (Assign automatically). onWahl: code (null = automatic) and whether something was chosen.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LandWahl(titel: String, karte: GlobusKarte?, aktuell: String?, onWahl: (String?, Boolean) -> Unit) {
@@ -152,7 +152,7 @@ private fun Bilanz(b: DepotStreuung.Bilanz, unzuordenbar: Double, name: (String?
     Column(Modifier.fillMaxWidth()) {
         Text(S.globusBilanzTitel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 2.dp))
         KeyValueRow(S.globusBilanzLaender, b.laender.toString())
-        // Der Name steht in der Bezeichnung, wenn er kurz ist; sonst im Infotext. Der Prozentwert bleibt allein in der Zeile.
+        // The name is in the label if it is short; otherwise in the info text. The percentage stays alone on the line.
         fun mitName(label: String, land: String?): String = name(land).let { n -> if (n.length in 1..14) "$label ($n)" else label }
         KeyValueRow(mitName(S.globusBilanzGroesstes, b.groesstes.first), Fmt.pct(b.groesstes.second * 100, 0), onClick = { info = S.globusBilanzGroesstes to name(b.groesstes.first) })
         KeyValueRow(mitName(S.globusBilanzHeim, b.heim), Fmt.pct(b.heimAnteil * 100, 0), onClick = { info = S.globusBilanzHeim to name(b.heim) })
@@ -161,7 +161,7 @@ private fun Bilanz(b: DepotStreuung.Bilanz, unzuordenbar: Double, name: (String?
             S.globusBilanzEffektiv(Fmt.num(b.effektiv, 1)), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
         )
-        // Industrie gegen Schwellenlaender: ein Balken, Strich beim Weltanteil
+        // Industrialized versus emerging countries: one bar, stroke at the world share
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Balken(b.industrie, b.weltIndustrie, AnteilsFarben.folge(0), Modifier.fillMaxWidth().height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -169,7 +169,7 @@ private fun Bilanz(b: DepotStreuung.Bilanz, unzuordenbar: Double, name: (String?
                 Text(S.globusBilanzSchwellen + " " + Fmt.pct((1 - b.industrie) * 100, 0), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
             }
         }
-        // Regionen und die groessten Laender als Balken mit Strich fuer den Weltindex
+        // Regions and the largest countries as bars with a stroke for the world index
         for ((r, a) in b.regionen.entries.sortedByDescending { it.value }) {
             BalkenZeile(S.globusBilanzRegion(r), a, b.weltRegionen[r] ?: 0.0, AnteilsFarben.region(r))
         }
@@ -188,7 +188,7 @@ private fun Bilanz(b: DepotStreuung.Bilanz, unzuordenbar: Double, name: (String?
     }
 }
 
-// Beschriftung links, Balken in der Mitte, Prozent rechts
+// Label on the left, bar in the middle, percent on the right
 @Composable
 private fun BalkenZeile(titel: String, anteil: Double, welt: Double, farbe: Color) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {

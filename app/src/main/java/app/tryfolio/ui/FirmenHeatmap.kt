@@ -48,8 +48,8 @@ import app.tryfolio.i18n.DiagrammTexte
 import app.tryfolio.i18n.Runde7Texte
 import app.tryfolio.i18n.S
 
-// Eine Firma der Unternehmens-Heatmap. kuerzel: Boersenkuerzel oder null (dann steht nur der Name, wo er ganz passt);
-// name: voller Name, nie gekuerzt; kgv: null ohne Angabe oder bei Verlust.
+// A company of the company heatmap. kuerzel: exchange ticker or null (then only the name is shown where it fits completely);
+// name: full name, never truncated; kgv: null without a value or with a loss.
 internal class FirmaKachel(val kuerzel: String?, val name: String, val wert: Double, val aenderung: Double?, val kgv: Double?, val onClick: (() -> Unit)?)
 
 private const val FIRMEN_VOLL = 3.0
@@ -58,10 +58,10 @@ private val FIRMEN_STUFEN = listOf(1f, 1.5f, 2f, 3f, 4f, 6f, 8f)
 
 private class FirmenText(val titel: TextLayoutResult?, val prozent: TextLayoutResult?, val kgv: TextLayoutResult?)
 
-// Unternehmens-Heatmap eines Landes: Flaeche nach Boersenwert, Farbe nach Tagesaenderung (Gewinn und Verlust ueber
-// LocalSignal). In jeder Kachel steht der volle Name, wo er ganz hineinpasst, sonst das Kuerzel, sonst nichts; darunter die
-// Aenderung und das KGV, je nur ganz. Zwei Finger vergroessern und verschieben (am Rechner das Mausrad mit Strg), ein
-// Doppeltipp setzt zurueck, ein Tipp oeffnet das Papier. Ein Finger bei Zoom 1 rollt weiter die Seite.
+// Company heatmap of a country: area by market value, color by daily change (gain and loss via
+// LocalSignal). Each tile shows the full name where it fits completely, otherwise the ticker, otherwise nothing; below it the
+// change and the P/E, each only complete. Two fingers zoom and pan (on a computer the mouse wheel with Ctrl), a
+// double tap resets, a tap opens the security. One finger at zoom 1 keeps scrolling the page.
 @Composable
 internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaecheText: String? = null) {
     if (kacheln.size < 2) return
@@ -70,7 +70,7 @@ internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaec
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
     val beschreibung = kacheln.joinToString(", ") { it.name }
-    // Der Zoom haengt an den gezeigten Firmen, nicht an ihren Kursen
+    // The zoom depends on the companies shown, not on their prices
     val schluessel = remember(kacheln) { kacheln.map { it.name } }
     val kz = remember(schluessel) { KartenZoom() }
     androidx.compose.foundation.layout.Column {
@@ -82,11 +82,11 @@ internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaec
         val prozentStil = TextStyle(fontSize = 11.sp)
         val stufe = HeatmapZoomLage.stufe(kz.zoom, FIRMEN_STUFEN)
         val innen = with(dichte) { 8.dp.toPx() }
-        // Beschriftung je Zoomstufe: Beim Vergroessern bekommen kleine Kacheln ihre Zeilen, sobald sie ganz hineinpassen
+        // Labels per zoom level: when zooming in, small tiles get their lines as soon as they fit completely
         val texte = remember(kacheln, rechtecke, stufe, dichte) {
             fun zeile(stil: TextStyle, t: String) = messer.measure(t, stil, maxLines = 1, softWrap = false)
             fun masz(l: TextLayoutResult) = HeatmapBeschriftung.Text(l.size.width.toFloat(), l.size.height.toFloat())
-            // [0.84] Passt nichts in normaler Schrift, wird die Schrift in zwei Stufen kleiner, damit mehr Kacheln einen Namen tragen (Wunsch 29.11.)
+            // [0.84] If nothing fits in normal font, the font is reduced in two steps so that more tiles carry a name (request 29.11.)
             val skalen = listOf(1f, 0.82f, 0.68f)
             val bezuege = skalen.map { s ->
                 zeile(titelStil.copy(fontSize = titelStil.fontSize * s), HeatmapBeschriftung.BEZUG_KUERZEL).size.width.toFloat() to
@@ -102,7 +102,7 @@ internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaec
                     val ts = titelStil.copy(fontSize = titelStil.fontSize * s)
                     val nb = namensBlock.copy(fontSize = namensBlock.fontSize * s, lineHeight = namensBlock.lineHeight * s)
                     val ps = prozentStil.copy(fontSize = prozentStil.fontSize * s)
-                    // Voller Name auf hoechstens drei Zeilen, kein Wort getrennt, nichts abgeschnitten
+                    // Full name on at most three lines, no word split, nothing cut off
                     val name = messer.measure(k.name, nb, maxLines = 3, constraints = Constraints(maxWidth = platz))
                         .takeIf { l -> !l.hasVisualOverflow && k.name.split(' ').filter { it.isNotBlank() }.all { zeile(ts, it).size.width <= platz } }
                     val kuerzel = k.kuerzel?.takeIf { it.isNotBlank() }?.let { zeile(ts, it) }
@@ -125,7 +125,7 @@ internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaec
         val aktuell by rememberUpdatedState(kacheln)
         Canvas(
             Modifier.fillMaxSize().kartenZoom(kz, FIRMEN_MAX_ZOOM)
-                // Der Doppeltipp zaehlt nur vergroessert; sonst oeffnet der Tipp ohne Wartezeit
+                // The double tap only counts when zoomed in; otherwise the tap opens without delay
                 .pointerInput(rechtecke, vergroessert) {
                     detectTapGestures(onDoubleTap = if (vergroessert) ({ kz.zurueck() }) else null) { p ->
                         val i = rechtecke.indexOfFirst { r -> r.w > 0f && (p.x to p.y) in lage(r) }
@@ -159,7 +159,7 @@ internal fun FirmenTreemap(kacheln: List<FirmaKachel>, hoehe: Dp = 220.dp, flaec
             ) { Text(S.heatmapZoomZurueck, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
         }
     }
-    // Legende (seit 0.81, fuer jede Heatmap dieser Art): Flaeche, Farbe mit Skala und Bezug auf heute
+    // Legend (since 0.81, for every heatmap of this kind): area, color with scale and reference to today
     val prozent = Fmt.num(FIRMEN_VOLL, 0) + " %"
     LegendeLeiste(
         listOf(

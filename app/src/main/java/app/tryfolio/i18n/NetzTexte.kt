@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Verflechtungen (Karte "Verflechtungen", Vollbildansicht des Netzes, Kernaussagen), 0.79.
-// Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte. Deutsch und Englisch (US).
+// Texts of the interconnections (card "Verflechtungen", full-screen view of the network, key statements), 0.79.
+// One key per text, placeholders {0}, {1} for values. German and English (US).
 internal object NetzTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -12,8 +12,8 @@ internal object NetzTexte {
         return t
     }
 
-    // Erzeugte Quellennamen liegen deutsch in den Kanten (auch im Zwischenspeicher). Zur Anzeige in Englisch zurueck auf die
-    // Vorlage schliessen; unbekannte Namen (gepflegte Quellen tragen nameEn) bleiben unveraendert.
+    // Generated source names are stored in German in the edges (also in the cache). For display in English, map back to the
+    // template; unknown names (maintained sources carry nameEn) remain unchanged.
     private val QUELLEN_VORLAGEN = listOf(
         "quelle.sec.bericht", "quelle.sec.ex21", "quelle.sec.13", "quelle.gleif.satz", "quelle.wikidata.satz", "quelle.sec.wettbewerb",
         "quelle.sec.form4", "quelle.usaspending", "basis.quelle.katalog", "basis.quelle.13f", "basis.quelle.etf",
@@ -39,15 +39,15 @@ internal object NetzTexte {
         return name
     }
 
-    // In der Sprache der App
+    // In the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Einzahl oder Mehrzahl: Schluessel mit Endung .1 bei genau einem Eintrag, sonst .n
+    // Singular or plural: key with suffix .1 for exactly one entry, otherwise .n
     fun zahl(deutsch: Boolean, key: String, n: Int): String = text(deutsch, key + (if (n == 1) ".1" else ".n"), listOf(n.toString()))
 
     fun zahl(key: String, n: Int): String = zahl(I18n.lang == Lang.DE, key, n)
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

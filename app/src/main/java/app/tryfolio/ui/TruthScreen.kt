@@ -40,9 +40,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Truth-Social-Beitraege aus dem Archiv Trump's Truth (trumpstruth.org, Defending Democracy Together), ohne Anmeldung
-// und ohne Abruf bei Truth Social. Die neuesten 100 Beitraege, weitere auf Anfrage. Ein Tipp oeffnet den Beitrag im
-// Archiv. Bilder kommen aus dem Speicher des Archivs, Videos nur als Hinweis.
+// Truth Social posts from the archive Trump's Truth (trumpstruth.org, Defending Democracy Together), without login
+// and without a fetch at Truth Social. The latest 100 posts, more on request. A tap opens the post in the
+// archive. Images come from the archive's storage, videos only as a note.
 @Composable
 fun TruthScreen(state: AppState, onBack: () -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -58,7 +58,7 @@ fun TruthScreen(state: AppState, onBack: () -> Unit) {
         val l = state.copy?.truth()
         if (l == null) fehler = true else beitraege = l
     }
-    // Reaktion von SPY und Sektor-ETFs nach den Beitraegen der letzten 30 Tage (0.76), sobald die Beitraege da sind
+    // Reaction of SPY and sector ETFs after the posts of the last 30 days (0.76), as soon as the posts are there
     LaunchedEffect(beitraege?.size) {
         val l = beitraege ?: return@LaunchedEffect
         reaktion = runCatching { potusReaktion(state, l) }.getOrDefault(emptyMap())
@@ -67,7 +67,7 @@ fun TruthScreen(state: AppState, onBack: () -> Unit) {
         if (laedtMehr || l.isEmpty()) return
         laedtMehr = true
         scope.launch {
-            // Bis zum Tag des aeltesten Beitrags, bei mehr als 100 Beitraegen an einem Tag ab dem Vortag
+            // Up to the day of the oldest post, with more than 100 posts on one day from the previous day
             val tag = Math.floorDiv(l.minOf { it.zeit }, 86_400_000L)
             var neu = l
             for (bis in listOf(tag, tag - 1)) {
@@ -138,8 +138,8 @@ private fun TruthZeile(b: TruthArchiv.Beitrag, reaktion: List<PotusReaktion.Zeil
     }
 }
 
-// Kerzen von SPY und den passenden Sektor-ETFs ab dem aeltesten Beitrag (hoechstens 30 Tage, Kerzen unter einer Stunde),
-// dann je Beitrag die Reaktion nach 1 und 3 Stunden. Beitraege ohne Wert fehlen im Ergebnis.
+// Candles of SPY and the matching sector ETFs from the oldest post (at most 30 days, candles under one hour),
+// then per post the reaction after 1 and 3 hours. Posts without a value are missing in the result.
 private suspend fun potusReaktion(state: AppState, beitraege: List<TruthArchiv.Beitrag>): Map<String, List<PotusReaktion.Zeile>> = withContext(Dispatchers.Default) {
     val jetzt = System.currentTimeMillis()
     val tag = 86_400_000L
@@ -151,7 +151,7 @@ private suspend fun potusReaktion(state: AppState, beitraege: List<TruthArchiv.B
     relevant.mapNotNull { b -> PotusReaktion.zeilen(b.text, b.zeit) { kerzen[it] }?.let { b.link to it } }.toMap()
 }
 
-// Kleine Tabelle unter dem Beitrag: je Symbol die Aenderung nach 1 und 3 Stunden, mit einem Balken (voll bei 1 %).
+// Small table below the post: per symbol the change after 1 and 3 hours, with a bar (full at 1 %).
 @Composable
 private fun ReaktionsLeiste(zeilen: List<PotusReaktion.Zeile>) {
     val leise = MaterialTheme.colorScheme.onSurfaceVariant

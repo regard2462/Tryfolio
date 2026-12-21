@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte der Stueckliste beim Umschichten und unter dem Vorschlagsdepot, 0.78. Platzhalter {0}, {1} fuer Werte.
+// Texts of the parts list on rebalancing and below the suggested portfolio, 0.78. Placeholders {0}, {1} for values.
 internal object StuecklisteTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {

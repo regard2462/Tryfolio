@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 
 class Fassung081R26HintergrundReihenfolgeTest {
     @Test fun spaeteKarteDrangtSichNichtVor() {
-        // Karte 3 ist als erste fertig: nichts erscheint, solange 1 und 2 offen sind
+        // card 3 is finished first: nothing appears while 1 and 2 are open
         assertEquals(emptyList<Int>(), HintergrundReihenfolge.sichtbar(listOf(OFFEN, OFFEN, GELADEN)))
     }
 
@@ -24,7 +24,7 @@ class Fassung081R26HintergrundReihenfolgeTest {
     }
 
     @Test fun sichtbareMengeWaechstNurAmEnde() {
-        // Egal in welcher Reihenfolge die Karten fertig werden: die sichtbare Liste ist immer ein Anfang der Endliste
+        // whatever order the cards finish in: the visible list is always a prefix of the final list
         val ende = listOf(GELADEN, LEER, GELADEN, GELADEN)
         val endListe = HintergrundReihenfolge.sichtbar(ende)
         val ablauf = listOf(

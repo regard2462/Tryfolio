@@ -10,8 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 26: Block "Was zuletzt passiert ist" (Quartal, Ausblick gegen Erwartung, Kursreaktion, Nachrichten), Kundenkonzentration,
-// Fuehrungswechsel in Schlagzeilen.
+// round 26: block "Was zuletzt passiert ist" (what happened recently) (quarter, outlook against expectation, price reaction, news), customer
+// concentration, leadership change in headlines.
 class Fassung081R26BerichtAktuellTest {
 
     private val tag = 86_400_000L
@@ -31,11 +31,11 @@ class Fassung081R26BerichtAktuellTest {
         assertEquals(1.25e9, ExportAktuell.ausblickUmsatz(listOf("Net sales are expected to be $1,250 million for the quarter."))!!, 1.0)
         assertEquals(2.5e9, ExportAktuell.ausblickUmsatz(listOf("Gross margin is expected to be 74.8% and 75.0%.", "Total revenue is guided to $2.5 billion."))!!, 1.0)
         assertNull(ExportAktuell.ausblickUmsatz(listOf("Operating expenses are expected to be $5.0 billion.")))
-        // Ganzes Jahr zaehlt nicht, das Quartal dahinter schon
+        // full year does not count, the quarter after it does
         assertNull(ExportAktuell.ausblickUmsatz(listOf("Full-year revenue is expected to be $500.0 billion.")))
         assertEquals(130.0e9, ExportAktuell.ausblickUmsatz(listOf("For fiscal 2027, revenue is expected to be $500 billion.", "Fourth quarter revenue is expected to be $130.0 billion."))!!, 1.0)
         assertEquals(130.0e9, ExportAktuell.ausblickUmsatz(listOf("For the fourth quarter of fiscal 2027, revenue is expected to be $130.0 billion."))!!, 1.0)
-        // Spanne: die Mitte, auch wenn die erste Einheit fehlt; mehrdeutige Betraege zaehlen nicht
+        // range: the midpoint, even if the first unit is missing; ambiguous amounts do not count
         assertEquals(130.0e9, ExportAktuell.ausblickUmsatz(listOf("Revenue is expected to be between $128 billion and $132 billion."))!!, 1.0)
         assertEquals(130.0e9, ExportAktuell.ausblickUmsatz(listOf("Revenue is expected to be $128 to $132 billion."))!!, 1.0)
         assertNull(ExportAktuell.ausblickUmsatz(listOf("Revenue is expected to be $128 billion, $130 billion or $132 billion.")))
@@ -50,7 +50,7 @@ class Fassung081R26BerichtAktuellTest {
         assertEquals(100.0, r.refKurs, 1e-9)
         assertEquals(ExportAktuell.tagAusIso("2026-11-14")!!, r.refTag)
         assertEquals(ExportAktuell.tagAusIso("2026-11-18")!!, r.letzterTag)
-        // Meldung nach dem letzten Kurstag, oder kein Kurstag davor: keine Reaktion
+        // filing after the last price day, or no price day before it: no reaction
         assertNull(ExportAktuell.kursSeit(kurve, zeit, "2026-11-20"))
         assertNull(ExportAktuell.kursSeit(kurve, zeit, "2026-11-10"))
         assertNull(ExportAktuell.kursSeit(kurve, zeit.dropLast(1), "2026-11-17"))
@@ -66,7 +66,7 @@ class Fassung081R26BerichtAktuellTest {
         )
         val w = ExportAktuell.wichtigste(liste, jetzt)
         assertEquals(listOf("Analyst downgrades Acme stock", "SEC investigation into Acme accounting"), w.map { it.titel })
-        // Ohne Themen zaehlt die Neuigkeit, Meldungen ueber 30 Tage sind raus
+        // without topics recency counts, items older than 30 days are out
         val neutral = listOf(m("Eins", 5), m("Zwei", 1), m("Drei", 31))
         assertEquals(listOf("Zwei", "Eins"), ExportAktuell.wichtigste(neutral, jetzt).map { it.titel })
         assertTrue(ExportAktuell.wichtigste(listOf(m("Alt", 90)), jetzt).isEmpty())
@@ -107,7 +107,7 @@ class Fassung081R26BerichtAktuellTest {
     @Test fun ohneErwartungOhneKursUndOhneWachstumEntfaelltWasFehlt() {
         val ohneErw = ExportAktuell.berechnen(eingabe(erwartung = null), true)!!
         assertFalse(ohneErw.absaetze.any { it.contains("Analystenerwartung") })
-        // Weichen Ausblick und Erwartung um mehr als die Haelfte ab, steht kein Vergleich da
+        // if outlook and expectation deviate by more than half, no comparison is shown
         assertFalse(ExportAktuell.berechnen(eingabe(erwartung = 10.0e9), true)!!.absaetze.any { it.contains("Analystenerwartung") })
         assertFalse(ExportAktuell.berechnen(eingabe(erwartung = 400.0e9), true)!!.absaetze.any { it.contains("Analystenerwartung") })
         val nurWachstum = ExportAktuell.berechnen(
@@ -128,14 +128,14 @@ class Fassung081R26BerichtAktuellTest {
         assertTrue(de, de.endsWith("Zusammen 37 % des Umsatzes."))
         val en = ExportAktuell.kundenSatz(zwei, false)!!
         assertTrue(en, en.contains("2 customers with more than 10% of revenue") && en.contains("Customer A 22%, Customer B 15%"))
-        // Ein Anteil unter 10 %: kein "mehr als 10 %"
+        // a share below 10 %: no "more than 10 %"
         val klein = ExportAktuell.kundenSatz(auswertung(SecBericht.Posten("Customer A", 0.08, k = 1, nr = "A")), true)!!
         assertFalse(klein, klein.contains("mehr als 10"))
         assertTrue(klein, klein.contains("8,0 %"))
-        // Gruppe aus Kunden, keine Summe
+        // group of customers, no sum
         val gruppe = ExportAktuell.kundenSatz(auswertung(SecBericht.Posten("Two Customers", 0.4, k = 2, nr = "2")), true)!!
         assertTrue(gruppe, gruppe.contains("Gruppe aus 2 Kunden 40 %") && !gruppe.contains("Zusammen"))
-        // Ohne Angabe kein Satz
+        // without data no sentence
         assertNull(ExportAktuell.kundenSatz(auswertung(), true))
         assertNull(ExportAktuell.kundenSatz(auswertung(SecBericht.Posten("Customer X", 0.0, k = 1, nr = "X")), true))
         assertNotNull(de)

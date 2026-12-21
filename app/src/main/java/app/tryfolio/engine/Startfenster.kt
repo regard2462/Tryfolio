@@ -3,15 +3,15 @@ package app.tryfolio.engine
 import app.tryfolio.data.Candle
 import kotlin.math.max
 
-// Sparplan-Variante einer Regel und Auswertung ueber viele Startzeitpunkte (0.78).
+// Savings plan variant of a rule and evaluation over many starting times (0.78).
 object SparplanRegel {
 
-    // Monatsrate in Euro. Bei 1 Euro je Order kostet der Kauf einer Rate 0,2 %.
+    // Monthly instalment in euros. At 1 euro per order, buying one instalment costs 0.2 %.
     const val RATE = 500.0
 
-    // zins: geldgewichtete Rendite pro Jahr als Anteil (interner Zinsfuss der Raten), null bei unter einem Jahr.
-    // maxRueckgang: groesster Rueckgang der um Einzahlungen bereinigten Wertentwicklung. imMarkt: Anteil der Tage mit
-    // Bestand. verlauf und einzahlungen je Handelstag; leer in der leichten Rechnung.
+    // zins: money-weighted return per year as a fraction (internal rate of return of the instalments), null for under one year.
+    // maxRueckgang: largest drawdown of the performance adjusted for deposits. imMarkt: share of days with
+    // a holding. verlauf and einzahlungen per trading day; empty in the light calculation.
     class Ergebnis(
         val eingezahlt: Double,
         val endwert: Double,
@@ -24,13 +24,13 @@ object SparplanRegel {
         val einzahlungen: List<Double>,
     )
 
-    // Monat je Kerze (Jahr mal 12 plus Monat).
+    // Month per candle (year times 12 plus month).
     fun monate(kerzen: List<Candle>): IntArray = IntArray(kerzen.size) { i -> StrategieLabor.monatJahr(kerzen[i].t).let { it.second * 12 + it.first } }
 
-    // Am ersten Handelstag des Zeitraums und jedes weiteren Monats fliesst die Rate aufs Verrechnungskonto. Gilt die
-    // Lage vom Schluss des Vortags als investiert, wird zur Eroeffnung alles Bargeld gekauft (die Rate, nach einer
-    // Pause auch die angesammelten Raten); sonst wird der Bestand zur Eroeffnung verkauft und die Raten sammeln sich.
-    // Kosten wie im Strategietest: Spread je Seite und Gebuehr je Order. Immer investiert ergibt stures Sparen.
+    // On the first trading day of the period and of every further month the instalment flows into the cash account. If the
+    // state from the previous day's close counts as invested, all cash is bought at the open (the instalment, after a
+    // pause also the accumulated instalments); otherwise the holding is sold at the open and the instalments accumulate.
+    // Costs as in the strategy test: spread per side and fee per order. Always invested gives plain saving.
     fun simulieren(
         d: StrategieLabor.Daten, ziel: BooleanArray, von: Int, bis: Int, kosten: StrategieLabor.Kosten,
         rate: Double = RATE, leicht: Boolean = false, monate: IntArray = monate(d.kerzen),
@@ -74,7 +74,7 @@ object SparplanRegel {
             }
             if (stueck > 0) tageDrin++
             val wert = bar + stueck * d.schluss[i]
-            // Wertentwicklung ohne die Einzahlung des Tags
+            // Performance without the day's deposit
             val basis = vorher + zufluss
             if (basis > 0) index *= wert / basis
             hoechst = max(hoechst, index)
@@ -89,12 +89,12 @@ object SparplanRegel {
         return Ergebnis(eingezahlt, vorher, zins, rueckgang, kaeufe, verkaeufe, tageDrin.toDouble() / (bis - von), werte ?: emptyList(), gezahlt ?: emptyList())
     }
 
-    // Regel und stures Sparen im selben Zeitraum. Der Ausstieg ist immer der der Regel.
+    // Rule and plain saving over the same period. The exit is always that of the rule.
     fun vergleichen(
         kerzen: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel, rate: Double = RATE, taktik: Taktik.Reihen? = null,
     ): Pair<Ergebnis, Ergebnis>? {
         val n = kerzen.size
-        // Mit Taktik bildet der Signalwert das Signal; ein Ausweichwert zaehlt hier als Bargeld
+        // With a tactic the signal security forms the signal; a fallback security counts as cash here
         val d = taktik?.daten(n) ?: StrategieLabor.Daten(kerzen)
         if (ab < 0 || n - ab < 20) return null
         val m = monate(kerzen)
@@ -104,18 +104,18 @@ object SparplanRegel {
     }
 }
 
-// Viele Startzeitpunkte: Regel und Kaufen und Halten ab jedem Monatsanfang der Kursgeschichte fuer feste Haltedauern,
-// jeder Start mit frischem Kapital. Die Fenster ueberlappen sich.
+// Many starting times: rule and buy and hold from every month start of the price history for fixed holding periods,
+// each start with fresh capital. The windows overlap.
 object Startfenster {
 
     val DAUERN = listOf(3, 5, 10, 20)
 
-    // Eine Haltedauer zaehlt ab so vielen Startmonaten.
+    // A holding period counts from this many starting months.
     const val MIN_FENSTER = 12
 
     private const val JAHR_MS = 365.25 * 86_400_000.0
 
-    // Kleinster Wert, Quartile, Median und groesster Wert.
+    // Smallest value, quartiles, median and largest value.
     class Spanne(val min: Double, val q1: Double, val median: Double, val q3: Double, val max: Double)
 
     fun spanne(werte: List<Double>): Spanne {
@@ -123,8 +123,8 @@ object Startfenster {
         return Spanne(s.first(), Zufallspfade.quantil(s, 0.25), Zufallspfade.quantil(s, 0.5), Zufallspfade.quantil(s, 0.75), s.last())
     }
 
-    // vorn: Starts, bei denen die Regel am Ende mehr Wert hatte als Kaufen und Halten. Rendite pro Jahr und
-    // groesster Rueckgang als Anteil; im Sparplan ist die Rendite geldgewichtet.
+    // vorn: starts at which the rule had more value at the end than buy and hold. Return per year and
+    // largest drawdown as a fraction; in the savings plan the return is money-weighted.
     class Dauer(
         val jahre: Int,
         val fenster: Int,
@@ -135,10 +135,10 @@ object Startfenster {
         val haltenRueckgang: Spanne,
     )
 
-    // Startpunkte: erster Handelstag jedes Monats, fruehestens nach StrategieLabor.EINSCHWINGEN Handelstagen (ist die
-    // Reihe kuerzer als das Doppelte davon, ab der zweiten Kerze). Ein Fenster reicht bis zur ersten Kerze, die
-    // jahre Jahre nach dem Start liegt; Starts, deren Fenster ueber das Ende der Reihe reicht, entfallen. Der Ausstieg
-    // gilt nur bei der Einmalanlage. Haltedauern mit weniger als MIN_FENSTER Starts fehlen im Ergebnis.
+    // Starting points: first trading day of every month, at the earliest after StrategieLabor.EINSCHWINGEN trading days (if the
+    // series is shorter than twice that, from the second candle). A window reaches to the first candle that lies
+    // jahre years after the start; starts whose window goes beyond the end of the series are dropped. The exit
+    // only applies to the lump-sum investment. Holding periods with fewer than MIN_FENSTER starts are missing from the result.
     fun rechnen(
         kerzen: List<Candle>, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel,
         ausstieg: StrategieLabor.Ausstieg = StrategieLabor.REGELAUSSTIEG, sparplan: Boolean = false,
@@ -146,8 +146,8 @@ object Startfenster {
     ): List<Dauer> {
         val n = kerzen.size
         if (n < 2) return emptyList()
-        // Wie die Hauptrechnung: mit Taktik zaehlen Signalwert und Ausweichwert (auf gemeinsamen Tagen), je Fenster
-        // zugeschnitten ueber von und bis. Im Sparplan gilt der Ausweichwert als Bargeld.
+        // Like the main calculation: with a tactic the signal security and fallback security count (on common days), per window
+        // cut via von and bis. In the savings plan the fallback security counts as cash.
         val d = taktik?.daten(n) ?: StrategieLabor.Daten(kerzen)
         val ziel = StrategieLabor.ziel(d, regel)
         val immer = BooleanArray(n) { true }

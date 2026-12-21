@@ -7,10 +7,10 @@ import app.tryfolio.market.Catalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Marktmacht aller Katalogwerte aus den Jahresabschluessen im Speicher des Aktienfinders (FinderBilanzSpeicher). Der
-// Vergleich laeuft je Branche ueber alle Werte, deren Abschluss auf dem Geraet liegt, nicht nur ueber den gewaehlten
-// Markt: so haengt die Stufe eines Werts nicht davon ab, welcher Markt gerade offen ist. Ohne Abruf; was nicht im Speicher
-// steht, fehlt. Das Ergebnis bleibt, bis ein neuer Abschluss oder neue Wechselkurse eintreffen.
+// Market power of all catalog securities from the annual statements in the stock finder's storage (FinderBilanzSpeicher). The
+// comparison runs per industry over all securities whose statement is on the device, not only over the chosen
+// market: this way the level of a security does not depend on which market is currently open. Without a fetch; what is not in
+// storage is missing. The result stays until a new statement or new exchange rates arrive.
 internal object MarktmachtQuelle {
 
     private class Stand(val version: Int, val kurse: Int, val katalog: Int, val ergebnis: Map<String, Marktmacht.Ergebnis>)
@@ -39,7 +39,7 @@ internal object MarktmachtQuelle {
     fun fuer(symbol: String, fx: Map<String, Double>): Marktmacht.Ergebnis? = ergebnisse(fx)[symbol]
 }
 
-// Marktmacht eines Werts fuer die Wertpapierseite, aus dem Speicher des Aktienfinders; null ohne Grundlage.
+// Market power of a security for the security page, from the stock finder's storage; null without a basis.
 suspend fun AppState.marktmachtFuer(symbol: String): Marktmacht.Ergebnis? {
     finderBilanzVorbereiten()
     return withContext(Dispatchers.Default) { MarktmachtQuelle.fuer(symbol, market.fxKurse.value) }

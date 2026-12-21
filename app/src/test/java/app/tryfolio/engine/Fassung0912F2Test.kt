@@ -8,14 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-// F2 (09.12.2026): Umschichten mit grossem Depot bleibt schnell, Namensabgleich ueber das erste Wort, Fremdkostenanteil unter 0,01 %.
+// F2 (09.12.2026): rebalancing with a large portfolio stays fast, name matching via the first word, share of external costs below 0.01 %.
 class Fassung0912F2Test {
 
     private fun depot(n: Int, seed: Int = 7): Triple<List<Pair<String, Double>>, List<Double>, List<StuecklisteEintrag>> {
         val r = Random(seed)
         val werte = (0 until n).map { "S$it" to (50.0 + r.nextDouble() * 20_000.0) }
         val gew = (0 until n).map { 0.1 + r.nextDouble() * 3.0 }
-        // Kurse von 0,40 bis 900 Euro, dazu ein paar sehr billige Werte
+        // Prices from 0.40 to 900 euros, plus a few very cheap securities
         val kurse = (0 until n).map { i -> StuecklisteEintrag("S$i", if (i % 40 == 0) 0.4 + r.nextDouble() else 2.0 + r.nextDouble() * 900.0) }
         return Triple(werte, gew, kurse)
     }
@@ -38,7 +38,7 @@ class Fassung0912F2Test {
             }
             return (System.nanoTime() - t0) / 1_000_000
         }
-        lauf() // Aufwaermen
+        lauf() // Warm-up
         val ms = lauf()
         assertTrue("Rechnung dauerte $ms ms", ms < 200)
     }
@@ -51,7 +51,7 @@ class Fassung0912F2Test {
     }
 
     @Test fun namensabgleichBrauchtDasGleicheErsteWort() {
-        // Der Katalogindex sucht ueber das erste Wort des Stamms: wer so nicht gefunden wird, ist auch nach namenGleich nie gleich
+        // The catalog index searches via the first word of the stem: whoever is not found that way is never equal under namenGleich either
         val namen = listOf(
             "NVIDIA Corporation", "NVIDIA Corp.", "Apple Inc.", "Apple Inc", "Microsoft Corporation", "Alphabet Inc. Class A",
             "Alphabet Inc. Class C", "Siemens AG", "Siemens Energy AG", "Orion Group Holdings, Inc.", "Orion Oyj", "SAP SE",
@@ -68,12 +68,12 @@ class Fassung0912F2Test {
     }
 
     @Test fun fremdkostenAnteilUnter001Prozent() {
-        // 1 Euro auf 33.000 Euro sind 0,003 %: stand als "0,00 %" da
+        // 1 euro on 33,000 euros is 0.003 %: was shown as "0,00 %"
         val klein = Rest081Logik.gebuehrAnteil(1.0, 33_000.0)!!
         assertTrue(Rest081Logik.anteilKlein(klein))
         assertFalse(Rest081Logik.anteilKlein(Rest081Logik.gebuehrAnteil(1.0, 9_000.0)!!))
         assertFalse(Rest081Logik.anteilKlein(Rest081Logik.gebuehrAnteil(1.0, 100.0)!!))
-        // genau 0,01 % wird noch als Zahl gezeigt
+        // exactly 0.01 % is still shown as a number
         assertFalse(Rest081Logik.anteilKlein(0.01))
     }
 

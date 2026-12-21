@@ -1,27 +1,27 @@
 package app.tryfolio.engine
 
 /**
- * Umbruch vor einer Klammer (0.85): Läuft eine Klammergruppe über zwei Zeilen, passt aber ganz in eine Zeile,
- * bricht die Zeile vor der öffnenden Klammer um. Die Rechnung ist frei von Compose; die Oberfläche liefert
- * Zeilen und Zeichenmaße aus dem Layout.
+ * Break before a parenthesis (0.85): if a parenthesised group runs over two lines but fits entirely into one line,
+ * the line breaks before the opening parenthesis. The calculation is free of Compose; the UI supplies
+ * lines and character dimensions from the layout.
  */
 object KlammerUmbruch {
     /**
-     * Mehrere Leerzeichen in Namen aus fremden Quellen zu einem. Untertitel trennen ihre Teile mit zwei Leerzeichen (PUNKT);
-     * ein Name mit zufaelligem Doppelleerzeichen wuerde sonst an dieser Stelle als zwei Angaben umbrochen.
+     * Multiple spaces in names from external sources collapsed to one. Subtitles separate their parts with two spaces (PUNKT);
+     * a name with an accidental double space would otherwise be broken at that point as two items.
      */
     fun einLeerzeichen(name: String): String = if ("  " in name) name.replace(Regex(" {2,}"), " ") else name
 
-    /** Eine Zeile des Layouts: [start] bis [ende] (ende exklusiv, ein Leerzeichen am Zeilenende zählt dazu). */
+    /** One line of the layout: [start] to [ende] (ende exclusive, a space at the end of the line counts). */
     class Zeile(val start: Int, val ende: Int)
 
-    /** Waagerechte Maße des Zeichens an Index i (links und rechts der Zeichenbox). */
+    /** Horizontal dimensions of the character at index i (left and right of the character box). */
     interface Mass {
         fun links(i: Int): Float
         fun rechts(i: Int): Float
     }
 
-    /** Äußerste Klammergruppen als Bereiche [öffnend, schließend]; Klammern ohne Gegenstück zählen nicht. */
+    /** Outermost parenthesised groups as ranges [opening, closing]; parentheses without a counterpart do not count. */
     fun gruppen(text: CharSequence): List<IntRange> {
         val aus = ArrayList<IntRange>()
         var tiefe = 0
@@ -38,13 +38,13 @@ object KlammerUmbruch {
         return aus
     }
 
-    /** Index der Zeile, die das Zeichen an [offset] enthält, sonst -1. */
+    /** Index of the line containing the character at [offset], else -1. */
     fun zeileVon(zeilen: List<Zeile>, offset: Int): Int {
         for (k in zeilen.indices) if (offset >= zeilen[k].start && offset < zeilen[k].ende) return k
         return if (zeilen.isNotEmpty() && offset >= zeilen.last().ende) zeilen.lastIndex else -1
     }
 
-    /** Ob die Gruppe nach einem Umbruch in einer eigenen Zeile beginnt und dort endet. */
+    /** Whether the group, after a break, starts on its own line and ends there. */
     fun einzeilig(zeilen: List<Zeile>, gruppe: IntRange): Boolean {
         val a = zeileVon(zeilen, gruppe.first)
         val b = zeileVon(zeilen, gruppe.last)
@@ -52,10 +52,10 @@ object KlammerUmbruch {
     }
 
     /**
-     * Index des Leerzeichens, das durch einen Zeilenumbruch ersetzt werden soll, oder -1. Gewählt wird die erste
-     * Gruppe, die über mehr als eine Zeile läuft, nicht schon am Zeilenanfang steht, ein Leerzeichen davor hat
-     * und höchstens [zeilenBreite] breit ist. Gruppen in [ausschluss] (Index der öffnenden Klammer) bleiben außen vor.
-     * [leerBreite] ist die Breite eines Leerzeichens, das an der Bruchstelle verschluckt wird.
+     * Index of the space to be replaced by a line break, or -1. Chosen is the first group that runs over more
+     * than one line, does not already start a line, has a space before it and is at most [zeilenBreite]
+     * wide. Groups in [ausschluss] (index of the opening parenthesis) are left out.
+     * [leerBreite] is the width of a space that is swallowed at the break point.
      */
     fun naechsteStelle(
         text: CharSequence,
@@ -77,7 +77,7 @@ object KlammerUmbruch {
         return -1
     }
 
-    /** Breite der Gruppe, wenn sie in einer Zeile stünde: Teilstücke je Zeile plus ein Leerzeichen je Bruch. */
+    /** Width of the group if it were on one line: the pieces per line plus one space per break. */
     fun breite(text: CharSequence, zeilen: List<Zeile>, mass: Mass, g: IntRange, a: Int, b: Int, leerBreite: Float): Float {
         var summe = 0f
         for (k in a..b) {
@@ -93,7 +93,7 @@ object KlammerUmbruch {
         return summe + (b - a) * leerBreite
     }
 
-    /** Ersetzt die Leerzeichen an den [stellen] durch Zeilenumbrüche; die Länge bleibt gleich. */
+    /** Replaces the spaces at the [stellen] with line breaks; the length stays the same. */
     fun ersetze(text: String, stellen: Collection<Int>): String {
         if (stellen.isEmpty()) return text
         val c = text.toCharArray()

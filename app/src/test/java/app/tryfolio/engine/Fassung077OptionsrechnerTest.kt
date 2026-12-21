@@ -14,10 +14,10 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Optionsrechner: Erwartung je Vorlage, freies Verfallsdatum, Gewinnbereich, Kaufplan und Preisnaehe des Scheins.
+// Options calculator: expectation per preset, free expiry date, profit range, purchase plan and price proximity of the warrant.
 class Fassung077OptionsrechnerTest {
     private val tag = 86_400L
-    // 15.01.2027, 12:00 UTC (Winterzeit in Berlin)
+    // 15.01.2027, 12:00 UTC (winter time in Berlin)
     private val tagNull = 20_833L
     private val jetztS = tagNull * tag + 43_200L
 
@@ -42,34 +42,34 @@ class Fassung077OptionsrechnerTest {
 
     @Test
     fun varianzWirdZwischenDenTerminenLinearVerbunden() {
-        // 45 Tage liegen mitten zwischen 30 und 60 Tagen
+        // 45 days lie right in the middle between 30 and 60 days
         val t1 = 30 * tag / (365.0 * tag); val t2 = 60 * tag / (365.0 * tag); val t = 45 * tag / (365.0 * tag)
         val w = 0.25 * t1 + (0.16 * t2 - 0.25 * t1) * (t - t1) / (t2 - t1)
         val erwartet = sqrt(w / t)
         val iv = OptionsrechnerPlan.ivFrei(ketten, true, 100.0, verfallIn(45), jetztS)!!
-        // Die Kontrakte laufen bis Mitternacht, jetzt ist Mittag: Abweichung durch die halbe Tagesstunde bleibt klein
+        // The contracts run until midnight, now it is noon: the deviation due to the half day stays small
         assertEquals(erwartet, iv, 0.01)
         assertTrue(iv < 0.50 && iv > 0.40)
-        // Ausserhalb: naechster Termin
+        // Outside: next expiry date
         assertEquals(0.50, OptionsrechnerPlan.ivFrei(ketten, true, 100.0, verfallIn(10), jetztS)!!, 1e-9)
         assertEquals(0.35, OptionsrechnerPlan.ivFrei(ketten, false, 95.0, verfallIn(200), jetztS)!!, 1e-9)
-        // Basispreis ohne Kontrakt
+        // Strike without a contract
         assertEquals(null, OptionsrechnerPlan.ivFrei(ketten, true, 77.0, verfallIn(45), jetztS))
     }
 
     @Test
     fun freiesDatumNimmtBasispreiseVomNaechstenTermin() {
-        // 50 Tage liegen naeher an 60 als an 30; der 60-Tage-Termin hat nur Basispreise 90 bis 110 ohne 100
+        // 50 days are closer to 60 than to 30; the 60-day expiry only has strikes 90 to 110 without 100
         val ohne100 = ketten.filter { !(it.verfall == verfallIn(60) && it.strike == 100.0) }
         val frei = OptionsrechnerPlan.frei(100.0, ohne100, verfallIn(50), jetztS)
         assertEquals(8, frei.size)
         assertTrue(frei.none { it.strike == 100.0 })
         assertTrue(frei.all { it.verfall == verfallIn(50) && it.letzter > 0 && it.iv in 0.3..0.55 })
-        // Der Preis ist Black-Scholes mit der Volatilitaet des Kontrakts
+        // The price is Black-Scholes with the volatility of the contract
         val k = frei.first { it.call && it.strike == 105.0 }
         val bs = Pricing.blackScholes(100.0, 105.0, Optionsrechner.tage(verfallIn(50), jetztS) / 365.0, k.iv, true).price
         assertEquals(bs, k.letzter, 1e-9)
-        // Ohne Termine nichts
+        // Without expiry dates nothing
         assertTrue(OptionsrechnerPlan.frei(100.0, emptyList(), verfallIn(50), jetztS).isEmpty())
     }
 
@@ -128,14 +128,14 @@ class Fassung077OptionsrechnerTest {
         val mitAktie = listOf(bein(Art.AKTIE, 1, 0.0, 100.0, 0.0), bein(Art.CALL, 1, 100.0, 5.0))
         val teile = (OptionsrechnerPlan.plan(mitAktie, verfall, jetztMs, true) as Plan.Kaufbar).teile
         assertEquals(Art.AKTIE, teile[0].art); assertEquals(100, teile[0].stueck)
-        // Verkaufte Optionen fuehrt das Depot als Stillhalterposition (0.77), verkaufte Aktien nicht
+        // The portfolio keeps sold options as a writer position (0.77), not sold stocks
         val spread = listOf(bein(Art.CALL, 1, 100.0, 5.0), bein(Art.CALL, -1, 110.0, 2.0))
         assertEquals(listOf(100, -100), (OptionsrechnerPlan.plan(spread, verfall, jetztMs, true) as Plan.Kaufbar).teile.map { it.stueck })
         val covered = listOf(bein(Art.AKTIE, 1, 0.0, 100.0, 0.0), bein(Art.CALL, -1, 110.0, 2.0))
         assertTrue((OptionsrechnerPlan.plan(covered, verfall, jetztMs, true) as Plan.Kaufbar).teile[1].verkauft)
         val leer = listOf(bein(Art.AKTIE, -1, 0.0, 100.0, 0.0))
         assertEquals(Plan.Leerverkauf, OptionsrechnerPlan.plan(leer, verfall, jetztMs, true))
-        // Kein Knopf: Verfall vorbei, fehlender Preis, Waehrung passt nicht, keine Teile
+        // No button: expiry passed, price missing, currency does not fit, no units
         assertEquals(Plan.Keiner, OptionsrechnerPlan.plan(call, verfallIn(-2), jetztMs, true))
         assertEquals(Plan.Keiner, OptionsrechnerPlan.plan(listOf(bein(Art.CALL, 1, 100.0, 0.0)), verfall, jetztMs, true))
         assertEquals(Plan.Keiner, OptionsrechnerPlan.plan(call, verfall, jetztMs, false))
@@ -158,7 +158,7 @@ class Fassung077OptionsrechnerTest {
 
     @Test
     fun scheinpreisLiegtNahBeimRechnerpreis() {
-        // Rechnerpreis: Black-Scholes mit ganzen Resttagen; Scheinpreis: bis 17:30 Uhr am Verfallstag, in der App
+        // Calculator price: Black-Scholes with whole remaining days; warrant price: until 17:30 on the expiry day, in the app
         for ((tage, call, strike) in listOf(Triple(30, true, 100.0), Triple(30, false, 95.0), Triple(60, true, 105.0), Triple(90, false, 100.0))) {
             val iv = 0.40
             val verfall = verfallIn(tage)
@@ -174,14 +174,14 @@ class Fassung077OptionsrechnerTest {
 
     @Test
     fun scheinStartetZumPreisDesKontraktsAuchBeiAbweichenderVolatilitaet() {
-        // Der Kontrakt kostet 6,83, seine gemeldete Volatilitaet ergaebe einen anderen Preis
+        // The contract costs 6.83, its reported volatility would give a different price
         for ((call, strike, preis) in listOf(Triple(true, 355.0, 6.83), Triple(false, 340.0, 2.55), Triple(true, 375.0, 1.24))) {
             val teil = OptionsrechnerPlan.Teil(if (call) Art.CALL else Art.PUT, 100, strike, verfallIn(15), 0.60, preis)
             val d = OptionsrechnerPlan.optionsschein("X", "X", "USD", teil, jetztS * 1000, 355.63)
             val schein = Pricing.price(d, 355.63, jetztS * 1000, 1.0)
             assertEquals(preis, schein, 0.01)
         }
-        // Ohne Kurs oder mit unmoeglichem Preis bleibt die gemeldete Volatilitaet
+        // Without a price or with an impossible price the reported volatility remains
         val teil = OptionsrechnerPlan.Teil(Art.CALL, 100, 300.0, verfallIn(15), 0.33, 1.0)
         assertEquals(0.33, OptionsrechnerPlan.optionsschein("X", "X", "USD", teil, jetztS * 1000).vol, 0.0)
         assertEquals(0.33, OptionsrechnerPlan.optionsschein("X", "X", "USD", teil, jetztS * 1000, 355.63).vol, 0.0)

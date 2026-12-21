@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/indikatoren/btc_frueh.json: Tagesschlusskurse von Bitcoin in US-Dollar aus der Zeit, bevor der
-# gewoehnliche Kursweg der App beginnt (dort setzt die Reihe am 17.09.2014 ein).
+# Builds app/src/main/assets/indikatoren/btc_frueh.json: daily closing prices of Bitcoin in US dollars from the time before the
+# app's usual price path begins (there the series starts on 17.09.2014).
 #
-# Quelle und Bedingungen (am 12.11.2026 an der Quelle gelesen):
-#   Coin Metrics Community Data, https://github.com/coinmetrics/data (Datei csv/btc.csv, Spalte PriceUSD)
-#   "Data is made available under the CC BY-NC 4.0 license." Nicht kommerzielle Nutzung, Namensnennung, Aenderungen
-#   kenntlich machen. Die Datei hier ist ein Auszug: nur Datum und PriceUSD, bis ENDE, gerundet auf 0,0001 USD.
+# Source and terms (read at the source on 12.11.2026):
+#   Coin Metrics Community Data, https://github.com/coinmetrics/data (file csv/btc.csv, column PriceUSD)
+#   "Data is made available under the CC BY-NC 4.0 license." Non-commercial use, attribution, indicate
+#   changes. The file here is an extract: only date and PriceUSD, up to ENDE, rounded to 0.0001 USD.
 #
-# Aufruf:
-#   python tools/daten/btc_frueh.py holen <Ordner>                      laedt btc.csv (Browserkennung, kein Konto)
-#   python tools/daten/btc_frueh.py bauen <Ordner> --stand=JJJJ-MM-TT   liest btc.csv aus dem Ordner
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren; das macht der Auftraggeber)
+# Invocation:
+#   python tools/daten/btc_frueh.py holen <Ordner>                      downloads btc.csv (browser user agent, no account)
+#   python tools/daten/btc_frueh.py bauen <Ordner> --stand=JJJJ-MM-TT   reads btc.csv from the folder
+# Then: python tools/daten/manifest.py bauen   (do not sign; the client does that)
 #
-# Pflege: nur noetig, wenn die Quelle fruehe Kurse berichtigt. ENDE liegt mit Absicht hinter dem Beginn des gewoehnlichen
-# Kurswegs: die Ueberlappung dient dem Vergleich im Test, die App nimmt nur Tage vor dem ersten eigenen Kurs.
+# Maintenance: only needed if the source corrects early prices. ENDE deliberately lies after the start of the usual
+# price path: the overlap serves the comparison in the test, the app only takes days before the first price of its own.
 
 import csv
 import datetime

@@ -13,8 +13,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Derivate in den Meldungen und im Portfolioverlauf, dazu die Leser fuer Nachrichten ohne lesbare Seite.
-// Alle Geschaefte und Texte sind erfunden, nachgebildet in der Form der echten Meldungen.
+// Derivatives in the reports and in the portfolio history, plus the readers for news without a readable page.
+// All transactions and texts are made up, reproduced in the form of the real reports.
 class Fassung40Test {
 
     private fun ms(iso: String) = LocalDate.parse(iso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -24,7 +24,7 @@ class Fassung40Test {
 
     @Test
     fun optionenErkennen() {
-        // Senat: Angaben im Namen
+        // Senate: data in the name
         val senat = Derivate.aus(g("Beispiel Corp Common Stock Option Type: Call Strike price: \$75.00 Expires: 2026-08-21", "OP", "BSP"))!!
         assertEquals(Derivate.Art.CALL, senat.art)
         assertEquals(75.0, senat.strike!!, 1e-9)
@@ -33,22 +33,22 @@ class Fassung40Test {
         val senatPut = Derivate.aus(g("Beispiel ETF Option Type: Put Strike price: \$45.00 Expires: 09/20/2024", "OP", "BSP"))!!
         assertEquals(Derivate.Art.PUT, senatPut.art)
         assertEquals(ms("2024-09-20"), senatPut.verfall)
-        // Repraesentantenhaus: Angaben in der Beschreibung
+        // House of Representatives: data in the description
         val haus = Derivate.aus(g("Beispiel Inc. - Class A Common Stock", "OP", beschreibung = "Purchased 20 call options with a strike price of \$150 and an expiration date of 1/15/27."))!!
         assertEquals(Derivate.Art.CALL, haus.art)
         assertEquals(150.0, haus.strike!!, 1e-9)
         assertEquals(ms("2027-01-15"), haus.verfall)
         assertEquals(20, haus.kontrakte)
-        // ohne Angaben: Option, aber nicht bewertbar
+        // without data: option, but cannot be valued
         val ohne = Derivate.aus(g("Beispiel Inc.", "OP", beschreibung = "Exercised options."))!!
         assertEquals(Derivate.Art.SONST, ohne.art)
         assertTrue(!ohne.bewertbar)
-        // Papiermeldung und OGE: Angaben im Namen, Basiswert aus dem Namen
+        // Paper report and OGE: data in the name, underlying from the name
         val papier = Derivate.aus(g("CALL/JNJ FLEX EURO PM @ 202.5 EXP 02/06/2026", "OP", kuerzel = null))!!
         assertEquals("JNJ", papier.basis)
         assertEquals(202.5, papier.strike!!, 1e-9)
         assertEquals(ms("2026-02-06"), papier.verfall)
-        // strukturierte Produkte und kuendbare Anleihen
+        // structured products and callable bonds
         assertEquals(Derivate.Art.STRUKTUR, Derivate.aus(g("BEISPIEL BANK PLC LINKED TO BASKET OF INDICES", "OT", kuerzel = null))!!.art)
         assertNull(Derivate.aus(g("BEISPIEL CORP NTS 05.200% 092635 CALL@MW+20BP", "CS", kuerzel = null)))
         assertNull(Derivate.aus(g("Beispiel Inc. Common Stock", "ST")))
@@ -56,10 +56,10 @@ class Fassung40Test {
 
     @Test
     fun blackScholes() {
-        // Bekannter Wert: S = K = 100, ein Jahr, 20 % Schwankung, 5 % Zins -> Call 10,45, Put 5,57
+        // Known value: S = K = 100, one year, 20 % volatility, 5 % interest -> call 10.45, put 5.57
         assertEquals(10.4506, Derivate.preis(true, 100.0, 100.0, 1.0, 0.2, 0.05), 1e-3)
         assertEquals(5.5735, Derivate.preis(false, 100.0, 100.0, 1.0, 0.2, 0.05), 1e-3)
-        // am Verfall der innere Wert
+        // at expiry the intrinsic value
         assertEquals(20.0, Derivate.preis(true, 120.0, 100.0, 0.0, 0.2), 1e-9)
         assertEquals(0.0, Derivate.preis(false, 120.0, 100.0, 0.0, 0.2), 1e-9)
         assertEquals(0.5, Derivate.normal(0.0), 1e-7)
@@ -67,7 +67,7 @@ class Fassung40Test {
 
     @Test
     fun optionImVerlauf() {
-        // Basiswert steigt in 40 Handelstagen von 100 auf 120; ein Call (Basispreis 100) steigt mit Hebel
+        // Underlying rises in 40 trading days from 100 to 120; a call (strike 100) rises with leverage
         val tage = (0 until 60).map { LocalDate.parse("2025-01-01").plusDays(it.toLong()) }.filter { it.dayOfWeek.value <= 5 }
         val kerzen = tage.mapIndexed { i, d -> val c = 100.0 + 20.0 * i / (tage.size - 1); Candle(ms(d.toString()) + 14 * 3_600_000L, c, c, c, c) }
         val kauf = Kongress.Geschaeft("", "Beispiel Inc.", "AAA", "OP", Kongress.Art.KAUF, ms(tage[0].toString()), 0L, 1_001, 15_000,
@@ -79,9 +79,9 @@ class Fassung40Test {
         val alsAktie = Portfolioverlauf.kongress(listOf(h.copy(derivat = null)), mapOf("AAA" to kerzen), ms(tage.last().toString()))!!
         assertEquals(120.0, alsAktie.reihe.last().second, 1e-6)
         assertTrue("Call steigt staerker als der Basiswert: ${mitOption.reihe.last().second}", mitOption.reihe.last().second > 130.0)
-        // im Bestand zaehlt die Option beim Basiswert
+        // in the holdings the option counts with the underlying
         assertEquals("AAA", mitOption.bestand.single().first)
-        // Unterzweige der Aktuellen Positionen: neben der Aktie jede Option mit Basispreis und Verfall fuer sich
+        // Sub-branches of the current positions: next to the stock every option with strike and expiry on its own
         val aktie = Kongress.Geschaeft("", "Beispiel Inc.", "AAA", "ST", Kongress.Art.KAUF, ms(tage[0].toString()), 0L, 50_001, 100_000, "")
         val beides = Portfolioverlauf.kongress(listOf(h, Portfolioverlauf.handelAus(aktie)!!), mapOf("AAA" to kerzen), ms(tage.last().toString()))!!
         val w = beides.werte.single()
@@ -94,7 +94,7 @@ class Fassung40Test {
         assertEquals(ms("2025-12-19"), call.verfall)
         assertNull(call.kontrakte)
         assertEquals(120.0 / 100.0 * 75_000.5, w.teile.single { it.derivat == null }.usd, 1e-3)
-        // Ausuebung: Aktienkauf mit Beschreibung ohne Leerzeichen (so liefert sie der PDF-Leser) schliesst die Option
+        // Exercise: stock purchase with a description without spaces (that is how the PDF reader delivers it) closes the option
         val aus = Kongress.Geschaeft("", "Beispiel Inc.", "AAA", "ST", Kongress.Art.KAUF, ms(tage[30].toString()), 0L, 15_001, 50_000,
             "Exercised10calloptionspurchased1/1/25atastrikepriceof\$100withanexpirationdateof12/19/25.")
         val zwei = Portfolioverlauf.handelAlle(aus)
@@ -153,10 +153,10 @@ class Fassung40Test {
     fun mitgelieferteePapiermeldungen() {
         val wurzel = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.first { java.io.File(it, "app/build.gradle.kts").isFile }
         val s = app.tryfolio.market.Papiermeldungen.lesen(java.io.File(wurzel, "app/src/main/assets/copytrading/papier.json").readText())!!
-        assertEquals(121, s.meldungen.size) // 119 und die zwei Meldungen von Wied aus dem Dezember 2024 (8220698, 8220714)
+        assertEquals(121, s.meldungen.size) // 119 and the two reports by Wied from December 2024 (8220698, 8220714)
         val alle = s.meldungen.values.flatMap { it.first }
         assertTrue("Geschaefte: ${alle.size}", alle.size > 11_000)
-        // alle mit gueltigem Tag; Optionen erkennt die App mit Basispreis und Verfall
+        // all with a valid day; the app recognizes options with strike and expiry
         assertTrue(alle.all { it.datum > 0 })
         assertTrue(alle.count { Derivate.aus(it)?.bewertbar == true } > 100)
     }

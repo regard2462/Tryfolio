@@ -8,7 +8,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Fassung 5.91: Anlage-These (Prueftermine) und eigene Depotregeln (Warnungen beim Kauf, Depot-Check).
+// Version 5.91: investment thesis (review dates) and own portfolio rules (warnings on purchase, portfolio check).
 class Fassung591TheseTest {
 
     private fun ms(j: Int, m: Int, t: Int): Long = LocalDate.of(j, m, t).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -16,7 +16,7 @@ class Fassung591TheseTest {
     @Test fun vorschlagInDreiMonaten() {
         val v = Anlagethese.vorschlag(ms(2026, 10, 26))
         assertEquals(ms(2027, 1, 26), v)
-        // Monatsende: 30. November statt 31.
+        // End of month: 30 November instead of 31.
         assertEquals(ms(2026, 11, 30), Anlagethese.vorschlag(ms(2026, 8, 31)))
     }
 
@@ -29,10 +29,10 @@ class Fassung591TheseTest {
             "DDD" to These(pruefAm = ms(2026, 9, 1)),
             "EEE" to These(pruefAm = 0L),
         )
-        // DDD ist verkauft, BBB noch nicht faellig, CCC schon gemeldet, EEE ohne Termin
+        // DDD is sold, BBB not yet due, CCC already reported, EEE without date
         assertEquals(listOf("AAA"), Anlagethese.faellig(thesen, setOf("AAA", "BBB", "CCC", "EEE"), jetzt))
         assertTrue(Anlagethese.offen(thesen.getValue("CCC"), jetzt))
-        // Bestaetigen: neuer Termin in drei Monaten, Erinnerung wieder frei
+        // Confirm: new date in three months, reminder free again
         val neu = Anlagethese.bestaetigen(thesen.getValue("CCC"), jetzt)
         assertEquals(ms(2027, 1, 26), neu.pruefAm)
         assertEquals(0L, neu.gemeldetAm)
@@ -42,20 +42,20 @@ class Fassung591TheseTest {
 
     @Test fun kaufWarnungen() {
         val r = DepotRegeln(maxPosition = 20.0, keineHebel = true, minBargeld = 10.0)
-        // Depot 10.000 EUR, davon 2.000 Guthaben, Position bisher 1.000
+        // Portfolio 10,000 EUR, of which 2,000 balance, position so far 1,000
         val ok = Anlagethese.kaufPruefen(r, 0.0, 10_000.0, 2_000.0, 1_000.0, 500.0, hebel = false)
         assertTrue(ok.isEmpty())
         val zuViel = Anlagethese.kaufPruefen(r, 0.0, 10_000.0, 2_000.0, 1_000.0, 1_500.0, hebel = false)
-        // Position 2.500 von 9.999 = 25 %, Guthaben 499 = 5 %
+        // Position 2,500 of 9,999 = 25 %, balance 499 = 5 %
         assertEquals(listOf(Anlagethese.Verstoss.POSITION, Anlagethese.Verstoss.BARGELD), zuViel.map { it.verstoss })
         assertEquals(25.0, zuViel[0].ist, 0.01)
         assertEquals(4.99, zuViel[1].ist, 0.01)
         val hebel = Anlagethese.kaufPruefen(r, 0.0, 10_000.0, 2_000.0, 0.0, 100.0, hebel = true)
         assertEquals(listOf(Anlagethese.Verstoss.HEBEL), hebel.map { it.verstoss })
-        // Grenze aus der These
+        // Limit from the thesis
         val these = Anlagethese.kaufPruefen(DepotRegeln(), 10.0, 10_000.0, 2_000.0, 500.0, 600.0, hebel = false)
         assertEquals(listOf(Anlagethese.Verstoss.THESE), these.map { it.verstoss })
-        // Ohne Regeln keine Warnung
+        // Without rules no warning
         assertTrue(Anlagethese.kaufPruefen(DepotRegeln(), 0.0, 10_000.0, 2_000.0, 1_000.0, 1_999.0, hebel = true).isEmpty())
         assertTrue(!DepotRegeln().aktiv)
     }

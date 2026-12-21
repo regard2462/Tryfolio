@@ -23,9 +23,9 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.regex.Pattern
 
-// Foto des Startbildschirms mit echten Widgets (0.68): die App bittet den Launcher, Depot, Heatmap, Top & Flop und
-// Stimmung anzulegen, der Test bestaetigt den Dialog, laedt die Widgetdaten und fotografiert den Startbildschirm.
-// Ablage: files/anleitung/<sprache>/widgets.png. Der Launcher muss aktiv sein.
+// Photo of the home screen with real widgets (0.68): the app asks the launcher to create portfolio, heatmap, Top & Flop and
+// sentiment, the test confirms the dialog, loads the widget data and photographs the home screen.
+// Storage: files/anleitung/<sprache>/widgets.png. The launcher must be active.
 @RunWith(AndroidJUnit4::class)
 class WidgetBilder {
 
@@ -33,9 +33,9 @@ class WidgetBilder {
     private val geraet = UiDevice.getInstance(inst)
     private val app = inst.targetContext.applicationContext as TryfolioApp
     private val sprache = InstrumentationRegistry.getArguments().getString("sprache") ?: "en"
-    // Mit -e news <Inhalt> nur ein News-Widget mit diesem Inhalt (WidgetDaten.NEWS_*), Foto news-<Inhalt>.png
+    // With -e news <Inhalt> only one news widget with this content (WidgetDaten.NEWS_*), photo news-<Inhalt>.png
     private val news = InstrumentationRegistry.getArguments().getString("news")
-    // Mit -e neu 1 nur das Widget Globus, Foto neu.png
+    // With -e neu 1 only the Globus widget, photo neu.png
     private val neu = InstrumentationRegistry.getArguments().getString("neu") == "1"
     private val ordner = File(app.getExternalFilesDir(null), "anleitung/$sprache").apply { mkdirs() }
 
@@ -64,7 +64,7 @@ class WidgetBilder {
         state.importPosition("EUNL.DE", "iShares Core MSCI World", 40.0, 85.0, vorEinemJahr)
         state.importPosition("BTC-EUR", "Bitcoin", 0.05, 45_000.0, vorEinemJahr)
 
-        // App einmal starten, damit Kurse und Depotwert da sind
+        // Start the app once, so that prices and portfolio value are there
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         warte(20_000)
 
@@ -84,7 +84,7 @@ class WidgetBilder {
         }
 
         if (news != null) for (wid in m.getAppWidgetIds(ComponentName(app, NewsWidget::class.java))) Widgets.newsArtSetzen(app, wid, news)
-        // Daten fuer die nun vorhandenen Widgets laden und zeichnen; die Heatmap braucht den Sammelabruf
+        // Load and draw data for the now existing widgets; the heatmap needs the batch fetch
         repeat(3) {
             runCatching { runBlocking { state.widgetsAuffrischen() } }.onFailure { notiz("Auffrischen: $it") }
             Widgets.zeichnen(app)

@@ -15,11 +15,11 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-// Geometrie des Globus ohne Oberflaeche (seit 0.69): Umrisse aus assets/globus/laender.json, orthografische
-// Projektion, Treffertest. Compose-Darstellung und Widget-Bild benutzen denselben Code.
+// Geometry of the globe without UI (since 0.69): outlines from assets/globus/laender.json, orthographic
+// projection, hit test. Compose rendering and widget image use the same code.
 
-// Ein Ring auf der Kugel: Laenge und Breite in Grad (fuer den Treffertest) und die verdichteten Punkte als
-// Einheitsvektoren x, y, z (fuer das Zeichnen), dazu die kleinste Kappe um alle Punkte.
+// A ring on the sphere: longitude and latitude in degrees (for the hit test) and the densified points as
+// unit vectors x, y, z (for drawing), plus the smallest cap around all points.
 class GlobusRing(val lonLat: FloatArray, val vek: FloatArray) {
     val minLon: Float
     val maxLon: Float
@@ -40,7 +40,7 @@ class GlobusRing(val lonLat: FloatArray, val vek: FloatArray) {
         minLon = a; maxLon = b; minLat = c; maxLat = d
     }
 
-    // Gerade-ungerade Regel in der Ebene aus Laenge und Breite.
+    // Even-odd rule in the plane of longitude and latitude.
     fun enthaelt(lon: Double, lat: Double): Boolean {
         if (lon < minLon || lon > maxLon || lat < minLat || lat > maxLat) return false
         var innen = false
@@ -56,14 +56,14 @@ class GlobusRing(val lonLat: FloatArray, val vek: FloatArray) {
     }
 }
 
-// Eine Linie (Bogen) als Vektoren, mit Kappe zum schnellen Aussortieren.
+// A line (arc) as vectors, with a cap for quick culling.
 class GlobusLinie(val vek: FloatArray) {
     val kappe = GlobusKappe.von(vek)
 }
 
-// Mittelpunkt (Einheitsvektor) und halber Oeffnungswinkel (als Sinus) um eine Punktmenge.
+// Centre (unit vector) and half opening angle (as sine) around a set of points.
 class GlobusKappe(val x: Float, val y: Float, val z: Float, val sinR: Float) {
-    // Kann irgendein Punkt der Menge von der Mitte (fx, fy, fz) aus sichtbar sein?
+    // Can any point of the set be visible from the centre (fx, fy, fz)?
     fun sichtbar(fx: Float, fy: Float, fz: Float): Boolean = x * fx + y * fy + z * fz > -sinR
 
     companion object {
@@ -72,7 +72,7 @@ class GlobusKappe(val x: Float, val y: Float, val z: Float, val sinR: Float) {
             var i = 0
             while (i < vek.size) { sx += vek[i]; sy += vek[i + 1]; sz += vek[i + 2]; i += 3 }
             val l = sqrt(sx * sx + sy * sy + sz * sz)
-            // Umschliessen die Punkte die Kugel gleichmaessig, gibt es keine Mitte: nie aussortieren
+            // If the points surround the sphere evenly, there is no centre: never cull
             if (l < 1e-6) return GlobusKappe(0f, 0f, 1f, 2f)
             val mx = sx / l; val my = sy / l; val mz = sz / l
             var kleinster = 1.0
@@ -83,7 +83,7 @@ class GlobusKappe(val x: Float, val y: Float, val z: Float, val sinR: Float) {
                 i += 3
             }
             val winkel = acos(kleinster.coerceIn(-1.0, 1.0)) + 0.01
-            // ab einem Viertelkreis Oeffnung gibt es nichts mehr auszusortieren
+            // from a quarter circle of opening on there is nothing left to cull
             return GlobusKappe(mx.toFloat(), my.toFloat(), mz.toFloat(), if (winkel >= Math.PI / 2) 2f else sin(winkel).toFloat())
         }
     }
@@ -94,9 +94,9 @@ class GlobusLand(
     val a3: String,
     val de: String,
     val en: String,
-    // Alle Ringe aller Teilflaechen, Fuellregel gerade-ungerade
+    // All rings of all polygons, even-odd fill rule
     val ringe: Array<GlobusRing>,
-    // Je Teilflaeche der Bereich in `ringe` (von, bis ausschliesslich), fuer den Treffertest mit Loechern
+    // Per polygon the range in `ringe` (from, to exclusive), for the hit test with holes
     val teile: IntArray,
 ) {
     val kappe: GlobusKappe = GlobusKappe.von(FloatArray(ringe.sumOf { it.vek.size }).also { alle ->
@@ -120,22 +120,22 @@ class GlobusLand(
 }
 
 class GlobusKarte(val laender: List<GlobusLand>, val linien: List<GlobusLinie>) {
-    // Teilen sich mehrere Gebiete ein Kuerzel (Brasilien und eine Insel, Australien und seine Aussengebiete), steht das
-    // Hauptgebiet fuer das Kuerzel: das mit den meisten Stuetzpunkten.
+    // If several areas share one code (Brazil and an island, Australia and its external territories), the
+    // main area stands for the code: the one with the most vertices.
     private val nachA3 = hauptgebiete(laender) { it.a3 }
     private val nachA2 = hauptgebiete(laender.filter { it.a2.isNotEmpty() }) { it.a2 }
 
     fun nachA3(code: String): GlobusLand? = nachA3[code]
     fun nachA2(code: String): GlobusLand? = nachA2[code]
 
-    // Das Land, das ein Gebiet auf der Karte vertritt: bei geteiltem Kuerzel das Hauptgebiet, sonst das Gebiet selbst.
+    // The country that an area represents on the map: for a shared code the main area, otherwise the area itself.
     fun haupt(land: GlobusLand): GlobusLand = nachA3[land.a3] ?: land
 
     private fun hauptgebiete(liste: List<GlobusLand>, kuerzel: (GlobusLand) -> String): Map<String, GlobusLand> =
         liste.groupBy(kuerzel).mapValues { (_, gebiete) -> gebiete.maxByOrNull { g -> g.ringe.sumOf { it.lonLat.size } }!! }
 
-    // Das Land an einer Stelle; sonst das naechste Land, dessen Umriss innerhalb von toleranzGrad liegt (kleine
-    // Staaten und Inseln lassen sich mit dem Finger nicht genau treffen). Nebengebiete eines Landes liefern das Hauptland.
+    // The country at a location; otherwise the nearest country whose outline lies within toleranzGrad (small
+    // states and islands cannot be hit precisely with a finger). Secondary areas of a country return the main country.
     fun landBei(lon: Double, lat: Double, toleranzGrad: Double = 0.0): GlobusLand? = naechstesGebiet(lon, lat, toleranzGrad)?.let(::haupt)
 
     private fun naechstesGebiet(lon: Double, lat: Double, toleranzGrad: Double): GlobusLand? {
@@ -147,7 +147,7 @@ class GlobusKarte(val laender: List<GlobusLand>, val linien: List<GlobusLinie>) 
         var best: GlobusLand? = null
         var bestD = grenze
         for (l in laender) {
-            // Kappe: liegt die Stelle weiter als Radius plus Toleranz von der Mitte, kann nichts treffen
+            // Cap: if the location is farther from the centre than radius plus tolerance, nothing can hit
             val k = l.kappe
             if (k.sinR < 1.5f) {
                 val d = (k.x * x + k.y * y + k.z * z).toDouble().coerceIn(-1.0, 1.0)
@@ -167,7 +167,7 @@ class GlobusKarte(val laender: List<GlobusLand>, val linien: List<GlobusLinie>) 
     }
 }
 
-// Blickrichtung und Bildausschnitt: Blickmitte (Laenge, Breite) in Grad, Mittelpunkt und Radius der Kugel in Pixeln.
+// View direction and image section: view centre (longitude, latitude) in degrees, centre and radius of the sphere in pixels.
 class GlobusAnsicht {
     var fx = 1f; var fy = 0f; var fz = 0f
     var rx = 0f; var ry = 1f
@@ -188,7 +188,7 @@ class GlobusAnsicht {
     fun px(x: Float, y: Float, z: Float): Float = cx + radius * (rx * x + ry * y)
     fun py(x: Float, y: Float, z: Float): Float = cy - radius * (ux * x + uy * y + uz * z)
 
-    // Bildpunkt eines Ortes (Grad) nach aus[0], aus[1]; false, wenn er auf der abgewandten Seite liegt.
+    // Screen point of a location (degrees) into aus[0], aus[1]; false if it is on the far side.
     fun bildpunkt(lonGrad: Double, latGrad: Double, aus: FloatArray): Boolean {
         val lo = Math.toRadians(lonGrad); val la = Math.toRadians(latGrad)
         val x = (cos(la) * cos(lo)).toFloat(); val y = (cos(la) * sin(lo)).toFloat(); val z = sin(la).toFloat()
@@ -197,7 +197,7 @@ class GlobusAnsicht {
         return true
     }
 
-    // Bildpunkt zurueck auf die Kugel: Laenge und Breite in Grad nach aus[0], aus[1]. false neben der Kugel.
+    // Screen point back onto the sphere: longitude and latitude in degrees into aus[0], aus[1]. false outside the sphere.
     fun rueck(sx: Float, sy: Float, aus: DoubleArray): Boolean {
         val nx = ((sx - cx) / radius).toDouble()
         val ny = (-(sy - cy) / radius).toDouble()
@@ -213,7 +213,7 @@ class GlobusAnsicht {
     }
 }
 
-// Ziel fuer Pfade: Compose-Path, android.graphics.Path oder Test.
+// Target for paths: Compose Path, android.graphics.Path or test.
 interface GlobusPfad {
     fun nach(x: Float, y: Float)
     fun linie(x: Float, y: Float)
@@ -222,8 +222,8 @@ interface GlobusPfad {
 
 object GlobusZeichner {
 
-    // Fuellflaeche eines Landes als geschlossene Pfade der sichtbaren Halbkugel. Punkte hinter dem Rand wandern auf den
-    // Rand. minAbstand: Punkte naeher als so viele Pixel am letzten werden ausgelassen. false, wenn nichts sichtbar ist.
+    // Fill area of a country as closed paths of the visible hemisphere. Points behind the edge move onto the
+    // edge. minAbstand: points closer than this many pixels to the last one are skipped. false if nothing is visible.
     fun flaeche(land: GlobusLand, a: GlobusAnsicht, pfad: GlobusPfad, minAbstand: Float): Boolean {
         val k = land.kappe
         if (!k.sichtbar(a.fx, a.fy, a.fz)) return false
@@ -262,7 +262,7 @@ object GlobusZeichner {
         return true
     }
 
-    // Linien der sichtbaren Halbkugel; an der Kante der Kugel werden sie genau abgeschnitten.
+    // Lines of the visible hemisphere; at the edge of the sphere they are clipped exactly.
     fun linien(linien: List<GlobusLinie>, a: GlobusAnsicht, pfad: GlobusPfad, minAbstand: Float) {
         val m2 = minAbstand * minAbstand
         for (l in linien) {
@@ -277,7 +277,7 @@ object GlobusZeichner {
                 val x = v[j * 3]; val y = v[j * 3 + 1]; val z = v[j * 3 + 2]
                 val d = a.tiefe(x, y, z)
                 if (j > 0 && (d > 0f) != (lastD > 0f)) {
-                    // Schnitt mit dem Rand: Punkt zwischen den beiden, zurueck auf die Kugel gesetzt
+                    // Intersection with the edge: point between the two, put back onto the sphere
                     val t = lastD / (lastD - d)
                     var cx = lastX + t * (x - lastX); var cy = lastY + t * (y - lastY); var cz = lastZ + t * (z - lastZ)
                     val len = sqrt(cx * cx + cy * cy + cz * cz)
@@ -303,11 +303,11 @@ object GlobusZeichner {
 object GlobusLesen {
     private const val SCHRITT_GRAD = 1.5
 
-    // Liest laender.json (Format v 1, siehe tools/globus beim Erzeugen): Boegen als Ganzzahlen in 1/q Grad, ab dem
-    // zweiten Punkt Unterschiede; Laender als [a2, a3, deutsch, englisch, Teilflaechen > Ringe > Bogenverweise], ein
-    // negativer Verweis ~i heisst Bogen i rueckwaerts. null bei fremdem Format.
-    // [Speicher] Die Boegen (der Hauptteil der Datei) werden gleich als Ganzzahlen gelesen, nur die kleine Laenderliste wird ein Baum:
-    // das spart etwa zwei Drittel der Zwischenobjekte gegen einen Baum fuer die ganze Datei.
+    // Reads laender.json (format v 1, see tools/globus for generation): arcs as integers in 1/q degrees, from the
+    // second point on differences; countries as [a2, a3, German, English, polygons > rings > arc references], a
+    // negative reference ~i means arc i reversed. null for a foreign format.
+    // [Memory] The arcs (the main part of the file) are read directly as integers, only the small country list becomes a tree:
+    // this saves about two thirds of the intermediate objects compared with a tree for the whole file.
     @Serializable
     private class Datei(val v: Int = 0, val q: Int = 0, val arcs: List<IntArray> = emptyList(), val c: List<JsonArray> = emptyList())
 
@@ -353,7 +353,7 @@ object GlobusLesen {
             val b = boegen[if (i < 0) i.inv() else i]
             val n = b.size / 2
             for (s in 0 until n) {
-                // der gemeinsame Endpunkt aufeinanderfolgender Boegen steht nur einmal
+                // the common end point of consecutive arcs appears only once
                 if (k > 0 && s == 0) continue
                 val p = if (i < 0) n - 1 - s else s
                 ll[j++] = b[p * 2]; ll[j++] = b[p * 2 + 1]
@@ -363,13 +363,13 @@ object GlobusLesen {
         return GlobusRing(punkte, verdichten(punkte, true))
     }
 
-    // Lange Kanten in Schritten von hoechstens SCHRITT_GRAD teilen (auf Laenge und Breite geradlinig), damit sie auf
-    // der Kugel krumm laufen; Ergebnis als Einheitsvektoren. geschlossen: auch die Kante vom letzten zum ersten Punkt.
+    // Split long edges into steps of at most SCHRITT_GRAD (linear in longitude and latitude) so that they run
+    // curved on the sphere; result as unit vectors. geschlossen: also the edge from the last to the first point.
     fun verdichten(lonLat: FloatArray, geschlossen: Boolean): FloatArray {
         val n = lonLat.size / 2
         if (n == 0) return FloatArray(0)
         val kanten = if (geschlossen) n else n - 1
-        // [Speicher] Erst zaehlen, dann fuellen: ohne Zwischenliste aus Float-Objekten (drei je Punkt)
+        // [Memory] Count first, then fill: without an intermediate list of Float objects (three per point)
         var punkte = if (geschlossen) 0 else 1
         for (i in 0 until kanten) punkte += teile(lonLat, i, n)
         val aus = FloatArray(punkte * 3)
@@ -395,7 +395,7 @@ object GlobusLesen {
         return aus
     }
 
-    // Zahl der Teilstuecke der Kante i (hoechstens SCHRITT_GRAD je Stueck), wie verdichten sie braucht
+    // Number of segments of edge i (at most SCHRITT_GRAD per segment), as needed by verdichten
     private fun teile(lonLat: FloatArray, i: Int, n: Int): Int {
         val l0 = lonLat[i * 2].toDouble(); val b0 = lonLat[i * 2 + 1].toDouble()
         val k = (i + 1) % n

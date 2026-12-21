@@ -9,11 +9,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [Ausblick 0.70] Gesamtrechnung im Reiter Ausblick.
+// [Ausblick 0.70] Overall calculation in the Outlook tab.
 class AusblickgesamtTest {
     private fun b(k: String, r: Richtung, ziel: String = Tendenz.AKTIEN, alter: Long = 0) = Beitrag(k, k, ziel, r, alter)
 
-    // Sechs Aktien-Signale aus verschiedenen Gruppen
+    // Six stock signals from different groups
     private fun aktien(vararg r: Richtung): List<Beitrag> {
         val keys = listOf("zins", "rezession", Fruehindikatoren.ERSTANTRAEGE, Ersatzquellen.LIEFERKETTEN, "hormus", "inflation")
         return r.mapIndexed { i, x -> b(keys[i], x, if (keys[i] == "inflation") Tendenz.AKTIEN else Tendenz.AKTIEN) }
@@ -56,7 +56,7 @@ class AusblickgesamtTest {
     fun wenigeDatenGebenKeineAussage() {
         val e = Ausblickgesamt.berechnen(aktien(Richtung.BULLISH, Richtung.BULLISH), Markt.AKTIEN)
         assertEquals(Urteil.ZU_WENIG, e.urteil)
-        // Ein einzelnes Signal fuer einen Nebenmarkt reicht ebenfalls nicht
+        // A single signal for a secondary market is likewise not enough
         val g = Ausblickgesamt.berechnen(listOf(b(Fruehindikatoren.DUERRE, Richtung.BULLISH, Tendenz.GETREIDE)), Markt.GETREIDE)
         assertEquals(Urteil.ZU_WENIG, g.urteil)
         assertEquals(Urteil.ZU_WENIG, Ausblickgesamt.berechnen(emptyList(), Markt.AKTIEN).urteil)
@@ -64,7 +64,7 @@ class AusblickgesamtTest {
 
     @Test
     fun doppeltZaehlendeSignaleWerdenZusammengefasst() {
-        // Futures, Zinswette und Jahreswette sind eine Grundlage, Bahnzahlen aus zwei Quellen ebenso
+        // Futures, rate bet and year bet are one basis, rail figures from two sources likewise
         val l = listOf(
             b("zins", Richtung.BULLISH), b("fed", Richtung.BULLISH), b("fed_jahr", Richtung.BULLISH),
         ) + (1..9).map { b("aar", Richtung.BEARISH) }
@@ -88,7 +88,7 @@ class AusblickgesamtTest {
     fun zeithorizontFiltertSignale() {
         val l = aktien(Richtung.BULLISH, Richtung.BULLISH, Richtung.BULLISH, Richtung.BULLISH, Richtung.BULLISH, Richtung.BULLISH)
         val kurz = Ausblickgesamt.einheiten(l).filter { Horizont.KURZ in it.horizonte }.map { it.schluessel }
-        // Rezession und Hormus wirken nur ueber Monate
+        // Recession and Hormuz only act over months
         assertTrue("rezession" !in kurz && "hormus" !in kurz && "zins" in kurz)
     }
 
@@ -98,13 +98,13 @@ class AusblickgesamtTest {
             listOf(b(Fruehindikatoren.ROHOEL, Richtung.BULLISH, Tendenz.OEL), b("hormus", Richtung.BULLISH, Tendenz.OEL))
         assertEquals(Urteil.AUFWAERTS, Ausblickgesamt.berechnen(l, Markt.OEL).urteil)
         assertEquals(Urteil.ABWAERTS, Ausblickgesamt.berechnen(l, Markt.AKTIEN).urteil)
-        // Wahlen ohne Marktrichtung fallen weg
+        // Elections without a market direction are dropped
         assertEquals(0, Ausblickgesamt.einheiten(listOf(b("wahlen", Richtung.BULLISH, "sonstiges"))).size)
     }
 
     @Test
     fun richtungUndGewichtsanteileStimmenUeberein() {
-        // Zwei schwere Signale (Zins 1,2, Rezession 1,2) positiv, drei leichte negativ: mehr Gewicht dafuer als dagegen
+        // Two heavy signals (interest 1.2, recession 1.2) positive, three light ones negative: more weight for than against
         val l = listOf(
             b("zins", Richtung.BULLISH), b("rezession", Richtung.BULLISH),
             b(Ersatzquellen.LIEFERKETTEN, Richtung.BEARISH), b("inflation", Richtung.BEARISH), b("hormus", Richtung.BEARISH),
@@ -117,7 +117,7 @@ class AusblickgesamtTest {
 
     @Test
     fun uneinheitlichSchonBeiPunktzahlUnterGrenze() {
-        // Punktzahl 0,25 mit beiden Seiten ueber einem Viertel des Gewichts: uneinheitlich statt "eher aufwaerts"
+        // Score 0.25 with both sides above a quarter of the weight: mixed instead of "eher aufwaerts" (rather upward)
         val e = Ausblickgesamt.auswerten(
             listOf(
                 einheit("a", 0.9, 1.0), einheit("b", 0.9, 1.0), einheit("c", -0.4, 1.0), einheit("d", -0.4, 1.0), einheit("e", 0.3, 0.2),
@@ -130,7 +130,7 @@ class AusblickgesamtTest {
 
     @Test
     fun richtungGegenDasGewichtIstUneinheitlich() {
-        // Positive wiegen weniger als Negative, die Punktzahl bleibt knapp positiv (Werte +1 gegen -0,3): keine Richtung nach oben
+        // Positives weigh less than negatives, the score stays just positive (values +1 against -0.3): no upward direction
         val e = Ausblickgesamt.auswerten(
             listOf(einheit("a", 1.0, 1.0), einheit("b", -0.3, 1.0), einheit("c", -0.3, 1.0), einheit("d", 0.0, 0.2)),
             Markt.AKTIEN,

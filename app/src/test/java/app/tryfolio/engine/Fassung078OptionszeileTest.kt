@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Aufbau der Optionszeilen: Name im Kopf, Stellen der Praemie, Warnschwelle der Spanne, Spalten der Paare und Tabelle.
+// Structure of the option rows: name in the header, decimals of the premium, warning threshold of the spread, columns of pairs and table.
 class Fassung078OptionszeileTest {
 
     @Test
@@ -13,7 +13,7 @@ class Fassung078OptionszeileTest {
         assertEquals("Novo Nordisk", Optionszeile.name("NOV.DE", null, null, "Novo Nordisk"))
         assertEquals("Novo Nordisk A/S", Optionszeile.name("NOV.DE", null, "Novo Nordisk A/S", "Novo Nordisk"))
         assertEquals("Apple", Optionszeile.name("AAPL", "Apple", "Apple Inc.", "Apple Inc"))
-        // Ein Name, der nur das Kuerzel wiederholt, zaehlt nicht
+        // A name that only repeats the symbol does not count
         assertEquals("Novo Nordisk", Optionszeile.name("NOV.DE", "NOV.DE", "", "Novo Nordisk"))
         assertEquals("XYZ", Optionszeile.name("XYZ", null, " ", "XYZ"))
     }
@@ -41,25 +41,25 @@ class Fassung078OptionszeileTest {
 
     @Test
     fun paareJeZeileNachBreite() {
-        // Vier schmale Paare passen nebeneinander: (800 - 3 * 30) / 4 = 177
+        // Four narrow pairs fit side by side: (800 - 3 * 30) / 4 = 177
         assertEquals(4, Optionszeile.spalten(listOf(100, 120, 90, 170), 800, 30))
-        // Das breiteste Paar braucht mehr als ein Viertel: zwei Zeilen mit je zwei
+        // The widest pair needs more than a quarter: two rows of two each
         assertEquals(2, Optionszeile.spalten(listOf(100, 120, 90, 300), 800, 30))
-        // Genau passend zaehlt als passend: (800 - 30) / 2 = 385
+        // An exact fit counts as fitting: (800 - 30) / 2 = 385
         assertEquals(2, Optionszeile.spalten(listOf(385, 10, 10, 10), 800, 30))
-        // Auch die Haelfte reicht nicht: je Paar eine Zeile
+        // Even half is not enough: one row per pair
         assertEquals(1, Optionszeile.spalten(listOf(386, 10, 10, 10), 800, 30))
-        // Fuenf Paare: alle, sonst drei, sonst zwei
+        // Five pairs: all, otherwise three, otherwise two
         assertEquals(5, Optionszeile.spalten(listOf(50, 50, 50, 50, 50), 800, 30))
         assertEquals(3, Optionszeile.spalten(listOf(200, 50, 50, 50, 50), 800, 30))
         assertEquals(2, Optionszeile.spalten(listOf(300, 50, 50, 50, 50), 800, 30))
-        // Drei Paare
+        // Three pairs
         assertEquals(3, Optionszeile.spalten(listOf(200, 200, 200), 800, 30))
         assertEquals(2, Optionszeile.spalten(listOf(300, 200, 200), 800, 30))
-        // Ein Paar oder keines
+        // One pair or none
         assertEquals(1, Optionszeile.spalten(listOf(100), 800, 30))
         assertEquals(1, Optionszeile.spalten(emptyList(), 800, 30))
-        // Grosse Schrift auf schmalem Geraet: Bezeichnung breiter als die halbe Zeile
+        // Large font on a narrow device: label wider than half the row
         assertEquals(1, Optionszeile.spalten(listOf(160, 250, 330, 380), 640, 24))
     }
 

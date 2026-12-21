@@ -1,4 +1,4 @@
-// java.io.File auf iOS: echte Pfade im Sandkasten der App (Dateien ueber app.tryfolio.ios.Dateien).
+// java.io.File on iOS: real paths in the app's sandbox (files via app.tryfolio.ios.Dateien).
 
 package java.io
 
@@ -39,7 +39,7 @@ class File(pfad: String) : Comparable<File> {
     fun setLastModified(time: Long): Boolean = Dateien.zeitSetzen(path, time)
     fun renameTo(dest: File): Boolean = Dateien.umbenennen(path, dest.path)
 
-    // Rechte setzt der Sandkasten von iOS; nur die App selbst kommt an ihre Dateien
+    // Permissions are set by the iOS sandbox; only the app itself can access its files
     fun setReadable(readable: Boolean, ownerOnly: Boolean = true): Boolean = true
     fun setWritable(writable: Boolean, ownerOnly: Boolean = true): Boolean = true
     fun setExecutable(executable: Boolean, ownerOnly: Boolean = true): Boolean = true
@@ -70,7 +70,7 @@ class File(pfad: String) : Comparable<File> {
     override fun toString(): String = path
 
     private companion object {
-        // Doppelte und abschliessende Schraegstriche weg, . und .. aufloesen
+        // Remove duplicate and trailing slashes, resolve . and ..
         fun normal(p: String): String {
             val absolut = p.startsWith("/")
             val teile = ArrayList<String>()

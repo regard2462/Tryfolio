@@ -26,72 +26,72 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// [0.82 Blatt-Wisch] Gemeinsamer Rahmen aller Blaetter. Jedes Blatt der App ruft diese Funktion statt der von Material:
-// Sie steht im selben Paket, die Einfuhr der Material-Fassung fehlt in den Blattdateien (Test Fassung082BlattWischTest).
+// [0.82 sheet swipe] Common frame of all sheets. Every sheet of the app calls this function instead of Material's:
+// it is in the same package, the import of the Material version is missing in the sheet files (test Fassung082BlattWischTest).
 //
-// Material zeichnet ein hochgezogenes Blatt bis an den oberen Bildrand, unter die Statusleiste, und rueckt den Inhalt
-// nur um die Hoehe, die das Fenster als Statusleiste meldet, nach unten. Meldet ein Geraet weniger, als die Leiste hoch
-// ist, sitzt die Griffleiste in der Statusleiste: Ein Finger dort zieht die Benachrichtigungsleiste auf, das System
-// bricht den Zug des Blatts nach wenigen Pixeln ab und das Blatt springt zurueck (Video Finanzen ASR Nederland).
-// Der Rahmen haelt deshalb den Innenabstand oben mindestens OBEN_MIN, die Oberkante der Griffleiste liegt dann mindestens
-// GRIFF_OBEN_MIN vom oberen Bildrand. Unten gilt mindestens die Hoehe der Navigationsleiste, wie die Seite sie meldet,
-// auch wenn das Fenster des Blatts sie nicht meldet. Beides ist Innenabstand im Blatt selbst: Das Blatt bleibt ein
-// einziger Koerper, der beim Ziehen als Ganzes gleitet, ohne verschobene oder gekuerzte Hoehe. Das Wischen selbst
-// (Griffleiste, Titel, Inhalt am Anfang) bleibt Sache von Material und schliesst das Blatt wie bisher.
+// Material draws a pulled-up sheet up to the top screen edge, under the status bar, and moves the content
+// down only by the height the window reports as the status bar. If a device reports less than the bar's height,
+// the drag handle sits in the status bar: a finger there pulls down the notification shade, the system
+// cancels the sheet's drag after a few pixels and the sheet snaps back (video Finanzen ASR Nederland).
+// The frame therefore keeps the top padding at least OBEN_MIN, the top edge of the drag handle then lies at least
+// GRIFF_OBEN_MIN from the top screen edge. At the bottom at least the height of the navigation bar as the page reports it applies,
+// even if the sheet's window does not report it. Both are padding within the sheet itself: the sheet remains a
+// single body that glides as a whole when dragged, without a shifted or shortened height. The swiping itself
+// (drag handle, title, content at the start) remains Material's business and closes the sheet as before.
 internal object BlattRahmen {
-    // Abstand der Oberkante der Griffleiste vom oberen Bildrand: hoechste Statusleiste (etwa 36 dp) plus 14 dp
+    // Distance of the top edge of the drag handle from the top screen edge: tallest status bar (about 36 dp) plus 14 dp
     val GRIFF_OBEN_MIN = 50.dp
 
-    // Abstand, den Material zwischen oberem Inhaltsrand und Griffleiste legt (DragHandle)
+    // Distance Material places between the top content edge and the drag handle (DragHandle)
     val GRIFF_RAND = 22.dp
 
-    // Mindest-Innenabstand oben, damit die Griffleiste GRIFF_OBEN_MIN vom Bildrand entfernt liegt
+    // Minimum top padding so that the drag handle is GRIFF_OBEN_MIN away from the screen edge
     val OBEN_MIN = GRIFF_OBEN_MIN - GRIFF_RAND
 
-    // Innenabstaende eines Blatts: Material-Vorgabe (oben und unten, mit Tastatur) mindestens so gross wie oben und unten angegeben
+    // Padding of a sheet: Material default (top and bottom, with keyboard) at least as large as the given top and bottom
     @Composable
     fun einsaetze(untenMin: Dp): WindowInsets =
         WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)
             .union(WindowInsets(top = OBEN_MIN, bottom = untenMin))
 
-    // Innenabstaende eines Blatts mit eigenem Rollbereich: unten nur die Tastatur. Der Rollbereich reicht dann bis an den
-    // unteren Bildschirmrand, unter die Gestenleiste, und bringt den Abstand zur Navigationsleiste als Innenabstand selbst
-    // mit (BlattScroll.kt). Ein Rand unter dem Rollbereich schnitte die letzte Zeile in einem schwarzen Streifen ab.
+    // Padding of a sheet with its own scroll area: at the bottom only the keyboard. The scroll area then reaches the
+    // bottom screen edge, under the gesture bar, and brings the distance to the navigation bar as padding
+    // itself (BlattScroll.kt). A margin below the scroll area would cut off the last line in a black strip.
     @Composable
     fun einsaetzeRollend(): WindowInsets =
         WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
             .union(WindowInsets(top = OBEN_MIN))
             .union(WindowInsets.ime.only(WindowInsetsSides.Bottom))
 
-    // Luft unter der letzten Zeile zusaetzlich zur Navigationsleiste
+    // Air below the last line in addition to the navigation bar
     val LUFT_UNTEN = 8.dp
 
-    // Hoehe der Navigationsleiste, gelesen im Fenster der Seite
+    // Height of the navigation bar, read in the page's window
     @Composable
     fun navigationsleiste(): Dp {
-        // Bildtests setzen eine Hoehe, weil die Robolectric-Seite keine Leiste meldet
+        // Screenshot tests set a height because the Robolectric page reports no bar
         LocalNavigationsleisteVorgabe.current?.let { return it }
         val dichte = LocalDensity.current
         return with(dichte) { WindowInsets.navigationBars.getBottom(dichte).toDp() }
     }
 }
 
-// Meldet ein Blatt, ob es einen eigenen Rollbereich hat (verticalScroll oder LazyColumn aus BlattScroll.kt). Dann gilt
-// einsaetzeRollend, sonst bleibt der Rand der Navigationsleiste um den Inhalt.
+// A sheet reports whether it has its own scroll area (verticalScroll or LazyColumn from BlattScroll.kt). Then
+// einsaetzeRollend applies, otherwise the margin of the navigation bar remains around the content.
 @Stable
 internal class BlattSpur {
     var rollt by mutableStateOf(false)
 }
 
-// Nur fuer Bildtests: feste Hoehe der Navigationsleiste statt der gemeldeten
+// Only for screenshot tests: fixed height of the navigation bar instead of the reported one
 internal val LocalNavigationsleisteVorgabe = compositionLocalOf<Dp?> { null }
 
 internal val LocalBlattSpur = compositionLocalOf<BlattSpur?> { null }
 
-// Abstand, den ein Rollbereich im Blatt unten als Innenabstand haelt: Navigationsleiste plus Luft, ohne Tastatur.
+// Distance a scroll area in the sheet keeps at the bottom as padding: navigation bar plus air, without keyboard.
 internal val LocalBlattUnten = compositionLocalOf { 0.dp }
 
-// Wie BlattRahmen-Inhalt eines Blatts: Spur und Abstand fuer die Rollbereiche darin bereitstellen.
+// Like BlattRahmen content of a sheet: provide track and distance for the scroll areas inside.
 @Composable
 internal fun BlattInhaltRahmen(spur: BlattSpur, inhalt: @Composable () -> Unit) {
     val dichte = LocalDensity.current
@@ -100,20 +100,20 @@ internal fun BlattInhaltRahmen(spur: BlattSpur, inhalt: @Composable () -> Unit) 
     CompositionLocalProvider(LocalBlattSpur provides spur, LocalBlattUnten provides unten) { inhalt() }
 }
 
-// [0.86 Blatt-Schliessen] Wann ein losgelassenes Blatt schliesst. Material verlangt 56 dp Abstand oder 125 dp/s Tempo.
-// Das Blatt folgt dem Finger beim ruhigen Ziehen nur zum Teil: Nach 200 Pixeln Fingerweg stand es erst bei etwa 65 Pixeln
-// (Emulator, 420 dpi). Ein ruhiger Zug nach unten erreicht die 56 dp deshalb erst nach sehr langem Weg, das Blatt rutscht
-// ein Stueck und springt zurueck. Mit WEG und TEMPO genuegt ein ruhiger Zug von etwa 40 dp oder ein leichtes Wischen.
-// Gilt fuer alle Blaetter ueber die rememberModalBottomSheetState dieser Datei (statt der von Material).
+// [0.86 sheet closing] When a released sheet closes. Material requires 56 dp distance or 125 dp/s speed.
+// The sheet follows the finger only partly on a calm drag: after 200 pixels of finger travel it was only at about 65 pixels
+// (emulator, 420 dpi). A calm downward drag therefore reaches the 56 dp only after a very long path, the sheet slides
+// a bit and snaps back. With WEG and TEMPO a calm drag of about 40 dp or a light swipe is enough.
+// Applies to all sheets via the rememberModalBottomSheetState of this file (instead of Material's).
 internal object BlattWisch {
-    // Abstand des Blatts von seiner Ruhelage, ab dem es beim Loslassen schliesst
+    // Distance of the sheet from its rest position from which it closes on release
     val WEG = 16.dp
 
-    // Tempo nach unten, ab dem es beim Loslassen immer schliesst (dp je Sekunde)
+    // Downward speed from which it always closes on release (dp per second)
     val TEMPO = 80.dp
 }
 
-// Zustand eines Blatts mit den Schwellen aus BlattWisch. Gleiche Parameter und Vorgaben wie bei Material.
+// State of a sheet with the thresholds from BlattWisch. Same parameters and defaults as in Material.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun rememberModalBottomSheetState(
@@ -132,7 +132,7 @@ fun rememberModalBottomSheetState(
     }
 }
 
-// Dieselben Parameter wie bei Material, soweit die App sie nutzt.
+// The same parameters as in Material, as far as the app uses them.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModalBottomSheet(

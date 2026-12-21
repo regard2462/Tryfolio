@@ -14,15 +14,15 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Fassung 0.78 (L6): Karte je Blasenzeichen. Ampel und Skala lesen dieselben Schwellen (Blasen.SCHWELLEN), die
-// Vergleichspunkte kommen aus Blasen.VERGLEICHE oder aus der Reihe, jedes Zeichen hat deutschen und englischen Text.
+// Version 0.78 (L6): card per bubble sign. Traffic light and scale read the same thresholds (Blasen.SCHWELLEN), the
+// comparison points come from Blasen.VERGLEICHE or from the series, every sign has German and English text.
 class Fassung078BlasenKarteTest {
 
     private val alle = Blasen.DAFUER + Blasen.DAGEGEN
     private val tagMs = 86_400_000L
     private fun ms(s: String) = LocalDate.parse(s).toEpochDay() * tagMs
 
-    // Ampel einer Messgroesse ueber ihre eigene Rechenfunktion, soweit sie den Wert direkt nimmt.
+    // Traffic light of a measure via its own calculation function, as far as it takes the value directly.
     private fun ueberFunktion(k: String, v: Double): Ampel? = when (k) {
         Blasen.CAPE -> Blasen.cape(Ersatzquellen.Cape(v, 2026, 10, 50.0, 17.0))?.ampel
         Blasen.MARGIN -> Blasen.margin(Ersatzquellen.Margin(0L, 500.0, v))?.ampel
@@ -38,7 +38,7 @@ class Fassung078BlasenKarteTest {
     }
 
     @Test fun schwellenWieVorher() {
-        // Die Grenzen, die vor der Umstellung in den Rechenfunktionen standen
+        // The limits that were in the calculation functions before the change
         assertEquals(Ampel.GRUEN, Blasen.kgv(19.99)!!.ampel)
         assertEquals(Ampel.GELB, Blasen.kgv(20.0)!!.ampel)
         assertEquals(Ampel.ROT, Blasen.kgv(25.0)!!.ampel)
@@ -59,7 +59,7 @@ class Fassung078BlasenKarteTest {
         assertEquals(Ampel.GRUEN, Blasen.buffett(32_000.0, 30e12)!!.ampel)
         assertEquals(Ampel.ROT, Blasen.erwaehnung(List(59) { 10 } + List(10) { 100 })!!.ampel)
         val werte = List(40) { 1.0 } + List(10) { 2.0 }
-        assertEquals(Ampel.GELB, Blasen.konzentration(werte)!!.ampel) // 20 von 60 = 33 %
+        assertEquals(Ampel.GELB, Blasen.konzentration(werte)!!.ampel) // 20 of 60 = 33 %
         assertEquals(Ampel.ROT, Blasen.ampel(Blasen.KONZENTRATION, 35.0))
         assertEquals(Ampel.GELB, Blasen.ampel(Blasen.KONZENTRATION, 27.0))
     }
@@ -71,10 +71,10 @@ class Fassung078BlasenKarteTest {
             val (lo, hi) = Blasen.skala(k, (s!!.von + s.bis) / 2)
             val zonen = Blasen.zonen(k, lo, hi)
             assertEquals(3, zonen.size)
-            // Die Zonen grenzen an den Schwellen aneinander
+            // The zones adjoin each other at the thresholds
             val grenzen = zonen.zipWithNext().map { (a, b) -> assertEquals(a.bis, b.von, 1e-12); a.bis }.toSet()
             assertEquals(setOf(s.gelb, s.rot), grenzen)
-            // Fuer Werte quer ueber die Skala (nicht genau auf einer Grenze) zeigt die Zone dieselbe Farbe wie die Ampel
+            // For values across the scale (not exactly on a limit) the zone shows the same colour as the traffic light
             var v = lo + 0.0137
             while (v < hi) {
                 if (abs(v - s.gelb) > 1e-6 && abs(v - s.rot) > 1e-6) {
@@ -93,7 +93,7 @@ class Fassung078BlasenKarteTest {
         val (lo2, hi2) = Blasen.skala(Blasen.STIMMUNG, 50.0)
         assertEquals(0.0, lo2, 1e-9)
         assertEquals(100.0, hi2, 1e-9)
-        // Ohne Schwellen (kuenftiges Zeichen): ein Bereich um den Wert, keine Zonen
+        // Without thresholds (future sign): a range around the value, no zones
         val (lo3, hi3) = Blasen.skala("neu", 5.0)
         assertTrue(lo3 < 5.0 && hi3 > 5.0)
         assertTrue(Blasen.zonen("neu", lo3, hi3).isEmpty())
@@ -111,7 +111,7 @@ class Fassung078BlasenKarteTest {
                 assertFalse("Frage in $t", t.contains("?"))
             }
         }
-        // Kuenftige Zeichen ohne Text: leer, kein Absturz
+        // Future signs without text: empty, no crash
         assertEquals("", De.blkKern("neu"))
         assertEquals("", En.blkSchwaeche("neu"))
         assertNull(De.blkBegriff("neu"))
@@ -130,14 +130,14 @@ class Fassung078BlasenKarteTest {
             En.blkBegriff(k)?.let { assertTrue("Glossar en: $it", en[it]?.isNotBlank() == true) }
             assertEquals("Begriff in beiden Sprachen oder in keiner: $k", De.blkBegriff(k) == null, En.blkBegriff(k) == null)
         }
-        // Verweise im Text werden zu einfachem Text
+        // References in the text become plain text
         val m = blkGlossarLesen("""[{"begriff":"A","text":"Siehe [[KGV]] und [[Shiller-CAPE|CAPE]], **fett**."}]""")
         assertEquals("Siehe KGV und CAPE, fett.", m["A"])
         assertTrue(blkGlossarLesen("kein json").isEmpty())
     }
 
     @Test fun vergleichspunkteOhneUndMitReihe() {
-        // Ohne Reihe: die ueberlieferten Werte, Punkte ohne Wert fehlen
+        // Without a series: the historical values, points without a value are missing
         val ohne = Blasen.vergleiche(Blasen.CAPE)
         assertEquals(listOf(Blasen.SCHNITT, "1929", "1999"), ohne.map { it.marke })
         assertEquals(44.2, ohne.last().wert, 1e-9)
@@ -146,7 +146,7 @@ class Fassung078BlasenKarteTest {
         assertTrue(Blasen.vergleiche(Blasen.STIMMUNG).isEmpty())
         assertEquals(listOf(Blasen.SCHNITT, "2000"), Blasen.vergleiche(Blasen.BUFFETT).map { it.marke })
 
-        // Mit Reihe: Monate 1925 bis 2026, Spitzen im September 1929, Dezember 1999 und November 2021
+        // With a series: months 1925 to 2026, peaks in September 1929, December 1999 and November 2021
         val reihe = ArrayList<Pair<Long, Double>>()
         for (j in 1925..2026) for (m in 1..12) {
             val d = LocalDate.of(j, m, 1)
@@ -160,7 +160,7 @@ class Fassung078BlasenKarteTest {
         assertEquals(38.58, mit[3].wert, 1e-9)
         assertEquals(reihe.sumOf { it.second } / reihe.size, mit[0].wert, 1e-9)
 
-        // Margin: Wachstum je Quartal aus der Reihe der Fed, Hoch im Jahr 2000 aus dem Verlauf
+        // Margin: growth per quarter from the Fed series, high in the year 2000 from the history
         val q = listOf(
             "1998-01-01" to 140_000.0, "1998-04-01" to 150_000.0, "1998-07-01" to 145_000.0, "1998-10-01" to 150_000.0,
             "1999-01-01" to 175_000.0, "1999-04-01" to 190_000.0, "1999-07-01" to 200_000.0, "1999-10-01" to 230_000.0,
@@ -191,21 +191,21 @@ class Fassung078BlasenKarteTest {
     }
 
     @Test fun staerksteUnveraendert() {
-        // Reihenfolge der roten nach Abstand zur Schwelle wie vor der Umstellung
+        // Order of the red ones by distance to the threshold as before the change
         val l = listOf(
             Blasen.Indikator(Blasen.CAPE, 39.0, Ampel.ROT), Blasen.Indikator(Blasen.KGV, 26.0, Ampel.ROT),
             Blasen.Indikator(Blasen.GEWINN, 1.0, Ampel.ROT), Blasen.Indikator(Blasen.PRAEMIE, -1.0, Ampel.ROT),
             Blasen.Indikator(Blasen.TREND, 9.0, Ampel.GELB),
         )
-        // CAPE 1,3; GEWINN 1,2; PRAEMIE 1,5; KGV 1,04
+        // CAPE 1.3; GEWINN 1.2; PRAEMIE 1.5; KGV 1.04
         assertEquals(listOf(Blasen.PRAEMIE, Blasen.CAPE, Blasen.GEWINN, Blasen.KGV, Blasen.TREND), Blasen.staerkste(l, 5).map { it.schluessel })
     }
 
     @Test fun beschriftungenOhneUeberlappung() {
-        // Zwei Schwellen nah beieinander, ein Punkt dazwischen: der zweite und dritte rutschen in eigene Zeilen
+        // Two thresholds close together, one point in between: the second and third slide into their own rows
         val spuren = blkSpuren(listOf(0f to 30f, 32f to 60f, 20f to 40f, 100f to 120f), 3, 6f)
         assertEquals(listOf(0, 1, 2, 0), spuren)
-        // Kein Platz mehr: null (steht nur in der Liste)
+        // No more room: null (only in the list)
         assertNull(blkSpuren(listOf(0f to 50f, 0f to 50f, 0f to 50f), 2, 0f)[2])
     }
 

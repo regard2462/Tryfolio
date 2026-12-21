@@ -5,10 +5,10 @@ import app.tryfolio.engine.WarnRueckblick.Reihe
 import java.io.File
 import java.time.LocalDate
 
-// Baut den Rueckblick „Haette man es sehen koennen?“ (assets/indikatoren/warnzeichen_rueckblick.json) aus den Rohreihen,
-// die tools/warnrueckblick/holen.py in einen Ordner legt (Zeilen „JJJJ-MM-TT,Wert“). Rechnung in engine/WarnRueckblick.kt.
-// Aufruf: gradlew :desktop:warnzeichenRueckblick -Pdaten=<Ordner> -Pziel=<Datei> [-Pketten=<ketten.json>]
-// Argumente: Ordner der Rohreihen, Zieldatei, Ketten-Datei (oder leer), Bericht (oder leer).
+// Builds the review „Haette man es sehen koennen?“ (could one have seen it?) (assets/indikatoren/warnzeichen_rueckblick.json) from the raw series
+// that tools/warnrueckblick/holen.py puts into a folder (lines „JJJJ-MM-TT,Wert“). Calculation in engine/WarnRueckblick.kt.
+// Invocation: gradlew :desktop:warnzeichenRueckblick -Pdaten=<folder> -Pziel=<file> [-Pketten=<ketten.json>]
+// Arguments: folder of the raw series, target file, chains file (or empty), report (or empty).
 
 private fun reihe(ordner: File, name: String): Pair<LongArray, DoubleArray>? {
     val f = File(ordner, "$name.csv")
@@ -26,7 +26,7 @@ private fun reihe(ordner: File, name: String): Pair<LongArray, DoubleArray>? {
 private fun r(ordner: File, name: String, verzug: Int = 0, maxAlter: Int = 10): Reihe? =
     reihe(ordner, name)?.let { Reihe(it.first, it.second, verzug, maxAlter) }
 
-// Wert der Reihe am Tag oder davor, hoechstens `alter` Tage alt; sonst NaN
+// Value of the series on the day or before, at most `alter` days old; otherwise NaN
 private fun ausgerichtet(r: Reihe?, tage: LongArray, alter: Int): DoubleArray = DoubleArray(tage.size) { i ->
     if (r == null) Double.NaN else {
         val n = r.anzahl(tage[i])
@@ -109,7 +109,7 @@ fun main(args: Array<String>) {
     ziel.parentFile?.mkdirs()
     ziel.writeText(WarnRueckblick.schreiben(datei))
     println("geschrieben: $ziel (${ziel.length() / 1024} KB)")
-    // Kurzbericht
+    // Short report
     for (ix in indizes) {
         println("== ${ix.id}: ${ix.ereignisse.count { it.stufe == 20 }} Einbrueche, ${ix.ereignisse.count { it.stufe == 10 }} Rueckgaenge")
         for (e in ix.ereignisse) println("  ${LocalDate.ofEpochDay(e.hoch.toLong())} -> ${LocalDate.ofEpochDay(e.tief.toLong())} -${"%.1f".format(e.tiefe)}% [${e.stufe}] erholt=${e.erholt?.let { LocalDate.ofEpochDay(it.toLong()) }}")

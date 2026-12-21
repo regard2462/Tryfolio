@@ -13,8 +13,8 @@ import app.tryfolio.i18n.Runde24Texte
 import app.tryfolio.i18n.S
 import app.tryfolio.market.YahooBranche
 
-// Blatt zur Branche einer Aktie: die gewichtigsten Werte des Sektors mit Anteil, die Unterbranchen (antippbar,
-// dann dieselbe Ansicht fuer die Branche), die groessten ETFs und Fonds. Daten: Sektor- und Branchenseiten von Yahoo.
+// Sheet on a stock's industry: the most heavily weighted stocks of the sector with share, the sub-industries (tappable,
+// then the same view for the industry), the largest ETFs and funds. Data: Yahoo's sector and industry pages.
 @Composable
 internal fun BrancheBlatt(state: AppState, sektor: String, branche: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
     var ziel by remember(sektor, branche) { mutableStateOf(YahooBranche.schluessel(sektor) to false) }
@@ -24,7 +24,7 @@ internal fun BrancheBlatt(state: AppState, sektor: String, branche: String, onOp
         inhalt = runCatching { state.market.brancheRoh(ziel.first, ziel.second)?.let { YahooBranche.lesen(it) } }.getOrNull()
         fertig = true
     }
-    // Yahoo kuerzt manche Fondsnamen ("State Street Technology Select"): die Suche nach dem Kuerzel liefert den ganzen Namen
+    // Yahoo shortens some fund names ("State Street Technology Select"): the search by ticker returns the full name
     val vollNamen = remember { mutableStateMapOf<String, String>() }
     LaunchedEffect(inhalt) {
         inhalt?.let { bl -> bl.etfs.take(5).forEach { f ->
@@ -69,5 +69,5 @@ internal fun BrancheBlatt(state: AppState, sektor: String, branche: String, onOp
     }
 }
 
-// Ganze Fondsnamen, einmal je Sitzung geholt
+// Full fund names, fetched once per session
 private val VOLLNAMEN = HashMap<String, String>()

@@ -19,9 +19,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-// Zeitmessung des gespeicherten Stands bei kaltem Start (neue Instanzen auf Dateien, die ein frueherer Lauf geschrieben
-// hat). Die Netzzeiten stehen im Bericht (curl, 11.11.2026), weil der Test-Prozess keine Verbindung bekommt. Laeuft
-// nur mit der Umgebungsvariable MESSUNG_Q76I=<Ausgabedatei>.
+// Timing of the stored state on cold start (new instances on files written by an earlier run).
+// The network times are in the report (curl, 11.11.2026), because the test process gets no connection. Runs
+// only with the environment variable MESSUNG_Q76I=<Ausgabedatei>.
 class Messung076StandTest {
     private fun <T> zeit(f: () -> T): Pair<T, Double> { val t0 = System.nanoTime(); val r = f(); return r to (System.nanoTime() - t0) / 1_000_000.0 }
 
@@ -34,7 +34,7 @@ class Messung076StandTest {
         val out = StringBuilder()
         fun z(s: String) { out.appendLine(s) }
         val punkte = mapOf(Range.D1 to 195, Range.W1 to 170, Range.M1 to 300, Range.M3 to 63, Range.M6 to 126, Range.Y1 to 252, Range.MAX to 520)
-        // Vorbereitung wie ein frueherer Lauf der App: 40 Werte, alle sieben Zeitraeume
+        // Preparation like an earlier run of the app: 40 securities, all seven periods
         val kerzen = StandSpeicher(List(8) { SichereStandDatei(File(dir, "kerzen$it.txt")) })
         val jetzt = System.currentTimeMillis()
         for (s in 1..40) for ((r, n) in punkte) kerzen.schreiben("SYM$s|${r.name}", SerieCodec.kodieren(serie(n)), jetzt - 3_600_000L)

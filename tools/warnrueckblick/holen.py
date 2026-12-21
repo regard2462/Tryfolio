@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Holt die freien Rohreihen fuer den Rueckblick "Haette man es sehen koennen?" und legt sie als einfache
-Zeilendateien "JJJJ-MM-TT,Wert" in einen Ordner. Aufruf: python holen.py <Ordner>
-Quellen (alle ohne Anmeldung): Yahoo (Kurse), US-Finanzministerium (Renditen), BLS (Arbeitslosenquote), Chicago Fed (NFCI),
-Shiller (CAPE, Gewinne), OECD ueber DBnomics (Fruehindikator), EIA (WTI), DOL (Erstantraege, saisonbereinigt),
-Federal Reserve Board (Kreditaufschlag nach Gilchrist und Zakrajsek, Finanzierungsrechnung Z.1), BEA (BIP).
-FRED antwortet von hier nicht; die Reihen, die die App ueber FRED laedt, kommen hier von ihren
-Herausgebern."""
+"""Fetches the free raw series for the review "Haette man es sehen koennen?" (could one have seen it?) and stores them as simple
+line files "JJJJ-MM-TT,Wert" in a folder. Invocation: python holen.py <Ordner>
+Sources (all without registration): Yahoo (prices), US Treasury (yields), BLS (unemployment rate), Chicago Fed (NFCI),
+Shiller (CAPE, earnings), OECD via DBnomics (leading indicator), EIA (WTI), DOL (initial claims, seasonally adjusted),
+Federal Reserve Board (excess bond premium according to Gilchrist and Zakrajsek, Financial Accounts Z.1), BEA (GDP).
+FRED does not respond from here; the series that the app loads via FRED come here from their
+publishers."""
 import datetime
 import io
 import json
@@ -69,7 +69,7 @@ for sym, name in [("^GSPC", "gspc"), ("^GDAXI", "gdaxi"), ("^990100-USD-STRD", "
                   ("^TNX", "tnx"), ("^IRX", "irx"), ("IEF", "ief"), ("CL=F", "clf"), ("SPY", "spy"), ("RSP", "rsp"), ("IPO", "ipo"), ("^W5000", "w5000")]:
     yahoo(sym, name)
 
-# US-Finanzministerium: Tagesrenditen je Jahr ab 1990, 3 Monate, 2 Jahre, 10 Jahre
+# US Treasury: daily yields per year from 1990, 3 months, 2 years, 10 years
 m3, j2, j10 = [], [], []
 for jahr in range(1990, datetime.date.today().year + 1):
     url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
@@ -94,7 +94,7 @@ schreiben("t_3m", m3)
 schreiben("t_2j", j2)
 schreiben("t_10j", j10)
 
-# BLS: Arbeitslosenquote (saisonbereinigt), zehn Jahre je Abruf
+# BLS: unemployment rate (seasonally adjusted), ten years per fetch
 z = []
 for start in range(1948, datetime.date.today().year + 1, 10):
     body = json.dumps({"seriesid": ["LNS14000000"], "startyear": str(start), "endyear": str(start + 9)}).encode()
@@ -112,7 +112,7 @@ for start in range(1948, datetime.date.today().year + 1, 10):
 if z:
     schreiben("bls_unrate", z)
 
-# Chicago Fed: NFCI (woechentlich, Freitag); seit 2026 ueber api.data.chicagofed.org, die alte Datei unter /-/media endet im April 2026
+# Chicago Fed: NFCI (weekly, Friday); since 2026 via api.data.chicagofed.org, the old file under /-/media ends in April 2026
 b = holen("https://api.data.chicagofed.org/NFCI/nfci-data-series-csv.csv")
 if b:
     z = []
@@ -125,7 +125,7 @@ if b:
             pass
     schreiben("nfci", z)
 
-# Shiller: Kurs, Gewinn, CAPE, Zins (Monatswerte); erst die Seite, dann die verlinkte Datei
+# Shiller: price, earnings, CAPE, interest rate (monthly values); first the page, then the linked file
 seite = (holen("https://shillerdata.com/", kopf={"Accept": "text/html"}) or b"").decode("utf-8", "replace")
 import re  # noqa: E402
 link = re.search(r'href="((?:https?:)?//[^"]+/ie_data\.xls[^"]*)"', seite)
@@ -164,14 +164,14 @@ if link:
         schreiben("shiller_dividende", dividende)
         schreiben("shiller_zins", zins)
 
-# OECD Fruehindikator (CLI, amplitudenbereinigt) ueber DBnomics
+# OECD leading indicator (CLI, amplitude adjusted) via DBnomics
 for land in ("USA", "DEU"):
     b = holen(f"https://api.db.nomics.world/v22/series/OECD/DSD_STES@DF_CLI/{land}.M.LI.IX._Z.AA.IX._Z.H?observations=1&metadata=0")
     if b:
         d = json.loads(b)["series"]["docs"][0]
         schreiben("oecd_cli_" + land.lower(), [(p + "-01", v) for p, v in zip(d["period"], d["value"]) if isinstance(v, (int, float))])
 
-# EIA: WTI Spot, Tageswerte
+# EIA: WTI spot, daily values
 b = holen("https://www.eia.gov/dnav/pet/hist_xls/RWTCd.xls")
 if b:
     s = xlrd.open_workbook(file_contents=b).sheet_by_index(1)
@@ -182,26 +182,26 @@ if b:
             z.append((xlrd.xldate.xldate_as_datetime(d, 0).date().isoformat(), w))
     schreiben("eia_wti", z)
 
-# DOL: Erstantraege je Bundesstaat (nicht saisonbereinigt), je Woche aufsummiert
+# DOL: initial claims per state (not seasonally adjusted), summed per week
 b = holen("https://oui.doleta.gov/unemploy/csv/ar539.csv", pause=0)
 if b:
     summen = {}
     for zeile in b.decode("utf-8", "replace").splitlines()[1:]:
         f = zeile.replace('"', "").split(",")
         try:
-            summen[f[3]] = summen.get(f[3], 0) + int(f[4])  # c2 Woche, c3 Erstantraege
+            summen[f[3]] = summen.get(f[3], 0) + int(f[4])  # c2 week, c3 initial claims
         except (ValueError, IndexError):
             pass
     schreiben("dol_erstantraege_nsa", [(k, v) for k, v in summen.items()])
 
 
 def quartalsende(text):
-    """'1999:Q4' oder '1999Q4' als letzter Tag des Quartals"""
+    """'1999:Q4' or '1999Q4' as the last day of the quarter"""
     j, q = text.replace(":", "").split("Q")
     return {"1": f"{j}-03-31", "2": f"{j}-06-30", "3": f"{j}-09-30", "4": f"{j}-12-31"}[q]
 
 
-# DOL: Erstantraege saisonbereinigt (Woche bis Samstag), wie die Reihe ICSA
+# DOL: initial claims seasonally adjusted (week to Saturday), like the series ICSA
 b = holen("https://oui.doleta.gov/unemploy/wkclaims/report.asp", pause=0, daten=urllib.parse.urlencode(
     {"level": "US", "final_yr": str(datetime.date.today().year), "strtdate": "1967", "enddate": str(datetime.date.today().year),
      "filetype": "xml"}).encode())
@@ -218,7 +218,7 @@ if b:
             pass
     schreiben("dol_erstantraege_sa", z)
 
-# Federal Reserve Board: Kreditaufschlag nach Gilchrist und Zakrajsek (Monatsmittel, Prozentpunkte)
+# Federal Reserve Board: excess bond premium according to Gilchrist and Zakrajsek (monthly average, percentage points)
 b = holen("https://www.federalreserve.gov/econres/notes/feds-notes/ebp_csv.csv")
 if b:
     z = []
@@ -232,9 +232,9 @@ if b:
             pass
     schreiben("fed_gz_spread", z)
 
-# Federal Reserve Board: Finanzierungsrechnung Z.1 (Millionen Dollar, Quartalsende). Margin-Kredite der Broker
-# (FL663067005, Nachfolger der FRED-Reihe BOGZ1FL663067003Q) und Boersenwert der Aktien nicht-finanzieller Unternehmen
-# (LM103164115, oeffentlich gehandelt)
+# Federal Reserve Board: Financial Accounts Z.1 (millions of dollars, quarter end). Margin loans of brokers
+# (FL663067005, successor of the FRED series BOGZ1FL663067003Q) and market value of the equities of nonfinancial companies
+# (LM103164115, publicly traded)
 b = holen("https://www.federalreserve.gov/releases/z1/current/z1_csv_files.zip", pause=0)
 if b:
     import csv
@@ -254,7 +254,7 @@ if b:
                 pass
         schreiben(name, z)
 
-# BEA: BIP in jeweiligen Preisen, aufs Jahr gerechnet (A191RC, Millionen Dollar, Quartalsende)
+# BEA: GDP at current prices, annualized (A191RC, millions of dollars, quarter end)
 b = holen("https://apps.bea.gov/national/Release/TXT/NipaDataQ.txt", pause=0)
 if b:
     z = []

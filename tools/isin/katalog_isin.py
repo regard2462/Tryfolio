@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Baut app/src/main/assets/katalog-isin.csv: Zuordnung Boersenkuerzel des Katalogs zu ISIN aus Wikidata.
+"""Builds app/src/main/assets/katalog-isin.csv: mapping of the catalog's ticker symbols to ISIN from Wikidata.
 
   python -I tools/isin/katalog_isin.py [--katalog DATEI] [--aus DATEI] [--cache ORDNER] [--stand JJJJ-MM-TT]
                                        [--pause SEK] [--stapel N] [--ohne-namen] [--bericht DATEI]
 
-Quelle: Wikidata, Eigenschaft P946 (ISIN) der Eintraege, deren Eigenschaft P249 (Boersenticker, Qualifikator P414 Boerse)
-das Katalogkuerzel traegt. Wikidata-Daten stehen unter CC0 (https://www.wikidata.org/wiki/Wikidata:Licensing).
-Abruf: SPARQL-Endpunkt query.wikidata.org mit gewoehnlicher Chrome-Kennung, nie mit Kontaktdaten, mindestens --pause
-Sekunden (Standard 5) zwischen zwei Abrufen. Bei 429 (oder 403) wird die Antwort nicht umgangen: Der Stand bleibt im
-Cache-Ordner, das Skript wartet die genannte Wartezeit (mindestens 90 s), versucht denselben Stapel hoechstens zweimal
-erneut und bricht dann mit Exitcode 2 ab. Ein neuer Lauf macht an der Stelle weiter (fertige Stapel liegen im Cache).
---aus liest eine fruehere Rohdatei (cache/roh.json) und ruft nichts ab.
+Source: Wikidata, property P946 (ISIN) of the entries whose property P249 (stock ticker, qualifier P414 exchange)
+carries the catalog ticker. Wikidata data is under CC0 (https://www.wikidata.org/wiki/Wikidata:Licensing).
+Fetch: SPARQL endpoint query.wikidata.org with an ordinary Chrome user agent, never with contact details, at least --pause
+seconds (default 5) between two fetches. On 429 (or 403) the response is not circumvented: the state stays in the
+cache folder, the script waits the stated waiting time (at least 90 s), retries the same batch at most twice
+and then aborts with exit code 2. A new run continues at that point (finished batches are in the cache).
+--aus reads an earlier raw file (cache/roh.json) and fetches nothing.
 
-Auswahl je Katalogwert (nichts wird geraten):
-  1. Kandidaten sind Aussagen P946 ohne Rang "deprecated" und ohne Endzeit (P582); gueltige Pruefziffer nach ISO 6166.
-  2. Das Land der ISIN (die ersten zwei Zeichen) muss zum Sitzland des Katalogs passen (Feld c). Steueroasen- und
-     Holding-Praefixe (KY, BM, VG, JE, GG, IM, ...) zaehlen nur, wenn Boerse oder Name zusaetzlich passen.
-  3. Treffer braucht eine passende Boerse (Qualifikator P414 nennt die Boerse des Katalogsuffixes) oder einen passenden
-     Namen. Mehrere verschiedene ISIN mit gleicher Wertung gelten als mehrdeutig und fallen weg (stehen im Bericht).
-  4. Zweiter Durchgang fuer den Rest: Name genau gleich dem Wikidata-Label, Eintrag mit Boersennotiz (P414 oder P249),
-     eindeutige ISIN, Land passt.
+Selection per catalog entry (nothing is guessed):
+  1. Candidates are P946 statements without rank "deprecated" and without end time (P582); valid check digit according to ISO 6166.
+  2. The country of the ISIN (the first two characters) must match the domicile country of the catalog (field c). Tax haven and
+     holding prefixes (KY, BM, VG, JE, GG, IM, ...) only count if exchange or name additionally match.
+  3. A match needs a fitting exchange (qualifier P414 names the exchange of the catalog suffix) or a fitting
+     name. Several different ISINs with the same score are considered ambiguous and are dropped (listed in the report).
+  4. Second pass for the rest: name exactly equal to the Wikidata label, entry with a stock listing (P414 or P249),
+     unique ISIN, country matches.
 
-Format (UTF-8, eine Zeile je Wert, Kommentarzeilen mit #):
+Format (UTF-8, one line per value, comment lines with #):
   KUERZEL,ISIN
 """
 import argparse
@@ -39,10 +39,10 @@ import urllib.parse
 import urllib.request
 
 ENDPUNKT = "https://query.wikidata.org/sparql"
-# Gewoehnliche Chrome-Kennung (Browserkennung.kt der App), keine Kontaktdaten
+# Ordinary Chrome user agent (Browserkennung.kt of the app), no contact details
 KENNUNG = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
 
-# Stichworte der Boersennamen je Katalogsuffix (Kleinschreibung, in den englischen Wikidata-Labels)
+# Keywords of the exchange names per catalog suffix (lowercase, in the English Wikidata labels)
 BOERSEN = {
     "": ["nasdaq", "new york stock exchange", "nyse", "cboe", "bats", "otc", "american stock exchange", "amex", "iex"],
     "T": ["tokyo", "jpx", "japan exchange"],
@@ -70,7 +70,7 @@ OASEN = {"KY", "BM", "VG", "JE", "GG", "IM", "GI", "CW", "AN", "MH", "LR", "PA",
 
 
 def pruefziffer_ok(isin):
-    """ISIN nach ISO 6166: 12 Zeichen, Buchstaben als zwei Ziffern, Luhn ueber alle Ziffern."""
+    """ISIN according to ISO 6166: 12 characters, letters as two digits, Luhn over all digits."""
     if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin or ""):
         return False
     ziffern = "".join(str(int(c, 36)) for c in isin)
@@ -107,7 +107,7 @@ def name_passt(katalogname, label):
 
 
 def varianten(symbol):
-    """Moegliche Schreibweisen des Katalogkuerzels in Wikidata (P249), zuerst die genaue."""
+    """Possible spellings of the catalog ticker in Wikidata (P249), the exact one first."""
     if "." in symbol and not symbol.endswith("-"):
         basis, _, suf = symbol.rpartition(".")
         if suf.upper() in BOERSEN and suf.isalpha():
@@ -171,7 +171,7 @@ def werte(bindings):
 
 def stapel_abfrage(ticker):
     liste = " ".join('"%s"' % t.replace("\\", "\\\\").replace('"', '\\"') for t in ticker)
-    # Der Ticker steht bei Wikidata meist als Qualifikator P249 an der Boersenaussage P414, seltener als eigene Aussage P249
+    # In Wikidata the ticker is mostly a qualifier P249 on the exchange statement P414, more rarely its own statement P249
     return """SELECT ?t ?isin ?item ?itemLabel ?exL ?rk ?end WHERE {
   VALUES ?t { %s }
   { ?item p:P414 ?st . ?st pq:P249 ?t . ?st ps:P414 ?ex . }
@@ -206,7 +206,7 @@ def land_ok(isin, land, haven_zulassen):
 
 
 def waehle(symbol, name, land, suffix, zeilen):
-    """Beste ISIN aus den Wikidata-Zeilen eines Katalogwerts; (isin, grund) oder (None, grund)."""
+    """Best ISIN from the Wikidata rows of a catalog entry; (isin, reason) or (None, reason)."""
     kandidaten = {}
     stichworte = BOERSEN.get(suffix, [])
     for z in zeilen:
@@ -228,7 +228,7 @@ def waehle(symbol, name, land, suffix, zeilen):
             continue
         if not (k["boerse"] or k["name"]):
             continue
-        # Wertung: Boerse 4, Name 2, bevorzugter Rang 1
+        # Score: exchange 4, name 2, preferred rank 1
         gut[isin] = (4 if k["boerse"] else 0) + (2 if k["name"] else 0) + (1 if k["bevorzugt"] else 0)
     if not gut:
         return None, "Land oder Name passt nicht (%s)" % ",".join(sorted(kandidaten))
@@ -245,7 +245,7 @@ def mehrdeutig_liste(grund):
 
 
 def gleif_aktiv(isin, roh, pause_fn, cache_ordner):
-    """True, wenn GLEIF (CC0) zur ISIN einen LEI-Eintrag kennt: nur lebende ISIN sind dort zugeordnet."""
+    """True if GLEIF (CC0) knows an LEI entry for the ISIN: only live ISINs are assigned there."""
     if isin in roh["gleif"]:
         return roh["gleif"][isin]
     pause_fn()
@@ -323,7 +323,7 @@ def main():
             ergebnis[sym] = isin
         grund[sym] = g
 
-    # Mehrdeutige ISIN gleichen Landes (alte und neue ISIN nach Aktiensplit oder Umstellung): GLEIF kennt nur lebende ISIN
+    # Ambiguous ISINs of the same country (old and new ISIN after stock split or conversion): GLEIF knows only live ISINs
     for sym, n, c in werteliste:
         if sym in ergebnis:
             continue
@@ -340,7 +340,7 @@ def main():
                 ergebnis[sym] = lebend[0]
                 grund[sym] = "GLEIF"
 
-    # Zweiter Durchgang: Name gleich Label
+    # Second pass: name equals label
     if not a.ohne_namen:
         rest = [(s, n, c) for s, n, c in werteliste if s not in ergebnis]
         labels = sorted({l for _, n, _ in rest for l in {n, re.sub(r"\s*\([^)]*\)", "", n).strip()} if l})

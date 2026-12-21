@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.9: Leerverkaufspositionen aus Schweden und Grossbritannien, Zulassungen und Rueckrufe der FDA.
+// Version 5.9: short positions from Sweden and Great Britain, FDA approvals and recalls.
 class Fassung59Test {
     private val heute = java.time.LocalDate.of(2026, 10, 23)
 
@@ -22,10 +22,10 @@ class Fassung59Test {
         val b = t["GB0000000001"]!!
         assertEquals(1.1, b.summe, 1e-9)
         assertTrue(b.positionen.isEmpty())
-        // 2026-09-25: noch der fruehere Wert 0,8; ab 2026-10-02 der aktuelle
+        // 2026-09-25: still the earlier value 0.8; from 2026-10-02 the current one
         assertEquals(0.8, b.verlauf.single { it.t == "2026-09-25" }.s, 1e-9)
         assertEquals(1.1, b.verlauf.single { it.t == "2026-10-09" }.s, 1e-9)
-        // Nicht mehr aktuell: gesamt 0, Verlauf bis zum Ende der Meldung
+        // No longer current: total 0, history up to the end of the report
         val alt = t["GB0000000002"]!!
         assertEquals(0.0, alt.summe, 1e-9)
         assertEquals(0.4, alt.verlauf.single { it.t == "2026-10-09" }.s, 1e-9)
@@ -75,7 +75,7 @@ class Fassung59Test {
         val b = f["SE0000000001"]!!
         assertEquals(listOf("2026-10-16", "2026-10-23"), b.verlauf.map { it.t })
         assertEquals(1.68, b.verlauf.last().s, 1e-9)
-        // Position geschlossen: Aktie bleibt mit dem Verlauf, ohne offene Positionen
+        // Position closed: stock stays with the history, without open positions
         val w = f["SE0000000003"]!!
         assertTrue(w.positionen.isEmpty())
         assertEquals(0.0, w.verlauf.last().s, 1e-9)
@@ -84,7 +84,7 @@ class Fassung59Test {
     @Test fun landFuerIsin() {
         assertEquals("GB", Leerpositionen.landFuerIsin("JE00B4T3BW64"))
         assertEquals("SE", Leerpositionen.landFuerIsin("SE0000163628"))
-        // Deutschland seit 5.94 ueber den Bundesanzeiger
+        // Germany since 5.94 via the Bundesanzeiger
         assertEquals("DE", Leerpositionen.landFuerIsin("DE0007164600"))
         assertNull(Leerpositionen.landFuerIsin("US0378331005"))
     }
@@ -102,7 +102,7 @@ class Fassung59Test {
         assertFalse(Fda.passt("Elite Laboratories Inc", Fda.namen("Eli Lilly and Company")))
         assertTrue(Fda.passt("ELI LILLY AND CO", Fda.namen("Eli Lilly and Company")))
         assertTrue(Fda.passt("LILLY", Fda.namen("Eli Lilly and Company")))
-        // Merck KGaA ist nicht Merck & Co.
+        // Merck KGaA is not Merck & Co.
         assertFalse(Fda.passt("MERCK SHARP DOHME", Fda.namen("Merck KGaA")))
         assertTrue(Fda.passt("EMD Serono Inc", Fda.namen("Merck KGaA")))
         assertTrue(Fda.betroffen("Drug Manufacturers - General", "Healthcare"))
@@ -134,7 +134,7 @@ class Fassung59Test {
 
     @Test fun marktphase() {
         val tag = 86_400_000L
-        // 300 Tage Anstieg auf 200, Absturz auf 150 (minus 25 %), Erholung auf 185 (plus 23 % vom Tief)
+        // 300 days of rise to 200, crash to 150 (minus 25 %), recovery to 185 (plus 23 % from the low)
         val kurse = (0 until 300).map { it * tag to 100.0 + it / 3.0 } +
             (0 until 100).map { (300 + it) * tag to 200.0 - it * 0.5 } +
             (0 until 70).map { (400 + it) * tag to 150.0 + it * 0.5 }

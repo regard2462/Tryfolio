@@ -6,32 +6,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import app.tryfolio.engine.DepotStreuung
 
-// Gemeinsame, gedaempfte Farben fuer Anteilsbalken (Streuung, Wovon sie lebt, Foerderlaender, ETF-Anteile). Basis ist die
-// Kategorie-Palette der App ohne Gruen und Rot; die Saettigung ist zurueckgenommen, indem jede Farbe ein Stueck zum
-// Grau der Flaeche gemischt wird. Die Spur hinter dem Balken bleibt dunkelgrau (surfaceVariant).
+// Shared, muted colours for share bars (diversification, what it lives on, producer countries, ETF shares). The basis is the
+// category palette of the app without green and red; the saturation is toned down by mixing each colour a bit towards
+// the grey of the surface. The track behind the bar stays dark grey (surfaceVariant).
 object AnteilsFarben {
-    // Reihenfolge der Folge: Blau, Ocker, Lavendel, Tuerkis, Rosa, Oliv, Schiefer (maximale Farbtrennung nebeneinander)
+    // Order of the sequence: blue, ochre, lavender, turquoise, pink, olive, slate (maximum colour separation side by side)
     private val FOLGE = listOf(0, 1, 2, 3, 4, 5, 6)
 
     private fun gedaempft(c: Color, dunkel: Boolean): Color =
         lerp(c, if (dunkel) Color(0xFF8A8D91) else Color(0xFF7A7D82), 0.32f)
 
-    // i-te Farbe einer ruhigen, klar unterscheidbaren Folge, auch ausserhalb von Compose testbar
+    // i-th colour of a calm, clearly distinguishable sequence, testable outside Compose too
     fun folgeFarbe(i: Int, dunkel: Boolean): Color =
         gedaempft(Kategorie.farbe(FOLGE[Math.floorMod(i, FOLGE.size)]), dunkel)
 
-    // Eigentuemerstruktur (Institutionen, Insider, Uebrige): Blau, Ocker, Schiefer
+    // Ownership structure (institutions, insiders, others): blue, ochre, slate
     fun halterFarben(dunkel: Boolean): Triple<Color, Color, Color> =
         Triple(folgeFarbe(0, dunkel), folgeFarbe(1, dunkel), folgeFarbe(6, dunkel))
 
-    // i-te Farbe einer ruhigen Folge, nach Rang in der Liste
+    // i-th colour of a calm sequence, by rank in the list
     @Composable
     fun folge(i: Int): Color = folgeFarbe(i, LocalSignal.current.dark)
 
     @Composable
     fun halter(): Triple<Color, Color, Color> = halterFarben(LocalSignal.current.dark)
 
-    // Eine Region hat in der ganzen App dieselbe Farbe
+    // A region has the same colour throughout the app
     @Composable
     fun region(r: DepotStreuung.Region): Color {
         val dunkel = LocalSignal.current.dark
@@ -45,8 +45,8 @@ object AnteilsFarben {
         }
     }
 
-    // Region aus einer Bezeichnung der Berichte (EMEA, Asien-Pazifik, Amerika ohne USA) oder einem Laendercode;
-    // null, wenn sie sich keiner Region zuordnen laesst
+    // Region from a label of the reports (EMEA, Asia-Pacific, Americas without USA) or a country code;
+    // null if it cannot be assigned to any region
     fun regionVon(name: String, code: String = ""): DepotStreuung.Region? {
         if (code.length == 2) return DepotStreuung.region(code.uppercase())
         val n = name.lowercase()
@@ -61,7 +61,7 @@ object AnteilsFarben {
         }
     }
 
-    // Farbe fuer die Streuungszahl nach Herfindahl: unter 1.500 gruen, bis 2.500 neutral, darueber rot
+    // Colour for the Herfindahl diversification number: under 1.500 green, up to 2.500 neutral, above that red
     @Composable
     fun herfindahl(hhi: Double): Color {
         val s = LocalSignal.current

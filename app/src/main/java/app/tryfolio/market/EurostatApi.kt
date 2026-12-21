@@ -14,8 +14,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.ConcurrentHashMap
 
-// Eurostat Dissemination REST API (CC BY 4.0, kein API-Schluessel).
-// Liefert HVPI-Inflation (prc_hicp_minr, Jahresrate RCH_A; prc_hicp_manr endet im Dezember 2025) und monatliche Arbeitslosenquote (une_rt_m) im JSON-stat-2.0-Format.
+// Eurostat Dissemination REST API (CC BY 4.0, no API key).
+// Delivers HICP inflation (prc_hicp_minr, annual rate RCH_A; prc_hicp_manr ends in December 2025) and the monthly unemployment rate (une_rt_m) in JSON-stat 2.0 format.
 object EurostatApi {
 
     const val QUELLE_NAME = "Eurostat (CC BY 4.0)"
@@ -27,7 +27,7 @@ object EurostatApi {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val kopf = mapOf("User-Agent" to MarketApi.BROWSER_UA, "Accept" to "application/json")
 
-    // Eurostat-Laendercodes fuer EU27, Euroraum und EFTA. Griechenland nutzt bei Eurostat das Kuerzel EL.
+    // Eurostat country codes for EU27, euro area and EFTA. Greece uses the code EL at Eurostat.
     private val EUROPA_GEO = setOf(
         "EA20", "EU27_2020",
         "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES", "FI", "FR",
@@ -62,7 +62,7 @@ object EurostatApi {
 
     private val cache = ConcurrentHashMap<String, CacheEintrag>()
 
-    // Ordnet einen ISO-2-Laendercode einem Eurostat-Geo-Code zu (z. B. GR -> EL, DE -> DE).
+    // Maps an ISO-2 country code to a Eurostat geo code (e.g. GR -> EL, DE -> DE).
     fun eurostatGeo(iso2: String): String? {
         val code = iso2.trim().uppercase()
         if (code.isEmpty()) return null
@@ -81,8 +81,8 @@ object EurostatApi {
     fun arbeitslosigkeitAdresse(geo: String = "EA20", lastTimePeriod: Int = 12): String =
         "$BASIS/une_rt_m?geo=${geo.trim().uppercase()}&s_adj=SA&age=TOTAL&sex=T&unit=PC_ACT&lastTimePeriod=$lastTimePeriod"
 
-    // Sauberer JSON-stat-2.0-Parser fuer Eurostat-Antworten.
-    // Unterstuetzt sowohl value als Objekt (flacher Index als String) als auch als Array sowie category.index als Objekt oder Array.
+    // Clean JSON-stat 2.0 parser for Eurostat answers.
+    // Supports value as an object (flat index as string) as well as an array, and category.index as an object or array.
     fun parseJsonStat(
         text: String,
         zielGeo: String? = null,
@@ -98,7 +98,7 @@ object EurostatApi {
         val timeDimIndex = ids.indexOf("time")
         if (timeDimIndex < 0) return emptyList()
 
-        // Zeilenweise Strides fuer flachen Index berechnen
+        // Compute row-major strides for the flat index
         val strides = IntArray(sizes.size)
         var acc = 1
         for (i in sizes.lastIndex downTo 0) {
@@ -106,7 +106,7 @@ object EurostatApi {
             acc *= sizes[i].coerceAtLeast(1)
         }
 
-        // Feste Indizes fuer alle Nicht-Zeit-Dimensionen bestimmen
+        // Determine fixed indices for all non-time dimensions
         val fixedOffsets = IntArray(ids.size)
         for (i in ids.indices) {
             if (i == timeDimIndex) continue
@@ -161,7 +161,7 @@ object EurostatApi {
         return if (punkte.isEmpty()) null else Reihe(geo = geo.trim().uppercase(), punkte = punkte)
     }
 
-    // Laedt HVPI und Arbeitslosigkeit fuer ein europaeisches Land (oder EA20 als Euroraum-Ueberblick).
+    // Loads HICP and unemployment for a European country (or EA20 as a euro area overview).
     suspend fun ladeLand(iso2: String, fallbackEuroraum: Boolean = true): LandStand? {
         val direkt = eurostatGeo(iso2)
         val geo = direkt ?: if (fallbackEuroraum) "EA20" else return null

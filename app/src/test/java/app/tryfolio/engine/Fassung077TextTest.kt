@@ -6,15 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Modifier
 
-// Textdurchgang 0.77: In den deutschen Texten stehen keine Gedankenstriche und nicht die gesperrten Woerter.
-// Geprueft werden alle Texte von De: Eigenschaften direkt, Funktionen mit Beispielwerten.
+// Text pass 0.77: The German texts contain no dashes and none of the banned words.
+// All texts of De are checked: properties directly, functions with example values.
 class Fassung077TextTest {
     private val strich = listOf(0x2013.toChar(), 0x2014.toChar())
     private val gesperrt = listOf("Burggraben", "Griechen")
     private val gesperrtDe = Regex("Burggr(a|ä)b|(?<![A-Za-z])Grieche(n)?(?![a-zA-Z])")
     private val gesperrtEn = Regex("(?i)greeks")
 
-    // Texte aus der Zeit vor 0.77 mit Strich als Bereichsangabe (1 bis 3 Tage, Uhrzeiten).
+    // Texts from before 0.77 with a dash as a range indicator (1 to 3 days, times of day).
     private val aelter = setOf("getBankDays", "withdrawalArrives", "getWithdrawalOptionSub", "regVonBis", "sectorName", "marketHours", "getZgPolyUngueltig", "regZeitenLandHint")
 
     private fun texte(obj: Any = De): List<Pair<String, String>> {
@@ -58,7 +58,7 @@ class Fassung077TextTest {
         assertTrue(fehler.joinToString("\n") { (n, t) -> n + ": " + t.take(80) }, fehler.isEmpty())
     }
 
-    // Finanzwissen-Daten (Deutsch und Englisch, Lektionen, Glossar, Suchindex).
+    // Finance knowledge data (German and English, lessons, glossary, search index).
     @Test fun finanzwissenOhneGesperrteWoerter() {
         val wurzel = listOf(java.io.File("src/main/assets/finanzwissen/data"), java.io.File("../app/src/main/assets/finanzwissen/data")).first { it.exists() }
         assertTrue("Ordner fehlt: ${wurzel.absolutePath}", wurzel.isDirectory)

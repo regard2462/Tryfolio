@@ -1,9 +1,9 @@
 package app.tryfolio.engine
 
-// [0.76] Die Bausteine hinter dem Landrisiko (LandRisiko.punkte): Ausgangswert und Abzuege in Punkten, damit die Karte
-// zeigen kann, woraus die Zahl besteht. Die Summe der Bausteine ergibt die Punkte, solange sie nicht an 0 oder 100 stoessen.
+// [0.76] The building blocks behind the country risk (LandRisiko.punkte): starting value and deductions in points, so that the card
+// can show what the number consists of. The sum of the building blocks yields the points as long as they do not hit 0 or 100.
 object LandRisikoBausteine {
-    // key: BASIS, SANKTIONEN_EU, SANKTIONEN_US, REGISTER, KONFLIKT, KRIEG, REISE, STRUKTUR; wert: Punkte (Abzuege negativ)
+    // key: BASIS, SANKTIONEN_EU, SANKTIONEN_US, REGISTER, KONFLIKT, KRIEG, REISE, STRUKTUR; wert: points (deductions negative)
     class Baustein(val key: String, val wert: Double)
 
     fun zerlegen(f: LandRisiko.Fakten): List<Baustein> {

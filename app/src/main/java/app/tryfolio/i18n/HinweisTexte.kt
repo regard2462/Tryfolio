@@ -1,12 +1,12 @@
 package app.tryfolio.i18n
 
-// Kernzeilen der Hinweise unter Werkzeugen und Ansichten, 0.78. Die Methode steht hinter dem Info-Symbol.
+// Core lines of the notes below tools and views, 0.78. The method is behind the info symbol.
 internal object HinweisTexte {
 
     fun text(deutsch: Boolean, key: String): String = (if (deutsch) DE else EN)[key] ?: ""
 
-    // Setzt die zentralen Kurztexte in eigene Texte ein: {Hk} und {hk} (Anfang gross oder klein) fuer
-    // „historisch und hypothetisch“, {hist}, {histPrognose}, {modell} fuer die ganzen Hinweissaetze.
+    // Inserts the central short texts into other texts: {Hk} and {hk} (capitalized or lower-case start) for
+    // „historisch und hypothetisch“, {hist}, {histPrognose}, {modell} for the whole disclaimer sentences.
     fun einsetzen(deutsch: Boolean, t: String): String {
         if (t.indexOf('{') < 0) return t
         val k = text(deutsch, "kurz")
@@ -14,7 +14,7 @@ internal object HinweisTexte {
             .replace("{hist}", text(deutsch, "hist")).replace("{histPrognose}", text(deutsch, "histPrognose")).replace("{modell}", text(deutsch, "modell"))
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
+    // All keys of one language (the test compares both languages)
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(

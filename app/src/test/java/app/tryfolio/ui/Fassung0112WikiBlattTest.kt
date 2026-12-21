@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Wikipedia-Artikel: eigenes Blatt statt Aufklappen in der Wertpapierseite, "Im Browser lesen" im Blatt, kein Satz "Artikelstand".
+// Wikipedia article: own sheet instead of expanding in the security page, "Im Browser lesen" (read in browser) in the sheet, no sentence "Artikelstand" (article state).
 class Fassung0112WikiBlattTest {
 
     private val artikel = WikiArtikel.Artikel(
@@ -24,13 +24,13 @@ class Fassung0112WikiBlattTest {
     @Test fun bloeckeMitUeberschriftenOhneWeicheTrennstriche() {
         val b = artikelBloecke(artikel)
         assertEquals(6, b.size)
-        // Die Einleitung hat keine Ueberschrift
+        // The introduction has no heading
         assertTrue(b[0] is ArtikelBlock.Absatz && (b[0] as ArtikelBlock.Absatz).text == "Einleitung der Beispiel AG.")
         assertEquals(1, (b[2] as ArtikelBlock.Kopf).ebene)
         assertEquals("Nachkriegszeit", (b[4] as ArtikelBlock.Kopf).titel)
     }
 
-    // Der Link "Wikipedia" oeffnet die Adresse, aus der der Text stammt: Artikelseite in der Sprache des Textes, Titel kodiert
+    // The link "Wikipedia" opens the address the text comes from: article page in the language of the text, title encoded
     @Test fun artikelLinkZeigtAufDenArtikel() {
         val api = app.tryfolio.market.MarketApi()
         val url = api.wikiArticle("de", "Beispiel & Söhne AG/Co")
@@ -38,7 +38,7 @@ class Fassung0112WikiBlattTest {
         assertEquals("de", WikiArtikel.sprache(url))
         assertEquals("Beispiel & Söhne AG/Co", WikiQuellen.titelAusAdresse(url))
         assertEquals("https://en.wikipedia.org/wiki/Example_Corp", api.wikiArticle("en", "Example Corp"))
-        // Startseiten und Adressen ohne Titel gelten nicht als Artikel: dann gibt es keinen Link
+        // Home pages and addresses without title do not count as an article: then there is no link
         for (u in listOf("", "https://de.wikipedia.org/", "https://de.wikipedia.org/wiki/", "https://de.wikipedia.org/wiki/#x")) {
             assertEquals(u, null, WikiQuellen.titelAusAdresse(u))
         }
@@ -66,7 +66,7 @@ class Fassung0112WikiBlattTest {
         }
         val blatt = File(File(DauerregelnHilfe.quellen(), "ui"), "WikiArtikelBlatt.kt").readText()
         assertTrue(blatt.contains("WikiArtikelTexte.t(\"browser\")"))
-        // Der Satz steht nirgends im Quelltext der App
+        // The sentence appears nowhere in the app's source code
         val funde = DauerregelnHilfe.quellen().walkTopDown().filter { it.isFile && it.extension == "kt" }
             .filter { f -> f.readText().let { "Artikelstand" in it || "Article as of" in it } }.map { it.name }.toList()
         assertTrue(funde.toString(), funde.isEmpty())

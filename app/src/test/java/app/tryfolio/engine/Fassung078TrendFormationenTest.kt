@@ -9,10 +9,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Trend aus Hoch- und Tiefpunkten, Chartformationen an kuenstlichen Kursreihen, Rollen eines verkauften Puts.
+// Trend from highs and lows, chart formations on artificial price series, rolling of a sold put.
 class Fassung078TrendFormationenTest {
 
-    // Schlusskurse gerade von Stuetzpunkt zu Stuetzpunkt (Kerze, Kurs); Hoch und Tief je einen halben Punkt daneben.
+    // Closing prices straight from support point to support point (candle, price); high and low half a point either side.
     private class Reihe(val h: List<Double>, val l: List<Double>, val c: List<Double>)
 
     private fun reihe(vararg punkte: Pair<Int, Double>): Reihe {
@@ -31,7 +31,7 @@ class Fassung078TrendFormationenTest {
     @Test fun zerlegungFindetHochUndTiefpunkte() {
         val r = reihe(*aufwaerts)
         val z = Markttechnik.zerlegen(r.h, r.l, r.c)
-        // Ab dem ersten Tief die Wendepunkte im Wechsel (davor zaehlt hoechstens der Anfang der Reihe als Hoch)
+        // From the first low on the turning points alternate (before that at most the start of the series counts as a high)
         val p = z.punkte.filter { it.index >= 15 }
         assertEquals(listOf(15, 30, 40, 55, 65), p.map { it.index })
         assertEquals(listOf(false, true, false, true, false), p.map { it.hoch })
@@ -42,7 +42,7 @@ class Fassung078TrendFormationenTest {
     }
 
     @Test fun kleineSchwankungIstKeinPunkt() {
-        // Ruecksetzer um zwei Punkte bei einer mittleren Spanne von gut einem Punkt: unter der Mindestgroesse
+        // Pullback of two points with a mean range of just over one point: below the minimum size
         val r = reihe(0 to 100.0, 15 to 80.0, 30 to 110.0, 32 to 108.0, 45 to 130.0)
         val z = Markttechnik.zerlegen(r.h, r.l, r.c)
         assertEquals(listOf(15), z.punkte.filter { !it.hoch }.map { it.index })
@@ -86,7 +86,7 @@ class Fassung078TrendFormationenTest {
     }
 
     @Test fun ohneFolgeKeinTrend() {
-        // Hoeheres Hoch, aber tieferes Tief
+        // Higher high but lower low
         val r = reihe(0 to 100.0, 15 to 80.0, 30 to 110.0, 45 to 70.0, 65 to 120.0)
         assertEquals(Markttechnik.Zustand.KEINER, Markttechnik.lage(r.h, r.l, r.c).zustand)
         val kurz = reihe(0 to 100.0, 5 to 101.0)
@@ -102,7 +102,7 @@ class Fassung078TrendFormationenTest {
         assertEquals(r.c.size, li.verlauf.size)
         assertEquals(110.5, li.punkte[30]!!, 1e-9)
         assertNull(li.punkte[31])
-        // Verlauf gerade zwischen Hoch (30) und Tief (40)
+        // Course straight between high (30) and low (40)
         assertEquals((110.5 + 94.5) / 2, li.verlauf[35]!!, 1e-9)
         assertEquals(150.5, li.verlauf[80]!!, 1e-9)
         assertNull(li.marke[64])
@@ -121,7 +121,7 @@ class Fassung078TrendFormationenTest {
         assertEquals(114.5, e.linien[2].werte.last()!!, 1e-9)
     }
 
-    // ------------------------------------------------------------ Formationen
+    // ------------------------------------------------------------ Formations
 
     private val doppeltop = arrayOf(0 to 100.0, 20 to 80.0, 40 to 120.0, 50 to 108.0, 60 to 120.5, 75 to 95.0)
     private val sks = arrayOf(0 to 100.0, 15 to 70.0, 30 to 100.0, 38 to 88.0, 50 to 112.0, 60 to 88.0, 68 to 100.0, 85 to 70.0)
@@ -133,16 +133,16 @@ class Fassung078TrendFormationenTest {
         assertEquals(-1, t.richtung)
         assertEquals(40, t.von)
         assertEquals(107.5, t.linie, 1e-9)
-        // Erster Schluss unter 107,5
+        // First close below 107.5
         assertEquals(68, t.bis)
         assertTrue(r.c[67] >= 107.5 && r.c[68] < 107.5)
-        // Vor dem Bruch gibt es die Formation nicht
+        // Before the break the formation does not exist
         val vorher = reihe(0 to 100.0, 20 to 80.0, 40 to 120.0, 50 to 108.0, 60 to 120.5, 66 to 110.3)
         assertTrue(Chartformationen.erkennen(vorher.h, vorher.l, vorher.c).none { it.art == "doppeltop" })
     }
 
     @Test fun doppeltopVerfaelltMitNeuemHochOderZuWeitemAbstand() {
-        // Zweites Hoch 8 % ueber dem ersten
+        // Second high 8 % above the first
         val weit = reihe(0 to 100.0, 20 to 80.0, 40 to 120.0, 50 to 108.0, 62 to 130.0, 80 to 95.0)
         assertTrue(Chartformationen.erkennen(weit.h, weit.l, weit.c).none { it.art == "doppeltop" })
     }
@@ -169,7 +169,7 @@ class Fassung078TrendFormationenTest {
         assertEquals("sks_umgekehrt", tu.art)
         assertEquals(1, tu.richtung)
         assertEquals(t.bis, tu.bis)
-        // Kopf nicht ueber den Schultern: keine Schulter-Kopf-Schulter
+        // Head not above the shoulders: no head and shoulders
         val flach = reihe(0 to 100.0, 15 to 70.0, 30 to 100.0, 38 to 88.0, 50 to 100.5, 60 to 88.0, 68 to 100.0, 85 to 70.0)
         assertTrue(Chartformationen.erkennen(flach.h, flach.l, flach.c).none { it.art == "sks" })
     }
@@ -185,7 +185,7 @@ class Fassung078TrendFormationenTest {
     }
 
     @Test fun aufsteigendesUndAbsteigendesDreieck() {
-        // Hochs waagerecht bei 110, Tiefs steigen; Ausbruch nach oben
+        // Highs level at 110, lows rising; breakout upwards
         val auf = reihe(0 to 100.0, 15 to 70.0, 30 to 110.0, 40 to 84.0, 50 to 110.0, 58 to 94.0, 70 to 118.0)
         val t = Chartformationen.erkennen(auf.h, auf.l, auf.c).last()
         assertEquals("dreieck_auf", t.art)
@@ -211,12 +211,12 @@ class Fassung078TrendFormationenTest {
         assertEquals(7.0, d.wert, 1e-9)
         assertEquals(20_068L, d.kreuzTag)
         assertEquals(Indikatoren.Tendenz.NEGATIV, Indikatoren.tendenz(d))
-        // Elf Handelstage nach dem Durchbruch wird sie nicht mehr genannt
+        // Eleven trading days after the breakout it is no longer named
         val spaeter = reihe(*doppeltop, 79 to 94.0)
         assertNull(Chartformationen.deutung(spaeter.c.indices.map { 20_000L + it }, spaeter.h, spaeter.l, spaeter.c))
     }
 
-    // ------------------------------------------------------------ Rollen
+    // ------------------------------------------------------------ Rolling
 
     private val jetzt = 20_833L * 86_400L
     private fun tag(n: Int) = jetzt / 86_400L * 86_400L + n * 86_400L
@@ -247,20 +247,20 @@ class Fassung078TrendFormationenTest {
     @Test fun rollenAufGleichenUndTieferenBasispreis() {
         val e = RollHelfer.rechnen(97.0, 100.0, tag(12) / 86_400L, kette, jetzt)!!
         assertEquals(RollHelfer.Druck.IM_GELD, e.druck)
-        // Rueckkauf zum Briefkurs des verkauften Puts
+        // Buyback at the ask price of the sold put
         assertEquals(5.0, e.rueckkauf, 1e-9)
-        // Nur Laufzeiten von 45 bis 90 Tagen, je der naechste und der fernste Termin; kein hoeherer Basispreis
+        // Only terms of 45 to 90 days, the nearest and the furthest expiry each; no higher strike
         assertEquals(listOf(47, 47, 75, 75), e.vorschlaege.map { it.tage })
         assertEquals(listOf(100.0, 95.0, 100.0, 90.0), e.vorschlaege.map { it.kontrakt.strike })
         assertEquals(listOf(false, true, false, true), e.vorschlaege.map { it.tiefer })
-        // Gleicher Basispreis: 6,9 - 5,0 Gutschrift
+        // Same strike: 6.9 - 5.0 credit
         assertEquals(1.9, e.vorschlaege[0].netto, 1e-9)
         assertEquals(6.9, e.vorschlaege[0].praemie, 1e-9)
-        // 47 Tage: unter 100 bringt keiner eine Gutschrift, also der naechste darunter mit Kosten
+        // 47 days: below 100 none yields a credit, so the next one below with a cost
         assertEquals(-0.4, e.vorschlaege[1].netto, 1e-9)
-        // 75 Tage: 90 ist der tiefste Basispreis ohne Kosten (5,0 - 5,0), 85 kostete
+        // 75 days: 90 is the lowest strike without cost (5.0 - 5.0), 85 would cost
         assertEquals(0.0, e.vorschlaege[3].netto, 1e-9)
-        // Nach Andienung: Call ab dem Basispreis des Puts, Laufzeit nahe 45 Tagen
+        // After assignment: call from the put's strike on, term close to 45 days
         assertEquals(100.0, e.call!!.strike, 1e-9)
         assertEquals(tag(40), e.call!!.verfall)
     }
@@ -282,7 +282,7 @@ class Fassung078TrendFormationenTest {
     }
 
     @Test fun nurSpaetereTermineAlsDerVerkauftePut() {
-        // Verkaufter Put laeuft noch 47 Tage: gerollt wird nur auf den Termin danach
+        // Sold put still has 47 days to run: it is only rolled to the expiry after that
         val e = RollHelfer.rechnen(97.0, 100.0, tag(47) / 86_400L, kette, jetzt)!!
         assertEquals(7.1, e.rueckkauf, 1e-9)
         assertTrue(e.vorschlaege.all { it.tage == 75 })

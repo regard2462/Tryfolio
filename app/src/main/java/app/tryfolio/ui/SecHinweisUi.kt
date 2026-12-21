@@ -16,16 +16,16 @@ import app.tryfolio.i18n.Sec0712Texte
 import app.tryfolio.market.SecHinweis
 import app.tryfolio.ui.umbruch.Text
 
-// Eine Zeile dort, wo sonst Zeilen aus SEC-Daten stehen, wenn die App die SEC gerade nicht fragt (market/SecHinweis.kt):
-// "SEC gerade nicht erreichbar, nächster Versuch 21:30". Null, wenn der Wert keine SEC-Berichte hat oder keine Pause laeuft.
+// A row where otherwise rows from SEC data would be, when the app is not asking the SEC at the moment (market/SecHinweis.kt):
+// "SEC gerade nicht erreichbar, nächster Versuch 21:30". Null if the security has no SEC reports or no pause is running.
 internal fun secHinweisText(symbol: String, jetzt: Long = System.currentTimeMillis()): String? {
     if (!SecHinweis.moeglich(symbol)) return null
     val bis = SecHinweis.ruhtBis(jetzt).takeIf { it > 0L } ?: return null
     return Sec0712Texte.t("ruht", Fmt.time(bis))
 }
 
-// Zaehler, der einmal hochzaehlt, wenn die Pause der SEC ablaeuft (nur, solange beim Zeichnen eine Pause laeuft). Wer ihn liest, wird danach neu
-// gezeichnet: die Hinweiszeile verschwindet, und Abschnitte, die wegen der Pause leer blieben, koennen neu laden (als Schluessel eines LaunchedEffect).
+// Counter that counts up once when the SEC pause expires (only while a pause is running at drawing time). Whoever reads it is then
+// redrawn: the hint row disappears, and sections that stayed empty because of the pause can reload (as key of a LaunchedEffect).
 @Composable
 internal fun secPauseTakt(jetzt: () -> Long = System::currentTimeMillis): Int {
     var n by remember { mutableIntStateOf(0) }
@@ -39,7 +39,7 @@ internal fun secPauseTakt(jetzt: () -> Long = System::currentTimeMillis): Int {
     return n
 }
 
-// secHinweisText, der nach Ablauf der Pause von selbst verschwindet
+// secHinweisText that disappears by itself after the pause expires
 @Composable
 internal fun secHinweisLaufend(symbol: String): String? {
     secPauseTakt()

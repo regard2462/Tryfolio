@@ -1,8 +1,8 @@
 package app.tryfolio.engine
 
-// Handelsstile nach Haltedauer (0.78). Die Regeln des Strategietests rechnen mit Tageskursen: Buy and Hold,
-// Positionstrading (Trendfolge) und Swing Trading lassen sich pruefen, Daytrading und Scalping brauchen Kurse
-// innerhalb des Tages und haben deshalb keine Regel.
+// Trading styles by holding period (0.78). The rules of the strategy test work with daily prices: buy and hold,
+// position trading (trend following) and swing trading can be tested, day trading and scalping need prices
+// within the day and therefore have no rule.
 enum class Handelsstil(val testbar: Boolean) {
     BUY_AND_HOLD(true),
     POSITION(true),
@@ -11,18 +11,18 @@ enum class Handelsstil(val testbar: Boolean) {
     SCALPING(false);
 
     companion object {
-        // Mittlere Haltedauer in Handelstagen: bis hierher Swing Trading (rund sechs Wochen)
+        // Mean holding period in trading days: up to here swing trading (around six weeks)
         const val SWING_BIS = 30.0
 
-        // Bis hierher Positionstrading (ein Boersenjahr), darueber Buy and Hold
+        // Up to here position trading (one exchange year), above that buy and hold
         const val POSITION_BIS = 252.0
 
-        // Stil, dem die Regel nach ihrem Aufbau angehoert.
-        // HALTEN: ein Kauf, kein Verkauf. SMA, KREUZ, MACD, DONCHIAN, MOMENTUM: investiert, solange der Trend
-        // steht (Kurs ueber Durchschnitt, Ausbruch ueber das Hoch, Schluss ueber dem von vor einem Jahr).
-        // RSI, BOLLINGER, RSI_KURZ: Kauf nach einem Rueckschlag, Verkauf nach der Erholung (ein Kursschwung).
-        // RHYTHMUS: drei Wochen von sechzehn investiert. MONATSWECHSEL: vier Handelstage um das Monatsende.
-        // ZIELVOLA: dauerhaft investiert, nur die Groesse der Position wechselt mit der Schwankung.
+        // Style to which the rule belongs by its construction.
+        // HALTEN: one buy, no sell. SMA, KREUZ, MACD, DONCHIAN, MOMENTUM: invested as long as the trend
+        // holds (price above average, breakout above the high, close above that of one year ago).
+        // RSI, BOLLINGER, RSI_KURZ: buy after a setback, sell after the recovery (one price swing).
+        // RHYTHMUS: invested three weeks out of sixteen. MONATSWECHSEL: four trading days around the month end.
+        // ZIELVOLA: permanently invested, only the position size changes with volatility.
         fun von(art: StrategieLabor.Art): Handelsstil = when (art) {
             StrategieLabor.Art.HALTEN, StrategieLabor.Art.ZIELVOLA -> BUY_AND_HOLD
             StrategieLabor.Art.SMA, StrategieLabor.Art.KREUZ, StrategieLabor.Art.MACD,
@@ -31,8 +31,8 @@ enum class Handelsstil(val testbar: Boolean) {
             StrategieLabor.Art.RSI_KURZ, StrategieLabor.Art.MONATSWECHSEL -> SWING
         }
 
-        // Stil nach der mittleren Haltedauer je Geschaeft in Handelstagen. Unter einem Handelstag waere es
-        // Daytrading; das kommt mit Tageskursen nur vor, wenn ein Stopp am Kauftag greift.
+        // Style by the mean holding period per trade in trading days. Below one trading day it would be
+        // day trading; with daily prices this only happens if a stop is triggered on the day of purchase.
         fun nachHaltedauer(tage: Double): Handelsstil? = when {
             !tage.isFinite() || tage < 0 -> null
             tage < 1.0 -> DAYTRADING
@@ -41,20 +41,20 @@ enum class Handelsstil(val testbar: Boolean) {
             else -> BUY_AND_HOLD
         }
 
-        // Stil eines Testergebnisses: Kaufen und Halten bleibt Buy and Hold, auch in einem kurzen Zeitraum. Sonst
-        // zaehlt die gemessene mittlere Haltedauer; ohne Geschaefte gilt der Stil der Regel.
+        // Style of a test result: buy and hold stays buy and hold, even over a short period. Otherwise
+        // the measured mean holding period counts; without trades the style of the rule applies.
         fun von(art: StrategieLabor.Art, e: StrategieLabor.Ergebnis): Handelsstil {
             if (art == StrategieLabor.Art.HALTEN) return BUY_AND_HOLD
             val tage = StrategieLabor.kennzahlen(e.geschaefte)?.haltedauer ?: return von(art)
             return nachHaltedauer(tage) ?: von(art)
         }
 
-        // Stil einer monatlichen Rotation: die gemessene mittlere Haltedauer je Wert. Ohne Geschaefte Positionstrading,
-        // weil ein Wert mindestens bis zum naechsten Monatsende im Depot bleibt.
+        // Style of a monthly rotation: the measured mean holding period per security. Without trades position trading,
+        // because a security stays in the portfolio at least until the next month end.
         fun rotation(e: StrategieLabor.Ergebnis): Handelsstil =
             StrategieLabor.kennzahlen(e.geschaefte)?.haltedauer?.let { nachHaltedauer(it) } ?: POSITION
 
-        // Regeln nach Stil geordnet, in der Reihenfolge der Stile; die Reihenfolge in jeder Gruppe bleibt.
+        // Rules sorted by style, in the order of the styles; the order within each group stays.
         fun <T> gruppen(liste: List<T>, art: (T) -> StrategieLabor.Art): List<Pair<Handelsstil, List<T>>> =
             entries.mapNotNull { s -> liste.filter { von(art(it)) == s }.takeIf { it.isNotEmpty() }?.let { s to it } }
     }

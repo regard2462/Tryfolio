@@ -10,11 +10,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
-// [0.78] Von der Person eingelesene Kursreihen (engine/KursDatei.kt). Je Symbol eine kleine Textdatei im Ordner der App,
-// dazu eine Liste mit Zeitraum und Zahl der Tage. Die Reihen dienen als letzte Quelle hinter Yahoo und Massive
-// (EigeneQuelle) und schliessen Luecken in der Vergangenheit (ergaenzt). Die App ruft dafuer nichts ab.
+// [0.78] Price series read in by the person (engine/KursDatei.kt). One small text file per symbol in the app's folder,
+// plus a list with period and number of days. The series serve as the last source behind Yahoo and Massive
+// (EigeneQuelle) and close gaps in the past (ergaenzt). The app fetches nothing for this.
 object EigeneKurse {
-    // Herkunft an Kursen aus diesen Dateien (Quote.exchange); der Quellenanhang zeigt daran „Eigene Datei“
+    // Origin on prices from these files (Quote.exchange); the source appendix shows „Eigene Datei“ based on it
     const val NAME = "Eigene Datei"
 
     private const val TAG = 86_400_000L
@@ -28,10 +28,10 @@ object EigeneKurse {
     private val zwischen = HashMap<String, List<Candle>>()
     private val _eintraege = MutableStateFlow<List<Eintrag>>(emptyList())
 
-    // Alle gespeicherten Reihen, nach Symbol geordnet
+    // All stored series, ordered by symbol
     val eintraege: StateFlow<List<Eintrag>> = _eintraege
 
-    // Ordner festlegen und die Liste lesen; fehlt sie, wird sie aus den Dateien neu aufgebaut.
+    // Set the folder and read the list; if it is missing, it is rebuilt from the files.
     fun einrichten(dir: File?) {
         synchronized(sperre) {
             ordner = dir
@@ -41,7 +41,7 @@ object EigeneKurse {
         }
     }
 
-    // Erlaubte Zeichen eines Symbols: Buchstaben, Ziffern und . ^ = -, hoechstens 24
+    // Allowed characters of a symbol: letters, digits and . ^ = -, at most 24
     fun symbolSauber(s: String): String =
         s.trim().uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '^' || it == '=' || it == '-' }.take(24)
 
@@ -95,7 +95,7 @@ object EigeneKurse {
             }
             return
         }
-        // Liste fehlt: aus den Dateien aufbauen
+        // List missing: build it from the files
         val dateien = dir.listFiles { f -> f.name.startsWith("reihe-") && f.name.endsWith(".txt") } ?: return
         for (f in dateien) {
             val kopf = runCatching { SichereDatei(f).lesen().decodeToString().substringBefore('\n').trim().split(';') }.getOrNull() ?: continue
@@ -108,7 +108,7 @@ object EigeneKurse {
 
     fun hat(symbol: String): Boolean = synchronized(sperre) { liste.containsKey(symbol.uppercase()) }
 
-    // Tageskerzen eines Symbols, aelteste zuerst; leer ohne gespeicherte Reihe
+    // Daily candles of a symbol, oldest first; empty without a stored series
     fun reihe(symbol: String): List<Candle> {
         synchronized(sperre) {
             val s = symbol.uppercase()
@@ -124,8 +124,8 @@ object EigeneKurse {
 
     fun waehrung(symbol: String): String = synchronized(sperre) { liste[symbol.uppercase()]?.waehrung ?: "USD" }
 
-    // Speichert Reihen; ein vorhandenes Symbol wird je Tag mit den neuen Kursen ueberschrieben. Rueckgabe: Zahl der
-    // gespeicherten Reihen. umbenennen gilt nur bei genau einer Reihe.
+    // Saves series; an existing symbol is overwritten day by day with the new prices. Return value: number of
+    // series saved. umbenennen applies only with exactly one series.
     fun speichern(reihen: List<KursDatei.Reihe>, umbenennen: String? = null): Int {
         synchronized(sperre) {
         val dir = ordner ?: return 0
@@ -164,8 +164,8 @@ object EigeneKurse {
         else -> jetzt - Kursarchiv.tage(range) * TAG
     }
 
-    // Luecken einer Kursreihe aus den eigenen Dateien fuellen (nur Tages-, Wochen- und Monatskerzen); ohne gespeicherte
-    // Reihe oder bei nicht passendem Massstab bleibt die Reihe, wie sie ist.
+    // Fill gaps of a price series from one's own files (only daily, weekly and monthly candles); without a stored
+    // series or if the scale does not match, the series stays as it is.
     fun ergaenzt(symbol: String, s: Series, range: String, interval: String, jetzt: Long = System.currentTimeMillis()): Series =
         ergaenzt(symbol, s, fensterAb(range, jetzt), jetzt, interval)
 
@@ -176,9 +176,9 @@ object EigeneKurse {
     }
 }
 
-// Letzte Quelle der Kette: die eingelesenen Reihen. Antwortet nur fuer Symbole mit gespeicherter Reihe. Kerzen gibt es
-// nur als Tages-, Wochen- und Monatskerzen; ein Zeitraum reicht vom letzten gespeicherten Tag zurueck. Kurs ist der
-// Schluss des letzten Tags (Markt geschlossen), die Herkunft steht in Quote.exchange.
+// Last source of the chain: the series read in. Answers only for symbols with a stored series. Candles exist
+// only as daily, weekly and monthly candles; a period reaches back from the last stored day. Kurs is the
+// close of the last day (market closed), the origin is in Quote.exchange.
 class EigeneQuelle(private val uhr: () -> Long = System::currentTimeMillis) : KursQuelle {
     override val praefix: String = ""
     override val waehrung: String = ""

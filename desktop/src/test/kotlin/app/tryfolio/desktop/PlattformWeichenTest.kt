@@ -11,7 +11,7 @@ import java.awt.Rectangle
 import java.io.File
 import java.nio.file.Files
 
-// Weichen fuer Windows, macOS und Linux: ohne Fenster und ohne das jeweilige Betriebssystem pruefbar.
+// Switches for Windows, macOS and Linux: testable without a window and without the respective operating system.
 class PlattformWeichenTest {
     private fun tmp() = Files.createTempDirectory("tryfolio-weichen").toFile().also { it.deleteOnExit() }
     private val schirm = listOf(Rectangle(0, 0, 1920, 1080))
@@ -26,10 +26,10 @@ class PlattformWeichenTest {
     }
 
     @Test fun kuerzelStrgUndCmd() {
-        // Mac: nur Cmd, Strg gehoert Emacs-Tasten im Textfeld
+        // Mac: only Cmd, Strg belongs to Emacs keys in the text field
         assertTrue(Kuerzel.hauptTaste(Os.MAC, ctrl = false, meta = true))
         assertFalse(Kuerzel.hauptTaste(Os.MAC, ctrl = true, meta = false))
-        // Windows und Linux: nur Strg, die Super-Taste bleibt dem System
+        // Windows and Linux: only Strg, the Super key is left to the system
         assertTrue(Kuerzel.hauptTaste(Os.WINDOWS, ctrl = true, meta = false))
         assertTrue(Kuerzel.hauptTaste(Os.LINUX, ctrl = true, meta = false))
         assertFalse(Kuerzel.hauptTaste(Os.LINUX, ctrl = false, meta = true))
@@ -52,7 +52,7 @@ class PlattformWeichenTest {
         assertEquals(File(home, "Roaming").path, win.parent)
         assertTrue(win.name.startsWith("Tryfolio"))
         val winOhne = Plattform.ordnerFuer("Windows 10", home, null, null)
-        // Der Windows-Pfad traegt auch auf anderen Systemen den umgekehrten Schraegstrich
+        // The Windows path carries the backslash on other systems too
         assertEquals("$home\\AppData\\Roaming", winOhne.parent)
         val mac = Plattform.ordnerFuer("Mac OS X", home, null, null)
         assertEquals(File(File(home, "Library"), "Application Support").path, mac.parent)
@@ -75,21 +75,21 @@ class PlattformWeichenTest {
         assertFalse(l.maximiert)
         FensterMerker.speichern(datei, FensterLage(500, 800, 120, 60, true))
         assertTrue(FensterMerker.laden(datei, schirm)!!.maximiert)
-        // Ohne Bildschirmliste (kein Fenstersystem) bleibt die Lage unveraendert
+        // Without a screen list (no window system) the position stays unchanged
         assertEquals(120, FensterMerker.laden(datei, emptyList())!!.x)
     }
 
     @Test fun fensterAusserhalbDerBildschirme() {
         val datei = File(tmp(), FensterMerker.DATEI)
-        // Zweiter Bildschirm abgesteckt: Position weg, Groesse bleibt
+        // Second screen unplugged: position gone, size stays
         FensterMerker.speichern(datei, FensterLage(500, 800, 2500, 100, false))
         val l = FensterMerker.laden(datei, schirm)!!
         assertNull(l.x); assertNull(l.y)
         assertEquals(500, l.breite)
-        // Mit dem zweiten Bildschirm bleibt die Position
+        // With the second screen the position stays
         val zwei = listOf(Rectangle(0, 0, 1920, 1080), Rectangle(1920, 0, 1920, 1080))
         assertEquals(2500, FensterMerker.laden(datei, zwei)!!.x)
-        // Titelleiste knapp ausserhalb: nicht greifbar
+        // Title bar just outside: cannot be grabbed
         assertFalse(FensterMerker.sichtbar(1900, 10, 420, schirm))
         assertTrue(FensterMerker.sichtbar(1800, 10, 420, schirm))
         assertFalse(FensterMerker.sichtbar(100, -200, 420, schirm))
@@ -114,7 +114,7 @@ class PlattformWeichenTest {
     @Test fun anfangsgroesse() {
         assertEquals(420 to 900, FensterMerker.anfangsgroesse(null))
         assertEquals(420 to 900, FensterMerker.anfangsgroesse(Rectangle(0, 0, 2560, 1400)))
-        // Laptop mit 768 Zeilen abzueglich Leiste: 90 % der Hoehe
+        // Laptop with 768 lines minus the bar: 90 % of the height
         val h = FensterMerker.anfangsgroesse(Rectangle(0, 0, 1366, 728)).second
         assertEquals((728 * 0.9).toInt(), h)
         assertNotNull(h)
@@ -136,7 +136,7 @@ class PlattformWeichenTest {
         assertEquals(listOf(listOf("open", "https://a.b")), SystemBefehle.browser(Os.MAC, "https://a.b"))
         assertEquals("xdg-open", SystemBefehle.browser(Os.LINUX, "https://a.b").first().first())
         assertEquals("rundll32", SystemBefehle.browser(Os.WINDOWS, "https://a.b").first().first())
-        // Titel und Text mit Anfuehrungszeichen gehen nur als Argumente hinein, nie in den Skripttext
+        // Title and text with quotation marks go in only as arguments, never into the script text
         val b = SystemBefehle.macMitteilung("Titel \"x\"", "Text \" & do shell script \"id\"")
         assertEquals("osascript", b.first())
         assertEquals("Text \" & do shell script \"id\"", b[b.size - 2])

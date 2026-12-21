@@ -21,9 +21,9 @@ import app.tryfolio.engine.Bewertungsblick
 import app.tryfolio.i18n.S
 import app.tryfolio.i18n.r2
 
-// Zeile „Finanzen“ der Wertpapierseite: Ampel und Titel, darunter Umsatz und Gewinn des letzten Geschaeftsjahrs in je
-// einer Zeile. Bezeichnung links, rechts der Betrag und in fester Spalte die Veraenderung zum Vorjahr als farbiges
-// Dreieck mit Prozent (oder, bei einem Vorzeichenwechsel, in Worten). Ein Tipp oeffnet die Finanzen.
+// Line „Finanzen“ (Financials) of the security page: traffic light and title, below it revenue and earnings of the last fiscal year on
+// one line each. Label on the left, on the right the amount and in a fixed column the change versus the previous year as a colored
+// triangle with percent (or, on a sign change, in words). A tap opens the financials.
 @Composable
 internal fun FinanzenZeile(
     ampel: Bewertungsblick.Ampel?,
@@ -31,7 +31,7 @@ internal fun FinanzenZeile(
     gewinn: String?, gewinnPct: Double?, gewinnWechsel: String?, gewinnWechselRichtung: Double?,
     unter: String?,
     titel: String = S.bkWachstum,
-    // Beide Jahre im Verlust: „Verlust 23 % kleiner“ statt einer Prozentzahl, die wie Gewinnwachstum aussieht
+    // Loss in both years: „Verlust 23 % kleiner“ (Loss 23 % smaller) instead of a percentage that looks like earnings growth
     gewinnVerlust: String? = null,
     onClick: () -> Unit,
 ) {
@@ -42,8 +42,8 @@ internal fun FinanzenZeile(
         AmpelPunkt(ampelZeichen(ampel), ampelFarbe(ampel), Modifier.padding(end = 12.dp, top = 2.dp))
         Column(Modifier.weight(1f)) {
             ZeilenTitel(titel)
-            // [0.84] Beide Zeilen mit derselben Spaltenbreite fuer die Veraenderung, damit Betraege und Prozente untereinander stehen.
-            // Bei Verlust in beiden Jahren steht in der Spalte nur die Prozentzahl, der Satz („Verlust 124 % größer“) darunter (Wunsch 29.11.)
+            // [0.84] Both lines with the same column width for the change, so that amounts and percentages line up.
+            // With a loss in both years the column only has the percentage, the sentence („Verlust 124 % größer“, Loss 124 % larger) below (request 29.11.)
             val umsatzText = umsatzPct?.let { Fmt.signedPct(it, 0) }
             val gewinnText = when {
                 gewinn == null -> null
@@ -67,16 +67,16 @@ internal fun FinanzenZeile(
     }
 }
 
-// Eine Zeile: Bezeichnung links, Betrag, dann die Veraenderung in einer Spalte von gleicher Mindestbreite. Ein Vorzeichenwechsel
-// steht kurz („Aus Verlust“) mit Dreieck in derselben Spalte.
+// One line: label on the left, amount, then the change in a column of equal minimum width. A sign change
+// is short („Aus Verlust“, From loss) with a triangle in the same column.
 @Composable
 private fun FinanzenWert(name: String, betrag: String, text: String?, richtung: Double?, spalte: androidx.compose.ui.unit.Dp) {
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        // Die Bezeichnung wird zuerst gemessen und bricht nie um (lange Veraenderungstexte duerfen sie nicht zusammendruecken)
+        // The label is measured first and never wraps (long change texts must not squeeze it)
         Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         Spacer(Modifier.weight(1f))
-        // Zahl und Einheit in getrennten Spalten: die Zahlen stehen mit gleichen Ziffernbreiten rechtsbuendig
-        // untereinander (Komma unter Komma), die Einheit (Mrd. €, Mio. €) links in fester Breite
+        // Number and unit in separate columns: the numbers are right-aligned with equal digit widths one below
+        // the other (decimal point under decimal point), the unit (Mrd. €, Mio. €) on the left in fixed width
         val trenn = betrag.indexOfFirst { it.isWhitespace() || it == '\u00A0' || it == '\u202F' }
         val zahl = if (trenn > 0) betrag.substring(0, trenn) else betrag
         val einheit = if (trenn > 0) betrag.substring(trenn + 1) else ""

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 7 des Nutzertests (0.81): Heatmap von ETFs und Indizes, Notiz im Chart. Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the corrections from round 7 of the user test (0.81): heatmap of ETFs and indices, note in the chart. One key per text,
+// placeholders {0}, {1}; the test compares both languages.
 internal object Runde7Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,21 +17,21 @@ internal object Runde7Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Quelle und Stand an jeder Karte
+        // Source and as-of date on every card
         "hm.quelleYahoo" to "Größte Positionen laut Yahoo Finance, Kurse vom {0}",
         "hm.quelleIndex" to "Bestandteile laut Katalog der App, Kurse von Yahoo Finance vom {0}",
         "hm.flaecheFonds" to "Fläche: Anteil am Fonds",
         "hm.flaecheIndex" to "Fläche: Gewicht im Index",
         "hm.legendeGrau" to "Grau: kein Kurs",
-        // Antippen von Kacheln
+        // Tapping tiles
         "hm.sucht" to "{0} wird gesucht",
         "hm.keinWert" to "{0}, {1} des Fonds, kein handelbarer Wert gefunden",
         "hm.nurZehnUs" to "Die Quelle nennt nur die zehn größten Positionen. Eine vollständige Meldung bei der SEC lag für diesen Fonds nicht vor oder war nicht abrufbar.",
         "hm.nurZehnWelt" to "Die Quelle nennt nur die zehn größten Positionen. Fonds außerhalb der USA melden ihren Bestand nicht an die SEC. Die vollständige Liste liegt nur beim Anbieter.",
-        // Sonstige
+        // Others
         "hm.sonstigeSumme" to "{0} Positionen, zusammen {1}",
         "hm.sonstigeRest" to "Dazu kommen {0} in Bargeld, Anleihen, Derivaten und Sonstigem",
-        // Notiz im Erweiterten Chart
+        // Note in the extended chart
         "nt.hinweis" to "Text der Notiz",
     )
 

@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Netto-Leerverkaufspositionen in schwedischen Aktien fuer die App (assets/copytrading/leerpositionen_se.json).
+"""Net short positions in Swedish stocks for the app (assets/copytrading/leerpositionen_se.json).
 
-Quelle ist das Blankningsregister der Finansinspektionen (FI), offene Daten zur freien Nutzung mit Angabe von Quelle
-und Datum. Uebernommen werden je Aktie die offenen Positionen ab 0,5 % (Halter, Anteil, Datum) und die Summe der
-veroeffentlichten Positionen fuer jede Woche des letzten Jahres, gerechnet aus der Datei der frueheren Positionen.
-Die App holt danach nur die aktuellen Positionen nach (GetAktuellFile) und haengt die Summe des Tages an.
+The source is the Blankningsregister (short selling register) of Finansinspektionen (FI), open data for free use with source
+and date stated. For each stock the open positions from 0.5 % (holder, share, date) and the sum of the
+published positions for every week of the last year are taken over, computed from the file of former positions.
+Afterwards the app only fetches the current positions (GetAktuellFile) and appends the total of the day.
 
-Aufruf: python holen.py <ziel.json>
+Invocation: python holen.py <ziel.json>
 """
 import bisect
 import datetime as dt
@@ -30,7 +30,7 @@ X = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
 
 
 def holen(url):
-    # fi.se liefert die Datei nur mit Accept-Encoding gzip.
+    # fi.se serves the file only with Accept-Encoding gzip.
     kopf = dict(UA, **{"Accept-Encoding": "gzip"})
     with urllib.request.urlopen(urllib.request.Request(url, headers=kopf), timeout=300) as r:
         daten = r.read()
@@ -40,7 +40,7 @@ def holen(url):
 
 
 def zeilen(ods):
-    """Zeilen der ersten Tabelle als Listen von Texten; Zahlenzellen als Zahl im Text."""
+    """Rows of the first table as lists of texts; number cells as the number in the text."""
     with zipfile.ZipFile(io.BytesIO(ods)) as z:
         roh = z.read("content.xml")
     for _, el in ET.iterparse(io.BytesIO(roh), events=("end",)):
@@ -72,7 +72,7 @@ def prozent(s):
 
 
 def positionen(ods):
-    """(Halter, Emittent, ISIN, Prozent, Datum) ab der Kopfzeile mit ISIN."""
+    """(holder, issuer, ISIN, percent, date) from the header row with ISIN."""
     kopf = None
     for z in zeilen(ods):
         if kopf is None:
@@ -102,7 +102,7 @@ def main():
     for paar, liste in reihen.items():
         isin = paar[0]
         liste.sort()
-        # Nicht mehr offene Positionen ohne Schlussmeldung enden nach ihrer letzten Meldung
+        # Positions no longer open without a closing report end after their last report
         if paar not in offen_paare and liste[-1][1] > 0:
             ende = (dt.date.fromisoformat(liste[-1][0]) + dt.timedelta(days=1)).isoformat()
             liste.append((ende, 0.0))

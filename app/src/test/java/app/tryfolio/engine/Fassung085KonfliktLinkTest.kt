@@ -9,12 +9,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// [0.85] Reiner Offline-Test (kein Netz!) fuer die Zuordnung von Konflikten zu Wikipedia-Artikeln: Auswerten der API-Antworten
-// (feste JSON-Beispiele nach dem Aufbau der MediaWiki-API, formatversion=2), Sprachwahl, Zuordnung neuer Konflikte, Adressen,
-// Kuerzen der Einleitung und Zwischenspeicher.
+// [0.85] pure offline test (no network!) for the mapping of conflicts to Wikipedia articles: evaluating the API responses
+// (fixed JSON examples after the structure of the MediaWiki API, formatversion=2), language choice, mapping of new conflicts, addresses,
+// shortening of the introduction and cache.
 class Fassung085KonfliktLinkTest {
 
-    // Suche im englischen Wikipedia, Seiten in anderer Reihenfolge als der Rang (index)
+    // search in the English Wikipedia, pages in a different order than the rank (index)
     private val suche = """
         {"batchcomplete":true,"continue":{"gsroffset":5,"continue":"gsroffset||"},"query":{"pages":[
         {"pageid":448193,"ns":0,"title":"Cabo Delgado Province","index":4,"extract":"Cabo Delgado is the northernmost province of Mozambique.","fullurl":"https://en.wikipedia.org/wiki/Cabo_Delgado_Province","langlinks":[{"lang":"de","title":"Provinz Cabo Delgado"}]},
@@ -23,7 +23,7 @@ class Fassung085KonfliktLinkTest {
         ]}}
     """.trimIndent()
 
-    // Zwei deutsche Seiten: eine vorhanden, eine fehlt (missing, die API liefert trotzdem eine Adresse)
+    // two German pages: one exists, one is missing (missing, the API still returns an address)
     private val deutsch = """
         {"batchcomplete":true,"query":{"normalized":[{"fromencoded":false,"from":"Krieg_im_Sudan_(seit_2023)","to":"Krieg im Sudan (seit 2023)"}],"pages":[
         {"title":"Gibtesnicht Xyz","missing":true,"fullurl":"https://de.wikipedia.org/wiki/Gibtesnicht_Xyz"},
@@ -41,7 +41,7 @@ class Fassung085KonfliktLinkTest {
         {"query":{"redirects":[{"from":"Ukraine war","to":"Russo-Ukrainian war"}],"pages":[{"pageid":9,"ns":0,"title":"Russo-Ukrainian war","extract":"The Russo-Ukrainian war began in February 2014.","fullurl":"https://en.wikipedia.org/wiki/Russo-Ukrainian_war","langlinks":[{"lang":"de","title":"Russisch-Ukrainischer Krieg"}]}]}}
     """.trimIndent()
 
-    // ------------------------------------------------------------ Auswerten der Antworten
+    // ------------------------------------------------------------ evaluating the responses
 
     @Test
     fun suchtreffer_sortiert_nach_rang_mit_deutschem_sprachlink() {
@@ -83,7 +83,7 @@ class Fassung085KonfliktLinkTest {
         assertNull(fehlt.artikel)
         val da = KonfliktArtikel.pruefung("en", KonfliktArtikel.parseSeiten(umgeleitet))
         assertEquals(Stand.DA, da.stand)
-        // Titel nach der Umleitung, nicht der angefragte
+        // title after the redirect, not the requested one
         assertEquals("Russo-Ukrainian war", da.artikel?.titel)
         assertEquals("https://en.wikipedia.org/wiki/Russo-Ukrainian_war", da.artikel?.url)
     }
@@ -93,7 +93,7 @@ class Fassung085KonfliktLinkTest {
         val s = requireNotNull(KonfliktArtikel.parseSeiten(mehrdeutig)).single()
         assertTrue(s.mehrdeutig)
         assertEquals("", KonfliktArtikel.artikelAus("de", s).auszug)
-        // und gilt nie als Treffer fuer einen neuen Konflikt
+        // and never counts as a hit for a new conflict
         assertNull(KonfliktArtikel.besterTreffer("Government of DR Congo (Zaire)|M23", listOf(s)))
     }
 
@@ -101,12 +101,12 @@ class Fassung085KonfliktLinkTest {
     fun adresse_ohne_fullurl_wird_aus_dem_titel_gebaut() {
         val s = KonfliktArtikel.Seite("Krieg im Sudan (seit 2023)", true, "Text", "", null, false, 1)
         assertEquals("https://de.wikipedia.org/wiki/Krieg_im_Sudan_%28seit_2023%29", KonfliktArtikel.artikelAus("de", s).url)
-        // fremde Adresse in fullurl wird nicht uebernommen
+        // foreign address in fullurl is not taken over
         val f = KonfliktArtikel.Seite("Titel", true, "", "https://example.org/wiki/Titel", null, false, 1)
         assertEquals("https://en.wikipedia.org/wiki/Titel", KonfliktArtikel.artikelAus("en", f).url)
     }
 
-    // ------------------------------------------------------------ Sprachwahl
+    // ------------------------------------------------------------ Language choice
 
     private fun da(sprache: String) = KonfliktArtikel.Pruefung(Stand.DA, KonfliktArtikel.Artikel(sprache, "T-$sprache", "https://$sprache.wikipedia.org/wiki/T", "Text $sprache"))
     private val fehlt = KonfliktArtikel.Pruefung(Stand.FEHLT)
@@ -117,7 +117,7 @@ class Fassung085KonfliktLinkTest {
         assertEquals("de", KonfliktArtikel.waehle(true, da("de"), da("en")).artikel?.sprache)
         assertEquals("en", KonfliktArtikel.waehle(true, fehlt, da("en")).artikel?.sprache)
         assertTrue(KonfliktArtikel.waehle(true, fehlt, da("en")).endgueltig)
-        // nicht abgefragt (null) wird nicht gebraucht, wenn der deutsche da ist
+        // not queried (null) is not needed if the German one is there
         assertEquals("de", KonfliktArtikel.waehle(true, da("de"), null).artikel?.sprache)
     }
 
@@ -130,13 +130,13 @@ class Fassung085KonfliktLinkTest {
 
     @Test
     fun ohne_antwort_kein_rueckfall_und_nichts_speichern() {
-        // deutscher Abruf ohne Antwort: nicht auf englisch ausweichen als waere "fehlt" bestaetigt
+        // German fetch without response: do not fall back to English as if "fehlt" (missing) were confirmed
         val w = KonfliktArtikel.waehle(true, unbekannt, da("en"))
         assertFalse(w.endgueltig)
         val ohne = KonfliktArtikel.waehle(true, unbekannt, null)
         assertNull(ohne.artikel)
         assertFalse(ohne.endgueltig)
-        // deutsch fehlt bestaetigt, englisch ohne Antwort
+        // German confirmed missing, English without response
         val halb = KonfliktArtikel.waehle(true, fehlt, unbekannt)
         assertNull(halb.artikel)
         assertFalse(halb.endgueltig)
@@ -149,7 +149,7 @@ class Fassung085KonfliktLinkTest {
         assertTrue(w.endgueltig)
     }
 
-    // ------------------------------------------------------------ Adressen und Titel
+    // ------------------------------------------------------------ addresses and titles
 
     @Test
     fun titel_aus_kuratierten_slugs_werden_entkodiert() {
@@ -171,7 +171,7 @@ class Fassung085KonfliktLinkTest {
             val de = KonfliktWiki.kuratiertDe(k)
             if (de != null) assertFalse("de-Titel nicht entkodiert: $de", de.contains('%') || de.contains('_'))
         }
-        // ohne deutschen Artikel steht null, nie ein geratener Titel
+        // without German article it is null, never a guessed title
         assertNull(KonfliktWiki.kuratiertDe("Government of Nigeria|IPOB"))
         assertEquals("Insurgency in Southeastern Nigeria", KonfliktWiki.kuratiertEn("Government of Nigeria|IPOB"))
         assertNull(KonfliktWiki.kuratiertEn("Government of Fantasialand|Rebellen"))
@@ -189,7 +189,7 @@ class Fassung085KonfliktLinkTest {
         assertTrue(s.contains("generator=search"))
         assertTrue(s.contains("gsrsearch=Mozambique+Islamic+State+conflict"))
         assertTrue(s.contains("gsrlimit=5"))
-        // keine E-Mail, kein Name, kein Pfad in der Adresse
+        // no e-mail, no name, no path in the address
         assertFalse(u.contains("@") || s.contains("@"))
     }
 
@@ -201,24 +201,24 @@ class Fassung085KonfliktLinkTest {
         assertNull(KonfliktArtikel.titelAusAdresse("https://example.org/"))
     }
 
-    // ------------------------------------------------------------ Zuordnung neuer Konflikte
+    // ------------------------------------------------------------ Assigning new conflicts
 
     @Test
     fun staat_gegen_gruppe_nimmt_den_konfliktartikel_mit_land_in_der_einleitung() {
         val seiten = requireNotNull(KonfliktArtikel.parseSeiten(suche))
-        // Titel ohne Land, Einleitung nennt Mosambik und den Islamischen Staat: passt
+        // title without country, introduction names Mozambique and the Islamic State: fits
         val b = KonfliktArtikel.besterTreffer("Government of Mozambique|IS", seiten)
         assertEquals("Insurgency in Cabo Delgado", b?.titel)
-        // Provinz und Ort sind keine Konflikte
+        // province and town are not conflicts
         assertNull(KonfliktArtikel.besterTreffer("Government of Mozambique|IS", seiten.filter { it.titel != "Insurgency in Cabo Delgado" }))
     }
 
     @Test
     fun gruppe_muss_genannt_sein_sonst_kein_link() {
         val seiten = requireNotNull(KonfliktArtikel.parseSeiten(suche))
-        // Die Einleitung nennt keine Naparama: nichts bestaetigt, der feste Suchlink bleibt
+        // the introduction names no Naparama: nothing confirmed, the fixed search link stays
         assertNull(KonfliktArtikel.besterTreffer("Government of Mozambique|Naparama", seiten))
-        // Kuerzel mit zwei Buchstaben ohne bekannten Namen belegen nichts
+        // abbreviations of two letters without a known name prove nothing
         assertNull(KonfliktArtikel.besterTreffer("Government of Mozambique|XY", seiten))
     }
 
@@ -227,7 +227,7 @@ class Fassung085KonfliktLinkTest {
         val z = KonfliktArtikel.zerlege("Government of Cambodia (Kampuchea)|Government of Thailand")
         assertNotNull(KonfliktArtikel.bewerte(z, "Cambodian–Thai border dispute"))
         assertNull(KonfliktArtikel.bewerte(z, "Cambodian civil conflict"))
-        // Der Staat in der Einleitung genuegt bei zwei Staaten nicht
+        // the state in the introduction is not enough with two states
         assertNull(KonfliktArtikel.bewerte(z, "Border dispute", "Cambodia and Thailand dispute a border."))
     }
 
@@ -271,15 +271,15 @@ class Fassung085KonfliktLinkTest {
             KonfliktWiki.Eintrag("Insurgency in Cabo Delgado", url = "https://en.wikipedia.org/wiki/Insurgency_in_Cabo_Delgado", sprache = "en"),
             KonfliktWiki.Eintrag("Haitian conflict", url = "https://en.wikipedia.org/wiki/Haitian_conflict", sprache = "en"),
         )
-        // Die Gruppe steht im Listentitel nicht: kein Treffer ohne Einleitung
+        // the group is not in the list title: no hit without introduction
         assertNull(KonfliktArtikel.besterEintrag("Government of Mozambique|IS", liste))
         assertNull(KonfliktArtikel.besterEintrag("Government of Haiti|Viv Ansanm", liste))
-        // Staat gegen Staat steht im Titel
+        // state against state is in the title
         val staaten = listOf(KonfliktWiki.Eintrag("Cambodian–Thai border dispute", url = "https://en.wikipedia.org/wiki/Cambodian%E2%80%93Thai_border_dispute", sprache = "en"))
         assertEquals("Cambodian–Thai border dispute", KonfliktArtikel.besterEintrag("Government of Cambodia (Kampuchea)|Government of Thailand", staaten)?.name)
     }
 
-    // ------------------------------------------------------------ Einleitung kuerzen
+    // ------------------------------------------------------------ shortening the introduction
 
     @Test
     fun kurze_einleitung_bleibt_wie_geliefert() {
@@ -294,7 +294,7 @@ class Fassung085KonfliktLinkTest {
         val absatz1 = satz.repeat(8).trim()
         val absatz2 = satz.repeat(8).trim()
         val zwei = KonfliktArtikel.kuerzeEinleitung(absatz1 + "\n" + absatz2)
-        // Der zweite Absatz passt nicht mehr: nur der erste bleibt, unveraendert
+        // the second paragraph no longer fits: only the first stays, unchanged
         assertEquals(absatz1, zwei)
         val lang = satz.repeat(30).trim()
         val gekuerzt = KonfliktArtikel.kuerzeEinleitung(lang)
@@ -306,13 +306,13 @@ class Fassung085KonfliktLinkTest {
 
     @Test
     fun kuerzen_trennt_nicht_nach_einzelnem_grossbuchstaben() {
-        // Satzende nach "Gen." zaehlt, nach dem einzelnen Buchstaben "J." nicht
+        // a sentence end after "Gen." counts, after the single letter "J." it does not
         val k = KonfliktArtikel.kuerzeEinleitung("x".repeat(250) + " Gen. J. " + "z".repeat(900))
         assertTrue(k.endsWith("Gen."))
         assertFalse(k.endsWith("J."))
     }
 
-    // ------------------------------------------------------------ Zwischenspeicher
+    // ------------------------------------------------------------ Cache
 
     @Test
     fun speicher_haelt_24_stunden_auch_ohne_artikel() {
@@ -323,14 +323,14 @@ class Fassung085KonfliktLinkTest {
         KonfliktArtikel.merken(key, true, artikel, t0)
         KonfliktArtikel.merken(key, false, null, t0)
         assertEquals("Titel", KonfliktArtikel.gemerkt(key, true, t0 + 1_000L)?.artikel?.titel)
-        // bestaetigtes Nichts ist ein Ergebnis, kein Fehlen im Speicher
+        // a confirmed nothing is a result, not an absence in the cache
         val leer = KonfliktArtikel.gemerkt(key, false, t0 + 1_000L)
         assertNotNull(leer)
         assertNull(leer?.artikel)
-        // nach 24 Stunden verfallen beide
+        // both expire after 24 hours
         assertNull(KonfliktArtikel.gemerkt(key, true, t0 + KonfliktArtikel.GUELTIG_MS))
         assertNull(KonfliktArtikel.gemerkt(key, false, t0 + KonfliktArtikel.GUELTIG_MS + 1))
-        // Zeit vor dem Speichern (Uhr zurueckgestellt) zaehlt nicht
+        // time before saving (clock set back) does not count
         assertNull(KonfliktArtikel.gemerkt(key, true, t0 - 1))
     }
 
@@ -342,11 +342,11 @@ class Fassung085KonfliktLinkTest {
         assertEquals("https://en.wikipedia.org/wiki/T", KonfliktArtikel.gemerkteAdresse(key, true))
         val daten = KonfliktArtikel.momentaufnahme(jetzt)
         assertTrue(daten.containsKey("de|$key"))
-        // Alte Eintraege kommen nicht in die Sicherung
+        // old entries do not go into the backup
         assertTrue(KonfliktArtikel.momentaufnahme(jetzt + KonfliktArtikel.GUELTIG_MS + 1).none { it.key == "de|$key" })
     }
 
-    // ------------------------------------------------------------ Hilfen
+    // ------------------------------------------------------------ Helpers
 
     private fun ladeUcdpStand(): Konflikte.Stand {
         val kandidaten = listOf(

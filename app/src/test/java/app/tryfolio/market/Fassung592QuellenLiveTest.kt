@@ -10,18 +10,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-// Gesundheitscheck der wichtigsten Leser gegen die echten Quellen, nur lokal und nur mit dem Schalter:
+// Health check of the most important readers against the real sources, only locally and only with the switch:
 //   gradlew :desktop:test --tests '*Fassung592QuellenLive*' -Dtryfolio.live=true --rerun-tasks --info
-// Nur ueber :desktop:test: In :app:testDebugUnitTest (Android-Variante von OkHttp ohne Robolectric) scheitert jeder Abruf schon im
-// Cookie-Speicher und alles erscheint als BLOCKED.
-// Je Quelle eine Zeile HEALTH|quelle|OK|BLOCKED|DRIFT|Hinweis. DRIFT (Antwort unlesbar) laesst den Test scheitern,
-// BLOCKED (403/429, kein Netz) nicht: das kann am Rechner oder Netz liegen. Gesendet wird nur die offene Kennung der
-// App, keine persoenlichen Daten.
+// Only via :desktop:test: in :app:testDebugUnitTest (Android variant of OkHttp without Robolectric) every fetch already fails in the
+// cookie storage and everything appears as BLOCKED.
+// One line per source HEALTH|quelle|OK|BLOCKED|DRIFT|Hinweis. DRIFT (response unreadable) makes the test fail,
+// BLOCKED (403/429, no network) does not: that can be due to the machine or network. Only the app's open user agent
+// is sent, no personal data.
 class Fassung592QuellenLiveTest {
 
     private val api = MarketApi()
 
-    // Antwort ohne Erfolg mit HTTP-Status (0 ohne Verbindung)
+    // Unsuccessful response with HTTP status (0 without connection)
     private class HttpFehler(val code: Int) : java.io.IOException("http $code")
 
     private fun probe(id: String, name: String, block: suspend () -> Boolean): Quellenbuendel.Befund {
@@ -35,7 +35,7 @@ class Fassung592QuellenLiveTest {
                 art = Quellenbuendel.Fehler.FORM
                 false
             } catch (e: HttpFehler) {
-                // Auch 404 zaehlt hier als gesperrt: die Adresse ist nicht oeffentlich (etwa ein privates Repo)
+                // 404 also counts as blocked here: the address is not public (for instance a private repo)
                 art = when {
                     e.code == 0 -> Quellenbuendel.Fehler.NETZ
                     e.code >= 500 -> Quellenbuendel.Fehler.SERVER
@@ -48,7 +48,7 @@ class Fassung592QuellenLiveTest {
             }
         }
         val g = Quellen.gesundheit.value[id]
-        // Fehlerart aus dem Abfang, wenn er bei diesem Lauf einen Fehler gezaehlt hat
+        // Error type from the interception, if it counted an error in this run
         if (art == null && g != null && g.fehler > vorher) art = g.art
         val befund = Quellenbuendel.befund(ok, art)
         val hinweis = if (ok) "" else listOfNotNull(art?.name, (hinweisCode.takeIf { it > 0 } ?: g?.code?.takeIf { it > 0 })?.toString()).joinToString(" ")

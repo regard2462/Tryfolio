@@ -7,20 +7,20 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-// Liste der US-Firmen je Branche von Damodaran (NYU Stern, freie Nutzung): welt/damodaran-firmen.json
-// (tools/daten/damodaran_firmen.py). Sie gehoert zu den Branchenwerten in Damodaran.kt und nennt dieselben Firmen, die dort
-// gezaehlt werden. Fuer die Karte KGV gegen die Branche: Blatt mit den Firmen der Branche der Aktie.
+// List of US companies per industry by Damodaran (NYU Stern, free use): welt/damodaran-firmen.json
+// (tools/daten/damodaran_firmen.py). It belongs to the industry values in Damodaran.kt and names the same companies that
+// are counted there. For the card P/E against the industry: sheet with the companies of the stock's industry.
 object DamodaranFirmen {
 
     const val DATEI = "welt/damodaran-firmen.json"
 
-    // boerse und kuerzel getrennt nach dem ersten Doppelpunkt der Quelle ("NasdaqGS:AMZN"); fehlt der Doppelpunkt, ist boerse leer
+    // boerse and kuerzel split at the first colon of the source ("NasdaqGS:AMZN"); if the colon is missing, boerse is empty
     class Firma(val name: String, val boerse: String, val kuerzel: String) {
-        // Kuerzel der App (Yahoo-Schreibweise) oder null, wenn die Firma nicht an einer US-Boerse gelistet ist
+        // Ticker of the app (Yahoo spelling) or null if the company is not listed on a US exchange
         val symbol: String? get() = symbolFuer(boerse, kuerzel)
     }
 
-    // jahr: Jahresende, auf das sich die Liste bezieht (wie Damodaran.Datei.jahre.last())
+    // jahr: year end the list refers to (like Damodaran.Datei.jahre.last())
     class Datei(val stand: String, val ausgabe: String, val jahr: Int, val branchen: Map<String, List<Firma>>)
 
     fun lesen(text: String): Datei? = runCatching {
@@ -47,8 +47,8 @@ object DamodaranFirmen {
 
     private val US_BOERSEN = setOf("NYSE", "NYSEAM", "NasdaqGS", "NasdaqGM", "NasdaqCM")
 
-    // Kuerzel an den grossen US-Boersen und am OTC-Markt wie in der App ("MOG.A" wird "MOG-A"). Andere Boersen, Kuerzel mit
-    // Zusatz am OTC-Markt ("FLYY.Q") und Firmen ohne Kuerzel haben keine sichere Entsprechung und bleiben ohne Verweis.
+    // Tickers on the major US exchanges and on the OTC market as in the app ("MOG.A" becomes "MOG-A"). Other exchanges, tickers with
+    // a suffix on the OTC market ("FLYY.Q") and companies without a ticker have no reliable counterpart and stay without a link.
     fun symbolFuer(boerse: String, kuerzel: String): String? {
         val k = kuerzel.trim()
         if (k.isEmpty() || k == "-") return null
@@ -59,8 +59,8 @@ object DamodaranFirmen {
         }
     }
 
-    // Stelle der angezeigten Aktie in der Liste, -1 ohne Treffer. Erst nach dem Kuerzel; ruft die Seite dieselbe Firma ueber eine
-    // andere Boerse auf (Kuerzel mit Endung), gilt der Name ohne Rechtsform und Satzzeichen.
+    // Position of the displayed stock in the list, -1 without a hit. First by ticker; if the page calls the same company through
+    // another exchange (ticker with suffix), the name without legal form and punctuation applies.
     fun position(firmen: List<Firma>, symbol: String, name: String = ""): Int {
         val s = symbol.trim()
         if (s.isNotEmpty()) {
@@ -75,7 +75,7 @@ object DamodaranFirmen {
 
     private val RECHTSFORM = setOf("inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "plc", "sa", "nv", "ag", "se", "the")
 
-    // Kleinschrift, nur Buchstaben und Ziffern, ohne Rechtsform: "Beispiel Handel, Inc." wird "beispielhandel"
+    // Lowercase, only letters and digits, without legal form: "Beispiel Handel, Inc." becomes "beispielhandel"
     internal fun nameNormal(name: String): String {
         val worte = ArrayList<String>()
         val wort = StringBuilder()
@@ -90,7 +90,7 @@ object DamodaranFirmen {
         return worte.filter { it !in RECHTSFORM }.joinToString("")
     }
 
-    // Zahl der Karte (aus Damodaran.Branche.firmen) gegen die Laenge der Liste; weichen sie ab, nennt der Hinweis beide Staende
+    // Number on the card (from Damodaran.Branche.firmen) against the length of the list; if they differ, the note names both states
     class Abgleich(val karteZahl: Int, val karteJahr: Int, val listeZahl: Int, val listeJahr: Int) {
         val gleich: Boolean get() = karteZahl == listeZahl
     }

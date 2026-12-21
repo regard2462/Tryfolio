@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.86: Tochter-Linien ohne Beschriftung, Toechter ohne Kuerzel erben das Logo der Mutter (leicht zurueckgenommen).
+// 0.86: subsidiary lines without label, subsidiaries without ticker inherit the parent's logo (slightly toned down).
 class Fassung0212NetzTochterTest {
     private val h = NetzTestHilfe
 
@@ -46,22 +46,22 @@ class Fassung0212NetzTochterTest {
         val g = h.netz(h.kante("MUT", Netz.Art.TOCHTER, "KIND"))
         val ohne = g.knoten.keys.filter { it != "MUT" }
         assertTrue(logoErben(g, ohne, g.kanten, "KIND").isEmpty())
-        // Mutter ohne Kuerzel hat kein Logo zu vererben
+        // A parent without ticker has no logo to pass on
         val g2 = Netz.Graph(mapOf("MUT" to h.knoten("MUT"), "KIND" to h.knoten("KIND")), listOf(h.kante("MUT", Netz.Art.TOCHTER, "KIND")))
         assertTrue(logoErben(g2, listOf("MUT", "KIND"), g2.kanten, "MUT").isEmpty())
     }
 
     @Test fun eigenesLogoGehtVorMutterLogo() {
-        // Ohne Kuerzel und ohne Domain: Mutter-Logo
+        // Without ticker and without domain: parent's logo
         assertTrue(netzErbtLogo(null, null, "MUT", false))
-        // Eigene Domain (zum Beispiel Beats oder Siemens Healthineers): eigenes Logo, solange es laedt
+        // Own domain (for example Beats or Siemens Healthineers): own logo as long as it loads
         assertFalse(netzErbtLogo(null, "kind.example", "MUT", false))
-        // Eigenes Logo laedt nicht: Mutter-Logo
+        // Own logo does not load: parent's logo
         assertTrue(netzErbtLogo(null, "kind.example", "MUT", true))
-        // Eigenes Kuerzel: nie das Mutter-Logo
+        // Own ticker: never the parent's logo
         assertFalse(netzErbtLogo("EIG", null, "MUT", false))
         assertFalse(netzErbtLogo("EIG", "kind.example", "MUT", true))
-        // Keine Mutter mit Logo im Netz
+        // No parent with logo in the network
         assertFalse(netzErbtLogo(null, null, null, true))
     }
 

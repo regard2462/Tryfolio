@@ -23,9 +23,9 @@ import app.tryfolio.engine.DatumKuerzel
 import app.tryfolio.i18n.I18n
 import app.tryfolio.ui.umbruch.Text
 
-// Datumsfeld einer Terminzeile: Tag oben, dreibuchstabiger Monat darunter. Die Breite richtet sich nach dem breitesten Monatskuerzel
-// der Sprache bei der eingestellten Schriftgroesse, nicht nach dem eigenen Text: Alle Zeilen haben dasselbe Feld, die Titel daneben
-// stehen untereinander, und kein Monat wird abgeschnitten oder verkleinert. Die Hoehe waechst mit der Schrift.
+// Date field of an event row: day at the top, three-letter month below. The width follows the widest month abbreviation
+// of the language at the set font size, not its own text: all rows have the same field, the titles next to it
+// line up, and no month is cut off or shrunk. The height grows with the font.
 internal object DatumsFeldMass {
     val MIN_BREITE = 46.dp
     val MIN_HOEHE = 46.dp
@@ -55,14 +55,14 @@ internal fun DatumsFeld(ts: Long, modifier: Modifier = Modifier) {
     }
 }
 
-// Breite des Feldes: breiteste Zeile aller zwoelf Monate und der Zweiziffern-Zahl, plus Rand, mindestens die Grundbreite.
+// Width of the field: widest line of all twelve months and the two-digit number, plus margin, at least the base width.
 @Composable
 internal fun datumsFeldBreite(deutsch: Boolean, tagStil: TextStyle, monatStil: TextStyle): Dp {
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
     val px = remember(deutsch, tagStil, monatStil, dichte) {
         val monate = DatumKuerzel.alle(deutsch).maxOf { messer.measure(it, monatStil, softWrap = false).size.width }
-        // Breiteste Ziffernfolge: 00 bis 99 haben bei Ziffern gleicher Breite dieselbe Breite, 88 steht fuer sie
+        // Widest digit sequence: with equal-width digits 00 to 99 have the same width, 88 stands for them
         val tag = messer.measure("88", tagStil, softWrap = false).size.width
         maxOf(monate, tag)
     }

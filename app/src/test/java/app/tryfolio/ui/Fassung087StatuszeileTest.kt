@@ -13,7 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 
-// 0.87: Die Statuszeile unter dem Kurs ist einzeilig: "Xetra Frankfurt öffnet morgen 9:00", ohne "geschlossen" und ohne "Uhr".
+// 0.87: the status line below the price is a single line: "Xetra Frankfurt öffnet morgen 9:00", without "geschlossen" and without "Uhr".
 class Fassung087StatuszeileTest {
 
     private val zone = TimeZone.getDefault()
@@ -32,7 +32,7 @@ class Fassung087StatuszeileTest {
     private fun allgemein(jetzt: Instant): String =
         hoursLabel(MarketHours.status(null, false, jetzt.toEpochMilli()), "", jetzt)
 
-    // Mittwoch 2.12.2026 21:00 Berlin: Xetra öffnet am Donnerstag
+    // Wednesday 2.12.2026 21:00 Berlin: Xetra opens on Thursday
     private val mittwochAbend = utc(2026, 12, 2, 20)
     private val mittwochFrueh = utc(2026, 12, 2, 6)
     private val freitagAbend = utc(2026, 12, 4, 20)

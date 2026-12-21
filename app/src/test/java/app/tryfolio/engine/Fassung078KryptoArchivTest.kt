@@ -7,7 +7,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Crypto Fear & Greed ueber die ganze Zeit: Archiv lesen, geladene Tage anschliessen, „tiefster Stand seit …“.
+// Crypto Fear & Greed over the whole period: read the archive, append loaded days, „tiefster Stand seit …“ (lowest level since …).
 class Fassung078KryptoArchivTest {
 
     private val tag = 86_400_000L
@@ -28,17 +28,17 @@ class Fassung078KryptoArchivTest {
         assertEquals(31, KryptoArchiv.limit(ms("2026-01-10"), emptyList()))
     }
 
-    // Antwort von alternative.me, neueste zuerst (gekuerzt)
+    // Response from alternative.me, newest first (shortened)
     private val antwort = """{"name":"Fear and Greed Index","data":[
         {"value":"12","value_classification":"Extreme Fear","timestamp":"1767484800"},
         {"value":"20","value_classification":"Extreme Fear","timestamp":"1767398400"},
         {"value":"41","value_classification":"Fear","timestamp":"1767312000"}],"metadata":{"error":null}}"""
 
     @Test fun geladeneTageSchliessenAn() {
-        // 02.01.2026 bis 04.01.2026
+        // 02.01.2026 to 04.01.2026
         val geladen = Stimmungsbarometer.kryptoLesen(antwort)!!.verlauf
         assertEquals(listOf(ms("2026-01-02"), ms("2026-01-03"), ms("2026-01-04")), geladen.map { it.first })
-        // Archiv 2023 bis 02.01.2026: am 10.06.2024 stand der Index bei 10, sonst bei 50
+        // Archive 2023 to 02.01.2026: on 10.06.2024 the index stood at 10, otherwise at 50
         val start = LocalDate.parse("2023-01-01")
         val archiv = (0..LocalDate.parse("2026-01-02").toEpochDay() - start.toEpochDay()).map { i ->
             val d = start.plusDays(i)
@@ -46,11 +46,11 @@ class Fassung078KryptoArchivTest {
         }
         val reihe = KryptoArchiv.reihe(archiv, geladen)!!
         assertEquals(archiv.size + 2, reihe.size)
-        // Der geladene Wert gilt fuer den gemeinsamen Tag
+        // The loaded value applies to the common day
         assertEquals(41.0, reihe.first { it.first == ms("2026-01-02") }.second, 0.0)
         assertTrue(reihe.zipWithNext().all { (a, b) -> b.first - a.first == tag })
         assertEquals(StandSeit.Ergebnis(StandSeit.Art.TIEF, ms("2024-06-10")), KryptoArchiv.seit(reihe))
-        // Luecke zwischen Archiv und geladenen Tagen: keine Reihe, keine Aussage
+        // Gap between archive and loaded days: no series, no statement
         assertNull(KryptoArchiv.reihe(archiv.dropLast(5), geladen))
         assertNull(KryptoArchiv.seit(null))
         assertNull(KryptoArchiv.reihe(emptyList(), geladen))

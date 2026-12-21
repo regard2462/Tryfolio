@@ -1,14 +1,14 @@
 package app.tryfolio.engine
 
-// [0.78] Zustand von Blaettern als Text, damit er eine aus dem Blatt geoeffnete Seite uebersteht: das Blatt verlaesst
-// den Aufbau, solange die Seite darueber liegt, und liest seinen Zustand beim Wiederkommen zurueck.
+// [0.78] State of sheets as text so that it survives a page opened from the sheet: the sheet leaves
+// the composition while the page lies on top, and reads its state back when it returns.
 object Blattzustand {
     private const val TRENNER = "|"
 
-    // Ein Bein des Optionsrechners: Art, Menge (negativ = verkauft), Strike.
+    // One leg of the option calculator: type, quantity (negative = sold), strike.
     fun beinText(art: String, menge: Int, strike: Double): String = art + TRENNER + menge + TRENNER + strike
 
-    // Gegenstueck zu beinText; null bei unlesbarem Text.
+    // Counterpart of beinText; null on unreadable text.
     fun beinLesen(text: String): Triple<String, Int, Double>? {
         val teile = text.split(TRENNER)
         if (teile.size != 3 || teile[0].isBlank()) return null
@@ -17,7 +17,7 @@ object Blattzustand {
         return Triple(teile[0], menge, strike)
     }
 
-    // Eine Schlagzeile des Tagesrueckblicks: Titel, Quelle, Adresse, Zeit. Eine leere Liste steht fuer „keine offen“.
+    // A headline of the daily review: title, source, address, time. An empty list stands for „keine offen“ (none open).
     fun nachrichtFelder(n: Tagesrueckblick.Nachricht?): List<String> =
         if (n == null) emptyList() else listOf(n.titel, n.quelle, n.link, n.zeit.toString())
 

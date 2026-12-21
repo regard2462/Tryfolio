@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Offenlegungstext: zweisprachig, mit Zeitpunkten, im Fuss jeder Seite mit Modellwert, nicht auf Seiten ohne.
+// disclosure text: bilingual, with times, in the footer of every page with a model value, not on pages without.
 class Fassung085OffenlegungTest {
 
     private fun jahr(ende: String, f: Double) = Qualitaet.Jahr(

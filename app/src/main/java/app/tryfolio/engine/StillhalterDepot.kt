@@ -14,32 +14,32 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 
-// Verkaufte Optionen im Uebungsdepot (0.77). Eine verkaufte Option steht mit negativer Stueckzahl im Depot, die Praemie
-// fliesst beim Verkauf aufs Guthaben, der Wert der Position ist eine Verbindlichkeit. Ungedeckt wird nichts verkauft:
-// verkaufte Calls binden Aktien des Basiswerts (eine je Stueck), die hoechste moegliche Zahlung bei Verfall bindet
-// Guthaben. Bei Spreads deckt das gekaufte Bein das verkaufte, gebunden wird nur, was bei Verfall hoechstens zu zahlen
-// ist; das freie Guthaben sinkt dadurch genau um den hoechsten moeglichen Verlust. Steuer wie beim Stillhaltergeschaeft:
-// die Praemie ist bei Zufluss ein Ertrag, Rueckkauf und Ausgleich bei Verfall sind negative Ertraege (allgemeiner Topf).
+// Sold options in the practice portfolio (0.77). A sold option is in the portfolio with a negative quantity, the premium
+// flows into the cash balance on sale, the value of the position is a liability. Nothing is sold uncovered:
+// sold calls tie up shares of the underlying (one per unit), the highest possible payment at expiry ties up
+// cash. With spreads the bought leg covers the sold one, only what is at most payable at expiry is tied
+// up; the free cash thereby drops by exactly the highest possible loss. Tax as for option writing:
+// the premium is income when received, buyback and settlement at expiry are negative income (general pot).
 object StillhalterDepot {
 
     const val TAG_OEFFNEN = "SELL_OPEN"
     const val TAG_RUECKKAUF = "BUY_CLOSE"
-    // Aktienverkauf, wenn das Guthaben den Ausgleich bei Verfall nicht traegt.
+    // Stock sale if the cash balance does not carry the settlement at expiry.
     const val VIA_AUSGLEICH = "SETTLE_COVER"
 
-    // Ein Bein fuer die Deckungsrechnung: Stueck (verkauft negativ), Call oder Put, Basispreis in der Handelswaehrung,
-    // Bezugsverhaeltnis (Stueck je Aktie).
+    // A leg for the cover calculation: quantity (sold negative), call or put, strike in the trading currency,
+    // subscription ratio (units per share).
     data class Option(val stueck: Double, val call: Boolean, val strike: Double, val ratio: Double = 1.0)
 
-    // Ein Bein einer Strategie zum Anlegen: stueck > 0 kaufen, < 0 verkaufen zur Eroeffnung; derivative null = Aktie.
-    // preis: Briefkurs beim Kauf, Geldkurs beim Verkauf (EUR je Stueck).
+    // A leg of a strategy to be set up: stueck > 0 buy, < 0 sell to open; derivative null = stock.
+    // preis: ask price on buying, bid price on selling (EUR per unit).
     data class Bein(val key: String, val name: String, val symbol: String, val stueck: Double, val derivative: Derivative?, val preis: Double)
 
-    // Aktien, die verkaufte Calls ueber die gekauften Calls hinaus brauchen.
+    // Shares that sold calls need beyond the bought calls.
     fun aktienBedarf(optionen: List<Option>): Double = max(0.0, -optionen.filter { it.call }.sumOf { it.stueck / it.ratio })
 
-    // Hoechste Zahlung bei Verfall in der Handelswaehrung, wenn aktien Aktien mitzaehlen (sie sind bei Verfall den Kurs
-    // wert). Die Auszahlung ist stueckweise linear, das Tief liegt bei null oder einem Basispreis. null = unbegrenzt.
+    // Highest payment at expiry in the trading currency if aktien shares count too (at expiry they are worth the
+    // price). The payoff is piecewise linear, the low is at zero or a strike. null = unlimited.
     fun hoechsteZahlung(optionen: List<Option>, aktien: Double): Double? {
         val steigung = optionen.filter { it.call }.sumOf { it.stueck / it.ratio } + aktien
         if (steigung < -1e-9) return null
@@ -61,9 +61,9 @@ object StillhalterDepot {
 
     fun bindung(account: Account, gruppe: String): Bindung? = account.bindungen.firstOrNull { it.gruppe == gruppe }
 
-    // Bindung einer Gruppe nach einer Aenderung ihrer Beine neu rechnen. Ohne verkaufte Option faellt sie weg. null, wenn
-    // die Gruppe danach ungedeckt waere: mehr Aktien noetig als gebunden, unbegrenzte Zahlung oder zu wenig freies Guthaben
-    // fuer eine hoehere Bindung.
+    // Recalculate a group's tie-up after a change of its legs. Without a sold option it is dropped. null if
+    // the group would then be uncovered: more shares needed than tied up, unlimited payment or too little free cash
+    // for a higher tie-up.
     fun neuBinden(account: Account, gruppe: String): Account? {
         if (gruppe.isBlank()) return account
         val b = bindung(account, gruppe)
@@ -79,24 +79,24 @@ object StillhalterDepot {
         return acc
     }
 
-    // Bindungen ohne offene verkaufte Option (etwa nach dem Zusammenfuehren zweier Sicherungen) entfallen.
+    // Tie-ups without an open sold option (e.g. after merging two backups) are dropped.
     fun bereinigen(account: Account): Account {
         val offen = account.positions.filter { it.verkauft }.mapNotNull { it.derivative?.gruppe }.toSet()
         val bleibt = account.bindungen.filter { it.gruppe in offen }.distinctBy { it.gruppe }
         return if (bleibt.size == account.bindungen.size) account else account.copy(bindungen = bleibt)
     }
 
-    // Liegen alle gebundenen Aktien noch im Depot? (Etwa nach dem Zusammenfuehren mit uebernommenen Verkaeufen.)
+    // Are all tied-up shares still in the portfolio? (E.g. after merging with transferred sales.)
     fun aktienGedeckt(account: Account): Boolean = account.bindungen.map { it.symbol }.distinct().all { s ->
         (account.positions.firstOrNull { it.key == s && it.derivative == null }?.qty ?: 0.0) >= account.gebundeneStueck(s) - 1e-9
     }
 
-    // Gebundene Aktien folgen einem Split (eine Option bezieht sich danach auf r neue Aktien).
+    // Tied-up shares follow a split (an option then refers to r new shares).
     fun split(account: Account, symbol: String, r: Double): Account =
         if (account.bindungen.none { it.symbol == symbol }) account
         else account.copy(bindungen = account.bindungen.map { if (it.symbol == symbol) it.copy(stueck = it.stueck * r) else it })
 
-    // Wechselkurs der Bindungen mit frischen Kursen nachfuehren.
+    // Update the exchange rate of the tie-ups with fresh prices.
     fun fxNachfuehren(account: Account, fx: (String) -> Double?): Account {
         if (account.bindungen.isEmpty()) return account
         var geaendert = false
@@ -107,9 +107,9 @@ object StillhalterDepot {
         return if (geaendert) account.copy(bindungen = neu) else account
     }
 
-    // ------------------------------------------------------------ Handel
+    // ------------------------------------------------------------ Trading
 
-    // Verkauf zur Eroeffnung: qty Stueck (positiv) zum Geldkurs preis. Die Deckung prueft eroeffnen.
+    // Sale to open: qty units (positive) at the bid price preis. eroeffnen checks the cover.
     fun verkaufOeffnen(
         account: Account, key: String, name: String, symbol: String, qty: Double, preis: Double, derivative: Derivative,
         now: Long, fee: Double = Trading.FEE, allowance: Double = 0.0,
@@ -133,7 +133,7 @@ object StillhalterDepot {
                 it.copy(qty = menge, avgPrice = (it.invested - praemie) / menge, lots = Posten.dazu(it, lot))
             }
         }
-        // Die Praemie ist bei Zufluss ein Ertrag, die Gebuehr mindert ihn
+        // The premium is income when received, the fee reduces it
         val taxed = Tax.apply(account.tax, praemie - fee, Tax.Kind.GENERAL, allowance, now)
         val tx = Transaction(
             id = Trading.newId("tx", now), ts = now, type = TxType.SELL, title = name, amount = praemie - taxed.tax,
@@ -147,8 +147,8 @@ object StillhalterDepot {
         return TradeResult(acc)
     }
 
-    // Rueckkauf von qty Stueck (positiv) zum Briefkurs preis. Die Bindung der Gruppe sinkt entsprechend; das freie
-    // Guthaben darf dadurch nicht unter den Stand vorher fallen.
+    // Buyback of qty units (positive) at the ask price preis. The group's tie-up drops accordingly; the free
+    // cash must not fall below the previous level because of it.
     fun rueckkauf(
         account: Account, key: String, qty: Double, preis: Double, now: Long, fee: Double = Trading.FEE,
         allowance: Double = 0.0, via: String = "",
@@ -167,7 +167,7 @@ object StillhalterDepot {
         if (!fee.isFinite() || fee < 0) return TradeResult(account, Err.INVALID_FEE)
         val kosten = qty * preis
         if (!kosten.isFinite()) return TradeResult(account, Err.TOO_LARGE)
-        // Posten als Betraege, aelteste zuerst
+        // Lots as amounts, oldest first
         val ab = Posten.abgang(Posten.von(pos).map { it.copy(qty = -it.qty) }, qty)
         val realized = ab.kosten - kosten
         val taxed = Tax.apply(account.tax, -(kosten + fee), Tax.Kind.GENERAL, allowance, now)
@@ -195,10 +195,10 @@ object StillhalterDepot {
         return TradeResult(acc)
     }
 
-    // Strategie in einem Zug anlegen, alles oder nichts: verkaufte Optionen zur Eroeffnung, gekaufte Optionen, das
-    // Aktienbein. Verkaufte Calls decken zuerst freie Aktien im Depot, nur der Rest wird gekauft; ohne verkauften Call
-    // wird das Aktienbein ganz gekauft. Leerverkauf von Aktien und ungedeckte Optionen werden abgelehnt.
-    // gruppe: Kennung der Gruppe (steht schon in den Produkten der Beine), fx: Euro je Einheit der Handelswaehrung.
+    // Set up a strategy in one go, all or nothing: sold options to open, bought options, the
+    // stock leg. Sold calls first cover free shares in the portfolio, only the rest is bought; without a sold call
+    // the stock leg is bought entirely. Short selling of stocks and uncovered options are rejected.
+    // gruppe: ID of the group (already in the products of the legs), fx: euros per unit of the trading currency.
     fun eroeffnen(
         account: Account, beine: List<Bein>, gruppe: String, fx: Double, now: Long, fee: Double = Trading.FEE, allowance: Double = 0.0,
     ): TradeResult {
@@ -213,14 +213,14 @@ object StillhalterDepot {
         val bedarf = aktienBedarf(opt)
         val vorhanden = account.positions.firstOrNull { it.key == symbol && it.derivative == null }
         val frei = max(0.0, (vorhanden?.qty ?: 0.0) - account.gebundeneStueck(symbol))
-        // Liegen die Aktien schon im Depot, werden sie nur gebunden
+        // If the shares are already in the portfolio, they are only tied up
         val kaufen = if (bedarf > 0) max(0.0, aktienBein - frei) else aktienBein
         if (bedarf > frei + kaufen + 1e-9) return TradeResult(account, Err.UNGEDECKT)
         val zahlung = if (verkauft) hoechsteZahlung(opt, bedarf) ?: return TradeResult(account, Err.UNGEDECKT) else 0.0
         if (verkauft && !(fx.isFinite() && fx > 0)) return TradeResult(account, Err.NO_PRICE)
 
         var acc = account
-        // Zuerst die Verkaeufe, die Praemie steht dann fuer die Kaeufe bereit
+        // First the sales, the premium is then available for the purchases
         for (b in beine) {
             val d = b.derivative ?: continue
             if (b.stueck > 0) continue
@@ -248,9 +248,9 @@ object StillhalterDepot {
         return TradeResult(acc)
     }
 
-    // Alle Beine einer Gruppe schliessen, alles oder nichts: zuerst die verkauften Optionen zurueckkaufen (die Bindung
-    // faellt weg), dann die gekauften verkaufen. Kasse und freies Guthaben zaehlen erst nach allen Beinen, damit ein
-    // Spread im Geld mit dem Erloes des Gegenbeins geschlossen werden kann.
+    // Close all legs of a group, all or nothing: first buy back the sold options (the tie-up
+    // is dropped), then sell the bought ones. Cash and free balance are only counted after all legs, so that a
+    // spread in the money can be closed with the proceeds of the opposite leg.
     fun gruppeSchliessen(
         account: Account, gruppe: String, preis: (Position) -> Double, now: Long, fee: Double = Trading.FEE, allowance: Double = 0.0,
     ): TradeResult {
@@ -272,9 +272,9 @@ object StillhalterDepot {
         return TradeResult(acc)
     }
 
-    // Reicht das Guthaben nach dem Ausgleich einer verkauften Option bei Verfall nicht, werden Aktien des Basiswerts zum
-    // Geldkurs verkauft, bis es wieder traegt (bei gedeckten Calls die eben frei gewordenen).
-    // Die Steuer auf einen Kursgewinn kann wieder ein Loch reissen, daher hoechstens drei Runden.
+    // If the cash balance after the settlement of a sold option at expiry is not enough, shares of the underlying are sold at the
+    // bid price until it carries again (for covered calls the ones just freed up).
+    // The tax on a price gain can tear a hole again, hence at most three rounds.
     internal fun ausgleichen(account: Account, symbol: String, geldkurs: Double, now: Long, allowance: Double, kostenbasis: KostenbasisMethode = KostenbasisMethode.FIFO): Account {
         var acc = account
         repeat(3) {

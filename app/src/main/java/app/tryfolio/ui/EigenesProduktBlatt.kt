@@ -37,8 +37,8 @@ import app.tryfolio.i18n.EigenesHebel0912Texte
 import app.tryfolio.i18n.S
 import app.tryfolio.ui.umbruch.Text
 
-// Echtes Hebelprodukt eines Emittenten per ISIN, mit den Stammdaten aus dem Basisinformationsblatt. Der Kurs wird aus dem Basiswert
-// der Seite gerechnet und ist so gekennzeichnet. Das Blatt liegt auf der Derivateseite des Basiswerts; onDerivat bekommt die Kennung.
+// Real leveraged product of an issuer by ISIN, with the master data from the key information document. The price is calculated from the page's
+// underlying and is marked as such. The sheet lies on the underlying's derivatives page; onDerivat receives the identifier.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun EigenesProduktBlatt(
@@ -60,7 +60,7 @@ internal fun EigenesProduktBlatt(
     var verfall by rememberSaveable { mutableStateOf("") }
     var kaufkurs by rememberSaveable { mutableStateOf("") }
     val art = Art.valueOf(artName)
-    // Optionsscheine brauchen einen Verfall, Faktor-Zertifikate haben keinen
+    // Warrants need an expiry, factor certificates have none
     val mitDatum = EigenesHebelprodukt.istSchein(art) || (EigenesHebelprodukt.hatLaufzeit(art) && !endlos)
 
     val tag = if (mitDatum) EigenesHebelprodukt.verfallTagLesen(verfall) else 0L
@@ -87,8 +87,8 @@ internal fun EigenesProduktBlatt(
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        // Hauptknopf als festes Fussteil (wie TradeSheet): bleibt sichtbar, auch wenn die Felder nicht ganz auf das Blatt passen; Rollbereich
-        // und Fuss stehen im Rand der Navigationsleiste, der Rollbereich nutzt die Compose-Fassung unter anderem Namen
+        // Main button as a fixed footer (like TradeSheet): stays visible even if the fields do not fit entirely on the sheet; scroll area
+        // and footer are within the margin of the navigation bar, the scroll area uses the Compose version under a different name
         Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).grundScroll(rememberScrollState())) {
             Text(t("titel"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))

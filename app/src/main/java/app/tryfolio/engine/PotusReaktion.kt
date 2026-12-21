@@ -2,20 +2,20 @@ package app.tryfolio.engine
 
 import app.tryfolio.data.Candle
 
-// Reaktion des Marktes nach einem Beitrag des Praesidenten (0.76): Kursaenderung von SPY und den zum Text passenden
-// Sektor-ETFs in den Stunden danach, aus Kerzen mit weniger als einer Stunde Abstand. Als Preis zu einem Zeitpunkt
-// gilt der Beginn der Kerze, die den Zeitpunkt enthaelt. Ausserhalb der Handelszeit fehlt der Wert. Reine
-// Funktionen ohne Netz; die Reaktion ist zeitlich nach dem Beitrag, nicht dessen Folge.
+// Reaction of the market after a post of the President (0.76): price change of SPY and the sector ETFs matching the text
+// in the hours after, from candles with less than one hour interval. The price at a point in time is
+// the start of the candle that contains the point in time. Outside trading hours the value is missing. Pure
+// functions without network; the reaction is after the post in time, not its consequence.
 object PotusReaktion {
 
     const val MARKT = "SPY"
 
-    // Abstaende nach dem Beitrag in Stunden.
+    // Intervals after the post in hours.
     val STUNDEN = listOf(1, 3)
 
     private const val STUNDE = 3_600_000L
 
-    // Hoechstens so viele Sektor-ETFs je Beitrag.
+    // At most this many sector ETFs per post.
     const val MAX_ETFS = 2
 
     private val REGELN: List<Pair<Regex, String>> = listOf(
@@ -35,14 +35,14 @@ object PotusReaktion {
         Regex("""\b(housing|mortgages?|real estate|immobilien\w*|hypothek\w*)\b""", RegexOption.IGNORE_CASE) to "XLRE",
     )
 
-    // Sektor-ETFs, die zum Text passen: die mit den meisten Treffern zuerst, bei Gleichstand in der Reihenfolge der Regeln.
+    // Sector ETFs matching the text: those with the most hits first, on a tie in the order of the rules.
     fun etfs(text: String, max: Int = MAX_ETFS): List<String> =
         REGELN.mapIndexedNotNull { i, (rx, etf) ->
             val n = rx.findAll(text).count()
             if (n > 0) Triple(etf, n, i) else null
         }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third }).take(max).map { it.first }
 
-    // Abstand der Kerzen in Millisekunden: der kleinste positive Abstand zwischen zwei Kerzen; 0 ohne zwei Kerzen.
+    // Interval of the candles in milliseconds: the smallest positive distance between two candles; 0 without two candles.
     fun abstand(kerzen: List<Candle>): Long {
         var m = Long.MAX_VALUE
         for (i in 1 until kerzen.size) {
@@ -52,7 +52,7 @@ object PotusReaktion {
         return if (m == Long.MAX_VALUE) 0L else m
     }
 
-    // Beginn der Kerze, die zeit enthaelt (aufsteigend sortierte Kerzen); null, wenn keine Kerze die Zeit enthaelt.
+    // Start of the candle that contains zeit (candles sorted ascending); null if no candle contains the time.
     fun preisAm(kerzen: List<Candle>, zeit: Long, abstand: Long = abstand(kerzen)): Double? {
         if (kerzen.isEmpty() || abstand <= 0) return null
         var lo = 0
@@ -67,7 +67,7 @@ object PotusReaktion {
         return if (zeit < k.t + abstand && k.open > 0) k.open else null
     }
 
-    // Aenderung (0,01 = 1 %) vom Beitrag bis stunden Stunden danach; null, wenn einer der Zeitpunkte ausserhalb der Kerzen liegt.
+    // Change (0.01 = 1 %) from the post to stunden hours after it; null if one of the points in time lies outside the candles.
     fun aenderung(kerzen: List<Candle>, zeit: Long, stunden: Int): Double? {
         val iv = abstand(kerzen)
         if (iv <= 0 || iv >= STUNDE) return null
@@ -76,10 +76,10 @@ object PotusReaktion {
         return b / a - 1
     }
 
-    // Eine Zeile je Symbol: Aenderung je Abstand aus STUNDEN, null ohne Wert.
+    // One row per symbol: change per interval from STUNDEN, null without a value.
     data class Zeile(val symbol: String, val werte: List<Double?>)
 
-    // Zeilen fuer SPY und die ETFs des Textes; null, wenn nirgends ein Wert vorliegt.
+    // Rows for SPY and the ETFs of the text; null if there is no value anywhere.
     fun zeilen(text: String, zeit: Long, kerzen: (String) -> List<Candle>?): List<Zeile>? {
         val z = (listOf(MARKT) + etfs(text)).map { s ->
             val k = kerzen(s)

@@ -15,13 +15,13 @@ import app.tryfolio.engine.RegelGlocke
 import app.tryfolio.engine.StrategieLabor
 import app.tryfolio.i18n.S
 
-// Wert, fuer den der Strategietest gerade offen ist; der Glocken-Knopf an der gewaehlten Regel liest ihn von hier.
+// Security for which the strategy test is currently open; the bell button on the selected rule reads it from here.
 internal class RegelGlockeZiel(val state: AppState, val symbol: String, val name: String)
 
 internal val LocalRegelGlocke = compositionLocalOf<RegelGlockeZiel?> { null }
 
-// Glocke auf die gewaehlte Regel fuer diesen Wert (Kauf- und Verkaufssignal am Tagesschluss). Fehlt bei Kaufen und
-// Halten; abschalten laesst sie sich auch im Glocken-Blatt des Werts.
+// Bell on the selected rule for this security (buy and sell signal at the daily close). Missing for buy and
+// hold; it can also be turned off in the security's bell sheet.
 @Composable
 internal fun RegelGlockeKnopf(regel: StrategieLabor.Regel) {
     val ziel = LocalRegelGlocke.current ?: return

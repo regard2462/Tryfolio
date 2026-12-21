@@ -3,86 +3,86 @@ package app.tryfolio.engine
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-// Depot-Profil (0.80): sechs Achsen mit je sechs Pruefungen, gewichtet nach Depotanteil. Jede Pruefung beruht auf einer
-// Rechnung, die die App schon hat (Quelle je Pruefung am Eintrag der Aufzaehlung). Reine Rechnung ohne Abruf; Laden und
-// Anzeige stehen in ui/DepotProfilLader.kt und ui/DepotProfilKarte.kt.
+// Portfolio profile (0.80): six axes with six checks each, weighted by portfolio share. Each check is based on a
+// calculation the app already has (source per check at the enum entry). Pure computation without fetch; loading and
+// display are in ui/DepotProfilLader.kt and ui/DepotProfilKarte.kt.
 //
-// Eine Pruefung eines Werts ist erfuellt, nicht erfuellt oder nicht geprueft (fehlt in der Abbildung). Fehlende Angaben
-// zaehlen nie als nicht erfuellt: Krypto hat keine Kennzahlen, Banken keinen Altman. Im Depot ist eine Pruefung erfuellt, wenn
-// mindestens die Haelfte des geprueften Depotanteils sie erfuellt, und nur geprueft, wenn mindestens ein Viertel des Depots
-// eine Angabe hat. Die Streuung ist eine Eigenschaft des ganzen Depots und kommt aus dem Depot-Check.
+// A check of a security is passed, failed or not checked (missing from the map). Missing data
+// never count as failed: crypto has no metrics, banks have no Altman. In the portfolio a check is passed if at
+// least half of the checked portfolio share passes it, and checked only if at least a quarter of the portfolio
+// has data. Diversification is a property of the whole portfolio and comes from the portfolio check.
 object DepotProfil {
 
     enum class Achse { BEWERTUNG, WACHSTUM, ENTWICKLUNG, GESUNDHEIT, EINKOMMEN, STREUUNG }
 
-    // Die 36 Pruefungen, sechs je Achse in der Reihenfolge der Anzeige.
+    // The 36 checks, six per axis in display order.
     enum class Pruefung(val achse: Achse) {
-        // Bewertung (Levermann, FairesKgv, Bewertungsblick und ReverseDcf, Aktienfinder, Kapitalkennzahlen)
+        // Valuation (Levermann, FairesKgv, Bewertungsblick and ReverseDcf, Aktienfinder, Kapitalkennzahlen)
         KGV(Achse.BEWERTUNG), FAIRES_KGV(Achse.BEWERTUNG), EINGEPREIST(Achse.BEWERTUNG), PEG(Achse.BEWERTUNG),
         OWNER_RENDITE(Achse.BEWERTUNG), KURSZIEL(Achse.BEWERTUNG),
-        // Wachstum (Bewertungsblick.wachstum, Levermann, ReverseDcf.bisher)
+        // Growth (Bewertungsblick.wachstum, Levermann, ReverseDcf.bisher)
         UMSATZ(Achse.WACHSTUM), GEWINN(Achse.WACHSTUM), GEWINN_ERWARTET(Achse.WACHSTUM), UMSATZ_ERWARTET(Achse.WACHSTUM),
         REVISION(Achse.WACHSTUM), GEWINN_JAHRE(Achse.WACHSTUM),
-        // Bisherige Entwicklung (Aktienkennzahlen und das Ergebnis der Position)
+        // Performance so far (Aktienkennzahlen and the result of the position)
         RENDITE_1J(Achse.ENTWICKLUNG), RENDITE_5J(Achse.ENTWICKLUNG), RENDITE_10J(Achse.ENTWICKLUNG), RUECKGANG(Achse.ENTWICKLUNG),
         UNTER_HOCH(Achse.ENTWICKLUNG), ERGEBNIS_KAUF(Achse.ENTWICKLUNG),
-        // Finanzielle Gesundheit (Qualitaet, Bewertungsblick.bankBilanz, Kapitalkennzahlen, Levermann)
+        // Financial health (Qualitaet, Bewertungsblick.bankBilanz, Kapitalkennzahlen, Levermann)
         BILANZ(Achse.GESUNDHEIT), ALTMAN(Achse.GESUNDHEIT), ZINSDECKUNG(Achse.GESUNDHEIT), ROIC(Achse.GESUNDHEIT),
         EK_QUOTE(Achse.GESUNDHEIT), CASHFLOW(Achse.GESUNDHEIT),
-        // Einkommen (DividendenUeberblick und das Profil der Aktie)
+        // Income (DividendenUeberblick and the stock's profile)
         ZAHLT(Achse.EINKOMMEN), DIV_RENDITE(Achse.EINKOMMEN), AUSSCHUETTUNG(Achse.EINKOMMEN), ERHOEHT(Achse.EINKOMMEN),
         WACHSTUM5(Achse.EINKOMMEN), NICHT_GEKUERZT(Achse.EINKOMMEN),
-        // Streuung (DepotCheck, DepotStreuung)
+        // Diversification (DepotCheck, DepotStreuung)
         GROESSTE(Achse.STREUUNG), ANZAHL(Achse.STREUUNG), BRANCHE(Achse.STREUUNG), LAENDER(Achse.STREUUNG),
         WAEHRUNG(Achse.STREUUNG), RISIKOANTEIL(Achse.STREUUNG),
     }
 
     const val PRUEFUNGEN_JE_ACHSE = 6
 
-    // Im Depot: ab diesem geprueften Anteil des Depots zaehlt eine Pruefung, und diesen Anteil davon muss sie erfuellen.
+    // In the portfolio: from this checked share of the portfolio a check counts, and this share of it must pass it.
     const val MIN_GEPRUEFT = 0.25
     const val MEHRHEIT = 0.5
 
-    // Schwellen, die die App schon an anderer Stelle nutzt, stehen dort (Levermann, Bewertungsblick, DepotCheck). Hier nur
-    // die Grenzen, die es noch nicht gab.
-    const val OWNER_RENDITE_MIN = 5.0         // Prozent des Boersenwerts
-    const val UMSATZ_MIN = 3.0                // Prozent, wie Bewertungsblick.wachstum
+    // Thresholds the app already uses elsewhere are there (Levermann, Bewertungsblick, DepotCheck). Here only
+    // the limits that did not exist yet.
+    const val OWNER_RENDITE_MIN = 5.0         // Percent of the market capitalization
+    const val UMSATZ_MIN = 3.0                // Percent, like Bewertungsblick.wachstum
     const val ZINSDECKUNG_MIN = 5.0
-    const val DIVIDENDE_MIN = 2.0             // Prozent Dividendenrendite
-    const val AUSSCHUETTUNG_MAX = 70.0        // Prozent des Gewinns
+    const val DIVIDENDE_MIN = 2.0             // Percent dividend yield
+    const val AUSSCHUETTUNG_MAX = 70.0        // Percent of earnings
     const val ERHOEHT_JAHRE = 3
-    const val RUECKGANG_MAX = 0.5             // Anteil, wie die tiefen Verluste im Depot-Check (50 Prozent)
+    const val RUECKGANG_MAX = 0.5             // Fraction, like the deep losses in the portfolio check (50 percent)
     const val UNTER_HOCH_MAX_TAGE = 3 * 365L
-    const val PEG_FAIR_PUNKTE = 50.0          // Aktienfinder.pegPunkte: PEG 1 ergibt 50 Punkte
-    const val EFFEKTIV_LAENDER_MIN = 2.0      // wie DepotStreuung.konzentration: darunter hoch konzentriert
+    const val PEG_FAIR_PUNKTE = 50.0          // Aktienfinder.pegPunkte: PEG 1 gives 50 points
+    const val EFFEKTIV_LAENDER_MIN = 2.0      // like DepotStreuung.konzentration: below it highly concentrated
 
-    // Angaben einer Position fuer die Einzelpruefungen; null heisst nicht bekannt. Prozentwerte als Prozent (5,0 = 5 %),
-    // die Renditen der Kurse als Anteil (0,08 = 8 %), wie Aktienkennzahlen sie liefert.
+    // Data of a position for the individual checks; null means unknown. Percentages as percent (5,0 = 5 %),
+    // the price returns as a fraction (0,08 = 8 %), as Aktienkennzahlen delivers them.
     data class Eingabe(
         val bank: Boolean = false,
-        // Bewertung
+        // Valuation
         val kgv: Double? = null, val fairAbstand: Double? = null, val eingepreist: Bewertungsblick.Ampel? = null,
         val peg: Double? = null, val ownerRendite: Double? = null, val kurszielPotenzial: Double? = null,
-        // Wachstum
+        // Growth
         val umsatzWachstum: Double? = null, val gewinnWachstum: Double? = null, val gewinnErwartet: Double? = null,
         val umsatzErwartet: Double? = null, val revision: Double? = null, val gewinnJeJahr: Double? = null,
-        // Entwicklung
+        // Performance
         val rendite1: Double? = null, val rendite5: Double? = null, val rendite10: Double? = null,
         val maxRueckgang: Double? = null, val unterHochTage: Long? = null, val ergebnisSeitKauf: Double? = null,
-        // Gesundheit
+        // Health
         val piotroski: Qualitaet.Stufe? = null, val bankBilanz: Bewertungsblick.Ampel? = null, val altman: Qualitaet.Zone? = null,
         val zinsdeckung: Double? = null, val roic: Double? = null, val ekQuote: Double? = null, val ownerEarnings: Double? = null,
-        // Einkommen: zahlt null = unbekannt; wer nichts zahlt, erfuellt die Dividendenpruefungen nicht
+        // Income: zahlt null = unknown; whoever pays nothing does not pass the dividend checks
         val zahlt: Boolean? = null, val dividendeRendite: Double? = null, val ausschuettung: Double? = null,
         val jahreErhoeht: Int? = null, val wachstum5: Double? = null, val nichtGekuerzt: Boolean? = null,
     )
 
-    // Einzelpruefungen einer Position ohne die Streuung. Was fehlt, steht nicht in der Abbildung.
+    // Individual checks of a position without diversification. What is missing is not in the map.
     fun pruefungen(e: Eingabe): Map<Pruefung, Boolean> {
         val m = LinkedHashMap<Pruefung, Boolean>()
         fun s(p: Pruefung, v: Boolean?) { if (v != null) m[p] = v }
 
-        // Bewertung
+        // Valuation
         s(Pruefung.KGV, Levermann.kgvPunkte(e.kgv)?.let { it >= 0 })
         s(Pruefung.FAIRES_KGV, FairesKgv.ampel(e.fairAbstand)?.let { it == Bewertungsblick.Ampel.GRUEN })
         s(Pruefung.EINGEPREIST, e.eingepreist?.let { it == Bewertungsblick.Ampel.GRUEN })
@@ -90,7 +90,7 @@ object DepotProfil {
         s(Pruefung.OWNER_RENDITE, e.ownerRendite?.takeIf { it.isFinite() }?.let { it >= OWNER_RENDITE_MIN })
         s(Pruefung.KURSZIEL, e.kurszielPotenzial?.takeIf { it.isFinite() }?.let { it > 0.0 })
 
-        // Wachstum
+        // Growth
         s(Pruefung.UMSATZ, e.umsatzWachstum?.takeIf { it.isFinite() }?.let { it > UMSATZ_MIN })
         s(Pruefung.GEWINN, e.gewinnWachstum?.takeIf { it.isFinite() }?.let { it > 0.0 })
         s(Pruefung.GEWINN_ERWARTET, e.gewinnErwartet?.takeIf { it.isFinite() }?.let { it > Levermann.SCHWELLE })
@@ -98,7 +98,7 @@ object DepotProfil {
         s(Pruefung.REVISION, e.revision?.takeIf { it.isFinite() }?.let { it >= -Levermann.SCHWELLE })
         s(Pruefung.GEWINN_JAHRE, e.gewinnJeJahr?.takeIf { it.isFinite() }?.let { it >= Levermann.SCHWELLE })
 
-        // Bisherige Entwicklung
+        // Performance so far
         s(Pruefung.RENDITE_1J, e.rendite1?.takeIf { it.isFinite() }?.let { it > 0.0 })
         s(Pruefung.RENDITE_5J, e.rendite5?.takeIf { it.isFinite() }?.let { it >= Bewertungsblick.RENDITE / 100.0 })
         s(Pruefung.RENDITE_10J, e.rendite10?.takeIf { it.isFinite() }?.let { it >= Bewertungsblick.RENDITE / 100.0 })
@@ -106,7 +106,7 @@ object DepotProfil {
         s(Pruefung.UNTER_HOCH, e.unterHochTage?.let { it <= UNTER_HOCH_MAX_TAGE })
         s(Pruefung.ERGEBNIS_KAUF, e.ergebnisSeitKauf?.takeIf { it.isFinite() }?.let { it > 0.0 })
 
-        // Finanzielle Gesundheit
+        // Financial health
         s(Pruefung.BILANZ, if (e.bank) e.bankBilanz?.let { it == Bewertungsblick.Ampel.GRUEN } else e.piotroski?.let { it == Qualitaet.Stufe.STARK })
         s(Pruefung.ALTMAN, e.altman?.let { it == Qualitaet.Zone.SICHER })
         s(Pruefung.ZINSDECKUNG, e.zinsdeckung?.takeIf { it.isFinite() }?.let { it >= ZINSDECKUNG_MIN })
@@ -114,10 +114,10 @@ object DepotProfil {
         s(Pruefung.EK_QUOTE, e.ekQuote?.takeIf { it.isFinite() }?.let { it > if (e.bank) Levermann.EK_QUOTE_FINANZ_GUT else Levermann.EK_QUOTE_GUT })
         s(Pruefung.CASHFLOW, e.ownerEarnings?.takeIf { it.isFinite() }?.let { it > 0.0 })
 
-        // Einkommen
+        // Income
         s(Pruefung.ZAHLT, e.zahlt)
         if (e.zahlt == false) {
-            // Wer nichts zahlt, hat weder Rendite noch Erhoehungen; Quote und Kuerzung lassen sich nicht pruefen
+            // Whoever pays nothing has neither yield nor increases; payout ratio and cuts cannot be checked
             m[Pruefung.DIV_RENDITE] = false
             m[Pruefung.ERHOEHT] = false
             m[Pruefung.WACHSTUM5] = false
@@ -131,17 +131,17 @@ object DepotProfil {
         return m
     }
 
-    // ---------------------------------------------------------------------------------------------- Streuung des Depots
+    // ---------------------------------------------------------------------------------------------- Diversification of the portfolio
 
-    // Ergebnis einer Pruefung fuer das ganze Depot. erfuellt: Anteil des Depots, der die Grenze einhaelt (0 bis 1). wert,
-    // wert2 und name nennen die gemessene Groesse fuer die Anzeige.
+    // Result of a check for the whole portfolio. erfuellt: share of the portfolio that keeps within the limit (0 to 1). wert,
+    // wert2 and name give the measured quantity for the display.
     class Depotweit(
         val bestanden: Boolean, val erfuellt: Double, val wert: Double? = null, val wert2: Double? = null,
         val name: String = "", val schwach: List<Schwach> = emptyList(),
     )
 
-    // Die sechs Pruefungen der Streuung aus den Befunden des Depot-Checks (DepotCheck.pruefen) und der effektiven
-    // Laenderzahl (DepotStreuung.bilanz, null ohne Laenderdaten). Breit streuende ETFs gelten als gestreut.
+    // The six diversification checks from the findings of the portfolio check (DepotCheck.pruefen) and the effective
+    // number of countries (DepotStreuung.bilanz, null without country data). Broadly diversified ETFs count as diversified.
     fun streuung(werte: List<DepotCheck.Wert>, befunde: List<DepotCheck.Befund>, effektiveLaender: Double?): Map<Pruefung, Depotweit> {
         val depot = werte.filter { it.wert > 0 && it.wert.isFinite() }
         val summe = depot.sumOf { it.wert }
@@ -150,7 +150,7 @@ object DepotProfil {
         fun befund(r: DepotCheck.Regel) = befunde.firstOrNull { it.regel == r }
         fun schwach(l: List<DepotCheck.Wert>) = l.sortedByDescending { it.wert }.map { Schwach(it.name, it.symbol, it.wert / summe) }
 
-        // Groesste Einzelposition: gut bis 10 Prozent (Stufe GUT oder HINWEIS)
+        // Largest single position: good up to 10 percent (level GUT or HINWEIS)
         val gross = depot.filter { it.art != DepotCheck.Art.ETF && it.wert / summe > DepotCheck.POSITION_DEUTLICH }
         val g = befund(DepotCheck.Regel.GROESSTE)
         aus[Pruefung.GROESSTE] = Depotweit(
@@ -159,32 +159,32 @@ object DepotProfil {
             wert = g?.anteil, name = g?.name.orEmpty(), schwach = schwach(gross),
         )
 
-        // Zahl der Einzelaktien oder mindestens die Haelfte in ETFs
+        // Number of single stocks or at least half in ETFs
         befund(DepotCheck.Regel.ANZAHL)?.let { b ->
             val ok = b.stufe == DepotCheck.Stufe.GUT
             aus[Pruefung.ANZAHL] = Depotweit(ok, if (ok) 1.0 else 0.0, b.anzahl.toDouble(), b.anteil)
         }
 
-        // Groesste Branche unter den Aktien, gemessen am ganzen Depot
+        // Largest industry among the stocks, measured against the whole portfolio
         befund(DepotCheck.Regel.BRANCHE)?.let { b ->
             val ok = b.stufe == DepotCheck.Stufe.GUT
             val in_ = depot.filter { it.art == DepotCheck.Art.AKTIE && it.branche == b.name }
             aus[Pruefung.BRANCHE] = Depotweit(ok, if (ok) 1.0 else 0.0, b.anteil, name = b.name, schwach = if (ok) emptyList() else schwach(in_))
         }
 
-        // Laender: effektive Laenderzahl
+        // Countries: effective number of countries
         effektiveLaender?.takeIf { it.isFinite() && it > 0 }?.let { eff ->
             val ok = eff >= EFFEKTIV_LAENDER_MIN
             aus[Pruefung.LAENDER] = Depotweit(ok, if (ok) 1.0 else 0.0, eff)
         }
 
-        // Waehrung
+        // Currency
         befund(DepotCheck.Regel.WAEHRUNG)?.let { b ->
             val ok = b.stufe == DepotCheck.Stufe.GUT
             aus[Pruefung.WAEHRUNG] = Depotweit(ok, if (ok) 1.0 else 0.0, b.anteil)
         }
 
-        // Hebelprodukte und Krypto je hoechstens 10 Prozent
+        // Leveraged products and crypto at most 10 percent each
         val hebel = befund(DepotCheck.Regel.HEBEL)
         val krypto = befund(DepotCheck.Regel.KRYPTO)
         val ok = (hebel?.stufe ?: DepotCheck.Stufe.GUT) == DepotCheck.Stufe.GUT && (krypto?.stufe ?: DepotCheck.Stufe.GUT) == DepotCheck.Stufe.GUT
@@ -196,20 +196,20 @@ object DepotProfil {
         return aus
     }
 
-    // ---------------------------------------------------------------------------------------------- Auswertung im Depot
+    // ---------------------------------------------------------------------------------------------- Evaluation in the portfolio
 
-    // Eine Position mit ihrem Anteil am Depot (die Anteile aller Positionen ergeben zusammen 1; Positionen ohne Kennzahlen
-    // stehen mit leerer Abbildung dabei, damit der geprueft-Anteil stimmt).
+    // A position with its share of the portfolio (the shares of all positions add up to 1; positions without metrics
+    // are included with an empty map so that the checked share is right).
     class Posten(val key: String, val name: String, val symbol: String, val gewicht: Double, val ergebnis: Map<Pruefung, Boolean>)
 
     class Schwach(val name: String, val symbol: String, val gewicht: Double)
 
-    // bestanden null: nicht geprueft. erfuellt und geprueft: Anteile am ganzen Depot (0 bis 1).
+    // bestanden null: not checked. erfuellt and geprueft: shares of the whole portfolio (0 to 1).
     class PruefErgebnis(
         val pruefung: Pruefung, val bestanden: Boolean?, val erfuellt: Double, val geprueft: Double,
         val schwach: List<Schwach>, val depot: Depotweit? = null,
     ) {
-        // Anteil des geprueften Depots, der die Pruefung erfuellt; null ohne Pruefung
+        // Share of the checked portfolio that passes the check; null without a check
         val quote: Double? get() = if (geprueft > 0) (erfuellt / geprueft).coerceIn(0.0, 1.0) else null
     }
 
@@ -217,16 +217,16 @@ object DepotProfil {
         val punkte: Int get() = pruefungen.count { it.bestanden == true }
         val geprueftZahl: Int get() = pruefungen.count { it.bestanden != null }
 
-        // Mittlerer geprueft-Anteil der sechs Pruefungen
+        // Mean checked share of the six checks
         val anteilGeprueft: Double get() = if (pruefungen.isEmpty()) 0.0 else pruefungen.sumOf { it.geprueft } / pruefungen.size
 
-        // Anteil des geprueften Depots, der die Pruefungen der Achse erfuellt; null ohne geprueftes Depot
+        // Share of the checked portfolio that passes the checks of the axis; null without a checked portfolio
         val anteilErfuellt: Double? get() {
             val g = pruefungen.sumOf { it.geprueft }
             return if (g > 0) (pruefungen.sumOf { it.erfuellt } / g).coerceIn(0.0, 1.0) else null
         }
 
-        // Radius im Netz (0 bis 6): erfuellte Pruefungen auf sechs hochgerechnet, nicht gepruefte zaehlen nicht mit
+        // Radius in the radar chart (0 to 6): passed checks scaled up to six, unchecked ones are not counted
         val netz: Double get() = if (geprueftZahl == 0) 0.0 else punkte * PRUEFUNGEN_JE_ACHSE.toDouble() / geprueftZahl
     }
 
@@ -237,8 +237,8 @@ object DepotProfil {
         fun achse(a: Achse): AchsenErgebnis = achsen.first { it.achse == a }
     }
 
-    // Wertet alle Pruefungen aus. depotweit: Ergebnisse, die das ganze Depot betreffen (streuung). Fehlt eine Pruefung dort
-    // und bei allen Positionen, ist sie nicht geprueft.
+    // Evaluates all checks. depotweit: results concerning the whole portfolio (streuung). If a check is missing there
+    // and for all positions, it is not checked.
     fun auswerten(posten: List<Posten>, depotweit: Map<Pruefung, Depotweit> = emptyMap()): Profil {
         val gesamt = posten.sumOf { it.gewicht.coerceAtLeast(0.0) }
         val achsen = Achse.entries.map { a ->
@@ -258,10 +258,10 @@ object DepotProfil {
         return PruefErgebnis(p, bestanden, erf, g, schwach)
     }
 
-    // ---------------------------------------------------------------------------------------------- Kernaussage
+    // ---------------------------------------------------------------------------------------------- Key statement
 
-    // Staerken (ab zwei Dritteln der gepruften Punkte) und Schwaechen (bis ein Drittel), jeweils nach Abstand geordnet.
-    // Achsen mit weniger als drei gepruften Punkten bleiben aussen vor.
+    // Strengths (from two thirds of the checked points) and weaknesses (up to one third), each ordered by distance.
+    // Axes with fewer than three checked points are left out.
     const val KERN_MIN_GEPRUEFT = 3
 
     class Kern(val stark: List<Achse>, val schwach: List<Achse>)
@@ -274,19 +274,19 @@ object DepotProfil {
         return Kern(stark, schwach)
     }
 
-    // ---------------------------------------------------------------------------------------------- Kachel Streuung
+    // ---------------------------------------------------------------------------------------------- Diversification tile
 
     enum class StreuStufe { BREIT, AUSGEWOGEN, KONZENTRIERT, SEHR_KONZENTRIERT }
 
-    // Grenzen der Punktzahl wie die Farben der Streuungszahl nach Herfindahl (AnteilsFarben.herfindahl): HHI unter 1.500
-    // gruen, bis 2.500 neutral, darueber konzentriert. Punktzahl = 100 mal (1 minus HHI als Anteil).
+    // Limits of the score like the colors of the Herfindahl diversification figure (AnteilsFarben.herfindahl): HHI below 1,500
+    // green, up to 2,500 neutral, above that concentrated. Score = 100 times (1 minus HHI as a fraction).
     const val STREU_BREIT = 85
     const val STREU_AUSGEWOGEN = 75
     const val STREU_SEHR = 50
 
-    // Punktzahl 0 bis 100: 100 mal (1 minus Summe der quadrierten Anteile der Einzelpositionen). Breit streuende ETFs zaehlen
-    // nicht als Klumpen (wie im Depot-Check), Hebelprodukte und Krypto schon. auffaellig: Einzelpositionen ueber der
-    // Schwelle der deutlichen Gewichtung des Depot-Checks (10 Prozent).
+    // Score 0 to 100: 100 times (1 minus sum of the squared shares of the single positions). Broadly diversified ETFs do not
+    // count as concentration (as in the portfolio check), leveraged products and crypto do. auffaellig: single positions above the
+    // threshold of the significant weighting of the portfolio check (10 percent).
     class StreuKachel(val punkte: Int, val stufe: StreuStufe, val auffaellig: Int)
 
     fun streuStufe(punkte: Int): StreuStufe = when {
@@ -310,11 +310,11 @@ object DepotProfil {
         return StreuKachel(punkte, streuStufe(punkte), auffaellig)
     }
 
-    // ---------------------------------------------------------------------------------------------- Kachel Risiko
+    // ---------------------------------------------------------------------------------------------- Risk tile
 
     enum class RisikoStufe { NIEDRIG, MITTEL, HOCH, SEHR_HOCH }
 
-    // Schwankung pro Jahr in Prozent: unter 10 niedrig, bis 20 mittel (Weltaktienmarkt), bis 30 hoch, darueber sehr hoch.
+    // Volatility per year in percent: below 10 low, up to 20 medium (world stock market), up to 30 high, above that very high.
     const val SCHWANKUNG_NIEDRIG = 10.0
     const val SCHWANKUNG_MITTEL = 20.0
     const val SCHWANKUNG_HOCH = 30.0
@@ -326,12 +326,12 @@ object DepotProfil {
         else -> RisikoStufe.SEHR_HOCH
     }
 
-    // schwankung: Standardabweichung der Tagesrenditen aufs Jahr in Prozent. abstandHoch: heutiger Wert gegen den
-    // Hoechststand in Prozent (0 oder negativ).
+    // schwankung: standard deviation of the daily returns annualized in percent. abstandHoch: today's value against the
+    // all-time high in percent (0 or negative).
     class RisikoKachel(val schwankung: Double, val stufe: RisikoStufe, val abstandHoch: Double)
 
-    // jahr: einflussbereinigte Depotkurve der letzten zwoelf Monate (Zeitpunkt, Wert), gesamt: die ganze Kurve fuer den
-    // Hoechststand. null bei zu kurzer Reihe (Risiko.kennzahlen verlangt gut einen Monat Tagesdaten).
+    // jahr: portfolio curve of the last twelve months adjusted for cash flows (time, value), gesamt: the whole curve for the
+    // all-time high. null for too short a series (Risiko.kennzahlen requires a good month of daily data).
     fun risikoKachel(jahr: List<Pair<Long, Double>>, gesamt: List<Pair<Long, Double>> = jahr): RisikoKachel? {
         val k = Risiko.kennzahlen(jahr) ?: return null
         val r = Risiko.tagesrenditen(jahr)
@@ -344,12 +344,12 @@ object DepotProfil {
         return RisikoKachel(schwankung, risikoStufe(schwankung), minOf(0.0, abstand))
     }
 
-    // ---------------------------------------------------------------------------------------------- Kachel Dividenden
+    // ---------------------------------------------------------------------------------------------- Dividends tile
 
-    // Ein Stueck des Rings: Position und erwartete Dividende der naechsten zwoelf Monate (brutto, Euro). key leer: Andere.
+    // One piece of the ring: position and expected dividend of the next twelve months (gross, euros). key empty: others.
     class DivSegment(val key: String, val name: String, val betrag: Double)
 
-    // aenderung: erwartete Summe gegen die erhaltene der letzten zwoelf Monate in Prozent; null ohne Vergleich.
+    // aenderung: expected sum against the received one of the last twelve months in percent; null without comparison.
     class DivKachel(val naechste: Double, val letzte: Double?, val aenderung: Double?, val segmente: List<DivSegment>)
 
     fun divKachel(erwartet: List<PortfolioTools.ExpectedDividend>, erhalten: Double?, maxSegmente: Int = 6): DivKachel? {

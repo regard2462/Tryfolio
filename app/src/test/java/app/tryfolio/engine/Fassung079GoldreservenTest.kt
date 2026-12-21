@@ -10,14 +10,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Goldreserven der Zentralbanken je Land (IWF IRFCL): Datei lesen, Rangfolge, Umrechnung in Tonnen, Kaeufer und Verkaeufer,
-// Texte, mitgelieferte Datei samt Kopie, Registrierung.
+// Central bank gold reserves per country (IMF IRFCL): read the file, ranking, conversion to tonnes, buyers and sellers,
+// texts, bundled file including copy, registration.
 class Fassung079GoldreservenTest {
 
     private fun datei(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
     private fun repoDatei(name: String) = listOf(name, "../$name").map { File(it) }.first { it.exists() }
 
-    // AAA 1000 t (vor 12 Monaten 900 t), BBB 500 t (550 t), CCC 100 t (ohne Vorwert), DDD 10 t (unveraendert)
+    // AAA 1000 t (12 months ago 900 t), BBB 500 t (550 t), CCC 100 t (without a previous value), DDD 10 t (unchanged)
     private val text = """
         {"stand":"2026-11-14","quelle":"Test","laender":[
           {"c":"AAA","en":"Alpha","de":"Alpha-Land","m":"2026-09","u":32150746.6,"u12":28935671.94},
@@ -32,7 +32,7 @@ class Fassung079GoldreservenTest {
         assertEquals("2026-09", d.laender[0].m)
         assertEquals("Alpha-Land", d.laender[0].name(true))
         assertEquals("Alpha", d.laender[0].name(false))
-        // ohne deutschen Namen steht der englische da
+        // without a German name the English one is shown
         assertEquals("Beta", d.laender[1].name(true))
         assertNull(d.laender[2].u12)
     }
@@ -40,12 +40,12 @@ class Fassung079GoldreservenTest {
     @Test fun kaputteDateienWerdenAbgelehnt() {
         assertNull(GoldReserven.lesen("kaputt"))
         assertNull(GoldReserven.lesen(text.replace("\"stand\":\"2026-11-14\"", "\"stand\":\"gestern\"")))
-        // Bestand von 0
+        // Holding of 0
         assertNull(GoldReserven.lesen(text.replace("\"u\":321507.466,", "\"u\":0,")))
-        // Monat fehlt oder ist unsinnig
+        // Month missing or nonsensical
         assertNull(GoldReserven.lesen(text.replace("\"m\":\"2026-08\",", "")))
         assertNull(GoldReserven.lesen(text.replace("\"m\":\"2026-08\"", "\"m\":\"2026-13\"")))
-        // Wert vor 12 Monaten von 0
+        // Value 12 months ago of 0
         assertNull(GoldReserven.lesen(text.replace("\"u12\":17682910.63", "\"u12\":0")))
     }
 
@@ -64,7 +64,7 @@ class Fassung079GoldreservenTest {
         assertEquals(1000.0, d.laender[0].tonnen, 1e-6)
         assertEquals(900.0, d.laender[0].tonnenVor!!, 1e-6)
         assertEquals(10.0, d.laender[3].tonnen, 1e-6)
-        // Die USA melden rund 261,5 Mio. Unzen, das sind rund 8133 Tonnen
+        // The USA report about 261.5 million ounces, which is about 8133 tonnes
         assertEquals(8133.5, 261_499_000.0 / GoldReserven.UNZEN_JE_TONNE, 0.1)
     }
 
@@ -76,23 +76,23 @@ class Fassung079GoldreservenTest {
         assertEquals(1500.0 / 1610 * 100, r.spitze(2), 1e-6)
         assertEquals(1500.0, r.spitzeTonnen(2), 1e-6)
         assertEquals(100.0, r.eintraege.sumOf { it.anteil }, 1e-9)
-        // Reihenfolge der Datei ist egal
+        // The order of the file does not matter
         val umgekehrt = GoldReserven.lesen(text)!!.let { GoldReserven.Datei(it.stand, it.quelle, it.laender.reversed()) }
         assertEquals(listOf("AAA", "BBB", "CCC", "DDD"), GoldReserven.rang(umgekehrt)!!.eintraege.map { it.land.c })
     }
 
     @Test fun kaeuferUndVerkaeufer() {
         val a = GoldReserven.aenderungen(GoldReserven.lesen(text)!!)
-        // CCC hat keinen Wert von vor 12 Monaten
+        // CCC has no value from 12 months ago
         assertEquals(listOf("AAA", "BBB", "DDD"), a.map { it.land.c })
         assertEquals(100.0, a[0].tonnen, 1e-6)
         assertEquals(-50.0, a[1].tonnen, 1e-6)
         assertEquals(listOf("AAA"), GoldReserven.kaeufer(a, 5).map { it.land.c })
         assertEquals(listOf("BBB"), GoldReserven.verkaeufer(a, 5).map { it.land.c })
-        // unveraenderte Bestaende sind weder Kaeufer noch Verkaeufer
+        // unchanged holdings are neither buyers nor sellers
         assertFalse(GoldReserven.kaeufer(a, 5).any { it.land.c == "DDD" })
         assertFalse(GoldReserven.verkaeufer(a, 5).any { it.land.c == "DDD" })
-        // Begrenzung auf n, groesste zuerst
+        // Limit to n, largest first
         val viele = (1..8).joinToString(",") { i ->
             """{"c":"L$i","en":"Land $i","m":"2026-09","u":${(1000 + i * 100) * 32150.7466},"u12":${1000 * 32150.7466}}"""
         }
@@ -104,7 +104,7 @@ class Fassung079GoldreservenTest {
     @Test fun haeufigsterMonat() {
         val d = GoldReserven.lesen(text)!!
         assertEquals("2026-09", GoldReserven.haeufigsterMonat(d))
-        // Gleichstand: der juengere Monat
+        // Tie: the newer month
         val zwei = GoldReserven.Datei(d.stand, d.quelle, d.laender.take(3).filter { it.c != "BBB" })
         assertEquals("2026-09", GoldReserven.haeufigsterMonat(zwei))
     }
@@ -135,10 +135,10 @@ class Fassung079GoldreservenTest {
         val d = GoldReserven.lesen(s)
         assertNotNull(d)
         assertTrue(d!!.laender.size > 40)
-        // Kopie unter daten/ ist byteweise gleich, ohne Wagenruecklauf
+        // The copy under daten/ is byte-for-byte identical, without carriage returns
         assertArrayEquals(a.readBytes(), repoDatei("daten/welt/gold.json").readBytes())
         assertFalse(s.contains("\r"))
-        // keine Doppelten, keine Nicht-Laender, keine unplausiblen Werte
+        // no duplicates, no non-countries, no implausible values
         assertEquals(d.laender.size, d.laender.map { it.c }.toSet().size)
         assertTrue(d.laender.all { it.c.length == 3 && it.c.all { ch -> ch in 'A'..'Z' } })
         assertTrue(d.laender.none { it.c in setOf("EZB", "ECB", "WBG", "G163") })

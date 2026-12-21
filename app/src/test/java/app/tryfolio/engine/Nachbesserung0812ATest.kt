@@ -11,31 +11,31 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Nachbesserung 08.12. (Alarme, Watchlist): Ruhezeit mit gemeinsamer Nachmeldung, ausgeloeste Kursmarken, Ansicht je Liste an der
-// festen Kennung, Sortierart gemerkt, breite Wortmarken der Index-Logos.
+// Rework 08.12. (alerts, watchlist): quiet hours with a joint follow-up notification, triggered price marks, view per list by the
+// fixed ID, sort order remembered, wide wordmarks of the index logos.
 class Nachbesserung0812ATest {
 
     private val now = 1_800_000_000_000L
 
     private fun quote(price: Double, symbol: String = "SAP.DE") = mapOf(symbol to Quote(symbol, price = price, prevClose = 100.0, updatedAt = now))
 
-    // ---- Ruhezeit
+    // ---- Quiet hours
 
     @Test fun ruheMerktAlarmeVorUndMeldetNachDemEndeEinmal() {
         val e = AlarmEinstellung(ruheAn = true, ruheVon = 22 * 60, ruheBis = 7 * 60)
-        // 23:30 liegt in der Ruhezeit, 07:00 nicht mehr
+        // 23:30 is within quiet hours, 07:00 no longer
         assertTrue(RuheBuendel.leise(e, 23 * 60 + 30, zeitkritisch = false))
         assertFalse(RuheBuendel.leise(e, 23 * 60 + 30, zeitkritisch = true))
         assertFalse(RuheBuendel.leise(e, 12 * 60, zeitkritisch = false))
         val wartend = e.aufgeschoben("alert-1-1").aufgeschoben("alert-1-2").aufgeschoben("alert-1-1")
         assertEquals(listOf("alert-1-1", "alert-1-2"), wartend.aufgeschoben)
-        // Mitten in der Ruhezeit nichts, danach faellig
+        // Nothing in the middle of quiet hours, due afterwards
         assertFalse(RuheBuendel.faellig(wartend, 3 * 60))
         assertTrue(RuheBuendel.faellig(wartend, 7 * 60))
-        // Ruhezeit ausgeschaltet: auch dann geht das Gesammelte hinaus
+        // Quiet hours switched off: the collected ones go out then too
         assertTrue(RuheBuendel.faellig(wartend.copy(ruheAn = false), 3 * 60))
         assertFalse(RuheBuendel.faellig(wartend.nachgemeldet(listOf("alert-1-1", "alert-1-2")), 7 * 60))
-        // Was waehrend der Meldung dazukam, bleibt vorgemerkt
+        // What was added during the notification stays pending
         assertEquals(listOf("alert-1-2"), wartend.nachgemeldet(listOf("alert-1-1")).aufgeschoben)
     }
 
@@ -43,7 +43,7 @@ class Nachbesserung0812ATest {
         val e = AlarmEinstellung(ruheAn = true).aufgeschoben("alert-9-3").aufgeschoben("alert-9-4")
         assertEquals(listOf("alert-9-3", "alert-9-4"), AlarmEinstellung.lesen(e.kodieren()).aufgeschoben)
         assertEquals(emptyList<String>(), AlarmEinstellung.lesen(AlarmEinstellung().kodieren()).aufgeschoben)
-        // Kennungen mit Trennzeichen werden nicht gemerkt
+        // IDs with separators are not remembered
         assertEquals(emptyList<String>(), AlarmEinstellung().aufgeschoben("a,b").aufgeschoben("c;d").aufgeschoben("").aufgeschoben)
     }
 
@@ -58,7 +58,7 @@ class Nachbesserung0812ATest {
         assertEquals(3, RuheBuendel.text(listOf("a", "b", "c")) { "x" }.split("\n").size)
     }
 
-    // ---- Kursmarken bleiben ausgeloest stehen
+    // ---- Price marks stay triggered
 
     @Test fun kursmarkeBleibtAusgeloestUndMeldetNichtErneut() {
         val marke = PriceAlert("m", "SAP.DE", "SAP", 120.0, above = true, createdAt = now)
@@ -66,9 +66,9 @@ class Nachbesserung0812ATest {
         val (nach, treffer) = Trading.checkAlerts(konto, quote(125.0), now)
         assertEquals(1, treffer.size)
         assertEquals(now, nach.alerts.single().ausgeloestAm)
-        // Selbst bei weiter hohem Kurs keine zweite Meldung
+        // No second notification even if the price stays high
         assertTrue(Trading.checkAlerts(nach, quote(130.0), now).second.isEmpty())
-        // Wieder scharf (ausgeloestAm 0) meldet bei der naechsten Pruefung
+        // Armed again (ausgeloestAm 0) notifies at the next check
         val scharf = nach.copy(alerts = nach.alerts.map { it.copy(ausgeloestAm = 0L) })
         assertEquals(1, Trading.checkAlerts(scharf, quote(130.0), now).second.size)
     }
@@ -83,7 +83,7 @@ class Nachbesserung0812ATest {
         assertEquals("Marken 150  ausgelöst 1", z)
     }
 
-    // ---- Ansicht je Liste an der Kennung
+    // ---- View per list by ID
 
     @Test fun ansichtHaengtAnDerKennungUndUeberlebtDasLoeschenAndererListen() {
         var a = Account(ersteListeName = "Erste")
@@ -93,11 +93,11 @@ class Nachbesserung0812ATest {
         val ids = a.watchlisten.map { it.id }
         assertEquals(3, ids.toSet().size)
         assertTrue(ids.all { it.isNotBlank() })
-        // Kennungen aendern sich nicht, wenn nichts fehlt
+        // IDs do not change if nothing is missing
         assertEquals(a, Watchlisten.kennungenVergeben(a))
         var text = WatchAnsicht.setzen("", ids[2], WatchAnsicht.Eintrag(WatchAnsicht.Kennzahl.BOERSENWERT, WatchAnsicht.Layout.KARTEN, "MANUAL"))
         text = WatchAnsicht.setzen(text, ids[1], WatchAnsicht.Eintrag(layout = WatchAnsicht.Layout.KARTEN))
-        // Die zweite Liste wird geloescht: die dritte rueckt an Stelle 1, behaelt aber ihre Ansicht
+        // The second list is deleted: the third moves up to position 1 but keeps its view
         val danach = Watchlisten.loeschen(a, 1)
         assertEquals(listOf(ids[0], ids[2]), danach.watchlisten.map { it.id })
         val ohneZweite = WatchAnsicht.entfernen(text, ids[1])
@@ -122,7 +122,7 @@ class Nachbesserung0812ATest {
         assertEquals("wl-1-1:0:0:MANUAL", text)
         assertEquals("MANUAL", WatchAnsicht.von(text, "wl-1-1").sortierung)
         assertEquals("", WatchAnsicht.setzen(text, "wl-1-1", WatchAnsicht.Eintrag()))
-        // Fremde Zeichen in der Sortierart fliegen raus
+        // Foreign characters in the sort order are thrown out
         assertEquals("", WatchAnsicht.lesen("wl-2:0:0:A B").getValue("wl-2").sortierung)
     }
 
@@ -134,33 +134,33 @@ class Nachbesserung0812ATest {
         assertEquals(WatchAnsicht.Kennzahl.TAG_PROZENT, WatchAnsicht.von(neu, "wl-a").kennzahl)
         assertEquals(WatchAnsicht.Kennzahl.BOERSENWERT, WatchAnsicht.von(neu, "wl-c").kennzahl)
         assertTrue(WatchAnsicht.von(neu, "wl-b").vorgabe)
-        // Ein Eintrag mit Kennung gewinnt gegen den alten mit der Stelle
+        // An entry with an ID wins over the old one with the position
         assertEquals("wl-a:1:1", WatchAnsicht.migrieren("wl-a:1:1;0:2:0", listOf("wl-a")))
     }
 
-    // ---- Widget: Sparlinie und Kursspalte nehmen dem Namen nie ein ganzes Wort
+    // ---- Widget: sparkline and price column never take a whole word from the name
 
     @Test fun sparlinieUndKursspalteBrauchenPlatzNebenDemNamen() {
         val namen = listOf("Apple", "Nestlé", "Microsoft", "NVIDIA")
         val kurse = listOf("324,13 €", "94,24 €", "435,81 €", "120,18 €")
         val proz = listOf("+0,81 %", "−0,56 %", "+3,29 %", "−0,19 %")
-        // Breites Widget: alles steht da
+        // Wide widget: everything is there
         assertTrue(app.tryfolio.data.WidgetSpalten.kursSichtbar(namen, kurse, proz, 400, 1f, app.tryfolio.data.WidgetSpalten.KURVE))
         assertTrue(app.tryfolio.data.WidgetSpalten.kurveSichtbar(namen, kurse, proz, 400, 1f, mitKurs = true))
-        // 3 x 2 (etwa 232 dp) mit Schriftgroesse 1,3: die Kursspalte entfaellt, die Linie bleibt (Wort Microsoft passt noch)
+        // 3 x 2 (about 232 dp) with font size 1.3: the price column is dropped, the line stays (the word Microsoft still fits)
         assertFalse(app.tryfolio.data.WidgetSpalten.kursSichtbar(namen, kurse, proz, 232, 1.3f, app.tryfolio.data.WidgetSpalten.KURVE))
         assertTrue(app.tryfolio.data.WidgetSpalten.kurveSichtbar(namen, kurse, proz, 232, 1.3f, mitKurs = false))
-        // Noch schmaler: auch die Linie entfaellt, der Name bleibt ganz
+        // Even narrower: the line is dropped too, the name stays whole
         assertFalse(app.tryfolio.data.WidgetSpalten.kurveSichtbar(namen, kurse, proz, 200, 1.3f, mitKurs = false))
-        // Kurze Namen, normale Schrift: ohne Kursspalte passt die Linie noch
+        // Short names, normal font: without the price column the line still fits
         val kurz = listOf("Apple", "SAP")
         assertFalse(app.tryfolio.data.WidgetSpalten.kursSichtbar(kurz, kurse.take(2), proz.take(2), 232, 1f, app.tryfolio.data.WidgetSpalten.KURVE))
         assertTrue(app.tryfolio.data.WidgetSpalten.kurveSichtbar(kurz, kurse.take(2), proz.take(2), 232, 1f, mitKurs = false))
-        // Unbekannte Breite: wie bisher alles zeigen
+        // Unknown width: show everything as before
         assertTrue(app.tryfolio.data.WidgetSpalten.kurveSichtbar(namen, kurse, proz, 0, 1.3f))
     }
 
-    // ---- Texte und Logos
+    // ---- Texts and logos
 
     @Test fun beideSprachenHabenDieselbenSchluessel() {
         assertEquals(AlarmNachbesserung0812Texte.schluessel(true), AlarmNachbesserung0812Texte.schluessel(false))
@@ -187,7 +187,7 @@ class Nachbesserung0812ATest {
         assertFalse(IndexLogos.weltweit("^GSPC"))
         assertFalse(IndexLogos.weltweit("^737809-COP-STRD"))
         assertFalse(IndexLogos.weltweit("KEININDEX"))
-        // Kein MSCI-Zeichen mehr (es wuerde in der Kachel beschnitten), die Laenderindizes tragen ihre Flagge
+        // No MSCI mark any more (it would be cropped in the tile), the country indices carry their flag
         assertNull(IndexLogos.url("^990100-USD-STRD"))
         assertEquals("CO", IndexLogos.land("^737809-COP-STRD"))
         assertEquals("JO", IndexLogos.land("^940000-JOD-STRD"))

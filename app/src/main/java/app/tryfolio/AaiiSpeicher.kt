@@ -4,10 +4,10 @@ import app.tryfolio.engine.Fruehwarnung
 import app.tryfolio.plattform.SichereDatei
 import java.io.File
 
-// Letzte gelesene Wochen der AAII-Umfrage auf dem Geraet. Die Seite antwortet nicht immer; ohne Merken fehlte die Kachel
-// nach jedem Neustart und die Gesamtstimmung rechnete mit einem Bestandteil weniger.
+// Last read weeks of the AAII survey on the device. The page does not always answer; without remembering, the tile would be missing
+// after every restart and the overall sentiment would be computed with one component less.
 internal object AaiiSpeicher {
-    // Aelter als so viele Tage gilt der gemerkte Stand nicht mehr (die Umfrage erscheint woechentlich)
+    // Older than this many days the remembered state no longer applies (the survey appears weekly)
     const val HALTBAR_TAGE = 28
 
     fun schreiben(ordner: File, wochen: List<Fruehwarnung.Umfrage>) {

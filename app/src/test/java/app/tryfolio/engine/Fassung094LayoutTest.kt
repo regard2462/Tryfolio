@@ -7,13 +7,13 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.sqrt
 
-// Anordnung: zwei Kanten einer Firma laufen nie in genau entgegengesetzte Richtungen (sonst sieht es aus wie eine Linie durch die
-// Firma), und die kleine Ansicht stellt die Firma in die Mitte, Kanten zur Firma links, Kanten von ihr weg rechts, ohne Ueberlappung.
+// Layout: two edges of a company never run in exactly opposite directions (otherwise it looks like a line through the
+// company), and the small view puts the company in the middle, edges to the company left, edges away from it right, without overlap.
 class Fassung094LayoutTest {
 
     private fun kasten(id: String, b: Float = 100f, h: Float = 30f) = NetzLayout.Kasten(id, b, h)
 
-    // Winkel in Grad zwischen den Kanten von c zu a und von c zu b
+    // Angle in degrees between the edges from c to a and from c to b
     private fun winkel(p: Map<String, NetzLayout.Punkt>, c: String, a: String, b: String): Double {
         val ax = (p.getValue(a).x - p.getValue(c).x).toDouble(); val ay = (p.getValue(a).y - p.getValue(c).y).toDouble()
         val bx = (p.getValue(b).x - p.getValue(c).x).toDouble(); val bq = (p.getValue(b).y - p.getValue(c).y).toDouble()
@@ -60,7 +60,7 @@ class Fassung094LayoutTest {
         for (id in a.keys) { assertEquals(a.getValue(id).x, b.getValue(id).x, 0f); assertEquals(a.getValue(id).y, b.getValue(id).y, 0f) }
     }
 
-    // ------------------------------------------------------------ kleine Ansicht
+    // ------------------------------------------------------------ small view
 
     @Test fun faecherSetztKantenZurFirmaLinksUndKantenVonIhrWegRechts() {
         val k = listOf(kasten("firma", 80f, 30f), kasten("z1", 120f, 40f), kasten("z2", 120f, 60f), kasten("a1", 120f, 40f), kasten("w", 90f, 30f))
@@ -71,11 +71,11 @@ class Fassung094LayoutTest {
         assertEquals(0f, p.getValue("firma").y, 0f)
         assertTrue(p.getValue("z1").x < 0f && p.getValue("z2").x < 0f)
         assertTrue(p.getValue("a1").x > 0f && p.getValue("w").x > 0f)
-        // Platz fuer die Linien zwischen Spalte und Firma
+        // Room for the lines between column and company
         assertTrue(p.getValue("z1").x + 120f / 2f <= -40f - 26f + 0.01f)
         assertTrue(p.getValue("a1").x - 120f / 2f >= 40f + 26f - 0.01f)
         assertTrue(!ueberlappt(k, p))
-        // Spalten stehen untereinander, ohne sich zu beruehren
+        // Columns are stacked without touching each other
         assertTrue(abs(p.getValue("z1").y - p.getValue("z2").y) >= (40f + 60f) / 2f + 10f - 0.01f)
     }
 
@@ -102,7 +102,7 @@ class Fassung094LayoutTest {
         for (i in 1..4) assertTrue(p.getValue("n$i").x + 55f <= -40f - 26f + 0.01f)
         for (i in 5..8) assertTrue(p.getValue("n$i").x - 55f >= 40f + 26f - 0.01f)
         assertTrue(!ueberlappt(k, p))
-        // Die Spalten sind um die Firma zentriert
+        // The columns are centered around the company
         val oben = (1..4).minOf { p.getValue("n$it").y - (36f + it) / 2f }
         val unten = (1..4).maxOf { p.getValue("n$it").y + (36f + it) / 2f }
         assertEquals(0f, oben + unten, 0.01f)

@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Beschriftung unter „Unter Einstiegskurs“: Investoren melden zum Quartalsstichtag, Kongress und Regierung zum Kauftag.
+// Label below „Unter Einstiegskurs“ (below entry price): investors report as of the quarter's reporting date, Congress and government as of the buy date.
 class Fassung077EinstiegBeschriftungTest {
     @After
     fun zurueck() { I18n.lang = Lang.DE }

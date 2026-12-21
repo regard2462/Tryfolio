@@ -45,8 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-// Grundmenge des Aktienfinders: der Katalog (Markt als Reiter) oder die Bestaende eines ETFs. Mit einem ETF steht ein Chip
-// "ETF: Name" statt der Marktreiter; Antippen des Namens waehlt einen anderen ETF, das X fuehrt zum Katalog zurueck.
+// Universe of the stock finder: the catalog (market as tabs) or the holdings of an ETF. With an ETF there is a chip
+// "ETF: Name" instead of the market tabs; tapping the name selects another ETF, the X leads back to the catalog.
 @Composable
 internal fun FinderGrundmenge(
     state: AppState, etf: FinderEtf.Etf?, onWahl: (String, String) -> Unit, onEntfernen: () -> Unit,
@@ -80,7 +80,7 @@ internal fun FinderGrundmenge(
     if (blatt) FinderEtfWahlBlatt(state, onDismiss = { blatt = false }) { s, n -> blatt = false; onWahl(s, n) }
 }
 
-// Auswahl des ETFs: ETFs aus Depot und Watchlist, Suche im Katalog und bei Yahoo, ein eingetipptes Kuerzel direkt.
+// Choice of the ETF: ETFs from portfolio and watchlist, search in the catalog and at Yahoo, a typed ticker directly.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FinderEtfWahlBlatt(state: AppState, onDismiss: () -> Unit, onWahl: (String, String) -> Unit) {
@@ -168,10 +168,10 @@ private fun standTag(iso: String): String = runCatching {
     Fmt.date(java.time.LocalDate.parse(iso.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
 }.getOrDefault(iso)
 
-// Anteil eines Titels am ETF fuer die Trefferzeile des Finders.
+// Share of a security in the ETF for the finder's result row.
 internal fun finderEtfAnteilText(anteil: Double): String = FinderEtfTexte.t("anteil", etfAnteilProzent(anteil))
 
-// Ladestand der Bestandsliste: Fortschritt der Zuordnung oder der Hinweis, dass es keine Liste gibt. true, solange etwas geladen wird.
+// Loading state of the holdings list: progress of the mapping or the note that there is no list. true while something is loading.
 @Composable
 internal fun FinderEtfLadeStand(stand: FinderEtfLauf.Stand?, onNeu: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -190,7 +190,7 @@ internal fun FinderEtfLadeStand(stand: FinderEtfLauf.Stand?, onNeu: () -> Unit) 
     }
 }
 
-// Kopf der Liste: wie viele Aktien bewertbar sind, Quelle und Stand der Bestandsliste.
+// Head of the list: how many stocks can be rated, source and as-of date of the holdings list.
 @Composable
 internal fun FinderEtfKopf(stand: FinderEtfLauf.Stand, onWeitere: () -> Unit = {}) {
     val a = stand.abbildung ?: return
@@ -214,7 +214,7 @@ internal fun FinderEtfKopf(stand: FinderEtfLauf.Stand, onWeitere: () -> Unit = {
         )
         if (quelle != null) Text(quelle, style = MaterialTheme.typography.labelSmall, color = grau)
         Text(FinderEtfTexte.t("kopf.punkte"), style = MaterialTheme.typography.labelSmall, color = grau)
-        // Die Zuordnung endet nach einer gedrosselten Portion; der Rest wartet auf diesen Tipp
+        // The mapping ends after a throttled batch; the rest waits for this tap
         if (stand.weitere > 0) Text(
             FinderEtfTexte.t("weitere", stand.weitere.toString()), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.link,
             fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth().clickable(onClick = onWeitere).padding(vertical = 10.dp),
@@ -222,7 +222,7 @@ internal fun FinderEtfKopf(stand: FinderEtfLauf.Stand, onWeitere: () -> Unit = {
     }
 }
 
-// Titel ohne Kuerzel mit Kennzahlen: stehen nicht in der Liste, aber mit Anteil am Ende (nichts wird stillschweigend weggelassen).
+// Securities without a ticker with metrics: not in the list, but with share at the end (nothing is silently omitted).
 @Composable
 internal fun FinderEtfFehlt(a: FinderEtf.Abbildung) {
     if (a.fehlend.isEmpty()) return

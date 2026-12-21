@@ -50,11 +50,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.abs
 
-// [0.78] Karte je Blasenzeichen als Blatt: Kopf mit Ampel, Wert und Stand, ein Satz, was das Zeichen misst, die Skala mit
-// den Zonen aus Blasen.SCHWELLEN (dieselben Schwellen wie die Ampel) und den Vergleichspunkten aus Blasen.VERGLEICHE,
-// der Verlauf mit den Schwellen als Linien, wo die Quelle eine Reihe liefert, drei Stichpunkte und die Verweise.
-// Geoeffnet aus dem Gesamtausblick (Blasenzeichen auf Rot) und aus dem Blasen-Detektor. zumDetektor: Sprung zum
-// Blasen-Detektor im Ausblick, null im Detektor selbst.
+// [0.78] Card per bubble sign as a sheet: header with traffic light, value and date, a sentence on what the sign measures, the scale with
+// the zones from Blasen.SCHWELLEN (the same thresholds as the traffic light) and the comparison points from Blasen.VERGLEICHE,
+// the history with the thresholds as lines where the source delivers a series, three bullet points and the links.
+// Opened from the overall outlook (bubble signs on red) and from the bubble detector. zumDetektor: jump to the
+// bubble detector in the outlook, null in the detector itself.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BlasenKarteBlatt(
@@ -74,7 +74,7 @@ internal fun BlasenKarteBlatt(
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
         Column(Modifier.fillMaxWidth().rollenMitStand().padding(bottom = 32.dp)) {
-            // Kopf: Ampel und Name, darunter der Wert gross mit Einordnung und Stand
+            // Header: traffic light and name, below it the value large with assessment and date
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 AmpelPunkt(fwAmpelZeichen(i.ampel), fwAmpelFarbe(i.ampel))
                 Spacer(Modifier.width(12.dp))
@@ -92,30 +92,30 @@ internal fun BlasenKarteBlatt(
             if (k == Blasen.CAPE) i.zusatz?.let {
                 Text(S.blkRang(Fmt.pct(it, 0)), style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
             }
-            // [0.83] Steckbrief für CAPE und Buffett-Indikator, seine Quellen gehen in den Anhang des Blatts
+            // [0.83] Profile card for CAPE and Buffett indicator, its sources go into the appendix of the sheet
             val steckbrief = if (k == Blasen.CAPE) "blasen_cape" else if (k == Blasen.BUFFETT) "blasen_buffett" else null
             if (steckbrief != null) AnalyseSteckbrief(steckbrief, Modifier.padding(top = 10.dp), mitName = false, mitQuellen = false, ohneGrafik = true)
             val kern = S.blkKern(k)
             if (steckbrief == null && kern.isNotBlank()) Text(kern, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp))
 
-            // Skala mit Zonen, Wert und Vergleichspunkten; die Werte der Punkte als Liste darunter
+            // Scale with zones, value and comparison points; the values of the points as a list below
             BlasenSkala(k, i.wert, blWert(i), punkte, Modifier.padding(horizontal = 20.dp).padding(top = 16.dp))
             if (punkte.isNotEmpty()) PunktText(
                 punkte.joinToString(PUNKT) { blkMarke(it) + " " + blZahl(k, it.wert) },
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 6.dp),
             )
 
-            // Staerke des Zeichens in Worten (volle Balken: gemessen, Umriss: gesetzt)
+            // Strength of the sign in words (full bars: measured, outline: set)
             blasenStaerke(k).let { KeyValueRow(S.blkStaerke, S.blkStaerkeWert(it.stufe, it.gemessen)) }
 
-            // Zahlen, die nur einzelne Zeichen haben
+            // Numbers that only individual signs have
             if (k == Blasen.MARGIN) i.zusatz?.let { KeyValueRow(S.blkKredite, S.ersMrdDollar(Fmt.num(it, 0))) }
             if (k == Blasen.BUFFETT) {
                 val bip = i.stand?.let { blkQuartal(it) } ?: lage?.bipJahr?.toString()
                 if (bip != null) KeyValueRow(S.blkBip, bip, hint = S.quelleWeltbank.takeIf { i.stand == null })
             }
 
-            // Verlauf mit den Schwellen als waagrechte Linien
+            // History with the thresholds as horizontal lines
             if (verlauf.size >= 2) {
                 val signal = LocalSignal.current
                 val linien = Blasen.SCHWELLEN[k]?.let { listOf(it.gelb to signal.warn, it.rot to signal.down) }.orEmpty()
@@ -126,14 +126,14 @@ internal fun BlasenKarteBlatt(
                 )
             }
 
-            // Ab wann Gelb und Rot in einer Zeile; warum es warnt und die Schwaeche hinter dem Info-Symbol
+            // From when yellow and red in one line; why it warns and the weakness behind the info icon
             val warum = listOf(S.blkWarum(k), S.blkSchwaeche(k)).filter { it.isNotBlank() }
             val schwellen = blkSchwellenText(k)
             if (warum.isNotEmpty() || schwellen != null) {
                 InfoZeile(schwellen, blNameAlle(k), warum.joinToString("\n") { STICHPUNKT + it }, Modifier.padding(top = 12.dp))
             }
 
-            // Verweise: Blasen-Detektor, Rueckblick, Stimmung, Begriff im Finanzwissen, FINRA
+            // Links: bubble detector, review, sentiment, term in financial knowledge, FINRA
             zumDetektor?.let { NavRow(S.blTitel) { it() } }
             val bilanz = remember(k) { blkRueckblick(k)?.let { WarnRueckblick.bilanz(WarnRueckblick.datei, "sp500", it) } }
             if (bilanz != null) NavRow(S.wrTitel, S.wrKurzzeile(bilanz.treffer, bilanz.auswertbar, bilanz.fehlalarme)) { rueckblick = true }
@@ -160,7 +160,7 @@ internal fun BlasenKarteBlatt(
     if (rueckblick) WarnRueckblickSheet(state) { rueckblick = false }
 }
 
-// Stand der Daten: Monat beim CAPE, Quartal bei den Margin-Krediten, sonst der Tag der Abfrage.
+// Data as of: month for CAPE, quarter for margin debt, otherwise the day of the query.
 private fun blkStandText(i: Blasen.Indikator, lage: AppState.BlasenLage?): String? = when {
     i.stand != null && i.schluessel == Blasen.CAPE -> ersMonat(i.stand)
     i.stand != null && i.schluessel == Blasen.MARGIN -> blkQuartal(i.stand)
@@ -175,12 +175,12 @@ private fun blkQuartal(tag: Long): String {
 
 private fun blkMarke(p: Blasen.Punkt): String = if (p.marke == Blasen.SCHNITT) S.blkSchnitt else p.marke
 
-// „Gelb ab 22, Rot ab 30“ aus Blasen.SCHWELLEN; null ohne Schwellen.
+// „Gelb ab 22, Rot ab 30“ from Blasen.SCHWELLEN; null without thresholds.
 internal fun blkSchwellenText(k: String): String? = Blasen.SCHWELLEN[k]?.let {
     S.blkSchwellen(blZahl(k, it.gelb), blZahl(k, it.rot), it.richtung == Blasen.Richtung.FAELLT, it.rotUeber)
 }
 
-// Zahl in der Einheit des Zeichens fuer Skala, Vergleichspunkte und Verlauf (echtes Minuszeichen, ohne Plus).
+// Number in the sign's unit for scale, comparison points and history (real minus sign, without plus).
 internal fun blZahl(k: String, v: Double): String {
     val prozent = k in setOf(Blasen.MARGIN, Blasen.BUFFETT, Blasen.TREND, Blasen.KONZENTRATION, Blasen.IPO, Blasen.GEWINN)
     val ganz = abs(v - Math.round(v)) < 0.05 || (prozent && abs(v) >= 10)
@@ -193,14 +193,14 @@ internal fun blZahl(k: String, v: Double): String {
     }
 }
 
-// Luecke, ab der die Linie abreisst: dreimal der uebliche Abstand der Punkte, mindestens 14 Tage.
+// Gap from which the line breaks off: three times the usual distance of the points, at least 14 days.
 private fun blkLuecke(r: List<Pair<Long, Double>>): Long {
     val abstaende = r.zipWithNext { a, b -> b.first - a.first }.sorted()
     val ueblich = abstaende.getOrNull(abstaende.size / 2) ?: 0L
     return maxOf(14 * 86_400_000L, ueblich * 3)
 }
 
-// Zeichen im Rueckblick „Haette man es sehen koennen?“
+// Signs in the review „Haette man es sehen koennen?“ (could one have seen it?)
 private fun blkRueckblick(k: String): String? = when (k) {
     Blasen.CAPE -> WarnRueckblick.CAPE
     Blasen.KGV -> WarnRueckblick.KGV
@@ -211,7 +211,7 @@ private fun blkRueckblick(k: String): String? = when (k) {
     else -> null
 }
 
-// Glossar des Finanzwissens (assets/finanzwissen, je Sprache eine Datei), einmal je Datei gelesen.
+// Glossary of the financial knowledge (assets/finanzwissen, one file per language), read once per file.
 private val glossarSpeicher = HashMap<String, Map<String, String>>()
 
 internal fun blkGlossarText(begriff: String): String? {
@@ -223,7 +223,7 @@ internal fun blkGlossarText(begriff: String): String? {
     return m[begriff]?.takeIf { it.isNotBlank() }
 }
 
-// Begriff und Text je Eintrag; Verweise [[Begriff|Anzeige]] und Fettschrift werden zu einfachem Text.
+// Term and text per entry; links [[Begriff|Anzeige]] and bold text become plain text.
 internal fun blkGlossarLesen(text: String): Map<String, String> = runCatching {
     val liste = Json.parseToJsonElement(text) as? JsonArray ?: return emptyMap()
     liste.mapNotNull { e ->
@@ -234,8 +234,8 @@ internal fun blkGlossarLesen(text: String): Map<String, String> = runCatching {
     }.toMap()
 }.getOrDefault(emptyMap())
 
-// Spur (0, 1, ...) je Beschriftung in der gegebenen Reihenfolge: die erste Spur, in der sie keine schon gesetzte
-// beruehrt (mit abstand dazwischen); null, wenn keine der maxSpuren frei ist.
+// Track (0, 1, ...) per label in the given order: the first track in which it touches no already placed one
+// (with abstand in between); null if none of the maxSpuren is free.
 internal fun blkSpuren(bereiche: List<Pair<Float, Float>>, maxSpuren: Int, abstand: Float): List<Int?> {
     val belegt = List(maxSpuren) { ArrayList<Pair<Float, Float>>() }
     return bereiche.map { (a, b) ->
@@ -246,9 +246,9 @@ internal fun blkSpuren(bereiche: List<Pair<Float, Float>>, maxSpuren: Int, absta
 
 private class SkalaMarke(val x: Float, val links: Float, val text: TextLayoutResult, val vergleich: Boolean, val spur: Int)
 
-// Waagrechte Skala: Zonen Gruen, Gelb, Rot nach Blasen.SCHWELLEN, darueber die Marke am aktuellen Wert mit dem Wert,
-// darunter die Schwellen und die Vergleichspunkte. Beschriftungen, die sich ueberschneiden, rutschen in eine zweite oder
-// dritte Zeile; was auch dort keinen Platz hat, steht nur in der Liste unter der Skala. Ohne Schwellen keine Skala.
+// Horizontal scale: zones green, yellow, red per Blasen.SCHWELLEN, above it the marker at the current value with the value,
+// below it the thresholds and comparison points. Labels that overlap slide into a second or
+// third line; whatever has no room there either is only in the list below the scale. Without thresholds no scale.
 @Composable
 private fun BlasenSkala(k: String, wert: Double, wertText: String, punkte: List<Blasen.Punkt>, modifier: Modifier) {
     val s = Blasen.SCHWELLEN[k] ?: return
@@ -267,7 +267,7 @@ private fun BlasenSkala(k: String, wert: Double, wertText: String, punkte: List<
         val breite = constraints.maxWidth.toFloat()
         fun x(v: Double): Float = ((v - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) * breite
         val wertLayout = remember(wertText, gross) { messer.measure(wertText, gross, maxLines = 1, softWrap = false) }
-        // Erst die Schwellen, dann die Vergleichspunkte: bei Enge behalten die Schwellen ihren Platz in der ersten Zeile
+        // First the thresholds, then the comparison points: when space is tight the thresholds keep their place in the first line
         val unten = remember(k, lo, hi, punkte, breite, klein, schnitt) {
             val roh = listOf(s.gelb, s.rot).map { Triple(it, blZahl(k, it), false) } +
                 punkte.map { Triple(it.wert, if (it.marke == Blasen.SCHNITT) schnitt else it.marke, true) }
@@ -289,7 +289,7 @@ private fun BlasenSkala(k: String, wert: Double, wertText: String, punkte: List<
         Canvas(Modifier.fillMaxWidth().height(with(dichte) { hoehePx.toDp() })) {
             val bahnOben = obenPx
             val bahnUnten = obenPx + bahnPx
-            // Zonen in der abgerundeten Bahn
+            // Zones in the rounded track
             val bahn = Path().apply { addRoundRect(RoundRect(0f, bahnOben, size.width, bahnUnten, CornerRadius(bahnPx / 2))) }
             clipPath(bahn) {
                 for (z in zonen) {
@@ -297,8 +297,8 @@ private fun BlasenSkala(k: String, wert: Double, wertText: String, punkte: List<
                     drawRect(farbe.copy(alpha = 0.85f), Offset(x(z.von), bahnOben), Size(x(z.bis) - x(z.von), bahnPx))
                 }
             }
-            // Beschriftungen unter der Bahn mit Strich zur Stelle; erst alle Striche, dann die Schrift auf eigener Flaeche,
-            // damit ein Strich zur zweiten Zeile keine Schrift der ersten kreuzt
+            // Labels below the track with a leader line to the spot; first all lines, then the text on its own surface,
+            // so that a line to the second row does not cross any text of the first
             fun oben(b: SkalaMarke) = bahnUnten + stichPx + b.spur * (zeile + 2.dp.toPx())
             for (b in unten) drawLine(
                 if (b.vergleich) vorn.copy(alpha = 0.7f) else grau.copy(alpha = 0.6f),
@@ -308,7 +308,7 @@ private fun BlasenSkala(k: String, wert: Double, wertText: String, punkte: List<
                 drawRect(flaeche, Offset(b.links - 2.dp.toPx(), oben(b)), Size(b.text.size.width + 4.dp.toPx(), b.text.size.height.toFloat()))
                 drawText(b.text, topLeft = Offset(b.links, oben(b)))
             }
-            // Marke am aktuellen Wert: Kreis auf der Bahn, der Wert darueber
+            // Marker at the current value: circle on the track, the value above it
             val xw = x(wert)
             val mitte = (bahnOben + bahnUnten) / 2
             drawCircle(flaeche, radius = 8.dp.toPx(), center = Offset(xw, mitte))

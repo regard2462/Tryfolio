@@ -1,21 +1,21 @@
 package app.tryfolio.engine
 
-// Hintergrund eines Firmenlogos entfernen: Logos mit eigener einfarbiger Flaeche werden freigestellt. Reine Rechnung auf
-// ARGB-Werten (Zeile fuer Zeile), ohne Oberflaeche und ohne Plattformaufrufe.
+// Remove the background of a company logo: logos with their own single-colour surface are cut out. Pure calculation on
+// ARGB values (row by row), without UI and without platform calls.
 object LogoFreistellen {
 
-    // Pixel, deren Farbe in keinem Kanal mehr als TOLERANZ von der Randfarbe abweicht, zaehlen zur Flaeche.
+    // Pixels whose colour deviates from the edge colour by no more than TOLERANZ in any channel count as surface.
     const val TOLERANZ = 40
 
-    // Mindestanteil deckender Randpixel (abgerundete Ecken duerfen durchsichtig sein) und Anteil davon, der der
-    // Randfarbe gleichen muss, damit der Rand als einheitlich gilt.
+    // Minimum share of opaque edge pixels (rounded corners may be transparent) and share of those that must
+    // equal the edge colour for the edge to count as uniform.
     private const val RAND_DECKEND = 0.6
     private const val RAND_EINHEITLICH = 0.92
 
-    // Hoechstanteil der Flaeche, die entfernt werden darf; sonst war das Bild fast einfarbig und bleibt, wie es ist.
+    // Maximum share of the surface that may be removed; otherwise the image was almost single-coloured and stays as it is.
     private const val MAX_ENTFERNT = 0.97
 
-    // Hoechstanteil eines eingeschlossenen Flaechenfarben-Bereichs an der Zeichenflaeche, der als Buchstabenloch durchsichtig wird.
+    // Maximum share of an enclosed surface-colour area in the drawing area that becomes transparent as a letter hole.
     private const val LOCH_ANTEIL = 0.05
     private const val UMRISS_ANTEIL = 0.4
 
@@ -27,14 +27,14 @@ object LogoFreistellen {
     private fun abstand(p: Int, ref: Int): Int =
         maxOf(kotlin.math.abs(rot(p) - rot(ref)), kotlin.math.abs(gruen(p) - gruen(ref)), kotlin.math.abs(blau(p) - blau(ref)))
 
-    // Kantenlaenge (Pixel), in der Logos zum Freistellen, Entfaerben und Maskieren gelesen werden. Reicht fuer die doppelte
-    // Darstellungsgroesse der groessten Logos bei dreifacher Dichte, ohne den Speicher zu fuellen.
+    // Edge length (pixels) at which logos are read for cutting out, decolouring and masking. Enough for twice the
+    // display size of the largest logos at triple density without filling the memory.
     const val AUFLOESUNG = 384
 
-    // Gemeinsame Zahl fuer alle weichen Kanten: Abstand des Zeichens von der Flaechenfarbe, den die Mehrheit seiner
-    // Pixel (Median) erreicht. Ein Pixel mit diesem Abstand ist voll Zeichen, ein Pixel mit halbem Abstand halb. Das ist die
-    // lineare Entmischung (Color-to-Alpha): Kantenpixel aus Flaeche und Zeichen behalten ihren Mischanteil, statt an
-    // einer harten Schwelle ganz zu verschwinden oder ganz zu bleiben. Ohne Zeichenpixel gilt 255.
+    // Common number for all soft edges: distance of the mark from the surface colour that the majority of its
+    // pixels (median) reaches. A pixel with this distance is fully mark, a pixel with half the distance half. This is the
+    // linear unmixing (color-to-alpha): edge pixels of surface and mark keep their mixing share instead of
+    // vanishing completely or staying completely at a hard threshold. Without mark pixels 255 applies.
     fun tintenSkala(px: IntArray, ref: Int, toleranz: Int = TOLERANZ): Int {
         val verteilung = IntArray(256)
         var n = 0
@@ -49,14 +49,14 @@ object LogoFreistellen {
         return 255
     }
 
-    // Anteil des Zeichens (0 bis 1) fuer einen Abstand d: unterhalb eines kleinen Rauschbandes (JPEG-Flimmern der Flaeche)
-    // null, oberhalb der Skala eins, dazwischen linear.
+    // Share of the mark (0 to 1) for a distance d: below a small noise band (JPEG flicker of the surface)
+    // zero, above the scale one, in between linear.
     fun tintenAnteil(d: Int, skala: Int): Double {
         val tot = maxOf(6.0, skala * 0.08)
         return ((d - tot) / (skala - tot)).coerceIn(0.0, 1.0)
     }
 
-    // Randfarbe, wenn der Rand deckend und einheitlich ist, sonst null (Verlauf, Foto, freistehendes Zeichen).
+    // Edge colour if the edge is opaque and uniform, otherwise null (gradient, photo, free-standing mark).
     fun randfarbe(px: IntArray, breite: Int, hoehe: Int): Int? {
         if (breite < 4 || hoehe < 4 || px.size < breite * hoehe) return null
         val rand = ArrayList<Int>()
@@ -64,7 +64,7 @@ object LogoFreistellen {
         for (y in 1 until hoehe - 1) { rand += px[y * breite]; rand += px[y * breite + breite - 1] }
         val deckend = rand.filter { alpha(it) > 200 }
         if (deckend.size < rand.size * RAND_DECKEND) return null
-        // Haeufigste Farbe als Bezug (Mittelwert wuerde bei zwei Farben dazwischen landen)
+        // Most frequent colour as reference (the mean would land in between with two colours)
         val bezug = deckend.groupingBy { (rot(it) shr 3 shl 10) or (gruen(it) shr 3 shl 5) or (blau(it) shr 3) }.eachCount()
             .maxByOrNull { it.value }?.key ?: return null
         val kandidaten = deckend.filter { ((rot(it) shr 3 shl 10) or (gruen(it) shr 3 shl 5) or (blau(it) shr 3)) == bezug }
@@ -77,8 +77,8 @@ object LogoFreistellen {
         return ref
     }
 
-    // Flaeche vom Bildrand aus transparent machen. Pixel im Zeichen, die nicht mit dem Rand verbunden sind, bleiben.
-    // Pixel nahe der Toleranzgrenze werden teiltransparent. Ohne einheitlichen Rand kommt das Bild unveraendert zurueck.
+    // Make the surface transparent from the image edge. Pixels within the mark that are not connected to the edge stay.
+    // Pixels near the tolerance limit become partly transparent. Without a uniform edge the image comes back unchanged.
     fun freistellen(px: IntArray, breite: Int, hoehe: Int, toleranz: Int = TOLERANZ, lochAnteil: Double = LOCH_ANTEIL): IntArray {
         val ref = randfarbe(px, breite, hoehe) ?: return px
         val n = breite * hoehe
@@ -104,8 +104,8 @@ object LogoFreistellen {
         }
         val entfernt = flaeche.count { it }
         if (entfernt > n * MAX_ENTFERNT) return px
-        // Eingeschlossene Stellen in der Flaechenfarbe, die nur Buchstabenloechern entsprechen (je hoechstens LOCH_ANTEIL des
-        // Zeichens, etwa das Innere von o, p, a), werden ebenfalls durchsichtig. Groessere Stellen bleiben (weisses Loch im Zeichen).
+        // Enclosed spots in the surface colour that only correspond to letter holes (each at most LOCH_ANTEIL of the
+        // mark, such as the inside of o, p, a) also become transparent. Larger spots stay (white hole in the mark).
         val zeichenFlaeche = n - entfernt
         val grenze = (zeichenFlaeche * lochAnteil).toInt()
         val besucht = BooleanArray(n)
@@ -126,14 +126,14 @@ object LogoFreistellen {
             }
             gebiete += gebiet.toIntArray()
         }
-        // Auch grosse Bereiche fuellen nur den Rahmen eines Umrisszeichens (Rahmen mit Strich), wenn sie zusammen mindestens
-        // 40 % der Flaeche alles Farbigen ausmachen. Ein Loch in einem vollen Zeichen ist kleiner und bleibt.
+        // Large areas also only fill the frame of an outline mark (frame with stroke) if together they make up at least
+        // 40 % of the area of everything coloured. A hole in a solid mark is smaller and stays.
         val umriss = gebiete.sumOf { it.size } >= farbigZahl * UMRISS_ANTEIL
         for (g in gebiete) if (umriss || g.size <= grenze) for (i in g) flaeche[i] = true
-        // Weiche Kante: Die Flaeche und ein Saum von zwei Pixeln um sie herum werden gegen die Randfarbe entmischt.
-        // Ein Kantenpixel aus Flaeche und Zeichen bekommt als Deckkraft seinen Zeichenanteil und die reine Zeichenfarbe
-        // (Color-to-Alpha). So bleibt die Kantenglaettung der Vorlage erhalten, und es bleibt kein heller oder grauer
-        // Rand aus der Flaechenfarbe stehen. Alles weiter innen bleibt unveraendert.
+        // Soft edge: the surface and a fringe of two pixels around it are unmixed against the edge colour.
+        // An edge pixel of surface and mark gets its mark share as opacity and the pure mark colour
+        // (color-to-alpha). This keeps the anti-aliasing of the original, and no light or grey
+        // rim from the surface colour remains. Everything further inside stays unchanged.
         val skala = tintenSkala(px, ref, toleranz)
         var nah = flaeche
         for (runde in 0 until 2) {
@@ -151,7 +151,7 @@ object LogoFreistellen {
             if (!nah[i]) continue
             val p = px[i]
             if (alpha(p) <= 200) {
-                // Durchsichtige Stellen der Vorlage: in der Flaeche ganz weg, im Saum unveraendert
+                // Transparent spots of the original: gone completely in the surface, unchanged in the fringe
                 if (flaeche[i]) aus[i] = p and 0xFFFFFF
                 continue
             }
@@ -159,7 +159,7 @@ object LogoFreistellen {
             val t = tintenAnteil(d, skala)
             if (t >= 1.0) continue
             if (t <= 0.0) { aus[i] = p and 0xFFFFFF; continue }
-            // Farbe mit dem wahren Mischanteil entmischt, Deckkraft mit dem Anteil ohne Rauschband
+            // Colour unmixed with the true mixing share, opacity with the share without the noise band
             val c = d / skala.toDouble()
             val r = (rr + (rot(p) - rr) / c).toInt().coerceIn(0, 255)
             val g = (rg + (gruen(p) - rg) / c).toInt().coerceIn(0, 255)
@@ -170,9 +170,9 @@ object LogoFreistellen {
         return aus
     }
 
-    // Fuer dunkle Flaechen: dunkle Teile eines mehrfarbigen Zeichens werden hell, helle bunte Teile bleiben (marineblauer Rahmen
-    // mit orangem Wuerfel). Ganz einfaerben wuerde die bunten Teile weiss machen. Null, wenn kein nennenswerter heller bunter
-    // Anteil (ab 4 % der deckenden Pixel) oder nichts Dunkles da ist, dann genuegt das Einfaerben des ganzen Zeichens.
+    // For dark surfaces: dark parts of a multicoloured mark become light, light coloured parts stay (navy frame
+    // with an orange cube). Colouring everything would make the coloured parts white. Null if there is no significant light coloured
+    // share (from 4 % of the opaque pixels) or nothing dark, then colouring the whole mark is enough.
     fun dunkleAufhellen(px: IntArray): IntArray? {
         fun hell(p: Int) = (0.2126 * rot(p) + 0.7152 * gruen(p) + 0.0722 * blau(p)) / 255.0
         var deckend = 0; var bunt = 0; var dunkel = 0
@@ -195,8 +195,8 @@ object LogoFreistellen {
         }
     }
 
-    // Durchsichtigen Rand abschneiden (mit etwas Luft), damit das freigestellte Zeichen den Platz ausfuellt.
-    // Gibt Pixel, Breite und Hoehe zurueck; ohne sichtbaren Inhalt das Bild unveraendert.
+    // Cut off the transparent margin (with a little air) so that the cut-out mark fills the space.
+    // Returns pixels, width and height; without visible content the image unchanged.
     fun zuschneiden(px: IntArray, breite: Int, hoehe: Int, luft: Double = 0.04): Triple<IntArray, Int, Int> {
         var x0 = breite; var y0 = hoehe; var x1 = -1; var y1 = -1
         for (y in 0 until hoehe) for (x in 0 until breite) {
@@ -215,9 +215,9 @@ object LogoFreistellen {
         return Triple(aus, nb, nh)
     }
 
-    // Logos mit eigener einfarbiger Flaeche, auf der das Zeichen klein in der Mitte sitzt (Apple: 100 Pixel, Apfel knapp die
-    // Haelfte): quadratischer Ausschnitt um das Zeichen, sodass es ZIEL_ANTEIL der Kante fuellt, fehlende Stellen in der
-    // Randfarbe. Null, wenn kein einheitlicher Rand da ist oder das Zeichen schon gross genug ist.
+    // Logos with their own single-colour surface on which the mark sits small in the middle (Apple: 100 pixels, apple just under
+    // half): square crop around the mark so that it fills ZIEL_ANTEIL of the edge, missing spots in the
+    // edge colour. Null if there is no uniform edge or the mark is already large enough.
     const val ZIEL_ANTEIL = 0.62
     private const val KLEIN_AB = 0.5
 
@@ -245,11 +245,11 @@ object LogoFreistellen {
         return Triple(aus, s, s)
     }
 
-    // Einfaches Symbol statt Foto oder Flagge (Bilder fremder Quellen wie Prognosemaerkte): fast quadratisch, keine
-    // Streifen, und hoechstens fuenf Farben decken fast alle deckenden Pixel, entweder im ganzen Bild bei durchsichtigem
-    // oder einheitlichem Rand (auch farbig wie bei Kategorie-Kacheln) oder ohne einen weich auslaufenden Saum von 12 %.
-    // Gemessen an Bildern von Polymarket und Kalshi: Symbole ab 0,92 (ohne Saum ab 0,95), Fotos hoechstens 0,75.
-    // Flaggen im Querformat fallen ueber das Seitenverhaeltnis heraus, Streifenflaggen ueber die Streifen.
+    // Simple icon instead of photo or flag (images from external sources such as prediction markets): almost square, no
+    // stripes, and at most five colours cover almost all opaque pixels, either in the whole image with a transparent
+    // or uniform edge (also coloured as with category tiles) or without a softly fading fringe of 12 %.
+    // Measured on images from Polymarket and Kalshi: icons from 0.92 (without fringe from 0.95), photos at most 0.75.
+    // Landscape flags drop out via the aspect ratio, striped flags via the stripes.
     fun einfachesSymbol(px: IntArray, breite: Int, hoehe: Int): Boolean {
         if (breite < 8 || hoehe < 8 || px.size < breite * hoehe) return false
         if (maxOf(breite, hoehe) > minOf(breite, hoehe) * 1.25) return false
@@ -263,13 +263,13 @@ object LogoFreistellen {
         val m = (minOf(breite, hoehe) * 0.12).toInt()
         val innen = ArrayList<Int>()
         for (y in m until hoehe - m) for (x in m until breite - m) innen += px[y * breite + x]
-        // Ohne Saum mit acht Farben und etwas mehr Spielraum, damit auch Kacheln mit sanftem Verlauf zaehlen
+        // Without fringe with eight colours and a little more leeway, so that tiles with a gentle gradient count too
         return farbAnteil(innen, 8, 32) >= 0.93
     }
 
-    // Flache Flagge mit einfarbigem Feld und einer mittigen Scheibe (Japan): Das Feld reicht bis an den Rand, die Scheibe
-    // ist rund (Rahmen quadratisch, Flaeche etwa pi/4 des Rahmens), sitzt in der Mitte und misst gut die Haelfte der Seite.
-    // Symbole auf Kacheln haben kleinere Zeichen oder andere Formen.
+    // Flat flag with a single-colour field and a centred disc (Japan): the field reaches the edge, the disc
+    // is round (frame square, area about pi/4 of the frame), sits in the middle and measures a good half of the side.
+    // Icons on tiles have smaller marks or other shapes.
     fun flaggeMitScheibe(px: IntArray, breite: Int, hoehe: Int): Boolean {
         val ref = randfarbe(px, breite, hoehe) ?: return false
         var x0 = breite; var y0 = hoehe; var x1 = -1; var y1 = -1; var zahl = 0
@@ -291,9 +291,9 @@ object LogoFreistellen {
         return fuellung in 0.70..0.86
     }
 
-    // Symbol aus fremder Quelle zum Umfaerben vorbereiten. Bei weich auslaufendem Rand (weder einheitlich noch durchsichtig)
-    // faellt ein Saum von 12 % weg; Grund ist dann der Rand des Inneren oder seine haeufigste Farbe. Bei durchsichtigem
-    // Rand ist der Grund null.
+    // Prepare an icon from an external source for recolouring. With a softly fading edge (neither uniform nor transparent)
+    // a fringe of 12 % is dropped; the ground is then the edge of the inner part or its most frequent colour. With a transparent
+    // edge the ground is null.
     class SymbolTeile(val px: IntArray, val breite: Int, val hoehe: Int, val grund: Int?)
 
     fun symbolTeile(px: IntArray, breite: Int, hoehe: Int): SymbolTeile {
@@ -314,13 +314,13 @@ object LogoFreistellen {
         return SymbolTeile(innen, ib, ih, grund)
     }
 
-    // Zeichen eines zweitonigen Symbols ohne Flaeche: die deckenden Pixel werden nach Helligkeit in zwei Gruppen geteilt
-    // (Otsu-Schwelle), die kleinere Gruppe ist das Zeichen (weisses Zeichen auf farbiger Kachel, auch mit Verlauf).
-    // Weiche Kante ueber ein Band zwischen den Gruppen. Weiss mit Deckkraft = Tinte, wie tinteMaske.
+    // Mark of a two-tone icon without a surface: the opaque pixels are split by brightness into two groups
+    // (Otsu threshold), the smaller group is the mark (white mark on a coloured tile, also with a gradient).
+    // Soft edge over a band between the groups. White with opacity = ink, like tinteMaske.
     fun zeichenNachHelligkeit(px: IntArray): IntArray = helligkeitsGruppen(px).first
 
-    // Maske des Zeichens und ob es die hellere Gruppe ist. Bei mehreren Farbtoenen (gelbe Flaeche, gruener Winkel, weisser
-    // Kranz) gibt es kein einzelnes Zeichen: dann ist Weiss Papier und alles Farbige Tinte, wie in tintenMatrix.
+    // Mask of the mark and whether it is the lighter group. With several hues (yellow surface, green angle, white
+    // wreath) there is no single mark: then white is paper and everything coloured is ink, as in tintenMatrix.
     private fun helligkeitsGruppen(px: IntArray): Pair<IntArray, Boolean> {
         fun hell(p: Int) = (299 * rot(p) + 587 * gruen(p) + 114 * blau(p)) / 1000
         if (mehrereFarbtoene(px)) return IntArray(px.size) { i ->
@@ -349,7 +349,7 @@ object LogoFreistellen {
         val mittelO = if (nO > 0) sO / nO.toDouble() else 255.0
         val zeichenOben = nO <= nU
         val band = maxOf(12.0, (mittelO - mittelU) * 0.25)
-        // Kante mittig zwischen beiden Gruppen (die Otsu-Schwelle liegt bei einer Luecke am Rand der unteren)
+        // Edge midway between the two groups (the Otsu threshold lies, with a gap, at the edge of the lower one)
         val mitte = (mittelU + mittelO) / 2
         return IntArray(px.size) { i ->
             val p = px[i]
@@ -359,9 +359,9 @@ object LogoFreistellen {
         } to zeichenOben
     }
 
-    // Schwarz-weiss fuer Logos mit eigener Flaeche ohne einheitlichen Rand (Verlauf, zweifarbiger Rand): Zeichen und Grund
-    // nach Helligkeitsgruppen, das Zeichen im Gegenton zum Grund. Ist das Zeichen heller, wird der Grund schwarz und das
-    // Zeichen weiss, sonst umgekehrt. Deckkraft bleibt.
+    // Black and white for logos with their own surface without a uniform edge (gradient, two-colour edge): mark and ground
+    // by brightness groups, the mark in the opposite tone to the ground. If the mark is lighter, the ground becomes black and the
+    // mark white, otherwise the reverse. Opacity stays.
     fun schwarzWeissNachHelligkeit(px: IntArray): IntArray {
         val (maske, zeichenHell) = helligkeitsGruppen(px)
         return IntArray(px.size) { i ->
@@ -371,8 +371,8 @@ object LogoFreistellen {
         }
     }
 
-    // Mindestens zwei deutlich verschiedene Farbtoene mit je mindestens 10 % der deckenden Pixel (Farbkreis in 30-Grad-
-    // Schritten, benachbarte Schritte zaehlen zusammen). Verlaeufe in einem Ton und Weiss oder Schwarz zaehlen nicht.
+    // At least two clearly different hues with at least 10 % of the opaque pixels each (colour wheel in 30-degree
+    // steps, neighbouring steps count together). Gradients in one hue and white or black do not count.
     fun mehrereFarbtoene(px: IntArray): Boolean {
         val stufen = IntArray(12)
         var n = 0
@@ -392,14 +392,14 @@ object LogoFreistellen {
         }
         if (n == 0) return false
         val stark = BooleanArray(12) { stufen[it] >= n * 0.1 }
-        // Gruppen benachbarter starker Stufen auf dem Farbkreis zaehlen
+        // Count groups of neighbouring strong steps on the colour wheel
         if (stark.all { it }) return false
         var gruppen = 0
         for (i in 0 until 12) if (stark[i] && !stark[(i + 11) % 12]) gruppen++
         return gruppen >= 2
     }
 
-    // Anteil der deckenden Pixel nahe an einer der n haeufigsten Farben (Stufen von 16 je Kanal).
+    // Share of the opaque pixels close to one of the n most frequent colours (steps of 16 per channel).
     private fun farbAnteil(px: List<Int>, n: Int = 5, nah: Int = 24): Double {
         val deckend = px.filter { alpha(it) > 200 }
         if (deckend.size < px.size * 0.04) return 0.0
@@ -412,7 +412,7 @@ object LogoFreistellen {
     private fun stufenFarbe(k: Int) =
         (0xFF shl 24) or ((((k shr 8) and 15) * 16 + 8) shl 16) or ((((k shr 4) and 15) * 16 + 8) shl 8) or ((k and 15) * 16 + 8)
 
-    // Streifenflagge: mindestens drei Viertel der Zeilen (oder Spalten) sind einfarbig, in mindestens zwei Farben.
+    // Striped flag: at least three quarters of the rows (or columns) are single-coloured, in at least two colours.
     private fun streifen(px: IntArray, breite: Int, hoehe: Int): Boolean {
         fun einfarbig(linie: List<Int>): Int? {
             val deckend = linie.filter { alpha(it) > 200 }
@@ -432,12 +432,12 @@ object LogoFreistellen {
         return false
     }
 
-    // Ist die Flaeche hell genug fuer weissen Grund (Helligkeit ab 0.6)? Sonst schwarzer Grund mit weissem Zeichen.
+    // Is the surface light enough for a white ground (brightness from 0.6)? Otherwise black ground with a white mark.
     fun grundHell(ref: Int): Boolean = (0.299 * rot(ref) + 0.587 * gruen(ref) + 0.114 * blau(ref)) / 255.0 >= 0.6
 
-    // Schwarz-weiss fuer Logos mit eigener Flaeche: was der Flaechenfarbe ref aehnelt, wird Grund, alles andere Zeichen
-    // im Gegenton. Der Anteil folgt linear dem Abstand zur Flaechenfarbe (tintenSkala), damit Kanten weich bleiben statt
-    // treppig. Deckkraft bleibt.
+    // Black and white for logos with their own surface: what resembles the surface colour ref becomes ground, everything else mark
+    // in the opposite tone. The share follows linearly the distance to the surface colour (tintenSkala), so that edges stay soft instead of
+    // jagged. Opacity stays.
     fun schwarzWeiss(px: IntArray, ref: Int, toleranz: Int = TOLERANZ): IntArray {
         val grund = if (grundHell(ref)) 255 else 0
         val zeichen = 255 - grund
@@ -450,23 +450,23 @@ object LogoFreistellen {
         }
     }
 
-    // Schwarz-weiss ohne Hintergrund: Maske des Zeichens (weiss, Deckkraft = Tinte), beim Zeichnen schwarz oder weiss
-    // eingefaerbt. Mit Flaechenfarbe grund (Logo mit eigener Flaeche) faellt alles weg, was ihr aehnelt, auch
-    // eingeschlossene Stellen wie das Innere eines o. Ohne grund wird eine freistehende Scheibe oder ein Plaettchen
-    // erkannt (plattenfarbe) und ebenso entfernt. Sonst werden weisse Stellen, die ganz vom Zeichen umschlossen sind,
-    // durchsichtig; weisse Teile am Aussenrand gehoeren zum Zeichen (weisses a mit orangem Bogen).
+    // Black and white without background: mask of the mark (white, opacity = ink), coloured black or white
+    // when drawing. With surface colour grund (logo with its own surface) everything resembling it is dropped, also
+    // enclosed spots such as the inside of an o. Without grund a free-standing disc or plate is
+    // recognised (plattenfarbe) and removed likewise. Otherwise white spots that are completely enclosed by the mark
+    // become transparent; white parts on the outer edge belong to the mark (white a with an orange arc).
     fun tinteMaske(px: IntArray, breite: Int, hoehe: Int, grund: Int?, toleranz: Int = TOLERANZ, schaelenMitGrund: Boolean = false): IntArray {
         val n = breite * hoehe
         val tinte = IntArray(n) { alpha(px[it]) }
         fun abziehen(ref: Int) {
-            // Lineare Entmischung gegen die Flaechenfarbe: Kantenpixel behalten ihren Zeichenanteil als Deckkraft
+            // Linear unmixing against the surface colour: edge pixels keep their mark share as opacity
             val skala = tintenSkala(px, ref, toleranz)
             for (i in 0 until n) tinte[i] = (tinte[i] * tintenAnteil(abstand(px[i], ref), skala)).toInt()
         }
         if (grund != null) abziehen(grund)
-        // Schichten schaelen: solange die uebrige Form ein einfarbiges Plaettchen ist (Scheibe, Rahmen, Oval), faellt es weg.
-        // Nur ohne bekannte Flaeche: Wurde die Flaeche (grund) schon abgezogen, ist der Rest das Zeichen selbst, auch wenn er
-        // wie ein Rahmen aussieht (Deutsche Bank: Rahmen mit Strich), und darf nicht weggeschaelt werden.
+        // Peel layers: as long as the remaining shape is a single-colour plate (disc, frame, oval), it is dropped.
+        // Only without a known surface: if the surface (grund) has already been subtracted, the rest is the mark itself, even if it
+        // looks like a frame (Deutsche Bank: frame with stroke), and must not be peeled away.
         var geschaelt = false
         for (runde in 0 until (if (grund == null || schaelenMitGrund) 3 else 0)) {
             val jetzt = IntArray(n) { (tinte[it].coerceIn(0, 255) shl 24) or (px[it] and 0xFFFFFF) }
@@ -475,14 +475,14 @@ object LogoFreistellen {
             if (!platte.second) {
                 val vorher = tinte.copyOf()
                 abziehen(platte.first)
-                // Bleibt eine volle Scheibe ohne Zeichen, war das Plaettchen selbst das Zeichen (Ring um weisse Mitte)
+                // If a solid disc without a mark remains, the plate itself was the mark (ring around a white centre)
                 if (vollerKlumpen(tinte, breite, hoehe)) {
                     for (i in 0 until n) tinte[i] = if (fastWeiss(px[i])) 0 else vorher[i]
                     break
                 }
                 continue
             }
-            // Das Zeichen ist ausgespart (weisse Wellen im gruenen Quadrat): Loecher werden Tinte, das Plaettchen faellt weg
+            // The mark is cut out (white waves in a green square): holes become ink, the plate is dropped
             val aussen = aussen(jetzt, breite, hoehe)
             for (i in 0 until n) tinte[i] = if (aussen[i]) 0 else (255 - 2 * tinte[i].coerceIn(0, 255)).coerceAtLeast(0)
             break
@@ -491,7 +491,7 @@ object LogoFreistellen {
             val jetzt = IntArray(n) { (tinte[it].coerceIn(0, 255) shl 24) or (px[it] and 0xFFFFFF) }
             val aussen = aussen(jetzt, breite, hoehe)
             val weiss = BooleanArray(n) { tinte[it] > 128 && fastWeiss(px[it]) }
-            // Weisse Gebiete einzeln ablaufen; beruehrt keines seiner Pixel das Aeussere oder den Bildrand, ist es ein Loch
+            // Walk white areas one by one; if none of its pixels touches the exterior or the image edge, it is a hole
             val gesehen = BooleanArray(n)
             val stapel = IntArray(n)
             val gebiet = ArrayList<Int>()
@@ -512,8 +512,8 @@ object LogoFreistellen {
                 }
                 if (!offen) for (i in gebiet) tinte[i] = 0
             }
-            // Bleibt eine volle, kompakte Scheibe ohne Loecher (mehrfarbige Muenze mit weissem Zeichen bis an den Rand),
-            // ist das Weisse das Zeichen und wird ausgespart
+            // If a solid, compact disc without holes remains (multicoloured coin with a white mark up to the edge),
+            // the white is the mark and is cut out
             if (vollerKlumpen(tinte, breite, hoehe)) {
                 val weissZahl = (0 until n).count { tinte[it] > 128 && fastWeiss(px[it]) }
                 if (weissZahl >= (0 until n).count { tinte[it] > 128 } * 0.05) for (i in 0 until n) if (fastWeiss(px[i])) tinte[i] = 0
@@ -523,9 +523,9 @@ object LogoFreistellen {
         return IntArray(n) { (tinte[it].coerceIn(0, 255) shl 24) or 0xFFFFFF }
     }
 
-    // Kleine Tintenreste nach dem Abschaelen (Lichtsaum, Kantenpunkte) unter 0,4 % der Zeichenflaeche entfernen.
+    // Remove small ink remnants after peeling (light fringe, edge dots) below 0.4 % of the drawing area.
 
-    // Eine Form aus einem Stueck, kompakt wie Kreis oder Quadrat, ohne nennenswerte Loecher.
+    // A shape in one piece, compact like a circle or square, without significant holes.
     private fun vollerKlumpen(tinte: IntArray, breite: Int, hoehe: Int): Boolean {
         val n = breite * hoehe
         val jetzt = IntArray(n) { tinte[it].coerceIn(0, 255) shl 24 }
@@ -565,7 +565,7 @@ object LogoFreistellen {
         }
     }
 
-    // Zahl der zusammenhaengenden Stuecke ausserhalb des Aeusseren (ohne Krumen bis mindestens Pixel).
+    // Number of connected pieces outside the exterior (without crumbs up to mindestens pixels).
     private fun teile(aussen: BooleanArray, breite: Int, hoehe: Int, mindestens: Int): Int {
         val n = breite * hoehe
         val gesehen = BooleanArray(n)
@@ -595,7 +595,7 @@ object LogoFreistellen {
         return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0 >= 0.8 && (mx - mn) <= 0.25 * mx
     }
 
-    // Durchsichtiges Aeusseres: vom Bildrand aus ueber alle kaum deckenden Pixel erreichbar.
+    // Transparent exterior: reachable from the image edge across all barely opaque pixels.
     private fun aussen(px: IntArray, breite: Int, hoehe: Int): BooleanArray {
         val n = breite * hoehe
         val aussen = BooleanArray(n)
@@ -611,18 +611,18 @@ object LogoFreistellen {
         return aussen
     }
 
-    // Farbe einer freistehenden Scheibe oder eines Plaettchens: die Form fuellt ihren Rahmen weitgehend (ab 72 %, eine
-    // Scheibe hat 79 %), ihr Aussenrand ist einfarbig, und es bleibt genug Zeichen in anderer Farbe uebrig. Sonst null
-    // (die Form selbst ist das Zeichen).
+    // Colour of a free-standing disc or plate: the shape fills its frame to a large extent (from 72 %, a
+    // disc has 79 %), its outer edge is single-coloured, and enough mark in a different colour remains. Otherwise null
+    // (the shape itself is the mark).
     fun plattenfarbe(px: IntArray, breite: Int, hoehe: Int, toleranz: Int = TOLERANZ): Int? = platte(px, breite, hoehe, toleranz)?.first
 
-    // Plaettchenfarbe und ob das Zeichen nur aus Loechern im Plaettchen besteht (dann umkehren statt abziehen).
+    // Plate colour and whether the mark consists only of holes in the plate (then invert instead of subtract).
     private fun platte(px: IntArray, breite: Int, hoehe: Int, toleranz: Int): Pair<Int, Boolean>? {
         val n = breite * hoehe
         if (n == 0 || px.size < n) return null
         val aussen = aussen(px, breite, hoehe)
         var x0 = breite; var y0 = hoehe; var x1 = -1; var y1 = -1; var deckend = 0
-        // Aeusserster Ring ist kantengeglaettet (Mischfarbe); die Randfarbe kommt aus dem Ring direkt dahinter
+        // Outermost ring is anti-aliased (mixed colour); the edge colour comes from the ring directly behind it
         val ring1 = BooleanArray(n)
         var innen = 0
         for (i in 0 until n) {
@@ -641,8 +641,8 @@ object LogoFreistellen {
         }
         if (deckend == 0 || rand.isEmpty()) return null
         val rahmen = (x1 - x0 + 1) * (y1 - y0 + 1)
-        // Loecher im Plaettchen zaehlen zur Form. Ein Plaettchen ist gross, ein Stueck und kompakt (Kreis, Quadrat),
-        // Schrift und Glyphen sind gezackt oder zerfallen in Teile.
+        // Holes in the plate count towards the shape. A plate is large, in one piece and compact (circle, square),
+        // lettering and glyphs are jagged or break into parts.
         if (innen < rahmen * 0.62 || innen < n * 0.25) return null
         val umfang = ring1.count { it }
         if (4 * Math.PI * innen / (umfang.toDouble() * umfang) < 0.7) return null
@@ -658,9 +658,9 @@ object LogoFreistellen {
             if (aussen[i]) continue
             if (alpha(px[i]) <= 128) loecher++ else if (abstand(px[i], ref) > toleranz) anders++
         }
-        // Mehr Loecher als Andersfarbiges: das Zeichen ist ausgespart (der Saum um die Loecher zaehlt sonst als anders)
+        // More holes than differently coloured: the mark is cut out (the fringe around the holes otherwise counts as different)
         if (loecher >= (deckend + loecher) * 0.02 && loecher >= anders) {
-            // Ein einziges rundes Loch ist kein ausgespartes Zeichen, sondern die Mitte eines Rings (Ring ist das Zeichen)
+            // A single round hole is not a cut-out mark but the centre of a ring (the ring is the mark)
             val loch = IntArray(n) { if (!aussen[it] && alpha(px[it]) <= 128) 255 else 0 }
             if (vollerKlumpen(loch, breite, hoehe)) return null
             return ref to true
@@ -669,7 +669,7 @@ object LogoFreistellen {
         return null
     }
 
-    // Auf hoechstens n mal n verkleinert (Mittel je Block, Seitenverhaeltnis bleibt), fuer die Analyse und kleine Anzeigen.
+    // Shrunk to at most n by n (mean per block, aspect ratio stays), for the analysis and small displays.
     fun verkleinern(px: IntArray, breite: Int, hoehe: Int, n: Int): Triple<IntArray, Int, Int> {
         if (breite <= n && hoehe <= n) return Triple(px, breite, hoehe)
         val f = maxOf(breite, hoehe).toDouble() / n
@@ -683,7 +683,7 @@ object LogoFreistellen {
             for (yy in y0 until y1) for (xx in x0 until x1) {
                 val p = px[yy * breite + xx]
                 val pa = alpha(p)
-                // nach Deckkraft gewichtet, damit durchsichtige Pixel die Farbe nicht verfaelschen
+                // weighted by opacity so that transparent pixels do not distort the colour
                 a += pa; r += rot(p) * pa; g += gruen(p) * pa; b += blau(p) * pa; c++
             }
             aus[y * nb + x] = if (a == 0) 0 else ((a / c) shl 24) or ((r / a) shl 16) or ((g / a) shl 8) or (b / a)

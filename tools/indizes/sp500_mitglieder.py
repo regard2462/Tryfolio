@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Baut assets/indizes/sp500_mitglieder.json: Mitglieder des S&P 500 seit 1996 je Kuerzel mit Aufnahme- und
-Austrittstag, dazu fuer die heutigen Mitglieder der erste Aufnahmetag (auch vor 1996 und unter frueherem Kuerzel).
+"""Builds assets/indizes/sp500_mitglieder.json: members of the S&P 500 since 1996 per ticker with entry and
+exit day, plus for today's members the first entry day (also before 1996 and under an earlier ticker).
 
-Quelle: https://github.com/fja05680/sp500 (MIT License, Copyright (c) 2019-2020 Farrell J. Aultman)
-  sp500_ticker_start_end.csv  ticker,start_date,end_date (Kuerzel wie am jeweiligen Tag; end_date ist der erste Tag
-                              ausserhalb des Index, leer bei heutigen Mitgliedern)
-  sp500.csv                   heutige Mitglieder mit Spalte "Date added"
-  LICENSE                     wird geprueft und der Hinweis in die Datei uebernommen
+Source: https://github.com/fja05680/sp500 (MIT License, Copyright (c) 2019-2020 Farrell J. Aultman)
+  sp500_ticker_start_end.csv  ticker,start_date,end_date (tickers as on the respective day; end_date is the first day
+                              outside the index, empty for today's members)
+  sp500.csv                   today's members with column "Date added"
+  LICENSE                     is checked and the notice taken into the file
 
-Ausgabe (Tage seit 1970-01-01):
-  stand       juengster Aenderungstag in der Liste
-  a           [Kuerzel, ab] oder [Kuerzel, ab, bis]; im Index ab <= Tag < bis
-  seit        heutige Mitglieder: erster Aufnahmetag laut Liste der heutigen Mitglieder
-Aufruf: python -I sp500_mitglieder.py <ziel.json>
-Antwortet die Quelle mit 403 oder 429, bricht das Werkzeug ohne Wiederholung ab.
+Output (days since 1970-01-01):
+  stand       latest change day in the list
+  a           [ticker, from] or [ticker, from, until]; in the index from <= day < until
+  seit        today's members: first entry day according to the list of today's members
+Invocation: python -I sp500_mitglieder.py <ziel.json>
+If the source responds with 403 or 429, the tool aborts without retry.
 """
 import csv
 import datetime
@@ -54,7 +54,7 @@ def main():
     lizenz = holen("LICENSE")
     if not lizenz.startswith("MIT License") or "Farrell J. Aultman" not in lizenz:
         sys.exit("Lizenz hat sich geaendert, bitte pruefen")
-    # Erlaubnis- und Haftungstext der MIT-Lizenz ab "Permission", als ein Absatz je Leerzeile
+    # Permission and liability text of the MIT license from "Permission" on, as one paragraph per blank line
     erlaubnis = lizenz[lizenz.index("Permission"):].strip()
     absaetze = [" ".join(a.split()) for a in erlaubnis.split(chr(10) + chr(10))]
 
@@ -67,7 +67,7 @@ def main():
             sys.exit(f"Zeile unlesbar: {r}")
         abschnitte.append([k, ab] + ([bis] if bis is not None else []))
     abschnitte.sort(key=lambda a: (a[0], a[1]))
-    # Je Kuerzel ueberschneiden sich die Abschnitte nicht
+    # Per ticker the sections do not overlap
     for x, y in zip(abschnitte, abschnitte[1:]):
         if x[0] == y[0] and (len(x) < 3 or x[2] > y[1]):
             sys.exit(f"Abschnitte ueberschneiden sich: {x} {y}")

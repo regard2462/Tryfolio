@@ -1,14 +1,14 @@
 package app.tryfolio.engine
 
-// Dreibuchstabige Monatskuerzel fuer das Datumsfeld (Ereignisse): in jeder Sprache gleich lang, damit das Feld immer passt.
+// Three-letter month abbreviations for the date field (events): same length in every language, so the field always fits.
 object DatumKuerzel {
 
     private val DE = listOf("JAN", "FEB", "MÄR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ")
     private val EN = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
-    // Alle zwoelf Kuerzel in der Reihenfolge der Monate.
+    // All twelve abbreviations in the order of the months.
     fun alle(deutsch: Boolean): List<String> = if (deutsch) DE else EN
 
-    // monat 1 bis 12.
+    // monat 1 to 12.
     fun monat(monat: Int, deutsch: Boolean): String = alle(deutsch)[(monat - 1).coerceIn(0, 11)]
 }

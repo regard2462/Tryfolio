@@ -5,9 +5,9 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 
-// Ziffern mit Tausendertrenner anzeigen, im Feld steht weiter nur die Ziffernfolge ("10000" erscheint als "10.000").
+// Show digits with a thousands separator, the field still holds only the digit string ("10000" appears as "10.000").
 
-// Ziffernfolge mit trenner vor jeder Dreiergruppe von rechts
+// Digit string with trenner before every group of three from the right
 internal fun tausenderGruppiert(ziffern: String, trenner: Char): String {
     val n = ziffern.length
     val sb = StringBuilder(n + n / 3)
@@ -18,7 +18,7 @@ internal fun tausenderGruppiert(ziffern: String, trenner: Char): String {
     return sb.toString()
 }
 
-// Cursorstellen zwischen Ziffernfolge und gruppierter Anzeige
+// Cursor positions between digit string and grouped display
 internal class TausenderAbbildung(private val n: Int, private val angezeigt: String, private val trenner: Char) : OffsetMapping {
     override fun originalToTransformed(offset: Int): Int {
         val o = offset.coerceIn(0, n)
@@ -41,5 +41,5 @@ internal class TausenderTransformation(private val trenner: Char) : VisualTransf
     }
 }
 
-// Trenner der gewaehlten Sprache, wie ihn Fmt.num setzt
+// Separator of the selected language, as Fmt.num sets it
 internal fun tausenderTrenner(): Char = Fmt.num(1000.0, 0).first { !it.isDigit() }

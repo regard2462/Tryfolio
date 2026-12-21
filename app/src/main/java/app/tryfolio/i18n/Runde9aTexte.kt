@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 9, Teil a (Wertpapierseite: Derivate und Hintergrund, Copytrading). Ein Schlüssel je Text,
-// Platzhalter {0}, {1}, {2}; der Test vergleicht beide Sprachen.
+// Texts of the corrections from round 9, part a (security page: derivatives and background, copytrading). One key per text,
+// placeholders {0}, {1}, {2}; the test compares both languages.
 internal object Runde9aTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -16,7 +16,7 @@ internal object Runde9aTexte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Hinweis unter dem Verlauf einer Person des Kongresses: wie viele der gemeldeten Geschäfte im Verlauf stehen
+    // Note below the history of a member of Congress: how many of the reported transactions are in the history
     fun pvNote(deutsch: Boolean, gesamt: Int, imVerlauf: Int, ohneKurs: Int, ohneBestand: Int, unstimmig: Int = 0): String =
         text(deutsch, "pv.a", gesamt.toString(), imVerlauf.toString()) +
             (if (ohneKurs > 0) " " + text(deutsch, if (ohneKurs == 1) "pv.kurs1" else "pv.kurs", ohneKurs.toString()) else "") +

@@ -15,12 +15,12 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Agent I (09.12.2026): Versionsstaende (Nr. 31) und Ersatz ueber die Branche im Crash-Test.
+// Agent I (09.12.2026): version states (no. 31) and substitute via the sector in the crash test.
 class Fassung0912AgentITest {
 
     private fun f(wert: Double) = String.format(java.util.Locale.GERMANY, "%.2f", wert)
 
-    // ---------------------------------------------------------------- Versionsstaende
+    // ---------------------------------------------------------------- version states
 
     @Test fun einStandJeTagUndGrenze() {
         var l = emptyList<Stand>()
@@ -36,9 +36,9 @@ class Fassung0912AgentITest {
     @Test fun rueckblickNimmtDenNaechstenZuDreissigTagen() {
         val l = listOf(Stand(100, 1.0), Stand(110, 1.5), Stand(128, 1.9), Stand(139, 2.0))
         val r = Versionsstaende.rueckblick(l, 140)
-        // 140-110 = 30 Tage
+        // 140-110 = 30 days
         assertEquals(110L, r?.tag)
-        // zu junge und zu alte Staende zaehlen nicht
+        // too recent and too old states do not count
         assertNull(Versionsstaende.rueckblick(listOf(Stand(139, 2.0), Stand(50, 1.0)), 140))
     }
 
@@ -57,7 +57,7 @@ class Fassung0912AgentITest {
         assertEquals("2,10", r?.von)
         assertEquals("1,80", r?.auf)
         assertNull(Versionsstaende.revision(listOf(Stand(10, 2.1), Stand(20, 2.1)), 31, ::f))
-        // Nur Rundungsunterschied: keine Revision
+        // Only a rounding difference: no revision
         assertNull(Versionsstaende.revision(listOf(Stand(10, 2.101), Stand(20, 2.102)), 31, ::f))
     }
 
@@ -71,7 +71,7 @@ class Fassung0912AgentITest {
         assertEquals(m.keys, z.keys)
         assertEquals(listOf(1L, 2L), z.getValue("a:b").map { it.tag })
         assertEquals(-3.25, z.getValue("a:b")[1].wert, 0.0)
-        // kaputte Zeilen werden uebergangen
+        // broken lines are skipped
         assertEquals(1, Versionsstaende.dekodieren("kaputt\nk\t1:2.0,xx,3:\n").size)
     }
 
@@ -81,7 +81,7 @@ class Fassung0912AgentITest {
         assertEquals(Versionsstaende.MAX_SCHLUESSEL, b.size)
         assertFalse("k0" in b)
         assertTrue("k${Versionsstaende.MAX_SCHLUESSEL + 49}" in b)
-        // zu alte Staende fallen einzeln weg
+        // too old states drop out individually
         assertTrue(Versionsstaende.begrenzen(mapOf("alt" to listOf(Stand(1, 1.0))), 1000).isEmpty())
     }
 
@@ -96,7 +96,7 @@ class Fassung0912AgentITest {
             val neu = VersionsSpeicher(datei)
             assertEquals(listOf(500L, 520L), neu.staende("pm:x").map { it.tag })
             assertEquals(0.42, neu.staende("pm:x")[0].wert, 0.0)
-            // ohne Datei bleibt es im Speicher
+            // without a file it stays in memory
             val mem = VersionsSpeicher(null)
             assertTrue(mem.aufnehmen("k", 1, 1.0))
             assertEquals(1, mem.staende("k").size)
@@ -111,11 +111,11 @@ class Fassung0912AgentITest {
         assertEquals("revidiert von 2,1 % auf 1,8 %", Versionen0912Texte.text(true, "revidiert", "2,1 %", "1,8 %"))
     }
 
-    // ---------------------------------------------------------------- Krisen-Ersatz
+    // ---------------------------------------------------------------- crisis substitute
 
     private fun ms(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d).atTime(23, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
 
-    // Reihe mit festem Wert am Beginn (a) und Ende (b) des Fensters, taeglich dazwischen, von start bis ende
+    // Series with a fixed value at the start (a) and end (b) of the window, daily in between, from start to end
     private fun reihe(start: Long, ende: Long, von: Double, bis: Double): List<Candle> {
         val tag = 86_400_000L
         val n = ((ende - start) / tag).toInt()
@@ -152,13 +152,13 @@ class Fassung0912AgentITest {
     }
 
     @Test fun ohneAbdeckungFaelltDieBrancheAufBetaZurueck() {
-        // Der Sektor-ETF beginnt erst 2015: die Dotcom-Krise deckt er nicht ab
+        // The sector ETF only starts in 2015: it does not cover the dot-com crisis
         val etf = reihe(ms(2015, 10, 8), ms(2025, 1, 1), 100.0, 200.0)
         val b = KrisenErsatz.bewegung("NEU", dotcom, mapOf("XLRE" to etf), emptyMap(), "XLRE", -0.5, 2.0)
         assertEquals(KrisenErsatz.Art.BETA, b.art)
-        // Beta 2 auf minus 50 Prozent: 0,5 hoch 2 minus 1
+        // Beta 2 on minus 50 percent: 0.5 to the power of 2 minus 1
         assertEquals(-0.75, b.bewegung, 1e-9)
-        // ohne Zuordnung ebenso
+        // likewise without assignment
         assertEquals(KrisenErsatz.Art.BETA, KrisenErsatz.bewegung("NEU", dotcom, emptyMap(), emptyMap(), null, -0.5, 1.0).art)
     }
 
@@ -172,7 +172,7 @@ class Fassung0912AgentITest {
         val voll = reihe(ms(1999, 1, 1), ms(2026, 1, 1), 1.0, 2.0)
         assertFalse(KrisenErsatz.hatLuecke("A", mapOf("A" to voll), emptyMap()))
         assertTrue(KrisenErsatz.hatLuecke("B", mapOf("B" to reihe(ms(2021, 1, 1), ms(2026, 1, 1), 1.0, 2.0)), emptyMap()))
-        // Die fruehe Reihe deckt die alten Krisen, die Tagesreihe die neuen
+        // The early series covers the old crises, the daily series the new ones
         assertFalse(KrisenErsatz.hatLuecke("C", mapOf("C" to reihe(ms(2016, 1, 1), ms(2026, 1, 1), 1.0, 2.0)), mapOf("C" to reihe(ms(1999, 1, 1), ms(2017, 1, 1), 1.0, 2.0))))
     }
 

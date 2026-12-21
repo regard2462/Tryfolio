@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 26: Zeitraum und Basis neben den Zahlen, Klartext statt Kuerzel, Namen und Rollen einheitlich, Glossar vollstaendig.
+// round 26: period and basis next to the figures, plain text instead of abbreviations, names and roles consistent, glossary complete.
 class Fassung081R26BerichtBasisTest {
 
     private fun jahr(ende: String, f: Double) = Qualitaet.Jahr(
@@ -39,7 +39,7 @@ class Fassung081R26BerichtBasisTest {
             assertTrue(t.any { it.startsWith(ExportTexte.text(de, "bilanz.zeitraum", listOf(ExportFormat.iso("2026-01-31", de))).take(30)) })
             assertTrue(t.any { it.contains(ExportFormat.iso("2026-01-31", de)) && it.length > 40 })
         }
-        // Basis neben der Zahl
+        // basis next to the number
         assertTrue(ExportTexte.text(true, "urteil.marge").contains("Median"))
         assertTrue(ExportTexte.text(true, "an.abstand").contains("Kurs"))
         assertTrue(ExportTexte.text(false, "urteil.marge").contains("median"))

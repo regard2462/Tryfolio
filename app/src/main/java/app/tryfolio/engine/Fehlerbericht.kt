@@ -6,12 +6,12 @@ import app.tryfolio.market.Aktualisierung
 import app.tryfolio.market.Quellen
 import app.tryfolio.plattform.Plattform
 
-// Fehlerbericht: ein Text, den die Person an eine Fehlermeldung haengen kann. Er entsteht nur auf dem Geraet und nur beim
-// Oeffnen der Seite, nichts wird gesendet. Inhalt: Version und Umgebung (feste Angaben der Plattform), Stand der Datenquellen
-// (an oder aus, letzte Antwort, letzter Fehler) und das Fehlerprotokoll. Nie darin: Depot, Betraege, Positionen, Namen,
-// Adressen, Schluessel, Pfade mit Benutzernamen. Der Bericht ist englisch, damit er sich ueberall lesen laesst.
+// Error report: a text the person can attach to a bug report. It is created only on the device and only when
+// the page is opened, nothing is sent. Contents: version and environment (fixed platform details), state of the data sources
+// (on or off, last response, last error) and the error log. Never in it: portfolio, amounts, positions, names,
+// addresses, keys, paths with user names. The report is in English so that it can be read everywhere.
 object Fehlerbericht {
-    // Feste Angaben der Plattform (Build, System, Geraet), von Android und Desktop beim Start gesetzt
+    // fixed platform details (build, system, device), set by Android and desktop at start
     @Volatile var umgebung: () -> List<Pair<String, String>> = { emptyList() }
 
     class Quellenzeile(val name: String, val status: String, val antwort: Long, val fehler: Long, val fehlerArt: String, val code: Int)
@@ -24,7 +24,7 @@ object Fehlerbericht {
         val geheimnisse: List<String> = emptyList(),
     )
 
-    // 2026-11-30 12:00:00 (UTC), ohne Zeitzonenklassen
+    // 2026-11-30 12:00:00 (UTC), without time zone classes
     fun zeit(ms: Long): String {
         if (ms <= 0) return "none"
         val tag = java.time.LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L))
@@ -33,7 +33,7 @@ object Fehlerbericht {
         return "${tag.year}-${z(tag.monthValue.toLong())}-${z(tag.dayOfMonth.toLong())} ${z(s / 3600)}:${z(s / 60 % 60)}:${z(s % 60)}"
     }
 
-    // Fehlerart englisch (die Namen der Zaehler sind deutsch)
+    // error type in English (the names of the counters are German)
     fun art(name: String?): String = when (name) {
         "LEER" -> "empty"
         "FORM" -> "format"
@@ -46,7 +46,7 @@ object Fehlerbericht {
         else -> name.lowercase()
     }
 
-    // Zustand wie auf der Seite Datenquellen, als englischer Kurztext
+    // state as on the data sources page, as a short English text
     fun statusText(z: Quellenrang.Zustand): String = when (z) {
         Quellenrang.Zustand.AusNutzer -> "off (by user)"
         Quellenrang.Zustand.AusBuendel -> "off (disabled)"
@@ -58,7 +58,7 @@ object Fehlerbericht {
 
     fun dateiname(jetzt: Long): String = "tryfolio-error-report-" + zeit(jetzt).substringBefore(' ') + ".txt"
 
-    // Werte aus der Plattform: nur druckbare Zeichen, begrenzte Laenge
+    // values from the platform: printable characters only, limited length
     private fun sauber(s: String) = s.filter { it >= ' ' && it != '\u007f' }.trim().take(80)
 
     fun bauen(e: Eingabe): String {
@@ -76,7 +76,7 @@ object Fehlerbericht {
         b.append("\nLog (").append(e.eintraege.size).append(if (e.eintraege.size == 1) " entry)\n" else " entries)\n")
         if (e.eintraege.isEmpty()) b.append("No errors logged.\n")
         for (x in e.eintraege) {
-            // Zweite Schwaerzung mit den gespeicherten Zugaengen, falls der Eintrag aelter ist als der Zugang
+            // second redaction with the stored credentials, in case the entry is older than the credential
             val zeilen = Schwaerzung.anwenden(x.meldung, e.geheimnisse).lines()
             b.append(zeit(x.zeit)).append("  ").append(x.bereich).append("  ").append(zeilen.first())
             if (x.anzahl > 1) b.append("  (x").append(x.anzahl).append(", first ").append(zeit(x.erst)).append(')')
@@ -86,8 +86,8 @@ object Fehlerbericht {
         return b.toString()
     }
 
-    // Der Bericht dieses Geraets. anzeige: Bildschirmangaben der Oberflaeche (Groesse, Dichte, Schriftfaktor).
-    // depotNamen: Namen der Depots der Person, sie werden geschwaerzt, falls sie irgendwo im Text auftauchen.
+    // The report of this device. anzeige: screen details of the UI (size, density, font scale).
+    // depotNamen: names of the person's portfolios, they are redacted if they appear anywhere in the text.
     fun aktuell(einstellungen: Settings, anzeige: String, depotNamen: List<String>, jetzt: Long = Uhr.jetzt()): String =
         bauen(eingabe(einstellungen, anzeige, depotNamen, jetzt))
 

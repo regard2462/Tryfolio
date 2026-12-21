@@ -9,8 +9,8 @@ import app.tryfolio.market.Symbols
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Laender eines Fonds fuer die Durchschau auf seiner Seite, ohne Abruf: Verteilung des abgebildeten Index aus dem Buendel
-// (wie im Globus und im Depot-Check), sonst der Sitz der genannten Positionen aus dem Katalog. null ohne beides.
+// Countries of a fund for the look-through on its page, without a fetch: distribution of the tracked index from the bundle
+// (as in the globe and in the portfolio check), otherwise the domicile of the named positions from the catalog. null without both.
 suspend fun AppState.etfLaenderDurchschau(symbol: String, positionen: List<Durchschau.Position>): EtfStreuung.Laender? {
     val daten = withContext(Dispatchers.Default) { EtfLaender.lesen(Daten.text("globus/etf-laender.json")) }
     val katalog = withContext(Dispatchers.IO) { Catalog.get() }
@@ -21,8 +21,8 @@ suspend fun AppState.etfLaenderDurchschau(symbol: String, positionen: List<Durch
     return EtfStreuung.laenderAusPositionen(positionen) { s -> EtfStreuung.sitz(s, sitz[s]) }
 }
 
-// Landrisiko-Punkte der genannten Laender. Die Fakten kommen aus dem Sammelabruf, den Aktienfinder und Abhaengigkeiten
-// schon nutzen (ein halber Tag gueltig, fuer alle Laender zusammen); leer, solange er nichts liefert.
+// Country risk points of the named countries. The facts come from the batch fetch that stock finder and dependencies
+// already use (valid for half a day, for all countries together); empty as long as it delivers nothing.
 suspend fun AppState.etfLandPunkte(laender: List<String>): Map<String, Double> {
     finderLandRisiko()
     return laender.mapNotNull { a2 -> finderLandPunkte(a2)?.let { a2 to it } }.toMap()

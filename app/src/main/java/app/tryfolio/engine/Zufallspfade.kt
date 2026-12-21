@@ -4,30 +4,30 @@ import app.tryfolio.data.Candle
 import kotlin.math.max
 import kotlin.math.min
 
-// Zufallspfade (0.78): neue Kursverlaeufe aus den echten Handelstagen eines Zeitraums. Jeder Tag ist ein Baustein aus
-// Eroeffnung, Hoch, Tief und Schluss im Verhaeltnis zum Schluss des Vortags; gezogen wird immer der ganze Tag, damit
-// Regeln auf Eroeffnung, Hoch und Tief weiter rechnen. Die Kerzen vor dem Zeitraum bleiben echt (die Indikatoren
-// schwingen daran ein), die Zeitpunkte bleiben die echten. Alles mit festem Startwert wiederholbar.
+// Random paths (0.78): new price histories from the real trading days of a period. Each day is a building block of
+// open, high, low and close relative to the previous day's close; the whole day is always drawn, so that
+// rules on open, high and low still compute. The candles before the period stay real (the indicators
+// settle in on them), the timestamps stay the real ones. Everything reproducible with a fixed seed.
 object Zufallspfade {
 
-    // EINFACH: jeder Tag einzeln mit Zuruecklegen gezogen. BLOCK: stationaere Blockziehung, die Blocklaenge ist
-    // geometrisch verteilt. UMKEHR: die Tage bleiben in ihrer Folge, abschnittsweise sind Steigen und Fallen vertauscht.
+    // EINFACH: each day drawn individually with replacement. BLOCK: stationary block bootstrap, the block length is
+    // geometrically distributed. UMKEHR: the days stay in their order, rising and falling are swapped section by section.
     enum class Verfahren { EINFACH, BLOCK, UMKEHR }
 
-    // Mittlere Blocklaengen der Blockziehung in Handelstagen; die Pfade verteilen sich gleichmaessig darauf.
+    // Mean block lengths of the block bootstrap in trading days; the paths are spread evenly across them.
     val BLOCKLAENGEN = listOf(10, 20, 60, 120)
 
-    // Mittlere Laenge eines Abschnitts gleicher Richtung bei der Trendumkehr: je Tag wechselt die Richtung mit
-    // Wahrscheinlichkeit 1 durch diesen Wert, der erste Abschnitt beginnt mit gleicher Chance gedreht oder echt.
+    // Mean length of a section of the same direction in the trend reversal: each day the direction changes with
+    // probability 1 divided by this value, the first section starts flipped or real with equal chance.
     const val UMKEHR_BLOCK = 60
 
-    // Ab dieser Quote der Pfade gilt ein Vorsprung vor Kaufen und Halten als gehalten.
+    // From this quota of paths on, a lead over buy and hold counts as held.
     const val HAELT_AB = 0.5
 
     private const val MIN_TAGE = 250
 
-    // Tage start bis bis (ausschliesslich) im Verhaeltnis zum Schluss des Vortags. Fehlende Eroeffnung, Hoch oder Tief
-    // ersetzt der Schluss; Hoch und Tief umschliessen immer Eroeffnung und Schluss.
+    // Days start to bis (exclusive) relative to the previous day's close. A missing open, high or low
+    // is replaced by the close; high and low always enclose open and close.
     class Bausteine(val kerzen: List<Candle>, val start: Int, val bis: Int) {
         val tage = bis - start
         val schluss = DoubleArray(tage)
@@ -51,11 +51,11 @@ object Zufallspfade {
         }
     }
 
-    // Gezogene Tage eines Pfads: quelle[j] ist der Baustein fuer Tag j, gedreht[j] ob er gespiegelt wird. Bei Taktik
-    // gilt derselbe Zug fuer alle Reihen (gehandelter Wert, Signalwert, Ausweichwert), der Zusammenhang bleibt erhalten.
+    // Drawn days of a path: quelle[j] is the building block for day j, gedreht[j] whether it is mirrored. For Taktik
+    // the same draw applies to all series (traded security, signal security, alternative security), the relationship is preserved.
     class Zug(val quelle: IntArray, val gedreht: BooleanArray)
 
-    // Zufallszug fuer m Tage. Verbrauch des Zufallsstroms wie bisher: erst (bei UMKEHR) die Startrichtung, dann je Tag.
+    // Random draw for m days. Consumption of the random stream as before: first (for UMKEHR) the start direction, then per day.
     fun zug(m: Int, verfahren: Verfahren, rng: PortfolioTools.Rng, block: Int = UMKEHR_BLOCK): Zug {
         val wechsel = 1.0 / max(block, 1)
         val quelle = IntArray(m)
@@ -77,8 +77,8 @@ object Zufallspfade {
         return Zug(quelle, gedreht)
     }
 
-    // Pfad aus einem Zug: echte Kerzen bis start, danach neu zusammengesetzt. Bei der Umkehr wird ein Tag im
-    // Logarithmus gespiegelt: aus dem Faktor f wird 1 / f, Hoch und Tief tauschen.
+    // Path from a draw: real candles up to start, reassembled after that. In the reversal a day is mirrored in the
+    // logarithm: factor f becomes 1 / f, high and low swap.
     fun pfad(b: Bausteine, z: Zug): List<Candle> {
         val aus = ArrayList<Candle>(b.bis)
         for (i in 0 until b.start) aus.add(b.kerzen[i])
@@ -107,19 +107,19 @@ object Zufallspfade {
         return aus
     }
 
-    // Ein Pfad: echte Kerzen bis start, danach neu zusammengesetzt. block: mittlere Blocklaenge (BLOCK) oder mittlere
-    // Laenge eines Abschnitts gleicher Richtung (UMKEHR); bei EINFACH ohne Bedeutung.
+    // A path: real candles up to start, reassembled after that. block: mean block length (BLOCK) or mean
+    // length of a section of the same direction (UMKEHR); without meaning for EINFACH.
     fun pfad(b: Bausteine, verfahren: Verfahren, rng: PortfolioTools.Rng, block: Int = UMKEHR_BLOCK): List<Candle> =
         pfad(b, zug(b.tage, verfahren, rng, block))
 
     private fun zug(rng: PortfolioTools.Rng, m: Int): Int = (rng.nextDouble() * m).toInt().coerceIn(0, m - 1)
 
-    // Ergebnis eines Verfahrens. rendite und rueckgang: Rendite pro Jahr und groesster Rueckgang der Regel je Pfad,
-    // aufsteigend. mindestens: Anteil der Pfade mit mindestens der echten Rendite. hoechstens: Anteil mit hoechstens
-    // dem echten Rueckgang. beides: beides auf demselben Pfad. lageRendite: Anteil der Pfade unter der echten Rendite,
-    // lageRueckgang: Anteil mit groesserem Rueckgang als echt. schlaegtRendite und schlaegtRueckgang: Anteil der
-    // Pfade, auf denen die Regel mehr Rendite bzw. einen kleineren Rueckgang hatte als Kaufen und Halten auf
-    // demselben Pfad.
+    // Result of a method. rendite and rueckgang: return per year and largest drawdown of the rule per path,
+    // ascending. mindestens: share of paths with at least the real return. hoechstens: share with at most
+    // the real drawdown. beides: both on the same path. lageRendite: share of paths below the real return,
+    // lageRueckgang: share with a larger drawdown than real. schlaegtRendite and schlaegtRueckgang: share of the
+    // paths on which the rule had more return or a smaller drawdown than buy and hold on the
+    // same path.
     class Auswertung(
         val verfahren: Verfahren,
         val pfade: Int,
@@ -134,7 +134,7 @@ object Zufallspfade {
         val schlaegtRueckgang: Double,
     )
 
-    // Echte Geschichte (Regel und Kaufen und Halten im selben Zeitraum) und die drei Verfahren.
+    // Real history (rule and buy and hold in the same period) and the three methods.
     class Ergebnis(
         val regelRendite: Double,
         val regelRueckgang: Double,
@@ -143,12 +143,12 @@ object Zufallspfade {
         val verfahren: List<Auswertung>,
     )
 
-    // Pfade je Verfahren nach Laenge des Zeitraums: rund 600.000 Handelstage je Verfahren, mindestens 200, hoechstens
-    // 1.000 Pfade. Auf einem Rechner dauert das unter einer Sekunde, ein Handy bleibt bei wenigen Sekunden.
+    // Paths per method by length of the period: about 600,000 trading days per method, at least 200, at most
+    // 1,000 paths. On a computer this takes under a second, a phone stays at a few seconds.
     fun pfadzahl(tage: Int): Int = (600_000 / max(tage, 1)).coerceIn(200, 1000)
 
-    // Regel und Kaufen und Halten auf pfade Pfaden je Verfahren, mit denselben Kosten und demselben Ausstieg wie in
-    // der echten Geschichte. Null bei unter 250 Tagen oder ohne Rendite pro Jahr. abbruch wird je Pfad aufgerufen.
+    // Rule and buy and hold on pfade paths per method, with the same costs and the same exit as in
+    // the real history. Null with fewer than 250 days or without a return per year. abbruch is called per path.
     fun rechnen(
         kerzen: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, regel: StrategieLabor.Regel,
         ausstieg: StrategieLabor.Ausstieg = StrategieLabor.REGELAUSSTIEG,
@@ -159,7 +159,7 @@ object Zufallspfade {
         val start = max(ab, 1)
         if (n - start < MIN_TAGE || pfade < 1) return null
         val halten = StrategieLabor.Regel(StrategieLabor.Art.HALTEN)
-        // Mit Taktik rechnen Signal und Ausweichwert auf denselben Handelstagen mit; die Pfade ziehen alle Reihen gemeinsam
+        // With Taktik, signal and alternative security compute along on the same trading days; the paths draw all series together
         val d = taktik?.daten(n) ?: StrategieLabor.Daten(kerzen)
         val echt = StrategieLabor.simulieren(d, StrategieLabor.ziel(d, regel), start, n, kosten, leicht = true, ausstieg = ausstieg) ?: return null
         val echtHalten = StrategieLabor.simulieren(d, StrategieLabor.ziel(d, halten), start, n, kosten, leicht = true) ?: return null
@@ -170,7 +170,7 @@ object Zufallspfade {
         val bAusweich = taktik?.ausweich?.let { Bausteine(it.subList(0, n), start, n) }
         val immer = BooleanArray(n) { true }
         val liste = Verfahren.entries.map { v ->
-            // Eigener Zufallsstrom je Verfahren: das Ergebnis eines Verfahrens haengt nicht von den anderen ab
+            // Separate random stream per method: the result of one method does not depend on the others
             val rng = PortfolioTools.Rng(seed * 1_000_003L + v.ordinal + 1)
             val renditen = DoubleArray(pfade)
             val rueckgaenge = DoubleArray(pfade)
@@ -217,8 +217,8 @@ object Zufallspfade {
         return Ergebnis(echtRendite, echt.maxRueckgang, haltenRendite, echtHalten.maxRueckgang, liste)
     }
 
-    // Kernaussage zu einer Groesse: ob die Regel in der echten Geschichte vor Kaufen und Halten lag, und in welchen
-    // Verfahren sie auf mindestens der Haelfte der Pfade vorn lag (haelt) oder nicht (faellt).
+    // Key statement on a figure: whether the rule was ahead of buy and hold in the real history, and in which
+    // methods it was ahead on at least half of the paths (haelt) or not (faellt).
     class Kern(val echtVorn: Boolean, val haelt: List<Verfahren>, val faellt: List<Verfahren>)
 
     fun kernRendite(e: Ergebnis): Kern =
@@ -227,7 +227,7 @@ object Zufallspfade {
     fun kernRueckgang(e: Ergebnis): Kern =
         Kern(e.regelRueckgang < e.haltenRueckgang, e.verfahren.filter { it.schlaegtRueckgang >= HAELT_AB }.map { it.verfahren }, e.verfahren.filter { it.schlaegtRueckgang < HAELT_AB }.map { it.verfahren })
 
-    // Wert an der Stelle q (0 bis 1) einer aufsteigenden Reihe, zwischen den Nachbarn linear.
+    // Value at position q (0 to 1) of an ascending series, linear between the neighbors.
     fun quantil(sortiert: DoubleArray, q: Double): Double {
         if (sortiert.isEmpty()) return Double.NaN
         val x = q.coerceIn(0.0, 1.0) * (sortiert.size - 1)

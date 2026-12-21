@@ -8,10 +8,10 @@ import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-// Ereignismarker im Chart: Bündelung, Sprungerkennung und Zuordnung plus minus einen Handelstag (Wochenende).
+// Event markers in the chart: bundling, jump detection and mapping plus or minus one trading day (weekend).
 class ChartEreignisseTest {
 
-    // 120 Handelstage ab Montag, 5. Januar 2026, ohne Wochenenden
+    // 120 trading days from Monday, 5 January 2026, without weekends
     private val tage: LongArray = generateSequence(LocalDate.of(2026, 1, 5)) { it.plusDays(1) }
         .filter { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }.take(120).map { it.toEpochDay() }.toList().toLongArray()
 
@@ -19,7 +19,7 @@ class ChartEreignisseTest {
     private fun index(s: String) = tage.indexOf(tag(s))
     private fun e(s: String, art: Art, titel: String = art.name, bekannt: String = s) = Ereignis(tag(s), art, titel, bekannt = tag(bekannt))
 
-    // ruhige Reihe: Tagesaenderungen wechseln zwischen +0,4 % und -0,4 %
+    // calm series: daily changes alternate between +0.4 % and -0.4 %
     private fun ruhig(n: Int = tage.size): DoubleArray {
         val a = DoubleArray(n)
         var k = 100.0
@@ -51,7 +51,7 @@ class ChartEreignisseTest {
             e("2026-04-01", Art.ANALYST_HOCH), e("2026-05-04", Art.DIVIDENDE),
         )
         val proIndex = ChartEreignisse.nachIndex(roh, tage)
-        // 4 Pixel je Handelstag: drei aufeinanderfolgende Tage (8 Pixel) bleiben unter 14 Pixel und werden ein Zeichen
+        // 4 pixels per trading day: three consecutive days (8 pixels) stay below 14 pixels and become one marker
         val gruppen = ChartEreignisse.buendeln(proIndex, { it * 4f }, 14f)
         assertEquals(3, gruppen.size)
         assertEquals(3, gruppen[0].ereignisse.size)
@@ -87,13 +87,13 @@ class ChartEreignisseTest {
     }
 
     @Test fun bewegungInnerhalbDerUeblichenSchwankungIstKeinSprung() {
-        // unruhige Reihe mit Schwankung um 2 %: eine Bewegung von knapp 4 % liegt unter 2,5 Schwankungen
+        // restless series with volatility around 2 %: a move of just under 4 % lies below 2.5 volatilities
         val k = DoubleArray(tage.size)
         var x = 100.0
         for (i in k.indices) { if (i > 0) x *= if (i % 2 == 0) 1.02 else 0.98; k[i] = x }
         val i = index("2026-03-25")
         for (j in i until k.size) k[j] *= 1.06
-        // Tagesveraenderung am Sprungtag rund 3,9 %, die Schwelle liegt bei 2,5 mal 2 % = 5 %
+        // Daily change on the jump day about 3.9 %, the threshold is 2.5 times 2 % = 5 %
         assertTrue(ChartEreignisse.sprunge(tage, k).none { it.index == i })
     }
 
@@ -102,7 +102,7 @@ class ChartEreignisseTest {
         val k = ruhig(15)
         k[14] = k[13] * 1.2
         assertTrue(ChartEreignisse.sprunge(kurz, k).isEmpty())
-        // ein Sprung gleich nach den ersten Tagen hat noch keine 20 Tage Vorlauf
+        // a jump right after the first days does not yet have 20 days of lead
         val k2 = ruhig()
         for (j in 10 until k2.size) k2[j] *= 1.2
         assertTrue(ChartEreignisse.sprunge(tage, k2).none { it.index == 10 })
@@ -124,7 +124,7 @@ class ChartEreignisseTest {
     }
 
     @Test fun zuordnungUeberDasWochenendeVorMontag() {
-        // Sprung am Montag, 9. Februar: Meldung am Freitag davor (nach Boersenschluss) und am Sonntag zaehlen, Donnerstag nicht
+        // Jump on Monday, 9 February: a filing on the Friday before (after market close) and on Sunday count, Thursday does not
         val s = ChartEreignisse.Sprung(index("2026-02-09"), -0.1, 7.0)
         val freitag = e("2026-02-06", Art.WARNZEICHEN, "freitag")
         val sonntag = e("2026-02-08", Art.ZAHLEN, "sonntag")
@@ -134,18 +134,18 @@ class ChartEreignisseTest {
     }
 
     @Test fun zuordnungAmNaechstenHandelstagNachFreitag() {
-        // Sprung am Freitag: ein Ereignis am Samstag steht am Montag, dem naechsten Handelstag, und passt
+        // Jump on Friday: an event on Saturday stands on Monday, the next trading day, and fits
         val s = ChartEreignisse.Sprung(index("2026-02-06"), 0.09, 5.0)
         assertEquals(1, ChartEreignisse.anlass(s, tage, listOf(e("2026-02-07", Art.ZAHLEN))).size)
-        // Sprung am Donnerstag: Ereignis am Freitag ist der Folgetag und passt
+        // Jump on Thursday: an event on Friday is the following day and fits
         val s2 = ChartEreignisse.Sprung(index("2026-02-05"), 0.09, 5.0)
         assertEquals(1, ChartEreignisse.anlass(s2, tage, listOf(e("2026-02-06", Art.ZAHLEN))).size)
-        // Sprung am Donnerstag, Ereignis am Samstag (Handelstag Montag): zwei Handelstage spaeter, zu weit
+        // Jump on Thursday, event on Saturday (trading day Monday): two trading days later, too far
         assertTrue(ChartEreignisse.anlass(s2, tage, listOf(e("2026-02-07", Art.ZAHLEN))).isEmpty())
     }
 
     @Test fun meldetagZaehltFuerDieZuordnung() {
-        // Geschaeft am Freitag, gemeldet am Dienstag: die Bewegung am Dienstag passt, die am Freitag nicht
+        // Transaction on Friday, reported on Tuesday: the move on Tuesday fits, the one on Friday does not
         val ins = e("2026-02-06", Art.INSIDER_KAUF, "kauf", bekannt = "2026-02-10")
         assertEquals(1, ChartEreignisse.anlass(ChartEreignisse.Sprung(index("2026-02-10"), 0.05, 4.0), tage, listOf(ins)).size)
         assertTrue(ChartEreignisse.anlass(ChartEreignisse.Sprung(index("2026-02-06"), 0.05, 4.0), tage, listOf(ins)).isEmpty())
@@ -182,7 +182,7 @@ class ChartEreignisseTest {
         assertEquals(listOf(0), ChartEreignisse.naechsteGruppe(gruppen, 6f, 20f)?.indizes)
         assertEquals(listOf(10, 11), ChartEreignisse.naechsteGruppe(gruppen, 200f, 20f)?.indizes)
         assertEquals(listOf(10, 11), ChartEreignisse.naechsteGruppe(gruppen, 230f, 20f)?.indizes)
-        // zu weit von jedem Zeichen: der Tipp gilt dem Chart
+        // too far from every marker: the tap applies to the chart
         assertEquals(null, ChartEreignisse.naechsteGruppe(gruppen, 100f, 20f))
         assertEquals(null, ChartEreignisse.naechsteGruppe(emptyList(), 100f, 20f))
     }

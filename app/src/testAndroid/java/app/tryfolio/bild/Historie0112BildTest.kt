@@ -25,8 +25,8 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /*
- * Tryfolio 0.86: Ziehung aus der eigenen Historie im Vermoegensaufbau und Real-Ansicht im Kennzahlen-Vergleich, mit erfundenen Daten
- * statt der Abrufe (Ersatz der Ladewege). Ohne Netz, Zeiten fest.
+ * Tryfolio 0.86: draw from one's own history in the wealth-building view and real (inflation-adjusted) view in the metric comparison,
+ * with made-up data instead of fetches (loading paths replaced). Without network, fixed times.
  */
 class Historie0112BildTest : BildTestBasis() {
 
@@ -38,8 +38,8 @@ class Historie0112BildTest : BildTestBasis() {
         Gesamtreihen.preiseEuro = { it.verbraucherpreiseEuro() }
     }
 
-    // Wartet, bis die Ladewege fertig sind (kein Ladetext, kein Platzhalter "..."): ohne Netz enden die Abrufe der erfundenen Werte nach
-    // wechselnder Zeit, ein Bild mitten im Laden waere je nach Last verschieden. Nach 20 Sekunden gilt der Stand, wie er ist.
+    // Waits until the loading paths are done (no loading text, no placeholder "..."): without network the fetches of the made-up values end after
+    // varying time, an image in the middle of loading would differ depending on load. After 20 seconds the state counts as it is.
     private fun warteBisGeladen() {
         val laden = listOf(app.tryfolio.i18n.S.kvLaden, app.tryfolio.i18n.S.histLaedt, "…")
         runCatching {
@@ -63,7 +63,7 @@ class Historie0112BildTest : BildTestBasis() {
         }
     }
 
-    // Erfundene Monatsrenditen: 60 Monate mit Schwankung um 0,8 %
+    // Made-up monthly returns: 60 months with fluctuation around 0.8 %
     private fun renditen() = DoubleArray(60) { 0.008 + 0.045 * sin(it * 1.7) }
 
     private val tag = PortfolioBacktest.TAG
@@ -79,7 +79,7 @@ class Historie0112BildTest : BildTestBasis() {
     fun vermoegensaufbauHistorieGewaehlt() {
         eigeneHistorieLader = { _, _ -> EigeneHistorie.Da(renditen(), ms(2021, 1, 31), ms(2025, 12, 31)) }
         seite("seite_werkzeug_sparen_gezogen", 2400, nachher = {
-            // Die Wahl erscheint erst, wenn die Historie geladen ist; der Tipp gilt, wenn die Zeile der Historie da steht
+            // The choice only appears once the history is loaded; the tap counts when the history row is there
             val wahl = app.tryfolio.i18n.Historie0112Texte.t("mc.historie")
             val zeile = app.tryfolio.i18n.Historie0112Texte.t("mc.rendite")
             compose.waitUntil(timeoutMillis = 20_000) { compose.onAllNodesWithText(wahl).fetchSemanticsNodes().isNotEmpty() }
@@ -98,7 +98,7 @@ class Historie0112BildTest : BildTestBasis() {
         seite("seite_werkzeug_sparen_kurz", 2400) { PortfolioToolInhalt(it.state, PortfolioTool.WEALTH, {}) }
     }
 
-    // Wochenpunkte ab 2012 mit festem Satz pro Jahr und einem Einbruch
+    // Weekly points from 2012 with a fixed rate per year and one drop
     private fun reihe(proz: Double, einbruch: Boolean): List<Candle> {
         val f = (1.0 + proz / 100.0).pow(7.0 / 365.25)
         var w = 100.0

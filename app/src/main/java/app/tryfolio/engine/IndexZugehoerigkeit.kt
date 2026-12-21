@@ -9,15 +9,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 
-// Indexzugehoerigkeit einer Aktie (0.83): Aufnahme und Streichung mit Datum als Ereignisse der Zeitleiste in der Historie.
-// Quellen: die gebuendelten Mitgliederlisten des S&P 500 und Nasdaq-100 (beide MIT-Lizenz, Datei indizes/*.json) und die
-// Aussage "Teil von" (P361) mit Beginn und Ende aus Wikidata (CC0). Nur Aussagen mit Datum werden Ereignisse, eine Mitgliedschaft
-// ohne Datum entfaellt. Reine Funktionen ohne Netz.
+// Index membership of a stock (0.83): inclusion and removal with date as events of the timeline in the history.
+// Sources: the bundled member lists of the S&P 500 and Nasdaq-100 (both MIT licence, file indizes/*.json) and the
+// statement "Teil von" (part of, P361) with start and end from Wikidata (CC0). Only statements with a date become events, a membership
+// without a date is dropped. Pure functions without network.
 object IndexZugehoerigkeit {
 
     class Index(val qid: String, val name: String)
 
-    // Indizes, die aus Wikidata gelesen werden (Kennungen am 23.11.2026 bei Wikidata gesucht und geprueft)
+    // Indices that are read from Wikidata (identifiers searched and checked at Wikidata on 23.11.2026)
     val INDIZES: List<Index> = listOf(
         Index("Q242345", "S&P 500"), Index("Q507306", "Nasdaq-100"), Index("Q180816", "Dow Jones"),
         Index("Q155718", "DAX"), Index("Q595622", "MDAX"), Index("Q448445", "SDAX"), Index("Q378967", "TecDAX"),
@@ -35,7 +35,7 @@ object IndexZugehoerigkeit {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Aussagen "Teil von" (P361) mit Beginn oder Ende, deren Ziel ein bekannter Index ist
+    // Statements "Teil von" (P361) with a start or end whose target is a known index
     fun ausWikidata(anspruch: JsonObject, link: String): List<Ereignis> {
         val aus = ArrayList<Ereignis>()
         for (a in FirmaGeschichte.aussagen(anspruch, "P361")) {
@@ -48,9 +48,9 @@ object IndexZugehoerigkeit {
 
     private fun norm(s: String) = s.trim().uppercase().replace('-', '.')
 
-    // Aufnahme in den Index laut gebuendelter Liste (Format wie indizes/sp500_mitglieder.json): nur wenn das Kuerzel heute
-    // Mitglied ist. Der Tag ist der erste Aufnahmetag aus "seit", sonst der Beginn des heutigen Abschnitts, wenn er nach dem
-    // Beginn der Liste liegt. Ohne belegten Tag kein Ereignis. Fruehere Abschnitte zaehlen nicht (Kuerzel werden wiederverwendet).
+    // Inclusion in the index according to the bundled list (format as indizes/sp500_mitglieder.json): only if the symbol is a member
+    // today. The day is the first inclusion day from "seit", otherwise the start of today's period if it lies after the
+    // start of the list. Without a documented day no event. Earlier periods do not count (symbols get reused).
     fun ausListe(text: String, index: String, symbol: String, link: String): Ereignis? = runCatching {
         val k = norm(symbol)
         if (k.isEmpty()) return null
@@ -70,7 +70,7 @@ object IndexZugehoerigkeit {
         Ereignis(Art.INDEX_AUFNAHME, LocalDate.ofEpochDay(tag).toString(), a = index, link = link)
     }.getOrNull()
 
-    // Listenereignisse gehen vor: zu einem Index mit Aufnahme aus der Liste entfallen die Aufnahmen aus Wikidata
+    // List events take precedence: for an index with an inclusion from the list, the inclusions from Wikidata are dropped
     fun bereinigen(liste: List<Ereignis>): List<Ereignis> {
         val ausListe = liste.filter { it.art == Art.INDEX_AUFNAHME && it.link.contains("github.com") }.map { it.a }.toSet()
         return liste.filterNot { it.art == Art.INDEX_AUFNAHME && it.a in ausListe && !it.link.contains("github.com") }

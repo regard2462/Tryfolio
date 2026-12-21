@@ -9,14 +9,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-// Netz-Schnittstelle des Live-Stroms. Android und Desktop setzen sie mit OkHttp um (plattform/LiveStromPlattform.kt), iOS
-// und andere Ziele liefern keine Anbindung (kein Strom, die HTTP-Abfragen bleiben).
+// Network interface of the live stream. Android and desktop implement it with OkHttp (plattform/LiveStromPlattform.kt), iOS
+// and other targets deliver no binding (no stream, the HTTP queries remain).
 interface StromAnbindung {
     fun oeffnen(adresse: String, hoerer: StromHoerer): StromVerbindung
 }
 
 interface StromVerbindung {
-    // false, wenn die Verbindung den Text nicht annahm
+    // false if the connection did not accept the text
     fun senden(text: String): Boolean
     fun schliessen()
 }
@@ -25,15 +25,15 @@ interface StromHoerer {
     fun offen()
     fun text(text: String)
 
-    // Verbindung zu: status = HTTP-Status der abgelehnten Verbindung (sonst null), fehler = Text des Fehlers (kann den
-    // Schluessel enthalten, der Lauf maskiert ihn)
+    // Connection closed: status = HTTP status of the rejected connection (otherwise null), fehler = text of the error (may
+    // contain the key, the run masks it)
     fun zu(status: Int?, fehler: String?)
 }
 
-// Haelt die Verbindung zu Finnhub: oeffnet sie nur, solange ein Schluessel da ist, die App vorn steht und ein passendes
-// Symbol sichtbar ist, gleicht die Abos ab, drosselt die Trades und gibt sie gesammelt an beiHandel (App-Symbole, Preis in
-// Dollar bzw. USDT). Bei Abbruch Wiederverbindung mit wachsender Pause, bei 401, 403 und 429 Aufgabe bis zum Schluesselwechsel
-// oder App-Start (meldung). Der Rechenkern steht in FinnhubStrom.
+// Keeps the connection to Finnhub: opens it only while a key is present, the app is in front and a suitable
+// symbol is visible, syncs the subscriptions, throttles the trades and passes them collected to beiHandel (app symbols, price in
+// dollars or USDT). On a break reconnects with a growing pause, on 401, 403 and 429 gives up until the key changes
+// or the app starts (meldung). The computation core is in FinnhubStrom.
 class FinnhubStromLauf(
     private val scope: CoroutineScope,
     private val anbindung: () -> StromAnbindung?,
@@ -51,18 +51,18 @@ class FinnhubStromLauf(
     private var gesendet: Set<String> = emptySet()
     private val drossel = FinnhubStrom.Drossel()
 
-    // Letzte Meldung fuer die Seite Zugaenge (NewsRepository.SCHLUESSEL oder LIMIT), null ohne Befund
+    // Latest message for the page Zugaenge (NewsRepository.SCHLUESSEL or LIMIT), null without a finding
     @Volatile var meldung: String? = null
         private set
 
-    // Letzter Fehlertext, ohne Schluessel
+    // Latest error text, without key
     @Volatile var letzterFehler: String? = null
         private set
 
-    // Steht die Verbindung gerade?
+    // Is the connection currently up?
     val verbunden: Boolean @Synchronized get() = steht
 
-    // Neuer Wunsch: Schluessel, Vordergrund, sichtbare Symbole. Gleicht eine laufende Verbindung ab, startet oder beendet sie.
+    // New request: key, foreground, visible symbols. Syncs a running connection, starts or ends it.
     @Synchronized
     fun setzen(neuerSchluessel: String, neuerVordergrund: Boolean, neueAbos: FinnhubStrom.Abos) {
         val s = neuerSchluessel.trim()
@@ -112,7 +112,7 @@ class FinnhubStromLauf(
         }
     }
 
-    // Eine Verbindung bis zu ihrem Ende; Rueckgabe: HTTP-Status der Ablehnung oder null
+    // One connection until its end; return value: HTTP status of the rejection or null
     private suspend fun verbinden(an: StromAnbindung, adresse: String, s: String): Int? = suspendCancellableCoroutine { k ->
         val nr = synchronized(this) { ++nummer }
         val hoerer = object : StromHoerer {
@@ -144,7 +144,7 @@ class FinnhubStromLauf(
         k.invokeOnCancellation { runCatching { v.schliessen() } }
     }
 
-    // Unter der Sperre: Abos der offenen Verbindung an den Wunsch anpassen
+    // Under the lock: adjust the subscriptions of the open connection to the request
     private fun abgleichen() {
         val v = verbindung ?: return
         if (!steht) return
@@ -158,7 +158,7 @@ class FinnhubStromLauf(
         val n = FinnhubStrom.lesen(text)
         if (n.art != "trade") return
         val zuordnung = synchronized(this) { abos.zuordnung }
-        // Je Symbol der App der juengste Trade
+        // Per app symbol the latest trade
         for (h in n.handel) {
             val apps = zuordnung[h.symbol] ?: continue
             for (a in apps) drossel.ein(FinnhubStrom.Handel(a, h.preis, h.zeit, h.menge))

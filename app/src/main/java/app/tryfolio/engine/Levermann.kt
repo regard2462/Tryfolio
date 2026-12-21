@@ -6,17 +6,17 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.abs
 
-// Levermann-Punkte (0.78): Checkliste nach Susan Levermann mit 13 Kriterien, je +1, 0 oder −1 Punkt. Schwelle der Methode: 4 Punkte
-// bei grossen Werten, 7 bei mittleren und kleinen. Finanzwerte (Banken, Versicherer, Finanzdienstleister) ohne
-// EBIT-Marge und mit niedrigerer Schwelle der Eigenkapitalquote. Ein Kriterium ohne Angabe zaehlt nicht. Reine Rechnung.
+// Levermann points (0.78): checklist after Susan Levermann with 13 criteria, each +1, 0 or −1 point. Threshold of the method: 4 points
+// for large stocks, 7 for medium and small ones. Financial stocks (banks, insurers, financial services) without
+// EBIT margin and with a lower threshold for the equity ratio. A criterion without a value does not count. Pure calculation.
 //
-// Abweichungen von der Vorlage, weil die App nur diese Angaben laedt:
-//  - KGV: das laufende KGV (Gewinn der letzten zwoelf Monate), ersatzweise das erwartete.
-//  - KGV im Fuenfjahresschnitt: Kurs durch den mittleren Gewinn je Aktie der letzten bis zu fuenf Geschaeftsjahre
-//    (GewinnSchnitt), ohne die Schaetzungen fuer das laufende und das naechste Jahr.
-//  - Analystenmeinung: Durchschnittsnote von 1 (stark kaufen) bis 5 (stark verkaufen). Die Schwellen der dreistufigen
-//    Skala (ab 2,5 und bis 1,5) entsprechen auf der fuenfstufigen 4,0 und 2,0.
-//  - Gewinnrevisionen: Gewinnschaetzung je Aktie fuer das laufende Quartal heute gegen vor 30 Tagen.
+// Deviations from the original, because the app only loads these values:
+//  - P/E: the current P/E (earnings of the last twelve months), alternatively the forward one.
+//  - P/E as five-year average: price divided by the mean EPS of the last up to five fiscal years
+//    (GewinnSchnitt), without the estimates for the current and the next year.
+//  - Analyst opinion: average grade from 1 (strong buy) to 5 (strong sell). The thresholds of the three-level
+//    scale (from 2.5 and up to 1.5) correspond to 4.0 and 2.0 on the five-level one.
+//  - Earnings revisions: EPS estimate for the current quarter today against 30 days ago.
 object Levermann {
 
     enum class Kriterium {
@@ -25,13 +25,13 @@ object Levermann {
 
     enum class Groesse { GROSS, MITTEL_KLEIN }
 
-    // Ab diesem Boersenwert in Euro gilt ein Wert als gross.
+    // From this market capitalisation in euros a stock counts as large.
     const val GROSS_AB = 5e9
 
     const val KAUF_GROSS = 4
     const val KAUF_MITTEL_KLEIN = 7
 
-    // Schwellen je Kriterium: ueber gut ein Punkt, unter schlecht ein Punkt Abzug (Prozent bzw. KGV).
+    // Thresholds per criterion: above gut a point, below schlecht a point deducted (percent or P/E).
     const val EK_RENDITE_GUT = 20.0
     const val EK_RENDITE_SCHLECHT = 10.0
     const val EBIT_MARGE_GUT = 12.0
@@ -42,21 +42,21 @@ object Levermann {
     const val EK_QUOTE_FINANZ_SCHLECHT = 5.0
     const val KGV_GUT = 12.0
     const val KGV_SCHLECHT = 16.0
-    // Durchschnittsnote 1 bis 5: als Gegenzeichen gibt eine schlechte Note den Punkt
+    // Average grade 1 to 5: as a contrary indicator a bad grade gives the point
     const val NOTE_KAUFEN = 2.0
     const val NOTE_VERKAUFEN = 4.0
-    // Bis zu so vielen Analysten gilt bei mittleren und kleinen Werten die Note ohne Umkehrung
+    // Up to this many analysts the grade applies without reversal for medium and small stocks
     const val WENIG_ANALYSTEN = 5
-    // Kurs am Tag der Quartalszahlen gegen den Index, in Prozentpunkten
+    // Price on the day of the quarterly figures against the index, in percentage points
     const val ZAHLEN_SCHWELLE = 1.0
-    // Gewinnrevision, Kurs gegen 6 und 12 Monate, Gewinnwachstum: Prozent
+    // Earnings revision, price against 6 and 12 months, earnings growth: percent
     const val SCHWELLE = 5.0
-    // Die Reaktion auf die Zahlen zaehlt nur, wenn sie hoechstens so viele Tage zurueckliegt
+    // The reaction to the figures only counts if it is at most this many days back
     const val ZAHLEN_MAX_TAGE = 120L
 
-    // Alles in Prozent, null ohne Angabe. kgv: 0 oder negativ heisst Verlust. note: 1 bis 5. zahlen: Kurs am Tag der
-    // letzten Quartalszahlen minus Index in Prozentpunkten. revision: Gewinnschaetzung gegen vor 30 Tagen.
-    // umkehr: Kurs minus Index je Monat fuer die letzten drei abgeschlossenen Monate. boersenwert in Euro.
+    // Everything in percent, null without a value. kgv: 0 or negative means loss. note: 1 to 5. zahlen: price on the day of the
+    // last quarterly figures minus index in percentage points. revision: earnings estimate against 30 days ago.
+    // umkehr: price minus index per month for the last three completed months. boersenwert in euros.
     data class Eingabe(
         val ekRendite: Double? = null,
         val ebitMarge: Double? = null,
@@ -75,15 +75,15 @@ object Levermann {
         val finanzwert: Boolean = false,
     )
 
-    // punkte null: keine Angabe, das Kriterium zaehlt nicht. wert: die Zahl hinter dem Punkt, wo es eine gibt.
+    // punkte null: no value, the criterion does not count. wert: the number behind the point, where there is one.
     data class Zeile(val kriterium: Kriterium, val punkte: Int?, val wert: Double? = null)
 
-    // moeglich: Zahl der Kriterien (13, bei Finanzwerten 12); bewertet: davon mit Angabe. kaufAb und kauf sind null,
-    // wenn der Boersenwert fehlt. kauf gilt nur fuer die bewerteten Kriterien.
+    // moeglich: number of criteria (13, for financial stocks 12); bewertet: of those with a value. kaufAb and kauf are null
+    // if the market capitalisation is missing. kauf only applies to the rated criteria.
     data class Ergebnis(
         val punkte: Int, val bewertet: Int, val moeglich: Int, val groesse: Groesse?, val kaufAb: Int?, val zeilen: List<Zeile>,
     ) {
-        // Fehlen Kriterien, gilt ein Urteil nur, wenn es mit jeder Belegung der fehlenden Kriterien gleich ausfiele; sonst null
+        // If criteria are missing, a verdict only applies if it would be the same with every assignment of the missing criteria; else null
         val kauf: Boolean? get() = kaufAb?.let { ab -> Runde12.festesUrteil(punkte, moeglich - bewertet) { it >= ab } }
         val vollstaendig: Boolean get() = bewertet >= moeglich
     }
@@ -94,28 +94,28 @@ object Levermann {
         else -> Groesse.MITTEL_KLEIN
     }
 
-    // +1 ueber gut, −1 unter schlecht, sonst 0.
+    // +1 above gut, −1 below schlecht, else 0.
     private fun hoch(v: Double?, gut: Double, schlecht: Double): Int? = v?.takeIf { it.isFinite() }?.let { if (it > gut) 1 else if (it < schlecht) -1 else 0 }
 
-    // KGV: unter 12 ein Punkt, ueber 16 oder bei Verlust ein Punkt Abzug.
+    // P/E: below 12 a point, above 16 or with a loss a point deducted.
     fun kgvPunkte(kgv: Double?): Int? = kgv?.takeIf { it.isFinite() }?.let { if (it <= 0 || it > KGV_SCHLECHT) -1 else if (it < KGV_GUT) 1 else 0 }
 
-    // Analystenmeinung als Gegenzeichen: Verkaufsempfehlungen geben den Punkt, Kaufempfehlungen den Abzug. Bei
-    // mittleren und kleinen Werten mit hoechstens fuenf Analysten gilt die Note ohne Umkehrung.
+    // Analyst opinion as a contrary indicator: sell recommendations give the point, buy recommendations the deduction. For
+    // medium and small stocks with at most five analysts the grade applies without reversal.
     fun analystenPunkte(note: Double?, analysten: Int, groesse: Groesse?): Int? {
         if (note == null || !note.isFinite() || note < 1.0 || note > 5.0 || analysten <= 0 || groesse == null) return null
         val gegen = if (note >= NOTE_VERKAUFEN) 1 else if (note <= NOTE_KAUFEN) -1 else 0
         return if (groesse == Groesse.MITTEL_KLEIN && analysten <= WENIG_ANALYSTEN) -gegen else gegen
     }
 
-    // Kursmomentum steigend: das Halbjahr gibt einen Punkt und das Jahr keinen (Trend dreht nach oben), umgekehrt Abzug.
+    // Price momentum rising: the half year gives a point and the year none (trend turns upwards), conversely a deduction.
     fun momentumPunkte(p6: Int?, p12: Int?): Int? {
         if (p6 == null || p12 == null) return null
         return if (p6 == 1 && p12 <= 0) 1 else if (p6 == -1 && p12 >= 0) -1 else 0
     }
 
-    // Dreimonats-Umkehr, nur grosse Werte: in jedem der drei Monate schwaecher als der Index ein Punkt, in jedem staerker
-    // ein Abzug. Mittlere und kleine Werte bekommen 0.
+    // Three-month reversal, large stocks only: weaker than the index in each of the three months a point, stronger in each
+    // a deduction. Medium and small stocks get 0.
     fun umkehrPunkte(monate: List<Double>?, groesse: Groesse?): Int? {
         if (groesse == null) return null
         if (groesse == Groesse.MITTEL_KLEIN) return 0
@@ -150,8 +150,8 @@ object Levermann {
         return Ergebnis(zeilen.sumOf { it.punkte ?: 0 }, zeilen.count { it.punkte != null }, zeilen.size, g, kaufAb, zeilen)
     }
 
-    // Ampel der Kernzeile (Anzeige der App): gruen ab der Kaufschwelle, rot bei negativer Summe, sonst gelb.
-    // Mit fehlenden Kriterien nur ein Urteil, das sich durch sie nicht aendern kann: nie ein guenstigeres Urteil, weil Daten fehlen.
+    // Traffic light of the core line (app display): green from the buy threshold, red with a negative sum, otherwise yellow.
+    // With missing criteria only a verdict that they cannot change: never a more favourable verdict because data is missing.
     fun ampel(e: Ergebnis): Bewertungsblick.Ampel? {
         if (e.bewertet == 0) return null
         return Runde12.festesUrteil(e.punkte, e.moeglich - e.bewertet) { p ->
@@ -163,10 +163,10 @@ object Levermann {
         }
     }
 
-    // ---------------------------------------------------------------- Kursgroessen aus Tageskursen (aelteste zuerst)
+    // ---------------------------------------------------------------- Price measures from daily prices (oldest first)
 
-    // Veraenderung des letzten Schlusskurses gegen den Schluss vor monate Monaten in Prozent; null, wenn die Reihe nicht
-    // so weit zurueckreicht (der Vergleichskurs darf hoechstens zehn Tage aelter sein als der Stichtag).
+    // Change of the last closing price against the close monate months ago in percent; null if the series does not reach
+    // back that far (the comparison price may be at most ten days older than the reference date).
     fun kursGegen(kerzen: List<Candle>, monate: Int): Double? {
         fun tagVon(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneOffset.UTC).toLocalDate()
         val letzte = kerzen.lastOrNull { it.close > 0 } ?: return null
@@ -176,7 +176,7 @@ object Levermann {
         return (letzte.close / alt.close - 1.0) * 100.0
     }
 
-    // Letzter Schlusskurs je Kalendermonat (UTC), Schluessel Jahr mal 12 plus Monat.
+    // Last closing price per calendar month (UTC), key year times 12 plus month.
     private fun monatsenden(kerzen: List<Candle>): Map<Int, Double> {
         val aus = LinkedHashMap<Int, Double>()
         for (k in kerzen) {
@@ -187,8 +187,8 @@ object Levermann {
         return aus
     }
 
-    // Kurs minus Index in Prozentpunkten fuer die letzten drei abgeschlossenen Kalendermonate, aeltester zuerst. Der
-    // laufende Monat ist der des letzten Kurses. null, wenn einem der vier Monatsenden bei Aktie oder Index der Kurs fehlt.
+    // Price minus index in percentage points for the last three completed calendar months, oldest first. The
+    // current month is that of the last price. null if the price of stock or index is missing at one of the four month ends.
     fun umkehrMonate(aktie: List<Candle>, index: List<Candle>): List<Double>? {
         val a = monatsenden(aktie)
         val i = monatsenden(index)
@@ -203,14 +203,14 @@ object Levermann {
         }
     }
 
-    // Kursschritt der Aktie am Reaktionstag minus Schritt des Index am selben Tag, in Prozentpunkten. tag: Handelstag der
-    // Reaktion (Tage seit 1970 in zone), schritt: Kursschritt der Aktie in Prozent. null, wenn der Index an dem Tag
-    // keinen Kurs hat.
+    // Price step of the stock on the reaction day minus step of the index on the same day, in percentage points. tag: trading day of the
+    // reaction (days since 1970 in zone), schritt: price step of the stock in percent. null if the index has no
+    // price on that day.
     fun zahlenGegenIndex(schritt: Double, tag: Long, index: List<Candle>, zone: ZoneId): Double? {
         fun tagVon(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDate().toEpochDay()
         val i = index.indexOfLast { tagVon(it.t) <= tag }
         if (i < 1) return null
-        // Der Index darf am Reaktionstag oder dem Handelstag davor notieren (Feiertag am anderen Platz)
+        // The index may be quoted on the reaction day or the trading day before (holiday at the other exchange)
         if (tag - tagVon(index[i].t) > 1) return null
         val vor = index[i - 1].close
         val nach = index[i].close
@@ -218,7 +218,7 @@ object Levermann {
         return schritt - (nach / vor - 1.0) * 100.0
     }
 
-    // Veraenderung einer Schaetzung in Prozent, bezogen auf den Betrag des alten Werts; null ohne alten Wert.
+    // Change of an estimate in percent, relative to the absolute value of the old value; null without an old value.
     fun revision(jetzt: Double?, vorher: Double?): Double? =
         if (jetzt != null && vorher != null && jetzt.isFinite() && vorher.isFinite() && vorher != 0.0) (jetzt - vorher) / abs(vorher) * 100.0 else null
 }

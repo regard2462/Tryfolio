@@ -42,11 +42,11 @@ import app.tryfolio.i18n.Verstaendnis081Texte
 import app.tryfolio.i18n.Widerspruch081Texte
 import app.tryfolio.market.MarketApi
 
-// Block „Einschätzungen im Überblick“ oben auf der Wertpapierseite einer Aktie (0.81): je Quelle eine Zeile mit Absender und Einstufung in
-// einer Farbskala (gruen, gelb, rot). Die Zahlen kommen aus denselben Rechnungen wie die Abschnitte weiter unten
-// (rememberModellStand, rememberLevermann, Waage im Merker, Insider der Marker-Zeile), hier wird nichts neu gerechnet.
-// Ein Gesamturteil gibt es nicht: Gehen die Zeilen auseinander, steht nur der Satz, dass sie sich widersprechen. Ein Tipp
-// auf eine Zeile fuehrt zu ihrem Abschnitt oder Blatt.
+// Block „Einschätzungen im Überblick“ at the top of a stock's security page (0.81): per source one row with sender and rating on
+// a color scale (green, yellow, red). The numbers come from the same computations as the sections further down
+// (rememberModellStand, rememberLevermann, Waage in the Merker, Insider of the marker row), nothing is recomputed here.
+// There is no overall verdict: if the rows diverge, there is only the sentence that they contradict each other. A tap
+// on a row leads to its section or sheet.
 private fun sbText(key: String, vararg w: String): String = Verstaendnis081Texte.t(key, *w)
 
 private fun wText(key: String, vararg w: String): String = Widerspruch081Texte.t(key, *w)
@@ -57,7 +57,7 @@ internal class SignalDaten(
     val quelle: Quelle, val lage: Lage, val titel: String, val hint: String?, val pille: String, val onClick: () -> Unit,
 )
 
-// Saetze zu Erholung, Ausreisser, Verlustfirma und duenner Datenbasis, untereinander; null, wenn keiner zutrifft
+// Sentences on recovery, outlier, loss-making company and thin data basis, one below another; null if none applies
 private fun hinweisSaetze(h: Widerspruch.Hinweise): String? {
     fun r(key: String, vararg w: String) = Runde7bTexte.t(key, *w)
     val z = ArrayList<String>()
@@ -91,15 +91,15 @@ private fun lageFarbe(lage: Lage): Color {
 internal fun SignaleBlock(
     state: AppState, symbol: String, name: String, quote: Quote?, profile: MarketApi.Profile?, seite: SeitenWaehrung,
     merker: SeitenMerker, insider: InsiderTrend.Ergebnis?,
-    // Tipp auf die Zeile der Modelle oder der Waage: zum Eintrag der Seite rollen (Schluessel des Eintrags)
+    // Tap on the models' or the balance's (Waage) row: scroll to the page's entry (key of the entry)
     zuAbschnitt: (String) -> Unit,
-    // false: vorab bekannt, dass es für den Wert keine Insiderquelle gibt; die Zeile fehlt dann von Anfang an
+    // false: known in advance that there is no insider source for the security; the row is then missing from the start
     insiderMoeglich: Boolean = true,
-    // [0.90] false, solange der Netzstand der Insider aussteht (hoechstens INSIDER_FRIST_MS): Insider- und Waagenzeile bleiben Platzhalter, statt mit dem Zwischenstand zu springen
+    // [0.90] false as long as the insiders' network data is pending (at most INSIDER_FRIST_MS): insider and balance rows stay placeholders instead of jumping with the interim state
     insiderBereit: Boolean = true,
 ) {
-    // Gerüst von Anfang an: Überschrift und Zeilen mit Beschriftung stehen sofort da, nur die Einstufungen kommen nach.
-    // Quellen ohne Ergebnis werden erst nach der Ladefrist entfernt.
+    // Scaffold from the start: heading and labelled rows are there immediately, only the ratings arrive later.
+    // Sources without a result are removed only after the load deadline.
     val fertig = rememberFristAbgelaufen("signale" to symbol, 6_000L)
     val p = profile
     if (p == null) {
@@ -107,7 +107,7 @@ internal fun SignaleBlock(
         return
     }
     val modelle = rememberModellStand(state, symbol, quote, profile, seite, merker)
-    // Levermann mit denselben Abschluessen und demselben Gewinnschnitt wie die Zeile unter „Bewertung und Kennzahlen“
+    // Levermann with the same financial statements and the same earnings average as the row under „Bewertung und Kennzahlen“
     var jahre by gemerkt<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
     LaunchedEffect(symbol) { if (jahre == null) jahre = state.jahresabschluesse(symbol) }
     val schnitt = rememberGewinnSchnitt(state, symbol, quote, p, seite, jahre)
@@ -146,7 +146,7 @@ internal fun SignaleBlock(
     lev?.let { l ->
         val ampel = Levermann.ampel(l)
         val lage = SignalUeberblick.levermann(ampel)
-        // Nur die Kaufschwelle; die Punkte stehen im Levermann-Blatt
+        // Only the buy threshold; the points are in the Levermann sheet
         val hint = l.kaufAb?.let { S.levKaufAbKurz(it) }.orEmpty()
         if (lage != null) {
             zeilen.add(
@@ -156,7 +156,7 @@ internal fun SignaleBlock(
                 ) { levBlatt = true },
             )
         } else if (l.bewertet > 0) {
-            // Kein festes Urteil, weil Kriterien fehlen: die Zeile bleibt, mit dem Vermerk statt einer Einstufung
+            // No fixed verdict because criteria are missing: the row stays, with the note instead of a rating
             zeilen.add(
                 SignalDaten(
                     Quelle.LEVERMANN, Lage.GEMISCHT, sbText("sb.lev"), levUnvollstaendigText(l).orEmpty(),
@@ -186,29 +186,29 @@ internal fun SignaleBlock(
     val reihen = zeilen.map { SignalUeberblick.Zeile(it.quelle, it.lage) }
     val erwartet = Quelle.values().filter { q -> zeilen.none { it.quelle == q } && (q != Quelle.INSIDER || insiderMoeglich) && (q != Quelle.ANALYSTEN || p.analystCount > 0) }
     val waageBereit = merker.zustand<Boolean>(WAAGE_BEREIT_SCHLUESSEL) { false }.value
-    // [0.90] Die Modelle zeigen sich erst mit dem stabilen Stand (Baender der Geschichte da oder Frist abgelaufen), sonst sprang die Zeile von 6 auf 10 Modelle
+    // [0.90] The models only show with the stable state (history bands present or deadline expired), otherwise the row jumped from 6 to 10 models
     val modelleStabil = rememberModelleStabil(merker, symbol)
     val wartetAufInsider = { q: Quelle -> (q == Quelle.INSIDER && !insiderBereit) || (q == Quelle.WAAGE && !(insiderBereit && waageBereit)) || (q == Quelle.MODELLE && !modelleStabil) }
     val offen = if (fertig && insiderBereit && modelleStabil) emptyList() else erwartet.filter { !fertig || wartetAufInsider(it) }
-    // Nach der Ladefrist steht für jede erwartete Quelle ohne Ergebnis eine fertige Aussage statt des Platzhalters (Insider und Waage erst nach dem Netzstand)
+    // After the load deadline, every expected source without a result shows a finished statement instead of the placeholder (insider and balance only after the network data)
     val keine = if (fertig && SignalUeberblick.zeigen(reihen)) erwartet.filter { !wartetAufInsider(it) } else emptyList()
     if (SignalUeberblick.zeigen(reihen) || offen.isNotEmpty()) {
-        // Sondersituation des letzten Jahres: der Satz sagt, warum Kennzahlen, Modelle und Analysten auseinanderlaufen
+        // Special situation of the last year: the sentence says why metrics, models and analysts diverge
         val sonder = remember(jahre) { jahre?.let { Widerspruch.sondersituation(it) } }
-        // Erholung nach Verlust, Ausreisserjahr, Verlustfirma ohne Modelle, duenne Datenbasis: ein Satz nur dort, wo er etwas sagt
+        // Recovery after a loss, outlier year, loss-making company without models, thin data basis: a sentence only where it says something
         val lesarten = remember(jahre) { jahre?.let { Widerspruch.lesarten(it) } }
         val modelleZahl = modelle?.gesamt?.anzahl
         val analystenZahl = if (reihen.any { it.quelle == Quelle.ANALYSTEN }) p.analystCount else 0
         val verlust = p.eps < 0 || (jahre?.lastOrNull()?.nettogewinn ?: 0.0) < 0
         val hinweise = Widerspruch.hinweise(sonder, lesarten, jahre, modelleZahl, analystenZahl, verlust)
-        // [0.90] Modelle mit Wert, aber zu wenige fuer ein Urteil (unter vier): die Zeile sagt "Keine Einordnung" statt "Keine Daten"
+        // [0.90] Models with a value, but too few for a verdict (under four): the row says "Keine Einordnung" instead of "Keine Daten"
         SignaleAnzeige(zeilen, sonder, hinweisSaetze(hinweise), offen, keine, modelleKeineEinordnung = modelle != null && modelle.gesamt == null)
     }
     if (levBlatt && lev != null) LevermannBlatt(name, lev, p.analystCount) { levBlatt = false }
 }
 
-// Darstellung des Blocks aus fertigen Zeilen: Ueberschrift, Sondersatz, Hinweissaetze, je Quelle eine Zeile und darunter
-// „Keine Anlageberatung“. Getrennt vom Laden der Zahlen, damit die Bildtests sie ohne AppState mit festen Daten zeigen.
+// Rendering of the block from finished rows: heading, special sentence, note sentences, one row per source and below them
+// „Keine Anlageberatung“. Separated from loading the numbers so that the screenshot tests show it without AppState with fixed data.
 @Composable
 internal fun SignaleAnzeige(
     zeilen: List<SignalDaten>, sonder: Widerspruch.Sonder?, hinweisSatz: String?, offen: List<Quelle> = emptyList(), keine: List<Quelle> = emptyList(),
@@ -217,8 +217,8 @@ internal fun SignaleAnzeige(
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     run {
         SectionHeader(sbText("sb.titel"))
-        // Feste Reihenfolge der Quellen: eine noch ladende Zeile steht mit Beschriftung und Platzhalter an ihrem Platz. Entfällt sie
-        // nach der Ladefrist, schrumpft sie sanft, statt die Zeilen darunter springen zu lassen.
+        // Fixed order of sources: a row still loading sits in its place with label and placeholder. If it is dropped
+        // after the load deadline, it shrinks smoothly instead of making the rows below jump.
         val daten = zeilen.associateBy { it.quelle }
         var davor = false
         Quelle.values().forEach { quelle ->
@@ -228,7 +228,7 @@ internal fun SignaleAnzeige(
             @Composable
             fun zeile() {
                 if (trenner) Trennlinie()
-                // Der Titel steht in einer Zeile; passt er nicht neben die Einstufung, steht diese darunter (nie ein Wort mitten getrennt)
+                // The title is on one line; if it does not fit next to the rating, the rating goes below it (a word is never split in the middle)
                 val hinweis = if (z == null) null else z.hint?.takeIf { it.isNotBlank() && quelle in MIT_HINWEIS }
                 val leer = z == null && quelle in keine && quelle !in offen
                 val platzhalterZusatz = z == null && !leer && quelle in MIT_HINWEIS
@@ -249,7 +249,7 @@ internal fun SignaleAnzeige(
                 exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(250)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250)),
             ) { Column { zeile() } }
         }
-        // Sondersatz und Hinweise hängen von später geladenen Abschlüssen ab: sie stehen unter den Zeilen und verschieben sie nicht
+        // Special sentence and notes depend on financial statements loaded later: they sit below the rows and do not shift them
         sonder?.let { s ->
             StichpunktText(
                 Widerspruch081Texte.sondersatz(I18n.lang == Lang.DE, s, Fmt.pct(s.unterMedian * 100.0, 0)),
@@ -263,7 +263,7 @@ internal fun SignaleAnzeige(
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp),
             )
         }
-        // Die Einstufungen sind Urteile: der Hinweis steht als eigene Zeile unter der letzten Einstufung
+        // The ratings are judgments: the disclaimer is its own row below the last rating
         Text(
             sbText("sb.keine"), style = MaterialTheme.typography.labelMedium, color = grau, maxLines = 1, softWrap = false,
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 8.dp),
@@ -279,10 +279,10 @@ private fun platzhalterTitel(q: Quelle): String = when (q) {
     Quelle.WAAGE -> sbText("sb.waage")
 }
 
-// Grauer Chip in der Breite einer mittellangen Einstufung: die Zeile hat vor und nach dem Laden dieselbe Höhe
+// Gray chip with the width of a medium-length rating: the row has the same height before and after loading
 @Composable
 private fun PlatzhalterPille(text: String) {
-    // Die Pille selbst ist unsichtbar (gleiche Maße wie die echte), der graue Grund zeigt den Platz
+    // The pill itself is invisible (same dimensions as the real one), the gray background shows the space
     Box(
         Modifier.clearAndSetSemantics { }
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))

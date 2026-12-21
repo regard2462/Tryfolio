@@ -1,6 +1,6 @@
 package java.io
 
-/* Ersatz fuer DataInputStream und DataOutputStream: Zahlen big-endian, Texte in modifiziertem UTF-8 wie im JDK. */
+/* Substitute for DataInputStream and DataOutputStream: numbers big-endian, texts in modified UTF-8 as in the JDK. */
 
 open class UTFDataFormatException(message: String? = null) : IOException(message)
 

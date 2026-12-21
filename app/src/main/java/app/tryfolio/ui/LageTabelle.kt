@@ -56,13 +56,13 @@ import app.tryfolio.i18n.S
 import java.time.YearMonth
 import kotlin.math.abs
 
-// [0.78] Tabellen der Lage zum Aufklappen, im Stil der Durchbrueche: unter jeder Karte eine getoente Tabelle mit
-// Unterabschnitten, die zugeklappt starten; aufgeklappt steht zuerst ein gedaempfter Satz, worum es geht, dann die Zeilen.
-// Die letzte Zeile ist der einzige Weg aus der Karte hinaus (Globus, Ausblick, Durchbrueche). Alles andere oeffnet ein
-// Blatt ueber der Lage (Land, Engpass, Spannungsgebiet, Durchbruch-Thema) oder klappt einen Unterabschnitt auf.
-// Jede Zeile ist ein eigener Eintrag der Liste; die Karte und die getoente Flaeche zeichnen sich Stueck fuer Stueck.
+// [0.78] Expandable tables of the situation, in the style of the breakthroughs: under each card a tinted table with
+// subsections that start collapsed; expanded, first a muted sentence on what it is about, then the rows.
+// The last row is the only way out of the card (globe, outlook, breakthroughs). Everything else opens a
+// sheet over the situation (country, chokepoint, tension area, breakthrough topic) or expands a subsection.
+// Each row is its own entry of the list; the card and the tinted area are drawn piece by piece.
 
-// Was ein Tipp in der Lage ausloest. Nur Seite wechselt die Seite (der Weg am Tabellenende); alles andere bleibt in der Lage.
+// What a tap in the situation triggers. Only Seite switches the page (the way at the end of the table); everything else stays in the situation.
 internal sealed interface LageTipp {
     data class Land(val a3: String) : LageTipp
     data class Engpass(val id: String) : LageTipp
@@ -73,8 +73,8 @@ internal sealed interface LageTipp {
 }
 
 internal object LageWege {
-    // Tipp auf eine Zeile einer Tabelle; null, wenn die Zeile nichts oeffnet (Zinsmonate) oder mehrere Ziele hat
-    // (Konflikt mehrerer Laender: dann ist jeder Landesname ein eigener Tipp)
+    // Tap on a row of a table; null if the row opens nothing (interest rate months) or has several targets
+    // (conflict of several countries: then each country name is its own tap)
     fun zeile(tabelle: String, z: Lagebild.Zeile): LageTipp? = when (tabelle) {
         "WACHSTUM_LAND", "INFLATION_LAND", "KATASTROPHEN_LAND" -> LageTipp.Land(z.id)
         "KRIEGE", "KONFLIKTE" -> z.teile.singleOrNull()?.let { LageTipp.Land(it) }
@@ -84,17 +84,17 @@ internal object LageWege {
         else -> null
     }
 
-    // Letzte Zeile der Tabelle eines Themas
+    // Last row of a topic's table
     fun weg(t: Lagebild.Thema): LageTipp = LageTipp.Seite(Lagebild.weg(t))
 
-    // Schluessel eines Unterabschnitts in der Merkliste der offenen Abschnitte
+    // Key of a subsection in the memory list of open sections
     fun abschnitt(t: Lagebild.Thema, tabelle: String): String = t.name + "." + tabelle
 
-    // Bleibt die Lage nach dem Tipp sichtbar (Blatt darueber oder Aufklappen)?
+    // Does the situation stay visible after the tap (sheet on top or expanding)?
     fun bleibtInDerLage(t: LageTipp): Boolean = t !is LageTipp.Seite
 }
 
-// Offene Unterabschnitte als Text (Schluessel mit Semikolon getrennt), damit rememberSaveable ihn ohne eigenen Speicher haelt
+// Open subsections as text (keys separated by semicolons), so rememberSaveable holds it without its own store
 internal object LageOffenText {
     private const val TRENNER = ";"
     fun enthaelt(text: String, k: String): Boolean = text.split(TRENNER).contains(k)
@@ -112,19 +112,19 @@ internal class LageOffen(start: String) {
     fun wechseln(k: String) { text = LageOffenText.wechseln(text, k) }
 }
 
-// Eine Zeile der Tabelle als eigener Eintrag der Liste
+// One row of the table as its own entry of the list
 internal class LageZeile(val key: String, val inhalt: @Composable () -> Unit)
 
-// Ein Unterabschnitt: Titel, Zusammenfassung rechts in der zugeklappten Zeile, Erklaerung, Kopfzeile, Zeilen (erst beim Aufklappen gebaut)
+// A subsection: title, summary on the right of the collapsed row, explanation, header row, rows (built only on expanding)
 internal class LageAbschnitt(
     val schluessel: String, val titel: String, val anzahl: Int, val zusammenfassung: String?, val erklaerung: String?,
     val kopf: (@Composable () -> Unit)? = null, val mehrAb: Int = LAGE_SOFORT, val zeilen: () -> List<LageZeile>,
 )
 
-// So viele Zeilen stehen sofort da, der Pfeil darunter zeigt den Rest
+// This many rows are there immediately, the arrow below shows the rest
 internal const val LAGE_SOFORT = 15
 
-// Zaehlt die Eintraege der Liste, damit ein Sprung aus dem Gesamtbild die Karte eines Themas findet
+// Counts the entries of the list, so a jump from the overall picture finds a topic's card
 internal class LageIndex {
     var n = 0
     val karten = HashMap<String, Int>()
@@ -135,7 +135,7 @@ internal fun LazyListScope.lageEintrag(ix: LageIndex, key: String, typ: String, 
     item(key = key, contentType = typ) { inhalt() }
 }
 
-// Stueck einer Karte, die ueber mehrere Eintraege laeuft: oben beginnt sie (gerundet, Abstand), unten endet sie
+// Piece of a card spanning several entries: at the top it begins (rounded, spacing), at the bottom it ends
 @Composable
 internal fun KartenStueck(oben: Boolean, unten: Boolean, inhalt: @Composable ColumnScope.() -> Unit) {
     Column(
@@ -147,7 +147,7 @@ internal fun KartenStueck(oben: Boolean, unten: Boolean, inhalt: @Composable Col
 
 private val TABELLE_EINZUG = PaddingValues(start = 12.dp, end = 12.dp)
 
-// Stueck der getoenten Tabelle in der Karte; tief: Stueck der tieferen Flaeche eines offenen Unterabschnitts (oben, unten)
+// Piece of the tinted table in the card; tief: piece of the deeper area of an open subsection (top, bottom)
 @Composable
 private fun TabellenStueck(oben: Boolean = false, unten: Boolean = false, tief: Pair<Boolean, Boolean>? = null, inhalt: @Composable () -> Unit) {
     KartenStueck(false, unten) {
@@ -157,10 +157,10 @@ private fun TabellenStueck(oben: Boolean = false, unten: Boolean = false, tief: 
     }
 }
 
-// Teil der tieferen Flaeche eines offenen Unterabschnitts; trenner: feine Linie davor
+// Part of the deeper area of an open subsection; trenner: fine line before it
 private class TabellenTeil(val key: String, val typ: String, val trenner: Boolean, val inhalt: @Composable () -> Unit)
 
-// Die Tabelle einer Karte: Unterabschnitte und als letzte Zeile der Weg hinaus
+// The table of a card: subsections and as the last row the way out
 internal fun LazyListScope.lageTabelle(ix: LageIndex, thema: Lagebild.Thema, abschnitte: List<LageAbschnitt>, offen: LageOffen, weg: String, onWeg: () -> Unit) {
     abschnitte.forEachIndexed { i, a ->
         val k = LageWege.abschnitt(thema, a.schluessel)
@@ -175,7 +175,7 @@ internal fun LazyListScope.lageTabelle(ix: LageIndex, thema: Lagebild.Thema, abs
         val alle = a.zeilen()
         val gekuerzt = alle.size > a.mehrAb
         val alleOffen = offen.ist("$k.alle")
-        // Teile der tieferen Flaeche: Kopf, Zeilen, Pfeil (die Erklaerung steht hinter dem Info-Symbol am Titel); Trennlinie vor jeder Zeile ausser der ersten
+        // Parts of the deeper area: header, rows, arrow (the explanation is behind the info icon on the title); divider before every row except the first
         val teile = ArrayList<TabellenTeil>()
         a.kopf?.let { kopf -> teile += TabellenTeil("t-$k-kopf", "lage-kopf-" + a.schluessel, false, kopf) }
         val zeilen = if (gekuerzt && !alleOffen) alle.take(a.mehrAb) else alle
@@ -198,16 +198,16 @@ internal fun LazyListScope.lageTabelle(ix: LageIndex, thema: Lagebild.Thema, abs
     }
 }
 
-// Mindestbreite einer Zahlenspalte; breitere Werte machen die Spalte breiter statt umzubrechen
+// Minimum width of a number column; wider values make the column wider instead of wrapping
 private val SPALTE = 56.dp
 
-// Zeile der Tabelle: Name links (darf umbrechen), rechts optional Vergleichswert und Wert (brechen nie um), darunter
-// gedaempfte Zeilen; unten ein eigener Teil (Laendernamen eines Konflikts). Mit onClick ohne Wert ein Pfeil rechts.
+// Row of the table: name on the left (may wrap), on the right optionally comparison value and value (never wrap), below it
+// muted lines; at the bottom a separate part (country names of a conflict). With onClick and no value, an arrow on the right.
 @Composable
 private fun TabZeile(
     name: String, wert: String? = null, farbe: Color = MaterialTheme.colorScheme.onSurface, vorher: String? = null,
     unter: List<String> = emptyList(), onClick: (() -> Unit)? = null, unten: (@Composable () -> Unit)? = null,
-    // Erklaerung der Zeile beim Antippen des Namens (mit eigenem Tipp) oder der ganzen Zeile
+    // Explanation of the row on tapping the name (with its own tap) or the whole row
     erklaerung: (() -> Unit)? = null,
 ) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -238,7 +238,7 @@ private fun TabZeile(
     }
 }
 
-// Kopf der Laendertabellen: Vorjahr und Jahr ueber den Zahlenspalten
+// Header of the country tables: previous year and year above the number columns
 @Composable
 private fun JahresKopf(jahr: Int) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -257,7 +257,7 @@ private fun standText(tag: Long?): String? = tag?.takeIf { it > 0 }?.let { S.lbS
 
 private fun mitStand(text: String, tag: Long?): String = standText(tag)?.let { "$text $it" } ?: text
 
-// Seite eines Konflikts kurz in der App-Sprache: Regierungen als Laendername (mehrere mit „und“), Gruppen wie in den Daten
+// Side of a conflict briefly in the app language: governments as country name (several with „und“), groups as in the data
 internal fun konfliktSeite(seite: String, z: LageZiele, deutsch: Boolean): String {
     if (!seite.startsWith("Government of ")) return seite
     return seite.removePrefix("Government of ").split(", Government of ").joinToString(S.lbUnd) { teil ->
@@ -265,12 +265,12 @@ internal fun konfliktSeite(seite: String, z: LageZiele, deutsch: Boolean): Strin
     }
 }
 
-// Titel eines Konflikts: gepflegter Titel, sonst beide Seiten
+// Title of a conflict: curated title, otherwise both sides
 internal fun konfliktTitel(id: String, z: LageZiele, erk: LageErklaerungen.Datei?, deutsch: Boolean): String =
     erk?.konflikte?.get(id)?.titel(deutsch)
         ?: id.split("|").let { s -> S.lbGegen(konfliktSeite(s[0], z, deutsch), konfliktSeite(s.getOrElse(1) { "" }, z, deutsch)) }
 
-// Unterabschnitte der Tabelle einer Karte, aus den Tabellen der Aussage, Kennzahlen (ENSO) und dem Inhalt der Durchbrueche
+// Subsections of a card's table, from the statement's tables, metrics (ENSO) and the content of the breakthroughs
 internal fun lageAbschnitte(
     a: Lagebild.Aussage, z: LageZiele, erk: LageErklaerungen.Datei?, beschleunigung: Durchbrueche.Beschleunigung?,
     info: (Pair<String, String>) -> Unit,
@@ -295,7 +295,7 @@ internal fun lageAbschnitte(
                 }
             }
         }
-        // Zinsen ohne Tabelle: den Satz je Monat zeigt die Zinskarte im Ausblick, der Weg dorthin steht am Ende der Karte
+        // Interest rates without a table: the sentence per month is shown by the interest rate card in the outlook, the way there is at the end of the card
         Lagebild.Thema.ZINSEN -> {}
         Lagebild.Thema.GEOPOLITIK -> {
             for (s in listOf("KRIEGE", "KONFLIKTE")) tab(s)?.let { t ->
@@ -339,7 +339,7 @@ internal fun lageAbschnitte(
                     t.zeilen.map { r -> LageZeile(r.id) { KatastrophenZeile(r, z, tipp(t, r)) } }
                 }
             }
-            // [0.84] Alle Klimaindikatoren: letzter Wert, Vergleichswert, Monat des Werts; ein Tipp erklaert Messgroesse und Schwelle
+            // [0.84] All climate indicators: last value, comparison value, month of the value; a tap explains measured quantity and threshold
             tab("KLIMA_WERTE")?.let { t ->
                 aus += LageAbschnitt(t.schluessel, Klima084Texte.t("h.indikatoren"), t.zeilen.size, null, mitStand(Klima084Texte.t("h.indikatorenErk"), t.stand)) {
                     t.zeilen.mapNotNull { r -> a.kennzahlen.firstOrNull { it.schluessel == r.id }?.let { k -> LageZeile(r.id) { KlimaWertZeile(k, info) } } }
@@ -368,7 +368,7 @@ internal fun lageAbschnitte(
             }
         }
     }
-    // Aktuelle Nachrichten (0.88) zum Thema, als erster Unterabschnitt wie „Neu“ bei den Durchbruechen
+    // Current news (0.88) on the topic, as the first subsection like „Neu“ (new) for the breakthroughs
     app.tryfolio.engine.ThemaNachrichten.lage(a.thema)?.let { s ->
         val tage = app.tryfolio.engine.ThemaNachrichten.TAGE_THEMA
         aus.add(0, LageAbschnitt("NACHRICHTEN", app.tryfolio.i18n.Krieg0912Texte.t("nachrichten"), 0, null, app.tryfolio.i18n.Krieg0912Texte.t("nachrichten.erk", tage.toString())) {
@@ -384,7 +384,7 @@ internal fun lageAbschnitte(
     return aus
 }
 
-// Zeile eines Klimaindikators: Name, Vorher und Wert rechts, darunter der Monat oder Tag des Werts; Tipp erklaert
+// Row of a climate indicator: name, previous and value on the right, below it the month or day of the value; tap explains
 @Composable
 private fun KlimaWertZeile(k: Lagebild.Kennzahl, info: (Pair<String, String>) -> Unit) {
     val name = S.lbName(k.schluessel, "").trim()
@@ -401,7 +401,7 @@ private fun KlimaWertZeile(k: Lagebild.Kennzahl, info: (Pair<String, String>) ->
     )
 }
 
-// Land mit Wert im Jahr und im Vorjahr; Wachstum unter null in der Verlustfarbe, Inflation ab der Schwelle in der Warnfarbe
+// Country with value in the year and the previous year; growth below zero in the loss colour, inflation from the threshold on in the warning colour
 @Composable
 private fun LandJahrZeile(r: Lagebild.Zeile, z: LageZiele, inflation: Boolean, onClick: (() -> Unit)?) {
     val signal = LocalSignal.current
@@ -414,9 +414,9 @@ private fun LandJahrZeile(r: Lagebild.Zeile, z: LageZiele, inflation: Boolean, o
     TabZeile(z.landName(r.id), Fmt.pct(w, 1), farbe, vorher = r.vorher?.let { Fmt.pct(it, 1) } ?: "", onClick = onClick)
 }
 
-// Konflikt: Titel mit Pfeil rechts. Antippen der Zeile oeffnet das Konflikt-Blatt (Satz, worum es geht, und je Land mit
-// Laenderseite eine Zeile dorthin). Fuehren die Daten mehrere Laender, steht jedes Land zusaetzlich als eigener Tipp
-// darunter, die uebrige Flaeche oeffnet das Blatt.
+// Conflict: title with arrow on the right. Tapping the row opens the conflict sheet (sentence on what it is about, and per country with
+// a country page a row leading there). If the data lists several countries, each country additionally has its own tap
+// below, the remaining area opens the sheet.
 @Composable
 private fun KonfliktZeile(r: Lagebild.Zeile, z: LageZiele, erk: LageErklaerungen.Datei?, deutsch: Boolean) {
     val satz = erk?.konflikte?.get(r.id)?.satz(deutsch)
@@ -436,18 +436,18 @@ private fun KonfliktZeile(r: Lagebild.Zeile, z: LageZiele, erk: LageErklaerungen
     }
     val titel = konfliktTitel(r.id, z, erk, deutsch)
     TabZeile(titel, onClick = { blatt = true }, unten = laender)
-    // Suche nach aktuellen Nachrichten (0.88) aus dem Titel des Konflikts, Deutsch und Englisch
+    // Search for current news (0.88) from the conflict's title, German and English
     val suche = app.tryfolio.engine.ThemaNachrichten.konflikt(konfliktTitel(r.id, z, erk, true), true) to app.tryfolio.engine.ThemaNachrichten.konflikt(konfliktTitel(r.id, z, erk, false), false)
     if (blatt) KonfliktBlatt(r.id, titel, satz, ziele, z, deutsch, suche) { blatt = false }
 }
 
-// Konflikt-Blatt: Titel, Satz zum Konflikt, Wikipedia-Link und je beteiligtem Land mit Laenderseite eine Zeile "Zu <Land>".
-// Der Tipp schliesst das Blatt und oeffnet das Laenderblatt ueber der Lage oder den Wikipedia-Artikel.
+// Conflict sheet: title, sentence on the conflict, Wikipedia link and per involved country with a country page a row "Zu <Land>" (to <country>).
+// The tap closes the sheet and opens the country sheet over the situation or the Wikipedia article.
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun KonfliktBlatt(id: String, titel: String, satz: String?, laender: List<String>, z: LageZiele, deutsch: Boolean, suche: Pair<String, String>, onDismiss: () -> Unit) {
     val uri = appLinks()
-    // Artikel und Einleitung kommen von Wikipedia (bestaetigt ueber die API); bis dahin und ohne Antwort gelten fester Link und Kurztext
+    // Article and introduction come from Wikipedia (confirmed via the API); until then and without a response the fixed link and short text apply
     var artikel by remember(id, deutsch) { mutableStateOf(KonfliktArtikel.gemerkt(id, deutsch)?.artikel) }
     LaunchedEffect(id, deutsch) {
         val state = z.state ?: return@LaunchedEffect
@@ -465,7 +465,7 @@ private fun KonfliktBlatt(id: String, titel: String, satz: String?, laender: Lis
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp),
         ) {
             Text(titel, style = MaterialTheme.typography.headlineSmall)
-            // Der Satz zum Paar zuerst (er beschreibt genau diese Konfliktparteien), darunter die Einleitung des Artikels
+            // The sentence on the pair first (it describes exactly these conflict parties), below it the introduction of the article
             if (satz != null) {
                 Spacer(Modifier.height(12.dp))
                 StichpunktText(satz, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -497,11 +497,11 @@ private fun KonfliktBlatt(id: String, titel: String, satz: String?, laender: Lis
                     ChevronRight(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
                 }
             }
-            // Aktuelle Nachrichten (0.88) zum Konflikt, wie die Zeilen „Neu“ der Durchbrueche
+            // Current news (0.88) on the conflict, like the „Neu“ rows of the breakthroughs
             Spacer(Modifier.height(16.dp))
             Text(Krieg0912Texte.t("nachrichten"), style = MaterialTheme.typography.titleSmall)
             AktuelleNachrichtenZeilen(z.state, "konflikt-$id", suche.first, suche.second) { r -> z.tippen(LageTipp.Seite(r)) }
-            // Wikipedia verlangt Titel, Lizenz mit Link und den Hinweis auf die Kuerzung, wo ein Auszug steht
+            // Wikipedia requires title, licence with link and the note on the abridgement wherever an extract is shown
             if (einleitung != null) {
                 QuellenAnhang(WikiQuellen.artikel(einleitung.url, einleitung.titel, deutsch = deutsch), Modifier.padding(top = 8.dp), rand = 0.dp)
             }

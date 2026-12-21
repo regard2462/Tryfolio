@@ -10,19 +10,19 @@ class Fassung085LogoRahmenTest {
     private val weiss = 0xFFFFFFFF.toInt()
     private val schwarz = 0xFF000000.toInt()
 
-    // Weisse Flaeche 100 x 100 mit schwarzem Zeichen von x0..x1, y0..y1
+    // white area 100 x 100 with black mark from x0..x1, y0..y1
     private fun platte(x0: Int, y0: Int, x1: Int, y1: Int, n: Int = 100) =
         IntArray(n * n) { i -> val x = i % n; val y = i / n; if (x in x0..x1 && y in y0..y1) schwarz else weiss }
 
     @Test
     fun kleinesZeichenWirdGross() {
-        // wie das Apple-Logo: Zeichen 40 x 47 auf 100 Pixeln
+        // like the Apple logo: mark 40 x 47 on 100 pixels
         val r = LogoFreistellen.plattenRahmen(platte(30, 24, 69, 70), 100, 100)
         assertNotNull(r)
         val (px, b, h) = r!!
         assertEquals(b, h)
         assertTrue(47.0 / b in 0.58..0.66)
-        // Rand bleibt Flaeche, Mitte ist Zeichen
+        // edge stays area, center is mark
         assertEquals(weiss, px[0])
         assertEquals(schwarz, px[(h / 2) * b + b / 2])
     }
@@ -43,12 +43,12 @@ class Fassung085LogoRahmenTest {
         val r = LogoFreistellen.plattenRahmen(platte(2, 2, 21, 21), 100, 100)
         assertNotNull(r)
         val (px, b, _) = r!!
-        // Ausserhalb der Vorlage steht die Randfarbe
+        // outside the template is the edge color
         assertEquals(weiss, px[0])
     }
 
-    // Deutsche Bank: weisse Flaeche, blauer Rahmen um weisse Mitte mit blauem Strich. Nach dem Abziehen der Flaeche ist der Rest
-    // das Zeichen (Rahmen und Strich bleiben deckend, die Mitte faellt weg), er darf nicht als Plaettchen weggeschaelt werden.
+    // Deutsche Bank: white area, blue frame around white center with blue stroke. After removing the area, the rest is
+    // the mark (frame and stroke stay opaque, the center is dropped), it must not be peeled away as a badge.
     @Test
     fun rahmenZeichenAufFlaecheBleibtDeckend() {
         val blau = 0xFF0010ACL.toInt()
@@ -67,7 +67,7 @@ class Fassung085LogoRahmenTest {
         assertEquals(0, a(10, 10))
     }
 
-    // Weisser Schriftzug mit Ring-Buchstaben (o) auf teal Flaeche: das Loch im Ring wird durchsichtig, die Schrift bleibt.
+    // white lettering with ring letters (o) on teal area: the hole in the ring becomes transparent, the lettering stays.
     @Test
     fun buchstabenLochWirdDurchsichtig() {
         val teal = 0xFF16687EL.toInt()
@@ -85,7 +85,7 @@ class Fassung085LogoRahmenTest {
         assertEquals(0, aus[40 * n + 50] ushr 24)
     }
 
-    // Rahmen mit Strich auf weisser Flaeche (Deutsche Bank): die weisse Mitte im Rahmen wird durchsichtig, Rahmen und Strich bleiben.
+    // frame with stroke on white area (Deutsche Bank): the white center inside the frame becomes transparent, frame and stroke stay.
     @Test
     fun rahmenMitteWirdDurchsichtig() {
         val blau = 0xFF0010ACL.toInt()

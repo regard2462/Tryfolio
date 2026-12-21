@@ -5,24 +5,24 @@ import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Risikokennzahlen einer Wertreihe, gerechnet mit den Renditen zwischen den Punkten (taeglich oder woechentlich).
-// Die Zahl der Punkte pro Jahr ergibt sich aus der Reihe. Sharpe und Sortino messen die Rendite ueber dem
-// risikofreien Zins (zins pro Jahr, 0,02 = 2 Prozent), wie im Fachgebrauch.
+// Risk metrics of a value series, computed with the returns between the points (daily or weekly).
+// The number of points per year follows from the series. Sharpe and Sortino measure the return above the
+// risk-free rate (zins per year, 0,02 = 2 percent), as is customary in the field.
 object Risiko {
 
     data class Kennzahlen(
-        // Etwa 252 bei Handelstagen, 52 bei Wochen.
+        // About 252 for trading days, 52 for weeks.
         val proJahr: Double,
         val sharpe: Double?,
         val sortino: Double?,
         val calmar: Double?,
-        // In Prozentpunkten: Wurzel aus dem mittleren quadrierten Abstand zum letzten Hoch.
+        // In percentage points: root of the mean squared distance to the last high.
         val ulcer: Double,
-        // Verlust, der in 95 Prozent der Abschnitte nicht ueberschritten wurde. Positiv, 0,02 = 2 Prozent.
+        // Loss that was not exceeded in 95 percent of the intervals. Positive, 0,02 = 2 percent.
         val var95: Double?,
-        // Mittlerer Verlust in den schlechtesten 5 Prozent der Abschnitte, positiv.
+        // Mean loss in the worst 5 percent of the intervals, positive.
         val es95: Double?,
-        // In Tagen. Laeuft weiter, solange das alte Hoch nicht wieder erreicht ist.
+        // In days. Keeps running while the old high has not been reached again.
         val rueckgangTage: Long,
         val laufend: Boolean,
     )
@@ -31,8 +31,8 @@ object Risiko {
 
     private const val TAG = 86_400_000.0
 
-    // Ein Wert je Kalendertag (UTC), der letzte des Tages. Ein Depot mit Werten an mehreren Boersen hat sonst mehrere
-    // Punkte je Tag, und jede Rendite deckte nur einen Teil des Tages ab.
+    // One value per calendar day (UTC), the last of the day. Otherwise a portfolio with securities on several exchanges has several
+    // points per day, and each return would cover only part of the day.
     fun taeglich(reihe: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         if (reihe.size < 2) return reihe
         val aus = ArrayList<Pair<Long, Double>>(reihe.size)
@@ -46,7 +46,7 @@ object Risiko {
     private fun renditen(reihe: List<Pair<Long, Double>>): List<Double> =
         (1 until reihe.size).mapNotNull { i -> if (reihe[i - 1].second > 0 && reihe[i].second > 0) reihe[i].second / reihe[i - 1].second - 1 else null }
 
-    // Die Renditen, aus denen kennzahlen rechnet (ein Wert je Kalendertag), etwa fuer eine Verteilung samt VaR und ES.
+    // The returns from which kennzahlen computes (one value per calendar day), e.g. for a distribution including VaR and ES.
     fun tagesrenditen(reihe: List<Pair<Long, Double>>): List<Double> = renditen(taeglich(reihe))
 
     internal fun quantil(sortiert: List<Double>, q: Double): Double {
@@ -57,7 +57,7 @@ object Risiko {
         return if (i + 1 < sortiert.size) sortiert[i] * (1 - f) + sortiert[i + 1] * f else sortiert[i]
     }
 
-    // reihe: Zeitpunkt und Wert. Null bei weniger als 20 Renditen oder unter einem Monat.
+    // reihe: time and value. Null with fewer than 20 returns or under one month.
     fun kennzahlen(eingabe: List<Pair<Long, Double>>, zins: Double = 0.0): Kennzahlen? {
         val reihe = taeglich(eingabe)
         if (reihe.size < 21) return null
@@ -102,7 +102,7 @@ object Risiko {
             sortino = sortino,
             calmar = calmar,
             ulcer = sqrt(quadrate / reihe.size),
-            // Erst ab 100 Renditen stuetzt sich der 5-%-Wert auf mehr als eine Handvoll Beobachtungen.
+            // Only from 100 returns on is the 5 % value based on more than a handful of observations.
             var95 = if (r.size >= 100) maxOf(0.0, -v95) else null,
             es95 = if (r.size >= 100 && schlecht.isNotEmpty()) maxOf(0.0, -schlecht.average()) else null,
             rueckgangTage = laengste,
@@ -110,9 +110,9 @@ object Risiko {
         )
     }
 
-    // Alpha pro Jahr (nach Jensen, mit dem Zins auf Bargeld). Fuer jeden Abschnitt der Reihe zaehlt die Veraenderung
-    // des Markts im selben Abschnitt, jeweils letzter Marktwert bis zum selben Kalendertag. So trifft ein Xetra-Punkt
-    // am Morgen den US-Schluss desselben Tages und keinen Tag frueher.
+    // Alpha per year (Jensen, with the interest rate on cash). For each interval of the series the market's change
+    // in the same interval counts, in each case the last market value up to the same calendar day. So a Xetra point
+    // in the morning hits the US close of the same day and not one a day earlier.
     fun vergleich(eingabe: List<Pair<Long, Double>>, marktEingabe: List<Pair<Long, Double>>, zins: Double = 0.0): Vergleich? {
         val reihe = taeglich(eingabe)
         val ms = taeglich(marktEingabe)
@@ -151,11 +151,11 @@ object Risiko {
 
     data class Verkaeufe(val anzahl: Int, val gewinne: Int, val trefferquote: Double, val gewinnfaktor: Double?, val mittelGewinn: Double?, val mittelVerlust: Double?, val erwartung: Double)
 
-    // Abgeschlossene Verkaeufe nach realisiertem Ergebnis; Schwelle und Mindestzahl aus Verkaufsbilanz.
+    // Closed sales by realized result; threshold and minimum count from Verkaufsbilanz.
     fun verkaeufe(ergebnisse: List<Double>): Verkaeufe? = bilanz(ergebnisse, Verkaufsbilanz.SCHWELLE, Verkaufsbilanz.MIN_VERKAEUFE)
 
-    // Dieselbe Rechnung fuer beliebige Ergebnisse (Euro oder Anteil des Einsatzes), auch fuer die Geschaefte im
-    // Strategietest: Betraege bis schwelle sind weder Gewinn noch Verlust, null unter mindestens Ergebnissen.
+    // The same calculation for arbitrary results (euros or fraction of the stake), also for the trades in the
+    // strategy test: amounts up to schwelle are neither gain nor loss, null below mindestens results.
     fun bilanz(ergebnisse: List<Double>, schwelle: Double, mindestens: Int): Verkaeufe? {
         val e = ergebnisse.filter { abs(it) > schwelle }
         if (e.size < mindestens) return null

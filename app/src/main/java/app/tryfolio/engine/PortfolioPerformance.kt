@@ -7,16 +7,16 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.abs
 
-// Buchungen fuer Portfolio Performance (https://www.portfolio-performance.info) als CSV-Datei fuer Datei > Importieren >
-// CSV-Dateien mit der Art „Kontoumsätze“. Spalten und Buchungsarten heissen wie in Portfolio Performance (deutsch oder
-// englisch wie die App), damit der Import sie ohne Zuordnung erkennt. Deutsch mit Semikolon und Dezimalkomma, Englisch
-// mit Komma und Dezimalpunkt, wie Portfolio Performance es dort vorschlaegt.
-// Einzahlungen, Auszahlungen und Wetten werden Einlagen und Entnahmen; Wetten haben kein Wertpapier. Die Gebuehr einer
-// Order ist in der App eine eigene Buchung zur selben Zeit und steht hier in „Gebühren“; „Wert“ ist der Betrag auf dem
-// Konto. Knock-out und Verfall sind Verkaeufe zum Restwert, auch zu null. Uebernommene Positionen (Import ohne Geld)
-// werden Einlage und Kauf zum Einstand, damit Bestand und Konto stimmen. Das Wertpapier erkennt Portfolio Performance an
-// ISIN und Yahoo-Kuerzel; Derivate haben keine ISIN und stehen mit ihrem Namen da. Verkaufte Optionen (0.77) stehen als
-// Verkauf zur Eroeffnung mit negativem Bestand da, Rueckkauf und Verfall als Kauf; Steuern darauf als eigene Zeile.
+// Bookings for Portfolio Performance (https://www.portfolio-performance.info) as a CSV file for File > Import >
+// CSV files with the type „Kontoumsätze“ (account transactions). Columns and booking types are named as in Portfolio Performance (German or
+// English like the app), so that the import recognizes them without mapping. German with semicolon and decimal comma, English
+// with comma and decimal point, as Portfolio Performance suggests there.
+// Deposits, withdrawals and bets become deposits and removals; bets have no security. The fee of an
+// order is its own booking at the same time in the app and is here in „Gebühren“ (fees); „Wert“ (value) is the amount on the
+// account. Knock-out and expiry are sales at residual value, also at zero. Taken-over positions (import without money)
+// become deposit and purchase at cost basis, so that holdings and account are correct. Portfolio Performance recognizes the security by
+// ISIN and Yahoo ticker; derivatives have no ISIN and appear with their name. Sold options (0.77) appear as
+// sale to open with negative holdings, buyback and expiry as purchase; taxes on them as their own row.
 object PortfolioPerformance {
 
     private val SPALTEN_DE = listOf("Datum", "Uhrzeit", "Typ", "Wert", "Buchungswährung", "Stück", "ISIN", "Ticker-Symbol", "Wertpapiername", "Gebühren", "Steuern", "Notiz")
@@ -39,11 +39,11 @@ object PortfolioPerformance {
     private class Zeile(
         val ts: Long, val typ: Typ, val wert: Double, val stueck: Double? = null, val isin: String = "", val ticker: String = "",
         val name: String = "", val gebuehr: Double = 0.0, val steuer: Double = 0.0, val notiz: String = "",
-        // Art der Buchung fuer die Notiz: WETTE, CFD, WAEHRUNG oder "D|Art|Basiswert|Kuerzel" bei einem Hebelprodukt (leer: keine)
+        // Type of the booking for the note: WETTE, CFD, WAEHRUNG or "D|Art|Basiswert|Kuerzel" for a leveraged product (empty: none)
         val art: String = "",
     )
 
-    // Hinweis vor der Notiz, damit die Zeile ohne Kenntnis der App lesbar ist (die Spalten des Imports bleiben, wie sie sind)
+    // Note before the note field, so that the row is readable without knowing the app (the columns of the import stay as they are)
     private fun notizMit(z: Zeile, deutsch: Boolean): String {
         val vorn = when {
             z.art == "WETTE" -> if (deutsch) "Wette auf einem Vorhersagemarkt (Einsatz als Entnahme, Auszahlung als Einlage, offener Wert nicht enthalten)" else "Bet on a prediction market (stake as withdrawal, payout as deposit, open value not included)"
@@ -68,11 +68,11 @@ object PortfolioPerformance {
         return listOf(vorn, z.notiz).filter { it.isNotBlank() }.joinToString(": ")
     }
 
-    // Anzahl der Zeilen, die csv fuer account schreiben wuerde (ohne Kopfzeile).
+    // Number of rows csv would write for account (without header row).
     fun anzahl(account: Account): Int = zeilen(account, { "" }).size
 
-    // Die CSV-Datei. isin liefert die ISIN eines Symbols (leer, wenn unbekannt); deutsch waehlt Spalten, Buchungsarten
-    // und Zahlenformat; zone die Zeitzone fuer Datum und Uhrzeit; bom setzt UTF-8-BOM am Dateianfang (Standard auf Deutsch fuer Excel).
+    // The CSV file. isin delivers the ISIN of a symbol (empty if unknown); deutsch selects columns, booking types
+    // and number format; zone the time zone for date and time; bom sets a UTF-8 BOM at the start of the file (default in German for Excel).
     fun csv(account: Account, isin: (String) -> String, deutsch: Boolean, zone: ZoneId = ZoneId.systemDefault(), bom: Boolean = deutsch): String {
         val trenner = if (deutsch) ';' else ','
         fun feld(s: String): String =
@@ -106,12 +106,12 @@ object PortfolioPerformance {
 
     private fun zeilen(account: Account, isin: (String) -> String): List<Zeile> {
         val txs = account.transactions.sortedBy { it.ts }
-        // Gebuehren gehoeren zur Order zur selben Zeit (das Symbol steht in ihrer Notiz)
+        // Fees belong to the order at the same time (the symbol is in its note)
         val gebuehren = HashMap<String, Transaction>()
         txs.filter { it.type == TxType.FEE && it.note.isNotBlank() }.forEach { gebuehren.putIfAbsent("${it.ts}|${it.note}", it) }
         val verbraucht = HashSet<String>()
-        // Gebuehren zur Zeit eines Handels, die kein Symbol nennen oder ein anderes (Importe nennen die ISIN oder das Kuerzel
-        // des Brokers): gehoeren zur Order, wenn zu der Zeit nur ein Handel steht.
+        // Fees at the time of a trade that name no symbol or a different one (imports name the ISIN or the broker's
+        // ticker): belong to the order if there is only one trade at that time.
         val handelJeZeit = txs.filter { (it.type == TxType.BUY || it.type == TxType.SELL) && it.qty > 0 }.groupBy { it.ts }
         val gebuehrenJeZeit = txs.filter { it.type == TxType.FEE && it.amount != 0.0 }.groupBy { it.ts }
         fun gebuehrZu(t: Transaction): Double {
@@ -138,7 +138,7 @@ object PortfolioPerformance {
             return Triple(isin(t.symbol), t.symbol, name)
         }
 
-        // Steuer einer Buchung als eigene Zeile (Rueckkauf und Verfall verkaufter Optionen), null ohne Steuer.
+        // Tax of a booking as its own row (buyback and expiry of sold options), null without tax.
         fun steuerZeile(t: Transaction, name: String): Zeile? =
             if (abs(t.tax) < 0.005) null else Zeile(t.ts, if (t.tax < 0) Typ.STEUERERSTATTUNG else Typ.STEUERN, -t.tax, notiz = name)
 
@@ -148,18 +148,18 @@ object PortfolioPerformance {
                 TxType.DEPOSIT -> if (t.amount != 0.0) aus += Zeile(t.ts, Typ.EINLAGE, t.amount, notiz = t.note)
                 TxType.WITHDRAWAL -> if (t.amount != 0.0) aus += Zeile(t.ts, Typ.ENTNAHME, t.amount, notiz = t.note)
                 TxType.BET -> if (t.amount != 0.0) aus += Zeile(t.ts, if (t.amount > 0) Typ.EINLAGE else Typ.ENTNAHME, t.amount, notiz = listOf(t.title, t.subtitle).filter { it.isNotBlank() }.joinToString("  "), art = "WETTE")
-                // CFD-Ergebnisse und Finanzierung wie Wetten: Geldfluss von aussen, der Bestand steht nicht in der CSV
+                // CFD results and financing like bets: external cash flow, the holding is not in the CSV
                 TxType.CFD -> if (t.amount != 0.0) aus += Zeile(t.ts, if (t.amount > 0) Typ.EINLAGE else Typ.ENTNAHME, t.amount, notiz = t.title, art = "CFD")
                 TxType.BUY -> {
                     if (t.qty <= 0) continue
                     val (i, ticker, name) = wertpapier(t)
                     if (t.verkaufteOption) {
-                        // Rueckkauf einer verkauften Option: Kauf zum Kurswert samt Gebuehr, die Steuererstattung eigens
+                        // Buyback of a sold option: purchase at market value including fee, the tax refund separately
                         val g = gebuehrZu(t)
                         aus += Zeile(t.ts, Typ.KAUF, t.qty * t.price + g, t.qty, i, ticker, name, gebuehr = g, notiz = t.note)
                         steuerZeile(t, name)?.let { aus += it }
                     } else if (t.tag == "TRANSFER_IN" || t.amount == 0.0) {
-                        // Stuecke ohne Geld (Uebertrag, Split, Bonusaktien): ohne Einstand nur der Kauf zu null, damit der Bestand stimmt
+                        // Shares without money (transfer, split, bonus shares): without cost basis only the purchase at zero, so that the holding is correct
                         val einstand = t.qty * t.price
                         if (einstand > 0) aus += Zeile(t.ts, Typ.EINLAGE, einstand, notiz = name)
                         aus += Zeile(t.ts, Typ.KAUF, einstand, t.qty, i, ticker, name, notiz = t.note)
@@ -172,7 +172,7 @@ object PortfolioPerformance {
                     if (t.qty <= 0) continue
                     val (i, ticker, name) = wertpapier(t)
                     if (t.verkaufteOption && t.type != TxType.SELL) {
-                        // Verfall einer verkauften Option: Kauf zum Ausgleich (auch zu null), damit der Bestand auf null kommt
+                        // Expiry of a sold option: offsetting purchase (also at zero), so that the holding comes to zero
                         aus += Zeile(t.ts, Typ.KAUF, t.qty * t.price, t.qty, i, ticker, name, notiz = t.note)
                         steuerZeile(t, name)?.let { aus += it }
                         continue
@@ -183,7 +183,7 @@ object PortfolioPerformance {
                 TxType.DIVIDEND -> {
                     if (t.amount == 0.0 && t.tax == 0.0) continue
                     val (i, ticker, name) = wertpapier(t)
-                    // Eine Korrekturbuchung mit negativem Betrag kennt Portfolio Performance nur als Steuern zum Wertpapier
+                    // Portfolio Performance knows a correction booking with a negative amount only as taxes on the security
                     if (t.amount < 0) { aus += Zeile(t.ts, Typ.STEUERN, t.amount, null, i, ticker, name, notiz = t.note); continue }
                     aus += Zeile(t.ts, Typ.DIVIDENDE, t.amount, t.qty.takeIf { it > 0 }, i, ticker, name, steuer = t.tax, notiz = t.note)
                 }
@@ -191,11 +191,11 @@ object PortfolioPerformance {
                 TxType.TAX -> if (t.amount != 0.0) aus += Zeile(t.ts, if (t.amount > 0) Typ.STEUERERSTATTUNG else Typ.STEUERN, t.amount, notiz = t.title)
                 TxType.FEE -> Unit
                 TxType.ALERT, TxType.PLAN -> Unit
-                // Splits bucht Portfolio Performance selbst (Kapitalmassnahme am Wertpapier), die CSV kennt sie nicht
+                // Portfolio Performance books splits itself (corporate action on the security), the CSV does not know them
                 TxType.SPLIT -> Unit
             }
         }
-        // Gebuehren ohne passende Order
+        // Fees without a matching order
         txs.filter { it.type == TxType.FEE && it.amount != 0.0 && it.id !in verbraucht }.forEach { f ->
             aus += Zeile(f.ts, if (f.amount > 0) Typ.GEBUEHRENERSTATTUNG else Typ.GEBUEHREN, f.amount, notiz = f.note)
         }

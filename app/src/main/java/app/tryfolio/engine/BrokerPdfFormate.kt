@@ -5,20 +5,20 @@ import app.tryfolio.engine.BrokerPdfImport.Broker
 import app.tryfolio.engine.BrokerPdfImport.Richtung
 import java.time.LocalDate
 
-// Feste Layouts der Wertpapierabrechnungen einzelner Broker (nur Kauf und Verkauf, lokal, ohne Netz).
-// Jede Funktion liefert null, sobald das Dokument kein Kauf oder Verkauf ist (Dividende, Steuer, Kontoauszug, Depotauszug)
-// oder ein Wert nicht sicher gelesen wurde. Falsche Betraege sind schlimmer als nicht erkannt.
-// Die Layouts der Broker Flatex, Consorsbank, DAB, onvista, Baader Bank und Smartbroker folgen Beobachtungen aus
-// tresor-import (AGPL-3.0, https://github.com/tresorone/tresor-import), die Logik ist neu in Kotlin geschrieben.
+// Fixed layouts of the securities trade confirmations of individual brokers (buy and sell only, local, without network).
+// Each function returns null as soon as the document is not a buy or sell (dividend, tax, account statement, portfolio statement)
+// or a value was not read reliably. Wrong amounts are worse than not recognized.
+// The layouts of the brokers Flatex, Consorsbank, DAB, onvista, Baader Bank and Smartbroker follow observations from
+// tresor-import (AGPL-3.0, https://github.com/tresorone/tresor-import), the logic is newly written in Kotlin.
 internal object BrokerPdfFormate {
 
-    // Zahl in deutscher Schreibweise ohne Vorzeichen
+    // Number in German notation without sign
     internal const val NUM = """(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)"""
     internal const val WAEHR = """(?-i:[A-Z]{3})(?![A-Za-z])"""
     internal val ISIN = Regex("""\b([A-Z]{2}[A-Z0-9]{9}\d)\b""")
     internal val DATUM = Regex("""\b([0-3]?\d)\.([01]?\d)\.((?:19|20)\d{2})\b""")
 
-    // Zwischenergebnis eines Layouts vor der Pruefung
+    // Intermediate result of a layout before validation
     internal class Roh(
         val richtung: Richtung,
         val isin: String,
@@ -34,22 +34,22 @@ internal object BrokerPdfFormate {
         val steuer: Double = 0.0,
     )
 
-    // Text in der Form, in der alle Layouts suchen: Zeilen und eine flache Fassung mit einfachen Leerzeichen
+    // Text in the form in which all layouts search: lines and a flat version with single spaces
     internal class Doc(text: String) {
         val zeilen: List<String> = text.lines().map { it.trim().replace(Regex("""[ \t ]+"""), " ") }.filter { it.isNotEmpty() }
         val flach: String = zeilen.joinToString(" ")
         val klein: String = flach.lowercase()
     }
 
-    // Englische Dokumente schreiben 1,234.56: Trenner zwischen Ziffern vertauschen, Datumsangaben bleiben.
+    // English documents write 1,234.56: swap the separators between digits, dates remain.
     private val ZAHLENTEIL = Regex("""\d{1,2}\.\d{1,2}\.\d{2,4}|\d+(?:[.,]\d+)+""")
     private val DATUMSTEIL = Regex("""\d{1,2}\.\d{1,2}\.\d{4}""")
     private val LEERZEICHEN_TAUSENDER = Regex("""(?<![\d,.])(\d{1,3}) (\d{3},\d{2})\b""")
 
     fun deutscheZahlen(flach0: String): String = englischNachDeutsch(LEERZEICHEN_TAUSENDER.replaceSparsam(flach0) { it.groupValues[1] + it.groupValues[2] })
 
-    // Wie deutscheZahlen, aber ohne die Zusammenfassung "2 103,60" (franzoesische Tausenderzeichen), die bei Tabellenzeilen mit Anzahl
-    // und Kurs hintereinander falsch zugriffe
+    // Like deutscheZahlen, but without the merging of "2 103,60" (French thousands marks), which would grab wrongly on table rows with
+    // quantity and price one after the other
     fun englischNachDeutsch(flach: String): String {
         val englisch = Regex("""\d\.\d{2}\s?(?:EUR|USD|CHF|GBP)\b|\d,\d{3}\.\d""").containsMatchIn(flach) &&
             !Regex("""\d,\d{2}\s?(?:EUR|USD|CHF|GBP)\b""").containsMatchIn(flach)
@@ -67,10 +67,10 @@ internal object BrokerPdfFormate {
         return runCatching { LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt()) }.getOrNull()
     }
 
-    // Erster Treffer als Datum hinter einem Muster (Gruppe 1 ist das Datum)
+    // First match as a date after a pattern (group 1 is the date)
     internal fun datumNach(f: String, muster: Regex): LocalDate? = muster.find(f)?.let { datum(it.groupValues[1]) }
 
-    // Nur Waehrungskuerzel zulassen, die als solche vorkommen
+    // Allow only currency codes that occur as such
     internal fun w(s: String?): String? = s?.uppercase()?.takeIf { it.length == 3 }
 
     fun lies(broker: Broker, d: Doc): Abrechnung? = when (broker) {
@@ -84,19 +84,19 @@ internal object BrokerPdfFormate {
         Broker.CONSORS -> consors(d)
         Broker.FLATEX -> flatex(d)
         Broker.DAB, Broker.ONVISTA, Broker.SMARTBROKER -> gattung(d, broker) ?: baader(d, broker)
-        // S Broker druckt auch im Layout der DKB ("Wertpapier Abrechnung Kauf")
+        // S Broker also prints in the layout of DKB ("Wertpapier Abrechnung Kauf")
         Broker.SBROKER -> gattung(d, broker) ?: baader(d, broker) ?: dkb(d, broker)
         Broker.BAADER -> baader(d, broker) ?: gattung(d, broker)
-        // 1822direkt druckt im Layout der DKB ("Wertpapier Abrechnung Kauf") oder der DAB-Gruppe
+        // 1822direkt prints in the layout of DKB ("Wertpapier Abrechnung Kauf") or of the DAB group
         Broker.DIREKT1822 -> baader(d, broker) ?: gattung(d, broker) ?: dkb(d, broker)
         in BrokerPdfFormateWeitere.NEUE -> BrokerPdfFormateWeitere.lies(broker, d)
         else -> null
     }
 
-    // ------------------------------------------------------------------ Mehrere Abrechnungen in einem Text
+    // ------------------------------------------------------------------ Several confirmations in one text
 
-    // Zeile, mit der ein einzelner Beleg je Broker beginnt. Ab dieser Zeile findet das Layout alles Noetige (Richtung, Papier,
-    // Datum, Kurs, Posten). Es sind dieselben Anker, bei denen die Layouts mehrere Belege als nicht eindeutig melden.
+    // Line with which a single document begins per broker. From this line on the layout finds everything needed (direction, security,
+    // date, price, items). They are the same anchors at which the layouts report several documents as ambiguous.
     private fun belegStart(broker: Broker): Regex? = when (broker) {
         Broker.TRADE_REPUBLIC -> Regex("""^(?:WERTPAPIERABRECHNUNG|SECURITIES SETTLEMENT)\b""", RegexOption.IGNORE_CASE)
         Broker.SCALABLE -> Regex("""^(?:Wertpapierabrechnung|Contract note)\b""", RegexOption.IGNORE_CASE)
@@ -113,8 +113,8 @@ internal object BrokerPdfFormate {
 
     private val COMDIRECT_KERN = Regex("""^Wertpapier(?:kauf|verkauf)""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
 
-    // Zerlegt den Text in die einzelnen Belege (je Beleg die Zeilen von seinem Anfang bis zum Anfang des naechsten).
-    // Null, wenn der Text hoechstens einen Beleg enthaelt: dann gilt das Einzel-Layout wie bisher.
+    // Splits the text into the individual documents (per document the lines from its beginning to the beginning of the next).
+    // Null if the text contains at most one document: then the single layout applies as before.
     fun teile(broker: Broker, d: Doc): List<String>? {
         if (broker in BrokerPdfFormateWeitere.NEUE) return BrokerPdfFormateWeitere.teile(broker, d)
         val re = belegStart(broker) ?: return null
@@ -123,9 +123,9 @@ internal object BrokerPdfFormate {
         val roh = starts.mapIndexed { i, s ->
             d.zeilen.subList(s, if (i + 1 < starts.size) starts[i + 1] else d.zeilen.size).joinToString("\n")
         }
-        // Ein Kopf ohne Inhalt des Belegs ist kein eigener Beleg, sondern wiederholt den Titel. Je nach Layout steht der erste Titel
-        // vor dem Inhalt (Scalable, Baader: Teil gehoert zum naechsten Beleg) oder die Folgeseite wiederholt den Kopf nach dem
-        // Inhalt (alle anderen: Teil gehoert zum vorigen Beleg).
+        // A header without document content is not a document of its own but repeats the title. Depending on the layout, the first title comes
+        // before the content (Scalable, Baader: the part belongs to the next document) or the following page repeats the header after the
+        // content (all others: the part belongs to the previous document).
         val vorwaerts = broker == Broker.SCALABLE || broker == Broker.BAADER || broker == Broker.DIREKT1822 || broker == Broker.DAB ||
             broker == Broker.ONVISTA || broker == Broker.SMARTBROKER || broker == Broker.SBROKER
         val kern = if (broker == Broker.COMDIRECT) COMDIRECT_KERN else ISIN
@@ -144,17 +144,17 @@ internal object BrokerPdfFormate {
         return if (teile.size < 2) null else teile
     }
 
-    // Titel und Stichworte von Dokumenten, die kein Kauf oder Verkauf sind
+    // Titles and keywords of documents that are not a buy or sell
     private val KEIN_GESCHAEFT = Regex(
         """dividende|ertragsgutschrift|ertragsthesaurierung|zinsabrechnung|kontoauszug|depotauszug|vorabpauschale|rechnungsabschluss|steuerabrechnung|steuerkorrektur|steuererstattung|steuermitteilung|tilgung|rückzahlung|fälligkeit|kapitalerhöhung|kapitalherabsetzung|umtausch|spin-off|bezugsrecht|aktiensplit|aktienteilung|verschmelzung|übertrag|einlieferung|auslieferung|ex-ante|kosteninformation|jahressteuerbescheinigung|finanzreport|verwahrentgelt|erträgnisaufstellung|verlustverrechnung|zinsen|ausbuchung|einbuchung""",
         RegexOption.IGNORE_CASE,
     )
 
-    // Wahr, wenn der Text ein Nicht-Geschaeft meldet. Betrachtet nur den Kopf (erste Zeilen), weil Fusstexte der Abrechnungen
-    // solche Woerter enthalten koennen.
+    // True if the text reports a non-trade. Looks only at the header (first lines), because footers of the confirmations
+    // may contain such words.
     fun istKeinGeschaeft(d: Doc): Boolean = KEIN_GESCHAEFT.containsMatchIn(d.zeilen.take(25).joinToString(" "))
 
-    // ------------------------------------------------------------------ Posten (Gebuehren und Steuern)
+    // ------------------------------------------------------------------ Items (fees and taxes)
 
     private const val GEBUEHR_LABEL =
         """Fremdkostenzuschlag|Abwicklungskostenpauschale|External cost surcharge|Order fees|Abwicklungspauschale|Fremde Spesen|Eigene Spesen|Fremdspesen|Auslandsspesen|Gebühr Kundenweisung|Orderprovision|Provision|Ordergebühren?|Orderentgelt|Transaktionsentgelt|Handelsentgelt|Handelsplatzgebühr|Börsenplatzabhäng\. Entgelt|Börsenplatzentgelt|Börsenplatzgebühr|Börsengebühr|Maklercourtage|Maklergebühr|Courtage|Variables? Transaktionsentgelte?|Abwicklungskosten|Abwickl\.entgelt Clearstream|Grundgebühr|Ausgabegebühr|Handelsplatzentgelt|Mindermengenzuschlag(?: Finanzen\.net)?|Variable Börsenspesen|Fixe Börsenspesen|Abwicklungsgebühr|Abwicklungsentgelt|Übertragungs-/Liefergebühr|Liefergebühr|Clearstream Gebühr|Handelsgebühr|Tradinggebühr|Regulierung|Schlussnoten|Sonstige Spesen|Sonstige Kosten|Entgelt|Gebühren?"""
@@ -162,13 +162,13 @@ internal object BrokerPdfFormate {
     private const val STEUER_LABEL =
         """Financial transaction taxes?|Kapitalertragsteuer|Kapitalertragssteuer|Zinssteuer|Capital gains tax|Solidarity surcharge|Solidaritätszuschlag|Kirchensteuer|Finanztransaktionssteuer|Quellensteuer|Einbehaltene Steuer|Einbehaltene Kapitalertragsteuer|Stempelsteuer|Börsenumsatzsteuer|Transaktionssteuer"""
 
-    // Betrag hinter einem Etikett: erster Betrag nach dem Etikett (Waehrung davor oder dahinter), Vorzeichen davor oder dahinter
+    // Amount after a label: first amount after the label (currency before or after), sign before or after
     private val POSTEN_BETRAG = """\s*:?\s*(?:$NUM\s*%\s*(?:(?:vom Kurswert|auf\s*(?:$WAEHR\s*)?$NUM\s*(?:$WAEHR)?)\s*)?)?(?:($WAEHR)\s*)?([-+]?)\s*($NUM)(-?)\s*($WAEHR)?"""
 
     class Summen(val gebuehr: Double, val fremd: Map<String, Double>, val steuer: Double)
 
-    // Summiert Gebuehren und Steuern aus dem Textfenster. Jedes Etikett zaehlt einmal (Gesamt-Zeilen ersetzen Einzelzeilen).
-    // Steuer: gezahlt positiv, erstattet negativ. Vorzeichen "-" gilt als Abzug.
+    // Sums fees and taxes from the text window. Each label counts once (total lines replace single lines).
+    // Tax: paid positive, refunded negative. The sign "-" counts as a deduction.
     fun posten(
         fenster: String,
         steuernLesen: Boolean = true,
@@ -198,7 +198,7 @@ internal object BrokerPdfFormate {
                 val v = zahl(m.groupValues[4]) ?: continue
                 val cur = (m.groupValues[2].ifBlank { m.groupValues[6] }).uppercase()
                 if (cur.isNotBlank() && cur != "EUR") continue
-                // Vorzeichen: "-" davor oder dahinter heisst abgezogen, also gezahlt
+                // Sign: "-" before or after means deducted, i.e. paid
                 val abgezogen = m.groupValues[3] == "-" || m.groupValues[5] == "-" || (abzugOhneVorzeichen && m.groupValues[3] != "+") || (plusIstZahlung && m.groupValues[3] == "+")
                 steuer +=if (abgezogen) v else -v
             }
@@ -206,9 +206,9 @@ internal object BrokerPdfFormate {
         return Summen(geb, fremd, steuer)
     }
 
-    // ------------------------------------------------------------------ Abschluss
+    // ------------------------------------------------------------------ Completion
 
-    // Prueft ein Zwischenergebnis und baut die Abrechnung. Kurs und Betrag in verschiedenen Waehrungen: der Betrag gilt.
+    // Checks an intermediate result and builds the confirmation. Price and amount in different currencies: the amount applies.
     internal fun fertig(broker: Broker, r: Roh): Abrechnung? {
         if (!(r.stueck > 0.0) || r.stueck > 1e9) return null
         var kurs = r.kurs
@@ -234,7 +234,7 @@ internal object BrokerPdfFormate {
         )
     }
 
-    // Erste ISIN im Fenster
+    // First ISIN in the window
     internal fun isinIn(s: String): String? = ISIN.find(s)?.groupValues?.get(1)
 
     internal fun sauber(s: String): String = s.replace(Regex("""\s+"""), " ").trim(' ', '-', ':', '|')
@@ -244,7 +244,7 @@ internal object BrokerPdfFormate {
     fun tradeRepublic(d: Doc): Abrechnung? {
         val f = deutscheZahlen(d.flach)
         if (!Regex("""WERTPAPIERABRECHNUNG|SECURITIES SETTLEMENT""", RegexOption.IGNORE_CASE).containsMatchIn(f)) return null
-        // Richtung und Zeitpunkt: "Market-Order Kauf am 13.05.2019, um 12:14 Uhr" oder "Sparplanausführung am 02.10.2024"
+        // Direction and time: "Market-Order Kauf am 13.05.2019, um 12:14 Uhr" or "Sparplanausführung am 02.10.2024"
         val rm = Regex("""\b(Kauf|Verkauf|Buy|Sell)\s+(?:am|on)\s+(\d{2}\.\d{2}\.\d{4})""", RegexOption.IGNORE_CASE).find(f)
         val richtung: Richtung
         val datum: LocalDate
@@ -256,7 +256,7 @@ internal object BrokerPdfFormate {
             richtung = Richtung.KAUF
             datum = datum(sm.groupValues[1].ifBlank { sm.groupValues[2] }) ?: return null
         }
-        // Position: "<Name> 1 Stk. 24,045 EUR 24,05 EUR" oder Anleihe "1.253,51 USD 92,41 % 996,70 EUR"
+        // Position: "<Name> 1 Stk. 24,045 EUR 24,05 EUR" or bond "1.253,51 USD 92,41 % 996,70 EUR"
         val kopfRe = Regex("""POSITION\s+(?:ANZAHL|NOMINALE|QUANTITY|NOMINAL)\s+(?:[A-ZÄÖÜ]+\s+){1,2}?(?:BETRAG|AMOUNT)\b""", RegexOption.IGNORE_CASE)
         if (mehrfach(f, kopfRe) || Regex("""\bKorrektur des Belegs|\bStorno""", RegexOption.IGNORE_CASE).containsMatchIn(f)) return null
         val kopf = kopfRe.find(f) ?: return null
@@ -287,7 +287,7 @@ internal object BrokerPdfFormate {
             name = sauber(pos.substring(0, bond.range.first))
         }
         val isin = isinIn(pos) ?: Regex("""ISIN:?\s*([A-Z0-9]{12})""").find(f)?.groupValues?.get(1) ?: return null
-        // Abrechnung bis Buchung: Gebuehren und Steuern
+        // Abrechnung to Buchung: fees and taxes
         val ab = Regex("""\bABRECHNUNG\b|\bBILLING\b""").find(rest)
         val fenster = if (ab != null) {
             val s = rest.substring(ab.range.last + 1)
@@ -315,7 +315,7 @@ internal object BrokerPdfFormate {
         val fen = f.substring(zeile.range.last, minOf(f.length, zeile.range.last + 700)).substringBefore("Der Betrag wird").substringBefore("The amount will be")
         var sum = posten(fen, abzugOhneVorzeichen = true, plusIstZahlung = true)
         if (sum.gebuehr == 0.0) {
-            // Layout mit Betrag vor dem Etikett: "+0,99 Ordergebühren EUR"
+            // Layout with the amount before the label: "+0,99 Ordergebühren EUR"
             val v = Regex("""\+?($NUM)\s+(?:Ordergebühren?|Order fees)\s+EUR""").find(fen)?.let { zahl(it.groupValues[1]) }
             if (v != null) sum = Summen(v, sum.fremd, sum.steuer)
         }
@@ -327,7 +327,7 @@ internal object BrokerPdfFormate {
         )
     }
 
-    // ------------------------------------------------------------------ gemeinsame Hilfen fuer die weiteren Layouts
+    // ------------------------------------------------------------------ shared helpers for the further layouts
 
     internal fun dir(wort: String): Richtung? = when (wort.lowercase()) {
         "kauf", "buy", "bezug", "ausgabe", "gekauft", "kauf aus sparplan" -> Richtung.KAUF
@@ -335,7 +335,7 @@ internal object BrokerPdfFormate {
         else -> null
     }
 
-    // Text ab dem ersten Treffer von von bis zum Treffer von bis (oder Ende)
+    // Text from the first match of von up to the match of bis (or end)
     internal fun fenster(f: String, von: Regex, bis: Regex?): String {
         val a = von.find(f) ?: return ""
         val s = f.substring(a.range.last + 1)
@@ -343,13 +343,13 @@ internal object BrokerPdfFormate {
         return s.substring(0, e)
     }
 
-    // Mehr als ein Beleg im Text (mehrere Papiere in einer Datei): nicht eindeutig, also nicht lesen
+    // More than one document in the text (several securities in one file): ambiguous, so do not read
     internal fun mehrfach(f: String, re: Regex): Boolean = re.findAllSparsam(f).count() > 1
 
     internal fun storno(d: Doc): Boolean = Regex("""\bStorno\b""", RegexOption.IGNORE_CASE).containsMatchIn(d.zeilen.take(20).joinToString(" "))
 
-    // Beim Kauf enthaelt der Kurswert manchmal die Gebuehr schon (Sparplaene): Betrag zu Lasten gleich Kurswert trotz Gebuehr.
-    // Dann ist der Kurswert abzueglich Gebuehr der Wert der Papiere, sonst wuerde die Gebuehr doppelt abgezogen.
+    // On a buy, the market value sometimes already contains the fee (savings plans): amount debited equals market value despite a fee.
+    // Then market value minus fee is the value of the securities, otherwise the fee would be deducted twice.
     private fun gebuehrEnthalten(richtung: Richtung, brutto: Double?, bruttoW: String?, sum: Summen, endbetrag: Double?): Double? {
         if (richtung != Richtung.KAUF || brutto == null || endbetrag == null || bruttoW != "EUR") return null
         if (sum.gebuehr <= 0.0 || sum.fremd.isNotEmpty()) return null
@@ -360,8 +360,8 @@ internal object BrokerPdfFormate {
 
     internal val ZINS = Regex("""St(?:ü|ue)ckzins|Zinsbetrag|Zinsen für|Marchzins|accrued""", RegexOption.IGNORE_CASE)
 
-    // Abgleich mit dem Endbetrag in Euro: Kurswert -/+ Nebenkosten = Endbetrag. Fehlen im Text erkannte Posten
-    // (jeder Broker nennt sie anders), gilt der Unterschied als Gebuehr. Steuern bleiben nur, wenn sie hineinpassen.
+    // Reconciliation with the final amount in euro: market value -/+ costs = final amount. If items recognized in the text are missing
+    // (each broker names them differently), the difference counts as a fee. Taxes remain only if they fit in.
     private fun abgleich(richtung: Richtung, brutto: Double?, bruttoW: String?, sum: Summen, endbetrag: Double?, flach: String): Summen {
         if (endbetrag == null || brutto == null || bruttoW != "EUR" || sum.fremd.isNotEmpty()) return sum
         if (ZINS.containsMatchIn(flach)) return sum
@@ -369,12 +369,12 @@ internal object BrokerPdfFormate {
         if (neben < -0.005) return sum
         val rest = neben - (sum.gebuehr + sum.steuer)
         if (kotlin.math.abs(rest) <= 0.02) return sum
-        // Fehlt etwas im Text: beim Kauf ist es Gebuehr, beim Verkauf meist Steuer
+        // If something is missing in the text: on a buy it is a fee, on a sell usually tax
         if (rest > 0.0) {
             return if (richtung == Richtung.KAUF) Summen(sum.gebuehr + rest, sum.fremd, sum.steuer)
             else Summen(sum.gebuehr, sum.fremd, sum.steuer + rest)
         }
-        // Zu viel gelesen: zuerst die Steuer kuerzen, dann die Gebuehr
+        // Read too much: first cut the tax, then the fee
         return when {
             sum.steuer + rest >= -0.005 -> Summen(sum.gebuehr, sum.fremd, maxOf(0.0, sum.steuer + rest))
             sum.gebuehr + rest >= -0.005 -> Summen(maxOf(0.0, sum.gebuehr + rest), sum.fremd, sum.steuer)
@@ -409,7 +409,7 @@ internal object BrokerPdfFormate {
         val kw = Regex("""Kurswert\s+($WAEHR)\s+($NUM)""").find(f)
         var brutto = kw?.let { zahl(it.groupValues[2]) }
         val bruttoW = kw?.groupValues?.get(1)
-        // Rabatt (Ausgabeaufschlag-Nachlass bei Sparplaenen) mindert den Kurswert
+        // Rebate (reduction of the front-end load for savings plans) lowers the market value
         val rabatt = Regex("""Rabatt\s+($WAEHR)\s*-\s*($NUM)""").find(f)?.let { zahl(it.groupValues[2]) }
         if (rabatt != null && brutto != null) {
             brutto -= rabatt
@@ -425,7 +425,7 @@ internal object BrokerPdfFormate {
 
     // ------------------------------------------------------------------ DKB
 
-    // Postbank druckt dieselbe Abrechnung wie die DKB (Titel "Wertpapier Abrechnung Kauf"), daher dasselbe Layout.
+    // Postbank prints the same confirmation as DKB (title "Wertpapier Abrechnung Kauf"), hence the same layout.
     fun dkb(d: Doc, broker: Broker = Broker.DKB): Abrechnung? {
         val f = d.flach
         if (storno(d) || mehrfach(f, Regex("""Wertpapier\s*Abrechnung\s+(?:Kauf|Verkauf|Ausgabe Investmentfonds|Rücknahme Investmentfonds)"""))) return null
@@ -434,7 +434,7 @@ internal object BrokerPdfFormate {
             "Kauf", "Ausgabe" -> Richtung.KAUF
             else -> Richtung.VERKAUF
         }
-        // Zeile: "Stück 20 AMC ENTERTAINMENT ... US00165C1045 (A1W90H)" oder Anleihe "EUR 2.000,00 8,75 % NAME DE000A1HLTD2 (A1HLTD)"
+        // Line: "Stück 20 AMC ENTERTAINMENT ... US00165C1045 (A1W90H)" or bond "EUR 2.000,00 8,75 % NAME DE000A1HLTD2 (A1HLTD)"
         val kopf = Regex("""Nominale\s+Wertpapierbezeichnung\s+ISIN\s*\(WKN\)""").find(f) ?: return null
         val rest = f.substring(kopf.range.last + 1)
         val z = Regex("""^\s*(Stück|STK|[A-Z]{3})\s+($NUM)\s+(.+?)\s+([A-Z]{2}[A-Z0-9]{9}\d)\s*\(""").find(rest) ?: return null
@@ -466,7 +466,7 @@ internal object BrokerPdfFormate {
         val rest = f.substring(kopf.range.last + 1)
         val isin = isinIn(rest) ?: return null
         val name = sauber(rest.substring(0, rest.indexOf(isin)).replace(Regex("""\s[A-Z0-9]{6}\s"""), " "))
-        // Teilausfuehrungen: Zeilen "St. 96 EUR 124,345 EUR 11.937,12", dazu oft "Summe St. 120 EUR 124,345 EUR 14.921,40"
+        // Partial executions: lines "St. 96 EUR 124,345 EUR 11.937,12", often plus "Summe St. 120 EUR 124,345 EUR 14.921,40"
         val fuellung = Regex("""St\.\s+($NUM)\s+($WAEHR)\s+($NUM)\s+($WAEHR)\s+($NUM)""")
         val summeZ = Regex("""Summe\s+St\.\s+($NUM)\s+($WAEHR)\s+($NUM)\s+($WAEHR)\s+($NUM)""").find(rest)
         val fills = fuellung.findAllSparsam(rest).filter { !it.value.startsWith("Summe") }.toList()
@@ -503,7 +503,7 @@ internal object BrokerPdfFormate {
         }
         val fen = fenster(rest, Regex("""(?:Eigene Entgelte|(?<![\p{L}])(?:Gesamt)?kurswert\s*:\s*$WAEHR\s*$NUM)""", RegexOption.IGNORE_CASE), Regex("""Verrechnung über Konto|Verwahrungs-Art|Ermittlung der Steuerbasis|IBAN\s+Valuta"""))
         var sum = posten(fen, steuernLesen = false)
-        // "Summe Entgelte" ersetzt die Einzelposten
+        // "Summe Entgelte" replaces the individual items
         Regex("""Summe Entgelte\s*:\s*($WAEHR)\s*($NUM)""").find(fen)?.let { m ->
             if (m.groupValues[1] == "EUR") sum = Summen(zahl(m.groupValues[2]) ?: sum.gebuehr, emptyMap(), sum.steuer)
         }
@@ -538,14 +538,14 @@ internal object BrokerPdfFormate {
         return einfach(Broker.CONSORS, richtung, isin, sauber(z.groupValues[1]), stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
     }
 
-    // ------------------------------------------------------------------ DAB, onvista, Smartbroker (Layout "Gattungsbezeichnung")
+    // ------------------------------------------------------------------ DAB, onvista, Smartbroker (layout "Gattungsbezeichnung")
 
     fun gattung(d: Doc, broker: Broker): Abrechnung? {
         val f = d.flach
         if (storno(d) || mehrfach(f, Regex("""Wir haben für Sie (?:gekauft|verkauft)"""))) return null
         val wm = Regex("""Wir haben für Sie (gekauft|verkauft)""").find(f)
         val richtung = (if (wm != null) dir(wm.groupValues[1]) else dir(Regex("""Wertpapierabrechnung\s*:?\s+(Kauf|Verkauf)""", RegexOption.IGNORE_CASE).find(f)?.groupValues?.get(1) ?: return null)) ?: return null
-        // PP-Form: "Gattungsbezeichnung ISIN <Name> <ISIN>"; tresor-Form: "Gattungsbezeichnung <Name> ISIN <ISIN>"
+        // PP form: "Gattungsbezeichnung ISIN <Name> <ISIN>"; tresor form: "Gattungsbezeichnung <Name> ISIN <ISIN>"
         val g2 = Regex("""Gattungsbezeichnung\s+((?:(?!ISIN).)+?)\s+ISIN\s+([A-Z]{2}[A-Z0-9]{9}\d)\b""").find(f)
         val g1 = Regex("""Gattungsbezeichnung\s+(?:[\p{L}.\- ]*?)ISIN\s+(.+?)\s+([A-Z]{2}[A-Z0-9]{9}\d)\b""").find(f)
         val g = g2 ?: g1 ?: return null
@@ -569,7 +569,7 @@ internal object BrokerPdfFormate {
         else einfach(broker, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
     }
 
-    // ------------------------------------------------------------------ Baader Bank (auch Scalable Capital Vermoegensverwaltung alt)
+    // ------------------------------------------------------------------ Baader Bank (also Scalable Capital wealth management, old)
 
     fun baader(d: Doc, broker: Broker): Abrechnung? {
         val f = d.flach
@@ -604,11 +604,11 @@ internal object BrokerPdfFormate {
         return einfach(broker, richtung, isin, name, stueck, kurs, kursW, brutto, bruttoW, datum, sum, endb, f)
     }
 
-    // ------------------------------------------------------------------ Deutsche Bank (Privat- und Geschaeftskunden, maxblue)
+    // ------------------------------------------------------------------ Deutsche Bank (private and business customers, maxblue)
 
-    // Layout "Abrechnung: Kauf von Wertpapieren": Kopf mit WKN, Nominal in Stueck, Kurs in Euro, darunter Posten bis Belastung/Gutschrift.
-    // Gelesen wird nur in Euro mit Stueck. Die Posten (Provision, Boersenkosten, Steuern) kommen aus den Zeilen zwischen Kurswert und
-    // Belastung/Gutschrift, und Kurswert, Posten und Betrag der Buchung muessen aufgehen, sonst gilt der Beleg als nicht gelesen.
+    // Layout "Abrechnung: Kauf von Wertpapieren": header with WKN, nominal in shares, price in euro, below it items up to Belastung/Gutschrift.
+    // Read only in euro with shares. The items (commission, exchange costs, taxes) come from the lines between market value and
+    // Belastung/Gutschrift, and market value, items and amount of the booking must add up, otherwise the document counts as not read.
     fun deutscheBank(d: Doc): Abrechnung? {
         val f = d.flach
         if (storno(d)) return null

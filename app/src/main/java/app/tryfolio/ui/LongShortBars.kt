@@ -25,12 +25,12 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.S
 import kotlin.math.roundToInt
 
-// Long/Short-Verteilung: zwei Balken, deren Laenge dem Anteil entspricht. Ein Tipp auf einen Balken fuehrt zu den Long- bzw. Short-Produkten. Ohne Anteil
-// (longPct = null) sind beide Balken halb lang und tragen einen Strich statt der Zahl (5.94).
+// Long/short distribution: two bars whose length corresponds to the share. A tap on a bar leads to the long or short products. Without a share
+// (longPct = null) both bars are half long and carry a dash instead of the number (5.94).
 @Composable
 fun LongShortBars(
     longPct: Double?, onLong: () -> Unit, onShort: () -> Unit,
-    // Die Aufrufer uebergeben Long und Short (Calls = Long, Puts = Short)
+    // The callers pass long and short (calls = long, puts = short)
     wortLong: String = S.long, wortShort: String = S.short,
 ) {
     val long = longPct?.coerceIn(0.0, 100.0)?.roundToInt()
@@ -46,8 +46,8 @@ fun LongShortBars(
     }
 }
 
-// Eine Pille: Bezeichnung und Zahl stehen mit festem Abstand direkt nebeneinander, einzeilig. Die Breite entspricht dem
-// Anteil, mindestens aber Text plus Innenabstand (Lesbarkeit geht vor Massstab).
+// One pill: label and number are directly next to each other with a fixed gap, on one line. The width corresponds to the
+// share, but is at least text plus inner padding (readability takes precedence over scale).
 @Composable
 private fun AnteilsPille(
     wort: String, prozent: Int?, anteil: Float, grund: Color, textFarbe: Color,
@@ -65,7 +65,7 @@ private fun AnteilsPille(
     }
 }
 
-// Herkunft der Zahlen, wenn sie nicht von US-Boersen stammen: eine graue Zeile unter den Balken.
+// Origin of the numbers, if they do not come from US exchanges: a grey line below the bars.
 @Composable
 fun QuelleZeile(text: String) {
     Text(
@@ -74,8 +74,8 @@ fun QuelleZeile(text: String) {
     )
 }
 
-// Platzhalter in der Hoehe der Balken (zwei Balken je 40 dp, Abstand 10 dp), ohne Zahlen,
-// solange die Optionsdaten laden. Ein Tipp fuehrt wie die Karte zu den Long-Produkten.
+// Placeholder at the height of the bars (two bars of 40 dp each, spacing 10 dp), without numbers,
+// while the options data is loading. A tap leads to the long products, like the card.
 @Composable
 fun LongShortPlatzhalter(onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)

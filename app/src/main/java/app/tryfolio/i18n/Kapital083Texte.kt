@@ -3,8 +3,8 @@ package app.tryfolio.i18n
 import app.tryfolio.data.Lang
 import app.tryfolio.engine.Kapitalverwendung
 
-// Texte zur Kapitalverwendung und zu den Schuldenfaelligkeiten (0.83) in den Finanzen der Wertpapierseite und im Bericht. Ein Schluessel
-// je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen. Schluessel mit p. gehoeren zum Bericht.
+// Texts on capital allocation and debt maturities (0.83) in the finances of the security page and in the report. One key
+// per text, placeholders {0}, {1}; the test compares both languages. Keys with p. belong to the report.
 internal object Kapital083Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,8 +17,8 @@ internal object Kapital083Texte {
 
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Der Satz zur Kapitalverwendung, etwa "Aktienzahl in 5 Jahren −8 %, Rückkäufe 12 Mrd. $ je Jahr". Nur Fakten der Rechnung, keine Wertung.
-    // pct bekommt die Veraenderung in Prozent und liefert den Text mit Vorzeichen, geld einen Betrag in Dollar.
+    // The sentence on capital allocation, for example "Aktienzahl in 5 Jahren −8 %, Rückkäufe 12 Mrd. $ je Jahr". Only facts of the computation, no judgment.
+    // pct receives the change in percent and returns the text with sign, geld an amount in dollars.
     fun satz(deutsch: Boolean, s: Kapitalverwendung.Satz, pct: (Double) -> String, geld: (Double) -> String): String? {
         val a = s.aktienPct
         val r = s.rueckkaufSchnitt

@@ -5,12 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-// Dauerregel: Kein Info-Symbol (i) an Kennzahlen, Zeilen und Titeln. Das Antippen der Zeile oder des Titels selbst
-// erklaert. Diese Regel ist juenger als die frueheren Hinweise "Erklaerung hinter das Info-Symbol" und geht vor.
-// Bestehende Stellen stehen in der Ausnahmeliste, je Datei hoechstens so viele wie heute. Neue Stellen sind rot.
+// Standing rule: no info icon (i) on metrics, rows and titles. Tapping the row or the title itself
+// explains. This rule is newer than the earlier note "explanation behind the info icon" and takes precedence.
+// Existing places are in the exception list, per file at most as many as today. New places are red.
 class DauerregelnInfoSymbolTest {
 
-    // Datei und erlaubte Zahl der Verwendungen
+    // File and allowed number of uses
     private val ausnahmen = mapOf(
         "ui/KernAbschnitt.kt" to 1,
         "ui/Durchbrueche.kt" to 1,
@@ -31,7 +31,7 @@ class DauerregelnInfoSymbolTest {
     private fun verwendungen(datei: String): List<Int> {
         val q = DauerregelnHilfe.quelle(datei)
         val zeilen = verwendung.findAll(q.lex.code).map { q.lex.zeilenNr[it.range.first] }.toMutableList()
-        // Mit Einfuhr als Info benutzt: nackter Name ausserhalb der Einfuhrzeilen
+        // Used with an import as Info: bare name outside the import lines
         if (einfuhr.containsMatchIn(q.inhalt)) {
             zeilen += nacktesInfo.findAll(q.lex.code).map { q.lex.zeilenNr[it.range.first] }
                 .filter { z -> !q.inhalt.lines()[z - 1].trimStart().startsWith("import ") }

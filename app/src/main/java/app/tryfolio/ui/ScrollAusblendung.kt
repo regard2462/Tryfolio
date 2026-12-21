@@ -12,9 +12,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Blendet den unteren Rand einer scrollenden Seite in die Hintergrundfarbe aus, solange darunter noch Inhalt liegt. Der
-// Rand zeigt so, dass die Seite weiterlaeuft, statt eine Zeile halb abzuschneiden (Runde 8b, 942). Vor verticalScroll setzen,
-// dazu denselben ScrollState geben.
+// Fades the bottom edge of a scrolling page into the background color while there is still content below. The
+// edge thus shows that the page continues, instead of cutting a row off halfway (round 8b, 942). Set before verticalScroll,
+// and pass the same ScrollState.
 @Composable
 fun Modifier.untenAusblenden(zustand: ScrollState, hoehe: Dp = 40.dp): Modifier {
     val grund = MaterialTheme.colorScheme.background
@@ -31,8 +31,8 @@ fun Modifier.untenAusblenden(zustand: ScrollState, hoehe: Dp = 40.dp): Modifier 
     }
 }
 
-// Wie untenAusblenden, am rechten Rand einer waagerecht scrollenden Flaeche: zeigt, dass sich die Grafik nach rechts schieben
-// laesst (Runde 8b, 975).
+// Like untenAusblenden, on the right edge of a horizontally scrolling area: shows that the graphic can be pushed to the right
+// (round 8b, 975).
 @Composable
 fun Modifier.rechtsAusblenden(zustand: ScrollState, breite: Dp = 36.dp): Modifier {
     val grund = MaterialTheme.colorScheme.background
@@ -49,9 +49,9 @@ fun Modifier.rechtsAusblenden(zustand: ScrollState, breite: Dp = 36.dp): Modifie
     }
 }
 
-// Waagerecht scrollende Spalten mit eigenem Streifen am rechten Rand: darin steht ein gezeichneter Pfeil nach rechts, solange
-// weitere Spalten folgen, am Ende einer nach links. Ohne weitere Spalten (rand = 0) bleibt der Streifen leer und ohne Pfeil.
-// Die Werte werden nie ueberdeckt (Runde 13, 2522). Der Streifen liegt neben der scrollenden Reihe (Row mit fester Breite).
+// Horizontally scrolling columns with their own strip on the right edge: it holds a drawn arrow to the right while
+// further columns follow, at the end one to the left. Without further columns (rand = 0) the strip stays empty and without an arrow.
+// The values are never covered (round 13, 2522). The strip lies next to the scrolling row (Row with fixed width).
 @Composable
 fun Modifier.wischPfeil(zustand: ScrollState, rand: Dp): Modifier {
     val farbe = MaterialTheme.colorScheme.onSurfaceVariant

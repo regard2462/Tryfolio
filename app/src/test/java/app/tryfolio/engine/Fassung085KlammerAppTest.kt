@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Fassung085KlammerAppTest {
-    // Gleichbreite Schrift: jedes Zeichen 10 breit, Umbruch gierig an Leerzeichen, Leerzeichen am Zeilenende bleibt in der Zeile
+    // monospaced font: every character 10 wide, greedy wrapping at spaces, a space at the line end stays in the line
     private class Layout(val text: String, val zeichen: Int) {
         val zeilen = ArrayList<KlammerUmbruch.Zeile>()
         init {
@@ -18,7 +18,7 @@ class Fassung085KlammerAppTest {
                 while (ende < text.length) {
                     val c = text[ende]
                     if (c == '\n') { ende++; umbruch = true; break }
-                    // Breite ohne anhängendes Leerzeichen zählt
+                    // width without trailing space counts
                     val inhalt = ende - start + (if (c == ' ') 0 else 1)
                     if (inhalt > zeichen) break
                     if (c == ' ') letzterBruch = ende
@@ -38,7 +38,7 @@ class Fassung085KlammerAppTest {
         fun zeileVon(i: Int) = KlammerUmbruch.zeileVon(zeilen, i)
     }
 
-    // Wie die Oberfläche: Schritt für Schritt, jeder Umbruch wird am neuen Layout geprüft
+    // like the UI: step by step, every break is checked on the new layout
     private fun plane(text: String, zeichen: Int): String {
         var stellen = emptyList<Int>()
         var versagt = emptySet<Int>()
@@ -67,7 +67,7 @@ class Fassung085KlammerAppTest {
     @Test
     fun beispielAusDemWunsch() {
         val t = "Umsatz im Quartal um 97 % gewachsen (3. Quartal 2026, zum Vorjahresquartal)"
-        // 55 Zeichen pro Zeile: die Klammer (39 Zeichen) bricht mitten durch
+        // 55 characters per line: the parenthesis (39 characters) breaks in the middle
         val vorher = Layout(t, 55)
         assertTrue(vorher.zeilen.size == 2 && vorher.zeilen[0].ende > t.indexOf("(") )
         val nachher = plane(t, 55)
@@ -102,7 +102,7 @@ class Fassung085KlammerAppTest {
     fun mehrereKlammern() {
         val t = "Erste Aussage lang (a b c d e) und zweite Aussage lang (f g h i j) Schluss"
         val n = plane(t, 28)
-        // Jede Klammer steht ganz in einer Zeile
+        // every parenthesis is entirely in one line
         val l = Layout(n, 28)
         for (g in KlammerUmbruch.gruppen(n)) assertTrue(KlammerUmbruch.einzeilig(l.zeilen, g) || l.zeileVon(g.first) == l.zeileVon(g.last))
         assertEquals(t.length, n.length)
@@ -119,7 +119,7 @@ class Fassung085KlammerAppTest {
     fun breiteZaehltBruchLeerzeichen() {
         val t = "xx (aaa bbb)"
         val l = Layout(t, 8)
-        // Zeile 1 "xx (aaa ", Zeile 2 "bbb)": Gruppe = 4 + 4 Zeichen plus ein Leerzeichen = 90
+        // line 1 "xx (aaa ", line 2 "bbb)": group = 4 + 4 characters plus one space = 90
         val g = KlammerUmbruch.gruppen(t).single()
         val a = l.zeileVon(g.first); val b = l.zeileVon(g.last)
         assertEquals(1, b - a)

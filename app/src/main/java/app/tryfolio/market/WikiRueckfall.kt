@@ -1,15 +1,15 @@
 package app.tryfolio.market
 
-// [0.88] Eine Stelle fuer den Sprachrueckfall bei Wikipedia: ist die App deutsch und es gibt keinen deutschen Artikel, gilt der
-// englische. Reine Logik ohne Netz (Reihenfolge, Titel aus Wikidata-Sitelinks, Adressen, Kodierung) und eine Schleife, die die
-// Sprachen nacheinander versucht. Nur eine bestaetigt fehlende Seite (404, "missing", kein Sitelink, Begriffsklaerung, leerer
-// Text) fuehrt zur naechsten Sprache; ohne Antwort (kein Netz, 403, 429, Serverfehler) gibt es keinen zweiten Abruf und nichts
-// wird als "fehlt" gemerkt. Englische App: nur Englisch, wo der Aufrufer nichts anderes verlangt.
+// [0.88] One place for the language fallback at Wikipedia: if the app is German and there is no German article, the
+// English one applies. Pure logic without network (order, titles from Wikidata sitelinks, addresses, encoding) and a loop that tries the
+// languages one after the other. Only a confirmed missing page (404, "missing", no sitelink, disambiguation, empty
+// text) leads to the next language; without a response (no network, 403, 429, server error) there is no second fetch and nothing
+// is remembered as "missing". English app: only English, where the caller does not ask for anything else.
 object WikiRueckfall {
-    // DA: Artikel vorhanden, FEHLT: bestaetigt kein Artikel, UNBEKANNT: keine brauchbare Antwort
+    // DA: article present, FEHLT: confirmed no article, UNBEKANNT: no usable response
     enum class Stand { DA, FEHLT, UNBEKANNT }
 
-    // Antwort eines Versuchs: Stand und, bei DA, der Wert (Auszug, Seite ...)
+    // Response of one attempt: state and, for DA, the value (extract, page ...)
     class Versuch<out T : Any>(val stand: Stand, val wert: T? = null) {
         companion object {
             fun <T : Any> da(wert: T): Versuch<T> = Versuch(Stand.DA, wert)
@@ -19,26 +19,26 @@ object WikiRueckfall {
     }
 
     sealed class Wahl<out T : Any> {
-        // Artikel in dieser Sprache gefunden; rueckfall: nicht die erste Sprache der Reihe
+        // Article found in this language; rueckfall: not the first language of the sequence
         class Gefunden<T : Any>(val sprache: String, val wert: T, val rueckfall: Boolean) : Wahl<T>()
-        // In allen Sprachen der Reihe bestaetigt kein Artikel (darf gemerkt werden)
+        // Confirmed no article in any language of the sequence (may be remembered)
         object Nichts : Wahl<Nothing>()
-        // Eine Antwort fehlte: kein Rueckfall, nichts merken
+        // A response was missing: no fallback, remember nothing
         object Unbekannt : Wahl<Nothing>()
     }
 
-    // Sprachen in der Reihenfolge des Versuchs. Deutsch: de, dann en. Englisch: en; mit gegenrichtung danach de.
+    // Languages in the order of the attempts. German: de, then en. English: en; with gegenrichtung de afterwards.
     fun reihe(deutsch: Boolean, gegenrichtung: Boolean = false): List<String> =
         if (deutsch) listOf("de", "en") else if (gegenrichtung) listOf("en", "de") else listOf("en")
 
-    // Titel der Sprache aus den Sitelinks eines Wikidata-Eintrags (Schluessel "dewiki", "enwiki")
+    // Title of the language from the sitelinks of a Wikidata entry (keys "dewiki", "enwiki")
     fun sitelink(seiten: Map<String, String>, sprache: String): String? = seiten[sprache + "wiki"]?.takeIf { it.isNotBlank() }
 
-    // Erste Sprache der Reihe mit Sitelink: (Sprache, Titel); null ohne Sitelink in allen Sprachen der Reihe
+    // First language of the sequence with a sitelink: (language, title); null without a sitelink in any language of the sequence
     fun ausSitelinks(seiten: Map<String, String>, reihe: List<String>): Pair<String, String>? =
         reihe.firstNotNullOfOrNull { l -> sitelink(seiten, l)?.let { l to it } }
 
-    // Versucht die Sprachen der Reihe nacheinander (hoechstens ein Abruf je Sprache, nie ein zweiter nach UNBEKANNT)
+    // Tries the languages of the sequence one after the other (at most one fetch per language, never a second one after UNBEKANNT)
     suspend fun <T : Any> waehle(reihe: List<String>, versuch: suspend (String) -> Versuch<T>): Wahl<T> {
         for ((i, l) in reihe.withIndex()) {
             val v = versuch(l)
@@ -51,18 +51,18 @@ object WikiRueckfall {
         return Wahl.Nichts
     }
 
-    // Titel fuer die Adresse: Leerzeichen als Unterstrich, UTF-8 prozentkodiert (Leerzeichen nie als Plus)
+    // Title for the address: spaces as underscore, UTF-8 percent-encoded (spaces never as plus)
     fun kodiert(titel: String): String =
         java.net.URLEncoder.encode(titel.trim().replace(' ', '_'), "UTF-8").replace("+", "%20")
 
-    // Adresse des Artikels (die Seite, die der Nutzer im Browser oeffnet)
+    // Address of the article (the page that the user opens in the browser)
     fun artikelAdresse(sprache: String, titel: String): String = "https://$sprache.wikipedia.org/wiki/" + kodiert(titel)
 
-    // Kurzfassung ueber die REST-Schnittstelle der Wikipedia
+    // Summary via Wikipedia's REST API
     fun kurzfassungAdresse(sprache: String, titel: String): String =
         "https://$sprache.wikipedia.org/api/rest_v1/page/summary/" + kodiert(titel)
 
-    // Stand einer Antwort der Kurzfassung nach HTTP-Status: 200 mit Text DA, 404 und 410 FEHLT, alles andere UNBEKANNT
+    // State of a summary response by HTTP status: 200 with text DA, 404 and 410 FEHLT, everything else UNBEKANNT
     fun standVonStatus(code: Int, hatText: Boolean): Stand = when {
         code in 200..299 -> if (hatText) Stand.DA else Stand.UNBEKANNT
         code == 404 || code == 410 -> Stand.FEHLT
@@ -71,8 +71,8 @@ object WikiRueckfall {
 
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; isLenient = true }
 
-    // Antwort der Kurzfassung: Text (ohne Lautschrift) und Zeitpunkt der letzten Bearbeitung in Millisekunden (0 ohne Angabe);
-    // null bei Begriffsklaerung, leerem Text oder unlesbarer Antwort
+    // Response of the summary: text (without phonetic transcription) and time of the last edit in milliseconds (0 without a statement);
+    // null for disambiguation, empty text or unreadable response
     fun kurzfassung(antwort: String): Pair<String, Long>? {
         val wurzel = runCatching { json.parseToJsonElement(antwort) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
         fun feld(k: String) = (wurzel[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content

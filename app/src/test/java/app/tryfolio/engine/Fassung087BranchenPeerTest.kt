@@ -12,13 +12,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// 0.87: Branchenvergleich aus SEC frames. Median, Perzentile, Rang, frames-Parser, Kuerzelliste, Branche, Tabelle der Vergleichsfirmen und der
-// Schalter fuer Ausreisser im eigenen Verlauf. Alle Zahlen und Firmen sind erfunden, kein Netz.
+// 0.87: sector comparison from SEC frames. Median, percentiles, rank, frames parser, ticker list, sector, table of peer companies and the
+// switch for outliers in the company's own history. All numbers and companies are made up, no network.
 class Fassung087BranchenPeerTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
 
-    // ------------------------------------------------------------ Median und Perzentile
+    // ------------------------------------------------------------ median and percentiles
 
     @Test fun medianUngeradeUndGeradeAnzahl() {
         assertEquals(3.0, BranchenPeer.median(listOf(5.0, 1.0, 3.0))!!, 1e-12)
@@ -42,7 +42,7 @@ class Fassung087BranchenPeerTest {
         assertEquals(3.0, BranchenPeer.perzentil(l, 0.25)!!, 1e-12)
         assertEquals(5.0, BranchenPeer.perzentil(l, 0.5)!!, 1e-12)
         assertEquals(7.0, BranchenPeer.perzentil(l, 0.75)!!, 1e-12)
-        // Zwischen zwei Werten: 25 Prozent von vier Werten liegt bei Position 0,75
+        // Between two values: 25 percent of four values lies at position 0.75
         assertEquals(1.75, BranchenPeer.perzentil(listOf(1.0, 2.0, 3.0, 4.0), 0.25)!!, 1e-12)
         assertEquals(1.0, BranchenPeer.perzentil(l, -1.0)!!, 1e-12)
         assertEquals(9.0, BranchenPeer.perzentil(l, 2.0)!!, 1e-12)
@@ -61,12 +61,12 @@ class Fassung087BranchenPeerTest {
         assertNotNull(BranchenPeer.verteilung(listOf(1.0, 2.0, 3.0), mindest = 3))
     }
 
-    // ------------------------------------------------------------ Rang
+    // ------------------------------------------------------------ rank
 
     @Test fun rangBeiNiedrigerIstBesser() {
-        val peers = (1..10).map { it * 2.0 } // 2 bis 20
+        val peers = (1..10).map { it * 2.0 } // 2 to 20
         val r = BranchenPeer.rang(peers, 5.0, hoeherBesser = false)!!
-        // Zwei Firmen (2 und 4) sind niedriger, also Platz 3 von 11
+        // Two companies (2 and 4) are lower, so place 3 of 11
         assertEquals(3, r.platz)
         assertEquals(11, r.von)
         assertEquals(1, BranchenPeer.rang(peers, 1.0, false)!!.platz)
@@ -90,7 +90,7 @@ class Fassung087BranchenPeerTest {
         assertNull(BranchenPeer.rang(listOf(1.0, 2.0, 3.0), 2.0, false))
         assertNotNull(BranchenPeer.rang(listOf(1.0, 2.0, 3.0), 2.0, false, mindest = 3))
         assertNull(BranchenPeer.rang((1..10).map { it.toDouble() }, Double.NaN, false))
-        // Fehlende Werte der Vergleichsfirmen zaehlen nicht mit
+        // Missing values of the peer companies are not counted
         val r = BranchenPeer.rang((1..10).map { it.toDouble() } + listOf(null, null), 5.5, false)!!
         assertEquals(6, r.platz)
         assertEquals(11, r.von)
@@ -112,7 +112,7 @@ class Fassung087BranchenPeerTest {
         assertFalse(BranchenPeer.gueltig(Kennzahl.ROE, null))
     }
 
-    // ------------------------------------------------------------ frames-Parser
+    // ------------------------------------------------------------ frames parser
 
     private val frames = """
         {"taxonomy":"us-gaap","tag":"Revenues","ccp":"CY2025","uom":"USD","label":"Revenues","pts":4,"data":[
@@ -150,7 +150,7 @@ class Fassung087BranchenPeerTest {
         assertEquals(2024, BranchenPeer.frameJahr(LocalDate.of(2025, 1, 2)))
     }
 
-    // ------------------------------------------------------------ Kuerzel, Branche, Branchenliste
+    // ------------------------------------------------------------ ticker, sector, sector list
 
     private val kuerzel = """{"0":{"cik_str":1045810,"ticker":"NVDA","title":"NVIDIA CORP"},"1":{"cik_str":320193,"ticker":"AAPL","title":"Apple Inc."},""" +
         """"2":{"cik_str":1067983,"ticker":"BRK-B","title":"BERKSHIRE"},"3":{"cik_str":1067983,"ticker":"BRK-A","title":"BERKSHIRE"}}"""
@@ -170,7 +170,7 @@ class Fassung087BranchenPeerTest {
         for (k in listOf("SMCIP", "AIMDW", "HPE-PC", "PBI-PB", "XYZ-WS", "ABCDU", "ABC-RT")) assertTrue(k, BranchenPeer.nebenKuerzel(k))
         for (k in listOf("AAPL", "BRK-B", "BF-B", "SMCI", "CREAY", "TSM", "PAR", "NATL", "P")) assertFalse(k, BranchenPeer.nebenKuerzel(k))
         val text = """{"0":{"cik_str":1,"ticker":"SMCIP","title":"x"},"1":{"cik_str":1,"ticker":"SMCI","title":"x"},"2":{"cik_str":2,"ticker":"HPE-PC","title":"y"}}"""
-        // Je Firma das Stammkuerzel, Firmen nur mit Nebenkuerzel fehlen
+        // Per company the primary ticker, companies with only a secondary ticker are missing
         assertEquals(listOf(1L to "SMCI"), BranchenPeer.kuerzelListe(text))
         assertEquals(3, BranchenPeer.kuerzelListe(text, nurStamm = false).size)
     }
@@ -194,7 +194,7 @@ class Fassung087BranchenPeerTest {
 
     @Test fun jahrKandidatenUndDeckung() {
         assertEquals(listOf(2025, 2024), BranchenPeer.jahrKandidaten(LocalDate.of(2026, 12, 7)))
-        // Im Januar ist das Vorjahr noch kaum berichtet: erst ab der Haelfte der Vergleichsfirmen (und acht Werten) gilt das Jahr
+        // In January the previous year is hardly reported yet: the year only applies from half of the peer companies (and eight values) on
         assertFalse(BranchenPeer.deckungGenuegt(12, 100))
         assertFalse(BranchenPeer.deckungGenuegt(7, 10))
         assertTrue(BranchenPeer.deckungGenuegt(50, 100))
@@ -224,12 +224,12 @@ class Fassung087BranchenPeerTest {
         assertEquals(250L, l.first().first)
         assertEquals(BranchenPeer.MAX_PEERS + 1, l.size)
         assertEquals(1L, l[1].first)
-        // Firmen der Branche ohne heutiges Kuerzel fallen weg
+        // Companies of the sector without a ticker today drop out
         val klein = BranchenPeer.peerListe(listOf(1L, 2L, 5000L), alle, 1L)
         assertEquals(listOf(1L, 2L), klein.map { it.first })
     }
 
-    // ------------------------------------------------------------ Tabelle
+    // ------------------------------------------------------------ Table
 
     private fun eingabe() = BranchenPeer.Eingabe(
         gewinn = mapOf(1L to 100.0, 2L to -10.0, 3L to 30.0),
@@ -253,10 +253,10 @@ class Fassung087BranchenPeerTest {
     }
 
     @Test fun kgvIstMarktwertDurchReingewinnUndBraucheKeinenKurs() {
-        // Firma 3: 300 durch 30. Gewinn je Aktie aus frames waere bei einer Aktienteilung nach dem Jahr zu hoch, der Marktwert ist es nicht
+        // Company 3: 300 divided by 30. EPS from frames would be too high after a stock split following that year, the market value is not
         val z = BranchenPeer.zeilen(eingabe(), listOf(3L))
         assertEquals(10.0, z[0].wert(Kennzahl.KGV)!!, 1e-9)
-        // Ohne Marktwert gibt es keine Vielfachen, Rendite und Wachstum bleiben
+        // Without market value there are no multiples, return and growth remain
         val ohne = BranchenPeer.zeilen(BranchenPeer.Eingabe(mapOf(1L to 100.0), emptyMap(), mapOf(1L to 500.0), mapOf(1L to 1100.0), mapOf(1L to 1000.0), emptyMap()), listOf(1L))[0]
         assertNull(ohne.wert(Kennzahl.KGV))
         assertNull(ohne.wert(Kennzahl.KBV))
@@ -266,17 +266,17 @@ class Fassung087BranchenPeerTest {
 
     @Test fun verlustUndNegativeNennerGebenKeinVielfaches() {
         val z = BranchenPeer.zeilen(eingabe(), listOf(2L, 3L, 4L))
-        // Firma 2: Verlust, kein KGV, aber KUV, KCV, KBV und eine negative Eigenkapitalrendite
+        // Company 2: loss, no P/E, but P/S, P/CF, P/B and a negative return on equity
         assertNull(z[0].wert(Kennzahl.KGV))
         assertNotNull(z[0].wert(Kennzahl.KUV))
         assertEquals(-10.0, z[0].wert(Kennzahl.ROE)!!, 1e-9)
         assertEquals(-20.0, z[0].wert(Kennzahl.WACHSTUM)!!, 1e-9)
-        // Firma 3: negativer Cashflow und Eigenkapital null, Vorjahresumsatz fehlt
+        // Company 3: negative cash flow and zero equity, prior-year revenue is missing
         assertNull(z[1].wert(Kennzahl.KCV))
         assertNull(z[1].wert(Kennzahl.KBV))
         assertNull(z[1].wert(Kennzahl.ROE))
         assertNull(z[1].wert(Kennzahl.WACHSTUM))
-        // Firma 4: gar keine Daten
+        // Company 4: no data at all
         assertTrue(z[2].werte.all { it == null })
         assertEquals(Kennzahl.entries.size, z[2].werte.size)
     }
@@ -295,10 +295,10 @@ class Fassung087BranchenPeerTest {
         assertNull(BranchenPeer.tabelleLesen("Muell"))
     }
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
     private fun tabelle(): BranchenPeer.Tabelle {
-        // Zehn Vergleichsfirmen mit KGV 10 bis 19, ROE 5 bis 14, KBV 1 bis 10, Wachstum 0 bis 9, dazu die Firma 99 selbst
+        // Ten peer companies with P/E 10 to 19, ROE 5 to 14, P/B 1 to 10, growth 0 to 9, plus company 99 itself
         val peers = (0 until 10).map { i ->
             BranchenPeer.Zeile(
                 100L + i,
@@ -322,14 +322,14 @@ class Fassung087BranchenPeerTest {
 
     @Test fun auswertungGibtRaengeNurBeiKernkennzahlen() {
         val e = BranchenPeer.auswerten(tabelle(), 99L)!!
-        // KGV 12,5: zwei Firmen (10, 11, 12) sind niedriger, drei Firmen: 10, 11, 12 also Platz 4 von 11
+        // P/E 12.5: two companies (10, 11, 12) are lower, three companies: 10, 11, 12, so place 4 of 11
         assertEquals(4, e.raenge[Kennzahl.KGV]!!.platz)
         assertEquals(11, e.raenge[Kennzahl.KGV]!!.von)
-        // ROE 12: hoeher ist besser, besser sind 13 und 14, also Platz 3
+        // ROE 12: higher is better, 13 and 14 are better, so place 3
         assertEquals(3, e.raenge[Kennzahl.ROE]!!.platz)
-        // KBV 3,5 niedriger ist besser: niedriger sind 1, 2, 3, also Platz 4
+        // P/B 3.5, lower is better: 1, 2, 3 are lower, so place 4
         assertEquals(4, e.raenge[Kennzahl.KBV]!!.platz)
-        // Wachstum 4,5: besser sind 5 bis 9, also Platz 6
+        // Growth 4.5: 5 to 9 are better, so place 6
         assertEquals(6, e.raenge[Kennzahl.WACHSTUM]!!.platz)
         assertFalse(e.raenge.containsKey(Kennzahl.KUV))
         assertFalse(e.raenge.containsKey(Kennzahl.KCV))
@@ -345,14 +345,14 @@ class Fassung087BranchenPeerTest {
     @Test fun auswertungOhneGenugVergleichsfirmenGibtNichts() {
         val klein = BranchenPeer.Tabelle("3571", "x", 2025, tabelle().zeilen.take(5))
         assertNull(BranchenPeer.auswerten(klein, 99L))
-        // Bei fehlendem Wert einer Kennzahl in den meisten Firmen fehlt nur diese Kennzahl
+        // If a metric is missing for most companies, only that metric is missing
         val luecke = BranchenPeer.Tabelle("3571", "x", 2025, tabelle().zeilen.mapIndexed { i, z -> if (i > 3) BranchenPeer.Zeile(z.cik, z.werte.mapIndexed { j, w -> if (j == Kennzahl.ROE.ordinal) null else w }) else z })
         val e = BranchenPeer.auswerten(luecke, 99L)!!
         assertFalse(e.verteilungen.containsKey(Kennzahl.ROE))
         assertTrue(e.verteilungen.containsKey(Kennzahl.KGV))
     }
 
-    // ------------------------------------------------------------ Ausreisser im eigenen Verlauf
+    // ------------------------------------------------------------ outliers in the own history
 
     private fun kurse(von: String, bis: String, wert: Double = 100.0): List<Candle> {
         var t = tag(von)
@@ -362,7 +362,7 @@ class Fassung087BranchenPeerTest {
         return aus
     }
 
-    // Quartale mit Gewinn 5 je Aktie (KGV 20), das Quartal im Maerz 2022 mit 1 (KGV 100)
+    // Quarters with EPS 5 (P/E 20), the quarter in March 2022 with 1 (P/E 100)
     private fun basenMitAusreisser(): List<Basis> =
         (2018..2023).flatMap { j -> listOf("03-31", "06-30", "09-30", "12-31").map { md ->
             val t = tag("$j-$md")
@@ -379,7 +379,7 @@ class Fassung087BranchenPeerTest {
         val aus = Historie078.ausreisserSchalten(v.auffaellig, emptySet(), an = true)
         assertEquals(setOf(tag("2022-03-31")), aus)
         assertTrue(Historie078.ausreisserAus(v.auffaellig, aus))
-        // Ohne den Ausreisser gibt es weniger Rasterpunkte, und das Maximum ist nicht mehr das KGV 100
+        // Without the outlier there are fewer grid points, and the maximum is no longer the P/E 100
         val ohne = Historie078.verlauf(Art.KGV, b, k, 1.0, 100.0, 20.0, aus)!!
         assertTrue(ohne.raster.size < v.raster.size)
         assertEquals(100.0, v.spanne!!.max, 1e-9)
@@ -389,7 +389,7 @@ class Fassung087BranchenPeerTest {
 
     @Test fun ausreisserSchalterLaesstEinzelneGewaehlteStehenUndSchaltetZurueck() {
         val auff = listOf(Historie078.Punkt(10L, 90.0), Historie078.Punkt(20L, 80.0))
-        // Ein Bericht war schon einzeln ausgeblendet, dazu ein fremder Tag
+        // One report was already hidden individually, plus an unrelated day
         val schon = setOf(10L, 777L)
         val an = Historie078.ausreisserSchalten(auff, schon, true)
         assertEquals(setOf(10L, 20L, 777L), an)
@@ -397,7 +397,7 @@ class Fassung087BranchenPeerTest {
         val aus = Historie078.ausreisserSchalten(auff, an, false)
         assertEquals(setOf(777L), aus)
         assertFalse(Historie078.ausreisserAus(auff, aus))
-        // Ohne auffaellige Berichte gibt es nichts umzuschalten
+        // Without conspicuous reports there is nothing to toggle
         assertFalse(Historie078.ausreisserAus(emptyList(), setOf(1L)))
         assertEquals(setOf(1L), Historie078.ausreisserSchalten(emptyList(), setOf(1L), true))
     }

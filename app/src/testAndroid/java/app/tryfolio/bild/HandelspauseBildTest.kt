@@ -20,9 +20,9 @@ import java.time.ZoneId
 import kotlin.math.sin
 
 /*
- * Tageschart 1T einer Boerse mit Mittagspause (erfundene Kurse im Zweiminutentakt, Sitzungen 9:00 bis 11:30 und 12:30 bis 15:30 Ortszeit
- * Tokio). ohnePause zeigt die Achse mit der Pausenzeit als freier Flaeche (Linie unterbrochen), mitPause die zusammengezogene Achse mit
- * durchgehender Linie.
+ * Intraday chart 1T of an exchange with a lunch break (made-up prices at two-minute intervals, sessions 9:00 to 11:30 and 12:30 to 15:30
+ * Tokyo local time). ohnePause shows the axis with the break as free space (line interrupted), mitPause the compressed axis with a
+ * continuous line.
  */
 class HandelspauseBildTest : BildTestBasis() {
     private val zone = ZoneId.of("Asia/Tokyo")

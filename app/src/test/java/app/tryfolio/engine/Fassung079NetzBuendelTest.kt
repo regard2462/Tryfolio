@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gepflegtes Buendel der Verflechtungen (assets/netz/kanten.json): lesen, Knoten und Kanten pruefen, Doppelte, Links, Guete.
+// Maintained bundle of the interconnections (assets/netz/kanten.json): read, check nodes and edges, duplicates, links, quality.
 class Fassung079NetzBuendelTest {
 
     private val b get() = NetzTestHilfe.buendel
@@ -40,10 +40,10 @@ class Fassung079NetzBuendelTest {
     }
 
     @Test fun nurDokumentierteKantenSindImBuendel() {
-        // Wettbewerber, Mandate und Staatsgeld werden zur Laufzeit aus dem jeweiligen Dokument gelesen, nicht gepflegt
+        // Competitors, mandates and state money are read at runtime from the respective document, not maintained
         assertTrue(g.kanten.none { it.art == Netz.Art.KONKURRIERT || it.art == Netz.Art.MANDAT })
         assertTrue(g.kanten.none { it.guete == Netz.Guete.C })
-        // Stand ist das Datum des Dokuments, nie ein Abrufdatum nach den Dokumenten
+        // The state is the date of the document, never a fetch date after the documents
         for (k in g.kanten) assertTrue(k.id, k.stand <= "2026-11-13")
         assertTrue(g.kanten.count { it.guete == Netz.Guete.A } >= 20)
     }
@@ -100,22 +100,22 @@ class Fassung079NetzBuendelTest {
     }
 
     @Test fun ausOptionenDerRechercheSindDaMitRichtigerRichtung() {
-        // Nvidia an OpenAI (Beteiligung), OpenAI kauft bei Nvidia: Kreislauf
+        // Nvidia to OpenAI (stake), OpenAI buys from Nvidia: cycle
         val nvOa = g.kanten.filter { it.von == "NVDA" && it.nach == "OPENAI" }
         assertTrue(nvOa.any { it.art == Netz.Art.HAELT_ANTEIL })
         val absicht = nvOa.first { it.art == Netz.Art.FINANZIERT }
         assertEquals(Netz.Status.ABSICHT, absicht.status)
         assertTrue(absicht.umfang!!.hoechstens)
         assertTrue(g.kanten.any { it.von == "OPENAI" && it.nach == "NVDA" && it.art == Netz.Art.KAUFT })
-        // Absichtserklaerungen sind als solche gekennzeichnet
+        // Letters of intent are marked as such
         assertTrue(g.kanten.any { it.status == Netz.Status.ABSICHT })
-        // Optionsscheine und Garantie
+        // Warrants and guarantee
         assertEquals(2, g.kanten.count { it.art == Netz.Art.OPTIONSSCHEIN })
         assertTrue(g.kanten.any { it.art == Netz.Art.GARANTIE && it.von == "NVDA" })
     }
 
     @Test fun anthropicNachDemProspekt() {
-        // S-1/A vom 10.11.2026: Anteile nach dem Boersengang und die sieben Kaeufer der Privatplatzierung
+        // S-1/A of 10.11.2026: shares after the IPO and the seven buyers of the private placement
         val a = g.kanten.filter { it.nach == "ANTHROPIC" && it.guete == Netz.Guete.A }
         val google = a.single { it.von == "GOOGL" && it.art == Netz.Art.HAELT_ANTEIL }
         val amazon = a.single { it.von == "AMZN" && it.art == Netz.Art.HAELT_ANTEIL }
@@ -123,12 +123,12 @@ class Fassung079NetzBuendelTest {
         assertEquals(14.7, amazon.umfang!!.wert, 1e-9)
         assertEquals("2026-11-10", google.stand)
         assertTrue(google.quelle.url.contains("anthropicpbc-sx1ax2.htm") && google.quelle.primaer)
-        // Zusagen vom November 2025 (Microsoft, Nvidia) bleiben als eigene Kanten mit eigenem Stand
+        // Commitments of November 2025 (Microsoft, Nvidia) remain as separate edges with their own state
         val platzierung = a.filter { it.art == Netz.Art.FINANZIERT && it.stand == "2026-11-10" }
         assertEquals(setOf("GOOGL", "NVDA", "AMD", "AVGO", "MU", "MSFT", "TSM"), platzierung.map { it.von }.toSet())
         assertEquals(26.0, platzierung.sumOf { it.umfang!!.wert } / 1e9, 1e-9)
         platzierung.forEach { assertTrue(it.von, it.bedingt) }
-        // Keine Kante mit der alten Angabe "hoechstens 12 %"
+        // No edge with the old figure "hoechstens 12 %"
         assertTrue(g.kanten.none { it.umfang?.hoechstens == true && it.umfang?.einheit == Netz.Einheit.PCT })
     }
 
@@ -156,7 +156,7 @@ class Fassung079NetzBuendelTest {
              {"id":"8","von":"B","nach":"A","art":"konkurriert","status":"definitiv","guete":"B","stand":"2026-11-13","quelle":{"name":"q","url":"https://x.org/dok","primaer":true}}
             ]}"""
         val r = Netz.lesen(text)!!
-        // Mehrere Kanten gleicher Art zwischen denselben Firmen sind erlaubt (zwei Runden, mehrere Vertraege)
+        // Several edges of the same type between the same companies are allowed (two rounds, several contracts)
         assertEquals(listOf("1", "2", "7", "8"), r.graph.kanten.map { it.id })
         assertEquals(4, r.probleme.size)
         assertNull(Netz.lesen("kein json"))

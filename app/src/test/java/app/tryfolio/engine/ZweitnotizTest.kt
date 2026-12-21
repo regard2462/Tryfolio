@@ -14,8 +14,8 @@ import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-// Deutsche Zweitnotiz: ausserhalb der Handelszeit des Heimatplatzes zaehlt der juengere deutsche Kurs.
-// Beispiel Novo Nordisk, Kopenhagen oeffnet erst um 9 Uhr.
+// German secondary listing: outside the trading hours of the home venue the more recent German price counts.
+// Example Novo Nordisk, Copenhagen only opens at 9.
 class ZweitnotizTest {
 
     private val zone = ZoneId.of("Europe/Berlin")
@@ -42,7 +42,7 @@ class ZweitnotizTest {
 
     @Test
     fun picksGermanListingWithMatchingPriceAndSkipsDepositaryReceipts() {
-        // Umicore: In Frankfurt notiert nur ein Hinterlegungsschein (5,10 EUR), in Muenchen die Aktie
+        // Umicore: in Frankfurt only a depositary receipt is listed (5.10 EUR), in Munich the share
         val umicore = listOf(
             Zweitnotiz.Kandidat("UMI.BR", "BRU", 21.10),
             Zweitnotiz.Kandidat("UMICY", "PNK", 5.87),
@@ -50,13 +50,13 @@ class ZweitnotizTest {
             Zweitnotiz.Kandidat("NVJP.MU", "MUN", 21.30),
         )
         assertEquals("NVJP.MU", Zweitnotiz.waehleNotierung(umicore, 21.10))
-        // Novo Nordisk: Frankfurt passt und hat Vorrang vor Xetra (oeffnet erst um 9)
+        // Novo Nordisk: Frankfurt fits and takes precedence over Xetra (opens only at 9)
         val novo = listOf(
             Zweitnotiz.Kandidat("NOV.DE", "GER", 33.05),
             Zweitnotiz.Kandidat("NOV.F", "FRA", 33.10),
         )
         assertEquals("NOV.F", Zweitnotiz.waehleNotierung(novo, 33.0))
-        // Alphabet: zwei Gattungen in Frankfurt, die naeherliegende gewinnt
+        // Alphabet: two share classes in Frankfurt, the more obvious one wins
         val alphabet = listOf(
             Zweitnotiz.Kandidat("ABEC.F", "FRA", 214.0),
             Zweitnotiz.Kandidat("ABEA.F", "FRA", 212.5),
@@ -70,12 +70,12 @@ class ZweitnotizTest {
 
     @Test
     fun morningPriceComesFromGermanListingWhileHomeIsClosed() {
-        // 8:30 Uhr: Kopenhagen zeigt den Schluss von gestern 17 Uhr, Frankfurt den Kurs von 8:29
+        // 8:30: Copenhagen shows yesterday's 17:00 close, Frankfurt the price of 8:29
         val heimat = kurs("NOVO-B.CO", 33.0, ts(6, 17), "CLOSED", prev = 32.5, native = 246.4)
         val zweit = kurs("NOV.F", 33.4, ts(7, 8, 29), "REGULAR")
         val q = Zweitnotiz.waehle(heimat, zweit)
         assertEquals(33.4, q.price, 1e-9)
-        // Vortagesschluss am Heimatplatz bleibt die Bezugsgroesse; Handelswaehrung wird umgerechnet
+        // Previous day's close at the home venue remains the reference; trading currency is converted
         assertEquals(32.5, q.prevClose, 1e-9)
         assertEquals(33.4 / (33.0 / 246.4), q.nativePrice, 1e-6)
         assertTrue(q.isOpen)
@@ -92,9 +92,9 @@ class ZweitnotizTest {
     @Test
     fun staleOrImplausibleGermanPriceIsIgnored() {
         val heimat = kurs("NOVO-B.CO", 33.0, ts(6, 17), "CLOSED")
-        // Aelter als der Heimatkurs
+        // Older than the home price
         assertSame(heimat, Zweitnotiz.waehle(heimat, kurs("NOV.F", 33.4, ts(6, 16), "CLOSED")))
-        // Fehlkurs: mehr als 15 % daneben
+        // Wrong price: more than 15 % off
         assertSame(heimat, Zweitnotiz.waehle(heimat, kurs("NOV.F", 40.0, ts(7, 8, 29), "REGULAR")))
         assertSame(heimat, Zweitnotiz.waehle(heimat, null))
     }
@@ -104,7 +104,7 @@ class ZweitnotizTest {
 
     @Test
     fun beforeHomeOpensTheDayChartShowsTheGermanListingAlone() {
-        // 8:30 Uhr: Yahoo liefert fuer Kopenhagen noch den Vortag, Frankfurt den heutigen Morgen
+        // 8:30: Yahoo still delivers the previous day for Copenhagen, Frankfurt this morning
         val heimat = reihe(ts(6, 9), ts(6, 12), ts(6, 16, 58))
         val zweit = reihe(ts(7, 8), ts(7, 8, 14), ts(7, 8, 28), start = ts(7, 8), ende = ts(7, 22))
         val m = Zweitnotiz.mische(heimat, zweit, zone)
@@ -124,12 +124,12 @@ class ZweitnotizTest {
 
     @Test
     fun atNightTheAxisIgnoresTheNextDayWindowOfTheHomeExchange() {
-        // 0:40 Uhr: Apple mit nachboerslichen Kursen bis 0:38, Yahoo meldet als Fenster aber schon den naechsten Tag
+        // 0:40: Apple with after-market prices up to 0:38, but Yahoo already reports the next day as the window
         val heimat = reihe(ts(6, 10), ts(6, 18), ts(7, 0, 38), start = ts(7, 10), ende = ts(8, 2))
         val zweit = reihe(ts(6, 8), ts(6, 9), ts(6, 21, 58), start = ts(6, 8), ende = ts(6, 22))
         val m = Zweitnotiz.mische(heimat, zweit, zone)
         assertEquals(ts(6, 8), m.dayStart)
-        // Der letzte Handelstag fuellt die ganze Breite: Achse bis zum letzten Kurs
+        // The last trading day fills the whole width: axis up to the last price
         assertEquals(ts(7, 0, 38), m.dayEnd)
     }
 

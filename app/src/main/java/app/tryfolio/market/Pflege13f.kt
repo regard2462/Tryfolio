@@ -1,33 +1,33 @@
 package app.tryfolio.market
 
-// [0.81] Bestaende (13F) bei der SEC holen: eine Rechenregel fuer die Suche nach Fonds (neu) und die Pflege der mitgelieferten
-// Fonds (aktualisieren). Die Auswertung der Meldung steht in Edgar13f (tabelle, quartalGekappt, kappung); tools/sec/investoren_holen.py
-// rechnet gleich (Test mit einer Probe-Meldung). Alle Abrufe laufen ueber holen (AppState: SEC-Kennung, Quellen-Verwaltung,
-// Pausen nach 429), in Abstaenden von mindestens Datenstand13f.MIN_ABSTAND_MS. Ohne Netz oder bei einer Ablehnung (403, 429) bricht der
-// Lauf ab.
+// [0.81] Fetch holdings (13F) from the SEC: one computation rule for the search for funds (new) and the maintenance of the shipped
+// funds (update). The evaluation of the filing is in Edgar13f (tabelle, quartalGekappt, kappung); tools/sec/investoren_holen.py
+// computes the same way (test with a sample filing). All fetches go through holen (AppState: SEC identifier, source management,
+// pauses after 429), at intervals of at least Datenstand13f.MIN_ABSTAND_MS. Without network or on a refusal (403, 429) the
+// run aborts.
 class Pflege13f(
     private val holen: suspend (url: String, max: Int) -> Daten.Abruf,
     private val kuerzel: (String) -> String?,
     private val warten: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
     private val jetzt: () -> Long = { System.currentTimeMillis() },
-    // Gemeinsamer Takt aller Abrufe dieser Art (Suche und Pflege laufen nie schneller als zwei Abrufe je Sekunde)
+    // Shared pacing of all fetches of this kind (search and maintenance never run faster than two fetches per second)
     private val takt: app.tryfolio.engine.Datenstand13f.Takt = app.tryfolio.engine.Datenstand13f.Takt(),
 ) {
     enum class Lage { OK, KEIN_NETZ, GESPERRT, FEHLER }
 
     sealed class Ergebnis {
-        // Neuer Stand des Anlegers
+        // New state of the investor
         class Neu(val investor: Investoren.Investor) : Ergebnis()
-        // Nichts Neueres bei der SEC (oder keine lesbare Tabelle): Stand bleibt
+        // Nothing newer at the SEC (or no readable table): state stays
         object Aktuell : Ergebnis()
-        // Abruf misslungen; bei KEIN_NETZ und GESPERRT soll der Lauf enden
+        // Fetch failed; for KEIN_NETZ and GESPERRT the run should end
         class Misslungen(val lage: Lage) : Ergebnis()
     }
 
     @Volatile var abrufe = 0
         private set
 
-    // Lage nach dem letzten Abruf (GESPERRT bleibt, bis ein neuer Lauf beginnt)
+    // Situation after the last fetch (GESPERRT stays until a new run begins)
     @Volatile var lage = Lage.OK
         private set
 
@@ -45,7 +45,7 @@ class Pflege13f(
 
     private fun misslungen(): Ergebnis = Ergebnis.Misslungen(if (lage == Lage.OK) Lage.FEHLER else lage)
 
-    // Tabelle einer Meldung; null bei Abruffehler, leere Liste ohne Positionen (Platzhalterzeile).
+    // Table of a filing; null on fetch error, empty list without positions (placeholder row).
     private suspend fun tabelle(cik: String, m: Edgar13f.Meldung, referenz: List<Investoren.Position>): List<Investoren.Position>? {
         val index = text(SecInsider.verzeichnisAdresse(cik, m.accession), 1_000_000) ?: return null
         val datei = Edgar13f.tabellenDatei(index) ?: return null
@@ -53,10 +53,10 @@ class Pflege13f(
         return Edgar13f.tabelle(xml, m.stichtag, kuerzel, referenz)
     }
 
-    // [0.88 Welle 1] Berichtigungen 13F-HR/A zum selben Stichtag, eingereicht nach der ersten Meldung (hoechstens drei, aelteste zuerst):
-    // Jede wird einmal kurz gelesen (Hauptdokument, eine Anfrage), bei NEW HOLDINGS auch die Tabelle. Ergebnis: die Positionen mit den
-    // nachgemeldeten und der Tag der letzten verarbeiteten Berichtigung (sonst der Tag der ersten Meldung). Bei einem Fehler endet das Lesen,
-    // der Tag bleibt dann der der ersten Meldung und die Berichtigung wird beim naechsten Lauf erneut versucht.
+    // [0.88 Welle 1] Amendments 13F-HR/A for the same reference date, filed after the first filing (at most three, oldest first):
+    // each is read briefly once (main document, one request), for NEW HOLDINGS also the table. Result: the positions including those
+    // reported later and the day of the last processed amendment (otherwise the day of the first filing). On an error reading ends,
+    // the day then stays that of the first filing and the amendment is tried again on the next run.
     private suspend fun mitNachtraegen(
         cik: String, m: Edgar13f.Meldung, alle: List<Edgar13f.Meldung>, voll: List<Investoren.Position>,
     ): Pair<List<Investoren.Position>, String> {
@@ -73,9 +73,9 @@ class Pflege13f(
         return positionen to tag
     }
 
-    // Erneuert einen Anleger: die juengste Meldung der SEC, wenn sie neuer ist als der gespeicherte Stand (Stichtag oder spaeter
-    // eingereicht). Es bleiben zwei Quartale (neu und bisher juengstes); bei gekappten Anlegern traegt das Vorquartal dazu die
-    // Positionen, die im neuen Quartal unter den groessten stehen.
+    // Renews an investor: the latest SEC filing, if it is newer than the stored state (reference date or filed
+    // later). Two quarters remain (new and previously latest); for truncated investors the previous quarter additionally carries the
+    // positions that are among the largest in the new quarter.
     suspend fun aktualisieren(bisher: Investoren.Investor): Ergebnis {
         if (bisher.id in Edgar13f.GESCHUETZT) return Ergebnis.Aktuell
         lage = Lage.OK
@@ -83,7 +83,7 @@ class Pflege13f(
         val liste = Edgar13f.meldungen(subs)
         val neu = liste.firstOrNull() ?: return Ergebnis.Aktuell
         val berichtigungen = Edgar13f.nachtraege(subs)
-        // Eine Berichtigung nach der ersten Meldung zaehlt wie eine neuere Meldung (der Stand merkt sich den Tag der letzten gelesenen)
+        // An amendment after the first filing counts like a newer filing (the state remembers the day of the last one read)
         val spaetester = berichtigungen.filter { it.stichtag == neu.stichtag && it.eingang >= neu.eingang }.maxOfOrNull { it.eingang } ?: neu.eingang
         val alt = bisher.quartale
         val a0 = alt.firstOrNull()
@@ -106,8 +106,8 @@ class Pflege13f(
         return Ergebnis.Neu(bisher.copy(quartale = listOf(quartal) + rest))
     }
 
-    // Vorquartal eines gekappten Anlegers: die gespeicherte Liste plus die Positionen aus der Meldung des Vorquartals, die im neuen
-    // Quartal unter den groessten stehen (sonst stuende jede als neu da).
+    // Previous quarter of a truncated investor: the stored list plus the positions from the previous quarter's filing that are
+    // among the largest in the new quarter (otherwise each would appear as new).
     private suspend fun vorquartal(
         inv: Investoren.Investor, a0: Investoren.Quartal, a1: Investoren.Quartal?, neu: Investoren.Quartal, gekappt: Boolean,
         liste: List<Edgar13f.Meldung>, grenze: Int,
@@ -122,8 +122,8 @@ class Pflege13f(
         return a0.copy(positionen = vv.take(grenze) + extra)
     }
 
-    // Suche nach einem Melder ohne gespeicherten Stand: die beiden juengsten Meldungen, aelteste zuerst gelesen (ihre Liste ist der
-    // Bezug fuer die Erkennung von Tausend-Dollar-Werten der neueren). Null bei Abruffehler oder ohne lesbare Tabelle.
+    // Search for a filer without a stored state: the two latest filings, read oldest first (its list is the
+    // reference for detecting thousand-dollar values of the newer one). null on fetch error or without a readable table.
     suspend fun neu(cik: String, nameVorgabe: String): Investoren.Investor? {
         lage = Lage.OK
         val subs = text(Investoren.secAdresse(cik), 4_000_000) ?: return null

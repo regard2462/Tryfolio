@@ -34,17 +34,17 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
-// Hoechstens so viele Werte im Risikobeitrag (je einer ein Kursabruf).
+// At most this many securities in the risk contribution (one price fetch each).
 private const val RB_MAX = 20
 
-// Vorschlag mit gleichem Risikoanteil fuer das Umschichten: Gewicht je Positionsschluessel (Anteil). Das Umschichten
-// uebernimmt ihn einmal und setzt ihn dann zurueck.
+// Proposal with equal risk share for rebalancing: weight per position key (share). Rebalancing
+// applies it once and then resets it.
 internal var risikoVorschlag by mutableStateOf<Map<String, Double>?>(null)
 
-// Ergebnis mit den eingerechneten Werten (Symbol, Name) und der Zahl der weggelassenen Positionen.
+// Result with the securities included (symbol, name) and the number of positions left out.
 private class RbStand(val werte: List<Pair<String, String>>, val ergebnis: Risikobeitrag.Ergebnis?, val fehlend: Int)
 
-// Je Symbol eine Zeile (Symbol, Name, Wert), die groessten zuerst.
+// One row per symbol (symbol, name, value), the largest first.
 private fun risikoGruppen(items: List<ValuedPosition>) =
     items.filter { !it.position.isDerivative && it.value > 0 }.groupBy { it.position.symbol }
         .map { (s, l) -> Triple(s, l.first().position.name, l.sumOf { it.value }) }.sortedByDescending { it.third }
@@ -53,7 +53,7 @@ private suspend fun risikoLaden(state: AppState, gruppen: List<Triple<String, St
     val auswahl = gruppen.take(RB_MAX)
     val reihen = coroutineScope { auswahl.map { g -> async { state.positionsGesamt(g.first) } }.awaitAll() }
     val since = System.currentTimeMillis() - 365L * 86_400_000L
-    // Werte mit zu kurzer Kursreihe fallen weg, sonst bliebe kaum ein gemeinsamer Tag
+    // Securities with too short a price series are dropped, otherwise hardly a common day would remain
     val mit = auswahl.indices.filter { i -> reihen[i].count { it.t >= since } >= 120 }
     val e = if (mit.size < 2) null else withContext(Dispatchers.Default) {
         Risikobeitrag.berechnen(mit.map { auswahl[it].third }, mit.map { reihen[it] }, since)
@@ -61,8 +61,8 @@ private suspend fun risikoLaden(state: AppState, gruppen: List<Triple<String, St
     return RbStand(mit.map { auswahl[it].first to auswahl[it].second }, e, gruppen.size - mit.size)
 }
 
-// Gewicht je Positionsschluessel aus dem Paritaetsvorschlag p: je Symbol der Anteil am eingerechneten Teil, nicht
-// eingerechnete Positionen behalten ihr heutiges Gewicht. Null ohne Depotwert.
+// Weight per position key from the parity proposal p: per symbol the share of the included part, positions
+// not included keep their current weight. Null without a portfolio value.
 private fun risikoVorschlagVon(items: List<ValuedPosition>, gruppen: List<Triple<String, String, Double>>, werte: List<Pair<String, String>>, p: DoubleArray): Map<String, Double>? {
     val gesamt = items.filter { !it.position.isDerivative && it.value > 0 }.sumOf { it.value }
     if (gesamt <= 0) return null
@@ -79,7 +79,7 @@ private fun risikoVorschlagVon(items: List<ValuedPosition>, gruppen: List<Triple
     return vorschlag
 }
 
-// Vorschlag mit gleichem Risikoanteil fuer die Auswahl beim Umschichten; null, wenn die Kurse nicht reichen.
+// Proposal with equal risk share for the selection in rebalancing; null if the prices are insufficient.
 internal suspend fun risikoGleichgewicht(state: AppState, items: List<ValuedPosition>): Map<String, Double>? {
     val gruppen = risikoGruppen(items)
     if (gruppen.size < 2) return null
@@ -88,12 +88,12 @@ internal suspend fun risikoGleichgewicht(state: AppState, items: List<ValuedPosi
     return risikoVorschlagVon(items, gruppen, st.werte, p)
 }
 
-// Risikobeitrag je Position in der Streuung: Gewicht gegen Anteil an der Schwankung als Balken, ein Satz zur
-// auffaelligsten Position und der Vorschlag mit gleichem Risikoanteil, der sich ins Umschichten uebernehmen laesst.
+// Risk contribution per position in the diversification: weight against share of volatility as a bar, one sentence on the
+// most conspicuous position and the proposal with equal risk share, which can be taken over into rebalancing.
 @Composable
 internal fun RisikobeitragTeil(state: AppState, items: List<ValuedPosition>, onUmschichten: () -> Unit) {
     val signal = LocalSignal.current
-    // Je Symbol eine Zeile (mehrere Positionen desselben Werts zusammen), die groessten zuerst
+    // One row per symbol (several positions of the same security together), the largest first
     val gruppen = risikoGruppen(items)
     if (gruppen.size < 2) return
     SectionHeader(S.rskTitel)
@@ -114,14 +114,14 @@ internal fun RisikobeitragTeil(state: AppState, items: List<ValuedPosition>, onU
     val farbeGewicht = AnteilsFarben.folge(0)
     val farbeRisiko = AnteilsFarben.folge(2)
     ChartLegend(listOf(S.rskGewicht to farbeGewicht, S.rskRisiko to farbeRisiko))
-    // Nach Risikoanteil sortiert; ein negativer Anteil (absichernde Position) zeigt einen leeren Balken
+    // Sorted by risk share; a negative share (hedging position) shows an empty bar
     e.risiko.indices.sortedByDescending { e.risiko[it] }.forEach { i ->
         GewichtRisikoZeile(st.werte[i].second, e.gewichte[i], e.risiko[i], farbeGewicht, farbeRisiko)
     }
     if (st.fehlend > 0) ToolNote(S.rskNichtEingerechnet(st.fehlend))
     HinweisInfo(S.rskHinweis)
 
-    // Vorschlag mit gleichem Risikoanteil
+    // Proposal with equal risk share
     val p = e.paritaet ?: return
     var offen by rememberSaveable { mutableStateOf(false) }
     Row(
@@ -144,7 +144,7 @@ internal fun RisikobeitragTeil(state: AppState, items: List<ValuedPosition>, onU
     }
 }
 
-// Name, darunter zwei duenne Balken uebereinander: Gewicht und Anteil an der Schwankung, je mit dem Wert rechts in fester Spalte.
+// Name, below it two thin bars on top of each other: weight and share of volatility, each with the value on the right in a fixed column.
 @Composable
 private fun GewichtRisikoZeile(name: String, gewicht: Double, risiko: Double, farbeGewicht: Color, farbeRisiko: Color) {
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh

@@ -20,20 +20,20 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-// Erweiterungen auf AppState fuer die 0.85-Ausbaufunktionen (eigene Datei zur sauberen Trennung).
+// Extensions to AppState for the 0.85 expansion features (own file for clean separation).
 
 fun AppState.grosserAbrufErlaubt(): Boolean =
     !settingsFlow.value.nurWlan || Plattform.istWlan()
 
-// Laedt fuer alle ETFs im Depot (oder im uebergebenen Bestand) die vollstaendigen Bestaende
-// (direkt beim Anbieter iShares/SPDR/Invesco/Amundi oder ueber den US-Zwilling bzw. N-PORT)
-// und berechnet die echte Gesamt-Durchschau ueber ETFs und Einzelaktien hinweg.
+// Loads the complete holdings for all ETFs in the portfolio (or in the holdings passed in)
+// (directly from the provider iShares/SPDR/Invesco/Amundi or via the US twin or N-PORT)
+// and computes the real overall look-through across ETFs and individual stocks.
 suspend fun AppState.depotDurchschau085(
     positionen: List<ValuedPosition> = valuation.value.positions,
 ): DepotDurchschau085.Ergebnis = depotDurchschauMehrere085(listOf(positionen)).first()
 
-// Mehrere Fassungen des Depots (etwa vor und nach einer Order) mit denselben geladenen ETF-Bestaenden: die Bestandslisten
-// werden einmal fuer alle ETFs aller Fassungen geholt, gerechnet wird je Fassung.
+// Several versions of the portfolio (e.g. before and after an order) with the same loaded ETF holdings: the holdings lists
+// are fetched once for all ETFs of all versions, computed per version.
 suspend fun AppState.depotDurchschauMehrere085(
     varianten: List<List<ValuedPosition>>,
 ): List<DepotDurchschau085.Ergebnis> = withContext(Dispatchers.Default) {
@@ -98,8 +98,8 @@ suspend fun AppState.depotDurchschauMehrere085(
     }
 
     val laenderPaar = runCatching { etfLaender(positionen) }.getOrNull()
-    // Direktpositionen und ETF-Bestandteile sollen denselben Schluessel bekommen: die ISIN der Direktpositionen aus den Stammdaten
-    // der App (nicht nur aus geoeffneten Firmen), die Bestandteile ohne bekannte ISIN ueber ihren Namen im Katalog (ohne Netzabruf)
+    // Direct positions and ETF constituents should get the same key: the ISIN of the direct positions from the app's master
+    // data (not only from opened companies), the constituents without a known ISIN via their name in the catalog (without a network fetch)
     val isinNachSymbol = HashMap<String, String>()
     for (vp in positionen) {
         if (vp.position.derivative != null) continue

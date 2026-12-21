@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 26 (Prueferbefunde): Streuung der Modelle schwaecht das Urteil ab, Analystenziele tragen den Hinweis "veraltet", die Liste auf Seite 1
-// folgt der Waage und nennt einen laufenden starken Kursrueckgang.
+// round 26 (reviewer findings): spread of the models weakens the verdict, analyst targets carry the note "veraltet" (outdated), the list on
+// page 1 follows the scale and names an ongoing strong price decline.
 class Fassung081R26BerichtUrteilTest {
 
     private fun modelle(vararg w: Double) = w.mapIndexed { i, v -> ExportDaten.ModellZeile("M$i", "$v USD", "", "", v) }
@@ -25,7 +25,7 @@ class Fassung081R26BerichtUrteilTest {
 
     @Test fun streuungUeberFuenfSchwaechtDasUrteilAb() {
         val breit = basis(modelle(36.94, 100.0, 200.0, 454.33))
-        // [0.90] ab vier Werten Q3 durch Q1: Q1 = 36,94 + 0,75 * (100 - 36,94), Q3 = 200 + 0,25 * (454,33 - 200)
+        // [0.90] from four values on Q3 divided by Q1: Q1 = 36.94 + 0.75 * (100 - 36.94), Q3 = 200 + 0.25 * (454.33 - 200)
         assertEquals((200.0 + 0.25 * (454.33 - 200.0)) / (36.94 + 0.75 * (100.0 - 36.94)), ExportBericht.streuung(breit)!!, 1e-9)
         assertTrue(ExportBericht.uneinheitlich(breit))
         assertEquals("Uneinheitlich", ExportBericht.einstufungAnzeige(breit, true))
@@ -36,12 +36,12 @@ class Fassung081R26BerichtUrteilTest {
             assertFalse(t.contains("Kaufen"))
             assertTrue(t.any { it.contains(ExportTexte.text(de, "urteil.hinweis")) })
         }
-        // genau 5-fach und darunter bleibt die Einstufung der Regeln
+        // exactly 5-fold and below, the rating of the rules stays
         val schmal = basis(modelle(40.0, 100.0, 200.0))
         assertFalse(ExportBericht.uneinheitlich(schmal))
         assertEquals("Kaufen", ExportBericht.einstufungAnzeige(schmal, true))
         assertTrue(texte(schmal).contains("Kaufen"))
-        // nur positive Werte zaehlen, ohne zwei Werte keine Streuung
+        // only positive values count, without two values no spread
         assertEquals(3.0, ExportBericht.streuung(basis(modelle(-5.0, 10.0, 30.0)))!!, 1e-9)
         assertNull(ExportBericht.streuung(basis(modelle(10.0))))
     }
@@ -61,16 +61,16 @@ class Fassung081R26BerichtUrteilTest {
 
     @Test fun zieleKoennenVeraltetSein() {
         val flach = List(120) { 125.0 }
-        // Kurs unter dem niedrigsten Ziel
+        // price below the lowest target
         assertTrue(ExportBericht.zieleVeraltet(analystenDaten(125.0, 160.0, flach)))
-        // Kurs ueber dem niedrigsten Ziel, kein Rueckgang
+        // price above the lowest target, no decline
         assertFalse(ExportBericht.zieleVeraltet(analystenDaten(125.0, 100.0, flach)))
-        // Rueckgang im letzten Monat um mehr als 15 %
+        // decline in the last month by more than 15 %
         val fall = List(90) { 150.0 } + List(31) { 150.0 - it * 1.2 }
         val d = analystenDaten(fall.last(), 100.0, fall)
         assertTrue(ExportBericht.monatsRueckgang(d)!! < -0.15)
         assertTrue(ExportBericht.zieleVeraltet(d))
-        // Rueckgang von 10 % genuegt nicht
+        // a decline of 10 % is not enough
         val sanft = List(90) { 150.0 } + List(31) { 150.0 - it * 0.5 }
         assertFalse(ExportBericht.zieleVeraltet(analystenDaten(sanft.last(), 100.0, sanft)))
         for (de in listOf(true, false)) assertTrue(texte(analystenDaten(125.0, 160.0, flach), de).contains(ExportTexte.text(de, "an.veraltet")))
@@ -87,7 +87,7 @@ class Fassung081R26BerichtUrteilTest {
                 punkt(false, 0.5, "Kontra A"), punkt(false, 2.0, "Kontra B"),
             ),
         )
-        // Kurs 48 % unter dem Hoch: der laufende Rueckgang kommt als Gegenargument dazu
+        // price 48 % below the high: the ongoing decline is added as a counterargument
         val kurve = List(200) { 250.0 } + List(51) { 250.0 - it * 2.4 }
         val d = ExportDaten(symbol = "T", name = "T", waehrung = "USD", kurs = kurve.last(), kurve = kurve, waage = waage)
         val s = ExportSchnellblick.berechnen(d, true)
@@ -95,12 +95,12 @@ class Fassung081R26BerichtUrteilTest {
         assertEquals(3, s.kontra.size)
         assertEquals("Kontra B", s.kontra[0])
         assertTrue(s.kontra.contains(ExportTexte.text(true, "pk.kursrueckgang", listOf("48 %"))))
-        // Nennt die Waage den Rueckgang schon, steht er nicht doppelt da
+        // if the scale already names the decline, it does not appear twice
         val mitRueckgang = ExportDaten.WaageDaten(10, waage.punkte + punkt(false, 1.0, "Kurs 48 % unter dem Jahreshoch", "WEIT_UNTER_HOCH"))
         val s2 = ExportSchnellblick.berechnen(ExportDaten(symbol = "T", name = "T", waehrung = "USD", kurs = kurve.last(), kurve = kurve, waage = mitRueckgang), true)
         assertEquals(3, s2.kontra.size)
         assertFalse(s2.kontra.contains(ExportTexte.text(true, "pk.kursrueckgang", listOf("48 %"))))
-        // Kein starker Rueckgang: nur die Punkte der Waage
+        // no strong decline: only the points of the scale
         val ruhig = ExportDaten(symbol = "T", name = "T", waehrung = "USD", kurs = 100.0, kurve = List(250) { 100.0 + it * 0.1 }, waage = waage)
         assertEquals(2, ExportSchnellblick.berechnen(ruhig, true).kontra.size)
         assertNotNull(ExportBericht.rueckgangVomHoch(d))

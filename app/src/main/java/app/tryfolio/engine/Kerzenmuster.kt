@@ -2,29 +2,29 @@ package app.tryfolio.engine
 
 import kotlin.math.abs
 
-// Kerzenmuster aus Tageskerzen (5.94), nach den ueblichen Lehrbuchregeln (Nison 1991). Ein Muster zaehlt nur nach
-// einem passenden Vorlauf: Umkehrmuster nach oben erst nach fuenf Tagen Rueckgang, nach unten erst nach fuenf Tagen
-// Anstieg. Kerzen ohne Eroeffnungskurs (manche Reihen haben nur Schlusskurse) bleiben aussen vor.
+// Candlestick patterns from daily candles (5.94), by the usual textbook rules (Nison 1991). A pattern only counts after
+// a suitable lead-in: upward reversal patterns only after five days of decline, downward ones only after five days of
+// rise. Candles without an opening price (some series only have closing prices) are left out.
 object Kerzenmuster {
 
-    // richtung: 1 = steigende Kurse erwartet, -1 = fallende, 0 = Unentschlossenheit (Doji).
+    // richtung: 1 = rising prices expected, -1 = falling, 0 = indecision (Doji).
     data class Treffer(val index: Int, val muster: String, val richtung: Int)
 
-    // Reihenfolge der Pruefung: Muster ueber drei Tage vor zwei Tagen vor einem Tag, damit ein Morgenstern nicht als
-    // einzelner Hammer gemeldet wird.
+    // Order of the check: three-day patterns before two-day before one-day, so that a morning star is not reported as a
+    // single hammer.
     val MUSTER = listOf(
         "morgenstern", "abendstern", "soldaten", "kraehen",
         "verschlingen_auf", "verschlingen_ab", "durchstossen", "wolke",
         "hammer", "inv_hammer", "haengender", "sternschnuppe", "doji",
     )
 
-    // Tage, ueber die der Vorlauf gemessen wird.
+    // Days over which the lead-in is measured.
     private const val VORLAUF = 5
 
-    // Wie viele Tage zurueck ein Muster in der Deutung noch genannt wird.
+    // How many days back a pattern is still named in the interpretation.
     const val FENSTER = 5
 
-    // Je Tag das erkannte Muster oder null. o, h, l, c: Eroeffnung, Hoch, Tief, Schluss, aufsteigend und gleich lang.
+    // Per day the detected pattern or null. o, h, l, c: open, high, low, close, ascending and of equal length.
     fun erkennen(o: List<Double>, h: List<Double>, l: List<Double>, c: List<Double>): List<Treffer?> {
         val n = c.size
         if (o.size != n || h.size != n || l.size != n) return List(n) { null }
@@ -35,12 +35,12 @@ object Kerzenmuster {
         fun unten(i: Int) = minOf(o[i], c[i]) - l[i]
         fun steigt(i: Int) = c[i] > o[i]
         fun faellt(i: Int) = c[i] < o[i]
-        // Mittlerer Koerper der zehn Tage davor: Massstab fuer lange und kleine Kerzen
+        // Mean body of the ten days before: yardstick for long and small candles
         fun mittel(i: Int): Double? {
             val r = (maxOf(0, i - 10) until i).filter { gueltig(it) }
             return if (r.size < 5) null else r.sumOf { koerper(it) } / r.size
         }
-        // Vorlauf bis zum Tag vor dem Muster (ab = erster Tag des Musters)
+        // Lead-in up to the day before the pattern (ab = first day of the pattern)
         fun abwaerts(ab: Int) = ab - 1 - VORLAUF >= 0 && c[ab - 1] < c[ab - 1 - VORLAUF]
         fun aufwaerts(ab: Int) = ab - 1 - VORLAUF >= 0 && c[ab - 1] > c[ab - 1 - VORLAUF]
         fun lang(i: Int, m: Double) = koerper(i) >= m
@@ -53,33 +53,33 @@ object Kerzenmuster {
             val drei = zwei && i >= 2 && gueltig(i - 2)
             val gefunden = MUSTER.firstOrNull { k ->
                 when (k) {
-                    // Langer Abwaertstag, kleiner Koerper, langer Aufwaertstag bis ueber die Mitte des ersten
+                    // Long down day, small body, long up day reaching above the middle of the first
                     "morgenstern" -> drei && abwaerts(i - 2) && faellt(i - 2) && lang(i - 2, m) && klein(i - 1, m) &&
                         maxOf(o[i - 1], c[i - 1]) <= c[i - 2] && steigt(i) && c[i] > (o[i - 2] + c[i - 2]) / 2
                     "abendstern" -> drei && aufwaerts(i - 2) && steigt(i - 2) && lang(i - 2, m) && klein(i - 1, m) &&
                         minOf(o[i - 1], c[i - 1]) >= c[i - 2] && faellt(i) && c[i] < (o[i - 2] + c[i - 2]) / 2
-                    // Drei steigende Tage, jeder eroeffnet im Koerper des Vortags und schliesst hoeher, kurze obere Schatten
+                    // Three rising days, each opens within the previous day's body and closes higher, short upper shadows
                     "soldaten" -> drei && abwaerts(i - 2) && (i - 2..i).all { steigt(it) && oben(it) <= koerper(it) * 0.5 && koerper(it) >= m * 0.6 } &&
                         (i - 1..i).all { o[it] in o[it - 1]..c[it - 1] && c[it] > c[it - 1] }
                     "kraehen" -> drei && aufwaerts(i - 2) && (i - 2..i).all { faellt(it) && unten(it) <= koerper(it) * 0.5 && koerper(it) >= m * 0.6 } &&
                         (i - 1..i).all { o[it] in c[it - 1]..o[it - 1] && c[it] < c[it - 1] }
-                    // Der Koerper umschliesst den gegenlaeufigen Koerper des Vortags
+                    // The body engulfs the opposing body of the previous day
                     "verschlingen_auf" -> zwei && abwaerts(i - 1) && faellt(i - 1) && steigt(i) &&
                         o[i] <= c[i - 1] && c[i] >= o[i - 1] && koerper(i) > koerper(i - 1)
                     "verschlingen_ab" -> zwei && aufwaerts(i - 1) && steigt(i - 1) && faellt(i) &&
                         o[i] >= c[i - 1] && c[i] <= o[i - 1] && koerper(i) > koerper(i - 1)
-                    // Eroeffnet unter dem Vortagestief und schliesst ueber der Mitte des langen Abwaertstags (Gegenstueck: dunkle Wolke)
+                    // Opens below the previous day's low and closes above the middle of the long down day (counterpart: dark cloud)
                     "durchstossen" -> zwei && abwaerts(i - 1) && faellt(i - 1) && lang(i - 1, m) && steigt(i) &&
                         o[i] < l[i - 1] && c[i] > (o[i - 1] + c[i - 1]) / 2 && c[i] < o[i - 1]
                     "wolke" -> zwei && aufwaerts(i - 1) && steigt(i - 1) && lang(i - 1, m) && faellt(i) &&
                         o[i] > h[i - 1] && c[i] < (o[i - 1] + c[i - 1]) / 2 && c[i] > o[i - 1]
-                    // Kleiner Koerper oben, unterer Schatten mindestens doppelt so lang, kaum oberer Schatten
+                    // Small body at the top, lower shadow at least twice as long, hardly any upper shadow
                     "hammer", "haengender" -> koerper(i) > spanne(i) * 0.05 && koerper(i) <= spanne(i) / 3 &&
                         unten(i) >= 2 * koerper(i) && oben(i) <= spanne(i) * 0.1 && (if (k == "hammer") abwaerts(i) else aufwaerts(i))
-                    // Kleiner Koerper unten, oberer Schatten mindestens doppelt so lang, kaum unterer Schatten
+                    // Small body at the bottom, upper shadow at least twice as long, hardly any lower shadow
                     "inv_hammer", "sternschnuppe" -> koerper(i) > spanne(i) * 0.05 && koerper(i) <= spanne(i) / 3 &&
                         oben(i) >= 2 * koerper(i) && unten(i) <= spanne(i) * 0.1 && (if (k == "inv_hammer") abwaerts(i) else aufwaerts(i))
-                    // Eroeffnung und Schluss fast gleich bei normaler Tagesspanne
+                    // Open and close almost equal with a normal daily range
                     "doji" -> koerper(i) <= spanne(i) * 0.05 && spanne(i) >= m
                     else -> false
                 }
@@ -93,21 +93,21 @@ object Kerzenmuster {
         }
     }
 
-    // Signale je Tag fuer die Trefferbilanz; Doji ohne Richtung zaehlen nicht.
+    // Signals per day for the hit record; Doji without direction do not count.
     fun signale(o: List<Double>, h: List<Double>, l: List<Double>, c: List<Double>): IntArray {
         val t = erkennen(o, h, l, c)
         return IntArray(c.size) { t[it]?.richtung ?: 0 }
     }
 
-    // Zahl der Tage, die ein Muster umfasst.
+    // Number of days a pattern spans.
     fun laenge(muster: String): Int = when (muster) {
         "morgenstern", "abendstern", "soldaten", "kraehen" -> 3
         "verschlingen_auf", "verschlingen_ab", "durchstossen", "wolke" -> 2
         else -> 1
     }
 
-    // Das juengste Muster der letzten FENSTER Handelstage mit seinen Tagen (Tagesnummern, erster und letzter Tag des
-    // Musters), fuer den Sprung in den erweiterten Chart. null ohne Muster oder ohne Eroeffnungskurse.
+    // The most recent pattern of the last FENSTER trading days with its days (day numbers, first and last day of the
+    // pattern), for the jump to the expanded chart. null without a pattern or without opening prices.
     data class Marke(val muster: String, val richtung: Int, val vonTag: Long, val bisTag: Long)
 
     fun marke(tage: List<Long>, o: List<Double>, h: List<Double>, l: List<Double>, c: List<Double>): Marke? {
@@ -115,15 +115,15 @@ object Kerzenmuster {
         if (n < 30 || tage.size != n || o.size != n) return null
         if ((maxOf(0, n - 20) until n).count { o[it].isFinite() && o[it] > 0 } < 15) return null
         val t = erkennen(o, h, l, c)
-        // Juengstes Muster mit Richtung in der ganzen Reihe (Doji zeigen keine Richtung), damit der Sprung auch
-        // ohne Muster in den letzten Tagen das zuletzt erkannte zeigt
+        // Most recent pattern with a direction in the whole series (Doji show no direction), so that the jump shows the
+        // last detected one even without a pattern in the last days
         val j = (n - 1 downTo 0).firstOrNull { (t[it]?.richtung ?: 0) != 0 } ?: return null
         val treffer = t[j]!!
         return Marke(treffer.muster, treffer.richtung, tage[maxOf(0, j - laenge(treffer.muster) + 1)], tage[j])
     }
 
-    // Deutung zum letzten Kurs: das juengste Muster der letzten FENSTER Handelstage, sonst "keins". wert: Handelstage
-    // seit dem Muster, kreuzTag: sein Tag. null ohne Eroeffnungskurse in der juengsten Zeit.
+    // Interpretation as of the latest price: the most recent pattern of the last FENSTER trading days, else "keins". wert: trading days
+    // since the pattern, kreuzTag: its day. null without opening prices in the recent period.
     fun deutung(tage: List<Long>, o: List<Double>, h: List<Double>, l: List<Double>, c: List<Double>): Indikatoren.Deutung? {
         val n = c.size
         if (n < 30 || tage.size != n || o.size != n) return null

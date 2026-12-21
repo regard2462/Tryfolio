@@ -3,22 +3,22 @@ package app.tryfolio.engine
 import java.io.ByteArrayOutputStream
 import java.util.zip.Inflater
 
-// Text aus PDF-Dateien fuer den Import von Transkripten. Anders als BrokerPdfImport (einfache Abrechnungen mit
-// Klartext-Schriften) liest dieser Leser auch Schriften mit Zeichenzuordnung (ToUnicode), wie sie Browser und Textprogramme
-// beim Drucken schreiben, und Objektstroeme (PDF 1.5). Ohne Bibliothek, nur Flate (java.util.zip.Inflater). Verschluesselte PDFs
-// und Bild-PDFs (Scans) liefern keinen Text, das Ergebnis ist dann leer.
+// Text from PDF files for the import of transcripts. Unlike BrokerPdfImport (simple statements with
+// plain-text fonts), this reader also reads fonts with character mapping (ToUnicode), as browsers and word processors
+// write them when printing, and object streams (PDF 1.5). Without a library, only Flate (java.util.zip.Inflater). Encrypted PDFs
+// and image PDFs (scans) yield no text, the result is then empty.
 object ImportPdf {
     private const val MAX_SEITEN_TEXT = 2_000_000
 
     private class Objekt(val nr: Int, val dict: String, val strom: ByteArray?)
 
-    // Text je Seite in Lesereihenfolge der Datei, Zeilen mit \n; leer ohne lesbaren Text
+    // Text per page in the file's reading order, lines with \n; empty without readable text
     fun text(pdf: ByteArray): String {
         if (pdf.size < 8) return ""
         val roh = String(pdf, Charsets.ISO_8859_1)
         val objekte = HashMap<Int, Objekt>()
         lesenObjekte(pdf, roh, objekte)
-        // Objektstroeme aufklappen
+        // Unpack object streams
         for (o in objekte.values.toList()) {
             if (o.strom != null && Regex("/Type\\s*/ObjStm").containsMatchIn(o.dict)) runCatching { objstm(o, objekte) }
         }
@@ -41,7 +41,7 @@ object ImportPdf {
                 if (t.isNotBlank()) teile += t
             }
         }
-        // Inhaltsstroeme ohne Seitenbezug (kaputte Seitenbaeume): ohne Schriftzuordnung lesen
+        // Content streams without page reference (broken page trees): read without font mapping
         if (teile.isEmpty()) for (o in objekte.values.sortedBy { it.nr }) {
             val st = o.strom ?: continue
             if (o.nr in benutzt) continue
@@ -54,7 +54,7 @@ object ImportPdf {
         return if (lesbar(aus)) aus.trim() else ""
     }
 
-    // Anteil lesbarer Zeichen: Schriftzeichen ohne Zuordnung ergeben Steuerzeichen und Bytefolgen
+    // Share of readable characters: glyphs without a mapping produce control characters and byte sequences
     internal fun lesbar(s: String): Boolean {
         if (s.isBlank()) return false
         val probe = s.take(4000)
@@ -62,7 +62,7 @@ object ImportPdf {
         return gut * 10 >= probe.length * 8
     }
 
-    // ------------------------------------------------------------ Objekte
+    // ------------------------------------------------------------ Objects
 
     private val OBJ = Regex("(?<![0-9])(\\d{1,8})\\s+(\\d{1,5})\\s+obj\\b")
 
@@ -111,7 +111,7 @@ object ImportPdf {
         return null
     }
 
-    // Objektstrom: "nr offset nr offset ..." gefolgt von den Objekten
+    // Object stream: "nr offset nr offset ..." followed by the objects
     private fun objstm(o: Objekt, aus: HashMap<Int, Objekt>) {
         val s = String(o.strom ?: return, Charsets.ISO_8859_1)
         val n = Regex("/N\\s+(\\d+)").find(o.dict)?.groupValues?.get(1)?.toInt() ?: return
@@ -126,18 +126,18 @@ object ImportPdf {
         }
     }
 
-    // ------------------------------------------------------------ Seiten
+    // ------------------------------------------------------------ Pages
 
     private fun inhaltsNummern(seite: Objekt, o: Map<Int, Objekt>): List<Int> {
         val m = Regex("/Contents\\s*(\\[[^\\]]*\\]|\\d+\\s+\\d+\\s+R)").find(seite.dict)?.groupValues?.get(1) ?: return emptyList()
         return Regex("(\\d+)\\s+\\d+\\s+R").findAll(m).map { it.groupValues[1].toInt() }.flatMap { nr ->
-            // Verweis auf ein Feld aus Verweisen
+            // Reference to an array of references
             val x = o[nr]
             if (x != null && x.strom == null && x.dict.trim().startsWith("[")) Regex("(\\d+)\\s+\\d+\\s+R").findAll(x.dict).map { it.groupValues[1].toInt() }.toList() else listOf(nr)
         }.toList()
     }
 
-    // Name der Schrift auf der Seite (F4) zur Objektnummer; Resources aus der Seite oder ihren Eltern
+    // Name of the font on the page (F4) to the object number; Resources from the page or its parents
     private fun schriftenDerSeite(seite: Objekt, o: Map<Int, Objekt>): Map<String, Int> {
         var d: Objekt? = seite
         var res: String? = null
@@ -153,12 +153,12 @@ object ImportPdf {
         return Regex("/([A-Za-z0-9_.+-]+)\\s+(\\d+)\\s+\\d+\\s+R").findAll(fontText).associate { it.groupValues[1] to it.groupValues[2].toInt() }
     }
 
-    // ------------------------------------------------------------ Zeichenzuordnung
+    // ------------------------------------------------------------ Character mapping
 
-    // Code zu Zeichenkette aus bfchar und bfrange; Schluessel enthalten die Bytebreite nicht (Breite folgt dem Zeichenbereich)
+    // Code to string from bfchar and bfrange; keys do not contain the byte width (the width follows the code space range)
     internal fun cmap(s: String): Map<Int, String> {
         val m = HashMap<Int, String>()
-        // Breite der Codes in Byte aus dem Codebereich (<0000> <FFFF>: zwei Byte), unter dem Schluessel -1
+        // Width of the codes in bytes from the code space (<0000> <FFFF>: two bytes), under the key -1
         Regex("""begincodespacerange\s*<([0-9A-Fa-f]+)>""").find(s)?.let { m[-1] = (it.groupValues[1].length / 2).toString() }
         fun hex(x: String) = x.toInt(16)
         fun text(h: String): String {
@@ -188,13 +188,13 @@ object ImportPdf {
         return m
     }
 
-    // ------------------------------------------------------------ Inhaltsstrom
+    // ------------------------------------------------------------ Content stream
 
     private val WIN = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ"
 
     private fun einfach(b: Int): Char = if (b in 0x80..0x9F) WIN[b - 0x80] else b.toChar()
 
-    // Zeichenfolge eines Textoperanden entschluesseln: mit Zuordnung 2 Byte je Code (oder 1 Byte, wenn die Codes klein sind)
+    // Decode the string of a text operand: with a mapping 2 bytes per code (or 1 byte if the codes are small)
     private fun entschluesseln(bytes: List<Int>, cm: Map<Int, String>?): String {
         if (cm == null || cm.isEmpty()) return bytes.joinToString("") { einfach(it).toString() }
         val zwei = (cm[-1]?.toIntOrNull() ?: if (cm.keys.any { it > 255 }) 2 else 1) == 2
@@ -206,7 +206,7 @@ object ImportPdf {
         return sb.toString()
     }
 
-    // Liest Operanden und Operatoren; Zeilenwechsel bei Vorschub in y, Leerzeichen bei Luecken in TJ-Feldern
+    // Reads operands and operators; line break on advance in y, spaces for gaps in TJ arrays
     internal fun inhalt(s: String, schrift: (String) -> Map<Int, String>?): String {
         val aus = StringBuilder()
         var cm: Map<Int, String>? = null
@@ -265,7 +265,7 @@ object ImportPdf {
                 }
                 c == '[' -> { stapel.add("["); i++ }
                 c == ']' -> {
-                    // Feld: Zeichenfolgen und Verschiebungen zu einem Text
+                    // Array: strings and displacements into one text
                     val sb = StringBuilder()
                     var k = stapel.lastIndexOf("[")
                     if (k >= 0) {

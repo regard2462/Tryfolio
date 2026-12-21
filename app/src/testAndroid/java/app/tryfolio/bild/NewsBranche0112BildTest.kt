@@ -14,10 +14,10 @@ import app.tryfolio.ui.Trennlinie
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: Nachrichten nach Branche oder Thema. Drei Szenen mit erfundenen Schlagzeilen, ohne Netz: Pillenzeile mit gewaehlter
- * Branche und Schlagzeilen, das leere Thema, und die Zeile "Nachrichten" unter den Zeilen "Aktien" und "Durchbrueche" einer
- * aufgeklappten Zeile der Trends. Dazu der Inhalt des Auswahlblatts (das Blatt selbst ist ein eigenes Fenster).
- * Deutsch und Englisch, hell und dunkel, Schrift 1,0 und 2,0.
+ * Tryfolio 0.86: news by sector or theme. Three scenes with made-up headlines, without network: pill row with a selected
+ * sector and headlines, the empty theme, and the row "Nachrichten" (news) below the rows "Aktien" and "Durchbrueche" of an
+ * expanded row of the trends. Plus the content of the selection sheet (the sheet itself is a window of its own).
+ * German and English, light and dark, font scale 1.0 and 2.0.
  */
 class NewsBranche0112BildTest : BildTestBasis() {
 

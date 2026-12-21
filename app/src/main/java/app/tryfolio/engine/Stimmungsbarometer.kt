@@ -7,33 +7,33 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Stimmungsbarometer auf einer Skala von 0 (extreme Angst) bis 100 (extreme Gier). Keine Empfehlung.
-// Aktien: Fear & Greed Index von CNN Business, sieben Teilindikatoren, US-Markt; daneben ein eigener
-// Angst-Gier-Index aus fuenf Teilen (angstGier), der auch einspringt, wenn CNN nicht antwortet. Er hat keine eigene
-// Kachel: Momentum und Breite gehen in die Gesamtstimmung ein (Gesamtstimmung.kt), der Blasen-Detektor nutzt ihn.
-// Krypto: Crypto Fear & Greed Index von alternative.me. Die Quellenangabe direkt bei den Daten ist Bedingung.
-// Reddit: Stimmung auf r/wallstreetbets laut Tradestie, nach Kommentaren gewichtet.
-// Sichere Haefen (seit 5.93): Aktien gegen Staatsanleihen ueber 20 Handelstage.
+// Sentiment barometer on a scale from 0 (extreme fear) to 100 (extreme greed). Not a recommendation.
+// Stocks: Fear & Greed Index of CNN Business, seven sub-indicators, US market; alongside it an own
+// fear-greed index from five parts (angstGier), which also steps in when CNN does not answer. It has no
+// tile of its own: momentum and breadth go into the overall sentiment (Gesamtstimmung.kt), the bubble detector uses it.
+// Crypto: Crypto Fear & Greed Index of alternative.me. Stating the source directly with the data is a condition.
+// Reddit: sentiment on r/wallstreetbets according to Tradestie, weighted by comments.
+// Safe havens (since 5.93): stocks against government bonds over 20 trading days.
 object Stimmungsbarometer {
 
     const val CNN = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata"
-    // Seite von CNN, verlinkt als Quelle.
+    // CNN's page, linked as source.
     const val CNN_SEITE = "https://www.cnn.com/markets/fear-and-greed"
     const val KRYPTO = "https://api.alternative.me/fng/?limit=31"
-    // Mit so vielen Tagen, dass die Antwort an das mitgelieferte Archiv anschliesst (KryptoArchiv.limit)
+    // With enough days that the response connects to the shipped archive (KryptoArchiv.limit)
     fun kryptoAdresse(tage: Int): String = "https://api.alternative.me/fng/?limit=$tage"
     const val KRYPTO_SEITE = "https://alternative.me/crypto/fear-and-greed-index/"
     const val WSB = "https://tradestie.com/api/v1/apps/reddit"
     const val WSB_SEITE = "https://tradestie.com/apps/reddit/api/"
-    // Tradestie liefert je Tag nur 5 bis 10 Werte mit 20 bis 220 Kommentaren (meist SPY und QQQ), darum zaehlen
-    // die letzten WSB_TAGE Tage zusammen. Adresse eines Tages: WSB + "?date=JJJJ-MM-TT"
+    // Tradestie delivers only 5 to 10 securities with 20 to 220 comments per day (mostly SPY and QQQ), so
+    // the last WSB_TAGE days are added together. Address of a day: WSB + "?date=JJJJ-MM-TT"
     const val WSB_TAGE = 3
     fun wsbAdresse(tag: Long): String {
         val d = java.time.LocalDate.ofEpochDay(tag)
         return WSB + "?date=%04d-%02d-%02d".format(d.year, d.monthValue, d.dayOfMonth)
     }
 
-    // Einteilung in fuenf Stufen, Grenzen 25, 45, 55 und 75.
+    // Division into five levels, limits 25, 45, 55 and 75.
     enum class Stufe { EXTREME_ANGST, ANGST, NEUTRAL, GIER, EXTREME_GIER }
 
     fun stufe(wert: Double): Stufe = when {
@@ -44,7 +44,7 @@ object Stimmungsbarometer {
         else -> Stufe.EXTREME_GIER
     }
 
-    // Aus der Bezeichnung des Anbieters, etwa „extreme fear“. Null, wenn unbekannt.
+    // From the provider's label, such as „extreme fear“. Null if unknown.
     fun stufe(text: String): Stufe? = when (text.trim().lowercase()) {
         "extreme fear" -> Stufe.EXTREME_ANGST
         "fear" -> Stufe.ANGST
@@ -54,11 +54,11 @@ object Stimmungsbarometer {
         else -> null
     }
 
-    // Teilindikator eines Index, etwa Momentum (Schluessel aus INDEX_TEILE).
+    // Sub-indicator of an index, such as momentum (key from INDEX_TEILE).
     data class Teil(val schluessel: String, val wert: Double, val stufe: Stufe)
 
-    // Vergleichswerte: Vortag, vor einer Woche, einem Monat, einem Jahr, null wenn unbekannt.
-    // Verlauf: Zeit in Millisekunden und Wert, aelteste zuerst.
+    // Comparison values: previous day, a week ago, a month, a year, null if unknown.
+    // History: time in milliseconds and value, oldest first.
     data class Barometer(
         val wert: Double,
         val stufe: Stufe,
@@ -73,28 +73,28 @@ object Stimmungsbarometer {
 
     data class WsbWert(val ticker: String, val steigend: Boolean, val punkte: Double, val kommentare: Int)
 
-    // Ab diesem Betrag des Tradestie-Scores gilt der Ton eines Werts als klar (seit 5.93), und nur mit genug
-    // Kommentaren (5.94): Bei wenigen kippt ein einzelner Beitrag die Einordnung.
+    // From this amount of the Tradestie score on the tone of a security counts as clear (since 5.93), and only with enough
+    // comments (5.94): with few, a single post tips the classification.
     const val WSB_KLAR = 0.1
     const val WSB_MIN_KOMMENTARE = 10
     fun wsbKlar(w: WsbWert) = kotlin.math.abs(w.punkte) >= WSB_KLAR && w.kommentare >= WSB_MIN_KOMMENTARE
     fun wsbSteigendKlar(w: WsbWert) = w.punkte >= WSB_KLAR && w.kommentare >= WSB_MIN_KOMMENTARE
     fun wsbFallendKlar(w: WsbWert) = w.punkte <= -WSB_KLAR && w.kommentare >= WSB_MIN_KOMMENTARE
 
-    // Kuerzel, die auf r/wallstreetbets fast immer als gewoehnliches Wort vorkommen (5.94): „AI“ steht fuer kuenstliche
-    // Intelligenz und kaum fuer C3.ai, „YOU“ oder „UP“ sind Woerter. Sie verzerren Barometer und Listen.
+    // Tickers that on r/wallstreetbets almost always occur as ordinary words (5.94): „AI“ stands for artificial
+    // intelligence and hardly for C3.ai, „YOU“ or „UP“ are words. They distort barometer and lists.
     val WSB_WOERTER = setOf(
         "AI", "YOU", "GOOD", "VERY", "ON", "UP", "ES", "SK", "NK", "HR", "API", "AR", "SI", "WAR", "RAM", "TACO", "PUMP", "AGI",
         "MSM", "ARR", "CEO", "DD", "ATH", "IMO", "YOLO", "EV", "IT", "ALL", "ARE", "FOR", "NOW", "OR", "SO", "BE", "GO", "CAN", "OUT",
-        // Laender, Behoerden, Kuerzel und Woerter, die auf r/wallstreetbets keine Firma meinen
+        // Countries, agencies, abbreviations and words that do not mean a company on r/wallstreetbets
         "UK", "SE", "CC", "DC", "DOC", "HAS", "DEI", "COO", "RSI", "NYT", "CIA", "US", "USA", "EU", "FED", "GDP", "IPO", "ETF", "LLM",
         "FAQ", "OP", "AM", "PM", "CPI", "FOMC", "SEC", "IRS", "DOJ", "FBI", "NATO", "OPEC", "LOL", "FUD", "TLDR", "AMA", "BTW", "FYI",
     )
 
-    // Liste bereinigen (5.94): Woerter heraus, Gattungen derselben Firma (Alphabet A und C, Fox A und B ...) zu einem
-    // Eintrag, Kommentare summiert, Score nach Kommentaren gewichtet. name: Firmenname laut Katalog oder null; ohne
-    // Namen bleibt ein Kuerzel allein. Die Regel ist dieselbe wie bei doppelten Kacheln (GleicheFirma), alle Werte
-    // gelten als US-Notierung. Der Ton heisst positiv, sobald der Score ueber null liegt.
+    // Clean up the list (5.94): words out, share classes of the same company (Alphabet A and C, Fox A and B ...) into one
+    // entry, comments summed, score weighted by comments. name: company name according to the catalog or null; without
+    // a name a ticker stays on its own. The rule is the same as for duplicate tiles (GleicheFirma), all securities
+    // count as US listing. The tone is positive as soon as the score is above zero.
     fun wsbBereinigt(werte: List<WsbWert>, name: (String) -> String?): List<WsbWert> {
         val rest = werte.filter { it.ticker !in WSB_WOERTER }
         val eintraege = rest.map { GleicheFirma.Eintrag(it.ticker, name(it.ticker) ?: "#" + it.ticker, "US", null) }
@@ -103,26 +103,26 @@ object Stimmungsbarometer {
             if (g.size == 1) return@map g[0]
             val k = g.sumOf { it.kommentare }
             val punkte = if (k > 0) g.sumOf { it.punkte * it.kommentare } / k else g.map { it.punkte }.average()
-            // Angezeigt wird die meistbesprochene Gattung
+            // The most discussed share class is shown
             WsbWert(g.maxBy { it.kommentare }.ticker, punkte > 0, punkte, k)
         }.sortedByDescending { it.kommentare }
     }
 
-    // Anlass: meistbesprochener Wert mit starker Kursbewegung (aenderung in Prozent ueber fuenf Handelstage).
+    // Occasion: most discussed security with a strong price movement (aenderung in percent over five trading days).
     data class WsbAnlass(val ticker: String, val aenderung: Double)
 
-    // klarAnteil: Anteil der Kommentare zu Werten mit klarer Richtung, 0 bis 1.
-    // stichprobe: Kommentare, auf denen der Wert beruht (seit 0.84); tage: Zahl der zusammengezaehlten Tage.
-    // unklar heisst seit 0.84 auch: zu wenig Kommentare fuer einen Wert, dann bleibt er aus der Gesamtstimmung heraus.
+    // klarAnteil: share of comments on securities with a clear direction, 0 to 1.
+    // stichprobe: comments on which the value is based (since 0.84); tage: number of days added together.
+    // Since 0.84 unclear also means: too few comments for a value, then it stays out of the overall sentiment.
     data class WsbLage(val klarAnteil: Double, val unklar: Boolean, val anlass: WsbAnlass?, val stichprobe: Int = 0, val tage: Int = 1)
 
-    // Anteil der Kommentare mit steigender Stimmung, 0 bis 100.
-    // aenderungen (5.94): Kursaenderung in Prozent ueber fuenf Handelstage je Ticker, fuer die Anzeige neben dem Ton.
+    // Share of comments with rising sentiment, 0 to 100.
+    // aenderungen (5.94): price change in percent over five trading days per ticker, for the display next to the tone.
     data class RedditBarometer(
         val barometer: Barometer, val werte: List<WsbWert>, val lage: WsbLage? = null, val aenderungen: Map<String, Double> = emptyMap(),
     )
 
-    // Teile des CNN-Index, Reihenfolge wie bei CNN.
+    // Parts of the CNN index, order as at CNN.
     val TEILE = listOf(
         "market_momentum_sp500", "stock_price_strength", "stock_price_breadth", "put_call_options",
         "market_volatility_vix", "junk_bond_demand", "safe_haven_demand",
@@ -133,10 +133,10 @@ object Stimmungsbarometer {
     private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
     private fun JsonElement?.zahl(): Double? = text()?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
-    // CNN liefert die Zeit in UTC (+00:00).
+    // CNN delivers the time in UTC (+00:00).
     private fun zeitIso(s: String?): Long = s?.let { BrokerExport.zeit(it) } ?: 0L
 
-    // Null, wenn die Antwort keinen Indexwert enthaelt.
+    // Null if the response contains no index value.
     fun cnnLesen(text: String): Barometer? = runCatching {
         val w = json.parseToJsonElement(text).obj() ?: return null
         val fg = w["fear_and_greed"].obj() ?: return null
@@ -159,20 +159,20 @@ object Stimmungsbarometer {
         )
     }.getOrNull()
 
-    // ------------------------------------------------------------ Eigener Angst-Gier-Index (5.94)
+    // ------------------------------------------------------------ Own fear-greed index (5.94)
 
-    // Fuenf Teile nach dem Vorbild bekannter Stimmungsindizes, jeder als Rang des heutigen Werts unter den Werten des
-    // letzten Jahres (0 bis 100, hoch heisst Gier). Der Index ist ihr Mittel, sobald mindestens drei Teile Werte haben.
-    // momentum: Abstand des S&P 500 zu seiner 125-Tage-Linie; breite: gleichgewichteter S&P 500 (RSP) gegen den
-    // gewichteten (SPY) ueber 20 Handelstage; vix: Hoehe des VIX (niedrig ist Gier); stress: Finanzstress der St. Louis
-    // Fed (STLFSI4, Wochenwerte, niedrig ist Gier); sicher: Aktien gegen Staatsanleihen ueber 20 Handelstage. Das
-    // Put/Call-Verhaeltnis steht als eigenes Barometer daneben, Hochzinsanleihen fehlen.
+    // Five parts modeled on well-known sentiment indices, each as the rank of today's value among the values of the
+    // last year (0 to 100, high means greed). The index is their mean as soon as at least three parts have values.
+    // momentum: distance of the S&P 500 to its 125-day line; breite: equal-weighted S&P 500 (RSP) against the
+    // cap-weighted (SPY) over 20 trading days; vix: level of the VIX (low is greed); stress: financial stress of the St. Louis
+    // Fed (STLFSI4, weekly values, low is greed); sicher: stocks against government bonds over 20 trading days. The
+    // put/call ratio stands alongside as its own barometer, high-yield bonds are missing.
     val INDEX_TEILE = listOf("momentum", "breite", "vix", "stress", "sicher")
 
     private fun tagVon(t: Long) = Math.floorDiv(t, 86_400_000L)
 
-    // Rang je Punkt ab Punkt mindestens: Anteil der Werte im Fenster (hoechstens fenster Punkte bis heute), die kleiner
-    // oder gleich (gier) bzw. groesser oder gleich dem heutigen sind, mal 100. Leer bei zu wenigen Punkten.
+    // Rank per point from point mindestens: share of the values in the window (at most fenster points up to today) that are smaller
+    // or equal (gier) or greater or equal to today's, times 100. Empty with too few points.
     fun rangReihe(reihe: List<Pair<Long, Double>>, gier: Boolean, fenster: Int = 260, mindestens: Int = 100): List<Pair<Long, Double>> {
         if (reihe.size < mindestens) return emptyList()
         return (mindestens - 1 until reihe.size).map { i ->
@@ -182,7 +182,7 @@ object Stimmungsbarometer {
         }
     }
 
-    // Abstand zur gleitenden Linie ueber tage Kurse in Prozent, ab dem Kurs Nummer tage.
+    // Distance to the moving line over tage prices in percent, from price number tage.
     fun abstandZurLinie(kurse: List<Pair<Long, Double>>, tage: Int = 125): List<Pair<Long, Double>> {
         if (kurse.size < tage) return emptyList()
         var summe = kurse.take(tage).sumOf { it.second }
@@ -195,7 +195,7 @@ object Stimmungsbarometer {
         return aus
     }
 
-    // Vorsprung von a vor b ueber tage Handelstage in Prozentpunkten, nur an Tagen, an denen beide einen Kurs haben.
+    // Lead of a over b over tage trading days in percentage points, only on days on which both have a price.
     fun vorsprung(a: List<Pair<Long, Double>>, b: List<Pair<Long, Double>>, tage: Int = 20): List<Pair<Long, Double>> {
         val bt = b.filter { it.second > 0 }.associate { tagVon(it.first) to it.second }
         val gem = a.filter { it.second > 0 }.mapNotNull { (t, k) -> bt[tagVon(t)]?.let { Triple(t, k, it) } }
@@ -205,9 +205,9 @@ object Stimmungsbarometer {
         }
     }
 
-    // Index aus den Rangreihen der Teile (Schluessel aus INDEX_TEILE, aelteste zuerst). Ein Wert je Tag der taeglichen
-    // Teile; jeder Teil zaehlt mit seinem letzten Wert der vergangenen zehn Tage, so tragen die Wochenwerte des Stresses
-    // bis zur naechsten Woche. Verlauf ein Jahr. Null, wenn kein Tag drei Teile hat.
+    // Index from the rank series of the parts (key from INDEX_TEILE, oldest first). One value per day of the daily
+    // parts; every part counts with its last value of the past ten days, so the weekly values of the stress carry
+    // until the next week. History one year. Null if no day has three parts.
     fun angstGier(teile: Map<String, List<Pair<Long, Double>>>): Barometer? {
         val karten = teile.mapValues { (_, r) -> java.util.TreeMap<Long, Double>().apply { r.forEach { put(tagVon(it.first), it.second) } } }
         fun werte(tag: Long) = INDEX_TEILE.mapNotNull { k -> karten[k]?.floorEntry(tag)?.takeIf { tag - it.key <= 10 }?.let { k to it.value } }
@@ -222,7 +222,7 @@ object Stimmungsbarometer {
         )
     }
 
-    // alternative.me liefert die neuesten zuerst, Zeit in Sekunden.
+    // alternative.me delivers the newest first, time in seconds.
     fun kryptoLesen(text: String): Barometer? = runCatching {
         val daten = (json.parseToJsonElement(text).obj()?.get("data") as? JsonArray).orEmpty().mapNotNull { p ->
             val o = p.obj() ?: return@mapNotNull null
@@ -238,19 +238,19 @@ object Stimmungsbarometer {
         )
     }.getOrNull()
 
-    // Die meistbesprochenen Werte auf r/wallstreetbets mit Stimmung.
+    // The most discussed securities on r/wallstreetbets with sentiment.
     fun wsbLesen(text: String): List<WsbWert> = runCatching {
         (json.parseToJsonElement(text) as? JsonArray).orEmpty().mapNotNull { p ->
             val o = p.obj() ?: return@mapNotNull null
             val t = o["ticker"].text()?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val s = o["sentiment"].text()?.lowercase() ?: return@mapNotNull null
-            // Richtung aus dem Score (5.94): Tradestie nennt auch 0,0 „Bearish“, null ist aber neutral
+            // Direction from the score (5.94): Tradestie also calls 0,0 „Bearish“, but zero is neutral
             val punkte = o["sentiment_score"].zahl()
             WsbWert(t, punkte?.let { it > 0 } ?: s.startsWith("bull"), punkte ?: 0.0, o["no_of_comments"].zahl()?.toInt() ?: 0)
         }
     }.getOrDefault(emptyList())
 
-    // Anteil der Kommentare zu Werten mit steigender Stimmung, 0 bis 100. Null ohne Kommentare.
+    // Share of comments on securities with rising sentiment, 0 to 100. Null without comments.
     fun wsbBarometer(werte: List<WsbWert>, jetzt: Long): RedditBarometer? {
         val alle = werte.sumOf { it.kommentare }
         if (alle <= 0) return null
@@ -258,7 +258,7 @@ object Stimmungsbarometer {
         return RedditBarometer(Barometer(wert, stufe(wert), stand = jetzt), werte.sortedByDescending { it.kommentare })
     }
 
-    // Prozentaenderung ueber tage Handelstage, aelteste zuerst. Null bei zu wenig Kursen oder Basis <= 0.
+    // Percentage change over tage trading days, oldest first. Null with too few prices or base <= 0.
     fun aenderung(kurse: List<Pair<Long, Double>>, tage: Int = 5): Double? {
         if (kurse.size <= tage) return null
         val alt = kurse[kurse.size - 1 - tage].second
@@ -266,9 +266,9 @@ object Stimmungsbarometer {
         return (kurse.last().second / alt - 1) * 100
     }
 
-    // Stimmung auf r/wallstreetbets mit Lage (seit 5.93): Nur Werte mit klarer Richtung zaehlen fuer steigend oder fallend.
-    // Bei zu wenigen klaren Kommentaren bleibt die Richtung offen (Wert 50). aenderungen: Prozent ueber fuenf Handelstage je
-    // Ticker; der meistbesprochene Wert mit einer Bewegung ab 10 % wird als Anlass genannt. Null ohne Kommentare.
+    // Sentiment on r/wallstreetbets with situation (since 5.93): only securities with a clear direction count as rising or falling.
+    // With too few clear comments the direction stays open (value 50). aenderungen: percent over five trading days per
+    // ticker; the most discussed security with a movement from 10 % is named as occasion. Null without comments.
     fun wsbMitLage(werte: List<WsbWert>, aenderungen: Map<String, Double>, jetzt: Long): RedditBarometer? {
         val alle = werte.sumOf { it.kommentare }
         if (alle <= 0) return null
@@ -279,21 +279,21 @@ object Stimmungsbarometer {
         val steigK = werte.filter(::wsbSteigendKlar).sumOf { it.kommentare }
         val wert = if (unklar) 50.0 else 100.0 * steigK / klarK
         val sortiert = werte.sortedByDescending { it.kommentare }
-        // Die Liste ist schon nach Kommentaren sortiert, der erste Treffer ist der meistbesprochene Anlass
+        // The list is already sorted by comments, the first hit is the most discussed occasion
         val anlass = sortiert.take(5).firstOrNull { aenderungen[it.ticker.uppercase()]?.let { c -> kotlin.math.abs(c) >= 10.0 } == true }
             ?.let { WsbAnlass(it.ticker, aenderungen.getValue(it.ticker.uppercase())) }
         return RedditBarometer(Barometer(wert, stufe(wert), stand = jetzt), sortiert, WsbLage(anteil, unklar, anlass), aenderungen)
     }
 
-    // ---- 0.84: Wert aus mehreren Tagen mit Mindeststichprobe ----
-    // Unter so vielen Kommentaren gibt es keinen Wert („Zu wenig Daten“): Tradestie zaehlt an ruhigen Tagen nur gut 20.
+    // ---- 0.84: value from several days with a minimum sample ----
+    // Below this many comments there is no value („Zu wenig Daten“, too little data): on quiet days Tradestie counts only just over 20.
     const val WSB_MIN_STICHPROBE = 100
-    // Mittlerer Ton (Tradestie-Score, -1 bis 1), bei dem die Skala ihr Ende erreicht: +-0,25 ergibt 100 bzw. 0.
+    // Mean tone (Tradestie score, -1 to 1) at which the scale reaches its end: +-0,25 gives 100 or 0.
     const val WSB_SKALA = 0.25
     fun wsbTonPositiv(w: WsbWert) = w.punkte >= WSB_KLAR
     fun wsbTonNegativ(w: WsbWert) = w.punkte <= -WSB_KLAR
 
-    // Listen mehrerer Tage zu einer: je Ticker Kommentare summiert, Score nach Kommentaren gewichtet.
+    // Lists of several days into one: comments summed per ticker, score weighted by comments.
     fun wsbZusammen(tage: List<List<WsbWert>>): List<WsbWert> =
         tage.flatten().groupBy { it.ticker.uppercase() }.map { (t, g) ->
             val k = g.sumOf { it.kommentare }
@@ -301,8 +301,8 @@ object Stimmungsbarometer {
             WsbWert(t, p > 0, p, k)
         }.sortedByDescending { it.kommentare }
 
-    // Wert 0 bis 100 aus dem mittleren Ton aller Kommentare (nach Kommentaren gewichtet): 50 neutral, WSB_SKALA ergibt
-    // die Enden. Unter WSB_MIN_STICHPROBE Kommentaren ist die Lage unklar (Wert 50, kein Zeiger). Null ohne Kommentare.
+    // Value 0 to 100 from the mean tone of all comments (weighted by comments): 50 neutral, WSB_SKALA gives
+    // the ends. Below WSB_MIN_STICHPROBE comments the situation is unclear (value 50, no pointer). Null without comments.
     fun wsbStimmung(werte: List<WsbWert>, aenderungen: Map<String, Double>, tage: Int, jetzt: Long): RedditBarometer? {
         val n = werte.sumOf { it.kommentare }
         if (n <= 0) return null
@@ -316,21 +316,21 @@ object Stimmungsbarometer {
         return RedditBarometer(Barometer(wert, stufe(wert), stand = jetzt), sortiert, WsbLage(klarK.toDouble() / n, unklar, anlass, n, tage), aenderungen)
     }
 
-    // Put/Call-Verhaeltnis der Aktienoptionen an der Cboe als achtes Barometer (5.93): das uebliche Band von 0,5 bis 0,8
-    // (WeitereQuellen.putCallLage) liegt zwischen 75 und 25, also von Gier bis Angst; unter 0,5 (sorglos) steht extreme
-    // Gier, ab 0,8 (vorsichtig) extreme Angst, jeweils gerade fortgesetzt. Ohne Aktienwert gilt das Gesamtverhaeltnis.
+    // Put/call ratio of equity options at the Cboe as eighth barometer (5.93): the usual band of 0.5 to 0.8
+    // (WeitereQuellen.putCallLage) lies between 75 and 25, i.e. from greed to fear; below 0.5 (carefree) is extreme
+    // greed, from 0.8 (cautious) extreme fear, each continued as a straight line. Without an equity value the total ratio applies.
     fun putCallBarometer(p: WeitereQuellen.PutCall): Barometer? {
         val r = p.aktien ?: p.gesamt ?: return null
         val wert = (Math.round((25.0 + (0.8 - r) / 0.3 * 50.0) * 1e6) / 1e6).coerceIn(0.0, 100.0)
         return Barometer(wert, stufe(wert), teile = listOf(Teil("putcall", r, stufe(wert))), stand = p.tag * 86_400_000L)
     }
 
-    // Grenzen des VIX fuer die Einordnung (wie im Fruehwarnzeichen): unter 20 ruhig, ab 30 Panik. Der Rang im letzten
-    // Jahr allein nennt einen VIX von 23 nach einem ruhigen Jahr „extreme Angst“; Angst gibt es erst ab 20, extreme Angst ab 30.
+    // Limits of the VIX for classification (as in the early warning sign): under 20 calm, from 30 panic. The rank in the last
+    // year alone calls a VIX of 23 after a calm year „extreme Angst“ (extreme fear); fear only exists from 20, extreme fear from 30.
     const val VIX_RUHIG = 20.0
     const val VIX_PANIK = 30.0
 
-    // Stufe des Schwankungsbarometers: Rang im letzten Jahr, aber unter VIX 20 hoechstens neutral und unter VIX 30 hoechstens Angst.
+    // Level of the volatility barometer: rank in the last year, but below VIX 20 at most neutral and below VIX 30 at most fear.
     fun vixStufe(rang: Double, vix: Double): Stufe {
         val s = stufe(rang)
         return when {
@@ -340,8 +340,8 @@ object Stimmungsbarometer {
         }
     }
 
-    // Schwankungsbarometer (seit 5.93) aus den VIX-Schlusskursen (aelteste zuerst): 100 * Anteil der Tage der letzten 260
-    // (hoechstens), an denen der VIX mindestens so hoch war wie jetzt. Niedriger VIX gibt viel Gier. Null bei unter 100 Kursen.
+    // Volatility barometer (since 5.93) from the VIX closing prices (oldest first): 100 * share of the days of the last 260
+    // (at most) on which the VIX was at least as high as now. A low VIX gives much greed. Null with under 100 prices.
     fun vixBarometer(kurse: List<Pair<Long, Double>>): Barometer? {
         if (kurse.size < 100) return null
         fun wertBis(i: Int) = kurse.subList(maxOf(0, i - 259), i + 1).let { f -> 100.0 * f.count { it.second >= kurse[i].second } / f.size }
@@ -355,10 +355,10 @@ object Stimmungsbarometer {
         )
     }
 
-    // Sichere Haefen (seit 5.93): Rendite des Aktienindex minus Rendite der Staatsanleihen ueber 20 Handelstage, in Prozentpunkten
-    // (wie im CNN-Index). Beide Reihen aelteste zuerst, (Zeit in ms, Schlusskurs). Nur Tage, an denen beide einen Kurs haben,
-    // zaehlen (Tag = floorDiv(t, 86_400_000)). Wert = 100 * Anteil der Tage der letzten 260 (hoechstens), an denen der Unterschied
-    // kleiner oder gleich dem heutigen war. Liegen Aktien weit vorn, ist das viel Gier. Null bei unter 120 gemeinsamen Tagen.
+    // Safe havens (since 5.93): return of the stock index minus return of government bonds over 20 trading days, in percentage points
+    // (as in the CNN index). Both series oldest first, (time in ms, closing price). Only days on which both have a price
+    // count (day = floorDiv(t, 86_400_000)). Value = 100 * share of the days of the last 260 (at most) on which the difference
+    // was smaller than or equal to today's. If stocks are far ahead, that is much greed. Null with under 120 common days.
     fun sicherBarometer(aktien: List<Pair<Long, Double>>, anleihen: List<Pair<Long, Double>>): Barometer? {
         val tag = { t: Long -> Math.floorDiv(t, 86_400_000L) }
         val an = anleihen.filter { it.second > 0 }.associate { tag(it.first) to it.second }
@@ -378,10 +378,10 @@ object Stimmungsbarometer {
         )
     }
 
-    // Anteil der Bullen unter Bullen und Baeren, 0 bis 100.
+    // Share of bulls among bulls and bears, 0 to 100.
     data class AaiiBarometer(val barometer: Barometer, val woche: Fruehwarnung.Umfrage)
 
-    // wochen: neueste zuerst.
+    // wochen: newest first.
     fun aaiiBarometer(wochen: List<Fruehwarnung.Umfrage>): AaiiBarometer? {
         fun anteil(u: Fruehwarnung.Umfrage) = (u.bullisch + u.baerisch).takeIf { it > 0 }?.let { 100.0 * u.bullisch / it }
         val neu = wochen.firstOrNull() ?: return null
@@ -393,20 +393,20 @@ object Stimmungsbarometer {
         )
     }
 
-    // Aus deutschen Subreddits. Null bei weniger als mindestens Beitraegen mit Richtung.
+    // From German subreddits. Null with fewer than mindestens posts with a direction.
     fun beitragsBarometer(s: RedditAuswertung.Stimmung, jetzt: Long, mindestens: Int = 5): Barometer? {
         if (s.mitRichtung < mindestens) return null
         val wert = 100.0 * s.steigend / s.mitRichtung
         return Barometer(wert, stufe(wert), stand = jetzt)
     }
 
-    // Sorgen auf Wikipedia (seit 5.92): taegliche Aufrufe der englischen Artikel ueber Rezession und Boersencrash als
-    // frei nutzbarer Ersatz fuer Suchtrends. Werden sie mehr gelesen als sonst im Jahr, ist die Sorge gross.
+    // Worries on Wikipedia (since 5.92): daily views of the English articles on recession and stock market crash as a
+    // freely usable substitute for search trends. If they are read more than usual during the year, the worry is great.
     val SORGEN_ARTIKEL = listOf("Recession", "Stock_market_crash")
 
-    // Barometer aus den Aufrufen (je Artikel aelteste zuerst, letzter Eintrag am Tag letzterTag in Millisekunden):
-    // 100 minus der Rang des Siebentagesschnitts im ganzen Zeitraum (siehe Blasen.rang), also 0 bei so viel Sorge wie
-    // nie. Verlauf der letzten 120 Tage. Null bei weniger als 60 gemeinsamen Tagen.
+    // Barometer from the views (per article oldest first, last entry on day letzterTag in milliseconds):
+    // 100 minus the rank of the seven-day average in the whole period (see Blasen.rang), i.e. 0 at as much worry as
+    // never before. History of the last 120 days. Null with fewer than 60 common days.
     fun sorgen(reihen: List<List<Int>>, letzterTag: Long): Barometer? {
         val gut = reihen.filter { it.size >= 60 }
         if (gut.isEmpty()) return null

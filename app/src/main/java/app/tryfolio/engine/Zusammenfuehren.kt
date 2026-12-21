@@ -12,14 +12,14 @@ import app.tryfolio.data.TaxState
 import app.tryfolio.data.TheseZaehler
 import app.tryfolio.data.These
 
-// Zwei Depots zusammenfuehren.
-// Guthaben, Einzahlungen und Auszahlungen addieren sich, gleiche Aktien werden zu einer Position mit
-// gewichtetem Einstand, Buchungen, Orders, Sparplaene, Preisalarme und Wetten kommen dazu (gleiche Kennung nur
-// einmal), die Merkliste wird vereinigt und der Depotverlauf zur Summe beider Verlaeufe.
+// Merge two portfolios.
+// Balance, deposits and withdrawals add up, equal stocks become one position with a
+// weighted cost basis, bookings, orders, savings plans, price alerts and bets are added (the same ID only
+// once), the watchlist is united and the portfolio history becomes the sum of both histories.
 object Zusammenfuehren {
 
-    // Steht jede Buchung des neuen Depots schon im alten (dieselbe Datei noch einmal, eine aeltere Sicherung), ist alles
-    // Geld und jeder Bestand schon darin: Guthaben, Einzahlungen und Positionen werden dann nicht ein zweites Mal addiert.
+    // If every booking of the new portfolio is already in the old one (the same file again, an older backup), all
+    // money and every holding is already in it: balance, deposits and positions are then not added a second time.
     fun schonEnthalten(alt: Account, neu: Account): Boolean {
         if (neu.transactions.isEmpty()) return false
         val ids = alt.transactions.mapTo(HashSet()) { it.id }
@@ -29,18 +29,18 @@ object Zusammenfuehren {
     fun konten(alt: Account, neu: Account): Account {
         val ids = alt.transactions.mapTo(HashSet()) { it.id }
         val neue = neu.transactions.filter { it.id !in ids }
-        // Keine Buchung gemeinsam: beide Depots addieren sich
+        // No booking in common: both portfolios add up
         if (neue.size == neu.transactions.size) return summe(alt, neu)
-        // Alles schon da: nichts addieren, nur Listen wie Orders, Plaene, Alarme und Notizen vereinigen
+        // Everything already there: add nothing, only unite lists such as orders, plans, alerts and notes
         if (neue.isEmpty()) return summe(alt, neu).copy(
             cash = alt.cash, deposited = alt.deposited, withdrawn = alt.withdrawn, transferredIn = alt.transferredIn,
             interestAccrued = alt.interestAccrued, positions = alt.positions, history = alt.history, tax = alt.tax,
             theseZaehler = alt.theseZaehler, einzahlplan = alt.einzahlplan, bindungen = alt.bindungen, cfds = alt.cfds,
         )
-        // Teilweise Ueberschneidung (zwei Sicherungen desselben Depots zu verschiedenen Zeiten): nur die neuen Buchungen
-        // wirken auf Guthaben, Einzahlungen und Bestand.
-        // Ein Split, der hier schon gebucht ist (eigene Kennung), kommt nicht ein zweites Mal dazu. Ein neuer geht wie beim eigenen Lauf auf
-        // Bestand, Orders, Alarme und Merkliste; mit seiner Kennung, damit er danach auf beiden Seiten dieselbe Buchung ist.
+        // Partial overlap (two backups of the same portfolio at different times): only the new bookings
+        // affect balance, deposits and holdings.
+        // A split that is already booked here (own ID) is not added a second time. A new one is applied, as in the own run, to
+        // holdings, orders, alerts and watchlist; with its ID, so that afterwards it is the same booking on both sides.
         fun split(t: Transaction): Splits.Split {
             val teile = t.subtitle.split(':').mapNotNull { it.toDoubleOrNull() }
             return if (teile.size == 2 && teile.all { it > 0 }) Splits.Split(t.ts, teile[0], teile[1]) else Splits.Split(t.ts, t.extra, 1.0)
@@ -62,9 +62,9 @@ object Zusammenfuehren {
         ))
     }
 
-    // Eine Buchung auf die Positionen anwenden: Kauf erhoeht den Bestand zum gewichteten Einstand, Verkauf, Knock-out und
-    // Verfall verringern ihn. Derivate bringen ihr Produkt aus dem neuen Depot mit. Verkaufte Optionen (0.77): der Verkauf
-    // eroeffnet eine Position mit negativem Bestand, Rueckkauf und Verfall bringen ihn zurueck auf null.
+    // Apply a booking to the positions: a purchase increases the holding at the weighted cost basis, sale, knock-out and
+    // expiry reduce it. Derivatives bring their product along from the new portfolio. Sold options (0.77): the sale
+    // opens a position with a negative holding, buyback and expiry bring it back to zero.
     private fun buchen(pos: List<Position>, t: Transaction, neuePos: List<Position>): List<Position> {
         if (t.qty <= 0 || t.type != TxType.BUY && t.type != TxType.SELL && t.type != TxType.KNOCKOUT && t.type != TxType.EXPIRY) return pos
         val key = t.posKey
@@ -138,8 +138,8 @@ object Zusammenfuehren {
         return a + b.filter { id(it) !in da }
     }
 
-    // Gleiche Position (gleicher Schluessel, auch bei Derivaten): Stueck addiert, Einstand nach Stueck gewichtet.
-    // Bei einem Derivat gilt der Stand des Produkts, der weiter fortgeschritten ist (ausgeknockt vor lebend).
+    // Same position (same key, also for derivatives): shares added, cost basis weighted by shares.
+    // For a derivative, the state of the product that has progressed further applies (knocked out before alive).
     fun positionen(a: List<Position>, b: List<Position>): List<Position> {
         val aus = a.toMutableList()
         for (p in b) {
@@ -165,7 +165,7 @@ object Zusammenfuehren {
         return aus
     }
 
-    // Notizen zum selben Wert: beide Texte bleiben, getrennt durch eine Leerzeile.
+    // Notes on the same security: both texts stay, separated by a blank line.
     private fun notizen(a: Map<String, String>, b: Map<String, String>): Map<String, String> {
         val aus = LinkedHashMap(b)
         for ((k, t) in a) {
@@ -175,7 +175,7 @@ object Zusammenfuehren {
         return aus
     }
 
-    // Thesen zum selben Wert: Ausstiegsbedingungen beider bleiben, die strengere Obergrenze und der fruehere Termin gelten.
+    // Theses on the same security: exit conditions of both stay, the stricter upper limit and the earlier date apply.
     private fun thesen(a: Map<String, These>, b: Map<String, These>): Map<String, These> {
         val aus = LinkedHashMap(b)
         for ((k, t) in a) {
@@ -192,7 +192,7 @@ object Zusammenfuehren {
         return aus
     }
 
-    // Depotregeln: die strengere Grenze gilt, ein gesetzter Schalter bleibt gesetzt.
+    // Portfolio rules: the stricter limit applies, a switch that is set stays set.
     private fun regeln(a: DepotRegeln, b: DepotRegeln) = DepotRegeln(
         maxPosition = listOf(a.maxPosition, b.maxPosition).filter { it > 0 }.minOrNull() ?: 0.0,
         keineHebel = a.keineHebel || b.keineHebel,
@@ -203,8 +203,8 @@ object Zusammenfuehren {
         minChanceRisiko = maxOf(a.minChanceRisiko, b.minChanceRisiko),
     )
 
-    // Einzahlplaene: ein Plan bleibt, wie er ist; bei zwei Plaenen laeuft der Betrag beider weiter (nur nicht pausierte
-    // zaehlen), der Tag des ersten gilt.
+    // Deposit plans: one plan stays as it is; with two plans the amount of both continues (only non-paused
+    // ones count), the day of the first applies.
     private fun einzahlplan(a: Einzahlplan?, b: Einzahlplan?): Einzahlplan? {
         if (a == null || b == null) return a ?: b
         val laufend = listOf(a, b).filter { !it.pausiert }
@@ -219,7 +219,7 @@ object Zusammenfuehren {
         )
     }
 
-    // Summe zweier Depotverlaeufe: zu jedem Zeitpunkt der letzte Wert beider Depots (vor dem ersten: 0).
+    // Sum of two portfolio histories: at each point in time the last value of both portfolios (before the first: 0).
     fun verlauf(a: List<Snapshot>, b: List<Snapshot>): List<Snapshot> {
         if (a.isEmpty()) return b
         if (b.isEmpty()) return a
@@ -244,7 +244,7 @@ object Zusammenfuehren {
         return aus
     }
 
-    // Steuertoepfe desselben Jahres addieren; sonst gilt der Stand des juengeren Jahres.
+    // Add tax loss pots of the same year; otherwise the state of the more recent year applies.
     fun steuer(a: TaxState, b: TaxState): TaxState = when {
         a.year == b.year -> TaxState(
             a.year, a.allowanceUsed + b.allowanceUsed, a.lossPotStocks + b.lossPotStocks, a.lossPotGeneral + b.lossPotGeneral,

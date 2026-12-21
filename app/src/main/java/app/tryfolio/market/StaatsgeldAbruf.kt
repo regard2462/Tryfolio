@@ -6,18 +6,18 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import java.time.LocalDate
 
-// Abrufe fuer das Staatsgeld einer Firma (Rechnung und Leser in Staatsgeld): USAspending, TED, Contracts Finder, dazu der
-// mitgelieferte EU-Haushalt. Jede Quelle laeuft fuer sich; faellt eine aus, zaehlen die anderen. Ohne die Antwort einer
-// Online-Quelle null (die Seite versucht es spaeter erneut), sonst ein Ergebnis, auch ohne Posten.
+// Fetches for a company's government money (calculation and readers in Staatsgeld): USAspending, TED, Contracts Finder, plus the
+// bundled EU budget. Each source runs on its own; if one fails, the others still count. Without the response of an
+// online source null (the page tries again later), otherwise a result, even without items.
 object StaatsgeldAbruf {
 
-    // unvollstaendig: true, wenn mindestens eine Online-Quelle ohne Antwort blieb
+    // unvollstaendig: true if at least one online source did not respond
     class Ergebnis(
         val posten: List<Staatsgeld.Posten>,
-        // Summen der letzten zwoelf Monate in Dollar (USA)
+        // Totals of the last twelve months in dollars (USA)
         val usaAuftraggeber: List<Pair<String, Double>>,
         val usaProgramme: List<Pair<String, Double>>,
-        // Programme des EU-Haushalts in Euro, Jahr der Datei
+        // Programmes of the EU budget in euros, year of the file
         val euProgramme: List<Pair<String, Double>>,
         val groesste: List<Behoerden.Auftrag>,
         val unvollstaendig: Boolean,
@@ -48,10 +48,10 @@ object StaatsgeldAbruf {
 
     private class Teil(val ok: Boolean, val posten: List<Staatsgeld.Posten>, val agenturen: List<Pair<String, Double>> = emptyList(), val programme: List<Pair<String, Double>> = emptyList(), val groesste: List<Behoerden.Auftrag> = emptyList())
 
-    // USA: Empfaenger der Muttergesellschaft suchen (jeder Name der Firma, bis einer passt), dann Verlauf, Behoerden,
-    // Programme und die groessten Auftraege der letzten zwoelf Monate
+    // USA: search for the recipient of the parent company (each name of the company until one matches), then history, agencies,
+    // programmes and the largest contracts of the last twelve months
     private suspend fun usa(api: MarketApi, suchworte: List<String>, schluessel: List<String>, von: LocalDate, heute: LocalDate): Teil? {
-        // Alle Namen der Firma durchsuchen (Alphabet, Google ...): zusammen die Empfaenger, die zur Firma passen
+        // Search all names of the company (Alphabet, Google ...): together the recipients that match the company
         val alle = ArrayList<Staatsgeld.Empfaenger>()
         var gesehen = false
         for (w in suchworte.take(4)) {
@@ -64,8 +64,8 @@ object StaatsgeldAbruf {
         val kandidaten = Staatsgeld.usaKandidaten(alle.distinctBy { it.id }, schluessel)
         if (kandidaten.isEmpty()) return Teil(true, emptyList())
         val kopf = mapOf("Accept" to "application/json")
-        // Muttergesellschaften der Kandidaten (Einzelabfrage der Tochter-Ebene), damit eine Tochter nicht zusaetzlich zur
-        // Mutter zaehlt, die schon in der Liste steht. Ohne Antwort gilt der Kandidat als ohne bekannte Mutter.
+        // Parent companies of the candidates (individual query of the subsidiary level), so that a subsidiary does not count in addition to
+        // the parent that is already in the list. Without a response the candidate counts as having no known parent.
         val eltern = HashMap<String, List<String>>()
         if (kandidaten.size > 1) for (k in kandidaten) {
             if (k.ebene == "R") continue
@@ -94,7 +94,7 @@ object StaatsgeldAbruf {
                     )
                 }
             }.map { it.await() }
-            // Fehlt der Verlauf eines Empfaengers, waere die Summe unvollstaendig: spaeter erneut versuchen
+            // If the history of one recipient is missing, the total would be incomplete: try again later
             if (teile.any { it.verlauf == null }) return@coroutineScope null
             Teil(
                 true, teile.flatMap { Staatsgeld.usaVerlaufLesen(it.verlauf.orEmpty()) },
@@ -105,7 +105,7 @@ object StaatsgeldAbruf {
         }
     }
 
-    // TED: bis zu sechs Seiten (neueste zuerst). Ist die Liste abgeschnitten, zaehlen nur Jahre, die ganz darin liegen.
+    // TED: up to six pages (newest first). If the list is truncated, only years that lie entirely within it count.
     private suspend fun ted(api: MarketApi, suchwort: String, schluessel: List<String>, von: LocalDate): Teil? {
         val alle = ArrayList<Staatsgeld.Zuschlag>()
         var gesamt = 0
@@ -131,7 +131,7 @@ object StaatsgeldAbruf {
         return Teil(true, Staatsgeld.ukPosten(Staatsgeld.ukLesen(a.text.orEmpty()), schluessel))
     }
 
-    // EU-Haushalt aus der mitgelieferten Datei: Posten und die Programme des letzten Jahres
+    // EU budget from the bundled file: items and the programmes of the last year
     private suspend fun eu(symbol: String, namen: List<String>): Pair<List<Staatsgeld.Posten>, List<Pair<String, Double>>> = withContext(Dispatchers.Default) {
         val d = Staatsgeld.europa
         val f = Staatsgeld.euFuer(d, namen, symbol)

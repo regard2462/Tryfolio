@@ -20,11 +20,11 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
-// Hintergrund-Auftrag fuer die Grundmenge "Bestaende eines ETFs" im Aktienfinder: Bestandsliste holen (dieselbe Reihenfolge wie die
-// Heatmap der Wertpapierseite: N-PORT der SEC oder Liste des Anbieters oder US-Zwilling, sonst die zehn groessten Positionen bei
-// Yahoo), Positionen ohne Kuerzel ueber die ISIN zuordnen und die bewertbaren Titel an FinderLauf uebergeben. Die Rechnung steht in
-// engine/FinderEtf.kt. Zuordnen und Kurse laufen gedrosselt: drei Suchen gleichzeitig, Portionen zu 30, dazwischen eine Pause, die
-// groessten Anteile zuerst und hoechstens 150 Suchen je ETF.
+// Background job for the universe "Bestaende eines ETFs" (holdings of an ETF) in the stock finder: fetch the holdings list (the same order as the
+// heatmap of the security page: SEC N-PORT or the provider's list or US twin, otherwise the ten largest positions at
+// Yahoo), assign positions without a symbol via the ISIN and pass the valuable titles to FinderLauf. The calculation is in
+// engine/FinderEtf.kt. Assignment and prices run throttled: three searches at the same time, batches of 30, a pause in between, the
+// largest weights first and at most 150 searches per ETF.
 object FinderEtfLauf {
 
     enum class Phase { BESTAND, ZUORDNEN, FERTIG, KEINER }
@@ -36,25 +36,25 @@ object FinderEtfLauf {
         val abbildung: FinderEtf.Abbildung? = null,
         val zugeordnet: Int = 0,
         val zuordnen: Int = 0,
-        // Berichtstag der Meldung (JJJJ-MM-TT); null bei der Liste der zehn groessten Positionen
+        // Report date of the filing (JJJJ-MM-TT); null for the list of the ten largest positions
         val stand: String? = null,
         val nurZehn: Boolean = false,
         val herkunft: EtfAnbieterBestand.Herkunft? = null,
         val geladenAm: Long = 0L,
-        // Positionen mit ISIN, die noch nie gesucht wurden ("Weitere Titel zuordnen" startet die naechste Portion)
+        // Positions with ISIN that have never been searched ("Weitere Titel zuordnen" starts the next batch)
         val weitere: Int = 0,
     )
 
-    // Stand des zuletzt gewaehlten ETFs; die Oberflaeche liest nur ihn.
+    // State of the most recently chosen ETF; the UI only reads it.
     val zustand = MutableStateFlow<Stand?>(null)
 
-    // Handelswaehrung der Aktien, die nicht im Katalog stehen: aktienfinderAuffrischen liest sie fuer Boersenwert und Bilanz.
+    // Trading currency of the stocks that are not in the catalog: aktienfinderAuffrischen reads it for market capitalization and balance sheet.
     val waehrungen = ConcurrentHashMap<String, String>()
 
     private val fertige = ConcurrentHashMap<String, Stand>()
 
-    // Bereits versuchte und gefundene Zuordnungen je ETF (ISIN zu Kuerzel und Name): Erneutes Oeffnen und "Weitere Titel zuordnen"
-    // suchen nur, was noch nie gesucht wurde. Bleibt, solange die App laeuft.
+    // Assignments already tried and found per ETF (ISIN to symbol and name): reopening and "Weitere Titel zuordnen"
+    // only search what has never been searched. Stays as long as the app runs.
     private class Zuordnung {
         val versucht = HashSet<String>()
         val gefunden = HashMap<String, String>()
@@ -69,7 +69,7 @@ object FinderEtfLauf {
     private var job: Job? = null
     private var jobCode: String? = null
 
-    // Bewertbare Aktien eines geladenen ETFs (leer, solange er nicht geladen ist), fuer finderAktienIm.
+    // Valuable stocks of a loaded ETF (empty as long as it is not loaded), for finderAktienIm.
     fun aktien(code: String): List<Catalog.Stock> = fertige[code]?.abbildung?.aktien.orEmpty()
 
     fun stand(code: String): Stand? = fertige[code]
@@ -80,8 +80,8 @@ object FinderEtfLauf {
         jobCode = null
     }
 
-    // Laedt den Bestand (oder nimmt den frischen gemerkten) und startet danach den Finder mit den bewertbaren Aktien.
-    // weitere: die naechste Portion der noch nie gesuchten Positionen zuordnen (sonst nur die erste Portion, danach gemerkte Treffer)
+    // Loads the holdings (or takes the fresh remembered ones) and then starts the finder with the valuable stocks.
+    // weitere: assign the next batch of the never-searched positions (otherwise only the first batch, then remembered hits)
     fun starten(state: AppState, symbol: String, name: String, gewichte: Map<Aktienfinder.Bereich, Double>, neu: Boolean = false, weitere: Boolean = false) {
         val code = FinderEtf.code(symbol)
         if (!neu && job?.isActive == true && jobCode == code) return
@@ -119,9 +119,9 @@ object FinderEtfLauf {
         }
         val katalog = withContext(Dispatchers.IO) { Catalog.get() }.aktien.associateBy { it.s }
 
-        // Positionen ohne Kuerzel ueber die ISIN zuordnen: groesste Anteile zuerst, in Portionen, drei Suchen gleichzeitig
+        // Assign positions without a symbol via the ISIN: largest weights first, in batches, three searches at the same time
         val alle = komponenten.filter { it.symbol.isBlank() && it.isin.length == 12 }.sortedByDescending { it.anteil }
-        // Nur was noch nie gesucht wurde; nach der ersten Portion sucht nur "Weitere Titel zuordnen" weiter
+        // Only what has never been searched; after the first batch only "Weitere Titel zuordnen" searches further
         val offen = if (za.versucht.isNotEmpty() && !weitere) emptyList()
             else alle.filter { it.isin !in za.versucht && it.isin !in za.gefunden }.take(ZUORDNEN_HOECHSTENS)
         val gefunden = HashMap<String, String>()
@@ -144,7 +144,7 @@ object FinderEtfLauf {
                 suchen(teil, false)
                 fortschritt((i + 1) * PORTION)
             }
-            // Eine leere Antwort kann eine Ablehnung sein: die groessten Fehlschlaege bekommen nach einer Pause einen zweiten Versuch
+            // An empty response can be a rejection: the largest failures get a second attempt after a pause
             val nochmal = offen.filter { it.isin !in gefunden }.take(40)
             if (nochmal.isNotEmpty()) {
                 delay(2_500)
@@ -153,14 +153,14 @@ object FinderEtfLauf {
         }
         za.versucht += offen.map { it.isin }
         za.gefunden += gefunden
-        // Titel ohne Katalogeintrag tragen den Namen der Yahoo-Suche, falls vorhanden (sonst bleibt der Name der Meldung, der in
-        // FinderEtf.abbilden eine behutsame Gross- und Kleinschreibung bekommt)
+        // Titles without a catalog entry carry the name from the Yahoo search, if present (otherwise the name from the filing stays, which in
+        // FinderEtf.abbilden gets careful upper and lower casing)
         var zugeordnet = komponenten.map { k ->
             if (k.symbol.isBlank()) za.gefunden[k.isin]?.let { s -> k.copy(symbol = s, name = za.namen[k.isin]?.takeIf { it.isNotBlank() } ?: k.name) } ?: k else k
         }
         val ungesucht = alle.count { it.isin !in za.versucht && it.isin !in za.gefunden }
 
-        // Aktien ausserhalb des Katalogs: Handelswaehrung aus dem Kurs; ein Kuerzel ohne Kurs bei Yahoo wird nicht bewertet
+        // Stocks outside the catalog: trading currency from the price; a symbol without a price at Yahoo is not valued
         var abb = FinderEtf.abbilden(zugeordnet, katalog) { waehrungen[it].orEmpty() }
         val fremd = abb.aktien.filter { katalog[it.s] == null }.map { it.s }
         if (fremd.isNotEmpty()) {
@@ -169,7 +169,7 @@ object FinderEtfLauf {
                 kurse.putAll(try { state.durchbruchKurse(stapel, nurSammel = true) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyMap() })
             }
             kurse.forEach { (s, q) -> q.nativeCurrency.takeIf { it.isNotBlank() }?.let { waehrungen[s] = it } }
-            // Kam gar keine Antwort (Ausfall), bleiben alle; sonst fallen Kuerzel ohne Kurs heraus
+            // If no response at all came (outage), all stay; otherwise symbols without a price drop out
             val ohneKurs = if (kurse.isEmpty()) emptySet() else fremd.filter { it !in kurse }.toSet()
             if (ohneKurs.isNotEmpty()) zugeordnet = zugeordnet.map { if (it.symbol in ohneKurs) it.copy(symbol = "") else it }
             abb = FinderEtf.abbilden(zugeordnet, katalog) { waehrungen[it].orEmpty() }

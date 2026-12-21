@@ -15,15 +15,15 @@ import app.tryfolio.market.SecInsider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 
-// Block „Unternehmen“ auf der Wertpapierseite einer Aktie: eingeklappt eine Kopfzeile mit den Themen, die es gibt, aufgeklappt
-// die Bausteine untereinander. Jeder Baustein hat einen eigenen Ladeeintrag direkt vor seinen Zeilen. Ein gemeinsamer Ladeeintrag
-// oben im Block wuerde beim Scrollen aus dem Bild verworfen, und Karten, die spaeter fertig werden, meldeten ihr Modell nie mehr.
+// Block „Unternehmen“ on the security page of a stock: collapsed a header row with the topics that exist, expanded
+// the building blocks one below another. Each building block has its own load entry directly before its rows. A shared load entry
+// at the top of the block would be discarded when scrolling out of view, and cards finishing later would never report their model.
 
-// Reihenfolge der Bausteine im Block
+// Order of the building blocks in the block
 internal enum class UnternehmenThema { STANDORTE, GESCHICHTE, AUFTRAG, PRUEFER, RECHT, ENTLASSUNGEN, PATENTE, EMISSIONEN, STAATSGELD }
 
-// Startet einen Abruf im Bereich der Seite, solange er nicht fertig ist. Er laeuft weiter, wenn der ladende Eintrag aus dem
-// Bild scrollt. Ist er ohne Ergebnis beendet (kein Netz), startet der naechste Aufruf ihn neu; ein laufender startet nicht doppelt.
+// Starts a fetch in the page's scope as long as it is not finished. It keeps running when the loading entry scrolls out of
+// view. If it ended without a result (no network), the next call restarts it; a running one does not start twice.
 internal fun SeitenMerker.abrufBisFertig(schluessel: String, fertig: () -> Boolean, block: suspend CoroutineScope.() -> Unit) {
     if (fertig() || bereich == null) return
     val laeuft = zustand<Boolean>("$schluessel/laeuft") { false }
@@ -40,14 +40,14 @@ internal fun SeitenMerker.abrufBisFertig(schluessel: String, fertig: () -> Boole
     }
 }
 
-// Themen, die der Block nennt: die, die es fuer diese Aktie geben kann, ohne die, bei denen ein fertiger Abruf nichts fand.
-// Entlassungen und Emissionen liegen mitgeliefert vor und sind schon zugeklappt genau bekannt (ohne Netz); die Abrufe der
-// anderen starten erst im aufgeklappten Block.
+// Topics that the block names: those that can exist for this stock, without those where a finished fetch found nothing.
+// Layoffs and issuances are bundled with the app and are already known exactly while collapsed (without network); the fetches of the
+// others only start in the expanded block.
 @Composable
 internal fun rememberUnternehmenThemen(
     state: AppState, symbol: String, name: String, langerName: String?,
     aktie: Boolean, usWert: Boolean, extern: Boolean, merker: SeitenMerker,
-    // false: alle moeglichen Themen, auch die, deren Abruf leer ausging (fuer die Ladeeintraege)
+    // false: all possible topics, including those whose fetch came up empty (for the load entries)
     pruefeLeer: Boolean = true,
 ): List<UnternehmenThema> {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -70,7 +70,7 @@ internal fun rememberUnternehmenThemen(
     }
     if (!moeglich) return emptyList()
 
-    // Ein Baustein ohne Daten: Abruf fertig, aber kein Modell gemeldet
+    // A building block without data: fetch finished, but no model reported
     fun leer(geladen: String, modell: String): Boolean =
         pruefeLeer && merker.zustand(geladen) { false }.value && merker.zustand<ListenModell?>("modell/$modell") { null }.value == null
 
@@ -83,7 +83,7 @@ internal fun rememberUnternehmenThemen(
         if (!leer("geschichte/geladen", "geschichte")) add(UnternehmenThema.GESCHICHTE)
         if (sec && !leer("fa-ab/$symbol/geladen", "fa-auftrag")) add(UnternehmenThema.AUFTRAG)
         if (sec && !leer("fa-pr/$symbol/geladen", "fa-pruefer")) add(UnternehmenThema.PRUEFER)
-        // Klagen und Urteile (EU-Gerichte, CMA, Justizministerium) gibt es auch ohne SEC-Zugang und fuer Firmen ausserhalb der USA
+        // Lawsuits and rulings (EU courts, CMA, Department of Justice) exist even without SEC access and for companies outside the USA
         if (!leer("fa-rs/$symbol/geladen", "fa-recht")) add(UnternehmenThema.RECHT)
         if (!(entlGelesen.value && entl.value == null)) add(UnternehmenThema.ENTLASSUNGEN)
         if (settings.keyUspto.isNotBlank() && !(patNamen != null && FirmaPatente.kern(patJahre.toList(), letztes) == null)) add(UnternehmenThema.PATENTE)
@@ -92,7 +92,7 @@ internal fun rememberUnternehmenThemen(
     }
 }
 
-// Kopf und Bausteine des Blocks als Eintraege der Seite. Ohne Thema entfaellt der Block.
+// Header and building blocks of the block as entries of the page. Without a topic the block is omitted.
 internal fun LazyListScope.unternehmenAbschnitt(
     themen: List<UnternehmenThema>, moegliche: List<UnternehmenThema>, offen: Boolean, umschalten: () -> Unit,
     state: AppState, symbol: String, firma: String, name: String, langerName: String?,
@@ -108,7 +108,7 @@ internal fun LazyListScope.unternehmenAbschnitt(
         )
     }
     if (!offen) return
-    // Die Bausteine sind Unterkategorien von „Unternehmen“: Ueberschriften eine Stufe kleiner (LocalUnterkategorie)
+    // The building blocks are subcategories of „Unternehmen“: headings one step smaller (LocalUnterkategorie)
     UnterkategorieScope(this).bausteine(moegliche, themen, state, symbol, firma, name, langerName, onOpenRoute, merker, profil)
 }
 
@@ -118,9 +118,9 @@ private fun LazyListScope.bausteine(
     onOpenRoute: (String) -> Unit, merker: SeitenMerker,
     profil: app.tryfolio.market.MarketApi.Profile?,
 ) {
-    // Ladeeintraege fuer alle moeglichen Themen: Eine Karte meldet ihr Modell erst nach dem fertigen Abruf. Fiele ihr Eintrag
-    // weg, sobald der Abruf fertig ist und noch kein Modell da ist, meldete sie es nie. Ohne Modell bleibt der Eintrag leer.
-    // Sie stehen alle vor dem Tor und sind ohne Hoehe.
+    // Load entries for all possible topics: a card only reports its model after the finished fetch. If its entry were dropped
+    // as soon as the fetch is finished and no model is there yet, it would never report it. Without a model the entry stays empty.
+    // They all stand before the gate and have no height.
     for (thema in moegliche) {
         when (thema) {
             UnternehmenThema.STANDORTE -> item(key = "standorte-lader", contentType = "lader") { StandorteKarte(state, symbol, firma, onOpenRoute, merker) }
@@ -132,8 +132,8 @@ private fun LazyListScope.bausteine(
             else -> {}
         }
     }
-    // Tor: Erst wenn die Abrufe fertig sind (oder nach drei Sekunden) stehen alle Bausteine in fester Reihenfolge da,
-    // statt dass spaeter fertige die frueheren nach unten schieben.
+    // Gate: only when the fetches are finished (or after three seconds) do all building blocks appear in fixed order,
+    // instead of later-finishing ones pushing the earlier ones down.
     val ladezustaende = buildList {
         add("standorte/geladen"); add("geschichte/geladen")
         add("fa-ab/$symbol/geladen"); add("fa-pr/$symbol/geladen"); add("fa-rs/$symbol/geladen"); add("fa-sg/$symbol/geladen")
@@ -147,7 +147,7 @@ private fun LazyListScope.bausteine(
             UnternehmenThema.AUFTRAG -> listenAbschnitt(merker, "fa-auftrag")
             UnternehmenThema.PRUEFER -> listenAbschnitt(merker, "fa-pruefer")
             UnternehmenThema.RECHT -> listenAbschnitt(merker, "fa-recht")
-            // Kopf und Zeilen dieser drei stehen im selben Eintrag wie ihr Laden
+            // Header and rows of these three are in the same entry as their loading
             UnternehmenThema.ENTLASSUNGEN -> if (thema in themen) item(key = "firma-entlassungen", contentType = "firma") { EntlassungenKarte(state, symbol, merker) }
             UnternehmenThema.PATENTE -> if (thema in themen) item(key = "firma-patente", contentType = "firma") { PatenteKarte(state, symbol, name, langerName, merker) }
             UnternehmenThema.EMISSIONEN -> if (thema in themen) item(key = "firma-emissionen", contentType = "firma") { EmissionenKarte(symbol, name, langerName, merker) }

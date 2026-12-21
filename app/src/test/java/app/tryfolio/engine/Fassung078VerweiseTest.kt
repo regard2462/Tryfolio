@@ -12,7 +12,7 @@ import org.junit.Test
 
 class Fassung078VerweiseTest {
 
-    // ------------------------------------------------------------ Nachrichten zum Wert
+    // ------------------------------------------------------------ News about the security
 
     private fun n(titel: String, zeit: Long, link: String = "https://finance.yahoo.com/news/$zeit") =
         MarketApi.NewsItem(titel, link, zeit, "Anriss", "reuters.com")
@@ -22,7 +22,7 @@ class Fassung078VerweiseTest {
         val google = listOf(n("zahlen besser als erwartet ", 40, "https://news.google.com/rss/articles/a"), n("Werk in Texas", 20, "https://news.google.com/rss/articles/b"))
         val l = WertNachrichten.zusammen(yahoo, google, { it.title }, { it.published })
         assertEquals(listOf(30L, 20L, 10L), l.map { it.published })
-        // Bei gleicher Schlagzeile bleibt der Eintrag von Yahoo
+        // With the same headline Yahoo's entry remains
         assertTrue(l.first().link.startsWith("https://finance.yahoo.com"))
     }
 
@@ -35,9 +35,9 @@ class Fassung078VerweiseTest {
     }
 
     @Test fun staffelungWieBisher() {
-        // Depot-Reiter: vier Abrufe zugleich, je Wert zwei (Yahoo und Google)
+        // Portfolio tab: four fetches at once, two per security (Yahoo and Google)
         assertEquals(2, WertNachrichten.werteJeGruppe())
-        // Widget: sechs Abrufe zugleich
+        // Widget: six fetches at once
         assertEquals(3, WertNachrichten.werteJeGruppe(6))
         assertEquals(1, WertNachrichten.werteJeGruppe(1))
     }
@@ -51,15 +51,15 @@ class Fassung078VerweiseTest {
         assertEquals("Anriss", e.zusammenfassung)
         assertEquals("reuters.com  Yahoo Finance", e.quellenText)
         assertEquals(setOf(Rss.Kategorie.UNTERNEHMEN), e.kategorien)
-        // Dieselbe Kennung wie die Schlagzeile der Wertseite: gemerkt ist gemerkt
+        // The same identifier as the headline of the security page: what is remembered is remembered
         assertEquals(n("Titel", 5).id, e.id)
     }
 
-    // ------------------------------------------------------------ Briefe
+    // ------------------------------------------------------------ Letters
 
     @Test fun gemeinsameAbsenderStehenInBeidenListen() {
         val news = Rss.eingebaut(true).filter { it.kategorie == Rss.Kategorie.BRIEFE }
-        // Schluessel der News-Quellen und Kennungen der Wertseite bleiben, wie sie gespeichert sind
+        // Keys of the news sources and identifiers of the security page remain as they are stored
         val paare = mapOf("oaktree" to "brief-oaktree", "fairfax" to "brief-fairfax", "himalaya" to "brief-himcap", "montaka" to "brief-montaka")
         assertEquals(paare.keys, Investorenbriefe.GEMEINSAM.keys)
         for ((id, schluessel) in paare) {
@@ -71,12 +71,12 @@ class Fassung078VerweiseTest {
             assertEquals(g.name, q.name)
             assertEquals(g.seite, q.adresse)
         }
-        // Die uebrigen Absender beider Listen sind unveraendert
+        // The other senders of both lists are unchanged
         assertEquals(6, news.size)
         assertEquals(10, Investorenbriefe.ABSENDER.size)
     }
 
-    // ------------------------------------------------------------ Glocken
+    // ------------------------------------------------------------ Bells
 
     @Test fun finderAlarmAbschalten() {
         val l = listOf(FinderAlarm("USA", "WERT", listOf(0)), FinderAlarm("DAX", "WERT", listOf(0, 1)), FinderAlarm("USA", "DIVIDENDE", emptyList()))
@@ -85,7 +85,7 @@ class Fassung078VerweiseTest {
     }
 
     @Test fun glockenStelleNachDenArten() {
-        // Kopf, Hauptschalter, je Art eine Zeile, dann die Ueberschrift „Glocken“
+        // Header, main switch, one row per type, then the heading „Glocken“
         assertEquals(2 + Mitteilungsarten.arten(true).size, Mitteilungsarten.glockenStelle(Mitteilungsarten.arten(true).size))
         assertEquals(8, Mitteilungsarten.glockenStelle(Mitteilungsarten.arten(false).size))
     }
@@ -95,17 +95,17 @@ class Fassung078VerweiseTest {
         val b = Rss.Eintrag("Rekordquartal: Nvidia hebt Prognose deutlich an", "https://b", 11)
         val c = Rss.Eintrag("EZB senkt den Leitzins um 25 Basispunkte", "https://c", 12)
         val alle = listOf(a, b, c)
-        // Ohne Glocke bleibt alles
+        // Without a bell everything stays
         assertEquals(alle, Wertglocke.ohneGlockenNews(alle, emptyList()))
-        // Die Glocke meldet a: a faellt weg, c bleibt
+        // The bell reports a: a is dropped, c stays
         val rest = Wertglocke.ohneGlockenNews(alle, listOf(a.titel))
         assertFalse(a in rest)
         assertTrue(c in rest)
-        // Dieselbe Geschichte in anderer Formulierung faellt ebenfalls weg
+        // The same story in another wording is dropped too
         assertEquals(app.tryfolio.market.Wichtig.gleicheGeschichte(a.titel, b.titel), b !in rest)
     }
 
-    // ------------------------------------------------------------ Eigene Feeds: Bestand bleibt
+    // ------------------------------------------------------------ Own feeds: the inventory stays
 
     @Test fun frueherEingetrageneFeedsBleibenQuellen() {
         val s = Settings(newsEigene = "Mein Blog\thttps://blog.example.org/feed\n\thttps://ohne-name.example.org/rss")
@@ -113,11 +113,11 @@ class Fassung078VerweiseTest {
         val quellen = s.eigeneFeeds.map { (name, url) -> Rss.eigene(name, url) }
         assertEquals(listOf("eigen:https://blog.example.org/feed", "eigen:https://ohne-name.example.org/rss"), quellen.map { it.schluessel })
         assertTrue(quellen.all { it.anbieter == Rss.Anbieter.EIGENE && !EigenerFeed.istZugang(it) })
-        // Im Feed-Blatt waehlbar: ein Feed mit der alten Quelle zeigt deren Schlagzeilen
+        // Selectable in the feed sheet: a feed with the old source shows its headlines
         val feed = EigenerFeed.Feed("f1", "Blogs", quellen = listOf("eigen:https://blog.example.org/feed"))
         assertTrue("eigen:https://blog.example.org/feed" in EigenerFeed.schluessel(feed, quellen))
         assertTrue(EigenerFeed.fehlend(feed, quellen).isEmpty())
-        // Dieselbe Adresse als Zugang eines Feeds wird nicht ein zweites Mal abgerufen
+        // The same address as the access of a feed is not fetched a second time
         val mitZugang = EigenerFeed.Feed("f2", "Doppelt", zugaenge = listOf(EigenerFeed.Zugang("Blog", "https://blog.example.org/feed")))
         assertTrue(EigenerFeed.quellen(listOf(mitZugang), quellen).isEmpty())
         assertEquals(setOf("eigen:https://blog.example.org/feed"), EigenerFeed.schluessel(mitZugang, quellen))

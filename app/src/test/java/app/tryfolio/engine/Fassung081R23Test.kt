@@ -6,8 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 23: Befunde aus dem Review des NVIDIA-Berichts (Führungskrise ohne Minuspunkt, Reverse DCF mit 0,0 %,
-// veraltete Unternehmensbeschreibung).
+// round 23: findings from the review of the NVIDIA report (leadership crisis without minus point, reverse DCF with 0.0 %,
+// outdated company description).
 class Fassung081R23Test {
     private fun themen(t: String) = BullBear.themen(t).toSet()
 
@@ -27,15 +27,15 @@ class Fassung081R23Test {
 
     @Test
     fun zielKgvHatEineObergrenzeVonZwanzig() {
-        // Branche 48,8 (Chipkonzerne): das Ziel nach zehn Jahren wird 20 statt 35, im Kurs steckt dann Wachstum und nicht 0 %
+        // industry 48.8 (chip companies): the target after ten years becomes 20 instead of 35, the price then implies growth and not 0 %
         val ziel = Bewertungsblick.zielKgv(48.8)
         assertEquals(20.0, ziel, 1e-9)
         val e = ReverseDcf.wachstum(16.2, Bewertungsblick.RENDITE, ziel, Bewertungsblick.JAHRE)!!
         assertEquals(5.7, e.wachstum, 0.1)
-        // Ohne die Obergrenze käme 0,0 % heraus
+        // without the upper limit the result would be 0.0 %
         val alt = ReverseDcf.wachstum(16.2, Bewertungsblick.RENDITE, 35.0, Bewertungsblick.JAHRE)!!
         assertTrue(alt.wachstum < 1.0)
-        // Billige Werte behalten ihre Information: KGV 9 und KGV 16 geben verschiedene Zahlen
+        // cheap stocks keep their information: P/E 9 and P/E 16 give different numbers
         val a = ReverseDcf.wachstum(9.0, Bewertungsblick.RENDITE, 15.0, Bewertungsblick.JAHRE)!!.wachstum
         val b = ReverseDcf.wachstum(16.0, Bewertungsblick.RENDITE, 15.0, Bewertungsblick.JAHRE)!!.wachstum
         assertTrue(a < b)
@@ -63,7 +63,7 @@ class Fassung081R23Test {
         assertFalse(neu.contains("Marktanteil"))
         assertTrue(neu.contains("Grafikprozessoren"))
         assertTrue(neu.contains("Santa Clara"))
-        // Aktuelle Angaben und Sätze ohne Messgröße bleiben
+        // current data and sentences without a measured quantity stay
         val aktuell = "Das Unternehmen gründete sich 1993. Der Umsatz stieg 2026 auf 216 Milliarden Dollar."
         assertEquals(aktuell, BeschreibungMarktwert.ohneMarktwert(aktuell, jetzt))
     }

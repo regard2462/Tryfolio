@@ -11,7 +11,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// [0.76] Rohstoffe: Weltmenge, Wert und alle Laender mit Menge, Anteil und Wert
+// [0.76] Commodities: world volume, value and all countries with volume, share and value
 class Fassung076RohstoffeWeltTest {
     private fun datei(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
@@ -21,7 +21,7 @@ class Fassung076RohstoffeWeltTest {
 
     private fun roh(id: String) = index.rohstoffe.getValue(id)
 
-    // Mit Mengen, ohne Preis, ohne Mengen
+    // With volumes, without price, without volumes
     private fun rohstoff(laender: List<Pair<String, Double>>, rest: Double, preis: Double? = null) = Einflussverzeichnis.Rohstoff(
         "X", "X", "X", "x", emptyList(), false, false, null,
         mengen = Einflussverzeichnis.Mengen("t", 2024, laender.map { Einflussverzeichnis.LandMenge(it.first, it.second) }, rest, preis, 2024, "usgs"),
@@ -61,7 +61,7 @@ class Fassung076RohstoffeWeltTest {
     fun sortiertNachMengeRestZuletzt() {
         val a = Rohstoffmengen.aufschluesseln(rohstoff(listOf("A" to 10.0, "B" to 300.0, "C" to 20.0), 5000.0))!!
         assertEquals(listOf("B", "C", "A", null), a.zeilen.map { it.land })
-        // Auch der groesste Rest steht am Ende
+        // Also the largest rest is at the end
         assertEquals(5000.0, a.zeilen.last().menge, 1e-9)
     }
 
@@ -80,12 +80,12 @@ class Fassung076RohstoffeWeltTest {
             val a = Rohstoffmengen.aufschluesseln(r)!!
             assertEquals(r.id, a.welt, a.zeilen.sumOf { it.menge }, 1e-6)
             assertEquals(r.id, 100.0, a.zeilen.sumOf { it.anteil }, 1e-6)
-            // nach Menge absteigend, der Rest nur am Ende
+            // descending by volume, the rest only at the end
             val laender = a.zeilen.filter { it.land != null }
             assertEquals(r.id, laender.sortedByDescending { it.menge }.map { it.menge }, laender.map { it.menge })
             assertTrue(r.id, a.zeilen.dropLast(1).all { it.land != null })
             assertEquals(r.id, 2024, a.jahr)
-            // Anteile der Zeilen und die gerundeten Anteile der Liste stimmen auf ein Prozent
+            // Shares of the rows and the rounded shares of the list agree to one percent
             val erstes = r.laender.firstOrNull { it.prozent > 0 }
             if (erstes != null) assertEquals(r.id, erstes.land, laender.first().land)
         }
@@ -102,11 +102,11 @@ class Fassung076RohstoffeWeltTest {
 
     @Test(timeout = 20_000)
     fun preiseEntsprechenDenQuellen() {
-        // Kupfer: Pink Sheet 2024, 9.142 Dollar je Tonne; Gold je Kilogramm aus 2.388 Dollar je Feinunze
+        // Copper: Pink Sheet 2024, 9,142 dollars per tonne; gold per kilogram from 2,388 dollars per troy ounce
         assertEquals(9142.0, roh("KUPFER").mengen!!.preis!!, 0.5)
         assertEquals(2388.0 * 32.1507466, roh("GOLD").mengen!!.preis!!, 5.0)
         assertEquals("wb", roh("KUPFER").mengen!!.preisQuelle)
-        // Kupfer: 23 Millionen Tonnen Welt, Chile gut ein Viertel nach der Tabelle
+        // Copper: 23 million tonnes worldwide, Chile a good quarter according to the table
         val k = Rohstoffmengen.aufschluesseln(roh("KUPFER"))!!
         assertEquals(23.0e6, k.welt, 0.5e6)
         assertEquals("CL", k.zeilen.first().land)
@@ -130,7 +130,7 @@ class Fassung076RohstoffeWeltTest {
         assertNotNull(index.firmenMengen["CCJ"]?.get("URAN"))
         assertEquals(10193.0, index.firmenMengen.getValue("CCJ").getValue("URAN").menge, 0.5)
         assertEquals(2024, index.firmenMengen.getValue("KAP.L").getValue("URAN").jahr)
-        // Die Karte reicht die Menge an die Zeile weiter
+        // The card passes the volume on to the row
         val zeilen = Abhaengigkeiten.karte(index, Abhaengigkeiten.Eingabe(Wertbild("CCJ", "BERGBAU", "CA")), heute)
         val uran = zeilen.first { it.typ == Abhaengigkeiten.Zeilentyp.ROHSTOFF && it.schluessel == "URAN" }
         assertEquals(10193.0, uran.firmaMenge!!.menge, 0.5)
@@ -152,7 +152,7 @@ class Fassung076RohstoffeWeltTest {
 
     @Test(timeout = 20_000)
     fun konzentrationUndEmbargoBleibenAusDenAnteilen() {
-        // Die Anteile der Liste stammen aus denselben Mengen: Gallium fast ganz China, Kobalt gut drei Viertel Kongo
+        // The shares of the list stem from the same volumes: gallium almost entirely China, cobalt a good three quarters Congo
         assertTrue(roh("GALLIUM").laender.first { it.land == "CN" }.prozent >= 98)
         assertEquals("CD", roh("KOBALT").laender.first().land)
         assertTrue(roh("KOBALT").laender.first().prozent in 72..74)
@@ -161,7 +161,7 @@ class Fassung076RohstoffeWeltTest {
 
     @Test(timeout = 20_000)
     fun tabelleWechseltDenAufbauBeiZuWenigPlatzFuerDenNamen() {
-        // Zahlenspalten 190, Name braucht mindestens 110
+        // Number columns 190, name needs at least 110
         assertTrue(tabelleAlsSpalten(320, 190, 110))
         assertFalse(tabelleAlsSpalten(290, 190, 110))
         assertTrue(tabelleAlsSpalten(300, 190, 110))

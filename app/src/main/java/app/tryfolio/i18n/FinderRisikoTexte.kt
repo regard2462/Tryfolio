@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte zu Krisen, Schwankung und Streuung im Rueckblick des Aktienfinders, 0.80. Platzhalter {0}, {1} fuer Werte.
+// Texts on crises, volatility and diversification in the stock finder's backtest, 0.80. Placeholders {0}, {1} for values.
 internal object FinderRisikoTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -16,7 +16,7 @@ internal object FinderRisikoTexte {
         "msci" to "MSCI World",
         "spx" to "S&P 500",
         "titel" to "Erklärung",
-        // Krisen
+        // Crises
         "krise.titel" to "In Krisen",
         "krise.kern" to "In {0} Einbrüchen des S&P 500 verlor die Top 20 im Schnitt {1}, der MSCI World {2}, der S&P 500 {3}",
         "krise.kern1" to "Im Einbruch {0} verlor die Top 20 {1}, der MSCI World {2}, der S&P 500 {3}",
@@ -32,7 +32,7 @@ internal object FinderRisikoTexte {
         "richtung.auf" to "Aufwärtsanteil",
         "richtung.auf.hint" to "Anteil am Plus des S&P 500, {0} steigende Monate",
         "krise.info" to "Als Krise zählt jeder Rückgang des S&P 500 um mindestens 15 % vom Hoch bis zur vollen Erholung. Gemessen wird für alle drei Reihen an Monatsenden. Darum fallen Verluste milder aus als im Tagestief.\n\n• Verlust: größter Rückgang jeder Reihe im Krisenfenster.\n• Darunter: Monate bis zur Erholung (offen = noch nicht erreicht).\n• Abwärtsanteil: wie stark die Auswahl in schwachen S&P-500-Monaten mitfiel (100 % = gleiches Minus, darüber = mehr Minus).\n• Aufwärtsanteil: wie stark sie in guten Monaten mitzog.\n• Top 20 nach Kosten, monatlich angepasst. Alle Reihen ohne Dividenden.\n\nRückblick, keine Prognose.",
-        // Schwankung
+        // Volatility
         "schw.titel" to "Schwankung",
         "schw.kern" to "Pro Jahr schwankte die Top 20 um {0}, der MSCI World um {1}, der S&P 500 um {2}",
         "schw.schwankung" to "Schwankung pro Jahr",
@@ -41,7 +41,7 @@ internal object FinderRisikoTexte {
         "schw.je" to "Rendite je Schwankung",
         "schw.je.hint" to "Rendite pro Jahr geteilt durch Schwankung",
         "schw.info" to "Über {0} Monate, jeden Monat neu umgeschichtet.\n\n• Schwankung: Streuung der Monatsrenditen (Standardabweichung mal Wurzel aus 12, aufs Jahr gerechnet).\n• Größter Rückgang: tiefster Stand unter einem früheren Hoch, über den ganzen Zeitraum.\n• Schlechteste 12 Monate: schwächste Rendite über zwölf Monate in Folge.\n• Rendite je Schwankung: Rendite pro Jahr geteilt durch die Schwankung, ohne Zins.\n• Top 20 nach Kosten. Kurse ohne Dividenden drücken die Renditen aller drei Reihen.\n\nHistorisch, keine Prognose.",
-        // Streuung
+        // Diversification
         "str.titel" to "Streuung",
         "str.kern" to "Im Schnitt {0} Branchen unter den Top 20, die größte Branche hat {1}",
         "str.branchen" to "Branchen im Schnitt",

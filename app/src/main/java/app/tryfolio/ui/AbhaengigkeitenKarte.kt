@@ -49,32 +49,32 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// [Grosses Ganzes 0.73, 0.76] Karte "Abhaengigkeiten und Risiken" auf der Wertpapierseite. Zu beim Oeffnen. Aufgeklappt
-// steht oben eine Zusammenfassung fuer genau dieses Unternehmen (Kernaussagen), darunter die Unterabschnitte: erst, was die
-// Firma selbst meldet oder was am Kurs gemessen ist (Wovon sie lebt, Land und Sitz, Kursempfindlichkeit), dann die
-// Ableitungen aus der Branche (Rohstoffe, Einfluesse, Politik). Details klappen auf der Seite auf; ein Weg zu anderen
-// Seiten bleibt als eine leise Zeile am Ende. Die Art jeder Angabe (gemeldet, gemessen, abgeleitet) zeigt eine kleine
-// Marke, erklaert wird sie einmal in der Legende. Aktien zeigen alle Abschnitte, ETFs die Einfluesse ihrer groessten
-// Positionen, Rohstoffe am Terminmarkt Foerderlaender und Einfluesse.
+// [Big picture 0.73, 0.76] Card "Abhaengigkeiten und Risiken" on the security page. Closed on opening. Expanded,
+// a summary for exactly this company (key statements) is on top, below it the subsections: first what the
+// company itself reports or what is measured on the price (what it lives on, country and headquarters, price sensitivity), then the
+// inferences from the industry (commodities, influences, politics). Details expand on the page; a way to other
+// pages remains as a quiet line at the end. The type of each statement (reported, measured, derived) is shown by a small
+// mark, explained once in the legend. Stocks show all sections, ETFs the influences of their largest
+// positions, commodities on the futures market producer countries and influences.
 
 private const val SICHTBAR = 4
 
-// So lange wartet die aufgeklappte Karte auf Land, Staende und Jahresbericht, bevor sie zeigt, was da ist
+// This long the expanded card waits for country, figures and annual report before showing what is there
 private const val FRIST_MS = 3_000L
 
-// Reihenfolge der Unterabschnitte einer Aktie: Eigenes vor den Ableitungen aus der Branche
+// Order of the subsections of a stock: its own data before the inferences from the industry
 private val ABSCHNITTE_AKTIE = listOf(
     Abschnitt.HERKUNFT, Abschnitt.EMPFINDLICHKEIT, Abschnitt.ROHSTOFFE, Abschnitt.EINFLUESSE, Abschnitt.POLITIK, Abschnitt.LUECKEN,
 )
 
-// Aus dem Wertbild, was ohne Abrufe feststeht (Index und Katalog): Zeilen fuer die Zusammenfassung unter der Ueberschrift
+// From the security picture, what is fixed without fetches (index and catalogue): rows for the summary under the heading
 private fun zusammenfassung(z: List<Zeile>, mitLand: Boolean, mitEmpf: Boolean, mitZahlen: Boolean): String = S.abhZusammen(
     mitLand, z.count { it.typ == Zeilentyp.ROHSTOFF },
     z.count { it.typ == Zeilentyp.GROESSE && it.abschnitt == Abschnitt.EINFLUESSE },
     z.any { it.abschnitt == Abschnitt.POLITIK }, mitEmpf, mitZahlen,
 )
 
-// Geladene Daten der Karte, ueber dem Listeneintrag gehalten (siehe AbhaengigkeitenKarte)
+// Loaded data of the card, held above the list entry (see AbhaengigkeitenKarte)
 internal class AbhaengigkeitenZustand {
     var wert by mutableStateOf<Wertbild?>(null)
     var herkunft by mutableStateOf<app.tryfolio.engine.Taetigkeit.Herkunft?>(null)
@@ -85,16 +85,16 @@ internal class AbhaengigkeitenZustand {
     var mutter by mutableStateOf<Abhaengigkeiten.Konzernmutter?>(null)
 }
 
-// Lader der Karte: holt die Daten, rechnet die Zeilen einmal (Ergebnis im Zustand und im Merker der Seite) und gibt sie als
-// Modell an die LazyColumn der Seite (abhaengigkeitenAbschnitt): Kopf, aufgeklappt je Zeile ein Eintrag. Zeichnet selbst nichts.
+// Loader of the card: gets the data, computes the rows once (result in the state and in the page's memo) and hands them as a
+// model to the page's LazyColumn (abhaengigkeitenAbschnitt): header, expanded one entry per row. Draws nothing itself.
 @Composable
 internal fun AbhaengigkeitenKarte(
     state: AppState, symbol: String, art: AssetType, profile: MarketApi.Profile?, usWert: Boolean,
     merker: SeitenMerker,
     zustand: AbhaengigkeitenZustand = remember(symbol) { AbhaengigkeitenZustand() },
-    // Liegt der Wert im Depot: Verweis zum Depot-Werkzeug „Was waere, wenn“
+    // If the security is in the portfolio: link to the portfolio tool „Was waere, wenn“
     onWasWaere: (() -> Unit)? = null,
-    // Routen der App: Gesamtbild und Landrisiko fuehren aufgeklappt zum Laenderblatt
+    // App routes: overall picture and country risk lead expanded to the country sheet
     oeffnen: ((String) -> Unit)? = null,
 ) {
     if (art != AssetType.STOCK && art != AssetType.ETF && art != AssetType.COMMODITY) return
@@ -102,8 +102,8 @@ internal fun AbhaengigkeitenKarte(
     val heute = remember { LocalDate.now().toEpochDay() }
     val offenZustand = merker.zustand("abh/offen") { false }
     val offen = offenZustand.value
-    // Geladene Daten liegen im Zustand der Seite, nicht im Eintrag der Liste: Wird der Eintrag beim Wegscrollen verworfen,
-    // kommt er mit denselben Daten und derselben Hoehe zurueck, und die Seite springt nicht.
+    // Loaded data lives in the page's state, not in the list entry: if the entry is discarded on scrolling away,
+    // it comes back with the same data and the same height, and the page does not jump.
     var wert by zustand::wert
     var herkunft by zustand::herkunft
     var eingabe by zustand::eingabe
@@ -112,12 +112,12 @@ internal fun AbhaengigkeitenKarte(
     var bericht by zustand::bericht
     var mutter by zustand::mutter
 
-    // [0.76] Die Zuordnung der Rohstoffe arbeitet mit der Beschreibung, die die Seite unter "Informationen" zeigt: Yahoo und
-    // Wikipedia (englisch und deutsch)
+    // [0.76] The assignment of commodities works with the description that the page shows under "Informationen": Yahoo and
+    // Wikipedia (English and German)
     val infos by state.companies.collectAsState()
     val zusatz = infos[symbol]?.let { state.beschreibungenFuer(symbol) }.orEmpty()
 
-    // Stufe 1: Sitz und Branche; leicht, damit die Ueberschrift sofort eine Zusammenfassung zeigt
+    // Stage 1: headquarters and industry; light, so that the heading shows a summary right away
     LaunchedEffect(symbol, profile, zusatz) {
         namen = state.landNamen()
         when (art) {
@@ -126,21 +126,21 @@ internal fun AbhaengigkeitenKarte(
                 herkunft = h
                 val neu = wertbildVon(symbol, h, profile, zusatz)
                 wert = neu
-                // Hat sich nur die Beschreibung geaendert, rechnet die Karte mit dem neuen Wertbild weiter
+                // If only the description has changed, the card continues computing with the new security picture
                 eingabe = eingabe?.copy(wert = neu)
             }
             AssetType.ETF -> { etf = withContext(Dispatchers.Default) { state.etfPositionen(symbol) } }
             else -> wert = Wertbild(symbol, null, null)
         }
     }
-    // Stufe 2: erst beim Aufklappen die Abrufe fuer Land, Staende und Kursempfindlichkeit
+    // Stage 2: only on expanding, the fetches for country, figures and price sensitivity
     LaunchedEffect(wert, offen) {
         val w = wert ?: return@LaunchedEffect
         if (offen && eingabe == null) eingabe = state.abhaengigkeitenEingabe(w, herkunft, usWert)
     }
 
-    // Angaben der Firma zur Gliederung des Umsatzes (Jahresbericht, Konzernmutter bei GLEIF): erst beim Aufklappen, Stand vom
-    // Geraet. Weitere Quellen fuer Segmente liefern ihr Ergebnis ueber state.firmenbericht in derselben Form.
+    // The company's statements on the breakdown of revenue (annual report, parent company at GLEIF): only on expanding, state from the
+    // device. Further sources for segments deliver their result via state.firmenbericht in the same form.
     LaunchedEffect(symbol, offen) {
         if (!offen || art != AssetType.STOCK) return@LaunchedEffect
         val name = Symbols.find(symbol)?.name ?: profile?.longName?.ifBlank { null } ?: symbol
@@ -150,15 +150,15 @@ internal fun AbhaengigkeitenKarte(
         }
     }
 
-    // Aufgeklappt stehen die Zeilen erst da, wenn Land, Staende und (bei Aktien) der Jahresbericht ihren Zustand kennen: Sonst
-    // erschienen frueh geladene Abschnitte oben und rutschten nach unten, sobald Kernaussagen und Rohstoffe davor nachladen.
-    // Nach FRIST_MS steht, was da ist, damit ein langsamer Abruf die Karte nicht blockiert.
+    // When expanded, the rows only appear once country, figures and (for stocks) the annual report know their state: otherwise
+    // early loaded sections would appear at the top and slide down as soon as key statements and commodities load before them.
+    // After FRIST_MS, what is there is shown, so that a slow fetch does not block the card.
     var frist by remember(symbol, offen) { mutableStateOf(false) }
     LaunchedEffect(symbol, offen) {
         if (offen) { delay(FRIST_MS); frist = true }
     }
 
-    // [0.76] Angaben der SEC zu Rohstoffen (Form SD, Rohstoffabschnitt), sobald der Bericht geladen ist
+    // [0.76] SEC statements on commodities (Form SD, commodity section), as soon as the report is loaded
     val secRohstoffe = bericht?.takeIf { it.sd.isNotBlank() || it.roh.isNotEmpty() }?.let { Rohstoffprofil.SecAngaben(it.sd, it.roh) }
     val zeilen: List<Zeile> = merker.gerechnet("abh/zeilen", listOf(art, wert, eingabe, etf, herkunft, mutter, secRohstoffe)) {
         when (art) {
@@ -169,7 +169,7 @@ internal fun AbhaengigkeitenKarte(
             else -> wert?.let { Abhaengigkeiten.rohstoffKarte(index, eingabe ?: Abhaengigkeiten.Eingabe(it), heute) }
         }.orEmpty()
     }
-    // Ohne Daten (ETF ohne Bestand) bleibt die Karte weg
+    // Without data (ETF without holdings) the card stays away
     if (zeilen.none { it.typ == Zeilentyp.GROESSE || it.typ == Zeilentyp.ROHSTOFF || it.abschnitt == Abschnitt.HERKUNFT || it.abschnitt == Abschnitt.EMPFINDLICHKEIT } && art != AssetType.STOCK) {
         ModellMelden(merker, "abh", null)
         return
@@ -180,8 +180,8 @@ internal fun AbhaengigkeitenKarte(
     }
 
     val aktie = art == AssetType.STOCK
-    // Zahlen nennt der Kopf erst, wenn Land, Stände und Jahresbericht geladen sind: dieselbe Datenmenge wie der Inhalt. Davor stehen
-    // nur die Themen, damit der Kopf nach dem Aufklappen keine andere Zahl zeigt als zuvor.
+    // The header states numbers only once country, figures and annual report are loaded: the same amount of data as the content. Before that only
+    // the topics are there, so that after expanding the header does not show a different number than before.
     val bereit = frist || when (art) {
         AssetType.STOCK -> eingabe != null && bericht != null
         AssetType.ETF -> true
@@ -212,12 +212,12 @@ internal fun AbhaengigkeitenKarte(
         rows.add(ZeilenDaten("kern") { KernBlock(saetze) })
         rows.add(ZeilenDaten("legende") { LegendeZeile() })
         rows.add(ZeilenDaten("wovon") { WovonSieLebt(bericht0, namen0) })
-        // [0.88] Quartalszahlen je Segment und Betriebskennzahlen aus dem 10-Q, nur mit gelesenem Jahresbericht (CIK bekannt)
+        // [0.88] Quarterly figures per segment and operating metrics from the 10-Q, only with a read annual report (CIK known)
         if (bericht0?.status == SecBericht.Status.OK) rows.add(ZeilenDaten("quartal") { QuartalsAbschnitt(state, symbol) })
-        // Ruht die SEC und fehlt der Jahresbericht deshalb, steht an dieser Stelle der Hinweis
+        // If the SEC is resting and the annual report is therefore missing, the note is at this spot
         else if (bericht0 == null || bericht0.status == SecBericht.Status.FEHLER) secHinweisText(symbol)?.let { h -> rows.add(ZeilenDaten("quartal") { secHinweisLaufend(symbol)?.let { SecHinweisZeile(it) } }) }
     } else rows.add(ZeilenDaten("legende") { LegendeZeile() })
-    // [0.77] Erklaer-Assistent: die Aussagen der Karte und die Namen der angezeigten Zeilen
+    // [0.77] Explanation assistant: the statements of the card and the names of the displayed rows
     val titelName = Symbols.find(symbol)?.name ?: profile?.longName?.ifBlank { null } ?: symbol
     rows.add(ZeilenDaten("erklaeren") {
         ErklaerKnopf(state, {
@@ -240,7 +240,7 @@ internal fun AbhaengigkeitenKarte(
         }
         val titel = abschnittTitel(a, aktie, z)
         val zusatzText = abschnittZusatz(a, z)
-        // [0.84] Kursempfindlichkeit: Tipp auf den Kopf erklaert R²
+        // [0.84] Price sensitivity: a tap on the header explains R²
         val kopfZeile = if (a == Abschnitt.EMPFINDLICHKEIT) z.firstOrNull { it.zahl2 != null } else null
         rows.add(ZeilenDaten("kopf-${a.name}") { AbschnittKopf(titel, zusatzText, kopfZeile?.let { k -> { EmpfErklaerung.kopfText(k) } }) })
         val alleZustand = merker.zustand("abh/alle/${a.name}") { false }
@@ -251,16 +251,16 @@ internal fun AbhaengigkeitenKarte(
     if (zeilen.any { it.typ == Zeilentyp.ROHSTOFF }) {
         val usgsJahr = if (index.rohstoffQuelle.contains("2026")) "2026" else "2025"
         QuellenMelden(QuelleLink("U.S. Geological Survey, Mineral Commodity Summaries $usgsJahr", "https://pubs.usgs.gov/periodicals/mcs$usgsJahr/mcs$usgsJahr.pdf"))
-        // Foerdermengen je Land und Kapazitaet der Bergwerke (gemeinfrei, CC0)
+        // Production volumes per country and capacity of the mines (public domain, CC0)
         val mengenQuellen = Rohstoffmengen.mengenQuellen(zeilen.filter { it.typ == Zeilentyp.ROHSTOFF }.mapNotNull { index.rohstoffe[it.schluessel] })
         if (Rohstoffmengen.QUELLE_MYB in mengenQuellen || zeilen.any { it.anlage != null }) {
             QuellenMelden(QuelleLink("U.S. Geological Survey, Minerals Yearbook 2024, Volume III (CC0)", "https://doi.org/10.5066/P1KEQASH"))
         }
-        // Jahresmittel der Preise aus dem Pink Sheet der Weltbank (CC BY 4.0)
+        // Annual averages of prices from the World Bank's Pink Sheet (CC BY 4.0)
         if (zeilen.filter { it.typ == Zeilentyp.ROHSTOFF }.any { index.rohstoffe[it.schluessel]?.mengen?.preisQuelle == "wb" }) {
             QuellenMelden(QuelleLink("World Bank, Commodity Price Data (The Pink Sheet)", "https://www.worldbank.org/en/research/commodity-markets"))
         }
-        // Rohstoffe mit eigener Quelle der Foerderanteile (Uran)
+        // Commodities with their own source of production shares (uranium)
         zeilen.filter { it.typ == Zeilentyp.ROHSTOFF }.mapNotNull { index.rohstoffe[it.schluessel] }.filter { it.quelle != null && it.quelleUrl != null }
             .distinctBy { it.quelle }.forEach { QuellenMelden(QuelleLink(it.quelle.orEmpty(), it.quelleUrl.orEmpty())) }
     }
@@ -268,13 +268,13 @@ internal fun AbhaengigkeitenKarte(
     ModellMelden(merker, "abh", ListenModell(titel = "", gross = true, kern = null, zeilen = rows, kopf = kopf, immerOffen = true, kappe = Int.MAX_VALUE))
 }
 
-// Die Karte als Eintraege der LazyColumn: Kopf, aufgeklappt Kernaussagen, Legende und je Zeile ein Eintrag.
+// The card as entries of the LazyColumn: header, expanded key statements, legend and one entry per row.
 internal fun LazyListScope.abhaengigkeitenAbschnitt(merker: SeitenMerker) {
     UnterkategorieScope(this).listenAbschnitt(merker, "abh")
 }
 
-// Titel eines Unterabschnitts; die Ableitungen einer Aktie aus der Branche tragen es im Titel
-// [0.76] Rohstoffe heissen "des Unternehmens", sobald eine Zeile aus Angaben zum Unternehmen stammt, sonst "der Branche"
+// Title of a subsection; a stock's inferences from the industry carry it in the title
+// [0.76] Commodities are called "des Unternehmens" as soon as a row comes from statements about the company, otherwise "der Branche"
 private fun abschnittTitel(a: Abschnitt, aktie: Boolean, z: List<Zeile>): String = S.abhAbschnitt(
     when {
         aktie && a == Abschnitt.EINFLUESSE -> "EINFLUESSE_BRANCHE"
@@ -283,7 +283,7 @@ private fun abschnittTitel(a: Abschnitt, aktie: Boolean, z: List<Zeile>): String
     },
 )
 
-// Kleine Zeile unter dem Titel: Stand, bei der Kursempfindlichkeit zuerst R² und Zeitraum (einmal fuer alle Zeilen)
+// Small line under the title: state, for price sensitivity first R² and period (once for all rows)
 private fun abschnittZusatz(a: Abschnitt, z: List<Zeile>): String? {
     val stand = z.mapNotNull { it.stand }.filter { it > 0 }.minOrNull()?.let { S.abhStand(monatJahr(it)) }
     val empf = if (a == Abschnitt.EMPFINDLICHKEIT) z.firstOrNull { it.zahl2 != null && it.ganz != null }
@@ -291,7 +291,7 @@ private fun abschnittZusatz(a: Abschnitt, z: List<Zeile>): String? {
     return listOfNotNull(empf, stand).joinToString(PUNKT).ifEmpty { null }
 }
 
-// Kurzform einer Zeile fuer den Erklaer-Assistenten: Name und, wo die Karte sie zeigt, die Zahl
+// Short form of a row for the explanation assistant: name and, where the card shows it, the number
 private fun zeilenKurz(z: Zeile, index: Einflussverzeichnis.Index, namen: Map<String, Pair<String, String>>): String? = when (z.typ) {
     Zeilentyp.SITZ, Zeilentyp.TAETIGKEIT, Zeilentyp.MUTTER -> landName(namen, z.schluessel)
     Zeilentyp.GESAMTBILD, Zeilentyp.LANDRISIKO -> z.zahl?.let { S.abhVon100(it.roundToInt().toString()) }
@@ -301,21 +301,21 @@ private fun zeilenKurz(z: Zeile, index: Einflussverzeichnis.Index, namen: Map<St
     else -> null
 }
 
-// Zahl mit Vorzeichen fuer Steigungen
+// Number with sign for slopes
 private fun steigung(v: Double): String {
     val digits = if (abs(v) < 0.1) 2 else 1
     return (if (v >= 0) "+" else "−") + Fmt.num(abs(v), digits)
 }
 
-// Menge mit Einheit: ab einer Million in Kurzform (22,98 Mio. t), sonst ausgeschrieben
+// Quantity with unit: from one million in short form (22,98 Mio. t), otherwise written out
 internal fun mengeText(m: Double, einheit: String): String = (if (m >= 1e6) Fmt.compact(m) else Fmt.num(m, 0)) + " " + S.abhRohEinheit(einheit)
 
 private fun rohstoffName(index: Einflussverzeichnis.Index, id: String): String = index.rohstoffe[id]?.name(istDeutsch()) ?: id
 
-// [0.77] Ein Name in einer Aufzaehlung bricht nicht in sich um ("Nachfrage aus China", "Zinsen (10 Jahre)")
+// [0.77] A name in an enumeration does not wrap within itself ("Nachfrage aus China", "Zinsen (10 Jahre)")
 private fun fest(s: String): String = s.replace(' ', '\u00A0')
 
-// Satz zu einer Kernaussage in der App-Sprache
+// Sentence for a key statement in the app language
 private fun kernText(a: Kernaussagen.Aussage, index: Einflussverzeichnis.Index, namen: Map<String, Pair<String, String>>): String = when (a.typ) {
     Kernaussagen.Typ.SEGMENT -> S.abhKernSegment(postenName(a.posten!!, namen, false), anteilText(a.zahl))
     Kernaussagen.Typ.REGION -> S.abhKernRegion(postenName(a.posten!!, namen, true), anteilText(a.zahl))
@@ -339,7 +339,7 @@ private fun kernText(a: Kernaussagen.Aussage, index: Einflussverzeichnis.Index, 
     Kernaussagen.Typ.EINFLUESSE -> S.abhKernEinfluesse(a.liste.joinToString(", ") { fest(groesseName(index, it.schluessel)) })
 }
 
-// Farbe eines Balkens nach Punkten (hoch ist gut) bzw. nach Anteil an der Foerderung (hoch ist ein Klumpen)
+// Colour of a bar by points (high is good) or by share of production (high is a cluster)
 @Composable
 private fun punkteFarbe(p: Double): Color = when (Kernaussagen.stufe(p)) {
     Kernaussagen.Stufe.NIEDRIG -> LocalSignal.current.up
@@ -354,13 +354,13 @@ private fun klumpenFarbe(prozent: Int): Color = when {
     else -> MaterialTheme.colorScheme.primary
 }
 
-// Wort und Steigung eines gemessenen Zusammenhangs ("läuft mit +0,4"); ohne Beleg nur das Wort
+// Word and slope of a measured relationship ("läuft mit +0,4"); without evidence only the word
 private fun aussageText(a: Empfindlichkeit.Aussage, v: Double): String = when (a) {
     Empfindlichkeit.Aussage.LAEUFT_MIT, Empfindlichkeit.Aussage.LAEUFT_GEGEN -> S.abhAussage(a.name) + " " + steigung(v)
     else -> S.abhAussage(a.name)
 }
 
-// Luecken stehen als leise Zeilen am Ende, ohne eigenen Unterabschnitt
+// Gaps are quiet lines at the end, without a subsection of their own
 @Composable
 private fun Luecke(z: Zeile) {
     when (z.typ) {
@@ -373,13 +373,13 @@ private fun Luecke(z: Zeile) {
     }
 }
 
-// Eine Zeile der Karte: Bezeichnung, Wert, wo sinnvoll ein Balken; Einzelheiten klappen darunter auf
+// One row of the card: label, value, where sensible a bar; details expand below
 @Composable
 private fun Zeilenanzeige(
     z: Zeile, index: Einflussverzeichnis.Index, namen: Map<String, Pair<String, String>>, offenStart: Boolean, oeffnen: ((String) -> Unit)? = null,
     empfWeitere: Boolean = false,
 ) {
-    // Verweiszeile zum Laenderblatt des Landes (Gesamtbild und Landrisiko rechnen verschieden, das Blatt zeigt beides im Einzelnen)
+    // Link row to the country sheet of the country (overall picture and country risk compute differently, the sheet shows both in detail)
     val zumLand: (@Composable () -> Unit)? = z.ziel?.takeIf { oeffnen != null && it.startsWith("land/") }?.let { ziel ->
         { VerweisText(landName(namen, z.schluessel), Modifier.padding(top = 2.dp)) { oeffnen?.invoke(ziel) } }
     }
@@ -435,8 +435,8 @@ private fun Zeilenanzeige(
     }
 }
 
-// Ein Rohstoff der Branche: ein Balken mit dem groessten Foerderland und seinem Anteil. Aufgeklappt stehen die weiteren
-// Foerderlaender, die Konzentration, ob der Rohstoff in der EU kritisch ist, und was am Kurs gemessen ist.
+// A commodity of the industry: a bar with the largest producer country and its share. Expanded, the further
+// producer countries, the concentration, whether the commodity is critical in the EU, and what is measured on the price are shown.
 @Composable
 private fun Rohstoffzeile(z: Zeile, index: Einflussverzeichnis.Index, namen: Map<String, Pair<String, String>>, offenStart: Boolean) {
     val r = index.rohstoffe[z.schluessel]
@@ -447,9 +447,9 @@ private fun Rohstoffzeile(z: Zeile, index: Einflussverzeichnis.Index, namen: Map
     }
     val spitze = laender.firstOrNull()
     val name = r?.name(istDeutsch()) ?: z.schluessel
-    // [0.76] Zweite Zeile: Verwendung beim Unternehmen und Weg
-    // [0.77] Die Herkunft der Zuordnung steht aufgeklappt, damit die Zeile kurz bleibt; ohne Verwendung und Weg steht sie hier.
-    // Eigene Suche oder Foerderung ist kein Verarbeitungsweg. Jeder Teil bleibt zusammen, der Umbruch faellt an den Trennpunkt.
+    // [0.76] Second line: use at the company and route
+    // [0.77] The origin of the assignment is shown expanded, so that the row stays short; without use and route it is shown here.
+    // Own search or production is not a processing route. Each part stays together, the line break falls at the separator.
     val t = z.rohstoff
     val herkunft = t?.takeIf { it.rolle != Rohstoffprofil.Rolle.GENANNT }?.let { S.abhRohQuelle(it.quelle.name) }
     val teile = t?.let {
@@ -461,8 +461,8 @@ private fun Rohstoffzeile(z: Zeile, index: Einflussverzeichnis.Index, namen: Map
     }.orEmpty()
     val herkunftUnten = teile.isNotEmpty() && t?.quelle != Rohstoffprofil.Quelle.SEC && !(t?.firmenbezogen == false && t.verwendung != null)
     val zuordnung = (if (teile.isEmpty()) listOfNotNull(herkunft) else teile).joinToString(PUNKT) { fest(it) }.ifEmpty { null }
-    // [0.77] Ist der Rohstoff ein eigenes Erzeugnis oder nur in der Beschreibung genannt, steht kein Foerderland als Klumpen
-    // daneben; aufgeklappt bleiben die Foerderlaender zu sehen
+    // [0.77] If the commodity is an own product or only mentioned in the description, no producer country is shown next to it
+    // as a cluster; expanded, the producer countries remain visible
     val selbst = t != null && !t.einsatz
     KartenZeile(
         label = name,
@@ -488,7 +488,7 @@ private fun Rohstoffzeile(z: Zeile, index: Einflussverzeichnis.Index, namen: Map
                     MengenZeile(S.abhRohFoerderland, S.abhRohMenge, S.abhRohAnteil, if (auf.weltWert != null) S.abhRohWertKopf else null),
                     auf.zeilen.map { MengenZeile(it.land?.let { c -> landKurz(landName(namen, c)) } ?: S.abhRohUebrige, mengeText(it.menge, auf.einheit), prozentText(it.anteil), it.wert?.let { w -> Fmt.dollarKompakt(w) }) },
                 )
-                // Kapazitaet der Bergwerke des Unternehmens bei diesem Rohstoff, gesamt und je Land
+                // Capacity of the company's mines for this commodity, total and per country
                 r?.let { Rohstoffmengen.kapazitaet(it, z.anlage) }?.let { kap ->
                     DetailZeile(S.abhRohKapazitaet(kap.jahr), mengeText(kap.gesamt, kap.einheit))
                     if (kap.luecken) DetailZeile(S.abhRohAnlagen, S.abhRohAnlagenWert(kap.verwertbar, kap.anlagen))
@@ -508,7 +508,7 @@ private fun Rohstoffzeile(z: Zeile, index: Einflussverzeichnis.Index, namen: Map
     )
 }
 
-// [0.77] Gebiet, auf das eine Branchenverbindung beschraenkt ist (EU oder ein Land); null: ueberall
+// [0.77] Area to which an industry link is restricted (EU or one country); null: everywhere
 private fun gebietText(im: Set<String>?, namen: Map<String, Pair<String, String>>): String? = when {
     im == null -> null
     im == Einflussverzeichnis.EU -> "EU"
@@ -516,11 +516,11 @@ private fun gebietText(im: Set<String>?, namen: Map<String, Pair<String, String>
     else -> null
 }
 
-// [0.77] Beleg ohne den Namen der Datenquelle am Ende
+// [0.77] Evidence without the name of the data source at the end
 private fun belegOhneQuelle(beleg: String): String = beleg.replace(Regex(",? (IWF|IMF) PortWatch$"), "")
 
-// [0.77] Absaetze unter dem Namen einer Einflussgroesse: der Weg, ueber den sie diese Firma trifft (mit Richtung, wo sie belegt
-// ist), bei Programmen zuerst, was das Programm regelt
+// [0.77] Paragraphs under the name of an influencing factor: the route by which it affects this company (with direction, where it is
+// evidenced), for programmes first what the programme regulates
 private fun wegAbsaetze(z: Zeile, g: Einflussverzeichnis.Groesse?, kette: String?, namen: Map<String, Pair<String, String>>): List<String> {
     val w = z.weg
     val programm = g?.typ == Einflussverzeichnis.Typ.PROGRAMM
@@ -537,8 +537,8 @@ private fun wegAbsaetze(z: Zeile, g: Einflussverzeichnis.Groesse?, kette: String
     return listOfNotNull(if (programm) kette else null, zeile)
 }
 
-// Eine Einflussgroesse: Name und Wirkung auf die Firma (stuetzt, belastet), darunter der Weg und, wo Zahlen vorliegen, die
-// Staerke: am Kurs der Firma gemessen, sonst fuer die Route oder das Gebiet (so benannt); aufgeklappt, was die Groesse ist
+// An influencing factor: name and effect on the company (supports, burdens), below it the route and, where figures exist, the
+// strength: measured on the company's price, otherwise for the route or area (named that way); expanded, what the factor is
 @Composable
 private fun Groessenzeile(z: Zeile, index: Einflussverzeichnis.Index, namen: Map<String, Pair<String, String>>) {
     val g = index.groessen[z.schluessel]
@@ -546,7 +546,7 @@ private fun Groessenzeile(z: Zeile, index: Einflussverzeichnis.Index, namen: Map
     val kette = g?.kette(istDeutsch())?.takeIf { it.isNotBlank() }
     val messung = z.messung?.let { S.abhMessung(S.abhFaktor(it.faktor.name) + " " + aussageText(it.aussage, it.wert)) }
     val absaetze = wegAbsaetze(z, g, kette, namen)
-    // Der Weg und die Messung stehen aufgeklappt; unter dem Namen bleibt nur eine kurze Zeile
+    // Route and measurement are shown expanded; under the name only a short line remains
     val keteOffen = kette?.takeIf { g?.typ != Einflussverzeichnis.Typ.PROGRAMM }
     val weg: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? =
         if (absaetze.isEmpty() && keteOffen == null) null else { { absaetze.forEach { DetailText(it) }; keteOffen?.let { DetailText(it) } } }

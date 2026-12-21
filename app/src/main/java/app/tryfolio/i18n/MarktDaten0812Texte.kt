@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 08.12.2026 (Daten und Werkzeuge): Kursreaktion nach Zahlen, Kursziel-Verlauf, Szenarien, Trendregime, Fehlerarten,
-// relative Zeit, IPO-Filter, zuletzt genutzte Werkzeuge. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of 08.12.2026 (data and tools): price reaction after results, price target history, scenarios, trend regime, error types,
+// relative time, IPO filter, recently used tools. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object MarktDaten0812Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,20 +17,20 @@ internal object MarktDaten0812Texte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Kursreaktion nach Zahlen
+        // Price reaction after results
         "kz.tag7" to "Nach 7 Tagen",
         "kz.tag30" to "Nach 30 Tagen",
         "kz.luecke" to "Eröffnungslücke",
         "kz.umsatz" to "Umsatz gegen Vorjahresquartal",
         "kz.info" to "Alle Werte gegen den letzten Schluss vor der Reaktion. Die Eröffnungslücke ist der Sprung vom Schluss zur Eröffnung am Reaktionstag. 7 und 30 Tage zählen ab dem Reaktionstag.",
-        // Kursziel-Verlauf und Haeuser
+        // Price target history and research houses
         "ziel.heute" to "Mittleres Kursziel heute",
         "ziel.vor" to "Mittleres Kursziel vor {0} Monaten",
         "ziel.haeuser" to "{0} Häuser",
         "ziel.info" to "Je Haus zählt das jüngste Kursziel aus den zwölf Monaten vor dem Stichtag. Yahoo liefert nur einen begrenzten Verlauf, ältere Stichtage fehlen deshalb oft.",
         "haus.frueher" to "Frühere Urteile",
         "haus.zeile" to "{0}  {1}",
-        // Szenarien im Reverse-DCF
+        // Scenarios in the reverse DCF
         "sz.titel" to "Szenarien",
         "sz.bear" to "Bear, {0} Wachstum",
         "sz.base" to "Base, {0} Wachstum",
@@ -39,7 +39,7 @@ internal object MarktDaten0812Texte {
         "sz.hoechst" to "Höchstkurs für {0} Rendite",
         "sz.info" to "Der Gewinn wächst über die Laufzeit mit dem Wachstum des Falls, danach gilt das gewählte Ziel-KGV. Base nimmt die Erwartung der Analysten, ohne sie das bisherige Wachstum. Bear und Bull liegen eine Standardabweichung der bisherigen Jahreswachstumsraten ({0} Punkte) darunter und darüber. Die Kursrendite zählt ohne Dividenden, der Höchstkurs rechnet sie mit.",
         "sz.recht" to "Keine Anlageberatung.",
-        // Trendregime
+        // Trend regime
         "tr.titel" to "Trendregime",
         "tr.STARK_AUF" to "Starker Aufwärtstrend",
         "tr.AUF" to "Aufwärtstrend",
@@ -49,7 +49,7 @@ internal object MarktDaten0812Texte {
         "tr.AB" to "Abwärtstrend",
         "tr.STARK_AB" to "Starker Abwärtstrend",
         "tr.info" to "Lage des Kurses zu den Durchschnitten der letzten 20, 50 und 200 Tage und zur Lage von 50 zu 200 Tagen. Das beschreibt die Lage und sagt nichts voraus.",
-        // Fehlerarten und Alter der Daten
+        // Error types and age of the data
         "fe.pausiert" to "Die Quelle pausiert kurz, weil zu viele Abrufe liefen. Es geht automatisch weiter.",
         "rel.gerade" to "gerade eben",
         "rel.min" to "vor {0} Min.",
@@ -57,7 +57,7 @@ internal object MarktDaten0812Texte {
         "rel.gestern" to "gestern",
         "rel.tage" to "vor {0} Tagen",
         "rel.zwischen" to "Zwischengespeichert, Stand {0}. Wiederholt automatisch.",
-        // IPO-Filter
+        // IPO filter
         "ipo.alle" to "Alle",
         "ipo.g100" to "ab 100 Mio. $",
         "ipo.g500" to "ab 500 Mio. $",
@@ -65,19 +65,19 @@ internal object MarktDaten0812Texte {
         "ipo.ohneSpac" to "Ohne SPAC",
         "ipo.nurSpac" to "Nur SPAC",
         "ipo.leer" to "Keine Börsengänge für diese Auswahl.",
-        // Sektoren unter Märkte
+        // Sectors under Märkte
         "sek.titel" to "Sektoren",
-        // Sortierung im Sektor der Heatmap
+        // Sorting within the sector of the heatmap
         "hm.boersenwert" to "Börsenwert",
         "hm.gewinner" to "Gewinner",
         "hm.verlierer" to "Verlierer",
         "hm.beitrag" to "Beitrag",
         "hm.info" to "Beitrag ist die Bewegung mal Anteil am Börsenwert des Sektors, also wer den Sektor am stärksten bewegt.",
         "hm.leer" to "Keine Werte in dieser Sortierung.",
-        // Quartalskalender
+        // Quarterly calendar
         "qz.merkliste" to "Merkliste",
         "qz.keineAuswahl" to "Keine Termine dieser Auswahl unter {0} Terminen.",
-        // Entdecken in der leeren Suche
+        // Discover in the empty search
         "ent.titel" to "Entdecken",
         "ent.chips" to "Chips und KI",
         "ent.dividende" to "Dividendenklassiker",

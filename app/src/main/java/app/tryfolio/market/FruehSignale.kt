@@ -15,9 +15,9 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Abrufe der fruehen Signale (seit 5.92). Je Quelle ein eigener Zwischenspeicher, damit die Seite von Oel nur die
-// EIA laedt und die einer Fluglinie nur die TSA. Die Daten erscheinen woechentlich (Drought Monitor, EIA,
-// Erstantraege) oder taeglich (TSA, AGSI); zwoelf Stunden reichen. Was nicht antwortet, behaelt den letzten Stand.
+// Fetches of the early signals (since 5.92). A separate cache per source, so that the oil page loads only the
+// EIA and that of an airline only the TSA. The data appears weekly (Drought Monitor, EIA,
+// initial claims) or daily (TSA, AGSI); twelve hours are enough. Whatever does not answer keeps the last state.
 class FruehSignale(private val api: MarketApi) {
 
     private class Speicher<T>(val dauer: Long) {
@@ -31,7 +31,7 @@ class FruehSignale(private val api: MarketApi) {
     private val gasEu = Speicher<Signal?>(6 * 3_600_000L)
     @Volatile private var gasEuSchluessel = ""
 
-    // Gespeicherten Stand nehmen, solange er frisch ist; sonst laden. Ein leeres Ergebnis behaelt den letzten Stand.
+    // Take the stored state as long as it is fresh; otherwise load. An empty result keeps the last state.
     private suspend fun <T> holen(s: Speicher<T>, neu: Boolean, leer: (T) -> Boolean, laden: suspend () -> T): T? = s.sperre.withLock {
         val now = System.currentTimeMillis()
         s.stand?.takeIf { !neu && now - it.first < s.dauer }?.let { return@withLock it.second }
@@ -41,7 +41,7 @@ class FruehSignale(private val api: MarketApi) {
 
     private fun heute() = LocalDate.now(ZoneOffset.UTC)
 
-    // Signale zu den Schluesseln aus Fruehindikatoren; GAS_EU nur mit Schluessel fuer AGSI+.
+    // Signals for the keys from Fruehindikatoren; GAS_EU only with a key for AGSI+.
     suspend fun signale(schluessel: Collection<String>, agsiSchluessel: String, neu: Boolean = false): Map<String, Signal> = coroutineScope {
         val teile = ArrayList<kotlinx.coroutines.Deferred<Map<String, Signal>>>()
         if (schluessel.any { it in Fruehindikatoren.EIA }) teile += async { eiaLager(neu).orEmpty().filterKeys { it in schluessel } }
@@ -52,10 +52,10 @@ class FruehSignale(private val api: MarketApi) {
         teile.awaitAll().fold(emptyMap()) { a, b -> a + b }
     }
 
-    // Lagerreihen der letzten Abfrage, fuer „Im Preis?“.
+    // Storage series of the last query, for „Im Preis?“.
     private val eiaReihen = java.util.concurrent.ConcurrentHashMap<String, List<Pair<Long, Double>>>()
 
-    // Lager der EIA aus den Excel-Dateien der Wochenreihen (ohne Schluessel), alle sechs gleichzeitig.
+    // EIA storage from the Excel files of the weekly series (without a key), all six at the same time.
     private suspend fun eiaLager(neu: Boolean): Map<String, Signal>? = holen(eia, neu, { it.size < 2 }) {
         coroutineScope {
             Fruehindikatoren.EIA.map { (k, id) ->
@@ -71,8 +71,8 @@ class FruehSignale(private val api: MarketApi) {
         }
     }
 
-    // Erstantraege ueber FRED, zwei Jahre, mit der offenen Kennung der App.
-    // FRED verbietet das Zwischenspeichern: kein Speicher, nur gleichzeitige Anfragen teilen sich den Abruf.
+    // Initial claims via FRED, two years, with the app's public identifier.
+    // FRED forbids caching: no storage, only simultaneous requests share the fetch.
     private suspend fun erstantraege(neu: Boolean): Signal? = runCatching {
         FredAbruf.geteilt("erstantraege") {
             val a = api.anfrage(
@@ -83,7 +83,7 @@ class FruehSignale(private val api: MarketApi) {
         }
     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
 
-    // Fluggaeste: Seite des laufenden und des vorigen Jahres (fuer den Vergleich ueber 364 Tage).
+    // Air passengers: page of the current and the previous year (for the comparison over 364 days).
     private suspend fun fluggaeste(neu: Boolean): Signal? = holen(flug, neu, { it == null }) {
         val jahr = heute().year
         val seiten = coroutineScope {
@@ -95,15 +95,15 @@ class FruehSignale(private val api: MarketApi) {
         Fruehindikatoren.fluggaeste(tage)
     }
 
-    // Duerre: fuenf Jahre und zwei Wochen, damit dieselbe Woche jedes Vorjahres dabei ist.
+    // Drought: five years and two weeks, so that the same week of every previous year is included.
     private suspend fun duerre(neu: Boolean): Signal? = holen(duerre, neu, { it == null }) {
         val bis = heute()
         val a = api.anfrage(Fruehindikatoren.duerreAdresse(bis.minusYears(5).minusDays(14), bis), mapOf("Accept" to "text/csv"))
         a.takeIf { it.ok }?.text?.let { Fruehindikatoren.lager(Fruehindikatoren.DUERRE, Fruehindikatoren.duerreLesen(it), punkte = true, nurHoch = true) }
     }
 
-    // Gasspeicher der EU: die letzten 30 Gastage und derselbe Tag in den fuenf Vorjahren, mit dem eigenen Schluessel
-    // im Kopf x-key. Ein neuer Schluessel laedt neu.
+    // EU gas storage: the last 30 gas days and the same day in the five previous years, with one's own key
+    // in the header x-key. A new key loads anew.
     private suspend fun gasEu(schluessel: String, neu: Boolean): Signal? = holen(gasEu, neu || schluessel != gasEuSchluessel, { it == null }) {
         gasEuSchluessel = schluessel
         val kopf = mapOf("x-key" to schluessel)
@@ -118,10 +118,10 @@ class FruehSignale(private val api: MarketApi) {
         Fruehindikatoren.gasEu((jetzt + frueher).distinctBy { it.first }.sortedBy { it.first })
     }
 
-    // ------------------------------------------------------------ Im Preis (5.92)
+    // ------------------------------------------------------------ Priced in (5.92)
 
-    // Futures-Tabellen der EIA je Datei und Blatt. Die Reihen enden im April 2024 und aendern sich nicht mehr: eine
-    // Woche zwischengespeichert. Einordnungen mit heutigen Kursen zwoelf Stunden.
+    // EIA futures tables per file and sheet. The series end in April 2024 and no longer change: cached for one
+    // week. Classifications with today's prices for twelve hours.
     private val terminTabellen = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Pair<Long, DoubleArray>>>>()
     private val terminSperre = Mutex()
     private val imPreisSpeicher = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Fruehindikatoren.ImPreis>>()
@@ -143,7 +143,7 @@ class FruehSignale(private val api: MarketApi) {
         }
     }
 
-    // Eine Reihe ueber laden, zwoelf Stunden zwischengespeichert; leer behaelt den letzten Stand.
+    // Load a series via laden, cached for twelve hours; empty keeps the last state.
     private suspend fun reihe(name: String, laden: suspend () -> List<Pair<Long, Double>>): List<Pair<Long, Double>> =
         reihenSperren.getOrPut(name) { Mutex() }.withLock {
             val jetzt = System.currentTimeMillis()
@@ -153,14 +153,14 @@ class FruehSignale(private val api: MarketApi) {
             r.ifEmpty { reihenSpeicher[name]?.second.orEmpty() }
         }
 
-    // Wochenschluesse bei Yahoo seit von (Tag seit 1970, Schluss).
+    // Weekly closes at Yahoo since von (day since 1970, close).
     private suspend fun wochen(symbol: String, von: LocalDate): List<Pair<Long, Double>> = reihe("y:$symbol") {
         val s = api.candlesBetween(symbol, von.toEpochDay() * 86_400L, System.currentTimeMillis() / 1000 + 86_400L, "1wk")
         s.candles.filter { it.close.isFinite() && it.close > 0 }.map { Math.floorDiv(it.t, 86_400_000L) to it.close }
     }
 
-    // Reihe von FRED; wie bei den Erstantraegen mit der offenen Kennung der App.
-    // FRED verbietet das Zwischenspeichern: kein Speicher (Entdopplung gleichzeitiger Anfragen in FredAbruf).
+    // Series from FRED; as with the initial claims with the app's public identifier.
+    // FRED forbids caching: no storage (deduplication of simultaneous requests in FredAbruf).
     private suspend fun fredReihe(id: String, von: LocalDate): List<Pair<Long, Double>> = runCatching {
         FredAbruf.geteilt("fred:$id:$von") {
             val a = api.anfrage(
@@ -170,8 +170,8 @@ class FruehSignale(private val api: MarketApi) {
         }
     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
 
-    // Einordnung „Im Preis?“ zu den gefragten Signalen. getreide: Kuerzel bei Yahoo fuer die Duerre (Mais, Weizen
-    // oder Soja), ohne Angabe Mais. Was nicht geht, fehlt in der Karte.
+    // Classification „Im Preis?“ for the requested signals. getreide: ticker at Yahoo for the drought (corn, wheat
+    // or soybeans), without a value corn. What does not work is missing from the card.
     suspend fun imPreis(schluessel: Collection<String>, agsiSchluessel: String, getreide: String? = null, neu: Boolean = false): Map<String, Fruehindikatoren.ImPreis> = coroutineScope {
         val korn = Fruehindikatoren.getreide(getreide)
         schluessel.distinct().map { k ->
@@ -197,11 +197,11 @@ class FruehSignale(private val api: MarketApi) {
         }.awaitAll().mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
     }
 
-    // Einordnungen, die eine FRED-Reihe enthalten, werden nicht gespeichert (Bedingungen von FRED)
+    // Classifications that contain a FRED series are not stored (FRED's terms)
     private fun fredAbhaengig(k: String): Boolean =
         k == Fruehindikatoren.ERSTANTRAEGE || (k in Fruehindikatoren.ERSATZ_MARKT && k != Ersatzquellen.LIEFERKETTEN)
 
-    // Lager gegen die Terminkurve: Lagerreihe der EIA, Futures-Tabelle der EIA, heutige Kontrakte bei Yahoo.
+    // Storage against the forward curve: EIA storage series, EIA futures table, today's contracts at Yahoo.
     private suspend fun lagerImPreis(k: String, neu: Boolean): Fruehindikatoren.ImPreis? {
         val t = Fruehindikatoren.TERMIN[k] ?: return null
         if (eiaReihen[k] == null || neu) eiaLager(neu)
@@ -213,7 +213,7 @@ class FruehSignale(private val api: MarketApi) {
         return withContext(Dispatchers.Default) { Fruehindikatoren.imPreisLager(k, lager, tab, kurve, h.toEpochDay()) }
     }
 
-    // Duerre gegen den Getreidepreis (Abstand zum Jahresschnitt), beide seit 2000.
+    // Drought against the grain price (distance to the annual average), both since 2000.
     private suspend fun duerreImPreis(korn: String): Fruehindikatoren.ImPreis? {
         val von = LocalDate.of(2000, 1, 1)
         val duerre = reihe("duerre") {
@@ -228,8 +228,8 @@ class FruehSignale(private val api: MarketApi) {
         }
     }
 
-    // Ersatzquellen gegen ihre Branche (5.94): der GSCPI als Stand, Fracht und Chipproduktion gegen den
-    // Vorjahresmonat; Transport- bzw. Chipwerte gegen den S&P 500 ueber ein Jahr.
+    // Fallback sources against their sector (5.94): the GSCPI as a level, freight and chip production against the
+    // same month of the previous year; transport or chip stocks against the S&P 500 over one year.
     private suspend fun ersatzImPreis(k: String): Fruehindikatoren.ImPreis? {
         val markt = Fruehindikatoren.ERSATZ_MARKT[k] ?: return null
         val x = if (k == Ersatzquellen.LIEFERKETTEN) {
@@ -252,7 +252,7 @@ class FruehSignale(private val api: MarketApi) {
         }
     }
 
-    // Fluggaeste gegen Airline-Aktien: TSA-Seiten ab dem Jahr vor FLUG_AB, JETS gegen SPY ueber ein Jahr.
+    // Air passengers against airline stocks: TSA pages from the year before FLUG_AB, JETS against SPY over one year.
     private suspend fun flugImPreis(): Fruehindikatoren.ImPreis? {
         val jahr = heute().year
         val tage = reihe("tsa") {
@@ -273,8 +273,8 @@ class FruehSignale(private val api: MarketApi) {
         }
     }
 
-    // Erstantraege gegen die zweijaehrige Rendite (Abstand zum Jahreshoch), dazu zyklische gegen defensive Aktien
-    // ueber ein halbes Jahr.
+    // Initial claims against the two-year yield (distance to the yearly high), plus cyclical against defensive stocks
+    // over half a year.
     private suspend fun antraegeImPreis(): Fruehindikatoren.ImPreis? {
         val antraege = fredReihe("ICSA", LocalDate.of(1967, 1, 1))
         val zins = fredReihe(Fruehindikatoren.ZWEI_JAHRE, LocalDate.of(1976, 1, 1))
@@ -290,7 +290,7 @@ class FruehSignale(private val api: MarketApi) {
         }
     }
 
-    // EU-Gasspeicher gegen den TTF-Preis (Abstand zum Jahresschnitt), Speicher seit 2016 in Seiten zu 300 Tagen.
+    // EU gas storage against the TTF price (distance to the annual average), storage since 2016 in pages of 300 days.
     private suspend fun gasEuImPreis(schluessel: String): Fruehindikatoren.ImPreis? {
         val von = LocalDate.of(2016, 1, 1)
         val bis = heute()
@@ -310,7 +310,7 @@ class FruehSignale(private val api: MarketApi) {
         val preis = wochen(Fruehindikatoren.TTF, von)
         if (speicher.isEmpty() || preis.isEmpty()) return null
         return withContext(Dispatchers.Default) {
-            // Taeglicher Speicherstand, fuer die Schaetzung jeder siebte Tag rueckwaerts vom letzten
+            // Daily storage level, for the estimate every seventh day backwards from the last one
             val woechentlich = speicher.filterIndexed { i, _ -> (speicher.size - 1 - i) % 7 == 0 }
             Fruehindikatoren.einordnungAusReihen(Eingepreist.abweichungen(woechentlich, punkte = true), Eingepreist.gegenSchnitt(preis), -1, saison = true)
                 ?.let { Fruehindikatoren.ImPreis(Fruehindikatoren.GAS_EU, Fruehindikatoren.Mass.PREIS, it, markt = Fruehindikatoren.TTF) }

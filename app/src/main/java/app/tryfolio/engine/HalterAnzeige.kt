@@ -3,12 +3,12 @@ package app.tryfolio.engine
 import kotlin.math.abs
 import kotlin.math.pow
 
-// Rechnungen fuer die Anzeige der Halterkarte (5.96): Anteile unter der kleinsten Nachkommastelle, auf null
-// gerundete Veraenderungen und die Groesse der Namensliste. Reine Funktionen, damit die Anzeige leicht zu testen ist.
+// Calculations for the display of the holders card (5.96): shares below the smallest decimal place, changes rounded
+// to zero and the size of the name list. Pure functions so that the display is easy to test.
 object HalterAnzeige {
 
-    // Anteil in Prozent fuer die Anzeige mit stellen Nachkommastellen. Ein Anteil ueber null, der auf null runden
-    // wuerde, wird als "unter" der kleinsten Stelle gezeigt (wert = 10^-stellen, unter = true).
+    // Share in percent for the display with stellen decimal places. A share above zero that would round to zero
+    // is shown as "below" the smallest place (wert = 10^-stellen, unter = true).
     data class Anteil(val wert: Double, val unter: Boolean)
 
     fun anteil(p: Double, stellen: Int): Anteil {
@@ -16,12 +16,12 @@ object HalterAnzeige {
         return if (p > 0 && p * stufe < 0.5) Anteil(1 / stufe, true) else Anteil(p, false)
     }
 
-    // Veraenderung der Stueckzahl zum Vorquartal in Prozent: null ohne Angabe oder bei NaN/Unendlich; 0.0, wenn sie
-    // auf eine Nachkommastelle gerundet null ist (abs < 0.05), sonst der Wert.
+    // Change in the share count from the previous quarter in percent: null if not stated or for NaN/infinity; 0.0 if it
+    // is zero when rounded to one decimal place (abs < 0.05), otherwise the value.
     fun aenderung(a: Double?): Double? =
         if (a == null || !a.isFinite()) null else if (abs(a) < 0.05) 0.0 else a
 
-    // Art der Liste: KEINE ohne Eintrag, ZEHN bei zehn Eintraegen (die Quelle nennt hoechstens zehn), sonst TEIL.
+    // Type of the list: KEINE without an entry, ZEHN with ten entries (the source names at most ten), otherwise TEIL.
     enum class Liste { KEINE, TEIL, ZEHN }
 
     fun liste(gezeigt: Int): Liste = when (gezeigt) {

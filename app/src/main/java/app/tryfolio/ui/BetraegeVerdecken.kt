@@ -7,8 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
 
-// Gilt in einer Ansicht die Einstellung "Betraege verbergen"? Startseite und Steuerseite lesen sie selbst; die Ansichten
-// darunter (Werkzeuge, Verlauf, Auswertung, Statistik, Aktivitaet) bekommen sie ueber ProvideBetraegeVerdeckt.
+// Does the setting "Betraege verbergen" (hide amounts) apply in a view? Home page and tax page read it themselves; the views
+// below (tools, history, evaluation, statistics, activity) get it via ProvideBetraegeVerdeckt.
 internal val LocalBetraegeVerdeckt = compositionLocalOf { false }
 
 @Composable
@@ -17,7 +17,7 @@ internal fun ProvideBetraegeVerdeckt(state: AppState, inhalt: @Composable () -> 
     CompositionLocalProvider(LocalBetraegeVerdeckt provides settings.hideBalances, content = inhalt)
 }
 
-// Platzhalter fuer einen verborgenen Betrag, wie auf der Startseite
+// Placeholder for a hidden amount, as on the home page
 internal fun verdeckterBetrag(): String = "•••• " + Fmt.symbol
 
 @Composable
@@ -26,14 +26,14 @@ internal fun verdecktMoney(v: Double, digits: Int = 2): String = if (LocalBetrae
 @Composable
 internal fun verdecktEuro(v: Double, digits: Int = 2): String = if (LocalBetraegeVerdeckt.current) verdeckterBetrag() else Fmt.euro(v, digits)
 
-// Zeile mit Betrag (Beleg, Buchungsdetail): Werte mit Waehrungszeichen und Ziffern werden verdeckt, Stueckzahlen und Nummern bleiben
+// Row with an amount (receipt, booking detail): values with currency symbol and digits are masked, share counts and numbers remain
 internal fun betragVerdeckt(wert: String): String {
     val symbol = Fmt.symbol
     val betrag = wert.any { it.isDigit() } && (wert.contains(symbol) || wert.any { it in "€$£¥₹₩₽" })
     return if (betrag) verdeckterBetrag() else wert
 }
 
-// Untertitel einer Buchung ohne die Teile mit Betraegen (getrennt durch " · ")
+// Subtitle of a booking without the parts containing amounts (separated by " · ")
 internal fun unterzeileOhneBetraege(text: String): String =
     text.split("  ").filter { betragVerdeckt(it) == it }.joinToString("  ")
 
@@ -46,7 +46,7 @@ internal fun verdecktSignedMoney(v: Double): String = if (LocalBetraegeVerdeckt.
 @Composable
 internal fun verdecktCompactEuro(v: Double): String = if (LocalBetraegeVerdeckt.current) verdeckterBetrag() else Fmt.compactEuro(v)
 
-// Formatierer fuer Betraege in Diagrammachsen und Beschriftungen (nicht zusammensetzbar aufrufbar)
+// Formatter for amounts in chart axes and labels (cannot be called composably)
 @Composable
 internal fun verdecktEuroFormat(digits: Int = 2): (Double) -> String {
     val verdeckt = LocalBetraegeVerdeckt.current

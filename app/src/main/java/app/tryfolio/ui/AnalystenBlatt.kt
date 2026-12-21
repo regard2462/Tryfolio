@@ -51,11 +51,11 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 import kotlin.math.abs
 
-// Analysten auf der Wertpapierseite (5.92): oben unter „Chancen und Risiken“ die Empfehlung mit Kursziel, ein Tipp
-// oeffnet das Blatt mit Verteilung, einzelnen Haeusern, ihrer Trefferbilanz und der bereinigten Einschaetzung.
+// Analysts on the security page (5.92): at the top under „Chancen und Risiken“ the recommendation with price target, a tap
+// opens the sheet with distribution, individual firms, their track record and the adjusted assessment.
 
-// Karte mit Empfehlung, Zahl der Einschaetzungen und Kursziel. Das Kursziel steht in der Waehrung der Seite (wie Kurs und
-// Bewertungsmodelle), die Originalwaehrung zeigt das Blatt. Ein Tipp auf die Karte oeffnet das Blatt.
+// Card with recommendation, number of assessments and price target. The price target is in the page's currency (like price and
+// valuation models), the sheet shows the original currency. A tap on the card opens the sheet.
 @Composable
 internal fun AnalystenKarte(p: MarketApi.Profile, quote: Quote?, seite: SeitenWaehrung, onClick: () -> Unit) {
     val zielWaehrung = quote?.nativeCurrency ?: ""
@@ -65,7 +65,7 @@ internal fun AnalystenKarte(p: MarketApi.Profile, quote: Quote?, seite: SeitenWa
     ) {
         Text(S.analysts, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
-        // Unter drei Einschaetzungen keine „klare“ Empfehlung: die Stufe wird einfach genannt
+        // Under three assessments no „klare“ recommendation: the level is simply named
         val stufeRichtung = AnalystenAnzeige.richtung(p.recommendation)
         val wenige = AnalystenAnzeige.form(p.analystCount) == AnalystenAnzeige.Form.WENIGE && stufeRichtung != null
         Text(
@@ -74,8 +74,8 @@ internal fun AnalystenKarte(p: MarketApi.Profile, quote: Quote?, seite: SeitenWa
             style = MaterialTheme.typography.titleMedium,
             lineHeight = 26.sp,
         )
-        // Zeile 2: Zahl der Einschaetzungen und Kursziel, normal und grau; passt sie nicht, bricht sie an der Trennstelle um
-        // Zahl und kurze Einheit (Prozent, Waehrung) bleiben zusammen (geschuetzte Leerzeichen); Woerter duerfen umbrechen
+        // Line 2: number of assessments and price target, normal and grey; if it does not fit, it wraps at the separator
+        // Number and short unit (percent, currency) stay together (non-breaking spaces); words may wrap
         val zahl = if (p.analystCount > 0) Runde2Texte.t(if (p.analystCount == 1) "an.zahl1" else "an.zahl", p.analystCount.toString()) else null
         val zielText = if (p.targetPrice > 0) AnalystenKarteText.zusammenhalten(Runde2Texte.t("an.zielkurz", seite.preis(p.targetPrice, zielWaehrung))) else null
         val teile = listOfNotNull(zahl, zielText)
@@ -86,18 +86,18 @@ internal fun AnalystenKarte(p: MarketApi.Profile, quote: Quote?, seite: SeitenWa
         val nativePrice = quote?.nativePrice ?: 0.0
         if (p.targetPrice > 0 && nativePrice > 0) {
             Spacer(Modifier.height(4.dp))
-            // Immer dieselbe Basis wie im Vergleich und im Bericht: Abstand des Ziels zum Kurs, beide in der Handelswaehrung,
-            // in Prozent des Kurses
+            // Always the same basis as in the comparison and in the report: distance of the target to the price, both in the trading currency,
+            // in percent of the price
             val potential = AnalystenKarteText.abstandProzent(p.targetPrice, nativePrice)
             val richtung = if (abs(potential) < 0.05) 0 else if (potential > 0) 1 else -1
             AbstandZeile(if (richtung == 0) 0.0 else potential, AnalystenKarteText.zusammenhalten(S.toTargetLage(Fmt.pct(abs(potential), 1), richtung)))
         }
-        // Datenanbieter, Zahl der Analysten und Stand stehen im Analystenblatt, nicht noch einmal auf der Karte
+        // Data provider, number of analysts and date are in the analyst sheet, not again on the card
     }
 }
 
-// Abstand zum Kursziel: Dreieck und Text wie ChangeValue, der Text darf aber umbrechen („bis zum Kursziel“ in die naechste Zeile),
-// statt abgeschnitten zu werden. Die Zahl mit Einheit bleibt zusammen.
+// Distance to the price target: triangle and text like ChangeValue, but the text may wrap („bis zum Kursziel“ into the next line)
+// instead of being cut off. The number with unit stays together.
 @Composable
 private fun AbstandZeile(change: Double, text: String) {
     val tint = LocalSignal.current.forChange(change)
@@ -112,8 +112,8 @@ private fun AbstandZeile(change: Double, text: String) {
     }
 }
 
-// Teile einer Zeile mit „·“ dazwischen. Passt die Zeile nicht, steht jeder Teil ganz in einer eigenen Zeile und das „·“ entfaellt,
-// damit weder ein Wert zerrissen wird noch ein „·“ am Zeilenende oder -anfang steht.
+// Parts of a line with „·“ in between. If the line does not fit, each part is entirely on its own line and the „·“ is omitted,
+// so that neither a value is torn apart nor a „·“ stands at the end or start of a line.
 @Composable
 private fun PunktGetrennt(teile: List<String>, style: androidx.compose.ui.text.TextStyle, color: Color) {
     if (teile.size < 2) { Text(teile.first(), style = style, color = color, lineHeight = 26.sp); return }
@@ -143,16 +143,16 @@ private fun PunktGetrennt(teile: List<String>, style: androidx.compose.ui.text.T
     }
 }
 
-// Zeile mit Datenanbieter, Zahl und Stand zu Analystenwerten Dritter.
+// Row with data provider, figure and date for third-party analyst values.
 private fun analystenQuelle(anzahl: Int, haeuser: Boolean, stand: Long): String =
     app.tryfolio.engine.AnalystenNennung.zeile(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, anzahl, haeuser, stand) { Fmt.date(it) }
 
-// Farben der fuenf Stufen von stark kaufen (+2) bis stark verkaufen (-2).
+// Colours of the five levels from strong buy (+2) to strong sell (-2).
 @Composable
 private fun stufenFarbe(s: Int): Color {
     val signal = LocalSignal.current
     return when (s) {
-        // Klarere Farben: kraeftiges Gruen und helleres Gruen, Halten in Gelb (nicht Grau), helleres Rot und kraeftiges Rot
+        // Clearer colours: strong green and lighter green, hold in yellow (not grey), lighter red and strong red
         2 -> signal.up
         1 -> androidx.compose.ui.graphics.lerp(signal.up, Color.White, 0.4f)
         0 -> signal.warn
@@ -161,18 +161,18 @@ private fun stufenFarbe(s: Int): Color {
     }
 }
 
-// Blatt mit allen Einzelheiten zu den Analysten.
+// Sheet with all details on the analysts.
 @Composable
 internal fun AnalystenBlatt(
     state: AppState, symbol: String, name: String, profile: MarketApi.Profile?, seite: SeitenWaehrung,
-    // Routen fuer den Uebungsvorschlag unter „Im Preis?“ (5.92), ohne keiner
+    // Routes for the practice suggestion under „Im Preis?“ (5.92), without none
     oeffnen: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var daten by remember(symbol) { mutableStateOf<AnalystenDaten?>(null) }
     var geladen by remember(symbol) { mutableStateOf(false) }
     LaunchedEffect(symbol) { daten = runCatching { state.analystenDaten(symbol, profile?.country) }.getOrNull(); geladen = true }
-    // Groesste Halter und Kurs am Meldestichtag (5.94): halten die Haeuser die Aktie selbst?
+    // Largest holders and price on the reporting date (5.94): do the firms hold the stock themselves?
     var halter by remember(symbol) { mutableStateOf<Halter.Daten?>(null) }
     var seitStichtag by remember(symbol) { mutableStateOf<Map<Long, Double>>(emptyMap()) }
     LaunchedEffect(symbol) {
@@ -186,7 +186,7 @@ internal fun AnalystenBlatt(
     }
     val quotes by state.quotes.collectAsStateWithLifecycle()
     val rangliste = haeuserliste().second
-    // [0.88] Haeuser, die gegen ihre eigene Empfehlung gehandelt haben (13F): eine Zeile unter dem Haus
+    // [0.88] Firms that traded against their own recommendation (13F): one line under the firm
     var gegenlauf by remember(symbol) { mutableStateOf(hausGegenlaufGemerkt(symbol)) }
     LaunchedEffect(symbol) { gegenlauf = runCatching { state.hausGegenlauf(symbol, profile?.country) }.getOrDefault(gegenlauf) }
     DetailBlatt(S.analysts, name, onDismiss) {
@@ -210,11 +210,11 @@ internal fun AnalystenBlatt(
                 )
             }
         }
-        // Spanne der Kursziele: tiefstes, Median und hoechstes Ziel gegen den Kurs, dazu Hoch- und Abstufungen
+        // Range of price targets: lowest, median and highest target against the price, plus upgrades and downgrades
         val kursNativ = quotes[symbol]?.nativePrice ?: 0.0
         val zWaehrung = quotes[symbol]?.nativeCurrency.orEmpty()
         val spanne = profile?.let { KurszielLage.lage(kursNativ, it.targetLow, it.targetHigh, it.mehr.kurszielMedian.takeIf { m -> m > 0 } ?: it.targetPrice.takeIf { m -> m > 0 }) }
-        // Zuerst die Zahl der Signale-Zeile (30 Tage), darunter die laengere Sicht (90 Tage), beide mit derselben Zaehlung
+        // First the number of the signals line (30 days), below it the longer view (90 days), both with the same counting
         val jetzt = System.currentTimeMillis()
         val kurz = app.tryfolio.engine.Signale.stufungen(d.verlauf.urteile, jetzt)
         val lang = app.tryfolio.engine.Signale.stufungen(d.verlauf.urteile, jetzt, 90)?.takeIf { it != kurz }
@@ -232,30 +232,30 @@ internal fun AnalystenBlatt(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
-        // [0812] Mittleres Kursziel der Haeuser heute und vor 3, 6 und 12 Monaten (Haeuser mit Schreibvarianten zusammengefasst)
+        // [0812] Mean price target of the firms today and 3, 6 and 12 months ago (firms with spelling variants merged)
         KurszielVerlaufZeilen(remember(d) { app.tryfolio.engine.KurszielVerlauf.staende(d.verlauf.urteile, java.time.LocalDate.now()) }) { seite.preis(it, zWaehrung) }
-        // [0912] Mittleres Kursziel von vor etwa einem Monat aus der lokalen Ablage (wächst mit der Nutzung)
-        // Dasselbe Mittel wie die Zeile "heute" darueber (Haeuser), ohne Urteile das mittlere Ziel von Yahoo
+        // [0912] Mean price target from about one month ago from the local storage (grows with use)
+        // The same mean as the "heute" line above (firms), without verdicts the mean target from Yahoo
         val hausMittel = remember(d) { app.tryfolio.engine.KurszielVerlauf.staende(d.verlauf.urteile, java.time.LocalDate.now()).firstOrNull { it.monateZurueck == 0 }?.mittel }
         versionsRueck(state, if (hausMittel != null) "kzh:$symbol" else "kz:$symbol", hausMittel ?: profile?.targetPrice?.takeIf { it > 0 }) { seite.preis(it, zWaehrung) }?.let { r ->
             VersionsText(app.tryfolio.i18n.Versionen0912Texte.t("kursziel", app.tryfolio.i18n.Versionen0912Texte.vor(r.tage, r.text)))
         }
-        // [0.83] Schaetzungsrevisionen (kommen aus dem Profil, auch ohne Urteile der Haeuser)
+        // [0.83] Estimate revisions (come from the profile, even without verdicts of the firms)
         RevisionenAbschnitt(profile)
-        // Im Preis? (5.92): Lauf seit der juengsten Hoch- oder Abstufung
+        // Priced in? (5.92): run since the latest upgrade or downgrade
         AnalystenImPreis(state, d, profile?.country, oeffnen)
         val b = d.bilanz
         if (b == null) {
             if (d.verlauf.urteile.isEmpty()) ToolNote(S.anNurUs)
             return@DetailBlatt
         }
-        // Bereinigte Einschaetzung: Haeuser nach Trefferquote, Alter und Herde gewichtet
+        // Adjusted assessment: firms weighted by hit rate, age and herd
         SectionHeader(S.anBereinigt)
-        // Alle Haeuser gegen gewichtet in zwei Spalten, die Werte stehen je Zeile in festen Spalten
+        // All firms against weighted in two columns, the values are in fixed columns per row
         val roh = b.roh
         val ber = b.bereinigt
         if (roh != null || ber != null) {
-            // Kaufen gruen, Halten gelb, Verkaufen rot (0.84)
+            // Buy green, hold yellow, sell red (0.84)
             val zeilen = buildList {
                 add(Triple(S.anStufeZeile, listOf(roh, ber).map { w -> if (w == null) "–" else S.anStufe(Analystenbilanz.stufeAus(w)) },
                     listOf(roh, ber).map { w -> w?.let { stufenFarbe(Analystenbilanz.stufeAus(it)) } }))
@@ -266,7 +266,7 @@ internal fun AnalystenBlatt(
             }
             SpaltenTabelle(listOf(S.anAlleHaeuser(b.aktive), S.anSpalteGewichtet), zeilen)
             PunktText(analystenQuelle(b.aktive, true, d.stand), Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-            // Die Aktienseite nennt das Mittel aller Schaetzungen, diese Tabelle das der letzten Urteile der Haeuser
+            // The stock page states the mean of all estimates, this table that of the firms' latest verdicts
             if (b.zielRoh != null && b.zielZahl > 0) {
                 val seiteZiel = profile?.takeIf { it.targetPrice > 0 && it.analystCount > 0 }
                 Text(
@@ -294,12 +294,12 @@ internal fun AnalystenBlatt(
         }
         HinweisInfo(S.anHinweis(Fmt.pct(b.herdenAnteil * 100, 0)))
 
-        // Haeuser: aktuelle Haltung, Kursziel und Trefferbilanz
+        // Firms: current stance, price target and track record
         SectionHeader(S.anHaeuser)
         var alle by remember(symbol) { mutableStateOf(false) }
         val liste = if (alle) b.haeuser else b.haeuser.take(12)
         val bestaende = halter?.halter.orEmpty()
-        // [0812] Urteile je Haus (Schreibvarianten zusammengefasst), ein Tipp auf das Haus zeigt die fruehren
+        // [0812] Verdicts per firm (spelling variants merged), a tap on the firm shows the earlier ones
         val nachHaus = remember(d) { app.tryfolio.engine.KurszielVerlauf.nachHaus(d.verlauf.urteile).associate { app.tryfolio.engine.KurszielVerlauf.hausSchluessel(it.first) to it.second } }
         liste.forEachIndexed { zi, h ->
             val e = AnalystenHalter.passend(h.name, bestaende)
@@ -320,12 +320,12 @@ internal fun AnalystenBlatt(
     }
 }
 
-// Kleine Tabelle: Kopf mit je einer Spalte, davor die Bezeichnung der Zeile. Werte stehen einzeilig rechts in festen
-// Spalten, die Bezeichnung bricht um. Die optionalen Farben gehoeren je Zeile zu den Werten.
+// Small table: header with one column each, before it the label of the row. Values are on one line on the right in fixed
+// columns, the label wraps. The optional colours belong to the values row by row.
 @Composable
 private fun SpaltenTabelle(kopf: List<String>, zeilen: List<Triple<String, List<String>, List<Color?>>>, spalte: androidx.compose.ui.unit.Dp = 112.dp, zentriert: Boolean = false) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Zentriert (Trefferquote): Kopf und Wert stehen mittig uebereinander (0.84)
+    // Centred (hit rate): header and value are centred above each other (0.84)
     val ausrichtung = if (zentriert) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.End
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -348,7 +348,7 @@ private fun SpaltenTabelle(kopf: List<String>, zeilen: List<Triple<String, List<
     }
 }
 
-// Verteilung als ein Balken aus fuenf Teilen, darunter die Zahlen je Stufe.
+// Distribution as one bar of five parts, below it the numbers per level.
 @Composable
 private fun Verteilungsbalken(v: Analystenbilanz.Verteilung) {
     val teile = listOf(2 to v.starkKaufen, 1 to v.kaufen, 0 to v.halten, -1 to v.verkaufen, -2 to v.starkVerkaufen)
@@ -365,7 +365,7 @@ private fun Verteilungsbalken(v: Analystenbilanz.Verteilung) {
     }
 }
 
-// Ein Haus: Name, aktuelle Einstufung, Datum mit Hoch- oder Abstufung und Kursziel, Trefferbilanz.
+// One firm: name, current rating, date with upgrade or downgrade and price target, track record.
 @Composable
 private fun HausZeile(h: Analystenbilanz.Haus, seite: SeitenWaehrung, zielWaehrung: String, halt: Pair<Halter.Eintrag, Double?>? = null, rang: Haeuserliste.Haus? = null, fall: app.tryfolio.engine.HausGegenlauf.Fall? = null, frueher: List<Analystenbilanz.Urteil> = emptyList()) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -381,7 +381,7 @@ private fun HausZeile(h: Analystenbilanz.Haus, seite: SeitenWaehrung, zielWaehru
                 maxLines = 1, softWrap = false,
             )
         }
-        // Hoch- oder Abstufung beim letzten Urteil in Worten.
+        // Upgrade or downgrade at the last verdict in words.
         val zeile = buildList {
             add(Fmt.date(u.zeit))
             when (u.aktion) {
@@ -392,7 +392,7 @@ private fun HausZeile(h: Analystenbilanz.Haus, seite: SeitenWaehrung, zielWaehru
             if (h.stufe == null) add(S.anVeraltet)
         }.joinToString("  ")
         PunktText(zeile, color = grau)
-        // Trefferanteil des Hauses ueber alle Aktien der Rangliste
+        // The firm's hit share over all stocks of the ranking
         rang?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(S.hrHausLabel, style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
@@ -411,7 +411,7 @@ private fun HausZeile(h: Analystenbilanz.Haus, seite: SeitenWaehrung, zielWaehru
             color = grau,
         )
         if (h.widerspruch) Text(S.anWiderspruch, style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn)
-        // [0.88] Das Haus hat im selben oder folgenden Quartal gegen seine Empfehlung gehandelt (13F)
+        // [0.88] The firm traded against its recommendation in the same or following quarter (13F)
         fall?.let { f ->
             Text(
                 app.tryfolio.i18n.Gegenlauf0712Texte.t(
@@ -421,14 +421,14 @@ private fun HausZeile(h: Analystenbilanz.Haus, seite: SeitenWaehrung, zielWaehru
                 style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn,
             )
         }
-        // [0812] Fruehere Urteile des Hauses (neueste zuerst, ohne das letzte)
+        // [0812] Earlier verdicts of the firm (newest first, without the last one)
         if (frueherOffen) {
             Text(app.tryfolio.i18n.MarktDaten0812Texte.t("haus.frueher"), style = MaterialTheme.typography.labelMedium, color = grau, modifier = Modifier.padding(top = 6.dp))
             frueher.drop(1).take(6).forEach { f ->
                 PunktText(listOfNotNull(Fmt.date(f.zeit), Analystenbilanz.stufe(f.nach)?.let { S.anStufe(it) } ?: f.nach.ifBlank { null }, if (f.ziel > 0) S.anKursziel(seite.preis(f.ziel, zielWaehrung)) else null).joinToString("  "), color = grau)
             }
         }
-        // Eigener Bestand des Hauses laut letzter Meldung, mit Kursaenderung seit dem Stichtag (5.94)
+        // The firm's own holding according to the latest filing, with price change since the reference date (5.94)
         halt?.let { (e, seit) ->
             Text(
                 S.anHaelt(Fmt.pct(e.anteil, 2), "", Fmt.date(e.stichtag), seit?.let { Fmt.signedPct(it, 0) }),

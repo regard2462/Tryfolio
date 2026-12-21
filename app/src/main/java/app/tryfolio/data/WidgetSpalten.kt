@@ -1,39 +1,39 @@
 package app.tryfolio.data
 
-// Spalten der Widget-Zeilen (Name, Kurs, Veraenderung) und Trenner zwischen Angaben. Reine Rechnung ohne Android.
-// Namen werden nie abgeschnitten: sie brechen um, und wo die Breite fuer ein ganzes Wort nicht reicht, faellt zuerst die
-// Kursspalte weg. Werte brechen nie um und werden nie verkleinert: passt eine Angabe nicht, zeigt das Widget die kuerzere
-// Schreibweise oder die Angaben untereinander.
+// Columns of the widget rows (name, price, change) and separators between pieces of information. Pure calculation without Android.
+// Names are never cut off: they wrap, and where the width is not enough for a whole word, the price column
+// is dropped first. Values never wrap and are never shrunk: if a piece of information does not fit, the widget shows the shorter
+// notation or the pieces of information one below the other.
 object WidgetSpalten {
-    // Platz am Rand des Widgets (je 14 dp) und kleinste Breite der Veraenderungsspalte, wie in den Layouts
+    // Space at the margin of the widget (14 dp each) and minimum width of the change column, as in the layouts
     const val RAND = 28f
     const val PROZENT_MIN = 64f
     private const val ABSTAND = 8f
 
-    // Platz der Sparlinie in der Zeile: 44 dp Breite und 6 dp Abstand, wie im Layout
+    // Space of the sparkline in the row: 44 dp width and 6 dp spacing, as in the layout
     const val KURVE = 50f
     private const val SCHRIFT = 13f
     private const val TRENNER = "  "
     private val FEST: Char = 160.toChar()
 
-    // Geschuetzte Leerstelle: ein Wert wie „16.607,77 €“ bricht an ihr nie um.
+    // Non-breaking space: a value like „16.607,77 €“ never wraps at it.
     fun fest(text: String): String = text.replace(' ', FEST)
 
-    // Teile mit Trenner, aber nur zwischen Teilen mit Inhalt: nie ein loser Punkt am Anfang, Ende oder doppelt.
+    // Parts with a separator, but only between parts with content: never a loose dot at the start, end or doubled.
     fun mitTrenner(vararg teile: String, trenner: String = TRENNER): String =
         teile.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(trenner)
 
-    // Breite eines Werts in dp bei sp Schriftgroesse, mit der Schriftgroesse des Geraets (skala) vergroessert.
+    // Width of a value in dp at sp font size, enlarged by the device's font size (skala).
     private fun textB(t: String, sp: Float, skala: Float, fett: Boolean = false): Float =
         if (t.isEmpty()) 0f else WidgetKarten.textBreite(t, sp, fett) * skala
 
     private fun laengstesWort(t: String, skala: Float): Float =
         t.split(' ', FEST).maxOfOrNull { WidgetKarten.textBreite(it, SCHRIFT) * skala } ?: 0f
 
-    // Zeigt die Liste die Kursspalte? Ja, solange neben Kurs und Veraenderung noch das laengste Wort jedes Namens ganz
-    // in die Zeile passt (der Name darf in zwei Zeilen umbrechen). Eine Entscheidung fuer alle Zeilen, damit die Spalten
-    // gleich aussehen. breite null oder kleiner: unbekannt, Kursspalte bleibt.
-    // kurve: Platz, den die Sparlinie der Zeile schon belegt (KURVE oder 0).
+    // Does the list show the price column? Yes, as long as next to price and change the longest word of every name still fits
+    // completely into the row (the name may wrap to two lines). One decision for all rows, so that the columns
+    // look the same. breite zero or less: unknown, the price column stays.
+    // kurve: space already occupied by the sparkline of the row (KURVE or 0).
     fun kursSichtbar(namen: List<String>, kurse: List<String>, prozente: List<String>, breite: Int, skala: Float = 1f, kurve: Float = 0f): Boolean {
         if (breite <= 0) return true
         val s = skala.coerceIn(0.8f, 2f)
@@ -44,8 +44,8 @@ object WidgetSpalten {
         return kurs == 0f || innen - prozent - kurs - kurve >= wort
     }
 
-    // Zeigt die Liste die Sparlinie? Ja, solange neben Veraenderung (und Kurs, wenn die Spalte steht) das laengste Wort jedes
-    // Namens ganz in die Zeile passt: Namen brechen nie mitten im Wort um. breite null oder kleiner: unbekannt, die Linie bleibt.
+    // Does the list show the sparkline? Yes, as long as next to change (and price, if the column is there) the longest word of every
+    // name fits completely into the row: names never wrap in the middle of a word. breite zero or less: unknown, the line stays.
     fun kurveSichtbar(namen: List<String>, kurse: List<String>, prozente: List<String>, breite: Int, skala: Float = 1f, mitKurs: Boolean = true): Boolean {
         if (breite <= 0) return true
         val s = skala.coerceIn(0.8f, 2f)
@@ -56,8 +56,8 @@ object WidgetSpalten {
         return innen - prozent - kurs - KURVE >= wort
     }
 
-    // Der grosse Betrag: die erste Schreibweise, die in die Breite passt (zuerst mit Nachkommastellen, dann ohne), sonst die
-    // letzte. Immer mit Waehrungszeichen, ohne Umbruchstelle.
+    // The large amount: the first notation that fits into the width (first with decimal places, then without), otherwise the
+    // last. Always with currency sign, without a break point.
     fun betragWahl(kandidaten: List<String>, breite: Int, sp: Float, skala: Float = 1f): String {
         val liste = kandidaten.filter { it.isNotBlank() }
         if (liste.isEmpty()) return ""
@@ -67,8 +67,8 @@ object WidgetSpalten {
         return fest(wahl)
     }
 
-    // Aenderung unter dem Betrag: Betrag und Prozent mit Trenner in einer Zeile, wenn beides passt; sonst Betrag in der
-    // ersten und Prozent in der zweiten Zeile. Fehlt ein Teil, steht der andere allein und es gibt keinen Trenner.
+    // Change below the amount: amount and percent with separator on one line if both fit; otherwise the amount on the
+    // first and the percent on the second line. If one part is missing, the other stands alone and there is no separator.
     class Aenderung(val erste: String, val zweite: String)
 
     fun aenderung(betrag: String, prozent: String, breite: Int, skala: Float = 1f): Aenderung {

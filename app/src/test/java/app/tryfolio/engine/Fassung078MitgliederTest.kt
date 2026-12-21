@@ -15,14 +15,14 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Fassung 0.78: Finder-Rueckblick mit den damaligen Mitgliedern des S&P 500 (fja05680/sp500, MIT). Lesen der
-// Mitgliederliste, Mitglieder zum Stichtag, Umbenennungen (Kurse unter dem heutigen Kuerzel), Pruefung der Kursreihe,
-// Abdeckung je Stichtag in der Datei und der Text dazu.
+// Version 0.78: finder review with the S&P 500 members of the time (fja05680/sp500, MIT). Reading the
+// member list, members on the reference date, renames (prices under today's symbol), check of the price series,
+// coverage per reference date in the file and the text for it.
 class Fassung078MitgliederTest {
 
     private fun t(d: String) = LocalDate.parse(d).toEpochDay()
 
-    // Ausschnitt aus sp500_ticker_start_end.csv (Stand 07.09.2026) und die Spalte "Date added" aus sp500.csv.
+    // Excerpt from sp500_ticker_start_end.csv (state 07.09.2026) and the column "Date added" from sp500.csv.
     private val csv = """
         ticker,start_date,end_date
         AAPL,1996-01-02,
@@ -46,7 +46,7 @@ class Fassung078MitgliederTest {
         "AAPL" to "1982-11-30", "BRK.B" to "2010-02-16", "FISV" to "2001-04-02", "KMI" to "2012-05-25", "LIN" to "1992-07-01", "META" to "2013-12-23",
     )
 
-    // Dasselbe im Aufbau von indizes/sp500_mitglieder.json (wie tools/indizes/sp500_mitglieder.py es schreibt).
+    // The same in the structure of indizes/sp500_mitglieder.json (as tools/indizes/sp500_mitglieder.py writes it).
     private val datei: String = run {
         val a = csv.lines().drop(1).joinToString(",") { z ->
             val p = z.split(',')
@@ -56,7 +56,7 @@ class Fassung078MitgliederTest {
         """{"stand":"2026-08-18","quelle":"https://github.com/fja05680/sp500","lizenz":["MIT License"],"tage":"seit 1970-01-01","a":[$a],"seit":{$s}}"""
     }
 
-    // Aenderungen laut Wikipedia um diese Tage (Ausschnitt der Tabelle "changes").
+    // Changes per Wikipedia around these days (excerpt of the table "changes").
     private val wiki = listOf(
         Aenderung(t("2026-05-07"), "VEEV", "CTRA"),
         Aenderung(t("2021-07-21"), "MRNA", "ALXN"),
@@ -77,7 +77,7 @@ class Fassung078MitgliederTest {
         assertEquals(Abschnitt("FB", t("2013-12-23"), t("2022-06-09")), abschnitt("FB", "2013-12-23"))
         assertNull(abschnitt("META", "2022-06-09").bis)
         assertEquals(t("1992-07-01"), liste.seit["LIN"])
-        // Austrittstag zaehlt nicht mehr: FB am 08.06.2022 im Index, am 09.06.2022 META
+        // The exit day no longer counts: FB in the index on 08.06.2022, META on 09.06.2022
         assertEquals(listOf("FB"), liste.zum(t("2022-06-08")).map { it.kuerzel }.filter { it == "FB" || it == "META" })
         assertEquals(listOf("META"), liste.zum(t("2022-06-09")).map { it.kuerzel }.filter { it == "FB" || it == "META" })
         assertNull(FinderRueckblick.mitgliederLesen("""{"a":[]}"""))
@@ -86,44 +86,44 @@ class Fassung078MitgliederTest {
 
     @Test fun umbenennungenAufgeloest() {
         val y = FinderRueckblick.yahooJeAbschnitt(liste, wiki)
-        // (a) Heutige Mitglieder: Kette bis zum Aufnahmetag
+        // (a) Today's members: chain up to the day of admission
         assertEquals("META", y[abschnitt("FB", "2013-12-23")])
         assertEquals("FISV", y[abschnitt("FI", "2023-06-07")])
         assertEquals("FISV", y[abschnitt("FISV", "2001-04-02")])
-        // (b) Umbenannt und spaeter ausgeschieden: COG wurde CTRA (an dem Tag endet nur COG, beginnt nur CTRA)
+        // (b) Renamed and later removed: COG became CTRA (on that day only COG ends, only CTRA begins)
         assertEquals("CTRA", y[abschnitt("COG", "2008-06-23")])
-        // Ersetzt, nicht umbenannt: CA ging laut Wikipedia am Tag der Aufnahme von LIN; EP endet am Tag, an dem
-        // KMI und ALXN beginnen
+        // Replaced, not renamed: per Wikipedia CA left on the day LIN was admitted; EP ends on the day on which
+        // KMI and ALXN begin
         assertEquals("CA", y[abschnitt("CA", "1996-01-02")])
         assertEquals("EP", y[abschnitt("EP", "1999-10-26")])
         assertEquals("PX", y[abschnitt("PX", "1996-01-02")])
         assertEquals("BRK-B", y[abschnitt("BRK.B", "2010-02-16")])
         assertEquals("KMI", y[abschnitt("KMI", "2000-12-12")])
-        // Ohne die Gegenprobe wuerde CA faelschlich LIN zugeordnet
+        // Without the cross-check CA would be wrongly assigned to LIN
         assertEquals("LIN", FinderRueckblick.yahooJeAbschnitt(liste)[abschnitt("CA", "1996-01-02")])
     }
 
-    // Taegliche Kurse von a bis b.
+    // Daily prices from a to b.
     private fun kurse(von: String, bis: String): List<Candle> =
         (t(von)..t(bis)).map { d -> Candle(d * FinderRueckblick.TAG_MS, 10.0, 10.0, 10.0, 10.0) }
 
     @Test fun kursreiheMussZurFirmaVonDamalsPassen() {
         val stichtag = t("2012-01-31")
-        // LIN-Kurse beginnen 2018: fuer den Abschnitt von CA ab 2012 gehoeren sie zu einer anderen Firma
+        // LIN prices begin 2018: for CA's section from 2012 they belong to a different company
         assertFalse(FinderRueckblick.kurseFuer(kurse("2018-10-31", "2025-10-31"), stichtag))
         assertTrue(FinderRueckblick.kurseFuer(kurse("2008-01-02", "2025-10-31"), stichtag))
-        // Beginn bis 31 Tage nach dem ersten Stichtag gilt noch (Aufnahme kurz nach dem Boersengang)
+        // Start up to 31 days after the first reference date still counts (admission shortly after the IPO)
         assertTrue(FinderRueckblick.kurseFuer(kurse("2012-02-20", "2025-10-31"), stichtag))
         assertFalse(FinderRueckblick.kurseFuer(kurse("2012-01-02", "2012-02-01"), stichtag))
     }
 
     @Test fun mitgliederZumStichtagMitAusgeschiedenen() {
         val y = FinderRueckblick.yahooJeAbschnitt(liste, wiki)
-        // Ende Januar 2020 laut Liste: AAPL, ALXN, BRK.B, COG, FB, FISV, KMI, LIN; ALXN ohne passende Kurse
+        // End of January 2020 per the list: AAPL, ALXN, BRK.B, COG, FB, FISV, KMI, LIN; ALXN without matching prices
         val (soll, messbar) = FinderRueckblick.zumStichtag(liste, y, { it.kuerzel != "ALXN" }, t("2020-01-31"))
         assertEquals(8, soll)
         assertEquals(setOf("AAPL", "BRK-B", "CTRA", "META", "FISV", "KMI", "LIN"), messbar)
-        // Anfang 2012: EP noch Mitglied (heute ohne Kurse bei Yahoo), KMI noch nicht, COG unter CTRA
+        // Start of 2012: EP still a member (today without prices at Yahoo), KMI not yet, COG under CTRA
         val (soll2012, messbar2012) = FinderRueckblick.zumStichtag(liste, y, { true }, t("2012-01-31"))
         assertEquals(7, soll2012)
         assertEquals(setOf("AAPL", "BRK-B", "CA", "CTRA", "EP", "FISV", "PX"), messbar2012)
@@ -143,7 +143,7 @@ class Fassung078MitgliederTest {
         assertEquals(listOf("2012-01-31", "2012-02-29", "2025-10-31"), d.abdeckung.map { it.tag })
         assertEquals(350, d.abdeckung[0].gemessen)
         assertEquals(0.7, d.abdeckung[0].anteil, 1e-12)
-        // Schnitt ueber die Stichtage: (0,7 + 0,8 + 1,0) / 3
+        // Average over the reference dates: (0.7 + 0.8 + 1.0) / 3
         assertEquals(2.5 / 3, d.abdeckungSchnitt()!!, 1e-12)
         assertEquals(1.0 - 2.5 / 3, d.fehlend, 1e-12)
         assertEquals(listOf(2012, 2025), d.abdeckungJeJahr().map { it.first })
@@ -151,7 +151,7 @@ class Fassung078MitgliederTest {
         assertEquals(1.0, d.abdeckungJeJahr()[1].second, 1e-12)
         assertEquals("2026-08-18", d.mitgliederStand)
         assertEquals(d, FinderRueckblickMessung.lesen(FinderRueckblickMessung.schreiben(d)))
-        // Aeltere Datei ohne Abdeckung: kein Schnitt, die Anzeige bleibt beim alten Hinweis
+        // Older file without coverage: no average, the display keeps the old note
         val alt = FinderRueckblickMessung.lesen("""{"stand":"2026-11-12","stichtage":166,"werte":429,"fehlend":0.144}""")!!
         assertNull(alt.abdeckungSchnitt())
         assertTrue(alt.abdeckungJeJahr().isEmpty())
@@ -163,7 +163,7 @@ class Fassung078MitgliederTest {
         val voll = De.afRueckblickAbdeckung("100 %", emptyList(), true)
         assertEquals("• Gemessen je Stichtag: im Schnitt 100 % der damaligen Mitglieder.", voll)
         assertTrue(En.afRueckblickAbdeckung("86%", listOf("2012" to "71%"), false).endsWith("which flatters the result."))
-        // In den Grenzen ersetzt die Abdeckung den pauschalen Satz, Dividenden bleiben
+        // Within the limits the coverage replaces the blanket sentence, dividends stay
         val g = De.afRueckblickGrenzen(null, false, 0.01, 0.01, null, teil)
         assertTrue(g.contains(teil) && g.endsWith("• Kurse ohne Dividenden."))
         assertFalse(g.contains("Fehlende Firmen"))
@@ -174,13 +174,13 @@ class Fassung078MitgliederTest {
     @Test fun mitgelieferteListe() {
         val f = listOf("src/main/assets/indizes/sp500_mitglieder.json", "../app/src/main/assets/indizes/sp500_mitglieder.json").map { File(it) }.first { it.exists() }
         val text = f.readText(Charsets.UTF_8)
-        // MIT: Urheberzeile und Erlaubnistext liegen der Datei bei
+        // MIT: copyright line and permission text are included with the file
         assertTrue(text.contains("Copyright (c) 2019-2020 Farrell J. Aultman"))
         assertTrue(text.contains("The above copyright notice and this permission notice shall be included"))
         assertTrue("Datei zu gross: ${f.length()}", f.length() < 300_000)
         val m = FinderRueckblick.mitgliederLesen(text)!!
         assertEquals(t("1996-01-02"), m.beginn)
-        // Je Stichtag rund 500 Mitglieder
+        // About 500 members per reference date
         for (d in listOf("2001-06-29", "2012-01-31", "2020-03-31", "2025-10-31")) {
             assertTrue(d, m.zum(t(d)).size in 490..510)
         }

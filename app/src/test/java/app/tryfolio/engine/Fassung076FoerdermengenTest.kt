@@ -12,7 +12,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// [0.76] Foerdermengen aller Laender aus dem USGS Minerals Yearbook 2024, Kapazitaet der Bergwerke je Unternehmen, kleine Anteile
+// [0.76] Production volumes of all countries from the USGS Minerals Yearbook 2024, mine capacity per company, small shares
 class Fassung076FoerdermengenTest {
     private fun datei(name: String): String =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }.readText()
@@ -32,7 +32,7 @@ class Fassung076FoerdermengenTest {
             val a = Rohstoffmengen.aufschluesseln(r)!!
             assertEquals(r.id, m.laender.sumOf { it.menge } + m.rest, a.welt, 1e-6)
             assertEquals(r.id, 100.0, a.zeilen.sumOf { it.anteil }, 1e-9)
-            // Wo das Jahrbuch die Laender fuehrt, bleibt kein Rest
+            // Where the yearbook lists the countries, no remainder is left
             if (m.mengenQuelle == Rohstoffmengen.QUELLE_MYB) {
                 assertEquals(r.id, 0.0, m.rest, 0.0)
                 assertTrue(r.id, a.zeilen.none { it.land == null })
@@ -42,33 +42,33 @@ class Fassung076FoerdermengenTest {
 
     @Test(timeout = 20_000)
     fun laenderzahlUndQuelleJeRohstoff() {
-        // Kupfer: 53 statt 14 Laender, keine uebrigen Laender mehr; Lithium und Silizium bleiben USGS MCS 2026
+        // Copper: 53 instead of 14 countries, no more other countries; lithium and silicon remain USGS MCS 2026
         assertTrue(roh("KUPFER").mengen!!.laender.size >= 50)
         assertEquals(Rohstoffmengen.QUELLE_MYB, roh("KUPFER").mengen!!.mengenQuelle)
         assertEquals(Rohstoffmengen.QUELLE_MCS, roh("LITHIUM").mengen!!.mengenQuelle)
         assertEquals(Rohstoffmengen.QUELLE_MCS, roh("SILIZIUM").mengen!!.mengenQuelle)
         assertTrue(roh("GOLD").mengen!!.laender.size >= 90)
-        // Laender ohne Zeile im Jahrbuch (Vereinigte Staaten) bleiben mit dem bisherigen Wert
+        // Countries without a row in the yearbook (United States) stay with the previous value
         assertTrue(menge("KUPFER", "US") > 1_000_000.0)
         assertEquals(setOf(Rohstoffmengen.QUELLE_MYB, Rohstoffmengen.QUELLE_MCS), Rohstoffmengen.mengenQuellen(listOf(roh("KUPFER"), roh("LITHIUM"))))
     }
 
     @Test(timeout = 20_000)
     fun umrechnungAufDieBezugsgroesseDesPreises() {
-        // Phosphat: P2O5 in Gestein mit 70 % BPL (32,03 % P2O5): China 34,1 Mio. t P2O5
+        // Phosphate: P2O5 in rock with 70 % BPL (32.03 % P2O5): China 34.1 million t P2O5
         assertEquals(34_100_000.0 / 0.3203, menge("PHOSPHAT", "CN"), 34_100_000.0 / 0.3203 * 0.001)
-        // Eisenerz: Fe-Inhalt durch 0,62, Australien 591.649.946 t Fe
+        // Iron ore: Fe content divided by 0.62, Australia 591,649,946 t Fe
         assertEquals(591_649_946.0 / 0.62, menge("EISENERZ", "AU"), 1.0)
-        // Gallium und Germanium in kg, Germanium neu mit China 162 t
+        // Gallium and germanium in kg, germanium new with China 162 t
         assertEquals("kg", roh("GALLIUM").mengen!!.einheit)
         assertEquals("kg", roh("GERMANIUM").mengen!!.einheit)
         assertEquals(162_000.0, menge("GERMANIUM", "CN"), 0.5)
-        // Gold in kg: Ghana Kleinbergbau 59.090 plus Grossbetriebe 90.695
+        // Gold in kg: Ghana small-scale mining 59,090 plus large operations 90,695
         assertEquals(149_785.0, menge("GOLD", "GH"), 0.5)
-        // Silber aus Tonnen und Kilogramm, Helium in m3
+        // Silver from tonnes and kilograms, helium in m3
         assertEquals("m3", roh("HELIUM").mengen!!.einheit)
         assertEquals(64_000_000.0, menge("HELIUM", "QA"), 0.5)
-        // Kupfer: Konzentrat und Loesungsgewinnung zusammen, Erz nicht doppelt (Russland)
+        // Copper: concentrate and solvent extraction together, ore not twice (Russia)
         assertEquals(1_020_800.0, menge("KUPFER", "RU"), 0.5)
     }
 
@@ -88,11 +88,11 @@ class Fassung076FoerdermengenTest {
     @Test(timeout = 20_000)
     fun kapazitaetJeUnternehmenUndLand() {
         val bhp = index.anlagen.getValue("BHP").getValue("KUPFER")
-        // Gleiche Firma unter mehreren Kuerzeln: dieselbe Kapazitaet
+        // Same company under several tickers: the same capacity
         assertEquals(bhp.menge, index.anlagen.getValue("BHP.AX").getValue("KUPFER").menge, 0.0)
         assertEquals(2024, bhp.jahr)
         assertEquals(bhp.menge, bhp.laender.sumOf { it.menge }, 1e-6)
-        // Eigentumsanteil: BHP hat 100 % an Olympic Dam (235.000 t) und die Eigentumsanteile an Antamina, nie die vollen Werte der Gemeinschaftsbergwerke
+        // Ownership share: BHP has 100 % of Olympic Dam (235,000 t) and the ownership shares of Antamina, never the full values of the joint-venture mines
         assertTrue(bhp.laender.first { it.land == "AU" }.menge >= 235_000.0)
         assertTrue(bhp.laender.first { it.land == "PE" }.menge < 450_000.0)
         val k = Rohstoffmengen.kapazitaet(roh("KUPFER"), bhp)!!
@@ -100,7 +100,7 @@ class Fassung076FoerdermengenTest {
         assertEquals(bhp.menge, k.gesamt, 1e-6)
         assertEquals(100.0, k.zeilen.sumOf { it.anteil }, 1e-9)
         assertTrue(k.zeilen.zipWithNext().all { (a, b) -> a.menge >= b.menge })
-        // Zeile der Karte bekommt die Kapazitaet des Unternehmens
+        // Line of the card gets the company's capacity
         val zeilen = Abhaengigkeiten.karte(index, Abhaengigkeiten.Eingabe(Wertbild("BHP", "BERGBAU", "AU")), heute)
         val kupfer = zeilen.first { it.typ == Abhaengigkeiten.Zeilentyp.ROHSTOFF && it.schluessel == "KUPFER" }
         assertNotNull(kupfer.anlage)
@@ -128,13 +128,13 @@ class Fassung076FoerdermengenTest {
 
     @Test(timeout = 20_000)
     fun firmenzuordnungNurBeiEindeutigemNamen() {
-        // Eindeutig: Name des Betreibers oder Eigentuemers ist der Name im Katalog (Rechtsform ausgenommen)
+        // Unambiguous: name of the operator or owner is the name in the catalog (legal form excluded)
         for (s in listOf("BHP", "GLEN.L", "RIO.L", "AAL.L", "NEM", "FCX", "ANTO.L", "5713.T", "B")) assertTrue(s, index.anlagen.containsKey(s))
         assertTrue(index.anlagen.containsKey("BHP.AX"))
-        // Mehrdeutig oder nicht dieselbe Firma: Handelshaus-Gruppen, Banken und Versicherer als Kapitaleigner, gleichnamige Aktie
-        // einer anderen Firma (Evolution Mining nicht Evolution AB), Kazatomprom (Kapazitaet nur als Gesamtzahl aller Betriebe)
+        // Ambiguous or not the same company: trading-house groups, banks and insurers as equity holders, same-named stock
+        // of another company (Evolution Mining not Evolution AB), Kazatomprom (capacity only as a total of all operations)
         for (s in listOf("BLK", "MANTA.HE", "EVO.ST", "KAP.L", "KAP.IL", "KAZ.IL")) assertFalse(s, index.anlagen.containsKey(s))
-        // Nur Rohstoffe des Index
+        // Only commodities of the index
         assertTrue(index.anlagen.values.all { je -> je.keys.all { it in index.rohstoffe } })
     }
 
@@ -147,7 +147,7 @@ class Fassung076FoerdermengenTest {
         assertEquals("< " + Fmt.pct(0.01, 2), prozentText(0.004))
         assertEquals(Fmt.pct(0.5, 2), prozentText(0.5))
         assertEquals(Fmt.pct(12.34, 1), prozentText(12.34))
-        // In den echten Tabellen steht nirgends 0,00 %
+        // In the real tables there is no 0.00 % anywhere
         var klein = 0
         for (r in index.rohstoffe.values.filter { it.mengen != null }) {
             for (z in Rohstoffmengen.aufschluesseln(r)!!.zeilen) {
@@ -167,9 +167,9 @@ class Fassung076FoerdermengenTest {
         assertNull(k.mengen!!.mengenQuelle)
         assertEquals(setOf(Rohstoffmengen.QUELLE_MCS), Rohstoffmengen.mengenQuellen(listOf(k)))
         assertTrue(i.anlagen.isEmpty())
-        // Das Uebrige bleibt als Zeile erhalten
+        // The remainder is kept as a row
         assertNull(Rohstoffmengen.aufschluesseln(k)!!.zeilen.last().land)
-        // Kaputte oder fehlende Anlagendatei: keine Kapazitaeten, kein Absturz
+        // Broken or missing facility file: no capacities, no crash
         assertTrue(Einflussverzeichnis.aufbauen(datei(WeltDaten.EINFLUSS), alt, anlagen = "{kein json").anlagen.isEmpty())
         val zeilen = Abhaengigkeiten.karte(i, Abhaengigkeiten.Eingabe(Wertbild("BHP", "BERGBAU", "AU")), heute)
         assertTrue(zeilen.filter { it.typ == Abhaengigkeiten.Zeilentyp.ROHSTOFF }.all { it.anlage == null })

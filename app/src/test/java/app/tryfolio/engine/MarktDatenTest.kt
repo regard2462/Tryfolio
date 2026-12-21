@@ -12,24 +12,24 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Handrechnungen zu den Daten und Werkzeugen (08.12.2026): Kursreaktion 7 und 30 Tage, Szenarien, Trendregime,
-// Kursziel-Verlauf, relative Zeit, Listenauswahl. Die Erwartungswerte stehen in den Kommentaren Schritt fuer Schritt.
+// Hand calculations for the data and tools (08.12.2026): price reaction 7 and 30 days, scenarios, trend regime,
+// price target history, relative time, list selection. The expected values are in the comments step by step.
 class MarktDatenTest {
 
     private val basis = 20_000L
 
-    // Kerze am Tag basis+i um 15 Uhr UTC (gleiches Datum in New York)
+    // Candle on day basis+i at 15:00 UTC (same date in New York)
     private fun kerze(i: Int, open: Double, close: Double) =
         Candle((basis + i) * 86_400_000L + 15 * 3_600_000L, open, maxOf(open, close), minOf(open, close), close, 1_000.0)
 
-    // Tag 0: Schluss 100. Tag 1 (Reaktionstag): Eroeffnung 105, Schluss 110. Danach Schluss = 109 + Tag, also Tag 8 = 117, Tag 31 = 140.
+    // Day 0: close 100. Day 1 (reaction day): open 105, close 110. Then close = 109 + day, so day 8 = 117, day 31 = 140.
     private fun reihe(ohne: Set<Int> = emptySet(), bis: Int = 40): List<Candle> = (0..bis).filter { it !in ohne }.map { i ->
         when (i) { 0 -> kerze(0, 100.0, 100.0); 1 -> kerze(1, 105.0, 110.0); else -> kerze(i, 109.0 + i, 109.0 + i) }
     }
 
     @Test
     fun kursreaktionSiebenUndDreissigTage() {
-        // Luecke: 105 / 100 - 1 = 5 %. 7 Tage: Zieltag 8, Schluss 117, 117 / 100 - 1 = 17 %. 30 Tage: Zieltag 31, Schluss 140, 40 %.
+        // Gap: 105 / 100 - 1 = 5 %. 7 days: target day 8, close 117, 117 / 100 - 1 = 17 %. 30 days: target day 31, close 140, 40 %.
         val f = KursNachZahlen.folge(reihe(), basis + 1, basis + 40)!!
         assertEquals(5.0, f.luecke!!, 1e-9)
         assertEquals(17.0, f.tag7!!, 1e-9)
@@ -38,19 +38,19 @@ class MarktDatenTest {
 
     @Test
     fun kursreaktionZieltagAmWochenendeNimmtLetztenSchluss() {
-        // Tag 8 fehlt (kein Handel): es zaehlt Tag 7 mit Schluss 116, 116 / 100 - 1 = 16 %
+        // Day 8 is missing (no trading): day 7 with close 116 counts, 116 / 100 - 1 = 16 %
         val f = KursNachZahlen.folge(reihe(ohne = setOf(8)), basis + 1, basis + 40)!!
         assertEquals(16.0, f.tag7!!, 1e-9)
     }
 
     @Test
     fun kursreaktionNochNichtVerstrichenUndZuKurzeReihe() {
-        // Heute ist Tag 6: weder 7 noch 30 Tage sind um, nur die Luecke steht
+        // Today is day 6: neither 7 nor 30 days have passed, only the gap is there
         val frueh = KursNachZahlen.folge(reihe(), basis + 1, basis + 6)!!
         assertNull(frueh.tag7)
         assertNull(frueh.tag30)
         assertEquals(5.0, frueh.luecke!!, 1e-9)
-        // Die Kerzen enden an Tag 20: 7 Tage stehen, fuer Tag 31 fehlt der Kurs (elf Tage Abstand)
+        // The candles end at day 20: 7 days are there, for day 31 the price is missing (eleven days apart)
         val kurz = KursNachZahlen.folge(reihe(bis = 20), basis + 1, basis + 40)!!
         assertEquals(17.0, kurz.tag7!!, 1e-9)
         assertNull(kurz.tag30)
@@ -64,13 +64,13 @@ class MarktDatenTest {
 
     @Test
     fun szenarioKursfaktorUndRendite() {
-        // Kurs-KGV 20, Ziel-KGV 15, 10 Jahre, 10 % Wachstum: 1,1^10 = 2,59374; mal 15 durch 20 = 1,94531; zehnte Wurzel = 1,06880
+        // Price P/E 20, target P/E 15, 10 years, 10 % growth: 1.1^10 = 2.59374; times 15 divided by 20 = 1.94531; tenth root = 1.06880
         val e = Szenario.rechnen(20.0, 15.0, 10, 10.0, 5.0, 8.0)!!
         assertEquals(1.94531, e.base.kursFaktor, 1e-4)
         assertEquals(6.88, e.base.rendite, 0.01)
         assertEquals(5.0, e.bear.wachstum, 1e-9)
         assertEquals(15.0, e.bull.wachstum, 1e-9)
-        // Hoechstkurs fuer 8 %: 2,59374 mal 15 durch 1,08^10 (2,158925) = 18,0211; durch KGV 20 = 0,90105
+        // Maximum price for 8 %: 2.59374 times 15 divided by 1.08^10 (2.158925) = 18.0211; divided by P/E 20 = 0.90105
         assertEquals(0.90105, e.hoechstFaktor, 0.001)
         assertTrue(e.bear.rendite < e.base.rendite && e.base.rendite < e.bull.rendite)
     }
@@ -80,23 +80,23 @@ class MarktDatenTest {
         val g = ReverseDcf.wachstum(20.0, 8.0, 15.0)!!.wachstum
         val e = Szenario.rechnen(20.0, 15.0, 10, g, 3.0, 8.0)!!
         assertEquals(1.0, e.hoechstFaktor, 1e-6)
-        // Ohne Dividenden ist die Kursrendite dann genau die Wunschrendite
+        // Without dividends the price return is then exactly the desired return
         assertEquals(8.0, e.base.rendite, 1e-6)
     }
 
     @Test
     fun szenarioSpanneAusStreuungDerWachstumsraten() {
-        // Gewinne 100, 110, 99, 118,8: Raten +10, -10, +20; Mittel 6,6667; Abweichungen 3,3333 / -16,6667 / 13,3333;
-        // Quadrate 11,111 + 277,778 + 177,778 = 466,667; durch 2 = 233,333; Wurzel = 15,2753
+        // Earnings 100, 110, 99, 118.8: rates +10, -10, +20; mean 6.6667; deviations 3.3333 / -16.6667 / 13.3333;
+        // squares 11.111 + 277.778 + 177.778 = 466.667; divided by 2 = 233.333; root = 15.2753
         assertEquals(15.2753, Szenario.spanneAusStreuung(listOf(100.0, 110.0, 99.0, 118.8))!!, 1e-3)
-        // Nur zwei Raten oder ein Verlustjahr: keine Spanne, keine feste Ersatzzahl
+        // Only two rates or a loss year: no range, no fixed substitute number
         assertNull(Szenario.spanneAusStreuung(listOf(100.0, 110.0, 99.0)))
         assertNull(Szenario.spanneAusStreuung(listOf(100.0, -5.0, 99.0, 118.8)))
     }
 
     @Test
     fun trendregimeAlleSiebenStufen() {
-        // regime(kurs, 20-Tage, 50-Tage, 200-Tage)
+        // regime(price, 20-day, 50-day, 200-day)
         assertEquals(Trendregime.Regime.STARK_AUF, Trendregime.regime(110.0, 105.0, 100.0, 90.0))
         assertEquals(Trendregime.Regime.AUF, Trendregime.regime(101.0, 110.0, 100.0, 90.0))
         assertEquals(Trendregime.Regime.RUECKSETZER, Trendregime.regime(95.0, 98.0, 100.0, 90.0))
@@ -109,11 +109,11 @@ class MarktDatenTest {
 
     @Test
     fun trendregimeAusSchlusskursen() {
-        // Linear steigend 1 bis 250: Kurs 250, 20er 240,5, 50er 225,5, 200er 150,5: starker Aufwaertstrend
+        // Linearly rising 1 to 250: price 250, 20-day 240.5, 50-day 225.5, 200-day 150.5: strong uptrend
         assertEquals(Trendregime.Regime.STARK_AUF, Trendregime.aus((1..250).map { it.toDouble() }))
         assertEquals(Trendregime.Regime.STARK_AB, Trendregime.aus((250 downTo 1).map { it.toDouble() }))
-        // 1 bis 230, dann 20 Tage 150: 50er = (30 Tage mit Mittel 215,5 plus 20 mal 150) / 50 = 189,3; 200er = 141,45; Kurs 150
-        // liegt ueber dem 200er, unter dem 50er, der 50er ueber dem 200er: Ruecksetzer
+        // 1 to 230, then 20 days 150: 50-day = (30 days with mean 215.5 plus 20 times 150) / 50 = 189.3; 200-day = 141.45; price 150
+        // is above the 200-day, below the 50-day, the 50-day above the 200-day: pullback
         assertEquals(Trendregime.Regime.RUECKSETZER, Trendregime.aus((1..230).map { it.toDouble() } + List(20) { 150.0 }))
         assertNull(Trendregime.aus((1..199).map { it.toDouble() }))
     }
@@ -130,15 +130,15 @@ class MarktDatenTest {
             Urteil("morgan stanley", ms(2026, 6, 1), "Buy", "Buy", "main", 90.0),
         )
         val s = KurszielVerlauf.staende(u, LocalDate.of(2026, 12, 8))
-        // Heute: A 100 (20.11.), B 120, Morgan Stanley 150 (beide Schreibweisen ein Haus, juengstes zaehlt): (100 + 120 + 150) / 3
+        // Today: A 100 (20.11.), B 120, Morgan Stanley 150 (both spellings one firm, the latest counts): (100 + 120 + 150) / 3
         val heute = s.first { it.monateZurueck == 0 }
         assertEquals(123.3333, heute.mittel, 1e-3)
         assertEquals(3, heute.anzahl)
-        // Ende Juni: A 80 (10.5.), Morgan Stanley 90 (1.6.), B noch ohne Ziel: (80 + 90) / 2 = 85
+        // End of June: A 80 (10.5.), Morgan Stanley 90 (1.6.), B still without target: (80 + 90) / 2 = 85
         val juni = s.first { it.monateZurueck == 6 }
         assertEquals(85.0, juni.mittel, 1e-9)
         assertEquals(2, juni.anzahl)
-        // Ende Dezember 2025: kein Haus mit Ziel, kein Stand
+        // End of December 2025: no firm with a target, no state
         assertTrue(s.none { it.monateZurueck == 12 })
     }
 
@@ -189,7 +189,7 @@ class MarktDatenTest {
         val a3 = ipo("A3", "Mars Inc", 900e6, null, IpoKalender.Status.EINGEREICHT)
         val a4 = ipo("A4", "Venus Inc", 50e6, "8.00", IpoKalender.Status.ANGEKUENDIGT)
         val alle = listOf(a1, a2, a3, a4)
-        // A3 ist eingereicht ohne Preis: der Betrag ist ein Platzhalter und zaehlt nicht als Dealgroesse
+        // A3 is filed without a price: the amount is a placeholder and does not count as deal size
         assertEquals(listOf(a2), ListenAuswahl.ipos(alle, ListenAuswahl.Groesse.AB_500, ListenAuswahl.Typ.ALLE))
         assertEquals(listOf(a2, a3, a4), ListenAuswahl.ipos(alle, ListenAuswahl.Groesse.ALLE, ListenAuswahl.Typ.OHNE_SPAC))
         assertEquals(listOf(a1), ListenAuswahl.ipos(alle, ListenAuswahl.Groesse.ALLE, ListenAuswahl.Typ.NUR_SPAC))
@@ -220,7 +220,7 @@ class MarktDatenTest {
             HeatmapSortierung.Wert("C", "C", 10.0, 5.0),
             HeatmapSortierung.Wert("D", "D", 5.0, null),
         )
-        // Summe 105; Beitrag A 60 / 105 * 1 = 0,571; B 30 / 105 * -4 = -1,143; C 10 / 105 * 5 = 0,476
+        // Sum 105; contribution A 60 / 105 * 1 = 0.571; B 30 / 105 * -4 = -1.143; C 10 / 105 * 5 = 0.476
         assertEquals(listOf("A", "B", "C", "D"), HeatmapSortierung.sortieren(w, HeatmapSortierung.Art.BOERSENWERT).map { it.symbol })
         assertEquals(listOf("C", "A"), HeatmapSortierung.sortieren(w, HeatmapSortierung.Art.GEWINNER).map { it.symbol })
         assertEquals(listOf("B"), HeatmapSortierung.sortieren(w, HeatmapSortierung.Art.VERLIERER).map { it.symbol })

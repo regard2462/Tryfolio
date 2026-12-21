@@ -1,4 +1,4 @@
-"""Fotos des Fotolaufs fuer die App verkleinern: 480 Pixel breit, WebP. Aufruf: verkleinern.py <roh> <ziel>."""
+"""Shrink the photos of the photo run for the app: 480 pixels wide, WebP. Invocation: verkleinern.py <roh> <ziel>."""
 import pathlib
 import sys
 

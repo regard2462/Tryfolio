@@ -2,8 +2,8 @@ package app.tryfolio
 
 import app.tryfolio.engine.Risikoregeln
 
-// Warnungen der eigenen Risikoregeln zu einem Kauf (0.78): Kurs und Stueckzahl der Order, Stopp und Ziel in Euro
-// (0 = nicht gesetzt). Tagesverlust und Zahl der Geschaefte stammen aus den Buchungen von heute.
+// Warnings of the own risk rules for a purchase (0.78): price and share count of the order, stop and target in euros
+// (0 = not set). Daily loss and number of trades come from today's bookings.
 fun AppState.risikoWarnungen(kurs: Double, stueck: Double, stopp: Double, ziel: Double): List<Risikoregeln.Befund> {
     val konto = account.value
     if (!konto.depotRegeln.risikoAktiv) return emptyList()

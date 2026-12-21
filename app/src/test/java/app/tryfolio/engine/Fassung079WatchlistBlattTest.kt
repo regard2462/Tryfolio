@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Seite des Pagers und Watchlist im Watchlist-Blatt.
+// Page of the pager and watchlist in the watchlist sheet.
 class Fassung079WatchlistBlattTest {
 
     @Test

@@ -30,12 +30,12 @@ import app.tryfolio.market.Investegate
 import app.tryfolio.market.Tr1
 import kotlin.math.abs
 
-// Stimmrechtsmeldungen britischer Firmen (TR-1 nach DTR 5, 5.95) ueber Investegate: die neuesten Meldungen mit
-// Halter, Anteilen vorher und nachher und der daraus abgeleiteten Schwelle. Ohne die Bestaetigung als
-// Privatanleger steht erst die Abfrage von Investegate.
+// Voting rights filings of British companies (TR-1 under DTR 5, 5.95) via Investegate: the latest filings with
+// holder, holdings before and after and the threshold derived from them. Without the confirmation as a
+// private investor, Investegate's prompt appears first.
 
-// Liste der Stimmrechtsmeldungen, die neuesten drei, auf Knopf bis zehn. Je Meldung kommt das Formular ueber
-// tr1; ohne lesbares Formular bleiben Titel, Datum und Quelle.
+// List of voting rights filings, the latest three, up to ten on button press. Per filing the form comes via
+// tr1; without a readable form, title, date and source remain.
 @Composable
 internal fun StimmrechteListe(eintraege: List<Tr1.Eintrag>, tr1: suspend (Tr1.Eintrag) -> Tr1.Meldung?, onOeffnen: (Tr1.Eintrag) -> Unit) {
     var mehr by remember(eintraege) { mutableStateOf(false) }
@@ -54,8 +54,8 @@ internal fun StimmrechteListe(eintraege: List<Tr1.Eintrag>, tr1: suspend (Tr1.Ei
     }
 }
 
-// Eine Stimmrechtsmeldung: Halter, Anteile vorher und nachher, Aufteilung auf Aktien und Instrumente, abgeleitete
-// Schwelle, Stichtag und Quelle; rechts die Veraenderung in Prozentpunkten.
+// One voting rights filing: holder, holdings before and after, split into shares and instruments, derived
+// threshold, reference date and source; on the right the change in percentage points.
 @Composable
 private fun StimmrechteZeile(eintrag: Tr1.Eintrag, meldung: Tr1.Meldung?, onOeffnen: (Tr1.Eintrag) -> Unit) {
     Row(
@@ -101,9 +101,9 @@ private fun StimmrechteZeile(eintrag: Tr1.Eintrag, meldung: Tr1.Meldung?, onOeff
     }
 }
 
-// Karte der Stimmrechtsmeldungen einer britischen Firma mit eigenem eingeklapptem Kopf; erst aufgeklappt wird
-// geladen oder, ohne Bestaetigung, nach der Privatanleger-Eigenschaft gefragt. Nach einem Nein bleibt der
-// Hinweis auf die Firmenseite. Auf der Seite je Meldung ein Eintrag der LazyColumn, Zustand im Merker der Seite.
+// Card of a British company's voting rights filings with its own collapsed header; only when expanded is it
+// loaded or, without confirmation, the private investor status asked. After a no, the
+// note pointing to the company page remains. On the page one LazyColumn entry per filing, state in the page's Merker.
 @Composable
 internal fun StimmrechteGbKarte(state: AppState, kuerzel: String, onMeldung: (Investegate.Meldung) -> Unit, merker: SeitenMerker? = null) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
@@ -115,7 +115,7 @@ internal fun StimmrechteGbKarte(state: AppState, kuerzel: String, onMeldung: (In
     var liste by gemerkt<List<Tr1.Eintrag>?>(merker, "sr/liste") { null }
     var geladen by gemerkt(merker, "sr/geladen") { false }
     var mehr by gemerkt(merker, "sr/mehr") { false }
-    // Nach einem Fehlschlag laedt erneutes Aufklappen neu
+    // After a failure, expanding again reloads
     val kopf: @Composable () -> Unit = {
         SectionHeader(S.srTitel, chevron = true, onClick = { offenZustand.value = !offenZustand.value; if (offenZustand.value && liste == null) geladen = false })
     }
@@ -149,7 +149,7 @@ internal fun StimmrechteGbKarte(state: AppState, kuerzel: String, onMeldung: (In
                 l.isEmpty() -> rows.add(ZeilenDaten("keine") { Text(S.srKeine, style = MaterialTheme.typography.bodyMedium, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) })
                 else -> {
                     QuellenMelden(INVESTEGATE_QUELLE)
-                    // Die neuesten drei, auf Knopf bis zehn; je Meldung kommt das Formular ueber tr1
+                    // The latest three, up to ten on button press; per filing the form comes via tr1
                     l.take(if (mehr) 10 else 3).forEachIndexed { i, e ->
                         rows.add(ZeilenDaten("m$i-${e.link}") {
                             MitTrenner(i > 0) { StimmrechteEintrag(merker, e, { state.investegateTr1(it.link) }) { x -> onMeldung(Investegate.Meldung(x.zeit, "", kuerzel, x.titel, x.quelle, x.link)) } }
@@ -173,7 +173,7 @@ internal fun LazyListScope.stimmrechteGbAbschnitt(merker: SeitenMerker) {
     listenAbschnitt(merker, "sr")
 }
 
-// Eine Meldung als eigener Eintrag: das Formular kommt ueber tr1 und bleibt im Merker der Seite.
+// One filing as its own entry: the form comes via tr1 and stays in the page's Merker.
 @Composable
 private fun StimmrechteEintrag(merker: SeitenMerker?, e: Tr1.Eintrag, tr1: suspend (Tr1.Eintrag) -> Tr1.Meldung?, onOeffnen: (Tr1.Eintrag) -> Unit) {
     var meldung by gemerkt<Tr1.Meldung?>(merker, "sr/tr1/${e.link}") { null }

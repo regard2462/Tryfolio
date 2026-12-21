@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
-// Abgewiesene Artikelseite in der eingebauten Web-Ansicht: Status 0 steht fuer einen Ladefehler des Hauptdokuments
-// (kein Netz, Zeitueberschreitung, Zertifikat), ab 400 fuer die Antwort der Seite.
+// Rejected article page in the built-in web view: status 0 stands for a load error of the main document
+// (no network, timeout, certificate), from 400 for the page's response.
 object SeitenFehler {
     enum class Art { ABGELEHNT, WEG, ZU_OFT, NICHT_ERREICHBAR, LADEFEHLER }
 
@@ -14,12 +14,12 @@ object SeitenFehler {
         else -> null
     }
 
-    // Ein Fehler der Zwischenseiten von Google News gilt nicht als Antwort der Zeitung: nur ein Ladefehler meldet dort.
+    // An error of Google News's intermediate pages does not count as the newspaper's answer: only a load error reports there.
     fun melden(status: Int, adresse: String?): Boolean {
         if (art(status) == null) return false
         return status == 0 || !Lesemodus.zwischenseite(adresse)
     }
 
-    // Zweite Zeile nur bei 403.
+    // Second line only for 403.
     fun mitVpnZeile(status: Int): Boolean = status == 403
 }

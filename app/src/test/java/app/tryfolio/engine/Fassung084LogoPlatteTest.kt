@@ -12,7 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Speicherlogik der Logo-Platte ohne Netz: Obergrenze, Ablauf, Nachpruefung, Sperre nach Fehlschlag.
+// storage logic of the logo disk cache without network: upper limit, expiry, re-check, lock after failure.
 class Fassung084LogoPlatteTest {
     private fun ordner(): File = Files.createTempDirectory("logoplatte").toFile().also { it.deleteOnExit() }
     private fun bild(n: Int, fuell: Int = 7) = ByteArray(n) { (fuell + it % 3).toByte() }
@@ -27,9 +27,9 @@ class Fassung084LogoPlatteTest {
         assertNotNull(t)
         assertArrayEquals(b, t!!.bytes)
         assertFalse(t.nachpruefen)
-        // andere Adresse bleibt leer
+        // other address stays empty
         assertNull(p.holen("https://a/y.png"))
-        // eine neue Platte im selben Ordner (zweiter Appstart) findet das Logo
+        // a new disk cache in the same folder (second app start) finds the logo
         assertArrayEquals(b, LogoPlatte(dir, uhr = { 2_000L }).holen("https://a/x.png")!!.bytes)
     }
 
@@ -44,9 +44,9 @@ class Fassung084LogoPlatteTest {
         assertTrue(p.holen("u")!!.nachpruefen)
         jetzt = 10_001
         assertNull(p.holen("u"))
-        // abgelaufene Datei ist weg
+        // expired file is gone
         assertEquals(0, dir.listFiles()!!.count { it.name.endsWith(".l") })
-        // erneut gespeichert gilt wieder als frisch
+        // saved again counts as fresh again
         p.speichern("u", bild(100))
         assertFalse(p.holen("u")!!.nachpruefen)
     }
@@ -54,11 +54,11 @@ class Fassung084LogoPlatteTest {
     @Test fun fassung084ObergrenzeWirftAeltesteZuerstHinaus() {
         val dir = ordner()
         var jetzt = 1_000L
-        // je Eintrag 1000 Byte plus 8 Kopf, Grenze knapp ueber drei Eintraegen
+        // per entry 1000 bytes plus 8 header, limit just above three entries
         val p = LogoPlatte(dir, maxBytes = 3_100, uhr = { jetzt })
         for (n in 1..3) { jetzt += 10; p.speichern("u$n", bild(1000, n)) }
         assertTrue(p.groesseBytes() <= 3_100)
-        // u1 wird benutzt und ist damit nicht mehr der aelteste
+        // u1 is used and is therefore no longer the oldest
         jetzt += 10
         assertNotNull(p.holen("u1"))
         jetzt += 10
@@ -77,7 +77,7 @@ class Fassung084LogoPlatteTest {
         val klein = LogoPlatte(dir, maxBytes = 5_000, uhr = { jetzt })
         klein.aufraeumen()
         assertTrue(klein.groesseBytes() <= 5_000)
-        // die neuesten bleiben
+        // the newest remain
         assertNotNull(klein.holen("u10"))
         assertNull(klein.holen("u1"))
     }
@@ -93,9 +93,9 @@ class Fassung084LogoPlatteTest {
         assertTrue(p.gesperrt("bad"))
         jetzt = 6_000
         assertFalse(p.gesperrt("bad"))
-        // Sperre nach Ablauf weg, neue Abfrage erlaubt
+        // lock gone after expiry, new query allowed
         assertEquals(0, dir.listFiles()!!.count { it.name.endsWith(".f") })
-        // Ein spaeter gespeichertes Bild hebt die Sperre auf
+        // an image stored later lifts the lock
         p.fehlschlag("bad")
         p.speichern("bad", bild(50))
         assertFalse(p.gesperrt("bad"))

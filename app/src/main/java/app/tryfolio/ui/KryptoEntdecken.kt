@@ -50,12 +50,12 @@ import kotlin.math.abs
 
 const val KRYPTO_ROUTE = "discover/krypto"
 
-// Kryptowerte der Suche: die des Katalogs, danach die gepflegte Zusatzliste (Kuerzel, Name).
+// Cryptocurrencies of the search: those of the catalogue, then the maintained extra list (ticker, name).
 fun kryptoWerte(d: Catalog.Data?): List<Pair<String, String>> =
     (d?.basiswerte.orEmpty().filter { it.k == "KRYPTO" }.map { it.s to it.nameDe } + Suchgruppen.KRYPTO.map { it.symbol to it.de }).distinctBy { it.first }
 
-// Zeile fuer die Listen aus dem Kurs; bei Krypto meldet die Kursquelle den Umsatz der letzten 24 Stunden schon in der
-// Handelswaehrung, hier Euro.
+// Row for the lists from the price; for crypto the price source already reports the volume of the last 24 hours in the
+// trading currency, here euros.
 internal fun kryptoZeile(symbol: String, name: String, q: Quote?, woche: Double?): KryptoZeile =
     if (q == null || q.price <= 0) KryptoZeile(symbol, name, woche = woche)
     else KryptoZeile(
@@ -63,16 +63,16 @@ internal fun kryptoZeile(symbol: String, name: String, q: Quote?, woche: Double?
         marktwert = q.marketCap.takeIf { it.isFinite() } ?: 0.0, umsatz = q.volume.takeIf { it.isFinite() } ?: 0.0, hoch52 = q.weekHigh52,
     )
 
-// Krypto entdecken: oben wischbare Pillen fuer die Listen (Marktwert, Gewinner, Verlierer, Umsatz, Abstand zum
-// 52-Wochen-Hoch), jede Seite mit Stimmung und Bitcoin-Anteil als Kopf und der Liste, eingrenzbar auf eine Kategorie. Alle Zahlen stammen aus den Kursen der Werte
-// und dem Stimmungsbarometer, die die App ohnehin laedt.
+// Discover crypto: swipeable pills at the top for the lists (market value, gainers, losers, volume, distance to the
+// 52-week high), each page with sentiment and Bitcoin share as header and the list, narrowable to a category. All figures come from the securities' prices
+// and the sentiment barometer, which the app loads anyway.
 @Composable
 fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
     val catalog = rememberCatalog()
     val werte = remember(catalog) { kryptoWerte(catalog) }
     val symbole = remember(werte) { werte.map { it.first } }
     val quotes = rememberSnapshot(state, symbole)
-    // Die Listen sind Seiten mit wischbarer Pille wie bei Rohstoffen und Waehrungen (0.80)
+    // The lists are pages with a swipeable pill as for commodities and currencies (0.80)
     val arten = KryptoListe.entries
     var gemerkt by rememberSaveable { mutableIntStateOf(0) }
     val pager = rememberPagerState(initialPage = gemerkt.coerceIn(0, arten.size - 1)) { arten.size }
@@ -82,17 +82,17 @@ fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) ->
     var wochenweise by rememberSaveable { mutableStateOf(false) }
     var kategorie by rememberSaveable { mutableStateOf("") }
 
-    // Wochenwerte erst, wenn die Woche gewaehlt ist
+    // Weekly values only once the week is selected
     var woche by remember { mutableStateOf<Map<String, Double>?>(null) }
     LaunchedEffect(wochenweise, symbole) {
         if (wochenweise && woche == null && symbole.isNotEmpty()) woche = runCatching { ZeitraumKurse.aenderungen(state, symbole, 7) }.getOrDefault(emptyMap())
     }
     var stimmung by remember { mutableStateOf<Stimmungsbarometer.Barometer?>(null) }
     LaunchedEffect(Unit) { stimmung = runCatching { state.stimmungen().krypto }.getOrNull() }
-    // Umlauf der Stablecoins und in DeFi gebundenes Kapital (0.78)
+    // Stablecoin circulating supply and capital locked in DeFi (0.78)
     var markt by remember { mutableStateOf<KryptoMarkt?>(null) }
     LaunchedEffect(Unit) { markt = kryptoMarktLaden(state) }
-    // Bitcoin On-Chain-Daten ueber mempool.space
+    // Bitcoin on-chain data via mempool.space
     var btcOnChain by remember { mutableStateOf<app.tryfolio.market.MempoolSpaceApi.BitcoinOnChain?>(null) }
     LaunchedEffect(Unit) { btcOnChain = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.tryfolio.market.MempoolSpaceApi.laden() } }
 
@@ -118,7 +118,7 @@ fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) ->
         val laedt = quotes.isEmpty() || (mitZeitraum && wochenweise && woche == null)
         LazyColumn(Modifier.fillMaxSize(), state = listen[seite]) {
             stimmung?.let { b ->
-                // Ein Tipp fuehrt zum Barometer mit Verlauf im Reiter Stimmung
+                // A tap leads to the barometer with history in the sentiment tab
                 item(key = "stimmung") {
                     val sig = LocalSignal.current
                     val farbe = when (b.stufe) {
@@ -156,7 +156,7 @@ fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) ->
                     modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 6.dp),
                 )
             }
-            // Steigen nur wenige Werte, sagt der Satz darunter, wie viele von allen es sind
+            // If only few securities are rising, the sentence below says how many of all they are
             if (!laedt && art == KryptoListe.GEWINNER && gezeigt.isNotEmpty() && kategorie.isEmpty()) {
                 val mitKurs = zeilen.count { it.kategorie != "STABLECOIN" && (if (wochenweise) it.woche else it.tag) != null }
                 val imPlus = gezeigt.size
@@ -199,7 +199,7 @@ fun KryptoEntdeckenPage(state: AppState, onBack: () -> Unit, onOpen: (String) ->
     }
 }
 
-// Waagrecht rollende Zeile mit Auswahlpillen, wie auf der Filterseite.
+// Horizontally scrolling row with selection pills, as on the filter page.
 @Composable
 private fun PillenZeile(inhalt: @Composable () -> Unit) {
     Row(
@@ -209,7 +209,7 @@ private fun PillenZeile(inhalt: @Composable () -> Unit) {
     ) { inhalt() }
 }
 
-// Skala von 0 (Angst) bis 100 (Gier) in fuenf Stufen wie beim Stimmungsbarometer der Maerkte, der Punkt zeigt den Wert.
+// Scale from 0 (fear) to 100 (greed) in five steps as for the markets' sentiment barometer, the dot shows the value.
 @Composable
 private fun StimmungsLeiste(wert: Double) {
     val sig = LocalSignal.current
@@ -229,7 +229,7 @@ private fun StimmungsLeiste(wert: Double) {
         }
         drawCircle(punkt, 5.dp.toPx(), Offset(size.width * (wert.coerceIn(0.0, 100.0) / 100.0).toFloat(), size.height / 2f))
     }
-    // Die Enden der Skala tragen ihren Namen
+    // The ends of the scale carry their names
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(app.tryfolio.i18n.Runde10aTexte.t("ky.angst"), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)
         Text(app.tryfolio.i18n.Runde10aTexte.t("ky.gier"), style = MaterialTheme.typography.labelSmall, color = grau, maxLines = 1, softWrap = false)

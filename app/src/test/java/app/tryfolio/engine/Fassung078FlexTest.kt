@@ -12,7 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Flex-Bericht: erfundene Ausschnitte nach der Beschreibung des Dienstes, ohne echte Konten, Namen oder Papiere.
+// Flex report: invented excerpts following the description of the service, without real accounts, names or securities.
 class Fassung078FlexTest {
 
     private val jetzt = BrokerExport.zeit("2025-03-01")
@@ -100,9 +100,9 @@ class Fassung078FlexTest {
         assertEquals("USB", option.basiswert)
         assertEquals(BrokerExport.zeit("2025-06-20"), option.verfall)
         assertEquals(-1.0, p[2].stueck, 1e-9)
-        // Nur Ausfuehrungen, die Zeile mit den geschlossenen Posten zaehlt nicht
+        // Only executions, the row with the closed lots does not count
         assertEquals(4, b.geschaefte!!.size)
-        // Zusammenfassende Zeile der Geldbewegungen zaehlt nicht
+        // The summary row of the cash movements does not count
         assertEquals(4, b.geld!!.size)
         assertEquals(1141.03, b.bargeldEuro!!, 1e-9)
         assertNull(FlexBericht.lesen("<html><body>Wartung</body></html>"))
@@ -142,7 +142,7 @@ class Fassung078FlexTest {
         val z = FlexBericht.zeilen(b, lese, nicht)
         assertEquals(0, lese.ungelesen)
         assertEquals(0, lese.ohneWechselkurs)
-        // Option steht unter nicht, das Devisengeschaeft entfaellt
+        // The option is listed under excluded, the foreign exchange trade is dropped
         assertEquals(listOf(FlexBericht.Offen("USB 20JUN25 120 C", -1.0)), nicht)
         assertEquals(listOf("DEPOSIT", "BUY", "BUY", "DIVIDEND", "TAX", "INTEREST"), z.map { it.typ })
         val us = z[2]
@@ -185,7 +185,7 @@ class Fassung078FlexTest {
         assertEquals(1141.03, p.bargeld!!, 1e-9)
         assertFalse(p.leer)
         assertFalse(p.ohnePositionen)
-        // Option (im Bestand und als Geschaeft) und das Papier ohne ISIN stehen in der Liste, nichts davon im Depot
+        // Option (in the holdings and as a trade) and the security without an ISIN are in the list, none of it in the portfolio
         assertTrue(p.offen.any { it.name == "USB 20JUN25 120 C" })
         assertTrue(p.offen.any { it.name == "OHNE KENNUNG SE" && it.stueck == 7.0 })
         assertEquals(2, p.konto.positions.size)
@@ -213,7 +213,7 @@ class Fassung078FlexTest {
         assertEquals(50.1, de.avgPrice, 1e-9)
         val us = p.konto.positions.first { it.key == "USB" }
         assertEquals(90.0, us.avgPrice, 1e-9)
-        // Kein Geldfluss
+        // No cash flow
         assertEquals(100.0, p.konto.cash, 1e-9)
         assertEquals(501.0 + 360.0, p.konto.transferredIn, 1e-9)
         assertTrue(p.konto.transactions.all { it.tag == "TRANSFER_IN" && it.via == "IMPORT_IBF" })
@@ -223,7 +223,7 @@ class Fassung078FlexTest {
     fun geaendertUndEntfaellt() {
         val b = FlexBericht.lesen(bericht(positionen))!!
         val start = FlexAbgleich.plan(b, kuerzel, Account(), jetzt).konto
-        // Eigene Position aus anderer Quelle, die der Bericht nicht kennt
+        // Own position from another source that the report does not know
         val depot = Trading.importPosition(start, "FND.DE", "Beispielfonds", 3.0, 20.0, jetzt - 86_400_000L, jetzt).account
         val spaeter = FlexBericht.lesen(bericht("""
             <OpenPositions>
@@ -237,10 +237,10 @@ class Fassung078FlexTest {
         assertEquals(10.0, g.vorher, 1e-9)
         assertEquals(6.0, g.nachher, 1e-9)
         assertEquals("USB", p.unterschiede[1].key)
-        // Die fremde Position bleibt
+        // The other position stays
         assertEquals(3.0, p.konto.positions.first { it.key == "FND.DE" }.qty, 1e-9)
         assertNull(p.konto.positions.firstOrNull { it.key == "USB" })
-        // Uebertrag aus dem Depot zum Einstand, ohne Geld
+        // Transfer from the portfolio at cost basis, without money
         assertEquals(depot.cash, p.konto.cash, 1e-9)
         assertEquals(2, p.konto.transactions.count { it.type == TxType.SELL && it.tag == "TRANSFER_OUT" })
     }
@@ -285,22 +285,22 @@ class Fassung078FlexTest {
         assertEquals("https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/SendRequest?t=0123456789abc&q=424242&v=3", d.adressen[0])
         assertEquals("https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement?t=0123456789abc&q=555&v=3", d.adressen[1])
         assertTrue(d.adressen.all { FlexAbruf.erlaubt(it) })
-        // Vor jedem Abholen eine Pause, laenger werdend
+        // A pause before every collection, getting longer
         assertEquals(listOf(3_000L, 5_000L, 8_000L), d.pausen)
     }
 
     @Test
     fun abrufHaeltGrenzenEin() = runBlocking {
-        // Der Bericht wird nie fertig: der Abruf gibt nach wenigen Versuchen auf
+        // The report is never finished: the fetch gives up after a few attempts
         val d = Dienst(MutableList<String?>(20) { if (it == 0) erfolg("") else fehler(1019) })
         val e = d.abruf.bericht("0123456789abc", "424242")
         assertEquals(FlexAbruf.Ergebnis.Fehler(FlexBericht.Fehlerart.WARTEN, 1019), e)
         assertTrue(d.adressen.size <= 8)
-        // Zu viele Anfragen: sofort Schluss, keine Wiederholung
+        // Too many requests: stop immediately, no retry
         val voll = Dienst(mutableListOf(fehler(1018), fehler(1018)))
         assertEquals(FlexAbruf.Ergebnis.Fehler(FlexBericht.Fehlerart.ZU_VIELE, 1018), voll.abruf.bericht("0123456789abc", "424242"))
         assertEquals(1, voll.adressen.size)
-        // Takt: nie zwei Anfragen in derselben Sekunde, hoechstens acht je Minute
+        // Rate: never two requests in the same second, at most eight per minute
         val zeiten = ArrayList<Long>()
         var t = 0L
         val schnell = FlexAbruf(holen = { zeiten += t; fehler(1015) }, uhr = { t }, warten = { t += it })
@@ -311,7 +311,7 @@ class Fassung078FlexTest {
 
     @Test
     fun tokenGehtNurAnDenBroker() = runBlocking {
-        // Fremde Adresse zum Abholen in der Antwort: der Abruf bleibt beim festen Rechner
+        // Foreign address for collection in the response: the fetch stays with the fixed host
         val d = Dienst(mutableListOf(erfolg("https://beispiel.invalid/AccountManagement/FlexWebService/GetStatement"), bericht(positionen)))
         d.abruf.bericht("0123456789abc", "424242")
         assertTrue(d.adressen[1].startsWith("https://ndcdyn.interactivebrokers.com/"))
@@ -320,19 +320,19 @@ class Fassung078FlexTest {
         assertFalse(FlexAbruf.erlaubt("https://ndcdyn.interactivebrokers.com@beispiel.invalid/x"))
         assertFalse(FlexAbruf.erlaubt("https://beispiel.invalid/?x=.interactivebrokers.com"))
         assertTrue(FlexAbruf.erlaubt("https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement"))
-        // Eingaben, die die Adresse veraendern koennten, gehen nicht hinaus
+        // Inputs that could alter the address do not go out
         val leer = Dienst(mutableListOf())
         assertEquals(FlexAbruf.Ergebnis.Eingabe, leer.abruf.bericht("abc&q=1", "424242"))
         assertEquals(FlexAbruf.Ergebnis.Eingabe, leer.abruf.bericht("0123456789abc", "42/../x"))
         assertTrue(leer.adressen.isEmpty())
-        // Ohne Antwort
+        // Without a response
         val stumm = Dienst(mutableListOf(null))
         assertEquals(FlexAbruf.Ergebnis.KeineAntwort, stumm.abruf.bericht("0123456789abc", "424242"))
     }
 
     @Test
     fun tresorNamenKollidierenNichtMitDerBereinigung() {
-        // Die Bereinigung beim Start loescht alle Namen mit broker_; der Flex-Zugang liegt unter schluessel_flex_
+        // The cleanup at startup deletes all names with broker_; the Flex access is stored under schluessel_flex_
         assertTrue(TresorBereinigung.alleTresorNamen().none { "flex" in it })
     }
 
@@ -341,7 +341,7 @@ class Fassung078FlexTest {
         assertEquals(FlexTexte.schluessel(true), FlexTexte.schluessel(false))
         FlexBericht.Fehlerart.entries.forEach { assertTrue(FlexTexte.text(true, "f." + it.name).isNotBlank()) }
         Art.entries.forEach { assertTrue(FlexTexte.text(false, "art." + it.name).isNotBlank()); assertTrue(FlexTexte.text(true, "n." + it.name).isNotBlank()) }
-        // Keine Gedankenstriche und keine Dreiecke als Textzeichen
+        // No dashes and no triangles as text characters
         listOf(true, false).forEach { de -> FlexTexte.schluessel(de).forEach { k -> assertFalse(k, FlexTexte.text(de, k).any { it in "–—▲▼▶△▽" }) } }
     }
 }

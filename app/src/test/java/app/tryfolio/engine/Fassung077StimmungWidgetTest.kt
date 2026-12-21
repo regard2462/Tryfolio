@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Widget "Stimmung" 0.77: Übernahme der Wahl, Auswahlliste und Zeilen der Ansicht "Alle".
+// Widget "Stimmung" 0.77: carrying over the choice, selection list and rows of the "Alle" view.
 class Fassung077StimmungWidgetTest {
     private fun w(titel: String, wert: Int = 50) = WidgetStimmung(titel, wert, "Neutral", 2)
 
@@ -58,7 +58,7 @@ class Fassung077StimmungWidgetTest {
     }
 
     @Test fun alleZeigtGleicheNamenNurEinmal() {
-        // Aktien USA springt ohne CNN auf die Gesamtstimmung ein und trüge dann deren Namen
+        // US stocks falls back to the overall sentiment without CNN and would then carry its name
         val daten = mapOf("gesamt" to w("Gesamtstimmung", 37), "aktien" to w("Gesamtstimmung", 37), "krypto" to w("Krypto"))
         assertEquals(listOf("Gesamtstimmung", "Krypto"), WidgetWahl.alleZeilen(daten, 400, false).map { it.titel })
     }
@@ -80,7 +80,7 @@ class Fassung077StimmungWidgetTest {
     }
 
     @Test fun gespeicherteAelterWidgetDatenBleibenLesbar() {
-        // Stand vor 0.77: nur gesamt, aktien, krypto; ohne die neuen Felder und mit unbekannten Feldern
+        // State before 0.77: only gesamt, aktien, krypto; without the new fields and with unknown fields
         val roh = """{"stimmung":{"gesamt":{"titel":"Gesamtstimmung","wert":37,"stufe":"Angst","stufeNr":1,"quelle":"Alle Barometer"},"aktien":{"titel":"Aktien USA","wert":41,"stufe":"Neutral","stufeNr":2}},"zukunft":1}"""
         val d = Json { ignoreUnknownKeys = true }.decodeFromString(WidgetDaten.serializer(), roh)
         assertEquals(setOf("gesamt", "aktien"), d.stimmung.keys)

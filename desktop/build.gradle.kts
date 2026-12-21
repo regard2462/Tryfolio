@@ -8,22 +8,22 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// MSI verlangt drei Zahlen. Muss zu versionName in app/build.gradle.kts passen.
+// MSI requires three numbers. Must match versionName in app/build.gradle.kts.
 val tryfolioVersion = "0.90.0"
 
-// Anzeigename in Startmenue und Fensterleiste. Der Klassenname des Fensters (StartupWMClass) ist derselbe ohne Leerzeichen
-// und muss zu DesktopIntegration.linuxFensterklasse (desktop/Main.kt) passen.
+// Display name in start menu and window bar. The window's class name (StartupWMClass) is the same without spaces
+// and must match DesktopIntegration.linuxFensterklasse (desktop/Main.kt).
 val anzeigeName = "Tryfolio"
 val fensterKlasse = anzeigeName.replace(" ", "")
 
-// DMG nur auf dem Mac baubar: -Ptryfolio.dmg. Compose und jpackage verlangen dort eine erste Zahl ueber 0, deshalb wird
-// aus 0.90.0 fuer das DMG 1.90.0 (nur Anzeige in Finder und Info.plist).
+// DMG can only be built on a Mac: -Ptryfolio.dmg. Compose and jpackage require a first number above 0 there, so
+// 0.90.0 becomes 1.90.0 for the DMG (only shown in Finder and Info.plist).
 val mitDmg = providers.gradleProperty("tryfolio.dmg").isPresent
 val macVersion = tryfolioVersion.split(".").let { t -> if (t[0] == "0") "1.${t[1]}.${t.getOrElse(2) { "0" }}" else tryfolioVersion }
 
-// Der gemeinsame Code liegt im Android-Modul unter app/src/main/java.
-// Was nur auf Android laeuft, liegt in app/src/android/java. Die gleichnamigen Desktop-Gegenstuecke
-// liegen hier in src/main/kotlin (Paket app.tryfolio.plattform).
+// The shared code is in the Android module under app/src/main/java.
+// What runs only on Android is in app/src/android/java. The desktop counterparts of the same name
+// are here in src/main/kotlin (package app.tryfolio.plattform).
 kotlin {
     jvmToolchain(17)
     sourceSets["main"].kotlin.srcDirs("../app/src/main/java", "src/main/kotlin")
@@ -31,7 +31,7 @@ kotlin {
 }
 
 sourceSets {
-    // assets der App (Katalog, Finanzwissen) liegen im Klassenpfad an der Wurzel
+    // assets of the app (catalogue, financial knowledge) are at the root of the classpath
     main { resources.srcDir("../app/src/main/assets") }
     test { resources.srcDir("../app/src/test/resources") }
 }
@@ -48,9 +48,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     implementation("org.jsoup:jsoup:1.24.1")
-    // Parquet mit ZSTD-Kompression im Import von Optionsketten: reiner Java-Entpacker (Apache 2.0)
+    // Parquet with ZSTD compression in the import of option chains: pure Java decompressor (Apache 2.0)
     implementation("io.airlift:aircompressor:2.0.3")
-    // Eingebettetes Chromium fuer MarketWatch-Artikel und das Finanzwissen. Die nativen Teile laedt die App bei Bedarf
+    // Embedded Chromium for MarketWatch articles and the financial knowledge section. The app loads the native parts on demand
     implementation("me.friwi:jcefmaven:152.0.6")
 
     testImplementation("junit:junit:4.13.2")
@@ -58,9 +58,9 @@ dependencies {
     testImplementation(compose.uiTest)
 }
 
-// Abhaengigkeiten der Laufzeit festgeschrieben (desktop/gradle.lockfile). Erneuern nach einer Aenderung:
-// ./gradlew :desktop:dependencies --write-locks. Die nativen Teile von Compose und Skiko sind je Betriebssystem andere
-// Bausteine (Windows, Linux, macOS) und daher ausgenommen; ihre Version folgt Compose.
+// Runtime dependencies are locked (desktop/gradle.lockfile). Renew after a change:
+// ./gradlew :desktop:dependencies --write-locks. The native parts of Compose and Skiko are different artifacts
+// per operating system (Windows, Linux, macOS) and therefore excluded; their version follows Compose.
 configurations.matching { it.name == "runtimeClasspath" }.configureEach {
     resolutionStrategy.activateDependencyLocking()
 }
@@ -70,28 +70,28 @@ dependencyLocking {
 }
 
 tasks.test {
-    // Bildschirmtests rendern ohne Fenster, Daten nur im Testordner
-    // Gesundheitscheck der Datenquellen nur mit -Dtryfolio.live=true (Fassung592QuellenLiveTest)
+    // Screen tests render without a window, data only in the test folder
+    // Health check of the data sources only with -Dtryfolio.live=true (Fassung592QuellenLiveTest)
     (System.getProperty("tryfolio.live") ?: providers.gradleProperty("tryfolio.live").orNull)?.let { systemProperty("tryfolio.live", it) }
     systemProperty("java.awt.headless", "true")
     systemProperty("tryfolio.browser", "aus")
-    // Die Rundgaenge dauern laenger als die Vorgabe von einer Minute je Test
+    // The UI tours take longer than the default of one minute per test
     systemProperty("kotlinx.coroutines.test.default_timeout", "30m")
     systemProperty("tryfolio.daten", layout.buildDirectory.dir("testdaten").get().asFile.absolutePath)
     systemProperty("tryfolio.bilder", layout.buildDirectory.dir("testbilder").get().asFile.absolutePath)
     maxHeapSize = "2g"
-    // Kleinerer Heap fuer den Import grosser Dateien (-Ptryfolio.testheap=384m), als Beweis, dass die Datei nur gestreamt wird
+    // Smaller heap for the import of large files (-Ptryfolio.testheap=384m), as proof that the file is only streamed
     providers.gradleProperty("tryfolio.testheap").orNull?.let { maxHeapSize = it }
     jvmArgs("--add-exports=java.desktop/sun.awt=ALL-UNNAMED", "--add-exports=java.desktop/sun.java2d=ALL-UNNAMED", "--add-exports=java.desktop/sun.awt.windows=ALL-UNNAMED")
-    // Haertetest der Kongress-Meldungen nur mit -Pkongress.ordner=<Ordner mit PDFs>
+    // Stress test of the Congress filings only with -Pkongress.ordner=<folder with PDFs>
     providers.gradleProperty("kongress.ordner").orNull?.let { systemProperty("kongress.ordner", it) }
-    // Bilder fuer die README nur mit -Ptryfolio.readme=alle oder mit einzelnen Motiven (-Ptryfolio.readme=behoerden,news)
+    // Images for the README only with -Ptryfolio.readme=alle or with individual subjects (-Ptryfolio.readme=behoerden,news)
     providers.gradleProperty("tryfolio.readme").orNull?.let { systemProperty("tryfolio.readme", it) }
-    // Ohne die Oberflaechen-Rundgaenge: auf den Windows-Rechnern von GitHub ohne Grafikkarte braucht ein Rundgang ueber
-    // 40 Minuten. Die Rundgaenge laufen auf Linux und Mac
+    // Without the UI tours: on GitHub's Windows machines without a graphics card a single tour takes more than
+    // 40 minutes. The tours run on Linux and Mac
     if (providers.gradleProperty("tryfolio.ohneRundgang").isPresent) filter { excludeTestsMatching("*OberflaecheTest") }
-    // Auf GitHub jeden Test mit Namen ins Protokoll, damit ein haengender Test zu sehen ist. Nach 30 Minuten
-    // bricht Gradle ab, statt stundenlang zu warten
+    // On GitHub log every test by name so that a hanging test can be seen. After 30 minutes
+    // Gradle aborts instead of waiting for hours
     if (System.getenv("GITHUB_ACTIONS") == "true") {
         testLogging {
             events("started", "failed", "skipped")
@@ -101,7 +101,7 @@ tasks.test {
     }
 }
 
-// Mitgelieferter Stand der Insidergeschaefte eines Landes (Werkzeug, nicht Teil der App):
+// Bundled snapshot of a country's insider trades (tool, not part of the app):
 // gradlew :desktop:indikatorAllgemein -Pziel=../app/src/main/assets/indikatoren/allgemein.json -Panzahl=150
 tasks.register<JavaExec>("indikatorAllgemein") {
     classpath = sourceSets["main"].runtimeClasspath
@@ -115,7 +115,7 @@ tasks.register<JavaExec>("indikatorAllgemein") {
     )
 }
 
-// Rueckblick auf die Tendenz unter „Im Preis?“ (Werkzeug, nicht Teil der App), Rohdaten unter build/werkzeugdaten:
+// Look back at the trend under „Im Preis?“ (tool, not part of the app), raw data under build/werkzeugdaten:
 // gradlew :desktop:tendenzRueckblick -Pziel=../app/src/main/assets/indikatoren/tendenz_rueckblick.json
 tasks.register<JavaExec>("tendenzRueckblick") {
     classpath = sourceSets["main"].runtimeClasspath
@@ -131,9 +131,9 @@ tasks.register<JavaExec>("tendenzRueckblick") {
     )
 }
 
-// Rueckblick-Test des Aktienfinders (Werkzeug, nicht Teil der App), schreibt nur Kennzahlen:
-// gradlew :desktop:finderRueckblick [-Pfacts=<companyfacts.zip>] [-Pbericht=<Datei fuer Tabellen>] [-Puniversum=ndx100] [-Psec=<Form-4-Arbeitsdatei>]
-// Mit -Puniversum=ndx100 gegen die Mitglieder des Nasdaq-100 (indizes/ndx100_mitglieder.json), Ziel finder_rueckblick_ndx100.json.
+// Look-back test of the stock finder (tool, not part of the app), writes only metrics:
+// gradlew :desktop:finderRueckblick [-Pfacts=<companyfacts.zip>] [-Pbericht=<file for tables>] [-Puniversum=ndx100] [-Psec=<Form 4 working file>]
+// With -Puniversum=ndx100 against the members of the Nasdaq-100 (indizes/ndx100_mitglieder.json), target finder_rueckblick_ndx100.json.
 tasks.register<JavaExec>("finderRueckblick") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("app.tryfolio.werkzeuge.FinderRueckblickBauenKt")
@@ -153,11 +153,11 @@ tasks.register<JavaExec>("finderRueckblick") {
     )
 }
 
-// Rueckblick Top 20 je Monat (Werkzeug, nicht Teil der App): Top 20 je Monatsende seit 2012 und ihre Gesamtrendite bis heute,
-// schreibt assets/indikatoren/finder_top20.json (alte Stichtage bleiben eingefroren, neue kommen dazu):
-// gradlew :desktop:finderTop20 [-Pcache=<Ordner>] [-Pfacts=<companyfacts.zip>]
-// Zwischenspeicher: -Pcache, sonst Umgebungsvariable TRYFOLIO_FINDER20_CACHE, sonst build/werkzeugdaten/finder20.
-// Abschluesse: -Pfacts, sonst Umgebungsvariable TRYFOLIO_COMPANYFACTS, sonst nur aus dem Zwischenspeicher.
+// Look back at the top 20 per month (tool, not part of the app): top 20 per month end since 2012 and their total return to date,
+// writes assets/indikatoren/finder_top20.json (old reference dates stay frozen, new ones are added):
+// gradlew :desktop:finderTop20 [-Pcache=<folder>] [-Pfacts=<companyfacts.zip>]
+// Cache: -Pcache, otherwise environment variable TRYFOLIO_FINDER20_CACHE, otherwise build/werkzeugdaten/finder20.
+// Financial statements: -Pfacts, otherwise environment variable TRYFOLIO_COMPANYFACTS, otherwise only from the cache.
 tasks.register<JavaExec>("finderTop20") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("app.tryfolio.werkzeuge.FinderTop20BauenKt")
@@ -174,22 +174,22 @@ tasks.register<JavaExec>("finderTop20") {
     )
 }
 
-// Die Zeichenflaeche von JCEF (JOGL) braucht unter Java 17 Zugriff auf interne AWT-Pakete.
-// Fehlt ein Paket auf einem System, etwa sun.awt.windows ausserhalb von Windows, warnt Java nur
+// The drawing surface of JCEF (JOGL) needs access to internal AWT packages under Java 17.
+// If a package is missing on a system, such as sun.awt.windows outside Windows, Java only warns
 val browserExports = listOf("sun.awt", "sun.java2d", "sun.awt.windows", "sun.awt.X11", "sun.lwawt", "sun.lwawt.macosx")
     .map { "--add-exports=java.desktop/$it=ALL-UNNAMED" }
 
 compose.desktop {
     application {
         mainClass = "app.tryfolio.desktop.MainKt"
-        // Das Paket bekommt immer die Laufzeit der Toolchain (Java 17), nicht die des Gradle-Aufrufs: Ab Java 19 erkennen regulaere
-        // Ausdruecke Wortgrenzen (\b) vor Umlauten nicht mehr, und die Einordnung deutscher Schlagzeilen wuerde ungenauer.
+        // The package always gets the runtime of the toolchain (Java 17), not that of the Gradle invocation: from Java 19 on, regular
+        // expressions no longer recognise word boundaries (\b) before umlauts, and the classification of German headlines would become less accurate.
         javaHome = javaToolchains.launcherFor(java.toolchain).get().metadata.installationPath.asFile.absolutePath
-        // sun.awt.X11 offen (add-opens): nur damit die App ihre Fensterklasse unter X11 und XWayland setzen kann
+        // sun.awt.X11 opened (add-opens): only so that the app can set its window class under X11 and XWayland
         jvmArgs += listOf("-Dfile.encoding=UTF-8", "-Xmx1g", "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED") + browserExports
         nativeDistributions {
-            // Der MSI-Installer braucht WiX, das das Compose-Plugin selbst laedt. Lokal laesst er sich mit -Ptryfolio.ohneMsi
-            // weglassen, zum Pruefen reicht die Programmfassung aus createDistributable
+            // The MSI installer needs WiX, which the Compose plugin downloads itself. Locally it can be left out with -Ptryfolio.ohneMsi,
+            // for testing the program build from createDistributable is enough
             val ohneMsi = providers.gradleProperty("tryfolio.ohneMsi").isPresent
             targetFormats(*listOfNotNull(TargetFormat.Msi.takeUnless { ohneMsi }, TargetFormat.Deb, TargetFormat.Dmg.takeIf { mitDmg }).toTypedArray())
             packageName = "Tryfolio"
@@ -198,8 +198,8 @@ compose.desktop {
             vendor = "Tryfolio"
             copyright = "AGPL-3.0-or-later"
             licenseFile.set(rootProject.file("LICENSE"))
-            // HTTPS mit EC-Zertifikaten, eingebauter Webserver fuer Finanzwissen, DataStore/Okio. jdk.localedata fuer deutsche
-            // Monatsnamen und Zahlen, ohne das Modul kennt Java nur Englisch (Oct, 1,234.50)
+            // HTTPS with EC certificates, built-in web server for financial knowledge, DataStore/Okio. jdk.localedata for German
+            // month names and numbers, without the module Java only knows English (Oct, 1,234.50)
             modules("java.instrument", "java.naming", "java.net.http", "jdk.crypto.ec", "jdk.httpserver", "jdk.unsupported", "java.management", "java.sql", "jdk.localedata")
             windows {
                 menuGroup = "Tryfolio"
@@ -211,20 +211,20 @@ compose.desktop {
                 iconFile.set(project.file("icons/tryfolio.ico"))
             }
             macOS {
-                // Mac: Programm zum Entpacken, ohne Installation und ohne Signatur eines Entwicklerkontos
+                // Mac: program to unpack, without installation and without a developer account signature
                 bundleID = "app.tryfolio.desktop"
                 appCategory = "public.app-category.finance"
                 iconFile.set(project.file("icons/tryfolio.icns"))
-                // Mindestversion, Name im Dock, Hell und Dunkel folgt dem System (die Fenster der Laufzeit uebernehmen es)
+                // Minimum version, name in the Dock, light and dark follow the system (the runtime's windows adopt it)
                 minimumSystemVersion = "11.0"
                 dockName = anzeigeName
                 infoPlist {
                     extraKeysRawXml = "<key>NSRequiresAquaSystemAppearance</key><false/>"
                 }
                 if (mitDmg) dmgPackageVersion = macVersion
-                // Signatur und Notarisierung nur mit -Ptryfolio.mac.signieren. Kennungen und Zugang kommen aus der Umgebung
-                // des Laufs (TRYFOLIO_MAC_IDENTITY, TRYFOLIO_MAC_KEYCHAIN, TRYFOLIO_NOTAR_APPLE_ID, TRYFOLIO_NOTAR_PASSWORD,
-                // TRYFOLIO_NOTAR_TEAM), nie aus einer Datei des Projekts
+                // Signing and notarisation only with -Ptryfolio.mac.signieren. Identifiers and credentials come from the environment
+                // of the run (TRYFOLIO_MAC_IDENTITY, TRYFOLIO_MAC_KEYCHAIN, TRYFOLIO_NOTAR_APPLE_ID, TRYFOLIO_NOTAR_PASSWORD,
+                // TRYFOLIO_NOTAR_TEAM), never from a file of the project
                 if (providers.gradleProperty("tryfolio.mac.signieren").isPresent) {
                     signing {
                         sign.set(true)
@@ -249,10 +249,10 @@ compose.desktop {
     }
 }
 
-// Starter unter Linux: eigene .desktop-Datei statt der Vorlage von jpackage (Kategorien Office und Finance, Fensterklasse
-// fuer die Zuordnung in der Taskleiste, Stichworte, deutsche Texte). jpackage leert seinen Ressourcenordner vor dem Lauf und
-// nimmt dort keine eigene Vorlage an. Deshalb schreibt dieser Schritt das fertige deb um (dpkg-deb, auf Linux ohnehin da).
-// Fehlt dpkg-deb, bleibt das deb wie es ist.
+// Launcher on Linux: own .desktop file instead of jpackage's template (categories Office and Finance, window class
+// for matching in the taskbar, keywords, German texts). jpackage empties its resource folder before the run and
+// does not accept an own template there. So this step rewrites the finished deb (dpkg-deb, present on Linux anyway).
+// If dpkg-deb is missing, the deb stays as it is.
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
     if (targetFormat == TargetFormat.Deb) {
         doLast {
@@ -290,9 +290,9 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
     }
 }
 
-// Rueckblick „Haette man es sehen koennen?“ (Werkzeug, nicht Teil der App): rechnet aus den Rohreihen, die
-// tools/warnrueckblick/holen.py holt, die mitgelieferte Datei:
-// gradlew :desktop:warnzeichenRueckblick -Pdaten=<Ordner> [-Pziel=<Datei>] [-Pketten=<ketten.json>]
+// Review „Haette man es sehen koennen?“ (could one have seen it?) (tool, not part of the app): computes from the raw series that
+// tools/warnrueckblick/holen.py fetches the bundled file:
+// gradlew :desktop:warnzeichenRueckblick -Pdaten=<folder> [-Pziel=<file>] [-Pketten=<ketten.json>]
 tasks.register<JavaExec>("warnzeichenRueckblick") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("app.tryfolio.werkzeuge.WarnzeichenRueckblickBauenKt")
@@ -305,9 +305,9 @@ tasks.register<JavaExec>("warnzeichenRueckblick") {
     )
 }
 
-// Praesidentschaftszyklus und Saisonmuster (Werkzeug, nicht Teil der App): rechnet aus den Tagesreihen, die
-// tools/warnrueckblick/holen.py holt, die mitgelieferte Datei: gradlew :desktop:kursmuster -Pdaten=<Ordner> [-Pziel=<Datei>]
-// [-Phalbjahr=<Datei>]; die Halbjahresregel steht in assets/indikatoren/halbjahr.json
+// Presidential cycle and seasonal patterns (tool, not part of the app): computes from the daily series that
+// tools/warnrueckblick/holen.py fetches the bundled file: gradlew :desktop:kursmuster -Pdaten=<folder> [-Pziel=<file>]
+// [-Phalbjahr=<file>]; the half-year rule is in assets/indikatoren/halbjahr.json
 tasks.register<JavaExec>("kursmuster") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("app.tryfolio.werkzeuge.KursmusterBauenKt")
@@ -319,8 +319,8 @@ tasks.register<JavaExec>("kursmuster") {
     )
 }
 
-// Boersenweisheiten mit Urteil (Werkzeug, nicht Teil der App): rechnet aus der Tagesreihe des S&P 500, die
-// tools/warnrueckblick/holen.py holt, die mitgelieferte Datei: gradlew :desktop:weisheiten -Pdaten=<Ordner> [-Pziel=<Datei>]
+// Stock market adages with verdict (tool, not part of the app): computes from the daily series of the S&P 500 that
+// tools/warnrueckblick/holen.py fetches the bundled file: gradlew :desktop:weisheiten -Pdaten=<folder> [-Pziel=<file>]
 tasks.register<JavaExec>("weisheiten") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("app.tryfolio.werkzeuge.WeisheitenBauenKt")
@@ -332,9 +332,9 @@ tasks.register<JavaExec>("weisheiten") {
     )
 }
 
-// Rueckblick fuer Bodenzeichen und Blasen-Detektor (Werkzeug, nicht Teil der App): rechnet aus den Rohreihen, die
-// tools/warnrueckblick/holen.py holt, die mitgelieferte Datei:
-// gradlew :desktop:zeichenRueckblick -Pdaten=<Ordner> [-Pziel=<Datei>] [-Pbericht=<Datei>]
+// Look-back for bottom signals and bubble detector (tool, not part of the app): computes from the raw series that
+// tools/warnrueckblick/holen.py fetches the bundled file:
+// gradlew :desktop:zeichenRueckblick -Pdaten=<folder> [-Pziel=<file>] [-Pbericht=<file>]
 tasks.register<JavaExec>("zeichenRueckblick") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("app.tryfolio.werkzeuge.ZeichenRueckblickBauenKt")

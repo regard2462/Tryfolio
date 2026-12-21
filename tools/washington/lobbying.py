@@ -1,11 +1,11 @@
-# Lobbying-Meldungen (LD-2) des Repraesentantenhauses je Firma aus dem Katalog.
-# Quelle: Quartalsdateien des Clerk of the House unter disclosurespreview.house.gov/data/LD (XML in ZIP, oeffentlich).
+# Lobbying reports (LD-2) of the House of Representatives per company from the catalog.
+# Source: quarterly files of the Clerk of the House under disclosurespreview.house.gov/data/LD (XML in ZIP, public).
 #
 #   python lobbying.py <katalog.json> <zwischenordner> <ziel.json> [jahre]
 #
-# Je Firma und Quartal der Betrag: Meldet die Firma selbst (eigene Lobbyisten), gilt deren Angabe expenses, die laut
-# LDA-Leitfaden auch Zahlungen an beauftragte Lobbyfirmen enthaelt. Sonst die Summe der income-Angaben der Lobbyfirmen.
-# Bei Aenderungsmeldungen zaehlt die neueste je Lobbyfirma, Klient und Quartal.
+# The amount per company and quarter: if the company reports itself (own lobbyists), its figure expenses applies, which according to
+# the LDA guidance also includes payments to hired lobbying firms. Otherwise the sum of the income figures of the lobbying firms.
+# For amendment reports, the newest per lobbying firm, client and quarter counts.
 import datetime
 import io
 import json
@@ -63,18 +63,18 @@ def main():
         m = re.match(r"(\d{4})_(1st|2nd|3rd|4th)Quarter_XML\.zip$", e["file"])
         if m and int(m.group(1)) in jahre:
             jahr_q, q_q = int(m.group(1)), QUARTAL[m.group(2)]
-            # Ein Quartal, das noch nicht zu Ende ist, ist unvollstaendig (der Server antwortet dafuer mit 500): auslassen
+            # A quarter that has not yet ended is incomplete (the server responds with 500 for it): skip
             if datetime.date(jahr_q, q_q * 3, 28) + datetime.timedelta(days=4) > heute:
                 print("ausgelassen (Quartal nicht zu Ende)", e["file"], flush=True)
                 continue
             dateien.append((jahr_q, q_q, e["file"]))
-    # (Lobbyfirma, Klient, Jahr, Quartal) -> neueste Meldung
+    # (lobbying firm, client, year, quarter) -> newest report
     meldungen = {}
     for jahr, q, datei in sorted(dateien):
         pfad = os.path.join(zwischen, datei)
         if not os.path.exists(pfad):
             print("lade", datei, flush=True)
-            daten = holen(BASIS + datei)  # erst holen, dann anlegen: eine leere Datei vergiftet sonst den Zwischenspeicher
+            daten = holen(BASIS + datei)  # fetch first, then create: an empty file otherwise poisons the cache
             open(pfad, "wb").write(daten)
         z = zipfile.ZipFile(pfad)
         n = 0
@@ -138,7 +138,7 @@ def main():
     for s, a in aus.items():
         quartale = []
         for (jahr, q), qt in sorted(a["quartale"].items()):
-            # Eigenmeldung schliesst Zahlungen an Lobbyfirmen ein; ohne sie zaehlen die Lobbyfirmen
+            # Self-report includes payments to lobbying firms; without it the lobbying firms count
             summe = qt["selbst"] if qt["selbst"] > 0 else qt["fremd"]
             quartale.append({"j": jahr, "q": q, "b": round(summe), "f": len(qt["firmen"])})
         if not any(x["b"] > 0 for x in quartale):

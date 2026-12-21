@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu den Warnzeichen aus den Formularen der SEC (0.88): verspaetete Berichte (NT), Abmeldung und Delisting (Form 15 und 25),
-// Kapitalerhoehungen (S-3, 424B5, Item 3.02, S-8), weitere 8-K-Items (1.05, 2.05, 5.03), Reverse Split, dazu Kommentarbriefe,
-// Aufrufe an Aktionaere und der Bear-Punkt zur Verwaesserung. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts on the warning signs from the SEC forms (0.88): late reports (NT), deregistration and delisting (Form 15 and 25),
+// capital increases (S-3, 424B5, Item 3.02, S-8), further 8-K items (1.05, 2.05, 5.03), reverse split, plus comment letters,
+// solicitations to shareholders and the bear point on dilution. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object AchtK088Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -21,10 +21,10 @@ internal object AchtK088Texte {
 
     fun erkl(deutsch: Boolean, key: String): String? = text(deutsch, "erkl.$key") ?: Welle1SecTexte.text(deutsch, "erkl.$key")
 
-    // Waage der Wertpapierseite: Text und Erklaerung des Punkts zur Verwaesserung (w: Zunahme der Aktienzahl, Zahl der Meldungen)
+    // Scale of the security page: text and explanation of the point on dilution (w: increase of the share count, number of filings)
     fun kennzahl(deutsch: Boolean, key: String, w: List<String>): String? = when (key) {
         "VERWAESSERUNG" -> text(deutsch, when (w.getOrNull(1)) { null, "0" -> "kz.VERWAESSERUNG"; "1" -> "kz.VERWAESSERUNG.mit1"; else -> "kz.VERWAESSERUNG.mit" }, w.getOrElse(0) { "" }, w.getOrElse(1) { "" })
-        // [0912] Punkte 23 bis 27 und Verwaesserung durch Vertraege
+        // [0912] Points 23 to 27 and dilution through contracts
         else -> BullBear0912Texte.kennzahl(deutsch, key, w)
     }
 
@@ -33,7 +33,7 @@ internal object AchtK088Texte {
     private fun bericht(deutsch: Boolean, form: String): String =
         text(deutsch, "det.bericht." + form.removePrefix("NT ").uppercase()) ?: text(deutsch, "det.bericht.10-K").orEmpty()
 
-    // Zweite Zeile eines Warnzeichens aus den Formularen; null ohne Angabe
+    // Second line of a warning sign from the forms; null without a value
     fun detail(deutsch: Boolean, art: String, form: String, anzahl: Int, nachgereicht: Boolean, ernst: Boolean, umkehr: Int): String? = when (art) {
         "VERSPAETET" -> bericht(deutsch, form) + ": " + text(deutsch, if (nachgereicht) "det.status.nach" else if (ernst) "det.status.offen" else "det.status.frist")
         "ABMELDUNG" -> text(deutsch, if (form.startsWith("15")) "det.abm.15" else "det.abm.25")

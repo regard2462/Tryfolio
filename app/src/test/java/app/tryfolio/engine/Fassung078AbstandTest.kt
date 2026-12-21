@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Abstand von US-Indexfonds zu ihrem Index (Form N-CEN der SEC): Leser, Kernzahlen und Verteilung an einem Ausschnitt
-// der Buendeldatei, dazu die Pflege der ganzen Datei.
+// Gap of US index funds to their index (SEC Form N-CEN): reader, core figures and distribution on an excerpt
+// of the bundle file, plus maintenance of the whole file.
 class Fassung078AbstandTest {
     private fun asset(name: String): File =
         listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -27,7 +27,7 @@ class Fassung078AbstandTest {
         assertEquals(-0.09, spy.jahre.first().nach, 1e-9)
         assertEquals(0.0, spy.jahre.first().vor!!, 1e-9)
         assertEquals(2025, spy.jahre.last().jahr)
-        // Geschaeftsjahr endet im Maerz: das Jahr ist das Kalenderjahr des Endes
+        // Fiscal year ends in March: the year is the calendar year of the end
         val ivv = IndexAbstand.fuer(d, "IVV")!!
         assertEquals(3, ivv.monat)
         assertEquals(2019, ivv.jahre.first().jahr)
@@ -49,7 +49,7 @@ class Fassung078AbstandTest {
         assertEquals(8, k.jahre)
         assertEquals(2018, k.von)
         assertEquals(2025, k.bis)
-        // Mittel nach Kosten: (-14 -3 -15 -17 -12 -18 -18 -17) / 8 Hundertstel
+        // Mean after costs: (-14 -3 -15 -17 -12 -18 -18 -17) / 8 hundredths
         assertEquals(-0.1425, k.mittel, 1e-9)
         assertEquals(0.0025, k.mittelVor!!, 1e-9)
         assertEquals(0.145, k.kosten!!, 1e-9)
@@ -73,20 +73,20 @@ class Fassung078AbstandTest {
     @Test fun unlesbaresWirdAbgelehnt() {
         assertNull(IndexAbstand.lesen(""))
         assertNull(IndexAbstand.lesen("{}"))
-        // Klassenzahl passt nicht zu den Grenzen: keine Verteilung, also keine Datei
+        // Number of classes does not match the bounds: no distribution, hence no file
         assertNull(IndexAbstand.lesen("""{"stand":"2026-11-12","grenzen":[-50,0],"verteilung":[{"j":2025,"n":4,"m":0,"k":[2,2]}],"fonds":[{"t":["A"],"n":"A","ab":2020,"v":[1],"a":[1]}]}"""))
-        // Grenzen nicht aufsteigend
+        // Bounds not ascending
         assertNull(IndexAbstand.lesen("""{"stand":"2026-11-12","grenzen":[0,-50],"verteilung":[{"j":2025,"n":4,"m":0,"k":[2,1,1]}],"fonds":[{"t":["A"],"n":"A","ab":2020,"v":[1],"a":[1]}]}"""))
     }
 
     @Test fun verteilung() {
         val d = ausschnitt
-        // 2026 ist unvollstaendig (757 Fonds), das volle Jahr ist 2025
+        // 2026 is incomplete (757 funds), the full year is 2025
         val v = IndexAbstand.vollesJahr(d)
         assertEquals(2025, v.jahr)
         assertEquals(2144, v.anzahl)
         assertEquals(-0.18, v.median, 1e-9)
-        // Klassen bis zur Grenze 0: 47 + 92 + 375 + 403 + 394 + 402 von 2144
+        // Classes up to bound 0: 47 + 92 + 375 + 403 + 394 + 402 of 2144
         assertEquals(1713.0 / 2144.0, IndexAbstand.anteilDahinter(d, v), 1e-9)
         assertEquals(0, IndexAbstand.klasse(d, -3.0))
         assertEquals(5, IndexAbstand.klasse(d, -0.05))
@@ -103,7 +103,7 @@ class Fassung078AbstandTest {
         assertTrue(asset(n).length() < 400_000)
         assertTrue(d.fonds.size > 2000)
         assertTrue(d.verteilung.size >= 8)
-        // Vor Kosten liegt der Median der Indexfonds nahe null, nach Kosten darunter
+        // Before costs the median of the index funds is near zero, after costs below it
         val v = IndexAbstand.vollesJahr(d)
         assertTrue(kotlin.math.abs(v.medianVor!!) < 0.05)
         assertTrue(v.median < 0 && v.median > -0.5)

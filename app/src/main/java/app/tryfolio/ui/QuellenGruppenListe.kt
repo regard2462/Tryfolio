@@ -38,11 +38,11 @@ import app.tryfolio.market.Quellen
 import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.delay
 
-// Alle Datenquellen auf einer Seite, nach Gruppen: Name, Zweck, Status, Schalter oder Freigabe, Schluessel dort, wo einer
-// gebraucht wird. Dienste mit Zugang, die in keiner Rangfolge stehen, tragen ihren Eintrag auf der Seite Zugaenge; hier zeigt
-// die Zeile den Stand und fuehrt dorthin. Die Quellen kommen aus Quellenrang.alleQuellen() (je Ausgabe der App).
+// All data sources on one page, by group: name, purpose, status, switch or approval, key where one is
+// needed. Services with an access that are in no ranking carry their entry on the Zugaenge (accesses) page; here
+// the row shows the state and leads there. The sources come from Quellenrang.alleQuellen() (per app edition).
 
-// Wie viele schaltbare Quellen laufen (ohne die, denen Schluessel oder Kontakt fehlt) und wie viele es gibt
+// How many switchable sources are running (without those lacking key or contact) and how many there are
 internal fun quellenAktivZahl(s: Settings, aus: Set<String>, gesundheit: Map<String, app.tryfolio.engine.Quellenbuendel.Gesundheit>, jetzt: Long): Pair<Int, Int> {
     val alle = Quellenrang.alleQuellen().filter { it.schaltbar }
     val an = alle.count { q ->
@@ -53,7 +53,7 @@ internal fun quellenAktivZahl(s: Settings, aus: Set<String>, gesundheit: Map<Str
     return an to alle.size
 }
 
-// Ob ein Dienst mit eigenem Zugang einen Eintrag hat (Schluessel, Adresse oder Zugangsdaten)
+// Whether a service with its own access has an entry (key, address or credentials)
 internal fun dienstGesetzt(id: String, s: Settings): Boolean = when (id) {
     "guardian" -> s.keyGuardian
     "deepl" -> s.keyDeepl
@@ -125,7 +125,7 @@ private fun QuelleZeile(
         Quellenrang.Zustand.AusBuendel -> AmpelZeichen.KRITISCH to signal.down
         else -> "" to signal.rand
     }
-    // SEC mit der erzeugten Zufallsadresse und 403: der Hinweis steht in der Statuszeile der Quelle
+    // SEC with the generated random address and 403: the hint is in the status line of the source
     val sec403 = q.schluessel == Quellenrang.Q.SEC && app.tryfolio.market.SecInsider.istZufallsKontakt(s.secKontakt) &&
         gesundheit["sec"]?.let { it.inFolge > 0 && it.art == app.tryfolio.engine.Quellenbuendel.Fehler.GESPERRT && it.code == 403 } == true
     val status = (if (Quellenwahl.ohneZustimmung(q.schluessel)) T.t("freigabe") else zustandText(zustand, jetzt)) + if (sec403) "  " + T.t("sec403") else ""
@@ -142,10 +142,10 @@ private fun QuelleZeile(
     if (offen && eingabe) ZugangsFeld(state, q, s)
 }
 
-// Eingabe unter der Zeile: Schluessel des Anbieters oder Kontaktadresse fuer die SEC, gespeichert kurz nach dem Tippen
+// Input below the row: the provider's key or contact address for the SEC, stored shortly after typing
 @Composable
 private fun ZugangsFeld(state: AppState, q: Quellenrang.Quelle, s: Settings) {
-    // Keine Bildschirmfotos, solange ein Feld offen ist, in das ein Schluessel gehoert
+    // No screenshots while a field that takes a key is open
     app.tryfolio.plattform.Bildschutz(s.screenshots != app.tryfolio.data.Bildschirmfotos.ERLAUBT)
     val uri = externeLinks()
     val name = q.name
@@ -193,7 +193,7 @@ private fun KontaktFeld(state: AppState, gespeichert: String) {
     }
 }
 
-// Dienst mit Zugang auf der Seite Zugaenge: Stand hier, Eintrag dort
+// Service with access on the Zugaenge page: state here, entry there
 @Composable
 private fun DienstZeile(id: String, s: Settings, oeffnen: (String) -> Unit) {
     val gesetzt = dienstGesetzt(id, s)
@@ -219,7 +219,7 @@ internal fun DienstZeileAnsicht(name: String, zweck: String, status: String, ges
     }
 }
 
-// Eine Zeile der Seite ohne Zustand: Punkt, Name, Zweck, Status, Pfeil (falls aufklappbar) und Schalter (falls schaltbar)
+// A row of the page without state: dot, name, purpose, status, arrow (if expandable) and switch (if switchable)
 @Composable
 internal fun QuellenZeileAnsicht(
     name: String, zweck: String, status: String, zeichen: String, farbe: androidx.compose.ui.graphics.Color, statusWarnt: Boolean,

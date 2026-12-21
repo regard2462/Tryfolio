@@ -10,9 +10,9 @@ import app.tryfolio.AppState
 import app.tryfolio.market.EuInsider
 import app.tryfolio.market.InsiderWelt
 
-// Marker der Wertpapierseite: Beim Aufklappen holt die Seite die Insider-Meldungen des Werts nach, wie es das Thema „Insider“
-// im Hintergrund tut (SEC, BaFin, Register weiterer Laender). Ohne diesen Abruf zeigte die Zeile nur, was schon auf dem Geraet
-// lag, und die Marker widersprachen dem Blatt dahinter. Gibt true zurueck, solange der Abruf laeuft. Je Wert einmal.
+// Markers of the security page: on expanding, the page fetches the security's insider filings, as the „Insider“ topic does
+// in the background (SEC, BaFin, registers of further countries). Without this fetch the row only showed what was already on
+// the device, and the markers contradicted the sheet behind it. Returns true while the fetch is running. Once per security.
 @Composable
 internal fun markerNachladen(state: AppState, symbol: String, isin: String, usWert: Boolean, euInsider: Boolean, offen: Boolean, aktiv: Boolean): Boolean {
     var laedt by remember(symbol, isin) { mutableStateOf(false) }
@@ -21,7 +21,7 @@ internal fun markerNachladen(state: AppState, symbol: String, isin: String, usWe
         if (!offen || !aktiv || erledigt) return@LaunchedEffect
         laedt = true
         try {
-            // [0.90] Derselbe Abruf wie beim Aufruf der Seite (InsiderNetzStand): hoechstens INSIDER_FRIST_MS, je Wert einmal
+            // [0.90] The same fetch as on opening the page (InsiderNetzStand): at most INSIDER_FRIST_MS, once per security
             InsiderNetzStand.sichern(symbol + "|" + isin) { insiderNachladen(state, symbol, isin, usWert, euInsider) }
         } finally {
             erledigt = true
@@ -32,7 +32,7 @@ internal fun markerNachladen(state: AppState, symbol: String, isin: String, usWe
 }
 
 internal suspend fun insiderNachladen(state: AppState, symbol: String, isin: String, usWert: Boolean, euInsider: Boolean) {
-    // US-Meldungen, auch unter Auslandsnotierung (.DE, .F ...): die SEC kennt sie unter dem US-Kuerzel
+    // US filings, also under a foreign listing (.DE, .F ...): the SEC knows them under the US ticker
     val usKuerzel = state.usKuerzel(symbol, isin)
     if (usWert || usKuerzel != null) runCatching { state.secLaden(symbol = usKuerzel ?: symbol) }
     runCatching { state.bafinLaden(netz = false) }

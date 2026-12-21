@@ -29,7 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 0.76: gespeicherter Stand, der sofort erscheint und im Hintergrund durch frische Daten ersetzt wird.
+// Version 0.76: stored state that appears immediately and is replaced by fresh data in the background.
 class Fassung076StandSofortTest {
 
     private class Speicherlos(var text: String? = null, var schreibfehler: Boolean = false, var lesefehler: Boolean = false) : StandDatei {
@@ -40,18 +40,18 @@ class Fassung076StandSofortTest {
 
     private fun serie(n: Int, t0: Long = 1_000L) = Series(List(n) { Candle(t0 + it * 60_000L, 10.0 + it, 11.0 + it, 9.0 + it, 10.5 + it, 100.0 + it) }, t0, t0 + n * 60_000L)
 
-    // ---- Speicher: Schreiben, Lesen, Verdraengen, beschaedigte Datei
+    // ---- Storage: writing, reading, evicting, damaged file
 
     @Test fun schreibenUndNachNeustartLesen() {
         val d = Speicherlos()
         val a = StandSpeicher(listOf(d))
         a.schreiben("AAPL|Y1", "{\"x\":1}", 5_000L)
         assertEquals(StandSpeicher.Eintrag(5_000L, "{\"x\":1}"), a.lesen("AAPL|Y1"))
-        assertEquals(0, d.geschrieben)           // geschrieben wird erst bei sichern()
+        assertEquals(0, d.geschrieben)           // writing only happens at sichern()
         assertTrue(a.offen())
         assertEquals(1, a.sichern())
         assertFalse(a.offen())
-        val b = StandSpeicher(listOf(d))          // neuer Start
+        val b = StandSpeicher(listOf(d))          // new start
         assertEquals(StandSpeicher.Eintrag(5_000L, "{\"x\":1}"), b.lesen("AAPL|Y1"))
         assertNull(b.lesen("MSFT|Y1"))
     }
@@ -70,7 +70,7 @@ class Fassung076StandSofortTest {
         assertTrue(a.zeichen() <= 400)
         assertNotNull(a.lesen("k10"))
         assertNull(a.lesen("k1"))
-        // Ein einzelner zu grosser Eintrag bleibt als juengster stehen
+        // A single oversized entry stays as the newest one
         val b = StandSpeicher(listOf(Speicherlos()), maxZeichen = 50)
         b.schreiben("gross", "y".repeat(500), 1L)
         assertNotNull(b.lesen("gross"))
@@ -82,7 +82,7 @@ class Fassung076StandSofortTest {
         assertEquals(StandSpeicher.Eintrag(123L, "{\"ok\":1}"), a.lesen("A|Y1"))
         assertNull(a.lesen("B|Y1")); assertNull(a.lesen("C|Y1"))
         assertEquals(1, a.eintraege())
-        // Unlesbare Datei gilt als leer und blockiert das Schreiben nicht
+        // An unreadable file counts as empty and does not block writing
         val kaputt = StandSpeicher(listOf(Speicherlos(lesefehler = true)))
         assertNull(kaputt.lesen("A"))
         kaputt.schreiben("A", "1", 1L)
@@ -128,7 +128,7 @@ class Fassung076StandSofortTest {
         assertNull(SerieCodec.lesen("""{"s":0,"e":0,"t":[1,2],"o":[1],"h":[1],"l":[1],"c":[1],"v":[1]}"""))
     }
 
-    // ---- Regel: gespeichert sofort, frisch darueber
+    // ---- Rule: stored immediately, fresh on top
 
     @Test fun gespeichertSofortDannFrisch() = runBlocking {
         val folge = mutableListOf<StandRegel.Anzeige<String>>()
@@ -151,11 +151,11 @@ class Fassung076StandSofortTest {
         StandRegel.laden(StandRegel.Gespeichert("alt", 1_000L, frisch = false), { 9_000L }, { null }) { folge += it }
         val ende = folge.last()
         assertEquals("alt", ende.wert); assertTrue(ende.alt); assertFalse(ende.laedt); assertEquals(1_000L, ende.abgerufen)
-        // Eine Ausnahme im Abruf wirkt wie keine Antwort
+        // An exception in the fetch acts like no response
         val folge2 = mutableListOf<StandRegel.Anzeige<String>>()
         StandRegel.laden(StandRegel.Gespeichert("alt", 1_000L, frisch = false), { 9_000L }, { error("Netz") }) { folge2 += it }
         assertTrue(folge2.last().alt)
-        // Ohne Stand und ohne Antwort bleibt nichts, nicht laufend
+        // Without a stored state and without a response nothing remains, not running
         val folge3 = mutableListOf<StandRegel.Anzeige<String>>()
         StandRegel.laden<String>(null, { 9_000L }, { null }) { folge3 += it }
         assertNull(folge3.last().wert); assertFalse(folge3.last().laedt)
@@ -172,13 +172,13 @@ class Fassung076StandSofortTest {
     @Test fun fristUndBeschriftung() {
         assertTrue(StandRegel.frisch(1_000L, 500L, 1_400L))
         assertFalse(StandRegel.frisch(1_000L, 500L, 1_500L))
-        assertFalse(StandRegel.frisch(2_000L, 500L, 1_000L))   // Uhr zurueckgestellt
+        assertFalse(StandRegel.frisch(2_000L, 500L, 1_000L))   // Clock set back
         val zeit = { t: Long -> "Z$t" }; val dz = { t: Long -> "D$t" }; val tag = { t: Long -> (t / 100).toString() }
         assertEquals("Z150", StandRegel.beschriftung(150L, 199L, zeit, dz, tag))
         assertEquals("D150", StandRegel.beschriftung(150L, 250L, zeit, dz, tag))
     }
 
-    // ---- Chart: Platzhalter waehrend des Ladens, „Kein Verlauf“ erst nach dem Abruf
+    // ---- Chart: placeholder while loading, „Kein Verlauf“ (no history) only after the fetch
 
     @Test fun chartZustand() {
         assertEquals(ChartInhalt.PLATZHALTER, chartInhalt(0, laedt = true))
@@ -188,7 +188,7 @@ class Fassung076StandSofortTest {
         assertEquals(ChartInhalt.CHART, chartInhalt(50, laedt = false))
     }
 
-    // ---- Repository: Charts und Kurse aus dem Speicher
+    // ---- Repository: charts and prices from storage
 
     private fun temp(): File = File(System.getProperty("java.io.tmpdir"), "tmp-" + System.nanoTime()).also { it.mkdirs() }
 
@@ -198,9 +198,9 @@ class Fassung076StandSofortTest {
         val dir = temp()
         val jetzt = System.currentTimeMillis()
         val k = kerzenSpeicher(dir)
-        k.schreiben("SAP.DE|Y1", SerieCodec.kodieren(serie(40)), jetzt - 60_000L)        // Frist 15 Minuten: frisch
-        k.schreiben("SAP.DE|M3", SerieCodec.kodieren(serie(40)), jetzt - 3_600_000L)     // aelter als die Frist: alt
-        k.schreiben("SAP.DE|D1", "{kaputt", jetzt)                                         // beschaedigt: ignoriert
+        k.schreiben("SAP.DE|Y1", SerieCodec.kodieren(serie(40)), jetzt - 60_000L)        // Deadline 15 minutes: fresh
+        k.schreiben("SAP.DE|M3", SerieCodec.kodieren(serie(40)), jetzt - 3_600_000L)     // older than the deadline: old
+        k.schreiben("SAP.DE|D1", "{kaputt", jetzt)                                         // damaged: ignored
         k.sichern()
         val repo = MarketRepository(MarketApi(), CoroutineScope(Job()), null, dir)
         val frisch = repo.serieGespeichert("SAP.DE", Range.Y1)
@@ -209,7 +209,7 @@ class Fassung076StandSofortTest {
         assertNotNull(alt); assertFalse(alt!!.frisch)
         assertNull(repo.serieGespeichert("SAP.DE", Range.D1))
         assertNull(repo.serieGespeichert("SAP.DE", Range.MAX))
-        // Innerhalb der Frist braucht series() keinen Abruf; ausserhalb der Frist wird es nie als frisch ausgegeben
+        // Within the deadline series() needs no fetch; outside the deadline it is never returned as fresh
         assertEquals(40, repo.series("SAP.DE", Range.Y1).candles.size)
     }
 
@@ -223,7 +223,7 @@ class Fassung076StandSofortTest {
         val alt = withTimeout(10_000) { repo.altKurse.first { it.isNotEmpty() } }
         assertEquals(150.0, alt["SAP.DE"]!!.quote.price, 0.0)
         assertEquals(12_345L, alt["SAP.DE"]!!.abgerufen)
-        // Orders, Kaeufe, Alarme und Bewertungen lesen quotes: dort ist der gespeicherte Kurs nicht
+        // Orders, buys, alarms and valuations read quotes: the stored price is not there
         assertTrue(repo.quotes.value.isEmpty())
         assertNull(repo.quotes.value["SAP.DE"])
     }
@@ -231,7 +231,7 @@ class Fassung076StandSofortTest {
     @Test fun nurDieAnzeigeLiestGespeicherteKurse() {
         val wurzel = listOf(File("src/main/java"), File("app/src/main/java")).firstOrNull { it.isDirectory } ?: return
         val treffer = wurzel.walkTopDown().filter { it.isFile && it.extension == "kt" && it.readText().contains("altKurse") }.map { it.name }.toSet()
-        // Erlaubt (seit 0.80 auch Startseite und Depotbewertung, die Bewertung der Watchlist): Handel, Orders und Alarme gehoeren nicht dazu.
+        // Allowed (since 0.80 also start page and portfolio valuation, the valuation of the watchlist): trading, orders and alarms do not belong to it.
         assertEquals(setOf("MarketRepository.kt", "InstrumentScreen.kt", "Sheets.kt", "HomeScreen.kt", "AppState.kt", "WatchlistAnalyse.kt"), treffer)
     }
 
@@ -243,7 +243,7 @@ class Fassung076StandSofortTest {
         a.standJetztSichern()
         val b = MarketRepository(MarketApi(), CoroutineScope(Job()), null, dir)
         assertEquals("{\"x\":1}", b.datenGespeichert("profil|AAPL")?.wert)
-        // Dateien beschaedigen: kein Absturz, Eintraege fehlen einfach
+        // Damaging files: no crash, entries are simply missing
         dir.listFiles()!!.forEach { it.writeBytes(byteArrayOf(0, 1, 2, 3, 10, 9, 9)) }
         val c = MarketRepository(MarketApi(), CoroutineScope(Job()), null, dir)
         assertNull(c.datenGespeichert("profil|AAPL"))
@@ -258,7 +258,7 @@ class Fassung076StandSofortTest {
         assertEquals(n, j.decodeFromString<List<MarketApi.NewsItem>>(j.encodeToString(n)))
     }
 
-    // ---- Neustart: neue Instanzen auf derselben Datei lesen den Stand
+    // ---- Restart: new instances on the same file read the state
 
     @Test fun neustartLiestStandAusEchterDatei() {
         val datei = File(temp(), "stand.txt")
@@ -266,7 +266,7 @@ class Fassung076StandSofortTest {
         a.schreiben("k", "wert", 4_242L)
         a.sichern()
         assertTrue(datei.length() > 0)
-        // Prozess beendet: alles im Arbeitsspeicher ist weg, nur die Datei bleibt
+        // Process ended: everything in memory is gone, only the file remains
         val b = StandSpeicher(listOf(SichereStandDatei(File(datei.path))))
         assertEquals(StandSpeicher.Eintrag(4_242L, "wert"), b.lesen("k"))
     }
@@ -289,7 +289,7 @@ class Fassung076StandSofortTest {
         val st = repo.stand.value
         assertEquals(listOf("Eins", "Zwei"), st.eintraege.map { it.titel })
         assertTrue(st.gespeichert); assertEquals(777L, st.geladenAm)
-        // Ohne Antwort aller Feeds bleibt der Stand mit seiner Zeit sichtbar und gilt weiter als gespeichert
+        // Without a response of all feeds the state stays visible with its time and still counts as stored
         repo.laden(app.tryfolio.market.NewsRepository.Auftrag(emptyList(), true))
         assertEquals(2, repo.stand.value.eintraege.size)
         assertTrue(repo.stand.value.gespeichert); assertEquals(777L, repo.stand.value.geladenAm); assertFalse(repo.stand.value.laedt)

@@ -4,26 +4,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-// [0.90] Laenderblatt: Quellen parallel laden und jedes Teilergebnis sofort abliefern. Vorher wartete das Blatt auf die
-// langsamste der 23 Weltbank-Reihen (je Reihe ein Abruf fuer alle Laender, eine Reihe antwortet zeitweise erst nach 30 bis
-// 70 Sekunden oder gar nicht), dazu liefen alle Abrufe durch dieselbe Host-Schleuse mit drei Plaetzen. Jetzt steht alles, was
-// da ist, sofort im Blatt; nach FRIST_MS ohne Antwort kennzeichnet eine Zeile die langsame Quelle.
+// [0.90] Country sheet: load sources in parallel and deliver every partial result immediately. Before, the sheet waited for the
+// slowest of the 23 World Bank series (one fetch for all countries per series, one series at times only answers after 30 to
+// 70 seconds or not at all), and all fetches went through the same host gate with three slots. Now everything that
+// is there is in the sheet immediately; after FRIST_MS without a response a row marks the slow source.
 object LaenderLaden090 {
 
-    // Nach dieser Zeit ohne vollstaendige Antwort steht der Hinweis auf die langsame Quelle (Millisekunden).
+    // After this time without a complete response the notice about the slow source appears (milliseconds).
     const val FRIST_MS = 4_000L
 
     enum class Stand { LAEDT, LANGSAM, AUSGEFALLEN, FERTIG }
 
-    // offen: noch ohne Antwort, ausgefallen: ohne Daten beendet. Vor Ablauf der Frist keine Meldung.
+    // offen: still without a response, ausgefallen: ended without data. No message before the deadline has passed.
     fun stand(verstrichenMs: Long, offen: Int, ausgefallen: Int): Stand = when {
         offen > 0 -> if (verstrichenMs >= FRIST_MS) Stand.LANGSAM else Stand.LAEDT
         ausgefallen > 0 -> Stand.AUSGEFALLEN
         else -> Stand.FERTIG
     }
 
-    // Startet alle Quellen gleichzeitig; fertig(name, ergebnis) kommt je Quelle, sobald sie antwortet (null: ohne Daten).
-    // Ein Abbruch der Coroutine geht nach oben, jede andere Ausnahme zaehlt als Quelle ohne Daten.
+    // Starts all sources at once; fertig(name, ergebnis) comes per source as soon as it responds (null: without data).
+    // A cancellation of the coroutine propagates upwards, any other exception counts as a source without data.
     suspend fun <T> sammeln(quellen: List<Pair<String, suspend () -> T?>>, fertig: (String, T?) -> Unit) = coroutineScope {
         for ((name, holen) in quellen) {
             launch {

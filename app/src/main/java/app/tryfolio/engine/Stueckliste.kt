@@ -5,21 +5,21 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-// Stueckliste zu Auftraegen in Euro: aus Betrag und Kurs je Wert werden kaufbare Stueckzahlen. Verkaeufe werden auf
-// ganze Stuecke abgerundet, Kaeufe ebenfalls; was vom Geld uebrig bleibt, geht Stueck fuer Stueck an den Wert mit dem
-// groessten Abstand zum Zielbetrag, solange ein weiteres Stueck naeher an das Ziel fuehrt als keines. Der Rest bleibt
-// als Restbetrag stehen. Mit Bruchstuecken wird jeder Betrag genau getroffen. Ordergebuehren sind nicht eingerechnet.
+// Share list for orders in euros: from amount and price per security, buyable unit counts. Sales are
+// rounded down to whole units, buys too; the money left over goes unit by unit to the security with the
+// largest distance to the target amount, as long as one more unit gets closer to the target than none. The rest remains
+// as a leftover amount. With fractional shares every amount is hit exactly. Order fees are not included.
 object Stueckliste {
 
-    // betrag: Auftrag in Euro, positiv kaufen, negativ verkaufen. bestand: Stuecke im Depot (Grenze beim Verkauf),
-    // null ohne Grenze.
+    // betrag: order in euros, positive buy, negative sell. bestand: units in the portfolio (limit when selling),
+    // null without a limit.
     data class Posten(val key: String, val preis: Double, val betrag: Double, val bestand: Double? = null)
 
-    // stuecke und betrag mit Vorzeichen wie der Auftrag; betrag ist stuecke mal Kurs.
+    // stuecke and betrag signed like the order; betrag is stuecke times price.
     data class Zeile(val key: String, val preis: Double, val stuecke: Double, val betrag: Double)
 
-    // budget: Geld fuer die Kaeufe (Kaufsumme abzueglich dessen, was die abgerundeten Verkaeufe weniger einbringen).
-    // rest: nicht angelegter Teil des Budgets.
+    // budget: money for the buys (buy total minus what the rounded-down sales bring in less).
+    // rest: uninvested part of the budget.
     data class Ergebnis(val zeilen: List<Zeile>, val budget: Double, val rest: Double)
 
     private const val EPS = 1e-9
@@ -27,7 +27,7 @@ object Stueckliste {
     fun rechnen(posten: List<Posten>, bruchstuecke: Boolean): Ergebnis {
         val gueltig = posten.filter { it.preis.isFinite() && it.preis > 0 && it.betrag.isFinite() }
         val stuecke = HashMap<String, Double>()
-        // Verkaeufe
+        // Sales
         var sollErloes = 0.0
         var erloes = 0.0
         for (p in gueltig) {
@@ -40,7 +40,7 @@ object Stueckliste {
             stuecke[p.key] = -n
             erloes += n * p.preis
         }
-        // Kaeufe
+        // Buys
         val kaeufe = gueltig.filter { it.betrag > 0 }
         val budget = max(0.0, kaeufe.sumOf { it.betrag } - (sollErloes - erloes))
         var rest = budget
@@ -51,13 +51,13 @@ object Stueckliste {
         } else {
             for (p in kaeufe) { val n = floor(p.betrag / p.preis + EPS); stuecke[p.key] = n; rest -= n * p.preis }
             fun luecke(p: Posten) = p.betrag - (stuecke[p.key] ?: 0.0) * p.preis
-            // Reicht das Budget nach abgerundeten Verkaeufen nicht: dort ein Stueck weniger, wo am wenigsten fehlt
+            // If the budget is not enough after rounded-down sales: one unit less where the least is missing
             while (rest < -EPS) {
                 val p = kaeufe.filter { (stuecke[it.key] ?: 0.0) >= 1.0 }.minWithOrNull(compareBy<Posten> { luecke(it) }.thenBy { it.key }) ?: break
                 stuecke[p.key] = stuecke.getValue(p.key) - 1.0
                 rest += p.preis
             }
-            // Restgeld: ein weiteres Stueck dort, wo am meisten fehlt, wenn es bezahlbar ist und naeher ans Ziel fuehrt
+            // Leftover money: one more unit where the most is missing, if it is affordable and gets closer to the target
             while (true) {
                 val p = kaeufe.filter { it.preis <= rest + EPS && luecke(it) > it.preis / 2 }
                     .maxWithOrNull(compareBy<Posten> { luecke(it) }.thenByDescending { it.key }) ?: break
@@ -72,7 +72,7 @@ object Stueckliste {
         return Ergebnis(zeilen, budget, max(0.0, rest))
     }
 
-    // Aus Gewichten (beliebige nichtnegative Zahlen) und einem Betrag: Zielbetrag je Wert, dann wie oben.
+    // From weights (any non-negative numbers) and an amount: target amount per security, then as above.
     fun ausGewichten(werte: List<Triple<String, Double, Double>>, betrag: Double, bruchstuecke: Boolean): Ergebnis {
         val summe = werte.sumOf { max(0.0, it.third) }
         if (summe <= 0 || betrag <= 0) return Ergebnis(emptyList(), 0.0, 0.0)

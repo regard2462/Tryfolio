@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Fassung 5.95: Titel, Zeilenzusammenfuehrung und Inhalt der Lizenzsammlung.
+// Version 5.95: title, line merging and content of the license collection.
 class Fassung595LizenzenTest {
 
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
@@ -115,7 +115,7 @@ class Fassung595LizenzenTest {
         assertTrue(absaetze.count { it.titel } >= 15)
     }
 
-    // Runde 3: Apache 1.1 von Typecast in der Batik-Fassung und SGI-Vermerk der GLU-Dateien
+    // Round 3: Apache 1.1 of Typecast in the Batik version and SGI notice of the GLU files
     @Test
     fun typecastUndSgi() {
         val text = asset(Lizenztext.DATEI).readText()

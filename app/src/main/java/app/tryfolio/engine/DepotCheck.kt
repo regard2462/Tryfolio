@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
-// Regeln mit Ampel, wie sie viele Ratgeber fuer ein Depot nennen. Die Schwellen sind Faustregeln, keine Beratung.
-// Breit streuende ETFs gelten als gestreut: Klumpen zaehlen nur bei Einzelwerten, Derivaten und Krypto.
+// Rules with a traffic light, as many guides state them for a portfolio. The thresholds are rules of thumb, not advice.
+// Broadly diversified ETFs count as diversified: concentrations only count for single securities, derivatives and crypto.
 object DepotCheck {
 
     enum class Art { AKTIE, ETF, KRYPTO, DERIVAT, SONST }
@@ -10,7 +10,7 @@ object DepotCheck {
 
     enum class Regel { GROESSTE, ANZAHL, BRANCHE, WAEHRUNG, HEBEL, KRYPTO, KOSTEN, FONDSKOSTEN, TER_GESTIEGEN, RESERVE, SPARPLAN, VERLUSTE, LAND }
 
-    // Grenzen der Regeln, die die Anzeige neben dem Messwert nennt (Anteile als Anteil 0 bis 1, Kosten als Anteil bzw. Prozent).
+    // Limits of the rules that the display shows next to the measured value (shares as a fraction 0 to 1, costs as a fraction or percent).
     const val BRANCHE_ACHTUNG = 0.25
     const val BRANCHE_KRITISCH = 0.40
     const val HEBEL_ACHTUNG = 0.10
@@ -19,29 +19,29 @@ object DepotCheck {
     const val KRYPTO_KRITISCH = 0.20
     const val KOSTEN_ACHTUNG = 0.005
     const val KOSTEN_KRITISCH = 0.01
-    const val TER_ACHTUNG = 0.3                  // Prozent pro Jahr
+    const val TER_ACHTUNG = 0.3                  // Percent per year
     const val TER_KRITISCH = 0.6
     const val RESERVE_MIN = 0.02
     const val RESERVE_MAX = 0.5
-    const val VERLUST_TIEF = 50.0                // Prozent im Minus
-    const val LAENDER_ACHTUNG = 2.0              // effektive Laenderzahl, darunter Achtung
+    const val VERLUST_TIEF = 50.0                // Percent in the red
+    const val LAENDER_ACHTUNG = 2.0              // effective number of countries, below it a warning
     const val LAENDER_KRITISCH = 1.3
 
-    // Laenderverteilung: effektive Laenderzahl (Kehrwert der Summe der quadrierten Anteile, wie auf der Seite Streuung).
-    // Der Weltindex liegt bei rund 2,2 und bleibt gruen.
+    // Country allocation: effective number of countries (reciprocal of the sum of squared shares, as on the diversification page).
+    // The world index is at around 2.2 and stays green.
     fun laenderStufe(effektiv: Double): Stufe = when {
         effektiv < LAENDER_KRITISCH -> Stufe.KRITISCH
         effektiv < LAENDER_ACHTUNG -> Stufe.ACHTUNG
         else -> Stufe.GUT
     }
 
-    // Schwellen der Einzelposition als Anteil am Depot: Hinweis, deutlich, kritisch.
+    // Thresholds of a single position as a share of the portfolio: hint, significant, critical.
     const val POSITION_HINWEIS = 0.05
     const val POSITION_DEUTLICH = 0.10
     const val POSITION_KRITISCH = 0.20
 
-    // Schwellen der Zahl der Einzelaktien: darunter kritisch, deutlich, Hinweis. Ab ETF_GESTREUT in ETFs gilt das Depot
-    // als gestreut.
+    // Thresholds of the number of single stocks: below them critical, significant, hint. From ETF_GESTREUT in ETFs the portfolio
+    // counts as diversified.
     const val ANZAHL_KRITISCH = 8
     const val ANZAHL_DEUTLICH = 15
     const val ANZAHL_HINWEIS = 20
@@ -62,25 +62,25 @@ object DepotCheck {
         else -> Stufe.GUT
     }
 
-    // ter: laufende Kosten eines Fonds in Prozent pro Jahr (5.94), null ohne Angabe. terVorher: die TER vor einer
-    // Erhoehung im letzten Jahr, sonst null.
-    // symbol: fuer die Durchschau der Fonds bei der Fremdwaehrung (0.78), leer ohne.
+    // ter: ongoing costs of a fund in percent per year (5.94), null if not stated. terVorher: the TER before an
+    // increase in the last year, otherwise null.
+    // symbol: for the look-through of the funds for foreign currency (0.78), empty without.
     data class Wert(
         val name: String, val wert: Double, val art: Art, val waehrung: String, val branche: String?, val ergebnisProzent: Double,
         val ter: Double? = null, val terVorher: Double? = null, val symbol: String = "",
-        // Verkaufte Option: Verbindlichkeit, zaehlt bei der Fremdwaehrung nicht im Nenner
+        // Sold option: a liability, not counted in the denominator for foreign currency
         val verkauft: Boolean = false,
     )
 
-    // Fremdwaehrung (0.78): Anteil ueber dem das Depot als einseitig gilt. Mit der Durchschau der Fonds liegt ein
-    // Welt-ETF bei rund 0,9; die Schwelle liegt darueber, damit er allein nicht anschlaegt.
+    // Foreign currency (0.78): share above which the portfolio counts as one-sided. With the look-through of the funds a
+    // world ETF is at around 0.9; the threshold is above it, so that it alone does not trigger.
     const val FREMD_ACHTUNG = 0.95
 
-    // Anteil des Depots ausserhalb der Heimatwaehrung, ohne Hebelprodukte. Fonds mit Laenderverteilung (etf) zaehlen nach
-    // der Waehrung ihrer Laender, wie die Waehrungen auf der Seite Streuung (DepotStreuung.waehrungen); alles andere
-    // zaehlt in seiner Handelswaehrung.
+    // Share of the portfolio outside the home currency, without leveraged products. Funds with a country allocation (etf) count by
+    // the currency of their countries, like the currencies on the diversification page (DepotStreuung.waehrungen); everything else
+    // counts in its trading currency.
     fun fremdwaehrung(werte: List<Wert>, heim: String, etf: (String) -> Map<String, Double>? = { null }): Double {
-        // Verkaufte Optionen (Verbindlichkeit) zaehlen nicht im Nenner, wie im Waehrungsschock des Crash-Tests
+        // Sold options (liability) do not count in the denominator, as in the currency shock of the crash test
         val depot = werte.filter { it.wert > 0 && !it.verkauft }
         val summe = depot.sumOf { it.wert }
         if (summe <= 0) return 0.0
@@ -91,8 +91,8 @@ object DepotCheck {
         return nach.filterKeys { it != h }.values.sum() / summe
     }
 
-    // Laufende Kosten der Fonds (0.78), eine Rechnung fuer die Faustregel und die Zeile auf der Seite Streuung:
-    // ter in Prozent pro Jahr gewichtet mit dem Wert, kosten in Euro pro Jahr. posten: Wert und TER in Prozent.
+    // Ongoing costs of the funds (0.78), one calculation for the rule of thumb and the row on the diversification page:
+    // ter in percent per year weighted by value, kosten in euros per year. posten: value and TER in percent.
     data class Fondskosten(val ter: Double, val kosten: Double)
 
     fun fondskosten(posten: List<Pair<Double, Double>>): Fondskosten? {
@@ -103,8 +103,8 @@ object DepotCheck {
         return Fondskosten(kosten / w * 100, kosten)
     }
 
-    // Stand der laufenden Kosten eines Fonds (5.94): zuletzt gesehene TER in Prozent, seit wann sie gilt und die vorige,
-    // wenn sie sich geaendert hat. Aenderungen unter 0,005 Prozentpunkten zaehlen nicht (Rundung der Datenquelle).
+    // State of a fund's ongoing costs (5.94): last seen TER in percent, since when it applies and the previous one,
+    // if it has changed. Changes below 0.005 percentage points do not count (rounding of the data source).
     @kotlinx.serialization.Serializable
     data class TerStand(val ter: Double, val seit: Long, val vorher: Double? = null)
 
@@ -114,13 +114,13 @@ object DepotCheck {
         else -> TerStand(neu, jetzt, alt.ter)
     }
 
-    // Vorige TER, wenn die laufenden Kosten in den letzten zwoelf Monaten gestiegen sind; sonst null.
+    // Previous TER if the ongoing costs have risen in the last twelve months; otherwise null.
     fun terGestiegen(s: TerStand?, jetzt: Long): Double? =
         s?.vorher?.takeIf { s.ter > it && jetzt - s.seit < 365 * 86_400_000L }
 
-    // Zaehlung der Kopfzeile: gut und bewertet zaehlen die Punkte mit Ampel, Hinweise (grau) stehen extra, damit die
-    // Zahl der Zeilen der Summe aus bewerteten Punkten und Hinweisen entspricht.
-    // [7b] achtung und kritisch nennt die Kopfzeile ebenfalls: gut + achtung + kritisch = bewertet, dazu die Hinweise = alle Zeilen
+    // Count of the header line: gut and bewertet count the items with a traffic light, hints (gray) are listed separately, so that the
+    // number of rows equals the sum of rated items and hints.
+    // [7b] The header line also names achtung and kritisch: gut + achtung + kritisch = bewertet, plus the hints = all rows
     data class Zaehlung(val gut: Int, val bewertet: Int, val hinweise: Int, val achtung: Int = 0, val kritisch: Int = 0)
 
     fun zaehlung(befunde: List<Befund>): Zaehlung =
@@ -129,18 +129,18 @@ object DepotCheck {
             befunde.count { it.stufe == Stufe.ACHTUNG }, befunde.count { it.stufe == Stufe.KRITISCH },
         )
 
-    // Ergebnis einer Regel: anteil die gepruefte Kennzahl als Anteil (0 bis 1) oder Zahl, name etwa die groesste
-    // Position oder Branche.
+    // Result of a rule: anteil the checked metric as a fraction (0 to 1) or a number, name e.g. the largest
+    // position or industry.
     data class Befund(val regel: Regel, val stufe: Stufe, val anteil: Double = 0.0, val name: String = "", val anzahl: Int = 0, val namenListe: List<String> = emptyList())
 
-    // gebuehren und volumen: Summe der Ordergebuehren und des Ordervolumens der letzten zwoelf Monate.
-    // heim: Waehrung, die nicht als Fremdwaehrung zaehlt. Ohne mitKonto fehlen die Regeln zu Guthaben, Kosten und
-    // Sparplaenen, etwa beim Depot einer Person im Copytrading.
-    // etf: Laenderverteilung eines Fonds fuer die Fremdwaehrung, null ohne Durchschau.
+    // gebuehren and volumen: sum of order fees and order volume of the last twelve months.
+    // heim: currency that does not count as foreign currency. Without mitKonto the rules on cash, costs and
+    // savings plans are missing, e.g. for the portfolio of a person in copy trading.
+    // etf: country allocation of a fund for foreign currency, null without look-through.
     fun pruefen(
         werte: List<Wert>, cash: Double, gebuehren: Double, volumen: Double, orders: Int, sparplaene: Int, heim: String = "EUR", mitKonto: Boolean = true,
         etf: (String) -> Map<String, Double>? = { null },
-        // Laenderverteilung des Depots (DepotStreuung.bilanz); ohne sie gibt es keine Regel zu den Laendern.
+        // Country allocation of the portfolio (DepotStreuung.bilanz); without it there is no rule on countries.
         laender: DepotStreuung.Bilanz? = null,
     ): List<Befund> {
         val depot = werte.filter { it.wert > 0 }
@@ -149,14 +149,14 @@ object DepotCheck {
         val aus = ArrayList<Befund>()
         val einzeln = depot.filter { it.art != Art.ETF }
 
-        // Groesste Einzelposition; anzahl: Einzelpositionen ueber der Hinweisschwelle
+        // Largest single position; anzahl: single positions above the hint threshold
         einzeln.maxByOrNull { it.wert }?.let { g ->
             val a = g.wert / summe
             aus += Befund(Regel.GROESSTE, positionStufe(a), a, g.name, einzeln.count { it.wert / summe > POSITION_HINWEIS })
         }
 
-        // Zahl der Einzelaktien (Krypto und Hebelprodukte streuen nicht); mit mindestens der Haelfte in ETFs ist das
-        // Depot schon gestreut. Schwellen nach dem Text: ab etwa 15 bis 20 Werten sinkt das Einzelrisiko deutlich.
+        // Number of single stocks (crypto and leveraged products do not diversify); with at least half in ETFs the
+        // portfolio is already diversified. Thresholds per the text: from about 15 to 20 securities the single-stock risk drops markedly.
         val etfAnteil = depot.filter { it.art == Art.ETF }.sumOf { it.wert } / summe
         val anzahl = depot.count { it.art == Art.AKTIE }
         aus += Befund(
@@ -165,35 +165,35 @@ object DepotCheck {
             etfAnteil, anzahl = anzahl,
         )
 
-        // Groesste Branche unter den Aktien, gemessen am ganzen Depot
+        // Largest industry among the stocks, measured against the whole portfolio
         depot.filter { it.art == Art.AKTIE && it.branche != null }.groupBy { it.branche!! }.map { (k, l) -> k to l.sumOf { it.wert } / summe }
             .maxByOrNull { it.second }?.let { (b, a) ->
                 aus += Befund(Regel.BRANCHE, if (a > BRANCHE_KRITISCH) Stufe.KRITISCH else if (a > BRANCHE_ACHTUNG) Stufe.ACHTUNG else Stufe.GUT, a, b)
             }
 
-        // Fremdwaehrung: Schwankungen des Wechselkurses kommen zum Kurs dazu
+        // Foreign currency: exchange rate fluctuations come on top of the price
         val fremd = fremdwaehrung(depot, heim, etf)
         aus += Befund(Regel.WAEHRUNG, if (fremd > FREMD_ACHTUNG) Stufe.ACHTUNG else Stufe.GUT, fremd)
 
-        // Laender: groesster Anteil, bewertet nach der effektiven Laenderzahl
+        // Countries: largest share, rated by the effective number of countries
         laender?.takeIf { it.effektiv.isFinite() && it.effektiv > 0 }?.let { l ->
             aus += Befund(Regel.LAND, laenderStufe(l.effektiv), l.groesstes.second, l.groesstes.first)
         }
 
-        // Hebelprodukte und Krypto
+        // Leveraged products and crypto
         val hebel = depot.filter { it.art == Art.DERIVAT }.sumOf { it.wert } / summe
         aus += Befund(Regel.HEBEL, if (hebel > HEBEL_KRITISCH) Stufe.KRITISCH else if (hebel > HEBEL_ACHTUNG) Stufe.ACHTUNG else Stufe.GUT, hebel)
         val krypto = depot.filter { it.art == Art.KRYPTO }.sumOf { it.wert } / summe
         if (krypto > 0) aus += Befund(Regel.KRYPTO, if (krypto > KRYPTO_KRITISCH) Stufe.KRITISCH else if (krypto > KRYPTO_ACHTUNG) Stufe.ACHTUNG else Stufe.GUT, krypto)
 
-        // Kosten der Orders im letzten Jahr im Verhaeltnis zum gehandelten Betrag
+        // Costs of the orders in the last year relative to the traded amount
         if (mitKonto && orders > 0 && volumen > 0) {
             val q = gebuehren / volumen
             aus += Befund(Regel.KOSTEN, if (q > KOSTEN_KRITISCH) Stufe.KRITISCH else if (q > KOSTEN_ACHTUNG) Stufe.ACHTUNG else Stufe.GUT, q, anzahl = orders)
         }
 
-        // Laufende Fondskosten (5.94): TER der ETFs gewichtet mit ihrem Wert; anzahl sind die Kosten pro Jahr in Euro,
-        // name der teuerste Fonds. Bis 0,3 % gut, bis 0,6 % mittel, darueber teuer.
+        // Ongoing fund costs (5.94): TER of the ETFs weighted by their value; anzahl is the costs per year in euros,
+        // name the most expensive fund. Up to 0.3 % good, up to 0.6 % medium, above that expensive.
         val mitTer = depot.filter { it.art == Art.ETF && it.ter != null }
         fondskosten(mitTer.map { it.wert to it.ter!! })?.let { f ->
             aus += Befund(
@@ -202,21 +202,21 @@ object DepotCheck {
             )
         }
 
-        // Gestiegene Fondskosten (5.94): anteil ist der groesste Anstieg, name die betroffenen Fonds
+        // Risen fund costs (5.94): anteil is the largest increase, name the affected funds
         val teurer = depot.filter { it.art == Art.ETF && it.ter != null && it.terVorher != null && it.ter > it.terVorher }
         if (teurer.isNotEmpty()) aus += Befund(
             Regel.TER_GESTIEGEN, Stufe.ACHTUNG, teurer.maxOf { it.ter!! - it.terVorher!! } / 100,
             teurer.joinToString(", ") { it.name }, teurer.size, teurer.map { it.name },
         )
 
-        // Guthaben: etwas Reserve fuer Nachkaeufe, aber nicht das meiste ungenutzt
+        // Cash: some reserve for additional purchases, but not most of it unused
         if (mitKonto) {
             val reserve = cash / (summe + cash)
             aus += Befund(Regel.RESERVE, if (reserve < RESERVE_MIN) Stufe.ACHTUNG else if (reserve > RESERVE_MAX) Stufe.HINWEIS else Stufe.GUT, reserve)
             aus += Befund(Regel.SPARPLAN, if (sparplaene > 0) Stufe.GUT else Stufe.HINWEIS, anzahl = sparplaene)
         }
 
-        // Tiefe Verluste: Positionen mehr als 50 Prozent im Minus
+        // Deep losses: positions more than 50 percent in the red
         val tief = depot.filter { it.ergebnisProzent < -VERLUST_TIEF }
         if (tief.isNotEmpty()) aus += Befund(Regel.VERLUSTE, Stufe.HINWEIS, name = tief.sortedBy { it.ergebnisProzent }.joinToString(", ") { it.name }, anzahl = tief.size, namenListe = tief.sortedBy { it.ergebnisProzent }.map { it.name })
         return aus

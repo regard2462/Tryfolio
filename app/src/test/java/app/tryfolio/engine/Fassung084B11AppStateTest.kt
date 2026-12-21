@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Gezielte Tests fuer die bestaetigten AppState-, Markt- und Widget-Fixes (Nr. 2, 4b/4c, 7, 10, 11).
+// targeted tests for the confirmed AppState, market and widget fixes (no. 2, 4b/4c, 7, 10, 11).
 class Fassung084B11AppStateTest {
 
     private fun quelltext(relativ: String): String {
@@ -22,7 +22,7 @@ class Fassung084B11AppStateTest {
         return f.readText()
     }
 
-    // --- Nr. 2: waehrungJeEuro bei Waehrungswechsel ---
+    // --- no. 2: waehrungJeEuro on currency change ---
 
     @Test
     fun waehrungswechselUebernimmtNeuenFxKursStattAltenKursZuBehalten() {
@@ -66,7 +66,7 @@ class Fassung084B11AppStateTest {
         assertEquals(0.0, neuEinrichten, 1e-9)
     }
 
-    // --- Nr. 10: profilUebernehmen rechnet Je-Aktie-Felder in Handelswaehrung um ---
+    // --- no. 10: profilUebernehmen converts per-share fields into the trading currency ---
 
     @Test
     fun profilUebernehmenOhneEigenRechnetDividendeKursUndMehrFelderMitFaktorUm() {
@@ -97,7 +97,7 @@ class Fassung084B11AppStateTest {
         assertEquals(900.0 * faktor, uebernommen.targetHigh, 1e-9)
         assertEquals(740.0 * faktor, uebernommen.mehr.kurszielMedian, 1e-9)
         assertEquals(30.0 * faktor, uebernommen.mehr.buchwertJeAktie, 1e-9)
-        // Berichtswaehrungs-Felder bleiben in financialCurrency (DKK)
+        // reporting-currency fields stay in financialCurrency (DKK)
         assertEquals("DKK", uebernommen.financialCurrency)
         assertEquals(22.0, uebernommen.eps, 1e-9)
         assertEquals(25.0, uebernommen.mehr.gewinnErwartet, 1e-9)
@@ -145,7 +145,7 @@ class Fassung084B11AppStateTest {
         assertEquals(740.0 * faktor, uebernommen.mehr.kurszielMedian, 1e-9)
     }
 
-    // --- Nr. 11: MarketRepository.usdKurs laedt fehlenden US-Ticker nach ---
+    // --- no. 11: MarketRepository.usdKurs loads the missing US ticker ---
 
     @Test
     fun usdKursLaedtFehlendenUsTickerUeberNachladenStattNullOderEurUmrechnung() = runBlocking {
@@ -176,7 +176,7 @@ class Fassung084B11AppStateTest {
         assertFalse(aufgerufen)
     }
 
-    // --- Nr. 4b/4c & Nr. 7: Vertragspruefungen fuer wikiCache und TryfolioWidget ---
+    // --- no. 4b/4c & no. 7: contract checks for wikiCache and TryfolioWidget ---
 
     @Test
     fun wikiCacheIstConcurrentHashMapUndCachedKeineLeereAntwort() {

@@ -17,8 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Was Investoren schreiben (5.92): Leser, Auszug, Laenge, Richtung, Zuordnung zum Namen und Einordnung. Alle Daten
-// sind selbst gebaut nach dem Aufbau der Quellen.
+// What investors write (5.92): reader, excerpt, length, direction, assignment to the name and classification. All data
+// are built by hand after the structure of the sources.
 class Fassung592BriefeTest {
 
     private fun nennt(name: String, symbol: String, text: String): Boolean {
@@ -29,7 +29,7 @@ class Fassung592BriefeTest {
 
     private fun kein(name: String, symbol: String, text: String) = assertFalse("$name: $text", nennt(name, symbol, text))
 
-    // ------------------------------------------------------------ Uebersichtsseiten
+    // ------------------------------------------------------------ overview pages
 
     @Test fun neuesterBriefVonDerUebersicht() {
         val a = Investorenbriefe.absender("montaka")!!
@@ -58,7 +58,7 @@ class Fassung592BriefeTest {
         val h = "<a href=\"/files/Letter-Chinese.pdf\">c</a><a href=\"/files/Talk-2026.pdf\">e</a>"
         assertEquals(listOf("https://www.himcap.com/files/Talk-2026.pdf"), Investorenbriefe.links(h, him))
 
-        // Feste Adressen ohne Uebersicht
+        // Fixed addresses without overview
         assertEquals(3, Investorenbriefe.links("", Investorenbriefe.absender("weitz")!!).size)
     }
 
@@ -112,7 +112,7 @@ class Fassung592BriefeTest {
         assertFalse(Investorenbriefe.fliesstext("Top Ten Holdings"))
     }
 
-    // ------------------------------------------------------------ Name
+    // ------------------------------------------------------------ name
 
     @Test fun namensformen() {
         assertEquals("Microsoft", Investorenbriefe.grundname("Microsoft Corporation"))
@@ -125,37 +125,37 @@ class Fassung592BriefeTest {
     }
 
     @Test fun zuordnungBeiNamensvarianten() {
-        // Rechtsform im Text oder nicht
+        // Legal form in the text or not
         assertTrue(nennt("Microsoft Corporation", "MSFT", "We added to Microsoft Corp. during the quarter."))
         assertTrue(nennt("Microsoft Corporation", "MSFT", "Shares of Microsoft rose after strong cloud results."))
-        // Kurzname aus mehrteiligem Namen
+        // Short name from a multi-part name
         assertTrue(nennt("Meta Platforms, Inc.", "META", "Meta grew advertising revenue strongly this year."))
-        // Anderer Name
+        // Other name
         assertTrue(nennt("Alphabet Inc. Class A", "GOOGL", "Google remains one of our largest holdings."))
-        // Schreibweise in Grossbuchstaben im Namen, normal im Text
+        // Spelling in capitals in the name, normal in the text
         assertTrue(nennt("NVIDIA Corporation", "NVDA", "Nvidia continues to dominate accelerated computing."))
-        // Kuerzel mit Boerse
+        // Ticker with exchange
         assertTrue(nennt("Target Corporation", "TGT", "Target (NYSE: TGT) disappointed us this quarter."))
-        // Kuerzel in Klammern
+        // Ticker in parentheses
         assertTrue(nennt("Intuitive Surgical, Inc.", "ISRG", "Intuitive Surgical (ISRG) keeps gaining share."))
-        // Deutsche Aktie mit Boersenzusatz im Kuerzel
+        // German stock with exchange suffix in the ticker
         assertTrue(nennt("SAP SE", "SAP.DE", "SAP raised its cloud outlook again."))
     }
 
     @Test fun keineTrefferBeiGleichlautendenWoertern() {
-        // Gewoehnliche Woerter klein geschrieben
+        // Ordinary words in lower case
         kein("Apple Inc.", "AAPL", "An apple a day keeps the doctor away, as the saying goes in markets.")
-        // Mehrdeutiger Name am Satzanfang ohne sichere Nennung
+        // Ambiguous name at the start of a sentence without a certain mention
         kein("Target Corporation", "TGT", "Target prices for the sector remain elevated across the board.")
         kein("Block, Inc.", "XYZ", "Block trades dominated the closing auction on the last day.")
         kein("Shell plc", "SHEL", "Shell companies are often used to hide ownership from investors.")
-        // Kurze Abkuerzung nur in Grossbuchstaben
+        // Short abbreviation only in capitals
         kein("SAP SE", "SAP.DE", "The sap of the tree is collected each spring by the farmers.")
-        // Erstes Wort allein bezeichnet nichts
+        // First word alone designates nothing
         kein("Deutsche Telekom AG", "DTE.DE", "Deutsche Bank reported weaker trading results this quarter.")
-        // Wortteil mit Bindestrich
+        // Word part with hyphen
         kein("Meta Platforms, Inc.", "META", "A meta-analysis of studies shows mixed results for value.")
-        // Abkuerzung in Klammern, die kein Kuerzel ist
+        // Abbreviation in parentheses that is not a ticker
         kein("Gartner, Inc.", "IT", "Spending on information technology (IT) rose by ten percent in the period.")
     }
 
@@ -166,7 +166,7 @@ class Fassung592BriefeTest {
         assertTrue(s.nennt("Target has improved its supply chain over the year.", true))
     }
 
-    // ------------------------------------------------------------ Auszug und Richtung
+    // ------------------------------------------------------------ excerpt and direction
 
     @Test fun auszugHoechstensZweiSaetzeUndFuenfzigWoerter() {
         val saetze = listOf(
@@ -207,7 +207,7 @@ class Fassung592BriefeTest {
         assertNull(e("Microsoft reports earnings next week according to the calendar."))
     }
 
-    // 0.77: als nicht gehalten gekennzeichnete Nennungen sind keine eigene Position
+    // 0.77: mentions marked as not held are not an own position
     @Test fun nichtGehalteneAktie() {
         fun e(satz: String, name: String = "Microsoft"): Eigen? {
             val s = Suche(name, "X")
@@ -215,7 +215,7 @@ class Fassung592BriefeTest {
         }
         assertNull(e("By contrast, the largest relative detractors in the quarter were Intel, Microsoft (not owned), and Oracle."))
         assertNull(e("We do not own Microsoft, which was a detractor to relative returns."))
-        // Die anderen Namen der Aufzaehlung bleiben eigene Positionen
+        // The other names of the list stay own positions
         assertEquals(Eigen.HAELT, e("By contrast, the largest relative detractors in the quarter were Intel, Microsoft (not owned), and Oracle.", "Oracle"))
         val b = Investorenbriefe.Brief(
             "polen", "https://www.polencapital.com/perspectives/focus-growth-commentary", "Q3 2026", 0L,
@@ -240,7 +240,7 @@ class Fassung592BriefeTest {
         assertNull(Investorenbriefe.quartal("no date here", mitJahr = false))
     }
 
-    // ------------------------------------------------------------ Fundstelle
+    // ------------------------------------------------------------ location in the text
 
     private val brief = Investorenbriefe.Brief(
         "polen", "https://www.polencapital.com/perspectives/focus-growth-commentary", "Q3 2026", 0L,
@@ -262,13 +262,13 @@ class Fassung592BriefeTest {
         assertTrue(f.bestand)
         assertTrue(f.werbung)
         assertEquals("Q3 2026", f.quartal)
-        // Eine Aktie, die nur in der Bestandsliste steht, ergibt keine Fundstelle
+        // A stock that is only in the holdings list gives no location
         assertNull(Investorenbriefe.fundstelle(brief, Suche("Amazon.com, Inc.", "AMZN"), "Polen Capital"))
-        // Und eine, die nicht vorkommt, auch nicht
+        // And one that does not occur does not either
         assertNull(Investorenbriefe.fundstelle(brief, Suche("Apple Inc.", "AAPL"), "Polen Capital"))
     }
 
-    // ------------------------------------------------------------ Einordnung
+    // ------------------------------------------------------------ Classification
 
     private fun fs(richtung: Int, eigen: String = "", bestand: Boolean = false, werbung: Boolean = false, absender: String = "a", schluessel: Int = 20263) =
         Fundstelle(absender, absender, "https://x.example/$absender", "Q3 2026", schluessel, "Text", richtung, eigen, bestand, werbung)
@@ -282,7 +282,7 @@ class Fassung592BriefeTest {
     }
 
     @Test fun eigeneAngabeGehtVor13F() {
-        // Der Brief ist neuer als der 13F-Stand
+        // The letter is newer than the 13F state
         val e = Investorenbriefe.einordnung(fs(-1, eigen = "VERKAUF"), Art.HEDGEFONDS, F13.HAELT, false, false)
         assertEquals(listOf(Beleg.F13_HAELT, Beleg.BRIEF_VERKAUF), e.belege)
         assertEquals(Lage.VERKAUFT, e.lage)
@@ -302,7 +302,7 @@ class Fassung592BriefeTest {
         assertEquals(listOf(Beleg.UNBEKANNT), e.belege)
         assertEquals(Lage.UNBEKANNT, e.lage)
         assertNull(e.passt)
-        // 13F gemeldet, die Aktie steht nicht darin: genau das, ohne Satz zur Passung
+        // 13F filed, the stock is not in it: exactly that, without a sentence on the fit
         val k = Investorenbriefe.einordnung(fs(-1), Art.HOLDING, F13.KEINE, false, false)
         assertEquals(listOf(Beleg.F13_KEINE), k.belege)
         assertNull(k.passt)

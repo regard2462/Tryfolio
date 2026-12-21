@@ -3,18 +3,18 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Tendenz.Lage
 import app.tryfolio.engine.Tendenz.Richtung
 
-// Einordnung einer Schlagzeile (5.94): fuer welche Aktie oder welchen Markt sie eher bullish oder bearish ist.
-// Firmen erkennt der Katalog (Namensstamm oder Kuerzel im Titel), ihre Richtung kommt aus den Themen von BullBear
-// (Gewinnwarnung, Hochstufung, Rueckkauf ...). Fuer allgemeine Meldungen gelten Stichwortregeln wie im Ausblick.
-// Grobe Faustregeln, keine Empfehlung; ohne klares Signal bleibt die Liste leer.
+// Classification of a headline (5.94): for which stock or which market it is rather bullish or bearish.
+// The catalog recognizes companies (name stem or ticker in the title), their direction comes from the topics of BullBear
+// (profit warning, upgrade, buyback ...). For general reports keyword rules apply as in the outlook.
+// Rough rules of thumb, no recommendation; without a clear signal the list stays empty.
 object NachrichtEinordnung {
 
-    // symbol: die genannte Aktie (fuer den Link zur Seite), null bei einem ganzen Markt.
+    // symbol: the named stock (for the link to its page), null for a whole market.
     data class Einordnung(val lage: Lage, val symbol: String?)
 
     private fun r(s: String) = Regex(s, RegexOption.IGNORE_CASE)
 
-    // Allgemeine Meldungen: Muster und die Tendenz, die es nahelegt.
+    // General reports: patterns and the tendency they suggest.
     private val MARKT: List<Pair<Regex, Lage>> = listOf(
         r("\\b(cuts?|lowers?|slashes)\\s+(interest\\s+)?rates?\\b|\\brate\\s+cuts?\\b|zinssenkung|senkt\\s+(den\\s+)?(leit)?zins") to Lage(Richtung.BULLISH, Tendenz.AKTIEN),
         r("\\b(raises?|hikes?|lifts?)\\s+(interest\\s+)?rates?\\b|\\brate\\s+hikes?\\b|zinserh(ö|oe)hung|erh(ö|oe)ht\\s+(den\\s+)?(leit)?zins") to Lage(Richtung.BEARISH, Tendenz.AKTIEN),
@@ -30,13 +30,13 @@ object NachrichtEinordnung {
         r("(closes?|closure\\s+of|blocks?|blockade\\s+of|threatens?\\s+to\\s+close|sperrt|blockiert|sperrung\\s+der)\\s+(the\\s+)?(strait\\s+of\\s+hormuz|stra(ß|ss)e\\s+von\\s+hormus)|houthis?\\s+(attack|strike|target)|red\\s+sea\\s+attack|angriff\\w*\\s+im\\s+roten\\s+meer") to Lage(Richtung.BULLISH, Tendenz.OEL),
     )
 
-    // Firmen aus dem Katalog als (Kuerzel, Name); einmal je Katalog vorbereitet.
+    // Companies from the catalog as (ticker, name); prepared once per catalog.
     private class Firma(val symbol: String, val name: String, val muster: Regex?, val kuerzel: String?) {
         fun passt(text: String): Boolean = muster?.containsMatchIn(text) == true || (kuerzel != null && kuerzelGenannt(text, kuerzel))
     }
 
-    // Firmen, die der Text nennt, in der Reihenfolge des Katalogs. Steht ein Name nur innerhalb des laengeren Namens
-    // einer anderen genannten Firma („Siemens“ in „Siemens Energy“), zaehlt die kuerzere nicht; ihr Kuerzel zaehlt weiter.
+    // Companies the text names, in the order of the catalog. If a name only appears within the longer name
+    // of another named company („Siemens“ in „Siemens Energy“), the shorter one does not count; its ticker still counts.
     private fun genannt(text: String, katalog: List<Pair<String, String>>): List<Firma> {
         val treffer = firmen(katalog).filter { it.passt(text) }
         if (treffer.size < 2) return treffer
@@ -50,8 +50,8 @@ object NachrichtEinordnung {
         }
     }
 
-    // Kuerzel, die zugleich ein gewoehnliches Wort, eine Behoerde oder eine gaengige Abkuerzung sind: sie zaehlen nur mit
-    // Kennzeichnung ($NOW, „NYSE: NOW“, „(NOW)“), nie als blosses Wort.
+    // Tickers that are at the same time an ordinary word, an authority or a common abbreviation: they only count with
+    // marking ($NOW, „NYSE: NOW“, „(NOW)“), never as a bare word.
     private val MEHRDEUTIG = setOf(
         "NOW", "ICE", "ALL", "ARE", "FOR", "CAR", "KEY", "TRUE", "REAL", "FAST", "COST", "LOW", "WELL", "OPEN", "PLAY", "LOVE", "GOOD",
         "BIG", "ONE", "TWO", "NEW", "OUT", "HAS", "CAN", "MAN", "EAT", "RUN", "FUN", "SEE", "AIR", "ANY", "DAY", "PAY", "BILL", "CASH",
@@ -66,9 +66,9 @@ object NachrichtEinordnung {
 
     private fun grosswort(w: String): Boolean = w.count { it.isLetter() } >= 2 && w.none { it.isLowerCase() } && w.any { it.isLetter() }
 
-    // Steht das Kuerzel als Boersenkuerzel im Text. Mit Kennzeichnung ($, Boersenplatz mit Doppelpunkt davor, Klammern)
-    // immer; als blosses Wort nur, wenn es nicht mehrdeutig ist und kein Nachbarwort ganz in Grossbuchstaben steht
-    // (durchgehend gross geschriebene Saetze nennen keine Kuerzel).
+    // Whether the ticker appears in the text as a stock ticker. With marking ($, exchange with a colon before it, parentheses)
+    // always; as a bare word only if it is not ambiguous and no neighboring word is entirely in capitals
+    // (sentences written in capitals throughout do not name tickers).
     fun kuerzelGenannt(text: String, kuerzel: String): Boolean {
         var von = 0
         while (true) {
@@ -92,16 +92,16 @@ object NachrichtEinordnung {
         }
     }
 
-    // Die letzten drei Kataloge (nach Listenidentitaet): Schlagzeilen-Infos und Branchenzuordnung rechnen mit verschiedenen Listen
+    // The last three catalogs (by list identity): headline info and industry assignment work with different lists
     @Volatile private var firmenCache: List<Pair<List<Pair<String, String>>, List<Firma>>> = emptyList()
 
     private fun firmen(katalog: List<Pair<String, String>>): List<Firma> {
         firmenCache.firstOrNull { it.first === katalog }?.let { return it.second }
         val f = katalog.mapNotNull { (s, n) ->
             val stamm = GleicheFirma.stamm(n)
-            // Kurze oder allgemeine Staemme (etwa „Sea“, „Arm“) nur als Kuerzel in Grossbuchstaben
+            // Short or general stems (such as „Sea“, „Arm“) only as tickers in capitals
             val kuerzel = s.substringBefore('.').substringBefore('-')
-            // Je Wort einzeln maskieren: \Q...\E um den ganzen Stamm machte aus \s+ reinen Text
+            // Escape each word individually: \Q...\E around the whole stem turned \s+ into plain text
             val muster = stamm.takeIf { it.length >= 5 }
                 ?.let { Regex("\\b" + it.split(' ').filter { w -> w.isNotEmpty() }.joinToString("\\s+") { w -> Regex.escape(w) } + "\\b", RegexOption.IGNORE_CASE) }
             val kurz = kuerzel.takeIf { it.length >= 3 && it.all { c -> c.isUpperCase() } }
@@ -111,12 +111,12 @@ object NachrichtEinordnung {
         return f
     }
 
-    // Genannte Firmen in der Reihenfolge des Katalogs, hoechstens max (Vorgabe zwei).
+    // Named companies in the order of the catalog, at most max (default two).
     fun firmenIn(titel: String, katalog: List<Pair<String, String>>, max: Int = 2): List<Pair<String, String>> =
         genannt(titel, katalog).take(max).map { it.symbol to it.name }
 
-    // Alle Aktien, die ein Artikel erwaehnt (Artikelende): zuerst die schon bekannten Kuerzel, dann Firmen, deren Name
-    // oder Kuerzel in den Texten steht. Gleiche Firmen (mehrere Gattungen) zaehlen einmal.
+    // All stocks an article mentions (end of article): first the already known tickers, then companies whose name
+    // or ticker appears in the texts. Same companies (several share classes) count once.
     fun erwaehnt(texte: List<String>, katalog: List<Pair<String, String>>, bekannt: List<String> = emptyList(), hoechstens: Int = 8): List<Pair<String, String>> {
         val aus = LinkedHashMap<String, String>()
         val gesehen = HashSet<String>()

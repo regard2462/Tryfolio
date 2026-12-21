@@ -1,8 +1,8 @@
 package app.tryfolio.engine
 
-// Reihenfolge der Indizes in der Auswahl der Heatmap: die Indizes des gewaehlten Landes zuerst (USA: S&P 500, Nasdaq 100,
-// Dow Jones; Deutschland: DAX, MDAX, TecDAX, SDAX), dahinter die uebrigen in der bisherigen Reihenfolge. Die Auswahl
-// haengt damit am Land, nicht an der Sprache.
+// Order of the indices in the heatmap selection: the indices of the selected country first (USA: S&P 500, Nasdaq 100,
+// Dow Jones; Germany: DAX, MDAX, TecDAX, SDAX), after them the others in the previous order. The selection
+// thus depends on the country, not on the language.
 object HeatmapLand {
 
     private val HEIMAT = mapOf(
@@ -22,7 +22,7 @@ object HeatmapLand {
         "JP" to listOf("NIKKEI225"),
     )
 
-    // Laender mit dem Euro: ihr Leitindex ist auch der Euro Stoxx 50.
+    // Countries with the euro: the Euro Stoxx 50 is also their leading index.
     private val EURO = setOf("DE", "FR", "NL", "ES", "IT", "AT", "FI", "BE", "IE", "PT", "LU", "GR")
 
     fun ordnen(indizes: List<String>, land: String): List<String> {

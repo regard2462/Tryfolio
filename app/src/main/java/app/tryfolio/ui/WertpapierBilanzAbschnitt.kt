@@ -17,11 +17,11 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Wertpapierbilanz
 import app.tryfolio.i18n.S
 
-// Eine Zahl mit Beschriftung darueber; der Wert bleibt in einer Zeile.
+// A number with a label above; the value stays on one line.
 private class WbZelle(val label: String, val wert: String, val farbe: Color? = null)
 
-// Gewinne und Rendite je Wertpapier im gewaehlten Zeitraum, nach Summe sortiert, am Ende die Summe wie in der Kapitalbilanz.
-// Je Wert steht der Name oben mit der Summe, darunter die Zahlen in Spalten (bei breitem Platz vier, sonst drei).
+// Gains and return per security in the selected period, sorted by sum, at the end the sum as in the capital balance.
+// Per security the name is at the top with the sum, below it the numbers in columns (four with wide space, otherwise three).
 @Composable
 internal fun WertpapierBilanzAbschnitt(e: Wertpapierbilanz.Ergebnis, onOpen: (String) -> Unit) {
     if (e.zeilen.isEmpty() && e.sonstiges.leer) return
@@ -36,7 +36,7 @@ internal fun WertpapierBilanzAbschnitt(e: Wertpapierbilanz.Ergebnis, onOpen: (St
             WbZelle(S.calFees, Fmt.signedEuro(-z.gebuehren)),
             WbZelle(S.taxes, Fmt.signedEuro(-z.steuern)),
         )
-        // Renditen stehen unter dem Namen, damit die Euro-Zahlen ein volles Raster aus zwei Reihen bilden
+        // Returns are below the name so that the euro numbers form a full grid of two rows
         val rendite = listOf(
             (S.wbTtwror + " " + (z.ttwror?.let { Fmt.signedPct(it * 100) } ?: "–")) to z.ttwror?.let { vz(it) },
             (S.wbIzf + " " + (z.izf?.let { Fmt.signedPct(it * 100) } ?: "–")) to z.izf?.let { vz(it) },
@@ -91,7 +91,7 @@ private fun WbZeile(name: String, zusatz: String?, summe: Double, rendite: List<
                 if (kopf) Text(name, style = MaterialTheme.typography.titleSmall)
                 else NamenText(name, style = MaterialTheme.typography.bodyMedium)
                 zusatz?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = sv) }
-                // Zwei Renditen nebeneinander, jede in ihrer Farbe
+                // Two returns side by side, each in its color
                 rendite?.let { liste ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         liste.forEach { (t, f) -> Text(t, style = MaterialTheme.typography.bodySmall, color = f ?: sv, maxLines = 1, softWrap = false) }

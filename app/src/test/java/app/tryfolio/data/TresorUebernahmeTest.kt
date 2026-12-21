@@ -19,7 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Ersatz-Tresor mit Schaltern fuer Lese- und Schreibfehler und Zaehlern fuer die Zugriffe.
+// Replacement vault with switches for read and write errors and counters for the accesses.
 private class FakeTresor : TresorSpeicher {
     override var verfuegbar = true
     val daten = mutableMapOf<String, String>()
@@ -39,7 +39,7 @@ private class FakeTresor : TresorSpeicher {
     }
 }
 
-// DataStore im Speicher, damit die Tests nicht von Dateisperren des Betriebssystems abhaengen.
+// DataStore in memory, so that the tests do not depend on file locks of the operating system.
 private class SpeicherStore : DataStore<Preferences> {
     private val stand = MutableStateFlow<Preferences>(emptyPreferences())
     private val sperre = Mutex()
@@ -74,11 +74,11 @@ class TresorUebernahmeTest {
         assertEquals("12345678901", t.daten["schluessel_steuer_id"])
         val e = s.flow.first()
         assertEquals("g-alt", e.keyGuardian); assertEquals("f-alt", e.keyFinnhub); assertEquals("12345678901", e.taxId)
-        // Zweite Instanz des Stores liest nur noch aus dem Tresor
+        // The second instance of the store now only reads from the vault
         assertEquals("g-alt", SettingsStore(ds, t).flow.first().keyGuardian)
     }
 
-    // Ein neuer Schluessel landet nur im Tresor, die Datei bleibt gleich; die Einstellungen muessen trotzdem neu kommen
+    // A new key only ends up in the vault, the file stays the same; the settings must still arrive anew
     @Test fun neuerSchluesselErscheintOhneNeustart() = runBlocking {
         val ds = datastore(); val t = FakeTresor()
         val s = SettingsStore(ds, t)
@@ -106,7 +106,7 @@ class TresorUebernahmeTest {
         val p = ds.data.first()
         assertEquals("g-alt", p[guardianDatei]); assertEquals("12345678901", p[steuerDatei])
         assertEquals("g-alt", s.flow.first().keyGuardian)
-        // Spaeter geht es: die Uebernahme holt es nach
+        // Later it works: the migration catches up
         t.schreibenFehlt = false
         s.update { it }
         assertNull(ds.data.first()[guardianDatei])
@@ -126,7 +126,7 @@ class TresorUebernahmeTest {
         assertTrue(t.geschrieben.isEmpty())
         assertEquals("g-alt", t.daten["schluessel_guardian"])
         assertEquals("f-alt", t.daten["schluessel_finnhub"])
-        // Beim naechsten Lesen ohne Fehler ist alles da
+        // On the next read without error everything is there
         t.lesenFehlt = false
         s.tresorNeuLesen()
         assertEquals("g-alt", s.flow.first().keyGuardian)

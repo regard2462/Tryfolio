@@ -10,11 +10,11 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Runde 14, Umsetzer Z: Absturz bei "Mischung entfernen" (1757), unplausible Kennzahlen aus gemerkten Profilen (1750), Datenstand (1706),
-// Kurs-Buchwert der Banken in der Aktienfinder-Zeile (1702), Nummern der Blasen (1754), Datum im Namen (1753).
+// Round 14, implementer Z: crash on "Mischung entfernen" (remove mix) (1757), implausible metrics from remembered profiles (1750), data status (1706),
+// price-to-book of banks in the stock finder row (1702), numbers of the bubbles (1754), date in the name (1753).
 class Fassung081R14ZTest {
 
-    // ---------------------------------------------------------------- 1757 Liste mit gewaehltem Index
+    // ---------------------------------------------------------------- 1757 list with selected index
 
     @Test fun gueltigerIndexBleibtInDerListe() {
         assertEquals(0, Runde14z.gueltigerIndex(2, 0))
@@ -24,14 +24,14 @@ class Fassung081R14ZTest {
     }
 
     @Test fun nachEntfernenIstDieErsteMischungAktiv() {
-        // Drei Mischungen, die letzte aktiv und entfernt: es bleiben zwei, aktiv ist die erste
+        // three mixes, the last one active and removed: two remain, the first is active
         assertEquals(0, Runde14z.nachEntfernen(2))
         assertEquals(0, Runde14z.nachEntfernen(1))
         assertEquals(0, Runde14z.nachEntfernen(0))
     }
 
     @Test fun altesErgebnisPasstNurZurGleichenZahl() {
-        // Nach dem Entfernen gehoeren drei Laeufe noch zum alten Ergebnis, angezeigt werden zwei Mischungen
+        // after removing, three runs still belong to the old result, two mixes are displayed
         assertFalse(Runde14z.ergebnisPasst(3, 2))
         assertFalse(Runde14z.ergebnisPasst(1, 2))
         assertTrue(Runde14z.ergebnisPasst(2, 2))
@@ -40,13 +40,13 @@ class Fassung081R14ZTest {
     @Test fun gemerkteStelleHinterDemEndeZaehltNicht() {
         val xs = listOf(10.0, 20.0, 30.0)
         assertEquals(2, Runde14z.stelle(2, xs.size) { kotlin.math.abs(xs[it] - 19.0) })
-        // Stelle 5 gibt es nicht mehr: der Punkt am naechsten zum Kurs 19 ist Index 1
+        // position 5 no longer exists: the point closest to price 19 is index 1
         assertEquals(1, Runde14z.stelle(5, xs.size) { kotlin.math.abs(xs[it] - 19.0) })
         assertEquals(1, Runde14z.stelle(null, xs.size) { kotlin.math.abs(xs[it] - 19.0) })
         assertEquals(0, Runde14z.stelle(3, 0) { 0.0 })
     }
 
-    // ---------------------------------------------------------------- 1754 Nummern
+    // ---------------------------------------------------------------- 1754 numbers
 
     @Test fun nummernNurFuerBlasenOhnePlatz() {
         val n = Runde14z.nummern(listOf(4, 2, 7, 5), setOf(2, 5))
@@ -54,17 +54,17 @@ class Fassung081R14ZTest {
         assertTrue(Runde14z.nummern(listOf(1, 2), setOf(1, 2)).isEmpty())
     }
 
-    // ---------------------------------------------------------------- 1753 Datum im Namen
+    // ---------------------------------------------------------------- 1753 date in the name
 
     @Test fun datumBrichtNichtZwischenTagUndMonat() {
         assertEquals("Verkauft  GameStop Put 24,50 $  04. Dez.", Runde14z.datumZusammen("Verkauft  GameStop Put 24,50 $  04. Dez."))
         assertEquals("Call 16. Juni 28", Runde14z.datumZusammen("Call 16. Juni 28"))
-        // Kein Monat dahinter: unveraendert
+        // no month after it: unchanged
         assertEquals("1. Quartal", Runde14z.datumZusammen("1. Quartal"))
         assertEquals("Apple Inc.", Runde14z.datumZusammen("Apple Inc."))
     }
 
-    // ---------------------------------------------------------------- 1755 Belege der Handlisten
+    // ---------------------------------------------------------------- 1755 sources of the manual lists
 
     @Test fun listenBelegeSindVerstaendlich() {
         val de = Runde14z.listenBeleg("Handliste der Route (IWF PortWatch)", true)!!
@@ -78,9 +78,9 @@ class Fassung081R14ZTest {
         assertTrue(Runde14z.listenBeleg("Handliste Agrarwerte (NOAA ENSO)", false) != null)
     }
 
-    // ---------------------------------------------------------------- 1750 Plausibilitaet auch fuer gemerkte Profile
+    // ---------------------------------------------------------------- 1750 plausibility for remembered profiles too
 
-    // Michelin laut Sammelabfrage: Gewinn der letzten zwoelf Monate 10,24, erwartet 3,48, Buchwert 83,87, Dividende 4,5
+    // Michelin according to the batch query: earnings of the last twelve months 10.24, expected 3.48, book value 83.87, dividend 4.5
     private fun michelin(epsErwartet: Double = 0.0) = MarketApi.Profile(
         eps = 10.24, trailingPe = 3.15, priceToBook = 0.38, dividendRate = 4.5, dividendYield = 13.9, currentPrice = 32.22, epsErwartet = epsErwartet,
         mehr = MarketApi.MehrKennzahlen(buchwertJeAktie = 83.87, peg = 0.2),
@@ -93,7 +93,7 @@ class Fassung081R14ZTest {
         assertEquals(0.0, p.priceToBook, 0.0)
         assertEquals(0.0, p.mehr.buchwertJeAktie, 0.0)
         assertEquals(0.0, p.mehr.peg, 0.0)
-        // Die Dividende liegt ueber dem erwarteten Gewinn: weg
+        // the dividend is above the expected earnings: removed
         assertEquals(0.0, p.dividendRate, 0.0)
         assertEquals(0.0, p.dividendYield, 0.0)
         assertEquals(3.48, p.epsErwartet, 1e-9)
@@ -102,7 +102,7 @@ class Fassung081R14ZTest {
     @Test fun erwartungImProfilReichtAuchOhneKurs() {
         val p = ProfilPlausibel.bereinigt(michelin(epsErwartet = 2.76))
         assertEquals(0.0, p.trailingPe, 0.0)
-        // Zweiter Durchgang aendert nichts mehr
+        // a second pass changes nothing more
         assertEquals(p, ProfilPlausibel.bereinigt(p))
     }
 
@@ -116,7 +116,7 @@ class Fassung081R14ZTest {
         assertSame(ohne, ProfilPlausibel.bereinigt(ohne))
         val normal = MarketApi.Profile(eps = 6.0, trailingPe = 25.0, priceToBook = 30.0, epsErwartet = 6.8, currentPrice = 150.0)
         assertSame(normal, ProfilPlausibel.bereinigt(normal, erwartetKurs = 6.8))
-        // Gewinn nur leicht ueber der Erwartung und KGV 4: nicht unplausibel
+        // earnings only slightly above the expectation and P/E 4: not implausible
         val knapp = MarketApi.Profile(eps = 5.0, trailingPe = 4.0, epsErwartet = 4.0)
         assertSame(knapp, ProfilPlausibel.bereinigt(knapp))
     }
@@ -127,16 +127,16 @@ class Fassung081R14ZTest {
         assertNull(Runde14z.erwartetEps(null, 0.0))
     }
 
-    // ---------------------------------------------------------------- 1706 Datenstand
+    // ---------------------------------------------------------------- 1706 data status
 
-    // ---------------------------------------------------------------- 1702 Kurs-Buchwert der Banken
+    // ---------------------------------------------------------------- 1702 price-to-book of banks
 
     private fun bank(symbol: String, kgv: Double, kbv: Double, branche: String = "Banks - Regional") = Aktienfinder.Daten(
         symbol, symbol, land = "IN", branche = branche, kgv = kgv, kbv = kbv, eigenkapitalRendite = 11.0, marge = 26.0, gewinn = 5.0, gewinnErwartet = 6.0,
     )
 
     @Test fun bankZeileNenntDasKurswertBuchwertVerhaeltnis() {
-        // Sechs Banken derselben Branche mit dem Mittel 1,86: das KBV der Zielbank liegt genau auf dem Mittel und ist kein starker Grund
+        // six banks of the same industry with mean 1.86: the P/B of the target bank lies exactly on the mean and is not a strong reason
         val feld = (1..5).map { bank("B$it", 15.0, 1.86) }
         val ziel = Aktienfinder.Daten(
             "HDB", "HDFC", land = "IN", branche = "Banks - Regional", kgv = 6.0, kbv = 1.86, eigenkapitalRendite = 30.0, marge = 40.0,

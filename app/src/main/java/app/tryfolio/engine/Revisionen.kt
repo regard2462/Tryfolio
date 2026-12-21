@@ -7,22 +7,22 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlin.math.abs
 
-// [0.83] Schaetzungsrevisionen: Entwicklung der Analysten-Gewinnschaetzung (EPS) fuer das laufende (0y) und das naechste
-// Jahr (+1y) vor 90, 60, 30 und 7 Tagen und heute, dazu die Zahl der Aufwaerts- und Abwaertsrevisionen der letzten 7 und
-// 30 Tage. Quelle: Yahoo quoteSummary, Modul earningsTrend (epsTrend, epsRevisions). Rein rechnend, ohne Netz.
-// Fehlende Werte bleiben null: Yahoo schreibt "{}" fuer "keine Angabe", "{raw: 0}" ist eine echte Null.
+// [0.83] Estimate revisions: development of the analysts' earnings estimate (EPS) for the current (0y) and next
+// year (+1y) 90, 60, 30 and 7 days ago and today, plus the number of upward and downward revisions of the last 7 and
+// 30 days. Source: Yahoo quoteSummary, module earningsTrend (epsTrend, epsRevisions). Purely computational, no network.
+// Missing values stay null: Yahoo writes "{}" for "not available", "{raw: 0}" is a real zero.
 object Revisionen {
 
-    // Unter diesem Anteil (in Prozent) der Gewinnschaetzung von vor 90 Tagen gilt sie als unveraendert
+    // Below this share (in percent) of the earnings estimate from 90 days ago it counts as unchanged
     const val UNVERAENDERT_PROZENT = 0.5
 
-    // Groessere Prozentzahlen sagen bei einer Schaetzung nahe null nichts mehr aus: es bleibt bei der Richtung
+    // Larger percentages no longer mean anything for an estimate near zero: only the direction remains
     const val MAX_PROZENT = 999.0
 
     @Serializable
     data class Eingabe(
         val periode: String,
-        // Ende des Geschaeftsjahrs als Text (2027-09-30), leer ohne Angabe
+        // End of the fiscal year as text (2027-09-30), empty if not given
         val jahrEnde: String = "",
         val waehrung: String = "",
         val analysten: Int? = null,
@@ -32,7 +32,7 @@ object Revisionen {
 
     enum class Richtung { STEIGEND, FALLEND, UNVERAENDERT }
 
-    // verlauf: (Tage zurueck, Gewinnschaetzung), aelteste zuerst, nur vorhandene Punkte; null bei weniger als zwei
+    // verlauf: (days back, earnings estimate), oldest first, only existing points; null with fewer than two
     class Zeile(
         val periode: String, val jahr: Int?, val waehrung: String, val analysten: Int?,
         val richtung: Richtung?, val prozent90: Double?, val verlauf: List<Pair<Int, Double>>,
@@ -41,8 +41,8 @@ object Revisionen {
         val laufendesJahr: Boolean get() = periode == "0y"
     }
 
-    // Richtung und Prozent ueber 90 Tage. Der Nenner ist der Betrag der Schaetzung von vor 90 Tagen, damit eine
-    // Verlustschaetzung, die kleiner wird, als Anstieg gilt (-2,00 auf -1,00 ist plus 50 Prozent).
+    // Direction and percent over 90 days. The denominator is the absolute value of the estimate from 90 days ago, so that a
+    // loss estimate that gets smaller counts as a rise (-2,00 to -1,00 is plus 50 percent).
     fun richtung(heute: Double?, vor90: Double?): Pair<Richtung, Double?>? {
         if (heute == null || vor90 == null || !heute.isFinite() || !vor90.isFinite()) return null
         val diff = heute - vor90
@@ -62,12 +62,12 @@ object Revisionen {
         return r to p.takeIf { abs(it) <= MAX_PROZENT }
     }
 
-    // null, wenn weder eine Richtung noch eine Revision vorliegt (dann erscheint nichts)
+    // null if there is neither a direction nor a revision (then nothing appears)
     fun auswerten(e: Eingabe): Zeile? {
         val r = richtung(e.heute, e.vor90)
         val punkte = listOf(90 to e.vor90, 60 to e.vor60, 30 to e.vor30, 7 to e.vor7, 0 to e.heute)
             .mapNotNull { (t, v) -> v?.takeIf { it.isFinite() }?.let { t to it } }
-        // Eine Zaehlung gilt nur, wenn beide Seiten (hoch und runter) da sind
+        // A count only applies if both sides (up and down) are there
         val z7 = if (e.hoch7 != null && e.runter7 != null) e.hoch7 to e.runter7 else null
         val z30 = if (e.hoch30 != null && e.runter30 != null) e.hoch30 to e.runter30 else null
         val bewegung = (z7?.let { it.first + it.second } ?: 0) + (z30?.let { it.first + it.second } ?: 0)
@@ -79,7 +79,7 @@ object Revisionen {
         )
     }
 
-    // Laufendes Jahr zuerst, dann das naechste; Perioden ohne Daten fehlen
+    // Current year first, then the next; periods without data are missing
     fun alle(eingaben: List<Eingabe>): List<Zeile> =
         listOf("0y", "+1y").mapNotNull { p -> eingaben.firstOrNull { it.periode == p }?.let { auswerten(it) } }
 
@@ -88,13 +88,13 @@ object Revisionen {
     private fun text(o: JsonObject?, key: String): String =
         (o?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
 
-    // Liest quoteSummary.result[0].earningsTrend.trend; nur die Perioden 0y und +1y
+    // Reads quoteSummary.result[0].earningsTrend.trend; only the periods 0y and +1y
     fun lesen(trend: JsonArray?): List<Eingabe> = trend.orEmpty().mapNotNull { el ->
         val o = el as? JsonObject ?: return@mapNotNull null
         val periode = text(o, "period").takeIf { it == "0y" || it == "+1y" } ?: return@mapNotNull null
         val eps = o["epsTrend"] as? JsonObject
         val rev = o["epsRevisions"] as? JsonObject
-        // Yahoo schreibt downLast7Days mit grossem D, die anderen drei klein
+        // Yahoo writes downLast7Days with a capital D, the other three lowercase
         Eingabe(
             periode = periode,
             jahrEnde = text(o, "endDate"),

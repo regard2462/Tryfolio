@@ -21,9 +21,9 @@ import org.junit.Test
 import org.xml.sax.InputSource
 import java.io.File
 
-// Das Programmsymbol fuer Windows, Linux und macOS entsteht aus dem Android-Symbol (Monogramm T mit Kerzen):
-// weisses Feld mit runden Ecken, darin der Vordergrund des adaptiven Symbols. Die Bilder landen in
-// build/symbol; desktop/icons und src/main/resources/tryfolio.png sind Kopien davon (ICO per Pillow).
+// The program icon for Windows, Linux and macOS is created from the Android icon (monogram T with candles):
+// white square with rounded corners, with the foreground of the adaptive icon inside. The images go to
+// build/symbol; desktop/icons and src/main/resources/tryfolio.png are copies of them (ICO via Pillow).
 class SymbolTest {
     @OptIn(ExperimentalComposeUiApi::class)
     @Test
@@ -34,7 +34,7 @@ class SymbolTest {
         for (groesse in listOf(512, 256)) {
             ImageComposeScene(groesse, groesse, Density(1f)) {
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22)).background(Color.White)) {
-                    // Wie auf dem Handy nur die sichtbaren mittleren 72 von 108 Einheiten des adaptiven Symbols
+                    // As on the phone, only the visible central 72 of 108 units of the adaptive icon
                     Image(rememberVectorPainter(vektor), null, Modifier.fillMaxSize().scale(108f / 72f))
                 }
             }.use { scene ->

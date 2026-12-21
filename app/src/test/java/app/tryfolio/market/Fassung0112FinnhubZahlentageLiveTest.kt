@@ -6,9 +6,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 
-// Live-Prüfung: liefert der Kalender von Finnhub über das US-Kürzel echte vergangene Berichtstage für Werte außerhalb der USA?
-// Nur mit gesetzter Umgebungsvariable FINNHUB_TEST (Testschlüssel), sonst übersprungen. Der Schlüssel wird nie ausgegeben.
-// Aufruf: FINNHUB_TEST=... gradlew :desktop:test --tests '*FinnhubZahlentageLiveTest' -Dtryfolio.live=kalender
+// Live check: does Finnhub's calendar deliver real past reporting days for securities outside the USA via the US ticker?
+// Only with the environment variable FINNHUB_TEST set (test key), otherwise skipped. The key is never printed.
+// Call: FINNHUB_TEST=... gradlew :desktop:test --tests '*FinnhubZahlentageLiveTest' -Dtryfolio.live=kalender
 class Fassung0112FinnhubZahlentageLiveTest {
 
     private fun abruf(adresse: String, schluessel: String): String? {

@@ -10,12 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Fassung 0.84: Rueckblick Top 20 je Monat (Engine ohne Netz): Format, Einfrieren, Rendite, Reihen, Fortschreiben.
+// Version 0.84: review Top 20 per month (engine without network): format, freezing, return, series, carrying forward.
 class Fassung084FinderTop20Test {
 
     private fun tag(d: String) = LocalDate.parse(d).toEpochDay()
 
-    // Tageskerzen: jeden Kalendertag von start an, Kurs je Tag aus f
+    // daily candles: every calendar day from start on, price per day from f
     private fun reihe(start: String, tage: Int, f: (Int) -> Double): List<Candle> = (0 until tage).map { i ->
         val c = f(i)
         Candle((tag(start) + i) * FinderRueckblick.TAG_MS, c, c, c, c)
@@ -45,7 +45,7 @@ class Fassung084FinderTop20Test {
         )
         val d = FinderTop20.Datei(kopf, listOf(stichtag(), stichtag("2020-02-28", "2020-03-02")))
         val text = FinderTop20.schreiben(d)
-        // eine Zeile je Stichtag
+        // one row per reference date
         assertEquals(2, text.lines().count { it.startsWith("{\"t\":") })
         val zurueck = FinderTop20.lesen(text)
         assertNotNull(zurueck)
@@ -61,13 +61,13 @@ class Fassung084FinderTop20Test {
         val dazu = stichtag("2020-02-28", "2020-03-02")
         val aus = FinderTop20.zusammenfuehren(listOf(alt), listOf(dazu, neuAndereListe))
         assertEquals(listOf("2020-01-31", "2020-02-28"), aus.map { it.t })
-        // Liste, Phase und Punkte bleiben, Leistung ist neu
+        // list, phase and points stay, performance is new
         assertEquals(listOf("AAA", "BBB"), aus[0].k)
         assertEquals("C", aus[0].ph)
         assertEquals(listOf(0.3, 0.2, 0.1, 0.15), aus[0].r)
         assertEquals(listOf(1100, 1300), aus[0].qp)
         assertEquals(dazu, aus[1])
-        // ohne neue Rechnung bleibt der alte Stichtag ganz
+        // without new calculation the old reference date stays entirely
         assertEquals(listOf(alt), FinderTop20.zusammenfuehren(listOf(alt), emptyList()))
     }
 
@@ -75,14 +75,14 @@ class Fassung084FinderTop20Test {
     fun gitterAlleDreiMonateUndEnde() {
         val g = FinderTop20.gitter(tag("2020-02-03"), tag("2021-01-15"))
         assertEquals(listOf(tag("2020-05-03"), tag("2020-08-03"), tag("2020-11-03"), tag("2021-01-15")), g)
-        // Datenende vor der ersten Quartalsmarke: nur das Ende
+        // end of data before the first quarter mark: only the end
         assertEquals(listOf(tag("2020-03-01")), FinderTop20.gitter(tag("2020-02-03"), tag("2020-03-01")))
     }
 
     @Test
     fun leistungGleichgewichtetMitKostenUndVergleich() {
         val kauf = "2020-02-03"
-        // AAA verdoppelt sich, BBB bleibt gleich, Schnitt zusaetzlich CCC (halbiert)
+        // AAA doubles, BBB stays the same, average additionally CCC (halved)
         val a = reihe("2020-01-01", 400) { i -> if (i < 33) 100.0 else 100.0 + (i - 33) * (100.0 / 366) }
         val b = reihe("2020-01-01", 400) { 50.0 }
         val c = reihe("2020-01-01", 400) { i -> if (i < 60) 10.0 else 5.0 }
@@ -92,7 +92,7 @@ class Fassung084FinderTop20Test {
         val s = stichtag(t = "2020-01-31", kauf = kauf)
         val l = FinderTop20.leistung(s, bis, listOf(a, b), spx, msci, listOf(a, b, c), 0.001)
         val endeA = a.last().close / a[33].close
-        // Depot: Mittel aus (endeA, 1) mal (1 - Kosten)
+        // portfolio: mean of (endeA, 1) times (1 - costs)
         assertEquals(((endeA + 1.0) / 2.0 * 0.999) - 1.0, l.r[0]!!, 0.0001)
         assertEquals(spx.last().close / spx[33].close - 1.0, l.r[1]!!, 0.0001)
         assertEquals(0.0, l.r[2]!!, 0.0001)
@@ -102,9 +102,9 @@ class Fassung084FinderTop20Test {
         assertEquals(0, l.ne)
         assertEquals("AAA", l.best[0])
         assertEquals("BBB", l.schlecht[0])
-        // S&P 500 TR steigt um rund 1 Prozent je 10 Tage hier nur wenig, AAA schlaegt ihn, BBB nicht
+        // S&P 500 TR rises here only little, about 1 percent per 10 days, AAA beats it, BBB does not
         assertEquals(1, l.ue)
-        // Reihen: Quartalsmarken und Ende, Anfangswert 100 entspricht 1000
+        // series: quarter marks and end, initial value 100 corresponds to 1000
         assertEquals(FinderTop20.gitter(tag(kauf), bis).size, l.qp.size)
         assertEquals(Math.round(((endeA + 1.0) / 2.0 * 0.999) * 1000.0).toInt(), l.qp.last())
         assertEquals(2, l.ik.size)
@@ -113,7 +113,7 @@ class Fassung084FinderTop20Test {
 
     @Test
     fun ausgeschiedenerWertBleibtBeimLetztenKurs() {
-        // BBB endet im Juni 2020 bei 40 (Kauf bei 50), gilt danach als ausgeschieden
+        // BBB ends in June 2020 at 40 (purchase at 50), counts as delisted afterwards
         val b = reihe("2020-01-01", 160) { if (it < 40) 50.0 else 40.0 }
         val a = reihe("2020-01-01", 400) { 100.0 }
         val spx = reihe("2020-01-01", 400) { 1000.0 }
@@ -128,7 +128,7 @@ class Fassung084FinderTop20Test {
         val a = reihe("2020-01-01", 400) { 100.0 }
         val spx = reihe("2020-01-01", 400) { 1000.0 }
         val bis = tag("2020-01-01") + 399
-        // Reihe beginnt erst nach dem Kauftag
+        // series begins only after the purchase date
         val spaet = reihe("2020-06-01", 200) { 10.0 }
         val l = FinderTop20.leistung(stichtag(), bis, listOf(a, spaet), spx, spx, listOf(a), 0.0)
         assertEquals(1, l.nr)
@@ -147,22 +147,22 @@ class Fassung084FinderTop20Test {
 
     @Test
     fun depotHeuteFuehrtMitAktuellenKursenFort() {
-        // Index am Kauftag 100 und 50, am Datenende 150 und 50, Schlusskurs 120 und 40
+        // index on the purchase date 100 and 50, at the end of data 150 and 50, closing price 120 and 40
         val s = stichtag().copy(ik = listOf(100.0, 50.0), ks = 2000.0)
         val werte = mapOf("AAA" to Ende(150.0, 120.0, "2026-11-23"), "BBB" to Ende(50.0, 40.0, "2026-11-23"))
-        // ohne Kurse von heute: (1,5 + 1,0) / 2
+        // without today's prices: (1.5 + 1.0) / 2
         assertEquals(1.25, FinderTop20.depotHeute(s, werte, "2026-11-23", emptyMap(), 0.0)!!, 1e-9)
-        // AAA +10 Prozent, BBB -50 Prozent: (1,5 * 1,1 + 1,0 * 0,5) / 2, nach Kosten 0,1 Prozent
+        // AAA +10 percent, BBB -50 percent: (1.5 * 1.1 + 1.0 * 0.5) / 2, after costs 0.1 percent
         val heute = mapOf("AAA" to 132.0, "BBB" to 20.0)
         assertEquals((1.65 + 0.5) / 2.0 * 0.999, FinderTop20.depotHeute(s, werte, "2026-11-23", heute, 0.001)!!, 1e-9)
-        // ausgeschiedener Wert: Endwert bleibt, auch wenn ein Kurs vorliegt
+        // delisted stock: final value stays, even if a price is available
         val alt = werte + ("BBB" to Ende(50.0, 40.0, "2024-05-01"))
         assertEquals((1.65 + 1.0) / 2.0, FinderTop20.depotHeute(s, alt, "2026-11-23", heute, 0.0)!!, 1e-9)
-        // Wert ohne Kurs am Kauftag fehlt, die uebrigen tragen alles
+        // stock without price on the purchase date is missing, the others carry everything
         val ohne = s.copy(ik = listOf(100.0, null))
         assertEquals(1.65, FinderTop20.depotHeute(ohne, werte, "2026-11-23", heute, 0.0)!!, 1e-9)
         assertNull(FinderTop20.depotHeute(s.copy(ik = emptyList()), werte, "2026-11-23", heute, 0.0))
-        // Vergleichslinie
+        // comparison line
         assertEquals(15000.0 * 1.02 / 10000.0, FinderTop20.vergleichHeute(10000.0, Ende(15000.0, 7500.0, "2026-11-23"), 7650.0)!!, 1e-9)
         assertEquals(1.5, FinderTop20.vergleichHeute(10000.0, Ende(15000.0, 7500.0, "2026-11-23"), null)!!, 1e-9)
         assertNull(FinderTop20.vergleichHeute(null, Ende(1.0, 1.0, "2026-11-23"), 1.0))
@@ -181,9 +181,9 @@ class Fassung084FinderTop20Test {
         assertEquals(4, z.anzahl)
         assertEquals(2, z.schlagen)
         assertEquals((1.0 - 0.5 + 0.2 - 0.01) / 4.0, z.mittel!!, 1e-9)
-        // Median aus -0,5 / -0,01 / 0,2 / 1,0
+        // median of -0.5 / -0.01 / 0.2 / 1.0
         assertEquals((-0.01 + 0.2) / 2.0, z.median!!, 1e-9)
-        // pro Jahr nur ab einem Jahr: der letzte Stichtag zaehlt nicht
+        // per year only from one year on: the last reference date does not count
         assertEquals(3, z.anzahlProJahr)
         val c = FinderTop20.zusammenfassen(st, "2026-11-23", "C")
         assertEquals(3, c.anzahl)
@@ -198,7 +198,7 @@ class Fassung084FinderTop20Test {
         assertEquals(0.1235, FinderTop20.sig(0.123456), 1e-12)
         assertEquals(-0.1235, FinderTop20.sig(-0.123456), 1e-12)
         assertEquals(0.0, FinderTop20.sig(0.0), 0.0)
-        // Fehler im Verhaeltnis unter 0,05 Prozent
+        // error in the ratio below 0.05 percent
         val x = 187.4321
         assertTrue(Math.abs(FinderTop20.sig(x) / x - 1.0) < 0.0005)
     }

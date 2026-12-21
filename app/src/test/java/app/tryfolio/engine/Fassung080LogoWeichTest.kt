@@ -9,7 +9,7 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Fassung 0.80: weiche Kanten beim Freistellen und bei Schwarz-weiss (lineare Entmischung statt harter Schwelle).
+// Version 0.80: soft edges when cutting out and with black and white (linear unmixing instead of a hard threshold).
 class Fassung080LogoWeichTest {
 
     private val weiss = 0xFFFFFFFF.toInt()
@@ -18,7 +18,7 @@ class Fassung080LogoWeichTest {
 
     private fun grau(v: Int) = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
 
-    // Schwarze Scheibe mit Radius r auf Weiss, Kanten wie in einer Vorlage geglaettet (4 mal 4 Teilproben je Pixel)
+    // Black disc with radius r on white, edges smoothed as in a source image (4 by 4 subsamples per pixel)
     private fun scheibe(r: Double, loch: Double = 0.0): IntArray = IntArray(g * g) { i ->
         val x = i % g; val y = i / g
         var c = 0
@@ -30,7 +30,7 @@ class Fassung080LogoWeichTest {
         grau(255 - 255 * c / 16)
     }
 
-    // Schwarzer Streifen quer durchs Bild (kein Plaettchen), Kanten geglaettet
+    // Black stripe across the image (no plate), edges smoothed
     private fun streifen(): IntArray = IntArray(g * g) { i ->
         val x = i % g; val y = i / g
         var c = 0
@@ -47,21 +47,21 @@ class Fassung080LogoWeichTest {
         val aus = LogoFreistellen.freistellen(scheibe(12.0), g, g)
         assertEquals(0, a(aus[0]))
         assertEquals(schwarz, aus[(g / 2) * g + g / 2])
-        // Zwischenwerte in der Deckkraft: die Kantenglaettung der Vorlage ist da
+        // Intermediate values in the opacity: the anti-aliasing of the source is there
         assertTrue(aus.count { a(it) in 1..254 } >= 20)
-        // Teiltransparente Pixel sind reines Schwarz, kein graues oder weisses Restband der Flaeche
+        // Partially transparent pixels are pure black, no grey or white residual band of the surface
         for (p in aus) if (a(p) in 1..255) assertEquals("Farbe bei Deckkraft ${a(p)}", 0, p and 0xFFFFFF)
     }
 
     @Test fun Fassung080DeckkraftFolgtDemMischanteil() {
         val px = IntArray(g * g) { weiss }
         for (y in 10..29) for (x in 10..29) px[y * g + x] = schwarz
-        // Kantenpixel mit halber Deckung zwischen Flaeche und Zeichen
+        // Edge pixels with half coverage between surface and mark
         px[20 * g + 9] = grau(128)
         val aus = LogoFreistellen.freistellen(px, g, g)
         assertTrue(a(aus[20 * g + 9]) in 90..160)
         assertEquals(0, aus[20 * g + 9] and 0xFFFFFF)
-        // Pixel mit schwachem Anteil ist weniger deckend als das mit starkem
+        // A pixel with a weak share is less opaque than the one with a strong share
         px[22 * g + 9] = grau(200)
         val aus2 = LogoFreistellen.freistellen(px, g, g)
         assertTrue(a(aus2[22 * g + 9]) < a(aus2[20 * g + 9]))
@@ -78,7 +78,7 @@ class Fassung080LogoWeichTest {
         val px = scheibe(14.0, loch = 5.0)
         val aus = LogoFreistellen.freistellen(px, g, g)
         assertEquals(0, a(aus[0]))
-        // Loch: nicht mit dem Rand verbunden, bleibt weiss und deckend
+        // Hole: not connected to the edge, stays white and opaque
         assertEquals(weiss, aus[20 * g + 20])
         assertEquals(schwarz, aus[20 * g + 20 - 10])
     }
@@ -95,13 +95,13 @@ class Fassung080LogoWeichTest {
         val orange = 0xFFFF8800.toInt()
         val px = IntArray(g * g) { weiss }
         for (y in 10..29) for (x in 10..29) px[y * g + x] = orange
-        // halb gemischte Kante: Orange zu 50 % ueber Weiss
+        // half mixed edge: orange at 50 % over white
         px[20 * g + 9] = 0xFFFFC480.toInt()
         val aus = LogoFreistellen.freistellen(px, g, g)
         assertEquals(orange, aus[20 * g + 20])
         val p = aus[20 * g + 9]
         assertTrue(a(p) in 1..254)
-        // entmischt: wieder (fast) das reine Orange
+        // unmixed: (almost) the pure orange again
         assertTrue(abs(((p shr 16) and 0xFF) - 0xFF) <= 2)
         assertTrue(abs(((p shr 8) and 0xFF) - 0x88) <= 6)
         assertTrue((p and 0xFF) <= 6)
@@ -112,16 +112,16 @@ class Fassung080LogoWeichTest {
         val m = LogoFreistellen.tinteMaske(px, g, g, weiss)
         assertEquals(255, a(m[20 * g + 20]))
         assertEquals(0, a(m[0 * g + 39]))
-        // Zwischenwerte statt harter Stufen
+        // Intermediate values instead of hard steps
         assertTrue(m.count { a(it) in 20..235 } >= 20)
-        // Maske ist weiss, die Farbe kommt erst beim Zeichnen
+        // The mask is white, the colour only comes when drawing
         for (p in m) assertEquals(0xFFFFFF, p and 0xFFFFFF)
-        // Deckkraft steigt mit dem Zeichenanteil: dunkleres Eingangspixel gibt deckendere Maske
+        // Opacity rises with the mark share: a darker input pixel gives a more opaque mask
         var geprueft = 0
         for (y in 0 until g) for (x in 0 until g) {
             val i = y * g + x
             val v = px[i] and 0xFF
-            // Der Streifen hat an der Kante den Grauwert 96 (10 von 16 Teilproben), darum ein Bereich, der ihn einschliesst
+            // The stripe has grey value 96 at the edge (10 of 16 subsamples), hence a range that includes it
             if (v in 80..175) { assertTrue(a(m[i]) in 60..200); geprueft++ }
         }
         assertTrue(geprueft > 0)
@@ -133,19 +133,19 @@ class Fassung080LogoWeichTest {
         assertEquals(255, sw[0 * g + 39] and 0xFF)
         assertEquals(0, sw[20 * g + 20] and 0xFF)
         assertTrue(sw.count { (it and 0xFF) in 20..235 } >= 20)
-        // gleichmaessig: R, G und B gleich, Deckkraft unveraendert
+        // uniform: R, G and B equal, opacity unchanged
         for (p in sw) { assertEquals(p and 0xFF, (p shr 8) and 0xFF); assertEquals(0xFF, a(p)) }
     }
 
     @Test fun Fassung080SkalaIstDerMedianDesZeichens() {
         val px = IntArray(100) { weiss }
         for (i in 0 until 40) px[i] = schwarz
-        // einzelne Kantenpixel verschieben den Median nicht
+        // individual edge pixels do not shift the median
         px[50] = grau(128); px[51] = grau(150)
         assertEquals(255, LogoFreistellen.tintenSkala(px, weiss))
         val hell = IntArray(100) { weiss }
         for (i in 0 until 40) hell[i] = 0xFFC8C8FF.toInt()
-        // blasses Zeichen (Abstand 55): Skala mindestens doppelte Toleranz, damit Rauschen nicht als Zeichen zaehlt
+        // pale mark (distance 55): scale at least twice the tolerance, so that noise does not count as a mark
         assertEquals(80, LogoFreistellen.tintenSkala(hell, weiss))
         assertEquals(0.0, LogoFreistellen.tintenAnteil(0, 255), 0.0)
         assertEquals(1.0, LogoFreistellen.tintenAnteil(255, 255), 0.0)
@@ -157,7 +157,7 @@ class Fassung080LogoWeichTest {
         c.setzen("a", "A"); c.setzen("b", "B")
         assertNotNull(c.holen("a"))
         c.setzen("c", "C")
-        // 30 Byte ueber dem Budget: b war am laengsten unbenutzt
+        // 30 bytes over budget: b was unused the longest
         assertNull(c.holen("b"))
         assertEquals("A", c.holen("a"))
         assertEquals("C", c.holen("c"))

@@ -1,8 +1,8 @@
 package app.tryfolio.i18n
 
-// Texte zu den Auswertungen in Analytics (0.81): Grenzen der Depot-Regeln, Laenderregel, Rueckgang mit Beginn und Erholung,
-// beste und schlechteste Monate und Geschaefte, Kosten je Jahr, Wiederanlage. Ein Schluessel je Text, Platzhalter {0}, {1}
-// fuer Werte. Mehrere kurze Einheiten einer Zeile stehen mit | getrennt.
+// Texts on the evaluations in Analytics (0.81): limits of the portfolio rules, country rule, drawdown with start and recovery,
+// best and worst months and trades, costs per year, reinvestment. One key per text, placeholders {0}, {1}
+// for values. Several short units of one line are separated by |.
 internal object AuswertungTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -14,7 +14,7 @@ internal object AuswertungTexte {
     fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Grenzen der Regeln im Depot-Check
+        // Limits of the rules in the portfolio check
         "g.GROESSTE" to "Grenze: Hinweis über {0}, Achtung über {1}, kritisch über {2}",
         "g.ANZAHL" to "Grenze: ab {0} Einzelaktien oder {1} des Depots in ETFs",
         "g.BRANCHE" to "Grenze: Achtung über {0}, kritisch über {1}",
@@ -26,11 +26,11 @@ internal object AuswertungTexte {
         "g.RESERVE" to "Grenze: Achtung unter {0}, Hinweis über {1}",
         "g.LAND" to "Grenze: Achtung unter {0}, kritisch unter {1} effektiven Ländern",
         "g.VERLUSTE" to "Grenze: Wert mehr als {0} im Minus",
-        // Laenderregel
+        // Country rule
         "land.titel" to "Länderverteilung",
         "land.wert" to "{0} in {1}, effektiv {2} Länder",
         "land.info" to "Effektive Länderzahl: so viele gleich große Länder hätte das Depot. Aktien zählen nach dem Land, in dem die Firma tätig ist, ETFs nach den Ländern ihres Index.\n\nDer Weltindex liegt bei rund 2,2, weil die USA über 60 % ausmachen, und bleibt grün. Unter 2 gilt das Depot als einseitig, unter 1,3 als sehr einseitig.",
-        // Rueckgang
+        // Drawdown
         "rg.titel" to "Größter Rückgang",
         "rg.beginn" to "Beginn (Hoch)",
         "rg.tief" to "Tief",
@@ -38,7 +38,7 @@ internal object AuswertungTexte {
         "rg.nochNicht" to "noch nicht erholt",
         "rg.tiefe" to "Rückgang",
         "rg.dauer" to "{0} Tage bis zum Tief",
-        // Monate und Geschaefte
+        // Months and trades
         "mon.bester" to "Bester Monat",
         "mon.schlechtester" to "Schlechtester Monat",
         "ges.bestes" to "Bestes Geschäft",
@@ -46,9 +46,9 @@ internal object AuswertungTexte {
         "ges.verhaeltnis" to "Gewinn zu Verlust",
         "ges.verhaeltnis.info" to "Mittlerer Gewinn geteilt durch den mittleren Verlust der abgeschlossenen Geschäfte. 1,5 heißt: Ein Gewinn war im Schnitt anderthalb Mal so groß wie ein Verlust. Mit einer Trefferquote unter 50 % braucht es einen Wert über 1, damit unterm Strich Gewinn bleibt.",
         "ges.min" to "Ab fünf abgeschlossenen Verkäufen mit Ergebnis.",
-        // Kennzahlen
+        // Metrics
         "kz.mon.info" to "Rendite des besten und des schlechtesten Kalendermonats, zeitgewichtet. Zeigt, wie weit ein einzelner Monat vom Durchschnitt abweichen kann.",
-        // Kosten je Jahr
+        // Costs per year
         "ko.titel" to "Kosten über die Jahre",
         "ko.kern" to "{0} gesamt",
         "ko.order" to "Ordergebühren",
@@ -58,7 +58,7 @@ internal object AuswertungTexte {
         "ko.info" to "Ordergebühren sind die gebuchten Gebühren, dieselbe Summe wie in der Bilanz der Performance.\n\nSpread ist geschätzt: der halbe eingestellte Spread auf den Betrag jedes Kaufs und Verkaufs. Übernommene Positionen zählen nicht.\n\nETF-Kosten sind geschätzt: laufende Kosten (TER) mal Bestand über die Zeit, bei verkauften ETFs ohne aktuelle Angabe fehlen sie.",
         "ko.leer" to "Noch keine Kosten gebucht",
         "ko.geschaetzt" to "Spread und ETF-Kosten geschätzt",
-        // Wiederanlage
+        // Reinvestment
         "wa.titel" to "Mit und ohne Wiederanlage",
         "wa.kern" to "{0}",
         "wa.mit" to "Mit Wiederanlage",
@@ -69,13 +69,13 @@ internal object AuswertungTexte {
         "wa.leer" to "Keine Dividenden mit Kursverlauf",
         "wa.info" to "Jede erhaltene Dividende (nach Steuern) kauft zum Schlusskurs ihres Tages weitere Stücke derselben Aktie, die später selbst Dividenden bringen. Gezeigt wird der Unterschied zum Fall, dass das Geld als Guthaben liegt, über die Zeit.\n\nNicht gezählt werden Dividenden, die die App schon wirklich wieder angelegt hat, Positionen mit Aktienteilung und verkaufte Positionen. Thesaurierende ETFs zahlen nichts aus und kommen nicht vor. Ordergebühren und Steuern auf Kursgewinne sind nicht eingerechnet.",
         "wa.ausgelassen" to "{0} Positionen nicht gezählt",
-        // Depot-Profil
+        // Portfolio profile
         "np.achse" to "Nur {0} des Depots mit Angaben, ab {1} geprüft",
         "np.achse.keine" to "Keine Angaben im Depot",
         "np.pruef" to "Nur {0} des Depots mit Angabe, ab {1} geprüft",
         "np.pruef.keine" to "Keine Angaben im Depot",
         "np.aktien" to "Keine Angaben, ETFs, Krypto und Währungen haben keine Kennzahlen dazu",
-        // Kacheln
+        // Tiles
         "streu.kurz.BREIT" to "Breit",
         "streu.kurz.AUSGEWOGEN" to "Ausgewogen",
         "streu.kurz.KONZENTRIERT" to "Dicht",

@@ -3,8 +3,8 @@ package app.tryfolio.engine
 import java.time.Instant
 import java.time.ZoneId
 
-// [0.83] Zeitangaben des Exports: alle Zeitstempel einer Seite stehen in einer Zone, der des Handelsplatzes, dessen Kurs die Seite zeigt
-// (Kryptowerte: UTC). Der Stand des Berichts nennt zusaetzlich die UTC-Zeit, wenn die Zone eine andere ist.
+// [0.83] time statements of the export: all timestamps of a page are in one zone, that of the trading venue whose price the page shows
+// (crypto: UTC). The data date of the report also gives the UTC time if the zone is a different one.
 object ExportZeit {
     private fun hm(h: Int, m: Int) = h.toString().padStart(2, '0') + ":" + m.toString().padStart(2, '0')
 
@@ -14,7 +14,7 @@ object ExportZeit {
         return ExportFormat.tag(z.toLocalDate().toEpochDay(), de) + " " + hm(z.hour, z.minute) + " (" + ExportHilfen.zone(z.offset.totalSeconds) + ")"
     }
 
-    // "23.11.2026 02:56 (UTC-5), 07:56 UTC"; liegt die UTC-Zeit an einem anderen Tag, steht ihr Datum davor; in UTC nur die erste Angabe
+    // "23.11.2026 02:56 (UTC-5), 07:56 UTC"; if the UTC time is on another day, its date precedes it; in UTC only the first statement
     fun stand(ms: Long, zone: ZoneId, de: Boolean): String {
         val z = Instant.ofEpochMilli(ms).atZone(zone)
         val basis = uhr(ms, zone, de)

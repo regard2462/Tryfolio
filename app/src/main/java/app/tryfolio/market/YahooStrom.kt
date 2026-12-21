@@ -8,36 +8,36 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.abs
 
-// Live-Strom von Yahoo Finance (WebSocket), nur als Schalter und ab Werk aus. Hier steht der Rechenkern ohne Netz: Adresse,
-// Abo-Auswahl, Abo-Nachricht, Lesen der Nachrichten (Umschlag als JSON, darin Base64 und ein Protobuf-Satz), Pausen der
-// Wiederverbindung und das Einspeisen eines Preises in einen Kurs. Das Protokoll ist inoffiziell: Aufbau nach der
-// oeffentlichen Beschreibung des Protobuf-Wire-Formats (Google, CC BY 4.0) und eigener Beobachtung; ein Schluessel
-// oder eine Anmeldung gibt es nicht, Yahoo kann den Weg jederzeit aendern. Die Felder werden von Hand gelesen,
-// ohne Protobuf-Bibliothek.
+// Live stream of Yahoo Finance (WebSocket), only as a switch and off by default. Here is the computing core without network: address,
+// subscription selection, subscription message, reading the messages (envelope as JSON, containing Base64 and a Protobuf record), pauses of
+// reconnection and feeding a price into a quote. The protocol is unofficial: structure according to the
+// public description of the Protobuf wire format (Google, CC BY 4.0) and own observation; there is no key
+// or login, Yahoo can change the route at any time. The fields are read by hand,
+// without a Protobuf library.
 object YahooStrom {
     const val ADRESSE = "wss://streamer.finance.yahoo.com/?version=2"
 
-    // Mehr Symbole gleichzeitig abonniert die App nicht (Akku, Daten, Hoeflichkeit gegenueber dem Anbieter)
+    // The app does not subscribe to more symbols at once (battery, data, courtesy towards the provider)
     const val MAX_SYMBOLE = 20
 
-    // Hoechstens eine Aktualisierung je Symbol und Sekunde an die Oberflaeche
+    // At most one update per symbol and second to the UI
     const val DROSSEL_MS = 1_000L
 
-    // Eine Verbindung, die so lange hielt, setzt die Pausen zurueck
+    // A connection that lasted this long resets the pauses
     const val STABIL_MS = 30_000L
 
-    // Ein Preis, der so weit vom letzten Kurs abweicht, gilt als Ausreisser und wird nicht uebernommen
+    // A price that deviates this much from the last price counts as an outlier and is not taken over
     const val AUSREISSER = 0.25
 
-    // Feld marketHours des Satzes: 1 = regulaere Sitzung. Nur diese Preise ersetzen den Kurs; Vor- und Nachboerse laufen
-    // ueber den HTTP-Weg.
+    // Field marketHours of the record: 1 = regular session. Only these prices replace the quote; pre-market and after-hours go
+    // through the HTTP route.
     const val REGULAER = 1
 
     private val PAUSEN_MS = longArrayOf(2_000L, 5_000L, 15_000L, 60_000L)
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    // Symbole eines Abos: Anbieter-Symbol (so heisst es bei Yahoo) und die Symbole der App dazu
-    // (Zweitnotiz und Alias koennen auf dasselbe Anbieter-Symbol zeigen)
+    // Symbols of a subscription: provider symbol (as it is called at Yahoo) and the app's symbols for it
+    // (secondary listing and alias can point to the same provider symbol)
     fun auswaehlen(
         offen: List<String>, depot: List<String>, merkliste: List<String>,
         abbilden: (String) -> String? = { it }, max: Int = MAX_SYMBOLE,
@@ -58,7 +58,7 @@ object YahooStrom {
         return FinnhubStrom.Abos(anbieter.toList(), zuordnung)
     }
 
-    // Was zu abonnieren und abzubestellen ist, wenn der Stand von alt auf neu wechselt
+    // What to subscribe and unsubscribe when the state changes from alt to neu
     fun abgleich(alt: Collection<String>, neu: Collection<String>): Pair<List<String>, List<String>> =
         neu.filter { it !in alt } to alt.filter { it !in neu }
 
@@ -68,15 +68,15 @@ object YahooStrom {
     fun abonnieren(symbole: Collection<String>): String = listeText("subscribe", symbole)
     fun abbestellen(symbole: Collection<String>): String = listeText("unsubscribe", symbole)
 
-    // ------------------------------------------------------------ Lesen
+    // ------------------------------------------------------------ Reading
 
-    // Ein Satz des Stroms: Symbol, Preis, Zeit in ms, Waehrung, Boerse, Sitzung (marketHours) und Tagesvolumen
+    // One record of the stream: symbol, price, time in ms, currency, exchange, session (marketHours) and daily volume
     class Preis(
         val symbol: String, val preis: Double, val zeit: Long, val waehrung: String = "", val boerse: String = "",
         val sitzung: Int = -1, val volumen: Long = 0L,
     )
 
-    // Umschlag: {"type":"pricing","message":"<Base64 eines Protobuf-Satzes>"}; null, wenn nichts Lesbares darin steht
+    // Envelope: {"type":"pricing","message":"<Base64 of a Protobuf record>"}; null if there is nothing readable in it
     @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
     fun lesen(text: String?): Preis? {
         val o = text?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return null
@@ -85,9 +85,9 @@ object YahooStrom {
         return satz(roh)
     }
 
-    // Protobuf-Wire-Format: je Feld ein Schluessel (Feldnummer * 8 + Typ), Typ 0 Varint, 1 feste 8 Byte, 2 Laenge und Inhalt,
-    // 5 feste 4 Byte (Little Endian). Gelesen werden: 1 Symbol, 2 Preis (Float), 3 Zeit (sint64), 4 Waehrung, 5 Boerse,
-    // 7 Sitzung, 9 Tagesvolumen (sint64). Alles andere wird uebersprungen. Ohne Symbol, Preis > 0 und Zeit gibt es null.
+    // Protobuf wire format: per field a key (field number * 8 + type), type 0 varint, 1 fixed 8 bytes, 2 length and content,
+    // 5 fixed 4 bytes (little endian). Read are: 1 symbol, 2 price (float), 3 time (sint64), 4 currency, 5 exchange,
+    // 7 session, 9 daily volume (sint64). Everything else is skipped. Without symbol, price > 0 and time the result is null.
     fun satz(b: ByteArray): Preis? {
         var p = 0
         var symbol = ""; var preis = Double.NaN; var zeit = 0L; var waehrung = ""; var boerse = ""; var sitzung = -1; var volumen = 0L
@@ -129,28 +129,28 @@ object YahooStrom {
             }
         }
         if (symbol.isBlank() || !preis.isFinite() || preis <= 0.0 || zeit <= 0L) return null
-        // Zeit in Sekunden statt Millisekunden (vor dem Jahr 5138 in ms nie unter 1e11)
+        // Time in seconds instead of milliseconds (before the year 5138 never below 1e11 in ms)
         if (zeit < 100_000_000_000L) zeit *= 1000L
         return Preis(symbol, preis, zeit, waehrung, boerse, sitzung, volumen)
     }
 
-    // Preis als Handel der gemeinsamen Drossel; null, wenn nicht die regulaere Sitzung
+    // Price as a trade of the shared throttle; null if not the regular session
     fun alsHandel(p: Preis, appSymbol: String): FinnhubStrom.Handel? =
         if (p.sitzung != REGULAER) null else FinnhubStrom.Handel(appSymbol, p.preis, p.zeit, p.volumen.toDouble())
 
-    // Pause vor dem Versuch Nummer versuch (0 = erster Wiederholungsversuch): 2, 5, 15, 60 Sekunden, dann bleibt es bei 60
+    // Pause before attempt number versuch (0 = first retry): 2, 5, 15, 60 seconds, then it stays at 60
     fun pauseMs(versuch: Int): Long = PAUSEN_MS[versuch.coerceIn(0, PAUSEN_MS.size - 1)]
 
-    // Status, nach dem nicht wiederholt wird: Ablehnung (401, 403) oder Limit (429); der Schalter bleibt, bis er aus- und
-    // wieder eingeschaltet wird oder die App neu startet
+    // Status after which there is no retry: rejection (401, 403) or limit (429); the switch stays until it is switched off and
+    // on again or the app restarts
     fun aufgeben(status: Int?): Boolean = status == 401 || status == 403 || status == 429
 
-    // Soll die Verbindung stehen? Schalter an, App vorn, mindestens ein Symbol sichtbar
+    // Should the connection be up? Switch on, app in the foreground, at least one symbol visible
     fun soll(an: Boolean, vordergrund: Boolean, abos: FinnhubStrom.Abos): Boolean = an && vordergrund && !abos.leer
 
-    // Kurs mit dem Preis des Stroms (in der Handelswaehrung des Kurses) und seiner Zeit; Tageswerte bleiben. Der
-    // Umrechnungsfaktor zum Euro kommt aus dem Kurs selbst (Handelswaehrung je Euro = nativePrice / price). null, wenn der Preis nicht gilt:
-    // nicht juenger als der Kurs, Kurs ohne Preis, abweichende Waehrung oder Ausreisser.
+    // Quote with the price of the stream (in the quote's trading currency) and its time; daily values stay. The
+    // conversion factor to euros comes from the quote itself (trading currency per euro = nativePrice / price). null if the price does not apply:
+    // not newer than the quote, quote without a price, different currency or outlier.
     fun anwenden(q: Quote, preis: Double, zeitMs: Long, jetzt: Long, waehrung: String = ""): Quote? {
         if (!preis.isFinite() || preis <= 0 || zeitMs <= 0 || zeitMs <= q.marketTime) return null
         if (q.price <= 0 || q.nativePrice <= 0) return null

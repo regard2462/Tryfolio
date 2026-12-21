@@ -5,28 +5,29 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.min
 
-// Rechnung hinter dem Reiter Rueckblick Top 20 im Aktienfinder: Depots fortschreiben (Stand des Datenendes aus der Datei, mit
-// Kursreihen der App neu gerechnet), Raster Jahre mal Monate, Farbskala, Kernzahlen, Linien und Wertzeilen eines Stichtags, Vergleichsreihen auf den Kauftag normieren. Alles ohne
-// Netz und ohne Oberflaeche, damit es getestet werden kann. Die Datei selbst liest FinderTop20.
+// Calculation behind the tab Rueckblick Top 20 in the stock finder: carry portfolios forward (state at the end of data from the file,
+// recomputed with the app's price series), grid of years times months, color scale, key figures, lines and security rows of a reference
+// date, normalize comparison series to the purchase day. All without network and without UI so that it can be tested. FinderTop20 reads the
+// file itself.
 object FinderTop20Ansicht {
 
     private const val TAG_MS = 86_400_000L
 
-    // Verhaeltnis zum Kauf (1,0 gleich Kaufwert) heute: Depot nach Kosten, S&P 500 TR, MSCI World
+    // ratio to the purchase (1.0 equals purchase value) today: portfolio after costs, S&P 500 TR, MSCI World
     data class Heute(val depot: Double?, val spx: Double?, val msci: Double?) {
         val diff: Double? get() = if (depot == null || spx == null) null else depot - spx
     }
 
-    // Kennungen, deren Kurs von heute gebraucht wird: alle Werte mit Endwert und die beiden Vergleichslinien
+    // IDs whose price of today is needed: all securities with a final value and the two comparison lines
     fun symbole(d: FinderTop20.Datei): List<String> = (d.kopf.werte.keys + d.kopf.vergleich.values).toList()
 
-    // Stand des Datenendes aus der Datei (die Datei enthaelt keine Kurse): Verhaeltnis zum Kauf aus den Renditen bis zum Datenende
+    // state at the end of data from the file (the file contains no prices): ratio to the purchase from the returns up to the end of data
     private fun gespeichert(s: FinderTop20.Stichtag) =
         Heute(s.r.getOrNull(0)?.plus(1.0), s.r.getOrNull(1)?.plus(1.0), s.r.getOrNull(2)?.plus(1.0))
 
-    // Alle Stichtage: Stand des Datenendes aus der Datei; liegen Endwerte vor (nur im Speicher) und Kurse von heute, damit
-    // fortgeschrieben (Kurs je Kennung in Handelswaehrung, also wie der Schlusskurs der Endwerte). Ohne Kurs des S&P 500 TR bleibt
-    // alles beim Stand des Datenendes, damit Depot und Index nie verschieden alt sind.
+    // all reference dates: state at the end of data from the file; if final values (only in memory) and prices of today exist, carried
+    // forward with them (price per ID in trading currency, i.e. like the closing price of the final values). Without a price of the S&P 500 TR everything
+    // stays at the state of the end of data so that portfolio and index are never of different age.
     fun heute(d: FinderTop20.Datei, kurse: Map<String, Double>): Map<String, Heute> {
         val kosten = d.kopf.kostenKauf / 10_000.0
         val spxSym = d.kopf.vergleich["spx"]
@@ -43,27 +44,27 @@ object FinderTop20Ansicht {
         }
     }
 
-    // Wahr, wenn heute() mit den Kursen von heute rechnet (Endwerte und S&P-500-TR-Endwert in der Datei sowie Live-Kurs liegen vor).
+    // true if heute() computes with today's prices (final values and S&P 500 TR final value in the file and a live price exist).
     fun istLive(d: FinderTop20.Datei, kurse: Map<String, Double>): Boolean {
         val spxSym = d.kopf.vergleich["spx"] ?: return false
         return d.kopf.werte.isNotEmpty() && d.kopf.vergleichEnde["spx"] != null && (kurse[spxSym] ?: 0.0) > 0.0
     }
 
-    // Enddatum der Renditen pro Jahr: heute (Tage seit 1970), wenn die Renditen mit Kursen von heute gerechnet sind und das nach
-    // dem Datenende liegt, sonst das Datenende. Gerechnet wird in Jahren bis dahin, sonst steht eine Rendite bis heute
-    // (mit Live-Kursen) auf der Haltedauer bis zum Datenende.
+    // end date of the returns per year: today (days since 1970) if the returns are computed with today's prices and that is after
+    // the end of data, otherwise the end of data. The calculation uses years up to then, otherwise a return until today
+    // (with live prices) would sit on the holding period up to the end of data.
     fun wirksamesEnde(d: FinderTop20.Datei, kurse: Map<String, Double>, heuteTag: Long): String {
         val bisTag = LocalDate.parse(d.kopf.bis).toEpochDay()
         return if (istLive(d, kurse) && heuteTag > bisTag) LocalDate.ofEpochDay(heuteTag).toString() else d.kopf.bis
     }
 
-    // ------------------------------------------------------------ Raster
+    // ------------------------------------------------------------ Grid
 
     class Raster(val jahre: List<Int>, val zellen: Map<Pair<Int, Int>, FinderTop20.Stichtag>) {
         fun zelle(jahr: Int, monat: Int): FinderTop20.Stichtag? = zellen[jahr to monat]
     }
 
-    // Stichtag in Zeile (Jahr) und Spalte (Monat 1 bis 12) nach dem Stichtag selbst (Monatsende)
+    // reference date in row (year) and column (month 1 to 12) by the reference date itself (month end)
     fun raster(st: List<FinderTop20.Stichtag>): Raster {
         val z = st.associateBy { LocalDate.parse(it.t).let { d -> d.year to d.monthValue } }
         val jahre = z.keys.map { it.first }.distinct().sorted()
@@ -71,11 +72,11 @@ object FinderTop20Ansicht {
         return Raster(voll, z)
     }
 
-    // ------------------------------------------------------------ Farbskala
+    // ------------------------------------------------------------ Color scale
 
-    // Stufe von -1 (kraeftig rot) ueber 0 (neutral) bis +1 (kraeftig gruen) fuer die Differenz zum S&P 500 seit Kauf (Bruchteil,
-    // 1,0 gleich 100 Punkte). Logarithmisch gestaucht, weil die Differenzen von -185 bis +1300 Punkte reichen und ein Wert wie
-    // 50 Punkte sonst neben den grossen verschwindet. Ab 300 Punkten voll gesaettigt.
+    // level from -1 (strong red) over 0 (neutral) to +1 (strong green) for the difference to the S&P 500 since purchase (fraction,
+    // 1.0 equals 100 points). Compressed logarithmically because the differences range from -185 to +1300 points and a value such as
+    // 50 points would otherwise vanish next to the large ones. Fully saturated from 300 points.
     fun stufeSeitKauf(diff: Double?): Double {
         if (diff == null || !diff.isFinite()) return 0.0
         val k = 8.0
@@ -83,16 +84,16 @@ object FinderTop20Ansicht {
         return Math.copySign(min(1.0, ln(1.0 + abs(diff) * k) / ln(1.0 + voll * k)), diff)
     }
 
-    // Wie stufeSeitKauf fuer die Differenz pro Jahr (Bruchteil): voll gesaettigt bei 8 Punkten pro Jahr, leicht gewoelbt
+    // like stufeSeitKauf for the difference per year (fraction): fully saturated at 8 points per year, slightly curved
     fun stufeProJahr(diff: Double?): Double {
         if (diff == null || !diff.isFinite()) return 0.0
         val x = min(1.0, abs(diff) / 0.08)
         return Math.copySign(Math.pow(x, 0.8), diff)
     }
 
-    // ------------------------------------------------------------ Kennzahlen
+    // ------------------------------------------------------------ Metrics
 
-    // Differenz pro Jahr (Bruchteil) eines Stichtags, erst ab einem Jahr Haltedauer
+    // difference per year (fraction) of a reference date, only from one year of holding period
     fun differenzProJahr(s: FinderTop20.Stichtag, h: Heute, bis: String): Double? {
         val j = FinderTop20.jahre(s, bis)
         val a = FinderTop20.proJahr(h.depot?.minus(1.0), j) ?: return null
@@ -102,19 +103,19 @@ object FinderTop20Ansicht {
 
     data class Kern(val anzahl: Int, val schlagen: Int, val mittelProJahr: Double?, val anzahlProJahr: Int)
 
-    // Anzahl Stichtage mit beiden Renditen, davon vor dem S&P 500, und mittlere Differenz pro Jahr (Stichtage ab einem Jahr)
+    // number of reference dates with both returns, of these ahead of the S&P 500, and mean difference per year (reference dates from one year)
     fun kern(st: List<FinderTop20.Stichtag>, heute: Map<String, Heute>, bis: String): Kern {
         val d = st.mapNotNull { s -> heute[s.t]?.diff }
         val pa = st.mapNotNull { s -> heute[s.t]?.let { differenzProJahr(s, it, bis) } }
         return Kern(d.size, d.count { it > 0 }, pa.takeIf { it.isNotEmpty() }?.average(), pa.size)
     }
 
-    // ------------------------------------------------------------ Linien eines Stichtags
+    // ------------------------------------------------------------ Lines of a reference date
 
-    // Mittag UTC des Tages, damit der Tag in jeder Zeitzone derselbe bleibt
+    // noon UTC of the day so that the day stays the same in every time zone
     fun ms(tag: Long): Long = tag * TAG_MS + TAG_MS / 2
 
-    // Linie 100 am Kauftag: Quartalspunkte aus der Datei (zehntel Punkte), dazu der Stand von heute, wenn er vorliegt
+    // line 100 on the purchase day: quarterly points from the file (tenths of points), plus today's level if available
     fun linie(s: FinderTop20.Stichtag, bis: String, reihe: List<Int>, heute: Double?, jetztMs: Long): List<Pair<Long, Double>> {
         if (reihe.isEmpty()) return emptyList()
         val kauf = s.kaufTag
@@ -126,14 +127,14 @@ object FinderTop20Ansicht {
         return pkt
     }
 
-    // ------------------------------------------------------------ Wertzeilen eines Stichtags
+    // ------------------------------------------------------------ Security rows of a reference date
 
-    // Ein Wert der Liste: Gewicht heute (Drift aus 5 Prozent), Rendite seit Kauf und Differenz zum S&P 500 (Bruchteile). Alles
-    // null, wenn der Wert am Kauftag keinen Kurs hatte (zaehlt nicht mit).
+    // a security of the list: weight today (drift from 5 percent), return since purchase and difference to the S&P 500 (fractions). All
+    // null if the security had no price on the purchase day (does not count).
     data class WertZeile(val symbol: String, val gewicht: Double?, val rendite: Double?, val differenz: Double?, val punkte: Double)
 
-    // Verhaeltnis je Wert heute zum Kauf (vor Kosten), in der Reihenfolge von s.k, null ohne Kurs am Kauftag.
-    // Handhabung wie FinderTop20.depotHeute: ausgeschiedene Werte behalten ihren Endwert.
+    // ratio per security today to the purchase (before costs), in the order of s.k, null without a price on the purchase day.
+    // Handled as in FinderTop20.depotHeute: securities that left keep their final value.
     fun verhaeltnisse(s: FinderTop20.Stichtag, werte: Map<String, FinderTop20.Ende>, bis: String, kurse: Map<String, Double>): List<Double?> =
         s.k.indices.map { i ->
             val a = s.ik.getOrNull(i) ?: return@map null
@@ -156,22 +157,22 @@ object FinderTop20Ansicht {
         }
     }
 
-    // ------------------------------------------------------------ Nachrechnung aus Kursreihen der App
+    // ------------------------------------------------------------ Recalculation from the app's price series
 
-    // Ergebnis der Nachrechnung eines Stichtags: Verhaeltnis zum Kauf bis zum Ende der Reihen und die Zeilen der 20 Werte;
-    // ende: letzter Tag (Tage seit 1970) der Reihe des S&P 500 TR, sonst der spaeteste aller Reihen
+    // result of the recalculation of a reference date: ratio to the purchase up to the end of the series and the rows of the 20 securities;
+    // ende: last day (days since 1970) of the S&P 500 TR series, otherwise the latest of all series
     class Laufzeit(val heute: Heute, val zeilen: List<WertZeile>, val ende: Long)
 
-    // Die Datei enthaelt keine Kurse. Aus den Gesamtrenditereihen der App (Kennung zu Reihe, Zeit in ms, aufsteigend) rechnet
-    // das hier fuer einen Stichtag: je Wert das Verhaeltnis zum Kauf (letzter Punkt durch Punkt am Kauftag, hoechstens
-    // KURS_ALTER_TAGE alt) fuer die Zeilen, und die Fortschreibung vom Datenende bis zum Ende der Reihen. Der Stand des Datenendes
-    // bleibt der aus der Datei (Renditen bis zum Datenende, alle Werte einschliesslich der ausgeschiedenen); das Depot wird darauf
-    // mit dem Anstieg der vorhandenen Reihen fortgeschrieben, gewichtet nach ihrem Wert am Datenende. Fehlt eine Reihe, fehlt
-    // nur ihre Zeile. null, wenn keine Reihe vorliegt.
+    // The file contains no prices. From the app's total return series (ID to series, time in ms, ascending) this computes
+    // for one reference date: per security the ratio to the purchase (last point divided by point on the purchase day, at most
+    // KURS_ALTER_TAGE old) for the rows, and the carrying forward from the end of data to the end of the series. The state at the end of data
+    // remains the one from the file (returns up to the end of data, all securities including those that left); the portfolio is carried forward from it
+    // with the rise of the available series, weighted by their value at the end of data. If a series is missing, only
+    // its row is missing. null if there is no series.
     fun laufzeit(d: FinderTop20.Datei, s: FinderTop20.Stichtag, reihen: Map<String, List<Pair<Long, Double>>?>): Laufzeit? {
         val kauf = s.kaufTag
         val bis = LocalDate.parse(d.kopf.bis).toEpochDay()
-        // Punkt der Reihe am Tag oder davor, hoechstens KURS_ALTER_TAGE alt
+        // point of the series on the day or before, at most KURS_ALTER_TAGE old
         fun am(r: List<Pair<Long, Double>>, tag: Long): Double? {
             val i = r.indexOfLast { Math.floorDiv(it.first, TAG_MS) <= tag }
             if (i < 0 || tag - Math.floorDiv(r[i].first, TAG_MS) > FinderRueckblick.KURS_ALTER_TAGE) return null
@@ -187,7 +188,7 @@ object FinderTop20Ansicht {
         if (werte.all { it == null }) return null
         val verhaeltnis = werte.map { w -> w?.kauf?.let { w.ende / it } }
         val summe = verhaeltnis.filterNotNull().sum()
-        // Fortschreibung vom Datenende: Summe der Verhaeltnisse zum Kauf am Ende durch die am Datenende (je Wert mit beiden Punkten)
+        // carrying forward from the end of data: sum of the ratios to the purchase at the end divided by that at the end of data (per security with both points)
         val mit = werte.filterNotNull().filter { it.kauf != null && it.bis != null }
         val zuwachsDepot = if (mit.isEmpty()) null else mit.sumOf { it.ende / it.kauf!! } / mit.sumOf { it.bis!! / it.kauf!! }
         val kosten = d.kopf.kostenKauf / 10_000.0
@@ -211,10 +212,10 @@ object FinderTop20Ansicht {
         return Laufzeit(Heute(depot, spx, index("msci")), zeilen, Math.floorDiv(letzter ?: 0L, TAG_MS))
     }
 
-    // ------------------------------------------------------------ Vergleichsreihen
+    // ------------------------------------------------------------ Comparison series
 
-    // Yahoo-Kennung der Wechselkursreihe in US-Dollar je Einheit der Handelswaehrung, null bei US-Dollar. Pence (GBp, GBX)
-    // laufen ueber das Pfund, die Reihe wird dann nur skaliert, was fuer Renditen ohne Folgen ist.
+    // Yahoo ID of the exchange rate series in US dollars per unit of the trading currency, null for US dollars. Pence (GBp, GBX)
+    // go via the pound, the series is then only scaled, which has no consequences for returns.
     fun dollarPaar(waehrung: String): String? {
         val w = waehrung.trim()
         if (w.equals("USD", ignoreCase = true) || w.isEmpty()) return null
@@ -222,8 +223,8 @@ object FinderTop20Ansicht {
         return w.uppercase() + "USD=X"
     }
 
-    // Reihe in Fremdwaehrung in US-Dollar: jeder Punkt mal der letzte Wechselkurs bis zu diesem Tag (vor dem ersten
-    // Kurs gilt der erste). Ohne Wechselkurse leer.
+    // series in a foreign currency into US dollars: every point times the last exchange rate up to that day (before the first
+    // rate the first one applies). Empty without exchange rates.
     fun inDollar(reihe: List<Pair<Long, Double>>, fx: List<Pair<Long, Double>>): List<Pair<Long, Double>> {
         if (fx.isEmpty()) return emptyList()
         var j = 0
@@ -233,8 +234,8 @@ object FinderTop20Ansicht {
         }
     }
 
-    // Reihe auf 100 am Kauftag (letzter Punkt an diesem Tag oder davor, nach UTC-Tagen wie die Kerzen) bis zum Ende. null, wenn
-    // sie erst deutlich nach dem Kauftag beginnt (toleranz Tage). Hoechstens maxPunkte Punkte, der letzte bleibt.
+    // series at 100 on the purchase day (last point on that day or before, by UTC days like the candles) until the end. null if
+    // it begins only well after the purchase day (toleranz days). At most maxPunkte points, the last one is kept.
     fun normieren(reihe: List<Pair<Long, Double>>, kaufTag: Long, toleranzTage: Int = 7, maxPunkte: Int = 1200): List<Pair<Long, Double>>? {
         if (reihe.isEmpty()) return null
         val kaufMs = ms(kaufTag)
@@ -254,6 +255,6 @@ object FinderTop20Ansicht {
         return aus
     }
 
-    // Rendite (Bruchteil) einer normierten Reihe am Ende
+    // return (fraction) of a normalized series at the end
     fun endRendite(norm: List<Pair<Long, Double>>?): Double? = norm?.lastOrNull()?.second?.let { it / 100.0 - 1.0 }
 }

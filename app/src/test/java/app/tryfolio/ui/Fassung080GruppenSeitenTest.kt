@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Wischbare Gruppenseiten der vollen Listen von Indizes, Rohstoffen und Waehrungen: jeder Wert steht auf genau einer Gruppenseite.
+// Swipeable group pages of the full lists of indices, commodities and currencies: every value is on exactly one group page.
 class Fassung080GruppenSeitenTest {
 
     private val katalog: Catalog.Data by lazy {
@@ -24,7 +24,7 @@ class Fassung080GruppenSeitenTest {
         val alle = discoverItems(kind, katalog, Lang.DE)
         assertTrue(kind.name, alle.size >= 8)
         val gruppen = optionen.filter { o -> alle.any { o in it.values(dim) } }
-        // Jede Gruppe hat Werte, jeder Wert genau eine Gruppenseite
+        // Every group has values, every value exactly one group page
         assertTrue(kind.name, gruppen.isNotEmpty())
         for (i in alle) assertEquals(i.symbol, 1, gruppen.count { g -> g in i.values(dim) })
     }

@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Rangliste der Analystenhaeuser [0.77]: Lesen der Buendeldatei, Reihenfolge, Namensabgleich; das mitgelieferte Asset.
+// Ranking of the analyst houses [0.77]: reading the bundle file, order, name matching; the shipped asset.
 class Fassung077AnalystenRanglisteTest {
 
     private val probe = """{"schema":1,"stand":"2026-11-11","von":"2012-09-04","bis":"2026-11-10","aktien":10,"urteile":300,"minUrteile":20,
@@ -63,7 +63,7 @@ class Fassung077AnalystenRanglisteTest {
         assertTrue(l.haeuser.all { it.urteile >= l.minUrteile && it.quote in 0.0..1.0 })
         assertEquals(l.haeuser, l.haeuser.sortedWith(compareByDescending<Haeuserliste.Haus> { it.quote }.thenByDescending { it.urteile }.thenBy { it.name }))
         assertTrue(l.stand.matches(Regex("\\d{4}-\\d{2}-\\d{2}")))
-        // Kopie unter daten/ ist dieselbe Datei
+        // Copy under daten/ is the same file
         val kopie = listOf(File("../daten/analysten/haeuser.json"), File("daten/analysten/haeuser.json")).first { it.exists() }
         assertEquals(f.readText(), kopie.readText())
     }

@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Hinweis "Gerechnet ab" beim groessten Rueckgang: nur, wenn die aeltesten Buchungen fehlen.
+// Note "Gerechnet ab" (calculated from) for the maximum drawdown: only if the oldest bookings are missing.
 class RueckgangUnvollstaendigTest {
     private fun tx(ts: Long, type: TxType, tag: String = "", via: String = "") = Transaction(id = "t$ts", ts = ts, type = type, title = "", tag = tag, via = via)
 

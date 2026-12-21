@@ -4,10 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.96: Linien im Strategie-Labor ab- und wieder anwaehlen.
+// Version 5.96: deselect and reselect lines in the strategy lab.
 class Fassung596LaborTest {
 
-    // Dummy ohne Aussagekraft; gezaehlt wird nur die Regel
+    // Dummy without meaning; only the rule is counted
     private fun bericht(regel: StrategieLabor.Regel): StrategieLabor.Bericht {
         val e = StrategieLabor.Ergebnis(
             endwert = 10_000.0, renditeJahr = null, maxRueckgang = 0.0, trades = 0, treffer = null, imMarkt = 1.0,
@@ -16,7 +16,7 @@ class Fassung596LaborTest {
         return StrategieLabor.Bericht(regel, e, e, e)
     }
 
-    // Zweimal umschalten ergibt die Ausgangsmenge, andere Regeln bleiben unberuehrt
+    // Toggling twice gives the initial set, other rules stay untouched
     @Test
     fun umschaltenAusUndWiederEin() {
         val a = StrategieLabor.REGELN.first()
@@ -26,7 +26,7 @@ class Fassung596LaborTest {
         assertEquals(setOf(andere), StrategieLabor.umschalten(einmal, a))
     }
 
-    // Ordnung der Liste bleibt, Ausgeblendete fallen weg; alle weg oder keiner
+    // Order of the list stays, hidden ones drop out; all gone or none
     @Test
     fun sichtbareFolgtDerListe() {
         val liste = StrategieLabor.REGELN.map { bericht(it) }

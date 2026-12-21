@@ -4,17 +4,17 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Export und Import des Depots als JSON. Dank der Formatnummer koennen spaetere Fassungen aeltere Dateien anheben.
-// Unbekannte Felder werden ignoriert, fehlende mit Vorgaben belegt.
+// Export and import of the portfolio as JSON. Thanks to the format number later versions can upgrade older files.
+// Unknown fields are ignored, missing ones are filled with defaults.
 object Backup {
-    // Kennung der Sicherungsdateien; Dateien mit der frueheren Kennung bleiben lesbar
+    // Identifier of the backup files; files with the earlier identifier stay readable
     const val KENNUNG = "tryfolio"
     private const val KENNUNG_ALT = "troetenrepublik"
 
 
     const val FORMAT_VERSION = 2
 
-    // Einstellungen, die mit dem Depot umziehen, ohne PIN und Geraetebezug.
+    // Settings that move with the portfolio, without PIN and device reference.
     @Serializable
     data class PortableSettings(
         @SerialName("ownerName") val ownerName: String = "",
@@ -24,30 +24,30 @@ object Backup {
         @SerialName("spreadStockBps") val spreadStockBps: Int = 20,
         @SerialName("spreadDerivativeBps") val spreadDerivativeBps: Int = 50,
         @SerialName("allowance") val allowance: Double = 0.0,
-        // Steuer-ID: wird nicht mehr exportiert, aber aus aelteren Dateien weiter gelesen
+        // Tax ID: no longer exported, but still read from older files
         @SerialName("taxId") val taxId: String = "",
         @SerialName("metric") val metric: String = Metric.TODAY_PCT.name,
-        // Sprache der Oberflaeche; leer in aelteren Dateien (dann bleibt die aktuelle Sprache).
+        // Language of the UI; empty in older files (then the current language stays).
         @SerialName("language") val language: String = "",
-        // Land der Einrichtung; leer in aelteren Dateien.
+        // Country of setup; empty in older files.
         @SerialName("land") val land: String = "",
-        // Eigener Steuersatz in Prozent, negativ = Standard des Landes; fehlt in aelteren Dateien.
+        // Own tax rate in percent, negative = default of the country; missing in older files.
         @SerialName("steuerSatz") val steuerSatz: Double = -1.0,
-        // Kategorien und Zielgewichte im Umschichten (JSON, 0.76); leer in aelteren Dateien.
+        // Categories and target weights in rebalancing (JSON, 0.76); empty in older files.
         @SerialName("kategorien") val kategorien: String = "",
-        // Zeichnungen im erweiterten Chart je Wert (JSON, 0.81); leer in aelteren Dateien.
+        // Drawings in the advanced chart per security (JSON, 0.81); empty in older files.
         @SerialName("chartZeichnungen") val chartZeichnungen: String = "",
-        // Kostenbasis der Gewinnberechnung (Name der Methode), Anzeigewaehrung und automatische Wiederanlage der Dividenden;
-        // leer bzw. null in aelteren Dateien (dann bleibt die aktuelle Einstellung).
+        // Cost basis of the profit calculation (name of the method), display currency and automatic reinvestment of dividends;
+        // empty or null in older files (then the current setting stays).
         @SerialName("kostenbasis") val kostenbasis: String = "",
         @SerialName("waehrung") val waehrung: String = "",
         @SerialName("divWiederanlage") val divWiederanlage: Boolean? = null,
-        // Eigene Feeds der Nachrichten (Speichertext von EigenerFeed, 0.86); leer in aelteren Dateien. Beim Einlesen wird jede
-        // Adresse neu geprueft.
+        // Own news feeds (storage text of EigenerFeed, 0.86); empty in older files. On reading every
+        // address is checked again.
         @SerialName("newsFeeds") val newsFeeds: String = "",
     )
 
-    // Ein weiteres Depot in der Sicherung (0.85, mehrere Depots): Kennung, Name und Konto.
+    // A further portfolio in the backup (0.85, several portfolios): identifier, name and account.
     @Serializable
     data class DepotSicherung(
         @SerialName("id") val id: String,
@@ -55,7 +55,7 @@ object Backup {
         @SerialName("account") val account: Account,
     )
 
-    // Eigener Import (0.88, Abgleich): Fundamentaldaten, ETF-Bestaende, Anleihen und Optionen, die jemand selbst eingelesen hat.
+    // Own import (0.88, sync): fundamentals, ETF holdings, bonds and options that someone read in themselves.
     @Serializable
     data class EigenerImport(
         @SerialName("art") val art: String,
@@ -67,8 +67,8 @@ object Backup {
         @SerialName("nutzlast") val nutzlast: String = "",
     )
 
-    // Nutzerinhalt neben dem Konto (0.88): Alarme des Aktienfinders, gefolgte Personen mit Glocken und eigene Importe.
-    // Fehlt in aelteren Sicherungen (dann leer).
+    // User content besides the account (0.88): alerts of the stock finder, followed persons with bells and own imports.
+    // Missing in older backups (then empty).
     @Serializable
     data class Nutzerdaten(
         @SerialName("finderAlarme") val finderAlarme: List<app.tryfolio.FinderAlarm> = emptyList(),
@@ -83,25 +83,25 @@ object Backup {
         @SerialName("app") val app: String = KENNUNG,
         @SerialName("format") val format: Int = FORMAT_VERSION,
         @SerialName("exportedAt") val exportedAt: Long = 0L,
-        // Lesehilfe fuer Menschen (beim Einlesen ignoriert): Zeitpunkt der Sicherung lesbar (UTC) und was die Felder bedeuten
+        // Reading aid for humans (ignored on reading): time of the backup readable (UTC) and what the fields mean
         @SerialName("exportedAtText") val exportedAtText: String = "",
         @SerialName("info") val info: Map<String, String> = emptyMap(),
-        // Das Hauptdepot (bei Sicherungen vor 0.85 das einzige Depot)
+        // The main portfolio (for backups before 0.85 the only portfolio)
         @SerialName("account") val account: Account,
         @SerialName("settings") val settings: PortableSettings = PortableSettings(),
         @SerialName("companies") val companies: Map<String, CompanyInfo> = emptyMap(),
-        // Name des Hauptdepots und alle weiteren Depots; fehlt in Sicherungen vor 0.85 (dann nur das Hauptdepot)
+        // Name of the main portfolio and all further portfolios; missing in backups before 0.85 (then only the main portfolio)
         @SerialName("hauptName") val hauptName: String = "",
         @SerialName("weitereDepots") val weitereDepots: List<DepotSicherung> = emptyList(),
-        // Seit 0.88: Nutzerinhalt neben dem Konto, Kennung und Name des Geraets (nur beim Abgleich ueber einen Ordner gesetzt)
+        // Since 0.88: user content besides the account, identifier and name of the device (only set when syncing via a folder)
         @SerialName("nutzerdaten") val nutzerdaten: Nutzerdaten = Nutzerdaten(),
         @SerialName("geraetId") val geraetId: String = "",
         @SerialName("geraetName") val geraetName: String = "",
-        // Nur im Abgleich: Zeitpunkt der letzten Aenderung der Einstellungen auf dem Geraet (0: unbekannt)
+        // Only in sync: time of the last change of the settings on the device (0: unknown)
         @SerialName("einstellungenAm") val einstellungenAm: Long = 0L,
     )
 
-    // Was die Felder bedeuten, auf Deutsch und Englisch (Teil der Datei, damit sie ohne die App lesbar ist)
+    // What the fields mean, in German and English (part of the file, so that it is readable without the app)
     private val LESEHILFE = mapOf(
         "zeit" to "Alle Zeitangaben (exportedAt, ts, createdAt, executedAt, openedAt ...) sind Unix-Millisekunden in UTC. exportedAtText zeigt den Zeitpunkt der Sicherung lesbar. / All times are Unix milliseconds in UTC, exportedAtText shows the time of this backup in readable form.",
         "betraege" to "Kontostand, Einzahlungen und Kaufkurse (avgPrice, lots.price) stehen in EUR. Kurse von Aufträgen (limitPrice, executedPrice) stehen bei Aktien, ETFs und Kryptowerten (derivative ist null) in EUR, bei Hebelprodukten und Derivaten in der Währung des Produkts (derivative.ccy). / Cash, deposits and cost prices (avgPrice, lots.price) are in EUR. Order prices (limitPrice, executedPrice) are in EUR for stocks, ETFs and crypto assets (derivative is null), for leveraged products and derivatives in the product currency (derivative.ccy).",
@@ -121,7 +121,7 @@ object Backup {
         coerceInputValues = true
     }
 
-    // account: das Hauptdepot. weitere: alle anderen Depots (leer bei nur einem Depot).
+    // account: the main portfolio. weitere: all other portfolios (empty with only one portfolio).
     fun export(
         account: Account, settings: Settings, now: Long = System.currentTimeMillis(), companies: Map<String, CompanyInfo> = emptyMap(),
         weitere: List<DepotSicherung> = emptyList(), hauptName: String = "",
@@ -131,7 +131,7 @@ object Backup {
         baue(account, settings, now, companies, weitere, hauptName, nutzerdaten, geraetId, geraetName),
     )
 
-    // Der Inhalt einer Sicherung als Objekt (Export und Abgleich ueber einen Ordner)
+    // The content of a backup as an object (export and sync via a folder)
     fun baue(
         account: Account, settings: Settings, now: Long = System.currentTimeMillis(), companies: Map<String, CompanyInfo> = emptyMap(),
         weitere: List<DepotSicherung> = emptyList(), hauptName: String = "",
@@ -151,7 +151,7 @@ object Backup {
                 companies = companies,
             )
 
-    // Die Einstellungen, die mit dem Depot umziehen (ohne Steuer-ID, PIN und Geraetebezug)
+    // The settings that move with the portfolio (without tax ID, PIN and device reference)
     fun portabel(settings: Settings): PortableSettings = PortableSettings(
         ownerName = settings.ownerName,
         interestBps = settings.interestBps,
@@ -171,7 +171,7 @@ object Backup {
         newsFeeds = settings.newsFeedKategorien,
     )
 
-    // Kompakter Text fuer den Abgleich (ohne Einrueckung) und eine Kennzahl des Inhalts ohne Zeitstempel
+    // Compact text for sync (without indentation) and a checksum of the content without timestamps
     private val kompakt = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
 
     fun alsText(p: Payload): String = kompakt.encodeToString(Payload.serializer(), p)
@@ -180,18 +180,18 @@ object Backup {
 
     sealed class Outcome {
         data class Ok(val payload: Payload) : Outcome()
-        // Fehlercode: NOT_READABLE, FOREIGN, NEWER (extra = Format), INVALID_CASH, INVALID_POSITION.
+        // Error code: NOT_READABLE, FOREIGN, NEWER (extra = format), INVALID_CASH, INVALID_POSITION.
         data class Error(val code: String, val extra: Int = 0) : Outcome()
     }
 
-    // Prueft auch, ob die Datei ein Depot dieser App enthaelt.
+    // Also checks whether the file contains a portfolio of this app.
     fun parse(text: String): Outcome = parseRoh(text).also {
-        // Fehlerprotokoll: nur der Fehlercode, nie der Inhalt der Datei
+        // Error log: only the error code, never the content of the file
         if (it is Outcome.Error) app.tryfolio.engine.Fehlerprotokoll.melden("import", "backup " + it.code)
     }
 
     private fun parseRoh(text: String): Outcome {
-        // Manche Editoren schreiben eine Byte-Order-Mark an den Anfang
+        // Some editors write a byte order mark at the start
         val payload = runCatching { json.decodeFromString(Payload.serializer(), text.trimStart(Char(0xFEFF))) }.getOrNull()
             ?: return Outcome.Error("NOT_READABLE")
         if (payload.app != KENNUNG && payload.app != KENNUNG_ALT) return Outcome.Error("FOREIGN")
@@ -207,22 +207,22 @@ object Backup {
         return Outcome.Ok(upgrade(payload.copy(account = konto, weitereDepots = gepruefte)))
     }
 
-    // Prueft ein Konto der Sicherung und rundet Rundungsreste knapp unter null; null bei ungueltigen Werten.
+    // Checks an account of the backup and rounds rounding residues just below zero; null on invalid values.
     private fun pruefeKonto(acc: Account): Account? {
-        // Rundungsreste knapp unter null (etwa -1e-12 nach einem Kauf des ganzen Guthabens) sind kein Fehler. Ein echter
-        // Fehlbetrag entsteht nur, wenn der Ausgleich einer verkauften Option bei Verfall das Guthaben uebersteigt (0.77).
+        // Rounding residues just below zero (e.g. -1e-12 after buying with the whole balance) are not an error. A real
+        // shortfall only arises if the settlement of a sold option at expiry exceeds the balance (0.77).
         val fehlbetrag = acc.transactions.any { it.verkaufteOption }
         if (!acc.cash.isFinite() || (acc.cash < -0.005 && !fehlbetrag)) return null
-        // Verkaufte Optionen stehen mit negativer Stueckzahl im Depot, alles andere mit positiver
+        // Sold options are in the portfolio with a negative share count, everything else with a positive one
         if (acc.positions.any { !it.qty.isFinite() || (if (it.verkauft) it.qty >= 0 else it.qty <= 0) || !it.avgPrice.isFinite() || it.avgPrice < 0 })
             return null
-        // CFDs (0.80): Menge, Kurse und Sicherheitsleistung muessen gueltige Zahlen sein
+        // CFDs (0.80): quantity, prices and margin must be valid numbers
         if (acc.cfds.any { !it.qty.isFinite() || it.qty <= 0 || !it.openNative.isFinite() || it.openNative <= 0 || !it.sicherheit.isFinite() || it.sicherheit < 0 || !it.finanzierung.isFinite() })
             return null
         return if (acc.cash < 0 && acc.cash >= -0.005) acc.copy(cash = 0.0) else acc
     }
 
-    // Format 1 braucht keine Umrechnung, fehlende Felder haben Vorgaben.
+    // Format 1 needs no conversion, missing fields have defaults.
     private fun upgrade(p: Payload): Payload = when (p.format) {
         FORMAT_VERSION -> p
         else -> p.copy(format = FORMAT_VERSION)

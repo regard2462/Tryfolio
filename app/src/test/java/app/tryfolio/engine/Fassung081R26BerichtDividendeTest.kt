@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 
-// Runde 26 (Befund 1): Rendite, Dividende je Aktie und Ausschuettungsquote entstehen aus derselben Dividende; das laufende Jahr steht als Balken
-// im Diagramm, kleine Betraege mit drei Nachkommastellen.
+// round 26 (finding 1): yield, dividend per share and payout ratio come from the same dividend; the current year appears as a bar
+// in the chart, small amounts with three decimals.
 class Fassung081R26BerichtDividendeTest {
 
     private fun ev(jahr: Int, monat: Int, betrag: Double) =
@@ -18,7 +18,7 @@ class Fassung081R26BerichtDividendeTest {
 
     private fun MarketEvent(ms: Long, b: Double) = app.tryfolio.market.MarketApi.DividendEvent(ms, b)
 
-    // Nvidia-Muster: vier Jahre mit 0,04 und im laufenden Jahr eine Erhoehung auf 0,25 je Quartal (Werte in Euro, Kurs 0,8 Euro je Dollar)
+    // Nvidia pattern: four years with 0.04 and in the current year an increase to 0.25 per quarter (values in euros, rate 0.8 euros per dollar)
     private fun daten(): ExportDaten {
         val jetzt = java.time.LocalDate.of(2026, 11, 22).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
         val evt = listOf(ev(2024, 6, 0.01 * 0.8), ev(2024, 9, 0.01 * 0.8), ev(2024, 12, 0.01 * 0.8), ev(2025, 3, 0.01 * 0.8), ev(2025, 6, 0.01 * 0.8), ev(2025, 9, 0.01 * 0.8), ev(2025, 12, 0.01 * 0.8),
@@ -43,12 +43,12 @@ class Fassung081R26BerichtDividendeTest {
         val d = daten()
         val a = ExportBericht.divAnzeige(d)!!
         assertEquals("USD", a.waehrung)
-        // je Aktie der letzten 12 Monate in Dollar: 0,01 (Dez 2025 und Maerz 2026) plus zweimal 0,25 = 0,52
+        // per share of the last 12 months in dollars: 0.01 (Dec 2025 and March 2026) plus twice 0.25 = 0.52
         assertEquals(0.52, a.jeAktie!!, 1e-9)
         assertEquals(a.jeAktie!! / 125.53 * 100.0, a.rendite!!, 1e-9)
         assertEquals(a.jeAktie!! / 9.31 * 100.0, a.quote!!, 1e-9)
         assertTrue(a.sprung)
-        // ohne gemeinsame Waehrung bleiben die Werte der Quelle
+        // without a common currency the values of the source stay
         val fremd = ExportDaten(
             symbol = "X", name = "X", waehrung = "USD", kurs = 100.0, jahreWaehrung = "GBP", multiplikatoren = ExportDaten.Multiplikatoren(gewinnJeAktie = 5.0),
             dividende = DividendenUeberblick.Werte(1.5, 1.2, 5.0, 30.0, null, null, emptyList()),
@@ -67,7 +67,7 @@ class Fassung081R26BerichtDividendeTest {
             assertTrue(t.contains(if (de) "0,040" else "0.040"))
             assertTrue(t.contains("2026*"))
             assertTrue(t.contains(ExportTexte.text(de, "div.jahre", listOf("USD"))))
-            // Rendite und Dividende je Aktie aus einer Zahl
+            // yield and dividend per share from one number
             assertTrue(t.contains(if (de) "0,41 %" else "0.41%"))
             assertTrue(t.contains(if (de) "0,52 USD" else "0.52 USD"))
         }

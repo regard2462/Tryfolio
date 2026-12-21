@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// IPO-Kalender von Finnhub und Einschaetzung (5.94), Aufbau wie die Antwort von /calendar/ipo, Werte erfunden.
+// Finnhub's IPO calendar and assessment (5.94), structure like the response of /calendar/ipo, values made up.
 class Fassung594IpoTest {
 
     private val kalender = """{"ipoCalendar":[
@@ -22,7 +22,7 @@ class Fassung594IpoTest {
     @Test
     fun kalenderLesen() {
         val l = IpoKalender.finnhubLesen(kalender)!!
-        // Eingereicht und spaeter angekuendigt: ein Angebot mit dem neueren Stand
+        // Filed and later announced: one offering with the newer state
         assertEquals(4, l.size)
         val p = l.first { it.symbol == "BBTX" }
         assertEquals(IpoKalender.Status.PREIS, p.status)

@@ -2,29 +2,29 @@ package app.tryfolio.engine
 
 import java.time.LocalDate
 
-// GDPNow der Federal Reserve Bank of Atlanta (0.78): laufende Schaetzung des US-Wachstums im aktuellen Quartal,
-// aufs Jahr gerechnet. Die Reihe ist urheberrechtlich geschuetzt und verlangt die Nennung der Quelle; sie wird nur
-// beim Nutzer abgerufen und nicht mitgeliefert. Die Reihe fuehrt je Quartal einen Wert (die juengste Schaetzung);
-// den Verlauf innerhalb des Quartals ergeben die Staende der Reihe an frueheren Tagen (ALFRED).
+// GDPNow of the Federal Reserve Bank of Atlanta (0.78): running estimate of US growth in the current quarter,
+// annualized. The series is protected by copyright and requires naming the source; it is only
+// fetched by the user and not shipped. The series has one value per quarter (the latest estimate);
+// the course within the quarter comes from the states of the series on earlier days (ALFRED).
 object GdpNow {
 
     const val REIHE = "GDPNOW"
     const val SEITE = "https://fred.stlouisfed.org/series/GDPNOW"
 
-    // So viele Staende je Abruf
+    // this many states per fetch
     const val SPALTEN = 12
 
-    // Staende der Reihe an den genannten Tagen in einer Datei: je Tag eine Spalte „GDPNOW_JJJJMMTT“.
+    // states of the series on the named days in one file: per day a column „GDPNOW_JJJJMMTT“.
     fun adresse(tage: List<LocalDate>): String =
         "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=" + tage.joinToString(",") { REIHE } + "&vintage_date=" + tage.joinToString(",")
 
-    // Die letzten zwoelf Tage (fuer den Tag der juengsten Aenderung) und davor zwoelf Wochenstaende (ein Quartal).
+    // the last twelve days (for the day of the latest change) and before that twelve weekly states (one quarter).
     fun tageNah(heute: LocalDate): List<LocalDate> = (0 until SPALTEN).map { heute.minusDays(it.toLong()) }.reversed()
     fun tageFern(heute: LocalDate): List<LocalDate> = (2 until 2 + SPALTEN).map { heute.minusWeeks(it.toLong()) }.reversed()
 
-    // quartal: erster Tag des geschaetzten Quartals (Tag seit 1970). wert: juengste Schaetzung in Prozent.
-    // stand: frueheste abgerufene Tag, seit dem dieser Wert gilt. verlauf: Schaetzung je abgerufenem Tag.
-    // vorquartal: letzte Schaetzung fuer das Quartal davor.
+    // quartal: first day of the estimated quarter (day since 1970). wert: latest estimate in percent.
+    // stand: earliest fetched day since which this value applies. verlauf: estimate per fetched day.
+    // vorquartal: last estimate for the quarter before.
     data class Stand(
         val quartal: Long, val wert: Double, val stand: Long, val verlauf: List<Pair<Long, Double>>, val vorquartal: Double?,
         val quelle: Quelle = Quelle.FRED,
@@ -33,12 +33,12 @@ object GdpNow {
         val nummer: Int get() = (LocalDate.ofEpochDay(quartal).monthValue - 1) / 3 + 1
     }
 
-    // Woher der Stand stammt: Tabelle der Atlanta Fed oder die Reihe bei FRED
+    // where the state comes from: table of the Atlanta Fed or the series at FRED
     enum class Quelle { ATLANTA, FRED }
 
     private val SPALTE = Regex("^" + REIHE + "_(\\d{4})(\\d{2})(\\d{2})$")
 
-    // Eine Datei: Quartal -> (Tag des Stands -> Wert). Leere Felder fehlen.
+    // one file: quarter -> (day of the state -> value). Empty fields are missing.
     private fun tabelle(csv: String): Map<Long, Map<Long, Double>> {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val kopf = zeilen.firstOrNull()?.split(',')?.map { it.trim() } ?: return emptyMap()
@@ -61,7 +61,7 @@ object GdpNow {
         return aus
     }
 
-    // Aus einer oder mehreren Dateien: das juengste Quartal mit Wert und sein Verlauf. null ohne lesbaren Wert.
+    // from one or more files: the latest quarter with a value and its course. null without a readable value.
     fun lesen(dateien: List<String>): Stand? {
         val alle = HashMap<Long, HashMap<Long, Double>>()
         for (d in dateien) for ((q, w) in tabelle(d)) alle.getOrPut(q) { HashMap() }.putAll(w)
@@ -74,6 +74,6 @@ object GdpNow {
         return Stand(quartal, wert, stand, verlauf, vorquartal)
     }
 
-    // 0 schrumpft, 1 waechst kaum (unter 1 %), 2 waechst
+    // 0 shrinking, 1 hardly growing (below 1 %), 2 growing
     fun stufe(wert: Double): Int = if (wert < 0) 0 else if (wert < 1) 1 else 2
 }

@@ -5,9 +5,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Laenderblatt: schnelles Rollen mit aufgeklappten Abschnitten. Jeder Abschnitt ist ein Eintrag der LazyColumn und verlaesst die
-// Komposition, sobald er aus dem Bild rollt. Was er geladen oder aufgeklappt hat, liegt deshalb im Speicher des Blatts
-// (rememberBlatt), sonst steht er beim Zurueckrollen leer da, laedt neu und waechst (Hoehensprung, Rollstand springt).
+// Country sheet: fast scrolling with expanded sections. Each section is an item of the LazyColumn and leaves the
+// composition as soon as it scrolls out of view. What it has loaded or expanded therefore lives in the sheet's storage
+// (rememberBlatt), otherwise it is empty when scrolling back, loads anew and grows (height jump, scroll position jumps).
 class Fassung0812LaenderblattRollenTest {
 
     private fun text(rel: String): String = DauerregelnHilfe.quellen().resolve(rel).readText().replace("\r\n", "\n")

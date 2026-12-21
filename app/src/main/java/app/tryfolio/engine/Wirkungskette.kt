@@ -4,24 +4,24 @@ import app.tryfolio.data.Candle
 import app.tryfolio.market.NasdaqKalender.Wirtschaftstermin
 import kotlin.math.abs
 
-// [Wirkungskette] Schlussfolgerungen aus Wirtschaftsmeldungen (0.69): Welche Meldung kam, wie weit lag sie von der
-// Erwartung, was folgt typischerweise fuer Zinsen, Renditen, Waehrung und Sektoren, und was der Markt am selben Tag
-// wirklich getan hat. Reine Funktionen ohne Netz.
+// [Wirkungskette] Conclusions from economic news (0.69): which report came, how far it was from
+// expectations, what typically follows for interest rates, yields, currency and sectors, and what the market actually did
+// on the same day. Pure functions without network.
 //
-// Die Regeln sind fest und stehen mit Belegen in der Datei wirkungsketten-belege.md; kurz:
-// - Zinsen: Reaktionsfunktion der Notenbank (Taylor 1993, Clarida/Gali/Gertler 2000): staerkeres Wachstum und hoehere
-//   Inflation sprechen fuer spaetere Senkungen oder Erhoehungen, schwaechere fuer fruehere Senkungen.
-// - Renditen und Waehrung: Neuigkeiten ueber Wachstum heben in der Regel Renditen und die Waehrung (Andersen u. a. 2003).
-// - Sektoren: Werte mit langer Equity Duration (Wachstum, Tech) reagieren staerker auf Zinsen (Dechow/Sloan/Soliman 2004).
-// - Grenze: Ob Daten gut oder schlecht fuer Aktien sind, haengt von der Konjunkturlage ab (Boyd/Hu/Jagannathan 2005).
-// Es gibt keine Wahrscheinlichkeiten und keine Kursziele, nur die Richtung der typischen Folge.
+// The rules are fixed and are documented with references in the file wirkungsketten-belege.md; in short:
+// - Interest rates: reaction function of the central bank (Taylor 1993, Clarida/Gali/Gertler 2000): stronger growth and higher
+//   inflation argue for later cuts or for hikes, weaker ones for earlier cuts.
+// - Yields and currency: news about growth usually lifts yields and the currency (Andersen u. a. 2003).
+// - Sectors: securities with long equity duration (growth, tech) react more strongly to interest rates (Dechow/Sloan/Soliman 2004).
+// - Limit: whether data are good or bad for stocks depends on the state of the economy (Boyd/Hu/Jagannathan 2005).
+// There are no probabilities and no price targets, only the direction of the typical consequence.
 object Wirkungskette {
 
-    // ------------------------------------------------------------ Regionen
+    // ------------------------------------------------------------ Regions
 
     enum class Region { US, EURO, UK, JP, CH, CN }
 
-    // Land der Nasdaq-Liste; Deutschland und Frankreich haengen an der EZB und dem Euro
+    // Country of the Nasdaq list; Germany and France hang on the ECB and the euro
     fun region(land: String): Region? = when (land) {
         "United States" -> Region.US
         "Euro Zone", "Germany", "France" -> Region.EURO
@@ -32,14 +32,14 @@ object Wirkungskette {
         else -> null
     }
 
-    // ------------------------------------------------------------ Ereignisarten
+    // ------------------------------------------------------------ Event types
 
     enum class Thema { ARBEIT, WACHSTUM, KONSUM, STIMMUNG, IMMOBILIEN, PREISE, LOEHNE, ZINS }
 
-    // Toleranz fuer "wie erwartet": Abweichungen bis max(absolut, relativ zur Erwartung) zaehlen als im Rahmen.
-    // Absolut in den Einheiten des geparsten Werts (K, M, B sind schon ausmultipliziert, Prozentwerte in Punkten).
-    // vorzeichen: +1 wenn ein hoeherer Wert staerkeres Wachstum bzw. hoehere Preise bedeutet, -1 wenn schwaecheres.
-    // gewicht: wie stark die Meldung in die Gesamtaussage eingeht.
+    // Tolerance for "as expected": deviations up to max(absolute, relative to the expectation) count as within range.
+    // Absolute in the units of the parsed value (K, M, B are already multiplied out, percentages in points).
+    // vorzeichen: +1 if a higher value means stronger growth or higher prices, -1 if weaker.
+    // gewicht: how strongly the report enters the overall statement.
     enum class Art(val thema: Thema, val vorzeichen: Int, val gewicht: Int, val absolut: Double, val relativ: Double) {
         STELLEN(Thema.ARBEIT, 1, 2, 15_000.0, 0.10),
         STELLEN_ADP(Thema.ARBEIT, 1, 1, 15_000.0, 0.15),
@@ -68,8 +68,8 @@ object Wirkungskette {
 
     private fun m(regex: String, art: Art) = Regex(regex, RegexOption.IGNORE_CASE) to art
 
-    // Namen der Nasdaq-Liste (englisch, wie geliefert); die erste passende Zeile gilt. Regionale Zahlen
-    // (Bayern, Hessen), Importe, Salden, CFTC und Auktionen zaehlen nicht.
+    // Names of the Nasdaq list (English, as delivered); the first matching row applies. Regional figures
+    // (Bayern, Hessen), imports, balances, CFTC and auctions do not count.
     private val MUSTER: List<Pair<Regex, Art>> = listOf(
         m("^(Fed|ECB|BoE|BoJ|SNB|PBoC) Interest Rate Decision$|^Loan Prime Rate.*", Art.ZINSENTSCHEID),
         m("^(Nonfarm Payrolls|Private Nonfarm Payrolls)$", Art.STELLEN),
@@ -98,9 +98,9 @@ object Wirkungskette {
 
     fun art(name: String): Art? = MUSTER.firstOrNull { it.first.containsMatchIn(name.trim()) }?.second
 
-    // ------------------------------------------------------------ Werte lesen
+    // ------------------------------------------------------------ Reading values
 
-    // „165K“, „1,701K“, „7.523M“, „4.1%“, „-132.60B“: Zahl mit ausmultipliziertem Suffix; null bei Unlesbarem
+    // „165K“, „1,701K“, „7.523M“, „4.1%“, „-132.60B“: number with the suffix multiplied out; null if unreadable
     fun zahl(s: String?): Double? {
         var t = s?.trim()?.removeSuffix("%")?.trim() ?: return null
         if (t.isEmpty()) return null
@@ -110,12 +110,12 @@ object Wirkungskette {
         return t.toDoubleOrNull()?.times(faktor)
     }
 
-    // ------------------------------------------------------------ Ueberraschung
+    // ------------------------------------------------------------ Surprise
 
-    // STAERKER: hoeher in Richtung Wachstum bzw. Preise (bei Arbeitslosenquote und Erstantraegen also niedriger)
+    // STAERKER: higher in the direction of growth or prices (so lower for unemployment rate and initial claims)
     enum class Lage { STAERKER, SCHWAECHER, ERWARTET }
 
-    // Bezug: gegen die Erwartung (Konsens) oder, wenn es keine gibt, gegen den Vorwert
+    // Reference: against the expectation (consensus) or, if there is none, against the previous value
     enum class Bezug { ERWARTUNG, VORWERT }
 
     data class Posten(
@@ -129,7 +129,7 @@ object Wirkungskette {
         val lage: Lage,
     )
 
-    // Ueberraschung einer veroeffentlichten Meldung; null bei unbekannter Art, ohne Istwert oder ohne Vergleichswert
+    // Surprise of a published report; null for unknown type, without an actual value or without a comparison value
     fun ueberraschung(t: Wirtschaftstermin): Posten? {
         val art = art(t.name) ?: return null
         val region = region(t.land) ?: return null
@@ -148,7 +148,7 @@ object Wirkungskette {
         return Posten(art, t.name, t.land, region, istText, refText, bezug, lage)
     }
 
-    // ------------------------------------------------------------ Kette
+    // ------------------------------------------------------------ Chain
 
     enum class Fall {
         ERWARTET, GEMISCHT, STARK, SCHWACH, HEISS, GOLDILOCKS, STAGFLATION, SCHWACH_ENTSPANNT, INFLATION_HOCH, INFLATION_NIEDRIG,
@@ -169,8 +169,8 @@ object Wirkungskette {
         val belastet: List<Sektor>,
     )
 
-    // Richtung einer Achse aus den Meldungen: null ohne Meldung, ERWARTET wenn alle im Rahmen, null-Wert GEMISCHT als
-    // Lage nicht darstellbar, darum Paar (Lage, gemischt)
+    // Direction of an axis from the reports: null without a report, ERWARTET if all within range, a null value cannot represent
+    // GEMISCHT as a state, hence a pair (state, mixed)
     private data class Achse(val lage: Lage?, val gemischt: Boolean)
 
     private fun achse(posten: List<Posten>): Achse {
@@ -190,7 +190,7 @@ object Wirkungskette {
     private fun wachstumsPosten(p: List<Posten>) = p.filter { it.art.thema != Thema.PREISE && it.art.thema != Thema.LOEHNE && it.art.thema != Thema.ZINS }
     private fun preisPosten(p: List<Posten>) = p.filter { it.art.thema == Thema.PREISE || it.art.thema == Thema.LOEHNE }
 
-    // Fall aus Wachstums- und Preisachse; Zinsentscheide gehen vor
+    // Case from the growth and price axes; rate decisions take precedence
     fun fall(posten: List<Posten>): Fall {
         posten.filter { it.art == Art.ZINSENTSCHEID }.let { z ->
             if (z.isNotEmpty()) return when {
@@ -217,7 +217,7 @@ object Wirkungskette {
         }
     }
 
-    // Kette zu einem Fall; null ohne eindeutige Folge (wie erwartet, gemischt, Zinsentscheid wie erwartet)
+    // Chain for a case; null without a clear consequence (as expected, mixed, rate decision as expected)
     fun kette(fall: Fall, region: Region): Kette? {
         if (region == Region.CN) return ketteChina(fall)
         val k = when (fall) {
@@ -235,14 +235,14 @@ object Wirkungskette {
                 listOf(Sektor.TECH, Sektor.ZYKLIKER, Sektor.KLEINWERTE), emptyList())
             Fall.STAGFLATION -> Kette(ZinsFolge.ZIELKONFLIKT, Rich.OFFEN, Rich.OFFEN,
                 listOf(Sektor.ENERGIE, Sektor.ROHSTOFFE, Sektor.DEFENSIV), listOf(Sektor.ZYKLIKER, Sektor.TECH, Sektor.KLEINWERTE))
-            // Ueberraschender Zinsentscheid: Banken fehlen, weil ihre Reaktion auf Zinsueberraschungen negativ gemessen wurde
+            // Surprising rate decision: banks are missing because their reaction to rate surprises was measured as negative
             Fall.ZINS_STRAFFER -> Kette(ZinsFolge.STRAFFER, Rich.HOEHER, Rich.HOEHER,
                 emptyList(), listOf(Sektor.TECH, Sektor.IMMOBILIEN, Sektor.VERSORGER, Sektor.KLEINWERTE))
             Fall.ZINS_LOCKERER -> Kette(ZinsFolge.LOCKERER, Rich.TIEFER, Rich.TIEFER,
                 listOf(Sektor.TECH, Sektor.IMMOBILIEN, Sektor.VERSORGER, Sektor.KLEINWERTE), emptyList())
             Fall.ERWARTET, Fall.GEMISCHT, Fall.ZINS_ERWARTET -> return null
         }
-        // Staerkere Waehrung belastet Exporteure (Auslandsumsaetze schrumpfen in Heimatwaehrung), schwaechere stuetzt sie
+        // A stronger currency burdens exporters (foreign revenue shrinks in home currency), a weaker one supports them
         return when (k.waehrung) {
             Rich.HOEHER -> k.copy(belastet = k.belastet + Sektor.EXPORTEURE)
             Rich.TIEFER -> k.copy(gestuetzt = k.gestuetzt + Sektor.EXPORTEURE)
@@ -250,7 +250,7 @@ object Wirkungskette {
         }
     }
 
-    // China: Aktivitaet wirkt ueber Rohstoffnachfrage; die Zentralbank lockert bei Schwaeche
+    // China: activity works through commodity demand; the central bank eases on weakness
     private fun ketteChina(fall: Fall): Kette? = when (fall) {
         Fall.STARK, Fall.HEISS, Fall.GOLDILOCKS -> Kette(ZinsFolge.LOCKERUNG_WENIGER, null, Rich.HOEHER,
             listOf(Sektor.ROHSTOFFE, Sektor.ENERGIE, Sektor.LUXUS, Sektor.ZYKLIKER), emptyList())
@@ -264,33 +264,33 @@ object Wirkungskette {
         Fall.ERWARTET, Fall.GEMISCHT, Fall.ZINS_ERWARTET -> null
     }
 
-    // ------------------------------------------------------------ Gesamtaussage
+    // ------------------------------------------------------------ Overall statement
 
     data class Aussage(
         val tag: Long,
         val region: Region,
         val fall: Fall,
-        // nach Gewicht absteigend, Reihenfolge der Meldungen sonst erhalten
+        // by weight descending, otherwise the order of the reports is kept
         val posten: List<Posten>,
-        // Thema der gewichtigsten Meldung, die den Fall traegt; fuer die Ueberschrift
+        // Topic of the weightiest report that carries the case; for the heading
         val kopf: Posten?,
         val kette: Kette?,
-        // Tag der Handelssitzung, in der der Markt auf die Meldung reagiert (Tage seit 1970, Ortsdatum der Region);
-        // bei Japan und China nicht der New Yorker Tag der Terminliste.
+        // Day of the trading session in which the market reacts to the report (days since 1970, local date of the region);
+        // for Japan and China not the New York day of the calendar list.
         val handelstag: Long = tag,
     )
 
-    // Zeitzone und Handelsschluss (Ortszeit) der Regionen, deren Meldungen in New Yorker Zeit auf einen anderen Kalendertag
-    // fallen als die Sitzung, in der der Markt reagiert.
+    // Time zone and market close (local time) of the regions whose reports in New York time fall on a different calendar day
+    // than the session in which the market reacts.
     private fun ortszeit(region: Region): Pair<java.time.ZoneId, java.time.LocalTime>? = when (region) {
         Region.JP -> java.time.ZoneId.of("Asia/Tokyo") to java.time.LocalTime.of(15, 30)
         Region.CN -> java.time.ZoneId.of("Asia/Shanghai") to java.time.LocalTime.of(15, 0)
         else -> null
     }
 
-    // Tag der Sitzung, in der der Markt der Region auf die Termine reagiert: Ortsdatum des Termins, nach Handelsschluss
-    // der naechste Tag, am Wochenende der Montag; bei mehreren Terminen der Tag mit dem meisten Gewicht (bei gleichem
-    // der fruehere). Ohne Uhrzeit oder fuer Regionen ohne Versatz der New Yorker Tag.
+    // Day of the session in which the region's market reacts to the events: local date of the event, after the close
+    // the next day, on weekends the Monday; with several events the day with the most weight (on a tie
+    // the earlier one). Without a time of day or for regions without offset the New York day.
     fun handelstag(tag: Long, region: Region, termine: List<Wirtschaftstermin>): Long {
         val (zone, schluss) = ortszeit(region) ?: return tag
         val gewicht = HashMap<Long, Int>()
@@ -308,10 +308,10 @@ object Wirkungskette {
         return gewicht.entries.sortedWith(compareByDescending<Map.Entry<Long, Int>> { it.value }.thenBy { it.key }).firstOrNull()?.key ?: tag
     }
 
-    // Aussage zu den Meldungen einer Region an einem Tag. mindestGewicht: bei der Tagesuebersicht 2, damit eine
-    // einzelne Randzahl keine Karte bekommt; null ohne verwertbare Meldung.
+    // Statement on a region's reports on one day. mindestGewicht: 2 for the daily overview, so that a
+    // single marginal figure gets no card; null without a usable report.
     fun aussage(tag: Long, region: Region, termine: List<Wirtschaftstermin>, mindestGewicht: Int = 0): Aussage? {
-        // gleicher Name mehrfach (Monats- und Jahreswert): die erste Zeile mit Erwartung
+        // same name several times (monthly and annual value): the first row with an expectation
         val posten = termine.filter { region(it.land) == region }
             .sortedBy { it.erwartet == null }
             .mapNotNull { ueberraschung(it) }
@@ -326,40 +326,40 @@ object Wirkungskette {
         return Aussage(tag, region, fall, posten, posten.firstOrNull(traegt) ?: posten.first(), kette(fall, region), handelstag(tag, region, termine.filter { region(it.land) == region }))
     }
 
-    // Aussagen aller Regionen je Tag, neueste Tage zuerst, innerhalb eines Tages US, Euroraum, Grossbritannien, Japan,
-    // Schweiz, China; Aussagen ohne Gewicht fehlen
+    // Statements of all regions per day, newest days first, within a day US, euro area, Great Britain, Japan,
+    // Switzerland, China; statements without weight are missing
     fun aussagen(termineJeTag: Map<Long, List<Wirtschaftstermin>>): List<Aussage> =
         termineJeTag.keys.sortedDescending().flatMap { tag ->
             Region.entries.mapNotNull { r -> aussage(tag, r, termineJeTag[tag].orEmpty(), mindestGewicht = 2) }
         }
 
-    // Aussage zu einer einzelnen Meldung (fuer den Kurzverweis in der Terminliste); null ohne Folge oder wie erwartet
+    // Statement on a single report (for the short reference in the calendar list); null without a consequence or as expected
     fun einzel(t: Wirtschaftstermin): Aussage? {
         val p = ueberraschung(t) ?: return null
         if (p.lage == Lage.ERWARTET && p.art != Art.ZINSENTSCHEID) return null
         return aussage(t.tag, p.region, listOf(t))?.takeIf { it.kette != null }
     }
 
-    // Land oder Region fuer die Kartenueberschrift: bei gemischten Laendern im Euroraum "Euro Zone", sonst das Land des Kopfpostens
+    // Country or region for the card heading: for mixed countries in the euro area "Euro Zone", otherwise the country of the head item
     fun anzeigeLand(a: Aussage): String? =
         if (a.region == Region.EURO && a.posten.map { it.land }.distinct().size > 1) "Euro Zone" else a.kopf?.land
 
-    // ------------------------------------------------------------ Gegenprobe mit Kursen
+    // ------------------------------------------------------------ Cross-check with prices
 
     enum class Urteil { PASST, ANDERS, GEMISCHT, OFFEN }
 
     enum class ZeilenArt { RENDITE, WAEHRUNG, INDEX, SEKTOR }
 
-    // erwartung: +1 steigt, -1 faellt laut Kette, 0 ohne Aussage; passt null ohne Aussage oder bei Seitwaertsbewegung.
-    // aenderung: Basispunkte bei der Rendite, sonst Prozent. schluessel: Kuerzel des Marktes bzw. Name des Sektors.
+    // erwartung: +1 rises, -1 falls according to the chain, 0 without a statement; passt null without a statement or on sideways movement.
+    // aenderung: basis points for the yield, otherwise percent. schluessel: ticker of the market or name of the sector.
     data class Zeile(val art: ZeilenArt, val schluessel: String, val aenderung: Double, val bp: Boolean, val erwartung: Int, val passt: Boolean?)
 
-    // Erwarteter Leitzins in zwoelf Monaten laut Fed-Funds-Futures, am Vortag und am Tag der Meldung
+    // Expected policy rate in twelve months according to Fed funds futures, on the previous day and on the day of the report
     data class ZinsPfad(val vorher: Double, val nachher: Double)
 
     data class Reaktion(val zeilen: List<Zeile>, val sektoren: List<Zeile>, val urteil: Urteil, val zins: ZinsPfad?)
 
-    // Kurse je Region: Yahoo-Kuerzel
+    // Prices per region: Yahoo tickers
     data class Satz(
         val rendite: String?,
         val waehrung: String?,
@@ -375,7 +375,7 @@ object Wirkungskette {
         Sektor.ENERGIE to listOf("XLE"), Sektor.ROHSTOFFE to listOf("XLB"), Sektor.DEFENSIV to listOf("XLP", "XLV"),
     )
 
-    // iShares STOXX Europe 600 Sektor-ETFs (Xetra), am 07.11.2026 mit Yahoo geprueft
+    // iShares STOXX Europe 600 sector ETFs (Xetra), checked with Yahoo on 07.11.2026
     private val SEKTOREN_EU: Map<Sektor, List<String>> = mapOf(
         Sektor.TECH to listOf("EXV3.DE"), Sektor.IMMOBILIEN to listOf("EXI5.DE"), Sektor.VERSORGER to listOf("EXH9.DE"),
         Sektor.BANKEN to listOf("EXV1.DE"), Sektor.ZYKLIKER to listOf("EXH4.DE"), Sektor.ENERGIE to listOf("EXH1.DE"),
@@ -391,20 +391,20 @@ object Wirkungskette {
         Region.CN -> Satz(null, "CNY=X", true, "000001.SS", listOf("000001.SS"), emptyMap())
     }
 
-    // alle Kuerzel, die die Gegenprobe der Regionen braucht (hoechstens 20 je Abfrage, darum nach Regionen getrennt)
+    // all tickers that the regions' cross-check needs (at most 20 per query, therefore split by region)
     fun symbole(region: Region): List<String> {
         val s = satz(region)
         return (listOfNotNull(s.rendite, s.waehrung) + s.indizes + s.sektoren.values.flatten()).distinct()
     }
 
-    // Kontrakt der Fed-Funds-Futures fuer den Zins in zwoelf Monaten (ersatzweise elf)
+    // Contract of the Fed funds futures for the rate in twelve months (eleven as a substitute)
     fun zinsKontrakte(jahr: Int, monat: Int): List<String> =
         Zinserwartung.kontrakte(jahr, monat, 14).let { k -> listOfNotNull(k.getOrNull(12), k.getOrNull(11)).map { it.symbol } }
 
-    // Tage seit 1970 eines Kurspunkts; zwei Stunden Versatz, damit Waehrungskerzen vom Vorabend am richtigen Tag landen
+    // Days since 1970 of a price point; two hours offset so that currency candles of the previous evening land on the right day
     private fun tagVon(t: Long): Long = Math.floorDiv(t + 2 * 3_600_000L, 86_400_000L)
 
-    // Schluss am Tag und Schluss davor; null, wenn der Tag oder ein Vortag fehlt
+    // Close on the day and the close before; null if the day or a previous day is missing
     fun schluesse(kerzen: List<Candle>?, tag: Long): Pair<Double, Double>? {
         val liste = kerzen?.filter { it.close.isFinite() && it.close > 0 } ?: return null
         val i = liste.indexOfLast { tagVon(it.t) == tag }
@@ -415,11 +415,11 @@ object Wirkungskette {
 
     private fun prozent(kerzen: List<Candle>?, tag: Long): Double? = schluesse(kerzen, tag)?.let { (a, b) -> (a / b - 1) * 100 }
 
-    // Schwellen, unter denen eine Bewegung als seitwaerts gilt
+    // Thresholds below which a move counts as sideways
     const val SCHWELLE_BP = 2.0
     const val SCHWELLE_WAEHRUNG = 0.1
     const val SCHWELLE_SEKTOR = 0.2
-    // Ab dieser absoluten Gegenbewegung (Prozent) gilt das Urteil nicht mehr als PASST, sondern als GEMISCHT
+    // From this absolute countermove (percent) on, the verdict is no longer PASST but GEMISCHT
     const val SCHWELLE_GEGENLAUF = 0.5
 
     private fun richtung(r: Rich?): Int = when (r) { Rich.HOEHER -> 1; Rich.TIEFER -> -1; else -> 0 }
@@ -427,7 +427,7 @@ object Wirkungskette {
     private fun passt(erwartung: Int, v: Double, schwelle: Double): Boolean? =
         if (erwartung == 0 || abs(v) < schwelle) null else (v > 0) == (erwartung > 0)
 
-    // Reaktion am Handelstag der Aussage. kurse: Yahoo-Kuerzel zu Tagesschluessen.
+    // Reaction on the trading day of the statement. kurse: Yahoo tickers to daily closes.
     fun reaktion(a: Aussage, kurse: Map<String, List<Candle>>): Reaktion {
         val s = satz(a.region)
         val tag = a.handelstag
@@ -441,7 +441,7 @@ object Wirkungskette {
         }
         s.waehrung?.let { sym ->
             prozent(kurse[sym], tag)?.let { p ->
-                // Dollar je Fremdwaehrung (Yen, Franken, Yuan): faellt der Kurs, wird die Fremdwaehrung staerker
+                // Dollar per foreign currency (yen, franc, yuan): if the rate falls, the foreign currency strengthens
                 val v = if (s.waehrungInvertiert) -p else p
                 val e = richtung(a.kette?.waehrung)
                 zeilen += Zeile(ZeilenArt.WAEHRUNG, sym, v, false, e, passt(e, v, SCHWELLE_WAEHRUNG))
@@ -449,7 +449,7 @@ object Wirkungskette {
         }
         val vergleich = prozent(kurse[s.vergleich], tag)
         for (sym in s.indizes) prozent(kurse[sym], tag)?.let { zeilen += Zeile(ZeilenArt.INDEX, sym, it, false, 0, null) }
-        // Sektoren: Tagesveraenderung (Mittel der Kuerzel), Urteil gegen den Vergleichsindex
+        // Sectors: daily change (mean of the tickers), verdict against the benchmark index
         val kette = a.kette
         val sektoren = s.sektoren.mapNotNull { (sektor, symbole) ->
             val p = symbole.mapNotNull { prozent(kurse[it], tag) }.takeIf { it.isNotEmpty() }?.average() ?: return@mapNotNull null
@@ -476,14 +476,14 @@ object Wirkungskette {
             nein >= 2 * ja -> Urteil.ANDERS
             else -> Urteil.GEMISCHT
         }
-        // Zeilen der Karte: Rendite, Waehrung, Indizes (ohne Doppelung mit Einzel-Ticker-Sektoren wie ^RUT) und die Sektoren der Kette
+        // Rows of the card: yield, currency, indices (without duplication with single-ticker sectors such as ^RUT) and the sectors of the chain
         val kartenSektoren = sektoren.filter { it.erwartung != 0 }
         val doppelteIndizes = kartenSektoren.mapNotNull { z -> s.sektoren[Sektor.valueOf(z.schluessel)]?.singleOrNull() }.toSet()
         val kartenZeilen = zeilen.filterNot { it.art == ZeilenArt.INDEX && it.schluessel in doppelteIndizes }
         return Reaktion(kartenZeilen + kartenSektoren, sektoren, urteil, null)
     }
 
-    // Zinspfad aus den Futures: erster Kontrakt mit Kursen am Tag der Aussage und davor
+    // Rate path from the futures: first contract with prices on the day of the statement and before
     fun zinsPfad(kurse: Map<String, List<Candle>>, kontrakte: List<String>, tag: Long): ZinsPfad? {
         for (sym in kontrakte) {
             val (c, v) = schluesse(kurse[sym], tag) ?: continue

@@ -43,11 +43,11 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Symbols
 import kotlin.math.abs
 
-// Wie tief kann es fallen: zuerst der groesste Rueckgang und wie lange es bis zum
-// alten Hoch dauerte, damit klar ist, welche Durststrecke man mit dem Wert aushalten muesste. Darunter Rendite pro Jahr
-// ueber 1, 5 und 10 Jahre, Beta und Korrelation zum Index der Heimatboerse. Jeder Begriff hat eine kurze Erklaerung
-// als Unterzeile. Ohne Sharpe-Ratio und aehnliche Kennzahlen, die bei einem einzelnen Wert mehr versprechen, als sie halten.
-// Eingeklappt als Zeile unter Werkzeuge (5.93): die Kurse werden erst beim Aufklappen geladen. Die Schwankung steht in den Kennzahlen.
+// How far can it fall: first the maximum drawdown and how long it took to get back to the
+// old high, so that it is clear which dry spell you would have to endure with the security. Below it return per year
+// over 1, 5 and 10 years, beta and correlation with the home exchange index. Each term has a short explanation
+// as a subline. Without Sharpe ratio and similar metrics that promise more for a single security than they deliver.
+// Collapsed as a row under Werkzeuge (tools) (5.93): the prices are loaded only on expanding. Volatility is in the metrics.
 @Composable
 internal fun RenditeRisiko(state: AppState, symbol: String, land: String?, merker: SeitenMerker) {
     val offenZustand = merker.zustand("rr/offen") { false }
@@ -57,7 +57,7 @@ internal fun RenditeRisiko(state: AppState, symbol: String, land: String?, merke
         ModellMelden(merker, "rr", ListenModell(titel = "", gross = true, kern = null, zeilen = emptyList(), kopf = kopf, immerOffen = true))
         return
     }
-    // Ergebnis und Kurse im Merker der Seite: Beim Zurueckscrollen wird nichts neu geholt und gerechnet
+    // Result and prices in the page's cache: nothing is fetched and computed again when scrolling back
     var ergebnis by gemerkt<Pair<Aktienkennzahlen.Ergebnis?, String?>?>(merker, "rr/ergebnis") { null }
     var kurse by gemerkt<List<Candle>>(merker, "rr/kurse") { emptyList() }
     var faktoren by gemerkt<Kursfaktoren.Ergebnis?>(merker, "rr/faktoren") { null }
@@ -68,7 +68,7 @@ internal fun RenditeRisiko(state: AppState, symbol: String, land: String?, merke
         val k = state.dailyGesamt(symbol)
         kurse = k
         ergebnis = erg
-        // [0.83] Kursfaktoren danach, damit die Seite nicht auf die Kurse von Zinsen, Dollar und Oel wartet
+        // [0.83] Price factors afterwards, so that the page does not wait for the prices of rates, dollar and oil
         faktoren = runCatching { state.kursfaktoren(symbol) }.getOrNull()
         faktorenFertig = true
     }
@@ -81,29 +81,29 @@ internal fun RenditeRisiko(state: AppState, symbol: String, land: String?, merke
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         })
     } else {
-        // Groesster Rueckgang ueber alle Kurse und die Zeit vom Tief zurueck zum alten Hoch
+        // Maximum drawdown over all prices and the time from the low back to the old high
         val tage = if (Symbols.typeOf(symbol) == AssetType.CRYPTO) 365 else 252
         val r = merker.gerechnet("rr/risiko", listOf(Ident(kurse), tage)) { kurse.firstOrNull()?.let { Analysis.risk(kurse, it.t, tage) } }
         if (r != null) {
-            // Größter Rückgang: Prozent groß, Zeitraum klein darunter, der Kursverlauf mit markiertem Hoch und Tief
+            // Maximum drawdown: percent large, period small below, the price history with marked high and low
             rows.add(ZeilenDaten("drawdown") { RueckgangBlock(r, kurse) })
             rows.add(ZeilenDaten("erholung") { KeyValueRow(S.rrErholung, r.recoveredAt?.let { S.rrDauer((it - r.troughAt) / 86_400_000L) } ?: S.rrNochNicht) })
         } else {
             rows.add(ZeilenDaten("drawdown") { KeyValueRow(S.copyMaxDrawdown, Fmt.signedPct(e.maxRueckgang * 100, 1) + " (" + Fmt.date(e.maxRueckgangTag) + ")", LocalSignal.current.down) })
         }
         rows.add(ZeilenDaten("laengster") { KeyValueRow(S.rrLaengster, S.rrDauer(e.laengsterRueckgangTage) + if (e.laufend) " " + S.rrLaeuft else "") })
-        // Rendite pro Jahr als Balken nebeneinander, fehlende Zeiträume entfallen
+        // Return per year as bars side by side, missing periods are dropped
         val renditen = listOf(1 to e.rendite1, 5 to e.rendite5, 10 to e.rendite10).mapNotNull { (j, v) -> v?.let { j to it } }
         if (renditen.isNotEmpty()) rows.add(ZeilenDaten("renditen") { RenditeBalken(renditen) })
         val index = geladen.second
-        // Das Beta steht bei "Was bewegt den Kurs"; hier nur, wenn die Kursfaktoren fertig sind und kein Beta zum Index haben
+        // The beta is at "Was bewegt den Kurs" (what moves the price); here only if the price factors are done and have no beta to the index
         val betaHier = faktorenFertig && faktoren?.von(Kursfaktoren.Faktor.INDEX) == null
         if (index != null && e.beta != null && betaHier) rows.add(ZeilenDaten("beta") { SkalaZeile(S.rrBeta(index), Fmt.num(e.beta, 2), e.beta, 0.0, 2.0, 1.0) })
         if (index != null && e.korrelation != null) rows.add(ZeilenDaten("korrelation") { SkalaZeile(S.rrKorrelation(index), Fmt.num(e.korrelation, 2), e.korrelation, -1.0, 1.0, 0.0) })
         rows.addAll(kursfaktorZeilen(faktoren))
-        // Methode und Quelle der Kurse hinter dem Info-Symbol
+        // Method and price source behind the info icon
         rows.add(ZeilenDaten("hinweis") { InfoZeile(null, S.rrTitel, S.rrHinweis(Fmt.date(e.ab), index, e.beta?.let { Fmt.num(it, 2) })) })
-        // [0.73] Unterwasser-Diagramm, Renditeverteilung und rollierende Werte, zu beim Oeffnen
+        // [0.73] Underwater chart, return distribution and rolling values, closed on opening
         val reihe = merker.gerechnet("rr/reihe", listOf(Ident(kurse))) { kurse.map { it.t to it.close } }
         rows.add(ZeilenDaten("abschnitte") { RisikoAbschnitte("wert-$symbol", reihe, tage.toDouble()) { RiskTool(state, symbol, kompakt = true) } })
     }
@@ -114,8 +114,8 @@ internal fun LazyListScope.renditeRisikoAbschnitt(merker: SeitenMerker) {
     listenAbschnitt(merker, "rr")
 }
 
-// Größter Rückgang: Bezeichnung und Zeitraum links, Prozent groß rechts in einer Zeile; darunter der Kursverlauf mit
-// dem Rückgang in Rot, Punkt am Hoch und am Tief.
+// Maximum drawdown: label and period on the left, percent large on the right in one line; below it the price history with
+// the drawdown in red, a dot at the high and at the low.
 @Composable
 private fun RueckgangBlock(r: Analysis.Risk, kurse: List<Candle>) {
     val signal = LocalSignal.current
@@ -156,7 +156,7 @@ private fun RueckgangBlock(r: Analysis.Risk, kurse: List<Candle>) {
     }
 }
 
-// Rendite pro Jahr über 1, 5 und 10 Jahre als Balken nebeneinander: Zahl am Balken, Zeitraum darunter.
+// Return per year over 1, 5 and 10 years as bars side by side: number on the bar, period below.
 @Composable
 private fun RenditeBalken(werte: List<Pair<Int, Double>>) {
     val signal = LocalSignal.current
@@ -188,8 +188,8 @@ private fun RenditeBalken(werte: List<Pair<Int, Double>>) {
     }
 }
 
-// Kennzahl in einer Zeile (Bezeichnung links, Wert rechts) mit einer kleinen Skala darunter: Punkt an der Stelle des
-// Werts, feine Marke bei der Mitte oder dem Normalwert.
+// Metric in one line (label left, value right) with a small scale below: dot at the position of the
+// value, fine mark at the middle or the normal value.
 @Composable
 private fun SkalaZeile(titel: String, wert: String, v: Double, von: Double, bis: Double, marke: Double) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -210,7 +210,7 @@ private fun SkalaZeile(titel: String, wert: String, v: Double, von: Double, bis:
             drawLine(grau.copy(alpha = 0.6f), Offset(mx, mitte - 5.dp.toPx()), Offset(mx, mitte + 5.dp.toPx()), 1.5.dp.toPx())
             val px = (((v - von) / (bis - von)).toFloat()).coerceIn(0f, 1f) * size.width
             drawCircle(punkt, 5.dp.toPx(), Offset(px, mitte))
-            // Zahl an den Enden und an der Marke; was sich beruehren wuerde, bleibt weg (Enden zuerst)
+            // Number at the ends and at the mark; what would touch is left out (ends first)
             fun zahl(x: Double) = Fmt.num(x, if (x % 1.0 == 0.0) 0 else 1)
             val texte = listOf(von to 0f, bis to size.width, marke to mx).map { (w, x) -> messer.measure(zahl(w), zahlStil) to x }
             val wahl = markenAuswahl(texte.map { it.second }, texte.map { it.first.size.width.toFloat() }, size.width, emptyList(), 6.dp.toPx(), vorrang = listOf(0, 1, 2))

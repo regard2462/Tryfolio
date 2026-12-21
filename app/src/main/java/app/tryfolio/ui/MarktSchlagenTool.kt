@@ -36,12 +36,12 @@ import app.tryfolio.engine.MarktSchlagen
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.MarktTexte
 
-// Werkzeug „Markt schlagen“ (0.78): je Baustein eine Kernzahl, ein Satz und eine Grafik; Zahlen und Rechnungen aus
-// engine/MarktSchlagen.kt, Quellen gesammelt am Seitenende.
+// „Markt schlagen“ (beating the market) tool (0.78): per building block a headline number, a sentence and a graphic; figures and calculations from
+// engine/MarktSchlagen.kt, sources collected at the end of the page.
 
 internal fun marktText(key: String, vararg w: String): String = MarktTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Spalten des Punktrasters; 100 Punkte ergeben fuenf Zeilen
+// Columns of the dot grid; 100 dots give five rows
 private const val PUNKT_SPALTEN = 20
 
 @Composable
@@ -50,7 +50,7 @@ internal fun MarktSchlagenTool(onOpen: (String) -> Unit) {
     val bezug = Kategorie.blau
     val m = MarktSchlagen
 
-    // Aktive Aktienfonds gegen passive Fonds und ETFs
+    // Active equity funds versus passive funds and ETFs
     MarktBaustein(MarktSchlagen.Baustein.FONDS, marktText("punkte", Fmt.num(m.fondsAbstand(), 1)), signal.down) {
         val max = m.FONDS_ETF.wert
         LageBalkenZeile(marktText("fonds.etf"), Fmt.pct(m.FONDS_ETF.wert, 1), m.FONDS_ETF.wert / max, bezug, null)
@@ -59,11 +59,11 @@ internal fun MarktSchlagenTool(onOpen: (String) -> Unit) {
     }
     Trennlinie()
 
-    // Indexfonds gegen ihren Index: Meldungen der Fonds an die SEC
+    // Index funds versus their index: the funds' filings with the SEC
     IndexAbstandBaustein()
 
-    // Kosten ueber die Jahre: zwei Verlaeufe aus derselben Anlage
-    // Der Beispielbetrag ist rund in der Anzeigewaehrung (10.000 $ statt 11.020 $ aus 10.000 EUR)
+    // Costs over the years: two histories from the same investment
+    // The example amount is round in the display currency (10.000 $ instead of 11.020 $ from 10.000 EUR)
     val start = Fmt.ausEingabe(m.RECHNUNG_START)
     val etf = remember(start) { m.kostenVerlauf(m.KOSTEN_ETF.wert, start = start) }
     val aktiv = remember(start) { m.kostenVerlauf(m.KOSTEN_AKTIV.wert, start = start) }
@@ -79,30 +79,30 @@ internal fun MarktSchlagenTool(onOpen: (String) -> Unit) {
     }
     Trennlinie()
 
-    // Wenige Unternehmen erklaeren den Mehrertrag
+    // Few companies explain the excess return
     MarktBaustein(MarktSchlagen.Baustein.WENIGE, Fmt.pct(m.WENIGE_USA.wert, 0), signal.up) {
         MarktPunkte(m.punkte(m.WENIGE_USA.wert), signal.up)
     }
     Trennlinie()
 
-    // Mehrheit der Aktien hinter kurzfristigen Staatsanleihen
+    // Majority of stocks behind short-term government bonds
     MarktBaustein(MarktSchlagen.Baustein.SCHATZ, Fmt.pct(m.SCHATZ_WELT.wert, 1), signal.down) {
         LageBalkenZeile(marktText("schatz.welt"), Fmt.pct(m.SCHATZ_WELT.wert, 1), m.SCHATZ_WELT.wert / 100, signal.down, null, marke = 0.5)
         LageBalkenZeile(marktText("schatz.usa"), Fmt.pct(m.SCHATZ_USA.wert, 1), m.SCHATZ_USA.wert / 100, signal.down, null, marke = 0.5)
     }
     Trennlinie()
 
-    // Lebensrenditen der US-Aktien als Verteilung (mitgelieferte Auszaehlung)
+    // Lifetime returns of US stocks as a distribution (bundled tally)
     val leben = lebensrenditenDatei
     if (leben != null) {
         LebensrenditenBaustein(leben)
         Trennlinie()
     }
 
-    // Renditemuster aus der Forschung vor und nach ihrer Veroeffentlichung (ui/MarktAnomalien.kt)
+    // Return patterns from research before and after their publication (ui/MarktAnomalien.kt)
     MarktAnomalien()
 
-    // Haushalte nach Handelshaeufigkeit
+    // Households by trading frequency
     MarktBaustein(
         MarktSchlagen.Baustein.HAUSHALTE, marktText("punkte", Fmt.num(m.haushalteAbstand(), 1)), signal.down,
         satzWerte = listOf(Fmt.num(m.HAUSHALTE_ANZAHL.wert, 0)),
@@ -114,13 +114,13 @@ internal fun MarktSchlagenTool(onOpen: (String) -> Unit) {
     }
     Trennlinie()
 
-    // Daytrader in Taiwan: hoechstens ein Punkt von hundert
+    // Day traders in Taiwan: at most one dot in a hundred
     MarktBaustein(MarktSchlagen.Baustein.TAIWAN, marktText("unter", Fmt.pct(m.TAIWAN_GRENZE.wert, 0)), signal.up) {
         MarktPunkte(m.punkte(m.TAIWAN_GRENZE.wert), signal.up)
     }
     Trennlinie()
 
-    // Daytrader in Brasilien
+    // Day traders in Brazil
     val tage = Fmt.num(m.BRASILIEN_TAGE.wert, 0)
     MarktBaustein(
         MarktSchlagen.Baustein.BRASILIEN, Fmt.pct(m.BRASILIEN_VERLUST.wert, 0), signal.down, titelWerte = listOf(tage), satzWerte = listOf(tage),
@@ -129,7 +129,7 @@ internal fun MarktSchlagenTool(onOpen: (String) -> Unit) {
     }
     Trennlinie()
 
-    // Was die Zahlen nicht sagen: hinter dem Info-Symbol, kein offener Textblock
+    // What the figures do not say: behind the info icon, no open block of text
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
         MarktTitel(
             marktText("einordnung.titel"),
@@ -151,7 +151,7 @@ internal fun MarktSchlagenTool(onOpen: (String) -> Unit) {
     )
 }
 
-// Titel eines Bausteins; mit Erklaerung steht dahinter das Info-Symbol.
+// Title of a building block; with an explanation the info icon follows it.
 @Composable
 internal fun MarktTitel(titel: String, info: String) {
     var offen by rememberBlattOffen("MarktSchlagenTool:offen#1")
@@ -164,7 +164,7 @@ internal fun MarktTitel(titel: String, info: String) {
     if (offen) MarktInfoBlatt(titel, info) { offen = false }
 }
 
-// Ein Baustein: Aussage, Kernzahl (einzeilig), ein Satz, darunter die Grafik.
+// A building block: statement, headline number (one line), a sentence, below it the graphic.
 @Composable
 internal fun MarktBaustein(
     baustein: MarktSchlagen.Baustein, kernzahl: String, farbe: Color, titelWerte: List<String> = emptyList(), satzWerte: List<String> = emptyList(), infoWerte: List<String> = emptyList(),
@@ -185,7 +185,7 @@ internal fun MarktBaustein(
     }
 }
 
-// Raster aus 100 Punkten: die ersten voll kraeftig, danach bis blassBis blass, der Rest in der Farbe der Bahn.
+// Grid of 100 dots: the first fully strong, then up to blassBis pale, the rest in the colour of the track.
 @Composable
 private fun MarktPunkte(voll: Int, farbe: Color, blassBis: Int = voll) {
     val leer = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -200,7 +200,7 @@ private fun MarktPunkte(voll: Int, farbe: Color, blassBis: Int = voll) {
     }
 }
 
-// Zwei Verlaeufe derselben Anlage auf einer Skala ab null, je mit Endpunkt; die Werte stehen in den Zeilen darunter.
+// Two histories of the same investment on one scale from zero, each with an end point; the values are in the rows below.
 @Composable
 private fun MarktVerlauf(oben: List<Double>, unten: List<Double>, farbeOben: Color, farbeUnten: Color) {
     if (oben.size < 2 || unten.size != oben.size) return

@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Sammelmitteilung "N neue Schlagzeilen": je Schlagzeile die Veraenderung heute des zugeordneten Werts
+// bundled notification "N neue Schlagzeilen" (N new headlines): per headline today's change of the assigned stock
 class Fassung086SammelKursTest {
     private val kuerzel = mapOf("Alpha Corp steigt" to "ALPH", "Beta AG faellt" to "BETA.DE", "Gamma flach" to "GAMM", "Delta ohne Kurs" to "DELT")
     private val prozent = mapOf("ALPH" to 1.84, "BETA.DE" to -2.06, "GAMM" to 0.0)
@@ -37,7 +37,7 @@ class Fassung086SammelKursTest {
     }
 
     @Test fun ersterZugeordneterWertGilt() {
-        // Die Zuordnung liefert je Titel genau einen Wert (den ersten); ein zweiter genannter Wert erscheint nicht
+        // the assignment yields exactly one stock per title (the first); a second named stock does not appear
         val z = Kursmeldung.schlagzeilen(listOf("Alpha und Beta"), true, { "ALPH" }, { prozent[it] })
         assertEquals(listOf("Alpha und Beta  ALPH +1,8 %"), z)
     }

@@ -9,8 +9,8 @@ import app.tryfolio.ui.kurzName
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
-// Abendbericht (0.88): Zeilen fuer die Mitteilung zum Tagesrueckblick. Gewinner und Verlierer stehen im Rueckblick, die Termine
-// kommen aus den festen Terminen und dem Kalender der Quartalszahlen (vorhandene Abrufe, hoechstens 20 Sekunden).
+// Evening report (0.88): lines for the notification of the daily review. Winners and losers are in the review, the dates
+// come from the fixed dates and the calendar of quarterly figures (existing fetches, at most 20 seconds).
 internal suspend fun AppState.abendZusatz(r: Tagesrueckblick.Rueckblick): List<String> {
     val heute = LocalDate.ofEpochDay(r.tag)
     val tag = AbendBericht.naechsterTag(heute)

@@ -45,12 +45,12 @@ import app.tryfolio.market.SecBericht
 import app.tryfolio.market.SecBericht.Posten
 import app.tryfolio.market.SecBericht.Status
 
-// [Grosses Ganzes 0.74] Abschnitt "Wovon sie lebt" der Karte "Abhaengigkeiten und Risiken": Umsatz nach Segment, Region
-// und Grosskunde aus dem juengsten Jahresbericht. Je Gruppe hoechstens fuenf Zeilen mit Balken und Anteil rechts, der Rest
-// als "Uebrige"; die Marke "gemeldet" und das Geschaeftsjahr stehen einmal im Kopf der Gruppe. Balken und Anteil stehen in
-// festen Spalten. [0.76] Fehlt die Gliederung, steht eine knappe Zeile statt eines ganzen Unterabschnitts. Die Anzeige
-// kennt nur Firmenberichte.Ergebnis: Eine weitere Quelle (Europa, Asien) liefert dieselbe Datenform (Status.OK mit
-// SecBericht.Auswertung) und erscheint ohne Umbau; ohne Quelle bleibt es bei einer Zeile mit Erklaerung.
+// [Grosses Ganzes 0.74] Section "Wovon sie lebt" (what it lives on) of the card "Abhaengigkeiten und Risiken": revenue by segment, region
+// and major customer from the latest annual report. Per group at most five rows with bar and share on the right, the rest
+// as "Uebrige" (other); the mark "gemeldet" (reported) and the fiscal year appear once in the group header. Bar and share are in
+// fixed columns. [0.76] If the breakdown is missing, there is a brief line instead of a whole subsection. The display
+// only knows Firmenberichte.Ergebnis: another source (Europe, Asia) delivers the same data shape (Status.OK with
+// SecBericht.Auswertung) and appears without rework; without a source it stays at one line with an explanation.
 
 private const val MAX_ZEILEN = 5
 
@@ -84,20 +84,20 @@ private fun Auswertung(b: SecBericht.Auswertung, namen: Map<String, Pair<String,
     Gruppe("KUNDEN", b.kunden, if (b.kunden.isEmpty()) 2 else 0, b.jahr, namen, mitUebrige = false)
 }
 
-// Bezeichnung eines Postens in der App-Sprache
+// Label of an item in the app language
 internal fun postenName(p: Posten, namen: Map<String, Pair<String, String>>, gebiet: Boolean): String = when (p.k) {
     1 -> S.wsKunde(p.nr)
     2 -> S.wsKundenGruppe(p.nr)
     3 -> landName(namen, p.l)
     4 -> S.wsSitzland
     5 -> S.wsNichtUsa
-    // Segmentnamen aus dem Bericht: haeufige englische Namen deutsch (USA, Kanada, Uebriges Ausland), Unbekanntes bleibt im Original
+    // Segment names from the report: common English names in German (USA, Kanada, Uebriges Ausland), unknown ones stay in the original
     else -> if (gebiet) S.wsGebiet(p.n) else app.tryfolio.engine.QuartalsNamen.segment(p.n, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE)
 }
 
 internal fun anteilText(a: Double): String = (a * 100).let { Fmt.pct(it, if (it < 10) 1 else 0) }
 
-// status: 0 vorhanden, 1 nicht eindeutig gemeldet, 2 nicht gemeldet (die Gruppe fehlt dann)
+// status: 0 present, 1 not reported unambiguously, 2 not reported (the group is then missing)
 @Composable
 private fun Gruppe(
     key: String, posten: List<Posten>, status: Int, jahr: Int, namen: Map<String, Pair<String, String>>, mitUebrige: Boolean,
@@ -121,7 +121,7 @@ private fun Gruppe(
             region != null -> AnteilsFarben.region(region)
             else -> AnteilsFarben.folge(i)
         }
-        // [0.83] Gewinn, Marge und Gewinnanteil des Segments in derselben Zeile, ein Tipp erklaert
+        // [0.83] Profit, margin and profit share of the segment in the same row, a tap explains
         val z = gewinn?.zeilen?.firstOrNull { it.name == posten.getOrNull(i)?.n && name != S.wsUebrige }
         BalkenZeile(name, anteil, farbe, unter = z?.let { gewinnTeile(it.gewinn, it.marge, it.anteil, waehrung) }.orEmpty(), onClick = if (z != null) ({ gewinnInfo = true }) else null)
     }
@@ -132,8 +132,8 @@ private fun Gruppe(
     if (gewinnInfo) MarktInfoBlatt(Qualitaet083Texte.t("seg.titel"), Qualitaet083Texte.t("seg.info")) { gewinnInfo = false }
 }
 
-// [0.83] Teile unter einem Segment: Gewinn (mit Waehrungszeichen, wenn der Bericht die Waehrung nennt), Marge, Anteil am Konzerngewinn.
-// Ein Verlust ist rot. Jeder Teil bleibt als Ganzes in einer Zeile.
+// [0.83] Parts below a segment: profit (with currency symbol if the report names the currency), margin, share of group profit.
+// A loss is red. Each part stays on one line as a whole.
 internal class GewinnTeil(val text: String, val verlust: Boolean)
 
 internal fun gewinnTeile(gewinn: Double, marge: Double?, anteil: Double?, waehrung: String): List<GewinnTeil> = buildList {
@@ -143,7 +143,7 @@ internal fun gewinnTeile(gewinn: Double, marge: Double?, anteil: Double?, waehru
     anteil?.let { add(GewinnTeil(Qualitaet083Texte.t("seg.anteil", Fmt.pct(it * 100, 0)), it < 0.0)) }
 }
 
-// Zeile fuer den Teil des Konzerngewinns ausserhalb der Segmente (Konzernkosten, Eliminierungen)
+// Line for the part of group profit outside the segments (corporate costs, eliminations)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UnzugeordnetZeile(teile: List<GewinnTeil>, onClick: () -> Unit) {
@@ -167,11 +167,11 @@ private fun GewinnZeilenTeile(teile: List<GewinnTeil>) {
     }
 }
 
-// Region eines Postens der Gruppe REGIONEN (gleiche Farbe wie in der Streuung); Segmente und Kunden folgen der Farbfolge
+// Region of an item of the group REGIONEN (same color as in the diversification); segments and customers follow the color sequence
 private fun regionVon(key: String, p: Posten): DepotStreuung.Region? =
     if (key != "REGIONEN") null else AnteilsFarben.regionVon(p.n, if (p.k == 3) p.l else "")
 
-// Zeile mit Bezeichnung, Balken und Anteil; Balken und Anteil stehen in festen Spalten, lange Bezeichnungen laufen in eine zweite Zeile
+// Row with label, bar and share; bar and share are in fixed columns, long labels run onto a second line
 @Composable
 internal fun BalkenZeile(name: String, anteil: Double, farbe: Color, unter: List<GewinnTeil> = emptyList(), onClick: (() -> Unit)? = null) {
     Row(
@@ -196,7 +196,7 @@ private fun Balken(anteil: Double, farbe: Color, modifier: Modifier) {
     }
 }
 
-// Titel einer Gruppe mit der Marke "gemeldet" und dem Geschaeftsjahr rechts; ein Tipp zeigt die Erklaerung
+// Title of a group with the mark "gemeldet" and the fiscal year on the right; a tap shows the explanation
 @Composable
 private fun GruppenKopf(titel: String, info: String, stand: String) {
     var offen by rememberBlattOffen("WovonSieLebt:offen#1")
@@ -213,7 +213,7 @@ private fun GruppenKopf(titel: String, info: String, stand: String) {
     if (offen) MarktInfoBlatt(titel, info) { offen = false }
 }
 
-// Knappe Zeile mit einer Aussage ueber die Quelle; ein Tipp zeigt den Grund
+// Brief line with a statement about the source; a tap shows the reason
 @Composable
 private fun Luecke(text: String, info: String) {
     var offen by rememberBlattOffen("WovonSieLebt:offen#2")

@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// OSHA-Daten des Arbeitsministeriums: Suchmuster, Adressen, Lesen der Antworten im Aufbau {"data":[...]} (Datensaetze
-// OSHA/inspection und OSHA/violation, selbst formulierte Auszuege) und Zusammenfassung.
+// OSHA data of the Department of Labor: search patterns, addresses, reading the responses in the layout {"data":[...]} (datasets
+// OSHA/inspection and OSHA/violation, self-worded excerpts) and summary.
 class FirmaArbeitsschutzTest {
 
     @Test fun musterNurFuerEindeutigeNamen() {
@@ -88,7 +88,7 @@ class FirmaArbeitsschutzTest {
         assertEquals(19500.0 + 1250.5, e.summe, 0.001)
         assertEquals(2, e.inspektionen)
         assertFalse(e.mindestens)
-        // groesster Fall zuerst, Art vom gewichtigsten Verstoss (vorsaetzlich), Vorschrift von ihm
+        // largest case first, type from the most serious violation (willful), regulation from it
         val f = e.faelle[0]
         assertEquals("1700001", f.nummer)
         assertEquals(19500.0, f.strafe, 0.001)

@@ -4,9 +4,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dauerregeln fuer die Wortwahl der App-Texte: keine Floskeln, kein "nicht X, sondern Y", keine abgeloesten oder erfundenen
-// Begriffe, keine Personal-Finance-Begriffe (kein Haushaltsbuch, kein Budget). Geprueft werden String-Literale der
-// i18n-Dateien und der Texte-Objekte. Bekannte Stellen stehen in der Basisliste, neue Stellen sind rot.
+// Standing rules for the wording of app texts: no filler phrases, no "not X but Y", no superseded or invented
+// terms, no personal finance terms (no household book, no budget). String literals of the
+// i18n files and the Texte objects are checked. Known places are in the baseline list, new places are red.
 class DauerregelnWortwahlTest {
 
     @Test

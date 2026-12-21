@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Grundmenge "ETF-Produkte" im Aktienfinder (0.88). Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the universe "ETF-Produkte" in the stock finder (0.88). One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object EtfProdukteTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

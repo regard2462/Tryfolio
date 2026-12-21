@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Netto-Leerverkaufspositionen an der Pariser Boerse fuer die App (assets/copytrading/leerpositionen_fr.json).
+"""Net short positions on the Paris exchange for the app (assets/copytrading/leerpositionen_fr.json).
 
-Quelle ist die Liste der Autorite des marches financiers (AMF) auf data.gouv.fr unter der Licence Ouverte 2.0: alle
-veroeffentlichten Positionen ab 0,5 % des Grundkapitals nach der EU-Leerverkaufsverordnung, ohne Anmeldung. Uebernommen
-werden je Aktie die offenen Positionen (Halter, Anteil, Beginn) und die Summe der veroeffentlichten Positionen fuer jede
-Woche des letzten Jahres. Die App rechnet dasselbe aus der Datei, wenn sie neuere Daten holt (Leerpositionen.kt).
+The source is the list of the Autorite des marches financiers (AMF) on data.gouv.fr under the Licence Ouverte 2.0: all
+published positions from 0.5 % of the share capital under the EU Short Selling Regulation, without registration. For each
+stock the open positions (holder, share, start) and the sum of the published positions for every
+week of the last year are taken over. The app computes the same from the file when it fetches newer data (Leerpositionen.kt).
 
-Hinweis zu robots.txt: data.gouv.fr sperrt den Weiterleitungspfad /api/1/datasets/r/. Dieses Skript ruft daher nie
-/api/1/datasets/r/ auf, sondern loest die statische Ressourcen-URL (static.data.gouv.fr) ueber die Dataset-Metadaten-API
-auf oder liest eine lokal uebergebene CSV-Datei.
+Note on robots.txt: data.gouv.fr blocks the redirect path /api/1/datasets/r/. This script therefore never calls
+/api/1/datasets/r/, but resolves the static resource URL (static.data.gouv.fr) via the dataset metadata API
+or reads a locally supplied CSV file.
 
-Aufruf: python holen.py <ziel.json> [lokale_amf.csv]
+Invocation: python holen.py <ziel.json> [lokale_amf.csv]
 """
 import bisect
 import csv
@@ -28,9 +28,9 @@ WOCHEN = 52
 
 
 def ressource_url_aus_dataset(meta, ressource_id=RESSOURCE_ID):
-    """Ermittelt die statische CSV-URL aus den Dataset-Metadaten von data.gouv.fr.
+    """Determines the static CSV URL from the dataset metadata of data.gouv.fr.
 
-    Lehnt Weiterleitungsadressen unter /api/1/datasets/r/ ab (robots.txt).
+    Rejects redirect addresses under /api/1/datasets/r/ (robots.txt).
     """
     if not isinstance(meta, dict):
         raise ValueError("Dataset-Metadaten sind kein JSON-Objekt")

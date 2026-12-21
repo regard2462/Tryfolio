@@ -11,29 +11,29 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-// [Boerse und Institutionen 0.81] Boersensystem und Unabhaengigkeit je Land, gebuendelt in assets/globus/boersen.json
-// (Schluessel ISO alpha-3, tools/politik/institutionen.py). Felder je Land:
-//   k Marktklasse d|e|f|s|x (MSCI), kf Marktklasse FTSE Russell d Developed|a Advanced Emerging|s Secondary Emerging|f Frontier,
-//   b Boersensystem {n, o Betreiber, z Handelszeiten, tz Zeitzone der Hauptstadt (UTC+x), a Abwicklung in Tagen, s Aufsicht,
-//   si Unabhaengigkeit der Aufsicht u|t|g, ls Leerverkauf, az Zugang fuer Auslaender o|b|k, at Text dazu, rg 1 bei regionaler
-//   Boerse mehrerer Laender, q Quelle je Feld als Schluessel der Quellenliste},
-//   m Markt {c Boersenwert zum BIP in Prozent, cj Jahr, f Zahl gelisteter Firmen, fj Jahr (Weltbank)}, x 1 ohne eigene Boerse,
-//   u V-Dem {rl Rechtsstaat, ko politische Korruption (hoch = korrupt), ld liberale Demokratie, fe Meinungsfreiheit, j Jahr},
-//   c Zentralbankunabhaengigkeit CBIE {i Index von 0 bis 1, j Jahr, t sechs Teilwerte}.
+// [Exchange and institutions 0.81] Exchange system and independence per country, bundled in assets/globus/boersen.json
+// (key ISO alpha-3, tools/politik/institutionen.py). Fields per country:
+//   k market class d|e|f|s|x (MSCI), kf market class FTSE Russell d Developed|a Advanced Emerging|s Secondary Emerging|f Frontier,
+//   b exchange system {n, o operator, z trading hours, tz time zone of the capital (UTC+x), a settlement in days, s supervision,
+//   si independence of the supervision u|t|g, ls short selling, az access for foreigners o|b|k, at text on it, rg 1 for a regional
+//   exchange of several countries, q source per field as key of the source list},
+//   m market {c market capitalisation to GDP in percent, cj year, f number of listed companies, fj year (World Bank)}, x 1 without an own exchange,
+//   u V-Dem {rl rule of law, ko political corruption (high = corrupt), ld liberal democracy, fe freedom of expression, j year},
+//   c central bank independence CBIE {i index from 0 to 1, j year, t six sub-values}.
 object LaenderBoersen {
     const val DATEI = "globus/boersen.json"
 
     class Boerse(
         val name: String, val betreiber: String?, val zeiten: String?, val abwicklung: Int?, val aufsicht: String?,
-        // u unabhaengig, t formal unabhaengig mit Regierungseinfluss, g Teil der Regierung
+        // u independent, t formally independent with government influence, g part of the government
         val aufsichtStufe: Char?, val leerverkauf: Text?,
-        // o offen, b mit Beschraenkungen, k Kapitalverkehrskontrollen
+        // o open, b with restrictions, k capital controls
         val zugang: Char?, val zugangText: Text?,
-        // Zeitzone der Hauptstadt (z. B. "UTC+1"), regionale Boerse mehrerer Laender, Quellenschluessel der Felder
+        // Time zone of the capital (e.g. "UTC+1"), regional exchange of several countries, source keys of the fields
         val zeitzone: String? = null, val regional: Boolean = false, val quellen: Set<String> = emptySet(),
     )
 
-    // Boersenwert zum BIP (Prozent) und Zahl gelisteter Firmen mit Jahr der Weltbank
+    // Market capitalisation to GDP (percent) and number of listed companies with the World Bank year
     class Markt(val boersenwert: Double?, val boersenwertJahr: Int, val firmen: Int?, val firmenJahr: Int)
 
     class Vdem(val rechtsstaat: Double?, val korruption: Double?, val demokratie: Double?, val meinung: Double?, val jahr: Int)
@@ -69,7 +69,7 @@ object LaenderBoersen {
 
     private fun JsonElement?.zahl(): Double? = (this as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
 
-    // Werte ausserhalb von 0 bis 1 sind keine Skalenwerte und entfallen
+    // Values outside 0 to 1 are not scale values and are dropped
     private fun JsonElement?.skala(): Double? = zahl()?.takeIf { it in 0.0..1.0 }
 
     private fun adresse(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
@@ -121,7 +121,7 @@ object LaenderBoersen {
 
     fun fuer(d: Datei, a3: String): Land? = d.laender[a3]
 
-    // Quellen, die ein Land belegen: Felder der Boerse, Weltbank, Marktklassen, V-Dem, Zentralbankindex, Liste ohne Boerse
+    // Sources that document a country: fields of the exchange, World Bank, market classes, V-Dem, central bank index, list without an exchange
     fun quellenVon(d: Datei, l: Land): List<Quelle> {
         val k = LinkedHashSet<String>()
         l.boerse?.let { k += it.quellen }
@@ -136,23 +136,23 @@ object LaenderBoersen {
 
     enum class Stufe { HOCH, MITTEL, NIEDRIG }
 
-    // Einordnung eines Skalenwerts von 0 bis 1 (hoch ab 0,7, mittel ab 0,4)
+    // Classification of a scale value from 0 to 1 (high from 0.7, medium from 0.4)
     fun stufe(wert: Double): Stufe = if (wert >= 0.7) Stufe.HOCH else if (wert >= 0.4) Stufe.MITTEL else Stufe.NIEDRIG
 
-    // Zentralbankindex: etwas strenger, weil der Index im Mittel um 0,5 liegt (hoch ab 0,6)
+    // Central bank index: somewhat stricter, because the index is around 0.5 on average (high from 0.6)
     fun stufeZentralbank(wert: Double): Stufe = if (wert >= 0.6) Stufe.HOCH else if (wert >= 0.4) Stufe.MITTEL else Stufe.NIEDRIG
 
-    // Freiheit von Korruption: Gegenstueck der politischen Korruption (V-Dem: hoch = korrupt)
+    // Freedom from corruption: counterpart of political corruption (V-Dem: high = corrupt)
     fun korruptionsfrei(v: Vdem): Double? = v.korruption?.let { 1.0 - it }
 
-    // Median einer Skala ueber alle Laender der Datei (Marke "Weltmitte"); null ohne Werte
+    // Median of a scale across all countries of the file (mark "Weltmitte"); null without values
     fun median(d: Datei, wahl: (Land) -> Double?): Double? {
         val w = d.laender.values.mapNotNull(wahl).sorted()
         if (w.isEmpty()) return null
         return if (w.size % 2 == 1) w[w.size / 2] else (w[w.size / 2 - 1] + w[w.size / 2]) / 2.0
     }
 
-    // Kernzeile: Marktklasse, Aufsicht mit Stufe, Rechtsstaat, Zentralbank. t liefert Texte nach Schluessel und Werten.
+    // Core line: market class, supervision with level, rule of law, central bank. t delivers texts by key and values.
     fun kern(l: Land, t: (String, List<String>) -> String): List<String> {
         val teile = ArrayList<String>()
         if (l.ohneBoerse) teile += t("kern.ohneBoerse", emptyList())
@@ -166,16 +166,16 @@ object LaenderBoersen {
     }
 }
 
-// [Regierung und Agenda 0.81] Regierungsparteien und Parteipositionen je Land, gebuendelt in assets/globus/parteien.json.
-// Felder je Land: r Regierungsparteien aus der Wikipedia-Liste [{n Anzeigename, m Name oder Namen der Partei in politik.json}], p Positionen [{n Name wie in
-// politik.json (m: Name oder Liste von Namen), y Jahr der Erhebung, q c24 | cla | pg | gps, lr links-rechts, ec Wirtschaft (0 Staat bis 10 Markt), sv Steuern
-// (0 Staatsleistungen ausbauen bis 10 Steuern senken), dr Regulierung (0 gegen bis 10 fuer Deregulierung), rd Umverteilung
-// (0 dafuer bis 10 dagegen), pt Handel (0 Freihandel bis 10 Schutz), eu EU (1 dagegen bis 7 dafuer)}]. Datei-Feld rs: Stand
-// der Wikipedia-Liste, ra: Tag des Abrufs. Je Land s = "ein" bei Einparteiensystem.
+// [Government and agenda 0.81] Governing parties and party positions per country, bundled in assets/globus/parteien.json.
+// Fields per country: r governing parties from the Wikipedia list [{n display name, m name or names of the party in politik.json}], p positions [{n name as in
+// politik.json (m: name or list of names), y year of the survey, q c24 | cla | pg | gps, lr left-right, ec economy (0 state to 10 market), sv taxes
+// (0 expand public services to 10 cut taxes), dr regulation (0 against to 10 for deregulation), rd redistribution
+// (0 in favour to 10 against), pt trade (0 free trade to 10 protection), eu EU (1 against to 7 in favour)}]. File field rs: state
+// of the Wikipedia list, ra: day of the fetch. Per country s = "ein" for a one-party system.
 object LaenderParteien {
     const val DATEI = "globus/parteien.json"
 
-    // parteien: Namen der Parteien in politik.json (Sitzverteilung), auf die der Eintrag der Liste zeigt; leer ohne Zuordnung
+    // parteien: names of the parties in politik.json (seat distribution) that the list entry points to; empty without a mapping
     class Regierung(val name: String, val parteien: List<String>)
 
     class Position(
@@ -183,24 +183,24 @@ object LaenderParteien {
         val regulierung: Double?, val umverteilung: Double?, val handel: Double?, val eu: Double?,
     )
 
-    // einpartei: Einparteiensystem laut Spalte "Parteiensystem" der Liste (Feld s = "ein")
+    // einpartei: one-party system according to the column "Parteiensystem" of the list (field s = "ein")
     class Land(val regierung: List<Regierung>, val positionen: List<Position>, val einpartei: Boolean = false)
 
     class Quelle(val name: String, val url: String?)
 
-    // regierungStand: Seitenstand der Wikipedia-Liste, abruf: Tag des Abrufs
+    // regierungStand: page state of the Wikipedia list, abruf: day of the fetch
     class Datei(val stand: String, val regierungStand: String, val abruf: String, val quellen: List<Quelle>, val laender: Map<String, Land>)
 
-    // [0.90] Laender, in denen keine Partei oder Parteiengruppe allein regiert: Jemen hat seit 2022 den Praesidialrat (acht Maenner aus
-    // mehreren Lagern) und eine zweite Macht der Huthi in Sanaa. Die Liste nannte den Allgemeinen Volkskongress, der Abschnitt zeigte
-    // dazu dessen Erhebung von 2019 ("Wirtschaft Mitte-rechts"); beides ist fuer die heutige Regierung falsch oder unvollstaendig.
+    // [0.90] Countries in which no party or party group governs alone: since 2022 Yemen has had the Presidential Council (eight men from
+    // several camps) and a second power of the Houthis in Sanaa. The list named the General People's Congress, and the section showed
+    // its survey of 2019 with it ("Wirtschaft Mitte-rechts"); both are wrong or incomplete for today's government.
     val OHNE_PARTEIREGIERUNG: Set<String> = setOf("YEM", "SDN")
 
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
-    // Skalen von 0 bis 10 (die der EU von 1 bis 7); alles Andere entfaellt
+    // Scales from 0 to 10 (that of the EU from 1 to 7); everything else is dropped
     private fun JsonElement?.wert(): Double? = (this as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it in 0.0..10.0 }
 
     private fun adresse(s: String?): String? = s?.takeIf { it.startsWith("https://") && it.length > 12 && !it.contains(' ') }
@@ -226,7 +226,7 @@ object LaenderParteien {
                     n, (po["y"] as? JsonPrimitive)?.intOrNull ?: 0, q, po["lr"].wert(), po["ec"].wert(), po["sv"].wert(), po["dr"].wert(),
                     po["rd"].wert(), po["pt"].wert(), po["eu"].wert(),
                 )
-                // Eine Position ohne einen einzigen Wert sagt nichts
+                // A position without a single value says nothing
                 if (listOf(x.links, x.wirtschaft, x.steuern, x.regulierung, x.umverteilung, x.handel, x.eu).all { it == null }) null else x
             }
             val ein = o["s"].str() == "ein"
@@ -241,10 +241,10 @@ object LaenderParteien {
 
     fun fuer(d: Datei, a3: String): Land? = d.laender[a3]
 
-    // Position der Regierungspartei: die erste Partei in politik.json, auf die der Eintrag zeigt und die eine Position hat
+    // Position of the governing party: the first party in politik.json that the entry points to and that has a position
     fun position(l: Land, r: Regierung): Position? = r.parteien.firstNotNullOfOrNull { m -> l.positionen.firstOrNull { it.name == m } }
 
-    // Wirtschaftslage der Partei von 0 (Staat) bis 10 (Markt) in fuenf Stufen: links, mitteLinks, mitte, mitteRechts, rechts
+    // Economic position of the party from 0 (state) to 10 (market) in five levels: links, mitteLinks, mitte, mitteRechts, rechts
     fun lage(wirtschaft: Double): String = when {
         wirtschaft < 3.0 -> "links"
         wirtschaft < 4.5 -> "mitteLinks"
@@ -253,7 +253,7 @@ object LaenderParteien {
         else -> "rechts"
     }
 
-    // Schluessel der Agenda-Zeilen einer Partei, nur wo die Quelle eine klare Richtung zeigt (unter 3,5 oder ueber 6,5)
+    // Keys of the agenda rows of a party, only where the source shows a clear direction (below 3.5 or above 6.5)
     fun aussagen(p: Position): List<String> {
         val aus = ArrayList<String>()
         p.steuern?.let { if (it >= 6.5) aus += "steuernSenken" else if (it <= 3.5) aus += "staatAusbauen" }
@@ -264,13 +264,13 @@ object LaenderParteien {
         return aus
     }
 
-    // Parlament mit gesetzten Regierungsparteien: die Sitzverteilung zeigt Regierung voll, Opposition blasser
+    // Parliament with governing parties set: the seat distribution shows the government solid, the opposition paler
     fun markieren(l: LaenderPolitik.Land, pl: Land?): LaenderPolitik.Land {
         val p = l.parlament ?: return l
         val namen = pl?.regierung?.flatMap { it.parteien }?.toHashSet().orEmpty()
         val regierungen = pl?.regierung?.map { it.name }.orEmpty()
         if (namen.isEmpty() && regierungen.isEmpty()) return l
-        // Auch ohne eigene Zuordnung: gleicher Name, gleiches Kuerzel oder der Regierungsname steckt im Parteinamen
+        // Even without an own mapping: same name, same abbreviation or the government name is contained in the party name
         val neu = p.parteien.map { x ->
             val gleich = x.regierung || x.name.de in namen || x.name.en in namen || regierungen.any { NamenDe.regiert(x.name.en, it) }
             LaenderPolitik.Partei(x.name, x.sitze, gleich)

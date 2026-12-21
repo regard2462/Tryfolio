@@ -33,9 +33,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-// [0.84] Klima in der Lage: Indikatoren mit Wert, Skala oder Verlauf (KlimaNeuInhalt) und je aktivem Signal die Auswirkung auf
-// Maerkte und Laender (KlimaAuswirkungen). Zahlen aus den Abrufen, Wirkungswege aus Studien und Behoerden mit Staerke der
-// Belege, Verzug und Quelle, wo sich eine Reaktion messen laesst die Messung aus den Kursreihen.
+// [0.84] Climate in the situation: indicators with value, scale or history (KlimaNeuInhalt) and for each active signal the effect on
+// markets and countries (KlimaAuswirkungen). Figures from the fetches, impact paths from studies and authorities with strength of
+// the evidence, lag and source, where a reaction can be measured the measurement from the price series.
 
 private fun kz(a: Lagebild.Aussage, s: String) = a.kennzahlen.firstOrNull { it.schluessel == s }
 
@@ -43,7 +43,7 @@ private fun wertTextVon(k: Lagebild.Kennzahl, v: Double) = lbWertText(Lagebild.K
 
 private fun tagKurz(iso: String): String = runCatching { Fmt.date(LocalDate.parse(iso).toEpochDay() * 86_400_000L + 43_200_000L) }.getOrDefault(iso)
 
-// Indikatoren unter ENSO und Katastrophen: je Indikator Zeile mit Wert, darunter Skala, Balken oder Verlauf. Ein Tipp oeffnet die Tabelle.
+// Indicators under ENSO and disasters: per indicator a row with value, below it scale, bar or history. A tap opens the table.
 @Composable
 internal fun KlimaNeuInhalt(a: Lagebild.Aussage, z: LageZiele) {
     val signal = LocalSignal.current
@@ -86,7 +86,7 @@ internal fun KlimaNeuInhalt(a: Lagebild.Aussage, z: LageZiele) {
     KlimaAuswirkungen(a, z)
 }
 
-// "Was das fuer Maerkte heisst": je aktivem Signal eine Gruppe mit Maerkten (steigt, faellt, gemischt) und den Laendern
+// "Was das fuer Maerkte heisst" (what this means for markets): per active signal a group with markets (rises, falls, mixed) and the countries
 @Composable
 internal fun KlimaAuswirkungen(a: Lagebild.Aussage, z: LageZiele) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -141,7 +141,7 @@ private fun SignalBlock(signal: String, phase: Int, z: LageZiele) {
 
 private fun evText(e: Klima084.Evidenz) = Klima084Texte.t("ev." + e.name)
 
-// Weg der Kette: die Texte der Enso-Liste bleiben dort, wo sie schon stehen (S.ensoWirkGrund), neue Wege stehen in Klima084Texte
+// Path of the chain: the texts of the Enso list stay where they already are (S.ensoWirkGrund), new paths are in Klima084Texte
 private fun wegText(k: Klima084.Kette, phase: Int): String {
     val eigen = Klima084Texte.t("w.${k.signal}.${k.markt}")
     if (eigen.isNotEmpty()) return eigen
@@ -173,7 +173,7 @@ private fun KetteZeile(k: Klima084.Kette, phase: Int, z: LageZiele) {
     }
 }
 
-// Ergebnis der Messung fuer eine Kette (null: wird noch berechnet oder keine Daten)
+// Result of the measurement for a chain (null: still being computed or no data)
 private class MessErgebnis(val messung: Klima084.Messung?, val urteil: Klima084.Urteil)
 
 @Composable
@@ -209,7 +209,7 @@ private fun MessungZeilen(k: Klima084.Kette, z: LageZiele) {
 
 private const val HORIZONT = 12
 
-// Ereignisse aus dem Index RONI (Beginn eines El Nino oder La Nina), Rendite der Kursreihe danach
+// Events from the RONI index (start of an El Nino or La Nina), return of the price series afterwards
 private suspend fun messen(state: AppState, k: Klima084.Kette): MessErgebnis {
     val richtung = if (k.signal == "ENSO_NINO") 1 else -1
     val index = runCatching { state.ensoIndex() }.getOrNull()?.lang.orEmpty()

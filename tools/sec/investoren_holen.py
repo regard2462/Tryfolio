@@ -41,7 +41,7 @@ KENNUNG = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
            "Chrome/130.0 Safari/537.36 research contact@example.org")
 KAPPUNG = 300
 KAPPUNG_JE_ID = {"dalio": 50}
-GESCHUETZT = {"scion"}  # letzte Meldung 2025, Vermerk im Text: nie ueberschreiben, nur melden
+GESCHUETZT = {"scion"}  # last report 2025, note in the text: never overwrite, only report
 HIER = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HIER, "..", ".."))
 
@@ -95,10 +95,10 @@ class Abruf:
         raise RuntimeError("Abruf fehlgeschlagen: " + url)
 
 
-# ---------------------------------------------------------------- Auswertung wie Edgar13f.kt
+# ---------------------------------------------------------------- Evaluation as Edgar13f.kt
 
 def meldungen(sub):
-    """Alle 13F-HR (genau diese Form) aus der Liste, neuester Stichtag zuerst; dazu Berichtigungen 13F-HR/A."""
+    """All 13F-HR (exactly this form) from the list, latest reference date first; plus amendments 13F-HR/A."""
     r = sub["filings"]["recent"]
     hr, ber = [], []
     for i, form in enumerate(r["form"]):
@@ -178,9 +178,9 @@ def _median(xs):
 
 
 def skala(voll, referenz):
-    """Manche Melder tragen den Wert weiter in Tausend Dollar ein (Baupost, Fairfax und andere), obwohl seit 2022 Dollar
-    gelten. Erkennung: Kurs je Stueck (Wert durch Stueckzahl) im Vergleich zur gespeicherten Liste des Vorquartals, bei zu
-    wenig gemeinsamen CUSIPs gegen 1 Dollar. Gibt 1000.0 zurueck, wenn die Werte in Tausend stehen."""
+    """Some filers continue to enter the value in thousands of dollars (Baupost, Fairfax and others), although since 2022 dollars
+    apply. Detection: price per share (value divided by share count) compared with the stored list of the previous quarter, with
+    too few common CUSIPs against 1 dollar. Returns 1000.0 if the values are in thousands."""
     alt = {p["cusip"]: p["wert"] / p["stueck"] for p in referenz if p["art"] == "aktie" and p["stueck"] > 0 and p["wert"] > 0}
     quoten = [p["wert"] / p["stueck"] / alt[p["cusip"]] for p in voll if p["art"] == "aktie" and p["stueck"] > 0 and p["cusip"] in alt]
     m = _median(quoten) if len(quoten) >= 3 else None
@@ -206,8 +206,8 @@ def tabelle(abruf, cik, acc, stichtag, kuerzel, referenz=None):
 
 
 def auswerten(xml, stichtag, kuerzel, referenz=None):
-    """Bestandstabelle einer Meldung wie Edgar13f.tabelle in der App: Positionen je CUSIP und Art, bei Tausend-Dollar-Werten
-    mal 1000. Gibt (Positionen, Faktor) zurueck."""
+    """Holdings table of a report as Edgar13f.tabelle in the app: positions per CUSIP and type, for thousand-dollar values
+    times 1000. Returns (positions, factor)."""
     voll = positionen(xml, stichtag, kuerzel)
     f = skala(voll, referenz or []) if stichtag > "2022-09-30" else 1.0
     if f != 1.0:
@@ -217,12 +217,12 @@ def auswerten(xml, stichtag, kuerzel, referenz=None):
 
 
 def quartal(voll, stichtag, eingang, kappung):
-    """Quartal wie Edgar13f.quartalGekappt: summe aus der ganzen Tabelle, gespeichert die groessten Positionen."""
+    """Quarter as Edgar13f.quartalGekappt: total from the whole table, stored the largest positions."""
     return {"stichtag": stichtag, "eingereicht": eingang, "summe": summe(voll), "positionen": voll[:kappung]}
 
 
 def zuordnung(ziel, inv):
-    """CUSIP -> Kuerzel: gesamt13f.json (niedrigste Rangfolge), diese Datei, Handliste (hoechste), wie form13f_gesamt.py."""
+    """CUSIP -> ticker: gesamt13f.json (lowest precedence), this file, manual list (highest), as form13f_gesamt.py."""
     karte = {}
     gesamt = os.path.join(os.path.dirname(ziel), "gesamt13f.json")
     if os.path.exists(gesamt):
@@ -245,7 +245,7 @@ def zuordnung(ziel, inv):
 
 
 def vergleich(neu, alt):
-    """Unterschiede zwischen frisch gebildeter und gespeicherter Liste (nur die ersten len(alt) Zeilen, wenn neu gekappt ist)."""
+    """Differences between freshly built and stored list (only the first len(alt) rows if newly truncated)."""
     fehler = []
     n = min(len(neu), len(alt))
     for i in range(n):
@@ -279,7 +279,7 @@ def main():
     nur = {x for x in opt["--nur"].split(",") if x}
     pruefen = {x for x in opt["--pruefen"].split(",") if x}
     bericht = []
-    neuester = max(i["quartale"][0]["stichtag"] for i in inv["investoren"])  # juengster Stichtag der Datei
+    neuester = max(i["quartale"][0]["stichtag"] for i in inv["investoren"])  # latest reference date of the file
     for i in inv["investoren"]:
         iid = i["id"]
         if nur and iid not in nur:

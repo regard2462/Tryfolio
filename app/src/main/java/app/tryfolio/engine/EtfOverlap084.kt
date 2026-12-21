@@ -2,12 +2,12 @@ package app.tryfolio.engine
 
 import kotlin.math.min
 
-// ETF-Ueberschneidung (Holdings Overlap, 0.84): vergleicht die Bestaende zweier ETFs auf Basis von SEC N-PORT
-// (NportBestand) oder Yahoo-Top-Positionen (Durchschau.Bestand). Zuordnung ueber ISIN, CUSIP, Kuerzel oder
-// bereinigten Firmennamen. Reine Rechnung ohne Netz.
+// ETF overlap (Holdings Overlap, 0.84): compares the holdings of two ETFs on the basis of SEC N-PORT
+// (NportBestand) or Yahoo top positions (Durchschau.Bestand). Matching via ISIN, CUSIP, ticker or
+// cleaned company name. Pure computation without network.
 object EtfOverlap084 {
 
-    // Einheitliche Position fuer den Vergleich; gewicht als Anteil am Fonds (0 bis 1).
+    // Uniform position for the comparison; gewicht as a share of the fund (0 to 1).
     data class Position(
         val name: String,
         val gewicht: Double,
@@ -16,7 +16,7 @@ object EtfOverlap084 {
         val symbol: String = "",
     )
 
-    // Gemeinsame Position beider ETFs mit Einzelgewichten und Ueberlappung min(gewichtA, gewichtB).
+    // Common position of both ETFs with individual weights and overlap min(gewichtA, gewichtB).
     data class Treffer(
         val name: String,
         val symbol: String,
@@ -26,7 +26,7 @@ object EtfOverlap084 {
         val ueberlappung: Double,
     )
 
-    // Gesamtergebnis des Zwei-ETF-Vergleichs.
+    // Overall result of the two-ETF comparison.
     data class Ergebnis(
         val gewichteteUeberlappung: Double,
         val gemeinsamAnzahl: Int,
@@ -37,8 +37,8 @@ object EtfOverlap084 {
         val gemeinsam: List<Treffer>,
     )
 
-    // Wandelt eine N-PORT-Meldung in Vergleichspositionen um. Aktien und Vorzugsaktien (EC/EP) haben Vorrang,
-    // bei reinen Anleihe- oder Mischfonds werden alle positiven Positionen genutzt.
+    // Converts an N-PORT filing into comparison positions. Stocks and preferred stocks (EC/EP) take precedence,
+    // for pure bond or mixed funds all positive positions are used.
     fun ausNport(e: NportBestand.Ergebnis): List<Position> {
         val basis = NportBestand.aktien(e).ifEmpty {
             e.positionen.filter { it.anteil.isFinite() && it.anteil > 0.0 }.sortedByDescending { it.anteil }
@@ -59,7 +59,7 @@ object EtfOverlap084 {
         }
     }
 
-    // Wandelt einen Yahoo-Bestand (Durchschau.Bestand) in Vergleichspositionen um.
+    // Converts a Yahoo holding (Durchschau.Bestand) into comparison positions.
     fun ausBestand(b: Durchschau.Bestand): List<Position> =
         b.positionen.filter { it.anteil.isFinite() && it.anteil > 0.0 }.map { p ->
             Position(
@@ -69,8 +69,8 @@ object EtfOverlap084 {
             )
         }
 
-    // Berechnet gewichtete Ueberschneidung sum(min(w1_i, w2_i)), Anzahl und Anteile gemeinsamer Positionen
-    // sowie die nach Ueberlappung absteigend sortierte Liste aller gemeinsamen Werte.
+    // Computes the weighted overlap sum(min(w1_i, w2_i)), number and shares of common positions
+    // as well as the list of all common securities sorted by overlap descending.
     fun vergleichen(a: List<Position>, b: List<Position>): Ergebnis {
         val eintraegeA = buendeln(a)
         val eintraegeB = buendeln(b)

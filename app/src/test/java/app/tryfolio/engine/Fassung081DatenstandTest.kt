@@ -22,8 +22,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Datenstand und Pflege der Bestaende: Faelligkeit nach der Meldefrist, juengerer Stand gewinnt, ohne Kontakt kein SEC-Abruf,
-// Staffelung und Tagesgrenze, gleiche Zahlen auf beiden Wegen (Suche und Pflege, App und Skript tools/sec/investoren_holen.py).
+// data status and upkeep of the holdings: due date after the filing deadline, newer status wins, no SEC fetch without contact,
+// staggering and daily limit, same figures on both paths (search and upkeep, app and script tools/sec/investoren_holen.py).
 class Fassung081DatenstandTest {
 
     @After fun zurueck() { Daten.fuerTest() }
@@ -35,17 +35,17 @@ class Fassung081DatenstandTest {
     private fun quartal(stichtag: String, eingang: String, vararg p: Investoren.Position) = Investoren.Quartal(stichtag, eingang, p.sumOf { it.wert }, p.toList())
     private fun fonds(id: String, vararg q: Investoren.Quartal) = Investoren.Investor(id, "Name $id", "Firma $id", "0000000" + id.hashCode().toString().takeLast(3).padStart(3, '0'), "s", "s", q.toList())
 
-    // ---------------------------------------------------------------- Faelligkeit nach der Meldefrist
+    // ---------------------------------------------------------------- due date after the filing deadline
 
     @Test fun faelligkeitNachDerMeldefrist() {
-        // 30.09. plus 45 Tage ist der 14.11.: davor gilt Q2, ab dem Tag Q3
+        // 30.09. plus 45 days is 14.11.: before that Q2 applies, from that day Q3
         assertEquals(LocalDate.parse("2026-06-30"), Datenstand13f.faelligerStichtag(ms("2026-11-13")))
         assertEquals(LocalDate.parse("2026-09-30"), Datenstand13f.faelligerStichtag(ms("2026-11-14")))
         assertEquals(LocalDate.parse("2026-09-30"), Datenstand13f.faelligerStichtag(ms("2027-02-13")))
         assertEquals(LocalDate.parse("2026-12-31"), Datenstand13f.faelligerStichtag(ms("2027-02-14")))
-        // Jahreswechsel
+        // Turn of the year
         assertEquals(LocalDate.parse("2025-09-30"), Datenstand13f.faelligerStichtag(ms("2026-02-13")))
-        // dieselbe Regel wie der Hinweis auf der Liste
+        // the same rule as the note on the list
         assertEquals("Q3 2026" to 1, Runde10c.faelligeQuartale(listOf("2026-06-30", "2026-09-30"), ms("2026-11-18")))
         val faellig = LocalDate.parse("2026-09-30")
         assertTrue(Datenstand13f.veraltet("2026-06-30", faellig))
@@ -65,18 +65,18 @@ class Fassung081DatenstandTest {
         assertEquals(listOf("a", "b"), p2.alle)
     }
 
-    // ---------------------------------------------------------------- juengerer Stand gewinnt
+    // ---------------------------------------------------------------- newer status wins
 
     @Test fun juengererStandGewinnt() {
         val q2 = quartal("2026-06-30", "2026-08-10", pos("111111111", 10.0, 1.0))
         val q3 = quartal("2026-09-30", "2026-11-10", pos("111111111", 20.0, 2.0))
         val buendel = fonds("a", q2)
         val selbst = fonds("a", q3).copy(name = "Anderer Name")
-        // Selbst geholt ist juenger: Zahlen von dort, Name und Texte aus dem Buendel
+        // fetched by ourselves is newer: figures from there, name and texts from the bundle
         val j = Datenstand13f.juengerer(buendel, selbst)
         assertEquals("2026-09-30", j.aktuell?.stichtag)
         assertEquals("Name a", j.name)
-        // Buendel neuer oder gleich: das signierte Buendel gilt
+        // bundle newer or equal: the signed bundle applies
         assertEquals(buendel.copy(), Datenstand13f.juengerer(buendel, fonds("a", q2.copy(eingereicht = "2026-08-20"))))
         val neuesBuendel = fonds("a", q3)
         assertEquals(neuesBuendel, Datenstand13f.juengerer(neuesBuendel, selbst.copy(name = neuesBuendel.name)))
@@ -91,11 +91,11 @@ class Fassung081DatenstandTest {
         val selbst = mapOf("a" to fonds("a", q3), "b" to fonds("b", q3), "c" to fonds("c", q3))
         val liste = Datenstand13f.zusammen(buendel, selbst)
         assertEquals(listOf("2026-09-30", "2026-09-30"), liste.map { it.aktuell?.stichtag })
-        // b ist im Buendel schon so jung, c steht nicht im Buendel: beide fallen weg
+        // b is already that new in the bundle, c is not in the bundle: both are dropped
         assertEquals(setOf("a"), Datenstand13f.bereinigen(buendel, selbst).keys)
     }
 
-    // ---------------------------------------------------------------- ohne Kontakt kein SEC-Abruf
+    // ---------------------------------------------------------------- no SEC fetch without contact
 
     @Test fun ohneKontaktKeineKennung() {
         assertNull(SecInsider.kennung(""))
@@ -103,7 +103,7 @@ class Fassung081DatenstandTest {
         assertNotNull(SecInsider.kennung("name@beispiel.de"))
     }
 
-    // ---------------------------------------------------------------- Staffelung und Tagesgrenze
+    // ---------------------------------------------------------------- staggering and daily limit
 
     @Test fun staffelungGefolgteUndGeoeffnetZuerst() {
         val faellig = LocalDate.parse("2026-09-30")
@@ -114,7 +114,7 @@ class Fassung081DatenstandTest {
         )
         val p = Datenstand13f.plan(liste, setOf("folge"), "offen", emptyMap(), heute, faellig)
         assertEquals(listOf("offen", "folge"), p.sofort)
-        // die uebrigen im Hintergrund, aeltester Stand zuerst; aktuelle und geschuetzte Anleger gar nicht
+        // the rest in the background, oldest status first; current and protected investors not at all
         assertEquals(listOf("alt", "mitte"), p.spaeter)
     }
 
@@ -123,16 +123,16 @@ class Fassung081DatenstandTest {
         val heute = LocalDate.parse("2026-11-18")
         val liste = listOf(Datenstand13f.Fonds("a", "2026-06-30"), Datenstand13f.Fonds("b", "2026-06-30"), Datenstand13f.Fonds("c", "2026-06-30"))
         val geprueft = mapOf("a" to "2026-11-18", "b" to "2026-11-16", "c" to "2026-11-15")
-        // heute schon gefragt: nie noch einmal; gefolgt: ab dem Folgetag; sonst erst nach drei Tagen
+        // already asked today: never again; followed: from the next day; otherwise only after three days
         val p = Datenstand13f.plan(liste, setOf("b"), null, geprueft, heute, faellig)
         assertEquals(listOf("b"), p.sofort)
         assertEquals(listOf("c"), p.spaeter)
         val p2 = Datenstand13f.plan(liste, emptySet(), null, geprueft, heute, faellig)
         assertEquals(listOf("c"), p2.alle)
-        // Knopf Jetzt pruefen: Wartezeit der nicht gefolgten entfaellt, die Tagesgrenze bleibt
+        // "check now" button: the waiting time of the non-followed is dropped, the daily limit stays
         val p3 = Datenstand13f.plan(liste, emptySet(), null, geprueft, heute, faellig, erzwingen = true)
         assertEquals(listOf("b", "c"), p3.alle)
-        // am selben Tag zweimal: nie
+        // twice on the same day: never
         val p4 = Datenstand13f.plan(liste, emptySet(), "a", geprueft, heute, faellig, erzwingen = true)
         assertFalse("a" in p4.alle)
     }
@@ -141,7 +141,7 @@ class Fassung081DatenstandTest {
         val takt = Datenstand13f.Takt()
         val waits = (1..5).map { takt.naechster(1_000L) }
         assertEquals(listOf(0L, 500L, 1000L, 1500L, 2000L), waits)
-        // wer spaeter kommt, wartet nur den Rest
+        // whoever comes later waits only the remainder
         assertEquals(0L, takt.naechster(10_000L))
         assertEquals(250L, takt.naechster(10_250L))
     }
@@ -153,7 +153,7 @@ class Fassung081DatenstandTest {
         assertEquals(Datenstand13f.Merk(0L, emptyMap()), Datenstand13f.merkLesen("muell\nohne gleich\n"))
     }
 
-    // ---------------------------------------------------------------- Abruf bei der SEC mit nachgebildeten Antworten
+    // ---------------------------------------------------------------- fetch from the SEC with simulated responses
 
     private val kennungstest = "0000123456"
 
@@ -198,14 +198,14 @@ class Fassung081DatenstandTest {
         val r = pflege(n).aktualisieren(bisher)
         assertTrue(r is Pflege13f.Ergebnis.Neu)
         val neu = (r as Pflege13f.Ergebnis.Neu).investor
-        // zwei Quartale: das neue und das bisher juengste; Texte und Kennungen bleiben
+        // two quarters: the new one and the newest so far; texts and identifiers stay
         assertEquals(listOf("2026-09-30", "2026-06-30"), neu.quartale.map { it.stichtag })
         assertEquals("Name a", neu.name)
         assertEquals(9_400_000.0, neu.aktuell!!.summe, 0.0)
         assertEquals(3, n.urls.size)
-        // Takt: hoechstens zwei Abrufe je Sekunde
+        // pace: at most two fetches per second
         assertEquals(listOf(500L, 1000L), n.wartezeiten)
-        // Nichts Neueres: ein Abruf, Stand bleibt
+        // nothing newer: one fetch, status stays
         val n2 = netzMit(q2)
         val r2 = pflege(n2).aktualisieren(bisher)
         assertTrue(r2 is Pflege13f.Ergebnis.Aktuell)
@@ -228,22 +228,22 @@ class Fassung081DatenstandTest {
         assertEquals(Pflege13f.Lage.GESPERRT, ((pflege(n403).aktualisieren(bisher)) as Pflege13f.Ergebnis.Misslungen).lage)
         val n0 = Netz(mutableMapOf(Investoren.secAdresse(kennungstest) to (0 to null)))
         assertEquals(Pflege13f.Lage.KEIN_NETZ, ((pflege(n0).aktualisieren(bisher)) as Pflege13f.Ergebnis.Misslungen).lage)
-        // Es bleibt bei einem Abruf: nichts wird wiederholt oder umgangen
+        // it stays at one fetch: nothing is repeated or bypassed
         assertEquals(1, n429.urls.size)
         assertEquals(1, n0.urls.size)
     }
 
     @Test fun sucheUndPflegeLiefernDieselbenZahlen() = runBlocking {
-        // Weg 1: Suche (neu) liest beide Meldungen
+        // path 1: search (new) reads both filings
         val suche = pflege(netzMit(q3, q2)).neu(kennungstest, "Vorgabe")!!
-        // Weg 2: erst nur Q2 (wie ein mitgelieferter Stand), dann Pflege mit der neuen Meldung
+        // path 2: first only Q2 (like a bundled status), then upkeep with the new filing
         val nurQ2 = pflege(netzMit(q2)).neu(kennungstest, "Vorgabe")!!
         val pflegeErgebnis = pflege(netzMit(q3, q2)).aktualisieren(nurQ2) as Pflege13f.Ergebnis.Neu
         assertEquals(suche.quartale, pflegeErgebnis.investor.quartale)
         assertEquals(suche.cik, pflegeErgebnis.investor.cik)
     }
 
-    // ---------------------------------------------------------------- gleiche Zahlen wie das Skript
+    // ---------------------------------------------------------------- same figures as the script
 
     @Test fun probeMeldungGibtDieselbenZahlenWieDasSkript() {
         val faelle = Json.parseToJsonElement(res("probe_faelle.json")).jsonObject
@@ -270,10 +270,10 @@ class Fassung081DatenstandTest {
         assertEquals(300, Edgar13f.kappung("x12345"))
     }
 
-    // ---------------------------------------------------------------- Gruppen
+    // ---------------------------------------------------------------- groups
 
     @Test fun hintergrundlaeufeWartenNachDemStart() {
-        // Kurs und Chart haben beim Start Vorrang
+        // price and chart have priority at startup
         assertTrue(Datenstand.START_VERZOEGERUNG_MS >= 10_000L)
     }
 
@@ -287,14 +287,14 @@ class Fassung081DatenstandTest {
         assertEquals(Datenstand.Herkunft.AKTUALISIERT, z.getValue(Datenstand.Gruppe.INVESTOREN).herkunft)
         assertEquals(Datenstand.Herkunft.MITGELIEFERT, z.getValue(Datenstand.Gruppe.KATALOG).herkunft)
         assertEquals(2, z.getValue(Datenstand.Gruppe.INVESTOREN).dateien)
-        // selbst geholt, aber aelter als das Buendel: es gilt das Buendel
+        // fetched by ourselves but older than the bundle: the bundle applies
         val aelter = Datenstand.zeilen(dateien, mapOf(Datenstand.Gruppe.INVESTOREN to "2026-11-12")).associateBy { it.gruppe }
         assertEquals(Datenstand.Herkunft.AKTUALISIERT, aelter.getValue(Datenstand.Gruppe.INVESTOREN).herkunft)
-        // selbst geholt und juenger: selbst
+        // fetched by ourselves and newer: own
         val juenger = Datenstand.zeilen(dateien, mapOf(Datenstand.Gruppe.INVESTOREN to "2026-11-20")).associateBy { it.gruppe }
         assertEquals(Datenstand.Herkunft.SELBST, juenger.getValue(Datenstand.Gruppe.INVESTOREN).herkunft)
         assertEquals("2026-11-20", juenger.getValue(Datenstand.Gruppe.INVESTOREN).stand)
-        // Insider ohne Datei im Buendel: mitgelieferte Grundlage als Zusatz, selbst geholt nur wenn juenger
+        // insiders without a file in the bundle: bundled baseline as addition, self-fetched only if newer
         val ins = Datenstand.zeilen(dateien, mapOf(Datenstand.Gruppe.INSIDER to "2026-11-20"), mapOf(Datenstand.Gruppe.INSIDER to "2026-11-17")).associateBy { it.gruppe }
         assertEquals(Datenstand.Herkunft.SELBST, ins.getValue(Datenstand.Gruppe.INSIDER).herkunft)
         val ins2 = Datenstand.zeilen(dateien, emptyMap(), mapOf(Datenstand.Gruppe.INSIDER to "2026-11-17")).associateBy { it.gruppe }
@@ -309,7 +309,7 @@ class Fassung081DatenstandTest {
         for (name in m) assertTrue("Gruppe fehlt: $name", Datenstand.gruppe(name) != Datenstand.Gruppe.WEITERE)
     }
 
-    // ---------------------------------------------------------------- Insider im Hintergrund
+    // ---------------------------------------------------------------- insiders in the background
 
     @Test fun insiderWerteNurWasHeuteNochNichtGelesenWurde() {
         val kandidaten = listOf("aapl", "MSFT", "AAPL", " nvda ", "", "TSLA")
@@ -318,7 +318,7 @@ class Fassung081DatenstandTest {
         assertEquals(listOf("AAPL"), Datenstand.insiderWerte(kandidaten, stand, "2026-11-18", hoechstens = 1))
     }
 
-    // ---------------------------------------------------------------- Texte
+    // ---------------------------------------------------------------- Texts
 
     @Test fun texteInBeidenSprachen() {
         assertEquals(DatenstandTexte.schluessel(true), DatenstandTexte.schluessel(false))

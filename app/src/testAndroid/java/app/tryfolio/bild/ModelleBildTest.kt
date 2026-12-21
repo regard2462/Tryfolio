@@ -14,17 +14,17 @@ import app.tryfolio.ui.SeitenWaehrung
 import org.junit.Test
 
 /*
- * Abschnitt „Bewertungsmodelle“ (BewertungModelleAbschnitt.kt) mit einem Beispielergebnis einer erfundenen Firma in Dollar.
- * Die Zahlen sind fest, gerechnet wird mit denselben Funktionen wie in der App (Bewertungsmodelle.alle und erweitert).
- * Zwei Bilder je Variante: zugeklappt (Kernzeile) und aufgeklappt (alle Modelle).
+ * Section „Bewertungsmodelle“ (BewertungModelleAbschnitt.kt) with an example result of a made-up company in dollars.
+ * The numbers are fixed, computed with the same functions as in the app (Bewertungsmodelle.alle and erweitert).
+ * Two images per variant: collapsed (core line) and expanded (all models).
  */
 class ModelleBildTest : BildTestBasis() {
 
-    // Feste Zeiten: Stand des Kurses und Zeitpunkt der Berechnung (die Zeile am Ende des Abschnitts nennt beide)
+    // Fixed times: price timestamp and time of the calculation (the line at the end of the section names both)
     private val KURSZEIT = java.time.Instant.parse("2026-03-04T20:00:00Z").toEpochMilli()
     private val JETZT = java.time.Instant.parse("2026-03-05T08:15:00Z").toEpochMilli()
 
-    // Erfundene Firma: 1.000 Mio. Aktien, Kurs 100 Dollar, Gewinn je Aktie etwa 6 Dollar (Zahlen in Millionen Dollar)
+    // Made-up company: 1,000 million shares, price 100 dollars, earnings per share about 6 dollars (figures in millions of dollars)
     private fun jahr(j: Int, f: Double) = Qualitaet.Jahr(
         ende = "$j-12-31", waehrung = "USD", nettogewinn = 4000.0 * f, bilanzsumme = 60000.0 * f, aktien = 1000.0,
         umsatz = 30000.0 * f, ebit = 5200.0 * f, steuersatz = 0.21, freierCashflow = 4300.0 * f, gewinnJeAktie = 4.0 * f,
@@ -60,7 +60,7 @@ class ModelleBildTest : BildTestBasis() {
 
     @org.junit.Before
     fun standPruefen() {
-        // Ohne Gesamtwert gibt es keine Beispielzeilen: dann waere das Bild nutzlos
+        // Without a total value there are no example rows: then the image would be useless
         org.junit.Assert.assertNotNull("Beispielergebnis ohne Gesamtwert", stand().gesamt)
     }
 
@@ -75,13 +75,13 @@ class ModelleBildTest : BildTestBasis() {
     @Test
     fun modelleAufgeklappt() {
         val st = stand()
-        // Der Merker der Seite haelt den Zustand „aufgeklappt“ des Abschnitts (Schluessel wie in firmaOffen)
+        // The page's memory holds the section's "expanded" state (key as in firmaOffen)
         val merker = SeitenMerker().also { it.zustand("kern/modelle") { false }.value = true }
         val befunde = ArrayList<String>()
         aufnehmen("modelle_auf", befunde = befunde) { Column { BewertungModelleAnzeige(st, "BSP", quote, profil, SeitenWaehrung("USD", emptyMap()), merker, emptyMap(), JETZT) {} } }
         barrierefreiAbschliessen("BildModelleAuf", listOf("modelle_auf"), befunde)
     }
-    // Ueberschrift „Bewertung nach Modellen“ bei Schriftgroesse 2,0: gleiche Groesse wie die uebrigen Abschnittsueberschriften, kein Umbruch in Werten
+    // Heading „Bewertung nach Modellen“ at font scale 2.0: same size as the other section headings, no wrapping in values
     @Test
     fun modelleZuSchrift200() {
         val st = stand()

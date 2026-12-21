@@ -12,7 +12,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-// Fassung 5.94: Korrekturen an Indikatoren, Optionen und Handelszeiten aus der Fachpruefung.
+// Version 5.94: corrections to indicators, options and trading hours from the expert review.
 class Fassung594IndikatorTest {
 
     private fun utc(d: String, h: Int, m: Int = 0, zone: String = "UTC"): java.time.Instant =
@@ -37,10 +37,10 @@ class Fassung594IndikatorTest {
     @Test fun b3UndMexikoFolgenDerUsSommerzeit() {
         val br = Regionen.land("BR")
         val mx = Regionen.land("MX")
-        // Januar: US-Winterzeit
+        // January: US winter time
         assertEquals(LocalTime.of(18, 0), Regionen.sitzung(br, utc("2026-01-15", 12)).second)
         assertEquals(LocalTime.of(8, 30), Regionen.sitzung(mx, utc("2026-01-15", 12)).first)
-        // Juli: US-Sommerzeit
+        // July: US daylight saving time
         assertEquals(LocalTime.of(17, 0), Regionen.sitzung(br, utc("2026-07-15", 12)).second)
         assertEquals(LocalTime.of(7, 30), Regionen.sitzung(mx, utc("2026-07-15", 12)).first)
         assertEquals(LocalTime.of(14, 0), Regionen.sitzung(mx, utc("2026-07-15", 12)).second)
@@ -52,7 +52,7 @@ class Fassung594IndikatorTest {
     }
 
     @Test fun sarSpringtBeiUmkehrUeberDieLetztenHochs() {
-        // 30 Tage steigend, dann ein Einbruch
+        // 30 days rising, then a slump
         val hoch = (0 until 30).map { 100.0 + it } + listOf(110.0, 105.0, 100.0)
         val tief = hoch.map { it - 2.0 }
         val s = Indikatoren.sar(hoch, tief)

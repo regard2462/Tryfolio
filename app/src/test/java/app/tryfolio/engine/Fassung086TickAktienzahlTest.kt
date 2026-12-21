@@ -10,31 +10,31 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Erster Kurs des Tagescharts (Ticks.ohneStartAusreisser) und Aktienzahl bei mehreren Gattungen (Aktienzahl, ProfilPlausibel). Erfundene Werte.
+// first price of the day chart (Ticks.ohneStartAusreisser) and share count with several share classes (Aktienzahl, ProfilPlausibel). Invented values.
 class Fassung086TickAktienzahlTest {
 
     private fun reihe(vararg kurse: Double) = kurse.mapIndexed { i, v -> Candle(i * 120_000L, v, v, v, v) }
 
-    // ---------------------------------------------------------------- erster Kurs
+    // ---------------------------------------------------------------- first price
 
     @Test fun ersterKursWeitDanebenFaelltWeg() {
         val r = reihe(97.0, 100.0, 100.1, 99.9, 100.2, 100.0)
         val sauber = Ticks.ohneStartAusreisser(r)
         assertEquals(listOf(100.0, 100.1, 99.9, 100.2, 100.0), sauber.map { it.close })
-        // Die uebrigen Kurse behalten ihre Uhrzeit
+        // the other prices keep their time
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L).map { it * 120_000L }, sauber.map { it.t })
-        // Auch nach oben
+        // upwards too
         assertEquals(listOf(100.0, 100.1, 99.9, 100.2, 100.0), Ticks.ohneStartAusreisser(reihe(104.0, 100.0, 100.1, 99.9, 100.2, 100.0)).map { it.close })
     }
 
     @Test fun eroeffnungssprungUeberMehrereKurseBleibt() {
-        // Nachrichten: der Kurs laeuft ueber mehrere Kurse auf das neue Niveau
+        // news: the price moves to the new level over several prices
         val anlauf = reihe(100.0, 101.5, 103.0, 104.0, 104.1, 104.0)
         assertSame(anlauf, Ticks.ohneStartAusreisser(anlauf))
-        // Der erste Kurs liegt schon auf dem neuen Niveau, der Verlauf bleibt dort
+        // the first price is already at the new level, the course stays there
         val luecke = reihe(106.0, 106.3, 106.1, 106.4, 106.2)
         assertSame(luecke, Ticks.ohneStartAusreisser(luecke))
-        // Zwei Kurse bleiben auf dem neuen Niveau und der naechste ebenfalls: kein Einzelkurs am Rand mit Rueckkehr
+        // two prices stay at the new level and the next one too: no single price at the edge with a return
         val stufe = reihe(100.0, 102.0, 105.0, 105.2, 105.1)
         assertSame(stufe, Ticks.ohneStartAusreisser(stufe))
     }
@@ -48,24 +48,24 @@ class Fassung086TickAktienzahlTest {
     }
 
     @Test fun duenneReiheMitGrossemAbstandBleibt() {
-        // Kurse im Stundenabstand: ein Sprung dazwischen kann eine echte Bewegung sein
+        // prices at hourly intervals: a jump in between can be a real movement
         val duenn = listOf(Candle(0L, 97.0, 97.0, 97.0, 97.0), Candle(3_600_000L, 100.0, 100.0, 100.0, 100.0),
             Candle(7_200_000L, 100.1, 100.1, 100.1, 100.1), Candle(10_800_000L, 100.0, 100.0, 100.0, 100.0))
         assertSame(duenn, Ticks.ohneStartAusreisser(duenn))
     }
 
     @Test fun nurEinKursFaelltWeg() {
-        // Zwei Kurse weit daneben: nur der erste ist ohne Vorgaenger pruefbar, der zweite bestaetigt den Verlauf nicht
+        // two prices far off: only the first can be checked without predecessor, the second does not confirm the course
         val r = reihe(97.0, 97.2, 100.0, 100.1, 100.0)
         assertSame(r, Ticks.ohneStartAusreisser(r))
     }
 
-    // ---------------------------------------------------------------- Kurse mehrerer Plaetze
+    // ---------------------------------------------------------------- prices of several venues
 
     private fun minute(m: Int, kurs: Double) = Candle(m * 60_000L, kurs, kurs, kurs, kurs)
 
     @Test fun vorboerseKursEinesPlatzesNebenDenAnderenFaelltWeg() {
-        // Haupt und drei Plaetze vor der Eroeffnung: B meldet noch den Kurs von gestern (1,8 % ueber den anderen), D einen Fehlkurs
+        // main and three venues before the open: B still reports yesterday's price (1.8 % above the others), D a wrong price
         val a = listOf(minute(0, 100.0), minute(4, 99.8), minute(12, 100.1))
         val b = listOf(minute(0, 101.6), minute(6, 100.0))
         val c = listOf(minute(1, 99.9), minute(5, 99.7))
@@ -73,23 +73,23 @@ class Fassung086TickAktienzahlTest {
         val sauber = Zweitnotiz.ohnePlatzAusreisser(listOf(a, b, c, d))
         assertEquals(listOf(minute(6, 100.0)), sauber[1])
         assertEquals(listOf(minute(9, 100.0)), sauber[3])
-        // Die uebrigen Plaetze bleiben unveraendert (selbe Liste)
+        // the other venues stay unchanged (same list)
         assertSame(a, sauber[0])
         assertSame(c, sauber[2])
-        // Nicht gemittelt: der dichteste Platz fuehrt, kein Kurs von gestern am Anfang
+        // not averaged: the densest venue leads, no price of yesterday at the start
         val vereint = Zweitnotiz.vereine(a, listOf(b, c, d))
         assertEquals(listOf(100.0, 99.8, 100.1), vereint.map { it.close })
     }
 
     @Test fun echterSprungInAllenPlaetzenBleibt() {
-        // Nachrichten: alle Plaetze handeln ab Minute 10 sechs Prozent tiefer
+        // news: all venues trade six percent lower from minute 10
         fun platz(versatz: Int) = (0..20 step 2).map { m -> minute(m + versatz, if (m < 10) 100.0 else 94.0) }
         val plaetze = listOf(platz(0), platz(1), platz(0), platz(1))
         val sauber = Zweitnotiz.ohnePlatzAusreisser(plaetze)
         for (l in sauber) {
             assertEquals(100.0, l.first().close, 0.0)
             assertEquals(94.0, l.last().close, 0.0)
-            // Das neue Niveau bleibt vollstaendig
+            // the new level stays complete
             assertEquals(6, l.count { it.close == 94.0 })
         }
     }
@@ -97,16 +97,16 @@ class Fassung086TickAktienzahlTest {
     @Test fun wenigeVergleichskurseLassenAllesStehen() {
         val a = listOf(minute(0, 100.0), minute(4, 100.2))
         val b = listOf(minute(1, 104.0))
-        // Nur zwei Kurse der anderen Plaetze im Fenster: kein Urteil
+        // only two prices of the other venues in the window: no verdict
         assertSame(b, Zweitnotiz.ohnePlatzAusreisser(listOf(a, b))[1])
-        // Ein einzelner Platz hat nichts zum Vergleichen
+        // a single venue has nothing to compare with
         assertSame(a, Zweitnotiz.ohnePlatzAusreisser(listOf(a))[0])
     }
 
     @Test fun einzelkursUeberHalbesProzentFaelltImGanzenVerlaufWeg() {
         val r = reihe(100.0, 100.1, 100.7, 100.1, 100.0, 99.9)
         assertEquals(listOf(100.0, 100.1, 100.1, 100.0, 99.9), Ticks.despike(r, 0.005, 20 * 60_000L).map { it.close })
-        // Eine Bewegung ueber mehrere Kurse bleibt
+        // a movement over several prices stays
         val weg = reihe(100.0, 100.1, 100.8, 101.0, 101.1, 101.0)
         assertSame(weg, Ticks.despike(weg, 0.005, 20 * 60_000L))
     }
@@ -119,20 +119,20 @@ class Fassung086TickAktienzahlTest {
         val tag = java.time.LocalDate.of(2026, 12, 1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() / 60_000L
         fun heimat() = app.tryfolio.data.Series(reiheMin((tag + 480).toInt(), 2, 60, 100.0), (tag + 420) * 60_000L, (tag + 960) * 60_000L)
         fun vor(faktor: Double) = app.tryfolio.data.Series(reiheMin((tag + 420).toInt(), 5, 10, 100.0 * faktor), (tag + 420) * 60_000L, (tag + 960) * 60_000L)
-        // 2,4 % daneben: die Vorkurse fallen weg, der Tag beginnt mit der Heimatboerse
+        // 2.4 % off: the early prices are dropped, the day begins with the home exchange
         val h = heimat()
         val weit = Zweitnotiz.mische(h, vor(0.976), zone)
         assertEquals(h.candles.first().t, weit.candles.first().t)
-        // 0,5 % daneben: die Vorkurse bleiben
+        // 0.5 % off: the early prices stay
         val nah = Zweitnotiz.mische(h, vor(0.995), zone)
         assertEquals((tag + 420) * 60_000L, nah.candles.first().t)
         assertTrue(nah.candles.size > h.candles.size)
     }
 
-    // ---------------------------------------------------------------- Aktienzahl
+    // ---------------------------------------------------------------- share count
 
     @Test fun gesamtzahlAusDerQuelleGehtVor() {
-        // B-Aktien 3,33 Mrd., alle Gattungen 4,41 Mrd., Boersenwert durch Kurs ergibt dieselbe Zahl
+        // B shares 3.33 billion, all classes 4.41 billion, market cap divided by price gives the same number
         val z = Aktienzahl.waehle(3.33e9, 4.41e9, 1_235e9, 280.0)
         assertEquals(4.41e9, z.aktien, 0.0)
         assertFalse(z.nurGattung)
@@ -145,20 +145,20 @@ class Fassung086TickAktienzahlTest {
     }
 
     @Test fun einGattungsFirmaBleibtUnveraendert() {
-        // Boersenwert durch Kurs liegt innerhalb von 5 % der gemeldeten Zahl
+        // market cap divided by price lies within 5 % of the reported number
         val z = Aktienzahl.waehle(712e6, 713e6, 22.8e9, 32.0)
         assertEquals(712e6, z.aktien, 0.0)
         assertFalse(z.nurGattung)
-        // Gemeldete Zahl ueber der gerechneten (Hinterlegungsschein, eigene Aktien): bleibt
+        // reported number above the computed one (depositary receipt, treasury shares): stays
         assertEquals(5.0e9, Aktienzahl.waehle(5.0e9, null, 100e9, 100.0).aktien, 0.0)
     }
 
     @Test fun widerspruechlicheWegeGebenKeineGesamtzahlAberEinenHinweis() {
-        // implizit 4,4 Mrd., Boersenwert durch Kurs 5,0 Mrd.: keine verlaessliche Gesamtzahl, beide klar ueber den gezaehlten 3,3 Mrd.
+        // implied 4.4 billion, market cap divided by price 5.0 billion: no reliable total, both clearly above the counted 3.3 billion
         val z = Aktienzahl.waehle(3.3e9, 4.4e9, 500e9, 100.0)
         assertEquals(3.3e9, z.aktien, 0.0)
         assertTrue(z.nurGattung)
-        // Widerspruch ohne klaren Abstand zur gemeldeten Zahl: kein Hinweis
+        // contradiction without clear distance to the reported number: no note
         assertFalse(Aktienzahl.waehle(4.3e9, 4.4e9, 500e9, 100.0).nurGattung)
     }
 
@@ -174,7 +174,7 @@ class Fassung086TickAktienzahlTest {
     }
 
     @Test fun hinterlegungsscheinBehaeltDieGemeldeteZahl() {
-        // Bezugsverhaeltnis 1 : 0,5 sieht wie eine zweite Gattung aus (Gesamtzahl doppelt so gross)
+        // subscription ratio 1 : 0.5 looks like a second share class (total twice as large)
         val z = Aktienzahl.waehle(1e9, 2e9, 200e9, 100.0, hinterlegung = true)
         assertEquals(1e9, z.aktien, 0.0)
         assertFalse(z.nurGattung)
@@ -190,7 +190,7 @@ class Fassung086TickAktienzahlTest {
         assertSame(p, ProfilPlausibel.bereinigt(p, kurs = 280.0, boersenwert = 560e9, handelsWaehrung = "USD"))
     }
 
-    // ---------------------------------------------------------------- Profil
+    // ---------------------------------------------------------------- profile
 
     private fun profil(aktien: Double, nurGattung: Boolean = false) = MarketApi.Profile(
         financialCurrency = "DKK", marketCap = 1_235e9, currentPrice = 280.0,

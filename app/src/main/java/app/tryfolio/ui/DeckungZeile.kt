@@ -19,9 +19,9 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.SegmentQualitaet
 import app.tryfolio.i18n.Qualitaet083Texte
 
-// [0.83] Deckung von Dividende und Rueckkaeufen durch den Free Cashflow, eine Zeile im Dividenden-Abschnitt der Finanzen.
-// Wert: Quote der Jahre zusammen und Stufe (feste Grenzen, SegmentQualitaet.stufe), darunter der Hinweis "keine Anlageberatung".
-// Ein Tipp zeigt die Jahre mit Betraegen und die Erklaerung.
+// [0.83] Coverage of dividend and buybacks by free cash flow, one row in the dividend section of the financials.
+// Value: ratio of the years together and level (fixed limits, SegmentQualitaet.stufe), below it the note "keine Anlageberatung".
+// A tap shows the years with amounts and the explanation.
 @Composable
 internal fun DeckungZeile(d: SegmentQualitaet.Deckung, umr: SeitenWaehrung, ccy: String, schluessel: String) {
     val signal = LocalSignal.current

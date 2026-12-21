@@ -1,9 +1,9 @@
 package java.util
 
-/* Ersatz fuer java.util.Collections, java.util.Arrays und java.util.Date (nur, was die App braucht, und Verwandtes). */
+/* Substitute for java.util.Collections, java.util.Arrays and java.util.Date (only what the app needs, and related things). */
 
 object Collections {
-    /** Jeder Zugriff unter der gemeinsamen Sperre; Durchlaeufe muss der Aufrufer wie in Java selbst sperren. */
+    /** Every access under the common lock; iterations must be locked by the caller as in Java. */
     fun <T> synchronizedList(list: MutableList<T>): MutableList<T> = GesperrteListe(list)
     fun <K, V> synchronizedMap(m: MutableMap<K, V>): MutableMap<K, V> = GesperrteMap(m)
     fun <T> synchronizedSet(s: MutableSet<T>): MutableSet<T> = GesperrteMenge(s)
@@ -53,7 +53,7 @@ object Arrays {
         if (von < 0 || bis > n) throw IndexOutOfBoundsException("Array index out of range: ${if (von < 0) von else bis}")
     }
 
-    /** Index des Schluessels oder -(Einfuegestelle) - 1; das Feld muss aufsteigend sortiert sein. */
+    /** Index of the key or -(insertion point) - 1; the array must be sorted ascending. */
     fun binarySearch(a: LongArray, key: Long): Int = binarySearch(a, 0, a.size, key)
 
     fun binarySearch(a: LongArray, fromIndex: Int, toIndex: Int, key: Long): Int {
@@ -92,7 +92,7 @@ object Arrays {
 
     fun binarySearch(a: DoubleArray, key: Double): Int = binarySearch(a, 0, a.size, key)
 
-    /** Wie Java: NaN gilt als groesser als alles, -0.0 als kleiner als 0.0. */
+    /** Like Java: NaN counts as greater than everything, -0.0 as less than 0.0. */
     fun binarySearch(a: DoubleArray, fromIndex: Int, toIndex: Int, key: Double): Int {
         pruefe(a.size, fromIndex, toIndex)
         var lo = fromIndex
@@ -159,7 +159,7 @@ object Arrays {
     fun toString(a: DoubleArray?): String = a?.joinToString(", ", "[", "]") ?: "null"
 }
 
-/** Ersatz fuer java.util.Date: Zeitpunkt in Millisekunden seit 1970 (UTC). */
+/** Substitute for java.util.Date: point in time in milliseconds since 1970 (UTC). */
 class Date(var time: Long) : Comparable<Date> {
     constructor() : this(jsJetztMs().toLong())
 
@@ -170,7 +170,7 @@ class Date(var time: Long) : Comparable<Date> {
     override fun equals(other: Any?): Boolean = other is Date && other.time == time
     override fun hashCode(): Int = (time xor (time ushr 32)).toInt()
 
-    /** Wie Java: "Thu Oct 15 14:00:00 GMT+02:00 2026" (Zone als Versatz der Standardzone). */
+    /** Like Java: "Thu Oct 15 14:00:00 GMT+02:00 2026" (zone as the offset of the default zone). */
     override fun toString(): String {
         val z = java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault())
         val tag = z.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.US)

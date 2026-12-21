@@ -6,38 +6,38 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import app.tryfolio.engine.findAllSparsam
 
-// Britische Pflichtmeldungen "Holding(s) in Company" (TR-1 nach DTR 5): Titelerkennung, Zerlegen eines
-// Formulars in Zeilen und Lesen von Halter, Gruenden, Stichtagen und Stimmrechtsanteilen. Die Schwelle
-// nennt das Formular nicht, sie wird aus vorher und nachher abgeleitet.
+// British mandatory notifications "Holding(s) in Company" (TR-1 under DTR 5): title recognition, splitting a
+// form into lines and reading holder, reasons, reference dates and voting rights shares. The form does not name
+// the threshold; it is derived from before and after.
 object Tr1 {
 
-    // Eine Meldung in einer Liste: Zeit in ms, Titel, Quellenangabe (etwa RNS), Link zur Meldung
+    // One filing in a list: time in ms, title, source statement (e.g. RNS), link to the filing
     data class Eintrag(val zeit: Long, val titel: String, val quelle: String, val link: String)
 
-    // Anteile in Prozent; unter = Wert x, wenn statt einer Zahl "below x%" / "under x%" / "less than x%" / "<x%" steht
+    // Shares in percent; unter = value x, if instead of a number it says "below x%" / "under x%" / "less than x%" / "<x%"
     data class Stand(val aktien: Double?, val instrumente: Double?, val gesamt: Double?, val unter: Double? = null)
 
     enum class Grund { STIMMRECHTE, INSTRUMENTE, AUFTEILUNG, ANDERES }
 
-    // Abgeleitete Schwelle in ganzen Prozent; steigend = erreicht oder ueberschritten, sonst unterschritten
+    // Derived threshold in whole percent; steigend = reached or exceeded, otherwise fallen below
     data class Schwelle(val prozent: Int, val steigend: Boolean)
 
     data class Meldung(
-        val halter: String,          // Abschnitt 3, Name; leer, wenn nicht lesbar
-        val sitz: String,            // Abschnitt 3, Ort und Land mit ", " verbunden; leer moeglich
-        val gruende: Set<Grund>,     // Abschnitt 2
-        val hinweis: String,         // Abschnitt 2: "Comments" oder Text hinter "Other (please specify):"; sonst leer
-        val stichtag: Long?,         // Abschnitt 5 als ms (12:00 UTC des Tages)
-        val gemeldet: Long?,         // Abschnitt 6 als ms (12:00 UTC)
+        val halter: String,          // Section 3, name; empty if not readable
+        val sitz: String,            // Section 3, city and country joined with ", "; may be empty
+        val gruende: Set<Grund>,     // Section 2
+        val hinweis: String,         // Section 2: "Comments" or text after "Other (please specify):"; otherwise empty
+        val stichtag: Long?,         // Section 5 as ms (12:00 UTC of the day)
+        val gemeldet: Long?,         // Section 6 as ms (12:00 UTC)
         val nachher: Stand,
-        val vorher: Stand?,          // null, wenn alle Werte fehlen
-        val stimmrechte: Long?,      // Abschnitt 7, Total number of voting rights held in issuer
-        val nichtUk: Boolean,        // Abschnitt 1: Non-UK-Emittent
+        val vorher: Stand?,          // null if all values are missing
+        val stimmrechte: Long?,      // Section 7, Total number of voting rights held in issuer
+        val nichtUk: Boolean,        // Section 1: non-UK issuer
     ) {
         val schwelle: Schwelle? get() = schwelle(vorher, nachher, nichtUk)
     }
 
-    // Titel einer Stimmrechtsmeldung; Meldungen zu Stimmrechtszahlen und Fuehrungskraeften fallen heraus
+    // Title of a voting rights filing; filings about voting rights totals and managers are excluded
     fun istStimmrechte(titel: String): Boolean {
         val t = titel.lowercase()
         if (t.contains("total voting rights") || t.contains("director")) return false
@@ -47,11 +47,11 @@ object Tr1 {
             t.contains("notification of significant")
     }
 
-    // Einzelmeldung als Zeilen: Inhalt des template mit shadowrootmode, sonst body, sonst alles. Ausserhalb
-    // von Tabellen beendet jedes schliessende p die Zeile (auch leer), br, div, li und h1 bis h6 nur mit
-    // Text. In Tabellen wird jede tr zu einer Zeile aus allen Zellen, auch leeren; ganz leere Zeilen
-    // entfallen. Eine Tabelle in einer Zelle gibt erst die angefangene aeussere Zeile aus, danach geht die
-    // aeussere Zeile mit einer neuen Zelle weiter.
+    // Single filing as lines: content of the template with shadowrootmode, otherwise body, otherwise everything. Outside
+    // tables every closing p ends the line (even if empty), br, div, li and h1 to h6 only with
+    // text. In tables each tr becomes one line of all cells, empty ones too; completely empty lines
+    // are dropped. A table inside a cell first outputs the outer line begun so far, after which the
+    // outer line continues with a new cell.
     fun zeilen(html: String): List<List<String>> {
         val koerper = TEMPLATE.find(html)?.groupValues?.get(1)
             ?: BODY.find(html)?.groupValues?.get(1)
@@ -62,7 +62,7 @@ object Tr1 {
             .replace(Regex("(?i)<![^>]*>"), " ")
             .replace(Regex("(?i)<img\\b[^>]*>"), " ")
 
-        // Leerraum vor Komma, Semikolon und schliessender Klammer stammt aus Tag-Grenzen und faellt weg
+        // Whitespace before comma, semicolon and closing parenthesis comes from tag boundaries and is dropped
         fun reinigen(roh: String): String =
             InsiderQuellen.entitaeten(roh).replace('\u00A0', ' ').replace(Regex("\\s+"), " ")
                 .replace(Regex(" (?=[,;)])"), "").trim()
@@ -135,7 +135,7 @@ object Tr1 {
         return aus
     }
 
-    // Ein Formular lesen; null, wenn weder Halter noch Gesamtanteil lesbar waren oder etwas schiefging
+    // Read a form; null if neither holder nor total share could be read or something went wrong
     fun lesen(html: String): Meldung? = runCatching {
         val z = zeilen(html)
         val halterName = halter(z)
@@ -166,7 +166,7 @@ object Tr1 {
             nichtUk(z))
     }.getOrNull()
 
-    // Erste Zahl im Text als Prozent; below und aehnliche Texte sowie Werte ausserhalb 0 bis 100 sind keine Zahl
+    // First number in the text as percent; below and similar texts and values outside 0 to 100 are not a number
     fun prozent(text: String): Double? {
         val t = text.lowercase()
         if (t.contains("below") || t.contains("under") || t.contains("less than") || t.contains("<")) return null
@@ -175,7 +175,7 @@ object Tr1 {
         return if (wert in 0.0..100.0) wert else null
     }
 
-    // Zahl hinter below, under, less than oder "<"; sonst null
+    // Number after below, under, less than or "<"; otherwise null
     fun unterWert(text: String): Double? {
         val t = text.lowercase()
         if (!(t.contains("below") || t.contains("under") || t.contains("less than") || t.contains("<"))) return null
@@ -184,14 +184,14 @@ object Tr1 {
         return if (wert in 0.0..100.0) wert else null
     }
 
-    // Erste Zahl im Text als Stimmrechtsanzahl; Tausenderkommas und Nachkommastellen fallen weg
+    // First number in the text as number of voting rights; thousands commas and decimal places are dropped
     fun anzahl(text: String): Long? {
         val m = ZAHL.find(text) ?: return null
         val w = m.value.replace(",", "")
         return if (w.contains('.')) w.toDoubleOrNull()?.roundToLong() else w.toLongOrNull()
     }
 
-    // Datum als ms um 12:00 UTC; englische Monatsnamen (vor und nach dem Tag), Zahl- und ISO-Schreibweise
+    // Date as ms at 12:00 UTC; English month names (before and after the day), numeric and ISO notation
     fun tag(text: String): Long? {
         fun datum(tagWert: Int?, monat: Int?, jahr: Int?): Long? {
             if (tagWert == null || monat == null || jahr == null) return null
@@ -214,11 +214,11 @@ object Tr1 {
         return null
     }
 
-    // Meldestufen: UK jede volle Prozentschwelle ab 3, Nicht-UK nur 5, 10, 15, 20, 25, 30, 50 und 75
+    // Notification levels: UK every full percent threshold from 3, non-UK only 5, 10, 15, 20, 25, 30, 50 and 75
     fun schwellen(nichtUk: Boolean): List<Int> =
         if (nichtUk) listOf(5, 10, 15, 20, 25, 30, 50, 75) else (3..100).toList()
 
-    // Schwelle aus vorher und nachher ableiten; eine unten-Angabe zaehlt als Unterschreiten
+    // Derive the threshold from before and after; a "below" statement counts as falling below
     fun schwelle(vorher: Stand?, nachher: Stand, nichtUk: Boolean): Schwelle? {
         if (nachher.unter != null) return Schwelle(nachher.unter.roundToInt(), false)
         val stufen = schwellen(nichtUk)
@@ -249,7 +249,7 @@ object Tr1 {
         return null
     }
 
-    // Eine Tabellenebene beim Zerlegen
+    // One table level while splitting
     private class Rahmen {
         val zellen = ArrayList<String>()
         var zelle: StringBuilder? = null
@@ -267,31 +267,31 @@ object Tr1 {
     private val DATUM_ZAHLEN = Regex("(\\d{1,2})[./](\\d{1,2})[./](\\d{4})")
     private val MONATE = mapOf("jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "may" to 5, "jun" to 6, "jul" to 7, "aug" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12)
 
-    // Bezeichner, hinter denen in der naechsten Zeile kein Wert folgt
+    // Labels after which no value follows in the next line
     private val BEKANNT = listOf("name", "city", "country", "full name", "isin", "issuer name", "uk or non-uk", "comments")
 
-    // Zahl mit Punkt als Dezimalzeichen; ein einzelnes Komma zaehlt als Dezimalzeichen, mehrere als Trenner
+    // Number with a point as decimal mark; a single comma counts as decimal mark, several as separators
     private fun zahl(wert: String): Double? = when {
         wert.contains('.') -> wert.replace(",", "").toDoubleOrNull()
         wert.count { it == ',' } == 1 -> wert.replace(',', '.').toDoubleOrNull()
         else -> wert.replace(",", "").toDoubleOrNull()
     }
 
-    // Auf vier Nachkommastellen runden, damit Rundungsreste den Vergleich nicht stoeren
+    // Round to four decimal places so that rounding residues do not disturb the comparison
     private fun runden(wert: Double): Double = round(wert * 10_000.0) / 10_000.0
 
-    // Erste nicht leere Zelle einer Zeile als Index
+    // First non-empty cell of a line as index
     private fun ersteZelle(zeile: List<String>): Int = zeile.indexOfFirst { it.isNotBlank() }
 
-    // Erste nicht leere Zelle einer Zeile, klein und ohne Mehrfach-Leerraum
+    // First non-empty cell of a line, lower case and without repeated whitespace
     private fun bezeichnung(zeile: List<String>): String =
         zeile.firstOrNull { it.isNotBlank() }?.lowercase()?.replace(Regex("\\s+"), " ")?.trim() ?: ""
 
-    // Nummer eines Abschnittskopfs, sonst null
+    // Number of a section header, otherwise null
     private fun kopfNummer(zeile: List<String>): Int? =
         KOPF.find(bezeichnung(zeile))?.groupValues?.get(1)?.toIntOrNull()
 
-    // Bereich eines Abschnitts: Kopf bis vor den naechsten Kopf mit hoeherer Nummer
+    // Range of a section: header up to before the next header with a higher number
     private fun abschnittBereich(z: List<List<String>>, nr: Int): IntRange? {
         val anfang = z.indices.firstOrNull { kopfNummer(z[it]) == nr } ?: return null
         var ende = z.size
@@ -305,8 +305,8 @@ object Tr1 {
         return anfang until ende
     }
 
-    // Wert zu einer Bezeichnung: Teil hinter dem Doppelpunkt, erste nicht leere Folge-Zelle oder die
-    // naechste Zeile, wenn beide einzellig sind und die Folge-Zeile kein Kopf und keine Bezeichnung ist
+    // Value for a label: part after the colon, first non-empty following cell or the
+    // next line, if both are single-cell and the following line is neither a header nor a label
     private fun wert(z: List<List<String>>, i: Int, k: Int): String {
         val zelle = z[i].getOrNull(k).orEmpty()
         val doppelpunkt = zelle.indexOf(':')
@@ -327,7 +327,7 @@ object Tr1 {
         return ""
     }
 
-    // Abschnitt 3: Name des Meldepflichtigen, ersatzweise der Kopf selbst
+    // Section 3: name of the notifying person, alternatively the header itself
     private fun halter(z: List<List<String>>): String {
         val bereich = abschnittBereich(z, 3) ?: return ""
         for (i in bereich.first + 1..bereich.last) {
@@ -340,7 +340,7 @@ object Tr1 {
             wert(z, bereich.first, maxOf(0, ersteZelle(z[bereich.first]))) else ""
     }
 
-    // Abschnitt 3: Ort und Land, verbunden mit ", "
+    // Section 3: city and country, joined with ", "
     private fun sitz(z: List<List<String>>): String {
         val bereich = abschnittBereich(z, 3) ?: return ""
         var ort = ""
@@ -358,8 +358,8 @@ object Tr1 {
         return listOf(ort, land).filter { it.isNotEmpty() }.joinToString(", ")
     }
 
-    // Abschnitt 2: Ankreuzzeilen mit X zaehlen, sonst alle einzelligen Zeilen bis zur Comments-Zeile; eine
-    // Ankreuztabelle ohne X ergibt keine Gruende. Zuordnung je Semikolon-Stueck
+    // Section 2: tick-box lines with X count, otherwise all single-cell lines up to the Comments line; a
+    // tick-box table without X yields no reasons. Assignment per semicolon piece
     private fun gruende(z: List<List<String>>): Set<Grund> {
         val bereich = abschnittBereich(z, 2) ?: return emptySet()
         val bisKommentar = (bereich.first + 1..bereich.last).map { z[it] }.takeWhile { !bezeichnung(it).startsWith("comments") }
@@ -384,7 +384,7 @@ object Tr1 {
         return aus
     }
 
-    // Abschnitt 2: Wert der Comments-Zeile oder Text hinter "Other (please specify):"
+    // Section 2: value of the Comments line or text after "Other (please specify):"
     private fun hinweis(z: List<List<String>>): String {
         val bereich = abschnittBereich(z, 2) ?: return ""
         for (i in bereich.first + 1..bereich.last) {
@@ -402,15 +402,15 @@ object Tr1 {
         return ""
     }
 
-    // Datum hinter dem Kopf eines Abschnitts (5 = Stichtag, 6 = Meldetag)
+    // Date after the header of a section (5 = reference date, 6 = notification date)
     private fun abschnittsDatum(z: List<List<String>>, nr: Int): Long? {
         val i = z.indices.firstOrNull { kopfNummer(z[it]) == nr } ?: return null
         val k = ersteZelle(z[i])
         return if (k >= 0) tag(wert(z, i, k)) else null
     }
 
-    // Abschnitt 7: eine Lage (nachher oder vorher) mit Stimmrechtsanzahl; Spalten ueber die Kopfzeile mit
-    // "attached to shares" hoechstens drei Zeilen davor, sonst nach Position
+    // Section 7: one position (after or before) with number of voting rights; columns via the header line with
+    // "attached to shares" at most three lines before it, otherwise by position
     private fun position(z: List<List<String>>, i: Int): Pair<Stand, Long?> {
         val zeile = z[i]
         val b = ersteZelle(zeile)
@@ -446,7 +446,7 @@ object Tr1 {
                 if (werte.size >= 4 || z[j].size != 1) break
                 val text = z[j][0]
                 val b = bezeichnung(z[j])
-                // Ein Abschnittskopf oder die naechste Lage beendet die Werte; Platzhalter wie N/A gelten als leer
+                // A section header or the next position ends the values; placeholders such as N/A count as empty
                 if (kopfNummer(z[j]) != null || b.startsWith("resulting situation") || b.startsWith("position of previous")) break
                 if (PLATZHALTER.matches(b)) { werte.add(""); continue }
                 if (text.isNotEmpty() && text.none { it.isDigit() }) break
@@ -466,7 +466,7 @@ object Tr1 {
         return Pair(Stand(aktien, instrumente, gesamt, unter), stimmen)
     }
 
-    // Abschnitt 1: Nicht-UK-Emittent ueber den Wert der UK-Zeile oder ein angekreuztes Feld
+    // Section 1: non-UK issuer via the value of the UK line or a ticked box
     private fun nichtUk(z: List<List<String>>): Boolean {
         val bereich = abschnittBereich(z, 1) ?: return false
         for (i in bereich) {

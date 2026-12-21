@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 09.12.2026 (0.88): Vorher-Nachher-Zeilen in der Uebersicht des Orderblatts. Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht die Schluessel beider Sprachen.
+// Texts of 09.12.2026 (0.88): before-and-after lines in the overview of the order sheet. One key per text,
+// placeholders {0}, {1}; the test compares the keys of both languages.
 internal object OrderVorschau0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {

@@ -4,17 +4,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.text.Normalizer
 
-// Profilbilder fuer Copytrading, alle mitgeliefert (die App ruft keine Bilder von GitHub ab). Kongressmitglieder: amtliche,
-// gemeinfreie Portraets des U.S. Government Publishing Office unter assets/copytrading/kongress/<Bioguide-Kennung>.jpg,
-// die tools/copytrading/kongress_bilder.py beim Bauen holt. Investoren und Regierung: freie Bilder von Wikimedia Commons
-// mit Urheber und Lizenz, verkleinert unter assets/copytrading/bilder. Sonst bleiben die Initialen.
+// Profile pictures for copytrading, all shipped with the app (the app fetches no images from GitHub). Members of Congress: official,
+// public-domain portraits of the U.S. Government Publishing Office under assets/copytrading/kongress/<Bioguide-Kennung>.jpg,
+// which tools/copytrading/kongress_bilder.py fetches at build time. Investors and government: free images from Wikimedia Commons
+// with author and license, downscaled under assets/copytrading/bilder. Otherwise the initials remain.
 @Serializable
 data class Personenbilder(
     val stand: String = "",
     val kongressFoto: String = "",
-    // „CA11|pelosi“ und „CA|pelosi“ -> Bioguide-Kennung.
+    // „CA11|pelosi“ and „CA|pelosi“ -> Bioguide ID.
     val haus: Map<String, String> = emptyMap(),
-    // „sanders|bernard“ und „sanders“ (wenn eindeutig) -> Bioguide-Kennung.
+    // „sanders|bernard“ and „sanders“ (if unambiguous) -> Bioguide ID.
     val senat: Map<String, String> = emptyMap(),
     val personen: Map<String, Foto> = emptyMap(),
 ) {
@@ -26,40 +26,40 @@ data class Personenbilder(
         val quelle: String = "",
         val seite: String = "",
         val datei: String = "",
-        // Mitgelieferte Fassung unter assets, leer bei Kongressfotos.
+        // Shipped version under assets, empty for Congress photos.
         val lokal: String = "",
-        // Logo der Firma statt eines Fotos; quelle ist die Domain.
+        // Company logo instead of a photo; quelle is the domain.
         val logo: Boolean = false,
-        // Zweite Adresse, wenn die erste nicht laedt.
+        // Second address if the first does not load.
         val ersatz: String = "",
     ) {
-        // Adresse fuer die Anzeige: asset: und Pfad fuer mitgelieferte Bilder, sonst die Internetadresse.
+        // Address for display: asset: and path for shipped images, otherwise the internet address.
         val adresse: String get() = if (lokal.isNotBlank()) "asset:$lokal" else url
 
-        // Amtliches Kongressportraet (gemeinfrei, ohne Urheberangabe je Bild).
+        // Official Congress portrait (public domain, without author credit per image).
         val kongress: Boolean get() = autor.isEmpty() && lizenz.isEmpty()
     }
 
-    // Mitgeliefertes Portraet; ein Mitglied ohne Datei (neu seit dem Bauen) zeigt die Initialen.
+    // Shipped portrait; a member without a file (new since the build) shows the initials.
     private fun kongress(id: String) = kongressFoto.takeIf { it.contains("{id}") }?.let {
         Foto(lokal = it.replace("{id}", id))
     }
 
-    // Abgeordnete nach Nachname und Wahlkreis („CA11“; ohne Nummer nur der Bundesstaat).
+    // Representatives by surname and district („CA11“; without a number only the state).
     fun haus(nachname: String, wahlkreis: String, vorname: String = ""): Foto? = hausId(nachname, wahlkreis, vorname)?.let { kongress(it) }
 
-    // Bioguide-Kennung eines Abgeordneten (auch fuer Personeninfo, seit 5.92).
+    // Bioguide ID of a representative (also for Personeninfo, since 5.92).
     fun hausId(nachname: String, wahlkreis: String, vorname: String = ""): String? {
         val st = wahlkreis.take(2).uppercase()
         val n = norm(ohneZusatz(nachname))
         if (st.length < 2 || n.isEmpty()) return null
         val d = wahlkreis.drop(2).toIntOrNull()
-        // Doppelnamen: „Delaney, April McClain“ steht in der Liste als „McClain Delaney“
+        // Double names: „Delaney, April McClain“ is in the list as „McClain Delaney“
         val namen = listOf(n, norm(vorname.trim().substringAfterLast(' ') + nachname), norm(ohneZusatz(nachname).substringAfterLast(' '))).filter { it.isNotEmpty() }.distinct()
         return namen.firstNotNullOfOrNull { k -> d?.let { haus["$st${it.toString().padStart(2, '0')}|$k"] } ?: haus["$st|$k"] }
     }
 
-    // Senatoren nach Nachname und Vorname (Rufname oder erster Vorname), sonst nach eindeutigem Nachnamen.
+    // Senators by surname and first name (nickname or first name), otherwise by unique surname.
     fun senator(nachname: String, vorname: String): Foto? = senatorId(nachname, vorname)?.let { kongress(it) }
 
     fun senatorId(nachname: String, vorname: String): String? {
@@ -71,7 +71,7 @@ data class Personenbilder(
 
     fun person(id: String): Foto? = personen[id]?.takeIf { it.url.isNotBlank() || it.lokal.isNotBlank() }
 
-    // Amtliches Foto zu einer Bioguide-Kennung, auch fuer Ehemalige (5.96).
+    // Official photo for a Bioguide ID, also for former members (5.96).
     fun fotoVon(id: String): Foto? = kongress(id)
 
     companion object {
@@ -79,14 +79,14 @@ data class Personenbilder(
 
         fun lesen(text: String): Personenbilder? = runCatching { json.decodeFromString<Personenbilder>(text) }.getOrNull()
 
-        // Die Meldungen schreiben „McConnell, Jr.“ oder „Justice, II“, die Liste der Mitglieder nur den Namen.
-        // [Rollen] Muster einmal bauen: die Zeilen der Listen rufen es mehrfach je Zeile, auch beim schnellen Rollen
+        // The filings write „McConnell, Jr.“ or „Justice, II“, the members list only the name.
+        // [Rollen] Build the pattern once: the rows of the lists call it several times per row, also during fast scrolling
         private val ZUSATZ = Regex(",?\\s+(Jr\\.?|Sr\\.?|II|III|IV|V)\\s*$", RegexOption.IGNORE_CASE)
 
         fun ohneZusatz(nachname: String): String =
             nachname.trim().replace(ZUSATZ, "").trim()
 
-        // Nur Kleinbuchstaben a bis z, ohne Akzente (wie beim Erzeugen der Datei).
+        // Only lowercase letters a to z, without accents (as when generating the file).
         fun norm(s: String): String =
             Normalizer.normalize(s, Normalizer.Form.NFKD).lowercase().filter { it in 'a'..'z' }
     }

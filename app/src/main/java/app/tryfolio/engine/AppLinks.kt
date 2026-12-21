@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
-// Welche Links die App selbst zeigt (0.68): Webseiten ja; Dateien, Downloads, Anmeldung,
-// Bezahlung und Stores oeffnen extern.
+// Which links the app shows itself (0.68): web pages yes; files, downloads, login,
+// payment and stores open externally.
 object AppLinkRegel {
     private val dateiEndungen = listOf(
         ".pdf", ".zip", ".apk", ".aab", ".csv", ".xlsx", ".xls", ".ods", ".json", ".xml", ".txt",
@@ -16,7 +16,7 @@ object AppLinkRegel {
         "accounts", "settings", "oauth", "auth", "apikey", "api-key", "app-passwords",
     )
 
-    // Pfad ohne Protokoll und Rechner, ohne Query und Anker, klein
+    // Path without protocol and host, without query and anchor, lower case
     private fun pfad(adresse: String): String {
         val ohneProtokoll = adresse.substringAfter("://")
         val i = ohneProtokoll.indexOf('/')

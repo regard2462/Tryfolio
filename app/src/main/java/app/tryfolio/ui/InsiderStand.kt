@@ -14,7 +14,7 @@ import app.tryfolio.market.Politik
 
 private val LADEZEILE_ABSTAND = 20.dp
 
-// Kurze Zeile, solange die erste Ladung der Insider-Meldungen laeuft.
+// Short line while the first load of the insider filings is running.
 @Composable
 internal fun InsiderLadezeile() {
     Text(
@@ -23,8 +23,8 @@ internal fun InsiderLadezeile() {
     )
 }
 
-// Stand einer Momentaufnahme von Meldungen auf dem Geraet: "Daten bis TT.MM.JJJJ" und, wenn die App den Zeitraum seit dem
-// Stand nicht nachholen konnte, die Luecke dazwischen. Ohne lesbaren Stand nichts. laedt = true setzt "Wird geladen ..." davor.
+// State of a snapshot of filings on the device: "Daten bis TT.MM.JJJJ" (Data until DD.MM.YYYY) and, if the app could not catch up
+// the period since that date, the gap in between. Without a readable date nothing. laedt = true puts "Wird geladen ..." (Loading ...) in front.
 @Composable
 internal fun InsiderStand(stand: String, luecke: Luecke.Spanne?, laedt: Boolean = false) {
     val a = remember(stand, luecke) { Luecke.anzeige(stand, luecke) }

@@ -1,15 +1,15 @@
-# Verlauf des Praesidenten aus allen gemeldeten Geschaeften, vorab gerechnet (seit 3.8).
+# History of the President from all reported transactions, precomputed (since 3.8).
 #
-# 1. Ergaenzt regierung.json: Zeilen der Einzelmeldungen ohne Kuerzel bekommen das zugeordnete Kuerzel, die Geschaefte
-#    der Jahresmeldung (Teil 7) kommen als eigene Meldung dazu (Verkauf als Teilverkauf, die Jahresmeldung unterscheidet
-#    nicht).
-# 2. Rechnet den zeitgewichteten Verlauf wie Portfolioverlauf.kongress in der App, mit den Kursen aller Werte, und
-#    schreibt praesident.json: Index je Handelstag bis zum Stichtag, Marken, Bestand am Stichtag (Anteile), Anteil der
-#    Anleihen (Teil 6 Ende 2025 plus Anleihegeschaefte danach), Zahlen fuer den Hinweis.
-# Kurse: Tagesschlusskurse im Format von yahoo_holen.py (Ordner hist/, je Kuerzel eine Datei), mehrere Ordner moeglich.
+# 1. Supplements regierung.json: rows of the periodic reports without ticker get the assigned ticker, the transactions
+#    of the annual report (Part 7) are added as a separate report (sale as partial sale, the annual report does not
+#    distinguish).
+# 2. Computes the time-weighted history like Portfolioverlauf.kongress in the app, with the prices of all securities, and
+#    writes praesident.json: index per trading day up to the reference date, markers, holdings on the reference date (shares), share of
+#    bonds (Part 6 end of 2025 plus bond transactions after that), numbers for the note.
+# Prices: daily closing prices in the format of yahoo_holen.py (folder hist/, one file per ticker), several folders possible.
 #
-# Aufruf: python -I verlauf.py <regierung.json> <jahresmeldung.json> <zuordnung.json> <ziel-regierung.json> <ziel-praesident.json> <kursordner>...
-#   zuordnung.json: {Name: {"k": Kuerzel oder null, "art": "aktie"|"etf"|"anleihe"}} aus kuerzel.py, suchen.py und Hand
+# Invocation: python -I verlauf.py <regierung.json> <jahresmeldung.json> <zuordnung.json> <ziel-regierung.json> <ziel-praesident.json> <kursordner>...
+#   zuordnung.json: {Name: {"k": ticker or null, "art": "aktie"|"etf"|"anleihe"}} from kuerzel.py, suchen.py and manual work
 
 import bisect
 import collections
@@ -26,7 +26,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 TAG = 86400000
 JM_DATEI = "https://extapps2.oge.gov/201/Presiden.nsf/PAS+Index/69AEAA9D7455ACD585258E27002DDEE1/$FILE/Donald-J-Trump-2026-278ANNUAL.pdf"
 KOMMUNAL = re.compile(r"\b(ST|CNTY|CITY|SCH|DIST|AUTH|REV|OBLIG|G O|GO|MUN|PUB|HSG|TWP|BORO|VLG|PORT|TRAN|UTIL|WTR|SWR)\b")
-# wie in kuerzel.py: Anleihen, Vorzugsaktien, Einlagen, Geldmarkt (fuer die Bestaende in Teil 6)
+# as in kuerzel.py: bonds, preferred stocks, deposits, money market (for the holdings in Part 6)
 ANLEIHE = re.compile(r"(\d+\.?\d*\s*%|\bDUE\b|\bREV\b|\bBDS?\b|\bNTS?\b|\bNOTES?\b|\bPFD\b|\bPERP\b|\bDEP\b|\bCD\b|\bMUNI|"
                      r"\bOBLIG|\bG\.?O\.?\b|\bSCH(OOL)?\s+DIST|\bAUTH\b|\bCNTY\b|\bTAXABLE\b|\bB/E\b|\bSER\s+[A-Z0-9]+\b|"
                      r"\bMONEY MARKET\b|\bTREAS|\bT-BILL|\bCERT\b|\bDEB\b|\bFRN\b|\d{1,2}/\d{1,2}/\d{2,4})", re.I)
@@ -41,12 +41,12 @@ def gueltig(k):
     return k if k and not k.startswith("-") and any(c.isalpha() for c in k) else None
 
 
-# Kuerzel, die seit der Meldung gewechselt haben (Yahoo fuehrt die Kurse unter dem neuen), siehe umbenannt.json
+# Tickers that have changed since the report (Yahoo keeps the prices under the new one), see umbenannt.json
 UMBENANNT = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "umbenannt.json"), encoding="utf-8"))
 
 
 def yahoo(k):
-    """Kuerzel der Meldungen wie CopyRouten.symbol: BRK.B und BF/B werden zu BRK-B und BF-B; umbenannte zum neuen."""
+    """Ticker of the reports as CopyRouten.symbol: BRK.B and BF/B become BRK-B and BF-B; renamed ones to the new one."""
     s = re.sub(r"^([A-Z0-9]+)[./]([A-KM-Z])$", r"\1-\2", k.strip())
     return UMBENANNT.get(s, s)
 
@@ -61,7 +61,7 @@ jm = lesen(JM)
 zu = lesen(ZUORDNUNG)
 trump = next(p for p in reg["personen"] if p["id"] == "trump")
 
-# ---------------------------------------------------------------- 1. regierung.json ergaenzen
+# ---------------------------------------------------------------- 1. supplement regierung.json
 gefuellt = 0
 for m in trump["meldungen"]:
     for g in m["geschaefte"]:
@@ -90,8 +90,8 @@ reg["stand"] = datetime.date.today().isoformat()
 json.dump(reg, open(ZIEL_REG, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 print("Einzelmeldungen: Kuerzel ergaenzt bei", gefuellt, "Zeilen | Jahresmeldung:", len(neu), "Geschaefte angehaengt")
 
-# ---------------------------------------------------------------- 2. Verlauf
-alle = []          # (tag, kuerzel, kauf, betrag, ganz, option, quelle)
+# ---------------------------------------------------------------- 2. History
+alle = []          # (day, ticker, buy, amount, full, option, source)
 anleihen = ohne_kuerzel = sonstige = 0
 anleihe_netto_2026 = 0.0
 for m in trump["meldungen"]:
@@ -114,10 +114,10 @@ for m in trump["meldungen"]:
         if t not in ("ST", "OP", "EF", "OT") or not g.get("d") or mitte <= 0:
             sonstige += 1
             continue
-        # Verkaeufe immer nach Betrag: Die Konten (acht Depots) stehen in den Einzelmeldungen nicht, ein „ganzer“
-        # Verkauf betrifft nur eines davon; den ganzen Bestand des Werts zu streichen, liess den Aktienwert abstuerzen
-        # Schluessel zum Zusammenfassen: Einzelmeldungen wiederholen Zeilen in berichtigten Fassungen (wie in der App);
-        # in der Jahresmeldung sind gleiche Zeilen echte Geschaefte in verschiedenen Depots und bleiben getrennt
+        # Sales always by amount: the accounts (eight accounts) are not stated in the periodic reports, a „full“
+        # sale concerns only one of them; deleting the whole holding of the security made the stock value crash
+        # Key for merging: periodic reports repeat rows in corrected versions (as in the app);
+        # in the annual report, identical rows are real transactions in different accounts and stay separate
         schluessel = ("jahresmeldung", nr) if jahr else (tag_von(g["d"]), yahoo(k), g["a"] == "K", mitte, t == "OP")
         alle.append((tag_von(g["d"]), yahoo(k), g["a"] == "K", mitte, False, t == "OP", g["n"], schluessel))
 
@@ -166,7 +166,7 @@ def kurs_am(s, d, ceiling=False):
 mit_kurs = [h for h in handel if h[1] in karten and kurs_am(h[1], h[0], ceiling=True) is not None]
 ohne_kurs = len(handel) - len(mit_kurs)
 ohne_kurs_werte = collections.Counter(h[1] for h in handel if h[1] not in karten)
-# gleicher Tag: Kaeufe vor Verkaeufen (ein am selben Tag gekaufter Wert kann verkauft werden)
+# same day: buys before sales (a security bought the same day can be sold)
 mit_kurs.sort(key=lambda h: (h[0], 0 if h[2] else 1))
 stichtag = max(h[0] for h in mit_kurs)
 erster = next(i for i, h in enumerate(mit_kurs) if h[2])
@@ -211,7 +211,7 @@ summe = wert()
 bestand = sorted(((k, n * letzter.get(k, 0.0) / summe) for k, n in stueck.items() if n > 1e-9 and letzter.get(k)), key=lambda x: -x[1])
 bestand = [(k, round(g, 6)) for k, g in bestand if g >= 1e-6]
 
-# Marken: je Tag und Richtung die sechs groessten Werte
+# Markers: per day and direction the six largest values
 gruppen = collections.defaultdict(list)
 for h in mit_kurs:
     gruppen[(h[0], h[2])].append(h)
@@ -222,7 +222,7 @@ for (d, kauf), l in sorted(gruppen.items()):
         je[h[1]] += h[3]
     marken.append({"t": d, "kauf": kauf, "n": len(l), "w": [{"k": k, "g": round(b)} for k, b in je.most_common(6)]})
 
-# Anleihen am Stichtag: Teil 6 (Ende 2025) plus Anleihegeschaefte 2026 aus den Einzelmeldungen
+# Bonds on the reference date: Part 6 (end of 2025) plus bond transactions 2026 from the periodic reports
 anleihe_2025 = 0.0
 for z in jm["teil6"]:
     if (ANLEIHE.search(z["n"]) or zu.get(z["n"], {}).get("art") == "anleihe") and z.get("von") is not None and z["von"] > 0:

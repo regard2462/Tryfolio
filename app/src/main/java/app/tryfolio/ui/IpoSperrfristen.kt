@@ -22,10 +22,10 @@ import app.tryfolio.engine.IpoSperrfristen
 import app.tryfolio.i18n.S
 import app.tryfolio.market.IpoKalender
 
-// Reiter „Sperrfristen“ der Boersengaenge (0.78): zurueckliegende Boersengaenge, deren Sperrfrist laut Prospekt in den
-// naechsten 90 Tagen endet, das naechste Ende zuerst. Je Zeile Firma, „in x Tagen“ als Marke, Kuerzel und der
-// gesperrte Anteil, soweit der Prospekt ihn nennt; rechts das Enddatum, darunter die Laenge der Frist. Ein Tipp
-// oeffnet das Blatt des Boersengangs. Die Erklaerung steht hinter dem Info-Symbol.
+// „Sperrfristen“ (lock-up periods) tab of the IPOs (0.78): past IPOs whose lock-up period ends within the
+// next 90 days according to the prospectus, the nearest end first. Per row company, „in x Tagen“ (in x days) as a badge, ticker and the
+// locked share, as far as the prospectus names it; on the right the end date, below it the length of the period. A tap
+// opens the IPO's sheet. The explanation is behind the info icon.
 @Composable
 internal fun IpoSperrfristSeite(
     liste: LazyListState, eintraege: List<IpoSperrfristen.Eintrag>?, geladen: Boolean, mitKontakt: Boolean, ohneFrist: List<String> = emptyList(),
@@ -43,7 +43,7 @@ internal fun IpoSperrfristSeite(
             e.isEmpty() -> item(key = "leer") { EmptyHint(ipoText("sperr.leer", voraus)) }
             else -> itemsIndexed(e, key = { _, it -> IpoSperrfristen.schluessel(it.angebot) }, contentType = { _, _ -> "sperrfrist" }) { zi, x -> MitTrenner(zi > 0) { IpoSperrfristZeile(x) { onAngebot(x.angebot) } } }
         }
-        // Grosse Boersengaenge ohne feste Frist im Prospekt fehlen sonst ohne Hinweis in der Liste
+        // Large IPOs without a fixed period in the prospectus would otherwise be missing from the list without a note
         if (mitKontakt && geladen && ohneFrist.isNotEmpty()) item(key = "ohne-frist", contentType = "hinweis") {
             Text(
                 app.tryfolio.i18n.Runde7eTexte.t("sperr.ohneFrist", ohneFrist.joinToString(", ").trimEnd('.')),
@@ -60,7 +60,7 @@ internal fun IpoSperrfristSeite(
 private fun IpoSperrfristZeile(x: IpoSperrfristen.Eintrag, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val a = x.angebot
-    // Die naechsten zwei Wochen fallen auf
+    // The next two weeks stand out
     val farbe = if (x.inTagen <= 14) LocalSignal.current.warn else Kategorie.farbe(0)
     val anteil = x.anteil?.let { ipoText(if (x.nachAngebot) "sperr.nach" else "sperr.vor", Fmt.pct(it, 0)) }
     Row(

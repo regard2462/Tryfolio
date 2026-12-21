@@ -9,7 +9,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Fassung 0.78: Tabelle der groessten Rueckgaenge, Aufwaerts- und Abwaertsanteil, Omega, Gewinn zu Schmerz.
+// Version 0.78: table of the largest drawdowns, upside and downside capture, omega, gain to pain.
 class Fassung078RenditeprofilTest {
 
     private fun t(d: String) = LocalDate.parse(d).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -22,7 +22,7 @@ class Fassung078RenditeprofilTest {
         )
         val r = Renditeprofil.rueckgaenge(reihe)
         assertEquals(2, r.size)
-        // Tiefster zuerst: 110 auf 88, erholt am 1. Maerz
+        // Deepest first: 110 to 88, recovered on 1 March
         assertEquals(t("2024-01-10"), r[0].beginn)
         assertEquals(t("2024-01-20"), r[0].tief)
         assertEquals(t("2024-03-01"), r[0].erholung)
@@ -30,7 +30,7 @@ class Fassung078RenditeprofilTest {
         assertEquals(10L, r[0].tageBisTief)
         assertEquals(41L, r[0].tageBisErholung)
         assertEquals(51L, r[0].tageGesamt(reihe.last().first))
-        // Laufender Rueckgang ohne Erholung
+        // Ongoing drawdown without recovery
         assertEquals(t("2024-03-11"), r[1].beginn)
         assertEquals(t("2024-03-31"), r[1].tief)
         assertNull(r[1].erholung)
@@ -43,7 +43,7 @@ class Fassung078RenditeprofilTest {
         val flach = listOf(t("2024-01-01") to 100.0, t("2024-01-02") to 99.5, t("2024-01-03") to 101.0)
         assertTrue(Renditeprofil.rueckgaenge(flach).isEmpty())
         assertTrue(Renditeprofil.rueckgaenge(listOf(t("2024-01-01") to 100.0)).isEmpty())
-        // Sieben Rueckgaenge wachsender Tiefe, nur die fuenf tiefsten bleiben
+        // Seven drawdowns of increasing depth, only the five deepest remain
         val viele = ArrayList<Pair<Long, Double>>()
         var tag = t("2024-01-01")
         var hoch = 100.0
@@ -70,7 +70,7 @@ class Fassung078RenditeprofilTest {
         assertEquals(0.1, p[0].first, 1e-9); assertEquals(0.1, p[0].second, 1e-9)
         assertEquals(0.1, p[1].first, 1e-9); assertEquals(-0.1, p[1].second, 1e-9)
         assertEquals(-0.1, p[2].first, 1e-9); assertEquals(0.1, p[2].second, 1e-9)
-        // Ohne Vergleichskurs vor dem Beginn fehlt der Abschnitt
+        // Without a comparison price before the start the section is missing
         val spaet = listOf(t("2024-02-10") to 50.0, t("2024-02-29") to 55.0, t("2024-03-08") to 66.0)
         assertEquals(1, Renditeprofil.monatsPaare(depot, spaet, ZoneOffset.UTC).size)
         assertTrue(Renditeprofil.monatsPaare(depot, emptyList(), ZoneOffset.UTC).isEmpty())
@@ -78,13 +78,13 @@ class Fassung078RenditeprofilTest {
 
     @Test
     fun anteileOmegaSchmerz() {
-        // Depot macht die Haelfte jeder Indexbewegung mit
+        // The portfolio takes half of every index move
         val paare = listOf(0.02 to 0.04, 0.01 to 0.02, 0.03 to 0.06, -0.01 to -0.02, -0.02 to -0.04, -0.005 to -0.01)
         val a = Renditeprofil.anteile(paare)
         assertEquals(3, a.monateAuf); assertEquals(3, a.monateAb)
         assertEquals(0.5, a.aufwaerts!!, 0.01)
         assertEquals(0.5, a.abwaerts!!, 0.01)
-        // Zu wenige fallende Monate
+        // Too few falling months
         assertNull(Renditeprofil.anteile(paare.take(4)).abwaerts)
         val r = paare.map { it.first }
         assertEquals(0.06 / 0.035, Renditeprofil.omega(r)!!, 1e-9)

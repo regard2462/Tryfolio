@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-# Baut netz/zulieferer.json: Firmen, die in ihrem Jahresbericht (10-K, 20-F, 40-F) einen Grosskunden mit Namen nennen, samt
-# Anteil am Umsatz, Berichtsjahr und Einreichung. Die App liest die Datei rueckwaerts: fuer Firma X erscheinen alle Zulieferer,
-# die X als Kunden melden (Kante "liefert", Guete B, Link auf die Einreichung).
+# Builds netz/zulieferer.json: companies that name a major customer in their annual report (10-K, 20-F, 40-F), along with
+# share of revenue, reporting year and filing. The app reads the file backwards: for company X all suppliers appear
+# that report X as a customer (edge "liefert", quality B, link to the filing).
 #
-# Quelle: Financial Statement and Notes Data Sets der SEC (XBRL-Zahlen samt Dimensionen aus den Anhangsangaben, gemeinfrei):
-#   https://www.sec.gov/data-research/sec-markets-data/financial-statement-notes-data-sets   (Dateien JJJJ_MM_notes.zip, je Monat)
-#   https://www.sec.gov/files/company_tickers.json                                           (Kuerzel je CIK)
-# Aufruf (die Rohdaten liegen ausserhalb des Repos; zwoelf aufeinanderfolgende Monate decken jeden Jahresbericht ab):
-#   python tools/daten/zulieferer.py bauen --notes=<Ordner mit den Monats-Zips> --kuerzel=<company_tickers.json> [--stand=JJJJ-MM-TT]
-#   python tools/daten/zulieferer.py zeigen --notes=<Ordner> --kuerzel=<Datei>        Bericht, nichts schreiben
-#   python tools/daten/zulieferer.py ergaenzen                                         Kuerzel ohne Eintrag in company_tickers.json
-#       (Firmen, die inzwischen ausgebucht oder fusioniert sind) aus dem Deckblatt (R1.htm) ihrer Einreichung holen, in
-#       tools/daten/zulieferer_kuerzel.json ablegen und leere Kuerzel in netz/zulieferer.json fuellen. "bauen" liest diese Datei mit.
-#       Abrufe: Browser-Kennung mit Zufallskontakt, mindestens 2 s Pause, Abbruch bei 403/429.
-# Danach: python tools/daten/manifest.py bauen --signieren
+# Source: Financial Statement and Notes Data Sets of the SEC (XBRL figures including dimensions from the notes, public domain):
+#   https://www.sec.gov/data-research/sec-markets-data/financial-statement-notes-data-sets   (files JJJJ_MM_notes.zip, per month)
+#   https://www.sec.gov/files/company_tickers.json                                           (ticker per CIK)
+# Invocation (the raw data lies outside the repo; twelve consecutive months cover every annual report):
+#   python tools/daten/zulieferer.py bauen --notes=<folder with the monthly zips> --kuerzel=<company_tickers.json> [--stand=JJJJ-MM-TT]
+#   python tools/daten/zulieferer.py zeigen --notes=<Ordner> --kuerzel=<Datei>        report, write nothing
+#   python tools/daten/zulieferer.py ergaenzen                                         fetch tickers without an entry in company_tickers.json
+#       (companies that have since been delisted or merged) from the cover page (R1.htm) of their filing, store them in
+#       tools/daten/zulieferer_kuerzel.json and fill empty tickers in netz/zulieferer.json. "bauen" reads this file too.
+#       Fetches: browser user agent with random contact, at least 2 s pause, abort on 403/429.
+# Then: python tools/daten/manifest.py bauen --signieren
 #
-# Regeln (nichts wird geschaetzt):
-#  - Nur Jahreswerte (qtrs = 4) aus 10-K, 20-F und 40-F ohne Berichtigungen, Konzernwerte ohne Beteiligungsangabe (coreg leer).
-#  - Kunde: Mitglied der Dimension MajorCustomers. Anteil entweder als ausgewiesener Prozentwert (ConcentrationRiskPercentage*,
-#    Bezug Umsatz, Art Kundenkonzentration, nur die Achsen MajorCustomers, ConcentrationRiskByBenchmark, ConcentrationRiskByType)
-#    oder als Umsatz mit dem Kunden geteilt durch den Gesamtumsatz derselben Einreichung, desselben Stichtags und derselben Kennzahl
-#    (Kundenmitglied als einzige Dimension). Der ausgewiesene Wert hat Vorrang. Anteile unter 1 % oder ueber 100 % zaehlen nicht.
-#  - Namenlose Kunden (Kunde A, Distributor 2, Government, Segmente wie "Industrial") fallen weg; die App gleicht die uebrigen
-#    Namen streng mit Firmen des Netzes ab und laesst Mehrdeutiges weg.
-#  - Je Zulieferer und Kunde zaehlt der juengste Stichtag (nicht aelter als drei Jahre).
+# Rules (nothing is estimated):
+#  - Only annual values (qtrs = 4) from 10-K, 20-F and 40-F without amendments, group values without co-registrant (coreg empty).
+#  - Customer: member of the dimension MajorCustomers. Share either as a reported percentage (ConcentrationRiskPercentage*,
+#    reference revenue, type customer concentration, only the axes MajorCustomers, ConcentrationRiskByBenchmark, ConcentrationRiskByType)
+#    or as revenue with the customer divided by total revenue of the same filing, the same reference date and the same metric
+#    (customer member as the only dimension). The reported value has priority. Shares below 1 % or above 100 % do not count.
+#  - Unnamed customers (Kunde A, Distributor 2, Government, segments such as "Industrial") are dropped; the app matches the remaining
+#    names strictly against companies of the network and leaves out ambiguous ones.
+#  - Per supplier and customer the latest reference date counts (not older than three years).
 
 import datetime
 import json
@@ -86,7 +86,7 @@ def brauchbar(name):
         return False
     if re.fullmatch(r"[A-Za-z]\d*", name.replace(" ", "")):
         return False
-    # Zahlenkolonnen (Objekt- und Standortnummern), Sammelnennungen mehrerer Kunden und Zusaetze in der Bezeichnung
+    # Columns of numbers (object and location numbers), collective mentions of several customers and suffixes in the label
     if re.search(r"\d{2,}", name) or len(name.split()) > 6 or re.search(r"(?i)formerly|affiliatesof|and other", name):
         return False
     return True

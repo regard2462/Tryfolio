@@ -3,11 +3,11 @@ package app.tryfolio.engine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Gespeicherter Stand der Rangliste (seit 5.92): Die Rechnung braucht Kurse von ueber tausend Aktien und dauert; die
-// Seite zeigt deshalb sofort den zuletzt gerechneten Stand und rechnet nur im Hintergrund neu, wenn er veraltet ist.
+// Stored state of the ranking (since 5.92): the calculation needs prices of over a thousand stocks and takes a while; the
+// page therefore shows the last computed state immediately and recalculates only in the background when it is outdated.
 object RanglisteSpeicher {
 
-    // Nach so vielen Stunden rechnet die Seite neu.
+    // After this many hours the page recalculates.
     const val STUNDEN = 6
 
     @Serializable
@@ -22,7 +22,7 @@ object RanglisteSpeicher {
     fun schreiben(am: Long, raenge: List<KongressAuswertung.Rang>): String =
         json.encodeToString(Datei.serializer(), Datei(3, am, raenge.map { Zeile(it.person, it.name, it.gruppe.toString(), it.kaeufe, it.vorsprung, it.quote, it.volumen, it.verzug ?: -1, it.spaet ?: -1.0, it.geschaefte90, it.volumen90) }))
 
-    // Zeitpunkt der Rechnung und Raenge; null bei fremdem Format oder kaputter Datei.
+    // Time of the calculation and ranks; null for a foreign format or a broken file.
     fun lesen(text: String): Pair<Long, List<KongressAuswertung.Rang>>? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
         if (d.format != 3) return null

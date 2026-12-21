@@ -47,8 +47,8 @@ import app.tryfolio.ui.umbruch.Text
 import kotlin.math.abs
 import kotlinx.coroutines.sync.withPermit
 
-// Ansicht einer Watchlist (0.88): Menue fuer Kennzahl und Layout, Karten statt Zeilen und der Griff zum Ziehen in der eigenen
-// Reihenfolge. Die Zeilen selbst und die Sortierung stehen in Sheets.kt.
+// View of a watchlist (0.88): menu for metric and layout, cards instead of rows and the handle for dragging in one's own
+// order. The rows themselves and the sorting are in Sheets.kt.
 
 private fun t(key: String, vararg w: String) = AlarmRadar0812Texte.t(key, *w)
 
@@ -85,7 +85,7 @@ internal fun WatchAnsichtMenue(state: AppState, liste: Int, aktuell: WatchAnsich
     }
 }
 
-// Griff am rechten Rand einer Zeile in der eigenen Reihenfolge: zwei Striche, ziehen verschiebt die Zeile
+// Handle at the right edge of a row in one's own order: two strokes, dragging moves the row
 @Composable
 internal fun ZiehGriff(onStart: () -> Unit, onZug: (Float) -> Unit, onEnde: () -> Unit) {
     val start by rememberUpdatedState(onStart)
@@ -110,7 +110,7 @@ internal fun ZiehGriff(onStart: () -> Unit, onZug: (Float) -> Unit, onEnde: () -
     }
 }
 
-// Werte einer Liste als Karten, zwei nebeneinander: Logo und Name oben, Kurs und Veraenderung darunter
+// Securities of a list as cards, two side by side: logo and name at the top, price and change below
 internal fun LazyListScope.kartenZeilen(
     state: AppState,
     entries: List<Pair<String, Quote?>>,
@@ -120,8 +120,8 @@ internal fun LazyListScope.kartenZeilen(
     onOpen: (String) -> Unit,
 ) {
     items(entries.chunked(2), key = { "karte-" + it.first().first }, contentType = { "karten" }) { paar ->
-        // Alle Karten gleich hoch, ohne Intrinsics (die Logos tragen ein SubcomposeLayout, Intrinsics stuerzten ab): feste Mindesthoehe
-        // aus den gemessenen Zeilen. Der Name hat Platz fuer zwei Zeilen, die Zeile unten steht immer da (leer als Platzhalter).
+        // All cards the same height, without intrinsics (the logos carry a SubcomposeLayout, intrinsics crashed): fixed minimum height
+        // from the measured lines. The name has room for two lines, the line at the bottom is always there (empty as a placeholder).
         val messer = androidx.compose.ui.text.rememberTextMeasurer()
         val dichte = androidx.compose.ui.platform.LocalDensity.current
         val typo = MaterialTheme.typography
@@ -132,7 +132,7 @@ internal fun LazyListScope.kartenZeilen(
                 24.dp + maxOf(namenHoehe, 28.dp) + 8.dp + zeile(typo.bodyMedium) + zeile(typo.titleSmall) + zeile(typo.bodySmall) * (if (kennzahl == WatchAnsicht.Kennzahl.BOERSENWERT) 2 else 1)
             }
         }
-        // Ein Name, der in drei Zeilen umbricht (etwa ein langer ETF-Name), macht die Karten dieses Paars um eine Zeile hoeher; sonst bliebe fuer den Mini-Verlauf kein Platz
+        // A name that wraps into three lines (such as a long ETF name) makes the cards of this pair one line taller; otherwise there would be no room for the mini history
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val namenPx = with(dichte) { ((maxWidth - 50.dp) / 2 - 62.dp).roundToPx().coerceAtLeast(1) }
         val namenZeilen = paar.maxOf { (symbol, q) ->
@@ -163,7 +163,7 @@ internal fun LazyListScope.kartenZeilen(
                         style = MaterialTheme.typography.titleSmall,
                     ) else Text("–", style = MaterialTheme.typography.titleSmall)
                     val unten = listOfNotNull(boersenwert, marke).joinToString("  ")
-                    // Unten ueber die volle Innenbreite: der Mini-Verlauf in der Flaeche, die Kurs und Veraenderung freilassen
+                    // At the bottom across the full inner width: the mini history in the area that price and change leave free
                     if (unten.isNotEmpty()) Text(unten, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (q != null) KachelVerlauf(state, symbol, q.prevClose, Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) else Spacer(Modifier.weight(1f))
                 }
@@ -174,15 +174,15 @@ internal fun LazyListScope.kartenZeilen(
     }
 }
 
-// Mindesthoehe, ab der der Mini-Verlauf gezeichnet wird (steht Boersenwert oder Marke darunter, bleibt weniger Platz); sonst bleibt die Stelle leer
+// Minimum height from which the mini history is drawn (if market value or brand is below it, less space remains); otherwise the spot stays empty
 private val VERLAUF_MIN_HOEHE = 10.dp
 
-// Gleichzeitige Abrufe der Mini-Verlaeufe einer Liste: wenige auf einmal, der Rest wartet (Scrollen bleibt ruhig, kein Abrufsturm)
+// Concurrent fetches of the mini histories of a list: a few at a time, the rest waits (scrolling stays calm, no fetch storm)
 private val verlaufAbrufe = kotlinx.coroutines.sync.Semaphore(3)
 
-// Mini-Tagesverlauf einer Kachel: Kurslinie in Richtungsfarbe, gepunktete Linie auf Hoehe des Vortagesschlusses, Punkt am letzten Kurs.
-// Daten aus dem Speicher der Tagesreihe (Intraday, sonst letzter Handelstag); nur sichtbare Kacheln laden, veraltete Staende werden
-// einmal erneuert. Ohne Daten bleibt die Stelle leer.
+// Mini day history of a tile: price line in direction color, dotted line at the level of the previous close, dot at the last price.
+// Data from the storage of the day series (intraday, otherwise last trading day); only visible tiles load, outdated states are
+// renewed once. Without data the spot stays empty.
 @androidx.compose.runtime.Composable
 private fun KachelVerlauf(state: AppState, symbol: String, vortag: Double, modifier: Modifier) {
     val serie by androidx.compose.runtime.produceState<app.tryfolio.data.Series?>(null, symbol) {

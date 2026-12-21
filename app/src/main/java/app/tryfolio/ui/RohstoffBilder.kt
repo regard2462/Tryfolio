@@ -10,9 +10,9 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.RohstoffSymbol.Art
 
-// Gezeichnete Symbole der Rohstoffe (0.89), selbst gezeichnet im 24-dp-Raster: Linien 2 dp mit runden Enden, Flaechen nur als
-// Akzent, gleiche Bildflaeche (2 bis 22). Die Farbe kommt vom Aufrufer (tint), sie sind schwarz nur als Platzhalter.
-// Welches Kuerzel welche Art hat, steht in engine/RohstoffSymbol.kt.
+// Drawn symbols of the commodities (0.89), self-drawn in a 24 dp grid: lines 2 dp with round ends, areas only as
+// accent, same image area (2 to 22). The color comes from the caller (tint), they are black only as a placeholder.
+// Which ticker has which kind is in engine/RohstoffSymbol.kt.
 internal object RohstoffBilder {
 
     private val Schwarz = SolidColor(Color.Black)
@@ -28,7 +28,7 @@ internal object RohstoffBilder {
         addPath(addPathNodes(d), stroke = Schwarz, strokeLineWidth = breite, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
     }
 
-    // Bild der Art. Barrenarten (ohne Kupfer) tragen ihr Elementkuerzel als Text darueber (InstrumentAvatar, RohstoffSymbol.element).
+    // Image of the kind. Bar kinds (without copper) carry their element symbol as text above (InstrumentAvatar, RohstoffSymbol.element).
     fun bild(art: Art): ImageVector = when (art) {
         Art.GOLD, Art.SILBER, Art.PLATIN, Art.PALLADIUM, Art.ALUMINIUM -> Barren
         Art.KUPFER -> Kupferkachel
@@ -55,7 +55,7 @@ internal object RohstoffBilder {
         Art.INDEXTERMIN -> Kursverlauf
     }
 
-    // Barren mit abgesetzter Oberseite. Der Unterbau ist gross genug fuer das Elementkuerzel.
+    // Bar with a set-off top. The base is large enough for the element symbol.
     val Barren: ImageVector by lazy {
         symbol("Barren") {
             flaeche("M2.5,20.5L4.6,9.5H19.4L21.5,20.5Z")
@@ -63,7 +63,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Warnzeichen fuer Strahlung: drei Sektoren und Kern
+    // Radiation warning sign: three sectors and core
     val Strahlung: ImageVector by lazy {
         symbol("Strahlung") {
             flaeche("M17,3.34A10,10 0 0 0 7,3.34L9.8,8.19A4.4,4.4 0 0 1 14.2,8.19Z")
@@ -73,20 +73,20 @@ internal object RohstoffBilder {
         }
     }
 
-    // Oelfass: stehendes Stahlfass als Silhouette, streng spiegelsymmetrisch zur Mitte (x = 12, y = 12), alles auf ganzem oder halbem Raster.
-    // 15 x 20 Einheiten: oben und unten ein schmaler Falzrand, der je Seite 0,5 uebersteht, dazwischen drei gleich hohe Felder (je 5),
-    // getrennt durch zwei gleich dicke Rippen (je 1) als Aussparungen. Nur der kleine Spund (2 x 1) oben bei x = 14 bis 16 ist ausserhalb der Mitte.
+    // Oil barrel: standing steel drum as a silhouette, strictly mirror-symmetric about the center (x = 12, y = 12), everything on a whole or half grid.
+    // 15 x 20 units: at top and bottom a narrow rim protruding 0.5 on each side, in between three fields of equal height (5 each),
+    // separated by two ribs of equal thickness (1 each) as cutouts. Only the small bung (2 x 1) at the top at x = 14 to 16 is off center.
     val Fass: ImageVector by lazy {
         symbol("Fass") {
             flaeche("M5.5,2H18.5A1,1 0 0 1 19.5,3V3.5H19V8.5H5V3.5H4.5V3A1,1 0 0 1 5.5,2Z")
             flaeche("M5,9.5H19V14.5H5Z")
-            // Spund: kleines Rechteck auf dem oberen Rand bei 70 % der Breite, einzige Ausnahme von der Symmetrie
+            // Bung: small rectangle on the top rim at 70 % of the width, the only exception to the symmetry
             flaeche("M14,1H16V2H14Z")
             flaeche("M5,15.5H19V20.5H19.5V21A1,1 0 0 1 18.5,22H5.5A1,1 0 0 1 4.5,21V20.5H5Z")
         }
     }
 
-    // Kupfer: quadratische Elementkachel mit Rahmen, kleiner Ordnungszahl 29 oben links und grossem Cu, alles als Pfade
+    // Copper: square element tile with frame, small atomic number 29 top left and large Cu, all as paths
     val Kupferkachel: ImageVector by lazy {
         symbol("Kupferkachel") {
             linie("M3.8,3.8H20.2V20.2H3.8Z", 1.6f)
@@ -96,7 +96,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Heizoel: Haus mit Tropfen
+    // Heating oil: house with a drop
     val Heizhaus: ImageVector by lazy {
         symbol("Heizhaus") {
             linie("M2.8,11L12,3.2L21.2,11")
@@ -105,7 +105,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Benzin: Zapfsaeule mit Schlauch
+    // Gasoline: fuel pump with hose
     val Zapfsaeule: ImageVector by lazy {
         symbol("Zapfsaeule") {
             linie("M4.5,21V5A2,2 0 0 1 6.5,3H12.5A2,2 0 0 1 14.5,5V21")
@@ -115,7 +115,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Erdgas: Flamme mit kleiner Innenflamme (Aussparung)
+    // Natural gas: flame with a small inner flame (cutout)
     val Flamme: ImageVector by lazy {
         symbol("Flamme") {
             flaeche(
@@ -126,7 +126,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Weizen: Aehre mit drei Kornpaaren
+    // Wheat: ear with three pairs of kernels
     val Aehre: ImageVector by lazy {
         symbol("Aehre") {
             linie("M12,22V8")
@@ -138,7 +138,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Hafer: feine Rispe, vier Aeste mit schlanken, haengenden Koernern
+    // Oats: fine panicle, four branches with slender, hanging kernels
     val Rispe: ImageVector by lazy {
         symbol("Rispe") {
             linie("M12,22V7.6", 1.6f)
@@ -152,7 +152,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Mais: Kolben mit Kornreihen und zwei Huellblaettern
+    // Corn: cob with kernel rows and two husk leaves
     val Kolben: ImageVector by lazy {
         symbol("Kolben") {
             linie("M12,2.5C15.6,2.5 16.6,8 16.6,12C16.6,16 15,18.4 12,18.4C9,18.4 7.4,16 7.4,12C7.4,8 8.4,2.5 12,2.5Z")
@@ -162,7 +162,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Sojabohnen: Schote mit drei Bohnen
+    // Soybeans: pod with three beans
     val Schote: ImageVector by lazy {
         symbol("Schote") {
             linie("M3.6,17.2C3.6,9.4 10.6,3.2 20.4,3.8C20.8,13.6 14.4,20.6 6.4,20.4C4.8,20.4 3.6,19 3.6,17.2Z")
@@ -172,7 +172,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Sojaoel: Tropfen mit Lichtkante
+    // Soybean oil: drop with a light edge
     val Tropfen: ImageVector by lazy {
         symbol("Tropfen") {
             linie("M12,3C12,3 5.5,10.2 5.5,14.8A6.5,6.5 0 0 0 18.5,14.8C18.5,10.2 12,3 12,3Z")
@@ -180,7 +180,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Reis: Schale mit drei Koernern
+    // Rice: bowl with three grains
     val Reisschale: ImageVector by lazy {
         symbol("Reisschale") {
             linie("M3,12.5H21C21,17.5 17,21 12,21C7,21 3,17.5 3,12.5Z")
@@ -188,7 +188,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Kaffee: Bohne mit Mittelnaht, 35 Grad gedreht
+    // Coffee: bean with center seam, rotated 35 degrees
     val Bohne: ImageVector by lazy {
         symbol("Bohne") {
             addGroup(rotate = 35f, pivotX = 12f, pivotY = 12f)
@@ -198,7 +198,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Kakao: schraeg liegende Schote, oval mit Spitze, Mittellinie und Rippen
+    // Cocoa: pod lying at an angle, oval with tip, center line and ribs
     val Kakaofrucht: ImageVector by lazy {
         symbol("Kakaofrucht") {
             addGroup(rotate = 35f, pivotX = 12f, pivotY = 12f, scaleX = 0.92f, scaleY = 0.92f)
@@ -209,7 +209,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Zucker: Wuerfel
+    // Sugar: cube
     val Zuckerwuerfel: ImageVector by lazy {
         symbol("Zuckerwuerfel") {
             linie("M12,2.8L20.4,7.5V16.5L12,21.2L3.6,16.5V7.5Z")
@@ -217,7 +217,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Baumwolle: aufgesprungene Kapsel, drei Flocken auf dem Kelch
+    // Cotton: burst boll, three tufts on the calyx
     val Baumwollkapsel: ImageVector by lazy {
         symbol("Baumwollkapsel") {
             flaeche("M8.2,6.4A4.2,4.2 0 1 0 8.2,14.8A4.2,4.2 0 1 0 8.2,6.4Z")
@@ -228,7 +228,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Orange: Frucht mit Blatt und Lichtkante
+    // Orange: fruit with leaf and light edge
     val Orange: ImageVector by lazy {
         symbol("Orange") {
             linie("M12,6.2A7.8,7.8 0 1 0 12,21.8A7.8,7.8 0 1 0 12,6.2Z")
@@ -238,7 +238,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Rind: Kopf von vorn mit Hoernern und Ohren
+    // Cattle: head from the front with horns and ears
     val Rinderkopf: ImageVector by lazy {
         symbol("Rinderkopf") {
             linie("M8,6.4H16C17.4,6.4 18,8.4 17.4,11.4L16,18.4C15.6,20.4 14,21.6 12,21.6C10,21.6 8.4,20.4 8,18.4L6.6,11.4C6,8.4 6.6,6.4 8,6.4Z")
@@ -250,7 +250,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Schwein: runder Kopf mit Ohren und Ruessel
+    // Pig: round head with ears and snout
     val Schweinekopf: ImageVector by lazy {
         symbol("Schweinekopf") {
             linie("M12,5.2A8,8 0 1 0 12,21.2A8,8 0 1 0 12,5.2Z")
@@ -263,7 +263,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Rohstoffkorb: Korb mit Henkel
+    // Commodity basket: basket with handle
     val Korb: ImageVector by lazy {
         symbol("Korb") {
             linie("M3,10.5H21L19,20.5H5Z")
@@ -272,7 +272,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Bergbau: Spitzhacke
+    // Mining: pickaxe
     val Spitzhacke: ImageVector by lazy {
         symbol("SpitzhackeRohstoff") {
             addGroup(rotate = 45f, pivotX = 12f, pivotY = 12f, scaleX = 0.92f, scaleY = 0.92f)
@@ -282,7 +282,7 @@ internal object RohstoffBilder {
         }
     }
 
-    // Terminkontrakte auf Indizes: Kurslinie mit Achsen
+    // Index futures: price line with axes
     val Kursverlauf: ImageVector by lazy {
         symbol("Kursverlauf") {
             linie("M3.6,3.4V20.4H21")

@@ -12,12 +12,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Warnzeichen aus den Formularen der SEC [0.88]: NT 10-K und NT 10-Q, Form 15 und 25, Shelf (S-3), 424B5, Item 3.02, S-8, weitere
-// 8-K-Items (1.05, 2.05, 5.03), Reverse Split, Schriftwechsel (CORRESP, UPLOAD) und PX14A6G, dazu der Bear-Punkt zur Verwaesserung.
-// Die Listen sind echte Auszuege von data.sec.gov/submissions (Apple, Super Micro Computer, Mullen Automotive und Bollinger Innovations
-// unter derselben CIK, Dragonfly Energy, LogicMark), auf die Spalten und Zeilen gekuerzt, die der Parser liest (abgerufen 07.12.2026).
-// Ausnahme: Abschnitt "synthetisch" (Form 15 ohne Uebernahme, Form 25 mit und ohne Notierungsmeldung) und die Texte der Meldungen zum
-// Reverse Split, weil die Dokumente bei www.sec.gov mit der schlichten Kennung nicht abrufbar waren (403, nichts umgangen).
+// Warning signs from the SEC forms [0.88]: NT 10-K and NT 10-Q, Form 15 and 25, shelf (S-3), 424B5, Item 3.02, S-8, further
+// 8-K items (1.05, 2.05, 5.03), reverse split, correspondence (CORRESP, UPLOAD) and PX14A6G, plus the bear point on dilution.
+// The lists are real excerpts from data.sec.gov/submissions (Apple, Super Micro Computer, Mullen Automotive and Bollinger Innovations
+// under the same CIK, Dragonfly Energy, LogicMark), shortened to the columns and rows the parser reads (fetched 07.12.2026).
+// Exception: section "synthetisch" (synthetic; Form 15 without takeover, Form 25 with and without listing filing) and the texts of the filings on
+// the reverse split, because the documents at www.sec.gov could not be fetched with the plain user agent (403, nothing circumvented).
 class Fassung088SecFormenTest {
 
     private val apple = """{"name":"Apple Inc.","filings":{"recent":{"accessionNumber":["0001354457-26-001062","0000320193-26-000026","0000320193-26-000020","0000320193-26-000013","0000320193-26-000006","0001096906-26-000136","0001354457-25-001138","0000320193-25-000079","0001140361-25-036313","0001140361-25-036310","0000320193-25-000073","0001354457-25-000451","0000320193-25-000057","0001096906-25-000152","0000320193-25-000008","0001096906-25-000100","0001140361-24-044880","0000320193-24-000123","0001140361-24-038403","0000320193-24-000081"],"filingDate":["2026-11-09","2026-11-03","2026-07-31","2026-05-01","2026-01-30","2026-01-22","2025-11-14","2025-10-31","2025-09-26","2025-09-26","2025-08-01","2025-05-22","2025-05-02","2025-02-13","2025-01-31","2025-01-29","2024-11-01","2024-11-01","2024-08-23","2024-08-02"],"form":["25-NSE","10-K","10-Q","10-Q","10-Q","PX14A6G","25-NSE","10-K","S-8","S-8","10-Q","25-NSE","10-Q","PX14A6G","10-Q","PX14A6G","S-3ASR","10-K","8-K","10-Q"],"items":["","","","","","","","","","","","","","","","","","","5.03,9.01",""],"primaryDocument":["xslF25X02/primary_doc.xml","aapl-20260926.htm","aapl-20260627.htm","aapl-20260328.htm","aapl-20251227.htm","nlpc_px14a6g.htm","xslF25X02/primary_doc.xml","aapl-20250927.htm","ef20049219_s8.htm","ef20049213_s8.htm","aapl-20250628.htm","xslF25X02/primary_doc.xml","aapl-20250329.htm","bowy_px14a6g.htm","aapl-20241228.htm","nlpc_px14a6g.htm","ny20033611x4_s3asr.htm","aapl-20240928.htm","ny20033611x2_8k.htm","aapl-20240629.htm"]}}}"""
@@ -27,7 +27,7 @@ class Fassung088SecFormenTest {
     private val dragon = """{"name":"Dragonfly Energy Holdings Corp.","filings":{"recent":{"accessionNumber":["0001493152-26-053516","0001493152-26-051865","0001493152-26-048247","0001493152-26-046260","0001493152-26-045583","0001493152-26-039715","0001493152-26-037994","0001493152-26-035543","0001493152-26-027716","0001493152-26-023103","0001493152-26-013635","0001493152-26-009146","0001493152-26-004480","0001493152-25-028282","0001493152-25-024088","0001493152-25-023502","0001493152-25-020907","0001493152-25-018691","0001493152-25-018315","0001493152-25-018224","0001493152-25-017098","0001493152-25-017002","0001493152-25-011982","0001641172-25-021577","0001641172-25-021358","0001641172-25-020360","0001641172-25-017928","0001641172-25-015095","0000000000-22-012841","0001104659-22-118546","0000000000-22-011798","0001104659-22-107212","0001354457-22-000562","0001104659-22-106961","0001104659-22-106365","0001104659-22-105104","0001104659-22-104209","0001104659-22-104081","0001104659-22-103152","0001104659-22-101259","0001104659-22-100311","0001104659-22-100026","0000000000-22-010030","0001104659-22-099734","0001104659-22-099334","0000000000-22-009836","0001104659-22-098612","0001104659-22-097910","0001104659-22-096918","0001104659-22-096694","0000000000-22-009243","0001104659-22-092218","0001410578-22-002579","0001104659-22-089575","0001104659-22-089572","0001104659-22-089140","0001104659-22-088679","0001104659-22-087385","0001104659-22-087039","0001104659-22-086794","0001104659-22-086782","0000000000-22-008171","0001104659-22-085195","0001104659-22-085086"],"filingDate":["2026-11-20","2026-11-13","2026-10-23","2026-10-08","2026-10-02","2026-08-21","2026-08-14","2026-07-31","2026-06-08","2026-05-14","2026-03-30","2026-03-06","2026-01-30","2025-12-18","2025-11-18","2025-11-14","2025-11-05","2025-10-20","2025-10-16","2025-10-16","2025-10-06","2025-10-06","2025-08-14","2025-07-30","2025-07-29","2025-07-21","2025-07-07","2025-06-13","2022-11-29","2022-11-14","2022-10-28","2022-10-11","2022-10-07","2022-10-07","2022-10-05","2022-10-03","2022-09-29","2022-09-29","2022-09-27","2022-09-20","2022-09-15","2022-09-14","2022-09-14","2022-09-13","2022-09-13","2022-09-09","2022-09-09","2022-09-06","2022-09-01","2022-08-31","2022-08-26","2022-08-17","2022-08-15","2022-08-12","2022-08-11","2022-08-11","2022-08-10","2022-08-08","2022-08-08","2022-08-08","2022-08-05","2022-08-03","2022-08-02","2022-08-02"],"form":["S-3","10-Q","8-K","8-K","8-K","8-K","10-Q","8-K","8-K","10-Q","10-K","S-8","424B5","8-K","S-8","10-Q","8-K","8-K","424B5","424B5","424B5","424B5","10-Q","424B5","424B5","8-K","8-K","8-K","UPLOAD","10-Q","UPLOAD","8-K","25-NSE","425","425","425","425","425","425","425","CORRESP","CORRESP","UPLOAD","CORRESP","425","UPLOAD","425","425","425","CORRESP","UPLOAD","425","10-Q","425","CORRESP","425","425","425","425","425","8-K","UPLOAD","425","425"],"items":["","","3.01","3.03,5.03,9.01","1.01,2.03,3.03,9.01","3.01","","1.01,2.03,3.02,7.01,9.01","5.03,9.01","","","","","3.03,5.03,9.01","","","1.01,3.02,5.03,9.01","1.01,3.02,9.01","","","","","","","","1.01,3.02,7.01,9.01","3.01","3.01","","","","1.01,2.01,3.02,3.03,4.01,5.01,5.02,5.03,5.05,5.06,9.01","","","","","","","","","","","","","","","","","","","","","","","","","","","","","1.01,5.03,5.07,9.01","","",""],"primaryDocument":["forms-3.htm","form10-q.htm","form8-k.htm","form8-k.htm","form8-k.htm","form8-k.htm","form10-q.htm","form8-k.htm","form8-k.htm","form10-q.htm","form10-k.htm","forms-8.htm","form424b5.htm","form8-k.htm","forms-8.htm","form10-q.htm","form8-k.htm","form8-k.htm","form424b5.htm","form424b5.htm","form424b5.htm","form424b5.htm","form10-q.htm","form424b5.htm","form424b5.htm","form8-k.htm","form8-k.htm","form8-k.htm","filename1.pdf","dfli-20220630x10q.htm","filename1.pdf","tm2222125d3_8k.htm","xslF25X02/primary_doc.xml","tm2227769d1_8k.htm","tm2227395d1_8k.htm","tm2227249d1_8k.htm","tm2226976d1_8k.htm","tm2226768d1_425.htm","tm2226695d1_425.htm","tm2226242d1_425.htm","filename1.htm","filename1.htm","filename1.pdf","filename1.htm","tm2225702d1_425.htm","filename1.pdf","tm2225510d1_425.htm","tm2225251d1_8k.htm","tm2224950d1_425.htm","filename1.htm","filename1.pdf","tm2223735d1_425.htm","cntq-20220630x10q.htm","tm2222927d1_8k.htm","filename1.htm","tm2223171d1_425.htm","tm2223065-2_425.htm","tm2222796d1_8k.htm","tm2222796d2_425.htm","tm2222706d1_425.htm","tm2222711d1_8k.htm","filename1.pdf","tm2222387-2_425.htm","tm2222387-1_425.htm"]}}}"""
     private val logic = """{"name":"LogicMark, Inc.","filings":{"recent":{"accessionNumber":["0001213900-26-109852","0001213900-26-109112","0001213900-26-092906","0001213900-26-091543","0001213900-26-090432","0001213900-26-089426","0001213900-26-084707"],"filingDate":["2026-10-15","2026-10-13","2026-08-24","2026-08-19","2026-08-17","2026-08-14","2026-08-03"],"form":["15-12G","8-K","DEFM14A","10-Q","NT 10-Q","SC 13E3","425"],"items":["","2.01,3.03,5.01,5.02,5.03,9.01","","","","",""],"primaryDocument":["ea0308102-1512g_logicmark.htm","ea0308260-8k_logic.htm","ea0302962-defm14a_logicmark.htm","ea0299619-10q_logic.htm","ea0302310-nt10k_logicmark.htm","ea0301878-sc13e3_logic.htm","ea0300342-8k425_logicmar.htm"]}}}"""
 
-    // Liste bis zum Stichtag, wie sie damals vorlag (spaetere Zeilen der Auszuege fallen weg)
+    // List up to the reference date, as it was available then (later rows of the excerpts are dropped)
     private fun liste(json: String, heute: LocalDate) = AchtK.meldungen(json).filter { it.eingang <= heute.toString() }
 
     private fun warn(json: String, heute: LocalDate, details: Map<String, AchtK.Detail> = emptyMap()) =
@@ -35,13 +35,13 @@ class Fassung088SecFormenTest {
 
     private fun art(w: List<AchtK.Warnzeichen>, a: Art) = w.filter { it.art == a }
 
-    // ------------------------------------------------------------ Apple: keine Warnzeichen
+    // ------------------------------------------------------------ Apple: no warning signs
 
     @Test
     fun appleHatNichtsTrotz25NseUndPx14a6g() {
         val heute = LocalDate.of(2026, 12, 7)
         val w = warn(apple, heute)
-        // 25-NSE (Anleihen) ohne Notierungsmeldung dazu: kein Warnzeichen
+        // 25-NSE (bonds) without accompanying listing filing: no warning sign
         assertTrue(w.toString(), w.isEmpty())
         assertEquals(0, AchtK.anzahl(w))
         val z = AchtK.zusatz(liste(apple, heute), heute)
@@ -52,7 +52,7 @@ class Fassung088SecFormenTest {
 
     @Test
     fun appleRoutineZaehltNichtMit() {
-        // Ende 2024: Satzungsaenderung (8-K 5.03) und S-3ASR sind da, zaehlen aber nicht mit
+        // End of 2024: amendment of the articles (8-K 5.03) and S-3ASR are there but do not count
         val heute = LocalDate.of(2025, 1, 10)
         val w = warn(apple, heute)
         assertEquals(setOf(Art.SATZUNG, Art.SHELF), w.map { it.art }.toSet())
@@ -61,7 +61,7 @@ class Fassung088SecFormenTest {
         assertTrue(art(w, Art.SHELF).single().detail!!.routine)
     }
 
-    // ------------------------------------------------------------ Super Micro: verspaetete Berichte
+    // ------------------------------------------------------------ Super Micro: late reports
 
     @Test
     fun superMicroVerspaeteteBerichte() {
@@ -69,42 +69,42 @@ class Fassung088SecFormenTest {
         val w = warn(smci, heute)
         val nt = art(w, Art.VERSPAETET)
         assertEquals(listOf("2025-02-11", "2024-11-13", "2024-08-30"), nt.map { it.tag })
-        // NT 10-Q vom 11.2.2025: der 10-Q kam am 25.2. (binnen 35 Tagen)
+        // NT 10-Q of 11.2.2025: the 10-Q came on 25.2. (within 35 days)
         assertTrue(nt[0].detail!!.nachgereicht)
         assertFalse(nt[0].detail!!.ernst)
-        // NT 10-Q vom 13.11.2024 und NT 10-K vom 30.8.2024: der Bericht kam erst am 25.2.2025
+        // NT 10-Q of 13.11.2024 and NT 10-K of 30.8.2024: the report only came on 25.2.2025
         assertFalse(nt[1].detail!!.nachgereicht)
         assertTrue(nt[1].detail!!.ernst)
         assertTrue(nt[2].detail!!.ernst)
         assertEquals("NT 10-K", nt[2].detail!!.form)
         assertTrue(AchtK.schwer(nt[2]))
         assertFalse(AchtK.schwer(nt[0]))
-        // schwer: vier Notierungsmeldungen (3.01) und zwei fehlende Berichte
+        // severe: four listing filings (3.01) and two missing reports
         assertEquals(6, AchtK.schwereAnzahl(w))
-        // Privatplatzierung (8-K 3.02) ist eine Zeile mit Zahl
+        // Private placement (8-K 3.02) is one row with number
         val p = art(w, Art.PRIVATPLATZIERUNG).single()
         assertEquals(1, p.detail!!.anzahl)
-        // Satzungsmeldung ohne gelesenen Text: Satzung, zaehlt nicht
+        // Articles filing without read text: articles, does not count
         assertEquals(1, art(w, Art.SATZUNG).size)
         assertFalse(AchtK.zaehlt(art(w, Art.SATZUNG).single()))
     }
 
     @Test
     fun ntOhneBerichtNachDerFristIstErnstUndVorDerFristNicht() {
-        // Mullen: NT 10-Q vom 16.5.2025, der 10-Q kam am 20.5.2025
+        // Mullen: NT 10-Q of 16.5.2025, the 10-Q came on 20.5.2025
         val heute = LocalDate.of(2025, 7, 10)
         val w = warn(mullen, heute)
         val nt = art(w, Art.VERSPAETET)
         assertEquals(listOf("2025-05-16", "2025-02-14", "2024-12-30"), nt.map { it.tag })
         assertTrue(nt.all { it.detail!!.nachgereicht && !it.detail!!.ernst })
-        // Kurz nach dem NT ohne Bericht: noch nicht ernst (Nachfrist laeuft)
+        // Shortly after the NT without report: not serious yet (grace period running)
         val frueh = AchtK.formWarnzeichen(liste(mullen, LocalDate.of(2025, 5, 18)).filter { it.accession != "0001437749-25-017812" }, LocalDate.of(2025, 5, 18))
         val ntFrueh = frueh.single { it.art == Art.VERSPAETET && it.tag == "2025-05-16" }
         assertFalse(ntFrueh.detail!!.nachgereicht)
         assertFalse(ntFrueh.detail!!.ernst)
     }
 
-    // ------------------------------------------------------------ Mullen: Reverse Split, Privatplatzierung, Mitarbeiteraktien
+    // ------------------------------------------------------------ Mullen: reverse split, private placement, employee shares
 
     @Test
     fun reverseSplitEntstehtAusDerGelesenenSatzungsmeldung() {
@@ -118,7 +118,7 @@ class Fassung088SecFormenTest {
         assertEquals(listOf("2025-06-02"), rs.map { it.tag })
         assertTrue(AchtK.zaehlt(rs.single()))
         assertFalse(AchtK.schwer(rs.single()))
-        // die gelesene Meldung ohne Zusammenlegung bleibt Satzungsaenderung, ungelesene auch
+        // the read filing without consolidation remains an amendment of the articles, unread ones too
         val satz = art(w, Art.SATZUNG).map { it.tag }
         assertTrue("2025-04-11" in satz && "2025-02-18" in satz)
         assertFalse("2025-06-02" in satz)
@@ -131,7 +131,7 @@ class Fassung088SecFormenTest {
         val p = art(w, Art.PRIVATPLATZIERUNG).single()
         assertEquals(14, p.detail!!.anzahl)
         assertTrue(AchtK.zaehlt(p))
-        // S-8: Routine, zaehlt nicht mit
+        // S-8: routine, does not count
         val s8 = art(w, Art.MITARBEITERAKTIEN).single()
         assertEquals("2025-06-03", s8.tag)
         assertFalse(AchtK.zaehlt(s8))
@@ -157,11 +157,11 @@ class Fassung088SecFormenTest {
         assertTrue(AchtK.zaehlt(u.single()))
     }
 
-    // ------------------------------------------------------------ Dragonfly: Shelf, 424B5, Delisting im Zusammenschluss
+    // ------------------------------------------------------------ Dragonfly: shelf, 424B5, delisting in the merger
 
     @Test
     fun ende2022DelistingDurchZusammenschlussZaehltNicht() {
-        // 25-NSE vom 7.10.2022 gehoert zum Vollzug der Fusion (8-K 2.01 und 5.01 vom 11.10.2022): kein Warnzeichen
+        // 25-NSE of 7.10.2022 belongs to the completion of the merger (8-K 2.01 and 5.01 of 11.10.2022): no warning sign
         val w = warn(dragon, LocalDate.of(2022, 12, 1))
         assertTrue(art(w, Art.ABMELDUNG).isEmpty())
     }
@@ -179,25 +179,25 @@ class Fassung088SecFormenTest {
         assertTrue(AchtK.zaehlt(ang))
         assertEquals(1, art(w, Art.PRIVATPLATZIERUNG).single().detail!!.anzahl)
         assertEquals(3, AchtK.kapitalMeldungen(w, heute))
-        // S-8 der letzten zwoelf Monate: Routine
+        // S-8 of the last twelve months: routine
         assertFalse(AchtK.zaehlt(art(w, Art.MITARBEITERAKTIEN).single()))
-        // 8-K 3.01 bleiben Delisting-Hinweise (schwer)
+        // 8-K 3.01 remain delisting indications (severe)
         assertEquals(4, art(w, Art.DELISTING).size)
     }
 
-    // ------------------------------------------------------------ LogicMark: Form 15 nach Uebernahme
+    // ------------------------------------------------------------ LogicMark: Form 15 after takeover
 
     @Test
     fun form15NachUebernahmeZaehltNicht() {
         val heute = LocalDate.of(2026, 12, 7)
         val w = warn(logic, heute)
         assertTrue(art(w, Art.ABMELDUNG).isEmpty())
-        // NT 10-Q vom 17.8.2026, der 10-Q kam am 19.8.
+        // NT 10-Q of 17.8.2026, the 10-Q came on 19.8.
         val nt = art(w, Art.VERSPAETET).single()
         assertTrue(nt.detail!!.nachgereicht)
     }
 
-    // ------------------------------------------------------------ synthetisch: Form 15 und 25
+    // ------------------------------------------------------------ synthetic: Form 15 and 25
 
     private fun synth(vararg zeilen: Triple<String, String, String>): List<AchtK.Meldung> =
         zeilen.mapIndexed { i, (tag, form, items) ->
@@ -211,7 +211,7 @@ class Fassung088SecFormenTest {
         val w = AchtK.formWarnzeichen(liste, heute)
         assertEquals(listOf(Art.ABMELDUNG), w.map { it.art })
         assertTrue(AchtK.schwer(w.single()) && AchtK.zaehlt(w.single()))
-        // Berichtet die Firma danach weiter (10-K nach mehr als 30 Tagen), betraf Form 15 nur eine Wertpapierart
+        // If the company keeps reporting afterwards (10-K after more than 30 days), Form 15 concerned only one class of security
         val weiter = synth(Triple("2026-11-01", "10-K", ""), Triple("2026-09-01", "15-12G", ""))
         assertTrue(AchtK.formWarnzeichen(weiter, heute).isEmpty())
     }
@@ -223,7 +223,7 @@ class Fassung088SecFormenTest {
         assertTrue(AchtK.formWarnzeichen(ohne, heute).isEmpty())
         val mit = synth(Triple("2026-09-01", "25-NSE", ""), Triple("2026-08-28", "8-K", "3.01,9.01"))
         assertEquals(listOf(Art.ABMELDUNG), AchtK.formWarnzeichen(mit, heute).map { it.art })
-        // 25-NSE und Form 25 binnen 45 Tagen sind ein Fall
+        // 25-NSE and Form 25 within 45 days are one case
         val doppelt = synth(Triple("2026-09-10", "25", ""), Triple("2026-09-01", "25-NSE", ""), Triple("2026-08-28", "8-K", "3.01"))
         assertEquals(1, AchtK.formWarnzeichen(doppelt, heute).size)
     }
@@ -248,7 +248,7 @@ class Fassung088SecFormenTest {
         assertTrue(AchtK.zaehlt(w.single()))
     }
 
-    // ------------------------------------------------------------ Text einer Satzungsmeldung (synthetisch)
+    // ------------------------------------------------------------ Text of an articles filing (synthetic)
 
     private fun html(vararg absaetze: String) = "<html><body>" + absaetze.joinToString("") { "<p>$it</p>" } + "</body></html>"
 
@@ -275,7 +275,7 @@ class Fassung088SecFormenTest {
         assertFalse(AchtKDetail.satzung(html("Item 5.03 Amendments to Articles of Incorporation or Bylaws; Change in Fiscal Year.", "The Company effected a 2-for-1 forward stock split.")).reverse)
     }
 
-    // ------------------------------------------------------------ Verwaesserung in der Waage
+    // ------------------------------------------------------------ Dilution in the balance
 
     private fun punkte(f: BullBear.Fakten) = BullBear.auswerten(f, emptyList(), 0L)
 
@@ -285,12 +285,12 @@ class Fassung088SecFormenTest {
         assertEquals(BullBear.Seite.BEAR, p.seite)
         assertEquals(6.2, p.werte[0], 1e-9)
         assertTrue(punkte(BullBear.Fakten(aktienPlus = 4.0)).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
-        // mit angemeldeter Kapitalmassnahme schon ab 3 %
+        // with a registered capital measure from as little as 3 %
         assertTrue(punkte(BullBear.Fakten(aktienPlus = 4.0, kapitalMeldungen = 2)).any { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
         assertTrue(punkte(BullBear.Fakten(aktienPlus = 2.9, kapitalMeldungen = 2)).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
         assertTrue(punkte(BullBear.Fakten(aktienPlus = -3.0, kapitalMeldungen = 2)).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
         assertTrue(punkte(BullBear.Fakten()).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
-        // Banken bauen Kapital auf, das gehoert dort zum Geschaeft
+        // Banks build up capital, that is part of the business there
         assertTrue(punkte(BullBear.Fakten(aktienPlus = 9.0, branche = "Financial Services", industrie = "Banks - Regional")).none { it.kennzahl == BullBear.Kennzahl.VERWAESSERUNG })
     }
 
@@ -312,12 +312,12 @@ class Fassung088SecFormenTest {
             listOf(Kapitalverwendung.Jahr("2024-12-31", aktienPct = 1.0), Kapitalverwendung.Jahr("2025-12-31", aktien = 120.0, aktienPct = 7.5)), null, null,
         )
         assertEquals(7.5, Kapitalverwendung.aktienPlus(e, LocalDate.of(2026, 6, 1))!!, 1e-9)
-        // Das Geschaeftsjahr liegt mehr als 18 Monate zurueck
+        // The fiscal year lies more than 18 months back
         assertNull(Kapitalverwendung.aktienPlus(e, LocalDate.of(2027, 8, 1)))
         assertNull(Kapitalverwendung.aktienPlus(Kapitalverwendung.Ergebnis(listOf(Kapitalverwendung.Jahr("2025-12-31", rueckkauf = 5.0)), null, null), LocalDate.of(2026, 6, 1)))
     }
 
-    // ------------------------------------------------------------ Texte
+    // ------------------------------------------------------------ Texts
 
     @Test
     fun jedeNeueArtHatTitelUndErklaerungInBeidenSprachen() {

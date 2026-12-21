@@ -25,9 +25,9 @@ import org.junit.Test
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 
-// Wertpapierseite ohne Fenster (5.91, Kopf seit 5.92): sechs Kennzahlen mit Blatt, eingeklappter
-// Hintergrund, dessen Karten erst nach dem Aufklappen entstehen. Misst dabei die Laenge der Seite bis zum Hintergrund
-// bei Apple und SAP. Kurse echt von Yahoo; Bilder und Ablauf (wertpapierseite.txt) unter build/testbilder.
+// Security page without a window (5.91, header since 5.92): six metrics with sheet, collapsed
+// background whose cards are only created after expanding. Measures the length of the page up to the background
+// for Apple and SAP. Real prices from Yahoo; images and sequence (wertpapierseite.txt) under build/testbilder.
 @OptIn(ExperimentalTestApi::class)
 class WertpapierseiteOberflaecheTest : RundgangBasis("wertpapierseite.txt") {
 
@@ -47,8 +47,8 @@ class WertpapierseiteOberflaecheTest : RundgangBasis("wertpapierseite.txt") {
         return c
     }
 
-    // Rollt die Liste mit dem Anker in Schritten von 200 Pixeln, bis ziel ganz im Bild steht, und gibt die Strecke bis
-    // zur Unterkante von ziel in dp zurueck (Dichte 2), ohne die Kopfzeile; -1, wenn ziel nicht auftaucht.
+    // Scrolls the list with the anchor in steps of 200 pixels until ziel is fully in the image, and returns the distance to
+    // the bottom edge of ziel in dp (density 2), without the header row; -1 if ziel does not appear.
     private fun DesktopComposeUiTest.streckeBis(ziel: String, anker: String): Float {
         val liste = runCatching {
             onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyDescendant(hasText(anker)))
@@ -68,14 +68,14 @@ class WertpapierseiteOberflaecheTest : RundgangBasis("wertpapierseite.txt") {
     private fun DesktopComposeUiTest.pruefeSeite(c: DesktopContainer, symbol: String, bild: String) {
         c.state.springeZu(WidgetZiel.instrument(symbol))
         assertTrue("Seite $symbol", warteText(S.buy, ms = 30_000))
-        // Profil, News und Kennzahlen kommen aus dem Netz
+        // Profile, news and metrics come from the network
         zeit(12_000)
         foto("$bild-oben")
-        // Seit 5.92: Sparplan schwebend neben Kaufen, Notiz als Symbol in der Kopfzeile
+        // Since 5.92: savings plan floating next to buy, note as an icon in the header row
         assertTrue("Sparplan und Notiz", da(S.savingsPlan) && onAllNodesWithContentDescription(S.notizHinzufuegen).fetchSemanticsNodes().isNotEmpty())
         rolleZu(S.bkTitel, anker = S.indButton)
         assertTrue("Kennzahlen", da(S.bkTitel) || warteText(S.bkTitel, ms = 5_000))
-        // Alle Kennzahlen im Blatt, mit der ISIN zum Kopieren
+        // All metrics in the sheet, with the ISIN to copy
         rolleZu(S.bwAlleKennzahlen, anker = S.indButton)
         tippe(S.bwAlleKennzahlen)
         assertTrue("Blatt mit allen Kennzahlen", warteText(S.kind, ms = 5_000))
@@ -85,7 +85,7 @@ class WertpapierseiteOberflaecheTest : RundgangBasis("wertpapierseite.txt") {
         val strecke = streckeBis(S.bwHintergrund, anker = S.bkTitel)
         notiere("Seitenlaenge $symbol bis Hintergrund: ${strecke.toInt()} dp (Bild 900 dp hoch)")
         assertTrue("Hintergrund erreicht", strecke > 0f)
-        // Eingeklappt: keine Karten aus dem Hintergrund
+        // Collapsed: no cards from the background
         assertTrue("Hintergrund eingeklappt", !da(S.bhTitel) && !da(S.copyWhoTitle) && !da(S.vdKarteTitel))
         foto("$bild-hintergrund-zu")
         tippe(S.bwHintergrund)

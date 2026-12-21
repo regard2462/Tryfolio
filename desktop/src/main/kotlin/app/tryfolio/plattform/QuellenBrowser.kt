@@ -20,11 +20,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-// Seite einer Quelle ohne eigenen Browser (seit 5.93): Die App oeffnet die Seite im Standardbrowser und beobachtet
-// den Downloads-Ordner. Eine neue Datei mit passender Endung und Namensmuster uebernimmt sie automatisch, nur eine je
-// Oeffnen und hoechstens 15 Minuten lang. Der Ordnerpfad erscheint nur in der Anzeige, nie in einem Web-Abruf.
+// Page of a source without an own browser (since 5.93): the app opens the page in the default browser and watches
+// the Downloads folder. A new file with a matching extension and name pattern is adopted automatically, only one per
+// opening and for at most 15 minutes. The folder path appears only in the display, never in a web request.
 
-// Der Desktop hat keinen eingebauten Browser; die Seite oeffnet sich im Standardbrowser.
+// The desktop has no built-in browser; the page opens in the default browser.
 fun quellenImBrowser(): Boolean = false
 
 @Composable
@@ -49,7 +49,7 @@ fun QuellenBrowser(
 
     LaunchedEffect(adresse) {
         val start = System.currentTimeMillis()
-        // Standardbrowser oeffnen; ohne Browser gibt es nichts zu beobachten
+        // Open the default browser; without a browser there is nothing to watch
         if (!withContext(Dispatchers.IO) { Browser.oeffnen(adresse) }) {
             fehler()
             return@LaunchedEffect
@@ -65,7 +65,7 @@ fun QuellenBrowser(
                 }.orEmpty()
             }
             for (f in kandidaten) {
-                // Erst lesen, wenn die Groesse zwischen zwei Runden gleich ist (der Browser schreibt noch)
+                // Read only once the size is the same between two rounds (the browser is still writing)
                 if (!SelbstabrufDatei.stabil(groessen[f.name], f.length())) {
                     groessen[f.name] = f.length()
                     continue
@@ -74,7 +74,7 @@ fun QuellenBrowser(
                     datei(f.name, withContext(Dispatchers.IO) { f.readBytes() })
                     return@LaunchedEffect
                 } catch (e: IOException) {
-                    // nicht lesbare Datei in dieser Runde nicht wieder versuchen
+                    // do not try an unreadable file again in this round
                     abgelehnt += f.name
                 }
             }
@@ -84,8 +84,8 @@ fun QuellenBrowser(
     }
 }
 
-// Downloads-Ordner des Nutzers: unter Linux aus .config/user-dirs.dirs (lokalisierter Ordner), sonst Downloads im
-// Benutzerverzeichnis, sonst das Benutzerverzeichnis selbst (wie freieDatei in Herunterladen.kt).
+// The user's Downloads folder: on Linux from .config/user-dirs.dirs (localised folder), otherwise Downloads in the
+// user directory, otherwise the user directory itself (like freieDatei in Herunterladen.kt).
 private fun downloadOrdner(): File {
     val heim = File(System.getProperty("user.home"))
     val xdg = File(heim, ".config/user-dirs.dirs").takeIf { it.isFile }

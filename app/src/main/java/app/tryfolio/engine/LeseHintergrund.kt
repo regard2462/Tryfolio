@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
-// Hintergruende der Textansicht von Artikeln: Standard (folgt dem Design der App), Weiss, Papier, Grau und Schwarz. Farben als
-// ARGB; der Test rechnet die Kontraste von Schrift und Hintergrund nach (mindestens 4,5 zu 1, bei der zweiten Schrift 4,5).
+// Backgrounds of the text view of articles: standard (follows the app's theme), white, paper, grey and black. Colours as
+// ARGB; the test recomputes the contrasts of text and background (at least 4.5 to 1, for the second text colour 4.5).
 object LeseHintergrund {
     enum class Art(val kennung: String, val grund: Int, val text: Int, val text2: Int) {
         STANDARD("", 0, 0, 0),
@@ -13,11 +13,11 @@ object LeseHintergrund {
 
     fun lesen(kennung: String): Art = Art.values().firstOrNull { it.kennung == kennung } ?: Art.STANDARD
 
-    // Ob der Hintergrund dunkel ist (fuer Rahmen der Auswahl)
+    // Whether the background is dark (for the frame of the selection)
     fun dunkel(a: Art): Boolean = a != Art.STANDARD && Erscheinung.leuchtdichte(a.grund) < 0.18
 }
 
-// Verbindung zwischen der Textansicht und den Einstellungen: AppState haelt wahl aktuell und setzt speichern.
+// Link between the text view and the settings: AppState keeps wahl current and sets speichern.
 object LeseHintergrundHaken {
     @Volatile var wahl: LeseHintergrund.Art = LeseHintergrund.Art.STANDARD
     @Volatile var speichern: (LeseHintergrund.Art) -> Unit = {}

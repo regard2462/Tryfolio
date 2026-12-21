@@ -9,25 +9,25 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
 
-// [0.83] Kapitalverwendung und Schuldenfaelligkeiten aus den XBRL-Angaben der SEC (companyfacts). [0.86] Neben us-gaap mit
-// Jahresbericht 10-K auch ifrs-full mit 20-F und 40-F (Kernfelder, in der Berichtswaehrung der Firma); Schuldenfaelligkeiten gibt
-// es nur mit us-gaap. Reine Rechnung ohne Netz. Nichts wird geschaetzt: fehlt eine Angabe, fehlt die Zeile.
-//  1. Aktienzahl (verwaessert) mit Veraenderung zum Vorjahr, Rueckkaeufe, Aktienverguetung (Anteil am Umsatz), Free Cashflow nach
-//     Aktienverguetung
-//  2. Schulden, die in den naechsten fuenf Jahren faellig sind, gegen Kasse und Free Cashflow
-// Regeln der Rechnung (an Apple, NVIDIA und AT&T geprueft, siehe Fassung083KapitalTest):
-//  - Jahreswerte sind Geschaeftsjahre aus dem Jahresbericht (340 bis 380 Tage), je Stichtag zaehlt die zuletzt eingereichte Meldung
+// [0.83] Capital allocation and debt maturities from the XBRL data of the SEC (companyfacts). [0.86] Besides us-gaap with
+// annual report 10-K also ifrs-full with 20-F and 40-F (core fields, in the company's reporting currency); debt maturities
+// only exist with us-gaap. Pure calculation without network. Nothing is estimated: if a figure is missing, the line is missing.
+//  1. Share count (diluted) with change from the previous year, buybacks, share compensation (share of revenue), free cash flow after
+//     share compensation
+//  2. Debt due within the next five years against cash and free cash flow
+// Rules of the calculation (checked on Apple, NVIDIA and AT&T, see Fassung083KapitalTest):
+//  - Annual values are fiscal years from the annual report (340 to 380 days), per reference date the most recently filed report counts
 //    (XbrlFassung, ZULETZT).
-//  - Die Aktienzahl wird nie ueber verschiedene Meldungen hinweg verglichen: Aktienteilungen werden rueckwirkend umgerechnet, aber
-//    nur in Meldungen nach der Teilung (NVIDIA: 2,535 Mrd. im Jahr 2022, 25,07 Mrd. im Jahr 2023). Die Veraenderung eines Jahres
-//    steht darum immer in der juengsten Meldung, die beide Jahre enthaelt, und der Verlauf ist die Kette dieser Schritte.
-//  - Von mehreren Begriffen fuer dieselbe Groesse gilt je Stichtag der Begriff mit dem juengsten Stichtag; die anderen fuellen nur
-//    Jahre, die er nicht hat (alte Begriffe enden irgendwann, die Reihe bleibt ohne Luecke).
-//  - Die Faelligkeiten kommen aus einer Meldung und einem Stichtag, nur wenn das der letzte Jahresabschluss ist; ein fehlender
-//    Posten ist keine Null. Kasse und Free Cashflow gehoeren zum selben Stichtag.
+//  - The share count is never compared across different reports: stock splits are restated retroactively, but
+//    only in reports after the split (NVIDIA: 2.535 bn in 2022, 25.07 bn in 2023). The change of a year
+//    is therefore always in the most recent report that contains both years, and the history is the chain of these steps.
+//  - Of several concepts for the same quantity, per reference date the concept with the most recent reference date applies; the others only fill
+//    years that it does not have (old concepts end at some point, the series stays without a gap).
+//  - The maturities come from one report and one reference date, only if that is the last annual financial statement; a missing
+//    item is not a zero. Cash and free cash flow belong to the same reference date.
 object Kapitalverwendung {
 
-    // ------------------------------------------------------------ Begriffe
+    // ------------------------------------------------------------ Concepts
 
     const val AKTIEN = "WeightedAverageNumberOfDilutedSharesOutstanding"
     val RUECKKAUF = listOf("PaymentsForRepurchaseOfCommonStock", "PaymentsForRepurchaseOfEquity")
@@ -45,28 +45,28 @@ object Kapitalverwendung {
 
     val ALLE: List<String> = listOf(AKTIEN, BETRIEB, KASSE, DANACH) + RUECKKAUF + VERGUETUNG + UMSATZ + INVESTITION + ANLAGEN + FAELLIG
 
-    // Ein Wert aus den companyfacts. beginn fehlt bei Bestandsgroessen (Stichtag), konto ist die Nummer der Meldung.
+    // A value from the companyfacts. beginn is missing for balance sheet items (reference date), konto is the number of the filing.
     class Punkt(val beginn: String, val ende: String, val wert: Double, val form: String, val eingang: String, val konto: String)
 
-    // ------------------------------------------------------------ Ergebnis
+    // ------------------------------------------------------------ Result
 
-    // Ein Geschaeftsjahr; null, wo die Angabe fehlt. aktien: verwaessert, auf die Teilungen der juengsten Meldung umgerechnet.
-    // aktienPct: Veraenderung zum Vorjahr in Prozent. verguetungAnteil: Prozent vom Umsatz. fcf: operativer Cashflow minus Investitionen.
+    // A fiscal year; null where the figure is missing. aktien: diluted, converted to the splits of the most recent report.
+    // aktienPct: change from the previous year in percent. verguetungAnteil: percent of revenue. fcf: operating cash flow minus capital expenditure.
     data class Jahr(
         val ende: String, val aktien: Double? = null, val aktienPct: Double? = null, val rueckkauf: Double? = null,
         val verguetung: Double? = null, val verguetungAnteil: Double? = null, val fcf: Double? = null, val fcfNachVerguetung: Double? = null,
-        // Einreichung je Groesse (aktien, rueckkauf, verguetung, betrieb, invest, umsatz)
+        // Filing per quantity (aktien, rueckkauf, verguetung, betrieb, invest, umsatz)
         val quellen: Map<String, FaktQuelle> = emptyMap(),
     ) {
         val leer: Boolean get() = listOf(aktien, rueckkauf, verguetung, fcf).all { it == null }
     }
 
-    // Satz zur Kapitalverwendung: Aktienzahl ueber jahreAktien Geschaeftsjahre, Rueckkaeufe im Schnitt je Jahr ueber jahreRueck
-    // (ohne Rueckkaeufe oder mit einer Luecke im Zeitraum null)
+    // Sentence on capital allocation: share count over jahreAktien fiscal years, buybacks on average per year over jahreRueck
+    // (null without buybacks or with a gap in the period)
     data class Satz(val jahreAktien: Int, val aktienPct: Double?, val jahreRueck: Int, val rueckkaufSchnitt: Double?)
 
-    // Faellig in den fuenf Jahren nach dem Stichtag (jahre[0] binnen zwoelf Monaten), danach der Rest. kasse: Kasse samt kurzfristigen
-    // Anlagen am Stichtag, fcf: Free Cashflow des Jahres, das an diesem Stichtag endet.
+    // Due in the five years after the reference date (jahre[0] within twelve months), then the rest. kasse: cash including short-term
+    // investments on the reference date, fcf: free cash flow of the year ending on this reference date.
     data class Faelligkeit(
         val ende: String, val jahre: List<Double>, val danach: Double?, val kasse: Double?, val fcf: Double?, val quelle: FaktQuelle? = null,
     ) {
@@ -74,22 +74,22 @@ object Kapitalverwendung {
         val faellig2: Double get() = jahre[0] + jahre[1]
         val mittel: Double? get() = if (kasse != null && fcf != null) kasse + fcf else null
 
-        // Kasse plus ein Jahr Free Cashflow geteilt durch das, was in zwei Jahren faellig ist; null ohne Kasse, ohne Free Cashflow
-        // oder wenn nichts faellig ist. Reichen die Mittel nicht (auch bei negativem Free Cashflow), ist es 0 oder darunter, also 0.
+        // Cash plus one year of free cash flow divided by what is due within two years; null without cash, without free cash flow
+        // or if nothing is due. If the funds are not enough (also with negative free cash flow), it is 0 or below, hence 0.
         val deckung: Double? get() = mittel?.takeIf { faellig2 > 0.0 }?.let { max(0.0, it / faellig2) }
     }
 
-    // waehrung: Berichtswaehrung der Betraege (US-Dollar bei den meisten Firmen); standard: Rechnungslegung der Zahlen; cik: Kennung
-    // der Firma fuer den Link auf die Einreichung.
+    // waehrung: reporting currency of the amounts (US dollar for most companies); standard: accounting standard of the figures; cik: identifier
+    // of the company for the link to the filing.
     data class Ergebnis(
         val jahre: List<Jahr>, val satz: Satz?, val faelligkeit: Faelligkeit?,
         val waehrung: String = "USD", val standard: Rechnungslegung.Standard = Rechnungslegung.Standard.US_GAAP, val cik: String = "",
     ) {
-        // Stichtag des juengsten Geschaeftsjahrs
+        // Reference date of the most recent fiscal year
         val ende: String get() = (jahre.map { it.ende } + listOfNotNull(faelligkeit?.ende)).maxOrNull().orEmpty()
     }
 
-    // ------------------------------------------------------------ Lesen der companyfacts
+    // ------------------------------------------------------------ Reading the companyfacts
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -105,8 +105,8 @@ object Kapitalverwendung {
         )
     }
 
-    // [0.86] Begriffe der IFRS-Taxonomie (ifrs-full), die in der Rechnung unter dem gleichwertigen us-gaap-Begriff stehen. Je Ziel gilt der
-    // erste Begriff mit Daten. Fuer Rueckzahlungen nach Jahren gibt es in IFRS keine einfachen Begriffe: keine Faelligkeiten.
+    // [0.86] Concepts of the IFRS taxonomy (ifrs-full) that stand in the calculation under the equivalent us-gaap concept. Per target the
+    // first concept with data applies. For repayments by year there are no simple concepts in IFRS: no maturities.
     val IFRS_ALS: List<Pair<String, String>> = listOf(
         "AdjustedWeightedAverageShares" to AKTIEN, "WeightedAverageShares" to AKTIEN,
         "CashFlowsFromUsedInOperatingActivities" to BETRIEB, "CashFlowsFromUsedInOperatingActivitiesContinuingOperations" to BETRIEB,
@@ -119,15 +119,15 @@ object Kapitalverwendung {
         "PurchaseOfPropertyPlantAndEquipment" to "PaymentsToAcquireProductiveAssets",
     )
 
-    // [0.90] Alle Begriffe, die dieser Leser aus den companyfacts braucht (FaktenFilter)
+    // [0.90] All concepts this reader needs from the companyfacts (FaktenFilter)
     val BEGRIFFE: Set<String> = (ALLE + IFRS_ALS.map { it.first }).toSet()
 
-    // Ergebnis des Lesens: Werte je Begriff (bei IFRS unter dem gleichwertigen us-gaap-Namen), Rechnungslegung und Berichtswaehrung
+    // Result of reading: values per concept (for IFRS under the equivalent us-gaap name), accounting standard and reporting currency
     class Gelesen(val punkte: Map<String, List<Punkt>>, val standard: Rechnungslegung.Standard, val waehrung: String)
 
     private val GELD = Regex("^[A-Z]{3}$")
 
-    // Waehrung der Betraege: die Geldeinheit mit den meisten Eintraegen unter den genannten Begriffen, sonst US-Dollar
+    // Currency of the amounts: the monetary unit with the most entries among the named concepts, otherwise US dollar
     private fun waehrungVon(quelle: JsonObject, namen: List<String>): String {
         var beste = "USD"
         var n = 0
@@ -148,8 +148,8 @@ object Kapitalverwendung {
         return reihe.mapNotNull { punkt(it) }
     }
 
-    // Die benoetigten Begriffe aus us-gaap, sonst aus ifrs-full, nur Werte aus Jahresberichten (10-K, 20-F, 40-F); null bei unlesbarer Datei
-    // oder ohne Werte
+    // The needed concepts from us-gaap, otherwise from ifrs-full, only values from annual reports (10-K, 20-F, 40-F); null for an unreadable file
+    // or without values
     fun lesenMitStandard(text: String): Gelesen? = runCatching {
         val facts = (json.parseToJsonElement(text) as? JsonObject)?.get("facts") as? JsonObject ?: return@runCatching null
         val gaap = facts[Rechnungslegung.NAMENSRAUM_US] as? JsonObject
@@ -173,10 +173,10 @@ object Kapitalverwendung {
         aus.takeIf { it.isNotEmpty() }?.let { Gelesen(it, Rechnungslegung.Standard.IFRS, w) }
     }.getOrNull()
 
-    // Die benoetigten Begriffe als Werte je Begriff (ohne Angabe von Standard und Waehrung)
+    // The needed concepts as values per concept (without stating standard and currency)
     fun lesen(text: String): Map<String, List<Punkt>>? = lesenMitStandard(text)?.punkte
 
-    // ------------------------------------------------------------ Hilfen
+    // ------------------------------------------------------------ Helpers
 
     private fun tag(iso: String): Long? = runCatching { LocalDate.parse(iso.take(10)).toEpochDay() }.getOrNull()
 
@@ -186,7 +186,7 @@ object Kapitalverwendung {
         return e - b
     }
 
-    // Zwei Stichtage desselben Geschaeftsjahrs (Wochenjahre wie bei Apple verschieben das Ende um einige Tage)
+    // Two reference dates of the same fiscal year (week-based years as at Apple shift the end by a few days)
     fun gleichesJahr(a: String, b: String, toleranz: Long = 20L): Boolean {
         val x = tag(a) ?: return false
         val y = tag(b) ?: return false
@@ -199,14 +199,14 @@ object Kapitalverwendung {
         return m.entries.mapNotNull { (k, v) -> tag(k)?.let { d -> Triple(abs(d - t), v, k) } }.filter { it.first <= toleranz }.minByOrNull { it.first }?.second
     }
 
-    // Geschaeftsjahre (340 bis 380 Tage) je Stichtag, die zuletzt eingereichte Meldung gilt (XbrlFassung.ZULETZT)
+    // Fiscal years (340 to 380 days) per reference date, the most recently filed report applies (XbrlFassung.ZULETZT)
     private fun jahrePunkte(l: List<Punkt>): Map<String, Punkt> =
         XbrlFassung.je(l.filter { it.beginn.isNotBlank() && dauer(it) in 340L..380L }, XbrlFassung.Regel.ZULETZT, { it.ende }) { tag(it.eingang) ?: 0L }
 
     private fun jahreswerte(l: List<Punkt>): Map<String, Double> = jahrePunkte(l).mapValues { it.value.wert }
 
-    // Von mehreren Begriffen je Stichtag der Begriff mit dem juengsten Stichtag, die anderen fuellen nur Jahre, die er nicht hat
-    // (Bei Gleichstand der Stichtage gilt der erste.) So bricht die Reihe nicht ab, wenn der Begriff wechselt.
+    // Of several concepts, per reference date the concept with the most recent reference date, the others only fill years it does not have
+    // (With equal reference dates the first one applies.) So the series does not break off when the concept changes.
     private fun bestePunkte(r: Map<String, List<Punkt>>, namen: List<String>): Map<String, Punkt> {
         val karten = namen.map { jahrePunkte(r[it].orEmpty()) }.filter { it.isNotEmpty() }.sortedByDescending { m -> m.keys.max() }
         return XbrlFassung.fuellen(*karten.toTypedArray())
@@ -217,7 +217,7 @@ object Kapitalverwendung {
     private fun quelleVon(p: Punkt?): FaktQuelle? =
         p?.let { FaktQuelle.aus(it.form, tag(it.beginn), tag(it.ende), tag(it.eingang), it.konto) }
 
-    // Stichtage, die weniger als zehn Tage auseinanderliegen, zaehlen als einer (der spaetere)
+    // Reference dates that are less than ten days apart count as one (the later one)
     private fun zusammenfassen(enden: Collection<String>): List<String> {
         val aus = ArrayList<String>()
         for (e in enden.distinct().sorted()) {
@@ -227,10 +227,10 @@ object Kapitalverwendung {
         return aus
     }
 
-    // ------------------------------------------------------------ Aktienzahl
+    // ------------------------------------------------------------ Share count
 
-    // wert: verwaessert, auf die Basis der juengsten Meldung gebracht. faktor: Wert des Jahres geteilt durch den des Vorjahres, nur fuer
-    // die Kette der Jahre bis zum letzten Geschaeftsjahr. enden: Stichtage der Kette, juengster zuerst.
+    // wert: diluted, brought to the basis of the most recent report. faktor: value of the year divided by that of the previous year, only for
+    // the chain of years up to the last fiscal year. enden: reference dates of the chain, most recent first.
     class AktienKette(val wert: Map<String, Double>, val faktor: Map<String, Double>, val enden: List<String>) {
         val jahre: Int get() = faktor.size
         val gesamt: Double get() = faktor.values.fold(1.0) { a, b -> a * b }
@@ -241,7 +241,7 @@ object Kapitalverwendung {
     fun aktienKette(punkte: List<Punkt>): AktienKette? {
         val gueltig = punkte.filter { it.beginn.isNotBlank() && dauer(it) in 340L..380L && it.wert > 0.0 }
         if (gueltig.isEmpty()) return null
-        // Je Meldung die Jahreswerte, juengste Meldung zuerst
+        // Per report the annual values, most recent report first
         val meldungen = gueltig.groupBy { it.konto }.values
             .map { g -> g.maxOf { it.eingang } to g.associate { it.ende to it.wert } }.sortedByDescending { it.first }
         val faktor = HashMap<String, Double>()
@@ -250,7 +250,7 @@ object Kapitalverwendung {
             for ((ende, w) in werte) {
                 if (ende in faktor) continue
                 val t = tag(ende) ?: continue
-                // Das Vorjahr derselben Meldung: der Stichtag, der am naechsten bei einem Jahr davor liegt (335 bis 395 Tage)
+                // The previous year of the same report: the reference date closest to one year before it (335 to 395 days)
                 val vorEnde = werte.keys.mapNotNull { k -> tag(k)?.let { d -> k to (t - d) } }.filter { it.second in 335L..395L }
                     .minByOrNull { abs(it.second - 365L) }?.first ?: continue
                 val wv = werte[vorEnde] ?: continue
@@ -278,13 +278,13 @@ object Kapitalverwendung {
         return AktienKette(wert, kette, enden)
     }
 
-    // ------------------------------------------------------------ Rechnung
+    // ------------------------------------------------------------ Computation
 
-    // Zeitraum der Tabelle: hoechstens fuenf Geschaeftsjahre, das aelteste hoechstens vier Jahre vor dem juengsten
+    // Period of the table: at most five fiscal years, the oldest at most four years before the most recent
     private const val SPANNE_TAGE = 4L * 365L + 60L
     private const val MAX_JAHRE = 5
 
-    // Mit Standard und Waehrung der gelesenen Datei
+    // With standard and currency of the read file
     fun rechnen(g: Gelesen, cik: String = ""): Ergebnis? = rechnen(g.punkte)?.copy(waehrung = g.waehrung, standard = g.standard, cik = cik)
 
     fun rechnen(r: Map<String, List<Punkt>>): Ergebnis? {
@@ -306,7 +306,7 @@ object Kapitalverwendung {
         )
         val juengst = alleEnden.lastOrNull()
         val schwelle = juengst?.let { tag(it) }?.minus(SPANNE_TAGE)
-        // Eine Kette, die nicht bis zum letzten Geschaeftsjahr reicht (die Firma meldet die Angabe nicht mehr), zaehlt nicht
+        // A chain that does not reach the last fiscal year (the company no longer reports the figure) does not count
         val aktuell = kette?.takeIf { juengst != null && gleichesJahr(it.enden.first(), juengst) }
         val enden = alleEnden.filter { e -> schwelle != null && (tag(e) ?: 0L) >= schwelle }.takeLast(MAX_JAHRE)
 
@@ -343,9 +343,9 @@ object Kapitalverwendung {
         return Ergebnis(jahre, satzRechnen(aktuell, rueck, jahre), faellig)
     }
 
-    // Aktienzahl ueber die ganze Kette (mindestens zwei Jahre), Rueckkaeufe im Schnitt ueber dieselben Jahre. Rueckkaeufe nur, wenn
-    // jedes Jahr gemeldet ist (eine gemeldete Null zaehlt) und der Schnitt ueber null liegt. Ohne Kette: das juengste zusammenhaengende
-    // Stueck der Jahre mit gemeldeten Rueckkaeufen (mindestens zwei).
+    // Share count over the whole chain (at least two years), buybacks on average over the same years. Buybacks only if
+    // every year is reported (a reported zero counts) and the average is above zero. Without a chain: the most recent contiguous
+    // stretch of years with reported buybacks (at least two).
     private fun satzRechnen(kette: AktienKette?, rueck: Map<String, Double>, jahre: List<Jahr>): Satz? {
         fun schnitt(werte: List<Double?>): Double? =
             if (werte.size >= 2 && werte.all { it != null }) werte.filterNotNull().map { abs(it) }.average().takeIf { it > 0.0 } else null
@@ -353,16 +353,16 @@ object Kapitalverwendung {
             val s = schnitt(kette.enden.take(kette.jahre).map { nah(rueck, it) })
             return Satz(kette.jahre, (kette.gesamt - 1.0) * 100.0, kette.jahre, s)
         }
-        // Ohne Kette: Jahre der Tabelle mit Rueckkauf, vom juengsten rueckwaerts ohne Luecke
+        // Without a chain: years of the table with a buyback, from the most recent backwards without a gap
         val lauf = ArrayList<Double>()
         for (j in jahre.reversed()) { j.rueckkauf?.let { lauf += it } ?: break }
         val s = schnitt(lauf)
         return if (s != null) Satz(0, null, lauf.size, s) else null
     }
 
-    // Schuldenfaelligkeiten: alle fuenf Posten aus derselben Meldung und demselben Stichtag, der Stichtag ist der letzte Jahresabschluss
-    // (hoechstens 20 Tage vor dem juengsten Stichtag der Jahreswerte). Null ohne vollstaendigen Satz, mit negativen Werten oder ohne
-    // Schulden (alles null).
+    // Debt maturities: all five items from the same report and the same reference date, the reference date is the last annual financial statement
+    // (at most 20 days before the most recent reference date of the annual values). Null without a complete set, with negative values or without
+    // debt (all zero).
     private fun faelligkeit(r: Map<String, List<Punkt>>, juengst: String?, jahre: List<Jahr>): Faelligkeit? {
         val gruppen = FAELLIG.map { n -> r[n].orEmpty().filter { it.beginn.isBlank() }.groupBy { it.konto to it.ende } }
         val gemeinsam = gruppen.map { it.keys }.reduce { a, b -> a intersect b }
@@ -378,8 +378,8 @@ object Kapitalverwendung {
         return Faelligkeit(ende, werte, danach, kasse(r, ende), fcf, quelleVon(erste))
     }
 
-    // Kasse am Stichtag: Zahlungsmittel plus kurzfristige Anlagen, aber nur, wenn alle Teile fuer dieses Datum da sind. Meldet die Firma
-    // kurzfristige Anlagen (in den letzten gut zwei Jahren), fehlen sie aber an diesem Stichtag, ist die Kasse unbekannt.
+    // Cash on the reference date: cash equivalents plus short-term investments, but only if all parts for this date are there. If the company
+    // reports short-term investments (in the last good two years) but they are missing on this reference date, the cash is unknown.
     private fun kasse(r: Map<String, List<Punkt>>, ende: String): Double? {
         fun amStichtag(n: String): Double? =
             r[n].orEmpty().filter { it.beginn.isBlank() && gleichesJahr(it.ende, ende, 3L) }.maxByOrNull { it.eingang }?.wert
@@ -397,8 +397,8 @@ object Kapitalverwendung {
         return bar + anlagen
     }
 
-    // [0.88] Zunahme der verwaesserten Aktienzahl im letzten Geschaeftsjahr gegen das Vorjahr in Prozent (Aktienteilungen sind
-    // herausgerechnet, siehe aktienKette); null ohne Angabe oder wenn das Geschaeftsjahr mehr als 18 Monate zurueckliegt.
+    // [0.88] Increase of the diluted share count in the last fiscal year against the previous year in percent (stock splits are
+    // factored out, see aktienKette); null without data or if the fiscal year lies more than 18 months back.
     fun aktienPlus(e: Ergebnis, heute: LocalDate): Double? {
         val j = e.jahre.lastOrNull() ?: return null
         val p = j.aktienPct?.takeIf { it.isFinite() } ?: return null
@@ -406,18 +406,18 @@ object Kapitalverwendung {
         return p.takeIf { heute.toEpochDay() - t <= 548L }
     }
 
-    // ------------------------------------------------------------ Anzeige
+    // ------------------------------------------------------------ Display
 
     private const val ABWEICHUNG = 0.05
 
-    // Stimmt der Free Cashflow der SEC mit dem der Seite (Yahoo) im Rahmen von fuenf Prozent ueberein? Ohne Vergleichswert gilt er.
+    // Does the SEC free cash flow agree with that of the page (Yahoo) within five percent? Without a comparison value it applies.
     fun fcfPasst(sec: Double, quelle: Double?): Boolean = quelle == null || abs(sec - quelle) <= ABWEICHUNG * abs(quelle)
 
     private fun Jahr.ohneFcf() = copy(fcf = null, fcfNachVerguetung = null)
 
-    // Ergebnis fuer die Anzeige. finanz: Banken und Versicherer (Free Cashflow ist dort keine Masse, wie auf der Seite). quelle: Free
-    // Cashflow der Seite zu einem Stichtag (null, wenn sie keinen zeigt); weicht der der SEC um mehr als fuenf Prozent ab, bleiben die
-    // Zeilen mit Free Cashflow weg, damit die Seite keine zwei Zahlen fuer dasselbe Jahr nennt. Null, wenn nichts mehr zu zeigen ist.
+    // Result for the display. finanz: banks and insurers (free cash flow is not a measure there, as on the page). quelle: free
+    // cash flow of the page for a reference date (null if it shows none); if the SEC's differs by more than five percent, the
+    // lines with free cash flow are left out, so that the page does not state two numbers for the same year. Null if there is nothing left to show.
     fun anzeige(e: Ergebnis, finanz: Boolean, quelle: (String) -> Double?): Ergebnis? {
         val jahre = e.jahre.map { j ->
             if (finanz || (j.fcf != null && !fcfPasst(j.fcf, quelle(j.ende)))) j.ohneFcf() else j
@@ -430,10 +430,10 @@ object Kapitalverwendung {
         return e.copy(jahre = jahre, satz = e.satz, faelligkeit = f)
     }
 
-    // [0.88] Renditen nach Aktienverguetung, beide in Prozent des Boersenwerts (gleiche Waehrung wie die Betraege der SEC).
-    // fcfRendite: Free Cashflow nach Aktienverguetung durch Boersenwert. netto: Dividendenrendite plus Rueckkaufrendite minus die
-    // Verguetung in Aktien (Wert der als Verguetung ausgegebenen Aktien, wie ihn die Gewinnrechnung bucht), jeweils durch Boersenwert.
-    // Fehlt eine Angabe, fehlt die Zahl.
+    // [0.88] Yields after share compensation, both in percent of market cap (same currency as the SEC amounts).
+    // fcfRendite: free cash flow after share compensation divided by market cap. netto: dividend yield plus buyback yield minus the
+    // compensation in shares (value of the shares issued as compensation as booked in the income statement), each divided by market cap.
+    // If a figure is missing, the number is missing.
     data class NachVerguetung(
         val fcfRendite: Double?, val netto: Double?, val dividende: Double?, val rueckkauf: Double?, val verguetung: Double?,
     ) {

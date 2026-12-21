@@ -17,9 +17,9 @@ import app.tryfolio.engine.Fehlerprotokoll
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Fehlerbericht auf Android (Gegenstueck im Desktop-Quellsatz, im iOS-Quellsatz nur das Teilen als Leerstelle):
-// Protokoll im Datenordner starten, Abstuerze mitschreiben (danach laeuft der vorherige Handler weiter, die App beendet sich wie
-// zuvor) und die festen Angaben zum Geraet setzen. Es werden nur Modell und Systemversion genannt, nie ein Geraetename.
+// Error report on Android (counterpart in the desktop source set, in the iOS source set only sharing as a placeholder):
+// start a log in the data folder, record crashes (afterwards the previous handler continues, the app terminates as
+// before) and set the fixed details about the device. Only model and system version are named, never a device name.
 private val installiert = AtomicBoolean(false)
 
 fun fehlerprotokollInstallieren(app: Application) {
@@ -58,9 +58,9 @@ private fun ursachen(e: Throwable): List<Fehlerprotokoll.Ursache> {
     return liste
 }
 
-// Bericht ueber den Teilen-Dialog von Android senden: eine .txt-Datei als Kopie im Unterordner "geteilt" des Caches, Leserecht
-// ueber den FileProvider der App (Authority applicationId + ".bilder"), ohne Berechtigungsfenster. Alte Kopien werden vorher
-// geloescht. null heisst: diese Plattform hat kein Teilen (dann bietet die Seite Speichern und Kopieren an).
+// Send the report via the Android share dialog: a .txt file as a copy in the subfolder "geteilt" of the cache, read permission
+// via the app's FileProvider (authority applicationId + ".bilder"), without a permission window. Old copies are deleted
+// first. null means: this platform has no sharing (then the page offers saving and copying).
 @Composable
 fun rememberBerichtTeilen(fertig: (ok: Boolean) -> Unit): ((dateiname: String, text: String) -> Unit)? {
     val context = LocalContext.current

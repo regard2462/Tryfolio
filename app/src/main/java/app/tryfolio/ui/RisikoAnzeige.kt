@@ -44,20 +44,20 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-// [0.73] Aufklappbare Abschnitte mit Unterwasser-Diagramm, Renditeverteilung und rollierenden Kennzahlen, fuer das
-// Depot (Performance-Werkzeug) und den einzelnen Wert (Rendite und Risiko), dazu die Zeichnungen.
+// [0.73] Expandable sections with underwater chart, return distribution and rolling metrics, for the
+// portfolio (performance tool) and the single security (return and risk), plus the drawings.
 
 private const val TAG_MS = 86_400_000L
 
-// Abschnitt mit Ueberschrift, Info-Symbol (Erklaerung im Blatt) und Pfeil; zu beim Oeffnen. Der Inhalt entsteht erst beim Aufklappen.
-// Schluessel des Abschnitts, den ein Verweis geoeffnet sehen will (siehe AufklappAbschnitt).
+// Section with heading, info icon (explanation in the sheet) and arrow; closed on opening. The content is created only on expanding.
+// Key of the section that a link wants to see opened (see AufklappAbschnitt).
 internal var aufklappWunsch by mutableStateOf<String?>(null)
 
 @Composable
 internal fun AufklappAbschnitt(schluessel: String, titel: String, info: String?, kern: Pair<String, Color>? = null, inhalt: @Composable () -> Unit) {
     var offen by rememberSaveable(schluessel) { mutableStateOf(false) }
     var infoOffen by remember { mutableStateOf(false) }
-    // Ein Verweis von einer anderen Seite oeffnet den Abschnitt und holt ihn ins Bild
+    // A link from another page opens the section and brings it into view
     val insBild = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val gewuenscht = aufklappWunsch == schluessel
     LaunchedEffect(gewuenscht) {
@@ -72,7 +72,7 @@ internal fun AufklappAbschnitt(schluessel: String, titel: String, info: String?,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(titel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        // Kernzahl eingeklappt: die Zahl dahinter sieht man ohne Aufklappen
+        // Key number collapsed: you see the number behind it without expanding
         if (kern != null && !offen) Text(kern.first, style = MaterialTheme.typography.bodyMedium, color = kern.second, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
         AufklappPfeil(offen, Modifier.padding(end = 12.dp))
     }
@@ -94,11 +94,11 @@ internal fun LeerZustand(text: String) {
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
 }
 
-// Die drei Abschnitte zu einer Reihe (Zeitpunkt, Wert). unterwasser ersetzt den ersten Abschnitt, wenn der Aufrufer ihn selbst zeigt.
+// The three sections for a series (time, value). unterwasser replaces the first section if the caller shows it itself.
 @Composable
 internal fun RisikoAbschnitte(schluessel: String, reihe: List<Pair<Long, Double>>, handelstage: Double = 252.0, monatsraster: Boolean = true, unterwasser: (@Composable () -> Unit)? = null) {
     val signal = LocalSignal.current
-    // Kernzahlen der zugeklappten Zeilen: groesster Rueckgang, VaR 95 %, Rendite der letzten 12 Monate
+    // Key numbers of the collapsed rows: maximum drawdown, VaR 95 %, return of the last 12 months
     val kernen = remember(reihe, signal) {
         val rueck = RisikoDiagramme.unterwasser(reihe).takeIf { it.size >= 20 }?.minOfOrNull { it.second }
             ?.let { Fmt.signedPct(it, 1) to signal.down }
@@ -111,7 +111,7 @@ internal fun RisikoAbschnitte(schluessel: String, reihe: List<Pair<Long, Double>
     }
     AufklappAbschnitt("$schluessel-verteilung", S.rdVerteilung, S.rdVerteilungInfo, kernen.second) { VerteilungInhalt(reihe) }
     AufklappAbschnitt("$schluessel-rollierend", S.rdRollierend, S.rdRollierendInfo, kernen.third) { RollierendInhalt(reihe, handelstage) }
-    // Raster Jahr mal Monat; ohne Monatswerte erscheint nichts. Das Depot zeigt sein Raster selbst (Performance-Werkzeug).
+    // Grid year by month; without monthly values nothing appears. The portfolio shows its grid itself (performance tool).
     val raster = remember(reihe) { if (monatsraster) Monatsraster.aus(reihe, java.time.ZoneId.systemDefault()) else null }
     if (raster != null) {
         val kern = rasterKern(raster)?.let { (jahr, r) -> rasterText("kern", jahr.toString(), Fmt.signedPct(r * 100.0, 1)) to signal.forChange(r) }
@@ -124,7 +124,7 @@ private fun UnterwasserInhalt(reihe: List<Pair<Long, Double>>) {
     val dd = remember(reihe) { RisikoDiagramme.unterwasser(reihe) }
     if (dd.size < 20) { LeerZustand(S.rdLeerUnterwasser); return }
     VerlaufDiagramm(dd, LocalSignal.current.down, { Fmt.signedPct(it, 1) }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), fuellen = true)
-    // Groesster Rueckgang mit Beginn am Hoch, Tief und Erholung (0.81)
+    // Maximum drawdown with start at the high, low and recovery (0.81)
     RueckgangPhaseZeilen(reihe)
 }
 
@@ -164,10 +164,10 @@ private fun RollierendInhalt(reihe: List<Pair<Long, Double>>, handelstage: Doubl
     else VerlaufDiagramm(r.schwankung, farbe, { Fmt.pct(it, 1) }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
 }
 
-// Linie ueber die Zeit (Zeitachse linear, Luecken ueber lueckeMs reissen die Linie ab) mit Werten an der linken Achse und
-// Daten unten. Ziehen mit dem Finger zeigt Tag und Wert in der Zeile darueber (ohne Finger der letzte Punkt).
-// linien: waagrechte Linien (Wert, Farbe), etwa Schwellen; sie liegen immer im gezeigten Bereich.
-// Achsenbeschriftung: ab 20 Jahren Spanne nur das vierstellige Jahr (sonst waere 1881 ein "81")
+// Line over time (time axis linear, gaps over lueckeMs break the line) with values on the left axis and
+// dates at the bottom. Dragging with a finger shows day and value in the line above (without a finger the last point).
+// linien: horizontal lines (value, color), e.g. thresholds; they are always within the shown range.
+// Axis labels: from a span of 20 years only the four-digit year (otherwise 1881 would be an "81")
 private fun achsenDatum(t: Long, spanne: Long): String =
     if (spanne > 20 * 365 * TAG_MS) Fmt.date(t).takeLast(4) else Fmt.shortDate(t)
 
@@ -229,7 +229,7 @@ internal fun VerlaufDiagramm(
             val spanneT = (tMax - tMin).coerceAtLeast(1L).toFloat()
             fun x(t: Long) = gutter + (t - tMin).toFloat() / spanneT * b
             fun y(v: Double) = oben + ((yMax - v) / (yMax - yMin)).toFloat() * h
-            // Zahlen an der Achse, die sich beruehren wuerden (Spanne fast null, Nullachse nahe am Rand), stehen nur einmal
+            // Numbers on the axis that would touch each other (span almost zero, zero axis near the edge) appear only once
             val belegtY = ArrayList<Float>()
             ticks.forEachIndexed { i, tk ->
                 drawLine(grau.copy(alpha = if (tk == 0.0) 0.45f else 0.15f), Offset(gutter, y(tk)), Offset(size.width, y(tk)), strokeWidth = 1.dp.toPx())
@@ -274,14 +274,14 @@ internal fun VerlaufDiagramm(
     }
 }
 
-// Stellen fuer Prozentwerte an den Klassenraendern: 0,25 Prozentpunkte Breite brauchen zwei, 0,5 eine.
+// Digits for percent values at the class edges: 0.25 percentage points width need two, 0.5 one.
 private fun stellen(breiteProzent: Double): Int = when {
     abs(breiteProzent - kotlin.math.round(breiteProzent)) < 1e-9 -> 0
     abs(breiteProzent * 10 - kotlin.math.round(breiteProzent * 10)) < 1e-9 -> 1
     else -> 2
 }
 
-// Balken je Klasse (Anteil der Tage), VaR und ES als senkrechte Linien mit Beschriftung oben. Ziehen waehlt eine Klasse.
+// Bars per class (share of days), VaR and ES as vertical lines with a label at the top. Dragging selects a class.
 @Composable
 internal fun HistogrammDiagramm(h: RisikoDiagramme.Histogramm, var95: Double?, es95: Double?, modifier: Modifier = Modifier, hoehe: Dp = 170.dp) {
     val signal = LocalSignal.current
@@ -337,14 +337,14 @@ internal fun HistogrammDiagramm(h: RisikoDiagramme.Histogramm, var95: Double?, e
             drawLine(grau.copy(alpha = 0.45f), Offset(gutter, boden), Offset(size.width, boden), strokeWidth = 1.dp.toPx())
             drawText(obenText, topLeft = Offset(gutter - 4.dp.toPx() - obenText.size.width, kopf))
             drawText(nullText, topLeft = Offset(gutter - 4.dp.toPx() - nullText.size.width, boden - nullText.size.height))
-            // Achsenwerte an Klassenraendern, mit genug Abstand, die Null immer dabei
+            // Axis values at class edges, with enough spacing, zero always included
             val schritt = ceil(56.dp.toPx() / breiteKlasse).toInt().coerceAtLeast(1)
             for (j in 0..m) {
                 if (Math.floorMod(kLo + j, schritt) != 0) continue
                 val t = messer.measure(Fmt.signedPct(h.rand(j) * 100, st), stil)
                 drawText(t, topLeft = Offset((gutter + j * breiteKlasse - t.size.width / 2f).coerceIn(gutter - t.size.width / 2f, size.width - t.size.width), boden + 3.dp.toPx()))
             }
-            // ES gestrichelt links der Linie beschriftet, VaR durchgezogen rechts davon
+            // ES dashed, labeled left of the line, VaR solid, to its right
             es95?.let { es ->
                 val xs = x(-es)
                 drawLine(signal.down, Offset(xs, kopf - 2.dp.toPx()), Offset(xs, boden), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))

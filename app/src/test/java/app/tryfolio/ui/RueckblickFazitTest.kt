@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-// Fazit des Tagesrueckblicks: Depot gegen den MSCI World, staerkste Bewegung, Branchen; ohne Depot der Markt.
+// Summary of the daily review: portfolio against the MSCI World, strongest move, sectors; without a portfolio the market.
 class RueckblickFazitTest {
 
     private val markt = listOf(Markt("DAX", 0.8), Markt("WORLD", 0.4), Markt("SP500", 0.6))
@@ -28,9 +28,9 @@ class RueckblickFazitTest {
                 "Am stärksten bewegte sich Nvidia (+4,1 %). Stärkste Branche: Halbleiter (+2,1 %), schwächste: Versorger (−1,0 %).",
             f.replace(' ', ' '),
         )
-        // Fuer die Mitteilung ohne Branchen
+        // For the notification without sectors
         assertFalse(rueckblickFazit(r, branchen = false).contains("Branche"))
-        // Hinter dem Markt und etwa gleichauf
+        // Behind the market and roughly level
         assertEquals(
             "Ein ruhiger Tag: Dein Depot fiel um 0,2 % (−20,00 €) und lag damit 0,6 Prozentpunkte hinter dem MSCI World.",
             rueckblickFazit(r.copy(depotProzent = -0.2, depotAenderung = -20.0, bewegungen = emptyList()), branchen = false).replace(' ', ' '),

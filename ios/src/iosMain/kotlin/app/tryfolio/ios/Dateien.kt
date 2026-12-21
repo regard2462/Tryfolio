@@ -19,7 +19,7 @@ import platform.posix.S_IFREG
 import platform.posix.memcpy
 import platform.posix.stat
 
-/** Dateizugriffe fuer den Ersatz von java.io.File, ueber POSIX und NSFileManager im Sandkasten der App. */
+/** File access for the substitute of java.io.File, via POSIX and NSFileManager in the app's sandbox. */
 object Dateien {
     private val fm get() = NSFileManager.defaultManager
 
@@ -37,7 +37,7 @@ object Dateien {
         if (stat(pfad, s.ptr) != 0) 0L else s.st_size
     }
 
-    /** Letzte Aenderung in Millisekunden seit 1970, 0 wenn die Datei fehlt. */
+    /** Last modification in milliseconds since 1970, 0 if the file is missing. */
     fun zeit(pfad: String): Long = memScoped {
         val s = alloc<stat>()
         if (stat(pfad, s.ptr) != 0) 0L else s.st_mtimespec.tv_sec * 1000L + s.st_mtimespec.tv_nsec / 1_000_000L
@@ -51,7 +51,7 @@ object Dateien {
 
     fun loeschen(pfad: String): Boolean = existiert(pfad) && (istDatei(pfad) || (kinder(pfad).isEmpty())) && fm.removeItemAtPath(pfad, null)
 
-    /** Wie File.renameTo: ein vorhandenes Ziel wird ersetzt (POSIX rename). */
+    /** Like File.renameTo: an existing target is replaced (POSIX rename). */
     fun umbenennen(von: String, nach: String): Boolean = platform.posix.rename(von, nach) == 0
 
     fun kinder(pfad: String): List<String> =
@@ -63,11 +63,11 @@ object Dateien {
         return d.alsBytes()
     }
 
-    /** Schreibt in eine Nachbardatei und benennt dann um; halbe Dateien bleiben nie liegen. */
+    /** Writes to a neighbouring file and then renames; half files are never left behind. */
     fun schreiben(pfad: String, bytes: ByteArray): Boolean = bytes.alsNSData().writeToFile(pfad, atomically = true)
 }
 
-/** NSData als ByteArray (Kopie). */
+/** NSData as ByteArray (copy). */
 fun NSData.alsBytes(): ByteArray {
     val n = length.toInt()
     val b = ByteArray(n)
@@ -75,6 +75,6 @@ fun NSData.alsBytes(): ByteArray {
     return b
 }
 
-/** ByteArray als NSData (Kopie). */
+/** ByteArray as NSData (copy). */
 fun ByteArray.alsNSData(): NSData =
     if (isEmpty()) NSData() else usePinned { NSData.create(bytes = it.addressOf(0), length = size.toULong()) }

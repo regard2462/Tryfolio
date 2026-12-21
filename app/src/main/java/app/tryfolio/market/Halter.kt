@@ -5,33 +5,33 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Groesste institutionelle Halter einer Aktie (seit 5.93) aus der quoteSummary (Module institutionOwnership,
-// fundOwnership und majorHoldersBreakdown). Institute melden vierteljaehrig (Form 13F in den USA) bis zu 45 Tage
-// nach Quartalsende, Fonds nach den Regeln ihres Landes; die Angaben sind daher aelter als der Kurs. Reines Lesen
-// der Antwort, damit der Aufbau leicht zu testen ist.
+// Largest institutional holders of a stock (since 5.93) from the quoteSummary (modules institutionOwnership,
+// fundOwnership and majorHoldersBreakdown). Institutions report quarterly (Form 13F in the USA) up to 45 days
+// after the end of the quarter, funds according to their country's rules; the figures are therefore older than the price. Pure reading
+// of the answer, so that the structure is easy to test.
 object Halter {
 
-    // Ein Halter: Anteil am Grundkapital in Prozent, Stueckzahl, Wert der Position, Meldedatum in ms und
-    // Veraenderung der Stueckzahl gegenueber dem Vorquartal in Prozent (null ohne Angabe).
+    // A holder: share of capital in percent, share count, value of the position, report date in ms and
+    // change of the share count compared with the previous quarter in percent (null if not stated).
     data class Eintrag(
         val name: String, val anteil: Double, val stueck: Double, val wert: Double,
         val stichtag: Long, val aenderung: Double?,
     )
 
-    // Anteil der Insider und Institutionen gesamt in Prozent und Zahl der meldenden Institute.
+    // Total share of insiders and institutions in percent and number of reporting institutions.
     data class Uebersicht(val insider: Double, val institutionen: Double, val anzahl: Int)
 
-    // Institute und Fonds (5.96) in getrennten Listen, je auf zehn Namen begrenzt; bei Nicht-US-Aktien oft kurz.
-    // ausMeldungen: die Halter stammen aus den Meldungen nach 13D und 13G (Yahoo nannte keine)
+    // Institutions and funds (5.96) in separate lists, limited to ten names each; often short for non-US stocks.
+    // ausMeldungen: the holders come from the filings under 13D and 13G (Yahoo named none)
     data class Daten(val uebersicht: Uebersicht?, val halter: List<Eintrag>, val fonds: List<Eintrag> = emptyList(), val ausMeldungen: Boolean = false) {
         val stand: Long get() = (halter + fonds).maxOfOrNull { it.stichtag } ?: 0L
     }
 
-    // [0.81] Halter aus den Meldungen nach 13D und 13G (Struktur-Ergebnis der SEC-Abrufe), wenn Yahoo keine Halter liefert. Nur
-    // Melder mit einem Beleg der SEC zaehlen (nicht Wikidata), Anteil am Kapital, sonst an der Gattung; der Stichtag ist der
-    // Tag der Einreichung. Je Name ein Eintrag, groesster Anteil zuerst, hoechstens zehn. null ohne Treffer.
+    // [0.81] Holders from the filings under 13D and 13G (structure result of the SEC fetches) if Yahoo delivers no holders. Only
+    // filers with a document from the SEC count (not Wikidata), share of capital, otherwise of the share class; the reference date is the
+    // filing date. One entry per name, largest share first, at most ten. null without a hit.
     fun ausMeldungen(roh: app.tryfolio.engine.Struktur.Ergebnis): Daten? {
-        // Doppelte Meldungen unter anderer Schreibweise (The Vanguard Group, VANGUARD GROUP INC) zaehlen einmal, die juengste
+        // Duplicate filings under another spelling (The Vanguard Group, VANGUARD GROUP INC) count once, the latest one
         val e = app.tryfolio.engine.StrukturRegeln.bereinigt(roh)
         val v = app.tryfolio.engine.StrukturRegeln.verteilung(e.gattungen)
         val liste = e.halter.mapNotNull { h ->
@@ -47,7 +47,7 @@ object Halter {
         return ohneDoppelte.takeIf { it.isNotEmpty() }?.let { Daten(null, it, emptyList(), true) }
     }
 
-    // Liest die quoteSummary-Antwort; null ohne Ergebnis, ohne brauchbare Angaben oder bei kaputtem JSON.
+    // Reads the quoteSummary answer; null without a result, without usable information or for broken JSON.
     fun parse(body: String): Daten? {
         val r = runCatching { wurzel(body) }.getOrNull() ?: return null
         val halter = eintraege(r, "institutionOwnership")
@@ -61,7 +61,7 @@ object Halter {
         return Daten(uebersicht, halter, fonds)
     }
 
-    // Erstes Ergebnis der quoteSummary als Objekt; null bei kaputtem JSON oder ohne Ergebnis.
+    // First result of the quoteSummary as an object; null for broken JSON or without a result.
     private fun wurzel(body: String): JsonObject? {
         val ganz = Json.parseToJsonElement(body) as? JsonObject ?: return null
         val summary = ganz["quoteSummary"] as? JsonObject ?: return null
@@ -69,9 +69,9 @@ object Halter {
         return result.firstOrNull() as? JsonObject
     }
 
-    // Die Halter eines Moduls mit Namen und Bestand, groesste Position zuerst (bei Gleichstand der wertvolleren),
-    // auf zehn begrenzt. Eintrag ohne Name oder ohne jede Angabe faellt weg; mehrfach gemeldete Namen zaehlen mit
-    // der neuesten Meldung, bei Gleichstand mit mehr Stueck.
+    // The holders of a module with name and holdings, largest position first (on a tie the more valuable one),
+    // limited to ten. An entry without a name or without any information is dropped; names reported several times count with
+    // the newest filing, on a tie with more shares.
     private fun eintraege(r: JsonObject, modul: String): List<Eintrag> {
         val besitz = r[modul] as? JsonObject
         val feld = besitz?.get("ownershipList") as? JsonArray
@@ -95,7 +95,7 @@ object Halter {
             .take(10)
     }
 
-    // Eine Zahl der quoteSummary: als {"raw": wert} oder direkt als Primitive. Der Text "null" zaehlt nicht.
+    // A number of the quoteSummary: as {"raw": wert} or directly as a primitive. The text "null" does not count.
     private fun raw(o: JsonObject?, key: String): Double? = when (val v = o?.get(key)) {
         is JsonObject -> (v["raw"] as? JsonPrimitive)?.content?.toDoubleOrNull()
         is JsonPrimitive -> v.content.takeIf { it != "null" }?.toDoubleOrNull()

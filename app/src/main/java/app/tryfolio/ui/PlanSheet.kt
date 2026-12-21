@@ -44,11 +44,11 @@ import androidx.compose.runtime.setValue
 
 private enum class PlanStep { AMOUNT, REVIEW }
 
-// Was in der Uebersicht gerade zum Aendern aufgeklappt ist.
+// What is currently expanded in the overview for editing.
 private enum class PlanWahl { TAG, UHRZEIT }
 
-// Sparplan anlegen in zwei Schritten: Betrag und Intervall, dann die Uebersicht mit vorbelegtem Tag (2.)
-// und automatischer Uhrzeit; beides laesst sich dort aendern, danach Erstellen.
+// Create a savings plan in two steps: amount and interval, then the overview with a prefilled day (2.)
+// and automatic time; both can be changed there, then Create.
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Unit) {
@@ -58,9 +58,9 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
     var day by rememberSaveable { mutableStateOf(SparplanVorgabe.TAG) }
     var uhrzeit by rememberSaveable { mutableStateOf(SparplanVorgabe.UHRZEIT) }
     var wahl by rememberSaveable { mutableStateOf<PlanWahl?>(null) }
-    // Dividenden wiederanlegen: erst beim Erstellen speichern, null heisst noch unberuehrt
+    // Reinvest dividends: save only on creation, null means still untouched
     var wiederanlage by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    // Die Sparrate wird in der Anzeigewaehrung getippt; amount ist der Euro-Betrag des Plans
+    // The savings rate is typed in the display currency; amount is the euro amount of the plan
     val amount = Fmt.ausEingabe(parseAmount(input))
     val valid = amount >= 1.0 && amount <= 10_000.0
 
@@ -94,9 +94,9 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
                             ) { Text(Fmt.rund(v, 0), style = MaterialTheme.typography.labelLarge, color = auswahlChipSchrift(aktiv)) }
                         }
                     }
-                    // Intervall gleich hier, als Reihe zum Wischen
+                    // Interval right here, as a swipeable row
                     Text(S.interval, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
-                    // Umbrechen statt am Rand abzuschneiden (882)
+                    // Wrap instead of cutting off at the edge (882)
                     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PlanInterval.entries.forEach { i -> Chip(S.intervalLabel(i), interval == i) { interval = i } }
                     }
@@ -104,7 +104,7 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
                     Keypad(allowDecimal = true, onDigit = { input = appendDigit(input, it) }, onBackspace = { input = input.dropLast(1) })
                     Spacer(Modifier.height(18.dp))
                     FloatingPill(label = S.next, enabled = valid, modifier = Modifier.fillMaxWidth()) {
-                        // Ein Tag, den es beim neuen Intervall nicht gibt, faellt auf die Vorgabe zurueck
+                        // A day that does not exist for the new interval falls back to the default
                         day = SparplanVorgabe.tagFuer(interval, day)
                         wahl = null
                         step = PlanStep.REVIEW
@@ -138,12 +138,12 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
                     KeyValueRow(S.firstExecution, if (next <= 0) "–" else if (uhrzeit >= 0) Fmt.dateTime(next) else Fmt.date(next))
                     KeyValueRow(S.fee, Fmt.euro(0.0))
                     KeyValueRow(S.paymentMethod, S.cashAccount)
-                    // Einzahlungen hochgerechnet, ohne Kursannahme (882)
+                    // Deposits extrapolated, without a price assumption (882)
                     val jeJahr = amount * app.tryfolio.engine.Runde8aLogik.einzahlungenJeJahr(interval)
                     KeyValueRow(app.tryfolio.i18n.Runde8aTexte.t("pl.proJahr"), Fmt.euro(jeJahr))
                     KeyValueRow(app.tryfolio.i18n.Runde8aTexte.t("pl.zehn"), Fmt.euro(jeJahr * 10))
                     WiederanlageZeile(state, symbol, wiederanlage) { wiederanlage = it }
-                    // Erklaerung hinter dem Info-Symbol; das Blatt hat schon 20 dp Rand
+                    // Explanation behind the info icon; the sheet already has a 20 dp margin
                     HinweisInfo(S.planNote, modifier = Modifier.offset(x = (-20).dp))
                     Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -161,7 +161,7 @@ fun PlanSheet(state: AppState, symbol: String, name: String, onDismiss: () -> Un
     }
 }
 
-// Sparplan verwalten: Sparrate, Intervall, Pausieren, Loeschen.
+// Manage a savings plan: savings rate, interval, pause, delete.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManagePlanSheet(state: AppState, plan: SavingsPlan, onDismiss: () -> Unit) {
@@ -248,7 +248,7 @@ fun ManagePlanSheet(state: AppState, plan: SavingsPlan, onDismiss: () -> Unit) {
     }
 }
 
-// Monatliche Summe der laufenden Sparplaene.
+// Monthly total of the running savings plans.
 internal fun planMonatlich(plans: List<SavingsPlan>): Double = plans.filter { !it.paused }.sumOf { p ->
     when (p.interval) {
         PlanInterval.WEEKLY -> p.amount * 52 / 12
@@ -258,7 +258,7 @@ internal fun planMonatlich(plans: List<SavingsPlan>): Double = plans.filter { !i
     }
 }
 
-// Reiter „Sparplaene“ der Seite Orders: Liste aller Sparplaene, der Knopf fuehrt zur Auswahl eines Werts.
+// „Sparplaene“ (savings plans) tab of the Orders page: list of all savings plans, the button leads to choosing a security.
 @Composable
 internal fun PlaeneSeite(state: AppState, liste: LazyListState, onSearch: () -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
@@ -306,15 +306,15 @@ internal fun PlaeneSeite(state: AppState, liste: LazyListState, onSearch: () -> 
     manage?.let { ManagePlanSheet(state, account.plans.firstOrNull { p -> p.id == it.id } ?: it, onDismiss = { manage = null }) }
 }
 
-// Waehlbare Uhrzeiten fuer Sparplaene, in Minuten nach Mitternacht.
+// Selectable times for savings plans, in minutes after midnight.
 private val PLAN_UHRZEITEN = listOf(8, 9, 10, 12, 14, 16, 18, 20).map { it * 60 }
 
-// Uhrzeit eines Sparplans, z. B. „10:00 Uhr“; ohne Uhrzeit „Automatisch“.
+// Time of a savings plan, e.g. „10:00 Uhr“; without a time „Automatisch“ (automatic).
 fun uhrzeitText(minuten: Int): String =
     if (minuten !in 0 until 24 * 60) S.planUhrzeitAuto
     else S.planUhrzeitWert((minuten / 60).toString().padStart(2, '0') + ":" + (minuten % 60).toString().padStart(2, '0'))
 
-// Automatisch oder eine feste Uhrzeit, dazu der Hinweis, wann ausgefuehrt wird.
+// Automatic or a fixed time, plus the note on when it is executed.
 @Composable
 private fun UhrzeitWahl(gewaehlt: Int, onWahl: (Int) -> Unit) {
     OptionRow(S.planUhrzeitAuto, S.planUhrzeitAutoText, selected = gewaehlt !in 0 until 24 * 60) { onWahl(-1) }

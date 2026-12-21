@@ -18,8 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Agent G (09.12.2026): Chart-Marker fuer Schlagzeilen, Beitraege des Praesidenten und Termine (Nr. 13), "Wer kauft gerade" mit
-// Investoren und Politikern (Nr. 19), Politik und Umsatz je Land im Wirkungsnetz (Nr. 18).
+// Agent G (09.12.2026): chart markers for headlines, posts of the president and events (no. 13), "Wer kauft gerade" (who is buying now) with
+// investors and politicians (no. 19), politics and revenue per country in the impact network (no. 18).
 class Fassung0912AgentGTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
@@ -59,7 +59,7 @@ class Fassung0912AgentGTest {
         assertEquals(listOf("nach Schluss", "wichtig"), e.map { it.zusatz })
         assertTrue(e.all { it.titel == "Schlagzeile" })
         assertTrue(e.all { it.art == Art.NEWS })
-        // nach 16 Uhr wirkt die Meldung erst am naechsten Tag, der Marker steht am Tag der Meldung
+        // after 16:00 the news only takes effect the next day, the marker is on the day of the news
         assertEquals(101L, e[0].tag)
         assertEquals(102L, e[0].wirksam)
         assertEquals(100L, e[1].wirksam)
@@ -109,12 +109,12 @@ class Fassung0912AgentGTest {
             Handelnde.Eintrag(Handelnde.Gruppe.REGIERUNG, "p3", "Min Drei", geschaefte = listOf(geschaeft(true, ms("2026-10-15"), 200_000), geschaeft(true, ms("2026-12-01"), 100_000))),
         )
         val z = WerKauft0912.zusammenfassen(e, jetzt)
-        // neu vor aufgestockt, Verkaeufer und Halter nicht
+        // new before increased, sellers and holders not
         assertEquals(listOf("Anna Fonds", "Bernd Fonds"), z.fonds.map { it.name })
         assertTrue(z.fonds[0].neu)
         assertFalse(z.fonds[1].neu)
         assertEquals("2026-09-30", z.stichtag)
-        // nur Kaeufe der letzten 90 Tage, groesste Summe zuerst; der Senatskauf im Mai zaehlt nicht
+        // only purchases of the last 90 days, largest sum first; the Senate purchase in May does not count
         assertEquals(listOf("Min Drei", "Abg Eins"), z.politiker.map { it.name })
         assertEquals(2, z.politiker[0].kaeufe)
         assertEquals(300_000.0, z.politiker[0].summe, 0.0)
@@ -172,11 +172,11 @@ class Fassung0912AgentGTest {
         val ziele = erg.kanten.map { it.ziel.art to it.ziel.schluessel }
         assertTrue(Einflussverzeichnis.ZielArt.LAND to "CN" in ziele)
         assertTrue(Einflussverzeichnis.ZielArt.LAND to "MX" in ziele)
-        // mehrdeutiger Name (Georgia) und ein zu alter Beitrag (Japan) gelten nicht
+        // ambiguous name (Georgia) and a too old post (Japan) do not apply
         assertFalse(Einflussverzeichnis.ZielArt.LAND to "GE" in ziele)
         assertFalse(Einflussverzeichnis.ZielArt.LAND to "JP" in ziele)
         assertTrue(Einflussverzeichnis.ZielArt.BRANCHE to "ROHSTOFFE" in ziele)
-        // Umsatz in den genannten Laendern: AAA 30 %, BBB nur 3 % (unter der Grenze), CCC (Japan nicht genannt) nichts
+        // Revenue in the named countries: AAA 30 %, BBB only 3 % (below the limit), CCC (Japan not named) nothing
         val werte = erg.kanten.filter { it.ziel.art == Einflussverzeichnis.ZielArt.WERT }
         assertEquals(listOf("AAA"), werte.map { it.ziel.schluessel })
         assertTrue(werte[0].beleg.contains("30 %"))
@@ -197,7 +197,7 @@ class Fassung0912AgentGTest {
         )
         val treffer = Einflussverzeichnis.imDepot(index, PolitikWirkung0912.ZOLL, bestand, heute)
         assertEquals(listOf("AAA"), treffer.map { it.bestand.wert.symbol })
-        // nach Ablauf (30 Tage ueber den letzten Beitrag hinaus) ist die Groesse weg
+        // after expiry (30 days beyond the last post) the quantity is gone
         val spaeter = heute + 40
         assertTrue(PolitikWirkung0912.aufbauen(PolitikWirkung0912.Eingabe(posts, spaeter, zuA2, { a, _ -> a }, emptyMap(), umsatz, { t, _ -> "$t" }, listOf("Apple"))).leer)
     }
@@ -220,10 +220,10 @@ class Fassung0912AgentGTest {
         )
         val umsatz = mapOf("AAA" to (2025 to mapOf("CN" to 0.18)), "CCC" to (2025 to mapOf("CN" to 0.03)))
         val e = Wirkungsnetz.eintrag(leer, "land:CN", bestand, emptyList(), emptyMap(), heute, umsatz) { a, _ -> a }!!
-        // AAA durch Umsatz, BBB durch Sitz, CCC (3 %) nicht
+        // AAA via revenue, BBB via headquarters, CCC (3 %) not
         assertEquals(listOf("AAA", "BBB"), e.depot.map { it.bestand.wert.symbol })
         assertTrue(e.depot[0].kante.beleg.contains("18 %"))
-        // ohne Umsatzdaten gilt weiter der Sitz
+        // without revenue data the headquarters still applies
         assertEquals(listOf("BBB"), Wirkungsnetz.eintrag(leer, "land:CN", bestand, emptyList(), emptyMap(), heute)!!.depot.map { it.bestand.wert.symbol })
     }
 

@@ -7,25 +7,25 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
 
-// [0.85] Erweiterte Bewertungs- und Qualitaetsmodelle (100 % aus vorhandenen Abschluss-, Kurs- und Laenderdaten):
-//  1. EV/FCF-Historie, Entity-FCF-Yield-Modell (inkl. Nettokasse/Schulden) und Entity-FCF-Reverse-DCF
-//  2. ROIC-WACC-Spread & EVA-Bewertung (mit dynamischem WACC inkl. Damodaran-Laenderpraemie)
-//  3. REIT-spezifisches P/FFO- und AFFO-Discount-Modell (FFO = Nettogewinn + Abschreibungen)
-//  4. 2-Phasen-Dividend-H-Model (Fuller-Hsia) + Total Shareholder Yield (Dividende + Rueckkaeufe) & Chowder-Zahl
-//  5. Rule of 40 (Software/SaaS) + Ohlson O-Score (1980, krisenfester Insolvenz-Score auch fuer Buyback-Konzerne)
-// Reine Rechnung ohne Netzabruf und ohne Android-Abhaengigkeiten.
+// [0.85] Extended valuation and quality models (100 % from existing statement, price and country data):
+//  1. EV/FCF history, entity FCF yield model (incl. net cash/debt) and entity FCF reverse DCF
+//  2. ROIC-WACC spread & EVA valuation (with dynamic WACC incl. Damodaran country premium)
+//  3. REIT-specific P/FFO and AFFO discount model (FFO = net income + depreciation)
+//  4. 2-phase dividend H-model (Fuller-Hsia) + total shareholder yield (dividend + buybacks) & Chowder number
+//  5. Rule of 40 (software/SaaS) + Ohlson O-score (1980, crisis-proof insolvency score also for buyback companies)
+// Pure calculation without network fetch and without Android dependencies.
 object Bewertungsmodelle085 {
 
-    // ---------------------------------------------------------------- Konstanten
+    // ---------------------------------------------------------------- Constants
 
     const val WACC_MIN = 5.0
     const val WACC_MAX = 15.0
     const val STANDARD_STEUER = 0.25
-    // [0.90] Obergrenze des Steuersatzes, mit dem Zinsen nach Steuern zurueckkommen (Yahoo-Pfad und SEC-Reihe rechnen mit demselben Satz)
+    // [0.90] Upper limit of the tax rate with which after-tax interest is added back (Yahoo path and SEC series calculate with the same rate)
     const val STEUER_MAX = 0.40
 
-    // [0.90] Effektiver Steuersatz eines Jahres: Steueraufwand durch Ergebnis vor Steuern, auf 0 bis 40 % begrenzt; ohne positives Vorsteuerergebnis oder ohne Angabe 25 %.
-    // satz: schon gebildeter Satz des Jahres (Yahoo: annualTaxRateForCalcs), gilt wie der Quotient aus Steueraufwand und Vorsteuerergebnis
+    // [0.90] Effective tax rate of a year: tax expense divided by pre-tax result, limited to 0 to 40 %; without a positive pre-tax result or without information 25 %.
+    // satz: already formed rate of the year (Yahoo: annualTaxRateForCalcs), applies like the quotient of tax expense and pre-tax result
     fun effektiverSteuersatz(steuer: Double? = null, vorSteuern: Double? = null, satz: Double? = null): Double {
         val q = if (steuer != null && vorSteuern != null && steuer.isFinite() && vorSteuern.isFinite() && vorSteuern > 0.0) steuer / vorSteuern else satz
         return q?.takeIf { it.isFinite() }?.coerceIn(0.0, STEUER_MAX) ?: STANDARD_STEUER
@@ -38,8 +38,8 @@ object Bewertungsmodelle085 {
     const val REVERSE_DCF_MIN = -30.0
     const val REVERSE_DCF_MAX = 80.0
 
-    // Persistenz der Ueberrendite im EVA-Modell: eigene Wahl der App ohne Beleg (das Residualeinkommen nutzt 0,9 nach der S-RIM-Methode,
-    // siehe Bewertungsmodelle.RESIDUAL_BLEIBT). Bleibt bei 0,75, bis eine Quelle vorliegt.
+    // Persistence of the excess return in the EVA model: the app's own choice without evidence (residual income uses 0.9 according to the S-RIM method,
+    // see Bewertungsmodelle.RESIDUAL_BLEIBT). Stays at 0.75 until a source is available.
     const val EVA_OMEGA = 0.75
     const val EVA_ROIC_MAX = 50.0
 
@@ -57,25 +57,27 @@ object Bewertungsmodelle085 {
     const val RULE40_STARK = 40.0
     const val RULE40_SOLIDE = 25.0
 
-    // Ohlson (1980, Journal of Accounting Research 18(1), 109 bis 131): US-GNP-Preisindex (Basis 1968 = 100, fortgeschrieben auf heutiges
-    // Preisniveau). Die Koeffizienten sind die Originalwerte der Studie (Daten 1970 bis 1976); fuer heutige Firmen sind sie nicht neu geschaetzt.
-    // [0.90] Gefahr ab O > 0, das ist P = 1/(1+e^-O) > 50 % (https://metricgate.com/docs/ohlson-o-score-bankruptcy/); vorher 0,38 (P > 59 %) ohne Beleg.
+    // Ohlson (1980, Journal of Accounting Research 18(1), 109 to 131): US GNP price index (base 1968 = 100, extrapolated to today's price
+    // level). The coefficients are the original values of the study (data 1970 to 1976); they have not been re-estimated for today's companies.
+    // [0.90] Danger from O > 0, that is P = 1/(1+e^-O) > 50 % (https://metricgate.com/docs/ohlson-o-score-bankruptcy/); previously 0.38 (P > 59
+    // %) without evidence.
     const val OHLSON_GNP_INDEX = 700.0
-    // [0.90] Einheit der Bilanzsumme im SIZE-Term: US-Dollar (Einheiten), geteilt durch den GNP-Preisindex (1968 gleich 100); Bilanzen in anderer Waehrung werden zuerst
-    // in Dollar umgerechnet. Begruendung (15.12.2026, zweite Runde): Den Wortlaut der Studie konnte kein abrufbarer Text belegen (JSTOR, Scribd und Semantic Scholar
-    // sperren, die Kopie bei Ryerson hat kein gueltiges Zertifikat); die Nachbauten nennen Dollar (FinanceToolkit: "in the units of the statements"; Replikation an der
-    // CBS: Mittel von SIZE 13,4, also Dollar; ein Kommentar im fonrex-Issue 91: "total assets are in dollars, as Ohlson (1980) writes", nicht am Text geprueft). Entscheidend ist die
-    // Probe mit den Zahlen der Studie selbst: Ihre Grenze liegt bei P = 3,8 % (O = minus 3,23). Ein gesunder Industriekonzern (Schulden 45 % der Bilanzsumme, Umlauf-
-    // quote 0,25, Gewinn 5 % der Bilanzsumme) hat vor dem SIZE-Term O = 0,45 und SIZE bei Bilanzsumme 60 Mio. Dollar durch Index 130: in Dollar 13,0 (O minus 4,9, P 0,8 %),
-    // in Tausend 6,1 (P 11 %, ueber der Grenze), in Millionen minus 0,8 (P 68 %). Nur Dollar haelt gesunde Firmen unter der Grenze der Studie. Bei SAP: 0,09 % in Dollar,
-    // 10 % in Millionen.
+    // [0.90] Unit of total assets in the SIZE term: US dollars (units), divided by the GNP price index (1968 equals 100); balance sheets in
+    // another currency are first converted into dollars. Rationale (15.12.2026, second round): no retrievable text could evidence the wording
+    // of the study (JSTOR, Scribd and Semantic Scholar block, the copy at Ryerson has no valid certificate); the replications name dollars
+    // (FinanceToolkit: "in the units of the statements"; replication at CBS: mean of SIZE 13.4, so dollars; a comment in fonrex issue 91:
+    // "total assets are in dollars, as Ohlson (1980) writes", not checked against the text). Decisive is the test with the figures of the study
+    // itself: its cutoff is at P = 3.8 % (O = minus 3.23). A healthy industrial company (debt 45 % of total assets, working capital ratio 0.25,
+    // profit 5 % of total assets) has O = 0.45 before the SIZE term and SIZE for total assets of 60 million dollars divided by index 130: in
+    // dollars 13.0 (O minus 4.9, P 0.8 %), in thousands 6.1 (P 11 %, above the cutoff), in millions minus 0.8 (P 68 %). Only dollars keep
+    // healthy companies below the cutoff of the study. For SAP: 0.09 % in dollars, 10 % in millions.
     const val OHLSON_EINHEIT = 1.0
     const val OHLSON_GEFAHR_AB = 0.0
     const val OHLSON_AUFMERKSAM_AB = -1.0
 
-    // ---------------------------------------------------------------- Typen
+    // ---------------------------------------------------------------- Types
 
-    // gesamt: zaehlt der Modellwert in die Gesamtspanne (Rule-of-40-EV/Umsatz ist eine indikative Orientierung fuer SaaS).
+    // gesamt: whether the model value counts towards the overall range (Rule-of-40 EV/revenue is an indicative orientation for SaaS).
     enum class Modell(val gesamt: Boolean = true) {
         EV_FCF_HISTORIE,
         FCF_YIELD,
@@ -84,16 +86,16 @@ object Bewertungsmodelle085 {
         REIT_AFFO,
         DIVIDEND_H_MODEL,
         RULE_OF_40_EV_UMSATZ(false),
-        // [0.90] Paket 2 und 5 (Bewertungsmodelle090): Excess Return ersetzt bei Banken das Residualeinkommen in der Spanne, EV/EBITDA-Historie zaehlt;
-        // die uebrigen sind Nebenwerte (zaehlen nicht)
+        // [0.90] Package 2 and 5 (Bewertungsmodelle090): excess return replaces residual income in the range for banks, EV/EBITDA history counts;
+        // the others are side values (do not count)
         EXCESS_RETURN,
         EV_EBITDA_HISTORIE,
         JUSTIFIED_PB(false),
         BV_OHNE_AOCI(false),
         BAZIN(false),
         RANKIA(false),
-        // [0.90] Paket 4 und 5 (Bewertungsmodelle090Paket4): Forward-KGV zaehlt, Total Payout zaehlt oder ist Nebenwert (siehe Ergebnis.nebenwert),
-        // die uebrigen sind Nebenwerte
+        // [0.90] Package 4 and 5 (Bewertungsmodelle090Paket4): forward P/E counts, total payout counts or is a side value (see Ergebnis.nebenwert),
+        // the others are side values
         FORWARD_KGV,
         TOTAL_PAYOUT,
         WEISS(false),
@@ -118,13 +120,13 @@ object Bewertungsmodelle085 {
         KEIN_SAAS,
         WERT_NEGATIV,
         UNPLAUSIBEL,
-        // [0.90] Das Feld Eigenkapitaleffekt ohne Gewinnruecklage (AOCI) fehlt bei der Quelle; kein positives EBITDA
+        // [0.90] The field equity effect without retained earnings (AOCI) is missing at the source; no positive EBITDA
         KEIN_AOCI,
         KEIN_EBITDA,
-        // weniger als vier Stichtage mit EBITDA (EV/EBITDA-Historie)
+        // fewer than four reference dates with EBITDA (EV/EBITDA history)
         ZU_WENIG_STICHTAGE,
-        // [0.90] Paket 4: kein erwarteter Gewinn der Analysten, keine Netto-Rueckkaeufe, Ausschuettung ausserhalb der Grenzen des Modells, kein Wachstum,
-        // weniger als sieben Jahre fuer die mittlere Marge
+        // [0.90] Package 4: no expected earnings from analysts, no net buybacks, payout outside the limits of the model, no growth,
+        // fewer than seven years for the average margin
         KEIN_ERWARTETER_GEWINN,
         KEINE_RUECKKAEUFE,
         AUSSCHUETTUNG_AUSSERHALB,
@@ -152,12 +154,12 @@ object Bewertungsmodelle085 {
         EV_UMSATZ(Bewertungsmodelle.Einheit.FAKTOR),
         JAHRE(Bewertungsmodelle.Einheit.ZAHL),
         NETTOKASSE_JE_AKTIE(Bewertungsmodelle.Einheit.GELD),
-        // [0.90] Bestandteile der Eigenkapitalkosten (Kapitalkosten.kt)
+        // [0.90] Components of the cost of equity (Kapitalkosten.kt)
         SICHERER_ZINS(Bewertungsmodelle.Einheit.PROZENT),
         ZINS_QUELLE(Bewertungsmodelle.Einheit.ZAHL),
         RISIKOPRAEMIE(Bewertungsmodelle.Einheit.PROZENT),
         BETA(Bewertungsmodelle.Einheit.ZAHL),
-        // [0.90] Paket 2 und 5
+        // [0.90] Package 2 and 5
         BUCHWERT_JE_AKTIE(Bewertungsmodelle.Einheit.GELD),
         BUCHWERT_BEREINIGT(Bewertungsmodelle.Einheit.GELD),
         AOCI_JE_AKTIE(Bewertungsmodelle.Einheit.GELD),
@@ -168,9 +170,9 @@ object Bewertungsmodelle085 {
         KGV(Bewertungsmodelle.Einheit.FAKTOR),
         GEWINN_JE_AKTIE(Bewertungsmodelle.Einheit.GELD),
         ZIELRENDITE(Bewertungsmodelle.Einheit.PROZENT),
-        // Hinweis ohne Zahl: 1 = die Schulden enthalten Leasing (Yahoo), 0 = ohne Leasing (SEC)
+        // Note without a number: 1 = the debt contains leasing (Yahoo), 0 = without leasing (SEC)
         LEASING(Bewertungsmodelle.Einheit.ZAHL),
-        // [0.90] Paket 4 und 5
+        // [0.90] Package 4 and 5
         SBC_ABZUG(Bewertungsmodelle.Einheit.PROZENT),
         GEWINN_ERWARTET(Bewertungsmodelle.Einheit.GELD),
         KGV_ERWARTET(Bewertungsmodelle.Einheit.FAKTOR),
@@ -188,7 +190,7 @@ object Bewertungsmodelle085 {
         NNWC_JE_AKTIE(Bewertungsmodelle.Einheit.GELD),
     }
 
-    // [0.90] Die Annahmen des Satzes in einheitlicher Reihenfolge; die Laenderpraemie steht (wo vorhanden) als LAENDERPRAEMIE da
+    // [0.90] The assumptions of the rate in uniform order; the country premium is shown (where available) as LAENDERPRAEMIE
     fun satzAnnahmen(s: Kapitalkosten.Satz): List<Annahme> = buildList {
         add(Annahme(Art.SICHERER_ZINS, s.zins))
         add(Annahme(Art.ZINS_QUELLE, s.zinsQuelle.ordinal.toDouble()))
@@ -205,11 +207,11 @@ object Bewertungsmodelle085 {
         val annahmen: List<Annahme>,
         val anwendbar: Boolean,
         val grund: Grund?,
-        // [0.90] Das Modell hat einen Wert, zaehlt aber nicht in die Spanne, weil ein anderes auf derselben Grundlage zaehlt
-        // (H-Modell neben Gordon: beide rechnen mit derselben Dividende)
+        // [0.90] The model has a value but does not count towards the range because another one on the same basis counts
+        // (H-model next to Gordon: both calculate with the same dividend)
         val nebenwert: Boolean = false,
     ) {
-        // zaehlt in die Gesamtspanne
+        // counts towards the overall range
         val zaehlt: Boolean get() = modell.gesamt && !nebenwert
     }
 
@@ -220,7 +222,7 @@ object Bewertungsmodelle085 {
         val steuersatz: Double,
         val eigenkapitalAnteil: Double,
         val laenderPraemie: Double,
-        // [0.90] der Satz der Eigenkapitalkosten mit allen Bestandteilen (Kapitalkosten.kt)
+        // [0.90] the rate of the cost of equity with all components (Kapitalkosten.kt)
         val satz: Kapitalkosten.Satz,
     )
 
@@ -280,13 +282,13 @@ object Bewertungsmodelle085 {
         val shareholderYield: ShareholderYieldErgebnis?,
         val ruleOf40: RuleOf40Ergebnis?,
         val ohlson: OhlsonErgebnis?,
-        // [0.90] Zeilen ohne Spannenwert (DCF-Transparenz, Szenario-DCF, Bank-Kennzahlen, Kiyohara, EV/(EBITDA minus Capex))
+        // [0.90] Rows without a range value (DCF transparency, scenario DCF, bank metrics, Kiyohara, EV/(EBITDA minus Capex))
         val zusatz: Bewertungsmodelle090.Zusatz = Bewertungsmodelle090.Zusatz(),
-        // [0.90] Basismodelle der eigenen Geschichte, deren Median aus zu wenigen Jahren stammt (Bewertungsrouter.HISTORIE_JAHRE_MIN): Nebenwert wie ein ersetztes Modell
+        // [0.90] Base models of the own history whose median comes from too few years (Bewertungsrouter.HISTORIE_JAHRE_MIN): side value like a replaced model
         val kurzeHistorie: Set<Bewertungsmodelle.Modell> = emptySet(),
     )
 
-    // ---------------------------------------------------------------- Hilfen
+    // ---------------------------------------------------------------- Helpers
 
     private fun ok(x: Double?): Double? = x?.takeIf { it.isFinite() }
 
@@ -314,8 +316,8 @@ object Bewertungsmodelle085 {
         runCatching { LocalDate.parse(ende.trim().take(10)).toEpochDay() / 365.25 }.getOrNull()
             ?: ende.trim().take(4).toDoubleOrNull()
 
-    // Jaehrliches Wachstum (CAGR in %) aus datierten Paaren (Stichtag, positiver Wert) ueber echte Kalenderjahre
-    // (verhindert aufgeblaehte Raten bei Lueckenjahren).
+    // Annual growth (CAGR in %) from dated pairs (reference date, positive value) over real calendar years
+    // (prevents inflated rates with gap years).
     internal fun cagrDatiert(paare: List<Pair<String, Double>>, minJahre: Int = 3): Double? {
         val gueltig = paare.filter { it.second.isFinite() && it.second > 0.0 }
         if (gueltig.size < minJahre) return null
@@ -327,10 +329,12 @@ object Bewertungsmodelle085 {
         return g.takeIf { it.isFinite() }
     }
 
-    // [0.90] Freier Cashflow vor Zinsen (FCFF): der Cashflow der Quelle ist nach Zinsen (FCFE); wer ihn mit dem WACC abzinst oder gegen den Unternehmenswert stellt und
-    // dann die Nettoschulden abzieht, belastete die Zinsen doppelt. Die Zinsen nach Steuern kommen zurueck (Zinsaufwand mal (1 minus Steuersatz) des Jahres).
-    // [0.90] Freier Cashflow eines SEC-Stichtags nach derselben Definition wie fcfVorZinsen und der SBC-Abzug im Yahoo-Pfad: operativer Cashflow minus Investitionen (Basis.fcf),
-    // plus Zinsaufwand nach Steuern (effektiver Satz des Stichtags aus Steueraufwand und Vorsteuerergebnis der SEC, sonst 25 %), minus SBC, wenn der Schalter sie abzieht (ohne SBC-Angabe kein Abzug)
+    // [0.90] Free cash flow before interest (FCFF): the cash flow of the source is after interest (FCFE); whoever discounts it with the WACC or
+    // sets it against enterprise value and then deducts net debt would charge the interest twice. The after-tax interest is added back
+    // (interest expense times (1 minus tax rate) of the year). [0.90] Free cash flow of an SEC reference date by the same definition as
+    // fcfVorZinsen and the SBC deduction in the Yahoo path: operating cash flow minus capital expenditure (Basis.fcf), plus after-tax interest
+    // expense (effective rate of the reference date from tax expense and pre-tax result of the SEC, otherwise 25 %), minus SBC if the switch
+    // deducts it (without SBC information no deduction)
     internal fun secFcf(b: Historie078.Basis, sbcAb: Boolean): Double? {
         val f = b.fcf?.takeIf { it.isFinite() } ?: return null
         val zins = b.zins?.takeIf { it.isFinite() && it > 0.0 }?.let { it * (1.0 - effektiverSteuersatz(satz = b.steuersatz)) } ?: 0.0
@@ -360,7 +364,7 @@ object Bewertungsmodelle085 {
             ?: letztes?.kasse?.takeIf { it.isFinite() && it >= 0.0 }
             ?: 0.0
 
-    // Zuordnung eines Laendernamens oder ISO-2-Codes zu ISO-alpha-3 fuer Damodaran-Laenderpraemien.
+    // Mapping of a country name or ISO-2 code to ISO alpha-3 for Damodaran country premiums.
     fun landZuIso3(land: String): String? {
         val roh = land.trim()
         if (roh.isEmpty()) return null
@@ -386,12 +390,12 @@ object Bewertungsmodelle085 {
         return null
     }
 
-    // ---------------------------------------------------------------- Dynamischer WACC (inkl. Damodaran-CRP)
+    // ---------------------------------------------------------------- Dynamic WACC (incl. Damodaran CRP)
 
     fun wacc(e: Bewertungsmodelle.Eingabe): WaccErgebnis {
         val bereinigt = Qualitaet.einheitBereinigt(e.jahre)
         val letztes = bereinigt.maxByOrNull { it.ende }
-        // [0.90] Eigenkapitalkosten aus der zentralen Funktion, wie in allen anderen Modellen
+        // [0.90] Cost of equity from the central function, as in all other models
         val satz = Kapitalkosten.satz(e)
         val rf = satz.zins
         val crp = satz.laenderPraemie
@@ -425,7 +429,7 @@ object Bewertungsmodelle085 {
         return WaccErgebnis(waccWert, re, rd, steuer, wE, crp, satz)
     }
 
-    // ---------------------------------------------------------------- 1. EV/FCF-Historie, Entity-FCF-Yield & FCF-Reverse-DCF
+    // ---------------------------------------------------------------- 1. EV/FCF history, entity FCF yield & FCF reverse DCF
 
     fun evFcfHistorie(e: Bewertungsmodelle.Eingabe): Ergebnis {
         val m = Modell.EV_FCF_HISTORIE
@@ -433,8 +437,9 @@ object Bewertungsmodelle085 {
         val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
         if (e.kursHistorie.isEmpty()) return nicht(m, Grund.KEINE_KURSHISTORIE)
         val bereinigt = Qualitaet.einheitBereinigt(e.jahre)
-        // [0.90] US-Firmen mit SEC-Reihe: der Median der ganzen SEC-Geschichte, Yahoo nur als Rueckfall. Derselbe freie Cashflow wie im Yahoo-Pfad: operativer Cashflow minus
-        // Investitionen, Zinsen nach Steuern zurueck (FCFF) und, je nach Schalter "SBC abziehen" (Auto, Immer, Nie), minus aktienbasierte Verguetung.
+        // [0.90] US companies with an SEC series: the median of the whole SEC history, Yahoo only as fallback. The same free cash flow as in the
+        // Yahoo path: operating cash flow minus capital expenditure, after-tax interest added back (FCFF) and, depending on the switch "SBC
+        // abziehen" (Auto, Immer, Nie), minus stock-based compensation.
         val sbcAb = Aktienverguetung.abziehen(e.jahre, e.sbcModus)
         val sec = Bewertungsmodelle.secHistorie(e, true, { b -> secFcf(b, sbcAb) }, EV_FCF_OBERGRENZE)
         if (sec != null) {
@@ -453,7 +458,7 @@ object Bewertungsmodelle085 {
         }
         if (GewinnSchnitt.splitUngeklaert(bereinigt, e.splits, a)) return nicht(m, Grund.SPLIT)
         val j = bereinigt.sortedBy { it.ende }.takeLast(Bewertungsmodelle.HISTORIE_MAX)
-        // [0.90] Gleiche Einstellung "SBC abziehen" wie DCF und Entity-FCF (Auto, Immer, Nie) und der Cashflow vor Zinsen gegen den Unternehmenswert
+        // [0.90] Same setting "SBC abziehen" as DCF and entity FCF (Auto, Immer, Nie) and the cash flow before interest against enterprise value
         val fcfJahr = { x: Qualitaet.Jahr, laufend: Boolean -> fcfVorZinsen(x, laufend)?.let { it - Aktienverguetung.abzug(x, sbcAb) } }
         val mult = j.mapNotNull { x ->
             val k = kursAm(e, x.ende) ?: return@mapNotNull null
@@ -465,7 +470,7 @@ object Bewertungsmodelle085 {
             if (!(ev > 0.0)) return@mapNotNull null
             (ev / fcf).takeIf { it.isFinite() && it in 1.0..EV_FCF_OBERGRENZE }
         }
-        // [0.90] Fehlen die Stichtage, weil der freie Cashflow in den meisten Jahren negativ war, steht der echte Grund da (Toyota), nicht "zu wenige Jahre"
+        // [0.90] If the reference dates are missing because free cash flow was negative in most years, the real reason is given (Toyota), not "too few years"
         if (mult.size < Bewertungsmodelle.HISTORIE_MIN) {
             val positiv = j.count { x -> fcfJahr(x, false)?.let { it > 0.0 } == true }
             return nicht(m, if (positiv < Bewertungsmodelle.HISTORIE_MIN && j.size >= Bewertungsmodelle.HISTORIE_MIN) Grund.KEIN_CASHFLOW else Grund.ZU_WENIG_JAHRE)
@@ -487,7 +492,7 @@ object Bewertungsmodelle085 {
         )
     }
 
-    // Entity-FCF-Bewertung mit dynamischem WACC und Nettokasse/Nettoschulden (korrigiert Substanz-Bias bei Tech/Quality).
+    // Entity FCF valuation with dynamic WACC and net cash/net debt (corrects substance bias for tech/quality).
     fun fcfYieldBewertung(e: Bewertungsmodelle.Eingabe, waccErg: WaccErgebnis = wacc(e)): Ergebnis {
         val m = Modell.FCF_YIELD
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
@@ -495,7 +500,7 @@ object Bewertungsmodelle085 {
         val bereinigt = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }
         if (bereinigt.isEmpty()) return nicht(m, Grund.KEINE_DATEN)
         val letzte = bereinigt.takeLast(Bewertungsmodelle.DCF_FCF_JAHRE)
-        // [0.90] Aktienbasierte Verguetung vom freien Cashflow abziehen, wenn der Schalter es verlangt (Aktienverguetung.kt)
+        // [0.90] Deduct stock-based compensation from free cash flow if the switch requires it (Aktienverguetung.kt)
         val sbcAb = Aktienverguetung.abziehen(e.jahre, e.sbcModus)
         val fcfRoh = letzte.mapIndexedNotNull { i, x -> fcfVorZinsen(x, laufendNutzen = i == letzte.lastIndex)?.let { x to it } }
         if (fcfRoh.isEmpty()) return nicht(m, Grund.KEINE_DATEN)
@@ -505,14 +510,14 @@ object Bewertungsmodelle085 {
         val basisFcf = fcfs.average()
         if (!(basisFcf > 0.0)) return nicht(m, Grund.KEIN_CASHFLOW)
 
-        // Wachstum aus realen Kalenderjahren (FCF, sonst Gewinn, sonst Umsatz), gedeckelt auf 0 bis 20 %
+        // Growth from real calendar years (FCF, otherwise earnings, otherwise revenue), capped at 0 to 20 %
         val reihe = bereinigt.takeLast(Bewertungsmodelle.WACHSTUM_JAHRE)
         val gRoh = cagrDatiert(reihe.mapNotNull { x -> fcfVon(x, false)?.let { x.ende to it } })
             ?: cagrDatiert(reihe.mapNotNull { x -> ok(x.nettogewinn)?.let { x.ende to it } })
             ?: cagrDatiert(reihe.mapNotNull { x -> ok(x.umsatz)?.let { x.ende to it } })
             ?: Bewertungsmodelle.wachstum(bereinigt)
             ?: return nicht(m, Grund.KEINE_DATEN)
-        // [0.90] Hoechstens so hoch wie das Wachstum der DCF-Historie (15 %): bei 20 % stand Nestle mit 355 $ beim 3,5-Fachen des Kurses, der DCF bei 98 $
+        // [0.90] At most as high as the growth of the DCF history (15 %): at 20 % Nestle stood at 355 $, 3.5 times the price, the DCF at 98 $
         val g = gRoh.coerceIn(0.0, minOf(FCF_WACHSTUM_MAX, Bewertungsmodelle.WACHSTUM_MAX))
         val r = maxOf(waccErg.wacc, FCF_DAUERWACHSTUM + 1.5)
         val gt = FCF_DAUERWACHSTUM
@@ -546,7 +551,7 @@ object Bewertungsmodelle085 {
         return mit(m, wert, annahmen)
     }
 
-    // Entity-FCF-Reverse-DCF: sucht das implizite 10-Jahres-FCF-Wachstum g*, das den aktuellen Enterprise Value rechtfertigt.
+    // Entity FCF reverse DCF: searches for the implied 10-year FCF growth g* that justifies the current enterprise value.
     fun fcfReverseDcf(e: Bewertungsmodelle.Eingabe, waccErg: WaccErgebnis = wacc(e)): FcfReverseDcfErgebnis? {
         if (!Bewertungsrouter.passt(e, Modell.FCF_YIELD)) return null
         val kurs = e.kurs?.takeIf { it > 0.0 && it.isFinite() } ?: return null
@@ -586,7 +591,7 @@ object Bewertungsmodelle085 {
         return FcfReverseDcfErgebnis((lo + hi) / 2.0, false, fcfYieldEv, evFcf, waccPct)
     }
 
-    // ---------------------------------------------------------------- 2. ROIC-WACC-Spread & EVA-Bewertung
+    // ---------------------------------------------------------------- 2. ROIC-WACC spread & EVA valuation
 
     private fun investiertesKapital(j: Qualitaet.Jahr): Double? {
         Kapitalkennzahlen.investiertesKapital(j)?.let { return it }
@@ -636,14 +641,14 @@ object Bewertungsmodelle085 {
 
     // ---------------------------------------------------------------- 3. REIT P/FFO & AFFO
 
-    // NAREIT-Naeherung: FFO = Nettogewinn + Abschreibungen (auf Immobilien).
+    // NAREIT approximation: FFO = net income + depreciation (on real estate).
     fun ffo(j: Qualitaet.Jahr): Double? {
         val ni = ok(j.nettogewinn) ?: return null
         val da = ok(j.abschreibungen)?.let { abs(it) } ?: return null
         return (ni + da).takeIf { it.isFinite() }
     }
 
-    // AFFO-Naeherung: FFO minus Erhaltungs-CapEx (gedeckelt auf 25 % des FFO, um Akquisitions-CapEx abzugrenzen).
+    // AFFO approximation: FFO minus maintenance CapEx (capped at 25 % of FFO, to delimit acquisition CapEx).
     fun affo(j: Qualitaet.Jahr): Double? {
         val f = ffo(j)?.takeIf { it > 0.0 } ?: return null
         val capex = ok(j.capex)?.let { abs(it) }
@@ -651,7 +656,7 @@ object Bewertungsmodelle085 {
         return a.takeIf { it.isFinite() && it > 0.0 }
     }
 
-    // FFO-Ausschuettungsquote in Prozent (ersetzt fuer REITs die verzerrte EPS-Quote).
+    // FFO payout ratio in percent (replaces the distorted EPS ratio for REITs).
     fun reitFfoQuote(j: Qualitaet.Jahr): Double? {
         val f = ffo(j)?.takeIf { it > 0.0 } ?: return null
         val div = ok(j.dividenden)?.takeIf { it > 0.0 } ?: return null
@@ -664,7 +669,7 @@ object Bewertungsmodelle085 {
         val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
         if (e.kursHistorie.isEmpty()) return nicht(m, Grund.KEINE_KURSHISTORIE)
         val bereinigt = Qualitaet.einheitBereinigt(e.jahre)
-        // [0.90] US-Firmen mit SEC-Reihe: Median aus der ganzen SEC-Geschichte (FFO gleich Gewinn plus Abschreibungen), Yahoo nur als Rueckfall
+        // [0.90] US companies with an SEC series: median from the whole SEC history (FFO equals earnings plus depreciation), Yahoo only as fallback
         val sec = Bewertungsmodelle.secHistorie(e, false, { it.ffo }, REIT_P_FFO_OBERGRENZE)
         if (sec != null) {
             val l = bereinigt.sortedBy { it.ende }.lastOrNull() ?: return nicht(m, Grund.KEINE_DATEN)
@@ -701,12 +706,12 @@ object Bewertungsmodelle085 {
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Grund.UNPASSENDE_GATTUNG)
         val a = aktienZahl(e) ?: return nicht(m, Grund.KEINE_DATEN)
         val bereinigt = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }
-        // [0.90] AFFO je Aktie des jeweiligen Jahres (Aktienzahl des Jahres), nicht die Summe durch die Aktien von heute: bei Kapitalerhoehungen waere die Basis zu hoch
+        // [0.90] AFFO per share of the respective year (share count of the year), not the sum divided by today's shares: with capital increases the base would be too high
         val affos = bereinigt.takeLast(Bewertungsmodelle.DCF_FCF_JAHRE).mapNotNull { x -> affo(x)?.let { f -> f / (GewinnSchnitt.aktienHeute(x, e.splits, a) ?: a) } }
         if (affos.isEmpty()) return nicht(m, Grund.KEINE_DATEN)
         val basis = affos.average()
         if (!(basis > 0.0)) return nicht(m, Grund.KEIN_CASHFLOW)
-        // [0.90] Wachstum des FFO je Aktie, nicht des Gesamt-FFO: Kapitalerhoehungen blaehen den Gesamtwert auf (Realty Income: 12,1 % gesamt, minus 0,1 % je Aktie)
+        // [0.90] Growth of FFO per share, not of total FFO: capital increases inflate the total (Realty Income: 12.1 % total, minus 0.1 % per share)
         val ffoPaare = bereinigt.takeLast(Bewertungsmodelle.WACHSTUM_JAHRE).mapNotNull { x ->
             val st = GewinnSchnitt.aktienHeute(x, e.splits, a) ?: return@mapNotNull null
             ffo(x)?.let { f -> x.ende to f / st }
@@ -734,10 +739,10 @@ object Bewertungsmodelle085 {
         )
     }
 
-    // ---------------------------------------------------------------- 4. 2-Phasen-Dividend-H-Model & Total Shareholder Yield
+    // ---------------------------------------------------------------- 4. 2-phase dividend H-model & total shareholder yield
 
     internal fun dividendenWachstum(e: Bewertungsmodelle.Eingabe): Double? {
-        // [0.90] Die Zahl der Seite (Ex-Tage) vor der Rechnung aus den Abschluessen: eine Zahl fuer eine Groesse (Apple 5,0 gegen 3,9 %, NVIDIA 20,1 gegen 35,4 %)
+        // [0.90] The number of the page (ex-dates) before the calculation from the financial statements: one number for one quantity (Apple 5.0 against 3.9 %, NVIDIA 20.1 against 35.4 %)
         e.dividendenWachstumSeite?.takeIf { it.isFinite() }?.let { return it }
         val a = aktienZahl(e)
         val bereinigt = Qualitaet.einheitBereinigt(e.jahre).sortedBy { it.ende }.takeLast(Bewertungsmodelle.WACHSTUM_JAHRE)
@@ -806,7 +811,7 @@ object Bewertungsmodelle085 {
         return ShareholderYieldErgebnis(divRendite, rueckkaufRendite, gesamt, divWachstum, chowder)
     }
 
-    // ---------------------------------------------------------------- 5A. Rule of 40 (Software / SaaS)
+    // ---------------------------------------------------------------- 5A. Rule of 40 (software / SaaS)
 
     fun istSaas(sektor: String, branche: String): Boolean {
         val s = sektor.lowercase(Locale.ROOT)
@@ -865,10 +870,10 @@ object Bewertungsmodelle085 {
         )
     }
 
-    // ---------------------------------------------------------------- 5B. Ohlson O-Score (1980)
+    // ---------------------------------------------------------------- 5B. Ohlson O-score (1980)
 
-    // Krisenfester Insolvenz-Score (Ohlson 1980): saldiert negatives Buch-Eigenkapital (X = 1) gegen Groesse, Cashflow (CFO/TL)
-    // und Profitabilitaet (NI/TA) statt Buyback-Konzerne blind als Pleitefall zu markieren. Nicht fuer Banken/Versicherer.
+    // Crisis-proof insolvency score (Ohlson 1980): offsets negative book equity (X = 1) against size, cash flow (CFO/TL)
+    // and profitability (NI/TA) instead of blindly marking buyback companies as a bankruptcy case. Not for banks/insurers.
     fun ohlsonOScore(jahreRoh: List<Qualitaet.Jahr>, berichtInDollar: Double? = null): OhlsonErgebnis? {
         val jahre = Qualitaet.einheitBereinigt(jahreRoh).sortedBy { it.ende }
         if (jahre.size < 2) return null
@@ -909,7 +914,7 @@ object Bewertungsmodelle085 {
         return OhlsonErgebnis(o, p, zone, tl > ta)
     }
 
-    // ---------------------------------------------------------------- Gesamtauswertung & Einbindung
+    // ---------------------------------------------------------------- Overall evaluation & integration
 
     fun alle(e: Bewertungsmodelle.Eingabe): Stand {
         val waccErg = wacc(e)
@@ -926,17 +931,17 @@ object Bewertungsmodelle085 {
                 ruleOf40Bewertung(e),
             ).plus(Bewertungsmodelle090.modelle(e)).plus(Bewertungsmodelle090Paket4.modelle(e)).map { r ->
                 val w = r.wertJeAktie
-                // [0.90] Das Band Kurs durch fuenf bis Kurs mal fuenf gilt auch fuer Nebenwerte (Weiss 3.333 $ bei Kurs 124 $, Bazin 0,44 $); nur die
-                // strengen Untergrenzen (Net-Net, NNWC) liegen planmaessig weit unter dem Kurs
+                // [0.90] The band price divided by five to price times five also applies to side values (Weiss 3,333 $ at a price of 124 $, Bazin 0.44 $); only the
+                // strict lower limits (net-net, NNWC) lie far below the price by design
                 if (r.anwendbar && w != null && r.modell != Modell.NNWC && !Bewertungsmodelle.plausibel(w, e.kurs)) {
                     nicht(r.modell, Grund.UNPLAUSIBEL, r.annahmen)
                 } else if (r.anwendbar && !r.nebenwert && Bewertungsrouter.rolle(e, r.modell) == Bewertungsrouter.Rolle.NEBENWERT) r.copy(nebenwert = true)
-                // [0.90] Historienmodell mit zu kurzer Reihe (weniger als HISTORIE_JAHRE_MIN Jahre): zeigt seinen Wert, zaehlt aber nicht
+                // [0.90] History model with too short a series (fewer than HISTORIE_JAHRE_MIN years): shows its value but does not count
                 else if (r.anwendbar && !r.nebenwert && r.modell.name in Bewertungsrouter.HISTORIE_MODELLE &&
                     Bewertungsrouter.historieZuKurz(r.annahmen.firstOrNull { it.art == Art.JAHRE }?.wert)
                 ) r.copy(nebenwert = true) else r
             }.let { liste ->
-                // Das H-Modell zaehlt nur, wenn weder Gordon noch das Total-Payout-Modell (beide rechnen mit derselben Dividende) in der Spanne steht
+                // The H-model only counts if neither Gordon nor the total payout model (both calculate with the same dividend) is in the range
                 val tpZaehlt = liste.any { it.modell == Modell.TOTAL_PAYOUT && it.zaehlt && it.anwendbar }
                 liste.map { r -> if (r.modell == Modell.DIVIDEND_H_MODEL && r.anwendbar && (tpZaehlt || gordonZaehlt(e))) r.copy(nebenwert = true) else r }
             }
@@ -955,7 +960,7 @@ object Bewertungsmodelle085 {
         )
     }
 
-    // [0.90] Basismodelle der eigenen Geschichte (KGV, EV/EBIT, KUV) mit Wert und weniger als HISTORIE_JAHRE_MIN Jahren Reihe
+    // [0.90] Base models of the own history (P/E, EV/EBIT, P/S) with a value and fewer than HISTORIE_JAHRE_MIN years of series
     internal fun kurzeHistorie(e: Bewertungsmodelle.Eingabe): Set<Bewertungsmodelle.Modell> =
         listOf(Bewertungsmodelle.Modell.KGV_HISTORIE, Bewertungsmodelle.Modell.EV_EBIT_HISTORIE, Bewertungsmodelle.Modell.KUV_HISTORIE).filter { m ->
             Bewertungsrouter.passt(e, m) && Bewertungsmodelle.einzelnHistorie(m, e).let { r ->
@@ -963,8 +968,8 @@ object Bewertungsmodelle085 {
             }
         }.toSet()
 
-    // [0.90] Gordon und H-Modell rechnen beide mit der Dividende. Gordon zaehlt in die Spanne; das H-Modell nur, wenn Gordon keinen
-    // plausiblen Wert liefert (zum Beispiel Ausschuettung ausserhalb von 25 bis 90 %), sonst steht es als Nebenwert da. Gilt auch fuer Banken.
+    // [0.90] Gordon and H-model both calculate with the dividend. Gordon counts towards the range; the H-model only if Gordon delivers no
+    // plausible value (for example payout outside 25 to 90 %), otherwise it is shown as a side value. Also applies to banks.
     fun gordonZaehlt(e: Bewertungsmodelle.Eingabe): Boolean {
         if (e.jeAktieGesperrt || !Bewertungsrouter.passt(e, Bewertungsmodelle.Modell.GORDON)) return false
         val g = Bewertungsmodelle.gordon(e)
@@ -972,13 +977,13 @@ object Bewertungsmodelle085 {
         return g.anwendbar && w != null && w > 0.0 && Bewertungsmodelle.plausibel(w, e.kurs)
     }
 
-    // Werte der 0.85-Modelle, die in die Gesamtspanne zaehlen.
+    // Values of the 0.85 models that count towards the overall range.
     fun werte(stand: Stand): List<Double> =
         stand.modelle.filter { it.zaehlt && it.anwendbar }
             .mapNotNull { it.wertJeAktie?.takeIf { v -> v > 0.0 && v.isFinite() } }
 
-    // Kombinierte Gesamtbewertung aus Basis- und 0.85-Modellen:
-    // Bei REITs ersetzt das spezifische AFFO-Modell den unpassenden Standard-DCF, sobald AFFO vorliegt.
+    // Combined overall valuation from base and 0.85 models:
+    // for REITs the specific AFFO model replaces the unsuitable standard DCF as soon as AFFO is available.
     fun gesamtMitErweiterung(
         basis: List<Bewertungsmodelle.Ergebnis>,
         stand: Stand,
@@ -988,27 +993,27 @@ object Bewertungsmodelle085 {
         kennzahlenFehlen: Boolean = false,
     ): Bewertungsmodelle.Gesamt? {
         val gefilterteBasis = basis.filterNot { it.modell in ersetzt(stand, gattung) }
-        // Bei Banken gilt der Excess-Return-Wert fuer die Bankfalle wie das Residualeinkommen, das er in der Spanne ersetzt
+        // For banks the excess return value counts for the bank trap like the residual income that it replaces in the range
         val bilanz = stand.modelle.firstOrNull { it.modell == Modell.EXCESS_RETURN && it.zaehlt && it.anwendbar }?.wertJeAktie
         return Bewertungsmodelle.gesamt(gefilterteBasis, kurs, waage, kennzahlenFehlen, werte(stand), bilanz)
     }
 
-    // [0.90] Basismodelle, die ein zaehlendes Modell der Zusatzliste in der Spanne ersetzt (gleiche Modellfamilie, sonst doppelt gezaehlt):
-    //  - REIT: das AFFO-Modell ersetzt den Standard-DCF
-    //  - Bank und Versicherer: Excess Return ersetzt das Residualeinkommen
-    // Die ersetzten Zeilen bleiben sichtbar, als Nebenwert.
+    // [0.90] Base models that a counting model of the additional list replaces in the range (same model family, otherwise counted twice):
+    //  - REIT: the AFFO model replaces the standard DCF
+    //  - Bank and insurer: excess return replaces residual income
+    // The replaced rows remain visible, as a side value.
     fun ersetzt(stand: Stand, gattung: Bewertungsmodelle.Gattung): Set<Bewertungsmodelle.Modell> {
         fun hat(m: Modell) = stand.modelle.any { it.modell == m && it.zaehlt && it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 }
         return buildSet {
             addAll(stand.kurzeHistorie)
             if (gattung == Bewertungsmodelle.Gattung.REIT && hat(Modell.REIT_AFFO)) add(Bewertungsmodelle.Modell.DCF)
             if (gattung == Bewertungsmodelle.Gattung.BANK && hat(Modell.EXCESS_RETURN)) add(Bewertungsmodelle.Modell.RESIDUAL)
-            // Total Payout rechnet mit Dividende plus Netto-Rueckkaeufen und ersetzt Gordon (dieselbe Familie), wenn die Rueckkaeufe die Dividende uebersteigen
+            // Total payout calculates with dividend plus net buybacks and replaces Gordon (the same family) if the buybacks exceed the dividend
             if (hat(Modell.TOTAL_PAYOUT)) add(Bewertungsmodelle.Modell.GORDON)
         }
     }
 
-    // Alle in der Gesamtspanne wirksamen Modellwerte (Basis + 0.85), aufsteigend sortiert.
+    // All model values effective in the overall range (base + 0.85), sorted ascending.
     fun kombinierteWerte(
         basis: List<Bewertungsmodelle.Ergebnis>,
         stand: Stand,
@@ -1018,16 +1023,16 @@ object Bewertungsmodelle085 {
         return (Bewertungsmodelle.werte(gefilterteBasis) + werte(stand)).sorted()
     }
 
-    // Streut die Spanne der Modellwerte (hoechster durch niedrigsten) ueber diesen Faktor, gilt das Urteil als uneinheitlich:
-    // Seite, Blatt und Bericht zeigen dann "Uneinheitlich" statt der Einstufung der Regeln.
-    // [0.90] Ab vier Werten gilt Q3/Q1 > 3 (Runde17x.QUARTIL_UNEINHEITLICH), bei drei Werten hoechster durch niedrigsten > 5 (diese Konstante).
+    // If the range of model values (highest divided by lowest) spreads beyond this factor, the verdict counts as mixed:
+    // page, sheet and report then show "Uneinheitlich" instead of the rating of the rules.
+    // [0.90] From four values Q3/Q1 > 3 applies (Runde17x.QUARTIL_UNEINHEITLICH), with three values highest divided by lowest > 5 (this constant).
     const val STREUUNG_UNEINHEITLICH = Runde17x.MAXMIN_UNEINHEITLICH
 
-    // Eine Quelle fuer Modellmenge, Median und Urteil: Basis- und Zusatzmodelle (beide zaehlen in die Spanne), dieselben Werte fuer
-    // Median, Streuung und Lage des Kurses. Seite, Bewertungsblatt, Finder und Export rufen nur diese Funktion auf.
-    // basis: alle Basismodelle (auch die nicht anwendbaren), zaehlendeBasis: die Basismodelle, die in die Spanne zaehlen koennen
-    // (bei REITs mit AFFO ohne den Standard-DCF), erweitert: die Zusatzmodelle, werte: alle Werte der Spanne aufsteigend,
-    // gesamt: Median, Spanne und Einstufung (null mit weniger als vier Modellen), infoMedian: Median nur zur Information bei zu wenigen Modellen, streuFaktor: hoechster durch niedrigsten Wert.
+    // One source for model set, median and verdict: base and additional models (both count towards the range), the same values for
+    // median, spread and position of the price. Page, valuation sheet, finder and export call only this function.
+    // basis: all base models (also the non-applicable ones), zaehlendeBasis: the base models that can count towards the range
+    // (for REITs with AFFO without the standard DCF), erweitert: the additional models, werte: all values of the range ascending,
+    // gesamt: median, range and rating (null with fewer than four models), infoMedian: median only for information with too few models, streuFaktor: highest divided by lowest value.
     class Auswertung(
         val basis: List<Bewertungsmodelle.Ergebnis>,
         val zaehlendeBasis: List<Bewertungsmodelle.Ergebnis>,
@@ -1036,23 +1041,23 @@ object Bewertungsmodelle085 {
         val gesamt: Bewertungsmodelle.Gesamt?,
         val streuFaktor: Double?,
     ) {
-        // Zusatzmodelle mit Wert, die in die Spanne zaehlen (ohne Rule of 40)
-        // Median als blosse Information, wenn es zu wenige Modelle fuer ein Urteil gibt (null sonst)
+        // Additional models with a value that count towards the range (without Rule of 40)
+        // Median as mere information if there are too few models for a verdict (null otherwise)
         val infoMedian: Double? get() = if (gesamt == null) Bewertungsmodelle.infoMedian(werte) else null
 
         val zaehlendeErweiterung: List<Ergebnis>
             get() = erweitert.modelle.filter { it.zaehlt && it.anwendbar && (it.wertJeAktie ?: 0.0).let { v -> v > 0.0 && v.isFinite() } }
 
-        // Zahl der Modelle, die in Median und Spanne zaehlen: dieselbe Zahl wie gesamt.anzahl
+        // Number of models that count in median and range: the same number as gesamt.anzahl
         val anzahl: Int get() = werte.size
 
-        // Tragfaehiges Urteil mit zu breiter Streuung: "Uneinheitlich"
+        // Solid verdict with too broad a spread: "Uneinheitlich"
         val uneinheitlich: Boolean
             get() = uneinheitlich(gesamt, streuFaktor)
     }
 
-    // [0.90] Unsicherheitsstufe nach der Zahl gueltiger Modelle (Vorbild: Finbox, https://finbox.com/blog/introducing-finbox-uncertainty-levels-to-fair-value-estimates/):
-    // ab 6 normal, 4 bis 5 erhoeht; darunter gibt es keine Spanne und kein Urteil (Bewertungsmodelle.SPANNE_MIN_MODELLE).
+    // [0.90] Uncertainty level by the number of valid models (model: Finbox, https://finbox.com/blog/introducing-finbox-uncertainty-levels-to-fair-value-estimates/):
+    // from 6 normal, 4 to 5 elevated; below that there is no range and no verdict (Bewertungsmodelle.SPANNE_MIN_MODELLE).
     enum class Unsicherheit { NORMAL, ERHOEHT }
 
     fun unsicherheit(anzahl: Int): Unsicherheit? = when {
@@ -1073,7 +1078,7 @@ object Bewertungsmodelle085 {
         return Auswertung(basis, zaehlend, erw, werte, gesamt, Runde17x.streuMass(werte))
     }
 
-    // Basismodelle, die in die Spanne zaehlen koennen (ohne die ersetzten, siehe ersetzt)
+    // Base models that can count towards the range (without the replaced ones, see ersetzt)
     fun zaehlendeBasis(basis: List<Bewertungsmodelle.Ergebnis>, stand: Stand, gattung: Bewertungsmodelle.Gattung): List<Bewertungsmodelle.Ergebnis> =
         basis.filterNot { it.modell in ersetzt(stand, gattung) }
 }

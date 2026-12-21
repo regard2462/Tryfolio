@@ -5,7 +5,7 @@ import java.time.ZoneOffset
 import org.junit.Assert.*
 import org.junit.Test
 
-// Prueft die Vergleichsrechnung der Fassung 5.96 mit festen Zeiten.
+// Checks the comparison calculation of version 5.96 with fixed times.
 class Fassung596VergleichTest {
 
     private val tag = Vergleichsrechnung.TAG
@@ -26,10 +26,10 @@ class Fassung596VergleichTest {
     fun statusPrueftInFesterReihenfolge() {
         assertEquals(Vergleichsrechnung.Status.KEINE_DATEN, Vergleichsrechnung.status(null))
         assertEquals(Vergleichsrechnung.Status.KEINE_DATEN, Vergleichsrechnung.status(listOf(0L to 1.0)))
-        // zu wenig Punkte wiegt schwerer als zu wenig Geschaefte
+        // too few points weighs more than too few transactions
         assertEquals(Vergleichsrechnung.Status.KEINE_DATEN, Vergleichsrechnung.status(listOf(0L to 1.0), geschaefte = 0))
         val kurz = listOf(0L to 1.0, 1 * tag to 1.1)
-        // zu wenig Geschaefte wiegt schwerer als zu kurzer Verlauf
+        // too few transactions weighs more than too short a history
         assertEquals(Vergleichsrechnung.Status.ZU_WENIG_GESCHAEFTE, Vergleichsrechnung.status(kurz, geschaefte = 2))
         assertEquals(Vergleichsrechnung.Status.ZU_KURZ, Vergleichsrechnung.status(kurz))
         val lang = listOf(0L to 1.0, 40 * tag to 1.1)
@@ -41,7 +41,7 @@ class Fassung596VergleichTest {
         val jetzt = 100 * tag
         val a = listOf(0L to 1.0, 10 * tag to 1.0, 99 * tag to 1.0)
         val b = listOf(5 * tag to 1.0, 98 * tag to 1.0)
-        // beide Enden liegen nah genug an jetzt, Reihe b beginnt spaeter als gewuenscht
+        // both ends are close enough to jetzt, series b starts later than requested
         assertEquals(Vergleichsrechnung.Spanne(5 * tag, jetzt), Vergleichsrechnung.gemeinsam(listOf(a, b), 2 * tag, jetzt))
     }
 
@@ -60,7 +60,7 @@ class Fassung596VergleichTest {
         assertNull(Vergleichsrechnung.gemeinsam(listOf(emptyList()), 0L, jetzt))
         val a = listOf(0L to 1.0, 99 * tag to 1.1)
         val spaet = listOf(0L to 1.0, 50 * tag to 1.0)
-        // der spaete gewuenschte Anfang laesst nur einen Tag uebrig
+        // the late requested start leaves only one day
         assertNull(Vergleichsrechnung.gemeinsam(listOf(a, spaet), 49 * tag, jetzt))
     }
 
@@ -81,19 +81,19 @@ class Fassung596VergleichTest {
             listOf(2 * tag to 1.0, 60 * tag to 1.0),
         )
         assertEquals(1, Vergleichsrechnung.begrenzer(reihen, 0L))
-        // genau drei Tage nach dem Wunsch gilt noch als frueh genug
+        // exactly three days after the request still counts as early enough
         assertNull(Vergleichsrechnung.begrenzer(reihen, 1 * tag))
     }
 
     @Test
     fun schneidenHoltDenStartwertVomPunktDavor() {
         val r = listOf(0L to 100.0, 10 * tag to 110.0, 20 * tag to 120.0, 30 * tag to 130.0, 40 * tag to 140.0)
-        // zwischen zwei Punkten: der letzte Punkt davor liefert den Wert am Tag von
+        // between two points: the last point before supplies the value on day von
         assertEquals(
             listOf(5 * tag to 100.0, 10 * tag to 110.0, 20 * tag to 120.0),
             Vergleichsrechnung.schneiden(r, 5 * tag, 25 * tag),
         )
-        // Punkt bei von bleibt, bis zaehlt mit
+        // Point at von stays, bis is included
         assertEquals(
             listOf(10 * tag to 110.0, 20 * tag to 120.0, 30 * tag to 130.0),
             Vergleichsrechnung.schneiden(r, 10 * tag, 30 * tag),
@@ -113,8 +113,8 @@ class Fassung596VergleichTest {
 
     @Test
     fun sparplanAufKonstanterTagesreihe() {
-        val t0 = 1_672_531_200_000L // 1. Januar 2023, Mitternacht UTC
-        val r = (0 until 181).map { t0 + it.toLong() * tag to 100.0 } // bis 30. Juni 2023
+        val t0 = 1_672_531_200_000L // 1 January 2023, midnight UTC
+        val r = (0 until 181).map { t0 + it.toLong() * tag to 100.0 } // until 30 June 2023
         val p = Vergleichsrechnung.sparplan(r, 100.0, Vergleichsrechnung.Spanne(t0, t0 + 180 * tag), ZoneOffset.UTC)!!
         assertEquals(6, p.executions)
         assertEquals(600.0, p.invested, 1e-9)
@@ -150,7 +150,7 @@ class Fassung596VergleichTest {
         val regel = StrategieLabor.Regel(StrategieLabor.Art.HALTEN)
         val reihe = Vergleichsrechnung.laborReihe(kerzen, regel, StrategieLabor.Kosten(0.0, 0.0))!!
         assertEquals(kurse.size, reihe.size)
-        // Kauf zur Eroeffnung des ersten Tags, open = close: die Reihe beginnt beim Startkapital
+        // Purchase at the open of the first day, open = close: the series starts at the starting capital
         assertEquals(StrategieLabor.START, reihe.first().second, 1e-9)
         assertEquals(kurse.last() / kurse.first(), reihe.last().second / reihe.first().second, 1e-9)
         assertNull(Vergleichsrechnung.laborReihe(kerzen.take(1), regel, StrategieLabor.Kosten(0.0, 0.0)))

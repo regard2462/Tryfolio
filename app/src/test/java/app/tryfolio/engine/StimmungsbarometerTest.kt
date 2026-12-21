@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Stimmungsbarometer: eigener Angst-Gier-Index, Antworten im Format von CNN, alternative.me und Tradestie, erfundene Werte.
+// Sentiment barometer: own fear-greed index, responses in the format of CNN, alternative.me and Tradestie, invented values.
 class StimmungsbarometerTest {
 
     @Test
@@ -38,31 +38,31 @@ class StimmungsbarometerTest {
         assertEquals(listOf("market_momentum_sp500", "market_volatility_vix"), b.teile.map { it.schluessel })
         assertEquals(Stufe.EXTREME_GIER, b.teile[1].stufe)
         assertEquals(java.time.Instant.parse("2026-10-21T07:20:01Z").toEpochMilli(), b.stand)
-        // Eine Antwort ohne Daten ist kein Index
+        // A response without data is not an index
         assertNull(Stimmungsbarometer.cnnLesen("Kein Index."))
     }
 
     @Test
     fun angstGier() {
         val tag = 86_400_000L
-        // 300 Handelstage steigender Kurse: Momentum und Breite auf Gier, VIX zuletzt am tiefsten
+        // 300 trading days of rising prices: momentum and breadth at greed, VIX most recently at its lowest
         val gspc = (0 until 300).map { it * tag to 100.0 + it }
         val ruhig = (0 until 300).map { it * tag to 30.0 - it * 0.05 }
         val momentum = Stimmungsbarometer.rangReihe(Stimmungsbarometer.abstandZurLinie(gspc), gier = true)
         assertEquals(Stimmungsbarometer.abstandZurLinie(gspc).size - 99, momentum.size)
         val vix = Stimmungsbarometer.rangReihe(ruhig, gier = false)
         assertEquals(100.0, vix.last().second, 1e-9)
-        // Vorsprung: a steigt 1 % je Tag mehr als b
+        // Lead: a rises 1 % per day more than b
         val a = (0 until 40).map { it * tag to 100.0 * Math.pow(1.01, it.toDouble()) }
         val b = (0 until 40).map { it * tag to 100.0 }
         assertEquals((Math.pow(1.01, 20.0) - 1) * 100, Stimmungsbarometer.vorsprung(a, b).last().second, 1e-9)
-        // Wochenwerte tragen bis zu zehn Tage
+        // Weekly values carry up to ten days
         val stress = listOf(296 * tag to 0.0, 290 * tag to 50.0).sortedBy { it.first }
         val x = Stimmungsbarometer.angstGier(mapOf("momentum" to momentum, "vix" to vix, "stress" to stress))!!
         assertEquals((momentum.last().second + 100.0 + 0.0) / 3, x.wert, 1e-9)
         assertEquals(listOf("momentum", "vix", "stress"), x.teile.map { it.schluessel })
         assertEquals(299 * tag, x.stand)
-        // Mit nur zwei Teilen gibt es keinen Index
+        // With only two parts there is no index
         assertNull(Stimmungsbarometer.angstGier(mapOf("momentum" to momentum, "vix" to vix)))
         assertTrue(Stimmungsbarometer.rangReihe(ruhig.take(50), gier = false).isEmpty())
     }

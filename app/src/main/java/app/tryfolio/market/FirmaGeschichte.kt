@@ -12,19 +12,19 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 
-// Firmengeschichte als Zeitleiste: Ereignisse aus Wikidata (Gruendung, Boersengang, Vorgaenger und Nachfolger, Eigner,
-// Toechter mit Zeit, Namen, Kuerzel, Sitz, CEO), aus der Liste der SEC (fruehere Namen), aus Aktiensplits und aus den
-// 8-K (Uebernahmen, Fuehrungswechsel, Insolvenz). Reine Funktionen; der Abruf steht in FirmaHintergrundLader.kt.
-// Ein Ereignis traegt nur Art und Werte, der Text entsteht in der Oberflaeche (zweisprachig).
+// Company history as a timeline: events from Wikidata (founding, IPO, predecessors and successors, owners,
+// subsidiaries over time, names, tickers, headquarters, CEO), from the SEC's list (former names), from stock splits and from the
+// 8-K (takeovers, management changes, bankruptcy). Pure functions; the fetch is in FirmaHintergrundLader.kt.
+// An event carries only type and values, the text is created in the UI (bilingual).
 object FirmaGeschichte {
     enum class Art {
         GRUENDUNG, BOERSENGANG, VORGAENGER, NACHFOLGER, EIGNER, MUTTER, MUTTER_ENDE, NEUE_TOCHTER, TOCHTER_ENDE, NAME, KUERZEL, SITZ,
         CEO, SPLIT, AUFLOESUNG, DEAL_ANGEKUENDIGT, DEAL_ANGEBOT, DEAL_ABGESCHLOSSEN, FUEHRUNG, INSOLVENZ,
-        // Index: a ist der Name des Index
+        // Index: a is the name of the index
         INDEX_AUFNAHME, INDEX_STREICHUNG,
     }
 
-    // tag: JJJJ, JJJJ-MM oder JJJJ-MM-TT. a und b: Werte je nach Art (Name, Kuerzel, Verhaeltnis, Preis), link: Quelle.
+    // tag: YYYY, YYYY-MM or YYYY-MM-DD. a and b: values depending on the type (name, ticker, ratio, price), link: source.
     @Serializable
     class Ereignis(val art: Art, val tag: String, val a: String = "", val b: String = "", val link: String = "") {
         val jahr: Int get() = tag.take(4).toIntOrNull() ?: 0
@@ -40,16 +40,16 @@ object FirmaGeschichte {
 
     fun lesen(text: String): Daten? = runCatching { json.decodeFromString(Daten.serializer(), text) }.getOrNull()
 
-    // ------------------------------------------------------------ Wikidata lesen
+    // ------------------------------------------------------------ Reading Wikidata
 
-    // Eigenschaften, die ausWikidata liest (einzeln geholt, siehe WikidataAnspruch)
+    // Properties that ausWikidata reads (fetched individually, see WikidataAnspruch)
     val EIGENSCHAFTEN = listOf("P571", "P414", "P1365", "P1366", "P127", "P749", "P355", "P1448", "P159", "P169", "P576", "P361")
 
     fun eintragAdresse(id: String) = "https://www.wikidata.org/wiki/Special:EntityData/$id.json"
 
     fun seite(id: String) = "https://www.wikidata.org/wiki/$id"
 
-    // Eine Aussage: Wert (Kennung eines Eintrags, Text oder Zahl) mit den Zeitangaben und Zusaetzen
+    // A statement: value (identifier of an item, text or number) with the time details and qualifiers
     class Aussage(
         val id: String?, val text: String?, val start: String?, val ende: String?, val punkt: String?, val anteil: Double?, val ticker: String?,
     ) {
@@ -60,7 +60,7 @@ object FirmaGeschichte {
         Json.parseToJsonElement(antwort).jsonObject["entities"]?.jsonObject?.get(id)?.jsonObject?.get("claims")?.jsonObject
     }.getOrNull()
 
-    // "+1980-12-00T00:00:00Z" mit Genauigkeit 10 (Monat): "1980-12"; Genauigkeit 9 (Jahr): "1980". Vor Christus: null.
+    // "+1980-12-00T00:00:00Z" with precision 10 (month): "1980-12"; precision 9 (year): "1980". Before Christ: null.
     internal fun zeit(wert: JsonObject?): String? {
         val z = wert?.get("time")?.jsonPrimitive?.contentOrNull ?: return null
         val m = Regex("^\\+?(\\d{1,4})-(\\d{2})-(\\d{2})").find(z) ?: return null
@@ -102,19 +102,19 @@ object FirmaGeschichte {
             Aussage(id, text, qualZeit(q, "P580"), qualZeit(q, "P582"), qualZeit(q, "P585"), anteil, ticker)
         }
 
-    // Reihenfolge fuer die Zeitleiste: unvollstaendige Angaben liegen in der Mitte des Zeitraums
+    // Order for the timeline: incomplete dates lie in the middle of the period
     internal fun sortTag(tag: String): String = when (tag.length) { 4 -> "$tag-07-01"; 7 -> "$tag-15"; else -> tag }
 
-    // ------------------------------------------------------------ Ereignisse aus Wikidata
+    // ------------------------------------------------------------ Events from Wikidata
 
-    // name liefert die Beschriftung eines Eintrags; null: das Ereignis entfaellt. Aufgenommen werden nur Aussagen mit Zeitangabe.
+    // name delivers the label of an item; null: the event is dropped. Only statements with a time are included.
     fun ausWikidata(anspruch: JsonObject, kennung: String, name: (String) -> String?): List<Ereignis> {
         val aus = ArrayList<Ereignis>()
         val eigen = seite(kennung)
         val gegruendet = aussagen(anspruch, "P571").firstNotNullOfOrNull { it.text }
         gegruendet?.let { aus += Ereignis(Art.GRUENDUNG, it, link = eigen) }
 
-        // Boersengang: fruehester Beginn einer Notierung; Kuerzelwechsel an derselben Boerse
+        // IPO: earliest start of a listing; ticker change on the same exchange
         val notierungen = aussagen(anspruch, "P414").filter { it.start != null && it.id != null }
         notierungen.minByOrNull { sortTag(it.start.orEmpty()) }?.let { n ->
             name(n.id.orEmpty())?.let { aus += Ereignis(Art.BOERSENGANG, n.start.orEmpty(), a = it, link = eigen) }
@@ -139,7 +139,7 @@ object FirmaGeschichte {
             val n = name(i) ?: continue
             aus += Ereignis(Art.NACHFOLGER, z, a = n, link = seite(i))
         }
-        // Mehrheitseigner und Mutter mit Beginn
+        // Majority owner and parent with start
         for (v in aussagen(anspruch, "P127")) {
             if ((v.anteil ?: 0.0) < 0.5) continue
             val z = v.start ?: continue
@@ -153,7 +153,7 @@ object FirmaGeschichte {
             v.start?.let { aus += Ereignis(Art.MUTTER, it, a = n, link = seite(i)) }
             v.ende?.let { aus += Ereignis(Art.MUTTER_ENDE, it, a = n, link = seite(i)) }
         }
-        // Toechter mit Beginn oder Ende
+        // Subsidiaries with start or end
         for (v in aussagen(anspruch, "P355")) {
             if (v.start == null && v.ende == null) continue
             val i = v.id ?: continue
@@ -161,15 +161,15 @@ object FirmaGeschichte {
             v.start?.let { aus += Ereignis(Art.NEUE_TOCHTER, it, a = n, link = seite(i)) }
             v.ende?.let { aus += Ereignis(Art.TOCHTER_ENDE, it, a = n, link = seite(i)) }
         }
-        // Namen mit Zeit: jeder Name ab dem zweiten
+        // Names with time: every name from the second on
         val namen = aussagen(anspruch, "P1448").filter { it.start != null && it.text != null }
         val sortiert = namen.sortedBy { sortTag(it.start.orEmpty()) }
         for (i in 1 until sortiert.size) {
             val alt = sortiert[i - 1].text.orEmpty(); val neu = sortiert[i].text.orEmpty(); val z = sortiert[i].start.orEmpty()
             if (alt != neu && z.isNotEmpty()) aus += Ereignis(Art.NAME, z, a = alt, b = neu, link = eigen)
         }
-        // Sitzverlegung nur, wenn es davor einen Sitz an einem anderen Ort gab: ein anderes Objekt, das frueher begann oder vor
-        // dem Beginn des neuen endete. Ein Beginn-Datum allein an einem einzigen Sitz ist kein Umzug.
+        // Headquarters move only if there was headquarters at another place before: another object that started earlier or ended before
+        // the start of the new one. A start date alone at a single headquarters is not a move.
         val sitze = aussagen(anspruch, "P159").filter { it.id != null }
         for (s in sitze) {
             val z = s.start ?: continue
@@ -183,7 +183,7 @@ object FirmaGeschichte {
             if (!frueher) continue
             name(i)?.let { aus += Ereignis(Art.SITZ, z, a = it, link = seite(i)) }
         }
-        // CEO mit Beginn
+        // CEO with start
         for (v in aussagen(anspruch, "P169")) {
             val z = v.start ?: continue
             val i = v.id ?: continue
@@ -195,14 +195,14 @@ object FirmaGeschichte {
         return aus
     }
 
-    // Kennungen, deren Beschriftung ausWikidata braucht (zum Nachladen)
+    // Identifiers whose label ausWikidata needs (to be loaded afterwards)
     fun benoetigteKennungen(anspruch: JsonObject, kennung: String): List<String> {
         val ids = LinkedHashSet<String>()
         ausWikidata(anspruch, kennung) { ids += it; "?" }
         return ids.toList()
     }
 
-    // ------------------------------------------------------------ Liste der SEC: fruehere Namen
+    // ------------------------------------------------------------ SEC list: former names
 
     fun secName(subs: String, cik: String): List<Ereignis> = runCatching {
         val o = Json.parseToJsonElement(subs).jsonObject
@@ -227,9 +227,9 @@ object FirmaGeschichte {
         Ereignis(Art.SPLIT, LocalDate.ofEpochDay(Math.floorDiv(s.t, 86_400_000L)).toString(), a = s.text, b = if (s.verhaeltnis < 1.0) "REVERSE" else "")
     }
 
-    // ------------------------------------------------------------ 8-K (24 Monate)
+    // ------------------------------------------------------------ 8-K (24 months)
 
-    // Uebernahmen, Fuehrungswechsel (CEO und CFO) und Insolvenzen aus dem Ergebnis der 8-K-Abfrage
+    // Takeovers, management changes (CEO and CFO) and bankruptcies from the result of the 8-K query
     fun ausAchtK(erg: AchtKAbruf.Ergebnis): List<Ereignis> {
         fun adresse(accession: String, datei: String) = SecInsider.archivAdresse(erg.cik, accession, datei)
         val deals = erg.vorgaenge.map { v ->
@@ -250,10 +250,10 @@ object FirmaGeschichte {
         return deals + warn
     }
 
-    // ------------------------------------------------------------ Zusammenfuehren
+    // ------------------------------------------------------------ Merging
 
-    // Doppelte entfallen (gleiche Art, Tag und Werte); ein Wikidata-Name neben einem SEC-Namen im selben oder
-    // benachbarten Jahr entfaellt. Neueste zuerst.
+    // Duplicates are dropped (same type, day and values); a Wikidata name next to an SEC name in the same or a
+    // neighbouring year is dropped. Newest first.
     fun zusammenfuehren(liste: List<Ereignis>, secNamen: List<Ereignis>): List<Ereignis> {
         val wd = liste.filter { e -> e.art != Art.NAME || secNamen.none { s -> kotlin.math.abs(s.jahr - e.jahr) <= 1 } }
         return (wd + secNamen).distinctBy { listOf(it.art, it.tag, it.a, it.b) }
@@ -268,6 +268,6 @@ object FirmaGeschichte {
         liste.count { it.art == Art.NEUE_TOCHTER || it.art == Art.DEAL_ABGESCHLOSSEN },
     )
 
-    // So viele Eintraege stehen zuerst da, aeltere sind eingeklappt
+    // This many entries are shown first, older ones are collapsed
     const val ZUERST = 6
 }

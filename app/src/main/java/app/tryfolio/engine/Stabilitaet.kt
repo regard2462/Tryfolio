@@ -2,26 +2,26 @@ package app.tryfolio.engine
 
 import app.tryfolio.engine.Bewertungsblick.Ampel
 
-// Stabilitaet der Bilanz aus Schulden, Kasse, Eigenkapital, freiem Cashflow und EBITDA: Nettoschulden zu Eigenkapital,
-// Jahre bis zur Tilgung aus dem freien Cashflow und Nettoschulden zu EBITDA, je mit Ampel. Reine Rechnung, alle
-// Betraege in derselben Waehrung.
+// Balance sheet stability from debt, cash, equity, free cash flow and EBITDA: net debt to equity,
+// years to repay from free cash flow and net debt to EBITDA, each with a traffic light. Pure calculation, all
+// amounts in the same currency.
 object Stabilitaet {
 
-    // Nettoschulden zu Eigenkapital in Prozent: bis GUT sehr gut, ueber KRITISCH kritisch.
+    // Net debt to equity in percent: up to GUT very good, above KRITISCH critical.
     const val GEARING_GUT = 20.0
     const val GEARING_KRITISCH = 100.0
 
-    // Nettoschulden durch freien Cashflow in Jahren: unter GUT sehr gut, ab KRITISCH kritisch.
+    // Net debt divided by free cash flow in years: under GUT very good, from KRITISCH critical.
     const val TILGUNG_GUT = 2.0
     const val TILGUNG_KRITISCH = 5.0
 
-    // Nettoschulden zu EBITDA: ab diesem Vielfachen kritisch.
+    // Net debt to EBITDA: critical from this multiple.
     const val EBITDA_KRITISCH = 3.0
 
     enum class Kennzahl { GEARING, TILGUNG, EBITDA }
 
-    // WERT: die Kennzahl steht in wert. KEINE_NETTOSCHULDEN: die Kasse deckt die Schulden. NENNER_NEGATIV: Eigenkapital,
-    // freier Cashflow oder EBITDA sind nicht positiv, die Schulden lassen sich daran nicht messen.
+    // WERT: the metric is in wert. KEINE_NETTOSCHULDEN: cash covers the debt. NENNER_NEGATIV: equity,
+    // free cash flow or EBITDA are not positive, the debt cannot be measured against them.
     enum class Lage { WERT, KEINE_NETTOSCHULDEN, NENNER_NEGATIV }
 
     data class Zeile(val kennzahl: Kennzahl, val lage: Lage, val wert: Double, val ampel: Ampel)
@@ -42,7 +42,7 @@ object Stabilitaet {
 
     private fun zahl(v: Double?): Double? = v?.takeIf { it.isFinite() }
 
-    // Schulden minus Kasse; null ohne Schulden (fehlende Angabe). Eine fehlende Kasse zaehlt als null.
+    // Debt minus cash; null without debt (missing item). Missing cash counts as zero.
     fun nettoschulden(schulden: Double?, kasse: Double?): Double? {
         val s = zahl(schulden)?.takeIf { it > 0 } ?: return null
         return s - (zahl(kasse)?.takeIf { it > 0 } ?: 0.0)
@@ -50,22 +50,22 @@ object Stabilitaet {
 
     private fun zeile(k: Kennzahl, netto: Double, nenner: Double?, faktor: Double, ampel: (Double) -> Ampel): Zeile? {
         if (netto <= 0) return Zeile(k, Lage.KEINE_NETTOSCHULDEN, 0.0, Ampel.GRUEN)
-        // 0 heisst bei den Quelldaten: keine Angabe
+        // 0 in the source data means: not available
         val n = zahl(nenner)?.takeIf { it != 0.0 } ?: return null
         if (n < 0) return Zeile(k, Lage.NENNER_NEGATIV, 0.0, Ampel.ROT)
         val w = netto / n * faktor
         return Zeile(k, Lage.WERT, w, ampel(w))
     }
 
-    // Die erste kritische Zeile; null, wenn keine rot ist.
+    // The first critical row; null if none is red.
     fun kritisch(zeilen: List<Zeile>): Zeile? = zeilen.firstOrNull { it.ampel == Ampel.ROT }
 
-    // Ampel „Bilanz“ der Wertpapierseite: Steht im Blatt dahinter eine kritische Zeile, zeigt die Seite hoechstens
-    // Gelb. Die Rechnung aus Piotroski und Altman (Bewertungsblick.bilanz) bleibt, wie sie ist.
+    // Traffic light „Bilanz“ (balance sheet) of the security page: if there is a critical row in the sheet behind it, the page shows at most
+    // yellow. The calculation from Piotroski and Altman (Bewertungsblick.bilanz) stays as it is.
     fun seitenAmpel(bilanz: Ampel, zeilen: List<Zeile>): Ampel =
         if (bilanz == Ampel.GRUEN && kritisch(zeilen) != null) Ampel.GELB else bilanz
 
-    // Die drei Zeilen, soweit die Angaben reichen. Leer ohne Schulden.
+    // The three rows, as far as the data reaches. Empty without debt.
     fun berechne(schulden: Double?, kasse: Double?, eigenkapital: Double?, freierCashflow: Double?, ebitda: Double?): List<Zeile> {
         val netto = nettoschulden(schulden, kasse) ?: return emptyList()
         return listOfNotNull(

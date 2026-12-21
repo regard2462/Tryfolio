@@ -6,8 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Zuordnung der Firmen bei Finanstilsynet (Daenemark) und Nasdaq Nordic. Die Emittenten stehen in der Reihenfolge der
-// Liste von Finanstilsynet vom 14.11.2026 (Auszug), die Namen der Aktien wie bei Yahoo bzw. im Katalog der App.
+// Matching of the companies at Finanstilsynet (Denmark) and Nasdaq Nordic. The issuers are in the order of
+// Finanstilsynet's list of 14.11.2026 (excerpt), the names of the stocks as at Yahoo or in the app's catalogue.
 class Fassung080NordicZuordnungTest {
     private val firmen = listOf(
         "DK-1" to "CARLSBERG A/S",
@@ -32,7 +32,7 @@ class Fassung080NordicZuordnungTest {
     }
 
     @Test fun umbenannteFirmaUndAkzente() {
-        // AL Sydbank meldet bei Finanstilsynet weiter unter SYDBANK A/S
+        // AL Sydbank still reports to Finanstilsynet under SYDBANK A/S
         assertEquals("DK-9", InsiderEuropa.besteFirma(firmen, "AL Sydbank A/S"))
         assertEquals("DK-10", InsiderEuropa.besteFirma(firmen, "Orsted A/S"))
         assertEquals("DK-10", InsiderEuropa.besteFirma(firmen, "Ørsted A/S"))
@@ -40,7 +40,7 @@ class Fassung080NordicZuordnungTest {
     }
 
     @Test fun schwacheTrefferNurOhneBessere() {
-        // Ein langes Wort plus Zusatz gilt nicht als gleiche Firma, nur als letzte Wahl
+        // A long word plus suffix does not count as the same company, only as a last resort
         assertFalse(InsiderEuropa.gleicheFirma("AL Sydbank A/S", "SYDBANK A/S"))
         assertEquals(1, InsiderEuropa.firmaWert("AL Sydbank A/S", "SYDBANK A/S"))
         assertEquals(0, InsiderEuropa.firmaWert("Bank A/S", "Jyske Bank A/S"))
@@ -63,7 +63,7 @@ class Fassung080NordicZuordnungTest {
         assertTrue(NasdaqNordic.passt(meldung("Lumo Kodit Oyj"), "Lumo Kodit (Kojamo)"))
         assertTrue(NasdaqNordic.passt(meldung("Ignitis grupė"), "AB Ignitis grupe"))
         assertTrue(NasdaqNordic.passt(meldung("Huhtamäki Oyj"), "Huhtamaki"))
-        // Fremde Firmen aus derselben Suche bleiben draussen
+        // Foreign companies from the same search stay out
         assertFalse(NasdaqNordic.passt(meldung("Nokian Tyres plc"), "Elisa"))
         assertFalse(NasdaqNordic.passt(meldung("Endomines Finland Oyj"), "KONE"))
         assertFalse(NasdaqNordic.passt(meldung("Tokmanni Group Oyj"), "Sampo"))

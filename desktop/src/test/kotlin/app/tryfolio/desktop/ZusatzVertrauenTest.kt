@@ -10,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.MessageDigest
 
-// 0.86: Zwischenzertifikat nur fuer Hosts, die es nicht mitsenden (mcd.om). Netzfrei: das mitgelieferte Zertifikat und die Regeln,
-// wann es angehaengt wird.
+// 0.86: intermediate certificate only for hosts that do not send it (mcd.om). Network-free: the bundled certificate and the rules
+// for when it is appended.
 class ZusatzVertrauenTest {
 
     private val z = ZusatzVertrauen.zertifikat(ZusatzVertrauen.DIGICERT_G2_TLS_2020_CA1)
@@ -55,10 +55,10 @@ class ZusatzVertrauenTest {
     }
 
     @Test fun anhaengenNurWennDerAusstellerPasst() {
-        // Eine Kette aus dem Zwischenzertifikat selbst (Aussteller: die Wurzel) bekommt nichts angehaengt
+        // A chain from the intermediate certificate itself (issuer: the root) gets nothing appended
         assertNull(ZusatzVertrauen.ergaenzt(arrayOf(z), "www.mcd.om"))
         assertNull(ZusatzVertrauen.ergaenzt(emptyArray(), "www.mcd.om"))
-        // Fuer einen anderen Host nie
+        // Never for another host
         assertNull(ZusatzVertrauen.ergaenzt(arrayOf(z), "www.example.org"))
         assertFalse(ZusatzVertrauen.ZWISCHEN.isEmpty())
     }

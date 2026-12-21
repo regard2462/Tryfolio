@@ -8,8 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.84 Praezision der Waage: jede Fehleinordnung der Stichprobe (196 Werte, Schlagzeilen und Kennzahlen vom 27.11.2026) ist ein Testfall.
-// Die Schlagzeilen stammen aus der Stichprobe, die Kennzahlen aus den abgerufenen Profilen (gerundet).
+// 0.84 precision of the scale: every misclassification of the sample (196 stocks, headlines and metrics of 27.11.2026) is a test case.
+// The headlines come from the sample, the metrics from the fetched profiles (rounded).
 class Fassung084WaagePraezisionTest {
     private fun themen(t: String) = BullBear.themen(t).toSet()
     private fun themen(t: String, firma: String) = BullBear.themen(t, Gleichwerte.stamm(firma)).toSet()
@@ -24,7 +24,7 @@ class Fassung084WaagePraezisionTest {
         assertTrue("$thema zu Unrecht erkannt: $falsch", falsch.isEmpty())
     }
 
-    // ---- (b) nicht erkannte Meldungen
+    // ---- (b) unrecognized news
 
     @Test(timeout = 10000)
     fun zahlenUeberErwartungen() = ja(
@@ -230,7 +230,7 @@ class Fassung084WaagePraezisionTest {
             "American Tower Announces Proposed Settlement of DISH/EchoStar Litigation",
             "American Tower confirms \$525m Dish settlement",
         )
-        // Zahlt die Firma, bleibt es eine Belastung
+        // if the company pays, it remains a burden
         assertTrue(Thema.KLAGE in themen("Bank agrees to pay \$300 million to settle class action"))
     }
 
@@ -274,12 +274,12 @@ class Fassung084WaagePraezisionTest {
             "ROUNDUP/Kreise: SAP erwägt Abbau wegen KI von rund 10 Prozent aller Stellen",
             "Stellantis legt wegen fehlender Teile vier französische Werke für mehrere Tage still",
         )
-        // [0.84 Grenzfaelle] Abkommen gegen Werksschliessungen ist Abwehr, kein Stellenabbau
+        // [0.84 edge cases] agreement against plant closures is defense, not job cuts
         nein(Thema.STELLENABBAU, "Stellantis: Filosa warnt vor Überkapazität in Europa, sucht Abkommen gegen Werksschließungen")
         nein(Thema.STELLENABBAU, "Ford Motor Co. officially producing Super Duty trucks at Oakville, Ont., assembly plant after retool")
     }
 
-    // ---- (a) falsch zugeordnete Meldungen
+    // ---- (a) wrongly assigned news
 
     @Test(timeout = 10000)
     fun kiNurBeiNachfrageNichtBeiKursrueckgang() {
@@ -314,7 +314,7 @@ class Fassung084WaagePraezisionTest {
 
     @Test(timeout = 10000)
     fun uebernahmeNurAlsZiel() {
-        // Firma ist Kaeufer oder die Uebernahme ist gescheitert: kein Pluspunkt
+        // company is the buyer or the takeover has failed: no plus point
         assertFalse(Thema.UEBERNAHME in themen("China blocks SoftBank’s \$5.4 billion ABB robot unit takeover", "SoftBank Group Corp."))
         assertFalse(Thema.UEBERNAHME in themen("AKTIEN IM FOKUS 2: Evonik bricht ein - BASF sagt Übernahme ab", "BASF SE"))
         assertFalse(Thema.UEBERNAHME in themen("BASF gibt Evonik-Übernahme auf, Evonik-Aktie erlebt Rekordabsturz", "BASF SE"))
@@ -322,11 +322,11 @@ class Fassung084WaagePraezisionTest {
         assertFalse(Thema.UEBERNAHME in themen("Moody’s bestätigt Sanofi-Rating mit „Aa3“ – Ausblick wegen Insmed-Übernahme auf „negativ“ gesenkt", "Sanofi"))
         assertFalse(Thema.UEBERNAHME in themen("RBC startet Zurich Insurance mit \"Outperform\": US-Geschäft und Beazley-Übernahme als Kurstreiber", "Zurich Insurance Group AG"))
         assertFalse(Thema.UEBERNAHME in themen("SoftBank's Masayoshi explored \$1T buyout of SK Hynix - The Information", "SoftBank Group Corp."))
-        // Firma ist das Ziel: bleibt ein Pluspunkt
+        // company is the target: stays a plus point
         assertTrue(Thema.UEBERNAHME in themen("Übernahme der Commerzbank: Unicredit-Chef Orcel soll Aufsichtsratschef werden", "Commerzbank AG"))
         assertTrue(Thema.UEBERNAHME in themen("ANTA Sports schließt den Erwerb einer Beteiligung von 29,06 % an PUMA ab und wird zum größten Anteilseigner", "PUMA SE"))
         assertTrue(Thema.UEBERNAHME in themen("Aroundtown-Tochter Grand City Properties kauft 20 Prozent an LEG Immobilien", "LEG Immobilien SE"))
-        // Ohne Firma bleibt das alte Verhalten
+        // without company the old behavior stays
         assertTrue(Thema.UEBERNAHME in themen("Takeover talks confirmed"))
     }
 
@@ -347,7 +347,7 @@ class Fassung084WaagePraezisionTest {
         assertTrue(Thema.ABSTUFUNG in themen("Goldman Sachs Cuts Samsung, SK hynix Price Targets by Up to 43%", "SK hynix Inc."))
     }
 
-    // ---- (c) Meldungen einer anderen Firma oder zu Unrecht verworfen
+    // ---- (c) news of another company or wrongly discarded
 
     private fun zurFirma(name: String, symbol: String, vararg titel: String): List<String> =
         BullBear.zurFirma(titel.mapIndexed { i, t -> BullBear.Schlagzeile(t, 0L, "i$i") }, symbol, Gleichwerte.stamm(name)).map { it.titel }
@@ -379,7 +379,7 @@ class Fassung084WaagePraezisionTest {
         assertFalse("Walmart-owned Flipkart CEO Kalyan Krishnamurthy to step down" in zurFirma("Walmart Inc.", "WMT", "Walmart delivery drones are set to touch down", "Walmart-owned Flipkart CEO Kalyan Krishnamurthy to step down"))
     }
 
-    // ---- (d) und (e) Kennzahlen je Branche
+    // ---- (d) and (e) metrics per industry
 
     private val jetzt = 1_800_000_000_000L
     private fun punkte(f: BullBear.Fakten) = BullBear.auswerten(f, emptyList(), jetzt).mapNotNull { it.kennzahl }.toSet()
@@ -390,7 +390,7 @@ class Fassung084WaagePraezisionTest {
         assertFalse(Kennzahl.SCHULDEN in k)
         assertFalse(Kennzahl.DIVIDENDE_UNGEDECKT in k)
         assertFalse(Kennzahl.ZYKLISCH in k)
-        // Einzelfirma ausserhalb der REITs behaelt die Warnung
+        // single company outside the REITs keeps the warning
         assertTrue(Kennzahl.DIVIDENDE_UNGEDECKT in punkte(BullBear.Fakten(branche = "Healthcare", industrie = "Drug Manufacturers - General", ausschuettung = 2.4)))
     }
 
@@ -408,7 +408,7 @@ class Fassung084WaagePraezisionTest {
         assertFalse(Kennzahl.CASHFLOW_NEGATIV in v)
         assertFalse(Kennzahl.SCHULDEN in punkte(BullBear.Fakten(branche = "Communication Services", industrie = "Telecom Services", kasse = 8.2e9, schulden = 145.7e9, marktwert = 129.8e9)))
         assertTrue(Kennzahl.SCHULDEN in punkte(BullBear.Fakten(branche = "Communication Services", industrie = "Telecom Services", kasse = 1.0e9, schulden = 40.0e9, marktwert = 20.0e9)))
-        // Industriefirma mit 60 % Nettoschulden bleibt auffaellig
+        // industrial company with 60 % net debt stays notable
         assertTrue(Kennzahl.SCHULDEN in punkte(BullBear.Fakten(branche = "Industrials", industrie = "Marine Shipping", kasse = 1.0e9, schulden = 13.0e9, marktwert = 20.0e9)))
     }
 
@@ -435,22 +435,22 @@ class Fassung084WaagePraezisionTest {
         assertFalse(Kennzahl.MARGE_HOCH in bank)
         assertFalse(Kennzahl.BEWERTUNG_NIEDRIG in bank)
         assertTrue(Kennzahl.BEWERTUNG_NIEDRIG in punkte(BullBear.Fakten(branche = "Financial Services", industrie = "Banks - Diversified", gewinnMarge = 0.26, kgv = 7.5, kgvErwartet = 6.3)))
-        // Zahlungsdienstleister bleibt bei der Marge, Industriefirma ab KGV 12 niedrig
+        // payment service provider stays with the margin, industrial company low from P/E 12
         assertTrue(Kennzahl.MARGE_HOCH in punkte(BullBear.Fakten(branche = "Financial Services", industrie = "Credit Services", gewinnMarge = 0.512)))
         assertTrue(Kennzahl.BEWERTUNG_NIEDRIG in punkte(BullBear.Fakten(branche = "Industrials", industrie = "Specialty Industrial Machinery", gewinnMarge = 0.05, kgv = 11.5, kgvErwartet = 10.6)))
     }
 
     @Test(timeout = 10000)
     fun hohesKgvNurWennErwartetesKgvNichtNiedrigIst() {
-        // Merck: KGV 142 bei erwartetem 15,7 ist ein Gewinntief
+        // Merck: P/E 142 with expected 15.7 is an earnings trough
         val merck = BullBear.auswerten(BullBear.Fakten(kgv = 141.7, kgvErwartet = 15.7), emptyList(), jetzt)
         assertTrue(merck.any { it.kennzahl == Kennzahl.GEWINNE_STEIGEN })
         assertTrue(merck.none { it.kennzahl == Kennzahl.BEWERTUNG_HOCH })
-        // Palantir: auch erwartet 64 ist hoch, der Punkt nennt dann das erwartete KGV
+        // Palantir: expected 64 is also high, the point then names the expected P/E
         val pltr = BullBear.auswerten(BullBear.Fakten(kgv = 103.5, kgvErwartet = 64.4), emptyList(), jetzt).first { it.kennzahl == Kennzahl.BEWERTUNG_HOCH }
         assertEquals(64.4, pltr.werte[0], 1e-9)
         assertEquals(1.0, pltr.werte[1], 1e-9)
-        // Ohne Aussicht auf Besserung zaehlt das heutige KGV
+        // without prospect of improvement today's P/E counts
         val wmt = BullBear.auswerten(BullBear.Fakten(kgv = 59.7, kgvErwartet = 59.0), emptyList(), jetzt).first { it.kennzahl == Kennzahl.BEWERTUNG_HOCH }
         assertEquals(59.7, wmt.werte[0], 1e-9)
         assertEquals(0.0, wmt.werte[1], 1e-9)
@@ -458,12 +458,12 @@ class Fassung084WaagePraezisionTest {
 
     @Test(timeout = 10000)
     fun verlustUndMargeWiderspruchsfrei() {
-        // Sony: KGV 21 bei Nettomarge -1 % widerspricht sich
+        // Sony: P/E 21 with net margin -1 % contradicts itself
         assertFalse(Kennzahl.VERLUST in punkte(BullBear.Fakten(kgv = 21.1, gewinnMarge = -0.01)))
         assertTrue(Kennzahl.VERLUST in punkte(BullBear.Fakten(kgv = 0.0, gewinnMarge = -0.10)))
-        // Ab 5 % Verlust zaehlt er auch bei positivem KGV (zeitversetzte Zahlen)
+        // from 5 % loss on it counts even with positive P/E (time-shifted figures)
         assertTrue(Kennzahl.VERLUST in punkte(BullBear.Fakten(kgv = 10.0, gewinnMarge = -0.05)))
-        // Wolfspeed: Marge 81 % durch Einmalgewinn bei erwartetem Verlust
+        // Wolfspeed: margin 81 % through one-off gain with expected loss
         assertFalse(Kennzahl.MARGE_HOCH in punkte(BullBear.Fakten(gewinnMarge = 0.809, kgvErwartet = -3.7)))
         assertTrue(Kennzahl.MARGE_HOCH in punkte(BullBear.Fakten(gewinnMarge = 0.25, kgvErwartet = 18.0)))
     }
@@ -477,7 +477,7 @@ class Fassung084WaagePraezisionTest {
         assertTrue(BullBear.zyklisch("Basic Materials", "Steel"))
     }
 
-    // ---- zusammen: ganze Aussage einer Firma
+    // ---- together: whole statement of a company
 
     @Test(timeout = 10000)
     fun americanTowerOhnePleiteUndKlage() {
@@ -498,7 +498,7 @@ class Fassung084WaagePraezisionTest {
         assertEquals(setOf(Thema.AUSBAU, Thema.STELLENABBAU), t)
     }
 
-    // ---- Gegenprobe: Muster, die nach der ersten Fassung zu weit griffen
+    // ---- cross-check: patterns that reached too far after the first version
 
     @Test(timeout = 10000)
     fun gegenprobeZuWeiteMuster() {
@@ -506,11 +506,11 @@ class Fassung084WaagePraezisionTest {
         ja(Thema.ABSCHREIBUNG, "Bank writes off \$2 billion of loans", "Konzern schreibt Goodwill ab und meldet Wertberichtigung")
         nein(Thema.KI, "How Will Oracle's Heavy AI Spending Shape the Stock's Cash Flow Trend?", "Infosys cuts forecast as AI spending shift deepens North America slowdown")
         nein(Thema.STUDIE_POSITIV, "Vertex’s executive chairman: Here’s how we got our drug-trial success rate over 70% when the industry’s is 10% to 20%")
-        // Infosys wird abgestuft (die Firma steht vorn, aber nicht als Analyst)
+        // Infosys is downgraded (the company is in front, but not as analyst)
         assertTrue(Thema.ABSTUFUNG in themen("Infosys Draws Four Downgrades in a Day on Weaker Sales Outlook", "Infosys Limited"))
-        // Ein Vergleich, bei dem die Firma zahlt, und eine Ermittlung mit Zahlung bleiben Belastungen
+        // a settlement in which the company pays and an investigation with payment remain burdens
         assertTrue(Thema.ERMITTLUNG in themen("Lockheed Martin to Pay \$29.5 Million to Settle Federal Probe Over Diversity Efforts"))
-        // Kunde einer Firma ist nicht dasselbe wie Kunde als Bezug: "Public Storage customer alleges mold" betrifft Public Storage
+        // customer of a company is not the same as customer as reference: "Public Storage customer alleges mold" concerns Public Storage
         assertTrue("Additional Public Storage customer alleges mold damaged belongings" in zurFirma("Public Storage", "PSA", "Additional Public Storage customer alleges mold damaged belongings", "Noise"))
     }
 
@@ -523,7 +523,7 @@ class Fassung084WaagePraezisionTest {
         nein(Thema.STUDIE_NEGATIV, "FDA extends approval of Dupixent to younger children")
         nein(Thema.KAPITALERHOEHUNG, "Company prices public offering of senior notes", "Utility announces public offering of subordinated bonds")
         nein(Thema.PERSONAL, "Konzernchef verlässt sich auf starkes China-Geschäft")
-        // und die Fälle der Stichprobe bleiben
+        // and the cases of the sample stay
         ja(Thema.WARNUNG, "ROUNDUP: FMC dämpft nach Gewinnrückgang die Jahresziele - Aktie legt dennoch zu", "ROUNDUP: Adyen kappt 2026er-Margenprognose - Aktie fällt zweistellig")
         ja(Thema.PROGNOSE, "Starkes Kreditgeschäft: KBC hebt nach Gewinnanstieg die Prognose für 2026 an", "ROUNDUP: Novartis hebt nach dem dritten Quartal die Gewinnprognose an")
         ja(Thema.PERSONAL, "Konzernchef verlässt das Unternehmen im März")

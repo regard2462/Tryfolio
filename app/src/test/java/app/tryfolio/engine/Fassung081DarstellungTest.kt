@@ -10,13 +10,13 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.pow
 
-// Fassung 0.81, Paket Darstellung: Anteil der Zufallsdepots nach Kosten (Einfuegung zwischen den Stufen), Wischen zwischen
-// Zeitraeumen in der Statistik (Zwischenwerte der Kreise, Begrenzung, Ziel beim Loslassen) und Einordnung je Bewertungsmodell.
+// Version 0.81, display package: share of random portfolios after costs (interpolation between the steps), swiping between
+// periods in the statistics (intermediate values of the circles, limiting, target on release) and classification per valuation model.
 class Fassung081DarstellungTest {
 
-    // ---- Zufallsdepots: Anteil nach Kosten ----
+    // ---- random portfolios: share after costs ----
 
-    private val stufen = listOf(0.0, 0.1, 0.2, 0.3, 0.4) // 0, 25, 50, 75, 100 Prozent
+    private val stufen = listOf(0.0, 0.1, 0.2, 0.3, 0.4) // 0, 25, 50, 75, 100 percent
 
     @Test fun anteilUnterAnDenStufen() {
         assertEquals(0.0, Zufallsdepots.anteilUnter(stufen, 0.0), 1e-12)
@@ -29,7 +29,7 @@ class Fassung081DarstellungTest {
     @Test fun anteilUnterZwischenDenStufenLinear() {
         assertEquals(0.125, Zufallsdepots.anteilUnter(stufen, 0.05), 1e-12)
         assertEquals(0.625, Zufallsdepots.anteilUnter(stufen, 0.25), 1e-12)
-        // ungleiche Abstaende: die Stufe 2 ist doppelt so breit
+        // uneven spacing: step 2 is twice as wide
         val ungleich = listOf(0.0, 0.1, 0.3, 0.4, 0.5)
         assertEquals(0.375, Zufallsdepots.anteilUnter(ungleich, 0.2), 1e-12)
     }
@@ -38,12 +38,12 @@ class Fassung081DarstellungTest {
         assertEquals(0.0, Zufallsdepots.anteilUnter(stufen, -1.0), 0.0)
         assertEquals(1.0, Zufallsdepots.anteilUnter(stufen, 9.0), 0.0)
         assertEquals(0.0, Zufallsdepots.anteilUnter(listOf(0.1), 0.5), 0.0)
-        // gleiche Stufenwerte (flache Stelle): kein Teilen durch null, der Anteil steht am oberen Ende der flachen Stelle
+        // equal step values (flat spot): no division by zero, the share is at the upper end of the flat spot
         val flach = listOf(0.0, 0.1, 0.1, 0.1, 0.4)
         val a = Zufallsdepots.anteilUnter(flach, 0.1)
         assertTrue(a in 0.0..1.0)
         assertTrue(Zufallsdepots.anteilUnter(flach, 0.2) in 0.75..1.0)
-        // monoton steigend im Wert
+        // monotonically increasing in value
         var vorher = 0.0
         for (i in 0..100) {
             val x = Zufallsdepots.anteilUnter(stufen, i * 0.005)
@@ -57,12 +57,12 @@ class Fassung081DarstellungTest {
     )
 
     @Test fun nettoAnteilNimmtDasFeldOderDieEinfuegung() {
-        // Feld in der Datei: gilt unveraendert
+        // field in the file: applies unchanged
         assertEquals(0.77, verteilung(besserAlsNetto = 0.77, auswahlNetto = 0.12).nettoAnteil()!!, 0.0)
-        // Feld fehlt: Einfuegung aus den Stufen (Rendite 0,10 liegt bei Stufe 10 von 20)
+        // field missing: interpolation from the steps (return 0.10 is at step 10 of 20)
         assertEquals(0.5, verteilung().nettoAnteil(0.10)!!, 1e-12)
         assertEquals(0.5, verteilung(auswahlNetto = 0.10).nettoAnteil()!!, 1e-12)
-        // weder Feld noch Wert
+        // neither field nor value
         assertNull(verteilung().nettoAnteil())
     }
 
@@ -73,18 +73,18 @@ class Fassung081DarstellungTest {
         val v = Zufallsdepots.verteilung(monate, brutto, 20, nettoMonate = netto)!!
         assertEquals(1.0245.pow(12) - 1, v.auswahl, 1e-12)
         assertEquals(1.0145.pow(12) - 1, v.auswahlNetto!!, 1e-12)
-        // nach Kosten liegen weniger Zufallsdepots darunter
+        // after costs fewer random portfolios lie below
         assertTrue(v.besserAlsNetto!! < v.besserAls)
-        // ohne Kosten bleiben die Felder leer
+        // without costs the fields stay empty
         val ohne = Zufallsdepots.verteilung(monate, brutto, 20)!!
         assertNull(ohne.auswahlNetto)
         assertNull(ohne.besserAlsNetto)
-        // ungleiche Laenge der Nettomonate wird ignoriert
+        // unequal length of the net months is ignored
         assertNull(Zufallsdepots.verteilung(monate, brutto, 20, nettoMonate = netto.take(5))!!.auswahlNetto)
     }
 
     @Test fun einfuegungLiegtNahBeimExaktenAnteil() {
-        // Exakter Anteil aus den Einzelwerten gegen die Einfuegung aus nur 21 Stufen: wenige Punkte Abweichung
+        // exact share from the individual values against the interpolation from only 21 steps: a few points of deviation
         val monate = List(36) { List(80) { i -> 0.0005 * i } }
         val netto = List(36) { 0.0215 }
         val v = Zufallsdepots.verteilung(monate, List(36) { 0.0225 }, 20, nettoMonate = netto)!!
@@ -98,7 +98,7 @@ class Fassung081DarstellungTest {
         assertNotNull(d)
         val z = d!!.zufall
         assertNotNull(z)
-        // Die Datei ist von vor 0.81: die neuen Felder fehlen und sind null
+        // the file is from before 0.81: the new fields are missing and are null
         assertNull(z!!.besserAlsNetto)
         val netto = d.strategie!!.top20Netto
         val anteil = z.nettoAnteil(netto)!!
@@ -122,13 +122,13 @@ class Fassung081DarstellungTest {
             assertTrue(kern.contains("85 %") && kern.contains("1.000") && kern.contains("20"))
             assertFalse(kern.contains("{"))
             assertTrue(FinderZufallTexte.text(de, "kopf", listOf("2012", "2025")).contains("2012"))
-            // keine Wertung "besser als x Prozent aller Depots" mehr
+            // no more rating "better than x percent of all portfolios"
             assertFalse(FinderZufallTexte.text(de, "kern").lowercase().contains("besser als"))
         }
         assertTrue(FinderZufallTexte.text(true, "kern").contains("Statistisch nicht gesichert"))
     }
 
-    // ---- Statistik: Wischen zwischen Zeitraeumen ----
+    // ---- statistics: swiping between periods ----
 
     private fun knoten(vararg p: Pair<String, Double>) = p.map { Statistics.Node(it.first, it.second) }
 
@@ -141,24 +141,24 @@ class Fassung081DarstellungTest {
         assertEquals(0.75, m.r, 1e-12)
         assertEquals(1.0, m.x, 1e-12)
         assertEquals(2.0, m.y, 1e-12)
-        // Anteilig zur Strecke: ein Viertel des Wegs
+        // proportional to the distance: a quarter of the way
         assertEquals(0.875, Statistics.versetzt(a, b, 0.25)!!.r, 1e-12)
     }
 
     @Test fun kategorienNurInEinemMonatWachsenAusNullOderSchrumpfenAufNull() {
         val da = Statistics.Bubble(Statistics.Node("NEU", 10.0), 1.0, 1.0, 0.8)
-        // nur im Nachbarn: waechst aus null an seinem Platz
+        // only in the neighbor: grows from zero at its place
         assertEquals(0.0, Statistics.versetzt(null, da, 0.0)!!.r, 1e-12)
         assertEquals(0.4, Statistics.versetzt(null, da, 0.5)!!.r, 1e-12)
         assertEquals(0.8, Statistics.versetzt(null, da, 1.0)!!.r, 1e-12)
         assertEquals(1.0, Statistics.versetzt(null, da, 0.5)!!.x, 1e-12)
-        // nur im gezeigten Monat: schrumpft auf null
+        // only in the shown month: shrinks to zero
         assertEquals(0.8, Statistics.versetzt(da, null, 0.0)!!.r, 1e-12)
         assertEquals(0.4, Statistics.versetzt(da, null, 0.5)!!.r, 1e-12)
         assertEquals(0.0, Statistics.versetzt(da, null, 1.0)!!.r, 1e-12)
-        // in keinem: nichts
+        // in neither: nothing
         assertNull(Statistics.versetzt(null, null, 0.5))
-        // Fortschritt ausserhalb von 0 bis 1 (Feder) laesst nie einen negativen Radius zu
+        // progress outside 0 to 1 (spring) never allows a negative radius
         assertEquals(0.0, Statistics.versetzt(da, null, 1.3)!!.r, 0.0)
         assertEquals(0.8, Statistics.versetzt(null, da, 1.3)!!.r, 1e-12)
     }
@@ -180,55 +180,55 @@ class Fassung081DarstellungTest {
     @Test fun begrenzungOhneNachbarnUndAnDenAnschlaegen() {
         assertEquals(0.4, Statistics.begrenzt(0.4, true, true), 0.0)
         assertEquals(-0.4, Statistics.begrenzt(-0.4, true, true), 0.0)
-        // kein naechster Zeitraum: nach vorn bleibt der Versatz bei null
+        // no next period: forward the offset stays at zero
         assertEquals(0.0, Statistics.begrenzt(0.4, true, false), 0.0)
         assertEquals(-0.4, Statistics.begrenzt(-0.4, true, false), 0.0)
-        // kein vorheriger: nach hinten null
+        // no previous one: backward zero
         assertEquals(0.0, Statistics.begrenzt(-0.4, false, true), 0.0)
-        // nie ueber eine ganze Breite hinaus
+        // never beyond a whole width
         assertEquals(1.0, Statistics.begrenzt(1.7, true, true), 0.0)
         assertEquals(-1.0, Statistics.begrenzt(-1.7, true, true), 0.0)
         assertEquals(0.0, Statistics.begrenzt(0.0, true, true), 0.0)
     }
 
     @Test fun zielBeimLoslassen() {
-        // kurzer Weg ohne Schwung: zurueck
+        // short way without momentum: back
         assertEquals(0, Statistics.wischZiel(0.1, 0.0, true, true))
         assertEquals(0, Statistics.wischZiel(-0.2, 0.0, true, true))
-        // Drittel des Wegs: Wechsel
+        // a third of the way: switch
         assertEquals(1, Statistics.wischZiel(0.31, 0.0, true, true))
         assertEquals(-1, Statistics.wischZiel(-0.31, 0.0, true, true))
-        // kurzer Weg, aber schneller Wisch in Richtung: Wechsel
+        // short way but fast swipe in the direction: switch
         assertEquals(1, Statistics.wischZiel(0.1, 3.0, true, true))
         assertEquals(-1, Statistics.wischZiel(-0.1, -3.0, true, true))
-        // weiter Weg, aber der Finger wirft zurueck: zurueck
+        // long way but the finger flings back: back
         assertEquals(0, Statistics.wischZiel(0.4, -3.0, true, true))
-        // ohne Nachbarn nie ein Wechsel
+        // without neighbors never a switch
         assertEquals(0, Statistics.wischZiel(0.9, 0.0, true, false))
         assertEquals(0, Statistics.wischZiel(-0.9, 0.0, false, true))
-        // Ergebnis passt zu Statistics.wechsel an den Raendern
+        // result matches Statistics.wechsel at the edges
         assertEquals(0, Statistics.wechsel(0, Statistics.wischZiel(-0.9, 0.0, false, true), 5))
     }
 
-    // ---- Bewertungsmodelle: Einordnung je Modell ----
+    // ---- valuation models: classification per model ----
 
     @Test fun margeUndEinordnungJeModell() {
-        // Wert 200, Kurs 100: Kurs liegt 50 Prozent unter dem Wert
+        // value 200, price 100: price is 50 percent below the value
         assertEquals(50.0, Bewertungsmodelle.margeJeModell(200.0, 100.0)!!, 1e-12)
         assertEquals(Bewertungsmodelle.Einordnung.UNTERBEWERTET, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 200.0, 100.0))
-        // Wert 100, Kurs 100: Marge 0, fair
+        // value 100, price 100: margin 0, fair
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 100.0, 100.0))
-        // Wert 80, Kurs 100: Marge -25 liegt auf der Grenze, fair; knapp darunter ueberbewertet (symmetrisch zu +25)
+        // value 80, price 100: margin -25 is on the limit, fair; just below overvalued (symmetric to +25)
         assertEquals(-25.0, Bewertungsmodelle.margeJeModell(80.0, 100.0)!!, 1e-12)
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.EPV, 80.0, 100.0))
         assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.EPV, 79.0, 100.0))
-        // Nahe an den Schwellen: ab 25 Prozent unterbewertet, bis minus 25 fair
+        // close to the thresholds: from 25 percent undervalued, down to minus 25 fair
         assertEquals(Bewertungsmodelle.Einordnung.UNTERBEWERTET, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 134.0, 100.0))
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 132.0, 100.0))
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 91.0, 100.0))
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 88.0, 100.0))
         assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 75.0, 100.0))
-        // ohne Kurs und mit Wert bis null
+        // without price and with value up to zero
         assertNull(Bewertungsmodelle.margeJeModell(100.0, null))
         assertNull(Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 100.0, 0.0))
         assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, Bewertungsmodelle.ordnungJeModell(Bewertungsmodelle.Modell.DCF, 0.0, 100.0))

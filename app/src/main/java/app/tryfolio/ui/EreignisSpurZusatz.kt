@@ -22,18 +22,18 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.88, Nr. 13] Die weiteren Marker im Chart: wichtige Schlagzeilen, Beitraege des Praesidenten, die die Firma nennen, und Termine
-// (Quartalszahlen, Ex-Dividendentag, Dividendenzahlung, Hauptversammlung). Jeder Teil hat seine eigene Zeitgrenze und faellt
-// still weg, wenn er scheitert; die Auswahl selbst steht in engine/ChartEreignisseZusatz.kt. Gerufen wird nur vom Chart
-// (rememberChartEreignisse), nie vom Sprung-Erklaerer der Seite.
+// [0.88, Nr. 13] The additional markers in the chart: important headlines, posts by the President that name the company, and dates
+// (quarterly results, ex-dividend date, dividend payment, annual general meeting). Each part has its own time limit and is silently
+// dropped if it fails; the selection itself is in engine/ChartEreignisseZusatz.kt. Called only by the chart
+// (rememberChartEreignisse), never by the page's jump explainer.
 
 private const val NEWS_FRIST_MS = 10_000L
 private const val TRUMP_FRIST_MS = 14_000L
 private const val HV_FRIST_MS = 10_000L
 private const val TRUMP_SEITEN = 4
 
-// Schlagzeilen zaehlen als Marker ab dieser Zahl Punkte unter der Schwelle fuer wichtige Meldungen: Gewoehnliche Meldungen zu einer Aktie erreichen
-// die Schwelle selten, ohne Marker bliebe die Spur leer. Je Tag steht hoechstens eine.
+// Headlines count as markers from this number of points below the threshold for important filings: ordinary filings on a stock rarely
+// reach the threshold itself, without markers the track would stay empty. At most one per day.
 private const val NEWS_ABSTAND_SCHWELLE = 2
 
 private fun tagMsZ(ms: Long): Long = Instant.ofEpochMilli(ms).atZone(MarketHours.zone).toLocalDate().toEpochDay()
@@ -49,10 +49,10 @@ internal suspend fun zusatzEreignisse(
     return aus
 }
 
-// Schlagzeilen der Seite (dieselben wie die Nachrichten, im Speicher der App) ab der Schwelle fuer wichtige Meldungen
+// Headlines of the page (the same as the news, in the app's memory) from the threshold for important filings
 private suspend fun schlagzeilenMarker(state: AppState, symbol: String): List<Ereignis> {
     val news = withTimeoutOrNull(NEWS_FRIST_MS) { state.newsFor(symbol, state.newsName(symbol)) }.orEmpty()
-    // Der Name der Firma zaehlt wie ein Wert im Depot: eine Meldung, die sie nennt, kommt auf die Punkte der Meldungen zu eigenen Werten
+    // The company's name counts like a security in the portfolio: a filing that names it gets the points of filings on own securities
     val eigene = Wichtig.depotBegriffe(listOf(state.newsName(symbol, symbol)), listOf(symbol))
     val meldungen = news.filter { it.published > 0L }.map { n ->
         val punkte = Wichtig.bewerten(Rss.Eintrag(titel = n.title, link = n.link, zeit = n.published, zusammenfassung = n.summary, quelle = n.source), eigene).punkte
@@ -61,7 +61,7 @@ private suspend fun schlagzeilenMarker(state: AppState, symbol: String): List<Er
     return ChartEreignisseZusatz.nachrichten(meldungen, Wichtig.SCHWELLE - NEWS_ABSTAND_SCHWELLE, ChartEreignisTexte.t("news"))
 }
 
-// Beitraege des Praesidenten aus dem Archiv (die neuesten Seiten, die TruthScreen auch laedt), die die Firma nennen
+// Posts by the President from the archive (the newest pages, which TruthScreen also loads) that name the company
 private suspend fun trumpMarker(state: AppState, symbol: String): List<Ereignis> {
     val beitraege = truthBeitraege(state)
     if (beitraege.isEmpty()) return emptyList()
@@ -75,8 +75,8 @@ private suspend fun trumpMarker(state: AppState, symbol: String): List<Ereignis>
     )
 }
 
-// Die neuesten Beitraege des Archivs (bis zu TRUMP_SEITEN Seiten zu 100, mit Pause), ohne geloeschte. Leer ohne Antwort. Gleiche Quelle
-// wie TruthScreen; die Seiten liegen fuenf Minuten im Speicher des CopyRepository.
+// The newest posts of the archive (up to TRUMP_SEITEN pages of 100, with a pause), without deleted ones. Empty without a response. Same source
+// as TruthScreen; the pages stay in the CopyRepository's memory for five minutes.
 internal suspend fun truthBeitraege(state: AppState): List<TruthArchiv.Beitrag> {
     val repo = state.copy ?: return emptyList()
     return withTimeoutOrNull(TRUMP_FRIST_MS) {
@@ -93,7 +93,7 @@ internal suspend fun truthBeitraege(state: AppState): List<TruthArchiv.Beitrag> 
     }.orEmpty().filter { !it.geloescht }
 }
 
-// Termine aus dem Profil: naechste Quartalszahlen, naechster Ex-Dividendentag (Yahoo liefert nur kuenftige) und der Tag der Zahlung
+// Dates from the profile: next quarterly results, next ex-dividend date (Yahoo only delivers future ones) and the payment date
 private fun terminMarker(profile: MarketApi.Profile?): List<Ereignis> {
     profile ?: return emptyList()
     val jetzt = System.currentTimeMillis()
@@ -107,8 +107,8 @@ private fun terminMarker(profile: MarketApi.Profile?): List<Ereignis> {
     return aus
 }
 
-// Hauptversammlungen: 8-K mit Item 5.07 (Ergebnis der Abstimmungen), der Eingangstag der Meldung. Die Liste der SEC wird zwoelf Stunden
-// gemerkt; bei Ablehnung der SEC (403, 429) gibt es keinen Abruf.
+// Annual general meetings: 8-K with Item 5.07 (results of the votes), the date the filing was received. The SEC's list is remembered
+// for twelve hours; if the SEC refuses (403, 429), there is no fetch.
 private val hvStand = ConcurrentHashMap<String, Pair<Long, List<AchtK.Meldung>>>()
 private val hvApi by lazy { MarketApi() }
 

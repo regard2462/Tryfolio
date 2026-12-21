@@ -38,7 +38,7 @@ import kotlin.math.abs
 
 private val PERF_ALLE = listOf("YTD", "Y1", "Y3", "Y5", "MAX")
 
-// Zeitraeume, die das Depot ueberdeckt: Jahre nur, wenn es mindestens so lange besteht, „Seit 1.1.“ nur, wenn es vor dem 1.1. bestand; Gesamt immer.
+// Time ranges covered by the portfolio: years only if it has existed at least that long, „Seit 1.1.“ only if it existed before 1.1.; total always.
 internal fun perfVerfuegbar(start: Long?, jetzt: Long, zone: ZoneId): List<String> {
     if (start == null) return listOf("MAX")
     return PERF_ALLE.filter { k ->
@@ -63,9 +63,9 @@ private fun vorzeichen(anteil: Double, stellen: Int = 2): String {
     return (if (v > 0.000_5) "+" else if (v < -0.000_5) "−" else "") + Fmt.pct(abs(v), stellen)
 }
 
-// Rendite des ganzen Depots, mit Wertpapieren und Cash, nach Gebuehren und Steuern.
-// Die Zeitraeume sind Seiten zum Wischen; alle werden auf einmal im Hintergrund gerechnet.
-// Kurve gegen einen Index sowie Kaeufe und Ertraege je Monat zeigen andere Werkzeuge, der Hinweis unten nennt sie.
+// Return of the whole portfolio, with securities and cash, after fees and taxes.
+// The time ranges are swipeable pages; all are computed at once in the background.
+// Curve against an index as well as purchases and income per month are shown by other tools, the hint below names them.
 @Composable
 internal fun PerformanceTool(state: AppState, onOpen: (String) -> Unit = {}) {
     val account = depotKonto(state)
@@ -79,7 +79,7 @@ internal fun PerformanceTool(state: AppState, onOpen: (String) -> Unit = {}) {
     var reihe by remember { mutableStateOf<List<Pair<Long, Double>>?>(null) }
     var laedt by remember { mutableStateOf(true) }
     var ergebnisse by remember { mutableStateOf<Map<String, Performanceanalyse.Ergebnis?>?>(null) }
-    // Werte je Tag fuer den Abschnitt je Wertpapier; nur im eigenen Depot, ein fremdes hat keine Buchungen
+    // Values per day for the per-security section; only in your own portfolio, a foreign one has no bookings
     val eigenes = LocalFremdesDepot.current == null
     var zerlegung by remember { mutableStateOf<AppState.Zerlegung?>(null) }
     LaunchedEffect(account.transactions.size, account.positions.size, eigenes) {
@@ -90,7 +90,7 @@ internal fun PerformanceTool(state: AppState, onOpen: (String) -> Unit = {}) {
         reihe = runCatching { depotWertReihe(state, valuation) }.getOrNull()
         laedt = false
     }
-    // [0.90] Anzeigewaehrung und Kurs-Verlauf als Schluessel: Bilanz, Zaehlung und Sankey rechnen mit den Kursen der Tage (VerkaufTagKurs)
+    // [0.90] Display currency and price history as keys: balance, counting and Sankey use the rates of the days (VerkaufTagKurs)
     LaunchedEffect(reihe, account.transactions.size, account.cash, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) {
         val r = reihe ?: return@LaunchedEffect
         val jetzt = System.currentTimeMillis()
@@ -117,7 +117,7 @@ internal fun PerformanceTool(state: AppState, onOpen: (String) -> Unit = {}) {
         if (t != null && r != null) minOf(t, r) else t ?: r
     }
     val zeitraeume = remember(startTs) { perfVerfuegbar(startTs, System.currentTimeMillis(), ZoneId.systemDefault()) }
-    // Gemerkte Wahl, die es nicht mehr gibt, faellt auf Gesamt zurueck
+    // A remembered choice that no longer exists falls back to total
     val pager = rememberPagerState(initialPage = zeitraeume.indexOf(zeitraum).let { if (it < 0) zeitraeume.lastIndex else it }) { zeitraeume.size }
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager, zeitraeume) {
@@ -145,7 +145,7 @@ internal fun PerformanceTool(state: AppState, onOpen: (String) -> Unit = {}) {
             else PerformanceSeite(e, account.transactions, zerlegung, onOpen, state.riskFree, state)
         }
     }
-    // Kosten je Jahr und Wiederanlage der Dividenden (0.81), ueber die ganze Zeit; nur im eigenen Depot, ein fremdes hat keine Buchungen
+    // Costs per year and reinvestment of dividends (0.81), over the whole time; only in your own portfolio, a foreign one has no bookings
     if (eigenes) {
         KostenJahreAbschnitt(state, account.transactions)
         WiederanlageAbschnitt(state, account.transactions)
@@ -156,9 +156,9 @@ internal fun PerformanceTool(state: AppState, onOpen: (String) -> Unit = {}) {
     }
 }
 
-// Wert der Wertpapiere im Depot ueber die ganze Zeit, der letzte Punkt moeglichst jetzt.
-// Marktkurs (Euro je Stueck) der ohne Geld uebernommenen Positionen am Uebernahmetag, fuer die zeitgewichtete Kette:
-// Eine Uebernahme zaehlt dort zum Marktwert statt zum Einstand. null ohne Uebernahmen; fehlt ein Kurs, gilt der Einstand.
+// Value of the securities in the portfolio over the whole time, the last point as close to now as possible.
+// Market price (euros per unit) on the transfer day of positions taken over without money, for the time-weighted chain:
+// a transfer counts there at market value instead of cost basis. null without transfers; if a price is missing, the cost basis applies.
 internal suspend fun uebernahmeKurse(state: AppState, txs: List<app.tryfolio.data.Transaction>): ((app.tryfolio.data.Transaction) -> Double?)? {
     val ue = txs.filter { Performanceanalyse.istUebernahme(it) && it.symbol.isNotBlank() && (it.key.isBlank() || it.key == it.symbol) }
     if (ue.isEmpty()) return null
@@ -174,7 +174,7 @@ internal suspend fun depotWertReihe(state: AppState, valuation: app.tryfolio.dat
     return werte
 }
 
-// Zeitleiste ueber den Seiten; liest die Seite selbst, damit nur sie beim Wischen neu gezeichnet wird.
+// Timeline above the pages; reads the page itself, so that only it is redrawn when swiping.
 @Composable
 private fun PerfLeiste(pager: PagerState, zeitraeume: List<String>, eigenAn: Boolean, onEigen: () -> Unit, onSelect: (Int) -> Unit) {
     ZeitLeiste(
@@ -183,7 +183,7 @@ private fun PerfLeiste(pager: PagerState, zeitraeume: List<String>, eigenAn: Boo
     )
 }
 
-// Ein Zeitraum: Kennzahlen, Kurve, Kapitalbilanz, Monate und Jahre.
+// A time range: metrics, curve, capital balance, months and years.
 @Composable
 private fun PerformanceSeite(
     e: Performanceanalyse.Ergebnis, txs: List<app.tryfolio.data.Transaction>, zerlegung: AppState.Zerlegung?, onOpen: (String) -> Unit,
@@ -202,7 +202,7 @@ private fun PerformanceSeite(
         }
     }
     if (e.kurve.size >= 3) {
-        // Kleine Spannen brauchen Nachkommastellen, sonst steht an beiden Achsenenden "0 %"
+        // Small ranges need decimal places, otherwise both axis ends show "0 %"
         val spanne = (e.kurve.maxOf { it.second } - e.kurve.minOf { it.second }).let { if (it.isFinite()) it else 0.0 }
         val stellen = when { spanne < 0.1 -> 2; spanne < 5.0 -> 1; else -> 0 }
         LinesChart(
@@ -211,7 +211,7 @@ private fun PerformanceSeite(
         )
     }
     InfoWertZeile(S.ppfTtwrorJahr, e.ttwrorJahr?.let { vorzeichen(it) } ?: S.ppfUnterJahr, S.ppfTtwrorJahr, S.pvMetricExplain("jahr"), e.ttwrorJahr?.let { signal.forChange(it) })
-    KeyValueRow(if (e.izfProJahr) S.ppfIzf else S.ppfIzfZeitraum, e.izf?.let { vorzeichen(it) } ?: "–", valueColor = e.izf?.let { signal.forChange(if (abs(it * 100) < 0.000_5) 0.0 else it) }, hint = S.ppfIzfHinweis) // 0,00 % nicht rot
+    KeyValueRow(if (e.izfProJahr) S.ppfIzf else S.ppfIzfZeitraum, e.izf?.let { vorzeichen(it) } ?: "–", valueColor = e.izf?.let { signal.forChange(if (abs(it * 100) < 0.000_5) 0.0 else it) }, hint = S.ppfIzfHinweis) // 0,00 % not red
     KeyValueRow(S.ppfAbsolut, Fmt.signedEuro(b.absolut), valueColor = signal.forChange(b.absolut))
     e.letzterTag?.let { KeyValueRow(S.ppfLetzterTag, vorzeichen(it), valueColor = signal.forChange(if (abs(it * 100) < 0.000_5) 0.0 else it)) }
     e.nurWertpapiere?.let { KeyValueRow(S.ppfNurWertpapiere, vorzeichen(it), valueColor = signal.forChange(it), hint = S.ppfNurWertpapiereHinweis) }
@@ -220,29 +220,29 @@ private fun PerformanceSeite(
     InfoWertZeile(S.ppfMaxRueckgang, if (e.maxRueckgang > 0.000_05) "−" + Fmt.pct(e.maxRueckgang * 100, 1) else Fmt.pct(0.0, 1), S.ppfMaxRueckgang, S.pvMetricExplain("rueckgang"))
     KeyValueRow(S.ppfRueckgangDauer, S.ppfTage(e.rueckgangTage), hint = S.ppfRueckgangDauerHinweis)
     val index = remember(e) { e.kurve.map { it.first to 1.0 + it.second / 100.0 } }
-    // Erst ab einem vollen Tag: am Kauftag stuende sonst „100 %“ neben „0 Tage“
+    // Only from a full day on: on the purchase day „100 %“ would otherwise stand next to „0 Tage“ (0 days)
     remember(index) { if (index.size >= 2 && index.last().first - index.first().first >= 86_400_000L) Performanceanalyse.rueckgaenge(index) else null }?.let { r ->
         KeyValueRow(S.ppfZeitUnterHoch, Fmt.pct(r.anteilUnterHoch * 100, 0))
         KeyValueRow(S.ppfMittlererRueckgang, if (r.mittlerer > 0.000_05) "−" + Fmt.pct(r.mittlerer * 100, 1) else Fmt.pct(0.0, 1), hint = S.ppfMittlererRueckgangHinweis)
     }
-    // Schwankung und Risikokennzahlen erst ab so vielen Tagen wie im Depotverlauf, vorher steht „ab 20 Tagen“ (nach 40 Minuten
-    // Depot standen hier 3,9 % Schwankung pro Jahr, die Kachel Risiko und der Depotverlauf sagten: Verlauf zu kurz)
+    // Volatility and risk metrics only from as many days as in the portfolio history, before that „ab 20 Tagen“ (from 20 days) is shown (after 40 minutes
+    // of portfolio, 3,9 % volatility per year was shown here, while the Risiko tile and the portfolio history said: history too short)
     val genugTage = app.tryfolio.engine.Runde9bLogik.genugTage(e.von, e.bis)
     val abTagen = app.tryfolio.i18n.Runde2Texte.t("kz.abTagen", app.tryfolio.engine.Runde2Logik.MIN_TAGE_KENNZAHL.toString())
     InfoWertZeile(S.toolVolatility, if (!genugTage) abTagen else e.volatilitaet?.let { Fmt.pct(it * 100, 1) } ?: "–", S.toolVolatility, S.pvMetricExplain("schwankung"))
     if (e.risikoZahlenSichtbar) KeyValueRow(S.ppfSemivolatilitaet, if (!genugTage) abTagen else e.semivolatilitaet?.let { Fmt.pct(it * 100, 1) } ?: "–", hint = S.ppfSemivolatilitaetHinweis)
-    // Sharpe und Sortino aus derselben Rechnung wie in der Tabelle des Depotverlaufs (Risiko.kennzahlen)
+    // Sharpe and Sortino from the same calculation as in the table of the portfolio history (Risiko.kennzahlen)
     remember(index, zins) { app.tryfolio.engine.Risiko.kennzahlen(index, zins) }?.takeIf { genugTage && e.risikoZahlenSichtbar }?.let { k ->
         k.sharpe?.let { InfoWertZeile(S.pvMetric("sharpe"), Fmt.num(it, 2), S.pvMetric("sharpe"), S.pvMetricExplain("sharpe"), steckbrief = "sharpe_sortino") }
         k.sortino?.let { InfoWertZeile(S.pvMetric("sortino"), Fmt.num(it, 2), S.pvMetric("sortino"), S.pvMetricExplain("sortino"), steckbrief = "sharpe_sortino") }
     }
     if (e.risikoZahlenSichtbar) KeyValueRow(S.ppfHoch, vorzeichen(e.hoch.second / 100), hint = Fmt.date(e.hoch.first))
-    // Bester und schlechtester Monat (0.81), zeitgewichtet
+    // Best and worst month (0.81), time-weighted
     remember(e) { app.tryfolio.engine.Monatsextreme.auswerten(e.monate) }?.let { m ->
         KeyValueRow(auswText("mon.bester"), vorzeichen(m.bester.second), valueColor = signal.forChange(m.bester.second), hint = Fmt.monthYear(m.bester.first))
         KeyValueRow(auswText("mon.schlechtester"), vorzeichen(m.schlechtester.second), valueColor = signal.forChange(m.schlechtester.second), hint = Fmt.monthYear(m.schlechtester.first))
     }
-    // [0.73] Index der zeitgewichteten Kurve (Start 1), daraus Rueckgang, Verteilung und rollierende Werte
+    // [0.73] Index of the time-weighted curve (start 1), from it drawdown, distribution and rolling values
     RisikoAbschnitte("depot", index, monatsraster = false)
     if (state != null) RenditeZusatz(state, index)
 
@@ -257,7 +257,7 @@ private fun PerformanceSeite(
     KeyValueRow(S.taxes, zuEuro(b.steuern, "−"))
     KeyValueRow(S.ppfWertAm(Fmt.date(e.bis)), Fmt.euro(b.ende))
 
-    // Geldfluss und Ergebnis der Verkaeufe als Sankey-Diagramme (5.94)
+    // Cash flow and result of sales as Sankey diagrams (5.94)
     val fluss = remember(b) { app.tryfolio.engine.Sankey.depot(b) }
     if (!fluss.leer) {
         SectionHeader(S.skGeldfluss)
@@ -269,7 +269,7 @@ private fun PerformanceSeite(
         SankeyDiagramm(verkauf, name = { S.skKnoten(it.id) }, betrag = { Fmt.euro(it) })
     }
 
-    // Gewinne und Rendite je Wertpapier, im Hintergrund gerechnet
+    // Gains and return per security, computed in the background
     val je by produceState<app.tryfolio.engine.Wertpapierbilanz.Ergebnis?>(null, e, zerlegung, txs, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) {
         value = zerlegung?.let { z ->
             withContext(Dispatchers.Default) {
@@ -279,7 +279,7 @@ private fun PerformanceSeite(
     }
     je?.let { WertpapierBilanzAbschnitt(it, onOpen) }
 
-    // Raster Jahr mal Monat aus den zeitgewichteten Monatswerten, rechts die Jahresrendite
+    // Grid year by month from the time-weighted monthly values, the annual return on the right
     val raster = remember(e) { Monatsraster.ausMonaten(e.monate.mapKeys { it.key.year to it.key.monthValue }, e.jahre) }
     if (raster != null) {
         SectionHeader(S.ppfMonate)
@@ -287,8 +287,8 @@ private fun PerformanceSeite(
     }
 }
 
-// Betrag mit dem Vorzeichen seiner Richtung (Einlage +, Gebuehr −); ein negativer Wert (Erstattung, Korrektur)
-// dreht das Zeichen, null steht ohne Vorzeichen.
+// Amount with the sign of its direction (deposit +, fee −); a negative value (refund, correction)
+// flips the sign, zero has no sign.
 private fun zuEuro(v: Double, zeichen: String): String = when {
     abs(v) < 0.005 -> Fmt.euro(0.0)
     v < 0 -> (if (zeichen == "−") "+" else "−") + Fmt.euro(-v)

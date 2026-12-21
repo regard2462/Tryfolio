@@ -10,7 +10,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Echte, gekuerzte Antworten von Polymarket und Kalshi, dazu Uebungswetten und wichtige News.
+// Real, shortened responses from Polymarket and Kalshi, plus practice bets and important news.
 class PrognoseTest {
 
     private fun text(name: String): String =
@@ -35,7 +35,7 @@ class PrognoseTest {
         assertTrue(e.titel.isNotBlank())
         assertTrue(e.link.isEmpty())
         assertTrue(e.maerkte.isNotEmpty())
-        // nach Wahrscheinlichkeit absteigend
+        // descending by probability
         assertEquals(e.maerkte.sortedByDescending { it.chance }.map { it.id }, e.maerkte.map { it.id })
         e.maerkte.forEach { pruefeMarkt(it); assertTrue(it.seiten[0].token.isNotBlank()) }
     }
@@ -78,13 +78,13 @@ class PrognoseTest {
 
     @Test
     fun aufloesungWirdErkannt() {
-        // Polymarket: geschlossen mit Kursen 1/0 oder 0/1
+        // Polymarket: closed with prices 1/0 or 0/1
         val zu = """{"id":"1","question":"Q?","outcomes":"[\"Yes\", \"No\"]","outcomePrices":"[\"0\", \"1\"]","clobTokenIds":"[\"a\", \"b\"]","closed":true,"active":true}"""
         val m = Prognose.polyMarktText(zu)!!
         assertFalse(m.offen)
         assertEquals(0.0, m.auszahlung!!, 0.0)
         assertEquals(1, m.gewinner)
-        // Kalshi: Ergebnis „yes“
+        // Kalshi: result „yes“
         val k = """{"market":{"ticker":"KX-1-A","title":"T","yes_sub_title":"A","status":"finalized","result":"yes","last_price_dollars":"0.99"}}"""
         val km = Prognose.kalshiMarktText(k)!!
         assertFalse(km.offen)
@@ -104,25 +104,25 @@ class PrognoseTest {
         assertEquals(90.0, k1.account.cash, 1e-9)
         assertEquals(40.0, k1.account.wetten.single().anteile, 1e-9)
         assertEquals(TxType.BET, k1.account.transactions.last().type)
-        // zweiter Kauf derselben Seite: eine Wette mit gemitteltem Einstand
+        // second buy of the same side: one bet with averaged cost basis
         val k2 = Wetten.kaufen(k1.account, vorlage().copy(id = "w2"), 10.0, 0.5, 2L, "t2")
         val w = k2.account.wetten.single()
         assertEquals(60.0, w.anteile, 1e-9)
         assertEquals(20.0 / 60.0, w.einstand, 1e-9)
-        // Verkauf zum Geldkurs
+        // Sale at the bid price
         val v = Wetten.verkaufen(k2.account, w.id, 0.4, 3L, "t3")
         assertTrue(v.ok)
         assertEquals(80.0 + 24.0, v.account.cash, 1e-9)
         assertEquals(Wette.VERKAUFT, v.account.wetten.single().status)
         assertEquals(4.0, v.account.transactions.last().realized, 1e-9)
-        // Aufloesen: gewonnen zahlt 1 € je Anteil, verloren nichts
+        // Resolution: won pays 1 € per share, lost pays nothing
         val g = Wetten.aufloesen(k1.account, k1.account.wetten.single().id, 1.0, 4L, "t4")
         assertEquals(130.0, g.account.cash, 1e-9)
         assertEquals(Wette.GEWONNEN, g.account.wetten.single().status)
         val l = Wetten.aufloesen(k1.account, k1.account.wetten.single().id, 0.0, 4L, "t5")
         assertEquals(90.0, l.account.cash, 1e-9)
         assertEquals(Wette.VERLOREN, l.account.wetten.single().status)
-        // schon abgeschlossen
+        // already closed
         assertEquals(Wetten.Fehler.GESCHLOSSEN, Wetten.verkaufen(g.account, k1.account.wetten.single().id, 0.5, 5L, "t6").fehler)
     }
 
@@ -138,7 +138,7 @@ class PrognoseTest {
     @Test
     fun uebersichtZaehltAbgeschlosseneWettenMit() {
         val start = Account(cash = 100.0, deposited = 100.0)
-        // w1 verkauft mit +4 €, w2 verloren mit -10 €, w3 offen: 20 Anteile zu 0,5 (10 €), jetzt 0,6
+        // w1 sold with +4 €, w2 lost with -10 €, w3 open: 20 shares at 0.5 (10 €), now 0.6
         val a = Wetten.kaufen(start, vorlage(), 10.0, 0.25, 1L, "t1").account
         val b = Wetten.verkaufen(a, "w1", 0.35, 2L, "t2").account
         val c = Wetten.kaufen(b, vorlage().copy(id = "w2", markt = "KX-1-B"), 10.0, 0.5, 3L, "t3").account
@@ -152,10 +152,10 @@ class PrognoseTest {
         assertEquals(2, u.abgeschlossen)
         assertEquals(-6.0, u.ergebnisAbgeschlossen, 1e-9)
         assertEquals(-4.0, u.gesamt, 1e-9)
-        // dasselbe wie der letzte Punkt des Verlaufs
+        // the same as the last point of the history
         val v = Wetten.verlauf(e.transactions, emptyMap(), mapOf("w3" to 0.6), 10L)
         assertEquals(u.gesamt, v.last().second, 1e-9)
-        // ohne aktuellen Kurs gilt der zuletzt bekannte
+        // without a current price the last known one applies
         assertEquals(0.0, Wetten.uebersicht(e.wetten, emptyMap()).ergebnisOffen, 1e-9)
     }
 }

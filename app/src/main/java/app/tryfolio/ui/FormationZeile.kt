@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Indikatoren
 import app.tryfolio.i18n.S
 
-// Bestaetigte Chartformation (0.78) unter den Kerzenmustern: Name mit Einordnung, kurze Bedeutung, Tag des Durchbruchs.
+// Confirmed chart formation (0.78) below the candle patterns: name with classification, short meaning, day of the breakout.
 @Composable
 internal fun FormationZeile(d: Indikatoren.Deutung) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant

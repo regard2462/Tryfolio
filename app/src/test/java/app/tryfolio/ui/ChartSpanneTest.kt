@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 1T: Die y-Achse umfasst an ruhigen Tagen mindestens plus minus 1 % um den Vortagesschluss. Andere Zeiträume und größere
-// Tagesbewegungen bleiben wie bisher skaliert.
+// 1T: on quiet days the y axis covers at least plus minus 1 % around the previous day's close. Other periods and larger
+// daily moves stay scaled as before.
 class ChartSpanneTest {
     private val vortag = 200.0
 
@@ -31,7 +31,7 @@ class ChartSpanneTest {
     }
 
     @Test fun einseitigeBewegungWeitetDieGegenseiteAufEinProzent() {
-        // Kurs steigt um 3 %: oben wie bisher, unten mindestens 1 % unter dem Vortagesschluss
+        // Price rises by 3 %: top as before, bottom at least 1 % below the previous day's close
         val werte = listOf(200.0, 206.0)
         val (lo, hi) = kursBereich(werte, vortag, emptyList(), emptyList(), null, TAGES_MINDEST_ANTEIL)
         assertEquals(198.0, lo, 1e-9)

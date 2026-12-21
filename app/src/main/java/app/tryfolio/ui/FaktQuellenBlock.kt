@@ -13,11 +13,11 @@ import app.tryfolio.engine.Rechnungslegung
 import app.tryfolio.engine.XbrlFassung
 import app.tryfolio.i18n.Quelle086Texte
 
-// [0.86] Quelle und Art eines Werts aus den SEC-Daten, klein unter dem Erklaertext einer aufgeklappten Zeile: je Eingangsgroesse die
-// Bezeichnung mit Art (verwaessert, US-GAAP oder IFRS) und darunter Formular, Periode und Einreichungstag als Zeile mit Link auf die
-// Einreichung im EDGAR-Archiv. Zuletzt die Fassung, die gilt (zuerst oder zuletzt berichtet).
+// [0.86] Source and kind of a value from the SEC data, small below the explanatory text of an expanded line: for each input the
+// label with kind (diluted, US-GAAP or IFRS) and below it form, period and filing date as a line with a link to the
+// filing in the EDGAR archive. Last the version that applies (first or last reported).
 
-// rolle: Schluessel der Bezeichnung (Quelle086Texte q.rolle.*), art: Schluessel der Art (q.art.*) oder null.
+// rolle: key of the label (Quelle086Texte q.rolle.*), art: key of the kind (q.art.*) or null.
 internal class QuellEintrag(val rolle: String, val art: String?, val q: FaktQuelle)
 
 @Composable

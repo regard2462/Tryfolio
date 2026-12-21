@@ -8,7 +8,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Jeder Index, den die App kennt, hat ein Zeichen aus Commons oder eine Flagge (IndexLogos).
+// Every index the app knows has a symbol from Commons or a flag (IndexLogos).
 class IndexLogosTest {
 
     private fun katalogIndizes(): List<String> {
@@ -23,7 +23,7 @@ class IndexLogosTest {
         s += GlobusIndizes.NACH_LAND.values.filter { !it.etf }.map { it.symbol }
         s += app.tryfolio.engine.Marktphase.INDIZES.map { it.second }.filter { it.startsWith("^") }
         s += app.tryfolio.engine.Marktkurven.VIX_INDIZES.map { it.first }
-        // Symbole mit ^ im Quelltext der App (Renditen, Volatilitaet, weitere Indizes)
+        // Symbols with ^ in the app's source code (yields, volatility, further indices)
         DauerregelnHilfe.quellen().walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
             Regex(""""(\^[A-Za-z0-9._-]+)"""").findAll(f.readText()).forEach { s += it.groupValues[1] }
         }

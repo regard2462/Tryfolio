@@ -2,14 +2,14 @@ package app.tryfolio.ui
 
 import java.io.File
 
-// Dauerhafter Zwischenspeicher der heruntergeladenen Logo-Bytes (seit 0.84), damit Logos beim Scrollen, beim Seitenwechsel und
-// nach einem Neustart ohne Netz erscheinen. Eine Datei je Bildadresse im Ordner der App-Daten:
-// - Aufbau: 8 Byte Speicherzeit (ms), danach die Bytes des Bildes. Die Aenderungszeit der Datei ist der letzte Zugriff.
-// - Obergrenze maxBytes: ist sie ueberschritten, fliegt das am laengsten ungenutzte Logo zuerst heraus.
-// - Ablauf nach ablaufMs: aeltere Eintraege gelten als nicht vorhanden. Nach nachpruefungMs wird ein Eintrag noch gezeigt,
-//   aber im Hintergrund neu geholt (selten).
-// - Fehlschlaege (Adresse liefert dauerhaft nichts, zum Beispiel 404) werden fehlerSperreMs lang nicht erneut angefragt.
-// Alles ohne Netz und mit einer Uhr zum Einsetzen, damit die Logik testbar bleibt.
+// Persistent cache of the downloaded logo bytes (since 0.84), so logos appear while scrolling, when changing pages and
+// after a restart without network. One file per image address in the app data folder:
+// - Layout: 8 bytes storage time (ms), then the bytes of the image. The file's modification time is the last access.
+// - Upper limit maxBytes: if exceeded, the least recently used logo is dropped first.
+// - Expiry after ablaufMs: older entries count as not present. After nachpruefungMs an entry is still shown,
+//   but fetched anew in the background (rarely).
+// - Failures (address permanently delivers nothing, for example 404) are not requested again for fehlerSperreMs.
+// All without network and with an injectable clock, so the logic stays testable.
 class LogoPlatte(
     private val ordner: File,
     val maxBytes: Long = 100L * 1024 * 1024,
@@ -34,7 +34,7 @@ class LogoPlatte(
 
     private fun zeitBytes(t: Long) = ByteArray(8) { i -> (t shr (56 - 8 * i)).toByte() }
 
-    // Gesamtgroesse der Logo-Dateien, einmal gelesen und danach mitgefuehrt
+    // Total size of the logo files, read once and then kept up to date
     private fun groesse(): Long {
         if (summe < 0) summe = ordner.listFiles()?.filter { it.name.endsWith(".l") }?.sumOf { it.length() } ?: 0L
         return summe
@@ -66,7 +66,7 @@ class LogoPlatte(
         kuerzen()
     }
 
-    // Die Adresse hat ein klares Nein geliefert: eine Weile nicht erneut fragen
+    // The address has delivered a clear no: do not ask again for a while
     fun fehlschlag(url: String) = synchronized(lock) {
         ordner.mkdirs()
         runCatching { fehlerDatei(url).writeBytes(zeitBytes(uhr())) }
@@ -81,8 +81,8 @@ class LogoPlatte(
         true
     }
 
-    // Beim Start: lange nicht benutzte Eintraege (laenger als der Ablauf) und abgelaufene Sperren entfernen, dann auf die
-    // Obergrenze kuerzen. Der genaue Ablauf nach Speicherzeit wird beim Lesen geprueft.
+    // At launch: remove entries unused for a long time (longer than the expiry) and expired locks, then trim to the
+    // upper limit. The exact expiry by storage time is checked on reading.
     fun aufraeumen() = synchronized(lock) {
         val jetzt = uhr()
         ordner.listFiles()?.forEach { f ->
@@ -118,10 +118,10 @@ class LogoPlatte(
 
     companion object {
         const val TAG = 86_400_000L
-        // Ein Logo ist klein; alles ueber 2 MB ist kein Logo und bleibt draussen
+        // A logo is small; anything over 2 MB is not a logo and stays out
         const val MAX_EINZEL = 2 * 1024 * 1024
 
-        // Dateiname aus der Adresse: zwei verschiedene 64-Bit-Pruefsummen (FNV-1a), damit zwei Adressen nie dieselbe Datei teilen
+        // File name from the address: two different 64-bit checksums (FNV-1a), so two addresses never share the same file
         fun kennung(url: String): String {
             var a = -0x340d631b7bdddcdbL
             var b = 0x2545F4914F6CDD1DL
@@ -134,11 +134,11 @@ class LogoPlatte(
     }
 }
 
-// Der Zwischenspeicher der App, gesetzt beim Start (AppState) mit dem Ordner der App-Daten (store.ordner).
+// The app's cache, set at launch (AppState) with the app data folder (store.ordner).
 object LogoAblage {
     @Volatile var platte: LogoPlatte? = null
 
-    // Danach im Hintergrund platte?.aufraeumen() aufrufen (liest den Ordner)
+    // Afterwards call platte?.aufraeumen() in the background (reads the folder)
     fun einrichten(appOrdner: File) {
         platte = LogoPlatte(File(appOrdner, "logos"))
     }

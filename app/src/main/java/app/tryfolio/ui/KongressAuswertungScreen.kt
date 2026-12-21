@@ -55,8 +55,8 @@ import app.tryfolio.market.Vermoegen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Laedt Geschaefte und Kurse aller Abgeordneten und Senatoren einmal (siehe AppState.kongressDaten) und zeigt
-// solange einen Fortschrittsbalken.
+// Loads trades and prices of all representatives and senators once (see AppState.kongressDaten) and shows
+// a progress bar meanwhile.
 @Composable
 private fun mitKongressDaten(state: AppState): Pair<AppState.KongressDaten?, Float?> {
     var daten by remember { mutableStateOf(state.kongressFertig()) }
@@ -77,7 +77,7 @@ private fun Laden(f: Float) {
     }
 }
 
-// Strategie „Kongress kauft“: Verlauf seit 2024 gegen den S&P 500, heutige Zusammensetzung, Nachbilden.
+// „Kongress kauft“ (Congress buys) strategy: history since 2024 against the S&P 500, today's composition, replicating.
 @Composable
 fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit) {
     katalogBereit()
@@ -88,7 +88,7 @@ fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) ->
     var gerechnet by remember { mutableStateOf(false) }
     var nachbilden by remember { mutableStateOf(false) }
     var alleGewichte by remember { mutableStateOf(false) }
-    // Aus den Kaeufen welches Zeitraums das Depot besteht
+    // From the purchases of which period the portfolio consists
     var wahl by rememberSaveable { mutableStateOf(0) }
     var eigeneMonate by rememberSaveable { mutableStateOf(24f) }
     val fenster = KongressAuswertung.FENSTER.getOrNull(wahl) ?: (eigeneMonate.toInt() * 30)
@@ -105,7 +105,7 @@ fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) ->
                 modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp))
             ZeitLeiste(KongressAuswertung.FENSTER.map { S.kaFensterKurz(it) } + S.kaFensterEigen, selected = wahl,
                 onSelect = { wahl = it }, modifier = Modifier.padding(horizontal = 12.dp))
-            // Eigener Zeitraum in Monaten
+            // Custom period in months
             if (wahl == KongressAuswertung.FENSTER.size) {
                 SliderRow(S.kaFensterMonate, S.kaMonate(eigeneMonate.toInt()), eigeneMonate, 1f..36f, 1f) { eigeneMonate = it }
             }
@@ -135,16 +135,16 @@ fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) ->
                     )
                 }
                 item { SectionHeader(S.kaJetzt) }
-                // Gewichte als duenner Anteilsbalken in den ruhigen Farben der Streuung, gegen das groesste Gewicht
+                // Weights as a thin share bar in the calm colours of the dispersion, relative to the largest weight
                 val groesstes = e.gewichte.maxOfOrNull { it.second } ?: 0.0
-                // Die Anteile der gezeigten Werte ergeben 100 Prozent (Runde 9a, 2526)
+                // The shares of the values shown add up to 100 percent (round 9a, 2526)
                 val gewichtSumme = e.gewichte.sumOf { it.second }.takeIf { it > 0 } ?: 1.0
                 val gewichteSicht = if (alleGewichte) e.gewichte else e.gewichte.take(30)
                 itemsIndexed(gewichteSicht, key = { _, (s, _) -> "g-$s" }, contentType = { _, _ -> "gewicht" }) { i, (sym, w) ->
                     MitTrenner(i > 0) { Row(Modifier.fillMaxWidth().clickable { onOpen(sym) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
                             NamenText(CopyRouten.katalogName(sym) ?: sym, style = MaterialTheme.typography.titleSmall)
-                            // Kennt die App nur das Kürzel, steht es nicht zweimal da
+                            // If the app only knows the ticker, it is not shown twice
                             if (CopyRouten.katalogName(sym) != null) Text(sym, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(6.dp))
                             LageBalken(if (groesstes > 0) w / groesstes else 0.0, AnteilsFarben.folge(i))
@@ -176,9 +176,9 @@ fun KongressKauftScreen(state: AppState, onBack: () -> Unit, onOpen: (String) ->
 
 private enum class RangOrdnung { VORSPRUNG, QUOTE, KAEUFE, MELDEVERZUG, VERMOEGEN }
 
-// Rangliste: Abgeordnete und Senatoren nach dem Vorsprung ihrer Kaeufe vor dem S&P 500, nach Trefferquote, Zahl der
-// Kaeufe und Vermoegen; je Ordnung eine Seite, Wischen wechselt (seit 5.92). Die Seite zeigt sofort den gespeicherten
-// Stand und rechnet im Hintergrund neu, wenn er aelter als sechs Stunden ist.
+// Ranking: representatives and senators by how far their purchases are ahead of the S&P 500, by hit rate, number of
+// purchases and net worth; one page per ordering, swiping switches (since 5.92). The page immediately shows the stored
+// state and recomputes in the background if it is older than six hours.
 @Composable
 fun RanglisteScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -219,7 +219,7 @@ fun RanglisteScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
             anzahl = ordnungen.size, pager = pager, titel = { i -> S.rgOrdnung(ordnungen[i].name) },
             modifier = Modifier.padding(vertical = 12.dp),
         ) { i -> scope.launch { pager.animateScrollToPage(i) } }
-        // Beim ersten Mal ohne gespeicherten Stand der Fortschritt, sonst eine duenne Linie beim Aktualisieren
+        // The first time without a stored state the progress, otherwise a thin line while refreshing
         fortschritt?.let { f ->
             if (stand == null) Laden(f)
             else LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(2.dp))
@@ -253,8 +253,8 @@ fun RanglisteScreen(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Un
     }
 }
 
-// Eine Zeile der Rangliste: Platz, Bild, Name mit Partei und Kammer, rechts nur die Kennzahl der gewaehlten Ordnung,
-// darunter ein Satz dazu.
+// One row of the ranking: place, picture, name with party and chamber, on the right only the metric of the chosen ordering,
+// below it a sentence about it.
 @Composable
 private fun RangZeile(state: AppState, platz: Int, r: KongressAuswertung.Rang, ordnung: RangOrdnung, v: Vermoegen.E?, oeffnen: (String) -> Unit) {
     val signal = LocalSignal.current
@@ -271,7 +271,7 @@ private fun RangZeile(state: AppState, platz: Int, r: KongressAuswertung.Rang, o
         )
         RangOrdnung.VERMOEGEN -> Triple("", null, "")
     }
-    // Kammer nur beim Senat, die meisten stehen im Repraesentantenhaus
+    // Chamber only for the Senate, most are in the House of Representatives
     val kopf = listOfNotNull(Infos.kurz(Infos.von(state, r.person)), if (haus) null else S.copySenate).joinToString("  ")
     Row(
         Modifier.fillMaxWidth().clickable { oeffnen(if (haus) CopyRouten.person(schluessel) else CopyRouten.senator(schluessel)) }
@@ -284,7 +284,7 @@ private fun RangZeile(state: AppState, platz: Int, r: KongressAuswertung.Rang, o
         Column(Modifier.weight(1f)) {
             NamenText(r.name, style = MaterialTheme.typography.titleSmall)
             PunktText(listOf(kopf, unter).filter { it.isNotBlank() }.joinToString("  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // Spannen sind zu breit fuer rechts: beim Vermoegen unter dem Namen
+            // Ranges are too wide for the right side: for net worth, below the name
             if (ordnung == RangOrdnung.VERMOEGEN && v != null) VermoegenRangZeilen(v)
         }
         if (ordnung != RangOrdnung.VERMOEGEN) {
@@ -295,8 +295,8 @@ private fun RangZeile(state: AppState, platz: Int, r: KongressAuswertung.Rang, o
     }
 }
 
-// Betrag ohne Vorzeichen, kompakt in der Anzeigewaehrung: ab einer Milliarde zwei Stellen (Mrd./bn), ab einer Million
-// eine Stelle in Mio./m, sonst auf zwei gueltige Stellen gerundet.
+// Amount without sign, compact in the display currency: from a billion two decimals (Mrd./bn), from a million
+// one decimal in Mio./m, otherwise rounded to two significant digits.
 internal fun vmBetrag(x: Long): String {
     val (a, _) = Fmt.ausDollar(kotlin.math.abs(x).toDouble())
     return when {
@@ -306,7 +306,7 @@ internal fun vmBetrag(x: Long): String {
     }
 }
 
-// Spanne in der Anzeigewaehrung; bis = null: nach oben offen.
+// Range in the display currency; bis = null: open upwards.
 internal fun vmSpanneText(s: VermoegenAnzeige.Spanne): String {
     val zeichen = Fmt.ausDollar(s.von.toDouble()).second
     return if (s.bis == null) S.copyOver(Fmt.mitSymbol(vmBetrag(s.von), zeichen))
@@ -315,19 +315,19 @@ internal fun vmSpanneText(s: VermoegenAnzeige.Spanne): String {
 
 internal fun vmEinzel(x: Long): String = Fmt.mitSymbol(vmBetrag(x), Fmt.ausDollar(x.toDouble()).second)
 
-// Netto-Spanne, wenn das Vorzeichen aus den gemeldeten Spannen folgt; sonst null.
+// Net range if the sign follows from the reported ranges; otherwise null.
 internal fun vmNettoText(t: VermoegenAnzeige.Teile): String? = when (t.fall) {
     VermoegenAnzeige.Netto.PLUS -> vmSpanneText(VermoegenAnzeige.Spanne(t.nettoVon!!, t.nettoBis))
     VermoegenAnzeige.Netto.MINUS -> S.vmImMinus(vmSpanneText(VermoegenAnzeige.Spanne(-t.nettoBis!!, t.nettoVon?.let { -it })))
     else -> null
 }
 
-// Beim offenen Ausgang: was im guenstigsten Fall bleibt bzw. wie weit die Schulden im unguenstigsten ueberwiegen.
+// For an open outcome: what remains in the most favourable case or how far the debts outweigh in the least favourable one.
 internal fun vmOffenText(t: VermoegenAnzeige.Teile): String? =
     if (t.fall != VermoegenAnzeige.Netto.OFFEN) null
     else S.vmNettoOffen(schlecht = t.nettoVon?.let { if (it < 0) vmEinzel(-it) else null }, gut = t.nettoBis?.let { if (it > 0) vmEinzel(it) else null })
 
-// Kurzform fuer Listen (Praesident, Regierung): Netto bzw. Werte, ohne Vorsatz bei uneindeutigem Vorzeichen.
+// Short form for lists (President, government): net or assets, without prefix when the sign is ambiguous.
 internal fun vermoegenKurz(v: Vermoegen.E): String {
     val t = VermoegenAnzeige.teile(v)
     return when (t.fall) {
@@ -337,10 +337,10 @@ internal fun vermoegenKurz(v: Vermoegen.E): String {
     }
 }
 
-// Werte in Fliesstextzeilen duerfen nicht umbrechen.
+// Values in running text lines must not wrap.
 internal fun ungeteilt(s: String): String = s.replace(' ', '\u00A0')
 
-// Zeilen der Rangliste unter dem Namen: Werte, Schulden und Netto, falls das Vorzeichen eindeutig ist.
+// Rows of the ranking below the name: assets, debts and net, if the sign is unambiguous.
 @Composable
 internal fun VermoegenRangZeilen(v: Vermoegen.E) {
     val t = VermoegenAnzeige.teile(v)
@@ -349,7 +349,7 @@ internal fun VermoegenRangZeilen(v: Vermoegen.E) {
     vmNettoText(t)?.let { Text(S.vmNetto + " " + ungeteilt(it), style = MaterialTheme.typography.bodyMedium) }
 }
 
-// Bezeichnung und Wert je Zeile, gemeinsam fuer Abgeordnete und Regierungsmitglieder.
+// Label and value per row, shared by representatives and government members.
 @Composable
 internal fun VermoegenTeileZeilen(t: VermoegenAnzeige.Teile) {
     KeyValueRow(S.vmWerte, vmSpanneText(t.werte))
@@ -357,14 +357,14 @@ internal fun VermoegenTeileZeilen(t: VermoegenAnzeige.Teile) {
     vmNettoText(t)?.let { KeyValueRow(S.vmNetto, it) }
 }
 
-// Zeile auf der Seite eines Abgeordneten: Vermoegen laut neuester Jahresmeldung, aufklappbar mit den Teilen.
+// Row on a representative's page: net worth per the latest annual filing, expandable with the parts.
 @Composable
 internal fun VermoegenZeile(state: AppState, person: String) {
     val v = state.vermoegen[person] ?: return
     VermoegenZeile(v, S.vmHinweis)
 }
 
-// Dasselbe fuer eine beliebige Spanne mit eigenem Hinweis (seit 5.92 auch fuer den Praesidenten).
+// The same for an arbitrary range with its own note (since 5.92 also for the President).
 @Composable
 internal fun VermoegenZeile(v: Vermoegen.E, hinweis: String) {
     var offen by remember { mutableStateOf(false) }
@@ -379,12 +379,12 @@ internal fun VermoegenZeile(v: Vermoegen.E, hinweis: String) {
     }
 }
 
-// ------------------------------------------------------------ Kongress-Flow (0.76)
+// ------------------------------------------------------------ Congress flow (0.76)
 
 private fun kongressSektor(k: String): String? =
     Catalog.industryOf(k)?.let { S.industryName(it) } ?: Symbols.find(k)?.sector?.takeIf { it.isNotBlank() }?.let { S.sectorName(it) }
 
-// Balken aus Kaeufen (gruen) und Verkaeufen (rot); die Laenge steht im Verhaeltnis zur groessten Summe der Seite.
+// Bar of buys (green) and sells (red); the length is in proportion to the largest sum on the page.
 @Composable
 private fun FlussBalken(seite: KongressKennzahlen.Seite, max: Double) {
     val gesamt = seite.summe
@@ -407,7 +407,7 @@ private fun FlussZeile(titel: String, seite: KongressKennzahlen.Seite, max: Doub
         Spacer(Modifier.height(6.dp))
         FlussBalken(seite, max)
         Spacer(Modifier.height(6.dp))
-        // Summe in der Farbe der Richtung, die Zahl der Geschaefte grau
+        // Sum in the colour of the direction, the number of trades grey
         if (seite.kaeufe > 0) Row(verticalAlignment = Alignment.CenterVertically) {
             DirectionTriangle(1.0)
             Spacer(Modifier.width(6.dp))
@@ -425,7 +425,7 @@ private fun FlussZeile(titel: String, seite: KongressKennzahlen.Seite, max: Doub
     }
 }
 
-// Kaeufe und Verkaeufe der letzten 90 Tage (nach Handelstag): nach Sektor, nach Kammer, selbst und Familie.
+// Buys and sells of the last 90 days (by trade date): by sector, by chamber, own and family.
 @Composable
 fun KongressFlowScreen(state: AppState, onBack: () -> Unit) {
     val katalog = katalogBereit()

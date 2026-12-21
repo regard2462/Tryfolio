@@ -4,9 +4,9 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 
-// Gompertz-Ueberlebenskurve ab Startalter auf Basis der Destatis-Fernlebenserwartung e65
-// (Periodentafel: Maenner 18,0 / Frauen 21,1 / Gemischt 19,55 Jahre ab Alter 65).
-// Keine Fremddatei noetig: Modalalter m wird aus e65 und Streuung b bestimmt.
+// Gompertz survival curve from the start age based on the Destatis further life expectancy e65
+// (period life table: men 18.0 / women 21.1 / mixed 19.55 years from age 65).
+// No external file needed: modal age m is determined from e65 and dispersion b.
 object Lebensdauer {
 
     enum class Geschlecht { MAENNER, FRAUEN, GEMISCHT }
@@ -29,7 +29,7 @@ object Lebensdauer {
 
     fun modalAlter(g: Geschlecht): Double = modalAlter.getValue(g)
 
-    // Ueberlebenswahrscheinlichkeit von `startAlter` bis `zielAlter` nach Gompertz:
+    // Survival probability from `startAlter` to `zielAlter` after Gompertz:
     // S(x + t | x) = exp(-exp((x - m) / b) * (exp(t / b) - 1))
     private fun ueberlebenMitM(startAlter: Double, zielAlter: Double, m: Double, b: Double): Double {
         if (zielAlter <= startAlter) return 1.0
@@ -38,7 +38,7 @@ object Lebensdauer {
         return if (exponent < -700.0) 0.0 else exp(exponent).coerceIn(0.0, 1.0)
     }
 
-    // Numerische Integration (Mittelpunktregel, 4 Schritte je Jahr) fuer die verbleibende Lebenserwartung ab `alter`
+    // Numerical integration (midpoint rule, 4 steps per year) for the remaining life expectancy from `alter`
     private fun erwartungMitM(alter: Double, m: Double, b: Double): Double {
         val schritteProJahr = 4
         val h = 1.0 / schritteProJahr
@@ -61,12 +61,12 @@ object Lebensdauer {
         return (lo + hi) / 2.0
     }
 
-    // Wahrscheinlichkeit, ausgehend von `startAlter` das `zielAlter` zu erreichen
+    // Probability of reaching `zielAlter` starting from `startAlter`
     fun ueberleben(startAlter: Int, zielAlter: Int, geschlecht: Geschlecht): Double =
         ueberlebenMitM(startAlter.toDouble(), zielAlter.toDouble(), modalAlter(geschlecht), STREUUNG_B)
 
-    // Wahrscheinlichkeit, im Jahr `jahrIndex` (ab 0, also zwischen startAlter + jahrIndex und startAlter + jahrIndex + 1) zu sterben,
-    // bedingt auf Leben zu `startAlter`
+    // Probability of dying in year `jahrIndex` (from 0, i.e. between startAlter + jahrIndex and startAlter + jahrIndex + 1),
+    // conditional on being alive at `startAlter`
     fun sterbewahrscheinlichkeitImJahr(startAlter: Int, jahrIndex: Int, geschlecht: Geschlecht): Double {
         if (jahrIndex < 0) return 0.0
         val s0 = ueberleben(startAlter, startAlter + jahrIndex, geschlecht)
@@ -74,14 +74,14 @@ object Lebensdauer {
         return max(0.0, s0 - s1)
     }
 
-    // Verbleibende Lebenserwartung ab `alter` in Jahren
+    // Remaining life expectancy from `alter` in years
     fun restLebenserwartung(alter: Int, geschlecht: Geschlecht): Double =
         erwartungMitM(alter.toDouble(), modalAlter(geschlecht), STREUUNG_B)
 
-    // Sterbewahrscheinlichkeits-gewichtete Erfolgsquote:
-    // reichtJeJahr[k] ist der Anteil der Verlaeufe, in denen das Geld mindestens bis Ende Jahr k + 1 reicht.
-    // Wer im Jahr k stirbt, braucht nur, dass das Geld bis Jahr k + 1 reicht; wer ueber das Planungsende hinaus lebt,
-    // wird mit dem Endwert reichtJeJahr.last() gewichtet.
+    // Success rate weighted by probability of death:
+    // reichtJeJahr[k] is the share of paths in which the money lasts at least until the end of year k + 1.
+    // Whoever dies in year k only needs the money to last until year k + 1; whoever lives beyond the end of planning
+    // is weighted with the final value reichtJeJahr.last().
     fun sterbegewichteteQuote(reichtJeJahr: DoubleArray, startAlter: Int, geschlecht: Geschlecht): Double {
         if (reichtJeJahr.isEmpty()) return 0.0
         val n = reichtJeJahr.size

@@ -8,38 +8,38 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.YearMonth
 import java.time.ZoneOffset
 
-// Kaufkraft: eine Depotkurve um die Inflation bereinigt. Euro mit dem Harmonisierten Verbraucherpreisindex des
-// Euroraums (EZB Data Portal, Datensatz HICP, seit Februar 2026 Nachfolger von ICP), Dollar mit dem US-Verbraucherpreisindex
-// (CPI-U ohne Saisonbereinigung, FRED der Federal Reserve Bank of St. Louis, sonst die BLS-Schnittstelle).
-// Monatswerte gelten zur Monatsmitte und werden dazwischen linear auf die Tage verteilt; nach dem letzten Monat bleibt
-// dessen Wert stehen.
+// Purchasing power: a portfolio curve adjusted for inflation. Euros with the Harmonised Index of Consumer Prices of the
+// euro area (ECB Data Portal, data set HICP, successor of ICP since February 2026), dollars with the US consumer price index
+// (CPI-U not seasonally adjusted, FRED of the Federal Reserve Bank of St. Louis, otherwise the BLS interface).
+// Monthly values apply to the middle of the month and are spread linearly over the days in between; after the last month
+// its value stays.
 object Kaufkraft {
 
     private const val DAY = 86_400_000L
 
     const val EZB = "https://data-api.ecb.europa.eu/service/data/HICP/M.U2.N.000000.4D0.INX?format=csvdata&startPeriod=2000-01&detail=dataonly"
     const val FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS&cosd=2000-01-01"
-    // US-Verbraucherpreise (CPI-U, saisonbereinigt) seit 1947, fuer die reale Gesamtrendite ueber lange Zeitraeume
+    // US consumer prices (CPI-U, seasonally adjusted) since 1947, for the real total return over long periods
     const val FRED_USA = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL&cosd=1947-01-01"
-    // Ohne Schluessel liefert die BLS-Schnittstelle die letzten drei Jahre.
+    // Without a key the BLS interface delivers the last three years.
     const val BLS = "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0"
 
-    // Ein Monatswert, m im Format 2026-09.
+    // A monthly value, m in the format 2026-09.
     @Serializable
     data class Monat(val m: String, val w: Double)
 
-    // Gespeicherte Reihe mit dem Zeitpunkt des letzten erfolgreichen Abrufs; bls: letzter Abruf bei der BLS (0: nie),
-    // fuer den Pflichtsatz mit Abrufdatum.
+    // Stored series with the time of the last successful fetch; bls: last fetch from the BLS (0: never),
+    // for the mandatory notice with retrieval date.
     @Serializable
     data class Reihe(val stand: Long = 0L, val monate: List<Monat> = emptyList(), val bls: Long = 0L)
 
     @Serializable
     data class Datei(val eur: Reihe = Reihe(), val usd: Reihe = Reihe())
 
-    // Hoechstens einmal am Tag neu laden.
+    // Reload at most once a day.
     fun veraltet(r: Reihe, jetzt: Long): Boolean = r.monate.isEmpty() || jetzt - r.stand >= DAY || jetzt < r.stand
 
-    // Eine CSV-Zeile mit Feldern in Anfuehrungszeichen (Kommentare der EZB enthalten Kommas).
+    // A CSV line with fields in quotation marks (comments of the ECB contain commas).
     private fun felder(zeile: String): List<String> {
         val aus = ArrayList<String>()
         val sb = StringBuilder()
@@ -61,7 +61,7 @@ object Kaufkraft {
 
     private fun gueltig(m: String): Boolean = Regex("""\d{4}-\d{2}""").matches(m)
 
-    // CSV des EZB Data Portal: Spalten TIME_PERIOD (2026-09) und OBS_VALUE.
+    // CSV of the ECB Data Portal: columns TIME_PERIOD (2026-09) and OBS_VALUE.
     fun ezbLesen(csv: String): List<Monat> {
         val zeilen = csv.lines().filter { it.isNotBlank() }
         if (zeilen.size < 2) return emptyList()
@@ -77,7 +77,7 @@ object Kaufkraft {
         }.distinctBy { it.m }.sortedBy { it.m }
     }
 
-    // CSV von FRED: observation_date (2026-09-01) und Wert; fehlende Werte stehen als Punkt da.
+    // CSV of FRED: observation_date (2026-09-01) and value; missing values are shown as a dot.
     fun fredLesen(csv: String): List<Monat> =
         csv.lines().drop(1).mapNotNull { z ->
             val f = z.split(',')
@@ -86,7 +86,7 @@ object Kaufkraft {
             Monat(m, w)
         }.distinctBy { it.m }.sortedBy { it.m }
 
-    // JSON der BLS: Results.series[0].data mit year, period (M01 bis M12, M13 = Jahresschnitt) und value.
+    // JSON of the BLS: Results.series[0].data with year, period (M01 to M12, M13 = annual average) and value.
     fun blsLesen(json: String): List<Monat> {
         val wurzel = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return emptyList()
         val reihe = ((wurzel["Results"] as? JsonObject)?.get("series") as? JsonArray)?.firstOrNull() as? JsonObject ?: return emptyList()
@@ -100,28 +100,28 @@ object Kaufkraft {
         }.distinctBy { it.m }.sortedBy { it.m }
     }
 
-    // Neue Monatswerte ueber die alten legen (neue gewinnen), etwa wenn nur die letzten Jahre geladen wurden.
+    // Lay new monthly values over the old ones (new ones win), e.g. if only the last years were loaded.
     fun zusammen(alt: List<Monat>, neu: List<Monat>): List<Monat> =
         (alt.associateBy { it.m } + neu.associateBy { it.m }).values.sortedBy { it.m }
 
-    // Monatsmitte in ms (UTC).
+    // Middle of the month in ms (UTC).
     private fun mitte(m: String): Long {
         val ym = YearMonth.parse(m)
         return ym.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() + ym.lengthOfMonth() * DAY / 2
     }
 
-    // Stuetzpunkte (Zeit, Indexwert), aelteste zuerst.
+    // Support points (time, index value), oldest first.
     class Index(monate: List<Monat>) {
         private val t = monate.map { mitte(it.m) }.toLongArray()
         private val w = monate.map { it.w }.toDoubleArray()
 
-        // Beginn des ersten Monats in ms.
+        // Start of the first month in ms.
         private val beginn: Long = monate.firstOrNull()?.let { YearMonth.parse(it.m).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() } ?: 0L
 
         val leer: Boolean get() = t.isEmpty()
 
-        // Indexwert am Zeitpunkt ms: vor der ersten Monatsmitte (im ersten Monat) dessen Wert, vor dem ersten Monat
-        // null; zwischen zwei Monatsmitten linear; nach der letzten der letzte Wert.
+        // Index value at the time ms: before the first mid-month (in the first month) its value, before the first month
+        // null; linear between two mid-months; after the last one the last value.
         fun wert(ms: Long): Double? {
             if (t.isEmpty() || ms < beginn) return null
             if (ms <= t[0]) return w[0]
@@ -137,8 +137,8 @@ object Kaufkraft {
         }
     }
 
-    // Reale Kurve: jeder Wert geteilt durch die Preissteigerung seit dem ersten Punkt. Punkte vor dem Beginn des
-    // Index fallen weg; null, wenn weniger als zwei bleiben.
+    // Real curve: every value divided by the price increase since the first point. Points before the start of the
+    // index are dropped; null if fewer than two remain.
     fun real(punkte: List<Pair<Long, Double>>, index: Index): List<Pair<Long, Double>>? {
         val mit = punkte.mapNotNull { (t, v) -> index.wert(t)?.let { Triple(t, v, it) } }
         if (mit.size < 2) return null
@@ -146,10 +146,10 @@ object Kaufkraft {
         return mit.map { (t, v, p) -> t to v * basis / p }
     }
 
-    // Vergleich ueber einen Zeitraum, alles als Anteil (0,05 = 5 %).
+    // Comparison over a period, all as a fraction (0.05 = 5 %).
     data class Vergleich(val nominal: Double, val real: Double, val inflation: Double)
 
-    // Vom ersten bis zum letzten Punkt der Kurve punkte (Werte wie ein Index, etwa 100 = Start).
+    // From the first to the last point of the curve punkte (values like an index, e.g. 100 = start).
     fun vergleich(punkte: List<Pair<Long, Double>>, index: Index): Vergleich? {
         if (punkte.size < 2) return null
         val (t0, v0) = punkte.first()

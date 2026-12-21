@@ -19,7 +19,7 @@ import org.junit.Test
 import kotlin.math.exp
 import kotlin.math.sqrt
 
-// Fassung 5.91: eigene Kaeufe, Orders und Linien im Kurschart, erwartete Kursspanne.
+// Version 5.91: own purchases, orders and lines in the price chart, expected price range.
 class Fassung591ChartTest {
     private val tag = 86_400_000L
     private val t0 = 20_000 * tag
@@ -35,7 +35,7 @@ class Fassung591ChartTest {
                 tx("b", t0 + 7_200_000, TxType.BUY, 2.0, 110.0),
                 tx("c", t0 + 5 * tag, TxType.SELL, 1.0, 120.0),
                 tx("d", t0 + 9 * tag, TxType.DIVIDEND, 3.0, 0.0, amount = 1.5),
-                // fremder Wert und Derivat auf den Wert: keine Marke
+                // other security and derivative on the security: no marker
                 tx("e", t0, TxType.BUY, 1.0, 50.0, symbol = "MSFT"),
                 tx("f", t0 + 2 * tag, TxType.BUY, 10.0, 1.2, key = "ko1", derivative = ko),
                 Transaction(id = "g", ts = t0, type = TxType.DEPOSIT, title = "", amount = 1000.0),
@@ -86,11 +86,11 @@ class Fassung591ChartTest {
         assertEquals(150.0, nachArt[EigeneMarken.LinienArt.EINSTAND]!!.single().preis, 1e-9)
         assertEquals(140.0, nachArt[EigeneMarken.LinienArt.LIMIT]!!.single().preis, 1e-9)
         assertEquals(listOf(130.0, 135.0), nachArt[EigeneMarken.LinienArt.STOPP]!!.map { it.preis })
-        // Tagesalarm ohne Marke, doppelter Alarm nur einmal
+        // Daily alert without marker, duplicate alert only once
         assertEquals(180.0, nachArt[EigeneMarken.LinienArt.ALARM]!!.single().preis, 1e-9)
-        // KO-Schwelle 165 USD bei 1,1 USD je Euro, ausgeknockte und Faktor-Zertifikate ohne Linie
+        // KO threshold 165 USD at 1.1 USD per euro, knocked-out and factor certificates without line
         assertEquals(150.0, nachArt[EigeneMarken.LinienArt.KO]!!.single().preis, 1e-9)
-        // Ohne Wechselkurs keine KO-Linie in falscher Waehrung
+        // Without exchange rate no KO line in the wrong currency
         assertNull(EigeneMarken.fuer(acc, "AAPL", emptyMap()).linien.firstOrNull { it.art == EigeneMarken.LinienArt.KO })
         assertTrue(EigeneMarken.fuer(acc, "SAP.DE", emptyMap()).leer)
     }
@@ -109,13 +109,13 @@ class Fassung591ChartTest {
     }
 
     @Test fun sigmaHistorischUndWahl() {
-        // Abwechselnd +1 % und -1 %: Tagesschwankung rund 1 %, jaehrlich rund 15,9 %
+        // Alternating +1 % and -1 %: daily volatility about 1 %, annual about 15.9 %
         val kurse = ArrayList<Double>()
         var k = 100.0
         repeat(200) { i -> kurse += k; k *= if (i % 2 == 0) 1.01 else 1 / 1.01 }
         val s = Kursspanne.sigmaHistorisch(kurse)!!
         val r = kotlin.math.ln(1.01)
-        // 60 Renditen, Mittel fast null: Stichprobenabweichung r*sqrt(60/59)
+        // 60 returns, mean almost zero: sample deviation r*sqrt(60/59)
         assertEquals(r * sqrt(60.0 / 59.0) * sqrt(252.0), s, 1e-6)
         assertNull(Kursspanne.sigmaHistorisch(kurse.take(10)))
         assertEquals(Kursspanne.Quelle.IMPLIZIT, Kursspanne.sigmaWahl(0.25, 0.4)!!.second)

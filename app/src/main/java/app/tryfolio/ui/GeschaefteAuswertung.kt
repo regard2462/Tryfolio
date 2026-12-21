@@ -19,19 +19,19 @@ import app.tryfolio.i18n.S
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-// Wie viele der letzten Verkaeufe einzeln stehen, bevor „Alle n“ kommt
+// How many of the latest sales are listed individually before „Alle n“ (All n) comes
 private const val LETZTE = 8
 
-// Eigene abgeschlossene Geschaefte nach Haltedauer und Ausloeser, zugeklappt unter der Verkaufsbilanz des Depotverlaufs:
-// die Zeile nennt mittlere Haltedauer und laengste Verlustserie, aufgeklappt stehen die Klassen als Balken (Summe in Euro,
-// Farbe nach Gewinn oder Verlust) und die letzten Verkaeufe.
+// Own completed trades by holding period and trigger, collapsed below the sales record of the portfolio history:
+// the line names mean holding period and longest losing streak, expanded the classes are bars (sum in euros,
+// color by gain or loss) and the latest sales.
 @Composable
 internal fun GeschaefteAuswertung(konto: Account) {
     val a = remember(konto.transactions.size, konto.orders.size, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) { Geschaeftsauswertung.auswerten(konto.transactions, konto.orders) } ?: return
     var offen by rememberSaveable { mutableStateOf(false) }
     var alle by rememberSaveable { mutableStateOf(false) }
     val signal = LocalSignal.current
-    // Unter einem halben Tag steht „unter 1 Tag“, nicht „0 Tage“
+    // Below half a day it says „unter 1 Tag“ (under 1 day), not „0 Tage“ (0 days)
     fun tage(t: Double) = if (app.tryfolio.engine.Runde9bLogik.unterEinemTag(t)) app.tryfolio.i18n.Runde9bTexte.t("tage.unter") else S.days(t.roundToLong().coerceAtLeast(0))
     fun anzahl(n: Int) = if (n == 1) S.st("ga.verkauf1") else S.st("ga.verkaeufe", listOf(Fmt.num(n.toDouble(), 0)))
     val serie = anzahl(a.verlustserie)
@@ -42,7 +42,7 @@ internal fun GeschaefteAuswertung(konto: Account) {
     ) { offen = !offen }
     if (!offen) return
 
-    // Der laengste Balken ist die groesste Summe aller Klassen
+    // The longest bar is the largest sum of all classes
     val groesste = (a.dauer.values + a.ausloeser.values).maxOfOrNull { abs(it.summe) } ?: 0.0
 
     @Composable

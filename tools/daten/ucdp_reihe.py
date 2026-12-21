@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/globus/konflikte-reihe.json: bewaffnete Konflikte je Land und Jahr seit 1946 (Laenderblatt).
+# Builds app/src/main/assets/globus/konflikte-reihe.json: armed conflicts per country and year since 1946 (country sheet).
 #
-# Quelle und Bedingungen (am 14.11.2026 auf https://ucdp.uu.se/downloads/ gelesen): Alle UCDP-Datensaetze stehen kostenlos
-# unter CC BY 4.0, Weitergabe ist erlaubt, wenn die zugehoerigen Veroeffentlichungen zitiert werden. Zitat zum Datensatz:
+# Source and terms (read on 14.11.2026 on https://ucdp.uu.se/downloads/): all UCDP datasets are free of charge
+# under CC BY 4.0, redistribution is permitted if the associated publications are cited. Citation for the dataset:
 #   Davies, Shawn, Therese Pettersson, and Magnus Oberg, Organized violence 1989-2025, and violent political protests,
 #   Journal of Peace Research, 2026. https://doi.org/10.1093/jopres/xjag046
 #   Gleditsch, Nils Petter, Peter Wallensteen, Mikael Eriksson, Margareta Sollenberg, and Havard Strand (2002), Armed
 #   Conflict 1946-2001: A New Dataset, Journal of Peace Research 39(5). (UCDP/PRIO Armed Conflict Dataset)
-# Datensatz: UCDP/PRIO Armed Conflict Dataset, Version 26.1 (ucdp-prio-acd-261-csv.zip), 1946 bis 2025.
+# Dataset: UCDP/PRIO Armed Conflict Dataset, version 26.1 (ucdp-prio-acd-261-csv.zip), 1946 to 2025.
 #
-# Aufruf:
-#   python tools/daten/ucdp_reihe.py holen <Ordner>                      laedt die Zip-Datei (Browserkennung, kein Konto)
-#   python tools/daten/ucdp_reihe.py bauen <Ordner> --stand=JJJJ-MM-TT   liest sie und schreibt die Datei
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation:
+#   python tools/daten/ucdp_reihe.py holen <Ordner>                      downloads the zip file (browser user agent, no account)
+#   python tools/daten/ucdp_reihe.py bauen <Ordner> --stand=JJJJ-MM-TT   reads it and writes the file
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 #
-# Pflege: Neue Fassung jedes Jahr im Fruehjahr; der Dateiname traegt die Versionsnummer (VERSION unten und URL anpassen).
+# Maintenance: new version every year in spring; the file name carries the version number (adjust VERSION below and the URL).
 #
-# Zuordnung: Jede Zeile gilt fuer jedes Land in "gwno_loc" (dort wird gekaempft oder das Land wird angegriffen), wie die
-# Datei konflikte.json. Aufgeloeste Staaten laufen unter dem heutigen Kennzeichen: Sowjetunion RUS, Jugoslawien
-# SRB, Suedjemen YEM, Suedvietnam VNM, Hyderabad IND.
+# Assignment: each row applies to every country in "gwno_loc" (where there is fighting or the country is attacked), like the
+# file konflikte.json. Dissolved states run under today's code: Soviet Union RUS, Yugoslavia
+# SRB, South Yemen YEM, South Vietnam VNM, Hyderabad IND.
 #
-# Schnittstelle der Datei: {"v": "26.1", "a": 1946, "bis": 2025, "l": {ISO3: {"s": "0011220...", "n": [Anzahl Konflikte je Jahr]}}}
-# s: groesste Stufe im Jahr als Ziffer (0 kein Konflikt, 1 = 25 bis 999 Gefechtstote, 2 = ab 1000), eine Ziffer je Jahr ab a.
+# Interface of the file: {"v": "26.1", "a": 1946, "bis": 2025, "l": {ISO3: {"s": "0011220...", "n": [number of conflicts per year]}}}
+# s: highest level in the year as a digit (0 no conflict, 1 = 25 to 999 battle deaths, 2 = 1000 or more), one digit per year from a.
 
 import csv
 import datetime
@@ -37,7 +37,7 @@ VERSION = "26.1"
 URL = "https://ucdp.uu.se/downloads/ucdpprio/ucdp-prio-acd-261-csv.zip"
 DATEI = "ucdp-prio-acd-261-csv.zip"
 
-# Gleditsch-Ward-Nummer zu ISO alpha-3
+# Gleditsch-Ward number to ISO alpha-3
 GW = {
     2: "USA", 40: "CUB", 41: "HTI", 42: "DOM", 52: "TTO", 55: "GRD", 70: "MEX", 90: "GTM", 91: "HND", 92: "SLV", 93: "NIC",
     94: "CRI", 95: "PAN", 100: "COL", 101: "VEN", 115: "SUR", 130: "ECU", 135: "PER", 145: "BOL", 150: "PRY", 155: "CHL",
@@ -77,7 +77,7 @@ def bauen(ordner, stand):
         raise SystemExit("Version der Datei ist nicht " + VERSION)
     von = min(int(z["year"]) for z in zeilen)
     bis = max(int(z["year"]) for z in zeilen)
-    je = {}  # ISO3 -> {Jahr: (hoechste Stufe, {Konflikt-IDs})}
+    je = {}  # ISO3 -> {year: (highest level, {conflict IDs})}
     for z in zeilen:
         jahr = int(z["year"])
         stufe = int(z["intensity_level"])

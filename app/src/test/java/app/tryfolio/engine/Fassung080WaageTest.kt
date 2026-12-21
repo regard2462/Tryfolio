@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.80] Insiderverkaeufe, Kongress und eine einzelne Stufung zaehlen halb, ab zwei Stufungen Vorsprung voll
+// [0.80] insider sales, Congress and a single rating change count half, from a lead of two rating changes in full
 class Fassung080WaageTest {
     private val jetzt = 1_800_000_000_000L
 
@@ -19,7 +19,7 @@ class Fassung080WaageTest {
         assertEquals(1.0, gewicht(BullBear.Fakten(stufen = 4 to 1), BullBear.Kennzahl.STUFEN_HOCH), 1e-9)
     }
 
-    // Fall wie Alphabet: fuenf starke Zahlen dafuer, dagegen fallender Quartalsgewinn, negativer freier Cashflow und drei weiche Signale
+    // case like Alphabet: five strong figures in favor, against it falling quarterly earnings, negative free cash flow and three soft signals
     @Test fun starkeZahlenWiegenMehrAlsWeicheSignale() {
         val f = BullBear.Fakten(
             umsatzWachstum = 0.25, gewinnWachstum = -0.25, gewinnMarge = 0.5, kasse = 200.0, schulden = 100.0,

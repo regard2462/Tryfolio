@@ -15,8 +15,8 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
-// 0.78: Feiertage und verkuerzte Handelstage der US-Boersen gegen den Kalender der NYSE fuer 2026 bis 2028 (Stand
-// 12.11.2026), Wirkung auf Handelsfenster und Tagesorders, Selbstabruf ohne die entfernte Quelle.
+// 0.78: holidays and shortened trading days of the US exchanges against the NYSE calendar for 2026 to 2028 (state
+// 12.11.2026), effect on trading windows and day orders, self-fetch without the removed source.
 class Fassung078QuellenTest {
     private val ny = ZoneId.of("America/New_York")
     private var zeitenVorher: MarketHours.Zeiten? = null
@@ -33,14 +33,14 @@ class Fassung078QuellenTest {
     private fun d(s: String) = LocalDate.parse(s)
     private fun um(tag: String, h: Int, m: Int = 0) = d(tag).atTime(h, m).atZone(ny).toInstant().toEpochMilli()
 
-    // Handelsfreie Tage laut Kalender der Boerse
+    // Non-trading days per the exchange calendar
     private val feiertage = setOf(
         "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25",
         "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24",
         "2028-01-17", "2028-02-21", "2028-04-14", "2028-05-29", "2028-06-19", "2028-07-04", "2028-09-04", "2028-11-23", "2028-12-25",
     ).map { d(it) }.toSet()
 
-    // Tage mit Schluss um 13:00 Uhr laut Kalender der Boerse
+    // Days with a close at 13:00 per the exchange calendar
     private val verkuerzt = setOf("2026-11-27", "2026-12-24", "2027-11-26", "2028-07-03", "2028-11-24").map { d(it) }.toSet()
 
     private fun werktage(): List<LocalDate> =
@@ -59,7 +59,7 @@ class Fassung078QuellenTest {
             assertEquals(tag.toString(), tag in verkuerzt, Boersenzeiten.verkuerztUs(tag))
             tag = tag.plusDays(1)
         }
-        // Nur die USA haben eine Regel
+        // Only the USA has a rule
         assertTrue(Boersenzeiten.verkuerzt("US", d("2026-11-27")))
         assertFalse(Boersenzeiten.verkuerzt("DE", d("2026-12-30")))
     }
@@ -84,12 +84,12 @@ class Fassung078QuellenTest {
         assertFalse(MarketHours.isOpen(w, um("2026-11-27", 15, 0)))
         assertTrue(MarketHours.isOpen(w, um("2026-11-25", 15, 0)))
         assertFalse(MarketHours.isOpen(AssetType.STOCK, false, um("2028-07-03", 14, 0)))
-        // Krypto bleibt offen
+        // Crypto stays open
         assertTrue(MarketHours.isOpen(AssetType.CRYPTO, false, um("2028-07-03", 14, 0)))
-        // 2027 liegt der 24.12. auf dem Feiertag selbst, 2026 ist der 3.7. Feiertag
+        // In 2027 24.12. falls on the holiday itself, in 2026 3.7. is a holiday
         assertFalse(MarketHours.isOpen(w, um("2027-12-24", 10, 0)))
         assertFalse(MarketHours.isOpen(w, um("2026-07-03", 10, 0)))
-        // Depotfenster des Tages
+        // Portfolio window of the day
         assertEquals(um("2026-11-27", 9, 30) to um("2026-11-27", 13, 0), MarketHours.depotFenster(um("2026-11-27", 11, 0)))
         assertEquals(LocalTime.of(16, 0), MarketHours.schlussAm(w, d("2026-11-25")))
     }
@@ -102,16 +102,16 @@ class Fassung078QuellenTest {
         val zu = MarketHours.status(AssetType.STOCK, false, um("2026-12-24", 13, 30))
         assertFalse(zu.open)
         assertNull(zu.kurzSchluss)
-        // Der 25.12. ist Feiertag, danach Wochenende
+        // 25.12. is a holiday, then the weekend
         assertEquals(um("2026-12-28", 9, 30), zu.nextOpen)
     }
 
     @Test fun tagesorderEndetMitDemVerkuerztenTag() {
         val w = MarketHours.STOCKS
         assertEquals(um("2026-11-27", 13, 0), MarketHours.schlussDesHandelstags(w, um("2026-11-27", 10, 0)))
-        // Am Feiertag aufgegeben: gilt bis zum fruehen Schluss am Freitag
+        // Placed on the holiday: valid until the early close on Friday
         assertEquals(um("2026-11-27", 13, 0), MarketHours.schlussDesHandelstags(w, um("2026-11-26", 10, 0)))
-        // Nach dem fruehen Schluss aufgegeben: naechster Handelstag mit ueblichem Schluss
+        // Placed after the early close: next trading day with the usual close
         assertEquals(um("2026-11-30", 16, 0), MarketHours.schlussDesHandelstags(w, um("2026-11-27", 14, 0)))
     }
 
@@ -124,10 +124,10 @@ class Fassung078QuellenTest {
     }
 
     @Test fun selbstabrufOhneEntfernteQuelle() {
-        // Merval laeuft ueber Stooq, der Laender-ETF ARGT bleibt der Rueckfall
+        // Merval runs via Stooq, the country ETF ARGT remains the fallback
         assertNotNull(IndexSelbst.fuer("AR"))
         assertTrue(IndexSelbst.QUELLEN.all { it.adresse.startsWith("https://") })
-        // Ein gemerkter Wert einer Quelle, die es nicht mehr gibt, faellt beim Lesen weg; bekannte bleiben
+        // A remembered value of a source that no longer exists is dropped on reading; known ones stay
         val heute = d("2026-11-12")
         val text = IndexStand.schreiben(
             mapOf(

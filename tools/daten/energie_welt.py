@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-# Baut welt/energie.json (und die Kopie in app/src/main/assets/welt): Oel und Erdgas je Land (Foerderung, Verbrauch) und
-# Gasfackeln je Land als Schaetzung aus Satellitenbildern.
+# Builds welt/energie.json (and the copy in app/src/main/assets/welt): oil and natural gas per country (production, consumption) and
+# gas flaring per country as an estimate from satellite images.
 #
-# Quellen:
-#   1. U.S. Energy Information Administration, International Energy Data, Jahreswerte je Land. Gemeinfrei (U.S. government
-#      work, https://www.eia.gov/about/copyrights_reuse.php). Sammeldatei https://www.eia.gov/opendata/bulk/INTL.zip, darin
-#      INTL.txt, jede Zeile ein JSON-Objekt (series_id, name, units, data = [[Jahr, Wert], ...] neueste zuerst).
-#      Reihen: INTL.55-1-<LAND>-TBPD.A (Erdoel und andere Fluessigkeiten, Foerderung), INTL.5-2 (Verbrauch),
-#      INTL.26-1-<LAND>-BCF.A (trockenes Erdgas, Foerderung), INTL.26-2 (Verbrauch).
+# Sources:
+#   1. U.S. Energy Information Administration, International Energy Data, annual values per country. Public domain (U.S. government
+#      work, https://www.eia.gov/about/copyrights_reuse.php). Bulk file https://www.eia.gov/opendata/bulk/INTL.zip, containing
+#      INTL.txt, each line a JSON object (series_id, name, units, data = [[year, value], ...] newest first).
+#      Series: INTL.55-1-<LAND>-TBPD.A (petroleum and other liquids, production), INTL.5-2 (consumption),
+#      INTL.26-1-<LAND>-BCF.A (dry natural gas, production), INTL.26-2 (consumption).
 #   2. Earth Observation Group, Payne Institute, Colorado School of Mines: VIIRS Nightfire upstream gas-flaring volumes,
-#      Zenodo, CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/). Dateien annual_country.csv (country_iso, year,
-#      bcm, ...) und country_codes.csv (country_iso, country_name, ...). Mengen in Milliarden Kubikmetern. Schaetzung aus
-#      Waermebildern der Satelliten, keine Messung der Betreiber.
+#      Zenodo, CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/). Files annual_country.csv (country_iso, year,
+#      bcm, ...) and country_codes.csv (country_iso, country_name, ...). Volumes in billion cubic meters. Estimate from
+#      thermal images of the satellites, not a measurement by the operators.
 #
-# Aufruf:
+# Invocation:
 #   python tools/daten/energie_welt.py bauen --intl=<INTL.txt> --fackel=<annual_country.csv> --codes=<country_codes.csv>
-#   python tools/daten/energie_welt.py zeigen --intl=<INTL.txt> ...     Uebersicht, nichts schreiben
-#   python tools/daten/energie_welt.py leer                           gueltige Datei ohne Laender (Abschnitt bleibt unsichtbar)
-# Danach: python tools/daten/manifest.py bauen --signieren
+#   python tools/daten/energie_welt.py zeigen --intl=<INTL.txt> ...     overview, write nothing
+#   python tools/daten/energie_welt.py leer                           valid file without countries (section stays invisible)
+# Then: python tools/daten/manifest.py bauen --signieren
 #
-# Regeln: Nur Laender mit dreibuchstabigem Code und einem Wert in den letzten zwei Jahren der Reihe. Zusammenfassungen der
-# EIA (Welt, Regionen) haben vier Buchstaben und fehlen. Das letzte Jahr ist das juengste, fuer das mindestens 30 Laender einen
-# Wert haben. Erdgas in Milliarden Kubikmetern (1 Mrd. Kubikfuss = 0,0283168 Mio. Kubikmeter, also * 0,0283168), Oel in Tausend
-# Barrel am Tag.
+# Rules: only countries with a three-letter code and a value in the last two years of the series. Aggregates of the
+# EIA (world, regions) have four letters and are missing. The last year is the latest one for which at least 30 countries have a
+# value. Natural gas in billion cubic meters (1 billion cubic feet = 0.0283168 billion cubic meters, so * 0.0283168), oil in thousand
+# barrels per day.
 
 import csv
 import datetime
@@ -36,7 +36,7 @@ JAHRE = 20
 MIN_LAENDER = 30
 BCF_ZU_BCM = 0.0283168
 
-# (Produkt, Taetigkeit, Einheit) -> (Block, Reihe); f = Foerderung, v = Verbrauch
+# (product, activity, unit) -> (block, series); f = production, v = consumption
 SERIEN = {
     ("55", "1", "TBPD"): ("oel", "f"), ("5", "2", "TBPD"): ("oel", "v"),
     ("26", "1", "BCF"): ("gas", "f"), ("26", "2", "BCF"): ("gas", "v"),
@@ -44,7 +44,7 @@ SERIEN = {
 NAME = re.compile(r"^.*? (?:production|consumption), (.*), Annual$")
 SERIE = re.compile(r"^INTL\.(\d+)-(\d+)-([A-Z0-9]+)-([A-Z]+)\.A$")
 
-# Deutsche Kurznamen (ISO-3 wie in der EIA-Tabelle); fehlt ein Land, steht der englische Name
+# German short names (ISO-3 as in the EIA table); if a country is missing, the English name is used
 DE = {
     "USA": "USA", "SAU": "Saudi-Arabien", "RUS": "Russland", "CAN": "Kanada", "CHN": "China", "IRQ": "Irak", "ARE": "VAE",
     "BRA": "Brasilien", "IRN": "Iran", "KWT": "Kuwait", "NOR": "Norwegen", "MEX": "Mexiko", "KAZ": "Kasachstan", "QAT": "Katar",
@@ -85,7 +85,7 @@ def rund(l, stellen):
 
 # ------------------------------------------------------------------------------------------------------------------ EIA
 def intl_lesen(pfad):
-    # {Block: {Reihe: {Land: {"en": Name, "w": {Jahr: Wert}}}}}, juengster Stand der Datei
+    # {block: {series: {country: {"en": name, "w": {year: value}}}}}, latest state of the file
     roh = {"oel": {"f": {}, "v": {}}, "gas": {"f": {}, "v": {}}}
     stand = ""
     gesehen = {}
@@ -124,7 +124,7 @@ def intl_lesen(pfad):
 
 
 def block_aus(reihen, umrechnung, stellen):
-    # reihen: {"f": {...}, "v": {...}}; letztes Jahr: juengstes mit mindestens MIN_LAENDER Werten in der Foerderung
+    # reihen: {"f": {...}, "v": {...}}; last year: the latest with at least MIN_LAENDER values in production
     f = reihen["f"]
     jahre = {}
     for d in f.values():

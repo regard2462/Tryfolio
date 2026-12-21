@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 class Fassung078KongressVerzugFlussTest {
     private val t = 86_400_000L
 
-    // ------------------------------------------------------------ Meldeverzug
+    // ------------------------------------------------------------ Filing delay
 
     @Test fun medianUndTage() {
         assertEquals(3, KongressKennzahlen.median(listOf(5, 1, 3)))
@@ -33,11 +33,11 @@ class Fassung078KongressVerzugFlussTest {
             KongressKennzahlen.Eintrag(980 * t, 1_030 * t, 4_000.0),
         )
         val v = KongressKennzahlen.verzug(l, jetzt)
-        // Tage: 10, 50, 10, 50; Median 30; zwei von vier ueber 45 Tage
+        // Days: 10, 50, 10, 50; median 30; two of four over 45 days
         assertEquals(30, v.median)
         assertEquals(0.5, v.spaet!!, 1e-9)
         assertEquals(4, v.anzahl)
-        // Letzte 90 Tage ab Tag 910: drei Geschaefte
+        // Last 90 days from day 910: three trades
         assertEquals(3, v.geschaefte90)
         assertEquals(9_000.0, v.volumen90, 1e-9)
         val leer = KongressKennzahlen.verzug(emptyList(), jetzt)
@@ -53,19 +53,19 @@ class Fassung078KongressVerzugFlussTest {
         val handel = (0 until 3).map { KongressAuswertung.Handel("k:A", "A", 'H', "S", true, (280 - it).toLong() * t, (300 - it).toLong() * t, 10_000.0) } +
             KongressAuswertung.Handel("k:A", "A", 'H', "S", false, 390 * t, 400 * t, 5_000.0)
         val r = KongressAuswertung.rangliste(handel, mapOf("S" to aktie), index, jetzt).single()
-        // Verzug aller vier Geschaefte: 20, 20, 20, 10 Tage
+        // Delay of all four trades: 20, 20, 20, 10 days
         assertEquals(20, r.verzug)
         assertEquals(0.0, r.spaet!!, 1e-9)
         assertEquals(1, r.geschaefte90)
         assertEquals(5_000.0, r.volumen90, 1e-9)
-        // Speichern und Lesen behaelt die neuen Felder
+        // Saving and reading keeps the new fields
         val text = RanglisteSpeicher.schreiben(jetzt, listOf(r))
         assertEquals(listOf(r), RanglisteSpeicher.lesen(text)!!.second)
         val ohne = r.copy(verzug = null, spaet = null)
         assertEquals(listOf(ohne), RanglisteSpeicher.lesen(RanglisteSpeicher.schreiben(jetzt, listOf(ohne)))!!.second)
     }
 
-    // ------------------------------------------------------------ Kongress-Flow
+    // ------------------------------------------------------------ Congress flow
 
     @Test fun flussNachSektorKammerFamilie() {
         val jetzt = 1000 * t
@@ -76,7 +76,7 @@ class Fassung078KongressVerzugFlussTest {
             h('H', "AAA", false, 980, 500.0, "SP"),
             h('S', "BBB", true, 970, 2_000.0, "JT"),
             h('S', "CCC", true, 960, 100.0),
-            // zu alt
+            // too old
             h('H', "AAA", true, 800, 99_999.0),
         )
         val f = KongressKennzahlen.fluss(handel, jetzt, sektor = { when (it) { "AAA" -> "Technik"; "BBB" -> "Banken"; else -> null } })
@@ -93,7 +93,7 @@ class Fassung078KongressVerzugFlussTest {
         assertTrue(!KongressKennzahlen.familie(""))
     }
 
-    // ------------------------------------------------------------ Signale
+    // ------------------------------------------------------------ Signals
 
     private fun geschaeft(kauf: Boolean, datum: Long) = Kongress.Geschaeft(
         inhaber = "", wert = "", kuerzel = "AAA", typ = "ST", art = if (kauf) Kongress.Art.KAUF else Kongress.Art.VERKAUF,
@@ -101,7 +101,7 @@ class Fassung078KongressVerzugFlussTest {
     )
 
     @Test fun kongressSignal() {
-        // Seit 0.78 zaehlt der Tag der Meldung im Fenster der Konvergenz (90 Tage bis zum Ende der Insider-Daten)
+        // Since 0.78 the day of the filing counts in the convergence window (90 days up to the end of the insider data)
         val jetzt = Konvergenz.fenster(java.time.LocalDate.ofEpochDay(1000))
         val haus = Handelnde.Eintrag(
             Handelnde.Gruppe.HAUS, "s", "n", geschaefte = listOf(geschaeft(true, 990 * t), geschaeft(true, 950 * t), geschaeft(false, 700 * t)),
@@ -133,7 +133,7 @@ class Fassung078KongressVerzugFlussTest {
         assertNull(Signale.optionen(e.copy(auffaellig = emptyList())))
     }
 
-    // ------------------------------------------------------------ Insiderliste
+    // ------------------------------------------------------------ Insider list
 
     @Test fun insiderKennzahlen() {
         assertEquals(0.25, Signale.seitKauf(100.0, 125.0)!!, 1e-9)
@@ -147,7 +147,7 @@ class Fassung078KongressVerzugFlussTest {
     }
 
     @Test fun dollarAusEuroKurs() {
-        // 100 US-Dollar sind 80 Euro: Marktwert in Euro 80 Mrd, in Dollar 100 Mrd
+        // 100 US dollars are 80 euros: market value in euros 80 bn, in dollars 100 bn
         val q = Quote(symbol = "AAA", price = 80.0, marketCap = 80e9, nativeCurrency = "USD", nativePrice = 100.0)
         val d = Signale.dollar(q)!!
         assertEquals(100.0, d.kurs, 1e-9)
@@ -165,7 +165,7 @@ class Fassung078KongressVerzugFlussTest {
         assertTrue(PotusReaktion.etfs("Zölle auf Stahl, Öl und Chips").size <= PotusReaktion.MAX_ETFS)
     }
 
-    // 30-Minuten-Kerzen von 14:30 bis 20:30 UTC an Tag 100, Eroeffnung steigt je Kerze um 1
+    // 30-minute candles from 14:30 to 20:30 UTC on day 100, the open rises by 1 per candle
     private fun kerzen(): List<Candle> = (0 until 12).map { i ->
         val ts = 100 * t + 14 * 3_600_000L + 30 * 60_000L + i * 30 * 60_000L
         Candle(ts, 100.0 + i, 101.0 + i, 99.0 + i, 100.5 + i)
@@ -175,13 +175,13 @@ class Fassung078KongressVerzugFlussTest {
         val k = kerzen()
         assertEquals(30 * 60_000L, PotusReaktion.abstand(k))
         val zeit = 100 * t + 15 * 3_600_000L + 10 * 60_000L
-        // Beitrag 15:10 liegt in der Kerze ab 15:00 (Eroeffnung 101), eine Stunde spaeter 16:10 in der Kerze ab 16:00 (103)
+        // Post at 15:10 lies in the candle from 15:00 (open 101), one hour later 16:10 in the candle from 16:00 (103)
         assertEquals(103.0 / 101.0 - 1, PotusReaktion.aenderung(k, zeit, 1)!!, 1e-12)
         assertEquals(107.0 / 101.0 - 1, PotusReaktion.aenderung(k, zeit, 3)!!, 1e-12)
-        // Vor der ersten Kerze und nach der letzten: kein Wert
+        // Before the first candle and after the last: no value
         assertNull(PotusReaktion.aenderung(k, 100 * t + 10 * 3_600_000L, 1))
         assertNull(PotusReaktion.aenderung(k, 100 * t + 19 * 3_600_000L, 3))
-        // Kerzen von einer Stunde reichen nicht
+        // One-hour candles are not enough
         val stuendlich = k.filterIndexed { i, _ -> i % 2 == 0 }
         assertNull(PotusReaktion.aenderung(stuendlich, zeit, 1))
     }

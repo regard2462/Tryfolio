@@ -9,11 +9,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Erweiterungspaket 2: Berichtsqualitaet (Klage-Ausgang, Dividendenreihe, Prozentumbruch, Eigenresearch, G-SIB-Branche)
-// und Climate TRACE im Laenderblatt. Reine Offline-Tests, Antworten wie sie die Quelle am 26.11.2026 lieferte.
+// Extension package 2: report quality (lawsuit outcome, dividend series, percent line break, own research, G-SIB industry)
+// and Climate TRACE in the country sheet. Pure offline tests, responses as the source delivered them on 26.11.2026.
 class Fassung084Paket2Test {
 
-    // ---------------------------------------------------------------- Klage-Ausgang (BullBear)
+    // ---------------------------------------------------------------- lawsuit outcome (BullBear)
 
     @Test
     fun gewonneneKlageIstKeinNegativpunkt() {
@@ -50,7 +50,7 @@ class Fassung084Paket2Test {
         for (t in offen) assertTrue(t, BullBear.Thema.KLAGE in BullBear.themen(t))
     }
 
-    // ---------------------------------------------------------------- Dividendenreihe
+    // ---------------------------------------------------------------- dividend series
 
     @Test
     fun nulljahreStehenAufDerZeitachse() {
@@ -60,16 +60,16 @@ class Fassung084Paket2Test {
         assertEquals(0.0, voll[1].second, 0.0)
         assertEquals(0.0, voll[2].second, 0.0)
         assertEquals(1.00, voll.last().second, 0.0)
-        // Ohne Luecke bleibt die Reihe, ein einzelnes Jahr ebenso
+        // without a gap the series stays, so does a single year
         assertEquals(reihe.takeLast(4), DividendenUeberblick.mitNulljahren(reihe.takeLast(4)))
         assertEquals(listOf(2025 to 1.0), DividendenUeberblick.mitNulljahren(listOf(2025 to 1.0)))
     }
 
     @Test
     fun stetigerAnstiegIstKeineSonderdividende() {
-        // 0,20 bis 1,00 mit jeweils mindestens 33 % Plus: ein Trend, keine Spitze
+        // 0.20 to 1.00 with at least 33 % plus each: a trend, not a spike
         assertNull(DividendenUeberblick.spitzenJahr(listOf(2021 to 0.20, 2022 to 0.30, 2023 to 0.45, 2024 to 0.68, 2025 to 1.00)))
-        // Verdoppelung Jahr um Jahr ist ebenfalls ein Trend, obwohl die letzte Zahl mehr als das 2,5fache des Medians ist
+        // doubling year after year is also a trend although the last number is more than 2.5 times the median
         assertNull(DividendenUeberblick.spitzenJahr(listOf(2021 to 0.10, 2022 to 0.20, 2023 to 0.40, 2024 to 0.80, 2025 to 1.60)))
     }
 
@@ -77,11 +77,11 @@ class Fassung084Paket2Test {
     fun einmaligeSpitzeWirdGenannt() {
         assertEquals(2025, DividendenUeberblick.spitzenJahr(listOf(2021 to 1.0, 2022 to 1.0, 2023 to 1.0, 2024 to 1.0, 2025 to 3.0)))
         assertEquals(2023, DividendenUeberblick.spitzenJahr(listOf(2021 to 1.0, 2022 to 1.1, 2023 to 4.0, 2024 to 1.2, 2025 to 1.3)))
-        // Weniger als vier Jahre: keine Aussage
+        // fewer than four years: no statement
         assertNull(DividendenUeberblick.spitzenJahr(listOf(2023 to 1.0, 2024 to 1.0, 2025 to 5.0)))
     }
 
-    // ---------------------------------------------------------------- Prozentzeichen im Umbruch
+    // ---------------------------------------------------------------- percent sign in line breaks
 
     @Test
     fun prozentzeichenBleibtBeiSeinerZahl() {
@@ -91,14 +91,14 @@ class Fassung084Paket2Test {
         val zeilen = ExportSchrift.umbrechen(satz, 8.3f, false, (bis30 + ganz) / 2f)
         assertTrue(zeilen.toString(), zeilen.none { it.startsWith("%") })
         assertEquals(listOf("(Ausschuettung", "30 %)"), zeilen)
-        // Euro-Zeichen ebenso
+        // euro sign likewise
         val euro = ExportSchrift.umbrechen("Dividende 1,20 € je Aktie", 8.3f, false, ExportSchrift.breite("Dividende 1,20", 8.3f, false) + 1f)
         assertTrue(euro.toString(), euro.none { it.startsWith("€") })
-        // Ein Wort ohne vorangehende Zahl bleibt, wo es ist
+        // a word without a preceding number stays where it is
         assertEquals(listOf("Anteil", "%"), ExportSchrift.umbrechen("Anteil %", 8.3f, false, ExportSchrift.breite("Anteil", 8.3f, false) + 0.1f))
     }
 
-    // ---------------------------------------------------------------- Eigenresearch einer Bank
+    // ---------------------------------------------------------------- own research of a bank
 
     @Test
     fun eigenResearchUeberFremdeFliegtBeiBankenRaus() {
@@ -107,13 +107,13 @@ class Fassung084Paket2Test {
         assertTrue(ExportHilfen.eigenResearchUeberFremde("Deutsche Bank hebt Kursziel für Coca-Cola Europacific", "Deutsche Bank", b))
         assertTrue(ExportHilfen.eigenResearchUeberFremde("Deutsche Bank Research raises S&P 500 price target", "Deutsche Bank", b))
         assertTrue(ExportHilfen.eigenResearchUeberFremde("Sanofi: Deutsche Bank hebt Kursziel auf 120 Euro", "Deutsche Bank", b))
-        // Eigene Meldungen bleiben: Zahlen, Gewinnziel, Stufung der Bank selbst, Urteil anderer Häuser über die Bank
+        // own news stay: figures, earnings target, rating of the bank itself, verdict of other houses on the bank
         assertFalse(ExportHilfen.eigenResearchUeberFremde("Deutsche Bank: JPMorgan hebt Kursziel auf 36 Euro", "Deutsche Bank", b))
         assertFalse(ExportHilfen.eigenResearchUeberFremde("JPMorgan hebt Kursziel für Deutsche Bank", "Deutsche Bank", b))
         assertFalse(ExportHilfen.eigenResearchUeberFremde("Deutsche Bank hebt Gewinnziel für 2026 an", "Deutsche Bank", b))
         assertFalse(ExportHilfen.eigenResearchUeberFremde("Deutsche Bank steigert Gewinn im dritten Quartal", "Deutsche Bank", b))
         assertFalse(ExportHilfen.eigenResearchUeberFremde("Analysten stufen Deutsche Bank hoch, Kursziel 36 Euro", "Deutsche Bank", b))
-        // Keine Bank: nie
+        // no bank: never
         assertFalse(ExportHilfen.eigenResearchUeberFremde("Apple Research stuft Sanofi auf Kaufen", "Apple", "Consumer Electronics"))
     }
 
@@ -128,7 +128,7 @@ class Fassung084Paket2Test {
         assertEquals(listOf("Deutsche Bank steigert Gewinn im dritten Quartal deutlich"), ohne)
     }
 
-    // ---------------------------------------------------------------- G-SIB-Branche
+    // ---------------------------------------------------------------- G-SIB industry
 
     @Test
     fun globaleGrossbankenSindKeineRegionalbanken() {
@@ -164,7 +164,7 @@ class Fassung084Paket2Test {
         assertEquals(13, d.rang)
         assertEquals(1.275, d.weltAnteilProzent!!, 0.001)
         assertEquals(57301.083, d.weltMegatonnen!!, 0.001)
-        // Aus einer Liste mit mehreren Laendern kommt das gefragte
+        // from a list with several countries comes the requested one
         val c = KlimaLaenderApi.parseClimateTrace(VIELE, "CHN", 2024)!!
         assertEquals(1, c.rang)
         assertEquals(29.98, c.weltAnteilProzent!!, 0.01)
@@ -178,10 +178,10 @@ class Fassung084Paket2Test {
         assertNull(KlimaLaenderApi.parseClimateTrace(DEU, "FRA", 2024))
         assertNull(KlimaLaenderApi.parseClimateTrace("[]", "DEU", 2024))
         assertNull(KlimaLaenderApi.parseClimateTrace("kein json", "DEU", 2024))
-        // Menge null oder 0: keine Angabe, nie eine Null im Blatt
+        // quantity null or 0: no value, never a zero in the sheet
         assertNull(KlimaLaenderApi.parseClimateTrace("""[{"country":"DEU","rank":13,"emissions":{"co2e_100yr":0},"worldEmissions":{"co2e_100yr":57301082773.79}}]""", "DEU", 2024))
         assertNull(KlimaLaenderApi.parseClimateTrace("""[{"country":"DEU","rank":13,"emissions":{"co2e_100yr":null}}]""", "DEU", 2024))
-        // Ohne Weltsumme und ohne Rang bleibt die Menge, der Rest ist null
+        // without world total and without rank the quantity stays, the rest is null
         val d = KlimaLaenderApi.parseClimateTrace("""[{"country":"DEU","rank":null,"emissions":{"co2e_100yr":730568444.2}}]""", "DEU", 2024)!!
         assertNull(d.rang)
         assertNull(d.weltAnteilProzent)
@@ -190,14 +190,14 @@ class Fassung084Paket2Test {
     @Test
     fun angefangenesJahrWirdUebersprungen() {
         fun ct(jahr: Int, welt: Double?) = KlimaLaenderApi.ClimateTraceLand("DEU", jahr, 700.0, 13, 1.2, welt)
-        // 2026 hat erst einen Teil der Monate (Weltsumme 31 000 gegen 57 379): es gilt 2025
+        // 2026 has only part of the months so far (world total 31,000 against 57,379): 2025 applies
         assertEquals(2025, KlimaLaenderApi.ctJahrWaehlen(listOf(ct(2026, 31_000.0), ct(2025, 57_379.2), ct(2024, 57_301.1)))!!.jahr)
-        // Volles Jahr, auch wenn es knapp unter dem Vorjahr liegt (Rückgang unter fünf Prozent)
+        // full year, even if it is just below the previous year (decline under five percent)
         assertEquals(2025, KlimaLaenderApi.ctJahrWaehlen(listOf(ct(2025, 55_000.0), ct(2024, 57_301.1)))!!.jahr)
-        // Ohne Vorjahr oder ohne Weltsumme gilt das jüngste
+        // without previous year or without world total the latest applies
         assertEquals(2025, KlimaLaenderApi.ctJahrWaehlen(listOf(ct(2025, 10_000.0)))!!.jahr)
         assertEquals(2025, KlimaLaenderApi.ctJahrWaehlen(listOf(ct(2025, null), ct(2024, 57_301.1)))!!.jahr)
-        // Lücke im Vorjahr: kein Vergleich möglich
+        // gap in the previous year: no comparison possible
         assertEquals(2026, KlimaLaenderApi.ctJahrWaehlen(listOf(ct(2026, 31_000.0), ct(2024, 57_301.1)))!!.jahr)
         assertNull(KlimaLaenderApi.ctJahrWaehlen(emptyList()))
     }

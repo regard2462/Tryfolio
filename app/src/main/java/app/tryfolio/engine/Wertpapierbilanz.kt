@@ -4,10 +4,10 @@ import app.tryfolio.data.Transaction
 import app.tryfolio.data.TxType
 import kotlin.math.abs
 
-// Gewinne und Rendite je Wertpapier wie in der Ansicht je Wertpapier von Portfolio Performance, auch fuer verkaufte Werte.
-// Rechnet auf ganzen Tagen: Der Zeitraum beginnt am Tag von "von" (Wert am Ende des Vortags) und endet mit dem Tag von "bis".
-// Je Wert: Summe = Wert am Ende - Wert am Anfang - Kaeufe + Verkaeufe + Dividenden - Gebuehren - Steuern.
-// Gebuehren ohne Zuordnung, Kontosteuern und Zinsen stehen in Sonstiges; zusammen ergeben beide die Kapitalbilanz
+// Gains and return per security as in the per-security view of Portfolio Performance, also for sold securities.
+// Computes on whole days: the period starts on the day of "von" (value at the end of the previous day) and ends with the day of "bis".
+// Per security: total = value at the end - value at the start - purchases + sales + dividends - fees - taxes.
+// Unassigned fees, account taxes and interest are in Sonstiges; together the two give the capital balance
 // (Performanceanalyse.Bilanz.absolut).
 object Wertpapierbilanz {
 
@@ -16,24 +16,24 @@ object Wertpapierbilanz {
         val name: String,
         val symbol: String,
         val imDepot: Boolean,
-        // Kursgewinn aus den Verkaeufen im Zeitraum, vor Steuern und Gebuehren.
+        // Price gain from the sales in the period, before taxes and fees.
         val realisiert: Double,
-        // Rest des Kursgewinns: Wertzuwachs der Stuecke ohne die Kaeufe und Verkaeufe.
+        // Rest of the price gain: value increase of the shares without the purchases and sales.
         val unrealisiert: Double,
-        // Vor Steuern.
+        // Before taxes.
         val dividenden: Double,
         val gebuehren: Double,
         val steuern: Double,
         val summe: Double,
-        // Zeitgewichtete Rendite als Anteil, null ohne Bestand im Zeitraum.
+        // Time-weighted return as a fraction, null without holdings in the period.
         val ttwror: Double?,
-        // Zinsfuss als Anteil (pro Jahr, sonst fuer den Zeitraum), null ohne eindeutige Loesung.
+        // Internal rate of return as a fraction (per year, otherwise for the period), null without a unique solution.
         val izf: Double?,
     ) {
         val kursgewinn: Double get() = realisiert + unrealisiert
     }
 
-    // Was zu keinem Wertpapier gehoert.
+    // What belongs to no security.
     data class Sonstiges(val zinsen: Double, val gebuehren: Double, val steuern: Double) {
         val summe: Double get() = zinsen - gebuehren - steuern
         val leer: Boolean get() = abs(zinsen) < 0.005 && abs(gebuehren) < 0.005 && abs(steuern) < 0.005
@@ -45,7 +45,7 @@ object Wertpapierbilanz {
         val dividenden: Double get() = zeilen.sumOf { it.dividenden }
         val gebuehren: Double get() = zeilen.sumOf { it.gebuehren } + sonstiges.gebuehren
         val steuern: Double get() = zeilen.sumOf { it.steuern } + sonstiges.steuern
-        // Gleich der Kapitalbilanz: Wertzuwachs ohne Ein- und Auszahlungen.
+        // Equals the capital balance: value increase without deposits and withdrawals.
         val summe: Double get() = zeilen.sumOf { it.summe } + sonstiges.summe
     }
 
@@ -54,7 +54,7 @@ object Wertpapierbilanz {
 
     private fun handel(t: Transaction) = Depotzerlegung.imDepot(t.type) && t.qty > 0 && t.posKey.isNotBlank()
 
-    // tage: Depotzerlegung.tage (aufsteigend, mit Wert je Schluessel), buchungen: alle Buchungen des Kontos.
+    // tage: Depotzerlegung.tage (ascending, with value per key), buchungen: all bookings of the account.
     fun berechnen(
         tage: List<Depotzerlegung.Tag>,
         buchungen: List<Transaction>,
@@ -64,9 +64,9 @@ object Wertpapierbilanz {
         von: Long,
         bis: Long,
         izfProJahr: Boolean = (Depotzerlegung.tagBeginn(bis) + TAG - Depotzerlegung.tagBeginn(von)) >= JAHR - 1e-3 * TAG,
-        // [0.90] Kurs am Tag ts durch Kurs von heute (VerkaufTagKurs.faktorAm), 1 in der Euro-Anzeige. In einer Fremdwaehrung zaehlen
-        // Kaeufe, Verkaeufe, Dividenden, Gebuehren und Steuern mit dem Kurs ihres Tages, der Wert am Anfang mit dem des Vortags und
-        // der am Ende mit dem des Endtags (wie Performanceanalyse.bilanz). Rendite in Prozent und Zinsfuss rechnen weiter in Euro.
+        // [0.90] Rate on day ts divided by today's rate (VerkaufTagKurs.faktorAm), 1 in the euro display. In a foreign currency,
+        // purchases, sales, dividends, fees and taxes count at the rate of their day, the value at the start at that of the previous day and
+        // that at the end at that of the end day (like Performanceanalyse.bilanz). Return in percent and internal rate of return still compute in euros.
         faktor: (Long) -> Double = VerkaufTagKurs::faktorAm,
     ): Ergebnis {
         val vonTag = Depotzerlegung.tagBeginn(von)
@@ -74,7 +74,7 @@ object Wertpapierbilanz {
         val ende = bisTag + TAG - 1
         val txs = buchungen.filter { it.ts >= vonTag && it.ts <= ende }.sortedBy { it.ts }
 
-        // Gebuehren gehoeren zur Order zur selben Zeit; das Symbol steht in ihrer Notiz
+        // Fees belong to the order at the same time; the symbol is in its note
         val handelJeZeit = txs.filter { handel(it) }.groupBy { it.ts }
         val gebuehrZu = HashMap<String, Transaction>()
         var sonstigeGebuehren = 0.0
@@ -93,9 +93,9 @@ object Wertpapierbilanz {
             var steuern = 0.0
             var handelNetto = 0.0
             var beruehrt = false
-            // Verkaufte Option: ohne eingesetztes Kapital gibt es keine Rendite in Prozent
+            // Sold option: without invested capital there is no return in percent
             var verkauft = false
-            // Fluesse je Tag: Zufluss (Kauf samt Gebuehr), Abfluss (Verkauf nach Gebuehr und Steuer, Dividende nach Steuer)
+            // Flows per day: inflow (purchase including fee), outflow (sale after fee and tax, dividend after tax)
             val zu = HashMap<Long, Double>()
             val ab = HashMap<Long, Double>()
         }
@@ -113,11 +113,11 @@ object Wertpapierbilanz {
                     if (t.verkaufteOption) a.verkauft = true
                     val wert = t.qty * t.price
                     val k = faktor(t.ts)
-                    // Ergebnis und Steuer stehen in den schliessenden Buchungen, bei verkauften Optionen auch die Steuer
-                    // auf die Praemie im Verkauf zur Eroeffnung
+                    // Result and tax are in the closing bookings, for sold options also the tax
+                    // on the premium in the sale to open
                     a.realisiert += VerkaufTagKurs.realisiert(t)
                     a.steuern += t.tax * k
-                    // Stueck ins Depot (Kauf, Rueckkauf, Ausgleich einer verkauften Option) sind Zufluesse, Stueck heraus Abfluesse
+                    // Shares into the portfolio (purchase, buyback, settlement of a sold option) are inflows, shares out are outflows
                     if (t.bestandsDelta > 0) { a.zu[tag] = (a.zu[tag] ?: 0.0) + wert + t.tax; a.handelNetto += wert * k }
                     else {
                         a.handelNetto -= wert * k
@@ -148,7 +148,7 @@ object Wertpapierbilanz {
             }
         }
 
-        // Werte je Tag aus der Zerlegung; der Tag vor dem Zeitraum liefert den Anfangswert
+        // Values per day from the decomposition; the day before the period provides the start value
         val erster = tage.indexOfFirst { it.beginn >= vonTag }
         val letzter = tage.indexOfLast { it.beginn <= bisTag }
         val vorTag = tage.getOrNull(if (erster < 0) tage.size - 1 else erster - 1)
@@ -171,7 +171,7 @@ object Wertpapierbilanz {
             val summe = kursgewinn + dividenden - gebuehren - steuern
             if (anfang == 0.0 && schluss == 0.0 && a?.beruehrt != true && abs(summe) < 0.005) continue
 
-            // Zeitgewichtet: Zufluesse zaehlen am Anfang, Abfluesse am Ende eines Tages
+            // Time-weighted: inflows count at the start, outflows at the end of a day
             var index = 1.0
             var gehalten = false
             var vorher = anfang

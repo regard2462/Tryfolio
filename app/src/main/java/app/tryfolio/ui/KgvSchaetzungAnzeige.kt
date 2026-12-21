@@ -6,12 +6,12 @@ import app.tryfolio.engine.KgvSchaetzung
 import app.tryfolio.i18n.RueckfallTexte
 import app.tryfolio.market.MarketApi
 
-// Geschaetztes erwartetes KGV auf der Wertpapierseite (Rechnung in engine/KgvSchaetzung.kt): steht nur da, wo Yahoo kein
-// erwartetes KGV nennt, mit dem Zusatz "geschaetzt" im Wert und dem Rechenweg hinter dem Antippen der Zeile.
+// Estimated forward P/E on the security page (calculation in engine/KgvSchaetzung.kt): shown only where Yahoo gives no
+// forward P/E, with the suffix "geschaetzt" (estimated) in the value and the calculation behind tapping the row.
 internal object KgvSchaetzungAnzeige {
 
-    // Schaetzung zu Profil und Kurs; null, wenn Yahoo ein erwartetes KGV nennt (auch ein negatives: Verlust), der Kurs fehlt, Kurs
-    // und Gewinn in verschiedenen Waehrungen stehen oder die Zahlen nicht reichen
+    // Estimate for profile and price; null if Yahoo gives a forward P/E (also a negative one: loss), the price is missing, price
+    // and earnings are in different currencies or the figures are not enough
     fun fuer(p: MarketApi.Profile?, q: Quote?): KgvSchaetzung.Ergebnis? {
         if (p == null || q == null || p.forwardPe != 0.0) return null
         val kurs = q.nativePrice.takeIf { it > 0.0 } ?: return null
@@ -27,12 +27,12 @@ internal object KgvSchaetzungAnzeige {
         )
     }
 
-    // Wert in der Zeile: "22,3× (geschaetzt)"
+    // Value in the row: "22,3× (geschaetzt)"
     fun wert(e: KgvSchaetzung.Ergebnis): String = "${Fmt.num(e.kgv, 1)}×"
 
     private fun wachstum(v: Double): String = (if (v > 0.0) "+" else "") + Fmt.pct(v, 1)
 
-    // Rechenweg als Text mit Stichpunkten: Kopf, die Schritte des gewaehlten Wegs, bei einem gegriffenen Deckel ein Satz dazu
+    // Calculation as text with bullet points: header, the steps of the chosen path, if a cap was applied a sentence about it
     fun rechenweg(e: KgvSchaetzung.Ergebnis, waehrung: String): String {
         val symbol = Derivatives.currencySymbol(waehrung)
         fun geld(v: Double) = Fmt.price(v, symbol)

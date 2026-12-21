@@ -9,12 +9,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-// Cybersicherheit und Entwickler-Nutzung:
-// 1. CISA Known Exploited Vulnerabilities (US-Regierung, gemeinfrei, ohne Schluessel): aktiv ausgenutzte Luecken je Hersteller.
-// 2. NIST NVD CVE API 2.0 (gemeinfrei, ohne Schluessel moeglich, mit wenigen Abrufen je Minute): Zahl der CVE je Stichwort.
-// 3. npm-Downloads (api.npmjs.org) und PyPI Stats (pypistats.org): Downloads der letzten 30 Tage je Paket, ein Mass fuer die
-//    Verbreitung eines Entwicklerprodukts (MongoDB, Snowflake, Elastic und andere).
-// 4. PeeringDB: Zahl der gemeldeten Rechenzentren (Facilities) je Land.
+// Cybersecurity and developer usage:
+// 1. CISA Known Exploited Vulnerabilities (US government, public domain, without a key): actively exploited vulnerabilities per vendor.
+// 2. NIST NVD CVE API 2.0 (public domain, possible without a key, with few fetches per minute): number of CVEs per keyword.
+// 3. npm downloads (api.npmjs.org) and PyPI Stats (pypistats.org): downloads of the last 30 days per package, a measure of the
+//    adoption of a developer product (MongoDB, Snowflake, Elastic and others).
+// 4. PeeringDB: number of reported data centres (facilities) per country.
 object TechSicherheitApi {
 
     const val KEV_QUELLE = "CISA Known Exploited Vulnerabilities Catalog"
@@ -36,8 +36,8 @@ object TechSicherheitApi {
 
     data class Downloads(val oekosystem: String, val paket: String, val letzte30Tage: Long)
 
-    // Hersteller und Produkt der CISA stehen frei geschrieben („Hewlett Packard Enterprise (HPE)“); gesucht wird ohne
-    // Gross- und Kleinschreibung als Teilwort, der Suchtext muss mindestens drei Zeichen haben (sonst trifft „co“ alles).
+    // Vendor and product in CISA are written freely („Hewlett Packard Enterprise (HPE)“); the search is case-insensitive
+    // as a substring, the search text must have at least three characters (otherwise „co“ matches everything).
     fun filterKev(text: String, suche: String): List<Luecke> = runCatching {
         val s = suche.trim().lowercase()
         if (s.length < 3) return emptyList()
@@ -53,7 +53,7 @@ object TechSicherheitApi {
         }.sortedWith(compareByDescending<Luecke> { it.aufgenommen }.thenBy { it.cve })
     }.getOrDefault(emptyList())
 
-    // Gesamtzahl der Eintraege des Katalogs (Feld count, sonst die Laenge der Liste).
+    // Total number of entries in the catalogue (field count, otherwise the length of the list).
     fun anzahlKev(text: String): Int? = runCatching {
         val o = json.parseToJsonElement(text).jsonObject
         o["count"]?.jsonPrimitive?.intOrNull ?: (o["vulnerabilities"] as? JsonArray)?.size
@@ -77,14 +77,14 @@ object TechSicherheitApi {
         Downloads("PyPI", o["package"]?.jsonPrimitive?.contentOrNull.orEmpty(), d)
     }.getOrNull()
 
-    // PeeringDB: {"data":[{"id":58,...}, ...],"meta":{}}; die Zahl der Eintraege ist die Zahl der Rechenzentren. Ohne
-    // limit liefert PeeringDB alle; die App fragt nur das Feld id.
+    // PeeringDB: {"data":[{"id":58,...}, ...],"meta":{}}; the number of entries is the number of data centres. Without
+    // limit PeeringDB returns all of them; the app asks only for the field id.
     fun parsePeeringAnzahl(text: String): Int? = runCatching {
         (json.parseToJsonElement(text).jsonObject["data"] as? JsonArray)?.size
     }.getOrNull()
 
-    // Paketnamen: npm erlaubt Bereiche („@aws-sdk/client-s3“); alles andere als Buchstaben, Ziffern und . _ - @ / wird abgelehnt,
-    // damit kein Pfad aus der Eingabe in die Adresse gelangt.
+    // Package names: npm allows scopes („@aws-sdk/client-s3“); anything other than letters, digits and . _ - @ / is rejected,
+    // so that no path from the input gets into the address.
     private val PAKET = Regex("^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$")
     fun paketGueltig(name: String): Boolean = name.length in 1..214 && PAKET.matches(name.trim().lowercase())
 
@@ -106,7 +106,7 @@ object TechSicherheitApi {
 
     private suspend fun holen(url: String, max: Int): String? = runCatching { api.anfrage(url, kopf, max = max).takeIf { it.ok }?.text }.getOrNull()
 
-    // Der Katalog hat rund 1.800 Eintraege (rund 1,3 MB); er wird sechs Stunden lang im Speicher gehalten.
+    // The catalogue has around 1,800 entries (around 1.3 MB); it is kept in memory for six hours.
     suspend fun kevFuer(suche: String): List<Luecke> {
         val jetzt = System.currentTimeMillis()
         val text = kevCache?.takeIf { jetzt - it.zeit < KEV_CACHE_MS }?.wert

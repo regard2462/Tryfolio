@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 import app.tryfolio.engine.SeitenFehler
 import app.tryfolio.i18n.S
 
-// Kurze Zeile zum Fehler der Seite: Status ab 400 oder 0 fuer einen Ladefehler.
+// Short line on the page's error: status 400 and up, or 0 for a load error.
 internal fun seitenFehlerZeile(status: Int): String = when (SeitenFehler.art(status)) {
     SeitenFehler.Art.WEG -> S.newsSeiteWeg(status)
     SeitenFehler.Art.ZU_OFT -> S.newsSeiteZuOft(status)
@@ -28,7 +28,7 @@ internal fun seitenFehlerZeile(status: Int): String = when (SeitenFehler.art(sta
     SeitenFehler.Art.ABGELEHNT -> S.newsSeiteAbgelehnt(status)
 }
 
-// Die Zeilen zum Fehler, ohne Knopf.
+// The lines on the error, without button.
 @Composable
 internal fun SeitenFehlerZeilen(status: Int) {
     Column {
@@ -39,7 +39,7 @@ internal fun SeitenFehlerZeilen(status: Int) {
     }
 }
 
-// Ruhiger Zustand an der Stelle einer abgewiesenen Seite: Zeilen, Anriss der Meldung (falls vorhanden) und Hauptknopf.
+// Calm state in place of a rejected page: lines, teaser of the news item (if present) and main button.
 @Composable
 internal fun SeiteAbgewiesen(status: Int, anriss: String, onBrowser: (() -> Unit)?, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 20.dp, vertical = 16.dp)) {

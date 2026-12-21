@@ -10,7 +10,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// [0.77] Seltene Insiderkaeufe: jeder juengere Kauf gegen die Kaeufe derselben Firma in den vorhandenen Daten.
+// [0.77] Rare insider purchases: each recent purchase against the purchases of the same company in the available data.
 class Fassung077SeltenTest {
 
     private val beginn = "2025-04-01"
@@ -19,7 +19,7 @@ class Fassung077SeltenTest {
     private fun kauf(k: String, person: String, tag: String, wert: Double) =
         SecInsider.Geschaeft(a = "$k-$person-$tag", k = k, e = "$k Inc.", p = person, kauf = true, d = tag, f = tag, wert = wert)
 
-    // Auszug aus einem gespeicherten Stand, gekuerzt
+    // Excerpt from a stored state, shortened
     private val auszug = """{"stand":"2026-09-30","geschaefte":[
         {"a":"0001628280-26-064003","k":"AFCG","e":"Advanced Flower Capital Inc.","c":"1822523","p":"Tannenbaum Leonard M","r":"A","kauf":true,"d":"2026-09-30","f":"2026-09-30","n":95397.0,"wert":344047.49,"nach":7109614.0,"preis":3.6065},
         {"a":"0001493152-26-045053","k":"ANIX","e":"Anixa Biosciences Inc","c":"715446","p":"Catelani Michael","r":"S","t":"President, COO, & CFO","kauf":true,"d":"2026-09-30","f":"2026-09-30","n":5500.0,"wert":15620.0,"nach":50000.0,"preis":2.84}]}"""
@@ -40,9 +40,9 @@ class Fassung077SeltenTest {
 
     @Test(timeout = 20_000)
     fun ersterKaufBrauchtFruehereMeldungenDerFirma() {
-        // ohne jede fruehere Meldung fehlt nur die Abdeckung
+        // without any earlier filing only the coverage is missing
         assertTrue(InsiderSeltenheit.fuerFirma(listOf(kauf("NEU", "A", "2026-09-20", 900_000.0)), ende, beginn).isEmpty())
-        // mit einem frueheren Verkauf gilt der Beginn der Daten, die Luecke zaehlt ab dort
+        // with an earlier sale the start of the data applies, the gap counts from there
         val g = InsiderSeltenheit.fuerFirma(listOf(verkauf("NEU", "B", "2025-08-01"), kauf("NEU", "A", "2026-09-20", 900_000.0)), ende, beginn).single()
         assertTrue(g.seitBeginn)
         assertEquals(LocalDate.parse("2026-09-20").toEpochDay() - LocalDate.parse(beginn).toEpochDay(), g.luecke.toLong())
@@ -57,7 +57,7 @@ class Fassung077SeltenTest {
         val g = InsiderSeltenheit.fuerFirma(l, ende, beginn).single { it.art == Art.GROESSTER }
         assertEquals(1_300_000.0, g.betrag, 0.0)
         assertEquals(3.25, g.faktor, 1e-9)
-        // nur das Doppelte reicht nicht
+        // only twice as much is not enough
         val zwei = l.dropLast(1) + kauf("GRO", "D", "2026-09-10", 800_000.0)
         assertTrue(InsiderSeltenheit.fuerFirma(zwei, ende, beginn).none { it.art == Art.GROESSTER })
     }
@@ -72,9 +72,9 @@ class Fassung077SeltenTest {
         assertEquals(3, w.zahl)
         assertTrue(w.seitBeginn)
         assertEquals("2026-09-28", w.tag)
-        // zwei Kaeufer reichen nicht
+        // two buyers are not enough
         assertTrue(InsiderSeltenheit.fuerFirma(l.dropLast(1), ende, beginn).none { it.art == Art.WOCHE })
-        // gleiche Zahl schon im Februar: weniger als 365 Tage Abstand, keine Aussage
+        // same number already in February: less than 365 days apart, no statement
         val mit = l + listOf(kauf("WOC", "F", "2026-02-02", 400_000.0), kauf("WOC", "G", "2026-02-03", 400_000.0), kauf("WOC", "H", "2026-02-04", 400_000.0))
         assertTrue(InsiderSeltenheit.fuerFirma(mit, ende, beginn).none { it.art == Art.WOCHE })
     }
@@ -103,7 +103,7 @@ class Fassung077SeltenTest {
 
     @Test(timeout = 20_000)
     fun fondsSindKeineFirmen() {
-        // echte Namen aus dem Bestand
+        // real names from the holdings
         val fonds = listOf(
             "BPRE" to "Bluerock Private Real Estate Fund", "PMPEX" to "Primark Meketa Private Equity Investments Fund",
             "TPYTX" to "TCW Private Asset Income Fund", "GDV" to "Gabelli Dividend & Income Trust", "BFZ" to "Blackrock California Municipal Income Trust",
@@ -117,7 +117,7 @@ class Fassung077SeltenTest {
             "GME" to "GameStop Corp.", "PINE" to "Alpine Income Property Trust, Inc.", "PBT" to "Permian Basin Royalty Trust", "AAPL" to "Apple Inc.",
         )
         for ((k, n) in firmen) assertFalse("$k $n", InsiderSeltenheit.istFonds(k, n))
-        // ein Fondskauf erzeugt keine Aussage
+        // a fund purchase produces no statement
         val f = SecInsider.Geschaeft(a = "f", k = "BPRE", e = "Bluerock Private Real Estate Fund", p = "A", kauf = true, d = "2026-09-20", f = "2026-09-20", wert = 9_000_000.0)
         assertTrue(InsiderSeltenheit.fuerFirma(listOf(f, verkauf("BPRE", "B", "2025-06-01")), ende, beginn).isEmpty())
     }

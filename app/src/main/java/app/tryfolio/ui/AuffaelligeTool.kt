@@ -30,9 +30,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Symbols
 import kotlinx.coroutines.delay
 
-// Auffaellige Kontrakte je Wert aus Depot und Watchlist (0.78): Tagesvolumen im Verhaeltnis zu den offenen Kontrakten,
-// mit Mindestvolumen und Art waehlbar. Die Ketten kommen aus demselben Zwischenspeicher wie bei den Stillhaltern und
-// werden nacheinander mit Pause abgerufen.
+// Unusual contracts per security from portfolio and watchlist (0.78): daily volume in relation to the open contracts,
+// with selectable minimum volume and type. The chains come from the same cache as for the option writers and
+// are fetched one after the other with pauses.
 @Composable
 internal fun AuffaelligeTool(state: AppState, onOpen: (String) -> Unit) {
     val konto by state.account.collectAsState()
@@ -88,7 +88,7 @@ internal fun AuffaelligeTool(state: AppState, onOpen: (String) -> Unit) {
                 Optionszeile.name(s, Symbols.find(s)?.name, konto.positions.firstOrNull { it.symbol == s && !it.isDerivative }?.name, quotes[s]?.name),
                 preis(kurs),
             )
-            // Tagesvolumen der ganzen Kette: Calls gegen Puts
+            // Daily volume of the whole chain: calls against puts
             val summe = (w.callUmsatz + w.putUmsatz).coerceAtLeast(1L).toFloat()
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 6.dp).height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))) {
                 if (w.callUmsatz > 0) Box(Modifier.weight(w.callUmsatz / summe).height(6.dp).background(calls))

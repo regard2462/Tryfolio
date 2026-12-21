@@ -22,7 +22,7 @@ class KurzNameTest {
 
     @Test
     fun fassungenLaengsteZuerst() {
-        // Nur ganze Namen: Rechtsform und Fonds-Beiwerk fallen weg, kein Wort des Namens und kein Buchstabe
+        // Only whole names: legal form and fund extras are dropped, no word of the name and no letter
         assertEquals(listOf("Nebius Group N.V.", "Nebius Group", "Nebius"), namensKuerzungen("Nebius Group N.V."))
         assertEquals(listOf("Sprott Junior Copper Miners UCITS ETF", "Sprott Junior Copper Miners"), namensKuerzungen("Sprott Junior Copper Miners UCITS ETF"))
         assertEquals("Alphabet", namensKuerzungen("Alphabet Inc. Class A").last())

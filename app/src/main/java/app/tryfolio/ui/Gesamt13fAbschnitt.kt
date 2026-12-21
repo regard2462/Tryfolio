@@ -27,9 +27,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Gesamt13f
 import kotlin.math.abs
 
-// Abschnitt "Alle Fonds im Quartal" bei den Investoren (0.77): zugeklappt die Zahl der Melder und das Quartal, aufgeklappt
-// Meistgekauft und Meistverkauft aus den Meldungen aller 13F-Melder (Gesamt13f). Je Liste stehen fuenf Zeilen, der Rest
-// hinter "weitere". Jede Zeile ist ein Eintrag der LazyColumn.
+// Section "Alle Fonds im Quartal" (All funds in the quarter) for the investors (0.77): collapsed the number of filers and the quarter, expanded
+// Most bought and Most sold from the filings of all 13F filers (Gesamt13f). Each list has five lines, the rest
+// behind "weitere" (more). Each line is a LazyColumn item.
 internal class Gesamt13fZustand(
     val offen: Boolean, val kaufMehr: Boolean, val verkaufMehr: Boolean,
     val umschalten: () -> Unit, val kaufUmschalten: () -> Unit, val verkaufUmschalten: () -> Unit,
@@ -67,7 +67,7 @@ private fun LazyListScope.liste(
     widget: app.tryfolio.data.WidgetVorgabe.Vorgabe? = null,
 ) {
     if (werte.isEmpty()) return
-    // Ueberschrift der Liste, rechts die Beschriftung der Zahlenspalte
+    // Heading of the list, on the right the label of the number column
     item(key = "$id-titel", contentType = "kern-titel") {
         WidgetLangDruck(state, widget, Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -98,8 +98,8 @@ private fun LazyListScope.liste(
     }
 }
 
-// Name mit Kuerzel, darunter Wertfluss und Zahl der Halter, ein Balken im Verhaeltnis der Netto-Kaeufer zum groessten
-// Wert der Liste; rechts Dreieck und Zahl der Netto-Kaeufer bzw. -Verkaeufer.
+// Name with ticker, below it value flow and number of holders, a bar in the ratio of net buyers to the largest
+// value of the list; on the right triangle and number of net buyers or net sellers.
 @Composable
 private fun Gesamt13fZeile(state: AppState, w: Gesamt13f.Wert, groesste: Int, oeffnen: (String) -> Unit) {
     val signal = LocalSignal.current

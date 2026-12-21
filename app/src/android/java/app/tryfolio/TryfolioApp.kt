@@ -31,17 +31,17 @@ class TryfolioApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Plattform.init(this)
-        // Fehlerprotokoll und Absturzfang fuer den Fehlerbericht (lokal, nichts wird gesendet)
+        // Error log and crash catcher for the error report (local, nothing is sent)
         runCatching { app.tryfolio.plattform.fehlerprotokollInstallieren(this) }
-        // Parquet mit ZSTD (Import von Optionsketten)
+        // Parquet with ZSTD (import of option chains)
         runCatching { app.tryfolio.plattform.ParquetZstd.installieren() }
-        // Vor jedem Widget-Zeichnen: alte Stimmungs-Widgets ohne Wahl behalten die Aktien, neue zeigen die Gesamtstimmung
+        // Before every widget draw: old sentiment widgets without a selection keep the stocks, new ones show the overall sentiment
         runCatching { app.tryfolio.plattform.Widgets.barometerAltbestand(this) }
         container = AppContainer(this)
         runCatching { app.tryfolio.plattform.CopyPruefung.planen(this) }
         runCatching { app.tryfolio.plattform.NewsPruefung.planen(this) }
-        // Tagesrueckblick zur gewaehlten Uhrzeit: beim Start nur planen, wenn noch nichts geplant ist (ein laufender
-        // Auftrag startet die App selbst), bei jeder Aenderung neu planen
+        // Daily review at the chosen time: at startup only schedule if nothing is scheduled yet (a running
+        // job starts the app itself), reschedule on every change
         container.scope.launch {
             var erster = true
             container.settings.flow.map { it.tagesrueckblick to it.rueckblickMinute }.distinctUntilChanged().collect { (an, ab) ->
@@ -49,9 +49,9 @@ class TryfolioApp : Application() {
                 erster = false
             }
         }
-        // Kurse in der Mitteilungsleiste (0.88): die Oberflaeche blendet die Einstellung nur mit diesem Haken ein
+        // Prices in the notification bar (0.88): the UI shows the setting only with this hook
         app.tryfolio.engine.KursLeisteHaken.verfuegbar = true
-        // Alarme mit Aktionen und Kanal „zeitkritisch“ (0.88)
+        // Alerts with actions and the “time-critical” channel (0.88)
         app.tryfolio.engine.AlarmHaken.verfuegbar = true
         app.tryfolio.engine.AlarmHaken.kanalOeffnen = {
             runCatching {
@@ -70,7 +70,7 @@ class TryfolioApp : Application() {
                 if (!an) return@collectLatest
                 val s = container.settings.flow.first()
                 var erster = true
-                // Bei offener App aus den beobachteten Kursen, beim ersten Durchlauf ohne frische Kurse einmal per Abruf
+                // With the app open from the observed prices, on the first pass without fresh prices once by fetch
                 while (true) {
                     val live = runCatching { container.state.kursLeisteLive(s) }.getOrDefault(emptyList())
                     val werte = if (live.isNotEmpty() || !erster) live else runCatching { container.state.kursLeisteHolen(s) }.getOrDefault(emptyList())
@@ -80,19 +80,19 @@ class TryfolioApp : Application() {
                 }
             }
         }
-        // Einmal am Tag nach einer neuen Fassung suchen
+        // Look for a new version once a day
         runCatching { app.tryfolio.plattform.UpdatePruefung.planen(this) }
-        // Widgets im Hintergrund aktualisieren, solange welche auf dem Startbildschirm liegen
+        // Update widgets in the background as long as any are on the home screen
         runCatching { app.tryfolio.plattform.Widgets.planen(this) }
-        // Aktienfinder im Hintergrund vorladen
+        // Preload the stock finder in the background
         runCatching { app.tryfolio.plattform.FinderVorladen.planen(this) }
     }
 }
 
-// Name und Ort nicht aendern, sonst gehen bestehende Einstellungen verloren.
+// Do not change name and location, otherwise existing settings are lost.
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     "settings",
-    // Bei beschaedigter Datei gelten die Vorgaben, statt dass die App bei jedem Start abstuerzt.
+    // With a damaged file the defaults apply, instead of the app crashing on every start.
     corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { androidx.datastore.preferences.core.emptyPreferences() },
 )
 
@@ -100,7 +100,7 @@ class AppContainer(anwendung: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsStore(anwendung.dataStore)
 
-    // Sprache und Erscheinungsbild muessen vor dem ersten Bild feststehen, daher hier einmal blockierend lesen.
+    // Language and appearance must be fixed before the first frame, so read once here in a blocking way.
     val initialSettings = runCatching { runBlocking { settings.startEinstellungen() } }.getOrDefault(app.tryfolio.data.Settings())
 
     val store = Store(anwendung.filesDir, scope)

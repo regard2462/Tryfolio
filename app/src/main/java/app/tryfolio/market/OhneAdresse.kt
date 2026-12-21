@@ -4,15 +4,15 @@ import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import java.io.IOException
 
-// Datenabrufe senden nie eine E-Mail-Adresse, weder in der Adresse noch in einer Kopfzeile (seit 5.92).
-// Laeuft als letzter Schritt vor dem Senden; eine Anfrage mit Adresse wird verworfen statt gesendet.
-// Einzige Ausnahme: Abrufe bei der SEC (sec.gov) mit der Kontaktadresse, die der Nutzer unter Zugaenge selbst eintraegt.
+// Data fetches never send an e-mail address, neither in the address nor in a header (since 5.92).
+// Runs as the last step before sending; a request with an address is discarded instead of sent.
+// Only exception: fetches from the SEC (sec.gov) with the contact address that the user enters themselves under „Zugaenge“.
 object OhneAdresse {
     private val ADRESSE = Regex("[A-Za-z0-9._%+-]+(@|%40)[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}")
 
     fun enthaelt(text: String) = ADRESSE.containsMatchIn(text)
 
-    // Pfad und Abfrage der Adresse sowie alle Kopfzeilen ausser Cookies (die setzt der Server selbst); ein Nutzerteil zaehlt mit.
+    // Path and query of the address as well as all headers except cookies (the server sets those itself); a user part counts too.
     fun enthaelt(url: HttpUrl, kopf: Iterable<Pair<String, String>>): Boolean =
         enthaelt(url.encodedPath) || url.encodedQuery?.let { enthaelt(it) } == true ||
             url.encodedUsername.isNotEmpty() || kopf.any { (name, wert) -> !name.equals("Cookie", true) && enthaelt(wert) }

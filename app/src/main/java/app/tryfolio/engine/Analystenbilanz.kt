@@ -5,58 +5,58 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-// Trefferbilanz der Analystenhaeuser bei einer Aktie (5.92). Grundlage sind die Hoch- und Abstufungen aus Yahoo
-// (upgradeDowngradeHistory) und die Tageskurse der Aktie und ihres Vergleichsindex. Gemessen wird, wie die Aktie
-// 3, 6 und 12 Monate nach einem Urteil gegen den Index lief: Eine Hochstufung trifft, wenn die Aktie besser lief als
-// der Index, eine Abstufung, wenn sie schlechter lief. So zaehlt die Marktphase nicht mit.
+// Track record of the analyst houses for a stock (5.92). The basis is the upgrades and downgrades from Yahoo
+// (upgradeDowngradeHistory) and the daily prices of the stock and its comparison index. It measures how the stock
+// performed against the index 3, 6 and 12 months after a rating: an upgrade is a hit if the stock did better than
+// the index, a downgrade if it did worse. This way the market phase does not count.
 //
-// Vorsichtsmassnahmen gegen Zufallstreffer:
-// - Kleine Stichproben: Die Trefferquote eines Hauses wird zur Mitte (50 %) gezogen, umso staerker, je weniger
-//   Urteile es gibt; eine eigene Quote erscheint erst ab MIN_URTEILE.
-// - Zeitverfall: Aeltere Urteile zaehlen in der Bilanz weniger (Halbwertszeit drei Jahre), in der aktuellen
-//   Einschaetzung deutlich weniger (Halbwertszeit sechs Monate); Urteile ueber ein Jahr alt gelten nicht mehr.
-// - Herdenverhalten: Stufen mehrere Haeuser binnen weniger Tage in dieselbe Richtung um, zaehlt das einzelne Urteil
-//   weniger, weil es meist auf dieselbe Nachricht folgt.
-// - Gewichte sind begrenzt (0,5 bis 1,5), damit kein einzelnes Haus die bereinigte Einschaetzung bestimmt.
-// Interessenkonflikte (etwa Bankgeschaefte mit der Firma) sind aus den Daten nicht erkennbar.
+// Precautions against chance hits:
+// - Small samples: the hit rate of a house is pulled towards the middle (50 %), the more strongly the fewer
+//   ratings there are; an own rate only appears from MIN_URTEILE.
+// - Time decay: older ratings count less in the track record (half-life three years), considerably less in the current
+//   assessment (half-life six months); ratings more than one year old no longer apply.
+// - Herd behavior: if several houses re-rate in the same direction within a few days, the single rating counts
+//   less, because it usually follows the same news.
+// - Weights are limited (0.5 to 1.5), so that no single house determines the adjusted assessment.
+// Conflicts of interest (such as banking business with the company) cannot be recognized from the data.
 object Analystenbilanz {
 
-    // Handelstage bis zur Messung: etwa 3, 6 und 12 Monate.
+    // Trading days until measurement: about 3, 6 and 12 months.
     val HORIZONTE = listOf(63, 126, 252)
 
-    // Ab so vielen bewerteten Urteilen zeigt ein Haus eine eigene Trefferquote.
+    // From this many evaluated ratings a house shows an own hit rate.
     const val MIN_URTEILE = 3
 
-    // Staerke der Schrumpfung: wie viele gedachte Urteile mit 50 % Treffern jedes Haus mitbringt.
+    // Strength of the shrinkage: how many imagined ratings with 50 % hits every house brings along.
     const val SCHRUMPFUNG = 4.0
 
     private const val TAG = 86_400_000L
     private const val JAHR = 365.25 * TAG
 
-    // Ein Urteil wie bei Yahoo: Haus, Zeitpunkt (ms), Einstufung nachher und vorher, Art (up, down, init, main, reit),
-    // Kursziel nachher und vorher (0 = keins).
+    // A rating as at Yahoo: house, time (ms), grade after and before, kind (up, down, init, main, reit),
+    // price target after and before (0 = none).
     data class Urteil(
         val haus: String, val zeit: Long, val nach: String, val von: String, val aktion: String,
         val ziel: Double = 0.0, val zielVorher: Double = 0.0,
     )
 
-    // Verteilung der Empfehlungen in einem Monat (periode „0m“ = aktueller Monat, „-3m“ = vor drei Monaten).
+    // Distribution of the recommendations in a month (periode „0m“ = current month, „-3m“ = three months ago).
     data class Verteilung(val periode: String, val starkKaufen: Int, val kaufen: Int, val halten: Int, val verkaufen: Int, val starkVerkaufen: Int) {
         val summe: Int get() = starkKaufen + kaufen + halten + verkaufen + starkVerkaufen
 
-        // Mittel auf der Skala -2 (stark verkaufen) bis +2 (stark kaufen); null ohne Stimmen.
+        // Average on the scale -2 (strong sell) to +2 (strong buy); null without votes.
         val mittel: Double? get() = if (summe == 0) null
             else (2.0 * starkKaufen + kaufen - verkaufen - 2.0 * starkVerkaufen) / summe
     }
 
-    // Einstufung als Zahl von -2 (stark verkaufen) bis +2 (stark kaufen); null, wenn unbekannt.
+    // Grade as a number from -2 (strong sell) to +2 (strong buy); null if unknown.
     fun stufe(einstufung: String): Int? {
         val e = einstufung.trim().lowercase().replace('_', ' ').replace('-', ' ')
         if (e.isBlank()) return null
         return when {
             e in setOf("strong buy", "top pick", "conviction buy", "strong outperform") -> 2
             e in setOf("strong sell") -> -2
-            // Sell zaehlt wie Buy einfach (Haeuser mit drei Stufen), nur Strong Sell doppelt
+            // Sell counts single like Buy (houses with three levels), only Strong Sell double
             e in setOf("sell") || e.contains("underperform") || e.contains("underweight") || e in setOf("reduce", "moderate sell", "negative", "cautious", "trim") -> -1
             e.contains("outperform") || e.contains("overweight") || e.contains("buy") ||
                 e in setOf("accumulate", "add", "positive", "long term buy", "speculative buy") -> 1
@@ -66,11 +66,11 @@ object Analystenbilanz {
         }
     }
 
-    // Mittel (-2 bis +2) als Stufe gerundet.
+    // Average (-2 to +2) rounded to a level.
     fun stufeAus(mittel: Double): Int = mittel.roundToInt().coerceIn(-2, 2)
 
-    // Richtung eines Urteils: +1 fuer eine Hochstufung oder eine Erstbewertung mit Kaufen, -1 fuer eine Abstufung oder
-    // eine Erstbewertung mit Verkaufen, null fuer Bestaetigungen und neutrale Erstbewertungen.
+    // Direction of a rating: +1 for an upgrade or an initiation with buy, -1 for a downgrade or
+    // an initiation with sell, null for reaffirmations and neutral initiations.
     fun richtung(u: Urteil): Int? {
         val nach = stufe(u.nach)
         val von = stufe(u.von)
@@ -84,7 +84,7 @@ object Analystenbilanz {
 
     private fun tag(t: Long): Long = Math.floorDiv(t, TAG)
 
-    // Index der ersten Kerze am Tag von t oder danach; -1, wenn keine folgt.
+    // Index of the first candle on the day of t or after; -1 if none follows.
     private fun abTag(kurse: List<Candle>, t: Long): Int {
         val d = tag(t)
         var lo = 0
@@ -96,7 +96,7 @@ object Analystenbilanz {
         return if (lo < kurse.size) lo else -1
     }
 
-    // Index der letzten Kerze am Tag von t oder davor; -1, wenn keine vorher liegt.
+    // Index of the last candle on the day of t or before; -1 if none precedes.
     private fun bisTag(kurse: List<Candle>, t: Long): Int {
         val d = tag(t)
         var lo = 0
@@ -108,9 +108,9 @@ object Analystenbilanz {
         return lo - 1
     }
 
-    // Rendite der Aktie gegen den Index (Anteil, 0,05 = 5 % besser) von Schluss am Urteilstag bis tage Handelstage
-    // spaeter. Der Schlusskurs des Urteilstags enthaelt die erste Reaktion, die zaehlt also nicht als Treffer.
-    // Ohne Index die einfache Rendite. null, wenn die Zeit noch nicht verstrichen ist.
+    // Return of the stock against the index (share, 0.05 = 5 % better) from the close on the rating day to tage trading days
+    // later. The closing price of the rating day contains the first reaction, so that does not count as a hit.
+    // Without an index the plain return. null if the time has not yet passed.
     fun mehrRendite(kurse: List<Candle>, index: List<Candle>?, zeit: Long, tage: Int): Double? {
         val i = abTag(kurse, zeit)
         if (i < 0) return null
@@ -130,17 +130,17 @@ object Analystenbilanz {
         return r / (y / x) - 1.0
     }
 
-    // Ein bewertetes Urteil: Richtung, Rendite gegen den Index je Horizont (null = noch offen) und ob es in einer Herde
-    // entstand.
+    // An evaluated rating: direction, return against the index per horizon (null = still open) and whether it arose
+    // in a herd.
     data class Bewertet(val urteil: Urteil, val richtung: Int, val mehr: List<Double?>, val herde: Boolean) {
-        // Treffer je Horizont: true, false oder null (offen).
+        // Hit per horizon: true, false or null (open).
         val treffer: List<Boolean?> get() = mehr.map { m -> m?.let { it * richtung > 0 } }
 
-        // Anteil der Treffer ueber die verstrichenen Horizonte; null, wenn keiner verstrichen ist.
+        // Share of hits over the elapsed horizons; null if none has elapsed.
         val anteil: Double? get() = treffer.filterNotNull().takeIf { it.isNotEmpty() }?.let { l -> l.count { it }.toDouble() / l.size }
     }
 
-    // Herde: binnen HERDE_TAGE haben mindestens zwei andere Haeuser in dieselbe Richtung umgestuft.
+    // Herd: within HERDE_TAGE at least two other houses re-rated in the same direction.
     const val HERDE_TAGE = 3
 
     fun herde(u: Urteil, richtung: Int, alle: List<Pair<Urteil, Int>>): Boolean =
@@ -153,54 +153,54 @@ object Analystenbilanz {
         }
     }
 
-    // Bilanz und aktuelle Haltung eines Hauses.
+    // Track record and current stance of a house.
     data class Haus(
         val name: String,
-        // Juengstes Urteil des Hauses
+        // Most recent rating of the house
         val letztes: Urteil,
-        // Aktuelle Stufe (-2 bis +2), null, wenn das letzte Urteil aelter als ein Jahr oder unbekannt ist
+        // Current level (-2 to +2), null if the last rating is older than one year or unknown
         val stufe: Int?,
-        // Kursziel aus dem letzten Jahr, 0 = keins
+        // Price target from the last year, 0 = none
         val ziel: Double,
         val zielZeit: Long,
-        // Treffer und bewertete Urteile je Horizont
+        // Hits and evaluated ratings per horizon
         val treffer: List<Pair<Int, Int>>,
-        // Zahl der bewerteten Urteile (mindestens ein Horizont verstrichen)
+        // Number of evaluated ratings (at least one horizon elapsed)
         val bewertet: Int,
-        // Rohe Trefferquote (Anteil der Treffer ueber alle verstrichenen Horizonte), null unter MIN_URTEILE
+        // Raw hit rate (share of hits over all elapsed horizons), null below MIN_URTEILE
         val quote: Double?,
-        // Zur Mitte gezogene Trefferquote
+        // Hit rate pulled towards the middle
         val geschrumpft: Double,
-        // Gewicht in der bereinigten Einschaetzung (0,5 bis 1,5)
+        // Weight in the adjusted assessment (0.5 to 1.5)
         val gewicht: Double,
-        // Einstufung und Kursziel passen nicht zusammen (Kaufen mit Ziel unter dem Kurs oder umgekehrt)
+        // Grade and price target do not fit together (buy with a target below the price or the other way round)
         val widerspruch: Boolean,
     )
 
     data class Ergebnis(
-        // Haeuser mit aktueller Haltung zuerst (nach Gewicht), danach die uebrigen
+        // Houses with a current stance first (by weight), then the rest
         val haeuser: List<Haus>,
-        // Mittel der aktuellen Haltungen (-2 bis +2), ungewichtet und nach Trefferquote und Alter gewichtet
+        // Average of the current stances (-2 to +2), unweighted and weighted by hit rate and age
         val roh: Double?,
         val bereinigt: Double?,
-        // Mittleres Kursziel ungewichtet und gewichtet
+        // Average price target unweighted and weighted
         val zielRoh: Double?,
         val zielBereinigt: Double?,
-        // Treffer und bewertete Urteile aller Haeuser je Horizont
+        // Hits and evaluated ratings of all houses per horizon
         val gesamt: List<Pair<Int, Int>>,
-        // Haeuser mit aktueller Haltung
+        // Houses with a current stance
         val aktive: Int,
-        // Anteil der bewerteten Urteile, die in einer Herde entstanden
+        // Share of the evaluated ratings that arose in a herd
         val herdenAnteil: Double,
-        // Gemessen gegen einen Index (sonst einfache Rendite)
+        // Measured against an index (otherwise plain return)
         val mitIndex: Boolean,
-        // Haeuser mit Kursziel, aus denen zielRoh und zielBereinigt entstehen
+        // Houses with a price target from which zielRoh and zielBereinigt are formed
         val zielZahl: Int = 0,
     ) {
-        // Laengster Horizont mit bewerteten Urteilen (Index in HORIZONTE), -1 ohne.
+        // Longest horizon with evaluated ratings (index in HORIZONTE), -1 without.
         val horizont: Int get() = gesamt.indices.lastOrNull { gesamt[it].second > 0 } ?: -1
 
-        // Die Bilanz traegt kaum: zu wenige Urteile oder Trefferquote nahe am Zufall (laengster Horizont).
+        // The track record hardly holds: too few ratings or hit rate close to chance (longest horizon).
         val wenigAussagekraft: Boolean get() {
             val (t, n) = gesamt.getOrNull(horizont) ?: return true
             if (n < 10) return true
@@ -209,7 +209,7 @@ object Analystenbilanz {
         }
     }
 
-    // Wertet alle Urteile aus. kurs: aktueller Kurs in der Waehrung der Kursziele (fuer Widersprueche), jetzt in ms.
+    // Evaluates all ratings. kurs: current price in the currency of the price targets (for contradictions), jetzt in ms.
     fun auswerten(urteile: List<Urteil>, kurse: List<Candle>, index: List<Candle>?, kurs: Double, jetzt: Long): Ergebnis {
         val bewertet = bewerten(urteile, kurse, index)
         val nachHaus = urteile.groupBy { it.haus.trim() }
@@ -224,7 +224,7 @@ object Analystenbilanz {
                 val l = eigene.mapNotNull { it.treffer[h] }
                 l.count { it } to l.size
             }
-            // Gewichtete Bilanz: aeltere Urteile und Herdenurteile zaehlen weniger
+            // Weighted track record: older ratings and herd ratings count less
             var summe = 0.0
             var gewichte = 0.0
             var anzahl = 0
@@ -246,7 +246,7 @@ object Analystenbilanz {
                 name, letztes, stufe, zielUrteil?.ziel ?: 0.0, zielUrteil?.zeit ?: 0L, treffer, anzahl, roh, geschrumpft, gewicht, widerspruch,
             )
         }
-        // Aktuelle Haltung: gewichtet nach Trefferquote, Alter und Herde
+        // Current stance: weighted by hit rate, age and herd
         val herdenHaeuser = bewertet.filter { it.herde }.map { it.urteil }.toSet()
         var rohSumme = 0.0
         var rohZahl = 0

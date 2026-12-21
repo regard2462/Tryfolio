@@ -9,16 +9,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
-// Transkripte eigener Telefonkonferenzen als TXT, Markdown oder PDF. Der Text wird wie das SEC-Protokoll in Sprecher
-// und Absaetze gegliedert (Transkripte.absaetze) und erscheint im Quartalsblatt neben dem Protokoll der SEC. Der Erklaer-Assistent
-// bekommt einen Auszug als Kontext (Erklaerer.kontextTranskript).
+// Transcripts of own conference calls as TXT, Markdown or PDF. The text is split into speakers
+// and paragraphs like the SEC filing (Transkripte.absaetze) and appears in the quarter sheet next to the SEC filing. The explainer assistant
+// gets an excerpt as context (Erklaerer.kontextTranskript).
 object ImportTranskript {
     const val QUELLE = "eigen"
     const val MAX_TEXT = 400_000
 
     class Dokument(val symbol: String, val datum: String, val titel: String, val text: String)
 
-    // Klartext aus der Datei: PDF ueber ImportPdf (mit Rueckfall auf den einfachen Leser), Markdown ohne Auszeichnung, sonst Text
+    // Plain text from the file: PDF via ImportPdf (with fallback to the simple reader), Markdown without markup, otherwise text
     fun textAus(name: String, daten: ByteArray): String {
         val ende = name.substringAfterLast('.', "").lowercase()
         val pdf = ende == "pdf" || (daten.size > 5 && String(daten, 0, 5, Charsets.ISO_8859_1) == "%PDF-")
@@ -29,20 +29,20 @@ object ImportTranskript {
         return md.lines().joinToString("\n") { it.trimEnd() }.replace(Regex("\n{3,}"), "\n\n").trim().take(MAX_TEXT)
     }
 
-    // Markdown ohne Zeichen der Auszeichnung: Ueberschriften, Hervorhebung, Links, Zitate, Listenpunkte, Codezaeune
+    // Markdown without markup characters: headings, emphasis, links, quotes, list bullets, code fences
     internal fun markdownOhne(s: String): String = s.lines().filterNot { it.trim().startsWith("```") }.joinToString("\n") { z ->
         var t = z.replace(Regex("^\\s{0,3}#{1,6}\\s*"), "").replace(Regex("^\\s*>\\s?"), "").replace(Regex("^\\s*[-*+]\\s+"), "")
         t = t.replace(Regex("!?\\[([^\\]]*)]\\([^)]*\\)"), "$1").replace(Regex("(\\*\\*|__)(.+?)\\1"), "$2").replace(Regex("(?<![\\w*])[*_]([^*_\\n]+)[*_](?![\\w*])"), "$1").replace("`", "")
         if (Regex("^\\s*([-*_]\\s*){3,}$").matches(t)) "" else t
     }
 
-    // Kuerzel aus dem Dateinamen: AAPL_2026-Q3.txt oder aapl-call-20261120.pdf wird AAPL
+    // Symbol from the file name: AAPL_2026-Q3.txt or aapl-call-20261120.pdf becomes AAPL
     fun symbolAusName(name: String): String {
         val s = ImportKern.kuerzelAusName(name, ersatz = false)
         return if (s.isNotEmpty() && s.any { it.isLetter() }) s else ""
     }
 
-    // Datum aus Dateiname, sonst aus dem Kopf des Textes ("November 20, 2026", "2026-11-20", "20.11.2026"); JJJJ-MM-TT oder leer
+    // Date from file name, otherwise from the head of the text ("November 20, 2026", "2026-11-20", "20.11.2026"); JJJJ-MM-TT or empty
     fun datumFinden(name: String, text: String): String {
         val n = ImportFormate.dateiname(name)
         Regex("""(20\d{2})[-_.]?([01]\d)[-_.]?([0-3]\d)""").find(n)?.let { m ->
@@ -61,11 +61,11 @@ object ImportTranskript {
         return ""
     }
 
-    // Zeilenumbrueche mitten im Absatz (PDF, hart umbrochene Textdateien) werden zu Leerzeichen, der Umbruch richtet sich nach dem Blatt
+    // Line breaks in the middle of a paragraph (PDF, hard-wrapped text files) become spaces, the wrapping follows the sheet
     fun protokoll(d: Dokument): Transkripte.Protokoll =
         Transkripte.Protokoll(d.datum, Transkripte.absaetze(d.text).map { Transkripte.Absatz(it.sprecher, it.rolle, it.text.replace('\n', ' '), it.teil) }, QUELLE)
 
-    // ------------------------------------------------------------ Speicherform
+    // ------------------------------------------------------------ Storage form
 
     fun kodieren(d: Dokument): String = buildJsonObject { put("symbol", d.symbol); put("datum", d.datum); put("titel", d.titel); put("text", d.text) }.toString()
 
@@ -77,7 +77,7 @@ object ImportTranskript {
 
     fun id(symbol: String, datum: String, titel: String) = "t-" + symbol + "-" + datum.ifBlank { ImportKern.norm(titel).take(30) }
 
-    // Eigene Transkripte eines Symbols (auch ohne Boersenendung), neueste zuerst
+    // Own transcripts of a symbol (also without exchange suffix), newest first
     fun fuer(symbol: String): List<Dokument> {
         val s = ImportKern.kennung(symbol)
         val basis = s.substringBefore('.')
@@ -87,7 +87,7 @@ object ImportTranskript {
             .sortedByDescending { it.datum }
     }
 
-    // ------------------------------------------------------------ Sitzung
+    // ------------------------------------------------------------ Session
 
     fun sitzung(dateiname: String, daten: ByteArray): ImportFormate.Sitzung? {
         val text = textAus(dateiname, daten)

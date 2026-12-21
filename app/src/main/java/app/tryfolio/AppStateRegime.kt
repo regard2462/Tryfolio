@@ -13,11 +13,11 @@ import kotlinx.coroutines.withContext
 import java.time.YearMonth
 import java.time.ZoneOffset
 
-// Makro-Regime (0.86) fuer die Zeile bei der Branchenphase. Regionen mit Wachstums- und Inflationsreihe: USA (Fruehindikator USA und
-// US-Verbraucherpreise) und Europa (Mittel der Fruehindikatoren von Deutschland, Frankreich, Italien und Spanien und
-// Verbraucherpreise des Euroraums). Fuer die uebrigen Regionen gibt es keine Inflationsreihe, dort steht keine Zeile.
-// Die Verbraucherpreise kommen aus den vorhandenen Abrufen der App (die US-Reihe ohne Speicherung). Der Fruehindikator mit
-// Geschichte kommt einmal am Tag vom selben Spiegel wie die Konjunkturphase; er bleibt nur im Speicher.
+// Macro regime (0.86) for the row at the sector phase. Regions with a growth and inflation series: USA (leading indicator USA and
+// US consumer prices) and Europe (mean of the leading indicators of Germany, France, Italy and Spain and
+// consumer prices of the euro area). For the other regions there is no inflation series, no row is shown there.
+// The consumer prices come from the existing fetches of the app (the US series without storage). The leading indicator with
+// history comes once a day from the same mirror as the economic cycle phase; it stays only in memory.
 object RegimeRegionen {
     class Region(val schluessel: String, val cli: List<String>)
 
@@ -28,7 +28,7 @@ private val regimeNetz by lazy { MarketApi() }
 private val regimeSperre = Mutex()
 private const val TAG_MS = 24 * 3_600_000L
 
-// Fruehindikator je Land mit ganzer Geschichte, einen Tag im Speicher
+// Leading indicator per country with its whole history, in memory for one day
 private object CliSpeicher {
     @Volatile var stand: Pair<Long, Map<String, Map<YearMonth, Double>>>? = null
 }
@@ -52,7 +52,7 @@ private suspend fun AppState.preisIndex(region: String): Map<YearMonth, Double> 
     return Makroregime.reihe(l.map { it.m to it.w })
 }
 
-// Lage je Region (Schluessel wie Branchenphase.Region.schluessel); Regionen ohne beide Reihen fehlen
+// Situation per region (keys like Branchenphase.Region.schluessel); regions without both series are missing
 suspend fun AppState.makroregimeLage(): Map<String, Makroregime.Lage> {
     val cli = cliGeschichte()
     if (cli.isEmpty()) return emptyMap()
@@ -65,7 +65,7 @@ suspend fun AppState.makroregimeLage(): Map<String, Makroregime.Lage> {
     return aus
 }
 
-// Zuordnung der Branchen der Region zum Regime: Kurse der Branchen-ETFs (zehn Jahre, Rueckfall fuenf) wie bei der Branchenphase
+// Assignment of the region's sectors to the regime: prices of the sector ETFs (ten years, fallback five) as for the sector phase
 suspend fun AppState.makroregimeBranchen(region: String, regime: Makroregime.Regime): Makroregime.Zuordnung? {
     val r = RegimeRegionen.ALLE.firstOrNull { it.schluessel == region } ?: return null
     val liste = Branchenphase.REGIONEN.firstOrNull { it.schluessel == region }?.liste ?: return null

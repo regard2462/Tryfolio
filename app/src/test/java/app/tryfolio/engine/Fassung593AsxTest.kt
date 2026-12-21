@@ -9,11 +9,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: Australien (ASX) nur ueber den PDF-Leser (asxLesen) und die Zuordnung importierter Meldungen; holen
-// liefert ohne Netzabruf eine leere Liste.
+// Version 5.93: Australia (ASX) only via the PDF reader (asxLesen) and the assignment of imported reports; holen
+// returns an empty list without network fetch.
 class Fassung593AsxTest {
 
-    // Netz-Fake: zaehlt jeden Aufruf und liefert nichts
+    // Network fake: counts every call and delivers nothing
     private object ZaehlNetz : InsiderQuellen.Netz {
         var aufrufe = 0
         override suspend fun text(url: String, kopf: Map<String, String>, json: String?): String? { aufrufe++; return null }

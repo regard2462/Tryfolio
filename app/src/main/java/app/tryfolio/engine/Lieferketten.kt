@@ -10,19 +10,19 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-// Kunden und Lieferanten laut 10-K [0.83]: Datei verflechtung/kunden_lieferanten.json (Erzeuger tools/verflechtungen/sampoq_bauen.py,
-// Datensatz SAMPOQ/supply-chain-10k, CC BY 4.0). Je Firma die juengste 10-K mit den Kunden und Lieferanten, die sie nennt, aus Sicht
-// der meldenden Firma: Kunde = die Firma verkauft an die Gegenseite, Lieferant = die Firma kauft von ihr. Die Kanten (Art Lieferung,
-// Guete C, Link auf die Einreichung bei EDGAR) laufen ueber denselben Weg wie die Grosskunden aus den XBRL-Angaben (NetzAuto.Zusatz).
-// Eine Firma zeigt, was sie selbst nennt, und was andere Firmen ueber sie nennen (Rueckwaerts). Nur der Ticker der Quelle macht die
-// Gegenseite zu einer Firma mit Wertpapierseite, nie der Name. Reine Rechnung, ohne Netz.
+// Customers and suppliers according to the 10-K [0.83]: file verflechtung/kunden_lieferanten.json (generator tools/verflechtungen/sampoq_bauen.py,
+// data set SAMPOQ/supply-chain-10k, CC BY 4.0). Per company the most recent 10-K with the customers and suppliers it names, from the view
+// of the reporting company: customer = the company sells to the counterparty, supplier = the company buys from it. The edges (type delivery,
+// quality C, link to the filing at EDGAR) go the same way as the major customers from the XBRL data (NetzAuto.Zusatz).
+// A company shows what it names itself and what other companies name about it (backwards). Only the ticker of the source makes the
+// counterparty a company with a security page, never the name. Pure calculation, without network.
 object Lieferketten {
     const val DATEI = "verflechtung/kunden_lieferanten.json"
     const val PRAEFIX = "10k:"
     const val NAME = "SAMPOQ, 10-K Supply-Chain Graph (CC BY 4.0)"
     const val ADRESSE = "https://huggingface.co/datasets/SAMPOQ/supply-chain-10k"
 
-    // Hoechstens so viele Verbindungen je Richtung (Kunden, Lieferanten) und je Sicht (eigene Nennung, Nennung durch andere)
+    // At most this many connections per direction (customers, suppliers) and per view (own mention, mention by others)
     const val MAX_JE_RICHTUNG = 150
 
     enum class Typ { KUNDE, LIEFERANT }
@@ -37,7 +37,7 @@ object Lieferketten {
             berichte.filter { it.ticker.isNotEmpty() }.groupBy { Netz.symbolSchluessel(it.ticker) }
         }
 
-        // Berichte, die einen Ticker als Gegenseite nennen, je Ticker mit der Beziehung
+        // Reports that name a ticker as counterparty, per ticker with the relationship
         val nachGegenTicker: Map<String, List<Pair<Bericht, Beziehung>>> by lazy {
             val m = LinkedHashMap<String, MutableList<Pair<Bericht, Beziehung>>>()
             for (b in berichte) for (r in b.beziehungen) if (r.ticker.isNotEmpty()) m.getOrPut(Netz.symbolSchluessel(r.ticker)) { ArrayList() }.add(b to r)
@@ -53,8 +53,8 @@ object Lieferketten {
 
     private fun JsonArray.text(i: Int): String? = (getOrNull(i) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    // Zeile: [cik, ticker, name, datum, adsh, [[typ, name, ticker?], ...]]. Fehlerhafte Zeilen und Beziehungen fallen weg; je CIK
-    // gilt die juengste Einreichung. null bei kaputtem JSON oder ohne eine brauchbare Beziehung.
+    // Row: [cik, ticker, name, date, adsh, [[type, name, ticker?], ...]]. Faulty rows and relationships are dropped; per CIK
+    // the most recent filing applies. null for broken JSON or without a single usable relationship.
     fun lesen(text: String): Daten? = runCatching {
         val o = json.parseToJsonElement(text) as? JsonObject ?: return null
         val je = LinkedHashMap<String, Bericht>()
@@ -80,37 +80,37 @@ object Lieferketten {
         Daten(o["stand"].let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(), je.values.toList())
     }.getOrNull()
 
-    // Mindestzahl gleicher Namen, ab der eine Liste mit denselben Firmen als Kunden und als Lieferanten gilt als Sammelliste
+    // Minimum number of identical names from which a list with the same companies as customers and as suppliers counts as a catch-all list
     private const val SAMMELLISTE_AB = 10
 
-    // Nennt ein Bericht zehn oder mehr Firmen und dieselben Firmen auf beiden Seiten (Kunden und Lieferanten), ist das keine
-    // Geschaeftsbeziehung, sondern eine Aufzaehlung grosser Namen (eine Beratungsfirma mit Apple, Ford, Walmart als Kunde und Lieferant).
-    // Solche Berichte fallen weg.
+    // If a report names ten or more companies and the same companies on both sides (customers and suppliers), that is not a
+    // business relationship but an enumeration of big names (a consulting firm with Apple, Ford, Walmart as customer and supplier).
+    // Such reports are dropped.
     internal fun sammelliste(liste: List<Beziehung>): Boolean {
         val kunden = liste.filter { it.typ == Typ.KUNDE }.map { it.name.trim().lowercase() }.toSet()
         val lieferanten = liste.filter { it.typ == Typ.LIEFERANT }.map { it.name.trim().lowercase() }.toSet()
         return kunden.size >= SAMMELLISTE_AB && kunden == lieferanten
     }
 
-    // Eingebaute oder geprueft nachgeladene Datei, einmal je Prozess gelesen
+    // Built-in or verified reloaded file, read once per process
     val eingebaut: Daten? by lazy { runCatching { lesen(app.tryfolio.market.Daten.text(DATEI)) }.getOrNull() }
 
-    // Link auf die Einreichung: Indexseite der Accession bei EDGAR (Formular, Dokumente), CIK der meldenden Firma ohne fuehrende Nullen.
-    // Das reine Verzeichnis der Accession liefert bei EDGAR fuer manche Einreichungen 404, die Indexseite immer (am 24.11.2026 gemessen).
+    // Link to the filing: index page of the accession at EDGAR (form, documents), CIK of the reporting company without leading zeros.
+    // The bare directory of the accession returns 404 at EDGAR for some filings, the index page always works (measured on 24.11.2026).
     fun adresse(cik: String, adsh: String): String =
         "https://www.sec.gov/Archives/edgar/data/${cik.trimStart('0')}/${adsh.replace("-", "")}/$adsh-index.htm"
 
     fun istZehnK(k: Netz.Kante): Boolean = k.id.startsWith(PRAEFIX)
 
-    // Beschriftung der Zeile aus Sicht von aus: die andere Firma ist Kunde, wenn die Kante von aus ausgeht (aus liefert), sonst Lieferant
+    // Label of the row from the view of aus: the other company is a customer if the edge goes out from aus (aus delivers), else supplier
     fun beschriftung(k: Netz.Kante, aus: String, deutsch: Boolean): String? =
         if (!istZehnK(k)) null else Verflechtung083Texte.text(deutsch, if (k.von == aus) "label.kunde" else "label.lieferant")
 
-    // Jahr der Einreichung (Stand der Kante ist der Tag der Einreichung)
+    // Year of the filing (the state of the edge is the day of the filing)
     fun jahr(k: Netz.Kante): String = k.stand.take(4)
 
-    // Namen, die keine bestimmte Firma bezeichnen ("Customer A", "Unnamed Supplier 1", "Suppliers in China"): ein Sammelknoten je meldender
-    // Firma, nie ein Knoten, den mehrere Firmen teilen
+    // Names that do not denote a specific company ("Customer A", "Unnamed Supplier 1", "Suppliers in China"): one collective node per reporting
+    // company, never a node shared by several companies
     private val ANONYM = Regex(
         "(?i)^(unnamed\\s+|major\\s+|largest\\s+|one\\s+|a\\s+|an\\s+)?(customers?|clients?|suppliers?|vendors?|distributors?|resellers?|manufacturers?|licensees?)(\\s+[a-z0-9]{1,2})?(\\s|\\(|$)",
     )
@@ -129,8 +129,8 @@ object Lieferketten {
         var stand = ""
     }
 
-    // Kanten und Knoten zu einer Firma. katalog: Kuerzel (Netz.symbolSchluessel) zu Name der Firmen, die die App kennt. Nur ein
-    // Ticker aus dem Katalog macht eine Gegenseite zur Firma mit Seite.
+    // Edges and nodes for a company. katalog: symbol (Netz.symbolSchluessel) to name of the companies the app knows. Only a
+    // ticker from the catalogue makes a counterparty a company with a page.
     fun zusatz(firma: Netz.Knoten, d: Daten, graph: Netz.Graph, katalog: Map<String, String>): NetzAuto.Zusatz {
         if (firma.typ != Netz.Typ.FIRMA) return NetzAuto.LEER
         val eigeneSymbole = firma.symbole.map { Netz.symbolSchluessel(it) }.toSet()
@@ -140,7 +140,7 @@ object Lieferketten {
 
         fun schluesselVon(ticker: String): String? = ticker.takeIf { it.isNotEmpty() }?.let { Netz.symbolSchluessel(it) }
 
-        // Knoten der Gegenseite: Ticker aus dem Katalog macht sie zur Firma mit Seite (Firma der Seite: deren Knoten), sonst nur der Name
+        // Node of the counterparty: a ticker from the catalogue makes it a company with a page (company of the page: its node), else only the name
         fun knotenFuer(ticker: String, roh: String, melder: Bericht): Netz.Knoten {
             val s = schluesselVon(ticker)
             if (s != null && s in eigeneSymbole) return firma
@@ -185,7 +185,7 @@ object Lieferketten {
 
         fun bekannt(t: String): Int = if (schluesselVon(t) in katalog) 0 else 1
 
-        // Eigene Nennung: die Firma ist Melder
+        // Own mention: the company is the filer
         val eigene = LinkedHashSet<Bericht>()
         eigeneCik?.let { d.nachCik[it] }?.let { eigene += it }
         if (eigene.isEmpty()) eigeneSymbole.forEach { s -> d.nachTicker[s]?.let { eigene += it } }
@@ -198,7 +198,7 @@ object Lieferketten {
             }
         }
 
-        // Rueckwaerts: andere Firmen nennen diese als Kunde oder Lieferant
+        // Backwards: other companies name this one as customer or supplier
         val rueck = eigeneSymbole.flatMap { d.nachGegenTicker[it].orEmpty() }.distinctBy { (b, r) -> Triple(b.cik, r.typ, Netz.symbolSchluessel(r.ticker)) }
             .filter { (b, _) -> b !in eigene && b.cik != eigeneCik }
         for (typ in Typ.entries) {

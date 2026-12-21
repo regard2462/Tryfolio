@@ -16,8 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// 09.12.: Abgleich ueber einen Ordner mit zwei Geraeten, die sich nur ueber DateiOrdner sehen (wie auf dem Desktop):
-// Dateinamen, Passwort, nur neuere Staende, Zusammenfuehren ohne Duplikate, Fehler im Status.
+// 09.12.: sync via a folder with two devices that only see each other via DateiOrdner (as on the desktop):
+// file names, password, only newer states, merging without duplicates, errors in the status.
 class AbgleichLaufTest {
     private val t0 = 1_760_000_000_000L
 
@@ -28,7 +28,7 @@ class AbgleichLaufTest {
         override fun schreiben(name: String, wert: String?) { if (wert == null) werte.remove(name) else werte[name] = wert }
     }
 
-    // Ein Geraet mit eigenem Konto im Speicher; Einarbeiten ueber AbgleichKonto wie im echten Geraet
+    // A device with its own account in memory; merging via AbgleichKonto as in the real device
     private class Geraet(var konto: Account, var gesperrt0: Boolean = false) : AbgleichGeraet {
         var einarbeitungen = 0
         var konflikte = emptyList<String>()
@@ -58,7 +58,7 @@ class AbgleichLaufTest {
     @Test fun dateinamenDerGeraete() {
         assertEquals("tryfolio-sync-ab12cd34ef.tfsync", AbgleichLauf.dateiname("ab12cd34ef"))
         assertEquals("ab12cd34ef", AbgleichLauf.geraetIdVon("tryfolio-sync-ab12cd34ef.tfsync"))
-        // Nur diese Namen gehoeren dazu
+        // Only these names belong to it
         assertNull(AbgleichLauf.geraetIdVon("tryfolio-sync-ab12cd34ef.tfsync.neu"))
         assertNull(AbgleichLauf.geraetIdVon("tryfolio-depot-2026-12-09.json"))
         assertNull(AbgleichLauf.geraetIdVon("tryfolio-sync-AB.tfsync"))
@@ -75,7 +75,7 @@ class AbgleichLaufTest {
         val b = Geraet(kauf(basis, "MSFT", 2.0, 200.0, t0 + 2000))
         val la = lauf(a, ordner, name = "Handy")
         val lb = lauf(b, ordner, name = "Desktop")
-        // Beide Geraete teilen ein Eroeffnungsguthaben: nur dann verbindet der Abgleich sie. Hier bauen beide auf demselben Stand auf.
+        // Both devices share an opening balance: only then does the sync connect them. Here both build on the same state.
         la.abgleichen()
         lb.abgleichen()
         la.abgleichen()
@@ -92,7 +92,7 @@ class AbgleichLaufTest {
         assertEquals("Desktop", la.stand.value.letztesGeraet)
         assertEquals(1, la.stand.value.andere)
         assertTrue(la.stand.value.letzter > 0)
-        // Die Datei enthaelt weder Namen noch Zahlen im Klartext
+        // The file contains neither names nor numbers in plaintext
         val text = File(ordner, dateien.first()).readText()
         assertFalse(text.contains("AAPL") || text.contains("Handy") || text.contains("gemeinsam-pw"))
         assertTrue(BackupHuelle.istVerschluesselt(text))
@@ -110,9 +110,9 @@ class AbgleichLaufTest {
         assertEquals(1, b.einarbeitungen)
         lb.abgleichen()
         lb.abgleichen()
-        // Die Datei von A ist unveraendert: B arbeitet sie nicht noch einmal ein
+        // A's file is unchanged: B does not merge it again
         assertEquals(1, b.einarbeitungen)
-        // A kauft dazu und schreibt: jetzt kommt sie wieder dran
+        // A buys more and writes: now it gets processed again
         a.konto = kauf(a.konto, "MSFT", 1.0, 200.0, t0 + 9000)
         Thread.sleep(5)
         la.schreiben()
@@ -131,7 +131,7 @@ class AbgleichLaufTest {
         Thread.sleep(5)
         la.schreiben()
         assertEquals(erst, datei.readText())
-        // Fehlt die Datei, wird sie neu geschrieben
+        // If the file is missing, it is written anew
         datei.delete()
         la.schreiben()
         assertEquals(1, ordner.listFiles()!!.size)
@@ -147,7 +147,7 @@ class AbgleichLaufTest {
         lb.abgleichen()
         assertEquals(AbgleichFehler.Art.PASSWORT, lb.stand.value.fehler?.art)
         assertEquals(0, b.einarbeitungen)
-        // Ein Schreiben allein loescht die Meldung nicht
+        // Writing alone does not clear the message
         lb.schreiben()
         assertEquals(AbgleichFehler.Art.PASSWORT, lb.stand.value.fehler?.art)
     }
@@ -173,7 +173,7 @@ class AbgleichLaufTest {
         lb.abgleichen()
         assertEquals(AbgleichFehler.Art.UNVOLLSTAENDIG, lb.stand.value.fehler?.art)
         assertEquals(vorher, b.konto)
-        // Die eigene Datei wird trotzdem geschrieben
+        // The own file is written anyway
         assertEquals(2, ordner.list()!!.size)
     }
 
@@ -199,7 +199,7 @@ class AbgleichLaufTest {
         l.beenden()
         assertNull(tresor.werte[AbgleichLauf.TRESOR_NAME])
         assertFalse(l.eingerichtet)
-        // Die Kennung des Geraets bleibt
+        // The device's identifier stays
         assertNotNull(l.geraetKennung.takeIf { it.isNotBlank() })
     }
 
@@ -211,7 +211,7 @@ class AbgleichLaufTest {
         assertEquals(AbgleichFehler.Art.ORDNER, l.stand.value.fehler?.art)
     }
 
-    // Nur fuer die Sichtpruefung im Emulator: legt die Datei eines "Desktop"-Geraets mit einem Kauf ab (Umgebungsvariable G1_AUSGABE)
+    // Only for the visual check in the emulator: stores the file of a "Desktop" device with one buy (environment variable G1_AUSGABE)
     @Test fun dateiFuerDenEmulator() = runBlocking {
         val ziel = System.getenv("G1_AUSGABE")?.takeIf { it.isNotBlank() } ?: return@runBlocking
         val ordner = File(ziel).also { it.mkdirs() }

@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Insidergeschaefte kanadischer Emittenten als Registerdatei fuer den Import in der App (Profil, Registerdaten importieren).
+"""Insider transactions of Canadian issuers as a register file for import in the app (profile, import register data).
 
-Grundlage sind die Wochenberichte von SEDI („Weekly Summary by Insider“, PDF), von Hand im Browser
-heruntergeladen. Je Geschaeft stehen im Bericht Emittent, Insider, Beziehung zum
-Emittenten, Datum, Meldetag, Menge mit Vorzeichen, Wertpapier, Art (Code), Kennung, Preis und Waehrung.
-Kauf oder Verkauf ist nur Code 10 („Acquisition or disposition in the public market“); Plaene, Zuteilungen,
-Ausuebungen und Aehnliches sind Sonstiges. Rueckkaeufe des Emittenten selbst (Beziehung 1) fallen weg.
-Mehrere Wochenberichte werden vereint; vorhandene Geschaefte der Zieldatei bleiben, solange sie im Zeitraum liegen.
-Die Datei bleibt beim Nutzer und kommt nicht ins Repo.
+The basis is the weekly reports of SEDI („Weekly Summary by Insider“, PDF), downloaded by hand in the
+browser. For each transaction the report contains issuer, insider, relationship to the
+issuer, date, reporting day, quantity with sign, security, type (code), identifier, price and currency.
+Only code 10 („Acquisition or disposition in the public market“) is a buy or sale; plans, grants,
+exercises and the like are Other. Buybacks by the issuer itself (relationship 1) are dropped.
+Several weekly reports are merged; existing transactions of the target file remain as long as they lie within the period.
+The file stays with the user and does not go into the repo.
 
-Aufruf: python sedi.py <ziel.json> <bericht.pdf> [bericht.pdf ...] [--tage 365]
+Invocation: python sedi.py <ziel.json> <bericht.pdf> [bericht.pdf ...] [--tage 365]
 """
 import datetime as dt
 import json
@@ -30,7 +30,7 @@ URL = "https://www.sedi.ca/sedi/SVTItdController?locale=en_CA"
 
 
 def rolle(codes):
-    """S Spitze (Vorstand mit Sitz im Board), A Board, F weitere Fuehrung, N Grossaktionaer (10 %)."""
+    """S top (executive with a seat on the board), A board, F other management, N major shareholder (10 %)."""
     if "4" in codes and "5" in codes:
         return "S"
     if "5" in codes:
@@ -67,7 +67,7 @@ def lesen(pfad):
         if z.startswith("Insider:"):
             person = z[len("Insider:"):].strip()
             codes = set()
-            # Beziehung steht in den naechsten Zeilen („4 - Director of Issuer, 5 - Senior Officer of Issuer“)
+            # Relationship is in the following lines („4 - Director of Issuer, 5 - Senior Officer of Issuer“)
             j = i + 1
             while j < n and j <= i + 4 and not DATUM.match(zeilen[j]):
                 codes |= {m.group(1) for m in BEZIEHUNG.finditer(zeilen[j])}
@@ -94,7 +94,7 @@ def lesen(pfad):
             preis = zahl(p.group(1)) if p else None
             waehrung = (p.group(2) if p and p.group(2) else "CAD")
             n_ = zahl(menge.group(2)) or 0.0
-            # Wertpapier: Zeilen nach der Menge bis zum Bestand (Zahl, gegebenenfalls mit Stern)
+            # Security: lines after the quantity up to the holding (number, possibly with an asterisk)
             k0 = stueck.index(menge.group(0)) + 1
             papier = []
             for s in stueck[k0:]:
@@ -139,8 +139,8 @@ def main():
               sum(1 for g in neu if g["art"] == "V"), "Verkaeufe")
         for g in neu:
             alle[g["id"]] = g
-    # Dasselbe Geschaeft melden oft Person und eigene Holdinggesellschaft („Sprott, Eric“ und „2176423 Ontario Ltd.“):
-    # einmal behalten, bevorzugt die natuerliche Person (Name mit Komma)
+    # The same transaction is often reported by both the person and their own holding company („Sprott, Eric“ and „2176423 Ontario Ltd.“):
+    # keep once, preferably the natural person (name with comma)
     eins = {}
     for g in alle.values():
         if g["art"] == "S":

@@ -7,17 +7,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 
-// Hauspreise real seit 1975 [0.78]: International House Price Database der Federal Reserve Bank of Dallas, vierteljaehrlich,
-// reale Hauspreise (RHPI) und reale verfuegbare Einkommen (RPDI) je Land. Die Datei globus/hauspreise.json
-// (tools/daten/historie.py) traegt die Indexwerte in Hundertsteln. Die Anzeige nennt nur Zahlen, kein Urteil.
+// Real house prices since 1975 [0.78]: International House Price Database of the Federal Reserve Bank of Dallas, quarterly,
+// real house prices (RHPI) and real disposable income (RPDI) per country. The file globus/hauspreise.json
+// (tools/daten/historie.py) carries the index values in hundredths. The display only states numbers, no judgement.
 object Hauspreise {
 
     const val DATEI = "globus/hauspreise.json"
 
-    // preis und einkommen: Indexwerte, ein Wert je Quartal ab Datei.ab
+    // preis and einkommen: index values, one value per quarter from Datei.ab
     class Land(val a3: String, val preis: List<Double>, val einkommen: List<Double>)
 
-    // ab und bis: erstes und letztes Quartal wie "1975Q1"
+    // ab and bis: first and last quarter like "1975Q1"
     class Datei(val stand: String, val ab: String, val bis: String, val laender: Map<String, Land>, val zitat: List<String>, val hinweis: String)
 
     fun lesen(text: String): Datei? = runCatching {
@@ -40,7 +40,7 @@ object Hauspreise {
         if (aus.isEmpty()) null else Datei(stand, ab, bis, aus, zitat, hinweis)
     }.getOrNull()
 
-    // "1975Q1" zu (Jahr, Quartal); null bei anderer Form
+    // "1975Q1" to (year, quarter); null for any other form
     fun quartal(s: String): Pair<Int, Int>? {
         if (s.length != 6 || s[4] != 'Q') return null
         val j = s.substring(0, 4).toIntOrNull() ?: return null
@@ -48,22 +48,22 @@ object Hauspreise {
         return if (q in 1..4) j to q else null
     }
 
-    // Zahl der Quartale von ab bis bis einschliesslich
+    // Number of quarters from ab to bis inclusive
     fun anzahl(ab: String, bis: String): Int {
         val a = quartal(ab) ?: return 0
         val b = quartal(bis) ?: return 0
         return (b.first - a.first) * 4 + (b.second - a.second) + 1
     }
 
-    // Quartal Nummer i der Reihe (0 = erstes) als Jahr und Quartal
+    // Quarter number i of the series (0 = first) as year and quarter
     fun quartalAn(d: Datei, i: Int): Pair<Int, Int> {
         val a = quartal(d.ab)!!
         val k = a.first * 4 + (a.second - 1) + i
         return (k / 4) to (k % 4 + 1)
     }
 
-    // Kernzahlen eines Landes: aenderung = reale Veraenderung der Hauspreise vom ersten zum letzten Quartal (Prozent);
-    // abweichung = Verhaeltnis Preis zu Einkommen im letzten Quartal gegen den Mittelwert aller Quartale (Prozent, positiv: darueber).
+    // Key figures of a country: aenderung = real change of house prices from the first to the last quarter (percent);
+    // abweichung = price-to-income ratio in the last quarter against the mean of all quarters (percent, positive: above).
     class Kern(val aenderung: Double, val abweichung: Double, val ab: Pair<Int, Int>, val bis: Pair<Int, Int>)
 
     fun verhaeltnis(l: Land): List<Double> = l.preis.indices.map { l.preis[it] / l.einkommen[it] }
@@ -78,6 +78,6 @@ object Hauspreise {
         )
     }
 
-    // Beide Verlaeufe auf 100 im ersten Quartal gesetzt (Index in Prozent des Anfangsstands)
+    // Both curves set to 100 in the first quarter (index in percent of the starting level)
     fun auf100(reihe: List<Double>): List<Double> = reihe.map { it / reihe.first() * 100.0 }
 }

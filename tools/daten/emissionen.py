@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-# Direkte Treibhausgas-Emissionen je Mutterfirma aus dem Greenhouse Gas Reporting Program (GHGRP) der US-Umweltbehoerde
-# EPA, ueber die Envirofacts-Schnittstelle (data.epa.gov/efservice, ohne Schluessel). Ergebnis ist die Datei
+# Direct greenhouse gas emissions per parent company from the Greenhouse Gas Reporting Program (GHGRP) of the US Environmental Protection
+# Agency EPA, via the Envirofacts interface (data.epa.gov/efservice, without key). The result is the file
 # app/src/main/assets/firmen/emissionen.json.
 #
 #   python tools/daten/emissionen.py [ziel.json]
 #
-# Je Anlage und Jahr steht in PUB_DIM_FACILITY die gemeldete oberste US-Muttergesellschaft als Text, oft mit
-# Eigentumsanteilen ("A (60%); B (40%)"). Die Emissionen der Anlage (alle Gase in t CO2e, Summe aus
-# PUB_FACTS_SECTOR_GHG_EMISSION) werden nach diesen Anteilen auf die Muetter verteilt. Eine Mutter ohne Anteilsangabe
-# bekommt bei einem einzigen Eintrag 100 Prozent, bei mehreren gleiche Teile. Die Zuordnung zu Aktien geschieht in der
-# App ueber den Namen, nur bei eindeutigem Treffer.
+# For each facility and year, PUB_DIM_FACILITY contains the reported top US parent company as text, often with
+# ownership shares ("A (60%); B (40%)"). The emissions of the facility (all gases in t CO2e, sum from
+# PUB_FACTS_SECTOR_GHG_EMISSION) are distributed to the parents according to these shares. A parent without a share
+# gets 100 percent with a single entry, equal parts with several. The assignment to stocks happens in the
+# app via the name, only with an unambiguous match.
 #
-# Datei: {format, stand, jahr0, jahre, firmen: [{n: Name, y: [Kuerzel im Katalog], e: [t je Jahr ab jahr0],
-#         z: [Zahl der Anlagen je Jahr], s: [[Anlage, Staat, Ort, t im letzten Jahr, Anteil in Prozent], ...]}]}
-# y steht, wenn der Name zur Muttergesellschaft einer Aktie im Katalog passt, auch bei Toechtern und Zusaetzen ("Shell
-# Petroleum Inc", "BP America Inc"); die Regeln stehen in emissionen_eu.py (zuordnen). Ohne y bleibt der Name, die App gleicht
-# ihn dann ueber den Firmennamen ab.
+# File: {format, stand, jahr0, jahre, firmen: [{n: name, y: [ticker in the catalog], e: [t per year from jahr0],
+#         z: [number of facilities per year], s: [[facility, state, city, t in the last year, share in percent], ...]}]}
+# y is set if the name matches the parent company of a stock in the catalog, also for subsidiaries and suffixes ("Shell
+# Petroleum Inc", "BP America Inc"); the rules are in emissionen_eu.py (zuordnen). Without y the name remains, and the app then
+# matches it via the company name.
 #
-#   python tools/daten/emissionen.py --zuordnung [datei.json]   ergaenzt y in einer vorhandenen Datei, ohne Abruf
-# Die EPA stellt die Daten als Werk der US-Regierung frei bereit (https://www.epa.gov/ghgreporting).
+#   python tools/daten/emissionen.py --zuordnung [datei.json]   adds y in an existing file, without a fetch
+# The EPA provides the data freely as a work of the US government (https://www.epa.gov/ghgreporting).
 import datetime
 import json
 import re
@@ -30,7 +30,7 @@ BASIS = "https://data.epa.gov/efservice"
 KENNUNG = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"}
 SEITE = 4000
 JAHRE = 12
-# Unter dieser Jahressumme (Tonnen CO2e, anteilig) fliegt eine Mutter aus der Datei
+# Below this annual total (tonnes CO2e, proportional) a parent is dropped from the file
 MINDEST = 25000
 
 
@@ -61,7 +61,7 @@ ANTEIL = re.compile(r"\s*\((\d+(?:\.\d+)?)\s*%\)\s*$")
 
 
 def muetter(text):
-    # [(Name, Anteil 0..1)] aus "Name (60%); Name2 (40%)"
+    # [(name, share 0..1)] from "Name (60%); Name2 (40%)"
     teile = [t.strip() for t in (text or "").split(";") if t.strip()]
     aus = []
     for t in teile:
@@ -86,7 +86,7 @@ FORMEN = {
 
 
 def schluessel(name):
-    # Grobe Entsprechung des Namensschluessels der App: ohne Rechtsform und Zusaetze am Ende, zusammengeschrieben
+    # Rough equivalent of the app's name key: without legal form and suffixes at the end, written together
     w = re.sub(r"\([^)]*\)", " ", name.upper()).replace(".", "")
     w = [x for x in re.split(r"[^A-Z0-9&]+", w) if x]
     if len(w) > 1 and w[0] == "THE":
@@ -97,7 +97,7 @@ def schluessel(name):
 
 
 def beschneiden(firmen):
-    # Namensvarianten fruehere Jahre bleiben nur, wenn eine Variante mit gleichem Schluessel im letzten Jahr meldet
+    # Name variants of earlier years stay only if a variant with the same key reports in the last year
     aktuell = {}
     for f in firmen:
         if f["e"][-1] > 0:
@@ -106,7 +106,7 @@ def beschneiden(firmen):
 
 
 def mit_symbolen(firmen):
-    # Setzt y (Kuerzel im Katalog) bei jedem Namen, der zu genau einer Firma des Katalogs passt
+    # Sets y (ticker in the catalog) for every name that matches exactly one company of the catalog
     from emissionen_eu import katalog, praefixe, zuordnen
     kat = katalog("app/src/main/assets/katalog.json")
     tab = praefixe(kat)

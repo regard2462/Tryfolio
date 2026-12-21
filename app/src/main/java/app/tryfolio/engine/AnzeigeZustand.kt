@@ -1,16 +1,16 @@
 package app.tryfolio.engine
 
-// [0812, Punkt 12] Kleine Rechnungen fuer die Anzeige von Alter und Fehlern: relative Aktualisierungszeit, Art eines Ausfalls
-// und die verzoegerte Fehleranzeige (ein Fehler erscheint erst, wenn die Daten schon eine Weile nicht mehr stimmen).
+// [0812, Punkt 12] Small calculations for the display of age and errors: relative update time, kind of an outage
+// and the delayed error display (an error only appears once the data has no longer been right for a while).
 object AnzeigeZustand {
 
     enum class Alter { GERADE, MINUTEN, STUNDEN, GESTERN, TAGE }
 
-    // einheit: Zahl der Minuten, Stunden oder Tage; bei GERADE und GESTERN 0
+    // einheit: number of minutes, hours or days; for GERADE and GESTERN 0
     data class Relativ(val alter: Alter, val einheit: Int)
 
-    // Grenzen: unter 60 Sekunden gerade eben, unter einer Stunde Minuten, unter 24 Stunden Stunden, unter 48 Stunden gestern, sonst Tage.
-    // Eine Zeit in der Zukunft (Uhr falsch) gilt als gerade eben.
+    // Limits: under 60 seconds just now, under an hour minutes, under 24 hours hours, under 48 hours yesterday, otherwise days.
+    // A time in the future (clock wrong) counts as just now.
     fun relativ(alterMs: Long): Relativ {
         val s = alterMs / 1000
         return when {
@@ -22,7 +22,7 @@ object AnzeigeZustand {
         }
     }
 
-    // Warum fehlen Daten? Reihenfolge: kein Netz, Quelle abgeschaltet, Quelle pausiert (zu viele Abrufe), sonst Antwort ohne Daten.
+    // Why is data missing? Order: no network, source switched off, source paused (too many fetches), otherwise a response without data.
     enum class Fehlerart { KEIN_NETZ, QUELLE_AUS, PAUSIERT, KEINE_DATEN }
 
     fun fehlerart(ohneNetz: Boolean, quelleAus: Boolean, pausiert: Boolean): Fehlerart = when {
@@ -32,8 +32,8 @@ object AnzeigeZustand {
         else -> Fehlerart.KEINE_DATEN
     }
 
-    // Verzoegerte Fehleranzeige: zaehlt die Zeit seit dem letzten Erfolg; erst ab schwelleMs ohne Erfolg ist der Fehler sichtbar.
-    // Ein Erfolg setzt zurueck. Ohne bisherigen Erfolg zaehlt der Start der Beobachtung.
+    // Delayed error display: counts the time since the last success; the error is only visible after schwelleMs without success.
+    // A success resets. Without a previous success the start of observation counts.
     class Verzoegerung(private val schwelleMs: Long = SCHWELLE_MS, start: Long) {
         private var letzterErfolg = start
 
@@ -44,6 +44,6 @@ object AnzeigeZustand {
         fun stand(): Long = letzterErfolg
     }
 
-    // Die Futures-Leiste fragt jede Minute; nach drei verpassten Abrufen steht der Hinweis da.
+    // The futures bar asks every minute; after three missed fetches the note appears.
     const val SCHWELLE_MS = 180_000L
 }

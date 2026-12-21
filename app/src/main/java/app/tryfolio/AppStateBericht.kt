@@ -16,9 +16,9 @@ import java.time.ZonedDateTime
 import java.time.format.TextStyle
 import java.util.Locale
 
-// Morgenbericht und Wochenvorschau (0.88): Pruefung mit dem Rueckblick (alle fuenf Minuten im Vordergrund, im Hintergrund mit den
-// Nachrichten). Beide sind ab Werk aus, melden je Tag oder Woche einmal und nichts ohne Inhalt. Ohne Antwort der Futures wird
-// nichts gemerkt, die naechste Pruefung versucht es im Zeitfenster erneut.
+// Morning report and week preview (0.88): check together with the review (every five minutes in the foreground, in the background with the
+// news). Both are off by default, notify once per day or week and nothing without content. Without a response from the futures
+// nothing is remembered, the next check tries again in the time window.
 internal suspend fun AppState.berichtePruefen(n: Notifier?) {
     n ?: return
     val s = runCatching { settings.flow.first() }.getOrDefault(settingsFlow.value)
@@ -66,7 +66,7 @@ internal suspend fun AppState.berichtePruefen(n: Notifier?) {
         val zahlen = zahlenAn(tage)
         val proTag = tage.map { t -> t to AbendBericht.termine(t, KalenderTermine.MAKRO, zahlen[t].orEmpty(), depot, merkliste) }
         val zeilen = MorgenBericht.zeilenWoche(proTag, { it.dayOfWeek.getDisplayName(TextStyle.SHORT, sprache) }, tr)
-        // Ohne Netz fehlen die Quartalszahlen: dann nur melden, wenn wenigstens feste Termine da sind, und trotzdem einmal je Woche
+        // Without network the quarterly figures are missing: then only notify if at least fixed dates are there, and still once per week
         if (zeilen.isNotEmpty()) {
             n.notify(Notifier.CHANNEL_RUECKBLICK, Nachrichten0812Texte.t("woche.titel"), zeilen.joinToString("\n"), ziel = "rueckblick")
             wocheTag = heute.toEpochDay()

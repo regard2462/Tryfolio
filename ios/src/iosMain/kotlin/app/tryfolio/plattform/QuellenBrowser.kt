@@ -7,8 +7,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 
-// Seite einer Quelle auf iPhone und iPad: kein eingebauter Browser mit Download-Erkennung. Die Seite oeffnet
-// sich im Standardbrowser, die geladene Datei kommt ueber den Import in die App.
+// Page of a source on iPhone and iPad: no built-in browser with download detection. The page opens
+// in the default browser, the downloaded file gets into the app via the import.
 
 fun quellenImBrowser(): Boolean = false
 

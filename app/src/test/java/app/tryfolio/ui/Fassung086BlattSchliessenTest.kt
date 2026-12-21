@@ -5,9 +5,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// [0.86 Blatt-Schliessen] Alle Blaetter nutzen rememberModalBottomSheetState aus ui/BlattRahmen.kt mit kurzen Schwellen.
-// Die Fassung von Material verlangt 56 dp Weg oder 125 dp/s Tempo, ein ruhiger Zug schliesst das Blatt damit nicht.
-// Das Ziehen selbst prueft BlattSchliessenBildTest (Robolectric), am Emulator ein Wisch von Hand.
+// [0.86 Blatt-Schliessen] All sheets use rememberModalBottomSheetState from ui/BlattRahmen.kt with short thresholds.
+// Material's version requires 56 dp travel or 125 dp/s speed, so a calm drag does not close the sheet.
+// The drag itself is checked by BlattSchliessenBildTest (Robolectric), on the emulator a swipe by hand.
 class Fassung086BlattSchliessenTest {
 
     @Test

@@ -72,53 +72,53 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Bewertung nach Modellen auf der Aktienseite (0.81): eingeklappt eine Kernzeile (Einordnung, Einstufung nach festen Regeln,
-// Kursziel, darunter "Keine Anlageberatung"), aufgeklappt der Balken der Spanne mit Kursmarke und je Modell eine Zeile mit Wert, Abstand und
-// den Annahmen. Ein Tipp auf ein Modell zeigt die Erklaerung, die Rechnung und die Quelle. Die Rechnung steht in
-// engine/Bewertungsmodelle.kt, hier das Zusammentragen der Angaben (modellEingabe) und die Anzeige.
+// Valuation by models on the stock page (0.81): collapsed, one core line (assessment, rating by fixed rules,
+// price target, below it "Keine Anlageberatung"), expanded the range bar with the price marker and one row per model with value, distance and
+// the assumptions. A tap on a model shows the explanation, the calculation and the source. The calculation is in
+// engine/Bewertungsmodelle.kt, here the gathering of the data (modellEingabe) and the display.
 
-// [0.90] Die Texte der Modelle aus engine/Bewertungsmodelle090 stehen in Bewertung090Texte; ohne eigenen Schluessel gilt dieser Rueckfall
+// [0.90] The texts of the models from engine/Bewertungsmodelle090 are in Bewertung090Texte; without an own key this fallback applies
 internal fun bmText(key: String, vararg w: String): String =
     BewertungsmodelleTexte.text(I18n.lang == Lang.DE, key, w.toList()).ifBlank { Bewertung090Texte.t(key, *w) }
 internal fun bm085Text(key: String, vararg w: String): String =
     Bewertungsmodelle085Texte.text(I18n.lang == Lang.DE, key, w.toList()).ifBlank { Bewertung090Texte.t(key, *w) }
 internal fun bm090Text(key: String, vararg w: String): String = Bewertung090Texte.t(key, *w)
 
-// Schluessel der Waage im Merker der Wertpapierseite (ChancenUndRisiken schreibt, Bewertung und Export lesen)
+// Key of the balance (Waage) in the security page's memo (ChancenUndRisiken writes, Bewertung and Export read)
 internal const val WAAGE_SCHLUESSEL = "chancen/waage"
-// [0.90] true, sobald die Waage ihre Eingaben aus dem Netz hat (oder die Frist ablief): davor zeigen Waage und Waagenzeile ihren Platzhalter
+// [0.90] true as soon as the balance has its inputs from the network (or the deadline expired): before that the balance and balance row show their placeholder
 internal const val WAAGE_BEREIT_SCHLUESSEL = "chancen/waageBereit"
 
-// Was die Modelle ausser dem Profil und den Abschluessen brauchen: Rendite zehnjaehriger US-Staatsanleihen in Prozent, Tageskurse
-// in der Handelswaehrung und die Splits (nur bei Verdacht auf einen Split geholt).
-// [0.90] zins: sicherer Zins nach Handelswaehrung mit Quelle (AppStateKapital.sichererZinsFuer), erp: Aktienrisikopraemie, residualBleibt: Anteil der
-// Ueberrendite im Residualeinkommen. anleihezins ist der alte Wert der US-Rendite und gilt nur noch ohne zins.
+// What the models need besides profile and statements: yield of ten-year US government bonds in percent, daily prices
+// in the trading currency and the splits (only fetched if a split is suspected).
+// [0.90] zins: risk-free rate by trading currency with source (AppStateKapital.sichererZinsFuer), erp: equity risk premium, residualBleibt: share of the
+// excess return in residual income. anleihezins is the old US yield value and applies only without zins.
 internal class ModellDaten(
     val anleihezins: Double?, val kurse: List<Candle>, val splits: List<Splits.Split>,
     val zins: app.tryfolio.engine.Kapitalkosten.Zins? = null, val erp: Double = app.tryfolio.engine.Kapitalkosten.ERP_FEST,
     val residualBleibt: Double = Bewertungsmodelle.RESIDUAL_BLEIBT,
-    // [0.90] Zielrendite des Bazin-Preisdachs und, bei US-Firmen mit SEC-Kennung, die SEC-Stichtage fuer die EV/EBITDA-Historie des Modells
+    // [0.90] Target yield of the Bazin price ceiling and, for US companies with an SEC identifier, the SEC reference dates for the model's EV/EBITDA history
     val bazinZiel: Double = Bewertungsmodelle090.BAZIN_ZIEL,
     val ebitdaBasen: List<Historie078.Basis> = emptyList(),
     val ebitdaBasenSec: Boolean = false,
-    // [0.90] Paket 4: Schalter "SBC abziehen" (Aktienverguetung.AUTO, IMMER, NIE) und Kalenderjahre in Folge mit Dividende (null ohne Ex-Tage der Quelle)
+    // [0.90] Package 4: switch "SBC abziehen" (deduct SBC; Aktienverguetung.AUTO, IMMER, NIE) and consecutive calendar years with a dividend (null without ex-dates from the source)
     val sbcModus: Int = app.tryfolio.engine.Aktienverguetung.AUTO,
     val dividendenJahre: Int? = null,
-    // [0.90] Summe der Ex-Tage der letzten zwoelf Monate je Aktie in Handelswaehrung (null ohne Ex-Tage): die eine Dividende fuer Weiss, Total Payout, Gordon,
-    // H-Modell und die Rendite im Kennzahlenblatt
+    // [0.90] Sum of the ex-dates of the last twelve months per share in trading currency (null without ex-dates): the one dividend for Weiss, Total Payout, Gordon,
+    // H-model and the yield in the metrics sheet
     val dividendeTtm: Double? = null,
-    // [0.90] Dividendenwachstum pro Jahr in Prozent wie im Kennzahlenblatt (Summe der Ex-Tage je Kalenderjahr, Analysis.dividends); null ohne genug Jahre
+    // [0.90] Annual dividend growth in percent as in the metrics sheet (sum of ex-dates per calendar year, Analysis.dividends); null without enough years
     val dividendenWachstum: Double? = null,
-    // [0.90] Baender der eigenen Geschichte (dieselben Spannen wie die Karte im Blatt Finanzen)
+    // [0.90] Bands of own history (the same ranges as the card in the Finanzen sheet)
     val historie: Map<Historie078.Art, Historie078.Spanne> = emptyMap(),
-    // [0.90] Die schlanke Fassung (Finder) hatte keine Baender der Geschichte im Speicher: ihr Median folgt den Jahresabschluessen und kann vom Median der Seite abweichen
+    // [0.90] The lean version (finder) had no history bands in memory: its median follows the annual statements and can differ from the page's median
     val vereinfacht: Boolean = false,
-    // Eine Quelle der Zusatzdaten fehlt noch oder fiel aus (engine/Modelldatenlage): Zahl der Modelle und Median koennen sich noch aendern
+    // A source of the additional data is still missing or failed (engine/Modelldatenlage): number of models and median can still change
     val vorlaeufig: Boolean = false,
 )
 
-// [0.90] Die Baender der Geschichte je Wert, wie die Seite sie zuletzt geladen hat (zwoelf Stunden): der Finder rechnet mit ihnen, wenn sie da sind, und nennt
-// seinen Median sonst "vereinfacht". So steht in Liste und Seite derselbe Median, sobald die Seite einmal offen war.
+// [0.90] The history bands per security as the page last loaded them (twelve hours): the finder calculates with them if they are there and otherwise
+// calls its median "vereinfacht" (simplified). This way list and page show the same median once the page has been open.
 internal object SpannenSpeicher {
     private const val GUELTIG_MS = 12 * 3_600_000L
     private val eintraege = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Map<Historie078.Art, Historie078.Spanne>>>()
@@ -133,15 +133,15 @@ internal object SpannenSpeicher {
     internal fun leeren() = eintraege.clear()
 }
 
-// Vier Werte aus parallelen Abrufen (Triple reicht fuer vier nicht)
+// Four values from parallel fetches (Triple is not enough for four)
 private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
-// [0.90] Die geladenen Zusatzdaten der Modelle je Wert (Zins, Kurse, SEC-Stichtage, Dividenden und Baender der Geschichte), wie die zweite Stufe sie zuletzt geliefert hat.
-// Liegen sie im Speicher, zeigt die Seite die Modelle sofort mit dem vollen Stand und der Bericht rechnet mit ihnen; Einstellungen (Risikopraemie, SBC-Schalter) gelten immer frisch.
+// [0.90] The loaded additional model data per security (interest rate, prices, SEC reference dates, dividends and history bands), as the second stage last delivered them.
+// If they are in memory, the page shows the models immediately with the full state and the report calculates with them; settings (risk premium, SBC switch) always apply fresh.
 internal class ModellRoh(
     val zins: app.tryfolio.engine.Kapitalkosten.Zins?, val kurse: List<Candle>, val sec: List<Historie078.Basis>?, val div: Triple<Int?, Double?, Double?>?,
     val baender: Map<Historie078.Art, Historie078.Spanne>,
-    // false: Mindestens eine Quelle antwortete nicht (engine/Modelldatenlage)
+    // false: at least one source did not respond (engine/Modelldatenlage)
     val vollstaendig: Boolean = true,
 )
 
@@ -151,7 +151,7 @@ internal object ModellRohSpeicher {
     private const val LETZTER_VOLLER_MS = 24 * 3_600_000L
     private val eintraege = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Any>>()
 
-    // Letzter vollstaendiger Stand je Wert: die Seite zeigt ihn sofort und behaelt ihn, wenn eine Quelle beim neuen Abruf ausfaellt
+    // Last complete state per security: the page shows it immediately and keeps it if a source fails on the new fetch
     private val volle = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ModellRoh>>()
 
     internal fun merken(symbol: String, roh: Any, jetzt: Long = System.currentTimeMillis()) {
@@ -167,17 +167,17 @@ internal object ModellRohSpeicher {
         jetzt - it.first < (if (r.baender.isNotEmpty() && r.vollstaendig) GUELTIG_MS else GUELTIG_OHNE_BAENDER_MS)
     }?.second as? ModellRoh
 
-    // Liegt der volle Stand (mit Baendern der Geschichte) im Speicher? Dann braucht die Seite keine zweite Stufe.
+    // Is the full state (with history bands) in memory? Then the page needs no second stage.
     fun liegtVor(symbol: String, jetzt: Long = System.currentTimeMillis()): Boolean = holenRoh(symbol, jetzt)?.let { it.vollstaendig && it.baender.isNotEmpty() } == true
     internal fun holen(symbol: String, jetzt: Long = System.currentTimeMillis()): Any? = holenRoh(symbol, jetzt)
     internal fun leeren() { eintraege.clear(); volle.clear() }
 }
 
-// [0.90] Wie lange die Seite auf die Baender der Geschichte wartet, bevor sie die Modelle mit dem ersten Stand einmal stabil zeigt (wie bei Waage und Insider)
+// [0.90] How long the page waits for the history bands before it shows the models once, stably, with the first state (as with balance and insiders)
 internal const val MODELL_FRIST_MS = 10_000L
 
-// true, sobald die Modelle ihren stabilen Stand haben: die Baender sind da oder die Frist lief ab. Davor zeigen Zeile und Abschnitt der Modelle ihren Platzhalter,
-// statt von "6 Modelle, Median 130,16" auf "10 Modelle, Median 144,25" zu springen.
+// true as soon as the models have their stable state: the bands are there or the deadline expired. Before that the models' row and section show their placeholder
+// instead of jumping from "6 Modelle, Median 130,16" to "10 Modelle, Median 144,25".
 @Composable
 internal fun rememberModelleStabil(merker: SeitenMerker?, symbol: String): Boolean {
     val stabil by gemerkt(merker, "mod/stabil") { false }
@@ -187,18 +187,18 @@ internal fun rememberModelleStabil(merker: SeitenMerker?, symbol: String): Boole
 
 internal class ModellLage(val eingabe: Bewertungsmodelle.Eingabe, val bericht: String)
 
-// Die Kennzahlen der Seite fehlen (Gewinn je Aktie, Boersenwert, KGV): ein Median weit vom Kurs ist dann kein Urteil
+// The page's metrics are missing (EPS, market capitalization, P/E): a median far from the price is then no verdict
 internal fun kennzahlenFehlen(p: MarketApi.Profile, quote: Quote?): Boolean =
     app.tryfolio.engine.Runde20.kennzahlenFehlen(p.eps, quote?.marketCap, seitenKgv(p, quote), p.jeAktieGesperrt)
 
-// [RM-12] Die Kennzahlen der Quelle (Umsatz, operative Marge) stehen in der Waehrung der Abschluesse oder sind unbezeichnet
+// [RM-12] The source's metrics (revenue, operating margin) are in the currency of the statements or unlabeled
 private fun ttmWaehrungOk(p: MarketApi.Profile, jahre: List<Qualitaet.Jahr>): Boolean {
     val j = jahre.lastOrNull()?.waehrung.orEmpty()
     return p.financialCurrency.isBlank() || j.isBlank() || p.financialCurrency == j
 }
 
-// Eingabe der Modelle aus Profil, Kurs und Abschluessen, alles in der Berichtswaehrung der Abschluesse. risikofrei in Prozent
-// (bei der Seite der Einlagesatz der Einstellungen). Auch der Bericht ruft sie auf.
+// Model input from profile, quote and statements, everything in the reporting currency of the statements. risikofrei in percent
+// (on the page the deposit rate of the settings). The report calls it too.
 internal fun modellEingabe(
     p: MarketApi.Profile, quote: Quote?, jahre: List<Qualitaet.Jahr>, seite: SeitenWaehrung, risikofrei: Double,
     daten: ModellDaten?, brancheKgv: Double?, laenderPraemie: Double = 0.0,
@@ -206,15 +206,15 @@ internal fun modellEingabe(
     val handel = quote?.nativeCurrency.orEmpty()
     val bericht = jahre.lastOrNull()?.waehrung?.ifBlank { null } ?: p.financialCurrency.ifBlank { handel }
     val kurs = berichtsKurs(quote?.nativePrice ?: 0.0, handel, bericht, seite)
-    // Kursverlauf nur, wenn Handels- und Berichtswaehrung dieselbe Waehrung meinen: ein heutiger Wechselkurs verzerrte die Stichtage
+    // Price history only if trading and reporting currency mean the same currency: today's exchange rate would distort the reference dates
     val faktor = Historie078.waehrungsFaktor(handel, bericht)
     val kurse = if (faktor == null || daten == null) emptyList() else daten.kurse.map { if (faktor == 1.0) it else it.copy(close = it.close * faktor) }
     val aktien = p.mehr.aktien.takeIf { it > 0 } ?: jahre.lastOrNull()?.aktien
     val eingabe = Bewertungsmodelle.Eingabe(
         gattung = Bewertungsmodelle.gattung(p.sector, p.industry),
         kurs = kurs,
-        // [0.90] Gewinn je Aktie mit fester Rangfolge: der Wert des Profils (Abschluss, verwaessert) vor dem KGV der Kursabfrage, die einen anderen
-        // Zeitraum meinen kann (Apple 8,98 gegen 8,82 je nach Abruf); nur bei gleicher Waehrung von Kurs und Gewinn
+        // [0.90] EPS with a fixed order of precedence: the profile's value (statement, diluted) before the P/E of the quote query, which can mean a different
+        // period (Apple 8,98 vs. 8,82 depending on the fetch); only if price and earnings have the same currency
         kgv = seitenKgv(p, quote),
         verlust = p.eps < 0,
         jahre = jahre,
@@ -222,18 +222,18 @@ internal fun modellEingabe(
         kasse = p.totalCash.takeIf { it > 0 },
         schulden = p.totalDebt.takeIf { it > 0 },
         ekRendite = p.returnOnEquity.takeIf { it != 0.0 },
-        // Ein Buchwert je Aktie, der nicht zum Eigenkapital passt (Faktor 2), taugt nicht fuer das Modell
+        // A book value per share that does not match the equity (factor 2) is no good for the model
         buchwertJeAktie = p.mehr.buchwertJeAktie.takeIf {
             it > 0 && (handel == bericht || handel.isBlank()) &&
                 app.tryfolio.engine.Runde17x.buchwertOk(it, aktien, app.tryfolio.engine.Runde17x.eigenkapital(jahre))
         },
-        // [0.90] Dividende und Rendite aus der Summe der Ex-Tage der letzten zwoelf Monate (wie im Blatt Finanzen); ohne sie die Werte der Quelle
+        // [0.90] Dividend and yield from the sum of the ex-dates of the last twelve months (as in the Finanzen sheet); without them the source's values
         dividendenrendite = daten?.dividendeTtm?.let { t -> (quote?.nativePrice ?: 0.0).takeIf { it > 0 }?.let { np -> t / np * 100.0 } } ?: p.dividendYield,
         ausschuettung = Bewertungsmodelle.ausschuettungStabil(p.payoutRatio, jahre),
         dividendenrendite5J = p.mehr.dividendeFuenfJahre,
         beta = p.beta.takeIf { it != 0.0 },
-        // [0.90] Der sichere Zins nach Handelswaehrung (zentral); ohne ihn der Einlagesatz der Einstellungen. Die Graham-Formel nimmt den langen
-        // Zins nur, wenn er aus einer Anleiherendite stammt (nicht aus dem Einlagesatz).
+        // [0.90] The risk-free rate by trading currency (central); without it the deposit rate of the settings. The Graham formula takes the long
+        // rate only if it stems from a bond yield (not from the deposit rate).
         risikofrei = daten?.zins?.wert ?: risikofrei,
         zinsQuelle = daten?.zins?.quelle ?: app.tryfolio.engine.Kapitalkosten.ZinsQuelle.EINSTELLUNG,
         erp = daten?.erp ?: app.tryfolio.engine.Kapitalkosten.ERP_FEST,
@@ -241,7 +241,7 @@ internal fun modellEingabe(
         bazinZiel = daten?.bazinZiel ?: Bewertungsmodelle090.BAZIN_ZIEL,
         ebitdaBasen = daten?.ebitdaBasen.orEmpty(),
         ebitdaBasenSec = daten?.ebitdaBasenSec ?: false,
-        // [0.90] Paket 4: erwartetes KGV und erwartetes Gewinnwachstum der Analysten (naechstes Jahr), Schalter SBC, Dividendenjahre in Folge
+        // [0.90] Package 4: analysts' forward P/E and expected earnings growth (next year), SBC switch, consecutive dividend years
         kgvErwartet = p.forwardPe.takeIf { it > 0.0 && it.isFinite() },
         wachstumErwartet = p.mehr.gewinnWachstumFolgejahr.takeIf { it != 0.0 && it.isFinite() },
         sbcModus = daten?.sbcModus ?: app.tryfolio.engine.Aktienverguetung.AUTO,
@@ -253,11 +253,11 @@ internal fun modellEingabe(
         lynch = LynchTyp.berechne(lynchEingabe(p)),
         kursHistorie = kurse,
         splits = daten?.splits.orEmpty(),
-        // Ein Branchen-KGV ausserhalb von 3 bis 60 (verzerrter Durchschnitt) zaehlt nicht
-        // [0.90] Das US-Branchen-KGV zaehlt nur, wo die Karte "KGV gegen die Branche" ein Urteil traegt: nicht bei Firmen ausserhalb der USA und nicht bei Ausreisserwerten
+        // An industry P/E outside 3 to 60 (distorted average) does not count
+        // [0.90] The US industry P/E counts only where the card "KGV gegen die Branche" supports a verdict: not for companies outside the USA and not for outlier values
         brancheKgv = app.tryfolio.engine.Runde17x.brancheKgvOk(brancheKgv?.takeIf { app.tryfolio.engine.Damodaran.ohneUrteil(it, p.country) == null }),
         jeAktieGesperrt = p.jeAktieGesperrt,
-        // [Gemini-Pruefung] Dividende je Aktie der Quelle in der Berichtswaehrung (Umrechnung ueber das Verhaeltnis der Kurse), nur wenn sie zur Rendite passt
+        // [Gemini review] Source's dividend per share in the reporting currency (converted via the ratio of the prices), only if it matches the yield
         dividendeJeAktie = run {
             val np = quote?.nativePrice ?: 0.0
             val ttm = daten?.dividendeTtm?.takeIf { it > 0 }
@@ -268,7 +268,7 @@ internal fun modellEingabe(
         sektor = p.sector,
         branche = p.industry,
         laenderPraemie = laenderPraemie,
-        // [RM-12] Umsatz und EBIT der letzten zwoelf Monate (Quelle: Kennzahlen der Seite), nur in derselben Waehrung wie die Abschluesse
+        // [RM-12] Revenue and EBIT of the last twelve months (source: page metrics), only in the same currency as the statements
         umsatzTtm = p.revenue.takeIf { it > 0 && ttmWaehrungOk(p, jahre) },
         ebitTtm = if (p.revenue > 0 && p.operatingMargin != 0.0 && ttmWaehrungOk(p, jahre)) p.revenue * p.operatingMargin / 100.0 else null,
     )
@@ -279,7 +279,7 @@ private fun zinsQuelleVon(w: Double): app.tryfolio.engine.Kapitalkosten.ZinsQuel
     app.tryfolio.engine.Kapitalkosten.ZinsQuelle.entries.getOrElse(w.toInt()) { app.tryfolio.engine.Kapitalkosten.ZinsQuelle.EINSTELLUNG }
 
 private fun annahmeWert085(a: Bewertungsmodelle085.Annahme, bericht: String, seite: SeitenWaehrung): String = when (a.art.einheit) {
-    // [0.90] Kleine Renditen mit zwei Stellen (Weiss: 0,46 % statt 0,5 %), damit die Rechnung nachvollziehbar bleibt
+    // [0.90] Small yields with two decimals (Weiss: 0,46 % instead of 0,5 %) so that the calculation stays traceable
     Einheit.PROZENT -> Fmt.pct(a.wert, if (kotlin.math.abs(a.wert) < 1.0) 2 else 1)
     Einheit.GELD -> seite.betrag(a.wert, bericht)
     Einheit.FAKTOR -> Fmt.num(a.wert, 1) + "×"
@@ -294,7 +294,7 @@ private fun modellInfo085(e: Bewertungsmodelle085.Ergebnis, bericht: String, sei
     append(bmText("rechnung")).append(": ").append(bm085Text("r.$n"))
     if (!e.zaehlt) append("\n\n").append(
         if (e.nebenwert && kurzeReihe(e.annahmen.firstOrNull { it.art == Bewertungsmodelle085.Art.JAHRE }?.wert, e.modell.name in app.tryfolio.engine.Bewertungsrouter.HISTORIE_MODELLE)) kurzeReiheText(e.annahmen.first { it.art == Bewertungsmodelle085.Art.JAHRE }.wert)
-        // [0.90] Der Standardtext "gleiche Dividende wie Gordon" gilt nur fuer das H-Modell; jedes andere Modell ohne eigenen Text bekommt den neutralen (Rule of 40, EV-Modelle bei Finanzsparte)
+        // [0.90] The default text "same dividend as Gordon" applies only to the H-model; every other model without its own text gets the neutral one (Rule of 40, EV models with a finance arm)
         else if (e.nebenwert) bm085Text("ni.$n").ifBlank { if (e.modell == Bewertungsmodelle085.Modell.DIVIDEND_H_MODEL) bm085Text("nebenwertInfo") else bm090Text("nebenwertNeutral") } else bm085Text("orientierungInfo"),
     )
     else e.wertJeAktie?.let { v -> Bewertungsmodelle.margeJeModell(v, kurs) }?.let { m ->
@@ -307,13 +307,13 @@ private fun modellInfo085(e: Bewertungsmodelle085.Ergebnis, bericht: String, sei
     bm085Text("q.$n").takeIf { it.isNotBlank() }?.let { append("\n\n").append(bmText("quelle", it)) }
 }
 
-// [0.90] Historienmodell mit zu kurzer Reihe: Text mit den Jahren der Reihe und dem Mindestwert
+// [0.90] History model with too short a series: text with the years of the series and the minimum
 private fun kurzeReihe(jahre: Double?, historie: Boolean): Boolean = historie && app.tryfolio.engine.Bewertungsrouter.historieZuKurz(jahre)
 
 private fun kurzeReiheText(jahre: Double): String =
     bm090Text("kurz.historie", Fmt.num(jahre, 0), Fmt.num(app.tryfolio.engine.Bewertungsrouter.HISTORIE_JAHRE_MIN, 0))
 
-// [0.90] Historienmodelle mit Wert, aber zu kurzer Reihe (Zeilenname und Jahre): ohne sie bleiben bei Firmen mit wenigen Berichten (Deutsche Bank) weniger als vier Modelle
+// [0.90] History models with a value but too short a series (row name and years): without them companies with few reports (Deutsche Bank) end up with fewer than four models
 internal fun kurzeReihen(stand: ModellStand): List<Pair<String, Double>> =
     stand.erweitert.kurzeHistorie.mapNotNull { m ->
         stand.ergebnisse.firstOrNull { it.modell == m && it.anwendbar }?.annahmen?.firstOrNull { it.art == Art.JAHRE }?.wert?.let { bmText("m." + m.name) to it }
@@ -321,7 +321,7 @@ internal fun kurzeReihen(stand: ModellStand): List<Pair<String, Double>> =
         e.annahmen.firstOrNull { it.art == Bewertungsmodelle085.Art.JAHRE }?.wert?.takeIf { app.tryfolio.engine.Bewertungsrouter.historieZuKurz(it) }?.let { bm085Text("m." + e.modell.name) to it }
     }
 
-// Wert einer Annahme mit Einheit.
+// Value of an assumption with unit.
 private fun annahmeWert(a: Bewertungsmodelle.Annahme, bericht: String, seite: SeitenWaehrung): String = when (a.art.einheit) {
     Einheit.PROZENT -> Fmt.pct(a.wert, 1)
     Einheit.GELD -> seite.betrag(a.wert, bericht)
@@ -329,7 +329,7 @@ private fun annahmeWert(a: Bewertungsmodelle.Annahme, bericht: String, seite: Se
     Einheit.ZAHL -> if (a.art == Art.JAHRE) bmText("jahre", Fmt.num(a.wert, 0)) else if (a.art == Art.ABSCHLUSS_STATT_TTM) app.tryfolio.i18n.Offene3011Texte.t("bm.abschlussStatt") else if (a.art == Art.ZINS_QUELLE) bmText("zq." + zinsQuelleVon(a.wert).name) else if (a.art == Art.LEASING) bm090Text(if (a.wert > 0.5) "leasing.1" else "leasing.0") else Fmt.num(a.wert, 2)
 }
 
-// Steckbrief (engine/Steckbriefe) zu einem Modell: die Historien- und Branchenzeilen teilen sich den der eigenen Bewertung.
+// Profile card (engine/Steckbriefe) for a model: the history and industry rows share that of the own valuation.
 internal fun modellSteckbrief(m: Bewertungsmodelle.Modell): String = when (m) {
     Bewertungsmodelle.Modell.DCF -> "dcf"
     Bewertungsmodelle.Modell.GRAHAM_ZAHL -> "graham_zahl"
@@ -343,13 +343,13 @@ internal fun modellSteckbrief(m: Bewertungsmodelle.Modell): String = when (m) {
     Bewertungsmodelle.Modell.KGV_BRANCHE -> "bewertung_eigen"
 }
 
-// Erklaerung, Rechnung, Annahmen und Quelle eines Modells fuer das Blatt.
+// Explanation, calculation, assumptions and source of a model for the sheet.
 private fun modellInfo(e: Bewertungsmodelle.Ergebnis, bericht: String, seite: SeitenWaehrung, kurs: Double?, ersetzt: Boolean = false): String = buildString {
     val n = e.modell.name
-    // [0.83] Der Zweck steht im Steckbrief des Modells, nur die Zeilen zur eigenen Historie und Branche behalten ihren Satz
+    // [0.83] The purpose is in the model's profile card, only the rows on own history and industry keep their sentence
     if (modellSteckbrief(e.modell) == "bewertung_eigen") append(bmText("e.$n")).append("\n\n")
     append(bmText("rechnung")).append(": ").append(bmText("r.$n"))
-    // Einstufung dieses Modells: Marge und Schwellen; Net-Net nennt nur eine Untergrenze
+    // Rating of this model: margin and thresholds; net-net only names a lower bound
     val reiheJahre = e.annahmen.firstOrNull { it.art == Art.JAHRE }?.wert
     if (ersetzt && kurzeReihe(reiheJahre, e.modell.name in app.tryfolio.engine.Bewertungsrouter.HISTORIE_MODELLE)) append("\n\n").append(kurzeReiheText(reiheJahre!!))
     else if (ersetzt) append("\n\n").append(bm090Text("ersetzt." + e.modell.name))
@@ -364,10 +364,10 @@ private fun modellInfo(e: Bewertungsmodelle.Ergebnis, bericht: String, seite: Se
     bmText("q.$n").takeIf { it.isNotBlank() }?.let { append("\n\n").append(bmText("quelle", it)) }
 }
 
-/// Zeile eines Modells (0.81): Name und farbige Einstufung (Pille in den Signalfarben), darunter der Balken (gefuellt bis zum
-// Wert, Strich beim Kurs) und Wert mit Abstand und Kurs in einer Zeile. Die Annahmen stehen erst im Blatt nach dem Tipp.
-// Ohne Kurs bleibt die einfache Zeile mit Name und Wert. Die Einstufung gilt je Modell nach den Grundschwellen und ist
-// keine Anlageberatung (der Hinweis steht am Kopf der Liste).
+/// Row of a model (0.81): name and colored rating (pill in the signal colors), below it the bar (filled up to the
+// value, mark at the price) and value with distance and price on one line. The assumptions are only in the sheet after the tap.
+// Without a price the simple row with name and value remains. The rating applies per model according to the basic thresholds and is
+// no investment advice (the notice is at the head of the list).
 @Composable
 private fun ModellZeile(
     name: String, wert: String, v: Double, kurs: Double?, kursText: String?, abstand: Double?, stufe: Bewertungsmodelle.Einordnung?,
@@ -388,7 +388,7 @@ private fun ModellZeile(
         else -> null
     }
     Column(Modifier.fillMaxWidth().zeilenKlick(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 10.dp)) {
-        // Passt der Name samt Pille nicht in eine Zeile, ohne dass ein Wort mitten getrennt wird, steht die Pille unter dem Namen
+        // If the name plus pill does not fit on one line without splitting a word in the middle, the pill goes below the name
         if (pille != null) {
             TitelMitPille(
                 Modifier.fillMaxWidth(), titelEinzeilig = false, mitte = false, hatZusatz = false,
@@ -424,7 +424,7 @@ private fun ModellZeile(
     }
 }
 
-// Einstufung als Pille: Schrift in der Signalfarbe auf einem leichten Grund derselben Farbe, einzeilig.
+// Rating as a pill: text in the signal color on a light background of the same color, single line.
 @Composable
 internal fun EinstufungsPille(text: String, farbe: androidx.compose.ui.graphics.Color) {
     Text(
@@ -433,8 +433,8 @@ internal fun EinstufungsPille(text: String, farbe: androidx.compose.ui.graphics.
     )
 }
 
-// Balken eines Modells: gefuellt bis zum Wert, ein Strich beim Kurs; die Skala reicht bis zum groesseren von beiden. Liegt der
-// Strich vor dem Ende des Balkens, ist der Wert hoeher als der Kurs.
+// Bar of a model: filled up to the value, a mark at the price; the scale reaches to the larger of the two. If the
+// mark lies before the end of the bar, the value is higher than the price.
 @Composable
 private fun ModellBalken(wert: Double, kurs: Double, farbe: androidx.compose.ui.graphics.Color) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -451,7 +451,7 @@ private fun ModellBalken(wert: Double, kurs: Double, farbe: androidx.compose.ui.
     }
 }
 
-// Hinweis unter Einordnung und Median, solange Zusatzdaten der Modelle fehlen
+// Note below assessment and median while additional model data is missing
 @Composable
 private fun VorlaeufigHinweis(stand: ModellStand) {
     if (stand.vorlaeufig) Text(
@@ -460,8 +460,8 @@ private fun VorlaeufigHinweis(stand: ModellStand) {
     )
 }
 
-// Balken der Spanne: Linie vom kleinsten bis zum groessten Modellwert, darauf die mittlere Hälfte als Band, der Median als Strich
-// (Name darueber) und der Kurs als Strich (Name darunter).
+// Range bar: line from the smallest to the largest model value, on it the middle half as a band, the median as a mark
+// (name above) and the price as a mark (name below).
 @Composable
 private fun SpannenBalken(g: Bewertungsmodelle.Gesamt, kurs: Double?, werte: List<Double>, kursText: String?) {
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -501,8 +501,8 @@ private fun SpannenBalken(g: Bewertungsmodelle.Gesamt, kurs: Double?, werte: Lis
     }
 }
 
-// [0.90] DCF im Detail: aufklappbare Zeile unter dem DCF-Modell. Endwert-Anteil, Exit-Vielfache, Abstand zwischen Kosten und Endwachstum, Matrix des
-// Werts je Aktie bei anderem Diskontsatz und Endwachstum, Reinvestitionsrate mit implizitem RONE und der Vergleich mit der IDW-Praxis.
+// [0.90] DCF in detail: expandable row below the DCF model. Terminal value share, exit multiples, gap between costs and terminal growth, matrix of the
+// value per share at other discount rates and terminal growth, reinvestment rate with implicit RONE and the comparison with IDW practice.
 @Composable
 private fun DcfDetail(
     t: Bewertungsmodelle090.DcfTransparenz, symbol: String, kurs: Double?, bericht: String, seite: SeitenWaehrung, erp: Double,
@@ -547,7 +547,7 @@ private fun DcfDetail(
     )
 }
 
-// Matrix 3 mal 3: Zeilen Diskontsatz, Spalten Endwachstum, Wert je Aktie; die Mitte ist der DCF-Wert. Werte ueber dem Kurs gruen, darunter rot.
+// 3 by 3 matrix: rows discount rate, columns terminal growth, value per share; the middle is the DCF value. Values above the price green, below red.
 @Composable
 private fun DcfMatrix(t: Bewertungsmodelle090.DcfTransparenz, kurs: Double?, bericht: String, seite: SeitenWaehrung) {
     val signal = LocalSignal.current
@@ -581,7 +581,7 @@ private fun DcfMatrix(t: Bewertungsmodelle090.DcfTransparenz, kurs: Double?, ber
     }
 }
 
-// Kernzeile, Satz zur Lage des Kurses gegen den Median.
+// Core line, sentence on where the price stands against the median.
 private fun medianSatz(g: Bewertungsmodelle.Gesamt, bericht: String, seite: SeitenWaehrung): String? {
     val a = g.abstandMedian ?: return null
     val med = seite.betrag(g.median, bericht)
@@ -592,23 +592,23 @@ private fun medianSatz(g: Bewertungsmodelle.Gesamt, bericht: String, seite: Seit
     }
 }
 
-// Ergebnis der Modelle samt Waage: laedt die Abschluesse und Kurse (Merker der Seite, einmal je Wert) und rechnet.
-// Der Abschnitt und der Block „Signale“ oben auf der Seite rufen dieselbe Funktion auf und zeigen darum dasselbe.
+// Result of the models including balance: loads the statements and prices (page memo, once per security) and calculates.
+// The section and the „Signale“ block at the top of the page call the same function and therefore show the same.
 internal class ModellStand(
     val lage: ModellLage, val ergebnisse: List<Bewertungsmodelle.Ergebnis>, val gesamt: Bewertungsmodelle.Gesamt?,
     val waage: BullBear.Waage?, val abschluesse: List<Qualitaet.Jahr>,
     val erweitert: Bewertungsmodelle085.Stand,
-    // Zusatzdaten fehlen noch (ModellDaten.vorlaeufig)
+    // Additional data still missing (ModellDaten.vorlaeufig)
     val vorlaeufig: Boolean = false,
 ) {
-    // Streuung und "Uneinheitlich" aus denselben Werten wie Median und Spanne (Bewertungsmodelle085.auswerten), auch im Bericht
+    // Dispersion and "Uneinheitlich" (inconsistent) from the same values as median and range (Bewertungsmodelle085.auswerten), also in the report
     val streuFaktor: Double? by lazy {
         app.tryfolio.engine.Runde17x.streuMass(Bewertungsmodelle085.kombinierteWerte(ergebnisse, erweitert, lage.eingabe.gattung))
     }
     val uneinheitlich: Boolean get() = Bewertungsmodelle085.uneinheitlich(gesamt, streuFaktor)
 }
 
-// [0.90] Zins und Praemie des zentralen Kostensatzes fuer eine Aktie, geladen im Hintergrund; null bis zur Antwort
+// [0.90] Rate and premium of the central cost rate for a stock, loaded in the background; null until the response
 @Composable
 internal fun rememberKapitalUmfeld(state: AppState, handelsWaehrung: String): KapitalUmfeld? {
     val u by androidx.compose.runtime.produceState<KapitalUmfeld?>(null, handelsWaehrung) { value = ohneAbbruch { state.kapitalUmfeld(handelsWaehrung) }.getOrNull() }
@@ -624,8 +624,9 @@ internal fun laenderPraemieFuer(land: String): Double {
     return laenderPraemieDatei?.let { LaenderPraemie.fuer(it, iso3)?.laenderPraemie } ?: 0.0
 }
 
-// [0.90] SEC-Stichtage (nur US-Firmen in Dollar mit Kontaktkennung) fuer die EV/EBITDA-Historie des Modells; null ohne Kennung, ohne SEC-Berichte
-// oder ausserhalb der USA. Die Reihen liegen schon im Zwischenspeicher der Karte "Bewertung gegen die eigene Geschichte".
+// [0.90] SEC reference dates (only US companies in dollars with a contact identifier) for the model's EV/EBITDA history; null without
+// identifier, without SEC reports or outside the USA. The series are already in the cache of the card "Bewertung gegen die eigene
+// Geschichte".
 private suspend fun secBasenFuer(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, jahre: List<Qualitaet.Jahr>): List<Historie078.Basis>? {
     val kennung = app.tryfolio.market.SecInsider.kennung(state.settingsFlow.value.secKontakt) ?: return null
     if (quote?.nativeCurrency != "USD" || symbol.contains('.')) return null
@@ -635,10 +636,11 @@ private suspend fun secBasenFuer(state: AppState, symbol: String, quote: Quote?,
     return app.tryfolio.market.Historie078Abruf.secReihen(symbol, kennung, splits, "USD")?.basen?.takeIf { it.isNotEmpty() }
 }
 
-// [0.90] Die eine Stelle, die die Zusatzdaten der Modelle laedt: Seite, Bericht (Dossier) und Finder rufen sie auf, damit alle dieselbe Eingabe rechnen
-// (Zinsen, Kurse, SEC-Stichtage und Dividenden gleichzeitig; haengt eine Quelle, rechnen die Modelle nach zwanzig Sekunden ohne sie).
-// schlank: ohne Baender der Geschichte und ohne SEC-Stichtage (Finder-Liste: hunderte Werte, kein schwerer Abruf je Wert; ihr Median folgt dann den Jahresabschluessen)
-// neu: ein vorlaeufiger Stand im Speicher gilt nicht, die Quellen werden noch einmal gefragt (Nachladen der offenen Seite)
+// [0.90] The one place that loads the models' additional data: page, report (dossier) and finder call it so that all calculate the same
+// input (rates, prices, SEC reference dates and dividends concurrently; if a source hangs, the models calculate without it after twenty
+// seconds). schlank: without history bands and without SEC reference dates (finder list: hundreds of securities, no heavy fetch per
+// security; their median then follows the annual statements) neu: a preliminary state in memory does not count, the sources are asked once
+// more (reloading of the open page)
 internal suspend fun modellDatenLaden(
     state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, schlank: Boolean = false, neu: Boolean = false,
 ): ModellDaten {
@@ -647,7 +649,7 @@ internal suspend fun modellDatenLaden(
     return modellDatenAus(state, symbol, p, j, roh, vereinfacht = schlank && roh.baender.isEmpty())
 }
 
-// Der letzte vollstaendige Stand des Werts (hoechstens einen Tag alt), ohne Abruf der Quellen; null ohne ihn
+// The last complete state of the security (at most one day old), without fetching the sources; null without it
 internal suspend fun modellDatenVomLetztenStand(state: AppState, symbol: String, p: MarketApi.Profile, j: List<Qualitaet.Jahr>): ModellDaten? =
     ModellRohSpeicher.letzterVoller(symbol)?.let { modellDatenAus(state, symbol, p, j, it, vereinfacht = false) }
 
@@ -660,15 +662,15 @@ private suspend fun modellDatenAus(state: AppState, symbol: String, p: MarketApi
     )
 }
 
-// Ein voller Abruf je Wert: Seite, Dossier und Nachladen warten auf denselben. Er laeuft im Bereich der App weiter, auch wenn die Seite vorher
-// verlassen wird; sonst begaennen die vielen Anfragen an die SEC beim naechsten Oeffnen von vorn.
+// One full fetch per security: page, dossier and reload wait for the same one. It keeps running in the app scope even if the page is
+// left beforehand; otherwise the many requests to the SEC would start over at the next opening.
 private val modellFlug = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<ModellRoh>>()
 
 private suspend fun modellRohGemeinsam(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>): ModellRoh {
     val neu = state.imAppBereich {
         try {
             val geladen = modellRohLaden(state, symbol, quote, p, j, schlank = false)
-            // Fiel eine Quelle aus, gilt der letzte vollstaendige Stand weiter, statt dass Modelle verschwinden
+            // If a source failed, the last complete state continues to apply instead of models disappearing
             (if (geladen.vollstaendig) geladen else ModellRohSpeicher.letzterVoller(symbol) ?: geladen).also {
                 if (it === geladen) ModellRohSpeicher.merken(symbol, it)
             }
@@ -682,7 +684,7 @@ private suspend fun modellRohGemeinsam(state: AppState, symbol: String, quote: Q
 private suspend fun modellRohLaden(
     state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, schlank: Boolean,
 ): ModellRoh = kotlinx.coroutines.coroutineScope {
-    // Baender der eigenen Geschichte: dieselbe Funktion wie die Karte im Blatt Finanzen (spannenLaden), damit Modell und Seite einen Median nennen
+    // Bands of own history: the same function as the card in the Finanzen sheet (spannenLaden), so that model and page state one median
     val bj = async<Map<Historie078.Art, Historie078.Spanne>> {
         if (schlank) SpannenSpeicher.holen(symbol).orEmpty() else kotlinx.coroutines.withTimeoutOrNull(90_000L) {
             val q = quote ?: return@withTimeoutOrNull null
@@ -691,19 +693,20 @@ private suspend fun modellRohLaden(
     }
     val z = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.sichererZinsFuer(quote?.nativeCurrency.orEmpty()) }.getOrNull() } }
     val k0 = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.kurseNativ(symbol) }.getOrNull().orEmpty() }.orEmpty() }
-    // Antwort der SEC-Stichtage; false, wenn die Zeitgrenze griff
+    // Response of the SEC reference dates; false if the time limit kicked in
     var secFertig = schlank
     val s = async {
         if (schlank) null else kotlinx.coroutines.withTimeoutOrNull(90_000L) { ohneAbbruch { secBasenFuer(state, symbol, quote, p, j) }.getOrNull().also { secFertig = true } }
     }
-    // [0.90] Die SEC-Stichtage reichen bis 2009 zurueck, die Tageskurse (kurseNativ) nur sechs Jahre: EV/EBIT, EV/FCF und P/FFO bekamen damit nur Stichtage der
-    // letzten sechs Jahre, bei Exxon (Verlustjahr 2020) 5,75 Jahre, und galten als zu kurz (Nebenwert). Mit SEC-Reihe gilt die ganze Kursreihe (dieselbe wie im Band der Seite).
+    // [0.90] The SEC reference dates go back to 2009, the daily prices (kurseNativ) only six years: EV/EBIT, EV/FCF and P/FFO thus only got
+    // reference dates of the last six years, for Exxon (loss year 2020) 5.75 years, and counted as too short (secondary value). With an SEC
+    // series the whole price series applies (the same as in the page's band).
     val k = async {
         val kurz = k0.await()
         if (s.await() == null) kurz
         else kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.gesamtHistorie(symbol) }.getOrNull().orEmpty() }?.takeIf { it.size > kurz.size } ?: kurz
     }
-    // Ex-Tage der Dividenden (ganze Historie): Kalenderjahre in Folge fuer Weiss und die Summe der letzten zwoelf Monate
+    // Dividend ex-dates (whole history): consecutive calendar years for Weiss and the sum of the last twelve months
     val d = async {
         if (p.dividendYield <= 0.0 && p.dividendRate <= 0.0) null else kotlinx.coroutines.withTimeoutOrNull(20_000L) {
             ohneAbbruch { state.market.gesamtDividendenNativ(symbol, "1mo") }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { l ->
@@ -725,7 +728,7 @@ private suspend fun modellRohLaden(
         secAusgefallen = schlank || !secFertig || (sec == null && app.tryfolio.market.Historie078Abruf.secAusgefallen(symbol)),
         dividendenAusgefallen = div == null && (p.dividendYield > 0.0 || p.dividendRate > 0.0),
     )
-    // Ein Stand mit ausgefallener Geschichte ersetzt keine guten Baender
+    // A state with failed history does not replace good bands
     if (!schlank && (fehlt.isEmpty() || SpannenSpeicher.holen(symbol) == null)) SpannenSpeicher.merken(symbol, baender)
     ModellRoh(zins, kurse, sec, div, baender, vollstaendig = fehlt.isEmpty())
 }
@@ -737,7 +740,7 @@ internal fun rememberModellStand(
     val p = profile ?: return null
     var jahre by gemerkt<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
     var keineAbschluesse by gemerkt(merker, "mod/keineAbschluesse") { false }
-    // Antwortet die Quelle nicht, ist das keine leere Liste: noch einmal versuchen, sonst blieben die Modelle bis zum Verlassen der Seite weg
+    // If the source does not respond, that is not an empty list: try again, otherwise the models would stay away until the page is left
     LaunchedEffect(symbol) {
         for (pause in longArrayOf(0L) + Modelldatenlage.ABSCHLUESSE_MS) {
             if (!jahre.isNullOrEmpty()) break
@@ -753,8 +756,8 @@ internal fun rememberModellStand(
     var daten by gemerkt<ModellDaten?>(merker, "mod/daten") { null }
     var stabil by gemerkt(merker, "mod/stabil") { false }
     val bereit = rememberModelleStabil(merker, symbol)
-    // [0.90] Das Branchen-KGV (Datei der Branchen) gehoert zum stabilen Stand: laedt die Datei erst nach den Zusatzdaten, kam ein Modell (KGV gegen die Branche) eine Sekunde spaeter dazu
-    // und der Median sprang (5 auf 6 Modelle); hoechstens drei Sekunden ab Aufruf der Seite warten, ohne Datei rechnet es ohne
+    // [0.90] The industry P/E (industries file) belongs to the stable state: if the file only loaded after the additional data, one model (P/E against the industry) arrived a second later
+    // and the median jumped (5 to 6 models); wait at most three seconds from calling the page, without the file it calculates without it
     val damodaran = LangeLageDaten.damodaran.rememberDatei()
     val damodaranFrist = rememberFristAbgelaufen("damodaran" to symbol, 3_000L)
     val seitenStart = remember(symbol) { System.currentTimeMillis() }
@@ -762,10 +765,10 @@ internal fun rememberModellStand(
     LaunchedEffect(symbol, keineAbschluesse) { if (keineAbschluesse) stabil = true }
     LaunchedEffect(symbol, j) {
         if (j.isNullOrEmpty() || daten != null) return@LaunchedEffect
-        // [0.81] Signale oben und Abschnitt unten rufen diese Funktion beide auf: geladen wird einmal je Seite (im Bereich der Seite)
-        // [0.90] Zwei Stufen (erst ohne Baender und SEC-Stichtage, dann mit ihnen, kalt bis zu einer Minute). Die Seite zeigt den vollen Stand, sobald er da ist, hoechstens
-        // MODELL_FRIST_MS lang; danach den ersten, und trifft der volle Stand spaeter ein, wird die Anzeige genau einmal auf ihn aktualisiert (danach stabil). Liegt er schon im Speicher
-        // (auch vom Dossier gefuellt), steht er sofort da. Das Dossier nimmt immer den vollen Stand; die Seite zieht nach. Vorher zeigen Zeile und Abschnitt ihren Platzhalter.
+        // [0.81] Signals at the top and section at the bottom both call this function: loading happens once per page (in the page scope)
+        // [0.90] Two stages (first without bands and SEC reference dates, then with them, cold up to one minute). The page shows the full state as soon as it is there, for at most
+        // MODELL_FRIST_MS; after that the first one, and if the full state arrives later, the display is updated to it exactly once (stable afterwards). If it is already in memory
+        // (also filled by the dossier), it is there immediately. The dossier always takes the full state; the page follows. Before that row and section show their placeholder.
         val laden: suspend () -> Unit = {
             if (ModellRohSpeicher.liegtVor(symbol)) {
                 daten = modellDatenLaden(state, symbol, quote, p, j)
@@ -780,10 +783,10 @@ internal fun rememberModellStand(
                     val rest = (MODELL_FRIST_MS - (System.currentTimeMillis() - start)).coerceAtLeast(0L)
                     kotlinx.coroutines.withTimeoutOrNull(rest) { voll.await() }?.let { daten = it }
                     stabil = true
-                    // Der spaete Wechsel auf den vollen Stand; bis dahin ist die Anzeige als vorlaeufig gekennzeichnet
+                    // The late switch to the full state; until then the display is marked as preliminary
                     voll.await()?.let { daten = it }
                 }
-                // Fiel eine Quelle aus, fragt die offene Seite sie mit wachsenden Pausen noch einmal
+                // If a source failed, the open page asks it again with growing pauses
                 for (pause in Modelldatenlage.NACHLADEN_MS) {
                     if (daten?.vorlaeufig != true) break
                     kotlinx.coroutines.delay(pause)
@@ -793,28 +796,28 @@ internal fun rememberModellStand(
         }
         if (merker != null) merker.starte("mod/daten/laden/$symbol") { laden() } else laden()
     }
-    // Vor dem stabilen Stand rechnet und zeigt nichts (Platzhalter in der Signalzeile, kein Abschnitt)
+    // Before the stable state it calculates and shows nothing (placeholder in the signal row, no section)
     if (!bereit || (damodaran == null && !damodaranFrist)) return null
     val brancheKgv = remember(damodaran, p.industry) { damodaran?.let { d -> Damodaran.branche(d, p.industry)?.werte?.lastOrNull() } }
     val abschluesse = j?.takeIf { it.isNotEmpty() } ?: return null
     val d = daten ?: return null
     val risikofrei = state.riskFree * 100.0
-    // Waage aus dem Fuer und Wider derselben Seite (ChancenUndRisiken legt sie im Merker ab); ohne Waage die Grundschwellen
+    // Balance from the pros and cons of the same page (ChancenUndRisiken stores it in the memo); without a balance the basic thresholds
     val waage = merker?.zustand<BullBear.Waage?>(WAAGE_SCHLUESSEL) { null }?.value
-    // [0.81] Signale oben und Abschnitt unten brauchen dieselben Modelle: gerechnet wird einmal je Eingabe (im Merker der Seite), nicht
-    // bei jedem der beiden Aufrufe und nicht bei jedem Aufbau der Seite
+    // [0.81] Signals at the top and section at the bottom need the same models: calculation happens once per input (in the page memo), not
+    // on each of the two calls and not on every composition of the page
     val laenderPraemie = remember(p.country) { laenderPraemieFuer(p.country) }
     val eingaben = listOf(p, quote?.nativePrice, quote?.peRatio, quote?.nativeCurrency, abschluesse, d, seite, risikofrei, brancheKgv, waage?.wert, laenderPraemie, d.zins?.wert, d.erp, d.residualBleibt)
     val rechne = {
         val l = modellEingabe(p, quote, abschluesse, seite, risikofrei, d, brancheKgv, laenderPraemie)
-        // Eine Quelle fuer Modellmenge, Median und Urteil: dieselbe Funktion wie im Bericht und im Finder
+        // One source for set of models, median and verdict: the same function as in the report and in the finder
         val aus = Bewertungsmodelle085.auswerten(l.eingabe, waage?.wert, kennzahlenFehlen(p, quote))
         ModellStand(l, aus.basis, aus.gesamt, waage, abschluesse, aus.erweitert, vorlaeufig = d.vorlaeufig)
     }
     val stand = if (merker != null) merker.gerechnet("mod/stand", eingaben, rechne) else remember(*eingaben.toTypedArray()) { rechne() }
     val gesamt = stand.gesamt
-    // [0.81] Ohne Gesamtwert bleibt der Abschnitt weg, ausser Modelle sind als unplausibel ausgeschieden (dann steht der Grund da) oder es gibt Modelle
-    // mit Wert, die fuer ein Urteil nicht reichen (weniger als vier, [0.90]): dann stehen ihre Werte und Nebenwerte ohne Einordnung da
+    // [0.81] Without an overall value the section is omitted, unless models were dropped as implausible (then the reason is shown) or there are models
+    // with a value that are not enough for a verdict (fewer than four, [0.90]): then their values and secondary values are shown without assessment
     if (gesamt == null && stand.ergebnisse.none { it.grund == Bewertungsmodelle.Grund.UNPLAUSIBEL } &&
         stand.erweitert.modelle.none { it.grund == Bewertungsmodelle085.Grund.UNPLAUSIBEL } && kurzeReihen(stand).isEmpty() &&
         stand.ergebnisse.none { it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 } && stand.erweitert.modelle.none { it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 }
@@ -832,11 +835,11 @@ internal fun BewertungModelleAbschnitt(
     BewertungModelleAnzeige(stand, symbol, quote, p, seite, merker, fx) { zu -> BilanzBlatt(state, symbol, name, quote, profile, zu) }
 }
 
-// [0.90] Eine Zeile der Liste ohne Einordnung (zu wenige Modelle): Name, Wert, Hinweis und das Blatt mit den Annahmen
+// [0.90] A list row without assessment (too few models): name, value, note and the sheet with the assumptions
 private class NullZeile(val name: String, val wert: String, val hint: String, val klick: () -> Unit)
 
-// Darstellung des Abschnitts aus dem fertigen Stand der Modelle. Getrennt vom Laden der Zahlen, damit die Bildtests sie ohne
-// AppState mit festen Daten zeigen; bilanzBlatt ist das Blatt der Bilanzpruefung (braucht den AppState).
+// Rendering of the section from the finished state of the models. Separated from loading the numbers so that the screenshot tests show it without
+// AppState with fixed data; bilanzBlatt is the sheet of the balance sheet check (needs the AppState).
 @Composable
 internal fun BewertungModelleAnzeige(
     stand: ModellStand, symbol: String, quote: Quote?, p: MarketApi.Profile, seite: SeitenWaehrung, merker: SeitenMerker?,
@@ -849,8 +852,8 @@ internal fun BewertungModelleAnzeige(
     val gesamt = stand.gesamt
     val bericht = lage.bericht
     if (gesamt == null) {
-        // Keine Einordnung: zu wenige zaehlende Modelle (unter Bewertungsmodelle.SPANNE_MIN_MODELLE) oder Werte, die nicht zum Kurs passen.
-        // Die Modelle und Nebenwerte stehen mit ihren Werten da; ein Median gibt es nur als Information (infoMedian), nie als Urteil.
+        // No assessment: too few counting models (below Bewertungsmodelle.SPANNE_MIN_MODELLE) or values that do not match the price.
+        // The models and secondary values are shown with their values; a median exists only as information (infoMedian), never as a verdict.
         val unplausibel = ergebnisse.any { it.grund == Bewertungsmodelle.Grund.UNPLAUSIBEL } || stand.erweitert.modelle.any { it.grund == Bewertungsmodelle085.Grund.UNPLAUSIBEL }
         val zaehlWerte = remember(ergebnisse, stand.erweitert, lage.eingabe.gattung) { Bewertungsmodelle085.kombinierteWerte(ergebnisse, stand.erweitert, lage.eingabe.gattung) }
         val zuWenig = !unplausibel && zaehlWerte.size < Bewertungsmodelle.SPANNE_MIN_MODELLE
@@ -862,7 +865,7 @@ internal fun BewertungModelleAnzeige(
         ) {
             VorlaeufigHinweis(stand)
             val kurzeZeilen = kurzeReihen(stand)
-            // [0.90] Zu wenige zaehlende Modelle: der Satz nennt die Zahl, die Mindestzahl und, wenn kurze Reihen der Grund sind, diesen
+            // [0.90] Too few counting models: the sentence names the number, the minimum and, if short series are the reason, this reason
             Text(
                 when {
                     zuWenig -> bm090Text("zuwenig.satz", Fmt.num(zaehlWerte.size.toDouble(), 0), Fmt.num(Bewertungsmodelle.SPANNE_MIN_MODELLE.toDouble(), 0)) +
@@ -871,7 +874,7 @@ internal fun BewertungModelleAnzeige(
                 },
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp),
             )
-            // Median nur zur Information, mit der Zahl der Modelle; ohne Einordnung, Spanne und Kursziel
+            // Median for information only, with the number of models; without assessment, range and price target
             Bewertungsmodelle.infoMedian(zaehlWerte)?.takeIf { zuWenig }?.let { m ->
                 Text(
                     bm090Text("zuwenig.median", Fmt.num(zaehlWerte.size.toDouble(), 0), seite.betrag(m, bericht)),
@@ -879,7 +882,7 @@ internal fun BewertungModelleAnzeige(
                 )
             }
             val kurzeNamen = kurzeZeilen.map { it.first }.toSet()
-            // Modelle mit Wert: zaehlende (hint "zaehlt") und Nebenwerte (hint "Nebenwert"), jeweils ohne Urteil je Zeile; ein Tipp oeffnet das Blatt mit den Annahmen
+            // Models with a value: counting ones (hint "zaehlt") and secondary values (hint "Nebenwert"), each without a verdict per row; a tap opens the sheet with the assumptions
             val mitWertZeilen = if (unplausibel) emptyList() else {
                 ergebnisse.filter { it.anwendbar && (it.wertJeAktie ?: 0.0) > 0.0 && bmText("m." + it.modell.name) !in kurzeNamen }.map { e ->
                     val zaehlt = e.modell.gesamt && e.modell !in ersetztNull
@@ -914,7 +917,7 @@ internal fun BewertungModelleAnzeige(
     }
     val kurs = lage.eingabe.kurs
     val erweitert = stand.erweitert
-    // [0.90] Basismodelle, die ein zaehlendes Zusatzmodell in der Spanne ersetzt (Bank: Excess Return statt Residualeinkommen): sie bleiben als Nebenwert sichtbar
+    // [0.90] Base models that a counting additional model replaces in the range (bank: excess return instead of residual income): they stay visible as secondary values
     val ersetzt = remember(erweitert, lage.eingabe.gattung) { Bewertungsmodelle085.ersetzt(erweitert, lage.eingabe.gattung) }
     var zusatzInfo by remember(symbol) { mutableStateOf<String?>(null) }
     val werte = remember(ergebnisse, erweitert, lage.eingabe.gattung) {
@@ -924,9 +927,9 @@ internal fun BewertungModelleAnzeige(
         Bewertungsmodelle.pruefung(abschluesse, boersenwertBericht(bericht, p, quote, fx), p.sector, p.industry, seite.nach("USD").umrechnen(1.0, bericht).takeIf { it.second == "USD" }?.first)
     }
 
-    // Kernaussage: Einordnung, Einstufung nach den festen Regeln und Kursziel, darunter gut sichtbar der Hinweis
-    // Eigene Rechnung und Analystenkonsens stehen getrennt und mit Quelle da: „Fair bewertet“ ist das Urteil der Modelle,
-    // „Raten zum Kauf“ die Meinung der Analysten. Die Einstufung nach Regeln und Waage steht in der Zeile darunter.
+    // Core statement: assessment, rating by the fixed rules and price target, below it the notice clearly visible
+    // Own calculation and analyst consensus are shown separately and with source: „Fair bewertet“ is the verdict of the models,
+    // „Raten zum Kauf“ the analysts' opinion. The rating by rules and balance is in the row below.
     val analystenRichtung = app.tryfolio.engine.AnalystenAnzeige.richtung(p.recommendation)
     val analystenLage = app.tryfolio.engine.SignalUeberblick.analysten(analystenRichtung, p.analystCount)
     val kern = KernZeile(
@@ -950,7 +953,7 @@ internal fun BewertungModelleAnzeige(
     val de = I18n.lang == Lang.DE
     FirmaAbschnitt(bmText("titel"), kern, bmText("info"), firmaOffen(merker, "modelle"), titelGross = true) {
         VorlaeufigHinweis(stand)
-        // Einstufung: ein Tipp erklaert die Regeln mit ihren Schwellen und der Waage
+        // Rating: a tap explains the rules with their thresholds and the balance
         gesamt.einstufung?.let { st ->
             InfoWertZeile(
                 Widerspruch081Texte.t("w.stufe"), if (stand.uneinheitlich) app.tryfolio.i18n.Bewertung086Texte.t("ein.uneinheitlich") else bmText("stufe." + st.name), bmText("stufeZeile"),
@@ -960,7 +963,7 @@ internal fun BewertungModelleAnzeige(
                 ) + "\n\n" + app.tryfolio.i18n.Bewertung086Texte.t("regel.spanne", Fmt.pct(Bewertungsmodelle.SPANNE_MARGE_MIN, 0)) +
                     "\n\n" + app.tryfolio.i18n.Bewertung086Texte.t("regel.uneinheitlich", Fmt.num(Bewertungsmodelle085.STREUUNG_UNEINHEITLICH, 0), Fmt.num(app.tryfolio.engine.Runde17x.QUARTIL_UNEINHEITLICH, 0)),
             )
-            // [0.90] Unsicherheitsstufe nach der Zahl der Modelle (ab 6 normal, 4 bis 5 erhoeht, 3 hoch), eine kurze Zeile unter der Einstufung
+            // [0.90] Uncertainty level by number of models (from 6 normal, 4 to 5 elevated, 3 high), a short line below the rating
             Bewertungsmodelle085.unsicherheit(gesamt.anzahl)?.let { u ->
                 Text(
                     app.tryfolio.i18n.Bewertung086Texte.t("unsicher." + u.name, gesamt.anzahl.toString()), style = MaterialTheme.typography.labelMedium,
@@ -972,7 +975,7 @@ internal fun BewertungModelleAnzeige(
             bmText("keineBeratung"), style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp),
         )
-        // Rechenweg mit den Zahlen dieser Aktie und die Grenzen der Methode, beide als Blatt
+        // Calculation path with this stock's numbers and the limits of the method, both as a sheet
         if (gesamt.herleitung != null) {
             AmpelZeile(bmText("herl.titel"), null, BewertungsmodelleTexte.herleitungKurz(de, gesamt) { Fmt.signedPct(it, 0) }.orEmpty()) { herleitungBlatt = true }
         }
@@ -995,7 +998,7 @@ internal fun BewertungModelleAnzeige(
 
         val mitWert = ergebnisse.filter { it.anwendbar && it.wertJeAktie != null }
         val fehlt = ergebnisse.filter { !it.anwendbar && it.grund != Bewertungsmodelle.Grund.BANK && it.grund != Bewertungsmodelle.Grund.REIT }
-        // Die Einstufungen der Zeilen sind Urteile: der Hinweis steht gleich daneben
+        // The ratings of the rows are verdicts: the notice is right next to them
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Box(Modifier.weight(1f)) { Zwischenkopf(bmText("kopf.modelle")) }
             Text(
@@ -1009,17 +1012,17 @@ internal fun BewertungModelleAnzeige(
             val v = e.wertJeAktie ?: return@forEachIndexed
             val istErsetzt = e.modell in ersetzt
             ModellZeile(
-                // Der Prozentwert neben dem Pfeil ist dieselbe Sicherheitsmarge wie im Blatt und in der Einstufung (Runde 8b, 972)
+                // The percentage next to the arrow is the same margin of safety as in the sheet and in the rating (round 8b, 972)
                 bmText("m." + e.modell.name), seite.betrag(v, bericht), v, kurs, kursText, Bewertungsmodelle.margeJeModell(v, kurs),
                 if (istErsetzt) null else Bewertungsmodelle.ordnungJeModell(e.modell, v, kurs), !e.modell.gesamt && !istErsetzt,
                 if (e.modell == Bewertungsmodelle.Modell.GRAHAM_FORMEL || istErsetzt) bmText("nebenwert") else null,
             ) { infoBlatt = e }
-            // [0.90] Wie der DCF zustande kommt: Endwert-Anteil, Matrix, Exit-Vielfache, Reinvestition (aufklappbar, gemerkt je Wert)
+            // [0.90] How the DCF comes about: terminal value share, matrix, exit multiples, reinvestment (expandable, remembered per security)
             if (e.modell == Bewertungsmodelle.Modell.DCF && !istErsetzt) erweitert.zusatz.dcf?.let { t ->
                 Trennlinie()
                 DcfDetail(t, symbol, kurs, bericht, seite, lage.eingabe.erp)
             }
-            // [0.90] Franchise Value (Ertragswert minus grober Wiederbeschaffungswert) als Erklaerzeile unter dem Ertragswert
+            // [0.90] Franchise value (earnings power value minus rough replacement cost) as an explanatory line below the earnings power value
             if (e.modell == Bewertungsmodelle.Modell.EPV) erweitert.zusatz.franchise?.let { f ->
                 Trennlinie()
                 KeyValueRow(
@@ -1029,7 +1032,7 @@ internal fun BewertungModelleAnzeige(
             }
         }
         val mitWert085 = erweitert.modelle.filter { it.anwendbar && it.wertJeAktie != null }
-        // [0.90] Nebenwerte ohne Wert (Bazin, Rankia, Justified P/B, Buchwert ohne AOCI) stehen nicht in der Liste der fehlenden Modelle
+        // [0.90] Secondary values without a value (Bazin, Rankia, justified P/B, book value without AOCI) are not in the list of missing models
         val fehlt085 = erweitert.modelle.filter {
             !it.anwendbar && it.grund != Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG && it.grund != Bewertungsmodelle085.Grund.KEIN_SAAS &&
                 it.modell !in Bewertungsmodelle090.OHNE_FEHLZEILE
@@ -1090,7 +1093,7 @@ internal fun BewertungModelleAnzeige(
                     titel = true,
                 )
             }
-            // [0.90] Zeilen ohne Spannenwert: Szenario-DCF, P/TBV gegen ROTCE, P/PPNR, Net Cash nach Kiyohara, EV/(EBITDA minus Capex)
+            // [0.90] Rows without a range value: scenario DCF, P/TBV against ROTCE, P/PPNR, net cash after Kiyohara, EV/(EBITDA minus capex)
             zu.szenario?.let { s ->
                 if (zIdx++ > 0) Trennlinie()
                 KeyValueRow(
@@ -1129,7 +1132,7 @@ internal fun BewertungModelleAnzeige(
                     hint = bm090Text("cx.hint", Fmt.num(c.evEbitda, 1), Fmt.num(c.capexAnteil, 0)), titel = true, onClick = { zusatzInfo = "cx" },
                 )
             }
-            // [0.90] Paket 4: erwartete Jahresrendite (Rechnung des Fair-Value-Rechners) und Rule of X neben der Rule of 40, beide ohne Spannenwert
+            // [0.90] Package 4: expected annual return (calculation of the fair value calculator) and Rule of X next to the Rule of 40, both without a range value
             zu.rendite?.let { r ->
                 if (zIdx++ > 0) Trennlinie()
                 KeyValueRow(
@@ -1158,7 +1161,7 @@ internal fun BewertungModelleAnzeige(
                 KeyValueRow(bm085Text("m." + e.modell.name), "–", hint = e.grund?.let { bm085Text("g." + it.name) }, titel = true)
             }
         }
-        // Qualitaetspruefung neben den Werten: Piotroski, Altman, Beneish, Ohlson O-Score; ein Tipp oeffnet das Blatt der Bilanz
+        // Quality check next to the values: Piotroski, Altman, Beneish, Ohlson O-score; a tap opens the balance sheet sheet
         val teile = bilanzMessungen(pruefung.piotroski, pruefung.altman, false) +
             listOfNotNull(
                 pruefung.beneish?.let { bmText(if (it.auffaellig) "q.m.auffaellig" else "q.m.unauffaellig") },

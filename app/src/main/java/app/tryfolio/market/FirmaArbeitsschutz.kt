@@ -12,37 +12,37 @@ import java.net.URLEncoder
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// Arbeitsschutz-Verstoesse US-amerikanischer Firmen aus den OSHA-Daten des Open Data Portal des US-Arbeitsministeriums
-// (API v4, nur mit eigenem Schluessel, siehe Zugaenge). Zwei Datensaetze des Katalogs (apiprod.dol.gov/v4/datasets):
-//  - OSHA/inspection (ID 10334): activity_nr, estab_name, site_city, site_state, open_date; hier steht der Betriebsname,
+// Occupational safety violations of US companies from the OSHA data of the US Department of Labor's Open Data Portal
+// (API v4, only with one's own key, see Zugaenge). Two datasets of the catalog (apiprod.dol.gov/v4/datasets):
+//  - OSHA/inspection (ID 10334): activity_nr, estab_name, site_city, site_state, open_date; the establishment name is here,
 //  - OSHA/violation (ID 10338): activity_nr, viol_type, standard, initial_penalty, current_penalty, issuance_date,
-//    delete_flag; Strafen stehen nur hier und tragen keinen Namen, sie haengen ueber activity_nr an der Inspektion.
-// Ablauf: 1. Inspektionen der letzten fuenf Jahre, deren Betriebsname mit dem Firmennamen beginnt (Muster mit like),
-// 2. Namensabgleich im Geraet (Verfahren.betriebPasst), 3. die Verstoesse dieser Inspektionen in Paketen ueber den in-Filter,
-// 4. Summe der aktuellen Strafen und die groessten Faelle. Antwortaufbau laut Handbuch: {"data":[{...}]}.
+//    delete_flag; penalties are only here and carry no name, they are linked to the inspection via activity_nr.
+// Sequence: 1. inspections of the last five years whose establishment name starts with the company name (pattern with like),
+// 2. name matching on the device (Verfahren.betriebPasst), 3. the violations of these inspections in packets via the in filter,
+// 4. sum of the current penalties and the largest cases. Response structure per the manual: {"data":[{...}]}.
 object Arbeitsschutz {
 
     const val BASIS = "https://apiprod.dol.gov/v4/get/OSHA"
 
-    // Katalog-IDs (apiprod.dol.gov/v4/datasets/{id}) zur Nachvollziehbarkeit
+    // Catalog IDs (apiprod.dol.gov/v4/datasets/{id}) for traceability
     const val ID_INSPEKTION = 10334
     const val ID_VERSTOSS = 10338
 
-    // Strafen der letzten fuenf Jahre, gerechnet ab dem Beginn der Inspektion
+    // Penalties of the last five years, counted from the start of the inspection
     const val JAHRE = 5
 
-    // Hoechste Zahl Datensaetze je Abruf laut Handbuch
+    // Maximum number of records per fetch according to the manual
     const val LIMIT = 10_000
 
-    // Inspektionen je Paket des in-Filters und Zahl der Pakete (neueste Inspektionen zuerst). Bleibt ein Rest, gilt die
-    // Summe als Mindestwert.
+    // Inspections per packet of the in filter and number of packets (newest inspections first). If there is a remainder, the
+    // sum counts as a minimum value.
     const val PAKET = 400
     const val PAKETE = 6
 
-    // So viele der groessten Faelle stehen in der Liste
+    // This many of the largest cases are in the list
     const val FAELLE = 8
 
-    // Seite der Bedingungen des Portals und Einstieg in die OSHA-Daten (Anzeige als Quelle)
+    // The portal's terms page and entry point into the OSHA data (shown as source)
     const val BEDINGUNGEN = "https://www.dataportal.dol.gov/terms-of-use"
     const val QUELLE = "https://enforcedata.dol.gov"
 
@@ -50,10 +50,10 @@ object Arbeitsschutz {
 
     private fun u(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    // Suchmuster fuer den Betriebsnamen: Woerter des Firmennamens ohne Rechtsform in Grossbuchstaben, dazwischen und am
-    // Ende %, damit Schreibweisen wie „WAL-MART“ und „WALMART“ beide treffen. Null, wenn der Name zu allgemein ist (er muss
-    // sich selbst eindeutig zuordnen lassen, Verfahren.betriebPasst). Nur A bis Z und Ziffern bleiben, kein Zeichen kann den
-    // Filter aufbrechen.
+    // Search pattern for the establishment name: words of the company name without legal form in upper case, with % in between and at the
+    // end, so that spellings such as „WAL-MART“ and „WALMART“ both match. Null if the name is too generic (it must be
+    // unambiguously assignable to itself, Verfahren.betriebPasst). Only A to Z and digits remain, no character can
+    // break the filter.
     fun muster(firma: String): String? {
         val k = Verfahren.kurzname(firma)
         if (!Verfahren.betriebPasst(firma, k)) return null
@@ -88,7 +88,7 @@ object Arbeitsschutz {
         ((json.parseToJsonElement(text) as? JsonObject)?.get("data") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
     }.getOrDefault(emptyList())
 
-    // Nummern kommen als Zahl oder Text, auch als „306953084.0“
+    // Numbers come as a number or text, also as „306953084.0“
     private fun nummer(s: String?): String? = s?.substringBefore('.')?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() }
 
     fun inspektionenLesen(text: String): List<Inspektion> = daten(text).mapNotNull { o ->
@@ -98,15 +98,15 @@ object Arbeitsschutz {
         Inspektion(n, name, o.text("site_city").orEmpty(), o.text("site_state").orEmpty(), datum)
     }
 
-    // Inspektionen der Firma seit dem Stichtag, neueste zuerst, ohne Doppelte
+    // The company's inspections since the reference date, newest first, without duplicates
     fun passende(firma: String, liste: List<Inspektion>, ab: LocalDate): List<Inspektion> =
         liste.filter { it.datum > ab.toString() && Verfahren.betriebPasst(firma, it.betrieb) }.distinctBy { it.nummer }
             .sortedByDescending { it.datum }
 
-    // Strafe als Dollarbetrag aus Zahl oder Text („450.0“, „1,250.00“)
+    // Penalty as a dollar amount from a number or text („450.0“, „1,250.00“)
     private fun dollar(s: String?): Double = s?.replace(",", "")?.toDoubleOrNull() ?: 0.0
 
-    // Verstoesse mit Strafe; geloeschte Verstoesse (delete_flag gesetzt) zaehlen nicht
+    // Violations with a penalty; deleted violations (delete_flag set) do not count
     fun verstoesseLesen(text: String): List<Verstoss> = daten(text).mapNotNull { o ->
         if (o.text("delete_flag") != null) return@mapNotNull null
         val n = nummer(o.text("activity_nr")) ?: return@mapNotNull null
@@ -115,33 +115,33 @@ object Arbeitsschutz {
         Verstoss(n, o.text("viol_type").orEmpty().uppercase(), o.text("standard").orEmpty(), strafe)
     }
 
-    // „19101030 G02   IIA“ wird „29 CFR 1910.1030“; Nummern der allgemeinen Pflicht und andere Formen bleiben leer
+    // „19101030 G02   IIA“ becomes „29 CFR 1910.1030“; numbers of the general duty and other forms stay empty
     fun norm(standard: String): String {
         val z = standard.trim().substringBefore(' ')
         if (z.length != 8 || !z.all(Char::isDigit)) return ""
         return "29 CFR " + z.take(4) + "." + z.drop(4).trimStart('0').ifEmpty { "0" }
     }
 
-    // Gewicht der Art: vorsaetzlich (W), wiederholt (R), schwerwiegend (S), nicht schwerwiegend (O), sonst unbekannt
+    // Weight of the type: willful (W), repeated (R), serious (S), not serious (O), otherwise unknown
     private fun gewicht(art: String): Int = when (art) { "W" -> 4; "R" -> 3; "S" -> 2; "O" -> 1; else -> 0 }
 
     class Fall(
         val nummer: String, val betrieb: String, val ort: String, val staat: String, val datum: String,
         val strafe: Double, val verstoesse: Int, val art: String, val norm: String,
     ) {
-        // Seite der Inspektion bei OSHA
+        // Page of the inspection at OSHA
         val link: String get() = "https://www.osha.gov/ords/imis/establishment.inspection_detail?id=$nummer"
     }
 
-    // summe: aktuelle Strafen aller zugeordneten Inspektionen; inspektionen: Zahl der Inspektionen mit Strafe; faelle: die
-    // groessten; mindestens: nicht alle Inspektionen konnten abgefragt werden
+    // summe: current penalties of all assigned inspections; inspektionen: number of inspections with a penalty; faelle: the
+    // largest; mindestens: not all inspections could be queried
     class Ergebnis(val summe: Double, val inspektionen: Int, val faelle: List<Fall>, val mindestens: Boolean)
 
     fun zusammenfassen(inspektionen: List<Inspektion>, verstoesse: List<Verstoss>, mindestens: Boolean): Ergebnis? {
         val je = verstoesse.groupBy { it.nummer }
         val faelle = inspektionen.mapNotNull { i ->
             val v = je[i.nummer] ?: return@mapNotNull null
-            // Art und Norm vom gewichtigsten Verstoss, bei Gleichstand vom hoechsten Betrag
+            // Type and standard from the weightiest violation, on a tie from the highest amount
             val haupt = v.maxWith(compareBy<Verstoss>({ gewicht(it.art) }, { it.strafe }))
             Fall(i.nummer, i.betrieb, i.ort, i.staat, i.datum, v.sumOf { it.strafe }, v.size, haupt.art, norm(haupt.norm))
         }
@@ -149,18 +149,18 @@ object Arbeitsschutz {
         return Ergebnis(faelle.sumOf { it.strafe }, faelle.size, faelle.sortedByDescending { it.strafe }.take(FAELLE), mindestens)
     }
 
-    // Kuerzel, die gross bleiben, dazu Woerter ohne Vokal („LLC“, „CVS“) und mit Ziffern
+    // Abbreviations that stay in capitals, plus words without a vowel („LLC“, „CVS“) and with digits
     private val KUERZEL = setOf("USA", "US", "UK", "IBM", "UPS", "AT&T")
 
-    // Gross geschriebene Betriebsnamen der Behoerde lesbar machen („WAL-MART STORES INC“ wird „Wal-Mart Stores Inc“)
+    // Make the agency's capitalized establishment names readable („WAL-MART STORES INC“ becomes „Wal-Mart Stores Inc“)
     fun lesbar(name: String): String = name.trim().split(' ').filter { it.isNotEmpty() }.joinToString(" ") { w ->
         if (w in KUERZEL || w.any { it.isDigit() } || w.none { it in "AEIOUaeiou" }) w
         else w.lowercase().replaceFirstChar { it.uppercase() }.replace(Regex("(?<=[-/])[a-z]")) { it.value.uppercase() }
     }
 }
 
-// Abruf mit Schluessel und Kontingent (Gruppe dol); Ergebnis zwoelf Stunden im Speicher. Null ohne Schluessel, bei
-// zu allgemeinem Namen, bei Fehlern des ersten Abrufs und ohne Strafen.
+// Fetch with key and quota (group dol); result for twelve hours in memory. Null without a key, with a
+// too generic name, on errors of the first fetch and without penalties.
 object ArbeitsschutzAbruf {
     private val api by lazy { MarketApi() }
     private val sperre = Mutex()
@@ -168,7 +168,7 @@ object ArbeitsschutzAbruf {
     private const val GUELTIG_MS = 12 * 3_600_000L
 
     private suspend fun abruf(url: String, kontingent: Abrufkontingent, max: Int): MarketApi.Antwort? {
-        // Erst den Mindestabstand abwarten, sonst meldet erlaubt() ihn als erschoepft
+        // First wait out the minimum interval, otherwise erlaubt() reports it as exhausted
         val warte = kontingent.warten(Abrufkontingent.DOL)
         if (warte > 0) delay(warte)
         if (!kontingent.erlaubt(Abrufkontingent.DOL)) return null
@@ -202,7 +202,7 @@ object ArbeitsschutzAbruf {
                 verstoesse += Arbeitsschutz.verstoesseLesen(v.text.orEmpty())
             }
             val e = Arbeitsschutz.zusammenfassen(begrenzt, verstoesse, mindestens)
-            // Ausgefallene Pakete (Limit, Netz) werden nicht gemerkt, damit der naechste Versuch die Luecke fuellt
+            // Failed packets (limit, network) are not remembered, so that the next attempt fills the gap
             if (!ausgefallen) speicher[kennung] = jetzt to e
             e
         }

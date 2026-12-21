@@ -6,11 +6,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 0.77: klinische Studien (ClinicalTrials.gov), Fahrzeugrueckrufe (NHTSA), Produktrueckrufe (CPSC).
-// Die Antworten sind gekuerzte Ausschnitte der echten Schnittstellen.
+// Version 0.77: clinical trials (ClinicalTrials.gov), vehicle recalls (NHTSA), product recalls (CPSC).
+// The responses are shortened excerpts of the real interfaces.
 class Fassung077RegisterTest {
 
-    // ---------------------------------------------------------------- Studien
+    // ---------------------------------------------------------------- Trials
 
     private val studien = """{"totalCount":455,"studies":[
 {"protocolSection":{"identificationModule":{"nctId":"NCT07595549","briefTitle":"A Study to Learn About the Study Medicine Called Berobenatide (PF-08653944) in People With Overweight or Obesity"},"statusModule":{"overallStatus":"RECRUITING","primaryCompletionDateStruct":{"date":"2028-05-04"}},"sponsorCollaboratorsModule":{"leadSponsor":{"name":"Pfizer"}},"conditionsModule":{"conditions":["Obesity","Overweight and/or Obesity","Overweight"]},"designModule":{"phases":["PHASE3"]},"armsInterventionsModule":{"interventions":[{"type":"DRUG","name":"Placebo"},{"type":"DRUG","name":"PF-08653944"}]}}},
@@ -45,7 +45,7 @@ class Fassung077RegisterTest {
         val l = Studien.lesen(studien, n)
         assertEquals(listOf("NCT07595549", "NCT07122986", "NCT00000001"), l.map { it.nct })
         assertEquals(listOf(3, 1, 3), l.map { it.phase })
-        // Placebo ist nie das geprueft Mittel
+        // Placebo is never the drug being tested
         assertEquals("PF-08653944", l[0].mittel)
         assertEquals("Obesity", l[0].gebiet)
         assertEquals(Triple(1, 0, 2), Studien.jePhase(l))
@@ -57,9 +57,9 @@ class Fassung077RegisterTest {
     @Test fun naechsteAbschluesseNurSpaetphase() {
         val l = Studien.lesen(studien, Studien.namen("Pfizer"))
         val bald = Studien.naechste(l, "2026-11-11")
-        // Phase 1 fehlt, die Monatsangabe 2027-03 kommt vor 2028-05-04
+        // Phase 1 is missing, the month value 2027-03 comes before 2028-05-04
         assertEquals(listOf("NCT00000001", "NCT07595549"), bald.map { it.nct })
-        // Ein Abschluss in der Vergangenheit zaehlt nicht
+        // A completion in the past does not count
         assertTrue(Studien.naechste(l, "2029-01-01").isEmpty())
     }
 
@@ -69,7 +69,7 @@ class Fassung077RegisterTest {
         assertEquals("TERMINATED", b[0].status)
         assertTrue(b[0].grund.startsWith("Strategic decision"))
         assertEquals("Zavegepant 10 mg", b[0].mittel)
-        // Studien mit Enddatum in der Zukunft sind nicht beendet
+        // Trials with an end date in the future are not finished
         assertTrue(Studien.beendet(Studien.lesen(beendet, Studien.namen("Pfizer")), "2025-01-01").isEmpty())
     }
 
@@ -79,7 +79,7 @@ class Fassung077RegisterTest {
         assertTrue(Studien.fertigAdresse("PFIZER", "2025-11-11", "2026-11-11").contains("RANGE%5B2025-11-11,2026-11-11%5D"))
     }
 
-    // ---------------------------------------------------------------- Fahrzeuge
+    // ---------------------------------------------------------------- Vehicles
 
     private val rueckrufe = """{"meta":{"status":200},"results":[
 {"nhtsaCampaignNumber":"26V737","manufacturerName":"Daimler Trucks North America, LLC","recall573Date":"2026-11-06T18:06:06Z","potaff":3894,"subject":"Driveline May Separate"},
@@ -111,7 +111,7 @@ class Fassung077RegisterTest {
         assertEquals(listOf("26V600"), Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Stellantis N.V."), "2024-11-11").map { it.nummer })
         assertEquals(listOf("26V500"), Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Honda Motor Co., Ltd."), "2024-11-11").map { it.nummer })
         assertEquals(listOf("26V730"), Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Harley-Davidson, Inc."), "2024-11-11").map { it.nummer })
-        // Eine Firma ohne Eintrag bekommt nichts, auch nicht ueber einen Teilnamen
+        // A company without entry gets nothing, not even via a partial name
         assertTrue(Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Tesla, Inc."), "2024-11-11").isEmpty())
         assertTrue(Fahrzeugrueckrufe.rueckrufeFuer(alle, Fahrzeugrueckrufe.namen("Forrest Industries"), "2024-11-11").isEmpty())
     }
@@ -122,7 +122,7 @@ class Fassung077RegisterTest {
         assertEquals(listOf("DP26011"), Fahrzeugrueckrufe.untersuchungenFuer(u, Fahrzeugrueckrufe.namen("Ford Motor Company")).map { it.nummer })
         assertEquals(listOf("EA26002"), Fahrzeugrueckrufe.untersuchungenFuer(u, Fahrzeugrueckrufe.namen("Tesla, Inc.")).map { it.nummer })
         assertEquals(listOf("RQ26003"), Fahrzeugrueckrufe.untersuchungenFuer(u, Fahrzeugrueckrufe.namen("General Motors Company")).map { it.nummer })
-        // Die BMW-Untersuchung ist abgeschlossen
+        // The BMW investigation is closed
         assertTrue(Fahrzeugrueckrufe.untersuchungenFuer(u, Fahrzeugrueckrufe.namen("Bayerische Motoren Werke AG")).isEmpty())
     }
 
@@ -136,7 +136,7 @@ class Fassung077RegisterTest {
         assertEquals(null, Fahrzeugrueckrufe.rueckrufeLesen("""{"message":"Missing Authentication Token"}"""))
     }
 
-    // ---------------------------------------------------------------- Produkte
+    // ---------------------------------------------------------------- Products
 
     private val cpsc = """[
 {"RecallID":10467,"RecallNumber":"26067","RecallDate":"2025-11-06T00:00:00","URL":"https://www.cpsc.gov/Recalls/2026/Peloton-Recalls-Original-Series-Bike-Exercise-Bikes-Due-to-Fall-and-Injury-Hazards","Title":"Peloton Recalls Original Series Bike+ Exercise Bikes Due to Fall and Injury Hazards","Products":[{"Name":"Peloton Original Series Bike+ Model PL02","NumberOfUnits":"About 833,000"}],"Manufacturers":[],"Retailers":[{"Name":"Peloton and Dick's Sporting Goods stores nationwide and online at onepeloton.com"}],"Importers":[{"Name":"Peloton Interactive Inc., of New York, N.Y."}],"Hazards":[{"Name":"The bike's seat post assembly can break during use, posing fall and injury hazards to the user."}]},
@@ -154,7 +154,7 @@ class Fassung077RegisterTest {
         val polaris = Produktrueckrufe.lesen(cpsc, Produktrueckrufe.namen("Polaris Inc."), "2024-11-11")
         assertEquals(listOf("10455"), polaris.map { it.id })
         assertEquals("Risk of Serious Injury from Fire Hazard", polaris[0].gefahr)
-        // Ohne Datum vor dem Stichtag und ohne fremde Firma
+        // Without date before the reference date and without a foreign company
         assertTrue(Produktrueckrufe.lesen(cpsc, Produktrueckrufe.namen("Hasbro, Inc."), "2024-11-11").isEmpty())
         assertEquals(listOf("5"), Produktrueckrufe.lesen(cpsc, Produktrueckrufe.namen("Hasbro, Inc."), "2000-01-01").map { it.id })
         assertTrue(Produktrueckrufe.lesen(cpsc, Produktrueckrufe.namen("Whirlpool Corporation"), "2000-01-01").isEmpty())

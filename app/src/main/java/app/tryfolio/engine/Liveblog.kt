@@ -9,52 +9,52 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Liveblogs zu Kriegen (0.89): Dauerblogs der Medien, als Zeile „Liveblog“ in den aktuellen Nachrichten je Konflikt. Dieses Objekt
-// kennt kein Netz: Zuordnung der Konflikte, Lesen der Antworten von ZDFheute (JSON-Schnittstelle der Blogs) und Hilfen fuer Zeit
-// und Text. Welche Quellen eine Fassung zeigt und wie weitere Quellen gelesen werden, steht in market/LiveblogFassung.
+// Liveblogs on wars (0.89): the media's ongoing blogs, as the row „Liveblog“ in the current news per conflict. This object
+// knows no network: assignment of the conflicts, reading the responses of ZDFheute (JSON interface of the blogs) and helpers for time
+// and text. Which sources a version shows and how further sources are read is in market/LiveblogFassung.
 object Liveblog {
-    // So viele Eintraege zeigt eine Quelle
+    // This many entries a source shows
     const val ANZAHL = 5
 
-    // Laenge des Anrisses, wo eine Fassung ihn zeigt (hoechstens etwa drei Zeilen neben der Zeitspalte)
+    // Length of the teaser where a version shows it (at most about three lines next to the time column)
     const val ANRISS_ZEICHEN = 140
 
     const val ART_ZDF = "zdf"
     const val ART_GUARDIAN = "guardian"
 
-    // Fester Link ohne Abruf: die Quelle zeigt nur die Adresse und den Titel des Blogs (kein Netz, keine Inhalte)
+    // Fixed link without fetch: the source only shows the address and title of the blog (no network, no content)
     const val ART_LINK = "link"
 
-    // Blogs des Guardian gelten so lange als laufend
+    // Blogs of the Guardian count as ongoing for this long
     const val GUARDIAN_ALTER_MS = 48 * 3_600_000L
 
-    // BOERSE: Tagesblog der Boerse (Lage Zinsen und Konjunktur, Reiter Bewegungen). ZINSTAG: dasselbe am Tag eines Zinsentscheids von Fed
-    // oder EZB im Kalender, mit Vorrang fuer einen eigenen Blog zur Sitzung.
+    // BOERSE: daily market blog (interest rates and economy situation, tab Bewegungen). ZINSTAG: the same on the day of a Fed or
+    // ECB rate decision in the calendar, with priority for a dedicated blog on the meeting.
     enum class Thema { UKRAINE, NAHOST, BOERSE, ZINSTAG }
 
-    // uhr: nur gesetzt, wo die Quelle keine volle Zeit liefert (n-tv nennt nur „HH:MM“); sonst zeigt die Oberflaeche die Ortszeit zu zeit.
+    // uhr: only set where the source delivers no full time (n-tv only gives „HH:MM“); otherwise the UI shows the local time for zeit.
     class Eintrag(val zeit: Long, val uhr: String, val titel: String, val anriss: String, val link: String)
 
-    // sofort: Quelle mit Verlauf, wird beim Aufklappen geladen; sonst erst auf Antippen ihres Kopfes (grosse Seiten). Quellen, die nur auf
-    // Blogs verweisen (istVerweis), laden beim Aufklappen der Kachel, unabhaengig von sofort.
-    // weitere: zusaetzliche Adressen derselben Art (Guardian: mehrere Themen-Feeds). titel: Titel der festen Verweise (ART_LINK); beginnt
-    // er mit „liveblog.“, ist es ein Schluessel der Texte der Oberflaeche.
-    // muster: welche Links eines Guardian-Feeds als Blog gelten (Regex); bevorzugt: Links, die vorn stehen (Blog zur Sitzung der Notenbank)
+    // sofort: source with history, is loaded on expanding; otherwise only on tapping its header (large pages). Sources that only link to
+    // blogs (istVerweis) load when the tile is expanded, independently of sofort.
+    // weitere: additional addresses of the same kind (Guardian: several topic feeds). titel: title of the fixed links (ART_LINK); if it
+    // starts with „liveblog.“, it is a key of the UI texts.
+    // muster: which links of a Guardian feed count as a blog (regex); bevorzugt: links that come first (blog on the central bank's meeting)
     class Quelle(
         val id: String, val name: String, val art: String, val adresse: String, val sofort: Boolean, val kanalFest: String = "",
         val weitere: List<String> = emptyList(), val titel: String = "", val muster: String = "/live/", val bevorzugt: String = "",
     )
 
     private val UKRAINE = Regex("ukrain")
-    // Jemen und Huthi gehoeren dazu: der Blog zum Iran-Krieg fuehrt ihre Angriffe auf Saudi-Arabien und die Schifffahrt
+    // Yemen and Houthis belong to it: the blog on the Iran war carries their attacks on Saudi Arabia and shipping
     private val NAHOST = Regex("gaza|hamas|hezbollah|hisbollah|israel|nahost|middle east|palest|\\biran|yemen|jemen|houthi|huthi|hormuz|hormus|red sea|rotes meer")
     private val NICHT_NAHOST = Regex("jaish|baluch|belutsch")
 
-    // Thema des Liveblogs zu einem Konflikt (Kennung der Nachrichten: „konflikt-<Paar>“ oder „wiki-<Name>“); null ohne passenden Blog.
-    // Iran und Israel samt Gaza und Libanon gehoeren zum Blog zum Iran-Krieg und Nahost; der Aufstand in Belutschistan nicht.
+    // Liveblog topic for a conflict (ID of the news: „konflikt-<Pair>“ or „wiki-<Name>“); null without a matching blog.
+    // Iran and Israel including Gaza and Lebanon belong to the blog on the Iran war and Middle East; the insurgency in Balochistan does not.
     fun thema(kennung: String): Thema? {
         val k = kennung.lowercase()
-        // Boerse: Lage Zinsen und Konjunktur, Reiter Bewegungen, Kalender am Zinstag
+        // Exchange: interest rates and economy situation, tab Bewegungen, calendar on rate day
         when (k) {
             "lage-zinsen", "lage-konjunktur", "boerse-bewegungen" -> return Thema.BOERSE
             "boerse-kalender" -> return Thema.ZINSTAG
@@ -68,14 +68,14 @@ object Liveblog {
         }
     }
 
-    // ZDFheute: feste Blogseiten, die Kennung des Blogs steht im HTML der Seite; kanalFest gilt, wenn die Seite nicht lesbar ist.
+    // ZDFheute: fixed blog pages, the blog's ID is in the page's HTML; kanalFest applies if the page is not readable.
     fun zdf(t: Thema): Quelle = when (t) {
         Thema.UKRAINE -> Quelle("zdf-ukraine", "ZDFheute", ART_ZDF, "https://www.zdfheute.de/politik/ausland/ukraine-russland-konflikt-blog-102.html", true, "3gAe4KkgHuZ7g9EkU97bcQ")
         else -> Quelle("zdf-nahost", "ZDFheute", ART_ZDF, "https://www.zdfheute.de/politik/ausland/iran-israel-usa-angriff-liveblog-100.html", true, "dyHbPYWpjcfs3nkA2K5TQm")
     }
 
-    // The Guardian: Blog des Tages aus den Themen-Feeds (Links mit /live/); Titel und Link wie im Feed. Ukraine: Feed Ukraine,
-    // Nahost: Feeds Naher Osten und Israel.
+    // The Guardian: blog of the day from the topic feeds (links with /live/); title and link as in the feed. Ukraine: feed Ukraine,
+    // Middle East: feeds Middle East and Israel.
     fun guardian(t: Thema): Quelle = when (t) {
         Thema.UKRAINE -> Quelle("guardian-ukraine", "The Guardian", ART_GUARDIAN, "https://www.theguardian.com/world/ukraine/rss", false)
         else -> Quelle(
@@ -84,21 +84,21 @@ object Liveblog {
         )
     }
 
-    // Blogs im Feed: Links mit /live/, nicht aelter als GUARDIAN_ALTER_MS (die Themen-Feeds fuehren auch Blogs von vor Wochen), neueste zuerst
+    // Blogs in the feed: links with /live/, not older than GUARDIAN_ALTER_MS (the topic feeds also carry blogs from weeks ago), newest first
     fun guardianLesen(rss: String, jetzt: Long, muster: Regex = Regex("/live/")): List<Eintrag> =
         Rss.lesen(rss, "The Guardian", Rss.Kategorie.KRIEG).filter { muster.containsMatchIn(it.link) && it.zeit > 0 && jetzt - it.zeit <= GUARDIAN_ALTER_MS }
             .sortedByDescending { it.zeit }.map { Eintrag(it.zeit, "", bereinigen(it.titel), "", it.link) }
 
-    // Mehrere Feeds zusammen: ohne Doppelte, neueste zuerst, hoechstens zwei Blogs
-    // bevorzugt: Blogs, deren Adresse passt (eigener Blog zur Sitzung der Notenbank), stehen vor den uebrigen
+    // Several feeds together: without duplicates, newest first, at most two blogs
+    // bevorzugt: blogs whose address matches (own blog on the central bank's meeting) come before the rest
     fun guardianZusammen(listen: List<List<Eintrag>>, bevorzugt: Regex? = null): List<Eintrag> {
         val alle = listen.flatten().distinctBy { it.link.substringBefore('?') }.sortedByDescending { it.zeit }
         val vorn = if (bevorzugt == null) emptyList() else alle.filter { bevorzugt.containsMatchIn(it.link) }
         return (vorn + alle.filterNot { it in vorn }).take(2)
     }
 
-    // Boerse: Business live des Guardian (Tagesblog, werktags) aus dem Business-Feed, den die App schon liest; nie die Seite selbst.
-    // Am Zinstag zusaetzlich die Feeds zu Fed und Zinsen, ein eigener Blog zur Sitzung steht vorn.
+    // Exchange: the Guardian's Business live (daily blog, weekdays) from the business feed the app already reads; never the page itself.
+    // On rate day additionally the feeds on Fed and interest rates, a dedicated blog on the meeting comes first.
     fun guardianBoerse(t: Thema): Quelle = if (t == Thema.ZINSTAG) Quelle(
         "guardian-zinstag", "The Guardian", ART_GUARDIAN, "https://www.theguardian.com/business/federal-reserve/rss", false,
         weitere = listOf("https://www.theguardian.com/business/interest-rates/rss", "https://www.theguardian.com/uk/business/rss"),
@@ -109,8 +109,8 @@ object Liveblog {
         muster = "/business/live/",
     )
 
-    // n-tv Der Boersen-Tag: eigener Feed der Tageseintraege (Zeit, Ueberschrift, Link auf den Eintrag), nur Titel und Link wie bei allen Feeds;
-    // der Vorsatz „Der Boersen-Tag:“ faellt weg, neueste zuerst, hoechstens ANZAHL
+    // n-tv Der Boersen-Tag: own feed of the day's entries (time, headline, link to the entry), only title and link as with all feeds;
+    // the prefix „Der Boersen-Tag:“ is dropped, newest first, at most ANZAHL
     const val ART_NTV_BOERSE = "ntv-boerse"
 
     fun ntvBoerse(): Quelle = Quelle("ntv-boerse", "n-tv", ART_NTV_BOERSE, "https://www.n-tv.de/wirtschaft/der_boersen_tag/rss", false)
@@ -121,37 +121,37 @@ object Liveblog {
         Rss.lesen(rss, "n-tv", Rss.Kategorie.MAERKTE).filter { it.zeit > 0 }.sortedByDescending { it.zeit }.take(ANZAHL)
             .map { Eintrag(it.zeit, "", bereinigen(it.titel).replace(NTV_VORSATZ, ""), "", it.link) }
 
-    // CNBC: Stock market today, nur als Verweis auf die Marktseite (die Adresse des Blogs wechselt mit dem Datum)
+    // CNBC: Stock market today, only as a link to the markets page (the blog's address changes with the date)
     const val CNBC_MAERKTE = "https://www.cnbc.com/markets/"
 
     fun cnbcLink(): Quelle = Quelle("cnbc-boerse", "CNBC", ART_LINK, CNBC_MAERKTE, false, titel = "liveblog.cnbc")
 
-    // NZZ: ein fester Ukraine-Liveticker (Kennung ld.10021245), nur als Verweis
+    // NZZ: a fixed Ukraine liveticker (ID ld.10021245), only as a link
     fun nzz(): Quelle = Quelle(
         "nzz-ukraine", "NZZ", ART_LINK, "https://www.nzz.ch/international/ukraine-krieg-aktuelle-news-und-entwicklungen-im-live-ticker-ld.10021245", false,
         titel = "Ukraine-Krieg: Aktuelle News und Entwicklungen im Live-Ticker",
     )
 
-    // Al Jazeera: Uebersicht der laufenden Liveblogs, nur als Verweis. Die Nutzungsbedingungen untersagen automatisiertes Auslesen,
-    // deshalb ohne Abruf; die unzensierte Fassung sucht den Blog zum Konflikt (LiveblogMehr).
+    // Al Jazeera: overview of the ongoing liveblogs, only as a link. The terms of use forbid automated extraction,
+    // therefore without fetch; the uncensored version searches for the blog on the conflict (LiveblogMehr).
     const val ALJAZEERA_UEBERSICHT = "https://www.aljazeera.com/news/liveblog"
 
     fun aljazeeraLink(t: Thema): Quelle = Quelle("aljazeera-" + t.name.lowercase(), "Al Jazeera", ART_LINK, ALJAZEERA_UEBERSICHT, false, titel = "liveblog.aj")
 
-    // Quellen, die nur auf Blogs verweisen (Titel und Link, kein Verlauf mit Uhrzeiten): feste Verweise, Guardian, Al Jazeera
+    // Sources that only link to blogs (title and link, no history with times): fixed links, Guardian, Al Jazeera
     fun istVerweis(q: Quelle): Boolean = q.art == ART_LINK || q.art == ART_GUARDIAN || q.art == "aljazeera"
 
-    // Verweis als Eintrag: Titel und Adresse der Quelle, keine Zeit
+    // Link as an entry: title and address of the source, no time
     fun verweis(q: Quelle): List<Eintrag> = listOf(Eintrag(0L, "", q.titel.ifBlank { q.name }, "", q.adresse))
 
     private val KANAL = Regex("liveblog\\.zdf\\.de/api/channels/([A-Za-z0-9_-]+)")
 
-    // Kennung des Blogs aus dem HTML der Blogseite; null, wenn keine dasteht
+    // ID of the blog from the HTML of the blog page; null if there is none
     fun zdfKanal(seite: String): String? = KANAL.find(seite)?.groupValues?.get(1)
 
     fun zdfAdresse(kanal: String): String = "https://liveblog.zdf.de/api/channels/$kanal/blogitems/"
 
-    // Antwort der Schnittstelle: results mit start (UTC), title, text (HTML), sharing_url, guid. Neueste zuerst, hoechstens ANZAHL.
+    // Response of the interface: results with start (UTC), title, text (HTML), sharing_url, guid. Newest first, at most ANZAHL.
     fun zdfLesen(text: String, quelle: Quelle, mitAnriss: Boolean): List<Eintrag> {
         val liste: JsonArray = runCatching { Json.parseToJsonElement(text).jsonObject["results"]?.jsonArray }.getOrNull() ?: return emptyList()
         return liste.mapNotNull { e ->
@@ -171,8 +171,8 @@ object Liveblog {
         }.sortedByDescending { it.zeit }.take(ANZAHL)
     }
 
-    // Anriss: ganze Saetze bis ANRISS_ZEICHEN; ist schon der erste Satz laenger, wird am letzten Wort davor geschnitten.
-    // Beginnt der Text mit der Ueberschrift, wird sie nicht wiederholt.
+    // Teaser: whole sentences up to ANRISS_ZEICHEN; if the first sentence is already longer, it is cut at the last word before that.
+    // If the text begins with the headline, it is not repeated.
     fun anriss(text: String, titel: String = ""): String {
         var t = bereinigen(text)
         if (titel.isNotBlank() && t.startsWith(titel)) t = t.removePrefix(titel).trim()
@@ -189,7 +189,7 @@ object Liveblog {
         return t.substring(0, schnitt).trimEnd(',', ';', ':', ' ') + "\u2026"
     }
 
-    // Einzeiliger Text: Leerraum zusammengezogen, unsichtbare Zeichen (Breite null, weiche Trennung) entfernt
+    // Single-line text: whitespace collapsed, invisible characters (zero width, soft hyphen) removed
     fun bereinigen(s: String): String =
         s.replace(Regex("[\\u200b\\u200c\\u200d\\u2060\\u00ad\\ufeff]"), "").replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
 
@@ -203,7 +203,7 @@ object Liveblog {
     )
     private val ENTITAET = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[A-Za-z]+);")
 
-    // HTML zu Text: Absaetze werden Leerzeichen, Tags fallen weg, Entitaeten werden aufgeloest
+    // HTML to text: paragraphs become spaces, tags are dropped, entities are resolved
     fun htmlText(html: String): String {
         val ohne = TAG.replace(ABSATZ.replace(html, " "), "")
         val aufgeloest = ENTITAET.replace(ohne) { m ->
@@ -221,7 +221,7 @@ object Liveblog {
 
     private val ISO = Regex("(\\d{4})-(\\d\\d)-(\\d\\d)[T ](\\d\\d):(\\d\\d)(?::(\\d\\d))?(?:[.,]\\d+)?\\s*(Z|[+-]\\d\\d(?::?\\d\\d)?)?")
 
-    // ISO 8601 („2026-12-10T22:55:01Z“, auch mit Versatz oder Bruchteil) als Millisekunden seit 1970; ohne Angabe gilt UTC; null bei Unlesbarem
+    // ISO 8601 („2026-12-10T22:55:01Z“, also with offset or fraction) as milliseconds since 1970; without a zone UTC applies; null if unreadable
     fun iso(s: String): Long? {
         val m = ISO.find(s.trim()) ?: return null
         val g = m.groupValues
@@ -239,7 +239,7 @@ object Liveblog {
         return sek * 1000L
     }
 
-    // Tage seit 1970-01-01 zu einem Datum (proleptischer gregorianischer Kalender)
+    // Days since 1970-01-01 for a date (proleptic Gregorian calendar)
     private fun tageSeit1970(jahr: Int, monat: Int, tag: Int): Long {
         val y = (if (monat <= 2) jahr - 1 else jahr).toLong()
         val era = y.floorDiv(400L)

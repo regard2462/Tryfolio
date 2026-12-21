@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Antworten im Format von US-Finanzministerium, BLS und AAII, erfundene Werte.
+// Responses in the format of the US Treasury, BLS and AAII, made-up values.
 class FruehwarnungTest {
 
     private val tag = 86_400_000L
@@ -23,11 +23,11 @@ class FruehwarnungTest {
         assertTrue(r[0].first < r[1].first)
         assertEquals(0.25, r[1].second, 1e-9)
         assertEquals(-0.10, r[0].second, 1e-9)
-        // Nach einer Inversion wieder ueber null: Rot.
+        // Back above zero after an inversion: red.
         assertEquals(Ampel.ROT, Fruehwarnung.zinskurve(r)!!.ampel)
         assertEquals(Ampel.GELB, Fruehwarnung.zinskurve(r.take(1))!!.ampel)
         assertEquals(Ampel.GRUEN, Fruehwarnung.zinskurve(r.drop(1))!!.ampel)
-        // Eine Inversion vor mehr als 18 Monaten zaehlt nicht mehr.
+        // An inversion more than 18 months ago no longer counts.
         val alt = listOf(r[1].first - 600 * tag to -0.5, r[1])
         assertEquals(Ampel.GRUEN, Fruehwarnung.zinskurve(alt)!!.ampel)
         assertTrue(Fruehwarnung.treasuryLesen("kein csv").isEmpty())
@@ -36,7 +36,7 @@ class FruehwarnungTest {
 
     @Test
     fun sahm() {
-        // 2025 konstant 4,0 %, danach steigt die Quote.
+        // 2025 constant 4.0 %, after that the rate rises.
         val quoten = List(12) { 4.0 } + listOf(4.0, 4.1, 4.3, 4.6, 4.8)
         val daten = quoten.mapIndexed { i, q ->
             val jahr = 2025 + i / 12
@@ -71,7 +71,7 @@ class FruehwarnungTest {
     fun trend() {
         val kurse = (0 until 260).map { start + it * tag to 100.0 + it }
         val z = Fruehwarnung.trend(Fruehwarnung.TREND_SP500, kurse)!!
-        // Letzter Kurs 359, Schnitt der letzten 200: 259,5.
+        // Last price 359, average of the last 200: 259.5.
         assertEquals((359.0 / 259.5 - 1) * 100, z.wert, 1e-9)
         assertEquals(Ampel.GRUEN, z.ampel)
         assertEquals(61, z.verlauf.size)
@@ -98,7 +98,7 @@ class FruehwarnungTest {
         assertEquals(listOf(w[2].zeit, w[1].zeit, w[0].zeit), b.barometer.verlauf.map { it.first })
         assertTrue(Fruehwarnung.aaiiLesen("<html></html>", jetzt).isEmpty())
         assertNull(Stimmungsbarometer.aaiiBarometer(emptyList()))
-        // Steht im Oktober eine Woche aus dem Dezember oben, ist sie aus dem Vorjahr.
+        // If in October a week from December is at the top, it is from the previous year.
         assertEquals(BrokerExport.zeit("2025-12-31"), Fruehwarnung.aaiiLesen(zeile("Dec 31", "1%", "1%", "1%"), BrokerExport.zeit("2026-10-21"))[0].zeit)
     }
 

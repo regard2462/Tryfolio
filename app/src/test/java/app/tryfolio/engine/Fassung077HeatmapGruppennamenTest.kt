@@ -13,7 +13,7 @@ class Fassung077HeatmapGruppennamenTest {
     private val rand = 8f
     private fun k(f: Form, breite: Float, zeilen: Int = 1) = Kandidat(f, 10f, breite, 12f * zeilen, zeilen, f)
 
-    // voll 120 breit, kurz 60 breit, zweizeilig 70 breit
+    // full 120 wide, short 60 wide, two lines 70 wide
     private fun folge() = sequenceOf(k(Form.VOLL, 120f), k(Form.KURZ, 60f), k(Form.ZWEIZEILIG, 70f, 2))
 
     @Test fun vollWennEsPasst() {
@@ -32,9 +32,9 @@ class Fassung077HeatmapGruppennamenTest {
 
     @Test fun erstAbZoomWennNichtsPasst() {
         assertNull(HeatmapGruppenName.waehlen(folge(), 40f, 200f, rand, kopf))
-        // dieselbe Gruppe, doppelt so gross gezoomt: jetzt die kurze Form
+        // the same group, zoomed twice as large: now the short form
         assertEquals(Form.KURZ, HeatmapGruppenName.waehlen(folge(), 40f * 2f, 200f * 2f, rand, kopf)?.form)
-        // vierfach: der volle Name
+        // fourfold: the full name
         assertEquals(Form.VOLL, HeatmapGruppenName.waehlen(folge(), 40f * 4f, 200f * 4f, rand, kopf)?.form)
     }
 

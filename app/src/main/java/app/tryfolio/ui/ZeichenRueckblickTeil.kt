@@ -30,16 +30,16 @@ import app.tryfolio.engine.Boden
 import app.tryfolio.engine.ZeichenRueckblick
 import app.tryfolio.i18n.S
 
-// Rueckblick im Ausblick (0.78): unter den Bodenzeichen die grossen Boeden des S&P 500 mit dem damaligen Stand der
-// Zeichen, unter dem Blasen-Detektor die Hochs vor Einbruechen mit dem Stand der Messgroessen. Je eine Kernzeile mit
-// dem juengsten Fall; ein Tipp klappt die Liste auf (juengster zuerst), ein Tipp auf einen Fall zeigt die Werte.
-// Die Liste steht als einzelne Eintraege in der LazyColumn des Reiters. Rechnung und Datei: engine/ZeichenRueckblick.kt.
+// Look back in the outlook (0.78): below the bottom signs the major bottoms of the S&P 500 with the state of the
+// signs at that time, below the bubble detector the highs before crashes with the state of the measures. One core line each with
+// the latest case; a tap expands the list (latest first), a tap on a case shows the values.
+// The list stands as individual items in the tab's LazyColumn. Calculation and file: engine/ZeichenRueckblick.kt.
 
 internal class ZeichenRueckblickZustand(
     val datei: ZeichenRueckblick.Datei?, val bodenAuf: MutableState<Boolean>, val blasenAuf: MutableState<Boolean>,
     val fall: MutableState<String?>,
 ) {
-    // juengster zuerst
+    // latest first
     val boeden: List<ZeichenRueckblick.Tief> = datei?.boeden.orEmpty().sortedByDescending { it.tief }
     val hochs: List<ZeichenRueckblick.Hoch> = datei?.blasen.orEmpty().sortedByDescending { it.hoch }
     val alarme: List<ZeichenRueckblick.Alarm> = datei?.let { ZeichenRueckblick.alarme(it) }.orEmpty()
@@ -57,7 +57,7 @@ private fun monat(tag: Int): String = ZeichenRueckblick.jahrMonat(tag).let { (j,
 
 private fun jahr(tag: Int): String = ZeichenRueckblick.jahrMonat(tag).first.toString()
 
-// Eintraege unter den Bodenzeichen; Rueckgabe: Zahl der Eintraege
+// Entries below the bottom signs; returns: number of entries
 internal fun LazyListScope.bodenRueckblick(z: ZeichenRueckblickZustand): Int {
     val letzter = z.boeden.firstOrNull() ?: return 0
     val auf = z.bodenAuf.value
@@ -91,7 +91,7 @@ internal fun LazyListScope.bodenRueckblick(z: ZeichenRueckblickZustand): Int {
     return zahl + z.boeden.size
 }
 
-// Eintraege unter dem Blasen-Detektor; Rueckgabe: Zahl der Eintraege
+// Entries below the bubble detector; returns: number of entries
 internal fun LazyListScope.blasenRueckblick(z: ZeichenRueckblickZustand): Int {
     val letztes = z.hochs.firstOrNull() ?: return 0
     val auf = z.blasenAuf.value
@@ -117,7 +117,7 @@ internal fun LazyListScope.blasenRueckblick(z: ZeichenRueckblickZustand): Int {
     return z.hochs.size + 2
 }
 
-// Kernaussage mit Aufklapp-Pfeil
+// Core statement with expand arrow
 @Composable
 private fun KernZeile(titel: String, satz: String, auf: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -134,7 +134,7 @@ private fun KernZeile(titel: String, satz: String, auf: Boolean, onClick: () -> 
     }
 }
 
-// Kopf eines Falls: Monat und Zaehlung, darunter der Satz; aufgeklappt der Inhalt
+// Header of a case: month and count, below it the sentence; expanded the content
 @Composable
 private fun Fall(name: String, wert: String, satz: String, auf: Boolean, onClick: () -> Unit, inhalt: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).animateContentSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -147,7 +147,7 @@ private fun Fall(name: String, wert: String, satz: String, auf: Boolean, onClick
     }
 }
 
-// Zeile eines Zeichens im Fall: Punkt, Name (bricht um), Wert rechts; zusatz klein unter dem Namen
+// Line of a sign in the case: dot, name (wraps), value on the right; zusatz small below the name
 @Composable
 private fun WertZeile(punkt: @Composable () -> Unit, name: String, wert: String, zusatz: String? = null) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant

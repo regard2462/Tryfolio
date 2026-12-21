@@ -13,13 +13,13 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Vollstaendige Bestandslisten europaeischer ETFs direkt beim Anbieter (iShares, SPDR, Invesco, Amundi). Reine Rechnung ohne Netz:
-// Zuordnung ISIN zur Kennung beim Anbieter lesen, Adressen bilden, Antworten in dieselbe Form bringen wie die N-PORT-Meldung
-// (NportBestand.Ergebnis), damit Namen, Kuerzel und Kurse der Heatmap denselben Weg gehen. Der Abruf steht in
+// Complete holdings lists of European ETFs directly from the provider (iShares, SPDR, Invesco, Amundi). Pure computation without network:
+// read the mapping ISIN to the provider's identifier, build addresses, bring responses into the same form as the N-PORT filing
+// (NportBestand.Ergebnis), so that names, tickers and prices of the heatmap go the same way. The fetch is in
 // market/EtfAnbieterAbruf.kt.
 object EtfAnbieterBestand {
 
-    // kennung: Schluessel fuer Ablage und Sperren; quelle: Name im Quellenanhang mit Urheber; seite: Startseite des Anbieters
+    // kennung: key for storage and locks; quelle: name in the source appendix with author; seite: provider's home page
     enum class Anbieter(val kennung: String, val anzeige: String, val quelle: String, val seite: String) {
         ISHARES("ishares", "iShares", "iShares (© BlackRock)", "https://www.ishares.com"),
         SPDR("spdr", "SPDR ETFs", "SPDR ETFs (© State Street Investment Management)", "https://www.ssga.com"),
@@ -27,10 +27,10 @@ object EtfAnbieterBestand {
         AMUNDI("amundi", "Amundi ETF", "Amundi ETF (© Amundi)", "https://www.amundietf.de"),
     }
 
-    // Woher die Positionen der Heatmap stammen: vom Anbieter selbst oder als Naeherung ueber den US-Zwilling (EtfZwillinge)
+    // Where the heatmap's positions come from: from the provider itself or as an approximation via the US twin (EtfZwillinge)
     class Herkunft(val anbieter: Anbieter?, val zwilling: EtfZwillinge.Zwilling?)
 
-    // Bestand eines Anbieters; stand: Tag der Liste (JJJJ-MM-TT), positionen in Prozent des Fonds
+    // Holdings of a provider; stand: day of the list (JJJJ-MM-TT), positionen in percent of the fund
     class Bestand(val anbieter: Anbieter, val fonds: String, val stand: String, val positionen: List<NportBestand.Position>) {
         fun ergebnis(): NportBestand.Ergebnis = NportBestand.Ergebnis(fonds, "", stand, positionen)
     }
@@ -40,7 +40,7 @@ object EtfAnbieterBestand {
 
     fun istIsin(s: String?): Boolean = s != null && ISIN.matches(s)
 
-    // Anbieter nach Katalogeintrag (anbieter) oder Anfang des Fondsnamens; null bei allen anderen
+    // Provider by catalog entry (anbieter) or start of the fund name; null for all others
     fun erkennen(fondsName: String, anbieter: String = ""): Anbieter? {
         fun nach(t: String): Anbieter? {
             val s = t.trim().lowercase()
@@ -55,7 +55,7 @@ object EtfAnbieterBestand {
         return nach(anbieter) ?: nach(fondsName)
     }
 
-    // ---------------------------------------------------------------- Gemeinsames
+    // ---------------------------------------------------------------- Common
 
     private class Roh(val name: String, val isin: String, val anteil: Double, val aktie: Boolean = true)
 
@@ -63,7 +63,7 @@ object EtfAnbieterBestand {
     private val KLASSE_NACH_FORM = Regex("(?i)^(.*\\b(?:inc\\.?|corp\\.?|ltd\\.?|plc|co\\.?))[-\\s]+([A-Z])$")
     private val NENNWERT = Regex("(?i)\\s+(?:(?:USD|EUR|GBP|CHF|JPY|CAD|AUD|HKD|SEK|NOK|DKK|SGD|CNY|PLN|ILS)\\s?\\d[\\d.,]*|(?:USD|EUR|GBP|CHF|JPY|CAD|AUD|HKD|SEK|NOK|DKK|SGD|CNY|PLN|ILS)\\s+NPV|NPV)$")
 
-    // Name ohne Nennwert-Zusatz ("USD0.001", "NPV") und ohne Gattung am Ende; die Gattung steht im Titel ("Class A")
+    // Name without par value suffix ("USD0.001", "NPV") and without share class at the end; the share class is in the title ("Class A")
     internal fun namenZerlegen(roh: String): Pair<String, String> {
         var n = roh.trim().replace(Regex("\\s+"), " ")
         var vorher: String
@@ -73,8 +73,8 @@ object EtfAnbieterBestand {
         return n to ""
     }
 
-    // Positionen mit gueltiger ISIN und Gewicht; ohne Aktienmehrheit (weniger als zwei Aktien, unter 50 Prozent des Fonds oder eine
-    // Liste aus Anleihen) kein Bestand, damit der Aufrufer zum naechsten Weg wechselt.
+    // Positions with a valid ISIN and weight; without a stock majority (fewer than two stocks, under 50 percent of the fund or a
+    // list of bonds) no holdings, so that the caller switches to the next way.
     private fun bauen(anbieter: Anbieter, fonds: String, stand: String, roh: List<Roh>): Bestand? {
         val positionen = roh.filter { it.anteil.isFinite() && it.anteil > 0.0 && istIsin(it.isin) }.map { r ->
             val (name, titel) = namenZerlegen(r.name)
@@ -88,7 +88,7 @@ object EtfAnbieterBestand {
 
     private val MONATE = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
-    // Tag als JJJJ-MM-TT aus "20261127", "2026-11-27", "26-Nov-2026" oder "27/Nov/2026"; leer, wenn nicht lesbar
+    // Day as JJJJ-MM-TT from "20261127", "2026-11-27", "26-Nov-2026" or "27/Nov/2026"; empty if unreadable
     fun standTag(roh: String?): String {
         val s = roh?.trim().orEmpty()
         Regex("^(\\d{4})-?(\\d{2})-?(\\d{2})").find(s)?.let { return "${it.groupValues[1]}-${it.groupValues[2]}-${it.groupValues[3]}" }
@@ -106,7 +106,7 @@ object EtfAnbieterBestand {
 
     // ---------------------------------------------------------------- iShares
 
-    // Seite des Produktfinders: "uk" (Fonds mit ISIN im britischen Angebot) oder "de" (auch deutsche Fonds)
+    // Page of the product finder: "uk" (funds with ISIN in the British offering) or "de" (also German funds)
     const val ISHARES_UK = "uk"
     const val ISHARES_DE = "de"
 
@@ -114,7 +114,7 @@ object EtfAnbieterBestand {
         if (seite == ISHARES_DE) "https://www.ishares.com/varnish-api/blk-product-screener-server/api/v1/product-screener/product-data?country=de&language=de&siteName=de-ishares-v2&userType=individual"
         else "https://www.ishares.com/varnish-api/blk-product-screener-server/api/v1/product-screener/product-data?country=gb&language=en&siteName=ishares-uk&userType=individual"
 
-    // Antwort des Produktfinders: Objekt, dessen Schluessel die Kennung des Fonds sind, mit der ISIN im Eintrag. Rueckgabe ISIN zu Kennung.
+    // Response of the product finder: object whose keys are the fund's identifier, with the ISIN in the entry. Return value ISIN to identifier.
     fun isharesKarte(antwort: String): Map<String, String> = runCatching {
         val aus = HashMap<String, String>()
         for ((id, v) in json.parseToJsonElement(antwort).jsonObject) {
@@ -129,9 +129,9 @@ object EtfAnbieterBestand {
         return "https://www.ishares.com/varnish-api/uk-retail01-product-data/product-data/api/v2/get-product-data?appSubType=ISHARES&appType=PRODUCT_PAGE&component=holdings.all&$teil&userType=individual&excludeContent=true"
     }
 
-    // Spaltenorientierte Antwort (dataPointsByNameMap): je Spalte eine Liste unter "value", Gewicht in Prozent. Anlageklassen sind
-    // je nach Sprache benannt ("Equity", "Aktien"), darum zaehlt die Position mit ISIN und Gewicht; Geld, Terminkontrakte und
-    // Devisen haben keine ISIN.
+    // Column-oriented response (dataPointsByNameMap): per column a list under "value", weight in percent. Asset classes are
+    // named differently by language ("Equity", "Aktien"), so the position with ISIN and weight counts; cash, futures and
+    // currencies have no ISIN.
     fun isharesLesen(antwort: String): Bestand? = runCatching {
         val w = json.parseToJsonElement(antwort).jsonObject
         val dp = w["componentsByNameMap"]!!.jsonObject["holdings"]!!.jsonObject["containersByNameMap"]!!.jsonObject["all"]!!.jsonObject["dataPointsByNameMap"]!!.jsonObject
@@ -155,8 +155,8 @@ object EtfAnbieterBestand {
     private val SPDR_KUERZEL = Regex("^[a-z0-9]{2,8}-[a-z]{2}$")
     private val ISIN_IM_TEXT = Regex("\\b[A-Z]{2}[A-Z0-9]{9}[0-9]\\b")
 
-    // Fondsfinder: Liste data.funds.etfs.datas, ISIN steht unter keywords, das Kuerzel mit Boersencode am Ende der Adresse des Fonds
-    // ("...-sppw-gy"). Rueckgabe ISIN zu Kuerzel ("sppw-gy").
+    // Fund finder: list data.funds.etfs.datas, ISIN is under keywords, the ticker with exchange code at the end of the fund's address
+    // ("...-sppw-gy"). Return value ISIN to ticker ("sppw-gy").
     fun spdrKarte(antwort: String): Map<String, String> = runCatching {
         val liste = json.parseToJsonElement(antwort).jsonObject["data"]!!.jsonObject["funds"]!!.jsonObject["etfs"]!!.jsonObject["datas"]!!.jsonArray
         val aus = HashMap<String, String>()
@@ -199,8 +199,8 @@ object EtfAnbieterBestand {
         return aus
     }
 
-    // Excel-Datei des Anbieters: Kopf mit "Fund Name:" und "Holdings As Of:", dann die Kopfzeile mit ISIN, Security Name und
-    // Percent of Fund, darunter die Positionen; Geldzeilen tragen kein ISIN, die letzte Zeile ist ein Hinweistext.
+    // Excel file of the provider: header with "Fund Name:" and "Holdings As Of:", then the header row with ISIN, Security Name and
+    // Percent of Fund, below it the positions; cash rows carry no ISIN, the last row is a note.
     fun spdrLesen(xlsx: ByteArray): Bestand? = runCatching {
         val teile = zipEintraege(xlsx, setOf("xl/sharedStrings.xml", "xl/worksheets/sheet1.xml"))
         val texte = GdpNowAtlanta.texte(teile["xl/sharedStrings.xml"] ?: return null)
@@ -232,8 +232,8 @@ object EtfAnbieterBestand {
     fun invescoAdresse(isin: String): String =
         "https://dng-api.invesco.com/cache/v1/accounts/en_GB/shareclasses/$isin/holdings/index?idType=isin&loadType=initial"
 
-    // Invesco-Fonds, die ihren Index ueber einen Swap abbilden. Die Antwort der Schnittstelle hat kein Feld zur Replikation, darum
-    // zaehlen der Fondsname ("Swap", "Synthetic") und diese Liste bekannter Swap-Fonds (ISIN).
+    // Invesco funds that replicate their index via a swap. The interface response has no field on replication, so
+    // the fund name ("Swap", "Synthetic") and this list of known swap funds (ISIN) count.
     private val INVESCO_SWAP_ISIN = setOf("IE00B3YCGJ38")
 
     fun invescoSynthetisch(isin: String, fondsName: String): Boolean {
@@ -241,9 +241,9 @@ object EtfAnbieterBestand {
         return isin in INVESCO_SWAP_ISIN || n.contains("swap") || n.contains("synthetic") || n.contains("synthetisch")
     }
 
-    // [3011] Nachbildung des Index laut Anbieterdaten: true physisch, false Swap, null ohne belegte Angabe. Ein Swap zeigt sich im
-    // Fondsnamen oder in der Swap-Liste von Invesco. Physisch gilt nur, wenn der Anbieter eine echte Bestandsliste des Fonds liefert (Swap-Fonds
-    // nennen nur das Traegerportfolio oder die Indexliste, siehe invescoLesen und amundiPhysisch). Ohne Liste bleibt die Angabe leer.
+    // [3011] Index replication per the provider data: true physical, false swap, null without a documented statement. A swap shows in the
+    // fund name or in Invesco's swap list. Physical only applies if the provider delivers a real holdings list of the fund (swap funds
+    // only name the substitute portfolio or the index list, see invescoLesen and amundiPhysisch). Without a list the field stays empty.
     fun replikationPhysisch(fondsName: String, isin: String, anbieter: Anbieter?, listeVomAnbieter: Boolean): Boolean? {
         val n = fondsName.lowercase()
         if (n.contains("swap") || n.contains("synthetic") || n.contains("synthetisch")) return false
@@ -251,11 +251,11 @@ object EtfAnbieterBestand {
         return if (anbieter != null && listeVomAnbieter) true else null
     }
 
-    // Ein physischer Fonds meldet seinen Bestand mit rund 100 Prozent Summe. Liegt die Summe klar darueber, ist es die Indexliste oder
-    // das Traegerportfolio eines Swap-Fonds und kein Bestand.
+    // A physical fund reports its holdings with a total of about 100 percent. If the total is clearly above, it is the index list or
+    // the substitute portfolio of a swap fund and not the holdings.
     private const val INVESCO_SUMME_MAX = 101.0
 
-    // Antwort: effectiveDate und holdings (name, isin, weight in Prozent); die Zeile fuer Geld und Derivate hat keine ISIN.
+    // Response: effectiveDate and holdings (name, isin, weight in percent); the row for cash and derivatives has no ISIN.
     fun invescoLesen(antwort: String): Bestand? = runCatching {
         val w = json.parseToJsonElement(antwort).jsonObject
         val roh = w["holdings"]!!.jsonArray.mapNotNull { h ->
@@ -275,14 +275,14 @@ object EtfAnbieterBestand {
             "\"composition\":{\"compositionFields\":[\"date\",\"type\",\"isin\",\"name\",\"weight\"]}," +
             "\"context\":{\"countryCode\":\"DEU\",\"languageCode\":\"de\",\"userProfileName\":\"RETAIL\",\"domainName\":\"www.amundietf.de\"}}"
 
-    // Nur physisch replizierende Fonds: Bei Swap-ETFs nennt die Liste das Traegerportfolio und nicht den Index. Fehlt die Angabe
-    // oder ist sie unklar, gilt der Fonds als nicht physisch.
+    // Only physically replicating funds: for swap ETFs the list names the substitute portfolio and not the index. If the statement is missing
+    // or unclear, the fund counts as not physical.
     internal fun amundiPhysisch(methode: String?): Boolean {
         val m = methode?.lowercase().orEmpty()
         return m.isNotBlank() && (m.contains("direct") || m.contains("physical")) && !m.contains("swap") && !m.contains("indirect")
     }
 
-    // Gewichte stehen als Bruchteil (0,0613 fuer 6,13 Prozent); Aktien sind EQUITY_*, PREFERENCE_SHARES und DEPOSITORY_RECEIPT
+    // Weights are fractions (0,0613 for 6.13 percent); stocks are EQUITY_*, PREFERENCE_SHARES and DEPOSITORY_RECEIPT
     fun amundiLesen(antwort: String): Bestand? = runCatching {
         val produkt = json.parseToJsonElement(antwort).jsonObject["products"]!!.jsonArray[0].jsonObject
         if (!amundiPhysisch(produkt["characteristics"]?.jsonObject?.get("REPLICATION_METHODOLOGY")?.jsonPrimitive?.contentOrNull)) return null
@@ -299,9 +299,9 @@ object EtfAnbieterBestand {
         bauen(Anbieter.AMUNDI, "", stand, roh)
     }.getOrNull()
 
-    // ---------------------------------------------------------------- Zuordnungen in der Ablage
+    // ---------------------------------------------------------------- Mappings in storage
 
-    // ISIN zu Kennung beim Anbieter als Text (eine Zeile je Fonds: ISIN, Tab, Kennung)
+    // ISIN to the provider's identifier as text (one line per fund: ISIN, tab, identifier)
     fun karteZuText(karte: Map<String, String>): String = karte.entries.sortedBy { it.key }.joinToString("\n") { it.key + "\t" + it.value }
 
     fun karteAusText(text: String): Map<String, String> {

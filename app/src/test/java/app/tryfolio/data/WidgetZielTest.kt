@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Ziele aus Widgets: nur bekannte Seiten, Kurslinie ausgeduennt.
+// Targets from widgets: only known pages, price line thinned out.
 class WidgetZielTest {
 
     @Test
@@ -14,7 +14,7 @@ class WidgetZielTest {
         assertEquals("instrument/^GDAXI", WidgetZiel.pruefen("instrument/^GDAXI"))
         assertEquals("instrument/BTC-EUR", WidgetZiel.pruefen("instrument/BTC-EUR"))
         assertEquals("derivative/ko-nvda-1", WidgetZiel.pruefen(WidgetZiel.derivat("ko-nvda-1")))
-        // alles andere nicht: andere Seiten, Pfade, leere oder zu lange Symbole
+        // nothing else: other pages, paths, empty or too long symbols
         assertNull(WidgetZiel.pruefen(null))
         assertNull(WidgetZiel.pruefen(""))
         assertNull(WidgetZiel.pruefen("broker"))
@@ -41,7 +41,7 @@ class WidgetZielTest {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         val zurueck = json.decodeFromString(WidgetDaten.serializer(), json.encodeToString(WidgetDaten.serializer(), d))
         assertEquals(d, zurueck)
-        // alte Ablage ohne die neuen Felder
+        // old storage without the new fields
         assertEquals(emptyMap<String, Map<String, Double>>(), json.decodeFromString(WidgetDaten.serializer(), "{}").globus)
     }
 
@@ -53,7 +53,7 @@ class WidgetZielTest {
         assertEquals(0.0, aus.first(), 0.0)
         assertEquals(399.0, aus.last(), 0.0)
         assertEquals(aus.sorted(), aus)
-        // kurze Reihen bleiben, ungueltige Werte fallen weg
+        // short series stay, invalid values are dropped
         assertEquals(listOf(1.0, 2.0), WidgetZiel.ausduennen(listOf(1.0, Double.NaN, 2.0)))
     }
 }

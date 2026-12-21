@@ -9,13 +9,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.LocalDate
 
-// Fassung 5.92: Fruehe Signale (Lager gegen den Fuenfjahresbereich, Erstantraege, Fluggaeste, Duerre, EU-Gas) und
-// die Leser der Quellen, ohne Netz mit kurzen Beispielen.
+// Version 5.92: early signals (stocks against the five-year range, initial claims, air passengers, drought, EU gas) and
+// the readers of the sources, without network with short examples.
 class Fassung592FruehindikatorenTest {
 
     private fun tag(s: String) = LocalDate.parse(s).toEpochDay()
 
-    // Wochenreihe ueber sechs Jahre bis ende; wert(Jahre zurueck) liefert den Stand der jeweiligen Woche.
+    // Weekly series over six years up to the end; wert(years back) gives the level of the respective week.
     private fun wochen(ende: String, wert: (jahreZurueck: Int, woche: Int) -> Double): List<Pair<Long, Double>> {
         val e = LocalDate.parse(ende)
         return (0 until 6 * 53).map { w ->
@@ -24,10 +24,10 @@ class Fassung592FruehindikatorenTest {
         }.reversed()
     }
 
-    // ------------------------------------------------------------ Einordnung gegen den Fuenfjahresbereich
+    // ------------------------------------------------------------ classification against the five-year range
 
     @Test fun bandNimmtDieselbeJahreszeit() {
-        // Jedes Jahr ein anderer Stand: 400, 410, 420, 430, 440 vor 1 bis 5 Jahren
+        // A different level every year: 400, 410, 420, 430, 440 from 1 to 5 years ago
         val r = wochen("2026-10-23") { j, _ -> if (j == 0) 380.0 else 390.0 + 10 * j }
         val b = Fruehindikatoren.band(r)!!
         assertEquals(5, b.jahre)
@@ -36,20 +36,20 @@ class Fassung592FruehindikatorenTest {
         assertEquals(420.0, b.schnitt, 1e-9)
     }
 
-    // Vorjahre 370 bis 470, Schnitt 420
+    // Previous years 370 to 470, average 420
     private fun vorjahr(j: Int) = listOf(0.0, 370.0, 400.0, 420.0, 440.0, 470.0)[j.coerceAtMost(5)]
 
     @Test fun lagerKnappUndDarunter() {
-        // 395 liegt 6 % unter dem Schnitt von 420, aber im Bereich: gelb, knapp
+        // 395 is 6 % below the average of 420, but within the range: yellow, tight
         val knapp = Fruehindikatoren.lager(Fruehindikatoren.ROHOEL, wochen("2026-10-23") { j, _ -> if (j == 0) 395.0 else vorjahr(j) })!!
         assertEquals(Fruehindikatoren.Lage.KNAPP, knapp.lage)
         assertEquals(Fruehwarnung.Ampel.GELB, knapp.ampel)
         assertEquals(-5.95, knapp.abweichung!!, 0.01)
-        // 360 liegt unter dem tiefsten Vorjahr: rot
+        // 360 is below the lowest previous year: red
         val darunter = Fruehindikatoren.lager(Fruehindikatoren.ROHOEL, wochen("2026-10-23") { j, _ -> if (j == 0) 360.0 else vorjahr(j) })!!
         assertEquals(Fruehindikatoren.Lage.DARUNTER, darunter.lage)
         assertEquals(Fruehwarnung.Ampel.ROT, darunter.ampel)
-        // Im Schnitt: gruen
+        // At the average: green
         val normal = Fruehindikatoren.lager(Fruehindikatoren.ROHOEL, wochen("2026-10-23") { j, _ -> if (j == 0) 418.0 else vorjahr(j) })!!
         assertEquals(Fruehindikatoren.Lage.UEBLICH, normal.lage)
         assertEquals(Fruehwarnung.Ampel.GRUEN, normal.ampel)
@@ -68,7 +68,7 @@ class Fassung592FruehindikatorenTest {
     }
 
     @Test fun duerreNurHochIstAuffaellig() {
-        // Anteil in %: Vergleich in Punkten; wenig Duerre bleibt gruen
+        // Share in %: comparison in points; little drought stays green
         val wenig = Fruehindikatoren.lager(Fruehindikatoren.DUERRE, wochen("2026-10-20") { j, _ -> if (j == 0) 10.0 else 30.0 + j }, punkte = true, nurHoch = true)!!
         assertEquals(Fruehwarnung.Ampel.GRUEN, wenig.ampel)
         assertEquals(-23.0, wenig.abweichung!!, 1e-9)
@@ -90,12 +90,12 @@ class Fassung592FruehindikatorenTest {
         assertEquals(Fruehwarnung.Ampel.ROT, s.ampel)
     }
 
-    // ------------------------------------------------------------ Erstantraege und Fluggaeste
+    // ------------------------------------------------------------ initial claims and air passengers
 
     @Test fun erstantraegeAnstiegUeberDasJahrestief() {
         val basis = (0 until 60).map { tag("2025-08-02") + it * 7L to 200_000.0 }
         assertEquals(Fruehwarnung.Ampel.GRUEN, Fruehindikatoren.erstantraege(basis)!!.ampel)
-        // Die letzten vier Wochen bei 250.000: Vierwochenschnitt 25 % ueber dem Tief
+        // The last four weeks at 250,000: four-week average 25 % above the low
         val hoch = basis.mapIndexed { i, p -> if (i >= 56) p.first to 250_000.0 else p }
         val s = Fruehindikatoren.erstantraege(hoch)!!
         assertEquals(25.0, s.abweichung!!, 1e-9)
@@ -113,11 +113,11 @@ class Fassung592FruehindikatorenTest {
         assertEquals(2_060_000.0, s.wert, 1e-9)
         val weniger = (0 until 400).map { i -> val t = ende - i; t to (if (i < 30) 1_920_000.0 else 2_000_000.0) }
         assertEquals(Fruehwarnung.Ampel.ROT, Fruehindikatoren.fluggaeste(weniger)!!.ampel)
-        // Ohne Vorjahr kein Signal
+        // Without previous year no signal
         assertNull(Fruehindikatoren.fluggaeste(tage.take(100)))
     }
 
-    // ------------------------------------------------------------ Leser
+    // ------------------------------------------------------------ Readers
 
     @Test fun fredCsv() {
         val csv = "observation_date,ICSA\n2026-10-10,200000\n2026-10-17,194000\n2026-10-24,.\n"
@@ -159,7 +159,7 @@ class Fassung592FruehindikatorenTest {
         assertEquals("https://www.eia.gov/dnav/pet/hist_xls/WCESTUS1w.xls", Fruehindikatoren.eiaAdresse("WCESTUS1"))
         assertEquals("https://www.eia.gov/dnav/ng/hist_xls/NW2_EPG0_SWO_R48_BCFw.xls", Fruehindikatoren.eiaAdresse("NW2_EPG0_SWO_R48_BCF"))
         assertTrue(Fruehindikatoren.duerreAdresse(LocalDate.parse("2021-10-01"), LocalDate.parse("2026-10-28")).contains("startdate=10/1/2021&enddate=10/28/2026"))
-        // Alle Hosts stehen in der festen Liste der Selbstreparatur
+        // All hosts are in the fixed list of the self-repair
         for (u in listOf(
             Fruehindikatoren.eiaAdresse("WCESTUS1"), Fruehindikatoren.tsaAdresse(2025), Fruehindikatoren.agsiAdresse(),
             Fruehindikatoren.duerreAdresse(LocalDate.parse("2021-10-01"), LocalDate.parse("2026-10-28")),
@@ -169,7 +169,7 @@ class Fassung592FruehindikatorenTest {
 
     // ------------------------------------------------------------ XLS
 
-    // BIFF8-Satz: Typ, Laenge, Daten
+    // BIFF8 record: type, length, data
     private fun satz(typ: Int, daten: ByteArray): ByteArray =
         ByteBuffer.allocate(4 + daten.size).order(ByteOrder.LITTLE_ENDIAN).putShort(typ.toShort()).putShort(daten.size.toShort()).put(daten).array()
 
@@ -180,11 +180,11 @@ class Fassung592FruehindikatorenTest {
     private fun zahl(z: Int, s: Int, v: Double) = satz(0x0203, le(14) { putShort(z.toShort()); putShort(s.toShort()); putShort(0); putDouble(v) })
     private fun rkSatz(z: Int, s: Int, rk: Int) = satz(0x027E, le(10) { putShort(z.toShort()); putShort(s.toShort()); putShort(0); putInt(rk) })
 
-    // OLE2-Huelle mit einem Strom "Workbook" in normalen 512-Byte-Sektoren (Strom mindestens 4096 Bytes).
+    // OLE2 wrapper with a stream "Workbook" in normal 512-byte sectors (stream at least 4096 bytes).
     private fun ole(strom: ByteArray): ByteArray {
         val daten = strom.copyOf(((strom.size + 511) / 512) * 512)
         val n = daten.size / 512
-        // Sektor 0: FAT, Sektor 1: Verzeichnis, ab 2: Strom
+        // Sector 0: FAT, sector 1: directory, from 2: stream
         val kopf = le(512) {
             putInt(0xE011CFD0.toInt()); putInt(0xE11AB1A1.toInt())
             position(0x18); putShort(0x3E); putShort(3); putShort(0xFFFE.toShort()); putShort(9); putShort(6)
@@ -207,7 +207,7 @@ class Fassung592FruehindikatorenTest {
     }
 
     @Test fun xlsZahlenreihe() {
-        // Globals, ein Inhaltsblatt mit einer Zahl, das Datenblatt mit Datum in Spalte 0 und Werten in Spalte 1
+        // Globals, one contents sheet with a number, the data sheet with date in column 0 and values in column 1
         val buch = bof(0x0005) + eof() +
             bof(0x0010) + zahl(3, 1, 7.0) + eof() +
             bof(0x0010) + zahl(3, 0, 46_297.0) + zahl(3, 1, 424_134.0) + zahl(4, 0, 46_304.0) +
@@ -222,7 +222,7 @@ class Fassung592FruehindikatorenTest {
     }
 
     @Test fun xlsRkGleitkomma() {
-        // 1.5 als Gleitkomma: obere 32 Bit 0x3FF80000
+        // 1.5 as floating point: upper 32 bits 0x3FF80000
         assertEquals(1.5, XlsLeser.rk(0x3FF80000), 1e-12)
         assertEquals(0.015, XlsLeser.rk(0x3FF80000 or 1), 1e-12)
         assertEquals(-3.0, XlsLeser.rk((-3 shl 2) or 2), 1e-12)

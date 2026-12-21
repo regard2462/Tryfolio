@@ -9,11 +9,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-// Haelt die Verbindung zum Yahoo-Strom (Schalter, ab Werk aus). Sie steht nur, solange der Schalter an ist, die App vorn
-// steht und mindestens ein Symbol sichtbar ist. Wechselt der Wunsch, werden Abos nachgezogen; faellt die Verbindung, kommt sie
-// mit wachsender Pause wieder (YahooStrom.pauseMs); bei 401, 403 und 429 wird aufgegeben, bis der Schalter aus- und wieder
-// eingeschaltet wird. Beim Aus, beim Wechsel in den Hintergrund und beim Aufgeben wird die Verbindung geschlossen und alle
-// wartenden Preise verworfen. Netz ueber StromAnbindung (wie FinnhubStromLauf).
+// Keeps the connection to the Yahoo stream (switch, off by default). It exists only as long as the switch is on, the app is in the
+// foreground and at least one symbol is visible. If the wish changes, subscriptions are updated; if the connection drops, it comes
+// back with a growing pause (YahooStrom.pauseMs); on 401, 403 and 429 it gives up until the switch is switched off and on
+// again. On switching off, on going to the background and on giving up, the connection is closed and all
+// waiting prices are discarded. Network via StromAnbindung (like FinnhubStromLauf).
 class YahooStromLauf(
     private val scope: CoroutineScope,
     private val anbindung: () -> StromAnbindung?,
@@ -30,7 +30,7 @@ class YahooStromLauf(
     private var nummer = 0
     private var gesendet: Set<String> = emptySet()
     private val drossel = FinnhubStrom.Drossel(YahooStrom.DROSSEL_MS)
-    // Waehrung des Stroms je App-Symbol (zuletzt gelesen), fuer die Pruefung im Kurs
+    // Currency of the stream per app symbol (last read), for the check in the quote
     private val waehrung = HashMap<String, String>()
 
     @Volatile var letzterFehler: String? = null
@@ -38,7 +38,7 @@ class YahooStromLauf(
 
     val verbunden: Boolean @Synchronized get() = steht
 
-    // Neuer Wunsch: Schalter, Vordergrund, sichtbare Symbole
+    // New wish: switch, foreground, visible symbols
     @Synchronized
     fun setzen(neuAn: Boolean, neuVordergrund: Boolean, neueAbos: FinnhubStrom.Abos) {
         if (neuAn != an) aufgegeben = false
@@ -80,7 +80,7 @@ class YahooStromLauf(
         }
     }
 
-    // Eine Verbindung bis zu ihrem Ende; Rueckgabe: HTTP-Status der Ablehnung oder null
+    // One connection until its end; return value: HTTP status of the rejection or null
     private suspend fun verbinden(a: StromAnbindung): Int? = suspendCancellableCoroutine { k ->
         val nr = synchronized(this) { ++nummer }
         val hoerer = object : StromHoerer {
@@ -112,7 +112,7 @@ class YahooStromLauf(
         k.invokeOnCancellation { runCatching { v.schliessen() } }
     }
 
-    // Unter der Sperre: Abos der offenen Verbindung an den Wunsch anpassen
+    // Under the lock: adjust the subscriptions of the open connection to the request
     private fun abgleichen() {
         val v = verbindung ?: return
         if (!steht) return
